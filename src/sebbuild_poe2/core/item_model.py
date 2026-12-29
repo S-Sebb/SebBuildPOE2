@@ -86,6 +86,7 @@ ONE_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
         "Sceptres",
     }
 )
+SHIELD_CLASSES: frozenset[str] = frozenset({"Shields", "Tower Shields", "Bucklers", "Targes", "Crest Shields"})
 ARMOUR_CLASSES: frozenset[str] = frozenset(
     {
         "Body Armours",
@@ -1847,8 +1848,10 @@ _PM_RE_378 = re.compile(r"Debuffs\s+on\s+you\s+expire\s+(\d+(?:\.\d+)?)%\s+faste
 _PM_RE_379 = re.compile(r"Buffs\s+on\s+you\s+expire\s+(\d+(?:\.\d+)?)%\s+slower", re.IGNORECASE)
 
 # --- PoE2 1.0.1 PR 4 unique equipment & weapon-local elemental parsers ---
-_PM_RE_380 = re.compile(r"has\s+(\d+(?:\.\d+)?)%\s+increased\s+Elemental\s+Damage", re.IGNORECASE)
-_PM_RE_381 = re.compile(r"has\s+(\d+(?:\.\d+)?)%\s+increased\s+(Fire|Cold|Lightning)\s+Damage", re.IGNORECASE)
+_PM_RE_380 = re.compile(r"(?:This\s+Weapon\s+)?has\s+(\d+(?:\.\d+)?)%\s+increased\s+Elemental\s+Damage", re.IGNORECASE)
+_PM_RE_381 = re.compile(
+    r"(?:This\s+Weapon\s+)?has\s+(\d+(?:\.\d+)?)%\s+increased\s+(Fire|Cold|Lightning)\s+Damage", re.IGNORECASE
+)
 _PM_RE_382 = re.compile(r"Has\s+(\+?)(\d+)\s+Charm\s+Slots?", re.IGNORECASE)
 _PM_RE_383 = re.compile(
     r"(\d+(?:\.\d+)?)%\s+(increased|reduced)\s+(?:Flask\s+)?(Life|Mana)\s+Recovery(?:\s+from\s+Flasks|\s+rate)",
@@ -1879,6 +1882,21 @@ _PM_RE_399 = re.compile(r"(\d+(?:\.\d+)?)%\s+more\s+Global\s+Evasion\s+Rating\s+
 _PM_RE_400 = re.compile(r"(\d+(?:\.\d+)?)%\s+chance\s+to\s+inflict\s+Bleeding\s+on\s+Hit", re.IGNORECASE)
 _PM_RE_401 = re.compile(
     r"local\s+weapon\s+implicit\s+hidden\s*%?\s*base\s+damage\s+is\s+cold\s*\[(\d+(?:\.\d+)?)\]", re.IGNORECASE
+)
+_PM_RE_402 = re.compile(
+    r"local\s+weapon\s+implicit\s+hidden\s*%?\s*base\s+damage\s+is\s+fire\s*\[(\d+(?:\.\d+)?)\]", re.IGNORECASE
+)
+_PM_RE_403 = re.compile(
+    r"Attacks\s+Gain\s+(\d+(?:\.\d+)?)%\s+of\s+Damage\s+as\s+Extra\s+(Physical|Fire|Cold|Lightning|Chaos)\s+Damage",
+    re.IGNORECASE,
+)
+_PM_RE_404 = re.compile(
+    r"(-?\d+(?:\.\d+)?)%\s+(increased|reduced)\s+Charm\s+Charges\s+(gained|used)",
+    re.IGNORECASE,
+)
+_PM_RE_405 = re.compile(
+    r"(\d+(?:\.\d+)?)%\s+(increased|reduced)\s+Mana\s+Cost\s+of\s+Skills",
+    re.IGNORECASE,
 )
 
 # Strictly verified zero-combat, zero-downside utility / cosmetic lines.
@@ -1953,6 +1971,9 @@ def _parse_mod_line_ops(
             return tuple(ops)
         if m := _PM_RE_401.fullmatch(s):
             ops.append((True, 0, "base_dmg_to_cold_pct", float(m.group(1))))
+            return tuple(ops)
+        if m := _PM_RE_402.fullmatch(s):
+            ops.append((True, 0, "base_dmg_to_fire_pct", float(m.group(1))))
             return tuple(ops)
 
     # --- Armour-local mods ---
@@ -3591,6 +3612,28 @@ def _parse_mod_line_ops(
     if m := _PM_RE_401.fullmatch(s):
         ops.append((True, 0, "base_dmg_to_cold_pct", float(m.group(1))))
         return tuple(ops)
+    if m := _PM_RE_402.fullmatch(s):
+        ops.append((True, 0, "base_dmg_to_fire_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_403.fullmatch(s):
+        dt = "light" if m.group(2).lower() == "lightning" else m.group(2).lower()[:4]
+        if m.group(2).lower() == "chaos":
+            dt = "chaos"
+        ops.append((True, 0, f"attack_extra_{dt}", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_404.fullmatch(s):
+        raw_v = float(m.group(1))
+        mode = m.group(2).lower()
+        target = m.group(3).lower()
+        if target == "gained":
+            ops.append((True, 0, "charm_charges_gained_inc", raw_v if mode == "increased" else -raw_v))
+        else:
+            ops.append((True, 0, "charm_charges_used_red", raw_v if mode == "reduced" else -raw_v))
+        return tuple(ops)
+    if m := _PM_RE_405.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
+        ops.append((True, 0, "mana_cost_inc", v))
+        return tuple(ops)
 
     # Exact standalone metadata lines
     if s in ("Corrupted", "Mirrored", "Sanctified", "Unmodifiable"):
@@ -3873,11 +3916,22 @@ def finalize_item(
         # Priority-1 PoB2 `Item.lua:2760-2785` + `ModParser.lua:3666`:
         # - Weapon Quality (`q_mult`) applies strictly to Physical base weapon damage (NOT innate Fire/Cold/Light/Chaos).
         # - Local weapon `% increased Elemental Damage` (`ele_pct` + per-elem) scales innate Fire/Cold/Light (NOT Phys/Chaos).
-        base_cold_frac = max(0.0, min(1.0, glob.get("base_dmg_to_cold_pct", 0.0) / 100.0))
-        eff_base_pmin = base.phys_min * (1.0 - base_cold_frac)
-        eff_base_pmax = base.phys_max * (1.0 - base_cold_frac)
+        # - Guard base cold/fire split so bases that already bake the split into cold_max/fire_max (e.g. Crone Knife)
+        #   are never double-converted.
+        base_cold_frac = (
+            max(0.0, min(1.0, glob.get("base_dmg_to_cold_pct", 0.0) / 100.0)) if base.cold_max <= 0.0 else 0.0
+        )
+        base_fire_frac = (
+            max(0.0, min(1.0 - base_cold_frac, glob.get("base_dmg_to_fire_pct", 0.0) / 100.0))
+            if base.fire_max <= 0.0
+            else 0.0
+        )
+        eff_base_pmin = base.phys_min * (1.0 - base_cold_frac - base_fire_frac)
+        eff_base_pmax = base.phys_max * (1.0 - base_cold_frac - base_fire_frac)
         eff_base_cmin = base.cold_min + base.phys_min * base_cold_frac
         eff_base_cmax = base.cold_max + base.phys_max * base_cold_frac
+        eff_base_fmin = base.fire_min + base.phys_min * base_fire_frac
+        eff_base_fmax = base.fire_max + base.phys_max * base_fire_frac
         if glob.get("no_phys_dmg", 0.0) > 0.0:
             pmin, pmax = 0.0, 0.0
         else:
@@ -3887,13 +3941,18 @@ def finalize_item(
         c_mult = max(0.0, 1.0 + (ele_pct + loc.get("cold_pct", 0.0)) / 100.0)
         f_mult = max(0.0, 1.0 + (ele_pct + loc.get("fire_pct", 0.0)) / 100.0)
         l_mult = max(0.0, 1.0 + (ele_pct + loc.get("light_pct", 0.0)) / 100.0)
-        cmin = (eff_base_cmin + loc.get("cold_min", 0.0)) * c_mult
-        cmax = (eff_base_cmax + loc.get("cold_max", 0.0)) * c_mult
-        fmin = (base.fire_min + loc.get("fire_min", 0.0)) * f_mult
-        fmax = (base.fire_max + loc.get("fire_max", 0.0)) * f_mult
-        lmin = (base.lightning_min + loc.get("light_min", 0.0)) * l_mult
-        lmax = (base.lightning_max + loc.get("light_max", 0.0)) * l_mult
-        chmin, chmax = base.chaos_min + loc.get("chaos_min", 0.0), base.chaos_max + loc.get("chaos_max", 0.0)
+
+        def _pob_round_ep(val: float) -> float:
+            return float(math.floor(val + 0.5)) if val > 0.0 else 0.0
+
+        cmin = _pob_round_ep((eff_base_cmin + loc.get("cold_min", 0.0)) * c_mult)
+        cmax = _pob_round_ep((eff_base_cmax + loc.get("cold_max", 0.0)) * c_mult)
+        fmin = _pob_round_ep((eff_base_fmin + loc.get("fire_min", 0.0)) * f_mult)
+        fmax = _pob_round_ep((eff_base_fmax + loc.get("fire_max", 0.0)) * f_mult)
+        lmin = _pob_round_ep((base.lightning_min + loc.get("light_min", 0.0)) * l_mult)
+        lmax = _pob_round_ep((base.lightning_max + loc.get("light_max", 0.0)) * l_mult)
+        chmin = _pob_round_ep(base.chaos_min + loc.get("chaos_min", 0.0))
+        chmax = _pob_round_ep(base.chaos_max + loc.get("chaos_max", 0.0))
         aps = base.base_aps * (1.0 + loc.get("aps_pct", 0.0) / 100.0)
         crit = (base.base_crit + loc.get("crit_flat", 0.0)) * (1.0 + loc.get("crit_pct", 0.0) / 100.0)
         pdps = 0.5 * (pmin + pmax) * aps
@@ -3903,14 +3962,14 @@ def finalize_item(
             {
                 "phys_min": round(pmin, 1),
                 "phys_max": round(pmax, 1),
-                "cold_min": round(cmin, 1),
-                "cold_max": round(cmax, 1),
-                "fire_min": round(fmin, 1),
-                "fire_max": round(fmax, 1),
-                "light_min": round(lmin, 1),
-                "light_max": round(lmax, 1),
-                "chaos_min": round(chmin, 1),
-                "chaos_max": round(chmax, 1),
+                "cold_min": cmin,
+                "cold_max": cmax,
+                "fire_min": fmin,
+                "fire_max": fmax,
+                "light_min": lmin,
+                "light_max": lmax,
+                "chaos_min": chmin,
+                "chaos_max": chmax,
                 "aps": round(aps, 3),
                 "crit_chance": round(crit, 2),
                 "pdps": round(pdps, 1),
@@ -3923,12 +3982,17 @@ def finalize_item(
         ar = (base.base_armour + loc.get("ar_flat", 0.0)) * (1.0 + loc.get("ar_pct", 0.0) / 100.0) * q_mult
         ev = (base.base_evasion + loc.get("ev_flat", 0.0)) * (1.0 + loc.get("ev_pct", 0.0) / 100.0) * q_mult
         es = (base.base_es + loc.get("es_flat", 0.0)) * (1.0 + loc.get("es_pct", 0.0) / 100.0) * q_mult
+        blk = base.base_block
+        if base.item_class in SHIELD_CLASSES and glob.get("inc_block", 0.0) != 0.0:
+            # Priority-1 `Redblade_Banner.txt:103`: `% increased Block chance` on Shields/Bucklers is LOCAL (`local block chance +%`).
+            loc_blk_pct = float(glob.pop("inc_block", 0.0))
+            blk = float(math.floor(base.base_block * max(0.0, 1.0 + loc_blk_pct / 100.0) + 0.5))
         comp_loc.update(
             {
                 "armour": round(ar, 1),
                 "evasion": round(ev, 1),
                 "es": round(es, 1),
-                "block": base.base_block,
+                "block": blk,
                 "ms_pen": base.base_ms_pen,
             }
         )
@@ -4666,7 +4730,7 @@ def aggregate_loadout(
                 body_ar, body_ev, body_es = ar, ev, es
             elif it.slot == "Helm1":
                 helm_es = es
-            elif base.item_class in ("Shields", "Targes", "Crest Shields", "Bucklers"):
+            elif base.item_class in SHIELD_CLASSES:
                 shield_blk = eff_local.get("block", 0.0)
 
         for k, v in eff_glob.items():

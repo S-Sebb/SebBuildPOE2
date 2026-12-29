@@ -1238,8 +1238,7 @@ def dead_ascendancy_node_ids(
     has_remnant = bool(en_names & {"Into the Breach", "Mana Remnants", "Grim Feast", "Life Remnants"})
     all_b = cat.all_base_items()
     has_shield = any(
-        (bd := all_b.get(it.base_name)) is not None and bd.item_class in ("Shields", "Bucklers")
-        for it in items.values()
+        (bd := all_b.get(it.base_name)) is not None and bd.item_class in im.SHIELD_CLASSES for it in items.values()
     )
     has_freeze_consume = any(cat.get_support_effect(sn).biting_frost_consume_more > 1.0 for sn in en_sups)
     has_chaos_dmg = (
@@ -1649,9 +1648,13 @@ def _calc_required_attrs(state: sim.BuildState) -> tuple[int, int, int]:
         wst = sim.resolve_character_stats(state, weapon_set=wn)
         g_r = gm.calc_global_support_reqs(entries, weapon_set=wn)
         p_r = gm.calc_per_skill_support_reqs(entries, state.stage.char_lv, weapon_set=wn)
-        req_s = max(req_s, g_r[0], p_r[0], wst.loadout.req_str)
-        req_d = max(req_d, g_r[1], p_r[1], wst.loadout.req_dex)
-        req_i = max(req_i, g_r[2], p_r[2], wst.loadout.req_int)
+        gems_waived = wst.gear_stats.get("vertex_gems_no_attr_req", 0.0) > 0.0
+        equip_waived = wst.gear_stats.get("vertex_equipment_no_attr_req", 0.0) > 0.0
+        gs_r = (0, 0, 0) if gems_waived else (max(g_r[0], p_r[0]), max(g_r[1], p_r[1]), max(g_r[2], p_r[2]))
+        eq_r = (0, 0, 0) if equip_waived else (wst.loadout.req_str, wst.loadout.req_dex, wst.loadout.req_int)
+        req_s = max(req_s, gs_r[0], eq_r[0])
+        req_d = max(req_d, gs_r[1], eq_r[1])
+        req_i = max(req_i, gs_r[2], eq_r[2])
     return int(req_s), int(req_d), int(req_i)
 
 

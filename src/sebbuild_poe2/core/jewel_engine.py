@@ -3880,6 +3880,22 @@ def evaluate_split_personality(
     )
 
 
+def _resolve_base_def_for_affinity(base_name: str) -> Any:
+    if not base_name:
+        return None
+    from sebbuild_poe2.core import item_model as im
+
+    bdef = im.BASES.get(base_name)
+    if bdef is not None:
+        return bdef
+    try:
+        from sebbuild_poe2.unified import catalog as _cat
+
+        return _cat.all_base_items().get(base_name)
+    except (ImportError, OSError, ValueError, KeyError):
+        return None
+
+
 def _is_affinity_eligible_item(item: Any) -> bool:
     """Return True iff `item` is an equipped gear item (weapons/armour/jewellery across ALL weapon sets; excludes flasks/charms/jewels)."""
     slot = str(getattr(item, "slot", "") or "").lower()
@@ -3887,10 +3903,8 @@ def _is_affinity_eligible_item(item: Any) -> bool:
         return False
     raw_item_class = str(getattr(item, "item_class", "") or "")
     if not raw_item_class:
-        from sebbuild_poe2.core import item_model as im
-
         base_name = str(getattr(item, "base_name", "") or "")
-        base_def = im.BASES.get(base_name) if base_name else None
+        base_def = _resolve_base_def_for_affinity(base_name)
         raw_item_class = str(base_def.item_class if base_def else "")
     item_class = raw_item_class.lower()
     return not any(tok in item_class for tok in ("flask", "charm", "jewel"))
@@ -3919,7 +3933,7 @@ def count_affinity_items(
         if item is None or not _is_affinity_eligible_item(item):
             continue
         base_name = str(getattr(item, "base_name", "") or "")
-        base_def = im.BASES.get(base_name) if base_name else None
+        base_def = _resolve_base_def_for_affinity(base_name)
         item_class_s = str(getattr(item, "item_class", "") or (base_def.item_class if base_def else ""))
         is_atk_weapon = item_class_s in (im.WEAPON_CLASSES - {"Wands", "Staves", "Sceptres"})
 

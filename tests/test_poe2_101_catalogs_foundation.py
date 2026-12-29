@@ -121,8 +121,9 @@ def test_uniques_10_reconciled_101_fixes_and_jewel_metadata() -> None:
     assert "1% increased Spell Critical Hit Chance per 100 maximum Life" in rp_lines
     assert "7% increased Spell Damage per 100 maximum Life" in rp_lines
 
+    # Priority-1 live poe2db.tw/us/Stone_of_Lazhwar GGPK stat: `mana % gained on block -10 — -10 Global`.
     sl_lines = "\n".join(uniques["Stone of Lazhwar"]["explicit_lines"])
-    assert "Lose 5% of your maximum Mana when you Block" in sl_lines
+    assert "Lose 10% of your maximum Mana when you Block" in sl_lines
 
     # Grand Spectrum Emerald/Sapphire swap fix.
     gs = uniques["Grand Spectrum"]

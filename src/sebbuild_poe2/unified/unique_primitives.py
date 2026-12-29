@@ -228,26 +228,161 @@ def resolve_azmeri_spirit_buff(spirit_name: str) -> dict[str, float]:
     return dict(buff) if buff is not None else {}
 
 
+_COSMETIC_GRANTED_SKILLS: frozenset[str] = frozenset({"parry", "spear throw", "raise shield", "chaos bolt", "impurity"})
+
+#: Primitive kinds whose mechanics are fully modeled directly in ``sim.py`` (no automatic unmodeled-aux warning needed).
+_FULLY_MODELED_PRIMITIVE_KINDS: frozenset[str] = frozenset(
+    {
+        # defence_mechanic_override
+        "cannot_block",
+        "cannot_evade",
+        "cannot_have_es",
+        "no_life_regen",
+        "no_mana_regen",
+        "lucky_block",
+        "block_lucky",
+        "block_dmg_taken_pct",
+        "damage_from_blocked_hits_pct",
+        "runic_ward_max",
+        "runic_ward_to_guard_pct",
+        "runic_influx",
+        "fragile_regrowth",
+        "daressos_dance",
+        "aegis_es_on_block_pct",
+        "magic_barrier_on_parry",
+        "petrified_blood_cb_threshold",
+        "ar_to_deflect_pct",
+        "defend_with_armour_mult",
+        "dmg_taken_red_pct",
+        "armour_applies_to_lightning_ignore_res",
+        "es_recharge_delay_set",
+        "qotf_ms_override",
+        "ms_override_evasion_cap",
+        "divinity_from_es",
+        "dot_bypass_es",
+        "dot_cannot_bypass_es",
+        "max_cap:max_evade_chance",
+        "max_evade_chance_cap",
+        "max_cap:max_phys_dr",
+        "max_phys_dr_cap",
+        "no_ele_res",
+        "es_from_str_pct",
+        "no_es_regen_from_pre_es",
+        # presence_or_enemy_debuff
+        "enemy_dmg_taken_inc_pct",
+        "enemy_res_delta",
+        "enemy_pdr_delta",
+        "parried_mode_spell",
+        "parried_mag_inc_pct",
+        "parried_dur_inc_pct",
+        "parry_crit_weakness_stacks",
+        "executioner_buff",
+        # weapon_local_override
+        "cold_pen_vs_frozen",
+        "no_phys_dmg",
+        # ailment_interaction
+        "more_dmg_per_ailment",
+        "more_dmg_vs_ailment",
+        "bleed_faster_pct",
+        "immobilise_threshold_pct",
+        "freeze_duration_less_pct",
+        "inflicts_bleeding_on_hit",
+        # skill_cost_and_spirit
+        "no_spirit",
+        "spirit_set",
+        "spirit_flat",
+        "spirit_per_stat",
+        "reservation_eff_pct",
+        "skill_cost_inc_pct",
+        "blood_magic_life_cost",
+        "extra_max_life_cost_pct",
+        "extra_life_cost_pct_mana",
+        "life_cost_on_skill_use",
+        "indigon_cost_per_200_mana_recent",
+        # rage_or_charge_mechanic
+        "max_rage_delta",
+        "max_frenzy_delta",
+        "max_power_delta",
+        "max_endurance_delta",
+        "max_charges_all_delta",
+        # socket_or_equipment_override
+        "all_stats_inc_pct",
+        "cannot_use_other_ring",
+        "disable_body_armour",
+        "cannot_dual_wield",
+        "gem_or_equipment_no_attr_req",
+        "bejewelled",
+        # flask_or_charm_mechanic
+        "onslaught_charm",
+    }
+)
+
+
 def collect_primitive_warnings(
     equipped_prims: Sequence[tuple[str, Mapping[str, Any]]],
 ) -> tuple[str, ...]:
-    """Collect deduplicated diagnostic warnings from equipped unique primitives (strict honesty invariant)."""
+    """Collect deduplicated diagnostic warnings from equipped unique primitives (strict honesty invariant).
+
+    Emits both explicit ``warning`` strings AND automatic concise warnings for any equipped unique
+    carrying an unmodeled ``granted_skill``, ``triggered_skill_on_event``, or auxiliary primitive.
+    """
     if not equipped_prims:
         return ()
     seen: list[str] = []
     seen_set: set[str] = set()
+
+    def _add(name: str, text: str) -> None:
+        msg = f"{name}: {text.strip()}"
+        if msg not in seen_set:
+            seen_set.add(msg)
+            seen.append(msg)
+
     for name, entry in equipped_prims:
+        ptype = str(entry.get("type") or "")
         p = entry.get("params", {})
         if not isinstance(p, Mapping):
             continue
-        w = p.get("warning")
-        if not w and isinstance(p.get("params"), Mapping):
-            w = p["params"].get("warning")
+        sub = p.get("params") if isinstance(p.get("params"), Mapping) else _EMPTY_MAPPING
+        w = p.get("warning") or sub.get("warning")
         if isinstance(w, str) and w.strip():
-            msg = f"{name}: {w.strip()}"
-            if msg not in seen_set:
-                seen_set.add(msg)
-                seen.append(msg)
+            _add(name, w)
+            continue
+        kind = str(p.get("kind", "")).strip().lower()
+        if kind == "granted_skill":
+            sk_nm = str(sub.get("skill_name") or p.get("skill_name") or "").strip()
+            if sk_nm and sk_nm.lower() not in _COSMETIC_GRANTED_SKILLS:
+                lv = sub.get("level") or p.get("level")
+                lv_s = f" (Lv{lv})" if lv else ""
+                _add(name, f"Granted skill {sk_nm}{lv_s} is unmodeled in solo combat sim.")
+        elif kind == "triggered_skill_on_event":
+            sk_nm = str(sub.get("skill_name") or p.get("skill_name") or "triggered skill").strip()
+            trig = str(sub.get("trigger") or p.get("trigger") or "on event").strip()
+            _add(name, f"Triggered skill {sk_nm} ({trig}) is conservatively omitted from baseline DPS.")
+        elif (
+            ptype
+            in (
+                "presence_or_enemy_debuff",
+                "ailment_interaction",
+                "weapon_local_override",
+                "flask_or_charm_mechanic",
+                "leech_and_recoup",
+                "rage_or_charge_mechanic",
+                "defence_mechanic_override",
+            )
+            and kind
+            and kind not in _FULLY_MODELED_PRIMITIVE_KINDS
+        ):
+            detail = str(
+                sub.get("action")
+                or sub.get("mode")
+                or sub.get("debuff")
+                or sub.get("effect")
+                or p.get("ailment")
+                or kind
+            ).strip()
+            _add(name, f"Auxiliary mechanic ({ptype}:{detail}) is conservatively approximated or omitted.")
+        elif kind == "overencumbrance_on_dodge_roll":
+            _add(name, "Overencumbrance on Dodge Roll downside is enforced conservatively.")
     return tuple(seen)
 
 
@@ -575,6 +710,9 @@ def apply_pre_stat_primitives(
         src_val = _as_float(stats.get(src_mod, 0.0))
         stats[dst_mod] = _as_float(stats.get(dst_mod, 0.0)) + src_val * (pct / 100.0)
 
+    # Snapshot pre-zero ES before any `cannot_have_es` / `no_es_regen_from_pre_es` zeroes ES.
+    stats["max_es_pre_zero"] = max(_as_float(stats.get("max_es", 0.0)), _as_float(stats.get("es", 0.0)))
+
     # 1c. Attribute/stat-per-stat scaling with optional cap.
     for _name, entry in equipped_prims:
         if entry.get("type") != "stat_per_stat":
@@ -587,12 +725,19 @@ def apply_pre_stat_primitives(
         if not src_stat or not dst_stat or per_amt <= 0.0 or dst_amt == 0.0:
             continue
         src_val = max(0.0, _as_float(stats.get(src_stat, 0.0)))
-        steps = math.floor(src_val / per_amt)
+        meta = p.get("meta") if isinstance(p.get("meta"), Mapping) else _EMPTY_MAPPING
+        mode = str(meta.get("mode", "floor")).strip().lower()
+        steps = (src_val / per_amt) if mode == "continuous" else float(math.floor(src_val / per_amt))
         gain = steps * dst_amt
         cap = p.get("cap")
         if cap is not None:
             gain = min(gain, _as_float(cap))
-        stats[dst_stat] = _as_float(stats.get(dst_stat, 0.0)) + gain
+        if dst_stat == "all_attributes":
+            for ak in ("str", "dex", "int"):
+                if ak in stats:
+                    stats[ak] = max(0.0, _as_float(stats[ak]) + gain)
+        else:
+            stats[dst_stat] = _as_float(stats.get(dst_stat, 0.0)) + gain
 
     # 1d. Remaining additive/scaling rules (deltas, flat/per_stat spirit, charges, socket, conditional, downsides).
     for _name, entry in equipped_prims:
@@ -682,9 +827,12 @@ def apply_pre_stat_primitives(
                 stats["es"] = _as_float(stats.get("es", 0.0)) + gain
                 stats["max_es"] = _as_float(stats.get("max_es", 0.0)) + gain
             elif kind == "no_es_regen_from_pre_es":
-                pre_es = max(_as_float(stats.get("max_es", 0.0)), _as_float(stats.get("es", 0.0)))
+                pre_es = max(_as_float(stats.get("max_es_pre_zero", 0.0)), _as_float(stats.get("max_es", 0.0)))
                 rate = val if val > 0.0 else 5.0
                 stats["life_regen"] = _as_float(stats.get("life_regen", 0.0)) + pre_es * (rate / 100.0)
+                stats["es"] = 0.0
+                stats["max_es"] = 0.0
+            elif kind == "cannot_have_es":
                 stats["es"] = 0.0
                 stats["max_es"] = 0.0
             elif kind == "divinity_from_es":
@@ -790,8 +938,10 @@ def _apply_downside_pre_stat(stats: dict[str, float], params: Mapping[str, Any])
         stats["spirit"] = 0.0
     elif kind == "no_life_regen":
         stats["life_regen"] = 0.0
-    elif kind == "no_mana_regen":
+    elif kind == "no_mana_regen" or kind == "no_mana_recovery":
         stats["mana_regen"] = 0.0
+        if kind == "no_mana_recovery":
+            stats["non_regen_mana_lock"] = 1.0
     elif kind == "no_int_mana_bonus":
         stats["no_int_mana_bonus"] = 1.0
     elif kind == "es_recharge_delay_set" and val > 0.0:
@@ -856,11 +1006,23 @@ def compute_hit_primitive_mods(
         "unlucky_damage": False,
         "lucky_damage_scopes": set(),
         "unlucky_damage_scopes": set(),
+        "lucky_crit_spell_chance": 0.0,
+        "bimodal_min_or_max": False,
         "conditional_effects": {},
         "dmg_less_pct": 0.0,
         "attack_speed_less_pct": 0.0,
         "cast_speed_less_pct": 0.0,
         "crit_multi_less_pct": 0.0,
+        "crit_spell_dmg_bonus_red_per_recent_crit": 0.0,
+        "reduced_cold_damage_pct": 0.0,
+        "cannot_use_proj_attacks": False,
+        "no_warcries": False,
+        "cannot_inflict_ele_ailments": False,
+        "cannot_immobilise": False,
+        "cannot_load_ammunition": False,
+        "freeze_duration_less_pct": 0.0,
+        "self_phys_pct_mana_cost": 0.0,
+        "fire_dmg_on_ignite": 0.0,
         "dmg_more_mult": 1.0,
         "speed_more_mult": 1.0,
         "downsides": [],
@@ -869,6 +1031,10 @@ def compute_hit_primitive_mods(
         "immobilise_threshold_pct": None,
         "fire_extra_per_block_pct": 0.0,
         "added_phys_pct_max_life": 0.0,
+        "added_cold_pct_max_mana_min": 0.0,
+        "added_cold_pct_max_mana_max": 0.0,
+        "added_phys_per_block_min": 0.0,
+        "added_phys_per_block_max": 0.0,
         "spell_total_cast_time_add_s": 0.0,
         "extra_max_life_cost_pct": 0.0,
         "extra_life_cost_pct_mana": 0.0,
@@ -878,6 +1044,7 @@ def compute_hit_primitive_mods(
         "no_ele_dmg": False,
         "less_rage_effect_pct": 0.0,
         "molten_gold": False,
+        "molten_gold_uptime": 0.0,
         "parried_mode_spell": False,
         "parried_mag_inc_pct": 0.0,
         "parried_dur_inc_pct": 0.0,
@@ -940,6 +1107,12 @@ def compute_hit_primitive_mods(
                 dst_amt = _as_float(p.get("dst_amount"))
                 if per_amt > 0.0 and dst_amt != 0.0:
                     result["spell_dmg_per_100_life"] += dst_amt * (100.0 / per_amt)
+            elif src_stat == "max_mana" and dst_stat == "flat_cold_attack_min_max":
+                result["added_cold_pct_max_mana_min"] += _as_float(p.get("min_pct"), 7.0)
+                result["added_cold_pct_max_mana_max"] += _as_float(p.get("max_pct"), 11.0)
+            elif src_stat == "block_chance" and dst_stat == "flat_phys_attack_min_max":
+                result["added_phys_per_block_min"] += _as_float(p.get("min_per"), 1.5)
+                result["added_phys_per_block_max"] += _as_float(p.get("max_per"), 4.5)
 
         elif ptype == "extra_damage_as":
             scope = str(p.get("scope", "all")).strip().lower()
@@ -987,6 +1160,8 @@ def compute_hit_primitive_mods(
             elif kind == "immobilise_threshold_pct" and val > 0.0:
                 cur_thr = result["immobilise_threshold_pct"]
                 result["immobilise_threshold_pct"] = val if cur_thr is None else min(cur_thr, val)
+            elif kind == "freeze_duration_less_pct" and val > 0.0:
+                result["freeze_duration_less_pct"] += val
 
         elif ptype == "crit_override":
             scope = p.get("scope")
@@ -1053,6 +1228,8 @@ def compute_hit_primitive_mods(
             weapon_mods.append({"kind": kind, "value": val, "params": extra})
             if kind == "cold_pen_vs_frozen" or extra.get("action") == "pen_res_vs_frozen":
                 result["cold_pen_vs_frozen"] += val
+            elif kind == "cannot_load_ammunition":
+                result["cannot_load_ammunition"] = True
 
         elif ptype == "skill_cost_and_spirit":
             kind = str(p.get("kind", "")).strip().lower()
@@ -1079,7 +1256,14 @@ def compute_hit_primitive_mods(
             elif kind == "enemy_pdr_delta":
                 result["enemy_pdr_delta"] += val
             elif kind == "molten_gold":
-                result["molten_gold"] = True
+                mg_u = (
+                    _clamp_uptime(p.get("uptime_boss"), 0.0)
+                    if context.strip().lower() == "boss"
+                    else _clamp_uptime(p.get("uptime_clear"), 0.0)
+                )
+                if mg_u > 0.0:
+                    result["molten_gold"] = True
+                    result["molten_gold_uptime"] = max(result["molten_gold_uptime"], mg_u)
             elif kind == "parried_mode_spell":
                 result["parried_mode_spell"] = True
             elif kind == "parried_mag_inc_pct":
@@ -1104,6 +1288,13 @@ def compute_hit_primitive_mods(
                     unlucky_scopes.add(scope)
             elif scope == "crit":
                 crit_mods["lucky_crit"] = lucky
+            elif scope == "player_crit_spell_damage:all" and lucky:
+                ch_pct = _as_float(p.get("chance_pct"), 22.5)
+                result["lucky_crit_spell_chance"] = min(
+                    1.0, result["lucky_crit_spell_chance"] + max(0.0, ch_pct) / 100.0
+                )
+            elif scope == "bimodal_min_or_max":
+                result["bimodal_min_or_max"] = True
 
         elif ptype == "conditional_state_override":
             uptime = _resolve_conditional_uptime(p, context)
@@ -1157,6 +1348,25 @@ def compute_hit_primitive_mods(
                 result["no_ele_dmg"] = True
             elif kind == "less_rage_effect_pct":
                 result["less_rage_effect_pct"] += val
+            elif kind == "cannot_use_proj_attacks":
+                result["cannot_use_proj_attacks"] = True
+            elif kind == "no_warcries":
+                result["no_warcries"] = True
+            elif kind == "cannot_inflict_ele_ailments":
+                result["cannot_inflict_ele_ailments"] = True
+            elif kind == "cannot_immobilise":
+                result["cannot_immobilise"] = True
+            elif kind == "reduced_cold_damage":
+                result["reduced_cold_damage_pct"] += val
+            elif kind == "crit_spell_dmg_bonus_red_per_recent_crit":
+                result["crit_spell_dmg_bonus_red_per_recent_crit"] += val
+            elif kind == "self_phys_pct_mana_cost":
+                result["self_phys_pct_mana_cost"] += val
+            elif kind == "self_damage_or_cost":
+                mode = str(extra.get("mode", "")).strip().lower()
+                mv = abs(_as_float(extra.get("value"), val))
+                if mode == "fire_dmg_on_ignite":
+                    result["fire_dmg_on_ignite"] += mv
 
     # Cancel lucky and unlucky rolls applying to the same scope (or conflicting global scopes).
     overlap = lucky_scopes & unlucky_scopes
@@ -1253,7 +1463,20 @@ def compute_defense_primitive_mods(
         "dmg_taken_red_pct": 0.0,
         "doryani_armour_to_light": False,
         "qotf_ms_override": False,
+        "qotf_ms_params": None,
         "immaculate_divinity": False,
+        "cannot_have_es": False,
+        "flask_charges_used_inc_pct": 0.0,
+        "hit_bypass_es_below_half_pct": 0.0,
+        "self_chaos_per_endurance": 0.0,
+        "entropic_wasting_chaos_dot": 0.0,
+        "fire_dmg_on_ignite": 0.0,
+        "chaos_dmg_pct_current_mana_on_flask_end": 0.0,
+        "overencumbrance_on_dodge_roll": False,
+        "charms_cannot_be_used": False,
+        "curses_reflected_to_self": False,
+        "lose_life_flat_on_kill": 0.0,
+        "enemy_hit_unlucky_scopes": set(),
     }
     if not equipped_prims:
         return result
@@ -1356,8 +1579,15 @@ def compute_defense_primitive_mods(
             elif kind == "es_recharge_delay_set" and val > 0.0:
                 cur_d = result["es_recharge_delay_set"]
                 result["es_recharge_delay_set"] = val if cur_d is None else max(cur_d, val)
-            elif kind == "ms_override_evasion_cap":
+            elif kind in {"ms_override_evasion_cap", "qotf_ms_override"}:
                 result["qotf_ms_override"] = True
+                raw_v = p.get("value")
+                if isinstance(raw_v, Mapping):
+                    result["qotf_ms_params"] = dict(raw_v)
+                else:
+                    result["qotf_ms_params"] = {"base_ms_pct": 25.0, "evasion_per_1pct": 600.0, "cap_pct": 75.0}
+            elif kind == "cannot_have_es":
+                result["cannot_have_es"] = True
             elif kind == "divinity_from_es":
                 result["immaculate_divinity"] = True
             elif kind == "dot_bypass_es":
@@ -1407,6 +1637,17 @@ def compute_defense_primitive_mods(
                 result["disable_body_armour"] = True
             elif kind == "cannot_dual_wield":
                 result["cannot_dual_wield"] = True
+
+        elif ptype == "damage_luck_roll":
+            scope = str(p.get("scope", "")).strip().lower()
+            lucky = bool(p.get("lucky", True))
+            if not lucky:
+                if scope == "damage_taken":
+                    result["enemy_hit_unlucky_scopes"].add("all_low_life")
+                elif scope == "enemy_hit_damage:lightning":
+                    result["enemy_hit_unlucky_scopes"].add("lightning")
+                elif scope == "enemy_phys_hit":
+                    result["enemy_hit_unlucky_scopes"].add("physical")
 
         elif ptype == "self_damage_or_downside":
             kind = str(p.get("kind", "")).strip().lower()
@@ -1488,6 +1729,31 @@ def compute_defense_primitive_mods(
                 result["less_life_recovered_pct"] = max(result["less_life_recovered_pct"], val)
             elif kind == "block_dmg_taken_pct":
                 result["block_dmg_taken_pct"] = val
+            elif kind == "flask_charges_used_inc_pct":
+                result["flask_charges_used_inc_pct"] += val
+            elif kind == "hit_bypass_es_below_half_pct":
+                result["hit_bypass_es_below_half_pct"] += val
+            elif kind == "self_chaos_per_endurance":
+                result["self_chaos_per_endurance"] += val
+            elif kind == "entropic_wasting_chaos_dot":
+                result["entropic_wasting_chaos_dot"] += val
+            elif kind == "overencumbrance_on_dodge_roll":
+                result["overencumbrance_on_dodge_roll"] = True
+            elif kind == "charms_cannot_be_used":
+                result["charms_cannot_be_used"] = True
+            elif kind == "curses_reflected_to_self":
+                result["curses_reflected_to_self"] = True
+            elif kind == "lose_life_flat_on_kill":
+                result["lose_life_flat_on_kill"] += val
+            elif kind == "no_mana_recovery":
+                result["no_mana_regen"] = True
+                result["non_regen_mana_lock"] = True
+            elif kind == "self_damage_or_cost":
+                mv = abs(_as_float(extra.get("value"), val))
+                if mode == "fire_dmg_on_ignite":
+                    result["fire_dmg_on_ignite"] += mv
+                elif mode == "chaos_dmg_pct_current_mana_on_flask_end":
+                    result["chaos_dmg_pct_current_mana_on_flask_end"] += mv
 
     result["ehp_taken_mult"] = 1.0 + result["dmg_taken_inc_pct"] / 100.0
     return result

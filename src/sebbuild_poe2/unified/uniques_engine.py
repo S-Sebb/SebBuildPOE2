@@ -206,6 +206,7 @@ _BESPOKE_PRESERVED_GLOBAL_KEYS: frozenset[str] = frozenset(
         "inc_dmg_vs_immobilised",
         "greentusk_parry_engage",
         "base_dmg_to_cold_pct",
+        "base_dmg_to_fire_pct",
         "way_of_the_stonefist_variant",
         "less_rage_effect_pct",
         "byrnabas_cold_variant",
@@ -251,8 +252,12 @@ def _bespoke_extra_globals(
         return {"immobilise_threshold_pct": 50.0, "inc_dmg_vs_immobilised": dmg_vs_immob}, []
     if unique_name == "Greentusk":
         return {"greentusk_parry_engage": 1.0}, []
-    if unique_name == "Seske's Spoon":
-        return {"base_dmg_to_cold_pct": 25.0}, ["local weapon implicit hidden% base damage is cold [25]"]
+    if unique_name == "Voltaxic Rift":
+        # Priority-1 `poe2db.tw/us/Voltaxic_Rift` + `uniques_1.0.json:24237`: hidden implicit flat Chaos 28–64.
+        return {}, ["Adds 28 to 64 Chaos Damage"]
+    if unique_name == "Fury of the King":
+        # Priority-1 `poe2db.tw/us/Fury_of_the_King` + `uniques_1.0.json:28229`: hidden 30% base Fire damage split.
+        return {"base_dmg_to_fire_pct": 30.0}, ["local weapon implicit hidden% base damage is fire [30]"]
     return {}, []
 
 
@@ -1559,8 +1564,8 @@ def _synthesize_ingenuity(
     if errs:
         return []
     variant_id = f"ingenuity_{stage.tier}"
-    charm_gained_line, _ = resolve_roll_ranges("(20—-20)% reduced Charm Charges gained", roll_pos)
-    charm_used_line, _ = resolve_roll_ranges("(10—-10)% reduced Charm Charges used", roll_pos)
+    charm_gained_line, _ = resolve_roll_ranges("(-20—20)% reduced Charm Charges gained", roll_pos)
+    charm_used_line, _ = resolve_roll_ranges("(-10—10)% reduced Charm Charges used", roll_pos)
     imp_lines = tuple(resolve_roll_ranges(str(ln), roll_pos)[0] for ln in entry.get("implicit_lines", ()))
     item = _finalize_and_tag(
         name="Ingenuity",
@@ -1570,8 +1575,10 @@ def _synthesize_ingenuity(
         parsed_lines=(
             f"{int(scale)}% increased bonuses gained from left Equipped Ring",
             f"{int(scale)}% increased bonuses gained from right Equipped Ring",
+            charm_gained_line,
+            charm_used_line,
         ),
-        extra_lines=(charm_gained_line, charm_used_line),
+        extra_lines=(),
         extra_global={"ingenuity_ring_eff_pct": scale},
         price_div=price_div,
         variant_id=variant_id,
@@ -2319,10 +2326,15 @@ def _synthesize_multi_variant_equipment(
         v_entry["req_lv"] = v_req_lv
         v_quality = 20 if is_weapon_or_armour else 0
         if unique_name == "Caged Mammoth" and v_idx == 1:
-            # 1.0.1 Way of the Stonefist / Fists of Stone variant: Req Lv 1, Unmodifiable.
+            # 1.0.1 Way of the Stonefist / Fists of Stone variant (`Caged_Mammoth.txt:209-223`, `Version_1.0.1.txt:207`):
+            # Uses `"Fists of Stone"` base (0 Armour, Req Lv 1, Unmodifiable).
+            # Keep ONLY the clean per-level implicit lines in `imp_lines` (strip internal `local level requirement override [1]`)
+            # and apply the flat per-2-levels EV/ES scaling directly via `extra_global` so export never duplicates lines.
+            v_entry["base_name"] = "Fists of Stone"
+            imp_lines = [ln for ln in imp_lines if "local level requirement override" not in ln.lower()]
             half_lv = max(1, int(stage.char_lv)) // 2
-            parsed_lines.append(f"+{3 * half_lv} to Evasion Rating")
-            parsed_lines.append(f"+{1 * half_lv} to maximum Energy Shield")
+            extra_global["global_flat_ev"] = float(3 * half_lv)
+            extra_global["global_flat_es"] = float(1 * half_lv)
             extra_global["way_of_the_stonefist_variant"] = 1.0
             extra_global["unmodifiable"] = 1.0
             extra_global["no_attr_requirements"] = 1.0
@@ -2650,23 +2662,60 @@ def synthesize_unique_item(
         eff_stage = dataclasses.replace(chase, char_lv=max(int(chase.char_lv), req_lv))
     else:
         eff_stage = stage
+    eff_weights: Mapping[str, float] = (
+        stat_weights
+        if stat_weights
+        else {
+            "dps": 1.0,
+            "life_flat": 1.0,
+            "fire_res": 1.0,
+            "cold_res": 1.0,
+            "light_res": 1.0,
+            "chaos_res": 1.0,
+            "spirit": 1.0,
+        }
+    )
     variants = synthesize_unique_variants(
         unique_name,
         eff_slot,
         eff_stage,
-        stat_weights or {},
+        eff_weights,
         remaining_budget_div=remaining_budget_div,
         max_variants=max(2, (variant_index + 1) if variant_index is not None else 2),
     )
     if not variants:
         raise ValueError(f"No legal variant synthesized for {unique_name!r} at stage {eff_stage.name!r}")
     if variant_index is not None:
+        if variant_index < 0:
+            raise ValueError(f"Variant index {variant_index} must be >= 0 for {unique_name!r}")
         for it, _p, meta in variants:
             if meta.get("variant_index") == variant_index:
                 return it
-        if 0 <= variant_index < len(variants):
+        if variant_index < len(variants):
             return variants[variant_index][0]
-        raise ValueError(f"Variant index {variant_index} not available for {unique_name!r}")
+        # For rings/uniques without `variant_cards` that define multiple `tier_variants`
+        # (e.g. Kalandra's Touch, Ming's Heart, Original Sin, Ventor's Gamble), map variant_index to tier_variants.
+        tier_vars = entry.get("tier_variants") or ()
+        if not entry.get("variant_cards") and variant_index < len(tier_vars):
+            tv = tier_vars[variant_index]
+            tv_tier = str(tv.get("min_tier") or eff_stage.tier).strip().lower()
+            tv_stage_num = max(int(eff_stage.stage_num), _TIER_ORDER.get(tv_tier, int(eff_stage.stage_num)))
+            norm_tier = tv_tier if tv_tier in ("campaign", "early", "mid", "late", "chase") else eff_stage.tier
+            tv_stage = dataclasses.replace(eff_stage, tier=norm_tier, stage_num=tv_stage_num)
+            tv_variants = synthesize_unique_variants(
+                unique_name,
+                eff_slot,
+                tv_stage,
+                eff_weights,
+                remaining_budget_div=remaining_budget_div,
+                max_variants=2,
+            )
+            if tv_variants:
+                return tv_variants[0][0]
+        raise ValueError(
+            f"Variant index {variant_index} not available for {unique_name!r} "
+            f"(available={len(variants)}, tier_variants={len(tier_vars)})"
+        )
     return variants[0][0]
 
 

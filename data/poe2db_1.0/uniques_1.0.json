@@ -13556,7 +13556,7 @@
         "(15—25)% increased Cast Speed",
         "(20—30)% increased Mana Cost Efficiency",
         "+5% to Block chance per 10% of maximum Mana you have",
-        "Lose 5% of your maximum Mana when you Block"
+        "Lose 10% of your maximum Mana when you Block"
       ],
       "random_mod_pool": [],
       "cultivated_pool": [],
@@ -17384,8 +17384,7 @@
             "+(30 — 40) % to Cold Resistance",
             "(7 — 12) Life Regeneration per second",
             "Cannot be Chilled",
-            "Storm Skills have + 1 to Limit",
-            "+(30 — 40) to maximum Life"
+            "Storm Skills have + 1 to Limit"
           ]
         }
       ]
@@ -21070,7 +21069,7 @@
         ],
         "mods": [
           "Hidden implicit: local weapon implicit hidden% base damage is cold [25]",
-          "100% increased Critical Hit chance with Ambushing Skills (glob.cc_ambush currently IGNORED in GEAR_STAT_KEY_MAP)",
+          "100% increased Critical Hit chance with Ambushing Skills (wired via glob.cc_ambush in sim.py)",
           "Hits Daze enemies that are on full life"
         ],
         "pob2_xml_note": "Include 25% base damage cold conversion as custom mod if PoB2 lacks hidden implicit."

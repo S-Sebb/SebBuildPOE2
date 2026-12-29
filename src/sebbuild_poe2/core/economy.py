@@ -110,6 +110,7 @@ _ITEM_CLASS_TO_WEIGHT_KEYS: dict[str, tuple[str, ...]] = {
     "Gloves": ("gloves", "armour"),
     "Boots": ("boots", "armour"),
     "Shields": ("shield", "armour"),
+    "Tower Shields": ("shield", "armour"),
     "Targes": ("shield", "armour"),
     "Crest Shields": ("shield", "armour"),
     "Bucklers": ("buckler", "shield", "armour"),

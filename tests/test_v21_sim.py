@@ -394,7 +394,11 @@ def test_wave21_uniques_in_sim() -> None:
     assert ws_axe_1.move_speed_pct == pytest.approx(ws_plain_1.move_speed_pct + 8.0, abs=1e-4)
     tpl_axe_b = sim._build_skill_hit_template(ws_axe_1, st_axe.skills[0], context="boss")
     tpl_plain_b = sim._build_skill_hit_template(ws_plain_1, st_plain.skills[0], context="boss")
-    assert tpl_axe_b.base_inc_spd == pytest.approx(tpl_plain_b.base_inc_spd + 0.10, abs=1e-6)
+    # Conservatively gated to 0% boss uptime (Slow-triggered charm); clear keeps 0.80 uptime (+16% speed).
+    assert tpl_axe_b.base_inc_spd == pytest.approx(tpl_plain_b.base_inc_spd, abs=1e-6)
+    tpl_axe_c = sim._build_skill_hit_template(ws_axe_1, st_axe.skills[0], context="clear")
+    tpl_plain_c = sim._build_skill_hit_template(ws_plain_1, st_plain.skills[0], context="clear")
+    assert tpl_axe_c.base_inc_spd == pytest.approx(tpl_plain_c.base_inc_spd + 0.16, abs=1e-6)
 
     # Bursting Decay (added_phys_pct_max_life)
     st_bd = _make_state(items={"Weapon1": _make_weapon(global_stats={"added_phys_pct_max_life": 3.0})})

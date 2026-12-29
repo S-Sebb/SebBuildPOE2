@@ -2951,17 +2951,45 @@ def verify_dual_weapon_set_pob_ehp(
                                 f"WS{ws_num} {t}: PoB2 silently dropped equipped slot {pob_sl!r} "
                                 f"({sr_t.state.items[sl_key].base_name!r})!"
                             )
-                    # 2) PoB2 attributes must meet PoB2 item/gem requirements (0 unmet requirements!)
-                    if (
+                    # 2) PoB2 attributes must meet PoB2 item/gem requirements (0 unmet requirements!),
+                    # honoring `The Vertex` Variant 0 (`Skill Gems have no Attribute Requirements`) and
+                    # Variant 1 (`Equipment has no Attribute Requirements`) if equipped.
+                    _ws_items_v = sr_t.state.items.values()
+                    _vertex_gems_w = any(
+                        it.computed_global.get("vertex_gems_no_attr_req", 0.0) > 0.0 for it in _ws_items_v
+                    )
+                    _vertex_equip_w = any(
+                        it.computed_global.get("vertex_equipment_no_attr_req", 0.0) > 0.0 for it in _ws_items_v
+                    )
+                    if not (_vertex_gems_w and _vertex_equip_w) and (
                         float(info["str"]) < float(info["req_str"])
                         or float(info["dex"]) < float(info["req_dex"])
                         or float(info["int"]) < float(info["req_int"])
                     ):
-                        raise ValueError(
-                            f"WS{ws_num} {t}: PoB2 unmet attribute requirements: "
-                            f"{info['str']:.0f}/{info['dex']:.0f}/{info['int']:.0f} < "
-                            f"req {info['req_str']:.0f}/{info['req_dex']:.0f}/{info['req_int']:.0f}"
-                        )
+                        # When a single-axis Vertex variant is equipped, fall back to sim's exact waived reqs.
+                        if _vertex_gems_w or _vertex_equip_w:
+                            _wst_v = sim.resolve_character_stats(sr_t.state, weapon_set=ws_num)
+                            _req_eq = (
+                                (0, 0, 0)
+                                if _vertex_equip_w
+                                else (_wst_v.loadout.req_str, _wst_v.loadout.req_dex, _wst_v.loadout.req_int)
+                            )
+                            if (
+                                float(info["str"]) < float(_req_eq[0])
+                                or float(info["dex"]) < float(_req_eq[1])
+                                or float(info["int"]) < float(_req_eq[2])
+                            ):
+                                raise ValueError(
+                                    f"WS{ws_num} {t}: PoB2 unmet equipment attribute requirements (The Vertex): "
+                                    f"{info['str']:.0f}/{info['dex']:.0f}/{info['int']:.0f} < "
+                                    f"req {_req_eq[0]}/{_req_eq[1]}/{_req_eq[2]}"
+                                )
+                        else:
+                            raise ValueError(
+                                f"WS{ws_num} {t}: PoB2 unmet attribute requirements: "
+                                f"{info['str']:.0f}/{info['dex']:.0f}/{info['int']:.0f} < "
+                                f"req {info['req_str']:.0f}/{info['req_dex']:.0f}/{info['req_int']:.0f}"
+                            )
                     # 3) PoB2 Fire/Cold/Lightning Res >= 75% when required
                     if sr_t.state.stage.require_ele_res_cap:
                         for r_lbl, r_k in (("Fire", "fire_res"), ("Cold", "cold_res"), ("Lightning", "light_res")):

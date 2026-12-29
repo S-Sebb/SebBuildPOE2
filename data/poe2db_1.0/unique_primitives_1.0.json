@@ -120,14 +120,6 @@
       "slot": "Offhand1",
       "primitives": [
         {
-          "type": "res_override_or_cap",
-          "params": {
-            "element": "cold",
-            "max_res_delta": 5.0
-          },
-          "downside": false
-        },
-        {
           "type": "defence_mechanic_override",
           "params": {
             "kind": "aegis_es_on_block_pct",
@@ -153,16 +145,6 @@
               "skill_name": "Fangs of Agnar",
               "level": 3
             }
-          },
-          "downside": false
-        },
-        {
-          "type": "flat_damage_added",
-          "params": {
-            "dmg_type": "Cold",
-            "min_val": 3.0,
-            "max_val": 6.0,
-            "scope": "weapon"
           },
           "downside": false
         },
@@ -275,13 +257,13 @@
       "slot": "Weapon1",
       "primitives": [
         {
-          "type": "conditional_state_override",
+          "type": "rage_or_charge_mechanic",
           "params": {
-            "condition": "always",
-            "effects": {
-              "skill_speed": 30.0
-            },
-            "max_stacks": 3
+            "kind": "druidic_prowess_per_20_rage_spent",
+            "value": 10.0,
+            "max_stacks": 3,
+            "rage_per_stack": 20.0,
+            "warning": "Druidic Prowess (+10% Skill Speed per stack, max 3 stacks = +30%, gained per 20 total Rage spent) defaults to 0 stacks unless Rage spending is active."
           },
           "downside": false
         },
@@ -1781,11 +1763,12 @@
           "type": "conditional_state_override",
           "params": {
             "condition": "while_leeching",
-            "uptime_boss": 0.5,
+            "uptime_boss": 0.0,
             "uptime_clear": 0.8,
             "effects": {
               "inc_generic_dmg": 50.0
-            }
+            },
+            "warning": "50% increased Damage while Leeching requires active Leech; conservatively gated to 0% boss uptime unless Leech is active."
           },
           "downside": false
         }
@@ -2548,14 +2531,6 @@
       "slot": "BodyArmour1",
       "primitives": [
         {
-          "type": "res_override_or_cap",
-          "params": {
-            "element": "chaos",
-            "max_res_delta": 3.0
-          },
-          "downside": false
-        },
-        {
           "type": "stat_per_stat",
           "params": {
             "src_stat": "chaos_res_above_zero",
@@ -2744,14 +2719,6 @@
     "Doomgate": {
       "slot": "Offhand1",
       "primitives": [
-        {
-          "type": "self_damage_or_downside",
-          "params": {
-            "kind": "block_dmg_taken_pct",
-            "value": 33.0
-          },
-          "downside": true
-        },
         {
           "type": "weapon_local_override",
           "params": {
@@ -3005,14 +2972,6 @@
     "Dunkelhalt": {
       "slot": "Offhand1",
       "primitives": [
-        {
-          "type": "self_damage_or_downside",
-          "params": {
-            "kind": "block_dmg_taken_pct",
-            "value": 50.0
-          },
-          "downside": true
-        },
         {
           "type": "presence_or_enemy_debuff",
           "params": {
@@ -4076,7 +4035,10 @@
           "params": {
             "kind": "molten_gold",
             "value": 50.0,
-            "duration_s": 8.0
+            "duration_s": 8.0,
+            "condition": "heavy_stun_10s",
+            "uptime_boss": 0.0,
+            "warning": "Molten Gold (50% of Phys/Cold/Light hit damage taken as Fire) requires Heavy Stunning the enemy in the past 10s; conservatively gated to 0% boss uptime unless Heavy Stun is active."
           },
           "downside": false
         },
@@ -4202,11 +4164,12 @@
           "type": "conditional_state_override",
           "params": {
             "condition": "offhand_engage",
-            "uptime_boss": 0.5,
+            "uptime_boss": 0.0,
             "uptime_clear": 0.5,
             "effects": {
               "greentusk_parry_engage": 1.0
-            }
+            },
+            "warning": "Engage applying Parried requires Off-hand slot and Engage usage; gated by Off-hand slot check in sim."
           },
           "downside": false
         }
@@ -4263,16 +4226,6 @@
       "slot": "Weapon1",
       "primitives": [
         {
-          "type": "extra_damage_as",
-          "params": {
-            "src_type": "all",
-            "dst_type": "cold",
-            "pct": 25.0,
-            "scope": "all"
-          },
-          "downside": false
-        },
-        {
           "type": "self_damage_or_downside",
           "params": {
             "kind": "spirit_reduced_pct",
@@ -4293,16 +4246,6 @@
       "slot": "Weapon1",
       "primitives": [
         {
-          "type": "extra_damage_as",
-          "params": {
-            "src_type": "all",
-            "dst_type": "fire",
-            "pct": 25.0,
-            "scope": "all"
-          },
-          "downside": false
-        },
-        {
           "type": "self_damage_or_downside",
           "params": {
             "kind": "spirit_reduced_pct",
@@ -4322,16 +4265,6 @@
     "Guiding Palm of the Mind": {
       "slot": "Weapon1",
       "primitives": [
-        {
-          "type": "extra_damage_as",
-          "params": {
-            "src_type": "all",
-            "dst_type": "lightning",
-            "pct": 25.0,
-            "scope": "all"
-          },
-          "downside": false
-        },
         {
           "type": "self_damage_or_downside",
           "params": {
@@ -4467,12 +4400,15 @@
       "slot": "Weapon1",
       "primitives": [
         {
-          "type": "flat_damage_added",
+          "type": "conditional_state_override",
           "params": {
-            "dmg_type": "Physical",
-            "min_val": 3.0,
-            "max_val": 6.0,
-            "scope": "attacks"
+            "condition": "blood_soaked_consume",
+            "uptime_boss": 0.0,
+            "uptime_clear": 0.0,
+            "effects": {
+              "blood_soaked_phys_per_10_blood_loss": 4.5
+            },
+            "warning": "Blood-Soaked Added Physical Damage per 10 Blood Loss is conservatively omitted from baseline DPS."
           },
           "downside": false
         },
@@ -4486,7 +4422,7 @@
               "damage_type": "Physical"
             }
           },
-          "downside": false
+          "downside": true
         }
       ],
       "downside_lines": [],
@@ -4837,12 +4773,14 @@
           "downside": false
         },
         {
-          "type": "flat_damage_added",
+          "type": "stat_per_stat",
           "params": {
-            "dmg_type": "Physical",
-            "min_val": 1.5,
-            "max_val": 4.5,
-            "scope": "weapon"
+            "src_stat": "block_chance",
+            "per_amount": 1.0,
+            "dst_stat": "flat_phys_attack_min_max",
+            "dst_amount": 3.0,
+            "min_per": 1.5,
+            "max_per": 4.5
           },
           "downside": false
         }
@@ -4915,14 +4853,6 @@
     "Kaltenhalt": {
       "slot": "Offhand1",
       "primitives": [
-        {
-          "type": "res_override_or_cap",
-          "params": {
-            "element": "cold",
-            "max_res_delta": 5.0
-          },
-          "downside": false
-        },
         {
           "type": "damage_conversion_global",
           "params": {
@@ -5581,12 +5511,13 @@
           "type": "conditional_state_override",
           "params": {
             "condition": "on_mana_flask_use",
-            "uptime_boss": 0.5,
+            "uptime_boss": 0.0,
             "uptime_clear": 0.8,
             "effects": {
               "cast_speed": 15.0,
               "mana_regen_pct": 20.0
-            }
+            },
+            "warning": "Arcane Surge on Mana Flask use is conditional on Mana Flask activation; conservatively gated to 0% boss uptime."
           },
           "downside": false
         }
@@ -5670,16 +5601,6 @@
     "Molten Tenet": {
       "slot": "Belt1",
       "primitives": [
-        {
-          "type": "extra_damage_as",
-          "params": {
-            "src_type": "physical",
-            "dst_type": "fire",
-            "pct": 10.0,
-            "scope": "all"
-          },
-          "downside": false
-        },
         {
           "type": "self_damage_or_downside",
           "params": {
@@ -6013,20 +5934,13 @@
       "slot": "LifeFlask1",
       "primitives": [
         {
-          "type": "defence_mechanic_override",
-          "params": {
-            "kind": "runic_ward_to_guard_pct",
-            "value": 200.0
-          },
-          "downside": false
-        },
-        {
           "type": "flask_or_charm_mechanic",
           "params": {
             "kind": "runic_ward_guard_conversion",
             "lose_runic_ward_pct": 50.0,
             "guard_mult": 2.0,
-            "duration_s": 10.0
+            "duration_s": 10.0,
+            "warning": "Olroth's Resolve flask-end 50% Runic Ward -> 2x Guard for 10s transition is not permanently stacked in baseline EHP (0 permanent Guard credited); (100-150)% increased Charges per use downside is enforced."
           },
           "downside": false
         },
@@ -6118,33 +6032,6 @@
       "slot": "Gloves1",
       "primitives": [
         {
-          "type": "extra_damage_as",
-          "params": {
-            "src_type": "Elemental",
-            "dst_type": "Fire",
-            "pct": 7.5
-          },
-          "downside": false
-        },
-        {
-          "type": "extra_damage_as",
-          "params": {
-            "src_type": "Elemental",
-            "dst_type": "Lightning",
-            "pct": 7.5
-          },
-          "downside": false
-        },
-        {
-          "type": "extra_damage_as",
-          "params": {
-            "src_type": "Elemental",
-            "dst_type": "Cold",
-            "pct": 7.5
-          },
-          "downside": false
-        },
-        {
           "type": "damage_conversion_global",
           "params": {
             "src_type": "Elemental",
@@ -6180,16 +6067,6 @@
     "Palm of the Dreamer": {
       "slot": "Weapon1",
       "primitives": [
-        {
-          "type": "extra_damage_as",
-          "params": {
-            "src_type": "all",
-            "dst_type": "chaos",
-            "pct": 27.0,
-            "scope": "all"
-          },
-          "downside": false
-        },
         {
           "type": "self_damage_or_downside",
           "params": {
@@ -6725,11 +6602,15 @@
       "slot": "Offhand1",
       "primitives": [
         {
-          "type": "crit_override",
+          "type": "conditional_state_override",
           "params": {
-            "kind": "always_crit",
-            "scope": "shield",
-            "value": 1.0
+            "condition": "warcry_20_power_8s",
+            "uptime_boss": 0.0,
+            "uptime_clear": 0.0,
+            "effects": {
+              "shield_always_crit": 1.0
+            },
+            "warning": "Redblade Ferocity (Shield attacks always Critically Hit for 8s) requires a Warcry counting >=20 Power; conservatively gated to 0% boss uptime unless an eligible Warcry is active."
           },
           "downside": false
         },
@@ -7119,11 +7000,12 @@
           "type": "conditional_state_override",
           "params": {
             "condition": "while_leeching",
-            "uptime_boss": 0.5,
+            "uptime_boss": 0.0,
             "uptime_clear": 0.8,
             "effects": {
               "inc_as_while_leeching": 25.0
-            }
+            },
+            "warning": "25% increased Attack Speed while Leeching requires active Leech; gated by active Leech check in sim."
           },
           "downside": false
         },
@@ -7380,11 +7262,12 @@
           "type": "conditional_state_override",
           "params": {
             "condition": "on_charm_use",
-            "uptime_boss": 0.25,
+            "uptime_boss": 0.0,
             "uptime_clear": 0.5,
             "effects": {
               "life_regen_pct": 5.0
-            }
+            },
+            "warning": "Consecrated Ground on Bleeding Charm trigger is conditional; conservatively gated to 0% boss uptime."
           },
           "downside": false
         }
@@ -7470,12 +7353,23 @@
           "type": "damage_luck_roll",
           "params": {
             "scope": "player_crit_spell_damage:All",
-            "lucky": true
+            "lucky": true,
+            "chance_pct": 22.5
           },
           "downside": false
+        },
+        {
+          "type": "self_damage_or_downside",
+          "params": {
+            "kind": "crit_spell_dmg_bonus_red_per_recent_crit",
+            "value": 5.0,
+            "warning": "5% reduced Critical Spell Damage Bonus per Spell Critical Hit dealt Recently is modeled conservatively from steady-state Spell crit cadence."
+          },
+          "downside": true
         }
       ],
       "downside_lines": [
+        "10% increased Mana Cost of Skills",
         "5% reduced Critical Spell Damage Bonus per Critical Hit you've dealt with Spells Recently"
       ],
       "generic_lines_ok": true,
@@ -7848,11 +7742,12 @@
           "type": "conditional_state_override",
           "params": {
             "condition": "vs_immobilised",
-            "uptime_boss": 0.25,
+            "uptime_boss": 0.0,
             "uptime_clear": 0.6,
             "effects": {
               "inc_dmg_vs_immobilised": 40.0
-            }
+            },
+            "warning": "(30-50)% increased Damage against Immobilised Enemies is conditional on enemy Immobilisation; conservatively gated to 0% boss uptime."
           },
           "downside": false
         }
@@ -8321,13 +8216,13 @@
           "type": "self_damage_or_downside",
           "params": {
             "kind": "mana_loss_pct_on_block",
-            "value": 5.0
+            "value": 10.0
           },
           "downside": true
         }
       ],
       "downside_lines": [
-        "Lose 5% of your maximum Mana when you Block"
+        "Lose 10% of your maximum Mana when you Block"
       ],
       "generic_lines_ok": true,
       "roll_sensitivity": "medium",
@@ -8381,14 +8276,6 @@
             "warning": "Shapeshifted Slam/Strike alternating Ancestral Boost cadence is conservatively omitted from baseline DPS; reduced Attack Speed downside is enforced."
           },
           "downside": false
-        },
-        {
-          "type": "self_damage_or_downside",
-          "params": {
-            "kind": "attack_speed_less_pct",
-            "value": 12.5
-          },
-          "downside": true
         }
       ],
       "downside_lines": [
@@ -8709,13 +8596,14 @@
           "type": "conditional_state_override",
           "params": {
             "condition": "on_crit_tailwind",
-            "uptime_boss": 0.5,
+            "uptime_boss": 0.0,
             "uptime_clear": 0.8,
             "effects": {
               "skill_speed": 10.0,
               "move_speed": 10.0,
               "evasion_pct": 15.0
-            }
+            },
+            "warning": "Tailwind on Critical Hit requires Critical Hits; conservatively gated to 0% boss uptime."
           },
           "downside": false
         }
@@ -8733,16 +8621,6 @@
           "params": {
             "kind": "inflicts_bleeding_on_hit",
             "ailment": "bleeding"
-          },
-          "downside": false
-        },
-        {
-          "type": "flat_damage_added",
-          "params": {
-            "dmg_type": "Physical",
-            "min_val": 4.5,
-            "max_val": 9.0,
-            "scope": "thorns"
           },
           "downside": false
         }
@@ -9010,14 +8888,6 @@
       "slot": "Offhand1",
       "primitives": [
         {
-          "type": "res_override_or_cap",
-          "params": {
-            "element": "lightning",
-            "max_res_delta": 5.0
-          },
-          "downside": false
-        },
-        {
           "type": "leech_and_recoup",
           "params": {
             "kind": "leech_and_recoup",
@@ -9049,11 +8919,12 @@
           "type": "conditional_state_override",
           "params": {
             "condition": "on_charm_use",
-            "uptime_boss": 0.35,
+            "uptime_boss": 0.0,
             "uptime_clear": 0.6,
             "effects": {
               "onslaught_charm": 1.0
-            }
+            },
+            "warning": "Onslaught during Slow-triggered Charm effect is conditional; conservatively gated to 0% boss uptime."
           },
           "downside": false
         }
@@ -9201,13 +9072,17 @@
       "slot": "Weapon1",
       "primitives": [
         {
-          "type": "self_damage_or_downside",
+          "type": "conditional_state_override",
           "params": {
-            "kind": "attack_speed_less_pct",
-            "value": 10.0,
-            "warning": "Random non-damaging Shrine buff every 10s is conservatively omitted; 10% reduced Attack Speed downside and weapon stats are modeled."
+            "condition": "random_shrine_10s",
+            "uptime_boss": 0.0,
+            "uptime_clear": 0.0,
+            "effects": {
+              "random_non_damaging_shrine": 1.0
+            },
+            "warning": "Random non-damaging Shrine buff every 10s is conservatively omitted; local 10% reduced Attack Speed is modeled in weapon APS."
           },
-          "downside": true
+          "downside": false
         }
       ],
       "downside_lines": [
@@ -10001,13 +9876,16 @@
       "slot": "Weapon1",
       "primitives": [
         {
-          "type": "self_damage_or_downside",
+          "type": "skill_cost_and_spirit",
           "params": {
-            "kind": "cast_speed_less_pct",
-            "value": 15.0,
+            "kind": "granted_skill",
+            "params": {
+              "skill_name": "Lightless Stalker",
+              "level": 15
+            },
             "warning": "Minion death explosion and Lightless Stalker (Lv15) require a minion entity model; Spirit, +1 Minion, and reduced Cast Speed are modeled."
           },
-          "downside": true
+          "downside": false
         }
       ],
       "downside_lines": [
@@ -10385,20 +10263,15 @@
           "downside": false
         },
         {
-          "type": "defence_mechanic_override",
+          "type": "stat_per_stat",
           "params": {
-            "kind": "damage_taken_from_mana_before_life_pct",
-            "value": 15.0
-          },
-          "downside": false
-        },
-        {
-          "type": "flat_damage_added",
-          "params": {
-            "dmg_type": "Cold",
-            "min_val": 7.0,
-            "max_val": 11.0,
-            "scope": "weapon"
+            "src_stat": "max_mana",
+            "per_amount": 100.0,
+            "dst_stat": "flat_cold_attack_min_max",
+            "dst_amount": 9.0,
+            "min_pct": 7.0,
+            "max_pct": 11.0,
+            "scope": "attack"
           },
           "downside": false
         },
@@ -10817,12 +10690,12 @@
           "type": "conditional_state_override",
           "params": {
             "condition": "hit_recently_toggle",
-            "uptime_boss": 0.5,
+            "uptime_boss": 0.0,
             "uptime_clear": 0.5,
             "effects": {
               "inc_evasion": 50.0
             },
-            "warning": "Granted skill Dancing Mirages (Lv8) is unmodeled; conditional evasion/hit-taken toggle is approximated conservatively."
+            "warning": "Granted skill Dancing Mirages (Lv8) and Hit-Recently conditional toggle are conservatively gated to 0% boss uptime."
           },
           "downside": false
         }

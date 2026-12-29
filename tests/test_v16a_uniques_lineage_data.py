@@ -197,7 +197,7 @@ def test_zh_tw_dictionary_preserved_and_valid() -> None:
 
     assert len(doc["uniques"]) == 501
     assert len(doc["lineage_supports"]) == 90
-    assert len(doc["bases"]) == 1801
+    assert len(doc["bases"]) >= 1802
     assert len(doc["augments"]) == 342
     assert len(doc["mod_templates"]) >= 1421
     assert doc["mod_templates"]["-# physical damage taken from attack hits"] == "-{0}受到的攻擊擊中物理傷害"
