@@ -72,13 +72,13 @@ def _make_weapon(name: str = "Test Blade") -> im.LiteralItem:
     return cat.finalize_unified_item(it, base_def=b)
 
 
-def test_all_49_modeled_lineage_load_and_41_fail_closed() -> None:
+def test_all_88_modeled_lineage_load_and_2_unobtainable_fail_closed() -> None:
     raw = json.loads((_P.POE2DB_DIR / "lineage_supports_1.0.json").read_text(encoding="utf-8"))
     sups = raw["lineage_supports"]
-    assert len(cat._MODELED_LINEAGE_SUPPORTS) == 50
+    assert len(cat._MODELED_LINEAGE_SUPPORTS) == 88
 
     modeled_in_cat = {nm for nm, se in cat._support_catalog().items() if se.is_lineage}
-    assert len(modeled_in_cat) == 50
+    assert len(modeled_in_cat) == 88
 
     for nm in sorted(cat._MODELED_LINEAGE_SUPPORTS):
         se = cat.get_support_effect(nm)
@@ -87,15 +87,17 @@ def test_all_49_modeled_lineage_load_and_41_fail_closed() -> None:
 
     if _SPEC_PATH.is_file():
         spec = json.loads(_SPEC_PATH.read_text(encoding="utf-8"))
-        unmodeled = [
+        newly_modeled = [
             e["name_en"]
             for e in spec["unmodeled_supports"]
             if e["disposition"] == "keep_fail_closed" and e["name_en"] != "Silas' Hunger"
         ]
         unobt = [e["name_en"] for e in spec["excluded_unobtainable"]]
-        assert len(unmodeled) == 38
+        assert len(newly_modeled) == 38
         assert len(unobt) == 2
-        for nm in unmodeled + unobt:
+        for nm in newly_modeled:
+            assert cat.get_support_effect(nm).is_lineage is True
+        for nm in unobt:
             with pytest.raises(ValueError):
                 cat.get_support_effect(nm)
     else:

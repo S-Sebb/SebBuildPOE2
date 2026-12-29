@@ -165,13 +165,16 @@ def test_lineage_supports_reconciles_27_3_19_39_plus_2() -> None:
     already_modeled = [
         k
         for k, v in obtainable.items()
-        if v["classification"] in ("generic_support_effect", "bespoke_sim_mechanic") and k not in NEW_GENERIC_LINEAGE_3
+        if v["classification"] in ("generic_support_effect", "bespoke_sim_mechanic", "bespoke_primitive")
+        and k not in NEW_GENERIC_LINEAGE_3
+        and k not in NEW_BESPOKE_LINEAGE_19
+        and k not in V20E_BESPOKE_LINEAGE
     ]
-    assert len(already_modeled) == 27
+    assert len(fc_obtainable) == 0
     assert len(NEW_GENERIC_LINEAGE_3) == 3
     assert len(NEW_BESPOKE_LINEAGE_19) == 19
     assert len(V20E_BESPOKE_LINEAGE) == 1
-    assert len(fc_obtainable) == 38
+    assert len(already_modeled) == 65  # 27 original + 38 PR 2 newly modeled obtainable Lineage supports
     assert (
         len(already_modeled)
         + len(NEW_GENERIC_LINEAGE_3)

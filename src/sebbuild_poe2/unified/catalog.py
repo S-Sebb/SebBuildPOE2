@@ -30,6 +30,7 @@ from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core import validators as val
+from sebbuild_poe2.unified import support_effects_101 as se101
 from sebbuild_poe2.unified.specs import BuildSpec, StageSpec
 
 __all__ = [
@@ -162,6 +163,12 @@ class SkillSpec:
     grants_critical_weakness_stacks: int = 0
     is_eclipse_ambush_buff: bool = False
     is_parry_engage: bool = False
+    is_minion: bool = False
+    is_command: bool = False
+    is_storm: bool = False
+    is_crossbow: bool = False
+    is_dot_skill: bool = False
+    base_dot_dps_lv20: float = 0.0
 
     def row_at(self, gem_lv: int) -> SkillLevelRow:
         """Return the ``SkillLevelRow`` for ``gem_lv`` (clamped to valid gem levels)."""
@@ -1240,6 +1247,12 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         grants_critical_weakness_stacks=int(flags.get("grants_critical_weakness_stacks", 0)),
         is_eclipse_ambush_buff=bool(flags.get("is_eclipse_ambush_buff", False)),
         is_parry_engage=bool(flags.get("is_parry_engage", False)),
+        is_minion=("minion" in st_lower or "commandableminion" in st_lower),
+        is_command=("command" in st_lower or "commandskill" in st_lower),
+        is_storm=("storm" in st_lower),
+        is_crossbow=("crossbowskill" in st_lower or "crossbowammoskill" in st_lower or "Crossbows" in weapon_reqs),
+        is_dot_skill=("damageovertime" in st_lower or "degenonlyspelldamage" in st_lower),
+        base_dot_dps_lv20=float(flags.get("base_dot_dps_lv20", 0.0)),
     )
 
 
@@ -1443,7 +1456,6 @@ class SupportEffect:
     quality_bonus: int = 0
     reservation_mult: float = 1.0
     spirit_cost_flat: int = 0
-    cdr_inc: float = 0.0
     more_dmg_vs_isolated: float = 1.0
     more_armour_break: float = 1.0
     lineage_mechanic: str = ""
@@ -1485,6 +1497,39 @@ class SupportEffect:
     perfect_timing_more_dmg: float = 0.0
     ancestral_boost_cd_s: float = 0.0
     ancestral_boost_more_dmg: float = 0.0
+    # PoE2 1.0.1 complete support catalog fields (appended defaults for backwards compatibility).
+    cooldown_s: float = 0.0
+    more_hit_dmg: float = 1.0
+    more_spell_dmg: float = 1.0
+    more_proj_dmg: float = 1.0
+    more_dot_dmg: float = 1.0
+    more_ailment_mag: float = 1.0
+    more_poison_mag: float = 1.0
+    more_ignite_mag: float = 1.0
+    more_shock_mag: float = 1.0
+    inc_shock_mag: float = 0.0
+    more_minion_dmg: float = 1.0
+    more_minion_life: float = 1.0
+    more_totem_dmg: float = 1.0
+    inc_dmg: float = 0.0
+    inc_crit_chance: float = 0.0
+    inc_cast_speed: float = 0.0
+    more_cast_speed: float = 1.0
+    more_attack_speed: float = 1.0
+    inc_duration: float = 0.0
+    inc_proj_speed: float = 0.0
+    inc_curse_effect: float = 0.0
+    pen_ele_res: float = 0.0
+    cannot_ignite: bool = False
+    cannot_shock: bool = False
+    cannot_bleed: bool = False
+    cannot_poison: bool = False
+    cannot_crit: bool = False
+    phys_mana_leech_pct: float = 0.0
+    extra_chains: int = 0
+    more_cdr: float = 1.0
+    obtainable_in_101: bool = True
+    sim_modeled: bool = True
 
 
 def _fold_diacritics(text: str) -> str:
@@ -1554,6 +1599,45 @@ _MODELED_LINEAGE_SUPPORTS: frozenset[str] = frozenset(
         "Zarokh's Revolt",
         # v20e: Vampirically Boosted Strike lineage support
         "Silas' Hunger",
+        # PR 2 (PoE2 1.0.1): remaining 38 obtainable Lineage supports (88 total modeled; 2 unobtainable excluded)
+        "Ahn's Citadel",
+        "Amanamu's Tithe",
+        "Arbiter's Reach",
+        "Arjun's Medal",
+        "Breachlord's Amalgam",
+        "Breachlord's Rift",
+        "Cirel's Cultivation",
+        "Doedre's Undoing",
+        "Einhar's Beastrite",
+        "Eonyr's Thunder",
+        "Greatwolf's Bane",
+        "Guatelitzi's Ablation",
+        "Hayoxi's Fulmination",
+        "Helbrym's Hide",
+        "Ixchel's Torment",
+        "Kalisa's Crescendo",
+        "Kaom's Madness",
+        "Kulemak's Dominion",
+        "Kurgal's Leash",
+        "Lundara's Gale",
+        "Morgana's Tempest",
+        "Olroth's Conviction",
+        "Olroth's Hubris",
+        "Ratha's Assault",
+        "Romira's Requital",
+        "Sin's Lament",
+        "Sione's Temper",
+        "Solerai's Spite",
+        "Tangmazu's Thurible",
+        "Tasalio's Rhythm",
+        "Tawhoa's Tending",
+        "Tecrod's Revenge",
+        "Trickster's Shard",
+        "Tul's Avalanche",
+        "Varashta's Blessing",
+        "Viridi's Lead",
+        "Vruun's Aftermath",
+        "Xibaqua's Rending",
     }
 )
 _MODELED_LINEAGE_SUPPORTS_FOLDED: frozenset[str] = frozenset(
@@ -1567,10 +1651,34 @@ _LINEAGE_GEM_FAMILY_DEFAULTS: dict[str, tuple[str, ...]] = {
     "medved's felling": ("Rage",),
 }
 _EXCLUDED_LINEAGE_SUPPORTS: frozenset[str] = frozenset({"Brutus' Brain", "Catha's Brilliance"})
+# Lineage supports whose primary combat/entity mechanics (walls, totems, offerings, corpses, companions,
+# kill-steals, block-seals) have no `unified.sim` consumer yet; honestly marked `sim_modeled=False`.
+_UNMODELED_LINEAGE_MECHANICS: frozenset[str] = frozenset(
+    {
+        "ahns_citadel",
+        "amanamus_tithe",
+        "arbiters_reach",
+        "arjuns_medal",
+        "cirels_cultivation",
+        "doedres_undoing",
+        "helbryms_hide",
+        "kalisas_crescendo",
+        "kulemaks_dominion",
+        "kurgals_leash",
+        "romiras_requital",
+        "tawhoas_tending",
+        "tecrods_revenge",
+        "tricksters_shard",
+        "tuls_avalanche",
+        "viridis_lead",
+        "vruuns_aftermath",
+        "xibaquas_rending",
+    }
+)
 
 
 def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
-    """Load strictly the 49 modeled PoE2 1.0+ Lineage supports from ``data/poe2db_1.0/lineage_supports_1.0.json``."""
+    """Load strictly the 88 modeled obtainable PoE2 1.0+ Lineage supports from ``data/poe2db_1.0/lineage_supports_1.0.json``."""
     path = _P.POE2DB_DIR / "lineage_supports_1.0.json"
     if not path.exists():
         return
@@ -1635,6 +1743,15 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
         f_cb_pct = float(flds.get("self_cb_life_pct_on_hit", 0.0) or 0.0)
         f_phys_leech = float(flds.get("phys_life_leech_pct", 0.0) or 0.0)
         f_shade_exp = bool(flds.get("shade_explosion_on_death", False))
+        # Only populate `SupportEffect.cooldown_s` from the support's own granted cooldown (`flds`),
+        # NEVER from `mech_params["cooldown_s"]` (which may belong to triggered sub-skills like Blood Nova!).
+        f_cooldown_s = float(flds.get("cooldown_s", 0.0) or 0.0)
+        f_more_aoe = float(flds.get("more_aoe", 1.0) or 1.0)
+        f_extra_limit = int(flds.get("extra_limit", 0) or 0)
+        f_more_minion_dmg = float(flds.get("more_minion_dmg", 1.0) or 1.0)
+        f_more_minion_life = float(flds.get("more_minion_life", 1.0) or 1.0)
+        f_cannot_ignite = bool(flds.get("cannot_ignite", False))
+        f_cannot_shock = bool(flds.get("cannot_shock", False))
         slug = str(entry.get("lineage_mechanic") or "") or _lineage_mechanic_slug(name)
         gen_extra = gen_eff.get("extra_fields") if isinstance(gen_eff.get("extra_fields"), Mapping) else {}
         merged_extra = {**gen_extra, **gen_eff, **flds}
@@ -1657,7 +1774,6 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 gem_lv_bonus=gem_lv_bonus or existing.gem_lv_bonus,
                 quality_bonus=qual_bonus or existing.quality_bonus,
                 inc_cdr=inc_cdr or existing.inc_cdr,
-                cdr_inc=inc_cdr or existing.cdr_inc,
                 more_dmg_vs_isolated=more_iso
                 if existing.more_dmg_vs_isolated == 1.0
                 else existing.more_dmg_vs_isolated,
@@ -1684,6 +1800,14 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 self_cb_life_pct_on_hit=f_cb_pct or existing.self_cb_life_pct_on_hit,
                 phys_life_leech_pct=f_phys_leech or existing.phys_life_leech_pct,
                 shade_explosion_on_death=f_shade_exp or existing.shade_explosion_on_death,
+                cooldown_s=f_cooldown_s or existing.cooldown_s,
+                more_aoe=f_more_aoe if existing.more_aoe == 1.0 else existing.more_aoe,
+                extra_limit=f_extra_limit or existing.extra_limit,
+                more_minion_dmg=f_more_minion_dmg if existing.more_minion_dmg == 1.0 else existing.more_minion_dmg,
+                more_minion_life=f_more_minion_life if existing.more_minion_life == 1.0 else existing.more_minion_life,
+                cannot_ignite=f_cannot_ignite or existing.cannot_ignite,
+                cannot_shock=f_cannot_shock or existing.cannot_shock,
+                sim_modeled=(slug not in _UNMODELED_LINEAGE_MECHANICS),
             )
         else:
             raw[name] = SupportEffect(
@@ -1695,6 +1819,7 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 more_damage=float(flds.get("more_damage", 1.0) or 1.0),
                 more_phys=f_more_phys,
                 inc_aoe=float(flds.get("inc_aoe", 0.0) or 0.0),
+                more_aoe=f_more_aoe,
                 requires_glory=float(flds.get("requires_glory", 0.0) or 0.0),
                 meginord_more=float(flds.get("meginord_more", 1.0) or 1.0),
                 banner_glory_mult=float(flds.get("banner_glory_mult", 1.0) or 1.0),
@@ -1706,6 +1831,7 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 atalui_extra_phys_per_20_life=float(flds.get("atalui_extra_phys_per_20_life", 0.0) or 0.0),
                 atalui_max_extra_phys=float(flds.get("atalui_max_extra_phys", 0.0) or 0.0),
                 invert_ele_res_if_empowered=bool(flds.get("invert_ele_res_if_empowered", False)),
+                extra_limit=f_extra_limit,
                 persistent_spirit_effects=pse_map,
                 glory_pct_monster_power=float(flds.get("glory_pct_monster_power", 0.0) or 0.0),
                 sundered_armour=bool(flds.get("sundered_armour", False)),
@@ -1716,7 +1842,6 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 quality_bonus=qual_bonus,
                 reservation_mult=res_mult,
                 spirit_cost_flat=sp_flat,
-                cdr_inc=inc_cdr,
                 more_dmg_vs_isolated=more_iso,
                 more_armour_break=more_ab,
                 lineage_mechanic=slug,
@@ -1740,6 +1865,12 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 self_cb_life_pct_on_hit=f_cb_pct,
                 phys_life_leech_pct=f_phys_leech,
                 shade_explosion_on_death=f_shade_exp,
+                cooldown_s=f_cooldown_s,
+                more_minion_dmg=f_more_minion_dmg,
+                more_minion_life=f_more_minion_life,
+                cannot_ignite=f_cannot_ignite,
+                cannot_shock=f_cannot_shock,
+                sim_modeled=(slug not in _UNMODELED_LINEAGE_MECHANICS),
             )
 
 
@@ -2283,7 +2414,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             tier=_gem_tier_from_meta("Deep Cuts I", 3),
             cost_mult=1.0,
             gem_family=("Deep Cuts",),
-            more_damage=0.75,  # sup_str.lua:2661 -25% more Hit dmg
+            more_hit_dmg=0.75,  # sup_str.lua:2661 -25% more Hit dmg (PoB2 CalcOffence.lua:4560-4571, 5552)
             more_bleed_magnitude=0.75,  # sup_str.lua:2661 +75% more Bleed mag
         ),
         "Deep Cuts II": SupportEffect(
@@ -2291,7 +2422,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             tier=_gem_tier_from_meta("Deep Cuts II", 5),
             cost_mult=1.0,
             gem_family=("Deep Cuts",),
-            more_damage=0.70,  # sup_str.lua:2700 -30% more Hit dmg
+            more_hit_dmg=0.70,  # sup_str.lua:2700 -30% more Hit dmg (PoB2 CalcOffence.lua:4560-4571, 5552)
             more_bleed_magnitude=1.00,  # sup_str.lua:2700 +100% more Bleed mag
         ),
         "Armour Break": SupportEffect(
@@ -2387,7 +2518,82 @@ def _support_catalog() -> dict[str, SupportEffect]:
         )
     # Dynamically load ALL modeled obtainable PoE2 1.0+ Lineage supports (enriching existing entries).
     _load_lineage_support_entries(raw)
+    # Merge ALL remaining PoE2 1.0.1 supports (curated entries retain precedence; unset defaults backfilled).
+    _merge_compiled_101_supports(raw)
     return raw
+
+
+def _merge_compiled_101_supports(raw: dict[str, SupportEffect]) -> None:
+    """Merge compiled PoE2 1.0.1 supports into ``raw``, keeping curated precedence and backfilling defaults."""
+    compiled = se101.compile_all_101_supports()
+    valid_fields = SupportEffect.__dataclass_fields__
+    for name, payload in compiled.items():
+        if name in _EXCLUDED_LINEAGE_SUPPORTS:
+            continue
+        if payload.is_lineage:
+            # Lineage supports are registered exclusively by `_load_lineage_support_entries`;
+            # only backfill unset metadata defaults onto already-registered Lineage entries.
+            existing = raw.get(name)
+            if existing is None:
+                continue
+            updates: dict[str, Any] = {}
+            flds = payload.fields
+            if existing.reservation_mult == 1.0 and flds.get("reservation_mult", 1.0) != 1.0:
+                updates["reservation_mult"] = float(flds["reservation_mult"])
+            if existing.cooldown_s == 0.0 and flds.get("cooldown_s", 0.0) != 0.0:
+                updates["cooldown_s"] = float(flds["cooldown_s"])
+            if existing.req_lv == 1 and flds.get("req_lv", 1) != 1:
+                updates["req_lv"] = int(flds["req_lv"])
+            if not existing.gem_family and flds.get("gem_family"):
+                updates["gem_family"] = tuple(flds["gem_family"])
+            if existing.spirit_cost_flat == 0 and flds.get("spirit_cost_flat", 0) != 0:
+                updates["spirit_cost_flat"] = int(flds["spirit_cost_flat"])
+            if existing.spirit_add == 0.0 and flds.get("spirit_add", 0.0) != 0.0:
+                updates["spirit_add"] = float(flds["spirit_add"])
+            if not payload.obtainable_in_101 and existing.obtainable_in_101:
+                updates["obtainable_in_101"] = False
+            if updates:
+                raw[name] = replace(existing, **updates)
+            continue
+
+        if name in raw:
+            existing = raw[name]
+            flds = payload.fields
+            updates = {}
+            if existing.reservation_mult == 1.0 and flds.get("reservation_mult", 1.0) != 1.0:
+                updates["reservation_mult"] = float(flds["reservation_mult"])
+            if existing.cooldown_s == 0.0 and flds.get("cooldown_s", 0.0) != 0.0:
+                updates["cooldown_s"] = float(flds["cooldown_s"])
+            if existing.req_lv == 1 and flds.get("req_lv", 1) != 1:
+                updates["req_lv"] = int(flds["req_lv"])
+            if not existing.gem_family and flds.get("gem_family"):
+                updates["gem_family"] = tuple(flds["gem_family"])
+            if existing.tier is None and flds.get("tier") is not None:
+                updates["tier"] = int(flds["tier"])
+            if existing.spirit_cost_flat == 0 and flds.get("spirit_cost_flat", 0) != 0:
+                updates["spirit_cost_flat"] = int(flds["spirit_cost_flat"])
+            if existing.spirit_add == 0.0 and flds.get("spirit_add", 0.0) != 0.0:
+                updates["spirit_add"] = float(flds["spirit_add"])
+            if not payload.obtainable_in_101 and existing.obtainable_in_101:
+                updates["obtainable_in_101"] = False
+            if payload.mechanic_params:
+                merged_mp = {**payload.mechanic_params, **existing.mechanic_params}
+                if merged_mp != dict(existing.mechanic_params):
+                    updates["mechanic_params"] = merged_mp
+            if payload.extra_fields:
+                merged_ef = {**payload.extra_fields, **existing.extra_fields}
+                if merged_ef != dict(existing.extra_fields):
+                    updates["extra_fields"] = merged_ef
+            if updates:
+                raw[name] = replace(existing, **updates)
+        else:
+            kwargs = {k: v for k, v in payload.fields.items() if k in valid_fields}
+            kwargs["name"] = name
+            if payload.mechanic_params:
+                kwargs["mechanic_params"] = dict(payload.mechanic_params)
+            if payload.extra_fields:
+                kwargs["extra_fields"] = dict(payload.extra_fields)
+            raw[name] = SupportEffect(**kwargs)
 
 
 @functools.lru_cache(maxsize=1)

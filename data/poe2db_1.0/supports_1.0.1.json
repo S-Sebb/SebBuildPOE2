@@ -3344,7 +3344,7 @@
         "InexorableCritical"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -3420,7 +3420,7 @@
         "ProjectileSpeed"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -5434,7 +5434,7 @@
         "Fissures"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -5499,7 +5499,7 @@
         "Fissures"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -11696,7 +11696,7 @@
         "Discombobulate"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -18481,7 +18481,7 @@
         "RapidAttacks"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -36972,7 +36972,7 @@
         "ShockSiphon"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,

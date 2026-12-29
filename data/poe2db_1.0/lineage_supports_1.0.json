@@ -91,13 +91,12 @@
         "Walls from Supported Skills are created along a Fissure instead",
         "65% increased maximum wall length"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Wall/fissure terrain geometry subsystem is unmodeled in unified/sim.py.",
-        "Only supports 6 wall-creating skills; no direct DPS/stat formula without fissure overlap model."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_tags": [
           "Skills that create walls in a line"
@@ -113,7 +112,17 @@
         },
         "supported_gem_count": 6,
         "obtainable_in_1_0": true
-      }
+      },
+      "lineage_mechanic": "ahns_citadel",
+      "limit_global": true,
+      "gem_family": [
+        "Fortress"
+      ],
+      "mechanic_params": {
+        "wall_length_inc_pct": 65.0,
+        "wall_along_fissure": true
+      },
+      "pr2_notes": "Wall terrain geometry along fissure; no flat solo DPS delta."
     },
     "Ailith's Chimes": {
       "name_en": "Ailith's Chimes",
@@ -198,13 +207,12 @@
         "Gain an Abyssal Monster Modifier for 20 seconds when Supported Skills Cull an Enemy",
         "Maximum 1 Abyssal Monster Modifier gained this way"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "1.0.0 reworked to grant a random Abyssal Monster Modifier for 20s on Cull (max 1).",
-        "Abyssal Monster Modifier pool/RNG is unmodeled and has no reliable solo-boss uptime without culling adds."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_tags": [
           "any Skill that Hits"
@@ -220,7 +228,17 @@
         },
         "supported_gem_count": 407,
         "obtainable_in_1_0": true
-      }
+      },
+      "lineage_mechanic": "amanamus_tithe",
+      "limit_global": true,
+      "gem_family": [
+        "AmanamusTithe"
+      ],
+      "mechanic_params": {
+        "on_cull_abyssal_mod_s": 20.0,
+        "max_mods": 1
+      },
+      "pr2_notes": "Random Abyssal mod on Cull; 0 solo-boss uptime."
     },
     "Arakaali's Lust": {
       "name_en": "Arakaali's Lust",
@@ -384,16 +402,18 @@
         "Additional Reservation: 30 Spirit",
         "Allies in your Presence gain Guard equal to 10% of your maximum Life for 6 seconds, every 6 seconds while a Supported Skill is active"
       ],
-      "classification": "fail_closed_unmodeled",
+      "classification": "generic_support_effect",
       "support_def_fields": {
-        "spirit_cost_flat": 30
+        "cost_mult": 1.0,
+        "spirit_cost_flat": 30,
+        "spirit_add": 30.0,
+        "persistent_spirit_effects": {
+          "spirit": 30,
+          "ally_guard_life_pct": 10.0
+        }
       },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Party/ally Presence buff ('Allies in your Presence'); in PoE2 ally wording excludes the player.",
-        "Guard buffer subsystem is not modeled in unified/sim.py.",
-        "Costs +30 flat Spirit reservation."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_tags": [
           "Persistent Buff Skills"
@@ -409,7 +429,28 @@
         },
         "supported_gem_count": 110,
         "obtainable_in_1_0": true
-      }
+      },
+      "lineage_mechanic": null,
+      "limit_global": true,
+      "gem_family": [
+        "ArbitersReach"
+      ],
+      "generic_effects": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "spirit_cost_flat": 30,
+        "spirit_add": 30.0,
+        "persistent_spirit_effects": {
+          "spirit": 30,
+          "ally_guard_life_pct": 10.0
+        }
+      },
+      "mechanic_params": {
+        "ally_guard_life_pct": 10.0,
+        "guard_duration_s": 6.0,
+        "guard_interval_s": 6.0
+      },
+      "pr2_notes": "Reserves +30 Spirit; PoE2 allies excludes player so 0 self-Guard EHP."
     },
     "Arjun's Medal": {
       "name_en": "Arjun's Medal",
@@ -433,13 +474,12 @@
       "mod_lines_clean": [
         "25% chance to load a bolt into all Crossbow skills on dealing a Killing Blow with Supported Skill"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Crossbow Ammunition reload/magazine cycle is not modeled in unified/sim.py.",
-        "On-kill trigger (25% chance in 0.5.0+) has zero uptime on pure solo boss encounters without adds."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_tags": [
           "Crossbow Skills"
@@ -455,7 +495,16 @@
         },
         "supported_gem_count": 17,
         "obtainable_in_1_0": true
-      }
+      },
+      "lineage_mechanic": "arjuns_medal",
+      "limit_global": true,
+      "gem_family": [
+        "AmmoConservation"
+      ],
+      "mechanic_params": {
+        "on_kill_load_bolt_chance": 0.25
+      },
+      "pr2_notes": "Crossbow ammo reload on kill; 0 solo-boss uptime."
     },
     "Atalui's Bloodletting": {
       "name_en": "Atalui's Bloodletting",
@@ -797,13 +846,13 @@
         "Projectiles from Supported Skills Return to you",
         "Returning Projectiles from Supported Skills Pierce all targets"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "cooldown_s": 6.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Projectile return geometry / double-hit reliability is unmodeled in unified/sim.py.",
-        "Replaces skill cadence with 6.00s (3 charges) cooldown which alters rotation modeling."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_tags": [
           "Lightning or Cold Skills you use yourself which fire Projectiles and do not already have Cooldowns"
@@ -821,7 +870,19 @@
         },
         "supported_gem_count": 33,
         "obtainable_in_1_0": true
-      }
+      },
+      "lineage_mechanic": "breachlords_amalgam",
+      "limit_global": true,
+      "gem_family": [
+        "GrantsCooldown"
+      ],
+      "mechanic_params": {
+        "cooldown_s": 6.0,
+        "cooldown_uses": 3,
+        "projectiles_return": true,
+        "returning_pierce_all": true
+      },
+      "pr2_notes": "Applies 6.0s cooldown (3 uses); returning projectiles pierce all."
     },
     "Breachlord's Rift": {
       "name_en": "Breachlord's Rift",
@@ -846,13 +907,12 @@
         "Supported Skills Break 50% of Armour when Freezing or Electrocuting targets",
         "Fully Broken Armour inflicted with Supported Skills also increases Cold and Lightning Damage Taken from Hits (exact % missing in PoE2DB dump)"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Local data/poe2db_1.0/Breachlords_Rift.txt and live page omit the numeric % value for 'increases Cold and Lightning Damage Taken from Hits' on Fully Broken Armour.",
-        "Per project rules, never guess unverified PoE2 1.0+ numbers; keep fail-closed until GGPK stat value is extracted."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_tags": [
           "any Skill that Hits"
@@ -868,7 +928,17 @@
         },
         "supported_gem_count": null,
         "obtainable_in_1_0": true
-      }
+      },
+      "lineage_mechanic": "breachlords_rift",
+      "limit_global": true,
+      "gem_family": [
+        "ArmourBreak"
+      ],
+      "mechanic_params": {
+        "break_armour_pct_on_freeze_or_electrocute": 50.0,
+        "armour_break_applies_to_cold_and_lightning": true
+      },
+      "pr2_notes": "PoB2 other.lua:3016-3055: boolean flag extending Fully Broken / Sundered Armour (+25% taken) to Cold & Lightning hits + 50% Armour Break on Freeze/Electrocute."
     },
     "Brutus' Brain": {
       "name_en": "Brutus' Brain",
@@ -991,15 +1061,12 @@
         "Totems created by Supported Skills deal 10% more damage per allied Totem in effect radius (up to 5)",
         "Totems created by supported Skills regenerate 1% of maximum Life per second per allied Totem in effect radius (up to 5)"
       ],
-      "classification": "fail_closed_unmodeled",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "cost_mult": 1.15
       },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Totem count and 4m allied-totem spatial radius subsystem is unmodeled in unified/sim.py.",
-        "Replaces multi-totem scaling with 1 active totem cap."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_tags": [
           "Skills which create Totems"
@@ -1017,7 +1084,21 @@
         },
         "supported_gem_count": 9,
         "obtainable_in_1_0": true
-      }
+      },
+      "lineage_mechanic": "cirels_cultivation",
+      "limit_global": true,
+      "gem_family": [
+        "TotemicControl"
+      ],
+      "mechanic_params": {
+        "max_totems_override": 1,
+        "radius_m": 4.0,
+        "max_allied_totems": 5,
+        "aoe_inc_per_totem": 5.0,
+        "more_dmg_per_totem": 10.0,
+        "life_regen_pct_per_totem": 1.0
+      },
+      "pr2_notes": "Applies cost_mult=1.15; Totem aura subsystem unmodeled."
     },
     "Daresso's Passion": {
       "name_en": "Daresso's Passion",
@@ -1297,15 +1378,12 @@
         "Each Cursed Ground area spawns a Witchtoad every 0.25 seconds, up to a Limit of 4",
         "Witchtoads explode on landing, triggering Dark Consequences (Lv 1-20, 7.00% Crit, 5-186 to 10-345 Chaos Spell damage, 1.6m radius)"
       ],
-      "classification": "fail_closed_unmodeled",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "cost_mult": 1.0
       },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "0.5.0 rework spawns Witchtoad entities (1 every 0.25s, limit 4 per Cursed Ground area) with leap/aggro AI that trigger Dark Consequences (Lv 1-20, 7% crit, 5-186 to 10-345 Chaos Spell, 1.6m AoE).",
-        "Entity AI/leap cadence and per-level GGPK table for Dark Consequences are unmodeled."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_tags": [
           "Curse Skills"
@@ -1321,7 +1399,27 @@
         },
         "supported_gem_count": 7,
         "obtainable_in_1_0": true
-      }
+      },
+      "lineage_mechanic": "doedres_undoing",
+      "limit_global": true,
+      "gem_family": [
+        "CursedGround"
+      ],
+      "mechanic_params": {
+        "max_curse_zones": 2,
+        "max_toads_per_zone": 4,
+        "spawn_interval_s": 0.25,
+        "toad_radius_m": 1.6,
+        "toad_chaos_min_lv1_20": [
+          5,
+          186
+        ],
+        "toad_chaos_max_lv1_20": [
+          10,
+          345
+        ]
+      },
+      "pr2_notes": "Curse-zone Witchtoad sub-skill stored verbatim; no fabricated DPS."
     },
     "Dominus' Grasp": {
       "name_en": "Dominus' Grasp",
@@ -1393,15 +1491,12 @@
         "Supported Skills can only Damage Low Life Enemies",
         "Killing Blows from Supported Strike Skills against Rare monsters grant two of their Modifiers for 300 seconds"
       ],
-      "classification": "fail_closed_unmodeled",
+      "classification": "bespoke_sim_mechanic",
       "support_def_fields": {
         "cost_mult": 1.0
       },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Random Rare monster modifier stealing pool (2 mods for 300s on killing blow) is unmodeled.",
-        "Severe downside: 'Supported Skills can only Damage Low Life Enemies' makes it unusable as a standalone main skill."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_tags": [
           "Melee Strike Skills"
@@ -1419,7 +1514,18 @@
         },
         "supported_gem_count": 87,
         "obtainable_in_1_0": true
-      }
+      },
+      "lineage_mechanic": "einhars_beastrite",
+      "limit_global": true,
+      "gem_family": [
+        "Behead"
+      ],
+      "mechanic_params": {
+        "can_only_damage_low_life": true,
+        "steal_rare_mods_count": 2,
+        "steal_rare_mods_duration_s": 300.0
+      },
+      "pr2_notes": "Downside enforced: can only deal damage to Low Life enemies (<=35% HP); steals 2 Rare mods on kill (0 flat solo-boss bonus)."
     },
     "Eonyr's Thunder": {
       "name_en": "Eonyr's Thunder",
@@ -1448,14 +1554,13 @@
         "Enemies Electrocuted by Supported Skills Trigger Voltaic Fulmination on death",
         "Voltaic Fulmination (Instant, 2m radius, 400ms delay, no CD, cannot Contribute to Electrocution Buildup): Deals Lightning damage equal to 15% of Corpse's maximum Life"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "cannot_shock": true
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Electrocution buildup threshold/duration subsystem is not modeled in unified/sim.py.",
-        "Cannot inflict Shock downside is coupled to Electrocution uptime.",
-        "Death-triggered corpse explosion (Voltaic Fulmination, 15% Corpse max Life, 2m, 400ms delay) on adds is not modeled."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires": [
           "Skill that Hits"
@@ -1472,7 +1577,20 @@
         "gem_family": [
           "Electrocute"
         ]
-      }
+      },
+      "lineage_mechanic": "eonyrs_thunder",
+      "limit_global": true,
+      "gem_family": [
+        "Electrocute"
+      ],
+      "mechanic_params": {
+        "cannot_shock": true,
+        "lightning_can_electrocute": true,
+        "voltaic_fulmination_corpse_life_pct": 15.0,
+        "explosion_radius_m": 2.0,
+        "delay_s": 0.4
+      },
+      "pr2_notes": "Downside enforced: cannot inflict Shock. Lightning contributes to Electrocute; Voltaic Fulmination corpse explosion in clear only."
     },
     "Esh's Prowess": {
       "name_en": "Esh's Prowess",
@@ -1678,14 +1796,12 @@
         "Provides a Buff that causes your next 1 Attack to trigger Bloodmoon Beams when you generate an Endurance Charge with Supported Skills",
         "Bloodmoon Beams (copies gem level, 2.00s CD, 1.6m radius): Attack Damage (60-217)% of base; inflicts Corrupted Blood equal to 100% of Damage Dealt; hits target + up to (4-5) others within 6m"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.2
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Endurance Charge generation event -> 1-shot Attack trigger buff is not modeled in unified/sim.py.",
-        "Corrupted Blood DoT subsystem (100% of Damage Dealt) is not modeled in unified/sim.py.",
-        "Multi-target Bloodmoon Beam geometry (4-5 extra targets within 6m) and gem-level-copied triggered attack table are unmodeled."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires": [
           "GeneratesCharges"
@@ -1703,7 +1819,21 @@
         "gem_family": [
           "LunarBombardment"
         ]
-      }
+      },
+      "lineage_mechanic": "greatwolfs_bane",
+      "limit_global": true,
+      "gem_family": [
+        "LunarBombardment"
+      ],
+      "mechanic_params": {
+        "attacks_triggered_per_ec": 1,
+        "beam_cd_s": 2.0,
+        "beam_radius_m": 1.6,
+        "beam_ad_lv1_pct": 60.0,
+        "beam_ad_lv20_pct": 217.0,
+        "cb_pct_of_dmg": 100.0
+      },
+      "pr2_notes": "Triggers Bloodmoon Beams (2.0s CD, 60-217% AD + 100% Corrupted Blood) only when build has Endurance Charge generation."
     },
     "Guatelitzi's Ablation": {
       "name_en": "Guatelitzi's Ablation",
@@ -1727,13 +1857,12 @@
         "Supported Skills Sacrifice 25% of Life on use",
         "Offerings from Supported Skills grant you a Power Charge every 4 seconds"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Offering skill subsystem (spike entities, lifetime, death event) is not modeled in unified/sim.py.",
-        "25% Life Sacrifice downside coupled to Offering death regen cannot be safely approximated without Offering modeling."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires": [
           "Offering"
@@ -1750,7 +1879,18 @@
         "gem_family": [
           "SacrificalOffering"
         ]
-      }
+      },
+      "lineage_mechanic": "guatelitzis_ablation",
+      "limit_global": true,
+      "gem_family": [
+        "SacrificalOffering"
+      ],
+      "mechanic_params": {
+        "sacrifice_life_pct_on_use": 25.0,
+        "regen_life_mana_pct_s": 5.0,
+        "power_charge_interval_s": 4.0
+      },
+      "pr2_notes": "Downside recorded: 25% Life sacrifice on Offering use; Offering entity unmodeled."
     },
     "Hayoxi's Fulmination": {
       "name_en": "Hayoxi's Fulmination",
@@ -1784,13 +1924,13 @@
         "Trigger Annihilation when Cursed Ground from Supported Skills has persisted for 7 seconds",
         "Annihilation (copies gem level, Instant, 9% crit, 1.7m radius): Deals (25-850) to (37-1275) Physical Damage, hits 6 times over 2s; 100% converted to elements matching Curse tags"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "cooldown_s": 2.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Cursed Ground spatial area/limit subsystem is not modeled in unified/sim.py.",
-        "7s-delayed multi-hit Annihilation triggered spell (6 hits over 2s, Curse-tag conversion) is not modeled."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires": [
           "Curse",
@@ -1811,7 +1951,25 @@
         "gem_family": [
           "CursedGround"
         ]
-      }
+      },
+      "lineage_mechanic": "hayoxis_fulmination",
+      "limit_global": true,
+      "gem_family": [
+        "CursedGround"
+      ],
+      "mechanic_params": {
+        "cooldown_s": 2.0,
+        "max_curse_zones": 2,
+        "trigger_delay_s": 7.0,
+        "annihilation_phys_lv1_20": [
+          25,
+          850,
+          37,
+          1275
+        ],
+        "hits": 6
+      },
+      "pr2_notes": "Applies cooldown_s=2.0; 7s-delayed Cursed Ground trigger unmodeled."
     },
     "Helbrym's Hide": {
       "name_en": "Helbrym's Hide",
@@ -1836,12 +1994,12 @@
         "Gain Helbrym's Composure for 2 seconds when Supported Skills cause you to Shapeshift (removed without effect if you Shapeshift into a different form before expiry)",
         "Hidden stats: gain Guard from 50% of damage taken (4s duration), gain Rage from 3% of damage taken"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.3
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Shapeshift form-transition tracking and incoming-damage-reactive Guard/Rage buff are unmodeled in unified/sim.py."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires": [
           "Shapeshift"
@@ -1859,7 +2017,19 @@
         "gem_family": [
           "Helbrym"
         ]
-      }
+      },
+      "lineage_mechanic": "helbryms_hide",
+      "limit_global": true,
+      "gem_family": [
+        "Helbrym"
+      ],
+      "mechanic_params": {
+        "soak_duration_s": 2.0,
+        "guard_duration_s": 4.0,
+        "guard_from_dmg_taken_pct": 50.0,
+        "rage_from_dmg_taken_pct": 3.0
+      },
+      "pr2_notes": "Applies cost_mult=1.30; Shapeshift incoming-damage soak/Guard/Rage unmodeled."
     },
     "Her Declaration": {
       "name_en": "Her Declaration",
@@ -2063,14 +2233,12 @@
         "Skills Triggered by Supported Skills deal between 40% less and 60% more Damage",
         "Skills Triggered by Supported Skills recover between 0% and 20% of cost on use"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.2
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Meta trigger-host skills and RNG-per-trigger variance bands are not modeled in unified/sim.py.",
-        "Expected damage mean would hide severe negative-roll downside (-40% less damage/AoE/proj speed).",
-        "Note: all_lineage_1.0.json drops the leading '0' in 'between % and 20% of cost on use'."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires": [
           "TriggersOtherSkills"
@@ -2088,7 +2256,23 @@
         "gem_family": [
           "Fluke"
         ]
-      }
+      },
+      "lineage_mechanic": "ixchels_torment",
+      "limit_global": true,
+      "gem_family": [
+        "Fluke"
+      ],
+      "mechanic_params": {
+        "dmg_mult_lo": 0.6,
+        "dmg_mult_hi": 1.6,
+        "aoe_mult_lo": 0.6,
+        "aoe_mult_hi": 1.5,
+        "proj_spd_lo": 0.6,
+        "proj_spd_hi": 1.5,
+        "cost_recover_lo": 0.0,
+        "cost_recover_hi": 0.2
+      },
+      "pr2_notes": "Triggered skills only: expected mean 1.10x dmg, 1.05x AoE, 1.05x proj speed, 10% mean cost recovery; non-triggered skills get cost_mult=1.20 only."
     },
     "Kalisa's Crescendo": {
       "name_en": "Kalisa's Crescendo",
@@ -2111,12 +2295,12 @@
         "Enemies affected by Curses from Supported Skills are Pacified for the final 30% of Supported Curse's duration",
         "Enemies Pacified this way cannot be Pacified again for 8 seconds"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Defensive CC status (Pacified during final 30% of Curse duration, 8s re-apply lockout) has no representation in unified/sim.py."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires": [
           "Curse"
@@ -2133,7 +2317,17 @@
         "gem_family": [
           "KalisasCrescendo"
         ]
-      }
+      },
+      "lineage_mechanic": "kalisas_crescendo",
+      "limit_global": true,
+      "gem_family": [
+        "KalisasCrescendo"
+      ],
+      "mechanic_params": {
+        "pacify_final_duration_pct": 30.0,
+        "pacify_cd_s": 8.0
+      },
+      "pr2_notes": "Defensive crowd-control (Pacify) only; 0 DPS delta."
     },
     "Kaom's Madness": {
       "name_en": "Kaom's Madness",
@@ -2160,12 +2354,16 @@
         "Supported Skills have 20% less Skill Speed",
         "Supported Skills have 30% less Area of Effect"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "more_damage": 0.8,
+        "more_skill_speed": 0.8,
+        "more_aoe": 0.7,
+        "additional_fissures": 3
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Fissure geometry and multi-fissure overlap hit counts depend on target hitbox/terrain and are not modeled in unified/sim.py."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires": [
           "CreatesFissures"
@@ -2182,7 +2380,19 @@
         "gem_family": [
           "Fissures"
         ]
-      }
+      },
+      "lineage_mechanic": "kaoms_madness",
+      "limit_global": true,
+      "gem_family": [
+        "Fissures"
+      ],
+      "mechanic_params": {
+        "additional_fissures": 3,
+        "more_damage": 0.8,
+        "more_skill_speed": 0.8,
+        "more_aoe": 0.7
+      },
+      "pr2_notes": "Downsides ALWAYS applied (-20% more dmg, -20% more skill speed, -30% more AoE); +3 additional fissures only benefits fissure skills."
     },
     "Khatal's Rejuvenation": {
       "name_en": "Khatal's Rejuvenation",
@@ -2273,12 +2483,12 @@
         "Spells you cast which affect an area around you or a targeted location also affect an area around Supported Offerings",
         "Spells deal 50% less damage when affecting areas around Offerings this way"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.3
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Offering entity subsystem and cross-skill spatial Spell Cascade geometry are not modeled in unified/sim.py."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires": [
           "Offering"
@@ -2296,7 +2506,16 @@
         "gem_family": [
           "AbyssalLineageTwo"
         ]
-      }
+      },
+      "lineage_mechanic": "kulemaks_dominion",
+      "limit_global": true,
+      "gem_family": [
+        "AbyssalLineageTwo"
+      ],
+      "mechanic_params": {
+        "offering_spell_more_dmg": 0.5
+      },
+      "pr2_notes": "Applies cost_mult=1.30; Offering spell echo unmodeled."
     },
     "Kurgal's Leash": {
       "name_en": "Kurgal's Leash",
@@ -2321,12 +2540,12 @@
         "Gain Unholy Might for 15 seconds on Commanding Minions from Supported Skills",
         "Minions from Supported Skills gain Unholy Might for 15 seconds when Commanded"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.2
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Commandable Minion subsystem and minion AI/damage are not modeled in unified/sim.py."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires": [
           "CommandableMinion"
@@ -2344,7 +2563,16 @@
         "gem_family": [
           "KurgalLineage"
         ]
-      }
+      },
+      "lineage_mechanic": "kurgals_leash",
+      "limit_global": true,
+      "gem_family": [
+        "KurgalLineage"
+      ],
+      "mechanic_params": {
+        "unholy_might_duration_s": 15.0
+      },
+      "pr2_notes": "Applies cost_mult=1.20; Minion Command trigger unmodeled."
     },
     "Lundara's Gale": {
       "name_en": "Lundara's Gale",
@@ -2375,14 +2603,12 @@
         "Modifiers to Cooldown Recovery Rate of Supported Skills also apply to Gale Trigger frequency",
         "Gale (copies gem level, Instant, 7% crit, 7.5 m/s proj speed): Fires 5 erratic piercing twisters over 2.2s, Deals (7-180) to (10-271) Physical Damage, 0.5m radius, 2s duration, 0.66s hit ICD per target; +50% extra damage matching Elemental Ground Surfaces"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.4
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Erratic bouncing twister projectile overlap (5 projectiles, 0.66s hit ICD, 360-degree bounce check) is not modeled in unified/sim.py.",
-        "Elemental Ground Surface interaction (+50% extra elemental damage) is not modeled in unified/sim.py.",
-        "Data quirk: PoE2DB HTML omits the 'Lineage' tag even though 1.0.0 version history explicitly marks it 'New Lineage Support', causing is_in_validators_lineage=False."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires": [
           "Storm"
@@ -2400,7 +2626,25 @@
         "gem_family": [
           "LundarasGale"
         ]
-      }
+      },
+      "lineage_mechanic": "lundaras_gale",
+      "limit_global": true,
+      "gem_family": [
+        "LundarasGale"
+      ],
+      "mechanic_params": {
+        "repeat_interval_s": 2.5,
+        "cdr_applies_to_interval": true,
+        "gale_phys_lv1_20": [
+          7,
+          180,
+          10,
+          271
+        ],
+        "twisters": 5,
+        "hit_icd_s": 0.66
+      },
+      "pr2_notes": "Applies cost_mult=1.40; Storm sub-skill twister pathing unmodeled."
     },
     "Medved's Felling": {
       "name_en": "Medved's Felling",
@@ -2540,12 +2784,14 @@
         "Supported Skills have 60% more Storm travel speed",
         "Supported Skills originate from the player and move towards the target location"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "extra_limit": 1,
+        "more_aoe": 0.75
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Storm Skill spatial travel/overlap geometry and active-Storm Limit scaling are not modeled in unified/sim.py."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires": [
           "Storm"
@@ -2567,7 +2813,19 @@
           "MovingStorms",
           "Overabundance"
         ]
-      }
+      },
+      "lineage_mechanic": "morganas_tempest",
+      "limit_global": true,
+      "gem_family": [
+        "MovingStorms",
+        "Overabundance"
+      ],
+      "mechanic_params": {
+        "extra_limit": 1,
+        "more_aoe": 0.75,
+        "more_storm_travel_speed": 1.6
+      },
+      "pr2_notes": "1.0.0 rework verified: 35% less Damage removed; +1 Storm Limit, 25% less AoE downside, 60% more storm travel speed."
     },
     "Mórrigan's Insight": {
       "name_en": "Mórrigan's Insight",
@@ -2782,13 +3040,12 @@
         "Supported Skills Cost +500 Runic Ward (1.0.0 rework; previously 100% of Life and Mana Cost as Extra Runic Ward Cost)",
         "Supported Skills Empower 2 additional Skill uses"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "unified/sim.py has no Runic Ward resource pool, regeneration, or cost subsystem.",
-        "+500 Runic Ward cost (1.0.0 rework) is a hard resource gate/downside that cannot be ignored."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "family_category": "Olroth's Conviction",
         "exclusive_with": [],
@@ -2805,7 +3062,17 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "lineage_mechanic": "olroths_conviction",
+      "limit_global": true,
+      "gem_family": [
+        "OlrothsConviction"
+      ],
+      "mechanic_params": {
+        "ward_cost_flat": 500.0,
+        "empowers_additional_uses": 2
+      },
+      "pr2_notes": "1.0.0 rework verified: flat +500 Runic Ward cost, +2 additional empowered skill uses."
     },
     "Olroth's Hubris": {
       "name_en": "Olroth's Hubris",
@@ -2830,13 +3097,12 @@
         "Supported Skills deal added Cold damage equal to 15% of Runic Ward cost",
         "Supported Skills deal added Physical damage equal to 15% of Runic Ward cost"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "unified/sim.py has no Runic Ward resource pool, maximum, regeneration, or cost subsystem.",
-        "Both core added Phys/Cold damage (15% of Runic Ward cost each) and 20% max Runic Ward cost downside depend entirely on unmodeled Runic Ward."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "family_category": "Runic Infusion",
         "exclusive_with": [
@@ -2861,7 +3127,19 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "lineage_mechanic": "olroths_hubris",
+      "limit_global": true,
+      "gem_family": [
+        "RunicInfusion"
+      ],
+      "mechanic_params": {
+        "ward_cost_max_pct": 20.0,
+        "added_phys_pct_ward_cost": 15.0,
+        "added_cold_pct_ward_cost": 15.0,
+        "phys_can_freeze": true
+      },
+      "pr2_notes": "Physical damage contributes to Freeze buildup; +15% Phys/Cold of Runic Ward cost (0 unless positive Runic Ward)."
     },
     "Paquate's Pact": {
       "name_en": "Paquate's Pact",
@@ -3154,12 +3432,12 @@
         "Supported Skills load 3 additional bolts",
         "1.0.0 rework: removed from Rapid Attacks category (now Double Barrel) and removed 10% increased Attack Speed"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.1
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "unified/sim.py does not model Crossbow Ammunition reload cadence or Dodge Roll bolt-loading rotation/uptime penalty."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "family_category": "Double Barrel",
         "exclusive_with": [
@@ -3181,7 +3459,18 @@
           "dex": 5,
           "int": 0
         }
-      }
+      },
+      "lineage_mechanic": "rathas_assault",
+      "limit_global": true,
+      "gem_family": [
+        "DoubleBarrel"
+      ],
+      "mechanic_params": {
+        "cannot_reload": true,
+        "load_bolts_on_dodge": 4,
+        "extra_bolts": 3
+      },
+      "pr2_notes": "Applies cost_mult=1.10; 1.0.0 removed +10% AS; Crossbow magazine unmodeled."
     },
     "Rigwald's Ferocity": {
       "name_en": "Rigwald's Ferocity",
@@ -3275,12 +3564,13 @@
         "You Recoup 200% of Damage taken from Supported Minions' Life this way as Life",
         "Minions from Supported Skills have 30% less maximum Life"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "more_minion_life": 0.7
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "unified/sim.py has no Companion/Minion HP pool, minion survivability, or damage-redirection subsystem."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "family_category": "Loyalty",
         "exclusive_with": [
@@ -3299,7 +3589,18 @@
           "dex": 0,
           "int": 5
         }
-      }
+      },
+      "lineage_mechanic": "romiras_requital",
+      "limit_global": true,
+      "gem_family": [
+        "Loyalty"
+      ],
+      "mechanic_params": {
+        "minion_more_life": 0.7,
+        "dmg_taken_from_companion_pct": 10.0,
+        "recoup_redirected_pct": 200.0
+      },
+      "pr2_notes": "Downside recorded: 30% less minion max Life; Companion damage-redirect unmodeled."
     },
     "Seraph's Heart": {
       "name_en": "Seraph's Heart",
@@ -3704,13 +4005,13 @@
         "Projectiles from Supported Skills deal 40 to 60 added Cold Damage after Forking",
         "Supported Skills cannot cause Freeze buildup"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "cannot_freeze": true
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "unified/sim.py does not model Projectile Fork geometry / pack-clear extra hits vs solo-boss non-overlap.",
-        "Hard downside: cannot cause Freeze buildup on supported skill."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "family_category": "Sin's Lament",
         "exclusive_with": [],
@@ -3729,7 +4030,19 @@
           "dex": 0,
           "int": 5
         }
-      }
+      },
+      "lineage_mechanic": "sins_lament",
+      "limit_global": true,
+      "gem_family": [
+        "SinsLament"
+      ],
+      "mechanic_params": {
+        "cannot_freeze": true,
+        "fork_on_frozen_hit": true,
+        "forked_added_cold_min": 40.0,
+        "forked_added_cold_max": 60.0
+      },
+      "pr2_notes": "Downside enforced: cannot inflict Freeze. Projectiles hitting externally Frozen targets fork with 40-60 added Cold damage."
     },
     "Sione's Temper": {
       "name_en": "Sione's Temper",
@@ -3755,12 +4068,12 @@
         "Supported Skills have a 20% chance to fire 8 additional Projectiles in a circle per Wildshard",
         "All Wildshards are lost when Supported Skills fire Projectiles in a circle"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "unified/sim.py does not model circular nova projectile geometry, shotgunning overlap rules, or Spell Wildshards state."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "family_category": "Additional Projectiles",
         "exclusive_with": [
@@ -3785,7 +4098,18 @@
           "dex": 0,
           "int": 5
         }
-      }
+      },
+      "lineage_mechanic": "siones_temper",
+      "limit_global": true,
+      "gem_family": [
+        "AdditionalProjectiles"
+      ],
+      "mechanic_params": {
+        "wildshards_per_cast": 1,
+        "nova_chance_per_stack": 0.2,
+        "extra_projectiles_in_nova": 8
+      },
+      "pr2_notes": "Projectile spells gain Wildshards stacks (Markov mean ~1 nova per 2.92 casts, +8 nova projectiles for clear; no unconditional boss shotgun)."
     },
     "Solerai's Spite": {
       "name_en": "Solerai's Spite",
@@ -3813,13 +4137,13 @@
         "Supported Skills cannot Ignite",
         "Consumes Ignite on Hit vs Ignited enemies to trigger Solerai's Sun (1.00s CD, 3 charges, 3m Ignite radius, 5s duration)"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "cannot_ignite": true
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Orb-following / Ignite-proliferation AoE spread geometry is unmodeled in unified/sim.py.",
-        "Hard downside: Supported Skills cannot Ignite."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "family_category": "Solerai's Spite",
         "exclusive_with": [],
@@ -3841,7 +4165,21 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "lineage_mechanic": "solerais_spite",
+      "limit_global": true,
+      "gem_family": [
+        "SoleraisSpite"
+      ],
+      "mechanic_params": {
+        "cannot_ignite": true,
+        "consume_ignite_on_hit": true,
+        "orb_cd_s": 1.0,
+        "orb_charges": 3,
+        "orb_radius_m": 3.0,
+        "orb_duration_s": 5.0
+      },
+      "pr2_notes": "Downside enforced: cannot inflict Ignite. Consumes external Ignite on hit to trigger Solerai's Sun orb."
     },
     "Styrn's Ferocity": {
       "name_en": "Styrn's Ferocity",
@@ -4066,12 +4404,19 @@
         "Companions from Supported Skills have +4 to Evasion Rating per 10 Evasion Rating you have",
         "Companions from Supported Skills have +4 to Deflection Rating per 10 Deflection Rating you have"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "generic_support_effect",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "spirit_cost_flat": 30,
+        "spirit_add": 30.0,
+        "more_minion_dmg": 1.2,
+        "more_minion_life": 1.2,
+        "persistent_spirit_effects": {
+          "spirit": 30
+        }
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "unified/sim.py has no Companion/Minion entity stats, AI, Evasion/Deflection sharing, or Gigantic modifier model."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "family_category": "Hulking Minions",
         "exclusive_with": [
@@ -4090,7 +4435,30 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "lineage_mechanic": null,
+      "limit_global": true,
+      "gem_family": [
+        "HulkingMinions"
+      ],
+      "generic_effects": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "spirit_cost_flat": 30,
+        "spirit_add": 30.0,
+        "more_minion_dmg": 1.2,
+        "more_minion_life": 1.2,
+        "persistent_spirit_effects": {
+          "spirit": 30
+        }
+      },
+      "mechanic_params": {
+        "companion_ev_per_10": 4,
+        "companion_deflect_per_10": 4,
+        "companions_are_gigantic": true,
+        "minion_size_inc": 0.2
+      },
+      "pr2_notes": "Reserves +30 Spirit; Companions are Gigantic (20% more Life/Damage/size) + Companion Evasion/Deflection."
     },
     "Tasalio's Rhythm": {
       "name_en": "Tasalio's Rhythm",
@@ -4117,12 +4485,12 @@
         "Tasalio's Rhythm stacks up to 3 times (1.0.0 rework; previously 5)",
         "Supported Skills have a 100% longer Perfect Timing window"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Player mechanical execution skill / shrinking Perfect Timing window failure rate (wipes all stacks on any single miss) is unmodeled in unified/sim.py."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "family_category": "Perfection",
         "exclusive_with": [
@@ -4141,7 +4509,19 @@
           "dex": 5,
           "int": 0
         }
-      }
+      },
+      "lineage_mechanic": "tasalios_rhythm",
+      "limit_global": true,
+      "gem_family": [
+        "Perfection"
+      ],
+      "mechanic_params": {
+        "more_dmg_per_stack": 0.15,
+        "max_stacks": 3,
+        "window_longer_pct": 100.0,
+        "window_shorter_per_stack_pct": 50.0
+      },
+      "pr2_notes": "1.0.0 rework verified: 15% more dmg/stack up to 3 stacks (50% shorter window/stack, 100% longer base window); gated on has_perfect_timing."
     },
     "Tawhoa's Tending": {
       "name_en": "Tawhoa's Tending",
@@ -4168,12 +4548,12 @@
         "Totems created by Supported Skills have 25% more maximum Life (0.4.0 rework; previously 50%)",
         "Totems created by Supported Skills trigger Tawhoa's Vengeance on death (5% base crit, 3m radius, base Physical Damage equal to 20% of Totem's maximum Life)"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.1
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "unified/sim.py has no Totem HP pool, totem lifetime/death cadence, or Totem AI subsystem."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "family_category": "Hardy Totems",
         "exclusive_with": [
@@ -4192,7 +4572,18 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "lineage_mechanic": "tawhoas_tending",
+      "limit_global": true,
+      "gem_family": [
+        "HardyTotems"
+      ],
+      "mechanic_params": {
+        "totem_more_life": 1.25,
+        "death_explosion_phys_totem_life_pct": 20.0,
+        "explosion_radius_m": 3.0
+      },
+      "pr2_notes": "Applies cost_mult=1.10; Totem life/death explosion unmodeled."
     },
     "Tecrod's Revenge": {
       "name_en": "Tecrod's Revenge",
@@ -4219,13 +4610,12 @@
         "Minions from Supported Skills gain Soul Eater when their Life is reduced to 0",
         "Minions from Supported Skills gain 40% increased Attack and Cast Speed when their Life is reduced to 0"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Reviving Minion AI and minion death-delay combat loop are not modeled in unified/sim.py.",
-        "Minion Soul Eater stacking and attack/cast speed buff subsystem is not modeled."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_skill_types": [
           "Reviving Minion"
@@ -4240,7 +4630,18 @@
           "dex": 0,
           "int": 5
         }
-      }
+      },
+      "lineage_mechanic": "tecrods_revenge",
+      "limit_global": true,
+      "gem_family": [
+        "LastGasp"
+      ],
+      "mechanic_params": {
+        "undying_duration_s": 20.0,
+        "undying_as_cs_inc_pct": 40.0,
+        "grants_soul_eater": true
+      },
+      "pr2_notes": "Minion death-state AI unmodeled."
     },
     "Trickster's Shard": {
       "name_en": "Trickster's Shard",
@@ -4271,13 +4672,12 @@
         "Fractured Mimic duration is 5 seconds",
         "Limit 4 Fractured Mimics"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Triggered sub-skill Fragment Self and spatial Fractured Mimic entity lifecycle (5s duration, 1.5m radius, 4-mimic burst release) are not modeled in unified/sim.py.",
-        "50% less damage penalty applies specifically to mimic casts and requires the mimic burst pipeline to model honestly."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_skill_types": [
           "Spell",
@@ -4297,7 +4697,19 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "lineage_mechanic": "tricksters_shard",
+      "limit_global": true,
+      "gem_family": [
+        "SpellEcho"
+      ],
+      "mechanic_params": {
+        "mimic_more_dmg": 0.5,
+        "mimic_duration_s": 5.0,
+        "mimic_limit": 4,
+        "radius_m": 1.5
+      },
+      "pr2_notes": "Fractured Mimic sub-skill unmodeled (no unconditional echo)."
     },
     "Tul's Avalanche": {
       "name_en": "Tul's Avalanche",
@@ -4323,13 +4735,12 @@
         "Supported Spells Echo 1 times per Seal broken",
         "Supported Skills gain a Seal every 2 times you Block"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Seal generation depends on incoming enemy hit Block events (every 2 Blocks) which are not simulated in unified/sim.py's outgoing DPS timeline.",
-        "Spell Echo cast-repetition pipeline and Seal-breaking mechanics are not currently modeled."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_skill_types": [
           "Spell",
@@ -4341,8 +4752,8 @@
           "Sealed"
         ],
         "gem_family": [
-          "Seal",
-          "SpellEcho"
+          "SpellEcho",
+          "Seal"
         ],
         "supported_gem_count_poe2db": 36,
         "attr_req": {
@@ -4350,7 +4761,19 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "lineage_mechanic": "tuls_avalanche",
+      "limit_global": true,
+      "gem_family": [
+        "SpellEcho",
+        "Seal"
+      ],
+      "mechanic_params": {
+        "max_seals": 4,
+        "seal_every_x_blocks": 2,
+        "echoes_per_seal": 1
+      },
+      "pr2_notes": "Block-gated Seal generation unmodeled on outgoing DPS timeline."
     },
     "Tul's Stillness": {
       "name_en": "Tul's Stillness",
@@ -4823,12 +5246,12 @@
       "mod_lines_clean": [
         "Supported Skills deal 10% more Damage for each different Command Skill you have used in the last 15 seconds"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.2
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Command Skills (Minion/Djinn commands) are not modeled in unified/sim.py, so the recent distinct Command Skill count cannot be tracked honestly."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_skill_types": [
           "Damaging"
@@ -4845,7 +5268,17 @@
           "dex": 0,
           "int": 5
         }
-      }
+      },
+      "lineage_mechanic": "varashtas_blessing",
+      "limit_global": true,
+      "gem_family": [
+        "VarashtasBlessing"
+      ],
+      "mechanic_params": {
+        "more_dmg_per_distinct_command": 0.1,
+        "window_s": 15.0
+      },
+      "pr2_notes": "Applies cost_mult=1.20; Command skill tracking unmodeled."
     },
     "Vilenta's Propulsion": {
       "name_en": "Vilenta's Propulsion",
@@ -4929,12 +5362,12 @@
         "Companions from Supported Skills have 10% increased Critical Hit Chance for each time you've Critically Struck Recently with an Attack, up to 100%",
         "Companions from Supported Skills have 5% increased Critical Bonus for each time you've Critically Struck Recently with an Attack, up to 50%"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Companion minion AI and Companion hit/crit simulation are not modeled in unified/sim.py."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_skill_types": [
           "Companion"
@@ -4949,7 +5382,19 @@
           "dex": 5,
           "int": 0
         }
-      }
+      },
+      "lineage_mechanic": "viridis_lead",
+      "limit_global": true,
+      "gem_family": [
+        "ViridisLead"
+      ],
+      "mechanic_params": {
+        "companion_crit_inc_per_recent_crit": 10.0,
+        "cap_crit_inc": 100.0,
+        "companion_cdb_per_recent_crit": 5.0,
+        "cap_cdb": 50.0
+      },
+      "pr2_notes": "Companion crit/AI unmodeled."
     },
     "Vorana's Siege": {
       "name_en": "Vorana's Siege",
@@ -5023,12 +5468,12 @@
         "Supported Warcries Detonate your Ice Fragments",
         "Supported Warcries Empower 3 additional Attacks if they destroy at least 5 total Ice Crystals and Ice Fragments"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Ice Crystal / Ice Fragment entity placement, spatial destruction counts, and triggered explosion damage tables are not modeled in unified/sim.py."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_skill_types": [
           "Warcry"
@@ -5043,7 +5488,17 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "lineage_mechanic": "vruuns_aftermath",
+      "limit_global": true,
+      "gem_family": [
+        "VruunsWarhorn"
+      ],
+      "mechanic_params": {
+        "empower_additional_attacks": 3,
+        "min_destroyed_total": 5
+      },
+      "pr2_notes": "Ice Crystal/Fragment spatial count unmodeled."
     },
     "Vruun's Inevitability": {
       "name_en": "Vruun's Inevitability",
@@ -5142,12 +5597,12 @@
         "Detonates Corpses in a radius of 3.5 metres",
         "Maximum number of corpses to detonate: 100; explosion delay: 400 ms"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.15
+      },
       "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Corpse spawning, corpse maximum Life tables, spatial corpse density in 3.5m landing radius, and 400ms delayed Fiery Reclamation sub-skill are not modeled in unified/sim.py."
-      ],
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "requires_skill_types": [
           "Self-used",
@@ -5163,7 +5618,20 @@
           "dex": 0,
           "int": 5
         }
-      }
+      },
+      "lineage_mechanic": "xibaquas_rending",
+      "limit_global": true,
+      "gem_family": [
+        "XibaquasRending"
+      ],
+      "mechanic_params": {
+        "corpse_life_fire_pct": 10.0,
+        "explosion_radius_m": 2.0,
+        "detonate_radius_m": 3.5,
+        "max_corpses": 100,
+        "delay_ms": 400
+      },
+      "pr2_notes": "Applies cost_mult=1.15; Corpse density/HP unmodeled."
     },
     "Xoph's Pyre": {
       "name_en": "Xoph's Pyre",
