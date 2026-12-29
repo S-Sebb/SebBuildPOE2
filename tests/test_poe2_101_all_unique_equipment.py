@@ -1192,3 +1192,29 @@ def test_catalog_wide_invariant_zero_active_double_counts() -> None:
                 elif kd == "block_dmg_taken_pct" and cg.get("blocked_hit_dmg_taken_pct", 0.0) > 0.0:
                     overlaps.append((name, "block_dmg_taken_pct_vs_parsed", cg["blocked_hit_dmg_taken_pct"]))
     assert overlaps == [], f"Active double-counting overlaps found: {overlaps}"
+
+
+def test_stone_of_lazhwar_preserves_regen_sustain_with_indigon() -> None:
+    """Indigon blocks non-regen Mana recovery only, so Stone of Lazhwar regen sustain still applies."""
+    wep = _plain_weapon("Shortsword")
+    sh_plain = cat.finalize_unified_item(
+        im.LiteralItem(
+            slot="Offhand1",
+            rarity="Normal",
+            name="Blacksteel Tower Shield",
+            base_name="Blacksteel Tower Shield",
+            ilvl=82,
+            quality=20,
+        )
+    )
+    sl_it = ue.synthesize_unique_item("Stone of Lazhwar")
+    ind = ue.synthesize_unique_item("Indigon")
+    ws_sl = sim.resolve_character_stats(_make_state({"Weapon1": wep, "Offhand1": sh_plain, "Amulet1": sl_it}), 1)
+    ws_sl_ind = sim.resolve_character_stats(
+        _make_state({"Weapon1": wep, "Offhand1": sh_plain, "Amulet1": sl_it, "Helm1": ind}), 1
+    )
+    assert ws_sl_ind.non_regen_mana_lock is True
+    assert ws_sl_ind.mana_regen_s > 0.0
+    assert ws_sl_ind.mana_regen_s >= ws_sl.mana_regen_s
+    assert ws_sl_ind.gear_stats.get("block_pct", 0.0) > 0.0
+    assert ws_sl_ind.gear_stats.get("block_pct", 0.0) >= ws_sl.gear_stats.get("block_pct", 0.0)

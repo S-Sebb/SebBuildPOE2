@@ -2401,7 +2401,7 @@ def resolve_character_stats(
         # +5% to Block chance per 10% of current maximum Mana you have; Lose 10% of maximum Mana when you Block.
         # Require shield/block eligibility AND sustainable mana regen against block-triggered mana loss
         # so an OOM or shieldless build NEVER gets free permanent +50% Block!
-        if _has_shield_pre and not prim_cannot_block and max_mana > 0.0 and not bm and not _non_regen_mana_lock:
+        if _has_shield_pre and not prim_cannot_block and max_mana > 0.0 and not bm:
             _blk_drain_s = 0.50 * (_mana_loss_on_block_pct / 100.0) * max_mana
             _sust_frac = min(1.0, max(0.0, mana_regen_s / max(1e-6, _blk_drain_s))) if mana_regen_s > 0.0 else 0.0
             _mana_buckets = int(_sust_frac * 10.0)
