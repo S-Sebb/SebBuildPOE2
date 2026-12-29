@@ -11035,6 +11035,8 @@ def _optimize_active_skills(
         return cnt
 
     def _bar_better(c_st: sim.BuildState, c_res: sim.SimResult, b_st: sim.BuildState, b_res: sim.SimResult) -> bool:
+        if c_res.legal != b_res.legal:
+            return c_res.legal
         if locked_nodes:
             dc, db = _dead_locked_cnt(c_st.skills), _dead_locked_cnt(b_st.skills)
             if dc != db:

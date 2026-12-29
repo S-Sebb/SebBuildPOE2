@@ -1011,7 +1011,7 @@
         "Alignment"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": 3,
       "req_level": null,
       "support_req_str": 0,
@@ -1095,7 +1095,7 @@
         "Alignment"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": 4,
       "req_level": null,
       "support_req_str": 0,
@@ -1175,7 +1175,7 @@
         "AdditionalProjectiles"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -23045,7 +23045,7 @@
         "InfernalLegion"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -28897,7 +28897,7 @@
         "Overextend"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -34550,7 +34550,7 @@
         "Ricochet"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -36907,7 +36907,7 @@
         "ShockConduction"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,

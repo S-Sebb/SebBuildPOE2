@@ -4236,7 +4236,7 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
                 tier=None,
                 min_level=1,
                 req_level=rec_rlv,
-                reservation_spirit=rec_spirit,
+                reservation_spirit=0,
                 additional_reservation_spirit=rec_spirit,
                 cost_multiplier_pct=rec_cm,
                 categories=rec_fam,
@@ -4260,7 +4260,7 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
                 prev,
                 req_level=prev.req_level if prev.req_level is not None else rec_rlv,
                 cost_multiplier_pct=prev.cost_multiplier_pct if prev.cost_multiplier_pct is not None else rec_cm,
-                reservation_spirit=prev.reservation_spirit if prev.reservation_spirit > 0 else rec_spirit,
+                reservation_spirit=0,
                 additional_reservation_spirit=(
                     prev.additional_reservation_spirit if prev.additional_reservation_spirit > 0 else rec_spirit
                 ),

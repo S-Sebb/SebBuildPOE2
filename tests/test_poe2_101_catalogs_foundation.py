@@ -10,7 +10,10 @@ from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import support_families as sf
 from sebbuild_poe2.core import support_search as ss
+from sebbuild_poe2.unified import audit, sim
+from sebbuild_poe2.unified import catalog as cat
 from sebbuild_poe2.unified import export as exp
+from sebbuild_poe2.unified import gear_synth as gs
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 POE2DB_DIR = REPO_ROOT / "data" / "poe2db_1.0"
@@ -48,11 +51,28 @@ def test_bases_10_reconciled_units_classes_reqs_and_elemental_weapons() -> None:
     ):
         assert added in bases
 
-    # Verified 1.0.1 high-tier body armour requirement reduction.
+    # Verified 1.0.1 high-tier body armour requirement reductions (JSON + runtime catalog + gear_synth).
     assert bases["Conqueror Plate"]["req_str"] == 116
     assert bases["Glorious Plate"]["req_str"] == 105
     assert bases["Corvus Mantle"]["req_str"] == 65
     assert bases["Heroic Armour"]["req_str"] == 58
+    assert bases["Enriched Bloodstone Amulet"]["req_lv"] == 65
+    assert bases["Enriched Crimson Amulet"]["req_lv"] == 65
+
+    rt_cat = cat.all_base_items()
+    rt_gs = gs._merged_bases_cached()
+    for rt_map in (rt_cat, rt_gs):
+        assert rt_map["Conqueror Plate"].req_str == 116
+        assert rt_map["Runeforged Conqueror Plate"].req_str == 116
+        assert rt_map["Glorious Plate"].req_str == 105
+        assert rt_map["Exquisite Vest"].req_dex == 105
+        rev = rt_map["Runeforged Exquisite Vest"]
+        assert (rev.req_dex, rev.req_int, rev.base_evasion, rev.base_es) == (105, 0, 340.0, 0.0)
+        assert (rt_map["Corvus Mantle"].req_str, rt_map["Corvus Mantle"].req_int) == (65, 65)
+        assert (rt_map["Heroic Armour"].req_str, rt_map["Heroic Armour"].req_dex) == (58, 58)
+        assert (rt_map["Reckoner Jacket"].req_dex, rt_map["Reckoner Jacket"].req_int) == (58, 58)
+        assert rt_map["Enriched Bloodstone Amulet"].req_lv == 65
+        assert rt_map["Enriched Crimson Amulet"].req_lv == 65
 
     # All 12 zero-phys weapon bases carry verified non-zero elemental or chaos base damage.
     elem_weapons = (
@@ -211,15 +231,80 @@ def test_supports_101_catalog_gem_meta_and_search_gating() -> None:
     assert gm.is_support_compatible_with_host(meta["Cyclone"], scat)[0] is False
     assert ss.legal_support_pool_for_skill("Cyclone", ["Scattered Fragments"]) == []
 
-    # All 38 unobtainable supports are flagged and rejected by default in support_search.
+    # All unobtainable supports are flagged and rejected by default in support_search.
     unobtainable = [s["name"] for s in supports_data if not s.get("obtainable_in_101", True)]
-    assert len(unobtainable) == 38
+    assert len(unobtainable) >= 45
     for nm in unobtainable:
         assert meta[nm].obtainable_in_101 is False, f"{nm} should be unobtainable"
+    for nm in (
+        "Alignment I",
+        "Alignment II",
+        "Alignment III",
+        "Ricochet III",
+        "Infernal Legion III",
+        "Overextend",
+        "Shock Conduction II",
+        "Pinpoint Critical",
+        "Armour Break",
+        "Armour Break II",
+        "Armour Break III",
+        "Barbs III",
+        "Brutus' Brain",
+        "Catha's Brilliance",
+    ):
+        assert meta[nm].obtainable_in_101 is False, f"{nm} must be unobtainable"
+    assert (
+        ss.legal_support_pool_for_skill(
+            "Lightning Arrow", ["Alignment I", "Alignment II", "Alignment III", "Ricochet III"]
+        )
+        == []
+    )
     assert ss.legal_support_pool_for_skill("Cyclone", unobtainable) == []
     assert ss._is_combo_legal("Cyclone", ("Armour Break III",)) is False
     assert ss._is_combo_legal("Cyclone", ("Barbs III",)) is False
     assert ss._is_combo_legal("Cyclone", ("Armour Break III",), allow_unobtainable=True) is True
+
+    # Support search repairs/replaces unobtainable initial supports by default (Astra M3).
+    def _eval_unob(sups: tuple[str, ...]) -> tuple[float, dict[str, object]]:
+        if "Pinpoint Critical" in sups:
+            return (999.0, {})
+        if "Close Combat II" in sups:
+            return (10.0, {})
+        return (1.0, {})
+
+    res_repaired = ss.optimize_skill_supports_2swap(
+        "Cyclone",
+        ("Pinpoint Critical",),
+        ["Pinpoint Critical", "Close Combat II"],
+        _eval_unob,
+        max_sockets=1,
+    )
+    assert res_repaired.supports == ("Close Combat II",)
+    assert res_repaired.converged is True
+
+    # Auditor flags unobtainable non-Lineage supports as CRITICAL (Opus M2).
+    fake_st = type(
+        "_FakeState",
+        (),
+        {"skills": (sim.EquippedSkill("Cyclone", ("Pinpoint Critical",), 20, 0, frozenset({1, 2}), "boss", True),)},
+    )()
+    audit_findings: list[audit.AuditFinding] = []
+    audit._audit_lineage_supports(fake_st, "Late", audit_findings)
+    assert any(
+        f.severity == "CRITICAL"
+        and f.code == "UNOBTAINABLE_SUPPORT_101"
+        and f.details.get("support") == "Pinpoint Critical"
+        for f in audit_findings
+    )
+
+    # Flat Spirit reservation lives strictly in additional_reservation_spirit on ALL supports (Astra L4).
+    for nm, gm_sup in meta.items():
+        if gm_sup.is_support:
+            assert gm_sup.reservation_spirit == 0, f"{nm}: reservation_spirit={gm_sup.reservation_spirit}"
+    assert meta["Arbiter's Reach"].additional_reservation_spirit == 30
+    assert meta["Her Declaration"].additional_reservation_spirit == 30
+    assert meta["Seraph's Heart"].additional_reservation_spirit == 45
+    assert meta["Tangmazu's Thurible"].additional_reservation_spirit == 30
 
     # Family exclusivity test uses two supports that are EACH individually legal on the same host.
     assert ss._is_support_legal_for_skill("Shadow Assault", "Close Combat I") is True

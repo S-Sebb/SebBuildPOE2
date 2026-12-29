@@ -1456,6 +1456,22 @@ def _audit_lineage_supports(
                     )
                 )
                 continue
+            try:
+                gm_sup = gm.get_gem_meta(sn)
+            except KeyError:
+                gm_sup = None
+            if gm_sup is not None and gm_sup.is_support and not gm_sup.obtainable_in_101:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "CRITICAL",
+                        sname,
+                        "UNOBTAINABLE_SUPPORT_101",
+                        f"{eq.name} uses unobtainable PoE2 1.0.1 support {sn!r}",
+                        details={"skill": eq.name, "support": sn},
+                    )
+                )
+                continue
 
             meta = lin_meta.get(sn_key)
             is_known_lineage = meta is not None or val.is_obtainable_lineage_support(sn)

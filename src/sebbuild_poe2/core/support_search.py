@@ -80,6 +80,16 @@ def _support_families(sup_name: str) -> tuple[str, ...]:
     return (low,)
 
 
+def _is_support_obtainable(sup_name: str) -> bool:
+    try:
+        meta = gm.get_gem_meta(sup_name)
+    except KeyError:
+        return True
+    if not meta.is_support:
+        return True
+    return bool(meta.obtainable_in_101)
+
+
 def _is_support_legal_for_skill(
     skill_name: str,
     sup_name: str,
@@ -226,10 +236,22 @@ def optimize_skill_supports_2swap(
         enforce_ggpk = _is_known_gem(skill_name) or any(_is_known_gem(s) for s in (*cur, *pool))
     else:
         enforce_ggpk = bool(check_ggpk_legality)
-    base_res = eval_fn(cur)
+    cur_has_unobtainable = False
+    if enforce_ggpk and not allow_unobtainable and any(not _is_support_obtainable(s) for s in cur):
+        locked = frozenset(s for s in locked if _is_support_obtainable(s))
+        repaired_cur = tuple(s for s in cur if _is_support_obtainable(s))
+        repaired_res = eval_fn(repaired_cur)
+        if repaired_res is not None:
+            cur = repaired_cur
+            base_res = repaired_res
+        else:
+            base_res = eval_fn(cur)
+            cur_has_unobtainable = True
+    else:
+        base_res = eval_fn(cur)
     if base_res is None:
         raise RuntimeError(f"optimize_skill_supports_2swap({skill_name}): initial supports {cur} failed eval_fn")
-    cur_score, cur_meta = float(base_res[0]), dict(base_res[1])
+    cur_score, cur_meta = (float("-inf") if cur_has_unobtainable else float(base_res[0])), dict(base_res[1])
 
     cache: dict[tuple[str, ...], tuple[float, dict[str, Any]] | None] = {_canonical_tuple(cur): (cur_score, cur_meta)}
     eval_count = 1
@@ -333,6 +355,7 @@ def optimize_skill_supports_2swap(
         if best_1 is not None:
             old_cur = cur
             cur_score, cur, cur_meta = best_1
+            cur_has_unobtainable = False
             swaps_1 += 1
             history.append(
                 f"1swap: -{sorted(set(old_cur) - set(cur))} +{sorted(set(cur) - set(old_cur))} -> {cur_score:.6f}"
@@ -414,14 +437,18 @@ def optimize_skill_supports_2swap(
         if best_2 is not None:
             old_cur = cur
             cur_score, cur, cur_meta = best_2
+            cur_has_unobtainable = False
             swaps_2 += 1
             history.append(
                 f"2swap: -{sorted(set(old_cur) - set(cur))} +{sorted(set(cur) - set(old_cur))} -> {cur_score:.6f}"
             )
             continue
 
-        converged = True
+        converged = not cur_has_unobtainable
         break
+
+    if cur_has_unobtainable:
+        converged = False
 
     return SupportSearchResult(
         supports=cur,
