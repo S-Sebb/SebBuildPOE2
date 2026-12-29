@@ -856,9 +856,9 @@ def validate_jewel_roll_realism(jewel: je.Jewel, tier: str) -> list[str]:
             return [f"Grand Spectrum: unknown variant {jewel.variant!r}"]
         return []
     if isinstance(jewel, je.TheAdornedJewel):
+        errs = je.validate_jewel_mechanics(jewel)
         if jewel.is_cultivated:
             r_lo, r_hi = je.THE_ADORNED_RARE_EFFECT_RANGE
-            errs = je.validate_jewel_mechanics(jewel)
             if t != "chase":
                 errs.append(f"The Adorned (Cultivated) is Chase-tier only (100+ Div); not allowed in {t!r}")
             errs.extend(
@@ -870,11 +870,14 @@ def validate_jewel_roll_realism(jewel: je.Jewel, tier: str) -> list[str]:
             )
             return errs
         lo, hi = je.THE_ADORNED_EFFECT_RANGE
-        return validate_unique_rolls(
-            "The Adorned",
-            [UniqueRoll("effect_pct", jewel.effect_pct, lo, hi)],
-            t,
+        errs.extend(
+            validate_unique_rolls(
+                "The Adorned",
+                [UniqueRoll("effect_pct", jewel.effect_pct, lo, hi)],
+                t,
+            )
         )
+        return errs
     if isinstance(jewel, je.HeroicTragedyJewel):
         return je.validate_jewel_mechanics(jewel)
     if isinstance(jewel, je.UndyingHateJewel):

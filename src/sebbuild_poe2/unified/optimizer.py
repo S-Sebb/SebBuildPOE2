@@ -595,7 +595,13 @@ def serialize_literal_item(item: im.LiteralItem) -> dict[str, Any]:
     """Losslessly serialize a ``core.item_model.LiteralItem`` into JSON-safe dict."""
     d = asdict(item)
     d["affixes"] = [
-        {**a, "families": list(a["families"]), "values": [float(v) for v in a["values"]]} for a in d["affixes"]
+        {
+            **a,
+            "families": list(a["families"]),
+            "values": [float(v) for v in a["values"]],
+            "tags": [str(t) for t in a.get("tags", ())],
+        }
+        for a in d["affixes"]
     ]
     for k in ("computed_local", "computed_global"):
         d[k] = {str(mk): float(mv) for mk, mv in d[k].items()}
@@ -610,21 +616,29 @@ def serialize_literal_item(item: im.LiteralItem) -> dict[str, Any]:
 
 def deserialize_literal_item(data: Mapping[str, Any]) -> im.LiteralItem:
     """Reconstruct a ``core.item_model.LiteralItem`` losslessly from a serialized dict."""
-    affs = [
-        im.ValidatedAffix(
-            str(a["table"]),
-            str(a["mod_name"]),
-            str(a["gen"]),  # type: ignore[arg-type]
-            int(a["level"]),
-            tuple(str(f) for f in a.get("families", ())),
-            tuple(float(v) for v in a.get("values", ())),
-            str(a["text"]),
-            int(a.get("affix_tier", 1)),
-            is_desecrated=bool(a.get("is_desecrated", False)),
-            is_essence=bool(a.get("is_essence", False)),
+    affs: list[im.ValidatedAffix] = []
+    for a in data.get("affixes", ()):
+        table_s = str(a["table"])
+        mod_name_s = str(a["mod_name"])
+        fams_t = tuple(str(f) for f in a.get("families", ()))
+        text_s = str(a["text"])
+        raw_tags = tuple(str(t).strip().lower() for t in (a.get("tags") or ()) if str(t).strip())
+        tags_t = raw_tags if raw_tags else im.resolve_affix_tags(table_s, mod_name_s, text_s, mod_families=fams_t)
+        affs.append(
+            im.ValidatedAffix(
+                table_s,
+                mod_name_s,
+                str(a["gen"]),  # type: ignore[arg-type]
+                int(a["level"]),
+                fams_t,
+                tuple(float(v) for v in a.get("values", ())),
+                text_s,
+                int(a.get("affix_tier", 1)),
+                is_desecrated=bool(a.get("is_desecrated", False)),
+                is_essence=bool(a.get("is_essence", False)),
+                tags=tags_t,
+            )
         )
-        for a in data.get("affixes", ())
-    ]
     il, ie = data.get("implicit_lines_override"), data.get("implicit_effects_override")
     cl = {str(k): float(v) for k, v in (data.get("computed_local") or {}).items()}
     cg = {str(k): float(v) for k, v in (data.get("computed_global") or {}).items()}
@@ -13955,9 +13969,7 @@ def _build_unique_jewel_candidates(
     ):
         ad_lo, ad_hi = je.THE_ADORNED_EFFECT_RANGE
         ad_val = _roll_value_in_range(ad_lo, ad_hi, rq)
-        ad_r_lo, ad_r_hi = je.THE_ADORNED_RARE_EFFECT_RANGE
-        ad_r_val = _roll_value_in_range(ad_r_lo, ad_r_hi, rq)
-        adj = je.TheAdornedJewel(ad_val, sid, rare_effect_pct=ad_r_val)
+        adj = je.TheAdornedJewel(ad_val, sid)
         if _valid_one(adj):
             cands.append(adj)
 

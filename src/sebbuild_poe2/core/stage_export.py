@@ -428,7 +428,7 @@ def deserialize_jewel(data: Mapping[str, object]) -> je.Jewel:
         raw_pk = data.get("cultivated_penalty_key")
         return je.TheAdornedJewel(
             effect_pct=float(data["effect_pct"]),  # type: ignore[arg-type]
-            rare_effect_pct=float(data.get("rare_effect_pct", 16.0)),  # type: ignore[arg-type]
+            rare_effect_pct=float(data.get("rare_effect_pct", 0.0)),  # type: ignore[arg-type]
             is_cultivated=bool(data.get("is_cultivated", False)),
             cultivated_penalty_key=str(raw_pk) if raw_pk is not None else None,
             cultivated_penalty_value=float(data.get("cultivated_penalty_value", 0.0)),  # type: ignore[arg-type]
@@ -926,35 +926,8 @@ def _validate_exported_jewels(
     allocated_tree_nodes: set[str],
     geom: je.PassiveTreeGeometry,
 ) -> dict[str, je.Jewel]:
-    """Validate duplicate sockets, socket allocation/eligibility, and Limit: 1 unique caps BEFORE export."""
-    jewel_by_sock: dict[str, je.Jewel] = {}
-    unique_counts: dict[str, int] = {}
-    errors: list[str] = []
-
-    for idx, jw in enumerate(custom_jewels):
-        sid = str(jw.socket_nid)
-        if sid not in geom.regular_jewel_sockets:
-            errors.append(f"Jewel #{idx} ({jw.family}): socket {sid!r} is not a regular PoE2 1.0 jewel socket")
-        elif sid not in allocated_tree_nodes:
-            errors.append(f"Jewel #{idx} ({jw.family}): socket {sid!r} is not allocated in stage passive tree")
-        elif sid in jewel_by_sock:
-            errors.append(
-                f"Duplicate jewel socket {sid!r}: occupied by both {jewel_by_sock[sid].family!r} and {jw.family!r}"
-            )
-        else:
-            jewel_by_sock[sid] = jw
-
-        if jw.unique_limit is not None:
-            unique_counts[jw.family] = unique_counts.get(jw.family, 0) + 1
-            if unique_counts[jw.family] > jw.unique_limit:
-                errors.append(
-                    f"Unique jewel family {jw.family!r} exceeds Limit: {jw.unique_limit} ({unique_counts[jw.family]} equipped)"
-                )
-
-        mech_errs = je.validate_jewel_mechanics(jw, geom)
-        for me in mech_errs:
-            errors.append(f"Jewel #{idx} ({jw.family}): {me}")
-
+    """Validate sockets (incl. Voices-unlocked Sinister sockets), Limit: 1/3 caps, Historic exclusion, and mechanics."""
+    jewel_by_sock, errors = je.validate_jewel_loadout_structural(custom_jewels, allocated_tree_nodes, geom)
     if errors:
         raise ValueError(f"Illegal jewel loadout for export: {errors}")
     return jewel_by_sock

@@ -3471,9 +3471,10 @@ def synthesize_desecrated_upgrade(
         gen = "P" if aff_side == "Prefix" else "S"
         group = str(entry.get("group") or entry.get("id") or text)
         rolled_vals = _midroll_values_for_lines(entry.get("lines") or ())
+        mod_id_des = str(entry.get("id") or group)
         new_aff = im.ValidatedAffix(
             table=table_name,
-            mod_name=str(entry.get("id") or group),
+            mod_name=mod_id_des,
             gen=gen,
             level=lv,
             families=(group,),
@@ -3481,6 +3482,7 @@ def synthesize_desecrated_upgrade(
             text=text,
             affix_tier=1,
             is_desecrated=True,
+            tags=im.resolve_affix_tags(table_name, mod_id_des, text, mod_families=(group,)),
         )
         upgraded = _build_rare_with_replaced_affix(
             item,
@@ -3606,9 +3608,10 @@ def synthesize_essence_upgrade(
         gen = "P" if aff_side == "Prefix" else "S"
         group = str(sm.get("group") or sm.get("mod_id") or text)
         rolled_vals = _midroll_values_for_lines(sm.get("lines") or ())
+        mod_id_ess = str(sm.get("mod_id") or group)
         new_aff = im.ValidatedAffix(
             table=table_name,
-            mod_name=str(sm.get("mod_id") or group),
+            mod_name=mod_id_ess,
             gen=gen,
             level=min(int(stage.ilvl_cap), max(1, tier_lv)),
             families=(group,),
@@ -3616,6 +3619,7 @@ def synthesize_essence_upgrade(
             text=text,
             affix_tier=1,
             is_essence=True,
+            tags=im.resolve_affix_tags(table_name, mod_id_ess, text, mod_families=(group,)),
         )
         upgraded = _build_rare_with_replaced_affix(
             item,

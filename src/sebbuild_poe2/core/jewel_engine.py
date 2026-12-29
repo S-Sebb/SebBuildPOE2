@@ -77,8 +77,9 @@ CONTROLLED_METAMORPHOSIS_EFFECTIVE_RINGS: dict[str, tuple[float, float]] = {
 # Excluding `ascendancyId` yields the exact 66 regular jewel sockets in `tree-1.0.0.json`.
 ASCENDANCY_SOCKET_IDS: frozenset[str] = frozenset({"17788"})
 
-# Exact 5 Sinister Jewel Sockets in `tree-1.0.0.json` (disconnected sockets unlocked by `Voices`).
-SINISTER_JEWEL_SOCKET_IDS: frozenset[str] = frozenset({"3367", "23960", "26178", "39087", "62152"})
+# Exact 5 Sinister Jewel Sockets in `tree-1.0.0.json` ordered by official slot ID (`voices_jewel_slot1..5`).
+SINISTER_JEWEL_SOCKET_ORDER: tuple[str, ...] = ("62152", "26178", "23960", "39087", "3367")
+SINISTER_JEWEL_SOCKET_IDS: frozenset[str] = frozenset(SINISTER_JEWEL_SOCKET_ORDER)
 
 # ---------------------------------------------------------------------------
 # PoE2 1.0 Jewel Family Constants & Verbatim Modifier Pools
@@ -2223,7 +2224,7 @@ class TheAdornedJewel:
     effect_pct: float
     socket_nid: str
     corrupt_implicit: CorruptImplicit | None = None
-    rare_effect_pct: float = 16.0
+    rare_effect_pct: float = 0.0
     is_cultivated: bool = False
     cultivated_penalty_key: str | None = None
     cultivated_penalty_value: float = 0.0
@@ -2332,13 +2333,22 @@ class VoicesJewel:
         )
 
     def effective_sinister_sockets(self) -> tuple[str, ...]:
-        """Return the Sinister Jewel socket IDs allocated by this `VoicesJewel`."""
-        if self.allocated_sinister_sockets:
-            return self.allocated_sinister_sockets
-        if isinstance(self.sinister_sockets, bool) or not isinstance(self.sinister_sockets, int):
+        """Return the Sinister Jewel socket IDs allocated by this `VoicesJewel` in official tree slot order."""
+        if (
+            isinstance(self.sinister_sockets, bool)
+            or not isinstance(self.sinister_sockets, int)
+            or self.sinister_sockets not in VOICES_SOCKET_VARIANTS
+        ):
             return ()
-        n = max(0, min(self.sinister_sockets, len(SINISTER_JEWEL_SOCKET_IDS)))
-        return tuple(sorted(SINISTER_JEWEL_SOCKET_IDS, key=int)[:n])
+        if self.allocated_sinister_sockets:
+            if (
+                len(self.allocated_sinister_sockets) != self.sinister_sockets
+                or len(set(self.allocated_sinister_sockets)) != self.sinister_sockets
+                or any(snid not in SINISTER_JEWEL_SOCKET_IDS for snid in self.allocated_sinister_sockets)
+            ):
+                return ()
+            return self.allocated_sinister_sockets
+        return SINISTER_JEWEL_SOCKET_ORDER[: self.sinister_sockets]
 
 
 @dataclass(frozen=True)
@@ -3140,15 +3150,52 @@ class PassiveTreeGeometry:
         errors: list[str] = []
 
         # Collect legal unlock union from equipped radius, Voices, & Split Personality jewels
+        # Pass 1: validate & collect Voices-unlocked Sinister sockets first so jewels inside them (e.g. Split Personality)
+        # are recognized consistently with `validate_jewel_loadout`.
         unlocked: set[str] = set()
         free_point_nodes: set[str] = set()
         split_roots: set[str] = set()
+        voices_unlocked_sockets: set[str] = set()
+        for jewel in equipped_jewels:
+            if not isinstance(jewel, VoicesJewel):
+                continue
+            if (
+                isinstance(jewel.sinister_sockets, bool)
+                or not isinstance(jewel.sinister_sockets, int)
+                or jewel.sinister_sockets not in VOICES_SOCKET_VARIANTS
+            ):
+                errors.append(
+                    f"Voices sinister_sockets={jewel.sinister_sockets!r} must be an integer in {sorted(VOICES_SOCKET_VARIANTS)}"
+                )
+                continue
+            if jewel.allocated_sinister_sockets and (
+                len(jewel.allocated_sinister_sockets) != jewel.sinister_sockets
+                or len(set(jewel.allocated_sinister_sockets)) != jewel.sinister_sockets
+                or any(snid not in self.sinister_jewel_sockets for snid in jewel.allocated_sinister_sockets)
+            ):
+                errors.append(
+                    f"Voices allocated_sinister_sockets {jewel.allocated_sinister_sockets!r} is invalid for "
+                    f"sinister_sockets={jewel.sinister_sockets}"
+                )
+                continue
+            if jewel.socket_nid not in self.regular_jewel_sockets or jewel.socket_nid in self.sinister_jewel_sockets:
+                errors.append(f"Voices socket {jewel.socket_nid!r} must be a non-Sinister regular jewel socket")
+                continue
+            if jewel.socket_nid not in base_set:
+                errors.append(f"Voices socket {jewel.socket_nid!r} is not allocated in base_tree_nodes")
+                continue
+            sin_socks = set(jewel.effective_sinister_sockets()) & self.sinister_jewel_sockets
+            voices_unlocked_sockets.update(sin_socks)
+            unlocked.update(sin_socks)
+            free_point_nodes.update(sin_socks)
+
+        effective_host_sockets = base_set | voices_unlocked_sockets
         for jewel in equipped_jewels:
             if isinstance(jewel, FromNothingJewel):
                 if jewel.socket_nid not in self.regular_jewel_sockets:
                     errors.append(f"From Nothing socket {jewel.socket_nid!r} is not a regular jewel socket")
                     continue
-                if jewel.socket_nid not in base_set:
+                if jewel.socket_nid not in effective_host_sockets:
                     errors.append(f"From Nothing socket {jewel.socket_nid!r} is not allocated in base_tree_nodes")
                     continue
                 try:
@@ -3166,7 +3213,7 @@ class PassiveTreeGeometry:
                 if jewel.socket_nid not in self.regular_jewel_sockets:
                     errors.append(f"Controlled Metamorphosis socket {jewel.socket_nid!r} is not a regular jewel socket")
                     continue
-                if jewel.socket_nid not in base_set:
+                if jewel.socket_nid not in effective_host_sockets:
                     errors.append(
                         f"Controlled Metamorphosis socket {jewel.socket_nid!r} is not allocated in base_tree_nodes"
                     )
@@ -3183,24 +3230,11 @@ class PassiveTreeGeometry:
                     )
                 except ValueError as exc:
                     errors.append(str(exc))
-            elif isinstance(jewel, VoicesJewel):
-                if (
-                    jewel.socket_nid not in self.regular_jewel_sockets
-                    or jewel.socket_nid in self.sinister_jewel_sockets
-                ):
-                    errors.append(f"Voices socket {jewel.socket_nid!r} must be a non-Sinister regular jewel socket")
-                    continue
-                if jewel.socket_nid not in base_set:
-                    errors.append(f"Voices socket {jewel.socket_nid!r} is not allocated in base_tree_nodes")
-                    continue
-                sin_socks = set(jewel.effective_sinister_sockets()) & self.sinister_jewel_sockets
-                unlocked.update(sin_socks)
-                free_point_nodes.update(sin_socks)
             elif isinstance(jewel, SplitPersonalityJewel):
                 if jewel.socket_nid not in self.regular_jewel_sockets:
                     errors.append(f"Split Personality socket {jewel.socket_nid!r} is not a regular jewel socket")
                     continue
-                if jewel.socket_nid not in base_set:
+                if jewel.socket_nid not in effective_host_sockets:
                     errors.append(f"Split Personality socket {jewel.socket_nid!r} is not allocated in base_tree_nodes")
                     continue
                 sp_root = SPLIT_PERSONALITY_CLASS_ROOTS.get(jewel.starting_class)
@@ -3865,21 +3899,50 @@ def count_affinity_items(
 
     - Hotfix 1: Counts across ALL weapon sets (do not filter by active weapon set).
     - Hotfix 3: Includes weapon modifier affinities.
+    - Corrupted affixes & unique/implicit lines are taken into account (`Pale_Sovereigns_Demand`).
     - Dedupe: Each equipped item counts at most once per individual Affinity modifier
       even if it carries multiple affixes with `tag`.
     """
+    from sebbuild_poe2.core import item_model as im
+
     norm_tag = str(tag).strip().lower()
     items_iter = equipped_items.values() if isinstance(equipped_items, Mapping) else equipped_items
     count = 0
     for item in items_iter:
         if item is None or not _is_affinity_eligible_item(item):
             continue
+        base_name = str(getattr(item, "base_name", "") or "")
+        base_def = im.BASES.get(base_name) if base_name else None
+        item_class_s = str(getattr(item, "item_class", "") or (base_def.item_class if base_def else ""))
+        is_atk_weapon = item_class_s in (im.WEAPON_CLASSES - {"Wands", "Staves", "Sceptres"})
+
         item_tags: set[str] = set()
         for afx in getattr(item, "affixes", ()) or ():
-            for t in getattr(afx, "tags", ()) or ():
-                item_tags.add(str(t).strip().lower())
+            afx_tags = getattr(afx, "tags", ()) or ()
+            if afx_tags:
+                for t in afx_tags:
+                    item_tags.add(str(t).strip().lower())
+            else:
+                resolved = im.resolve_affix_tags(
+                    str(getattr(afx, "table", "") or ""),
+                    str(getattr(afx, "mod_name", "") or ""),
+                    str(getattr(afx, "text", "") or ""),
+                    mod_families=getattr(afx, "families", ()) or (),
+                )
+                item_tags.update(resolved)
         for t in getattr(item, "tags", ()) or ():
             item_tags.add(str(t).strip().lower())
+        for line in getattr(item, "unique_lines", ()) or ():
+            item_tags.update(im.classify_mod_text_affinity_tags(str(line), is_attack_weapon=is_atk_weapon))
+        for line in getattr(item, "corrupted_implicit_lines", ()) or ():
+            item_tags.update(im.classify_mod_text_affinity_tags(str(line), is_attack_weapon=is_atk_weapon))
+        imp_override = getattr(item, "implicit_lines_override", None)
+        if imp_override is not None:
+            for line in imp_override:
+                item_tags.update(im.classify_mod_text_affinity_tags(str(line), is_attack_weapon=is_atk_weapon))
+        elif base_def is not None and getattr(base_def, "implicit_lines", ()):
+            for line in base_def.implicit_lines:
+                item_tags.update(im.classify_mod_text_affinity_tags(str(line), is_attack_weapon=is_atk_weapon))
         if extra_item_tags:
             slot_key = str(getattr(item, "slot", "") or "")
             name_key = str(getattr(item, "name", "") or "")
@@ -3933,6 +3996,8 @@ def evaluate_pale_sovereigns_demand(
                 if not im.is_safe_non_combat_line(line):
                     unparsed.append(line)
                 continue
+            if "mom_pct" in glob and "dmg_taken_from_mana_before_life_pct" in glob:
+                glob.pop("dmg_taken_from_mana_before_life_pct", None)
             for k, v in glob.items():
                 totals[k] = totals.get(k, 0.0) + float(v)
 
@@ -4226,6 +4291,9 @@ def validate_jewel_mechanics(
                 errors.append(
                     "Uncultivated The Adorned cannot carry a cultivated_penalty_key or cultivated_penalty_value"
                 )
+            r_eff_u = float(jewel.rare_effect_pct)
+            if not math.isfinite(r_eff_u) or abs(r_eff_u) > 1e-9:
+                errors.append(f"Uncultivated The Adorned cannot carry non-zero rare_effect_pct={jewel.rare_effect_pct}")
 
     elif isinstance(jewel, HeroicTragedyJewel):
         if jewel.leader not in HEROIC_TRAGEDY_LEADERS:
@@ -4805,9 +4873,18 @@ def estimate_jewel_price_div(
         return round(base + implicit_add, 2)
 
     if isinstance(jewel, VoicesJewel):
+        if (
+            isinstance(jewel.sinister_sockets, bool)
+            or not isinstance(jewel.sinister_sockets, int)
+            or jewel.sinister_sockets not in VOICES_SOCKET_VARIANTS
+        ):
+            raise ValueError(
+                f"Invalid Voices sinister_sockets={jewel.sinister_sockets!r}; "
+                f"expected an integer in {sorted(VOICES_SOCKET_VARIANTS)}"
+            )
         # Anchored to `uniques_1.0.json` market_price_div = 215.4 (chase; 4 Sinister sockets is BiS)
         socket_base = {2: 65.0, 3: 130.0, 4: 215.4}
-        base = socket_base.get(int(jewel.sinister_sockets), 215.4)
+        base = socket_base[jewel.sinister_sockets]
         return round(base + implicit_add, 2)
 
     if isinstance(jewel, SplitPersonalityJewel):
@@ -4883,6 +4960,67 @@ def is_jewel_legal_for_tier(
     if verified_px is not None:
         price = verified_px
     return price <= budget.max_single_div
+
+
+def validate_jewel_loadout_structural(
+    jewels: Sequence[Jewel],
+    allocated_nodes: Iterable[str | int],
+    geom: PassiveTreeGeometry,
+) -> tuple[dict[str, Jewel], list[str]]:
+    """Shared structural socket, Voices Sinister-unlock, Limit: 1/3, Historic exclusion & mechanics validation."""
+    alloc_set = {str(n) for n in allocated_nodes}
+    voices_unlocked_sockets: set[str] = set()
+    for jw in jewels:
+        if (
+            isinstance(jw, VoicesJewel)
+            and jw.socket_nid in alloc_set
+            and jw.socket_nid in geom.regular_jewel_sockets
+            and jw.socket_nid not in geom.sinister_jewel_sockets
+            and not validate_jewel_mechanics(jw, geom=geom)
+        ):
+            voices_unlocked_sockets.update(jw.effective_sinister_sockets())
+    effective_alloc_sockets = alloc_set | voices_unlocked_sockets
+
+    jewel_by_sock: dict[str, Jewel] = {}
+    family_counts: dict[str, int] = {}
+    group_counts: dict[str, int] = {}
+    errors: list[str] = []
+
+    for idx, jewel in enumerate(jewels):
+        sid = jewel.socket_nid
+        if not geom.is_regular_jewel_socket(sid):
+            errors.append(f"Jewel #{idx} ({jewel.family}) targets non-regular jewel socket {sid!r}")
+        elif sid not in effective_alloc_sockets:
+            if sid in geom.sinister_jewel_sockets:
+                errors.append(
+                    f"Jewel #{idx} ({jewel.family}) targets Sinister jewel socket {sid!r} not unlocked by Voices"
+                )
+            else:
+                errors.append(f"Jewel #{idx} ({jewel.family}) targets unallocated jewel socket {sid!r}")
+        elif sid in jewel_by_sock:
+            errors.append(
+                f"Duplicate jewel socket {sid!r}: occupied by both {jewel_by_sock[sid].family!r} and {jewel.family!r}"
+            )
+        else:
+            jewel_by_sock[sid] = jewel
+
+        fam = jewel.family
+        family_counts[fam] = family_counts.get(fam, 0) + 1
+        if jewel.unique_limit is not None and family_counts[fam] > jewel.unique_limit:
+            errors.append(f"Unique jewel family {fam!r} exceeds Limit: {jewel.unique_limit}")
+        lim_grp = getattr(jewel, "limited_to_group", None)
+        if lim_grp:
+            group_counts[lim_grp] = group_counts.get(lim_grp, 0) + 1
+            if group_counts[lim_grp] > 1:
+                errors.append(
+                    f"Mutual exclusion violation: {lim_grp} jewels exceed Limit: 1 "
+                    "(Heroic Tragedy and Undying Hate cannot both be equipped)"
+                )
+
+        for err in validate_jewel_mechanics(jewel, geom=geom):
+            errors.append(f"Jewel #{idx} ({fam}): {err}")
+
+    return jewel_by_sock, errors
 
 
 def validate_jewel_loadout(
@@ -5416,9 +5554,18 @@ def serialize_jewel_dict(jewel: Jewel) -> dict[str, Any]:
             "corrupt_implicit": ci_out,
         }
     if isinstance(jewel, VoicesJewel):
+        if (
+            isinstance(jewel.sinister_sockets, bool)
+            or not isinstance(jewel.sinister_sockets, int)
+            or jewel.sinister_sockets not in VOICES_SOCKET_VARIANTS
+        ):
+            raise ValueError(
+                f"Invalid Voices sinister_sockets={jewel.sinister_sockets!r}; "
+                f"expected an integer in {sorted(VOICES_SOCKET_VARIANTS)}"
+            )
         return {
             "family": jewel.family,
-            "sinister_sockets": int(jewel.sinister_sockets),
+            "sinister_sockets": jewel.sinister_sockets,
             "socket_nid": jewel.socket_nid,
             "allocated_sinister_sockets": list(jewel.allocated_sinister_sockets),
             "corrupt_implicit": ci_out,
@@ -5562,7 +5709,7 @@ def deserialize_jewel_dict(data: Mapping[str, Any]) -> Jewel:
         raw_pk = data.get("cultivated_penalty_key")
         return TheAdornedJewel(
             effect_pct=float(data["effect_pct"]),
-            rare_effect_pct=float(data.get("rare_effect_pct", 16.0)),
+            rare_effect_pct=float(data.get("rare_effect_pct", 0.0)),
             is_cultivated=bool(data.get("is_cultivated", False)),
             cultivated_penalty_key=str(raw_pk) if raw_pk is not None else None,
             cultivated_penalty_value=float(data.get("cultivated_penalty_value", 0.0)),
@@ -5588,8 +5735,14 @@ def deserialize_jewel_dict(data: Mapping[str, Any]) -> Jewel:
             corrupt_implicit=ci_obj,
         )
     if fam == "voices":
+        raw_ss = data["sinister_sockets"]
+        if isinstance(raw_ss, bool) or not isinstance(raw_ss, int) or raw_ss not in VOICES_SOCKET_VARIANTS:
+            raise ValueError(
+                f"Invalid Voices sinister_sockets={raw_ss!r} in deserialize_jewel_dict; "
+                f"expected an integer in {sorted(VOICES_SOCKET_VARIANTS)}"
+            )
         return VoicesJewel(
-            sinister_sockets=int(data["sinister_sockets"]),
+            sinister_sockets=raw_ss,
             socket_nid=str(data["socket_nid"]),
             allocated_sinister_sockets=tuple(str(x) for x in (data.get("allocated_sinister_sockets") or ())),
             corrupt_implicit=ci_obj,

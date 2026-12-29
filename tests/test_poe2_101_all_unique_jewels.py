@@ -277,13 +277,14 @@ def test_undying_hate_mechanics_18_desecrated_mods_historic_exclusion_and_sim() 
 def test_voices_sinister_sockets_loadout_validation_and_serde() -> None:
     geom = je.get_default_geometry()
     s0 = _connected_non_sinister_sockets(geom, count=1)[0]
-    sin_sorted = sorted(geom.sinister_jewel_sockets, key=int)
+    sin_order = je.SINISTER_JEWEL_SOCKET_ORDER
+    assert sin_order == ("62152", "26178", "23960", "39087", "3367")
 
     v2 = je.VoicesJewel(sinister_sockets=2, socket_nid=s0)
     assert je.validate_jewel_mechanics(v2, geom) == []
-    assert v2.effective_sinister_sockets() == tuple(sin_sorted[:2])
+    assert v2.effective_sinister_sockets() == sin_order[:2]
     ev = je.evaluate_voices(v2, geom)
-    assert ev.unlocked_socket_nids == frozenset(sin_sorted[:2])
+    assert ev.unlocked_socket_nids == frozenset(sin_order[:2])
 
     # Validation failures: bad variant, bool, corrupt_implicit, Voices in Sinister socket, mismatched explicit list
     assert je.validate_jewel_mechanics(je.VoicesJewel(1, s0), geom)
@@ -292,14 +293,14 @@ def test_voices_sinister_sockets_loadout_validation_and_serde() -> None:
     assert je.validate_jewel_mechanics(
         je.VoicesJewel(3, s0, corrupt_implicit=je.CorruptImplicit("strength", 5.0)), geom
     )
-    assert je.validate_jewel_mechanics(je.VoicesJewel(2, sin_sorted[0]), geom)
-    assert je.validate_jewel_mechanics(je.VoicesJewel(2, s0, allocated_sinister_sockets=(sin_sorted[0],)), geom)
-    assert je.validate_jewel_mechanics(je.VoicesJewel(2, s0, allocated_sinister_sockets=(sin_sorted[0], s0)), geom)
+    assert je.validate_jewel_mechanics(je.VoicesJewel(2, sin_order[0]), geom)
+    assert je.validate_jewel_mechanics(je.VoicesJewel(2, s0, allocated_sinister_sockets=(sin_order[0],)), geom)
+    assert je.validate_jewel_mechanics(je.VoicesJewel(2, s0, allocated_sinister_sockets=(sin_order[0], s0)), geom)
 
     # Loadout validation: Voices(2) unlocks 2 Sinister sockets for nested jewels without allocating them in tree
-    j_nest1 = je.StandardRareJewel("Ruby", sin_sorted[0], (je.RareJewelMod("inc_phys", 10.0, "prefix", 0.5),))
-    j_nest2 = je.StandardRareJewel("Ruby", sin_sorted[1], (je.RareJewelMod("inc_fire", 10.0, "prefix", 0.5),))
-    j_nest3 = je.StandardRareJewel("Ruby", sin_sorted[2], (je.RareJewelMod("inc_cold", 10.0, "prefix", 0.5),))
+    j_nest1 = je.StandardRareJewel("Ruby", sin_order[0], (je.RareJewelMod("inc_phys", 10.0, "prefix", 0.5),))
+    j_nest2 = je.StandardRareJewel("Ruby", sin_order[1], (je.RareJewelMod("inc_fire", 10.0, "prefix", 0.5),))
+    j_nest3 = je.StandardRareJewel("Ruby", sin_order[2], (je.RareJewelMod("inc_cold", 10.0, "prefix", 0.5),))
 
     val_ok = je.validate_jewel_loadout([v2, j_nest1, j_nest2], "chase", {s0}, geom)
     assert val_ok.valid, val_ok.errors
@@ -309,12 +310,12 @@ def test_voices_sinister_sockets_loadout_validation_and_serde() -> None:
     assert any("Sinister" in e for e in val_too_many.errors)
 
     # Disconnected report: Sinister sockets unlocked by Voices cost 0 passive points
-    disc_rep = geom.validate_disconnected_allocations({s0}, [sin_sorted[0], sin_sorted[1]], [v2])
+    disc_rep = geom.validate_disconnected_allocations({s0}, [sin_order[0], sin_order[1]], [v2])
     assert disc_rep.valid, disc_rep.errors
     assert disc_rep.passive_point_cost == 0
 
     # Serde + PoB2 formatting + roll_policy (Chase only) + pricing
-    v3_exp = je.VoicesJewel(3, s0, allocated_sinister_sockets=(sin_sorted[0], sin_sorted[2], sin_sorted[4]))
+    v3_exp = je.VoicesJewel(3, s0, allocated_sinister_sockets=(sin_order[0], sin_order[2], sin_order[4]))
     assert je.validate_jewel_mechanics(v3_exp, geom) == []
     assert je.deserialize_jewel_dict(je.serialize_jewel_dict(v3_exp)) == v3_exp
     assert se.deserialize_jewel(se.serialize_jewel(v3_exp)) == v3_exp
@@ -657,3 +658,528 @@ def test_all_14_unique_jewel_families_roundtrip_and_export() -> None:
         pob_txt = se.format_pob2_jewel(jw, geom=geom)
         assert "Rarity: UNIQUE" in pob_txt, f"{jw.family} PoB2 export missing UNIQUE header"
         assert je.estimate_jewel_price_div(jw, geom=geom) > 0.0
+
+
+# ===========================================================================
+# 8. Consolidated Round 1 Regression Tests (Findings 1–11)
+# ===========================================================================
+
+
+def test_r1_finding1_deserialize_literal_item_preserves_and_recovers_affix_tags() -> None:
+    import re
+
+    from sebbuild_poe2.unified import optimizer as opt
+
+    ring_tbl = im.load_mod_table("Rings")
+    fire_mod = next(
+        name
+        for name, e in ring_tbl.items()
+        if "fire" in (e.get("fossil_no") or ()) and "resistance" in (e.get("fossil_no") or ())
+    )
+    cleaned = im._clean_html(ring_tbl[fire_mod]["str"])
+    vals = [float(m.group(1)) for m in re.finditer(r"\(([0-9.]+)[—–-]([0-9.]+)\)", cleaned)]
+    afx = im.make_affix("Rings", fire_mod, vals)
+    ring_base = next(b.base_name for b in cat.all_base_items().values() if b.item_class == "Rings")
+    ring = im.LiteralItem(
+        slot="Ring1", name="Fire Ring", base_name=ring_base, rarity="Rare", ilvl=80, quality=0, affixes=[afx]
+    )
+
+    # Full round-trip preserves tags
+    ser = opt.serialize_literal_item(ring)
+    restored = opt.deserialize_literal_item(ser)
+    assert "fire" in restored.affixes[0].tags
+    assert "resistance" in restored.affixes[0].tags
+    assert je.count_affinity_items({"Ring1": restored}, "fire") == 1
+
+    # Legacy serialized item missing "tags" recovers via resolve_affix_tags
+    legacy_ser = json.loads(json.dumps(ser))
+    legacy_ser["affixes"][0].pop("tags", None)
+    recovered = opt.deserialize_literal_item(legacy_ser)
+    assert "fire" in recovered.affixes[0].tags
+    assert je.count_affinity_items({"Ring1": recovered}, "fire") == 1
+
+
+def test_r1_finding2_affinity_tags_across_missing_tables_uniques_corrupted_and_implicits() -> None:
+    import re
+
+    # All 16 previously-missing fossil_no tables now populate ValidatedAffix.tags via resolve_affix_tags
+    for tbl_name, expected_tag in (
+        ("Bows", "physical"),
+        ("Wands", "caster"),
+        ("Shields_str", "armour"),
+        ("Foci_int", "energy_shield"),
+        ("One_Hand_Maces", "physical"),
+        ("Sceptres", "minion"),
+    ):
+        tbl = im.load_mod_table(tbl_name)
+        found = False
+        for nm, entry in tbl.items():
+            cleaned = im._clean_html(entry.get("str", ""))
+            vals = [float(m.group(1)) for m in re.finditer(r"\(([0-9.]+)[—–-]([0-9.]+)\)", cleaned)]
+            try:
+                afx = im.make_affix(tbl_name, nm, vals)
+            except ValueError:
+                continue
+            if expected_tag in afx.tags:
+                found = True
+                break
+        assert found, f"{tbl_name} produced no affix tagged {expected_tag!r}"
+
+    # count_affinity_items infers tags from unique_lines, corrupted_implicit_lines, and implicit_lines_override
+    all_bases = cat.all_base_items()
+    ring_base = next(b.base_name for b in all_bases.values() if b.item_class == "Rings")
+    body_base = next(b.base_name for b in all_bases.values() if b.item_class == "Body Armours")
+    helm_base = next(b.base_name for b in all_bases.values() if b.item_class == "Helmets")
+    items = {
+        "BodyArmour1": im.LiteralItem(
+            slot="BodyArmour1",
+            name="Unique Fire Chest",
+            base_name=body_base,
+            rarity="Unique",
+            ilvl=80,
+            quality=0,
+            unique_lines=["+35% to Fire Resistance", "30% increased Fire Damage"],
+        ),
+        "Helm1": im.LiteralItem(
+            slot="Helm1",
+            name="Corrupted Cold Helm",
+            base_name=helm_base,
+            rarity="Rare",
+            ilvl=80,
+            quality=0,
+            corrupted=True,
+            corrupted_implicit_lines=("+15% to Cold Resistance",),
+        ),
+        "Ring1": im.LiteralItem(
+            slot="Ring1",
+            name="Implicit Lightning Ring",
+            base_name=ring_base,
+            rarity="Rare",
+            ilvl=80,
+            quality=0,
+            implicit_lines_override=("+25% to Lightning Resistance",),
+        ),
+    }
+    assert je.count_affinity_items(items, "fire") == 1  # deduped to 1 per item even with 2 fire lines
+    assert je.count_affinity_items(items, "cold") == 1  # from corrupted_implicit_lines
+    assert je.count_affinity_items(items, "lightning") == 1  # from implicit_lines_override
+    assert je.count_affinity_items(items, "resistance") == 3
+
+
+def test_r1_finding3_mom_pct_no_double_counting() -> None:
+    loc: dict[str, float] = {}
+    glob: dict[str, float] = {}
+    im.parse_mod_line("12% of Damage is taken from Mana before Life", False, False, loc, glob)
+    assert glob["mom_pct"] == pytest.approx(12.0)
+
+    # _normalize_jewel_stats and _normalize_gear_global_stats MUST NOT double-count to 24.0
+    totals: dict[str, float] = {}
+    sim._normalize_jewel_stats(glob, totals)
+    assert totals["mom_pct"] == pytest.approx(12.0)
+    norm_gear = sim._normalize_gear_global_stats(glob)
+    assert norm_gear["mom_pct"] == pytest.approx(12.0)
+
+    # End-to-end Pale Sovereign's Demand with Anima affinity granting 12% MoM
+    geom = je.get_default_geometry()
+    s0 = _connected_non_sinister_sockets(geom, count=1)[0]
+    psd = je.PaleSovereignsDemandJewel(
+        lesser_affinity="lesser impact affinity",
+        moderate_affinity="moderate anima affinity",
+        greater_affinity="greater anima affinity",
+        socket_nid=s0,
+    )
+    ring_base = next(b.base_name for b in cat.all_base_items().values() if b.item_class == "Rings")
+    mana_items = {
+        f"Slot{i}": im.LiteralItem(
+            slot=f"Ring{i}",
+            name=f"Mana{i}",
+            base_name=ring_base,
+            rarity="Rare",
+            ilvl=80,
+            quality=0,
+            affixes=[im.ValidatedAffix("Rings", "m", "P", 1, (), (10.0,), "+10 to maximum Mana", tags=("mana",))],
+        )
+        for i in range(1, 7)
+    }
+    ev = je.evaluate_pale_sovereigns_demand(psd, mana_items)
+    assert "dmg_taken_from_mana_before_life_pct" not in ev.stat_totals
+    st = _make_minimal_sim_state(shared_nodes=(s0,), jewels={s0: psd}, items=mana_items)
+    ws = sim.resolve_character_stats(st, 1)
+    assert ws.tree_stats.get("mom_pct", 0.0) == pytest.approx(ev.stat_totals.get("mom_pct", 0.0))
+
+
+def test_r1_finding4_pale_sovereign_body_es_parsers_and_warnings() -> None:
+    geom = je.get_default_geometry()
+    s0 = _connected_non_sinister_sockets(geom, count=1)[0]
+    body_base = next(b.base_name for b in cat.all_base_items().values() if b.item_class == "Body Armours")
+    ring_base = next(b.base_name for b in cat.all_base_items().values() if b.item_class == "Rings")
+
+    # 1. Greater Aegis Affinity ("70% increased Energy Shield from Equipped Body Armour") increases max_es + surfaces conditional warning
+    psd_aegis = je.PaleSovereignsDemandJewel(
+        lesser_affinity="lesser aegis affinity",
+        moderate_affinity="moderate aegis affinity",
+        greater_affinity="greater aegis affinity",
+        socket_nid=s0,
+    )
+    body_es = im.LiteralItem(
+        slot="BodyArmour1",
+        name="ES Chest",
+        base_name=body_base,
+        rarity="Rare",
+        ilvl=82,
+        quality=20,
+        affixes=[
+            im.ValidatedAffix(
+                "Body_Armours_int", "m", "P", 1, (), (200.0,), "+200 to maximum Energy Shield", tags=("energy_shield",)
+            )
+        ],
+        computed_local={"es": 200.0},
+    )
+    es_items = {"BodyArmour1": body_es}
+    for sl in ("Helm1", "Gloves1", "Boots1", "Amulet1", "Ring1"):
+        es_items[sl] = im.LiteralItem(
+            slot=sl,
+            name=sl,
+            base_name=ring_base,
+            rarity="Rare",
+            ilvl=80,
+            quality=0,
+            affixes=[
+                im.ValidatedAffix(
+                    "Rings", "m", "P", 1, (), (10.0,), "+10 to maximum Energy Shield", tags=("energy_shield",)
+                )
+            ],
+        )
+    st_plain = _make_minimal_sim_state(shared_nodes=(s0,), items=es_items)
+    st_aegis = _make_minimal_sim_state(shared_nodes=(s0,), jewels={s0: psd_aegis}, items=es_items)
+    ws_plain = sim.resolve_character_stats(st_plain, 1)
+    ws_aegis = sim.resolve_character_stats(st_aegis, 1)
+    assert ws_aegis.tree_stats.get("body_es_pct", 0.0) == pytest.approx(70.0)
+    assert ws_aegis.max_es > ws_plain.max_es + 140.0
+    assert any("Pale Sovereign's Demand unparsed/conditional bonus line" in w for w in ws_aegis.warnings)
+
+    # 2. High-value unconditional Pale Sovereign lines parse cleanly and are preserved (never dropped to None)
+    for line, expected_key in (
+        ("+1% to all maximum Resistances", "max_chaos_res"),
+        ("33% increased Elemental Resistances", "inc_ele_res_pct"),
+        ("10% increased Deflection Rating", "deflect_rating_inc"),
+        ("40% increased Stun Buildup", "stun_buildup_inc"),
+        ("Add 20% of maximum Energy Shield to your Stun Threshold", "es_to_stun_threshold"),
+        ("5% increased Attack and Cast Speed with Fire Skills", "inc_fire_skill_speed"),
+        ("12% increased Damage with Bone Skills", "inc_bone_dmg"),
+        ("12% increased Spell Area Damage", "inc_spell_area_dmg"),
+        ("+0.2 metres to Melee Strike Range", "melee_strike_range_m"),
+        ("12% increased Bleeding Duration", "bleed_dur_inc"),
+    ):
+        loc: dict[str, float] = {}
+        glob: dict[str, float] = {}
+        im.parse_mod_line(line, False, False, loc, glob)
+        assert expected_key in glob, f"Failed to parse {line!r} -> {expected_key!r}"
+        assert sim.GEAR_STAT_KEY_MAP.get(expected_key, expected_key) is not None
+
+    # cc_ambush & instant_max_rage_chance_pct are NOT mapped to None
+    assert sim.GEAR_STAT_KEY_MAP.get("cc_ambush") == "cc_ambush"
+    assert sim.GEAR_STAT_KEY_MAP.get("instant_max_rage_chance_pct") == "instant_max_rage_chance_pct"
+
+    # 33% increased Elemental Resistances scales uncapped net elemental res in _compute_defense_for_ws
+    ws_res_base = sim.resolve_character_stats(st_plain, 1, extra_tree_stats={"fire_res": 90.0})
+    ws_res_inc = sim.resolve_character_stats(st_plain, 1, extra_tree_stats={"fire_res": 90.0, "inc_ele_res_pct": 33.0})
+    def_base = sim._compute_defense_for_ws(st_plain, ws_res_base)
+    def_inc = sim._compute_defense_for_ws(st_plain, ws_res_inc)
+    assert def_inc.net_fire_res_pct > def_base.net_fire_res_pct
+
+
+def test_r1_finding5_undying_hate_all_5_abyssal_keystones_and_life_regen_rate() -> None:
+    geom = je.get_default_geometry()
+    chosen: tuple[str, list[str], str] | None = None
+    for sid in _connected_non_sinister_sockets(geom, count=50):
+        in_rad = geom.conquered_nodes_in_very_large_radius(sid)
+        smalls = sorted((n for n in in_rad if geom.is_small_passive(n)), key=int)
+        kss = sorted((n for n in in_rad if n in geom.keystones), key=int)
+        if len(smalls) >= 3 and kss:
+            chosen = (sid, smalls[:3], kss[0])
+            break
+    assert chosen is not None
+    sid, smalls3, ks_nid = chosen
+    alloc = (sid, *smalls3, ks_nid)
+
+    # 1. small_life_regen_rate (3 * 3% = +9%) actually increases life_regen_rate_mult and life_regen_s (100 -> 109)
+    uh_regen = je.UndyingHateJewel(
+        leader="Kurgal",
+        seed=500,
+        socket_nid=sid,
+        desecrated_mods=(
+            je.UndyingHateDesecratedRoll("small_life_regen_rate", 3.0),
+            je.UndyingHateDesecratedRoll("small_minion_damage", 4.0),
+        ),
+    )
+    st_plain = _make_minimal_sim_state(shared_nodes=(sid, *smalls3))
+    st_kurgal = _make_minimal_sim_state(shared_nodes=alloc, jewels={sid: uh_regen})
+    ws_plain = sim.resolve_character_stats(st_plain, 1, extra_tree_stats={"life_regen_flat": 100.0})
+    ws_kurgal = sim.resolve_character_stats(st_kurgal, 1, extra_tree_stats={"life_regen_flat": 100.0})
+    assert ws_kurgal.life_regen_rate_mult == pytest.approx(ws_plain.life_regen_rate_mult + 0.09, rel=1e-4)
+    assert ws_kurgal.life_regen_s - ws_plain.life_regen_s == pytest.approx(9.0, abs=0.5)
+    assert ws_kurgal.tree_stats.get("minion_inc_dmg") == pytest.approx(12.0)
+
+    # 2. Sacrifice of Mind (Kurgal): 50% less Mana Regen Rate + overflow flag/cap
+    assert ws_kurgal.mana_regen_rate_mult == pytest.approx(0.50)
+    assert ws_kurgal.mana_regen_overflow is True
+    assert ws_kurgal.mana_regen_overflow_cap == pytest.approx(2.0 * ws_kurgal.max_mana)
+    assert ws_kurgal.mana_regen_s < ws_plain.mana_regen_s * 0.60
+
+    # 3. Sacrifice of Blood (Tecrod): 1.20x life cost + steady-state regen (life_spent_per_s * 4 / 16)
+    uh_tecrod = je.UndyingHateJewel(leader="Tecrod", seed=500, socket_nid=sid)
+    st_tecrod = _make_minimal_sim_state(shared_nodes=alloc, jewels={sid: uh_tecrod})
+    ws_tecrod = sim.resolve_character_stats(st_tecrod, 1, extra_tree_stats={"life_spent_per_s": 80.0})
+    assert ws_tecrod.life_cost_mult == pytest.approx(1.20)
+    assert ws_tecrod.life_regen_s >= 20.0  # (80 * 4) / 16 = 20.0 life/s
+
+    # 4. Sacrifice of Flesh (Amanamu): 1/0.80 1-shot life EHP buffer + 0.30/4s deferred drain
+    uh_amanamu = je.UndyingHateJewel(leader="Amanamu", seed=500, socket_nid=sid)
+    st_amanamu = _make_minimal_sim_state(shared_nodes=alloc, jewels={sid: uh_amanamu})
+    ws_am_base = sim.resolve_character_stats(st_plain, 1)
+    ws_am = sim.resolve_character_stats(st_amanamu, 1)
+    assert ws_am.has_sacrifice_of_flesh is True
+    assert ws_am.sacrifice_of_flesh_deferred_drain_per_s(1000.0) == pytest.approx(75.0)
+    def_am_base = sim._compute_defense_for_ws(st_plain, ws_am_base)
+    def_am = sim._compute_defense_for_ws(st_amanamu, ws_am)
+    ehp_base = sim._estimate_pob2_total_ehp(def_am_base, ws_am_base, is_campaign=False)
+    ehp_am = sim._estimate_pob2_total_ehp(def_am, ws_am, is_campaign=False)
+    assert ehp_am == pytest.approx(ehp_base * 1.25, rel=0.05)
+
+    # 5. Sacrifice of Loyalty (Kulemak): 0.75x undead minion life, 0% more dmg without minions, 1% per 2 power with minions
+    uh_kulemak = je.UndyingHateJewel(leader="Kulemak", seed=500, socket_nid=sid)
+    st_kulemak = _make_minimal_sim_state(shared_nodes=alloc, jewels={sid: uh_kulemak})
+    ws_kul_0 = sim.resolve_character_stats(st_kulemak, 1)
+    ws_kul_20 = sim.resolve_character_stats(st_kulemak, 1, extra_tree_stats={"undead_minion_power": 20.0})
+    assert ws_kul_0.undead_minion_life_mult == pytest.approx(0.75)
+    assert ws_kul_0.sacrifice_of_loyalty_more_dmg_mult == pytest.approx(1.0)
+    assert ws_kul_20.sacrifice_of_loyalty_more_dmg_mult == pytest.approx(1.10)
+
+    # 6. Sacrifice of Sight (Ulaman): 0.75x projectile hit mult + fork/chain/terrain-chain 0.25 metadata
+    uh_ulaman = je.UndyingHateJewel(leader="Ulaman", seed=500, socket_nid=sid)
+    st_ulaman = _make_minimal_sim_state(shared_nodes=alloc, jewels={sid: uh_ulaman})
+    ws_ul = sim.resolve_character_stats(st_ulaman, 1)
+    assert ws_ul.sacrifice_of_sight_proj_hit_mult == pytest.approx(0.75)
+    assert ws_ul.sacrifice_of_sight_fork_chance == pytest.approx(0.25)
+    assert ws_ul.sacrifice_of_sight_chain_chance == pytest.approx(0.25)
+    assert ws_ul.sacrifice_of_sight_terrain_chain_chance == pytest.approx(0.25)
+    # Non-projectile melee skill unaffected; projectile skill multiplied by 0.75
+    tpl_melee_base = sim._build_skill_hit_template(ws_am_base, st_plain.skills[0], context="boss")
+    tpl_melee_ul = sim._build_skill_hit_template(ws_ul, st_ulaman.skills[0], context="boss")
+    assert tpl_melee_ul.base_global_more == pytest.approx(tpl_melee_base.base_global_more)
+    proj_eq = sim.EquippedSkill("Whirling Blades", gem_lv=20, quality=20, role="clear")
+    if not cat.load_skill_spec(proj_eq.name).is_projectile:
+        proj_eq = sim.EquippedSkill("Lightning Arrow", gem_lv=20, quality=20, role="clear")
+    assert cat.load_skill_spec(proj_eq.name).is_projectile
+    tpl_proj_base = sim._build_skill_hit_template(ws_am_base, proj_eq, context="boss")
+    tpl_proj_ul = sim._build_skill_hit_template(ws_ul, proj_eq, context="boss")
+    assert tpl_proj_ul.base_global_more == pytest.approx(tpl_proj_base.base_global_more * 0.75, rel=1e-5)
+
+
+def test_r1_finding6_conquered_notables_stripped_and_warned() -> None:
+    geom = je.get_default_geometry()
+    # Find a socket with an allocated notable in Very Large radius that actually has numeric tree stats
+    chosen: tuple[str, str] | None = None
+    spec = specs.get_build_spec("monk_dagger")
+    profile = sim._build_archetype_profile(spec, (sim.EquippedSkill("Blade of Night", 20, 20, role="clear"),))
+    for sid in _connected_non_sinister_sockets(geom, count=50):
+        in_rad = geom.conquered_nodes_in_very_large_radius(
+            sid, include_small=False, include_attribute=False, include_notable=True, include_keystone=False
+        )
+        for nnid in sorted(in_rad, key=int):
+            _, pairs = sim._cached_node_delta(nnid, profile, spec.class_name, spec.tree_root)
+            if pairs and any(abs(v) > 0.0 for _, v in pairs):
+                chosen = (sid, nnid)
+                break
+        if chosen is not None:
+            break
+    assert chosen is not None
+    sid, notable_nid = chosen
+
+    st_plain = _make_minimal_sim_state(shared_nodes=(sid, notable_nid))
+    ht = je.HeroicTragedyJewel("Vorana", 1337, sid)
+    uh = je.UndyingHateJewel("Amanamu", 1337, sid)
+    ws_plain = sim.resolve_character_stats(st_plain, 1)
+    ws_ht = sim.resolve_character_stats(_make_minimal_sim_state(shared_nodes=(sid, notable_nid), jewels={sid: ht}), 1)
+    ws_uh = sim.resolve_character_stats(_make_minimal_sim_state(shared_nodes=(sid, notable_nid), jewels={sid: uh}), 1)
+
+    _, pairs = sim._cached_node_delta(notable_nid, profile, spec.class_name, spec.tree_root)
+    k0, v0 = next((k, v) for k, v in pairs if abs(v) > 0.0)
+    assert ws_plain.tree_stats.get(k0, 0.0) == pytest.approx(v0)
+    assert ws_ht.tree_stats.get(k0, 0.0) == pytest.approx(0.0)
+    assert ws_uh.tree_stats.get(k0, 0.0) == pytest.approx(0.0)
+    assert any("per-seed notable replacements are unmodeled" in w for w in ws_ht.warnings)
+    assert any("per-seed notable replacements are unmodeled" in w for w in ws_uh.warnings)
+
+
+def test_r1_finding7_stage_export_shares_voices_and_historic_legality() -> None:
+    geom = je.get_default_geometry()
+    s0, s1 = _connected_non_sinister_sockets(geom, count=2)
+    sin0 = je.SINISTER_JEWEL_SOCKET_ORDER[0]
+
+    # Accepts valid Voices-unlocked Sinister sockets
+    v2 = je.VoicesJewel(2, s0)
+    nested = je.StandardRareJewel("Ruby", sin0, (je.RareJewelMod("inc_phys", 10.0, "prefix", 0.5),))
+    jmap = se._validate_exported_jewels([v2, nested], {s0}, geom)
+    assert sin0 in jmap and s0 in jmap
+
+    # Rejects Sinister socket NOT unlocked by Voices
+    nested_bad = je.StandardRareJewel(
+        "Ruby", je.SINISTER_JEWEL_SOCKET_ORDER[2], (je.RareJewelMod("inc_phys", 10.0, "prefix", 0.5),)
+    )
+    with pytest.raises(ValueError, match="Sinister"):
+        se._validate_exported_jewels([v2, nested_bad], {s0}, geom)
+
+    # Rejects Heroic Tragedy + Undying Hate together (Historic Limit: 1)
+    ht = je.HeroicTragedyJewel("Vorana", 1000, s0)
+    uh = je.UndyingHateJewel("Amanamu", 1000, s1)
+    with pytest.raises(ValueError, match="Historic"):
+        se._validate_exported_jewels([ht, uh], {s0, s1}, geom)
+
+
+def test_r1_finding8_voices_official_slot_order_and_invalid_variant_rejection() -> None:
+    geom = je.get_default_geometry()
+    s0 = _connected_non_sinister_sockets(geom, count=1)[0]
+    assert je.SINISTER_JEWEL_SOCKET_ORDER == ("62152", "26178", "23960", "39087", "3367")
+    assert je.VoicesJewel(3, s0).effective_sinister_sockets() == ("62152", "26178", "23960")
+
+    # Invalid variants return () from effective_sinister_sockets and raise ValueError in pricing/serde
+    for bad_v in (1, 5, True, 2.5):
+        vj = je.VoicesJewel(bad_v, s0)  # type: ignore[arg-type]
+        assert vj.effective_sinister_sockets() == ()
+        with pytest.raises(ValueError):
+            je.estimate_jewel_price_div(vj)
+        with pytest.raises(ValueError):
+            je.serialize_jewel_dict(vj)
+        disc_rep = geom.validate_disconnected_allocations({s0}, ["62152"], [vj])
+        assert not disc_rep.valid
+
+    # Mismatched allocated_sinister_sockets length also returns () from effective_sinister_sockets
+    v_mis = je.VoicesJewel(3, s0, allocated_sinister_sockets=("62152", "26178"))
+    assert v_mis.effective_sinister_sockets() == ()
+    assert not geom.validate_disconnected_allocations({s0}, ["62152"], [v_mis]).valid
+
+
+def test_r1_finding9_split_personality_per_ws_scoping_no_bootstrap_and_voices_sinister() -> None:
+    geom = je.get_default_geometry()
+    tg = TreeGraph("Monk", roots=("44683",))
+    monk_root = "44683"
+    sorc_root = "54447"
+    sorc_nb = tg.adj[sorc_root][0]
+
+    # Pick a socket reachable from Monk root, and a socket closer to Sorceress root
+    s_monk = _connected_non_sinister_sockets(geom, count=1)[0]
+    path_monk_to_s0 = tg.shortest_path({monk_root}, s_monk)
+    assert path_monk_to_s0 is not None
+    # 1. WS1-only Split Personality MUST NOT leak to WS2
+    sp_ws1 = je.SplitPersonalityJewel("Sorceress", s_monk)
+    st_leak = sim.BuildState(
+        spec=specs.get_build_spec("monk_dagger"),
+        stage=next(s for s in specs.get_build_spec("monk_dagger").stages if s.tier == "chase"),
+        ascendancy_id="",
+        asc_nodes=(),
+        items={},
+        skills=(sim.EquippedSkill("Blade of Night", gem_lv=20, quality=20, role="clear"),),
+        shared_nodes=(monk_root,),
+        ws1_nodes=tuple(n for n in path_monk_to_s0 if n != monk_root) + (sorc_nb,),
+        ws2_nodes=(sorc_nb,),  # WS2 does NOT allocate s_monk!
+        jewels={s_monk: sp_ws1},
+    )
+    viols_leak: list[str] = []
+    sim._validate_tree_ascendancy_and_disconnected(st_leak, viols_leak)
+    assert any("WS2 passive tree disconnected" in v for v in viols_leak), viols_leak
+    assert not any("WS1 passive tree disconnected" in v for v in viols_leak), viols_leak
+
+    # 2. Self-bootstrapping Split Personality (socket only connected to Sorceress root, NOT Monk root) MUST fail
+    s_sorc = min(
+        _connected_non_sinister_sockets(geom, count=50),
+        key=lambda sid: len(tg.shortest_path({sorc_root}, sid) or [0] * 999),
+    )
+    path_sorc_to_s = tg.shortest_path({sorc_root}, s_sorc)
+    assert path_sorc_to_s is not None
+    st_boot = _make_minimal_sim_state(
+        class_name="Monk",
+        shared_nodes=(monk_root, *(n for n in path_sorc_to_s if n != sorc_root)),
+        jewels={s_sorc: je.SplitPersonalityJewel("Sorceress", s_sorc)},
+    )
+    viols_boot: list[str] = []
+    sim._validate_tree_ascendancy_and_disconnected(st_boot, viols_boot)
+    assert any("disconnected" in v for v in viols_boot), viols_boot
+
+    # 3. Split Personality inside a valid Voices-unlocked Sinister socket works in both validate_jewel_loadout & sim.py
+    sin0 = je.SINISTER_JEWEL_SOCKET_ORDER[0]
+    v2 = je.VoicesJewel(2, s_monk)
+    sp_sin = je.SplitPersonalityJewel("Sorceress", sin0)
+    val_vsp = je.validate_jewel_loadout([v2, sp_sin], "chase", set(path_monk_to_s0), geom, disconnected_nodes=[sorc_nb])
+    assert val_vsp.valid, val_vsp.errors
+    st_vsp = _make_minimal_sim_state(
+        class_name="Monk",
+        shared_nodes=tuple(path_monk_to_s0),
+        disconnected_nodes=(sorc_nb,),
+        jewels={s_monk: v2, sin0: sp_sin},
+    )
+    viols_vsp: list[str] = []
+    sim._validate_tree_ascendancy_and_disconnected(st_vsp, viols_vsp)
+    assert viols_vsp == [], viols_vsp
+
+
+def test_r1_finding10_grand_spectrum_3_cap_consistency_in_sim() -> None:
+    geom = je.get_default_geometry()
+    sockets = _connected_non_sinister_sockets(geom, count=4)
+    tg = TreeGraph("Monk", roots=("44683",))
+    tree_nodes: set[str] = {"44683"}
+    for sid in sockets:
+        p = tg.shortest_path(tree_nodes, sid)
+        assert p is not None
+        tree_nodes.update(p)
+
+    # 4 Grand Spectrums where the 4th has a unique corrupt_implicit (+10 chaos_res)
+    gs_map = {
+        sockets[0]: je.GrandSpectrumJewel("ruby", sockets[0]),
+        sockets[1]: je.GrandSpectrumJewel("emerald", sockets[1]),
+        sockets[2]: je.GrandSpectrumJewel("sapphire", sockets[2]),
+        sockets[3]: je.GrandSpectrumJewel("ruby", sockets[3], corrupt_implicit=je.CorruptImplicit("chaos_res", 7.0)),
+    }
+    st = _make_minimal_sim_state(shared_nodes=tuple(tree_nodes), jewels=gs_map)
+    ws = sim.resolve_character_stats(st, 1)
+    # 4th copy's corrupted implicit MUST NOT be applied beyond GRAND_SPECTRUM_LIMIT (3)
+    assert ws.tree_stats.get("chaos_res", 0.0) == pytest.approx(0.0)
+    # Structural validation flags Limit: 3 violation
+    viols: list[str] = []
+    sim._validate_tree_ascendancy_and_disconnected(st, viols)
+    assert any("grand_spectrum" in v and "Limit: 3" in v for v in viols), viols
+
+
+def test_r1_finding11_the_adorned_validation_and_max_es_clamp() -> None:
+    geom = je.get_default_geometry()
+    s0 = _connected_non_sinister_sockets(geom, count=1)[0]
+
+    # 1. Uncultivated The Adorned rejects non-zero rare_effect_pct in BOTH validate_jewel_mechanics & roll_policy
+    bad_uncult = je.TheAdornedJewel(effect_pct=70.0, socket_nid=s0, rare_effect_pct=16.0, is_cultivated=False)
+    assert je.validate_jewel_mechanics(bad_uncult, geom)
+    assert rp.validate_jewel_roll_realism(bad_uncult, "chase")
+
+    # Valid uncultivated The Adorned defaults rare_effect_pct=0.0 and passes both
+    ok_uncult = je.TheAdornedJewel(effect_pct=70.0, socket_nid=s0)
+    assert ok_uncult.rare_effect_pct == 0.0
+    assert je.validate_jewel_mechanics(ok_uncult, geom) == []
+    assert rp.validate_jewel_roll_realism(ok_uncult, "late") == []
+
+    # 2. Negative flat_max_es from cultivated The Adorned on a 0-ES build clamps max_es >= 0.0 (even with EB)
+    cult_neg_es = je.TheAdornedJewel(
+        effect_pct=13.0,
+        socket_nid=s0,
+        rare_effect_pct=20.0,
+        is_cultivated=True,
+        cultivated_penalty_key="flat_max_es",
+        cultivated_penalty_value=-30.0,
+    )
+    st_0es = _make_minimal_sim_state(shared_nodes=(s0,), jewels={s0: cult_neg_es})
+    ws_0es = sim.resolve_character_stats(st_0es, 1)
+    assert ws_0es.max_es == pytest.approx(0.0)
+    st_0es_eb = _make_minimal_sim_state(shared_nodes=(s0, sim.KS_ELDRITCH_BATTERY), jewels={s0: cult_neg_es})
+    ws_plain = sim.resolve_character_stats(_make_minimal_sim_state(shared_nodes=(s0,)), 1)
+    ws_eb = sim.resolve_character_stats(st_0es_eb, 1)
+    assert ws_eb.max_es == pytest.approx(0.0)
+    assert ws_eb.max_mana == pytest.approx(ws_plain.max_mana)

@@ -135,14 +135,15 @@ def test_parse_spirit_rarity_and_flask_lines() -> None:
 
 
 def test_silent_skip_regressions_and_exact_metadata() -> None:
-    # Wave 16a now parses Flammability Magnitude cleanly
+    # Wave 16a now parses Flammability Magnitude cleanly; PoE2 1.0.1 Pale Sovereign parser parses Stun Buildup cleanly
     _, g_flam = _parse("35% increased Flammability Magnitude")
     assert g_flam["flammability_mag_inc"] == pytest.approx(35.0)
+    _, g_stun = _parse("35% increased Stun Buildup")
+    assert g_stun["stun_buildup_inc"] == pytest.approx(35.0)
 
     for line in (
         "50% reduced additional Life Loss from Corrupted Blood",
         "Corrupted Blood cannot be inflicted on you",
-        "35% increased Stun Buildup",
         "99% increased Completely Bogus Stat",
     ):
         with pytest.raises(ValueError, match="Unrecognized affix line"):
