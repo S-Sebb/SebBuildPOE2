@@ -322,6 +322,24 @@ def test_supports_101_catalog_gem_meta_and_search_gating() -> None:
     assert res_found.supports == ("Close Combat II",)
     assert res_found.converged is True
 
+    # Below-min_sockets progression prefers reaching min_sockets over oscillating on 1-slot replacements (Terra Round 4).
+    def _eval_min2(sups: tuple[str, ...]) -> tuple[float, dict[str, object]]:
+        if len(sups) == 1:
+            return (100.0, {})
+        return (1.0, {})
+
+    res_min2 = ss.optimize_skill_supports_2swap(
+        "Cyclone",
+        ("Pinpoint Critical",),
+        ["Close Combat II", "Maim"],
+        _eval_min2,
+        min_sockets=2,
+        max_sockets=2,
+    )
+    assert set(res_min2.supports) == {"Close Combat II", "Maim"}
+    assert res_min2.score == 1.0
+    assert res_min2.converged is True
+
     # Auditor flags unobtainable non-Lineage supports as CRITICAL (Opus M2).
     fake_st = type(
         "_FakeState",

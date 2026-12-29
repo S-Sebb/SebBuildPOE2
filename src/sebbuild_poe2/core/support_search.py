@@ -260,8 +260,25 @@ def optimize_skill_supports_2swap(
         base_res = eval_fn(cur)
         if base_res is None:
             raise RuntimeError(f"optimize_skill_supports_2swap({skill_name}): initial supports {cur} failed eval_fn")
-    cur_score = float("-inf") if (cur_has_unobtainable or cur_under_min or base_res is None) else float(base_res[0])
+    cur_score = float("-inf") if (cur_has_unobtainable or base_res is None) else float(base_res[0])
     cur_meta = {} if base_res is None else dict(base_res[1])
+
+    def _beats(
+        cand_len: int,
+        cand_sc: float,
+        ref_len: int,
+        ref_sc: float,
+        ref_has_unob: bool,
+        *,
+        margin: float,
+    ) -> bool:
+        if ref_has_unob:
+            return True
+        c_sat = min(cand_len, min_sockets)
+        r_sat = min(ref_len, min_sockets)
+        if c_sat != r_sat:
+            return c_sat > r_sat
+        return cand_sc > ref_sc + margin
 
     cache: dict[tuple[str, ...], tuple[float, dict[str, Any]] | None] = (
         {} if base_res is None else {_canonical_tuple(cur): (float(base_res[0]), cur_meta)}
@@ -361,7 +378,9 @@ def optimize_skill_supports_2swap(
                 a_name = next(iter(added))
                 if a_name not in cand_best_single_score or sc > cand_best_single_score[a_name]:
                     cand_best_single_score[a_name] = sc
-            if sc > cur_score + tol and (best_1 is None or sc > best_1[0]):
+            if _beats(len(nxt), sc, len(cur), cur_score, cur_has_unobtainable, margin=tol) and (
+                best_1 is None or _beats(len(nxt), sc, len(best_1[1]), best_1[0], False, margin=0.0)
+            ):
                 best_1 = (sc, nxt, dict(meta))
 
         if best_1 is not None:
@@ -369,8 +388,6 @@ def optimize_skill_supports_2swap(
             cur_score, cur, cur_meta = best_1
             cur_has_unobtainable = False
             cur_under_min = len(cur) < min_sockets
-            if cur_under_min:
-                cur_score = float("-inf")
             swaps_1 += 1
             history.append(
                 f"1swap: -{sorted(set(old_cur) - set(cur))} +{sorted(set(cur) - set(old_cur))} -> {cur_score:.6f}"
@@ -446,7 +463,9 @@ def optimize_skill_supports_2swap(
             if res is None:
                 continue
             sc, meta = float(res[0]), res[1]
-            if sc > cur_score + tol and (best_2 is None or sc > best_2[0]):
+            if _beats(len(nxt), sc, len(cur), cur_score, cur_has_unobtainable, margin=tol) and (
+                best_2 is None or _beats(len(nxt), sc, len(best_2[1]), best_2[0], False, margin=0.0)
+            ):
                 best_2 = (sc, nxt, dict(meta))
 
         if best_2 is not None:
@@ -454,8 +473,6 @@ def optimize_skill_supports_2swap(
             cur_score, cur, cur_meta = best_2
             cur_has_unobtainable = False
             cur_under_min = len(cur) < min_sockets
-            if cur_under_min:
-                cur_score = float("-inf")
             swaps_2 += 1
             history.append(
                 f"2swap: -{sorted(set(old_cur) - set(cur))} +{sorted(set(cur) - set(old_cur))} -> {cur_score:.6f}"
