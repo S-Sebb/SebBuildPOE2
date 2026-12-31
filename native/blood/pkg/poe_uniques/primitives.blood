@@ -1,5 +1,5 @@
 // Pure-Blood composable, fail-closed primitive interpreter for PoE2 1.0+ unique items.
-// Ports src/sebbuild_poe2/unified/unique_primitives.py with compact tagged enums and
+// Pure-Blood unique primitive interpreter with compact tagged enums and
 // zero-alloc accumulator structs for hot-path combat/defense evaluation.
 namespace sebbuild.poe_uniques
 
@@ -857,7 +857,7 @@ fn apply_downside_pre_stat(mut s: PreStatState, d: GenericKindData) {
     }
 }
 
-// Exact 3-pass pre-stat primitive application (mirrors unique_primitives.py).
+// Exact 3-pass pre-stat primitive application.
 // Pass 1a: pool conversions -> Pass 1b: modifier cross-application -> snapshot max_es_pre_zero
 // Pass 1c: stat_per_stat -> Pass 1d: additive/scaling & downsides (except no_spirit)
 // Pass 2: absolute overrides (set_value, max_res_set, spirit_set)

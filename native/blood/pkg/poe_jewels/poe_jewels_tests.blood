@@ -114,7 +114,7 @@ test "timeless_loader parses timeless_passives_1.0.json and matches timeless_eng
     assert uh_res.break_value == -5237i32
     assert uh_res.total_tribute >= 62i32
 
-    // Fast pure-Blood seed scan check (zero C-ABI overhead).
+    // Fast pure-Blood seed scan check.
     let w = std.Map.new<str, f64>()
     w.insert("inc_fire", 1.0)
     w.insert("inc_cold", 1.0)

@@ -1,5 +1,5 @@
 // Unified PoE2 1.0.1 gem database loader (pure Blood, zero unsafe).
-// Ports src/sebbuild_poe2/core/gem_meta.py and src/sebbuild_poe2/core/support_families.py:
+// Loads PoE2 1.0.1 gem metadata and support-family registries directly in pure Blood:
 //   - supports_1.0.1.json (all 662 supports -> Vec<sebbuild.poe_types.SupportEffect> + SupportMechParams)
 //   - lineage_supports_1.0.json (90 Lineage records, 11 dnt_unused excluded, 88 obtainable)
 //   - zh_tw_dictionary_1.0.json (supports, lineage_supports, granted_skills)
@@ -832,7 +832,7 @@ fn parse_level_table_rows(
         return rows
     }
 
-    // 2) Standard line-per-cell PoE2DB dump: exact Lv 1..40 (matching Python catalog._parse_level_table_rows)
+    // 2) Standard line-per-cell PoE2DB dump: exact Lv 1..40 level table rows
     if tail[0u64] != "Level" || tail[1u64] != "Requires Level" {
         return rows
     }
@@ -1563,7 +1563,7 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
     let is_banner = has_type_norm(raw_types.view_of(), "banner")
     let is_meta = has_type_norm(raw_types.view_of(), "meta")
 
-    // Priority-1 card sections matching src/sebbuild_poe2/unified/catalog.py:
+    // Priority-1 card sections:
     // primary_card stops at "Additional Effects From Quality"; full_card stops at "Show hidden stats".
     let full_card = slice_before(txt, "Show hidden stats")
     let primary_card = slice_before(full_card, "Additional Effects From Quality")
@@ -1648,7 +1648,7 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
     let is_cost_per_second = has_cost_per_second(full_norm)
     let moves_while_using = name == "Cyclone"
 
-    // First-principles clear delivery mode and pack multipliers (matching catalog.py:405,411,414-415,855).
+    // First-principles clear delivery mode and pack multipliers.
     let clear_delivery: str = if name == "Eviscerate" || name == "Infernal Step" {
         "sequential_chain"
     } else if name == "Shadow Assault" {

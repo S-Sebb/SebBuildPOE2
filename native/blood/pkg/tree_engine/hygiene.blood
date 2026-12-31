@@ -413,7 +413,7 @@ priv fn check_or_audit_hygiene(
         let has_na = false
         let has_im = false
         if disconnected && tin[a] == 0i32 {
-            // Unreachable component check (exact match to `tree_audit.py`).
+            // Unreachable component check.
             comp_st = comp_st + 1i32
             stamp_box[0u64] = comp_st
             bfs_q.clear()

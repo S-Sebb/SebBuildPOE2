@@ -1,6 +1,6 @@
 // Unified PoE2 1.0+ 7-choice campaign reward layer using closed enums from `sebbuild.poe_types`.
 // Fixes W09 Bug #1/#2 (typed closed enums + exact tawhoa/hinekora & kabala/sun mapping).
-// Mirrors `src/sebbuild_poe2/core/mechanics.py` Section 4 & `src/sebbuild_poe2/core/campaign_choices.py`.
+// Implements PoE2 1.0 campaign quest choice rules and reward tables in pure Blood.
 namespace sebbuild.poe_mechanics
 
 

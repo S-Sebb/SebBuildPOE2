@@ -1,5 +1,5 @@
 // Pure native Blood v0.0.28 Multi-Choice Multidimensional Knapsack (MMKP) engine.
-// Mirrors `src/sebbuild_poe2/unified/mmkp.py`:
+// Pure-Blood MMKP solvers:
 // - `solve_mmkp_mheu`: Toyoda (1975) / Akbar et al. (2001) multi-start M-HEU
 //   constructive + feasibility repair + Toyoda upgrade + 1-up-N-down escape.
 // - `solve_mmkp_topk`: Strict dominance-pruned, iteratively stripped, M-HEU-seeded
@@ -30,7 +30,7 @@ priv fn popcount_u64(x: u64) -> i32 {
     c
 }
 
-// Exact Shewchuk floating-point summation matching Python's `math.fsum`.
+// Exact Shewchuk floating-point summation.
 priv fn fsum_add(mut partials: Vec<f64>, x_in: f64) {
     let x = x_in
     let i: u64 = 0u64
@@ -330,7 +330,7 @@ priv fn sort_local_by_two_keys(
     }
 }
 
-// Compute conflict-free DFS group order matching Python:
+// Compute canonical conflict-free DFS group order:
 // (sum(1 for c in grp if mask == 0) == 0, len(grp), -max(popcount(mask)), g)
 priv fn build_seed_group_order(
     ng: u64,

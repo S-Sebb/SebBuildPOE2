@@ -1,5 +1,5 @@
 // Vendored PoB2 monster level 1..100 tables & unified enemy profiles.
-// Mirrors `src/sebbuild_poe2/core/mechanics.py` Section 5.
+// Pure-Blood PoE2 1.0 monster stat tables and unified enemy profiles.
 namespace sebbuild.poe_mechanics
 
 // PoB2 `src/Data/Misc.lua:6` (`data.monsterEvasionTable`), index = monster level 1..100.

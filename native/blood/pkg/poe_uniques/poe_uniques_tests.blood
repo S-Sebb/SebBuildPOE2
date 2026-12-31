@@ -748,7 +748,7 @@ test "W8-19: Edyrn's Tusks no double-count on dmg_taken_red_pct" {
         assert d.dmg_taken_red_pct == 8.0
         assert d.ehp_taken_mult == 0.92
 
-        // Pair with 20% increased damage taken -> 1 + (20 - 8)/100 = 1.12 (matches test_v23c_round25_fixes.py:276)
+        // Pair with 20% increased damage taken -> 1 + (20 - 8)/100 = 1.12
         prims.push(EquippedPrimitive {
             unique_name: "IncAll20",
             prim: .SelfDamageOrDownside(GenericKindData {

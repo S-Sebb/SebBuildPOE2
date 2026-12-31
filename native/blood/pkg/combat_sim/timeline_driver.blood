@@ -1,6 +1,6 @@
 // Native Blood v0.0.28 multi-step steady-state timeline burst driver.
-// Runs consecutive attack/cast steps inside `CombatSession` with 1 C-ABI crossing per burst.
-// Zero `std.Unsafe`, zero lint suppressions, exact IEEE-754 f64 parity with `unified/sim.py`.
+// Runs consecutive attack/cast steps directly inside `CombatSession` per burst.
+// Zero `std.Unsafe`, zero lint suppressions, deterministic IEEE-754 f64 evaluation.
 namespace sebbuild.combat_sim
 
 pub const BF_IS_BOSS: u64 = 1u64
@@ -912,7 +912,7 @@ pub fn combat_session_run_burst(
                 st.last_melee_hit_t = t
             }
 
-            // Ailment + Ignite + Poison step directly inside Blood (zero ctypes marshaling!).
+            // Ailment + Ignite + Poison step directly inside Blood.
             let n_ail_hits_r = round_pos_half_even(n_hits.to_f64() * cfg.echo_div)
             let n_ail_hits = if n_ail_hits_r > 1i32 { n_ail_hits_r } else { 1i32 }
             let sh_tot = h_tot / cfg.echo_div
@@ -1048,7 +1048,7 @@ pub fn combat_session_run_burst(
                 st.boss_decay = st.boss_decay + cfg.hoch_dph * n_hits.to_f64()
             }
 
-            // Commit lingering Archon of Chayula tornado hits (exact `sim.py:13495-13515` order).
+            // Commit lingering Archon of Chayula tornado hits in canonical step order.
             let cw_step_dmg = 0.0
             if !archon_on && st.n_archon_torns > 0i32 && cfg.archon_cw_hit_dmg > 0.0 {
                 let tn_c = st.n_archon_torns
@@ -1075,7 +1075,7 @@ pub fn combat_session_run_burst(
                 }
             }
 
-            // Sniper's Mark crit accumulator (`sim.py:15453-15475`).
+            // Sniper's Mark crit accumulator.
             let smark_proc_now = false
             if smark_active && t <= cfg.smark_target_until && cfg.crit_chance > 0.0 {
                 st.smark_crit_acc = st.smark_crit_acc + cfg.hit_chance * cfg.crit_chance * n_hits.to_f64()
@@ -1098,7 +1098,7 @@ pub fn combat_session_run_burst(
                 st.total_bleed_dmg = st.total_bleed_dmg + b_dps * dt
             }
 
-            // Clear/Expedition pack HP, on-kill recovery, and all 5 Heralds (`sim.py:11835-12154`).
+            // Clear/Expedition pack HP, on-kill recovery, and all 5 Heralds.
             let shroud_reset_now = false
             let clear_debuff_now = false
             if !is_boss {
@@ -1302,7 +1302,7 @@ pub fn combat_session_run_burst(
                 }
             }
 
-            // Sustain prep + Rage advance BEFORE do_step_sustain (matches `sim.py:11622-11635`).
+            // Sustain prep + Rage advance BEFORE do_step_sustain.
             let m_mult = if cost_per_s { dt } else { frac }
             let mana_spent = cfg.mana_cost * m_mult
             let life_spent = cfg.life_cost * m_mult
@@ -1421,7 +1421,7 @@ pub fn combat_session_run_burst(
                 }
             }
 
-            // Advance shades, Darkness & Eclipse (`sim.py:_advance_darkness_and_shades`).
+            // Advance shades, Darkness & Eclipse.
             let was_ecl = st.eclipse_active != 0i32
             let ecl_ended_step = false
             if !was_ecl && st.shades_len > 0i32 && st.shades_len <= shades_cap {

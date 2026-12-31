@@ -1,6 +1,6 @@
 // Skill quality specs (all 18), keystone exclusions, persistent Spirit supports,
 // Wind Dancer Markov steady state, and Ghost Dance ES regen.
-// Mirrors `src/sebbuild_poe2/core/mechanics.py` Sections 11, 12, 14.
+// Pure-Blood PoE2 1.0 skill quality specs, keystone exclusions, and persistent buff formulas.
 //
 // FIDELITY FIX: `ghost_dance_es_regen_s` accepts `cdr_mult: f64` per Priority-1
 // `data/poe2db_1.0/Ghost_Dance.txt:15` ("Modifiers to Cooldown Recovery Rate also apply

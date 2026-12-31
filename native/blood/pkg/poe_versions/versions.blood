@@ -1,5 +1,5 @@
 // Project and per-build versioning and manifest helpers for SebBuildPOE2.
-// Port of src/sebbuild_poe2/core/versions.py and cli.py _print_versions formatting.
+// Pure-Blood implementation of project/build versioning and manifest formatting.
 namespace sebbuild.poe_versions
 
 @derive(Copy)
@@ -328,7 +328,7 @@ pub fn list_build_manifests(root: str) -> Vec<BuildManifest> needs { std.sys.Fs 
         out.push(manifest)
     }
 
-    // Match src/sebbuild_poe2/core/versions.py:154 (sort by build directory name; rel_path is "builds/<dir_name>").
+    // Sort by build directory name; rel_path is "builds/<dir_name>".
     out.sort_by(|a: BuildManifest, b: BuildManifest| {
         std.text.cmp(a.rel_path, b.rel_path)
     })

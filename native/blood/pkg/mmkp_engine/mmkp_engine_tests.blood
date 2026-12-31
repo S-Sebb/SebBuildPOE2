@@ -345,7 +345,7 @@ test "mmkp mheu finds 1-up-2-down escape and resolves limit_mask collision" {
 }
 
 test "mmkp topk dominance pruning, tight cost_cap, and min_hamming diversity" {
-    // Same problem as Python `test_mmkp_topk_min_hamming_diversity_and_dominance`.
+    // Canonical dominance pruning and min-Hamming diversity test case.
     let group_off = [0i32, 4i32, 7i32, 10i32]
     let cand_val = [2.0f64, 10.0, 9.0, 7.0, 10.0, 8.5, 6.0, 10.0, 8.0, 5.0]
     let cand_cost = [8.0f64, 5.0, 4.0, 2.0, 5.0, 4.0, 2.0, 5.0, 3.0, 1.0]

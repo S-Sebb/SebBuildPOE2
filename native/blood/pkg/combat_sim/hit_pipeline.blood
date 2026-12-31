@@ -1,5 +1,5 @@
 // Pure zero-alloc 5-type PoE2 1.0 hit damage & mitigation pipeline.
-// Mirrors `src/sebbuild_poe2/unified/sim.py:_evaluate_template_hit` (lines 6100-6500) to <= 1e-12.
+// Evaluates a single 5-type template hit through conversion, crit, pen, and mitigation in pure Blood.
 // Damage-type order: 0=physical, 1=fire, 2=cold, 3=lightning, 4=chaos.
 namespace sebbuild.combat_sim
 

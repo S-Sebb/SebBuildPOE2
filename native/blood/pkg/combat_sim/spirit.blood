@@ -1,5 +1,5 @@
 // Unified PoE2 1.0 Spirit Capacity & Reservation Ledger.
-// Mirrors `src/sebbuild_poe2/core/sustain_combat.py` section 5 (`CalcSetup.lua:1522-1530`, `CalcDefence.lua:202-268`).
+// Grounded in PoB2 calculation rules (`CalcSetup.lua:1522-1530`, `CalcDefence.lua:202-268`).
 namespace sebbuild.combat_sim
 
 pub struct PersistentSpiritSkill {

@@ -2472,7 +2472,7 @@ fn parse_clause(
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_ARMOUR_WHILE_SURROUNDED, v); return 0i32 }, .None => {} }
     }
     // Conditional Low Life Armour / Evasion / ES (e.g. 32354 Defiance: 80% inc Armour/EV on Low Life).
-    // Matches Python tree_parser.py:2922-2936 (bucket="conditionals", explicitly unmodeled in passive_stat_bridge.py:844).
+    // Routed to bucket="conditionals" (explicitly unmodeled in passive stat bridging).
     if (contains_sub(sl, "when on low life") || contains_sub(sl, "while on low life")) &&
        (contains_word(sl, "armour") || contains_word(sl, "evasion") || contains_sub(sl, "energy shield")) {
         match extract_first_num(sl) {

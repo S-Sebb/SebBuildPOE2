@@ -1,11 +1,11 @@
 // Shared PoE2 1.0 Glory ICD, War Banner & Eclipse stepped-drain simulator.
-// Mirrors `src/sebbuild_poe2/core/sustain_combat.py` section 3 to <= 1e-12.
+// Implements the PoE2 1.0 Glory, War Banner, and Eclipse stepped-drain mechanics in pure Blood.
 namespace sebbuild.combat_sim
 
 pub const GLORY_MODE_WAR_BANNER: i32 = 0i32
 pub const GLORY_MODE_ECLIPSE: i32 = 1i32
 
-// Eclipse quality stats from `core/mechanics.py` (`act_int.lua:26972`):
+// Eclipse quality stats from PoB2 datamine (`act_int.lua:26972`):
 //   ordinary qualityStats: `chance_to_retain_40%_of_glory_on_use_%` = 1.25 / Q
 //   Gemling altQualityStats: `eclipse_duration_until_darkness_drain_starts_ms` = 100 / Q
 //                            `eclipse_base_darkness_drain_per_minute` = 6 / Q

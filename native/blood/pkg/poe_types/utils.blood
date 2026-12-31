@@ -153,7 +153,7 @@ pub fn pob_code_encode(xml: str) -> str {
     let raw = std.bytes.of_str(xml)
     let compressed = std.compress.deflate.deflate_zlib_level(raw.view_of(), 9u8)
     let b64 = std.enc.base64_str(compressed.view_of(), std.enc.Base64.Url)
-    // Ensure standard URL-safe '=' padding to multiple of 4 (matching Python base64.urlsafe_b64encode)
+    // Ensure standard URL-safe '=' padding to multiple of 4.
     let rem = b64.len() % 4u64
     if rem == 0u64 {
         b64

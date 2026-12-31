@@ -1,6 +1,6 @@
 namespace sebbuild.timeless_engine
 
-test "tinymt init and roll match Python reference including power-of-2 rem==0" {
+test "tinymt init and roll reference vectors including power-of-2 rem==0" {
     let keys: [u32; 5] = [100u32, 6u32, 1u32, 0u32, 0u32]
     let st = tinymt_init(keys)
     assert st.s0 == 0xdf6e4db4u32
@@ -21,7 +21,7 @@ test "tinymt init and roll match Python reference including power-of-2 rem==0" {
     assert compute_break(0xFFFFFFFFu32, 6u32, 0u32) == -1330i32
 }
 
-test "heroic tragedy v6 eval_seed matches live Python engine" {
+test "heroic tragedy v6 eval_seed reference vectors" {
     let weights: [u32; 37] = [
         1000u32, 1000u32, 250u32, 1000u32, 500u32, 500u32, 500u32, 500u32, 500u32, 500u32,
         500u32, 500u32, 250u32, 1000u32, 1000u32, 500u32, 500u32, 500u32, 500u32, 500u32,
@@ -59,7 +59,7 @@ test "heroic tragedy v6 eval_seed matches live Python engine" {
     assert out_picks[5u64] == 0i32
 }
 
-test "undying hate v7 eval_seed matches live Python engine" {
+test "undying hate v7 eval_seed reference vectors" {
     let weights: [u32; 29] = [100u32; 29]
     let nids: [u32; 6] = [2645u32, 4331u32, 5410u32, 13980u32, 44952u32, 59589u32]
     let out_picks: [i32; 6] = [0i32; 6]
@@ -92,7 +92,7 @@ test "undying hate v7 eval_seed matches live Python engine" {
     assert out_picks[5u64] == 7i32
 }
 
-test "undying hate overrides 1 and 2 match Python engine and edge cases" {
+test "undying hate overrides 1 and 2 reference vectors and edge cases" {
     let hbase = 270u32
     let key3 = 26725u32
     let h1 = 32578u32
@@ -129,7 +129,7 @@ test "undying hate overrides 1 and 2 match Python engine and edge cases" {
     assert e5.0 == 4i32 && e5.1 == 0i32
 }
 
-test "timeless_scan_top_seeds matches Python range scan with tie-breaking" {
+test "timeless_scan_top_seeds range scan with tie-breaking" {
     let weights: [u32; 37] = [
         1000u32, 1000u32, 250u32, 1000u32, 500u32, 500u32, 500u32, 500u32, 500u32, 500u32,
         500u32, 500u32, 250u32, 1000u32, 1000u32, 500u32, 500u32, 500u32, 500u32, 500u32,

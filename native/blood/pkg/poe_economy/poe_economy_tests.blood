@@ -263,7 +263,7 @@ test "full build total cost aggregation and cap violations" {
     )
 }
 
-test "jewel pricing delegates to poe_jewels and matches Python within 0.01 Div" {
+test "jewel pricing delegates to poe_jewels within 0.01 Div" {
     let db = provide { std.sys.SystemFs } { load_real_db()? }
 
     // StandardRare 0 mods -> 0.0 Div (.Table)
@@ -277,7 +277,7 @@ test "jewel pricing delegates to poe_jewels and matches Python within 0.01 Div" 
     assert c_sr0.div == 0.0
     assert c_sr0.source == .Table
 
-    // StandardRare 2 mods (roll_quality = 0.65) -> Python 0.40 Div
+    // StandardRare 2 mods (roll_quality = 0.65) -> expected 0.40 Div
     let mk2 = Vec.new<str>()
     mk2.push("inc_max_life")
     mk2.push("inc_attack_speed")
@@ -290,7 +290,7 @@ test "jewel pricing delegates to poe_jewels and matches Python within 0.01 Div" 
     }
     assert approx_eq(estimate_jewel_cost_div(db, sr2, .Late).div, 0.40, 0.01)
 
-    // StandardRare 3 mods (roll_quality = 0.65) -> Python 1.42 Div
+    // StandardRare 3 mods (roll_quality = 0.65) -> expected 1.42 Div
     let mk3 = Vec.new<str>()
     mk3.push("inc_max_life")
     mk3.push("inc_armour")
@@ -304,7 +304,7 @@ test "jewel pricing delegates to poe_jewels and matches Python within 0.01 Div" 
     }
     assert approx_eq(estimate_jewel_cost_div(db, sr3, .Late).div, 1.42, 0.01)
 
-    // StandardRare 4 mods (roll_quality = 0.65) -> Python 11.80 Div
+    // StandardRare 4 mods (roll_quality = 0.65) -> expected 11.80 Div
     let mk4 = Vec.new<str>()
     mk4.push("inc_max_life")
     mk4.push("inc_armour")
@@ -319,7 +319,7 @@ test "jewel pricing delegates to poe_jewels and matches Python within 0.01 Div" 
     }
     assert approx_eq(estimate_jewel_cost_div(db, sr4, .Late).div, 11.80, 0.01)
 
-    // HeartOfTheWell empty -> Python 1.40 Div (market floor 0.5913 < 1.40)
+    // HeartOfTheWell empty -> expected 1.40 Div (market floor 0.5913 < 1.40)
     let hotw = sebbuild.poe_types.JewelRecord {
         kind: .HeartOfTheWell,
         socket_nid: 2i32,
@@ -328,7 +328,7 @@ test "jewel pricing delegates to poe_jewels and matches Python within 0.01 Div" 
     }
     assert approx_eq(estimate_jewel_cost_div(db, hotw, .Late).div, 1.40, 0.01)
 
-    // ControlledMetamorphosis medium -10 -> Python 7.60 Div; small -15 -> Python 1.38 Div
+    // ControlledMetamorphosis medium -10 -> expected 7.60 Div; small -15 -> expected 1.38 Div
     let cm_med = sebbuild.poe_types.JewelRecord {
         kind: .ControlledMetamorphosis,
         socket_nid: 3i32,
@@ -376,7 +376,7 @@ test "jewel pricing delegates to poe_jewels and matches Python within 0.01 Div" 
     }
     assert approx_eq(estimate_jewel_cost_div(db, fn_empty, .Late).div, 1.0, 0.01)
 
-    // HeroicTragedy -> Python 0.4285 Div (market floor 0.4285 > 0.30)
+    // HeroicTragedy -> expected 0.4285 Div (market floor 0.4285 > 0.30)
     let ht = sebbuild.poe_types.JewelRecord {
         kind: .HeroicTragedy,
         socket_nid: 5i32,

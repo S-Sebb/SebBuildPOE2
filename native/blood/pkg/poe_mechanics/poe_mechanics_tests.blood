@@ -241,7 +241,7 @@ test "campaign choices rewards xml and localized guides" {
     assert rew.net_chaos_res_pct == 0i32
     assert rew.inc_global_defences_pct == 30i32
 
-    // Per-act campaign Spirit parity (`sim.py:17233`):
+    // Per-act campaign Spirit progression:
     // Acts 1-2 -> 30, Acts 3-4 -> 60, Acts 5-6 & Endgame (.None) -> 100.
     let no_boons = ExpeditionBoons {}
     assert resolve_campaign_rewards(cc, no_boons, .Some(1i32)).spirit == 30i32

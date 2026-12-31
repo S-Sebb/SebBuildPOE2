@@ -1,6 +1,6 @@
 // Exact O(N * B) rooted tree-knapsack dynamic programming engine.
-// Matches `src/sebbuild_poe2/core/_exact_tree_dp.cpp` and `exact_tree_solver.py` bit-for-bit.
-// Single-threaded and zero-global so Python `multiprocessing.fork()` is 100% safe.
+// Pure-Blood implementation of the rooted tree-knapsack dynamic program.
+// Single-threaded and zero-global for safe parallel execution.
 namespace sebbuild.tree_engine
 
 priv const NEG_INF: f64 = -1e300

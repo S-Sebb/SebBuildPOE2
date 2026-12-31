@@ -1,6 +1,6 @@
 // Critical hits, Lucky/Unlucky, Leech, Ailments, Rage, Spirit reservation, Attack time,
 // Penetration floor & unified 5-type PoE2 1.0 damage pipeline (`CalcOffence.lua`).
-// Mirrors `src/sebbuild_poe2/core/mechanics.py` Sections 7, 8, 9, 10, 13.
+// Pure-Blood PoE2 1.0 offensive damage pipeline and penetration floor rules.
 namespace sebbuild.poe_mechanics
 
 pub const BLEED_BASE_DPS_FRAC: f64 = 0.30

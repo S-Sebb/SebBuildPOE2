@@ -1,5 +1,5 @@
 // Pure-Blood pricing engine for sebbuild.poe_economy.
-// Exact port of src/sebbuild_poe2/core/economy.py with fixes:
+// Pure-Blood implementation of PoE2 1.0 pricing rules with fixes:
 //   - W09 Bug #5: ItemCost carries sebbuild.poe_types.PriceSource (Live/Table/Fallback/Unknown)
 //   - W09 Bug #6: TimeLost jewel fallback respects sebbuild.poe_types.StageTier
 namespace sebbuild.poe_economy
@@ -901,7 +901,7 @@ pub fn estimate_lineage_support_cost_div(db: EconomyDb, sup_name: str, tier: seb
             return ItemCost { div: round4(live_p), source: .Live }
         }
     }
-    // Fallback to lineage_supports_1.0.json tier prices (economy.py parity: 4.5 / 3.5 / 1.5 / 0.6 Div).
+    // Fallback to lineage_supports_1.0.json tier prices (4.5 / 3.5 / 1.5 / 0.6 Div).
     let flag_opt: Option<i32> = match db.lineage_tier_flags.lookup(norm) {
         .Some(f) => .Some(f),
         .None => if stripped != norm { db.lineage_tier_flags.lookup(stripped) } else { .None },
@@ -1047,8 +1047,8 @@ fn normalize_grand_spectrum_variant(raw: str) -> str {
     else { low }
 }
 
-// Convert JewelRecord into typed sebbuild.poe_jewels.Jewel for delegated pricing (economy.py parity).
-// Note: Python RareJewelMod.roll_quality defaults to 0.65 (jewel_engine.py); pass explicitly.
+// Convert JewelRecord into typed sebbuild.poe_jewels.Jewel for delegated pricing.
+// Note: rare jewel mod roll_quality defaults to 0.65; pass explicitly.
 pub fn jewel_record_to_jewel(rec: sebbuild.poe_types.JewelRecord) -> sebbuild.poe_jewels.Jewel {
     let ci: Option<sebbuild.poe_jewels.CorruptImplicit> = if rec.corrupt_implicit_key.len() > 0u64 {
         .Some(sebbuild.poe_jewels.CorruptImplicit { key: rec.corrupt_implicit_key.clone(), value: rec.corrupt_implicit_val })
@@ -1241,7 +1241,7 @@ pub fn jewel_record_to_jewel(rec: sebbuild.poe_types.JewelRecord) -> sebbuild.po
     }
 }
 
-// Delegated typed jewel pricing matching economy.py:1557-1597 with live market floor scaling.
+// Delegated typed jewel pricing with live market floor scaling.
 pub fn estimate_typed_jewel_cost_div(
     db: EconomyDb,
     jewel: sebbuild.poe_jewels.Jewel,
@@ -1295,7 +1295,7 @@ pub fn estimate_typed_jewel_cost_div(
     ItemCost { div: round4(est), source: src }
 }
 
-// Delegated jewel record pricing matching economy.py:1557-1597.
+// Delegated jewel record pricing.
 // Keeps W09 Bug #5 (PriceSource) and Bug #6 (TimeLost tier scaling).
 pub fn estimate_jewel_record_cost_div(
     db: EconomyDb,

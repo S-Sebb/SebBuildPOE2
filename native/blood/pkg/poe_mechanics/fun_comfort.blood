@@ -1,5 +1,5 @@
 // Deterministic two-phase Late/Chase fun & comfort selection contract.
-// Mirrors `src/sebbuild_poe2/core/fun_comfort.py`.
+// Pure-Blood implementation of the Late/Chase fun & comfort selection contract.
 namespace sebbuild.poe_mechanics
 
 pub const MIN_DAMAGE_FLOOR_FRAC: f64 = 0.75

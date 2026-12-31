@@ -1,14 +1,14 @@
 // Pure native Blood rare-item affix combo scoring and greedy budget pruning engine.
-// Mirrors:
-// - `src/sebbuild_poe2/unified/gear_synth.py`: `_score_affix_combo`, `_prune_rare_to_budget`
-// - `src/sebbuild_poe2/core/economy.py`: `_PREMIUM_PTS`, `_CORE_PTS`, `_STANDARD_PTS`,
+// Pure-Blood implementation covering:
+// - Rare affix combo scoring and greedy budget pruning
+// - Rare/corrupted item cost tables: `_PREMIUM_PTS`, `_CORE_PTS`, `_STANDARD_PTS`,
 //   `_SYNERGY_MULT`, `_T1_MULT`, `_corrupted_item_cost_cached`, `_rare_item_cost_cached`
 // Single-threaded, zero-global, zero `std.Unsafe`, and fork-safe.
 //
 // Note on armour hybrid % mods (`hyb_ar_ev`, `hyb_ar_es`, `hyb_ev_es`, `hyb_all`):
-// the Python caller pre-folds hybrid % contributions into `inc_ar`, `inc_ev`, and `inc_es`.
+// the caller pre-folds hybrid % contributions into `inc_ar`, `inc_ev`, and `inc_es`.
 // Note on direct local weights (`local_*` not skipped by weapon DPS terms):
-// the Python caller pre-folds them into `extra_local_score`.
+// the caller pre-folds them into `extra_local_score`.
 namespace sebbuild.gear_engine
 
 pub const TIER_EARLY: i32 = 0i32
@@ -99,7 +99,7 @@ pub struct GearAffixEntryC {
     pub extra_local_score: f64 // offset 184: caller pre-folds unskipped local_* weighted score
 }
 
-// IEEE-754 round-half-to-even matching Python's `round()`.
+// IEEE-754 round-half-to-even.
 priv fn rint_even(y: f64) -> f64 {
     if !std.f64.is_finite(y) || std.f64.abs(y) >= 4503599627370496.0 {
         return y
@@ -411,7 +411,7 @@ priv fn eval_rare_cost(
 }
 
 // Validate max_t1, max_t2, and max_attr_pts policy caps.
-// Matches `roll_policy.py`: n_t1 counts `affix_tier == 1`, n_t2 counts `affix_tier == 2`,
+// Roll policy check: n_t1 counts `affix_tier == 1`, n_t2 counts `affix_tier == 2`,
 // attr_pts sums across affixes with `FLAG_IS_GENERIC_ATTR`.
 priv fn passes_policy(
     cfg: GearBaseCfgC,

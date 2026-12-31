@@ -1,6 +1,6 @@
 // Fused thread-safe CombatSession combining AilState + 3 Resource Ledgers (mana, life, self_life)
 // + Sacrifice of Blood rolling 4s window + swept-line Ignite max-overlap & Poison top-K overlap.
-// Backed by `std.hot.try_box_new_shared` (zero `std.Unsafe`, zero per-hit Python-Blood ping-pong).
+// Backed by `std.hot.try_box_new_shared` (zero `std.Unsafe`, zero per-hit cross-boundary overhead).
 namespace sebbuild.combat_sim
 
 @repr(C)

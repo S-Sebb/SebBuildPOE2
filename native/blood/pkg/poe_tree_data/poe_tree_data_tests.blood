@@ -522,7 +522,7 @@ test "W8-18 max-charge nodes (21537, 5663, 65204) and Chayula ascendancy (59759,
     let raw = provide { std.sys.SystemFs } { load_real_tree()? }
     let all_arch = ArchetypeMask.all()
 
-    // 1. Direct parse_node_stats check matching test_v23b_ws3_and_frenzy_fixes.py:183
+    // 1. Direct parse_node_stats check for Frenzy Charge node stat parsing
     let charge_arch = ArchetypeMask.empty()
     charge_arch.set(ARCH_FRENZY_CHARGES)
     charge_arch.set(ARCH_ENDURANCE_CHARGES)

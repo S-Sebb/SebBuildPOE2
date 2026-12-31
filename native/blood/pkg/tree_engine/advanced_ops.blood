@@ -1,5 +1,5 @@
 // Advanced CSR graph primitives for exact tree solving and local polish.
-// Ported from `src/sebbuild_poe2/core/exact_tree_solver.py` and `exact_polish.py`.
+// Implements CSR-based exact tree solving and local polish primitives in pure Blood.
 // Zero globals, zero Unsafe.
 namespace sebbuild.tree_engine
 

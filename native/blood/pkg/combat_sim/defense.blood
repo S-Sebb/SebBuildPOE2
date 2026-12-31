@@ -1,6 +1,6 @@
 // Zero-allocation PoE2 1.0 shifted hit mitigation & max-hit bisection engine.
-// Mirrors `core/mechanics.py:{mitigate_hit, _route_single_source_hit, mitigate_shifted_hit, shifted_max_hit}`
-// and `core/sustain_combat.py:compute_defense_summary` to <= 1e-9.
+// Pure-Blood hit mitigation, single-source routing, shifted-hit mitigation, max-hit bisection,
+// and `compute_defense_summary` snapshot evaluation.
 namespace sebbuild.combat_sim
 
 @repr(C)
@@ -337,7 +337,7 @@ priv fn ehp_ele_res_mult(res_pct: f64, ele_pen: f64) -> f64 {
 }
 
 /// Pure zero-allocation PoB2 v0.26.0 two-layer TotalEHP estimator.
-/// Mirrors `src/sebbuild_poe2/unified/sim.py:_estimate_pob2_total_ehp` to <= 1e-10.
+/// Pure-Blood implementation of the two-layer PoB2 TotalEHP estimator.
 @budget(max_heap_allocs: 0)
 pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
     let is_camp = inp.is_campaign != 0i32
@@ -493,7 +493,7 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
     }
 }
 
-/// Resolved input bundle for `compute_defense_summary` (mirrors `sustain_combat.py:compute_defense_summary`).
+/// Resolved input bundle for `compute_defense_summary`.
 pub struct DefenseSummaryInput {
     pub level: i32
     pub life: f64
@@ -538,7 +538,7 @@ pub struct DefenseSummaryInput {
     pub max_dr: f64
 }
 
-/// Complete PoE2 1.0 defensive snapshot matching `sustain_combat.py:DefenseSummary`.
+/// Complete PoE2 1.0 defensive snapshot returned by `compute_defense_summary`.
 pub struct DefenseSummary {
     pub level: i32
     pub effective_life: f64
@@ -572,7 +572,7 @@ pub struct DefenseSummary {
     pub enemy_accuracy_eff: f64
 }
 
-/// Compute PoE2 1.0 Max Hits, EHP, Evade, Deflect & Resistances matching `sustain_combat.py:compute_defense_summary`.
+/// Compute PoE2 1.0 Max Hits, EHP, Evade, Deflect & Resistances.
 pub fn compute_defense_summary(inp: DefenseSummaryInput) -> DefenseSummary {
     let eff_ev = std.f64.max(0.0, inp.evasion) * (if inp.protect_me_from_harm { PROTECT_ME_FROM_HARM_EV_MULT } else { 1.0 })
     let eff_armour = std.f64.max(0.0, inp.armour)

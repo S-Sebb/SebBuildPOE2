@@ -1,5 +1,5 @@
 // Verified PoE2 1.0 jewel modifier pools, tier budgets, and stat-key mapping.
-// Generated verbatim from PoE2 1.0+ datamine tables in `jewel_engine.py` / `data/poe2db_1.0/mods_json/`.
+// Generated verbatim from PoE2 1.0+ datamine tables in `data/poe2db_1.0/mods_json/`.
 namespace sebbuild.poe_jewels
 
 pub struct AgainstTheDarknessModSpec {

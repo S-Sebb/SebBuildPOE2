@@ -1,5 +1,5 @@
 // Deterministic compiler for all PoE2 1.0.1 Support Gems from supports_1.0.1.json.
-// Ports src/sebbuild_poe2/unified/support_effects_101.py with Priority-1 unit conversions
+// Pure-Blood support-gem effect compiler with Priority-1 unit conversions
 // and bugfixes:
 //   - FIX W06 Bug #1: reservation_multiplier_pct defaults to 100 when omitted/null.
 //   - FIX W14 Bug #1: support_additional_fissures_damage_+%_final routes to global more_damage

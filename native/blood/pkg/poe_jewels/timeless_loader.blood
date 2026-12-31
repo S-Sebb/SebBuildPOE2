@@ -1,5 +1,5 @@
 // Pure-Blood Timeless Jewel loader & evaluator calling `sebbuild.timeless_engine` directly.
-// Zero C-ABI overhead. Loads `data/poe2db_1.0/timeless_passives_1.0.json` into flat arrays.
+// Loads `data/poe2db_1.0/timeless_passives_1.0.json` into flat pure-Blood arrays.
 namespace sebbuild.poe_jewels
 
 pub struct TimelessNotableDef {
@@ -398,7 +398,7 @@ pub fn TimelessData.compute_break_value(d: TimelessData, kind: str, socket_nid: 
     sebbuild.timeless_engine.timeless_eval_seed(seed_u, sec.version, slot_idx, empty_u32, empty_u32, mut empty_i32)
 }
 
-// Direct pure-Blood call into `sebbuild.timeless_engine.timeless_eval_seed` (zero C-ABI overhead).
+// Direct pure-Blood call into `sebbuild.timeless_engine.timeless_eval_seed`.
 pub fn TimelessData.eval_conquered_notables(
     d: TimelessData,
     kind: str,

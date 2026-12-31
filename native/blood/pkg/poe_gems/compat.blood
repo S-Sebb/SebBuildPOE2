@@ -338,7 +338,7 @@ pub fn check_support_compatible_with_types(
     check_support_compatible_core(host, hc, sup, sc, eff_types, false, false)
 }
 
-// Parity port of Python `gem_meta.is_support_compatible_with_host(..., meta_socketed_spells=...)`
+// Support-gem compatibility check with optional `meta_socketed_spells` resolution
 // for TRIGGER_SPELL_META_HOSTS (Cast on Critical, Cast on Elemental Ailment, Reaper's Invocation).
 pub fn check_support_compatible_with_meta_spells(
     db: GemDB,

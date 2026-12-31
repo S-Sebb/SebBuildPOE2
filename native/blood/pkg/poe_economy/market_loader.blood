@@ -722,7 +722,7 @@ pub fn load_economy_db(poe2db_dir: str) -> EconomyDb needs { std.sys.Fs } fails 
     let db = EconomyDb.empty()
     let snap_path = std.path.join(poe2db_dir, "market_snapshot_1.0.json")
     load_market_snapshot_into(snap_path, mut db)?
-    // Load special_variant_market_2026-12-16.json BEFORE uniques_1.0.json (matches economy.py:553-591).
+    // Load special_variant_market_2026-12-16.json BEFORE uniques_1.0.json so variant prices take precedence.
     let sv_path = std.path.join(poe2db_dir, "special_variant_market_2026-12-16.json")
     load_special_variant_market_into(sv_path, mut db)?
     let uniq_path = std.path.join(poe2db_dir, "uniques_1.0.json")

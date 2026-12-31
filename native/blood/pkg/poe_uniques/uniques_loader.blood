@@ -1396,7 +1396,7 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                     }
                 }
 
-                // Compute fail-closed modeled-and-safe flag (matches Python is_unique_modeled_and_safe).
+                // Compute fail-closed modeled-and-safe flag.
                 if classification == "generic_ready" || classification == "needs_generic_parser" {
                     flags = flags | UFLAG_GENERIC_ONLY_OK
                 }

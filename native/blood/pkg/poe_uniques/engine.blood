@@ -1,5 +1,5 @@
 // Pure-Blood PoE2 1.0+ Uniques Engine.
-// Ports src/sebbuild_poe2/unified/uniques_engine.py with bitmask prescreening, CI-fatal gating,
+// Pure-Blood uniques engine with bitmask prescreening, CI-fatal gating,
 // slot-conflict masks, Mageblood 14-legacy variant synthesis, and cached static+primitive variants.
 namespace sebbuild.poe_uniques
 

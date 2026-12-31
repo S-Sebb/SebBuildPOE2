@@ -2171,7 +2171,7 @@ test "timeline_driver Darkness regen, Eclipse glory ready, fixed-dur & stepped-d
     assert std.f64.abs(sh2[0u64] - 4.0) < 1e-9
     assert combat_session_drop(h2)
 
-    // 3. Exact stepped drain mode (`sim.py:_advance_darkness_and_shades`): grace=3.0s, base_drain=10.0/s, dark=15.0, regen=0.
+    // 3. Exact stepped drain mode (darkness & shades): grace=3.0s, base_drain=10.0/s, dark=15.0, regen=0.
     //    After 3.0s grace: step_k=0 drains 10.0 in [3.0, 4.0] -> dark=5.0; step_k=1 drains 20.0/s -> empties in 0.25s at eclipse_t=4.25!
     let h3 = make_simple_burst_session(10.0, 5000.0)
     assert h3 != 0u64
@@ -2978,7 +2978,7 @@ test "direct owned pure-Blood AilSession and CombatSession match handle wrappers
     assert std.f64.abs(cfin.ail.blind_shroud - 2.0) < 1e-12
 }
 
-test "glory.blood matches Python sustain_combat.py exactly" {
+test "glory.blood stepped drain and banner reference vectors" {
     assert std.f64.abs(eclipse_duration_stepped(100.0, 3.0, 20i32, 20i32, false, .None) - 7.86908077994429) < 1e-12
     assert std.f64.abs(eclipse_duration_stepped(100.0, 3.0, 20i32, 20i32, true, .None) - 9.270152505446623) < 1e-12
     assert std.f64.abs(eclipse_duration_stepped(100.0, 3.0, 20i32, 20i32, false, .Some(100.5)) - 7.832869080779944) < 1e-12
@@ -3112,7 +3112,7 @@ test "ledger Lavianga's Spirits rate gating and sustainability report helpers" {
     assert rep.is_sustainable(1000.0, 0.0, true)
 }
 
-test "defense.blood compute_mom_pool_pure and compute_defense_summary match Python" {
+test "defense.blood compute_mom_pool_pure and compute_defense_summary reference vectors" {
     assert std.f64.abs(compute_mom_pool_pure(2000.0, 800.0, 0.0) - 2000.0) < 1e-12
     assert std.f64.abs(compute_mom_pool_pure(2500.0, 800.0, 0.30) - 3300.0) < 1e-12
     assert std.f64.abs(compute_mom_pool_pure(2000.0, 5000.0, 0.50) - 4000.0) < 1e-12

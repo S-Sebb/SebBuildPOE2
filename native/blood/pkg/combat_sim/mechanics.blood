@@ -1,4 +1,4 @@
-// Exact PoE2 1.0 mechanics constants and formulas mirroring `src/sebbuild_poe2/core/mechanics.py`.
+// Exact PoE2 1.0 mechanics constants and formulas for `sebbuild.combat_sim`.
 namespace sebbuild.combat_sim
 
 pub const LEECH_HIT_DAMAGE_CAP: f64 = 40000.0
@@ -25,7 +25,7 @@ pub const EVADE_CHANCE_CAP: f64 = 0.95
 pub const CAMPAIGN_SPIRIT: i32 = 100i32
 pub const ECLIPSE_BASE_DRAIN_DELAY_MS: f64 = 3000.0
 
-// Named HitSourceFlags bitmask presets matching `sustain_combat.py`.
+// Named HitSourceFlags bitmask presets.
 pub const FLAG_DEFAULT_PLAYER: i32 = FLAG_CAN_CHILL | FLAG_CAN_FREEZE | FLAG_CAN_SHOCK | FLAG_CAN_IGNITE | FLAG_CAN_BLEED | FLAG_CAN_BLIND | FLAG_CAN_UNBOUND_FURY | FLAG_IS_PLAYER
 pub const FLAG_SHADE_HIT: i32 = FLAG_CAN_CHILL | FLAG_CAN_FREEZE | FLAG_CAN_SHOCK | FLAG_CAN_IGNITE | FLAG_CAN_BLEED | FLAG_CAN_BLIND
 pub const FLAG_ELEMENTAL_EXPRESSION: i32 = FLAG_DEFAULT_PLAYER ^ FLAG_CAN_BLEED

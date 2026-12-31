@@ -1,5 +1,5 @@
 // Exact chronological PoE2 1.0 Life / Mana / Blood-Magic sustain ledger.
-// Mirrors `src/sebbuild_poe2/core/sustain_combat.py:LeechSustainLedger` to <= 1e-12.
+// Implements the PoE2 1.0 LeechSustainLedger state machine directly in pure Blood.
 namespace sebbuild.combat_sim
 
 pub const LEDGER_EV_ADVANCE: i32 = 0i32

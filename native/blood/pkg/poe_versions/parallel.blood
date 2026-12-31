@@ -1,5 +1,5 @@
 // Shared multiprocessing defaults and cgroup/RAM-aware worker capping.
-// Port of src/sebbuild_poe2/core/parallel.py with cgroup v2 cpu.max and SEBBUILD_MAX_WORKERS support.
+// Pure-Blood worker-count resolution with cgroup v2 cpu.max and SEBBUILD_MAX_WORKERS support.
 namespace sebbuild.poe_versions
 
 pub const DEFAULT_WORKER_CAP: i32 = 48i32
@@ -356,7 +356,7 @@ priv fn max_i32(a: i32, b: i32) -> i32 {
     if a > b { a } else { b }
 }
 
-// Pure worker-count resolution matching Python default_max_workers plus cgroup cpu.max,
+// Pure worker-count resolution combining default host limits with cgroup cpu.max,
 // SEBBUILD_MAX_WORKERS, and total_targets bounding.
 pub fn compute_max_workers(
     requested: Option<i32>,

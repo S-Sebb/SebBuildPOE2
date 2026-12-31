@@ -1,5 +1,5 @@
 // Hit / evade / deflect / armour / shifted mitigation / max-hit (`CalcDefence.lua`).
-// Mirrors `src/sebbuild_poe2/core/mechanics.py` Section 6 & resistance floor routing (Section 11).
+// Implements PoE2 1.0 defensive mitigation formulas and resistance floor routing.
 //
 // BUGFIX: `mitigate_hit` now gates `enemy_pen_pct` strictly to elemental damage types
 // (Fire, Cold, Lightning), never penetrating Chaos or Physical resistance.

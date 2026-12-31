@@ -1,5 +1,5 @@
 // Exact rolling PoE2 1.0 ailment, Bleed, Blind & Unbound Fury tracker.
-// Mirrors `src/sebbuild_poe2/core/sustain_combat.py:AilmentTracker` to <= 1e-12.
+// Implements the PoE2 1.0 AilmentTracker state machine directly in pure Blood.
 // Shared core powers both batch `simulate_ailment_events` and stateful `AilSession`.
 namespace sebbuild.combat_sim
 

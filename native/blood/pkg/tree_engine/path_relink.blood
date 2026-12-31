@@ -269,7 +269,7 @@ priv fn pr_emit_tree(
 /// maximizing `weights[v] - weights[u]` with `1e-12` tolerance and lexicographic
 /// tie-breaking on `(nid_key[u], nid_key[v])`.
 /// Phase 2 falls back to legal 2-for-2 bridge moves using the exact pair generation
-/// order from `exact_tree_solver.py:3039-3086`.
+/// order for deterministic tie-breaking.
 ///
 /// `min_sockets < 0` and `max_sockets < 0` disable those respective bounds.
 /// Intermediate trees (`cur != src && cur != dst`), sorted by `nid_key`, are written
@@ -714,7 +714,7 @@ pub fn path_relink_walk_csr(
             continue
         }
 
-        // Phase 2: fallback legal 2-for-2 bridge move (exact pair order of exact_tree_solver.py:3039-3086).
+        // Phase 2: fallback legal 2-for-2 bridge move (canonical pair generation order).
         add_pa.clear()
         add_pb.clear()
         let add_lim10 = if add_cands.len() < 10u64 { add_cands.len() } else { 10u64 }

@@ -1,5 +1,5 @@
 // Base character stats, passive budgets, and stage respec rules.
-// Mirrors `src/sebbuild_poe2/core/mechanics.py` Sections 2 & 3.
+// Implements PoE2 1.0 base character stats, passive budgets, and stage respec rules.
 namespace sebbuild.poe_mechanics
 
 
@@ -58,7 +58,7 @@ pub fn stage_transition_name(prev_stage: str, next_stage: str) -> str {
 }
 
 // Maximum respec points per stage transition (None = unlimited).
-// Matches `STAGE_RESPEC_LIMITS` in `mechanics.py`.
+// Stage-transition respec point limits (None = unlimited).
 pub fn stage_respec_limit(transition_name: str) -> Option<Option<i32>> {
     let s = transition_name.trim()
     match s {
