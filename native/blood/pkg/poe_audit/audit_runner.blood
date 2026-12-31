@@ -4436,6 +4436,24 @@ fn pob2_dir_has_xml(pob2_dir: str) -> bool needs { std.sys.Fs } {
 // ---------------------------------------------------------------------------
 // Public entry points
 // ---------------------------------------------------------------------------
+
+pub struct AuditOptions {
+    pub results_json_path: str = "",
+    pub stage_filter: i32 = 0i32,
+    pub allow_empty_pob_link: bool = false,
+    pub allow_unverified_pob_ehp: bool = false,
+}
+
+pub fn audit_unified_results_with_options(
+    res: AuditResources,
+    spec: sebbuild.poe_types.BuildSpec,
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    export_dir: str,
+    opts: AuditOptions,
+) -> sebbuild.poe_types.UnifiedAuditReport needs { std.sys.Fs } {
+    audit_unified_results_with_path(res, spec, results, export_dir, opts.results_json_path)
+}
+
 pub fn audit_unified_results_with_path(
     res: AuditResources,
     spec: sebbuild.poe_types.BuildSpec,

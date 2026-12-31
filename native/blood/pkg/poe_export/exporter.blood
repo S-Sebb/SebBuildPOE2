@@ -21,6 +21,8 @@ pub struct ExportSummary {
     pub pob_ehp_passed: bool,
     pub pob_ehp_ws1: Vec<f64>,
     pub pob_ehp_ws2: Vec<f64>,
+    pub stage_nums: Vec<i32> = [],
+    pub pob_ehp_status: str = "",
 }
 
 pub struct DualSetEhpResult {
@@ -28,6 +30,7 @@ pub struct DualSetEhpResult {
     pub ws1_ehp: Vec<f64>,
     pub ws2_ehp: Vec<f64>,
     pub errors: Vec<str>,
+    pub stage_nums: Vec<i32> = [],
 }
 
 // ---------------------------------------------------------------------------

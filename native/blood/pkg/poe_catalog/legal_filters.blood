@@ -62,6 +62,100 @@ pub fn weapon_class_mask(classes: [str]) -> u32 {
     m
 }
 
+priv fn item_base_class(cat: Catalog, it: sebbuild.poe_types.LiteralItem) -> str {
+    let bid_u64 = it.base_id.to_u64()
+    if bid_u64 < cat.bases.len() {
+        let b = cat.bases[bid_u64]
+        if b.base_name == it.base_name {
+            return b.item_class.clone()
+        }
+    }
+    if bid_u64 > 0u64 && bid_u64 <= cat.bases.len() {
+        let b = cat.bases[bid_u64 - 1u64]
+        if b.base_name == it.base_name {
+            return b.item_class.clone()
+        }
+    }
+    let found_id: Option<u16> = try {
+        .Some(cat.base_id_by_name.get_str(it.base_name)?)
+    } catch {
+        std.NotFound { .. } => .None,
+    }
+    match found_id {
+        .Some(id) => {
+            let idx = id.to_u64()
+            if idx < cat.bases.len() && cat.bases[idx].base_name == it.base_name {
+                return cat.bases[idx].item_class.clone()
+            }
+            if idx > 0u64 && idx <= cat.bases.len() && cat.bases[idx - 1u64].base_name == it.base_name {
+                return cat.bases[idx - 1u64].item_class.clone()
+            }
+            ""
+        }
+        .None => {
+            let nk = sebbuild.poe_types.norm_key(it.base_name)
+            for b in cat.bases {
+                if sebbuild.poe_types.norm_key(b.base_name) == nk {
+                    return b.item_class.clone()
+                }
+            }
+            ""
+        }
+    }
+}
+
+/// Derive the equipped weapon class list and true dual-wield status for a given
+/// weapon set (`ws = 1u8` or `2u8`), falling back to WS1 when WS2 has no weapons.
+/// Shields / Foci / Bucklers / Quivers have `weapon_class_bit == 0u32` and are NEVER
+/// treated as a dual-wield offhand weapon.
+pub fn equipped_ws_weapon_profile(
+    cat: Catalog,
+    items: [sebbuild.poe_types.LiteralItem],
+    ws: u8,
+) -> (Vec<str>, bool) {
+    let mh_slot = if ws == 2u8 {
+        sebbuild.poe_types.ItemSlot.Weapon2
+    } else {
+        sebbuild.poe_types.ItemSlot.Weapon1
+    }
+    let oh_slot = if ws == 2u8 {
+        sebbuild.poe_types.ItemSlot.Offhand2
+    } else {
+        sebbuild.poe_types.ItemSlot.Offhand1
+    }
+    let mh_cls = ""
+    let oh_cls = ""
+    let mh1_cls = ""
+    let oh1_cls = ""
+    for it in items {
+        if it.slot == mh_slot {
+            mh_cls = item_base_class(cat, it)
+        } else if it.slot == oh_slot {
+            oh_cls = item_base_class(cat, it)
+        }
+        if it.slot == sebbuild.poe_types.ItemSlot.Weapon1 {
+            mh1_cls = item_base_class(cat, it)
+        } else if it.slot == sebbuild.poe_types.ItemSlot.Offhand1 {
+            oh1_cls = item_base_class(cat, it)
+        }
+    }
+    if ws == 2u8 && mh_cls.is_empty() && oh_cls.is_empty() {
+        mh_cls = mh1_cls
+        oh_cls = oh1_cls
+    }
+    let classes = Vec.new<str>()
+    let mh_bit = weapon_class_bit(mh_cls)
+    let oh_bit = weapon_class_bit(oh_cls)
+    if mh_bit != 0u32 {
+        classes.push(mh_cls)
+    }
+    if oh_bit != 0u32 && (oh_bit & mh_bit) == 0u32 {
+        classes.push(oh_cls)
+    }
+    let is_dw = mh_bit != 0u32 && oh_bit != 0u32
+    (classes, is_dw)
+}
+
 pub fn weapon_reqs_compatible(
     reqs: [str],
     allowed: [str],
