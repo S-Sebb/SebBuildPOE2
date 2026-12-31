@@ -266,6 +266,11 @@ pub fn ArchetypeMask.uses_any_ailment(m: ArchetypeMask) -> bool {
     m.uses_any_ele_ailment() || m.has(ARCH_BLEED) || m.has(ARCH_POISON) || m.has(ARCH_ELECTROCUTE)
 }
 
+// Static default preset for invoker/chayula dagger tests and benchmarks.
+// NOTE: `ARCH_IMPALE`, `ARCH_AMBUSH`, and `ARCH_BLIND` remain set in this static preset
+// because callers such as `poe_optimizer` do not dynamically clear them from `invoker_dagger()`.
+// Callers building dynamic masks from equipped skills/supports/items should construct a fresh
+// `ArchetypeMask` and set only the mechanics the build actually uses.
 pub fn ArchetypeMask.invoker_dagger() -> ArchetypeMask {
     let m = ArchetypeMask.empty()
     m.set(ARCH_ATTACKS)
@@ -1158,6 +1163,7 @@ pub fn is_architectural_miss(sl: str, nl: str, arch: ArchetypeMask) -> bool {
     if !arch.has(ARCH_THORNS) && contains_word(sl, "thorns") { return true }
     if !arch.has(ARCH_PIN) && !is_self_def && (contains_word(sl, "pin") || contains_word(sl, "pinned") || contains_word(sl, "pinning")) { return true }
     if !arch.has(ARCH_DAZE) && !is_self_def && (contains_word(sl, "daze") || contains_word(sl, "dazed")) { return true }
+    if !arch.has(ARCH_BLIND) && !is_self_def && contains_word_prefix(sl, "blind") { return true }
     if !arch.has(ARCH_STUN) && !is_self_def && (contains_sub(sl, "stun buildup") || contains_sub(sl, "heavy stun") || contains_sub(sl, "stunned enemies") || contains_sub(sl, "stun duration") || contains_sub(sl, "crushing blow")) { return true }
     if !arch.has(ARCH_WEAPON_SWAP) && (contains_sub(sl, "weapon swap") || contains_sub(sl, "swapping weapons") || contains_sub(sl, "recently swapped")) { return true }
 

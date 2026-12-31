@@ -1064,3 +1064,101 @@ test "W20A-01 Heavy Frost (4959) routes frozen-only res ignore and no conditiona
     assert lookup_delta(p_frozen.deltas.view_of(), TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
     assert lookup_delta(p_frozen.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
 }
+
+fn mask_without_bit(base: ArchetypeMask, bit: u8) -> ArchetypeMask {
+    if bit < 64u8 {
+        ArchetypeMask { lo: base.lo & ~(1u64 << bit.to_u64()), hi: base.hi }
+    } else if bit < 128u8 {
+        ArchetypeMask { lo: base.lo, hi: base.hi & ~(1u64 << (bit - 64u8).to_u64()) }
+    } else {
+        base
+    }
+}
+
+test "W21A-08 ARCH_BLIND, ARCH_AMBUSH, and ARCH_IMPALE dead-archetype filtering against live tree-1.0.0.json" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all_arch = ArchetypeMask.all()
+    let no_blind = mask_without_bit(all_arch, ARCH_BLIND)
+    let no_ambush = mask_without_bit(all_arch, ARCH_AMBUSH)
+    let no_impale = mask_without_bit(all_arch, ARCH_IMPALE)
+    let no_blind_ambush = mask_without_bit(no_blind, ARCH_AMBUSH)
+
+    // 1. All 7 pure Blind nodes must be flagged dead when ARCH_BLIND is off, and alive when on.
+    let blind_only_ids: [i32; 7] = [10011i32, 11871i32, 24570i32, 28441i32, 47235i32, 53471i32, 11836i32]
+    for nid in blind_only_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let node = raw.nodes[ri]
+        let expected_clauses = if nid == 28441i32 { 2i32 } else { 1i32 }
+
+        let p_off = parse_node_stats(.Notable, node.name, node.stats.view_of(), no_blind)
+        assert p_off.missed_count == expected_clauses
+        assert p_off.deltas.len() == 0u64
+
+        let p_on = parse_node_stats(.Notable, node.name, node.stats.view_of(), all_arch)
+        assert p_on.missed_count == 0i32
+    }
+
+    // 2. Hybrid Blind + Ambush node 32721 (Distracted Target) gates each clause independently.
+    let n32721 = raw.nodes[find_raw_node_idx(raw, 32721i32)]
+    assert n32721.name == "Distracted Target"
+    let p32721_no_blind = parse_node_stats(.Notable, n32721.name, n32721.stats.view_of(), no_blind)
+    assert p32721_no_blind.missed_count == 1i32
+    let p32721_no_ambush = parse_node_stats(.Notable, n32721.name, n32721.stats.view_of(), no_ambush)
+    assert p32721_no_ambush.missed_count == 1i32
+    let p32721_no_both = parse_node_stats(.Notable, n32721.name, n32721.stats.view_of(), no_blind_ambush)
+    assert p32721_no_both.missed_count == 2i32
+    assert p32721_no_both.deltas.len() == 0u64
+    let p32721_on = parse_node_stats(.Notable, n32721.name, n32721.stats.view_of(), all_arch)
+    assert p32721_on.missed_count == 0i32
+
+    // 3. Defensive anti-blind nodes (29527 First Approach, 42347 Chakra of Sight) and synthetic
+    //    self-protection lines must NOT be flagged dead when ARCH_BLIND is off.
+    let def_blind_ids: [i32; 2] = [29527i32, 42347i32]
+    for nid in def_blind_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let node = raw.nodes[ri]
+        let p_def = parse_node_stats(.Notable, node.name, node.stats.view_of(), no_blind)
+        assert p_def.missed_count == 0i32
+    }
+    assert !is_architectural_miss("cannot be blinded", "test", no_blind)
+    assert !is_architectural_miss("immune to blind", "test", no_blind)
+    assert !is_architectural_miss("30% reduced blind effect on you", "test", no_blind)
+    assert is_architectural_miss("20% increased blind effect", "test", no_blind)
+    assert is_architectural_miss("15% chance to blind enemies on hit", "test", no_blind)
+    assert is_architectural_miss("enemies are blinded when you blind them", "test", no_blind)
+    assert is_architectural_miss("15% increased damage against blinded enemies", "test", no_blind)
+
+    // 4. All 3 cited Ambush-only nodes (27955, 51477, 535) must be dead when ARCH_AMBUSH is off.
+    let ambush_ids: [i32; 3] = [27955i32, 51477i32, 535i32]
+    for nid in ambush_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let node = raw.nodes[ri]
+        let p_off = parse_node_stats(.Small, node.name, node.stats.view_of(), no_ambush)
+        assert p_off.missed_count == 1i32
+        assert p_off.deltas.len() == 0u64
+
+        let p_on = parse_node_stats(.Small, node.name, node.stats.view_of(), all_arch)
+        assert p_on.missed_count == 0i32
+    }
+
+    // 5. All 4 cited Impale/extraction nodes (12398, 13890, 31288, 63365 Lasting Anguish) must be
+    //    dead when ARCH_IMPALE is off and alive when on.
+    let impale_ids: [i32; 4] = [12398i32, 13890i32, 31288i32, 63365i32]
+    for nid in impale_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let node = raw.nodes[ri]
+        let expected_clauses = if nid == 63365i32 { 2i32 } else { 1i32 }
+        let kind: NodeKind = if nid == 63365i32 { .Notable } else { .Small }
+
+        let p_off = parse_node_stats(kind, node.name, node.stats.view_of(), no_impale)
+        assert p_off.missed_count == expected_clauses
+        assert p_off.deltas.len() == 0u64
+
+        let p_on = parse_node_stats(kind, node.name, node.stats.view_of(), all_arch)
+        assert p_on.missed_count == 0i32
+    }
+
+    // 6. Verify Lasting Anguish (63365) name explicitly.
+    let n63365 = raw.nodes[find_raw_node_idx(raw, 63365i32)]
+    assert n63365.name == "Lasting Anguish"
+}
