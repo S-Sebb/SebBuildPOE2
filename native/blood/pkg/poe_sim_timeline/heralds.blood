@@ -277,6 +277,7 @@ pub fn step_herald_effects_session(
     let ignite_prob_now: f64 = if q.ail.has_ignite_events != 0i32 { q.ail.ignite_prob } else { 0.0 }
     let chill_now: bool = t < q.ail.chill_until_t
 
+    let hp_before: f64 = st.mob_hp
     st.mob_bl = std.f64.min(cfg.monster_base_life, st.mob_bl + b_dps * dt)
     if can_inflict_decay && hc.has_hoc {
         st.mob_decay = st.mob_decay + hc.hoc_decay_per_hit * n_hits.to_f64()
@@ -449,8 +450,10 @@ pub fn step_herald_effects_session(
         )
     }
 
-    // Herald of Thunder bolt reload on killing a Shocked enemy (including Storm Lord Electrocution Shock).
-    if hc.has_hot && hc.hot_bolt_count > 0i32 {
+    // Herald of Thunder bolt reload strictly requires killing a Shocked enemy with a
+    // non-Herald Attack Hit (Herald_of_Thunder.txt:19 — never spells, Heralds, or DoT/bleed kills).
+    let attack_hit_kill: bool = can_trigger_hoa && single_target_dmg > 0.0 && (hp_before - b_dps * dt) > 0.0
+    if attack_hit_kill && hc.has_hot && hc.hot_bolt_count > 0i32 {
         let hot_shk: bool = (t < st.util.shocked_ground_until)
             || shock_prob_now > 0.0
             || (st.electrocute_shock_val > 0.0 && t < st.electrocute_until - 1e-9)

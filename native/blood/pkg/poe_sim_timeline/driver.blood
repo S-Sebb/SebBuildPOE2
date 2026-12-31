@@ -662,13 +662,20 @@ pub fn simulate_timeline_with_ctx<C>(
             }
             st.util.saa_prev_shock_cnt = cur_sh_len
         }
-        if cur_sh_len == 0i32 {
-            st.last_sh_len_mag = 0i32
-            st.active_shock_val = if t < st.electrocute_until - 1e-9 { st.electrocute_shock_val } else { 0.0 }
-        } else if can_shock && ail_l > 0.0 {
-            st.active_shock_val = hit.eff_shock_val
-            st.last_sh_len_mag = cur_sh_len
+        // Weight ordinary Shock magnitude by active Shock probability (matching PoE2/sim.py),
+        // while preserving deterministic Storm Lord Electrocution Shock.
+        let ordinary_shock_val: f64 = if can_shock && cur_sh_prob > 0.0 {
+            cur_sh_prob * hit.eff_shock_val
+        } else {
+            0.0
         }
+        let storm_shock_val: f64 = if t < st.electrocute_until - 1e-9 {
+            st.electrocute_shock_val
+        } else {
+            0.0
+        }
+        st.last_sh_len_mag = if ordinary_shock_val > 0.0 { cur_sh_len } else { 0i32 }
+        st.active_shock_val = std.f64.max(ordinary_shock_val, storm_shock_val)
 
         // Meta-trigger energy (CoC / CoEA)
         if hit.coc_trig && hit.crit_chance > 0.0 && h_tot > 0.0 {

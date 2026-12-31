@@ -1028,3 +1028,42 @@ test "W8-04 Eviscerate killing-blow charge_strikes bonus in Boss (0), Clear (+1)
     let rep_dw = simulate_timeline(cfg_dw, hit_eviscerate)
     assert std.f64.abs(rep_dw.direct_dps * dur_boss - 4320.0) < 1e-6
 }
+
+priv fn hit_spell_shock_kill(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 0.0, 0.0)
+    h.flags = HIT_FLAG_SPELL | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_SHOCK
+    h.post_light = 1500.0
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_SHOCK | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h
+}
+
+priv fn hit_low_prob_shock(st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 0.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_SHOCK
+    h.post_light = 100.0 * (1.0 + st.active_shock_val)
+    h.eff_shock_val = 0.20
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_SHOCK | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h
+}
+
+test "round-7 probability-weighted shock, HoT non-Herald Attack kill gate, and Storm Lord expiry" {
+    // 1. Low-probability Shock scales bonus by shock_prob (NOT full +20% on 1% shock chance).
+    let cfg_sh = make_base_cfg(.Boss, 3.0)
+    cfg_sh.session_cfg.ail_cfg.ailment_threshold = 20000.0
+    let rep_sh = simulate_timeline(cfg_sh, hit_low_prob_shock)
+    // Full 20% Shock on hits 2 & 3 would give (100 + 120 + 120) / 3 = 113.33; probability-weighted must be < 103.
+    assert rep_sh.direct_dps < 103.0
+
+    // 2. Herald of Thunder MUST NOT reload bolts on a Spell kill of a Shocked enemy.
+    let cfg_sp = make_base_cfg(.Clear, 3.0)
+    cfg_sp.pack_hp = 500.0
+    cfg_sp.heralds.has_hot = true
+    cfg_sp.heralds.hot_bolt_count = 3i32
+    cfg_sp.heralds.hot_total_dmg = 300.0
+    cfg_sp.heralds.hot_light_dmg = 300.0
+    cfg_sp.init_utilities.shocked_ground_until = 10.0
+    let rep_sp = simulate_timeline(cfg_sp, hit_spell_shock_kill)
+    assert rep_sp.packs_killed > 0i32
+    assert (rep_sp.activated_mask & ACT_HOT) == 0u64
+    assert rep_sp.herald_dps == 0.0
+}

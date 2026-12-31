@@ -823,5 +823,52 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         )
         let (rep_eo, _) = run_template_timeline(.Boss, 10.0, 10000.0, 50000.0, 1000000.0, ws_lt, br_enemy, tpl_eo, eq_eonyr, meta_eo, rf_ab)
         assert rep_eo.shock_uptime == 0.0
+
+        // 10. Named FLAG_CAN_* ailment permissions: pure Cold freezes, pure Fire ignites,
+        //     and primary Phys bleeds (no longer inverted by damage-type bit confusion).
+        let ail_enemy = boss_enemy.clone()
+        ail_enemy.ele_threshold = 500.0
+        ail_enemy.poise_threshold = 500.0
+        let ws_cold = ws_base.clone()
+        ws_cold.weapon_min = [0.0, 0.0, 800.0, 0.0, 0.0]
+        ws_cold.weapon_max = [0.0, 0.0, 1200.0, 0.0, 0.0]
+        let tpl_cold = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws_cold, sp_ab0, eq_ab_none, sups_ab0.view_of(), ail_enemy,
+            build_template_opts(world, hyd, sp_ab0, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_cold, meta_ab0),
+        )
+        let (rep_cold, _) = run_template_timeline(.Boss, 5.0, 10000.0, 50000.0, 1000000.0, ws_cold, ail_enemy, tpl_cold, eq_ab_none, meta_ab0, rf_ab)
+        assert rep_cold.freeze_uptime > 0.0
+
+        let ws_fire = ws_base.clone()
+        ws_fire.weapon_min = [0.0, 800.0, 0.0, 0.0, 0.0]
+        ws_fire.weapon_max = [0.0, 1200.0, 0.0, 0.0, 0.0]
+        let tpl_fire = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws_fire, sp_ab0, eq_ab_none, sups_ab0.view_of(), ail_enemy,
+            build_template_opts(world, hyd, sp_ab0, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_fire, meta_ab0),
+        )
+        let (rep_fire, _) = run_template_timeline(.Boss, 5.0, 10000.0, 50000.0, 1000000.0, ws_fire, ail_enemy, tpl_fire, eq_ab_none, meta_ab0, rf_ab)
+        assert rep_fire.ignite_uptime > 0.0
+
+        let ws_phys_bl = ws_base.clone()
+        ws_phys_bl.weapon_min = [800.0, 0.0, 0.0, 0.0, 0.0]
+        ws_phys_bl.weapon_max = [1200.0, 0.0, 0.0, 0.0, 0.0]
+        ws_phys_bl.stats.set(sebbuild.poe_types.STAT_BLEED_CHANCE, 100.0)
+        let tpl_phys_bl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws_phys_bl, sp_ab0, eq_ab_none, sups_ab0.view_of(), ail_enemy,
+            build_template_opts(world, hyd, sp_ab0, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_phys_bl, meta_ab0),
+        )
+        let (rep_phys_bl, _) = run_template_timeline(.Boss, 5.0, 10000.0, 50000.0, 1000000.0, ws_phys_bl, ail_enemy, tpl_phys_bl, eq_ab_none, meta_ab0, rf_ab)
+        assert rep_phys_bl.bleed_uptime > 0.0
+
+        // 11. Herald of Thunder bolt count scales by gem level (2 / 3 / 4) and quality (+1 per 10% Q).
+        let rf_hot_lo = TimelineRunFlags { has_hot: true, hot_gem_lv: 8i32, hot_quality: 0.0 }
+        let rf_hot_hi = TimelineRunFlags { has_hot: true, hot_gem_lv: 20i32, hot_quality: 20.0 }
+        let rf_hot_21 = TimelineRunFlags { has_hot: true, hot_gem_lv: 21i32, hot_quality: 20.0 }
+        let hc_lo = build_herald_config(rf_hot_lo, tpl_base, hb_base, boss_enemy, false, false, 0.07)
+        let hc_hi = build_herald_config(rf_hot_hi, tpl_base, hb_base, boss_enemy, false, false, 0.07)
+        let hc_21 = build_herald_config(rf_hot_21, tpl_base, hb_base, boss_enemy, false, false, 0.07)
+        assert hc_lo.hot_bolt_count == 2i32
+        assert hc_hi.hot_bolt_count == 5i32
+        assert hc_21.hot_bolt_count == 6i32
     }
 }

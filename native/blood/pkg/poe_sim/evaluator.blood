@@ -1055,6 +1055,11 @@ pub struct SupportFoldMeta {
     pub armour_break_lightning: bool = false,
     pub can_electrocute: bool = false,
     pub cannot_shock: bool = false,
+    pub cannot_freeze: bool = false,
+    pub cannot_ignite: bool = false,
+    pub cannot_bleed: bool = false,
+    pub cannot_poison: bool = false,
+    pub cannot_blind: bool = false,
     pub extra_limit: i32 = 0i32,
     pub limit_mult: f64 = 1.0,
     pub double_final: bool = false,
@@ -1342,6 +1347,21 @@ priv fn resolve_skill_and_supports(
                     }
                     if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_SHOCK) != 0u64 {
                         meta.cannot_shock = true
+                    }
+                    if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_FREEZE) != 0u64 {
+                        meta.cannot_freeze = true
+                    }
+                    if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_IGNITE) != 0u64 {
+                        meta.cannot_ignite = true
+                    }
+                    if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_BLEED) != 0u64 {
+                        meta.cannot_bleed = true
+                    }
+                    if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_POISON) != 0u64 {
+                        meta.cannot_poison = true
+                    }
+                    if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_BLIND) != 0u64 {
+                        meta.cannot_blind = true
                     }
                 }
                 sups.push(se)
@@ -1772,6 +1792,8 @@ pub struct TimelineRunFlags {
     pub no_dot: bool = false,
     pub no_rage_effect: bool = false,
     pub has_storm_lord: bool = false,
+    pub hot_gem_lv: i32 = 20i32,
+    pub hot_quality: f64 = 0.0,
 }
 
 priv fn scan_timeline_run_flags(
@@ -1845,7 +1867,11 @@ priv fn scan_timeline_run_flags(
         }
         let util_dur_m: f64 = std.f64.max(0.1, 1.0 + sup_inc_dur / 100.0) * sup_more_dur
         if sn == "herald of ice" { rf.has_hoi = true }
-        else if sn == "herald of thunder" { rf.has_hot = true }
+        else if sn == "herald of thunder" {
+            rf.has_hot = true
+            rf.hot_gem_lv = sk.gem_lv
+            rf.hot_quality = std.f64.max(0.0, sk.quality.to_f64()) + (if sup_has_diallas { 10.0 } else { 0.0 })
+        }
         else if sn == "herald of ash" { rf.has_hoa = true }
         else if sn == "herald of blood" { rf.has_hob = true }
         else if sn == "herald of chayula" { rf.has_hoc = true }
@@ -1955,6 +1981,7 @@ pub struct StepCtx {
     pub cannot_break_armour: bool,
     pub can_electrocute: bool,
     pub shock_on_electrocute: bool,
+    pub base_ail_flags: i32,
 }
 
 priv fn eval_step_with_ctx(
@@ -2028,11 +2055,6 @@ priv fn eval_step_with_ctx(
     let pre_p: f64 = hb.pre_mit[0u64] * skill_mult
     let pre_ch: f64 = hb.pre_mit[4u64] * skill_mult
 
-    let ail_flags: i32 = (if post_c > 0.0 { 1i32 } else { 0i32 })
-        | (if post_f > 0.0 { 2i32 } else { 0i32 })
-        | (if post_l > 0.0 { 4i32 } else { 0i32 })
-        | (if post_p > 0.0 { 8i32 } else { 0i32 })
-
     let out = sebbuild.poe_sim_timeline.HitEvalOutput.simple_phys(
         std.f64.max(0.05, hb.attack_time_s),
         post_p,
@@ -2075,7 +2097,7 @@ priv fn eval_step_with_ctx(
     out.eff_ll_pct = ctx.eff_ll_pct
     out.rage_on_hit = ctx.rage_on_hit
     out.ele_mask = ctx.ele_mask
-    out.ail_flags = ail_flags
+    out.ail_flags = ctx.base_ail_flags
     out.ail_source_skill_id = ctx.tpl.skill_id.to_i32()
     out.ab_mult = ctx.tpl.base_more_armour_break
     out.ab_flat_per_ail_hit = ctx.ab_flat_per_ail_hit
@@ -2202,7 +2224,11 @@ priv fn build_herald_config(
     }
     hc.has_hot = rf.has_hot && !is_boss
     if hc.has_hot {
-        hc.hot_bolt_count = 3i32
+        // Priority-1 Herald_of_Thunder.txt: base 2 bolts (Lv 4-10), 3 (Lv 11-20), 4 (Lv 21+);
+        // quality adds +1 bolt per 10% quality (+0..+2 at 0..20% Q).
+        let base_bolts: i32 = if rf.hot_gem_lv >= 21i32 { 4i32 } else if rf.hot_gem_lv >= 11i32 { 3i32 } else { 2i32 }
+        let qual_bolts: i32 = std.f64.floor(std.f64.max(0.0, rf.hot_quality) / 10.0).to_i32()
+        hc.hot_bolt_count = base_bolts + qual_bolts
         hc.hot_light_dmg = if tpl.ele_to_chaos_100 { 0.0 } else { std.f64.max(0.0, base_hb.post_mit[3u64] * 0.90) }
         hc.hot_total_dmg = std.f64.max(hc.hot_light_dmg, base_hb.total_post_mit * 0.40)
     }
@@ -2312,7 +2338,12 @@ priv fn run_template_timeline_impl(
     let hit_flags: u32 = sebbuild.poe_sim_timeline.HIT_FLAG_IS_PRIMARY
         | sebbuild.poe_sim_timeline.HIT_FLAG_CAN_ELE_AIL
         | (if rflags.has_storm_lord || sup_meta.cannot_shock { 0u32 } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_SHOCK })
-        | (if rflags.no_dot { sebbuild.poe_sim_timeline.HIT_FLAG_NO_DOT } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_IGNITE | sebbuild.poe_sim_timeline.HIT_FLAG_CAN_POISON })
+        | (if rflags.no_dot {
+            sebbuild.poe_sim_timeline.HIT_FLAG_NO_DOT
+        } else {
+            (if sup_meta.cannot_ignite { 0u32 } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_IGNITE })
+                | (if sup_meta.cannot_poison { 0u32 } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_POISON })
+        })
         | (if tpl.is_attack { sebbuild.poe_sim_timeline.HIT_FLAG_ATTACK } else { sebbuild.poe_sim_timeline.HIT_FLAG_SPELL })
         | (if tpl.is_melee { sebbuild.poe_sim_timeline.HIT_FLAG_MELEE | sebbuild.poe_sim_timeline.HIT_FLAG_STRIKE } else { 0u32 })
         | (if tpl.is_projectile { sebbuild.poe_sim_timeline.HIT_FLAG_PROJECTILE } else { 0u32 })
@@ -2421,8 +2452,10 @@ priv fn run_template_timeline_impl(
         extra_projectiles: sup_meta.extra_projectiles,
         extra_chains: sup_meta.extra_chains,
         eff_shock_val: sess_cfg.ail_cfg.shock_val,
-        shock_chance_mult: sess_cfg.ail_cfg.shock_chance_mult,
-        more_freeze_buildup: sess_cfg.ail_cfg.freeze_buildup_mult,
+        // Neutral 1.0 per-hit scales: `sess_cfg.ail_cfg.{shock_chance_mult, freeze_buildup_mult}`
+        // are already multiplied inside `combat_sim/ailments.blood:780-781`.
+        shock_chance_mult: 1.0,
+        more_freeze_buildup: 1.0,
         more_ignite_mag: tpl_eff.extra_more_ignite_mag,
         more_ailment_mag: sup_meta.more_ailment_mag,
         ignite_faster_pct: sup_meta.ignite_faster_pct,
@@ -2460,6 +2493,13 @@ priv fn run_template_timeline_impl(
         cannot_break_armour: sup_meta.cannot_break_armour,
         can_electrocute: sup_meta.can_electrocute || rflags.has_storm_lord,
         shock_on_electrocute: rflags.has_storm_lord,
+        base_ail_flags: sebbuild.combat_sim.FLAG_IS_PLAYER
+            | sebbuild.combat_sim.FLAG_CAN_CHILL
+            | (if sup_meta.cannot_freeze { 0i32 } else { sebbuild.combat_sim.FLAG_CAN_FREEZE })
+            | (if rflags.has_storm_lord || sup_meta.cannot_shock { 0i32 } else { sebbuild.combat_sim.FLAG_CAN_SHOCK })
+            | (if rflags.no_dot || sup_meta.cannot_ignite { 0i32 } else { sebbuild.combat_sim.FLAG_CAN_IGNITE })
+            | (if rflags.no_dot || sup_meta.cannot_bleed { 0i32 } else { sebbuild.combat_sim.FLAG_CAN_BLEED })
+            | (if sup_meta.cannot_blind { 0i32 } else { sebbuild.combat_sim.FLAG_CAN_BLIND }),
     }
 
     let hc = build_herald_config(rflags, tpl, base_hb, enemy, is_boss, is_herald_primary, itb_purple_per_stack)
