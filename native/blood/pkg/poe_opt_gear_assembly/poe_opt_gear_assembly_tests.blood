@@ -970,3 +970,198 @@ test "W14-09 Hinekora's Sight materializes roll ranges and populates global_stat
         }
     }
 }}
+
+// ---------------------------------------------------------------------------
+// Test: W16A-07 — Magic Flasks have real datamined affixes, Charm slots match Belt
+// & Charms are distinct and complementary, socket_count syncs with augments,
+// and build_override_unique preserves Oro's Sacrifice & implicit_lines_override.
+// ---------------------------------------------------------------------------
+test "W16A-07 magic flasks have legal datamined affixes and integer rolls" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+    let stage = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+
+    let items = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
+        archetype: "ev_es",
+    })
+    let lf_opt = get_item_by_slot(items.view_of(), .LifeFlask1)
+    let mf_opt = get_item_by_slot(items.view_of(), .ManaFlask1)
+    assert lf_opt is .Some(_)
+    assert mf_opt is .Some(_)
+    if lf_opt is .Some(lf) {
+        assert lf.rarity == .Magic
+        assert lf.quality == 20i32
+        assert lf.affixes.len() == 2u64
+        let has_p = false
+        let has_s = false
+        for a in lf.affixes {
+            assert a.level <= stage.ilvl_cap
+            assert (a.level * 4i32) / 5i32 <= stage.char_lv
+            assert a.text.len() > 0u64
+            assert !a.text.contains("(")
+            for v in a.values {
+                assert std.f64.abs(v - sebbuild.poe_types.lua_round(v).to_f64()) < 1e-6
+            }
+            if a.is_prefix { has_p = true } else { has_s = true }
+        }
+        assert has_p && has_s
+        assert lf.name != lf.base_name
+    }
+    if mf_opt is .Some(mf) {
+        assert mf.rarity == .Magic
+        assert mf.quality == 20i32
+        assert mf.affixes.len() == 2u64
+        let has_p = false
+        let has_s = false
+        for a in mf.affixes {
+            assert a.level <= stage.ilvl_cap
+            assert (a.level * 4i32) / 5i32 <= stage.char_lv
+            assert a.text.len() > 0u64
+            assert !a.text.contains("(")
+            for v in a.values {
+                assert std.f64.abs(v - sebbuild.poe_types.lua_round(v).to_f64()) < 1e-6
+            }
+            if a.is_prefix { has_p = true } else { has_s = true }
+        }
+        assert has_p && has_s
+        assert mf.name != mf.base_name
+    }
+}}
+
+test "W16A-07 belt charm slots gate charm count and charms are distinct" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+    let stage = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+
+    // Unit checks for effective_belt_charm_slots.
+    let b1 = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Rare, name: "B1", base_name: "Rawhide Belt",
+        implicit_lines_override: ["Has 1 Charm Slot"],
+    }
+    assert effective_belt_charm_slots(cat, b1) == 1i32
+    let b_range = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Rare, name: "BR", base_name: "Rawhide Belt",
+        implicit_lines_override: ["Has (1-3) Charm Slot"],
+    }
+    assert effective_belt_charm_slots(cat, b_range) == 1i32
+    let b2 = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "B2", base_name: "Rawhide Belt",
+        implicit_lines_override: ["Has 2 Charm Slots"],
+    }
+    assert effective_belt_charm_slots(cat, b2) == 2i32
+    let b3 = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "B3", base_name: "Rawhide Belt",
+        implicit_lines_override: ["Has 3 Charm Slots"],
+    }
+    assert effective_belt_charm_slots(cat, b3) == 3i32
+    let b_stat = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "BS", base_name: "Rawhide Belt",
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHARM_SLOTS, val: 2.0 }],
+    }
+    assert effective_belt_charm_slots(cat, b_stat) == 2i32
+    let b_plus = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "BP", base_name: "Rawhide Belt",
+        implicit_lines_override: ["Has 1 Charm Slot"],
+        unique_lines: ["Has +2 Charm Slots"],
+    }
+    assert effective_belt_charm_slots(cat, b_plus) == 3i32
+
+    // 1-charm-slot belt (Invoking Belt has explicit `Has 1 Charm Slot` in bases_1.0.json).
+    let items_1 = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
+        archetype: "ev_es",
+        belt_base: "Invoking Belt",
+    })
+    assert get_item_by_slot(items_1.view_of(), .Charm1) is .Some(_)
+    assert get_item_by_slot(items_1.view_of(), .Charm2) is .None
+    assert get_item_by_slot(items_1.view_of(), .Charm3) is .None
+
+    // 2-charm-slot unique belt (Meginord's Girdle midpoint resolves Has (1—3) Charm Slots -> 2).
+    let items_2 = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
+        archetype: "ev_es",
+        unique_overrides: [(.Belt, "Meginord's Girdle")],
+    })
+    let c1_opt = get_item_by_slot(items_2.view_of(), .Charm1)
+    let c2_opt = get_item_by_slot(items_2.view_of(), .Charm2)
+    assert c1_opt is .Some(_)
+    assert c2_opt is .Some(_)
+    assert get_item_by_slot(items_2.view_of(), .Charm3) is .None
+    if c1_opt is .Some(c1) && c2_opt is .Some(c2) {
+        assert c1.base_name != c2.base_name
+        assert c1.quality == 0i32
+        assert c2.quality == 0i32
+    }
+
+    // 3-charm-slot belt (Mageblood in Chase) gets 3 distinct charms, skipping Amethyst under CI.
+    let chase = make_stage(10i32, "Chase", .Chase, 95i32, 82i32, .None)
+    let items_3 = assemble_stage_items(cat, db, udb, econ, spec, chase, AssembleParams {
+        archetype: "es",
+        ci_es_mode: true,
+        unique_overrides: [(.Belt, "Mageblood")],
+    })
+    let m1 = get_item_by_slot(items_3.view_of(), .Charm1)
+    let m2 = get_item_by_slot(items_3.view_of(), .Charm2)
+    let m3 = get_item_by_slot(items_3.view_of(), .Charm3)
+    assert m1 is .Some(_)
+    assert m2 is .Some(_)
+    assert m3 is .Some(_)
+    if m1 is .Some(a) && m2 is .Some(b) && m3 is .Some(c) {
+        assert a.base_name != b.base_name
+        assert a.base_name != c.base_name
+        assert b.base_name != c.base_name
+        assert a.base_name != "Amethyst Charm"
+        assert b.base_name != "Amethyst Charm"
+        assert c.base_name != "Amethyst Charm"
+    }
+}}
+
+test "W16A-07 socket_count synced on augmented items and Oro's Sacrifice preserved" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+    let stage = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+
+    let items = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
+        archetype: "ev_es",
+    })
+    let any_augmented = false
+    for it in items {
+        assert it.socket_count >= it.augments.len().to_i32()
+        if !it.augments.is_empty() {
+            any_augmented = true
+        }
+    }
+    assert any_augmented
+
+    // Synthetic apply_stage_runes test where socket_count starts at 0.
+    let s_db = make_synthetic_item_db()
+    let s_cat = make_synthetic_catalog()
+    let body = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "ZeroSockBody", base_name: "Regalia",
+        ilvl: 82i32, quality: 20i32, socket_count: 0i32, augments: [], req_lv: 50i32,
+    }
+    let s_items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    s_items.push(body)
+    apply_stage_runes(mut s_items, s_db, s_cat, econ, stage, ApplyRunesConfig {})
+    assert !s_items[0u64].augments.is_empty()
+    assert s_items[0u64].socket_count >= s_items[0u64].augments.len().to_i32()
+
+    // Oro's Sacrifice preserves Bejewelled implicit, 0 physical damage, and socket_count >= augments.len().
+    let oro_opt = build_override_unique(cat, db, udb, spec, stage, .Weapon1, "Oro's Sacrifice")
+    assert oro_opt is .Some(_)
+    if oro_opt is .Some(oro) {
+        assert oro.name == "Oro's Sacrifice"
+        assert oro.local.phys_min == 0.0
+        assert oro.local.phys_max == 0.0
+        assert oro.local.fire_min > 0.0
+        assert oro.socket_count >= oro.augments.len().to_i32()
+        assert !oro.implicit_lines_override.is_empty()
+    }
+}}

@@ -1030,6 +1030,9 @@ pub fn apply_stage_runes(
             }
         }
         if same {
+            if items[idx].socket_count < items[idx].augments.len().to_i32() {
+                items[idx].socket_count = items[idx].augments.len().to_i32()
+            }
             if is_rare {
                 for an in chosen {
                     if find_any_augment_id(db, an) is .Some(aid) {
@@ -1047,6 +1050,7 @@ pub fn apply_stage_runes(
         let orig_req_lv = it.req_lv
         it.augments = chosen
         it.augment_ids = []
+        it.socket_count = std.num.max(it.socket_count, it.augments.len().to_i32())
         let finalized_opt: Option<sebbuild.poe_types.LiteralItem> = try {
             let f = sebbuild.poe_items.finalize_item(db, mut it, orig_req_lv, false)?
             .Some(f)
@@ -1057,6 +1061,7 @@ pub fn apply_stage_runes(
             if !is_campaign {
                 fin.ilvl = orig_ilvl
             }
+            fin.socket_count = std.num.max(fin.socket_count, fin.augments.len().to_i32())
             for an in fin.augments {
                 if find_any_augment_id(db, an) is .Some(aid) {
                     let ad = db.augments[aid.to_u64()]
@@ -1183,6 +1188,7 @@ pub fn dedup_limited_augments(
             let orig_req_lv = it_copy.req_lv
             it_copy.augments = new_augs.clone()
             it_copy.augment_ids = []
+            it_copy.socket_count = std.num.max(it_copy.socket_count, it_copy.augments.len().to_i32())
             let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
                 let f = sebbuild.poe_items.finalize_item(db, mut it_copy, orig_req_lv, false)?
                 .Some(f)
@@ -1191,11 +1197,13 @@ pub fn dedup_limited_augments(
             }
             if fin_opt is .Some(fin) {
                 if !stage.is_campaign() { fin.ilvl = orig_ilvl }
+                fin.socket_count = std.num.max(fin.socket_count, fin.augments.len().to_i32())
                 items[idx] = fin
             } else {
                 let raw = sebbuild.poe_gear_synth.clone_literal_item(items[idx])
                 raw.augments = new_augs
                 raw.augment_ids = []
+                raw.socket_count = std.num.max(raw.socket_count, raw.augments.len().to_i32())
                 items[idx] = raw
             }
         }
@@ -1662,17 +1670,39 @@ fn build_override_unique(
         false
     }
     if !found { return .None }
-    if name == "Original Sin" { return .Some(sebbuild.poe_catalog.make_original_sin(cat, slot, 20i32)) }
-    if name == "Cradle of Blood" { return .Some(sebbuild.poe_catalog.make_cradle_of_blood(cat, slot)) }
-    if name == "Belmund's Bane" { return .Some(sebbuild.poe_catalog.make_belmunds_bane(cat, slot)) }
-    if name == "Greentusk" { return .Some(sebbuild.poe_catalog.make_greentusk(cat, slot)) }
-    if name == "Valako's Roar" { return .Some(sebbuild.poe_catalog.make_valakos_roar(cat, slot)) }
-    if name == "Blood Price" { return .Some(sebbuild.poe_catalog.make_blood_price(cat, stage.tier, slot)) }
-    if name == "Oro's Sacrifice" { return .Some(sebbuild.poe_catalog.make_oros_sacrifice(cat, stage.tier, slot)) }
+    let special_opt: Option<sebbuild.poe_types.LiteralItem> = if name == "Original Sin" {
+        .Some(sebbuild.poe_catalog.make_original_sin(cat, slot, 20i32))
+    } else if name == "Cradle of Blood" {
+        .Some(sebbuild.poe_catalog.make_cradle_of_blood(cat, slot))
+    } else if name == "Belmund's Bane" {
+        .Some(sebbuild.poe_catalog.make_belmunds_bane(cat, slot))
+    } else if name == "Greentusk" {
+        .Some(sebbuild.poe_catalog.make_greentusk(cat, slot))
+    } else if name == "Valako's Roar" {
+        .Some(sebbuild.poe_catalog.make_valakos_roar(cat, slot))
+    } else if name == "Blood Price" {
+        .Some(sebbuild.poe_catalog.make_blood_price(cat, stage.tier, slot))
+    } else if name == "Oro's Sacrifice" {
+        .Some(sebbuild.poe_catalog.make_oros_sacrifice(cat, stage.tier, slot))
+    } else {
+        .None
+    }
+    if special_opt is .Some(it) {
+        it.socket_count = std.num.max(it.socket_count, it.augments.len().to_i32())
+        if it.implicit_lines_override.is_empty() {
+            if sebbuild.poe_catalog.get_base_def(cat, it.base_name) is .Some(b) {
+                for ln in b.implicit_lines {
+                    it.implicit_lines_override.push(ln.clone())
+                }
+            }
+        }
+        return .Some(it)
+    }
     let .Some(uid) = udb.get_id(name) else { return .None }
     let .Some(ue) = udb.get_entry_view(uid) else { return .None }
     let resolved_unique_lines = resolve_lines_midpoint(ue.explicit_lines.view_of())
     let resolved_implicit_lines = resolve_lines_midpoint(ue.implicit_lines.view_of())
+    let saved_implicit = resolved_implicit_lines.clone()
     let raw = sebbuild.poe_types.LiteralItem {
         slot: slot,
         rarity: .Unique,
@@ -1688,6 +1718,7 @@ fn build_override_unique(
         cost_div: ue.market_price_div,
         price_source: .Table,
     }
+    raw.socket_count = std.num.max(raw.socket_count, raw.augments.len().to_i32())
     let raw_fallback = sebbuild.poe_gear_synth.clone_literal_item(raw)
     let orig_req_lv = raw.req_lv
     let finalized_opt: Option<sebbuild.poe_types.LiteralItem> = try {
@@ -1697,8 +1728,20 @@ fn build_override_unique(
         sebbuild.poe_items.ItemError { .. } => .None,
     }
     match finalized_opt {
-        .Some(fin) => .Some(fin),
-        .None => .Some(raw_fallback),
+        .Some(fin) => {
+            fin.socket_count = std.num.max(fin.socket_count, fin.augments.len().to_i32())
+            if fin.implicit_lines_override.is_empty() && !saved_implicit.is_empty() {
+                fin.implicit_lines_override = saved_implicit
+            }
+            .Some(fin)
+        }
+        .None => {
+            raw_fallback.socket_count = std.num.max(raw_fallback.socket_count, raw_fallback.augments.len().to_i32())
+            if raw_fallback.implicit_lines_override.is_empty() && !saved_implicit.is_empty() {
+                raw_fallback.implicit_lines_override = saved_implicit
+            }
+            .Some(raw_fallback)
+        }
     }
 }
 
@@ -1750,6 +1793,413 @@ fn push_armour_suffixes(mut out: Vec<str>, tier: sebbuild.poe_types.StageTier, s
             .Boots => { out.push("light_res"); out.push("fire_res"); out.push("cold_res") }
             _ => {}
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Magic Flasks, Belt Charm Slots & Complementary Charms
+// ---------------------------------------------------------------------------
+fn fmt_flask_roll_val(v: f64, is_int: bool) -> str {
+    if is_int {
+        let buf = std.bytes.Bytes.with_capacity(16u64)
+        buf.push_i64(sebbuild.poe_types.lua_round(v))
+        return buf.to_str() ?? "0"
+    }
+    let r2 = sebbuild.poe_types.lua_round_dec(v, 2i32)
+    let neg = r2 < 0.0
+    let av = if neg { -r2 } else { r2 }
+    let scaled = sebbuild.poe_types.lua_round(av * 100.0)
+    let whole = scaled / 100i64
+    let frac = scaled % 100i64
+    let buf = std.bytes.Bytes.with_capacity(16u64)
+    if neg { buf.push_byte(45u8) }
+    buf.push_i64(whole)
+    if frac != 0i64 {
+        buf.push_byte(46u8)
+        let d1 = frac / 10i64
+        let d2 = frac % 10i64
+        buf.push_byte((48i64 + d1).to_u8())
+        if d2 != 0i64 { buf.push_byte((48i64 + d2).to_u8()) }
+    }
+    buf.to_str() ?? "0"
+}
+
+fn flask_dash_len_at(s: str, p: u64) -> u64 {
+    let n = s.len()
+    if p >= n { return 0u64 }
+    if s.byte(p) == 45u8 { return 1u64 }
+    if p + 2u64 < n && s.byte(p) == 226u8 && s.byte(p + 1u64) == 128u8 {
+        let b2 = s.byte(p + 2u64)
+        if b2 == 147u8 || b2 == 148u8 { return 3u64 }
+    }
+    0u64
+}
+
+fn is_flask_digit_or_dot(b: u8) -> bool {
+    (b >= 48u8 && b <= 57u8) || b == 46u8
+}
+
+// Resolve `(lo-hi)` / `(lo—hi)` / `(lo–hi)` ranges using `poe_items.quantize_mod_roll`.
+fn resolve_flask_mod_line(line: str, roll_frac: f64) -> (str, Vec<f64>) {
+    let n = line.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let vals = Vec.new<f64>()
+    let i = 0u64
+    while i < n {
+        if line.byte(i) == 40u8 {
+            let p = i + 1u64
+            while p < n && line.byte(p) == 32u8 { p = p + 1u64 }
+            let s1_start = p
+            if p < n && line.byte(p) == 45u8 { p = p + 1u64 }
+            while p < n && is_flask_digit_or_dot(line.byte(p)) { p = p + 1u64 }
+            let s1_end = p
+            while p < n && line.byte(p) == 32u8 { p = p + 1u64 }
+            let dlen = flask_dash_len_at(line, p)
+            if s1_end > s1_start && dlen > 0u64 {
+                p = p + dlen
+                while p < n && line.byte(p) == 32u8 { p = p + 1u64 }
+                let s2_start = p
+                if p < n && line.byte(p) == 45u8 { p = p + 1u64 }
+                while p < n && is_flask_digit_or_dot(line.byte(p)) { p = p + 1u64 }
+                let s2_end = p
+                while p < n && line.byte(p) == 32u8 { p = p + 1u64 }
+                if s2_end > s2_start && p < n && line.byte(p) == 41u8 {
+                    let s1 = line[s1_start..s1_end]
+                    let s2 = line[s2_start..s2_end]
+                    let a_opt: Option<f64> = try { .Some(std.num.parse_f64(s1)?) } catch { std.Malformed { .. } => .None }
+                    let b_opt: Option<f64> = try { .Some(std.num.parse_f64(s2)?) } catch { std.Malformed { .. } => .None }
+                    if a_opt is .Some(a) && b_opt is .Some(b) {
+                        let lo: f64 = if a <= b { a } else { b }
+                        let hi: f64 = if a >= b { a } else { b }
+                        let qv: f64 = sebbuild.poe_items.quantize_mod_roll(lo, hi, roll_frac)
+                        let is_int = !std.text.contains(s1, ".") && !std.text.contains(s2, ".")
+                        vals.push(qv)
+                        out.push_str(fmt_flask_roll_val(qv, is_int))
+                        i = p + 1u64
+                        continue
+                    }
+                }
+            }
+        }
+        out.push_byte(line.byte(i))
+        i = i + 1u64
+    }
+    (out.to_str() ?? line.clone(), vals)
+}
+
+fn flask_mod_disallowed_for_slot(slot: sebbuild.poe_types.ItemSlot, group_name: str) -> bool {
+    if slot == .LifeFlask1 {
+        return group_name == "FlaskIncreasedRecoveryOnLowMana" ||
+               group_name == "FlaskExtraManaCostsLife" ||
+               group_name == "FlaskHealsMinions"
+    }
+    group_name == "FlaskIncreasedRecoveryOnLowLife" ||
+    group_name == "FlaskExtraLifeCostsMana" ||
+    group_name == "FlaskHealsMinions" ||
+    group_name == "FlaskFullInstantRecovery" ||
+    group_name == "FlaskPartialInstantRecovery"
+}
+
+fn pick_best_flask_special_mod(
+    db: sebbuild.poe_items.ItemDatabase,
+    slot: sebbuild.poe_types.ItemSlot,
+    want_prefix: bool,
+    max_ilvl: i32,
+    char_lv: i32,
+    pref_groups: [str],
+) -> Option<u64> {
+    let want_type = if want_prefix { "prefix" } else { "suffix" }
+    for grp in pref_groups {
+        let best_idx = -1i64
+        let best_lv = -1i32
+        for i in 0u64..db.special_mods.flask_mods.len() {
+            let m = db.special_mods.flask_mods[i]
+            if !m.spawnable || m.lines.is_empty() { continue }
+            if sebbuild.poe_types.norm_key(m.mod_type) != want_type { continue }
+            if m.group_name != grp { continue }
+            if m.level > max_ilvl || (m.level * 4i32) / 5i32 > char_lv { continue }
+            if m.level > best_lv {
+                best_lv = m.level
+                best_idx = i.to_i64()
+            }
+        }
+        if best_idx >= 0i64 {
+            return .Some(best_idx.to_u64())
+        }
+    }
+    let fb_idx = -1i64
+    let fb_lv = -1i32
+    for i in 0u64..db.special_mods.flask_mods.len() {
+        let m = db.special_mods.flask_mods[i]
+        if !m.spawnable || m.lines.is_empty() { continue }
+        if sebbuild.poe_types.norm_key(m.mod_type) != want_type { continue }
+        if flask_mod_disallowed_for_slot(slot, m.group_name) { continue }
+        if m.level > max_ilvl || (m.level * 4i32) / 5i32 > char_lv { continue }
+        if m.level > fb_lv {
+            fb_lv = m.level
+            fb_idx = i.to_i64()
+        }
+    }
+    if fb_idx >= 0i64 { .Some(fb_idx.to_u64()) } else { .None }
+}
+
+fn build_flask_validated_affix(
+    m: sebbuild.poe_items.SpecialModEntry,
+    is_prefix: bool,
+    roll_frac: f64,
+) -> sebbuild.poe_types.ValidatedAffix {
+    let joined = std.bytes.Bytes.with_capacity(64u64)
+    let vals = Vec.new<f64>()
+    let stats = Vec.new<sebbuild.poe_types.StatDelta>()
+    for li in 0u64..m.lines.len() {
+        if li > 0u64 { joined.push_byte(10u8) }
+        let (resolved, line_vals) = resolve_flask_mod_line(m.lines[li], roll_frac)
+        joined.push_str(resolved)
+        for v in line_vals { vals.push(v) }
+        for op in sebbuild.poe_items.parse_mod_line(resolved, false, false) {
+            if !op.is_local {
+                stats.push(sebbuild.poe_types.StatDelta { id: op.stat_id, val: op.val })
+            }
+        }
+    }
+    let fams = Vec.new<str>()
+    if m.group_name.len() > 0u64 {
+        fams.push(m.group_name.clone())
+    }
+    sebbuild.poe_types.ValidatedAffix {
+        table: "",
+        mod_name: m.id.clone(),
+        is_prefix: is_prefix,
+        level: m.level,
+        families: fams,
+        values: vals,
+        text: joined.to_str() ?? "",
+        affix_tier: 1i32,
+        is_desecrated: false,
+        is_essence: false,
+        tags: [],
+        stats: stats,
+    }
+}
+
+fn make_stage_magic_flask(
+    db: sebbuild.poe_items.ItemDatabase,
+    slot: sebbuild.poe_types.ItemSlot,
+    base_name: str,
+    base_req_lv: i32,
+    stage: sebbuild.poe_types.StageSpec,
+) -> sebbuild.poe_types.LiteralItem {
+    let max_ilvl = if stage.ilvl_cap > 0i32 { stage.ilvl_cap } else { stage.char_lv }
+    let roll_frac: f64 = sebbuild.poe_items.rare_roll_frac(stage.tier)
+        ?? sebbuild.poe_items.unique_roll_position_cap(stage.tier)
+    let p_groups: [str; 3] = if slot == .LifeFlask1 {
+        ["FlaskPartialInstantRecovery", "FlaskIncreasedRecoveryAmount", "FlaskIncreasedRecoverySpeed"]
+    } else {
+        ["FlaskIncreasedRecoveryAmount", "FlaskIncreasedRecoverySpeed", "FlaskIncreasedRecoveryOnLowMana"]
+    }
+    let s_groups: [str; 4] = if slot == .LifeFlask1 {
+        ["FlaskGainChargePerMinute", "FlaskIncreasedChargesAdded", "FlaskChargesUsed", "FlaskIncreasedMaxCharges"]
+    } else {
+        ["FlaskIncreasedChargesAdded", "FlaskGainChargePerMinute", "FlaskChargesUsed", "FlaskIncreasedMaxCharges"]
+    }
+    let affixes = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+    let p_name = ""
+    let s_name = ""
+    if pick_best_flask_special_mod(db, slot, true, max_ilvl, stage.char_lv, p_groups) is .Some(pi) {
+        let pm = db.special_mods.flask_mods[pi]
+        p_name = pm.affix.clone()
+        affixes.push(build_flask_validated_affix(pm, true, roll_frac))
+    }
+    if pick_best_flask_special_mod(db, slot, false, max_ilvl, stage.char_lv, s_groups) is .Some(si) {
+        let sm = db.special_mods.flask_mods[si]
+        s_name = sm.affix.clone()
+        affixes.push(build_flask_validated_affix(sm, false, roll_frac))
+    }
+    let nm_buf = std.bytes.Bytes.with_capacity(base_name.len() + 40u64)
+    if p_name.len() > 0u64 {
+        nm_buf.push_str(p_name)
+        nm_buf.push_byte(32u8)
+    }
+    nm_buf.push_str(base_name)
+    if s_name.len() > 0u64 {
+        nm_buf.push_byte(32u8)
+        nm_buf.push_str(s_name)
+    }
+    let raw = sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Magic,
+        name: nm_buf.to_str() ?? base_name.clone(),
+        base_name: base_name.clone(),
+        ilvl: max_ilvl,
+        quality: 20i32,
+        req_lv: base_req_lv,
+        affixes: affixes,
+    }
+    let fallback = sebbuild.poe_gear_synth.clone_literal_item(raw)
+    let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
+        let f = sebbuild.poe_items.finalize_item(db, mut raw, base_req_lv, false)?
+        .Some(f)
+    } catch {
+        sebbuild.poe_items.ItemError { .. } => .None,
+    }
+    match fin_opt {
+        .Some(fin) => {
+            fin.socket_count = std.num.max(fin.socket_count, fin.augments.len().to_i32())
+            fin
+        }
+        .None => fallback,
+    }
+}
+
+// Parse a single belt/item line for `"Has N Charm Slot(s)"` or `"Has +N Charm Slot(s)"`.
+// Returns `(base_slots, delta_slots)`. Unresolved ranges such as `(1-3)` yield `(0, 0)`.
+fn parse_charm_slot_line(ln: str) -> (i32, i32) {
+    let low = sebbuild.poe_types.norm_key(ln)
+    if !std.text.contains(low, "charm slot") {
+        return (0i32, 0i32)
+    }
+    let has_opt: Option<u64> = try { .Some(std.text.find(low, "has ")?) } catch { std.NotFound => .None }
+    if has_opt is .Some(hi) {
+        let after = low[(hi + 4u64)..low.len()].trim()
+        let sp_opt: Option<u64> = try { .Some(std.text.find(after, " ")?) } catch { std.NotFound => .None }
+        let tok = match sp_opt {
+            .Some(sp) => after[0u64..sp].clone(),
+            .None => after.clone(),
+        }
+        if tok.starts_with("+") {
+            let num_s = tok[1u64..tok.len()]
+            let v_opt: Option<i64> = try { .Some(std.text.parse_i64(num_s)?) } catch { std.Malformed | std.Overflow => .None }
+            if v_opt is .Some(v) && v >= 1i64 {
+                return (0i32, v.to_i32())
+            }
+            return (0i32, 0i32)
+        }
+        let v_opt: Option<i64> = try { .Some(std.text.parse_i64(tok)?) } catch { std.Malformed | std.Overflow => .None }
+        if v_opt is .Some(v) && v >= 1i64 {
+            return (v.to_i32(), 0i32)
+        }
+        return (0i32, 0i32)
+    }
+    let cs_opt: Option<u64> = try { .Some(std.text.find(low, "charm slot")?) } catch { std.NotFound => .None }
+    if cs_opt is .Some(ci) {
+        let before = low[0u64..ci].trim()
+        let pl_opt: Option<u64> = try { .Some(std.text.rfind(before, "+")?) } catch { std.NotFound => .None }
+        if pl_opt is .Some(pl) {
+            let num_s = before[(pl + 1u64)..before.len()].trim()
+            let v_opt: Option<i64> = try { .Some(std.text.parse_i64(num_s)?) } catch { std.Malformed | std.Overflow => .None }
+            if v_opt is .Some(v) && v >= 1i64 {
+                return (0i32, v.to_i32())
+            }
+        }
+    }
+    (0i32, 0i32)
+}
+
+// Compute legal belt charm slots in [1, 3] from `global_stats`, `implicit_lines_override`,
+// base implicits, `unique_lines`, and `affixes`. Unresolved `(1-3)` defaults conservatively to 1.
+pub fn effective_belt_charm_slots(cat: sebbuild.poe_catalog.Catalog, belt: sebbuild.poe_types.LiteralItem) -> i32 {
+    let gs_slots = 0i32
+    let gs_delta = 0i32
+    for sd in belt.global_stats {
+        if sd.id == sebbuild.poe_types.STAT_CHARM_SLOTS || sd.id == sebbuild.poe_types.STAT_MAGEBLOOD_CHARM_SLOTS {
+            let v = sebbuild.poe_types.floor_f64(sd.val + 1e-9).to_i32()
+            if v > gs_slots { gs_slots = v }
+        } else if sd.id == sebbuild.poe_types.STAT_CHARM_SLOTS_DELTA {
+            gs_delta = gs_delta + sebbuild.poe_types.floor_f64(sd.val + 1e-9).to_i32()
+        }
+    }
+    let base_slots = 0i32
+    let delta_slots = 0i32
+    if !belt.implicit_lines_override.is_empty() {
+        for ln in belt.implicit_lines_override {
+            let (b, d) = parse_charm_slot_line(ln)
+            if b > base_slots { base_slots = b }
+            delta_slots = delta_slots + d
+        }
+    } else if sebbuild.poe_catalog.get_base_def(cat, belt.base_name) is .Some(bdef) {
+        for ln in bdef.implicit_lines {
+            let (b, d) = parse_charm_slot_line(ln)
+            if b > base_slots { base_slots = b }
+            delta_slots = delta_slots + d
+        }
+    }
+    for ln in belt.unique_lines {
+        let (b, d) = parse_charm_slot_line(ln)
+        if b > base_slots { base_slots = b }
+        delta_slots = delta_slots + d
+    }
+    for a in belt.affixes {
+        let (b, d) = parse_charm_slot_line(a.text)
+        if b > base_slots { base_slots = b }
+        delta_slots = delta_slots + d
+    }
+    let from_text = if base_slots > 0i32 {
+        base_slots + delta_slots
+    } else if delta_slots > 0i32 {
+        1i32 + delta_slots
+    } else {
+        0i32
+    }
+    let from_gs = if gs_slots > 0i32 {
+        gs_slots + gs_delta
+    } else if gs_delta > 0i32 {
+        1i32 + gs_delta
+    } else {
+        0i32
+    }
+    let best = if from_text > from_gs { from_text } else { from_gs }
+    if best <= 0i32 { 1i32 } else if best > 3i32 { 3i32 } else { best }
+}
+
+fn find_charm_base_def(
+    cat: sebbuild.poe_catalog.Catalog,
+    canonical: [sebbuild.poe_types.BaseItemDef],
+    name: str,
+) -> Option<sebbuild.poe_types.BaseItemDef> {
+    if sebbuild.poe_catalog.get_base_def(cat, name) is .Some(b) {
+        return .Some(b.clone())
+    }
+    for cb in canonical {
+        if cb.base_name == name {
+            return .Some(cb.clone())
+        }
+    }
+    .None
+}
+
+fn make_stage_magic_charm(
+    db: sebbuild.poe_items.ItemDatabase,
+    slot: sebbuild.poe_types.ItemSlot,
+    cb: sebbuild.poe_types.BaseItemDef,
+    stage: sebbuild.poe_types.StageSpec,
+) -> sebbuild.poe_types.LiteralItem {
+    let eff_req = if cb.req_lv <= stage.char_lv { cb.req_lv } else { 1i32 }
+    let raw = sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Magic,
+        name: cb.base_name.clone(),
+        base_name: cb.base_name.clone(),
+        ilvl: stage.ilvl_cap,
+        quality: 0i32,
+        req_lv: eff_req,
+        implicit_lines_override: cb.implicit_lines.clone(),
+    }
+    let fallback = sebbuild.poe_gear_synth.clone_literal_item(raw)
+    let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
+        let f = sebbuild.poe_items.finalize_item(db, mut raw, eff_req, false)?
+        .Some(f)
+    } catch {
+        sebbuild.poe_items.ItemError { .. } => .None,
+    }
+    match fin_opt {
+        .Some(fin) => {
+            fin.socket_count = std.num.max(fin.socket_count, fin.augments.len().to_i32())
+            if fin.implicit_lines_override.is_empty() && !cb.implicit_lines.is_empty() {
+                fin.implicit_lines_override = cb.implicit_lines.clone()
+            }
+            fin
+        }
+        .None => fallback,
     }
 }
 
@@ -1977,13 +2427,12 @@ pub fn assemble_stage_items(
 
     // 4. Stage flasks & charms (omit LifeFlask1 under CI).
     let belt_cslots = if belt_idx >= 0i32 {
-        sebbuild.poe_catalog.belt_charm_slots(cat, items[belt_idx.to_u64()])
+        effective_belt_charm_slots(cat, items[belt_idx.to_u64()])
     } else {
         1i32
     }
     let lf_ov = find_override(eff_ov.view_of(), .LifeFlask1)
     let mf_ov = find_override(eff_ov.view_of(), .ManaFlask1)
-    let ch1_ov = find_override(eff_ov.view_of(), .Charm1)
     let flask_lv_cap = if stage.ilvl_cap > 0i32 && stage.ilvl_cap < stage.char_lv { stage.ilvl_cap } else { stage.char_lv }
     if !params.ci_es_mode {
         if lf_ov.len() > 0u64 {
@@ -1998,10 +2447,7 @@ pub fn assemble_stage_items(
                 else if flask_lv_cap >= 10i32 { ("Greater Life Flask", 10i32) }
                 else if flask_lv_cap >= 4i32 { ("Medium Life Flask", 4i32) }
                 else { ("Lesser Life Flask", 1i32) }
-            items.push(sebbuild.poe_types.LiteralItem {
-                slot: .LifeFlask1, rarity: .Magic, name: lf_name.clone(), base_name: lf_name,
-                ilvl: stage.ilvl_cap, quality: 20i32, req_lv: lf_req,
-            })
+            items.push(make_stage_magic_flask(db, .LifeFlask1, lf_name, lf_req, stage))
         }
     }
     if mf_ov.len() > 0u64 {
@@ -2016,29 +2462,76 @@ pub fn assemble_stage_items(
             else if flask_lv_cap >= 10i32 { ("Greater Mana Flask", 10i32) }
             else if flask_lv_cap >= 4i32 { ("Medium Mana Flask", 4i32) }
             else { ("Lesser Mana Flask", 1i32) }
-        items.push(sebbuild.poe_types.LiteralItem {
-            slot: .ManaFlask1, rarity: .Magic, name: mf_name.clone(), base_name: mf_name,
-            ilvl: stage.ilvl_cap, quality: 20i32, req_lv: mf_req,
-        })
+        items.push(make_stage_magic_flask(db, .ManaFlask1, mf_name, mf_req, stage))
     }
     let charm_bases = sebbuild.poe_gear_synth.canonical_charm_bases()
-    if ch1_ov.len() > 0u64 {
-        if build_override_unique(cat, db, udb, spec, stage, .Charm1, ch1_ov) is .Some(it) {
-            items.push(it)
+    let charm_slots: [sebbuild.poe_types.ItemSlot; 3] = [.Charm1, .Charm2, .Charm3]
+    let max_charms = if belt_cslots > 3i32 { 3u64 } else if belt_cslots < 1i32 { 1u64 } else { belt_cslots.to_u64() }
+    let used_charms = Vec.new<str>()
+    let built_charms = Vec.new<(u64, sebbuild.poe_types.LiteralItem)>()
+    for ci in 0u64..max_charms {
+        let ch_ov = find_override(eff_ov.view_of(), charm_slots[ci])
+        if ch_ov.len() > 0u64 {
+            if build_override_unique(cat, db, udb, spec, stage, charm_slots[ci], ch_ov) is .Some(it) {
+                if !used_charms.contains(it.base_name) {
+                    used_charms.push(it.base_name.clone())
+                }
+                built_charms.push((ci, it))
+            }
         }
-    } else if !charm_bases.is_empty() {
-        let cb = charm_bases[0u64]
-        items.push(sebbuild.poe_types.LiteralItem {
-            slot: .Charm1, rarity: .Magic, name: cb.base_name.clone(), base_name: cb.base_name.clone(),
-            ilvl: stage.ilvl_cap, quality: 0i32, req_lv: if cb.req_lv <= stage.char_lv { cb.req_lv } else { 1i32 },
-        })
     }
-    if belt_cslots >= 2i32 && !charm_bases.is_empty() {
-        let cb2 = charm_bases[0u64]
-        items.push(sebbuild.poe_types.LiteralItem {
-            slot: .Charm2, rarity: .Magic, name: cb2.base_name.clone(), base_name: cb2.base_name.clone(),
-            ilvl: stage.ilvl_cap, quality: 0i32, req_lv: if cb2.req_lv <= stage.char_lv { cb2.req_lv } else { 1i32 },
-        })
+    let pref_charms = Vec.new<str>()
+    pref_charms.push("Thawing Charm")
+    pref_charms.push("Staunching Charm")
+    if !params.ci_es_mode {
+        pref_charms.push("Amethyst Charm")
+    }
+    pref_charms.push("Grounding Charm")
+    pref_charms.push("Stone Charm")
+    pref_charms.push("Silver Charm")
+    pref_charms.push("Topaz Charm")
+    pref_charms.push("Sapphire Charm")
+    pref_charms.push("Ruby Charm")
+    for ci in 0u64..max_charms {
+        let already = for (bi, _bit) in built_charms {
+            if bi == ci { break true }
+        } else {
+            false
+        }
+        if already {
+            for (bi, bit) in built_charms {
+                if bi == ci {
+                    items.push(sebbuild.poe_gear_synth.clone_literal_item(bit))
+                    break
+                }
+            }
+            continue
+        }
+        let picked: Option<sebbuild.poe_types.BaseItemDef> = .None
+        for cname in pref_charms {
+            if used_charms.contains(cname) { continue }
+            if find_charm_base_def(cat, charm_bases.view_of(), cname) is .Some(cb) {
+                if cb.req_lv <= stage.char_lv {
+                    picked = .Some(cb)
+                    break
+                }
+            }
+        }
+        if picked is .None {
+            for cb in charm_bases {
+                if !used_charms.contains(cb.base_name) && cb.req_lv <= stage.char_lv {
+                    picked = .Some(cb.clone())
+                    break
+                }
+            }
+        }
+        if picked is .None && used_charms.is_empty() && !charm_bases.is_empty() {
+            picked = .Some(charm_bases[0u64].clone())
+        }
+        if picked is .Some(cb) {
+            used_charms.push(cb.base_name.clone())
+            items.push(make_stage_magic_charm(db, charm_slots[ci], cb, stage))
+        }
     }
 
     // 5. Fill stage-legal runes & soul cores.
