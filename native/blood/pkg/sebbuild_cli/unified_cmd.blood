@@ -142,13 +142,12 @@ priv fn check_resolved_outside_builds(
     .Ok(())
 }
 
-priv fn check_resolved_scratch_outside_protected(
+priv fn check_resolved_outside_data_docs(
     guard: ProtectedBuildsGuard,
     label: str,
     raw_path: str,
     resolved: str,
 ) -> std.Result<(), str> {
-    check_resolved_outside_builds(guard, label, raw_path, resolved)?
     if path_is_same_or_under(resolved, guard.data_canon)
         || path_is_same_or_under(resolved, guard.data_lex)
     {
@@ -159,6 +158,30 @@ priv fn check_resolved_scratch_outside_protected(
     {
         return .Err("${guard.reason} refuses to write ${label} '${raw_path}' inside protected docs/ directory (${guard.docs_canon}).")
     }
+    .Ok(())
+}
+
+priv fn check_resolved_with_mode(
+    guard: ProtectedBuildsGuard,
+    label: str,
+    raw_path: str,
+    resolved: str,
+    protect_builds: bool,
+) -> std.Result<(), str> {
+    if protect_builds {
+        check_resolved_outside_builds(guard, label, raw_path, resolved)?
+    }
+    check_resolved_outside_data_docs(guard, label, raw_path, resolved)
+}
+
+priv fn check_resolved_scratch_outside_protected(
+    guard: ProtectedBuildsGuard,
+    label: str,
+    raw_path: str,
+    resolved: str,
+) -> std.Result<(), str> {
+    check_resolved_outside_builds(guard, label, raw_path, resolved)?
+    check_resolved_outside_data_docs(guard, label, raw_path, resolved)?
     let flavor = std.path.host_flavor()
     if std.path.normalize_in(flavor, resolved) == std.path.normalize_in(flavor, guard.repo_abs) {
         return .Err("${guard.reason} refuses to write ${label} '${raw_path}' at protected repo root (${guard.repo_abs}).")
@@ -230,19 +253,43 @@ priv fn check_scratch_from_base(
     }
 }
 
-priv fn check_builds_from_base(
+priv fn check_path_from_base_with_mode(
     guard: ProtectedBuildsGuard,
     label: str,
     raw_path: str,
     base_abs: str,
+    protect_builds: bool,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
     let resolved = canonicalize_from_base(base_abs, raw_path)?
-    check_resolved_outside_builds(guard, label, raw_path, resolved)?
+    check_resolved_with_mode(guard, label, raw_path, resolved, protect_builds)?
     match canonicalize_parent_and_leaf(base_abs, raw_path)? {
         .Some(parent_plus_leaf) => {
-            check_resolved_outside_builds(guard, label, raw_path, parent_plus_leaf)
+            check_resolved_with_mode(guard, label, raw_path, parent_plus_leaf, protect_builds)
         },
         .None => .Ok(()),
+    }
+}
+
+priv fn check_path_outside_protected(
+    guard: ProtectedBuildsGuard,
+    label: str,
+    raw_path: str,
+    protect_builds: bool,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    if raw_path.trim().is_empty() {
+        return .Ok(())
+    }
+    let flavor = std.path.host_flavor()
+    if std.path.is_abs_in(flavor, raw_path) {
+        check_path_from_base_with_mode(guard, label, raw_path, guard.cwd_abs, protect_builds)
+    } else {
+        // Resolve relative paths against both repo_root and cwd (when different)
+        // so neither repo-relative nor cwd-relative paths into protected dirs slip through.
+        check_path_from_base_with_mode(guard, label, raw_path, guard.repo_abs, protect_builds)?
+        if guard.cwd_abs != guard.repo_abs {
+            check_path_from_base_with_mode(guard, label, raw_path, guard.cwd_abs, protect_builds)?
+        }
+        .Ok(())
     }
 }
 
@@ -271,21 +318,15 @@ priv fn check_path_outside_builds(
     label: str,
     raw_path: str,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
-    if raw_path.trim().is_empty() {
-        return .Ok(())
-    }
-    let flavor = std.path.host_flavor()
-    if std.path.is_abs_in(flavor, raw_path) {
-        check_builds_from_base(guard, label, raw_path, guard.cwd_abs)
-    } else {
-        // Resolve relative paths against both repo_root and cwd (when different)
-        // so neither `builds/...` nor cwd-relative paths into `<repo_root>/builds` slip through.
-        check_builds_from_base(guard, label, raw_path, guard.repo_abs)?
-        if guard.cwd_abs != guard.repo_abs {
-            check_builds_from_base(guard, label, raw_path, guard.cwd_abs)?
-        }
-        .Ok(())
-    }
+    check_path_outside_protected(guard, label, raw_path, true)
+}
+
+priv fn check_path_outside_data_docs(
+    guard: ProtectedBuildsGuard,
+    label: str,
+    raw_path: str,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    check_path_outside_protected(guard, label, raw_path, false)
 }
 
 priv fn is_path_inside_builds(guard: ProtectedBuildsGuard, raw_path: str) -> std.Result<bool, str> needs { std.sys.Fs } {
@@ -295,40 +336,41 @@ priv fn is_path_inside_builds(guard: ProtectedBuildsGuard, raw_path: str) -> std
     }
 }
 
-priv fn check_out_dir_common_descendants_outside_builds(
+priv fn check_out_dir_common_descendants_with_mode(
     guard: ProtectedBuildsGuard,
     target_out_dir: str,
+    protect_builds: bool,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
     let flavor = std.path.host_flavor()
-    match check_path_outside_builds(guard, "--out-dir", target_out_dir) {
+    match check_path_outside_protected(guard, "--out-dir", target_out_dir, protect_builds) {
         .Ok(()) => {},
         .Err(msg) => return .Err(msg),
     }
     let stages_dir = std.path.join_in(flavor, target_out_dir, "stages")
-    match check_path_outside_builds(guard, "--out-dir/stages", stages_dir) {
+    match check_path_outside_protected(guard, "--out-dir/stages", stages_dir, protect_builds) {
         .Ok(()) => {},
         .Err(msg) => return .Err(msg),
     }
     let pob2_dir = std.path.join_in(flavor, target_out_dir, "pob2")
-    match check_path_outside_builds(guard, "--out-dir/pob2", pob2_dir) {
+    match check_path_outside_protected(guard, "--out-dir/pob2", pob2_dir, protect_builds) {
         .Ok(()) => {},
         .Err(msg) => return .Err(msg),
     }
     let manifest_path = std.path.join_in(flavor, target_out_dir, "manifest.json")
-    match check_path_outside_builds(guard, "--out-dir/manifest.json", manifest_path) {
+    match check_path_outside_protected(guard, "--out-dir/manifest.json", manifest_path, protect_builds) {
         .Ok(()) => {},
         .Err(msg) => return .Err(msg),
     }
-    match check_path_outside_builds(guard, "--out-dir/manifest.json.tmp", "${manifest_path}.tmp") {
+    match check_path_outside_protected(guard, "--out-dir/manifest.json.tmp", "${manifest_path}.tmp", protect_builds) {
         .Ok(()) => {},
         .Err(msg) => return .Err(msg),
     }
     let pob_links_path = std.path.join_in(flavor, pob2_dir, "pob_links.json")
-    match check_path_outside_builds(guard, "--out-dir/pob2/pob_links.json", pob_links_path) {
+    match check_path_outside_protected(guard, "--out-dir/pob2/pob_links.json", pob_links_path, protect_builds) {
         .Ok(()) => {},
         .Err(msg) => return .Err(msg),
     }
-    match check_path_outside_builds(guard, "--out-dir/pob2/pob_links.json.tmp", "${pob_links_path}.tmp") {
+    match check_path_outside_protected(guard, "--out-dir/pob2/pob_links.json.tmp", "${pob_links_path}.tmp", protect_builds) {
         .Ok(()) => {},
         .Err(msg) => return .Err(msg),
     }
@@ -339,7 +381,7 @@ priv fn check_out_dir_common_descendants_outside_builds(
     }
     for oe in out_entries {
         let oe_path = std.path.join_in(flavor, target_out_dir, oe.name)
-        match check_path_outside_builds(guard, "--out-dir/${oe.name}", oe_path) {
+        match check_path_outside_protected(guard, "--out-dir/${oe.name}", oe_path, protect_builds) {
             .Ok(()) => {},
             .Err(msg) => return .Err(msg),
         }
@@ -351,7 +393,7 @@ priv fn check_out_dir_common_descendants_outside_builds(
     }
     for pe in pob2_entries {
         let pe_path = std.path.join_in(flavor, pob2_dir, pe.name)
-        match check_path_outside_builds(guard, "--out-dir/pob2/${pe.name}", pe_path) {
+        match check_path_outside_protected(guard, "--out-dir/pob2/${pe.name}", pe_path, protect_builds) {
             .Ok(()) => {},
             .Err(msg) => return .Err(msg),
         }
@@ -363,10 +405,46 @@ priv fn check_out_dir_common_descendants_outside_builds(
     }
     for se in stage_entries {
         let se_path = std.path.join_in(flavor, stages_dir, se.name)
-        match check_path_outside_builds(guard, "--out-dir/stages/${se.name}", se_path) {
+        match check_path_outside_protected(guard, "--out-dir/stages/${se.name}", se_path, protect_builds) {
             .Ok(()) => {},
             .Err(msg) => return .Err(msg),
         }
+    }
+    .Ok(())
+}
+
+priv fn check_out_dir_common_descendants_outside_builds(
+    guard: ProtectedBuildsGuard,
+    target_out_dir: str,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    check_out_dir_common_descendants_with_mode(guard, target_out_dir, true)
+}
+
+priv fn check_spec_pob2_files_with_mode(
+    guard: ProtectedBuildsGuard,
+    spec: sebbuild.poe_types.BuildSpec,
+    target_out_dir: str,
+    protect_builds: bool,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    let flavor = std.path.host_flavor()
+    let pob2_dir = std.path.join_in(flavor, target_out_dir, "pob2")
+    let pob_xml_path = std.path.join_in(flavor, pob2_dir, "${spec.build_id}_1.0.xml")
+    match check_path_outside_protected(guard, "--out-dir/pob2/xml", pob_xml_path, protect_builds) {
+        .Ok(()) => {},
+        .Err(msg) => return .Err(msg),
+    }
+    match check_path_outside_protected(guard, "--out-dir/pob2/xml.tmp", "${pob_xml_path}.tmp", protect_builds) {
+        .Ok(()) => {},
+        .Err(msg) => return .Err(msg),
+    }
+    let pob_txt_path = std.path.join_in(flavor, pob2_dir, "${spec.build_id}_1.0.pob2.txt")
+    match check_path_outside_protected(guard, "--out-dir/pob2/txt", pob_txt_path, protect_builds) {
+        .Ok(()) => {},
+        .Err(msg) => return .Err(msg),
+    }
+    match check_path_outside_protected(guard, "--out-dir/pob2/txt.tmp", "${pob_txt_path}.tmp", protect_builds) {
+        .Ok(()) => {},
+        .Err(msg) => return .Err(msg),
     }
     .Ok(())
 }
@@ -376,27 +454,17 @@ priv fn check_spec_pob2_files_outside_builds(
     spec: sebbuild.poe_types.BuildSpec,
     target_out_dir: str,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
-    let flavor = std.path.host_flavor()
-    let pob2_dir = std.path.join_in(flavor, target_out_dir, "pob2")
-    let pob_xml_path = std.path.join_in(flavor, pob2_dir, "${spec.build_id}_1.0.xml")
-    match check_path_outside_builds(guard, "--out-dir/pob2/xml", pob_xml_path) {
-        .Ok(()) => {},
-        .Err(msg) => return .Err(msg),
-    }
-    match check_path_outside_builds(guard, "--out-dir/pob2/xml.tmp", "${pob_xml_path}.tmp") {
-        .Ok(()) => {},
-        .Err(msg) => return .Err(msg),
-    }
-    let pob_txt_path = std.path.join_in(flavor, pob2_dir, "${spec.build_id}_1.0.pob2.txt")
-    match check_path_outside_builds(guard, "--out-dir/pob2/txt", pob_txt_path) {
-        .Ok(()) => {},
-        .Err(msg) => return .Err(msg),
-    }
-    match check_path_outside_builds(guard, "--out-dir/pob2/txt.tmp", "${pob_txt_path}.tmp") {
-        .Ok(()) => {},
-        .Err(msg) => return .Err(msg),
-    }
-    .Ok(())
+    check_spec_pob2_files_with_mode(guard, spec, target_out_dir, true)
+}
+
+priv fn check_out_dir_descendants_with_mode(
+    guard: ProtectedBuildsGuard,
+    spec: sebbuild.poe_types.BuildSpec,
+    target_out_dir: str,
+    protect_builds: bool,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    check_out_dir_common_descendants_with_mode(guard, target_out_dir, protect_builds)?
+    check_spec_pob2_files_with_mode(guard, spec, target_out_dir, protect_builds)
 }
 
 priv fn check_out_dir_descendants_outside_builds(
@@ -404,8 +472,61 @@ priv fn check_out_dir_descendants_outside_builds(
     spec: sebbuild.poe_types.BuildSpec,
     target_out_dir: str,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
-    check_out_dir_common_descendants_outside_builds(guard, target_out_dir)?
-    check_spec_pob2_files_outside_builds(guard, spec, target_out_dir)
+    check_out_dir_descendants_with_mode(guard, spec, target_out_dir, true)
+}
+
+// Unconditionally protects `data/` and `docs/` across output directories, generated
+// descendants, and writable results paths — even on full-mode runs or when
+// `--force-overwrite-builds` is set.
+pub fn validate_output_paths_outside_data_docs(
+    repo_root: str,
+    targets: [str],
+    uargs: UnifiedArgs,
+    check_results_json: bool,
+    reason: str,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    let guard = make_protected_builds_guard(repo_root, reason)?
+    let multi = targets.len() > 1u64
+
+    match uargs.out_dir {
+        .Some(raw_out) => {
+            let t_out = raw_out.trim()
+            if !t_out.is_empty() {
+                check_path_outside_data_docs(guard, "--out-dir", t_out)?
+            }
+        },
+        .None => {},
+    }
+    if check_results_json {
+        match uargs.results_json {
+            .Some(raw_res) => {
+                let t_res = raw_res.trim()
+                if !t_res.is_empty() {
+                    check_path_outside_data_docs(guard, "--results-json", t_res)?
+                }
+            },
+            .None => {},
+        }
+    }
+    for i in 0u64..targets.len() {
+        let bid = targets[i]
+        match resolve_spec_strict(bid) {
+            .Some(spec) => {
+                let target_out_dir = resolve_target_out_dir(repo_root, spec, uargs.out_dir, multi)
+                check_out_dir_descendants_with_mode(guard, spec, target_out_dir, false)?
+                let out_res_path = std.path.join(target_out_dir, spec.pob_stem)
+                check_path_outside_data_docs(guard, "--out-dir/results_json", out_res_path)?
+                check_path_outside_data_docs(guard, "--out-dir/results_json.tmp", "${out_res_path}.tmp")?
+                if check_results_json {
+                    let target_res_path = resolve_target_results_path(spec, target_out_dir, uargs.results_json, multi)
+                    check_path_outside_data_docs(guard, "--results-json", target_res_path)?
+                    check_path_outside_data_docs(guard, "--results-json.tmp", "${target_res_path}.tmp")?
+                }
+            },
+            .None => {},
+        }
+    }
+    .Ok(())
 }
 
 pub fn validate_scratch_dir_outside_builds(
@@ -1461,7 +1582,24 @@ priv fn should_allow_upload_pre_audit(
 }
 
 priv fn loaded_snapshot_is_fast(loaded: sebbuild.poe_opt_io.LoadedResults) -> bool {
-    loaded.results.config.is_fast || sebbuild.poe_types.norm_key(loaded.config_mode) == "fast"
+    if loaded.results.config.is_fast || sebbuild.poe_types.norm_key(loaded.config_mode) == "fast" {
+        return true
+    }
+    for i in 0u64..loaded.stage_extras.len() {
+        let ex = loaded.stage_extras[i]
+        if sebbuild.poe_types.norm_key(ex.search_metadata.mode) == "fast" {
+            return true
+        }
+        match ex.optimality_audit {
+            .Some(oa) => {
+                if oa.fast_mode {
+                    return true
+                }
+            },
+            .None => {},
+        }
+    }
+    false
 }
 
 pub fn run_unified_export_only_ex(
@@ -1555,6 +1693,19 @@ priv fn run_unified_export_only_validated(
         }
     } else {
         false
+    }
+    if !uargs.fast {
+        match validate_output_paths_outside_data_docs(repo_root, targets.view_of(), uargs, !uargs.skip_pob_ehp, "--export-only") {
+            .Ok(()) => {},
+            .Err(msg) => {
+                stderr_buf.push_str("Error: ${msg}\n")
+                return CmdOutput {
+                    exit_code: 2u8,
+                    stdout: "",
+                    stderr: stderr_buf.to_str() ?? "",
+                }
+            },
+        }
     }
     if any_partial_req {
         match validate_effective_scratch_dir_outside_builds(repo_root, "partial --export-only") {
@@ -1774,6 +1925,28 @@ priv fn run_unified_export_only_validated(
                 std.path.join(out_dir, spec.pob_stem)
             } else {
                 res_path.clone()
+            }
+            match guard_opt {
+                .Some(g) => {
+                    match check_path_outside_data_docs(g, "--results-json", write_target) {
+                        .Ok(()) => {},
+                        .Err(msg) => {
+                            stderr_buf.push_str("Error: ${msg}\n")
+                            return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+                        },
+                    }
+                    match check_path_outside_data_docs(g, "--results-json.tmp", "${write_target}.tmp") {
+                        .Ok(()) => {},
+                        .Err(msg) => {
+                            stderr_buf.push_str("Error: ${msg}\n")
+                            return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+                        },
+                    }
+                },
+                .None => {
+                    stderr_buf.push_str("Error: failed to initialize protected path guard before writing '${write_target}'\n")
+                    return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+                },
             }
             match write_results_json_atomic_cli(write_target, loaded) {
                 .Ok(()) => {
@@ -2229,6 +2402,19 @@ pub fn run_unified_optimize_ex(
 
     if uargs.fast {
         match validate_fast_output_paths(repo_root, targets.view_of(), uargs) {
+            .Ok(()) => {},
+            .Err(msg) => {
+                let err_buf = std.bytes.Bytes.with_capacity(256u64)
+                err_buf.push_str("Error: ${msg}\n")
+                return CmdOutput {
+                    exit_code: 2u8,
+                    stdout: "",
+                    stderr: err_buf.to_str() ?? "",
+                }
+            },
+        }
+    } else {
+        match validate_output_paths_outside_data_docs(repo_root, targets.view_of(), uargs, true, "unified optimize") {
             .Ok(()) => {},
             .Err(msg) => {
                 let err_buf = std.bytes.Bytes.with_capacity(256u64)

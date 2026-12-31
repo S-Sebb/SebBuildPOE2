@@ -2060,3 +2060,300 @@ test "W18B-05 path guard rejects symlink inside builds/ or data/ pointing outsid
         assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", outside_sub) is .Ok(())
     }
 }
+
+fn make_stage_extra(mode: str, oa_fast_mode: Option<bool>, stage_name: str) -> sebbuild.poe_opt_io.StageExtraMeta {
+    let oa_opt: Option<sebbuild.poe_opt_io.StageOptimalityMeta> = match oa_fast_mode {
+        .Some(fm) => .Some(sebbuild.poe_opt_io.StageOptimalityMeta {
+            stage_name: stage_name.clone(),
+            baseline_score: 1.0,
+            checked_passive_1for1: 0i32,
+            checked_support_1swap: 0i32,
+            checked_support_2swap: 0i32,
+            checked_discrete: 0i32,
+            passive_audit_complete: false,
+            support_audit_complete: false,
+            discrete_audit_complete: false,
+            support_2swap_audit_complete: false,
+            locked_node_count: 0i32,
+            ws3_node_count: 0i32,
+            is_provably_local_optimum: false,
+            fast_mode: fm,
+        }),
+        .None => .None,
+    }
+    sebbuild.poe_opt_io.StageExtraMeta {
+        optimality_audit: oa_opt,
+        search_metadata: sebbuild.poe_opt_io.StageSearchMeta {
+            mode: mode.clone(),
+            seed: 20261226i64,
+            elapsed_s: 0.1,
+            selected_armour_archetype: "ev_es",
+            ws_point_cap: 120i32,
+            respec_from_prev: 0i32,
+        },
+        pob2_version: "",
+        violations: Vec.new<str>(),
+        flashy_score: 0.0,
+        flashy_effects: Vec.new<str>(),
+        pob_ehp_verified: .None,
+    }
+}
+
+test "W19B-05 loaded_snapshot_is_fast inspects per-stage optimality_audit.fast_mode and search_metadata.mode" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => {
+                assert false
+                return ()
+            },
+        }
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w19b05_fast_stage_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let base_dir = tmp.path()
+        let safe_out = std.path.join(base_dir, "safe_out")
+        std.sys.Fs.make_dir_all(safe_out)?
+
+        let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+        let full_extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        let oa_fast_extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        let meta_fast_extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        for si in 0u64..spec.stages.len() {
+            let st = spec.stages[si]
+            stages.push(make_minimal_stage(st.stage_num, st.name, spec.class_name))
+            full_extras.push(make_stage_extra("full", .Some(false), st.name))
+            let oa_fm = if si == 0u64 { true } else { false }
+            oa_fast_extras.push(make_stage_extra("full", .Some(oa_fm), st.name))
+            let md_mode = if si + 1u64 == spec.stages.len() { " FAST " } else { "full" }
+            meta_fast_extras.push(make_stage_extra(md_mode, .None, st.name))
+        }
+        let full_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+            build_id: spec.build_id.clone(),
+            display_name: spec.display_name.clone(),
+            class_name: spec.class_name.clone(),
+            tree_root: spec.tree_root,
+            config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+            stages: stages,
+        }
+        let loaded_full = sebbuild.poe_opt_io.LoadedResults {
+            results: full_res.clone(),
+            allowed_ascendancies: spec.allowed_ascendancies.clone(),
+            allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+            dual_wield_allowed: spec.dual_wield_allowed,
+            default_armour_archetypes: ["ev_es"],
+            locale: "en",
+            export_locale: "en",
+            results_path: "",
+            export_dir: safe_out.clone(),
+            build_dir: spec.build_dir.clone(),
+            config_mode: "full",
+            stage_specs: spec.stages.clone(),
+            stage_extras: full_extras,
+            pob_ehp_verification: .None,
+        }
+        assert !loaded_snapshot_is_fast(loaded_full)
+
+        // 1. Full top-level config, but stage 0 has optimality_audit.fast_mode = true
+        let loaded_oa_fast = loaded_full.clone()
+        loaded_oa_fast.stage_extras = oa_fast_extras
+        assert loaded_snapshot_is_fast(loaded_oa_fast)
+        let oa_json = std.path.join(base_dir, "oa_fast.json")
+        assert write_results_json_atomic_cli(oa_json, loaded_oa_fast) is .Ok(())
+        let oa_reloaded = sebbuild.poe_opt_io.load_results_file_raw(oa_json)?
+        assert loaded_snapshot_is_fast(oa_reloaded)
+
+        let r_oa_upload = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--export-only",
+            "--results-json", oa_json.clone(),
+            "--out-dir", safe_out.clone(),
+        ]).view_of())
+        assert r_oa_upload.exit_code == 2u8
+        assert r_oa_upload.stderr.contains("--no-upload")
+
+        let r_oa_builds = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--export-only",
+            "--results-json", oa_json,
+            "--out-dir", "builds/chayula_dagger_en",
+            "--no-upload", "--skip-pob-ehp", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_oa_builds.exit_code == 2u8
+        assert r_oa_builds.stderr.contains("protected builds/")
+
+        // 2. Full top-level config, but last stage has search_metadata.mode = " FAST "
+        let loaded_meta_fast = loaded_full.clone()
+        loaded_meta_fast.stage_extras = meta_fast_extras
+        assert loaded_snapshot_is_fast(loaded_meta_fast)
+
+        // 3. Deserialized snapshot with completely absent top-level `config_summary` and a fast stage
+        let missing_cfg_json = std.path.join(base_dir, "missing_cfg_fast.json")
+        let full_meta_fast_text = sebbuild.poe_opt_io.serialize_results_json(loaded_meta_fast)
+        assert full_meta_fast_text.contains("\"config_summary\"")
+        let raw_missing_cfg = std.text.replace(full_meta_fast_text, "\"config_summary\"", "\"removed_config_summary\"")
+        std.sys.Fs.write(missing_cfg_json, std.bytes.of_str(raw_missing_cfg))?
+        let missing_reloaded = sebbuild.poe_opt_io.load_results_file_raw(missing_cfg_json)?
+        assert !missing_reloaded.results.config.is_fast
+        assert loaded_snapshot_is_fast(missing_reloaded)
+
+        let r_mc_upload = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--export-only",
+            "--results-json", missing_cfg_json.clone(),
+            "--out-dir", safe_out,
+        ]).view_of())
+        assert r_mc_upload.exit_code == 2u8
+        assert r_mc_upload.stderr.contains("--no-upload")
+
+        let r_mc_builds = dispatch_cli(make_args([
+            "--repo-root", root,
+            "unified", "chayula_dagger", "--export-only",
+            "--results-json", missing_cfg_json,
+            "--out-dir", "builds/chayula_dagger_en",
+            "--no-upload", "--skip-pob-ehp", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_mc_builds.exit_code == 2u8
+        assert r_mc_builds.stderr.contains("protected builds/")
+    }
+}
+
+test "W19B-05 output, descendant, and writable results guards protect data/ and docs/ even with --force-overwrite-builds" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w19b05_protect_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.path.join(tmp.path(), "repo")
+        let outside = std.path.join(tmp.path(), "outside")
+        std.sys.Fs.make_dir_all(std.path.join(root, "builds/chayula_dagger_en"))?
+        std.sys.Fs.make_dir_all(std.path.join(root, "data"))?
+        std.sys.Fs.make_dir_all(std.path.join(root, "docs"))?
+        std.sys.Fs.make_dir_all(outside)?
+
+        let out_file = std.path.join(outside, "target.json")
+        std.sys.Fs.write(out_file, std.bytes.of_str("{}"))?
+        let out_sub = std.path.join(outside, "sub")
+        std.sys.Fs.make_dir_all(out_sub)?
+
+        // Symlinks residing INSIDE data/ and docs/ pointing outside (canonical-parent + leaf check)
+        let link_in_data = std.path.join(root, "data/out_link")
+        std.sys.Fs.symlink(out_sub, link_in_data)?
+        let file_link_in_docs = std.path.join(root, "docs/results_link.json")
+        std.sys.Fs.symlink(out_file, file_link_in_docs)?
+        let dangling_in_docs = std.path.join(root, "docs/dangling_link.json")
+        std.sys.Fs.symlink(std.path.join(outside, "missing.json"), dangling_in_docs)?
+
+        // Symlinks residing OUTSIDE pointing INTO data/ and docs/
+        let to_data_dir = std.path.join(outside, "to_data")
+        std.sys.Fs.symlink(std.path.join(root, "data"), to_data_dir)?
+        let to_docs_dir = std.path.join(outside, "to_docs")
+        std.sys.Fs.symlink(std.path.join(root, "docs"), to_docs_dir)?
+
+        let guard = match make_protected_builds_guard(root, "test") {
+            .Ok(g) => g,
+            .Err(_) => {
+                assert false
+                return ()
+            },
+        }
+
+        // Direct checks reject data/, docs/, trailing slashes, symlinks inside, and symlinks targeting them
+        assert check_path_outside_builds(guard, "--out-dir", "data") is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", "data/") is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", "docs/sub") is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", link_in_data) is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", "${link_in_data}/") is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", file_link_in_docs) is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", dangling_in_docs) is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", to_data_dir) is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", std.path.join(to_docs_dir, "guide.json")) is .Err(_)
+
+        assert check_path_outside_data_docs(guard, "--out-dir", "data/sub") is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", "docs") is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", link_in_data) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", file_link_in_docs) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", dangling_in_docs) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", to_data_dir) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", std.path.join(to_docs_dir, "guide.json")) is .Err(_)
+
+        // Lookalike prefixes and normal non-fast builds/ pass data/docs guard
+        assert check_path_outside_data_docs(guard, "--out-dir", "data_safe/out") is .Ok(())
+        assert check_path_outside_data_docs(guard, "--out-dir", "docs_safe/out") is .Ok(())
+        assert check_path_outside_data_docs(guard, "--out-dir", "builds/chayula_dagger_en") is .Ok(())
+        assert check_path_outside_builds(guard, "--out-dir", "data_safe/out") is .Ok(())
+        assert check_path_outside_builds(guard, "--out-dir", "docs_safe/out") is .Ok(())
+
+        // Descendant symlinks inside an otherwise safe --out-dir pointing into data/ or docs/
+        let desc_out_data = std.path.join(outside, "desc_data")
+        std.sys.Fs.make_dir_all(desc_out_data)?
+        std.sys.Fs.symlink(std.path.join(root, "data"), std.path.join(desc_out_data, "stages"))?
+        let ua_desc_data = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(desc_out_data),
+            force_overwrite_builds: true,
+        }
+        match validate_output_paths_outside_data_docs(root, ["chayula_dagger"], ua_desc_data, true, "unified optimize") {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected data/"),
+        }
+
+        let desc_out_docs = std.path.join(outside, "desc_docs")
+        std.sys.Fs.make_dir_all(std.path.join(desc_out_docs, "pob2"))?
+        std.sys.Fs.symlink(
+            std.path.join(root, "docs/pob_links.json"),
+            std.path.join(desc_out_docs, "pob2/pob_links.json"),
+        )?
+        let ua_desc_docs = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(desc_out_docs),
+            force_overwrite_builds: true,
+        }
+        match validate_output_paths_outside_data_docs(root, ["chayula_dagger"], ua_desc_docs, true, "unified optimize") {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected docs/"),
+        }
+
+        // End-to-end full-mode optimize refuses --out-dir data/... and --results-json docs/... even with --force-overwrite-builds
+        let real_root = auto_detect_repo_root()
+        let r_opt_data = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--out-dir", "data/should_fail",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_opt_data.exit_code == 2u8
+        assert r_opt_data.stderr.contains("protected data/")
+
+        let r_opt_docs_res = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--out-dir", out_sub.clone(),
+            "--results-json", "docs/should_fail.json",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_opt_docs_res.exit_code == 2u8
+        assert r_opt_docs_res.stderr.contains("protected docs/")
+
+        // End-to-end full-mode --export-only (writable --results-json, no --skip-pob-ehp) refuses data/ and docs/
+        let r_exp_data = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger", "--export-only",
+            "--out-dir", "data/should_fail",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_exp_data.exit_code == 2u8
+        assert r_exp_data.stderr.contains("protected data/")
+
+        let r_exp_docs_res = dispatch_cli(make_args([
+            "--repo-root", real_root,
+            "unified", "chayula_dagger", "--export-only",
+            "--out-dir", out_sub,
+            "--results-json", "docs/should_fail.json",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_exp_docs_res.exit_code == 2u8
+        assert r_exp_docs_res.stderr.contains("protected docs/")
+    }
+}
