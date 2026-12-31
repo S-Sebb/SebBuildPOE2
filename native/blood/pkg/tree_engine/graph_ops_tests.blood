@@ -1,0 +1,353 @@
+namespace sebbuild.tree_engine
+
+test "build_spanning_tree_csr respects weights, edge_penalty, jitter, and forbidden nodes" {
+    // Diamond + dead branch:
+    // 0 -- 1 -- 3
+    // 0 -- 2 -- 3
+    // 0 -- 4 (forbidden) -- 5 (unreachable when 4 is forbidden)
+    let adj_off = [0i32, 3i32, 5i32, 7i32, 9i32, 11i32, 12i32]
+    let adj_dst = [1i32, 2i32, 4i32, 0i32, 3i32, 0i32, 3i32, 1i32, 2i32, 0i32, 5i32, 4i32]
+    let nid_key = [10i32, 20i32, 15i32, 30i32, 40i32, 50i32]
+    let weights: [f64; 6] = [0.0, 1.0, 2.0, 1.0, 1.0, 1.0]
+    let forb: [u8; 6] = [0u8, 0u8, 0u8, 0u8, 1u8, 0u8]
+    let empty_f: [f64; 0] = []
+    let out_order = [0i32; 6]
+    let out_parent = [0i32; 6]
+
+    let cnt = build_spanning_tree_csr(
+        6i32, adj_off, adj_dst, nid_key, weights, forb, 0i32, 0.5, empty_f,
+        mut out_order, mut out_parent,
+    )
+    assert cnt == 4i32
+    assert out_order[0u64] == 0i32
+    assert out_parent[0u64] == -1i32
+    // Cheaper path to 3 is via 1 (1.5 + 1.5 = 3.0) rather than 2 (2.5 + 1.5 = 4.0).
+    assert out_parent[3u64] == 1i32
+    assert out_parent[4u64] == -1i32 && out_parent[5u64] == -1i32
+
+    // Equal weights tie-break by nid_key: node 2 (key=15) settles before node 1 (key=20)
+    // and therefore becomes parent of 3.
+    let eq_w: [f64; 6] = [0.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    let cnt_eq = build_spanning_tree_csr(
+        6i32, adj_off, adj_dst, nid_key, eq_w, forb, 0i32, 0.0, empty_f,
+        mut out_order, mut out_parent,
+    )
+    assert cnt_eq == 4i32
+    assert out_order[1u64] == 2i32
+    assert out_order[2u64] == 1i32
+    assert out_parent[3u64] == 2i32
+
+    // Jitter flips preference back to node 1.
+    let jit: [f64; 6] = [0.0, 0.0, 0.75, 0.0, 0.0, 0.0]
+    let cnt_jit = build_spanning_tree_csr(
+        6i32, adj_off, adj_dst, nid_key, eq_w, forb, 0i32, 0.0, jit,
+        mut out_order, mut out_parent,
+    )
+    assert cnt_jit == 4i32
+    assert out_parent[3u64] == 1i32
+}
+
+test "build_spanning_tree_csr handles zero-weight edges, cycles, and preserves preorder" {
+    // 4-cycle: 0 -- 1 -- 2 -- 3 -- 0
+    let adj_off = [0i32, 2i32, 4i32, 6i32, 8i32]
+    let adj_dst = [1i32, 3i32, 0i32, 2i32, 1i32, 3i32, 0i32, 2i32]
+    let nid_key = [0i32, 30i32, 10i32, 20i32]
+    let zero_w: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+    let empty_u8: [u8; 0] = []
+    let empty_f: [f64; 0] = []
+    let out_order = [0i32; 4]
+    let out_parent = [0i32; 4]
+
+    let cnt = build_spanning_tree_csr(
+        4i32, adj_off, adj_dst, nid_key, zero_w, empty_u8, 0i32, 0.0, empty_f,
+        mut out_order, mut out_parent,
+    )
+    assert cnt == 4i32
+    assert out_order[0u64] == 0i32 && out_parent[0u64] == -1i32
+    // Verify topological preorder: every parent appears strictly before its child.
+    let pos = [0i32; 4]
+    for i in 0u64..4u64 {
+        pos[out_order[i].to_u64()] = i.to_i32()
+    }
+    for u in 1u64..4u64 {
+        let p = out_parent[u]
+        assert p >= 0i32 && p < 4i32
+        assert pos[p.to_u64()] < pos[u]
+    }
+}
+
+test "build_spanning_tree_csr validates bad CSR and slice lengths" {
+    let out_order = [0i32; 3]
+    let out_parent = [0i32; 3]
+    let empty_i: [i32; 0] = []
+    let empty_f: [f64; 0] = []
+    let empty_u8: [u8; 0] = []
+    // Short adj_off
+    assert build_spanning_tree_csr(
+        3i32, [0i32], [1i32], empty_i, empty_f, empty_u8, 0i32, 0.0, empty_f,
+        mut out_order, mut out_parent,
+    ) == -1i32
+    // Negative weight/jitter clamps to 0.0 without error; out-of-range adj_dst returns -1.
+    assert build_spanning_tree_csr(
+        3i32, [0i32, 1i32, 1i32, 1i32], [5i32], empty_i, empty_f, empty_u8, 0i32, 0.0, empty_f,
+        mut out_order, mut out_parent,
+    ) == -1i32
+    // Short non-empty weights
+    assert build_spanning_tree_csr(
+        3i32, [0i32, 1i32, 1i32, 1i32], [1i32], empty_i, [1.0], empty_u8, 0i32, 0.0, empty_f,
+        mut out_order, mut out_parent,
+    ) == -1i32
+    // Short output buffer
+    let short_out = [0i32; 2]
+    assert build_spanning_tree_csr(
+        3i32, [0i32, 1i32, 1i32, 1i32], [1i32], empty_i, empty_f, empty_u8, 0i32, 0.0, empty_f,
+        mut short_out, mut out_parent,
+    ) == -1i32
+}
+
+test "is_attr_hygiene_clean_csr detects dead-end, zero-notable, redundant, and disconnected attrs" {
+    // 0(root) -- 1(attr) -- 2(small) -- 3(imp)
+    // 0 -- 4(attr) -- 3  (cycle through attr 1 and attr 4 -> both redundant!)
+    // 0 -- 5(attr, dead-end)
+    // 6(attr, disconnected) -- 7(small, disconnected) -- 8(imp, disconnected)
+    let adj_off = [0i32, 3i32, 5i32, 7i32, 9i32, 11i32, 12i32, 13i32, 15i32, 16i32]
+    let adj_dst = [
+        1i32, 4i32, 5i32,
+        0i32, 2i32,
+        1i32, 3i32,
+        2i32, 4i32,
+        0i32, 3i32,
+        0i32,
+        7i32,
+        6i32, 8i32,
+        7i32,
+    ]
+    let is_attr: [u8; 9] = [0u8, 1u8, 0u8, 0u8, 1u8, 1u8, 1u8, 0u8, 0u8]
+    let is_imp: [u8; 9] = [0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 1u8]
+
+    // No attributes allocated -> clean.
+    assert is_attr_hygiene_clean_csr(9i32, adj_off, adj_dst, is_attr, is_imp, [2i32, 3i32], 0i32) == 1i32
+    // Single attr bridge to notable: {1, 2, 3} -> clean.
+    assert is_attr_hygiene_clean_csr(9i32, adj_off, adj_dst, is_attr, is_imp, [1i32, 2i32, 3i32], 0i32) == 1i32
+    // Zero-notable subtree: {1, 2} (only small node behind attr 1) -> dirty.
+    assert is_attr_hygiene_clean_csr(9i32, adj_off, adj_dst, is_attr, is_imp, [1i32, 2i32], 0i32) == 0i32
+    // Dead-end attr: {1, 2, 3, 5} -> dirty.
+    assert is_attr_hygiene_clean_csr(9i32, adj_off, adj_dst, is_attr, is_imp, [1i32, 2i32, 3i32, 5i32], 0i32) == 0i32
+    // Cycle-redundant attrs: {1, 2, 3, 4} -> dirty.
+    assert is_attr_hygiene_clean_csr(9i32, adj_off, adj_dst, is_attr, is_imp, [1i32, 2i32, 3i32, 4i32], 0i32) == 0i32
+    // Disconnected component: {6, 7, 8} has deg(6)==1 -> dirty.
+    assert is_attr_hygiene_clean_csr(9i32, adj_off, adj_dst, is_attr, is_imp, [6i32, 7i32, 8i32], 0i32) == 0i32
+    // Invalid CSR -> -1.
+    assert is_attr_hygiene_clean_csr(9i32, [0i32], adj_dst, is_attr, is_imp, [1i32], 0i32) == -1i32
+}
+
+test "enumerate_legal_ws_branch_1for1_swaps enforces disjointness, sockets, WS3, unlocks, and bridge hygiene" {
+    // 0(root) -- 1(sh) -- 2(ws1, attr) -- 3(ws1, imp)
+    // 1(sh) -- 4(cand, attr) -- 3(ws1, imp)   [alternative attr bridge!]
+    // 1(sh) -- 5(cand, socket)
+    // 1(sh) -- 6(ws2, small)
+    // 1(sh) -- 7(ws3, small)
+    // 1(sh) -- 8(cand, small, requires 3)
+    // 3(ws1, imp) -- 9(cand, small)
+    let a_off = [0i32, 1i32, 8i32, 10i32, 13i32, 15i32, 16i32, 17i32, 18i32, 19i32, 20i32]
+    let a_dst = [
+        1i32,                                      // 0
+        0i32, 2i32, 4i32, 5i32, 6i32, 7i32, 8i32,  // 1
+        1i32, 3i32,                                // 2
+        2i32, 4i32, 9i32,                          // 3
+        1i32, 3i32,                                // 4
+        1i32,                                      // 5 (socket)
+        1i32,                                      // 6 (ws2)
+        1i32,                                      // 7 (ws3)
+        1i32,                                      // 8 (small, requires 3)
+        3i32,                                      // 9 (small)
+    ]
+    let is_sock: [u8; 10] = [0u8, 0u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8]
+    let is_attr: [u8; 10] = [0u8, 0u8, 1u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8]
+    let is_imp: [u8; 10] = [0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]
+    let sh = [1i32]
+    let ws1 = [2i32, 3i32]
+    let ws2 = [6i32]
+    let ws3 = [7i32]
+    let empty_i: [i32; 0] = []
+    let out_u = [0i32; 32]
+    let out_v = [0i32; 32]
+
+    // Unlock: node 8 requires node 3.
+    let cnt = enumerate_legal_ws_branch_1for1_swaps(
+        10i32, a_off, a_dst, is_sock, is_attr, is_imp,
+        sh, ws1, ws2, ws3, true, 1i32, 0i32, empty_i, empty_i,
+        [8i32], [0i32, 1i32], [3i32],
+        mut out_u, mut out_v,
+    )
+    // Legal WS1 swaps:
+    // - drop 2 (attr bridge), add 4 (reconnecting attr bridge to imp 3) -> LEGAL!
+    // - drop 3 (imp), add 8 or 9 -> ILLEGAL (leaves attr 2 dead-end or zero-notable)!
+    // - add 5 (socket), 6 (ws2), 7 (ws3) -> ALL ILLEGAL!
+    assert cnt == 1i32
+    assert out_u[0u64] == 2i32 && out_v[0u64] == 4i32
+
+    // Branch 2 (ws2 = {6}): dropping 6 allows adding 8 only? No, 3 is NOT in ws2/shared so unlock fails!
+    // Only node 4? Attr 4 has deg 1 -> dirty! Socket 5 -> blocked! Node 7 -> blocked by WS3!
+    // Wait: if has_ws3 == false, node 7 becomes legal!
+    let cnt_w2_ws3 = enumerate_legal_ws_branch_1for1_swaps(
+        10i32, a_off, a_dst, is_sock, is_attr, is_imp,
+        sh, ws1, ws2, ws3, true, 2i32, 0i32, empty_i, empty_i,
+        [8i32], [0i32, 1i32], [3i32],
+        mut out_u, mut out_v,
+    )
+    assert cnt_w2_ws3 == 0i32
+
+    let cnt_w2_no_ws3 = enumerate_legal_ws_branch_1for1_swaps(
+        10i32, a_off, a_dst, is_sock, is_attr, is_imp,
+        sh, ws1, ws2, ws3, false, 2i32, 0i32, empty_i, empty_i,
+        [8i32], [0i32, 1i32], [3i32],
+        mut out_u, mut out_v,
+    )
+    assert cnt_w2_no_ws3 == 1i32
+    assert out_u[0u64] == 6i32 && out_v[0u64] == 7i32
+    // Verify invalid branch_id returns -1.
+    assert enumerate_legal_ws_branch_1for1_swaps(
+        10i32, a_off, a_dst, is_sock, is_attr, is_imp,
+        sh, ws1, ws2, ws3, false, 3i32, 0i32, empty_i, empty_i,
+        empty_i, [0i32], empty_i,
+        mut out_u, mut out_v,
+    ) == -1i32
+}
+
+test "enumerate_legal_ws_branch_1for1_swaps honors required_nodes overriding forbidden_nodes" {
+    // Triangle: 0 -- 1(ws1) -- 2(cand) -- 0
+    let a_off = [0i32, 2i32, 4i32, 6i32]
+    let a_dst = [1i32, 2i32, 0i32, 2i32, 0i32, 1i32]
+    let zeros: [u8; 3] = [0u8, 0u8, 0u8]
+    let empty_i: [i32; 0] = []
+    let out_u = [0i32; 8]
+    let out_v = [0i32; 8]
+    // 2 is in both req_idx and forb_idx -> req_idx wins so (1, 2) is legal.
+    let cnt = enumerate_legal_ws_branch_1for1_swaps(
+        3i32, a_off, a_dst, zeros, zeros, zeros,
+        empty_i, [1i32], empty_i, empty_i, false, 1i32, 0i32,
+        [2i32], [2i32],
+        empty_i, [0i32], empty_i,
+        mut out_u, mut out_v,
+    )
+    assert cnt == 1i32
+    assert out_u[0u64] == 1i32 && out_v[0u64] == 2i32
+    // When 2 is only in forb_idx (not req_idx), (1, 2) is blocked.
+    let cnt_forb = enumerate_legal_ws_branch_1for1_swaps(
+        3i32, a_off, a_dst, zeros, zeros, zeros,
+        empty_i, [1i32], empty_i, empty_i, false, 1i32, 0i32,
+        empty_i, [2i32],
+        empty_i, [0i32], empty_i,
+        mut out_u, mut out_v,
+    )
+    assert cnt_forb == 0i32
+    // When 1 is required, dropping 1 is illegal.
+    let cnt_req = enumerate_legal_ws_branch_1for1_swaps(
+        3i32, a_off, a_dst, zeros, zeros, zeros,
+        empty_i, [1i32], empty_i, empty_i, false, 1i32, 0i32,
+        [1i32], empty_i,
+        empty_i, [0i32], empty_i,
+        mut out_u, mut out_v,
+    )
+    assert cnt_req == 0i32
+}
+
+test "enumerate_legal_ws_cross_swaps exchanges WS1 and WS2 nodes with connectivity, unlocks, and hygiene" {
+    // 0(root) -- 1(sh) -- 2(ws1, small) -- 3(ws2, small)
+    // 1(sh) -- 3(ws2, small)
+    // 1(sh) -- 4(ws1, attr) -- 5(ws1, imp)
+    // 1(sh) -- 6(ws2, attr) -- 5(ws1, imp)  [6 can swap with 4!]
+    // 1(sh) -- 7(ws2, small)
+    let a_off = [0i32, 1i32, 7i32, 9i32, 11i32, 13i32, 15i32, 17i32, 18i32]
+    let a_dst = [
+        1i32,                               // 0
+        0i32, 2i32, 3i32, 4i32, 6i32, 7i32, // 1
+        1i32, 3i32,                         // 2
+        1i32, 2i32,                         // 3
+        1i32, 5i32,                         // 4 (ws1 attr)
+        4i32, 6i32,                         // 5 (ws1 imp)
+        1i32, 5i32,                         // 6 (ws2 attr)
+        1i32,                               // 7 (ws2 small)
+    ]
+    let is_sock: [u8; 8] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]
+    let is_imp: [u8; 8] = [0u8, 0u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0u8]
+    let sh = [1i32]
+    let ws1 = [2i32, 4i32, 5i32]
+    let ws2 = [3i32, 6i32, 7i32]
+    let empty_i: [i32; 0] = []
+    let out_u = [0i32; 32]
+    let out_v = [0i32; 32]
+
+    // First verify with NO attributes: legal cross-swaps include (2, 3), (2, 7), etc.
+    let no_attr: [u8; 8] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]
+    let cnt_plain = enumerate_legal_ws_cross_swaps(
+        8i32, a_off, a_dst, is_sock, no_attr, is_imp,
+        sh, ws1, ws2, empty_i, false, 0i32, empty_i, empty_i,
+        empty_i, [0i32], empty_i,
+        mut out_u, mut out_v,
+    )
+    assert cnt_plain > 0i32
+    // Verify (4, 6) is present.
+    let found_46 = false
+    for k in 0u64..cnt_plain.to_u64() {
+        if out_u[k] == 4i32 && out_v[k] == 6i32 {
+            found_46 = true
+        }
+    }
+    assert found_46
+
+    // With attributes enabled: WS2 initially has attr 6 with deg 1 (dirty); wait — make WS2 clean by
+    // placing 6 only as a swap target: ws1 = {2, 4, 5}, ws2 = {3, 7} and test clean exchange:
+    // Better: 0 -- 1(sh) -- 2(ws1, small)
+    //               1(sh) -- 3(ws2, small)
+    //               1(sh) -- 4(ws1, attr) -- 5(ws1, imp)
+    //               1(sh) -- 6(ws2, attr) -- 7(ws2, imp)
+    let b_off = [0i32, 1i32, 6i32, 7i32, 8i32, 10i32, 12i32, 14i32, 16i32]
+    let b_dst = [
+        1i32,                         // 0
+        0i32, 2i32, 3i32, 4i32, 6i32, // 1
+        1i32,                         // 2 (ws1 small)
+        1i32,                         // 3 (ws2 small)
+        1i32, 5i32,                   // 4 (ws1 attr)
+        4i32, 7i32,                   // 5 (ws1 imp)
+        1i32, 7i32,                   // 6 (ws2 attr)
+        6i32, 5i32,                   // 7 (ws2 imp)
+    ]
+    let b_attr: [u8; 8] = [0u8, 0u8, 0u8, 0u8, 1u8, 0u8, 1u8, 0u8]
+    let b_imp: [u8; 8] = [0u8, 0u8, 0u8, 0u8, 0u8, 1u8, 0u8, 1u8]
+    let b_w1 = [2i32, 4i32, 5i32]
+    let b_w2 = [3i32, 6i32, 7i32]
+    let cnt_hyg = enumerate_legal_ws_cross_swaps(
+        8i32, b_off, b_dst, is_sock, b_attr, b_imp,
+        sh, b_w1, b_w2, empty_i, false, 0i32, empty_i, empty_i,
+        empty_i, [0i32], empty_i,
+        mut out_u, mut out_v,
+    )
+    // Legal cross-swaps:
+    // - (2, 3): leaves both clean -> LEGAL!
+    // - (5, 7): ws1 gets {2, 4, 7} (disconnected!) -> ILLEGAL!
+    // - (4, 6): ws1 gets {2, 6, 5} (disconnected!) -> ILLEGAL!
+    // All other pairs break connectivity or hygiene.
+    assert cnt_hyg == 1i32
+    assert out_u[0u64] == 2i32 && out_v[0u64] == 3i32
+
+    // With unlock rule (node 3 requires node 2): swapping (2, 3) moves 2 to ws2 (which gets 2) and
+    // moves 3 to ws1 (which loses 2!) -> ws1 violates unlock rule -> 0 legal swaps!
+    let cnt_unl = enumerate_legal_ws_cross_swaps(
+        8i32, b_off, b_dst, is_sock, b_attr, b_imp,
+        sh, b_w1, b_w2, empty_i, false, 0i32, empty_i, empty_i,
+        [3i32], [0i32, 1i32], [2i32],
+        mut out_u, mut out_v,
+    )
+    assert cnt_unl == 0i32
+
+    // With node 2 required: (2, 3) is blocked -> 0 legal swaps!
+    let cnt_req = enumerate_legal_ws_cross_swaps(
+        8i32, b_off, b_dst, is_sock, b_attr, b_imp,
+        sh, b_w1, b_w2, empty_i, false, 0i32, [2i32], empty_i,
+        empty_i, [0i32], empty_i,
+        mut out_u, mut out_v,
+    )
+    assert cnt_req == 0i32
+}

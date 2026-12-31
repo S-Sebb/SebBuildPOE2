@@ -1,0 +1,2710 @@
+namespace sebbuild.combat_sim
+
+test "monster leech resistance Lv82 matches 0.9316 exactly" {
+    assert std.f64.abs(monster_leech_resistance(82i32) - 0.9316) < 1e-12
+    assert std.f64.abs(monster_leech_resistance(1i32) - 0.0) < 1e-12
+    assert std.f64.abs(monster_leech_resistance(100i32) - 0.9861) < 1e-12
+}
+
+test "ledger instant leech split before Hale Heart and energy conservation" {
+    let cfg = LedgerConfigC {
+        pool_max: 2000.0,
+        regen_pool_max: 2000.0,
+        start_pool: 1000.0,
+        flat_regen_s: 40.0,
+        pct_regen_per_s: 2.0,
+        regen_rate_mult: 1.25,
+        recovery_rate_mult: 1.50,
+        has_regen_eff_mult: 0i32,
+        monster_level: 82i32,
+        regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0,
+        drain_s: 0.0,
+        flask_rate_s: 0.0,
+        leech_pct: 0.10,
+        leech_amount_mult: 1.0,
+        leech_rate_mult: 1.0,
+        instant_leech_frac: 0.20,
+        recoup_duration_s: 8.0,
+        vaal_pact: 0i32,
+        _pad: 0i32,
+    }
+    let evs = [
+        LedgerEventC { kind: LEDGER_EV_ON_HIT, has_leech_pct_override: 0i32, t: 0.0, a: 40000.0, b: 40000.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.5, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let rep = simulate_ledger_events(cfg, evs)
+    // Raw Lv82 leech = 40000 * 0.10 * 0.0684 = 273.6; instant 20% = 54.72 (NOT scaled by 1.50x)
+    assert std.f64.abs(rep.total_instant_leech - 54.72) < 1e-9
+    assert std.f64.abs(rep.energy_residual) < 1e-9
+    assert rep.oom_events == 0i32
+}
+
+test "ailment tracker handles freeze chill shock ignite and bleed cleanly" {
+    let cfg = AilmentConfigC {
+        ailment_threshold: 1000.0,
+        poise_threshold: 1000.0,
+        boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0,
+        freeze_dur_mult: 1.0,
+        chill_dur_mult: 1.0,
+        chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0,
+        shock_val: 0.20,
+        ignite_chance_mult: 1.0,
+        bleed_chance: 1.0,
+        bleed_mag_mult: 1.0,
+        bleed_dur_mult: 1.0,
+        bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0,
+        blind_chance_on_hit: 0.0,
+        blind_effect_mult: 1.0,
+        blind_dur: 4.0,
+        ignite_dur: 5.0,
+        shock_dur: 8.0,
+        t_start: 0.0,
+        t_end: 10.0,
+        bleed_aggravated: 0i32,
+        use_unbound: 1i32,
+        has_ice_bite2: 1i32,
+        ice_bite_source_skill_id: 7i32,
+        track_echoing: 1i32,
+        track_crit_8s: 1i32,
+    }
+    let f = FLAG_CAN_CHILL | FLAG_CAN_FREEZE | FLAG_CAN_SHOCK | FLAG_CAN_IGNITE | FLAG_CAN_BLEED | FLAG_CAN_UNBOUND_FURY | FLAG_IS_PLAYER | FLAG_IN_STEADY
+    let evs = [
+        AilmentEventC {
+            kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: f, source_skill_id: 7i32, t: 1.0,
+            total_dmg: 2000.0, cold_dmg: 1000.0, fire_dmg: 1000.0, light_dmg: 2000.0,
+            phys_pre_mit_dmg: 500.0, p_hit_crit: 0.5, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+        },
+    ]
+    let rep = simulate_ailment_events(cfg, evs)
+    assert rep.ss_freezes == 1i32
+    assert std.f64.abs(rep.freeze_uptime - 0.4) < 1e-9
+    assert std.f64.abs(rep.chill_uptime - 0.8) < 1e-9
+    assert std.f64.abs(rep.ice_bite_uptime - 0.9) < 1e-9
+    // Bleed applied at t=1.0 lasts 8.0s (until t=9.0), so at t_end=10.0 bleed_dps_end is 0.0 (and bleed == 8.0s).
+    assert std.f64.abs(rep.bleed - 8.0) < 1e-9
+    assert std.f64.abs(rep.bleed_dps_end) < 1e-9
+}
+
+@budget(max_heap_allocs: 0)
+priv fn run_defense_zero_alloc(inp: DefenseInputC) -> DefenseOutputC {
+    compute_defense_max_hits(inp)
+}
+
+test "defense max hits is zero heap alloc and handles CI + shift" {
+    let conv: [f64; 25] = [
+        0.0, 0.5, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+    ]
+    let inp = DefenseInputC {
+        effective_life: 2500.0,
+        energy_shield: 1500.0,
+        armour: 10000.0,
+        armour_applies_to_ele_pct: 20.0,
+        armour_defence_inc: 0.0,
+        max_dr: 0.90,
+        res: [0.0, 0.75, 0.75, 0.75, 0.0],
+        ele_pen_pct: 0.0,
+        enemy_overwhelm: 0.0,
+        avg_taken_mult: 0.5,
+        conv,
+        chaos_inoculation: 1i32,
+        _pad: 0i32,
+    }
+    let out = run_defense_zero_alloc(inp)
+    assert std.f64.is_infinite(out.chaos_max_hit)
+    assert std.f64.is_infinite(out.chaos_ehp)
+    assert out.phys_max_hit > 4000.0
+    assert out.fire_max_hit > out.phys_max_hit
+    assert std.f64.abs(out.phys_ehp - out.phys_max_hit * 2.0) < 1e-6
+}
+
+test "stateful ail session matches batch simulate_ailment_events" {
+    let cfg = AilmentConfigC {
+        ailment_threshold: 1000.0,
+        poise_threshold: 1000.0,
+        boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0,
+        freeze_dur_mult: 1.0,
+        chill_dur_mult: 1.0,
+        chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0,
+        shock_val: 0.20,
+        ignite_chance_mult: 1.0,
+        bleed_chance: 0.5,
+        bleed_mag_mult: 1.0,
+        bleed_dur_mult: 1.0,
+        bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0,
+        blind_chance_on_hit: 0.2,
+        blind_effect_mult: 1.0,
+        blind_dur: 4.0,
+        ignite_dur: 5.0,
+        shock_dur: 8.0,
+        t_start: 0.0,
+        t_end: 10.0,
+        bleed_aggravated: 0i32,
+        use_unbound: 1i32,
+        has_ice_bite2: 1i32,
+        ice_bite_source_skill_id: 1i32,
+        track_echoing: 1i32,
+        track_crit_8s: 1i32,
+    }
+    let f = FLAG_CAN_CHILL | FLAG_CAN_FREEZE | FLAG_CAN_SHOCK | FLAG_CAN_IGNITE | FLAG_CAN_BLEED | FLAG_CAN_BLIND | FLAG_IS_PLAYER
+    let ev = AilmentEventC {
+        kind: AIL_EV_HIT_GROUP, n_hits: 2i32, flags: f, source_skill_id: 1i32, t: 1.0,
+        total_dmg: 2500.0, cold_dmg: 1200.0, fire_dmg: 800.0, light_dmg: 1000.0,
+        phys_pre_mit_dmg: 600.0, p_hit_crit: 0.3, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }
+    let h = ail_session_new(cfg)
+    assert h != 0u64
+    let q_opt = ail_session_hit_group(h, ev, 1.0, 1.0)
+    assert q_opt is .Some(_)
+    let r_opt = ail_session_finish(h, 0.0, 10.0)
+    let dropped = ail_session_drop(h)
+    assert dropped
+    let r_batch = simulate_ailment_events(cfg, [ev])
+    if r_opt is .Some(r_sess) {
+        assert std.f64.abs(r_sess.freeze_uptime - r_batch.freeze_uptime) < 1e-12
+        assert std.f64.abs(r_sess.shock_uptime - r_batch.shock_uptime) < 1e-12
+        assert std.f64.abs(r_sess.ignite_uptime - r_batch.ignite_uptime) < 1e-12
+        assert std.f64.abs(r_sess.bleed - r_batch.bleed) < 1e-12
+        assert std.f64.abs(r_sess.vile_wounds - r_batch.vile_wounds) < 1e-12
+    } else {
+        assert false
+    }
+}
+
+test "combat session fuses ailments, ledgers, sac blood, ignite max and poison topk" {
+    let ail_cfg = AilmentConfigC {
+        ailment_threshold: 1000.0, poise_threshold: 1000.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.20, ignite_chance_mult: 1.0,
+        bleed_chance: 0.5, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0,
+        blind_dur: 4.0, ignite_dur: 5.0, shock_dur: 8.0, t_start: 0.0, t_end: 10.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32,
+        ice_bite_source_skill_id: -1i32, track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let m_cfg = LedgerConfigC {
+        pool_max: 1000.0, regen_pool_max: 1000.0, start_pool: 1000.0,
+        flat_regen_s: 50.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0, instant_leech_frac: 0.25,
+        recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let l_cfg = LedgerConfigC {
+        pool_max: 2000.0, regen_pool_max: 2000.0, start_pool: 2000.0,
+        flat_regen_s: 100.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.05, leech_amount_mult: 1.0, leech_rate_mult: 1.0, instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let sl_cfg = LedgerConfigC {
+        pool_max: 2000.0, regen_pool_max: 2000.0, start_pool: 2000.0,
+        flat_regen_s: 100.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.05, leech_amount_mult: 1.0, leech_rate_mult: 1.0, instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let cfg = CombatSessionConfigC {
+        ail_cfg, mana_cfg: m_cfg, life_cfg: l_cfg, self_life_cfg: sl_cfg,
+        dur_s: 10.0, base_life_flat_regen_s: 100.0, caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0, self_life_degen_s: 0.0, max_life: 2000.0,
+        same_life: 1i32, blood_magic: 0i32, has_life_drain: 1i32, has_sac_blood: 1i32, has_berserk: 1i32, _pad: 0i32,
+    }
+    let h = combat_session_new(cfg)
+    assert h != 0u64
+    let f = FLAG_CAN_CHILL | FLAG_CAN_FREEZE | FLAG_CAN_SHOCK | FLAG_CAN_IGNITE | FLAG_CAN_BLEED | FLAG_IS_PLAYER
+    let ail1 = CombatAilStepInC {
+        t: 1.0, do_ail_hit: 1i32, n_ail_hits: 1i32, ail_flags: f, ail_source_skill_id: 1i32,
+        ail_total_dmg: 2000.0, ail_cold_dmg: 0.0, ail_fire_dmg: 2000.0, ail_light_dmg: 0.0,
+        ail_phys_pre_mit_dmg: 0.0, ail_p_hit_crit: 0.0, ail_ign_dur_ov: 5.0, ail_fbm_scale: 1.0, ail_shm_scale: 1.0,
+        do_ignite: 1i32, do_poison: 1i32, ign_dur: 5.0, ign_coeff: 100.0,
+        poison_n_hits: 3i32, poison_max_stacks: 2i32, poison_dur: 4.0, poison_dps_1: 10.0,
+    }
+    let sus1 = CombatSustainStepInC {
+        t: 1.0, t_next: 2.0, rage: 20.0, base_kill_degen_s: 0.0,
+        mana_spend: 1200.0, life_spend: 160.0, waive_mana_shortfall: 1i32, n_hits: 1i32,
+        extra_self_life_spend: 0.0, mana_on_hit_flat: 0.0, life_on_hit_flat: 0.0,
+        mana_leech_total_hit: 0.0, mana_leech_elig: 0.0, mana_leech_pct: 0.0,
+        do_mana_leech: 0i32, do_life_leech: 0i32, life_leech_total_hit: 0.0, life_leech_elig: 0.0, life_leech_pct: 0.0,
+    }
+    let q_opt = combat_session_step_full(h, ail1, sus1)
+    assert q_opt is .Some(_)
+    if q_opt is .Some(q1) {
+        assert q1.has_active_poison == 1i32
+    }
+    let pushed = combat_session_push_ignite(h, 2.0, 4.0, 200.0)
+    assert pushed
+    let adv_ok = combat_session_advance(h, 10.0, 0.0, 0.0)
+    assert adv_ok
+    let fin_opt = combat_session_finish(h, 10.0)
+    assert combat_session_drop(h)
+    if fin_opt is .Some(fin) {
+        // Poison: 3 stacks of 10 DPS capped at 2 stacks for 4.0s = 80.0
+        assert std.f64.abs(fin.total_poison_dmg - 80.0) < 1e-9
+        // Waive mana shortfall: 1200 requested with 1000 cur -> spent 1000, oom_events == 0
+        assert fin.mana.oom_events == 0i32
+        assert std.f64.abs(fin.mana.total_spent - 1000.0) < 1e-9
+        assert std.f64.abs(fin.mana.energy_residual) < 1e-9
+        assert std.f64.abs(fin.life.energy_residual) < 1e-9
+        assert fin.total_ignite_dmg >= 400.0
+    } else {
+        assert false
+    }
+}
+
+test "timeline_driver runs multi-step boss burst with exact direct dmg and rage" {
+    let a_cfg = AilmentConfigC {
+        ailment_threshold: 5000.0, poise_threshold: 5000.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.2, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 5.0, shock_dur: 8.0, t_start: 0.0, t_end: 0.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let m_cfg = LedgerConfigC {
+        pool_max: 500.0, regen_pool_max: 500.0, start_pool: 500.0,
+        flat_regen_s: 50.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 0.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let l_cfg = LedgerConfigC {
+        pool_max: 2000.0, regen_pool_max: 2000.0, start_pool: 2000.0,
+        flat_regen_s: 20.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 0.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let cfg_s = CombatSessionConfigC {
+        ail_cfg: a_cfg, mana_cfg: m_cfg, life_cfg: l_cfg.clone(), self_life_cfg: l_cfg,
+        dur_s: 5.0, base_life_flat_regen_s: 20.0, caustic_mana_life_pct: 0.0, reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0, max_life: 2000.0, same_life: 1i32, blood_magic: 0i32,
+        has_life_drain: 1i32, has_sac_blood: 0i32, has_berserk: 0i32, _pad: 0i32,
+    }
+    let h = combat_session_new(cfg_s)
+    assert h != 0u64
+    let bcfg = TimelineBurstCfgC {
+        flags: BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE | BF_RAGE_LIN,
+        flags2: 0u64,
+        dur_s: 5.0, stop_t: 5.0, attack_time_s: 0.5,
+        base_pre_phys: 100.0, base_post_phys: 100.0, base_post_cold: 0.0, base_post_fire: 0.0,
+        base_post_light: 0.0, base_pre_chaos: 0.0, base_post_chaos: 0.0,
+        pf_slope_pre: 0.0, pf_slope_post: 0.0, crit_chance: 0.0, crit_mult: 1.0, hit_chance: 1.0,
+        base_taken: 1.0, phys_t_inc: 0.0, ab_c_inc: 0.0, ab_l_inc: 0.0,
+        eff_mon_armour: 0.0, pdr_delta: 0.0, echo_div: 1.0, em_pp: 1.0,
+        wither_hit_mult: 1.0, wither_dot_mult: 1.0, bz_eff: 1.0,
+        att_cap: 0.0, att_step_base: 0.0, presence_uptime: 0.0, breach_rate: 0.0, purple_buff_dur_s: 0.0,
+        sg_shock_val: 0.0, eff_shk_v: 0.0, burg_per_s: 0.0, burg_cap: 0.0, burg_reset_ch_s: 0.0,
+        stoic_per_s: 0.0, stoic_cap: 0.0, rf_rage_cost: 0.0, rf_free_chance: 0.0,
+        rec_crit_multi_pct: 0.0, base_cdb_mult: 1.0, dw_hits_per_swing: 1.0, boss_overlap_hits: 1.0,
+        sa_rat: 0.0, sa_shade_dur: 0.0, shade_exp_hit_dmg: 0.0, monster_base_life: 10000.0,
+        monster_light_res: 0.0, pack_hp: 10000.0, clear_cov_base: 1.0, clear_cov_poisoned: 1.0,
+        boss_max_hp: 1000000.0, mana_cost: 10.0, life_cost: 0.0, es_cost: 0.0, max_es: 0.0,
+        max_life: 2000.0, max_rage: 30.0, rg_step: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+        base_kill_degen_s: 0.0, moh_flat_per_hit: 0.0, loh_flat_per_hit: 0.0, eff_ll_pct: 0.0, eff_ml_pct: 0.0,
+        self_phys_mana_scale: 0.0, self_cb_scale: 0.0, lok_amt: 0.0, mok_amt: 0.0, ci_es_regen_s: 0.0,
+        ign_dur_ov: 5.0, ign_dur_step: 5.0, ign_fast_m: 1.0, eff_ign_mag: 1.0, more_ailment_mag: 1.0,
+        poison_ch: 0.0, poison_res_mult: 1.0, poison_mult_const: 1.0, poison_dur_base: 4.0,
+        poison_faster_per_rage: 0.0, more_freeze_buildup: 1.0, shock_chance_mult: 1.0,
+        bleed_faster_mult: 1.0, open_wound_bl_add: 0.0, wc_blood_dps: 0.0, blood_ground_until: 0.0,
+        hoch_dph: 0.0, saa_glory_per_shock: 0.0, wb_glory_req: 100.0, db_glory_req: 100.0,
+        drb_glory_req: 100.0, monster_power: 0.0, meg_gain_scale: 0.0, meg_req: 100.0,
+        zerphi_gain_scale: 0.0, zerphi_req: 100.0, glory_gain_amt: 0.0,
+        max_steps: 20i32, ail_flags: 0i32, ail_ib_sid: 0i32, sa_shade_limit: 0i32,
+        poison_max_stacks: 1i32, base_n_hits: 1i32,
+        ht_bolt_count: 0i32, _pad_ht: 0i32, ht_total_dmg: 0.0, ht_light_dmg: 0.0, archon_cw_hit_dmg: 0.0,
+        max_darkness: 0.0, darkness_regen_s: 0.0, ecl_dur_s: 0.0, ecl_grace_s: 0.0, ecl_base_drain_s: 0.0,
+        dw_combo_len: 0i32, dw_combo_hits: [0i32; 4], _pad_ext: 0i32,
+        hc_base_factor: 0.0, hc_purple_slope: 0.0, hb_rp_v: 0.0, hb_crit_avg: 1.0,
+        hb_armour: 0.0, hb_bleed_frac: 0.0, hb_aof_fire_crit_m: 0.0, hb_aof_base_fm: 0.0,
+        hi_total_dmg: 0.0, hi_cold_dmg: 0.0, hoa_ok_frac: 0.0, hoa_fire_res_m: 1.0,
+        mrem_kill_globe: 0.0, saa_until: -1.0, saa_bolt_dmg: 0.0, sb_until: -1.0,
+        sb_tick_dmg: 0.0, intimidate_sw_dmg: 0.0, smark_target_until: -1.0,
+        ab_flat_per_ail_hit: 0.0, ab_chaos_pct: 0.0, ab_frz_pct: 0.0, ab_elec_pct: 0.0,
+        ab_mon_poise: 1.0, ab_mult: 1.0, monster_armour: 0.0,
+        rage_bucket_div: 0i32, init_rage_bucket: 0i32,
+        grasp_exp_mult: 0.0,
+    }
+    let bst = TimelineBurstStateC {
+        t: 0.0, boss_spawn_t: 0.0, boss_dmg_acc: 0.0, last_pack_kill_t: 0.0,
+        mob_hp: 10000.0, mob_bl: 0.0, mob_decay: 0.0, total_direct_dmg: 0.0, total_bleed_dmg: 0.0,
+        boss_decay: 0.0, rage: 0.0, max_rage_reached: 0.0, last_rage_t: -10.0, last_glory_t: -10.0,
+        last_crit_t: -10.0, last_proj_hit_t: -10.0, last_melee_hit_t: -10.0, stoicism_t: 0.0,
+        continuous_channel_s: 0.0, active_shock_val: 0.0, meta_energy: 0.0, coc_energy: 0.0, coea_energy: 0.0, glory_saa: 0.0,
+        glory_wb: 0.0, glory_db: 0.0, glory_drb: 0.0, glory_sb: 0.0, glory_archon: 0.0,
+        glory_meg: 0.0, glory_zerphi: 0.0, es_cost_total: 0.0, es_self_dmg_total: 0.0, es_pool_rem: 0.0,
+        wither_mult_area: 0.0, eff_purple_area: 0.0, att_m_area: 0.0, archon_active_s: 0.0,
+        wb_active_s: 0.0, banner_on_s: 0.0, fmark_active_s: 0.0, frenzy_uptime_s: 0.0, breach_area: 0.0,
+        step_enemy_taken_mult: 1.0, step_pre_chaos: 0.0, step_pf_val: 0.0, step_att_m: 1.0, step_eff_purple: 0.0,
+        steps_run: 0i32, stop_reason: 0i32, sa_combo_idx: 0i32, shades_len: 0i32,
+        saa_prev_shock_cnt: 0i32, last_sh_len_mag: 0i32, dw_steps: 0i32, combo: 0i32,
+        frenzy: 0i32, es_cost_failed: 0i32,
+        hot_bolts: 0i32, hot_activated: 0i32, n_archon_torns: 0i32, _pad_st: 0i32,
+        total_herald_dmg: 0.0,
+        archon_torn_exp: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        darkness_cur: 0.0, eclipse_t: 0.0, glory_eclipse: 0.0, am_marked_until: -1.0,
+        dw_combo_idx: 0i32, eclipse_active: 0i32,
+        saa_bolt_next_t: -1.0, next_sb_tick_t: 1e9, smark_crit_acc: 0.0, armour_break_acc: 0.0,
+        intimidate_sw_left: 0i32, activated_mask: 0u32, event_flags: 0u32, _pad_st2: 0i32,
+    }
+    let shades: [f64; 16] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let q_opt = combat_session_run_burst(h, bcfg, mut bst, mut shades)
+    assert q_opt is .Some(_)
+    assert bst.steps_run == 10i32
+    assert bst.stop_reason == STOP_DONE
+    assert std.f64.abs(bst.total_direct_dmg - 1000.0) < 1e-9
+    assert std.f64.abs(bst.t - 5.0) < 1e-9
+    assert combat_session_drop(h)
+}
+
+test "timeline_driver Rageforged spends before rage_k and Shadow Assault dashes only on finals" {
+    let a_cfg = AilmentConfigC {
+        ailment_threshold: 5000.0, poise_threshold: 5000.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.2, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 5.0, shock_dur: 8.0, t_start: 0.0, t_end: 0.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let m_cfg = LedgerConfigC {
+        pool_max: 500.0, regen_pool_max: 500.0, start_pool: 500.0,
+        flat_regen_s: 50.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 0.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let l_cfg = LedgerConfigC {
+        pool_max: 2000.0, regen_pool_max: 2000.0, start_pool: 2000.0,
+        flat_regen_s: 20.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 0.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let cfg_rf = CombatSessionConfigC {
+        ail_cfg: a_cfg.clone(), mana_cfg: m_cfg.clone(), life_cfg: l_cfg.clone(), self_life_cfg: l_cfg.clone(),
+        dur_s: 5.0, base_life_flat_regen_s: 20.0, caustic_mana_life_pct: 0.0, reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0, max_life: 2000.0, same_life: 1i32, blood_magic: 0i32,
+        has_life_drain: 1i32, has_sac_blood: 0i32, has_berserk: 0i32, _pad: 0i32,
+    }
+    let h_rf = combat_session_new(cfg_rf)
+    assert h_rf != 0u64
+    let bcfg_rf = TimelineBurstCfgC {
+        flags: BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE | BF_RAGE_LIN | BF_HAS_RF,
+        flags2: 0u64,
+        dur_s: 5.0, stop_t: 5.0, attack_time_s: 0.5,
+        base_pre_phys: 100.0, base_post_phys: 100.0, base_post_cold: 0.0, base_post_fire: 0.0,
+        base_post_light: 0.0, base_pre_chaos: 0.0, base_post_chaos: 0.0,
+        pf_slope_pre: 0.0, pf_slope_post: 0.0, crit_chance: 0.0, crit_mult: 1.0, hit_chance: 1.0,
+        base_taken: 1.0, phys_t_inc: 0.0, ab_c_inc: 0.0, ab_l_inc: 0.0,
+        eff_mon_armour: 0.0, pdr_delta: 0.0, echo_div: 1.0, em_pp: 1.0,
+        wither_hit_mult: 1.0, wither_dot_mult: 1.0, bz_eff: 1.0,
+        att_cap: 0.0, att_step_base: 0.0, presence_uptime: 0.0, breach_rate: 0.0, purple_buff_dur_s: 0.0,
+        sg_shock_val: 0.0, eff_shk_v: 0.0, burg_per_s: 0.0, burg_cap: 0.0, burg_reset_ch_s: 0.0,
+        stoic_per_s: 0.0, stoic_cap: 0.0, rf_rage_cost: 7.0, rf_free_chance: 0.0,
+        rec_crit_multi_pct: 0.0, base_cdb_mult: 1.0, dw_hits_per_swing: 1.0, boss_overlap_hits: 1.0,
+        sa_rat: 0.0, sa_shade_dur: 0.0, shade_exp_hit_dmg: 0.0, monster_base_life: 10000.0,
+        monster_light_res: 0.0, pack_hp: 10000.0, clear_cov_base: 1.0, clear_cov_poisoned: 1.0,
+        boss_max_hp: 1000000.0, mana_cost: 0.0, life_cost: 0.0, es_cost: 0.0, max_es: 0.0,
+        max_life: 2000.0, max_rage: 30.0, rg_step: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+        base_kill_degen_s: 0.0, moh_flat_per_hit: 0.0, loh_flat_per_hit: 0.0, eff_ll_pct: 0.0, eff_ml_pct: 0.0,
+        self_phys_mana_scale: 0.0, self_cb_scale: 0.0, lok_amt: 0.0, mok_amt: 0.0, ci_es_regen_s: 0.0,
+        ign_dur_ov: 5.0, ign_dur_step: 5.0, ign_fast_m: 1.0, eff_ign_mag: 1.0, more_ailment_mag: 1.0,
+        poison_ch: 0.0, poison_res_mult: 1.0, poison_mult_const: 1.0, poison_dur_base: 4.0,
+        poison_faster_per_rage: 0.0, more_freeze_buildup: 1.0, shock_chance_mult: 1.0,
+        bleed_faster_mult: 1.0, open_wound_bl_add: 0.0, wc_blood_dps: 0.0, blood_ground_until: 0.0,
+        hoch_dph: 0.0, saa_glory_per_shock: 0.0, wb_glory_req: 100.0, db_glory_req: 100.0,
+        drb_glory_req: 100.0, monster_power: 0.0, meg_gain_scale: 0.0, meg_req: 100.0,
+        zerphi_gain_scale: 0.0, zerphi_req: 100.0, glory_gain_amt: 0.0,
+        max_steps: 1i32, ail_flags: 0i32, ail_ib_sid: 0i32, sa_shade_limit: 0i32,
+        poison_max_stacks: 1i32, base_n_hits: 1i32,
+        ht_bolt_count: 0i32, _pad_ht: 0i32, ht_total_dmg: 0.0, ht_light_dmg: 0.0, archon_cw_hit_dmg: 0.0,
+        max_darkness: 0.0, darkness_regen_s: 0.0, ecl_dur_s: 0.0, ecl_grace_s: 0.0, ecl_base_drain_s: 0.0,
+        dw_combo_len: 0i32, dw_combo_hits: [0i32; 4], _pad_ext: 0i32,
+        hc_base_factor: 0.0, hc_purple_slope: 0.0, hb_rp_v: 0.0, hb_crit_avg: 1.0,
+        hb_armour: 0.0, hb_bleed_frac: 0.0, hb_aof_fire_crit_m: 0.0, hb_aof_base_fm: 0.0,
+        hi_total_dmg: 0.0, hi_cold_dmg: 0.0, hoa_ok_frac: 0.0, hoa_fire_res_m: 1.0,
+        mrem_kill_globe: 0.0, saa_until: -1.0, saa_bolt_dmg: 0.0, sb_until: -1.0,
+        sb_tick_dmg: 0.0, intimidate_sw_dmg: 0.0, smark_target_until: -1.0,
+        ab_flat_per_ail_hit: 0.0, ab_chaos_pct: 0.0, ab_frz_pct: 0.0, ab_elec_pct: 0.0,
+        ab_mon_poise: 1.0, ab_mult: 1.0, monster_armour: 0.0,
+        rage_bucket_div: 0i32, init_rage_bucket: 0i32,
+        grasp_exp_mult: 0.0,
+    }
+    let bst_rf = TimelineBurstStateC {
+        t: 0.0, boss_spawn_t: 0.0, boss_dmg_acc: 0.0, last_pack_kill_t: 0.0,
+        mob_hp: 10000.0, mob_bl: 0.0, mob_decay: 0.0, total_direct_dmg: 0.0, total_bleed_dmg: 0.0,
+        boss_decay: 0.0, rage: 30.0, max_rage_reached: 30.0, last_rage_t: 0.0, last_glory_t: -10.0,
+        last_crit_t: -10.0, last_proj_hit_t: -10.0, last_melee_hit_t: -10.0, stoicism_t: 0.0,
+        continuous_channel_s: 0.0, active_shock_val: 0.0, meta_energy: 0.0, coc_energy: 0.0, coea_energy: 0.0, glory_saa: 0.0,
+        glory_wb: 0.0, glory_db: 0.0, glory_drb: 0.0, glory_sb: 0.0, glory_archon: 0.0,
+        glory_meg: 0.0, glory_zerphi: 0.0, es_cost_total: 0.0, es_self_dmg_total: 0.0, es_pool_rem: 0.0,
+        wither_mult_area: 0.0, eff_purple_area: 0.0, att_m_area: 0.0, archon_active_s: 0.0,
+        wb_active_s: 0.0, banner_on_s: 0.0, fmark_active_s: 0.0, frenzy_uptime_s: 0.0, breach_area: 0.0,
+        step_enemy_taken_mult: 1.0, step_pre_chaos: 0.0, step_pf_val: 0.0, step_att_m: 1.0, step_eff_purple: 0.0,
+        steps_run: 0i32, stop_reason: 0i32, sa_combo_idx: 0i32, shades_len: 0i32,
+        saa_prev_shock_cnt: 0i32, last_sh_len_mag: 0i32, dw_steps: 0i32, combo: 0i32,
+        frenzy: 0i32, es_cost_failed: 0i32,
+        hot_bolts: 0i32, hot_activated: 0i32, n_archon_torns: 0i32, _pad_st: 0i32,
+        total_herald_dmg: 0.0,
+        archon_torn_exp: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        darkness_cur: 0.0, eclipse_t: 0.0, glory_eclipse: 0.0, am_marked_until: -1.0,
+        dw_combo_idx: 0i32, eclipse_active: 0i32,
+        saa_bolt_next_t: -1.0, next_sb_tick_t: 1e9, smark_crit_acc: 0.0, armour_break_acc: 0.0,
+        intimidate_sw_left: 0i32, activated_mask: 0u32, event_flags: 0u32, _pad_st2: 0i32,
+    }
+    let shades_rf: [f64; 16] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let q_rf = combat_session_run_burst(h_rf, bcfg_rf, mut bst_rf, mut shades_rf)
+    assert q_rf is .Some(_)
+    assert bst_rf.steps_run == 1i32
+    assert std.f64.abs(bst_rf.rage - 23.0) < 1e-9
+    assert std.f64.abs(bst_rf.total_direct_dmg - 123.0) < 1e-9
+    assert combat_session_drop(h_rf)
+
+    let cfg_sa = CombatSessionConfigC {
+        ail_cfg: a_cfg, mana_cfg: m_cfg, life_cfg: l_cfg.clone(), self_life_cfg: l_cfg,
+        dur_s: 5.0, base_life_flat_regen_s: 20.0, caustic_mana_life_pct: 0.0, reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0, max_life: 2000.0, same_life: 1i32, blood_magic: 0i32,
+        has_life_drain: 1i32, has_sac_blood: 0i32, has_berserk: 0i32, _pad: 0i32,
+    }
+    let h_sa = combat_session_new(cfg_sa)
+    assert h_sa != 0u64
+    let bcfg_sa = TimelineBurstCfgC {
+        flags: BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE | BF_SA_COMBO | BF_DOUBLE_FINAL,
+        flags2: 0u64,
+        dur_s: 5.0, stop_t: 5.0, attack_time_s: 0.5,
+        base_pre_phys: 0.0, base_post_phys: 0.0, base_post_cold: 0.0, base_post_fire: 0.0,
+        base_post_light: 0.0, base_pre_chaos: 100.0, base_post_chaos: 100.0,
+        pf_slope_pre: 0.0, pf_slope_post: 0.0, crit_chance: 0.0, crit_mult: 1.0, hit_chance: 1.0,
+        base_taken: 1.0, phys_t_inc: 0.0, ab_c_inc: 0.0, ab_l_inc: 0.0,
+        eff_mon_armour: 0.0, pdr_delta: 0.0, echo_div: 1.0, em_pp: 1.0,
+        wither_hit_mult: 1.0, wither_dot_mult: 1.0, bz_eff: 1.0,
+        att_cap: 0.0, att_step_base: 0.0, presence_uptime: 0.0, breach_rate: 0.0, purple_buff_dur_s: 0.0,
+        sg_shock_val: 0.0, eff_shk_v: 0.0, burg_per_s: 0.0, burg_cap: 0.0, burg_reset_ch_s: 0.0,
+        stoic_per_s: 0.0, stoic_cap: 0.0, rf_rage_cost: 0.0, rf_free_chance: 0.0,
+        rec_crit_multi_pct: 0.0, base_cdb_mult: 1.0, dw_hits_per_swing: 1.0, boss_overlap_hits: 1.0,
+        sa_rat: 2.0, sa_shade_dur: 6.0, shade_exp_hit_dmg: 0.0, monster_base_life: 10000.0,
+        monster_light_res: 0.0, pack_hp: 10000.0, clear_cov_base: 1.0, clear_cov_poisoned: 1.0,
+        boss_max_hp: 1000000.0, mana_cost: 0.0, life_cost: 0.0, es_cost: 0.0, max_es: 0.0,
+        max_life: 2000.0, max_rage: 30.0, rg_step: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+        base_kill_degen_s: 0.0, moh_flat_per_hit: 0.0, loh_flat_per_hit: 0.0, eff_ll_pct: 0.0, eff_ml_pct: 0.0,
+        self_phys_mana_scale: 0.0, self_cb_scale: 0.0, lok_amt: 0.0, mok_amt: 0.0, ci_es_regen_s: 0.0,
+        ign_dur_ov: 5.0, ign_dur_step: 5.0, ign_fast_m: 1.0, eff_ign_mag: 1.0, more_ailment_mag: 1.0,
+        poison_ch: 0.0, poison_res_mult: 1.0, poison_mult_const: 1.0, poison_dur_base: 4.0,
+        poison_faster_per_rage: 0.0, more_freeze_buildup: 1.0, shock_chance_mult: 1.0,
+        bleed_faster_mult: 1.0, open_wound_bl_add: 0.0, wc_blood_dps: 0.0, blood_ground_until: 0.0,
+        hoch_dph: 0.0, saa_glory_per_shock: 0.0, wb_glory_req: 100.0, db_glory_req: 100.0,
+        drb_glory_req: 100.0, monster_power: 0.0, meg_gain_scale: 0.0, meg_req: 100.0,
+        zerphi_gain_scale: 0.0, zerphi_req: 100.0, glory_gain_amt: 0.0,
+        max_steps: 4i32, ail_flags: 0i32, ail_ib_sid: 0i32, sa_shade_limit: 5i32,
+        poison_max_stacks: 1i32, base_n_hits: 1i32,
+        ht_bolt_count: 0i32, _pad_ht: 0i32, ht_total_dmg: 0.0, ht_light_dmg: 0.0, archon_cw_hit_dmg: 0.0,
+        max_darkness: 0.0, darkness_regen_s: 0.0, ecl_dur_s: 0.0, ecl_grace_s: 0.0, ecl_base_drain_s: 0.0,
+        dw_combo_len: 0i32, dw_combo_hits: [0i32; 4], _pad_ext: 0i32,
+        hc_base_factor: 0.0, hc_purple_slope: 0.0, hb_rp_v: 0.0, hb_crit_avg: 1.0,
+        hb_armour: 0.0, hb_bleed_frac: 0.0, hb_aof_fire_crit_m: 0.0, hb_aof_base_fm: 0.0,
+        hi_total_dmg: 0.0, hi_cold_dmg: 0.0, hoa_ok_frac: 0.0, hoa_fire_res_m: 1.0,
+        mrem_kill_globe: 0.0, saa_until: -1.0, saa_bolt_dmg: 0.0, sb_until: -1.0,
+        sb_tick_dmg: 0.0, intimidate_sw_dmg: 0.0, smark_target_until: -1.0,
+        ab_flat_per_ail_hit: 0.0, ab_chaos_pct: 0.0, ab_frz_pct: 0.0, ab_elec_pct: 0.0,
+        ab_mon_poise: 1.0, ab_mult: 1.0, monster_armour: 0.0,
+        rage_bucket_div: 0i32, init_rage_bucket: 0i32,
+        grasp_exp_mult: 0.0,
+    }
+    let bst_sa = TimelineBurstStateC {
+        t: 0.0, boss_spawn_t: 0.0, boss_dmg_acc: 0.0, last_pack_kill_t: 0.0,
+        mob_hp: 10000.0, mob_bl: 0.0, mob_decay: 0.0, total_direct_dmg: 0.0, total_bleed_dmg: 0.0,
+        boss_decay: 0.0, rage: 0.0, max_rage_reached: 0.0, last_rage_t: -10.0, last_glory_t: -10.0,
+        last_crit_t: -10.0, last_proj_hit_t: -10.0, last_melee_hit_t: -10.0, stoicism_t: 0.0,
+        continuous_channel_s: 0.0, active_shock_val: 0.0, meta_energy: 0.0, coc_energy: 0.0, coea_energy: 0.0, glory_saa: 0.0,
+        glory_wb: 0.0, glory_db: 0.0, glory_drb: 0.0, glory_sb: 0.0, glory_archon: 0.0,
+        glory_meg: 0.0, glory_zerphi: 0.0, es_cost_total: 0.0, es_self_dmg_total: 0.0, es_pool_rem: 0.0,
+        wither_mult_area: 0.0, eff_purple_area: 0.0, att_m_area: 0.0, archon_active_s: 0.0,
+        wb_active_s: 0.0, banner_on_s: 0.0, fmark_active_s: 0.0, frenzy_uptime_s: 0.0, breach_area: 0.0,
+        step_enemy_taken_mult: 1.0, step_pre_chaos: 0.0, step_pf_val: 0.0, step_att_m: 1.0, step_eff_purple: 0.0,
+        steps_run: 0i32, stop_reason: 0i32, sa_combo_idx: 0i32, shades_len: 0i32,
+        saa_prev_shock_cnt: 0i32, last_sh_len_mag: 0i32, dw_steps: 0i32, combo: 0i32,
+        frenzy: 0i32, es_cost_failed: 0i32,
+        hot_bolts: 0i32, hot_activated: 0i32, n_archon_torns: 0i32, _pad_st: 0i32,
+        total_herald_dmg: 0.0,
+        archon_torn_exp: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        darkness_cur: 0.0, eclipse_t: 0.0, glory_eclipse: 0.0, am_marked_until: -1.0,
+        dw_combo_idx: 0i32, eclipse_active: 0i32,
+        saa_bolt_next_t: -1.0, next_sb_tick_t: 1e9, smark_crit_acc: 0.0, armour_break_acc: 0.0,
+        intimidate_sw_left: 0i32, activated_mask: 0u32, event_flags: 0u32, _pad_st2: 0i32,
+    }
+    let shades_sa: [f64; 16] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let q_sa = combat_session_run_burst(h_sa, bcfg_sa, mut bst_sa, mut shades_sa)
+    assert q_sa is .Some(_)
+    assert bst_sa.steps_run == 4i32
+    assert bst_sa.shades_len == 2i32
+    // Non-final strikes (0, 1) deal 100 each; final strikes (2, 3) add 1 and 2 shade dashes (*2.0) = 300 + 500
+    assert std.f64.abs(bst_sa.total_direct_dmg - 1000.0) < 1e-9
+    assert combat_session_drop(h_sa)
+}
+
+test "hit_pipeline matches conversion, trinity, luck, AoF lockout, molten gold and echo" {
+    let conv_id: [f64; 25] = [
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+    ]
+    let inp = HitCoreInputC {
+        b_min: [100.0, 50.0, 50.0, 50.0, 0.0],
+        b_max: [200.0, 150.0, 150.0, 150.0, 0.0],
+        conv_rows: conv_id,
+        retained: [1.0, 1.0, 1.0, 1.0, 1.0],
+        gain_from_type: conv_id,
+        ga: [0.0, 0.0, 0.0, 0.0, 0.0],
+        inc_t: [0.0, 0.0, 0.0, 0.0, 0.0],
+        more_t: [1.0, 1.0, 1.0, 1.0, 1.0],
+        g_inc_tot: 0.0,
+        global_more: 1.0,
+        max_m_phys: 1.0,
+        atk_time: 1.0,
+        inc_spd: 0.5,
+        trinity_more_per_30: 0.06,
+        trinity_q_speed_inc: 0.25,
+        defy_lk_w: 0.0,
+        amb_lk_w: 0.0,
+        lucky_crit_spell_w: 0.0,
+        crit_dmg_mult: 1.5,
+        eff_crit_chance: 0.5,
+        hit_chance: 1.0,
+        extracted_impale_phys: 50.0,
+        eff_mon_armour: 1000.0,
+        pdr_delta: 0.0,
+        enemy_taken_mult: 1.0,
+        phys_t_inc: 0.0,
+        ele_res_eff: [0.5, 0.5, 0.5],
+        ele_pen: [0.2, 0.0, 0.0],
+        ele_taken_add: [0.0, 0.0, 0.0],
+        pen_floor: 0.0,
+        chaos_res_eff: 0.0,
+        wither_hit_mult: 1.0,
+        eff_echo_mult: 2.0,
+        has_conv: 0i32,
+        has_gft: 0i32,
+        has_any_ga: 0i32,
+        allow_trinity: 1i32,
+        has_eshs_prowess: 0i32,
+        phys_hits_lucky: 1i32,
+        lk_idxs_mask: 0i32,
+        uk_idxs_mask: 0i32,
+        lucky_all_mode: 0i32,
+        is_bimodal: 0i32,
+        avatar_of_fire: 0i32,
+        no_ele_dmg: 0i32,
+        no_chaos_dmg: 0i32,
+        enemy_armour_broken: 0i32,
+        invert_ele_res: 0i32,
+        crit_ignores_ele_res: 1i32,
+        ele_ignore_mask: 0i32,
+        molten_gold: 1i32,
+        crit_ignore_ele_mask: 0i32,
+    }
+    let out = eval_hit_core(inp)
+    // Trinity balance = 300 -> more = 1.60; fire/cold/light avg 100 * 1.6 = 160; Q speed scales atk_time 1.0 * 1.5 / 1.75
+    assert std.f64.abs(out.pre[1u64] - 160.0) < 1e-9
+    assert std.f64.abs(out.atk_time_out - (1.5 / 1.75)) < 1e-9
+    // Phys lucky (100/3 + 400/3) = 500/3
+    assert std.f64.abs(out.pre[0u64] - (500.0 / 3.0)) < 1e-9
+    assert out.post[1u64] > out.post[2u64]
+    // Avatar of Fire zeroes 0, 2, 3, 4 (and extracted impale phys) even when phys_hits_lucky is set
+    let inp_aof = inp
+    inp_aof.avatar_of_fire = 1i32
+    inp_aof.allow_trinity = 1i32
+    let out_aof = eval_hit_core(inp_aof)
+    assert out_aof.pre[0u64] == 0.0
+    assert out_aof.pre[2u64] == 0.0
+    assert out_aof.pre[3u64] == 0.0
+    assert out_aof.pre[4u64] == 0.0
+    assert out_aof.post[0u64] == 0.0
+    // Trinity Fire Affinity under Avatar of Fire: 100 / 30 * 0.06 = +20% -> 100 * 1.20 = 120.0
+    assert std.f64.abs(out_aof.pre[1u64] - 120.0) < 1e-9
+
+    // Cross-layer Lucky/Unlucky cancellation and max(defy_w, amb_w)
+    let inp_lk = inp
+    inp_lk.allow_trinity = 0i32
+    inp_lk.b_min = [0.0, 0.0, 0.0, 0.0, 0.0]
+    inp_lk.b_max = [100.0, 100.0, 100.0, 100.0, 0.0]
+    inp_lk.phys_hits_lucky = 1i32
+    inp_lk.uk_idxs_mask = 1i32 | 2i32 // phys + fire unlucky
+    inp_lk.lk_idxs_mask = 1i32        // phys also lucky -> cancels to 50.0
+    inp_lk.defy_lk_w = 0.40
+    inp_lk.amb_lk_w = 0.80
+    inp_lk.lucky_crit_spell_w = 0.0
+    inp_lk.molten_gold = 0i32
+    let out_lk = eval_hit_core(inp_lk)
+    assert std.f64.abs(out_lk.pre[0u64] - 50.0) < 1e-9
+    // Fire has max(0.40, 0.80)=0.80 lucky vs 1.0 unlucky -> net -0.20 unlucky: 0.8*50 + 0.2*(100/3) = 140/3
+    assert std.f64.abs(out_lk.pre[1u64] - (140.0 / 3.0)) < 1e-9
+    // Cold/light take max(0.40, 0.80) = 0.80 lucky -> 0.2*50 + 0.8*(200/3) = 190/3
+    assert std.f64.abs(out_lk.pre[2u64] - (190.0 / 3.0)) < 1e-9
+
+    // Seed of Cataclysm cancels Unlucky (and multiple Lucky sources do not overpower Unlucky)
+    let inp_sc = inp_lk
+    inp_sc.defy_lk_w = 0.0
+    inp_sc.amb_lk_w = 0.0
+    inp_sc.lucky_crit_spell_w = 1.0
+    let out_sc = eval_hit_core(inp_sc)
+    assert std.f64.abs(out_sc.pre[0u64] - 50.0) < 1e-9
+    assert std.f64.abs(out_sc.pre[1u64] - 50.0) < 1e-9
+    assert std.f64.abs(out_sc.pre[2u64] - (200.0 / 3.0)) < 1e-9
+}
+
+test "timeline_driver handles hot_bolts and lingering archon_tornadoes" {
+    let a_cfg = AilmentConfigC {
+        ailment_threshold: 5000.0, poise_threshold: 5000.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.2, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 5.0, shock_dur: 8.0, t_start: 0.0, t_end: 0.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let m_cfg = LedgerConfigC {
+        pool_max: 500.0, regen_pool_max: 500.0, start_pool: 500.0,
+        flat_regen_s: 50.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 0.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let l_cfg = LedgerConfigC {
+        pool_max: 2000.0, regen_pool_max: 2000.0, start_pool: 2000.0,
+        flat_regen_s: 20.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 0.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let cfg_s = CombatSessionConfigC {
+        ail_cfg: a_cfg, mana_cfg: m_cfg, life_cfg: l_cfg.clone(), self_life_cfg: l_cfg,
+        dur_s: 5.0, base_life_flat_regen_s: 20.0, caustic_mana_life_pct: 0.0, reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0, max_life: 2000.0, same_life: 1i32, blood_magic: 0i32,
+        has_life_drain: 0i32, has_sac_blood: 0i32, has_berserk: 0i32, _pad: 0i32,
+    }
+    let h = combat_session_new(cfg_s)
+    assert h != 0u64
+    let bcfg = TimelineBurstCfgC {
+        flags: BF_IS_ATTACK | BF_IS_MELEE | BF_SG_ACTIVE,
+        flags2: BF2_HAS_HOT,
+        dur_s: 5.0, stop_t: 1.5, attack_time_s: 0.5,
+        base_pre_phys: 50.0, base_post_phys: 50.0, base_post_cold: 0.0, base_post_fire: 0.0,
+        base_post_light: 0.0, base_pre_chaos: 0.0, base_post_chaos: 0.0,
+        pf_slope_pre: 0.0, pf_slope_post: 0.0, crit_chance: 0.0, crit_mult: 1.0, hit_chance: 1.0,
+        base_taken: 1.0, phys_t_inc: 0.0, ab_c_inc: 0.0, ab_l_inc: 0.0,
+        eff_mon_armour: 0.0, pdr_delta: 0.0, echo_div: 1.0, em_pp: 1.0,
+        wither_hit_mult: 1.0, wither_dot_mult: 1.0, bz_eff: 1.0,
+        att_cap: 0.0, att_step_base: 0.0, presence_uptime: 0.0, breach_rate: 0.0, purple_buff_dur_s: 0.0,
+        sg_shock_val: 0.2, eff_shk_v: 0.2, burg_per_s: 0.0, burg_cap: 0.0, burg_reset_ch_s: 0.0,
+        stoic_per_s: 0.0, stoic_cap: 0.0, rf_rage_cost: 0.0, rf_free_chance: 0.0,
+        rec_crit_multi_pct: 0.0, base_cdb_mult: 1.0, dw_hits_per_swing: 1.0, boss_overlap_hits: 1.0,
+        sa_rat: 0.0, sa_shade_dur: 0.0, shade_exp_hit_dmg: 0.0, monster_base_life: 10000.0,
+        monster_light_res: 0.0, pack_hp: 10000.0, clear_cov_base: 1.0, clear_cov_poisoned: 1.0,
+        boss_max_hp: 1000000.0, mana_cost: 0.0, life_cost: 0.0, es_cost: 0.0, max_es: 0.0,
+        max_life: 2000.0, max_rage: 30.0, rg_step: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+        base_kill_degen_s: 0.0, moh_flat_per_hit: 0.0, loh_flat_per_hit: 0.0, eff_ll_pct: 0.0, eff_ml_pct: 0.0,
+        self_phys_mana_scale: 0.0, self_cb_scale: 0.0, lok_amt: 0.0, mok_amt: 0.0, ci_es_regen_s: 0.0,
+        ign_dur_ov: 5.0, ign_dur_step: 5.0, ign_fast_m: 1.0, eff_ign_mag: 1.0, more_ailment_mag: 1.0,
+        poison_ch: 0.0, poison_res_mult: 1.0, poison_mult_const: 1.0, poison_dur_base: 4.0,
+        poison_faster_per_rage: 0.0, more_freeze_buildup: 1.0, shock_chance_mult: 1.0,
+        bleed_faster_mult: 1.0, open_wound_bl_add: 0.0, wc_blood_dps: 0.0, blood_ground_until: 0.0,
+        hoch_dph: 0.0, saa_glory_per_shock: 0.0, wb_glory_req: 100.0, db_glory_req: 100.0,
+        drb_glory_req: 100.0, monster_power: 0.0, meg_gain_scale: 0.0, meg_req: 100.0,
+        zerphi_gain_scale: 0.0, zerphi_req: 100.0, glory_gain_amt: 0.0,
+        max_steps: 10i32, ail_flags: 0i32, ail_ib_sid: 0i32, sa_shade_limit: 0i32,
+        poison_max_stacks: 1i32, base_n_hits: 1i32,
+        ht_bolt_count: 3i32, _pad_ht: 0i32, ht_total_dmg: 25.0, ht_light_dmg: 25.0, archon_cw_hit_dmg: 40.0,
+        max_darkness: 0.0, darkness_regen_s: 0.0, ecl_dur_s: 0.0, ecl_grace_s: 0.0, ecl_base_drain_s: 0.0,
+        dw_combo_len: 0i32, dw_combo_hits: [0i32; 4], _pad_ext: 0i32,
+        hc_base_factor: 0.0, hc_purple_slope: 0.0, hb_rp_v: 0.0, hb_crit_avg: 1.0,
+        hb_armour: 0.0, hb_bleed_frac: 0.0, hb_aof_fire_crit_m: 0.0, hb_aof_base_fm: 0.0,
+        hi_total_dmg: 0.0, hi_cold_dmg: 0.0, hoa_ok_frac: 0.0, hoa_fire_res_m: 1.0,
+        mrem_kill_globe: 0.0, saa_until: -1.0, saa_bolt_dmg: 0.0, sb_until: -1.0,
+        sb_tick_dmg: 0.0, intimidate_sw_dmg: 0.0, smark_target_until: -1.0,
+        ab_flat_per_ail_hit: 0.0, ab_chaos_pct: 0.0, ab_frz_pct: 0.0, ab_elec_pct: 0.0,
+        ab_mon_poise: 1.0, ab_mult: 1.0, monster_armour: 0.0,
+        rage_bucket_div: 0i32, init_rage_bucket: 0i32,
+        grasp_exp_mult: 0.0,
+    }
+    let bst = TimelineBurstStateC {
+        t: 0.0, boss_spawn_t: 0.0, boss_dmg_acc: 0.0, last_pack_kill_t: 0.0,
+        mob_hp: 10000.0, mob_bl: 0.0, mob_decay: 0.0, total_direct_dmg: 0.0, total_bleed_dmg: 0.0,
+        boss_decay: 0.0, rage: 0.0, max_rage_reached: 0.0, last_rage_t: -10.0, last_glory_t: -10.0,
+        last_crit_t: -10.0, last_proj_hit_t: -10.0, last_melee_hit_t: -10.0, stoicism_t: 0.0,
+        continuous_channel_s: 0.0, active_shock_val: 0.0, meta_energy: 0.0, coc_energy: 0.0, coea_energy: 0.0, glory_saa: 0.0,
+        glory_wb: 0.0, glory_db: 0.0, glory_drb: 0.0, glory_sb: 0.0, glory_archon: 0.0,
+        glory_meg: 0.0, glory_zerphi: 0.0, es_cost_total: 0.0, es_self_dmg_total: 0.0, es_pool_rem: 0.0,
+        wither_mult_area: 0.0, eff_purple_area: 0.0, att_m_area: 0.0, archon_active_s: 0.0,
+        wb_active_s: 0.0, banner_on_s: 0.0, fmark_active_s: 0.0, frenzy_uptime_s: 0.0, breach_area: 0.0,
+        step_enemy_taken_mult: 1.0, step_pre_chaos: 0.0, step_pf_val: 0.0, step_att_m: 1.0, step_eff_purple: 0.0,
+        steps_run: 0i32, stop_reason: 0i32, sa_combo_idx: 0i32, shades_len: 0i32,
+        saa_prev_shock_cnt: 0i32, last_sh_len_mag: 0i32, dw_steps: 0i32, combo: 0i32,
+        frenzy: 0i32, es_cost_failed: 0i32,
+        hot_bolts: 2i32, hot_activated: 0i32, n_archon_torns: 2i32, _pad_st: 0i32,
+        total_herald_dmg: 0.0,
+        archon_torn_exp: [0.4, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        darkness_cur: 0.0, eclipse_t: 0.0, glory_eclipse: 0.0, am_marked_until: -1.0,
+        dw_combo_idx: 0i32, eclipse_active: 0i32,
+        saa_bolt_next_t: -1.0, next_sb_tick_t: 1e9, smark_crit_acc: 0.0, armour_break_acc: 0.0,
+        intimidate_sw_left: 0i32, activated_mask: 0u32, event_flags: 0u32, _pad_st2: 0i32,
+    }
+    let shades: [f64; 16] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let q_opt = combat_session_run_burst(h, bcfg, mut bst, mut shades)
+    assert q_opt is .Some(_)
+    assert bst.steps_run == 3i32
+    assert bst.hot_bolts == 0i32
+    assert bst.hot_activated == 1i32
+    assert std.f64.abs(bst.total_herald_dmg - 50.0) < 1e-9
+    // Tornado 0 expires at 0.4 (2 hits in step 0 = 80.0); tornado 1 lives through 3 steps (7.5 hits * 40 = 300.0)
+    assert bst.n_archon_torns == 1i32
+    assert std.f64.abs(bst.archon_torn_exp[0u64] - 2.0) < 1e-9
+    // Primary 3 * 50 * 1.2 (shock 0.2) = 180.0; tornado total = 80 + 300 = 380.0 -> 560.0
+    assert std.f64.abs(bst.total_direct_dmg - 560.0) < 1e-9
+    assert combat_session_drop(h)
+}
+
+test "ailments tracks disjoint 4s recent windows for agile_rec and echoing_frost" {
+    let cfg = AilmentConfigC {
+        ailment_threshold: 100.0, poise_threshold: 5000.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.2, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 5.0, shock_dur: 8.0, t_start: 0.0, t_end: 10.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 1i32, track_crit_8s: 0i32,
+    }
+    let st = new_ail_state()
+    let ev1 = AilmentEventC {
+        kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: FLAG_IS_PLAYER | FLAG_CAN_CHILL, source_skill_id: 0i32,
+        t: 0.0, total_dmg: 1000.0, cold_dmg: 1000.0, fire_dmg: 0.0, light_dmg: 0.0, phys_pre_mit_dmg: 0.0,
+        p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }
+    let ev2 = ev1
+    ev2.t = 5.0
+    apply_hit_group_state(mut st, cfg, ev1, 1.0, 1.0)
+    apply_hit_group_state(mut st, cfg, ev2, 1.0, 1.0)
+    let rep = finish_ail_report(st, 0.0, 10.0)
+    assert std.f64.abs(rep.agile_rec - 8.0) < 1e-9
+    assert std.f64.abs(rep.echoing_frost - 8.0) < 1e-9
+}
+
+test "hit_pipeline independent lucky/unlucky masks and coc/coea separation and herald_sustain" {
+    let inp = HitCoreInputC {
+        b_min: [0.0, 0.0, 0.0, 0.0, 0.0],
+        b_max: [100.0, 100.0, 100.0, 100.0, 0.0],
+        conv_rows: [0.0; 25],
+        retained: [1.0, 1.0, 1.0, 1.0, 1.0],
+        gain_from_type: [0.0; 25],
+        ga: [0.0; 5],
+        inc_t: [0.0; 5],
+        more_t: [1.0, 1.0, 1.0, 1.0, 1.0],
+        g_inc_tot: 0.0, global_more: 1.0, max_m_phys: 1.0, atk_time: 1.0, inc_spd: 0.0,
+        trinity_more_per_30: 0.0, trinity_q_speed_inc: 0.0,
+        defy_lk_w: 0.0, amb_lk_w: 0.0, lucky_crit_spell_w: 0.0,
+        crit_dmg_mult: 1.0, eff_crit_chance: 0.0, hit_chance: 1.0,
+        extracted_impale_phys: 0.0, eff_mon_armour: 0.0, pdr_delta: 0.0,
+        enemy_taken_mult: 1.0, phys_t_inc: 0.0,
+        ele_res_eff: [0.0, 0.0, 0.0], ele_pen: [0.0, 0.0, 0.0], ele_taken_add: [0.0, 0.0, 0.0],
+        pen_floor: -1.0, chaos_res_eff: 0.0, wither_hit_mult: 1.0, eff_echo_mult: 1.0,
+        has_conv: 0i32, has_gft: 0i32, has_any_ga: 0i32, allow_trinity: 0i32,
+        has_eshs_prowess: 0i32, phys_hits_lucky: 0i32,
+        lk_idxs_mask: 1i32, uk_idxs_mask: 0i32, lucky_all_mode: -1i32, is_bimodal: 0i32,
+        avatar_of_fire: 0i32, no_ele_dmg: 0i32, no_chaos_dmg: 0i32,
+        enemy_armour_broken: 0i32, invert_ele_res: 0i32, crit_ignores_ele_res: 0i32,
+        ele_ignore_mask: 0i32, molten_gold: 0i32, crit_ignore_ele_mask: 0i32,
+    }
+    let out = eval_hit_core(inp)
+    // Phys has lucky mask + unlucky all -> neutral 50.0; Fire has unlucky only -> 100/3.
+    assert std.f64.abs(out.pre[0u64] - 50.0) < 1e-9
+    assert std.f64.abs(out.pre[1u64] - (100.0 / 3.0)) < 1e-9
+
+    let a_cfg = AilmentConfigC {
+        ailment_threshold: 100.0, poise_threshold: 5000.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.2, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 5.0, shock_dur: 8.0, t_start: 0.0, t_end: 5.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let m_cfg = LedgerConfigC {
+        pool_max: 500.0, regen_pool_max: 500.0, start_pool: 400.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 0.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let l_cfg = LedgerConfigC {
+        pool_max: 1000.0, regen_pool_max: 1000.0, start_pool: 900.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 0.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let cfg_s = CombatSessionConfigC {
+        ail_cfg: a_cfg, mana_cfg: m_cfg, life_cfg: l_cfg.clone(), self_life_cfg: l_cfg,
+        dur_s: 5.0, base_life_flat_regen_s: 0.0, caustic_mana_life_pct: 0.0, reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0, max_life: 1000.0, same_life: 1i32, blood_magic: 0i32,
+        has_life_drain: 1i32, has_sac_blood: 0i32, has_berserk: 0i32, _pad: 0i32,
+    }
+    let h = combat_session_new(cfg_s)
+    assert h != 0u64
+    let bcfg = TimelineBurstCfgC {
+        flags: BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE | BF_STOP_ON_META_E,
+        flags2: BF2_HAS_COC_TRIG,
+        dur_s: 5.0, stop_t: 5.0, attack_time_s: 0.5,
+        base_pre_phys: 0.0, base_post_phys: 0.0, base_post_cold: 1000.0, base_post_fire: 0.0,
+        base_post_light: 0.0, base_pre_chaos: 0.0, base_post_chaos: 0.0,
+        pf_slope_pre: 0.0, pf_slope_post: 0.0, crit_chance: 0.5, crit_mult: 1.5, hit_chance: 1.0,
+        base_taken: 1.0, phys_t_inc: 0.0, ab_c_inc: 0.0, ab_l_inc: 0.0,
+        eff_mon_armour: 0.0, pdr_delta: 0.0, echo_div: 1.0, em_pp: 1.0,
+        wither_hit_mult: 1.0, wither_dot_mult: 1.0, bz_eff: 1.0,
+        att_cap: 0.0, att_step_base: 0.0, presence_uptime: 0.0, breach_rate: 0.0, purple_buff_dur_s: 0.0,
+        sg_shock_val: 0.0, eff_shk_v: 0.0, burg_per_s: 0.0, burg_cap: 0.0, burg_reset_ch_s: 0.0,
+        stoic_per_s: 0.0, stoic_cap: 0.0, rf_rage_cost: 0.0, rf_free_chance: 0.0,
+        rec_crit_multi_pct: 0.0, base_cdb_mult: 1.0, dw_hits_per_swing: 1.0, boss_overlap_hits: 1.0,
+        sa_rat: 0.0, sa_shade_dur: 0.0, shade_exp_hit_dmg: 0.0, monster_base_life: 10000.0,
+        monster_light_res: 0.0, pack_hp: 10000.0, clear_cov_base: 1.0, clear_cov_poisoned: 1.0,
+        boss_max_hp: 1000000.0, mana_cost: 0.0, life_cost: 0.0, es_cost: 0.0, max_es: 0.0,
+        max_life: 1000.0, max_rage: 30.0, rg_step: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+        base_kill_degen_s: 0.0, moh_flat_per_hit: 0.0, loh_flat_per_hit: 0.0, eff_ll_pct: 0.0, eff_ml_pct: 0.0,
+        self_phys_mana_scale: 0.0, self_cb_scale: 0.0, lok_amt: 0.0, mok_amt: 0.0, ci_es_regen_s: 0.0,
+        ign_dur_ov: 5.0, ign_dur_step: 5.0, ign_fast_m: 1.0, eff_ign_mag: 1.0, more_ailment_mag: 1.0,
+        poison_ch: 0.0, poison_res_mult: 1.0, poison_mult_const: 1.0, poison_dur_base: 4.0,
+        poison_faster_per_rage: 0.0, more_freeze_buildup: 1.0, shock_chance_mult: 1.0,
+        bleed_faster_mult: 1.0, open_wound_bl_add: 0.0, wc_blood_dps: 0.0, blood_ground_until: 0.0,
+        hoch_dph: 0.0, saa_glory_per_shock: 0.0, wb_glory_req: 100.0, db_glory_req: 100.0,
+        drb_glory_req: 100.0, monster_power: 0.0, meg_gain_scale: 0.0, meg_req: 100.0,
+        zerphi_gain_scale: 0.0, zerphi_req: 100.0, glory_gain_amt: 0.0,
+        max_steps: 20i32, ail_flags: FLAG_IS_PLAYER | FLAG_CAN_CHILL, ail_ib_sid: 0i32, sa_shade_limit: 0i32,
+        poison_max_stacks: 1i32, base_n_hits: 1i32,
+        ht_bolt_count: 0i32, _pad_ht: 0i32, ht_total_dmg: 0.0, ht_light_dmg: 0.0, archon_cw_hit_dmg: 0.0,
+        max_darkness: 0.0, darkness_regen_s: 0.0, ecl_dur_s: 0.0, ecl_grace_s: 0.0, ecl_base_drain_s: 0.0,
+        dw_combo_len: 0i32, dw_combo_hits: [0i32; 4], _pad_ext: 0i32,
+        hc_base_factor: 0.0, hc_purple_slope: 0.0, hb_rp_v: 0.0, hb_crit_avg: 1.0,
+        hb_armour: 0.0, hb_bleed_frac: 0.0, hb_aof_fire_crit_m: 0.0, hb_aof_base_fm: 0.0,
+        hi_total_dmg: 0.0, hi_cold_dmg: 0.0, hoa_ok_frac: 0.0, hoa_fire_res_m: 1.0,
+        mrem_kill_globe: 0.0, saa_until: -1.0, saa_bolt_dmg: 0.0, sb_until: -1.0,
+        sb_tick_dmg: 0.0, intimidate_sw_dmg: 0.0, smark_target_until: -1.0,
+        ab_flat_per_ail_hit: 0.0, ab_chaos_pct: 0.0, ab_frz_pct: 0.0, ab_elec_pct: 0.0,
+        ab_mon_poise: 1.0, ab_mult: 1.0, monster_armour: 0.0,
+        rage_bucket_div: 0i32, init_rage_bucket: 0i32,
+        grasp_exp_mult: 0.0,
+    }
+    let bst = TimelineBurstStateC {
+        t: 0.0, boss_spawn_t: 0.0, boss_dmg_acc: 0.0, last_pack_kill_t: 0.0,
+        mob_hp: 10000.0, mob_bl: 0.0, mob_decay: 0.0, total_direct_dmg: 0.0, total_bleed_dmg: 0.0,
+        boss_decay: 0.0, rage: 0.0, max_rage_reached: 0.0, last_rage_t: -10.0, last_glory_t: -10.0,
+        last_crit_t: -10.0, last_proj_hit_t: -10.0, last_melee_hit_t: -10.0, stoicism_t: 0.0,
+        continuous_channel_s: 0.0, active_shock_val: 0.0, meta_energy: 0.0, coc_energy: 0.0, coea_energy: 0.0, glory_saa: 0.0,
+        glory_wb: 0.0, glory_db: 0.0, glory_drb: 0.0, glory_sb: 0.0, glory_archon: 0.0,
+        glory_meg: 0.0, glory_zerphi: 0.0, es_cost_total: 0.0, es_self_dmg_total: 0.0, es_pool_rem: 0.0,
+        wither_mult_area: 0.0, eff_purple_area: 0.0, att_m_area: 0.0, archon_active_s: 0.0,
+        wb_active_s: 0.0, banner_on_s: 0.0, fmark_active_s: 0.0, frenzy_uptime_s: 0.0, breach_area: 0.0,
+        step_enemy_taken_mult: 1.0, step_pre_chaos: 0.0, step_pf_val: 0.0, step_att_m: 1.0, step_eff_purple: 0.0,
+        steps_run: 0i32, stop_reason: 0i32, sa_combo_idx: 0i32, shades_len: 0i32,
+        saa_prev_shock_cnt: 0i32, last_sh_len_mag: 0i32, dw_steps: 0i32, combo: 0i32,
+        frenzy: 0i32, es_cost_failed: 0i32,
+        hot_bolts: 0i32, hot_activated: 0i32, n_archon_torns: 0i32, _pad_st: 0i32,
+        total_herald_dmg: 0.0,
+        archon_torn_exp: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        darkness_cur: 0.0, eclipse_t: 0.0, glory_eclipse: 0.0, am_marked_until: -1.0,
+        dw_combo_idx: 0i32, eclipse_active: 0i32,
+        saa_bolt_next_t: -1.0, next_sb_tick_t: 1e9, smark_crit_acc: 0.0, armour_break_acc: 0.0,
+        intimidate_sw_left: 0i32, activated_mask: 0u32, event_flags: 0u32, _pad_st2: 0i32,
+    }
+    let shades: [f64; 16] = [0.0; 16]
+    let _ = combat_session_run_burst(h, bcfg, mut bst, mut shades)
+    // Only CoC enabled: 10 steps * 0.5 * 2.0 = 10.0, CoEA stays 0.0 even though chilled!
+    assert bst.stop_reason == STOP_META_ENERGY
+    assert bst.steps_run == 10i32
+    assert std.f64.abs(bst.coc_energy - 10.0) < 1e-9
+    assert bst.coea_energy == 0.0
+    assert std.f64.abs(bst.meta_energy - 10.0) < 1e-9
+    assert combat_session_drop(h)
+
+    let h2 = combat_session_new(cfg_s)
+    assert h2 != 0u64
+    let hs = CombatHeraldSustainInC {
+        sus: CombatSustainStepInC {
+            t: 0.0, t_next: 0.5, rage: 0.0, base_kill_degen_s: 0.0,
+            mana_spend: 0.0, life_spend: 0.0, waive_mana_shortfall: 0i32, n_hits: 1i32,
+            extra_self_life_spend: 0.0, mana_on_hit_flat: 0.0, life_on_hit_flat: 0.0,
+            mana_leech_total_hit: 0.0, mana_leech_elig: 0.0, mana_leech_pct: 0.0,
+            do_mana_leech: 0i32, do_life_leech: 0i32,
+            life_leech_total_hit: 0.0, life_leech_elig: 0.0, life_leech_pct: 0.0,
+        },
+        do_h1: 1i32, h1_flags: FLAG_IS_PLAYER | FLAG_CAN_SHOCK,
+        h1_total_dmg: 500.0, h1_cold_dmg: 0.0, h1_fire_dmg: 0.0, h1_light_dmg: 500.0, h1_phys_pre_mit: 0.0,
+        do_h2: 0i32, h2_flags: 0i32, h2_total_dmg: 0.0, h2_cold_dmg: 0.0, h2_fire_dmg: 0.0, h2_light_dmg: 0.0, h2_phys_pre_mit: 0.0,
+        do_h3: 0i32, h3_flags: 0i32, h3_total_dmg: 0.0, h3_cold_dmg: 0.0, h3_fire_dmg: 0.0, h3_light_dmg: 0.0, h3_phys_pre_mit: 0.0,
+        do_h4: 0i32, h4_flags: 0i32, h4_total_dmg: 0.0, h4_cold_dmg: 0.0, h4_fire_dmg: 0.0, h4_light_dmg: 0.0, h4_phys_pre_mit: 0.0,
+        do_push_ign: 1i32, _pad_hs: 0i32, push_ign_a: 0.0, push_ign_b: 5.0, push_ign_dps: 100.0,
+        kill_life_flat: 50.0, kill_self_life_spend: 0.0, kill_mana_flat: 20.0, mrem_kill_globe: 40.0,
+    }
+    let q_hs = combat_session_step_herald_sustain(h2, hs)
+    assert q_hs is .Some(_)
+    match q_hs {
+        .Some(q) => {
+            assert std.f64.abs(q.life_cur - 950.0) < 1e-9
+            assert q.mana_cur > 420.0
+            assert std.f64.abs(q.active_ignite_dps - 100.0) < 1e-9
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h2)
+}
+
+test "ailments shroud_blind_windows merges multiple shroud casts without erasing earlier interval" {
+    let cfg = AilmentConfigC {
+        ailment_threshold: 1000.0, poise_threshold: 1000.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.2, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 4.0, shock_dur: 4.0, t_start: 0.0, t_end: 6.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: 0i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let st = new_ail_state()
+    let ev1 = AilmentEventC {
+        t: 0.0, kind: 1i32, n_hits: 0i32, flags: FLAG_SHROUD_BLIND,
+        total_dmg: 0.0, cold_dmg: 0.0, fire_dmg: 0.0, light_dmg: 0.0, phys_pre_mit_dmg: 0.0,
+        p_hit_crit: 0.0, bleed_chance_override: -1.0, source_skill_id: 0i32, ignite_dur_override: -1.0,
+    }
+    let ev2 = AilmentEventC {
+        t: 2.0, kind: 1i32, n_hits: 0i32, flags: FLAG_SHROUD_BLIND,
+        total_dmg: 0.0, cold_dmg: 0.0, fire_dmg: 0.0, light_dmg: 0.0, phys_pre_mit_dmg: 0.0,
+        p_hit_crit: 0.0, bleed_chance_override: -1.0, source_skill_id: 0i32, ignite_dur_override: -1.0,
+    }
+    apply_shroud_cast_state(mut st, cfg, ev1)
+    apply_shroud_cast_state(mut st, cfg, ev2)
+    let rep = finish_ail_report(st, 0.0, 6.0)
+    assert std.f64.abs(rep.blind_shroud - 6.0) < 1e-9
+    assert std.f64.abs(rep.blind - 6.0) < 1e-9
+}
+
+test "hit_pipeline withered chaos hit taken sums additively with enemy_taken_mult" {
+    let inp = HitCoreInputC {
+        b_min: [0.0, 0.0, 0.0, 0.0, 100.0],
+        b_max: [0.0, 0.0, 0.0, 0.0, 100.0],
+        conv_rows: [0.0; 25],
+        retained: [1.0, 1.0, 1.0, 1.0, 1.0],
+        gain_from_type: [0.0; 25],
+        ga: [0.0; 5],
+        inc_t: [0.0; 5],
+        more_t: [1.0, 1.0, 1.0, 1.0, 1.0],
+        g_inc_tot: 0.0, global_more: 1.0, max_m_phys: 1.0, atk_time: 1.0, inc_spd: 0.0,
+        trinity_more_per_30: 0.0, trinity_q_speed_inc: 0.0,
+        defy_lk_w: 0.0, amb_lk_w: 0.0, lucky_crit_spell_w: 0.0,
+        crit_dmg_mult: 1.0, eff_crit_chance: 0.0, hit_chance: 1.0,
+        extracted_impale_phys: 0.0, eff_mon_armour: 0.0, pdr_delta: 0.0,
+        enemy_taken_mult: 1.30, phys_t_inc: 0.0,
+        ele_res_eff: [0.0, 0.0, 0.0], ele_pen: [0.0, 0.0, 0.0], ele_taken_add: [0.0, 0.0, 0.0],
+        pen_floor: -1.0, chaos_res_eff: 0.0, wither_hit_mult: 1.50, eff_echo_mult: 1.0,
+        has_conv: 0i32, has_gft: 0i32, has_any_ga: 0i32, allow_trinity: 0i32,
+        has_eshs_prowess: 0i32, phys_hits_lucky: 0i32,
+        lk_idxs_mask: 0i32, uk_idxs_mask: 0i32, lucky_all_mode: 0i32, is_bimodal: 0i32,
+        avatar_of_fire: 0i32, no_ele_dmg: 0i32, no_chaos_dmg: 0i32,
+        enemy_armour_broken: 0i32, invert_ele_res: 0i32, crit_ignores_ele_res: 0i32,
+        ele_ignore_mask: 0i32, molten_gold: 0i32, crit_ignore_ele_mask: 0i32,
+    }
+    let out = eval_hit_core(inp)
+    // Additive: 100 * (1.30 + (1.50 - 1.0)) = 180.0 (not 195.0 multiplicative)
+    assert std.f64.abs(out.post[4u64] - 180.0) < 1e-9
+}
+
+test "hit_pipeline molten_gold shifted fire uses fire_tm when ele_taken_add[0] is nonzero" {
+    let inp = HitCoreInputC {
+        b_min: [100.0, 0.0, 0.0, 0.0, 0.0],
+        b_max: [100.0, 0.0, 0.0, 0.0, 0.0],
+        conv_rows: [0.0; 25],
+        retained: [1.0, 1.0, 1.0, 1.0, 1.0],
+        gain_from_type: [0.0; 25],
+        ga: [0.0; 5],
+        inc_t: [0.0; 5],
+        more_t: [1.0, 1.0, 1.0, 1.0, 1.0],
+        g_inc_tot: 0.0, global_more: 1.0, max_m_phys: 1.0, atk_time: 1.0, inc_spd: 0.0,
+        trinity_more_per_30: 0.0, trinity_q_speed_inc: 0.0,
+        defy_lk_w: 0.0, amb_lk_w: 0.0, lucky_crit_spell_w: 0.0,
+        crit_dmg_mult: 1.0, eff_crit_chance: 0.0, hit_chance: 1.0,
+        extracted_impale_phys: 0.0, eff_mon_armour: 0.0, pdr_delta: 0.0,
+        enemy_taken_mult: 1.20, phys_t_inc: 0.0,
+        ele_res_eff: [0.0, 0.0, 0.0], ele_pen: [0.0, 0.0, 0.0], ele_taken_add: [0.30, 0.0, 0.0],
+        pen_floor: -1.0, chaos_res_eff: 0.0, wither_hit_mult: 1.0, eff_echo_mult: 1.0,
+        has_conv: 0i32, has_gft: 0i32, has_any_ga: 0i32, allow_trinity: 0i32,
+        has_eshs_prowess: 0i32, phys_hits_lucky: 0i32,
+        lk_idxs_mask: 0i32, uk_idxs_mask: 0i32, lucky_all_mode: 0i32, is_bimodal: 0i32,
+        avatar_of_fire: 0i32, no_ele_dmg: 0i32, no_chaos_dmg: 0i32,
+        enemy_armour_broken: 0i32, invert_ele_res: 0i32, crit_ignores_ele_res: 0i32,
+        ele_ignore_mask: 0i32, molten_gold: 1i32, crit_ignore_ele_mask: 0i32,
+    }
+    let out = eval_hit_core(inp)
+    // Shifted fire: 0.50 * 100.0 * 1.0 * (1.20 + 0.30) = 75.0 (not 60.0 with eh)
+    assert std.f64.abs(out.post[1u64] - 75.0) < 1e-9
+    assert std.f64.abs(out.post[0u64] - 60.0) < 1e-9
+}
+
+test "timeline_driver wither_mult_area accumulates wither_hit_mult not wither_dot_mult" {
+    let a_cfg = AilmentConfigC {
+        ailment_threshold: 5000.0, poise_threshold: 5000.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.2, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 5.0, shock_dur: 8.0, t_start: 0.0, t_end: 0.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let m_cfg = LedgerConfigC {
+        pool_max: 500.0, regen_pool_max: 500.0, start_pool: 500.0,
+        flat_regen_s: 50.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 0.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let l_cfg = LedgerConfigC {
+        pool_max: 2000.0, regen_pool_max: 2000.0, start_pool: 2000.0,
+        flat_regen_s: 20.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 0.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let cfg_s = CombatSessionConfigC {
+        ail_cfg: a_cfg, mana_cfg: m_cfg, life_cfg: l_cfg.clone(), self_life_cfg: l_cfg,
+        dur_s: 2.0, base_life_flat_regen_s: 20.0, caustic_mana_life_pct: 0.0, reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0, max_life: 2000.0, same_life: 1i32, blood_magic: 0i32,
+        has_life_drain: 1i32, has_sac_blood: 0i32, has_berserk: 0i32, _pad: 0i32,
+    }
+    let h = combat_session_new(cfg_s)
+    assert h != 0u64
+    let bcfg = TimelineBurstCfgC {
+        flags: BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE | BF_RAGE_LIN,
+        flags2: 0u64,
+        dur_s: 2.0, stop_t: 2.0, attack_time_s: 0.5,
+        base_pre_phys: 0.0, base_post_phys: 0.0, base_post_cold: 0.0, base_post_fire: 0.0,
+        base_post_light: 0.0, base_pre_chaos: 100.0, base_post_chaos: 100.0,
+        pf_slope_pre: 0.0, pf_slope_post: 0.0, crit_chance: 0.0, crit_mult: 1.0, hit_chance: 1.0,
+        base_taken: 1.0, phys_t_inc: 0.0, ab_c_inc: 0.0, ab_l_inc: 0.0,
+        eff_mon_armour: 0.0, pdr_delta: 0.0, echo_div: 1.0, em_pp: 1.0,
+        wither_hit_mult: 1.0, wither_dot_mult: 1.50, bz_eff: 1.0,
+        att_cap: 0.0, att_step_base: 0.0, presence_uptime: 0.0, breach_rate: 0.0, purple_buff_dur_s: 0.0,
+        sg_shock_val: 0.0, eff_shk_v: 0.0, burg_per_s: 0.0, burg_cap: 0.0, burg_reset_ch_s: 0.0,
+        stoic_per_s: 0.0, stoic_cap: 0.0, rf_rage_cost: 0.0, rf_free_chance: 0.0,
+        rec_crit_multi_pct: 0.0, base_cdb_mult: 1.0, dw_hits_per_swing: 1.0, boss_overlap_hits: 1.0,
+        sa_rat: 0.0, sa_shade_dur: 0.0, shade_exp_hit_dmg: 0.0, monster_base_life: 10000.0,
+        monster_light_res: 0.0, pack_hp: 10000.0, clear_cov_base: 1.0, clear_cov_poisoned: 1.0,
+        boss_max_hp: 1000000.0, mana_cost: 0.0, life_cost: 0.0, es_cost: 0.0, max_es: 0.0,
+        max_life: 2000.0, max_rage: 30.0, rg_step: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+        base_kill_degen_s: 0.0, moh_flat_per_hit: 0.0, loh_flat_per_hit: 0.0, eff_ll_pct: 0.0, eff_ml_pct: 0.0,
+        self_phys_mana_scale: 0.0, self_cb_scale: 0.0, lok_amt: 0.0, mok_amt: 0.0, ci_es_regen_s: 0.0,
+        ign_dur_ov: 5.0, ign_dur_step: 5.0, ign_fast_m: 1.0, eff_ign_mag: 1.0, more_ailment_mag: 1.0,
+        poison_ch: 0.0, poison_res_mult: 1.0, poison_mult_const: 1.0, poison_dur_base: 4.0,
+        poison_faster_per_rage: 0.0, more_freeze_buildup: 1.0, shock_chance_mult: 1.0,
+        bleed_faster_mult: 1.0, open_wound_bl_add: 0.0, wc_blood_dps: 0.0, blood_ground_until: 0.0,
+        hoch_dph: 0.0, saa_glory_per_shock: 0.0, wb_glory_req: 100.0, db_glory_req: 100.0,
+        drb_glory_req: 100.0, monster_power: 0.0, meg_gain_scale: 0.0, meg_req: 100.0,
+        zerphi_gain_scale: 0.0, zerphi_req: 100.0, glory_gain_amt: 0.0,
+        max_steps: 4i32, ail_flags: 0i32, ail_ib_sid: 0i32, sa_shade_limit: 0i32,
+        poison_max_stacks: 1i32, base_n_hits: 1i32,
+        ht_bolt_count: 0i32, _pad_ht: 0i32, ht_total_dmg: 0.0, ht_light_dmg: 0.0, archon_cw_hit_dmg: 0.0,
+        max_darkness: 0.0, darkness_regen_s: 0.0, ecl_dur_s: 0.0, ecl_grace_s: 0.0, ecl_base_drain_s: 0.0,
+        dw_combo_len: 0i32, dw_combo_hits: [0i32; 4], _pad_ext: 0i32,
+        hc_base_factor: 0.0, hc_purple_slope: 0.0, hb_rp_v: 0.0, hb_crit_avg: 1.0,
+        hb_armour: 0.0, hb_bleed_frac: 0.0, hb_aof_fire_crit_m: 0.0, hb_aof_base_fm: 0.0,
+        hi_total_dmg: 0.0, hi_cold_dmg: 0.0, hoa_ok_frac: 0.0, hoa_fire_res_m: 1.0,
+        mrem_kill_globe: 0.0, saa_until: -1.0, saa_bolt_dmg: 0.0, sb_until: -1.0,
+        sb_tick_dmg: 0.0, intimidate_sw_dmg: 0.0, smark_target_until: -1.0,
+        ab_flat_per_ail_hit: 0.0, ab_chaos_pct: 0.0, ab_frz_pct: 0.0, ab_elec_pct: 0.0,
+        ab_mon_poise: 1.0, ab_mult: 1.0, monster_armour: 0.0,
+        rage_bucket_div: 0i32, init_rage_bucket: 0i32,
+        grasp_exp_mult: 0.0,
+    }
+    let bst = TimelineBurstStateC {
+        t: 0.0, boss_spawn_t: 0.0, boss_dmg_acc: 0.0, last_pack_kill_t: 0.0,
+        mob_hp: 10000.0, mob_bl: 0.0, mob_decay: 0.0, total_direct_dmg: 0.0, total_bleed_dmg: 0.0,
+        boss_decay: 0.0, rage: 0.0, max_rage_reached: 0.0, last_rage_t: -10.0, last_glory_t: -10.0,
+        last_crit_t: -10.0, last_proj_hit_t: -10.0, last_melee_hit_t: -10.0, stoicism_t: 0.0,
+        continuous_channel_s: 0.0, active_shock_val: 0.0, meta_energy: 0.0, coc_energy: 0.0, coea_energy: 0.0, glory_saa: 0.0,
+        glory_wb: 0.0, glory_db: 0.0, glory_drb: 0.0, glory_sb: 0.0, glory_archon: 0.0,
+        glory_meg: 0.0, glory_zerphi: 0.0, es_cost_total: 0.0, es_self_dmg_total: 0.0, es_pool_rem: 0.0,
+        wither_mult_area: 0.0, eff_purple_area: 0.0, att_m_area: 0.0, archon_active_s: 0.0,
+        wb_active_s: 0.0, banner_on_s: 0.0, fmark_active_s: 0.0, frenzy_uptime_s: 0.0, breach_area: 0.0,
+        step_enemy_taken_mult: 1.0, step_pre_chaos: 0.0, step_pf_val: 0.0, step_att_m: 1.0, step_eff_purple: 0.0,
+        steps_run: 0i32, stop_reason: 0i32, sa_combo_idx: 0i32, shades_len: 0i32,
+        saa_prev_shock_cnt: 0i32, last_sh_len_mag: 0i32, dw_steps: 0i32, combo: 0i32,
+        frenzy: 0i32, es_cost_failed: 0i32,
+        hot_bolts: 0i32, hot_activated: 0i32, n_archon_torns: 0i32, _pad_st: 0i32,
+        total_herald_dmg: 0.0,
+        archon_torn_exp: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        darkness_cur: 0.0, eclipse_t: 0.0, glory_eclipse: 0.0, am_marked_until: -1.0,
+        dw_combo_idx: 0i32, eclipse_active: 0i32,
+        saa_bolt_next_t: -1.0, next_sb_tick_t: 1e9, smark_crit_acc: 0.0, armour_break_acc: 0.0,
+        intimidate_sw_left: 0i32, activated_mask: 0u32, event_flags: 0u32, _pad_st2: 0i32,
+    }
+    let shades: [f64; 16] = [0.0; 16]
+    let q_opt = combat_session_run_burst(h, bcfg, mut bst, mut shades)
+    assert q_opt is .Some(_)
+    assert bst.dw_steps == 4i32
+    assert std.f64.abs(bst.wither_mult_area - 4.0) < 1e-9
+    assert combat_session_drop(h)
+}
+
+priv fn base_defense_input() -> DefenseInputC {
+    DefenseInputC {
+        effective_life: 5000.0,
+        energy_shield: 0.0,
+        armour: 0.0,
+        armour_applies_to_ele_pct: 0.0,
+        armour_defence_inc: 0.0,
+        max_dr: 0.90,
+        res: [0.0, 0.0, 0.0, 0.0, 0.0],
+        ele_pen_pct: 0.0,
+        enemy_overwhelm: 0.0,
+        avg_taken_mult: 1.0,
+        conv: [0.0; 25],
+        chaos_inoculation: 0i32,
+        _pad: 0i32,
+    }
+}
+
+priv fn base_hit_core_input() -> HitCoreInputC {
+    HitCoreInputC {
+        b_min: [0.0; 5],
+        b_max: [0.0; 5],
+        conv_rows: [0.0; 25],
+        retained: [1.0, 1.0, 1.0, 1.0, 1.0],
+        gain_from_type: [0.0; 25],
+        ga: [0.0; 5],
+        inc_t: [0.0; 5],
+        more_t: [1.0, 1.0, 1.0, 1.0, 1.0],
+        g_inc_tot: 0.0,
+        global_more: 1.0,
+        max_m_phys: 1.0,
+        atk_time: 1.0,
+        inc_spd: 0.0,
+        trinity_more_per_30: 0.0,
+        trinity_q_speed_inc: 0.0,
+        defy_lk_w: 0.0,
+        amb_lk_w: 0.0,
+        lucky_crit_spell_w: 0.0,
+        crit_dmg_mult: 1.0,
+        eff_crit_chance: 0.0,
+        hit_chance: 1.0,
+        extracted_impale_phys: 0.0,
+        eff_mon_armour: 0.0,
+        pdr_delta: 0.0,
+        enemy_taken_mult: 1.0,
+        phys_t_inc: 0.0,
+        ele_res_eff: [0.0, 0.0, 0.0],
+        ele_pen: [0.0, 0.0, 0.0],
+        ele_taken_add: [0.0, 0.0, 0.0],
+        pen_floor: 0.0,
+        chaos_res_eff: 0.0,
+        wither_hit_mult: 1.0,
+        eff_echo_mult: 1.0,
+        has_conv: 0i32,
+        has_gft: 0i32,
+        has_any_ga: 0i32,
+        allow_trinity: 0i32,
+        has_eshs_prowess: 0i32,
+        phys_hits_lucky: 0i32,
+        lk_idxs_mask: 0i32,
+        uk_idxs_mask: 0i32,
+        lucky_all_mode: 0i32,
+        is_bimodal: 0i32,
+        avatar_of_fire: 0i32,
+        no_ele_dmg: 0i32,
+        no_chaos_dmg: 0i32,
+        enemy_armour_broken: 0i32,
+        invert_ele_res: 0i32,
+        crit_ignores_ele_res: 0i32,
+        ele_ignore_mask: 0i32,
+        molten_gold: 0i32,
+        crit_ignore_ele_mask: 0i32,
+    }
+}
+
+priv fn base_ledger_config() -> LedgerConfigC {
+    LedgerConfigC {
+        pool_max: 1000.0,
+        regen_pool_max: 1000.0,
+        start_pool: 1000.0,
+        flat_regen_s: 0.0,
+        pct_regen_per_s: 0.0,
+        regen_rate_mult: 1.0,
+        recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32,
+        monster_level: 82i32,
+        regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0,
+        drain_s: 0.0,
+        flask_rate_s: 0.0,
+        leech_pct: 0.0,
+        leech_amount_mult: 1.0,
+        leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0,
+        vaal_pact: 0i32,
+        _pad: 0i32,
+    }
+}
+
+priv fn base_ail_config(t_start: f64, t_end: f64) -> AilmentConfigC {
+    AilmentConfigC {
+        ailment_threshold: 10000.0,
+        poise_threshold: 10000.0,
+        boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0,
+        freeze_dur_mult: 1.0,
+        chill_dur_mult: 1.0,
+        chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0,
+        shock_val: 0.20,
+        ignite_chance_mult: 1.0,
+        bleed_chance: 0.0,
+        bleed_mag_mult: 1.0,
+        bleed_dur_mult: 1.0,
+        bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0,
+        blind_chance_on_hit: 0.0,
+        blind_effect_mult: 1.0,
+        blind_dur: 4.0,
+        ignite_dur: 5.0,
+        shock_dur: 8.0,
+        t_start,
+        t_end,
+        bleed_aggravated: 0i32,
+        use_unbound: 0i32,
+        has_ice_bite2: 0i32,
+        ice_bite_source_skill_id: -1i32,
+        track_echoing: 1i32,
+        track_crit_8s: 1i32,
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn run_mechanics_formulas_zero_alloc() -> bool {
+    let ok = true
+    // Constants
+    ok = ok && (LEECH_HIT_DAMAGE_CAP == 40000.0)
+    ok = ok && (BLEED_BASE_DPS_FRAC == 0.3)
+    ok = ok && (BLEED_AGGRAVATED_MULT == 2.0)
+    ok = ok && (BLEED_DURATION_MONSTER_S == 8.0)
+    ok = ok && (MONSTER_MAX_PHYS_DR == 0.75)
+    ok = ok && (FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC == 0.25)
+    // Monster leech resistance clamping & boundaries
+    ok = ok && (std.f64.abs(monster_leech_resistance(0i32) - 0.0) < 1e-12)
+    ok = ok && (std.f64.abs(monster_leech_resistance(20i32) - 0.0) < 1e-12)
+    ok = ok && (std.f64.abs(monster_leech_resistance(30i32) - 0.0) < 1e-12)
+    ok = ok && (std.f64.abs(monster_leech_resistance(31i32) - 0.0248) < 1e-12)
+    ok = ok && (std.f64.abs(monster_leech_resistance(101i32) - 0.9861) < 1e-12)
+    // Leech cap (40k), eligible share, Lv82 vs Lv20, zero guards
+    let l82 = leech_hit_amount(100000.0, 50000.0, 0.10, 1.0, 82i32)
+    ok = ok && (std.f64.abs(l82 - 40000.0 * 0.5 * 0.10 * 0.0684) < 1e-9)
+    let l20 = leech_hit_amount(10000.0, 10000.0, 0.10, 1.0, 20i32)
+    ok = ok && (std.f64.abs(l20 - 1000.0) < 1e-9)
+    ok = ok && (leech_hit_amount(0.0, 1000.0, 0.10, 1.0, 82i32) == 0.0)
+    ok = ok && (leech_hit_amount(1000.0, 0.0, 0.10, 1.0, 82i32) == 0.0)
+    ok = ok && (leech_hit_amount(1000.0, 1000.0, 0.0, 1.0, 82i32) == 0.0)
+    // Eligible > total clamps share to 1.0
+    ok = ok && (std.f64.abs(leech_hit_amount(10000.0, 50000.0, 0.10, 1.0, 20i32) - 1000.0) < 1e-9)
+    // Armour mitigation (player 90% cap)
+    ok = ok && (std.f64.abs(armour_mitigation(10000.0, 1000.0) - 0.5) < 1e-12)
+    ok = ok && (std.f64.abs(armour_mitigation(1e6, 100.0) - 0.90) < 1e-12)
+    ok = ok && (armour_mitigation(0.0, 1000.0) == 0.0)
+    ok = ok && (armour_mitigation(1000.0, 0.0) == 0.0)
+    // Enemy armour reduction (75% cap, fully broken >=0 -> 0, negative still negative)
+    ok = ok && (std.f64.abs(enemy_armour_reduction(8063.0, 1000.0, false) - (8063.0 / 18063.0)) < 1e-12)
+    ok = ok && (std.f64.abs(enemy_armour_reduction(100000.0, 100.0, false) - 0.75) < 1e-12)
+    ok = ok && (enemy_armour_reduction(8063.0, 1000.0, true) == 0.0)
+    ok = ok && (enemy_armour_reduction(0.0, 1000.0, true) == 0.0)
+    ok = ok && (std.f64.abs(enemy_armour_reduction(-5000.0, 500.0, true) - (-0.50)) < 1e-12)
+    // Penetration floor
+    ok = ok && (std.f64.abs(effective_penetration_res(0.50, 0.20) - 0.30) < 1e-12)
+    ok = ok && (effective_penetration_res(0.50, 0.75) == 0.0)
+    ok = ok && (effective_penetration_res(0.0, 0.30) == 0.0)
+    ok = ok && (std.f64.abs(effective_penetration_res(-0.50, 0.30) - (-0.50)) < 1e-12)
+    ok = ok && (std.f64.abs(effective_penetration_res(0.50, -0.10) - 0.50) < 1e-12)
+    // Lucky / unlucky / neutral uniform range expectation
+    ok = ok && (std.f64.abs(lucky_range_expected(10.0, 40.0, 0i32) - 25.0) < 1e-12)
+    ok = ok && (std.f64.abs(lucky_range_expected(10.0, 40.0, 1i32) - 30.0) < 1e-12)
+    ok = ok && (std.f64.abs(lucky_range_expected(10.0, 40.0, -1i32) - 20.0) < 1e-12)
+    ok
+}
+
+test "mechanics formulas match PoE2 1.0 specs with zero heap alloc" {
+    assert run_mechanics_formulas_zero_alloc()
+}
+
+test "defense max hits cover ele, chaos, CI, armour_defence_inc, shifts and PMFH" {
+    // Life=5000, ES=2000, fire_res=0.75 -> fire_max_hit=28000, chaos_max_hit=6000 (Pool_Chaos = Life + ES/2)
+    let d1 = base_defense_input()
+    d1.energy_shield = 2000.0
+    d1.res = [0.0, 0.75, 0.0, 0.0, 0.0]
+    let o1 = run_defense_zero_alloc(d1)
+    assert std.f64.abs(o1.fire_max_hit - 28000.0) / 28000.0 < 1e-6
+    assert std.f64.abs(o1.chaos_max_hit - 6000.0) / 6000.0 < 1e-6
+
+    // CI with effective_life=1, ES=2000 -> phys_max_hit=2001, chaos_max_hit=inf
+    let d_ci = base_defense_input()
+    d_ci.effective_life = 1.0
+    d_ci.energy_shield = 2000.0
+    d_ci.chaos_inoculation = 1i32
+    let o_ci = run_defense_zero_alloc(d_ci)
+    assert std.f64.is_infinite(o_ci.chaos_max_hit)
+    assert std.f64.abs(o_ci.phys_max_hit - 2001.0) / 2001.0 < 1e-6
+
+    // armour_defence_inc (+50% on 10000 -> 15000 effective armour) strictly increases phys_max_hit
+    let d_arm = base_defense_input()
+    d_arm.armour = 10000.0
+    let o_arm0 = run_defense_zero_alloc(d_arm)
+    d_arm.armour_defence_inc = 0.50
+    let o_arm1 = run_defense_zero_alloc(d_arm)
+    assert o_arm1.phys_max_hit > o_arm0.phys_max_hit
+
+    // Cloak of Flame (50% Phys->Fire) + Rakiata (15% Armour->Ele) + 75% Fire res raises phys_max_hit > 1.40x
+    // Also verify single-pass conversion: Fire->Cold=1.0 must NOT chain Phys->Cold!
+    let d_noc = base_defense_input()
+    d_noc.effective_life = 3000.0
+    d_noc.energy_shield = 500.0
+    d_noc.armour = 10000.0
+    d_noc.armour_applies_to_ele_pct = 15.0
+    d_noc.res = [0.0, 0.75, 0.75, 0.75, 0.75]
+    let o_noc = run_defense_zero_alloc(d_noc)
+    let d_cof = d_noc
+    d_cof.conv[0u64 * 5u64 + 1u64] = 0.50
+    let o_cof = run_defense_zero_alloc(d_cof)
+    assert o_cof.phys_max_hit > o_noc.phys_max_hit * 1.40
+    let d_chain = d_cof
+    d_chain.res[2u64] = 0.0 // Cold res 0%; if Phys->Fire->Cold chained, phys_max_hit would plummet
+    d_chain.conv[1u64 * 5u64 + 2u64] = 1.0
+    let o_chain = run_defense_zero_alloc(d_chain)
+    assert std.f64.abs(o_chain.phys_max_hit - o_cof.phys_max_hit) < 1e-6
+
+    // Mixed Phys + Chaos with ES (2000 life, 2000 ES, 50% Phys->Chaos -> 3000.0)
+    let d_pc = base_defense_input()
+    d_pc.effective_life = 2000.0
+    d_pc.energy_shield = 2000.0
+    d_pc.conv[0u64 * 5u64 + 4u64] = 0.50
+    let o_pc = run_defense_zero_alloc(d_pc)
+    assert std.f64.abs(o_pc.phys_max_hit - 3000.0) / 3000.0 < 1e-5
+
+    // 100% Phys->Chaos with CI -> phys_max_hit == inf
+    let d_pcci = base_defense_input()
+    d_pcci.effective_life = 1.0
+    d_pcci.energy_shield = 5000.0
+    d_pcci.chaos_inoculation = 1i32
+    d_pcci.conv[0u64 * 5u64 + 4u64] = 1.0
+    let o_pcci = run_defense_zero_alloc(d_pcci)
+    assert std.f64.is_infinite(o_pcci.phys_max_hit)
+
+    // Fire hit shifted 50% to Phys under Protect me from Harm (combined armour=7500) raises fire_max_hit > 1.15x
+    let d_f0 = base_defense_input()
+    d_f0.effective_life = 2000.0
+    d_f0.energy_shield = 2000.0
+    d_f0.res = [0.0, 0.75, 0.0, 0.0, 0.0]
+    d_f0.conv[1u64 * 5u64 + 0u64] = 0.50
+    let o_f0 = run_defense_zero_alloc(d_f0)
+    let d_f1 = d_f0
+    d_f1.armour = 7500.0
+    let o_f1 = run_defense_zero_alloc(d_f1)
+    assert o_f1.fire_max_hit > o_f0.fire_max_hit * 1.15
+
+    // Ele pen reduces fire_max_hit; enemy overwhelm reduces phys_max_hit
+    let d_pen = d_noc
+    d_pen.ele_pen_pct = 15.0
+    let o_pen = run_defense_zero_alloc(d_pen)
+    assert o_pen.fire_max_hit < o_noc.fire_max_hit
+    let d_ov = d_noc
+    d_ov.enemy_overwhelm = 0.20
+    let o_ov = run_defense_zero_alloc(d_ov)
+    assert o_ov.phys_max_hit < o_noc.phys_max_hit
+}
+
+test "hit_pipeline unified conversion, gain_from_type, heft, non-chaining and flags" {
+    // 1. 100% Phys->Fire leaves 0 Phys for Phys-as-Extra-Lightning, while ga[fire]=0.20 gains from Fire.
+    //    +200% Phys inc must NOT scale Fire; only +100% Fire inc applies.
+    let i1 = base_hit_core_input()
+    i1.b_min = [100.0, 0.0, 0.0, 0.0, 0.0]
+    i1.b_max = [200.0, 0.0, 0.0, 0.0, 0.0]
+    i1.has_conv = 1i32
+    i1.conv_rows[0u64 * 5u64 + 1u64] = 1.0
+    i1.retained[0u64] = 0.0
+    i1.has_gft = 1i32
+    i1.gain_from_type[3u64 * 5u64 + 0u64] = 0.50 // light gained from post-conv phys (= 0)
+    i1.has_any_ga = 1i32
+    i1.ga[1u64] = 0.20 // fire gained from all
+    i1.inc_t = [2.0, 1.0, 0.0, 0.0, 0.0]
+    let o1 = eval_hit_core(i1)
+    assert o1.pre[0u64] == 0.0
+    assert o1.pre[3u64] == 0.0
+    // Fire: min=(100+20)*2=240, max=(200+40)*2=480 -> avg=360
+    assert std.f64.abs(o1.pre[1u64] - 360.0) < 1e-9
+
+    // 2. Single-pass conversion matrix: Fire->Cold=0.50 & Cold->Chaos=1.0 must NOT chain Phys->Fire->Cold or Phys->Cold->Chaos
+    let i2 = base_hit_core_input()
+    i2.b_min = [100.0, 0.0, 0.0, 0.0, 0.0]
+    i2.b_max = [100.0, 0.0, 0.0, 0.0, 0.0]
+    i2.has_conv = 1i32
+    i2.retained = [0.20, 0.50, 0.0, 1.0, 1.0]
+    i2.conv_rows[0u64 * 5u64 + 1u64] = 0.30
+    i2.conv_rows[0u64 * 5u64 + 2u64] = 0.30
+    i2.conv_rows[0u64 * 5u64 + 3u64] = 0.20
+    i2.conv_rows[1u64 * 5u64 + 2u64] = 0.50
+    i2.conv_rows[2u64 * 5u64 + 4u64] = 1.0
+    let o2 = eval_hit_core(i2)
+    assert std.f64.abs(o2.pre[0u64] - 20.0) < 1e-9
+    assert std.f64.abs(o2.pre[1u64] - 30.0) < 1e-9
+    assert std.f64.abs(o2.pre[2u64] - 30.0) < 1e-9
+    assert std.f64.abs(o2.pre[3u64] - 20.0) < 1e-9
+    assert o2.pre[4u64] == 0.0
+
+    // 3. Heft max_m_phys=1.30 scales ONLY final max Physical, never leaking into gained Fire
+    let i3 = base_hit_core_input()
+    i3.b_min = [100.0, 0.0, 0.0, 0.0, 0.0]
+    i3.b_max = [200.0, 0.0, 0.0, 0.0, 0.0]
+    i3.has_any_ga = 1i32
+    i3.ga[1u64] = 0.50
+    i3.max_m_phys = 1.30
+    let o3 = eval_hit_core(i3)
+    assert std.f64.abs(o3.pre[0u64] - 180.0) < 1e-9 // (100 + 260) / 2
+    assert std.f64.abs(o3.pre[1u64] - 75.0) < 1e-9  // (50 + 100) / 2
+
+    // 4. Esh's Prowess bimodal lucky lightning vs uniform lucky cold
+    let i4 = base_hit_core_input()
+    i4.b_min = [0.0, 0.0, 0.0, 0.0, 0.0]
+    i4.b_max = [0.0, 0.0, 100.0, 100.0, 0.0]
+    i4.lucky_all_mode = 1i32
+    i4.has_eshs_prowess = 1i32
+    let o4 = eval_hit_core(i4)
+    assert std.f64.abs(o4.pre[2u64] - (200.0 / 3.0)) < 1e-9
+    assert std.f64.abs(o4.pre[3u64] - 75.0) < 1e-9 // 0.25*0 + 0.75*100
+
+    // 5. enemy_armour_broken zeroes positive armour DR but preserves negative armour amplification
+    let i5 = base_hit_core_input()
+    i5.b_min = [100.0, 100.0, 0.0, 0.0, 100.0]
+    i5.b_max = [100.0, 100.0, 0.0, 0.0, 100.0]
+    i5.eff_mon_armour = 5000.0
+    i5.enemy_armour_broken = 1i32
+    i5.ele_res_eff = [0.50, 0.0, 0.0]
+    i5.invert_ele_res = 1i32
+    i5.no_chaos_dmg = 1i32
+    let o5 = eval_hit_core(i5)
+    assert std.f64.abs(o5.post[0u64] - 100.0) < 1e-9
+    assert std.f64.abs(o5.post[1u64] - 150.0) < 1e-9 // inverted 0.50 -> -0.50 -> 1.50x
+    assert o5.post[4u64] == 0.0
+    i5.eff_mon_armour = -1000.0 // negative armour: -1000 / (1000 + 1000) = -0.50 DR -> 150.0 taken
+    let o5b = eval_hit_core(i5)
+    assert std.f64.abs(o5b.post[0u64] - 150.0) < 1e-9
+
+    // 6. no_ele_dmg and ele_ignore_mask
+    let i6 = base_hit_core_input()
+    i6.b_min = [0.0, 100.0, 100.0, 0.0, 0.0]
+    i6.b_max = [0.0, 100.0, 100.0, 0.0, 0.0]
+    i6.ele_res_eff = [0.75, 0.50, 0.0]
+    i6.ele_ignore_mask = 1i32 // ignore fire res
+    let o6 = eval_hit_core(i6)
+    assert std.f64.abs(o6.post[1u64] - 100.0) < 1e-9
+    assert std.f64.abs(o6.post[2u64] - 50.0) < 1e-9
+    i6.no_ele_dmg = 1i32
+    let o6b = eval_hit_core(i6)
+    assert o6b.post[1u64] == 0.0 && o6b.post[2u64] == 0.0
+}
+
+test "ledger regen ordering, full-pool clearing, Vaal Pact, drain depletion and recoup" {
+    // 1. Flat + pct regen combined BEFORE regen_rate_mult & recovery_rate_mult: (40 + 40)*1.25*1.50 = 150/s
+    let c1 = base_ledger_config()
+    c1.pool_max = 2000.0
+    c1.regen_pool_max = 2000.0
+    c1.start_pool = 1000.0
+    c1.flat_regen_s = 40.0
+    c1.pct_regen_per_s = 2.0
+    c1.regen_rate_mult = 1.25
+    c1.recovery_rate_mult = 1.50
+    let r1 = simulate_ledger_events(c1, [
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.0, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ])
+    assert std.f64.abs(r1.total_regen_effective - 150.0) < 1e-9
+    assert std.f64.abs(r1.end_pool - 1150.0) < 1e-9
+    assert std.f64.abs(r1.energy_residual) < 1e-9
+
+    // 2. Full-pool clearing wipes active non-Vaal-Pact leech
+    let c2 = base_ledger_config()
+    c2.pool_max = 1000.0
+    c2.regen_pool_max = 1000.0
+    c2.start_pool = 990.0
+    c2.leech_pct = 0.20
+    let evs2 = [
+        LedgerEventC { kind: LEDGER_EV_ON_HIT, has_leech_pct_override: 0i32, t: 0.0, a: 40000.0, b: 40000.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 0.1, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_SPEND, has_leech_pct_override: 0i32, t: 0.2, a: 100.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 0.5, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let r2 = simulate_ledger_events(c2, evs2)
+    assert std.f64.abs(r2.end_pool - 900.0) < 1e-9
+    assert std.f64.abs(r2.energy_residual) < 1e-9
+
+    // 3. Vaal Pact keeps active leech across full pool so it recovers after spend at t=0.2
+    let c2_vp = c2
+    c2_vp.vaal_pact = 1i32
+    let r2_vp = simulate_ledger_events(c2_vp, evs2)
+    assert r2_vp.end_pool > 950.0
+    assert std.f64.abs(r2_vp.energy_residual) < 1e-9
+
+    // 4. Continuous drain depletion: 100 pool with 20/s drain over 10s -> depletes at t=5s
+    let c3 = base_ledger_config()
+    c3.pool_max = 100.0
+    c3.regen_pool_max = 100.0
+    c3.start_pool = 100.0
+    c3.drain_s = 20.0
+    let r3 = simulate_ledger_events(c3, [
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 10.0, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ])
+    assert std.f64.abs(r3.end_pool - 0.0) < 1e-9
+    assert std.f64.abs(r3.total_spent - 200.0) < 1e-9
+    assert std.f64.abs(r3.total_drain_deficit - 100.0) < 1e-9
+    assert r3.oom_events >= 1i32
+    assert std.f64.abs(r3.energy_residual) < 1e-9
+
+    // 5. has_regen_eff_mult override + recoup + flask energy conservation
+    let c4 = base_ledger_config()
+    c4.pool_max = 2000.0
+    c4.regen_pool_max = 2000.0
+    c4.start_pool = 500.0
+    c4.flat_regen_s = 100.0
+    c4.regen_rate_mult = 2.0
+    c4.has_regen_eff_mult = 1i32
+    c4.regen_eff_mult = 0.5 // overrides 2.0 -> 50/s
+    c4.flask_rate_s = 20.0
+    let r4 = simulate_ledger_events(c4, [
+        LedgerEventC { kind: LEDGER_EV_ADD_RECOUP, has_leech_pct_override: 0i32, t: 0.0, a: 1000.0, b: 16.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 2.0, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ])
+    // recoup: 1000 * 0.16 / 8s = 20/s * 2s = 40.0; regen = 100.0; flask = 40.0
+    assert std.f64.abs(r4.total_regen_effective - 100.0) < 1e-9
+    assert std.f64.abs(r4.total_flask_effective - 40.0) < 1e-9
+    assert std.f64.abs(r4.total_recoup_effective - 40.0) < 1e-9
+    assert std.f64.abs(r4.end_pool - 680.0) < 1e-9
+    assert std.f64.abs(r4.energy_residual) < 1e-9
+}
+
+test "ailments chill cutoff, flammability/bleed/blind, no herald chaining, non-retroactive and joint union" {
+    let f_all = FLAG_CAN_CHILL | FLAG_CAN_FREEZE | FLAG_CAN_SHOCK | FLAG_CAN_IGNITE | FLAG_CAN_BLEED | FLAG_CAN_BLIND | FLAG_CAN_UNBOUND_FURY | FLAG_IS_PLAYER | FLAG_IN_STEADY
+
+    // 1. Chill <30% cutoff (20k/71303=28.05% ignored; 25k/71303=35.06% applied) + Unbound Fury
+    let c1 = base_ail_config(0.0, 10.0)
+    c1.ailment_threshold = 71303.0
+    c1.poise_threshold = 13333013.0
+    c1.use_unbound = 1i32
+    let st1 = new_ail_state()
+    apply_hit_group_state(mut st1, c1, AilmentEventC {
+        kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: f_all, source_skill_id: 0i32, t: 0.0,
+        total_dmg: 20000.0, cold_dmg: 20000.0, fire_dmg: 0.0, light_dmg: 0.0, phys_pre_mit_dmg: 0.0,
+        p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }, 1.0, 1.0)
+    assert st1.chill_until_t < 0.0
+    assert st1.unb_fury == 0.0
+    apply_hit_group_state(mut st1, c1, AilmentEventC {
+        kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: f_all, source_skill_id: 0i32, t: 0.5,
+        total_dmg: 25000.0, cold_dmg: 25000.0, fire_dmg: 0.0, light_dmg: 0.0, phys_pre_mit_dmg: 0.0,
+        p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }, 1.0, 1.0)
+    assert std.f64.abs(st1.chill_until_t - 8.5) < 1e-9
+    assert std.f64.abs(st1.unb_fury - 1.0) < 1e-9
+
+    // 2. Flammability -> Ignite + Aggravated Bleed (50k * 0.30 * 2.0 = 30k DPS for 8s) + Blind
+    c1.bleed_chance = 1.0
+    c1.bleed_aggravated = 1i32
+    c1.blind_chance_on_hit = 1.0
+    apply_hit_group_state(mut st1, c1, AilmentEventC {
+        kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: f_all, source_skill_id: 0i32, t: 1.0,
+        total_dmg: 100000.0, cold_dmg: 0.0, fire_dmg: 50000.0, light_dmg: 0.0, phys_pre_mit_dmg: 50000.0,
+        p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }, 1.0, 1.0)
+    let q15 = query_ail_state(st1, 1.5)
+    assert q15.ignite_prob > 0.0
+    assert std.f64.abs(q15.bleed_prob - 1.0) < 1e-9
+    assert std.f64.abs(q15.bleed_dps - 30000.0) < 1e-9
+    let q95 = query_ail_state(st1, 9.5)
+    assert q95.bleed_prob == 0.0
+
+    // 3. Strict NO Herald self-chaining (flags omit CAN_FREEZE / CAN_SHOCK / CAN_BLEED)
+    let c_h = base_ail_config(0.0, 10.0)
+    c_h.ailment_threshold = 1000.0
+    c_h.poise_threshold = 1000.0
+    c_h.bleed_chance = 1.0
+    let st_h = new_ail_state()
+    apply_hit_group_state(mut st_h, c_h, AilmentEventC {
+        kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: FLAG_IS_PLAYER | FLAG_CAN_CHILL, source_skill_id: 0i32, t: 0.0,
+        total_dmg: 50000.0, cold_dmg: 50000.0, fire_dmg: 0.0, light_dmg: 50000.0, phys_pre_mit_dmg: 50000.0,
+        p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }, 1.0, 1.0)
+    let r_h = finish_ail_report(st_h, 0.0, 10.0)
+    assert st_h.freeze_buildup == 0.0
+    assert r_h.ss_freezes == 0i32
+    assert r_h.shock_uptime == 0.0
+    assert r_h.bleed == 0.0
+
+    // 4. Late Cold hit at t=5.0 MUST NOT retroactively grant uptime over [0, 5]
+    let c_late = base_ail_config(0.0, 5.0)
+    c_late.ailment_threshold = 10000.0
+    let st_late = new_ail_state()
+    apply_hit_group_state(mut st_late, c_late, AilmentEventC {
+        kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: FLAG_IS_PLAYER | FLAG_CAN_CHILL, source_skill_id: 0i32, t: 5.0,
+        total_dmg: 5000.0, cold_dmg: 5000.0, fire_dmg: 0.0, light_dmg: 0.0, phys_pre_mit_dmg: 0.0,
+        p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }, 1.0, 1.0)
+    let r_before = finish_ail_report(st_late, 0.0, 5.0)
+    let r_after = finish_ail_report(st_late, 5.0, 9.0)
+    assert r_before.vile_wounds == 0.0
+    assert std.f64.abs(r_after.vile_wounds - 4.0) < 1e-9
+
+    // 5. Vile Wounds joint union: Shock (p=0.5) + Bleed (p=0.5) over [0, 4] -> bleed=2.0, vile_wounds=3.0
+    let c_j = base_ail_config(0.0, 4.0)
+    c_j.ailment_threshold = 10000.0
+    c_j.bleed_chance = 0.5
+    let r_j = simulate_ailment_events(c_j, [AilmentEventC {
+        kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: FLAG_IS_PLAYER | FLAG_CAN_SHOCK | FLAG_CAN_BLEED, source_skill_id: 0i32, t: 0.0,
+        total_dmg: 20000.0, cold_dmg: 0.0, fire_dmg: 0.0, light_dmg: 20000.0, phys_pre_mit_dmg: 1000.0,
+        p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }])
+    assert std.f64.abs(r_j.bleed - 2.0) < 1e-9
+    assert std.f64.abs(r_j.vile_wounds - 3.0) < 1e-9
+
+    // 6. Exact division (not reciprocal approx): 3 hits totaling 93.6 cold vs threshold 104 -> 8s chill & 3.0 fury
+    let c_d = base_ail_config(0.0, 8.0)
+    c_d.ailment_threshold = 104.0
+    c_d.poise_threshold = 1e9
+    c_d.use_unbound = 1i32
+    let st_d = new_ail_state()
+    apply_hit_group_state(mut st_d, c_d, AilmentEventC {
+        kind: AIL_EV_HIT_GROUP, n_hits: 3i32, flags: FLAG_IS_PLAYER | FLAG_CAN_CHILL | FLAG_CAN_UNBOUND_FURY, source_skill_id: 0i32, t: 0.0,
+        total_dmg: 93.6, cold_dmg: 93.6, fire_dmg: 0.0, light_dmg: 0.0, phys_pre_mit_dmg: 0.0,
+        p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }, 1.0, 1.0)
+    assert std.f64.abs(st_d.chill_until_t - 8.0) < 1e-9
+    assert std.f64.abs(st_d.unb_fury - 3.0) < 1e-9
+
+    // 7. Non-monotonic shock events at t=0, 5, 1 (each p=0.25 -> 2 active at t=1 => 1 - 0.75^2 = 0.4375)
+    let c_nm = base_ail_config(0.0, 10.0)
+    c_nm.ailment_threshold = 100.0
+    c_nm.poise_threshold = 1e9
+    let st_nm = new_ail_state()
+    for t_hit in [0.0f64, 5.0, 1.0] {
+        apply_hit_group_state(mut st_nm, c_nm, AilmentEventC {
+            kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: FLAG_IS_PLAYER | FLAG_CAN_SHOCK, source_skill_id: 0i32, t: t_hit,
+            total_dmg: 100.0, cold_dmg: 0.0, fire_dmg: 0.0, light_dmg: 100.0, phys_pre_mit_dmg: 0.0,
+            p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+        }, 1.0, 1.0)
+    }
+    let q_nm = query_ail_state(st_nm, 1.0)
+    assert std.f64.abs(q_nm.shock_prob - 0.4375) < 1e-12
+
+    // 8. Ice Bite 2 source_skill_id filter: wrong skill ID does NOT trigger Ice Bite
+    let c_ib = base_ail_config(0.0, 10.0)
+    c_ib.poise_threshold = 100.0
+    c_ib.has_ice_bite2 = 1i32
+    c_ib.ice_bite_source_skill_id = 7i32
+    let r_ib = simulate_ailment_events(c_ib, [AilmentEventC {
+        kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: FLAG_IS_PLAYER | FLAG_CAN_FREEZE | FLAG_IN_STEADY, source_skill_id: 3i32, t: 0.0,
+        total_dmg: 1000.0, cold_dmg: 1000.0, fire_dmg: 0.0, light_dmg: 0.0, phys_pre_mit_dmg: 0.0,
+        p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }])
+    assert r_ib.ss_freezes == 1i32
+    assert r_ib.ice_bite_uptime == 0.0
+}
+
+test "hit_pipeline crit_ignore_ele_mask (Choir of the Storm) and phys_lucky_out" {
+    // Lightning-only crit ignore (bit2=4) ignores positive Lightning res on crits without affecting Fire or Cold.
+    let inp = base_hit_core_input()
+    inp.b_min = [100.0, 100.0, 100.0, 100.0, 0.0]
+    inp.b_max = [200.0, 100.0, 100.0, 100.0, 0.0]
+    inp.ele_res_eff = [0.50, 0.50, 0.50]
+    inp.eff_crit_chance = 0.50
+    inp.crit_dmg_mult = 2.0 // non_crit_w=0.5, crit_w=1.5
+    inp.crit_ignores_ele_res = 0i32
+    inp.crit_ignore_ele_mask = 4i32 // lightning only
+    inp.phys_hits_lucky = 1i32
+    let out = eval_hit_core(inp)
+    // Fire/Cold: (1 - 0.50) * 2.0 * 100 = 100.0
+    assert std.f64.abs(out.post[1u64] - 100.0) < 1e-12
+    assert std.f64.abs(out.post[2u64] - 100.0) < 1e-12
+    // Lightning: (0.5 * 0.5 + 1.5 * 1.0) * 100 = 175.0
+    assert std.f64.abs(out.post[3u64] - 175.0) < 1e-12
+    assert out.phys_lucky_out == 1i32
+
+    // Negative Lightning res is preserved (never nerfed to 0 on crits).
+    let inp_neg = inp
+    inp_neg.ele_res_eff = [0.50, 0.50, -0.20]
+    let out_neg = eval_hit_core(inp_neg)
+    assert std.f64.abs(out_neg.post[3u64] - 240.0) < 1e-12
+
+    // Unlucky phys cancels lucky phys -> phys_lucky_out == 0; Seed of Cataclysm alone sets phys_lucky_out == 1.
+    let inp_u = inp
+    inp_u.uk_idxs_mask = 1i32
+    let out_u = eval_hit_core(inp_u)
+    assert out_u.phys_lucky_out == 0i32
+
+    let inp_sc = base_hit_core_input()
+    inp_sc.b_min = [100.0, 0.0, 0.0, 0.0, 0.0]
+    inp_sc.b_max = [200.0, 0.0, 0.0, 0.0, 0.0]
+    inp_sc.lucky_crit_spell_w = 0.25
+    let out_sc = eval_hit_core(inp_sc)
+    assert out_sc.phys_lucky_out == 1i32
+
+    // Trinity disabled when no_ele_dmg != 0 (atk_time_out stays untouched).
+    let inp_tr = base_hit_core_input()
+    inp_tr.b_min = [0.0, 100.0, 100.0, 100.0, 0.0]
+    inp_tr.b_max = [0.0, 100.0, 100.0, 100.0, 0.0]
+    inp_tr.allow_trinity = 1i32
+    inp_tr.trinity_more_per_30 = 0.06
+    inp_tr.trinity_q_speed_inc = 0.25
+    inp_tr.no_ele_dmg = 1i32
+    let out_tr = eval_hit_core(inp_tr)
+    assert std.f64.abs(out_tr.atk_time_out - 1.0) < 1e-12
+    assert out_tr.pre[1u64] == 0.0
+    assert out_tr.phys_lucky_out == 0i32
+}
+
+priv fn base_pob2_ehp_input() -> Pob2EhpInputC {
+    Pob2EhpInputC {
+        conv: [0.0; 25],
+        non_fire_taken_as_fire_pct: 0.0,
+        evade_chance: 0.0,
+        ev_cap_pct: 95.0,
+        armour: 0.0,
+        effective_armour_for_phys: 0.0,
+        armour_applies_to_ele_pct: 0.0,
+        armour_to_fire_pct: 0.0,
+        net_fire_res_pct: 75.0,
+        net_cold_res_pct: 75.0,
+        net_light_res_pct: 75.0,
+        net_chaos_res_pct: 0.0,
+        flat_pdr_pct: 0.0,
+        max_phys_dr_cap_pct: 90.0,
+        all_dmg_taken_inc_pct: 0.0,
+        abyssus_inc_taken_pct: 0.0,
+        phys_dmg_taken_inc_pct: 0.0,
+        ele_dmg_taken_inc_pct: 0.0,
+        chaos_dmg_taken_inc_pct: 0.0,
+        self_bleed_on_hit_chance: 0.0,
+        enemies_extra_fire_pct: 0.0,
+        block_chance: 0.0,
+        block_dmg_taken_frac: 0.0,
+        deflect_chance: 0.0,
+        deflect_prevent_pct: 0.0,
+        energy_shield: 0.0,
+        effective_life: 3000.0,
+        mom_effective_life: 3000.0,
+        max_mana: 500.0,
+        uncond_mom_frac: 0.0,
+        es_recharge_delay_s: 4.0,
+        hit_life_loss_prevented_frac: 0.0,
+        runic_ward_max: 0.0,
+        guard_amount: 0.0,
+        recoup_speed_inc: 0.0,
+        life_recoup_pct: 0.0,
+        chaos_dmg_pct_current_mana_on_flask_end: 0.0,
+        damage_bypasses_es_frac: 0.0,
+        level: 95i32,
+        is_campaign: 0i32,
+        include_combat_mods: 0i32,
+        has_brass_dome: 0i32,
+        has_doryanis_prototype: 0i32,
+        chaos_inoculation: 0i32,
+        self_vuln_cursed: 0i32,
+        unlucky_scopes_mask: 0i32,
+        cannot_block: 0i32,
+        lucky_block: 0i32,
+        overencumbrance_on_dodge_roll: 0i32,
+        has_sacrifice_of_flesh: 0i32,
+        lead_the_crusade_boss: 0i32,
+        _pad_ehp: 0i32,
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn run_pob2_ehp_zero_alloc(inp: Pob2EhpInputC) -> f64 {
+    estimate_pob2_total_ehp(inp)
+}
+
+test "estimate_pob2_total_ehp covers Layer A, Layer B, Doryani, CI, Svalinn, ES bypass, shifts and Lead the Crusade" {
+    // 1. Exact Layer A reference check (endgame base_d=965, d_chaos=386, total_in=4246, ele_pen=3%, crit_eff=1.035)
+    let e0 = base_pob2_ehp_input()
+    let ehp0 = run_pob2_ehp_zero_alloc(e0)
+    // phys=965*1.035, fire=cold=light=965*1.035*(1-0.72)=965*1.035*0.28, chaos=386*1.035
+    let crit_eff0 = 1.0 + 0.05 * 0.70
+    let non_ch0 = 965.0 * crit_eff0 * (1.0 + 3.0 * 0.28)
+    let ch0 = 386.0 * crit_eff0
+    let exp0 = (3000.0 / (non_ch0 + ch0)) * 4246.0
+    assert std.f64.abs(ehp0 - exp0) < 1e-10
+
+    // 2. CalcDefence.lua:2632 0% ele pen floor: negative res (-10%) is NOT reduced by 3% pen; +2% res floors to 0%.
+    let e_neg = base_pob2_ehp_input()
+    e_neg.net_fire_res_pct = -10.0
+    e_neg.net_cold_res_pct = 2.0
+    e_neg.net_light_res_pct = 0.0
+    e_neg.has_brass_dome = 1i32
+    let ehp_neg = run_pob2_ehp_zero_alloc(e_neg)
+    let exp_neg = (3000.0 / (965.0 * (1.0 + 1.10 + 1.0 + 1.0) + 386.0)) * 4246.0
+    assert std.f64.abs(ehp_neg - exp_neg) < 1e-10
+
+    // 3. Layer B combat mods (overencumbrance 1.08x, ES recharge penalty, Runic Ward+Guard, Recoup, Mana-flask chaos, Abyssus, self-bleed, self-vuln, unlucky)
+    let e_b = base_pob2_ehp_input()
+    e_b.energy_shield = 1000.0
+    e_b.es_recharge_delay_s = 6.0 // penalty 1 - 0.025*2 = 0.95 -> 950 ES in Layer B
+    e_b.runic_ward_max = 300.0
+    e_b.guard_amount = 200.0
+    e_b.recoup_speed_inc = 100.0
+    e_b.life_recoup_pct = 40.0 // +10% life pool
+    e_b.chaos_dmg_pct_current_mana_on_flask_end = 20.0
+    e_b.overencumbrance_on_dodge_roll = 1i32
+    e_b.self_vuln_cursed = 1i32
+    e_b.self_bleed_on_hit_chance = 100.0
+    e_b.unlucky_scopes_mask = EHP_UNLUCKY_PHYS | EHP_UNLUCKY_LIGHT | EHP_UNLUCKY_ALL_LL
+    e_b.abyssus_inc_taken_pct = 20.0
+    let ehp_layer_a = run_pob2_ehp_zero_alloc(e_b)
+    e_b.include_combat_mods = 1i32
+    let ehp_layer_b = run_pob2_ehp_zero_alloc(e_b)
+    // Layer A ignores all combat-only mods; Layer B applies them.
+    assert ehp_layer_a != ehp_layer_b
+    assert ehp_layer_b > 0.0
+
+    // 4. Doryani's Prototype: ignores lightning res (l_m=1.0) and applies armour + ele_arm to lightning
+    let e_dor = base_pob2_ehp_input()
+    e_dor.has_brass_dome = 1i32
+    e_dor.armour = 20000.0
+    e_dor.effective_armour_for_phys = 20000.0
+    e_dor.armour_applies_to_ele_pct = 20.0 // ele_arm = 4000
+    e_dor.net_light_res_pct = -200.0       // ignored by Doryani!
+    e_dor.has_doryanis_prototype = 1i32
+    let ehp_dor = run_pob2_ehp_zero_alloc(e_dor)
+    let e_dor_res = e_dor
+    e_dor_res.net_light_res_pct = 75.0     // still ignored by Doryani -> identical EHP!
+    let ehp_dor2 = run_pob2_ehp_zero_alloc(e_dor_res)
+    assert std.f64.abs(ehp_dor - ehp_dor2) < 1e-10
+    // Verify lightning armour was 24000 (armour + ele_arm)
+    let ar_p_dor = enemy_armour_reduction(20000.0, 965.0, false)
+    let ar_fc_dor = enemy_armour_reduction(4000.0, 965.0, false)
+    let ar_l_dor = enemy_armour_reduction(24000.0, 965.0, false)
+    let non_ch_dor = 965.0 * (1.0 - ar_p_dor) + 2.0 * 965.0 * (1.0 - ar_fc_dor) * 0.28 + 965.0 * (1.0 - ar_l_dor) * 1.0
+    let exp_dor = (3000.0 / (non_ch_dor + 386.0)) * 4246.0
+    assert std.f64.abs(ehp_dor - exp_dor) < 1e-10
+
+    // 5. Chaos Inoculation: ch_m=0, ch_es_mult=0, life_pool=1.0
+    let e_ci = base_pob2_ehp_input()
+    e_ci.has_brass_dome = 1i32
+    e_ci.energy_shield = 5000.0
+    e_ci.effective_life = 1.0
+    e_ci.mom_effective_life = 1.0
+    e_ci.chaos_inoculation = 1i32
+    let ehp_ci = run_pob2_ehp_zero_alloc(e_ci)
+    let non_ch_ci = 965.0 * (1.0 + 3.0 * 0.28)
+    let exp_ci = ((5000.0 + 1.0) / non_ch_ci) * 4246.0
+    assert std.f64.abs(ehp_ci - exp_ci) < 1e-10
+
+    // 6. Svalinn lucky_block (4-type PoB2 average) + block_dmg_taken_frac
+    let e_sv = base_pob2_ehp_input()
+    e_sv.has_brass_dome = 1i32
+    e_sv.block_chance = 0.50
+    e_sv.lucky_block = 1i32
+    e_sv.block_dmg_taken_frac = 0.20
+    let ehp_sv = run_pob2_ehp_zero_alloc(e_sv)
+    // lucky_block 4-type avg: ((1 - 0.25) + 1.5) / 4 = 2.25 / 4 = 0.5625; mit = 1 - 0.5625 * 0.8 = 0.55
+    let exp_sv = (3000.0 / ((965.0 * (1.0 + 3.0 * 0.28) + 386.0) * 0.55)) * 4246.0
+    assert std.f64.abs(ehp_sv - exp_sv) < 1e-10
+
+    // 7. ES bypass + Chaos 2x ES (both ES-first and Life-first depletion)
+    let e_byp = base_pob2_ehp_input()
+    e_byp.has_brass_dome = 1i32
+    e_byp.energy_shield = 4000.0
+    e_byp.effective_life = 2000.0
+    e_byp.damage_bypasses_es_frac = 0.25
+    let ehp_byp = run_pob2_ehp_zero_alloc(e_byp)
+    let nc_b = 965.0 * (1.0 + 3.0 * 0.28)
+    let ch_b = 386.0
+    let es_r = (nc_b + 2.0 * ch_b) * 0.75
+    let lf_r = (nc_b + ch_b) * 0.25
+    let t_es = 4000.0 / es_r
+    let rem_l = 2000.0 - t_es * lf_r
+    let exp_byp = (t_es + rem_l / (nc_b + ch_b)) * 4246.0
+    assert std.f64.abs(ehp_byp - exp_byp) < 1e-10
+
+    // Life-first depletion under high bypass + huge ES
+    let e_lf = e_byp
+    e_lf.energy_shield = 50000.0
+    e_lf.effective_life = 1000.0
+    e_lf.damage_bypasses_es_frac = 0.50
+    let ehp_lf = run_pob2_ehp_zero_alloc(e_lf)
+    let exp_lf = (1000.0 / ((nc_b + ch_b) * 0.50)) * 4246.0
+    assert std.f64.abs(ehp_lf - exp_lf) < 1e-10
+
+    // 8. Single-pass shifts + non_fire_taken_as_fire_pct normalization (no round-trip)
+    let e_sh = base_pob2_ehp_input()
+    e_sh.has_brass_dome = 1i32
+    e_sh.conv[0u64 * 5u64 + 1u64] = 0.50 // Cloak of Flame 50% Phys->Fire
+    e_sh.conv[1u64 * 5u64 + 0u64] = 0.50 // Rat Cage 50% Fire->Phys
+    e_sh.non_fire_taken_as_fire_pct = 50.0 // Xoph's Blood 50% Non-Fire->Fire (Phys->Fire becomes 100%, NO round-trip!)
+    e_sh.net_fire_res_pct = 75.0
+    e_sh.net_cold_res_pct = 0.0
+    e_sh.net_light_res_pct = 0.0
+    e_sh.net_chaos_res_pct = 0.0
+    let ehp_sh = run_pob2_ehp_zero_alloc(e_sh)
+    // Phys: 100% -> Fire (0.28); Fire: 50% Fire (0.28) + 50% Phys (1.0);
+    // Cold/Light: 50% own (1.0) + 50% Fire (0.28); Chaos: 50% Chaos (1.0) + 50% Fire (0.28)
+    let nc_sh = 965.0 * 0.28 + 482.5 * 0.28 + 482.5 * 1.0 + 2.0 * (482.5 * 1.0 + 482.5 * 0.28) + 193.0 * 0.28
+    let ch_sh = 193.0 * 1.0
+    let exp_sh = (3000.0 / (nc_sh + ch_sh)) * 4246.0
+    assert std.f64.abs(ehp_sh - exp_sh) < 1e-10
+
+    // 9. Lead the Crusade (1 / 0.85) + ev_cap_pct clamping + Sacrifice of Flesh
+    let e_ltc = base_pob2_ehp_input()
+    e_ltc.evade_chance = 0.90
+    e_ltc.ev_cap_pct = 80.0 // clamped to 0.80
+    e_ltc.has_brass_dome = 1i32
+    e_ltc.has_sacrifice_of_flesh = 1i32
+    e_ltc.hit_life_loss_prevented_frac = 0.20 // life_pool = 3000 / 0.80 = 3750
+    e_ltc.lead_the_crusade_boss = 1i32
+    let ehp_ltc = run_pob2_ehp_zero_alloc(e_ltc)
+    let exp_ltc = ((3750.0 / (965.0 * (1.0 + 3.0 * 0.28) + 386.0)) * 4246.0 / (1.0 - 0.80)) * (1.0 / 0.85)
+    assert std.f64.abs(ehp_ltc - exp_ltc) < 1e-10
+}
+
+priv fn make_simple_burst_session(dur_s: f64, poise_th: f64) -> u64 {
+    let a_cfg = AilmentConfigC {
+        ailment_threshold: 5000.0, poise_threshold: poise_th, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.2, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 5.0, shock_dur: 8.0, t_start: 0.0, t_end: 0.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let m_cfg = LedgerConfigC {
+        pool_max: 500.0, regen_pool_max: 500.0, start_pool: 500.0,
+        flat_regen_s: 50.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 0.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let l_cfg = LedgerConfigC {
+        pool_max: 2000.0, regen_pool_max: 2000.0, start_pool: 2000.0,
+        flat_regen_s: 20.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 0.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let cfg_s = CombatSessionConfigC {
+        ail_cfg: a_cfg, mana_cfg: m_cfg, life_cfg: l_cfg.clone(), self_life_cfg: l_cfg,
+        dur_s, base_life_flat_regen_s: 20.0, caustic_mana_life_pct: 0.0, reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0, max_life: 2000.0, same_life: 1i32, blood_magic: 0i32,
+        has_life_drain: 0i32, has_sac_blood: 0i32, has_berserk: 0i32, _pad: 0i32,
+    }
+    combat_session_new(cfg_s)
+}
+
+priv fn base_burst_cfg(dur_s: f64) -> TimelineBurstCfgC {
+    TimelineBurstCfgC {
+        flags: BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE,
+        flags2: 0u64,
+        dur_s, stop_t: dur_s, attack_time_s: 0.5,
+        base_pre_phys: 100.0, base_post_phys: 100.0, base_post_cold: 0.0, base_post_fire: 0.0,
+        base_post_light: 0.0, base_pre_chaos: 0.0, base_post_chaos: 0.0,
+        pf_slope_pre: 0.0, pf_slope_post: 0.0, crit_chance: 0.5, crit_mult: 1.5, hit_chance: 1.0,
+        base_taken: 1.0, phys_t_inc: 0.0, ab_c_inc: 0.0, ab_l_inc: 0.0,
+        eff_mon_armour: 0.0, pdr_delta: 0.0, echo_div: 1.0, em_pp: 1.0,
+        wither_hit_mult: 1.0, wither_dot_mult: 1.0, bz_eff: 1.0,
+        att_cap: 0.0, att_step_base: 0.0, presence_uptime: 0.0, breach_rate: 0.0, purple_buff_dur_s: 0.0,
+        sg_shock_val: 0.0, eff_shk_v: 0.0, burg_per_s: 0.0, burg_cap: 0.0, burg_reset_ch_s: 0.0,
+        stoic_per_s: 0.0, stoic_cap: 0.0, rf_rage_cost: 0.0, rf_free_chance: 0.0,
+        rec_crit_multi_pct: 0.0, base_cdb_mult: 1.0, dw_hits_per_swing: 1.0, boss_overlap_hits: 1.0,
+        sa_rat: 0.0, sa_shade_dur: 0.0, shade_exp_hit_dmg: 0.0, monster_base_life: 10000.0,
+        monster_light_res: 0.0, pack_hp: 10000.0, clear_cov_base: 1.0, clear_cov_poisoned: 1.0,
+        boss_max_hp: 1000000.0, mana_cost: 0.0, life_cost: 0.0, es_cost: 0.0, max_es: 0.0,
+        max_life: 2000.0, max_rage: 30.0, rg_step: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+        base_kill_degen_s: 0.0, moh_flat_per_hit: 0.0, loh_flat_per_hit: 0.0, eff_ll_pct: 0.0, eff_ml_pct: 0.0,
+        self_phys_mana_scale: 0.0, self_cb_scale: 0.0, lok_amt: 0.0, mok_amt: 0.0, ci_es_regen_s: 0.0,
+        ign_dur_ov: 5.0, ign_dur_step: 5.0, ign_fast_m: 1.0, eff_ign_mag: 1.0, more_ailment_mag: 1.0,
+        poison_ch: 0.0, poison_res_mult: 1.0, poison_mult_const: 1.0, poison_dur_base: 4.0,
+        poison_faster_per_rage: 0.0, more_freeze_buildup: 1.0, shock_chance_mult: 1.0,
+        bleed_faster_mult: 1.0, open_wound_bl_add: 0.0, wc_blood_dps: 0.0, blood_ground_until: 0.0,
+        hoch_dph: 0.0, saa_glory_per_shock: 0.0, wb_glory_req: 100.0, db_glory_req: 100.0,
+        drb_glory_req: 100.0, monster_power: 0.0, meg_gain_scale: 0.0, meg_req: 100.0,
+        zerphi_gain_scale: 0.0, zerphi_req: 100.0, glory_gain_amt: 0.0,
+        max_steps: 64i32, ail_flags: 0i32, ail_ib_sid: 0i32, sa_shade_limit: 0i32,
+        poison_max_stacks: 1i32, base_n_hits: 1i32,
+        ht_bolt_count: 0i32, _pad_ht: 0i32, ht_total_dmg: 0.0, ht_light_dmg: 0.0, archon_cw_hit_dmg: 0.0,
+        max_darkness: 0.0, darkness_regen_s: 0.0, ecl_dur_s: 0.0, ecl_grace_s: 0.0, ecl_base_drain_s: 0.0,
+        dw_combo_len: 0i32, dw_combo_hits: [0i32; 4], _pad_ext: 0i32,
+        hc_base_factor: 0.0, hc_purple_slope: 0.0, hb_rp_v: 0.0, hb_crit_avg: 1.0,
+        hb_armour: 0.0, hb_bleed_frac: 0.0, hb_aof_fire_crit_m: 0.0, hb_aof_base_fm: 0.0,
+        hi_total_dmg: 0.0, hi_cold_dmg: 0.0, hoa_ok_frac: 0.0, hoa_fire_res_m: 1.0,
+        mrem_kill_globe: 0.0, saa_until: -1.0, saa_bolt_dmg: 0.0, sb_until: -1.0,
+        sb_tick_dmg: 0.0, intimidate_sw_dmg: 0.0, smark_target_until: -1.0,
+        ab_flat_per_ail_hit: 0.0, ab_chaos_pct: 0.0, ab_frz_pct: 0.0, ab_elec_pct: 0.0,
+        ab_mon_poise: 1.0, ab_mult: 1.0, monster_armour: 0.0,
+        rage_bucket_div: 0i32, init_rage_bucket: 0i32,
+        grasp_exp_mult: 0.0,
+    }
+}
+
+priv fn base_burst_state() -> TimelineBurstStateC {
+    TimelineBurstStateC {
+        t: 0.0, boss_spawn_t: 0.0, boss_dmg_acc: 0.0, last_pack_kill_t: 0.0,
+        mob_hp: 10000.0, mob_bl: 0.0, mob_decay: 0.0, total_direct_dmg: 0.0, total_bleed_dmg: 0.0,
+        boss_decay: 0.0, rage: 0.0, max_rage_reached: 0.0, last_rage_t: -10.0, last_glory_t: -10.0,
+        last_crit_t: -10.0, last_proj_hit_t: -10.0, last_melee_hit_t: -10.0, stoicism_t: 0.0,
+        continuous_channel_s: 0.0, active_shock_val: 0.0, meta_energy: 0.0, coc_energy: 0.0, coea_energy: 0.0, glory_saa: 0.0,
+        glory_wb: 0.0, glory_db: 0.0, glory_drb: 0.0, glory_sb: 0.0, glory_archon: 0.0,
+        glory_meg: 0.0, glory_zerphi: 0.0, es_cost_total: 0.0, es_self_dmg_total: 0.0, es_pool_rem: 0.0,
+        wither_mult_area: 0.0, eff_purple_area: 0.0, att_m_area: 0.0, archon_active_s: 0.0,
+        wb_active_s: 0.0, banner_on_s: 0.0, fmark_active_s: 0.0, frenzy_uptime_s: 0.0, breach_area: 0.0,
+        step_enemy_taken_mult: 1.0, step_pre_chaos: 0.0, step_pf_val: 0.0, step_att_m: 1.0, step_eff_purple: 0.0,
+        steps_run: 0i32, stop_reason: 0i32, sa_combo_idx: 0i32, shades_len: 0i32,
+        saa_prev_shock_cnt: 0i32, last_sh_len_mag: 0i32, dw_steps: 0i32, combo: 0i32,
+        frenzy: 0i32, es_cost_failed: 0i32,
+        hot_bolts: 0i32, hot_activated: 0i32, n_archon_torns: 0i32, _pad_st: 0i32,
+        total_herald_dmg: 0.0,
+        archon_torn_exp: [0.0; 8],
+        darkness_cur: 0.0, eclipse_t: 0.0, glory_eclipse: 0.0, am_marked_until: -1.0,
+        dw_combo_idx: 0i32, eclipse_active: 0i32,
+        saa_bolt_next_t: -1.0, next_sb_tick_t: 1e9, smark_crit_acc: 0.0, armour_break_acc: 0.0,
+        intimidate_sw_left: 0i32, activated_mask: 0u32, event_flags: 0u32, _pad_st2: 0i32,
+    }
+}
+
+test "timeline_driver dw_combo_hits (2, 1, 2) cycles hits, damage, combo and wraps index" {
+    let h = make_simple_burst_session(5.0, 5000.0)
+    assert h != 0u64
+    let bcfg = base_burst_cfg(5.0)
+    bcfg.flags = BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE | BF_IS_DUAL_WIELD
+    bcfg.dw_combo_len = 3i32
+    bcfg.dw_combo_hits = [2i32, 1i32, 2i32, 0i32]
+    bcfg.max_steps = 4i32
+    let bst = base_burst_state()
+    let shades: [f64; 16] = [0.0; 16]
+    let q_opt = combat_session_run_burst(h, bcfg, mut bst, mut shades)
+    assert q_opt is .Some(_)
+    assert bst.steps_run == 4i32
+    assert bst.stop_reason == STOP_DONE
+    // 4 swings with (2, 1, 2, 2) hits * 100.0 = 700.0; melee combo = 7; dw_combo_idx wraps 4 % 3 == 1.
+    assert std.f64.abs(bst.total_direct_dmg - 700.0) < 1e-9
+    assert bst.combo == 7i32
+    assert bst.dw_combo_idx == 1i32
+    assert combat_session_drop(h)
+}
+
+test "timeline_driver Darkness regen, Eclipse glory ready, fixed-dur & stepped-drain STOP_ECLIPSE_END" {
+    // 1. Non-Eclipse Darkness regen credits glory_eclipse up to 100.0 and stops with STOP_ECLIPSE_READY.
+    let h1 = make_simple_burst_session(10.0, 5000.0)
+    assert h1 != 0u64
+    let c1 = base_burst_cfg(10.0)
+    c1.flags2 = BF2_HAS_ECLIPSE
+    c1.max_darkness = 100.0
+    c1.darkness_regen_s = 3.0 // +1.5 darkness per 0.5s step
+    let s1 = base_burst_state()
+    s1.darkness_cur = 10.0
+    s1.glory_eclipse = 95.0 // needs +5.0 -> 4 steps (+6.0) reaches 100.0!
+    let sh1: [f64; 16] = [0.0; 16]
+    let _ = combat_session_run_burst(h1, c1, mut s1, mut sh1)
+    assert s1.steps_run == 4i32
+    assert s1.stop_reason == STOP_ECLIPSE_READY
+    assert std.f64.abs(s1.darkness_cur - 16.0) < 1e-9
+    assert std.f64.abs(s1.glory_eclipse - 100.0) < 1e-9
+    assert combat_session_drop(h1)
+
+    // 2. Fixed ecl_dur_s mode: ticks eclipse_t += dt, pauses shade timers, stops with STOP_ECLIPSE_END.
+    let h2 = make_simple_burst_session(10.0, 5000.0)
+    assert h2 != 0u64
+    let c2 = base_burst_cfg(10.0)
+    c2.flags2 = BF2_HAS_ECLIPSE
+    c2.max_darkness = 100.0
+    c2.ecl_dur_s = 1.5 // 3 steps of 0.5s
+    let s2 = base_burst_state()
+    s2.eclipse_active = 1i32
+    s2.darkness_cur = 100.0
+    s2.shades_len = 1i32
+    let sh2: [f64; 16] = [0.0; 16]
+    sh2[0u64] = 4.0
+    let _ = combat_session_run_burst(h2, c2, mut s2, mut sh2)
+    assert s2.steps_run == 3i32
+    assert s2.stop_reason == STOP_ECLIPSE_END
+    assert s2.eclipse_active == 0i32
+    assert std.f64.abs(s2.eclipse_t - 1.5) < 1e-9
+    // Shades must NOT expire or tick down during Eclipse!
+    assert s2.shades_len == 1i32
+    assert std.f64.abs(sh2[0u64] - 4.0) < 1e-9
+    assert combat_session_drop(h2)
+
+    // 3. Exact stepped drain mode (`sim.py:_advance_darkness_and_shades`): grace=3.0s, base_drain=10.0/s, dark=15.0, regen=0.
+    //    After 3.0s grace: step_k=0 drains 10.0 in [3.0, 4.0] -> dark=5.0; step_k=1 drains 20.0/s -> empties in 0.25s at eclipse_t=4.25!
+    let h3 = make_simple_burst_session(10.0, 5000.0)
+    assert h3 != 0u64
+    let c3 = base_burst_cfg(10.0)
+    c3.flags2 = BF2_HAS_ECLIPSE
+    c3.max_darkness = 100.0
+    c3.ecl_grace_s = 3.0
+    c3.ecl_base_drain_s = 10.0
+    let s3 = base_burst_state()
+    s3.eclipse_active = 1i32
+    s3.darkness_cur = 15.0
+    let sh3: [f64; 16] = [0.0; 16]
+    let _ = combat_session_run_burst(h3, c3, mut s3, mut sh3)
+    // 9 steps of 0.5s covers [0, 4.5] -> empties during step 8 (t=4.0 -> 4.5) at eclipse_t=4.25
+    assert s3.steps_run == 9i32
+    assert s3.stop_reason == STOP_ECLIPSE_END
+    assert s3.eclipse_active == 0i32
+    assert std.f64.abs(s3.darkness_cur - 0.0) < 1e-12
+    assert std.f64.abs(s3.eclipse_t - 4.25) < 1e-10
+    assert combat_session_drop(h3)
+}
+
+test "timeline_driver am_marked_until stops cleanly with STOP_AM_IMMOBILISE on freeze" {
+    // Poise=1000, cold=200/hit -> buildup per hit = 2.1 * 200 / 1000 = 0.42 -> freezes on 3rd step (t=1.0, total=1.26 >= 1.0)!
+    let h = make_simple_burst_session(5.0, 1000.0)
+    assert h != 0u64
+    let bcfg = base_burst_cfg(5.0)
+    bcfg.flags = BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE | BF_CAN_ELE_AILMENTS
+    bcfg.base_pre_phys = 0.0
+    bcfg.base_post_phys = 0.0
+    bcfg.base_post_cold = 200.0
+    bcfg.ail_flags = FLAG_IS_PLAYER | FLAG_CAN_FREEZE | FLAG_CAN_CHILL
+    let bst = base_burst_state()
+    bst.am_marked_until = 4.0
+    let shades: [f64; 16] = [0.0; 16]
+    let q_opt = combat_session_run_burst(h, bcfg, mut bst, mut shades)
+    assert q_opt is .Some(_)
+    assert bst.steps_run == 3i32
+    assert bst.stop_reason == STOP_AM_IMMOBILISE
+    assert std.f64.abs(bst.t - 1.5) < 1e-9
+    assert std.f64.abs(bst.total_direct_dmg - 600.0) < 1e-9
+    assert bst.am_marked_until < 0.0
+    assert combat_session_drop(h)
+
+    // Expired mark (am_marked_until=0.8 < t=1.0 when freeze triggers) must NOT stop with STOP_AM_IMMOBILISE.
+    let h2 = make_simple_burst_session(5.0, 1000.0)
+    assert h2 != 0u64
+    let bst2 = base_burst_state()
+    bst2.am_marked_until = 0.8
+    let _ = combat_session_run_burst(h2, bcfg, mut bst2, mut shades)
+    assert bst2.stop_reason == STOP_DONE
+    assert bst2.steps_run == 10i32
+    assert combat_session_drop(h2)
+}
+
+test "timeline_driver Herald of Chayula Clear/Exp overlap, eff_purple slope, wither and AoF" {
+    // 1. Clear context (1.5x overlap), eff_purple slope, wither_hit_mult=1.25, shock=0.20 (sg_active)
+    //    Pack HP=100, hit=100 -> 1-shot kill every step for 3 steps (t=0.0, 0.5, 1.0)!
+    //    hoch_dph=100, n_hits=1 -> mob_decay=100 at each kill.
+    //    breach_rate=2.0, purple_buff_dur_s=10.0 -> eff_purple(t) = 0.0, 1.0, 2.0
+    //    hc_base_factor=2.0, hc_purple_slope=0.5 -> eff_factor = 2.0, 2.5, 3.0
+    //    enemy_taken_mult = 1.0 + 0.20 = 1.20; wither_hit_mult = 1.25 -> hc_taken = 1.45
+    //    step kills: 100 * (2.0 + 2.5 + 3.0) * 1.45 * 1.5 = 100 * 7.5 * 1.45 * 1.5 = 1631.25
+    let h1 = make_simple_burst_session(1.5, 5000.0)
+    assert h1 != 0u64
+    let c1 = base_burst_cfg(1.5)
+    c1.flags = BF_IS_ATTACK | BF_IS_MELEE | BF_HAS_ITB | BF_SG_ACTIVE
+    c1.flags2 = BF2_HAS_HOC
+    c1.base_pre_phys = 0.0
+    c1.base_post_phys = 0.0
+    c1.base_pre_chaos = 100.0
+    c1.base_post_chaos = 100.0
+    c1.sg_shock_val = 0.20
+    c1.wither_hit_mult = 1.25
+    c1.breach_rate = 2.0
+    c1.purple_buff_dur_s = 10.0
+    c1.pack_hp = 100.0
+    c1.monster_base_life = 100.0
+    c1.hoch_dph = 100.0
+    c1.hc_base_factor = 2.0
+    c1.hc_purple_slope = 0.5
+    let s1 = base_burst_state()
+    s1.mob_hp = 100.0
+    let sh: [f64; 16] = [0.0; 16]
+    let q1 = combat_session_run_burst(h1, c1, mut s1, mut sh)
+    assert q1 is .Some(_)
+    assert s1.steps_run == 3i32
+    assert s1.stop_reason == STOP_DONE
+    assert (s1.activated_mask & ACTIVATED_HOC) != 0u32
+    assert std.f64.abs(s1.total_herald_dmg - 1631.25) < 1e-9
+    assert std.f64.abs(s1.mob_hp - 100.0) < 1e-9
+    assert s1.mob_decay == 0.0
+    assert combat_session_drop(h1)
+
+    // 2. Expedition (2.0x overlap) + AoF branch ignores eff_purple slope and wither_hit_mult
+    //    3 kills: 100 * 2.0 * 1.20 * 2.0 * 3 = 1440.0
+    let h2 = make_simple_burst_session(1.5, 5000.0)
+    assert h2 != 0u64
+    let c2 = c1
+    c2.flags = BF_IS_EXPEDITION | BF_IS_ATTACK | BF_IS_MELEE | BF_HAS_ITB | BF_SG_ACTIVE
+    c2.flags2 = BF2_HAS_HOC | BF2_HOC_AOF
+    let s2 = base_burst_state()
+    s2.mob_hp = 100.0
+    let _ = combat_session_run_burst(h2, c2, mut s2, mut sh)
+    assert s2.steps_run == 3i32
+    assert (s2.activated_mask & ACTIVATED_HOC) != 0u32
+    assert std.f64.abs(s2.total_herald_dmg - 1440.0) < 1e-9
+    assert combat_session_drop(h2)
+}
+
+test "timeline_driver Herald of Blood non-AoF (armour + bleed) and AoF + no self-bleed chaining" {
+    // 1. Non-AoF: 2-step kill with bleed on step 0 (wc_blood_dps=200 -> mob_bl=100 after step 0, 200 after step 1).
+    //    mob_hp = 300, hit = 100 + bleed 100/step = 200/step -> step 0 leaves 100, step 1 kills with mob_bl=200!
+    //    hb_rp_v=500, hb_armour=5000, ab_on=false -> pdr = 5000/(5000+5000) = 0.5 -> 500 * 0.5 * 1.5 * 1.0 + 0.19 * 200 = 375 + 38 = 413.0
+    let h1 = make_simple_burst_session(1.0, 5000.0)
+    assert h1 != 0u64
+    let c1 = base_burst_cfg(1.0)
+    c1.flags = BF_IS_ATTACK | BF_IS_MELEE
+    c1.flags2 = BF2_HAS_HOB
+    c1.pack_hp = 300.0
+    c1.monster_base_life = 300.0
+    c1.wc_blood_dps = 200.0
+    c1.blood_ground_until = 10.0
+    c1.hb_rp_v = 500.0
+    c1.hb_crit_avg = 1.5
+    c1.hb_armour = 5000.0
+    c1.hb_bleed_frac = 0.19
+    let s1 = base_burst_state()
+    s1.mob_hp = 300.0
+    let sh: [f64; 16] = [0.0; 16]
+    let _ = combat_session_run_burst(h1, c1, mut s1, mut sh)
+    assert s1.steps_run == 2i32
+    assert (s1.activated_mask & ACTIVATED_HOB) != 0u32
+    assert std.f64.abs(s1.total_herald_dmg - 413.0) < 1e-9
+    assert s1.mob_bl == 0.0
+    assert combat_session_drop(h1)
+
+    // 2. Non-AoF with BF_ARMOUR_BROKEN: pdr=0.0, taken=1.0+0.25=1.25 -> 500 * 1.0 * 1.5 * 1.25 + 38 = 937.5 + 38 = 975.5
+    let h2 = make_simple_burst_session(1.0, 5000.0)
+    assert h2 != 0u64
+    let c2 = c1
+    c2.flags = BF_IS_ATTACK | BF_IS_MELEE | BF_ARMOUR_BROKEN
+    c2.phys_t_inc = 0.25
+    let s2 = base_burst_state()
+    s2.mob_hp = 300.0
+    let _ = combat_session_run_burst(h2, c2, mut s2, mut sh)
+    assert std.f64.abs(s2.total_herald_dmg - 975.5) < 1e-9
+    assert combat_session_drop(h2)
+
+    // 3. AoF branch: hd = (0.75 * 500 * 1.2 + 0.75 * 0.19 * 200 * 0.8) * 1.2 = (450 + 22.8) * 1.2 = 567.36
+    let h3 = make_simple_burst_session(1.0, 5000.0)
+    assert h3 != 0u64
+    let c3 = c1
+    c3.flags = BF_IS_ATTACK | BF_IS_MELEE | BF_SG_ACTIVE
+    c3.flags2 = BF2_HAS_HOB | BF2_HOB_AOF
+    c3.sg_shock_val = 0.20
+    c3.hb_aof_fire_crit_m = 1.2
+    c3.hb_aof_base_fm = 0.8
+    let s3 = base_burst_state()
+    s3.mob_hp = 300.0
+    let _ = combat_session_run_burst(h3, c3, mut s3, mut sh)
+    assert std.f64.abs(s3.total_herald_dmg - 567.36) < 1e-9
+    assert combat_session_drop(h3)
+}
+
+test "timeline_driver Herald of Ice fires only when frozen and chills without self-freezing" {
+    // 1. Unfrozen kill -> HoI does NOT fire.
+    let h1 = make_simple_burst_session(0.5, 1000.0)
+    assert h1 != 0u64
+    let c1 = base_burst_cfg(0.5)
+    c1.flags = BF_IS_ATTACK | BF_IS_MELEE | BF_CAN_ELE_AILMENTS
+    c1.flags2 = BF2_HAS_HOI
+    c1.base_pre_phys = 0.0
+    c1.base_post_phys = 0.0
+    c1.base_post_cold = 100.0 // buildup 0.21 < 1.0 -> NOT frozen!
+    c1.pack_hp = 100.0
+    c1.ail_flags = FLAG_IS_PLAYER | FLAG_CAN_FREEZE | FLAG_CAN_CHILL
+    c1.hi_total_dmg = 777.0
+    c1.hi_cold_dmg = 777.0
+    let s1 = base_burst_state()
+    s1.mob_hp = 100.0
+    let sh: [f64; 16] = [0.0; 16]
+    let _ = combat_session_run_burst(h1, c1, mut s1, mut sh)
+    assert s1.total_herald_dmg == 0.0
+    assert (s1.activated_mask & ACTIVATED_HOI) == 0u32
+    assert combat_session_drop(h1)
+
+    // 2. Frozen kill (cold=600 -> buildup 1.26 >= 1.0 -> frozen, 600/5000=12% < 30% so primary does NOT chill)
+    //    -> HoI fires hi_cold_dmg=1600 (32% >= 30%), sets ACTIVATED_HOI, applies Chill, and does NOT self-freeze (freeze_count == 1).
+    let h2 = make_simple_burst_session(0.5, 1000.0)
+    assert h2 != 0u64
+    let c2 = c1
+    c2.base_post_cold = 600.0
+    c2.pack_hp = 500.0
+    c2.hi_total_dmg = 1600.0
+    c2.hi_cold_dmg = 1600.0
+    let s2 = base_burst_state()
+    s2.mob_hp = 500.0
+    let q2 = combat_session_run_burst(h2, c2, mut s2, mut sh)
+    assert std.f64.abs(s2.total_herald_dmg - 1600.0) < 1e-9
+    assert (s2.activated_mask & ACTIVATED_HOI) != 0u32
+    match q2 {
+        .Some(q) => {
+            assert q.ail.freeze_count == 1i32
+            assert q.ail.chill_until_t >= 7.5
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h2)
+}
+
+test "timeline_driver Herald of Ash overkill ignite respects single_hit_dmg cap and 20% threshold" {
+    // 1. Multi-hit (n_hits=4, h_tot=150 -> st_dmg=600 on mob_hp=100 -> overkill=500 >= 200,
+    //    but single_hit_dmg=150 -> kb_overkill=150 < 0.20*1000=200) -> MUST NOT trigger HoA!
+    let h1 = make_simple_burst_session(0.5, 5000.0)
+    assert h1 != 0u64
+    let c1 = base_burst_cfg(0.5)
+    c1.flags = BF_IS_ATTACK | BF_IS_MELEE
+    c1.flags2 = BF2_HAS_HOA
+    c1.base_pre_phys = 150.0
+    c1.base_post_phys = 150.0
+    c1.base_n_hits = 4i32
+    c1.monster_base_life = 1000.0
+    c1.pack_hp = 1000.0
+    c1.hoa_ok_frac = 0.54
+    c1.hoa_fire_res_m = 0.75
+    let s1 = base_burst_state()
+    s1.mob_hp = 100.0
+    let sh: [f64; 16] = [0.0; 16]
+    let q1 = combat_session_run_burst(h1, c1, mut s1, mut sh)
+    assert (s1.activated_mask & ACTIVATED_HOA) == 0u32
+    match q1 {
+        .Some(q) => assert q.active_ignite_dps == 0.0,
+        .None => assert false,
+    }
+    assert combat_session_drop(h1)
+
+    // 2. Single-hit overkill: base_post_phys=500, sg_shock=0.30 -> enemy_taken=1.30 -> h_tot=650,
+    //    n_hits=1, mob_hp=100 -> overkill=550, kb_overkill=550 >= 200.
+    //    wither_dot_mult=1.20 -> hoa_taken_m = 1.30 + 0.20 = 1.50
+    //    hoa_dps = 0.35 * 0.20 * 0.54 * 550.0 * 0.75 * 1.50 = 23.38875
+    let h2 = make_simple_burst_session(5.0, 5000.0)
+    assert h2 != 0u64
+    let c2 = c1
+    c2.dur_s = 5.0
+    c2.stop_t = 0.5
+    c2.flags = BF_IS_ATTACK | BF_IS_MELEE | BF_SG_ACTIVE
+    c2.base_pre_phys = 500.0
+    c2.base_post_phys = 500.0
+    c2.base_n_hits = 1i32
+    c2.sg_shock_val = 0.30
+    c2.wither_dot_mult = 1.20
+    let s2 = base_burst_state()
+    s2.mob_hp = 100.0
+    let q2 = combat_session_run_burst(h2, c2, mut s2, mut sh)
+    assert (s2.activated_mask & ACTIVATED_HOA) != 0u32
+    match q2 {
+        .Some(q) => assert std.f64.abs(q.active_ignite_dps - 23.38875) < 1e-12,
+        .None => assert false,
+    }
+    let fin2 = combat_session_finish(h2, 5.0)
+    match fin2 {
+        .Some(f) => assert std.f64.abs(f.total_ignite_dmg - 23.38875 * 5.0) < 1e-9,
+        .None => assert false,
+    }
+    assert combat_session_drop(h2)
+}
+
+test "timeline_driver Mana Remnants kill globe, Shroud reset, and Clear debuff expiry" {
+    // 1. Mana Remnants on-kill globe (2 steps):
+    //    Step 0 (t=0.0): hits chilled mob (2000 cold on 3000 hp -> survives with 1000 hp), spends 100 mana -> 400, regens +25 -> 425.
+    //    Step 1 (t=0.5): kills chilled mob (p_ail=1.0) -> +0.25*80=20 mana BEFORE sustain -> 445, spends 100 -> 345, regens +25 -> 370!
+    let h1 = make_simple_burst_session(2.0, 5000.0)
+    assert h1 != 0u64
+    let c1 = base_burst_cfg(2.0)
+    c1.stop_t = 1.0
+    c1.flags = BF_IS_ATTACK | BF_IS_MELEE | BF_CAN_ELE_AILMENTS
+    c1.flags2 = BF2_HAS_MREM_KILL
+    c1.base_pre_phys = 0.0
+    c1.base_post_phys = 0.0
+    c1.base_post_cold = 2000.0 // chill_mag = 0.40 >= 0.30 -> chills!
+    c1.ail_flags = FLAG_IS_PLAYER | FLAG_CAN_CHILL
+    c1.mana_cost = 100.0
+    c1.pack_hp = 3000.0
+    c1.mrem_kill_globe = 80.0
+    let s1 = base_burst_state()
+    s1.mob_hp = 3000.0
+    let sh: [f64; 16] = [0.0; 16]
+    let q1 = combat_session_run_burst(h1, c1, mut s1, mut sh)
+    match q1 {
+        .Some(q) => assert std.f64.abs(q.mana_cur - 370.0) < 1e-9,
+        .None => assert false,
+    }
+    assert combat_session_drop(h1)
+
+    // 2. Shroud CD reset on kill -> STOP_SHROUD_RESET + EV_SHROUD_RESET
+    let h2 = make_simple_burst_session(5.0, 5000.0)
+    assert h2 != 0u64
+    let c2 = base_burst_cfg(5.0)
+    c2.flags = BF_IS_ATTACK | BF_IS_MELEE
+    c2.flags2 = BF2_SHROUD_ON_CD
+    c2.pack_hp = 150.0
+    let s2 = base_burst_state()
+    s2.mob_hp = 150.0 // takes 2 steps of 100 to kill (at t=0.5)
+    let _ = combat_session_run_burst(h2, c2, mut s2, mut sh)
+    assert s2.steps_run == 2i32
+    assert s2.stop_reason == STOP_SHROUD_RESET
+    assert (s2.event_flags & EV_SHROUD_RESET) != 0u32
+    assert std.f64.abs(s2.last_pack_kill_t - 0.5) < 1e-9
+    assert combat_session_drop(h2)
+
+    // 3. Clear-context debuff expiry on kill -> STOP_CLEAR_DEBUFF_EXPIRE + EV_CLEAR_DEBUFF_EXPIRE
+    let h3 = make_simple_burst_session(5.0, 5000.0)
+    assert h3 != 0u64
+    let c3 = c2
+    c3.flags2 = BF2_CLEAR_DEBUFF_ON
+    let s3 = base_burst_state()
+    s3.mob_hp = 150.0
+    let _ = combat_session_run_burst(h3, c3, mut s3, mut sh)
+    assert s3.steps_run == 2i32
+    assert s3.stop_reason == STOP_CLEAR_DEBUFF_EXPIRE
+    assert (s3.event_flags & EV_CLEAR_DEBUFF_EXPIRE) != 0u32
+    assert combat_session_drop(h3)
+
+    // 4. Simultaneous Shroud reset + Clear debuff expiry preserves BOTH bits in event_flags
+    let h4 = make_simple_burst_session(5.0, 5000.0)
+    assert h4 != 0u64
+    let c4 = c2
+    c4.flags2 = BF2_SHROUD_ON_CD | BF2_CLEAR_DEBUFF_ON
+    let s4 = base_burst_state()
+    s4.mob_hp = 150.0
+    let _ = combat_session_run_burst(h4, c4, mut s4, mut sh)
+    assert s4.stop_reason == STOP_SHROUD_RESET
+    assert (s4.event_flags & EV_SHROUD_RESET) != 0u32
+    assert (s4.event_flags & EV_CLEAR_DEBUFF_EXPIRE) != 0u32
+    assert combat_session_drop(h4)
+}
+
+test "timeline_driver Shock and Awe Charged Bolts, Sandblast ticks, and Intimidate Shockwave" {
+    // 1. Shock and Awe active until t=1.2 (attack_time=0.06s -> tests 0.10s ICD + clamping to saa_until=1.2 + n_bolts cap 3!)
+    //    Also set glory_saa=50.0 + BF_HAS_SAA: MUST NOT trip STOP_GLORY while BF2_SAA_ACTIVE!
+    let h1 = make_simple_burst_session(5.0, 5000.0)
+    assert h1 != 0u64
+    let c1 = base_burst_cfg(5.0)
+    c1.flags = BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE | BF_HAS_SAA
+    c1.flags2 = BF2_SAA_ACTIVE
+    c1.attack_time_s = 0.06
+    c1.base_n_hits = 5i32 // capped at 3 bolts!
+    c1.saa_until = 0.24   // 4 steps: t=0.00, 0.06, 0.12, 0.18
+    c1.saa_bolt_dmg = 10.0
+    let s1 = base_burst_state()
+    s1.glory_saa = 50.0
+    s1.saa_bolt_next_t = 0.0
+    let sh: [f64; 16] = [0.0; 16]
+    let _ = combat_session_run_burst(h1, c1, mut s1, mut sh)
+    // t=0.00 fires (+30, next=0.10); t=0.06 skipped (<0.10); t=0.12 fires (+30, next=0.22); t=0.18 skipped (<0.22)
+    // Primary: 4 * 5 * 100 = 2000; Bolts: 60 -> 2060.0
+    assert s1.steps_run == 4i32
+    assert s1.stop_reason == STOP_DONE
+    assert std.f64.abs(s1.t - 0.24) < 1e-9
+    assert std.f64.abs(s1.saa_bolt_next_t - 0.22) < 1e-9
+    assert std.f64.abs(s1.total_direct_dmg - 2060.0) < 1e-9
+    assert std.f64.abs(s1.boss_dmg_acc - 2060.0) < 1e-9
+    assert combat_session_drop(h1)
+
+    // 2. Sandblast active until 0.60 (ticks at 0.00, 0.15, 0.30, 0.45, 0.60 = 5 ticks * 40 = 200)
+    //    + Intimidate Shockwave with 2 charges (step 0 and step 1 only, +75 each = 150)
+    //    attack_time=0.20 -> 3 steps (t=0.0, 0.2, 0.4 -> stops at 0.60)
+    //    Primary: 3 * 100 = 300; SB: 200; IntimSW: 150 -> 650.0
+    let h2 = make_simple_burst_session(5.0, 5000.0)
+    assert h2 != 0u64
+    let c2 = base_burst_cfg(5.0)
+    c2.flags = BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE
+    c2.flags2 = BF2_SB_ACTIVE
+    c2.attack_time_s = 0.20
+    c2.sb_until = 0.60
+    c2.sb_tick_dmg = 40.0
+    c2.intimidate_sw_dmg = 75.0
+    let s2 = base_burst_state()
+    s2.next_sb_tick_t = 0.0
+    s2.intimidate_sw_left = 2i32
+    let _ = combat_session_run_burst(h2, c2, mut s2, mut sh)
+    assert s2.steps_run == 3i32
+    assert s2.stop_reason == STOP_DONE
+    assert std.f64.abs(s2.t - 0.60) < 1e-9
+    assert s2.intimidate_sw_left == 0i32
+    assert std.f64.abs(s2.next_sb_tick_t - 0.75) < 1e-9
+    assert std.f64.abs(s2.total_direct_dmg - 650.0) < 1e-9
+    assert std.f64.abs(s2.boss_dmg_acc - 650.0) < 1e-9
+    assert combat_session_drop(h2)
+}
+
+test "timeline_driver non-linear rage stepping (bucket div 1 and div 10 + linear global_more)" {
+    // 1. rage_bucket_div = 1 (fire_dmg_pct_per_rage != 0):
+    //    attack_time=0.25, rg_step=2.0 (0.5s ICD).
+    //    Step 0 (t=0.00): rage=5 -> bkt=5==5, executes; gains +2 -> rage=7, last_rage_t=0.00
+    //    Step 1 (t=0.25): rage=7 -> bkt=7!=5 -> breaks with STOP_RAGE_BUCKET!
+    let h1 = make_simple_burst_session(5.0, 5000.0)
+    assert h1 != 0u64
+    let c1 = base_burst_cfg(5.0)
+    c1.flags = BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE
+    c1.attack_time_s = 0.25
+    c1.rg_step = 2.0
+    c1.rage_bucket_div = 1i32
+    c1.init_rage_bucket = 5i32
+    let s1 = base_burst_state()
+    s1.rage = 5.0
+    let sh: [f64; 16] = [0.0; 16]
+    let _ = combat_session_run_burst(h1, c1, mut s1, mut sh)
+    assert s1.steps_run == 1i32
+    assert s1.stop_reason == STOP_RAGE_BUCKET
+    assert std.f64.abs(s1.rage - 7.0) < 1e-9
+    assert std.f64.abs(s1.total_direct_dmg - 100.0) < 1e-9
+    assert combat_session_drop(h1)
+
+    // 2. rage_bucket_div = 10 (inc_phys_per_10_rage != 0 only):
+    //    Start rage=12 (init_rage_bucket=1, base_hit evaluated at rage=12 -> 112.0).
+    //    attack_time=0.5, rg_step=4.0 -> rage progression:
+    //      Step 0: rage=12 (bkt=1) -> dmg = 112.0 * (1.12/1.12) = 112.0; rage -> 16
+    //      Step 1: rage=16 (bkt=1) -> dmg = 112.0 * (1.16/1.12) = 116.0; rage -> 20
+    //      Step 2: rage=20 (bkt=2 != 1) -> breaks with STOP_RAGE_BUCKET!
+    let h2 = make_simple_burst_session(5.0, 5000.0)
+    assert h2 != 0u64
+    let c2 = base_burst_cfg(5.0)
+    c2.flags = BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE
+    c2.base_pre_phys = 0.0
+    c2.base_post_phys = 0.0
+    c2.base_post_fire = 112.0
+    c2.attack_time_s = 0.5
+    c2.rg_step = 4.0
+    c2.rage_bucket_div = 10i32
+    c2.init_rage_bucket = 1i32
+    let s2 = base_burst_state()
+    s2.rage = 12.0
+    let _ = combat_session_run_burst(h2, c2, mut s2, mut sh)
+    assert s2.steps_run == 2i32
+    assert s2.stop_reason == STOP_RAGE_BUCKET
+    assert std.f64.abs(s2.rage - 20.0) < 1e-9
+    assert std.f64.abs(s2.total_direct_dmg - 228.0) < 1e-9
+    assert combat_session_drop(h2)
+}
+
+test "timeline_driver Sniper's Mark crit accumulator and Armour Break on hit" {
+    // 1. Sniper's Mark: hit_chance=0.80, crit_chance=0.50, n_hits=1 -> +0.40/step.
+    //    Step 0: acc=0.40; Step 1: acc=0.80; Step 2: acc=1.20 >= 1.0 -> STOP_SMARK_PROC!
+    let h1 = make_simple_burst_session(5.0, 5000.0)
+    assert h1 != 0u64
+    let c1 = base_burst_cfg(5.0)
+    c1.flags = BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE
+    c1.flags2 = BF2_SMARK_ACTIVE
+    c1.hit_chance = 0.80
+    c1.crit_chance = 0.50
+    c1.smark_target_until = 4.0
+    let s1 = base_burst_state()
+    let sh: [f64; 16] = [0.0; 16]
+    let _ = combat_session_run_burst(h1, c1, mut s1, mut sh)
+    assert s1.steps_run == 3i32
+    assert s1.stop_reason == STOP_SMARK_PROC
+    assert (s1.event_flags & EV_SMARK_PROC) != 0u32
+    assert std.f64.abs(s1.smark_crit_acc - 1.20) < 1e-12
+    assert combat_session_drop(h1)
+
+    // 2. Armour Break combining flat + chaos + freeze + electrocute * ab_mult + same-step HoB broken armour!
+    //    monster_armour = 1000.0, poise = 1000.0, ab_mult = 1.25
+    //    Step 0 (t=0.0): cold=600 (freezes! frz_delta=1 -> 1000*0.50=500),
+    //      light=200 (elec_frac=0.2 -> 1000*0.50*0.2=100),
+    //      chaos=400 (ab_chaos_pct=0.05 -> 20),
+    //      flat=20 (n_ail_hits=1 -> 20)
+    //      raw _ab_gain = 640; * 1.25 = 800.0 < 1000.0 -> continues!
+    //    Step 1 (t=0.5): already frozen (frz_delta=0), elec=100, chaos=20, flat=20 -> raw=140 * 1.25 = 175 -> acc=975.0 < 1000
+    //    Step 2 (t=1.0): raw=140 * 1.25 = 175 -> acc=1150.0 >= 1000 -> resets acc=0.0, breaks with STOP_ARMOUR_BREAK!
+    let h2 = make_simple_burst_session(5.0, 1000.0)
+    assert h2 != 0u64
+    let c2 = base_burst_cfg(5.0)
+    c2.flags = BF_IS_BOSS | BF_IS_ATTACK | BF_IS_MELEE | BF_CAN_ELE_AILMENTS
+    c2.flags2 = BF2_HAS_ARMOUR_BREAK
+    c2.base_pre_phys = 0.0
+    c2.base_post_phys = 0.0
+    c2.base_post_cold = 600.0
+    c2.base_post_light = 200.0
+    c2.base_pre_chaos = 400.0
+    c2.base_post_chaos = 400.0
+    c2.ail_flags = FLAG_IS_PLAYER | FLAG_CAN_FREEZE | FLAG_CAN_CHILL
+    c2.ab_flat_per_ail_hit = 20.0
+    c2.ab_chaos_pct = 0.05
+    c2.ab_frz_pct = 0.50
+    c2.ab_elec_pct = 0.50
+    c2.ab_mon_poise = 1000.0
+    c2.ab_mult = 1.25
+    c2.monster_armour = 1000.0
+    let s2 = base_burst_state()
+    let _ = combat_session_run_burst(h2, c2, mut s2, mut sh)
+    assert s2.steps_run == 3i32
+    assert s2.stop_reason == STOP_ARMOUR_BREAK
+    assert (s2.event_flags & EV_ARMOUR_BREAK) != 0u32
+    assert s2.armour_break_acc == 0.0
+    assert combat_session_drop(h2)
+}
+
+test "timeline_driver Grasp of Darkness explosion on kill and freeze with Darkness gain" {
+    let h = make_simple_burst_session(5.0, 5000.0)
+    assert h != 0u64
+    let c = base_burst_cfg(5.0)
+    c.flags = BF_IS_ATTACK | BF_IS_MELEE | BF_CAN_ELE_AILMENTS
+    c.flags2 = BF2_HAS_SHADE_SYS | BF2_HAS_ECLIPSE
+    c.base_pre_phys = 0.0
+    c.base_post_phys = 0.0
+    c.base_post_cold = 100.0
+    c.base_post_light = 0.0
+    c.base_post_fire = 0.0
+    c.base_post_chaos = 0.0
+    c.pack_hp = 150.0
+    c.monster_base_life = 150.0
+    c.clear_cov_base = 1.0
+    c.clear_cov_poisoned = 1.0
+    c.max_darkness = 10.0
+    c.darkness_regen_s = 0.0
+    c.ecl_dur_s = 0.0
+    c.grasp_exp_mult = 2.0
+    c.attack_time_s = 0.5
+    c.ail_flags = FLAG_IS_PLAYER | FLAG_CAN_FREEZE | FLAG_CAN_CHILL
+    let s = base_burst_state()
+    s.mob_hp = 150.0
+    s.darkness_cur = 2.0
+    s.glory_eclipse = 5.0
+    let sh: [f64; 16] = [0.0; 16]
+    let _ = combat_session_run_burst(h, c, mut s, mut sh)
+    // Step 0 (t=0.0): mob_hp=50 -> no kill, no freeze -> direct=100, dark=2, glory=5
+    // Step 1 (t=0.5): mob_hp=-50 -> kill -> grasp adds 200 -> direct=400, dark=5, glory=8
+    // Step 2 (t=1.0): mob_hp=50 -> no kill -> direct=500
+    assert s.steps_run >= 2i32
+    assert std.f64.abs(s.total_direct_dmg - (100.0 * s.steps_run.to_f64() + 200.0 * std.f64.floor(s.steps_run.to_f64() / 2.0))) < 1e-9
+    assert s.darkness_cur >= 5.0
+    assert s.glory_eclipse >= 8.0
+    assert combat_session_drop(h)
+}

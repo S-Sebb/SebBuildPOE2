@@ -1,0 +1,398 @@
+// Exact O(N * B) rooted tree-knapsack dynamic programming engine.
+// Matches `src/sebbuild_poe2/core/_exact_tree_dp.cpp` and `exact_tree_solver.py` bit-for-bit.
+// Single-threaded and zero-global so Python `multiprocessing.fork()` is 100% safe.
+namespace sebbuild.tree_engine
+
+priv const NEG_INF: f64 = -1e300
+priv const NEG_INF_HALF: f64 = -1e299
+
+priv struct CsrTree {
+    n: u64
+    root: u64
+    child_off: Vec<u64>
+    child_ids: Vec<u64>
+}
+
+priv struct DpWorkspace {
+    // Flattened per-node DP storage: `dp_off[u]..dp_off[u]+dp_len[u]`.
+    // Reused across batch problems with zero inner-loop frees.
+    dp_data: Vec<Vec<f64>>
+    sub_sz: Vec<u64>
+    has_req: Vec<u8>
+    cur_dp: Vec<f64>
+    next_dp: Vec<f64>
+    choice_buf: Vec<i32>
+    edge_off: Vec<u64>
+    edge_len: Vec<u64>
+    stack_u: Vec<u64>
+    stack_rem: Vec<u64>
+}
+
+priv fn DpWorkspace.new() -> DpWorkspace {
+    DpWorkspace {
+        dp_data: Vec.new<Vec<f64>>(),
+        sub_sz: Vec.new<u64>(),
+        has_req: Vec.new<u8>(),
+        cur_dp: Vec.new<f64>(),
+        next_dp: Vec.new<f64>(),
+        choice_buf: Vec.new<i32>(),
+        edge_off: Vec.new<u64>(),
+        edge_len: Vec.new<u64>(),
+        stack_u: Vec.new<u64>(),
+        stack_rem: Vec.new<u64>(),
+    }
+}
+
+priv fn DpWorkspace.ensure_size(mut ws: DpWorkspace, n: u64, num_edges: u64, budget: u64) {
+    if ws.dp_data.len() < n {
+        ws.dp_data.reserve(n - ws.dp_data.len())
+        while ws.dp_data.len() < n {
+            ws.dp_data.push(Vec.new<f64>())
+        }
+    }
+    if ws.sub_sz.len() < n {
+        ws.sub_sz.reserve(n - ws.sub_sz.len())
+        while ws.sub_sz.len() < n {
+            ws.sub_sz.push(0u64)
+        }
+    }
+    if ws.has_req.len() < n {
+        ws.has_req.reserve(n - ws.has_req.len())
+        while ws.has_req.len() < n {
+            ws.has_req.push(0u8)
+        }
+    }
+    if ws.edge_off.len() < num_edges {
+        ws.edge_off.reserve(num_edges - ws.edge_off.len())
+        while ws.edge_off.len() < num_edges {
+            ws.edge_off.push(0u64)
+        }
+    }
+    if ws.edge_len.len() < num_edges {
+        ws.edge_len.reserve(num_edges - ws.edge_len.len())
+        while ws.edge_len.len() < num_edges {
+            ws.edge_len.push(0u64)
+        }
+    }
+    ws.cur_dp.reserve(budget + 1u64)
+    ws.next_dp.reserve(budget + 1u64)
+    ws.stack_u.reserve(budget)
+    ws.stack_rem.reserve(budget)
+}
+
+priv fn build_csr_from_parent(
+    n: u64,
+    order: [i32],
+    parent_idx: [i32],
+) -> Option<CsrTree> {
+    if n == 0u64 || order.len() < n || parent_idx.len() < n {
+        return .None
+    }
+    let root_i = order[0u64]
+    if root_i < 0i32 || root_i.to_u64() >= n || parent_idx[root_i.to_u64()] != -1i32 {
+        return .None
+    }
+    let root = root_i.to_u64()
+
+    let pos = Vec.filled<i64>(n, -1i64)
+    let deg = Vec.filled<u64>(n, 0u64)
+    for oi in 0u64..n {
+        let ui = order[oi]
+        if ui < 0i32 || ui.to_u64() >= n {
+            return .None
+        }
+        let u = ui.to_u64()
+        if pos[u] != -1i64 {
+            return .None
+        }
+        pos[u] = oi.to_i64()
+    }
+    for oi in 1u64..n {
+        let u = order[oi].to_u64()
+        let pi = parent_idx[u]
+        if pi < 0i32 || pi.to_u64() >= n {
+            return .None
+        }
+        let p = pi.to_u64()
+        if pos[p] < 0i64 || pos[p] >= oi.to_i64() {
+            return .None
+        }
+        deg[p] = deg[p] + 1u64
+    }
+
+    let child_off = Vec.filled<u64>(n + 1u64, 0u64)
+    for i in 0u64..n {
+        child_off[i + 1u64] = child_off[i] + deg[i]
+    }
+    let num_edges = child_off[n]
+    let child_ids = Vec.filled<u64>(num_edges, 0u64)
+    let cur = Vec.with_capacity<u64>(n)
+    for i in 0u64..n {
+        cur.push(child_off[i])
+    }
+    // Preserve exact order[oi] child insertion order.
+    for oi in 1u64..n {
+        let u = order[oi].to_u64()
+        let p = parent_idx[u].to_u64()
+        let slot = cur[p]
+        child_ids[slot] = u
+        cur[p] = slot + 1u64
+    }
+
+    .Some(CsrTree { n, root, child_off, child_ids })
+}
+
+priv fn solve_single_on_csr(
+    tree: CsrTree,
+    order: [i32],
+    weight: [f64],
+    req: [u8],
+    has_req_arr: bool,
+    budget: u64,
+    mut ws: DpWorkspace,
+    mut out_nodes: [i32],
+    out_off: u64,
+) -> (i32, f64) {
+    let n = tree.n
+    let root = tree.root
+    if n == 0u64 || budget == 0u64 || budget > n || budget > 32767u64 {
+        return (-1i32, NEG_INF)
+    }
+    if weight.len() < n || out_nodes.len() < out_off + budget {
+        return (-1i32, NEG_INF)
+    }
+    if has_req_arr && req.len() < n {
+        return (-1i32, NEG_INF)
+    }
+
+    let num_edges = tree.child_ids.len()
+    ws.ensure_size(n, num_edges, budget)
+    ws.choice_buf.clear()
+
+    let oi_rev: u64 = n
+    while oi_rev > 0u64 {
+        oi_rev = oi_rev - 1u64
+        let u = order[oi_rev].to_u64()
+        let u_req: u8 = if u == root || (has_req_arr && req[u] != 0u8) { 1u8 } else { 0u8 }
+
+        ws.cur_dp.clear()
+        ws.cur_dp.push(NEG_INF)
+        ws.cur_dp.push(weight[u])
+        let cur_sz: u64 = 1u64
+
+        let e_beg = tree.child_off[u]
+        let e_end = tree.child_off[u + 1u64]
+
+        for ei in e_beg..e_end {
+            let ch = tree.child_ids[ei]
+            let ch_req = ws.has_req[ch]
+            if ch_req != 0u8 {
+                u_req = 1u8
+            }
+
+            let raw_ch_sz = ws.sub_sz[ch]
+            let ch_sz = if raw_ch_sz < budget - 1u64 { raw_ch_sz } else { budget - 1u64 }
+            let sum_sz = cur_sz + ch_sz
+            let new_sz = if sum_sz < budget { sum_sz } else { budget }
+            let new_len = new_sz + 1u64
+
+            ws.next_dp.clear()
+            for _ in 0u64..new_len {
+                ws.next_dp.push(NEG_INF)
+            }
+            let c_off = ws.choice_buf.len()
+            ws.edge_off[ei] = c_off
+            ws.edge_len[ei] = new_len
+            for _ in 0u64..new_len {
+                ws.choice_buf.push(-1i32)
+            }
+
+            let b_min: u64 = if ch_req != 0u8 { 1u64 } else { 0u64 }
+            let ch_dp_v = ws.dp_data[ch].view_of()
+            for a in 1u64..=cur_sz {
+                let da = ws.cur_dp[a]
+                if da <= NEG_INF_HALF {
+                    continue
+                }
+                let rem_b = budget - a
+                let b_hi = if ch_sz < rem_b { ch_sz } else { rem_b }
+                if b_min == 0u64 {
+                    if da > ws.next_dp[a] {
+                        ws.next_dp[a] = da
+                        ws.choice_buf[c_off + a] = 0i32
+                    }
+                }
+                let b_start: u64 = if b_min == 0u64 { 1u64 } else { b_min }
+                for b in b_start..=b_hi {
+                    let db = ch_dp_v[b]
+                    if db <= NEG_INF_HALF {
+                        continue
+                    }
+                    let cand = da + db
+                    let ab = a + b
+                    if cand > ws.next_dp[ab] {
+                        ws.next_dp[ab] = cand
+                        ws.choice_buf[c_off + ab] = b.to_i32()
+                    }
+                }
+            }
+
+            // Copy next_dp back into cur_dp without freeing buffers.
+            ws.cur_dp.clear()
+            for k in 0u64..new_len {
+                ws.cur_dp.push(ws.next_dp[k])
+            }
+            cur_sz = new_sz
+            ws.dp_data[ch].clear()
+        }
+
+        ws.has_req[u] = u_req
+        ws.sub_sz[u] = cur_sz
+        let dst_len = cur_sz + 1u64
+        ws.dp_data[u].clear()
+        for k in 0u64..dst_len {
+            ws.dp_data[u].push(ws.cur_dp[k])
+        }
+    }
+
+    if budget > ws.sub_sz[root] {
+        return (-1i32, NEG_INF)
+    }
+    let root_best = ws.dp_data[root][budget]
+    if root_best <= NEG_INF_HALF {
+        return (-1i32, NEG_INF)
+    }
+
+    // Iterative reconstruction (safe for deep trees).
+    ws.stack_u.clear()
+    ws.stack_rem.clear()
+    ws.stack_u.push(root)
+    ws.stack_rem.push(budget)
+
+    let written: u64 = 0u64
+    while ws.stack_u.len() > 0u64 {
+        let top = ws.stack_u.len() - 1u64
+        let u = ws.stack_u[top]
+        let rem_init = ws.stack_rem[top]
+        ws.stack_u.truncate(top)
+        ws.stack_rem.truncate(top)
+        if rem_init == 0u64 || written >= budget {
+            return (-1i32, NEG_INF)
+        }
+        out_nodes[out_off + written] = u.to_i32()
+        written = written + 1u64
+
+        let e_beg = tree.child_off[u]
+        let e_end = tree.child_off[u + 1u64]
+        let rem = rem_init
+        let ei_rev = e_end
+        while ei_rev > e_beg {
+            ei_rev = ei_rev - 1u64
+            if rem >= ws.edge_len[ei_rev] {
+                return (-1i32, NEG_INF)
+            }
+            let b_i = ws.choice_buf[ws.edge_off[ei_rev] + rem]
+            if b_i < 0i32 {
+                return (-1i32, NEG_INF)
+            }
+            let b = b_i.to_u64()
+            if b > 0u64 {
+                ws.stack_u.push(tree.child_ids[ei_rev])
+                ws.stack_rem.push(b)
+            }
+            rem = rem - b
+        }
+        if rem != 1u64 {
+            return (-1i32, NEG_INF)
+        }
+    }
+
+    if written != budget {
+        return (-1i32, NEG_INF)
+    }
+    (written.to_i32(), root_best)
+}
+
+/// Solve a single exact rooted tree-knapsack problem.
+/// Returns `0` on success (and writes `out_count`/`out_best_val`), `-1` on invalid/infeasible input.
+pub fn solve_tree_knapsack_exact(
+    n: i32,
+    order: [i32],
+    parent_idx: [i32],
+    weight: [f64],
+    req: [u8],
+    has_req: bool,
+    budget: i32,
+    mut out_nodes: [i32],
+) -> (i32, i32, f64) {
+    if n <= 0i32 || budget <= 0i32 {
+        return (-1i32, 0i32, NEG_INF)
+    }
+    let .Some(tree) = build_csr_from_parent(n.to_u64(), order, parent_idx) else {
+        return (-1i32, 0i32, NEG_INF)
+    }
+    let ws = DpWorkspace.new()
+    let (cnt, best) = solve_single_on_csr(
+        tree, order, weight, req, has_req, budget.to_u64(), mut ws, mut out_nodes, 0u64,
+    )
+    if cnt <= 0i32 {
+        return (-1i32, 0i32, NEG_INF)
+    }
+    (0i32, cnt, best)
+}
+
+/// Solve `num_problems` exact rooted tree-knapsack problems on the same spanning tree,
+/// reusing a single DP workspace across all problems. Returns number of solved problems, or `-1`.
+pub fn solve_tree_knapsack_batch(
+    n: i32,
+    order: [i32],
+    parent_idx: [i32],
+    num_problems: i32,
+    weights_flat: [f64],
+    req: [u8],
+    has_req: bool,
+    budget: i32,
+    mut out_nodes_flat: [i32],
+    mut out_counts: [i32],
+    mut out_best_vals: [f64],
+) -> i32 {
+    if n <= 0i32 || num_problems <= 0i32 || budget <= 0i32 {
+        return -1i32
+    }
+    let n_u = n.to_u64()
+    let np_u = num_problems.to_u64()
+    let b_u = budget.to_u64()
+    if b_u > n_u || b_u > 32767u64
+        || weights_flat.len() < np_u * n_u
+        || out_nodes_flat.len() < np_u * b_u
+        || out_counts.len() < np_u
+        || out_best_vals.len() < np_u
+    {
+        return -1i32
+    }
+    let .Some(tree) = build_csr_from_parent(n_u, order, parent_idx) else {
+        for p in 0u64..np_u {
+            out_counts[p] = 0i32
+            out_best_vals[p] = NEG_INF
+        }
+        return -1i32
+    }
+
+    let ws = DpWorkspace.new()
+    let ok: i32 = 0i32
+    for p in 0u64..np_u {
+        let w_slice = weights_flat[(p * n_u)..((p + 1u64) * n_u)]
+        let (cnt, best) = solve_single_on_csr(
+            tree, order, w_slice, req, has_req, b_u, mut ws, mut out_nodes_flat, p * b_u,
+        )
+        if cnt > 0i32 {
+            out_counts[p] = cnt
+            out_best_vals[p] = best
+            ok = ok + 1i32
+        } else {
+            out_counts[p] = 0i32
+            out_best_vals[p] = NEG_INF
+        }
+    }
+    ok
+}

@@ -1,0 +1,275 @@
+// Exact PoE2 1.0 Timeless Jewel RNG & Fast Seed Scanner.
+// Ported bit-exact from `src/sebbuild_poe2/core/_timeless_scan.cpp`.
+//
+// Implements GGG's PoE2 swapped-x/y TinyMT32 variant:
+//   - Heroic Tragedy (version 6, seeds 100..8000, 37 Kalguur notables, weights 250/500/1000)
+//   - Undying Hate   (version 7, seeds 79..30977, 29 Abyssal notables, weight 100)
+//   - Undying Hate Desecrated Overrides (placement hash + break % 65536 + key3)
+//
+// Zero heap allocations, zero globals, zero Unsafe.
+namespace sebbuild.timeless_engine
+
+priv const K_MAT1: u32 = 0x8F7011EEu32
+priv const K_MAT2: u32 = 0xFC78FF1Fu32
+priv const K_TMAT: u32 = 0x3793FDFFu32
+
+@derive(Copy)
+priv struct TinyMTState {
+    s0: u32
+    s1: u32
+    s2: u32
+    s3: u32
+}
+
+priv fn TinyMTState.advance(mut st: TinyMTState) {
+    let a = st.s3 ^ (st.s3 << 1u32)
+    let b0 = (st.s0 & 0x7FFFFFFFu32) ^ st.s1 ^ st.s2
+    let b = b0 ^ (b0 >> 1u32) ^ a
+    let odd = std.u32.wrapping_sub(0u32, b & 1u32)
+    st.s0 = st.s1
+    st.s1 = st.s2 ^ (K_MAT1 & odd)
+    st.s2 = a ^ (b << 10u32) ^ (K_MAT2 & odd)
+    st.s3 = b
+}
+
+priv fn TinyMTState.next_uint(mut st: TinyMTState) -> u32 {
+    st.advance()
+    let b = std.u32.wrapping_add(st.s0, st.s2 >> 8u32)
+    let odd = std.u32.wrapping_sub(0u32, b & 1u32)
+    st.s3 ^ b ^ (K_TMAT & odd)
+}
+
+priv fn TinyMTState.roll(mut st: TinyMTState, n: u32) -> u32 {
+    if n <= 1u32 {
+        return 0u32
+    }
+    // Exact floor(2^32 / n) * n handling when n divides 2^32 (e.g. 65536).
+    let n64 = n.to_u64()
+    let two32 = 1u64 << 32u64
+    let rem = two32 % n64
+    if rem == 0u64 {
+        return st.next_uint() % n
+    }
+    let limit = (two32 - rem).to_u32()
+    loop {
+        let v = st.next_uint()
+        if v < limit {
+            return v % n
+        }
+    }
+}
+
+priv fn mix_init(x: u32, mul: u32) -> u32 {
+    std.u32.wrapping_mul(x ^ (x >> 27u32), mul)
+}
+
+priv fn tinymt_init(keys: [u32]) -> TinyMTState {
+    let s: [u32; 4] = [0u32, K_MAT1, K_MAT2, K_TMAT]
+    let nkeys = keys.len()
+    let r = mix_init(s[0u64] ^ s[1u64] ^ s[3u64], 1664525u32)
+    s[1u64] = std.u32.wrapping_add(s[1u64], r)
+    r = std.u32.wrapping_add(r, nkeys.to_u32())
+    s[2u64] = std.u32.wrapping_add(s[2u64], r)
+    s[0u64] = r
+
+    let i: u64 = 1u64
+    for j in 0u64..7u64 {
+        let i1 = (i + 1u64) & 3u64
+        let i2 = (i + 2u64) & 3u64
+        let i3 = (i + 3u64) & 3u64
+        r = mix_init(s[i] ^ s[i1] ^ s[i3], 1664525u32)
+        s[i1] = std.u32.wrapping_add(s[i1], r)
+        let kv = if j < nkeys { keys[j] } else { 0u32 }
+        r = std.u32.wrapping_add(std.u32.wrapping_add(r, kv), i.to_u32())
+        s[i2] = std.u32.wrapping_add(s[i2], r)
+        s[i] = r
+        i = i1
+    }
+
+    for _ in 0u64..4u64 {
+        let i1 = (i + 1u64) & 3u64
+        let i2 = (i + 2u64) & 3u64
+        let i3 = (i + 3u64) & 3u64
+        let sum = std.u32.wrapping_add(std.u32.wrapping_add(s[i], s[i1]), s[i3])
+        r = mix_init(sum, 1566083941u32)
+        s[i1] = s[i1] ^ r
+        r = std.u32.wrapping_sub(r, i.to_u32())
+        s[i2] = s[i2] ^ r
+        s[i] = r
+        i = i1
+    }
+
+    let st = TinyMTState {
+        s0: s[0u64],
+        s1: s[1u64],
+        s2: s[2u64],
+        s3: s[3u64],
+    }
+    for _ in 0u64..8u64 {
+        st.advance()
+    }
+    st
+}
+
+priv fn tinymt_roll(mut st: TinyMTState, n: u32) -> u32 {
+    st.roll(n)
+}
+
+priv fn compute_break(seed: u32, version: u32, slot_idx: u32) -> i32 {
+    let keys: [u32; 5] = [seed, version, 1u32, slot_idx, 0u32]
+    let st = tinymt_init(keys)
+    st.roll(65536u32).to_i32() - 32768i32
+}
+
+priv fn conquer_notable(node_id: u32, break_u16: u32, weights: [u32]) -> i32 {
+    if weights.len() == 0u64 {
+        return 0i32
+    }
+    let keys: [u32; 3] = [node_id, break_u16, 12345u32]
+    let st = tinymt_init(keys)
+    let _ = st.roll(101u32)
+    let pick: i32 = 0i32
+    let total: u32 = 0u32
+    for idx in 0u64..weights.len() {
+        let w = weights[idx]
+        total = std.u32.wrapping_add(total, w)
+        if st.roll(total) < w {
+            pick = idx.to_i32()
+        }
+    }
+    pick
+}
+
+priv fn entry_is_better(sc_a: f64, seed_a: u32, sc_b: f64, seed_b: u32) -> bool {
+    if sc_a != sc_b {
+        return sc_a > sc_b
+    }
+    seed_a < seed_b
+}
+
+// Compute conquered pool indices for one (version, slot_idx, seed) across `node_ids`.
+// Returns the signed break value (`-32768..=32767`) and writes up to `min(node_ids.len(), out_picks.len())` picks.
+@budget(max_heap_allocs: 0)
+pub fn timeless_eval_seed(
+    seed: u32,
+    version: u32,
+    slot_idx: u32,
+    node_ids: [u32],
+    weights: [u32],
+    mut out_picks: [i32],
+) -> i32 {
+    let brk = compute_break(seed, version, slot_idx)
+    let n_out = if node_ids.len() < out_picks.len() { node_ids.len() } else { out_picks.len() }
+    if n_out == 0u64 {
+        return brk
+    }
+    let brk_u16 = std.i32.cast_unsigned(brk) & 0xFFFFu32
+    for i in 0u64..n_out {
+        out_picks[i] = conquer_notable(node_ids[i], brk_u16, weights)
+    }
+    brk
+}
+
+// Compute desecrated override candidate indices (1 or 2 overrides) for Undying Hate.
+// Returns `(first_idx, second_idx)` with `-1` when absent or invalid.
+@budget(max_heap_allocs: 0)
+pub fn timeless_place_overrides(
+    break_val: i32,
+    hash_base: u32,
+    key3: u32,
+    n_cands: i32,
+    first_hash: u32,
+    has_second: bool,
+    second_hash: u32,
+) -> (i32, i32) {
+    if n_cands <= 0i32 {
+        return (-1i32, -1i32)
+    }
+    let nc_u = n_cands.to_u32()
+    let ph = std.u32.wrapping_add(first_hash, hash_base)
+    let brk_u16 = std.i32.cast_unsigned(break_val) & 0xFFFFu32
+    let keys: [u32; 3] = [ph, brk_u16, key3]
+    let st = tinymt_init(keys)
+    let first = st.roll(nc_u)
+    let first_idx = first.to_i32()
+    let second_idx = if !has_second || n_cands < 2i32 {
+        -1i32
+    } else if n_cands == 2i32 {
+        (std.u32.wrapping_add(first, 1u32) % 2u32).to_i32()
+    } else {
+        let off = (std.u32.wrapping_add(second_hash, ph) % (nc_u - 2u32)) + 1u32
+        (std.u32.wrapping_add(first, off) % nc_u).to_i32()
+    }
+    (first_idx, second_idx)
+}
+
+// Fast full-range seed scan scoring each seed by summing `pool_scores[pick]` over `node_ids`.
+// Writes up to `min(top_k, out_seeds.len(), out_scores.len())` entries sorted descending by score
+// with ascending seed tie-breaking. Returns the count written.
+@budget(max_heap_allocs: 0)
+pub fn timeless_scan_top_seeds(
+    version: u32,
+    slot_idx: u32,
+    seed_min: u32,
+    seed_max: u32,
+    node_ids: [u32],
+    weights: [u32],
+    pool_scores: [f64],
+    top_k: i32,
+    mut out_seeds: [u32],
+    mut out_scores: [f64],
+) -> i32 {
+    if node_ids.len() == 0u64
+        || weights.len() == 0u64
+        || pool_scores.len() < weights.len()
+        || top_k <= 0i32
+        || seed_max < seed_min
+        || out_seeds.len() == 0u64
+        || out_scores.len() == 0u64
+    {
+        return 0i32
+    }
+    let out_cap = if out_seeds.len() < out_scores.len() { out_seeds.len() } else { out_scores.len() }
+    let k_u = top_k.to_u64()
+    let k = if k_u < out_cap { k_u } else { out_cap }
+    let count: u64 = 0u64
+    let seed = seed_min
+
+    loop {
+        let brk = compute_break(seed, version, slot_idx)
+        let brk_u16 = std.i32.cast_unsigned(brk) & 0xFFFFu32
+        let sc = 0.0
+        for i in 0u64..node_ids.len() {
+            let p = conquer_notable(node_ids[i], brk_u16, weights)
+            sc = sc + pool_scores[p.to_u64()]
+        }
+
+        if count < k {
+            let j = count
+            while j > 0u64 && entry_is_better(sc, seed, out_scores[j - 1u64], out_seeds[j - 1u64]) {
+                out_scores[j] = out_scores[j - 1u64]
+                out_seeds[j] = out_seeds[j - 1u64]
+                j = j - 1u64
+            }
+            out_scores[j] = sc
+            out_seeds[j] = seed
+            count = count + 1u64
+        } else if entry_is_better(sc, seed, out_scores[k - 1u64], out_seeds[k - 1u64]) {
+            let j = k - 1u64
+            while j > 0u64 && entry_is_better(sc, seed, out_scores[j - 1u64], out_seeds[j - 1u64]) {
+                out_scores[j] = out_scores[j - 1u64]
+                out_seeds[j] = out_seeds[j - 1u64]
+                j = j - 1u64
+            }
+            out_scores[j] = sc
+            out_seeds[j] = seed
+        }
+
+        if seed == seed_max {
+            break
+        }
+        seed = seed + 1u32
+    }
+
+    count.to_i32()
+}

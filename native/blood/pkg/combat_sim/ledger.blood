@@ -1,0 +1,528 @@
+// Exact chronological PoE2 1.0 Life / Mana / Blood-Magic sustain ledger.
+// Mirrors `src/sebbuild_poe2/core/sustain_combat.py:LeechSustainLedger` to <= 1e-12.
+namespace sebbuild.combat_sim
+
+pub const LEDGER_EV_ADVANCE: i32 = 0i32
+pub const LEDGER_EV_SPEND: i32 = 1i32
+pub const LEDGER_EV_ON_HIT: i32 = 2i32
+pub const LEDGER_EV_ADD_RECOUP: i32 = 3i32
+pub const LEDGER_EV_SET_DRAIN: i32 = 4i32
+pub const LEDGER_EV_ADD_ON_HIT_INSTANT: i32 = 5i32
+
+@repr(C)
+pub struct LedgerConfigC {
+    pub pool_max: f64
+    pub regen_pool_max: f64
+    pub start_pool: f64
+    pub flat_regen_s: f64
+    pub pct_regen_per_s: f64
+    pub regen_rate_mult: f64
+    pub recovery_rate_mult: f64
+    pub has_regen_eff_mult: i32
+    pub monster_level: i32
+    pub regen_eff_mult: f64
+    pub non_regen_recovery_s: f64
+    pub drain_s: f64
+    pub flask_rate_s: f64
+    pub leech_pct: f64
+    pub leech_amount_mult: f64
+    pub leech_rate_mult: f64
+    pub instant_leech_frac: f64
+    pub recoup_duration_s: f64
+    pub vaal_pact: i32
+    pub _pad: i32
+}
+
+@repr(C)
+@derive(Copy)
+pub struct LedgerEventC {
+    pub kind: i32
+    pub has_leech_pct_override: i32
+    pub t: f64
+    pub a: f64  // cost | total_hit | raw_dmg | new_drain_s | instant_amt
+    pub b: f64  // eligible_hit | recoup_pct | 0.0
+    pub c: f64  // on_hit_flat | 0.0
+    pub d: f64  // leech_pct_override | 0.0
+}
+
+@repr(C)
+pub struct LedgerReportC {
+    pub min_pool: f64
+    pub end_pool: f64
+    pub total_spent: f64
+    pub total_drain_deficit: f64
+    pub total_regen_effective: f64
+    pub total_leech_effective: f64
+    pub total_instant_leech: f64
+    pub total_recoup_effective: f64
+    pub total_on_hit_effective: f64
+    pub total_flask_effective: f64
+    pub energy_residual: f64
+    pub oom_events: i32
+    pub _pad: i32
+}
+
+@derive(Copy)
+priv struct TimedRate {
+    ex: f64
+    rate: f64
+}
+
+priv struct LedgerState {
+    pool_max: f64
+    regen_pool_max: f64
+    start_pool: f64
+    cur: f64
+    min_pool: f64
+    now_t: f64
+    oom_events: i32
+    flat_regen_s: f64
+    pct_regen_per_s: f64
+    regen_rate_mult: f64
+    recovery_rate_mult: f64
+    has_regen_eff_mult: bool
+    regen_eff_mult: f64
+    non_regen_recovery_s: f64
+    drain_s: f64
+    flask_rate_s: f64
+    leech_pct: f64
+    leech_amount_mult: f64
+    leech_rate_mult: f64
+    instant_leech_frac: f64
+    leech_res_mod: f64
+    vaal_pact: bool
+    recoup_duration_s: f64
+    leeches: Vec<TimedRate>
+    recoups: Vec<TimedRate>
+    total_spent: f64
+    total_drain_deficit: f64
+    total_regen_effective: f64
+    total_leech_effective: f64
+    total_instant_leech: f64
+    total_recoup_effective: f64
+    total_on_hit_effective: f64
+    total_flask_effective: f64
+}
+
+priv fn LedgerState.regen_per_s(st: LedgerState) -> f64 {
+    let base_combined = st.flat_regen_s + st.regen_pool_max * (st.pct_regen_per_s / 100.0)
+    let eff_m = if st.has_regen_eff_mult {
+        st.regen_eff_mult
+    } else {
+        st.regen_rate_mult * st.recovery_rate_mult
+    }
+    std.f64.max(0.0, base_combined * eff_m) + st.non_regen_recovery_s
+}
+
+priv fn prune_timed(mut list: Vec<TimedRate>, cutoff: f64) {
+    let n = list.len()
+    let has_exp = for i in 0u64..n {
+        if list[i].ex <= cutoff {
+            break true
+        }
+    } else {
+        false
+    }
+    if !has_exp {
+        return
+    }
+    let w: u64 = 0u64
+    for i in 0u64..n {
+        let item = list[i]
+        if item.ex > cutoff {
+            list[w] = item
+            w = w + 1u64
+        }
+    }
+    list.truncate(w)
+}
+
+priv fn LedgerState.advance_to(mut st: LedgerState, target_t: f64) {
+    let t_p = st.now_t
+    if target_t <= t_p + 1e-12 {
+        return
+    }
+    let pool_max = st.pool_max
+    let pool_max_m = pool_max - 1e-9
+    let cur = st.cur
+    let min_pool = st.min_pool
+    let drain_s = st.drain_s
+    let vaal_pact = st.vaal_pact
+    let reg_s = st.regen_per_s()
+    let flk_s = st.flask_rate_s
+
+    // Fast path: no active leeches and no active recoups -> single segment.
+    if st.leeches.len() == 0u64 && st.recoups.len() == 0u64 {
+        let seg = target_t - t_p
+        let inflow_s = reg_s + flk_s
+        let net_s = inflow_s - drain_s
+        if cur < pool_max_m && net_s > 1e-9 && cur + net_s * seg >= pool_max_m {
+            let t_fill = std.f64.clamp((pool_max - cur) / net_s, 0.0, seg)
+            st.total_spent = st.total_spent + drain_s * t_fill
+            st.total_regen_effective = st.total_regen_effective + reg_s * t_fill
+            st.total_flask_effective = st.total_flask_effective + flk_s * t_fill
+            cur = pool_max
+            let rem_after = seg - t_fill
+            if rem_after > 1e-12 {
+                st.total_spent = st.total_spent + drain_s * rem_after
+                if inflow_s > 1e-12 {
+                    let frac = std.f64.min((drain_s * rem_after) / (inflow_s * rem_after), 1.0)
+                    st.total_regen_effective = st.total_regen_effective + reg_s * rem_after * frac
+                    st.total_flask_effective = st.total_flask_effective + flk_s * rem_after * frac
+                }
+            }
+        } else if net_s < -1e-9 && cur + net_s * seg < -1e-9 {
+            let rem = if cur > 1e-9 {
+                let t_empty = std.f64.min(cur / (-net_s), seg)
+                st.total_spent = st.total_spent + drain_s * t_empty
+                st.total_regen_effective = st.total_regen_effective + reg_s * t_empty
+                st.total_flask_effective = st.total_flask_effective + flk_s * t_empty
+                cur = 0.0
+                min_pool = 0.0
+                seg - t_empty
+            } else {
+                seg
+            }
+            if rem > 1e-12 {
+                st.total_spent = st.total_spent + drain_s * rem
+                st.total_drain_deficit = st.total_drain_deficit + (-net_s) * rem
+                st.total_regen_effective = st.total_regen_effective + reg_s * rem
+                st.total_flask_effective = st.total_flask_effective + flk_s * rem
+                cur = 0.0
+                min_pool = 0.0
+                st.oom_events = st.oom_events + 1i32
+            }
+        } else {
+            st.total_spent = st.total_spent + drain_s * seg
+            if cur + net_s * seg >= pool_max_m {
+                let eff_needed = drain_s * seg + (if pool_max > cur { pool_max - cur } else { 0.0 })
+                if inflow_s > 1e-12 {
+                    let frac = std.f64.min(eff_needed / (inflow_s * seg), 1.0)
+                    st.total_regen_effective = st.total_regen_effective + reg_s * seg * frac
+                    st.total_flask_effective = st.total_flask_effective + flk_s * seg * frac
+                }
+                cur = pool_max
+            } else {
+                st.total_regen_effective = st.total_regen_effective + reg_s * seg
+                st.total_flask_effective = st.total_flask_effective + flk_s * seg
+                cur = std.f64.max(cur + net_s * seg, 0.0)
+                min_pool = std.f64.min(min_pool, cur)
+            }
+        }
+        st.cur = cur
+        st.min_pool = min_pool
+        st.now_t = target_t
+        return
+    }
+
+    let target_m = target_t - 1e-12
+    while t_p < target_m {
+        let t_p_eps = t_p + 1e-9
+        if st.leeches.len() > 0u64 {
+            prune_timed(mut st.leeches, t_p_eps)
+        }
+        if st.recoups.len() > 0u64 {
+            prune_timed(mut st.recoups, t_p_eps)
+        }
+
+        let t_nxt = target_t
+        for i in 0u64..st.leeches.len() {
+            let ex = st.leeches[i].ex
+            if ex > t_p_eps && ex < target_m && ex < t_nxt {
+                t_nxt = ex
+            }
+        }
+        for i in 0u64..st.recoups.len() {
+            let ex = st.recoups[i].ex
+            if ex > t_p_eps && ex < target_m && ex < t_nxt {
+                t_nxt = ex
+            }
+        }
+        let seg = t_nxt - t_p
+
+        let leech_s: f64 = 0.0
+        if st.leeches.len() > 0u64 && (cur < pool_max_m || vaal_pact) {
+            for i in 0u64..st.leeches.len() {
+                leech_s = std.f64.max(leech_s, st.leeches[i].rate)
+            }
+        }
+        let recoup_s: f64 = 0.0
+        for i in 0u64..st.recoups.len() {
+            recoup_s = recoup_s + st.recoups[i].rate
+        }
+        let inflow_s = reg_s + flk_s + leech_s + recoup_s
+        let net_s = inflow_s - drain_s
+
+        if cur < pool_max_m && net_s > 1e-9 && cur + net_s * seg >= pool_max_m {
+            let t_fill = std.f64.clamp((pool_max - cur) / net_s, 0.0, seg)
+            st.total_spent = st.total_spent + drain_s * t_fill
+            st.total_regen_effective = st.total_regen_effective + reg_s * t_fill
+            st.total_flask_effective = st.total_flask_effective + flk_s * t_fill
+            st.total_leech_effective = st.total_leech_effective + leech_s * t_fill
+            st.total_recoup_effective = st.total_recoup_effective + recoup_s * t_fill
+            cur = pool_max
+            if !vaal_pact {
+                st.leeches.clear()
+            }
+            t_p = t_p + t_fill
+            continue
+        }
+
+        if net_s < -1e-9 && cur + net_s * seg < -1e-9 {
+            let rem = if cur > 1e-9 {
+                let t_empty = std.f64.min(cur / (-net_s), seg)
+                st.total_spent = st.total_spent + drain_s * t_empty
+                st.total_regen_effective = st.total_regen_effective + reg_s * t_empty
+                st.total_flask_effective = st.total_flask_effective + flk_s * t_empty
+                st.total_leech_effective = st.total_leech_effective + leech_s * t_empty
+                st.total_recoup_effective = st.total_recoup_effective + recoup_s * t_empty
+                cur = 0.0
+                min_pool = 0.0
+                seg - t_empty
+            } else {
+                seg
+            }
+            if rem > 1e-12 {
+                st.total_spent = st.total_spent + drain_s * rem
+                st.total_drain_deficit = st.total_drain_deficit + (-net_s) * rem
+                st.total_regen_effective = st.total_regen_effective + reg_s * rem
+                st.total_flask_effective = st.total_flask_effective + flk_s * rem
+                st.total_leech_effective = st.total_leech_effective + leech_s * rem
+                st.total_recoup_effective = st.total_recoup_effective + recoup_s * rem
+                cur = 0.0
+                min_pool = 0.0
+                st.oom_events = st.oom_events + 1i32
+            }
+            t_p = t_nxt
+            continue
+        }
+
+        st.total_spent = st.total_spent + drain_s * seg
+        if cur + net_s * seg >= pool_max_m {
+            let eff_needed = drain_s * seg + (if pool_max > cur { pool_max - cur } else { 0.0 })
+            if inflow_s > 1e-12 {
+                let frac = std.f64.min(eff_needed / (inflow_s * seg), 1.0)
+                st.total_regen_effective = st.total_regen_effective + reg_s * seg * frac
+                st.total_flask_effective = st.total_flask_effective + flk_s * seg * frac
+                st.total_leech_effective = st.total_leech_effective + leech_s * seg * frac
+                st.total_recoup_effective = st.total_recoup_effective + recoup_s * seg * frac
+            }
+            cur = pool_max
+            if !vaal_pact {
+                st.leeches.clear()
+            }
+        } else {
+            st.total_regen_effective = st.total_regen_effective + reg_s * seg
+            st.total_flask_effective = st.total_flask_effective + flk_s * seg
+            st.total_leech_effective = st.total_leech_effective + leech_s * seg
+            st.total_recoup_effective = st.total_recoup_effective + recoup_s * seg
+            cur = std.f64.max(cur + net_s * seg, 0.0)
+            min_pool = std.f64.min(min_pool, cur)
+        }
+        t_p = t_nxt
+    }
+    st.cur = cur
+    st.min_pool = min_pool
+    st.now_t = target_t
+}
+
+priv fn new_ledger_state(cfg: LedgerConfigC) -> LedgerState {
+    let pool_max = std.f64.max(1.0, cfg.pool_max)
+    let regen_pool_max = if cfg.regen_pool_max < 0.0 { pool_max } else { cfg.regen_pool_max }
+    let start_pool = std.f64.clamp(cfg.start_pool, 0.0, pool_max)
+    LedgerState {
+        pool_max,
+        regen_pool_max,
+        start_pool,
+        cur: start_pool,
+        min_pool: start_pool,
+        now_t: 0.0,
+        oom_events: 0i32,
+        flat_regen_s: cfg.flat_regen_s,
+        pct_regen_per_s: cfg.pct_regen_per_s,
+        regen_rate_mult: std.f64.max(0.0, cfg.regen_rate_mult),
+        recovery_rate_mult: std.f64.max(0.0, cfg.recovery_rate_mult),
+        has_regen_eff_mult: cfg.has_regen_eff_mult != 0i32,
+        regen_eff_mult: std.f64.max(0.0, cfg.regen_eff_mult),
+        non_regen_recovery_s: std.f64.max(0.0, cfg.non_regen_recovery_s),
+        drain_s: std.f64.max(0.0, cfg.drain_s),
+        flask_rate_s: std.f64.max(0.0, cfg.flask_rate_s),
+        leech_pct: std.f64.max(0.0, cfg.leech_pct),
+        leech_amount_mult: std.f64.max(0.0, cfg.leech_amount_mult),
+        leech_rate_mult: std.f64.max(0.01, cfg.leech_rate_mult),
+        instant_leech_frac: std.f64.clamp(cfg.instant_leech_frac, 0.0, 1.0),
+        leech_res_mod: std.f64.max(1.0 - monster_leech_resistance(cfg.monster_level), 0.0),
+        vaal_pact: cfg.vaal_pact != 0i32,
+        recoup_duration_s: std.f64.max(0.1, cfg.recoup_duration_s),
+        leeches: Vec.with_capacity<TimedRate>(16u64),
+        recoups: Vec.with_capacity<TimedRate>(8u64),
+        total_spent: 0.0,
+        total_drain_deficit: 0.0,
+        total_regen_effective: 0.0,
+        total_leech_effective: 0.0,
+        total_instant_leech: 0.0,
+        total_recoup_effective: 0.0,
+        total_on_hit_effective: 0.0,
+        total_flask_effective: 0.0,
+    }
+}
+
+priv fn ledger_advance_to(mut st: LedgerState, t: f64) {
+    st.advance_to(t)
+}
+
+priv fn ledger_spend(mut st: LedgerState, t: f64, cost: f64) {
+    st.advance_to(t)
+    let c = std.f64.max(0.0, cost)
+    st.total_spent = st.total_spent + c
+    if st.cur < c - 1e-9 {
+        st.oom_events = st.oom_events + 1i32
+        st.total_drain_deficit = st.total_drain_deficit + std.f64.max(0.0, c - st.cur)
+    }
+    st.cur = std.f64.max(0.0, st.cur - c)
+    st.min_pool = std.f64.min(st.min_pool, st.cur)
+}
+
+priv fn ledger_on_hit(
+    mut st: LedgerState,
+    t: f64,
+    total_hit: f64,
+    eligible_hit: f64,
+    on_hit_flat: f64,
+    has_lp_ov: bool,
+    lp_ov: f64,
+) {
+    if t < st.now_t - 1e-12 {
+        return
+    }
+    st.advance_to(t)
+    let lp = if has_lp_ov { lp_ov } else { st.leech_pct }
+    let raw_leech = if total_hit <= 0.0 || eligible_hit <= 0.0 || lp <= 0.0 {
+        0.0
+    } else {
+        let share = std.f64.min(1.0, eligible_hit / total_hit)
+        let leechable = std.f64.min(LEECH_HIT_DAMAGE_CAP, total_hit) * share
+        leechable * lp * st.leech_amount_mult * st.leech_res_mod
+    }
+    if on_hit_flat > 0.0 && st.cur < st.pool_max - 1e-9 {
+        let gain_oh = std.f64.min(st.pool_max - st.cur, on_hit_flat)
+        st.cur = st.cur + gain_oh
+        st.total_on_hit_effective = st.total_on_hit_effective + gain_oh
+        if st.cur >= st.pool_max - 1e-9 {
+            st.cur = st.pool_max
+            if !st.vaal_pact {
+                st.leeches.clear()
+            }
+        }
+    }
+    if raw_leech > 0.0 && st.instant_leech_frac > 0.0 && st.cur < st.pool_max - 1e-9 {
+        let inst_raw = raw_leech * st.instant_leech_frac
+        let inst_applied = std.f64.min(st.pool_max - st.cur, inst_raw)
+        st.cur = st.cur + inst_applied
+        st.total_instant_leech = st.total_instant_leech + inst_applied
+        st.total_leech_effective = st.total_leech_effective + inst_applied
+        if st.cur >= st.pool_max - 1e-9 {
+            st.cur = st.pool_max
+            if !st.vaal_pact {
+                st.leeches.clear()
+            }
+        }
+    }
+    let rem_amt = raw_leech * (1.0 - st.instant_leech_frac) * st.recovery_rate_mult
+    let dur = 1.0 / std.f64.max(0.01, st.leech_rate_mult)
+    let rem_rate = rem_amt / dur
+    if rem_rate > 0.0 && (st.cur < st.pool_max - 1e-9 || st.vaal_pact) {
+        let ex = t + dur
+        let n_l = st.leeches.len()
+        if n_l > 0u64 && st.leeches[n_l - 1u64].ex == ex {
+            if rem_rate > st.leeches[n_l - 1u64].rate {
+                st.leeches[n_l - 1u64] = TimedRate { ex, rate: rem_rate }
+            }
+        } else {
+            st.leeches.push(TimedRate { ex, rate: rem_rate })
+        }
+    }
+}
+
+priv fn ledger_add_recoup(mut st: LedgerState, t: f64, raw_dmg: f64, recoup_pct: f64) {
+    if t < st.now_t - 1e-12 {
+        return
+    }
+    st.advance_to(t)
+    let rate = (std.f64.max(0.0, raw_dmg) * (std.f64.max(0.0, recoup_pct) / 100.0) * st.recovery_rate_mult) / st.recoup_duration_s
+    if rate > 0.0 {
+        st.recoups.push(TimedRate { ex: t + st.recoup_duration_s, rate })
+    }
+}
+
+priv fn ledger_set_drain(mut st: LedgerState, t: f64, new_drain_s: f64) {
+    st.advance_to(t)
+    st.drain_s = std.f64.max(0.0, new_drain_s)
+}
+
+priv fn ledger_set_flat_regen(mut st: LedgerState, new_flat_regen_s: f64) {
+    st.flat_regen_s = std.f64.max(0.0, new_flat_regen_s)
+}
+
+priv fn ledger_add_on_hit_instant(mut st: LedgerState, t: f64, amt: f64) {
+    if t < st.now_t - 1e-12 {
+        return
+    }
+    st.advance_to(t)
+    if amt > 0.0 && st.cur < st.pool_max - 1e-9 {
+        let gain_oh = std.f64.min(st.pool_max - st.cur, amt)
+        st.cur = st.cur + gain_oh
+        st.total_on_hit_effective = st.total_on_hit_effective + gain_oh
+        if st.cur >= st.pool_max - 1e-9 {
+            st.cur = st.pool_max
+            if !st.vaal_pact {
+                st.leeches.clear()
+            }
+        }
+    }
+}
+
+priv fn ledger_finish(st: LedgerState) -> LedgerReportC {
+    let inflow_eff = st.total_regen_effective
+        + st.total_leech_effective
+        + st.total_recoup_effective
+        + st.total_on_hit_effective
+        + st.total_flask_effective
+    let residual = (inflow_eff - (st.total_spent - st.total_drain_deficit)) - (st.cur - st.start_pool)
+    LedgerReportC {
+        min_pool: st.min_pool,
+        end_pool: st.cur,
+        total_spent: st.total_spent,
+        total_drain_deficit: st.total_drain_deficit,
+        total_regen_effective: st.total_regen_effective,
+        total_leech_effective: st.total_leech_effective,
+        total_instant_leech: st.total_instant_leech,
+        total_recoup_effective: st.total_recoup_effective,
+        total_on_hit_effective: st.total_on_hit_effective,
+        total_flask_effective: st.total_flask_effective,
+        energy_residual: residual,
+        oom_events: st.oom_events,
+        _pad: 0i32,
+    }
+}
+
+/// Run a full chronological event stream against `LeechSustainLedger` in a single native Blood call.
+pub fn simulate_ledger_events(cfg: LedgerConfigC, events: [LedgerEventC]) -> LedgerReportC {
+    let st = new_ledger_state(cfg)
+    for ev in events {
+        if ev.kind == LEDGER_EV_ADVANCE {
+            ledger_advance_to(mut st, ev.t)
+        } else if ev.kind == LEDGER_EV_SPEND {
+            ledger_spend(mut st, ev.t, ev.a)
+        } else if ev.kind == LEDGER_EV_ON_HIT {
+            ledger_on_hit(mut st, ev.t, ev.a, ev.b, ev.c, ev.has_leech_pct_override != 0i32, ev.d)
+        } else if ev.kind == LEDGER_EV_ADD_RECOUP {
+            ledger_add_recoup(mut st, ev.t, ev.a, ev.b)
+        } else if ev.kind == LEDGER_EV_SET_DRAIN {
+            ledger_set_drain(mut st, ev.t, ev.a)
+        } else if ev.kind == LEDGER_EV_ADD_ON_HIT_INSTANT {
+            ledger_add_on_hit_instant(mut st, ev.t, ev.a)
+        }
+    }
+    ledger_finish(st)
+}

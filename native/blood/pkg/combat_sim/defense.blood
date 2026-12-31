@@ -1,0 +1,491 @@
+// Zero-allocation PoE2 1.0 shifted hit mitigation & max-hit bisection engine.
+// Mirrors `core/mechanics.py:{mitigate_hit, _route_single_source_hit, mitigate_shifted_hit, shifted_max_hit}`
+// and `core/sustain_combat.py:compute_defense_summary` to <= 1e-9.
+namespace sebbuild.combat_sim
+
+priv const ARMOUR_RATIO: f64 = 10.0
+
+@repr(C)
+pub struct DefenseInputC {
+    pub effective_life: f64
+    pub energy_shield: f64
+    pub armour: f64
+    pub armour_applies_to_ele_pct: f64
+    pub armour_defence_inc: f64
+    pub max_dr: f64
+    pub res: [f64; 5]          // 0=physical, 1=fire, 2=cold, 3=lightning, 4=chaos (fractions)
+    pub ele_pen_pct: f64
+    pub enemy_overwhelm: f64
+    pub avg_taken_mult: f64
+    pub conv: [f64; 25]        // row-major src*5 + dst single-pass shift fractions
+    pub chaos_inoculation: i32
+    pub _pad: i32
+}
+
+@repr(C)
+pub struct DefenseOutputC {
+    pub phys_max_hit: f64
+    pub fire_max_hit: f64
+    pub cold_max_hit: f64
+    pub light_max_hit: f64
+    pub ele_max_hit: f64
+    pub chaos_max_hit: f64
+    pub phys_ehp: f64
+    pub ele_ehp: f64
+    pub chaos_ehp: f64
+}
+
+priv fn armour_applies_pct(inp: DefenseInputC, dt: u64) -> f64 {
+    if dt == 0u64 {
+        100.0
+    } else if dt == 1u64 || dt == 2u64 || dt == 3u64 {
+        inp.armour_applies_to_ele_pct
+    } else {
+        0.0
+    }
+}
+
+priv fn mitigate_component_taken(inp: DefenseInputC, raw_hit: f64, dt: u64, enemy_pen_pct: f64) -> f64 {
+    if std.f64.is_nan(raw_hit) {
+        return raw_hit
+    }
+    if raw_hit <= 0.0 {
+        return 0.0
+    }
+    if dt == 4u64 && inp.chaos_inoculation != 0i32 {
+        return 0.0
+    }
+    let pen = if dt == 1u64 || dt == 2u64 || dt == 3u64 { enemy_pen_pct } else { 0.0 }
+    if std.f64.is_nan(inp.res[dt]) || std.f64.is_nan(inp.armour) || std.f64.is_nan(inp.max_dr) || std.f64.is_nan(inp.enemy_overwhelm) || std.f64.is_nan(pen) {
+        return 0.0 / 0.0
+    }
+    let max_pct = inp.max_dr * 100.0
+    let eff_armour = (inp.armour * armour_applies_pct(inp, dt) / 100.0) * (1.0 + inp.armour_defence_inc)
+    if std.f64.is_nan(eff_armour) {
+        return 0.0 / 0.0
+    }
+    let armour_pct = if eff_armour > 0.0 {
+        let pct = eff_armour / (eff_armour + raw_hit * ARMOUR_RATIO) * 100.0
+        std.f64.min(std.f64.floor(pct + 0.5), max_pct)
+    } else {
+        0.0
+    }
+    let total_pct = std.f64.min(armour_pct, max_pct)
+    let raw_red_pct = total_pct - 100.0 * inp.enemy_overwhelm
+    let red_pct = if raw_red_pct > max_pct {
+        max_pct
+    } else if raw_red_pct < 0.0 {
+        0.0
+    } else {
+        raw_red_pct
+    }
+    let reduct_mult = 1.0 - red_pct / 100.0
+    let res_pct = 100.0 * inp.res[dt]
+    let eff_res_pct = if res_pct > 0.0 {
+        std.f64.max(res_pct - pen, 0.0)
+    } else {
+        res_pct
+    }
+    let res_mult = 1.0 - eff_res_pct / 100.0
+    let taken = raw_hit * res_mult * reduct_mult
+    if std.f64.is_nan(taken) {
+        taken
+    } else if taken > 0.0 {
+        taken
+    } else {
+        0.0
+    }
+}
+
+priv fn survives_single_source(
+    inp: DefenseInputC,
+    raw_hit: f64,
+    src: u64,
+    enemy_pen_pct: f64,
+    has_shift: bool,
+    conv_total: f64,
+) -> bool {
+    let es = std.f64.max(0.0, inp.energy_shield)
+    let life = inp.effective_life
+    if !has_shift {
+        let taken = mitigate_component_taken(inp, raw_hit, src, enemy_pen_pct)
+        if src == 4u64 {
+            let es_for_c = std.f64.min(taken * 2.0, es)
+            return (taken - es_for_c / 2.0) < life
+        }
+        let es_for_o = std.f64.min(es, taken)
+        return (taken - es_for_o) < life
+    }
+    let clamped_tot = std.f64.min(1.0, conv_total)
+    let scale = clamped_tot / conv_total
+    let retained = std.f64.max(0.0, 1.0 - clamped_tot)
+    let chaos_taken = 0.0
+    let other_taken = 0.0
+    let row_off = src * 5u64
+    for d in 0u64..5u64 {
+        let amt = if d == src {
+            raw_hit * retained
+        } else {
+            let frac = inp.conv[row_off + d]
+            if frac > 0.0 { raw_hit * frac * scale } else { 0.0 }
+        }
+        if amt > 0.0 {
+            let t = mitigate_component_taken(inp, amt, d, enemy_pen_pct)
+            if d == 4u64 {
+                chaos_taken = chaos_taken + t
+            } else {
+                other_taken = other_taken + t
+            }
+        }
+    }
+    let es_for_chaos = std.f64.min(chaos_taken * 2.0, es)
+    let es_rem = es - es_for_chaos
+    let life_lost = chaos_taken - es_for_chaos / 2.0
+    let es_for_other = std.f64.min(other_taken, es_rem)
+    (life_lost + (other_taken - es_for_other)) < life
+}
+
+priv fn shifted_max_hit_src(inp: DefenseInputC, src: u64, enemy_pen_pct: f64) -> f64 {
+    if std.f64.is_nan(inp.effective_life) || std.f64.is_nan(inp.energy_shield) || std.f64.is_nan(inp.armour) || std.f64.is_nan(inp.max_dr) || std.f64.is_nan(inp.enemy_overwhelm) {
+        return 0.0 / 0.0
+    }
+    let conv_total = 0.0
+    let row_off = src * 5u64
+    for d in 0u64..5u64 {
+        if d != src {
+            let frac = inp.conv[row_off + d]
+            if std.f64.is_nan(frac) || std.f64.is_infinite(frac) {
+                return 0.0 / 0.0
+            }
+            if frac > 0.0 {
+                conv_total = conv_total + frac
+            }
+        }
+    }
+    let has_shift = conv_total > 0.0
+    if !has_shift && src == 4u64 && inp.chaos_inoculation != 0i32 {
+        return 1.0 / 0.0
+    }
+    if !has_shift {
+        let pen_s = if src == 1u64 || src == 2u64 || src == 3u64 { enemy_pen_pct } else { 0.0 }
+        let eff_arm_s = (inp.armour * armour_applies_pct(inp, src) / 100.0) * (1.0 + inp.armour_defence_inc)
+        if std.f64.is_nan(inp.res[src]) || std.f64.is_nan(pen_s) || std.f64.is_nan(eff_arm_s) {
+            return 0.0 / 0.0
+        }
+    } else {
+        let retained = std.f64.max(0.0, 1.0 - std.f64.min(1.0, conv_total))
+        for d in 0u64..5u64 {
+            let active = if d == src { retained > 0.0 } else { inp.conv[row_off + d] > 0.0 }
+            if active && !(d == 4u64 && inp.chaos_inoculation != 0i32) {
+                let pen_d = if d == 1u64 || d == 2u64 || d == 3u64 { enemy_pen_pct } else { 0.0 }
+                let eff_arm_d = (inp.armour * armour_applies_pct(inp, d) / 100.0) * (1.0 + inp.armour_defence_inc)
+                if std.f64.is_nan(inp.res[d]) || std.f64.is_nan(pen_d) || std.f64.is_nan(eff_arm_d) {
+                    return 0.0 / 0.0
+                }
+            }
+        }
+    }
+    let hi_raw = inp.effective_life + std.f64.max(0.0, inp.energy_shield)
+    let hi = if std.f64.is_infinite(hi_raw) && hi_raw > 0.0 { 1e12 } else { std.f64.max(hi_raw, 1.0) }
+    while survives_single_source(inp, hi, src, enemy_pen_pct, has_shift, conv_total) {
+        hi = hi * 2.0
+        if hi > 1e15 {
+            return 1.0 / 0.0
+        }
+    }
+    let lo = 0.0
+    for _ in 0i32..200i32 {
+        let mid = (lo + hi) * 0.5
+        if survives_single_source(inp, mid, src, enemy_pen_pct, has_shift, conv_total) {
+            lo = mid
+        } else {
+            hi = mid
+        }
+        if hi - lo <= 1e-6 * std.f64.max(1.0, hi) {
+            break
+        }
+    }
+    lo
+}
+
+/// Compute all 5 shifted max hits and EHPs with zero heap allocations.
+pub fn compute_defense_max_hits(inp: DefenseInputC) -> DefenseOutputC {
+    let phys_mh = shifted_max_hit_src(inp, 0u64, inp.ele_pen_pct)
+    let fire_mh = shifted_max_hit_src(inp, 1u64, inp.ele_pen_pct)
+    let cold_mh = shifted_max_hit_src(inp, 2u64, inp.ele_pen_pct)
+    let light_mh = shifted_max_hit_src(inp, 3u64, inp.ele_pen_pct)
+    let chaos_mh = shifted_max_hit_src(inp, 4u64, inp.ele_pen_pct)
+    let ele_mh = if std.f64.is_nan(fire_mh) || std.f64.is_nan(cold_mh) || std.f64.is_nan(light_mh) {
+        0.0 / 0.0
+    } else {
+        std.f64.min(fire_mh, std.f64.min(cold_mh, light_mh))
+    }
+    let avg_m = inp.avg_taken_mult
+    let chaos_ehp = if std.f64.is_infinite(chaos_mh) {
+        1.0 / 0.0
+    } else {
+        chaos_mh / avg_m
+    }
+    DefenseOutputC {
+        phys_max_hit: phys_mh,
+        fire_max_hit: fire_mh,
+        cold_max_hit: cold_mh,
+        light_max_hit: light_mh,
+        ele_max_hit: ele_mh,
+        chaos_max_hit: chaos_mh,
+        phys_ehp: phys_mh / avg_m,
+        ele_ehp: ele_mh / avg_m,
+        chaos_ehp,
+    }
+}
+
+pub const EHP_UNLUCKY_PHYS: i32 = 1i32
+pub const EHP_UNLUCKY_LIGHT: i32 = 2i32
+pub const EHP_UNLUCKY_ALL_LL: i32 = 4i32
+
+priv const BASE_DEFLECT_DR: f64 = 0.40
+
+@repr(C)
+pub struct Pob2EhpInputC {
+    pub conv: [f64; 25]                        // row-major src*5 + dst outgoing shift fractions (0=phys,1=fire,2=cold,3=light,4=chaos)
+    pub non_fire_taken_as_fire_pct: f64        // added to non-fire -> fire in the same single-pass outgoing map
+    pub evade_chance: f64
+    pub ev_cap_pct: f64                        // e.g. 95.0 (defaults to 95.0 if <= 0.0)
+    pub armour: f64
+    pub effective_armour_for_phys: f64
+    pub armour_applies_to_ele_pct: f64
+    pub armour_to_fire_pct: f64
+    pub net_fire_res_pct: f64
+    pub net_cold_res_pct: f64
+    pub net_light_res_pct: f64
+    pub net_chaos_res_pct: f64
+    pub flat_pdr_pct: f64
+    pub max_phys_dr_cap_pct: f64
+    pub all_dmg_taken_inc_pct: f64             // pm_dmg_taken_inc_pct + increased_damage_taken - dmg_taken_red_pct
+    pub abyssus_inc_taken_pct: f64             // abyssus_inc_phys_taken_per_rage * max_rage * 0.5 (applied in Layer B)
+    pub phys_dmg_taken_inc_pct: f64
+    pub ele_dmg_taken_inc_pct: f64
+    pub chaos_dmg_taken_inc_pct: f64
+    pub self_bleed_on_hit_chance: f64
+    pub enemies_extra_fire_pct: f64            // Molten Tenet
+    pub block_chance: f64                      // pre-lucky block fraction (0..1)
+    pub block_dmg_taken_frac: f64              // fraction of blocked hit damage taken (0..1)
+    pub deflect_chance: f64
+    pub deflect_prevent_pct: f64               // extra deflect prevent % added to BASE_DEFLECT_DR (0.40)
+    pub energy_shield: f64
+    pub effective_life: f64
+    pub mom_effective_life: f64
+    pub max_mana: f64
+    pub uncond_mom_frac: f64                   // 1.0 if Mind over Matter else clamp((ts+gs mom_pct)/100, 0, 1)
+    pub es_recharge_delay_s: f64
+    pub hit_life_loss_prevented_frac: f64      // Sacrifice of Flesh
+    pub runic_ward_max: f64
+    pub guard_amount: f64
+    pub recoup_speed_inc: f64
+    pub life_recoup_pct: f64
+    pub chaos_dmg_pct_current_mana_on_flask_end: f64
+    pub damage_bypasses_es_frac: f64
+    pub level: i32
+    pub is_campaign: i32
+    pub include_combat_mods: i32
+    pub has_brass_dome: i32
+    pub has_doryanis_prototype: i32
+    pub chaos_inoculation: i32
+    pub self_vuln_cursed: i32
+    pub unlucky_scopes_mask: i32               // bit0=phys, bit1=light, bit2=all_low_life
+    pub cannot_block: i32
+    pub lucky_block: i32
+    pub overencumbrance_on_dodge_roll: i32
+    pub has_sacrifice_of_flesh: i32
+    pub lead_the_crusade_boss: i32
+    pub _pad_ehp: i32
+}
+
+priv fn round_half_even_pos(x: f64) -> f64 {
+    let f = std.f64.floor(x)
+    let rem = x - f
+    if rem > 0.5 {
+        f + 1.0
+    } else if rem < 0.5 {
+        f
+    } else {
+        let half = f * 0.5
+        if half == std.f64.floor(half) { f } else { f + 1.0 }
+    }
+}
+
+priv fn compute_mom_pool_pure(life: f64, avail_mana: f64, mom_frac: f64) -> f64 {
+    let lf = std.f64.max(0.0, life)
+    let mn = std.f64.max(0.0, avail_mana)
+    let f = std.f64.clamp(mom_frac, 0.0, 1.0)
+    if f <= 0.0 || mn <= 0.0 {
+        lf
+    } else if f >= 1.0 {
+        lf + mn
+    } else {
+        std.f64.min(lf / (1.0 - f), lf + mn)
+    }
+}
+
+priv fn ehp_ele_res_mult(res_pct: f64, ele_pen: f64) -> f64 {
+    // CalcDefence.lua:2632: 0% elemental penetration floor for positive resistances.
+    let eff_r = if res_pct > 0.0 { std.f64.max(0.0, res_pct - ele_pen) } else { res_pct }
+    std.f64.max(0.0, 1.0 - eff_r / 100.0)
+}
+
+/// Pure zero-allocation PoB2 v0.26.0 two-layer TotalEHP estimator.
+/// Mirrors `src/sebbuild_poe2/unified/sim.py:_estimate_pob2_total_ehp` to <= 1e-10.
+@budget(max_heap_allocs: 0)
+pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
+    let is_camp = inp.is_campaign != 0i32
+    let inc_cm = inp.include_combat_mods != 0i32
+    let is_ci = inp.chaos_inoculation != 0i32
+    let base_d = if !is_camp { 965.0 } else { std.f64.max(50.0, 12.0 * inp.level.to_f64()) }
+    let d_chaos = round_half_even_pos(base_d / 2.5)
+    let total_in = 4.0 * base_d + d_chaos
+    let ele_pen = if is_camp { 0.0 } else { 3.0 }
+    let ev_cap = if inp.ev_cap_pct > 0.0 { inp.ev_cap_pct } else { 95.0 }
+    let ev_c = std.f64.clamp(inp.evade_chance, 0.0, ev_cap / 100.0)
+    let crit_eff = if inp.has_brass_dome != 0i32 { 1.0 } else { 1.0 + 0.05 * (1.0 - ev_c) * 0.70 }
+
+    let nf_to_f = std.f64.clamp(inp.non_fire_taken_as_fire_pct / 100.0, 0.0, 1.0)
+    let ele_arm = inp.armour * std.f64.max(0.0, inp.armour_applies_to_ele_pct) / 100.0
+    let fire_arm = ele_arm + inp.armour * std.f64.max(0.0, inp.armour_to_fire_pct) / 100.0
+    let doryani_on = inp.has_doryanis_prototype != 0i32
+    let f_m = ehp_ele_res_mult(inp.net_fire_res_pct, ele_pen)
+    let c_m = ehp_ele_res_mult(inp.net_cold_res_pct, ele_pen)
+    let l_m = if doryani_on { 1.0 } else { ehp_ele_res_mult(inp.net_light_res_pct, ele_pen) }
+    let ch_m = if is_ci { 0.0 } else { std.f64.max(0.0, 1.0 - inp.net_chaos_res_pct / 100.0) }
+    let t_light_arm = if doryani_on { inp.armour + ele_arm } else { ele_arm }
+
+    let flat_pdr = std.f64.clamp(inp.flat_pdr_pct / 100.0, 0.0, 0.90)
+    let pdr_cap = std.f64.clamp(inp.max_phys_dr_cap_pct / 100.0, 0.10, 0.90)
+    let all_ti = inp.all_dmg_taken_inc_pct + (if inc_cm && inp.abyssus_inc_taken_pct > 0.0 { inp.abyssus_inc_taken_pct } else { 0.0 })
+    let phys_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.phys_dmg_taken_inc_pct) / 100.0)
+    let ele_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.ele_dmg_taken_inc_pct) / 100.0)
+    let chaos_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.chaos_dmg_taken_inc_pct) / 100.0)
+    let eff_vuln_m = if inc_cm && inp.self_vuln_cursed != 0i32 { 1.10 } else { 1.0 }
+    let self_bleed_m = if inc_cm { 1.0 + (inp.self_bleed_on_hit_chance / 100.0) * 0.15 } else { 1.0 }
+    let molten_tenet_fire_m = 1.0 + inp.enemies_extra_fire_pct / 100.0
+    let unlk_phys_m = if inc_cm && ((inp.unlucky_scopes_mask & EHP_UNLUCKY_PHYS) != 0i32) { (2.0 * 0.8 + 1.2) / 3.0 } else { 1.0 }
+    let unlk_light_m = if inc_cm && ((inp.unlucky_scopes_mask & EHP_UNLUCKY_LIGHT) != 0i32) { (2.0 * 0.2 + 1.8) / 3.0 } else { 1.0 }
+    let unlk_all_m = if inc_cm && ((inp.unlucky_scopes_mask & EHP_UNLUCKY_ALL_LL) != 0i32) { 0.97 } else { 1.0 }
+
+    let in_by_type: [f64; 5] = [
+        base_d * crit_eff,
+        base_d * crit_eff,
+        base_d * crit_eff,
+        base_d * crit_eff,
+        d_chaos * crit_eff,
+    ]
+    let non_ch_raw = 0.0
+    let t_chaos = 0.0
+    for st in 0u64..5u64 {
+        let amt_in = in_by_type[st]
+        if amt_in <= 0.0 {
+            continue
+        }
+        let outs: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+        let otot = 0.0
+        let row_off = st * 5u64
+        for dt in 0u64..5u64 {
+            if dt != st {
+                let raw_v = inp.conv[row_off + dt] + (if dt == 1u64 && st != 1u64 { nf_to_f } else { 0.0 })
+                if raw_v > 0.0 {
+                    outs[dt] = raw_v
+                    otot = otot + raw_v
+                }
+            }
+        }
+        let rem = if otot > 1.0 { 0.0 } else { 1.0 - otot }
+        for dt in 0u64..5u64 {
+            let frac = if dt == st { rem } else if otot > 1.0 { outs[dt] / otot } else { outs[dt] }
+            if frac <= 0.0 {
+                continue
+            }
+            let amt = amt_in * frac
+            if amt <= 0.0 {
+                continue
+            }
+            if dt == 0u64 {
+                let ar_p = enemy_armour_reduction(inp.effective_armour_for_phys, amt, false)
+                let p_mit = std.f64.max(1.0 - pdr_cap, 1.0 - std.f64.min(pdr_cap, ar_p + flat_pdr))
+                non_ch_raw = non_ch_raw + amt * p_mit * phys_ti_m * self_bleed_m * eff_vuln_m * unlk_phys_m * unlk_all_m
+            } else if dt == 1u64 {
+                let ar_f = enemy_armour_reduction(fire_arm, amt, false)
+                non_ch_raw = non_ch_raw + amt * (1.0 - ar_f) * f_m * ele_ti_m * molten_tenet_fire_m * unlk_all_m
+            } else if dt == 2u64 {
+                let ar_c = enemy_armour_reduction(ele_arm, amt, false)
+                non_ch_raw = non_ch_raw + amt * (1.0 - ar_c) * c_m * ele_ti_m * unlk_all_m
+            } else if dt == 3u64 {
+                let ar_l = enemy_armour_reduction(t_light_arm, amt, false)
+                non_ch_raw = non_ch_raw + amt * (1.0 - ar_l) * l_m * ele_ti_m * unlk_light_m * unlk_all_m
+            } else {
+                t_chaos = t_chaos + amt * ch_m * chaos_ti_m * unlk_all_m
+            }
+        }
+    }
+
+    let block_c = if inp.cannot_block != 0i32 { 0.0 } else { inp.block_chance }
+    if inp.lucky_block != 0i32 && block_c > 0.0 {
+        let nb = 1.0 - block_c
+        block_c = ((1.0 - nb * nb) + 3.0 * block_c) / 4.0
+    }
+    let bdt_frac = std.f64.clamp(inp.block_dmg_taken_frac, 0.0, 1.0)
+    let defl_eff = std.f64.clamp(BASE_DEFLECT_DR + inp.deflect_prevent_pct / 100.0, 0.0, 1.0)
+    let mit = std.f64.max(0.05, (1.0 - block_c * (1.0 - bdt_frac)) * (1.0 - inp.deflect_chance * defl_eff))
+    let non_ch = non_ch_raw * mit
+    if inc_cm && inp.overencumbrance_on_dodge_roll != 0i32 {
+        non_ch = non_ch * 1.08
+        t_chaos = t_chaos * 1.08
+    }
+    let ch_hit = t_chaos * mit
+
+    let es_pool = std.f64.max(0.0, inp.energy_shield)
+    if inc_cm && inp.es_recharge_delay_s > 4.0 && es_pool > 0.0 {
+        es_pool = es_pool * std.f64.max(0.75, 1.0 - 0.025 * (inp.es_recharge_delay_s - 4.0))
+    }
+    let life_pool = if inc_cm || is_ci {
+        if is_ci { 1.0 } else { std.f64.max(1.0, inp.mom_effective_life) }
+    } else {
+        std.f64.max(1.0, compute_mom_pool_pure(inp.effective_life, inp.max_mana, inp.uncond_mom_frac))
+    }
+    if inp.has_sacrifice_of_flesh != 0i32 && !is_ci {
+        life_pool = life_pool / std.f64.max(1e-6, 1.0 - inp.hit_life_loss_prevented_frac)
+    }
+    if inc_cm {
+        if inp.runic_ward_max > 0.0 || inp.guard_amount > 0.0 {
+            life_pool = life_pool + std.f64.max(0.0, inp.runic_ward_max + inp.guard_amount)
+        }
+        if inp.recoup_speed_inc > 0.0 && inp.life_recoup_pct > 0.0 && !is_ci {
+            life_pool = life_pool * (1.0 + std.f64.min(0.15, (inp.life_recoup_pct / 100.0) * (inp.recoup_speed_inc / 100.0) * 0.25))
+        }
+        if inp.chaos_dmg_pct_current_mana_on_flask_end > 0.0 && !is_ci {
+            let mm_ehp_dmg = inp.max_mana * (inp.chaos_dmg_pct_current_mana_on_flask_end / 100.0) * ch_m
+            life_pool = std.f64.max(1.0, life_pool - mm_ehp_dmg)
+        }
+    }
+
+    let bypass = std.f64.clamp(inp.damage_bypasses_es_frac, 0.0, 1.0)
+    let ch_es_mult = if is_ci { 0.0 } else { 2.0 }
+    let ch_life_mult = if is_ci { 0.0 } else { 1.0 }
+    let es_rate = (non_ch + ch_es_mult * ch_hit) * (1.0 - bypass)
+    let life_rate_while_es = (non_ch + ch_life_mult * ch_hit) * bypass
+    let hits_to_die = if es_pool > 0.0 && es_rate > 1e-9 {
+        let t_es = es_pool / es_rate
+        if life_rate_while_es > 1e-9 && (life_pool / life_rate_while_es) <= t_es {
+            life_pool / life_rate_while_es
+        } else {
+            let rem_life = std.f64.max(0.0, life_pool - t_es * life_rate_while_es)
+            t_es + rem_life / std.f64.max(1e-9, non_ch + ch_life_mult * ch_hit)
+        }
+    } else {
+        life_pool / std.f64.max(1e-9, non_ch + ch_life_mult * ch_hit)
+    }
+    let ehp = hits_to_die * total_in / std.f64.max(0.05, 1.0 - ev_c)
+    if inp.lead_the_crusade_boss != 0i32 {
+        ehp * (1.0 / 0.85)
+    } else {
+        ehp
+    }
+}

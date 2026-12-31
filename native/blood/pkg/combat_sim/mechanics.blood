@@ -1,0 +1,103 @@
+// Exact PoE2 1.0 mechanics constants and formulas mirroring `src/sebbuild_poe2/core/mechanics.py`.
+namespace sebbuild.combat_sim
+
+pub const LEECH_HIT_DAMAGE_CAP: f64 = 40000.0
+pub const BLEED_BASE_DPS_FRAC: f64 = 0.3
+pub const BLEED_AGGRAVATED_MULT: f64 = 2.0
+pub const BLEED_DURATION_MONSTER_S: f64 = 8.0
+pub const FREEZE_DMG_SCALE: f64 = 2.1
+pub const CHILL_EFF_FRAC: f64 = 1.0
+pub const CHILL_MIN_MAG: f64 = 0.3
+pub const SHOCK_CHANCE_MULT: f64 = 0.25
+pub const IGNITE_CHANCE_MULT: f64 = 0.2
+pub const FLAM_DUR_S: f64 = 8.0
+pub const BLIND_BASE_DURATION_S: f64 = 4.0
+
+// Exact PoB2 `monsterLeechResistanceTable` in basis points (levels 1..100).
+priv const MONSTER_LEECH_RES_BPS: [i32; 100] = [
+    0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32,
+    0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32,
+    0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32,
+    248i32, 638i32, 987i32, 1416i32, 1835i32, 2246i32, 2634i32, 3013i32, 3384i32, 3742i32,
+    4077i32, 4405i32, 4717i32, 5022i32, 5307i32, 5453i32, 5601i32, 5749i32, 5892i32, 6038i32,
+    6178i32, 6314i32, 6453i32, 6586i32, 6718i32, 6848i32, 6973i32, 7097i32, 7218i32, 7336i32,
+    7453i32, 7565i32, 7674i32, 7781i32, 7884i32, 8003i32, 8119i32, 8227i32, 8332i32, 8432i32,
+    8528i32, 8619i32, 8706i32, 8789i32, 8867i32, 8942i32, 9013i32, 9080i32, 9144i32, 9204i32,
+    9262i32, 9316i32, 9367i32, 9415i32, 9460i32, 9502i32, 9542i32, 9579i32, 9613i32, 9645i32,
+    9675i32, 9703i32, 9729i32, 9752i32, 9775i32, 9795i32, 9814i32, 9831i32, 9847i32, 9861i32,
+]
+
+pub fn monster_leech_resistance(monster_level: i32) -> f64 {
+    let lv = std.num.clamp(monster_level, 1i32, 100i32)
+    MONSTER_LEECH_RES_BPS[(lv - 1i32).to_u64()].to_f64() / 10000.0
+}
+
+pub fn leech_hit_amount(
+    total_hit: f64,
+    eligible_hit: f64,
+    leech_pct: f64,
+    leech_amount_mult: f64,
+    monster_level: i32,
+) -> f64 {
+    if total_hit <= 0.0 || eligible_hit <= 0.0 || leech_pct <= 0.0 {
+        return 0.0
+    }
+    let share = std.f64.min(1.0, eligible_hit / total_hit)
+    let leechable = std.f64.min(LEECH_HIT_DAMAGE_CAP, total_hit) * share
+    let res_mod = std.f64.max(0.0, 1.0 - monster_leech_resistance(monster_level))
+    leechable * leech_pct * leech_amount_mult * res_mod
+}
+
+pub const MONSTER_MAX_PHYS_DR: f64 = 0.75
+pub const FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC: f64 = 0.25
+
+pub fn armour_mitigation(armour: f64, hit_dmg: f64) -> f64 {
+    if armour <= 0.0 || hit_dmg <= 0.0 {
+        return 0.0
+    }
+    std.f64.clamp(armour / (armour + ARMOUR_RATIO * hit_dmg), 0.0, 0.90)
+}
+
+pub fn armour_reduction_signed(armour: f64, raw_hit: f64, max_dr: f64) -> f64 {
+    if std.f64.is_nan(armour) || std.f64.is_nan(raw_hit) || std.f64.is_nan(max_dr) {
+        return 0.0 / 0.0
+    }
+    if armour == 0.0 && raw_hit == 0.0 {
+        return 0.0
+    }
+    let frac = if armour < 0.0 {
+        let a = -armour
+        -(a / (a + raw_hit * ARMOUR_RATIO))
+    } else {
+        armour / (armour + raw_hit * ARMOUR_RATIO)
+    }
+    std.f64.min(max_dr, frac)
+}
+
+pub fn enemy_armour_reduction(enemy_armour: f64, phys_hit: f64, fully_broken: bool) -> f64 {
+    if fully_broken && enemy_armour >= 0.0 {
+        return 0.0
+    }
+    armour_reduction_signed(enemy_armour, std.f64.max(0.0, phys_hit), MONSTER_MAX_PHYS_DR)
+}
+
+pub fn effective_penetration_res(enemy_res: f64, pen: f64) -> f64 {
+    if std.f64.is_nan(enemy_res) || std.f64.is_nan(pen) {
+        return enemy_res + pen
+    }
+    if enemy_res > 0.0 {
+        std.f64.max(enemy_res - std.f64.max(0.0, pen), 0.0)
+    } else {
+        enemy_res
+    }
+}
+
+pub fn lucky_range_expected(min_val: f64, max_val: f64, mode: i32) -> f64 {
+    if mode > 0i32 {
+        min_val / 3.0 + 2.0 * max_val / 3.0
+    } else if mode < 0i32 {
+        2.0 * min_val / 3.0 + max_val / 3.0
+    } else {
+        (min_val + max_val) / 2.0
+    }
+}

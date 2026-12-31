@@ -1,0 +1,221 @@
+namespace sebbuild.timeless_engine
+
+test "tinymt init and roll match Python reference including power-of-2 rem==0" {
+    let keys: [u32; 5] = [100u32, 6u32, 1u32, 0u32, 0u32]
+    let st = tinymt_init(keys)
+    assert st.s0 == 0xdf6e4db4u32
+    assert st.s1 == 0x349860c9u32
+    assert st.s2 == 0xdea4cca2u32
+    assert st.s3 == 0x8ef5b30eu32
+
+    let st_pow2 = TinyMTState { s0: st.s0, s1: st.s1, s2: st.s2, s3: st.s3 }
+    assert tinymt_roll(mut st_pow2, 0u32) == 0u32
+    assert tinymt_roll(mut st_pow2, 1u32) == 0u32
+    assert tinymt_roll(mut st_pow2, 65536u32) == 11012u32
+    assert tinymt_roll(mut st_pow2, 101u32) == 32u32
+
+    let st_2p24 = TinyMTState { s0: st.s0, s1: st.s1, s2: st.s2, s3: st.s3 }
+    assert tinymt_roll(mut st_2p24, 16777216u32) == 8071940u32
+
+    assert compute_break(0xFFFFFFFEu32, 6u32, 0u32) == -1600i32
+    assert compute_break(0xFFFFFFFFu32, 6u32, 0u32) == -1330i32
+}
+
+test "heroic tragedy v6 eval_seed matches live Python engine" {
+    let weights: [u32; 37] = [
+        1000u32, 1000u32, 250u32, 1000u32, 500u32, 500u32, 500u32, 500u32, 500u32, 500u32,
+        500u32, 500u32, 250u32, 1000u32, 1000u32, 500u32, 500u32, 500u32, 500u32, 500u32,
+        500u32, 500u32, 500u32, 500u32, 500u32, 500u32, 1000u32, 500u32, 500u32, 500u32,
+        500u32, 500u32, 250u32, 500u32, 1000u32, 500u32, 500u32,
+    ]
+    let nids: [u32; 6] = [2645u32, 4331u32, 5410u32, 13980u32, 44952u32, 59589u32]
+    let out_picks: [i32; 6] = [0i32; 6]
+
+    let brk100 = timeless_eval_seed(100u32, 6u32, 0u32, nids, weights, mut out_picks)
+    assert brk100 == -21756i32
+    assert out_picks[0u64] == 26i32
+    assert out_picks[1u64] == 1i32
+    assert out_picks[2u64] == 5i32
+    assert out_picks[3u64] == 5i32
+    assert out_picks[4u64] == 0i32
+    assert out_picks[5u64] == 29i32
+
+    let brk1234 = timeless_eval_seed(1234u32, 6u32, 0u32, nids, weights, mut out_picks)
+    assert brk1234 == 15272i32
+    assert out_picks[0u64] == 0i32
+    assert out_picks[1u64] == 30i32
+    assert out_picks[2u64] == 34i32
+    assert out_picks[3u64] == 5i32
+    assert out_picks[4u64] == 28i32
+    assert out_picks[5u64] == 36i32
+
+    let brk8000 = timeless_eval_seed(8000u32, 6u32, 0u32, nids, weights, mut out_picks)
+    assert brk8000 == -21325i32
+    assert out_picks[0u64] == 34i32
+    assert out_picks[1u64] == 8i32
+    assert out_picks[2u64] == 10i32
+    assert out_picks[3u64] == 4i32
+    assert out_picks[4u64] == 24i32
+    assert out_picks[5u64] == 0i32
+}
+
+test "undying hate v7 eval_seed matches live Python engine" {
+    let weights: [u32; 29] = [100u32; 29]
+    let nids: [u32; 6] = [2645u32, 4331u32, 5410u32, 13980u32, 44952u32, 59589u32]
+    let out_picks: [i32; 6] = [0i32; 6]
+
+    let brk79 = timeless_eval_seed(79u32, 7u32, 0u32, nids, weights, mut out_picks)
+    assert brk79 == 5637i32
+    assert out_picks[0u64] == 3i32
+    assert out_picks[1u64] == 25i32
+    assert out_picks[2u64] == 13i32
+    assert out_picks[3u64] == 6i32
+    assert out_picks[4u64] == 11i32
+    assert out_picks[5u64] == 21i32
+
+    let brk15000 = timeless_eval_seed(15000u32, 7u32, 0u32, nids, weights, mut out_picks)
+    assert brk15000 == -5237i32
+    assert out_picks[0u64] == 3i32
+    assert out_picks[1u64] == 1i32
+    assert out_picks[2u64] == 15i32
+    assert out_picks[3u64] == 5i32
+    assert out_picks[4u64] == 13i32
+    assert out_picks[5u64] == 15i32
+
+    let brk30977 = timeless_eval_seed(30977u32, 7u32, 0u32, nids, weights, mut out_picks)
+    assert brk30977 == 8944i32
+    assert out_picks[0u64] == 25i32
+    assert out_picks[1u64] == 27i32
+    assert out_picks[2u64] == 17i32
+    assert out_picks[3u64] == 24i32
+    assert out_picks[4u64] == 26i32
+    assert out_picks[5u64] == 7i32
+}
+
+test "undying hate overrides 1 and 2 match Python engine and edge cases" {
+    let hbase = 270u32
+    let key3 = 26725u32
+    let h1 = 32578u32
+    let h2 = 50654u32
+
+    // Live socket 26725 (6 candidates)
+    let p0_1 = timeless_place_overrides(0i32, hbase, key3, 6i32, h1, false, h2)
+    assert p0_1.0 == 1i32 && p0_1.1 == -1i32
+    let p0_2 = timeless_place_overrides(0i32, hbase, key3, 6i32, h1, true, h2)
+    assert p0_2.0 == 1i32 && p0_2.1 == 4i32
+
+    let pm_1 = timeless_place_overrides(-12345i32, hbase, key3, 6i32, h1, false, h2)
+    assert pm_1.0 == 5i32 && pm_1.1 == -1i32
+    let pm_2 = timeless_place_overrides(-12345i32, hbase, key3, 6i32, h1, true, h2)
+    assert pm_2.0 == 5i32 && pm_2.1 == 2i32
+
+    let pp_1 = timeless_place_overrides(22222i32, hbase, key3, 6i32, h1, false, h2)
+    assert pp_1.0 == 0i32 && pp_1.1 == -1i32
+    let pp_2 = timeless_place_overrides(22222i32, hbase, key3, 6i32, h1, true, h2)
+    assert pp_2.0 == 0i32 && pp_2.1 == 3i32
+
+    // Edge cases: n_cands <= 0, == 1, == 2, == 3, == 5
+    let e0 = timeless_place_overrides(12345i32, hbase, key3, 0i32, h1, true, h2)
+    assert e0.0 == -1i32 && e0.1 == -1i32
+    let en = timeless_place_overrides(12345i32, hbase, key3, -4i32, h1, true, h2)
+    assert en.0 == -1i32 && en.1 == -1i32
+    let e1 = timeless_place_overrides(12345i32, hbase, key3, 1i32, h1, true, h2)
+    assert e1.0 == 0i32 && e1.1 == -1i32
+    let e2 = timeless_place_overrides(12345i32, hbase, key3, 2i32, h1, true, h2)
+    assert e2.0 == 0i32 && e2.1 == 1i32
+    let e3 = timeless_place_overrides(12345i32, hbase, key3, 3i32, h1, true, h2)
+    assert e3.0 == 2i32 && e3.1 == 0i32
+    let e5 = timeless_place_overrides(12345i32, hbase, key3, 5i32, h1, true, h2)
+    assert e5.0 == 4i32 && e5.1 == 0i32
+}
+
+test "timeless_scan_top_seeds matches Python range scan with tie-breaking" {
+    let weights: [u32; 37] = [
+        1000u32, 1000u32, 250u32, 1000u32, 500u32, 500u32, 500u32, 500u32, 500u32, 500u32,
+        500u32, 500u32, 250u32, 1000u32, 1000u32, 500u32, 500u32, 500u32, 500u32, 500u32,
+        500u32, 500u32, 500u32, 500u32, 500u32, 500u32, 1000u32, 500u32, 500u32, 500u32,
+        500u32, 500u32, 250u32, 500u32, 1000u32, 500u32, 500u32,
+    ]
+    let nids: [u32; 4] = [2645u32, 4331u32, 5410u32, 13980u32]
+    let ps: [f64; 37] = [0.0; 37]
+    for i in 0u64..11u64 {
+        ps[i] = 1.0
+    }
+    let out_seeds: [u32; 8] = [0u32; 8]
+    let out_scores: [f64; 8] = [0.0; 8]
+    let cnt = timeless_scan_top_seeds(
+        6u32, 0u32, 100u32, 140u32, nids, weights, ps, 8i32, mut out_seeds, mut out_scores,
+    )
+    assert cnt == 8i32
+    let exp_seeds: [u32; 8] = [100u32, 118u32, 120u32, 122u32, 126u32, 129u32, 103u32, 104u32]
+    let exp_scores: [f64; 8] = [3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 2.0, 2.0]
+    for i in 0u64..8u64 {
+        assert out_seeds[i] == exp_seeds[i]
+        assert std.f64.abs(out_scores[i] - exp_scores[i]) < 1e-12
+    }
+
+    // Negative scores sort correctly without a zero sentinel.
+    let ps_neg: [f64; 37] = [0.0; 37]
+    for i in 0u64..37u64 {
+        ps_neg[i] = -1.0 - (i % 5u64).to_f64()
+    }
+    let ns: [u32; 3] = [0u32; 3]
+    let nsc: [f64; 3] = [0.0; 3]
+    let ncnt = timeless_scan_top_seeds(
+        6u32, 0u32, 100u32, 110u32, nids, weights, ps_neg, 3i32, mut ns, mut nsc,
+    )
+    assert ncnt == 3i32
+    assert ns[0u64] == 100u32 && std.f64.abs(nsc[0u64] - (-6.0)) < 1e-12
+    assert ns[1u64] == 103u32 && std.f64.abs(nsc[1u64] - (-8.0)) < 1e-12
+    assert ns[2u64] == 105u32 && std.f64.abs(nsc[2u64] - (-11.0)) < 1e-12
+}
+
+test "eval_seed and scan_top_seeds handle empty, truncated, and u32::MAX edge cases" {
+    let empty_u32: [u32; 0] = []
+    let empty_i32: [i32; 0] = []
+    let empty_f64: [f64; 0] = []
+    let nids: [u32; 6] = [2645u32, 4331u32, 5410u32, 13980u32, 44952u32, 59589u32]
+    let weights: [u32; 4] = [100u32, 100u32, 100u32, 100u32]
+    let ps: [f64; 4] = [1.0, 2.0, 3.0, 4.0]
+
+    // Short out_picks writes only what fits without trapping.
+    let short_picks: [i32; 2] = [-1i32; 2]
+    let brk_s = timeless_eval_seed(100u32, 6u32, 0u32, nids, weights, mut short_picks)
+    assert brk_s == -21756i32
+    assert short_picks[0u64] >= 0i32 && short_picks[0u64] < 4i32
+    assert short_picks[1u64] >= 0i32 && short_picks[1u64] < 4i32
+
+    // Empty weights fills picks with 0 and returns break.
+    let zero_picks: [i32; 2] = [9i32; 2]
+    let brk_w = timeless_eval_seed(100u32, 6u32, 0u32, nids, empty_u32, mut zero_picks)
+    assert brk_w == -21756i32
+    assert zero_picks[0u64] == 0i32 && zero_picks[1u64] == 0i32
+
+    // Empty node_ids / out_picks still return exact break.
+    assert timeless_eval_seed(100u32, 6u32, 0u32, empty_u32, weights, mut empty_i32) == -21756i32
+    assert timeless_eval_seed(100u32, 6u32, 0u32, nids, weights, mut empty_i32) == -21756i32
+
+    // Invalid scan inputs return 0 cleanly.
+    let out_s: [u32; 2] = [0u32; 2]
+    let out_sc: [f64; 2] = [0.0; 2]
+    assert timeless_scan_top_seeds(6u32, 0u32, 100u32, 110u32, empty_u32, weights, ps, 2i32, mut out_s, mut out_sc) == 0i32
+    assert timeless_scan_top_seeds(6u32, 0u32, 100u32, 110u32, nids, empty_u32, empty_f64, 2i32, mut out_s, mut out_sc) == 0i32
+    assert timeless_scan_top_seeds(6u32, 0u32, 100u32, 110u32, nids, weights, ps, 0i32, mut out_s, mut out_sc) == 0i32
+    assert timeless_scan_top_seeds(6u32, 0u32, 100u32, 110u32, nids, weights, ps, -3i32, mut out_s, mut out_sc) == 0i32
+    assert timeless_scan_top_seeds(6u32, 0u32, 110u32, 100u32, nids, weights, ps, 2i32, mut out_s, mut out_sc) == 0i32
+    assert timeless_scan_top_seeds(6u32, 0u32, 100u32, 110u32, nids, weights, [1.0, 2.0], 2i32, mut out_s, mut out_sc) == 0i32
+
+    // out_seeds.len() < top_k clamps cleanly to buffer length.
+    let cnt_clamp = timeless_scan_top_seeds(6u32, 0u32, 100u32, 105u32, nids, weights, ps, 10i32, mut out_s, mut out_sc)
+    assert cnt_clamp == 2i32
+
+    // seed_max == u32::MAX terminates cleanly without overflow.
+    let hi_s: [u32; 2] = [0u32; 2]
+    let hi_sc: [f64; 2] = [0.0; 2]
+    let cnt_hi = timeless_scan_top_seeds(
+        6u32, 0u32, std.u32.MAX - 1u32, std.u32.MAX, nids, weights, ps, 2i32, mut hi_s, mut hi_sc,
+    )
+    assert cnt_hi == 2i32
+    assert (hi_s[0u64] == std.u32.MAX - 1u32 && hi_s[1u64] == std.u32.MAX)
+        || (hi_s[0u64] == std.u32.MAX && hi_s[1u64] == std.u32.MAX - 1u32)
+}

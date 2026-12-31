@@ -1,0 +1,139 @@
+// Statistical micro-benchmarks for `sebbuild.combat_sim` (`blood bench`).
+namespace sebbuild.combat_sim
+
+pub fn bench_ledger_200_events(mut b: std.perf.Bencher) -> u64 {
+    let cfg = LedgerConfigC {
+        pool_max: 2500.0,
+        regen_pool_max: 2500.0,
+        start_pool: 2000.0,
+        flat_regen_s: 45.0,
+        pct_regen_per_s: 2.5,
+        regen_rate_mult: 1.2,
+        recovery_rate_mult: 1.15,
+        has_regen_eff_mult: 0i32,
+        monster_level: 82i32,
+        regen_eff_mult: 1.0,
+        non_regen_recovery_s: 15.0,
+        drain_s: 30.0,
+        flask_rate_s: 60.0,
+        leech_pct: 0.08,
+        leech_amount_mult: 1.2,
+        leech_rate_mult: 1.1,
+        instant_leech_frac: 0.15,
+        recoup_duration_s: 8.0,
+        vaal_pact: 0i32,
+        _pad: 0i32,
+    }
+    let evs = Vec.with_capacity<LedgerEventC>(200u64)
+    let t: f64 = 0.0
+    for i in 0u64..200u64 {
+        t = t + 0.12
+        let m = i % 4u64
+        if m == 0u64 {
+            evs.push(LedgerEventC { kind: LEDGER_EV_SPEND, has_leech_pct_override: 0i32, t, a: 85.0, b: 0.0, c: 0.0, d: 0.0 })
+        } else if m == 1u64 {
+            evs.push(LedgerEventC { kind: LEDGER_EV_ON_HIT, has_leech_pct_override: 0i32, t, a: 32000.0, b: 20000.0, c: 12.0, d: 0.0 })
+        } else if m == 2u64 {
+            evs.push(LedgerEventC { kind: LEDGER_EV_ADD_RECOUP, has_leech_pct_override: 0i32, t, a: 500.0, b: 12.0, c: 0.0, d: 0.0 })
+        } else {
+            evs.push(LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t, a: 0.0, b: 0.0, c: 0.0, d: 0.0 })
+        }
+    }
+    let acc: u64 = 0u64
+    while b.step() {
+        let rep = simulate_ledger_events(cfg, evs)
+        acc = acc.wrapping_add(rep.end_pool.to_u64()).wrapping_add(rep.oom_events.to_u64())
+    }
+    acc.black_box()
+}
+
+pub fn bench_ailments_200_events(mut b: std.perf.Bencher) -> u64 {
+    let cfg = AilmentConfigC {
+        ailment_threshold: 100000.0,
+        poise_threshold: 120000.0,
+        boss_poise_mult: 1.5,
+        freeze_buildup_mult: 1.4,
+        freeze_dur_mult: 1.0,
+        chill_dur_mult: 1.0,
+        chill_mag_mult: 1.0,
+        shock_chance_mult: 1.3,
+        shock_val: 0.25,
+        ignite_chance_mult: 1.2,
+        bleed_chance: 0.35,
+        bleed_mag_mult: 1.25,
+        bleed_dur_mult: 1.0,
+        bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0,
+        blind_chance_on_hit: 0.15,
+        blind_effect_mult: 1.0,
+        blind_dur: 4.0,
+        ignite_dur: 5.0,
+        shock_dur: 8.0,
+        t_start: 0.0,
+        t_end: 25.0,
+        bleed_aggravated: 0i32,
+        use_unbound: 1i32,
+        has_ice_bite2: 1i32,
+        ice_bite_source_skill_id: 1i32,
+        track_echoing: 1i32,
+        track_crit_8s: 1i32,
+    }
+    let f = FLAG_CAN_CHILL | FLAG_CAN_FREEZE | FLAG_CAN_SHOCK | FLAG_CAN_IGNITE | FLAG_CAN_BLEED | FLAG_CAN_BLIND | FLAG_CAN_UNBOUND_FURY | FLAG_IS_PLAYER
+    let evs = Vec.with_capacity<AilmentEventC>(200u64)
+    let t: f64 = 0.0
+    for i in 0u64..200u64 {
+        t = t + 0.12
+        evs.push(AilmentEventC {
+            kind: AIL_EV_HIT_GROUP,
+            n_hits: (1i32 + (i % 3u64).to_i32()),
+            flags: f,
+            source_skill_id: 1i32,
+            t,
+            total_dmg: 65000.0,
+            cold_dmg: 22000.0,
+            fire_dmg: 18000.0,
+            light_dmg: 15000.0,
+            phys_pre_mit_dmg: 10000.0,
+            p_hit_crit: 0.42,
+            bleed_chance_override: 0.0,
+            ignite_dur_override: 0.0,
+        })
+    }
+    let acc: u64 = 0u64
+    while b.step() {
+        let rep = simulate_ailment_events(cfg, evs)
+        acc = acc.wrapping_add((rep.vile_wounds * 1000.0).to_u64()).wrapping_add(rep.ss_freezes.to_u64())
+    }
+    acc.black_box()
+}
+
+pub fn bench_defense_max_hits(mut b: std.perf.Bencher) -> u64 {
+    let conv: [f64; 25] = [
+        0.0, 0.5, 0.0, 0.0, 0.2,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+    ]
+    let inp = DefenseInputC {
+        effective_life: 3200.0,
+        energy_shield: 1800.0,
+        armour: 14500.0,
+        armour_applies_to_ele_pct: 35.0,
+        armour_defence_inc: 0.0,
+        max_dr: 0.90,
+        res: [0.0, 0.78, 0.76, 0.75, 0.75],
+        ele_pen_pct: 15.0,
+        enemy_overwhelm: 0.0,
+        avg_taken_mult: 0.42,
+        conv,
+        chaos_inoculation: 0i32,
+        _pad: 0i32,
+    }
+    let acc: u64 = 0u64
+    while b.step() {
+        let out = compute_defense_max_hits(inp)
+        acc = acc.wrapping_add(out.phys_ehp.to_u64()).wrapping_add(out.ele_ehp.to_u64())
+    }
+    acc.black_box()
+}

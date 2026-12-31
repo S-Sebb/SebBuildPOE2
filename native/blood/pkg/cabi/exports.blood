@@ -1,0 +1,843 @@
+// Clean C-ABI export layer over `sebbuild.tree_engine`, `sebbuild.combat_sim`,
+// `sebbuild.timeless_engine`, `sebbuild.mmkp_engine`, and `sebbuild.gear_engine`.
+// Single-threaded, zero-global (except `std.hot` thread-pinned session handles), fork-safe.
+namespace sebbuild.cabi
+
+@export("sebbuild_tree_knapsack_exact")
+pub fn cabi_tree_knapsack_exact(
+    n: i32,
+    order: [i32],
+    parent_idx: [i32],
+    weight: [f64],
+    req: [u8],
+    has_req: i32,
+    budget: i32,
+    mut out_nodes: [i32],
+    mut out_count: i32,
+    mut out_best_val: f64,
+) -> i32 {
+    let (rc, cnt, best) = sebbuild.tree_engine.solve_tree_knapsack_exact(
+        n,
+        order,
+        parent_idx,
+        weight,
+        req,
+        has_req != 0i32,
+        budget,
+        mut out_nodes,
+    )
+    out_count = cnt
+    out_best_val = best
+    rc
+}
+
+@export("sebbuild_tree_knapsack_batch")
+pub fn cabi_tree_knapsack_batch(
+    n: i32,
+    order: [i32],
+    parent_idx: [i32],
+    num_problems: i32,
+    weights_flat: [f64],
+    req: [u8],
+    has_req: i32,
+    budget: i32,
+    mut out_nodes_flat: [i32],
+    mut out_counts: [i32],
+    mut out_best_vals: [f64],
+) -> i32 {
+    sebbuild.tree_engine.solve_tree_knapsack_batch(
+        n,
+        order,
+        parent_idx,
+        num_problems,
+        weights_flat,
+        req,
+        has_req != 0i32,
+        budget,
+        mut out_nodes_flat,
+        mut out_counts,
+        mut out_best_vals,
+    )
+}
+
+@export("sebbuild_enum_ws_1for1_swaps")
+pub fn cabi_enum_ws_1for1_swaps(
+    n: i32,
+    adj_off: [i32],
+    adj_dst: [i32],
+    is_socket: [u8],
+    is_attr: [u8],
+    is_important: [u8],
+    sh_idx: [i32],
+    ws1_idx: [i32],
+    ws2_idx: [i32],
+    ws3_idx: [i32],
+    has_ws3: i32,
+    root_idx: i32,
+    req_idx: [i32],
+    forb_idx: [i32],
+    min_sockets: i32,
+    max_sockets: i32,
+    unlock_node: [i32],
+    unlock_off: [i32],
+    unlock_req: [i32],
+    mut out_u: [i32],
+    mut out_v: [i32],
+) -> i32 {
+    sebbuild.tree_engine.enumerate_legal_shared_ws_1for1_swaps(
+        n,
+        adj_off,
+        adj_dst,
+        is_socket,
+        is_attr,
+        is_important,
+        sh_idx,
+        ws1_idx,
+        ws2_idx,
+        ws3_idx,
+        has_ws3 != 0i32,
+        root_idx,
+        req_idx,
+        forb_idx,
+        min_sockets,
+        max_sockets,
+        unlock_node,
+        unlock_off,
+        unlock_req,
+        mut out_u,
+        mut out_v,
+    )
+}
+
+@export("sebbuild_repair_tree_hygiene")
+pub fn cabi_repair_tree_hygiene(
+    n: i32,
+    adj_off: [i32],
+    adj_dst: [i32],
+    nid_key: [i32],
+    is_socket: [u8],
+    is_attr: [u8],
+    is_important: [u8],
+    weights: [f64],
+    alloc_in: [i32],
+    root_idx: i32,
+    budget: i32,
+    req_idx: [i32],
+    forb_idx: [i32],
+    min_sockets: i32,
+    max_sockets: i32,
+    unlock_node: [i32],
+    unlock_off: [i32],
+    unlock_req: [i32],
+    mut out_nodes: [i32],
+) -> i32 {
+    sebbuild.tree_engine.repair_tree_hygiene(
+        n,
+        adj_off,
+        adj_dst,
+        nid_key,
+        is_socket,
+        is_attr,
+        is_important,
+        weights,
+        alloc_in,
+        root_idx,
+        budget,
+        req_idx,
+        forb_idx,
+        min_sockets,
+        max_sockets,
+        unlock_node,
+        unlock_off,
+        unlock_req,
+        mut out_nodes,
+    )
+}
+
+@export("sebbuild_simulate_ledger_events")
+pub fn cabi_simulate_ledger_events(
+    cfg: sebbuild.combat_sim.LedgerConfigC,
+    events: [sebbuild.combat_sim.LedgerEventC],
+    mut out_report: sebbuild.combat_sim.LedgerReportC,
+) -> i32 {
+    out_report = sebbuild.combat_sim.simulate_ledger_events(cfg, events)
+    1i32
+}
+
+@export("sebbuild_simulate_ailment_events")
+pub fn cabi_simulate_ailment_events(
+    cfg: sebbuild.combat_sim.AilmentConfigC,
+    events: [sebbuild.combat_sim.AilmentEventC],
+    mut out_report: sebbuild.combat_sim.AilmentReportC,
+) -> i32 {
+    out_report = sebbuild.combat_sim.simulate_ailment_events(cfg, events)
+    1i32
+}
+
+@export("sebbuild_compute_defense_max_hits")
+pub fn cabi_compute_defense_max_hits(
+    inp: sebbuild.combat_sim.DefenseInputC,
+    mut out_res: sebbuild.combat_sim.DefenseOutputC,
+) -> i32 {
+    out_res = sebbuild.combat_sim.compute_defense_max_hits(inp)
+    1i32
+}
+
+@export("sebbuild_ail_session_new")
+pub fn cabi_ail_session_new(cfg: sebbuild.combat_sim.AilmentConfigC) -> u64 {
+    sebbuild.combat_sim.ail_session_new(cfg)
+}
+
+@export("sebbuild_ail_session_query")
+pub fn cabi_ail_session_query(
+    handle: u64,
+    t: f64,
+    mut out_q: sebbuild.combat_sim.AilQueryC,
+) -> i32 {
+    match sebbuild.combat_sim.ail_session_query(handle, t) {
+        .Some(q) => {
+            out_q = q
+            1i32
+        },
+        .None => -1i32,
+    }
+}
+
+@export("sebbuild_ail_session_hit_group")
+pub fn cabi_ail_session_hit_group(
+    handle: u64,
+    ev: sebbuild.combat_sim.AilmentEventC,
+    fbm_scale: f64,
+    shm_scale: f64,
+    mut out_q: sebbuild.combat_sim.AilQueryC,
+) -> i32 {
+    match sebbuild.combat_sim.ail_session_hit_group(handle, ev, fbm_scale, shm_scale) {
+        .Some(q) => {
+            out_q = q
+            1i32
+        },
+        .None => -1i32,
+    }
+}
+
+@export("sebbuild_ail_session_shroud_cast")
+pub fn cabi_ail_session_shroud_cast(
+    handle: u64,
+    ev: sebbuild.combat_sim.AilmentEventC,
+    mut out_q: sebbuild.combat_sim.AilQueryC,
+) -> i32 {
+    match sebbuild.combat_sim.ail_session_shroud_cast(handle, ev) {
+        .Some(q) => {
+            out_q = q
+            1i32
+        },
+        .None => -1i32,
+    }
+}
+
+@export("sebbuild_ail_session_finish")
+pub fn cabi_ail_session_finish(
+    handle: u64,
+    t_start: f64,
+    t_end: f64,
+    mut out_report: sebbuild.combat_sim.AilmentReportC,
+) -> i32 {
+    match sebbuild.combat_sim.ail_session_finish(handle, t_start, t_end) {
+        .Some(r) => {
+            out_report = r
+            1i32
+        },
+        .None => -1i32,
+    }
+}
+
+@export("sebbuild_ail_session_drop")
+pub fn cabi_ail_session_drop(handle: u64) -> i32 {
+    if sebbuild.combat_sim.ail_session_drop(handle) { 1i32 } else { -1i32 }
+}
+
+@export("sebbuild_eval_hit_core")
+pub fn cabi_eval_hit_core(
+    inp: sebbuild.combat_sim.HitCoreInputC,
+    mut out_res: sebbuild.combat_sim.HitCoreOutputC,
+) -> i32 {
+    out_res = sebbuild.combat_sim.eval_hit_core(inp)
+    1i32
+}
+
+@export("sebbuild_combat_session_new")
+pub fn cabi_combat_session_new(cfg: sebbuild.combat_sim.CombatSessionConfigC) -> u64 {
+    sebbuild.combat_sim.combat_session_new(cfg)
+}
+
+@export("sebbuild_combat_session_query")
+pub fn cabi_combat_session_query(
+    handle: u64,
+    t: f64,
+    mut out_q: sebbuild.combat_sim.CombatQueryC,
+) -> i32 {
+    match sebbuild.combat_sim.combat_session_query(handle, t) {
+        .Some(q) => {
+            out_q = q
+            1i32
+        },
+        .None => -1i32,
+    }
+}
+
+@export("sebbuild_combat_session_step_ail")
+pub fn cabi_combat_session_step_ail(
+    handle: u64,
+    inp: sebbuild.combat_sim.CombatAilStepInC,
+    mut out_q: sebbuild.combat_sim.CombatQueryC,
+) -> i32 {
+    match sebbuild.combat_sim.combat_session_step_ail(handle, inp) {
+        .Some(q) => {
+            out_q = q
+            1i32
+        },
+        .None => -1i32,
+    }
+}
+
+@export("sebbuild_combat_session_step_sustain")
+pub fn cabi_combat_session_step_sustain(
+    handle: u64,
+    inp: sebbuild.combat_sim.CombatSustainStepInC,
+    mut out_q: sebbuild.combat_sim.CombatQueryC,
+) -> i32 {
+    match sebbuild.combat_sim.combat_session_step_sustain(handle, inp) {
+        .Some(q) => {
+            out_q = q
+            1i32
+        },
+        .None => -1i32,
+    }
+}
+
+@export("sebbuild_combat_session_step_full")
+pub fn cabi_combat_session_step_full(
+    handle: u64,
+    ail_in: sebbuild.combat_sim.CombatAilStepInC,
+    sus_in: sebbuild.combat_sim.CombatSustainStepInC,
+    mut out_q: sebbuild.combat_sim.CombatQueryC,
+) -> i32 {
+    match sebbuild.combat_sim.combat_session_step_full(handle, ail_in, sus_in) {
+        .Some(q) => {
+            out_q = q
+            1i32
+        },
+        .None => -1i32,
+    }
+}
+
+@export("sebbuild_combat_session_step_herald_sustain")
+pub fn cabi_combat_session_step_herald_sustain(
+    handle: u64,
+    inp: sebbuild.combat_sim.CombatHeraldSustainInC,
+    mut out_q: sebbuild.combat_sim.CombatQueryC,
+) -> i32 {
+    match sebbuild.combat_sim.combat_session_step_herald_sustain(handle, inp) {
+        .Some(q) => {
+            out_q = q
+            1i32
+        },
+        .None => -1i32,
+    }
+}
+
+@export("sebbuild_combat_session_spend")
+pub fn cabi_combat_session_spend(
+    handle: u64,
+    t: f64,
+    mc: f64,
+    lc: f64,
+    waive_mana: i32,
+) -> i32 {
+    if sebbuild.combat_sim.combat_session_spend(handle, t, mc, lc, waive_mana != 0i32) { 1i32 } else { -1i32 }
+}
+
+@export("sebbuild_combat_session_spend_self_dmg")
+pub fn cabi_combat_session_spend_self_dmg(
+    handle: u64,
+    t: f64,
+    amt: f64,
+) -> i32 {
+    if sebbuild.combat_sim.combat_session_spend_self_dmg(handle, t, amt) { 1i32 } else { -1i32 }
+}
+
+@export("sebbuild_combat_session_advance")
+pub fn cabi_combat_session_advance(
+    handle: u64,
+    t_next: f64,
+    rage: f64,
+    base_kill_degen_s: f64,
+) -> i32 {
+    if sebbuild.combat_sim.combat_session_advance(handle, t_next, rage, base_kill_degen_s) { 1i32 } else { -1i32 }
+}
+
+@export("sebbuild_combat_session_ledger_hit")
+pub fn cabi_combat_session_ledger_hit(
+    handle: u64,
+    target_mask: i32,
+    t: f64,
+    total_hit: f64,
+    eligible_hit: f64,
+    on_hit_flat: f64,
+    has_lp_ov: i32,
+    lp_ov: f64,
+) -> i32 {
+    if sebbuild.combat_sim.combat_session_ledger_hit(
+        handle,
+        target_mask,
+        t,
+        total_hit,
+        eligible_hit,
+        on_hit_flat,
+        has_lp_ov != 0i32,
+        lp_ov,
+    ) { 1i32 } else { -1i32 }
+}
+
+@export("sebbuild_combat_session_push_ignite")
+pub fn cabi_combat_session_push_ignite(handle: u64, a: f64, b: f64, dps: f64) -> i32 {
+    if sebbuild.combat_sim.combat_session_push_ignite(handle, a, b, dps) { 1i32 } else { -1i32 }
+}
+
+@export("sebbuild_combat_session_shroud_cast")
+pub fn cabi_combat_session_shroud_cast(
+    handle: u64,
+    ev: sebbuild.combat_sim.AilmentEventC,
+    mut out_q: sebbuild.combat_sim.CombatQueryC,
+) -> i32 {
+    match sebbuild.combat_sim.combat_session_shroud_cast(handle, ev) {
+        .Some(q) => {
+            out_q = q
+            1i32
+        },
+        .None => -1i32,
+    }
+}
+
+@export("sebbuild_combat_session_finish")
+pub fn cabi_combat_session_finish(
+    handle: u64,
+    dur_s: f64,
+    mut out_res: sebbuild.combat_sim.CombatFinishC,
+) -> i32 {
+    match sebbuild.combat_sim.combat_session_finish(handle, dur_s) {
+        .Some(r) => {
+            out_res = r
+            1i32
+        },
+        .None => -1i32,
+    }
+}
+
+@export("sebbuild_combat_session_run_burst")
+pub fn cabi_combat_session_run_burst(
+    handle: u64,
+    cfg: sebbuild.combat_sim.TimelineBurstCfgC,
+    mut st: sebbuild.combat_sim.TimelineBurstStateC,
+    mut shades: [f64],
+    mut out_q: sebbuild.combat_sim.CombatQueryC,
+) -> i32 {
+    match sebbuild.combat_sim.combat_session_run_burst(handle, cfg, mut st, mut shades) {
+        .Some(q) => {
+            out_q = q
+            1i32
+        },
+        .None => -1i32,
+    }
+}
+
+@export("sebbuild_combat_session_drop")
+pub fn cabi_combat_session_drop(handle: u64) -> i32 {
+    if sebbuild.combat_sim.combat_session_drop(handle) { 1i32 } else { -1i32 }
+}
+
+@export("sebbuild_timeless_eval_seed")
+pub fn cabi_timeless_eval_seed(
+    seed: u32,
+    version: u32,
+    slot_idx: u32,
+    node_ids: [u32],
+    weights: [u32],
+    mut out_picks: [i32],
+    mut out_break: i32,
+) -> i32 {
+    out_break = sebbuild.timeless_engine.timeless_eval_seed(
+        seed,
+        version,
+        slot_idx,
+        node_ids,
+        weights,
+        mut out_picks,
+    )
+    1i32
+}
+
+@export("sebbuild_timeless_place_overrides")
+pub fn cabi_timeless_place_overrides(
+    break_val: i32,
+    hash_base: u32,
+    key3: u32,
+    n_cands: i32,
+    first_hash: u32,
+    has_second: i32,
+    second_hash: u32,
+    mut out_first: i32,
+    mut out_second: i32,
+) -> i32 {
+    let (f, s) = sebbuild.timeless_engine.timeless_place_overrides(
+        break_val,
+        hash_base,
+        key3,
+        n_cands,
+        first_hash,
+        has_second != 0i32,
+        second_hash,
+    )
+    out_first = f
+    out_second = s
+    1i32
+}
+
+@export("sebbuild_timeless_scan_top_seeds")
+pub fn cabi_timeless_scan_top_seeds(
+    version: u32,
+    slot_idx: u32,
+    seed_min: u32,
+    seed_max: u32,
+    node_ids: [u32],
+    weights: [u32],
+    pool_scores: [f64],
+    top_k: i32,
+    mut out_seeds: [u32],
+    mut out_scores: [f64],
+) -> i32 {
+    sebbuild.timeless_engine.timeless_scan_top_seeds(
+        version,
+        slot_idx,
+        seed_min,
+        seed_max,
+        node_ids,
+        weights,
+        pool_scores,
+        top_k,
+        mut out_seeds,
+        mut out_scores,
+    )
+}
+
+@export("sebbuild_mmkp_solve_mheu")
+pub fn cabi_mmkp_solve_mheu(
+    n_groups: i32,
+    num_res: i32,
+    group_off: [i32],
+    cand_val: [f64],
+    cand_cost: [f64],
+    cand_res_flat: [f64],
+    cand_mask: [u64],
+    caps: [f64],
+    has_cost_cap: i32,
+    cost_cap: f64,
+    max_iters: i32,
+    mut out_indices: [i32],
+    mut out_res: sebbuild.mmkp_engine.MmkpSingleResultC,
+) -> i32 {
+    out_res = sebbuild.mmkp_engine.solve_mmkp_mheu(
+        n_groups,
+        num_res,
+        group_off,
+        cand_val,
+        cand_cost,
+        cand_res_flat,
+        cand_mask,
+        caps,
+        has_cost_cap != 0i32,
+        cost_cap,
+        max_iters,
+        mut out_indices,
+    )
+    1i32
+}
+
+@export("sebbuild_mmkp_solve_topk")
+pub fn cabi_mmkp_solve_topk(
+    n_groups: i32,
+    num_res: i32,
+    group_off: [i32],
+    cand_val: [f64],
+    cand_cost: [f64],
+    cand_res_flat: [f64],
+    cand_mask: [u64],
+    caps: [f64],
+    has_cost_cap: i32,
+    cost_cap: f64,
+    top_k: i32,
+    min_hamming: i32,
+    node_limit: i32,
+    mut out_indices_flat: [i32],
+    mut out_values: [f64],
+    mut out_costs: [f64],
+) -> i32 {
+    sebbuild.mmkp_engine.solve_mmkp_topk(
+        n_groups,
+        num_res,
+        group_off,
+        cand_val,
+        cand_cost,
+        cand_res_flat,
+        cand_mask,
+        caps,
+        has_cost_cap != 0i32,
+        cost_cap,
+        top_k,
+        min_hamming,
+        node_limit,
+        mut out_indices_flat,
+        mut out_values,
+        mut out_costs,
+    )
+}
+
+@export("sebbuild_build_spanning_tree_csr")
+pub fn cabi_build_spanning_tree_csr(
+    n: i32,
+    adj_off: [i32],
+    adj_dst: [i32],
+    nid_key: [i32],
+    weights: [f64],
+    forb: [u8],
+    root_idx: i32,
+    edge_penalty: f64,
+    jitter: [f64],
+    mut out_order: [i32],
+    mut out_parent: [i32],
+) -> i32 {
+    sebbuild.tree_engine.build_spanning_tree_csr(
+        n,
+        adj_off,
+        adj_dst,
+        nid_key,
+        weights,
+        forb,
+        root_idx,
+        edge_penalty,
+        jitter,
+        mut out_order,
+        mut out_parent,
+    )
+}
+
+@export("sebbuild_is_attr_hygiene_clean_csr")
+pub fn cabi_is_attr_hygiene_clean_csr(
+    n: i32,
+    adj_off: [i32],
+    adj_dst: [i32],
+    is_attr: [u8],
+    is_important: [u8],
+    alloc_idx: [i32],
+    root_idx: i32,
+) -> i32 {
+    sebbuild.tree_engine.is_attr_hygiene_clean_csr(
+        n,
+        adj_off,
+        adj_dst,
+        is_attr,
+        is_important,
+        alloc_idx,
+        root_idx,
+    )
+}
+
+@export("sebbuild_enum_ws_branch_1for1_swaps")
+pub fn cabi_enum_ws_branch_1for1_swaps(
+    n: i32,
+    adj_off: [i32],
+    adj_dst: [i32],
+    is_socket: [u8],
+    is_attr: [u8],
+    is_important: [u8],
+    sh_idx: [i32],
+    ws1_idx: [i32],
+    ws2_idx: [i32],
+    ws3_idx: [i32],
+    has_ws3: i32,
+    branch_id: i32,
+    root_idx: i32,
+    req_idx: [i32],
+    forb_idx: [i32],
+    unlock_node: [i32],
+    unlock_off: [i32],
+    unlock_req: [i32],
+    mut out_u: [i32],
+    mut out_v: [i32],
+) -> i32 {
+    sebbuild.tree_engine.enumerate_legal_ws_branch_1for1_swaps(
+        n,
+        adj_off,
+        adj_dst,
+        is_socket,
+        is_attr,
+        is_important,
+        sh_idx,
+        ws1_idx,
+        ws2_idx,
+        ws3_idx,
+        has_ws3 != 0i32,
+        branch_id,
+        root_idx,
+        req_idx,
+        forb_idx,
+        unlock_node,
+        unlock_off,
+        unlock_req,
+        mut out_u,
+        mut out_v,
+    )
+}
+
+@export("sebbuild_enum_ws_cross_swaps")
+pub fn cabi_enum_ws_cross_swaps(
+    n: i32,
+    adj_off: [i32],
+    adj_dst: [i32],
+    is_socket: [u8],
+    is_attr: [u8],
+    is_important: [u8],
+    sh_idx: [i32],
+    ws1_idx: [i32],
+    ws2_idx: [i32],
+    ws3_idx: [i32],
+    has_ws3: i32,
+    root_idx: i32,
+    req_idx: [i32],
+    forb_idx: [i32],
+    unlock_node: [i32],
+    unlock_off: [i32],
+    unlock_req: [i32],
+    mut out_u: [i32],
+    mut out_v: [i32],
+) -> i32 {
+    sebbuild.tree_engine.enumerate_legal_ws_cross_swaps(
+        n,
+        adj_off,
+        adj_dst,
+        is_socket,
+        is_attr,
+        is_important,
+        sh_idx,
+        ws1_idx,
+        ws2_idx,
+        ws3_idx,
+        has_ws3 != 0i32,
+        root_idx,
+        req_idx,
+        forb_idx,
+        unlock_node,
+        unlock_off,
+        unlock_req,
+        mut out_u,
+        mut out_v,
+    )
+}
+
+@export("sebbuild_estimate_pob2_total_ehp")
+pub fn cabi_estimate_pob2_total_ehp(
+    inp: sebbuild.combat_sim.Pob2EhpInputC,
+    mut out_ehp: f64,
+) -> i32 {
+    out_ehp = sebbuild.combat_sim.estimate_pob2_total_ehp(inp)
+    1i32
+}
+
+@export("sebbuild_path_relink_walk_csr")
+pub fn cabi_path_relink_walk_csr(
+    n: i32,
+    adj_off: [i32],
+    adj_dst: [i32],
+    nid_key: [i32],
+    is_socket: [u8],
+    is_attr: [u8],
+    is_important: [u8],
+    weights: [f64],
+    src_idx: [i32],
+    dst_idx: [i32],
+    root_idx: i32,
+    budget: i32,
+    req_idx: [i32],
+    forb_idx: [i32],
+    min_sockets: i32,
+    max_sockets: i32,
+    unlock_node: [i32],
+    unlock_off: [i32],
+    unlock_req: [i32],
+    max_out_trees: i32,
+    mut out_trees_flat: [i32],
+) -> i32 {
+    sebbuild.tree_engine.path_relink_walk_csr(
+        n,
+        adj_off,
+        adj_dst,
+        nid_key,
+        is_socket,
+        is_attr,
+        is_important,
+        weights,
+        src_idx,
+        dst_idx,
+        root_idx,
+        budget,
+        req_idx,
+        forb_idx,
+        min_sockets,
+        max_sockets,
+        unlock_node,
+        unlock_off,
+        unlock_req,
+        max_out_trees,
+        mut out_trees_flat,
+    )
+}
+
+@export("sebbuild_gear_score_affix_combo_batch")
+pub fn cabi_gear_score_affix_combo_batch(
+    cfg: sebbuild.gear_engine.GearBaseCfgC,
+    pool: [sebbuild.gear_engine.GearAffixEntryC],
+    combo_off: [i32],
+    combo_idx: [i32],
+    n_combos: i32,
+    mut out_scores: [f64],
+) -> i32 {
+    sebbuild.gear_engine.score_affix_combo_batch(
+        cfg,
+        pool,
+        combo_off,
+        combo_idx,
+        n_combos,
+        mut out_scores,
+    )
+}
+
+@export("sebbuild_gear_prune_rare_to_budget")
+pub fn cabi_gear_prune_rare_to_budget(
+    cfg: sebbuild.gear_engine.GearBaseCfgC,
+    pool: [sebbuild.gear_engine.GearAffixEntryC],
+    init_idx: [i32],
+    mut out_idx: [i32],
+    mut out_len: i32,
+    mut out_cost: f64,
+    mut out_score: f64,
+) -> i32 {
+    sebbuild.gear_engine.prune_rare_to_budget_greedy(
+        cfg,
+        pool,
+        init_idx,
+        mut out_idx,
+        mut out_len,
+        mut out_cost,
+        mut out_score,
+    )
+}

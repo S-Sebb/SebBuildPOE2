@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "source": "live poe2db.tw (2026-12-30)",
+  "socket_bound_soul_cores": {
+    "Serle's Triumph": {
+      "id": "Metadata/Items/SoulCores/RuneWarpingAdditionalSuffix",
+      "limit": 1,
+      "socket_bound": true,
+      "effect": "All Equipment: +1 Suffix Modifier allowed, local maximum mods allowed + [1]",
+      "suffix_cap_bonus": 1,
+      "source_url": "https://poe2db.tw/us/Serles_Triumph"
+    },
+    "Astrid's Creativity": {
+      "id": "Metadata/Items/SoulCores/RuneWarpingAdditionalCraftedMod",
+      "limit": 1,
+      "socket_bound": true,
+      "effect": "All Equipment: Can have 1 additional Crafted Modifiers",
+      "crafted_mod_cap_bonus": 1,
+      "source_url": "https://poe2db.tw/us/Astrids_Creativity"
+    }
+  },
+  "forgemarks": {
+    "rules": {
+      "source_url": "https://poe2db.tw/us/Forgemarks",
+      "description": "Unfinished modifiers revealed by Reforging into Fractured Modifiers; cannot Forgemark an item with an existing Fractured Modifier.",
+      "bloodmarks_max_per_item": 1,
+      "upgrading_forgemarks_max_ilvl": 35,
+      "upgrading_forgemarks_acts": [
+        1,
+        2
+      ]
+    },
+    "items": {
+      "Crimson Iron": {
+        "classes": [
+          "Weapons",
+          "Quivers"
+        ],
+        "tier": "standard",
+        "max_ilvl": 64,
+        "min_mod_level": 1
+      },
+      "Sanguine Iron": {
+        "classes": [
+          "Weapons",
+          "Quivers"
+        ],
+        "tier": "greater",
+        "max_ilvl": 100,
+        "min_mod_level": 35
+      },
+      "Sovereign Iron": {
+        "classes": [
+          "Weapons",
+          "Quivers"
+        ],
+        "tier": "perfect",
+        "max_ilvl": 100,
+        "min_mod_level": 50
+      },
+      "Scarlet Hide": {
+        "classes": [
+          "Armour",
+          "Belts"
+        ],
+        "tier": "standard",
+        "max_ilvl": 64,
+        "min_mod_level": 1
+      },
+      "Incurable Hide": {
+        "classes": [
+          "Armour",
+          "Belts"
+        ],
+        "tier": "greater",
+        "max_ilvl": 100,
+        "min_mod_level": 35
+      },
+      "Undying Hide": {
+        "classes": [
+          "Armour",
+          "Belts"
+        ],
+        "tier": "perfect",
+        "max_ilvl": 100,
+        "min_mod_level": 50
+      },
+      "Vermilion Gold": {
+        "classes": [
+          "Amulets",
+          "Rings"
+        ],
+        "tier": "standard",
+        "max_ilvl": 64,
+        "min_mod_level": 1
+      },
+      "Auric Gold": {
+        "classes": [
+          "Amulets",
+          "Rings"
+        ],
+        "tier": "greater",
+        "max_ilvl": 100,
+        "min_mod_level": 35
+      },
+      "Eternal Gold": {
+        "classes": [
+          "Amulets",
+          "Rings"
+        ],
+        "tier": "perfect",
+        "max_ilvl": 100,
+        "min_mod_level": 50
+      },
+      "Raw Bloodstone": {
+        "classes": [
+          "Jewels"
+        ],
+        "tier": "standard",
+        "max_ilvl": 100,
+        "min_mod_level": 1,
+        "source_url": "https://poe2db.tw/us/Raw_Bloodstone"
+      }
+    }
+  },
+  "bloodvials": {
+    "Bloodvial of Eldra": {
+      "id": "ConquerorsReforgeEzomyte",
+      "side": "suffix",
+      "min_mod_level": 65,
+      "classes": [
+        "Armour",
+        "Belts"
+      ],
+      "source_url": "https://poe2db.tw/us/Bloodvial_of_Eldra"
+    },
+    "Bloodvial of Rithva": {
+      "id": "ConquerorsReforgeMaraketh",
+      "side": "suffix",
+      "min_mod_level": 65,
+      "classes": [
+        "Amulets",
+        "Rings"
+      ],
+      "source_url": "https://poe2db.tw/us/Bloodvial_of_Rithva"
+    },
+    "Bloodvial of Komaki": {
+      "id": "ConquerorsReforgeKarui",
+      "side": "suffix",
+      "min_mod_level": 65,
+      "classes": [
+        "Weapons",
+        "Quivers"
+      ],
+      "source_url": "https://poe2db.tw/us/Bloodvial_of_Komaki"
+    },
+    "Bloodvial of Sevira": {
+      "id": "ConquerorsReforgeVampireJewellery",
+      "side": "suffix",
+      "min_mod_level": 65,
+      "classes": [
+        "Amulets",
+        "Belts",
+        "Rings"
+      ],
+      "source_url": "https://poe2db.tw/us/Bloodvial_of_Sevira"
+    }
+  },
+  "verisium_alloys": {
+    "Celestial Alloy": {
+      "id": "CurrencyVerisiumAlloy10",
+      "source_url": "https://poe2db.tw/us/Celestial_Alloy",
+      "mods": {
+        "Staff or Wand": {
+          "side": "Prefix",
+          "req_lv": 52,
+          "lines": [
+            "+(142-188) to maximum Mana",
+            "+1 to Level of all Spell Skills"
+          ]
+        },
+        "Martial Weapon": {
+          "side": "Suffix",
+          "req_lv": 52,
+          "lines": [
+            "+(327-427) to Accuracy Rating",
+            "(5-8)% increased Critical Hit Chance"
+          ]
+        }
+      }
+    },
+    "Transcendent Alloy": {
+      "id": "CurrencyVerisiumAlloy11",
+      "source_url": "https://poe2db.tw/us/Transcendent_Alloy",
+      "mods": {
+        "Staff": {
+          "side": "Suffix",
+          "lines": [
+            "Gain (11-16)% of Elemental Damage as Extra Cold Damage",
+            "(39-47)% increased Cast Speed"
+          ]
+        },
+        "Focus or Wand": {
+          "side": "Suffix",
+          "lines": [
+            "Gain (7-11)% of Elemental Damage as Extra Cold Damage",
+            "(26-31)% increased Cast Speed"
+          ]
+        },
+        "Martial Weapon": {
+          "side": "Suffix",
+          "lines": [
+            "(15-20)% increased Physical Damage",
+            "+(7-10) to all Attributes"
+          ]
+        }
+      }
+    }
+  }
+}
