@@ -85,7 +85,7 @@ priv fn make_unique_shell(
         req_int: req_i,
         notes: notes.clone(),
         cost_div: price,
-        price_source: if price > 0.0 { .Table } else { .Unknown },
+        price_source: if price > 0.0 { .Live } else { .Unknown },
     }
 }
 

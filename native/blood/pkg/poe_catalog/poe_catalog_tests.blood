@@ -693,3 +693,87 @@ test "Abalone hybrid br newline, Healthy canonical T12, and finalized stage rare
         assert has_lv71
     }
 }}
+
+test "catalog unique prices match canonical market_snapshot_1.0.json (Mageblood 500 Div)" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+    let chase = make_test_stage(10i32, "Chase", .Chase, 98i32, 82i32, .None)
+    let cap_300 = make_test_stage(10i32, "Cap300", .Chase, 98i32, 82i32, .Some(300.0))
+    let cap_500 = make_test_stage(10i32, "Cap500", .Chase, 98i32, 82i32, .Some(500.0))
+
+    // Explicit regression assertions against stale special_variant_market_2026-12-16.json prices.
+    assert unique_price_div(cat, "Mageblood", 0.0) == 500.0
+    assert unique_price_div(cat, "Belmund's Bane", 0.0) == 3.0
+    assert unique_price_div(cat, "Kalandra's Touch", 0.0) == 52.98
+    assert unique_price_div(cat, "Hinekora's Sight", 0.0) == 0.01606
+    assert unique_price_div(cat, "Cloak of Flame", 0.0) == 0.04275
+    assert unique_price_div(cat, "Blood Price", 0.0) == 0.04296
+    assert unique_price_div(cat, "Oro's Sacrifice", 0.0) == 0.02714
+    assert unique_price_div(cat, "Soul Tether", 0.0) == 0.00246
+    assert unique_price_div(cat, "Original Sin", 0.0) == 0.3906
+    assert unique_price_div(cat, "Lavianga's Spirits", 0.0) == 1.26
+    assert unique_price_div(cat, "Cradle of Blood", 0.0) == 1.73
+    assert unique_price_div(cat, "Greentusk", 0.0) == 0.04256
+    assert unique_price_div(cat, "Valako's Roar", 0.0) == 0.00246
+
+    // Every unique present in market_snapshot_1.0.json resolves to its exact canonical price.
+    let snap = std.Map.new<str, f64>()
+    load_unique_price_section_into("../../data/poe2db_1.0/market_snapshot_1.0.json", "uniques", mut snap)
+    assert snap.len() > 400u64
+    let verified_count = 0u64
+    for kv in snap.entries() {
+        let got = unique_price_div(cat, kv.0, -1.0)
+        assert got == kv.1
+        verified_count = verified_count + 1u64
+    }
+    assert verified_count == snap.len()
+
+    // Stage budget filtering sees canonical 500.0 Div Mageblood (excluded at 300.0, included at 500.0).
+    let chayula = make_chayula_dagger_spec(true)
+    let belts_chase = legal_uniques_for_stage(cat, .Belt, chayula, chase)
+    let mb_seen = false
+    for u in belts_chase {
+        if u.name == "Mageblood" {
+            mb_seen = true
+            assert u.price_div == 500.0
+        }
+    }
+    assert mb_seen
+
+    let belts_300 = legal_uniques_for_stage(cat, .Belt, chayula, cap_300)
+    for u in belts_300 {
+        assert u.name != "Mageblood"
+    }
+
+    let belts_500 = legal_uniques_for_stage(cat, .Belt, chayula, cap_500)
+    let mb_at_500 = false
+    for u in belts_500 {
+        if u.name == "Mageblood" {
+            mb_at_500 = true
+            assert u.price_div == 500.0
+        }
+    }
+    assert mb_at_500
+
+    // Named unique factories carry canonical market_snapshot_1.0.json prices and `.Live` source.
+    let osin = make_original_sin(cat, .Ring1, 20i32)
+    assert osin.cost_div == 0.3906
+    assert osin.price_source == .Live
+    let bb = make_belmunds_bane(cat, .Weapon1)
+    assert bb.cost_div == 3.0
+    assert bb.price_source == .Live
+    let cob = make_cradle_of_blood(cat, .ManaFlask1)
+    assert cob.cost_div == 1.73
+    assert cob.price_source == .Live
+    let gt = make_greentusk(cat, .Offhand3)
+    assert gt.cost_div == 0.04256
+    assert gt.price_source == .Live
+    let vr = make_valakos_roar(cat, .Charm1)
+    assert vr.cost_div == 0.00246
+    assert vr.price_source == .Live
+    let bp = make_blood_price(cat, .Chase, .Helmet)
+    assert bp.cost_div == 0.04296
+    assert bp.price_source == .Live
+    let oro = make_oros_sacrifice(cat, .Chase, .Weapon1)
+    assert oro.cost_div == 0.02714
+    assert oro.price_source == .Live
+}}

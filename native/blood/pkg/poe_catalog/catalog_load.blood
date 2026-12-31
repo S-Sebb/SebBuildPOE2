@@ -1447,23 +1447,28 @@ priv fn load_ascendancy_skill_owners(tree_json_path: str) -> std.Map<str, str> n
 }
 
 // ---------------------------------------------------------------------------
-// Market quotes loader (`special_variant_market_2026-12-16.json`)
+// Market quotes loader (`market_snapshot_1.0.json` canonical,
+// `special_variant_market_2026-12-16.json` fallback)
 // ---------------------------------------------------------------------------
-priv fn load_unique_market_prices(poe2db_dir: str) -> std.Map<str, f64> needs { std.sys.Fs } {
-    let out = std.Map.new<str, f64>()
-    let p = std.path.join(poe2db_dir, "special_variant_market_2026-12-16.json")
-    let .Some(raw_bytes) = read_bytes_opt(p) else {
-        return out
+priv fn load_unique_price_section_into(
+    path: str,
+    section_key: str,
+    mut out: std.Map<str, f64>,
+) needs { std.sys.Fs } {
+    let .Some(raw_bytes) = read_bytes_opt(path) else {
+        return
     }
     let _ok = try {
         let root = std.json.Cursor.new(raw_bytes.view_of())
-        if root.get_field("base_uniques")? is .Some(bu_cur_imm) {
-            let bu_cur = bu_cur_imm
-            while bu_cur.next_field()? is .Some(fld) {
+        if root.get_field(section_key)? is .Some(sec_cur_imm) {
+            let sec_cur = sec_cur_imm
+            while sec_cur.next_field()? is .Some(fld) {
                 let uname = std.json.key_str(fld.key_raw)?
                 let pv_opt: Option<f64> = try { fld.value.opt_f64("price_div")? } catch { std.json.Bad => Option.None }
                 if pv_opt is .Some(pv) {
-                    out.insert(uname, pv)
+                    if std.f64.is_finite(pv) && pv > 0.0 {
+                        out.insert(uname, pv)
+                    }
                 }
             }
         }
@@ -1471,6 +1476,16 @@ priv fn load_unique_market_prices(poe2db_dir: str) -> std.Map<str, f64> needs { 
     } catch {
         std.json.Bad => false
     }
+}
+
+priv fn load_unique_market_prices(poe2db_dir: str) -> std.Map<str, f64> needs { std.sys.Fs } {
+    let out = std.Map.new<str, f64>()
+    // Load older snapshot first as fallback, then overlay canonical `market_snapshot_1.0.json`
+    // so catalog prices match `poe_economy`'s `unique_prices_live` precedence.
+    let sv_path = std.path.join(poe2db_dir, "special_variant_market_2026-12-16.json")
+    load_unique_price_section_into(sv_path, "base_uniques", mut out)
+    let ms_path = std.path.join(poe2db_dir, "market_snapshot_1.0.json")
+    load_unique_price_section_into(ms_path, "uniques", mut out)
     out
 }
 
