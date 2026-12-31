@@ -584,6 +584,14 @@ priv fn node_flag_bit(nid: i32) -> u64 {
         KF_RAW_POWER
     } else if nid == NODE_FRANTIC_FIGHTER {
         KF_FRANTIC_FIGHTER
+    } else if nid == NODE_NECROMANTIC_TALISMAN {
+        KF_NECROMANTIC_TALISMAN
+    } else if nid == NODE_ZEALOTS_OATH {
+        KF_ZEALOTS_OATH
+    } else if nid == NODE_ETERNAL_YOUTH {
+        KF_ETERNAL_YOUTH
+    } else if nid == NODE_OASIS {
+        KF_OASIS
     } else {
         0u64
     }
@@ -832,6 +840,24 @@ pub fn resolve_ws_stats(
         }
     }
 
+    // Promote tree/prim keystone flags that gate slot exclusion or flask scaling before active-item collection.
+    if ts.get(sebbuild.poe_types.STAT_TREE_STAT_AMULET_DISABLED_FOR_PLAYER) > 0.0
+        || prim_b.get(sebbuild.poe_types.STAT_TREE_STAT_AMULET_DISABLED_FOR_PLAYER) > 0.0
+    {
+        kflags = kflags | KF_NECROMANTIC_TALISMAN
+    }
+    if ts.get(sebbuild.poe_types.STAT_TREE_STAT_LESS_FLASK_LIFE_REC_PCT) > 0.0
+        || prim_b.get(sebbuild.poe_types.STAT_TREE_STAT_LESS_FLASK_LIFE_REC_PCT) > 0.0
+    {
+        kflags = kflags | KF_ETERNAL_YOUTH
+    }
+    if ts.get(sebbuild.poe_types.STAT_TREE_STAT_CANNOT_USE_CHARMS) > 0.0
+        || prim_b.get(sebbuild.poe_types.STAT_TREE_STAT_CANNOT_USE_CHARMS) > 0.0
+    {
+        kflags = kflags | KF_OASIS
+    }
+    let necromantic_talisman = (kflags & KF_NECROMANTIC_TALISMAN) != 0u64
+
     // Gather active item indices & detect Ring1 / Ring2 / Quiver / LifeFlask / ManaFlask.
     let active_idxs = Vec.new<u64>()
     let ring1_idx: i64 = -1i64
@@ -849,6 +875,10 @@ pub fn resolve_ws_stats(
             continue
         }
         if has_bringer && it.slot == .Body {
+            continue
+        }
+        // Necromantic Talisman (39935): all bonuses from equipped Amulet apply to Minions instead of the player.
+        if necromantic_talisman && it.slot == .Amulet {
             continue
         }
         if has_thiefs {
@@ -1097,6 +1127,12 @@ pub fn resolve_ws_stats(
     if gs.get(sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD) > 0.0 {
         kflags = kflags | sebbuild.poe_types.KF_GIANTS_BLOOD
     }
+    if ts.get(sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN) > 0.0
+        || gs.get(sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN) > 0.0
+        || prim_b.get(sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN) > 0.0
+    {
+        kflags = kflags | KF_ZEALOTS_OATH
+    }
 
     let ci = (kflags & sebbuild.poe_types.KF_CI) != 0u64
     let bm = (kflags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
@@ -1104,6 +1140,9 @@ pub fn resolve_ws_stats(
     let eb = (kflags & sebbuild.poe_types.KF_ELDRITCH_BATTERY) != 0u64
     let rt = (kflags & sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE) != 0u64
     let ir = (kflags & sebbuild.poe_types.KF_IRON_REFLEXES) != 0u64
+    let zealots_oath = (kflags & KF_ZEALOTS_OATH) != 0u64
+    let eternal_youth = (kflags & KF_ETERNAL_YOUTH) != 0u64
+    let oasis = (kflags & KF_OASIS) != 0u64
 
     // 5. Ingenuity ring scaling (applied to effective/mirrored rings without double-mirroring).
     let ing_pct: f64 = gs.get(sebbuild.poe_types.STAT_INGENUITY_RING_EFF_PCT)
@@ -1402,10 +1441,12 @@ pub fn resolve_ws_stats(
         1.0 - (ts.get(sebbuild.poe_types.STAT_LESS_LIFE_REGEN_RATE_PCT) + gs.get(sebbuild.poe_types.STAT_LESS_LIFE_REGEN_RATE_PCT)) / 100.0,
     )
     let life_regen_rate_mult: f64 = life_regen_eff_mult / std.f64.max(1e-9, life_rec_mult)
+    // Explicit `STAT_LIFE_REGEN_TO_ES` redirects all Life regen to ES.
+    // `Zealot's Oath` (52, `STAT_ZEALOTS_OATH_ES_REGEN`) only applies excess Life regen to ES
+    // when Life is full (Priority-1 `tree-1.0.0.json` node 52 & `Flesh_Crucible.txt:441-445`).
+    // Keep ordinary `life_regen_s` intact for injured / 0-ES characters and track `KF_ZEALOTS_OATH`.
     let life_regen_to_es = ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_TO_ES) > 0.0
         || gs.get(sebbuild.poe_types.STAT_LIFE_REGEN_TO_ES) > 0.0
-        || ts.get(sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN) > 0.0
-        || gs.get(sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN) > 0.0
 
     let extra_less_mana_rec: f64 = std.f64.max(
         0.0,
@@ -1574,6 +1615,13 @@ pub fn resolve_ws_stats(
         defs = compute_defences(def_in, raw_fire, raw_cold, raw_light)
     }
 
+    // For Zealot's Oath + CI + max_es > 0, Life is 1 (always full when ES protects it),
+    // so redirect regen cleanly to `es_regen_s` without double-counting into both pools.
+    if zealots_oath && !life_regen_to_es && ci && defs.max_es > 0.0 && defs.life_regen_s > 0.0 {
+        defs.es_regen_s = defs.life_regen_s
+        defs.life_regen_s = 0.0
+    }
+
     // Player life reservation only: `Blood Price`'s STAT_BOSS_LIFE_RESERVED_PCT reserves *enemy* life,
     // NOT player life (Priority-1 `data/poe2db_1.0/Blood_Price.txt:287-295`).
     // Reins of the Lord: +50% of unreserved max Life as Armour.
@@ -1700,18 +1748,48 @@ pub fn resolve_ws_stats(
     let lf_mc_loc: f64 = if lf_idx >= 0i64 { item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_MAX_CHARGES_INC) } else { 0.0 }
     let mf_cg_loc: f64 = if mf_idx >= 0i64 { item_delta_val(state.items[mf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC) } else { 0.0 }
     let lf_cg_loc: f64 = if lf_idx >= 0i64 { item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC) } else { 0.0 }
-    let mf_cps_loc: f64 = if mf_idx >= 0i64 {
+    let mf_generic_cps_loc: f64 = if mf_idx >= 0i64 {
         item_delta_val(state.items[mf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND)
-            + item_delta_val(state.items[mf_idx.to_u64()], sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S)
     } else {
         0.0
     }
-    let lf_cps_loc: f64 = if lf_idx >= 0i64 {
+    let lf_generic_cps_loc: f64 = if lf_idx >= 0i64 {
         item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND)
-            + item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S)
     } else {
         0.0
     }
+    let mf_typed_cps_loc: f64 = if mf_idx >= 0i64 {
+        item_delta_val(state.items[mf_idx.to_u64()], sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S)
+    } else {
+        0.0
+    }
+    let lf_typed_cps_loc: f64 = if lf_idx >= 0i64 {
+        item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S)
+    } else {
+        0.0
+    }
+    let mf_life_cps_loc: f64 = if mf_idx >= 0i64 {
+        item_delta_val(state.items[mf_idx.to_u64()], sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S)
+    } else {
+        0.0
+    }
+    let lf_mana_cps_loc: f64 = if lf_idx >= 0i64 {
+        item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S)
+    } else {
+        0.0
+    }
+    // Include typed Life/Mana flask charge regen from passives (`ts`) and nonlocal gear (`gs`),
+    // counting each flask's own local mod once.
+    let mf_typed_cps_nonloc: f64 = ts.get(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S)
+        + gs.get(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S)
+        - mf_typed_cps_loc
+        - lf_mana_cps_loc
+    let lf_typed_cps_nonloc: f64 = ts.get(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S)
+        + gs.get(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S)
+        - lf_typed_cps_loc
+        - mf_life_cps_loc
+    let mf_cps_loc: f64 = mf_generic_cps_loc + mf_typed_cps_loc + mf_typed_cps_nonloc
+    let lf_cps_loc: f64 = lf_generic_cps_loc + lf_typed_cps_loc + lf_typed_cps_nonloc
 
     let glob_f_dur: f64 = ts.get(sebbuild.poe_types.STAT_FLASK_DURATION_INC) + gs.get(sebbuild.poe_types.STAT_FLASK_DURATION_INC) - mf_dur_loc - lf_dur_loc
     let glob_f_rr: f64 = ts.get(sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC) + gs.get(sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC) - mf_rr_loc - lf_rr_loc
@@ -1724,8 +1802,16 @@ pub fn resolve_ws_stats(
     let glob_mc: f64 = ts.get(sebbuild.poe_types.STAT_FLASK_MAX_CHARGES_INC) + gs.get(sebbuild.poe_types.STAT_FLASK_MAX_CHARGES_INC) - mf_mc_loc - lf_mc_loc
     let glob_cg: f64 = ts.get(sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC) + gs.get(sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC) - mf_cg_loc - lf_cg_loc
     let glob_cps: f64 = ts.get(sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND) + gs.get(sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND)
-        - (if mf_idx >= 0i64 { item_delta_val(state.items[mf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND) } else { 0.0 })
-        - (if lf_idx >= 0i64 { item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND) } else { 0.0 })
+        - mf_generic_cps_loc
+        - lf_generic_cps_loc
+
+    // Priority-1 `tree-1.0.0.json`:
+    //   - Eternal Youth (33404 / stat 780): 50% less Life Recovery from Flasks (never double-applied).
+    //   - Oasis (25100 / STAT_TREE_STAT_CANNOT_USE_CHARMS): 30% more Recovery from Flasks (Life & Mana).
+    let eternal_youth_life_flask_mult: f64 = if eternal_youth { 0.5 } else { 1.0 }
+    let oasis_flask_mult: f64 = if oasis { 1.3 } else { 1.0 }
+    let mf_rec_mult_eff: f64 = defs.mana_rec_mult * oasis_flask_mult
+    let lf_rec_mult_eff: f64 = life_rec_mult * eternal_youth_life_flask_mult * oasis_flask_mult
 
     let boss_dur_ref: f64 = if act_num > 0i32 { 25.0 } else { 48.0 }
     let mf_eff_base = if has_mf && !bm && (extra_uflags & UF_EX_INDIGON) == 0u64 && (extra_uflags & UF_EX_CRADLE_OF_BLOOD) == 0u64 {
@@ -1738,7 +1824,7 @@ pub fn resolve_ws_stats(
         lf_base, lf_q, lf_dur_loc, lf_amt_loc, lf_red_loc, lf_trec_loc, lf_rr_loc, lf_trr_loc, lf_cu_loc, lf_mc_loc, lf_cg_loc, lf_cps_loc,
         glob_f_dur, glob_f_rr, glob_m_rec, glob_m_rr, glob_l_rec, glob_l_rr, glob_cu, glob_nc, glob_mc, glob_cg, glob_cps,
         crw_mf_rec_pct, crw_lf_rec_pct,
-        defs.mana_rec_mult, life_rec_mult, boss_dur_ref,
+        mf_rec_mult_eff, lf_rec_mult_eff, boss_dur_ref,
     )
 
     // 14. Block, Deflect, Accuracy, Movement Speed, Item Rarity, Spirit.

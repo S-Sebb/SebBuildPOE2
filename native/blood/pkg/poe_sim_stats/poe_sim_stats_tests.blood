@@ -1067,3 +1067,162 @@ test "W17A-04: active_items_for_ws falls back WS2 weapons to WS1 while keeping s
     assert act_ws1[1].name == "Chober Chaber"
     assert act_ws1[2].name == "Prism Guardian"
 }
+
+test "W18A-04: Necromantic Talisman excludes equipped Amulet local and global stats" {
+    let amulet = mk_item(.Amulet, .Rare, "Minion Amulet", "Solar Amulet")
+    amulet.local.spirit = 15.0
+    amulet.local.es = 40.0
+    amulet.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 30.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 35.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT, val: 40.0 },
+    ]
+    let base_s = mk_state("Witch", 10i32, 80i32, [], [], [])
+    let with_am = mk_state("Witch", 10i32, 80i32, [], [], [amulet.clone()])
+    let nt_node = mk_state("Witch", 10i32, 80i32, [NODE_NECROMANTIC_TALISMAN], [], [amulet.clone()])
+    let nt_stat = mk_state("Witch", 10i32, 80i32, [], [], [amulet])
+    let td_nt: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_AMULET_DISABLED_FOR_PLAYER, val: 1.0 },
+    ]
+
+    let o_base = resolve_ws_stats(base_s, 1u8, [], [], [], [])
+    let o_am = resolve_ws_stats(with_am, 1u8, [], [], [], [])
+    let o_node = resolve_ws_stats(nt_node, 1u8, [], [], [], [])
+    let o_stat = resolve_ws_stats(nt_stat, 1u8, td_nt, [], [], [])
+
+    // Sanity: without Necromantic Talisman, Amulet grants bonuses.
+    assert o_am.str_val > o_base.str_val
+    assert o_am.max_life > o_base.max_life
+    assert o_am.max_es > o_base.max_es
+    assert o_am.spirit_total > o_base.spirit_total
+
+    // With Necromantic Talisman (node 39935 or STAT_TREE_STAT_AMULET_DISABLED_FOR_PLAYER),
+    // player stats match unequipped-Amulet baseline exactly.
+    assert (o_node.keystone_flags & KF_NECROMANTIC_TALISMAN) != 0u64
+    assert approx(o_node.str_val, o_base.str_val, 1e-9)
+    assert approx(o_node.max_life, o_base.max_life, 1e-9)
+    assert approx(o_node.max_es, o_base.max_es, 1e-9)
+    assert approx(o_node.res[1], o_base.res[1], 1e-9)
+    assert approx(o_node.spirit_total, o_base.spirit_total, 1e-9)
+
+    assert (o_stat.keystone_flags & KF_NECROMANTIC_TALISMAN) != 0u64
+    assert approx(o_stat.str_val, o_base.str_val, 1e-9)
+    assert approx(o_stat.max_life, o_base.max_life, 1e-9)
+    assert approx(o_stat.max_es, o_base.max_es, 1e-9)
+    assert approx(o_stat.res[1], o_base.res[1], 1e-9)
+    assert approx(o_stat.spirit_total, o_base.spirit_total, 1e-9)
+}
+
+test "W18A-04: Zealot's Oath preserves life_regen_s without double-counting into ES" {
+    let td_regen: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN, val: 1.0 },
+    ]
+    // 1. Pure Life (0 ES) with Zealot's Oath: keeps full 50.0 life regen and 0 ES regen.
+    let o_life = resolve_ws_stats(mk_state("Warrior", 10i32, 80i32, [NODE_ZEALOTS_OATH], [], []), 1u8, td_regen, [], [], [])
+    assert (o_life.keystone_flags & KF_ZEALOTS_OATH) != 0u64
+    assert approx(o_life.max_es, 0.0, 1e-9)
+    assert approx(o_life.stats.get(EX_LIFE_REGEN_OUT_S), 50.0, 1e-6)
+    assert approx(o_life.stats.get(EX_ES_REGEN_OUT_S), 0.0, 1e-9)
+
+    // 2. Hybrid Life + ES with Zealot's Oath: keeps life_regen_s intact and never double-counts into ES.
+    let body = mk_item(.Body, .Rare, "Regalia", "Vaal Regalia")
+    body.local.es = 200.0
+    let o_hyb = resolve_ws_stats(mk_state("Witch", 10i32, 80i32, [NODE_ZEALOTS_OATH], [], [body.clone()]), 1u8, td_regen, [], [], [])
+    assert (o_hyb.keystone_flags & KF_ZEALOTS_OATH) != 0u64
+    assert o_hyb.max_es > 0.0
+    assert approx(o_hyb.stats.get(EX_LIFE_REGEN_OUT_S), 50.0, 1e-6)
+    assert approx(o_hyb.stats.get(EX_ES_REGEN_OUT_S), 0.0, 1e-9)
+
+    // 3. CI + ES with Zealot's Oath: redirects regen cleanly to ES without double-counting into Life.
+    let o_ci = resolve_ws_stats(mk_state("Monk", 10i32, 80i32, [KS_CHAOS_INOCULATION, NODE_ZEALOTS_OATH], [], [body]), 1u8, td_regen, [], [], [])
+    assert (o_ci.keystone_flags & KF_ZEALOTS_OATH) != 0u64
+    assert o_ci.max_es > 0.0
+    assert approx(o_ci.stats.get(EX_LIFE_REGEN_OUT_S), 0.0, 1e-9)
+    assert approx(o_ci.stats.get(EX_ES_REGEN_OUT_S), 50.0, 1e-6)
+}
+
+test "W18A-04: typed passive and nonlocal gear flask charge regen adds once" {
+    let lf = mk_item(.LifeFlask1, .Magic, "Life Flask", "Ultimate Life Flask")
+    lf.quality = 0i32
+    lf.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S, val: 0.25 },
+    ]
+    let mf = mk_item(.ManaFlask1, .Magic, "Mana Flask", "Ultimate Mana Flask")
+    mf.quality = 0i32
+    let belt = mk_item(.Belt, .Rare, "Flask Belt", "Utility Belt")
+    belt.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S, val: 0.25 },
+    ]
+
+    let state = mk_state("Ranger", 10i32, 80i32, [], [], [lf, mf, belt])
+    let td_base: [sebbuild.poe_types.StatDelta; 0] = []
+    // Forager (5780): +0.25 Life & +0.25 Mana flask charges/s
+    let td_forager: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S, val: 0.25 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S, val: 0.25 },
+    ]
+    let o_base = resolve_ws_stats(state, 1u8, td_base, [], [], [])
+    let o_forager = resolve_ws_stats(state, 1u8, td_forager, [], [], [])
+
+    // Ultimate Life Flask: 920 over 3s, max 75 chg, 10 chg/use, 48s boss dur, +30% default Goddess FlaskLife.
+    // Base cps = 0.25 (local lf only) -> uses = (75 + 0.25*48)/10 = 8.7 -> 8.7 * 920 * 1.3 / 48
+    // With Forager cps = 0.50 -> uses = (75 + 0.50*48)/10 = 9.9 -> 9.9 * 920 * 1.3 / 48
+    assert approx(o_base.stats.get(EX_LIFE_FLASK_BOSS_S), 8.7 * 920.0 * 1.3 / 48.0, 1e-6)
+    assert approx(o_forager.stats.get(EX_LIFE_FLASK_BOSS_S), 9.9 * 920.0 * 1.3 / 48.0, 1e-6)
+
+    // Ultimate Mana Flask: 310 over 3s, max 75 chg, 10 chg/use, 48s boss dur.
+    // Base cps = 0.25 (belt nonlocal) -> uses = (75 + 0.25*48)/10 = 8.7 -> 8.7 * 310 / 48
+    // With Forager cps = 0.50 -> uses = (75 + 0.50*48)/10 = 9.9 -> 9.9 * 310 / 48
+    assert approx(o_base.stats.get(EX_MANA_FLASK_BOSS_S), 8.7 * 310.0 / 48.0, 1e-6)
+    assert approx(o_forager.stats.get(EX_MANA_FLASK_BOSS_S), 9.9 * 310.0 / 48.0, 1e-6)
+}
+
+test "W18A-04: Eternal Youth 0.5x Life flask recovery and Oasis 1.3x Life & Mana flask recovery" {
+    let lf = mk_item(.LifeFlask1, .Normal, "Life Flask", "Ultimate Life Flask")
+    let mf = mk_item(.ManaFlask1, .Normal, "Mana Flask", "Ultimate Mana Flask")
+    let td_inc: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLASK_MANA_REC_INC, val: 50.0 },
+    ]
+    let td_ey_both: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLASK_MANA_REC_INC, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_LESS_FLASK_LIFE_REC_PCT, val: 50.0 },
+    ]
+    let td_oasis_stat: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLASK_MANA_REC_INC, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_CANNOT_USE_CHARMS, val: 1.0 },
+    ]
+
+    let o_base = resolve_ws_stats(mk_state("Ranger", 10i32, 80i32, [], [], [lf.clone(), mf.clone()]), 1u8, td_inc, [], [], [])
+    let o_ey_node = resolve_ws_stats(mk_state("Ranger", 10i32, 80i32, [NODE_ETERNAL_YOUTH], [], [lf.clone(), mf.clone()]), 1u8, td_inc, [], [], [])
+    let o_ey_both = resolve_ws_stats(mk_state("Ranger", 10i32, 80i32, [NODE_ETERNAL_YOUTH], [], [lf.clone(), mf.clone()]), 1u8, td_ey_both, [], [], [])
+    let o_oasis_node = resolve_ws_stats(mk_state("Ranger", 10i32, 80i32, [NODE_OASIS], [], [lf.clone(), mf.clone()]), 1u8, td_inc, [], [], [])
+    let o_oasis_stat = resolve_ws_stats(mk_state("Ranger", 10i32, 80i32, [], [], [lf.clone(), mf.clone()]), 1u8, td_oasis_stat, [], [], [])
+    let o_both = resolve_ws_stats(mk_state("Ranger", 10i32, 80i32, [NODE_ETERNAL_YOUTH, NODE_OASIS], [], [lf, mf]), 1u8, td_ey_both, [], [], [])
+
+    // Eternal Youth: 0.5x Life flask (clear & boss), 1.0x Mana flask, never double-applied with stat 780.
+    assert (o_ey_node.keystone_flags & KF_ETERNAL_YOUTH) != 0u64
+    assert approx(o_ey_node.stats.get(EX_LIFE_FLASK_CLEAR_S), 0.5 * o_base.stats.get(EX_LIFE_FLASK_CLEAR_S), 1e-6)
+    assert approx(o_ey_node.stats.get(EX_LIFE_FLASK_BOSS_S), 0.5 * o_base.stats.get(EX_LIFE_FLASK_BOSS_S), 1e-6)
+    assert approx(o_ey_node.stats.get(EX_MANA_FLASK_CLEAR_S), o_base.stats.get(EX_MANA_FLASK_CLEAR_S), 1e-6)
+    assert approx(o_ey_both.stats.get(EX_LIFE_FLASK_CLEAR_S), 0.5 * o_base.stats.get(EX_LIFE_FLASK_CLEAR_S), 1e-6)
+    assert approx(o_ey_both.stats.get(EX_LIFE_FLASK_BOSS_S), 0.5 * o_base.stats.get(EX_LIFE_FLASK_BOSS_S), 1e-6)
+
+    // Oasis: 1.3x Life flask AND 1.3x Mana flask (node 25100 or STAT_TREE_STAT_CANNOT_USE_CHARMS).
+    assert (o_oasis_node.keystone_flags & KF_OASIS) != 0u64
+    assert approx(o_oasis_node.stats.get(EX_LIFE_FLASK_CLEAR_S), 1.3 * o_base.stats.get(EX_LIFE_FLASK_CLEAR_S), 1e-6)
+    assert approx(o_oasis_node.stats.get(EX_LIFE_FLASK_BOSS_S), 1.3 * o_base.stats.get(EX_LIFE_FLASK_BOSS_S), 1e-6)
+    assert approx(o_oasis_node.stats.get(EX_MANA_FLASK_CLEAR_S), 1.3 * o_base.stats.get(EX_MANA_FLASK_CLEAR_S), 1e-6)
+    assert approx(o_oasis_node.stats.get(EX_MANA_FLASK_BOSS_S), 1.3 * o_base.stats.get(EX_MANA_FLASK_BOSS_S), 1e-6)
+    assert (o_oasis_stat.keystone_flags & KF_OASIS) != 0u64
+    assert approx(o_oasis_stat.stats.get(EX_LIFE_FLASK_CLEAR_S), 1.3 * o_base.stats.get(EX_LIFE_FLASK_CLEAR_S), 1e-6)
+    assert approx(o_oasis_stat.stats.get(EX_MANA_FLASK_CLEAR_S), 1.3 * o_base.stats.get(EX_MANA_FLASK_CLEAR_S), 1e-6)
+
+    // Eternal Youth + Oasis combine multiplicatively: 0.5 * 1.3 = 0.65x Life, 1.3x Mana.
+    assert approx(o_both.stats.get(EX_LIFE_FLASK_CLEAR_S), 0.65 * o_base.stats.get(EX_LIFE_FLASK_CLEAR_S), 1e-6)
+    assert approx(o_both.stats.get(EX_MANA_FLASK_CLEAR_S), 1.3 * o_base.stats.get(EX_MANA_FLASK_CLEAR_S), 1e-6)
+}

@@ -27,6 +27,10 @@ pub const NODE_LUCID_DREAMING: i32 = 52395i32
 pub const NODE_ARCHON_OF_CHAYULA: i32 = 34567i32
 pub const NODE_RUNIC_MERIDIANS: i32 = 39552i32
 pub const NODE_WHISPERS_OF_DOOM: i32 = 47759i32
+pub const NODE_NECROMANTIC_TALISMAN: i32 = 39935i32
+pub const NODE_ZEALOTS_OATH: i32 = 52i32
+pub const NODE_ETERNAL_YOUTH: i32 = 33404i32
+pub const NODE_OASIS: i32 = 25100i32
 
 // Canonical keystone node IDs (mirroring `sebbuild.poe_types.KS_*`)
 pub const KS_CHAOS_INOCULATION: i32 = sebbuild.poe_types.KS_CHAOS_INOCULATION
@@ -60,6 +64,10 @@ pub const KF_LEAD_THE_CRUSADE: u64 = 1u64 << 25u64
 pub const KF_DEFENSIVE_STYLES: u64 = 1u64 << 26u64
 pub const KF_RAW_POWER: u64 = 1u64 << 27u64
 pub const KF_FRANTIC_FIGHTER: u64 = 1u64 << 28u64
+pub const KF_NECROMANTIC_TALISMAN: u64 = 1u64 << 29u64
+pub const KF_ZEALOTS_OATH: u64 = 1u64 << 30u64
+pub const KF_ETERNAL_YOUTH: u64 = 1u64 << 31u64
+pub const KF_OASIS: u64 = 1u64 << 32u64
 
 // ---------------------------------------------------------------------------
 // 34 Legacy Bespoke Unique Bitflags
