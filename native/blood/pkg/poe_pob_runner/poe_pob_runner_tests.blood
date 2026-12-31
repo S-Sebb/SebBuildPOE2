@@ -329,3 +329,126 @@ test "strict XML declaration validation matches _XML_DECL_RE" {
         assert kind == "validation"
     }
 }
+
+test "decode_detailed_stages_json decodes Lua envelope and carries stage_num and spec_index" {
+    let xml = make_10_stage_xml("", "", "")
+    let plan = parse_and_validate_xml(xml, false, true)?
+    assert plan.stages.len() == 4u64
+    assert plan.stages[0].stage_num == 7i32
+    assert plan.stages[1].stage_num == 8i32
+    assert plan.stages[2].stage_num == 9i32
+    assert plan.stages[3].stage_num == 10i32
+
+    let envelope = "{\"ok\":true,\"stages\":{\"early\":{\"specIndex\":7,\"totalEHPExact\":\"6500.5\",\"level\":80,\"weaponSet\":1,\"fireRes\":75,\"coldRes\":75,\"lightRes\":75,\"chaosRes\":0,\"spirit\":100,\"spiritReserved\":80,\"life\":1500,\"es\":500},\"mid\":{\"specIndex\":8,\"totalEHPExact\":\"9500.25\",\"level\":80,\"weaponSet\":1},\"late\":{\"totalEHPExact\":\"16000\",\"level\":95,\"weaponSet\":1},\"chase\":{\"specIndex\":10,\"totalEHPExact\":\"25000.75\",\"level\":98,\"weaponSet\":1}}}"
+    let metrics = decode_detailed_stages_json(plan, envelope, .Some(1i32))?
+    assert metrics.len() == 4u64
+    assert metrics[0].tier == "early"
+    assert metrics[0].stage_num == 7i32
+    assert metrics[0].spec_index == 7i32
+    assert metrics[0].total_ehp == 6500.5
+    assert metrics[1].tier == "mid"
+    assert metrics[1].stage_num == 8i32
+    assert metrics[1].spec_index == 8i32
+    assert metrics[2].tier == "late"
+    assert metrics[2].stage_num == 9i32
+    assert metrics[2].spec_index == 9i32
+    assert metrics[3].tier == "chase"
+    assert metrics[3].stage_num == 10i32
+    assert metrics[3].spec_index == 10i32
+    assert metrics[3].total_ehp == 25000.75
+
+    // Backward-compatible bare top-level object lookup still succeeds
+    let bare = "{\"early\":{\"totalEHPExact\":\"6100\",\"weaponSet\":1},\"mid\":{\"totalEHPExact\":\"9100\",\"weaponSet\":1},\"late\":{\"totalEHPExact\":\"15100\",\"weaponSet\":1},\"chase\":{\"totalEHPExact\":\"21000\",\"weaponSet\":1}}"
+    let bare_metrics = decode_detailed_stages_json(plan, bare, .Some(1i32))?
+    assert bare_metrics.len() == 4u64
+    assert bare_metrics[0].stage_num == 7i32
+    assert bare_metrics[3].spec_index == 10i32
+
+    // Mismatched specIndex inside payload fails closed
+    let bad_spec = "{\"ok\":true,\"stages\":{\"early\":{\"specIndex\":1,\"totalEHPExact\":\"6500\",\"weaponSet\":1},\"mid\":{\"specIndex\":8,\"totalEHPExact\":\"9500\",\"weaponSet\":1},\"late\":{\"specIndex\":9,\"totalEHPExact\":\"16000\",\"weaponSet\":1},\"chase\":{\"specIndex\":10,\"totalEHPExact\":\"25000\",\"weaponSet\":1}}}"
+    let bad_spec_kind = try {
+        let _ = decode_detailed_stages_json(plan, bad_spec, .Some(1i32))?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert bad_spec_kind == "validation"
+}
+
+test "decode_detailed_stages_json rejects ok=false and malformed envelopes" {
+    let xml = make_10_stage_xml("", "", "")
+    let plan = parse_and_validate_xml(xml, false, true)?
+
+    let err_dep = try {
+        let _ = decode_detailed_stages_json(plan, "{\"ok\":false,\"error\":\"luajit boom\"}", .Some(1i32))?
+        PobError { kind: "", message: "" }
+    } catch {
+        e => e,
+    }
+    assert err_dep.kind == "dependency"
+    assert find_str_pos(err_dep.message, "luajit boom") is .Some(_)
+
+    let err_val = try {
+        let _ = decode_detailed_stages_json(plan, "{\"ok\":false,\"kind\":\"validation\",\"error\":\"bad loadout\"}", .Some(1i32))?
+        PobError { kind: "", message: "" }
+    } catch {
+        e => e,
+    }
+    assert err_val.kind == "validation"
+    assert find_str_pos(err_val.message, "bad loadout") is .Some(_)
+
+    let err_bad_ok = try {
+        let _ = decode_detailed_stages_json(plan, "{\"ok\":\"yes\",\"stages\":{}}", .Some(1i32))?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert err_bad_ok == "dependency"
+
+    let err_bad_stages = try {
+        let _ = decode_detailed_stages_json(plan, "{\"ok\":true,\"stages\":[]}", .Some(1i32))?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert err_bad_stages == "dependency"
+}
+
+test "scratch subdirs are unique, fail-closed on write error, and cleaned up" {
+    provide { std.sys.MemFs } {
+        let root = "/var/lib/sebbuild/scratch/pob-ehp"
+        let d1 = create_unique_scratch_subdir(root, "compare-abc")?
+        let d2 = create_unique_scratch_subdir(root, "compare-abc")?
+        assert d1 != d2
+        assert (std.sys.Fs.exists(d1)?)
+        assert (std.sys.Fs.exists(d2)?)
+
+        let fpath = "${d1}/build.xml"
+        write_scratch_file(fpath, "<PathOfBuilding2/>", "build XML")?
+        assert (std.sys.Fs.exists(fpath)?)
+
+        // Writing to a directory path must fail closed and propagate error details
+        let werr = try {
+            write_scratch_file(d1, "oops", "test payload")?
+            PobError { kind: "", message: "" }
+        } catch {
+            e => e,
+        }
+        assert werr.kind == "runtime"
+        assert find_str_pos(werr.message, "test payload") is .Some(_)
+
+        cleanup_scratch_subdir(d1)
+        cleanup_scratch_subdir(d2)
+        assert !(std.sys.Fs.exists(d1)?)
+        assert !(std.sys.Fs.exists(d2)?)
+
+        // /tmp root is rejected
+        let terr = try {
+            let _ = create_unique_scratch_subdir("/tmp/bad", "compare-xyz")?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert terr == "dependency"
+    }
+}

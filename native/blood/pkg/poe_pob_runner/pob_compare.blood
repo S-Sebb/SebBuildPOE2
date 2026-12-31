@@ -49,7 +49,7 @@ pub fn compare_lua_script() -> str {
     b.push_str("    local dash = build.calcsTab.mainEnv.player.mainSkill\n")
     b.push_str("    if dash.socketGroup == group and dash.activeEffect.grantedEffect.name == \"Shade Dash\" then\n")
     b.push_str("        result.shadeDashAverageDamage = build.calcsTab.mainOutput.AverageDamage\n    end\nend\n")
-    b.push_str("local dest = assert(io.open(arg[2], \"wb\"))\ndest:write(json.encode(result))\ndest:close()\n")
+    b.push_str("local dest = assert(io.open(arg[2], \"wb\"))\nassert(dest:write(json.encode(result)))\nassert(dest:close())\n")
     b.to_str() ?? ""
 }
 
@@ -486,43 +486,44 @@ priv fn measure_one_compare_with_env(
     let prep = prepare_compare_xml(raw_text, skill, config, stage)?
     let sha = sebbuild.poe_types.sha256_hex(std.bytes.of_str(prep.xml).view_of())
     let flavor = std.path.host_flavor()
-    let run_dir = std.path.join_in(flavor, scratch_root, "compare-${sha}")
-    try {
-        std.sys.Fs.make_dir_all(run_dir)?
+    let run_dir = create_unique_scratch_subdir(scratch_root, "compare-${sha}")?
+    let res: Result<CompareMetrics, PobError> = try {
+        let script_path = std.path.join_in(flavor, run_dir, "run.lua")
+        let xml_path = std.path.join_in(flavor, run_dir, "build.xml")
+        let out_path = std.path.join_in(flavor, run_dir, "out.json")
+        write_scratch_file(script_path, compare_lua_script(), "compare Lua script")?
+        write_scratch_file(xml_path, prep.xml, "compare build XML")?
+        let args = Vec.new<str>()
+        args.push(xml_path)
+        args.push(out_path.clone())
+        args.push(skill.clone())
+        args.push("${prep.main_socket_group}")
+        args.push("${prep.weapon_set}")
+        let _ = run_oneshot_lua_with_env(runtime, script_path, args, cmd_env)?
+        let result_json = try {
+            std.sys.Fs.read_text(out_path)?
+        } catch {
+            std.sys.IoError { kind, path: ep } => fail pob_runtime_error(
+                "Missing output JSON from PoB2 compare replay for ${path}: ${io_kind_label(kind)} (${ep})"
+            ),
+            std.Malformed { .. } => fail pob_runtime_error(
+                "Invalid UTF-8 output JSON from PoB2 compare replay for ${path}"
+            ),
+        }
+        let fname = try {
+            std.path.file_name_in(flavor, path)?
+        } catch {
+            std.NotFound { .. } => path.clone(),
+        }
+        .Ok(validate_compare_metrics(result_json, fname, sha)?)
     } catch {
-        _ => fail pob_runtime_error("Failed to create compare dir '${run_dir}'"),
+        e => .Err(e),
     }
-    let script_path = std.path.join_in(flavor, run_dir, "run.lua")
-    let xml_path = std.path.join_in(flavor, run_dir, "build.xml")
-    let out_path = std.path.join_in(flavor, run_dir, "out.json")
-    try {
-        std.sys.Fs.write(script_path, std.bytes.of_str(compare_lua_script()))?
-    } catch {
-        _ => fail pob_runtime_error("Failed to write compare Lua script"),
+    cleanup_scratch_subdir(run_dir)
+    match res {
+        .Ok(m) => m,
+        .Err(e) => fail e,
     }
-    try {
-        std.sys.Fs.write(xml_path, std.bytes.of_str(prep.xml))?
-    } catch {
-        _ => fail pob_runtime_error("Failed to write compare build XML"),
-    }
-    let args = Vec.new<str>()
-    args.push(xml_path)
-    args.push(out_path.clone())
-    args.push(skill.clone())
-    args.push("${prep.main_socket_group}")
-    args.push("${prep.weapon_set}")
-    let _ = run_oneshot_lua_with_env(runtime, script_path, args, cmd_env)?
-    let result_json = try {
-        std.sys.Fs.read_text(out_path)?
-    } catch {
-        _ => fail pob_runtime_error("Missing output JSON from PoB2 compare replay for ${path}"),
-    }
-    let fname = try {
-        std.path.file_name_in(flavor, path)?
-    } catch {
-        std.NotFound { .. } => path.clone(),
-    }
-    validate_compare_metrics(result_json, fname, sha)?
 }
 
 priv fn measure_one_compare(

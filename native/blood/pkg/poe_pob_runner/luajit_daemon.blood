@@ -29,7 +29,10 @@ pub fn lua_core_script() -> str {
     b.push_str("local function writeJson(path, obj)\n")
     b.push_str("    local f, err = io.open(path, \"wb\")\n")
     b.push_str("    if not f then error(\"Failed to write \" .. tostring(path) .. \": \" .. tostring(err)) end\n")
-    b.push_str("    f:write(dkjson.encode(obj))\n    f:close()\nend\n\n")
+    b.push_str("    local wok, werr = f:write(dkjson.encode(obj))\n")
+    b.push_str("    if not wok then f:close(); error(\"Failed to write \" .. tostring(path) .. \": \" .. tostring(werr)) end\n")
+    b.push_str("    local cok, cerr = f:close()\n")
+    b.push_str("    if not cok then error(\"Failed to close \" .. tostring(path) .. \": \" .. tostring(cerr)) end\nend\n\n")
     b.push_str("local function isFinitePositive(v)\n")
     b.push_str("    return type(v) == \"number\" and v == v and v ~= math.huge and v ~= -math.huge and v > 0\nend\n\n")
     b.push_str("local function isPermittedDefaultOverride(k, v)\n")
@@ -112,6 +115,7 @@ pub fn lua_core_script() -> str {
     b.push_str("        local expectedWs = tonumber(plan.expectedWeaponSet)\n")
     b.push_str("        if expectedWs and resolvedWs ~= expectedWs then failValidation(tier .. \": weaponSet mismatch\") end\n")
     b.push_str("        results[tier] = {\n")
+    b.push_str("            specIndex = specIdx,\n")
     b.push_str("            totalEHPExact = string.format(\"%.17g\", totalEHP), level = build.characterLevel,\n")
     b.push_str("            mainSocketGroup = env.mainSocketGroup, weaponSet = resolvedWs,\n")
     b.push_str("            enemyIsBoss = env.configInput.enemyIsBoss, ehpUnluckyWorstOf = env.configInput.EHPUnluckyWorstOf or 1,\n")
@@ -211,6 +215,8 @@ pub struct StageMetrics {
     pub spirit_reserved: f64,
     pub life: f64,
     pub es: f64,
+    pub stage_num: i32 = 0i32,
+    pub spec_index: i32 = 0i32,
 }
 
 pub struct DaemonManifestItem {
@@ -297,6 +303,28 @@ pub fn validate_scratch_dir_path(raw: str) -> str fails { PobError } {
     norm
 }
 
+priv fn io_kind_label(kind: std.sys.IoKind) -> str {
+    match kind {
+        .NotFound => "NotFound",
+        .Denied => "Denied",
+        .Exists => "Exists",
+        .NotDir => "NotDir",
+        .IsDir => "IsDir",
+        .Invalid => "Invalid",
+        .Other { code } => "Other(${code})",
+        .NotEmpty => "NotEmpty",
+        .TimedOut => "TimedOut",
+        .BrokenPipe => "BrokenPipe",
+        .UnexpectedEof => "UnexpectedEof",
+        .WouldBlock => "WouldBlock",
+        .NotPermitted => "NotPermitted",
+    }
+}
+
+priv fn io_error_summary(err: std.sys.IoError) -> str {
+    "${io_kind_label(err.kind)} (${err.path})"
+}
+
 pub fn resolve_scratch_root() -> str needs { std.sys.Env, std.sys.Fs } fails { PobError } {
     let chosen = match std.sys.Env.var_non_empty(ENV_SCRATCH_DIR) {
         .Some(v) => v,
@@ -309,9 +337,62 @@ pub fn resolve_scratch_root() -> str needs { std.sys.Env, std.sys.Fs } fails { P
     try {
         std.sys.Fs.make_dir_all(valid)?
     } catch {
-        _ => fail pob_dependency_error("Failed to create scratch directory '${valid}'"),
+        e => fail pob_dependency_error("Failed to create scratch directory '${valid}': ${io_error_summary(e)}"),
     }
     valid
+}
+
+// Atomically creates a unique private (0o700) per-invocation subdirectory under `scratch_root`.
+// Uses `create_dir_mode` retry on `Exists` so concurrent invocations never collide on the same directory.
+pub fn create_unique_scratch_subdir(
+    scratch_root: str,
+    prefix: str,
+) -> str needs { std.sys.Fs } fails { PobError } {
+    let valid_root = validate_scratch_dir_path(scratch_root)?
+    try {
+        std.sys.Fs.make_dir_all(valid_root)?
+    } catch {
+        e => fail pob_runtime_error("Failed to create scratch root '${valid_root}': ${io_error_summary(e)}"),
+    }
+    let safe_prefix = if prefix.trim().len() == 0u64 { "run" } else { prefix.trim() }
+    let flavor = std.path.host_flavor()
+    for attempt in 0u64..10000u64 {
+        let candidate = std.path.join_in(flavor, valid_root, "${safe_prefix}-${attempt}")
+        let created = try {
+            std.sys.Fs.create_dir_mode(candidate, 448u32)?
+            true
+        } catch {
+            e => match e.kind {
+                .Exists => false,
+                _ => fail pob_runtime_error("Failed to create scratch subdir '${candidate}': ${io_error_summary(e)}"),
+            },
+        }
+        if created {
+            return candidate
+        }
+    }
+    fail pob_runtime_error("Exhausted unique scratch subdir attempts under '${valid_root}' for prefix '${safe_prefix}'")
+}
+
+pub fn write_scratch_file(
+    path: str,
+    content: str,
+    label: str,
+) needs { std.sys.Fs } fails { PobError } {
+    try {
+        std.sys.Fs.write(path, std.bytes.of_str(content))?
+    } catch {
+        e => fail pob_runtime_error("Failed to write ${label} at '${path}': ${io_error_summary(e)}"),
+    }
+}
+
+pub fn cleanup_scratch_subdir(run_dir: str) needs { std.sys.Fs } {
+    let _removed = try {
+        std.sys.Fs.remove_tree(run_dir)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
 }
 
 priv fn split_semicolon(s: str) -> Vec<str> {
@@ -517,23 +598,15 @@ priv fn json_i32_or(obj: view std.json.Value, key: str, fallback: i32) -> i32 {
     }
 }
 
-pub fn decode_detailed_stages_json(
+priv fn decode_stages_object(
     plan: PackPlan,
-    stages_json: str,
+    stages_obj: view std.json.Value,
     expected_weapon_set: Option<i32>,
 ) -> Vec<StageMetrics> fails { PobError } {
-    let root = try {
-        std.json.Value.parse(stages_json)?
-    } catch {
-        _ => fail pob_dependency_error("Headless PoB2 runner emitted invalid JSON"),
-    }
-    if !root.is_object() {
-        fail pob_dependency_error("Headless PoB2 runner returned malformed stages payload")
-    }
     let out = Vec.new<StageMetrics>()
     for i in 0u64..plan.stages.len() {
         let st = plan.stages[i]
-        let entry = match root.get_view(st.tier) {
+        let entry = match stages_obj.get_view(st.tier) {
             .Some(v) if v.is_object() => v,
             _ => fail pob_dependency_error("Headless PoB2 runner output missing stage '${st.tier}'"),
         }
@@ -555,6 +628,22 @@ pub fn decode_detailed_stages_json(
             },
             _ => {},
         }
+        let resolved_spec_index = match entry.get_view("specIndex") {
+            .Some(v) => match v.as_i64() {
+                .Some(n) => {
+                    let parsed = n.to_i32()
+                    if st.spec_index > 0i32 && parsed != st.spec_index {
+                        fail pob_validation_error(
+                            "${st.tier}: PoB2 returned specIndex ${parsed}, expected ${st.spec_index}"
+                        )
+                    }
+                    parsed
+                },
+                .None => fail pob_validation_error("${st.tier}: PoB2 returned non-integer specIndex"),
+            },
+            .None => st.spec_index,
+        }
+        let resolved_stage_num = if st.stage_num > 0i32 { st.stage_num } else { resolved_spec_index }
         out.push(StageMetrics {
             tier: st.tier.clone(),
             total_ehp: ehp_val,
@@ -574,9 +663,59 @@ pub fn decode_detailed_stages_json(
             spirit_reserved: json_f64_or_zero(entry, "spiritReserved"),
             life: json_f64_or_zero(entry, "life"),
             es: json_f64_or_zero(entry, "es"),
+            stage_num: resolved_stage_num,
+            spec_index: resolved_spec_index,
         })
     }
     out
+}
+
+pub fn decode_detailed_stages_json(
+    plan: PackPlan,
+    stages_json: str,
+    expected_weapon_set: Option<i32>,
+) -> Vec<StageMetrics> fails { PobError } {
+    let root = try {
+        std.json.Value.parse(stages_json)?
+    } catch {
+        _ => fail pob_dependency_error("Headless PoB2 runner emitted invalid JSON"),
+    }
+    if !root.is_object() {
+        fail pob_dependency_error("Headless PoB2 runner returned malformed stages payload")
+    }
+    // Check response envelope emitted by lua_runner_script:
+    // `{"ok":true,"stages":{"early":...}}` or `{"ok":false,"kind":"...","error":"..."}`.
+    match root.get_view("ok") {
+        .Some(ok_val) => match ok_val.as_bool() {
+            .Some(false) => {
+                let err_msg = match root.get_view("error") {
+                    .Some(ev) => ev.as_str() ?? "unknown PoB2 runner error",
+                    .None => "unknown PoB2 runner error",
+                }
+                let kind = match root.get_view("kind") {
+                    .Some(kv) => kv.as_str() ?? "",
+                    .None => "",
+                }
+                if kind == "validation" {
+                    fail pob_validation_error("Headless PoB2 runner validation failed: ${err_msg}")
+                }
+                fail pob_dependency_error("Headless PoB2 runner failed: ${err_msg}")
+            },
+            .Some(true) => {},
+            .None => fail pob_dependency_error("Headless PoB2 runner returned non-boolean 'ok' field"),
+        },
+        .None => {},
+    }
+    match root.get_view("stages") {
+        .Some(sv) => {
+            if !sv.is_object() {
+                fail pob_dependency_error("Headless PoB2 runner returned malformed 'stages' object")
+            }
+            decode_stages_object(plan, sv, expected_weapon_set)?
+        },
+        // Fall back to top-level object lookup for backward compatibility.
+        .None => decode_stages_object(plan, root, expected_weapon_set)?,
+    }
 }
 
 // Persistent LuaJIT daemon session with explicit W12 Bug #3 eviction on `ack.ok == false`.

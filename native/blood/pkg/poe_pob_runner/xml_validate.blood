@@ -46,6 +46,7 @@ pub struct StagePlan {
     pub level: i32,
     pub title: str,
     pub quest_inputs: Vec<str>,
+    pub stage_num: i32 = 0i32,
 }
 
 pub struct PackPlan {
@@ -1549,6 +1550,7 @@ pub fn parse_and_validate_xml(
             level: stage_level,
             title: spec_title,
             quest_inputs: sort_strs(stage_q_inputs[sidx]),
+            stage_num: ts.stage_idx,
         })
     }
 
