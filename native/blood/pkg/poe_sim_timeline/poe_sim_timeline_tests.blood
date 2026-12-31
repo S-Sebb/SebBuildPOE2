@@ -797,11 +797,12 @@ test "W6-03 dual-wield combo hits, Shadow Assault Shade Dash + Crescendo, and no
     let rep_dw = simulate_timeline(cfg_dw, hit_dw_plain)
     assert std.f64.abs(rep_dw.direct_dps - (400.0 / 1.5)) < 1e-6
 
-    // Non-SA Crescendo double_final applies exact 4/3 multiplier.
+    // Non-SA Crescendo double_final does NOT apply a 4/3 damage multiplier
+    // (Crescendo II harmonic attack speed is already folded in `hit_template.blood`).
     let cfg_cr = make_base_cfg(.Boss, 1.5)
     cfg_cr.sa_double_final = true
     let rep_cr = simulate_timeline(cfg_cr, hit_dw_plain)
-    assert std.f64.abs(rep_cr.direct_dps - (200.0 * 4.0 / 3.0)) < 1e-6
+    assert std.f64.abs(rep_cr.direct_dps - 200.0) < 1e-6
 
     // Shadow Assault 3-strike combo (dw_w=2.0, sa_rat=0.5, shade_limit=3):
     // step 0 (c_idx=0): strike=2.0, dashes=0 -> 200
@@ -3151,9 +3152,10 @@ test "R15-01 Skewer Weakness is 1.20x, dual-wield 2x segment, immune until Heavy
     let rep = simulate_timeline(cfg_sim, hit_r15_skewer_big_then_stun)
     assert (rep.activated_mask & ACT_SKEWER) != 0u64
     // t=0.0..0.5 Skewer (100, wk=800), t=0.5..1.5 hit (1200, wk->0, imm=true),
-    // t=1.5..2.5 hit (1000), t=2.5..3.5 hit (1000, heavy_stun->imm=false),
-    // t=3.5..4.0 Skewer (100, wk=800), t=4.0..5.0 hit (1200), t=5.0..6.0 hit (1000) -> 5600 total.
-    assert std.f64.abs(rep.direct_dps * 6.0 - 5600.0) < 1e-3
+    // t=1.5..2.5 hit (1000), t=2.5..3.5 hit (1000, heavy_stun->imm=false, hs_until=5.5),
+    // t=3.5..4.0 Skewer lands while Heavy Stunned (100, wk=1600 = 16% of 10000),
+    // t=4.0..5.0 hit (1200, wk->400), t=5.0..6.0 hit (1200, wk->0) -> 5800 total.
+    assert std.f64.abs(rep.direct_dps * 6.0 - 5800.0) < 1e-3
 }
 
 priv fn hit_r15_dot_shock_base(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
@@ -3443,4 +3445,361 @@ test "R15-11 Periodic boss repositioning resets Stoicism and Dauntless stationar
     let rep_move = simulate_timeline(cfg_move, hit_r15_reposition)
     // Periodic dodge forces stationary re-wait + Stoicism reset, strictly lowering DPS vs zero-movement!
     assert rep_move.direct_dps < rep_static.direct_dps
+}
+
+// ===========================================================================
+// Round-16 Timeline Regression Tests
+// ===========================================================================
+
+priv fn hit_r16_bm_mana_spend(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(1.0, 100.0, 500.0)
+}
+
+test "R16-01 Skewer Zerphi Glory gate, Blood Magic life spend credit, and Travel stationary reset" {
+    // 1. Skewer gated on Zerphi's Infamy Glory (50 req); 0 Glory -> blocked, 0 damage, 0 Weakness.
+    let cfg_g = make_base_cfg(.Boss, 5.0)
+    cfg_g.blood_magic = true
+    cfg_g.boss_max_hp = 10000.0
+    cfg_g.session_cfg.blood_magic = 1i32
+    cfg_g.init_utilities.enabled = true
+    cfg_g.init_utilities.has_skewer = true
+    cfg_g.init_utilities.skewer_own_hit_dmg = 200.0
+    cfg_g.init_utilities.skewer_own_life_cost = 1000.0
+    cfg_g.init_utilities.skewer_atk_time_s = 0.5
+    cfg_g.init_utilities.skewer_zerphi_glory_req = 50.0
+    cfg_g.init_utilities.skewer_zerphi_glory = 0.0
+    let st_g = TimelineState.new(cfg_g.clone())
+    st_g.stationary_s = 3.0
+    let s_g = sebbuild.combat_sim.CombatSession.new(cfg_g.session_cfg)
+    assert !step_utility_casts_session(mut st_g, cfg_g.clone(), mut s_g)
+    assert (st_g.activated_mask & ACT_SKEWER) == 0u64
+    assert st_g.util.weakness_rem == 0.0
+    assert std.f64.abs(st_g.stationary_s - 3.0) < 1e-9
+
+    // Full sim: Blood Magic primary spends 500 mana-as-life/s -> 25 Glory/s.
+    // t=0..1: 25 Glory; t=1..2: 50 Glory; t=2..2.5: Skewer casts (spends 50 Glory, resets stationary & Stoicism, does NOT self-credit its own 1000 life cost!).
+    let rep_g = simulate_timeline(cfg_g.clone(), hit_r16_bm_mana_spend)
+    assert (rep_g.activated_mask & ACT_SKEWER) != 0u64
+    // Direct check on self-credit: casting Skewer at exactly 50 Glory with 1000 life cost leaves 0.0 Glory (not 50.0!).
+    let st_sc = TimelineState.new(cfg_g.clone())
+    st_sc.util.skewer_zerphi_glory = 50.0
+    st_sc.stationary_s = 4.5
+    st_sc.stoicism_s = 4.5
+    let s_sc = sebbuild.combat_sim.CombatSession.new(cfg_g.session_cfg)
+    assert step_utility_casts_session(mut st_sc, cfg_g, mut s_sc)
+    assert std.f64.abs(st_sc.util.skewer_zerphi_glory - 0.0) < 1e-9
+    assert st_sc.stationary_s == 0.0
+    assert st_sc.stoicism_s == 0.0
+
+    // 2. Shroud Travel reset clears stationary_s.
+    let cfg_sh = make_base_cfg(.Boss, 5.0)
+    cfg_sh.init_utilities.enabled = true
+    cfg_sh.init_utilities.has_shroud = true
+    cfg_sh.init_utilities.shroud_atk_time_s = 0.5
+    let st_sh = TimelineState.new(cfg_sh.clone())
+    st_sh.stationary_s = 3.5
+    let s_sh = sebbuild.combat_sim.CombatSession.new(cfg_sh.session_cfg)
+    assert step_utility_casts_session(mut st_sh, cfg_sh, mut s_sh)
+    assert st_sh.stationary_s == 0.0
+
+    // 3. Rending Dash Travel reset clears stationary_s even WITHOUT killing the target.
+    let cfg_rd = make_base_cfg(.Clear, 5.0)
+    cfg_rd.pack_hp = 5000.0
+    cfg_rd.clear_target_life = 5000.0
+    cfg_rd.init_utilities.enabled = true
+    cfg_rd.init_utilities.has_rd_sword = true
+    cfg_rd.init_utilities.rd_own_hit_dmg = 100.0
+    cfg_rd.init_utilities.rd_own_attack_time_s = 0.5
+    cfg_rd.init_utilities.primary_req_fc = 1i32
+    let st_rd = TimelineState.new(cfg_rd.clone())
+    st_rd.stationary_s = 2.5
+    let s_rd = sebbuild.combat_sim.CombatSession.new(cfg_rd.session_cfg)
+    assert step_utility_casts_session(mut st_rd, cfg_rd, mut s_rd)
+    assert st_rd.packs_killed == 0i32
+    assert st_rd.stationary_s == 0.0
+}
+
+priv fn hit_r16_dot_only_poison(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    if std.f64.abs(t - 1.5) < 1e-6 {
+        assert std.f64.abs(st.util.weakness_rem - 680.0) < 1e-6
+    }
+    if std.f64.abs(t - 2.5) < 1e-6 {
+        // 680 - 120 (direct) - 24 (poison 0.20 * 100 * 1.20 * 1.0s) = 536.0
+        assert std.f64.abs(st.util.weakness_rem - 536.0) < 1e-6
+    }
+    let h = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_POISON
+    h.poison_chance = 1.0
+    h.poison_dur_base = 4.0
+    h.poison_max_stacks = 1i32
+    h
+}
+
+test "R16-02 Skewer boss_max_hp, Heavy Stun 16pct, independent immunity, DoT depletion, and Bleed 2pct/s growth" {
+    // 1. Boss uses boss_max_hp (50000), NOT monster_base_life (1000).
+    let cfg_b = make_base_cfg(.Boss, 10.0)
+    cfg_b.monster_base_life = 1000.0
+    cfg_b.boss_max_hp = 50000.0
+    cfg_b.init_utilities.enabled = true
+    cfg_b.init_utilities.has_skewer = true
+    cfg_b.init_utilities.skewer_own_hit_dmg = 100.0
+    cfg_b.init_utilities.skewer_atk_time_s = 0.5
+    let st_b = TimelineState.new(cfg_b.clone())
+    let s_b = sebbuild.combat_sim.CombatSession.new(cfg_b.session_cfg)
+    assert step_utility_casts_session(mut st_b, cfg_b.clone(), mut s_b)
+    assert std.f64.abs(st_b.util.weakness_rem - 4000.0) < 1e-6
+
+    // Fallback to monster_base_life when boss_max_hp <= 0.0.
+    let cfg_fb = cfg_b.clone()
+    cfg_fb.boss_max_hp = 0.0
+    let st_fb = TimelineState.new(cfg_fb.clone())
+    assert std.f64.abs(current_target_max_hp(st_fb, cfg_fb) - 1000.0) < 1e-6
+
+    // Clear uses cur_target_max_life.
+    let cfg_cl = make_base_cfg(.Clear, 5.0)
+    let st_cl = TimelineState.new(cfg_cl.clone())
+    st_cl.cur_target_max_life = 2500.0
+    assert std.f64.abs(current_target_max_hp(st_cl, cfg_cl) - 2500.0) < 1e-6
+
+    // 2. Heavy Stunned boss gets 16% max Life Weakness (8000 on 50000 HP).
+    let st_hs = TimelineState.new(cfg_b.clone())
+    notify_heavy_stun_at(mut st_hs, 0.0, 3.0)
+    let s_hs = sebbuild.combat_sim.CombatSession.new(cfg_b.session_cfg)
+    assert step_utility_casts_session(mut st_hs, cfg_b.clone(), mut s_hs)
+    assert std.f64.abs(st_hs.util.weakness_rem - 8000.0) < 1e-6
+    assert st_hs.util.weakness_immune
+
+    // 3. Depleting weakness_rem does NOT re-set weakness_immune.
+    notify_heavy_stun(mut st_hs)
+    assert !st_hs.util.weakness_immune
+    deplete_weakness(mut st_hs, 99999.0)
+    assert st_hs.util.weakness_rem == 0.0
+    assert !st_hs.util.weakness_immune
+
+    // 4. Bleeding grows open Weakness by 2% of target_max_hp per second across active, idle, and utility steps.
+    let st_gr = TimelineState.new(cfg_b.clone())
+    st_gr.util.weakness_rem = 1000.0
+    grow_weakness_if_bleeding(mut st_gr, cfg_b.clone(), true, 1.5)
+    assert std.f64.abs(st_gr.util.weakness_rem - (1000.0 + 0.02 * 50000.0 * 1.5)) < 1e-6
+
+    // Idle step growth + DoT depletion: active bleed DPS=0 via mob_bl>0, ignite DPS=100 over 1.0s.
+    // Expected: 1000 + 0.02 * 50000 * 1.0 - 100.0 = 1900.0.
+    let st_idle = TimelineState.new(cfg_b.clone())
+    st_idle.util.weakness_rem = 1000.0
+    st_idle.mob_bl = 50.0
+    let s_idle = sebbuild.combat_sim.CombatSession.new(cfg_b.session_cfg)
+    s_idle.push_ignite(0.0, 5.0, 100.0)
+    let h_idle = HitEvalOutput.simple_phys(1.0, 0.0, 0.0)
+    advance_idle_step(mut st_idle, cfg_b.clone(), mut s_idle, h_idle, 1.0, false)
+    assert std.f64.abs(st_idle.util.weakness_rem - 1900.0) < 1e-6
+
+    // Utility step growth + DoT depletion over 0.5s Shroud cast.
+    let cfg_ut = cfg_b.clone()
+    cfg_ut.init_utilities.has_skewer = false
+    cfg_ut.init_utilities.has_shroud = true
+    cfg_ut.init_utilities.shroud_atk_time_s = 0.5
+    let st_ut = TimelineState.new(cfg_ut.clone())
+    st_ut.util.weakness_rem = 1000.0
+    st_ut.mob_bl = 50.0
+    let s_ut = sebbuild.combat_sim.CombatSession.new(cfg_ut.session_cfg)
+    s_ut.push_ignite(0.0, 5.0, 200.0)
+    assert step_utility_casts_session(mut st_ut, cfg_ut.clone(), mut s_ut)
+    // 1000 + 0.02 * 50000 * 0.5 - 200 * 0.5 = 1400.0
+    assert std.f64.abs(st_ut.util.weakness_rem - 1400.0) < 1e-6
+
+    // Active step DoT depletion (Poison): at t=0.5..1.5 hit deals 120 direct dmg and applies Poison (24 DPS);
+    // at t=1.5..2.5 Poison is active (24 DPS * 1.0s = 24 dmg) alongside direct hit (120 dmg).
+    // With 10000 boss HP, single-wield Skewer sets 800 weakness at t=0.5.
+    // Verified directly inside `hit_r16_dot_only_poison` at t=1.5 (680) and t=2.5 (536).
+    let cfg_ap = make_base_cfg(.Boss, 3.5)
+    cfg_ap.boss_max_hp = 10000.0
+    cfg_ap.init_utilities.enabled = true
+    cfg_ap.init_utilities.has_skewer = true
+    cfg_ap.init_utilities.skewer_own_hit_dmg = 0.0
+    cfg_ap.init_utilities.skewer_atk_time_s = 0.5
+    let st_ap = TimelineState.new(cfg_ap.clone())
+    assert st_ap.util.weakness_rem == 0.0
+    let rep_ap = simulate_timeline(cfg_ap, hit_r16_dot_only_poison)
+    assert rep_ap.poison_dps > 0.0
+}
+
+test "R16-03 Virulent Burst zero eligible Phys+Chaos damage inflicts zero Poison and zero Archon Glory" {
+    let cfg_zero = make_base_cfg(.Boss, 4.0)
+    cfg_zero.init_utilities.enabled = false
+    cfg_zero.init_utilities.vs_burst_left = 1i32
+    cfg_zero.init_utilities.vs_burst_dmg = 200.0
+    cfg_zero.init_utilities.vs_burst_poison_dmg = 0.0
+    cfg_zero.init_utilities.has_archon = true
+    let rep_zero = simulate_timeline(cfg_zero, hit_boss_basic)
+    assert (rep_zero.activated_mask & ACT_VIPER_STRIKE) != 0u64
+    assert rep_zero.poison_dps == 0.0
+    assert (rep_zero.activated_mask & ACT_ARCHON) == 0u64
+
+    // Direct state verification that Archon glory stays strictly 0 when vs_burst_poison_dmg == 0.
+    let cfg_st = make_base_cfg(.Boss, 4.0)
+    cfg_st.init_utilities.vs_burst_left = 1i32
+    cfg_st.init_utilities.vs_burst_dmg = 200.0
+    cfg_st.init_utilities.vs_burst_poison_dmg = 0.0
+    cfg_st.init_utilities.has_archon = true
+    let st_z = TimelineState.new(cfg_st.clone())
+    let hit_z = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    step_attack_triggered_effects(mut st_z, cfg_st, hit_z, 100.0, 100.0, 100.0, 0.0, 1i32, 1.0, 1.0, TriggerStepFlags { is_ambush: false, archon_on: false })
+    assert st_z.util.vs_burst_poison_pending_n == 0i32
+    assert st_z.util.vs_burst_poison_pending_dps == 0.0
+    assert st_z.util.glory_archon == 0.0
+}
+
+priv fn hit_r16_sa_ailment(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_STRIKE | HIT_FLAG_IS_PRIMARY
+        | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_IGNITE | HIT_FLAG_CAN_POISON
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_IGNITE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.pre_phys = 100.0
+    h.pre_fire = 100.0
+    h.post_phys = 100.0
+    h.post_fire = 100.0
+    h.poison_chance = 1.0
+    h.poison_dur_base = 4.0
+    h.poison_max_stacks = 1i32
+    h
+}
+
+test "R16-05 Shadow Assault Shade Dash scales ailment hit magnitudes separately by sa_rat" {
+    let cfg_1x = make_base_cfg(.Boss, 2.0)
+    cfg_1x.sa_enabled = true
+    cfg_1x.sa_dw_w = 1.0
+    cfg_1x.sa_rat = 1.0
+    cfg_1x.sa_shade_limit = 1i32
+    cfg_1x.sa_shade_dur_s = 6.0
+    let rep_1x = simulate_timeline(cfg_1x, hit_r16_sa_ailment)
+
+    let cfg_3x = cfg_1x.clone()
+    cfg_3x.sa_rat = 3.0
+    let rep_3x = simulate_timeline(cfg_3x, hit_r16_sa_ailment)
+
+    // Final strike spawns Shade Dash at 3.0x hit ratio -> strictly stronger Poison & Ignite than 1.0x!
+    assert rep_3x.poison_dps > rep_1x.poison_dps * 1.5
+    assert rep_3x.ignite_dps > rep_1x.ignite_dps * 1.5
+}
+
+test "R16-06 Dread Banner exact interval uptime across utility casts and partial-step expiry" {
+    // 1. Direct interval helper clips cleanly at expiry boundary.
+    let cfg_u = make_base_cfg(.Boss, 10.0)
+    let st_u = TimelineState.new(cfg_u)
+    st_u.util.drb_until = 2.3
+    st_u.util.db_until = 2.7
+    st_u.util.wb_until = 1.5
+    add_banner_uptime(mut st_u, 2.0, 3.0)
+    assert std.f64.abs(st_u.drb_active_s - 0.3) < 1e-9
+    assert std.f64.abs(st_u.defiance_banner_active_s - 0.7) < 1e-9
+    assert st_u.wb_active_s == 0.0
+
+    // 2. Full sim with Dread Banner active across a utility cast (Shroud 0.5s) AND expiring mid-step.
+    let cfg_drb = make_base_cfg(.Boss, 10.0)
+    cfg_drb.monster_power = 0.0
+    cfg_drb.init_utilities.enabled = true
+    cfg_drb.init_utilities.has_drb = true
+    cfg_drb.init_utilities.drb_glory_req = 50.0
+    cfg_drb.init_utilities.drb_dur_s = 3.7
+    cfg_drb.init_utilities.glory_drb = 50.0
+    cfg_drb.init_utilities.has_shroud = true
+    cfg_drb.init_utilities.shroud_atk_time_s = 0.5
+    cfg_drb.init_utilities.shroud_cd_s = 2.0
+    let rep_drb = simulate_timeline(cfg_drb, hit_boss_basic)
+    assert (rep_drb.activated_mask & ACT_DREAD_BANNER) != 0u64
+    // Cast at t=0.5..1.0 -> active strictly on [1.0, 4.7] => exact 3.7 / 10.0 = 0.37 uptime!
+    assert std.f64.abs(rep_drb.drb_uptime - 0.37) < 1e-9
+}
+
+priv fn hit_r16_frozen_probe(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_FREEZE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.post_cold = 5000.0
+    // After the first cold hit freezes the enemy at t=0.0, t=0.5 MUST see is_enemy_frozen == true!
+    if t >= 0.5 && t <= 1.0 {
+        assert is_enemy_frozen(st, t)
+    }
+    h
+}
+
+priv fn make_r16_bl_cfg() -> TimelineConfig {
+    let c = make_base_cfg(.Clear, 5.0)
+    c.pack_hp = 500.0
+    c.monster_base_life = 500.0
+    c.has_life_drain = true
+    c.session_cfg.life_cfg.start_pool = 500.0
+    c.session_cfg.life_cfg.pool_max = 1000.0
+    c.session_cfg.self_life_cfg.start_pool = 500.0
+    c.session_cfg.self_life_cfg.pool_max = 1000.0
+    c.session_cfg.has_life_drain = 1i32
+    c
+}
+
+test "R16-07 Conviction Blood Loss kill leech vs DoT death and is_enemy_frozen helper" {
+    let mr: f64 = 1.0 - sebbuild.combat_sim.monster_leech_resistance(82i32)
+
+    // 1. BotA (25%) + Conviction (10%) = 35% of accumulated Blood Loss (100) on killing hit.
+    let cfg_sum = make_r16_bl_cfg()
+    cfg_sum.init_utilities.has_blood_of_arena = true
+    cfg_sum.init_utilities.bota_leech_pct = 25.0
+    cfg_sum.init_utilities.extra_blood_loss_kill_leech_pct = 10.0
+    let st_sum = TimelineState.new(cfg_sum.clone())
+    st_sum.mob_bl = 100.0
+    let s_sum = sebbuild.combat_sim.CombatSession.new(cfg_sum.session_cfg)
+    step_herald_effects_session(mut st_sum, cfg_sum.clone(), mut s_sum, 600.0, 600.0, 0.0, 0.5, 1i32, 0.0, HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+        phys_hit_dmg: 0.0,
+    })
+    assert st_sum.packs_killed == 1i32
+    s_sum.advance(cfg_sum.dur_s, 0.0, 0.0)
+    let fin_sum = s_sum.finish(cfg_sum.dur_s)
+    assert std.f64.abs(fin_sum.life.total_leech_effective - (35.0 * mr)) < 1e-3
+
+    // 2. Conviction alone (10%) on killing hit without BotA.
+    let cfg_c = make_r16_bl_cfg()
+    cfg_c.init_utilities.extra_blood_loss_kill_leech_pct = 10.0
+    let st_c = TimelineState.new(cfg_c.clone())
+    st_c.mob_bl = 100.0
+    let s_c = sebbuild.combat_sim.CombatSession.new(cfg_c.session_cfg)
+    step_herald_effects_session(mut st_c, cfg_c.clone(), mut s_c, 600.0, 600.0, 0.0, 0.5, 1i32, 0.0, HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+        phys_hit_dmg: 0.0,
+    })
+    assert st_c.packs_killed == 1i32
+    s_c.advance(cfg_c.dur_s, 0.0, 0.0)
+    let fin_c = s_c.finish(cfg_c.dur_s)
+    assert std.f64.abs(fin_c.life.total_leech_effective - (10.0 * mr)) < 1e-3
+
+    // 3. Pure DoT death (single_target_dmg = 0.0, b_dps = 1200.0) MUST NOT leech Blood Loss.
+    let st_dot = TimelineState.new(cfg_sum.clone())
+    st_dot.mob_bl = 100.0
+    let s_dot = sebbuild.combat_sim.CombatSession.new(cfg_sum.session_cfg)
+    step_herald_effects_session(mut st_dot, cfg_sum.clone(), mut s_dot, 0.0, 0.0, 1200.0, 0.5, 0i32, 0.0, HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: false,
+        no_dot: false,
+        phys_hit_dmg: 0.0,
+    })
+    assert st_dot.packs_killed == 1i32
+    s_dot.advance(cfg_sum.dur_s, 0.0, 0.0)
+    let fin_dot = s_dot.finish(cfg_sum.dur_s)
+    assert fin_dot.life.total_leech_effective == 0.0
+
+    // 4. is_enemy_frozen boundary & live simulation tracking.
+    let cfg_fr = make_base_cfg(.Boss, 2.0)
+    let st_fr = TimelineState.new(cfg_fr.clone())
+    assert !is_enemy_frozen(st_fr, 0.0)
+    st_fr.enemy_frozen_until = 1.5
+    assert is_enemy_frozen(st_fr, 1.0)
+    assert !is_enemy_frozen(st_fr, 1.5)
+    assert !is_enemy_frozen(st_fr, 2.0)
+    let _ = simulate_timeline(cfg_fr, hit_r16_frozen_probe)
 }

@@ -550,6 +550,8 @@ pub struct UtilitySkillState {
     pub skewer_own_life_cost: f64 = 0.0,
     pub skewer_dual_wield: bool = false,
     pub weakness_immune: bool = false,
+    pub skewer_zerphi_glory_req: f64 = 0.0,
+    pub skewer_zerphi_glory: f64 = 0.0,
 
     // Archon of Chayula
     pub has_archon: bool,
@@ -632,6 +634,8 @@ pub struct UtilitySkillState {
     // bota_leech_pct is in percentage points (e.g. 25.0..35.0 = 25%..35%).
     pub has_blood_of_arena: bool = false,
     pub bota_leech_pct: f64 = 0.0,
+    // Weapon Mastery: Conviction (13437) extra Blood Loss leech % on killing hits.
+    pub extra_blood_loss_kill_leech_pct: f64 = 0.0,
 
     pub has_seething_metal: bool,
     pub sm_dmg: f64,
@@ -1332,6 +1336,9 @@ pub struct TimelineState {
     pub sa_cw_exp: [f64; 10] = [-1.0; 10],
     pub sa_cw_acc: f64 = 0.0,
     pub next_boss_reposition_t: f64 = -1.0,
+    // Round-16 runtime state (defaulted for backward compatibility)
+    pub enemy_heavy_stun_until: f64 = -1.0,
+    pub enemy_frozen_until: f64 = -1.0,
 }
 
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {

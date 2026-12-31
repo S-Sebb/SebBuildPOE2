@@ -214,6 +214,7 @@ priv fn advance_idle_step(
         st.self_curse_active_s = st.self_curse_active_s + (sc_end - t)
     }
     let idle_q_pre = session.query(t)
+    st.enemy_frozen_until = idle_q_pre.ail.freeze_until_t
     let idle_prev_bl_dps: f64 = if idle_q_pre.ail.has_bleed_events != 0i32 {
         idle_q_pre.ail.bleed_dps
     } else {
@@ -229,6 +230,7 @@ priv fn advance_idle_step(
     }
     let idle_dot_taken: f64 = idle_dot_taken_base * idle_weak_m
     let idle_b_dps: f64 = 0.0
+    let idle_non_ail_dmg: f64 = 0.0
     if !no_dot {
         let idle_ow_b: f64 = if has_u32(fl, HIT_FLAG_OPEN_WOUND) && idle_prev_bl_dps > 0.0 { 0.15 } else { 0.0 }
         let idle_bl_t: f64 = std.f64.max(0.0, idle_dot_taken + idle_ow_b + std.f64.max(0.0, idle_wither_dot - 1.0))
@@ -239,18 +241,29 @@ priv fn advance_idle_step(
         st.total_bleed_dmg = st.total_bleed_dmg + idle_b_dps * idle_dt
         if st.util.wc_blood_ground_dps > 0.0 && t < st.util.wc_blood_ground_until {
             let bg_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, st.util.wc_blood_ground_until) - t)
-            st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + st.util.wc_blood_ground_dps * idle_wither_dot * bg_dt
+            idle_non_ail_dmg = st.util.wc_blood_ground_dps * idle_wither_dot * bg_dt
+            st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + idle_non_ail_dmg
         }
     }
+    let idle_ss_dmg: f64 = 0.0
     if st.util.wc_sandstorm_hit_dmg > 0.0 && t < st.util.wc_sandstorm_until {
         let ss_lim: f64 = std.f64.min(t_next, st.util.wc_sandstorm_until) + 1e-9
         while st.util.wc_sandstorm_next_tick_t <= ss_lim {
+            idle_ss_dmg = idle_ss_dmg + st.util.wc_sandstorm_hit_dmg
             st.total_direct_dmg = st.total_direct_dmg + st.util.wc_sandstorm_hit_dmg
             st.util.wc_sandstorm_next_tick_t = st.util.wc_sandstorm_next_tick_t + 0.15
         }
         if t_next >= st.util.wc_sandstorm_until - 1e-9 {
             st.util.wc_sandstorm_next_tick_t = 1e9
         }
+    }
+    if st.util.weakness_rem > 0.0 {
+        let idle_is_bleeding: bool = st.mob_bl > 0.0 || idle_prev_bl_dps > 0.0
+        grow_weakness_if_bleeding(mut st, cfg, idle_is_bleeding, idle_dt)
+        let idle_wk_loss: f64 = (idle_b_dps + idle_q_pre.active_ignite_dps + idle_q_pre.active_poison_dps) * idle_dt
+            + idle_non_ail_dmg
+            + idle_ss_dmg
+        deplete_weakness(mut st, idle_wk_loss)
     }
     let idle_losing_rage: bool = false
     if cfg.eternal_rage_per_s > 0.0 {
@@ -283,9 +296,7 @@ priv fn advance_idle_step(
     // Banners gain Glory strictly from Attack Hits (War_Banner.txt:111-129, Defiance_Banner.txt:22-29);
     // NO idle/periodic time-based Glory generation.
     if t < st.util.archon_until { st.archon_active_s = st.archon_active_s + idle_dt }
-    if t < st.util.wb_until { st.wb_active_s = st.wb_active_s + idle_dt }
-    if t < st.util.db_until { st.defiance_banner_active_s = st.defiance_banner_active_s + idle_dt }
-    if t < st.util.drb_until { st.drb_active_s = st.drb_active_s + idle_dt }
+    add_banner_uptime(mut st, t, t_next)
     if t < st.util.fmark_buff_until { st.fmark_active_s = st.fmark_active_s + idle_dt }
     if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
         st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * idle_dt)
@@ -417,7 +428,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let is_ambush: bool = st.util.ambush_pending
         let hit: HitEvalOutput = hit_fn(ctx, st, t, is_ambush)
         if hit.heavy_stun_proc {
-            notify_heavy_stun(mut st)
+            notify_heavy_stun_at(mut st, t, 3.0)
         }
         let fl: u32 = hit.flags
         let is_attack: bool = has_u32(fl, HIT_FLAG_ATTACK)
@@ -676,8 +687,11 @@ pub fn simulate_timeline_with_ctx<C>(
             h_tot * n_hits.to_f64() * dw_mult * charge_strike_dmg_mult * frac
         }
 
-        // Shadow Assault 3-strike / 4-strike combo + Shade Dash pool
-        // & Crescendo `double_final` (4/3x on non-Shade multi-strike combos)
+        // Shadow Assault 3-strike / 4-strike combo + Shade Dash pool.
+        // Non-SA Crescendo II speed is already folded in `hit_template.blood` (no 4/3 double-count!).
+        let sa_strike_hits_f: f64 = 0.0
+        let sa_dash_hits_f: f64 = 0.0
+        let sa_split_ail: bool = false
         if cfg.sa_enabled && !no_damage {
             let dw_w: f64 = if cfg.sa_dw_w > 0.0 { cfg.sa_dw_w } else { 1.0 }
             let combo_len: i32 = if cfg.sa_double_final { 4i32 } else { 3i32 }
@@ -709,11 +723,12 @@ pub fn simulate_timeline_with_ctx<C>(
                     push_sa_crit_weakness(mut st, t + 8.0, add_cw)
                 }
             }
-            st_dmg = h_tot * (strike_hits + shade_dashes.to_f64() * cfg.sa_rat * dw_w) * frac
-            let sa_nh: i32 = round_pos_half_even(strike_hits + shade_dashes.to_f64() * dw_w)
+            sa_strike_hits_f = strike_hits
+            sa_dash_hits_f = shade_dashes.to_f64() * dw_w
+            sa_split_ail = shade_dashes > 0i32 && cfg.sa_rat != 1.0
+            st_dmg = h_tot * (strike_hits + sa_dash_hits_f * cfg.sa_rat) * frac
+            let sa_nh: i32 = round_pos_half_even(strike_hits + sa_dash_hits_f)
             eff_n_hits = if sa_nh > 1i32 { sa_nh } else { 1i32 }
-        } else if cfg.sa_double_final && !no_damage {
-            st_dmg = st_dmg * (4.0 / 3.0)
         }
 
         // Active Skewer Weakness multiplier (`Keywords.txt:3747-3758`: 20% more damage while open)
@@ -787,13 +802,13 @@ pub fn simulate_timeline_with_ctx<C>(
 
         if weakness_mult != 1.0 && cycle_dmg > 0.0 {
             cycle_dmg = cycle_dmg * weakness_mult
-            st.util.weakness_rem = std.f64.max(0.0, st.util.weakness_rem - cycle_dmg)
-            if st.util.weakness_rem <= 0.0 {
-                st.util.weakness_immune = true
-            }
         }
 
         let prev_total_dmg: f64 = st.total_direct_dmg + st.total_bleed_dmg + st.total_non_ailment_dot_dmg
+        let wk_prev_direct: f64 = st.total_direct_dmg
+        let wk_prev_herald: f64 = st.total_herald_dmg
+        let wk_prev_bleed: f64 = st.total_bleed_dmg
+        let wk_prev_non_ail: f64 = st.total_non_ailment_dot_dmg
         st.total_direct_dmg = st.total_direct_dmg + cycle_dmg
 
         // Record elemental skill usage for Rising Tempest
@@ -827,9 +842,17 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Ailment + Ignite + Poison step via CombatSession
+        // When Shadow Assault triggers Shade Dashes with `sa_rat != 1.0`, split ordinary strikes
+        // and Shade Dashes into separate ailment hit groups so ailments reflect Shade Dash magnitude.
         let echo_div: f64 = std.f64.max(1.0, hit.echo_div)
-        let n_ail_r: i32 = round_pos_half_even(eff_n_hits.to_f64() * echo_div)
+        let n_ail_r: i32 = round_pos_half_even((if sa_split_ail { sa_strike_hits_f } else { eff_n_hits.to_f64() }) * echo_div)
         let n_ail_hits: i32 = if n_ail_r > 1i32 { n_ail_r } else { 1i32 }
+        let n_sa_dash_r: i32 = if sa_split_ail && cfg.sa_rat > 0.0 {
+            round_pos_half_even(sa_dash_hits_f * echo_div)
+        } else {
+            0i32
+        }
+        let n_sa_dash_hits: i32 = if n_sa_dash_r > 0i32 { n_sa_dash_r } else { 0i32 }
         let sh_tot: f64 = h_tot / echo_div
         let sh_pch: f64 = h_pch / echo_div
         let toc_e: u8 = cfg.threads_of_chaos_ele
@@ -1044,6 +1067,46 @@ pub fn simulate_timeline_with_ctx<C>(
             life_leech_pct: hit.eff_ll_pct,
         }
         let q_post = session.step_full(ail_in, sus_in)
+        // Separate Shade Dash ailment hit group scaled by `cfg.sa_rat` (pre-mit and post-mit).
+        if n_sa_dash_hits > 0i32 {
+            let sr: f64 = cfg.sa_rat
+            let sd_n_f: f64 = n_sa_dash_hits.to_f64()
+            let sd_ail_in = sebbuild.combat_sim.CombatAilStepInC {
+                t,
+                do_ail_hit,
+                n_ail_hits: n_sa_dash_hits,
+                ail_flags: hit.ail_flags | sebbuild.combat_sim.FLAG_HAS_IGN_DUR_OV,
+                ail_source_skill_id: hit.ail_source_skill_id,
+                ail_total_dmg: sh_tot * sr * sd_n_f,
+                ail_cold_dmg: ail_c * sr * sd_n_f,
+                ail_fire_dmg: ail_f * sr * sd_n_f,
+                ail_light_dmg: if can_shock { ail_l * sr * sd_n_f } else { 0.0 },
+                ail_phys_pre_mit_dmg: h_pre_p * sr * hit.crit_mult * hit.hit_chance * sd_n_f,
+                ail_p_hit_crit: hit.crit_chance,
+                ail_ign_dur_ov: 5.0 / std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0),
+                ail_fbm_scale: hit.more_freeze_buildup * am_immob_m,
+                ail_shm_scale: hit.shock_chance_mult,
+                do_ignite: do_ign,
+                do_poison: do_poi,
+                ign_dur,
+                ign_coeff: ign_coeff * sr,
+                poison_n_hits: n_sa_dash_hits,
+                poison_max_stacks: if hit.poison_max_stacks > 0i32 { hit.poison_max_stacks } else { 1i32 },
+                poison_dur: poi_dur,
+                poison_dps_1: poi_dps_1 * sr,
+            }
+            q_post = session.step_ail(sd_ail_in)
+        }
+        st.enemy_frozen_until = q_post.ail.freeze_until_t
+
+        // Credit primary skill's actual Life spent (including Blood Magic converted costs) to Skewer's Zerphi pool.
+        let primary_actual_life: f64 = if cfg.blood_magic { life_spent + mana_spent } else { life_spent }
+        if primary_actual_life > 0.0 && st.util.skewer_zerphi_glory_req > 0.0 {
+            st.util.skewer_zerphi_glory = std.f64.min(
+                st.util.skewer_zerphi_glory_req,
+                st.util.skewer_zerphi_glory + 0.05 * primary_actual_life,
+            )
+        }
 
         // Flush guaranteed Viper Strike Virulent Burst Poison (200% more magnitude) through CombatSession.
         let vb_poison_inflicted: bool = false
@@ -1130,9 +1193,10 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Electrocution (PoE2 1.0: 5.0s duration, at most 1 proc per hit, no buildup while active)
+        let eff_ail_hits_total: f64 = n_ail_hits.to_f64() + n_sa_dash_hits.to_f64() * cfg.sa_rat
         let elec_proc: bool = false
         if hit.can_electrocute && ail_l > 0.0 && cfg.monster_poise > 0.0 && t >= st.electrocute_until - 1e-9 {
-            st.electrocute_acc = st.electrocute_acc + ail_l * n_ail_hits.to_f64() * am_immob_m
+            st.electrocute_acc = st.electrocute_acc + ail_l * eff_ail_hits_total * am_immob_m
             if st.electrocute_acc >= cfg.monster_poise - 1e-9 {
                 st.electrocute_acc = 0.0
                 st.electrocute_until = t + 5.0
@@ -1144,7 +1208,7 @@ pub fn simulate_timeline_with_ctx<C>(
         if !pin_proc && (hit.can_pin || has_u32(fl, HIT_FLAG_CAN_PIN)) && cfg.monster_poise > 0.0 && t >= st.pin_until - 1e-9 {
             let p_gain: f64 = if hit.pin_buildup > 0.0 { hit.pin_buildup } else { h_pp }
             if p_gain > 0.0 {
-                st.pin_acc = st.pin_acc + p_gain * n_ail_hits.to_f64() * am_immob_m
+                st.pin_acc = st.pin_acc + p_gain * eff_ail_hits_total * am_immob_m
                 if st.pin_acc >= cfg.monster_poise - 1e-9 {
                     st.pin_acc = 0.0
                     st.pin_until = t + 4.0
@@ -1425,11 +1489,24 @@ pub fn simulate_timeline_with_ctx<C>(
             st.last_glory_t = t
         }
 
+        // Skewer Weakness: Bleed 2%/s growth (`Keywords.txt:3747-3758`) and depletion by ALL enemy Life loss
+        // (direct hit + Herald + Bleed + non-ailment DoT + Ignite + Poison).
+        // Never re-sets `weakness_immune` when depleted!
+        if st.util.weakness_rem > 0.0 {
+            let is_bleeding_step: bool = st.mob_bl > 0.0 || prev_bl_dps > 0.0 || cur_bl_dps > 0.0
+            grow_weakness_if_bleeding(mut st, cfg, is_bleeding_step, dt)
+            let wk_loss: f64 = std.f64.max(0.0, st.total_direct_dmg - wk_prev_direct)
+                + std.f64.max(0.0, st.total_herald_dmg - wk_prev_herald)
+                + std.f64.max(0.0, st.total_bleed_dmg - wk_prev_bleed)
+                + std.f64.max(0.0, st.total_non_ailment_dot_dmg - wk_prev_non_ail)
+                + active_ign_dps_pre * dt
+                + active_poi_dps_pre * dt
+            deplete_weakness(mut st, wk_loss)
+        }
+
         // Uptimes & CI ES regen
         if archon_on { st.archon_active_s = st.archon_active_s + dt }
-        if banner_on { st.wb_active_s = st.wb_active_s + dt }
-        if t < st.util.db_until { st.defiance_banner_active_s = st.defiance_banner_active_s + dt }
-        if t < st.util.drb_until { st.drb_active_s = st.drb_active_s + dt }
+        add_banner_uptime(mut st, t, t_next)
         if fmark_on { st.fmark_active_s = st.fmark_active_s + dt }
         if st.frenzy >= 1i32 { st.frenzy_uptime_s = st.frenzy_uptime_s + dt }
         st.breach_area = st.breach_area + st.step_eff_purple * dt

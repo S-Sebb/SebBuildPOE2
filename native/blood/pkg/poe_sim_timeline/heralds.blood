@@ -361,11 +361,30 @@ pub fn step_herald_effects_session(
     }
     st.packs_killed = st.packs_killed + 1i32
 
-    // Blood of the Arena killing-blow life leech (Blood_of_the_Arena.txt:48):
-    // leech percentage of accumulated Blood Loss through the life-leech path.
-    if !cfg.chaos_inoculation && st.util.has_blood_of_arena && st.util.bota_leech_pct > 0.0 && st.mob_bl > 0.0 {
-        let bota_lp: f64 = std.f64.clamp(st.util.bota_leech_pct / 100.0, 0.0, 1.0)
-        session.ledger_hit(2i32, t, st.mob_bl, st.mob_bl, 0.0, true, bota_lp)
+    // Killing-blow gates shared across Blood Loss leech, HoC, HoI, HoT reload, and HoA.
+    // Pure DoT deaths and HoT bolt kills are excluded from `is_hit_kill` / `attack_hit_kill`.
+    let hp_after_dot: f64 = std.f64.max(0.0, hp_before - dot_dmg_dt)
+    let is_hit_kill: bool = single_target_dmg > 0.0
+        && hp_after_dot > 0.0
+        && hp_after_atk_dot <= 0.0
+    let attack_hit_kill: bool = can_trigger_hoa && is_hit_kill
+
+    // Blood of the Arena (Blood_of_the_Arena.txt:48) + Weapon Mastery: Conviction (13437)
+    // killing-blow life leech (distinguished from pure DoT deaths).
+    let bota_pct: f64 = if st.util.has_blood_of_arena && st.util.bota_leech_pct > 0.0 {
+        st.util.bota_leech_pct
+    } else {
+        0.0
+    }
+    let conv_pct: f64 = if st.util.extra_blood_loss_kill_leech_pct > 0.0 {
+        st.util.extra_blood_loss_kill_leech_pct
+    } else {
+        0.0
+    }
+    let tot_bl_leech_pct: f64 = bota_pct + conv_pct
+    if !cfg.chaos_inoculation && is_hit_kill && tot_bl_leech_pct > 0.0 && st.mob_bl > 0.0 {
+        let bl_lp: f64 = std.f64.clamp(tot_bl_leech_pct / 100.0, 0.0, 1.0)
+        session.ledger_hit(2i32, t, st.mob_bl, st.mob_bl, 0.0, true, bl_lp)
     }
 
     // On-kill recovery / drain
@@ -455,12 +474,6 @@ pub fn step_herald_effects_session(
     }
 
     // Non-Herald Attack Hit killing blow gate shared by HoC, HoI, HoT reload, and HoA.
-    // Kills caused solely by DoTs or HoT bolts are excluded from attack_hit_kill.
-    let hp_after_dot: f64 = std.f64.max(0.0, hp_before - dot_dmg_dt)
-    let attack_hit_kill: bool = can_trigger_hoa
-        && single_target_dmg > 0.0
-        && hp_after_dot > 0.0
-        && hp_after_atk_dot <= 0.0
 
     // Herald of Chayula proliferation explosion (Herald_of_Chayula.txt:32-62).
     if attack_hit_kill && hc.has_hoc && st.mob_decay > 0.0 {
@@ -634,6 +647,9 @@ pub fn step_herald_effects_session(
     st.sa_cw_len = 0i32
     st.sa_cw_acc = 0.0
     st.util.weakness_immune = false
+    st.util.weakness_rem = 0.0
+    st.enemy_heavy_stun_until = -1.0
+    st.enemy_frozen_until = -1.0
     st.util.smark_target_until = -1.0
     st.util.smark_crit_acc = 0.0
     st.util.smark_uses_left = 0i32
