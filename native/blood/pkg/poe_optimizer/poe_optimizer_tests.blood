@@ -568,6 +568,222 @@ test "round-5 build_skill_opt_ctx and build_spirit_opt_ctx honor Unset Ring and 
     }
 }
 
+test "W13-04: per-WS weapon profile, skill revalidation, dead flags, and asc_choices preservation" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[8u64]
+
+        // 1H Sword + Shield must NOT be treated as dual-wield.
+        let one_h = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Rare, name: "1H Sword", base_name: "Broadsword", ilvl: 80i32,
+        }
+        let shield = sebbuild.poe_types.LiteralItem {
+            slot: .Offhand1, rarity: .Rare, name: "Tower Shield", base_name: "Tower Shield", ilvl: 80i32,
+        }
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late", char_lv: 90i32,
+            class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [10i32, 20i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [30726i32], disconnected_nodes: [],
+            travel_attrs: [(10i32, .Str), (99999i32, .Dex)],
+            items: [one_h, shield],
+            skills: [
+                sebbuild.poe_types.EquippedSkill {
+                    name: "Worldcutter", role: "primary_boss", gem_lv: 20i32, quality: 20i32,
+                    enabled: true, weapon_sets_mask: 3u8, supports: [],
+                },
+            ],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Worldcutter", primary_clear_skill: "Worldcutter",
+            asc_choices: [(30726i32, 49529i32)],
+        }
+
+        let (ws1_cls, ws1_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(world.catalog, st.items.view_of(), 1u8)
+        assert !ws1_dw
+        assert !ws1_cls.is_empty()
+
+        let df = build_dead_arch_flags_for_state(world, spec, st)
+        assert !df.has_dual_wield
+        assert df.has_one_handed
+        assert !df.has_two_handed
+        assert df.has_sword
+
+        let (rv_st, rv_chg) = revalidate_skills_for_equipped_weapons(world, spec, stage, st)
+        assert rv_chg
+        assert rv_st.primary_boss_skill != "Worldcutter"
+        assert rv_st.asc_choices.len() == 1u64
+        assert rv_st.asc_choices[0u64] == (30726i32, 49529i32)
+
+        // reconcile_travel_attrs drops unallocated node 99999 while keeping allocated 10.
+        let (rec_st, rec_chg) = reconcile_travel_attrs(st)
+        assert rec_chg
+        assert rec_st.travel_attrs.len() == 1u64
+        assert rec_st.travel_attrs[0u64].0 == 10i32
+
+        // restore_asc_choices preserves asc_choices when a sub-package drops them on same asc_nodes.
+        let dropped = clone_build_state(st)
+        dropped.asc_choices = []
+        let restored = restore_asc_choices(st, dropped)
+        assert restored.asc_choices.len() == 1u64
+        assert restored.asc_choices[0u64] == (30726i32, 49529i32)
+    }
+}
+
+test "W13-04: flux resistance suffix pool isolates strictly to destination base mod table" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let late = spec.stages[8u64]
+
+        // Default cross-slot pool must remain empty (no Body/Ring mixing).
+        let empty_pool = build_flux_res_suffix_pool(world.items, late)
+        assert empty_pool.is_empty()
+
+        let .Some(ring_id) = world.items.find_base("Gold Ring") else { assert false; return }
+        let ring_def = world.items.bases[ring_id.to_u64()]
+        let ring_pool = build_flux_res_suffix_pool_for_base(world.items, late, ring_def, true)
+        assert !ring_pool.is_empty()
+        for c in ring_pool.view_of() {
+            assert c.table == "Rings"
+            assert sebbuild.poe_items.validate_mod_table_for_base(c.table, ring_def)
+        }
+
+        let .Some(body_id) = world.items.find_base("Vile Robe") else { assert false; return }
+        let body_def = world.items.bases[body_id.to_u64()]
+        let body_pool = build_flux_res_suffix_pool_for_base(world.items, late, body_def, true)
+        assert !body_pool.is_empty()
+        for c in body_pool.view_of() {
+            assert c.table != "Rings"
+            assert sebbuild.poe_items.validate_mod_table_for_base(c.table, body_def)
+        }
+    }
+}
+
+priv fn make_test_stage_result(snum: i32, sname: str, obj: f64) -> sebbuild.poe_types.UnifiedStageResult {
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "chayula_dagger", stage_num: snum, stage_name: sname.clone(), char_lv: 70i32,
+        class_name: "Monk", ascendancy: "Monk3",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+        asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: [], jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+    }
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: obj, clear_dps: obj, exp_clear_dps: obj, objective: obj,
+        effective_pool: 1000.0, sim_ehp_ws1: 1000.0, sim_ehp_ws2: 1000.0, sim_ehp_min: 1000.0,
+        move_speed_pct: 20.0, item_rarity_pct: 0.0,
+        spirit_total: 100.0, spirit_reserved: 0.0, total_cost_div: 1.0,
+        fun_score: 0.0, fun_criteria_met: 0i32, boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sebbuild.poe_types.TimelineReport {
+            dps: obj, avg_hit: 10.0, hits_per_s: 1.0, total_damage: obj, duration_s: 1.0,
+            oom_events: 0i32, min_mana_pct: 100.0, min_life_pct: 100.0,
+            freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+        },
+        clear_timeline: sebbuild.poe_types.TimelineReport {
+            dps: obj, avg_hit: 10.0, hits_per_s: 1.0, total_damage: obj, duration_s: 1.0,
+            oom_events: 0i32, min_mana_pct: 100.0, min_life_pct: 100.0,
+            freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+        },
+        exp_timeline: sebbuild.poe_types.TimelineReport {
+            dps: obj, avg_hit: 10.0, hits_per_s: 1.0, total_damage: obj, duration_s: 1.0,
+            oom_events: 0i32, min_mana_pct: 100.0, min_life_pct: 100.0,
+            freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+        },
+        def_ws1: sebbuild.poe_types.DefenseSummary {
+            phys_max_hit: 1000.0, fire_max_hit: 1000.0, cold_max_hit: 1000.0, light_max_hit: 1000.0,
+            ele_max_hit: 1000.0, chaos_max_hit: 1000.0, phys_ehp: 1000.0, ele_ehp: 1000.0,
+            chaos_ehp: 1000.0, total_ehp: 1000.0, effective_pool: 1000.0,
+            net_fire_res_pct: 75.0, net_cold_res_pct: 75.0, net_light_res_pct: 75.0, net_chaos_res_pct: 60.0,
+        },
+        def_ws2: sebbuild.poe_types.DefenseSummary {
+            phys_max_hit: 1000.0, fire_max_hit: 1000.0, cold_max_hit: 1000.0, light_max_hit: 1000.0,
+            ele_max_hit: 1000.0, chaos_max_hit: 1000.0, phys_ehp: 1000.0, ele_ehp: 1000.0,
+            chaos_ehp: 1000.0, total_ehp: 1000.0, effective_pool: 1000.0,
+            net_fire_res_pct: 75.0, net_cold_res_pct: 75.0, net_light_res_pct: 75.0, net_chaos_res_pct: 60.0,
+        },
+    }
+    sebbuild.poe_types.UnifiedStageResult {
+        stage_num: snum, stage_name: sname.clone(), tier: .Early, state: st, sim: sim,
+        elapsed_s: 0.1, respec_from_prev: 0i32, passive_audit_complete: false,
+        checked_passive_1for1: 42i32, checked_support_1swap: 17i32, checked_support_2swap: 9i32,
+        checked_discrete: 5i32, discrete_audit_complete: true, support_2swap_audit_complete: false,
+        selected_armour_archetype: "ev_es", ws_point_cap: 24i32, pob_ehp_status: "",
+    }
+}
+
+test "W13-04: nonconsecutive predecessor lookup, keyed PoB2 EHP persistence, chaos/fun gate, and deadline" {
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+
+    // Nonconsecutive predecessor lookup: prev=stage 1, target=stage 7 -> must pick warm stage 6, NOT stage 1!
+    let s1 = make_test_stage_result(1i32, "Act 1", 10.0)
+    let s6 = make_test_stage_result(6i32, "Act 6", 60.0)
+    let picked = resolve_predecessor_stage(.Some(s1.clone()), [s6.clone()], 7i32, true)
+    assert (match picked { .Some(p) => p.stage_num == 6i32, .None => false })
+    let no_warm = resolve_predecessor_stage(.Some(s1.clone()), [], 7i32, false)
+    assert no_warm is .None
+    let consec = resolve_predecessor_stage(.Some(s6.clone()), [], 7i32, false)
+    assert (match consec { .Some(p) => p.stage_num == 6i32, .None => false })
+
+    // Keyed PoB2 EHP persistence: match by stage_num even when ExportSummary order is reversed / sparse.
+    let s7 = make_test_stage_result(7i32, "Early", 70.0)
+    let s9 = make_test_stage_result(9i32, "Late", 90.0)
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2", build_id: "chayula_dagger", display_name: "CD",
+        class_name: "Monk", tree_root: 0i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [s7, s9],
+    }
+    let es = sebbuild.poe_export.ExportSummary {
+        output_dir: "", build_files: [], pob_xml_path: "", pob_code_path: "", pob_link: "",
+        pob_ehp_passed: true,
+        pob_ehp_ws1: [9111.0, 7111.0],
+        pob_ehp_ws2: [9222.0, 7222.0],
+        stage_nums: [9i32, 7i32],
+        pob_ehp_status: "verified",
+    }
+    let upd = apply_export_pob_ehp_by_stage_num(mut res, es, false)
+    assert upd
+    assert res.stages[0u64].stage_num == 7i32
+    assert res.stages[0u64].pob_ehp_ws1 == 7111.0
+    assert res.stages[0u64].pob_ehp_ws2 == 7222.0
+    assert res.stages[0u64].pob_ehp_status == "verified"
+    assert res.stages[1u64].stage_num == 9i32
+    assert res.stages[1u64].pob_ehp_ws1 == 9111.0
+    assert res.stages[1u64].pob_ehp_ws2 == 9222.0
+    assert res.stages[1u64].pob_ehp_status == "verified"
+
+    // Optimality counts preserved verbatim on stage result.
+    assert res.stages[0u64].checked_passive_1for1 == 42i32
+    assert res.stages[0u64].checked_support_1swap == 17i32
+    assert res.stages[0u64].checked_support_2swap == 9i32
+    assert res.stages[0u64].checked_discrete == 5i32
+    assert res.stages[0u64].discrete_audit_complete
+    assert !res.stages[0u64].support_2swap_audit_complete
+    assert res.stages[0u64].selected_armour_archetype == "ev_es"
+    assert res.stages[0u64].ws_point_cap == 24i32
+
+    // Chaos Res floor protection in is_strictly_better_for_stage.
+    let late_spec = spec.stages[8u64]
+    let hi_ch = make_test_stage_result(9i32, "Late", 100.0)
+    hi_ch.sim.def_ws1.net_chaos_res_pct = 55.0
+    hi_ch.sim.def_ws2.net_chaos_res_pct = 55.0
+    let lo_ch = make_test_stage_result(9i32, "Late", 9999.0)
+    lo_ch.sim.def_ws1.net_chaos_res_pct = 10.0
+    lo_ch.sim.def_ws2.net_chaos_res_pct = 10.0
+    assert is_strictly_better_for_stage(hi_ch.state, hi_ch.sim, lo_ch.state, lo_ch.sim, late_spec, 1e-7)
+    assert !is_strictly_better_for_stage(lo_ch.state, lo_ch.sim, hi_ch.state, hi_ch.sim, late_spec, 1e-7)
+
+    // stage_deadline_ms honors stage_budget_floor_s in full mode and stays bounded in fast mode.
+    let chase_spec = spec.stages[9u64]
+    assert stage_deadline_ms(chase_spec, sebbuild.poe_types.OptimizerConfig.full(4i32)) >= (chase_spec.stage_budget_floor_s * 1000.0).to_u64()
+    assert stage_deadline_ms(chase_spec, sebbuild.poe_types.OptimizerConfig.fast()) <= 5000u64
+}
+
 test "full 10-stage fast optimize_build chayula_dagger" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemProcess, std.sys.Clock.Live, std.tasks.PoolTasks } {
         verify_full_10_stage_fast("chayula_dagger")?

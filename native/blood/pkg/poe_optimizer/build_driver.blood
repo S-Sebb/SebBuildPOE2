@@ -114,25 +114,144 @@ priv fn can_upload_before_link(
     true
 }
 
+priv fn resolve_predecessor_stage(
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    warm_stages: [sebbuild.poe_types.UnifiedStageResult],
+    stage_num: i32,
+    seed_from_results: bool,
+) -> Option<sebbuild.poe_types.UnifiedStageResult> {
+    match prev_opt {
+        .Some(pr) => {
+            if pr.stage_num == stage_num - 1i32 {
+                return .Some(pr.clone())
+            }
+        },
+        .None => (),
+    }
+    if seed_from_results && stage_num > 1i32 {
+        find_warm_stage(warm_stages, stage_num - 1i32)
+    } else {
+        .None
+    }
+}
+
+priv fn apply_export_pob_ehp_by_stage_num(
+    mut results: sebbuild.poe_types.UnifiedBuildResults,
+    es: sebbuild.poe_export.ExportSummary,
+    skip_pob_ehp: bool,
+) -> bool {
+    let updated = false
+    for i in 0u64..results.stages.len() {
+        let snum = results.stages[i].stage_num
+        if skip_pob_ehp {
+            if results.stages[i].pob_ehp_status.is_empty() {
+                results.stages[i].pob_ehp_status = "skipped"
+                updated = true
+            }
+            continue
+        }
+        if !es.pob_ehp_status.is_empty() && results.stages[i].pob_ehp_status != es.pob_ehp_status {
+            results.stages[i].pob_ehp_status = es.pob_ehp_status.clone()
+            updated = true
+        }
+        for j in 0u64..es.stage_nums.len() {
+            if es.stage_nums[j] == snum {
+                if j < es.pob_ehp_ws1.len() {
+                    results.stages[i].pob_ehp_ws1 = es.pob_ehp_ws1[j]
+                    updated = true
+                }
+                if j < es.pob_ehp_ws2.len() {
+                    results.stages[i].pob_ehp_ws2 = es.pob_ehp_ws2[j]
+                    updated = true
+                }
+                break
+            }
+        }
+    }
+    updated
+}
+
 priv fn write_results_json_atomic(
     json_path: str,
     results: sebbuild.poe_types.UnifiedBuildResults,
     spec: sebbuild.poe_types.BuildSpec,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
-    let json_tmp = "${json_path}.tmp"
     let json_text = sebbuild.poe_opt_io.serialize_results_json_with_spec(results, spec)
-    let _ = try {
-        std.sys.Fs.remove(json_tmp)?
-        true
+    let raw = std.bytes.of_str(json_text)
+    let flavor = std.path.host_flavor()
+    let fname = try {
+        std.path.file_name_in(flavor, json_path)?
     } catch {
-        std.sys.IoError { .. } => false,
+        std.NotFound { .. } => "results.json",
+    }
+    let parent_opt = std.path.parent_view_in(flavor, json_path)
+    let (pid, seed0) = std.sys.Fs.temp_seed(fname)
+
+    let chosen_tmp = ""
+    let created = for attempt in 0u64..16u64 {
+        let tok = seed0 + attempt
+        let tmp_name = ".${fname}.${pid}.${tok}.tmp"
+        let tmp_path = match parent_opt {
+            .Some(pv) => {
+                let pd = pv.to_owned()
+                if pd.is_empty() { tmp_name } else { std.path.join_in(flavor, pd, tmp_name) }
+            },
+            .None => tmp_name,
+        }
+        let open_res: std.Result<std.os.Fd, str> = try {
+            let fd = std.sys.Fs.open(tmp_path, .CreateNew)?
+            .Ok(fd)
+        } catch {
+            std.sys.IoError { .. } => .Err("open failed"),
+        }
+        match open_res {
+            .Ok(fd) => {
+                let write_res: std.Result<(), str> = try {
+                    std.sys.Fs.write_all(fd, raw.view_of())?
+                    std.sys.Fs.sync(fd, .Ordered)?
+                    .Ok(())
+                } catch {
+                    std.sys.IoError { path, .. } => .Err("write failed for ${tmp_path}: ${path}"),
+                }
+                let close_res: std.Result<(), str> = try {
+                    std.sys.Fs.close(move fd)?
+                    .Ok(())
+                } catch {
+                    std.sys.IoError { path, .. } => .Err("close failed for ${tmp_path}: ${path}"),
+                }
+                match write_res {
+                    .Err(msg) => {
+                        let _ = try { std.sys.Fs.remove(tmp_path)?; true } catch { std.sys.IoError { .. } => false }
+                        return .Err(msg)
+                    },
+                    .Ok(_) => (),
+                }
+                match close_res {
+                    .Err(msg) => {
+                        let _ = try { std.sys.Fs.remove(tmp_path)?; true } catch { std.sys.IoError { .. } => false }
+                        return .Err(msg)
+                    },
+                    .Ok(_) => (),
+                }
+                chosen_tmp = tmp_path
+                break true
+            },
+            .Err(_) => continue,
+        }
+    } else {
+        false
+    }
+    if !created {
+        return .Err("failed to create exclusive temp file for ${json_path}")
     }
     try {
-        std.sys.Fs.write(json_tmp, std.bytes.of_str(json_text))?
-        std.sys.Fs.rename(json_tmp, json_path)?
+        std.sys.Fs.rename(chosen_tmp, json_path)?
         .Ok(())
     } catch {
-        std.sys.IoError { path, .. } => .Err("write failed for ${json_path}: ${path}"),
+        std.sys.IoError { path, .. } => {
+            let _ = try { std.sys.Fs.remove(chosen_tmp)?; true } catch { std.sys.IoError { .. } => false }
+            .Err("rename failed for ${json_path}: ${path}")
+        },
     }
 }
 
@@ -205,13 +324,9 @@ pub fn optimize_build(
 
     for idx in 0u64..selected.len() {
         let st = selected[idx]
-        let seed_prev: Option<sebbuild.poe_types.UnifiedStageResult> = if prev_opt is .Some(_) {
-            prev_opt.clone()
-        } else if opts.seed_from_results && st.stage_num > 1i32 {
-            find_warm_stage(warm_stages.view_of(), st.stage_num - 1i32)
-        } else {
-            Option.None<sebbuild.poe_types.UnifiedStageResult>
-        }
+        let seed_prev = resolve_predecessor_stage(
+            prev_opt, warm_stages.view_of(), st.stage_num, opts.seed_from_results,
+        )
 
         let outcome = optimize_stage_with_meta(world, asc_meta, spec, st, seed_prev, opts)
 
@@ -285,25 +400,11 @@ pub fn optimize_build(
     match exp_res {
         .Ok(es) => {
             pob_ehp_passed = if opts.skip_pob_ehp { true } else { es.pob_ehp_passed }
-            // Persist live PoB2 verified dual-set EHP back into `results.stages[i]`
-            // and re-write the results JSON BEFORE running the 4-pillar audit.
-            if !opts.skip_pob_ehp && (!es.pob_ehp_ws1.is_empty() || !es.pob_ehp_ws2.is_empty()) {
-                let updated = false
-                for i in 0u64..results.stages.len() {
-                    if i < es.pob_ehp_ws1.len() {
-                        results.stages[i].pob_ehp_ws1 = es.pob_ehp_ws1[i]
-                        updated = true
-                    }
-                    if i < es.pob_ehp_ws2.len() {
-                        results.stages[i].pob_ehp_ws2 = es.pob_ehp_ws2[i]
-                        updated = true
-                    }
-                }
-                if updated {
-                    match write_results_json_atomic(json_path, results, spec) {
-                        .Ok(_) => (),
-                        .Err(err_msg) => return .Err(err_msg),
-                    }
+            // Persist live PoB2 verified dual-set EHP keyed by `stage_num` (never positional index).
+            if apply_export_pob_ehp_by_stage_num(mut results, es, opts.skip_pob_ehp) {
+                match write_results_json_atomic(json_path, results, spec) {
+                    .Ok(_) => (),
+                    .Err(err_msg) => return .Err(err_msg),
                 }
             }
             export_summary_opt = .Some(es)
@@ -317,13 +418,19 @@ pub fn optimize_build(
         emit_progress_stderr("[${build_id}] Running 4-pillar audit...")
     }
     let audit_res = sebbuild.poe_audit.load_audit_resources(repo_root)
-    let audit_report = sebbuild.poe_audit.audit_unified_results_with_path(
-        audit_res, spec, results, export_dir, json_path,
+    let pre_audit_opts = sebbuild.poe_audit.AuditOptions {
+        results_json_path: json_path.clone(),
+        stage_filter: 0i32,
+        allow_empty_pob_link: true,
+        allow_unverified_pob_ehp: opts.skip_pob_ehp,
+    }
+    let audit_report = sebbuild.poe_audit.audit_unified_results_with_options(
+        audit_res, spec, results, export_dir, pre_audit_opts,
     )
 
     // Upload to poe.ninja and rewrite pob_links.json + .build links when PoB EHP passed
-    // and the only pre-upload blocking audit findings (if any) are empty `INVALID_POB_LINK`.
-    if can_upload_before_link(audit_report, pob_ehp_passed, opts.no_upload) {
+    // and the pre-upload audit gate (`audit_passed_for_upload`) passes.
+    if !opts.no_upload && pob_ehp_passed && sebbuild.poe_audit.audit_passed_for_upload(audit_report) {
         if show_prog {
             emit_progress_stderr("[${build_id}] Audit passed — uploading build to poe.ninja...")
         }
@@ -349,6 +456,8 @@ pub fn optimize_build(
                         pob_ehp_passed: prev_es.pob_ehp_passed,
                         pob_ehp_ws1: prev_es.pob_ehp_ws1,
                         pob_ehp_ws2: prev_es.pob_ehp_ws2,
+                        stage_nums: prev_es.stage_nums,
+                        pob_ehp_status: prev_es.pob_ehp_status,
                     },
                     .None => ues,
                 }
@@ -357,8 +466,14 @@ pub fn optimize_build(
                 if show_prog {
                     emit_progress_stderr("[${build_id}] Re-running 4-pillar audit after upload...")
                 }
-                audit_report = sebbuild.poe_audit.audit_unified_results_with_path(
-                    audit_res, spec, results, export_dir, json_path,
+                let post_audit_opts = sebbuild.poe_audit.AuditOptions {
+                    results_json_path: json_path.clone(),
+                    stage_filter: 0i32,
+                    allow_empty_pob_link: false,
+                    allow_unverified_pob_ehp: opts.skip_pob_ehp,
+                }
+                audit_report = sebbuild.poe_audit.audit_unified_results_with_options(
+                    audit_res, spec, results, export_dir, post_audit_opts,
                 )
             },
             .Err(err_msg) => {

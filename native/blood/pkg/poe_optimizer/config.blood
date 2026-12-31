@@ -103,6 +103,27 @@ pub fn clone_build_state(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_type
     out.lucid_dreaming_color = st.lucid_dreaming_color.clone()
     out.threads_of_chaos_ele = st.threads_of_chaos_ele.clone()
     out.assume_surrounded = st.assume_surrounded
+    out.asc_choices = st.asc_choices.clone()
+    out
+}
+
+pub fn restore_asc_choices(
+    orig: sebbuild.poe_types.BuildState,
+    next: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_types.BuildState {
+    if !next.asc_choices.is_empty() || orig.asc_choices.is_empty() {
+        return clone_build_state(next)
+    }
+    if next.asc_nodes.len() != orig.asc_nodes.len() {
+        return clone_build_state(next)
+    }
+    for i in 0u64..orig.asc_nodes.len() {
+        if orig.asc_nodes[i] != next.asc_nodes[i] {
+            return clone_build_state(next)
+        }
+    }
+    let out = clone_build_state(next)
+    out.asc_choices = orig.asc_choices.clone()
     out
 }
 
@@ -120,6 +141,73 @@ pub fn timer_elapsed_s(t: std.time.Timer) -> f64 needs { std.sys.Clock } {
 
 pub fn is_finite_pos(x: f64) -> bool {
     std.f64.is_finite(x) && x > 0.0
+}
+
+pub fn min_net_chaos_res_pct(r: sebbuild.poe_types.SimResult) -> f64 {
+    std.f64.min(r.def_ws1.net_chaos_res_pct, r.def_ws2.net_chaos_res_pct)
+}
+
+pub fn state_meets_chaos_res_floor(
+    st: sebbuild.poe_types.BuildState,
+    r: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+) -> bool {
+    if stage.min_chaos_res_pct <= 0.0 || is_ci_active(st) {
+        return true
+    }
+    min_net_chaos_res_pct(r) >= stage.min_chaos_res_pct - 1e-4
+}
+
+pub fn stage_gates_met(
+    st: sebbuild.poe_types.BuildState,
+    r: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+) -> bool {
+    if !r.legal { return false }
+    if stage.min_fun_criteria > 0i32 && r.fun_criteria_met < stage.min_fun_criteria {
+        return false
+    }
+    if !state_meets_chaos_res_floor(st, r, stage) {
+        return false
+    }
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(r.sim_ehp_min) {
+        return false
+    }
+    if stage.min_item_rarity > 0.0 && r.item_rarity_pct < stage.min_item_rarity - 0.5 {
+        return false
+    }
+    true
+}
+
+pub fn stage_budget_ok(
+    econ: sebbuild.poe_economy.EconomyDb,
+    st: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+) -> bool {
+    let (ok, _, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(econ, st, stage)
+    ok
+}
+
+pub fn stage_deadline_ms(
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+) -> u64 {
+    if cfg.is_fast {
+        4000u64
+    } else {
+        let base_s = if cfg.stage_time_budget_s > 0.0 { cfg.stage_time_budget_s } else { 85.0 }
+        let eff_s = if stage.stage_budget_floor_s > base_s { stage.stage_budget_floor_s } else { base_s }
+        (eff_s * 1000.0).to_u64()
+    }
+}
+
+pub fn remaining_stage_s(t0: std.time.Timer, deadline_ms: u64) -> f64 needs { std.sys.Clock } {
+    let el = timer_elapsed_ms(t0)
+    if el >= deadline_ms {
+        0.0
+    } else {
+        (deadline_ms - el).to_f64() / 1000.0
+    }
 }
 
 pub fn is_strictly_better_opt(
@@ -142,6 +230,17 @@ pub fn is_strictly_better_opt(
             return cm > bm
         }
     }
+    let min_ch = stage.min_chaos_res_pct
+    if min_ch > 0.0 {
+        let c_ch = std.f64.min(min_ch, min_net_chaos_res_pct(cand))
+        let b_ch = std.f64.min(min_ch, min_net_chaos_res_pct(best))
+        if c_ch > b_ch + 1e-4 {
+            return true
+        }
+        if b_ch > c_ch + 1e-4 {
+            return false
+        }
+    }
     if !cand.legal && !best.legal {
         let ce = cand.legality_errors.len()
         let be = best.legality_errors.len()
@@ -150,6 +249,101 @@ pub fn is_strictly_better_opt(
         }
     }
     cand.objective > best.objective + tol
+}
+
+pub fn is_strictly_better_for_stage(
+    cand_st: sebbuild.poe_types.BuildState,
+    cand: sebbuild.poe_types.SimResult,
+    best_st: sebbuild.poe_types.BuildState,
+    best: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+    tol: f64,
+) -> bool {
+    if cand.legal && !best.legal {
+        return true
+    }
+    if !cand.legal && best.legal {
+        return false
+    }
+    let min_fun = stage.min_fun_criteria
+    if min_fun > 0i32 {
+        let cm = if cand.fun_criteria_met >= min_fun { min_fun } else { cand.fun_criteria_met }
+        let bm = if best.fun_criteria_met >= min_fun { min_fun } else { best.fun_criteria_met }
+        if cm != bm {
+            return cm > bm
+        }
+    }
+    let min_ch = stage.min_chaos_res_pct
+    if min_ch > 0.0 {
+        let c_raw = if is_ci_active(cand_st) { min_ch } else { min_net_chaos_res_pct(cand) }
+        let b_raw = if is_ci_active(best_st) { min_ch } else { min_net_chaos_res_pct(best) }
+        let c_ch = std.f64.min(min_ch, c_raw)
+        let b_ch = std.f64.min(min_ch, b_raw)
+        if c_ch > b_ch + 1e-4 {
+            return true
+        }
+        if b_ch > c_ch + 1e-4 {
+            return false
+        }
+    }
+    if !cand.legal && !best.legal {
+        let ce = cand.legality_errors.len()
+        let be = best.legality_errors.len()
+        if ce != be {
+            return ce < be
+        }
+    }
+    cand.objective > best.objective + tol
+}
+
+pub fn reconcile_travel_attrs(st: sebbuild.poe_types.BuildState) -> (sebbuild.poe_types.BuildState, bool) {
+    if st.travel_attrs.is_empty() {
+        return (clone_build_state(st), false)
+    }
+    let kept = Vec.with_capacity<(i32, sebbuild.poe_types.TravelAttr)>(st.travel_attrs.len())
+    let pruned = false
+    for pair in st.travel_attrs.view_of() {
+        let nid = pair.0
+        let alloc = is_node_in_slice(st.shared_nodes.view_of(), nid)
+            || is_node_in_slice(st.ws1_nodes.view_of(), nid)
+            || is_node_in_slice(st.ws2_nodes.view_of(), nid)
+            || is_node_in_slice(st.ws3_nodes.view_of(), nid)
+            || is_node_in_slice(st.disconnected_nodes.view_of(), nid)
+        if alloc {
+            kept.push((nid, pair.1))
+        } else {
+            pruned = true
+        }
+    }
+    if pruned {
+        let out = clone_build_state(st)
+        out.travel_attrs = kept
+        (out, true)
+    } else {
+        (clone_build_state(st), false)
+    }
+}
+
+pub fn derive_armour_archetype(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    st: sebbuild.poe_types.BuildState,
+    fallback: str,
+) -> str {
+    for it in st.items.view_of() {
+        if it.slot == .Body {
+            match item_db.find_base(it.base_name) {
+                .Some(bid) => {
+                    let bdef = item_db.bases[bid.to_u64()]
+                    let dtag = sebbuild.poe_items.armour_defence_tag(bdef)
+                    if !dtag.is_empty() {
+                        return dtag
+                    }
+                },
+                .None => (),
+            }
+        }
+    }
+    fallback.clone()
 }
 
 pub fn stage_has_ws3(st: sebbuild.poe_types.BuildState) -> bool {
@@ -198,52 +392,37 @@ pub fn count_asc_respec(prev_asc: [i32], cur_asc: [i32]) -> i32 {
     removed
 }
 
+pub fn total_stage_respec_with_csr(
+    prev_st: sebbuild.poe_types.BuildState,
+    cur_st: sebbuild.poe_types.BuildState,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+) -> i32 {
+    sebbuild.poe_validators.measure_stage_respec_with_csr(prev_st, cur_st, csr).respec_points
+}
+
+pub fn respec_exceeded_with_csr(
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    stage: sebbuild.poe_types.StageSpec,
+    cand_st: sebbuild.poe_types.BuildState,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+) -> bool {
+    match prev_opt {
+        .None => false,
+        .Some(prev) => {
+            match stage.max_respec_from_prev {
+                .None => false,
+                .Some(lim) => total_stage_respec_with_csr(prev.state, cand_st, csr) > lim,
+            }
+        },
+    }
+}
+
 pub fn total_stage_respec_raw(
     prev_st: sebbuild.poe_types.BuildState,
     cur_st: sebbuild.poe_types.BuildState,
 ) -> i32 {
-    let removed = 0i32
-    for p in prev_st.shared_nodes.view_of() {
-        if !is_node_in_slice(cur_st.shared_nodes.view_of(), p)
-            && !is_node_in_slice(cur_st.ws1_nodes.view_of(), p)
-            && !is_node_in_slice(cur_st.ws2_nodes.view_of(), p)
-            && !is_node_in_slice(cur_st.ws3_nodes.view_of(), p)
-        {
-            removed = removed + 1i32
-        }
-    }
-    for p in prev_st.ws1_nodes.view_of() {
-        if !is_node_in_slice(cur_st.shared_nodes.view_of(), p)
-            && !is_node_in_slice(cur_st.ws1_nodes.view_of(), p)
-        {
-            removed = removed + 1i32
-        }
-    }
-    for p in prev_st.ws2_nodes.view_of() {
-        if !is_node_in_slice(cur_st.shared_nodes.view_of(), p)
-            && !is_node_in_slice(cur_st.ws2_nodes.view_of(), p)
-        {
-            removed = removed + 1i32
-        }
-    }
-    for p in prev_st.ws3_nodes.view_of() {
-        if !is_node_in_slice(cur_st.shared_nodes.view_of(), p)
-            && !is_node_in_slice(cur_st.ws3_nodes.view_of(), p)
-        {
-            removed = removed + 1i32
-        }
-    }
-    for p in prev_st.disconnected_nodes.view_of() {
-        if !is_node_in_slice(cur_st.shared_nodes.view_of(), p)
-            && !is_node_in_slice(cur_st.ws1_nodes.view_of(), p)
-            && !is_node_in_slice(cur_st.ws2_nodes.view_of(), p)
-            && !is_node_in_slice(cur_st.ws3_nodes.view_of(), p)
-            && !is_node_in_slice(cur_st.disconnected_nodes.view_of(), p)
-        {
-            removed = removed + 1i32
-        }
-    }
-    removed + count_asc_respec(prev_st.asc_nodes.view_of(), cur_st.asc_nodes.view_of())
+    let empty_map = std.Map.new<i32, i32>()
+    sebbuild.poe_validators.measure_stage_respec_with_map(prev_st, cur_st, empty_map).respec_points
 }
 
 pub fn respec_exceeded(
@@ -460,13 +639,21 @@ pub fn build_asc_subtrees(
         let take = if max_per_asc > 0u64 && subs.len() > max_per_asc { max_per_asc } else { subs.len() }
         for i in 0u64..take {
             let nodes = subs[i].clone()
-            let granted = sebbuild.poe_opt_tree_rules.asc_node_granted_skills(
+            let by_node = sebbuild.poe_opt_tree_rules.asc_node_granted_skills_by_node(
                 raw, meta, nodes.view_of(), [],
             )
+            let granted = Vec.new<str>()
             let req_by_node = Vec.new<(i32, str)>()
-            for gs in granted.view_of() {
-                if !nodes.is_empty() {
-                    req_by_node.push((nodes[0u64], gs.clone()))
+            for pair in by_node.view_of() {
+                let (gnid, gname) = pair
+                req_by_node.push((gnid, gname.clone()))
+                let dup = for existing in granted.view_of() {
+                    if existing == gname { break true }
+                } else {
+                    false
+                }
+                if !dup {
+                    granted.push(gname.clone())
                 }
             }
             out.push(sebbuild.poe_opt_skills_spirit.AscSubtree {
@@ -520,7 +707,14 @@ pub fn build_skill_opt_ctx(
             util_ids.push(sk.id)
         }
     }
-    let wmask = sebbuild.poe_catalog.weapon_class_mask(spec.allowed_weapon_classes.view_of())
+    let (ws1_classes, ws1_is_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
+        world.catalog, state.items.view_of(), 1u8,
+    )
+    let wmask = if !ws1_classes.is_empty() {
+        sebbuild.poe_catalog.weapon_class_mask(ws1_classes.view_of())
+    } else {
+        sebbuild.poe_catalog.weapon_class_mask(spec.allowed_weapon_classes.view_of())
+    }
     let has_oh1 = false
     let has_oh3 = false
     let unset_rings = 0i32
@@ -552,7 +746,7 @@ pub fn build_skill_opt_ctx(
         has_offhand1: has_oh1,
         has_offhand3: has_oh3,
         ws1_weapon_mask: wmask,
-        ws1_is_dw: spec.dual_wield_allowed && has_oh1,
+        ws1_is_dw: ws1_is_dw,
         eligible_skill_ids: elig_ids,
         utility_skill_ids: util_ids,
         locked_skills: [],
@@ -617,6 +811,242 @@ pub fn build_spirit_opt_ctx(
     }
 }
 
+priv fn find_compatible_weapon_skill(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    ascendancy: str,
+    ws1_cls: [str],
+    ws1_dw: bool,
+    ws2_cls: [str],
+    ws2_dw: bool,
+    want_list: [str],
+) -> Option<sebbuild.poe_types.SkillSpec> {
+    let legal = sebbuild.poe_catalog.legal_skills_for_spec(
+        world.catalog, spec, stage, ascendancy, world.gems.skills.view_of(),
+    )
+    for sk in legal.view_of() {
+        if !sk.is_attack && !sk.is_spell { continue }
+        let ok1 = sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws1_cls, ws1_dw)
+        let ok2 = sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws2_cls, ws2_dw)
+        if !ok1 && !ok2 { continue }
+        if !want_list.is_empty() {
+            let in_w = for wn in want_list {
+                if sebbuild.poe_types.norm_key(wn) == sebbuild.poe_types.norm_key(sk.name) {
+                    break true
+                }
+            } else {
+                false
+            }
+            if !in_w { continue }
+        }
+        return .Some(sk.clone())
+    }
+    .None
+}
+
+priv fn add_or_enable_compat_skill(
+    mut kept_skills: Vec<sebbuild.poe_types.EquippedSkill>,
+    stage: sebbuild.poe_types.StageSpec,
+    ws1_cls: [str],
+    ws1_dw: bool,
+    ws2_cls: [str],
+    ws2_dw: bool,
+    sk: sebbuild.poe_types.SkillSpec,
+    role: str,
+) {
+    let ok1 = sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws1_cls, ws1_dw)
+    let ok2 = sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws2_cls, ws2_dw)
+    let mask: u8 = (if ok1 { 1u8 } else { 0u8 }) | (if ok2 { 2u8 } else { 0u8 })
+    let eff_mask: u8 = if mask == 0u8 { 3u8 } else { mask }
+    let sk_k = sebbuild.poe_types.norm_key(sk.name)
+    for ki in 0u64..kept_skills.len() {
+        if sebbuild.poe_types.norm_key(kept_skills[ki].name) == sk_k {
+            kept_skills[ki].enabled = true
+            kept_skills[ki].weapon_sets_mask = eff_mask
+            return
+        }
+    }
+    let gem_lv = if stage.char_lv >= 65i32 { 20i32 } else if stage.char_lv >= 45i32 { 15i32 } else if stage.char_lv >= 20i32 { 7i32 } else { 1i32 }
+    let qual = if stage.is_campaign() { 0i32 } else { 20i32 }
+    kept_skills.push(sebbuild.poe_types.EquippedSkill {
+        name: sk.name.clone(),
+        skill_id: sk.id,
+        role: role.clone(),
+        gem_lv: gem_lv,
+        quality: qual,
+        enabled: true,
+        weapon_sets_mask: eff_mask,
+        supports: [],
+    })
+}
+
+pub fn revalidate_skills_for_equipped_weapons(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> (sebbuild.poe_types.BuildState, bool) {
+    let (ws1_cls, ws1_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
+        world.catalog, st.items.view_of(), 1u8,
+    )
+    let (ws2_cls, ws2_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
+        world.catalog, st.items.view_of(), 2u8,
+    )
+    if ws1_cls.is_empty() && ws2_cls.is_empty() {
+        return (clone_build_state(st), false)
+    }
+    let out = clone_build_state(st)
+    let changed = false
+    let boss_ok = false
+    let clear_ok = false
+    let kept_skills = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(out.skills.len())
+    let boss_k = sebbuild.poe_types.norm_key(out.primary_boss_skill)
+    let clear_k = sebbuild.poe_types.norm_key(out.primary_clear_skill)
+
+    for eq in out.skills.view_of() {
+        if !eq.enabled {
+            kept_skills.push(eq.clone())
+            continue
+        }
+        let sk_opt = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq)
+        let (ok1, ok2) = match sk_opt {
+            .Some(sid) => {
+                if sid.to_u64() < world.gems.skills.len() {
+                    let sdef = world.gems.skills[sid.to_u64()]
+                    (
+                        sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws1_cls.view_of(), ws1_dw),
+                        sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws2_cls.view_of(), ws2_dw),
+                    )
+                } else {
+                    (true, true)
+                }
+            },
+            .None => (true, true),
+        }
+        let orig_mask = if eq.weapon_sets_mask == 0u8 { 3u8 } else { eq.weapon_sets_mask }
+        let new_mask = (if ok1 && (orig_mask & 1u8) != 0u8 { 1u8 } else { 0u8 })
+            | (if ok2 && (orig_mask & 2u8) != 0u8 { 2u8 } else { 0u8 })
+            | (if (orig_mask & 4u8) != 0u8 && (ok1 || ok2) { 4u8 } else { 0u8 })
+        let sk_k = sebbuild.poe_types.norm_key(eq.name)
+        if new_mask == 0u8 {
+            changed = true
+            let dis = eq.clone()
+            dis.enabled = false
+            kept_skills.push(dis)
+        } else {
+            let upd = eq.clone()
+            if new_mask != orig_mask {
+                upd.weapon_sets_mask = new_mask
+                changed = true
+            }
+            if sk_k == boss_k { boss_ok = true }
+            if sk_k == clear_k { clear_ok = true }
+            kept_skills.push(upd)
+        }
+    }
+
+    if !changed {
+        return (out, false)
+    }
+
+    if !boss_ok {
+        let rep_opt: Option<sebbuild.poe_types.SkillSpec> = match find_compatible_weapon_skill(
+            world, spec, stage, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, stage.allowed_boss_skills.view_of(),
+        ) {
+            .Some(s) => .Some(s),
+            .None => find_compatible_weapon_skill(
+                world, spec, stage, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, [],
+            ),
+        }
+        match rep_opt {
+            .Some(rs) => {
+                add_or_enable_compat_skill(mut kept_skills, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, rs, "primary_boss")
+                out.primary_boss_skill = rs.name.clone()
+                boss_ok = true
+                if !clear_ok {
+                    clear_ok = true
+                    out.primary_clear_skill = rs.name.clone()
+                }
+            },
+            .None => (),
+        }
+    }
+    if !clear_ok {
+        let rep_opt: Option<sebbuild.poe_types.SkillSpec> = match find_compatible_weapon_skill(
+            world, spec, stage, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, stage.allowed_clear_skills.view_of(),
+        ) {
+            .Some(s) => .Some(s),
+            .None => find_compatible_weapon_skill(
+                world, spec, stage, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, [],
+            ),
+        }
+        match rep_opt {
+            .Some(rs) => {
+                add_or_enable_compat_skill(mut kept_skills, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, rs, "primary_clear")
+                out.primary_clear_skill = rs.name.clone()
+            },
+            .None => (),
+        }
+    }
+
+    out.skills = kept_skills
+    (out, true)
+}
+
+pub fn build_dead_arch_flags_for_state(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    state: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags {
+    let flags = sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags.empty()
+    let (ws1_cls, ws1_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
+        world.catalog, state.items.view_of(), 1u8,
+    )
+    let (ws2_cls, ws2_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
+        world.catalog, state.items.view_of(), 2u8,
+    )
+    let eq_classes = Vec.new<str>()
+    for c in ws1_cls.view_of() { eq_classes.push(c.clone()) }
+    for c in ws2_cls.view_of() {
+        let dup = for e in eq_classes.view_of() {
+            if e == c { break true }
+        } else {
+            false
+        }
+        if !dup { eq_classes.push(c.clone()) }
+    }
+    if !eq_classes.is_empty() {
+        sebbuild.poe_opt_tree_rules.apply_weapon_classes_to_flags(
+            mut flags, eq_classes.view_of(), spec.dual_wield_allowed, true, ws1_dw || ws2_dw,
+        )
+    } else {
+        let classes = spec.allowed_weapon_classes.clone()
+        sebbuild.poe_opt_tree_rules.apply_weapon_classes_to_flags(
+            mut flags, classes.view_of(), spec.dual_wield_allowed, false, false,
+        )
+    }
+    // Derive skill-type flags from actually enabled skills in `state`.
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
+            .Some(sid) => {
+                if sid.to_u64() < world.gems.skills.len() {
+                    let sdef = world.gems.skills[sid.to_u64()]
+                    if sdef.is_warcry { flags.has_warcry = true }
+                    if sdef.is_spell { flags.has_spell = true }
+                    let nlow = sebbuild.poe_opt_tree_rules.to_ascii_lower(sdef.name)
+                    if sebbuild.poe_opt_tree_rules.str_contains(nlow, "parry") { flags.has_parry = true }
+                    if sebbuild.poe_opt_tree_rules.str_contains(nlow, "totem") { flags.has_totem = true }
+                    if sebbuild.poe_opt_tree_rules.str_contains(nlow, "minion") { flags.has_minion = true }
+                }
+            },
+            .None => (),
+        }
+    }
+    flags
+}
+
 pub fn build_dead_arch_flags(
     spec: sebbuild.poe_types.BuildSpec,
     state: sebbuild.poe_types.BuildState,
@@ -641,7 +1071,7 @@ pub fn build_jewel_opt_ctx_with_table(
 ) -> sebbuild.poe_opt_jewels.JewelOptContext {
     let eff_bud = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, state.asc_nodes.view_of())
     let dead_set = std.Set.new<i32>()
-    let dead_flags = build_dead_arch_flags(spec, state)
+    let dead_flags = build_dead_arch_flags_for_state(world, spec, state)
     let dead_mask = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags)
     let dead_idxs = sebbuild.poe_types.BitSet88.to_indices(dead_mask)
     for di in dead_idxs.view_of() {
@@ -942,6 +1372,25 @@ pub fn replan_travel_for_state(
     let r = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, cand)
     let snap = build_eval_snapshot(world, spec, stage, cand, r)
     .Some((cand, snap))
+}
+
+pub fn build_rare_attr_suffix_state_with_db(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    cur_attrs: (i32, i32, i32),
+    req_attrs: (i32, i32, i32),
+) -> Option<sebbuild.poe_types.BuildState> {
+    let empty_pin: [sebbuild.poe_types.ItemSlot; 0] = []
+    sebbuild.poe_opt_travel_gems.allocate_generic_rare_attr_suffixes(
+        st,
+        stage,
+        req_attrs,
+        cur_attrs,
+        true,
+        empty_pin,
+        { req => sebbuild.poe_opt_travel_gems.apply_attr_suffix_from_db(req, item_db) },
+    )
 }
 
 pub fn build_rare_attr_suffix_state(
