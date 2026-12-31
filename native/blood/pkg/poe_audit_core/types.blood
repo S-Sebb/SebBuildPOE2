@@ -111,6 +111,7 @@ pub struct StageAuditContext {
     pub exp_clear_dps_floor: f64 = 0.0,
     pub allow_unverified_pob_ehp: bool = true,
     pub prev_stage: Option<sebbuild.poe_types.UnifiedStageResult> = .None,
+    pub earlier_stages: Vec<sebbuild.poe_types.UnifiedStageResult> = [],
 }
 
 // Pillar 4 exported `.build` JSON document snapshot for cross-checking against BuildState.

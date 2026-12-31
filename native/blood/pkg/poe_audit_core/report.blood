@@ -66,7 +66,8 @@ pub fn audit_unified_results(
     locale: sebbuild.poe_types.ExportLocale,
 ) -> sebbuild.poe_types.UnifiedAuditReport {
     let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
-    audit_pillar_1_pack_invariants(results.stages.view_of(), mut findings)
+    let baseline_stages = merge_campaign_baseline_stages(results.stages.view_of(), stage_contexts)
+    audit_pillar_1_pack_invariants(baseline_stages.view_of(), mut findings)
 
     let n = results.stages.len()
     for i in 0u64..n {
@@ -80,7 +81,7 @@ pub fn audit_unified_results(
             .Some(p) => .Some(p.clone()),
             .None => if i > 0u64 { .Some(results.stages[i - 1u64].clone()) } else { .None },
         }
-        audit_pillar_1_legality(sr, ctx, mut findings)
+        audit_pillar_1_legality_inner(sr, ctx, false, mut findings)
         audit_pillar_2_optimality(sr, ctx, mut findings)
         audit_pillar_3_playfeel(sr, ctx, prev_sr, mut findings)
     }

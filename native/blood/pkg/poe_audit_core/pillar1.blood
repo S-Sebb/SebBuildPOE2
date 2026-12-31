@@ -194,6 +194,175 @@ fn check_campaign_choice_drift(
     }
 }
 
+fn str_slice_p1(s: str, start: u64, end: u64) -> str {
+    let lo = if start > s.len() { s.len() } else { start }
+    let hi = if end > s.len() { s.len() } else { end }
+    if hi <= lo { return "" }
+    let out = std.bytes.Bytes.with_capacity(hi - lo)
+    for i in lo..hi {
+        out.push_byte(s.byte(i))
+    }
+    out.to_str() ?? ""
+}
+
+fn find_substr_p1(hay: str, needle: str) -> Option<u64> {
+    let hlen = hay.len()
+    let nlen = needle.len()
+    if nlen == 0u64 { return .Some(0u64) }
+    if nlen > hlen { return .None }
+    let limit = hlen - nlen + 1u64
+    for i in 0u64..limit {
+        let ok = for j in 0u64..nlen {
+            if hay.byte(i + j) != needle.byte(j) {
+                break false
+            }
+        } else {
+            true
+        }
+        if ok { return .Some(i) }
+    }
+    .None
+}
+
+fn is_ascii_digit_p1(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+fn strip_leading_level_prefix_p1(raw: str) -> str {
+    let s = raw.trim()
+    if s.starts_with("level ") {
+        let i = 6u64
+        while i < s.len() && is_ascii_digit_p1(s.byte(i)) {
+            i = i + 1u64
+        }
+        if i > 6u64 {
+            return str_slice_p1(s, i, s.len()).trim()
+        }
+    }
+    s
+}
+
+fn strip_skill_line_tail_p1(raw: str) -> str {
+    let s = raw.trim()
+    let end = s.len()
+    match find_substr_p1(s, " while ") {
+        .Some(pos) => { if pos < end { end = pos } },
+        .None => {},
+    }
+    match find_substr_p1(s, " (") {
+        .Some(pos) => { if pos < end { end = pos } },
+        .None => {},
+    }
+    match find_substr_p1(s, ",") {
+        .Some(pos) => { if pos < end { end = pos } },
+        .None => {},
+    }
+    str_slice_p1(s, 0u64, end).trim()
+}
+
+fn line_grants_skill_p1(line: str, sk_low: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(line)
+    let raw_after = match find_substr_p1(low, "grants skill:") {
+        .Some(pos) => str_slice_p1(low, pos + 13u64, low.len()),
+        .None => match find_substr_p1(low, "grants level ") {
+            .Some(pos) => str_slice_p1(low, pos + 7u64, low.len()),
+            .None => return false,
+        },
+    }
+    let after = strip_leading_level_prefix_p1(raw_after)
+    if after == sk_low { return true }
+    strip_skill_line_tail_p1(after) == sk_low
+}
+
+// Keep in sync with sebbuild.poe_gems.skill_granting_unique_name (poe_audit_core depends only on poe_types).
+fn known_granting_unique_low_p1(sk_low: str) -> str {
+    match sk_low {
+        "fangs of agnar" => "agnar",
+        "infernal step" => "oro's sacrifice",
+        "batwing brume" => "belmund's bane",
+        "curtain call" => "fidelio",
+        "lightning bolt" => "voltaic staff",
+        "idle hands" | "sectioned bracers" => "sectioned bracers",
+        "arctic cyclone" => "shiversting",
+        _ => "",
+    }
+}
+
+fn has_equipped_item_granting_skill(items: [sebbuild.poe_types.LiteralItem], skill_name: str) -> bool {
+    let sk_low = sebbuild.poe_types.norm_key(skill_name)
+    if sk_low.is_empty() { return false }
+    let grant_uniq_low = known_granting_unique_low_p1(sk_low)
+    for it in items {
+        if !grant_uniq_low.is_empty() {
+            let it_nk = sebbuild.poe_types.norm_key(it.name)
+            let base_nk = sebbuild.poe_types.norm_key(it.base_name)
+            if it_nk == grant_uniq_low || base_nk == grant_uniq_low {
+                return true
+            }
+        }
+        for ul in it.unique_lines {
+            if line_grants_skill_p1(ul, sk_low) {
+                return true
+            }
+        }
+        for il in it.implicit_lines_override {
+            if line_grants_skill_p1(il, sk_low) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+fn contains_stage_num(stages: [sebbuild.poe_types.UnifiedStageResult], snum: i32) -> bool {
+    for s in stages {
+        if s.stage_num == snum { return true }
+    }
+    false
+}
+
+fn sort_stages_by_num(mut stages: Vec<sebbuild.poe_types.UnifiedStageResult>) {
+    let n = stages.len()
+    if n < 2u64 { return }
+    for i in 1u64..n {
+        let key = stages[i].clone()
+        let j = i
+        while j > 0u64 && stages[j - 1u64].stage_num > key.stage_num {
+            let prev = stages[j - 1u64].clone()
+            stages[j] = prev
+            j = j - 1u64
+        }
+        stages[j] = key
+    }
+}
+
+fn merge_campaign_baseline_stages(
+    audited: [sebbuild.poe_types.UnifiedStageResult],
+    contexts: [StageAuditContext],
+) -> Vec<sebbuild.poe_types.UnifiedStageResult> {
+    let merged = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    for sr in audited {
+        merged.push(sr.clone())
+    }
+    for ctx in contexts {
+        for es in ctx.earlier_stages {
+            if !contains_stage_num(merged.view_of(), es.stage_num) {
+                merged.push(es.clone())
+            }
+        }
+        match ctx.prev_stage {
+            .Some(p) => {
+                if !contains_stage_num(merged.view_of(), p.stage_num) {
+                    merged.push(p.clone())
+                }
+            },
+            .None => {},
+        }
+    }
+    sort_stages_by_num(mut merged)
+    merged
+}
+
 pub fn effective_skill_slot_cap(st: sebbuild.poe_types.BuildState) -> i32 {
     let unset_ring_count = 0i32
     for it in st.items {
@@ -204,14 +373,21 @@ pub fn effective_skill_slot_cap(st: sebbuild.poe_types.BuildState) -> i32 {
     MAX_SKILL_SLOTS + unset_ring_count
 }
 
-pub fn audit_pillar_1_legality(
+fn audit_pillar_1_legality_inner(
     sr: sebbuild.poe_types.UnifiedStageResult,
     ctx: StageAuditContext,
+    check_baseline_drift: bool,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
     let st = sr.state
     let sim = sr.sim
     let sname = sr.stage_name
+
+    // 1.0 Baseline campaign-choice continuity when called directly with earlier_stages / prev_stage
+    if check_baseline_drift && (!ctx.earlier_stages.is_empty() || ctx.prev_stage is .Some(_)) {
+        let baseline = merge_campaign_baseline_stages([sr.clone()], [ctx.clone()])
+        check_campaign_choice_drift(baseline.view_of(), mut findings)
+    }
 
     // 1.1 Simulator legality & violations
     if !sim.legal || !sim.legality_errors.is_empty() {
@@ -224,10 +400,26 @@ pub fn audit_pillar_1_legality(
         }
     }
 
-    // 1.2 Skill slot cap (9 non-granted enabled skill slots + 1 per equipped Unset Ring; ascendancy/item-granted skills are free)
+    // 1.2 Skill slot cap (9 non-granted enabled skill slots + 1 per equipped Unset Ring; ascendancy/verified item-granted skills are free)
     let enabled_slots = 0i32
     for sk in st.skills {
-        if sk.enabled && !sk.granted_by_asc && !sk.granted_by_item {
+        if !sk.enabled { continue }
+        let verified_item_grant = if sk.granted_by_item {
+            has_equipped_item_granting_skill(st.items.view_of(), sk.name)
+        } else {
+            false
+        }
+        if sk.granted_by_item && !verified_item_grant {
+            push_finding(
+                mut findings,
+                1i32,
+                .Critical,
+                sname,
+                "UNVERIFIED_ITEM_GRANT",
+                "Skill '${sk.name}' has granted_by_item=true without a granting item equipped",
+            )
+        }
+        if !sk.granted_by_asc && !verified_item_grant {
             enabled_slots = enabled_slots + 1i32
         }
     }
@@ -584,6 +776,14 @@ pub fn audit_pillar_1_legality(
             "${ctx.must_be_both_ws_skill} must be active in both Weapon Sets",
         )
     }
+}
+
+pub fn audit_pillar_1_legality(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    ctx: StageAuditContext,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    audit_pillar_1_legality_inner(sr, ctx, true, mut findings)
 }
 
 pub fn audit_pillar_1_pack_invariants(

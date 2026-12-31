@@ -1325,3 +1325,234 @@ test "w15a-06 filtered single-stage audit preserves prev_stage for pillar 3" {
     assert !has_code(rep_no_prev.findings.view_of(), "RESPEC_CAP_EXCEEDED")
     assert !has_code(rep_no_prev.findings.view_of(), "CAMPAIGN_ASC_REGRESSION")
 }
+
+test "w17a-16 filtered single-stage audit catches campaign choice drift via earlier_stages and prev_stage" {
+    let base_cc = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Kaom,
+    }
+    let drifted_cc = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .PresenceAoe,
+        venom_draught: .EleAilmentThreshold,
+        tattoo_hinekora: .Attr,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskMana,
+        karui_lesson: .Rakiata,
+    }
+    let stage3 = stage_with_choices(3i32, "Act 3", .Campaign, base_cc)
+    let stage4 = stage_with_choices(4i32, "Act 4", .Campaign, base_cc)
+    let stage7 = stage_with_choices(7i32, "Mid", .Mid, base_cc)
+    let stage8_drifted = stage_with_choices(8i32, "Late", .Late, drifted_cc)
+    let stage8_clean = stage_with_choices(8i32, "Late", .Late, base_cc)
+
+    let res_drifted = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "w17a_16_demo",
+        display_name: "W17A-16 Demo",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [stage8_drifted.clone()],
+    }
+
+    // 1. Single-stage audit with earlier_stages catches Act 3 and Act 4 drift.
+    let ctx_earlier = StageAuditContext {
+        earlier_stages: [stage3.clone(), stage4.clone()],
+    }
+    let rep_earlier = audit_unified_results(res_drifted, [ctx_earlier.clone()], [], [], .En)
+    assert !rep_earlier.passed
+    assert has_critical_code(rep_earlier.findings.view_of(), "PERMANENT_CAMPAIGN_CHOICE_DRIFT")
+    assert has_drift_for_field(rep_earlier.findings.view_of(), "venom_draught")
+    assert has_drift_for_field(rep_earlier.findings.view_of(), "karui_lesson")
+    assert has_drift_for_field(rep_earlier.findings.view_of(), "tattoo_hinekora")
+
+    // 2. Direct audit_pillar_1_legality call with earlier_stages also catches drift.
+    let f_direct = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(stage8_drifted, ctx_earlier, mut f_direct)
+    assert has_drift_for_field(f_direct.view_of(), "venom_draught")
+    assert has_drift_for_field(f_direct.view_of(), "karui_lesson")
+
+    // 3. Single-stage audit with only prev_stage (as wired by poe_audit) catches drift.
+    let ctx_prev = StageAuditContext {
+        prev_stage: .Some(stage7.clone()),
+    }
+    let rep_prev = audit_unified_results(res_drifted, [ctx_prev], [], [], .En)
+    assert !rep_prev.passed
+    assert has_drift_for_field(rep_prev.findings.view_of(), "venom_draught")
+    assert has_drift_for_field(rep_prev.findings.view_of(), "karui_lesson")
+    assert has_drift_for_field(rep_prev.findings.view_of(), "tattoo_hinekora")
+
+    // 4. Clean single-stage audit with matching choices produces zero drift findings.
+    let res_clean = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "w17a_16_demo",
+        display_name: "W17A-16 Demo",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [stage8_clean],
+    }
+    let rep_clean = audit_unified_results(res_clean, [StageAuditContext { earlier_stages: [stage3.clone(), stage4.clone()] }], [], [], .En)
+    assert !has_code(rep_clean.findings.view_of(), "PERMANENT_CAMPAIGN_CHOICE_DRIFT")
+
+    // 5. Multi-stage audit with overlapping prev_stage does not emit duplicate drift findings.
+    let res_multi = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "w17a_16_demo",
+        display_name: "W17A-16 Demo",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [stage7.clone(), stage8_drifted],
+    }
+    let rep_multi = audit_unified_results(
+        res_multi,
+        [StageAuditContext {}, StageAuditContext { prev_stage: .Some(stage7) }],
+        [],
+        [],
+        .En,
+    )
+    let vd_count = 0i32
+    for f in rep_multi.findings {
+        if f.code == "PERMANENT_CAMPAIGN_CHOICE_DRIFT" && f.message.contains("venom_draught") {
+            vd_count = vd_count + 1i32
+        }
+    }
+    assert vd_count == 1i32
+}
+
+test "w17a-16 pillar 1 rejects unverified granted_by_item and counts it against skill slot cap" {
+    // Start with 9 normal enabled skills (fills cap of 9).
+    let sr_unver = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_unver.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    // 10th skill falsely claims granted_by_item=true with no granting item equipped.
+    sr_unver.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Spoofed Skill",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        granted_by_item: true,
+    })
+    let f_unver = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_unver, StageAuditContext {}, mut f_unver)
+    assert has_critical_code(f_unver.view_of(), "UNVERIFIED_ITEM_GRANT")
+    assert has_code(f_unver.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // Mismatched Grants Skill line must also fail verification and count toward slots.
+    let sr_mismatch = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_mismatch.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_mismatch.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon2,
+        rarity: .Unique,
+        name: "Some Unique",
+        base_name: "Bastard Sword",
+        unique_lines: ["Grants Skill: Level 10 Other Skill"],
+    })
+    sr_mismatch.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Spoofed Skill",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        granted_by_item: true,
+    })
+    let f_mismatch = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_mismatch, StageAuditContext {}, mut f_mismatch)
+    assert has_critical_code(f_mismatch.view_of(), "UNVERIFIED_ITEM_GRANT")
+    assert has_code(f_mismatch.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // Verified via unique_lines ("Grants Skill: Level 13 Infernal Step"): exempt & no finding.
+    let sr_line_ok = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_line_ok.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_line_ok.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon2,
+        rarity: .Unique,
+        name: "Custom Blade",
+        base_name: "Twilight Longsword",
+        unique_lines: ["Grants Skill: Level 13 Infernal Step"],
+    })
+    sr_line_ok.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Infernal Step",
+        enabled: true,
+        weapon_sets_mask: 2u8,
+        granted_by_item: true,
+    })
+    let f_line_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_line_ok, StageAuditContext {}, mut f_line_ok)
+    assert !has_code(f_line_ok.view_of(), "UNVERIFIED_ITEM_GRANT")
+    assert !has_code(f_line_ok.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // Verified via known granting unique name ("Agnar" -> "Fangs of Agnar"): exempt & no finding.
+    let sr_name_ok = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_name_ok.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_name_ok.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon2,
+        rarity: .Unique,
+        name: "Agnar",
+        base_name: "Vampiric Longsword",
+    })
+    sr_name_ok.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Fangs of Agnar",
+        enabled: true,
+        weapon_sets_mask: 2u8,
+        granted_by_item: true,
+    })
+    let f_name_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_name_ok, StageAuditContext {}, mut f_name_ok)
+    assert !has_code(f_name_ok.view_of(), "UNVERIFIED_ITEM_GRANT")
+    assert !has_code(f_name_ok.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // Verified via implicit_lines_override ("Grants Skill: Parry"): exempt & no finding.
+    let sr_imp_ok = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_imp_ok.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_imp_ok.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Offhand1,
+        rarity: .Rare,
+        name: "Steel Buckler",
+        base_name: "Leather Buckler",
+        implicit_lines_override: ["Grants Skill: Parry"],
+    })
+    sr_imp_ok.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Parry",
+        enabled: true,
+        weapon_sets_mask: 1u8,
+        granted_by_item: true,
+    })
+    let f_imp_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_imp_ok, StageAuditContext {}, mut f_imp_ok)
+    assert !has_code(f_imp_ok.view_of(), "UNVERIFIED_ITEM_GRANT")
+    assert !has_code(f_imp_ok.view_of(), "SKILL_SLOTS_EXCEEDED")
+}
