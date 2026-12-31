@@ -274,6 +274,52 @@ priv fn max_u64_s(a: u64, b: u64) -> u64 {
     if a >= b { a } else { b }
 }
 
+priv fn state_has_any_passive_node(state: sebbuild.poe_types.BuildState, nid: i32) -> bool {
+    state_has_node(state.shared_nodes.view_of(), nid)
+        || state_has_node(state.ws1_nodes.view_of(), nid)
+        || state_has_node(state.ws2_nodes.view_of(), nid)
+        || state_has_node(state.ws3_nodes.view_of(), nid)
+        || state_has_node(state.disconnected_nodes.view_of(), nid)
+}
+
+priv fn clone_build_state_for_seed(
+    src: sebbuild.poe_types.BuildState,
+    build_id: str,
+    stage_num: i32,
+    stage_name: str,
+    char_lv: i32,
+    class_name: str,
+    ascendancy: str,
+    items: Vec<sebbuild.poe_types.LiteralItem>,
+    skills: Vec<sebbuild.poe_types.EquippedSkill>,
+) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: build_id.clone(),
+        stage_num: stage_num,
+        stage_name: stage_name.clone(),
+        char_lv: char_lv,
+        class_name: class_name.clone(),
+        ascendancy: ascendancy.clone(),
+        shared_nodes: src.shared_nodes.clone(),
+        ws1_nodes: src.ws1_nodes.clone(),
+        ws2_nodes: src.ws2_nodes.clone(),
+        ws3_nodes: src.ws3_nodes.clone(),
+        asc_nodes: src.asc_nodes.clone(),
+        disconnected_nodes: src.disconnected_nodes.clone(),
+        travel_attrs: src.travel_attrs.clone(),
+        items: items.clone(),
+        skills: skills.clone(),
+        jewels: src.jewels.clone(),
+        campaign_choices: src.campaign_choices,
+        primary_boss_skill: src.primary_boss_skill.clone(),
+        primary_clear_skill: src.primary_clear_skill.clone(),
+        lucid_dreaming_color: src.lucid_dreaming_color.clone(),
+        threads_of_chaos_ele: src.threads_of_chaos_ele.clone(),
+        assume_surrounded: src.assume_surrounded,
+        asc_choices: src.asc_choices.clone(),
+    }
+}
+
 /// Construct an initial legal `BuildState` seed for `stage`, carrying forward valid
 /// archetype, CI mode, flagship unique rings/helms, ascendancy, passives, jewels,
 /// and campaign choices from `prev_result` without violating stage caps.
@@ -300,15 +346,6 @@ pub fn make_seed_state(
     let seed_ci = false
     let seed_wbase = weaps[0u64].clone()
     let seed_asc = ""
-    let seed_asc_nodes = Vec.new<i32>()
-    let seed_shared = Vec.new<i32>()
-    let seed_ws1 = Vec.new<i32>()
-    let seed_ws2 = Vec.new<i32>()
-    let seed_travel = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
-    let seed_jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
-    let seed_cc = sebbuild.poe_types.CampaignChoices {}
-    let seed_boss_sk = ""
-    let seed_clear_sk = ""
     let carry_ring2: Option<sebbuild.poe_types.LiteralItem> = .None
     let carry_helm: Option<sebbuild.poe_types.LiteralItem> = .None
     let anoint_node = 0i32
@@ -319,9 +356,6 @@ pub fn make_seed_state(
         prev_w1 = find_item_in_slot(ps, .Weapon1)
         seed_dw = spec.dual_wield_allowed && is_dw_equipped(cat, ps) && !is_two_hand_weapon_class(seed_wbase.item_class)
         seed_ci = state_is_ci(ps)
-        seed_cc = ps.campaign_choices
-        seed_boss_sk = ps.primary_boss_skill.clone()
-        seed_clear_sk = ps.primary_clear_skill.clone()
 
         // Respec-locked weapon class continuity from previous stage
         if stage.max_respec_from_prev is .Some(_) {
@@ -366,41 +400,6 @@ pub fn make_seed_state(
         // Carry forward ascendancy if stage grants ascendancy points
         if stage.asc_pts > 0i32 && ps.ascendancy.len() > 0u64 {
             seed_asc = ps.ascendancy.clone()
-            if paid_asc_count_approx(ps.asc_nodes.view_of()) <= stage.asc_pts {
-                for i in 0u64..ps.asc_nodes.len() {
-                    seed_asc_nodes.push(ps.asc_nodes[i])
-                }
-            }
-        }
-
-        // Carry forward passives only if within budget (avoid poisoning with over-budget trees)
-        let eff_budget = if stage.passive_budget > 0i32 { stage.passive_budget.to_u64() } else { 0u64 }
-        if ps.shared_nodes.len() <= eff_budget {
-            for i in 0u64..ps.shared_nodes.len() {
-                seed_shared.push(ps.shared_nodes[i])
-            }
-            let ws_max = max_u64_s(ps.ws1_nodes.len(), ps.ws2_nodes.len())
-            if seed_shared.len() + ws_max <= eff_budget {
-                for i in 0u64..ps.ws1_nodes.len() {
-                    seed_ws1.push(ps.ws1_nodes[i])
-                }
-                for i in 0u64..ps.ws2_nodes.len() {
-                    seed_ws2.push(ps.ws2_nodes[i])
-                }
-            }
-            // Carry travel_attrs & jewels only for nodes remaining in shared_nodes
-            for i in 0u64..ps.travel_attrs.len() {
-                let ta = ps.travel_attrs[i]
-                if state_has_node(seed_shared.view_of(), ta.0) {
-                    seed_travel.push(ta)
-                }
-            }
-            for i in 0u64..ps.jewels.len() {
-                let jw = ps.jewels[i]
-                if state_has_node(seed_shared.view_of(), jw.socket_nid) {
-                    seed_jewels.push(jw.clone())
-                }
-            }
         }
     }
 
@@ -446,26 +445,91 @@ pub fn make_seed_state(
         items.push(it)
     }
 
-    let state = sebbuild.poe_types.BuildState {
-        build_id: spec.build_id.clone(),
-        stage_num: stage.stage_num,
-        stage_name: stage.name.clone(),
-        char_lv: stage.char_lv,
-        class_name: spec.class_name.clone(),
-        ascendancy: seed_asc,
-        shared_nodes: seed_shared,
-        ws1_nodes: seed_ws1,
-        ws2_nodes: seed_ws2,
-        ws3_nodes: [],
-        asc_nodes: seed_asc_nodes,
-        disconnected_nodes: [],
-        travel_attrs: seed_travel,
-        items: items,
-        skills: [],
-        jewels: seed_jewels,
-        campaign_choices: seed_cc,
-        primary_boss_skill: seed_boss_sk,
-        primary_clear_skill: seed_clear_sk,
+    let state = match prev_result {
+        .Some(prev) => {
+            let ps = prev.state
+            let carried = clone_build_state_for_seed(
+                ps,
+                spec.build_id,
+                stage.stage_num,
+                stage.name,
+                stage.char_lv,
+                spec.class_name,
+                seed_asc,
+                items,
+                [],
+            )
+            // Prune illegal ascendancy allocations (and dependent asc_choices)
+            if stage.asc_pts <= 0i32
+                || ps.ascendancy.len() == 0u64
+                || paid_asc_count_approx(carried.asc_nodes.view_of()) > stage.asc_pts
+            {
+                carried.asc_nodes = []
+                carried.asc_choices = []
+            }
+            // Prune over-budget passive allocations (avoid poisoning with over-budget trees)
+            let eff_budget = if stage.passive_budget > 0i32 { stage.passive_budget.to_u64() } else { 0u64 }
+            if carried.shared_nodes.len() > eff_budget {
+                carried.shared_nodes = []
+                carried.ws1_nodes = []
+                carried.ws2_nodes = []
+                carried.ws3_nodes = []
+                carried.disconnected_nodes = []
+            } else {
+                if carried.shared_nodes.len() + carried.disconnected_nodes.len() > eff_budget {
+                    carried.disconnected_nodes = []
+                }
+                let base_len = carried.shared_nodes.len() + carried.disconnected_nodes.len()
+                let ws_max = max_u64_s(carried.ws1_nodes.len(), carried.ws2_nodes.len())
+                if base_len + ws_max > eff_budget {
+                    carried.ws1_nodes = []
+                    carried.ws2_nodes = []
+                }
+                if base_len + carried.ws3_nodes.len() > eff_budget {
+                    carried.ws3_nodes = []
+                }
+            }
+            // Keep travel_attrs and jewels belonging to ANY kept passive node across
+            // shared/ws1/ws2/ws3/disconnected.
+            let kept_travel = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+            for i in 0u64..carried.travel_attrs.len() {
+                let ta = carried.travel_attrs[i]
+                if state_has_any_passive_node(carried, ta.0) {
+                    kept_travel.push(ta)
+                }
+            }
+            carried.travel_attrs = kept_travel
+            let kept_jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
+            for i in 0u64..carried.jewels.len() {
+                let jw = carried.jewels[i]
+                if state_has_any_passive_node(carried, jw.socket_nid) {
+                    kept_jewels.push(jw.clone())
+                }
+            }
+            carried.jewels = kept_jewels
+            carried
+        },
+        .None => sebbuild.poe_types.BuildState {
+            build_id: spec.build_id.clone(),
+            stage_num: stage.stage_num,
+            stage_name: stage.name.clone(),
+            char_lv: stage.char_lv,
+            class_name: spec.class_name.clone(),
+            ascendancy: seed_asc,
+            shared_nodes: [],
+            ws1_nodes: [],
+            ws2_nodes: [],
+            ws3_nodes: [],
+            asc_nodes: [],
+            disconnected_nodes: [],
+            travel_attrs: [],
+            items: items,
+            skills: [],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "",
+            primary_clear_skill: "",
+        },
     }
     .Some(SeedStateResult {
         state: state,

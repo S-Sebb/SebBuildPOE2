@@ -860,3 +860,100 @@ test "ItemGrantedClearSkill early exit is active and probe budget tracking uses 
     // Fallback deducts budget_allocated_s (45.0) from 100.0 -> 55.0.
     assert multi.remaining_budget_s == 55.0
 }
+
+test "make_seed_state carries forward ws3, disconnected, WS travel/jewels, asc_choices, and state flags" {
+    let cat = make_synthetic_catalog()
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let late = spec.stages[8u64]
+    let cfg = sebbuild.poe_types.OptimizerConfig.fast()
+    let .Some(s0) = make_seed_state(cat, spec, late, .None, cfg) else {
+        assert false
+        return
+    }
+    let stage = late.clone()
+    stage.asc_pts = 4i32
+    stage.passive_budget = 10i32
+
+    s0.state.ascendancy = "Monk3"
+    s0.state.asc_nodes = [74i32, 32771i32, 24475i32]
+    s0.state.asc_choices = [(32771i32, 2i32)]
+    s0.state.shared_nodes = [101i32]
+    s0.state.ws1_nodes = [201i32, 202i32]
+    s0.state.ws2_nodes = [301i32]
+    s0.state.ws3_nodes = [401i32]
+    s0.state.disconnected_nodes = [501i32]
+    s0.state.travel_attrs = [
+        (101i32, .Str),
+        (201i32, .Dex),
+        (301i32, .Int),
+        (401i32, .Dmg),
+        (501i32, .Str),
+        (999i32, .Int),
+    ]
+    s0.state.jewels = [
+        sebbuild.poe_types.JewelRecord {
+            kind: .Megalomaniac, socket_nid: 101i32, name: "Shared Jewel", base_name: "Diamond",
+        },
+        sebbuild.poe_types.JewelRecord {
+            kind: .Megalomaniac, socket_nid: 202i32, name: "WS1 Jewel", base_name: "Diamond",
+        },
+        sebbuild.poe_types.JewelRecord {
+            kind: .Megalomaniac, socket_nid: 301i32, name: "WS2 Jewel", base_name: "Diamond",
+        },
+        sebbuild.poe_types.JewelRecord {
+            kind: .Megalomaniac, socket_nid: 401i32, name: "WS3 Jewel", base_name: "Diamond",
+        },
+        sebbuild.poe_types.JewelRecord {
+            kind: .Megalomaniac, socket_nid: 501i32, name: "Disc Jewel", base_name: "Diamond",
+        },
+        sebbuild.poe_types.JewelRecord {
+            kind: .Megalomaniac, socket_nid: 999i32, name: "Orphan Jewel", base_name: "Diamond",
+        },
+    ]
+    s0.state.lucid_dreaming_color = "red"
+    s0.state.threads_of_chaos_ele = "cold"
+    s0.state.assume_surrounded = true
+
+    let prev = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: late.stage_num,
+        stage_name: late.name.clone(),
+        tier: late.tier,
+        state: s0.state.clone(),
+        sim: make_sim(true, [], 2.0, 1000.0, 16000.0, 5i32, 40.0, 100.0, 80.0, 10.0),
+        elapsed_s: 1.0,
+        respec_from_prev: 0i32,
+        passive_audit_complete: true,
+    }
+    let .Some(carried) = make_seed_state(cat, spec, stage, .Some(prev.clone()), cfg) else {
+        assert false
+        return
+    }
+    let st = carried.state
+    assert st.shared_nodes.len() == 1u64 && st.shared_nodes[0u64] == 101i32
+    assert st.ws1_nodes.len() == 2u64 && st.ws1_nodes[0u64] == 201i32 && st.ws1_nodes[1u64] == 202i32
+    assert st.ws2_nodes.len() == 1u64 && st.ws2_nodes[0u64] == 301i32
+    assert st.ws3_nodes.len() == 1u64 && st.ws3_nodes[0u64] == 401i32
+    assert st.disconnected_nodes.len() == 1u64 && st.disconnected_nodes[0u64] == 501i32
+    assert st.asc_nodes.len() == 3u64
+    assert st.asc_choices.len() == 1u64 && st.asc_choices[0u64].0 == 32771i32 && st.asc_choices[0u64].1 == 2i32
+    assert st.lucid_dreaming_color == "red"
+    assert st.threads_of_chaos_ele == "cold"
+    assert st.assume_surrounded
+    // All 5 kept passive-set travel_attrs survive; orphan 999 is pruned.
+    assert st.travel_attrs.len() == 5u64
+    // All 5 kept passive-set jewels survive; orphan 999 is pruned.
+    assert st.jewels.len() == 5u64
+
+    // Over-budget ascendancy prunes both asc_nodes and asc_choices while preserving state flags.
+    let stage_no_asc = stage.clone()
+    stage_no_asc.asc_pts = 1i32
+    let .Some(pruned_asc) = make_seed_state(cat, spec, stage_no_asc, .Some(prev), cfg) else {
+        assert false
+        return
+    }
+    assert pruned_asc.state.asc_nodes.len() == 0u64
+    assert pruned_asc.state.asc_choices.len() == 0u64
+    assert pruned_asc.state.lucid_dreaming_color == "red"
+    assert pruned_asc.state.threads_of_chaos_ele == "cold"
+    assert pruned_asc.state.assume_surrounded
+}
