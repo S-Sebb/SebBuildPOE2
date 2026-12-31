@@ -220,6 +220,11 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.active_shock_val = 0.0
             }
         }
+        // Prune expired Wither stacks BEFORE evaluating the next hit
+        // so the first hit after expiry never sees stale Wither stacks.
+        if st.withers_len > 0i32 {
+            prune_withers(mut st, t)
+        }
         let is_ambush: bool = st.util.ambush_pending
         let hit: HitEvalOutput = hit_fn(ctx, st, t, is_ambush)
         let fl: u32 = hit.flags
@@ -235,6 +240,11 @@ pub fn simulate_timeline_with_ctx<C>(
         let can_ignite: bool = has_u32(fl, HIT_FLAG_CAN_IGNITE)
         let can_poison: bool = has_u32(fl, HIT_FLAG_CAN_POISON)
         let can_gen_fc: bool = !has_u32(fl, HIT_FLAG_CANNOT_GEN_FC)
+
+        // Consume one Infernal Cry empowerment after hit_fn evaluates the eligible melee attack.
+        if is_attack && is_melee && !is_herald && st.util.empowered_left > 0i32 {
+            st.util.empowered_left = st.util.empowered_left - 1i32
+        }
 
         // Consume pending Ambush on primary damaging action
         if is_ambush && !has_u32(fl, HIT_FLAG_NO_DAMAGE) {
@@ -271,7 +281,13 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             hit.attack_time_s
         }
-        let step_dt: f64 = std.f64.max(0.05, raw_step_dt)
+        let cd_gated_dt: f64 = if cfg.primary_cooldown_s > 0.0 {
+            let cd_period: f64 = cfg.primary_cooldown_s / std.num.max(1i32, cfg.primary_max_uses).to_f64()
+            std.f64.max(raw_step_dt, cd_period)
+        } else {
+            raw_step_dt
+        }
+        let step_dt: f64 = std.f64.max(0.05, cd_gated_dt)
         let dt: f64 = std.f64.min(step_dt, cfg.dur_s - t)
         let frac: f64 = dt / step_dt
         let n_hits: i32 = (if hit.n_hits > 0i32 { hit.n_hits } else { 1i32 }) * charge_strikes
@@ -283,18 +299,13 @@ pub fn simulate_timeline_with_ctx<C>(
         let active_poi_dps_pre: f64 = q_pre.active_poison_dps
         let prev_bl_dps: f64 = if q_pre.ail.has_bleed_events != 0i32 { q_pre.ail.bleed_dps } else { 0.0 }
 
-        // Update active Wither stacks & Archon / Banner / Mark flags
-        let active_w: i32 = if st.withers_len > 0i32 {
-            prune_withers(mut st, t)
-            if st.withers_len > 10i32 { 10i32 } else { st.withers_len }
-        } else {
-            0i32
-        }
+        // Active Wither stacks (already pruned before hit_fn) & Archon / Banner / Mark flags
+        let active_w: i32 = if st.withers_len > 10i32 { 10i32 } else { st.withers_len }
         let wither_hit_mult: f64 = 1.0 + 0.05 * active_w.to_f64() * (1.0 + cfg.wither_mag_inc / 100.0)
         let wither_dot_mult: f64 = wither_hit_mult
         let archon_on: bool = t < st.util.archon_until
         let banner_on: bool = t < st.util.wb_until
-        let fmark_on: bool = t < st.util.fmark_target_until
+        let fmark_on: bool = t < st.util.fmark_buff_until
         let sg_active: bool = t < st.util.shocked_ground_until
 
         let h_pre_p: f64 = hit.pre_phys
@@ -647,7 +658,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let q_post = session.step_full(ail_in, sus_in)
 
         let cur_sh_len: i32 = q_post.ail.shock_event_count
-        let cur_frz_cnt: i32 = q_post.prev_freeze_count
+        let cur_frz_cnt: i32 = q_post.ail.freeze_count
         let cur_frz_until: f64 = q_post.ail.freeze_until_t
         let cur_chill_until: f64 = q_post.ail.chill_until_t
         let cur_sh_prob: f64 = if q_post.ail.has_shock_events != 0i32 { q_post.ail.shock_prob } else { 0.0 }
@@ -688,12 +699,6 @@ pub fn simulate_timeline_with_ctx<C>(
             st.meta_energy = std.f64.max(st.coc_energy, st.coea_energy)
         }
 
-        // Assassin's Mark activates CW on Immobilise (Freeze)
-        if st.util.am_marked_until >= t - 1e-9 && t < cur_frz_until {
-            st.util.am_marked_until = -1.0
-            st.util.am_cw_until = t + 8.0
-        }
-
         // Electrocution (PoE2 1.0: 5.0s duration, at most 1 proc per hit, no buildup while active)
         let elec_proc: bool = false
         if hit.can_electrocute && ail_l > 0.0 && cfg.monster_poise > 0.0 && t >= st.electrocute_until - 1e-9 {
@@ -719,10 +724,23 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
 
+        let frz_delta: i32 = cur_frz_cnt - prev_frz
+
+        // Freezing Mark activates on Freeze, consuming the Mark and granting the 10s Cold gain Buff.
+        if st.util.fmark_target_until >= t - 1e-9 && frz_delta > 0i32 {
+            st.util.fmark_target_until = -1.0
+            st.util.fmark_buff_until = t + 10.0 * st.util.fmark_dur_mult
+        }
+
+        // Assassin's Mark activates CW on Immobilise (Freeze or Electrocution).
+        if st.util.am_marked_until >= t - 1e-9 && (frz_delta > 0i32 || elec_proc) {
+            st.util.am_marked_until = -1.0
+            st.util.am_cw_until = t + 8.0
+        }
+
         // Armour Break accumulation
         if !hit.cannot_break_armour && cfg.monster_armour > 0.0 {
             let ab_gain: f64 = 0.0
-            let frz_delta: i32 = cur_frz_cnt - prev_frz
             if hit.ab_frz_pct > 0.0 && frz_delta > 0i32 {
                 ab_gain = ab_gain + cfg.monster_armour * (hit.ab_frz_pct / 100.0) * frz_delta.to_f64()
             }
@@ -760,8 +778,8 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
 
-        // Combat Frenzy on Freeze
-        if can_gen_fc && st.util.has_cfrenzy && t < cur_frz_until && t - st.util.last_cf_t >= st.util.cf_cd_s - 1e-9 {
+        // Combat Frenzy on new Freeze or Electrocute immobilisation events
+        if can_gen_fc && st.util.has_cfrenzy && (frz_delta > 0i32 || elec_proc) && t - st.util.last_cf_t >= st.util.cf_cd_s - 1e-9 {
             let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, st.util.base_extra_fc_pct + st.util.cf_extra_fc_pct)
             st.util.last_cf_t = t
         }

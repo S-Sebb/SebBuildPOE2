@@ -284,9 +284,14 @@ pub fn step_herald_effects_session(
     }
     st.mob_hp = st.mob_hp - (single_target_dmg + b_dps * dt)
 
-    // Herald of Thunder bolt expenditure (explicitly omits FLAG_CAN_SHOCK).
-    if st.hot_bolts > 0i32 && hc.has_hot && hc.hot_total_dmg > 0.0 {
-        st.total_herald_dmg = st.total_herald_dmg + hc.hot_total_dmg
+    // Herald of Thunder bolt expenditure: fires only on eligible non-Herald Attack Hits
+    // (Herald_of_Thunder.txt:19-24; explicitly omits FLAG_CAN_SHOCK).
+    if can_trigger_hoa && single_target_dmg > 0.0 && st.hot_bolts > 0i32 && hc.has_hot && hc.hot_total_dmg > 0.0 {
+        let bolts_fired: i32 = std.num.min(st.hot_bolts, std.num.max(1i32, n_hits))
+        let bolts_f: f64 = bolts_fired.to_f64()
+        let hot_dmg: f64 = bolts_f * hc.hot_total_dmg
+        let hot_light: f64 = bolts_f * hc.hot_light_dmg
+        st.total_herald_dmg = st.total_herald_dmg + hot_dmg
         st.activated_mask = st.activated_mask | ACT_HOT
         let ht_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
             | sebbuild.combat_sim.FLAG_CAN_FREEZE
@@ -299,13 +304,13 @@ pub fn step_herald_effects_session(
             mut session,
             t,
             ht_flags,
-            hc.hot_total_dmg,
+            hot_dmg,
             0.0,
             0.0,
-            hc.hot_light_dmg,
+            hot_light,
             0.0,
         )
-        st.hot_bolts = st.hot_bolts - 1i32
+        st.hot_bolts = st.hot_bolts - bolts_fired
     }
 
     let killed_now: bool = st.mob_hp <= 0.0
@@ -402,8 +407,11 @@ pub fn step_herald_effects_session(
         )
     }
 
-    // Herald of Chayula proliferation explosion.
-    if hc.has_hoc && st.mob_decay > 0.0 {
+    // Non-Herald Attack Hit killing blow gate shared by HoC, HoI, HoT, and HoA.
+    let attack_hit_kill: bool = can_trigger_hoa && single_target_dmg > 0.0 && (hp_before - b_dps * dt) > 0.0
+
+    // Herald of Chayula proliferation explosion (Herald_of_Chayula.txt:32-62).
+    if attack_hit_kill && hc.has_hoc && st.mob_decay > 0.0 {
         let eff_hc = hc.clone()
         if cfg.has_into_the_breach && cfg.itb_purple_per_stack > 0.0 && eff_hc.hoc_purple_slope == 0.07 {
             eff_hc.hoc_purple_slope = cfg.itb_purple_per_stack
@@ -427,8 +435,8 @@ pub fn step_herald_effects_session(
         st.activated_mask = st.activated_mask | ACT_HOC
     }
 
-    // Herald of Ice shatter explosion (frozen targets only, omits FLAG_CAN_FREEZE).
-    if hc.has_hoi && frozen_now && hc.hoi_total_dmg > 0.0 {
+    // Herald of Ice shatter explosion (Herald_of_Ice.txt:103-111: non-Herald Attack Hit kill on frozen targets; omits FLAG_CAN_FREEZE).
+    if attack_hit_kill && hc.has_hoi && frozen_now && hc.hoi_total_dmg > 0.0 {
         st.total_herald_dmg = st.total_herald_dmg + hc.hoi_total_dmg
         st.activated_mask = st.activated_mask | ACT_HOI
         let hi_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
@@ -452,13 +460,25 @@ pub fn step_herald_effects_session(
 
     // Herald of Thunder bolt reload strictly requires killing a Shocked enemy with a
     // non-Herald Attack Hit (Herald_of_Thunder.txt:19 — never spells, Heralds, or DoT/bleed kills).
-    let attack_hit_kill: bool = can_trigger_hoa && single_target_dmg > 0.0 && (hp_before - b_dps * dt) > 0.0
+    // Guaranteed shocks (Shocked Ground / Storm Lord Electrocute) reload full bolts;
+    // probabilistic shocks accumulate expected bolt count without granting full bolts on tiny odds.
     if attack_hit_kill && hc.has_hot && hc.hot_bolt_count > 0i32 {
-        let hot_shk: bool = (t < st.util.shocked_ground_until)
-            || shock_prob_now > 0.0
+        let guaranteed_shk: bool = (t < st.util.shocked_ground_until)
             || (st.electrocute_shock_val > 0.0 && t < st.electrocute_until - 1e-9)
-        if hot_shk {
+        if guaranteed_shk {
             st.hot_bolts = hc.hot_bolt_count
+            st.hot_bolt_acc = 0.0
+        } else if shock_prob_now > 0.0 {
+            let p_shk: f64 = std.f64.clamp(shock_prob_now, 0.0, 1.0)
+            st.hot_bolt_acc = std.f64.min(
+                hc.hot_bolt_count.to_f64(),
+                st.hot_bolt_acc + hc.hot_bolt_count.to_f64() * p_shk,
+            )
+            let gained_bolts: i32 = std.f64.floor(st.hot_bolt_acc).to_i32()
+            if gained_bolts > 0i32 {
+                st.hot_bolts = std.num.min(hc.hot_bolt_count, st.hot_bolts + gained_bolts)
+                st.hot_bolt_acc = st.hot_bolt_acc - gained_bolts.to_f64()
+            }
         }
     }
 
@@ -485,18 +505,28 @@ pub fn step_herald_effects_session(
         }
     }
 
-    // Clear pack transition resets temporary single-pack ground/debuff & target-specific ailment state.
+    // Clear pack transition resets temporary single-pack ground/debuff state.
     if match st.scenario { .Clear => true, _ => false } {
         st.util.shocked_ground_until = -1.0
         st.util.intimidate_until = -1.0
         st.util.fate_link_until = -1.0
     }
+    // Reset ALL target-owned state on pack death for BOTH .Clear and .ExpeditionClear.
+    st.armour_break_acc = 0.0
+    st.armour_broken_until = -1.0
+    st.withers_len = 0i32
+    st.active_shock_val = 0.0
+    st.last_sh_len_mag = 0i32
     st.electrocute_acc = 0.0
     st.electrocute_until = -1.0
     st.electrocute_shock_val = 0.0
-    if st.last_sh_len_mag == 0i32 {
-        st.active_shock_val = 0.0
-    }
+    st.util.fmark_target_until = -1.0
+    st.util.am_marked_until = -1.0
+    st.util.smark_target_until = -1.0
+    st.util.smark_crit_acc = 0.0
+    st.util.smark_uses_left = 0i32
+    // Integration note (W12-07): call `session.clear_target_ailments(t)` once added in `combat_sim`
+    // (before pushing HoA's overkill Ignite if HoA Ignite should carry onto the next pack).
     st.mob_hp = cfg.pack_hp
     st.mob_bl = 0.0
     st.mob_decay = 0.0

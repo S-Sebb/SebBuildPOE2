@@ -373,6 +373,7 @@ pub struct UtilitySkillState {
     pub fm_cd_s: f64,
     pub fmark_target_until: f64,
     pub fmark_buff_until: f64,
+    pub fmark_dur_mult: f64 = 1.0,
     pub next_fmark_t: f64,
 
     pub has_smark: bool,
@@ -1084,6 +1085,9 @@ pub struct TimelineConfig {
     pub eviscerate_charge_strikes: bool = false,
     pub is_sequential_chain: bool = false,
     pub moves_while_using: bool = false,
+    // W12-06 primary skill cooldown gating (0.0 = no cooldown limit)
+    pub primary_cooldown_s: f64 = 0.0,
+    pub primary_max_uses: i32 = 1i32,
 }
 
 pub struct TimelineState {
@@ -1138,6 +1142,7 @@ pub struct TimelineState {
     pub electrocute_shock_uptime_s: f64 = 0.0,
 
     pub hot_bolts: i32,
+    pub hot_bolt_acc: f64 = 0.0,
     pub impales_inflicted: i32,
     pub impales_extracted: i32,
 

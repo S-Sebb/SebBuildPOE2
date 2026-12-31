@@ -1067,3 +1067,360 @@ test "round-7 probability-weighted shock, HoT non-Herald Attack kill gate, and S
     assert (rep_sp.activated_mask & ACT_HOT) == 0u64
     assert rep_sp.herald_dps == 0.0
 }
+
+// ---------------------------------------------------------------------------
+// W12-06: Wither pruning, pack-transition resets, Marks/CF/IC, HoT/HoI/HoC gates,
+//         primary cooldown gating, and Blood Price reservation verification.
+// ---------------------------------------------------------------------------
+
+priv fn hit_wither_read_stacks(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let dmg: f64 = 100.0 + 100.0 * st.withers_len.to_f64()
+    let h = HitEvalOutput.simple_phys(1.0, dmg, 0.0)
+    // Apply 1 wither stack (4s dur) only on t=0.0 so it expires exactly at t=4.0.
+    h.wither_on_hit_chance = if t < 0.5 { 1.0 } else { 0.0 }
+    h
+}
+
+test "W12-06 wither stacks are pruned BEFORE hit_fn sees them" {
+    let cfg = make_base_cfg(.Boss, 5.0)
+    cfg.has_wither = true
+    cfg.skill_dur_mult = 1.0
+    let rep = simulate_timeline(cfg, hit_wither_read_stacks)
+    // t=0.0: 0 stacks -> 100 (pushes expiry=4.0)
+    // t=1.0: 1 stack  -> 200
+    // t=2.0: 1 stack  -> 200
+    // t=3.0: 1 stack  -> 200
+    // t=4.0: pruned BEFORE hit_fn -> 0 stacks -> 100 (stale bug would have dealt 200!)
+    assert rep.steps_run == 5i32
+    assert std.f64.abs(rep.direct_dps * 5.0 - 800.0) < 1e-6
+}
+
+test "W12-06 pack death resets ALL target-owned state in both Clear and ExpeditionClear" {
+    let h_flags = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: true,
+        can_trigger_hoa: true,
+        no_dot: false,
+    }
+    // Verify both .Clear and .ExpeditionClear reset every target-owned field.
+    let scenarios: [ScenarioKind; 2] = [.Clear, .ExpeditionClear]
+    for si in 0u64..2u64 {
+        let cfg = make_base_cfg(scenarios[si], 2.0)
+        cfg.pack_hp = 500.0
+        let st = TimelineState.new(cfg.clone())
+        st.armour_break_acc = 250.0
+        st.armour_broken_until = 10.0
+        push_wither_stack(mut st, 10.0)
+        st.active_shock_val = 0.25
+        st.last_sh_len_mag = 3i32
+        st.electrocute_acc = 400.0
+        st.electrocute_until = 10.0
+        st.electrocute_shock_val = 0.20
+        st.util.fmark_target_until = 10.0
+        st.util.am_marked_until = 10.0
+        st.util.smark_target_until = 10.0
+        st.util.smark_crit_acc = 0.7
+        st.util.smark_uses_left = 2i32
+        // Player-owned buff state must survive pack transition.
+        st.util.fmark_buff_until = 10.0
+        st.hot_bolts = 2i32
+        let sh = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+        assert sh != 0u64
+        step_herald_effects(mut st, cfg, sh, 1000.0, 1000.0, 0.0, 0.5, 1i32, 0.0, h_flags)
+        let _ = sebbuild.combat_sim.combat_session_drop(sh)
+        assert st.packs_killed == 1i32
+        assert st.armour_break_acc == 0.0
+        assert st.armour_broken_until == -1.0
+        assert st.withers_len == 0i32
+        assert st.active_shock_val == 0.0
+        assert st.last_sh_len_mag == 0i32
+        assert st.electrocute_acc == 0.0
+        assert st.electrocute_until == -1.0
+        assert st.electrocute_shock_val == 0.0
+        assert st.util.fmark_target_until == -1.0
+        assert st.util.am_marked_until == -1.0
+        assert st.util.smark_target_until == -1.0
+        assert st.util.smark_crit_acc == 0.0
+        assert st.util.smark_uses_left == 0i32
+        assert st.util.fmark_buff_until == 10.0
+        assert st.hot_bolts == 2i32
+    }
+}
+
+priv fn hit_freeze_once(_st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL
+    h.post_cold = if t < 0.6 { 5000.0 } else { 0.0 }
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_FREEZE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h
+}
+
+test "W12-06 Freezing Mark consumes mark on Freeze and grants 10s * fmark_dur_mult buff" {
+    let cfg = make_base_cfg(.Boss, 3.0)
+    cfg.session_cfg.ail_cfg.ailment_threshold = 500.0
+    cfg.init_utilities.fmark_target_until = 8.0
+    cfg.init_utilities.fmark_dur_mult = 1.5
+    let rep = simulate_timeline(cfg, hit_freeze_once)
+    // Freeze lands on step 1 (t=0.0): fmark_buff_until = 15.0; steps t=0.5..2.5 (2.5s / 3.0s) have buff active.
+    assert rep.freeze_uptime > 0.0
+    assert rep.fmark_uptime > 0.80
+}
+
+priv fn hit_electrocute_proc(_st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL
+    h.post_light = if t < 0.6 { 1500.0 } else { 0.0 }
+    h.can_electrocute = true
+    h.ail_flags = sebbuild.combat_sim.FLAG_IS_PLAYER
+    h
+}
+
+priv fn hit_am_cw_detect(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    // Signal CW activation after Electrocute by doubling damage when am_cw_until > t.
+    let h = hit_electrocute_proc(st, t, false)
+    h.post_phys = if t < st.util.am_cw_until { 200.0 } else { 100.0 }
+    h
+}
+
+test "W12-06 Assassin's Mark and Combat Frenzy trigger on Electrocute" {
+    let cfg = make_base_cfg(.Boss, 2.0)
+    cfg.monster_poise = 1000.0
+    cfg.init_utilities.am_marked_until = 4.0
+    cfg.init_utilities.has_cfrenzy = true
+    cfg.init_utilities.cf_cd_s = 1.0
+    let rep = simulate_timeline(cfg, hit_am_cw_detect)
+    // Step 0 (t=0.0): 100 phys + 1500 light -> Electrocutes -> activates AM CW (until 8.0) and grants 1 Frenzy Charge.
+    // Step 1 (t=0.5): 200 phys (CW active!) + 1500 light; steps 2..3 (t=1.0, 1.5): 200 phys each.
+    // Total = (100 + 1500) + (200 + 1500) + 200 + 200 = 3700.0; frenzy_uptime = 1.0 (charged on step 0).
+    assert std.f64.abs(rep.direct_dps * 2.0 - 3700.0) < 1e-6
+    assert std.f64.abs(rep.frenzy_uptime - 1.0) < 1e-6
+}
+
+priv fn hit_cf_persistent_freeze(_st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL
+    h.post_cold = if t < 0.1 { 5000.0 } else { 0.0 }
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_FREEZE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h
+}
+
+test "W12-06 Combat Frenzy does NOT re-trigger from persistent freeze without a new freeze event" {
+    let cfg = make_base_cfg(.Boss, 2.5)
+    cfg.session_cfg.ail_cfg.ailment_threshold = 500.0
+    cfg.session_cfg.ail_cfg.freeze_dur_mult = 2.0
+    cfg.init_utilities.has_cfrenzy = true
+    cfg.init_utilities.cf_cd_s = 0.5
+    cfg.init_utilities.enabled = false
+    // Verify via full timeline where frenzy starts at 0 and a single freeze occurs at t=0.0:
+    let rep = simulate_timeline(cfg, hit_cf_persistent_freeze)
+    // Frenzy uptime is 1.0 (Combat Frenzy triggers on step 0 when freeze procs, checked at end of step).
+    assert std.f64.abs(rep.frenzy_uptime - 1.0) < 1e-6
+    // Confirm a non-freezing hit with cf_cd_s=0.1 does not grant extra charges past the first freeze:
+    // Use a custom hit_fn encoding st.frenzy into direct damage!
+    let cfg2 = make_base_cfg(.Boss, 2.0)
+    cfg2.session_cfg.ail_cfg.ailment_threshold = 500.0
+    cfg2.session_cfg.ail_cfg.freeze_dur_mult = 2.0
+    cfg2.init_utilities.has_cfrenzy = true
+    cfg2.init_utilities.cf_cd_s = 0.1
+    let rep2 = simulate_timeline(cfg2, hit_encode_frenzy_after_freeze)
+    // Step 0 (t=0.0): frenzy=0 -> 100 phys + 5000 cold, freezes -> frenzy=1.
+    // Steps 1..3 (t=0.5, 1.0, 1.5): NO new freeze -> frenzy stays 1 -> 200 phys each (total = 5700).
+    assert std.f64.abs(rep2.direct_dps * 2.0 - 5700.0) < 1e-6
+}
+
+priv fn hit_encode_frenzy_after_freeze(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0 + 100.0 * st.frenzy.to_f64(), 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL
+    h.post_cold = if t < 0.1 { 5000.0 } else { 0.0 }
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_FREEZE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h
+}
+
+priv fn hit_infernal_cry_melee(st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let bonus: f64 = if st.util.empowered_left > 0i32 { 100.0 } else { 0.0 }
+    HitEvalOutput.simple_phys(0.5, 100.0 + bonus, 0.0)
+}
+
+priv fn hit_infernal_cry_spell(st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let bonus: f64 = if st.util.empowered_left > 0i32 { 100.0 } else { 0.0 }
+    let h = HitEvalOutput.simple_phys(0.5, 100.0 + bonus, 0.0)
+    h.flags = HIT_FLAG_SPELL | HIT_FLAG_IS_PRIMARY
+    h
+}
+
+test "W12-06 Infernal Cry decrements empowered_left on melee attacks only and re-casts cleanly" {
+    let cfg = make_base_cfg(.Boss, 3.0)
+    cfg.monster_power = 20.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_infernal_cry = true
+    cfg.init_utilities.ic_use_s = 0.5
+    cfg.init_utilities.ic_cd_s = 1.0
+    let rep = simulate_timeline(cfg, hit_infernal_cry_melee)
+    // t=0.0: cast IC -> empowered_left=2, next_warcry_t=1.5
+    // t=0.5: melee #1 sees empowered_left=2 (200 dmg) -> decrements to 1
+    // t=1.0: melee #2 sees empowered_left=1 (200 dmg) -> decrements to 0
+    // t=1.5: re-cast IC (since empowered_left==0!) -> empowered_left=2, next_warcry_t=3.0
+    // t=2.0: melee #3 sees empowered_left=2 (200 dmg) -> decrements to 1
+    // t=2.5: melee #4 sees empowered_left=1 (200 dmg) -> decrements to 0
+    assert (rep.activated_mask & ACT_INFERNAL_CRY) != 0u64
+    assert std.f64.abs(rep.direct_dps * 3.0 - 800.0) < 1e-6
+
+    // Spell attacks must NOT consume melee empowerments.
+    let cfg_sp = make_base_cfg(.Boss, 2.0)
+    cfg_sp.init_utilities.empowered_left = 1i32
+    let rep_sp = simulate_timeline(cfg_sp, hit_infernal_cry_spell)
+    // All 4 spell hits still see empowered_left=1 (4 * 200 = 800).
+    assert std.f64.abs(rep_sp.direct_dps * 2.0 - 800.0) < 1e-6
+}
+
+test "W12-06 HoT bolt consumption, shock probability weighting, and HoI/HoC attack-hit gates" {
+    let cfg = make_base_cfg(.Clear, 2.0)
+    cfg.pack_hp = 500.0
+    cfg.heralds.has_hot = true
+    cfg.heralds.hot_bolt_count = 3i32
+    cfg.heralds.hot_total_dmg = 100.0
+    cfg.heralds.hot_light_dmg = 100.0
+    cfg.heralds.has_hoi = true
+    cfg.heralds.hoi_total_dmg = 250.0
+    cfg.heralds.hoi_cold_dmg = 250.0
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_decay_per_hit = 100.0
+
+    let atk_flags = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
+    let non_atk_flags = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: false, no_dot: false }
+
+    // 1. HoT bolts MUST NOT fire on non-Herald-ineligible (spell/herald) hits; HoC MUST NOT explode either.
+    let st_no = TimelineState.new(cfg.clone())
+    st_no.hot_bolts = 3i32
+    st_no.mob_decay = 100.0
+    let h_no = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+    assert h_no != 0u64
+    step_herald_effects(mut st_no, cfg.clone(), h_no, 1000.0, 1000.0, 0.0, 0.5, 2i32, 0.0, non_atk_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h_no)
+    assert st_no.hot_bolts == 3i32
+    assert (st_no.activated_mask & ACT_HOT) == 0u64
+    assert (st_no.activated_mask & ACT_HOC) == 0u64
+
+    // 2. HoT bolts consume min(hot_bolts, max(1, n_hits)) on eligible Attack Hit.
+    let st_ok = TimelineState.new(cfg.clone())
+    st_ok.hot_bolts = 3i32
+    st_ok.mob_hp = 5000.0
+    let h_ok = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+    assert h_ok != 0u64
+    step_herald_effects(mut st_ok, cfg.clone(), h_ok, 100.0, 50.0, 0.0, 0.5, 2i32, 0.0, atk_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h_ok)
+    assert st_ok.hot_bolts == 1i32
+    assert std.f64.abs(st_ok.total_herald_dmg - 200.0) < 1e-9
+
+    // 3. Low shock probability (0.001) MUST NOT grant full HoT bolts on kill.
+    let cfg_lp = cfg.clone()
+    cfg_lp.session_cfg.ail_cfg.ailment_threshold = 200000.0
+    let st_lp = TimelineState.new(cfg_lp.clone())
+    let h_lp = sebbuild.combat_sim.combat_session_new(cfg_lp.session_cfg)
+    assert h_lp != 0u64
+    let sh_in = sebbuild.combat_sim.CombatAilStepInC {
+        t: 0.0,
+        do_ail_hit: 1i32,
+        n_ail_hits: 1i32,
+        ail_flags: sebbuild.combat_sim.FLAG_CAN_SHOCK | sebbuild.combat_sim.FLAG_IS_PLAYER,
+        ail_source_skill_id: 0i32,
+        ail_total_dmg: 100.0,
+        ail_cold_dmg: 0.0,
+        ail_fire_dmg: 0.0,
+        ail_light_dmg: 100.0,
+        ail_phys_pre_mit_dmg: 0.0,
+        ail_p_hit_crit: 0.0,
+        ail_ign_dur_ov: 0.0,
+        ail_fbm_scale: 1.0,
+        ail_shm_scale: 1.0,
+        do_ignite: 0i32,
+        do_poison: 0i32,
+        ign_dur: 0.0,
+        ign_coeff: 0.0,
+        poison_n_hits: 0i32,
+        poison_max_stacks: 0i32,
+        poison_dur: 0.0,
+        poison_dps_1: 0.0,
+    }
+    let _ = sebbuild.combat_sim.combat_session_step_ail(h_lp, sh_in)
+    step_herald_effects(mut st_lp, cfg_lp, h_lp, 1000.0, 1000.0, 0.0, 0.5, 1i32, 0.0, atk_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h_lp)
+    assert st_lp.hot_bolts == 0i32
+    assert st_lp.hot_bolt_acc > 0.0 && st_lp.hot_bolt_acc < 0.05
+
+    // 4. Guaranteed Shock (Shocked Ground) reloads full hot_bolt_count.
+    let st_sg = TimelineState.new(cfg.clone())
+    st_sg.util.shocked_ground_until = 5.0
+    let h_sg = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+    assert h_sg != 0u64
+    step_herald_effects(mut st_sg, cfg.clone(), h_sg, 1000.0, 1000.0, 0.0, 0.5, 1i32, 0.0, atk_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h_sg)
+    assert st_sg.hot_bolts == 3i32
+
+    // 5. HoI shatter MUST NOT fire on a non-Attack kill of a frozen target.
+    let st_hoi_no = TimelineState.new(cfg.clone())
+    let h_hoi_no = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+    assert h_hoi_no != 0u64
+    let frz_in = sebbuild.combat_sim.CombatAilStepInC {
+        t: 0.0,
+        do_ail_hit: 1i32,
+        n_ail_hits: 1i32,
+        ail_flags: sebbuild.combat_sim.FLAG_CAN_FREEZE | sebbuild.combat_sim.FLAG_IS_PLAYER,
+        ail_source_skill_id: 0i32,
+        ail_total_dmg: 5000.0,
+        ail_cold_dmg: 5000.0,
+        ail_fire_dmg: 0.0,
+        ail_light_dmg: 0.0,
+        ail_phys_pre_mit_dmg: 0.0,
+        ail_p_hit_crit: 0.0,
+        ail_ign_dur_ov: 0.0,
+        ail_fbm_scale: 1.0,
+        ail_shm_scale: 1.0,
+        do_ignite: 0i32,
+        do_poison: 0i32,
+        ign_dur: 0.0,
+        ign_coeff: 0.0,
+        poison_n_hits: 0i32,
+        poison_max_stacks: 0i32,
+        poison_dur: 0.0,
+        poison_dps_1: 0.0,
+    }
+    let _ = sebbuild.combat_sim.combat_session_step_ail(h_hoi_no, frz_in)
+    step_herald_effects(mut st_hoi_no, cfg, h_hoi_no, 1000.0, 1000.0, 0.0, 0.5, 1i32, 0.0, non_atk_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h_hoi_no)
+    assert (st_hoi_no.activated_mask & ACT_HOI) == 0u64
+}
+
+test "W12-06 primary skill cooldown gating enforces primary_cooldown_s / primary_max_uses" {
+    let cfg1 = make_base_cfg(.Boss, 8.0)
+    cfg1.primary_cooldown_s = 4.0
+    cfg1.primary_max_uses = 1i32
+    let rep1 = simulate_timeline(cfg1, hit_dw_plain)
+    // 8.0s / 4.0s = 2 uses -> 200 dmg -> 25.0 DPS (not 16 uses!).
+    assert rep1.steps_run == 2i32
+    assert std.f64.abs(rep1.direct_dps - 25.0) < 1e-6
+
+    let cfg2 = make_base_cfg(.Boss, 8.0)
+    cfg2.primary_cooldown_s = 4.0
+    cfg2.primary_max_uses = 2i32
+    let rep2 = simulate_timeline(cfg2, hit_dw_plain)
+    // 8.0s / (4.0 / 2) = 4 uses -> 400 dmg -> 50.0 DPS.
+    assert rep2.steps_run == 4i32
+    assert std.f64.abs(rep2.direct_dps - 50.0) < 1e-6
+}
+
+test "W12-06 blood_price_pct and boss_life_reserved_pct apply scenario-specific HP reservation multipliers" {
+    let cfg_clear = make_base_cfg(.Clear, 2.0)
+    cfg_clear.blood_price_pct = 10.0
+    cfg_clear.boss_life_reserved_pct = 25.0
+    let rep_c = simulate_timeline(cfg_clear, hit_clear_ms_cov)
+    // Base Clear DPS = 2000.0; blood_price_pct = 10 -> 2000.0 / 0.90.
+    assert std.f64.abs(rep_c.direct_dps - (2000.0 / 0.90)) < 1e-6
+
+    let cfg_boss = make_base_cfg(.Boss, 2.0)
+    cfg_boss.blood_price_pct = 10.0
+    cfg_boss.boss_life_reserved_pct = 20.0
+    let rep_b = simulate_timeline(cfg_boss, hit_dw_plain)
+    // Base Boss DPS = 200.0; boss_life_reserved_pct = 20 -> 200.0 / 0.80 = 250.0.
+    assert std.f64.abs(rep_b.direct_dps - 250.0) < 1e-6
+}
