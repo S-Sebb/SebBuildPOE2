@@ -586,6 +586,53 @@ fn push_imps_section(mut lines: Vec<str>, imps: [str]) {
     }
 }
 
+pub fn normalize_time_lost_base_name(base_name: str) -> str {
+    let trimmed = base_name.trim()
+    if trimmed.is_empty() {
+        return "Time-Lost Ruby"
+    }
+    let low = ascii_lower_str(trimmed)
+    if low == "ruby" || low == "time-lost ruby" {
+        return "Time-Lost Ruby"
+    }
+    if low == "emerald" || low == "time-lost emerald" {
+        return "Time-Lost Emerald"
+    }
+    if low == "sapphire" || low == "time-lost sapphire" {
+        return "Time-Lost Sapphire"
+    }
+    if low == "diamond" || low == "time-lost diamond" {
+        return "Time-Lost Diamond"
+    }
+    if low.starts_with("time-lost ") {
+        return trimmed.clone()
+    }
+    trimmed.clone()
+}
+
+pub fn time_lost_radius_lines(ring_name: str, mod_keys: [str]) -> Vec<str> {
+    let rl = ascii_lower_str(ring_name.trim())
+    let has_large = rl == "large" || rl == "grand"
+    let has_medium = rl == "medium" || rl == "greater"
+    for k in mod_keys {
+        if k == "radius_large" {
+            has_large = true
+        } else if k == "radius_medium" {
+            has_medium = true
+        }
+    }
+    let out = Vec.new<str>()
+    if has_large {
+        // Priority-1 datamine (data/poe2db_1.0/mods_json/Time-Lost_*.json "Grand"):
+        out.push("Upgrades Radius to Large")
+        out.push("25% reduced Effect of Small Passive Skills in Radius")
+    } else if has_medium {
+        // Priority-1 datamine (data/poe2db_1.0/mods_json/Time-Lost_*.json "Greater"):
+        out.push("Upgrades Radius to Medium")
+    }
+    out
+}
+
 pub fn format_pob2_jewel(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix: str) -> str {
     let imps = Vec.new<str>()
     if !jewel.corrupt_implicit_key.is_empty() {
@@ -621,7 +668,7 @@ pub fn format_pob2_jewel(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix
             if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
         }
         .TimeLost => {
-            let base_name = if jewel.base_name.is_empty() { "Time-Lost Emerald" } else { jewel.base_name.clone() }
+            let base_name = normalize_time_lost_base_name(jewel.base_name)
             let title = if jewel.name.is_empty() { base_name.clone() } else { jewel.name.clone() }
             lines.push("Rarity: RARE")
             lines.push(title)
@@ -629,17 +676,19 @@ pub fn format_pob2_jewel(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix
             lines.push("Item Level: 80")
             lines.push("Radius: Small")
             push_imps_section(mut lines, imps.view_of())
+            let radius_lines = time_lost_radius_lines(jewel.ring_name, jewel.mod_keys.view_of())
+            for rln in radius_lines {
+                lines.push(rln.clone())
+            }
             let mcount = jewel.mod_keys.len()
             for i in 0u64..mcount {
                 let k = jewel.mod_keys[i].clone()
+                if k == "radius_medium" || k == "radius_large" {
+                    continue
+                }
                 let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
                 let raw_tgt = if i < jewel.mod_targets.len() { ascii_lower_str(jewel.mod_targets[i].trim()) } else { "" }
-                if k == "radius_medium" {
-                    lines.push("Upgrades Radius to Medium")
-                } else if k == "radius_large" {
-                    lines.push("Upgrades Radius to Large")
-                    lines.push("25% reduced Effect of Small Passive Skills in Radius")
-                } else if k == "small_effect_pct" {
+                if k == "small_effect_pct" {
                     lines.push("${fmt_num_compact(v)}% increased Effect of Small Passive Skills in Radius")
                 } else if k == "notable_effect_pct" {
                     lines.push("${fmt_num_compact(v)}% increased Effect of Notable Passive Skills in Radius")
@@ -933,7 +982,7 @@ fn translate_jewel_note_line(line: str, locale: sebbuild.poe_types.ExportLocale,
     if dict.granted_skills.lookup(s) is .Some(v) { return v }
     // Mod template translation
     if dict.loc_via_mod_templates(s) is .Some(v) { return v }
-    // Prefix/suffix helpers matching stage_export.py / export.py _loc_jewel_line
+    // Prefix/suffix helpers for localized jewel note lines
     if s.starts_with("Allocates ") {
         let nm = s[10u64..s.len()].trim()
         let loc_nm = dict.loc_anoint(nm, locale)

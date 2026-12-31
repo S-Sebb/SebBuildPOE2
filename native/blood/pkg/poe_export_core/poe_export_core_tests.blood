@@ -768,3 +768,89 @@ test "W14-07 Astra 4 #1: Time-Lost Ruby notable vs small targets and canonical E
     let (_, note_des_zh) = format_build_jewel_note(tl_des, "Rare", .ZhTw, en_dict)
     assert note_des_zh.contains("{褻瀆}範圍內核心天賦額外賦予：+1層最大盛怒")
 }
+
+fn count_exact_line(text: str, target: str) -> u64 {
+    let count = 0u64
+    for ln in text.lines() {
+        if ln == target {
+            count = count + 1u64
+        }
+    }
+    count
+}
+
+test "W15A-05 Astra 4 #2: Time-Lost base normalization, ring_name radius upgrade, and dedup" {
+    // Helper normalization checks
+    assert normalize_time_lost_base_name("") == "Time-Lost Ruby"
+    assert normalize_time_lost_base_name("Ruby") == "Time-Lost Ruby"
+    assert normalize_time_lost_base_name("ruby") == "Time-Lost Ruby"
+    assert normalize_time_lost_base_name("Emerald") == "Time-Lost Emerald"
+    assert normalize_time_lost_base_name("sapphire") == "Time-Lost Sapphire"
+    assert normalize_time_lost_base_name("Diamond") == "Time-Lost Diamond"
+    assert normalize_time_lost_base_name("Time-Lost Ruby") == "Time-Lost Ruby"
+    assert normalize_time_lost_base_name("Time-Lost Emerald") == "Time-Lost Emerald"
+    assert normalize_time_lost_base_name("Time-Lost Sapphire") == "Time-Lost Sapphire"
+    assert normalize_time_lost_base_name("Time-Lost Diamond") == "Time-Lost Diamond"
+
+    // Helper radius line checks
+    let rl_small = time_lost_radius_lines("Small", [])
+    assert rl_small.len() == 0u64
+    let rl_greater = time_lost_radius_lines("Greater", [])
+    assert rl_greater.len() == 1u64
+    assert rl_greater[0] == "Upgrades Radius to Medium"
+    let rl_grand = time_lost_radius_lines("Grand", [])
+    assert rl_grand.len() == 2u64
+    assert rl_grand[0] == "Upgrades Radius to Large"
+    assert rl_grand[1] == "25% reduced Effect of Small Passive Skills in Radius"
+
+    // Case 1: bare base_name "Ruby" + ring_name "Large"
+    let tl_ruby_large = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2000i32,
+        name: "My Time-Lost",
+        base_name: "Ruby",
+        ring_name: "Large",
+        mod_keys: ["inc_fire"],
+        mod_vals: [2.0],
+        mod_targets: ["small"],
+    }
+    let txt_large = format_pob2_jewel(tl_ruby_large, "Rare")
+    assert count_exact_line(txt_large, "Time-Lost Ruby") == 1u64
+    assert count_exact_line(txt_large, "Upgrades Radius to Large") == 1u64
+    assert count_exact_line(txt_large, "25% reduced Effect of Small Passive Skills in Radius") == 1u64
+    assert count_exact_line(txt_large, "Upgrades Radius to Medium") == 0u64
+
+    // Case 2: idempotent "Time-Lost Emerald" + ring_name "Medium"
+    let tl_em_med = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2001i32,
+        name: "",
+        base_name: "Time-Lost Emerald",
+        ring_name: "Medium",
+        mod_keys: ["inc_cold"],
+        mod_vals: [2.0],
+        mod_targets: ["small"],
+    }
+    let txt_med = format_pob2_jewel(tl_em_med, "Rare")
+    assert count_exact_line(txt_med, "Time-Lost Emerald") == 2u64 // title (empty -> base_name) + base line
+    assert count_exact_line(txt_med, "Upgrades Radius to Medium") == 1u64
+    assert count_exact_line(txt_med, "Upgrades Radius to Large") == 0u64
+    assert count_exact_line(txt_med, "25% reduced Effect of Small Passive Skills in Radius") == 0u64
+
+    // Case 3: BOTH ring_name "Large" AND legacy "radius_large" mod key -> emitted ONCE each
+    let tl_both = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2002i32,
+        name: "Dedup Test",
+        base_name: "Sapphire",
+        ring_name: "Large",
+        mod_keys: ["radius_large", "radius_large", "inc_cold"],
+        mod_vals: [0.0, 0.0, 2.0],
+        mod_targets: ["", "", "small"],
+    }
+    let txt_both = format_pob2_jewel(tl_both, "Rare")
+    assert count_exact_line(txt_both, "Time-Lost Sapphire") == 1u64
+    assert count_exact_line(txt_both, "Upgrades Radius to Large") == 1u64
+    assert count_exact_line(txt_both, "25% reduced Effect of Small Passive Skills in Radius") == 1u64
+    assert count_exact_line(txt_both, "radius_large +0") == 0u64
+}

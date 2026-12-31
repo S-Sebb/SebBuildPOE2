@@ -1,7 +1,7 @@
 // Exact PoE2 1.0+ support gem Metadata ID normalization.
 // Aligns supports_1.0.1.json primary metadata_id (SkillGem*Support) with
-// Priority 1 data/poe2db_1.0/*.txt ItemType IDs (SupportGem*), matching
-// Python core/gem_meta.py and golden PoB2 XML exports byte-for-byte.
+// Priority 1 data/poe2db_1.0/*.txt ItemType IDs (SupportGem*) and golden
+// PoB2 XML exports byte-for-byte.
 // Supports without a .txt dump (e.g. Dauntless, Deliberation) are left unchanged.
 namespace sebbuild.poe_export_core
 
