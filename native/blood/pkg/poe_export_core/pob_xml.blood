@@ -61,6 +61,7 @@ pub struct PobStageSpec {
     pub use_second_weapon_set: bool = false,
     pub point_budget: i32 = -1i32, // < 0 means no budget enforcement
     pub force_ws: i32 = 0i32,     // 0 = none, 1 = force WS1, 2 = force WS2
+    pub campaign_choices: Option<sebbuild.poe_types.CampaignChoices> = .None,
 }
 
 pub struct PobStatEntry {
@@ -261,6 +262,19 @@ fn push_attr_bool(mut out: std.bytes.Bytes, name: str, val: bool) {
         out.push_str("=\"true\"")
     } else {
         out.push_str("=\"false\"")
+    }
+}
+
+fn push_campaign_choice_inputs(mut out: std.bytes.Bytes, cc: sebbuild.poe_types.CampaignChoices) {
+    let inputs = sebbuild.poe_mechanics.format_campaign_choices_pob2_inputs(cc)
+    for i in 0u64..7u64 {
+        let (k, v) = inputs[i]
+        out.push_str("      <Input name=\"")
+        out.push_str(sebbuild.poe_types.xml_escape(k))
+        out.push_str("\" string=\"")
+        // Preserve literal \n\t inside quest strings (PoB2 xml.lua requirement).
+        out.push_str(sebbuild.poe_types.xml_escape(v))
+        out.push_str("\" />\n")
     }
 }
 
@@ -729,13 +743,51 @@ pub fn build_pob2_xml_with_weapon_sets(
     }
 
     // <Config>
-    out.push_str("  <Config activeConfigSet=\"1\">\n")
-    out.push_str("    <ConfigSet id=\"1\" title=\"Default\">\n")
-    out.push_str("      <Input name=\"resistancePenalty\" number=\"")
-    out.push_i64(opts.resistance_penalty.to_i64())
-    out.push_str("\" />\n")
-    out.push_str("    </ConfigSet>\n")
-    out.push_str("  </Config>\n")
+    // PoB2 XML binds loadouts by matching title across <Spec>/<ItemSet>/<SkillSet>/<ConfigSet>
+    // and disallows a top-level <Loadouts> section; xml_validate requires 1 or stage_count sets.
+    let any_cc = false
+    let first_cc = sebbuild.poe_types.CampaignChoices {}
+    let has_distinct_cc = false
+    for sidx in 0u64..scount {
+        if stages[sidx].campaign_choices is .Some(cc) {
+            if !any_cc {
+                any_cc = true
+                first_cc = cc
+            } else if cc != first_cc {
+                has_distinct_cc = true
+            }
+        }
+    }
+    if any_cc && has_distinct_cc {
+        out.push_str("  <Config")
+        push_attr_i64(mut out, "activeConfigSet", active_idx.to_i64())
+        out.push_str(">\n")
+        for sidx in 0u64..scount {
+            let st = stages[sidx].clone()
+            let cc = st.campaign_choices ?? first_cc
+            out.push_str("    <ConfigSet")
+            push_attr_i64(mut out, "id", (sidx + 1u64).to_i64())
+            push_attr(mut out, "title", st.title)
+            out.push_str(">\n")
+            out.push_str("      <Input name=\"resistancePenalty\" number=\"")
+            out.push_i64(opts.resistance_penalty.to_i64())
+            out.push_str("\" />\n")
+            push_campaign_choice_inputs(mut out, cc)
+            out.push_str("    </ConfigSet>\n")
+        }
+        out.push_str("  </Config>\n")
+    } else {
+        out.push_str("  <Config activeConfigSet=\"1\">\n")
+        out.push_str("    <ConfigSet id=\"1\" title=\"Default\">\n")
+        out.push_str("      <Input name=\"resistancePenalty\" number=\"")
+        out.push_i64(opts.resistance_penalty.to_i64())
+        out.push_str("\" />\n")
+        if any_cc {
+            push_campaign_choice_inputs(mut out, first_cc)
+        }
+        out.push_str("    </ConfigSet>\n")
+        out.push_str("  </Config>\n")
+    }
     out.push_str("</PathOfBuilding2>")
 
     .Ok(out.to_str() ?? "")

@@ -4,5 +4,6 @@ Package {
     caps: []
     deps: [
         Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.poe_mechanics" }
     ]
 }

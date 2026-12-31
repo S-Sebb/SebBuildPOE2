@@ -564,3 +564,141 @@ test "W10-03: zh_TW fallback translations for melee damage, max ES, and missing 
     assert (empty_dict.loc_via_mod_templates("15% increased Damage with Swords") ?? "") == "增加15%劍的傷害"
     assert (empty_dict.loc_via_mod_templates("12% increased Damage with Daggers") ?? "") == "增加12%匕首傷害"
 }
+
+test "W12-09 Audit C #4: Undying Hate uses leader (or keystone_name fallback), never jewel name" {
+    let dict = ZhTwDict.empty()
+    let uh = sebbuild.poe_types.JewelRecord {
+        kind: .UndyingHate,
+        socket_nid: 2491i32,
+        name: "Undying Hate",
+        base_name: "Timeless Jewel",
+        leader: "Amanamu",
+        keystone_name: "Kurgal",
+        seed: 19643i32,
+    }
+    let xml_item = format_pob2_jewel(uh, "Rare")
+    assert xml_item.contains("Glorifying the defilement of 19643 souls in tribute to Amanamu")
+    assert !xml_item.contains("in tribute to Undying Hate")
+    let (_, tooltip) = format_build_jewel_note(uh, "Rare", .En, dict)
+    assert tooltip.contains("Glorifying the defilement of 19643 souls in tribute to Amanamu")
+    assert !tooltip.contains("in tribute to Undying Hate")
+
+    let uh_fallback_ks = sebbuild.poe_types.JewelRecord {
+        kind: .UndyingHate,
+        socket_nid: 2491i32,
+        name: "Undying Hate",
+        base_name: "Timeless Jewel",
+        keystone_name: "Tecrod",
+        seed: 1234i32,
+    }
+    let xml_ks = format_pob2_jewel(uh_fallback_ks, "Rare")
+    assert xml_ks.contains("Glorifying the defilement of 1234 souls in tribute to Tecrod")
+    assert !xml_ks.contains("in tribute to Undying Hate")
+
+    let uh_empty = sebbuild.poe_types.JewelRecord {
+        kind: .UndyingHate,
+        socket_nid: 2491i32,
+        name: "Undying Hate",
+        base_name: "Timeless Jewel",
+        seed: 79i32,
+    }
+    let xml_empty = format_pob2_jewel(uh_empty, "Rare")
+    assert xml_empty.contains("Glorifying the defilement of 79 souls in tribute to Amanamu")
+    assert !xml_empty.contains("in tribute to Undying Hate")
+}
+
+test "W12-09 Audit C #14: per-stage campaign choices emit matching ConfigSet elements" {
+    let cc_life = sebbuild.poe_types.CampaignChoices {
+        goddess_of_justice: .FlaskLife,
+    }
+    let cc_mana = sebbuild.poe_types.CampaignChoices {
+        goddess_of_justice: .FlaskMana,
+    }
+    let st_late = PobStageSpec {
+        title: "Stage 09 Late Lv92",
+        char_level: 92i32,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc_life),
+    }
+    let st_chase = PobStageSpec {
+        title: "Stage 10 Chase Lv98",
+        char_level: 98i32,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc_mana),
+    }
+    let opts = PobXmlOptions {
+        class_name: "Duelist",
+        ascend_class_name: "Master at Arms",
+    }
+
+    // Identical campaign choices collapse to single ConfigSet id="1" title="Default"
+    let st_late_same = PobStageSpec {
+        title: "Stage 10 Chase Lv98",
+        char_level: 98i32,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc_life),
+    }
+    let .Ok(xml_same) = build_pob2_xml_with_weapon_sets([st_late.clone(), st_late_same], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_same.contains("<Config activeConfigSet=\"1\">\n    <ConfigSet id=\"1\" title=\"Default\">")
+    assert !xml_same.contains("<ConfigSet id=\"2\"")
+    assert xml_same.contains("30% increased Life Recovery from Flasks")
+    assert !xml_same.contains("30% increased Mana Recovery from Flasks")
+    assert !xml_same.contains("<Loadout")
+
+    // Differing campaign choices emit 1 title-matched ConfigSet per stage with activeConfigSet matching active stage
+    let .Ok(xml_diff) = build_pob2_xml_with_weapon_sets([st_late.clone(), st_chase.clone()], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_diff.contains("<Config activeConfigSet=\"2\">")
+    assert xml_diff.contains("    <ConfigSet id=\"1\" title=\"Stage 09 Late Lv92\">")
+    assert xml_diff.contains("    <ConfigSet id=\"2\" title=\"Stage 10 Chase Lv98\">")
+    let i_c1 = xml_diff.find("<ConfigSet id=\"1\" title=\"Stage 09 Late Lv92\">")?
+    let i_c2 = xml_diff.find("<ConfigSet id=\"2\" title=\"Stage 10 Chase Lv98\">")?
+    let c1_blk = xml_diff[i_c1..i_c2]
+    let c2_blk = xml_diff[i_c2..xml_diff.len()]
+    assert c1_blk.contains("30% increased Life Recovery from Flasks")
+    assert !c1_blk.contains("30% increased Mana Recovery from Flasks")
+    assert c2_blk.contains("30% increased Mana Recovery from Flasks")
+    assert !c2_blk.contains("30% increased Life Recovery from Flasks")
+    assert !xml_diff.contains("<Loadout")
+
+    // active_stage_index=1 sets activeConfigSet="1"
+    let opts_first = PobXmlOptions {
+        class_name: "Duelist",
+        ascend_class_name: "Master at Arms",
+        active_stage_index: 1i32,
+    }
+    let .Ok(xml_first) = build_pob2_xml_with_weapon_sets([st_late.clone(), st_chase.clone()], opts_first) else {
+        assert false
+        return ()
+    }
+    assert xml_first.contains("<Config activeConfigSet=\"1\">")
+
+    // 3 stages (2 sharing FlaskLife, 1 FlaskMana) emit stage_count=3 title-matched ConfigSets
+    let st_early = PobStageSpec {
+        title: "Stage 07 Early Lv72",
+        char_level: 72i32,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc_life),
+    }
+    let .Ok(xml_three) = build_pob2_xml_with_weapon_sets([st_early, st_late, st_chase], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_three.contains("<Config activeConfigSet=\"3\">")
+    assert xml_three.contains("    <ConfigSet id=\"1\" title=\"Stage 07 Early Lv72\">")
+    assert xml_three.contains("    <ConfigSet id=\"2\" title=\"Stage 09 Late Lv92\">")
+    assert xml_three.contains("    <ConfigSet id=\"3\" title=\"Stage 10 Chase Lv98\">")
+}
