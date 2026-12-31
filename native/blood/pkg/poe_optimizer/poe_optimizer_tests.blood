@@ -2026,3 +2026,300 @@ test "W19B-04: build_dead_arch_flags_for_state marks warcry passives dead when n
         }
     }
 }
+
+test "W20B-04: lexicographic sorted attribute margin comparison escapes tied bottlenecks" {
+    let t0 = sorted_attr_margin_tuple(5i32, 5i32, 25i32)
+    let t1 = sorted_attr_margin_tuple(10i32, 5i32, 20i32)
+    let t2 = sorted_attr_margin_tuple(10i32, 10i32, 15i32)
+    assert t0 == (5i32, 5i32, 25i32)
+    assert t1 == (5i32, 10i32, 20i32)
+    assert t2 == (10i32, 10i32, 15i32)
+    assert attr_margin_tuple_gt(t1, t0)
+    assert attr_margin_tuple_gt(t2, t1)
+    assert !attr_margin_tuple_gt(t0, t1)
+    assert !attr_margin_tuple_gt(t1, t1)
+    // Also verify zero-margin tiebreak (0, 0, 25) -> (0, 5, 20) advances.
+    assert attr_margin_tuple_gt(
+        sorted_attr_margin_tuple(5i32, 0i32, 20i32),
+        sorted_attr_margin_tuple(0i32, 0i32, 25i32),
+    )
+}
+
+test "W20B-04: find_articulation_bridge_pairs catches multi-hop cycle swap 11311 -> 97" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let bundle = world.tree_bundle_for_class("Duelist")
+        let csr = bundle.csr
+        let i_50986 = match bundle.raw_id_to_idx.lookup(50986i32) { .Some(i) => i, .None => -1i32 }
+        let i_59779 = match bundle.raw_id_to_idx.lookup(59779i32) { .Some(i) => i, .None => -1i32 }
+        let i_11311 = match bundle.raw_id_to_idx.lookup(11311i32) { .Some(i) => i, .None => -1i32 }
+        let i_38057 = match bundle.raw_id_to_idx.lookup(38057i32) { .Some(i) => i, .None => -1i32 }
+        let i_34061 = match bundle.raw_id_to_idx.lookup(34061i32) { .Some(i) => i, .None => -1i32 }
+        let i_52442 = match bundle.raw_id_to_idx.lookup(52442i32) { .Some(i) => i, .None => -1i32 }
+        let i_97 = match bundle.raw_id_to_idx.lookup(97i32) { .Some(i) => i, .None => -1i32 }
+        assert i_50986 >= 0i32 && i_59779 >= 0i32 && i_11311 >= 0i32
+            && i_38057 >= 0i32 && i_34061 >= 0i32 && i_52442 >= 0i32 && i_97 >= 0i32
+        let local_csr = csr.clone()
+        local_csr.root_idx = i_50986
+        let sh_idxs: Vec<i32> = [i_50986, i_59779, i_11311, i_38057, i_34061, i_52442]
+        let empty_dead = sebbuild.poe_types.BitSet88.empty()
+        let bridges = find_articulation_bridge_pairs(local_csr, sh_idxs.view_of(), [], [], empty_dead)
+        let found_multihop = for pair in bridges.view_of() {
+            if pair.0 == i_11311 && pair.1 == i_97 { break true }
+        } else {
+            false
+        }
+        assert found_multihop
+        assert is_connected_after_swap(local_csr, sh_idxs.view_of(), i_11311, i_97)
+    }
+}
+
+test "W20B-04: swap_item_base_clean refreshes Synthesized base name and clears stale implicits" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let old_bid = match world.items.find_base("Rusted Sword") {
+            .Some(b) => b,
+            .None => match world.items.find_base("Iron Greatsword") {
+                .Some(b) => b,
+                .None => 0u16,
+            },
+        }
+        let new_bid = match world.items.find_base("Iron Greatsword") {
+            .Some(b) => b,
+            .None => old_bid,
+        }
+        let old_def = world.items.bases[old_bid.to_u64()]
+        let new_def = world.items.bases[new_bid.to_u64()]
+        if old_bid == new_bid {
+            // Find any two distinct bases so the swap always triggers base_changed.
+            new_bid = if old_bid == 0u16 { 1u16 } else { 0u16 }
+            new_def = world.items.bases[new_bid.to_u64()]
+        }
+        let synth_it = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1,
+            rarity: .Rare,
+            name: "Synthesized ${old_def.base_name}",
+            base_name: old_def.base_name.clone(),
+            base_id: old_bid,
+            implicit_lines_override: ["+10% stale implicit"],
+            ilvl: 80i32,
+        }
+        let swapped = swap_item_base_clean(synth_it, new_def, new_bid, "Late")
+        assert swapped.name == "Synthesized ${new_def.base_name}"
+        assert swapped.base_name == new_def.base_name
+        assert swapped.implicit_lines_override.is_empty()
+
+        let plain_it = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1,
+            rarity: .Rare,
+            name: old_def.base_name.clone(),
+            base_name: old_def.base_name.clone(),
+            base_id: old_bid,
+            implicit_lines_override: ["+5% stale implicit"],
+            ilvl: 80i32,
+        }
+        let swapped_plain = swap_item_base_clean(plain_it, new_def, new_bid, "Late")
+        assert swapped_plain.name == new_def.base_name
+        assert swapped_plain.implicit_lines_override.is_empty()
+    }
+}
+
+test "W20B-04: shortest_tree_distance_hops computes real CI distance and preserves extra_required_node" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let bundle = world.tree_bundle_for_class("Witch")
+        let ci_idx = match bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+            .Some(i) => i,
+            .None => -1i32,
+        }
+        assert ci_idx >= 0i32
+        // When CI itself is in the start set, distance is 0.
+        assert shortest_tree_distance_hops(bundle.csr, [ci_idx], ci_idx) == .Some(0i32)
+        // From the Witch class root, CI has a finite positive graph distance.
+        match shortest_tree_distance_hops(bundle.csr, [bundle.csr.root_idx], ci_idx) {
+            .Some(d) => assert d > 0i32,
+            .None => assert false,
+        }
+        // Invalid target returns None.
+        assert shortest_tree_distance_hops(bundle.csr, [bundle.csr.root_idx], -1i32) == .None
+    }
+}
+
+test "W20B-04: select_manifold_master_weapon_masteries returns fresh SimResult and handles WS3" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let asc_meta = sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let late = match sebbuild.poe_specs.find_stage_by_num(spec, 9i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: 92i32, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [32349i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER],
+            disconnected_nodes: [], travel_attrs: [],
+            items: [sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Rare, name: "W3 Sword", base_name: "Iron Greatsword" }],
+            skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        // Pass a deliberately stale sentinel SimResult to verify it is replaced atomically.
+        let stale_res = eval_state(world, spec, late, st)
+        stale_res.objective = -99999.0
+        stale_res.boss_dps = -1.0
+        stale_res.clear_dps = -1.0
+        stale_res.legal = false
+        let (out_st, out_res, _chg, evs) = select_manifold_master_weapon_masteries(
+            world, asc_meta, spec, late, st, stale_res,
+        )
+        assert evs > 0u64
+        // Fresh SimResult must match direct evaluation of out_st (never the stale sentinel!).
+        let direct_res = eval_state(world, spec, late, out_st)
+        assert std.f64.abs(out_res.objective - direct_res.objective) < 1e-9
+        assert out_res.legal == direct_res.legal
+        // WS3 mastery selection leaves a valid mastery in asc_nodes (all equal) or ws3_nodes.
+        let (_lim, free_wm_ids) = sebbuild.poe_opt_tree_rules.manifold_master_free_mastery_allowance(
+            world.raw_tree, asc_meta, out_st.asc_nodes.view_of(),
+        )
+        if !free_wm_ids.is_empty() {
+            let has_asc_wm = for nid in out_st.asc_nodes.view_of() {
+                if is_node_in_slice(free_wm_ids.view_of(), nid) { break true }
+            } else {
+                false
+            }
+            let has_ws3_wm = for nid in out_st.ws3_nodes.view_of() {
+                if is_node_in_slice(free_wm_ids.view_of(), nid) { break true }
+            } else {
+                false
+            }
+            assert has_asc_wm || has_ws3_wm
+        }
+    }
+}
+
+test "W20B-04: Phase 7 reserves and Two-Tier sweep complete cleanly on passive and support audits" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let late = match sebbuild.poe_specs.find_stage_by_num(spec, 9i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let chase = match sebbuild.poe_specs.find_stage_by_num(spec, 10i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        assert phase7_cert_reserve_s(late) >= 45.0
+        assert phase7_cert_reserve_s(chase) >= 55.0
+
+        // Verify Two-Tier passive + support descent + certification on a small self-contained Duelist state.
+        let bundle = world.tree_bundle_for_class("Duelist")
+        let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, "Duelist")
+        let hoa_id = match sebbuild.poe_gems.get_skill_by_name(world.gems, "Herald of Ash") {
+            .Some(id) => id,
+            .None => 0u16,
+        }
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: late.char_lv, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [50986i32, 59779i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [12345i32],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [],
+            skills: [sebbuild.poe_types.EquippedSkill {
+                name: "Herald of Ash", skill_id: hoa_id, role: "herald",
+                gem_lv: 14i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+                supports: [], support_ids: [],
+            }],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Herald of Ash", primary_clear_skill: "Herald of Ash", asc_choices: [],
+        }
+        let dead_arch = sebbuild.poe_types.BitSet88.or_with(
+            sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, build_dead_arch_flags_for_state(world, spec, st)),
+            sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
+        )
+        let r0 = eval_state(world, spec, late, st)
+        let t0 = std.time.Timer.start()
+        let (fp_st, fp_res, _fp_chg, fp_ev, _fp_chk) = run_fast_passive_coordinate_descent(
+            world, bundle, dead_arch, spec, late, .None, t0, 15000u64, 1e-6, st, r0,
+        )
+        assert fp_ev > 0u64
+        let (_pw_st, _pw_res, pw_done, _pw_ev, _pw_chk) = run_full_passive_swap_sweep_ex(
+            world, bundle, dead_arch, spec, late, .None, t0, 30000u64, 1i32, 1e-6, true, fp_st, fp_res,
+        )
+        assert pw_done
+        let (fs_st, fs_res, _fs_chg, fs_ev, _fs_chk) = run_fast_support_coordinate_descent(
+            world, spec, late, t0, 35000u64, 1e-6, fp_st, fp_res,
+        )
+        assert fs_ev > 0u64
+        let (sw_st, sw_res, sw_done, _sw_ev, _sw_chk) = run_full_support_swap_sweep(
+            world, spec, late, t0, 45000u64, 1i32, fs_st, fs_res,
+        )
+        // If support sweep found a move (e.g. beyond Tier 1 cap), verify one more pass certifies cleanly.
+        let sw_cert = if sw_done {
+            true
+        } else {
+            let (_s2_st, _s2_res, s2_done, _s2_ev, _s2_chk) = run_full_support_swap_sweep(
+                world, spec, late, t0, 60000u64, 1i32, sw_st, sw_res,
+            )
+            s2_done
+        }
+        assert sw_cert
+        // Verify fast descent preserves ws3_nodes untouched outside global shared-tree reconstruction.
+        assert fp_st.ws3_nodes.len() == 1u64
+    }
+}
+
+test "W20B-04: run_tree_phase_with_deadline_and_req clears stale ws3_nodes and pins extra_required_node" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let late = match sebbuild.poe_specs.find_stage_by_num(spec, 9i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let bundle = world.tree_bundle_for_class("Duelist")
+        let masks = sebbuild.poe_tree_solver.build_flag_masks(bundle.csr)
+        let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, "Duelist")
+        let ci_incompat = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx)
+        let ci_idx = match bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+            .Some(i) => i,
+            .None => -1i32,
+        }
+        // Check with fast mode (ws_split disabled) so shared-tree reconstruction runs directly.
+        let cfg = sebbuild.poe_types.OptimizerConfig.fast()
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: late.char_lv, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [50986i32, 59779i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [99999i32],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [], skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let r0 = eval_state(world, spec, late, st)
+        let (out_st, _out_res, _ev) = run_tree_phase_with_deadline_and_req(
+            world, bundle, masks, kw_table, ci_incompat, ci_idx,
+            spec, late, .None, cfg, st, r0, 0u64, .Some(59779i32),
+        )
+        // Stale disconnected WS3 node 99999 must be cleaned up / never corrupt shared reconstruction.
+        assert !is_node_in_slice(out_st.ws3_nodes.view_of(), 99999i32)
+    }
+}

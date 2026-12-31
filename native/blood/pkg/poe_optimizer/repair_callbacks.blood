@@ -1583,13 +1583,13 @@ pub fn run_iir_fallback_upgrade_pass(
                     if cur_res.spirit_reserved <= cur_res.spirit_total + 1e-3 && r_c.spirit_reserved > r_c.spirit_total + 1e-3 {
                         continue
                     }
-                    if stage.require_ele_res_cap {
+                    if stage.require_ele_res_cap || stage.stage_num == 7i32 {
                         let rcfg = sebbuild.poe_opt_repairs.ResRepairConfig {
                             base_target_res: 75.0,
                             extra_fire: 0.0,
                             extra_cold: 0.0,
                             extra_light: 0.0,
-                            allow_uncapped: false,
+                            allow_uncapped: !stage.require_ele_res_cap,
                             max_rounds: 6i32,
                         }
                         let rr = sebbuild.poe_opt_repairs.repair_late_resistances(
@@ -1683,13 +1683,13 @@ pub fn run_iir_fallback_upgrade_pass(
                 let r_c = eval_state(world, spec, stage, trial)
                 evals = evals + 1u64
                 if r_c.item_rarity_pct <= cur_res.item_rarity_pct + 0.5 { continue }
-                if stage.require_ele_res_cap && !r_c.legal {
+                if (stage.require_ele_res_cap || stage.stage_num == 7i32) && (!r_c.legal || stage.stage_num == 7i32) {
                     let rcfg = sebbuild.poe_opt_repairs.ResRepairConfig {
                         base_target_res: 75.0,
                         extra_fire: 0.0,
                         extra_cold: 0.0,
                         extra_light: 0.0,
-                        allow_uncapped: false,
+                        allow_uncapped: !stage.require_ele_res_cap,
                         max_rounds: 6i32,
                     }
                     let rr = sebbuild.poe_opt_repairs.repair_late_resistances(
@@ -1753,8 +1753,14 @@ pub fn swap_item_base_clean(
     if base_changed && out.rarity != .Unique {
         out.implicit_lines_override = []
     }
-    if base_changed && !stage_name.is_empty() && out.name == "${stage_name} ${old_base}" {
-        out.name = "${stage_name} ${new_base.base_name}"
+    if base_changed && out.rarity != .Unique {
+        if !stage_name.is_empty() && out.name == "${stage_name} ${old_base}" {
+            out.name = "${stage_name} ${new_base.base_name}"
+        } else if out.name.starts_with("Synthesized ") {
+            out.name = "Synthesized ${new_base.base_name}"
+        } else if out.name == old_base {
+            out.name = new_base.base_name.clone()
+        }
     }
     out
 }
@@ -2455,7 +2461,7 @@ pub fn run_defensive_ehp_upgrade_pass(
             // Re-cap ele res on trial BEFORE comparing EHP so life/ES/chaos upgrades aren't
             // rejected just because ele res temporarily dipped below 75%.
             // Also cap ele res in non-capped stages (e.g. Early) when still below EHP floor.
-            let need_res_fix = if stage.require_ele_res_cap {
+            let need_res_fix = if stage.require_ele_res_cap || stage.stage_num == 7i32 {
                 true
             } else {
                 let tnr = sebbuild.poe_opt_repairs.compute_uncapped_net_ele_res(trial, act_opt)
@@ -2694,13 +2700,13 @@ pub fn run_defensive_ehp_upgrade_pass(
                 if !ok_bu { continue }
                 let r_u = eval_state(world, spec, stage, trial_u)
                 evals = evals + 1u64
-                if stage.require_ele_res_cap {
+                if stage.require_ele_res_cap || stage.stage_num == 7i32 {
                     let rcfg_u = sebbuild.poe_opt_repairs.ResRepairConfig {
                         base_target_res: 75.0,
                         extra_fire: 0.0,
                         extra_cold: 0.0,
                         extra_light: 0.0,
-                        allow_uncapped: false,
+                        allow_uncapped: !stage.require_ele_res_cap,
                         max_rounds: 8i32,
                     }
                     let rr_u = sebbuild.poe_opt_repairs.repair_late_resistances(
@@ -2809,10 +2815,10 @@ pub fn run_defensive_ehp_upgrade_pass(
                 if !ok_b4 { continue }
                 let r4 = eval_state(world, spec, stage, trial4)
                 evals = evals + 1u64
-                if stage.require_ele_res_cap {
+                if stage.require_ele_res_cap || stage.stage_num == 7i32 {
                     let rcfg4 = sebbuild.poe_opt_repairs.ResRepairConfig {
                         base_target_res: 75.0, extra_fire: 0.0, extra_cold: 0.0, extra_light: 0.0,
-                        allow_uncapped: false, max_rounds: 6i32,
+                        allow_uncapped: !stage.require_ele_res_cap, max_rounds: 6i32,
                     }
                     let rr4 = sebbuild.poe_opt_repairs.repair_late_resistances(
                         world.items, world.economy, trial4, r4, stage, rcfg4, 0u32, flux_pool.view_of(),
