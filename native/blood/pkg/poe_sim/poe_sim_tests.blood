@@ -350,6 +350,7 @@ test "W9-01: non-doubled EHP DefenseExtras, support multipliers, jewels, Spirit,
         //    GrandSpectrum N^2 scaling uses variant (not "grand spectrum"), and ControlledMetamorphosis
         //    applies all_ele_res_penalty.
         let st_jw = hyd.clone()
+        st_jw.shared_nodes = [22613i32, 42747i32, 53779i32, 32671i32]
         st_jw.jewels = [
             sebbuild.poe_types.JewelRecord {
                 kind: .StandardRare,
@@ -3493,5 +3494,365 @@ test "W19B-01: Round-15 legality, stats, jewel, defense, and combat-fairness hoo
     let ehp_drb_0 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(ws_drb, 82i32, true, ex_drb)
     let ehp_drb_def = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(ws_drb, 82i32, true, ex_drb_def)
     assert ehp_drb_0 < ehp_drb_def
+    }
+}
+
+test "W20B-01: all 13 Round-16 stats, jewel, legality, defense & combat fairness fixes" {
+    provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let empty_sd: [sebbuild.poe_types.StatDelta; 0] = []
+    let empty_tf = TreeExtraFlags.empty()
+    let stage = mk_test_stage_w14b(90i32, true)
+    let ok_sp = sebbuild.poe_sim_defense.SpiritLedger {
+        campaign_spirit: 100i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+        passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+        less_spirit_mult: 1.0, total_capacity: 200i32,
+        entries: Vec.new<sebbuild.poe_sim_defense.SpiritReservationEntry>(),
+        total_reserved: 0i32, unreserved_spirit: 200i32, life_reserved_pct: 0.0, is_legal: true,
+    }
+    let ok_tl = to_types_timeline_report(1000.0, 500.0, 2.0, 10000.0, 10.0, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let ok_bd = sebbuild.poe_economy.BuildCostBreakdown {
+        rares_div: 0.0, uniques_div: 0.0, special_mods_div: 0.0, socketables_div: 0.0,
+        lineage_div: 0.0, jewels_div: 0.0, anoint_div: 0.0, total_div: 0.0,
+        budget_cap_div: .None, per_slot_cap_div: .None,
+        per_slot_div: Vec.new<sebbuild.poe_economy.SlotCost>(),
+        itemized_notes: Vec.new<str>(), violations: Vec.new<str>(), unknown_price_count: 0i32,
+    }
+    let ws0 = mk_test_ws_stats_w14b()
+    let bundle_d = world.tree_bundle_for_class("Duelist")
+
+    // 1. Heavy Frost (4959): frozen-only non-negative ele res ignore (829u16), never unconditional.
+    let raw_hf = sebbuild.poe_types.StatBlock.new()
+    raw_hf.set(sebbuild.poe_tree_data.TREE_STAT_IGNORE_ELE_RES_FROZEN, 1.0)
+    let (hf_deltas, hf_flags) = remap_tree_stat_block(raw_hf)
+    assert hf_flags.ignore_ele_res_if_frozen
+    let saw_829: bool = false
+    for d in hf_deltas.view_of() {
+        if d.id == sebbuild.poe_tree_data.TREE_STAT_IGNORE_ELE_RES_FROZEN && d.val > 0.0 {
+            saw_829 = true
+        }
+        assert d.id != sebbuild.poe_types.STAT_IGNORE_ENEMY_RES
+    }
+    assert saw_829
+    let st_hf = mk_test_state_w14b(90i32)
+    let sk_hf = fallback_skill_spec("Test Fire", false)
+    let opts_hf = build_template_opts(
+        world, st_hf, sk_hf, 1u8, true, false, hf_flags,
+        sebbuild.poe_uniques.HitModAccum.new(), ws0, SupportFoldMeta.empty(),
+    )
+    assert opts_hf.ignore_ele_res_if_frozen
+    assert opts_hf.ele_ignore_mask == 0i32
+    let eq_hf = sebbuild.poe_types.EquippedSkill {
+        name: "Test Fire", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 1u8, role: "boss",
+    }
+    let enemy_f50 = sebbuild.poe_sim_hit.EnemyDefenseProfile {
+        armour: 0.0, evasion: 0.0, res: [0.0, 0.50, 0.50, 0.50, 0.0],
+        level: 82i32, is_boss: true, poise_threshold: 10000.0, ele_threshold: 10000.0,
+    }
+    let ws_hf = ws0.clone()
+    ws_hf.weapon_min[1u64] = 100.0
+    ws_hf.weapon_max[1u64] = 100.0
+    ws_hf.weapon_aps = 1.0
+    ws_hf.accuracy = 10000.0
+    ws_hf.keystone_flags = sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE
+    let tpl_hf = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+        ws_hf, sk_hf, eq_hf, [], enemy_f50, opts_hf,
+    )
+    let tl_cfg_w20b = sebbuild.poe_sim_timeline.TimelineConfig {
+        scenario: .Boss, dur_s: 10.0, is_campaign: false,
+        monster_base_life: 1000.0, pack_hp: 1000.0, boss_max_hp: 100000.0,
+        monster_armour: 0.0, monster_poise: 500.0, monster_light_res: 0.0, monster_power: 20.0,
+        max_life: 1000.0, max_mana: 500.0, max_es: 1000.0, max_ward: 0.0,
+        max_rage: 30.0, max_fc: 3i32, max_darkness: 0.0,
+        chaos_inoculation: false, blood_magic: false, non_regen_mana_lock: false,
+        has_life_drain: false, primary_mana_waived: false, es_drain_ok: true,
+        es_regen_s: 0.0, base_kill_degen_s: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+        life_on_kill_net: 0.0, mana_on_kill: 0.0, mrem_per_globe: 0.0, has_mrem: false,
+        blood_price_pct: 0.0, boss_life_reserved_pct: 0.0, skill_dur_mult: 1.0,
+        wither_mag_inc: 0.0, has_wither: false, yoke_dur_mult: 1.0,
+        wc_blood_dps: 0.0, blood_ground_until: -1.0, primary_shade_limit: 0i32,
+        shade_exp_hit_dmg: 0.0, max_steps: 100i32,
+        session_cfg: make_session_config_full(10.0, ws0, enemy_f50, SupportFoldMeta.empty(), 1.0, false, false, false, 0.0),
+        heralds: sebbuild.poe_sim_timeline.HeraldConfig.empty(),
+        init_utilities: sebbuild.poe_sim_timeline.UtilitySkillState.empty(),
+    }
+    let ctx_hf = StepCtx {
+        tpl: tpl_hf.clone(), hit_flags: sebbuild.poe_sim_timeline.HIT_FLAG_ATTACK, is_boss: true, is_exp: false,
+        dur_s: 10.0, base_pack_mult: 1.0, aoe_cov: 1.0, chain_splash_mult: 1.0, grasp_exp_mult: 0.0,
+        eff_gem_lv: 20i32, gem_min_lv: 1i32, extra_projectiles: 0i32, extra_chains: 0i32,
+        eff_shock_val: 0.0, shock_chance_mult: 1.0, more_freeze_buildup: 1.0, more_ignite_mag: 1.0,
+        more_ailment_mag: 1.0, ignite_faster_pct: 0.0, poison_chance: 0.0, poison_mag_mult: 1.0,
+        moh_flat: 0.0, loh_flat: 0.0, eff_ml_pct: 0.0, eff_ll_pct: 0.0, rage_on_hit: 0.0,
+        has_attrition: false, attrition_gem_lv: 20i32, has_into_the_breach: false, has_volatility: false,
+        has_shadow_assault: false, sa_shade_rat: 1.0, sa_shade_limit: 3i32, sa_double_final: false,
+        has_worldcutter: false, has_sand_enhanced: false, has_berserk: false, berserk_rage_eff_mult: 1.0,
+        has_jagged_edge: false, jagged_edge_gem_lv: 20i32, has_impale_source: false, has_charge_reg: false,
+        base_rage_eff_mult: 1.0, ele_mask: 0u8, has_curse_skill: false, fmark_cold_gain: 0.0,
+        fmark_freeze_buildup_more: 0.0, amark_cw_mag_mult: 1.0, ic_extra_fire_frac: 0.0,
+        is_herald_primary: false, itb_purple_per_stack: 0.07, is_channelled: false,
+        moves_while_using: false, assume_surrounded: false, ab_flat_per_ail_hit: 0.0,
+        ab_frz_pct: 0.0, ab_elec_pct: 0.0, ab_chaos_pct: 0.0, cannot_break_armour: false,
+        can_electrocute: false, shock_on_electrocute: false, base_ail_flags: 0i32,
+        poison_res_mult: 1.0, poison_dur_base: 4.0, poison_max_stacks: 1i32, bleed_faster_mult: 1.0,
+        wither_on_hit_chance: 0.0, blighted_wither_chance: 0.0,
+    }
+    let tl_st_unfr = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_w20b)
+    tl_st_unfr.enemy_frozen_until = -1.0
+    let tl_st_fr = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_w20b)
+    tl_st_fr.enemy_frozen_until = 5.0
+    let out_unfr = eval_step_with_ctx(ctx_hf, tl_st_unfr, 1.0, false)
+    let out_fr = eval_step_with_ctx(ctx_hf, tl_st_fr, 1.0, false)
+    assert out_fr.post_fire > out_unfr.post_fire * 1.5
+
+    // 2. Restrict WS ascendancy aggregation & dedup across allocation sources.
+    let st_asc_leak = mk_test_state_w14b(90i32)
+    st_asc_leak.class_name = "Duelist"
+    st_asc_leak.ascendancy = "Master at Arms"
+    st_asc_leak.shared_nodes = [50042i32]
+    st_asc_leak.ws1_nodes = [9029i32, 13437i32, 8478i32]
+    let (sb_leak, _, _) = aggregate_ws_tree_stats(bundle_d, st_asc_leak, 1u8)
+    assert sb_leak.get(sebbuild.poe_types.STAT_TREE_STAT_TOTEM_SPIRIT_RESERVATION_COST) == 0.0
+    let errs_leak = collect_legality_errors_full(
+        world, st_asc_leak, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, stage, 0.0, ok_bd,
+    )
+    assert has_err_substr(errs_leak.view_of(), "cannot be allocated in shared_nodes")
+    assert has_err_substr(errs_leak.view_of(), "Unauthorized ascendancy node 9029")
+    // Dedup: same ordinary node in shared_nodes + ws1_nodes + anoint must only be counted once.
+    let st_dup_node = mk_test_state_w14b(90i32)
+    st_dup_node.class_name = "Duelist"
+    st_dup_node.shared_nodes = [56453i32]
+    st_dup_node.ws1_nodes = [56453i32]
+    st_dup_node.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, name: "Test Amulet", base_name: "Solar Amulet", rarity: .Rare,
+        anoint_node: 56453i32, ilvl: 80i32,
+    }]
+    let st_one_node = mk_test_state_w14b(90i32)
+    st_one_node.class_name = "Duelist"
+    st_one_node.shared_nodes = [56453i32]
+    let (sb_dup, _, _) = aggregate_ws_tree_stats(bundle_d, st_dup_node, 1u8)
+    let (sb_one, _, _) = aggregate_ws_tree_stats(bundle_d, st_one_node, 1u8)
+    assert std.f64.abs(
+        sb_dup.get(sebbuild.poe_types.STAT_INC_ATK_FULL_LIFE) - sb_one.get(sebbuild.poe_types.STAT_INC_ATK_FULL_LIFE)
+    ) < 1e-6
+
+    // 2b. Authorized free Weapon Mastery: at most 1 per WS with Manifold Master (50042).
+    let st_wm2 = mk_test_state_w14b(90i32)
+    st_wm2.class_name = "Duelist"
+    st_wm2.ascendancy = "Master at Arms"
+    st_wm2.asc_nodes = [50042i32]
+    st_wm2.ws1_nodes = [13437i32, 8478i32]
+    let errs_wm2 = collect_legality_errors_full(
+        world, st_wm2, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, stage, 0.0, ok_bd,
+    )
+    assert has_err_substr(errs_wm2.view_of(), "more than 1 free Weapon Mastery")
+
+    // 3. Passive tree connectivity BFS: isolated ordinary node fails legality and is stripped.
+    let st_conn = mk_test_state_w14b(90i32)
+    st_conn.class_name = "Duelist"
+    st_conn.shared_nodes = [39383i32, 56453i32]
+    let unreach = compute_unreachable_ordinary_nodes_for_ws(world, st_conn, 1u8, 0i32)
+    let saw_39383: bool = false
+    let saw_56453: bool = false
+    for uid in unreach.view_of() {
+        if uid == 39383i32 { saw_39383 = true }
+        if uid == 56453i32 { saw_56453 = true }
+    }
+    assert !saw_39383
+    assert saw_56453
+    let st_stripped = strip_unreachable_ordinary_nodes_for_ws(world, st_conn, 1u8, 0i32)
+    assert st_stripped.shared_nodes.len() == 1u64
+    assert st_stripped.shared_nodes[0u64] == 39383i32
+    let errs_conn = collect_legality_errors_full(
+        world, st_conn, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, stage, 0.0, ok_bd,
+    )
+    assert has_err_substr(errs_conn.view_of(), "not connected to class start root")
+
+    // 4. Time-Lost mod_targets decoding & invalid Time-Lost rejection.
+    let jr_tl_ok = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost, socket_nid: 26725i32, name: "Time-Lost Emerald",
+        base_name: "Emerald", ring_name: "small",
+        mod_keys: ["notable:crit_chance", "attack_speed"],
+        mod_vals: [10.0, 2.0],
+        mod_targets: ["notable", "small"],
+    }
+    match jewel_record_to_poe_jewel(jr_tl_ok) {
+        .Some(.TimeLost(tlj)) => {
+            assert tlj.notable_grants.len() == 1u64
+            assert tlj.small_grants.len() == 1u64
+            assert tlj.notable_grants[0u64].target == "notable"
+            assert tlj.small_grants[0u64].target == "small"
+        },
+        _ => assert false,
+    }
+    let jr_tl_bad = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost, socket_nid: 26725i32, name: "Bad Time-Lost",
+        base_name: "Topaz", ring_name: "huge",
+        mod_keys: ["attack_speed"], mod_vals: [999.0], mod_targets: ["bogus"],
+    }
+    match jewel_record_to_poe_jewel(jr_tl_bad) {
+        .Some(jw_bad) => {
+            let errs_tl_bad = sebbuild.poe_jewels.validate_jewel_mechanics(
+                jw_bad, world.jewel_geom, .Some(world.timeless.clone()),
+                .Some(world.pale_sovereign_affinities.clone()),
+            )
+            assert !errs_tl_bad.is_empty()
+        },
+        .None => assert false,
+    }
+
+    // 5. Per-WS jewel loadout filtering: WS1-only socket 26725 must NOT leak into WS2.
+    let st_jws = mk_test_state_w14b(90i32)
+    st_jws.ws1_nodes = [26725i32]
+    st_jws.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Chaos Inoculation", penalty_type: "less_life", penalty_pct: 15i32,
+    }]
+    let je_w1 = collect_jewel_eval(world, st_jws, 1u8)
+    let je_w2 = collect_jewel_eval(world, st_jws, 2u8)
+    assert !je_w1.granted_keystones.is_empty()
+    assert je_w2.granted_keystones.is_empty()
+    assert je_w2.deltas.is_empty()
+
+    // 6. Physical Life Leech requires positive eligible physical boss damage.
+    let st_ll = mk_test_state_w14b(90i32)
+    let ws_ll = mk_test_ws_stats_w14b()
+    ws_ll.stats.set(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 5.0)
+    assert ws_has_continuous_boss_recovery_with_flags_and_phys(st_ll, 2u8, ws_ll, empty_tf, true)
+    assert !ws_has_continuous_boss_recovery_with_flags_and_phys(st_ll, 2u8, ws_ll, empty_tf, false)
+    st_ll.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Arc", gem_lv: 20i32, quality: 0i32, supports: ["Life Leech I"],
+        enabled: true, weapon_sets_mask: 2u8, role: "boss",
+    }]
+    assert ws_has_continuous_boss_recovery_with_flags_and_phys(st_ll, 2u8, ws0, empty_tf, true)
+    assert !ws_has_continuous_boss_recovery_with_flags_and_phys(st_ll, 2u8, ws0, empty_tf, false)
+
+    // 7. Forward EX_ES_RECHARGE_DELAY_S into DefenseExtras.es_recharge_delay_s.
+    let ws_esd = ws0.clone()
+    ws_esd.stats.set(sebbuild.poe_sim_stats.EX_ES_RECHARGE_DELAY_S, 6.25)
+    let ex_esd = build_defense_extras_for_ws(st_hf, 1u8, ws_esd, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, false)
+    assert std.f64.abs(ex_esd.es_recharge_delay_s - 6.25) < 1e-6
+
+    // 8. HIT_FLAG_SWORD_EQUIPPED / HIT_FLAG_DAGGER_EQUIPPED + real Slicing Winds values.
+    let st_sw = mk_test_state_w14b(90i32)
+    st_sw.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, name: "Test Sword", base_name: "Shortsword", rarity: .Rare, ilvl: 80i32,
+    }]
+    st_sw.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Slicing Winds", gem_lv: 20i32, quality: 20i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 1u8, role: "utility",
+    }]
+    let rf_sw = scan_timeline_run_flags_for_ws(world, st_sw, stage, 1u8, ws0, std.Map.new<str, i32>())
+    assert rf_sw.has_sword_equipped
+    assert !rf_sw.has_dagger_equipped
+    assert rf_sw.has_slicing_winds
+    assert std.f64.abs(rf_sw.sw_mana - 65.0) < 1e-6
+    assert std.f64.abs(rf_sw.sw_keep_q - 0.10) < 1e-6
+    assert std.f64.abs(rf_sw.sw_dur_mult - 1.20) < 1e-6
+    assert std.f64.abs(slicing_winds_shockwave_ad_pct(20i32) - 66.0) < 1e-6
+    let u_sw = build_utility_state(rf_sw, true, 100.0, 0.5, 1.0)
+    assert std.f64.abs(u_sw.sw_mana - 65.0) < 1e-6
+    assert std.f64.abs(u_sw.sw_keep_q - 0.10) < 1e-6
+
+    let st_dag = mk_test_state_w14b(90i32)
+    st_dag.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, name: "Test Dagger", base_name: "Glass Shank", rarity: .Rare, ilvl: 80i32,
+    }]
+    let rf_dag = scan_timeline_run_flags_for_ws(world, st_dag, stage, 1u8, ws0, std.Map.new<str, i32>())
+    assert rf_dag.has_dagger_equipped
+    assert !rf_dag.has_sword_equipped
+
+    // 9. Skewer Zerphi's Infamy (50 Glory), Hourglass (10.0s base CD scaled by CDR), & Heavy Stun proc.
+    let st_sk = mk_test_state_w14b(90i32)
+    st_sk.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Skewer", gem_lv: 20i32, quality: 0i32, supports: ["Zerphi's Infamy", "Hourglass"],
+        enabled: true, weapon_sets_mask: 2u8, role: "utility",
+    }]
+    let rf_sk0 = scan_timeline_run_flags_for_ws(world, st_sk, stage, 2u8, ws0, std.Map.new<str, i32>())
+    assert std.f64.abs(rf_sk0.skewer_zerphi_glory_req - 50.0) < 1e-6
+    assert std.f64.abs(rf_sk0.skewer_cd_s - 10.0) < 1e-6
+    let ws_cdr100 = ws0.clone()
+    ws_cdr100.stats.set(sebbuild.poe_types.STAT_CDR_INC, 100.0)
+    let rf_sk1 = scan_timeline_run_flags_for_ws(world, st_sk, stage, 2u8, ws_cdr100, std.Map.new<str, i32>())
+    assert std.f64.abs(rf_sk1.skewer_cd_s - 5.0) < 1e-6
+    let u_sk = build_utility_state(rf_sk0, true, 100.0, 0.5, 1.0)
+    assert std.f64.abs(u_sk.skewer_zerphi_glory_req - 50.0) < 1e-6
+    assert std.f64.abs(u_sk.skewer_cd_s - 10.0) < 1e-6
+
+    let ctx_hs = ctx_hf.clone()
+    ctx_hs.monster_poise = 500.0
+    ctx_hs.stun_buildup_mult = 1.0
+    let st_hs_low = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_w20b)
+    st_hs_low.total_direct_dmg = 100.0
+    st_hs_low.enemy_heavy_stun_until = -1.0
+    let st_hs_hi = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_w20b)
+    st_hs_hi.total_direct_dmg = 2000.0
+    st_hs_hi.enemy_heavy_stun_until = -1.0
+    let st_hs_act = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_w20b)
+    st_hs_act.total_direct_dmg = 2000.0
+    st_hs_act.enemy_heavy_stun_until = 5.0
+    assert !eval_step_with_ctx(ctx_hs, st_hs_low, 1.0, false).heavy_stun_proc
+    assert eval_step_with_ctx(ctx_hs, st_hs_hi, 1.0, false).heavy_stun_proc
+    assert !eval_step_with_ctx(ctx_hs, st_hs_act, 1.0, false).heavy_stun_proc
+
+    // 10. Spell Echo echo_div forwarded into timeline HitEvalOutput.
+    let ctx_echo = ctx_hf.clone()
+    ctx_echo.tpl.spell_echo_repeats = 1i32
+    let out_echo = eval_step_with_ctx(ctx_echo, tl_st_unfr, 1.0, false)
+    assert std.f64.abs(out_echo.echo_div - 2.0) < 1e-6
+
+    // 11. Herald of Chayula damage-as-extra passives (32683, 36479, 7809, 52245).
+    let st_hoc_base = mk_test_state_w14b(90i32)
+    let st_hoc_ex = mk_test_state_w14b(90i32)
+    st_hoc_ex.shared_nodes = [32683i32, 36479i32, 7809i32, 52245i32]
+    let (_, _, _) = aggregate_ws_tree_stats(bundle_d, st_hoc_base, 1u8)
+    let (sb_hoc_ex, _, _) = aggregate_ws_tree_stats(bundle_d, st_hoc_ex, 1u8)
+    assert std.f64.abs(sb_hoc_ex.get(sebbuild.poe_types.STAT_EXTRA_COLD) - 9.0) < 1e-6
+    assert std.f64.abs(sb_hoc_ex.get(sebbuild.poe_types.STAT_EXTRA_LIGHT) - 9.0) < 1e-6
+    assert std.f64.abs(sb_hoc_ex.get(sebbuild.poe_types.STAT_EXTRA_CHAOS) - 5.0) < 1e-6
+
+    // 12. Killer Instinct (56453) explicit life state: CI (1.0) > non-CI/non-BM (0.35) > BM (0.0).
+    let tpl_ki = tpl_hf.clone()
+    tpl_ki.is_attack = true
+    tpl_ki.inc_atk_full_life = 40.0
+    tpl_ki.inc_atk_low_life = 60.0
+    let ctx_ki_ci = ctx_hf.clone()
+    ctx_ki_ci.tpl = tpl_ki.clone()
+    ctx_ki_ci.ci = true
+    ctx_ki_ci.bm = false
+    let ctx_ki_mid = ctx_hf.clone()
+    ctx_ki_mid.tpl = tpl_ki.clone()
+    ctx_ki_mid.ci = false
+    ctx_ki_mid.bm = false
+    ctx_ki_mid.has_life_recovery = true
+    let ctx_ki_bm = ctx_hf.clone()
+    ctx_ki_bm.tpl = tpl_ki.clone()
+    ctx_ki_bm.ci = false
+    ctx_ki_bm.bm = true
+    let d_ki_ci = eval_step_with_ctx(ctx_ki_ci, tl_st_unfr, 1.0, false).post_fire
+    let d_ki_mid = eval_step_with_ctx(ctx_ki_mid, tl_st_unfr, 1.0, false).post_fire
+    let d_ki_bm = eval_step_with_ctx(ctx_ki_bm, tl_st_unfr, 1.0, false).post_fire
+    assert d_ki_ci > d_ki_mid
+    assert d_ki_mid > d_ki_bm
+
+    // 13. Weapon Mastery: Conviction (13437) +20% Blood Loss killing-blow leech.
+    let st_conv = mk_test_state_w14b(90i32)
+    st_conv.class_name = "Duelist"
+    st_conv.ascendancy = "Master at Arms"
+    st_conv.asc_nodes = [50042i32]
+    st_conv.ws1_nodes = [13437i32]
+    let rf_conv = scan_timeline_run_flags_for_ws(world, st_conv, stage, 1u8, ws0, std.Map.new<str, i32>())
+    assert std.f64.abs(rf_conv.extra_blood_loss_kill_leech_pct - 20.0) < 1e-6
+    let u_conv = build_utility_state(rf_conv, false, 100.0, 0.5, 1.0)
+    assert u_conv.enabled
+    assert std.f64.abs(u_conv.extra_blood_loss_kill_leech_pct - 20.0) < 1e-6
+    let rf_no_conv = scan_timeline_run_flags_for_ws(world, st_hf, stage, 1u8, ws0, std.Map.new<str, i32>())
+    assert rf_no_conv.extra_blood_loss_kill_leech_pct == 0.0
     }
 }
