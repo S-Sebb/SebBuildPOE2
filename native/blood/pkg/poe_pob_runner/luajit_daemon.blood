@@ -325,14 +325,18 @@ priv fn io_error_summary(err: std.sys.IoError) -> str {
     "${io_kind_label(err.kind)} (${err.path})"
 }
 
-pub fn resolve_scratch_root() -> str needs { std.sys.Env, std.sys.Fs } fails { PobError } {
-    let chosen = match std.sys.Env.var_non_empty(ENV_SCRATCH_DIR) {
+pub fn resolve_scratch_dir_path() -> str needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty(ENV_SCRATCH_DIR) {
         .Some(v) => v,
         .None => {
             let home = std.sys.Env.var_non_empty("HOME") ?? "."
             std.path.join_in(std.path.host_flavor(), home, "scratch/SebBuildPOE2/pob-ehp")
         },
     }
+}
+
+pub fn resolve_scratch_root() -> str needs { std.sys.Env, std.sys.Fs } fails { PobError } {
+    let chosen = resolve_scratch_dir_path()
     let valid = validate_scratch_dir_path(chosen)?
     try {
         std.sys.Fs.make_dir_all(valid)?
