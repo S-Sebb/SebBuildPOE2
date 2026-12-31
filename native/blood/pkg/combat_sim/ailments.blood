@@ -163,6 +163,7 @@ priv struct AilState {
     last_player_chill_t: f64
     last_player_shock_t: f64
     last_player_ignite_t: f64
+    last_ignite_hit_prob: f64
     last_crit_t: f64
     last_hit_t: f64
     shroud_blind_start_t: f64
@@ -243,6 +244,7 @@ priv fn new_ail_state() -> AilState {
         last_player_chill_t: -1e9,
         last_player_shock_t: -1e9,
         last_player_ignite_t: -1e9,
+        last_ignite_hit_prob: 0.0,
         last_crit_t: -1e9,
         last_hit_t: -1e9,
         shroud_blind_start_t: -1e9,
@@ -786,6 +788,7 @@ priv fn apply_hit_group_state(
     shm_scale: f64,
 ) {
     st.prune(ev.t)
+    st.last_ignite_hit_prob = 0.0
     if ev.n_hits <= 0i32 || ev.total_dmg <= 0.0 {
         return
     }
@@ -929,6 +932,7 @@ priv fn apply_hit_group_state(
                 st.flam_events.push(FlamEv { ex: ex_fl, m: fl_add })
             }
             if q_ig < 1.0 - 1e-12 {
+                st.last_ignite_hit_prob = std.f64.clamp(1.0 - q_ig, 0.0, 1.0)
                 let eff_ig_dur = if (f & FLAG_HAS_IGN_DUR_OV) != 0i32 {
                     std.f64.max(0.05, ev.ignite_dur_override)
                 } else {
@@ -1028,6 +1032,7 @@ priv fn clear_target_ailments_state(mut st: AilState, t: f64) {
     st.chill_until_t = -1.0
     st.chilled_ground_until_t = -1.0
     st.freeze_until_t = -1.0
+    st.last_ignite_hit_prob = 0.0
     st.shroud_blind_start_t = -1e9
     st.shroud_blind_until_t = -1.0
 }

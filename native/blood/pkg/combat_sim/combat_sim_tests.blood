@@ -4613,3 +4613,212 @@ test "W24A-04: eval_hit_core exposes pre_mit_phys_post_crit before armour/taken/
     let out_aof = eval_hit_core(inp_aof)
     assert std.f64.abs(out_aof.pre_mit_phys_post_crit) < 1e-9
 }
+
+test "R23 Code 2 #4 probabilistic poison top-K overlap computes exact Bernoulli DP expectation" {
+    let ail_cfg = AilmentConfigC {
+        ailment_threshold: 100.0, poise_threshold: 100.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.2, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0,
+        blind_dur: 4.0, ignite_dur: 5.0, shock_dur: 8.0, t_start: 0.0, t_end: 6.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let m_cfg = LedgerConfigC {
+        pool_max: 100.0, regen_pool_max: 100.0, start_pool: 100.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0, instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let l_cfg = LedgerConfigC {
+        pool_max: 100.0, regen_pool_max: 100.0, start_pool: 100.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0, instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let sl_cfg = LedgerConfigC {
+        pool_max: 100.0, regen_pool_max: 100.0, start_pool: 100.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0, instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let cs_cfg = CombatSessionConfigC {
+        ail_cfg, mana_cfg: m_cfg, life_cfg: l_cfg, self_life_cfg: sl_cfg,
+        dur_s: 6.0, base_life_flat_regen_s: 0.0, caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0, self_life_degen_s: 0.0, max_life: 100.0,
+        same_life: 1i32, blood_magic: 0i32, has_life_drain: 0i32, has_sac_blood: 0i32, has_berserk: 0i32, _pad: 0i32,
+    }
+
+    // 1. K=1, two identical 100-phys hits with Poison I (p=0.40, full DPS=20.0, dur=4.0s)
+    //    at t=0.0 and t=1.0:
+    //    [0,1): 20 * 0.4 = 8.0 DPS
+    //    [1,4): 20 * (1 - 0.6^2) = 12.8 DPS (NOT 8.0!)
+    //    [4,5): 20 * 0.4 = 8.0 DPS
+    //    Total integrated damage over [0,6) = 8.0*1 + 12.8*3 + 8.0*1 = 54.4
+    let cs1 = CombatSession.new(cs_cfg)
+    let p1 = CombatAilStepInC {
+        t: 0.0, do_ail_hit: 0i32, n_ail_hits: 0i32, ail_flags: 0i32, ail_source_skill_id: 0i32,
+        ail_total_dmg: 0.0, ail_cold_dmg: 0.0, ail_fire_dmg: 0.0, ail_light_dmg: 0.0,
+        ail_phys_pre_mit_dmg: 0.0, ail_p_hit_crit: 0.0, ail_ign_dur_ov: 0.0, ail_fbm_scale: 1.0, ail_shm_scale: 1.0,
+        do_ignite: 0i32, do_poison: 1i32, ign_dur: 0.0, ign_coeff: 0.0,
+        poison_n_hits: 1i32, poison_max_stacks: 1i32, poison_dur: 4.0, poison_dps_1: 20.0,
+        poison_prob: 0.40,
+    }
+    let q0 = cs1.step_ail(p1)
+    assert std.f64.abs(q0.active_poison_dps - 8.0) < 1e-12
+    let p2 = p1
+    p2.t = 1.0
+    let q1 = cs1.step_ail(p2)
+    assert std.f64.abs(q1.active_poison_dps - 12.8) < 1e-12
+    let q4 = cs1.query(4.0)
+    assert std.f64.abs(q4.active_poison_dps - 8.0) < 1e-12
+    let q5 = cs1.query(5.0)
+    assert std.f64.abs(q5.active_poison_dps) < 1e-12
+    let fin1 = cs1.finish(6.0)
+    assert std.f64.abs(fin1.total_poison_dmg - 54.4) < 1e-9
+
+    // 2. K=2, two identical hits (20.0, p=0.40) -> exact 16.0 DPS during overlap
+    let cs2 = CombatSession.new(cs_cfg)
+    cs2.push_poison_with_prob(0.0, 4.0, 20.0, 0.40, 2i32)
+    cs2.push_poison_with_prob(1.0, 5.0, 20.0, 0.40, 2i32)
+    assert std.f64.abs(cs2.query(2.0).active_poison_dps - 16.0) < 1e-12
+    assert std.f64.abs(cs2.finish(6.0).total_poison_dmg - 64.0) < 1e-9
+
+    // 3. K=2, three distinct instances (30, 0.5), (20, 0.5), (10, 0.5) via handle API:
+    //    exact brute-force expectation over 8 outcomes = 230 / 8 = 28.75 DPS
+    let h3 = combat_session_new(cs_cfg)
+    assert h3 != 0u64
+    assert combat_session_push_poison_with_prob(h3, 0.0, 2.0, 10.0, 0.5, 2i32)
+    assert combat_session_push_poison_with_prob(h3, 0.0, 2.0, 30.0, 0.5, 2i32)
+    assert combat_session_push_poison_with_prob(h3, 0.0, 2.0, 20.0, 0.5, 2i32)
+    match combat_session_query(h3, 1.0) {
+        .Some(q) => assert std.f64.abs(q.active_poison_dps - 28.75) < 1e-12,
+        .None => assert false,
+    }
+    match combat_session_finish(h3, 2.0) {
+        .Some(f) => assert std.f64.abs(f.total_poison_dmg - 57.5) < 1e-9,
+        .None => assert false,
+    }
+    assert combat_session_drop(h3)
+
+    // 4. Backward compatibility: default poison_prob=1.0 still selects top-K deterministically
+    let cs4 = CombatSession.new(cs_cfg)
+    let p_def = CombatAilStepInC {
+        t: 0.0, do_ail_hit: 0i32, n_ail_hits: 0i32, ail_flags: 0i32, ail_source_skill_id: 0i32,
+        ail_total_dmg: 0.0, ail_cold_dmg: 0.0, ail_fire_dmg: 0.0, ail_light_dmg: 0.0,
+        ail_phys_pre_mit_dmg: 0.0, ail_p_hit_crit: 0.0, ail_ign_dur_ov: 0.0, ail_fbm_scale: 1.0, ail_shm_scale: 1.0,
+        do_ignite: 0i32, do_poison: 1i32, ign_dur: 0.0, ign_coeff: 0.0,
+        poison_n_hits: 3i32, poison_max_stacks: 2i32, poison_dur: 4.0, poison_dps_1: 10.0,
+    }
+    let q_def = cs4.step_ail(p_def)
+    assert std.f64.abs(q_def.active_poison_dps - 20.0) < 1e-12
+    assert std.f64.abs(cs4.finish(4.0).total_poison_dmg - 80.0) < 1e-9
+}
+
+test "R23 Code 2 #5 ignite tracks independent per-hit probability across expiry" {
+    let ail_cfg = AilmentConfigC {
+        ailment_threshold: 100.0, poise_threshold: 100.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.2, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0,
+        blind_dur: 4.0, ignite_dur: 5.0, shock_dur: 8.0, t_start: 0.0, t_end: 6.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let m_cfg = LedgerConfigC {
+        pool_max: 100.0, regen_pool_max: 100.0, start_pool: 100.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0, instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let l_cfg = LedgerConfigC {
+        pool_max: 100.0, regen_pool_max: 100.0, start_pool: 100.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0, instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let sl_cfg = LedgerConfigC {
+        pool_max: 100.0, regen_pool_max: 100.0, start_pool: 100.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0, instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let cs_cfg = CombatSessionConfigC {
+        ail_cfg, mana_cfg: m_cfg, life_cfg: l_cfg, self_life_cfg: sl_cfg,
+        dur_s: 6.0, base_life_flat_regen_s: 0.0, caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0, self_life_degen_s: 0.0, max_life: 100.0,
+        same_life: 1i32, blood_magic: 0i32, has_life_drain: 0i32, has_sac_blood: 0i32, has_berserk: 0i32, _pad: 0i32,
+    }
+    let cs = CombatSession.new(cs_cfg)
+    let hit1 = CombatAilStepInC {
+        t: 0.0, do_ail_hit: 1i32, n_ail_hits: 1i32, ail_flags: FLAG_CAN_IGNITE | FLAG_IS_PLAYER,
+        ail_source_skill_id: 1i32,
+        ail_total_dmg: 100.0, ail_cold_dmg: 0.0, ail_fire_dmg: 100.0, ail_light_dmg: 0.0,
+        ail_phys_pre_mit_dmg: 0.0, ail_p_hit_crit: 0.0, ail_ign_dur_ov: 0.0, ail_fbm_scale: 1.0, ail_shm_scale: 1.0,
+        do_ignite: 1i32, do_poison: 0i32, ign_dur: 5.0, ign_coeff: 20.0,
+        poison_n_hits: 0i32, poison_max_stacks: 1i32, poison_dur: 0.0, poison_dps_1: 0.0,
+    }
+    // Hit 1 at t=0: flammability 20%, p=0.20, dur=5s, full DPS=20.0 -> 4.0 DPS
+    let q0 = cs.step_ail(hit1)
+    assert std.f64.abs(q0.ail.ignite_prob - 0.20) < 1e-12
+    assert std.f64.abs(q0.active_ignite_dps - 4.0) < 1e-12
+
+    // Hit 2 at t=1: flammability 40%, p=0.40, dur=5s, full DPS=20.0 -> 10.4 DPS during overlap
+    let hit2 = hit1
+    hit2.t = 1.0
+    let q1 = cs.step_ail(hit2)
+    assert std.f64.abs(q1.ail.ignite_prob - 0.52) < 1e-12
+    assert std.f64.abs(q1.active_ignite_dps - 10.4) < 1e-12
+
+    // Non-fire hit at t=2 with do_ignite=1 must NOT inherit earlier ignite probability
+    let non_fire = hit1
+    non_fire.t = 2.0
+    non_fire.ail_fire_dmg = 0.0
+    non_fire.ail_total_dmg = 50.0
+    let q2 = cs.step_ail(non_fire)
+    assert std.f64.abs(q2.ail.ignite_prob - 0.52) < 1e-12
+    assert std.f64.abs(q2.active_ignite_dps - 10.4) < 1e-12
+
+    // At t=5: Hit 1 expired! Only Hit 2 (p=0.40, full DPS=20.0) remains -> 8.0 DPS (NOT 10.4!)
+    let q5 = cs.query(5.0)
+    assert std.f64.abs(q5.ail.ignite_prob - 0.40) < 1e-12
+    assert std.f64.abs(q5.active_ignite_dps - 8.0) < 1e-12
+
+    // At t=6: Both expired -> 0.0 DPS, 0.0 uptime prob
+    let q6 = cs.query(6.0)
+    assert std.f64.abs(q6.ail.ignite_prob) < 1e-12
+    assert std.f64.abs(q6.active_ignite_dps) < 1e-12
+
+    // Exact integral: 4.0 * 1.0 + 10.4 * 4.0 + 8.0 * 1.0 = 53.6
+    let fin = cs.finish(6.0)
+    assert std.f64.abs(fin.total_ignite_dmg - 53.6) < 1e-9
+
+    // Also verify push_ignite_with_prob handle API matches exact K=1 survival formula
+    let h = combat_session_new(cs_cfg)
+    assert h != 0u64
+    assert combat_session_push_ignite_with_prob(h, 0.0, 5.0, 20.0, 0.20)
+    assert combat_session_push_ignite_with_prob(h, 1.0, 6.0, 20.0, 0.40)
+    match combat_session_query(h, 2.0) {
+        .Some(q) => assert std.f64.abs(q.active_ignite_dps - 10.4) < 1e-12,
+        .None => assert false,
+    }
+    match combat_session_query(h, 5.0) {
+        .Some(q) => assert std.f64.abs(q.active_ignite_dps - 8.0) < 1e-12,
+        .None => assert false,
+    }
+    assert combat_session_drop(h)
+}

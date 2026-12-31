@@ -47,6 +47,7 @@ pub struct CombatAilStepInC {
     pub poison_max_stacks: i32
     pub poison_dur: f64
     pub poison_dps_1: f64
+    pub poison_prob: f64 = 1.0
 }
 
 @repr(C)
@@ -155,6 +156,13 @@ priv struct TimedDot {
     a: f64
     b: f64
     dps: f64
+    prob: f64
+}
+
+@derive(Copy)
+priv struct DotProb {
+    dps: f64
+    prob: f64
 }
 
 pub struct CombatSession {
@@ -222,7 +230,7 @@ priv fn sort_dots_by_a(mut v: Vec<TimedDot>) {
     }
 }
 
-priv fn sift_down_f64_min(mut v: Vec<f64>, root: u64, end_excl: u64) {
+priv fn sift_down_dot_prob_min(mut v: Vec<DotProb>, root: u64, end_excl: u64) {
     let i = root
     loop {
         let left = i * 2u64 + 1u64
@@ -230,8 +238,8 @@ priv fn sift_down_f64_min(mut v: Vec<f64>, root: u64, end_excl: u64) {
             break
         }
         let right = left + 1u64
-        let smallest = if right < end_excl && v[right] < v[left] { right } else { left }
-        if v[i] <= v[smallest] {
+        let smallest = if right < end_excl && v[right].dps < v[left].dps { right } else { left }
+        if v[i].dps <= v[smallest].dps {
             break
         }
         let tmp = v[i]
@@ -241,7 +249,7 @@ priv fn sift_down_f64_min(mut v: Vec<f64>, root: u64, end_excl: u64) {
     }
 }
 
-priv fn sort_f64_desc(mut v: Vec<f64>) {
+priv fn sort_dot_prob_desc(mut v: Vec<DotProb>) {
     let n = v.len()
     if n <= 1u64 {
         return
@@ -249,7 +257,7 @@ priv fn sort_f64_desc(mut v: Vec<f64>) {
     let start = n / 2u64
     while start > 0u64 {
         start = start - 1u64
-        sift_down_f64_min(mut v, start, n)
+        sift_down_dot_prob_min(mut v, start, n)
     }
     let end = n
     while end > 1u64 {
@@ -257,14 +265,75 @@ priv fn sort_f64_desc(mut v: Vec<f64>) {
         let tmp = v[0u64]
         v[0u64] = v[end]
         v[end] = tmp
-        sift_down_f64_min(mut v, 0u64, end)
+        sift_down_dot_prob_min(mut v, 0u64, end)
     }
+}
+
+// Exact expected DPS of top-K strongest active independent Bernoulli DoT instances.
+// Uses slot-occupancy DP: dp[c] = P(exactly c stronger instances succeeded) for c in 0..K-1.
+// For K == 1 this reduces to sum_i dps_i * p_i * prod_{j < i} (1 - p_j).
+priv fn expected_topk_dot_dps(mut active: Vec<DotProb>, k_cap: u64) -> f64 {
+    let n = active.len()
+    if n == 0u64 || k_cap == 0u64 {
+        return 0.0
+    }
+    if n == 1u64 {
+        return active[0u64].dps * active[0u64].prob
+    }
+    if n <= k_cap {
+        let total = 0.0
+        for i in 0u64..n {
+            total = total + active[i].dps * active[i].prob
+        }
+        return total
+    }
+    sort_dot_prob_desc(mut active)
+    if k_cap == 1u64 {
+        let total = 0.0
+        let survival = 1.0
+        for i in 0u64..n {
+            let it = active[i]
+            total = total + it.dps * it.prob * survival
+            survival = survival * (1.0 - it.prob)
+            if survival <= 0.0 {
+                break
+            }
+        }
+        return total
+    }
+    let dp = Vec.with_capacity<f64>(k_cap)
+    dp.push(1.0)
+    for _ in 1u64..k_cap {
+        dp.push(0.0)
+    }
+    let total = 0.0
+    for i in 0u64..n {
+        let it = active[i]
+        let p = it.prob
+        let q = 1.0 - p
+        let prob_open = 0.0
+        for c in 0u64..k_cap {
+            prob_open = prob_open + dp[c]
+        }
+        if prob_open <= 0.0 {
+            break
+        }
+        total = total + it.dps * p * prob_open
+        let c = k_cap - 1u64
+        while c > 0u64 {
+            dp[c] = dp[c] * q + dp[c - 1u64] * p
+            c = c - 1u64
+        }
+        dp[0u64] = dp[0u64] * q
+    }
+    total
 }
 
 priv fn has_poison_after(insts: Vec<TimedDot>, t: f64) -> bool {
     let cutoff = t + 1e-9
     for i in 0u64..insts.len() {
-        if insts[i].b > cutoff {
+        let it = insts[i]
+        if it.b > cutoff && it.prob > 0.0 {
             return true
         }
     }
@@ -276,8 +345,9 @@ priv fn max_poison_expiry_after(insts: Vec<TimedDot>, t: f64) -> (bool, f64) {
     let found = false
     let best = -1e9
     for i in 0u64..insts.len() {
-        let b = insts[i].b
-        if b > cutoff && (!found || b > best) {
+        let it = insts[i]
+        let b = it.b
+        if b > cutoff && it.prob > 0.0 && (!found || b > best) {
             found = true
             best = b
         }
@@ -304,6 +374,7 @@ priv fn integrate_ignite_max_overlap(insts: Vec<TimedDot>, dur_s: f64) -> f64 {
     pts.sort()
     let total = 0.0
     let lo_i = 0u64
+    let active = Vec.with_capacity<DotProb>(16u64)
     let n_pts = pts.len()
     for pi in 0u64..(n_pts - 1u64) {
         let u = pts[pi]
@@ -315,17 +386,19 @@ priv fn integrate_ignite_max_overlap(insts: Vec<TimedDot>, dur_s: f64) -> f64 {
         while lo_i < n_ign && ign_s[lo_i].b <= mid {
             lo_i = lo_i + 1u64
         }
-        let best = 0.0
+        active.clear()
         for j in lo_i..n_ign {
             let it = ign_s[j]
             if it.a > mid {
                 break
             }
-            if mid < it.b && it.dps > best {
-                best = it.dps
+            if mid < it.b && it.dps > 0.0 && it.prob > 0.0 {
+                active.push(DotProb { dps: it.dps, prob: it.prob })
             }
         }
-        total = total + best * (v - u)
+        if active.len() > 0u64 {
+            total = total + expected_topk_dot_dps(mut active, 1u64) * (v - u)
+        }
     }
     total
 }
@@ -350,7 +423,7 @@ priv fn integrate_poison_topk_overlap(insts: Vec<TimedDot>, dur_s: f64, max_stac
     pts.sort()
     let total = 0.0
     let lo_i = 0u64
-    let active = Vec.with_capacity<f64>(16u64)
+    let active = Vec.with_capacity<DotProb>(16u64)
     let n_pts = pts.len()
     for pi in 0u64..(n_pts - 1u64) {
         let u = pts[pi]
@@ -368,18 +441,12 @@ priv fn integrate_poison_topk_overlap(insts: Vec<TimedDot>, dur_s: f64, max_stac
             if it.a > mid {
                 break
             }
-            if mid < it.b {
-                active.push(it.dps)
+            if mid < it.b && it.dps > 0.0 && it.prob > 0.0 {
+                active.push(DotProb { dps: it.dps, prob: it.prob })
             }
         }
         if active.len() > 0u64 {
-            sort_f64_desc(mut active)
-            let take = if active.len() < k_cap { active.len() } else { k_cap }
-            let sum_k = 0.0
-            for ai in 0u64..take {
-                sum_k = sum_k + active[ai]
-            }
-            total = total + sum_k * (v - u)
+            total = total + expected_topk_dot_dps(mut active, k_cap) * (v - u)
         }
     }
     total
@@ -412,14 +479,14 @@ priv fn active_ignite_dps_at(insts: Vec<TimedDot>, t: f64) -> f64 {
         return 0.0
     }
     let cut = t + 1e-9
-    let best = 0.0
+    let active = Vec.with_capacity<DotProb>(16u64)
     for i in 0u64..n {
         let it = insts[i]
-        if it.a <= cut && cut < it.b && it.dps > best {
-            best = it.dps
+        if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
+            active.push(DotProb { dps: it.dps, prob: it.prob })
         }
     }
-    best
+    expected_topk_dot_dps(mut active, 1u64)
 }
 
 priv fn active_poison_dps_at(insts: Vec<TimedDot>, t: f64, max_stacks: i32) -> f64 {
@@ -429,25 +496,14 @@ priv fn active_poison_dps_at(insts: Vec<TimedDot>, t: f64, max_stacks: i32) -> f
     }
     let cut = t + 1e-9
     let k_cap = std.num.max(1i32, max_stacks).to_u64()
-    let active = Vec.with_capacity<f64>(16u64)
+    let active = Vec.with_capacity<DotProb>(16u64)
     for i in 0u64..n {
         let it = insts[i]
-        if it.a <= cut && cut < it.b {
-            active.push(it.dps)
+        if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
+            active.push(DotProb { dps: it.dps, prob: it.prob })
         }
     }
-    if active.len() == 0u64 {
-        return 0.0
-    }
-    if active.len() > k_cap {
-        sort_f64_desc(mut active)
-    }
-    let take = if active.len() < k_cap { active.len() } else { k_cap }
-    let sum_k = 0.0
-    for ai in 0u64..take {
-        sum_k = sum_k + active[ai]
-    }
-    sum_k
+    expected_topk_dot_dps(mut active, k_cap)
 }
 
 priv fn make_combat_query(s: CombatSession, move aq: AilQueryC, t: f64, prev_frz: i32) -> CombatQueryC {
@@ -560,19 +616,26 @@ priv fn do_step_ail(mut s: CombatSession, inp: CombatAilStepInC) -> (AilQueryC, 
         apply_hit_group_state(mut s.ail, s.ail_cfg, ev, inp.ail_fbm_scale, inp.ail_shm_scale)
     }
     let aq = query_ail_state(s.ail, inp.t)
-    if inp.do_ignite != 0i32 && s.ail.ignite_events.len() > 0u64 {
-        let ig = inp.ign_coeff * std.f64.clamp(aq.ignite_prob, 0.0, 1.0)
-        if ig > 0.0 {
-            s.ignite_instances.push(TimedDot { a: inp.t, b: inp.t + inp.ign_dur, dps: ig })
+    if inp.do_ignite != 0i32 && s.ail.ignite_events.len() > 0u64 && inp.ign_coeff > 0.0 {
+        let ig_p = if inp.do_ail_hit != 0i32 {
+            std.f64.clamp(s.ail.last_ignite_hit_prob, 0.0, 1.0)
+        } else {
+            std.f64.clamp(aq.ignite_prob, 0.0, 1.0)
+        }
+        if ig_p > 0.0 {
+            s.ignite_instances.push(TimedDot { a: inp.t, b: inp.t + inp.ign_dur, dps: inp.ign_coeff, prob: ig_p })
         }
     }
     if inp.do_poison != 0i32 && inp.poison_dps_1 > 0.0 {
         if inp.poison_max_stacks > 0i32 {
             s.poison_max_stacks = inp.poison_max_stacks
         }
-        let n_p = std.num.max(1i32, inp.poison_n_hits)
-        for _ in 0i32..n_p {
-            s.poison_instances.push(TimedDot { a: inp.t, b: inp.t + inp.poison_dur, dps: inp.poison_dps_1 })
+        let p_prob = std.f64.clamp(inp.poison_prob, 0.0, 1.0)
+        if p_prob > 0.0 {
+            let n_p = std.num.max(1i32, inp.poison_n_hits)
+            for _ in 0i32..n_p {
+                s.poison_instances.push(TimedDot { a: inp.t, b: inp.t + inp.poison_dur, dps: inp.poison_dps_1, prob: p_prob })
+            }
         }
     }
     (aq, prev_frz)
@@ -784,7 +847,31 @@ pub fn CombatSession.ledger_hit(
 
 pub fn CombatSession.push_ignite(mut s: CombatSession, a: f64, b: f64, dps: f64) {
     if dps > 0.0 {
-        s.ignite_instances.push(TimedDot { a, b, dps })
+        s.ignite_instances.push(TimedDot { a, b, dps, prob: 1.0 })
+    }
+}
+
+pub fn CombatSession.push_ignite_with_prob(mut s: CombatSession, a: f64, b: f64, dps: f64, prob: f64) {
+    let p = std.f64.clamp(prob, 0.0, 1.0)
+    if dps > 0.0 && p > 0.0 {
+        s.ignite_instances.push(TimedDot { a, b, dps, prob: p })
+    }
+}
+
+pub fn CombatSession.push_poison_with_prob(
+    mut s: CombatSession,
+    a: f64,
+    b: f64,
+    dps: f64,
+    prob: f64,
+    max_stacks: i32,
+) {
+    if max_stacks > 0i32 {
+        s.poison_max_stacks = max_stacks
+    }
+    let p = std.f64.clamp(prob, 0.0, 1.0)
+    if dps > 0.0 && p > 0.0 {
+        s.poison_instances.push(TimedDot { a, b, dps, prob: p })
     }
 }
 
@@ -838,7 +925,7 @@ pub fn CombatSession.step_herald_sustain(
         apply_herald_ail(mut s, t, inp.h4_flags, inp.h4_total_dmg, inp.h4_cold_dmg, inp.h4_fire_dmg, inp.h4_light_dmg, inp.h4_phys_pre_mit)
     }
     if inp.do_push_ign != 0i32 && inp.push_ign_dps > 0.0 {
-        s.ignite_instances.push(TimedDot { a: inp.push_ign_a, b: inp.push_ign_b, dps: inp.push_ign_dps })
+        s.ignite_instances.push(TimedDot { a: inp.push_ign_a, b: inp.push_ign_b, dps: inp.push_ign_dps, prob: 1.0 })
     }
     do_step_sustain(mut s, inp.sus)
     let aq = query_ail_state(s.ail, inp.sus.t_next)
@@ -852,7 +939,7 @@ priv fn clip_dots_at(mut insts: Vec<TimedDot>, t: f64) {
         if it.a < t {
             let b = if it.b < t { it.b } else { t }
             if b > it.a {
-                insts[w] = TimedDot { a: it.a, b, dps: it.dps }
+                insts[w] = TimedDot { a: it.a, b, dps: it.dps, prob: it.prob }
                 w = w + 1u64
             }
         }
@@ -1028,7 +1115,7 @@ pub fn combat_session_step_herald_sustain(
             apply_herald_ail(mut s, t, inp.h4_flags, inp.h4_total_dmg, inp.h4_cold_dmg, inp.h4_fire_dmg, inp.h4_light_dmg, inp.h4_phys_pre_mit)
         }
         if inp.do_push_ign != 0i32 && inp.push_ign_dps > 0.0 {
-            s.ignite_instances.push(TimedDot { a: inp.push_ign_a, b: inp.push_ign_b, dps: inp.push_ign_dps })
+            s.ignite_instances.push(TimedDot { a: inp.push_ign_a, b: inp.push_ign_b, dps: inp.push_ign_dps, prob: 1.0 })
         }
         do_step_sustain(mut s, inp.sus)
         let aq = query_ail_state(s.ail, inp.sus.t_next)
@@ -1124,7 +1211,39 @@ pub fn combat_session_ledger_hit(
 pub fn combat_session_push_ignite(handle: u64, a: f64, b: f64, dps: f64) -> bool {
     let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
         if dps > 0.0 {
-            s.ignite_instances.push(TimedDot { a, b, dps })
+            s.ignite_instances.push(TimedDot { a, b, dps, prob: 1.0 })
+        }
+        true
+    }
+    opt is .Some(_)
+}
+
+pub fn combat_session_push_ignite_with_prob(handle: u64, a: f64, b: f64, dps: f64, prob: f64) -> bool {
+    let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
+        let p = std.f64.clamp(prob, 0.0, 1.0)
+        if dps > 0.0 && p > 0.0 {
+            s.ignite_instances.push(TimedDot { a, b, dps, prob: p })
+        }
+        true
+    }
+    opt is .Some(_)
+}
+
+pub fn combat_session_push_poison_with_prob(
+    handle: u64,
+    a: f64,
+    b: f64,
+    dps: f64,
+    prob: f64,
+    max_stacks: i32,
+) -> bool {
+    let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
+        if max_stacks > 0i32 {
+            s.poison_max_stacks = max_stacks
+        }
+        let p = std.f64.clamp(prob, 0.0, 1.0)
+        if dps > 0.0 && p > 0.0 {
+            s.poison_instances.push(TimedDot { a, b, dps, prob: p })
         }
         true
     }

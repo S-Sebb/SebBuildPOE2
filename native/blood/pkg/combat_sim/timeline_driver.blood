@@ -1293,7 +1293,7 @@ pub fn combat_session_run_burst(
                             let hoa_taken_m = std.f64.max(0.0, enemy_taken_mult + std.f64.max(0.0, cfg.wither_dot_mult - 1.0))
                             let hoa_dps = 0.35 * 0.20 * cfg.hoa_ok_frac * kb_overkill * cfg.hoa_fire_res_m * hoa_taken_m
                             if hoa_dps > 0.0 {
-                                s.ignite_instances.push(TimedDot { a: t, b: t + 5.0, dps: hoa_dps })
+                                s.ignite_instances.push(TimedDot { a: t, b: t + 5.0, dps: hoa_dps, prob: 1.0 })
                             }
                         }
                     }
