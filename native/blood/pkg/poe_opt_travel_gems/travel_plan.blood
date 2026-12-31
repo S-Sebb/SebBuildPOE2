@@ -453,11 +453,42 @@ pub fn calc_required_attrs(
     (req_s, req_d, req_i)
 }
 
+priv fn item_self_attr_grants(it: sebbuild.poe_types.LiteralItem) -> (i32, i32, i32) {
+    let gs: f64 = 0.0
+    let gd: f64 = 0.0
+    let gi: f64 = 0.0
+    for d in it.global_stats.view_of() {
+        if d.id == sebbuild.poe_types.STAT_STR {
+            gs = gs + d.val
+        } else if d.id == sebbuild.poe_types.STAT_DEX {
+            gd = gd + d.val
+        } else if d.id == sebbuild.poe_types.STAT_INT {
+            gi = gi + d.val
+        } else if d.id == sebbuild.poe_types.STAT_ALL_ATTR {
+            gs = gs + d.val
+            gd = gd + d.val
+            gi = gi + d.val
+        }
+    }
+    let os = if gs > 0.0 { std.f64.ceil(gs).to_i32() } else { 0i32 }
+    let od = if gd > 0.0 { std.f64.ceil(gd).to_i32() } else { 0i32 }
+    let oi = if gi > 0.0 { std.f64.ceil(gi).to_i32() } else { 0i32 }
+    (os, od, oi)
+}
+
 /// Extract per-weapon-set equipment attribute requirements directly from `state.items`.
+/// Includes each item's own flat attribute grants when `req > 0` so travel planning and
+/// attribute repair satisfy non-circular equip legality (`equipped - item_own >= req`).
 pub fn calc_eq_reqs_by_ws(
     items: [sebbuild.poe_types.LiteralItem],
     has_ws3: bool,
 ) -> Vec<(u8, i32, i32, i32)> {
+    let has_ws2_weap = false
+    for it in items {
+        if it.slot == sebbuild.poe_types.ItemSlot.Weapon2 || it.slot == sebbuild.poe_types.ItemSlot.Offhand2 {
+            has_ws2_weap = true
+        }
+    }
     let ws_count: u8 = if has_ws3 { 3u8 } else { 2u8 }
     let out = Vec.new<(u8, i32, i32, i32)>()
     let wn: u8 = 1u8
@@ -466,10 +497,16 @@ pub fn calc_eq_reqs_by_ws(
         let ed = 0i32
         let ei = 0i32
         for it in items {
-            if eq_item_applies_to_ws(it.slot, wn) {
-                es = max_i32(es, it.req_str)
-                ed = max_i32(ed, it.req_dex)
-                ei = max_i32(ei, it.req_int)
+            let active = if wn == 2u8 && !has_ws2_weap {
+                eq_item_applies_to_ws(it.slot, 1u8)
+            } else {
+                eq_item_applies_to_ws(it.slot, wn)
+            }
+            if active {
+                let (own_s, own_d, own_i) = item_self_attr_grants(it)
+                if it.req_str > 0i32 { es = max_i32(es, it.req_str + own_s) }
+                if it.req_dex > 0i32 { ed = max_i32(ed, it.req_dex + own_d) }
+                if it.req_int > 0i32 { ei = max_i32(ei, it.req_int + own_i) }
             }
         }
         out.push((wn, es, ed, ei))

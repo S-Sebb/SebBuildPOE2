@@ -1222,9 +1222,16 @@ pub fn inject_stat_delta_on_state(
     cand
 }
 
-fn push_probe_travel_nodes(mut out: Vec<(i32, sebbuild.poe_types.TravelAttr)>, attr: sebbuild.poe_types.TravelAttr, count: i32) {
+fn push_probe_travel_nodes(
+    mut nodes: Vec<i32>,
+    mut out: Vec<(i32, sebbuild.poe_types.TravelAttr)>,
+    attr: sebbuild.poe_types.TravelAttr,
+    count: i32,
+) {
     for i in 0i32..count {
-        out.push((-100000i32 - i, attr))
+        let probe_nid = -100000i32 - i
+        nodes.push(probe_nid)
+        out.push((probe_nid, attr))
     }
 }
 
@@ -1264,7 +1271,7 @@ pub fn compute_ws_attr_affines_from_state(
 
         let st_s = clone_build_state(hydrated)
         let tm_s = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
-        push_probe_travel_nodes(mut tm_s, .Str, probe_n)
+        push_probe_travel_nodes(mut st_s.shared_nodes, mut tm_s, .Str, probe_n)
         st_s.travel_attrs = tm_s
         let ws_s = sebbuild.poe_sim_stats.resolve_ws_stats(
             st_s, ws_u, tree_ws.view_of(), jewel_ws.view_of(), camp_deltas.view_of(), prims_ws.pre_deltas.view_of(),
@@ -1272,7 +1279,7 @@ pub fn compute_ws_attr_affines_from_state(
 
         let st_d = clone_build_state(hydrated)
         let tm_d = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
-        push_probe_travel_nodes(mut tm_d, .Dex, probe_n)
+        push_probe_travel_nodes(mut st_d.shared_nodes, mut tm_d, .Dex, probe_n)
         st_d.travel_attrs = tm_d
         let ws_d = sebbuild.poe_sim_stats.resolve_ws_stats(
             st_d, ws_u, tree_ws.view_of(), jewel_ws.view_of(), camp_deltas.view_of(), prims_ws.pre_deltas.view_of(),
@@ -1280,7 +1287,7 @@ pub fn compute_ws_attr_affines_from_state(
 
         let st_i = clone_build_state(hydrated)
         let tm_i = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
-        push_probe_travel_nodes(mut tm_i, .Int, probe_n)
+        push_probe_travel_nodes(mut st_i.shared_nodes, mut tm_i, .Int, probe_n)
         st_i.travel_attrs = tm_i
         let ws_i = sebbuild.poe_sim_stats.resolve_ws_stats(
             st_i, ws_u, tree_ws.view_of(), jewel_ws.view_of(), camp_deltas.view_of(), prims_ws.pre_deltas.view_of(),

@@ -1368,7 +1368,10 @@ pub fn fit_item_bases_to_attrs(
     let has_item_attr_err = for e in in_res.legality_errors.view_of() {
         let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(e)
         if sebbuild.poe_opt_tree_rules.str_contains(low, "item ")
-            && sebbuild.poe_opt_tree_rules.str_contains(low, "attribute requirement")
+            && (sebbuild.poe_opt_tree_rules.str_contains(low, "attribute requirement")
+                || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot self-equip")
+                || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be equipped")
+                || sebbuild.poe_opt_tree_rules.str_contains(low, "unmet attribute"))
         {
             break true
         }
@@ -1395,11 +1398,29 @@ pub fn fit_item_bases_to_attrs(
     for idx in 0u64..cur_st.items.len() {
         let it = cur_st.items[idx]
         if it.rarity == .Unique { continue }
-        let (av_s, av_d, av_i) = match it.slot {
+        let (raw_av_s, raw_av_d, raw_av_i) = match it.slot {
             .Weapon1 | .Offhand1 => (ws1_s, ws1_d, ws1_i),
             .Weapon2 | .Offhand2 => (ws2_s, ws2_d, ws2_i),
             _ => (avs_min, avd_min, avi_min),
         }
+        // Subtract the item's own attribute grants so base selection never relies on
+        // circular self-equip (excluding own attributes: equipped - own >= req).
+        let own_s_f: f64 = 0.0
+        let own_d_f: f64 = 0.0
+        let own_i_f: f64 = 0.0
+        for d in it.global_stats.view_of() {
+            if d.id == sebbuild.poe_types.STAT_STR { own_s_f = own_s_f + d.val }
+            else if d.id == sebbuild.poe_types.STAT_DEX { own_d_f = own_d_f + d.val }
+            else if d.id == sebbuild.poe_types.STAT_INT { own_i_f = own_i_f + d.val }
+            else if d.id == sebbuild.poe_types.STAT_ALL_ATTR {
+                own_s_f = own_s_f + d.val
+                own_d_f = own_d_f + d.val
+                own_i_f = own_i_f + d.val
+            }
+        }
+        let av_s = raw_av_s - (if own_s_f > 0.0 { std.f64.ceil(own_s_f).to_i32() } else { 0i32 })
+        let av_d = raw_av_d - (if own_d_f > 0.0 { std.f64.ceil(own_d_f).to_i32() } else { 0i32 })
+        let av_i = raw_av_i - (if own_i_f > 0.0 { std.f64.ceil(own_i_f).to_i32() } else { 0i32 })
         if it.req_str <= av_s && it.req_dex <= av_d && it.req_int <= av_i {
             continue
         }

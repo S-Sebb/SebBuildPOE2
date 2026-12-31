@@ -1288,8 +1288,8 @@ test "W13-03 stage-filtered audit, Pillar 4 corruption checks, offline links, UN
         assert st_ac2.asc_choices[0u64].0 == 12345i32
         assert st_ac2.asc_choices[0u64].1 == 67890i32
 
-        // 8. Positive UNUSED_GEM_LINK check: removing a real improving support from Worldcutter triggers UNUSED_GEM_LINK
-        let st_unlinked = ma_loaded.results.stages[9u64].state.clone()
+        // 8. Positive UNUSED_GEM_LINK check: removing a real improving support from legal MA_S9 Worldcutter triggers UNUSED_GEM_LINK
+        let st_unlinked = ma_loaded.results.stages[8u64].state.clone()
         let removed_sup = false
         for si in 0u64..st_unlinked.skills.len() {
             if st_unlinked.skills[si].name == "Worldcutter" && !st_unlinked.skills[si].supports.is_empty() {
@@ -1307,8 +1307,8 @@ test "W13-03 stage-filtered audit, Pillar 4 corruption checks, offline links, UN
         assert removed_sup
         let sw_opt: Option<sebbuild.poe_sim.WorldContext> = res.sim_world.clone()
         let sw_tried = match sw_opt { .Some(_) => true, .None => false }
-        let s10_sp = sebbuild.poe_specs.find_stage_by_num(ma_spec, 10i32)
-        let unused_cnt = compute_unused_gem_links(st_unlinked, ma_spec, s10_sp, res, mut sw_opt, mut sw_tried)
+        let s9_sp = sebbuild.poe_specs.find_stage_by_num(ma_spec, 9i32)
+        let unused_cnt = compute_unused_gem_links(st_unlinked, ma_spec, s9_sp, res, mut sw_opt, mut sw_tried)
         assert unused_cnt >= 1i32
 
         // 9. allow_unverified_pob_ehp == false fails closed with POB_EHP_UNVERIFIED on endgame stage lacking live PoB2 EHP
