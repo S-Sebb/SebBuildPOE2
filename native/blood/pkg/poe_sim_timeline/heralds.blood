@@ -397,8 +397,11 @@ pub fn step_herald_effects_session(
 
     // Herald of Thunder bolt expenditure: fires only per expected landed non-Herald Attack Hit
     // (Herald_of_Thunder.txt:19-24; explicitly omits FLAG_CAN_SHOCK).
-    // R21 Chayula 3 #3: Scale bolt damage dynamically with active Purple Flame stacks.
-    // Subtract bolt damage from pack HP; HoT-caused kills are NOT non-Herald Attack kills.
+    // R21 Chayula 3 #3 / R22 Chayula 3 #2: Scale bolt damage dynamically with active Purple Flame stacks,
+    // dividing out elemental-only `more` multipliers so extra Chaos is NOT contaminated by them.
+    // Subtract bolt damage from pack HP; HoT-caused kills are NOT non-Herald Attack kills,
+    // but DO qualify as Attack Killing Blows for Herald of Chayula explosion consumption.
+    let hot_bolt_killed: bool = false
     if can_trigger_hoa && single_target_dmg > 0.0 && st.hot_bolts > 0i32 && hc.has_hot && hc.hot_total_dmg > 0.0 {
         let hot_hit_ch: f64 = std.f64.clamp(step_flags.hit_chance, 0.0, 1.0)
         st.hot_hit_acc = st.hot_hit_acc + std.num.max(1i32, n_hits).to_f64() * hot_hit_ch
@@ -415,15 +418,20 @@ pub fn step_herald_effects_session(
             } else {
                 0.0
             }
+            let hot_ele_div: f64 = if hc.hot_ele_only_more_mult > 0.0 { hc.hot_ele_only_more_mult } else { 1.0 }
             let hot_purple_mult: f64 = if eff_p_hot > 0.0 && eff_slope_hot > 0.0 {
-                1.0 + eff_p_hot * eff_slope_hot * std.f64.max(0.0, hc.hot_chaos_scale)
+                1.0 + eff_p_hot * eff_slope_hot * (std.f64.max(0.0, hc.hot_chaos_scale) / hot_ele_div)
             } else {
                 1.0
             }
             let hot_dmg: f64 = bolts_f * hc.hot_total_dmg * hot_purple_mult
             let hot_light: f64 = bolts_f * hc.hot_light_dmg
             st.total_herald_dmg = st.total_herald_dmg + hot_dmg
+            let hp_before_hot: f64 = st.mob_hp
             st.mob_hp = st.mob_hp - hot_dmg
+            if hot_dmg > 0.0 && hp_before_hot > 0.0 && st.mob_hp <= 0.0 {
+                hot_bolt_killed = true
+            }
             st.activated_mask = st.activated_mask | ACT_HOT
             let ht_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
                 | sebbuild.combat_sim.FLAG_CAN_FREEZE
@@ -485,9 +493,12 @@ pub fn step_herald_effects_session(
     st.packs_killed = st.packs_killed + 1i32
 
     // Killing-blow gates shared across Blood Loss leech, HoC, HoI, HoT reload, and HoA.
-    // Pure DoT deaths and HoT bolt kills are excluded from `is_hit_kill` / `attack_hit_kill`.
+    // Pure DoT deaths and HoT bolt kills are excluded from `is_hit_kill` / `attack_hit_kill`,
+    // while `hoc_attack_kill` allows HoT Attack bolt killing blows to consume already-applied Decay
+    // (`Herald_of_Chayula.txt:32-62,311-316`, `Herald_of_Thunder.txt:19-22`).
     let is_hit_kill: bool = direct_hit_killed
     let attack_hit_kill: bool = can_trigger_hoa && is_hit_kill
+    let hoc_attack_kill: bool = attack_hit_kill || hot_bolt_killed
 
     // Blood of the Arena (Blood_of_the_Arena.txt:48) + Weapon Mastery: Conviction (13437)
     // killing-blow life leech (distinguished from pure DoT deaths).
@@ -558,23 +569,26 @@ pub fn step_herald_effects_session(
     }
 
     // Herald of Blood (triggers when mob had accumulated bleed).
+    // R22 MAA 3 #3 (`Herald_of_Blood.txt:81-92,108-132,398-405`): scale ONLY the base
+    // physical attack damage component; keep the unscalable Blood Loss fraction unscaled.
     if hc.has_hob && st.mob_bl > 0.0 {
         let bleed_frac: f64 = 0.15 + 0.002 * hc.hob_quality
+        let hob_base_phys: f64 = hc.hob_rp_v * std.f64.max(0.0, hc.hob_base_phys_scale)
         let mut_hd: f64 = 0.0
         let mut_phys_pre: f64 = 0.0
         if hc.hob_aof {
             if !hc.hob_no_ele_dmg {
                 let hb_taken_aof: f64 = std.f64.max(0.0, st.step_enemy_taken_mult)
-                mut_hd = (0.75 * hc.hob_rp_v * hc.hob_aof_fire_crit_m + 0.75 * bleed_frac * st.mob_bl * hc.hob_aof_base_fm)
+                mut_hd = (0.75 * hob_base_phys * hc.hob_aof_fire_crit_m + 0.75 * bleed_frac * st.mob_bl * hc.hob_aof_base_fm)
                     * hb_taken_aof
             }
         } else {
             let e_ab: bool = t < st.armour_broken_until
             let ab_add: f64 = if e_ab { sebbuild.combat_sim.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
             let hb_taken_m: f64 = std.f64.max(0.0, st.step_enemy_taken_mult + ab_add)
-            mut_hd = hc.hob_rp_v * (1.0 - sebbuild.combat_sim.enemy_armour_reduction(hc.hob_armour, hc.hob_rp_v, e_ab)) * hc.hob_crit_avg * hb_taken_m
+            mut_hd = hob_base_phys * (1.0 - sebbuild.combat_sim.enemy_armour_reduction(hc.hob_armour, hob_base_phys, e_ab)) * hc.hob_crit_avg * hb_taken_m
                 + bleed_frac * st.mob_bl
-            mut_phys_pre = hc.hob_rp_v
+            mut_phys_pre = hob_base_phys
         }
         st.total_herald_dmg = st.total_herald_dmg + mut_hd
         st.activated_mask = st.activated_mask | ACT_HOB
@@ -599,10 +613,10 @@ pub fn step_herald_effects_session(
 
     // Non-Herald Attack Hit killing blow gate shared by HoC, HoI, HoT reload, and HoA.
 
-    // Herald of Chayula proliferation explosion (Herald_of_Chayula.txt:32-62).
+    // Herald of Chayula proliferation explosion (Herald_of_Chayula.txt:32-62,311-316).
     let hoc_shock_total: f64 = 0.0
     let hoc_shock_light: f64 = 0.0
-    if attack_hit_kill && hc.has_hoc && st.mob_decay > 0.0 {
+    if hoc_attack_kill && hc.has_hoc && st.mob_decay > 0.0 {
         let eff_hc = hc.clone()
         if cfg.has_into_the_breach
             && (eff_hc.hoc_purple_slope == 0.07 || (cfg.remnant_delay_s > 0.0 && cfg.remnant_inc_effect_pct > 0.0))
@@ -711,7 +725,7 @@ pub fn step_herald_effects_session(
     // Compute exact death timestamp inside [t, t + dt] so active/newly-applied DoTs
     // are integrated up to actual target death rather than clipped at interval start t.
     // Instant hit kills clear at t so dead-pack ailments add 0 uptime.
-    let t_death: f64 = if direct_hit_killed {
+    let t_death: f64 = if direct_hit_killed || hot_bolt_killed {
         t
     } else if dot_killed && dot_dmg_dt > 0.0 && hp_before_dot > 0.0 {
         t + dt * std.f64.clamp(hp_before_dot / dot_dmg_dt, 0.0, 1.0)
@@ -798,7 +812,8 @@ pub fn step_herald_effects_session(
             let hoa_ok_frac: f64 = hc.hoa_overkill_pct / 100.0 + 0.0025 * std.f64.max(0.0, hc.hoa_quality)
             let hoa_taken_m: f64 = std.f64.max(0.0, st.step_enemy_taken_mult + std.f64.max(0.0, wither_dot - 1.0))
             let hoa_res_m: f64 = std.f64.max(0.0, 1.0 - hc.hoa_fire_res)
-            let hoa_dps: f64 = 0.20 * hoa_ok_frac * kb_overkill * hoa_res_m * hoa_taken_m
+            let hoa_ign_mag: f64 = std.f64.max(0.0, hc.hoa_more_ignite_mag)
+            let hoa_dps: f64 = 0.20 * hoa_ok_frac * kb_overkill * hoa_res_m * hoa_taken_m * hoa_ign_mag
             if hoa_dps > 0.0 {
                 st.activated_mask = st.activated_mask | ACT_HOA
                 session.push_ignite(t_death, t_death + 5.0, hoa_dps)
@@ -857,6 +872,7 @@ pub fn step_herald_effects_session(
     st.cur_target_max_life = next_pack_hp
     st.mob_bl = 0.0
     st.mob_decay = 0.0
+    st.open_wound_bleed_until = -1.0
     st.last_war_banner_glory_t = -10.0
     st.last_def_banner_glory_t = -10.0
     st.last_dread_banner_glory_t = -10.0

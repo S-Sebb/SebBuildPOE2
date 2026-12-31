@@ -5478,3 +5478,265 @@ test "W25A-12 #12 Skewer executes before Infernal Cry and consumes empowerment i
     // 200.0 + 200.0 * 0.50 = 300.0.
     assert std.f64.abs(st_b.total_direct_dmg - 300.0) < 1e-6
 }
+
+// ---------------------------------------------------------------------------
+// Wave 26B Round-22 regression tests (all 8 defects)
+// ---------------------------------------------------------------------------
+
+priv fn hit_w26b_open_wound_phys(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 1000.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_STRIKE | HIT_FLAG_OPEN_WOUND
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_BLEED | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h
+}
+
+test "w26b r22 #1 open wound adds 15% increased phys taken only on subsequent hits while bleeding" {
+    let cfg_ow = make_base_cfg(.Boss, 3.0)
+    cfg_ow.session_cfg.ail_cfg.bleed_chance = 1.0
+    cfg_ow.open_wound_phys_taken_pct = 15.0
+    // 3 hits at t=0, 1, 2: hit 1 = 1000 (before bleed), hit 2 = 1150, hit 3 = 1150 -> total 3300 -> 1100 DPS.
+    let rep_ow = simulate_timeline(cfg_ow, hit_w26b_open_wound_phys)
+    assert std.f64.abs(rep_ow.direct_dps - 1100.0) < 1e-6
+
+    // Single hit at t=0 (before bleed is applied) must NOT get +15% bonus.
+    let cfg_1 = make_base_cfg(.Boss, 1.0)
+    cfg_1.session_cfg.ail_cfg.bleed_chance = 1.0
+    cfg_1.open_wound_phys_taken_pct = 15.0
+    let rep_1 = simulate_timeline(cfg_1, hit_w26b_open_wound_phys)
+    assert std.f64.abs(rep_1.direct_dps - 1000.0) < 1e-6
+
+    // Without bleed chance, subsequent hits must NOT get Open Wound bonus.
+    let cfg_nb = make_base_cfg(.Boss, 3.0)
+    cfg_nb.session_cfg.ail_cfg.bleed_chance = 0.0
+    cfg_nb.open_wound_phys_taken_pct = 15.0
+    let rep_nb = simulate_timeline(cfg_nb, hit_w26b_open_wound_phys)
+    assert std.f64.abs(rep_nb.direct_dps - 1000.0) < 1e-6
+}
+
+priv fn hit_w26b_swift_affliction(_st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let first: bool = t < 0.05
+    let h = HitEvalOutput.simple_phys(0.1, if first { 1000.0 } else { 0.0 }, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_STRIKE | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_IGNITE | HIT_FLAG_CAN_POISON
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_BLEED | sebbuild.combat_sim.FLAG_CAN_IGNITE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    if first {
+        h.pre_phys = 1000.0
+        h.post_phys = 1000.0
+        h.pre_fire = 1000.0
+        h.post_fire = 1000.0
+        h.poison_chance = 1.0
+        h.poison_dur_base = 4.0
+        h.poison_max_stacks = 1i32
+    } else {
+        h.pre_phys = 0.0
+        h.post_phys = 0.0
+        h.pre_fire = 0.0
+        h.post_fire = 0.0
+        h.poison_chance = 0.0
+    }
+    h
+}
+
+test "w26b r22 #2 swift affliction II scales bleed ignite and poison durations by 0.90" {
+    let cfg_base = make_base_cfg(.Boss, 10.0)
+    cfg_base.session_cfg.ail_cfg.ailment_threshold = 100.0
+    cfg_base.session_cfg.ail_cfg.bleed_chance = 1.0
+    cfg_base.damaging_ailment_dur_mult = 1.0
+    let rep_base = simulate_timeline(cfg_base, hit_w26b_swift_affliction)
+
+    let cfg_sa = make_base_cfg(.Boss, 10.0)
+    cfg_sa.session_cfg.ail_cfg.ailment_threshold = 100.0
+    cfg_sa.session_cfg.ail_cfg.bleed_chance = 1.0
+    cfg_sa.damaging_ailment_dur_mult = 0.90
+    let rep_sa = simulate_timeline(cfg_sa, hit_w26b_swift_affliction)
+
+    // Bleed: 8.0s -> 7.2s (base 300 DPS -> 2400 total vs 2160 total over 10s).
+    assert std.f64.abs(rep_base.bleed_dps * 10.0 - 2400.0) < 1e-3
+    assert std.f64.abs(rep_sa.bleed_dps * 10.0 - 2160.0) < 1e-3
+    // Ignite: 5.0s -> 4.5s (base 200 DPS -> 1000 total vs 900 total over 10s).
+    assert std.f64.abs(rep_base.ignite_dps * 10.0 - 1000.0) < 1e-3
+    assert std.f64.abs(rep_sa.ignite_dps * 10.0 - 900.0) < 1e-3
+    // Poison: 4.0s -> 3.6s (base 200 DPS -> 800 total vs 720 total over 10s).
+    assert std.f64.abs(rep_base.poison_dps * 10.0 - 800.0) < 1e-3
+    assert std.f64.abs(rep_sa.poison_dps * 10.0 - 720.0) < 1e-3
+}
+
+test "w26b r22 #3 herald of ash applies searing flame I ignite magnitude multiplier" {
+    let cfg_base = make_base_cfg(.Clear, 5.0)
+    cfg_base.monster_base_life = 1000.0
+    cfg_base.pack_hp = 1000.0
+    cfg_base.heralds.has_hoa = true
+    cfg_base.heralds.hoa_overkill_pct = 49.0
+    cfg_base.heralds.hoa_quality = 0.0
+    cfg_base.heralds.hoa_fire_res = 0.0
+    cfg_base.heralds.hoa_more_ignite_mag = 1.0
+    let st_base = TimelineState.new(cfg_base.clone())
+    let s_base = sebbuild.combat_sim.CombatSession.new(cfg_base.session_cfg)
+    let fl = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
+    // 2000 hit against 1000 HP -> 1000 overkill -> 0.20 * 0.49 * 1000 = 98.0 Ignite DPS.
+    step_herald_effects_session(mut st_base, cfg_base, mut s_base, 2000.0, 2000.0, 0.0, 0.5, 1i32, 0.0, fl)
+    let q_base = s_base.query(0.1)
+    assert std.f64.abs(q_base.active_ignite_dps - 98.0) < 1e-6
+
+    let cfg_sf = make_base_cfg(.Clear, 5.0)
+    cfg_sf.monster_base_life = 1000.0
+    cfg_sf.pack_hp = 1000.0
+    cfg_sf.heralds.has_hoa = true
+    cfg_sf.heralds.hoa_overkill_pct = 49.0
+    cfg_sf.heralds.hoa_quality = 0.0
+    cfg_sf.heralds.hoa_fire_res = 0.0
+    cfg_sf.heralds.hoa_more_ignite_mag = 1.50
+    let st_sf = TimelineState.new(cfg_sf.clone())
+    let s_sf = sebbuild.combat_sim.CombatSession.new(cfg_sf.session_cfg)
+    // Searing Flame I (50% more Ignite magnitude) -> 98.0 * 1.50 = 147.0 Ignite DPS.
+    step_herald_effects_session(mut st_sf, cfg_sf, mut s_sf, 2000.0, 2000.0, 0.0, 0.5, 1i32, 0.0, fl)
+    let q_sf = s_sf.query(0.1)
+    assert std.f64.abs(q_sf.active_ignite_dps - 147.0) < 1e-6
+}
+
+priv fn hit_w26b_no_leech(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+}
+
+priv fn hit_w26b_with_leech(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 40000.0, 0.0)
+    h.eff_ll_pct = 0.10
+    h
+}
+
+test "w26b r22 #4 soul tether drains 5% max es per s and routes excess life leech to es" {
+    // Part A: No leech, no regen, 25s -> 5%/s drains 1000 ES to 0 at t=20s -> es_drain_ok=false, self_drain_ok=false.
+    let cfg_fail = make_base_cfg(.Boss, 25.0)
+    cfg_fail.max_es = 1000.0
+    cfg_fail.es_regen_s = 0.0
+    cfg_fail.soul_tether_active = true
+    let rep_fail = simulate_timeline(cfg_fail, hit_w26b_no_leech)
+    assert std.f64.abs(rep_fail.es_pool_end) < 1e-6
+    assert !rep_fail.es_drain_ok
+    assert !rep_fail.self_drain_ok
+
+    // Part B: 10s with no leech drains exactly 50% (1000 -> 500 ES).
+    let cfg_mid = make_base_cfg(.Boss, 10.0)
+    cfg_mid.max_es = 1000.0
+    cfg_mid.es_regen_s = 0.0
+    cfg_mid.soul_tether_active = true
+    let rep_mid = simulate_timeline(cfg_mid, hit_w26b_no_leech)
+    assert std.f64.abs(rep_mid.es_pool_end - 500.0) < 1e-6
+    assert rep_mid.es_drain_ok
+
+    // Part C: Full life + strong Life Leech routes excess leech into ES, offsetting 50 ES/s drain completely.
+    let cfg_ok = make_base_cfg(.Boss, 25.0)
+    cfg_ok.max_es = 1000.0
+    cfg_ok.es_regen_s = 0.0
+    cfg_ok.soul_tether_active = true
+    cfg_ok.has_life_drain = true
+    cfg_ok.session_cfg.life_cfg.leech_pct = 0.10
+    cfg_ok.session_cfg.life_cfg.leech_amount_mult = 1.0
+    cfg_ok.session_cfg.life_cfg.leech_rate_mult = 1.0
+    let rep_ok = simulate_timeline(cfg_ok, hit_w26b_with_leech)
+    assert rep_ok.es_pool_end > 999.0
+    assert rep_ok.soul_tether_es_leech_total > 1000.0
+    assert rep_ok.es_drain_ok
+    assert rep_ok.self_drain_ok
+}
+
+test "w26b r22 #5 hot purple flame extra chaos excludes elemental-only more multipliers" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.has_into_the_breach = true
+    cfg.itb_purple_per_stack = 0.07
+    cfg.heralds.has_hot = true
+    cfg.heralds.hot_bolt_count = 1i32
+    // Base 100.0 lightning * 1.25 (Ele Focus) * 1.25 (Ele Armament II) = 156.25.
+    cfg.heralds.hot_total_dmg = 156.25
+    cfg.heralds.hot_light_dmg = 156.25
+    cfg.heralds.hot_chaos_scale = 1.0
+    cfg.heralds.hot_ele_only_more_mult = 1.5625
+    let st = TimelineState.new(cfg.clone())
+    st.hot_bolts = 1i32
+    st.step_eff_purple = 1.0
+    st.step_purple_slope = 0.07
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let fl = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
+    step_herald_effects_session(mut st, cfg, mut s, 50.0, 50.0, 0.0, 0.5, 1i32, 0.0, fl)
+    // Expected bolt damage = 156.25 (lightning) + 100.0 * 0.07 (chaos, NOT 156.25 * 0.07 = 10.9375) = 163.25.
+    assert std.f64.abs(st.total_herald_dmg - 163.25) < 1e-6
+}
+
+test "w26b r22 #6 hot bolt killing blow triggers hoc explosion on already-decayed target without adding decay" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.monster_base_life = 1000.0
+    cfg.pack_hp = 1000.0
+    cfg.heralds.has_hot = true
+    cfg.heralds.hot_bolt_count = 1i32
+    cfg.heralds.hot_total_dmg = 200.0
+    cfg.heralds.hot_light_dmg = 200.0
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_decay_per_hit = 100.0
+    cfg.heralds.hoc_hi = 1.0
+    cfg.heralds.hoc_hm_core = 1.0
+    cfg.heralds.hoc_crit_avg = 1.0
+    cfg.heralds.hoc_chaos_res = 0.0
+    let st = TimelineState.new(cfg.clone())
+    // Pre-existing Decay from an earlier non-Herald Attack Hit; mob has 150 HP left.
+    st.mob_hp = 150.0
+    st.mob_decay = 100.0
+    st.hot_bolts = 1i32
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    // Direct hit deals 50 (leaves 100 HP), HoT bolt deals 200 (killing blow!).
+    // `can_inflict_decay: false` verifies HoT bolt did NOT add extra Decay;
+    // explosion must consume ONLY the pre-existing 100 Decay (* 1.5 Clear overlap = 150.0).
+    let fl = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
+    step_herald_effects_session(mut st, cfg, mut s, 50.0, 50.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert st.packs_killed == 1i32
+    assert (st.activated_mask & ACT_HOT) != 0u64
+    assert (st.activated_mask & ACT_HOC) != 0u64
+    assert (st.activated_mask & ACT_HOA) == 0u64
+    // total_herald_dmg = 200.0 (HoT bolt) + 100.0 * 1.5 (HoC explosion) = 350.0.
+    assert std.f64.abs(st.total_herald_dmg - 350.0) < 1e-6
+}
+
+test "w26b r22 #7 herald of blood scales base phys attack only and leaves blood loss unscaled" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.monster_base_life = 1000.0
+    cfg.pack_hp = 1000.0
+    cfg.heralds.has_hob = true
+    cfg.heralds.hob_quality = 0.0
+    cfg.heralds.hob_rp_v = 100.0
+    cfg.heralds.hob_base_phys_scale = 2.5
+    cfg.heralds.hob_armour = 0.0
+    cfg.heralds.hob_crit_avg = 1.0
+    let st = TimelineState.new(cfg.clone())
+    st.mob_bl = 1000.0
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let fl = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
+    step_herald_effects_session(mut st, cfg, mut s, 1000.0, 1000.0, 0.0, 0.5, 1i32, 0.0, fl)
+    // Scalable base phys: 100.0 * 2.5 = 250.0; unscalable Blood Loss: 0.15 * 1000.0 = 150.0 -> 400.0.
+    assert (st.activated_mask & ACT_HOB) != 0u64
+    assert std.f64.abs(st.total_herald_dmg - 400.0) < 1e-6
+}
+
+priv fn hit_w26b_rage_on_ignite(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.25, 1000.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_PROJECTILE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_IGNITE
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_IGNITE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.pre_phys = 0.0
+    h.post_phys = 0.0
+    h.pre_fire = 1000.0
+    h.post_fire = 1000.0
+    h
+}
+
+test "w26b r22 #8 rage on ignite grants rage on igniting attack hit with 0.5s cooldown" {
+    // 4 igniting hits at t=0.0, 0.25, 0.50, 0.75: only t=0.0 and t=0.50 pass the 0.5s cooldown -> 2 Rage.
+    let cfg = make_base_cfg(.Boss, 1.0)
+    cfg.session_cfg.ail_cfg.ailment_threshold = 100.0
+    cfg.rage_on_ignite = 1.0
+    let rep = simulate_timeline(cfg, hit_w26b_rage_on_ignite)
+    assert std.f64.abs(rep.max_rage_reached - 2.0) < 1e-6
+
+    // Without rage_on_ignite enabled, Rage stays 0.0.
+    let cfg_off = make_base_cfg(.Boss, 1.0)
+    cfg_off.session_cfg.ail_cfg.ailment_threshold = 100.0
+    cfg_off.rage_on_ignite = 0.0
+    let rep_off = simulate_timeline(cfg_off, hit_w26b_rage_on_ignite)
+    assert std.f64.abs(rep_off.max_rage_reached) < 1e-6
+}

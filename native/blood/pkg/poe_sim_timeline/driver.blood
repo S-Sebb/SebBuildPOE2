@@ -23,6 +23,85 @@ priv fn has_u32(mask: u32, bit: u32) -> bool {
     (mask & bit) != 0u32
 }
 
+priv fn effective_open_wound_pct(cfg: TimelineConfig, fl: u32) -> f64 {
+    if cfg.open_wound_phys_taken_pct > 0.0 {
+        cfg.open_wound_phys_taken_pct
+    } else if has_u32(fl, HIT_FLAG_OPEN_WOUND) {
+        15.0
+    } else {
+        0.0
+    }
+}
+
+priv fn effective_damaging_ailment_dur_mult(cfg: TimelineConfig) -> f64 {
+    if cfg.damaging_ailment_dur_mult > 0.0 {
+        cfg.damaging_ailment_dur_mult
+    } else {
+        1.0
+    }
+}
+
+priv fn effective_es_drain_per_sec(cfg: TimelineConfig) -> f64 {
+    if cfg.es_drain_per_sec > 0.0 {
+        cfg.es_drain_per_sec
+    } else if cfg.soul_tether_active {
+        0.05 * std.f64.max(0.0, cfg.max_es)
+    } else {
+        0.0
+    }
+}
+
+priv fn admit_soul_tether_leech(mut st: TimelineState, t: f64, rem_rate: f64, dur: f64) {
+    if rem_rate <= 0.0 || dur <= 0.0 {
+        return
+    }
+    if t >= st.soul_tether_leech_until - 1e-9 || rem_rate >= st.soul_tether_leech_rate {
+        st.soul_tether_leech_rate = rem_rate
+        st.soul_tether_leech_until = t + dur
+    }
+}
+
+priv fn step_soul_tether_es(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    t: f64,
+    dt: f64,
+    excess_inst_es: f64,
+    timed_life_def: f64,
+    life_full_post: bool,
+) {
+    let drain_s: f64 = effective_es_drain_per_sec(cfg)
+    if drain_s <= 0.0 && !cfg.soul_tether_active {
+        return
+    }
+    let drain_dt: f64 = drain_s * dt
+    st.soul_tether_drain_total = st.soul_tether_drain_total + drain_dt
+    let excess_es: f64 = 0.0
+    if cfg.soul_tether_active && life_full_post {
+        let active_rate: f64 = if t < st.soul_tether_leech_until - 1e-9 {
+            st.soul_tether_leech_rate
+        } else {
+            0.0
+        }
+        let eff_leech_dt: f64 = std.f64.min(dt, std.f64.max(0.0, st.soul_tether_leech_until - t))
+        let timed_dt: f64 = active_rate * eff_leech_dt
+        let excess_timed: f64 = std.f64.max(0.0, timed_dt - timed_life_def)
+        excess_es = std.f64.max(0.0, excess_inst_es) + excess_timed
+    }
+    let pre_es: f64 = st.es_pool_rem
+    let post_drain: f64 = std.f64.max(0.0, pre_es - drain_dt)
+    let regen_dt: f64 = if cfg.es_regen_s > 0.0 { cfg.es_regen_s * dt } else { 0.0 }
+    let next_es: f64 = std.f64.clamp(pre_es + regen_dt + excess_es - drain_dt, 0.0, cfg.max_es)
+    if excess_es > 0.0 {
+        let applied_es: f64 = std.f64.max(0.0, next_es - std.f64.min(cfg.max_es, post_drain + regen_dt))
+        st.soul_tether_es_leech_total = st.soul_tether_es_leech_total + applied_es
+    }
+    st.es_pool_rem = next_es
+    if drain_dt > 0.0 && cfg.max_es > 0.0 && st.es_pool_rem <= 1e-9 {
+        st.es_drain_failed = true
+    }
+}
+
 priv fn build_report(
     mut st: TimelineState,
     cfg: TimelineConfig,
@@ -154,10 +233,11 @@ priv fn build_report(
         true
     }
     let ward_cost_ok: bool = !st.ward_cost_failed
+    let es_drain_ok: bool = cfg.es_drain_ok && !st.es_drain_failed
     let self_drain_ok: bool = sl_rep.oom_events == 0i32
         && sl_min_pct >= 50.0
         && steady_life_ok
-        && cfg.es_drain_ok
+        && es_drain_ok
         && ci_es_self_ok
         && es_cost_ok
         && ward_cost_ok
@@ -203,6 +283,9 @@ priv fn build_report(
         self_drain_ok,
         es_cost_ok,
         ward_cost_ok,
+        es_drain_ok,
+        es_pool_end: st.es_pool_rem,
+        soul_tether_es_leech_total: st.soul_tether_es_leech_total,
         self_life_min_pct: sl_min_pct,
         mana_report: m_rep,
         life_report: l_rep,
@@ -264,7 +347,12 @@ priv fn advance_idle_step(
     let idle_b_dps: f64 = 0.0
     let idle_non_ail_dmg: f64 = 0.0
     if !no_dot {
-        let idle_ow_b: f64 = if has_u32(fl, HIT_FLAG_OPEN_WOUND) && idle_prev_bl_dps > 0.0 { 0.15 } else { 0.0 }
+        let idle_ow_pct: f64 = effective_open_wound_pct(cfg, fl)
+        let idle_ow_b: f64 = if idle_ow_pct > 0.0 && idle_prev_bl_dps > 0.0 && (st.open_wound_bleed_until > t + 1e-9 || has_u32(fl, HIT_FLAG_OPEN_WOUND)) {
+            idle_ow_pct / 100.0
+        } else {
+            0.0
+        }
         let idle_bl_t: f64 = std.f64.max(0.0, idle_dot_taken + idle_ow_b + std.f64.max(0.0, idle_wither_dot - 1.0))
         idle_b_dps = idle_prev_bl_dps * idle_bl_t
         if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until {
@@ -344,7 +432,12 @@ priv fn advance_idle_step(
     if t < st.util.archon_until { st.archon_active_s = st.archon_active_s + idle_dt }
     add_banner_uptime(mut st, t, t_next)
     if t < st.util.fmark_buff_until { st.fmark_active_s = st.fmark_active_s + idle_dt }
-    if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
+    if cfg.soul_tether_active || cfg.es_drain_per_sec > 0.0 {
+        let idle_q_post = session.query(t_next)
+        let l_max_idle: f64 = std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max)
+        let idle_life_def: f64 = std.f64.max(0.0, l_max_idle - idle_q_pre.life_cur)
+        step_soul_tether_es(mut st, cfg, t, idle_dt, 0.0, idle_life_def, idle_q_post.life_cur >= l_max_idle - 1e-9)
+    } else if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
         st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * idle_dt)
     }
     if st.util.has_shade_sys || (cfg.sa_enabled && st.shades_len > 0i32) {
@@ -375,7 +468,13 @@ pub fn simulate_timeline_with_ctx<C>(
     hit_fn: fn(C, TimelineState, f64, bool) -> HitEvalOutput,
 ) -> TimelineReport {
     let st = TimelineState.new(cfg)
-    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let eff_dam_dur_m: f64 = effective_damaging_ailment_dur_mult(cfg)
+    let eff_session_cfg = cfg.session_cfg.clone()
+    if eff_dam_dur_m != 1.0 {
+        eff_session_cfg.ail_cfg.bleed_dur_mult = eff_session_cfg.ail_cfg.bleed_dur_mult * eff_dam_dur_m
+        eff_session_cfg.ail_cfg.ignite_dur = eff_session_cfg.ail_cfg.ignite_dur * eff_dam_dur_m
+    }
+    let session = sebbuild.combat_sim.CombatSession.new(eff_session_cfg)
 
     let is_boss: bool = cfg.scenario.is_boss()
     let is_exp: bool = cfg.scenario.is_expedition()
@@ -576,6 +675,8 @@ pub fn simulate_timeline_with_ctx<C>(
         let active_ign_dps_pre: f64 = q_pre.active_ignite_dps
         let active_poi_dps_pre: f64 = q_pre.active_poison_dps
         let prev_bl_dps: f64 = if q_pre.ail.has_bleed_events != 0i32 { q_pre.ail.bleed_dps } else { 0.0 }
+        let prev_bl_prob: f64 = if q_pre.ail.has_bleed_events != 0i32 { q_pre.ail.bleed_prob } else { 0.0 }
+        let prev_ig_prob: f64 = if q_pre.ail.has_ignite_events != 0i32 { q_pre.ail.ignite_prob } else { 0.0 }
 
         let dmg_scale: f64 = (if self_cursed { 0.94 } else { 1.0 }) * inf_more_mult
         let h_pre_p: f64 = hit.pre_phys * dmg_scale
@@ -585,7 +686,14 @@ pub fn simulate_timeline_with_ctx<C>(
         let h_pf: f64 = hit.post_fire * dmg_scale
         let h_pl: f64 = hit.post_light * dmg_scale
         let h_pch: f64 = hit.post_chaos * dmg_scale
-        let h_pp: f64 = hit.post_phys * dmg_scale
+        let ow_pct: f64 = effective_open_wound_pct(cfg, fl)
+        let ow_phys_scale: f64 = if ow_pct > 0.0 && prev_bl_dps > 0.0 && prev_bl_prob > 0.0 && t < st.open_wound_bleed_until - 1e-9 {
+            let ow_base_taken: f64 = std.f64.max(1e-6, hit.enemy_taken_mult)
+            (ow_base_taken + (ow_pct / 100.0) * std.f64.clamp(prev_bl_prob, 0.0, 1.0)) / ow_base_taken
+        } else {
+            1.0
+        }
+        let h_pp: f64 = hit.post_phys * dmg_scale * ow_phys_scale
         let h_tot: f64 = h_pp + h_pc + h_pf + h_pl + h_pch
         let per_use_nh: i32 = if cfg.is_infernal_step {
             (if hit.n_hits >= 2i32 { hit.n_hits } else { 2i32 }) + inf_add_strikes
@@ -997,7 +1105,7 @@ pub fn simulate_timeline_with_ctx<C>(
         if !no_dot && can_ignite && ign_f > 0.0 {
             do_ign = 1i32
             let ign_fast_m: f64 = std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0)
-            ign_dur = (5.0 / ign_fast_m) * cfg.yoke_dur_mult
+            ign_dur = (5.0 / ign_fast_m) * cfg.yoke_dur_mult * eff_dam_dur_m
             let ign_ws: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
             ign_coeff = 0.20 * ign_f * ign_ws * hit.more_ignite_mag * hit.more_ailment_mag * ign_fast_m
         }
@@ -1014,7 +1122,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     * hit.more_ailment_mag * hit.poison_chance * p_fast
                 if pd > 0.0 {
                     do_poi = 1i32
-                    poi_dur = hit.poison_dur_base / p_fast
+                    poi_dur = (hit.poison_dur_base / p_fast) * eff_dam_dur_m
                     poi_dps_1 = pd
                 }
             }
@@ -1032,7 +1140,7 @@ pub fn simulate_timeline_with_ctx<C>(
             ail_light_dmg: if can_shock { ail_l * n_ail_hits.to_f64() } else { 0.0 },
             ail_phys_pre_mit_dmg: h_pre_p * hit.crit_mult * hit.hit_chance * n_ail_hits.to_f64(),
             ail_p_hit_crit: hit.crit_chance,
-            ail_ign_dur_ov: 5.0 / std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0),
+            ail_ign_dur_ov: (5.0 / std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0)) * eff_dam_dur_m,
             ail_fbm_scale: hit.more_freeze_buildup * am_immob_m,
             ail_shm_scale: hit.shock_chance_mult,
             do_ignite: do_ign,
@@ -1207,7 +1315,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 ail_light_dmg: if can_shock { ail_l * sr * sd_n_f } else { 0.0 },
                 ail_phys_pre_mit_dmg: h_pre_p * sr * hit.crit_mult * hit.hit_chance * sd_n_f,
                 ail_p_hit_crit: hit.crit_chance,
-                ail_ign_dur_ov: 5.0 / std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0),
+                ail_ign_dur_ov: (5.0 / std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0)) * eff_dam_dur_m,
                 ail_fbm_scale: hit.more_freeze_buildup * am_immob_m,
                 ail_shm_scale: hit.shock_chance_mult,
                 do_ignite: do_ign,
@@ -1240,7 +1348,7 @@ pub fn simulate_timeline_with_ctx<C>(
             let vb_p_tm: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
             let vb_p_fast: f64 = std.f64.max(0.1, 1.0 + hit.poison_faster_per_rage * std.f64.max(0.0, std.f64.floor(st.rage)))
             let vb_dps: f64 = st.util.vs_burst_poison_pending_dps * vb_p_tm * vb_p_fast
-            let vb_dur: f64 = vb_dur_base / vb_p_fast
+            let vb_dur: f64 = (vb_dur_base / vb_p_fast) * eff_dam_dur_m
             st.util.vs_burst_poison_pending_n = 0i32
             st.util.vs_burst_poison_pending_dps = 0.0
             st.util.vs_burst_poison_pending_dur = 0.0
@@ -1281,6 +1389,34 @@ pub fn simulate_timeline_with_ctx<C>(
         let cur_sh_prob: f64 = if q_post.ail.has_shock_events != 0i32 { q_post.ail.shock_prob } else { 0.0 }
         let cur_ig_prob: f64 = if q_post.ail.has_ignite_events != 0i32 { q_post.ail.ignite_prob } else { 0.0 }
         let cur_bl_dps: f64 = if q_post.ail.has_bleed_events != 0i32 { q_post.ail.bleed_dps } else { prev_bl_dps }
+
+        // Track Open Wound bleed expiry from this supported skill (R22 Code 2 #4).
+        if !no_dot
+            && ow_pct > 0.0
+            && (hit.ail_flags & sebbuild.combat_sim.FLAG_CAN_BLEED) != 0i32
+            && eff_session_cfg.ail_cfg.bleed_chance > 0.0
+            && h_pre_p > 0.0
+            && q_post.ail.has_bleed_events != 0i32
+        {
+            let ow_bl_dur: f64 = 8.0 * std.f64.max(0.1, eff_session_cfg.ail_cfg.bleed_dur_mult)
+                / std.f64.max(0.1, eff_session_cfg.ail_cfg.bleed_faster_mult)
+            st.open_wound_bleed_until = std.f64.max(st.open_wound_bleed_until, t + ow_bl_dur)
+        }
+
+        // Rage on Ignite (node 14205, `tree-1.0.0.json`, `Keywords.txt:555-561`):
+        // Gain Rage when an attack hit ignites the target, sharing the 0.5s hit Rage cooldown.
+        if is_attack
+            && !no_damage
+            && can_ignite
+            && cfg.rage_on_ignite > 0.0
+            && (do_ign != 0i32 || cur_ig_prob > prev_ig_prob + 1e-9)
+            && cur_ig_prob > 0.0
+            && t - st.last_rage_t >= 0.5 - 1e-9
+        {
+            st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.rage_on_ignite)
+            st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
+            st.last_rage_t = t
+        }
 
         // Shock and Awe glory ONLY from genuine new Shock events (Charged Bolts explicitly Cannot Shock!).
         if st.util.has_saa {
@@ -1417,7 +1553,11 @@ pub fn simulate_timeline_with_ctx<C>(
         // Bleed tick (`combat_sim/ailments.blood` already applies `bleed_faster_mult` to `cur_bl_dps`)
         let b_dps: f64 = 0.0
         if !no_dot {
-            let ow_b: f64 = if has_u32(fl, HIT_FLAG_OPEN_WOUND) && cur_bl_dps > 0.0 { 0.15 } else { 0.0 }
+            let ow_b: f64 = if ow_pct > 0.0 && cur_bl_dps > 0.0 && (st.open_wound_bleed_until > t + 1e-9 || has_u32(fl, HIT_FLAG_OPEN_WOUND)) {
+                ow_pct / 100.0
+            } else {
+                0.0
+            }
             let bl_t: f64 = std.f64.max(0.0, shared_dot_taken + ow_b + std.f64.max(0.0, wither_dot_mult - 1.0))
             b_dps = cur_bl_dps * bl_t
             if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until {
@@ -1655,7 +1795,34 @@ pub fn simulate_timeline_with_ctx<C>(
         if fmark_on { st.fmark_active_s = st.fmark_active_s + dt }
         if st.frenzy >= 1i32 { st.frenzy_uptime_s = st.frenzy_uptime_s + dt }
         st.breach_area = st.breach_area + st.step_eff_purple * dt
-        if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
+        if cfg.soul_tether_active || cfg.es_drain_per_sec > 0.0 {
+            let st_lcfg = cfg.session_cfg.life_cfg
+            let st_l_max: f64 = std.f64.max(1.0, st_lcfg.pool_max)
+            let st_dur: f64 = 1.0 / std.f64.max(0.01, st_lcfg.leech_rate_mult)
+            let st_inst_frac: f64 = std.f64.clamp(st_lcfg.instant_leech_frac, 0.0, 1.0)
+            let st_rec_m: f64 = std.f64.max(0.0, st_lcfg.recovery_rate_mult)
+            let st_amt_m: f64 = std.f64.max(0.0, st_lcfg.leech_amount_mult)
+            let st_inst_raw: f64 = 0.0
+            if do_ll != 0i32 && leech_h_tot > 0.0 && ll_elig > 0.0 {
+                let st_l_res_m: f64 = std.f64.max(0.0, 1.0 - sebbuild.combat_sim.monster_leech_resistance(st_lcfg.monster_level))
+                let st_share: f64 = std.f64.min(1.0, ll_elig / leech_h_tot)
+                let st_leechable: f64 = std.f64.min(40000.0, leech_h_tot) * st_share
+                let st_raw_hit: f64 = st_leechable * hit.eff_ll_pct * st_amt_m * st_l_res_m
+                st_inst_raw = st_inst_raw + st_raw_hit * st_inst_frac
+                let st_rem_rate: f64 = (st_raw_hit * (1.0 - st_inst_frac) * st_rec_m) / st_dur
+                admit_soul_tether_leech(mut st, t, st_rem_rate, st_dur)
+            }
+            if red_flame_n > 0i32 && red_flame_amt > 0.0 {
+                let st_raw_rf: f64 = red_flame_amt * st_amt_m
+                st_inst_raw = st_inst_raw + st_raw_rf * st_inst_frac * red_flame_n.to_f64()
+                let st_rf_rate: f64 = (st_raw_rf * (1.0 - st_inst_frac) * st_rec_m) / st_dur
+                admit_soul_tether_leech(mut st, t, st_rf_rate, st_dur)
+            }
+            let st_life_def_pre: f64 = std.f64.max(0.0, st_l_max - std.f64.max(0.0, q_pre.life_cur - life_spent - extra_sl + loh_f))
+            let st_excess_inst_es: f64 = std.f64.max(0.0, st_inst_raw - st_life_def_pre)
+            let st_timed_life_def: f64 = std.f64.max(0.0, st_life_def_pre - st_inst_raw)
+            step_soul_tether_es(mut st, cfg, t, dt, st_excess_inst_es, st_timed_life_def, q_post.life_cur >= st_l_max - 1e-9)
+        } else if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
             st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * dt)
         }
 

@@ -213,6 +213,15 @@ pub struct HeraldConfig {
     pub hoc_crashing_wave_inc_pct: f64 = 0.0,
     // R21 Chayula 3 #3: Ratio scaling extra Chaos from Purple Flames on Herald of Thunder bolts.
     pub hot_chaos_scale: f64 = 1.0,
+    // R22 Code 2 #9: Herald of Ash more Magnitude of Ignite multiplier (e.g. Searing Flame I = 1.50).
+    pub hoa_more_ignite_mag: f64 = 1.0,
+    // R22 Chayula 3 #2: Elemental-only more multiplier already baked into `hot_total_dmg`
+    // (e.g. Elemental Focus 1.25 * Elemental Armament II 1.25 = 1.5625) so Purple Flame
+    // extra Chaos does NOT inherit elemental-only `more` multipliers.
+    pub hot_ele_only_more_mult: f64 = 1.0,
+    // R22 MAA 3 #3: Scaling multiplier for Herald of Blood's scalable base physical attack damage
+    // (never applied to the unscalable Blood Loss explosion fraction).
+    pub hob_base_phys_scale: f64 = 1.0,
 }
 
 pub fn HeraldConfig.empty() -> HeraldConfig {
@@ -257,6 +266,9 @@ pub fn HeraldConfig.empty() -> HeraldConfig {
         hoc_ele_to_chaos_100: false,
         hoc_wb_exposure_pct: 0.0,
         hoc_boss_cast_as: 1.0,
+        hoa_more_ignite_mag: 1.0,
+        hot_ele_only_more_mult: 1.0,
+        hob_base_phys_scale: 1.0,
     }
 }
 
@@ -1257,6 +1269,16 @@ pub struct TimelineConfig {
     pub is_attack: bool = true,
     pub inevitable_crit_dmg_mult: f64 = 1.0,
     pub hit_life_leech_persist_at_full_life: bool = false,
+    // Wave-26B Round-22 parity fields (defaulted for backward compatibility)
+    // Open Wound / Open Wound II (`supports_1.0.1.json:28428-28511`): +% increased phys dmg taken while bleeding from supported skill.
+    pub open_wound_phys_taken_pct: f64 = 0.0,
+    // Swift Affliction II (`Swift_Affliction_II.txt:53-67`): damaging ailment duration multiplier (Bleed, Ignite, Poison).
+    pub damaging_ailment_dur_mult: f64 = 1.0,
+    // Soul Tether (`Soul_Tether.txt:68-76`): continuous 5% max ES/s drain + excess life leech routed to ES.
+    pub soul_tether_active: bool = false,
+    pub es_drain_per_sec: f64 = 0.0,
+    // Rage on Ignite (node 14205, `tree-1.0.0.json`, `Keywords.txt:555-561`): Rage granted on igniting attack hit (0.5s CD).
+    pub rage_on_ignite: f64 = 0.0,
 }
 
 pub struct TimelineState {
@@ -1423,6 +1445,13 @@ pub struct TimelineState {
     pub step_purple_slope: f64 = 0.0,
     pub purple_add_area: f64 = 0.0,
     pub pending_sw_wave_dmg: f64 = 0.0,
+    // Wave-26B Round-22 runtime state (defaulted for backward compatibility)
+    pub open_wound_bleed_until: f64 = -1.0,
+    pub es_drain_failed: bool = false,
+    pub soul_tether_es_leech_total: f64 = 0.0,
+    pub soul_tether_drain_total: f64 = 0.0,
+    pub soul_tether_leech_rate: f64 = 0.0,
+    pub soul_tether_leech_until: f64 = -1.0,
 }
 
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
@@ -1529,6 +1558,9 @@ pub struct SustainCheckReport {
     pub self_drain_ok: bool,
     pub es_cost_ok: bool,
     pub ward_cost_ok: bool,
+    pub es_drain_ok: bool = true,
+    pub es_pool_end: f64 = 0.0,
+    pub soul_tether_es_leech_total: f64 = 0.0,
     pub steady_60pack_ok: bool,
     pub fast_pack_ok: bool,
     pub mana_energy_residual: f64,
@@ -1597,6 +1629,9 @@ pub struct TimelineReport {
     pub self_drain_ok: bool,
     pub es_cost_ok: bool,
     pub ward_cost_ok: bool,
+    pub es_drain_ok: bool = true,
+    pub es_pool_end: f64 = 0.0,
+    pub soul_tether_es_leech_total: f64 = 0.0,
     pub self_life_min_pct: f64,
     pub mana_report: sebbuild.combat_sim.LedgerReportC,
     pub life_report: sebbuild.combat_sim.LedgerReportC,
