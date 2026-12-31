@@ -732,6 +732,7 @@ test "W9-06 fail-closed optimality_audit null/missing, Boots alias, and custom r
 }
 
 test "W9-06 CI zero-ES detection uses real weapon-set ES, not pob_ehp" {
+    provide { std.sys.Host } {
     let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
     let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
     let empty_nids: [i32; 0] = []
@@ -810,6 +811,7 @@ test "W9-06 CI zero-ES detection uses real weapon-set ES, not pob_ehp" {
     let ctxs_eb = build_stage_contexts(spec, res_eb, [], res_no_tree, [wm_eb], ov_k, ov_t)
     let rep_eb = sebbuild.poe_audit_core.audit_unified_results(res_eb, ctxs_eb.view_of(), [], [], .En)
     assert has_finding_code(rep_eb.findings.view_of(), "CI_NO_ES")
+    }
 }
 
 test "W9-06 audit_passed_for_upload waives only empty pre-upload INVALID_POB_LINK" {
@@ -1034,7 +1036,39 @@ test "W11-05 fail-closed missing metadata, res fallback, asc budget, spirit_cand
         assert !ctxs_miss[0u64].spirit_candidates.is_empty()
         let rep_miss = sebbuild.poe_audit_core.audit_unified_results(res_miss, ctxs_miss.view_of(), [], [], .En)
         assert has_finding_code(rep_miss.findings.view_of(), "MISSING_OPTIMALITY_AUDIT")
-        assert has_finding_code(rep_miss.findings.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+        // Naked stage with no primary skills/gear must NOT fire a fabricated UNSPENT_SPIRIT_CAPACITY
+        // when real simulation shows no legal beneficial gain.
+        assert !has_finding_code(rep_miss.findings.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+
+        // Real committed stage with a beneficial 30-Spirit skill removed MUST measure real
+        // positive objective_gain via poe_sim and fire UNSPENT_SPIRIT_CAPACITY.
+        let ch_json = std.path.join(res.repo_root, "builds/chayula_dagger_en/chayula_dagger_unified_results.json")
+        let ch_loaded = sebbuild.poe_opt_io.load_results_file_raw(ch_json)?
+        let s_late = ch_loaded.results.stages[8u64].clone()
+        let stripped_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+        let removed_any = false
+        for sk in s_late.state.skills {
+            if !removed_any && (sk.name == "War Banner" || sk.name == "Herald of Thunder") {
+                removed_any = true
+                continue
+            }
+            stripped_skills.push(sk.clone())
+        }
+        assert removed_any
+        s_late.state.skills = stripped_skills
+        s_late.sim.spirit_total_ws1 = 160.0
+        s_late.sim.spirit_reserved_ws1 = 100.0
+        s_late.sim.spirit_total_ws2 = 160.0
+        s_late.sim.spirit_reserved_ws2 = 100.0
+        s_late.sim.has_ws_spirit = true
+        let res_real_sp = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2", build_id: "chayula_dagger", display_name: "Chayula",
+            class_name: "Monk", tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+            stages: [s_late],
+        }
+        let ctxs_real_sp = build_stage_contexts(spec, res_real_sp, [], res, [], ov_k, ov_t)
+        let rep_real_sp = sebbuild.poe_audit_core.audit_unified_results(res_real_sp, ctxs_real_sp.view_of(), [], [], .En)
+        assert has_finding_code(rep_real_sp.findings.view_of(), "UNSPENT_SPIRIT_CAPACITY")
 
         // 2. Ascendancy spent_asc_pts excludes free/start/multiple-choice nodes and
         //    effective_passive_budget includes granted_passive_points (34463 grants +1 passive, 49874 is free).

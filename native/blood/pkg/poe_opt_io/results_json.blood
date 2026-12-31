@@ -1573,10 +1573,21 @@ fn parse_sim_summary(
         .Some(v) => v,
         .None => ehp_est,
     }
-    let spirit_ws1_cap: f64 = opt_f64_or(c, "spirit_ws1_cap", 0.0)?
-    let spirit_ws1_used: f64 = opt_f64_or(c, "spirit_ws1_used", 0.0)?
-    let spirit_ws2_cap: f64 = opt_f64_or(c, "spirit_ws2_cap", 0.0)?
-    let spirit_ws2_used: f64 = opt_f64_or(c, "spirit_ws2_used", 0.0)?
+    let opt_ws1_cap: Option<f64> = c.opt_f64("spirit_ws1_cap")?
+    let opt_ws1_used: Option<f64> = c.opt_f64("spirit_ws1_used")?
+    let opt_ws2_cap: Option<f64> = c.opt_f64("spirit_ws2_cap")?
+    let opt_ws2_used: Option<f64> = c.opt_f64("spirit_ws2_used")?
+    let has_ws1_cap: bool = opt_ws1_cap is .Some(_)
+    let has_ws1_used: bool = opt_ws1_used is .Some(_)
+    let has_ws2_cap: bool = opt_ws2_cap is .Some(_)
+    let has_ws2_used: bool = opt_ws2_used is .Some(_)
+    let has_ws_spirit: bool = has_ws1_cap || has_ws1_used || has_ws2_cap || has_ws2_used
+    let spirit_ws1_cap: f64 = opt_ws1_cap ?? (opt_ws2_cap ?? 0.0)
+    let spirit_ws1_used: f64 = opt_ws1_used ?? (opt_ws2_used ?? 0.0)
+    let spirit_ws2_cap: f64 = opt_ws2_cap ?? (opt_ws1_cap ?? 0.0)
+    let spirit_ws2_used: f64 = opt_ws2_used ?? (opt_ws1_used ?? 0.0)
+    let agg_spirit_total: f64 = if spirit_ws1_cap < spirit_ws2_cap { spirit_ws1_cap } else { spirit_ws2_cap }
+    let agg_spirit_reserved: f64 = if spirit_ws1_used > spirit_ws2_used { spirit_ws1_used } else { spirit_ws2_used }
     let sim = sebbuild.poe_types.SimResult {
         legal: opt_bool_or(c, "legal", true)?,
         legality_errors: violations.clone(),
@@ -1590,12 +1601,13 @@ fn parse_sim_summary(
         sim_ehp_min: ehp_min,
         move_speed_pct: move_speed_pct,
         item_rarity_pct: item_rarity_pct,
-        spirit_total: spirit_ws1_cap,
-        spirit_reserved: spirit_ws1_used,
+        spirit_total: agg_spirit_total,
+        spirit_reserved: agg_spirit_reserved,
         spirit_total_ws1: spirit_ws1_cap,
         spirit_reserved_ws1: spirit_ws1_used,
         spirit_total_ws2: spirit_ws2_cap,
         spirit_reserved_ws2: spirit_ws2_used,
+        has_ws_spirit: has_ws_spirit,
         total_cost_div: 0.0,
         fun_score: fun_score,
         fun_criteria_met: fun_met,
@@ -1665,10 +1677,15 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
         && !has_violation_substr(s.legality_errors.view_of(), "self_drain")
         && !has_violation_substr(ex.violations.view_of(), "self drain")
         && !has_violation_substr(s.legality_errors.view_of(), "self drain")
-    let spirit_ws1_cap: f64 = if s.spirit_total_ws1 > 0.0 { s.spirit_total_ws1 } else { s.spirit_total }
-    let spirit_ws1_used: f64 = if s.spirit_total_ws1 > 0.0 || s.spirit_reserved_ws1 > 0.0 { s.spirit_reserved_ws1 } else { s.spirit_reserved }
-    let spirit_ws2_cap: f64 = if s.spirit_total_ws2 > 0.0 { s.spirit_total_ws2 } else { s.spirit_total }
-    let spirit_ws2_used: f64 = if s.spirit_total_ws2 > 0.0 || s.spirit_reserved_ws2 > 0.0 { s.spirit_reserved_ws2 } else { s.spirit_reserved }
+    let use_ws_spirit: bool = s.has_ws_spirit
+        || s.spirit_total_ws1 != 0.0
+        || s.spirit_reserved_ws1 != 0.0
+        || s.spirit_total_ws2 != 0.0
+        || s.spirit_reserved_ws2 != 0.0
+    let spirit_ws1_cap: f64 = if use_ws_spirit { s.spirit_total_ws1 } else { s.spirit_total }
+    let spirit_ws1_used: f64 = if use_ws_spirit { s.spirit_reserved_ws1 } else { s.spirit_reserved }
+    let spirit_ws2_cap: f64 = if use_ws_spirit { s.spirit_total_ws2 } else { s.spirit_total }
+    let spirit_ws2_used: f64 = if use_ws_spirit { s.spirit_reserved_ws2 } else { s.spirit_reserved }
     out.push_byte(123u8)
     write_json_kv_sep(mut out, "legal", true); write_json_bool(mut out, s.legal)
     write_json_kv_sep(mut out, "violations", false); write_json_str_array(mut out, ex.violations.view_of())

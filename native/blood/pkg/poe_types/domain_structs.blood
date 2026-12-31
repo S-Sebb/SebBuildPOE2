@@ -521,6 +521,7 @@ pub struct SimResult {
     pub spirit_reserved_ws1: f64 = 0.0,
     pub spirit_total_ws2: f64 = 0.0,
     pub spirit_reserved_ws2: f64 = 0.0,
+    pub has_ws_spirit: bool = false,
     pub total_cost_div: f64,
     pub fun_score: f64,
     pub fun_criteria_met: i32,

@@ -681,5 +681,50 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         // +75% gear fire res must resolve to ~30% (strictly < 40%, never phantom 75%).
         assert sim_res.def_ws1.net_fire_res_pct < 40.0
         assert sim_res.def_ws1.net_fire_res_pct > 20.0
+
+        // 6. Armour Break: increased (additive, e.g. node 49380 +25%) vs Armour Demolisher
+        // (multiplicative 50% more -> 1.25 * 1.50 = 1.875) flows end-to-end into timeline combat.
+        let ws_ab = ws_base.clone()
+        ws_ab.stats.set(sebbuild.poe_types.STAT_ARMOUR_BREAK_INC, 25.0)
+        ws_ab.stats.set(sebbuild.poe_types.STAT_ARMOUR_BREAK_FLAT, 400.0)
+        let eq_ab_none = sebbuild.poe_types.EquippedSkill {
+            name: eq_b.name.clone(),
+            gem_lv: eq_b.gem_lv,
+            quality: 0i32,
+            supports: [],
+            enabled: true,
+            weapon_sets_mask: 1u8,
+            role: "primary_boss",
+        }
+        let eq_ab_demo = sebbuild.poe_types.EquippedSkill {
+            name: eq_b.name.clone(),
+            gem_lv: eq_b.gem_lv,
+            quality: 0i32,
+            supports: ["Armour Demolisher I"],
+            enabled: true,
+            weapon_sets_mask: 1u8,
+            role: "primary_boss",
+        }
+        let (sp_ab0, sups_ab0, meta_ab0) = resolve_skill_and_supports(world, eq_ab_none, true)
+        let (sp_ab1, sups_ab1, meta_ab1) = resolve_skill_and_supports(world, eq_ab_demo, true)
+        assert std.f64.abs(meta_ab1.more_armour_break - 1.50) < 1e-6
+        let tpl_ab0 = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws_ab, sp_ab0, eq_ab_none, sups_ab0.view_of(), boss_enemy,
+            build_template_opts(world, hyd, sp_ab0, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_ab, meta_ab0),
+        )
+        let tpl_ab1 = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws_ab, sp_ab1, eq_ab_demo, sups_ab1.view_of(), boss_enemy,
+            build_template_opts(world, hyd, sp_ab1, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_ab, meta_ab1),
+        )
+        // Multiplicative 1.25 * 1.50 = 1.875 (NOT additive 1.75).
+        assert std.f64.abs(tpl_ab0.base_more_armour_break - 1.25) < 1e-6
+        assert std.f64.abs(tpl_ab1.base_more_armour_break - 1.875) < 1e-6
+        let ab_enemy = boss_enemy.clone()
+        ab_enemy.armour = 5000.0
+        let rf_ab = TimelineRunFlags {}
+        let (rep_ab0, _) = run_template_timeline(.Boss, 10.0, 10000.0, 50000.0, 1000000.0, ws_ab, ab_enemy, tpl_ab0, eq_ab_none, meta_ab0, rf_ab)
+        let (rep_ab1, _) = run_template_timeline(.Boss, 10.0, 10000.0, 50000.0, 1000000.0, ws_ab, ab_enemy, tpl_ab1, eq_ab_demo, meta_ab1, rf_ab)
+        // Faster Armour Break with Armour Demolisher increases boss DPS when enemy has armour.
+        assert rep_ab1.dps > rep_ab0.dps
     }
 }

@@ -188,6 +188,48 @@ pub fn validate_fast_output_paths(
                     .Ok(()) => {},
                     .Err(msg) => return .Err(msg),
                 }
+                let stages_dir = std.path.join_in(flavor, target_out_dir, "stages")
+                match check_path_outside_builds(guard, "--out-dir/stages", stages_dir) {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
+                let pob2_dir = std.path.join_in(flavor, target_out_dir, "pob2")
+                match check_path_outside_builds(guard, "--out-dir/pob2", pob2_dir) {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
+                let manifest_path = std.path.join_in(flavor, target_out_dir, "manifest.json")
+                match check_path_outside_builds(guard, "--out-dir/manifest.json", manifest_path) {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
+                let pob_xml_path = std.path.join_in(flavor, pob2_dir, "${spec.build_id}_1.0.xml")
+                match check_path_outside_builds(guard, "--out-dir/pob2/xml", pob_xml_path) {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
+                let pob_txt_path = std.path.join_in(flavor, pob2_dir, "${spec.build_id}_1.0.pob2.txt")
+                match check_path_outside_builds(guard, "--out-dir/pob2/txt", pob_txt_path) {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
+                let pob_links_path = std.path.join_in(flavor, pob2_dir, "pob_links.json")
+                match check_path_outside_builds(guard, "--out-dir/pob2/pob_links.json", pob_links_path) {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
+                let stage_entries = try {
+                    std.sys.Fs.list(stages_dir)?
+                } catch {
+                    std.sys.IoError { .. } => Vec.new<std.sys.DirEntry>(),
+                }
+                for se in stage_entries {
+                    let se_path = std.path.join_in(flavor, stages_dir, se.name)
+                    match check_path_outside_builds(guard, "--out-dir/stages/${se.name}", se_path) {
+                        .Ok(()) => {},
+                        .Err(msg) => return .Err(msg),
+                    }
+                }
                 let target_res_path = resolve_target_results_path(spec, target_out_dir, uargs.results_json, multi)
                 match check_path_outside_builds(guard, "--results-json", target_res_path) {
                     .Ok(()) => {},
@@ -579,6 +621,20 @@ pub fn run_unified_export_only_ex(
     let stdout_buf = std.bytes.Bytes.with_capacity(2048u64)
     let stderr_buf = std.bytes.Bytes.with_capacity(1024u64)
     let all_ok = true
+
+    if uargs.fast {
+        match validate_fast_output_paths(repo_root, targets.view_of(), uargs) {
+            .Ok(()) => {},
+            .Err(msg) => {
+                stderr_buf.push_str("Error: ${msg}\n")
+                return CmdOutput {
+                    exit_code: 2u8,
+                    stdout: "",
+                    stderr: stderr_buf.to_str() ?? "",
+                }
+            },
+        }
+    }
 
     let stage_nums = match resolve_stage_numbers(uargs.target, uargs.stage_tokens.view_of()) {
         .Ok(nums) => nums,
@@ -1053,6 +1109,25 @@ pub fn run_unified_optimize_ex(
     if uargs.audit_only {
         return run_unified_audit_only_ex(repo_root, uargs, stream_progress)
     }
+
+    let targets = resolve_targets(uargs.target)
+    let multi = targets.len() > 1u64
+
+    if uargs.fast {
+        match validate_fast_output_paths(repo_root, targets.view_of(), uargs) {
+            .Ok(()) => {},
+            .Err(msg) => {
+                let err_buf = std.bytes.Bytes.with_capacity(256u64)
+                err_buf.push_str("Error: ${msg}\n")
+                return CmdOutput {
+                    exit_code: 2u8,
+                    stdout: "",
+                    stderr: err_buf.to_str() ?? "",
+                }
+            },
+        }
+    }
+
     if uargs.export_only {
         return run_unified_export_only_ex(repo_root, uargs, stream_progress)
     }
@@ -1076,22 +1151,6 @@ pub fn run_unified_optimize_ex(
     let threads: u64 = match uargs.workers {
         .Some(w) => if w > 0i32 { w.to_u64() } else { 1u64 },
         .None => if uargs.fast { 1u64 } else { 4u64 },
-    }
-    let targets = resolve_targets(uargs.target)
-    let multi = targets.len() > 1u64
-
-    if uargs.fast {
-        match validate_fast_output_paths(repo_root, targets.view_of(), uargs) {
-            .Ok(()) => {},
-            .Err(msg) => {
-                stderr_buf.push_str("Error: ${msg}\n")
-                return CmdOutput {
-                    exit_code: 2u8,
-                    stdout: "",
-                    stderr: stderr_buf.to_str() ?? "",
-                }
-            },
-        }
     }
 
     if show_prog {

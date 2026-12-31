@@ -11,9 +11,13 @@ pub fn can_fit_spirit_candidate(
     if !cand.legal || cand.reservation_spirit <= 0.0 || cand.objective_gain <= 0.005 {
         return (false, 0u8)
     }
+    let mask = cand.allowed_ws_mask
+    if mask == 0u8 {
+        return (false, 0u8)
+    }
     let cost = cand.reservation_spirit
     let min_rem = if rem_ws1 < rem_ws2 { rem_ws1 } else { rem_ws2 }
-    if cost <= min_rem + 1e-6 {
+    if (mask & 3u8) == 3u8 && cost <= min_rem + 1e-6 {
         // Fits in BOTH Weapon Sets I & II.
         return (true, 3u8)
     }
@@ -22,10 +26,10 @@ pub fn can_fit_spirit_candidate(
     if cand.must_be_both_weapon_sets {
         return (false, 0u8)
     }
-    if cost <= rem_ws1 + 1e-6 {
+    if (mask & 1u8) != 0u8 && cost <= rem_ws1 + 1e-6 {
         return (true, 1u8)
     }
-    if cost <= rem_ws2 + 1e-6 && !cand.is_herald {
+    if (mask & 2u8) != 0u8 && cost <= rem_ws2 + 1e-6 && !cand.is_herald {
         return (true, 2u8)
     }
     (false, 0u8)

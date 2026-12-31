@@ -3755,18 +3755,106 @@ fn spirit_weapon_class_bit(cls_name: str) -> u32 {
     }
 }
 
+priv fn clone_state_with_extra_skill(
+    st: sebbuild.poe_types.BuildState,
+    extra: sebbuild.poe_types.EquippedSkill,
+) -> sebbuild.poe_types.BuildState {
+    let skills = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(st.skills.len() + 1u64)
+    for sk in st.skills {
+        skills.push(sk.clone())
+    }
+    skills.push(extra.clone())
+    sebbuild.poe_types.BuildState {
+        build_id: st.build_id.clone(),
+        stage_num: st.stage_num,
+        stage_name: st.stage_name.clone(),
+        char_lv: st.char_lv,
+        class_name: st.class_name.clone(),
+        ascendancy: st.ascendancy.clone(),
+        shared_nodes: st.shared_nodes.clone(),
+        ws1_nodes: st.ws1_nodes.clone(),
+        ws2_nodes: st.ws2_nodes.clone(),
+        ws3_nodes: st.ws3_nodes.clone(),
+        asc_nodes: st.asc_nodes.clone(),
+        disconnected_nodes: st.disconnected_nodes.clone(),
+        travel_attrs: st.travel_attrs.clone(),
+        items: st.items.clone(),
+        skills: skills,
+        jewels: st.jewels.clone(),
+        campaign_choices: st.campaign_choices,
+        primary_boss_skill: st.primary_boss_skill.clone(),
+        primary_clear_skill: st.primary_clear_skill.clone(),
+        lucid_dreaming_color: st.lucid_dreaming_color.clone(),
+        threads_of_chaos_ele: st.threads_of_chaos_ele.clone(),
+        assume_surrounded: st.assume_surrounded,
+    }
+}
+
+priv fn best_legal_gem_level_for_stage(
+    sp: sebbuild.poe_types.SkillSpec,
+    char_lv: i32,
+    gem_lv_cap: i32,
+) -> i32 {
+    let cap = if gem_lv_cap > 0i32 { gem_lv_cap } else { 20i32 }
+    let best_lv = 1i32
+    for row in sp.levels {
+        if row.req_lv <= char_lv && row.gem_lv <= cap && row.gem_lv > best_lv {
+            best_lv = row.gem_lv
+        }
+    }
+    best_lv
+}
+
+priv fn try_load_sim_world_once(
+    repo_root: str,
+    mut world_opt: Option<sebbuild.poe_sim.WorldContext>,
+    mut tried: bool,
+) needs { std.sys.Fs } {
+    if tried || repo_root.is_empty() { return }
+    tried = true
+    world_opt = try {
+        .Some(sebbuild.poe_sim.load_world_context(repo_root)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+        std.Malformed { .. } => .None,
+        std.json.Bad { .. } => .None,
+        sebbuild.poe_items.ItemError { .. } => .None,
+    }
+}
+
 fn build_spirit_candidates(
     st: sebbuild.poe_types.BuildState,
     spec: sebbuild.poe_types.BuildSpec,
+    sp_opt: Option<sebbuild.poe_types.StageSpec>,
     res: AuditResources,
     rem1: f64,
     rem2: f64,
-) -> Vec<sebbuild.poe_audit_core.SpiritCandidate> {
+    mut sim_world_opt: Option<sebbuild.poe_sim.WorldContext>,
+    mut sim_world_tried: bool,
+) -> Vec<sebbuild.poe_audit_core.SpiritCandidate> needs { std.sys.Fs } {
     let out = Vec.new<sebbuild.poe_audit_core.SpiritCandidate>()
     if !res.has_gems { return out }
+    let .Some(stage_spec) = sp_opt else { return out }
     let max_rem: f64 = if rem1 > rem2 { rem1 } else { rem2 }
     if max_rem < 30.0 - 1e-6 { return out }
     let min_rem: f64 = if rem1 < rem2 { rem1 } else { rem2 }
+
+    // Respect the 9-skill (+ Unset Ring) slot cap before evaluating Spirit fillers.
+    let unset_rings = 0i32
+    for it in st.items {
+        if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
+            unset_rings = unset_rings + 1i32
+        }
+    }
+    let enabled_skills = 0i32
+    for sk in st.skills {
+        if sk.enabled && !sk.granted_by_item && !sk.granted_by_asc {
+            enabled_skills = enabled_skills + 1i32
+        }
+    }
+    if enabled_skills >= sebbuild.poe_audit_core.MAX_SKILL_SLOTS + unset_rings {
+        return out
+    }
 
     // Collect weapon class bitmasks & dual-wield status per WS.
     let ws1_mask: u32 = 0u32
@@ -3825,7 +3913,10 @@ fn build_spirit_candidates(
         eq_mask_by_norm.insert(nk, prev | m)
     }
 
-    for sp in res.gem_db.skills {
+    // First pass: collect structurally eligible Spirit skills & their exact allowed WS masks.
+    let prelim = Vec.new<(u64, u8)>()
+    for si in 0u64..res.gem_db.skills.len() {
+        let sp = res.gem_db.skills[si]
         if !(sp.is_spirit || sp.is_herald || sp.is_banner) { continue }
         if sp.base_spirit <= 0.0 || sp.base_spirit > max_rem + 1e-6 { continue }
 
@@ -3858,15 +3949,57 @@ fn build_spirit_candidates(
         let fits_ws2 = !sp.must_be_both_weapon_sets && !sp.is_herald && ws2_w_ok && !eq_ws2
             && sp.base_spirit <= rem2 + 1e-6
             && !(eq_ws1 && sp.base_spirit <= min_rem + 1e-6)
-        if !fits_both && !fits_ws1 && !fits_ws2 { continue }
+        let eligible_mask: u8 = if fits_both {
+            3u8
+        } else if fits_ws1 {
+            1u8
+        } else if fits_ws2 {
+            2u8
+        } else {
+            0u8
+        }
+        if eligible_mask == 0u8 { continue }
+        prelim.push((si, eligible_mask))
+    }
+    if prelim.is_empty() { return out }
 
+    // Lazily load SimWorld once and measure each candidate's real objective gain and legality.
+    try_load_sim_world_once(res.repo_root, mut sim_world_opt, mut sim_world_tried)
+    let .Some(world) = sim_world_opt else { return out }
+    let base_res = sebbuild.poe_sim.evaluate_build_state(world, spec, stage_spec, st)
+
+    for (si, eligible_mask) in prelim {
+        let sp = res.gem_db.skills[si]
+        let role_str = if sp.is_banner {
+            "banner"
+        } else if sp.is_herald {
+            "herald"
+        } else {
+            "spirit"
+        }
+        let cand_sk = sebbuild.poe_types.EquippedSkill {
+            name: sp.name.clone(),
+            gem_lv: best_legal_gem_level_for_stage(sp, st.char_lv, if stage_spec.allow_corrupt_gem_21 { 21i32 } else { 20i32 }),
+            quality: 0i32,
+            supports: Vec.new<str>(),
+            enabled: true,
+            weapon_sets_mask: eligible_mask,
+            role: role_str,
+            granted_by_item: false,
+            granted_by_asc: false,
+        }
+        let cand_st = clone_state_with_extra_skill(st, cand_sk)
+        let cand_res = sebbuild.poe_sim.evaluate_build_state(world, spec, stage_spec, cand_st)
+        let gain: f64 = cand_res.objective - base_res.objective
+        let cand_legal: bool = cand_res.legal || (!base_res.legal && cand_res.legality_errors.len() <= base_res.legality_errors.len())
         out.push(sebbuild.poe_audit_core.SpiritCandidate {
             name: sp.name.clone(),
             reservation_spirit: sp.base_spirit,
             must_be_both_weapon_sets: sp.must_be_both_weapon_sets,
             is_herald: sp.is_herald,
-            objective_gain: 0.01,
-            legal: true,
+            objective_gain: gain,
+            legal: cand_legal,
+            allowed_ws_mask: eligible_mask,
         })
     }
     out
@@ -3880,8 +4013,10 @@ fn build_stage_contexts(
     ws_metrics_list: [StageWsAuditMetrics],
     ov_kind: Map<i32, bool>,
     ov_target: Map<i32, i32>,
-) -> Vec<sebbuild.poe_audit_core.StageAuditContext> {
+) -> Vec<sebbuild.poe_audit_core.StageAuditContext> needs { std.sys.Fs } {
     let ctxs = Vec.with_capacity<sebbuild.poe_audit_core.StageAuditContext>(results.stages.len())
+    let sim_world_opt: Option<sebbuild.poe_sim.WorldContext> = .None
+    let sim_world_tried: bool = false
 
     // Reuse prebuilt pure-topology CSR (no stat parsing) with this class's root index.
     let class_root_raw = sebbuild.poe_tree_data.class_start_node_id(spec.class_name)
@@ -3954,8 +4089,8 @@ fn build_stage_contexts(
         let clear_life_ok = true
         let self_drain_ok = true
         let sp_rem_agg: f64 = if sr.sim.spirit_total > sr.sim.spirit_reserved { sr.sim.spirit_total - sr.sim.spirit_reserved } else { 0.0 }
-        let has_sim_sp1 = sr.sim.spirit_total_ws1 > 0.0 || sr.sim.spirit_reserved_ws1 > 0.0
-        let has_sim_sp2 = sr.sim.spirit_total_ws2 > 0.0 || sr.sim.spirit_reserved_ws2 > 0.0
+        let has_sim_sp1 = sr.sim.has_ws_spirit || sr.sim.spirit_total_ws1 > 0.0 || sr.sim.spirit_reserved_ws1 > 0.0
+        let has_sim_sp2 = sr.sim.has_ws_spirit || sr.sim.spirit_total_ws2 > 0.0 || sr.sim.spirit_reserved_ws2 > 0.0
         let sp_rem1: f64 = if has_sim_sp1 {
             if sr.sim.spirit_total_ws1 > sr.sim.spirit_reserved_ws1 { sr.sim.spirit_total_ws1 - sr.sim.spirit_reserved_ws1 } else { 0.0 }
         } else {
@@ -4144,7 +4279,9 @@ fn build_stage_contexts(
         let exp_floor = stage_exp_clear_dps_floor(sp_opt)
 
         let sup_meta = build_support_audit_meta(st, res)
-        let spirit_cands = build_spirit_candidates(st, spec, res, sp_rem1, sp_rem2)
+        let spirit_cands = build_spirit_candidates(
+            st, spec, sp_opt, res, sp_rem1, sp_rem2, mut sim_world_opt, mut sim_world_tried,
+        )
 
         ctxs.push(sebbuild.poe_audit_core.StageAuditContext {
             stage_spec: sp_opt,

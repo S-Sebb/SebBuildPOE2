@@ -54,6 +54,7 @@ pub struct SpiritCandidate {
     pub is_herald: bool = false,
     pub objective_gain: f64 = 0.0,
     pub legal: bool = true,
+    pub allowed_ws_mask: u8 = 3u8,
 }
 
 // Optional per-stage context supplied alongside UnifiedStageResult.

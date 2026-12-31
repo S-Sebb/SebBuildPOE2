@@ -911,3 +911,46 @@ test "pillar 1 campaign choice drift flags mutations after Act 3 and Act 4 lock"
     assert has_drift_for_field(f_a4.view_of(), "tattoo_ngamahu")
     assert has_drift_for_field(f_a4.view_of(), "karui_lesson")
 }
+
+test "pillar 2 can_fit_spirit_candidate enforces allowed_ws_mask" {
+    let ws2_only = SpiritCandidate {
+        name: "War Banner",
+        reservation_spirit: 30.0,
+        must_be_both_weapon_sets: false,
+        is_herald: false,
+        objective_gain: 0.05,
+        legal: true,
+        allowed_ws_mask: 2u8,
+    }
+    let (ok2, mask2) = can_fit_spirit_candidate(ws2_only, 60.0, 60.0)
+    assert ok2
+    assert mask2 == 2u8
+
+    let (ok2_low, _) = can_fit_spirit_candidate(ws2_only, 60.0, 10.0)
+    assert !ok2_low
+
+    let ws1_only = SpiritCandidate {
+        name: "Herald of Ash",
+        reservation_spirit: 30.0,
+        must_be_both_weapon_sets: false,
+        is_herald: true,
+        objective_gain: 0.05,
+        legal: true,
+        allowed_ws_mask: 1u8,
+    }
+    let (ok1, mask1) = can_fit_spirit_candidate(ws1_only, 60.0, 60.0)
+    assert ok1
+    assert mask1 == 1u8
+
+    let non_improving = SpiritCandidate {
+        name: "Zero Gain Aura",
+        reservation_spirit: 30.0,
+        must_be_both_weapon_sets: false,
+        is_herald: false,
+        objective_gain: 0.0,
+        legal: true,
+        allowed_ws_mask: 3u8,
+    }
+    let (ok0, _) = can_fit_spirit_candidate(non_improving, 60.0, 60.0)
+    assert !ok0
+}

@@ -995,7 +995,9 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     push_stat(mut deltas, sebbuild.poe_types.STAT_PEN_ELE, mech.pen_ele_res * 100.0)
     push_stat(mut deltas, sebbuild.poe_types.STAT_EXTRA_CHAOS, mech.gain_extra_chaos * 100.0)
     push_stat(mut deltas, sebbuild.poe_types.STAT_PROJ_SPEED_INC, mech.inc_proj_speed * 100.0)
-    push_stat(mut deltas, sebbuild.poe_types.STAT_ARMOUR_BREAK_INC, (mech.more_armour_break - 1.0) * 100.0)
+    // NOTE: `mech.more_armour_break` is multiplicative "more" (e.g. Armour Demolisher 50% more),
+    // NOT additive "increased" (`STAT_ARMOUR_BREAK_INC`), so keep it on `SupportMechanics.more_armour_break`
+    // rather than flattening it into `STAT_ARMOUR_BREAK_INC`.
     push_stat(mut deltas, sebbuild.poe_types.STAT_SHOCK_MAG_INC, mech.inc_shock_mag * 100.0)
     push_stat(mut deltas, sebbuild.poe_types.STAT_REMNANT_PICKUP_RANGE_INC, mech.remnant_pickup_inc * 100.0)
     push_stat(mut deltas, sebbuild.poe_types.STAT_REMNANT_EFFECT_INC, mech.remnant_effect_inc * 100.0)

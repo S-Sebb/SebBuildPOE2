@@ -1042,3 +1042,57 @@ test "w11-04 serialize_results_json_with_spec and fail-closed pob_ehp_verified" 
         .None => assert false,
     }
 }
+
+test "round-3 per-WS spirit preserves legitimate zero WS2 capacity and min/max aggregate semantics" {
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 3000.0, clear_dps: 2200.0, exp_clear_dps: 1800.0, objective: 11.0,
+        effective_pool: 10000.0, sim_ehp_ws1: 10000.0, sim_ehp_ws2: 10000.0, sim_ehp_min: 10000.0,
+        move_speed_pct: 25.0, item_rarity_pct: 0.0,
+        spirit_total: 0.0, spirit_reserved: 60.0,
+        spirit_total_ws1: 100.0, spirit_reserved_ws1: 60.0,
+        spirit_total_ws2: 0.0, spirit_reserved_ws2: 0.0,
+        has_ws_spirit: true,
+        total_cost_div: 5.0, fun_score: 80.0, fun_criteria_met: 3i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 7i32, stage_name: "Early", tier: .Early,
+        state: st, sim: sim, elapsed_s: 0.5, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 10000.0, pob_ehp_ws2: 10000.0,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "ws2_zero_spirit", display_name: "WS2 Zero Spirit", class_name: "Duelist",
+        tree_root: 50986i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    let js = serialize_unified_results(res)
+    assert js.contains("\"spirit_ws1_cap\":100")
+    assert js.contains("\"spirit_ws1_used\":60")
+    assert js.contains("\"spirit_ws2_cap\":0")
+    assert js.contains("\"spirit_ws2_used\":0")
+
+    let rt = load_results_raw(js)?
+    let rs = rt.results.stages[0u64].sim
+    assert rs.has_ws_spirit
+    assert std.f64.abs(rs.spirit_total_ws1 - 100.0) < 1e-6
+    assert std.f64.abs(rs.spirit_reserved_ws1 - 60.0) < 1e-6
+    assert std.f64.abs(rs.spirit_total_ws2 - 0.0) < 1e-6
+    assert std.f64.abs(rs.spirit_reserved_ws2 - 0.0) < 1e-6
+    // Aggregate spirit_total = min(ws1_cap, ws2_cap) = 0.0, spirit_reserved = max(ws1_used, ws2_used) = 60.0.
+    assert std.f64.abs(rs.spirit_total - 0.0) < 1e-6
+    assert std.f64.abs(rs.spirit_reserved - 60.0) < 1e-6
+
+    let js2 = serialize_results_json(rt)
+    assert js2.contains("\"spirit_ws1_cap\":100")
+    assert js2.contains("\"spirit_ws1_used\":60")
+    assert js2.contains("\"spirit_ws2_cap\":0")
+    assert js2.contains("\"spirit_ws2_used\":0")
+}
