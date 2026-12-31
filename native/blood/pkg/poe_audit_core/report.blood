@@ -95,7 +95,7 @@ pub fn audit_unified_results(
         }
     }
     if !xml_stages.is_empty() {
-        audit_pillar_4_xml(results.stages.view_of(), xml_stages, mut findings)
+        audit_pillar_4_xml_with_contexts(results.stages.view_of(), stage_contexts, xml_stages, mut findings)
     }
 
     build_audit_report(findings)

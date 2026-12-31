@@ -119,6 +119,9 @@ pub struct StageAuditContext {
     pub unverified_item_skills: Vec<str> = [],
     pub prev_stage: Option<sebbuild.poe_types.UnifiedStageResult> = .None,
     pub earlier_stages: Vec<sebbuild.poe_types.UnifiedStageResult> = [],
+    pub expected_class_id: i32 = -1i32,
+    pub expected_ascend_class_id: i32 = -1i32,
+    pub expected_ascendancy_internal_id: str = "",
 }
 
 // Pillar 4 exported `.build` JSON document snapshot for cross-checking against BuildState.
@@ -133,6 +136,11 @@ pub struct Pillar4BuildDoc {
     pub tooltip_blobs: Vec<str>,
     pub known_unequipped_skills: Vec<str>,
     pub allow_empty_pob_link: bool = false,
+    pub has_ws_passive_split: bool = false,
+    pub shared_passive_ids: Vec<i32> = [],
+    pub ws1_passive_ids: Vec<i32> = [],
+    pub ws2_passive_ids: Vec<i32> = [],
+    pub ws3_passive_ids: Vec<i32> = [],
 }
 
 // Pillar 4 PoB2 XML snapshot for cross-checking against BuildState.
@@ -155,6 +163,10 @@ pub struct Pillar4XmlStage {
     pub int_override_nodes: Vec<i32> = [],
     pub mastery_node_effects: Vec<(i32, i32)> = [],
     pub variant_override_effects: Vec<(i32, i32)> = [],
+    pub has_class_identity: bool = false,
+    pub class_id: i32 = -1i32,
+    pub ascend_class_id: i32 = -1i32,
+    pub ascendancy_internal_id: str = "",
 }
 
 // Additive Pillar 4 parity structs (keep existing structs 100% backward-compatible).

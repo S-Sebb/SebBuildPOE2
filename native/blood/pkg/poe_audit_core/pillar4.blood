@@ -342,6 +342,9 @@ pub fn audit_pillar_4_doc(
             ".build passives contains $extra_p extra unallocated passive(s)",
         )
     }
+    if doc.has_ws_passive_split {
+        check_build_doc_ws_passive_split(st, sname, doc, mut findings)
+    }
 
     // 4.6 zh_TW localization leak check — FIX W23 Bug #5: driven by explicit `locale` param!
     if locale == .ZhTw {
@@ -594,6 +597,224 @@ fn check_xml_choice_overrides(
     }
 }
 
+priv fn format_doc_ws_buckets(in_shared: bool, in_ws1: bool, in_ws2: bool, in_ws3: bool) -> str {
+    let parts = Vec.new<str>()
+    if in_shared { parts.push("shared") }
+    if in_ws1 { parts.push("ws1") }
+    if in_ws2 { parts.push("ws2") }
+    if in_ws3 { parts.push("ws3") }
+    if parts.is_empty() {
+        "missing"
+    } else {
+        std.text.join(parts, "+")
+    }
+}
+
+fn check_build_doc_ws_passive_split(
+    st: sebbuild.poe_types.BuildState,
+    sname: str,
+    doc: Pillar4BuildDoc,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let shared_set = Set.new<i32>()
+    let ws1_set = Set.new<i32>()
+    let ws2_set = Set.new<i32>()
+    let ws3_set = Set.new<i32>()
+    let assigned = Set.new<i32>()
+    // Precedence matches exporter.blood:4459-4475:
+    // shared_nodes -> asc_nodes -> disconnected_nodes -> ws1_nodes -> ws2_nodes -> ws3_nodes.
+    for n in st.shared_nodes {
+        if assigned.insert(n) { shared_set.insert(n) }
+    }
+    for n in st.asc_nodes {
+        if assigned.insert(n) { shared_set.insert(n) }
+    }
+    for n in st.disconnected_nodes {
+        if assigned.insert(n) { shared_set.insert(n) }
+    }
+    for n in st.ws1_nodes {
+        if assigned.insert(n) { ws1_set.insert(n) }
+    }
+    for n in st.ws2_nodes {
+        if assigned.insert(n) { ws2_set.insert(n) }
+    }
+    for n in st.ws3_nodes {
+        if assigned.insert(n) { ws3_set.insert(n) }
+    }
+
+    let doc_shared = Set.new<i32>()
+    let doc_ws1 = Set.new<i32>()
+    let doc_ws2 = Set.new<i32>()
+    let doc_ws3 = Set.new<i32>()
+    let doc_all = Vec.new<i32>()
+    let seen_doc = Set.new<i32>()
+    for n in doc.shared_passive_ids {
+        doc_shared.insert(n)
+        if seen_doc.insert(n) { doc_all.push(n) }
+    }
+    for n in doc.ws1_passive_ids {
+        doc_ws1.insert(n)
+        if seen_doc.insert(n) { doc_all.push(n) }
+    }
+    for n in doc.ws2_passive_ids {
+        doc_ws2.insert(n)
+        if seen_doc.insert(n) { doc_all.push(n) }
+    }
+    for n in doc.ws3_passive_ids {
+        doc_ws3.insert(n)
+        if seen_doc.insert(n) { doc_all.push(n) }
+    }
+
+    let reported = Set.new<i32>()
+    for nid in doc_all {
+        let in_s = doc_shared.contains(nid)
+        let in_1 = doc_ws1.contains(nid)
+        let in_2 = doc_ws2.contains(nid)
+        let in_3 = doc_ws3.contains(nid)
+        let exp_s = shared_set.contains(nid)
+        let exp_1 = ws1_set.contains(nid)
+        let exp_2 = ws2_set.contains(nid)
+        let exp_3 = ws3_set.contains(nid)
+        if in_s != exp_s || in_1 != exp_1 || in_2 != exp_2 || in_3 != exp_3 {
+            reported.insert(nid)
+            let exp_label = if exp_s {
+                "shared"
+            } else if exp_1 {
+                "ws1"
+            } else if exp_2 {
+                "ws2"
+            } else if exp_3 {
+                "ws3"
+            } else {
+                "unallocated"
+            }
+            let got_label = format_doc_ws_buckets(in_s, in_1, in_2, in_3)
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_WS_PASSIVE_MISMATCH",
+                ".build passive node $nid weapon_set mismatch: expected $exp_label, got $got_label",
+            )
+        }
+    }
+
+    for nid in st.shared_nodes {
+        if !seen_doc.contains(nid) && reported.insert(nid) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_WS_PASSIVE_MISMATCH",
+                ".build passive node $nid weapon_set mismatch: expected shared, got missing",
+            )
+        }
+    }
+    for nid in st.ws1_nodes {
+        if !seen_doc.contains(nid) && reported.insert(nid) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_WS_PASSIVE_MISMATCH",
+                ".build passive node $nid weapon_set mismatch: expected ws1, got missing",
+            )
+        }
+    }
+    for nid in st.ws2_nodes {
+        if !seen_doc.contains(nid) && reported.insert(nid) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_WS_PASSIVE_MISMATCH",
+                ".build passive node $nid weapon_set mismatch: expected ws2, got missing",
+            )
+        }
+    }
+    if !doc.ws3_passive_ids.is_empty() {
+        for nid in st.ws3_nodes {
+            if !seen_doc.contains(nid) && reported.insert(nid) {
+                push_finding(
+                    mut findings,
+                    4i32,
+                    .Critical,
+                    sname,
+                    "BUILD_WS_PASSIVE_MISMATCH",
+                    ".build passive node $nid weapon_set mismatch: expected ws3, got missing",
+                )
+            }
+        }
+    }
+}
+
+pub fn check_xml_class_identity(
+    sname: str,
+    xs: Pillar4XmlStage,
+    expected_class_id: i32,
+    expected_ascend_class_id: i32,
+    expected_ascendancy_internal_id: str,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    if !xs.xml_valid || !xs.has_class_identity { return }
+    if expected_class_id >= 0i32 && xs.class_id != expected_class_id {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_CLASS_IDENTITY_MISMATCH",
+            "PoB2 XML classId ${xs.class_id} != expected $expected_class_id",
+        )
+    }
+    if expected_ascend_class_id >= 0i32 && xs.ascend_class_id != expected_ascend_class_id {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_CLASS_IDENTITY_MISMATCH",
+            "PoB2 XML ascendClassId ${xs.ascend_class_id} != expected $expected_ascend_class_id",
+        )
+    }
+    if !expected_ascendancy_internal_id.is_empty() && xs.ascendancy_internal_id != expected_ascendancy_internal_id {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_CLASS_IDENTITY_MISMATCH",
+            "PoB2 XML ascendancyInternalId '${xs.ascendancy_internal_id}' != expected '$expected_ascendancy_internal_id'",
+        )
+    }
+}
+
+pub fn audit_pillar_4_xml_with_contexts(
+    stages: [sebbuild.poe_types.UnifiedStageResult],
+    stage_contexts: [StageAuditContext],
+    xml_stages: [Pillar4XmlStage],
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    audit_pillar_4_xml(stages, xml_stages, mut findings)
+    let lim = if stages.len() < xml_stages.len() { stages.len() } else { xml_stages.len() }
+    for i in 0u64..lim {
+        if i >= stage_contexts.len() { break }
+        let ctx = stage_contexts[i]
+        check_xml_class_identity(
+            stages[i].stage_name,
+            xml_stages[i],
+            ctx.expected_class_id,
+            ctx.expected_ascend_class_id,
+            ctx.expected_ascendancy_internal_id,
+            mut findings,
+        )
+    }
+}
+
 pub fn audit_pillar_4_xml(
     stages: [sebbuild.poe_types.UnifiedStageResult],
     xml_stages: [Pillar4XmlStage],
@@ -704,18 +925,27 @@ pub fn audit_pillar_4_xml(
             exp_skills.push(sk.clone())
         }
         let xml_skill_entries = Vec.with_capacity<XmlSkillEntry>(xs.skill_names.len())
+        let xml_has_mask = Vec.with_capacity<bool>(xs.skill_names.len())
         for j in 0u64..xs.skill_names.len() {
-            let ws_m = if j < xs.skill_ws_masks.len() { xs.skill_ws_masks[j] } else { 0u8 }
+            let has_m = j < xs.skill_ws_masks.len()
+            let ws_m = if has_m { xs.skill_ws_masks[j] } else { 0u8 }
             let sups_j: Vec<str> = if has_xml_supports { xs.skill_supports[j].clone() } else { [] }
             xml_skill_entries.push(XmlSkillEntry {
                 name: xs.skill_names[j].clone(),
                 supports: sups_j,
                 ws_mask: ws_m,
             })
+            xml_has_mask.push(has_m)
         }
-        let (matched_indices, _used_xml) = match_xml_skill_indices(
+        let (eff_xml_skills, eff_has_mask) = coalesce_disjoint_xml_skills(
             exp_skills.view_of(),
             xml_skill_entries.view_of(),
+            xml_has_mask.view_of(),
+            has_xml_supports,
+        )
+        let (matched_indices, _used_xml) = match_xml_skill_indices(
+            exp_skills.view_of(),
+            eff_xml_skills.view_of(),
             has_xml_supports,
         )
         for ei in 0u64..exp_skills.len() {
@@ -733,8 +963,8 @@ pub fn audit_pillar_4_xml(
                 )
             } else {
                 let matched_u = found_idx.to_u64()
-                if has_xml_supports && !supports_multiset_eq(sk.supports.view_of(), xs.skill_supports[matched_u].view_of()) {
-                    let (miss_s, extra_s) = support_multiset_diff(sk.supports.view_of(), xs.skill_supports[matched_u].view_of())
+                if has_xml_supports && !supports_multiset_eq(sk.supports.view_of(), eff_xml_skills[matched_u].supports.view_of()) {
+                    let (miss_s, extra_s) = support_multiset_diff(sk.supports.view_of(), eff_xml_skills[matched_u].supports.view_of())
                     if !miss_s.is_empty() || !extra_s.is_empty() {
                         let mj = std.text.join(miss_s, ", ")
                         let ej = std.text.join(extra_s, ", ")
@@ -748,8 +978,8 @@ pub fn audit_pillar_4_xml(
                         )
                     }
                 }
-                if matched_u < xs.skill_ws_masks.len() {
-                    let got_mask = xs.skill_ws_masks[matched_u] & 3u8
+                if eff_has_mask[matched_u] {
+                    let got_mask = eff_xml_skills[matched_u].ws_mask & 3u8
                     if got_mask != exp_mask {
                         push_finding(
                             mut findings,
@@ -969,6 +1199,105 @@ fn match_xml_skill_indices(
     (matched, used)
 }
 
+fn coalesce_disjoint_xml_skills(
+    exp_skills: [sebbuild.poe_types.EquippedSkill],
+    xml_skills: [XmlSkillEntry],
+    has_masks: [bool],
+    check_supports: bool,
+) -> (Vec<XmlSkillEntry>, Vec<bool>) {
+    let n_exp = exp_skills.len()
+    let n_xml = xml_skills.len()
+    let exp_done = Vec.filled<bool>(n_exp, false)
+    let xml_used = Vec.filled<bool>(n_xml, false)
+
+    // Step 1: Reserve exact 1-to-1 matches so coalescing never steals an entry
+    // that already matches a separate expected skill copy.
+    for ei in 0u64..n_exp {
+        let sk = exp_skills[ei]
+        let exp_mask = sk.weapon_sets_mask & 3u8
+        let exp_sups = sk.supports.view_of()
+        for j in 0u64..n_xml {
+            if xml_used[j] || !has_masks[j] { continue }
+            let xs = xml_skills[j]
+            if xs.name != sk.name { continue }
+            if (xs.ws_mask & 3u8) != exp_mask { continue }
+            if check_supports && !supports_multiset_eq(exp_sups, xs.supports.view_of()) { continue }
+            exp_done[ei] = true
+            xml_used[j] = true
+            break
+        }
+    }
+
+    // Step 2: Coalesce disjoint per-slot occurrences (e.g. weapon-granted default attacks
+    // exported as set_mask=1 and set_mask=2 for an expected set_mask=3 skill).
+    let consumed = Vec.filled<bool>(n_xml, false)
+    let merged_entries = Vec.new<XmlSkillEntry>()
+    let merged_has_mask = Vec.new<bool>()
+    for pass in 0i32..2i32 {
+        if !check_supports && pass == 1i32 { continue }
+        for ei in 0u64..n_exp {
+            if exp_done[ei] { continue }
+            let sk = exp_skills[ei]
+            let exp_mask = sk.weapon_sets_mask & 3u8
+            if exp_mask != 3u8 { continue }
+            let exp_sups = sk.supports.view_of()
+            let found_j1 = -1i32
+            let found_j2 = -1i32
+            for j1 in 0u64..n_xml {
+                if xml_used[j1] || consumed[j1] || !has_masks[j1] { continue }
+                let x1 = xml_skills[j1]
+                if x1.name != sk.name { continue }
+                let m1 = x1.ws_mask & 3u8
+                if m1 == 0u8 || (m1 & exp_mask) != m1 || m1 == exp_mask { continue }
+                if check_supports && pass == 0i32 && !supports_multiset_eq(exp_sups, x1.supports.view_of()) {
+                    continue
+                }
+                for j2 in (j1 + 1u64)..n_xml {
+                    if xml_used[j2] || consumed[j2] || !has_masks[j2] { continue }
+                    let x2 = xml_skills[j2]
+                    if x2.name != sk.name { continue }
+                    let m2 = x2.ws_mask & 3u8
+                    if m2 == 0u8 || (m1 & m2) != 0u8 || (m1 | m2) != exp_mask { continue }
+                    if check_supports && !supports_multiset_eq(x1.supports.view_of(), x2.supports.view_of()) {
+                        continue
+                    }
+                    found_j1 = j1.to_i32()
+                    found_j2 = j2.to_i32()
+                    break
+                }
+                if found_j1 >= 0i32 { break }
+            }
+            if found_j1 >= 0i32 && found_j2 >= 0i32 {
+                let u1 = found_j1.to_u64()
+                let u2 = found_j2.to_u64()
+                consumed[u1] = true
+                consumed[u2] = true
+                exp_done[ei] = true
+                let combined_mask = (xml_skills[u1].ws_mask & 3u8) | (xml_skills[u2].ws_mask & 3u8)
+                merged_entries.push(XmlSkillEntry {
+                    name: xml_skills[u1].name.clone(),
+                    supports: xml_skills[u1].supports.clone(),
+                    ws_mask: combined_mask,
+                })
+                merged_has_mask.push(true)
+            }
+        }
+    }
+
+    let out_entries = Vec.with_capacity<XmlSkillEntry>(n_xml)
+    let out_has_mask = Vec.with_capacity<bool>(n_xml)
+    for j in 0u64..n_xml {
+        if consumed[j] { continue }
+        out_entries.push(xml_skills[j].clone())
+        out_has_mask.push(has_masks[j])
+    }
+    for k in 0u64..merged_entries.len() {
+        out_entries.push(merged_entries[k].clone())
+        out_has_mask.push(merged_has_mask[k])
+    }
+    (out_entries, out_has_mask)
+}
+
 pub fn check_xml_skills_and_supports_parity(
     st: sebbuild.poe_types.BuildState,
     sname: str,
@@ -981,7 +1310,14 @@ pub fn check_xml_skills_and_supports_parity(
         if (sk.weapon_sets_mask & 3u8) == 0u8 { continue }
         exp_skills.push(sk.clone())
     }
-    let (matched_indices, used) = match_xml_skill_indices(exp_skills.view_of(), xml_skills, true)
+    let all_masks = Vec.filled<bool>(xml_skills.len(), true)
+    let (eff_xml_skills, _eff_has_mask) = coalesce_disjoint_xml_skills(
+        exp_skills.view_of(),
+        xml_skills,
+        all_masks.view_of(),
+        true,
+    )
+    let (matched_indices, used) = match_xml_skill_indices(exp_skills.view_of(), eff_xml_skills.view_of(), true)
     for ei in 0u64..exp_skills.len() {
         let sk = exp_skills[ei]
         let exp_mask = sk.weapon_sets_mask & 3u8
@@ -999,7 +1335,7 @@ pub fn check_xml_skills_and_supports_parity(
             continue
         }
         let cu = chosen.to_u64()
-        let matched = xml_skills[cu]
+        let matched = eff_xml_skills[cu]
         if !supports_multiset_eq(exp_sups, matched.supports.view_of()) {
             let (miss_s, extra_s) = support_multiset_diff(exp_sups, matched.supports.view_of())
             if !miss_s.is_empty() || !extra_s.is_empty() {
@@ -1027,9 +1363,9 @@ pub fn check_xml_skills_and_supports_parity(
             )
         }
     }
-    for j in 0u64..xml_skills.len() {
+    for j in 0u64..eff_xml_skills.len() {
         if !used[j] {
-            let ex = xml_skills[j]
+            let ex = eff_xml_skills[j]
             let sj = std.text.join(ex.supports, ", ")
             push_finding(
                 mut findings,

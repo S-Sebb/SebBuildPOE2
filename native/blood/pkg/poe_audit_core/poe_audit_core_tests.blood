@@ -2354,3 +2354,391 @@ test "w22a-10 pillar 4 enforces VariantOverride and non-skippable asc_choices pa
     assert f_dup_vo.len() == 1u64
     assert has_code_and_substr(f_dup_vo.view_of(), "XML_ASC_CHOICE_MISMATCH", "30726")
 }
+
+test "w24a-12 coalesce disjoint multi-slot default-attack xml skills" {
+    let sr = make_clean_stage(2i32, "Act2", .Early)
+    sr.state.skills = [
+        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 3u8, role: "filler" },
+        sebbuild.poe_types.EquippedSkill { name: "Flicker Strike", gem_lv: 5i32, supports: [], weapon_sets_mask: 1u8, role: "clear" },
+    ]
+
+    // 1) Disjoint (1, 2) with identical supports -> ZERO findings in parity helper and audit_pillar_4_xml.
+    let xml_ok: Vec<XmlSkillEntry> = [
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 2u8 },
+        XmlSkillEntry { name: "Flicker Strike", supports: [], ws_mask: 1u8 },
+    ]
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_skills_and_supports_parity(sr.state, "Act2", xml_ok.view_of(), mut f_ok)
+    assert f_ok.is_empty()
+
+    let xs_ok = Pillar4XmlStage {
+        stage_num: 2i32,
+        stage_name: "Act2",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Dagger Stab", "Dagger Stab", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8, 1u8],
+        skill_supports: [["Martial Tempo"], ["Martial Tempo"], []],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_xs_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xs_ok], mut f_xs_ok)
+    assert f_xs_ok.is_empty()
+
+    // 2) Same coalescing works when skill_supports is omitted (empty) in Pillar4XmlStage.
+    let xs_no_sups = Pillar4XmlStage {
+        stage_num: 2i32,
+        stage_name: "Act2",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Dagger Stab", "Dagger Stab", "Flicker Strike"],
+        skill_ws_masks: [1u8, 2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_no_sups = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xs_no_sups], mut f_no_sups)
+    assert f_no_sups.is_empty()
+
+    // 3) Overlapping masks (1, 1) MUST NOT coalesce.
+    let xml_overlap: Vec<XmlSkillEntry> = [
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
+        XmlSkillEntry { name: "Flicker Strike", supports: [], ws_mask: 1u8 },
+    ]
+    let f_ov = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_skills_and_supports_parity(sr.state, "Act2", xml_overlap.view_of(), mut f_ov)
+    assert has_code(f_ov.view_of(), "XML_WEAPON_SET_MISMATCH")
+    assert has_code(f_ov.view_of(), "XML_EXTRA_SKILL")
+
+    // 4) Differing supports across disjoint masks MUST NOT coalesce.
+    let xml_diff_sups: Vec<XmlSkillEntry> = [
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Close Combat"], ws_mask: 2u8 },
+        XmlSkillEntry { name: "Flicker Strike", supports: [], ws_mask: 1u8 },
+    ]
+    let f_ds = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_skills_and_supports_parity(sr.state, "Act2", xml_diff_sups.view_of(), mut f_ds)
+    assert has_code(f_ds.view_of(), "XML_WEAPON_SET_MISMATCH")
+    assert has_code(f_ds.view_of(), "XML_EXTRA_SKILL")
+
+    // 5) Extra 3rd occurrence stays flagged as XML_EXTRA_SKILL.
+    let xml_extra: Vec<XmlSkillEntry> = [
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 2u8 },
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 2u8 },
+        XmlSkillEntry { name: "Flicker Strike", supports: [], ws_mask: 1u8 },
+    ]
+    let f_ex = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_skills_and_supports_parity(sr.state, "Act2", xml_extra.view_of(), mut f_ex)
+    assert !has_code(f_ex.view_of(), "XML_WEAPON_SET_MISMATCH")
+    assert has_code_and_substr(f_ex.view_of(), "XML_EXTRA_SKILL", "Dagger Stab")
+
+    // 6) Both disjoint entries sharing the same wrong supports coalesce -> clean XML_SUPPORTS_MISMATCH only.
+    let xml_wrong_both: Vec<XmlSkillEntry> = [
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Close Combat"], ws_mask: 1u8 },
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Close Combat"], ws_mask: 2u8 },
+        XmlSkillEntry { name: "Flicker Strike", supports: [], ws_mask: 1u8 },
+    ]
+    let f_wb = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_skills_and_supports_parity(sr.state, "Act2", xml_wrong_both.view_of(), mut f_wb)
+    assert has_code(f_wb.view_of(), "XML_SUPPORTS_MISMATCH")
+    assert !has_code(f_wb.view_of(), "XML_WEAPON_SET_MISMATCH")
+    assert !has_code(f_wb.view_of(), "XML_EXTRA_SKILL")
+
+    // 7) Expected has mask=3 AND a separate mask=1 copy; exact match is reserved before coalescing.
+    let sr_mixed = make_clean_stage(2i32, "Act2", .Early)
+    sr_mixed.state.skills = [
+        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 3u8, role: "filler" },
+        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 1u8, role: "boss" },
+    ]
+    let xml_mixed: Vec<XmlSkillEntry> = [
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 2u8 },
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
+    ]
+    let f_mx = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_skills_and_supports_parity(sr_mixed.state, "Act2", xml_mixed.view_of(), mut f_mx)
+    assert f_mx.is_empty()
+
+    // 8) Two expected copies with separate masks (1 and 2) match 1-to-1 without coalescing.
+    let sr_two_sep = make_clean_stage(2i32, "Act2", .Early)
+    sr_two_sep.state.skills = [
+        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 1u8, role: "clear" },
+        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 2u8, role: "boss" },
+    ]
+    let xml_two_sep: Vec<XmlSkillEntry> = [
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
+        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 2u8 },
+    ]
+    let f_sep = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_skills_and_supports_parity(sr_two_sep.state, "Act2", xml_two_sep.view_of(), mut f_sep)
+    assert f_sep.is_empty()
+
+    // 9) Two expected mask=3 copies with only one (1, 2) pair MUST flag the missing second copy.
+    let sr_two_both = make_clean_stage(2i32, "Act2", .Early)
+    sr_two_both.state.skills = [
+        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 3u8, role: "clear" },
+        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 3u8, role: "boss" },
+    ]
+    let f_tb = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_skills_and_supports_parity(sr_two_both.state, "Act2", xml_two_sep.view_of(), mut f_tb)
+    assert has_code(f_tb.view_of(), "XML_SKILLS_MISMATCH")
+}
+
+test "w24a-12 guide weapon_set passive parity on Pillar4BuildDoc" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.ws3_nodes = [6i32]
+
+    // Legacy doc (has_ws_passive_split = false) ignores empty split arrays.
+    let doc_legacy = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Clean guide",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+    }
+    let f_leg = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_legacy, .En, mut f_leg)
+    assert f_leg.is_empty()
+
+    // Exact split (asc_nodes in shared_passive_ids, ws3 omitted when doc.ws3_passive_ids empty) passes.
+    let doc_ok = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Clean guide",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        has_ws_passive_split: true,
+        shared_passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32],
+        ws1_passive_ids: [4i32],
+        ws2_passive_ids: [5i32],
+    }
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_ok, .En, mut f_ok)
+    assert f_ok.is_empty()
+
+    // WS1 node 4 written as weapon_set = 2 MUST emit Critical BUILD_WS_PASSIVE_MISMATCH.
+    let doc_ws_swap = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Swapped WS",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        has_ws_passive_split: true,
+        shared_passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32],
+        ws1_passive_ids: [],
+        ws2_passive_ids: [4i32, 5i32],
+    }
+    let f_swap = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_ws_swap, .En, mut f_swap)
+    assert has_code_and_substr(f_swap.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "node 4")
+    assert f_swap[0].severity == .Critical
+
+    // Shared node 1 written as ws1 and WS1 node 4 duplicated in ws1+ws2 MUST both fail.
+    let doc_dup_and_shared = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Bad split",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        has_ws_passive_split: true,
+        shared_passive_ids: [2i32, 3i32, 10i32, 11i32],
+        ws1_passive_ids: [1i32, 4i32],
+        ws2_passive_ids: [4i32, 5i32],
+    }
+    let f_ds = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_dup_and_shared, .En, mut f_ds)
+    assert has_code_and_substr(f_ds.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "node 1")
+    assert has_code_and_substr(f_ds.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "ws1+ws2")
+
+    // WS3 node 6 wrongly placed in ws1_passive_ids MUST fail even when doc.ws3_passive_ids is empty.
+    let doc_ws3_bad = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Bad WS3",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        has_ws_passive_split: true,
+        shared_passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32],
+        ws1_passive_ids: [4i32, 6i32],
+        ws2_passive_ids: [5i32],
+    }
+    let f_ws3 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_ws3_bad, .En, mut f_ws3)
+    assert has_code_and_substr(f_ws3.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "node 6")
+
+    // Populated doc.ws3_passive_ids checks missing WS3 nodes too; exact WS3 passes.
+    let doc_ws3_miss = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Missing WS3",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        has_ws_passive_split: true,
+        shared_passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32],
+        ws1_passive_ids: [4i32],
+        ws2_passive_ids: [5i32],
+        ws3_passive_ids: [99i32],
+    }
+    let f_ws3m = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_ws3_miss, .En, mut f_ws3m)
+    assert has_code_and_substr(f_ws3m.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "node 99")
+    assert has_code_and_substr(f_ws3m.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "node 6")
+
+    // Missing WS2 node from split lists MUST emit BUILD_WS_PASSIVE_MISMATCH.
+    let doc_miss_ws2 = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Missing WS2",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        has_ws_passive_split: true,
+        shared_passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32],
+        ws1_passive_ids: [4i32],
+        ws2_passive_ids: [],
+    }
+    let f_mw2 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_miss_ws2, .En, mut f_mw2)
+    assert has_code_and_substr(f_mw2.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "node 5")
+}
+
+test "w24a-12 xml class and ascendancy identity validation" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    let ctx = StageAuditContext {
+        expected_class_id: 10i32,
+        expected_ascend_class_id: 2i32,
+        expected_ascendancy_internal_id: "Monk2",
+    }
+
+    // Legacy XML stage (has_class_identity = false) is skipped.
+    let xs_legacy = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_leg = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_legacy], mut f_leg)
+    assert f_leg.is_empty()
+
+    // Exact match passes cleanly through audit_unified_results.
+    let xs_ok = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_class_identity: true,
+        class_id: 10i32,
+        ascend_class_id: 2i32,
+        ascendancy_internal_id: "Monk2",
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "clean_build",
+        display_name: "Clean",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [sr.clone()],
+    }
+    let rep_ok = audit_unified_results(res.clone(), [ctx.clone()], [], [xs_ok], .En)
+    assert !has_code(rep_ok.findings.view_of(), "XML_CLASS_IDENTITY_MISMATCH")
+
+    // Default (unpopulated) expected fields skip validation even when has_class_identity = true.
+    let xs_bad = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_class_identity: true,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        ascendancy_internal_id: "WrongAsc",
+    }
+    let rep_unpop = audit_unified_results(res.clone(), [StageAuditContext {}], [], [xs_bad.clone()], .En)
+    assert !has_code(rep_unpop.findings.view_of(), "XML_CLASS_IDENTITY_MISMATCH")
+
+    // Mismatched class_id, ascend_class_id, and ascendancy_internal_id emit Critical XML_CLASS_IDENTITY_MISMATCH.
+    let f_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_bad], mut f_bad)
+    assert has_code_and_substr(f_bad.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "classId")
+    assert has_code_and_substr(f_bad.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "ascendClassId")
+    assert has_code_and_substr(f_bad.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "ascendancyInternalId")
+    assert f_bad.len() == 3u64
+    assert f_bad[0].severity == .Critical
+
+    // Empty XML ascendancy_internal_id fails when expected is non-empty.
+    let xs_empty_asc = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_class_identity: true,
+        class_id: 10i32,
+        ascend_class_id: 2i32,
+        ascendancy_internal_id: "",
+    }
+    let f_ea = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_class_identity("Chase", xs_empty_asc, 10i32, 2i32, "Monk2", mut f_ea)
+    assert f_ea.len() == 1u64
+    assert has_code_and_substr(f_ea.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "ascendancyInternalId")
+
+    // Invalid XML skips class identity check.
+    let xs_invalid = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [],
+        skill_names: [],
+        skill_ws_masks: [],
+        item_count: 0i32,
+        xml_valid: false,
+        has_class_identity: true,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        ascendancy_internal_id: "WrongAsc",
+    }
+    let f_inv = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_class_identity("Chase", xs_invalid, 10i32, 2i32, "Monk2", mut f_inv)
+    assert f_inv.is_empty()
+}
