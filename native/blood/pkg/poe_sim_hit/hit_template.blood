@@ -457,6 +457,7 @@ pub struct SkillHitTemplate {
     pub extra_more_ignite_mag: f64,
     pub base_more_ailment_mag: f64,
     pub base_more_armour_break: f64 = 1.0,
+    pub stun_buildup_more_mult: f64 = 1.0,
     pub no_dot: bool = false,
     pub echo_hit_mult: f64,
     pub sup_cannot_crit: bool,
@@ -546,6 +547,8 @@ pub struct SkillHitTemplate {
     pub has_yoke_of_suffering: bool,
     pub yoke_inc_dmg_per_ailment_pct: f64,
     pub has_ryslathas_coil: bool,
+    pub rys_min_mult: f64 = 1.0,
+    pub rys_max_mult: f64 = 1.0,
     pub has_abyssus: bool,
     pub abyssus_phys_min_per_rage: f64,
     pub abyssus_phys_max_per_rage: f64,
@@ -1208,6 +1211,51 @@ priv fn is_unleash_support(sup_nk: str, metadata_id: str) -> bool {
         || metadata_id.contains("Unleash")
 }
 
+// Unconditional hit stun buildup multiplier from Priority-1 `data/poe2db_1.0/supports_1.0.1.json`:
+// - Stun I (`SkillGemStunSupport` / `SupportGemOverpower`): 50% more Stun buildup
+// - Stun II (`SkillGemStunSupportTwo` / `SupportGemOverpowerTwo`): 70% more Stun buildup
+// - Relentless Stun (`SkillGemStunSupportThree` / `SupportGemOverpowerThree`): 300% more Stun buildup
+// - Brink I (`SkillGemBrinkSupport`): 30% more Stun buildup (Melee Attacks only)
+// - Brink II (`SkillGemBrinkSupportTwo`): 50% more Stun buildup (Melee Attacks only)
+priv fn support_more_stun_buildup_mult(sup_nk: str, metadata_id: str, is_melee_attack: bool) -> f64 {
+    if sup_nk == "relentless stun"
+        || metadata_id == "SkillGemStunSupportThree"
+        || metadata_id == "Metadata/Items/Gems/SkillGemStunSupportThree"
+        || metadata_id == "SupportGemOverpowerThree"
+        || metadata_id == "Metadata/Items/Gems/SupportGemOverpowerThree"
+    {
+        4.0
+    } else if sup_nk == "stun ii"
+        || metadata_id == "SkillGemStunSupportTwo"
+        || metadata_id == "Metadata/Items/Gems/SkillGemStunSupportTwo"
+        || metadata_id == "SupportGemOverpowerTwo"
+        || metadata_id == "Metadata/Items/Gems/SupportGemOverpowerTwo"
+    {
+        1.70
+    } else if sup_nk == "stun i"
+        || metadata_id == "SkillGemStunSupport"
+        || metadata_id == "Metadata/Items/Gems/SkillGemStunSupport"
+        || metadata_id == "SupportGemOverpower"
+        || metadata_id == "Metadata/Items/Gems/SupportGemOverpower"
+    {
+        1.50
+    } else if is_melee_attack
+        && (sup_nk == "brink ii"
+            || metadata_id == "SkillGemBrinkSupportTwo"
+            || metadata_id == "Metadata/Items/Gems/SkillGemBrinkSupportTwo")
+    {
+        1.50
+    } else if is_melee_attack
+        && (sup_nk == "brink i"
+            || metadata_id == "SkillGemBrinkSupport"
+            || metadata_id == "Metadata/Items/Gems/SkillGemBrinkSupport")
+    {
+        1.30
+    } else {
+        1.0
+    }
+}
+
 // Identify supports that ONLY boost projectile damage (so non-projectile strikes
 // do not receive their bonus when `opts.projectile_component_active` is false).
 priv fn is_projectile_only_dmg_support(sup_nk: str, metadata_id: str) -> bool {
@@ -1285,6 +1333,7 @@ pub fn build_skill_hit_template_with_opts(
     let sup_pen_ele_pct: f64 = 0.0
     let sup_inc_cdr_pct: f64 = 0.0
     let sup_armour_break_inc_pct: f64 = 0.0
+    let sup_stun_buildup_more_mult: f64 = 1.0
     let sup_invert_ele_res: bool = false
     let sup_rakiata_empowered_only: bool = false
     let sup_crescendo_non_final_inc_as: f64 = 0.0
@@ -1320,6 +1369,8 @@ pub fn build_skill_hit_template_with_opts(
         if opts.projectile_component_active {
             sup_extra_chains = sup_extra_chains + chain_support_extra_chains(sup_nk, se.metadata_id)
         }
+        sup_stun_buildup_more_mult = sup_stun_buildup_more_mult
+            * support_more_stun_buildup_mult(sup_nk, se.metadata_id, skill.is_attack && skill.is_melee)
         if se.cost_mult_pct > 0u16 {
             cost_mult = cost_mult * (se.cost_mult_pct.to_f64() / 100.0)
         }
@@ -1492,9 +1543,13 @@ pub fn build_skill_hit_template_with_opts(
     let rys_more_max: f64 = sb.get(sebbuild.poe_types.STAT_RYSLATHA_MORE_MAX_PHYS_PCT)
     let rys_eff_less: f64 = if rys_less_min > 0.0 { rys_less_min } else { 30.0 }
     let rys_eff_more: f64 = if rys_more_max > 0.0 { rys_more_max } else { 35.0 }
+    let rys_min_mult: f64 = 1.0
+    let rys_max_mult: f64 = 1.0
     if opts.has_ryslathas_coil && skill.is_attack {
-        b_min[DT_PHYS] = b_min[DT_PHYS] * std.f64.max(0.0, 1.0 - rys_eff_less / 100.0)
-        b_max[DT_PHYS] = std.f64.max(b_min[DT_PHYS], b_max[DT_PHYS] * (1.0 + rys_eff_more / 100.0))
+        rys_min_mult = std.f64.max(0.0, 1.0 - rys_eff_less / 100.0)
+        rys_max_mult = 1.0 + rys_eff_more / 100.0
+        b_min[DT_PHYS] = b_min[DT_PHYS] * rys_min_mult
+        b_max[DT_PHYS] = std.f64.max(b_min[DT_PHYS], b_max[DT_PHYS] * rys_max_mult)
     }
     for i in 0u64..5u64 {
         b_min[i] = std.f64.max(0.0, b_min[i])
@@ -1898,6 +1953,9 @@ pub fn build_skill_hit_template_with_opts(
         0.0,
         (1.0 + (sb.get(sebbuild.poe_types.STAT_ARMOUR_BREAK_INC) + sup_armour_break_inc_pct) / 100.0) * raw_more_ab,
     )
+    // Priority-1 `data/poe2db_1.0/Engage.txt:53,66`: Engage has innate 100% more Stun buildup.
+    let skill_stun_buildup_more: f64 = if sebbuild.poe_types.norm_key(skill.name) == "engage" { 2.0 } else { 1.0 }
+    let stun_buildup_more_mult: f64 = skill_stun_buildup_more * sup_stun_buildup_more_mult
 
     // Penetration & ignore resistance flags.
     let pen_all: f64 = (sb.get(sebbuild.poe_types.STAT_PEN_ELE)
@@ -2114,6 +2172,7 @@ pub fn build_skill_hit_template_with_opts(
         extra_more_ignite_mag: extra_ignite_m,
         base_more_ailment_mag: sup_more_ailment_mag,
         base_more_armour_break,
+        stun_buildup_more_mult,
         no_dot: opts.no_dot,
         echo_hit_mult: eff_echo_hit_mult,
         sup_cannot_crit: opts.sup_cannot_crit,
@@ -2189,6 +2248,8 @@ pub fn build_skill_hit_template_with_opts(
         has_yoke_of_suffering: opts.has_yoke_of_suffering,
         yoke_inc_dmg_per_ailment_pct: opts.yoke_inc_dmg_per_ailment_pct,
         has_ryslathas_coil: opts.has_ryslathas_coil,
+        rys_min_mult,
+        rys_max_mult,
         has_abyssus: opts.has_abyssus,
         abyssus_phys_min_per_rage: sb.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MIN_PER_RAGE),
         abyssus_phys_max_per_rage: sb.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MAX_PER_RAGE),

@@ -71,6 +71,8 @@ pub struct HitDynState {
     pub recent_window_s: f64,
     pub bonus_flat_phys_min: f64,
     pub bonus_flat_phys_max: f64,
+    pub extra_flat_phys_min: f64 = 0.0,
+    pub extra_flat_phys_max: f64 = 0.0,
     pub bonus_flat_light_min: f64,
     pub bonus_flat_light_max: f64,
     pub bonus_inc_dmg_pct: f64,
@@ -163,6 +165,8 @@ pub fn HitDynState.default() -> HitDynState {
         recent_window_s: 4.0,
         bonus_flat_phys_min: 0.0,
         bonus_flat_phys_max: 0.0,
+        extra_flat_phys_min: 0.0,
+        extra_flat_phys_max: 0.0,
         bonus_flat_light_min: 0.0,
         bonus_flat_light_max: 0.0,
         bonus_inc_dmg_pct: 0.0,
@@ -338,11 +342,23 @@ pub fn evaluate_template_hit(
     let ka_flat: f64 = if tpl.karui_pct > 0.0 && life_cost > 0.0 { (tpl.karui_pct / 100.0) * life_cost * tpl.ad_scale } else { 0.0 }
     let bf_p_lo: f64 = if tpl.is_attack && dyn_state.bonus_flat_phys_min > 0.0 { dyn_state.bonus_flat_phys_min * tpl.ad_scale } else { 0.0 }
     let bf_p_hi: f64 = if tpl.is_attack && dyn_state.bonus_flat_phys_max > 0.0 { dyn_state.bonus_flat_phys_max * tpl.ad_scale } else { 0.0 }
+    // Dynamic flat physical attack damage (e.g. Slicing Winds buff per Frenzy Charge).
+    // Scaled by `ad_scale` and Ryslatha multipliers so it matches weapon/ring flat added phys
+    // prior to conversion, extra-damage-as, global inc/more, crit, and enemy mitigation.
+    let has_ef_p: bool = tpl.is_attack && (dyn_state.extra_flat_phys_min > 0.0 || dyn_state.extra_flat_phys_max > 0.0)
+    let ef_p_lo_raw: f64 = if has_ef_p { std.f64.max(0.0, dyn_state.extra_flat_phys_min) * tpl.ad_scale } else { 0.0 }
+    let ef_p_hi_raw: f64 = if has_ef_p {
+        std.f64.max(ef_p_lo_raw, std.f64.max(0.0, dyn_state.extra_flat_phys_max) * tpl.ad_scale)
+    } else {
+        0.0
+    }
+    let ef_p_lo: f64 = ef_p_lo_raw * tpl.rys_min_mult
+    let ef_p_hi: f64 = std.f64.max(ef_p_lo, ef_p_hi_raw * tpl.rys_max_mult)
     let bf_l_lo: f64 = if tpl.is_attack && dyn_state.bonus_flat_light_min > 0.0 { dyn_state.bonus_flat_light_min * tpl.ad_scale } else { 0.0 }
     let bf_l_hi: f64 = if tpl.is_attack && dyn_state.bonus_flat_light_max > 0.0 { dyn_state.bonus_flat_light_max * tpl.ad_scale } else { 0.0 }
 
-    let b0_lo: f64 = tpl.b_min[DT_PHYS] + j_lo + ab_lo + ka_flat + bf_p_lo
-    let b0_hi: f64 = std.f64.max(b0_lo, tpl.b_max[DT_PHYS] + j_hi + ab_hi + ka_flat + bf_p_hi)
+    let b0_lo: f64 = tpl.b_min[DT_PHYS] + j_lo + ab_lo + ka_flat + bf_p_lo + ef_p_lo
+    let b0_hi: f64 = std.f64.max(b0_lo, tpl.b_max[DT_PHYS] + j_hi + ab_hi + ka_flat + bf_p_hi + ef_p_hi)
     let b_min: [f64; 5] = [b0_lo, tpl.b_min[DT_FIRE], tpl.b_min[DT_COLD], tpl.b_min[DT_LIGHT] + bf_l_lo, tpl.b_min[DT_CHAOS]]
     let b_max: [f64; 5] = [b0_hi, tpl.b_max[DT_FIRE], tpl.b_max[DT_COLD], tpl.b_max[DT_LIGHT] + bf_l_hi, tpl.b_max[DT_CHAOS]]
 

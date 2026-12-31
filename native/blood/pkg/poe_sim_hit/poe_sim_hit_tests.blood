@@ -3221,3 +3221,85 @@ test "W20A-08 Spell Echo exposes spell_echo_repeats and echo_div helper" {
     assert approx_eq(tpl_echo.echo_div(), 2.0, 1e-9)
     assert approx_eq(tpl_echo.echo_hit_mult, 2.0, 1e-9)
 }
+
+test "W21A-03 extra_flat_phys matches weapon flat phys through conv, scaling, crit, mitigation" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_INC_GENERIC_DMG, 100.0)
+    sb.add(sebbuild.poe_types.STAT_EXTRA_PHYS_COLD, 20.0)
+
+    let ws_base = make_test_ws([60.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.5, 10.0, 10000.0, 0u64, sb)
+    let ws_with_flat = make_test_ws([70.0, 0.0, 0.0, 0.0, 0.0], [120.0, 0.0, 0.0, 0.0, 0.0], 1.5, 10.0, 10000.0, 0u64, sb)
+    let sk_atk = make_attack_skill(150.0, 15.0)
+    let eq = make_eq("Test Strike")
+    let sup = make_support(1.2, 100u16, 0.0, [0.0; 5])
+    let enemy = EnemyDefenseProfile.default_boss(82i32)
+
+    let opts = TemplateBuildOptions.default()
+    opts.has_skill_conv = true
+    opts.skill_conv[DT_PHYS * 5u64 + DT_FIRE] = 0.50
+
+    let tpl_base = build_skill_hit_template_with_opts(ws_base, sk_atk, eq, [sup.clone()], enemy, opts)
+    let tpl_ref = build_skill_hit_template_with_opts(ws_with_flat, sk_atk, eq, [sup.clone()], enemy, opts)
+
+    let ds_zero = HitDynState.default()
+    let ds_extra = HitDynState.default()
+    ds_extra.extra_flat_phys_min = 10.0
+    ds_extra.extra_flat_phys_max = 20.0
+
+    let hb_base = evaluate_template_hit(tpl_base, ds_zero)
+    let hb_extra = evaluate_template_hit(tpl_base, ds_extra)
+    let hb_ref = evaluate_template_hit(tpl_ref, ds_zero)
+
+    assert hb_extra.total_post_mit > hb_base.total_post_mit
+    for i in 0u64..5u64 {
+        assert approx_eq(hb_extra.pre_mit[i], hb_ref.pre_mit[i], 1e-9)
+        assert approx_eq(hb_extra.post_mit[i], hb_ref.post_mit[i], 1e-9)
+    }
+    assert approx_eq(hb_extra.total_post_mit, hb_ref.total_post_mit, 1e-9)
+
+    // With Ryslatha's Coil enabled, extra_flat_phys must still match weapon flat phys exactly.
+    let opts_rys = opts.clone()
+    opts_rys.has_ryslathas_coil = true
+    let tpl_rys_base = build_skill_hit_template_with_opts(ws_base, sk_atk, eq, [sup.clone()], enemy, opts_rys)
+    let tpl_rys_ref = build_skill_hit_template_with_opts(ws_with_flat, sk_atk, eq, [sup], enemy, opts_rys)
+    let hb_rys_extra = evaluate_template_hit(tpl_rys_base, ds_extra)
+    let hb_rys_ref = evaluate_template_hit(tpl_rys_ref, ds_zero)
+    for i in 0u64..5u64 {
+        assert approx_eq(hb_rys_extra.pre_mit[i], hb_rys_ref.pre_mit[i], 1e-9)
+        assert approx_eq(hb_rys_extra.post_mit[i], hb_rys_ref.post_mit[i], 1e-9)
+    }
+    assert approx_eq(hb_rys_extra.total_post_mit, hb_rys_ref.total_post_mit, 1e-9)
+
+    // Spells must ignore extra_flat_phys_min/max.
+    let sk_sp = make_spell_skill(100.0, 100.0, 0.0, 1.0, 20.0)
+    let tpl_sp = build_skill_hit_template(ws_base, sk_sp, make_eq("Test Nova"), [], EnemyDefenseProfile.zero())
+    let hb_sp_zero = evaluate_template_hit(tpl_sp, ds_zero)
+    let hb_sp_extra = evaluate_template_hit(tpl_sp, ds_extra)
+    assert approx_eq(hb_sp_extra.total_post_mit, hb_sp_zero.total_post_mit, 1e-9)
+}
+
+test "W21A-03 Engage exposes stun_buildup_more_mult 2.0 and folds stun supports" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([50.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.5, 5.0, 10000.0, 0u64, sb)
+    let sk_plain = make_attack_skill(100.0, 10.0)
+    let tpl_plain = build_skill_hit_template(ws, sk_plain, make_eq("Test Strike"), [], EnemyDefenseProfile.zero())
+    assert approx_eq(tpl_plain.stun_buildup_more_mult, 1.0, 1e-9)
+
+    let sk_engage = make_attack_skill(187.0, 69.0)
+    sk_engage.name = "Engage"
+    let eq_engage = make_eq("Engage")
+    let tpl_engage = build_skill_hit_template(ws, sk_engage, eq_engage, [], EnemyDefenseProfile.zero())
+    assert approx_eq(tpl_engage.stun_buildup_more_mult, 2.0, 1e-9)
+
+    let stun_i = make_support(1.0, 100u16, 0.0, [0.0; 5])
+    stun_i.name = "Stun I"
+    stun_i.metadata_id = "Metadata/Items/Gems/SkillGemStunSupport"
+    let tpl_engage_stun1 = build_skill_hit_template(ws, sk_engage, eq_engage, [stun_i], EnemyDefenseProfile.zero())
+    assert approx_eq(tpl_engage_stun1.stun_buildup_more_mult, 3.0, 1e-9)
+
+    let brink_ii = make_support(1.0, 100u16, 0.0, [0.0; 5])
+    brink_ii.name = "Brink II"
+    brink_ii.metadata_id = "Metadata/Items/Gems/SkillGemBrinkSupportTwo"
+    let tpl_engage_brink2 = build_skill_hit_template(ws, sk_engage, eq_engage, [brink_ii], EnemyDefenseProfile.zero())
+    assert approx_eq(tpl_engage_brink2.stun_buildup_more_mult, 3.0, 1e-9)
+}
