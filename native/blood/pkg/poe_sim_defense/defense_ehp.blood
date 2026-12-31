@@ -6,7 +6,6 @@ namespace sebbuild.poe_sim_defense
 priv const ARMOUR_RATIO: f64 = 10.0
 priv const BASE_DEFLECT_DR: f64 = 0.40
 priv const DEFLECT_CHANCE_CAP: f64 = 0.95
-priv const PROTECT_ME_FROM_HARM_EV_MULT: f64 = 0.75
 
 // Exact PoB2 `src/Data/Misc.lua:7` (`data.monsterAccuracyTable`), levels 1..100.
 priv const MONSTER_ACCURACY_TABLE: [i32; 100] = [
@@ -100,6 +99,7 @@ pub struct DefenseExtras {
     pub has_defiance_banner: bool = false,
     pub defiance_banner_uptime: f64 = -1.0,
     pub has_dread_banner: bool = false,
+    pub dread_banner_uptime: f64 = -1.0,
     pub scavenged_plating_more_ar_per_stack: f64 = 0.0,
     pub scavenged_plating_can_break_armour: bool = false,
     pub barkskin_es_lost_frac: f64 = 0.0,
@@ -572,7 +572,9 @@ pub fn compute_defense_for_ws_with(
     let mom_life: f64 = compute_mom_pool(eff_life, avail_mana, mom_eff_pct / 100.0)
 
     let base_ev: f64 = std.f64.max(0.0, ws_stats.evasion) * (if bare { 1.0 } else { ex.self_blinded_ev_mult })
-    let eff_ev: f64 = base_ev * (if ex.protect_me_from_harm { PROTECT_ME_FROM_HARM_EV_MULT } else { 1.0 })
+    // `resolve_stats.blood` already applies the single 25% less Evasion penalty for Protect me from Harm (node 65173).
+    // Retain `ex.protect_me_from_harm` solely for combined Armour+Evasion physical mitigation below.
+    let eff_ev: f64 = base_ev
     let eff_armour: f64 = std.f64.max(0.0, ws_stats.armour)
     let phys_armour: f64 = if ex.protect_me_from_harm { eff_armour + eff_ev } else { eff_armour }
     let tot_ar_ele_pct: f64 = std.f64.max(0.0, ex.armour_to_ele_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_ELE))
@@ -1027,7 +1029,8 @@ priv fn estimate_pob2_total_ehp_core(
     let mom_life: f64 = compute_mom_pool(eff_life, avail_mana, mom_frac_eff)
 
     let base_ev: f64 = std.f64.max(0.0, evasion_ov) * (if include_combat_mods { ex.self_blinded_ev_mult } else { 1.0 })
-    let eff_ev: f64 = base_ev * (if ex.protect_me_from_harm { PROTECT_ME_FROM_HARM_EV_MULT } else { 1.0 })
+    // `resolve_stats.blood` already applies the single 25% less Evasion penalty for Protect me from Harm (node 65173).
+    let eff_ev: f64 = base_ev
     let eff_armour: f64 = std.f64.max(0.0, armour_ov)
     let phys_armour: f64 = if ex.protect_me_from_harm { eff_armour + eff_ev } else { eff_armour }
     let enemy_acc: f64 = if ex.enemy_accuracy_override > 0.0 {
@@ -1187,7 +1190,13 @@ pub fn estimate_combat_ehp_for_ws_full(
         ev_mult = ev_mult * (1.0 + 0.30 * db_up)
     }
     if ex.has_dread_banner {
-        let dr_up: f64 = if is_boss_ws { 0.45 } else { 0.60 }
+        let dr_up: f64 = if std.f64.is_finite(ex.dread_banner_uptime) && ex.dread_banner_uptime >= 0.0 {
+            std.f64.clamp(ex.dread_banner_uptime, 0.0, 1.0)
+        } else if is_boss_ws {
+            0.45
+        } else {
+            0.60
+        }
         add_max_res = add_max_res + 4.0 * dr_up
     }
     if ex.scavenged_plating_more_ar_per_stack > 0.0 && ex.scavenged_plating_can_break_armour {

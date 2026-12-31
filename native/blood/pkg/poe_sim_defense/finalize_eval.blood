@@ -134,7 +134,7 @@ priv fn cbt_ehp_term(cbt_v: f64, pob_v: f64) -> f64 {
 }
 
 /// Progressive worst-element resistance target floor by stage.
-/// Campaign Acts 1-6 ramp smoothly from 0% to 40%; Early/Mid/Late/Chase Endgame are 75%.
+/// Campaign Acts 1-6 ramp smoothly from 0% to 50%; Early/Mid/Late/Chase Endgame are 75%.
 pub fn stage_target_ele_res_floor(stage: sebbuild.poe_types.StageSpec) -> f64 {
     if stage.is_campaign() {
         if stage.stage_num <= 1i32 {
@@ -144,11 +144,11 @@ pub fn stage_target_ele_res_floor(stage: sebbuild.poe_types.StageSpec) -> f64 {
         } else if stage.stage_num == 3i32 {
             20.0
         } else if stage.stage_num == 4i32 {
-            25.0
-        } else if stage.stage_num == 5i32 {
             30.0
-        } else {
+        } else if stage.stage_num == 5i32 {
             40.0
+        } else {
+            50.0
         }
     } else {
         75.0
@@ -329,9 +329,10 @@ pub fn compute_stage_objective_full(
     let playfeel: f64 = if stage.min_fun_criteria > 0i32 {
         let capped_fc: i32 = if ex.fun_criteria_met < stage.min_fun_criteria { ex.fun_criteria_met } else { stage.min_fun_criteria }
         let deficit_fc: i32 = if stage.min_fun_criteria > ex.fun_criteria_met { stage.min_fun_criteria - ex.fun_criteria_met } else { 0i32 }
+        let deficit_wt: f64 = if stage.tier == .Late || stage.tier == .Chase { 0.45 } else { 0.12 }
         0.04 * capped_fc.to_f64()
             + 0.0005 * std.f64.min(100.0, std.f64.max(0.0, fun_score))
-            - 0.12 * deficit_fc.to_f64()
+            - deficit_wt * deficit_fc.to_f64()
     } else {
         0.015 * ex.fun_criteria_met.to_f64() + 0.0005 * std.f64.min(100.0, std.f64.max(0.0, fun_score))
     }
