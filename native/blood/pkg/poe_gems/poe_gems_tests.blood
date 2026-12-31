@@ -909,3 +909,113 @@ test "W12-01 Elemental Focus blanket elemental ailment flag and support leech fi
     assert approx_eq(ef_mp.phys_life_leech_pct, 0.0, 0.0001)
     assert approx_eq(ef_mp.phys_mana_leech_pct, 0.0, 0.0001)
 } }
+
+test "W16A-02 skill acquisition provenance, min obtainable level, and conditional support flags" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Minimum obtainable level & absence of fake Lv 1-3 rows
+    let je = db.skills[(get_skill_by_name(db, "Jagged Edge") ?? 65535u16).to_u64()]
+    assert skill_min_obtainable_level(je) == 4i32
+    assert !skill_has_level_row(je, 1i32)
+    assert !skill_has_level_row(je, 3i32)
+    assert skill_has_level_row(je, 4i32)
+
+    let wb = db.skills[(get_skill_by_name(db, "War Banner") ?? 65535u16).to_u64()]
+    assert skill_min_obtainable_level(wb) == 4i32
+    assert !skill_has_level_row(wb, 1i32)
+    assert !skill_has_level_row(wb, 3i32)
+    assert skill_has_level_row(wb, 4i32)
+
+    let at = db.skills[(get_skill_by_name(db, "Attrition") ?? 65535u16).to_u64()]
+    assert skill_min_obtainable_level(at) == 4i32
+    assert !skill_has_level_row(at, 1i32)
+    assert !skill_has_level_row(at, 3i32)
+    assert skill_has_level_row(at, 4i32)
+
+    let dbn = db.skills[(get_skill_by_name(db, "Defiance Banner") ?? 65535u16).to_u64()]
+    assert skill_min_obtainable_level(dbn) == 8i32
+    assert !skill_has_level_row(dbn, 1i32)
+    assert !skill_has_level_row(dbn, 7i32)
+    assert skill_has_level_row(dbn, 8i32)
+
+    // Item-exclusive skills & granting unique metadata
+    assert skill_is_item_exclusive("Fangs of Agnar")
+    assert skill_granting_unique_name("Fangs of Agnar") == "Agnar"
+    assert skill_item_granted_level("Fangs of Agnar") == 3i32
+
+    assert skill_is_item_exclusive("Infernal Step")
+    assert skill_granting_unique_name("Infernal Step") == "Oro's Sacrifice"
+    assert skill_item_granted_level("Infernal Step") == 13i32
+
+    assert skill_is_item_exclusive("Batwing Brume")
+    assert skill_granting_unique_name("Batwing Brume") == "Belmund's Bane"
+    assert skill_item_granted_level("Batwing Brume") == 18i32
+
+    assert skill_is_item_exclusive("Curtain Call")
+    assert skill_granting_unique_name("Curtain Call") == "Fidelio"
+    assert skill_item_granted_level("Curtain Call") == 13i32
+
+    assert skill_is_item_exclusive("Parry")
+    assert skill_granting_unique_name("Parry") == ""
+    assert skill_item_granted_level("Parry") == 0i32
+    assert !skill_is_item_exclusive("Eviscerate")
+    assert skill_granting_unique_name("Eviscerate") == ""
+
+    // Ascendancy-exclusive skills & granting node IDs (tree-1.0.0.json)
+    assert skill_is_ascendancy_exclusive("Herald of Chayula")
+    assert skill_granting_asc_node("Herald of Chayula") == 34817i32
+    assert skill_is_ascendancy_exclusive("Into the Breach")
+    assert skill_granting_asc_node("Into the Breach") == 50098i32
+    assert skill_is_ascendancy_exclusive("Archon of Chayula")
+    assert skill_granting_asc_node("Archon of Chayula") == 34567i32
+    assert skill_is_ascendancy_exclusive("Blades of the Blackguard")
+    assert skill_granting_asc_node("Blades of the Blackguard") == 30726i32
+    assert !skill_is_ascendancy_exclusive("Seething Metal")
+    assert skill_granting_asc_node("Seething Metal") == 0i32
+    assert !skill_is_ascendancy_exclusive("Bloodhound's Mark")
+    assert skill_granting_asc_node("Bloodhound's Mark") == 0i32
+
+    // Conditional support flags & drawbacks on SupportMechParams
+    let zi_id = get_support_by_name(db, "Zerphi's Infamy") ?? 65535u16
+    assert zi_id != 65535u16
+    let zi_mp = db.support_mech[zi_id.to_u64()]
+    assert approx_eq(zi_mp.zerphi_glory_req, 50.0, 0.0001)
+    assert zi_mp.has_flag(SMFLAG_ZERPHI_GLORY)
+
+    let hr_id = get_support_by_name(db, "Hit and Run") ?? 65535u16
+    assert hr_id != 65535u16
+    let hr_mp = db.support_mech[hr_id.to_u64()]
+    assert approx_eq(hr_mp.hit_and_run_move_m, 10.0, 0.0001)
+    assert approx_eq(hr_mp.unusable_until_moved_m, 10.0, 0.0001)
+
+    let dl_id = get_support_by_name(db, "Dauntless") ?? 65535u16
+    assert dl_id != 65535u16
+    let dl_mp = db.support_mech[dl_id.to_u64()]
+    assert approx_eq(dl_mp.req_stationary_s, 1.5, 0.0001)
+    assert approx_eq(dl_mp.dauntless_stationary_req_s, 1.5, 0.0001)
+
+    let oa3_id = get_support_by_name(db, "Overabundance III") ?? 65535u16
+    assert oa3_id != 65535u16
+    assert db.support_mech[oa3_id.to_u64()].has_flag(SMFLAG_SELF_CURSE_ON_USE)
+
+    let pb_id = get_support_by_name(db, "Pure Brutality") ?? 65535u16
+    assert pb_id != 65535u16
+    let pb_mp = db.support_mech[pb_id.to_u64()]
+    assert pb_mp.has_flag(SMFLAG_NO_ELE_DMG)
+    assert pb_mp.has_flag(SMFLAG_NO_CHAOS_DMG)
+
+    // Hit and Run & Dauntless rejected on skills with existing usage conditions (Eviscerate, Archon of Chayula)
+    let ev = get_skill_by_name(db, "Eviscerate") ?? 65535u16
+    let ac = get_skill_by_name(db, "Archon of Chayula") ?? 65535u16
+    let sa = get_skill_by_name(db, "Shadow Assault") ?? 65535u16
+    assert !is_support_compatible(db, ev, hr_id)
+    assert !is_support_compatible(db, ev, dl_id)
+    assert !is_support_compatible(db, ac, hr_id)
+    assert !validate_support_group(db, sa, [hr_id, dl_id]).ok
+
+    // Echoing Cry shares skill_unusable_until_moved_X_distance but must NOT set hit_and_run_move_m
+    let ec_id = get_support_by_name(db, "Echoing Cry") ?? 65535u16
+    assert ec_id != 65535u16
+    assert approx_eq(db.support_mech[ec_id.to_u64()].hit_and_run_move_m, 0.0, 0.0001)
+} }

@@ -271,6 +271,172 @@ pub fn get_skill_level_row(skill: sebbuild.poe_types.SkillSpec, gem_lv: i32) -> 
 }
 
 // ---------------------------------------------------------------------------
+// Skill acquisition provenance & minimum obtainable level helpers (W16A-02)
+// Verified against Priority-1 data/poe2db_1.0/ and data/reference/tree-1.0.0.json.
+// ---------------------------------------------------------------------------
+pub fn skill_min_obtainable_level(spec: sebbuild.poe_types.SkillSpec) -> i32 {
+    if spec.levels.len() == 0u64 {
+        return 0i32
+    }
+    let min_lv = spec.levels[0u64].gem_lv
+    for row in spec.levels {
+        if row.gem_lv < min_lv {
+            min_lv = row.gem_lv
+        }
+    }
+    min_lv
+}
+
+pub fn skill_has_level_row(spec: sebbuild.poe_types.SkillSpec, gem_lv: i32) -> bool {
+    get_skill_level_row(spec, gem_lv) is .Some(_)
+}
+
+pub fn skill_granting_unique_name(skill_name: str) -> str {
+    match sebbuild.poe_types.norm_key(skill_name) {
+        // Agnar.txt:26-27, Two_Hand_Swords.txt:69, Fangs_of_Agnar.txt ("From /1 Agnar")
+        "fangs of agnar" => "Agnar",
+        // Oros_Sacrifice.txt:22-33, Two_Hand_Swords.txt:98
+        "infernal step" => "Oro's Sacrifice",
+        // Belmunds_Bane.txt:6, Batwing_Brume.txt ("From /1 Belmund's Bane")
+        "batwing brume" => "Belmund's Bane",
+        // Fidelio.txt:36-37, Curtain_Call.txt ("From /1 Fidelio")
+        "curtain call" => "Fidelio",
+        // Lightning_Bolt.txt:76-77 ("From /1 Voltaic Staff")
+        "lightning bolt" => "Voltaic Staff",
+        // Idle_Hands.txt:15,45-46 (BaseType: Sectioned Bracers, Grants Skill: Level 8 Idle Hands)
+        "idle hands" | "sectioned bracers" => "Sectioned Bracers",
+        // Two_Hand_Swords.txt:57-60 ("Shiversting Bastard Sword ... Grants Skill: Level 2 Arctic Cyclone")
+        "arctic cyclone" => "Shiversting",
+        _ => "",
+    }
+}
+
+pub fn skill_item_granted_level(skill_name: str) -> i32 {
+    match sebbuild.poe_types.norm_key(skill_name) {
+        // Agnar.txt:26-27 ("Grants Skill: Level 3 Fangs of Agnar")
+        "fangs of agnar" => 3i32,
+        // Oros_Sacrifice.txt:22-33 ("Grants Skill: Level 13 Infernal Step")
+        "infernal step" => 13i32,
+        // Belmunds_Bane.txt:6 ("Grants Skill: Level 18 Batwing Brume")
+        "batwing brume" => 18i32,
+        // Fidelio.txt:36-37 ("Grants Skill: Level 13 Curtain Call")
+        "curtain call" => 13i32,
+        // Idle_Hands.txt:45-46 ("Grants Skill: Level 8 Idle Hands")
+        "idle hands" | "sectioned bracers" => 8i32,
+        // Two_Hand_Swords.txt:60 ("Grants Skill: Level 2 Arctic Cyclone")
+        "arctic cyclone" => 2i32,
+        _ => 0i32,
+    }
+}
+
+pub fn skill_is_item_exclusive(name: str) -> bool {
+    if !skill_granting_unique_name(name).is_empty() {
+        return true
+    }
+    match sebbuild.poe_types.norm_key(name) {
+        // Offhand / default weapon skills (Two_Hand_Swords.txt:149,199,302,655; Daggers.txt:101)
+        "parry" | "sword slash" | "dagger stab" => true,
+        _ => false,
+    }
+}
+
+// Exact granting ascendancy node ID from data/reference/tree-1.0.0.json (0 if none).
+// Verified: Seething Metal (Tier 4 Spirit Gem) and Bloodhound's Mark (Tier 9 Skill Gem)
+// are Uncut Gem skills, NOT ascendancy-granted.
+pub fn skill_granting_asc_node(skill_name: str) -> i32 {
+    match sebbuild.poe_types.norm_key(skill_name) {
+        "acidic concoction" => 57141i32,
+        "align fate" => 37782i32,
+        "ancestral spirits" => 39411i32,
+        "apocalypse" => 28745i32,
+        "archon of chayula" => 34567i32,
+        "assassin's mark" => 20159i32,
+        "blades of the blackguard" => 30726i32,
+        "bleeding concoction" => 57141i32,
+        "blood boil" => 37046i32,
+        "blood of the arena" => 30726i32,
+        "blood reservoir" => 52703i32,
+        "bloodstalker" => 19530i32,
+        "called shots" => 59913i32,
+        "conduit of the stormy seas" => 635i32,
+        "covenant of beidat" => 18158i32,
+        "covenant of ghorr" => 18158i32,
+        "covenant of k'tash" => 18158i32,
+        "demon form" => 25239i32,
+        "demon magus" => 13174i32,
+        "dominate" => 65518i32,
+        "dreamer's path" => 41076i32,
+        "elemental expression" => 52448i32,
+        "elemental storm" => 12882i32,
+        "elemental surge" => 7979i32,
+        "encase in jade" => 6127i32,
+        "explosive concoction" => 57141i32,
+        "exsanguinate" => 26282i32,
+        "ezomyte standard" => 36189i32,
+        "fire spell on hit" => 22541i32,
+        "forge of the molten one" => 635i32,
+        "fulminating concoction" => 57141i32,
+        "herald of chayula" => 34817i32,
+        "hollow focus" => 19370i32,
+        "hollow form" => 1739i32,
+        "hollow resonance" => 17356i32,
+        "honourbound blade" => 39210i32,
+        "inevitable agony" => 42035i32,
+        "into the breach" => 50098i32,
+        "into the shadows" => 11312i32,
+        "kalguuran standard" => 36189i32,
+        "karui standard" => 36189i32,
+        "keeper of the flame" => 18826i32,
+        "kelari's deception" => 23265i32,
+        "kelari's judgement" => 25653i32,
+        "kelari's malediction" => 36109i32,
+        "kelari, the tainted sands" => 13289i32,
+        "liberator's chariot" => 7040i32,
+        "life remnants" => 8415i32,
+        "manifest weapon" => 47184i32,
+        "maraketh standard" => 36189i32,
+        "meditate" => 12876i32,
+        "mirage deadeye" => 5817i32,
+        "moment of vulnerability" => 4197i32,
+        "navira's fracturing" => 10561i32,
+        "navira's oasis" => 45602i32,
+        "navira's well" => 43426i32,
+        "navira, the last mirage" => 32705i32,
+        "primal bounty" => 46070i32,
+        "pyromantic pact" => 34419i32,
+        "queen's procession" => 38813i32,
+        "ritual sacrifice" => 30233i32,
+        "ruzhan's fury" => 14131i32,
+        "ruzhan's gambit" => 64591i32,
+        "ruzhan's reckoning" => 25683i32,
+        "ruzhan, the blazing sword" => 34207i32,
+        "sand of the dunes" => 30726i32,
+        "scapegoat" => 1226i32,
+        "shattering concoction" => 57141i32,
+        "sorcery ward" => 38601i32,
+        "summon infernal hound" => 17754i32,
+        "summon squire" => 52006i32,
+        "supporting fire" => 1988i32,
+        "temper weapon" => 60298i32,
+        "tempest of the snowy peaks" => 635i32,
+        "temporal rift" => 26638i32,
+        "time freeze" => 58747i32,
+        "time snap" => 3605i32,
+        "unbound avatar" => 64031i32,
+        "vaal standard" => 36189i32,
+        "virtuous barrier" => 11641i32,
+        "vivid stampede" => 41401i32,
+        "void illusion" => 31116i32,
+        "wild protector" => 62743i32,
+        _ => 0i32,
+    }
+}
+
+pub fn skill_is_ascendancy_exclusive(name: str) -> bool {
+    skill_granting_asc_node(name) != 0i32
+}
+
+// ---------------------------------------------------------------------------
 // Low-level ASCII scanning helpers (avoiding regex allocations)
 // ---------------------------------------------------------------------------
 fn is_ws(b: u8) -> bool {

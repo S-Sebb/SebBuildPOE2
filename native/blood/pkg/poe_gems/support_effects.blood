@@ -45,6 +45,7 @@ pub const SMFLAG_SELF_CURSE_ON_USE: u64 = 1u64 << 33u64
 pub const SMFLAG_ARMOUR_BREAK_LIGHTNING: u64 = 1u64 << 34u64
 pub const SMFLAG_CAN_ELECTROCUTE: u64 = 1u64 << 35u64
 pub const SMFLAG_CANNOT_ELE_AILMENTS: u64 = 1u64 << 36u64
+pub const SMFLAG_ZERPHI_GLORY: u64 = 1u64 << 37u64
 
 pub struct SupportMechParams {
     pub flags: u64 = 0u64,
@@ -171,6 +172,9 @@ pub struct SupportMechParams {
     pub unleash_repeat_dmg_mult: f64 = 1.0,
     pub charged_shots_extra_light: f64 = 0.0,
     pub charged_shots_mana_recover_pct: f64 = 0.0,
+    pub zerphi_glory_req: f64 = 0.0,
+    pub hit_and_run_move_m: f64 = 0.0,
+    pub req_stationary_s: f64 = 0.0,
     pub raw_param_count: u16 = 0u16,
     pub ggpk_flag_count: u16 = 0u16,
 }
@@ -681,8 +685,17 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "skill_unusable_until_moved_X_distance" {
             // Unit conversion: dm -> m (/ 10.0)
-            mech.unusable_until_moved_m = round6(val / 10.0)
+            let moved_m = round6(val / 10.0)
+            mech.unusable_until_moved_m = moved_m
+            if name == "Hit and Run" {
+                mech.hit_and_run_move_m = moved_m
+            }
             flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "active_skill_requires_X_glory" {
+            if name == "Zerphi's Infamy" {
+                mech.zerphi_glory_req = round6(val)
+                flags = flags | SMFLAG_ZERPHI_GLORY | SMFLAG_HAS_SIM_MP
+            }
         } else if key == "enemies_within_x_units_avoid_your_projectiles" {
             // Unit conversion: dm -> m (/ 10.0)
             mech.no_collide_within_m = round6(val / 10.0)
@@ -792,7 +805,9 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "skill_rapid_fire_repeats_per_broken_seal" {
             mech.unleash_repeats_per_seal = sebbuild.poe_types.lua_round(val).to_i32()
         } else if key == "skill_cannot_be_used_unless_stationary_for_X_ms" {
-            mech.dauntless_stationary_req_s = round6(val / 1000.0)
+            let stat_s = round6(val / 1000.0)
+            mech.dauntless_stationary_req_s = stat_s
+            mech.req_stationary_s = stat_s
         } else if key == "support_unmoving_damage_+%_final_per_250_ms_stationary" {
             mech.dauntless_more_dmg_per_250ms = val / 100.0
         } else if key == "support_unmoving_damage_multiplier_cap" {
