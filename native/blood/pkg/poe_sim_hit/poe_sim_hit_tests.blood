@@ -1950,5 +1950,174 @@ test "W11-02 SupportEffect stat_deltas fold STAT_PEN_ELE, STAT_CDR_INC, and STAT
     assert approx_eq(tpl_comb.base_more_armour_break, 1.40 * 1.25, 1e-9)
 }
 
+test "W12-05 crit_ignore_ele_res_mask lightning-only and backward-compat bool" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [0.0, 100.0, 100.0, 100.0, 0.0],
+        [0.0, 100.0, 100.0, 100.0, 0.0],
+        1.0,
+        50.0,
+        10000.0,
+        0u64,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("W12 Crit Ignore Mask")
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 0.0,
+        res: [0.0, 0.50, 0.50, 0.50, 0.0],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+
+    // Lightning-only mask (bit2 = 4): ignores Lightning res on crit, NOT Fire or Cold.
+    let opts_l = TemplateBuildOptions.default()
+    opts_l.crit_ignores_ele_res = false
+    opts_l.crit_ignore_ele_res_mask = 4i32
+    let tpl_l = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_l)
+    let bh_l = evaluate_template_hit(tpl_l, HitDynState.default())
+    assert !tpl_l.crit_ignores_ele_res
+    assert tpl_l.crit_ignore_ele_res_mask == 4i32
+    assert tpl_l.crit_ignore_ele_mask == 4i32
+    assert tpl_l.core_inp.crit_ignores_ele_res == 0i32
+    assert tpl_l.core_inp.crit_ignore_ele_mask == 4i32
+    // crit_chance = 0.50, crit_mult = 1.50; Fire/Cold: 100 * 0.50 * 1.50 = 75.0
+    // Lightning: 100 * (0.50 * 0.50 + 1.00 * 1.00) = 125.0
+    assert approx_eq(bh_l.crit_mult, 1.50, 1e-9)
+    assert approx_eq(bh_l.post_mit[DT_FIRE], 75.0, 1e-9)
+    assert approx_eq(bh_l.post_mit[DT_COLD], 75.0, 1e-9)
+    assert approx_eq(bh_l.post_mit[DT_LIGHT], 125.0, 1e-9)
+
+    // Backward-compat bool: crit_ignores_ele_res = true yields effective mask 7 (all ele).
+    let opts_all = TemplateBuildOptions.default()
+    opts_all.crit_ignores_ele_res = true
+    let tpl_all = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_all)
+    let bh_all = evaluate_template_hit(tpl_all, HitDynState.default())
+    assert tpl_all.crit_ignores_ele_res
+    assert tpl_all.crit_ignore_ele_res_mask == 7i32
+    assert tpl_all.crit_ignore_ele_mask == 7i32
+    assert tpl_all.core_inp.crit_ignore_ele_mask == 7i32
+    assert approx_eq(bh_all.post_mit[DT_FIRE], 125.0, 1e-9)
+    assert approx_eq(bh_all.post_mit[DT_COLD], 125.0, 1e-9)
+    assert approx_eq(bh_all.post_mit[DT_LIGHT], 125.0, 1e-9)
+
+    // AoF Herald of Chayula explosion honors Fire bit (1) and ignores Lightning-only bit (4).
+    let ws_aof = make_test_ws(
+        [0.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        14.0,
+        10000.0,
+        sebbuild.poe_types.KF_AVATAR_OF_FIRE,
+        sb,
+    )
+    let opts_hf = TemplateBuildOptions.default()
+    opts_hf.crit_ignore_ele_res_mask = 1i32
+    let tpl_hf = build_skill_hit_template_with_opts(ws_aof, sk, eq, [], enemy, opts_hf)
+    let dmg_hf = eval_herald_of_chayula_explosion(tpl_hf, ws_aof, 100.0)
+    let opts_hl = TemplateBuildOptions.default()
+    opts_hl.crit_ignore_ele_res_mask = 4i32
+    let tpl_hl = build_skill_hit_template_with_opts(ws_aof, sk, eq, [], enemy, opts_hl)
+    let dmg_hl = eval_herald_of_chayula_explosion(tpl_hl, ws_aof, 100.0)
+    assert dmg_hf > dmg_hl
+}
+
+test "W12-05 extra_more_ele_dmg_mult scales only elemental damage" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 100.0, 100.0, 100.0, 100.0],
+        [100.0, 100.0, 100.0, 100.0, 100.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("W12 Extra More Ele")
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 0.0,
+        res: [0.0, 0.0, 0.0, 0.0, 0.0],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+
+    let tpl_base = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, TemplateBuildOptions.default())
+    let bh_base = evaluate_template_hit(tpl_base, HitDynState.default())
+
+    let opts = TemplateBuildOptions.default()
+    opts.extra_more_ele_dmg_mult = 1.35
+    let tpl_ele = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts)
+    let bh_ele = evaluate_template_hit(tpl_ele, HitDynState.default())
+
+    assert approx_eq(bh_base.post_mit[DT_PHYS], 100.0, 1e-9)
+    assert approx_eq(bh_base.post_mit[DT_FIRE], 100.0, 1e-9)
+    assert approx_eq(bh_base.post_mit[DT_COLD], 100.0, 1e-9)
+    assert approx_eq(bh_base.post_mit[DT_LIGHT], 100.0, 1e-9)
+    assert approx_eq(bh_base.post_mit[DT_CHAOS], 100.0, 1e-9)
+
+    assert approx_eq(bh_ele.post_mit[DT_PHYS], bh_base.post_mit[DT_PHYS], 1e-9)
+    assert approx_eq(bh_ele.post_mit[DT_FIRE], 135.0, 1e-9)
+    assert approx_eq(bh_ele.post_mit[DT_COLD], 135.0, 1e-9)
+    assert approx_eq(bh_ele.post_mit[DT_LIGHT], 135.0, 1e-9)
+    assert approx_eq(bh_ele.post_mit[DT_CHAOS], bh_base.post_mit[DT_CHAOS], 1e-9)
+}
+
+test "W12-05 karui_pct adds physical damage scaled by life cost" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(150.0, 100.0)
+    let eq = make_eq("W12 Karui Pct")
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 0.0,
+        res: [0.0, 0.0, 0.0, 0.0, 0.0],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+
+    let opts_base = TemplateBuildOptions.default()
+    opts_base.converts_to_life = true
+    let tpl_base = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_base)
+    let bh_base = evaluate_template_hit(tpl_base, HitDynState.default())
+    assert approx_eq(bh_base.life_cost, 100.0, 1e-9)
+    assert approx_eq(bh_base.post_mit[DT_PHYS], 150.0, 1e-9)
+
+    let opts_karui = TemplateBuildOptions.default()
+    opts_karui.converts_to_life = true
+    opts_karui.karui_pct = 20.0
+    let tpl_karui = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_karui)
+    let bh_karui = evaluate_template_hit(tpl_karui, HitDynState.default())
+    // Added flat phys = (20 / 100) * 100 life_cost * 1.50 ad_scale = 30.0 -> total 180.0
+    assert approx_eq(tpl_karui.karui_pct, 20.0, 1e-9)
+    assert approx_eq(bh_karui.life_cost, 100.0, 1e-9)
+    assert approx_eq(bh_karui.post_mit[DT_PHYS], 180.0, 1e-9)
+
+    // Without life cost, karui_pct adds nothing.
+    let opts_mana = TemplateBuildOptions.default()
+    opts_mana.karui_pct = 20.0
+    let tpl_mana = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_mana)
+    let bh_mana = evaluate_template_hit(tpl_mana, HitDynState.default())
+    assert approx_eq(bh_mana.life_cost, 0.0, 1e-9)
+    assert approx_eq(bh_mana.post_mit[DT_PHYS], 150.0, 1e-9)
+}
+
+
 
 

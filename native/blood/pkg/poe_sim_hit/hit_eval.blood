@@ -169,7 +169,7 @@ priv fn aof_proc_fire_mult(
         sebbuild.combat_sim.effective_penetration_res(fire_res_eff, tpl.ele_pen[0u64])
     }
     let base_m: f64 = std.f64.max(0.0, 1.0 - eff_r)
-    let crit_ign: bool = tpl.crit_ignores_ele_res || ((tpl.crit_ignore_ele_mask & 1i32) != 0i32)
+    let crit_ign: bool = tpl.crit_ignores_ele_res || (((tpl.crit_ignore_ele_mask | tpl.crit_ignore_ele_res_mask) & 1i32) != 0i32)
     if crit_ign && !invert_ele_res && cc_eff > 0.0 && fire_res_eff > 0.0 {
         let nc_w: f64 = 1.0 - cc_eff
         let fr_min0: f64 = std.f64.min(0.0, fire_res_eff)
@@ -1102,7 +1102,8 @@ pub fn eval_herald_of_chayula_explosion_detailed(
             sebbuild.combat_sim.effective_penetration_res(raw_f, tpl.ele_pen[0u64])
         }
         let base_fm: f64 = std.f64.max(0.0, 1.0 - eff_f)
-        let mit_crit: f64 = if tpl.crit_ignores_ele_res && !tpl.invert_enemy_ele_res && hcr > 0.0 && raw_f > 0.0 {
+        let crit_ign_fire: bool = tpl.crit_ignores_ele_res || (((tpl.crit_ignore_ele_mask | tpl.crit_ignore_ele_res_mask) & 1i32) != 0i32)
+        let mit_crit: f64 = if crit_ign_fire && !tpl.invert_enemy_ele_res && hcr > 0.0 && raw_f > 0.0 {
             (1.0 - hcr) * base_fm + hcr * (1.0 + eff_cdb) * std.f64.max(0.0, 1.0 - std.f64.min(0.0, raw_f))
         } else {
             base_fm * crit_avg

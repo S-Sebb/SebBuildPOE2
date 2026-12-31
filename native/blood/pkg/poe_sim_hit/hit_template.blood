@@ -153,6 +153,7 @@ pub struct TemplateBuildOptions {
     pub pen_floor: f64,
     pub ele_ignore_mask: i32,
     pub crit_ignore_ele_mask: i32,
+    pub crit_ignore_ele_res_mask: i32 = 0i32,
     pub enemy_res_lowest: bool,
     pub enemy_pdr_delta_pct: f64,
     pub enemy_dmg_taken_inc_pct: f64,
@@ -194,7 +195,7 @@ pub struct TemplateBuildOptions {
     pub extra_mana_cost_mult: f64,
     pub extra_more_damage_mult: f64,
     pub extra_more_attack_speed_mult: f64,
-    pub extra_more_ele_dmg_mult: f64,
+    pub extra_more_ele_dmg_mult: f64 = 1.0,
     pub max_rage_override: i32,
     pub has_uruk: bool,
     pub has_bhatair: bool,
@@ -300,6 +301,7 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         pen_floor: 0.0,
         ele_ignore_mask: 0i32,
         crit_ignore_ele_mask: 0i32,
+        crit_ignore_ele_res_mask: 0i32,
         enemy_res_lowest: false,
         enemy_pdr_delta_pct: 0.0,
         enemy_dmg_taken_inc_pct: 0.0,
@@ -498,6 +500,7 @@ pub struct SkillHitTemplate {
     pub pen_floor: f64,
     pub ele_ignore_mask: i32,
     pub crit_ignore_ele_mask: i32,
+    pub crit_ignore_ele_res_mask: i32 = 0i32,
     pub crit_ignores_ele_res: bool,
     pub enemy_res_lowest: bool,
     pub enemy_dmg_taken_inc_pct: f64,
@@ -1086,6 +1089,11 @@ pub fn build_skill_hit_template_with_opts(
         || (sb.get(sebbuild.poe_types.STAT_ELE_TO_CHAOS_100) > 0.0)
     let crit_ignores_ele: bool = opts.crit_ignores_ele_res
         || (sb.get(sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES) > 0.0)
+    let eff_crit_ignore_mask: i32 = if crit_ignores_ele {
+        7i32
+    } else {
+        (opts.crit_ignore_ele_mask | opts.crit_ignore_ele_res_mask) & 7i32
+    }
     let inev_crits: bool = opts.inevitable_attack_crits
         || (skill.is_attack && sb.get(sebbuild.poe_types.STAT_INEVITABLE_ATTACK_CRITS) > 0.0)
     let cannot_reroll: bool = sb.get(sebbuild.poe_types.STAT_CANNOT_REROLL_CRIT) > 0.0
@@ -1761,7 +1769,7 @@ pub fn build_skill_hit_template_with_opts(
         crit_ignores_ele_res: if crit_ignores_ele { 1i32 } else { 0i32 },
         ele_ignore_mask,
         molten_gold: if opts.has_molten_gold { 1i32 } else { 0i32 },
-        crit_ignore_ele_mask: opts.crit_ignore_ele_mask,
+        crit_ignore_ele_mask: eff_crit_ignore_mask,
     }
 
     SkillHitTemplate {
@@ -1861,7 +1869,8 @@ pub fn build_skill_hit_template_with_opts(
         ele_pen: [pen_fire, pen_cold, pen_light],
         pen_floor: opts.pen_floor,
         ele_ignore_mask,
-        crit_ignore_ele_mask: opts.crit_ignore_ele_mask,
+        crit_ignore_ele_mask: eff_crit_ignore_mask,
+        crit_ignore_ele_res_mask: eff_crit_ignore_mask,
         crit_ignores_ele_res: crit_ignores_ele,
         enemy_res_lowest: opts.enemy_res_lowest,
         enemy_dmg_taken_inc_pct: opts.enemy_dmg_taken_inc_pct,
