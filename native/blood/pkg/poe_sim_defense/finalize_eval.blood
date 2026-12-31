@@ -174,12 +174,13 @@ priv fn worst_ele_res_penalty(stage: sebbuild.poe_types.StageSpec, ex: StageObje
     let target_floor: f64 = stage_target_ele_res_floor(stage)
     if min_ele < target_floor {
         let shortfall: f64 = target_floor - min_ele
+        let per_pt: f64 = if stage.tier == .Early { 0.018 } else { 0.015 }
         let neg_steep: f64 = if (!stage.is_campaign() || stage.stage_num >= 4i32) && min_ele < 0.0 {
             0.025 * (-min_ele)
         } else {
             0.0
         }
-        (0.015 * shortfall + neg_steep) * ele_res_penalty_mult(ex)
+        (per_pt * shortfall + neg_steep) * ele_res_penalty_mult(ex)
     } else {
         0.0
     }
@@ -275,7 +276,17 @@ pub fn compute_stage_objective_full(
     if stage.is_campaign() {
         let b: f64 = std.f64.max(1.0, boss_dps)
         let c: f64 = std.f64.max(1.0, clear_dps)
-        let nudge: f64 = if stage.stage_num >= 2i32 { 0.03 * std.f64.ln(std.f64.max(200.0, ehp_min)) } else { 0.0 }
+        let nudge: f64 = if stage.stage_num >= 2i32 {
+            let camp_cap: f64 = 5000.0
+            let ehp_c: f64 = std.f64.max(200.0, ehp_min)
+            if ehp_c <= camp_cap {
+                0.06 * std.f64.ln(ehp_c)
+            } else {
+                0.06 * std.f64.ln(camp_cap) + 0.03 * std.f64.tanh(std.f64.ln(ehp_c / camp_cap))
+            }
+        } else {
+            0.0
+        }
         let cbt_nudge: f64 = if stage.stage_num >= 2i32 { 0.5 * combat_def_term } else { 0.0 }
         return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + nudge + cbt_nudge - pen - worst_ele_res_pen - self_curse_comfort_pen - charm_loss_pen
     }
@@ -312,7 +323,8 @@ pub fn compute_stage_objective_full(
             + std.f64.max(0.0, 75.0 - ex.bare_fire_res_ws2)
             + std.f64.max(0.0, 75.0 - ex.bare_cold_res_ws2)
             + std.f64.max(0.0, 75.0 - ex.bare_light_res_ws2)
-        worst_ele_res_pen + 0.0025 * cap_gap * ele_res_penalty_mult(ex)
+        let cap_wt: f64 = if stage.tier == .Early { 0.0035 } else { 0.0025 }
+        worst_ele_res_pen + cap_wt * cap_gap * ele_res_penalty_mult(ex)
     } else {
         worst_ele_res_pen
     }
