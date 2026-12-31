@@ -162,6 +162,7 @@ pub struct CombatSession {
     has_life_drain: bool
     has_sac_blood: bool
     has_berserk: bool
+    berserk_rage_losing: bool
     base_life_flat_regen_s: f64
     dur_s: f64
     caustic_mana_life_pct: f64
@@ -501,7 +502,7 @@ priv fn do_advance(mut s: CombatSession, t_next: f64, rage: f64, base_kill_degen
                 ledger_set_flat_regen(mut s.self_life, new_flat)
             }
         }
-        let dr = if s.has_berserk { 0.001 * s.max_life * rage } else { 0.0 }
+        let dr = if s.has_berserk && !s.berserk_rage_losing { 0.001 * s.max_life * rage } else { 0.0 }
         dr = dr + s.self_life_degen_s + base_kill_degen_s
         if s.caustic_mana_life_pct > 0.0 && !s.blood_magic {
             let dt_adv = t_next - prev_mana_t
@@ -631,6 +632,7 @@ pub fn CombatSession.new(cfg: CombatSessionConfigC) -> CombatSession {
         has_life_drain: cfg.has_life_drain != 0i32,
         has_sac_blood: cfg.has_sac_blood != 0i32,
         has_berserk: cfg.has_berserk != 0i32,
+        berserk_rage_losing: false,
         base_life_flat_regen_s: cfg.base_life_flat_regen_s,
         dur_s: std.f64.max(0.0, cfg.dur_s),
         caustic_mana_life_pct: std.f64.max(0.0, cfg.caustic_mana_life_pct),
@@ -670,6 +672,10 @@ pub fn CombatSession.step_full(
     let (aq, prev_frz) = do_step_ail(mut s, ail_in)
     do_step_sustain(mut s, sus_in)
     make_combat_query(s, move aq, ail_in.t, prev_frz)
+}
+
+pub fn CombatSession.set_berserk_rage_losing(mut s: CombatSession, losing: bool) {
+    s.berserk_rage_losing = losing
 }
 
 pub fn CombatSession.spend(mut s: CombatSession, t: f64, mc: f64, lc: f64, waive_mana: bool) {

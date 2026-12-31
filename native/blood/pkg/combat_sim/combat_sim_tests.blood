@@ -3461,3 +3461,66 @@ test "Vaal Pact blocks all non-leech life recovery while allowing leech" {
     assert std.f64.abs(rep.mana.total_on_hit_effective - 130.0) < 1e-9
     assert std.f64.abs(rep.mana.total_regen_effective - 50.0) < 1e-9
 }
+
+test "berserk drains life only while not losing rage" {
+    let ail_cfg = AilmentConfigC {
+        ailment_threshold: 100.0, poise_threshold: 100.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0,
+        chill_mag_mult: 1.0, shock_chance_mult: 1.0, shock_val: 0.2,
+        ignite_chance_mult: 1.0, bleed_chance: 0.0, bleed_mag_mult: 1.0,
+        bleed_dur_mult: 1.0, bleed_faster_mult: 1.0, frozen_cold_taken_add: 0.0,
+        blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 4.0, shock_dur: 4.0, t_start: 0.0, t_end: 3.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32,
+        ice_bite_source_skill_id: -1i32, track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let mana_cfg = base_ledger_config()
+    mana_cfg.pool_max = 1000.0
+    mana_cfg.regen_pool_max = 1000.0
+    mana_cfg.start_pool = 1000.0
+    let life_cfg = base_ledger_config()
+    life_cfg.pool_max = 2000.0
+    life_cfg.regen_pool_max = 2000.0
+    life_cfg.start_pool = 2000.0
+    let self_life_cfg = base_ledger_config()
+    self_life_cfg.pool_max = 2000.0
+    self_life_cfg.regen_pool_max = 2000.0
+    self_life_cfg.start_pool = 2000.0
+    let cs = CombatSession.new(CombatSessionConfigC {
+        ail_cfg,
+        mana_cfg,
+        life_cfg,
+        self_life_cfg,
+        dur_s: 3.0,
+        base_life_flat_regen_s: 0.0,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: 2000.0,
+        same_life: 1i32,
+        blood_magic: 0i32,
+        has_life_drain: 1i32,
+        has_sac_blood: 0i32,
+        has_berserk: 1i32,
+        _pad: 0i32,
+    })
+    // 0.1% of 2000 max life * 20 Rage * 1.0s = 40.0 life drained
+    cs.advance(1.0, 20.0, 0.0)
+    let q1 = cs.query(1.0)
+    assert std.f64.abs(q1.life_cur - 1960.0) < 1e-9
+
+    // While losing Rage, Berserk drains 0 life
+    cs.set_berserk_rage_losing(true)
+    cs.advance(2.0, 20.0, 0.0)
+    let q2 = cs.query(2.0)
+    assert std.f64.abs(q2.life_cur - 1960.0) < 1e-9
+
+    // When no longer losing Rage, Berserk resumes draining 40.0/s
+    cs.set_berserk_rage_losing(false)
+    cs.advance(3.0, 20.0, 0.0)
+    let q3 = cs.query(3.0)
+    assert std.f64.abs(q3.life_cur - 1920.0) < 1e-9
+
+    let rep = cs.finish(3.0)
+    assert std.f64.abs(rep.life.energy_residual) < 1e-9
+}
