@@ -1709,3 +1709,41 @@ test "w22a-07 legacy reload role priority prefers primary_boss and primary_clear
     assert rt_ws.primary_boss_skill == "Perforate"
     assert rt_ws.primary_clear_skill == "Arc"
 }
+
+test "w23a-04 legacy named asc_choices synthesize numeric pairs without duplicating existing ones" {
+    // 1. Named legacy choices only -> synthesize (3781, 48096) and (52395, 56331)
+    let js_legacy = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"asc_choices\":{\"threads_of_chaos_element\":\"cold\",\"lucid_dreaming_color\":\"red\"}}"
+    let st_leg = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_legacy).view_of()), "b", "Monk", 1i32)?
+    assert st_leg.threads_of_chaos_ele == "cold"
+    assert st_leg.lucid_dreaming_color == "red"
+    assert st_leg.asc_choices.len() == 2u64
+    assert st_leg.asc_choices[0u64].0 == 3781i32 && st_leg.asc_choices[0u64].1 == 48096i32
+    assert st_leg.asc_choices[1u64].0 == 52395i32 && st_leg.asc_choices[1u64].1 == 56331i32
+
+    // 2. Remaining canonical element/color mappings (fire, lightning, light, blue, purple)
+    let js_fl = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"asc_choices\":{\"threads_of_chaos_element\":\"fire\",\"lucid_dreaming_color\":\"blue\"}}"
+    let st_fl = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_fl).view_of()), "b", "Monk", 1i32)?
+    assert st_fl.asc_choices.len() == 2u64
+    assert st_fl.asc_choices[0u64].0 == 3781i32 && st_fl.asc_choices[0u64].1 == 63530i32
+    assert st_fl.asc_choices[1u64].0 == 52395i32 && st_fl.asc_choices[1u64].1 == 26283i32
+
+    let js_lp = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"asc_choices\":{\"threads_of_chaos_element\":\"lightning\",\"lucid_dreaming_color\":\"purple\"}}"
+    let st_lp = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_lp).view_of()), "b", "Monk", 1i32)?
+    assert st_lp.asc_choices.len() == 2u64
+    assert st_lp.asc_choices[0u64].0 == 3781i32 && st_lp.asc_choices[0u64].1 == 53592i32
+    assert st_lp.asc_choices[1u64].0 == 52395i32 && st_lp.asc_choices[1u64].1 == 664i32
+
+    let js_ls = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"asc_choices\":{\"threads_of_chaos_ele\":\"light\"}}"
+    let st_ls = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_ls).view_of()), "b", "Monk", 1i32)?
+    assert st_ls.asc_choices.len() == 1u64
+    assert st_ls.asc_choices[0u64].0 == 3781i32 && st_ls.asc_choices[0u64].1 == 53592i32
+
+    // 3. Existing numeric pairs are preserved without duplicating or overwriting
+    let js_both = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"asc_choices\":{\"threads_of_chaos_element\":\"cold\",\"lucid_dreaming_color\":\"red\",\"3781\":63530,\"52395\":664}}"
+    let st_both = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_both).view_of()), "b", "Monk", 1i32)?
+    assert st_both.threads_of_chaos_ele == "cold"
+    assert st_both.lucid_dreaming_color == "red"
+    assert st_both.asc_choices.len() == 2u64
+    assert st_both.asc_choices[0u64].0 == 3781i32 && st_both.asc_choices[0u64].1 == 63530i32
+    assert st_both.asc_choices[1u64].0 == 52395i32 && st_both.asc_choices[1u64].1 == 664i32
+}

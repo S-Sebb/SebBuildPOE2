@@ -1288,6 +1288,14 @@ fn toc_ele_from_variant_id(vid: i32) -> str {
     else { "" }
 }
 
+fn toc_variant_id_from_ele(ele: str) -> i32 {
+    let n = sebbuild.poe_types.norm_key(ele)
+    if n == "fire" { 63530i32 }
+    else if n == "cold" { 48096i32 }
+    else if n == "lightning" || n == "light" { 53592i32 }
+    else { 0i32 }
+}
+
 fn parse_json_variant_id(c: std.json.Cursor) -> i32 fails { std.json.Bad } {
     let k = c.kind()?
     if k == .Number { c.as_i64()?.to_i32() }
@@ -1385,6 +1393,27 @@ fn parse_asc_choices(c: std.json.Cursor) -> (str, str, bool, Vec<(i32, i32)>) fa
     }
     let lucid_color = if !lucid_explicit.is_empty() { lucid_explicit } else { lucid_from_id }
     let toc_ele = if !toc_explicit.is_empty() { toc_explicit } else { toc_from_id }
+    let has_3781 = false
+    let has_52395 = false
+    for p in choices.view_of() {
+        if p.0 == 3781i32 {
+            has_3781 = true
+        } else if p.0 == 52395i32 {
+            has_52395 = true
+        }
+    }
+    if !has_3781 && !toc_explicit.is_empty() {
+        let tid = toc_variant_id_from_ele(toc_explicit)
+        if tid > 0i32 {
+            upsert_asc_choice(mut choices, 3781i32, tid)
+        }
+    }
+    if !has_52395 && !lucid_explicit.is_empty() {
+        let lid = lucid_variant_id_from_color(lucid_explicit)
+        if lid > 0i32 {
+            upsert_asc_choice(mut choices, 52395i32, lid)
+        }
+    }
     let sorted = sort_asc_choices(choices.view_of())
     (lucid_color, toc_ele, assume_surrounded, sorted)
 }
