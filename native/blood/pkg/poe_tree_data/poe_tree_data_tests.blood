@@ -768,3 +768,73 @@ test "W17A-01 Flip the Script (4985), max pool guards across full tree, and Prot
     aggregate_asc_node_stats(monk, pmfh_arr, mut sb_pmfh)
     assert sb_pmfh.get(TREE_STAT_LESS_EVASION_PCT) == 25.0
 }
+
+test "W18A-01 Oasis (25100), Eternal Youth (33404), and typed flask-charge-per-second passives" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all_arch = ArchetypeMask.all()
+    let inv = ArchetypeMask.invoker_dagger()
+
+    // 1. Oasis (25100): emits both CANNOT_USE_CHARMS and 30% more recovery from flasks
+    let n25100_ri = find_raw_node_idx(raw, 25100i32)
+    assert raw.nodes[n25100_ri].name == "Oasis"
+    let p25100 = parse_node_stats(.Keystone, raw.nodes[n25100_ri].name, raw.nodes[n25100_ri].stats.view_of(), all_arch)
+    assert p25100.missed_count == 0i32
+    assert p25100.unparsed_lines.len() == 0u64
+    assert lookup_delta(p25100.deltas.view_of(), TREE_STAT_CANNOT_USE_CHARMS) == 1.0
+    assert lookup_delta(p25100.deltas.view_of(), TREE_STAT_FLASK_MORE_REC_PCT) == 30.0
+    assert lookup_delta(p25100.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC) == 0.0
+    assert lookup_delta(p25100.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_MANA_REC_INC) == 0.0
+
+    // Flesh Crucible plain-text Oasis (and even when ARCH_CHARMS is unset)
+    let oasis_plain = ["Cannot use Charms\n30% more Recovery from Flasks"]
+    let p_oasis_plain = parse_node_stats(.Keystone, "Oasis", oasis_plain, all_arch)
+    assert p_oasis_plain.missed_count == 0i32
+    assert p_oasis_plain.unparsed_lines.len() == 0u64
+    assert lookup_delta(p_oasis_plain.deltas.view_of(), TREE_STAT_CANNOT_USE_CHARMS) == 1.0
+    assert lookup_delta(p_oasis_plain.deltas.view_of(), TREE_STAT_FLASK_MORE_REC_PCT) == 30.0
+    let p_oasis_no_charm_arch = parse_node_stats(.Keystone, "Oasis", oasis_plain, ArchetypeMask.empty())
+    assert lookup_delta(p_oasis_no_charm_arch.deltas.view_of(), TREE_STAT_CANNOT_USE_CHARMS) == 1.0
+
+    // Verify CSR aggregation on Monk bundle for Oasis (25100)
+    let monk = build_tree_bundle_default(raw, "Monk", inv)
+    let oasis_idx = monk.raw_id_to_idx.lookup(25100i32) ?? -1i32
+    assert oasis_idx >= 0i32
+    let sb_oasis = sebbuild.poe_types.StatBlock.new()
+    let oasis_arr = [oasis_idx]
+    aggregate_tree_stats(monk.csr, oasis_arr, 1.0, -1i32, mut sb_oasis)
+    assert sb_oasis.get(TREE_STAT_CANNOT_USE_CHARMS) == 1.0
+    assert sb_oasis.get(TREE_STAT_FLASK_MORE_REC_PCT) == 30.0
+
+    // 2. Eternal Youth (33404): emits TREE_STAT_LESS_FLASK_LIFE_REC_PCT (780) = 50.0
+    let n33404_ri = find_raw_node_idx(raw, 33404i32)
+    assert raw.nodes[n33404_ri].name == "Eternal Youth"
+    let p33404 = parse_node_stats(.Keystone, raw.nodes[n33404_ri].name, raw.nodes[n33404_ri].stats.view_of(), all_arch)
+    assert lookup_delta(p33404.deltas.view_of(), TREE_STAT_LESS_FLASK_LIFE_REC_PCT) == 50.0
+    assert lookup_delta(p33404.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC) == 0.0
+
+    // 3. Five typed flask-charge-per-second notables:
+    //    46972 Arcane Mixtures (0.25 mana), 46224 Arcane Alchemy (0.25 mana),
+    //    37408 Staunching (0.25 life), 45244 Refills (0.33 life),
+    //    5780 Forager (0.25 life + 0.25 mana)
+    let p46972 = parse_node_stats(.Notable, raw.nodes[find_raw_node_idx(raw, 46972i32)].name, raw.nodes[find_raw_node_idx(raw, 46972i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p46972.deltas.view_of(), sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S) == 0.25
+    assert lookup_delta(p46972.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S) == 0.0
+
+    let p46224 = parse_node_stats(.Notable, raw.nodes[find_raw_node_idx(raw, 46224i32)].name, raw.nodes[find_raw_node_idx(raw, 46224i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p46224.deltas.view_of(), sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S) == 0.25
+    assert lookup_delta(p46224.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S) == 0.0
+    assert lookup_delta(p46224.deltas.view_of(), sebbuild.poe_types.STAT_INT) == 10.0
+
+    let p37408 = parse_node_stats(.Notable, raw.nodes[find_raw_node_idx(raw, 37408i32)].name, raw.nodes[find_raw_node_idx(raw, 37408i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p37408.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S) == 0.25
+    assert lookup_delta(p37408.deltas.view_of(), sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S) == 0.0
+    assert lookup_delta(p37408.deltas.view_of(), sebbuild.poe_types.STAT_STR) == 10.0
+
+    let p45244 = parse_node_stats(.Notable, raw.nodes[find_raw_node_idx(raw, 45244i32)].name, raw.nodes[find_raw_node_idx(raw, 45244i32)].stats.view_of(), all_arch)
+    assert std.f64.abs(lookup_delta(p45244.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S) - 0.33) < 1e-12
+    assert lookup_delta(p45244.deltas.view_of(), sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S) == 0.0
+
+    let p5780 = parse_node_stats(.Notable, raw.nodes[find_raw_node_idx(raw, 5780i32)].name, raw.nodes[find_raw_node_idx(raw, 5780i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p5780.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S) == 0.25
+    assert lookup_delta(p5780.deltas.view_of(), sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S) == 0.25
+}

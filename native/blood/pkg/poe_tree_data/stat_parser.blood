@@ -100,6 +100,9 @@ pub const TREE_STAT_PRICE_OF_FREEDOM: u16 = sebbuild.poe_types.STAT_TREE_STAT_PR
 pub const TREE_STAT_RAGE_EFFECT_OR_GAIN: u16 = sebbuild.poe_types.STAT_TREE_STAT_RAGE_EFFECT_OR_GAIN
 pub const TREE_STAT_LOOT_OR_LIGHT_UTILITY: u16 = sebbuild.poe_types.STAT_TREE_STAT_LOOT_OR_LIGHT_UTILITY
 
+// Wave 18A tree-only stat (unused 827..895 tail; < STAT_BLOCK_CAP=896)
+pub const TREE_STAT_FLASK_MORE_REC_PCT: u16 = 827u16
+
 // ---------------------------------------------------------------------------
 // 128-bit ArchetypeMask (O(1) bitwise filtering replacing BuildArchetypeProfile)
 // ---------------------------------------------------------------------------
@@ -848,6 +851,7 @@ fn is_player_penalty_override(sl: str) -> bool {
     contains_sub(sl, "non-companion skills") ||
     contains_sub(sl, "non-minion skills") ||
     contains_sub(sl, "instead of you") ||
+    contains_sub(sl, "cannot use charms") ||
     ends_with_sub(sl, "% less spirit")
 }
 
@@ -2235,6 +2239,9 @@ fn parse_clause(
                         add_delta(mut out, sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC, v)
                     }
                     return 0i32
+                }
+                if contains_word(sl, "more") && contains_sub(sl, "recovery from") && !contains_sub(sl, "life recovery") && !contains_sub(sl, "mana recovery") && !contains_sub(sl, "active charm") && !contains_sub(sl, "low life") && !contains_sub(sl, "low mana") {
+                    add_delta(mut out, TREE_STAT_FLASK_MORE_REC_PCT, v); return 0i32
                 }
                 if contains_sub(sl, "recovery rate") { add_delta(mut out, sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC, v); return 0i32 }
             }
