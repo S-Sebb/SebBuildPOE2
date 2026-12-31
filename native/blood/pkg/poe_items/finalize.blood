@@ -147,6 +147,9 @@ fn pob_round_ep(val: f64) -> f64 {
 
 fn item_all_explicit_lines(item: sebbuild.poe_types.LiteralItem) -> Vec<str> {
     let out = Vec.new<str>()
+    if item.rarity == .Normal {
+        return out
+    }
     for a in item.affixes {
         for sub in split_mod_lines(a.text) {
             out.push(sub.clone())
@@ -663,30 +666,35 @@ pub fn finalize_item(
     }
 
     // All explicit lines (affixes + unique_lines)
+    // Priority-1 (data/poe2db_1.0/Keywords.txt:1734-1737): Normal items cannot have
+    // explicit affixes or unique modifier lines; keep only implicits, augments, and
+    // corruption implicits.
     let explicit_lines = item_all_explicit_lines(item)
-    let is_mageblood = sebbuild.poe_types.norm_key(item.name) == "mageblood"
-    let mb_mult: f64 = if is_mageblood { mageblood_effective_mult(item.unique_lines.view_of()) } else { 1.0 }
-    for a in item.affixes {
-        for ln in split_mod_lines(a.text) {
-            flags = flags | detect_item_flags_from_line(ln)
-            for op in parse_mod_line(ln, is_weapon, is_armour) {
-                if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+    if item.rarity != .Normal {
+        let is_mageblood = sebbuild.poe_types.norm_key(item.name) == "mageblood"
+        let mb_mult: f64 = if is_mageblood { mageblood_effective_mult(item.unique_lines.view_of()) } else { 1.0 }
+        for a in item.affixes {
+            for ln in split_mod_lines(a.text) {
+                flags = flags | detect_item_flags_from_line(ln)
+                for op in parse_mod_line(ln, is_weapon, is_armour) {
+                    if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+                }
             }
         }
-    }
-    for raw_ln in item.unique_lines {
-        for ln in split_mod_lines(raw_ln) {
-            if is_mageblood && is_mageblood_effect_line(ln) {
-                continue
-            }
-            let eff_ln = if is_mageblood && std.f64.abs(mb_mult - 1.0) >= 1e-9 {
-                scale_mageblood_line(ln, mb_mult)
-            } else {
-                ln.clone()
-            }
-            flags = flags | detect_item_flags_from_line(eff_ln)
-            for op in parse_mod_line(eff_ln, is_weapon, is_armour) {
-                if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+        for raw_ln in item.unique_lines {
+            for ln in split_mod_lines(raw_ln) {
+                if is_mageblood && is_mageblood_effect_line(ln) {
+                    continue
+                }
+                let eff_ln = if is_mageblood && std.f64.abs(mb_mult - 1.0) >= 1e-9 {
+                    scale_mageblood_line(ln, mb_mult)
+                } else {
+                    ln.clone()
+                }
+                flags = flags | detect_item_flags_from_line(eff_ln)
+                for op in parse_mod_line(eff_ln, is_weapon, is_armour) {
+                    if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+                }
             }
         }
     }

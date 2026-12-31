@@ -1510,3 +1510,82 @@ test "W24A-03 canonical_base_req_lv corrects stale bases_1.0.json req_lv and pro
     let sb_id = db.find_base("Studded Boots") ?? 65535u16
     assert sb_id != 65535u16 && db.bases[sb_id.to_u64()].req_lv == 28i32
 }
+
+test "W25A-01 Normal equipment rejects explicit affixes and unique lines while keeping base stats and augments" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    // R21 Code 1 #4: Normal Fur Plate with explicit "of the Brute" (+8 to Strength) and illegal unique_lines.
+    let brute = sebbuild.poe_types.ValidatedAffix {
+        table: "Body_Armours_str",
+        mod_name: "of the Brute",
+        is_prefix: false,
+        level: 5i32,
+        families: ["Strength"],
+        values: [8.0],
+        text: "+8 to Strength",
+    }
+    let norm_body = sebbuild.poe_types.LiteralItem {
+        slot: .Body,
+        rarity: .Normal,
+        name: "Fur Plate",
+        base_name: "Fur Plate",
+        ilvl: 80i32,
+        quality: 20i32,
+        affixes: [brute.clone()],
+        unique_lines: [
+            "+15 to Intelligence",
+            "10% increased Spirit Reservation Efficiency of Buff Skills per 100 Maximum Life",
+            "Socketed augments also apply as though this item were a Helmet",
+        ],
+        augments: ["Desert Rune"],
+    }
+    let fin = finalize_item(db, mut norm_body, 0i32, false)?
+
+    // Base stats intact (Fur Plate armour 66 * 1.2 quality = 79.2, req_str 10).
+    // Desert Rune raises req_lv from base 4 to augment level_req 15.
+    assert std.f64.abs(fin.local.armour - 79.2) < 1e-6
+    assert fin.req_lv == 15i32
+    assert fin.req_str == 10i32
+    // Socketed Desert Rune still applies on Body Armour (grants Fire Resistance).
+    assert fin.augment_ids.len() == 1u64
+    let str_val: f64 = 0.0
+    let int_val: f64 = 0.0
+    let fire_res_val: f64 = 0.0
+    for d in fin.global_stats {
+        if d.id == sebbuild.poe_types.STAT_STR { str_val = str_val + d.val }
+        if d.id == sebbuild.poe_types.STAT_INT { int_val = int_val + d.val }
+        if d.id == sebbuild.poe_types.STAT_FIRE_RES { fire_res_val = fire_res_val + d.val }
+    }
+    assert str_val == 0.0
+    assert int_val == 0.0
+    assert fire_res_val > 0.0
+    assert item_all_explicit_lines(fin).is_empty()
+    assert parse_buff_spirit_res_eff_per_100_life(fin) == 0.0
+
+    // Normal corrupted item keeps base implicit_lines_override & corrupted_implicit_lines while still rejecting affixes/unique_lines.
+    let norm_corr = sebbuild.poe_types.LiteralItem {
+        slot: .Body,
+        rarity: .Normal,
+        name: "Fur Plate",
+        base_name: "Fur Plate",
+        ilvl: 80i32,
+        quality: 0i32,
+        corrupted: true,
+        implicit_lines_override: ["+5% to Cold Resistance"],
+        corrupted_implicit_lines: ["+12 to Dexterity"],
+        affixes: [brute],
+        unique_lines: ["+20 to Strength"],
+    }
+    let fin_c = finalize_item(db, mut norm_corr, 0i32, false)?
+    let c_str: f64 = 0.0
+    let c_dex: f64 = 0.0
+    let c_cold: f64 = 0.0
+    for d in fin_c.global_stats {
+        if d.id == sebbuild.poe_types.STAT_STR { c_str = c_str + d.val }
+        if d.id == sebbuild.poe_types.STAT_DEX { c_dex = c_dex + d.val }
+        if d.id == sebbuild.poe_types.STAT_COLD_RES { c_cold = c_cold + d.val }
+    }
+    assert c_str == 0.0
+    assert c_dex == 12.0
+    assert c_cold == 5.0
+}

@@ -1530,11 +1530,13 @@ priv fn buff_spirit_res_eff_per_100_life_from_line(raw: str) -> f64 {
 // (e.g., Prism Guardian: data/poe2db_1.0/uniques_1.0.json:20943).
 pub fn parse_buff_spirit_res_eff_per_100_life(item: sebbuild.poe_types.LiteralItem) -> f64 {
     let total: f64 = 0.0
-    for ln in item.unique_lines {
-        total = total + buff_spirit_res_eff_per_100_life_from_line(ln)
-    }
-    for a in item.affixes {
-        total = total + buff_spirit_res_eff_per_100_life_from_line(a.text)
+    if item.rarity != .Normal {
+        for ln in item.unique_lines {
+            total = total + buff_spirit_res_eff_per_100_life_from_line(ln)
+        }
+        for a in item.affixes {
+            total = total + buff_spirit_res_eff_per_100_life_from_line(a.text)
+        }
     }
     for ln in item.implicit_lines_override {
         total = total + buff_spirit_res_eff_per_100_life_from_line(ln)
