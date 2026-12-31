@@ -2071,7 +2071,9 @@ test "W17B-02: granted skill source/slot, persistent buffs exclusion, Frenzy rot
         let .Some(clr_zh_start) = find_substr(fr_zh, "{清怪：}", 0u64) else { assert false; return () }
         let clr_zh_end = find_substr(fr_zh, "\n", clr_zh_start) ?? fr_zh.len()
         let clr_zh_line = fr_zh[clr_zh_start + "{清怪：}".len()..clr_zh_end]
-        assert !has_ascii_letter(clr_zh_line)
+        assert clr_zh_line.starts_with("（套裝 I）")
+        let clr_zh_body = clr_zh_line["（套裝 I）".len()..clr_zh_line.len()]
+        assert !has_ascii_letter(clr_zh_body)
     }
 }
 
@@ -2301,5 +2303,284 @@ test "W18B-02: Round-14 Blood of the Arena persistent, Act 1/2 boss WS1 fallback
         assert cz_line.contains("無畏需靜止 1.5 秒後才能使用")
         assert !has_ascii_letter(cz_line)
         assert count_lines(cav_zh) <= 8u64
+    }
+}
+
+test "W19B-02: Round-15 default attack mirroring/IDs, dual-wield Parry, Set I/II labels, quality tooltips, Silas CB, Eviscerate/Combat Frenzy, PlayerStat ES, and Manifold Master" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+        let sup_ids = Map.new<str, str>()
+
+        // 1. WS2-only Dagger Stab on mirrored dagger binds to slot="Weapon 1 Swap"
+        let mir_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        mir_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, rarity: .Rare, name: "Shared Dagger", base_name: "Glass Shank",
+                ilvl: 82i32, req_lv: 60i32, quality: 20i32,
+            },
+        ]
+        mir_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Dagger Stab", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 2u8, role: "boss",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Shadow Assault", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 1u8, role: "clear",
+            },
+        ]
+        let mir_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [mir_sr.clone()],
+        }
+        let .Ok(mir_xml) = build_unified_pob2_xml_full_checked(ch_spec, mir_res, raw_tree, gem_db, .None, sup_ids, .None) else {
+            assert false
+            return ()
+        }
+        assert mir_xml.contains("label=\"Dagger Stab\" source=\"Default Attack\" slot=\"Weapon 1 Swap\" set1=\"false\" set2=\"true\"")
+        assert mir_xml.contains("gemId=\"Metadata/Items/Gem/SkillGemPlayerDefaultDagger\"")
+
+        // 2. Mixed Sword Slash variants (1H+shield vs dual swords vs 2H), mirrored shared default attack, and dual-wield Parry on main-hand group
+        let sw_sr1 = make_stub_stage_result(9i32, "Late", .Late)
+        sw_sr1.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, rarity: .Rare, name: "Clear Sword", base_name: "Broad Sword",
+                ilvl: 82i32, req_lv: 60i32, quality: 20i32,
+            },
+            sebbuild.poe_types.LiteralItem {
+                slot: .Offhand1, rarity: .Rare, name: "Clear Buckler", base_name: "Iron Buckler",
+                ilvl: 82i32, req_lv: 60i32, quality: 20i32,
+            },
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon2, rarity: .Rare, name: "Boss Greatsword", base_name: "Two Hand Sword",
+                ilvl: 82i32, req_lv: 60i32, quality: 20i32,
+            },
+        ]
+        sw_sr1.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Sword Slash", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Parry", gem_lv: 1i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "utility",
+            },
+        ]
+        let sw_res1 = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "maa_sword",
+            display_name: "Master at Arms Sword",
+            class_name: "Duelist",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [sw_sr1],
+        }
+        let .Ok(sw_xml1) = build_unified_pob2_xml_full_checked(maa_spec, sw_res1, raw_tree, gem_db, .None, sup_ids, .None) else {
+            assert false
+            return ()
+        }
+        assert sw_xml1.contains("slot=\"Weapon 1\" set1=\"true\" set2=\"false\">\n        <Gem nameSpec=\"Sword Slash\" gemId=\"Metadata/Items/Gem/SkillGemPlayerDefaultSwordShield\"")
+        assert sw_xml1.contains("slot=\"Weapon 1 Swap\" set1=\"false\" set2=\"true\">\n        <Gem nameSpec=\"Sword Slash\" gemId=\"Metadata/Items/Gem/SkillGemPlayerDefault2HSword\"")
+        // Parry on sword+buckler binds to offhand Weapon 2, and is NOT emitted for WS2 2H sword (no offhand)
+        assert sw_xml1.contains("label=\"Parry\" source=\"Default Attack\" slot=\"Weapon 2\" set1=\"true\" set2=\"false\"")
+        assert !sw_xml1.contains("label=\"Parry\" source=\"Default Attack\" slot=\"Weapon 2 Swap\"")
+
+        let sw_sr2 = make_stub_stage_result(10i32, "Chase", .Chase)
+        sw_sr2.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, rarity: .Rare, name: "Main Sword", base_name: "Broad Sword",
+                ilvl: 82i32, req_lv: 60i32, quality: 20i32,
+            },
+            sebbuild.poe_types.LiteralItem {
+                slot: .Offhand1, rarity: .Rare, name: "Off Sword", base_name: "Broad Sword",
+                ilvl: 82i32, req_lv: 60i32, quality: 20i32,
+            },
+        ]
+        sw_sr2.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Sword Slash", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Parry", gem_lv: 1i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "utility",
+            },
+        ]
+        let sw_res2 = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "maa_sword",
+            display_name: "Master at Arms Sword",
+            class_name: "Duelist",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [sw_sr2],
+        }
+        let .Ok(sw_xml2) = build_unified_pob2_xml_full_checked(maa_spec, sw_res2, raw_tree, gem_db, .None, sup_ids, .None) else {
+            assert false
+            return ()
+        }
+        // Mirrored dual swords emit BOTH WS1 and WS2 SwordSlash groups + dual-wield Parry on main-hand groups
+        assert sw_xml2.contains("slot=\"Weapon 1\" set1=\"true\" set2=\"false\">\n        <Gem nameSpec=\"Sword Slash\" gemId=\"Metadata/Items/Gem/SkillGemPlayerDefaultSwordSword\"")
+        assert sw_xml2.contains("slot=\"Weapon 1 Swap\" set1=\"false\" set2=\"true\">\n        <Gem nameSpec=\"Sword Slash\" gemId=\"Metadata/Items/Gem/SkillGemPlayerDefaultSwordSword\"")
+        assert sw_xml2.contains("label=\"Parry\" source=\"Default Attack\" slot=\"Weapon 1\" set1=\"true\" set2=\"false\"")
+        assert sw_xml2.contains("label=\"Parry\" source=\"Default Attack\" slot=\"Weapon 1 Swap\" set1=\"false\" set2=\"true\"")
+
+        // 3. Guide tooltips include nonzero quality for skills & items in EN and zh_TW (zero leaked English in zh_TW)
+        let gd_eq = sebbuild.poe_types.EquippedSkill {
+            name: "Ghost Dance", gem_lv: 21i32, quality: 15i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "spirit",
+        }
+        let db_eq = sebbuild.poe_types.EquippedSkill {
+            name: "Defiance Banner", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "banner",
+        }
+        let gd_en = skill_tooltip(gd_eq, .En, gem_db, zh_dict)
+        let gd_zh = skill_tooltip(gd_eq, .ZhTw, gem_db, zh_dict)
+        let db_zh = skill_tooltip(db_eq, .ZhTw, gem_db, zh_dict)
+        assert gd_en.contains("(Lv21, 15% Quality)")
+        assert gd_zh.contains("（等級 21、品質 15%）")
+        assert db_zh.contains("（等級 20、品質 20%）")
+        assert !gd_zh.contains("Quality")
+        assert !db_zh.contains("Quality")
+        let q_item = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Rare, name: "Quality Blade", base_name: "Glass Shank",
+            ilvl: 82i32, req_lv: 60i32, quality: 20i32,
+        }
+        let q_slots_en = build_stage_inventory_slots_with_items([q_item.clone()], find_stage_spec_for_res(ch_spec, mir_sr), .None, .En, zh_dict, true)
+        let q_slots_zh = build_stage_inventory_slots_with_items([q_item], find_stage_spec_for_res(ch_spec, mir_sr), .None, .ZhTw, zh_dict, true)
+        let saw_en_q = false
+        let saw_en_mir = false
+        for sl in q_slots_en {
+            if sl.inventory_id == "Weapon1" && sl.additional_text.contains("20% Quality") { saw_en_q = true }
+            if sl.inventory_id == "Weapon2" && sl.additional_text.contains("Mirrored from Set I") { saw_en_mir = true }
+        }
+        assert saw_en_q && saw_en_mir
+        let saw_zh_q = false
+        let saw_zh_mir = false
+        for sl in q_slots_zh {
+            if sl.inventory_id == "Weapon1" {
+                assert sl.additional_text.contains("品質 20%")
+                assert !sl.additional_text.contains("Quality")
+                saw_zh_q = true
+            }
+            if sl.inventory_id == "Weapon2" {
+                assert sl.additional_text.contains("套裝 II（與套裝 I 共用）")
+                assert !sl.additional_text.contains("Mirrored")
+                saw_zh_mir = true
+            }
+        }
+        assert saw_zh_q && saw_zh_mir
+
+        // 4. Silas' Hunger mentions Corrupted Blood / 腐化之血 + excess Life recovery (NOT Bleeding immunity)
+        let silas_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        silas_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Shadow Assault", gem_lv: 20i32, quality: 20i32,
+                supports: ["Silas' Hunger"], enabled: true, weapon_sets_mask: 2u8, role: "boss",
+            },
+        ]
+        let silas_en = state_derived_description(ch_spec, silas_sr, .En, gem_db, zh_dict)
+        let silas_zh = state_derived_description(maa_spec, silas_sr, .ZhTw, gem_db, zh_dict)
+        assert silas_en.contains("Corrupted Blood")
+        assert silas_en.contains("excess Life recovery")
+        assert !silas_en.contains("bleed immunity")
+        assert silas_zh.contains("腐化之血")
+        assert silas_zh.contains("過量生命回復")
+        assert !silas_zh.contains("解流血")
+
+        // 5. Eviscerate guide keeps Combat Frenzy strictly as persistent buff and notes Frenzy Charge requirement
+        let ev_sr = make_stub_stage_result(9i32, "Late", .Late)
+        ev_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Eviscerate", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 1u8, role: "clear",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Combat Frenzy", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "spirit",
+            },
+        ]
+        let ev_en = state_derived_description(maa_spec, ev_sr, .En, gem_db, zh_dict)
+        let .Some(ev_clr_s) = find_substr(ev_en, "{Clear:}", 0u64) else { assert false; return () }
+        let ev_clr_e = find_substr(ev_en, "\n", ev_clr_s) ?? ev_en.len()
+        let ev_clr_line = ev_en[ev_clr_s..ev_clr_e]
+        assert !ev_clr_line.contains("Combat Frenzy")
+        assert ev_clr_line.contains("Eviscerate (needs Frenzy)")
+        assert ev_en.contains("{Buffs (persistent):}")
+        assert ev_en.contains("Combat Frenzy (Frenzy on Freeze/Electrocute/Pin)")
+        assert ev_en.contains("Eviscerate needs a Frenzy Charge first")
+        assert count_lines(ev_en) <= 8u64
+
+        // 6. Guide explicitly identifies Boss (Set II) vs Clear (Set I) and mirrored swap weapons
+        let mir_en = state_derived_description(ch_spec, mir_sr, .En, gem_db, zh_dict)
+        let mir_zh = state_derived_description(maa_spec, mir_sr, .ZhTw, gem_db, zh_dict)
+        assert mir_en.contains("{Clear:} (Set I) ")
+        assert mir_en.contains("{Boss:} (Set II) ")
+        assert mir_en.contains("Set II mirrors Set I weapon")
+        assert mir_zh.contains("{清怪：}（套裝 I）")
+        assert mir_zh.contains("{打王：}（套裝 II）")
+        assert mir_zh.contains("套裝 II 共用套裝 I 武器")
+
+        // 7. Manifold Master (50042) preserves free Weapon Mastery nodes in XML & .build guides
+        let mm_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        mm_sr.state.ascendancy = "Duelist1"
+        mm_sr.state.asc_nodes = [50042i32, 13437i32]
+        mm_sr.state.ws1_nodes = [46444i32]
+        mm_sr.state.ws2_nodes = [32805i32]
+        let mm_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "maa_sword",
+            display_name: "Master at Arms Sword",
+            class_name: "Duelist",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [mm_sr.clone()],
+        }
+        let .Ok(mm_xml) = build_unified_pob2_xml_full_checked(maa_spec, mm_res, raw_tree, gem_db, .None, sup_ids, .None) else {
+            assert false
+            return ()
+        }
+        assert mm_xml.contains("13437")
+        assert mm_xml.contains("46444")
+        assert mm_xml.contains("32805")
+        assert mm_xml.contains("Manifold Master (1 free per weapon set)")
+        let mm_json_zh = build_stage_build_doc_full(maa_spec, mm_sr, gem_db, zh_dict, Map.new<i32, str>(), .None, sup_ids, "")
+        assert mm_json_zh.contains("\"id\": \"13437\"")
+        assert mm_json_zh.contains("免費武器專精（多面大師）")
+        let mm_json_en = build_stage_build_doc_full(ch_spec, mm_sr, gem_db, zh_dict, Map.new<i32, str>(), .None, sup_ids, "")
+        assert mm_json_en.contains("Free Weapon Mastery (Manifold Master)")
+        let mm_zh = state_derived_description(maa_spec, mm_sr, .ZhTw, gem_db, zh_dict)
+        assert mm_zh.contains("多面大師")
+        assert mm_zh.contains("武器專精")
+        assert !mm_zh.contains("Manifold Master")
+        assert !mm_zh.contains("Weapon Mastery")
+
+        // 8. estimate_stage_player_pools_for_ws uses resolved simulator stats (includes tree %ES!)
+        let es_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        es_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Body, rarity: .Rare, name: "ES Vest", base_name: "Expert Waxed Jacket",
+                ilvl: 82i32, req_lv: 60i32,
+                local: sebbuild.poe_types.LocalItemStats { es: 500.0 },
+            },
+        ]
+        // Node 44299 (Enhanced Barrier): 25% increased maximum Energy Shield in tree-1.0.0.json
+        let es_nid = 44299i32
+        let es_stage_spec = find_stage_spec_for_res(ch_spec, es_sr)
+        let (_, es_base, _) = estimate_stage_player_pools_for_ws(ch_spec, es_sr, es_stage_spec, raw_tree, 1u8)
+        es_sr.state.shared_nodes = [es_nid]
+        let (_, es_with_tree, _) = estimate_stage_player_pools_for_ws(ch_spec, es_sr, es_stage_spec, raw_tree, 1u8)
+        assert es_with_tree > es_base + 100.0
     }
 }
