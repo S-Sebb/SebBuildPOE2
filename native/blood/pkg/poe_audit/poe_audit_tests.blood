@@ -3739,7 +3739,9 @@ test "W23B-03 reject unselected isFree Weapon Mastery and synthesize isMultipleC
         let s6_wm_filt = filter_xml_stage_implicit_passives_with_meta(
             wm_xs[5u64], ma_loaded.results.stages[5u64], ma_loaded.results.tree_root, res, s6_jm,
         )
-        assert !sebbuild.poe_audit_core.i32_vec_contains(s6_wm_filt.ws1_nodes.view_of(), 46444i32)
+        // W25A-04 hydrates selected legacy Weapon Mastery 46444 directly into state.ws1_nodes,
+        // so filter_xml_stage_implicit_passives_with_meta retains both allocated 46444 and extra 49122.
+        assert sebbuild.poe_audit_core.i32_vec_contains(s6_wm_filt.ws1_nodes.view_of(), 46444i32)
         assert sebbuild.poe_audit_core.i32_vec_contains(s6_wm_filt.ws1_nodes.view_of(), 49122i32)
         assert sebbuild.poe_audit_core.i32_vec_contains(s6_wm_filt.passive_ids.view_of(), 49122i32)
         let f_wm_core = Vec.new<sebbuild.poe_types.AuditFinding>()
@@ -4148,6 +4150,276 @@ test "w24b03 r20 legacy wm parity, ws3 notes, build ws split, item mods, class i
         assert dead_with_rs == 0i32
 
         std.sys.Fs.remove(tmp_ch_xml)?
+        std.sys.Fs.remove(tmp_dir)?
+    }
+}
+
+test "w25b03 r21 dagger stab coalescing, bidirectional item mods, full cert meta, classInternalId, config inflation, ws3 notes, pierce dead node" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let ch_xml_text = std.sys.Fs.read_text(std.path.join(ch_dir, "pob2/chayula_dagger_1.0.xml"))?
+        let ch_metas = load_json_stage_sim_metas(std.path.join(ch_dir, "${ch_spec.build_id}_unified_results.json"))
+
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+        let ma_dir = "../../builds/maa_sword_zh_tw"
+        let ma_loaded = load_results_from_dir(ma_dir, ma_spec.pob_stem)?
+        let ma_metas = load_json_stage_sim_metas(std.path.join(ma_dir, "${ma_spec.build_id}_unified_results.json"))
+
+        // 0. Both committed packs MUST keep exact CI baseline findings.
+        let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
+        let ch_sum = format_audit_summary_json("chayula_dagger", 10i32, ch_rep)
+        assert ch_rep.critical_count == 0i32
+        assert ch_rep.high_count == 1i32
+        assert ch_sum.contains("\"4\":0")
+        let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
+        let ma_sum = format_audit_summary_json("maa_sword", 10i32, ma_rep)
+        assert ma_rep.critical_count == 0i32
+        assert ma_rep.high_count == 2i32
+        assert ma_sum.contains("\"2\":0")
+        assert ma_sum.contains("\"4\":0")
+
+        // 1. R21 Chayula 2/3: Coalesce disjoint-mask Dagger Stab XML skill pairs (mask 1 + mask 2 == mask 3).
+        let ds_sk = sebbuild.poe_types.EquippedSkill {
+            name: "Dagger Stab",
+            enabled: true,
+            gem_lv: 1i32,
+            quality: 0i32,
+            weapon_sets_mask: 3u8,
+            supports: ["Martial Tempo"],
+        }
+        let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
+        let sr_ds = make_synth_stage(1i32, "Act 1", .Campaign, "", [], empty_items, [ds_sk], 10.0)
+        let ds_xml_ok = "<PathOfBuilding2><Tree><Spec title=\"Stage 01 Act 1 Lv16\" nodes=\"\"><WeaponSet1 nodes=\"\"/><WeaponSet2 nodes=\"\"/></Spec></Tree><Skills><SkillSet id=\"1\"><Skill enabled=\"true\" set1=\"true\" set2=\"false\"><Gem nameSpec=\"Dagger Stab\" level=\"1\" quality=\"0\" enabled=\"true\"/><Gem nameSpec=\"Martial Tempo\" enabled=\"true\"/></Skill><Skill enabled=\"true\" set1=\"false\" set2=\"true\"><Gem nameSpec=\"Dagger Stab\" level=\"1\" quality=\"0\" enabled=\"true\"/><Gem nameSpec=\"Martial Tempo\" enabled=\"true\"/></Skill></SkillSet></Skills></PathOfBuilding2>"
+        let ds_ok_root = sebbuild.poe_pob_runner.parse_xml(ds_xml_ok)?
+        let f_ds_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_ds.clone()], ds_ok_root, ch_loaded.results.tree_root, res, mut f_ds_ok)
+        assert !has_finding_code(f_ds_ok.view_of(), "XML_WEAPON_SET_MISMATCH")
+        assert !has_finding_code(f_ds_ok.view_of(), "XML_EXTRA_SKILL")
+        assert !has_finding_code(f_ds_ok.view_of(), "XML_SUPPORTS_MISMATCH")
+
+        // Second pair half with wrong level MUST still be caught.
+        let ds_xml_bad_lv = "<PathOfBuilding2><Tree><Spec title=\"Stage 01 Act 1 Lv16\" nodes=\"\"><WeaponSet1 nodes=\"\"/><WeaponSet2 nodes=\"\"/></Spec></Tree><Skills><SkillSet id=\"1\"><Skill enabled=\"true\" set1=\"true\" set2=\"false\"><Gem nameSpec=\"Dagger Stab\" level=\"1\" quality=\"0\" enabled=\"true\"/><Gem nameSpec=\"Martial Tempo\" enabled=\"true\"/></Skill><Skill enabled=\"true\" set1=\"false\" set2=\"true\"><Gem nameSpec=\"Dagger Stab\" level=\"99\" quality=\"0\" enabled=\"true\"/><Gem nameSpec=\"Martial Tempo\" enabled=\"true\"/></Skill></SkillSet></Skills></PathOfBuilding2>"
+        let ds_bad_lv_root = sebbuild.poe_pob_runner.parse_xml(ds_xml_bad_lv)?
+        let f_ds_bad_lv = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_ds.clone()], ds_bad_lv_root, ch_loaded.results.tree_root, res, mut f_ds_bad_lv)
+        assert has_finding_code_sev(f_ds_bad_lv.view_of(), "XML_GEM_LEVEL_MISMATCH", .Critical)
+
+        // Second pair half with mismatched support MUST NOT coalesce cleanly.
+        let ds_xml_bad_sup = "<PathOfBuilding2><Tree><Spec title=\"Stage 01 Act 1 Lv16\" nodes=\"\"><WeaponSet1 nodes=\"\"/><WeaponSet2 nodes=\"\"/></Spec></Tree><Skills><SkillSet id=\"1\"><Skill enabled=\"true\" set1=\"true\" set2=\"false\"><Gem nameSpec=\"Dagger Stab\" level=\"1\" quality=\"0\" enabled=\"true\"/><Gem nameSpec=\"Martial Tempo\" enabled=\"true\"/></Skill><Skill enabled=\"true\" set1=\"false\" set2=\"true\"><Gem nameSpec=\"Dagger Stab\" level=\"1\" quality=\"0\" enabled=\"true\"/><Gem nameSpec=\"Heft\" enabled=\"true\"/></Skill></SkillSet></Skills></PathOfBuilding2>"
+        let ds_bad_sup_root = sebbuild.poe_pob_runner.parse_xml(ds_xml_bad_sup)?
+        let f_ds_bad_sup = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_ds], ds_bad_sup_root, ch_loaded.results.tree_root, res, mut f_ds_bad_sup)
+        assert has_finding_code_sev(f_ds_bad_sup.view_of(), "XML_WEAPON_SET_MISMATCH", .Critical)
+        assert has_finding_code_sev(f_ds_bad_sup.view_of(), "XML_EXTRA_SKILL", .Critical)
+
+        // 2. R21 Code 5 #1: Bidirectional XML item & augment modifier parity.
+        let world_opt = res.sim_world
+        assert world_opt is .Some(_)
+        let idb = match world_opt {
+            .Some(w) => w.items,
+            .None => sebbuild.poe_items.ItemDatabase.empty(),
+        }
+        let dummy_it = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1,
+            name: "Test Dagger",
+            base_name: "Glass Shank",
+            rarity: .Rare,
+            augments: ["Iron Rune (Weapon)"],
+        }
+        let ir_id = resolve_audit_augment_id(idb, dummy_it, 0u64, "Iron Rune (Weapon)", "Weapon 1")
+        let lir_id = resolve_audit_augment_id(idb, dummy_it, 0u64, "Lesser Iron Rune (Weapon)", "Weapon 1")
+        let ri_id = resolve_audit_augment_id(idb, dummy_it, 0u64, "Rabbit Idol (Body Armour)", "Body Armour")
+        let pir_id = resolve_audit_augment_id(idb, dummy_it, 0u64, "Perfect Iron Rune (EV/ES)", "Body Armour")
+        assert ir_id is .Some(_)
+        assert lir_id is .Some(_)
+        assert ri_id is .Some(_)
+        assert pir_id is .Some(_)
+        let ir_ln = match ir_id { .Some(a) => idb.augments[a.to_u64()].lines[0u64], .None => "" }
+        let lir_ln = match lir_id { .Some(a) => idb.augments[a.to_u64()].lines[0u64], .None => "" }
+        assert ir_ln != lir_ln
+
+        // Matching item with Iron Rune (Weapon) + 1 affix passes with 0 findings.
+        let parity_it = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1,
+            name: "Test Dagger",
+            base_name: "Glass Shank",
+            rarity: .Rare,
+            affixes: [sebbuild.poe_types.ValidatedAffix {
+                table: "Daggers",
+                mod_name: "of the Mongoose",
+                is_prefix: false,
+                level: 1i32,
+                families: ["Dexterity"],
+                values: [10.0],
+                text: "+10 to Dexterity",
+            }],
+            augments: ["Iron Rune (Weapon)"],
+        }
+        let parity_txt_ok = "Rarity: RARE\nTest Dagger\nGlass Shank\nImplicits: 0\n+10 to Dexterity\n{crafted}${ir_ln}"
+        let f_it_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        check_xml_item_mods_parity_with_db("Act 1", 1u64, "Weapon 1", parity_it, parity_txt_ok, world_opt, mut f_it_ok)
+        assert f_it_ok.is_empty()
+
+        // Iron Rune -> Lesser Iron Rune substitution MUST fail Critical XML_ITEM_MODS_MISMATCH.
+        let parity_txt_tier = "Rarity: RARE\nTest Dagger\nGlass Shank\nImplicits: 0\n+10 to Dexterity\n{crafted}${lir_ln}"
+        let f_it_tier = Vec.new<sebbuild.poe_types.AuditFinding>()
+        check_xml_item_mods_parity_with_db("Act 1", 1u64, "Weapon 1", parity_it, parity_txt_tier, world_opt, mut f_it_tier)
+        assert has_finding_code_sev(f_it_tier.view_of(), "XML_ITEM_MODS_MISMATCH", .Critical)
+
+        // Deleting an affix from expected LiteralItem while XML retains it MUST fail Critical XML_ITEM_MODS_MISMATCH.
+        let parity_it_dropped = parity_it.clone()
+        parity_it_dropped.affixes = []
+        let f_it_drop = Vec.new<sebbuild.poe_types.AuditFinding>()
+        check_xml_item_mods_parity_with_db("Act 1", 1u64, "Weapon 1", parity_it_dropped, parity_txt_ok, world_opt, mut f_it_drop)
+        assert has_finding_code_sev(f_it_drop.view_of(), "XML_ITEM_MODS_MISMATCH", .Critical)
+        assert find_finding_msg(f_it_drop.view_of(), "XML_ITEM_MODS_MISMATCH").contains("unexpected")
+
+        // 3. R21 Code 5 #2: Full-mode optimality cert fields wired onto StageAuditContext.
+        let empty_wm: [StageWsAuditMetrics; 0] = []
+        let empty_ov_kind = Map.new<i32, bool>()
+        let empty_ov_tgt = Map.new<i32, i32>()
+        let ch_ctxs = build_stage_contexts_with_opts(
+            ch_spec, ch_loaded.results, ch_loaded.results.stages.view_of(), ch_metas.view_of(), res, empty_wm, empty_ov_kind, empty_ov_tgt, true,
+        )
+        assert ch_ctxs.len() == 10u64
+        assert ch_ctxs[0u64].has_full_cert_meta
+        assert ch_ctxs[0u64].discrete_audit_complete
+        assert ch_ctxs[0u64].support_2swap_audit_complete
+        assert ch_ctxs[0u64].support_2swap_required
+        assert ch_ctxs[0u64].improving_discrete_swaps == 0i32
+        assert ch_ctxs[0u64].expected_class_internal_id == "10"
+
+        let ma_ctxs = build_stage_contexts_with_opts(
+            ma_spec, ma_loaded.results, ma_loaded.results.stages.view_of(), ma_metas.view_of(), res, empty_wm, empty_ov_kind, empty_ov_tgt, true,
+        )
+        assert ma_ctxs.len() == 10u64
+        assert ma_ctxs[0u64].expected_class_internal_id == "3"
+
+        let bad_metas = ch_metas.clone()
+        bad_metas[0u64].discrete_audit_complete = false
+        bad_metas[0u64].support_2swap_audit_complete = false
+        bad_metas[0u64].improving_discrete_swaps = 2i32
+        let bad_ctxs = build_stage_contexts_with_opts(
+            ch_spec, ch_loaded.results, ch_loaded.results.stages.view_of(), bad_metas.view_of(), res, empty_wm, empty_ov_kind, empty_ov_tgt, true,
+        )
+        let f_cert = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_2_optimality(ch_loaded.results.stages[0u64], bad_ctxs[0u64], mut f_cert)
+        assert has_finding_code_sev(f_cert.view_of(), "INCOMPLETE_DISCRETE_AUDIT", .High)
+        assert has_finding_code_sev(f_cert.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT", .High)
+        assert has_finding_code_sev(f_cert.view_of(), "SUBOPTIMAL_DISCRETE_CHOICE", .High)
+
+        // 4. R21 Code 5 #4 & #5: classInternalId parsing + enforce_class_identity + CustomModifierBlock config inflation.
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild-w25b03-test")
+        std.sys.Fs.make_dir_all(tmp_dir)?
+        let tmp_xml = std.path.join(tmp_dir, "chayula_dagger_1.0.xml")
+
+        let stripped_xml = replace_first_substr(
+            ch_xml_text,
+            "classId=\"10\" classInternalId=\"10\" ascendClassId=\"0\" ascendancyInternalId=\"\"",
+            "",
+        )
+        assert stripped_xml != ch_xml_text
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(stripped_xml))?
+        let f_st_load = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let (st_xs, _, _) = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_st_load)
+        assert st_xs[0u64].enforce_class_identity
+        assert st_xs[0u64].class_internal_id == ""
+        let f_st_chk = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_xml_with_contexts(
+            [ch_loaded.results.stages[0u64].clone()],
+            [ch_ctxs[0u64].clone()],
+            [st_xs[0u64].clone()],
+            mut f_st_chk,
+        )
+        assert has_finding_code_sev(f_st_chk.view_of(), "XML_CLASS_IDENTITY_MISMATCH", .Critical)
+
+        let bad_cid_xml = replace_first_substr(ch_xml_text, "classInternalId=\"10\"", "classInternalId=\"3\"")
+        assert bad_cid_xml != ch_xml_text
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(bad_cid_xml))?
+        let f_bc_load = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let (bc_xs, _, _) = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_bc_load)
+        assert bc_xs[0u64].class_internal_id == "3"
+        let f_bc_chk = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_xml_with_contexts(
+            [ch_loaded.results.stages[0u64].clone()],
+            [ch_ctxs[0u64].clone()],
+            [bc_xs[0u64].clone()],
+            mut f_bc_chk,
+        )
+        assert has_finding_code_sev(f_bc_chk.view_of(), "XML_CLASS_IDENTITY_MISMATCH", .Critical)
+        assert find_finding_msg(f_bc_chk.view_of(), "XML_CLASS_IDENTITY_MISMATCH").contains("classInternalId")
+
+        let inf_xml = replace_first_substr(
+            ch_xml_text,
+            "</ConfigSet>",
+            "  <CustomModifierBlock enabled=\"true\">+9999 to maximum Life</CustomModifierBlock>\n    </ConfigSet>",
+        )
+        assert inf_xml != ch_xml_text
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(inf_xml))?
+        let f_inf = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_inf)
+        assert has_finding_code_sev(f_inf.view_of(), "XML_CONFIG_INFLATION", .Critical)
+
+        let dis_inf_xml = replace_first_substr(
+            ch_xml_text,
+            "</ConfigSet>",
+            "  <CustomModifierBlock enabled=\"false\">+9999 to maximum Life</CustomModifierBlock>\n    </ConfigSet>",
+        )
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(dis_inf_xml))?
+        let f_dis_inf = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_dis_inf)
+        assert !has_finding_code(f_dis_inf.view_of(), "XML_CONFIG_INFLATION")
+
+        // 5. R21 Code 5 #6: Bidirectional WS3 <Notes> parity (both empty and non-empty st.ws3_nodes).
+        let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
+        let sr_ws3_empty = make_synth_stage(6i32, "Act 6", .Campaign, "", [], empty_items, empty_skills, 10.0)
+        let ws3_notes_extra_xml = "<PathOfBuilding2><Tree><Spec title=\"Stage 06 Act 6 Lv65\" nodes=\"\"><WeaponSet1 nodes=\"\"/><WeaponSet2 nodes=\"\"/></Spec></Tree><Notes>- Act 6 (Lv65): Boss 1 DPS | WS3 Passives: 991,992</Notes></PathOfBuilding2>"
+        let ws3_notes_extra_root = sebbuild.poe_pob_runner.parse_xml(ws3_notes_extra_xml)?
+        let f_ws3_e = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_ws3_empty], ws3_notes_extra_root, ch_loaded.results.tree_root, res, mut f_ws3_e)
+        assert has_finding_code_sev(f_ws3_e.view_of(), "XML_WS_EXTRA_PASSIVE", .Critical)
+
+        let sr_ws3_one = make_synth_stage(6i32, "Act 6", .Campaign, "", [], empty_items, empty_skills, 10.0)
+        sr_ws3_one.state.ws3_nodes.push(991i32)
+        let f_ws3_one_extra = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_ws3_one.clone()], ws3_notes_extra_root, ch_loaded.results.tree_root, res, mut f_ws3_one_extra)
+        assert has_finding_code_sev(f_ws3_one_extra.view_of(), "XML_WS_EXTRA_PASSIVE", .Critical)
+        assert find_finding_msg(f_ws3_one_extra.view_of(), "XML_WS_EXTRA_PASSIVE").contains("992")
+
+        // 6. R21 Chayula 1 #2 & 2 #1: pierce / piercing lines classified dead when !has_proj -> Clean Shot (42781).
+        assert is_dead_arch_line(
+            "+15% surpassing chance to pierce a target",
+            false, false, false, true, false,
+            false, false, false, false,
+            false, false, false,
+            false, false, false, false, false, false,
+            false, false, false, false, true, false,
+        )
+        assert is_dead_arch_line(
+            "piercing hits deal more damage",
+            false, false, false, true, false,
+            false, false, false, false,
+            false, false, false,
+            false, false, false, false, false, false,
+            false, false, false, false, true, false,
+        )
+        assert !is_dead_arch_line(
+            "+15% surpassing chance to pierce a target",
+            false, false, false, true, false,
+            false, false, false, false,
+            true, false, false,
+            false, false, false, false, false, false,
+            false, false, false, false, true, false,
+        )
+        let sr_clean_shot = make_synth_stage(1i32, "Act 1", .Campaign, "", [], empty_items, empty_skills, 10.0)
+        sr_clean_shot.state.shared_nodes.push(42781i32)
+        assert compute_dead_archetype_passives(sr_clean_shot.state, ch_spec, res, empty_ov_kind, empty_ov_tgt) >= 1i32
+
+        std.sys.Fs.remove(tmp_xml)?
         std.sys.Fs.remove(tmp_dir)?
     }
 }

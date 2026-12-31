@@ -91,6 +91,9 @@ pub struct JsonStageSimMeta {
     pub ws1_mastery_node: i32 = 0i32,
     pub ws2_mastery_node: i32 = 0i32,
     pub ws3_mastery_node: i32 = 0i32,
+    pub discrete_audit_complete: bool = false,
+    pub support_2swap_audit_complete: bool = false,
+    pub improving_discrete_swaps: i32 = 0i32,
 }
 
 // ---------------------------------------------------------------------------
@@ -1358,8 +1361,11 @@ fn load_json_stage_sim_metas_with_augs(
                         let has_opt = false
                         let p_done = false
                         let s_done = false
+                        let d_done = false
+                        let s2_done = false
                         let imp_p = 0i32
                         let imp_s = 0i32
+                        let imp_d = 0i32
                         let oa_opt = try { sc.opt_field("optimality_audit")? } catch { std.json.Bad { .. } => .None }
                         match oa_opt {
                             .Some(oac) => {
@@ -1368,8 +1374,11 @@ fn load_json_stage_sim_metas_with_augs(
                                     has_opt = true
                                     p_done = try { oac.opt_bool("passive_audit_complete")? ?? false } catch { std.json.Bad { .. } => false }
                                     s_done = try { oac.opt_bool("support_audit_complete")? ?? false } catch { std.json.Bad { .. } => false }
+                                    d_done = try { oac.opt_bool("discrete_audit_complete")? ?? false } catch { std.json.Bad { .. } => false }
+                                    s2_done = try { oac.opt_bool("support_2swap_audit_complete")? ?? false } catch { std.json.Bad { .. } => false }
                                     imp_p = count_json_array_len(oac, "improving_passive_swaps")
                                     imp_s = count_json_array_len(oac, "improving_support_swaps")
+                                    imp_d = count_json_array_len(oac, "improving_discrete_swaps")
                                 }
                             },
                             .None => {},
@@ -1492,6 +1501,9 @@ fn load_json_stage_sim_metas_with_augs(
                             ws1_mastery_node: ws1_mastery_node,
                             ws2_mastery_node: ws2_mastery_node,
                             ws3_mastery_node: ws3_mastery_node,
+                            discrete_audit_complete: d_done,
+                            support_2swap_audit_complete: s2_done,
+                            improving_discrete_swaps: imp_d,
                         })
                     },
                     .None => break,
@@ -2429,6 +2441,8 @@ fn load_pillar4_xml_stages_with_root_and_text(
         return (out, .None, xml_text)
     }
 
+    check_xml_config_inflation(root, mut extra_findings)
+
     let specs = match sebbuild.poe_pob_runner.elem_find_child(root, "Tree") {
         .Some(tree_el) => sebbuild.poe_pob_runner.elem_findall(tree_el, "Spec"),
         .None => [],
@@ -2447,13 +2461,14 @@ fn load_pillar4_xml_stages_with_root_and_text(
         let sp = specs[i]
         let title = sebbuild.poe_pob_runner.elem_get_attr(sp, "title") ?? ""
         let class_id_opt = parse_i32_ascii((sebbuild.poe_pob_runner.elem_get_attr(sp, "classId") ?? "").trim())
+        let class_int_id = (sebbuild.poe_pob_runner.elem_get_attr(sp, "classInternalId") ?? "").trim()
         let asc_id_opt = parse_i32_ascii((sebbuild.poe_pob_runner.elem_get_attr(sp, "ascendClassId") ?? "").trim())
         let asc_int_id = sebbuild.poe_pob_runner.elem_get_attr(sp, "ascendancyInternalId") ?? ""
         let has_cls_id = match (class_id_opt, asc_id_opt) {
             (.Some(_), .Some(_)) => true,
             (.Some(_), .None) => true,
             (.None, .Some(_)) => true,
-            (.None, .None) => !asc_int_id.is_empty(),
+            (.None, .None) => !asc_int_id.is_empty() || !class_int_id.is_empty(),
         }
         let parsed_class_id = class_id_opt ?? -1i32
         let parsed_asc_id = asc_id_opt ?? -1i32
@@ -2575,7 +2590,9 @@ fn load_pillar4_xml_stages_with_root_and_text(
             mastery_node_effects: me_pairs,
             variant_override_effects: vo_pairs,
             has_class_identity: has_cls_id,
+            enforce_class_identity: true,
             class_id: parsed_class_id,
+            class_internal_id: class_int_id,
             ascend_class_id: parsed_asc_id,
             ascendancy_internal_id: asc_int_id,
         })
@@ -3588,7 +3605,7 @@ priv fn is_dead_arch_line(
     if low.contains("grenade") && !has_grenade { return true }
     if (low.contains("crossbow") || low.contains("bolt") || low.contains("ammunition")) && !has_xbow { return true }
     if low.contains("quiver") && !has_quiver { return true }
-    if low.contains("projectile") && !(has_proj || has_bow || has_xbow) { return true }
+    if (low.contains("projectile") || low.contains("pierce") || low.contains("piercing")) && !(has_proj || has_bow || has_xbow) { return true }
     if low.contains("with bows") && !has_bow { return true }
     if (low.contains("with maces") || low.contains("mace slam")) && !has_mace { return true }
     if low.contains("with axes") && !has_axe { return true }
@@ -3904,6 +3921,42 @@ fn check_must_be_both_ws(
     (false, "")
 }
 
+fn strip_free_mm_weapon_masteries(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
+    if !has_manifold_master_in_state(st) {
+        return st.clone()
+    }
+    let out = st.clone()
+    let asc = Vec.new<i32>()
+    for nid in st.asc_nodes {
+        if !sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid) {
+            asc.push(nid)
+        }
+    }
+    let ws1 = Vec.new<i32>()
+    for nid in st.ws1_nodes {
+        if !sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid) {
+            ws1.push(nid)
+        }
+    }
+    let ws2 = Vec.new<i32>()
+    for nid in st.ws2_nodes {
+        if !sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid) {
+            ws2.push(nid)
+        }
+    }
+    let ws3 = Vec.new<i32>()
+    for nid in st.ws3_nodes {
+        if !sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid) {
+            ws3.push(nid)
+        }
+    }
+    out.asc_nodes = asc
+    out.ws1_nodes = ws1
+    out.ws2_nodes = ws2
+    out.ws3_nodes = ws3
+    out
+}
+
 fn check_campaign_asc_regression(
     prev_st: sebbuild.poe_types.BuildState,
     cur_st: sebbuild.poe_types.BuildState,
@@ -3921,7 +3974,11 @@ fn check_campaign_asc_regression(
             if cur_st.ascendancy != prev_st.ascendancy {
                 return true
             }
+            let both_mm = has_manifold_master_in_state(prev_st) && has_manifold_master_in_state(cur_st)
             for nid in prev_st.asc_nodes {
+                if both_mm && sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid) {
+                    continue
+                }
                 if !sebbuild.poe_audit_core.i32_vec_contains(cur_st.asc_nodes.view_of(), nid) {
                     return true
                 }
@@ -5306,7 +5363,9 @@ fn filter_xml_stage_implicit_passives_with_meta(
         mastery_node_effects: xs.mastery_node_effects.clone(),
         variant_override_effects: norm_vo_pairs,
         has_class_identity: xs.has_class_identity,
+        enforce_class_identity: xs.enforce_class_identity,
         class_id: xs.class_id,
+        class_internal_id: xs.class_internal_id.clone(),
         ascend_class_id: xs.ascend_class_id,
         ascendancy_internal_id: xs.ascendancy_internal_id.clone(),
     }
@@ -5510,15 +5569,223 @@ fn normalize_xml_mod_line(raw_ln: str) -> str {
     sebbuild.poe_export_core.ascii_lower_str(cur)
 }
 
-fn check_xml_item_mods_parity(
+fn check_xml_config_inflation_container(
+    container: sebbuild.poe_pob_runner.XmlElem,
+    label: str,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    for child in container.children {
+        if child.tag == "CustomModifierBlock" {
+            let enabled_raw = sebbuild.poe_export_core.ascii_lower_str(
+                (sebbuild.poe_pob_runner.elem_get_attr(child, "enabled") ?? "true").trim()
+            )
+            if enabled_raw != "false" && !child.text.trim().is_empty() {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                    "$label: enabled <CustomModifierBlock> is forbidden (no config inflation)",
+                )
+            }
+        } else if child.tag == "Input" {
+            let nm_low = sebbuild.poe_export_core.ascii_lower_str(
+                (sebbuild.poe_pob_runner.elem_get_attr(child, "name") ?? "").trim()
+            )
+            if nm_low == "custommods" {
+                let s_val = (sebbuild.poe_pob_runner.elem_get_attr(child, "string") ?? "").trim()
+                if !s_val.is_empty() || !child.text.trim().is_empty() {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                        "$label: customMods input is forbidden (no config inflation)",
+                    )
+                }
+            }
+        } else if child.tag == "Placeholder" {
+            if sebbuild.poe_pob_runner.elem_has_attr(child, "string") {
+                let ph_name = sebbuild.poe_pob_runner.elem_get_attr(child, "name") ?? ""
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                    "$label: string <Placeholder name='$ph_name'> is forbidden (no config inflation)",
+                )
+            }
+        }
+    }
+}
+
+fn check_xml_config_inflation(
+    root: sebbuild.poe_pob_runner.XmlElem,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    match sebbuild.poe_pob_runner.elem_find_child(root, "Config") {
+        .Some(cfg_el) => {
+            check_xml_config_inflation_container(cfg_el, "Config", mut findings)
+            let csets = sebbuild.poe_pob_runner.elem_findall(cfg_el, "ConfigSet")
+            for ci in 0u64..csets.len() {
+                let cs = csets[ci]
+                let cid = sebbuild.poe_pob_runner.elem_get_attr(cs, "id") ?? "${ci + 1u64}"
+                check_xml_config_inflation_container(cs, "ConfigSet(id=$cid)", mut findings)
+            }
+        },
+        .None => {},
+    }
+}
+
+fn is_xml_item_header_or_meta_line(low: str) -> bool {
+    if low == "corrupted" || low == "sanctified" || low == "mirrored" || low == "unidentified" {
+        return true
+    }
+    low.starts_with("rarity:")
+        || low.starts_with("quality:")
+        || low.starts_with("sockets:")
+        || low.starts_with("item level:")
+        || low.starts_with("implicits:")
+        || low.starts_with("levelreq:")
+        || low.starts_with("crafted:")
+        || low.starts_with("prefix:")
+        || low.starts_with("suffix:")
+        || low.starts_with("variant:")
+        || low.starts_with("selected variant:")
+        || low.starts_with("league:")
+        || low.starts_with("unique id:")
+        || low.starts_with("note:")
+        || low.starts_with("radius:")
+        || low.starts_with("limited to:")
+}
+
+fn split_augment_name_and_slot_suffix(raw_name: str) -> (str, str) {
+    let t = raw_name.trim()
+    if t.ends_with(")") {
+        let idx_opt: Option<u64> = try { .Some(t.find(" (")?) } catch { std.NotFound { .. } => .None }
+        match idx_opt {
+            .Some(pos) => {
+                let base = str_slice(t, 0u64, pos).trim()
+                let sfx = str_slice(t, pos + 2u64, t.len() - 1u64).trim()
+                return (base, sfx)
+            },
+            .None => {},
+        }
+    }
+    (t.clone(), "")
+}
+
+fn normalize_audit_augment_slot_suffix(sfx: str) -> str {
+    let low = sebbuild.poe_types.norm_key(sfx)
+    match low {
+        "body armour" | "body" => "body",
+        "martial weapon" | "weapon" => "weapon",
+        "ev/es" | "ar/ev" | "ar/es" | "ar" | "ev" | "es" | "armour" => "armour",
+        _ => low,
+    }
+}
+
+fn pob_slot_preferred_augment_slots(pob_sl: str) -> Vec<str> {
+    match pob_sl {
+        "Body Armour" => ["body", "armour"],
+        "Helmet" => ["helmet", "armour"],
+        "Gloves" => ["gloves", "armour"],
+        "Boots" => ["boots", "armour"],
+        "Weapon 1" | "Weapon 1 Swap" => ["weapon", "wand", "staff", "sceptre"],
+        "Weapon 2" | "Weapon 2 Swap" => ["shield", "focus", "armour", "weapon", "sceptre"],
+        _ => [],
+    }
+}
+
+fn resolve_audit_augment_id(
+    idb: sebbuild.poe_items.ItemDatabase,
+    it: sebbuild.poe_types.LiteralItem,
+    aug_idx: u64,
+    aug_nm: str,
+    pob_sl: str,
+) -> Option<u16> {
+    let (base_nm, raw_sfx) = split_augment_name_and_slot_suffix(aug_nm)
+    let base_norm = sebbuild.poe_types.norm_key(base_nm)
+    if aug_idx < it.augment_ids.len() {
+        let aid = it.augment_ids[aug_idx]
+        let ai = aid.to_u64()
+        if ai < idb.augments.len() {
+            if base_norm.is_empty() || sebbuild.poe_types.norm_key(idb.augments[ai].name) == base_norm {
+                return .Some(aid)
+            }
+        }
+    }
+    let norm_full = sebbuild.poe_types.norm_key(aug_nm)
+    match idb.augment_by_key.lookup_str(norm_full) {
+        .Some(id) => return .Some(id),
+        .None => {},
+    }
+    if !raw_sfx.is_empty() {
+        let mapped_sfx = normalize_audit_augment_slot_suffix(raw_sfx)
+        match idb.augment_by_name_slot.lookup_str("${base_norm}\t${mapped_sfx}") {
+            .Some(id) => return .Some(id),
+            .None => {},
+        }
+    }
+    let prefs = pob_slot_preferred_augment_slots(pob_sl)
+    for pref in prefs {
+        match idb.augment_by_name_slot.lookup_str("${base_norm}\t${pref}") {
+            .Some(id) => return .Some(id),
+            .None => {},
+        }
+    }
+    idb.augment_by_name.lookup_str(base_norm)
+}
+
+fn audit_compute_augment_eff_mult(
+    aug_key: str,
+    aug_name: str,
+    aug_type: str,
+    eff_aug_pct: f64,
+    eff_sc_pct: f64,
+    eff_rune_pct: f64,
+) -> f64 {
+    let is_soul_core = false
+    let is_rune = false
+    if !aug_type.is_empty() {
+        is_soul_core = aug_type == "SoulCore"
+        is_rune = aug_type == "Rune"
+    } else {
+        let key_l = sebbuild.poe_export_core.ascii_lower_str(aug_key)
+        let name_l = sebbuild.poe_export_core.ascii_lower_str(aug_name)
+        is_soul_core = name_l.contains("soul core") || key_l.contains("soul core")
+        is_rune = !is_soul_core && (name_l.contains("rune") || key_l.contains("rune"))
+    }
+    let pct: f64 = eff_aug_pct
+    if is_soul_core {
+        pct = pct + eff_sc_pct
+    } else if is_rune {
+        pct = pct + eff_rune_pct
+    }
+    let mult: f64 = 1.0 + pct / 100.0
+    if mult > 0.0 { mult } else { 0.0 }
+}
+
+fn push_mod_multiset_entry(
+    mut counts: Map<str, i32>,
+    mut display: Map<str, str>,
+    mut order: Vec<str>,
+    norm: str,
+    raw: str,
+) {
+    match counts.lookup(norm) {
+        .Some(c) => counts.insert(norm.clone(), c + 1i32),
+        .None => {
+            counts.insert(norm.clone(), 1i32)
+            display.insert(norm.clone(), raw.clone())
+            order.push(norm.clone())
+        },
+    }
+}
+
+fn check_xml_item_mods_parity_with_db(
     sname: str,
     item_set_num: u64,
     pob_sl: str,
     it: sebbuild.poe_types.LiteralItem,
     item_txt: str,
+    sim_world_opt: Option<sebbuild.poe_sim.WorldContext>,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
-    let xml_lines = Set.new<str>()
+    let raw_lines = Vec.new<str>()
+    let imp_hdr_idx: i32 = -1i32
+    let imp_count: u64 = 0u64
     let crafted_count = 0u64
     for raw_ln in item_txt.lines() {
         let trimmed = raw_ln.trim()
@@ -5526,43 +5793,218 @@ fn check_xml_item_mods_parity(
         if trimmed.starts_with("{crafted}") {
             crafted_count = crafted_count + 1u64
         }
-        let norm = normalize_xml_mod_line(trimmed)
-        if !norm.is_empty() {
-            xml_lines.insert(norm)
+        let low = sebbuild.poe_export_core.ascii_lower_str(trimmed)
+        if imp_hdr_idx < 0i32 && low.starts_with("implicits:") {
+            imp_hdr_idx = raw_lines.len().to_i32()
+            let cnt_raw = str_slice(trimmed, 10u64, trimmed.len()).trim()
+            match parse_i32_ascii(cnt_raw) {
+                .Some(n) => { if n > 0i32 { imp_count = n.to_u64() } },
+                .None => {},
+            }
+        }
+        raw_lines.push(trimmed)
+    }
+
+    let xml_imp_set = Set.new<str>()
+    let xml_body_counts = Map.new<str, i32>()
+    let xml_body_disp = Map.new<str, str>()
+    let xml_body_order = Vec.new<str>()
+    let xml_noncrafted_counts = Map.new<str, i32>()
+    let xml_noncrafted_disp = Map.new<str, str>()
+    let xml_noncrafted_order = Vec.new<str>()
+
+    let body_start: u64 = if imp_hdr_idx >= 0i32 {
+        let start_i = imp_hdr_idx.to_u64() + 1u64
+        let end_i = start_i + imp_count
+        let clamped_end = if end_i > raw_lines.len() { raw_lines.len() } else { end_i }
+        for i in start_i..clamped_end {
+            let norm_i = normalize_xml_mod_line(raw_lines[i])
+            if !norm_i.is_empty() {
+                xml_imp_set.insert(norm_i)
+            }
+        }
+        clamped_end
+    } else if !raw_lines.is_empty() && sebbuild.poe_export_core.ascii_lower_str(raw_lines[0u64]).starts_with("rarity:") {
+        if raw_lines.len() >= 3u64 { 3u64 } else { raw_lines.len() }
+    } else {
+        0u64
+    }
+
+    for i in body_start..raw_lines.len() {
+        let ln = raw_lines[i]
+        let low = sebbuild.poe_export_core.ascii_lower_str(ln)
+        if is_xml_item_header_or_meta_line(low) { continue }
+        let is_crafted = ln.starts_with("{crafted}")
+        let norm = normalize_xml_mod_line(ln)
+        if norm.is_empty() { continue }
+        push_mod_multiset_entry(mut xml_body_counts, mut xml_body_disp, mut xml_body_order, norm, ln)
+        if !is_crafted {
+            push_mod_multiset_entry(mut xml_noncrafted_counts, mut xml_noncrafted_disp, mut xml_noncrafted_order, norm, ln)
         }
     }
 
-    let missing = Vec.new<str>()
-    let seen_miss = Set.new<str>()
-    let expected_raw = Vec.new<str>()
-    for aff in it.affixes {
-        for ln in aff.text.lines() {
-            expected_raw.push(ln.clone())
-        }
-    }
-    for uln in it.unique_lines {
-        for ln in uln.lines() {
-            expected_raw.push(ln.clone())
-        }
-    }
+    // 1. Expected implicit / corrupted implicit / anoint lines
+    let missing_imps = Vec.new<str>()
+    let seen_miss_imp = Set.new<str>()
+    let expected_imps = Vec.new<str>()
     for iln in it.implicit_lines_override {
-        expected_raw.push(iln.clone())
+        expected_imps.push(iln.clone())
     }
     for cln in it.corrupted_implicit_lines {
-        expected_raw.push(cln.clone())
+        expected_imps.push(cln.clone())
     }
     if !it.anoint_name.trim().is_empty() {
-        expected_raw.push("Allocates ${it.anoint_name.trim()}")
+        expected_imps.push("Allocates ${it.anoint_name.trim()}")
     }
-    for raw in expected_raw {
+    for raw in expected_imps {
         let clean = raw.trim()
         if clean.is_empty() || sebbuild.poe_export_core.is_hidden_datamine_line(clean) { continue }
         if clean == "Corrupted" || clean == "Sanctified" { continue }
         let norm = normalize_xml_mod_line(clean)
-        if !norm.is_empty() && !xml_lines.contains(norm) && seen_miss.insert(norm) {
-            missing.push(clean)
+        if norm.is_empty() { continue }
+        let present = if imp_hdr_idx >= 0i32 {
+            xml_imp_set.contains(norm)
+        } else {
+            xml_body_counts.contains(norm)
+        }
+        if !present && seen_miss_imp.insert(norm) {
+            missing_imps.push(clean)
         }
     }
+
+    // 2. Expected explicit / unique body lines
+    let exp_noncrafted_counts = Map.new<str, i32>()
+    let exp_noncrafted_disp = Map.new<str, str>()
+    let exp_noncrafted_order = Vec.new<str>()
+    let exp_body_counts = Map.new<str, i32>()
+    let exp_body_disp = Map.new<str, str>()
+    let exp_body_order = Vec.new<str>()
+
+    let expected_body_raw = Vec.new<str>()
+    for aff in it.affixes {
+        for ln in aff.text.lines() {
+            expected_body_raw.push(ln.clone())
+        }
+    }
+    for uln in it.unique_lines {
+        for ln in uln.lines() {
+            expected_body_raw.push(ln.clone())
+        }
+    }
+    for raw in expected_body_raw {
+        let clean = raw.trim()
+        if clean.is_empty() || sebbuild.poe_export_core.is_hidden_datamine_line(clean) { continue }
+        if clean == "Corrupted" || clean == "Sanctified" { continue }
+        let norm = normalize_xml_mod_line(clean)
+        if norm.is_empty() { continue }
+        push_mod_multiset_entry(mut exp_noncrafted_counts, mut exp_noncrafted_disp, mut exp_noncrafted_order, norm, clean)
+        push_mod_multiset_entry(mut exp_body_counts, mut exp_body_disp, mut exp_body_order, norm, clean)
+    }
+
+    // 3. Resolve augments against ItemDatabase when available (handling slot suffixes & eff_mult)
+    let all_augs_resolved = true
+    if !it.augments.is_empty() {
+        match sim_world_opt {
+            .Some(world) => {
+                let idb = world.items
+                let total_aug_eff: f64 = 0.0
+                let total_sc_eff: f64 = 0.0
+                let total_rune_eff: f64 = 0.0
+                for sd in it.global_stats {
+                    if sd.id == sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT {
+                        total_aug_eff = total_aug_eff + sd.val
+                    } else if sd.id == sebbuild.poe_types.STAT_SOUL_CORE_EFFECT_PCT {
+                        total_sc_eff = total_sc_eff + sd.val
+                    } else if sd.id == sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT {
+                        total_rune_eff = total_rune_eff + sd.val
+                    }
+                }
+                for ai in 0u64..it.augments.len() {
+                    let aug_nm = it.augments[ai]
+                    match resolve_audit_augment_id(idb, it, ai, aug_nm, pob_sl) {
+                        .Some(aid) => {
+                            let aug = idb.augments[aid.to_u64()]
+                            let self_aug_eff: f64 = 0.0
+                            let self_sc_eff: f64 = 0.0
+                            let self_rune_eff: f64 = 0.0
+                            for op in aug.global_effects {
+                                if op.stat_id == sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT {
+                                    self_aug_eff = self_aug_eff + op.val
+                                } else if op.stat_id == sebbuild.poe_types.STAT_SOUL_CORE_EFFECT_PCT {
+                                    self_sc_eff = self_sc_eff + op.val
+                                } else if op.stat_id == sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT {
+                                    self_rune_eff = self_rune_eff + op.val
+                                }
+                            }
+                            let eff_mult = audit_compute_augment_eff_mult(
+                                aug_nm,
+                                aug.name,
+                                aug.aug_type,
+                                total_aug_eff - self_aug_eff,
+                                total_sc_eff - self_sc_eff,
+                                total_rune_eff - self_rune_eff,
+                            )
+                            let aug_lines = Vec.new<str>()
+                            for ln in aug.lines { aug_lines.push(ln.clone()) }
+                            if it.bonded_applied {
+                                for bln in aug.bonded_lines { aug_lines.push(bln.clone()) }
+                            }
+                            for aln in aug_lines {
+                                let clean = aln.trim()
+                                if clean.is_empty() { continue }
+                                let low = sebbuild.poe_export_core.ascii_lower_str(clean)
+                                let scaled = if eff_mult != 1.0
+                                    && !sebbuild.poe_export_core.is_hidden_datamine_line(clean)
+                                    && !low.starts_with("grants ")
+                                    && !low.starts_with("only ")
+                                    && !low.starts_with("limited ") {
+                                    sebbuild.poe_export_core.scale_augment_line_by_eff(clean, eff_mult)
+                                } else {
+                                    clean
+                                }
+                                let norm = normalize_xml_mod_line(scaled)
+                                if !norm.is_empty() {
+                                    push_mod_multiset_entry(mut exp_body_counts, mut exp_body_disp, mut exp_body_order, norm, scaled)
+                                }
+                            }
+                        },
+                        .None => {
+                            all_augs_resolved = false
+                        },
+                    }
+                }
+            },
+            .None => {
+                all_augs_resolved = false
+            },
+        }
+    }
+
+    // 4. Bidirectional comparison (expected \ actual AND actual \ expected)
+    let cmp_exp_counts = if all_augs_resolved { exp_body_counts } else { exp_noncrafted_counts }
+    let cmp_exp_disp = if all_augs_resolved { exp_body_disp } else { exp_noncrafted_disp }
+    let cmp_exp_order = if all_augs_resolved { exp_body_order } else { exp_noncrafted_order }
+    let cmp_xml_counts = if all_augs_resolved { xml_body_counts } else { xml_noncrafted_counts }
+    let cmp_xml_disp = if all_augs_resolved { xml_body_disp } else { xml_noncrafted_disp }
+    let cmp_xml_order = if all_augs_resolved { xml_body_order } else { xml_noncrafted_order }
+
+    let missing = missing_imps
+    for k in cmp_exp_order {
+        let e_cnt = cmp_exp_counts.lookup(k) ?? 0i32
+        let a_cnt = cmp_xml_counts.lookup(k) ?? 0i32
+        if a_cnt < e_cnt {
+            missing.push(cmp_exp_disp.lookup(k) ?? k.clone())
+        }
+    }
+    let extra = Vec.new<str>()
+    for k in cmp_xml_order {
+        let a_cnt = cmp_xml_counts.lookup(k) ?? 0i32
+        let e_cnt = cmp_exp_counts.lookup(k) ?? 0i32
+        if a_cnt > e_cnt {
+            extra.push(cmp_xml_disp.lookup(k) ?? k.clone())
+        }
+    }
+
     if !missing.is_empty() {
         let sample = Vec.new<str>()
         let lim = if missing.len() < 4u64 { missing.len() } else { 4u64 }
@@ -5573,12 +6015,33 @@ fn check_xml_item_mods_parity(
             "PoB2 XML ItemSet[$item_set_num] slot '$pob_sl' ('${it.name}') missing ${missing.len()} modifier line(s): [$joined]",
         )
     }
-    if !it.augments.is_empty() && crafted_count < it.augments.len() {
+    if !extra.is_empty() {
+        let sample = Vec.new<str>()
+        let lim = if extra.len() < 4u64 { extra.len() } else { 4u64 }
+        for i in 0u64..lim { sample.push(extra[i].clone()) }
+        let joined = std.text.join(sample, "; ")
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, sname, "XML_ITEM_MODS_MISMATCH",
+            "PoB2 XML ItemSet[$item_set_num] slot '$pob_sl' ('${it.name}') has ${extra.len()} unexpected modifier line(s): [$joined]",
+        )
+    }
+    if !all_augs_resolved && !it.augments.is_empty() && crafted_count < it.augments.len() {
         sebbuild.poe_audit_core.push_finding(
             mut findings, 4i32, .Critical, sname, "XML_ITEM_MODS_MISMATCH",
             "PoB2 XML ItemSet[$item_set_num] slot '$pob_sl' ('${it.name}') has $crafted_count crafted augment line(s), expected >= ${it.augments.len()}",
         )
     }
+}
+
+fn check_xml_item_mods_parity(
+    sname: str,
+    item_set_num: u64,
+    pob_sl: str,
+    it: sebbuild.poe_types.LiteralItem,
+    item_txt: str,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    check_xml_item_mods_parity_with_db(sname, item_set_num, pob_sl, it, item_txt, .None, mut findings)
 }
 
 fn parse_ws3_note_passives_for_stage(
@@ -5701,7 +6164,7 @@ fn audit_pillar_4_xml_parity_with_meta(
                                         "PoB2 XML ItemSet[${idx + 1u64}] slot '$pob_sl' item text does not match '${it.name}' ('${it.base_name}')",
                                     )
                                 } else {
-                                    check_xml_item_mods_parity(sname, idx + 1u64, pob_sl, it, item_txt, mut findings)
+                                    check_xml_item_mods_parity_with_db(sname, idx + 1u64, pob_sl, it, item_txt, res.sim_world, mut findings)
                                 }
                             },
                             .None => {
@@ -5892,23 +6355,21 @@ fn audit_pillar_4_xml_parity_with_meta(
             check_xml_ws_passive_parity_with_meta(sname, idx + 1u64, "WeaponSet2", 2i32, eff_exp_ws2.view_of(), xml_ws2_nodes.view_of(), st, tree_root, res, jm_opt, mut findings)
             if !xml_ws3_nodes.is_empty() {
                 check_xml_ws_passive_parity_with_meta(sname, idx + 1u64, "WeaponSet3", 3i32, st.ws3_nodes.view_of(), xml_ws3_nodes.view_of(), st, tree_root, res, jm_opt, mut findings)
-            } else if !st.ws3_nodes.is_empty() {
+            } else {
                 let notes_ws3 = parse_ws3_note_passives_for_stage(xml_notes_text, sr)
-                let missing_ws3 = Vec.new<i32>()
-                let seen_m3 = Set.new<i32>()
-                for nid in st.ws3_nodes {
-                    if !sebbuild.poe_audit_core.i32_vec_contains(notes_ws3.view_of(), nid) && seen_m3.insert(nid) {
-                        missing_ws3.push(nid)
-                    }
-                }
-                if !missing_ws3.is_empty() {
-                    let sample = Vec.new<str>()
-                    let lim_3 = if missing_ws3.len() < 5u64 { missing_ws3.len() } else { 5u64 }
-                    for mi in 0u64..lim_3 { sample.push("${missing_ws3[mi]}") }
-                    let s_joined = std.text.join(sample, ", ")
-                    sebbuild.poe_audit_core.push_finding(
-                        mut findings, 4i32, .Critical, sname, "XML_WS_PASSIVES_MISMATCH",
-                        "PoB2 XML Spec[${idx + 1u64}] WeaponSet3 missing ${missing_ws3.len()} passive node(s) from both <WeaponSet3> and <Notes>: [$s_joined]",
+                if !st.ws3_nodes.is_empty() || !notes_ws3.is_empty() {
+                    check_xml_ws_passive_parity_with_meta(
+                        sname,
+                        idx + 1u64,
+                        "WeaponSet3 (<Notes>)",
+                        3i32,
+                        st.ws3_nodes.view_of(),
+                        notes_ws3.view_of(),
+                        st,
+                        tree_root,
+                        res,
+                        jm_opt,
+                        mut findings,
                     )
                 }
             }
@@ -6035,12 +6496,15 @@ fn audit_pillar_4_xml_parity_with_meta(
             }
             let used = Vec.filled<bool>(xml_names.len(), false)
             let matched_xml = Vec.filled<i32>(exp_skills.len(), -1i32)
+            let matched_xml2 = Vec.filled<i32>(exp_skills.len(), -1i32)
             let matched_exact_sups = Vec.filled<bool>(exp_skills.len(), false)
             // Multi-pass occurrence matching that NEVER ignores weapon-set mask for support pairing:
-            //   Pass 0: exact name + exact supports (exact/multiset) + weapon_sets mask
-            //   Pass 1: exact name + weapon_sets mask
+            //   Pass 0: exact name + exact supports + exact weapon_sets mask
+            //   Pass 1: exact name + exact weapon_sets mask
+            //   Coalesce: disjoint-mask same-name pairs (e.g. Dagger Stab on Weapon 1 mask 1 +
+            //             Weapon 1 Swap mask 2) matching an expected skill with mask 3
             //   Pass 2: exact name only (reports XML_WEAPON_SET_MISMATCH + any support mismatch)
-            for pass in 0i32..3i32 {
+            for pass in 0i32..2i32 {
                 for ei in 0u64..exp_skills.len() {
                     if matched_xml[ei] >= 0i32 { continue }
                     let sk = exp_skills[ei]
@@ -6050,10 +6514,8 @@ fn audit_pillar_4_xml_parity_with_meta(
                         let mask_ok = xml_sets[j] == exp_mask
                         let tier_ok = if pass == 0i32 {
                             mask_ok && str_vecs_equal_exact(xml_sups[j].view_of(), sk.supports.view_of())
-                        } else if pass == 1i32 {
-                            mask_ok
                         } else {
-                            true
+                            mask_ok
                         }
                         if tier_ok {
                             matched_xml[ei] = j.to_i32()
@@ -6064,17 +6526,73 @@ fn audit_pillar_4_xml_parity_with_meta(
                     }
                 }
             }
+            for cpass in 0i32..2i32 {
+                for ei in 0u64..exp_skills.len() {
+                    if matched_xml[ei] >= 0i32 { continue }
+                    let sk = exp_skills[ei]
+                    let exp_mask = sk.weapon_sets_mask & 3u8
+                    if exp_mask != 3u8 { continue }
+                    let found_j1 = -1i32
+                    let found_j2 = -1i32
+                    for j1 in 0u64..xml_names.len() {
+                        if used[j1] || xml_names[j1] != sk.name { continue }
+                        let m1 = xml_sets[j1] & 3u8
+                        if m1 == 0u8 || (m1 & exp_mask) != m1 || m1 == exp_mask { continue }
+                        if cpass == 0i32 {
+                            let (ms1, es1) = str_multiset_diff(sk.supports.view_of(), xml_sups[j1].view_of())
+                            if !ms1.is_empty() || !es1.is_empty() { continue }
+                        }
+                        for j2 in (j1 + 1u64)..xml_names.len() {
+                            if used[j2] || xml_names[j2] != sk.name { continue }
+                            let m2 = xml_sets[j2] & 3u8
+                            if m2 == 0u8 || (m1 & m2) != 0u8 || (m1 | m2) != exp_mask { continue }
+                            let (ms_p, es_p) = str_multiset_diff(xml_sups[j1].view_of(), xml_sups[j2].view_of())
+                            if !ms_p.is_empty() || !es_p.is_empty() { continue }
+                            found_j1 = j1.to_i32()
+                            found_j2 = j2.to_i32()
+                            break
+                        }
+                        if found_j1 >= 0i32 { break }
+                    }
+                    if found_j1 >= 0i32 && found_j2 >= 0i32 {
+                        let u1 = found_j1.to_u64()
+                        let u2 = found_j2.to_u64()
+                        used[u1] = true
+                        used[u2] = true
+                        matched_xml[ei] = found_j1
+                        matched_xml2[ei] = found_j2
+                        matched_exact_sups[ei] = cpass == 0i32
+                    }
+                }
+            }
+            for ei in 0u64..exp_skills.len() {
+                if matched_xml[ei] >= 0i32 { continue }
+                let sk = exp_skills[ei]
+                for j in 0u64..xml_names.len() {
+                    if used[j] || xml_names[j] != sk.name { continue }
+                    matched_xml[ei] = j.to_i32()
+                    matched_exact_sups[ei] = false
+                    used[j] = true
+                    break
+                }
+            }
             for ei in 0u64..exp_skills.len() {
                 let sk = exp_skills[ei]
                 let exp_mask = sk.weapon_sets_mask & 3u8
                 let match_idx = matched_xml[ei]
                 if match_idx < 0i32 { continue }
                 let mi = match_idx.to_u64()
+                let match_idx2 = matched_xml2[ei]
                 let exact_sups = matched_exact_sups[ei]
-                if xml_sets[mi] != exp_mask {
+                let eff_mask = if match_idx2 >= 0i32 {
+                    xml_sets[mi] | xml_sets[match_idx2.to_u64()]
+                } else {
+                    xml_sets[mi]
+                }
+                if eff_mask != exp_mask {
                     sebbuild.poe_audit_core.push_finding(
                         mut findings, 4i32, .Critical, sname, "XML_WEAPON_SET_MISMATCH",
-                        "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' set mask ${xml_sets[mi]} != expected $exp_mask",
+                        "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' set mask $eff_mask != expected $exp_mask",
                     )
                 }
                 if !exact_sups {
@@ -6088,65 +6606,72 @@ fn audit_pillar_4_xml_parity_with_meta(
                         )
                     }
                 }
-                if !xml_enabled[mi] {
-                    sebbuild.poe_audit_core.push_finding(
-                        mut findings, 4i32, .Critical, sname, "XML_GEM_DISABLED",
-                        "PoB2 XML SkillSet[${idx + 1u64}] active skill '${sk.name}' has enabled=\"false\"",
-                    )
+                let check_indices = Vec.new<u64>()
+                check_indices.push(mi)
+                if match_idx2 >= 0i32 {
+                    check_indices.push(match_idx2.to_u64())
                 }
-                // Gem level & quality parity
-                if xml_lvs[mi] != sk.gem_lv {
-                    sebbuild.poe_audit_core.push_finding(
-                        mut findings, 4i32, .Critical, sname, "XML_GEM_LEVEL_MISMATCH",
-                        "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' gem level ${xml_lvs[mi]} != expected ${sk.gem_lv}",
-                    )
-                }
-                if xml_quals[mi] != sk.quality {
-                    sebbuild.poe_audit_core.push_finding(
-                        mut findings, 4i32, .Critical, sname, "XML_GEM_QUALITY_MISMATCH",
-                        "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' gem quality ${xml_quals[mi]} != expected ${sk.quality}",
-                    )
-                }
-                // Active gemId / skillId parity
-                let g0_gid = xml_gids[mi]
-                if !g0_gid.is_empty() {
-                    let res_name = resolve_skill_name_from_meta_id(g0_gid, res, st.skills.view_of())
-                    if !res_name.is_empty() && sebbuild.poe_types.norm_key(res_name) != sebbuild.poe_types.norm_key(sk.name) {
-                        sebbuild.poe_audit_core.push_finding(
-                            mut findings, 4i32, .Critical, sname, "XML_GEM_ID_MISMATCH",
-                            "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' gemId='$g0_gid' resolves to '$res_name'",
-                        )
-                    }
-                }
-                let g0_sid = xml_skill_ids[mi]
-                if !g0_sid.is_empty() {
-                    let res_sname = resolve_skill_name_from_meta_id(g0_sid, res, st.skills.view_of())
-                    if !res_sname.is_empty() && sebbuild.poe_types.norm_key(res_sname) != sebbuild.poe_types.norm_key(sk.name) {
-                        sebbuild.poe_audit_core.push_finding(
-                            mut findings, 4i32, .Critical, sname, "XML_GEM_ID_MISMATCH",
-                            "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' skillId='$g0_sid' resolves to '$res_sname'",
-                        )
-                    }
-                }
-                // Support gemId & enabled parity
-                let s_gids = xml_sup_gids[mi]
-                let s_names = xml_sups[mi]
-                let s_enabled = xml_sup_enabled[mi]
-                for gi in 0u64..s_names.len() {
-                    if gi < s_enabled.len() && !s_enabled[gi]
-                        && sebbuild.poe_audit_core.str_vec_contains(sk.supports.view_of(), s_names[gi]) {
+                for ci in check_indices {
+                    if !xml_enabled[ci] {
                         sebbuild.poe_audit_core.push_finding(
                             mut findings, 4i32, .Critical, sname, "XML_GEM_DISABLED",
-                            "PoB2 XML SkillSet[${idx + 1u64}] support '${s_names[gi]}' on skill '${sk.name}' has enabled=\"false\"",
+                            "PoB2 XML SkillSet[${idx + 1u64}] active skill '${sk.name}' has enabled=\"false\"",
                         )
                     }
-                    if gi < s_gids.len() && !s_gids[gi].is_empty() {
-                        let resolved_sup = resolve_support_name_from_meta_id(s_gids[gi], res, st.skills.view_of())
-                        if !resolved_sup.is_empty() && sebbuild.poe_types.norm_key(resolved_sup) != sebbuild.poe_types.norm_key(s_names[gi]) {
+                    // Gem level & quality parity
+                    if xml_lvs[ci] != sk.gem_lv {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, sname, "XML_GEM_LEVEL_MISMATCH",
+                            "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' gem level ${xml_lvs[ci]} != expected ${sk.gem_lv}",
+                        )
+                    }
+                    if xml_quals[ci] != sk.quality {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, sname, "XML_GEM_QUALITY_MISMATCH",
+                            "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' gem quality ${xml_quals[ci]} != expected ${sk.quality}",
+                        )
+                    }
+                    // Active gemId / skillId parity
+                    let g0_gid = xml_gids[ci]
+                    if !g0_gid.is_empty() {
+                        let res_name = resolve_skill_name_from_meta_id(g0_gid, res, st.skills.view_of())
+                        if !res_name.is_empty() && sebbuild.poe_types.norm_key(res_name) != sebbuild.poe_types.norm_key(sk.name) {
                             sebbuild.poe_audit_core.push_finding(
                                 mut findings, 4i32, .Critical, sname, "XML_GEM_ID_MISMATCH",
-                                "PoB2 XML SkillSet[${idx + 1u64}] support '${s_names[gi]}' gemId='${s_gids[gi]}' resolves to '$resolved_sup'",
+                                "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' gemId='$g0_gid' resolves to '$res_name'",
                             )
+                        }
+                    }
+                    let g0_sid = xml_skill_ids[ci]
+                    if !g0_sid.is_empty() {
+                        let res_sname = resolve_skill_name_from_meta_id(g0_sid, res, st.skills.view_of())
+                        if !res_sname.is_empty() && sebbuild.poe_types.norm_key(res_sname) != sebbuild.poe_types.norm_key(sk.name) {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, sname, "XML_GEM_ID_MISMATCH",
+                                "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' skillId='$g0_sid' resolves to '$res_sname'",
+                            )
+                        }
+                    }
+                    // Support gemId & enabled parity
+                    let s_gids = xml_sup_gids[ci]
+                    let s_names = xml_sups[ci]
+                    let s_enabled = xml_sup_enabled[ci]
+                    for gi in 0u64..s_names.len() {
+                        if gi < s_enabled.len() && !s_enabled[gi]
+                            && sebbuild.poe_audit_core.str_vec_contains(sk.supports.view_of(), s_names[gi]) {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, sname, "XML_GEM_DISABLED",
+                                "PoB2 XML SkillSet[${idx + 1u64}] support '${s_names[gi]}' on skill '${sk.name}' has enabled=\"false\"",
+                            )
+                        }
+                        if gi < s_gids.len() && !s_gids[gi].is_empty() {
+                            let resolved_sup = resolve_support_name_from_meta_id(s_gids[gi], res, st.skills.view_of())
+                            if !resolved_sup.is_empty() && sebbuild.poe_types.norm_key(resolved_sup) != sebbuild.poe_types.norm_key(s_names[gi]) {
+                                sebbuild.poe_audit_core.push_finding(
+                                    mut findings, 4i32, .Critical, sname, "XML_GEM_ID_MISMATCH",
+                                    "PoB2 XML SkillSet[${idx + 1u64}] support '${s_names[gi]}' gemId='${s_gids[gi]}' resolves to '$resolved_sup'",
+                                )
+                            }
                         }
                     }
                 }
@@ -6858,11 +7383,14 @@ fn build_stage_contexts_with_opts(
             let leaves = sebbuild.poe_validators.audit_dead_leaves(class_csr, alloc_bs, true)
             dead_leaves = leaves.len().to_i32()
 
-            // Audit B #6: unified canonical-ID respec calculation via measure_stage_respec_with_map.
+            // Audit B #6: unified canonical-ID respec calculation via measure_stage_respec_with_map
+            // (excluding free Manifold Master Weapon Mastery sub-choices hydrated by W25A-04).
             match prev_sr_opt {
                 .Some(prev_sr) => {
+                    let prev_for_respec = strip_free_mm_weapon_masteries(prev_sr.state)
+                    let cur_for_respec = strip_free_mm_weapon_masteries(st)
                     let rep = sebbuild.poe_validators.measure_stage_respec_with_map(
-                        prev_sr.state, st, res.topology.raw_id_to_idx,
+                        prev_for_respec, cur_for_respec, res.topology.raw_id_to_idx,
                     )
                     if rep.respec_points > respec_from_prev {
                         respec_from_prev = rep.respec_points
@@ -6900,9 +7428,13 @@ fn build_stage_contexts_with_opts(
             sp_rem_agg
         }
         let has_opt = false
+        let has_full_cert = false
         let sup_done = false
+        let disc_done = sr.discrete_audit_complete
+        let s2_done = sr.support_2swap_audit_complete
         let imp_p = 0i32
         let imp_s = 0i32
+        let imp_d = 0i32
         let ws_cap = 0i32
         match jm_opt {
             .Some(jm) => {
@@ -6918,13 +7450,18 @@ fn build_stage_contexts_with_opts(
                     sp_rem2 = if jm.spirit_ws2_cap > jm.spirit_ws2_used { jm.spirit_ws2_cap - jm.spirit_ws2_used } else { 0.0 }
                 }
                 has_opt = jm.has_optimality_audit
+                has_full_cert = jm.has_optimality_audit
                 sup_done = if jm.has_optimality_audit { jm.support_audit_complete } else { false }
+                disc_done = if jm.has_optimality_audit { jm.discrete_audit_complete } else { false }
+                s2_done = if jm.has_optimality_audit { jm.support_2swap_audit_complete } else { false }
                 imp_p = jm.improving_passive_swaps
                 imp_s = jm.improving_support_swaps
+                imp_d = jm.improving_discrete_swaps
                 ws_cap = jm.ws_point_cap
             },
             .None => {},
         }
+        let s2_required = results.config.enable_2swap_supports && !results.config.is_fast
 
         // Exclude free/start/multiple-choice/Manifold-Master-Weapon-Mastery ascendancy nodes
         // from spent_asc_pts and include ascendancy granted_passive_points in effective_passive_budget.
@@ -7128,6 +7665,8 @@ fn build_stage_contexts_with_opts(
         }
 
         let (exp_class_id, exp_asc_class_id, exp_asc_int_id) = expected_xml_class_identity(res, spec, st)
+        let exp_class_int_num = sebbuild.poe_export_core.pob2_class_internal_id(spec.class_name, exp_class_id)
+        let exp_class_int_id = if exp_class_int_num >= 0i32 { "${exp_class_int_num}" } else { "" }
 
         ctxs.push(sebbuild.poe_audit_core.StageAuditContext {
             stage_spec: sp_opt,
@@ -7189,8 +7728,14 @@ fn build_stage_contexts_with_opts(
             prev_stage: prev_sr_opt.clone(),
             earlier_stages: earlier_stages,
             expected_class_id: exp_class_id,
+            expected_class_internal_id: exp_class_int_id,
             expected_ascend_class_id: exp_asc_class_id,
             expected_ascendancy_internal_id: exp_asc_int_id,
+            has_full_cert_meta: has_full_cert,
+            discrete_audit_complete: disc_done,
+            support_2swap_audit_complete: s2_done,
+            support_2swap_required: s2_required,
+            improving_discrete_swaps: imp_d,
         })
     }
     ctxs
