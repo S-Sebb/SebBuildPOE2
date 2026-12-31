@@ -452,3 +452,46 @@ test "scratch subdirs are unique, fail-closed on write error, and cleaned up" {
         assert terr == "dependency"
     }
 }
+
+test "decode_oneshot_error_envelope surfaces validation errors from nonzero stdout" {
+    let val_env = decode_oneshot_error_envelope(
+        "{\"ok\":false,\"kind\":\"validation\",\"error\":\"stage1: missing mainEnv\"}"
+    )
+    assert val_env is .Some(_)
+    match val_env {
+        .Some(e) => {
+            assert e.kind == "validation"
+            assert find_str_pos(e.message, "stage1: missing mainEnv") is .Some(_)
+        },
+        .None => assert false,
+    }
+
+    let noisy_val = decode_oneshot_error_envelope(
+        "PoB2 loading...\n{\"ok\":false,\"kind\":\"validation\",\"error\":\"bad loadout\"}\n"
+    )
+    assert noisy_val is .Some(_)
+    match noisy_val {
+        .Some(e) => {
+            assert e.kind == "validation"
+            assert find_str_pos(e.message, "bad loadout") is .Some(_)
+        },
+        .None => assert false,
+    }
+
+    let dep_env = decode_oneshot_error_envelope("{\"ok\":false,\"error\":\"luajit crash\"}")
+    assert dep_env is .Some(_)
+    match dep_env {
+        .Some(e) => {
+            assert e.kind == "dependency"
+            assert find_str_pos(e.message, "luajit crash") is .Some(_)
+        },
+        .None => assert false,
+    }
+
+    assert decode_oneshot_error_envelope("") is .None
+    assert decode_oneshot_error_envelope("not json at all") is .None
+    assert decode_oneshot_error_envelope("{\"ok\":true}") is .None
+
+    let script = lua_runner_script()
+    assert find_str_pos(script, "io.stdout:write(\"\\n\" .. dkjson.encode(env) .. \"\\n\")") is .Some(_)
+}

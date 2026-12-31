@@ -1,6 +1,6 @@
 // Headless PoB2 v0.26.0+ LuaJIT runtime resolver, persistent daemon runner,
 // one-shot fallback, JSON protocol codec, and SHA-256 response cache.
-// Pure Blood port of the runner core of `src/sebbuild_poe2/core/pob_ehp.py`.
+// Pure Blood headless PoB2 runner core.
 // Fixes W12 Bug #2 (consistent `build:GetLoadoutByName`) and
 // W12 Bug #3 (evict and close daemon when `ack.ok == false`).
 namespace sebbuild.poe_pob_runner
@@ -138,7 +138,7 @@ pub fn lua_runner_script() -> str {
     b.push_str("local xmlText = readFile(xmlPath)\nlocal plan = dkjson.decode(readFile(specPath))\n")
     b.push_str("local ok, res = pcall(evalOne, xmlText, plan)\n")
     b.push_str("if not ok then\n")
-    b.push_str("    if type(res) == \"table\" and res.kind == \"validation\" then writeJson(outPath, { ok=false, kind=\"validation\", error=tostring(res.message) }); os.exit(2) end\n")
+    b.push_str("    if type(res) == \"table\" and res.kind == \"validation\" then local env = { ok=false, kind=\"validation\", error=tostring(res.message) }; writeJson(outPath, env); io.stdout:write(\"\\n\" .. dkjson.encode(env) .. \"\\n\"); io.stdout:flush(); os.exit(2) end\n")
     b.push_str("    error(res)\nend\n")
     b.push_str("writeJson(outPath, { ok = true, stages = res })\n")
     b.to_str() ?? ""
@@ -770,6 +770,77 @@ priv fn build_cmd_env(lua_path: str) -> Vec<str> needs { std.sys.Env } {
     env_list
 }
 
+priv fn parse_oneshot_error_object(candidate: str) -> Option<PobError> {
+    let root = try {
+        std.json.Value.parse(candidate)?
+    } catch {
+        std.json.Bad { .. } => return .None,
+    }
+    if !root.is_object() {
+        return .None
+    }
+    let is_not_ok = match root.get_view("ok") {
+        .Some(ok_val) => match ok_val.as_bool() {
+            .Some(false) => true,
+            _ => false,
+        },
+        .None => false,
+    }
+    if !is_not_ok {
+        return .None
+    }
+    let err_msg = match root.get_view("error") {
+        .Some(ev) => ev.as_str() ?? "unknown PoB2 runner error",
+        .None => "unknown PoB2 runner error",
+    }
+    let kind = match root.get_view("kind") {
+        .Some(kv) => kv.as_str() ?? "",
+        .None => "",
+    }
+    if kind == "validation" {
+        return .Some(pob_validation_error("Headless PoB2 runner validation failed: ${err_msg}"))
+    }
+    .Some(pob_dependency_error("Headless PoB2 runner failed: ${err_msg}"))
+}
+
+// Decode a structured `{"ok":false,...}` error envelope from one-shot LuaJIT stdout.
+// Checks the full trimmed stdout first, then falls back to scanning trailing lines for
+// a JSON object line when PoB2 startup logs precede the envelope.
+pub fn decode_oneshot_error_envelope(stdout: str) -> Option<PobError> {
+    let trimmed = stdout.trim()
+    if trimmed.len() == 0u64 {
+        return .None
+    }
+    if parse_oneshot_error_object(trimmed) is .Some(err) {
+        return .Some(err)
+    }
+    let n = trimmed.len()
+    let end = n
+    let i = n
+    while i > 0u64 {
+        let idx = i - 1u64
+        let is_nl = trimmed.byte(idx) == 10u8 || trimmed.byte(idx) == 13u8
+        if is_nl || idx == 0u64 {
+            let start = if is_nl { i } else { 0u64 }
+            if end > start {
+                let slice_buf = std.bytes.Bytes.with_capacity(end - start)
+                for j in start..end {
+                    slice_buf.push_byte(trimmed.byte(j))
+                }
+                let line = (slice_buf.to_str() ?? "").trim()
+                if line.len() > 0u64 && line.byte(0u64) == 123u8 {
+                    if parse_oneshot_error_object(line) is .Some(err) {
+                        return .Some(err)
+                    }
+                }
+            }
+            end = idx
+        }
+        i = idx
+    }
+    .None
+}
+
 // One-shot fallback execution using a pre-snapshotted environment list (Shareable across workers).
 pub fn run_oneshot_lua_with_env(
     runtime: Pob2Runtime,
@@ -788,7 +859,11 @@ pub fn run_oneshot_lua_with_env(
     let out = try {
         std.sys.Process.run(cmd)?
     } catch {
-        _ => fail pob_dependency_error("Headless PoB2 one-shot LuaJIT execution failed"),
+        std.sys.Nonzero { output } => match decode_oneshot_error_envelope(output.stdout) {
+            .Some(err) => fail err,
+            .None => fail pob_dependency_error("Headless PoB2 one-shot LuaJIT execution failed"),
+        },
+        std.sys.IoError { .. } => fail pob_dependency_error("Headless PoB2 one-shot LuaJIT execution failed"),
     }
     out.stdout
 }

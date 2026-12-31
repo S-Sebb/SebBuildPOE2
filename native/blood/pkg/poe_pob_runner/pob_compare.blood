@@ -1,5 +1,5 @@
 // Read-only, matched-config PoB2 comparisons of complete single-loadout XML exports.
-// Pure Blood port of `src/sebbuild_poe2/pob_compare.py`.
+// Pure Blood PoB2 single-loadout comparison runner.
 // Fixes:
 //   - W01 Bug #3: attribute-scoped `\n\t` preservation (does not rewrite outside attributes)
 //   - W01 Bug #4: explicit missing `<Config>` / `<ConfigSet>` error handling instead of panic

@@ -1,5 +1,5 @@
 // Strict PoB2 v0.26.0+ XML parser-differential and anti-inflation validator.
-// Pure Blood port of the validation core of `src/sebbuild_poe2/core/pob_ehp.py`.
+// Pure Blood PoB2 XML validation core.
 namespace sebbuild.poe_pob_runner
 
 pub const EARLY_EHP_FLOOR: f64 = 6000.0
@@ -313,7 +313,7 @@ pub fn parse_strict_f64(raw: Option<str>, field_name: str) -> f64 fails { PobErr
     val
 }
 
-// Strip optional UTF-8 BOM + leading XML 1.0 declaration matching Python `_XML_DECL_RE`.
+// Strip optional UTF-8 BOM + leading XML 1.0 declaration.
 // ^\ufeff?\s*<\?xml\s+version=(?:"1\.0"|'1\.0')
 // (?:\s+encoding=(?:"[^"<>?]+"|'[^'<>?]+'))?
 // (?:\s+standalone=(?:"(?:yes|no)"|'(?:yes|no)'))?\s*\?>
@@ -398,7 +398,7 @@ priv fn skip_optional_xml_decl(xml_text: str) -> u64 {
     i + 2u64
 }
 
-// Reject raw XML constructs that Python ElementTree / Blood XML and PoB2 runtime/lua/xml.lua parse differently.
+// Reject raw XML constructs that Blood XML and PoB2 runtime/lua/xml.lua parse differently.
 pub fn reject_xml_parser_differentials(xml_text: str) fails { PobError } {
     let start = skip_optional_xml_decl(xml_text)
     if find_substr_from(xml_text, start, "<?") is .Some(_) {
@@ -1056,7 +1056,7 @@ priv fn validate_config_container(container: XmlElem, label: str, wl: QuestWhite
     quest_inputs
 }
 
-// Extract `Lv<N>` from a spec title string (matching Python `\bLv\s*(\d+)\b`).
+// Extract `Lv<N>` from a spec title string (matching `\bLv\s*(\d+)\b`).
 pub fn extract_level_from_title(title: str) -> Option<i32> {
     let n = title.len()
     let i = 0u64
