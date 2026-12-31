@@ -39,6 +39,7 @@ fn verify_exported_pack(
 ) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad, sebbuild.poe_pob_runner.PobError } {
     assert summary.build_files.len() == 10u64
     assert !summary.pob_ehp_passed
+    assert summary.pob_ehp_status == "skipped"
     assert summary.pob_link == expected_link
 
     // 1. Validate all 10 .build JSON files against Draft 2020-12 structural validator & 8-line description cap
@@ -115,15 +116,26 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
         defer std.r#test.TempDir.close_quiet(move ch_tmp)
         let ch_out = ch_tmp.path()
 
-        // Seed existing manifest semver + pob_links.json to verify preservation when upload=false
+        // Seed existing manifest semver + pob_links.json with matching XML hash to verify preservation when upload=false
         std.sys.Fs.make_dir_all(std.path.join(ch_out, "pob2"))?
+        let rpaths_ch = sebbuild.poe_types.repo_paths(root)
+        let ch_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths_ch.tree_json)?
+        let ch_gem_db = sebbuild.poe_gems.load_gem_db(rpaths_ch.poe2db_dir)?
+        let ch_sup_ids = load_support_pob_gem_ids(rpaths_ch.poe2db_dir)
+        let ch_item_db: Option<sebbuild.poe_items.ItemDatabase> = try {
+            .Some(sebbuild.poe_items.load_item_database(rpaths_ch.poe2db_dir)?)
+        } catch {
+            sebbuild.poe_items.ItemError { .. } => .None,
+        }
+        let .Ok(ch_expected_xml) = build_unified_pob2_xml_full_checked(ch_spec, ch_loaded.results, ch_tree, ch_gem_db, ch_item_db, ch_sup_ids, .None) else { assert false; return () }
+        let ch_expected_hash = xml_content_hash(ch_expected_xml)
         std.sys.Fs.write(
             std.path.join(ch_out, "manifest.json"),
             std.bytes.of_str("{\"version\":\"2.3.4\"}\n"),
         )?
         std.sys.Fs.write(
             std.path.join(std.path.join(ch_out, "pob2"), "pob_links.json"),
-            std.bytes.of_str("{\n  \"chayula_dagger\": \"https://poe.ninja/poe2/pob/kept_ch\",\n  \"other_build\": \"https://poe.ninja/poe2/pob/keep_other\"\n}\n"),
+            std.bytes.of_str("{\n  \"chayula_dagger\": \"https://poe.ninja/poe2/pob/kept_ch\",\n  \"chayula_dagger_xml_hash\": \"${ch_expected_hash}\",\n  \"other_build\": \"https://poe.ninja/poe2/pob/keep_other\"\n}\n"),
         )?
 
         let ch_summary = export_unified_build(root, ch_spec, ch_loaded.results, ch_out, false, false)?
@@ -826,5 +838,307 @@ test "W10-04: zh_TW localizer translates all Time-Lost Diamond, Time-Lost, Heart
                 assert !has_ascii_letter(ln)
             }
         }
+    }
+}
+
+test "W13-02 Audit C #4: Undying Hate & Heroic Tragedy zh_TW and EN .build localize leader, never jewel name" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let node_str_ids = load_node_str_ids(rpaths.tree_json)
+
+        // Undying Hate with explicit leader Amanamu
+        let uh_explicit = sebbuild.poe_types.JewelRecord {
+            kind: .UndyingHate,
+            socket_nid: 26725i32,
+            name: "Undying Hate",
+            base_name: "Timeless Jewel",
+            leader: "Amanamu",
+            seed: 12345i32,
+        }
+        // Undying Hate with dirty leader == jewel name falls back to Amanamu
+        let uh_dirty = sebbuild.poe_types.JewelRecord {
+            kind: .UndyingHate,
+            socket_nid: 26725i32,
+            name: "Undying Hate",
+            base_name: "Timeless Jewel",
+            leader: "Undying Hate",
+            keystone_name: "Undying Hate",
+            seed: 12345i32,
+        }
+        // Heroic Tragedy with dirty leader == jewel name falls back to Vorana
+        let ht_dirty = sebbuild.poe_types.JewelRecord {
+            kind: .HeroicTragedy,
+            socket_nid: 26725i32,
+            name: "Heroic Tragedy",
+            base_name: "Timeless Jewel",
+            leader: "Heroic Tragedy",
+            keystone_name: "Heroic Tragedy",
+            seed: 54321i32,
+        }
+
+        // zh_TW .build doc
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+        let sr_zh = make_stub_stage_result(10i32, "Chase", .Chase)
+        sr_zh.state.shared_nodes.push(26725i32)
+        sr_zh.state.jewels.push(uh_explicit)
+        let doc_zh = build_stage_build_doc_full(ma_spec, sr_zh, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        // Official PoE2 1.0 TW template in data/poe2db_1.0/zh_tw_dictionary_1.0.json:4579 uses 阿姆納姆
+        assert doc_zh.contains("以12345個玷污的靈魂榮耀阿姆納姆之名")
+        assert !doc_zh.contains("永恆憎恨")
+        assert !doc_zh.contains("獻祭予不朽恨意")
+
+        let sr_zh_dirty = make_stub_stage_result(10i32, "Chase", .Chase)
+        sr_zh_dirty.state.shared_nodes.push(26725i32)
+        sr_zh_dirty.state.jewels.push(uh_dirty.clone())
+        let doc_zh_dirty = build_stage_build_doc_full(ma_spec, sr_zh_dirty, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        assert doc_zh_dirty.contains("以12345個玷污的靈魂榮耀阿姆納姆之名")
+        assert !doc_zh_dirty.contains("永恆憎恨")
+        assert !doc_zh_dirty.contains("獻祭予不朽恨意")
+
+        let sr_ht_zh = make_stub_stage_result(10i32, "Chase", .Chase)
+        sr_ht_zh.state.shared_nodes.push(26725i32)
+        sr_ht_zh.state.jewels.push(ht_dirty)
+        let doc_ht_zh = build_stage_build_doc_full(ma_spec, sr_ht_zh, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        // Official PoE2 1.0 TW template in data/poe2db_1.0/zh_tw_dictionary_1.0.json:4968 uses 沃拉娜
+        assert doc_ht_zh.contains("緬懷54321個沃拉娜血脈值得歌頌的事蹟")
+        assert !doc_ht_zh.contains("英雄悲劇血脈")
+
+        // EN .build doc
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let sr_en = make_stub_stage_result(10i32, "Chase", .Chase)
+        sr_en.state.shared_nodes.push(26725i32)
+        sr_en.state.jewels.push(uh_dirty)
+        let doc_en = build_stage_build_doc_full(ch_spec, sr_en, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        assert doc_en.contains("in tribute to Amanamu")
+        assert !doc_en.contains("in tribute to Undying Hate")
+
+        // Legacy raw flavor line fallback never emits jewel name as leader
+        let legacy_uh = localize_zh_tw_stat_line("Glorifying the defilement of 123 souls in tribute to Undying Hate", zh_dict)
+        assert legacy_uh == "歌頌褻瀆123個靈魂以獻祭予阿姆納姆"
+        let legacy_ht = localize_zh_tw_stat_line("Remembrancing 456 songworthy deeds by the line of Heroic Tragedy", zh_dict)
+        assert legacy_ht == "銘記沃拉娜血脈的456件傳奇功績"
+    }
+}
+
+test "W13-02 Audit C #14: per-stage ConfigSet emitted when Late and Chase campaign choices differ" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+
+        let late_sr = make_stub_stage_result(9i32, "Late", .Late)
+        late_sr.state.campaign_choices.goddess_of_justice = .FlaskLife
+        let chase_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        chase_sr.state.campaign_choices.goddess_of_justice = .FlaskMana
+
+        let results = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [late_sr.clone(), chase_sr],
+        }
+        let .Ok(xml_diff) = build_unified_pob2_xml_full_checked(spec, results, raw_tree, gem_db, .None, Map.new<str, str>(), .None) else { assert false; return () }
+        assert xml_diff.contains("<Config activeConfigSet=\"2\">")
+        assert xml_diff.contains("<ConfigSet id=\"1\" title=\"Stage 09 Late Lv95\">")
+        assert xml_diff.contains("<ConfigSet id=\"2\" title=\"Stage 10 Chase Lv98\">")
+        let .Some(cs1) = find_substr(xml_diff, "<ConfigSet id=\"1\"", 0u64) else { assert false; return () }
+        let .Some(cs2) = find_substr(xml_diff, "<ConfigSet id=\"2\"", 0u64) else { assert false; return () }
+        let cs1_block = xml_diff[cs1..cs2]
+        let cs2_block = xml_diff[cs2..xml_diff.len()]
+        assert cs1_block.contains("Life Recovery from Flasks")
+        assert !cs1_block.contains("Mana Recovery from Flasks")
+        assert cs2_block.contains("Mana Recovery from Flasks")
+        assert !cs2_block.contains("Life Recovery from Flasks")
+
+        // When all stages match, emit a single Default ConfigSet
+        let chase_same = make_stub_stage_result(10i32, "Chase", .Chase)
+        chase_same.state.campaign_choices.goddess_of_justice = .FlaskLife
+        let results_same = results.clone()
+        results_same.stages = [late_sr, chase_same]
+        let .Ok(xml_same) = build_unified_pob2_xml_full_checked(spec, results_same, raw_tree, gem_db, .None, Map.new<str, str>(), .None) else { assert false; return () }
+        assert xml_same.contains("<Config activeConfigSet=\"1\">")
+        assert xml_same.contains("<ConfigSet id=\"1\" title=\"Default\">")
+        assert !xml_same.contains("<ConfigSet id=\"2\"")
+    }
+}
+
+test "W13-02 Audit C #6: numeric stage sorting orders XML specs regardless of input ordering" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+
+        let s10 = make_stub_stage_result(10i32, "Chase", .Chase)
+        let s2 = make_stub_stage_result(2i32, "Act 2", .Campaign)
+        let s9 = make_stub_stage_result(9i32, "Late", .Late)
+        let s1 = make_stub_stage_result(1i32, "Act 1", .Campaign)
+        let results = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [s10, s2, s9, s1],
+        }
+        let .Ok(xml) = build_unified_pob2_xml_full_checked(spec, results, raw_tree, gem_db, .None, Map.new<str, str>(), .None) else { assert false; return () }
+        let .Some(p1) = find_substr(xml, "<Spec title=\"Stage 01 Act 1", 0u64) else { assert false; return () }
+        let .Some(p2) = find_substr(xml, "<Spec title=\"Stage 02 Act 2", 0u64) else { assert false; return () }
+        let .Some(p9) = find_substr(xml, "<Spec title=\"Stage 09 Late", 0u64) else { assert false; return () }
+        let .Some(p10) = find_substr(xml, "<Spec title=\"Stage 10 Chase", 0u64) else { assert false; return () }
+        assert p1 < p2 && p2 < p9 && p9 < p10
+        // last_sr must be Stage 10 (Lv98), not Stage 1
+        assert xml.contains("<Build level=\"98\"")
+    }
+}
+
+test "W13-02 Audit C #1: stage_num matching ignores wrong positional spec_index on partial packs" {
+    let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    stages.push(make_stub_stage_result(7i32, "Early", .Early))
+    stages.push(make_stub_stage_result(9i32, "Late", .Late))
+    let partial = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "chayula_dagger",
+        display_name: "Chayula Dagger",
+        class_name: "Monk",
+        tree_root: 50986i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: stages,
+    }
+    // Explicit stage_num=9 with positional spec_index=1 MUST match stage 9 (never stage 7 at index 0)
+    let ps_explicit_9 = sebbuild.poe_pob_runner.StagePlan {
+        tier: "late", spec_index: 1i32, item_set_id: 1i32, skill_set_id: 1i32,
+        config_set_id: 1i32, level: 95i32, title: "Late", quest_inputs: [], stage_num: 9i32,
+    }
+    let .Some(m9) = find_stage_result_for_plan(partial, ps_explicit_9) else { assert false; return () }
+    assert m9.stage_num == 9i32
+
+    // xml_validate partial pack sets spec_index=stage_num=1, title="Stage 07 Early Lv75" -> matches stage 7
+    let ps_partial_title = sebbuild.poe_pob_runner.StagePlan {
+        tier: "early", spec_index: 1i32, item_set_id: 1i32, skill_set_id: 1i32,
+        config_set_id: 1i32, level: 75i32, title: "Stage 07 Early Lv75", quest_inputs: [], stage_num: 1i32,
+    }
+    let .Some(m7) = find_stage_result_for_plan(partial, ps_partial_title) else { assert false; return () }
+    assert m7.stage_num == 7i32
+
+    // Non-matching stage_num=1 with no Stage title MUST return None (never positional index 0)
+    let ps_miss = sebbuild.poe_pob_runner.StagePlan {
+        tier: "early", spec_index: 1i32, item_set_id: 1i32, skill_set_id: 1i32,
+        config_set_id: 1i32, level: 75i32, title: "Missing", quest_inputs: [], stage_num: 1i32,
+    }
+    assert find_stage_result_for_plan(partial, ps_miss) is .None
+}
+
+test "W13-02 Audit C #13: stale poe.ninja URL cleared when XML changes and preserved when unchanged" {
+    let links = Vec.new<(str, str)>()
+    links.push(("chayula_dagger", "https://poe.ninja/poe2/pob/abc123"))
+    links.push(("chayula_dagger_xml_hash", xml_content_hash("<xml>v1</xml>")))
+    links.push(("other_build", "https://poe.ninja/poe2/pob/other"))
+    // Unchanged XML hash keeps URL
+    let kept = reconcile_pob_links_offline(mut links, "chayula_dagger", .Some("<xml>v1</xml>"), "<xml>v1</xml>", xml_content_hash("<xml>v1</xml>"))
+    assert kept == "https://poe.ninja/poe2/pob/abc123"
+    assert lookup_link(links.view_of(), "chayula_dagger") == "https://poe.ninja/poe2/pob/abc123"
+
+    // Changed XML clears URL and hash while preserving unrelated build link
+    let cleared = reconcile_pob_links_offline(mut links, "chayula_dagger", .Some("<xml>v1</xml>"), "<xml>v2</xml>", xml_content_hash("<xml>v2</xml>"))
+    assert cleared == ""
+    assert lookup_link(links.view_of(), "chayula_dagger") == ""
+    assert lookup_link(links.view_of(), "chayula_dagger_xml_hash") == ""
+    assert lookup_link(links.view_of(), "other_build") == "https://poe.ninja/poe2/pob/other"
+
+    // Legacy entry with no hash: preserved only when existing XML matches byte-for-byte
+    let legacy = Vec.new<(str, str)>()
+    legacy.push(("chayula_dagger", "https://poe.ninja/poe2/pob/legacy"))
+    let legacy_kept = reconcile_pob_links_offline(mut legacy, "chayula_dagger", .Some("<xml>same</xml>"), "<xml>same</xml>", xml_content_hash("<xml>same</xml>"))
+    assert legacy_kept == "https://poe.ninja/poe2/pob/legacy"
+    assert lookup_link(legacy.view_of(), "chayula_dagger_xml_hash") == xml_content_hash("<xml>same</xml>")
+
+    let legacy_no_xml = Vec.new<(str, str)>()
+    legacy_no_xml.push(("chayula_dagger", "https://poe.ninja/poe2/pob/legacy"))
+    let legacy_drop = reconcile_pob_links_offline(mut legacy_no_xml, "chayula_dagger", .None, "<xml>new</xml>", xml_content_hash("<xml>new</xml>"))
+    assert legacy_drop == ""
+    assert lookup_link(legacy_no_xml.view_of(), "chayula_dagger") == ""
+}
+
+test "W13-02 Audit C #9: write_file_atomic uses unique exclusive temp files and propagates errors" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("poe_export_atomic_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let dest = std.path.join(tmp.path(), "out.txt")
+        let decoy_tmp = "${dest}.tmp"
+        std.sys.Fs.write(decoy_tmp, std.bytes.of_str("DECOY"))?
+
+        write_file_atomic(dest, "hello atomic")?
+        assert (std.sys.Fs.read_text(dest)?) == "hello atomic"
+        // Decoy predictable ${dest}.tmp was never unlinked or overwritten!
+        assert (std.sys.Fs.read_text(decoy_tmp)?) == "DECOY"
+
+        // No leftover .tmp.<pid>.<counter> files remain after commit
+        let entries = std.sys.Fs.list(tmp.path())?
+        assert entries.len() == 2u64
+
+        // Writing into a non-existent directory propagates IoError cleanly
+        let bad_dest = std.path.join(std.path.join(tmp.path(), "no_such_dir"), "out.txt")
+        let failed = try {
+            write_file_atomic(bad_dest, "nope")?
+            false
+        } catch {
+            std.sys.IoError { .. } => true,
+        }
+        assert failed
+    }
+}
+
+test "W13-02 Audit C #8: partial export refuses to clobber existing 10-stage manifest.json" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let tmp = std.r#test.TempDir.with_prefix("poe_export_partial_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let out_dir = tmp.path()
+
+        let full_manifest = "{\"version\":\"1.2.3\",\"stage_count\":10}\n"
+        let manifest_path = std.path.join(out_dir, "manifest.json")
+        std.sys.Fs.write(manifest_path, std.bytes.of_str(full_manifest))?
+
+        let partial = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [make_stub_stage_result(9i32, "Late", .Late)],
+        }
+        let refused = try {
+            let _ = export_unified_build(root, ch_spec, partial, out_dir, false, false)?
+            false
+        } catch {
+            std.Malformed { .. } => true,
+            std.sys.IoError { .. } => false,
+            std.json.Bad { .. } => false,
+        }
+        assert refused
+        assert (std.sys.Fs.read_text(manifest_path)?) == full_manifest
+        // No pob2/ or stages/ directory created when refused
+        assert !(std.sys.Fs.exists(std.path.join(out_dir, "pob2"))?)
+        assert !(std.sys.Fs.exists(std.path.join(out_dir, "stages"))?)
+
+        // Legitimate single-stage export into a fresh directory still succeeds
+        let fresh_tmp = std.r#test.TempDir.with_prefix("poe_export_fresh_1_")?
+        defer std.r#test.TempDir.close_quiet(move fresh_tmp)
+        let fresh_sum = export_unified_build(root, ch_spec, partial, fresh_tmp.path(), false, false)?
+        assert fresh_sum.build_files.len() == 1u64
+        assert fresh_sum.pob_ehp_status == "skipped"
     }
 }

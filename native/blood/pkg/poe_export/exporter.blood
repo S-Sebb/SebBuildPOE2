@@ -140,19 +140,82 @@ fn find_substr(hay: str, needle: str, start: u64) -> Option<u64> {
     .None
 }
 
-fn write_file_atomic(dest: str, content: str) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let tmp = "${dest}.tmp"
-    // Unlink any pre-existing temporary file or symlink before writing so a stale
-    // symlink at `${dest}.tmp` can never redirect the write outside the destination dir.
-    let _ = try {
-        std.sys.Fs.remove(tmp)?
-        true
+fn write_close_rename_temp_fd(
+    tmp: str,
+    dest: str,
+    move fd: std.os.Fd,
+    raw: [u8],
+) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let write_err: Option<std.sys.IoError> = try {
+        std.sys.Fs.write_all(fd, raw)?
+        .None
     } catch {
-        std.sys.IoError { .. } => false,
+        e => .Some(e),
     }
+    let close_err: Option<std.sys.IoError> = try {
+        std.sys.Fs.close(move fd)?
+        .None
+    } catch {
+        e => .Some(e),
+    }
+    if write_err is .Some(we) {
+        cleanup_temp_file_strict(tmp)?
+        fail we
+    }
+    if close_err is .Some(ce) {
+        cleanup_temp_file_strict(tmp)?
+        fail ce
+    }
+    let rename_err: Option<std.sys.IoError> = try {
+        std.sys.Fs.rename(tmp, dest)?
+        .None
+    } catch {
+        e => .Some(e),
+    }
+    if rename_err is .Some(re) {
+        cleanup_temp_file_strict(tmp)?
+        fail re
+    }
+}
+
+fn create_unique_temp_file_and_write(dest: str, raw: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let (pid, seed) = std.sys.Fs.temp_seed(dest)
+    for attempt in 0u64..1024u64 {
+        let counter = seed + attempt
+        let candidate = "${dest}.tmp.${pid}.${counter}"
+        let opened: Result<std.os.Fd, std.sys.IoError> = try {
+            .Ok(std.sys.Fs.open(candidate, std.sys.OpenHow.CreateNew)?)
+        } catch {
+            e => .Err(e),
+        }
+        match opened {
+            .Ok(fd) => {
+                write_close_rename_temp_fd(candidate, dest, move fd, raw)?
+                return ()
+            }
+            .Err(e) => match e.kind {
+                .Exists => continue,
+                _ => fail e,
+            },
+        }
+    }
+    fail std.sys.IoError { kind: .Exists, path: dest.clone() }
+}
+
+fn cleanup_temp_file_strict(tmp: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    try {
+        std.sys.Fs.remove(tmp)?
+    } catch {
+        e => match e.kind {
+            .NotFound => {},
+            _ => fail e,
+        },
+    }
+}
+
+fn write_file_atomic(dest: str, content: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     let raw = std.bytes.of_str(content)
-    std.sys.Fs.write(tmp, raw)?
-    std.sys.Fs.rename(tmp, dest)?
+    create_unique_temp_file_and_write(dest, raw.view_of())?
 }
 
 fn read_text_opt(path: str) -> Option<str> needs { std.sys.Fs } {
@@ -793,6 +856,34 @@ fn state_derived_description(
 // 1. Canonical `.build` JSON builder
 // ---------------------------------------------------------------------------
 
+fn normalize_timeless_jewel(jw: sebbuild.poe_types.JewelRecord) -> sebbuild.poe_types.JewelRecord {
+    if jw.kind == .UndyingHate {
+        let resolved = if !jw.leader.is_empty() && jw.leader != "Undying Hate" && jw.leader != jw.name {
+            jw.leader.clone()
+        } else if !jw.keystone_name.is_empty() && jw.keystone_name != "Undying Hate" && jw.keystone_name != jw.name {
+            jw.keystone_name.clone()
+        } else {
+            "Amanamu"
+        }
+        let out = jw.clone()
+        out.leader = resolved
+        return out
+    }
+    if jw.kind == .HeroicTragedy {
+        let resolved = if !jw.leader.is_empty() && jw.leader != "Heroic Tragedy" && jw.leader != jw.name {
+            jw.leader.clone()
+        } else if !jw.keystone_name.is_empty() && jw.keystone_name != "Heroic Tragedy" && jw.keystone_name != jw.name {
+            jw.keystone_name.clone()
+        } else {
+            "Vorana"
+        }
+        let out = jw.clone()
+        out.leader = resolved
+        return out
+    }
+    jw.clone()
+}
+
 fn push_passive_entry(
     nid: i32,
     ws: i32,
@@ -812,7 +903,8 @@ fn push_passive_entry(
     let unique_name = ""
     let add_txt = ""
     if jewel_map.lookup(nid) is .Some(jw) {
-        let (uname_opt, jtxt) = sebbuild.poe_export_core.format_build_jewel_note(jw, rare_prefix, loc, zh_dict)
+        let norm_jw = normalize_timeless_jewel(jw)
+        let (uname_opt, jtxt) = sebbuild.poe_export_core.format_build_jewel_note(norm_jw, rare_prefix, loc, zh_dict)
         if uname_opt is .Some(un) { unique_name = un }
         add_txt = if loc == .ZhTw { localize_zh_tw_tooltip(jtxt, zh_dict) } else { jtxt }
     } else if travel_map.lookup(nid) is .Some(tattr) {
@@ -1293,12 +1385,13 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
             let souls = rest[0u64..mid].trim()
             let leader = rest[(mid + " souls in tribute to ".len())..rest.len()].trim()
             let leader_zh = match leader {
-                "Amanamu" => "阿瑪納姆",
-                "Tecrod" => "泰克羅德",
-                "Kurgal" => "庫爾加爾",
+                // Priority-1 verified from data/poe2db_1.0/zh_tw_dictionary_1.0.json:4579,575,546,545
+                "Amanamu" => "阿姆納姆",
+                "Tecrod" => "特克羅德",
+                "Kurgal" => "柯戈",
                 "Ulaman" => "烏拉曼",
-                "Kulemak" => "庫勒馬克",
-                "Undying Hate" => "不朽恨意",
+                "Kulemak" => "骷髏馬克",
+                "Undying Hate" | "" => "阿姆納姆",
                 _ => zh_dict.loc_unique(leader, .ZhTw),
             }
             return "歌頌褻瀆${souls}個靈魂以獻祭予${leader_zh}"
@@ -1311,10 +1404,11 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
             let deeds = rest[0u64..mid].trim()
             let leader = rest[(mid + " songworthy deeds by the line of ".len())..rest.len()].trim()
             let leader_zh = match leader {
+                // Priority-1 verified from data/poe2db_1.0/zh_tw_dictionary_1.0.json:554,4968,548
                 "Olroth" => "奧爾羅斯",
                 "Vorana" => "沃拉娜",
-                "Medved" => "梅德韋德",
-                "Heroic Tragedy" => "英雄悲劇",
+                "Medved" => "梅德偉",
+                "Heroic Tragedy" | "" => "沃拉娜",
                 _ => zh_dict.loc_unique(leader, .ZhTw),
             }
             return "銘記${leader_zh}血脈的${deeds}件傳奇功績"
@@ -2043,26 +2137,38 @@ fn lookup_augment_texts_and_effs(
     (texts, effs)
 }
 
-fn inject_campaign_config_xml(xml_raw: str, cc: sebbuild.poe_types.CampaignChoices) -> str {
-    let marker = "</ConfigSet>"
-    let pos_opt = find_substr(xml_raw, marker, 0u64)
-    let .Some(pos) = pos_opt else { return xml_raw.clone() }
-    let inputs = sebbuild.poe_mechanics.format_campaign_choices_pob2_inputs(cc)
-    let ins = std.bytes.Bytes.with_capacity(512u64)
-    for i in 0u64..7u64 {
-        let (k, v) = inputs[i]
-        ins.push_str("      <Input name=\"")
-        ins.push_str(sebbuild.poe_types.xml_escape(k))
-        ins.push_str("\" string=\"")
-        // Preserve literal \n\t inside quest strings (PoB2 xml.lua requirement).
-        ins.push_str(sebbuild.poe_types.xml_escape(v))
-        ins.push_str("\" />\n")
+fn sort_stages_by_num(stages: [sebbuild.poe_types.UnifiedStageResult]) -> Vec<sebbuild.poe_types.UnifiedStageResult> {
+    let n = stages.len()
+    let indices = Vec.with_capacity<u64>(n)
+    for i in 0u64..n {
+        indices.push(i)
     }
-    let out = std.bytes.Bytes.with_capacity(xml_raw.len() + ins.len() + 16u64)
-    out.push_str(xml_raw[0u64..pos])
-    out.push_bytes(ins.view_of())
-    out.push_str(xml_raw[pos..xml_raw.len()])
-    out.to_str() ?? xml_raw
+    for i in 1u64..n {
+        let key_idx = indices[i]
+        let key_num = stages[key_idx].stage_num
+        let j = i
+        while j > 0u64 && stages[indices[j - 1u64]].stage_num > key_num {
+            indices[j] = indices[j - 1u64]
+            j = j - 1u64
+        }
+        indices[j] = key_idx
+    }
+    let out = Vec.with_capacity<sebbuild.poe_types.UnifiedStageResult>(n)
+    for idx in indices {
+        out.push(stages[idx].clone())
+    }
+    out
+}
+
+fn with_sorted_stages(results: sebbuild.poe_types.UnifiedBuildResults) -> sebbuild.poe_types.UnifiedBuildResults {
+    let out = results.clone()
+    out.stages = sort_stages_by_num(results.stages.view_of())
+    out
+}
+
+fn xml_content_hash(xml_text: str) -> str {
+    let raw = std.bytes.of_str(xml_text)
+    sebbuild.poe_types.sha256_hex(raw.view_of())
 }
 
 fn build_pob_stage_spec_full(
@@ -2198,6 +2304,11 @@ fn build_pob_stage_spec_full(
         st.ws2_nodes.len() > 0u64 || has_ws2_main
     }
 
+    let norm_jewels = Vec.with_capacity<sebbuild.poe_types.JewelRecord>(st.jewels.len())
+    for jw in st.jewels {
+        norm_jewels.push(normalize_timeless_jewel(jw))
+    }
+
     let title = "Stage ${i32_to_str_2d(stage_spec.stage_num)} ${stage_spec.name} Lv${i32_to_str(stage_spec.char_lv)}"
     sebbuild.poe_export_core.PobStageSpec {
         title: title,
@@ -2215,10 +2326,11 @@ fn build_pob_stage_spec_full(
         variant_overrides: q_vars,
         skills: pob_skills,
         items: pob_items,
-        jewels: st.jewels.clone(),
+        jewels: norm_jewels,
         use_second_weapon_set: use_ws2,
         point_budget: -1i32,
         force_ws: force_ws_i32,
+        campaign_choices: .Some(st.campaign_choices),
     }
 }
 
@@ -2231,7 +2343,8 @@ fn build_unified_pob2_xml_full_checked(
     sup_gem_ids: Map<str, str>,
     force_ws: Option<u8>,
 ) -> Result<str, str> {
-    let nstages = results.stages.len()
+    let sorted_results = with_sorted_stages(results)
+    let nstages = sorted_results.stages.len()
     if nstages == 0u64 {
         return .Err("Cannot build PoB2 XML with zero stages")
     }
@@ -2241,7 +2354,7 @@ fn build_unified_pob2_xml_full_checked(
     note_lines.push("${spec.display_name} — Unified PoE2 1.0+ Engine Export")
 
     for i in 0u64..nstages {
-        let sr = results.stages[i]
+        let sr = sorted_results.stages[i]
         let stage_spec = find_stage_spec_for_res(spec, sr)
         pob_stages.push(build_pob_stage_spec_full(spec, sr, raw_tree, gem_db, item_db_opt, sup_gem_ids, force_ws))
 
@@ -2283,7 +2396,7 @@ fn build_unified_pob2_xml_full_checked(
         note_lines.push("- ${stage_spec.name} (Lv${i32_to_str(stage_spec.char_lv)}): Boss ${fmt_f64_commas(sr.sim.boss_dps)} DPS | Clear ${fmt_f64_commas(sr.sim.clear_dps)} DPS | Est EHP ${fmt_f64_commas(ehp_est)} | Skills: ${std.text.join(eq_names, ", ")}${suffix}")
     }
 
-    let last_sr = results.stages[nstages - 1u64]
+    let last_sr = sorted_results.stages[nstages - 1u64]
     let last_stage_spec = find_stage_spec_for_res(spec, last_sr)
     let last_asc_id = resolve_ascendancy_id(last_sr.state.ascendancy, spec)
     let (_, _, asc_name) = class_and_asc_ids(raw_tree, spec.class_name, last_asc_id)
@@ -2310,7 +2423,7 @@ fn build_unified_pob2_xml_full_checked(
     if xml_raw.is_empty() {
         return .Err("PoB2 XML builder returned empty XML")
     }
-    .Ok(inject_campaign_config_xml(xml_raw, last_sr.state.campaign_choices))
+    .Ok(xml_raw)
 }
 
 fn build_unified_pob2_xml_full(
@@ -2481,20 +2594,70 @@ pub fn check_pob_attr_requirements(
     .None
 }
 
+fn extract_stage_num_from_title(title: str) -> Option<i32> {
+    let t = title.trim()
+    let pfx = "Stage "
+    if !t.starts_with(pfx) { return .None }
+    let p = pfx.len()
+    let n = t.len()
+    if p >= n || !is_ascii_digit_byte(t.byte(p)) { return .None }
+    let q = p
+    while q < n && is_ascii_digit_byte(t.byte(q)) {
+        q = q + 1u64
+    }
+    if q < n && !is_ascii_ws_byte(t.byte(q)) { return .None }
+    let parsed = parse_i32_dec(t[p..q])
+    if parsed > 0i32 { .Some(parsed) } else { .None }
+}
+
+fn resolve_plan_stage_num(plan_stage: sebbuild.poe_pob_runner.StagePlan) -> i32 {
+    if plan_stage.stage_num > 0i32 && plan_stage.stage_num != plan_stage.spec_index {
+        return plan_stage.stage_num
+    }
+    if extract_stage_num_from_title(plan_stage.title) is .Some(tnum) {
+        return tnum
+    }
+    if plan_stage.stage_num > 0i32 {
+        return plan_stage.stage_num
+    }
+    plan_stage.spec_index
+}
+
 fn find_stage_result_for_plan(
     results: sebbuild.poe_types.UnifiedBuildResults,
     plan_stage: sebbuild.poe_pob_runner.StagePlan,
 ) -> Option<sebbuild.poe_types.UnifiedStageResult> {
-    if plan_stage.spec_index >= 1i32 {
-        let idx = (plan_stage.spec_index - 1i32).to_u64()
-        if idx < results.stages.len() {
-            return .Some(results.stages[idx].clone())
-        }
-    }
+    let target_num = resolve_plan_stage_num(plan_stage)
+    if target_num <= 0i32 { return .None }
     for sr in results.stages {
-        if sr.stage_num == plan_stage.spec_index {
+        if sr.stage_num == target_num {
             return .Some(sr.clone())
         }
+    }
+    .None
+}
+
+fn find_plan_stage_for_metric(
+    plan: sebbuild.poe_pob_runner.PackPlan,
+    m: sebbuild.poe_pob_runner.StageMetrics,
+    fallback_idx: u64,
+) -> Option<sebbuild.poe_pob_runner.StagePlan> {
+    if m.stage_num > 0i32 {
+        for ps in plan.stages {
+            if ps.stage_num > 0i32 && ps.stage_num == m.stage_num && ps.tier == m.tier {
+                return .Some(ps.clone())
+            }
+        }
+    }
+    if m.spec_index > 0i32 {
+        for ps in plan.stages {
+            if ps.spec_index == m.spec_index {
+                return .Some(ps.clone())
+            }
+        }
+    }
+    if fallback_idx < plan.stages.len() {
+        return .Some(plan.stages[fallback_idx].clone())
     }
     .None
 }
@@ -2507,18 +2670,20 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
     sup_gem_ids: Map<str, str>,
 ) -> DualSetEhpResult needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let sorted_results = with_sorted_stages(results)
     let errs = Vec.new<str>()
     let ws1_out = Vec.new<f64>()
     let ws2_out = Vec.new<f64>()
-    let allow_partial = results.stages.len() != 10u64
+    let stage_nums_out = Vec.new<i32>()
+    let allow_partial = sorted_results.stages.len() != 10u64
 
-    let xml_ws1 = match build_unified_pob2_xml_full_checked(spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .Some(1u8)) {
+    let xml_ws1 = match build_unified_pob2_xml_full_checked(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .Some(1u8)) {
         .Ok(x) => x,
-        .Err(m) => { errs.push("WS1 XML build failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs } },
+        .Err(m) => { errs.push("WS1 XML build failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
     }
-    let xml_ws2 = match build_unified_pob2_xml_full_checked(spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .Some(2u8)) {
+    let xml_ws2 = match build_unified_pob2_xml_full_checked(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .Some(2u8)) {
         .Ok(x) => x,
-        .Err(m) => { errs.push("WS2 XML build failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs } },
+        .Err(m) => { errs.push("WS2 XML build failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
     }
 
     let plan1_res: Result<sebbuild.poe_pob_runner.PackPlan, str> = try {
@@ -2533,11 +2698,11 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
     }
     let plan1 = match plan1_res {
         .Ok(p) => p,
-        .Err(m) => { errs.push("WS1 XML validation failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs } },
+        .Err(m) => { errs.push("WS1 XML validation failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
     }
     let plan2 = match plan2_res {
         .Ok(p) => p,
-        .Err(m) => { errs.push("WS2 XML validation failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs } },
+        .Err(m) => { errs.push("WS2 XML validation failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
     }
 
     let rt_res: Result<sebbuild.poe_pob_runner.Pob2Runtime, str> = try {
@@ -2547,7 +2712,7 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
     }
     let runtime = match rt_res {
         .Ok(r) => r,
-        .Err(m) => { errs.push(m); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs } },
+        .Err(m) => { errs.push(m); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
     }
     let scratch_res: Result<str, str> = try {
         .Ok(sebbuild.poe_pob_runner.resolve_scratch_root()?)
@@ -2556,33 +2721,61 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
     }
     let scratch_root = match scratch_res {
         .Ok(sr) => sr,
-        .Err(m) => { errs.push(m); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs } },
+        .Err(m) => { errs.push(m); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
     }
 
-    let flavor = std.path.host_flavor()
-    let script_path = std.path.join_in(flavor, scratch_root, "runner_export.lua")
-    let _write_script = try {
-        std.sys.Fs.write(script_path, std.bytes.of_str(sebbuild.poe_pob_runner.lua_runner_script()))?
-        true
+    let verify_dir_res: Result<str, str> = try {
+        .Ok(sebbuild.poe_pob_runner.create_unique_scratch_subdir(scratch_root, "verify-export")?)
     } catch {
-        std.sys.IoError { .. } => {
-            errs.push("Failed to write PoB2 runner script")
-            return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs }
-        }
+        e => .Err(e.message),
+    }
+    let verify_dir = match verify_dir_res {
+        .Ok(d) => d,
+        .Err(m) => { errs.push(m); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
+    }
+    defer sebbuild.poe_pob_runner.cleanup_scratch_subdir(verify_dir)
+
+    let flavor = std.path.host_flavor()
+    let script_path = std.path.join_in(flavor, verify_dir, "runner_export.lua")
+    let write_script_res: Result<bool, str> = try {
+        sebbuild.poe_pob_runner.write_scratch_file(script_path, sebbuild.poe_pob_runner.lua_runner_script(), "PoB2 runner script")?
+        .Ok(true)
+    } catch {
+        e => .Err(e.message),
+    }
+    if write_script_res is .Err(m) {
+        errs.push(m)
+        return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out }
     }
 
     for ws_num in 1i32..3i32 {
         let xml_ws = if ws_num == 1i32 { xml_ws1 } else { xml_ws2 }
         let plan = if ws_num == 1i32 { plan1 } else { plan2 }
         let plan_json = sebbuild.poe_pob_runner.encode_plan_json(plan, .Some(ws_num))
-        let key = sebbuild.poe_pob_runner.cache_key_for_xml(xml_ws, plan_json)
-        let run_dir = std.path.join_in(flavor, scratch_root, "verify-ws${i32_to_str(ws_num)}-${key}")
-        let _mk = try { std.sys.Fs.make_dir_all(run_dir)?; true } catch { std.sys.IoError { .. } => false }
+        let run_dir_res: Result<str, str> = try {
+            .Ok(sebbuild.poe_pob_runner.create_unique_scratch_subdir(verify_dir, "ws${i32_to_str(ws_num)}")?)
+        } catch {
+            e => .Err(e.message),
+        }
+        let run_dir = match run_dir_res {
+            .Ok(d) => d,
+            .Err(m) => { errs.push("WS${i32_to_str(ws_num)} scratch dir creation failed: ${m}"); continue },
+        }
         let xml_path = std.path.join_in(flavor, run_dir, "build.xml")
         let spec_path = std.path.join_in(flavor, run_dir, "plan.json")
         let out_path = std.path.join_in(flavor, run_dir, "out.json")
-        let _w1 = try { std.sys.Fs.write(xml_path, std.bytes.of_str(xml_ws))?; true } catch { std.sys.IoError { .. } => false }
-        let _w2 = try { std.sys.Fs.write(spec_path, std.bytes.of_str(plan_json))?; true } catch { std.sys.IoError { .. } => false }
+        let write_inputs_res: Result<bool, str> = try {
+            sebbuild.poe_pob_runner.write_scratch_file(xml_path, xml_ws, "WS${i32_to_str(ws_num)} XML")?
+            sebbuild.poe_pob_runner.write_scratch_file(spec_path, plan_json, "WS${i32_to_str(ws_num)} plan JSON")?
+            .Ok(true)
+        } catch {
+            e => .Err(e.message),
+        }
+        if write_inputs_res is .Err(m) {
+            errs.push(m)
+            sebbuild.poe_pob_runner.cleanup_scratch_subdir(run_dir)
+            continue
+        }
         let args = Vec.new<str>()
         args.push(xml_path)
         args.push(spec_path)
@@ -2593,8 +2786,12 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
         } catch {
             e => { errs.push("WS${i32_to_str(ws_num)} PoB2 execution failed: ${e.message}"); false }
         }
-        if !run_ok { continue }
+        if !run_ok {
+            sebbuild.poe_pob_runner.cleanup_scratch_subdir(run_dir)
+            continue
+        }
         let raw_out = read_text_opt(out_path) ?? ""
+        sebbuild.poe_pob_runner.cleanup_scratch_subdir(run_dir)
         if raw_out.is_empty() {
             errs.push("WS${i32_to_str(ws_num)} PoB2 output JSON missing")
             continue
@@ -2621,13 +2818,16 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
                 .Ok(false) => errs.push("WS${i32_to_str(ws_num)} ${m.tier}: TotalEHP failed hard floor"),
                 .Err(msg) => errs.push("WS${i32_to_str(ws_num)} ${m.tier}: ${msg}"),
             }
-            if mi >= plan.stages.len() {
+            let .Some(plan_stage) = find_plan_stage_for_metric(plan, m, mi) else {
                 errs.push("WS${i32_to_str(ws_num)} ${m.tier}: metrics index out of range for plan")
                 continue
             }
-            let plan_stage = plan.stages[mi]
-            // Match exact stage by plan spec_index (1-based index into results.stages), never by tier string!
-            match find_stage_result_for_plan(results, plan_stage) {
+            let resolved_snum = resolve_plan_stage_num(plan_stage)
+            if ws_num == 1i32 {
+                stage_nums_out.push(resolved_snum)
+            }
+            // Match exact stage strictly by stage_num (never positional index)!
+            match find_stage_result_for_plan(sorted_results, plan_stage) {
                 .Some(sr) => {
                     let st_spec = find_stage_spec_for_res(spec, sr)
                     if check_pob_attr_requirements(
@@ -2648,7 +2848,7 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
                     }
                 }
                 .None => {
-                    errs.push("WS${i32_to_str(ws_num)} ${m.tier}: no stage result matched plan spec_index ${i32_to_str(plan_stage.spec_index)}")
+                    errs.push("WS${i32_to_str(ws_num)} ${m.tier}: no stage result matched stage_num ${i32_to_str(resolved_snum)}")
                 }
             }
         }
@@ -2659,6 +2859,7 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
         ws1_ehp: ws1_out,
         ws2_ehp: ws2_out,
         errors: errs,
+        stage_nums: stage_nums_out,
     }
 }
 
@@ -2728,6 +2929,80 @@ fn upsert_link(mut links: Vec<(str, str)>, key: str, val: str) {
         }
     }
     links.push((key.clone(), val.clone()))
+}
+
+fn remove_link(mut links: Vec<(str, str)>, key: str) {
+    let out = Vec.with_capacity<(str, str)>(links.len())
+    for pair in links {
+        if pair.0 != key {
+            out.push((pair.0.clone(), pair.1.clone()))
+        }
+    }
+    links = out
+}
+
+fn read_existing_manifest_stage_count(manifest_path: str) -> Option<u64> needs { std.sys.Fs } {
+    let .Some(raw) = read_text_opt(manifest_path) else { return .None }
+    let bytes = std.bytes.of_str(raw)
+    let cur = std.json.Cursor.new(bytes.view_of())
+    try {
+        if cur.kind()? != .Object {
+            return .None
+        }
+        match cur.opt_i64("stage_count")? {
+            .Some(n) if n >= 0i64 => .Some(n.to_u64()),
+            _ => .None,
+        }
+    } catch {
+        std.json.Bad { .. } => .None,
+    }
+}
+
+fn check_partial_export_overwrite_guard(
+    output_dir: str,
+    exporting_count: u64,
+    spec_stage_count: u64,
+) needs { std.sys.Fs } fails { std.Malformed } {
+    if exporting_count < spec_stage_count {
+        let manifest_path = std.path.join(output_dir, "manifest.json")
+        if read_existing_manifest_stage_count(manifest_path) is .Some(existing_count) {
+            if existing_count > exporting_count {
+                fail std.Malformed { at: existing_count }
+            }
+        }
+    }
+}
+
+fn reconcile_pob_links_offline(
+    mut links: Vec<(str, str)>,
+    build_id: str,
+    prev_xml_opt: Option<str>,
+    new_xml: str,
+    new_xml_hash: str,
+) -> str {
+    let hash_key = "${build_id}_xml_hash"
+    let existing_link = lookup_link(links.view_of(), build_id)
+    if existing_link.is_empty() {
+        return ""
+    }
+    let existing_hash = lookup_link(links.view_of(), hash_key)
+    let hash_matches = if !existing_hash.is_empty() {
+        existing_hash == new_xml_hash
+    } else {
+        match prev_xml_opt {
+            .Some(prev_xml) => prev_xml == new_xml,
+            .None => false,
+        }
+    }
+    if hash_matches {
+        if existing_hash.is_empty() {
+            upsert_link(mut links, hash_key, new_xml_hash)
+        }
+        return existing_link
+    }
+    remove_link(mut links, build_id)
+    remove_link(mut links, hash_key)
+    ""
 }
 
 fn serialize_links_json(links: [(str, str)]) -> str {
@@ -2836,6 +3111,9 @@ pub fn export_unified_build(
     upload: bool,
     verify_pob_ehp: bool,
 ) -> ExportSummary needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let sorted_results = with_sorted_stages(results)
+    check_partial_export_overwrite_guard(output_dir, sorted_results.stages.len(), spec.stages.len())?
+
     let rpaths = sebbuild.poe_types.repo_paths(repo_root)
     let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
     let node_str_ids = load_node_str_ids(rpaths.tree_json)
@@ -2851,14 +3129,16 @@ pub fn export_unified_build(
 
     let stages_dir = std.path.join(output_dir, "stages")
     let pob_dir = std.path.join(output_dir, "pob2")
-    std.sys.Fs.make_dir_all(stages_dir)?
-    std.sys.Fs.make_dir_all(pob_dir)?
-
-    // 1. Build & write PoB2 XML + .pob2.txt share code (with trailing '\n')
-    let xml_text = resolve_export_pob2_xml(build_unified_pob2_xml_full_checked(spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .None))?
     let stem = "${spec.build_id}_1.0"
     let xml_path = std.path.join(pob_dir, "${stem}.xml")
     let code_path = std.path.join(pob_dir, "${stem}.pob2.txt")
+    let prev_xml_opt = read_text_opt(xml_path)
+
+    // 1. Build & write PoB2 XML + .pob2.txt share code (with trailing '\n')
+    let xml_text = resolve_export_pob2_xml(build_unified_pob2_xml_full_checked(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .None))?
+    let new_xml_hash = xml_content_hash(xml_text)
+    std.sys.Fs.make_dir_all(stages_dir)?
+    std.sys.Fs.make_dir_all(pob_dir)?
     write_file_atomic(xml_path, xml_text)?
     let code_text = sebbuild.poe_export_core.encode_pob_file(xml_text)
     write_file_atomic(code_path, code_text)?
@@ -2867,17 +3147,21 @@ pub fn export_unified_build(
     let pob_ehp_passed = false
     let pob_ehp_ws1 = Vec.new<f64>()
     let pob_ehp_ws2 = Vec.new<f64>()
+    let pob_stage_nums = Vec.new<i32>()
+    let pob_ehp_status = "skipped"
     if verify_pob_ehp {
-        let ehp_res = verify_dual_weapon_set_pob_ehp_full(spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids)
+        let ehp_res = verify_dual_weapon_set_pob_ehp_full(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids)
         pob_ehp_passed = ehp_res.passed
         pob_ehp_ws1 = ehp_res.ws1_ehp
         pob_ehp_ws2 = ehp_res.ws2_ehp
+        pob_stage_nums = ehp_res.stage_nums
+        pob_ehp_status = if ehp_res.passed { "verified" } else { "failed" }
     }
 
-    // 3. Preserve/update pob2/pob_links.json (only upload when upload == true!)
+    // 3. Preserve/update pob2/pob_links.json (invalidate stale URL when XML changes; only upload when upload == true!)
     let links_path = std.path.join(pob_dir, "pob_links.json")
     let links = load_links_map(links_path)
-    let pob_link = lookup_link(links.view_of(), spec.build_id)
+    let pob_link = reconcile_pob_links_offline(mut links, spec.build_id, prev_xml_opt, xml_text, new_xml_hash)
     if upload {
         let uploaded_url = try {
             sebbuild.poe_export_core.upload_poe_ninja(code_text.trim())?
@@ -2888,13 +3172,14 @@ pub fn export_unified_build(
         if !uploaded_url.is_empty() {
             pob_link = uploaded_url.clone()
             upsert_link(mut links, spec.build_id, uploaded_url)
+            upsert_link(mut links, "${spec.build_id}_xml_hash", new_xml_hash)
         }
     }
     write_file_atomic(links_path, serialize_links_json(links.view_of()))?
 
-    // 4. Write all 10 stage `.build` JSON files
+    // 4. Write stage `.build` JSON files in ascending stage_num order
     let build_files = Vec.new<str>()
-    for sr in results.stages {
+    for sr in sorted_results.stages {
         let st_spec = find_stage_spec_for_res(spec, sr)
         let doc_json = build_stage_build_doc_full(spec, sr, gem_db, zh_dict, node_str_ids, item_db_opt, sup_gem_ids, pob_link)
         let fpath = std.path.join(stages_dir, stage_filename(spec, st_spec))
@@ -2928,5 +3213,7 @@ pub fn export_unified_build(
         pob_ehp_passed: pob_ehp_passed,
         pob_ehp_ws1: pob_ehp_ws1,
         pob_ehp_ws2: pob_ehp_ws2,
+        stage_nums: pob_stage_nums,
+        pob_ehp_status: pob_ehp_status,
     }
 }
