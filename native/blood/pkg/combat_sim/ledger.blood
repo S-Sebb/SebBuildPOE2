@@ -31,6 +31,7 @@ pub struct LedgerConfigC {
     pub recoup_duration_s: f64
     pub vaal_pact: i32
     pub _pad: i32
+    pub life_leech_persist_at_full_life: bool = false
 }
 
 @repr(C)
@@ -43,6 +44,7 @@ pub struct LedgerEventC {
     pub b: f64  // eligible_hit | recoup_pct | 0.0
     pub c: f64  // on_hit_flat | 0.0
     pub d: f64  // leech_pct_override | 0.0
+    pub persist_at_full_life: bool = false
 }
 
 @repr(C)
@@ -66,6 +68,7 @@ pub struct LedgerReportC {
 priv struct TimedRate {
     ex: f64
     rate: f64
+    persist_at_full_life: bool = false
 }
 
 priv struct LedgerState {
@@ -91,6 +94,7 @@ priv struct LedgerState {
     instant_leech_frac: f64
     leech_res_mod: f64
     vaal_pact: bool
+    life_leech_persist_at_full_life: bool
     recoup_duration_s: f64
     leeches: Vec<TimedRate>
     recoups: Vec<TimedRate>
@@ -133,6 +137,32 @@ priv fn prune_timed(mut list: Vec<TimedRate>, cutoff: f64) {
     for i in 0u64..n {
         let item = list[i]
         if item.ex > cutoff {
+            list[w] = item
+            w = w + 1u64
+        }
+    }
+    list.truncate(w)
+}
+
+priv fn clear_non_persistent_leeches(mut list: Vec<TimedRate>) {
+    let n = list.len()
+    if n == 0u64 {
+        return
+    }
+    let has_non_persist = for i in 0u64..n {
+        if !list[i].persist_at_full_life {
+            break true
+        }
+    } else {
+        false
+    }
+    if !has_non_persist {
+        return
+    }
+    let w: u64 = 0u64
+    for i in 0u64..n {
+        let item = list[i]
+        if item.persist_at_full_life {
             list[w] = item
             w = w + 1u64
         }
@@ -267,7 +297,7 @@ priv fn LedgerState.advance_to(mut st: LedgerState, target_t: f64) {
             st.total_recoup_effective = st.total_recoup_effective + recoup_s * t_fill
             cur = pool_max
             if !vaal_pact {
-                st.leeches.clear()
+                clear_non_persistent_leeches(mut st.leeches)
             }
             t_p = t_p + t_fill
             continue
@@ -314,7 +344,7 @@ priv fn LedgerState.advance_to(mut st: LedgerState, target_t: f64) {
             }
             cur = pool_max
             if !vaal_pact {
-                st.leeches.clear()
+                clear_non_persistent_leeches(mut st.leeches)
             }
         } else {
             st.total_regen_effective = st.total_regen_effective + reg_s * seg
@@ -358,6 +388,7 @@ priv fn new_ledger_state(cfg: LedgerConfigC) -> LedgerState {
         instant_leech_frac: std.f64.clamp(cfg.instant_leech_frac, 0.0, 1.0),
         leech_res_mod: std.f64.max(1.0 - monster_leech_resistance(cfg.monster_level), 0.0),
         vaal_pact: cfg.vaal_pact != 0i32,
+        life_leech_persist_at_full_life: cfg.life_leech_persist_at_full_life,
         recoup_duration_s: std.f64.max(0.1, cfg.recoup_duration_s),
         leeches: Vec.with_capacity<TimedRate>(16u64),
         recoups: Vec.with_capacity<TimedRate>(8u64),
@@ -388,7 +419,7 @@ priv fn ledger_spend(mut st: LedgerState, t: f64, cost: f64) {
     st.min_pool = std.f64.min(st.min_pool, st.cur)
 }
 
-priv fn ledger_on_hit(
+priv fn ledger_on_hit_ex(
     mut st: LedgerState,
     t: f64,
     total_hit: f64,
@@ -396,11 +427,13 @@ priv fn ledger_on_hit(
     on_hit_flat: f64,
     has_lp_ov: bool,
     lp_ov: f64,
+    persist_at_full_life: bool,
 ) {
     if t < st.now_t - 1e-12 {
         return
     }
     st.advance_to(t)
+    let persist = persist_at_full_life || st.life_leech_persist_at_full_life
     let lp = if has_lp_ov { lp_ov } else { st.leech_pct }
     let raw_leech = if total_hit <= 0.0 || eligible_hit <= 0.0 || lp <= 0.0 {
         0.0
@@ -415,7 +448,7 @@ priv fn ledger_on_hit(
         st.total_on_hit_effective = st.total_on_hit_effective + gain_oh
         if st.cur >= st.pool_max - 1e-9 {
             st.cur = st.pool_max
-            st.leeches.clear()
+            clear_non_persistent_leeches(mut st.leeches)
         }
     }
     if raw_leech > 0.0 && st.instant_leech_frac > 0.0 && st.cur < st.pool_max - 1e-9 {
@@ -427,24 +460,38 @@ priv fn ledger_on_hit(
         if st.cur >= st.pool_max - 1e-9 {
             st.cur = st.pool_max
             if !st.vaal_pact {
-                st.leeches.clear()
+                clear_non_persistent_leeches(mut st.leeches)
             }
         }
     }
     let rem_amt = raw_leech * (1.0 - st.instant_leech_frac) * st.recovery_rate_mult
     let dur = 1.0 / std.f64.max(0.01, st.leech_rate_mult)
     let rem_rate = rem_amt / dur
-    if rem_rate > 0.0 && (st.cur < st.pool_max - 1e-9 || st.vaal_pact) {
+    // Per-source persistence (Life Leech III: life_leech_from_source_not_removed_at_full_life):
+    // admit at full life and keep separate from non-persistent instances sharing `ex`.
+    if rem_rate > 0.0 && (st.cur < st.pool_max - 1e-9 || st.vaal_pact || persist) {
         let ex = t + dur
         let n_l = st.leeches.len()
-        if n_l > 0u64 && st.leeches[n_l - 1u64].ex == ex {
+        if n_l > 0u64 && st.leeches[n_l - 1u64].ex == ex && st.leeches[n_l - 1u64].persist_at_full_life == persist {
             if rem_rate > st.leeches[n_l - 1u64].rate {
-                st.leeches[n_l - 1u64] = TimedRate { ex, rate: rem_rate }
+                st.leeches[n_l - 1u64] = TimedRate { ex, rate: rem_rate, persist_at_full_life: persist }
             }
         } else {
-            st.leeches.push(TimedRate { ex, rate: rem_rate })
+            st.leeches.push(TimedRate { ex, rate: rem_rate, persist_at_full_life: persist })
         }
     }
+}
+
+priv fn ledger_on_hit(
+    mut st: LedgerState,
+    t: f64,
+    total_hit: f64,
+    eligible_hit: f64,
+    on_hit_flat: f64,
+    has_lp_ov: bool,
+    lp_ov: f64,
+) {
+    ledger_on_hit_ex(mut st, t, total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov, false)
 }
 
 priv fn ledger_add_recoup(mut st: LedgerState, t: f64, raw_dmg: f64, recoup_pct: f64) {
@@ -479,7 +526,7 @@ priv fn ledger_add_on_hit_instant(mut st: LedgerState, t: f64, amt: f64) {
         if st.cur >= st.pool_max - 1e-9 {
             st.cur = st.pool_max
             if !st.vaal_pact {
-                st.leeches.clear()
+                clear_non_persistent_leeches(mut st.leeches)
             }
         }
     }
@@ -518,7 +565,7 @@ pub fn simulate_ledger_events(cfg: LedgerConfigC, events: [LedgerEventC]) -> Led
         } else if ev.kind == LEDGER_EV_SPEND {
             ledger_spend(mut st, ev.t, ev.a)
         } else if ev.kind == LEDGER_EV_ON_HIT {
-            ledger_on_hit(mut st, ev.t, ev.a, ev.b, ev.c, ev.has_leech_pct_override != 0i32, ev.d)
+            ledger_on_hit_ex(mut st, ev.t, ev.a, ev.b, ev.c, ev.has_leech_pct_override != 0i32, ev.d, ev.persist_at_full_life)
         } else if ev.kind == LEDGER_EV_ADD_RECOUP {
             ledger_add_recoup(mut st, ev.t, ev.a, ev.b)
         } else if ev.kind == LEDGER_EV_SET_DRAIN {

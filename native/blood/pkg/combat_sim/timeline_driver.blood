@@ -212,6 +212,9 @@ pub struct TimelineBurstCfgC {
     pub loh_flat_per_hit: f64
     pub eff_ll_pct: f64
     pub eff_ml_pct: f64
+    pub phys_atk_life_leech_pct: f64 = 0.0
+    pub phys_atk_mana_leech_pct: f64 = 0.0
+    pub life_leech_persist_at_full_life: bool = false
     pub self_phys_mana_scale: f64
     pub self_cb_scale: f64
     pub lok_amt: f64
@@ -1353,8 +1356,14 @@ pub fn combat_session_run_burst(
             }
             let ml_elig = (if is_oisin { h_pc + h_pf + h_pl } else { h_pp }) + (if is_sap { h_pch } else { 0.0 })
             let ll_elig = h_pp + (if is_sap { h_pch } else { 0.0 })
-            let do_ml = if !is_bm && !non_regen_lock && cfg.eff_ml_pct > 0.0 && ml_elig > 0.0 { 1i32 } else { 0i32 }
-            let do_ll = if has_ldrain && cfg.eff_ll_pct > 0.0 && ll_elig > 0.0 { 1i32 } else { 0i32 }
+            // Attack-only physical leech (Atziri's Acuity, Life Leech I/II/III, Mana Leech):
+            // never applies to physical spells (`is_atk == false`).
+            let atk_ml_add = if is_atk && cfg.phys_atk_mana_leech_pct > 0.0 { cfg.phys_atk_mana_leech_pct } else { 0.0 }
+            let atk_ll_add = if is_atk && cfg.phys_atk_life_leech_pct > 0.0 { cfg.phys_atk_life_leech_pct } else { 0.0 }
+            let hit_ml_pct = cfg.eff_ml_pct + atk_ml_add
+            let hit_ll_pct = cfg.eff_ll_pct + atk_ll_add
+            let do_ml = if !is_bm && !non_regen_lock && hit_ml_pct > 0.0 && ml_elig > 0.0 { 1i32 } else { 0i32 }
+            let do_ll = if has_ldrain && hit_ll_pct > 0.0 && ll_elig > 0.0 { 1i32 } else { 0i32 }
 
             if has_proto17 && cfg.crit_chance > 0.0 && cfg.hit_chance > 0.0 {
                 st.rage = std.f64.max(0.0, st.rage * (1.0 - std.f64.min(1.0, cfg.crit_chance)))
@@ -1515,12 +1524,13 @@ pub fn combat_session_run_burst(
                 life_on_hit_flat: loh_f,
                 mana_leech_total_hit: h_tot,
                 mana_leech_elig: ml_elig,
-                mana_leech_pct: cfg.eff_ml_pct,
+                mana_leech_pct: hit_ml_pct,
                 do_mana_leech: do_ml,
                 do_life_leech: do_ll,
                 life_leech_total_hit: h_tot,
                 life_leech_elig: ll_elig,
-                life_leech_pct: cfg.eff_ll_pct,
+                life_leech_pct: hit_ll_pct,
+                life_leech_persist_at_full_life: cfg.life_leech_persist_at_full_life,
             }
             do_step_sustain(mut s, sus_in)
             st.t = t_next

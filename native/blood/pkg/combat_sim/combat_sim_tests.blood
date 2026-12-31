@@ -3610,3 +3610,277 @@ test "W18A-05: Chaos Inoculation keeps Mind Over Matter mana buffer on non-Chaos
     let ehp_b = run_pob2_ehp_zero_alloc(e_b)
     assert std.f64.abs(ehp_b - exp_ehp) < 1e-9
 }
+
+test "W21A-02: attack-only physical leech never applies to physical spells" {
+    let m_cfg = base_ledger_config()
+    m_cfg.monster_level = 1i32
+    m_cfg.pool_max = 1000.0
+    m_cfg.regen_pool_max = 1000.0
+    m_cfg.start_pool = 500.0
+    let l_cfg = base_ledger_config()
+    l_cfg.monster_level = 1i32
+    l_cfg.pool_max = 2000.0
+    l_cfg.regen_pool_max = 2000.0
+    l_cfg.start_pool = 1000.0
+    let a_cfg = base_ail_config(0.0, 0.0)
+    let s_cfg = CombatSessionConfigC {
+        ail_cfg: a_cfg,
+        mana_cfg: m_cfg,
+        life_cfg: l_cfg.clone(),
+        self_life_cfg: l_cfg,
+        dur_s: 1.0,
+        base_life_flat_regen_s: 0.0,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: 2000.0,
+        same_life: 1i32,
+        blood_magic: 0i32,
+        has_life_drain: 1i32,
+        has_sac_blood: 0i32,
+        has_berserk: 0i32,
+        _pad: 0i32,
+    }
+
+    // 1. Attack-only leech only (eff_ll=0, eff_ml=0): spell gets 0 leech, attack gets full leech.
+    let spell_cfg = base_burst_cfg(1.0)
+    spell_cfg.flags = BF_HAS_LIFE_DRAIN
+    spell_cfg.attack_time_s = 0.5
+    spell_cfg.base_pre_phys = 1000.0
+    spell_cfg.base_post_phys = 1000.0
+    spell_cfg.base_taken = 1.0
+    spell_cfg.crit_chance = 0.0
+    spell_cfg.hit_chance = 1.0
+    spell_cfg.base_n_hits = 1i32
+    spell_cfg.max_life = 2000.0
+    spell_cfg.eff_ll_pct = 0.0
+    spell_cfg.eff_ml_pct = 0.0
+    spell_cfg.phys_atk_life_leech_pct = 0.16
+    spell_cfg.phys_atk_mana_leech_pct = 0.08
+    spell_cfg.max_steps = 1i32
+
+    let h_sp = combat_session_new(s_cfg)
+    assert h_sp != 0u64
+    let st_sp = base_burst_state()
+    let sh_sp: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h_sp, spell_cfg, mut st_sp, mut sh_sp)
+    match combat_session_finish(h_sp, 1.0) {
+        .Some(f_sp) => {
+            assert std.f64.abs(f_sp.life.total_leech_effective) < 1e-12
+            assert std.f64.abs(f_sp.mana.total_leech_effective) < 1e-12
+            assert std.f64.abs(f_sp.life.end_pool - 1000.0) < 1e-9
+            assert std.f64.abs(f_sp.mana.end_pool - 500.0) < 1e-9
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h_sp)
+
+    let atk_cfg = spell_cfg
+    atk_cfg.flags = BF_HAS_LIFE_DRAIN | BF_IS_ATTACK
+    let h_atk = combat_session_new(s_cfg)
+    assert h_atk != 0u64
+    let st_atk = base_burst_state()
+    let sh_atk: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h_atk, atk_cfg, mut st_atk, mut sh_atk)
+    match combat_session_finish(h_atk, 1.0) {
+        .Some(f_atk) => {
+            // Monster Lv1 leech res = 0: 1000 * 0.16 = 160 life/s, 1000 * 0.08 = 80 mana/s over 0.5s step.
+            assert std.f64.abs(f_atk.life.total_leech_effective - 80.0) < 1e-6
+            assert std.f64.abs(f_atk.mana.total_leech_effective - 40.0) < 1e-6
+            assert std.f64.abs(f_atk.life.energy_residual) < 1e-9
+            assert std.f64.abs(f_atk.mana.energy_residual) < 1e-9
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h_atk)
+
+    // 2. Combined general + attack-only leech: spell gets general only; attack gets general + attack-only.
+    let spell_mix = spell_cfg
+    spell_mix.eff_ll_pct = 0.05
+    spell_mix.eff_ml_pct = 0.04
+    spell_mix.phys_atk_life_leech_pct = 0.10
+    spell_mix.phys_atk_mana_leech_pct = 0.06
+    let h_sm = combat_session_new(s_cfg)
+    assert h_sm != 0u64
+    let st_sm = base_burst_state()
+    let sh_sm: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h_sm, spell_mix, mut st_sm, mut sh_sm)
+    match combat_session_finish(h_sm, 1.0) {
+        .Some(f_sm) => {
+            assert std.f64.abs(f_sm.life.total_leech_effective - 25.0) < 1e-6
+            assert std.f64.abs(f_sm.mana.total_leech_effective - 20.0) < 1e-6
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h_sm)
+
+    let atk_mix = spell_mix
+    atk_mix.flags = BF_HAS_LIFE_DRAIN | BF_IS_ATTACK
+    let h_am = combat_session_new(s_cfg)
+    assert h_am != 0u64
+    let st_am = base_burst_state()
+    let sh_am: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h_am, atk_mix, mut st_am, mut sh_am)
+    match combat_session_finish(h_am, 1.0) {
+        .Some(f_am) => {
+            assert std.f64.abs(f_am.life.total_leech_effective - 75.0) < 1e-6
+            assert std.f64.abs(f_am.mana.total_leech_effective - 50.0) < 1e-6
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h_am)
+}
+
+test "W21A-02: Life Leech III per-source full-life persistence without Vaal Pact" {
+    // 1. Ordinary leech clears at Full Life; Life Leech III persists and heals after spend.
+    let c = base_ledger_config()
+    c.monster_level = 1i32
+    c.pool_max = 1000.0
+    c.regen_pool_max = 1000.0
+    c.start_pool = 990.0
+    c.leech_pct = 0.20
+
+    let evs_ord = [
+        LedgerEventC { kind: LEDGER_EV_ON_HIT, has_leech_pct_override: 0i32, t: 0.0, a: 1000.0, b: 1000.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 0.1, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_SPEND, has_leech_pct_override: 0i32, t: 0.2, a: 100.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 0.5, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let r_ord = simulate_ledger_events(c, evs_ord)
+    assert std.f64.abs(r_ord.end_pool - 900.0) < 1e-9
+    assert std.f64.abs(r_ord.energy_residual) < 1e-9
+
+    let evs_pers = [
+        LedgerEventC { kind: LEDGER_EV_ON_HIT, has_leech_pct_override: 0i32, t: 0.0, a: 1000.0, b: 1000.0, c: 0.0, d: 0.0, persist_at_full_life: true },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 0.1, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_SPEND, has_leech_pct_override: 0i32, t: 0.2, a: 100.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 0.5, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let r_pers = simulate_ledger_events(c, evs_pers)
+    // rate = 1000 * 0.20 = 200/s; from t=0.2 to t=0.5 (0.3s) heals 60.0 -> end_pool = 960.0
+    assert std.f64.abs(r_pers.end_pool - 960.0) < 1e-9
+    assert std.f64.abs(r_pers.energy_residual) < 1e-9
+
+    // 2. Added while already at Full Life (start_pool == pool_max): ordinary rejected, persistent admitted.
+    let c_full = base_ledger_config()
+    c_full.monster_level = 1i32
+    c_full.pool_max = 1000.0
+    c_full.regen_pool_max = 1000.0
+    c_full.start_pool = 1000.0
+    c_full.leech_pct = 0.20
+    let r_full_ord = simulate_ledger_events(c_full, evs_ord)
+    assert std.f64.abs(r_full_ord.end_pool - 900.0) < 1e-9
+    let r_full_pers = simulate_ledger_events(c_full, evs_pers)
+    assert std.f64.abs(r_full_pers.end_pool - 960.0) < 1e-9
+    assert std.f64.abs(r_full_pers.energy_residual) < 1e-9
+
+    // 3. Per-source coexistence at the SAME timestamp t=0.0:
+    // ordinary 500/s clears at Full Life while persistent 200/s survives and heals 200*0.3=60 (NOT 150).
+    let evs_mix = [
+        LedgerEventC { kind: LEDGER_EV_ON_HIT, has_leech_pct_override: 1i32, t: 0.0, a: 1000.0, b: 1000.0, c: 0.0, d: 0.50, persist_at_full_life: false },
+        LedgerEventC { kind: LEDGER_EV_ON_HIT, has_leech_pct_override: 1i32, t: 0.0, a: 1000.0, b: 1000.0, c: 0.0, d: 0.20, persist_at_full_life: true },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 0.1, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_SPEND, has_leech_pct_override: 0i32, t: 0.2, a: 200.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 0.5, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let r_mix = simulate_ledger_events(c, evs_mix)
+    assert std.f64.abs(r_mix.end_pool - 860.0) < 1e-9
+    assert std.f64.abs(r_mix.energy_residual) < 1e-9
+
+    // 4. Instant life-on-hit filling to Full Life clears ordinary leech but keeps persistent leech.
+    let c_loh = base_ledger_config()
+    c_loh.monster_level = 1i32
+    c_loh.pool_max = 1000.0
+    c_loh.regen_pool_max = 1000.0
+    c_loh.start_pool = 950.0
+    c_loh.leech_pct = 0.20
+    let evs_loh_mix = [
+        LedgerEventC { kind: LEDGER_EV_ON_HIT, has_leech_pct_override: 1i32, t: 0.0, a: 1000.0, b: 1000.0, c: 0.0, d: 0.50, persist_at_full_life: false },
+        LedgerEventC { kind: LEDGER_EV_ON_HIT, has_leech_pct_override: 1i32, t: 0.0, a: 1000.0, b: 1000.0, c: 0.0, d: 0.20, persist_at_full_life: true },
+        LedgerEventC { kind: LEDGER_EV_ADD_ON_HIT_INSTANT, has_leech_pct_override: 0i32, t: 0.05, a: 100.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_SPEND, has_leech_pct_override: 0i32, t: 0.2, a: 200.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 0.5, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let r_loh = simulate_ledger_events(c_loh, evs_loh_mix)
+    assert std.f64.abs(r_loh.total_on_hit_effective - 25.0) < 1e-9
+    assert std.f64.abs(r_loh.end_pool - 860.0) < 1e-9
+    assert std.f64.abs(r_loh.energy_residual) < 1e-9
+
+    // 5. Instant leech fraction filling to Full Life keeps persistent leech without overhealing at Full Life.
+    let c_inst = c_full
+    c_inst.instant_leech_frac = 0.20
+    let r_inst = simulate_ledger_events(c_inst, evs_pers)
+    // At Full Life, instant 20% cannot overheal (0 applied); remaining 80% = 160/s persists and heals 160*0.3=48.0.
+    assert std.f64.abs(r_inst.total_instant_leech) < 1e-9
+    assert std.f64.abs(r_inst.end_pool - 948.0) < 1e-9
+    assert std.f64.abs(r_inst.energy_residual) < 1e-9
+
+    // 6. Config-level life_leech_persist_at_full_life persists even when event flag is false.
+    let c_cfg = c
+    c_cfg.life_leech_persist_at_full_life = true
+    let r_cfg = simulate_ledger_events(c_cfg, evs_ord)
+    assert std.f64.abs(r_cfg.end_pool - 960.0) < 1e-9
+    assert std.f64.abs(r_cfg.energy_residual) < 1e-9
+
+    // 7. CombatSession / TimelineBurstCfgC propagation: life persists at Full Life, mana does NOT.
+    let m_cfg = base_ledger_config()
+    m_cfg.monster_level = 1i32
+    m_cfg.pool_max = 1000.0
+    m_cfg.regen_pool_max = 1000.0
+    m_cfg.start_pool = 1000.0
+    let l_cfg = base_ledger_config()
+    l_cfg.monster_level = 1i32
+    l_cfg.pool_max = 1000.0
+    l_cfg.regen_pool_max = 1000.0
+    l_cfg.start_pool = 1000.0
+    let s_cfg = CombatSessionConfigC {
+        ail_cfg: base_ail_config(0.0, 0.0),
+        mana_cfg: m_cfg,
+        life_cfg: l_cfg.clone(),
+        self_life_cfg: l_cfg,
+        dur_s: 1.0,
+        base_life_flat_regen_s: 0.0,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: 1000.0,
+        same_life: 1i32,
+        blood_magic: 0i32,
+        has_life_drain: 1i32,
+        has_sac_blood: 0i32,
+        has_berserk: 0i32,
+        _pad: 0i32,
+    }
+    let h = combat_session_new(s_cfg)
+    assert h != 0u64
+    let bcfg = base_burst_cfg(0.5)
+    bcfg.flags = BF_HAS_LIFE_DRAIN | BF_IS_ATTACK
+    bcfg.attack_time_s = 0.2
+    bcfg.base_pre_phys = 1000.0
+    bcfg.base_post_phys = 1000.0
+    bcfg.base_taken = 1.0
+    bcfg.crit_chance = 0.0
+    bcfg.hit_chance = 1.0
+    bcfg.base_n_hits = 1i32
+    bcfg.max_life = 1000.0
+    bcfg.eff_ml_pct = 0.20
+    bcfg.phys_atk_life_leech_pct = 0.16
+    bcfg.life_leech_persist_at_full_life = true
+    bcfg.max_steps = 1i32
+    let bst = base_burst_state()
+    let sh: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h, bcfg, mut bst, mut sh)
+    assert combat_session_spend(h, 0.2, 100.0, 100.0, false)
+    assert combat_session_advance(h, 0.5, 0.0, 0.0)
+    match combat_session_finish(h, 0.5) {
+        .Some(fin) => {
+            // Mana leech was added at full mana without persistence -> stays at 900.0.
+            // Life Leech III (16% of 1000 = 160/s) persisted at full life -> heals 160 * 0.3 = 48.0 -> 948.0.
+            assert std.f64.abs(fin.mana.end_pool - 900.0) < 1e-9
+            assert std.f64.abs(fin.life.end_pool - 948.0) < 1e-9
+            assert std.f64.abs(fin.life.energy_residual) < 1e-9
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h)
+}

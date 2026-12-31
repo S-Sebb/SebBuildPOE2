@@ -70,6 +70,7 @@ pub struct CombatSustainStepInC {
     pub life_leech_total_hit: f64
     pub life_leech_elig: f64
     pub life_leech_pct: f64
+    pub life_leech_persist_at_full_life: bool = false
 }
 
 @repr(C)
@@ -600,19 +601,20 @@ priv fn do_step_sustain(mut s: CombatSession, inp: CombatSustainStepInC) {
         }
     }
     if inp.do_life_leech != 0i32 {
+        let ll_persist = inp.life_leech_persist_at_full_life
         if s.life.instant_leech_frac == 0.0 {
-            ledger_on_hit(mut s.life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct)
+            ledger_on_hit_ex(mut s.life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct, ll_persist)
         } else {
             for _ in 0i32..n_reps {
-                ledger_on_hit(mut s.life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct)
+                ledger_on_hit_ex(mut s.life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct, ll_persist)
             }
         }
         if !s.same_life {
             if s.self_life.instant_leech_frac == 0.0 {
-                ledger_on_hit(mut s.self_life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct)
+                ledger_on_hit_ex(mut s.self_life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct, ll_persist)
             } else {
                 for _ in 0i32..n_reps {
-                    ledger_on_hit(mut s.self_life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct)
+                    ledger_on_hit_ex(mut s.self_life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct, ll_persist)
                 }
             }
         }
