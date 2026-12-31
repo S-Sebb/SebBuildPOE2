@@ -777,3 +777,65 @@ test "catalog unique prices match canonical market_snapshot_1.0.json (Mageblood 
     assert oro.cost_div == 0.02714
     assert oro.price_source == .Live
 }}
+
+priv fn stat_delta_sum(item: sebbuild.poe_types.LiteralItem, id: u16) -> f64 {
+    let total = 0.0
+    for d in item.global_stats {
+        if d.id == id {
+            total = total + d.val
+        }
+    }
+    total
+}
+
+priv fn stat_delta_count(item: sebbuild.poe_types.LiteralItem, id: u16) -> u64 {
+    let cnt = 0u64
+    for d in item.global_stats {
+        if d.id == id {
+            cnt = cnt + 1u64
+        }
+    }
+    cnt
+}
+
+priv fn has_any_keystone_stat_flag(item: sebbuild.poe_types.LiteralItem) -> bool {
+    for d in item.global_stats {
+        if d.val > 0.0 && (
+            d.id == sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG ||
+            d.id == sebbuild.poe_types.STAT_EX_VAAL_PACT_FLAG ||
+            d.id == sebbuild.poe_types.STAT_AVATAR_OF_FIRE ||
+            d.id == sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION ||
+            d.id == sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY ||
+            d.id == sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE ||
+            d.id == sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES ||
+            d.id == sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD ||
+            d.id == sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN
+        ) {
+            return true
+        }
+    }
+    false
+}
+
+test "Blood Price emits STAT_EX_BLOOD_MAGIC_FLAG across all tiers and other named unique factories emit no keystone flags" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+    let tiers: [sebbuild.poe_types.StageTier; 5] = [.Campaign, .Early, .Mid, .Late, .Chase]
+    for tier in tiers {
+        let bp = make_blood_price(cat, tier, .Helmet)
+        assert bp.unique_lines.len() == 5u64
+        assert bp.unique_lines[4] == "Blood Magic"
+        assert stat_delta_count(bp, sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1u64
+        assert stat_delta_sum(bp, sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1.0
+        assert stat_delta_sum(bp, sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT) == 10.0
+        assert stat_delta_sum(bp, sebbuild.poe_types.STAT_LIFE_FLAT) >= 195.0
+        assert stat_delta_sum(bp, sebbuild.poe_types.STAT_BLOOD_PRICE_PCT) >= 17.0
+    }
+
+    // Verified against data/poe2db_1.0/uniques_1.0.json: none of the other 6 named unique factories grant a keystone.
+    assert !has_any_keystone_stat_flag(make_original_sin(cat, .Ring1, 20i32))
+    assert !has_any_keystone_stat_flag(make_cradle_of_blood(cat, .ManaFlask1))
+    assert !has_any_keystone_stat_flag(make_belmunds_bane(cat, .Weapon1))
+    assert !has_any_keystone_stat_flag(make_greentusk(cat, .Offhand3))
+    assert !has_any_keystone_stat_flag(make_valakos_roar(cat, .Charm1))
+    assert !has_any_keystone_stat_flag(make_oros_sacrifice(cat, .Chase, .Weapon1))
+}}

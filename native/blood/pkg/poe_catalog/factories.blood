@@ -922,6 +922,7 @@ pub fn make_blood_price(
     it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: life_roll.to_f64() })
     it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOOD_PRICE_PCT, val: bp_pct.to_f64() })
     it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT, val: 10.0 })
+    it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG, val: 1.0 })
     it
 }
 
