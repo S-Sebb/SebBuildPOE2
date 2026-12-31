@@ -1,0 +1,2487 @@
+// Pure-Blood composable, fail-closed primitive interpreter for PoE2 1.0+ unique items.
+// Ports src/sebbuild_poe2/unified/unique_primitives.py with compact tagged enums and
+// zero-alloc accumulator structs for hot-path combat/defense evaluation.
+namespace sebbuild.poe_uniques
+
+// ---------------------------------------------------------------------------
+// Constants & Bitmasks
+// ---------------------------------------------------------------------------
+pub const CANONICAL_PRIMITIVE_COUNT: u64 = 22u64
+
+pub const COMBAT_CTX_BOSS: u8 = 0u8
+pub const COMBAT_CTX_CLEAR: u8 = 1u8
+pub const COMBAT_CTX_EXPEDITION: u8 = 2u8
+
+// Damage-type bitmasks (bit positions match sebbuild.poe_types.DmgType.index()).
+pub const DMG_MASK_NONE: u8 = 0u8
+pub const DMG_MASK_PHYS: u8 = 1u8 << 0u8
+pub const DMG_MASK_FIRE: u8 = 1u8 << 1u8
+pub const DMG_MASK_COLD: u8 = 1u8 << 2u8
+pub const DMG_MASK_LIGHT: u8 = 1u8 << 3u8
+pub const DMG_MASK_CHAOS: u8 = 1u8 << 4u8
+pub const DMG_MASK_ELE: u8 = DMG_MASK_FIRE | DMG_MASK_COLD | DMG_MASK_LIGHT
+pub const DMG_MASK_ALL: u8 = DMG_MASK_PHYS | DMG_MASK_ELE | DMG_MASK_CHAOS
+pub const DMG_MASK_NON_FIRE: u8 = 1u8 << 5u8
+
+// Skill-scope tag bitmasks for zero-alloc scope matching.
+pub const SCOPE_TAG_ATTACK: u64 = 1u64 << 0u64
+pub const SCOPE_TAG_SPELL: u64 = 1u64 << 1u64
+pub const SCOPE_TAG_PROJECTILE: u64 = 1u64 << 2u64
+pub const SCOPE_TAG_MELEE: u64 = 1u64 << 3u64
+pub const SCOPE_TAG_HIT: u64 = 1u64 << 4u64
+pub const SCOPE_TAG_BEAR: u64 = 1u64 << 5u64
+pub const SCOPE_TAG_SWORD: u64 = 1u64 << 6u64
+pub const SCOPE_TAG_PARRY: u64 = 1u64 << 7u64
+pub const SCOPE_TAG_THORNS: u64 = 1u64 << 8u64
+pub const SCOPE_TAG_LIFE_COST_SPELL: u64 = 1u64 << 9u64
+pub const SCOPE_TAG_CURSE_TARGET: u64 = 1u64 << 10u64
+pub const SCOPE_TAG_WEREWOLF_ICE_FRAG: u64 = 1u64 << 11u64
+
+// Enemy ailment bitmasks.
+pub const AIL_MASK_IGNITE: u8 = 1u8 << 0u8
+pub const AIL_MASK_CHILL: u8 = 1u8 << 1u8
+pub const AIL_MASK_FREEZE: u8 = 1u8 << 2u8
+pub const AIL_MASK_SHOCK: u8 = 1u8 << 3u8
+pub const AIL_MASK_BLEED: u8 = 1u8 << 4u8
+pub const AIL_MASK_POISON: u8 = 1u8 << 5u8
+pub const AIL_MASK_ELECTROCUTE: u8 = 1u8 << 6u8
+pub const AIL_MASK_BLIND: u8 = 1u8 << 7u8
+
+// Conditional state codes.
+pub const COND_ALWAYS: u8 = 0u8
+pub const COND_ON_KILL_CLEAR_ONLY: u8 = 1u8
+pub const COND_ON_KILL: u8 = 2u8
+pub const COND_OTHER: u8 = 3u8
+
+// ---------------------------------------------------------------------------
+// Exact 22 Canonical Primitive Types
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq, Show)
+pub enum PrimitiveType {
+    StatPerStat,
+    StatConversionPool,
+    StatModifierAppliesTo,
+    DamageConversionGlobal,
+    ExtraDamageAs,
+    DamageTakenAs,
+    FlatDamageAdded,
+    ResOverrideOrCap,
+    DefenceMechanicOverride,
+    AilmentInteraction,
+    CritOverride,
+    SkillCostAndSpirit,
+    LeechAndRecoup,
+    KeystoneGrant,
+    PresenceOrEnemyDebuff,
+    ConditionalStateOverride,
+    SocketOrEquipmentOverride,
+    WeaponLocalOverride,
+    FlaskOrCharmMechanic,
+    RageOrChargeMechanic,
+    DamageLuckRoll,
+    SelfDamageOrDownside,
+}
+
+pub fn PrimitiveType.index(t: PrimitiveType) -> u64 {
+    match t {
+        .StatPerStat => 0u64,
+        .StatConversionPool => 1u64,
+        .StatModifierAppliesTo => 2u64,
+        .DamageConversionGlobal => 3u64,
+        .ExtraDamageAs => 4u64,
+        .DamageTakenAs => 5u64,
+        .FlatDamageAdded => 6u64,
+        .ResOverrideOrCap => 7u64,
+        .DefenceMechanicOverride => 8u64,
+        .AilmentInteraction => 9u64,
+        .CritOverride => 10u64,
+        .SkillCostAndSpirit => 11u64,
+        .LeechAndRecoup => 12u64,
+        .KeystoneGrant => 13u64,
+        .PresenceOrEnemyDebuff => 14u64,
+        .ConditionalStateOverride => 15u64,
+        .SocketOrEquipmentOverride => 16u64,
+        .WeaponLocalOverride => 17u64,
+        .FlaskOrCharmMechanic => 18u64,
+        .RageOrChargeMechanic => 19u64,
+        .DamageLuckRoll => 20u64,
+        .SelfDamageOrDownside => 21u64,
+    }
+}
+
+pub fn PrimitiveType.as_str(t: PrimitiveType) -> str {
+    match t {
+        .StatPerStat => "stat_per_stat",
+        .StatConversionPool => "stat_conversion_pool",
+        .StatModifierAppliesTo => "stat_modifier_applies_to",
+        .DamageConversionGlobal => "damage_conversion_global",
+        .ExtraDamageAs => "extra_damage_as",
+        .DamageTakenAs => "damage_taken_as",
+        .FlatDamageAdded => "flat_damage_added",
+        .ResOverrideOrCap => "res_override_or_cap",
+        .DefenceMechanicOverride => "defence_mechanic_override",
+        .AilmentInteraction => "ailment_interaction",
+        .CritOverride => "crit_override",
+        .SkillCostAndSpirit => "skill_cost_and_spirit",
+        .LeechAndRecoup => "leech_and_recoup",
+        .KeystoneGrant => "keystone_grant",
+        .PresenceOrEnemyDebuff => "presence_or_enemy_debuff",
+        .ConditionalStateOverride => "conditional_state_override",
+        .SocketOrEquipmentOverride => "socket_or_equipment_override",
+        .WeaponLocalOverride => "weapon_local_override",
+        .FlaskOrCharmMechanic => "flask_or_charm_mechanic",
+        .RageOrChargeMechanic => "rage_or_charge_mechanic",
+        .DamageLuckRoll => "damage_luck_roll",
+        .SelfDamageOrDownside => "self_damage_or_downside",
+    }
+}
+
+pub fn PrimitiveType.from_str(s: str) -> Option<PrimitiveType> {
+    match s {
+        "stat_per_stat" => .Some(.StatPerStat),
+        "stat_conversion_pool" => .Some(.StatConversionPool),
+        "stat_modifier_applies_to" => .Some(.StatModifierAppliesTo),
+        "damage_conversion_global" => .Some(.DamageConversionGlobal),
+        "extra_damage_as" => .Some(.ExtraDamageAs),
+        "damage_taken_as" => .Some(.DamageTakenAs),
+        "flat_damage_added" => .Some(.FlatDamageAdded),
+        "res_override_or_cap" => .Some(.ResOverrideOrCap),
+        "defence_mechanic_override" => .Some(.DefenceMechanicOverride),
+        "ailment_interaction" => .Some(.AilmentInteraction),
+        "crit_override" => .Some(.CritOverride),
+        "skill_cost_and_spirit" => .Some(.SkillCostAndSpirit),
+        "leech_and_recoup" => .Some(.LeechAndRecoup),
+        "keystone_grant" => .Some(.KeystoneGrant),
+        "presence_or_enemy_debuff" => .Some(.PresenceOrEnemyDebuff),
+        "conditional_state_override" => .Some(.ConditionalStateOverride),
+        "socket_or_equipment_override" => .Some(.SocketOrEquipmentOverride),
+        "weapon_local_override" => .Some(.WeaponLocalOverride),
+        "flask_or_charm_mechanic" => .Some(.FlaskOrCharmMechanic),
+        "rage_or_charge_mechanic" => .Some(.RageOrChargeMechanic),
+        "damage_luck_roll" => .Some(.DamageLuckRoll),
+        "self_damage_or_downside" => .Some(.SelfDamageOrDownside),
+        _ => .None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Exact 34 Legacy Sim-Handled Uniques (never double-counted by primitives!)
+// ---------------------------------------------------------------------------
+pub const LEGACY_SIM_HANDLED_COUNT: u64 = 34u64
+
+pub fn is_legacy_sim_handled(name: str) -> bool {
+    match name {
+        "Abyssus"
+        | "Atziri's Disdain"
+        | "Atziri's Splendour"
+        | "Blood Price"
+        | "Cloak of Defiance"
+        | "Cloak of Flame"
+        | "Constricting Command"
+        | "Darkness Enthroned"
+        | "Ghostwrithe"
+        | "Hand of Wisdom and Action"
+        | "Headhunter"
+        | "Hinekora's Sight"
+        | "Ingenuity"
+        | "Kalandra's Touch"
+        | "Kaom's Heart"
+        | "Lightning Coil"
+        | "Loreweave"
+        | "Mageblood"
+        | "Maligaro's Virtuosity"
+        | "Ming's Heart"
+        | "Morior Invictus"
+        | "Original Sin"
+        | "Oro's Sacrifice"
+        | "Pillar of the Caged God"
+        | "Ryslatha's Coil"
+        | "Skin of the Loyal"
+        | "Soul Tether"
+        | "Temporalis"
+        | "The Brass Dome"
+        | "The Everlasting Gaze"
+        | "Ventor's Gamble"
+        | "Widowhail"
+        | "Xoph's Blood"
+        | "Yoke of Suffering" => true,
+        _ => false,
+    }
+}
+
+pub fn is_cosmetic_granted_skill(skill_name: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(skill_name)
+    match low {
+        "parry" | "spear throw" | "raise shield" | "chaos bolt" | "impurity" => true,
+        _ => false,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Compact Tagged UniquePrimitive Enum (all 22 canonical types)
+// ---------------------------------------------------------------------------
+pub struct StatPerStatData {
+    pub src_stat: str,
+    pub dst_stat: str,
+    pub per_amount: f64,
+    pub dst_amount: f64,
+    pub min_pct: f64,
+    pub max_pct: f64,
+    pub min_per: f64,
+    pub max_per: f64,
+    pub has_cap: bool,
+    pub cap: f64,
+    pub continuous_mode: bool,
+    pub warning: str,
+}
+
+pub struct StatConvPoolData {
+    pub src_pool: str,
+    pub dst_pool: str,
+    pub pct: f64,
+    pub remove_src: bool,
+    pub is_override: bool,
+}
+
+pub struct StatModAppliesData {
+    pub src_mod: str,
+    pub dst_mod: str,
+    pub pct: f64,
+}
+
+pub struct DmgConvData {
+    pub src_mask: u8,
+    pub dst_mask: u8,
+    pub pct: f64,
+    pub scope: str,
+}
+
+pub struct ExtraDmgAsData {
+    pub src_mask: u8,
+    pub dst_mask: u8,
+    pub pct: f64,
+    pub scope: str,
+}
+
+@derive(Copy)
+pub struct DmgTakenAsData {
+    pub src_mask: u8,
+    pub dst_mask: u8,
+    pub pct: f64,
+    pub hit_only: bool,
+}
+
+pub struct FlatDmgAddedData {
+    pub dmg_mask: u8,
+    pub min_val: f64,
+    pub max_val: f64,
+    pub scope: str,
+}
+
+pub struct ResOverrideData {
+    pub elem_mask: u8,
+    pub has_set_value: bool,
+    pub set_value: f64,
+    pub has_max_res_delta: bool,
+    pub max_res_delta: f64,
+    pub has_max_res_set: bool,
+    pub max_res_set: f64,
+    pub ignore_enemy_res: bool,
+    pub crit_only: bool,
+    pub enemy_res_equals_yours: bool,
+    pub enemy_res_lowest: bool,
+    pub has_pen_floor: bool,
+    pub pen_floor: f64,
+    pub aux_detail: str,
+}
+
+pub struct GenericKindData {
+    pub kind: str,
+    pub action: str,
+    pub detail: str,
+    pub ailment: str,
+    pub elem_mask: u8,
+    pub scope: str,
+    pub skill_name: str,
+    pub trigger: str,
+    pub level: i32,
+    pub value: f64,
+    pub has_value: bool,
+    pub extra_num: f64,
+    pub extra_cap: f64,
+    pub has_cap: bool,
+    pub src_stat: str,
+    pub per_amount: f64,
+    pub dst_amount: f64,
+    pub flag_a: bool,
+    pub warning: str,
+    pub qotf_base_ms_pct: f64,
+    pub qotf_ev_per_1pct: f64,
+    pub qotf_cap_pct: f64,
+    pub uptime_boss: f64,
+    pub uptime_clear: f64,
+}
+
+pub struct CondEffect {
+    pub key: str,
+    pub value: f64,
+}
+
+pub struct CondStateData {
+    pub condition: u8,
+    pub has_uptime_boss: bool,
+    pub uptime_boss: f64,
+    pub has_uptime_clear: bool,
+    pub uptime_clear: f64,
+    pub azmeri_spirit: str,
+    pub effects: Vec<CondEffect>,
+    pub warning: str,
+}
+
+pub struct LuckRollData {
+    pub scope: str,
+    pub lucky: bool,
+    pub chance_pct: f64,
+    pub during_charm_effect: bool,
+    pub conditional: bool,
+}
+
+pub enum UniquePrimitive {
+    StatPerStat(StatPerStatData),
+    StatConversionPool(StatConvPoolData),
+    StatModifierAppliesTo(StatModAppliesData),
+    DamageConversionGlobal(DmgConvData),
+    ExtraDamageAs(ExtraDmgAsData),
+    DamageTakenAs(DmgTakenAsData),
+    FlatDamageAdded(FlatDmgAddedData),
+    ResOverrideOrCap(ResOverrideData),
+    DefenceMechanicOverride(GenericKindData),
+    AilmentInteraction(GenericKindData),
+    CritOverride(GenericKindData),
+    SkillCostAndSpirit(GenericKindData),
+    LeechAndRecoup(GenericKindData),
+    KeystoneGrant(str),
+    PresenceOrEnemyDebuff(GenericKindData),
+    ConditionalStateOverride(CondStateData),
+    SocketOrEquipmentOverride(GenericKindData),
+    WeaponLocalOverride(GenericKindData),
+    FlaskOrCharmMechanic(GenericKindData),
+    RageOrChargeMechanic(GenericKindData),
+    DamageLuckRoll(LuckRollData),
+    SelfDamageOrDownside(GenericKindData),
+}
+
+pub fn UniquePrimitive.prim_type(p: UniquePrimitive) -> PrimitiveType {
+    match p {
+        .StatPerStat(_) => .StatPerStat,
+        .StatConversionPool(_) => .StatConversionPool,
+        .StatModifierAppliesTo(_) => .StatModifierAppliesTo,
+        .DamageConversionGlobal(_) => .DamageConversionGlobal,
+        .ExtraDamageAs(_) => .ExtraDamageAs,
+        .DamageTakenAs(_) => .DamageTakenAs,
+        .FlatDamageAdded(_) => .FlatDamageAdded,
+        .ResOverrideOrCap(_) => .ResOverrideOrCap,
+        .DefenceMechanicOverride(_) => .DefenceMechanicOverride,
+        .AilmentInteraction(_) => .AilmentInteraction,
+        .CritOverride(_) => .CritOverride,
+        .SkillCostAndSpirit(_) => .SkillCostAndSpirit,
+        .LeechAndRecoup(_) => .LeechAndRecoup,
+        .KeystoneGrant(_) => .KeystoneGrant,
+        .PresenceOrEnemyDebuff(_) => .PresenceOrEnemyDebuff,
+        .ConditionalStateOverride(_) => .ConditionalStateOverride,
+        .SocketOrEquipmentOverride(_) => .SocketOrEquipmentOverride,
+        .WeaponLocalOverride(_) => .WeaponLocalOverride,
+        .FlaskOrCharmMechanic(_) => .FlaskOrCharmMechanic,
+        .RageOrChargeMechanic(_) => .RageOrChargeMechanic,
+        .DamageLuckRoll(_) => .DamageLuckRoll,
+        .SelfDamageOrDownside(_) => .SelfDamageOrDownside,
+    }
+}
+
+pub struct EquippedPrimitive {
+    pub unique_name: str,
+    pub prim: UniquePrimitive,
+}
+
+// ---------------------------------------------------------------------------
+// Parsing / Matching Helpers
+// ---------------------------------------------------------------------------
+pub fn expand_element_mask(raw: str) -> u8 {
+    let low = sebbuild.poe_types.norm_key(raw)
+    match low {
+        "all" | "all_res" | "all_elements_and_chaos" => DMG_MASK_ELE | DMG_MASK_CHAOS,
+        "ele" | "elemental" | "all_ele" => DMG_MASK_ELE,
+        "fire" => DMG_MASK_FIRE,
+        "cold" => DMG_MASK_COLD,
+        "lightning" | "light" => DMG_MASK_LIGHT,
+        "chaos" => DMG_MASK_CHAOS,
+        _ => DMG_MASK_NONE,
+    }
+}
+
+pub fn expand_damage_mask(raw: str) -> u8 {
+    let low = sebbuild.poe_types.norm_key(raw)
+    let norm = low.replace(" ", "").replace("-", "_")
+    match norm {
+        "physical" | "phys" => DMG_MASK_PHYS,
+        "fire" => DMG_MASK_FIRE,
+        "cold" => DMG_MASK_COLD,
+        "lightning" | "light" => DMG_MASK_LIGHT,
+        "chaos" => DMG_MASK_CHAOS,
+        "elemental" | "ele" | "eachelement" | "each_element" | "all_ele" => DMG_MASK_ELE,
+        "all" | "damage" | "all_damage" => DMG_MASK_ALL,
+        "non_fire" | "all_non_fire" | "nonfire" => DMG_MASK_NON_FIRE,
+        _ => DMG_MASK_NONE,
+    }
+}
+
+pub fn expand_luck_mask(scope: str) -> u8 {
+    let low = sebbuild.poe_types.norm_key(scope)
+    match low {
+        "damage" | "hit" | "all" => DMG_MASK_ALL,
+        "elemental" | "ele" => DMG_MASK_ELE,
+        "physical" | "phys" => DMG_MASK_PHYS,
+        "fire" => DMG_MASK_FIRE,
+        "cold" => DMG_MASK_COLD,
+        "lightning" | "light" => DMG_MASK_LIGHT,
+        "chaos" => DMG_MASK_CHAOS,
+        _ => DMG_MASK_NONE,
+    }
+}
+
+pub fn ailment_bit(ailment: str) -> u8 {
+    let low = sebbuild.poe_types.norm_key(ailment)
+    match low {
+        "ignite" | "ignited" => AIL_MASK_IGNITE,
+        "chill" | "chilled" => AIL_MASK_CHILL,
+        "freeze" | "frozen" => AIL_MASK_FREEZE,
+        "shock" | "shocked" => AIL_MASK_SHOCK,
+        "bleed" | "bleeding" => AIL_MASK_BLEED,
+        "poison" | "poisoned" => AIL_MASK_POISON,
+        "electrocute" | "electrocuted" => AIL_MASK_ELECTROCUTE,
+        "blind" | "blinded" => AIL_MASK_BLIND,
+        _ => 0u8,
+    }
+}
+
+pub fn scope_matches_mask(scope: str, skill_tags_mask: u64) -> bool {
+    let low = sebbuild.poe_types.norm_key(scope)
+    if low.is_empty() || low == "all" || low == "any" || low == "global" || low == "hit" || low == "hits" || low == "damage" {
+        return true
+    }
+    let req: u64 = match low {
+        "attack" | "attacks" | "weapon" => SCOPE_TAG_ATTACK,
+        "spell" | "spells" => SCOPE_TAG_SPELL,
+        "projectile" | "projectiles" => SCOPE_TAG_PROJECTILE,
+        "melee" => SCOPE_TAG_MELEE,
+        "bear" => SCOPE_TAG_BEAR,
+        "sword" => SCOPE_TAG_SWORD,
+        "parry" => SCOPE_TAG_PARRY,
+        "thorns" => SCOPE_TAG_THORNS,
+        "spells_which_cost_life" => SCOPE_TAG_LIFE_COST_SPELL,
+        "curse_on_target;spells" => SCOPE_TAG_CURSE_TARGET | SCOPE_TAG_SPELL,
+        "werewolf_ice_fragment" => SCOPE_TAG_WEREWOLF_ICE_FRAG,
+        _ => 0u64,
+    }
+    if req == 0u64 {
+        return false
+    }
+    (skill_tags_mask & req) == req
+}
+
+pub fn parse_condition_code(raw: str) -> u8 {
+    let low = sebbuild.poe_types.norm_key(raw)
+    match low {
+        "always" | "static" | "while_equipped" | "permanent" => COND_ALWAYS,
+        "on_kill_clear_only" => COND_ON_KILL_CLEAR_ONLY,
+        "on_kill" => COND_ON_KILL,
+        _ => COND_OTHER,
+    }
+}
+
+fn clamp01(x: f64) -> f64 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+pub fn resolve_conditional_uptime(c: CondStateData, context: u8) -> f64 {
+    if c.condition == COND_ALWAYS {
+        return 1.0
+    }
+    let default_boss: f64 = 0.0
+    let default_clear: f64 = if c.condition == COND_ON_KILL_CLEAR_ONLY { 1.0 } else { 0.0 }
+    if context == COMBAT_CTX_BOSS {
+        return if c.has_uptime_boss { clamp01(c.uptime_boss) } else { default_boss }
+    }
+    if context == COMBAT_CTX_CLEAR || context == COMBAT_CTX_EXPEDITION {
+        return if c.has_uptime_clear { clamp01(c.uptime_clear) } else { default_clear }
+    }
+    if c.has_uptime_boss { clamp01(c.uptime_boss) } else { default_boss }
+}
+
+// Exact PoE2 expected value of lucky/unlucky uniform roll on [lo, hi].
+pub fn expected_lucky_range(lo: f64, hi: f64, lucky: bool) -> f64 {
+    let a: f64 = if lo <= hi { lo } else { hi }
+    let b: f64 = if lo <= hi { hi } else { lo }
+    if lucky {
+        (a + 2.0 * b) / 3.0
+    } else {
+        (2.0 * a + b) / 3.0
+    }
+}
+
+// Exact PoE2 expected probability of lucky/unlucky Bernoulli roll clamped to [0, 1].
+pub fn expected_lucky_prob(p: f64, lucky: bool) -> f64 {
+    let cp: f64 = clamp01(p)
+    if lucky {
+        let inv: f64 = 1.0 - cp
+        1.0 - inv * inv
+    } else {
+        cp * cp
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Azmeri Spirit Buffs (Priority-1 PoE2 1.0.1; "random" excludes Primate)
+// ---------------------------------------------------------------------------
+fn push_spirit_buff(sp: str, scale: f64, mut out: Vec<CondEffect>) {
+    match sp {
+        "bear" => {
+            out.push(CondEffect { key: "inc_life_regen_rate", value: 30.0 * scale })
+            out.push(CondEffect { key: "stun_threshold_inc", value: 60.0 * scale })
+            out.push(CondEffect { key: "stun_buildup_inc", value: 60.0 * scale })
+            out.push(CondEffect { key: "dmg_taken_red_pct", value: 8.0 * scale })
+        }
+        "boar" => {
+            out.push(CondEffect { key: "extra_phys_pct", value: 20.0 * scale })
+            out.push(CondEffect { key: "inc_bleed_mag", value: 50.0 * scale })
+            out.push(CondEffect { key: "dmg_taken_red_pct", value: 8.0 * scale })
+        }
+        "cat" => {
+            out.push(CondEffect { key: "inc_evasion", value: 60.0 * scale })
+            out.push(CondEffect { key: "crit_chance_inc", value: 30.0 * scale })
+            out.push(CondEffect { key: "skill_speed", value: 10.0 * scale })
+            out.push(CondEffect { key: "move_speed", value: 5.0 * scale })
+        }
+        "owl" => {
+            out.push(CondEffect { key: "es_recharge_rate_inc", value: 25.0 * scale })
+            out.push(CondEffect { key: "inc_generic_dmg", value: 30.0 * scale })
+            out.push(CondEffect { key: "extra_cold_pct", value: 20.0 * scale })
+        }
+        "ox" => {
+            out.push(CondEffect { key: "reduced_slow_potency_pct", value: 50.0 * scale })
+            out.push(CondEffect { key: "ele_ailment_threshold_inc", value: 60.0 * scale })
+            out.push(CondEffect { key: "inc_armour", value: 60.0 * scale })
+            out.push(CondEffect { key: "dmg_taken_red_pct", value: 8.0 * scale })
+        }
+        "primate" => {
+            out.push(CondEffect { key: "chaos_res", value: 23.0 * scale })
+            out.push(CondEffect { key: "max_chaos_res", value: 3.0 * scale })
+            out.push(CondEffect { key: "minion_inc_dmg", value: 30.0 * scale })
+        }
+        "serpent" => {
+            out.push(CondEffect { key: "extra_chaos_pct", value: 20.0 * scale })
+            out.push(CondEffect { key: "poison_mag_inc", value: 50.0 * scale })
+            out.push(CondEffect { key: "inc_generic_dmg", value: 30.0 * scale })
+        }
+        "stag" => {
+            out.push(CondEffect { key: "max_fire_res", value: 3.0 * scale })
+            out.push(CondEffect { key: "max_cold_res", value: 3.0 * scale })
+            out.push(CondEffect { key: "max_light_res", value: 3.0 * scale })
+            out.push(CondEffect { key: "skill_speed", value: 10.0 * scale })
+            out.push(CondEffect { key: "move_speed", value: 5.0 * scale })
+            out.push(CondEffect { key: "extra_light_pct", value: 20.0 * scale })
+        }
+        "wolf" => {
+            out.push(CondEffect { key: "skill_speed", value: 10.0 * scale })
+            out.push(CondEffect { key: "move_speed", value: 5.0 * scale })
+            out.push(CondEffect { key: "armour_break_hit_pct", value: 3.0 * scale })
+        }
+        _ => {}
+    }
+}
+
+pub fn resolve_azmeri_spirit_buff(spirit_name: str) -> Vec<CondEffect> {
+    let norm = sebbuild.poe_types.norm_key(spirit_name)
+    let stripped = if norm.starts_with("spirit of the ") {
+        norm[14u64..norm.len()].clone()
+    } else if norm.starts_with("spirit_of_the_") {
+        norm[14u64..norm.len()].clone()
+    } else {
+        norm.clone()
+    }
+    let raw = Vec.new<CondEffect>()
+    if stripped == "random" {
+        let w: f64 = 1.0 / 8.0
+        push_spirit_buff("bear", w, mut raw)
+        push_spirit_buff("boar", w, mut raw)
+        push_spirit_buff("cat", w, mut raw)
+        push_spirit_buff("owl", w, mut raw)
+        push_spirit_buff("ox", w, mut raw)
+        push_spirit_buff("serpent", w, mut raw)
+        push_spirit_buff("stag", w, mut raw)
+        push_spirit_buff("wolf", w, mut raw)
+    } else {
+        push_spirit_buff(stripped, 1.0, mut raw)
+    }
+    // Fold duplicate keys linearly (small list <= 32 entries).
+    let out = Vec.new<CondEffect>()
+    for item in raw {
+        let found = false
+        for i in 0u64..out.len() {
+            if out[i].key == item.key {
+                out[i].value = out[i].value + item.value
+                found = true
+            }
+        }
+        if !found {
+            out.push(CondEffect { key: item.key.clone(), value: item.value })
+        }
+    }
+    out
+}
+
+fn add_cond_effect(mut list: Vec<CondEffect>, key: str, delta: f64) {
+    if delta == 0.0 { return }
+    for i in 0u64..list.len() {
+        if list[i].key == key {
+            list[i].value = list[i].value + delta
+            return
+        }
+    }
+    list.push(CondEffect { key: key.clone(), value: delta })
+}
+
+// ---------------------------------------------------------------------------
+// Pre-Stat Aggregation State (3-pass exact ordering)
+// ---------------------------------------------------------------------------
+pub struct PreStatState {
+    pub str_val: f64 = 0.0,
+    pub dex_val: f64 = 0.0,
+    pub int_val: f64 = 0.0,
+    pub max_life: f64 = 0.0,
+    pub max_es: f64 = 0.0,
+    pub max_es_pre_zero: f64 = 0.0,
+    pub max_mana: f64 = 0.0,
+    pub armour: f64 = 0.0,
+    pub evasion: f64 = 0.0,
+    pub deflection_rating: f64 = 0.0,
+    pub spirit: f64 = 0.0,
+    pub res: [f64; 5] = [0.0; 5],       // Phys unused, Fire=1, Cold=2, Light=3, Chaos=4
+    pub max_res: [f64; 5] = [0.0, 75.0, 75.0, 75.0, 75.0],
+    pub life_regen: f64 = 0.0,
+    pub mana_regen: f64 = 0.0,
+    pub max_rage: f64 = 30.0,
+    pub max_frenzy: f64 = 3.0,
+    pub max_power: f64 = 3.0,
+    pub max_endurance: f64 = 3.0,
+    pub runic_ward_max: f64 = 0.0,
+    pub ar_to_deflect_pct: f64 = 0.0,
+    pub max_divinity: f64 = 0.0,
+    pub es_recharge_delay_set: f64 = 0.0,
+    pub reservation_eff_pct: f64 = 0.0,
+    pub skill_cost_inc_pct: f64 = 0.0,
+    pub blood_magic_life_cost: bool = false,
+    pub no_int_mana_bonus: bool = false,
+    pub non_regen_mana_lock: bool = false,
+    pub no_life_flask_use: bool = false,
+    pub cannot_increase_rarity: bool = false,
+    pub less_rage_effect_pct: f64 = 0.0,
+    pub lose_life_pct_on_kill: f64 = 0.0,
+    pub lose_mana_pct_on_kill: f64 = 0.0,
+    pub self_bleed_on_hit_chance: f64 = 0.0,
+    pub extra_stats: Vec<CondEffect> = [],
+}
+
+pub fn PreStatState.get_pool(s: PreStatState, key: str) -> f64 {
+    match key {
+        "str" => s.str_val,
+        "dex" => s.dex_val,
+        "int" => s.int_val,
+        "life" | "max_life" => s.max_life,
+        "es" | "max_es" => s.max_es,
+        "max_es_pre_zero" => s.max_es_pre_zero,
+        "mana" | "max_mana" => s.max_mana,
+        "armour" => s.armour,
+        "evasion" => s.evasion,
+        "deflection_rating" => s.deflection_rating,
+        "spirit" => s.spirit,
+        "fire_res" => s.res[1],
+        "cold_res" => s.res[2],
+        "light_res" | "lightning_res" => s.res[3],
+        "chaos_res" => s.res[4],
+        "fire_max_res" | "max_fire_res" => s.max_res[1],
+        "cold_max_res" | "max_cold_res" => s.max_res[2],
+        "light_max_res" | "max_light_res" => s.max_res[3],
+        "chaos_max_res" | "max_chaos_res" => s.max_res[4],
+        "life_regen" => s.life_regen,
+        "mana_regen" => s.mana_regen,
+        "max_rage" => s.max_rage,
+        "max_frenzy" => s.max_frenzy,
+        "max_power" => s.max_power,
+        "max_endurance" => s.max_endurance,
+        _ => {
+            for e in s.extra_stats {
+                if e.key == key { return e.value }
+            }
+            0.0
+        }
+    }
+}
+
+pub fn PreStatState.set_pool(mut s: PreStatState, key: str, val: f64) {
+    match key {
+        "str" => { s.str_val = val }
+        "dex" => { s.dex_val = val }
+        "int" => { s.int_val = val }
+        "life" | "max_life" => { s.max_life = val }
+        "es" | "max_es" => { s.max_es = val }
+        "max_es_pre_zero" => { s.max_es_pre_zero = val }
+        "mana" | "max_mana" => { s.max_mana = val }
+        "armour" => { s.armour = val }
+        "evasion" => { s.evasion = val }
+        "deflection_rating" => { s.deflection_rating = val }
+        "spirit" => { s.spirit = val }
+        "fire_res" => { s.res[1] = val }
+        "cold_res" => { s.res[2] = val }
+        "light_res" | "lightning_res" => { s.res[3] = val }
+        "chaos_res" => { s.res[4] = val }
+        "fire_max_res" | "max_fire_res" => { s.max_res[1] = val }
+        "cold_max_res" | "max_cold_res" => { s.max_res[2] = val }
+        "light_max_res" | "max_light_res" => { s.max_res[3] = val }
+        "chaos_max_res" | "max_chaos_res" => { s.max_res[4] = val }
+        "life_regen" => { s.life_regen = val }
+        "mana_regen" => { s.mana_regen = val }
+        "max_rage" => { s.max_rage = val }
+        "max_frenzy" => { s.max_frenzy = val }
+        "max_power" => { s.max_power = val }
+        "max_endurance" => { s.max_endurance = val }
+        _ => {
+            for i in 0u64..s.extra_stats.len() {
+                if s.extra_stats[i].key == key {
+                    s.extra_stats[i].value = val
+                    return
+                }
+            }
+            s.extra_stats.push(CondEffect { key: key.clone(), value: val })
+        }
+    }
+}
+
+pub fn PreStatState.add_pool(mut s: PreStatState, key: str, delta: f64) {
+    if delta == 0.0 { return }
+    let cur: f64 = s.get_pool(key)
+    s.set_pool(key, cur + delta)
+}
+
+fn abs_f64(x: f64) -> f64 {
+    if x < 0.0 { -x } else { x }
+}
+
+fn max_f64(a: f64, b: f64) -> f64 {
+    if a >= b { a } else { b }
+}
+
+fn min_f64(a: f64, b: f64) -> f64 {
+    if a <= b { a } else { b }
+}
+
+fn apply_downside_pre_stat(mut s: PreStatState, d: GenericKindData) {
+    let val: f64 = abs_f64(d.value)
+    match d.kind {
+        "res_penalty_all" => {
+            s.res[1] = s.res[1] - val
+            s.res[2] = s.res[2] - val
+            s.res[3] = s.res[3] - val
+            if d.flag_a { s.res[4] = s.res[4] - val }
+        }
+        "res_penalty_ele" | "parsed_res_penalty_ele" => {
+            s.res[1] = s.res[1] - val
+            s.res[2] = s.res[2] - val
+            s.res[3] = s.res[3] - val
+        }
+        "res_penalty_fire" => { s.res[1] = s.res[1] - val }
+        "res_penalty_cold" => { s.res[2] = s.res[2] - val }
+        "res_penalty_lightning" => { s.res[3] = s.res[3] - val }
+        "res_penalty_chaos" => { s.res[4] = s.res[4] - val }
+        "max_life_less_pct" | "max_life_reduced_pct" => {
+            let mult: f64 = max_f64(0.0, 1.0 - val / 100.0)
+            s.max_life = s.max_life * mult
+        }
+        "max_es_less_pct" => {
+            let mult: f64 = max_f64(0.0, 1.0 - val / 100.0)
+            s.max_es = s.max_es * mult
+        }
+        "max_mana_less_pct" => {
+            let mult: f64 = max_f64(0.0, 1.0 - val / 100.0)
+            s.max_mana = s.max_mana * mult
+        }
+        "life_less_flat" => { s.max_life = max_f64(0.0, s.max_life - val) }
+        "es_less_flat" => { s.max_es = max_f64(0.0, s.max_es - val) }
+        "mana_less_flat" => { s.max_mana = max_f64(0.0, s.max_mana - val) }
+        "str_less_pct" => { s.str_val = s.str_val * max_f64(0.0, 1.0 - val / 100.0) }
+        "dex_less_pct" => { s.dex_val = s.dex_val * max_f64(0.0, 1.0 - val / 100.0) }
+        "int_less_pct" => { s.int_val = s.int_val * max_f64(0.0, 1.0 - val / 100.0) }
+        "attr_less_pct" => {
+            let mult: f64 = max_f64(0.0, 1.0 - val / 100.0)
+            s.str_val = s.str_val * mult
+            s.dex_val = s.dex_val * mult
+            s.int_val = s.int_val * mult
+        }
+        "no_life_regen" => { s.life_regen = 0.0 }
+        "no_mana_regen" => { s.mana_regen = 0.0 }
+        "no_mana_recovery" => {
+            s.mana_regen = 0.0
+            s.non_regen_mana_lock = true
+        }
+        "no_int_mana_bonus" => { s.no_int_mana_bonus = true }
+        "es_recharge_delay_set" => {
+            if val > 0.0 { s.es_recharge_delay_set = max_f64(s.es_recharge_delay_set, val) }
+        }
+        "lose_life_pct_on_kill" => { s.lose_life_pct_on_kill = s.lose_life_pct_on_kill + val }
+        "lose_mana_pct_on_kill" => { s.lose_mana_pct_on_kill = s.lose_mana_pct_on_kill + val }
+        "self_bleed_on_hit" => { s.self_bleed_on_hit_chance = s.self_bleed_on_hit_chance + val }
+        "non_regen_mana_lock" => { s.non_regen_mana_lock = true }
+        "no_life_flask_use" => { s.no_life_flask_use = true }
+        "less_rage_effect_pct" => { s.less_rage_effect_pct = s.less_rage_effect_pct + val }
+        "self_cursed_despair" => {
+            let pen: f64 = if val > 0.0 { val } else { 41.0 }
+            s.res[4] = s.res[4] - pen
+        }
+        "cannot_increase_rarity" => { s.cannot_increase_rarity = true }
+        "stat_penalty" => {
+            if !d.src_stat.is_empty() {
+                s.add_pool(d.src_stat, -val)
+            }
+        }
+        _ => {}
+    }
+}
+
+// Exact 3-pass pre-stat primitive application (mirrors unique_primitives.py).
+// Pass 1a: pool conversions -> Pass 1b: modifier cross-application -> snapshot max_es_pre_zero
+// Pass 1c: stat_per_stat -> Pass 1d: additive/scaling & downsides (except no_spirit)
+// Pass 2: absolute overrides (set_value, max_res_set, spirit_set)
+// Pass 3: hard zeroing (no_spirit ALWAYS wins last regardless of item order!)
+pub fn apply_pre_stat_primitives(prims: [EquippedPrimitive], mut s: PreStatState, context: u8) {
+    if prims.is_empty() { return }
+
+    // Pass 1a: stat_conversion_pool
+    for ep in prims {
+        if ep.prim is .StatConversionPool(c) {
+            if !c.src_pool.is_empty() && !c.dst_pool.is_empty() && c.pct != 0.0 {
+                let src_val: f64 = s.get_pool(c.src_pool)
+                let converted: f64 = src_val * (c.pct / 100.0)
+                if c.is_override {
+                    s.set_pool(c.dst_pool, converted)
+                } else if c.remove_src {
+                    let clamped_pct: f64 = min_f64(max_f64(c.pct, 0.0), 100.0)
+                    let removed: f64 = src_val * (clamped_pct / 100.0)
+                    if c.src_pool == c.dst_pool {
+                        s.set_pool(c.dst_pool, src_val - removed + converted)
+                    } else {
+                        s.add_pool(c.dst_pool, converted)
+                        s.set_pool(c.src_pool, src_val - removed)
+                    }
+                } else {
+                    s.add_pool(c.dst_pool, converted)
+                }
+            }
+        }
+    }
+
+    // Pass 1b: stat_modifier_applies_to
+    for ep in prims {
+        if ep.prim is .StatModifierAppliesTo(m) {
+            if !m.src_mod.is_empty() && !m.dst_mod.is_empty() && m.pct != 0.0 {
+                let src_val: f64 = s.get_pool(m.src_mod)
+                s.add_pool(m.dst_mod, src_val * (m.pct / 100.0))
+            }
+        }
+    }
+
+    // Snapshot pre-zero ES before any cannot_have_es / no_es_regen_from_pre_es zeroes ES.
+    s.max_es_pre_zero = max_f64(s.max_es_pre_zero, s.max_es)
+
+    // Pass 1c: stat_per_stat
+    for ep in prims {
+        if ep.prim is .StatPerStat(sp) {
+            if !sp.src_stat.is_empty() && !sp.dst_stat.is_empty() && sp.per_amount > 0.0 && sp.dst_amount != 0.0 {
+                let src_val: f64 = max_f64(0.0, s.get_pool(sp.src_stat))
+                let steps: f64 = if sp.continuous_mode {
+                    src_val / sp.per_amount
+                } else {
+                    sebbuild.poe_types.floor_f64(src_val / sp.per_amount)
+                }
+                let gain: f64 = steps * sp.dst_amount
+                if sp.has_cap {
+                    gain = min_f64(gain, sp.cap)
+                }
+                if sp.dst_stat == "all_attributes" {
+                    s.str_val = max_f64(0.0, s.str_val + gain)
+                    s.dex_val = max_f64(0.0, s.dex_val + gain)
+                    s.int_val = max_f64(0.0, s.int_val + gain)
+                } else {
+                    s.add_pool(sp.dst_stat, gain)
+                }
+            }
+        }
+    }
+
+    // Pass 1d: additive / scaling / downside rules
+    for ep in prims {
+        match ep.prim {
+            .ResOverrideOrCap(r) => {
+                if r.has_max_res_delta {
+                    for idx in 1u64..5u64 {
+                        if (r.elem_mask & (1u8 << idx.to_u8())) != 0u8 {
+                            s.max_res[idx] = s.max_res[idx] + r.max_res_delta
+                        }
+                    }
+                }
+            }
+            .SkillCostAndSpirit(k) => {
+                match k.kind {
+                    "spirit_flat" => { s.spirit = s.spirit + k.value }
+                    "spirit_per_stat" => {
+                        if !k.src_stat.is_empty() && k.per_amount > 0.0 && k.dst_amount != 0.0 {
+                            let src_val: f64 = max_f64(0.0, s.get_pool(k.src_stat))
+                            let gain: f64 = sebbuild.poe_types.floor_f64(src_val / k.per_amount) * k.dst_amount
+                            if k.has_cap {
+                                gain = if k.extra_cap < 0.0 { max_f64(gain, k.extra_cap) } else { min_f64(gain, k.extra_cap) }
+                            }
+                            s.spirit = s.spirit + gain
+                        }
+                    }
+                    "reservation_eff_pct" => { s.reservation_eff_pct = s.reservation_eff_pct + k.value }
+                    "skill_cost_inc_pct" => { s.skill_cost_inc_pct = s.skill_cost_inc_pct + k.value }
+                    "blood_magic_life_cost" => { s.blood_magic_life_cost = true }
+                    _ => {}
+                }
+            }
+            .RageOrChargeMechanic(k) => {
+                match k.kind {
+                    "max_rage_delta" => { s.max_rage = s.max_rage + k.value }
+                    "max_frenzy_delta" => { s.max_frenzy = s.max_frenzy + k.value }
+                    "max_power_delta" => { s.max_power = s.max_power + k.value }
+                    "max_endurance_delta" => { s.max_endurance = s.max_endurance + k.value }
+                    "max_charges_all_delta" => {
+                        s.max_frenzy = s.max_frenzy + k.value
+                        s.max_power = s.max_power + k.value
+                        s.max_endurance = s.max_endurance + k.value
+                    }
+                    _ => {
+                        if !k.kind.is_empty() {
+                            s.add_pool(k.kind, k.value)
+                        }
+                    }
+                }
+            }
+            .SocketOrEquipmentOverride(k) => {
+                if k.kind == "all_stats_inc_pct" {
+                    let mult: f64 = 1.0 + k.value / 100.0
+                    s.str_val = s.str_val * mult
+                    s.dex_val = s.dex_val * mult
+                    s.int_val = s.int_val * mult
+                }
+            }
+            .ConditionalStateOverride(c) => {
+                let up: f64 = resolve_conditional_uptime(c, context)
+                if up > 0.0 {
+                    for ef in c.effects {
+                        s.add_pool(ef.key, ef.value * up)
+                    }
+                }
+            }
+            .DefenceMechanicOverride(k) => {
+                match k.kind {
+                    "runic_ward_max" => { s.runic_ward_max = s.runic_ward_max + k.value }
+                    "ar_to_deflect_pct" => { s.ar_to_deflect_pct = s.ar_to_deflect_pct + k.value }
+                    "defend_with_armour_mult" => {
+                        if k.value > 0.0 { s.armour = s.armour * k.value }
+                    }
+                    "es_from_str_pct" => {
+                        if k.value > 0.0 {
+                            s.max_es = s.max_es + s.str_val * (k.value / 100.0)
+                        }
+                    }
+                    "no_es_regen_from_pre_es" => {
+                        let pre_es: f64 = max_f64(s.max_es_pre_zero, s.max_es)
+                        let rate: f64 = if k.value > 0.0 { k.value } else { 5.0 }
+                        s.life_regen = s.life_regen + pre_es * (rate / 100.0)
+                        s.max_es = 0.0
+                    }
+                    "cannot_have_es" => { s.max_es = 0.0 }
+                    "divinity_from_es" => {
+                        let pre_es: f64 = max_f64(s.max_es_pre_zero, s.max_es)
+                        s.max_divinity = s.max_divinity + pre_es
+                        s.max_es = 0.0
+                    }
+                    "es_recharge_delay_set" => {
+                        if k.value > 0.0 {
+                            s.es_recharge_delay_set = max_f64(s.es_recharge_delay_set, k.value)
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            .SelfDamageOrDownside(d) => {
+                if d.kind != "no_spirit" {
+                    apply_downside_pre_stat(mut s, d)
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // Pass 2: absolute overrides (set_value, max_res_set, spirit_set)
+    for ep in prims {
+        match ep.prim {
+            .ResOverrideOrCap(r) => {
+                if r.has_set_value {
+                    for idx in 1u64..5u64 {
+                        if (r.elem_mask & (1u8 << idx.to_u8())) != 0u8 {
+                            s.res[idx] = r.set_value
+                        }
+                    }
+                }
+                if r.has_max_res_set {
+                    for idx in 1u64..5u64 {
+                        if (r.elem_mask & (1u8 << idx.to_u8())) != 0u8 {
+                            s.max_res[idx] = r.max_res_set
+                        }
+                    }
+                }
+            }
+            .SkillCostAndSpirit(k) => {
+                if k.kind == "spirit_set" {
+                    s.spirit = k.value
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // Pass 3: hard zeroing (no_spirit ALWAYS wins last regardless of item order!)
+    for ep in prims {
+        match ep.prim {
+            .SkillCostAndSpirit(k) => {
+                if k.kind == "no_spirit" { s.spirit = 0.0 }
+            }
+            .SelfDamageOrDownside(d) => {
+                if d.kind == "no_spirit" { s.spirit = 0.0 }
+            }
+            _ => {}
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Zero-Alloc Accumulators: Hit, Defense, Spirit
+// ---------------------------------------------------------------------------
+@derive(Copy)
+pub struct DmgConvRule {
+    pub src_mask: u8,
+    pub dst_mask: u8,
+    pub pct: f64,
+}
+
+@derive(Copy)
+pub struct ExtraAsRule {
+    pub src_mask: u8,
+    pub dst_mask: u8,
+    pub pct: f64,
+}
+
+@derive(Copy)
+pub struct TakenAsRule {
+    pub src_mask: u8,
+    pub dst_mask: u8,
+    pub pct: f64,
+    pub hit_only: bool,
+}
+
+pub struct SpiritPerStatRule {
+    pub src_stat: str,
+    pub per_amount: f64,
+    pub dst_amount: f64,
+    pub has_cap: bool,
+    pub cap: f64,
+}
+
+pub struct HitModAccum {
+    pub conversions: Vec<DmgConvRule>,
+    pub extra_as: Vec<ExtraAsRule>,
+    pub flat_added_min: [f64; 5],
+    pub flat_added_max: [f64; 5],
+    pub has_set_crit_chance: bool,
+    pub set_crit_chance: f64,
+    pub has_set_base_weapon_crit: bool,
+    pub set_base_weapon_crit: f64,
+    pub has_set_crit_multi: bool,
+    pub set_crit_multi: f64,
+    pub crit_chance_more_pct: f64,
+    pub crit_multi_delta: f64,
+    pub cannot_crit: bool,
+    pub always_crit: bool,
+    pub has_lucky_crit: bool,
+    pub has_unlucky_crit: bool,
+    pub lucky_crit: i8, // -1 none, 0 unlucky, 1 lucky
+    pub bifurcate_crits: bool,
+    pub enemy_res_delta: [f64; 5],
+    pub enemy_pdr_delta: f64,
+    pub ignore_enemy_res_mask: u8,
+    pub crit_ignore_enemy_res_mask: u8,
+    pub enemy_res_lowest: bool,
+    pub has_pen_floor: bool,
+    pub pen_floor: f64,
+    pub enemy_dmg_taken_inc_pct: f64,
+    pub lucky_mask: u8,
+    pub unlucky_mask: u8,
+    pub lucky_damage: i8, // -1 neutral/mixed, 0 unlucky all, 1 lucky all
+    pub unlucky_damage: bool,
+    pub lucky_crit_spell_chance: f64,
+    pub bimodal_min_or_max: bool,
+    pub dmg_less_pct: f64,
+    pub attack_speed_less_pct: f64,
+    pub cast_speed_less_pct: f64,
+    pub crit_multi_less_pct: f64,
+    pub crit_spell_dmg_bonus_red_per_recent_crit: f64,
+    pub reduced_cold_damage_pct: f64,
+    pub cannot_use_proj_attacks: bool,
+    pub no_warcries: bool,
+    pub cannot_inflict_ele_ailments: bool,
+    pub cannot_immobilise: bool,
+    pub cannot_load_ammunition: bool,
+    pub freeze_duration_less_pct: f64,
+    pub self_phys_pct_mana_cost: f64,
+    pub fire_dmg_on_ignite: f64,
+    pub dmg_more_mult: f64,
+    pub speed_more_mult: f64,
+    pub cold_pen_vs_frozen: f64,
+    pub bleed_faster_pct: f64,
+    pub has_immobilise_threshold: bool,
+    pub immobilise_threshold_pct: f64,
+    pub fire_extra_per_block_pct: f64,
+    pub added_phys_pct_max_life: f64,
+    pub added_cold_pct_max_mana_min: f64,
+    pub added_cold_pct_max_mana_max: f64,
+    pub added_fire_per_25_str_min: f64,
+    pub added_fire_per_25_str_max: f64,
+    pub added_light_pct_max_mana_min: f64,
+    pub added_light_pct_max_mana_max: f64,
+    pub added_phys_per_block_min: f64,
+    pub added_phys_per_block_max: f64,
+    pub spell_total_cast_time_add_s: f64,
+    pub extra_max_life_cost_pct: f64,
+    pub extra_life_cost_pct_mana: f64,
+    pub life_cost_on_skill_use: f64,
+    pub spell_crit_per_100_life: f64,
+    pub spell_dmg_per_100_life: f64,
+    pub no_ele_dmg: bool,
+    pub less_rage_effect_pct: f64,
+    pub molten_gold: bool,
+    pub molten_gold_uptime: f64,
+    pub parried_mode_spell: bool,
+    pub parried_mag_inc_pct: f64,
+    pub parried_dur_inc_pct: f64,
+    pub parry_crit_weakness_stacks: f64,
+    pub executioner_low_life_inc_pct: f64,
+    pub azmeri_spirit: str,
+    pub azmeri_spirit_uptime: f64,
+    pub cond_effects: Vec<CondEffect>,
+}
+
+pub fn HitModAccum.new() -> HitModAccum {
+    HitModAccum {
+        conversions: [],
+        extra_as: [],
+        flat_added_min: [0.0; 5],
+        flat_added_max: [0.0; 5],
+        has_set_crit_chance: false,
+        set_crit_chance: 0.0,
+        has_set_base_weapon_crit: false,
+        set_base_weapon_crit: 0.0,
+        has_set_crit_multi: false,
+        set_crit_multi: 0.0,
+        crit_chance_more_pct: 0.0,
+        crit_multi_delta: 0.0,
+        cannot_crit: false,
+        always_crit: false,
+        has_lucky_crit: false,
+        has_unlucky_crit: false,
+        lucky_crit: -1i8,
+        bifurcate_crits: false,
+        enemy_res_delta: [0.0; 5],
+        enemy_pdr_delta: 0.0,
+        ignore_enemy_res_mask: 0u8,
+        crit_ignore_enemy_res_mask: 0u8,
+        enemy_res_lowest: false,
+        has_pen_floor: false,
+        pen_floor: 0.0,
+        enemy_dmg_taken_inc_pct: 0.0,
+        lucky_mask: 0u8,
+        unlucky_mask: 0u8,
+        lucky_damage: -1i8,
+        unlucky_damage: false,
+        lucky_crit_spell_chance: 0.0,
+        bimodal_min_or_max: false,
+        dmg_less_pct: 0.0,
+        attack_speed_less_pct: 0.0,
+        cast_speed_less_pct: 0.0,
+        crit_multi_less_pct: 0.0,
+        crit_spell_dmg_bonus_red_per_recent_crit: 0.0,
+        reduced_cold_damage_pct: 0.0,
+        cannot_use_proj_attacks: false,
+        no_warcries: false,
+        cannot_inflict_ele_ailments: false,
+        cannot_immobilise: false,
+        cannot_load_ammunition: false,
+        freeze_duration_less_pct: 0.0,
+        self_phys_pct_mana_cost: 0.0,
+        fire_dmg_on_ignite: 0.0,
+        dmg_more_mult: 1.0,
+        speed_more_mult: 1.0,
+        cold_pen_vs_frozen: 0.0,
+        bleed_faster_pct: 0.0,
+        has_immobilise_threshold: false,
+        immobilise_threshold_pct: 0.0,
+        fire_extra_per_block_pct: 0.0,
+        added_phys_pct_max_life: 0.0,
+        added_cold_pct_max_mana_min: 0.0,
+        added_cold_pct_max_mana_max: 0.0,
+        added_fire_per_25_str_min: 0.0,
+        added_fire_per_25_str_max: 0.0,
+        added_light_pct_max_mana_min: 0.0,
+        added_light_pct_max_mana_max: 0.0,
+        added_phys_per_block_min: 0.0,
+        added_phys_per_block_max: 0.0,
+        spell_total_cast_time_add_s: 0.0,
+        extra_max_life_cost_pct: 0.0,
+        extra_life_cost_pct_mana: 0.0,
+        life_cost_on_skill_use: 0.0,
+        spell_crit_per_100_life: 0.0,
+        spell_dmg_per_100_life: 0.0,
+        no_ele_dmg: false,
+        less_rage_effect_pct: 0.0,
+        molten_gold: false,
+        molten_gold_uptime: 0.0,
+        parried_mode_spell: false,
+        parried_mag_inc_pct: 0.0,
+        parried_dur_inc_pct: 0.0,
+        parry_crit_weakness_stacks: 0.0,
+        executioner_low_life_inc_pct: 0.0,
+        azmeri_spirit: "",
+        azmeri_spirit_uptime: 0.0,
+        cond_effects: [],
+    }
+}
+
+pub fn HitModAccum.clear(mut h: HitModAccum) {
+    h.conversions.clear()
+    h.extra_as.clear()
+    for i in 0u64..5u64 {
+        h.flat_added_min[i] = 0.0
+        h.flat_added_max[i] = 0.0
+        h.enemy_res_delta[i] = 0.0
+    }
+    h.has_set_crit_chance = false
+    h.set_crit_chance = 0.0
+    h.has_set_base_weapon_crit = false
+    h.set_base_weapon_crit = 0.0
+    h.has_set_crit_multi = false
+    h.set_crit_multi = 0.0
+    h.crit_chance_more_pct = 0.0
+    h.crit_multi_delta = 0.0
+    h.cannot_crit = false
+    h.always_crit = false
+    h.has_lucky_crit = false
+    h.has_unlucky_crit = false
+    h.lucky_crit = -1i8
+    h.bifurcate_crits = false
+    h.enemy_pdr_delta = 0.0
+    h.ignore_enemy_res_mask = 0u8
+    h.crit_ignore_enemy_res_mask = 0u8
+    h.enemy_res_lowest = false
+    h.has_pen_floor = false
+    h.pen_floor = 0.0
+    h.enemy_dmg_taken_inc_pct = 0.0
+    h.lucky_mask = 0u8
+    h.unlucky_mask = 0u8
+    h.lucky_damage = -1i8
+    h.unlucky_damage = false
+    h.lucky_crit_spell_chance = 0.0
+    h.bimodal_min_or_max = false
+    h.dmg_less_pct = 0.0
+    h.attack_speed_less_pct = 0.0
+    h.cast_speed_less_pct = 0.0
+    h.crit_multi_less_pct = 0.0
+    h.crit_spell_dmg_bonus_red_per_recent_crit = 0.0
+    h.reduced_cold_damage_pct = 0.0
+    h.cannot_use_proj_attacks = false
+    h.no_warcries = false
+    h.cannot_inflict_ele_ailments = false
+    h.cannot_immobilise = false
+    h.cannot_load_ammunition = false
+    h.freeze_duration_less_pct = 0.0
+    h.self_phys_pct_mana_cost = 0.0
+    h.fire_dmg_on_ignite = 0.0
+    h.dmg_more_mult = 1.0
+    h.speed_more_mult = 1.0
+    h.cold_pen_vs_frozen = 0.0
+    h.bleed_faster_pct = 0.0
+    h.has_immobilise_threshold = false
+    h.immobilise_threshold_pct = 0.0
+    h.fire_extra_per_block_pct = 0.0
+    h.added_phys_pct_max_life = 0.0
+    h.added_cold_pct_max_mana_min = 0.0
+    h.added_cold_pct_max_mana_max = 0.0
+    h.added_fire_per_25_str_min = 0.0
+    h.added_fire_per_25_str_max = 0.0
+    h.added_light_pct_max_mana_min = 0.0
+    h.added_light_pct_max_mana_max = 0.0
+    h.added_phys_per_block_min = 0.0
+    h.added_phys_per_block_max = 0.0
+    h.spell_total_cast_time_add_s = 0.0
+    h.extra_max_life_cost_pct = 0.0
+    h.extra_life_cost_pct_mana = 0.0
+    h.life_cost_on_skill_use = 0.0
+    h.spell_crit_per_100_life = 0.0
+    h.spell_dmg_per_100_life = 0.0
+    h.no_ele_dmg = false
+    h.less_rage_effect_pct = 0.0
+    h.molten_gold = false
+    h.molten_gold_uptime = 0.0
+    h.parried_mode_spell = false
+    h.parried_mag_inc_pct = 0.0
+    h.parried_dur_inc_pct = 0.0
+    h.parry_crit_weakness_stacks = 0.0
+    h.executioner_low_life_inc_pct = 0.0
+    h.azmeri_spirit = ""
+    h.azmeri_spirit_uptime = 0.0
+    h.cond_effects.clear()
+}
+
+pub fn compute_hit_primitive_mods(
+    prims: [EquippedPrimitive],
+    context: u8,
+    skill_tags_mask: u64,
+    enemy_ailment_mask: u8,
+    mut out: HitModAccum,
+) {
+    out.clear()
+    if prims.is_empty() { return }
+
+    let n_ailments: u64 = sebbuild.poe_types.popcount_u64(enemy_ailment_mask.to_u64())
+
+    for ep in prims {
+        match ep.prim {
+            .DamageConversionGlobal(c) => {
+                if scope_matches_mask(c.scope, skill_tags_mask) && c.pct != 0.0 {
+                    if c.src_mask != 0u8 && c.dst_mask != 0u8 {
+                        out.conversions.push(DmgConvRule {
+                            src_mask: c.src_mask,
+                            dst_mask: c.dst_mask,
+                            pct: c.pct,
+                        })
+                    }
+                }
+            }
+            .StatPerStat(sp) => {
+                if sp.src_stat == "max_life" && sp.dst_stat == "flat_phys_attack" && sp.per_amount > 0.0 {
+                    out.added_phys_pct_max_life = out.added_phys_pct_max_life + (sp.dst_amount / sp.per_amount) * 100.0
+                } else if sp.src_stat == "max_life" && sp.dst_stat == "spell_crit_inc" && sp.per_amount > 0.0 {
+                    out.spell_crit_per_100_life = out.spell_crit_per_100_life + sp.dst_amount * (100.0 / sp.per_amount)
+                } else if sp.src_stat == "max_life" && sp.dst_stat == "spell_dmg_inc" && sp.per_amount > 0.0 {
+                    out.spell_dmg_per_100_life = out.spell_dmg_per_100_life + sp.dst_amount * (100.0 / sp.per_amount)
+                } else if sp.src_stat == "max_mana" && sp.dst_stat == "flat_cold_attack_min_max" {
+                    let lo: f64 = if sp.min_pct != 0.0 { sp.min_pct } else { 7.0 }
+                    let hi: f64 = if sp.max_pct != 0.0 { sp.max_pct } else { 11.0 }
+                    out.added_cold_pct_max_mana_min = out.added_cold_pct_max_mana_min + lo
+                    out.added_cold_pct_max_mana_max = out.added_cold_pct_max_mana_max + hi
+                } else if sp.src_stat == "str" && sp.dst_stat == "flat_fire_attack_min_max" {
+                    let per_a: f64 = if sp.per_amount > 0.0 { sp.per_amount } else { 25.0 }
+                    let scale_25: f64 = 25.0 / per_a
+                    let lo: f64 = if sp.min_per != 0.0 { sp.min_per } else { 5.0 }
+                    let hi: f64 = if sp.max_per != 0.0 { sp.max_per } else { 10.0 }
+                    out.added_fire_per_25_str_min = out.added_fire_per_25_str_min + lo * scale_25
+                    out.added_fire_per_25_str_max = out.added_fire_per_25_str_max + hi * scale_25
+                } else if sp.src_stat == "max_mana" && sp.dst_stat == "flat_light_attack_min_max" {
+                    let hi: f64 = if sp.max_pct != 0.0 { sp.max_pct } else { 7.5 }
+                    out.added_light_pct_max_mana_min = out.added_light_pct_max_mana_min + sp.min_pct
+                    out.added_light_pct_max_mana_max = out.added_light_pct_max_mana_max + hi
+                } else if sp.src_stat == "block_chance" && sp.dst_stat == "flat_phys_attack_min_max" {
+                    let lo: f64 = if sp.min_per != 0.0 { sp.min_per } else { 1.5 }
+                    let hi: f64 = if sp.max_per != 0.0 { sp.max_per } else { 4.5 }
+                    out.added_phys_per_block_min = out.added_phys_per_block_min + lo
+                    out.added_phys_per_block_max = out.added_phys_per_block_max + hi
+                }
+            }
+            .ExtraDamageAs(e) => {
+                if e.scope == "block_chance" && (e.dst_mask & DMG_MASK_FIRE) != 0u8 && e.pct != 0.0 {
+                    out.fire_extra_per_block_pct = out.fire_extra_per_block_pct + e.pct
+                } else if scope_matches_mask(e.scope, skill_tags_mask) && e.dst_mask != 0u8 && e.pct != 0.0 {
+                    out.extra_as.push(ExtraAsRule {
+                        src_mask: if e.src_mask == 0u8 { DMG_MASK_ALL } else { e.src_mask },
+                        dst_mask: e.dst_mask,
+                        pct: e.pct,
+                    })
+                }
+            }
+            .FlatDamageAdded(f) => {
+                if scope_matches_mask(f.scope, skill_tags_mask) {
+                    for idx in 0u64..5u64 {
+                        if (f.dmg_mask & (1u8 << idx.to_u8())) != 0u8 {
+                            out.flat_added_min[idx] = out.flat_added_min[idx] + f.min_val
+                            out.flat_added_max[idx] = out.flat_added_max[idx] + f.max_val
+                        }
+                    }
+                }
+            }
+            .AilmentInteraction(a) => {
+                if a.kind == "more_dmg_per_ailment" && n_ailments > 0u64 {
+                    out.dmg_more_mult = out.dmg_more_mult * (1.0 + (a.value * n_ailments.to_f64()) / 100.0)
+                } else if a.kind == "more_dmg_vs_ailment" && !a.ailment.is_empty() {
+                    let bit: u8 = ailment_bit(a.ailment)
+                    if (enemy_ailment_mask & bit) != 0u8 {
+                        out.dmg_more_mult = out.dmg_more_mult * (1.0 + a.value / 100.0)
+                    }
+                } else if a.kind == "bleed_faster_pct" || (a.ailment == "bleed" && a.action == "deal_damage_faster") {
+                    out.bleed_faster_pct = out.bleed_faster_pct + a.value
+                } else if a.kind == "immobilise_threshold_pct" && a.value > 0.0 {
+                    out.immobilise_threshold_pct = if out.has_immobilise_threshold {
+                        min_f64(out.immobilise_threshold_pct, a.value)
+                    } else {
+                        a.value
+                    }
+                    out.has_immobilise_threshold = true
+                } else if a.kind == "freeze_duration_less_pct" && a.value > 0.0 {
+                    out.freeze_duration_less_pct = out.freeze_duration_less_pct + a.value
+                }
+            }
+            .CritOverride(c) => {
+                if scope_matches_mask(c.scope, skill_tags_mask) {
+                    match c.kind {
+                        "set_crit_chance" => {
+                            if c.has_value {
+                                out.has_set_crit_chance = true
+                                out.set_crit_chance = c.value
+                            }
+                        }
+                        "set_base_weapon_crit" | "set:base_crit_chance_weapons" => {
+                            if c.has_value {
+                                out.has_set_base_weapon_crit = true
+                                out.set_base_weapon_crit = c.value
+                            }
+                        }
+                        "set_crit_multi" => {
+                            if c.has_value {
+                                out.has_set_crit_multi = true
+                                out.set_crit_multi = c.value
+                            }
+                        }
+                        "crit_chance_more_pct" => {
+                            if c.has_value { out.crit_chance_more_pct = out.crit_chance_more_pct + c.value }
+                        }
+                        "crit_multi_delta" => {
+                            if c.has_value { out.crit_multi_delta = out.crit_multi_delta + c.value }
+                        }
+                        "cannot_crit" => { out.cannot_crit = true }
+                        "always_crit" => { out.always_crit = true }
+                        "lucky_crit" => { out.has_lucky_crit = true }
+                        "unlucky_crit" => { out.has_unlucky_crit = true }
+                        "bifurcate_crits" => { out.bifurcate_crits = true }
+                        "crit_override" => {
+                            if c.action == "set_weapon_crit_chance" && c.has_value {
+                                out.has_set_base_weapon_crit = true
+                                out.set_base_weapon_crit = c.value
+                            } else if c.action == "phys_damage_lucky" && c.flag_a {
+                                out.lucky_mask = out.lucky_mask | DMG_MASK_PHYS
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            .ResOverrideOrCap(r) => {
+                if r.ignore_enemy_res {
+                    if r.crit_only {
+                        out.crit_ignore_enemy_res_mask = out.crit_ignore_enemy_res_mask | r.elem_mask
+                    } else {
+                        out.ignore_enemy_res_mask = out.ignore_enemy_res_mask | r.elem_mask
+                    }
+                }
+                if r.enemy_res_lowest { out.enemy_res_lowest = true }
+                if r.has_pen_floor {
+                    out.pen_floor = if out.has_pen_floor { min_f64(out.pen_floor, r.pen_floor) } else { r.pen_floor }
+                    out.has_pen_floor = true
+                }
+            }
+            .WeaponLocalOverride(w) => {
+                if w.kind == "cold_pen_vs_frozen" || w.action == "pen_res_vs_frozen" {
+                    out.cold_pen_vs_frozen = out.cold_pen_vs_frozen + w.value
+                } else if w.kind == "cannot_load_ammunition" {
+                    out.cannot_load_ammunition = true
+                }
+            }
+            .SkillCostAndSpirit(k) => {
+                if k.kind == "extra_max_life_cost_pct" || k.action == "extra_max_life_cost_pct" {
+                    out.extra_max_life_cost_pct = out.extra_max_life_cost_pct + abs_f64(k.value)
+                } else if k.kind == "extra_life_cost_pct_mana" || k.action == "extra_life_cost_pct_mana" {
+                    out.extra_life_cost_pct_mana = out.extra_life_cost_pct_mana + abs_f64(k.value)
+                } else if k.kind == "life_cost_on_skill_use" || k.action == "life_cost_on_skill_use" {
+                    out.life_cost_on_skill_use = out.life_cost_on_skill_use + abs_f64(k.value)
+                }
+            }
+            .PresenceOrEnemyDebuff(p) => {
+                match p.kind {
+                    "enemy_dmg_taken_inc_pct" => { out.enemy_dmg_taken_inc_pct = out.enemy_dmg_taken_inc_pct + p.value }
+                    "enemy_res_delta" => {
+                        let em: u8 = if p.elem_mask == 0u8 { DMG_MASK_ELE } else { p.elem_mask }
+                        for idx in 1u64..5u64 {
+                            if (em & (1u8 << idx.to_u8())) != 0u8 {
+                                out.enemy_res_delta[idx] = out.enemy_res_delta[idx] + p.value
+                            }
+                        }
+                    }
+                    "enemy_pdr_delta" => { out.enemy_pdr_delta = out.enemy_pdr_delta + p.value }
+                    "molten_gold" => {
+                        let mg_u: f64 = if context == COMBAT_CTX_BOSS { clamp01(p.uptime_boss) } else { clamp01(p.uptime_clear) }
+                        if mg_u > 0.0 {
+                            out.molten_gold = true
+                            out.molten_gold_uptime = max_f64(out.molten_gold_uptime, mg_u)
+                        }
+                    }
+                    "parried_mode_spell" => { out.parried_mode_spell = true }
+                    "parried_mag_inc_pct" => { out.parried_mag_inc_pct = out.parried_mag_inc_pct + p.value }
+                    "parried_dur_inc_pct" => { out.parried_dur_inc_pct = out.parried_dur_inc_pct + p.value }
+                    "parry_crit_weakness_stacks" => { out.parry_crit_weakness_stacks = out.parry_crit_weakness_stacks + p.value }
+                    "executioner_buff" => {
+                        let v: f64 = if p.value > 0.0 { p.value } else { 100.0 }
+                        out.executioner_low_life_inc_pct = max_f64(out.executioner_low_life_inc_pct, v)
+                    }
+                    _ => {}
+                }
+            }
+            .DamageLuckRoll(l) => {
+                let low_sc = sebbuild.poe_types.norm_key(l.scope)
+                let mask: u8 = expand_luck_mask(low_sc)
+                if mask != 0u8 {
+                    if l.lucky {
+                        out.lucky_mask = out.lucky_mask | mask
+                    } else {
+                        out.unlucky_mask = out.unlucky_mask | mask
+                    }
+                } else if low_sc == "crit" {
+                    if l.lucky { out.has_lucky_crit = true } else { out.has_unlucky_crit = true }
+                } else if low_sc == "player_crit_spell_damage:all" && l.lucky {
+                    let ch: f64 = if l.chance_pct > 0.0 { l.chance_pct } else { 22.5 }
+                    out.lucky_crit_spell_chance = min_f64(1.0, out.lucky_crit_spell_chance + ch / 100.0)
+                } else if low_sc == "bimodal_min_or_max" {
+                    out.bimodal_min_or_max = true
+                }
+            }
+            .ConditionalStateOverride(c) => {
+                let up: f64 = resolve_conditional_uptime(c, context)
+                if up > 0.0 {
+                    if !c.azmeri_spirit.is_empty() {
+                        out.azmeri_spirit = c.azmeri_spirit.clone()
+                        out.azmeri_spirit_uptime = max_f64(out.azmeri_spirit_uptime, up)
+                        let sb = resolve_azmeri_spirit_buff(c.azmeri_spirit)
+                        for e in sb {
+                            match e.key {
+                                "extra_phys_pct" => {
+                                    out.extra_as.push(ExtraAsRule { src_mask: DMG_MASK_ALL, dst_mask: DMG_MASK_PHYS, pct: e.value * up })
+                                }
+                                "extra_cold_pct" => {
+                                    out.extra_as.push(ExtraAsRule { src_mask: DMG_MASK_ALL, dst_mask: DMG_MASK_COLD, pct: e.value * up })
+                                }
+                                "extra_light_pct" => {
+                                    out.extra_as.push(ExtraAsRule { src_mask: DMG_MASK_ALL, dst_mask: DMG_MASK_LIGHT, pct: e.value * up })
+                                }
+                                "extra_chaos_pct" => {
+                                    out.extra_as.push(ExtraAsRule { src_mask: DMG_MASK_ALL, dst_mask: DMG_MASK_CHAOS, pct: e.value * up })
+                                }
+                                _ => {
+                                    add_cond_effect(mut out.cond_effects, e.key, e.value * up)
+                                }
+                            }
+                        }
+                    }
+                    for ef in c.effects {
+                        add_cond_effect(mut out.cond_effects, ef.key, ef.value * up)
+                    }
+                }
+            }
+            .SelfDamageOrDownside(d) => {
+                let val: f64 = abs_f64(d.value)
+                match d.kind {
+                    "dmg_less_pct" => {
+                        out.dmg_less_pct = out.dmg_less_pct + val
+                        out.dmg_more_mult = out.dmg_more_mult * max_f64(0.0, 1.0 - val / 100.0)
+                    }
+                    "attack_speed_less_pct" => {
+                        out.attack_speed_less_pct = out.attack_speed_less_pct + val
+                        out.speed_more_mult = out.speed_more_mult * max_f64(0.0, 1.0 - val / 100.0)
+                    }
+                    "cast_speed_less_pct" => { out.cast_speed_less_pct = out.cast_speed_less_pct + val }
+                    "crit_multi_less_pct" => { out.crit_multi_less_pct = out.crit_multi_less_pct + val }
+                    "spell_total_cast_time_add_s" => { out.spell_total_cast_time_add_s = out.spell_total_cast_time_add_s + val }
+                    "extra_max_life_cost_pct" => { out.extra_max_life_cost_pct = out.extra_max_life_cost_pct + val }
+                    "extra_life_cost_pct_mana" => { out.extra_life_cost_pct_mana = out.extra_life_cost_pct_mana + val }
+                    "life_cost_on_skill_use" => { out.life_cost_on_skill_use = out.life_cost_on_skill_use + val }
+                    "no_ele_dmg" => { out.no_ele_dmg = true }
+                    "less_rage_effect_pct" => { out.less_rage_effect_pct = out.less_rage_effect_pct + val }
+                    "cannot_use_proj_attacks" => { out.cannot_use_proj_attacks = true }
+                    "no_warcries" => { out.no_warcries = true }
+                    "cannot_inflict_ele_ailments" => { out.cannot_inflict_ele_ailments = true }
+                    "cannot_immobilise" => { out.cannot_immobilise = true }
+                    "reduced_cold_damage" => { out.reduced_cold_damage_pct = out.reduced_cold_damage_pct + val }
+                    "crit_spell_dmg_bonus_red_per_recent_crit" => {
+                        out.crit_spell_dmg_bonus_red_per_recent_crit = out.crit_spell_dmg_bonus_red_per_recent_crit + val
+                    }
+                    "self_phys_pct_mana_cost" => { out.self_phys_pct_mana_cost = out.self_phys_pct_mana_cost + val }
+                    "self_damage_or_cost" => {
+                        if d.action == "fire_dmg_on_ignite" {
+                            let mv: f64 = if d.extra_num != 0.0 { abs_f64(d.extra_num) } else { val }
+                            out.fire_dmg_on_ignite = out.fire_dmg_on_ignite + mv
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // Cancel lucky and unlucky crit rolls.
+    if out.has_lucky_crit && out.has_unlucky_crit {
+        out.lucky_crit = -1i8
+    } else if out.has_lucky_crit {
+        out.lucky_crit = 1i8
+    } else if out.has_unlucky_crit {
+        out.lucky_crit = 0i8
+    }
+
+    // Cancel lucky and unlucky damage rolls cleanly via bitmask intersection.
+    let overlap: u8 = out.lucky_mask & out.unlucky_mask
+    if overlap != 0u8 {
+        let inv: u8 = overlap ^ 0xFFu8
+        out.lucky_mask = out.lucky_mask & inv
+        out.unlucky_mask = out.unlucky_mask & inv
+    }
+    if (out.lucky_mask & DMG_MASK_ALL) == DMG_MASK_ALL && out.unlucky_mask == 0u8 {
+        out.lucky_damage = 1i8
+        out.unlucky_damage = false
+    } else if (out.unlucky_mask & DMG_MASK_ALL) == DMG_MASK_ALL && out.lucky_mask == 0u8 {
+        out.lucky_damage = 0i8
+        out.unlucky_damage = true
+    } else {
+        out.lucky_damage = -1i8
+        out.unlucky_damage = false
+    }
+}
+
+// ---------------------------------------------------------------------------
+// DefenseModAccum (FIX W16: explicit dmg_taken_inc/ele/phys/chaos/red folded!)
+// ---------------------------------------------------------------------------
+pub struct DefenseModAccum {
+    pub taken_as: Vec<TakenAsRule>,
+    pub res_override_mask: u8,
+    pub res_overrides: [f64; 5],
+    pub max_res_deltas: [f64; 5],
+    pub max_res_set_mask: u8,
+    pub max_res_sets: [f64; 5],
+    pub ignore_enemy_res_mask: u8,
+    pub crit_ignore_enemy_res_mask: u8,
+    pub enemy_res_eq_mask: u8,
+    // FIX W16 explicit damage taken modifiers:
+    pub dmg_taken_inc_pct: f64,
+    pub ele_dmg_taken_inc_pct: f64,
+    pub phys_dmg_taken_inc_pct: f64,
+    pub chaos_dmg_taken_inc_pct: f64,
+    pub dmg_taken_red_pct: f64,
+    pub ehp_taken_mult: f64,
+    pub max_life_less_pct: f64,
+    pub max_es_less_pct: f64,
+    pub max_mana_less_pct: f64,
+    pub life_drain_per_s_pct: f64,
+    pub life_recovery_rate_red_pct: f64,
+    pub res_penalty_all: f64,
+    pub no_life_regen: bool,
+    pub no_mana_regen: bool,
+    pub cannot_evade: bool,
+    pub cannot_block: bool,
+    pub lucky_block: bool,
+    pub has_block_dmg_taken: bool,
+    pub block_dmg_taken_pct: f64,
+    pub onslaught_charm: bool,
+    pub max_life_mult: f64,
+    pub max_es_mult: f64,
+    pub max_mana_mult: f64,
+    pub self_bleed_on_hit_chance: f64,
+    pub no_int_mana_bonus: bool,
+    pub has_es_recharge_delay: bool,
+    pub es_recharge_delay_set: f64,
+    pub lose_life_pct_on_kill: f64,
+    pub lose_mana_pct_on_kill: f64,
+    pub non_regen_mana_lock: bool,
+    pub no_life_flask_use: bool,
+    pub has_max_phys_dr_cap: bool,
+    pub max_phys_dr_cap: f64,
+    pub has_max_evade_chance_cap: bool,
+    pub max_evade_chance_cap: f64,
+    pub mana_loss_pct_on_block: f64,
+    pub self_cursed_despair_chaos_pen: f64,
+    pub dot_bypass_es: bool,
+    pub enemies_extra_fire_pct: f64,
+    pub res_penalty_per_power_charge: f64,
+    pub dark_whisper_drain: bool,
+    pub cannot_use_other_ring: bool,
+    pub disable_body_armour: bool,
+    pub cannot_dual_wield: bool,
+    pub self_life_pct_no_runic_ward: f64,
+    pub less_life_recovered_pct: f64,
+    pub runic_ward_max: f64,
+    pub runic_ward_to_guard_pct: f64,
+    pub runic_influx: bool,
+    pub fragile_regrowth: bool,
+    pub daressos_dance: bool,
+    pub aegis_es_on_block_pct: f64,
+    pub magic_barrier_deflect_prevent_pct: f64,
+    pub reins_petrified_blood: bool,
+    pub ar_to_deflect_pct: f64,
+    pub armour_mult: f64,
+    pub doryani_armour_to_light: bool,
+    pub qotf_ms_override: bool,
+    pub qotf_base_ms_pct: f64,
+    pub qotf_ev_per_1pct: f64,
+    pub qotf_cap_pct: f64,
+    pub immaculate_divinity: bool,
+    pub cannot_have_es: bool,
+    pub flask_charges_used_inc_pct: f64,
+    pub hit_bypass_es_below_half_pct: f64,
+    pub self_chaos_per_endurance: f64,
+    pub entropic_wasting_chaos_dot: f64,
+    pub fire_dmg_on_ignite: f64,
+    pub chaos_dmg_pct_current_mana_on_flask_end: f64,
+    pub overencumbrance_on_dodge_roll: bool,
+    pub charms_cannot_be_used: bool,
+    pub curses_reflected_to_self: bool,
+    pub lose_life_flat_on_kill: f64,
+    pub enemy_hit_unlucky_mask: u8,
+    pub enemy_hit_unlucky_low_life: bool,
+    pub cond_effects: Vec<CondEffect>,
+}
+
+pub fn DefenseModAccum.new() -> DefenseModAccum {
+    DefenseModAccum {
+        taken_as: [],
+        res_override_mask: 0u8,
+        res_overrides: [0.0; 5],
+        max_res_deltas: [0.0; 5],
+        max_res_set_mask: 0u8,
+        max_res_sets: [0.0; 5],
+        ignore_enemy_res_mask: 0u8,
+        crit_ignore_enemy_res_mask: 0u8,
+        enemy_res_eq_mask: 0u8,
+        dmg_taken_inc_pct: 0.0,
+        ele_dmg_taken_inc_pct: 0.0,
+        phys_dmg_taken_inc_pct: 0.0,
+        chaos_dmg_taken_inc_pct: 0.0,
+        dmg_taken_red_pct: 0.0,
+        ehp_taken_mult: 1.0,
+        max_life_less_pct: 0.0,
+        max_es_less_pct: 0.0,
+        max_mana_less_pct: 0.0,
+        life_drain_per_s_pct: 0.0,
+        life_recovery_rate_red_pct: 0.0,
+        res_penalty_all: 0.0,
+        no_life_regen: false,
+        no_mana_regen: false,
+        cannot_evade: false,
+        cannot_block: false,
+        lucky_block: false,
+        has_block_dmg_taken: false,
+        block_dmg_taken_pct: 0.0,
+        onslaught_charm: false,
+        max_life_mult: 1.0,
+        max_es_mult: 1.0,
+        max_mana_mult: 1.0,
+        self_bleed_on_hit_chance: 0.0,
+        no_int_mana_bonus: false,
+        has_es_recharge_delay: false,
+        es_recharge_delay_set: 0.0,
+        lose_life_pct_on_kill: 0.0,
+        lose_mana_pct_on_kill: 0.0,
+        non_regen_mana_lock: false,
+        no_life_flask_use: false,
+        has_max_phys_dr_cap: false,
+        max_phys_dr_cap: 0.0,
+        has_max_evade_chance_cap: false,
+        max_evade_chance_cap: 0.0,
+        mana_loss_pct_on_block: 0.0,
+        self_cursed_despair_chaos_pen: 0.0,
+        dot_bypass_es: false,
+        enemies_extra_fire_pct: 0.0,
+        res_penalty_per_power_charge: 0.0,
+        dark_whisper_drain: false,
+        cannot_use_other_ring: false,
+        disable_body_armour: false,
+        cannot_dual_wield: false,
+        self_life_pct_no_runic_ward: 0.0,
+        less_life_recovered_pct: 0.0,
+        runic_ward_max: 0.0,
+        runic_ward_to_guard_pct: 0.0,
+        runic_influx: false,
+        fragile_regrowth: false,
+        daressos_dance: false,
+        aegis_es_on_block_pct: 0.0,
+        magic_barrier_deflect_prevent_pct: 0.0,
+        reins_petrified_blood: false,
+        ar_to_deflect_pct: 0.0,
+        armour_mult: 1.0,
+        doryani_armour_to_light: false,
+        qotf_ms_override: false,
+        qotf_base_ms_pct: 25.0,
+        qotf_ev_per_1pct: 600.0,
+        qotf_cap_pct: 75.0,
+        immaculate_divinity: false,
+        cannot_have_es: false,
+        flask_charges_used_inc_pct: 0.0,
+        hit_bypass_es_below_half_pct: 0.0,
+        self_chaos_per_endurance: 0.0,
+        entropic_wasting_chaos_dot: 0.0,
+        fire_dmg_on_ignite: 0.0,
+        chaos_dmg_pct_current_mana_on_flask_end: 0.0,
+        overencumbrance_on_dodge_roll: false,
+        charms_cannot_be_used: false,
+        curses_reflected_to_self: false,
+        lose_life_flat_on_kill: 0.0,
+        enemy_hit_unlucky_mask: 0u8,
+        enemy_hit_unlucky_low_life: false,
+        cond_effects: [],
+    }
+}
+
+pub fn DefenseModAccum.clear(mut d: DefenseModAccum) {
+    d.taken_as.clear()
+    d.res_override_mask = 0u8
+    d.max_res_set_mask = 0u8
+    for i in 0u64..5u64 {
+        d.res_overrides[i] = 0.0
+        d.max_res_deltas[i] = 0.0
+        d.max_res_sets[i] = 0.0
+    }
+    d.ignore_enemy_res_mask = 0u8
+    d.crit_ignore_enemy_res_mask = 0u8
+    d.enemy_res_eq_mask = 0u8
+    d.dmg_taken_inc_pct = 0.0
+    d.ele_dmg_taken_inc_pct = 0.0
+    d.phys_dmg_taken_inc_pct = 0.0
+    d.chaos_dmg_taken_inc_pct = 0.0
+    d.dmg_taken_red_pct = 0.0
+    d.ehp_taken_mult = 1.0
+    d.max_life_less_pct = 0.0
+    d.max_es_less_pct = 0.0
+    d.max_mana_less_pct = 0.0
+    d.life_drain_per_s_pct = 0.0
+    d.life_recovery_rate_red_pct = 0.0
+    d.res_penalty_all = 0.0
+    d.no_life_regen = false
+    d.no_mana_regen = false
+    d.cannot_evade = false
+    d.cannot_block = false
+    d.lucky_block = false
+    d.has_block_dmg_taken = false
+    d.block_dmg_taken_pct = 0.0
+    d.onslaught_charm = false
+    d.max_life_mult = 1.0
+    d.max_es_mult = 1.0
+    d.max_mana_mult = 1.0
+    d.self_bleed_on_hit_chance = 0.0
+    d.no_int_mana_bonus = false
+    d.has_es_recharge_delay = false
+    d.es_recharge_delay_set = 0.0
+    d.lose_life_pct_on_kill = 0.0
+    d.lose_mana_pct_on_kill = 0.0
+    d.non_regen_mana_lock = false
+    d.no_life_flask_use = false
+    d.has_max_phys_dr_cap = false
+    d.max_phys_dr_cap = 0.0
+    d.has_max_evade_chance_cap = false
+    d.max_evade_chance_cap = 0.0
+    d.mana_loss_pct_on_block = 0.0
+    d.self_cursed_despair_chaos_pen = 0.0
+    d.dot_bypass_es = false
+    d.enemies_extra_fire_pct = 0.0
+    d.res_penalty_per_power_charge = 0.0
+    d.dark_whisper_drain = false
+    d.cannot_use_other_ring = false
+    d.disable_body_armour = false
+    d.cannot_dual_wield = false
+    d.self_life_pct_no_runic_ward = 0.0
+    d.less_life_recovered_pct = 0.0
+    d.runic_ward_max = 0.0
+    d.runic_ward_to_guard_pct = 0.0
+    d.runic_influx = false
+    d.fragile_regrowth = false
+    d.daressos_dance = false
+    d.aegis_es_on_block_pct = 0.0
+    d.magic_barrier_deflect_prevent_pct = 0.0
+    d.reins_petrified_blood = false
+    d.ar_to_deflect_pct = 0.0
+    d.armour_mult = 1.0
+    d.doryani_armour_to_light = false
+    d.qotf_ms_override = false
+    d.qotf_base_ms_pct = 25.0
+    d.qotf_ev_per_1pct = 600.0
+    d.qotf_cap_pct = 75.0
+    d.immaculate_divinity = false
+    d.cannot_have_es = false
+    d.flask_charges_used_inc_pct = 0.0
+    d.hit_bypass_es_below_half_pct = 0.0
+    d.self_chaos_per_endurance = 0.0
+    d.entropic_wasting_chaos_dot = 0.0
+    d.fire_dmg_on_ignite = 0.0
+    d.chaos_dmg_pct_current_mana_on_flask_end = 0.0
+    d.overencumbrance_on_dodge_roll = false
+    d.charms_cannot_be_used = false
+    d.curses_reflected_to_self = false
+    d.lose_life_flat_on_kill = 0.0
+    d.enemy_hit_unlucky_mask = 0u8
+    d.enemy_hit_unlucky_low_life = false
+    d.cond_effects.clear()
+}
+
+// FIX W16: clean damage-taken multiplier folding inc, type-specific inc, and reduced %.
+pub fn DefenseModAccum.overall_taken_mult(d: DefenseModAccum) -> f64 {
+    max_f64(0.0, 1.0 + (d.dmg_taken_inc_pct - d.dmg_taken_red_pct) / 100.0)
+}
+
+pub fn DefenseModAccum.taken_mult_for(d: DefenseModAccum, dmg_type: sebbuild.poe_types.DmgType) -> f64 {
+    let type_inc: f64 = match dmg_type {
+        .Phys => d.phys_dmg_taken_inc_pct,
+        .Fire | .Cold | .Light => d.ele_dmg_taken_inc_pct,
+        .Chaos => d.chaos_dmg_taken_inc_pct,
+    }
+    max_f64(0.0, 1.0 + (d.dmg_taken_inc_pct + type_inc - d.dmg_taken_red_pct) / 100.0)
+}
+
+pub fn compute_defense_primitive_mods(
+    prims: [EquippedPrimitive],
+    context: u8,
+    mut out: DefenseModAccum,
+) {
+    out.clear()
+    if prims.is_empty() { return }
+
+    for ep in prims {
+        match ep.prim {
+            .DamageTakenAs(t) => {
+                if t.src_mask != 0u8 && t.dst_mask != 0u8 && t.pct != 0.0 {
+                    out.taken_as.push(TakenAsRule {
+                        src_mask: t.src_mask,
+                        dst_mask: t.dst_mask,
+                        pct: t.pct,
+                        hit_only: t.hit_only,
+                    })
+                }
+            }
+            .ResOverrideOrCap(r) => {
+                if r.has_set_value {
+                    out.res_override_mask = out.res_override_mask | r.elem_mask
+                    for idx in 1u64..5u64 {
+                        if (r.elem_mask & (1u8 << idx.to_u8())) != 0u8 {
+                            out.res_overrides[idx] = r.set_value
+                        }
+                    }
+                }
+                if r.has_max_res_delta {
+                    for idx in 1u64..5u64 {
+                        if (r.elem_mask & (1u8 << idx.to_u8())) != 0u8 {
+                            out.max_res_deltas[idx] = out.max_res_deltas[idx] + r.max_res_delta
+                        }
+                    }
+                }
+                if r.has_max_res_set {
+                    out.max_res_set_mask = out.max_res_set_mask | r.elem_mask
+                    for idx in 1u64..5u64 {
+                        if (r.elem_mask & (1u8 << idx.to_u8())) != 0u8 {
+                            out.max_res_sets[idx] = r.max_res_set
+                        }
+                    }
+                }
+                if r.ignore_enemy_res {
+                    if r.crit_only {
+                        out.crit_ignore_enemy_res_mask = out.crit_ignore_enemy_res_mask | r.elem_mask
+                    } else {
+                        out.ignore_enemy_res_mask = out.ignore_enemy_res_mask | r.elem_mask
+                    }
+                }
+                if r.enemy_res_equals_yours {
+                    out.enemy_res_eq_mask = out.enemy_res_eq_mask | r.elem_mask
+                }
+            }
+            .DefenceMechanicOverride(k) => {
+                match k.kind {
+                    "cannot_block" => { out.cannot_block = true }
+                    "cannot_evade" => { out.cannot_evade = true }
+                    "no_life_regen" => { out.no_life_regen = true }
+                    "no_mana_regen" => { out.no_mana_regen = true }
+                    "lucky_block" | "block_lucky" => { out.lucky_block = true }
+                    "block_dmg_taken_pct" | "damage_from_blocked_hits_pct" => {
+                        out.has_block_dmg_taken = true
+                        out.block_dmg_taken_pct = k.value
+                    }
+                    "runic_ward_max" => { out.runic_ward_max = out.runic_ward_max + k.value }
+                    "runic_ward_to_guard_pct" => { out.runic_ward_to_guard_pct = max_f64(out.runic_ward_to_guard_pct, k.value) }
+                    "runic_influx" => { out.runic_influx = true }
+                    "fragile_regrowth" => { out.fragile_regrowth = true }
+                    "daressos_dance" => { out.daressos_dance = true }
+                    "aegis_es_on_block_pct" => { out.aegis_es_on_block_pct = out.aegis_es_on_block_pct + k.value }
+                    "magic_barrier_on_parry" => { out.magic_barrier_deflect_prevent_pct = out.magic_barrier_deflect_prevent_pct + k.value }
+                    "petrified_blood_cb_threshold" => { out.reins_petrified_blood = true }
+                    "ar_to_deflect_pct" => { out.ar_to_deflect_pct = out.ar_to_deflect_pct + k.value }
+                    "defend_with_armour_mult" => {
+                        if k.value > 0.0 { out.armour_mult = out.armour_mult * k.value }
+                    }
+                    "dmg_taken_red_pct" => { out.dmg_taken_red_pct = out.dmg_taken_red_pct + k.value }
+                    "armour_applies_to_lightning_ignore_res" => { out.doryani_armour_to_light = true }
+                    "es_recharge_delay_set" => {
+                        if k.value > 0.0 {
+                            out.es_recharge_delay_set = if out.has_es_recharge_delay {
+                                max_f64(out.es_recharge_delay_set, k.value)
+                            } else {
+                                k.value
+                            }
+                            out.has_es_recharge_delay = true
+                        }
+                    }
+                    "ms_override_evasion_cap" | "qotf_ms_override" => {
+                        out.qotf_ms_override = true
+                        if k.qotf_base_ms_pct > 0.0 { out.qotf_base_ms_pct = k.qotf_base_ms_pct }
+                        if k.qotf_ev_per_1pct > 0.0 { out.qotf_ev_per_1pct = k.qotf_ev_per_1pct }
+                        if k.qotf_cap_pct > 0.0 { out.qotf_cap_pct = k.qotf_cap_pct }
+                    }
+                    "cannot_have_es" => { out.cannot_have_es = true }
+                    "divinity_from_es" => { out.immaculate_divinity = true }
+                    "dot_bypass_es" => { out.dot_bypass_es = true }
+                    "max_cap:max_evade_chance" | "max_evade_chance_cap" => {
+                        if k.value > 0.0 {
+                            out.max_evade_chance_cap = if out.has_max_evade_chance_cap {
+                                min_f64(out.max_evade_chance_cap, k.value)
+                            } else {
+                                k.value
+                            }
+                            out.has_max_evade_chance_cap = true
+                        }
+                    }
+                    "max_cap:max_phys_dr" | "max_phys_dr_cap" => {
+                        if k.value > 0.0 {
+                            out.max_phys_dr_cap = if out.has_max_phys_dr_cap {
+                                min_f64(out.max_phys_dr_cap, k.value)
+                            } else {
+                                k.value
+                            }
+                            out.has_max_phys_dr_cap = true
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            .FlaskOrCharmMechanic(k) => {
+                if k.kind == "onslaught_charm" && k.value > 0.0 {
+                    out.onslaught_charm = true
+                }
+            }
+            .ConditionalStateOverride(c) => {
+                let up: f64 = resolve_conditional_uptime(c, context)
+                if up > 0.0 {
+                    if !c.azmeri_spirit.is_empty() {
+                        let sb = resolve_azmeri_spirit_buff(c.azmeri_spirit)
+                        for e in sb {
+                            if e.key == "dmg_taken_red_pct" && e.value > 0.0 {
+                                out.dmg_taken_red_pct = out.dmg_taken_red_pct + e.value * up
+                            }
+                            add_cond_effect(mut out.cond_effects, e.key, e.value * up)
+                        }
+                    }
+                    for ef in c.effects {
+                        add_cond_effect(mut out.cond_effects, ef.key, ef.value * up)
+                    }
+                }
+            }
+            .SocketOrEquipmentOverride(k) => {
+                match k.kind {
+                    "cannot_use_other_ring" => { out.cannot_use_other_ring = true }
+                    "disable_body_armour" => { out.disable_body_armour = true }
+                    "cannot_dual_wield" => { out.cannot_dual_wield = true }
+                    _ => {}
+                }
+            }
+            .DamageLuckRoll(l) => {
+                if !l.during_charm_effect && !l.conditional && !l.lucky {
+                    let low_sc = sebbuild.poe_types.norm_key(l.scope)
+                    if low_sc == "damage_taken" {
+                        out.enemy_hit_unlucky_low_life = true
+                    } else if low_sc == "enemy_hit_damage:lightning" {
+                        out.enemy_hit_unlucky_mask = out.enemy_hit_unlucky_mask | DMG_MASK_LIGHT
+                    } else if low_sc == "enemy_phys_hit" {
+                        out.enemy_hit_unlucky_mask = out.enemy_hit_unlucky_mask | DMG_MASK_PHYS
+                    }
+                }
+            }
+            .SelfDamageOrDownside(d) => {
+                let val: f64 = abs_f64(d.value)
+                match d.kind {
+                    "dmg_taken_inc_pct" => { out.dmg_taken_inc_pct = out.dmg_taken_inc_pct + val }
+                    "ele_dmg_taken_inc_pct" => { out.ele_dmg_taken_inc_pct = out.ele_dmg_taken_inc_pct + val }
+                    "phys_dmg_taken_inc_pct" => { out.phys_dmg_taken_inc_pct = out.phys_dmg_taken_inc_pct + val }
+                    "chaos_dmg_taken_inc_pct" => { out.chaos_dmg_taken_inc_pct = out.chaos_dmg_taken_inc_pct + val }
+                    "max_life_less_pct" | "max_life_reduced_pct" => {
+                        out.max_life_less_pct = out.max_life_less_pct + val
+                        out.max_life_mult = out.max_life_mult * max_f64(0.0, 1.0 - val / 100.0)
+                    }
+                    "max_es_less_pct" => {
+                        out.max_es_less_pct = out.max_es_less_pct + val
+                        out.max_es_mult = out.max_es_mult * max_f64(0.0, 1.0 - val / 100.0)
+                    }
+                    "max_mana_less_pct" => {
+                        out.max_mana_less_pct = out.max_mana_less_pct + val
+                        out.max_mana_mult = out.max_mana_mult * max_f64(0.0, 1.0 - val / 100.0)
+                    }
+                    "life_drain_per_s_pct" => { out.life_drain_per_s_pct = out.life_drain_per_s_pct + val }
+                    "life_recovery_rate_red_pct" => { out.life_recovery_rate_red_pct = out.life_recovery_rate_red_pct + val }
+                    "res_penalty_all" => { out.res_penalty_all = out.res_penalty_all + val }
+                    "no_life_regen" => { out.no_life_regen = true }
+                    "no_mana_regen" => { out.no_mana_regen = true }
+                    "cannot_evade" => { out.cannot_evade = true }
+                    "cannot_block" => { out.cannot_block = true }
+                    "self_bleed_on_hit" => { out.self_bleed_on_hit_chance = out.self_bleed_on_hit_chance + val }
+                    "no_int_mana_bonus" => { out.no_int_mana_bonus = true }
+                    "es_recharge_delay_set" => {
+                        if val > 0.0 {
+                            out.es_recharge_delay_set = if out.has_es_recharge_delay {
+                                max_f64(out.es_recharge_delay_set, val)
+                            } else {
+                                val
+                            }
+                            out.has_es_recharge_delay = true
+                        }
+                    }
+                    "lose_life_pct_on_kill" => { out.lose_life_pct_on_kill = out.lose_life_pct_on_kill + val }
+                    "lose_mana_pct_on_kill" => { out.lose_mana_pct_on_kill = out.lose_mana_pct_on_kill + val }
+                    "lose_life_flat_on_kill" => { out.lose_life_flat_on_kill = out.lose_life_flat_on_kill + val }
+                    "non_regen_mana_lock" => { out.non_regen_mana_lock = true }
+                    "no_life_flask_use" => { out.no_life_flask_use = true }
+                    "no_mana_recovery" => {
+                        out.no_mana_regen = true
+                        out.non_regen_mana_lock = true
+                    }
+                    "max_phys_dr_cap" => {
+                        if val > 0.0 {
+                            out.max_phys_dr_cap = if out.has_max_phys_dr_cap {
+                                min_f64(out.max_phys_dr_cap, val)
+                            } else {
+                                val
+                            }
+                            out.has_max_phys_dr_cap = true
+                        }
+                    }
+                    "mana_loss_pct_on_block" => { out.mana_loss_pct_on_block = out.mana_loss_pct_on_block + val }
+                    "self_cursed_despair" => {
+                        let pen: f64 = if val > 0.0 { val } else { 41.0 }
+                        out.self_cursed_despair_chaos_pen = out.self_cursed_despair_chaos_pen + pen
+                    }
+                    "self_dot_bypass_es" => { out.dot_bypass_es = true }
+                    "enemies_extra_fire_pct" => { out.enemies_extra_fire_pct = out.enemies_extra_fire_pct + val }
+                    "res_penalty_per_power_charge" => { out.res_penalty_per_power_charge = out.res_penalty_per_power_charge + val }
+                    "dark_whisper_drain" => { out.dark_whisper_drain = true }
+                    "cannot_use_other_ring" => { out.cannot_use_other_ring = true }
+                    "disable_body_armour" => { out.disable_body_armour = true }
+                    "cannot_dual_wield" => { out.cannot_dual_wield = true }
+                    "self_life_pct_no_runic_ward" => { out.self_life_pct_no_runic_ward = out.self_life_pct_no_runic_ward + val }
+                    "less_life_recovered_pct" => { out.less_life_recovered_pct = max_f64(out.less_life_recovered_pct, val) }
+                    "block_dmg_taken_pct" => {
+                        out.has_block_dmg_taken = true
+                        out.block_dmg_taken_pct = val
+                    }
+                    "flask_charges_used_inc_pct" => { out.flask_charges_used_inc_pct = out.flask_charges_used_inc_pct + val }
+                    "hit_bypass_es_below_half_pct" => { out.hit_bypass_es_below_half_pct = out.hit_bypass_es_below_half_pct + val }
+                    "self_chaos_per_endurance" => { out.self_chaos_per_endurance = out.self_chaos_per_endurance + val }
+                    "entropic_wasting_chaos_dot" => { out.entropic_wasting_chaos_dot = out.entropic_wasting_chaos_dot + val }
+                    "overencumbrance_on_dodge_roll" => { out.overencumbrance_on_dodge_roll = true }
+                    "charms_cannot_be_used" => { out.charms_cannot_be_used = true }
+                    "curses_reflected_to_self" => { out.curses_reflected_to_self = true }
+                    "self_damage_or_cost" => {
+                        let mv: f64 = if d.extra_num != 0.0 { abs_f64(d.extra_num) } else { val }
+                        if d.action == "mana_loss_pct_on_block" {
+                            out.mana_loss_pct_on_block = out.mana_loss_pct_on_block + mv
+                        } else if d.action == "fire_dmg_on_ignite" {
+                            out.fire_dmg_on_ignite = out.fire_dmg_on_ignite + mv
+                        } else if d.action == "chaos_dmg_pct_current_mana_on_flask_end" {
+                            out.chaos_dmg_pct_current_mana_on_flask_end = out.chaos_dmg_pct_current_mana_on_flask_end + mv
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // FIX W16: fold dmg_taken_inc_pct and dmg_taken_red_pct cleanly into ehp_taken_mult.
+    out.ehp_taken_mult = out.overall_taken_mult()
+}
+
+// ---------------------------------------------------------------------------
+// SpiritModAccum
+// ---------------------------------------------------------------------------
+pub struct SpiritModAccum {
+    pub no_spirit: bool,
+    pub has_spirit_set: bool,
+    pub spirit_set: f64,
+    pub spirit_flat: f64,
+    pub reservation_eff_pct: f64,
+    pub skill_cost_inc_pct: f64,
+    pub blood_magic_life_cost: bool,
+    pub spirit_per_stat: Vec<SpiritPerStatRule>,
+}
+
+pub fn SpiritModAccum.new() -> SpiritModAccum {
+    SpiritModAccum {
+        no_spirit: false,
+        has_spirit_set: false,
+        spirit_set: 0.0,
+        spirit_flat: 0.0,
+        reservation_eff_pct: 0.0,
+        skill_cost_inc_pct: 0.0,
+        blood_magic_life_cost: false,
+        spirit_per_stat: [],
+    }
+}
+
+pub fn SpiritModAccum.clear(mut s: SpiritModAccum) {
+    s.no_spirit = false
+    s.has_spirit_set = false
+    s.spirit_set = 0.0
+    s.spirit_flat = 0.0
+    s.reservation_eff_pct = 0.0
+    s.skill_cost_inc_pct = 0.0
+    s.blood_magic_life_cost = false
+    s.spirit_per_stat.clear()
+}
+
+pub fn compute_spirit_primitive_mods(prims: [EquippedPrimitive], mut out: SpiritModAccum) {
+    out.clear()
+    if prims.is_empty() { return }
+
+    for ep in prims {
+        match ep.prim {
+            .SkillCostAndSpirit(k) => {
+                match k.kind {
+                    "no_spirit" => { out.no_spirit = true }
+                    "spirit_set" => {
+                        if k.has_value {
+                            out.has_spirit_set = true
+                            out.spirit_set = k.value
+                        }
+                    }
+                    "spirit_flat" => {
+                        if k.has_value { out.spirit_flat = out.spirit_flat + k.value }
+                    }
+                    "reservation_eff_pct" => {
+                        if k.has_value { out.reservation_eff_pct = out.reservation_eff_pct + k.value }
+                    }
+                    "skill_cost_inc_pct" => {
+                        if k.has_value { out.skill_cost_inc_pct = out.skill_cost_inc_pct + k.value }
+                    }
+                    "spirit_per_stat" => {
+                        out.spirit_per_stat.push(SpiritPerStatRule {
+                            src_stat: k.src_stat.clone(),
+                            per_amount: k.per_amount,
+                            dst_amount: k.dst_amount,
+                            has_cap: k.has_cap,
+                            cap: k.extra_cap,
+                        })
+                    }
+                    "blood_magic_life_cost" => { out.blood_magic_life_cost = true }
+                    _ => {}
+                }
+            }
+            .StatPerStat(sp) => {
+                if sp.dst_stat == "spirit" {
+                    out.spirit_per_stat.push(SpiritPerStatRule {
+                        src_stat: sp.src_stat.clone(),
+                        per_amount: sp.per_amount,
+                        dst_amount: sp.dst_amount,
+                        has_cap: sp.has_cap,
+                        cap: sp.cap,
+                    })
+                }
+            }
+            .SelfDamageOrDownside(d) => {
+                if d.kind == "no_spirit" {
+                    out.no_spirit = true
+                } else if d.kind == "blood_magic_life_cost" {
+                    out.blood_magic_life_cost = true
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Warning Collection (strict honesty invariant, deduplicated)
+// ---------------------------------------------------------------------------
+pub fn is_fully_modeled_primitive_kind(kind: str) -> bool {
+    match kind {
+        // defence_mechanic_override
+        "cannot_block" | "cannot_evade" | "cannot_have_es" | "no_life_regen" | "no_mana_regen"
+        | "lucky_block" | "block_lucky" | "block_dmg_taken_pct" | "damage_from_blocked_hits_pct"
+        | "runic_ward_max" | "runic_ward_to_guard_pct" | "runic_influx" | "fragile_regrowth"
+        | "daressos_dance" | "aegis_es_on_block_pct" | "magic_barrier_on_parry"
+        | "petrified_blood_cb_threshold" | "ar_to_deflect_pct" | "defend_with_armour_mult"
+        | "dmg_taken_red_pct" | "armour_applies_to_lightning_ignore_res" | "es_recharge_delay_set"
+        | "qotf_ms_override" | "ms_override_evasion_cap" | "divinity_from_es" | "dot_bypass_es"
+        | "max_cap:max_evade_chance" | "max_evade_chance_cap" | "max_cap:max_phys_dr"
+        | "max_phys_dr_cap" | "no_ele_res" | "es_from_str_pct" | "no_es_regen_from_pre_es"
+        // presence_or_enemy_debuff
+        | "enemy_dmg_taken_inc_pct" | "enemy_res_delta" | "enemy_pdr_delta" | "parried_mode_spell"
+        | "parried_mag_inc_pct" | "parried_dur_inc_pct" | "parry_crit_weakness_stacks" | "executioner_buff"
+        // weapon_local_override
+        | "cold_pen_vs_frozen" | "no_phys_dmg"
+        // ailment_interaction
+        | "more_dmg_per_ailment" | "more_dmg_vs_ailment" | "bleed_faster_pct"
+        | "immobilise_threshold_pct" | "freeze_duration_less_pct"
+        // skill_cost_and_spirit
+        | "no_spirit" | "spirit_set" | "spirit_flat" | "spirit_per_stat" | "reservation_eff_pct"
+        | "skill_cost_inc_pct" | "blood_magic_life_cost" | "extra_max_life_cost_pct"
+        | "extra_life_cost_pct_mana" | "life_cost_on_skill_use" | "indigon_cost_per_200_mana_recent"
+        // rage_or_charge_mechanic
+        | "max_rage_delta" | "max_frenzy_delta" | "max_power_delta" | "max_endurance_delta"
+        | "max_charges_all_delta"
+        // socket_or_equipment_override
+        | "all_stats_inc_pct" | "cannot_use_other_ring" | "disable_body_armour" | "cannot_dual_wield"
+        | "gem_or_equipment_no_attr_req" | "bejewelled"
+        // flask_or_charm_mechanic
+        | "onslaught_charm" => true,
+        _ => false,
+    }
+}
+
+fn push_unique_warning(mut seen: Vec<str>, name: str, text: str) {
+    let t = text.trim()
+    if t.is_empty() { return }
+    let msg = "$name: $t"
+    if !seen.contains(msg) {
+        seen.push(msg)
+    }
+}
+
+fn warning_for_generic_kind(ptype: str, k: GenericKindData) -> str {
+    if !k.warning.is_empty() {
+        return k.warning.clone()
+    }
+    if k.kind == "granted_skill" {
+        if !k.skill_name.is_empty() && !is_cosmetic_granted_skill(k.skill_name) {
+            if k.level > 0i32 {
+                return "Granted skill ${k.skill_name} (Lv${k.level}) is unmodeled in solo combat sim."
+            }
+            return "Granted skill ${k.skill_name} is unmodeled in solo combat sim."
+        }
+        return ""
+    }
+    if k.kind == "triggered_skill_on_event" {
+        let sk = if k.skill_name.is_empty() { "triggered skill" } else { k.skill_name }
+        let tr = if k.trigger.is_empty() { "on event" } else { k.trigger }
+        return "Triggered skill $sk ($tr) is conservatively omitted from baseline DPS."
+    }
+    if k.kind == "overencumbrance_on_dodge_roll" {
+        return "Overencumbrance on Dodge Roll downside is enforced conservatively."
+    }
+    if k.kind.is_empty() { return "" }
+    let needs_warn: bool = match ptype {
+        "crit_override" => {
+            if k.kind == "crit_override" {
+                k.action != "set_weapon_crit_chance" && k.action != "phys_damage_lucky"
+            } else {
+                k.kind != "set_crit_chance" && k.kind != "set_base_weapon_crit"
+                    && k.kind != "set:base_crit_chance_weapons" && k.kind != "set_crit_multi"
+                    && k.kind != "crit_chance_more_pct" && k.kind != "crit_multi_delta"
+                    && k.kind != "cannot_crit" && k.kind != "always_crit"
+                    && k.kind != "lucky_crit" && k.kind != "unlucky_crit"
+                    && k.kind != "bifurcate_crits"
+            }
+        }
+        "skill_cost_and_spirit" => {
+            if k.kind == "skill_cost_and_spirit" {
+                k.action != "mana_cost_to_life_pct" && k.action != "max_charges_bonus"
+            } else {
+                !is_fully_modeled_primitive_kind(k.kind)
+            }
+        }
+        "socket_or_equipment_override" => {
+            if k.kind == "socket_or_equipment_override" {
+                k.action != "only_socket_type" && k.action != "socketed_effect_mult"
+            } else {
+                k.kind != "cannot_dual_wield" && k.kind != "bejewelled"
+                    && k.kind != "disable_body_armour" && k.kind != "wield_2h_in_1h"
+                    && k.kind != "gem_or_equipment_no_attr_req" && k.kind != "cannot_use_other_ring"
+                    && k.kind != "jewel_meta_scaling" && k.kind != "all_stats_inc_pct"
+            }
+        }
+        "presence_or_enemy_debuff" | "ailment_interaction" | "weapon_local_override"
+        | "flask_or_charm_mechanic" | "leech_and_recoup" | "rage_or_charge_mechanic"
+        | "defence_mechanic_override" => !is_fully_modeled_primitive_kind(k.kind),
+        _ => false,
+    }
+    if needs_warn {
+        let det = if !k.detail.is_empty() {
+            k.detail
+        } else if !k.action.is_empty() {
+            k.action
+        } else if !k.ailment.is_empty() {
+            k.ailment
+        } else {
+            k.kind
+        }
+        return "Auxiliary mechanic ($ptype:$det) is conservatively approximated or omitted."
+    }
+    ""
+}
+
+pub fn collect_primitive_warnings(prims: [EquippedPrimitive]) -> Vec<str> {
+    let out = Vec.new<str>()
+    for ep in prims {
+        let w: str = match ep.prim {
+            .StatPerStat(sp) => sp.warning.clone(),
+            .ConditionalStateOverride(c) => c.warning.clone(),
+            .ResOverrideOrCap(r) => {
+                if !r.has_set_value && !r.ignore_enemy_res && !r.enemy_res_equals_yours
+                    && !r.has_pen_floor && !r.enemy_res_lowest && !r.aux_detail.is_empty() {
+                    "Auxiliary mechanic (res_override_or_cap:${r.aux_detail}) is conservatively approximated or omitted."
+                } else {
+                    ""
+                }
+            }
+            .DefenceMechanicOverride(k) => warning_for_generic_kind("defence_mechanic_override", k),
+            .AilmentInteraction(k) => warning_for_generic_kind("ailment_interaction", k),
+            .CritOverride(k) => warning_for_generic_kind("crit_override", k),
+            .SkillCostAndSpirit(k) => warning_for_generic_kind("skill_cost_and_spirit", k),
+            .LeechAndRecoup(k) => warning_for_generic_kind("leech_and_recoup", k),
+            .PresenceOrEnemyDebuff(k) => warning_for_generic_kind("presence_or_enemy_debuff", k),
+            .SocketOrEquipmentOverride(k) => warning_for_generic_kind("socket_or_equipment_override", k),
+            .WeaponLocalOverride(k) => warning_for_generic_kind("weapon_local_override", k),
+            .FlaskOrCharmMechanic(k) => warning_for_generic_kind("flask_or_charm_mechanic", k),
+            .RageOrChargeMechanic(k) => warning_for_generic_kind("rage_or_charge_mechanic", k),
+            .SelfDamageOrDownside(k) => warning_for_generic_kind("self_damage_or_downside", k),
+            _ => "",
+        }
+        if !w.is_empty() {
+            push_unique_warning(mut out, ep.unique_name, w)
+        }
+    }
+    out
+}

@@ -1,0 +1,431 @@
+// Comprehensive tests for sebbuild.poe_uniques against real data/poe2db_1.0/ dumps.
+namespace sebbuild.poe_uniques
+
+fn test_stage(tier: sebbuild.poe_types.StageTier, char_lv: i32, budget: Option<f64>) -> sebbuild.poe_types.StageSpec {
+    sebbuild.poe_types.StageSpec {
+        stage_num: 1i32,
+        name: tier.as_str(),
+        tier: tier,
+        char_lv: char_lv,
+        passive_budget: 100i32,
+        asc_pts: 8i32,
+        ilvl_cap: 82i32,
+        max_support_tier: 3i32,
+        allow_lineage: true,
+        max_links: 6i32,
+        budget_cap_div: budget,
+        require_ele_res_cap: true,
+        min_pob_ehp: 0.0,
+        max_respec_from_prev: .None,
+    }
+}
+
+fn load_real_db() -> UniqueDb
+    needs { std.sys.Fs }
+    fails { std.sys.IoError, std.Malformed, std.json.Bad }
+{
+    load_unique_db("../../data/poe2db_1.0")?
+}
+
+test "load all 501 uniques, 416 primitive entries, 22 types, 127 corrupted implicits" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+        assert db.entries.len() == 501u64
+        assert db.equipment_count == 487u32
+        assert db.jewel_count == 14u32
+        assert db.prim_entry_count == 416u32
+        assert db.prim_ok_count == 414u32
+        assert db.corrupted_implicit_count == 127u32
+        assert db.mageblood_legacies.len() == 14u64
+
+        // Every single one of the 22 canonical primitive types must be present in real data.
+        for i in 0u64..CANONICAL_PRIMITIVE_COUNT {
+            assert db.prim_type_counts[i] > 0u32
+        }
+
+        // 501/501 modeled and safe parity; unknown fails closed!
+        let safe_count = 0u64
+        for i in 0u64..db.entries.len() {
+            if is_unique_modeled_and_safe_id(db, db.entries[i].id) {
+                safe_count = safe_count + 1u64
+            }
+        }
+        assert safe_count == 501u64
+        assert !is_unique_modeled_and_safe(db, "Definitely Not A Real Unique")
+        assert !db.is_unique_primitive_modeled("Grand Spectrum")
+        assert !db.is_unique_primitive_modeled("The Adorned")
+        assert is_unique_modeled_and_safe(db, "Grand Spectrum")
+        assert is_unique_modeled_and_safe(db, "The Adorned")
+
+        // Corrupted implicits lookup by item class
+        let body_ci = corrupted_implicits_for_class(db, "Body Armours")
+        let ring_ci = corrupted_implicits_for_class(db, "Rings")
+        let bow_ci = corrupted_implicits_for_class(db, "Bows")
+        assert !body_ci.is_empty()
+        assert !ring_ci.is_empty()
+        assert !bow_ci.is_empty()
+    }
+}
+
+test "legacy 34-unique skip set prevents double-counting" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+        let legacy_names = [
+            "Abyssus", "Atziri's Disdain", "Atziri's Splendour", "Blood Price",
+            "Cloak of Defiance", "Cloak of Flame", "Constricting Command", "Darkness Enthroned",
+            "Ghostwrithe", "Hand of Wisdom and Action", "Headhunter", "Hinekora's Sight",
+            "Ingenuity", "Kalandra's Touch", "Kaom's Heart", "Lightning Coil",
+            "Loreweave", "Mageblood", "Maligaro's Virtuosity", "Ming's Heart",
+            "Morior Invictus", "Original Sin", "Oro's Sacrifice", "Pillar of the Caged God",
+            "Ryslatha's Coil", "Skin of the Loyal", "Soul Tether", "Temporalis",
+            "The Brass Dome", "The Everlasting Gaze", "Ventor's Gamble", "Widowhail",
+            "Xoph's Blood", "Yoke of Suffering",
+        ]
+        assert legacy_names.len() == LEGACY_SIM_HANDLED_COUNT
+        for nm in legacy_names {
+            assert is_legacy_sim_handled(nm)
+        }
+        assert !is_legacy_sim_handled("Doryani's Prototype")
+
+        let items = [
+            sebbuild.poe_types.LiteralItem { slot: .Helmet, rarity: .Unique, name: "Abyssus", base_name: "Ezomyte Burgonet" },
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Unique, name: "Oro's Sacrifice", base_name: "Twilight Longsword" },
+            sebbuild.poe_types.LiteralItem { slot: .Body, rarity: .Unique, name: "Doryani's Prototype", base_name: "Saint's Hauberk" },
+        ]
+        // With skip_legacy = true, Abyssus and Oro's Sacrifice MUST be skipped!
+        let prims_skip = extract_equipped_primitives(db, items, true)
+        assert !prims_skip.is_empty()
+        for ep in prims_skip {
+            assert ep.unique_name != "Abyssus"
+            assert ep.unique_name != "Oro's Sacrifice"
+        }
+        let has_doryani = false
+        for ep in prims_skip {
+            if ep.unique_name == "Doryani's Prototype" { has_doryani = true }
+        }
+        assert has_doryani
+
+        // With skip_legacy = false, Abyssus and Oro's Sacrifice primitives appear.
+        let prims_all = extract_equipped_primitives(db, items, false)
+        assert prims_all.len() > prims_skip.len()
+    }
+}
+
+test "apply_pre_stat_primitives 3-pass ordering and no_spirit wins last" {
+    let prims = [
+        // Hard zero placed FIRST must still win over spirit_set and spirit_flat!
+        EquippedPrimitive {
+            unique_name: "NoSpiritItem",
+            prim: .SkillCostAndSpirit(GenericKindData {
+                kind: "no_spirit", action: "", detail: "", ailment: "", elem_mask: 0u8, scope: "",
+                skill_name: "", trigger: "", level: 0i32, value: 1.0, has_value: true,
+                extra_num: 0.0, extra_cap: 0.0, has_cap: false, src_stat: "", per_amount: 0.0,
+                dst_amount: 0.0, flag_a: false, warning: "", qotf_base_ms_pct: 0.0,
+                qotf_ev_per_1pct: 0.0, qotf_cap_pct: 0.0, uptime_boss: 0.0, uptime_clear: 0.0,
+            }),
+        },
+        // spirit_set placed later (Pass 2) must NOT override no_spirit (Pass 3)
+        EquippedPrimitive {
+            unique_name: "SetSpiritItem",
+            prim: .SkillCostAndSpirit(GenericKindData {
+                kind: "spirit_set", action: "", detail: "", ailment: "", elem_mask: 0u8, scope: "",
+                skill_name: "", trigger: "", level: 0i32, value: 250.0, has_value: true,
+                extra_num: 0.0, extra_cap: 0.0, has_cap: false, src_stat: "", per_amount: 0.0,
+                dst_amount: 0.0, flag_a: false, warning: "", qotf_base_ms_pct: 0.0,
+                qotf_ev_per_1pct: 0.0, qotf_cap_pct: 0.0, uptime_boss: 0.0, uptime_clear: 0.0,
+            }),
+        },
+        // spirit_flat (Pass 1)
+        EquippedPrimitive {
+            unique_name: "FlatSpiritItem",
+            prim: .SkillCostAndSpirit(GenericKindData {
+                kind: "spirit_flat", action: "", detail: "", ailment: "", elem_mask: 0u8, scope: "",
+                skill_name: "", trigger: "", level: 0i32, value: 100.0, has_value: true,
+                extra_num: 0.0, extra_cap: 0.0, has_cap: false, src_stat: "", per_amount: 0.0,
+                dst_amount: 0.0, flag_a: false, warning: "", qotf_base_ms_pct: 0.0,
+                qotf_ev_per_1pct: 0.0, qotf_cap_pct: 0.0, uptime_boss: 0.0, uptime_clear: 0.0,
+            }),
+        },
+        // Pool conversion (Pass 1a): 100% armour -> evasion (remove_src)
+        EquippedPrimitive {
+            unique_name: "SunkenVessel",
+            prim: .StatConversionPool(StatConvPoolData {
+                src_pool: "armour", dst_pool: "evasion", pct: 100.0, remove_src: true, is_override: false,
+            }),
+        },
+        // cannot_have_es zeroes ES AFTER max_es_pre_zero snapshot!
+        EquippedPrimitive {
+            unique_name: "NoESItem",
+            prim: .DefenceMechanicOverride(GenericKindData {
+                kind: "cannot_have_es", action: "", detail: "", ailment: "", elem_mask: 0u8, scope: "",
+                skill_name: "", trigger: "", level: 0i32, value: 1.0, has_value: true,
+                extra_num: 0.0, extra_cap: 0.0, has_cap: false, src_stat: "", per_amount: 0.0,
+                dst_amount: 0.0, flag_a: false, warning: "", qotf_base_ms_pct: 0.0,
+                qotf_ev_per_1pct: 0.0, qotf_cap_pct: 0.0, uptime_boss: 0.0, uptime_clear: 0.0,
+            }),
+        },
+        // Res set_value (Pass 2) overrides fire_res
+        EquippedPrimitive {
+            unique_name: "ZeroFireRes",
+            prim: .ResOverrideOrCap(ResOverrideData {
+                elem_mask: DMG_MASK_FIRE, has_set_value: true, set_value: 0.0,
+                has_max_res_delta: false, max_res_delta: 0.0, has_max_res_set: false, max_res_set: 0.0,
+                ignore_enemy_res: false, crit_only: false, enemy_res_equals_yours: false,
+                enemy_res_lowest: false, has_pen_floor: false, pen_floor: 0.0, aux_detail: "",
+            }),
+        },
+    ]
+
+    let st = PreStatState { armour: 1000.0, evasion: 500.0, max_es: 800.0, spirit: 120.0, res: [0.0, 75.0, 75.0, 75.0, 0.0] }
+    apply_pre_stat_primitives(prims, mut st, COMBAT_CTX_BOSS)
+    assert st.spirit == 0.0
+    assert st.armour == 0.0
+    assert st.evasion == 1500.0
+    assert st.max_es_pre_zero == 800.0
+    assert st.max_es == 0.0
+    assert st.res[1] == 0.0
+    assert st.res[2] == 75.0
+}
+
+test "hit primitive mods lucky/unlucky cancellation & ignore res mask" {
+    let prims = [
+        EquippedPrimitive {
+            unique_name: "LuckyAll",
+            prim: .DamageLuckRoll(LuckRollData { scope: "all", lucky: true, chance_pct: 0.0, during_charm_effect: false, conditional: false }),
+        },
+        EquippedPrimitive {
+            unique_name: "UnluckyFire",
+            prim: .DamageLuckRoll(LuckRollData { scope: "fire", lucky: false, chance_pct: 0.0, during_charm_effect: false, conditional: false }),
+        },
+        EquippedPrimitive {
+            unique_name: "IgnoreEle",
+            prim: .ResOverrideOrCap(ResOverrideData {
+                elem_mask: DMG_MASK_ELE, has_set_value: false, set_value: 0.0,
+                has_max_res_delta: false, max_res_delta: 0.0, has_max_res_set: false, max_res_set: 0.0,
+                ignore_enemy_res: true, crit_only: false, enemy_res_equals_yours: false,
+                enemy_res_lowest: false, has_pen_floor: false, pen_floor: 0.0, aux_detail: "",
+            }),
+        },
+        EquippedPrimitive {
+            unique_name: "EnemyFireResDown",
+            prim: .PresenceOrEnemyDebuff(GenericKindData {
+                kind: "enemy_res_delta", action: "", detail: "", ailment: "", elem_mask: DMG_MASK_FIRE, scope: "",
+                skill_name: "", trigger: "", level: 0i32, value: -15.0, has_value: true,
+                extra_num: 0.0, extra_cap: 0.0, has_cap: false, src_stat: "", per_amount: 0.0,
+                dst_amount: 0.0, flag_a: false, warning: "", qotf_base_ms_pct: 0.0,
+                qotf_ev_per_1pct: 0.0, qotf_cap_pct: 0.0, uptime_boss: 0.0, uptime_clear: 0.0,
+            }),
+        },
+    ]
+    let acc = HitModAccum.new()
+    compute_hit_primitive_mods(prims, COMBAT_CTX_BOSS, SCOPE_TAG_ATTACK, 0u8, mut acc)
+    // Fire cancelled out by lucky_mask & unlucky_mask; Phys/Cold/Light/Chaos stay lucky!
+    assert (acc.lucky_mask & DMG_MASK_FIRE) == 0u8
+    assert (acc.unlucky_mask & DMG_MASK_FIRE) == 0u8
+    assert (acc.lucky_mask & DMG_MASK_LIGHT) != 0u8
+    assert (acc.lucky_mask & DMG_MASK_PHYS) != 0u8
+    assert acc.lucky_damage == -1i8
+    assert acc.ignore_enemy_res_mask == DMG_MASK_ELE
+    assert acc.enemy_res_delta[1] == -15.0
+}
+
+test "FIX W16 defense dmg_taken_inc/ele/phys/chaos/red folded cleanly" {
+    let prims = [
+        EquippedPrimitive {
+            unique_name: "IncAll",
+            prim: .SelfDamageOrDownside(GenericKindData {
+                kind: "dmg_taken_inc_pct", action: "", detail: "", ailment: "", elem_mask: 0u8, scope: "",
+                skill_name: "", trigger: "", level: 0i32, value: 20.0, has_value: true,
+                extra_num: 0.0, extra_cap: 0.0, has_cap: false, src_stat: "", per_amount: 0.0,
+                dst_amount: 0.0, flag_a: false, warning: "", qotf_base_ms_pct: 0.0,
+                qotf_ev_per_1pct: 0.0, qotf_cap_pct: 0.0, uptime_boss: 0.0, uptime_clear: 0.0,
+            }),
+        },
+        EquippedPrimitive {
+            unique_name: "IncEle",
+            prim: .SelfDamageOrDownside(GenericKindData {
+                kind: "ele_dmg_taken_inc_pct", action: "", detail: "", ailment: "", elem_mask: 0u8, scope: "",
+                skill_name: "", trigger: "", level: 0i32, value: 10.0, has_value: true,
+                extra_num: 0.0, extra_cap: 0.0, has_cap: false, src_stat: "", per_amount: 0.0,
+                dst_amount: 0.0, flag_a: false, warning: "", qotf_base_ms_pct: 0.0,
+                qotf_ev_per_1pct: 0.0, qotf_cap_pct: 0.0, uptime_boss: 0.0, uptime_clear: 0.0,
+            }),
+        },
+        EquippedPrimitive {
+            unique_name: "IncPhys",
+            prim: .SelfDamageOrDownside(GenericKindData {
+                kind: "phys_dmg_taken_inc_pct", action: "", detail: "", ailment: "", elem_mask: 0u8, scope: "",
+                skill_name: "", trigger: "", level: 0i32, value: 15.0, has_value: true,
+                extra_num: 0.0, extra_cap: 0.0, has_cap: false, src_stat: "", per_amount: 0.0,
+                dst_amount: 0.0, flag_a: false, warning: "", qotf_base_ms_pct: 0.0,
+                qotf_ev_per_1pct: 0.0, qotf_cap_pct: 0.0, uptime_boss: 0.0, uptime_clear: 0.0,
+            }),
+        },
+        EquippedPrimitive {
+            unique_name: "IncChaos",
+            prim: .SelfDamageOrDownside(GenericKindData {
+                kind: "chaos_dmg_taken_inc_pct", action: "", detail: "", ailment: "", elem_mask: 0u8, scope: "",
+                skill_name: "", trigger: "", level: 0i32, value: 25.0, has_value: true,
+                extra_num: 0.0, extra_cap: 0.0, has_cap: false, src_stat: "", per_amount: 0.0,
+                dst_amount: 0.0, flag_a: false, warning: "", qotf_base_ms_pct: 0.0,
+                qotf_ev_per_1pct: 0.0, qotf_cap_pct: 0.0, uptime_boss: 0.0, uptime_clear: 0.0,
+            }),
+        },
+        EquippedPrimitive {
+            unique_name: "RedAll",
+            prim: .DefenceMechanicOverride(GenericKindData {
+                kind: "dmg_taken_red_pct", action: "", detail: "", ailment: "", elem_mask: 0u8, scope: "",
+                skill_name: "", trigger: "", level: 0i32, value: 8.0, has_value: true,
+                extra_num: 0.0, extra_cap: 0.0, has_cap: false, src_stat: "", per_amount: 0.0,
+                dst_amount: 0.0, flag_a: false, warning: "", qotf_base_ms_pct: 0.0,
+                qotf_ev_per_1pct: 0.0, qotf_cap_pct: 0.0, uptime_boss: 0.0, uptime_clear: 0.0,
+            }),
+        },
+    ]
+    let d = DefenseModAccum.new()
+    compute_defense_primitive_mods(prims, COMBAT_CTX_BOSS, mut d)
+    assert d.dmg_taken_inc_pct == 20.0
+    assert d.ele_dmg_taken_inc_pct == 10.0
+    assert d.phys_dmg_taken_inc_pct == 15.0
+    assert d.chaos_dmg_taken_inc_pct == 25.0
+    assert d.dmg_taken_red_pct == 8.0
+    // overall = 1 + (20 - 8)/100 = 1.12
+    assert d.ehp_taken_mult == 1.12
+    assert d.taken_mult_for(.Phys) == 1.27
+    assert d.taken_mult_for(.Fire) == 1.22
+    assert d.taken_mult_for(.Chaos) == 1.37
+}
+
+test "CI-fatal gating, slot conflicts, zero-phys bases, and Mageblood variants" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+        let chase = test_stage(.Chase, 95i32, .None)
+
+        // CI-fatal Scarlet Pendant (Reins of the Lord)
+        let reigns_id = db.get_id("Reins of the Lord") ?? 65535u16
+        assert reigns_id != 65535u16
+        assert is_ci_fatal_base("Scarlet Pendant")
+        assert is_ci_fatal_unique(db, reigns_id)
+        let amulets_ci = prescreen_uniques_for_slot(db, .Amulet, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: true, ele_to_chaos_active: false }, .None)
+        let amulets_life = prescreen_uniques_for_slot(db, .Amulet, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        assert !amulets_ci.contains(reigns_id)
+        assert amulets_life.contains(reigns_id)
+
+        // Slot conflicts: The Bringer of Rain disables Body; Thief's Torment bans other Ring
+        let bor_id = db.get_id("The Bringer of Rain") ?? 65535u16
+        assert bor_id != 65535u16
+        assert (slot_conflict_mask(db, bor_id, .Helmet) & (1u32 << sebbuild.poe_types.ItemSlot.Body.index().to_u32())) != 0u32
+        assert unique_conflicts_with_equipped(db, bor_id, .Helmet, [db.get_id("Kaom's Heart") ?? 0u16], false)
+
+        let tt_id = db.get_id("Thief's Torment") ?? 65535u16
+        assert tt_id != 65535u16
+        assert (slot_conflict_mask(db, tt_id, .Ring1) & (1u32 << sebbuild.poe_types.ItemSlot.Ring2.index().to_u32())) != 0u32
+
+        // Zero-phys weapons (4 unique weapons + 12 zero-phys martial bases)
+        let no_phys_uniques = ["Oro's Sacrifice", "Skysliver", "The Sentry", "Winter's Bite"]
+        for nm in no_phys_uniques {
+            let uid = db.get_id(nm) ?? 65535u16
+            assert uid != 65535u16
+            assert is_no_phys_dmg_unique(db, uid)
+        }
+        assert is_zero_phys_base("Ember Greataxe")
+        assert is_zero_phys_base("Icicle Flail")
+        assert is_zero_phys_base("Runemastered Vampiric Longsword")
+
+        // Banned unique (Loreweave) excluded from prescreen
+        let lore_id = db.get_id("Loreweave") ?? 65535u16
+        assert lore_id != 65535u16
+        let bodies = prescreen_uniques_for_slot(db, .Body, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        assert !bodies.contains(lore_id)
+
+        // Mageblood Bismuth & duplicate amplification synthesis + cache
+        let weights = [
+            StatWeight { key: "crit_chance_inc", weight: 2.0 },
+            StatWeight { key: "move_speed", weight: 3.0 },
+            StatWeight { key: "all_ele_res", weight: 1.0 },
+        ]
+        let cache = UniqueVariantCache.new()
+        let mb_vars = cache.get_or_synthesize(db, "Mageblood", .Belt, chase, weights, .None, 3i32, false)
+        assert !mb_vars.is_empty()
+        assert cache.misses == 1u64
+        assert cache.hits == 0u64
+        let mb_vars2 = cache.get_or_synthesize(db, "Mageblood", .Belt, chase, weights, .None, 3i32, false)
+        assert mb_vars2.len() == mb_vars.len()
+        assert cache.hits == 1u64
+        assert mb_vars[0].charm_slots == 3i32
+        assert mb_vars[0].legacies.len() == 4u64
+        let has_bismuth = false
+        for v in mb_vars {
+            if v.legacies.contains("Bismuth") { has_bismuth = true }
+        }
+        assert has_bismuth
+    }
+}
+
+test "roll range resolution, lucky math, azmeri spirit, and warnings" {
+    // Forward buff interpolates lo -> hi
+    let (r_fwd, v_fwd) = resolve_roll_ranges("+(50—100) to maximum Life", 0.5)
+    assert r_fwd == "+75 to maximum Life"
+    assert v_fwd.len() == 1u64
+    assert v_fwd[0] == 75.0
+
+    // Inverted downside interpolates hi -> lo
+    let (r_inv, v_inv) = resolve_roll_ranges("(10—20)% increased Damage taken", 1.0)
+    assert r_inv == "10% increased Damage taken"
+    assert v_inv[0] == 10.0
+
+    // Forward reduced (less/reduced damage taken) interpolates lo -> hi
+    let (r_red, _v_red) = resolve_roll_ranges("(10—20)% reduced Damage taken", 1.0)
+    assert r_red == "20% reduced Damage taken"
+
+    // Lucky math
+    assert expected_lucky_range(10.0, 40.0, true) == 30.0
+    assert expected_lucky_range(10.0, 40.0, false) == 20.0
+    assert expected_lucky_prob(0.5, true) == 0.75
+    assert expected_lucky_prob(0.5, false) == 0.25
+
+    // Azmeri spirit random averages 8 non-Primate spirits
+    let sp_rand = resolve_azmeri_spirit_buff("random")
+    let found_chaos = false
+    for e in sp_rand {
+        if e.key == "chaos_res" { found_chaos = true }
+    }
+    assert !found_chaos
+    assert !sp_rand.is_empty()
+
+    // Warnings deduplicate and suppress cosmetic granted skills
+    let w_prims = [
+        EquippedPrimitive {
+            unique_name: "TestItem",
+            prim: .SkillCostAndSpirit(GenericKindData {
+                kind: "granted_skill", action: "", detail: "", ailment: "", elem_mask: 0u8, scope: "",
+                skill_name: "Parry", trigger: "", level: 1i32, value: 0.0, has_value: false,
+                extra_num: 0.0, extra_cap: 0.0, has_cap: false, src_stat: "", per_amount: 0.0,
+                dst_amount: 0.0, flag_a: false, warning: "", qotf_base_ms_pct: 0.0,
+                qotf_ev_per_1pct: 0.0, qotf_cap_pct: 0.0, uptime_boss: 0.0, uptime_clear: 0.0,
+            }),
+        },
+        EquippedPrimitive {
+            unique_name: "TestItem",
+            prim: .SkillCostAndSpirit(GenericKindData {
+                kind: "granted_skill", action: "", detail: "", ailment: "", elem_mask: 0u8, scope: "",
+                skill_name: "Solar Orb", trigger: "", level: 18i32, value: 0.0, has_value: false,
+                extra_num: 0.0, extra_cap: 0.0, has_cap: false, src_stat: "", per_amount: 0.0,
+                dst_amount: 0.0, flag_a: false, warning: "", qotf_base_ms_pct: 0.0,
+                qotf_ev_per_1pct: 0.0, qotf_cap_pct: 0.0, uptime_boss: 0.0, uptime_clear: 0.0,
+            }),
+        },
+        EquippedPrimitive {
+            unique_name: "TestItem",
+            prim: .SkillCostAndSpirit(GenericKindData {
+                kind: "granted_skill", action: "", detail: "", ailment: "", elem_mask: 0u8, scope: "",
+                skill_name: "Solar Orb", trigger: "", level: 18i32, value: 0.0, has_value: false,
+                extra_num: 0.0, extra_cap: 0.0, has_cap: false, src_stat: "", per_amount: 0.0,
+                dst_amount: 0.0, flag_a: false, warning: "", qotf_base_ms_pct: 0.0,
+                qotf_ev_per_1pct: 0.0, qotf_cap_pct: 0.0, uptime_boss: 0.0, uptime_clear: 0.0,
+            }),
+        },
+    ]
+    let warns = collect_primitive_warnings(w_prims)
+    assert warns.len() == 1u64
+}

@@ -1,0 +1,1373 @@
+// Fast single-pass std.json.Cursor loader for PoE2 1.0+ uniques, primitives, and corrupted implicits.
+// Produces a dense flat UniqueDb indexed by unique_id: u16 (0..501) with precomputed bitmasks.
+namespace sebbuild.poe_uniques
+
+// ---------------------------------------------------------------------------
+// Dense UniqueEntry Flag Bitmasks (for microsecond bitmask prescreening)
+// ---------------------------------------------------------------------------
+pub const UFLAG_MODELED_SAFE: u32 = 1u32 << 0u32
+pub const UFLAG_BANNED: u32 = 1u32 << 1u32
+pub const UFLAG_LEGACY_BESPOKE: u32 = 1u32 << 2u32
+pub const UFLAG_JEWEL_ENGINE: u32 = 1u32 << 3u32
+pub const UFLAG_FLAGSHIP_COMBO: u32 = 1u32 << 4u32
+pub const UFLAG_PRIMITIVE_MODELED: u32 = 1u32 << 5u32
+pub const UFLAG_CI_FATAL: u32 = 1u32 << 6u32
+pub const UFLAG_NO_PHYS_DMG: u32 = 1u32 << 7u32
+pub const UFLAG_DISABLE_BODY: u32 = 1u32 << 8u32
+pub const UFLAG_BAN_OTHER_RING: u32 = 1u32 << 9u32
+pub const UFLAG_NO_DUAL_WIELD: u32 = 1u32 << 10u32
+pub const UFLAG_WIELD_2H_IN_1H: u32 = 1u32 << 11u32
+pub const UFLAG_ELE_ONLY_IGNORE_RES: u32 = 1u32 << 12u32
+pub const UFLAG_IS_JEWEL: u32 = 1u32 << 13u32
+pub const UFLAG_IS_TWO_HAND: u32 = 1u32 << 14u32
+pub const UFLAG_IS_WEAPON: u32 = 1u32 << 15u32
+pub const UFLAG_IS_ARMOUR: u32 = 1u32 << 16u32
+pub const UFLAG_GENERIC_ONLY_OK: u32 = 1u32 << 17u32
+
+// Weapon class bitmask positions (used in prescreen_uniques_for_slot).
+pub const WCLASS_BOW: u32 = 1u32 << 0u32
+pub const WCLASS_CROSSBOW: u32 = 1u32 << 1u32
+pub const WCLASS_QUARTERSTAFF: u32 = 1u32 << 2u32
+pub const WCLASS_STAFF: u32 = 1u32 << 3u32
+pub const WCLASS_WAND: u32 = 1u32 << 4u32
+pub const WCLASS_SCEPTRE: u32 = 1u32 << 5u32
+pub const WCLASS_DAGGER: u32 = 1u32 << 6u32
+pub const WCLASS_SPEAR: u32 = 1u32 << 7u32
+pub const WCLASS_1H_SWORD: u32 = 1u32 << 8u32
+pub const WCLASS_2H_SWORD: u32 = 1u32 << 9u32
+pub const WCLASS_1H_AXE: u32 = 1u32 << 10u32
+pub const WCLASS_2H_AXE: u32 = 1u32 << 11u32
+pub const WCLASS_1H_MACE: u32 = 1u32 << 12u32
+pub const WCLASS_2H_MACE: u32 = 1u32 << 13u32
+pub const WCLASS_FLAIL: u32 = 1u32 << 14u32
+pub const WCLASS_CLAW: u32 = 1u32 << 15u32
+pub const WCLASS_TALISMAN: u32 = 1u32 << 16u32
+pub const WCLASS_ALL: u32 = 0x0001FFFFu32
+
+pub fn weapon_class_bit(item_class: str) -> u32 {
+    match item_class {
+        "Bows" => WCLASS_BOW,
+        "Crossbows" => WCLASS_CROSSBOW,
+        "Quarterstaves" => WCLASS_QUARTERSTAFF,
+        "Staves" => WCLASS_STAFF,
+        "Wands" => WCLASS_WAND,
+        "Sceptres" => WCLASS_SCEPTRE,
+        "Daggers" => WCLASS_DAGGER,
+        "Spears" => WCLASS_SPEAR,
+        "One Hand Swords" => WCLASS_1H_SWORD,
+        "Two Hand Swords" => WCLASS_2H_SWORD,
+        "One Hand Axes" => WCLASS_1H_AXE,
+        "Two Hand Axes" => WCLASS_2H_AXE,
+        "One Hand Maces" => WCLASS_1H_MACE,
+        "Two Hand Maces" => WCLASS_2H_MACE,
+        "Flails" => WCLASS_FLAIL,
+        "Claws" => WCLASS_CLAW,
+        "Talismans" => WCLASS_TALISMAN,
+        _ => 0u32,
+    }
+}
+
+pub fn is_two_hand_weapon_class(item_class: str) -> bool {
+    match item_class {
+        "Bows" | "Crossbows" | "Quarterstaves" | "Staves"
+        | "Two Hand Swords" | "Two Hand Axes" | "Two Hand Maces" | "Talismans" => true,
+        _ => false,
+    }
+}
+
+pub fn is_one_hand_weapon_class(item_class: str) -> bool {
+    match item_class {
+        "Wands" | "Sceptres" | "Daggers" | "Spears"
+        | "One Hand Swords" | "One Hand Axes" | "One Hand Maces" | "Flails" | "Claws" => true,
+        _ => false,
+    }
+}
+
+pub fn is_armour_class(item_class: str) -> bool {
+    match item_class {
+        "Body Armours" | "Helmets" | "Gloves" | "Boots"
+        | "Tower Shields" | "Bucklers" | "Targes" | "Crest Shields" | "Foci" => true,
+        _ => false,
+    }
+}
+
+pub fn is_banned_unique(name: str) -> bool {
+    name == "Loreweave"
+}
+
+pub fn is_jewel_engine_unique(name: str) -> bool {
+    match name {
+        "Against the Darkness"
+        | "Controlled Metamorphosis"
+        | "Flesh Crucible"
+        | "From Nothing"
+        | "Grand Spectrum"
+        | "Heart of the Well"
+        | "Heroic Tragedy"
+        | "Megalomaniac"
+        | "Pale Sovereign's Demand"
+        | "Prism of Belief"
+        | "Split Personality"
+        | "The Adorned"
+        | "Undying Hate"
+        | "Voices" => true,
+        _ => false,
+    }
+}
+
+pub fn is_flagship_combo_unique(name: str) -> bool {
+    match name {
+        "Morior Invictus"
+        | "Atziri's Splendour"
+        | "Darkness Enthroned"
+        | "Ingenuity"
+        | "Mageblood"
+        | "Original Sin"
+        | "Kalandra's Touch"
+        | "Ventor's Gamble"
+        | "Ming's Heart"
+        | "Constricting Command" => true,
+        _ => false,
+    }
+}
+
+// Exact 12 non-caster zero-phys martial bases from data/poe2db_1.0/bases_1.0.json.
+pub const ZERO_PHYS_BASE_COUNT: u64 = 12u64
+
+pub fn is_zero_phys_base(base_name: str) -> bool {
+    match base_name {
+        "Ember Greataxe"
+        | "Icicle Flail"
+        | "Runeforged Crescent Quarterstaff"
+        | "Runeforged Crude Bow"
+        | "Runeforged Glass Shank"
+        | "Runeforged Gothic Quarterstaff"
+        | "Runeforged Morning Star"
+        | "Runeforged Winged Spear"
+        | "Runemastered Gothic Quarterstaff"
+        | "Runemastered Long Quarterstaff"
+        | "Runemastered Torment Club"
+        | "Runemastered Vampiric Longsword" => true,
+        _ => false,
+    }
+}
+
+// CI-fatal bases (Scarlet Pendant converts Skill Mana Costs to Life Costs — fatal at 1 Life!).
+pub fn is_ci_fatal_base(base_name: str) -> bool {
+    base_name == "Scarlet Pendant"
+}
+
+pub fn slot_mask_for_entry(slot_str: str, item_class: str) -> u32 {
+    if item_class == "Jewels" {
+        return 0u32
+    }
+    match slot_str {
+        "Weapon1" => {
+            if is_two_hand_weapon_class(item_class) {
+                (1u32 << 0u32) | (1u32 << 2u32) | (1u32 << 4u32)
+            } else {
+                (1u32 << 0u32) | (1u32 << 1u32) | (1u32 << 2u32) | (1u32 << 3u32) | (1u32 << 4u32) | (1u32 << 5u32)
+            }
+        }
+        "Offhand1" | "Quiver" | "Shield" | "Focus" => {
+            (1u32 << 1u32) | (1u32 << 3u32) | (1u32 << 5u32)
+        }
+        "BodyArmour1" | "Body" | "Body Armour" => 1u32 << 6u32,
+        "Helmet1" | "Helmet" => 1u32 << 7u32,
+        "Gloves1" | "Gloves" => 1u32 << 8u32,
+        "Boots1" | "Boots" => 1u32 << 9u32,
+        "Amulet1" | "Amulet" => 1u32 << 10u32,
+        "Ring1" | "Ring2" | "Ring" => (1u32 << 11u32) | (1u32 << 12u32),
+        "Belt1" | "Belt" => 1u32 << 13u32,
+        "Flask1" | "LifeFlask1" => 1u32 << 14u32,
+        "Flask2" | "ManaFlask1" => 1u32 << 15u32,
+        "Charm1" | "Charm2" | "Charm3" | "Charm" => (1u32 << 16u32) | (1u32 << 17u32) | (1u32 << 18u32),
+        _ => 0u32,
+    }
+}
+
+pub fn tier_rank(t: sebbuild.poe_types.StageTier) -> u8 {
+    match t {
+        .Campaign => 1u8,
+        .Early => 2u8,
+        .Mid => 3u8,
+        .Late => 4u8,
+        .Chase => 5u8,
+    }
+}
+
+pub fn parse_min_tier(raw: str) -> sebbuild.poe_types.StageTier {
+    let low = sebbuild.poe_types.norm_key(raw)
+    match low {
+        "act1" | "act2" | "act3" | "act4" | "act5" | "act6" | "campaign" => .Campaign,
+        "early" => .Early,
+        "mid" => .Mid,
+        "late" => .Late,
+        "chase" => .Chase,
+        _ => .Early,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Dense Structs
+// ---------------------------------------------------------------------------
+pub struct MagebloodLegacyDef {
+    pub id: str,
+    pub short_name: str,
+    pub effect: str,
+    pub stat_keys: Vec<CondEffect>,
+}
+
+pub struct UniquePrimRecord {
+    pub name: str,
+    pub generic_lines_ok: bool,
+    pub generic_only: bool,
+    pub primitives: Vec<UniquePrimitive>,
+    pub prim_type_mask: u32,
+}
+
+pub struct UniqueEntry {
+    pub id: u16,
+    pub name_en: str,
+    pub name_zh_tw: str,
+    pub base_name: str,
+    pub slot_str: str,
+    pub item_class: str,
+    pub classification: str,
+    pub price_sensitivity: str,
+    pub min_tier: sebbuild.poe_types.StageTier,
+    pub req_lv: i32,
+    pub innate_sockets: i32,
+    pub market_price_div: f64,
+    pub implicit_lines: Vec<str>,
+    pub explicit_lines: Vec<str>,
+    pub prim_id: i32,
+    pub prim_type_mask: u32,
+    pub slot_mask: u32,
+    pub weapon_class_mask: u32,
+    pub flags: u32,
+    pub relevance_hint_dmg: f64,
+    pub relevance_hint_def: f64,
+    pub relevance_hint_rarity: f64,
+    pub relevance_hint_spirit: f64,
+}
+
+pub struct UniqueDb {
+    pub entries: Vec<UniqueEntry>,
+    pub by_name: Map<str, u16>,
+    pub by_norm_name: Map<str, u16>,
+    pub prim_records: Vec<UniquePrimRecord>,
+    pub prim_by_name: Map<str, i32>,
+    pub corrupted_by_key: Map<str, Vec<str>>,
+    pub mageblood_legacies: Vec<MagebloodLegacyDef>,
+    pub prim_type_counts: [u32; 22],
+    pub equipment_count: u32,
+    pub jewel_count: u32,
+    pub prim_entry_count: u32,
+    pub prim_ok_count: u32,
+    pub corrupted_implicit_count: u32,
+}
+
+pub fn UniqueDb.get_id(db: UniqueDb, name: str) -> Option<u16> {
+    if db.by_name.get_view(name) is .Some(id_v) {
+        return .Some(id_v)
+    }
+    let norm = sebbuild.poe_types.norm_key(name)
+    if db.by_norm_name.get_view(norm) is .Some(id_v) {
+        return .Some(id_v)
+    }
+    .None
+}
+
+pub fn UniqueDb.get_entry_view(db: UniqueDb, id: u16) -> Option<view UniqueEntry> {
+    db.entries.get_view(id.to_u64())
+}
+
+pub fn UniqueDb.is_unique_primitive_modeled(db: UniqueDb, name: str) -> bool {
+    let .Some(pid_v) = db.prim_by_name.get_view(name) else { return false }
+    let pid = pid_v
+    if pid < 0i32 { return false }
+    let .Some(rec) = db.prim_records.get_view(pid.to_u64()) else { return false }
+    if !rec.generic_lines_ok { return false }
+    if rec.primitives.is_empty() { return rec.generic_only }
+    true
+}
+
+// ---------------------------------------------------------------------------
+// JSON Cursor Helpers
+// ---------------------------------------------------------------------------
+fn read_json_f64(mut c: std.json.Cursor) -> f64 fails { std.json.Bad } {
+    match c.kind()? {
+        .Number => c.as_f64()?,
+        .Str => {
+            let s = c.as_str()?
+            try { std.num.parse_f64(s)? } catch { std.Malformed { .. } => 0.0 }
+        }
+        _ => {
+            c.skip_value()?
+            0.0
+        }
+    }
+}
+
+fn read_json_i32(mut c: std.json.Cursor) -> i32 fails { std.json.Bad } {
+    match c.kind()? {
+        .Number => c.as_f64()?.to_i32(),
+        .Str => {
+            let s = c.as_str()?
+            try { std.num.parse_i64(s)?.to_i32() } catch { std.Malformed { .. } => 0i32, std.Overflow { .. } => 0i32 }
+        }
+        _ => {
+            c.skip_value()?
+            0i32
+        }
+    }
+}
+
+fn read_json_str(mut c: std.json.Cursor) -> str fails { std.json.Bad } {
+    match c.kind()? {
+        .Str => c.as_str()?,
+        _ => {
+            c.skip_value()?
+            ""
+        }
+    }
+}
+
+fn read_json_bool(mut c: std.json.Cursor) -> bool fails { std.json.Bad } {
+    match c.kind()? {
+        .Bool => c.as_bool()?,
+        _ => {
+            c.skip_value()?
+            false
+        }
+    }
+}
+
+fn read_str_array(mut c: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
+    let out = Vec.new<str>()
+    if c.kind()? != .Array {
+        c.skip_value()?
+        return out
+    }
+    while c.next_elem()? is .Some(elem) {
+        let el = elem
+        if el.kind()? == .Str {
+            out.push(el.as_str()?)
+        } else {
+            el.skip_value()?
+        }
+    }
+    out
+}
+
+fn read_f64_array(mut c: std.json.Cursor) -> Vec<f64> fails { std.json.Bad } {
+    let out = Vec.new<f64>()
+    if c.kind()? != .Array {
+        c.skip_value()?
+        return out
+    }
+    while c.next_elem()? is .Some(elem) {
+        let el = elem
+        out.push(read_json_f64(mut el)?)
+    }
+    out
+}
+
+fn empty_generic_kind() -> GenericKindData {
+    GenericKindData {
+        kind: "",
+        action: "",
+        detail: "",
+        ailment: "",
+        elem_mask: 0u8,
+        scope: "",
+        skill_name: "",
+        trigger: "",
+        level: 0i32,
+        value: 0.0,
+        has_value: false,
+        extra_num: 0.0,
+        extra_cap: 0.0,
+        has_cap: false,
+        src_stat: "",
+        per_amount: 0.0,
+        dst_amount: 0.0,
+        flag_a: false,
+        warning: "",
+        qotf_base_ms_pct: 0.0,
+        qotf_ev_per_1pct: 0.0,
+        qotf_cap_pct: 0.0,
+        uptime_boss: 0.0,
+        uptime_clear: 0.0,
+    }
+}
+
+fn parse_sub_params_into(mut sub: std.json.Cursor, mut g: GenericKindData) fails { std.json.Bad } {
+    if sub.kind()? != .Object {
+        sub.skip_value()?
+        return
+    }
+    while sub.next_field()? is .Some(sf) {
+        let cv_sf = sf.value
+        if sf.key_eq("action") {
+            g.action = read_json_str(mut cv_sf)?
+            if g.detail.is_empty() { g.detail = g.action.clone() }
+        } else if sf.key_eq("mode") {
+            let m = read_json_str(mut cv_sf)?
+            if g.action.is_empty() { g.action = m.clone() }
+            if g.detail.is_empty() { g.detail = m }
+        } else if sf.key_eq("debuff") || sf.key_eq("effect") {
+            let d = read_json_str(mut cv_sf)?
+            if g.detail.is_empty() { g.detail = d }
+        } else if sf.key_eq("skill_name") {
+            if g.skill_name.is_empty() { g.skill_name = read_json_str(mut cv_sf)? } else { cv_sf.skip_value()? }
+        } else if sf.key_eq("trigger") {
+            if g.trigger.is_empty() { g.trigger = read_json_str(mut cv_sf)? } else { cv_sf.skip_value()? }
+        } else if sf.key_eq("level") {
+            if g.level == 0i32 { g.level = read_json_i32(mut cv_sf)? } else { cv_sf.skip_value()? }
+        } else if sf.key_eq("warning") {
+            if g.warning.is_empty() { g.warning = read_json_str(mut cv_sf)? } else { cv_sf.skip_value()? }
+        } else if sf.key_eq("element") {
+            if g.elem_mask == 0u8 { g.elem_mask = expand_element_mask(read_json_str(mut cv_sf)?) } else { cv_sf.skip_value()? }
+        } else if sf.key_eq("src_stat") {
+            g.src_stat = read_json_str(mut cv_sf)?
+        } else if sf.key_eq("per_amount") {
+            g.per_amount = read_json_f64(mut cv_sf)?
+        } else if sf.key_eq("dst_amount") {
+            g.dst_amount = read_json_f64(mut cv_sf)?
+        } else if sf.key_eq("cap") {
+            if cv_sf.kind()? == .Number {
+                g.has_cap = true
+                g.extra_cap = cv_sf.as_f64()?
+            } else {
+                cv_sf.skip_value()?
+            }
+        } else if sf.key_eq("value") {
+            g.extra_num = read_json_f64(mut cv_sf)?
+        } else if sf.key_eq("include_chaos") {
+            g.flag_a = read_json_bool(mut cv_sf)?
+        } else if sf.key_eq("stat") {
+            g.src_stat = read_json_str(mut cv_sf)?
+        } else {
+            cv_sf.skip_value()?
+        }
+    }
+}
+
+fn parse_generic_kind_obj(mut p: std.json.Cursor) -> GenericKindData fails { std.json.Bad } {
+    let g = empty_generic_kind()
+    if p.kind()? != .Object {
+        p.skip_value()?
+        return g
+    }
+    while p.next_field()? is .Some(pf) {
+        let cv_pf = pf.value
+        if pf.key_eq("kind") {
+            g.kind = sebbuild.poe_types.norm_key(read_json_str(mut cv_pf)?)
+        } else if pf.key_eq("ailment") {
+            g.ailment = sebbuild.poe_types.norm_key(read_json_str(mut cv_pf)?)
+        } else if pf.key_eq("element") {
+            g.elem_mask = expand_element_mask(read_json_str(mut cv_pf)?)
+        } else if pf.key_eq("scope") {
+            g.scope = read_json_str(mut cv_pf)?
+        } else if pf.key_eq("skill_name") {
+            g.skill_name = read_json_str(mut cv_pf)?
+        } else if pf.key_eq("trigger") {
+            g.trigger = read_json_str(mut cv_pf)?
+        } else if pf.key_eq("level") {
+            g.level = read_json_i32(mut cv_pf)?
+        } else if pf.key_eq("warning") {
+            g.warning = read_json_str(mut cv_pf)?
+        } else if pf.key_eq("uptime_boss") {
+            g.uptime_boss = read_json_f64(mut cv_pf)?
+        } else if pf.key_eq("uptime_clear") {
+            g.uptime_clear = read_json_f64(mut cv_pf)?
+        } else if pf.key_eq("set_crit_multi") {
+            g.kind = "set_crit_multi"
+            g.has_value = true
+            g.value = read_json_f64(mut cv_pf)?
+        } else if pf.key_eq("set_base_weapon_crit") {
+            g.kind = "set_base_weapon_crit"
+            g.has_value = true
+            g.value = read_json_f64(mut cv_pf)?
+        } else if pf.key_eq("value") {
+            let vk = cv_pf.kind()?
+            if vk == .Number {
+                g.has_value = true
+                g.value = cv_pf.as_f64()?
+            } else if vk == .Bool {
+                let b = cv_pf.as_bool()?
+                g.flag_a = b
+                g.has_value = true
+                g.value = if b { 1.0 } else { 0.0 }
+            } else if vk == .Object {
+                let vo = cv_pf
+                while vo.next_field()? is .Some(vf) {
+                    let cv_vf = vf.value
+                    if vf.key_eq("base_ms_pct") {
+                        g.qotf_base_ms_pct = read_json_f64(mut cv_vf)?
+                    } else if vf.key_eq("evasion_per_1pct") {
+                        g.qotf_ev_per_1pct = read_json_f64(mut cv_vf)?
+                    } else if vf.key_eq("cap_pct") {
+                        g.qotf_cap_pct = read_json_f64(mut cv_vf)?
+                    } else if vf.key_eq("set_crit_multi") {
+                        g.kind = "set_crit_multi"
+                        g.has_value = true
+                        g.value = read_json_f64(mut cv_vf)?
+                    } else if vf.key_eq("set_base_weapon_crit") || vf.key_eq("set_weapon_crit_chance") {
+                        g.kind = "set_base_weapon_crit"
+                        g.has_value = true
+                        g.value = read_json_f64(mut cv_vf)?
+                    } else {
+                        cv_vf.skip_value()?
+                    }
+                }
+            } else {
+                cv_pf.skip_value()?
+            }
+        } else if pf.key_eq("params") {
+            parse_sub_params_into(mut cv_pf, mut g)?
+        } else {
+            cv_pf.skip_value()?
+        }
+    }
+    g
+}
+
+fn parse_one_primitive(mut obj: std.json.Cursor) -> Option<UniquePrimitive> fails { std.json.Bad } {
+    if obj.kind()? != .Object {
+        obj.skip_value()?
+        return .None
+    }
+    let ptype_str = ""
+    let has_params = false
+    let params_vec = Vec.new<u8>()
+    while obj.next_field()? is .Some(f) {
+        let cv_f = f.value
+        if f.key_eq("type") {
+            ptype_str = read_json_str(mut cv_f)?
+        } else if f.key_eq("params") {
+            has_params = true
+            params_vec = cv_f.raw()?.to_vec()
+        } else {
+            cv_f.skip_value()?
+        }
+    }
+    if !has_params { return .None }
+    let .Some(pt) = PrimitiveType.from_str(ptype_str) else { return .None }
+    let p = std.json.Cursor.new(params_vec.view_of())
+    if p.kind()? != .Object { return .None }
+    match pt {
+        .StatPerStat => {
+            let d = StatPerStatData {
+                src_stat: "",
+                dst_stat: "",
+                per_amount: 0.0,
+                dst_amount: 0.0,
+                min_pct: 0.0,
+                max_pct: 0.0,
+                min_per: 0.0,
+                max_per: 0.0,
+                has_cap: false,
+                cap: 0.0,
+                continuous_mode: false,
+                warning: "",
+            }
+            while p.next_field()? is .Some(f) {
+                let cv_f = f.value
+                if f.key_eq("src_stat") { d.src_stat = read_json_str(mut cv_f)? }
+                else if f.key_eq("dst_stat") { d.dst_stat = read_json_str(mut cv_f)? }
+                else if f.key_eq("per_amount") { d.per_amount = read_json_f64(mut cv_f)? }
+                else if f.key_eq("dst_amount") { d.dst_amount = read_json_f64(mut cv_f)? }
+                else if f.key_eq("min_pct") { d.min_pct = read_json_f64(mut cv_f)? }
+                else if f.key_eq("max_pct") { d.max_pct = read_json_f64(mut cv_f)? }
+                else if f.key_eq("min_per") { d.min_per = read_json_f64(mut cv_f)? }
+                else if f.key_eq("max_per") { d.max_per = read_json_f64(mut cv_f)? }
+                else if f.key_eq("warning") { d.warning = read_json_str(mut cv_f)? }
+                else if f.key_eq("cap") {
+                    if cv_f.kind()? == .Number {
+                        d.has_cap = true
+                        d.cap = cv_f.as_f64()?
+                    } else { cv_f.skip_value()? }
+                } else if f.key_eq("meta") && cv_f.kind()? == .Object {
+                    let mo = cv_f
+                    while mo.next_field()? is .Some(mf) {
+                        let cv_mf = mf.value
+                        if mf.key_eq("mode") {
+                            let ms = sebbuild.poe_types.norm_key(read_json_str(mut cv_mf)?)
+                            d.continuous_mode = (ms == "continuous")
+                        } else { cv_mf.skip_value()? }
+                    }
+                } else { cv_f.skip_value()? }
+            }
+            .Some(.StatPerStat(d))
+        }
+        .StatConversionPool => {
+            let d = StatConvPoolData { src_pool: "", dst_pool: "", pct: 0.0, remove_src: false, is_override: false }
+            while p.next_field()? is .Some(f) {
+                let cv_f = f.value
+                if f.key_eq("src_pool") { d.src_pool = read_json_str(mut cv_f)? }
+                else if f.key_eq("dst_pool") { d.dst_pool = read_json_str(mut cv_f)? }
+                else if f.key_eq("pct") { d.pct = read_json_f64(mut cv_f)? }
+                else if f.key_eq("remove_src") { d.remove_src = read_json_bool(mut cv_f)? }
+                else if f.key_eq("override") { d.is_override = read_json_bool(mut cv_f)? }
+                else { cv_f.skip_value()? }
+            }
+            .Some(.StatConversionPool(d))
+        }
+        .StatModifierAppliesTo => {
+            let d = StatModAppliesData { src_mod: "", dst_mod: "", pct: 0.0 }
+            while p.next_field()? is .Some(f) {
+                let cv_f = f.value
+                if f.key_eq("src_mod") { d.src_mod = read_json_str(mut cv_f)? }
+                else if f.key_eq("dst_mod") { d.dst_mod = read_json_str(mut cv_f)? }
+                else if f.key_eq("pct") { d.pct = read_json_f64(mut cv_f)? }
+                else { cv_f.skip_value()? }
+            }
+            .Some(.StatModifierAppliesTo(d))
+        }
+        .DamageConversionGlobal => {
+            let d = DmgConvData { src_mask: 0u8, dst_mask: 0u8, pct: 0.0, scope: "" }
+            while p.next_field()? is .Some(f) {
+                let cv_f = f.value
+                if f.key_eq("src_type") { d.src_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
+                else if f.key_eq("dst_type") { d.dst_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
+                else if f.key_eq("pct") { d.pct = read_json_f64(mut cv_f)? }
+                else if f.key_eq("scope") { d.scope = read_json_str(mut cv_f)? }
+                else { cv_f.skip_value()? }
+            }
+            .Some(.DamageConversionGlobal(d))
+        }
+        .ExtraDamageAs => {
+            let d = ExtraDmgAsData { src_mask: 0u8, dst_mask: 0u8, pct: 0.0, scope: "" }
+            while p.next_field()? is .Some(f) {
+                let cv_f = f.value
+                if f.key_eq("src_type") { d.src_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
+                else if f.key_eq("dst_type") { d.dst_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
+                else if f.key_eq("pct") { d.pct = read_json_f64(mut cv_f)? }
+                else if f.key_eq("scope") { d.scope = read_json_str(mut cv_f)? }
+                else { cv_f.skip_value()? }
+            }
+            .Some(.ExtraDamageAs(d))
+        }
+        .DamageTakenAs => {
+            let d = DmgTakenAsData { src_mask: 0u8, dst_mask: 0u8, pct: 0.0, hit_only: false }
+            while p.next_field()? is .Some(f) {
+                let cv_f = f.value
+                if f.key_eq("src_type") { d.src_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
+                else if f.key_eq("dst_type") { d.dst_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
+                else if f.key_eq("pct") { d.pct = read_json_f64(mut cv_f)? }
+                else if f.key_eq("hit_only") { d.hit_only = read_json_bool(mut cv_f)? }
+                else { cv_f.skip_value()? }
+            }
+            .Some(.DamageTakenAs(d))
+        }
+        .FlatDamageAdded => {
+            let d = FlatDmgAddedData { dmg_mask: 0u8, min_val: 0.0, max_val: 0.0, scope: "" }
+            while p.next_field()? is .Some(f) {
+                let cv_f = f.value
+                if f.key_eq("dmg_type") { d.dmg_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
+                else if f.key_eq("min_val") { d.min_val = read_json_f64(mut cv_f)? }
+                else if f.key_eq("max_val") { d.max_val = read_json_f64(mut cv_f)? }
+                else if f.key_eq("scope") { d.scope = read_json_str(mut cv_f)? }
+                else { cv_f.skip_value()? }
+            }
+            .Some(.FlatDamageAdded(d))
+        }
+        .ResOverrideOrCap => {
+            let d = ResOverrideData {
+                elem_mask: 0u8,
+                has_set_value: false,
+                set_value: 0.0,
+                has_max_res_delta: false,
+                max_res_delta: 0.0,
+                has_max_res_set: false,
+                max_res_set: 0.0,
+                ignore_enemy_res: false,
+                crit_only: false,
+                enemy_res_equals_yours: false,
+                enemy_res_lowest: false,
+                has_pen_floor: false,
+                pen_floor: 0.0,
+                aux_detail: "",
+            }
+            while p.next_field()? is .Some(f) {
+                let cv_f = f.value
+                if f.key_eq("element") { d.elem_mask = expand_element_mask(read_json_str(mut cv_f)?) }
+                else if f.key_eq("set_value") {
+                    if cv_f.kind()? == .Number { d.has_set_value = true; d.set_value = cv_f.as_f64()? }
+                    else { cv_f.skip_value()? }
+                } else if f.key_eq("max_res_delta") {
+                    if cv_f.kind()? == .Number { d.has_max_res_delta = true; d.max_res_delta = cv_f.as_f64()? }
+                    else { cv_f.skip_value()? }
+                } else if f.key_eq("max_res_set") {
+                    if cv_f.kind()? == .Number { d.has_max_res_set = true; d.max_res_set = cv_f.as_f64()? }
+                    else { cv_f.skip_value()? }
+                } else if f.key_eq("ignore_enemy_res") { d.ignore_enemy_res = read_json_bool(mut cv_f)? }
+                else if f.key_eq("crit_only") { d.crit_only = read_json_bool(mut cv_f)? }
+                else if f.key_eq("enemy_res_equals_yours") { d.enemy_res_equals_yours = read_json_bool(mut cv_f)? }
+                else if f.key_eq("enemy_res_lowest") { d.enemy_res_lowest = read_json_bool(mut cv_f)? }
+                else if f.key_eq("pen_floor") {
+                    if cv_f.kind()? == .Number { d.has_pen_floor = true; d.pen_floor = cv_f.as_f64()? }
+                    else { cv_f.skip_value()? }
+                } else if f.key_eq("params") && cv_f.kind()? == .Object {
+                    let sub = cv_f
+                    while sub.next_field()? is .Some(sf) {
+                        let cv_sf = sf.value
+                        let sk = sf.key_str()?
+                        if d.aux_detail.is_empty() { d.aux_detail = sk }
+                        cv_sf.skip_value()?
+                    }
+                } else { cv_f.skip_value()? }
+            }
+            .Some(.ResOverrideOrCap(d))
+        }
+        .KeystoneGrant => {
+            let kn = ""
+            while p.next_field()? is .Some(f) {
+                let cv_f = f.value
+                if f.key_eq("keystone_name") { kn = read_json_str(mut cv_f)? }
+                else { cv_f.skip_value()? }
+            }
+            .Some(.KeystoneGrant(kn))
+        }
+        .ConditionalStateOverride => {
+            let c = CondStateData {
+                condition: COND_OTHER,
+                has_uptime_boss: false,
+                uptime_boss: 0.0,
+                has_uptime_clear: false,
+                uptime_clear: 0.0,
+                azmeri_spirit: "",
+                effects: [],
+                warning: "",
+            }
+            while p.next_field()? is .Some(f) {
+                let cv_f = f.value
+                if f.key_eq("condition") { c.condition = parse_condition_code(read_json_str(mut cv_f)?) }
+                else if f.key_eq("uptime_boss") {
+                    if cv_f.kind()? == .Number { c.has_uptime_boss = true; c.uptime_boss = cv_f.as_f64()? }
+                    else { cv_f.skip_value()? }
+                } else if f.key_eq("uptime_clear") {
+                    if cv_f.kind()? == .Number { c.has_uptime_clear = true; c.uptime_clear = cv_f.as_f64()? }
+                    else { cv_f.skip_value()? }
+                } else if f.key_eq("azmeri_spirit") { c.azmeri_spirit = read_json_str(mut cv_f)? }
+                else if f.key_eq("warning") { c.warning = read_json_str(mut cv_f)? }
+                else if f.key_eq("effects") && cv_f.kind()? == .Object {
+                    let eo = cv_f
+                    while eo.next_field()? is .Some(ef) {
+                        let cv_ef = ef.value
+                        let ek = ef.key_str()?
+                        if cv_ef.kind()? == .Number {
+                            c.effects.push(CondEffect { key: ek, value: cv_ef.as_f64()? })
+                        } else {
+                            cv_ef.skip_value()?
+                        }
+                    }
+                } else { cv_f.skip_value()? }
+            }
+            .Some(.ConditionalStateOverride(c))
+        }
+        .DamageLuckRoll => {
+            let l = LuckRollData { scope: "damage", lucky: true, chance_pct: 0.0, during_charm_effect: false, conditional: false }
+            while p.next_field()? is .Some(f) {
+                let cv_f = f.value
+                if f.key_eq("scope") { l.scope = read_json_str(mut cv_f)? }
+                else if f.key_eq("lucky") { l.lucky = read_json_bool(mut cv_f)? }
+                else if f.key_eq("chance_pct") { l.chance_pct = read_json_f64(mut cv_f)? }
+                else if f.key_eq("during_charm_effect") { l.during_charm_effect = read_json_bool(mut cv_f)? }
+                else if f.key_eq("conditional") { l.conditional = read_json_bool(mut cv_f)? }
+                else { cv_f.skip_value()? }
+            }
+            .Some(.DamageLuckRoll(l))
+        }
+        .DefenceMechanicOverride => .Some(.DefenceMechanicOverride(parse_generic_kind_obj(mut p)?)),
+        .AilmentInteraction => .Some(.AilmentInteraction(parse_generic_kind_obj(mut p)?)),
+        .CritOverride => .Some(.CritOverride(parse_generic_kind_obj(mut p)?)),
+        .SkillCostAndSpirit => .Some(.SkillCostAndSpirit(parse_generic_kind_obj(mut p)?)),
+        .LeechAndRecoup => .Some(.LeechAndRecoup(parse_generic_kind_obj(mut p)?)),
+        .PresenceOrEnemyDebuff => .Some(.PresenceOrEnemyDebuff(parse_generic_kind_obj(mut p)?)),
+        .SocketOrEquipmentOverride => .Some(.SocketOrEquipmentOverride(parse_generic_kind_obj(mut p)?)),
+        .WeaponLocalOverride => .Some(.WeaponLocalOverride(parse_generic_kind_obj(mut p)?)),
+        .FlaskOrCharmMechanic => .Some(.FlaskOrCharmMechanic(parse_generic_kind_obj(mut p)?)),
+        .RageOrChargeMechanic => .Some(.RageOrChargeMechanic(parse_generic_kind_obj(mut p)?)),
+        .SelfDamageOrDownside => .Some(.SelfDamageOrDownside(parse_generic_kind_obj(mut p)?)),
+    }
+}
+
+fn load_primitives_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes.view_of())
+    if root.kind()? != .Object { return }
+    while root.next_field()? is .Some(rf) {
+        let cv_rf = rf.value
+        if rf.key_eq("uniques") && cv_rf.kind()? == .Object {
+            let umap = cv_rf
+            while umap.next_field()? is .Some(uf) {
+                let cv_uf = uf.value
+                let uname = uf.key_str()?
+                let rec_obj = cv_uf
+                if rec_obj.kind()? != .Object {
+                    rec_obj.skip_value()?
+                    continue
+                }
+                let generic_lines_ok = false
+                let generic_only = false
+                let prims = Vec.new<UniquePrimitive>()
+                let pmask = 0u32
+                while rec_obj.next_field()? is .Some(ef) {
+                    let cv_ef = ef.value
+                    if ef.key_eq("generic_lines_ok") {
+                        generic_lines_ok = read_json_bool(mut cv_ef)?
+                    } else if ef.key_eq("generic_only") {
+                        generic_only = read_json_bool(mut cv_ef)?
+                    } else if ef.key_eq("primitives") && cv_ef.kind()? == .Array {
+                        let arr = cv_ef
+                        while arr.next_elem()? is .Some(pe) {
+                            let ce_pe = pe
+                            if parse_one_primitive(mut ce_pe)? is .Some(pr) {
+                                let idx = pr.prim_type().index()
+                                pmask = pmask | (1u32 << idx.to_u32())
+                                db.prim_type_counts[idx] = db.prim_type_counts[idx] + 1u32
+                                prims.push(pr)
+                            }
+                        }
+                    } else {
+                        cv_ef.skip_value()?
+                    }
+                }
+                let pid = db.prim_records.len().to_i32()
+                db.prim_entry_count = db.prim_entry_count + 1u32
+                if generic_lines_ok { db.prim_ok_count = db.prim_ok_count + 1u32 }
+                db.prim_by_name.insert(uname.clone(), pid)
+                db.prim_records.push(UniquePrimRecord {
+                    name: uname,
+                    generic_lines_ok: generic_lines_ok,
+                    generic_only: generic_only,
+                    primitives: prims,
+                    prim_type_mask: pmask,
+                })
+            }
+        } else {
+            cv_rf.skip_value()?
+        }
+    }
+}
+
+fn load_corrupted_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes.view_of())
+    if root.kind()? != .Object { return }
+    while root.next_field()? is .Some(rf) {
+        let cv_rf = rf.value
+        if rf.key_eq("corrupted_implicits") && cv_rf.kind()? == .Array {
+            let arr = cv_rf
+            while arr.next_elem()? is .Some(mod_obj) {
+                let mo = mod_obj
+                if mo.kind()? != .Object {
+                    mo.skip_value()?
+                    continue
+                }
+                let line = ""
+                let wkeys = Vec.new<str>()
+                let wvals = Vec.new<f64>()
+                while mo.next_field()? is .Some(mf) {
+                    let cv_mf = mf.value
+                    if mf.key_eq("lines") {
+                        let ls = read_str_array(mut cv_mf)?
+                        if !ls.is_empty() { line = ls[0].trim().clone() }
+                    } else if mf.key_eq("weight_key") {
+                        wkeys = read_str_array(mut cv_mf)?
+                    } else if mf.key_eq("weight_val") {
+                        wvals = read_f64_array(mut cv_mf)?
+                    } else {
+                        cv_mf.skip_value()?
+                    }
+                }
+                if line.is_empty() { continue }
+                db.corrupted_implicit_count = db.corrupted_implicit_count + 1u32
+                let n = if wkeys.len() < wvals.len() { wkeys.len() } else { wvals.len() }
+                for i in 0u64..n {
+                    if wvals[i] <= 0.0 { continue }
+                    let key = wkeys[i].clone()
+                    if db.corrupted_by_key.get_cloned(key) is .Some(existing) {
+                        if !existing.contains(line) {
+                            existing.push(line.clone())
+                            db.corrupted_by_key.insert(key, existing)
+                        }
+                    } else {
+                        let nv = Vec.new<str>()
+                        nv.push(line.clone())
+                        db.corrupted_by_key.insert(key, nv)
+                    }
+                }
+            }
+        } else {
+            cv_rf.skip_value()?
+        }
+    }
+}
+
+fn strip_legacy_prefix(id: str) -> str {
+    if id.starts_with("Legacy of ") {
+        id[10u64..id.len()].clone()
+    } else {
+        id.clone()
+    }
+}
+
+fn parse_mageblood_legacy_pool(mut arr: std.json.Cursor, mut out: Vec<MagebloodLegacyDef>) fails { std.json.Bad } {
+    if arr.kind()? != .Array {
+        arr.skip_value()?
+        return
+    }
+    while arr.next_elem()? is .Some(elem) {
+        let el = elem
+        if el.kind()? != .Object {
+            el.skip_value()?
+            continue
+        }
+        let id = ""
+        let effect = ""
+        let keys = Vec.new<CondEffect>()
+        while el.next_field()? is .Some(f) {
+            let cv_f = f.value
+            if f.key_eq("id") {
+                id = read_json_str(mut cv_f)?
+            } else if f.key_eq("effect") {
+                effect = read_json_str(mut cv_f)?
+            } else if f.key_eq("keys") && cv_f.kind()? == .Object {
+                let ko = cv_f
+                while ko.next_field()? is .Some(kf) {
+                    let cv_kf = kf.value
+                    let kk = kf.key_str()?
+                    let kv: f64 = read_json_f64(mut cv_kf)?
+                    keys.push(CondEffect { key: kk, value: kv })
+                }
+            } else {
+                cv_f.skip_value()?
+            }
+        }
+        if !id.is_empty() {
+            let short_nm = strip_legacy_prefix(id)
+            out.push(MagebloodLegacyDef {
+                id: id,
+                short_name: short_nm,
+                effect: effect,
+                stat_keys: keys,
+            })
+        }
+    }
+}
+
+fn compute_line_hints(lines: [str]) -> (f64, f64, f64, f64, bool) {
+    let dmg: f64 = 0.0
+    let def: f64 = 0.0
+    let rar: f64 = 0.0
+    let spr: f64 = 0.0
+    let ci_fatal = false
+    for ln in lines {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if low.contains("mana costs converted to life costs") || low.contains("bypasses energy shield") {
+            ci_fatal = true
+        }
+        if low.contains("rarity of items found") { rar = rar + 1.0 }
+        if low.contains("to spirit") { spr = spr + 1.0 }
+        if low.contains("increased damage") || low.contains("increased attack") || low.contains("increased spell")
+            || low.contains("critical hit chance") || low.contains("critical damage bonus") || low.contains("adds ") {
+            dmg = dmg + 1.0
+        }
+        if low.contains("maximum life") || low.contains("energy shield") || low.contains("armour")
+            || low.contains("evasion") || low.contains("resistance") || low.contains("block chance") {
+            def = def + 1.0
+        }
+    }
+    (dmg, def, rar, spr, ci_fatal)
+}
+
+fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes.view_of())
+    if root.kind()? != .Object { return }
+    while root.next_field()? is .Some(rf) {
+        let cv_rf = rf.value
+        if rf.key_eq("uniques") && cv_rf.kind()? == .Object {
+            let umap = cv_rf
+            while umap.next_field()? is .Some(uf) {
+                let cv_uf = uf.value
+                let key_name = uf.key_str()?
+                let obj = cv_uf
+                if obj.kind()? != .Object {
+                    obj.skip_value()?
+                    continue
+                }
+                let name_en = key_name.clone()
+                let name_zh_tw = ""
+                let base_name = ""
+                let slot_str = ""
+                let item_class = ""
+                let classification = ""
+                let price_sensitivity = "normal"
+                let min_tier: sebbuild.poe_types.StageTier = .Early
+                let req_lv = 1i32
+                let innate_sockets = 0i32
+                let market_price_div: f64 = 0.0
+                let implicit_lines = Vec.new<str>()
+                let explicit_lines = Vec.new<str>()
+                while obj.next_field()? is .Some(ef) {
+                    let cv_ef = ef.value
+                    if ef.key_eq("name_en") { name_en = read_json_str(mut cv_ef)? }
+                    else if ef.key_eq("name_zh_tw") { name_zh_tw = read_json_str(mut cv_ef)? }
+                    else if ef.key_eq("base_name") { base_name = read_json_str(mut cv_ef)? }
+                    else if ef.key_eq("slot") { slot_str = read_json_str(mut cv_ef)? }
+                    else if ef.key_eq("item_class") { item_class = read_json_str(mut cv_ef)? }
+                    else if ef.key_eq("classification") { classification = read_json_str(mut cv_ef)? }
+                    else if ef.key_eq("price_sensitivity") { price_sensitivity = read_json_str(mut cv_ef)? }
+                    else if ef.key_eq("min_tier") { min_tier = parse_min_tier(read_json_str(mut cv_ef)?) }
+                    else if ef.key_eq("req_lv") { req_lv = read_json_i32(mut cv_ef)? }
+                    else if ef.key_eq("innate_sockets") { innate_sockets = read_json_i32(mut cv_ef)? }
+                    else if ef.key_eq("market_price_div") { market_price_div = read_json_f64(mut cv_ef)? }
+                    else if ef.key_eq("implicit_lines") { implicit_lines = read_str_array(mut cv_ef)? }
+                    else if ef.key_eq("explicit_lines") { explicit_lines = read_str_array(mut cv_ef)? }
+                    else if ef.key_eq("bespoke_spec") && cv_ef.kind()? == .Object && key_name == "Mageblood" {
+                        let bs = cv_ef
+                        while bs.next_field()? is .Some(bf) {
+                            let cv_bf = bf.value
+                            if bf.key_eq("legacy_pool_14") {
+                                parse_mageblood_legacy_pool(mut cv_bf, mut db.mageblood_legacies)?
+                            } else {
+                                cv_bf.skip_value()?
+                            }
+                        }
+                    } else {
+                        cv_ef.skip_value()?
+                    }
+                }
+
+                let uid = db.entries.len().to_u16()
+                let flags = 0u32
+                let is_jewel = (item_class == "Jewels")
+                if is_jewel {
+                    flags = flags | UFLAG_IS_JEWEL
+                    db.jewel_count = db.jewel_count + 1u32
+                } else {
+                    db.equipment_count = db.equipment_count + 1u32
+                }
+                if is_banned_unique(name_en) { flags = flags | UFLAG_BANNED }
+                if is_legacy_sim_handled(name_en) { flags = flags | UFLAG_LEGACY_BESPOKE }
+                if is_jewel_engine_unique(name_en) { flags = flags | UFLAG_JEWEL_ENGINE }
+                if is_flagship_combo_unique(name_en) { flags = flags | UFLAG_FLAGSHIP_COMBO }
+                if is_two_hand_weapon_class(item_class) { flags = flags | UFLAG_IS_TWO_HAND }
+                let wbit = weapon_class_bit(item_class)
+                if wbit != 0u32 { flags = flags | UFLAG_IS_WEAPON }
+                if is_armour_class(item_class) { flags = flags | UFLAG_IS_ARMOUR }
+                if is_zero_phys_base(base_name) { flags = flags | UFLAG_NO_PHYS_DMG }
+                if is_ci_fatal_base(base_name) { flags = flags | UFLAG_CI_FATAL }
+
+                let (h_dmg_i, h_def_i, h_rar_i, h_spr_i, ci_imp) = compute_line_hints(implicit_lines.view_of())
+                let (h_dmg_e, h_def_e, h_rar_e, h_spr_e, ci_exp) = compute_line_hints(explicit_lines.view_of())
+                if ci_imp || ci_exp { flags = flags | UFLAG_CI_FATAL }
+
+                // Link primitive record & bake primitive-derived flags.
+                let prim_id = -1i32
+                let pmask = 0u32
+                let prim_ok = false
+                if db.prim_by_name.get_view(name_en) is .Some(pid_v) {
+                    prim_id = pid_v
+                    if prim_id >= 0i32 {
+                        if db.prim_records.get_view(prim_id.to_u64()) is .Some(prec) {
+                            pmask = prec.prim_type_mask
+                            if prec.generic_lines_ok && (!prec.primitives.is_empty() || prec.generic_only) {
+                                prim_ok = true
+                                flags = flags | UFLAG_PRIMITIVE_MODELED
+                            }
+                            for pr in prec.primitives {
+                                match pr {
+                                    .WeaponLocalOverride(w) => {
+                                        if w.kind == "no_phys_dmg" { flags = flags | UFLAG_NO_PHYS_DMG }
+                                    }
+                                    .SocketOrEquipmentOverride(s) => {
+                                        if s.kind == "disable_body_armour" { flags = flags | UFLAG_DISABLE_BODY }
+                                        else if s.kind == "cannot_use_other_ring" { flags = flags | UFLAG_BAN_OTHER_RING }
+                                        else if s.kind == "cannot_dual_wield" { flags = flags | UFLAG_NO_DUAL_WIELD }
+                                        else if s.kind == "wield_2h_in_1h" { flags = flags | UFLAG_WIELD_2H_IN_1H }
+                                    }
+                                    .DefenceMechanicOverride(d) => {
+                                        if d.kind == "dot_bypass_es" { flags = flags | UFLAG_CI_FATAL }
+                                    }
+                                    .SelfDamageOrDownside(d) => {
+                                        if d.kind == "disable_body_armour" { flags = flags | UFLAG_DISABLE_BODY }
+                                        else if d.kind == "cannot_use_other_ring" { flags = flags | UFLAG_BAN_OTHER_RING }
+                                        else if d.kind == "cannot_dual_wield" { flags = flags | UFLAG_NO_DUAL_WIELD }
+                                        else if d.kind == "self_dot_bypass_es" { flags = flags | UFLAG_CI_FATAL }
+                                    }
+                                    .ResOverrideOrCap(r) => {
+                                        if r.ignore_enemy_res && (r.elem_mask & DMG_MASK_ELE) != 0u8 && (r.elem_mask & DMG_MASK_CHAOS) == 0u8 {
+                                            flags = flags | UFLAG_ELE_ONLY_IGNORE_RES
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Compute fail-closed modeled-and-safe flag (matches Python is_unique_modeled_and_safe).
+                if classification == "generic_ready" || classification == "needs_generic_parser" {
+                    flags = flags | UFLAG_GENERIC_ONLY_OK
+                }
+                let is_safe = if prim_ok {
+                    true
+                } else if classification == "fail_closed_unmodeled" {
+                    false
+                } else if (flags & (UFLAG_LEGACY_BESPOKE | UFLAG_JEWEL_ENGINE)) != 0u32 {
+                    true
+                } else if classification == "generic_ready" || classification == "needs_generic_parser" {
+                    true
+                } else {
+                    false
+                }
+                if is_safe {
+                    flags = flags | UFLAG_MODELED_SAFE
+                }
+
+                let smask = slot_mask_for_entry(slot_str, item_class)
+                let norm_name = sebbuild.poe_types.norm_key(name_en)
+                db.by_name.insert(name_en.clone(), uid)
+                db.by_norm_name.insert(norm_name, uid)
+                db.entries.push(UniqueEntry {
+                    id: uid,
+                    name_en: name_en,
+                    name_zh_tw: name_zh_tw,
+                    base_name: base_name,
+                    slot_str: slot_str,
+                    item_class: item_class,
+                    classification: classification,
+                    price_sensitivity: price_sensitivity,
+                    min_tier: min_tier,
+                    req_lv: req_lv,
+                    innate_sockets: innate_sockets,
+                    market_price_div: market_price_div,
+                    implicit_lines: implicit_lines,
+                    explicit_lines: explicit_lines,
+                    prim_id: prim_id,
+                    prim_type_mask: pmask,
+                    slot_mask: smask,
+                    weapon_class_mask: wbit,
+                    flags: flags,
+                    relevance_hint_dmg: h_dmg_i + h_dmg_e,
+                    relevance_hint_def: h_def_i + h_def_e,
+                    relevance_hint_rarity: h_rar_i + h_rar_e,
+                    relevance_hint_spirit: h_spr_i + h_spr_e,
+                })
+            }
+        } else {
+            cv_rf.skip_value()?
+        }
+    }
+}
+
+pub fn load_unique_db(poe2db_dir: str) -> UniqueDb
+    needs { std.sys.Fs }
+    fails { std.sys.IoError, std.Malformed, std.json.Bad }
+{
+    let db = UniqueDb {
+        entries: [],
+        by_name: Map.new<str, u16>(),
+        by_norm_name: Map.new<str, u16>(),
+        prim_records: [],
+        prim_by_name: Map.new<str, i32>(),
+        corrupted_by_key: Map.new<str, Vec<str>>(),
+        mageblood_legacies: [],
+        prim_type_counts: [0u32; 22],
+        equipment_count: 0u32,
+        jewel_count: 0u32,
+        prim_entry_count: 0u32,
+        prim_ok_count: 0u32,
+        corrupted_implicit_count: 0u32,
+    }
+
+    let prim_path = std.path.join(poe2db_dir, "unique_primitives_1.0.json")
+    if std.sys.Fs.exists(prim_path)? {
+        let prim_text = std.sys.Fs.read_text(prim_path)?
+        load_primitives_into(prim_text, mut db)?
+    }
+
+    let sm_path = std.path.join(poe2db_dir, "special_mods_1.0.json")
+    if std.sys.Fs.exists(sm_path)? {
+        let sm_text = std.sys.Fs.read_text(sm_path)?
+        load_corrupted_into(sm_text, mut db)?
+    }
+
+    let u_path = std.path.join(poe2db_dir, "uniques_1.0.json")
+    let u_text = std.sys.Fs.read_text(u_path)?
+    load_uniques_into(u_text, mut db)?
+
+    db
+}
+
+// Extract equipped primitives directly from dense UniqueDb (respects legacy 34-unique skip set!).
+pub fn extract_equipped_primitives(
+    db: UniqueDb,
+    items: [sebbuild.poe_types.LiteralItem],
+    skip_legacy: bool,
+) -> Vec<EquippedPrimitive> {
+    let out = Vec.new<EquippedPrimitive>()
+    for it in items {
+        if it.rarity != .Unique || it.name.is_empty() {
+            continue
+        }
+        if skip_legacy && is_legacy_sim_handled(it.name) {
+            continue
+        }
+        let .Some(pid_v) = db.prim_by_name.get_view(it.name) else { continue }
+        let pid = pid_v
+        if pid < 0i32 { continue }
+        let .Some(rec) = db.prim_records.get_view(pid.to_u64()) else { continue }
+        if !rec.generic_lines_ok { continue }
+        for pr in rec.primitives {
+            out.push(EquippedPrimitive {
+                unique_name: it.name.clone(),
+                prim: clone_primitive(pr),
+            })
+        }
+    }
+    out
+}
+
+pub fn clone_generic_kind(g: GenericKindData) -> GenericKindData {
+    GenericKindData {
+        kind: g.kind.clone(),
+        action: g.action.clone(),
+        detail: g.detail.clone(),
+        ailment: g.ailment.clone(),
+        elem_mask: g.elem_mask,
+        scope: g.scope.clone(),
+        skill_name: g.skill_name.clone(),
+        trigger: g.trigger.clone(),
+        level: g.level,
+        value: g.value,
+        has_value: g.has_value,
+        extra_num: g.extra_num,
+        extra_cap: g.extra_cap,
+        has_cap: g.has_cap,
+        src_stat: g.src_stat.clone(),
+        per_amount: g.per_amount,
+        dst_amount: g.dst_amount,
+        flag_a: g.flag_a,
+        warning: g.warning.clone(),
+        qotf_base_ms_pct: g.qotf_base_ms_pct,
+        qotf_ev_per_1pct: g.qotf_ev_per_1pct,
+        qotf_cap_pct: g.qotf_cap_pct,
+        uptime_boss: g.uptime_boss,
+        uptime_clear: g.uptime_clear,
+    }
+}
+
+pub fn clone_primitive(p: UniquePrimitive) -> UniquePrimitive {
+    match p {
+        .StatPerStat(d) => .StatPerStat(StatPerStatData {
+            src_stat: d.src_stat.clone(),
+            dst_stat: d.dst_stat.clone(),
+            per_amount: d.per_amount,
+            dst_amount: d.dst_amount,
+            min_pct: d.min_pct,
+            max_pct: d.max_pct,
+            min_per: d.min_per,
+            max_per: d.max_per,
+            has_cap: d.has_cap,
+            cap: d.cap,
+            continuous_mode: d.continuous_mode,
+            warning: d.warning.clone(),
+        }),
+        .StatConversionPool(d) => .StatConversionPool(StatConvPoolData {
+            src_pool: d.src_pool.clone(),
+            dst_pool: d.dst_pool.clone(),
+            pct: d.pct,
+            remove_src: d.remove_src,
+            is_override: d.is_override,
+        }),
+        .StatModifierAppliesTo(d) => .StatModifierAppliesTo(StatModAppliesData {
+            src_mod: d.src_mod.clone(),
+            dst_mod: d.dst_mod.clone(),
+            pct: d.pct,
+        }),
+        .DamageConversionGlobal(d) => .DamageConversionGlobal(DmgConvData {
+            src_mask: d.src_mask,
+            dst_mask: d.dst_mask,
+            pct: d.pct,
+            scope: d.scope.clone(),
+        }),
+        .ExtraDamageAs(d) => .ExtraDamageAs(ExtraDmgAsData {
+            src_mask: d.src_mask,
+            dst_mask: d.dst_mask,
+            pct: d.pct,
+            scope: d.scope.clone(),
+        }),
+        .DamageTakenAs(d) => .DamageTakenAs(DmgTakenAsData {
+            src_mask: d.src_mask,
+            dst_mask: d.dst_mask,
+            pct: d.pct,
+            hit_only: d.hit_only,
+        }),
+        .FlatDamageAdded(d) => .FlatDamageAdded(FlatDmgAddedData {
+            dmg_mask: d.dmg_mask,
+            min_val: d.min_val,
+            max_val: d.max_val,
+            scope: d.scope.clone(),
+        }),
+        .ResOverrideOrCap(d) => .ResOverrideOrCap(ResOverrideData {
+            elem_mask: d.elem_mask,
+            has_set_value: d.has_set_value,
+            set_value: d.set_value,
+            has_max_res_delta: d.has_max_res_delta,
+            max_res_delta: d.max_res_delta,
+            has_max_res_set: d.has_max_res_set,
+            max_res_set: d.max_res_set,
+            ignore_enemy_res: d.ignore_enemy_res,
+            crit_only: d.crit_only,
+            enemy_res_equals_yours: d.enemy_res_equals_yours,
+            enemy_res_lowest: d.enemy_res_lowest,
+            has_pen_floor: d.has_pen_floor,
+            pen_floor: d.pen_floor,
+            aux_detail: d.aux_detail.clone(),
+        }),
+        .DefenceMechanicOverride(g) => .DefenceMechanicOverride(clone_generic_kind(g)),
+        .AilmentInteraction(g) => .AilmentInteraction(clone_generic_kind(g)),
+        .CritOverride(g) => .CritOverride(clone_generic_kind(g)),
+        .SkillCostAndSpirit(g) => .SkillCostAndSpirit(clone_generic_kind(g)),
+        .LeechAndRecoup(g) => .LeechAndRecoup(clone_generic_kind(g)),
+        .KeystoneGrant(s) => .KeystoneGrant(s.clone()),
+        .PresenceOrEnemyDebuff(g) => .PresenceOrEnemyDebuff(clone_generic_kind(g)),
+        .ConditionalStateOverride(c) => {
+            let efs = Vec.new<CondEffect>()
+            for ef in c.effects {
+                efs.push(CondEffect { key: ef.key.clone(), value: ef.value })
+            }
+            .ConditionalStateOverride(CondStateData {
+                condition: c.condition,
+                has_uptime_boss: c.has_uptime_boss,
+                uptime_boss: c.uptime_boss,
+                has_uptime_clear: c.has_uptime_clear,
+                uptime_clear: c.uptime_clear,
+                azmeri_spirit: c.azmeri_spirit.clone(),
+                effects: efs,
+                warning: c.warning.clone(),
+            })
+        }
+        .SocketOrEquipmentOverride(g) => .SocketOrEquipmentOverride(clone_generic_kind(g)),
+        .WeaponLocalOverride(g) => .WeaponLocalOverride(clone_generic_kind(g)),
+        .FlaskOrCharmMechanic(g) => .FlaskOrCharmMechanic(clone_generic_kind(g)),
+        .RageOrChargeMechanic(g) => .RageOrChargeMechanic(clone_generic_kind(g)),
+        .DamageLuckRoll(l) => .DamageLuckRoll(LuckRollData {
+            scope: l.scope.clone(),
+            lucky: l.lucky,
+            chance_pct: l.chance_pct,
+            during_charm_effect: l.during_charm_effect,
+            conditional: l.conditional,
+        }),
+        .SelfDamageOrDownside(g) => .SelfDamageOrDownside(clone_generic_kind(g)),
+    }
+}

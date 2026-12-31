@@ -1,0 +1,348 @@
+// Smooth dimensionless real-simulator log-Jacobian and direct flat Vec<f64> node scoring.
+// Ported from `src/sebbuild_poe2/core/exact_tree_solver.py` (lines 839-1066).
+namespace sebbuild.poe_tree_solver
+
+pub struct StatJacobianRow {
+    pub boss: f64 = 0.0,
+    pub clear: f64 = 0.0,
+    pub exp_clear: f64 = 0.0,
+    pub pool: f64 = 0.0,
+    pub ehp: f64 = 0.0,
+    pub mana: f64 = 0.0,
+    pub has_illegal_pos_pen: bool = false,
+    pub illegal_pos_pen: f64 = 0.0,
+    pub has_illegal_neg_pen: bool = false,
+    pub illegal_neg_pen: f64 = 0.0,
+}
+
+pub fn StatJacobianRow.zero() -> StatJacobianRow {
+    StatJacobianRow {}
+}
+
+pub struct StatJacobian {
+    pub rows: Vec<StatJacobianRow>,
+    pub active_keys: Vec<u16>,
+    pub base_summary: EvalMetrics,
+    pub timeout_count: i32 = 0i32,
+}
+
+pub struct JacobianScoreParams {
+    pub w_boss: f64 = UNIFIED_BOSS_WEIGHT,
+    pub w_clear: f64 = UNIFIED_CLEAR_WEIGHT,
+    pub w_exp_clear: f64 = UNIFIED_EXPEDITION_CLEAR_WEIGHT,
+    pub w_pool: f64 = 0.25,
+    pub w_ehp: f64 = 0.10,
+    pub w_mana: f64 = 0.30,
+    pub socket_value: f64 = 0.06,
+    pub attr_bonus: f64 = 0.0,
+    pub allow_sockets: bool = true,
+    pub prox_lambda: f64 = 0.0,
+}
+
+// Compute exact smooth dimensionless log-sensitivities for every stat key present on reachable
+// nodes in `csr` (active-key pruning, EMA damping, one-sided illegal pos/neg penalty probing,
+// and timeout safety so timeouts never inject fake illegal penalties).
+//
+// `eval_delta_fn(stat_id, delta_val)` evaluates the baseline + single stat perturbation.
+// Pass `stat_id = 65535u16, delta_val = 0.0` (or `is_base = true`)? Even cleaner:
+// `eval_delta_fn(stat_id: u16, delta: f64, is_baseline: bool) -> MetricEvalStatus`.
+pub fn compute_smooth_stat_jacobian(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    reachable_mask: [u8],
+    eval_delta_fn: (u16, f64, bool) -> MetricEvalStatus,
+    prev_jac_opt: Option<view StatJacobian>,
+    ema_alpha: f64,
+    probe_keys_filter: [u16],
+) -> Option<StatJacobian> {
+    let n = csr.n.to_u64()
+    let max_id: u64 = 0u64
+    let sid_len = csr.stat_ids.len()
+    for i in 0u64..sid_len {
+        let id_u = csr.stat_ids[i].to_u64()
+        if id_u > max_id {
+            max_id = id_u
+        }
+    }
+    let table_len = if prev_jac_opt is .Some(pj) {
+        let pl = pj.rows.len()
+        if pl > max_id + 1u64 { pl } else { max_id + 1u64 }
+    } else {
+        max_id + 1u64
+    }
+    if table_len == 0u64 {
+        table_len = 1u64
+    }
+
+    let max_mag = Vec.filled<f64>(table_len, 0.0)
+    let has_neg = Vec.filled<u8>(table_len, 0u8)
+    let present = Vec.filled<u8>(table_len, 0u8)
+    let has_reach = reachable_mask.len() >= n
+
+    for ni in 0u64..n {
+        if has_reach && reachable_mask[ni] == 0u8 {
+            continue
+        }
+        let sb = csr.stat_off[ni].to_u64()
+        let se = csr.stat_off[ni + 1u64].to_u64()
+        for si in sb..se {
+            let sid = csr.stat_ids[si].to_u64()
+            let fv = csr.stat_vals[si]
+            present[sid] = 1u8
+            if fv < 0.0 {
+                has_neg[sid] = 1u8
+            }
+            let av = std.f64.abs(fv)
+            if av > max_mag[sid] {
+                max_mag[sid] = av
+            }
+        }
+    }
+
+    // Active-key pruning: only probe stat keys present on reachable nodes (optionally filtered).
+    let filter_mask = Vec.filled<u8>(table_len, 0u8)
+    let use_filter = probe_keys_filter.len() > 0u64
+    if use_filter {
+        for fk in probe_keys_filter {
+            let fu = fk.to_u64()
+            if fu < table_len {
+                filter_mask[fu] = 1u8
+            }
+        }
+    }
+
+    let active_keys = Vec.new<u16>()
+    for k in 0u64..table_len {
+        if present[k] != 0u8 && (!use_filter || filter_mask[k] != 0u8) {
+            active_keys.push(k.to_u16())
+        }
+    }
+
+    // Evaluate baseline.
+    let base_m = match eval_delta_fn(0u16, 0.0, true) {
+        .Ok(m) => m,
+        .Illegal => return .None,
+        .Timeout => return .None,
+    }
+    let b_boss: f64 = std.f64.max(1.0, base_m.boss)
+    let b_clear: f64 = std.f64.max(1.0, base_m.clear)
+    let b_exp_clear: f64 = std.f64.max(1.0, base_m.exp_clear)
+    let b_pool: f64 = std.f64.max(1.0, base_m.pool)
+    let b_ehp: f64 = std.f64.max(1.0, base_m.ehp)
+    let b_mana: f64 = base_m.mana
+
+    let ln_b_boss: f64 = std.f64.ln(b_boss)
+    let ln_b_clear: f64 = std.f64.ln(b_clear)
+    let ln_b_exp: f64 = std.f64.ln(b_exp_clear)
+    let ln_b_pool: f64 = std.f64.ln(b_pool)
+    let ln_b_ehp: f64 = std.f64.ln(b_ehp)
+
+    let rows = Vec.filled<StatJacobianRow>(table_len, StatJacobianRow.zero())
+    let timeout_count: i32 = 0i32
+
+    for k_u16 in active_keys.view_of() {
+        let ku = k_u16.to_u64()
+        let mm = max_mag[ku]
+        let step: f64 = if mm > 1e-9 { std.f64.min(50.0, mm) } else { 1.0 }
+        let pos_res = eval_delta_fn(k_u16, step, false)
+        match pos_res {
+            .Timeout => {
+                // Never invent a fake illegal penalty on Timeout.
+                timeout_count = timeout_count + 1i32
+            },
+            .Illegal => {
+                let pen: f64 = -0.15 / step
+                let row = StatJacobianRow {
+                    boss: 0.0,
+                    clear: 0.0,
+                    exp_clear: 0.0,
+                    pool: 0.0,
+                    ehp: 0.0,
+                    mana: 0.0,
+                    has_illegal_pos_pen: true,
+                    illegal_pos_pen: pen,
+                    has_illegal_neg_pen: false,
+                    illegal_neg_pen: 0.0,
+                }
+                if has_neg[ku] != 0u8 {
+                    let neg_res = eval_delta_fn(k_u16, -step, false)
+                    match neg_res {
+                        .Illegal => {
+                            row.has_illegal_neg_pen = true
+                            row.illegal_neg_pen = pen
+                        },
+                        .Timeout => {
+                            timeout_count = timeout_count + 1i32
+                        },
+                        .Ok(_) => {},
+                    }
+                }
+                rows[ku] = row
+            },
+            .Ok(mp) => {
+                let p_boss: f64 = std.f64.max(1.0, mp.boss)
+                let p_clear: f64 = std.f64.max(1.0, mp.clear)
+                let p_exp: f64 = std.f64.max(1.0, mp.exp_clear)
+                let p_pool: f64 = std.f64.max(1.0, mp.pool)
+                let p_ehp: f64 = std.f64.max(1.0, mp.ehp)
+                rows[ku] = StatJacobianRow {
+                    boss: (std.f64.ln(p_boss) - ln_b_boss) / step,
+                    clear: (std.f64.ln(p_clear) - ln_b_clear) / step,
+                    exp_clear: (std.f64.ln(p_exp) - ln_b_exp) / step,
+                    pool: (std.f64.ln(p_pool) - ln_b_pool) / step,
+                    ehp: (std.f64.ln(p_ehp) - ln_b_ehp) / step,
+                    mana: (mp.mana - b_mana) / step,
+                    has_illegal_pos_pen: false,
+                    illegal_pos_pen: 0.0,
+                    has_illegal_neg_pen: false,
+                    illegal_neg_pen: 0.0,
+                }
+            },
+        }
+    }
+
+    // Optional EMA damping against previous Jacobian.
+    if prev_jac_opt is .Some(prev) {
+        if ema_alpha > 0.0 && ema_alpha < 1.0 {
+            let one_m: f64 = 1.0 - ema_alpha
+            let plen = prev.rows.len()
+            for ku in 0u64..table_len {
+                if ku < plen {
+                    let cur_r = rows[ku]
+                    let prev_r = prev.rows[ku]
+                    rows[ku] = StatJacobianRow {
+                        boss: one_m * prev_r.boss + ema_alpha * cur_r.boss,
+                        clear: one_m * prev_r.clear + ema_alpha * cur_r.clear,
+                        exp_clear: one_m * prev_r.exp_clear + ema_alpha * cur_r.exp_clear,
+                        pool: one_m * prev_r.pool + ema_alpha * cur_r.pool,
+                        ehp: one_m * prev_r.ehp + ema_alpha * cur_r.ehp,
+                        mana: one_m * prev_r.mana + ema_alpha * cur_r.mana,
+                        has_illegal_pos_pen: cur_r.has_illegal_pos_pen,
+                        illegal_pos_pen: cur_r.illegal_pos_pen,
+                        has_illegal_neg_pen: cur_r.has_illegal_neg_pen,
+                        illegal_neg_pen: cur_r.illegal_neg_pen,
+                    }
+                }
+            }
+        }
+    }
+
+    let base_summary = EvalMetrics {
+        boss: b_boss,
+        clear: b_clear,
+        exp_clear: b_exp_clear,
+        pool: b_pool,
+        ehp: b_ehp,
+        mana: b_mana,
+    }
+    .Some(StatJacobian { rows, active_keys, base_summary, timeout_count })
+}
+
+// Write flat node weights directly into `out_weights` (length >= csr.n) for `sebbuild.tree_engine`.
+// Zero per-node allocations!
+pub fn score_all_nodes_into(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    jac: StatJacobian,
+    params: JacobianScoreParams,
+    extra_node_bonus: [f64],
+    socket_radius_bonuses: [f64],
+    incumbent_mask: [u8],
+    mut out_weights: [f64],
+) {
+    let n = csr.n.to_u64()
+    if out_weights.len() < n {
+        return
+    }
+    let root_u: u64 = if csr.root_idx >= 0i32 { csr.root_idx.to_u64() } else { n }
+    let rlen = jac.rows.len()
+    let has_extra = extra_node_bonus.len() >= n
+    let has_sock_r = socket_radius_bonuses.len() >= n
+    let use_prox = params.prox_lambda > 0.0 && incumbent_mask.len() >= n
+
+    for i in 0u64..n {
+        if i == root_u {
+            out_weights[i] = 0.0
+            continue
+        }
+        let ex: f64 = if has_extra { extra_node_bonus[i] } else { 0.0 }
+        if masks.is_socket[i] != 0u8 {
+            let s_val: f64 = if params.allow_sockets { params.socket_value } else { -1e4 }
+            if params.allow_sockets {
+                if has_sock_r {
+                    s_val = s_val + socket_radius_bonuses[i]
+                }
+                s_val = s_val + ex
+                if use_prox && incumbent_mask[i] != 0u8 {
+                    s_val = s_val + params.prox_lambda
+                }
+            }
+            out_weights[i] = s_val
+            continue
+        }
+
+        let sb = csr.stat_off[i].to_u64()
+        let se = csr.stat_off[i + 1u64].to_u64()
+        let val: f64 = 0.0
+        for si in sb..se {
+            let sid = csr.stat_ids[si].to_u64()
+            if sid >= rlen {
+                continue
+            }
+            let fv = csr.stat_vals[si]
+            let jr = jac.rows[sid]
+            if fv > 0.0 && jr.has_illegal_pos_pen {
+                val = val + fv * jr.illegal_pos_pen
+            } else if fv < 0.0 && jr.has_illegal_neg_pen {
+                val = val + std.f64.abs(fv) * jr.illegal_neg_pen
+            } else {
+                val = val + fv * (
+                    params.w_boss * jr.boss
+                    + params.w_clear * jr.clear
+                    + params.w_exp_clear * jr.exp_clear
+                    + params.w_pool * jr.pool
+                    + params.w_ehp * jr.ehp
+                    + params.w_mana * jr.mana
+                )
+            }
+        }
+
+        if masks.is_attr[i] != 0u8 {
+            val = val + (if params.attr_bonus > 0.0 { params.attr_bonus } else { -0.0025 })
+        } else if ex == 0.0 {
+            if sb == se {
+                val = val - 0.0030
+            } else if val == 0.0 {
+                val = val - 0.0028
+            }
+        }
+        val = val + ex
+        if use_prox && incumbent_mask[i] != 0u8 {
+            val = val + (if masks.is_attr[i] != 0u8 { 0.5 * params.prox_lambda } else { params.prox_lambda })
+        }
+        out_weights[i] = val
+    }
+}
+
+pub fn score_all_nodes_from_jacobian(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    jac: StatJacobian,
+    params: JacobianScoreParams,
+    extra_node_bonus: [f64],
+    socket_radius_bonuses: [f64],
+    incumbent_mask: [u8],
+) -> Vec<f64> {
+    let n = csr.n.to_u64()
+    let weights = Vec.filled<f64>(n, 0.0)
+    score_all_nodes_into(
+        csr,
+        masks,
+        jac,
+        params,
+        extra_node_bonus,
+        socket_radius_bonuses,
+        incumbent_mask,
+        mut weights.items.slice_mut(0u64, n),
+    )
+    weights
+}

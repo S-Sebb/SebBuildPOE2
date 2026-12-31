@@ -1,0 +1,614 @@
+// Pure-Blood Timeless Jewel loader & evaluator calling `sebbuild.timeless_engine` directly.
+// Zero C-ABI overhead. Loads `data/poe2db_1.0/timeless_passives_1.0.json` into flat arrays.
+namespace sebbuild.poe_jewels
+
+pub struct TimelessNotableDef {
+    pub id: str,
+    pub dn: str,
+    pub sd: Vec<str>,
+    pub weight: u32,
+    pub hash_val: u32,
+}
+
+pub struct TimelessStatDelta {
+    pub keys: Vec<str>,
+    pub vals: Vec<f64>,
+    pub per_tribute_denom: i32,
+    pub min_tribute: i32,
+    pub parsed: bool,
+}
+
+pub struct TimelessOverrideSocket {
+    pub acc_base: u32,
+    pub candidates: Vec<u32>,
+}
+
+pub struct TimelessSection {
+    pub version: u32,
+    pub seed_min: u32,
+    pub seed_max: u32,
+    pub pool: Vec<TimelessNotableDef>,
+    pub weights: Vec<u32>,
+    pub socket_valid_nodes: std.Map<i32, Vec<u32>>,
+}
+
+pub struct TimelessData {
+    pub jewel_slots: std.Map<i32, u32>,
+    pub heroic_tragedy: TimelessSection,
+    pub undying_hate: TimelessSection,
+    pub overrides: Vec<TimelessNotableDef>,
+    pub override_by_name: std.Map<str, u64>,
+    pub override_sockets: std.Map<i32, TimelessOverrideSocket>,
+}
+
+pub struct TimelessSeedResult {
+    pub jewel_kind: str,
+    pub socket_nid: i32,
+    pub seed: i32,
+    pub break_value: i32,
+    pub replaced_notables: std.Map<i32, TimelessNotableDef>,
+    pub override_placements: std.Map<i32, TimelessNotableDef>,
+    pub total_tribute: i32,
+    pub stats: std.Map<str, f64>,
+}
+
+priv fn parse_u32_vec(mut arr: std.json.Cursor) -> Vec<u32> fails { std.json.Bad } {
+    let out = Vec.new<u32>()
+    loop {
+        match arr.next_elem()? {
+            .Some(el) => {
+                match el.kind()? {
+                    .Number => out.push(el.as_u64()?.to_u32()),
+                    .Str => {
+                        let s = el.as_str()?
+                        let v = std.num.parse_u32(s) ?? 0u32
+                        out.push(v)
+                    }
+                    _ => { let _ = el.raw()?; }
+                }
+            }
+            .None => break,
+        }
+    }
+    out
+}
+
+priv fn parse_str_vec(mut arr: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
+    let out = Vec.new<str>()
+    loop {
+        match arr.next_elem()? {
+            .Some(el) => out.push(el.as_str()?),
+            .None => break,
+        }
+    }
+    out
+}
+
+priv fn parse_notable_def(obj: std.json.Cursor, is_override: bool) -> TimelessNotableDef fails { std.json.Bad } {
+    let id: str = obj.str_or("id", "")?
+    let dn: str = obj.str_or("dn", "")?
+    let weight: u32 = if is_override { 0u32 } else { obj.u64_or("weight", 0u64)?.to_u32() }
+    let hash_val: u32 = if is_override { obj.u64_or("hash", 0u64)?.to_u32() } else { 0u32 }
+    let sd = Vec.new<str>()
+    match obj.opt_field("sd")? {
+        .Some(arr_v) => { let arr = arr_v; sd = parse_str_vec(mut arr)? }
+        .None => {},
+    }
+    TimelessNotableDef { id: id, dn: dn, sd: sd, weight: weight, hash_val: hash_val }
+}
+
+priv fn parse_timeless_section(sec: std.json.Cursor) -> TimelessSection fails { std.json.Bad } {
+    let version: u32 = sec.u64_or("version", 0u64)?.to_u32()
+    let seed_min: u32 = sec.u64_or("seed_min", 0u64)?.to_u32()
+    let seed_max: u32 = sec.u64_or("seed_max", 0u64)?.to_u32()
+    let pool = Vec.new<TimelessNotableDef>()
+    let weights = Vec.new<u32>()
+    let pool_arr = sec.field("pool")?
+    loop {
+        match pool_arr.next_elem()? {
+            .Some(el) => {
+                let nd = parse_notable_def(el, false)?
+                weights.push(nd.weight)
+                pool.push(nd)
+            }
+            .None => break,
+        }
+    }
+    let socket_valid_nodes = std.Map.new<i32, Vec<u32>>()
+    let sock_obj = sec.field("sockets")?
+    loop {
+        match sock_obj.next_field()? {
+            .Some(f) => {
+                let fk = f.key_str()?
+                match parse_digits_i32(fk) {
+                    .Some(sid) => {
+                        let fv = f.value; let nids = parse_u32_vec(mut fv)?
+                        socket_valid_nodes.insert(sid, nids)
+                    }
+                    .None => { let _ = f.value.raw()?; }
+                }
+            }
+            .None => break,
+        }
+    }
+    TimelessSection {
+        version: version,
+        seed_min: seed_min,
+        seed_max: seed_max,
+        pool: pool,
+        weights: weights,
+        socket_valid_nodes: socket_valid_nodes,
+    }
+}
+
+pub fn TimelessData.from_json_bytes(bytes: [u8]) -> TimelessData fails { std.json.Bad } {
+    let root = std.json.Cursor.new(bytes)
+    let jewel_slots = std.Map.new<i32, u32>()
+    let slots_obj = root.field("jewel_slots")?
+    loop {
+        match slots_obj.next_field()? {
+            .Some(f) => {
+                let fk = f.key_str()?
+                match parse_digits_i32(fk) {
+                    .Some(sid) => jewel_slots.insert(sid, f.value.as_u64()?.to_u32()),
+                    .None => { let _ = f.value.raw()?; }
+                }
+            }
+            .None => break,
+        }
+    }
+    let ht = parse_timeless_section(root.field("heroic_tragedy")?)?
+    let uh_cursor = root.field("undying_hate")?
+    let uh = parse_timeless_section(uh_cursor)?
+    let overrides = Vec.new<TimelessNotableDef>()
+    let override_by_name = std.Map.new<str, u64>()
+    let ov_arr = uh_cursor.field("overrides")?
+    loop {
+        match ov_arr.next_elem()? {
+            .Some(el) => {
+                let od = parse_notable_def(el, true)?
+                let idx = overrides.len()
+                override_by_name.insert(od.dn.clone(), idx)
+                overrides.push(od)
+            }
+            .None => break,
+        }
+    }
+    let override_sockets = std.Map.new<i32, TimelessOverrideSocket>()
+    let ovs_obj = uh_cursor.field("override_sockets")?
+    loop {
+        match ovs_obj.next_field()? {
+            .Some(f) => {
+                let fk = f.key_str()?
+                match parse_digits_i32(fk) {
+                    .Some(sid) => {
+                        let acc_base: u32 = f.value.u64_or("acc_base", 0u64)?.to_u32()
+                        let cands = Vec.new<u32>()
+                        match f.value.opt_field("candidates")? {
+                            .Some(arr_v) => { let arr = arr_v; cands = parse_u32_vec(mut arr)? }
+                            .None => {},
+                        }
+                        override_sockets.insert(sid, TimelessOverrideSocket { acc_base: acc_base, candidates: cands })
+                    }
+                    .None => { let _ = f.value.raw()?; }
+                }
+            }
+            .None => break,
+        }
+    }
+    TimelessData {
+        jewel_slots: jewel_slots,
+        heroic_tragedy: ht,
+        undying_hate: uh,
+        overrides: overrides,
+        override_by_name: override_by_name,
+        override_sockets: override_sockets,
+    }
+}
+
+pub fn TimelessData.from_file(path: str) -> TimelessData needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let bytes = std.sys.Fs.read(path)?
+    TimelessData.from_json_bytes(bytes.view_of())?
+}
+
+pub fn TimelessData.section(d: TimelessData, kind: str) -> Option<TimelessSection> {
+    match kind {
+        "heroic_tragedy" => .Some(d.heroic_tragedy.clone()),
+        "undying_hate" => .Some(d.undying_hate.clone()),
+        _ => .None,
+    }
+}
+
+pub fn TimelessData.is_valid_override_name(d: TimelessData, name: str) -> bool {
+    d.override_by_name.contains_str(name)
+}
+
+// Exact stat-line parser covering all 151 PoE2 1.0 Kalguur, Abyssal & Override lines.
+pub fn parse_timeless_stat_line(line: str) -> TimelessStatDelta {
+    let trimmed = line.trim()
+    let keys = Vec.new<str>()
+    let vals = Vec.new<f64>()
+    match trimmed {
+        "+0.5% to Thorns Critical Hit Chance per 50 Tribute" => { keys.push("thorns_crit_chance_pct"); vals.push(0.500000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 50i32, min_tribute: 0i32, parsed: true } }
+        "+1 Charm Slot if you have at least 100 Tribute" => { keys.push("extra_charm_slots"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "+1 to Maximum Endurance Charges if you have at least 100 Tribute" => { keys.push("max_endurance_charges"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "+1 to Maximum Frenzy Charges if you have at least 100 Tribute" => { keys.push("max_frenzy_charges"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "+1 to Maximum Power Charges if you have at least 100 Tribute" => { keys.push("max_power_charges"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "+1% to all maximum Resistances if you have at least 100 Tribute" => { keys.push("all_max_res_pct"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "+10% Surpassing chance to Pierce a target" => { keys.push("pierce_chance_pct"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "+10% to Cold Resistance" => { keys.push("cold_res"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "+10% to Fire Resistance" => { keys.push("fire_res"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "+10% to Lightning Resistance" => { keys.push("light_res"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "+15 to Dexterity" => { keys.push("dex"); vals.push(15.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "+15 to Intelligence" => { keys.push("int"); vals.push(15.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "+15 to Strength" => { keys.push("str"); vals.push(15.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "+2 to Dexterity per 25 Tribute" => { keys.push("dex"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 25i32, min_tribute: 0i32, parsed: true } }
+        "+2 to Intelligence per 25 Tribute" => { keys.push("int"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 25i32, min_tribute: 0i32, parsed: true } }
+        "+2 to Strength per 25 Tribute" => { keys.push("str"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 25i32, min_tribute: 0i32, parsed: true } }
+        "+2% to Maximum Cold Resistance" => { keys.push("max_cold_res"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "+2% to Maximum Fire Resistance" => { keys.push("max_fire_res"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "+2% to Maximum Lightning Resistance" => { keys.push("max_light_res"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "+40% of Armour also applies to Elemental Damage if you have at least 100 Tribute" => { keys.push("armour_to_ele"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "+7% to Chaos Resistance" => { keys.push("chaos_res"); vals.push(7.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "1% chance when you gain a Charge to gain an additional Charge per 10 Tribute" => { keys.push("extra_charge_chance_pct"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "1% increased Cooldown Recovery Rate per 10 Tribute" => { keys.push("cdr_inc"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "1% increased Life and Mana Recovery from Flasks per 10 Tribute" => { keys.push("flask_life_rec_inc"); vals.push(1.000000); keys.push("flask_mana_rec_inc"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "1% increased Spirit Reservation Efficiency of Skills per 20 Tribute" => { keys.push("spirit_res_eff"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 20i32, min_tribute: 0i32, parsed: true } }
+        "1% increased damage taken per 10 Tribute" => { keys.push("inc_dmg_taken_pct"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "1% of Maximum Life Converted to Energy Shield per 20 Tribute" => { keys.push("life_to_es_conv_pct"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 20i32, min_tribute: 0i32, parsed: true } }
+        "1% of damage taken Recouped as Life per 10 Tribute" => { keys.push("recoup_life_pct"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "1% of damage taken Recouped as Mana per 10 Tribute" => { keys.push("recoup_mana_pct"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "1% reduced Duration of Damaging Ailments per 10 Tribute" => { keys.push("reduced_damaging_ailment_dur_pct"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "10% faster start of Energy Shield Recharge" => { keys.push("es_recharge_delay_faster_pct"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% increased Attack Speed" => { keys.push("inc_as"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% increased Cast Speed" => { keys.push("cast_speed"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% increased Charm Effect Duration" => { keys.push("charm_duration_inc"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% increased Cold Exposure Effect" => { keys.push("cold_exposure_effect_pct"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% increased Curse Duration" => { keys.push("inc_curse_duration_pct"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% increased Fire Exposure Effect" => { keys.push("fire_exposure_effect_pct"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% increased Flask and Charm Charges gained" => { keys.push("flask_charges_gained_inc"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% increased Lightning Exposure Effect" => { keys.push("light_exposure_effect_pct"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% increased Magnitude of Bleeding you inflict" => { keys.push("inc_bleed_mag"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% increased amount of Life Leeched" => { keys.push("inc_life_leeched"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% increased effect of Arcane Surge on you" => { keys.push("arcane_surge_effect_pct"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% of Damage taken Recouped as Life" => { keys.push("recoup_life_pct"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% reduced Freeze Duration on you" => { keys.push("reduced_freeze_dur_pct"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% reduced Ignite Duration on you" => { keys.push("reduced_ignite_dur_pct"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "10% reduced Shock duration on you" => { keys.push("reduced_shock_dur_pct"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "15% increased Aura Magnitudes if you have at least 100 Tribute" => { keys.push("aura_mag_inc"); vals.push(15.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "15% increased Critical Spell Damage Bonus" => { keys.push("spell_crit_dmg_bonus"); vals.push(15.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "15% increased Elemental Ailment Threshold" => { keys.push("ele_ailment_threshold_inc"); vals.push(15.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "15% increased Evasion Rating" => { keys.push("inc_evasion"); vals.push(15.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "15% increased Stun Threshold" => { keys.push("stun_threshold_inc"); vals.push(15.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "15% increased Totem Life" => { keys.push("inc_totem_life_pct"); vals.push(15.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "15% increased Warcry Cooldown Recovery Rate" => { keys.push("warcry_cdr_pct"); vals.push(15.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "2% increased Accuracy Rating per 10 Tribute" => { keys.push("acc_inc"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "2% increased Armour per 10 Tribute" => { keys.push("inc_armour"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "2% increased Evasion Rating per 10 Tribute" => { keys.push("inc_evasion"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "2% increased Life Recovery rate per 10 Tribute" => { keys.push("life_recovery_rate_inc"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "2% increased Magnitude of Damaging Ailments you inflict per 10 Tribute" => { keys.push("damaging_ailment_mag_inc"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "2% increased Mana Cost Efficiency per 10 Tribute" => { keys.push("mana_cost_efficiency"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "2% increased Mana Recovery rate per 10 Tribute" => { keys.push("mana_recovery_rate_inc"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "2% increased Parried Debuff Duration per 10 Tribute" => { keys.push("parried_debuff_dur_pct"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "2% increased Stun Buildup per 10 Tribute" => { keys.push("stun_buildup_inc"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "2% increased Thorns damage per 10 Tribute" => { keys.push("thorns_dmg_inc"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "2% increased maximum Life" => { keys.push("inc_life"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "2% increased maximum Mana" => { keys.push("inc_mana"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "2% reduced Energy Shield Recharge Rate per 25 Tribute" => { keys.push("es_recharge_rate_inc"); vals.push(-2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 25i32, min_tribute: 0i32, parsed: true } }
+        "2% reduced Light Radius per 10 Tribute" => { keys.push("light_radius_inc"); vals.push(-2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "2% reduced Presence Area of Effect per 10 Tribute" => { keys.push("presence_aoe_inc"); vals.push(-2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "20% increased Armour, Evasion and Energy Shield from Equipped Shield" => { keys.push("inc_shield_defences_pct"); vals.push(20.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "20% increased Block chance if you have at least 100 Tribute" => { keys.push("inc_block"); vals.push(20.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "20% increased Effect of your Mark Skills" => { keys.push("mark_effect_inc"); vals.push(20.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "20% increased Magnitude of Bleeding you inflict" => { keys.push("inc_bleed_mag"); vals.push(20.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "20% increased Magnitude of Poison you inflict" => { keys.push("poison_mag_inc"); vals.push(20.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "20% increased Mana Regeneration Rate" => { keys.push("mana_regen_pct"); vals.push(20.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "20% increased Tribute" => { keys.push("inc_tribute_pct"); vals.push(20.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "20% of Physical Damage prevented Recouped as Life if you have at least 100 Tribute" => { keys.push("phys_prevented_recoup_life_pct"); vals.push(20.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "25% chance for Thorns to Retaliate against Non-Melee Hits if you have at least 200 Tribute" => { keys.push("thorns_retaliate_non_melee_pct"); vals.push(25.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 200i32, parsed: true } }
+        "3% faster Curse Activation per 20 Tribute" => { keys.push("faster_curse_activation_pct"); vals.push(3.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 20i32, min_tribute: 0i32, parsed: true } }
+        "3% increased Charm Effect Duration per 25 Tribute" => { keys.push("charm_duration_inc"); vals.push(3.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 25i32, min_tribute: 0i32, parsed: true } }
+        "3% increased Curse Duration per 10 Tribute" => { keys.push("inc_curse_duration_pct"); vals.push(3.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "3% increased Flask Effect Duration per 25 Tribute" => { keys.push("flask_duration_inc"); vals.push(3.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 25i32, min_tribute: 0i32, parsed: true } }
+        "3% reduced Accuracy Rating per 25 Tribute" => { keys.push("acc_inc"); vals.push(-3.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 25i32, min_tribute: 0i32, parsed: true } }
+        "30% increased Accuracy Rating" => { keys.push("acc_inc"); vals.push(30.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "30% increased Critical Hit Chance for Spells" => { keys.push("spell_crit_chance_inc"); vals.push(30.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "30% increased Flask Effect Duration" => { keys.push("flask_duration_inc"); vals.push(30.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "30% increased Freeze Buildup" => { keys.push("freeze_buildup_inc"); vals.push(30.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "30% increased Mana Regeneration Rate" => { keys.push("mana_regen_pct"); vals.push(30.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "30% increased Stun Buildup" => { keys.push("stun_buildup_inc"); vals.push(30.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "37% increased Chaos Damage" => { keys.push("inc_chaos"); vals.push(37.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "4% increased Warcry Speed per 25 Tribute" => { keys.push("warcry_speed_inc"); vals.push(4.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 25i32, min_tribute: 0i32, parsed: true } }
+        "4% increased maximum Energy Shield per 10 Tribute" => { keys.push("inc_es"); vals.push(4.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Armour" => { keys.push("inc_armour"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Cold Damage" => { keys.push("inc_cold"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Elemental Damage" => { keys.push("inc_ele"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Evasion Rating" => { keys.push("inc_evasion"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Fire Damage" => { keys.push("inc_fire"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Flammability Magnitude" => { keys.push("flammability_mag_inc"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Glory generation if you have at least 100 Tribute" => { keys.push("glory_gen_pct"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "40% increased Life Recovery from Flasks" => { keys.push("flask_life_rec_inc"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Lightning Damage" => { keys.push("inc_light"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Mana Recovery from Flasks" => { keys.push("flask_mana_rec_inc"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Melee Damage" => { keys.push("inc_melee"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Physical Damage" => { keys.push("inc_phys"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Projectile Damage" => { keys.push("proj_dmg_inc"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Spell Damage" => { keys.push("inc_spell"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased Totem Damage" => { keys.push("totem_inc_dmg"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased chance to Shock" => { keys.push("shock_chance_inc"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "40% increased maximum Energy Shield" => { keys.push("inc_es"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "5% chance to Blind Enemies on Hit" => { keys.push("blind_chance_on_hit"); vals.push(5.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "5% increased Armour, Evasion and Energy Shield from Equipped Shield per 25 Tribute" => { keys.push("inc_shield_defences_pct"); vals.push(5.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 25i32, min_tribute: 0i32, parsed: true } }
+        "5% increased Attack Critical Hit Chance per 10 Tribute" => { keys.push("inc_crit"); vals.push(5.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "5% increased Maximum Mana if you have at least 100 Tribute" => { keys.push("inc_mana"); vals.push(5.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "5% increased Stun Threshold per 25 Tribute" => { keys.push("stun_threshold_inc"); vals.push(5.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 25i32, min_tribute: 0i32, parsed: true } }
+        "5% increased maximum Life if you have at least 100 Tribute" => { keys.push("inc_life"); vals.push(5.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "5% of Thorns Damage Leeched as Life if you have at least 100 Tribute" => { keys.push("thorns_life_leech_pct"); vals.push(5.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "50% increased Curse Duration if you have at least 100 Tribute" => { keys.push("inc_curse_duration_pct"); vals.push(50.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "50% increased Damage with Hits against Rare and Unique Enemies if you have at least 100 Tribute" => { keys.push("inc_attack_dmg_vs_rare_unique"); vals.push(50.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "6% increased Block chance" => { keys.push("inc_block"); vals.push(6.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "8% increased Accuracy Rating" => { keys.push("acc_inc"); vals.push(8.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "8% increased Attack Damage per 10 Tribute" => { keys.push("inc_attack"); vals.push(8.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "8% increased Projectile Speed" => { keys.push("proj_speed_inc"); vals.push(8.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "8% increased Skill Effect Duration" => { keys.push("skill_dur_inc"); vals.push(8.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "8% increased Spirit if you have at least 100 Tribute" => { keys.push("spirit_pct"); vals.push(8.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "Break 40% increased Armour" => { keys.push("armour_break_inc"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "Charms applied to you have 1% increased Effect per 10 Tribute" => { keys.push("charm_effect_pct"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "Charms gain 1 charges per Second if you have at least 200 Tribute" => { keys.push("charm_charges_per_second"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 200i32, parsed: true } }
+        "Empowered Attacks deal 2% increased damage per 10 Tribute" => { keys.push("inc_empowered"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "Empowered Attacks deal 50% increased Damage" => { keys.push("inc_empowered"); vals.push(50.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "Gain 1 Rage on Melee Hit" => { keys.push("rage_on_melee_hit"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "Gain Deflection Rating equal to 2% of Evasion Rating per 25 Tribute" => { keys.push("ev_to_deflection_pct"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 25i32, min_tribute: 0i32, parsed: true } }
+        "Ignore all Movement Penalties from Armour if you have at least 100 Tribute" => { keys.push("ignore_armour_ms_pen"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "Leech Life 35% faster if you have at least 100 Tribute" => { keys.push("life_leech_speed_pct"); vals.push(35.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "Minions Revive 20% faster if you have at least 100 Tribute" => { keys.push("minion_revive_speed_inc"); vals.push(20.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "Minions deal 1% increased damage per 10 Tribute" => { keys.push("minion_inc_dmg"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "Minions deal 40% increased Damage" => { keys.push("minion_inc_dmg"); vals.push(40.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "Minions have +15% to all Elemental Resistances" => { keys.push("minion_all_ele_res"); vals.push(15.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "Minions have 3% increased Attack and Cast Speed per 50 Tribute" => { keys.push("minion_attack_speed"); vals.push(3.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 50i32, min_tribute: 0i32, parsed: true } }
+        "Minions have 30% increased maximum Life" => { keys.push("minion_inc_life"); vals.push(30.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "Minions have 4% increased Cooldown Recovery Rate per 10 Tribute" => { keys.push("minion_cdr_pct"); vals.push(4.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "Minions lose 2% Life per 10 Tribute you have when following Commands" => { keys.push("minion_lose_life_pct"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "Non-Instant skills with Cooldowns have +1 Cooldown use if you have at least 100 Tribute" => { keys.push("extra_cooldown_uses"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "Projectiles have 10% chance for an additional Projectile when Forking per 10 Tribute" => { keys.push("fork_extra_proj_chance_pct"); vals.push(10.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "Projectiles have 6% chance to Chain an additional time from terrain" => { keys.push("terrain_chain_chance_pct"); vals.push(6.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "Recover 1% of maximum Life on Kill per 50 Tribute" => { keys.push("recover_life_on_kill"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 50i32, min_tribute: 0i32, parsed: true } }
+        "Recover 1% of maximum Mana on Kill per 50 Tribute" => { keys.push("mana_on_kill_pct"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 50i32, min_tribute: 0i32, parsed: true } }
+        "Regenerate 1.5% of maximum Life per second" => { keys.push("life_regen_pct"); vals.push(1.500000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: true } }
+        "Remnants can be collected from 80% further away if you have at least 100 Tribute" => { keys.push("remnant_pickup_range_inc"); vals.push(80.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "Remnants you create have 2% increased effect per 10 Tribute" => { keys.push("remnant_effect_pct"); vals.push(2.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        "Targets can be affected by +1 of your Poisons at the same time if you have at least 100 Tribute" => { keys.push("max_poisons"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "Warcries Empower an additional Attack if you have at least 100 Tribute" => { keys.push("warcry_extra_empowered_attack"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 100i32, parsed: true } }
+        "Your Heavy Stun buildup empties 1% faster per 10 Tribute" => { keys.push("heavy_stun_decay_faster_pct"); vals.push(1.000000); TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 10i32, min_tribute: 0i32, parsed: true } }
+        _ => TimelessStatDelta { keys: keys, vals: vals, per_tribute_denom: 0i32, min_tribute: 0i32, parsed: false },
+    }
+}
+
+priv fn is_in_u32_vec(hay: [u32], needle: u32) -> bool {
+    for x in hay { if x == needle { return true } }
+    false
+}
+
+pub fn TimelessData.compute_break_value(d: TimelessData, kind: str, socket_nid: i32, seed: i32) -> i32 {
+    let slot_idx = match d.jewel_slots.lookup(socket_nid) { .Some(s) => s, .None => return 0i32 }
+    let sec = match d.section(kind) { .Some(s) => s, .None => return 0i32 }
+    let empty_u32: [u32; 0] = []
+    let empty_i32: [i32; 0] = []
+    let seed_u = std.i32.cast_unsigned(seed)
+    sebbuild.timeless_engine.timeless_eval_seed(seed_u, sec.version, slot_idx, empty_u32, empty_u32, mut empty_i32)
+}
+
+// Direct pure-Blood call into `sebbuild.timeless_engine.timeless_eval_seed` (zero C-ABI overhead).
+pub fn TimelessData.eval_conquered_notables(
+    d: TimelessData,
+    kind: str,
+    socket_nid: i32,
+    seed: i32,
+    node_ids: [i32],
+) -> (i32, std.Map<i32, TimelessNotableDef>) {
+    let out_map = std.Map.new<i32, TimelessNotableDef>()
+    let slot_idx = match d.jewel_slots.lookup(socket_nid) { .Some(s) => s, .None => return (0i32, out_map) }
+    let sec = match d.section(kind) { .Some(s) => s, .None => return (0i32, out_map) }
+    let valid = sec.socket_valid_nodes.lookup(socket_nid) ?? Vec.new<u32>()
+    let valid_view = valid.view_of()
+    let filtered = Vec.new<u32>()
+    for nid in node_ids {
+        let nu = std.i32.cast_unsigned(nid)
+        if is_in_u32_vec(valid_view, nu) { filtered.push(nu) }
+    }
+    let seed_u = std.i32.cast_unsigned(seed)
+    if filtered.len() == 0u64 {
+        let empty_u32: [u32; 0] = []
+        let empty_i32: [i32; 0] = []
+        let brk0 = sebbuild.timeless_engine.timeless_eval_seed(seed_u, sec.version, slot_idx, empty_u32, empty_u32, mut empty_i32)
+        return (brk0, out_map)
+    }
+    let picks = Vec.filled<i32>(filtered.len(), 0i32)
+    let brk = sebbuild.timeless_engine.timeless_eval_seed(
+        seed_u, sec.version, slot_idx, filtered.view_of(), sec.weights.view_of(), mut picks.view_of_mut()
+    )
+    for i in 0u64..filtered.len() {
+        let p = picks[i].to_u64()
+        if p < sec.pool.len() {
+            out_map.insert(std.u32.cast_signed(filtered[i]), sec.pool[p].clone())
+        }
+    }
+    (brk, out_map)
+}
+
+// Direct pure-Blood call into `sebbuild.timeless_engine.timeless_place_overrides`.
+pub fn TimelessData.place_undying_hate_overrides(
+    d: TimelessData,
+    socket_nid: i32,
+    break_value: i32,
+    override_names: [str],
+) -> std.Map<i32, TimelessNotableDef> {
+    let out = std.Map.new<i32, TimelessNotableDef>()
+    if override_names.len() == 0u64 { return out }
+    let ov_sock = match d.override_sockets.lookup(socket_nid) { .Some(s) => s, .None => return out }
+    let n_cands = ov_sock.candidates.len()
+    if n_cands == 0u64 { return out }
+    let defs = Vec.new<TimelessNotableDef>()
+    for nm in override_names {
+        match d.override_by_name.lookup_str(nm) {
+            .Some(idx) => {
+                if defs.len() < 2u64 { defs.push(d.overrides[idx].clone()) }
+            }
+            .None => {},
+        }
+    }
+    if defs.len() == 0u64 { return out }
+    let key3: u32 = if (ov_sock.candidates[0u64] & 1u32) != 0u32 {
+        ov_sock.candidates[n_cands - 1u64]
+    } else {
+        std.i32.cast_unsigned(socket_nid)
+    }
+    let h1 = defs[0u64].hash_val
+    let has2 = defs.len() > 1u64
+    let h2: u32 = if has2 { defs[1u64].hash_val } else { 0u32 }
+    let pair = sebbuild.timeless_engine.timeless_place_overrides(
+        break_value, ov_sock.acc_base, key3, n_cands.to_i32(), h1, has2, h2
+    )
+    if pair.0 >= 0i32 && pair.0.to_u64() < n_cands {
+        out.insert(std.u32.cast_signed(ov_sock.candidates[pair.0.to_u64()]), defs[0u64].clone())
+    }
+    if has2 && pair.1 >= 0i32 && pair.1.to_u64() < n_cands {
+        out.insert(std.u32.cast_signed(ov_sock.candidates[pair.1.to_u64()]), defs[1u64].clone())
+    }
+    out
+}
+
+pub fn score_notable_def(ndef: TimelessNotableDef, stat_weights: std.Map<str, f64>, tribute_est: i32) -> f64 {
+    let total: f64 = 0.0
+    for line in ndef.sd {
+        let td = parse_timeless_stat_line(line)
+        if !td.parsed { continue }
+        if td.min_tribute > 0i32 && tribute_est < td.min_tribute { continue }
+        let mult: f64 = if td.per_tribute_denom > 0i32 { (tribute_est / td.per_tribute_denom).to_f64() } else { 1.0 }
+        if mult <= 0.0 { continue }
+        for i in 0u64..td.keys.len() {
+            let w: f64 = stat_weights.lookup_str(td.keys[i]) ?? 0.0
+            if w != 0.0 { total = total + w * td.vals[i] * mult }
+        }
+    }
+    total
+}
+
+// Direct pure-Blood call into `sebbuild.timeless_engine.timeless_scan_top_seeds`.
+pub fn TimelessData.scan_best_seeds(
+    d: TimelessData,
+    kind: str,
+    socket_nid: i32,
+    allocated_notables: [i32],
+    stat_weights: std.Map<str, f64>,
+    tribute_est: i32,
+    top_k: i32,
+) -> Vec<(i32, f64)> {
+    let out = Vec.new<(i32, f64)>()
+    if top_k <= 0i32 { return out }
+    let slot_idx = match d.jewel_slots.lookup(socket_nid) { .Some(s) => s, .None => return out }
+    let sec = match d.section(kind) { .Some(s) => s, .None => return out }
+    let valid = sec.socket_valid_nodes.lookup(socket_nid) ?? Vec.new<u32>()
+    let valid_view = valid.view_of()
+    let raw_nids = Vec.new<u32>()
+    for nid in allocated_notables {
+        let nu = std.i32.cast_unsigned(nid)
+        if is_in_u32_vec(valid_view, nu) { raw_nids.push(nu) }
+    }
+    if raw_nids.len() == 0u64 { return out }
+    raw_nids.sort_by_key({ x => x })
+    let dedup = Vec.new<u32>()
+    for i in 0u64..raw_nids.len() {
+        if i == 0u64 || raw_nids[i] != raw_nids[i - 1u64] { dedup.push(raw_nids[i]) }
+    }
+    let pool_scores = Vec.with_capacity<f64>(sec.pool.len())
+    let any_pos = false
+    for nd in sec.pool {
+        let sc = score_notable_def(nd, stat_weights, tribute_est)
+        if sc > 0.0 { any_pos = true }
+        pool_scores.push(sc)
+    }
+    if !any_pos { return out }
+    let k = top_k.to_u64()
+    let out_seeds = Vec.filled<u32>(k, 0u32)
+    let out_scores = Vec.filled<f64>(k, 0.0)
+    let cnt = sebbuild.timeless_engine.timeless_scan_top_seeds(
+        sec.version, slot_idx, sec.seed_min, sec.seed_max,
+        dedup.view_of(), sec.weights.view_of(), pool_scores.view_of(),
+        top_k, mut out_seeds.view_of_mut(), mut out_scores.view_of_mut(),
+    )
+    for i in 0u64..cnt.to_u64() {
+        if out_scores[i] > 0.0 {
+            out.push((std.u32.cast_signed(out_seeds[i]), out_scores[i]))
+        }
+    }
+    out
+}
+
+pub fn TimelessData.evaluate_timeless_seed(
+    d: TimelessData,
+    kind: str,
+    socket_nid: i32,
+    seed: i32,
+    conquered_notables: [i32],
+    num_small: i32,
+    num_attr: i32,
+    extra_tribute_flat: i32,
+    override_names: [str],
+) -> TimelessSeedResult {
+    let pair = d.eval_conquered_notables(kind, socket_nid, seed, conquered_notables)
+    let brk = pair.0
+    let replaced = pair.1
+    let conq_set = std.Set.new<i32>()
+    for n in conquered_notables { conq_set.insert(n) }
+    let override_placements = std.Map.new<i32, TimelessNotableDef>()
+    if kind == "undying_hate" && override_names.len() > 0u64 {
+        let all_placed = d.place_undying_hate_overrides(socket_nid, brk, override_names)
+        for e in all_placed.entries() {
+            if conq_set.contains(e.0) {
+                override_placements.insert(e.0, e.1.clone())
+            }
+        }
+    }
+    let effective = std.Map.new<i32, TimelessNotableDef>()
+    for e in replaced.entries() { effective.insert(e.0, e.1.clone()) }
+    for e in override_placements.entries() { effective.insert(e.0, e.1.clone()) }
+
+    let base_tribute = if kind == "undying_hate" { 5i32 * num_small + 3i32 * num_attr + extra_tribute_flat } else { 0i32 }
+    let inc_tribute_pct: f64 = 0.0
+    if kind == "undying_hate" {
+        for e in effective.entries() {
+            for line in e.1.sd {
+                let td = parse_timeless_stat_line(line)
+                for i in 0u64..td.keys.len() {
+                    if td.keys[i] == "inc_tribute_pct" { inc_tribute_pct = inc_tribute_pct + td.vals[i] }
+                }
+            }
+        }
+    }
+    let total_tribute = sebbuild.poe_types.floor_f64(base_tribute.to_f64() * (1.0 + inc_tribute_pct / 100.0) + 1e-9).to_i32()
+    let totals = std.Map.new<str, f64>()
+    for e in effective.entries() {
+        for line in e.1.sd {
+            let td = parse_timeless_stat_line(line)
+            if !td.parsed { continue }
+            if td.min_tribute > 0i32 && total_tribute < td.min_tribute { continue }
+            let mult: f64 = if td.per_tribute_denom > 0i32 { (total_tribute / td.per_tribute_denom).to_f64() } else { 1.0 }
+            if mult <= 0.0 { continue }
+            for i in 0u64..td.keys.len() {
+                if td.keys[i] == "inc_tribute_pct" { continue }
+                add_stat(mut totals, td.keys[i], td.vals[i] * mult)
+            }
+        }
+    }
+    TimelessSeedResult {
+        jewel_kind: kind.clone(),
+        socket_nid: socket_nid,
+        seed: seed,
+        break_value: brk,
+        replaced_notables: replaced,
+        override_placements: override_placements,
+        total_tribute: total_tribute,
+        stats: totals,
+    }
+}

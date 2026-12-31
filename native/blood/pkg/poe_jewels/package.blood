@@ -1,0 +1,10 @@
+Package {
+    name: "sebbuild.poe_jewels"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.timeless_engine" }
+    ]
+}

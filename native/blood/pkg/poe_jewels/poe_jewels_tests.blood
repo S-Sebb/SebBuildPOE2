@@ -1,0 +1,419 @@
+// Comprehensive tests for sebbuild.poe_jewels against real PoE2 1.0 data files.
+namespace sebbuild.poe_jewels
+
+priv fn empty_bs() -> sebbuild.poe_types.BitSet88 {
+    sebbuild.poe_types.BitSet88.empty()
+}
+
+priv fn empty_evidence() -> std.Map<str, ExactRollMarketEvidence> {
+    std.Map.new<str, ExactRollMarketEvidence>()
+}
+
+priv fn empty_node_stats() -> std.Map<i32, Vec<(str, f64)>> {
+    std.Map.new<i32, Vec<(str, f64)>>()
+}
+
+priv fn empty_aff_items() -> Vec<AffinityItem> {
+    Vec.new<AffinityItem>()
+}
+
+priv fn empty_aff_map() -> std.Map<str, PaleSovereignAffinitySpec> {
+    std.Map.new<str, PaleSovereignAffinitySpec>()
+}
+
+test "geometry bitsets match tree-1.0.0.json and classify 11184 Zarokh's Gift as sinister" { provide { std.sys.SystemFs } {
+    let g = PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    assert g.regular_socket_mask.count() == 66u64
+    // W08 FIX #1: 5 core sinister sockets + 11184 Zarokh's Gift = 6 sinister sockets.
+    assert g.sinister_socket_mask.count() == 6u64
+    assert g.non_sinister_socket_mask.count() == 60u64
+    assert g.is_sinister_jewel_socket(11184i32)
+    assert g.is_sinister_jewel_socket(62152i32)
+    assert !g.is_non_sinister_regular_socket(11184i32)
+    assert g.is_regular_jewel_socket(26725i32)
+    assert !g.is_sinister_jewel_socket(26725i32)
+
+    assert g.keystone_mask.count() == 38u64
+    assert g.anointable_notable_mask.count() == 958u64
+    assert g.small_mask.count() == 2874u64
+    assert g.attr_mask.count() == 305u64
+    assert g.notable_mask.count() == 1001u64
+    assert g.all_small_mask.count() == 3014u64
+    assert g.all_notable_mask.count() == 1052u64
+
+    let eb = empty_bs()
+    // Exact circle radii counts on socket 26725
+    assert g.nodes_in_circle_mask(26725i32, .Small, true, true, true, false, false, false, "", eb, false, eb).count() == 11u64
+    assert g.nodes_in_circle_mask(26725i32, .Medium, true, true, true, false, false, false, "", eb, false, eb).count() == 13u64
+    assert g.nodes_in_circle_mask(26725i32, .Large, true, true, true, false, false, false, "", eb, false, eb).count() == 19u64
+    assert g.nodes_in_circle_mask(26725i32, .VeryLarge, true, true, true, false, false, false, "", eb, false, eb).count() == 30u64
+    assert g.nodes_in_circle_mask(26725i32, .Large, true, true, true, false, false, true, "", eb, false, eb).count() == 48u64
+    assert g.nodes_in_circle_mask(26725i32, .Small, true, false, false, false, false, false, "", eb, false, eb).count() == 8u64
+    assert g.nodes_in_circle_mask(26725i32, .Small, false, false, true, false, false, false, "", eb, false, eb).count() == 2u64
+
+    // Exact Controlled Metamorphosis annular ring counts on socket 26725
+    assert g.nodes_in_ring_mask(26725i32, .VerySmall, true, true, true, false, false, "", eb, false, eb).count() == 6u64
+    assert g.nodes_in_ring_mask(26725i32, .Medium, true, true, true, false, false, "", eb, false, eb).count() == 10u64
+    assert g.nodes_in_ring_mask(26725i32, .Massive, true, true, true, false, false, "", eb, false, eb).count() == 15u64
+
+    // Exact From Nothing counts around keystones
+    let ci_mask = g.from_nothing_allocatable_mask("Chaos Inoculation", "", eb, false, eb)
+    assert ci_mask is .Some(_)
+    assert (ci_mask ?? eb).count() == 23u64
+    let bm_mask = g.from_nothing_allocatable_mask("Blood Magic", "", eb, false, eb)
+    assert (bm_mask ?? eb).count() == 20u64
+
+    // Sinister sockets (including 11184) always return empty radius masks
+    assert g.nodes_in_circle_mask(62152i32, .Small, true, true, true, false, false, false, "", eb, false, eb).count() == 0u64
+    assert g.nodes_in_circle_mask(11184i32, .Small, true, true, true, false, false, false, "", eb, false, eb).count() == 0u64
+    assert g.nodes_in_ring_mask(11184i32, .Medium, true, true, true, false, false, "", eb, false, eb).count() == 0u64
+} }
+
+test "timeless_loader parses timeless_passives_1.0.json and matches timeless_engine" { provide { std.sys.SystemFs } {
+    let td = TimelessData.from_file("../../data/poe2db_1.0/timeless_passives_1.0.json")?
+    assert td.jewel_slots.len() == 60u64
+    assert td.heroic_tragedy.pool.len() == 37u64
+    assert td.undying_hate.pool.len() == 29u64
+    assert td.overrides.len() == 25u64
+    assert td.override_sockets.len() == 60u64
+
+    // Verify all pool + override stat lines parse cleanly.
+    for nd in td.heroic_tragedy.pool {
+        for line in nd.sd {
+            let parsed = parse_timeless_stat_line(line)
+            assert parsed.parsed
+        }
+    }
+    for nd in td.undying_hate.pool {
+        for line in nd.sd {
+            let parsed = parse_timeless_stat_line(line)
+            assert parsed.parsed
+        }
+    }
+    for nd in td.overrides {
+        for line in nd.sd {
+            let parsed = parse_timeless_stat_line(line)
+            assert parsed.parsed
+        }
+    }
+
+    // Exact Heroic Tragedy seed checks (matches timeless_engine_tests.blood).
+    let nids = [2645i32, 4331i32, 5410i32, 13980i32, 44952i32, 59589i32]
+    let ht100 = td.eval_conquered_notables("heroic_tragedy", 26725i32, 100i32, nids)
+    assert ht100.0 == -21756i32
+    assert (match ht100.1.lookup(2645i32) { .Some(x) => x.dn, .None => "" }) == td.heroic_tragedy.pool[26u64].dn
+    assert (match ht100.1.lookup(4331i32) { .Some(x) => x.dn, .None => "" }) == td.heroic_tragedy.pool[1u64].dn
+
+    let ht1234 = td.eval_conquered_notables("heroic_tragedy", 26725i32, 1234i32, nids)
+    assert ht1234.0 == 15272i32
+    assert (match ht1234.1.lookup(2645i32) { .Some(x) => x.dn, .None => "" }) == td.heroic_tragedy.pool[0u64].dn
+
+    // Exact Undying Hate seed + Tribute + override placement checks.
+    let ovs = ["Ephemeral Contact"]
+    let uh_res = td.evaluate_timeless_seed("undying_hate", 26725i32, 15000i32, nids, 10i32, 4i32, 0i32, ovs)
+    assert uh_res.break_value == -5237i32
+    assert uh_res.total_tribute >= 62i32
+
+    // Fast pure-Blood seed scan check (zero C-ABI overhead).
+    let w = std.Map.new<str, f64>()
+    w.insert("inc_fire", 1.0)
+    w.insert("inc_cold", 1.0)
+    let hits = td.scan_best_seeds("heroic_tragedy", 26725i32, nids, w, 0i32, 5i32)
+    assert hits.len() > 0u64
+    assert hits[0u64].1 > 0.0
+} }
+
+test "W08 bugfixes: 11184 sinister, Solar Orb excluded, TimeLost Adorned, bool implicits, StandardRare strictness" { provide { std.sys.SystemFs } {
+    let g = PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let eb = empty_bs()
+
+    // W08 FIX #1: Unique jewel in Zarokh's Gift (11184) rejected.
+    let gs_sin = Jewel.GrandSpectrum(GrandSpectrumJewel { variant: "ruby", socket_nid: 11184i32 })
+    let gs_errs = validate_jewel_mechanics(gs_sin, g, .None, .None)
+    assert gs_errs.len() > 0u64
+
+    // W08 FIX #2: Prism of Belief excludes "Solar Orb" (per Prism_of_Belief.txt:246).
+    assert !is_prism_of_belief_valid_skill("Solar Orb")
+    assert !is_prism_of_belief_valid_skill("  solar orb ")
+    assert is_prism_of_belief_valid_skill("Spark")
+    let pob_solar = Jewel.PrismOfBelief(PrismOfBeliefJewel { skill_name: "Solar Orb", level_bonus: 2i32, socket_nid: 26725i32 })
+    assert validate_jewel_mechanics(pob_solar, g, .None, .None).len() > 0u64
+    let pob_spark = Jewel.PrismOfBelief(PrismOfBeliefJewel { skill_name: "Spark", level_bonus: 2i32, socket_nid: 26725i32 })
+    assert validate_jewel_mechanics(pob_spark, g, .None, .None).len() == 0u64
+
+    // W08 FIX #3a: Uncorrupted StandardRareJewel & TimeLostJewel with corrupt_implicit rejected.
+    let sr_uncorr_imp = Jewel.StandardRare(StandardRareJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        is_corrupted: false,
+        corrupt_implicit: .Some(CorruptImplicit { key: "strength", value: 5.0 }),
+    })
+    assert validate_jewel_mechanics(sr_uncorr_imp, g, .None, .None).len() > 0u64
+
+    let tl_uncorr_imp = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        is_corrupted: false,
+        corrupt_implicit: .Some(CorruptImplicit { key: "fire_res", value: 8.0 }),
+    })
+    assert validate_jewel_mechanics(tl_uncorr_imp, g, .None, .None).len() > 0u64
+
+    // W08 FIX #4: Unknown StandardRareJewel mod key rejected.
+    let sr_unknown = Jewel.StandardRare(StandardRareJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        mods: [RareJewelMod { affix_type: "prefix", stat_key: "totally_fake_mod_xyz", value: 10.0 }],
+    })
+    assert validate_jewel_mechanics(sr_unknown, g, .None, .None).len() > 0u64
+
+    // W08 FIX #3b: TimeLostJewel.is_corrupted scaled by The Adorned (excluding Potency/Supremacy!),
+    // AND boolean corrupt implicits are NEVER multiplied by The Adorned.
+    let small_mask = g.nodes_in_circle_mask(26725i32, .Small, true, false, false, false, false, false, "", eb, false, eb)
+    let alloc = small_mask.clone()
+    let adorned = Jewel.TheAdorned(TheAdornedJewel { socket_nid: 36634i32, effect_pct: 100.0 }) // 2.0x for corrupted Magic
+    let tl_corr_magic = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_effect_pct: 20.0, // Potency suffix (1 mod) -> MUST NOT be doubled by Adorned!
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_fire", value: 2.0 }], // 2nd mod -> Magic (1P/1S)
+        is_corrupted: true,
+        corrupt_implicit: .Some(CorruptImplicit { key: "corrupted_blood_immunity", value: 1.0 }),
+    })
+    let sr_corr_magic = Jewel.StandardRare(StandardRareJewel {
+        base_type: "Ruby",
+        socket_nid: 33989i32,
+        is_corrupted: true,
+        mods: [RareJewelMod { affix_type: "prefix", stat_key: "inc_fire", value: 10.0 }],
+        corrupt_implicit: .Some(CorruptImplicit { key: "fire_res", value: 6.0 }),
+    })
+    let out = aggregate_jewel_loadout_stats(
+        [adorned, tl_corr_magic, sr_corr_magic],
+        alloc, g, .None, empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        "", false, "", eb, false, eb,
+    )
+    // Boolean corrupt implicit stays exactly 1.0 (NOT 2.0!).
+    assert (out.stats.lookup_str("corrupted_blood_immunity") ?? 0.0) == 1.0
+    // Numeric corrupt implicit on Magic StandardRare IS doubled: 6.0 * 2.0 = 12.0.
+    assert (out.stats.lookup_str("fire_res") ?? 0.0) == 12.0
+    // StandardRare inc_fire: 10.0 * 2.0 = 20.0.
+    // TimeLost small_count = 8, grant value 2.0 * 2.0 (Adorned) = 4.0, scaled by Potency 1.20 (NOT 1.40!) = trunc(4.8) = 4.0 -> 4.0 * 8 = 32.0.
+    // Total inc_fire = 20.0 + 32.0 = 52.0!
+    assert (out.stats.lookup_str("inc_fire") ?? 0.0) == 52.0
+    // Verify StatDelta / StatBlock conversion works.
+    let sb = sebbuild.poe_types.StatBlock.new()
+    apply_eval_to_stat_block(out, mut sb)
+    let fres_id = resolve_jewel_stat_id("fire_res") ?? 0u16
+    assert sb.get(fres_id) == 12.0
+} }
+
+test "all 16 jewel kinds evaluate and validate with single Voices pass, Historic exclusion, Megalomaniac gate" { provide { std.sys.SystemFs } {
+    let g = PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let td = TimelessData.from_file("../../data/poe2db_1.0/timeless_passives_1.0.json")?
+    let affs = load_pale_sovereign_affinities_file("../../data/poe2db_1.0/uniques_1.0.json")?
+    assert affs.len() == 97u64
+
+    let eb = empty_bs()
+    let alloc = g.raw_ids_to_mask([26725i32, 36634i32, 33989i32, 41263i32, 60735i32])
+
+    // Grand Spectrum Limit: 3
+    let gs1 = Jewel.GrandSpectrum(GrandSpectrumJewel { variant: "ruby", socket_nid: 26725i32 })
+    let gs2 = Jewel.GrandSpectrum(GrandSpectrumJewel { variant: "emerald", socket_nid: 36634i32 })
+    let gs3 = Jewel.GrandSpectrum(GrandSpectrumJewel { variant: "sapphire", socket_nid: 33989i32 })
+    let gs_ev = evaluate_grand_spectrum([gs1.clone(), gs2.clone(), gs3.clone()])
+    assert gs_ev.1
+    assert (gs_ev.0.lookup_str("inc_life") ?? 0.0) == 6.0
+    assert (gs_ev.0.lookup_str("inc_spirit") ?? 0.0) == 6.0
+    assert (gs_ev.0.lookup_str("all_ele_res") ?? 0.0) == 18.0
+    let gs4 = Jewel.GrandSpectrum(GrandSpectrumJewel { variant: "ruby", socket_nid: 41263i32 })
+    assert !evaluate_grand_spectrum([gs1, gs2, gs3, gs4]).1
+
+    // Historic mutual exclusion (Heroic Tragedy + Undying Hate cannot coexist).
+    let ht = Jewel.HeroicTragedy(HeroicTragedyJewel { leader: "Vorana", seed: 1234i32, socket_nid: 26725i32 })
+    let uh = Jewel.UndyingHate(UndyingHateJewel { leader: "Amanamu", seed: 15000i32, socket_nid: 36634i32 })
+    let hist_val = validate_jewel_loadout(
+        [ht, uh], "chase", alloc, eb, 0u64, g, .Some(td.clone()), .Some(affs.clone()),
+        "", eb, false, eb, true, empty_evidence(),
+    )
+    assert !hist_val.valid
+
+    // Megalomaniac obtainability gate (blocked without evidence, allowed with evidence).
+    let mega = Jewel.Megalomaniac(MegalomaniacJewel { notables: ["Pure Power", "Cooked"], socket_nid: 26725i32 })
+    let m_unverified = validate_jewel_loadout(
+        [mega.clone()], "chase", alloc, eb, 0u64, g, .Some(td.clone()), .Some(affs.clone()),
+        "", eb, false, eb, true, empty_evidence(),
+    )
+    assert !m_unverified.valid
+    let ev_map = std.Map.new<str, ExactRollMarketEvidence>()
+    let mk = jewel_exact_roll_key(mega, g) ?? ""
+    ev_map.insert(mk, ExactRollMarketEvidence { listing_count: 2i32, price_div: .Some(10.0) })
+    let m_verified = validate_jewel_loadout(
+        [mega], "mid", alloc, eb, 0u64, g, .Some(td.clone()), .Some(affs.clone()),
+        "", eb, false, eb, true, ev_map,
+    )
+    assert m_verified.valid
+
+    // Voices unlocks Sinister sockets for non-Unique jewels in a single pass.
+    let voices = Jewel.Voices(VoicesJewel { sinister_sockets: 2i32, socket_nid: 26725i32 })
+    let sr_in_sin = Jewel.StandardRare(StandardRareJewel {
+        base_type: "Sapphire",
+        socket_nid: 62152i32,
+        mods: [RareJewelMod { affix_type: "prefix", stat_key: "inc_es", value: 12.0 }],
+    })
+    let v_val = validate_jewel_loadout(
+        [voices, sr_in_sin], "chase", alloc, eb, 0u64, g, .Some(td.clone()), .Some(affs.clone()),
+        "", eb, false, eb, true, empty_evidence(),
+    )
+    assert v_val.valid
+
+    // Heart of the Well mod family exclusion (GlobalCooldownRecovery).
+    let hotw_dup = Jewel.HeartOfTheWell(HeartOfTheWellJewel {
+        prefixes: [
+            KeyValRoll { mod_key: "cooldown_recovery", value: 12.0 },
+            KeyValRoll { mod_key: "extra_fire", value: 12.0 },
+        ],
+        suffixes: [
+            KeyValRoll { mod_key: "cooldown_recovery_suffix", value: 2.0 },
+            KeyValRoll { mod_key: "movement_speed", value: 2.0 },
+        ],
+        socket_nid: 26725i32,
+    })
+    assert validate_jewel_mechanics(hotw_dup, g, .Some(td.clone()), .Some(affs.clone())).len() > 0u64
+
+    // Controlled Metamorphosis rejects chaos penalty.
+    let cm_bad = Jewel.ControlledMetamorphosis(ControlledMetamorphosisJewel {
+        ring_name: "medium",
+        all_ele_res_penalty: -10.0,
+        chaos_res_penalty: -5.0,
+        socket_nid: 26725i32,
+    })
+    assert validate_jewel_mechanics(cm_bad, g, .Some(td.clone()), .Some(affs.clone())).len() > 0u64
+
+    // Pale Sovereign's Demand with real affinities + item tag counting.
+    let first_aff_keys = affs.entries()
+    let lesser_nm = ""
+    let mod_nm = ""
+    for e in first_aff_keys {
+        if e.1.tier == "lesser" && lesser_nm == "" { lesser_nm = e.0.clone() }
+        if e.1.tier == "moderate" && mod_nm == "" { mod_nm = e.0.clone() }
+    }
+    assert lesser_nm != "" && mod_nm != ""
+    let psd = Jewel.PaleSovereignsDemand(PaleSovereignsDemandJewel {
+        lesser_affinity: lesser_nm,
+        moderate_affinity: mod_nm,
+        socket_nid: 26725i32,
+    })
+    assert validate_jewel_mechanics(psd, g, .Some(td.clone()), .Some(affs.clone())).len() == 0u64
+    let items = [
+        AffinityItem { slot: "Helmet", item_class: "Helmets", tags: ["fire", "attack"] },
+        AffinityItem { slot: "LifeFlask1", item_class: "Life Flasks", tags: ["fire"] }, // excluded!
+    ]
+    assert count_affinity_items(items, "fire") == 1i32
+
+    // Unknown tier fails cleanly.
+    let bad_tier = validate_jewel_loadout(
+        [], "mythic", alloc, eb, 0u64, g, .Some(td.clone()), .Some(affs.clone()),
+        "", eb, false, eb, true, empty_evidence(),
+    )
+    assert !bad_tier.valid
+
+    // Remaining jewel kinds validate cleanly.
+    assert validate_jewel_mechanics(Jewel.FromNothing(FromNothingJewel { keystone_name: "Chaos Inoculation", socket_nid: 26725i32 }), g, .None, .None).len() == 0u64
+    assert validate_jewel_mechanics(Jewel.FleshCrucible(FleshCrucibleJewel { keystone_name: "Blood Magic", penalty_type: "less_mana", penalty_pct: 15.0, socket_nid: 26725i32 }), g, .None, .None).len() == 0u64
+    assert validate_jewel_mechanics(Jewel.AgainstTheDarkness(AgainstTheDarknessJewel { mods: [KeyValRoll { mod_key: "notable_spirit", value: 7.0 }, KeyValRoll { mod_key: "small_fire_res", value: 3.0 }], socket_nid: 26725i32 }), g, .None, .None).len() == 0u64
+    assert validate_jewel_mechanics(Jewel.SplitPersonality(SplitPersonalityJewel { starting_class: "Ranger", socket_nid: 26725i32 }), g, .None, .None).len() == 0u64
+    assert validate_jewel_mechanics(Jewel.TheAdorned(TheAdornedJewel { socket_nid: 26725i32, is_cultivated: true, rare_effect_pct: 15.0, cultivated_penalty_key: "reduced_fire_dmg", cultivated_penalty_value: -10.0 }), g, .None, .None).len() == 0u64
+} }
+
+test "cultivated The Adorned + corrupted Rare TimeLost + disconnected chaining + Megalomaniac dedup" { provide { std.sys.SystemFs } {
+    let g = PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let eb = empty_bs()
+
+    // Cultivated The Adorned (+20% Rare) with corrupted Rare Time-Lost (3 mods: medium prefix + Potency suffix + grant)
+    let adorned_cult = Jewel.TheAdorned(TheAdornedJewel {
+        socket_nid: 36634i32,
+        is_cultivated: true,
+        rare_effect_pct: 20.0, // 1.20x for corrupted Rare
+        cultivated_penalty_key: "reduced_fire_dmg",
+        cultivated_penalty_value: 5.0, // -5.0 inc_fire
+    })
+    let tl_corr_rare = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        radius_tier: "medium", // 1 prefix -> total 3 mods (Rare!)
+        small_effect_pct: 20.0, // Potency suffix -> NOT multiplied by Adorned!
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_cold", value: 5.0 }], // 5.0 * 1.20 = 6.0 -> trunc(6.0 * 1.20 = 7.2) = 7.0
+        is_corrupted: true,
+        corrupt_implicit: .Some(CorruptImplicit { key: "immune_maim", value: 1.0 }),
+    })
+    let med_small_mask = g.nodes_in_circle_mask(26725i32, .Medium, true, false, false, false, false, false, "", eb, false, eb)
+    let out_cult = aggregate_jewel_loadout_stats(
+        [adorned_cult, tl_corr_rare],
+        med_small_mask, g, .None, empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        "", false, "", eb, false, eb,
+    )
+    let n_med_small = med_small_mask.count().to_f64()
+    assert n_med_small > 0.0
+    assert (out_cult.stats.lookup_str("immune_maim") ?? 0.0) == 1.0
+    assert (out_cult.stats.lookup_str("inc_fire") ?? 0.0) == -5.0
+    // Per node: 5.0 * 1.20 (Adorned) = 6.0; scaled by Potency 1.20 = trunc(7.2) = 7.0.
+    assert (out_cult.stats.lookup_str("inc_cold") ?? 0.0) == 7.0 * n_med_small
+
+    // Disconnected allocation verification: FromNothing + SplitPersonality + outward chaining detection
+    let base = g.raw_ids_to_mask([26725i32, 36634i32])
+    let fn_mask = g.from_nothing_allocatable_mask("Chaos Inoculation", "", eb, false, eb) ?? eb
+    let fn_raw = g.mask_to_raw_ids(fn_mask)
+    assert fn_raw.len() >= 2u64
+    let disc_ok = g.raw_ids_to_mask([fn_raw[0u64]])
+    let fn_jw = Jewel.FromNothing(FromNothingJewel { keystone_name: "Chaos Inoculation", socket_nid: 26725i32 })
+    let rep_ok = g.validate_disconnected_allocations(base, disc_ok, 0u64, [fn_jw.clone()], "", eb, false, eb)
+    assert rep_ok.valid
+    assert rep_ok.passive_point_cost == 1i32
+
+    // Pick a neighbor of fn_raw[0] that is NOT in fn_mask and NOT in base -> outward chaining!
+    let seed_idx = g.raw_to_idx.lookup(fn_raw[0u64]) ?? 0u64
+    let chain_raw = -1i32
+    let start = g.adj_off[seed_idx]
+    let stop = g.adj_off[seed_idx + 1u64]
+    for p in start..stop {
+        let nb = g.adj_dst[p]
+        if !fn_mask.has(nb) && !base.has(nb) && !g.globally_excluded_mask.has(nb) {
+            chain_raw = g.idx_to_raw[nb]
+            break
+        }
+    }
+    if chain_raw >= 0i32 {
+        let disc_chain = g.raw_ids_to_mask([fn_raw[0u64], chain_raw])
+        let rep_bad = g.validate_disconnected_allocations(base, disc_chain, 0u64, [fn_jw], "", eb, false, eb)
+        assert !rep_bad.valid
+        assert rep_bad.chained_mask.count() == 1u64
+    }
+
+    // Megalomaniac deduplication against allocated tree & amulet anoint
+    let pp_nid = g.resolve_anointable_notable_nid("Pure Power", true) ?? 0i32
+    assert pp_nid > 0i32
+    let mega = MegalomaniacJewel { notables: ["Pure Power", "Cooked"], socket_nid: 26725i32 }
+    let alloc_pp = g.raw_ids_to_mask([pp_nid])
+    let nstats = std.Map.new<i32, Vec<(str, f64)>>()
+    let cooked_nid = g.resolve_anointable_notable_nid("Cooked", true) ?? 0i32
+    nstats.insert(cooked_nid, [("inc_fire", 25.0)])
+    let mev = evaluate_megalomaniac(mega, alloc_pp, g, "", nstats)
+    assert mev.duplicate_nids.len() == 1u64
+    assert mev.newly_granted_nids.len() == 1u64
+    assert (mev.stats.lookup_str("inc_fire") ?? 0.0) == 25.0
+    // Deduplicate Cooked via amulet anoint too!
+    let mev2 = evaluate_megalomaniac(mega, alloc_pp, g, "Cooked", nstats)
+    assert mev2.duplicate_nids.len() == 2u64
+    assert mev2.newly_granted_nids.len() == 0u64
+
+    // Voices evaluation check (uses core sinister sockets)
+    let v_ev = evaluate_voices(VoicesJewel { sinister_sockets: 3i32, socket_nid: 26725i32 }, g)
+    assert v_ev.unlocked_socket_nids.len() == 3u64
+    // Zarokh's Gift (11184) is NOT allowed in Voices.allocated_sinister_sockets
+    let v_bad = Jewel.Voices(VoicesJewel { sinister_sockets: 2i32, socket_nid: 26725i32, allocated_sinister_sockets: [62152i32, 11184i32] })
+    assert validate_jewel_mechanics(v_bad, g, .None, .None).len() > 0u64
+
+    // Split Personality evaluation check
+    let sp_ev = evaluate_split_personality(SplitPersonalityJewel { starting_class: "Warrior", socket_nid: 26725i32 }, alloc_pp, g)
+    assert sp_ev is .Some(_)
+} }

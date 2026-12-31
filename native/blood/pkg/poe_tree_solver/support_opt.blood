@@ -1,0 +1,927 @@
+// Exact 1-swap + 2-swap support gem optimizer, multi-skill fixed-point optimizer with
+// cross-skill Limit-1 Lineage transfer, and value-based skill-bar pruning.
+// Ported from `src/sebbuild_poe2/core/support_search.py` and `skill_search.py`.
+//
+// W11 Bug #1 fix included:
+//   - Non-Lineage multi-family supports (`popcount_u64(family_mask) > 1`) that had 0 legal 1-swaps
+//     are ALWAYS included in Phase 2 `top_set` so simultaneous 2-swaps can discover them!
+//   - Accurate `eval_count` accounting: counts ONLY uncached evaluations with zero double-counting.
+//   - Explicit `EvalStatus { Ok(f64), Illegal, Timeout }`: timeouts NEVER poison the combo cache!
+namespace sebbuild.poe_tree_solver
+
+@derive(Copy, Eq)
+pub struct SupportCandidate {
+    pub id: u16,
+    pub family_mask: u64,
+    pub lineage_id: u16 = 0u16,
+    pub is_lineage: bool = false,
+    pub obtainable: bool = true,
+    pub tier: u8 = 1u8,
+    pub min_level: u8 = 1u8,
+    pub req_level: u8 = 1u8,
+    pub compat_mask: u64 = 1u64,
+    pub cost_div: f64 = 0.0,
+}
+
+pub fn SupportCandidate.is_multi_family(c: SupportCandidate) -> bool {
+    sebbuild.poe_types.popcount_u64(c.family_mask) > 1u64
+}
+
+pub struct SkillSupportConfig {
+    pub max_sockets: i32 = 5i32,
+    pub min_sockets: i32 = 0i32,
+    pub enable_2swap: bool = true,
+    pub two_swap_top_m: i32 = 16i32,
+    pub max_rounds: i32 = 8i32,
+    pub tol: f64 = 1e-6,
+    pub allow_drop: bool = false,
+    pub allow_unobtainable: bool = false,
+}
+
+pub struct SupportSearchResult {
+    pub supports: Vec<u16>,
+    pub score: f64,
+    pub rounds: i32 = 0i32,
+    pub evals: i32 = 0i32,
+    pub swaps_1: i32 = 0i32,
+    pub swaps_2: i32 = 0i32,
+    pub timeouts: i32 = 0i32,
+    pub converged: bool = false,
+}
+
+priv fn find_cand_idx(catalog: [SupportCandidate], sup_id: u16) -> Option<u64> {
+    for i in 0u64..catalog.len() {
+        if catalog[i].id == sup_id {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn contains_u16(xs: [u16], v: u16) -> bool {
+    for x in xs {
+        if x == v { return true }
+    }
+    false
+}
+
+priv fn sort_u16_asc(mut v: Vec<u16>) {
+    let n = v.len()
+    for i in 1u64..n {
+        let key = v[i]
+        let j = i
+        while j > 0u64 && v[j - 1u64] > key {
+            v[j] = v[j - 1u64]
+            j = j - 1u64
+        }
+        v[j] = key
+    }
+}
+
+priv fn combo_hash_u16(sorted_ids: [u16]) -> u64 {
+    let h: u64 = 0xCBF29CE484222325u64
+    for x in sorted_ids {
+        h = std.u64.wrapping_mul(h ^ x.to_u64(), 0x100000001B3u64)
+    }
+    splitmix64(h)
+}
+
+priv fn slice_eq_u16(a: [u16], b: [u16]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0u64..a.len() {
+        if a[i] != b[i] { return false }
+    }
+    true
+}
+
+priv struct ComboCacheEntry {
+    key: Vec<u16>,
+    status: EvalStatus,
+}
+
+priv struct SupportComboCache {
+    buckets: Map<u64, Vec<ComboCacheEntry>>,
+    eval_count: i32,
+    timeouts: i32,
+}
+
+priv fn SupportComboCache.new() -> SupportComboCache {
+    SupportComboCache {
+        buckets: Map.new<u64, Vec<ComboCacheEntry>>(),
+        eval_count: 0i32,
+        timeouts: 0i32,
+    }
+}
+
+priv fn SupportComboCache.lookup(c: SupportComboCache, sorted_key: [u16]) -> Option<EvalStatus> {
+    let h = combo_hash_u16(sorted_key)
+    if c.buckets.get_view(h) is .Some(b) {
+        for i in 0u64..b.len() {
+            if slice_eq_u16(b[i].key.view_of(), sorted_key) {
+                return .Some(b[i].status)
+            }
+        }
+    }
+    .None
+}
+
+// Never caches EvalStatus.Timeout!
+priv fn SupportComboCache.store(mut c: SupportComboCache, sorted_key: [u16], status: EvalStatus) {
+    if status.is_timeout() {
+        c.timeouts = c.timeouts + 1i32
+        return
+    }
+    let h = combo_hash_u16(sorted_key)
+    let key_vec = Vec.with_capacity<u16>(sorted_key.len())
+    for x in sorted_key { key_vec.push(x) }
+    if c.buckets.index_of_opt(h) is .Some(bi) {
+        c.buckets.with_value_mut(bi) { mut vec =>
+            let found = false
+            for i in 0u64..vec.len() {
+                if slice_eq_u16(vec[i].key.view_of(), sorted_key) {
+                    vec[i].status = status
+                    found = true
+                    break
+                }
+            }
+            if !found {
+                vec.push(ComboCacheEntry { key: key_vec.clone(), status })
+            }
+        }
+    } else {
+        let v = Vec.new<ComboCacheEntry>()
+        v.push(ComboCacheEntry { key: key_vec, status })
+        let _ = c.buckets.put(h, v)
+    }
+}
+
+priv fn eval_combo_cached(
+    mut cache: SupportComboCache,
+    combo: [u16],
+    eval_fn: ([u16]) -> EvalStatus,
+) -> EvalStatus {
+    let key = Vec.with_capacity<u16>(combo.len())
+    for x in combo { key.push(x) }
+    sort_u16_asc(mut key)
+    if cache.lookup(key.view_of()) is .Some(st) {
+        return st
+    }
+    cache.eval_count = cache.eval_count + 1i32
+    let st = eval_fn(combo)
+    cache.store(key.view_of(), st)
+    st
+}
+
+pub fn legal_support_pool_for_skill(
+    catalog: [SupportCandidate],
+    host_compat_bit: u64,
+    char_lv: u8,
+    max_support_tier: u8,
+    allow_lineage: bool,
+    allow_unobtainable: bool,
+    used_lineage_elsewhere: [u16],
+    forbidden_ids: [u16],
+    max_lineage_price_div: f64,
+) -> Vec<u16> {
+    let out = Vec.new<u16>()
+    let seen = Vec.new<u16>()
+    for c in catalog {
+        if contains_u16(seen.view_of(), c.id) || contains_u16(forbidden_ids, c.id) {
+            continue
+        }
+        if !allow_unobtainable && !c.obtainable {
+            continue
+        }
+        if host_compat_bit != 0u64 && (c.compat_mask & host_compat_bit) == 0u64 {
+            continue
+        }
+        if c.min_level > char_lv || c.req_level > char_lv {
+            continue
+        }
+        if c.is_lineage {
+            if !allow_lineage { continue }
+            if c.lineage_id != 0u16 && contains_u16(used_lineage_elsewhere, c.lineage_id) { continue }
+            if max_lineage_price_div >= 0.0 && c.cost_div > max_lineage_price_div + 1e-9 { continue }
+        } else if c.tier > max_support_tier {
+            continue
+        }
+        seen.push(c.id)
+        out.push(c.id)
+    }
+    out
+}
+
+pub fn is_support_combo_legal(
+    catalog: [SupportCandidate],
+    sups: [u16],
+    locked_ids: [u16],
+    used_lineage_elsewhere: [u16],
+    allow_unobtainable: bool,
+) -> bool {
+    // Check uniqueness.
+    for i in 0u64..sups.len() {
+        for j in (i + 1u64)..sups.len() {
+            if sups[i] == sups[j] { return false }
+        }
+    }
+    // Check locked supports present.
+    for lk in locked_ids {
+        if !contains_u16(sups, lk) { return false }
+    }
+    // Check O(1) family bitmask exclusivity & Limit-1 Lineage uniqueness.
+    let used_fam_mask: u64 = 0u64
+    let seen_lin = Vec.new<u16>()
+    for sid in sups {
+        let .Some(ci) = find_cand_idx(catalog, sid) else {
+            return false
+        }
+        let c = catalog[ci]
+        if !allow_unobtainable && !c.obtainable {
+            return false
+        }
+        if c.is_lineage && c.lineage_id != 0u16 {
+            if contains_u16(used_lineage_elsewhere, c.lineage_id) { return false }
+            if contains_u16(seen_lin.view_of(), c.lineage_id) { return false }
+            seen_lin.push(c.lineage_id)
+        }
+        if c.family_mask != 0u64 {
+            if (used_fam_mask & c.family_mask) != 0u64 {
+                return false
+            }
+            used_fam_mask = used_fam_mask | c.family_mask
+        }
+    }
+    true
+}
+
+priv fn beats_support_score(
+    cand_len: i32,
+    cand_sc: f64,
+    ref_len: i32,
+    ref_sc: f64,
+    ref_has_unob: bool,
+    min_sockets: i32,
+    margin: f64,
+) -> bool {
+    if ref_has_unob { return true }
+    let c_sat = if cand_len < min_sockets { cand_len } else { min_sockets }
+    let r_sat = if ref_len < min_sockets { ref_len } else { min_sockets }
+    if c_sat != r_sat { return c_sat > r_sat }
+    cand_sc > ref_sc + margin
+}
+
+pub fn optimize_skill_supports_2swap(
+    catalog: [SupportCandidate],
+    initial_supports: [u16],
+    candidate_pool: [u16],
+    locked_ids: [u16],
+    used_lineage_elsewhere: [u16],
+    cfg: SkillSupportConfig,
+    eval_fn: ([u16]) -> EvalStatus,
+) -> Option<SupportSearchResult> {
+    // Deduplicate pool preserving order.
+    let pool = Vec.new<u16>()
+    for id in candidate_pool {
+        if !contains_u16(pool.view_of(), id) {
+            pool.push(id)
+        }
+    }
+    let cur = Vec.with_capacity<u16>(initial_supports.len())
+    for id in initial_supports { cur.push(id) }
+
+    let cur_has_unob = false
+    if !cfg.allow_unobtainable {
+        for sid in cur.view_of() {
+            if find_cand_idx(catalog, sid) is .Some(ci) {
+                if !catalog[ci].obtainable { cur_has_unob = true }
+            }
+        }
+    }
+
+    let cache = SupportComboCache.new()
+    let cur_score: f64 = SOLVER_NEG_INF
+    if cur_has_unob {
+        let repaired = Vec.new<u16>()
+        for sid in cur.view_of() {
+            if find_cand_idx(catalog, sid) is .Some(ci) {
+                if catalog[ci].obtainable { repaired.push(sid) }
+            }
+        }
+        let rep_st = eval_combo_cached(mut cache, repaired.view_of(), eval_fn)
+        match rep_st {
+            .Ok(sc) => {
+                cur = repaired
+                cur_score = sc
+                cur_has_unob = false
+            },
+            .Timeout => return .None,
+            .Illegal => {
+                let _base_st = eval_combo_cached(mut cache, cur.view_of(), eval_fn)
+                cur_score = SOLVER_NEG_INF
+            },
+        }
+    } else {
+        let base_st = eval_combo_cached(mut cache, cur.view_of(), eval_fn)
+        match base_st {
+            .Ok(sc) => { cur_score = sc },
+            .Timeout => return .None,
+            .Illegal => return .None,
+        }
+    }
+
+    let swaps_1: i32 = 0i32
+    let swaps_2: i32 = 0i32
+    let rounds: i32 = 0i32
+    let converged = false
+
+    for _r in 0i32..cfg.max_rounds {
+        rounds = rounds + 1i32
+        let mutable_idxs = Vec.new<u64>()
+        for i in 0u64..cur.len() {
+            if !contains_u16(locked_ids, cur[i]) {
+                mutable_idxs.push(i)
+            }
+        }
+
+        // Track per-pool-index best 1-swap score AND whether ANY legal 1-swap existed (fixes W11 Bug #1!).
+        let pool_best_sc = Vec.filled<f64>(pool.len(), -1e18)
+        let pool_had_legal_1swap = Vec.filled<u8>(pool.len(), 0u8)
+
+        let best_1_ok = false
+        let best_1_sc: f64 = cur_score
+        let best_1_vec = Vec.new<u16>()
+
+        // Phase 1a: replace each mutable slot with every candidate not equipped.
+        for mi in mutable_idxs.view_of() {
+            for pi in 0u64..pool.len() {
+                let add_id = pool[pi]
+                if contains_u16(cur.view_of(), add_id) { continue }
+                let nxt = cur.clone()
+                nxt[mi] = add_id
+                if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
+                    continue
+                }
+                pool_had_legal_1swap[pi] = 1u8
+                let st = eval_combo_cached(mut cache, nxt.view_of(), eval_fn)
+                if st is .Ok(sc) {
+                    if sc > pool_best_sc[pi] { pool_best_sc[pi] = sc }
+                    if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
+                        && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0))
+                    {
+                        best_1_ok = true
+                        best_1_sc = sc
+                        best_1_vec = nxt
+                    }
+                }
+            }
+        }
+
+        // Phase 1b: add into an empty socket if below max_sockets.
+        if cur.len().to_i32() < cfg.max_sockets {
+            for pi in 0u64..pool.len() {
+                let add_id = pool[pi]
+                if contains_u16(cur.view_of(), add_id) { continue }
+                let nxt = cur.clone()
+                nxt.push(add_id)
+                if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
+                    continue
+                }
+                pool_had_legal_1swap[pi] = 1u8
+                let st = eval_combo_cached(mut cache, nxt.view_of(), eval_fn)
+                if st is .Ok(sc) {
+                    if sc > pool_best_sc[pi] { pool_best_sc[pi] = sc }
+                    if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
+                        && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0))
+                    {
+                        best_1_ok = true
+                        best_1_sc = sc
+                        best_1_vec = nxt
+                    }
+                }
+            }
+        }
+
+        // Phase 1c: optional drop.
+        if cfg.allow_drop && cur.len().to_i32() > cfg.min_sockets {
+            for mi in mutable_idxs.view_of() {
+                let nxt = Vec.with_capacity<u16>(cur.len() - 1u64)
+                for j in 0u64..cur.len() {
+                    if j != mi { nxt.push(cur[j]) }
+                }
+                if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
+                    continue
+                }
+                let st = eval_combo_cached(mut cache, nxt.view_of(), eval_fn)
+                if st is .Ok(sc) {
+                    if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
+                        && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0))
+                    {
+                        best_1_ok = true
+                        best_1_sc = sc
+                        best_1_vec = nxt
+                    }
+                }
+            }
+        }
+
+        if best_1_ok {
+            cur = best_1_vec
+            cur_score = best_1_sc
+            cur_has_unob = false
+            swaps_1 = swaps_1 + 1i32
+            continue
+        }
+
+        // Phase 2: Exact 2-swap!
+        let can_2swap = mutable_idxs.len() >= 2u64
+        let can_2add = cur.len().to_i32() + 2i32 <= cfg.max_sockets
+        let can_1d2a = cur.len().to_i32() + 1i32 <= cfg.max_sockets && mutable_idxs.len() >= 1u64
+        if !cfg.enable_2swap || !(can_2swap || can_2add || can_1d2a) {
+            converged = !cur_has_unob && cur.len().to_i32() >= cfg.min_sockets
+            break
+        }
+
+        // Rank available candidates by best 1-swap score desc, id asc.
+        let avail_pi = Vec.new<u64>()
+        for pi in 0u64..pool.len() {
+            if !contains_u16(cur.view_of(), pool[pi]) {
+                avail_pi.push(pi)
+            }
+        }
+        for i in 1u64..avail_pi.len() {
+            let api = avail_pi[i]
+            let asc = pool_best_sc[api]
+            let aid = pool[api]
+            let j = i
+            while j > 0u64 {
+                let bpi = avail_pi[j - 1u64]
+                let bsc = pool_best_sc[bpi]
+                let bid = pool[bpi]
+                if bsc < asc || (bsc == asc && bid > aid) {
+                    avail_pi[j] = bpi
+                    j = j - 1u64
+                } else {
+                    break
+                }
+            }
+            avail_pi[j] = api
+        }
+
+        let top_m: u64 = if cfg.two_swap_top_m > 2i32 { cfg.two_swap_top_m.to_u64() } else { 2u64 }
+        let top_cap = std.num.min(avail_pi.len(), top_m)
+        let top_set = Vec.new<u16>()
+        for i in 0u64..top_cap {
+            top_set.push(pool[avail_pi[i]])
+        }
+        // Always include:
+        //   (a) ALL Lineage supports in avail_pi, AND
+        //   (b) W11 Bug #1 FIX: ALL non-Lineage multi-family supports that had 0 legal 1-swaps!
+        for pi in avail_pi {
+            let sid = pool[pi]
+            if contains_u16(top_set.view_of(), sid) { continue }
+            if find_cand_idx(catalog, sid) is .Some(ci) {
+                let c = catalog[ci]
+                let is_untested_multi = !c.is_lineage && c.is_multi_family() && pool_had_legal_1swap[pi] == 0u8
+                if c.is_lineage || is_untested_multi {
+                    top_set.push(sid)
+                }
+            }
+        }
+
+        let best_2_ok = false
+        let best_2_sc: f64 = cur_score
+        let best_2_vec = Vec.new<u16>()
+
+        // 2a: Simultaneous 2-slot replace
+        if can_2swap {
+            for ai in 0u64..mutable_idxs.len() {
+                for aj in (ai + 1u64)..mutable_idxs.len() {
+                    let slot_i = mutable_idxs[ai]
+                    let slot_j = mutable_idxs[aj]
+                    for ti in 0u64..top_set.len() {
+                        for tj in (ti + 1u64)..top_set.len() {
+                            let nxt = cur.clone()
+                            nxt[slot_i] = top_set[ti]
+                            nxt[slot_j] = top_set[tj]
+                            if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
+                                continue
+                            }
+                            let st = eval_combo_cached(mut cache, nxt.view_of(), eval_fn)
+                            if st is .Ok(sc) {
+                                if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
+                                    && (!best_2_ok || beats_support_score(nxt.len().to_i32(), sc, best_2_vec.len().to_i32(), best_2_sc, false, cfg.min_sockets, 0.0))
+                                {
+                                    best_2_ok = true
+                                    best_2_sc = sc
+                                    best_2_vec = nxt
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2b: 2-add into empty sockets
+        if can_2add {
+            for ti in 0u64..top_set.len() {
+                for tj in (ti + 1u64)..top_set.len() {
+                    let nxt = cur.clone()
+                    nxt.push(top_set[ti])
+                    nxt.push(top_set[tj])
+                    if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
+                        continue
+                    }
+                    let st = eval_combo_cached(mut cache, nxt.view_of(), eval_fn)
+                    if st is .Ok(sc) {
+                        if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
+                            && (!best_2_ok || beats_support_score(nxt.len().to_i32(), sc, best_2_vec.len().to_i32(), best_2_sc, false, cfg.min_sockets, 0.0))
+                        {
+                            best_2_ok = true
+                            best_2_sc = sc
+                            best_2_vec = nxt
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2c: 1-drop + 2-add when 1 empty socket exists
+        if can_1d2a {
+            for mi in mutable_idxs.view_of() {
+                for ti in 0u64..top_set.len() {
+                    for tj in (ti + 1u64)..top_set.len() {
+                        let nxt = Vec.with_capacity<u16>(cur.len() + 1u64)
+                        for k in 0u64..cur.len() {
+                            if k != mi { nxt.push(cur[k]) }
+                        }
+                        nxt.push(top_set[ti])
+                        nxt.push(top_set[tj])
+                        if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
+                            continue
+                        }
+                        let st = eval_combo_cached(mut cache, nxt.view_of(), eval_fn)
+                        if st is .Ok(sc) {
+                            if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
+                                && (!best_2_ok || beats_support_score(nxt.len().to_i32(), sc, best_2_vec.len().to_i32(), best_2_sc, false, cfg.min_sockets, 0.0))
+                            {
+                                best_2_ok = true
+                                best_2_sc = sc
+                                best_2_vec = nxt
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if best_2_ok {
+            cur = best_2_vec
+            cur_score = best_2_sc
+            cur_has_unob = false
+            swaps_2 = swaps_2 + 1i32
+            continue
+        }
+
+        converged = !cur_has_unob && cur.len().to_i32() >= cfg.min_sockets
+        break
+    }
+
+    .Some(SupportSearchResult {
+        supports: cur,
+        score: cur_score,
+        rounds,
+        evals: cache.eval_count,
+        swaps_1,
+        swaps_2,
+        timeouts: cache.timeouts,
+        converged,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Multi-Skill Alternating 1+2-Swap + Cross-Skill Limit-1 Lineage Transfer
+// ---------------------------------------------------------------------------
+pub struct MultiSkillSupportConfig {
+    pub char_lv: u8 = 98u8,
+    pub max_support_tier: u8 = 5u8,
+    pub allow_lineage: bool = true,
+    pub enable_2swap: bool = true,
+    pub top_m_2swap: i32 = 14i32,
+    pub allow_add_drop: bool = true,
+    pub max_outer_rounds: i32 = 4i32,
+    pub max_inner_rounds: i32 = 8i32,
+    pub tol: f64 = 1e-7,
+}
+
+pub struct MultiSkillSupportResult {
+    pub skill_bars: Vec<Vec<u16>>,
+    pub score: f64,
+    pub outer_rounds: i32 = 0i32,
+    pub total_evals: i32 = 0i32,
+    pub total_swaps_1: i32 = 0i32,
+    pub total_swaps_2: i32 = 0i32,
+    pub timeouts: i32 = 0i32,
+    pub converged: bool = false,
+}
+
+priv fn collect_lineage_elsewhere(
+    catalog: [SupportCandidate],
+    bars: [Vec<u16>],
+    skip_skill: u64,
+) -> Vec<u16> {
+    let used = Vec.new<u16>()
+    for si in 0u64..bars.len() {
+        if si == skip_skill { continue }
+        for sid in bars[si].view_of() {
+            if find_cand_idx(catalog, sid) is .Some(ci) {
+                let c = catalog[ci]
+                if c.is_lineage && c.lineage_id != 0u16 && !contains_u16(used.view_of(), c.lineage_id) {
+                    used.push(c.lineage_id)
+                }
+            }
+        }
+    }
+    used
+}
+
+priv fn run_skill_2swap_on_bars(
+    catalog: [SupportCandidate],
+    bars: [Vec<u16>],
+    si: u64,
+    pool: [u16],
+    other_lin: [u16],
+    scfg: SkillSupportConfig,
+    eval_bars_fn: ([Vec<u16>]) -> EvalStatus,
+) -> Option<SupportSearchResult> {
+    let empty_u16 = Vec.new<u16>()
+    optimize_skill_supports_2swap(
+        catalog,
+        bars[si].view_of(),
+        pool,
+        empty_u16.view_of(),
+        other_lin,
+        scfg,
+        { cand_sups =>
+            let trial = Vec.with_capacity<Vec<u16>>(bars.len())
+            for k in 0u64..bars.len() {
+                if k == si {
+                    let copied = Vec.with_capacity<u16>(cand_sups.len())
+                    for x in cand_sups { copied.push(x) }
+                    trial.push(copied)
+                } else {
+                    trial.push(bars[k].clone())
+                }
+            }
+            eval_bars_fn(trial.view_of())
+        },
+    )
+}
+
+pub fn optimize_all_skill_supports_fixed_point(
+    catalog: [SupportCandidate],
+    initial_bars: [Vec<u16>],
+    host_compat_bits: [u64],
+    max_links: [i32],
+    min_links: [i32],
+    cfg: MultiSkillSupportConfig,
+    eval_bars_fn: ([Vec<u16>]) -> EvalStatus,
+) -> Option<MultiSkillSupportResult> {
+    let num_skills = initial_bars.len()
+    if num_skills == 0u64 {
+        return .None
+    }
+    let bars = Vec.with_capacity<Vec<u16>>(num_skills)
+    for si in 0u64..num_skills {
+        bars.push(initial_bars[si].clone())
+    }
+    let total_evals: i32 = 1i32
+    let timeouts: i32 = 0i32
+    let cur_score = match eval_bars_fn(bars.view_of()) {
+        .Ok(v) => v,
+        .Timeout => return .None,
+        .Illegal => return .None,
+    }
+
+    let empty_u16 = Vec.new<u16>()
+    let outer_rounds: i32 = 0i32
+    let total_s1: i32 = 0i32
+    let total_s2: i32 = 0i32
+    let converged = false
+
+    for _out in 0i32..cfg.max_outer_rounds {
+        outer_rounds = outer_rounds + 1i32
+        let improved = false
+
+        for si in 0u64..num_skills {
+            let other_lin = collect_lineage_elsewhere(catalog, bars.view_of(), si)
+            let compat: u64 = if si < host_compat_bits.len() { host_compat_bits[si] } else { 0u64 }
+            let pool = legal_support_pool_for_skill(
+                catalog, compat, cfg.char_lv, cfg.max_support_tier,
+                cfg.allow_lineage, false, other_lin.view_of(), empty_u16.view_of(), -1.0,
+            )
+            if pool.len() == 0u64 { continue }
+            let cur_k = bars[si].len().to_i32()
+            let max_k: i32 = if si < max_links.len() { max_links[si] } else { if cur_k > 5i32 { cur_k } else { 5i32 } }
+            let min_k: i32 = if si < min_links.len() { min_links[si] } else { if cfg.allow_add_drop { 0i32 } else { cur_k } }
+            let scfg = SkillSupportConfig {
+                max_sockets: max_k,
+                min_sockets: min_k,
+                enable_2swap: cfg.enable_2swap,
+                two_swap_top_m: cfg.top_m_2swap,
+                max_rounds: cfg.max_inner_rounds,
+                tol: cfg.tol,
+                allow_drop: cfg.allow_add_drop,
+                allow_unobtainable: false,
+            }
+            if run_skill_2swap_on_bars(
+                catalog, bars.view_of(), si, pool.view_of(), other_lin.view_of(), scfg, eval_bars_fn,
+            ) is .Some(res) {
+                total_evals = total_evals + res.evals
+                total_s1 = total_s1 + res.swaps_1
+                total_s2 = total_s2 + res.swaps_2
+                timeouts = timeouts + res.timeouts
+                if res.score > cur_score + cfg.tol {
+                    bars[si] = res.supports
+                    cur_score = res.score
+                    improved = true
+                }
+            }
+        }
+
+        // Coordinated cross-skill Limit-1 Lineage transfer.
+        if cfg.allow_lineage && num_skills >= 2u64 {
+            let best_tr_ok = false
+            let best_tr_sc: f64 = cur_score
+            let best_src: u64 = 0u64
+            let best_dst: u64 = 0u64
+            let best_src_bar = Vec.new<u16>()
+            let best_dst_bar = Vec.new<u16>()
+
+            for s_src in 0u64..num_skills {
+                for idx_src in 0u64..bars[s_src].len() {
+                    let lin_gem = bars[s_src][idx_src]
+                    let .Some(ci) = find_cand_idx(catalog, lin_gem) else { continue }
+                    let lc = catalog[ci]
+                    if !lc.is_lineage { continue }
+
+                    let src_without = Vec.with_capacity<u16>(bars[s_src].len() - 1u64)
+                    for k in 0u64..bars[s_src].len() {
+                        if k != idx_src { src_without.push(bars[s_src][k]) }
+                    }
+                    let src_min_k: i32 = if s_src < min_links.len() { min_links[s_src] } else { 0i32 }
+                    let src_other = collect_lineage_elsewhere(catalog, bars.view_of(), s_src)
+                    if lc.lineage_id != 0u16 && !contains_u16(src_other.view_of(), lc.lineage_id) {
+                        src_other.push(lc.lineage_id)
+                    }
+                    let src_compat: u64 = if s_src < host_compat_bits.len() { host_compat_bits[s_src] } else { 0u64 }
+                    let src_pool = legal_support_pool_for_skill(
+                        catalog, src_compat, cfg.char_lv, cfg.max_support_tier,
+                        true, false, src_other.view_of(), empty_u16.view_of(), -1.0,
+                    )
+                    let src_cands = Vec.new<Vec<u16>>()
+                    if cfg.allow_add_drop && src_without.len().to_i32() >= src_min_k
+                        && is_support_combo_legal(catalog, src_without.view_of(), empty_u16.view_of(), src_other.view_of(), false)
+                    {
+                        src_cands.push(src_without)
+                    }
+                    for rep_g in src_pool {
+                        if contains_u16(bars[s_src].view_of(), rep_g) { continue }
+                        if find_cand_idx(catalog, rep_g) is .Some(rci) {
+                            if catalog[rci].is_lineage { continue }
+                        }
+                        let cand_s = bars[s_src].clone()
+                        cand_s[idx_src] = rep_g
+                        if is_support_combo_legal(catalog, cand_s.view_of(), empty_u16.view_of(), src_other.view_of(), false) {
+                            src_cands.push(cand_s)
+                        }
+                    }
+                    if src_cands.len() == 0u64 { continue }
+
+                    for s_dst in 0u64..num_skills {
+                        if s_dst == s_src { continue }
+                        if contains_u16(bars[s_dst].view_of(), lin_gem) { continue }
+                        let dst_compat: u64 = if s_dst < host_compat_bits.len() { host_compat_bits[s_dst] } else { 0u64 }
+                        if dst_compat != 0u64 && (lc.compat_mask & dst_compat) == 0u64 { continue }
+                        let dst_other = Vec.new<u16>()
+                        for si in 0u64..num_skills {
+                            if si == s_dst { continue }
+                            for sid in bars[si].view_of() {
+                                if si == s_src && sid == lin_gem { continue }
+                                if find_cand_idx(catalog, sid) is .Some(oci) {
+                                    let oc = catalog[oci]
+                                    if oc.is_lineage && oc.lineage_id != 0u16 && !contains_u16(dst_other.view_of(), oc.lineage_id) {
+                                        dst_other.push(oc.lineage_id)
+                                    }
+                                }
+                            }
+                        }
+                        let dst_max_k: i32 = if s_dst < max_links.len() { max_links[s_dst] } else { 5i32 }
+                        let dst_cands = Vec.new<Vec<u16>>()
+                        if bars[s_dst].len().to_i32() < dst_max_k {
+                            let d_add = bars[s_dst].clone()
+                            d_add.push(lin_gem)
+                            if is_support_combo_legal(catalog, d_add.view_of(), empty_u16.view_of(), dst_other.view_of(), false) {
+                                dst_cands.push(d_add)
+                            }
+                        }
+                        for jd in 0u64..bars[s_dst].len() {
+                            let d_rep = bars[s_dst].clone()
+                            d_rep[jd] = lin_gem
+                            if is_support_combo_legal(catalog, d_rep.view_of(), empty_u16.view_of(), dst_other.view_of(), false) {
+                                dst_cands.push(d_rep)
+                            }
+                        }
+                        for sc_bar in src_cands.view_of() {
+                            for dc_bar in dst_cands.view_of() {
+                                let trial = bars.clone()
+                                trial[s_src] = sc_bar.clone()
+                                trial[s_dst] = dc_bar.clone()
+                                total_evals = total_evals + 1i32
+                                match eval_bars_fn(trial.view_of()) {
+                                    .Timeout => { timeouts = timeouts + 1i32 },
+                                    .Illegal => {},
+                                    .Ok(sc_v) => {
+                                        if sc_v > best_tr_sc + cfg.tol {
+                                            best_tr_ok = true
+                                            best_tr_sc = sc_v
+                                            best_src = s_src
+                                            best_dst = s_dst
+                                            best_src_bar = sc_bar.clone()
+                                            best_dst_bar = dc_bar.clone()
+                                        }
+                                    },
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if best_tr_ok {
+                bars[best_src] = best_src_bar
+                bars[best_dst] = best_dst_bar
+                cur_score = best_tr_sc
+                total_s2 = total_s2 + 1i32
+                improved = true
+            }
+        }
+
+        if !improved {
+            converged = true
+            break
+        }
+    }
+
+    .Some(MultiSkillSupportResult {
+        skill_bars: bars,
+        score: cur_score,
+        outer_rounds,
+        total_evals,
+        total_swaps_1: total_s1,
+        total_swaps_2: total_s2,
+        timeouts,
+        converged,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Value-Based Skill-Bar Pruning
+// ---------------------------------------------------------------------------
+pub fn prune_skill_bar_by_value(
+    active_skills: [u16],
+    locked_skills: [u16],
+    max_slots: u64,
+    eval_skills_fn: ([u16]) -> EvalStatus,
+) -> Option<(Vec<u16>, f64)> {
+    let cur = Vec.with_capacity<u16>(active_skills.len())
+    for s in active_skills { cur.push(s) }
+    while cur.len() > max_slots {
+        let best_ok = false
+        let best_sc: f64 = SOLVER_NEG_INF
+        let best_vec = Vec.new<u16>()
+        for i in 0u64..cur.len() {
+            if contains_u16(locked_skills, cur[i]) { continue }
+            let trial = Vec.with_capacity<u16>(cur.len() - 1u64)
+            for j in 0u64..cur.len() {
+                if j != i { trial.push(cur[j]) }
+            }
+            if eval_skills_fn(trial.view_of()) is .Ok(sc) {
+                if !best_ok || sc > best_sc {
+                    best_ok = true
+                    best_sc = sc
+                    best_vec = trial
+                }
+            }
+        }
+        if !best_ok { return .None }
+        cur = best_vec
+        if cur.len() <= max_slots {
+            return .Some((cur, best_sc))
+        }
+    }
+    match eval_skills_fn(cur.view_of()) {
+        .Ok(sc) => .Some((cur, sc)),
+        _ => .None,
+    }
+}

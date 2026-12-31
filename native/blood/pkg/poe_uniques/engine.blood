@@ -1,0 +1,903 @@
+// Pure-Blood PoE2 1.0+ Uniques Engine.
+// Ports src/sebbuild_poe2/unified/uniques_engine.py with bitmask prescreening, CI-fatal gating,
+// slot-conflict masks, Mageblood 14-legacy variant synthesis, and cached static+primitive variants.
+namespace sebbuild.poe_uniques
+
+pub const MAGEBLOOD_DUPLICATE_EFFECT_CAP: f64 = 40.0
+pub const MAGEBLOOD_CHARM_SLOTS_CAP: i32 = 3i32
+
+// ---------------------------------------------------------------------------
+// Roll-Range Resolution (forward buffs lo->hi, downsides hi->lo)
+// ---------------------------------------------------------------------------
+fn is_ascii_digit(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+fn is_dash_at(s: str, i: u64) -> u64 {
+    let n = s.len()
+    if i >= n { return 0u64 }
+    let b = s.byte(i)
+    if b == 45u8 { return 1u64 } // '-'
+    // UTF-8 em dash U+2014 (E2 80 94) or en dash U+2013 (E2 80 93)
+    if b == 0xE2u8 && i + 2u64 < n && s.byte(i + 1u64) == 0x80u8 {
+        let b2 = s.byte(i + 2u64)
+        if b2 == 0x94u8 || b2 == 0x93u8 { return 3u64 }
+    }
+    0u64
+}
+
+pub fn is_inverted_downside_line(line: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(line)
+    // Forward reduced/less modifiers where larger numeric value is strictly better.
+    if low.contains("less damage taken")
+        || low.contains("reduced damage taken")
+        || low.contains("less elemental damage taken")
+        || low.contains("reduced elemental damage taken")
+        || low.contains("less physical damage taken")
+        || low.contains("reduced physical damage taken")
+        || low.contains("less chaos damage taken")
+        || low.contains("reduced chaos damage taken")
+        || low.contains("reduced attribute requirements")
+        || low.contains("reduced mana cost") && !low.contains("reduced mana cost efficiency")
+        || low.contains("less cost")
+        || low.contains("reduced spirit cost")
+        || low.contains("reduced reservation")
+        || low.contains("less reservation")
+        || low.contains("reduced charm charges used")
+        || low.contains("reduced effect of chill")
+        || low.contains("reduced effect of shock")
+        || low.contains("reduced effect of ignite")
+        || low.contains("reduced effect of freeze")
+        || low.contains("reduced effect of curse")
+        || low.contains("reduced magnitude of") && low.contains("on you")
+        || low.contains("reduced critical damage bonus against you")
+        || low.contains("reduced duration of") && low.contains("on you")
+        || low.contains("reduced duration of debuffs")
+        || low.contains("reduced enemy stun threshold")
+        || low.contains("reduced stun threshold")
+        || low.contains("less duration")
+        || (low.contains("reduced cooldown") && !low.contains("reduced cooldown recovery")) {
+        return false
+    }
+    if low.contains("reduced movement speed")
+        || (low.contains("increased ") && low.contains("damage taken"))
+        || low.contains("reduced maximum life")
+        || low.contains("reduced maximum mana")
+        || low.contains("reduced maximum energy shield")
+        || low.contains("reduced global")
+        || (low.contains("take ") && low.contains("of damage from blocked hits"))
+        || low.contains("bypasses energy shield")
+        || low.contains("reduced attack damage")
+        || low.contains("reduced duration of ignite, shock and chill")
+        || low.contains("reduced rarity of items found")
+        || low.contains("reduced charm charges gained")
+        || low.contains("reduced charm effect duration")
+        || low.contains("charge duration") && low.contains("reduced")
+        || (low.contains("reduced critical damage bonus") && !low.contains("against you"))
+        || low.contains("reduced cost efficiency")
+        || low.contains("reduced mana cost efficiency")
+        || low.contains("reduced cold damage")
+        || low.contains("reduced presence area of effect")
+        || low.contains("reduced energy shield recharge rate")
+        || low.contains("reduced flask life recovery rate")
+        || low.contains("reduced recovery rate")
+        || low.contains("reduced maximum charges")
+        || low.contains("reduced light radius")
+        || low.contains("reduced ignite duration on enemies")
+        || low.contains("reduced reload speed")
+        || low.contains("reduced cooldown recovery")
+        || low.contains("reduced attack speed")
+        || low.contains("reduced cast speed")
+        || low.contains("reduced skill speed")
+        || low.contains("reduced attack and cast speed")
+        || low.contains("reduced amount recovered")
+        || (low.contains("increased cost") && !low.contains("efficiency"))
+        || (low.contains("increased mana cost") && !low.contains("efficiency"))
+        || low.contains("increased flask charges")
+        || low.contains("increased charm charges")
+        || low.contains("charges used") && low.contains("increased")
+        || low.contains("slower") && (low.contains("revive") || low.contains("leech life"))
+        || low.contains("less armour")
+        || low.contains("less evasion")
+        || low.contains("less energy shield")
+        || low.contains("less life")
+        || low.contains("less mana")
+        || low.contains("less damage")
+        || low.contains("less ") {
+        return true
+    }
+    false
+}
+
+fn decimal_places(s: str) -> i32 {
+    let n = s.len()
+    for i in 0u64..n {
+        if s.byte(i) == 46u8 {
+            return (n - i - 1u64).to_i32()
+        }
+    }
+    0i32
+}
+
+fn ceil_f64(x: f64) -> f64 {
+    let f: f64 = sebbuild.poe_types.floor_f64(x)
+    if x > f { f + 1.0 } else { f }
+}
+
+fn format_f64_trim(val: f64, decs: i32) -> str {
+    if decs <= 0i32 {
+        let iv = val.to_i64()
+        return "$iv"
+    }
+    let scale: f64 = sebbuild.poe_types.pow10_f64(decs)
+    let scaled_i = sebbuild.poe_types.lua_round(val * scale)
+    let neg = scaled_i < 0i64
+    let mag = if neg { -scaled_i } else { scaled_i }
+    let int_scale = scale.to_i64()
+    let whole = mag / int_scale
+    let frac = mag % int_scale
+    if frac == 0i64 {
+        return if neg { "-$whole" } else { "$whole" }
+    }
+    let buf = std.bytes.Bytes.new()
+    if neg { buf.push_byte(45u8) }
+    buf.push_i64(whole)
+    buf.push_byte(46u8)
+    let fs = "$frac"
+    let pad = decs.to_u64() - fs.len()
+    for _ in 0u64..pad { buf.push_byte(48u8) }
+    // Trim trailing zeros
+    let end = fs.len()
+    while end > 0u64 && fs.byte(end - 1u64) == 48u8 {
+        end = end - 1u64
+    }
+    for j in 0u64..end { buf.push_byte(fs.byte(j)) }
+    buf.to_str() ?? "$whole"
+}
+
+// Resolves (min—max) / (min–max) / (min-max) ranges in a PoE2 1.0+ mod line at roll_pos in [0, 1].
+pub fn resolve_roll_ranges(line: str, roll_pos: f64) -> (str, Vec<f64>) {
+    let pos: f64 = clamp01(roll_pos)
+    let inverted = is_inverted_downside_line(line)
+    let vals = Vec.new<f64>()
+    let out = std.bytes.Bytes.with_capacity(line.len())
+    let n = line.len()
+    let i = 0u64
+    while i < n {
+        if line.byte(i) == 40u8 {
+            // Try to parse (num1 DASH num2)
+            let p = i + 1u64
+            while p < n && line.byte(p) == 32u8 { p = p + 1u64 }
+            let s1_start = p
+            if p < n && line.byte(p) == 45u8 { p = p + 1u64 }
+            while p < n && (is_ascii_digit(line.byte(p)) || line.byte(p) == 46u8) { p = p + 1u64 }
+            let s1_end = p
+            while p < n && line.byte(p) == 32u8 { p = p + 1u64 }
+            let dash_len = is_dash_at(line, p)
+            if s1_end > s1_start && dash_len > 0u64 {
+                p = p + dash_len
+                while p < n && line.byte(p) == 32u8 { p = p + 1u64 }
+                let s2_start = p
+                if p < n && line.byte(p) == 45u8 { p = p + 1u64 }
+                while p < n && (is_ascii_digit(line.byte(p)) || line.byte(p) == 46u8) { p = p + 1u64 }
+                let s2_end = p
+                while p < n && line.byte(p) == 32u8 { p = p + 1u64 }
+                if s2_end > s2_start && p < n && line.byte(p) == 41u8 {
+                    let s_lo = line[s1_start..s1_end]
+                    let s_hi = line[s2_start..s2_end]
+                    let a: f64 = try { std.num.parse_f64(s_lo)? } catch { std.Malformed { .. } => 0.0 }
+                    let b: f64 = try { std.num.parse_f64(s_hi)? } catch { std.Malformed { .. } => 0.0 }
+                    let lo: f64 = if a <= b { a } else { b }
+                    let hi: f64 = if a >= b { a } else { b }
+                    let val: f64 = if lo == hi {
+                        lo
+                    } else if inverted {
+                        hi + (lo - hi) * pos
+                    } else {
+                        lo + (hi - lo) * pos
+                    }
+                    let d1 = decimal_places(s_lo)
+                    let d2 = decimal_places(s_hi)
+                    let decs = if d1 >= d2 { d1 } else { d2 }
+                    let val_out: f64 = if decs == 0i32 {
+                        if inverted { ceil_f64(val - 0.000000001) } else { sebbuild.poe_types.floor_f64(val + 0.000000001) }
+                    } else {
+                        let scale: f64 = sebbuild.poe_types.pow10_f64(decs)
+                        if inverted {
+                            ceil_f64(val * scale - 0.000000001) / scale
+                        } else {
+                            sebbuild.poe_types.floor_f64(val * scale + 0.000000001) / scale
+                        }
+                    }
+                    vals.push(val_out)
+                    out.push_str(format_f64_trim(val_out, decs))
+                    i = p + 1u64
+                    continue
+                }
+            }
+        }
+        out.push_byte(line.byte(i))
+        i = i + 1u64
+    }
+    let resolved = (out.to_str() ?? line.clone()).replace("+-", "-")
+    (resolved, vals)
+}
+
+// ---------------------------------------------------------------------------
+// Modeled-Safe, CI-Fatal & Slot-Conflict Gates
+// ---------------------------------------------------------------------------
+pub fn is_unique_modeled_and_safe_id(db: UniqueDb, unique_id: u16) -> bool {
+    let .Some(e) = db.get_entry_view(unique_id) else { return false }
+    (e.flags & UFLAG_MODELED_SAFE) != 0u32
+}
+
+pub fn is_unique_modeled_and_safe(db: UniqueDb, name: str) -> bool {
+    let .Some(uid) = db.get_id(name) else { return false }
+    is_unique_modeled_and_safe_id(db, uid)
+}
+
+pub fn is_ci_fatal_unique(db: UniqueDb, unique_id: u16) -> bool {
+    let .Some(e) = db.get_entry_view(unique_id) else { return false }
+    (e.flags & UFLAG_CI_FATAL) != 0u32
+}
+
+pub fn is_no_phys_dmg_unique(db: UniqueDb, unique_id: u16) -> bool {
+    let .Some(e) = db.get_entry_view(unique_id) else { return false }
+    (e.flags & UFLAG_NO_PHYS_DMG) != 0u32
+}
+
+// Returns bitmask of ItemSlot.index() slots disabled/conflicting when equipping unique_id in target_slot.
+pub fn slot_conflict_mask(db: UniqueDb, unique_id: u16, target_slot: sebbuild.poe_types.ItemSlot) -> u32 {
+    let .Some(e) = db.get_entry_view(unique_id) else { return 0u32 }
+    let mask = 0u32
+    if (e.flags & UFLAG_DISABLE_BODY) != 0u32 {
+        mask = mask | (1u32 << sebbuild.poe_types.ItemSlot.Body.index().to_u32())
+    }
+    if (e.flags & UFLAG_BAN_OTHER_RING) != 0u32 {
+        if target_slot == .Ring1 {
+            mask = mask | (1u32 << sebbuild.poe_types.ItemSlot.Ring2.index().to_u32())
+        } else if target_slot == .Ring2 {
+            mask = mask | (1u32 << sebbuild.poe_types.ItemSlot.Ring1.index().to_u32())
+        }
+    }
+    mask
+}
+
+pub fn unique_conflicts_with_equipped(
+    db: UniqueDb,
+    unique_id: u16,
+    target_slot: sebbuild.poe_types.ItemSlot,
+    equipped_ids: [u16],
+    is_dual_wield: bool,
+) -> bool {
+    let .Some(e) = db.get_entry_view(unique_id) else { return true }
+    if (e.flags & UFLAG_NO_DUAL_WIELD) != 0u32 && is_dual_wield {
+        return true
+    }
+    let my_bit: u32 = 1u32 << target_slot.index().to_u32()
+    for eq_id in equipped_ids {
+        let .Some(eq_e) = db.get_entry_view(eq_id) else { continue }
+        if (eq_e.flags & UFLAG_DISABLE_BODY) != 0u32 && target_slot == .Body {
+            return true
+        }
+        if (eq_e.flags & UFLAG_BAN_OTHER_RING) != 0u32 && (target_slot == .Ring1 || target_slot == .Ring2) {
+            return true
+        }
+        if (e.flags & UFLAG_BAN_OTHER_RING) != 0u32 && (eq_e.slot_mask & ((1u32 << 11u32) | (1u32 << 12u32))) != 0u32 {
+            return true
+        }
+        if (e.flags & UFLAG_DISABLE_BODY) != 0u32 && (eq_e.slot_mask & (1u32 << 6u32)) != 0u32 {
+            return true
+        }
+        if (eq_e.flags & UFLAG_NO_DUAL_WIELD) != 0u32 && is_dual_wield && (my_bit & (1u32 << 1u32)) != 0u32 {
+            return true
+        }
+    }
+    false
+}
+
+pub fn corrupted_implicits_for_class(db: UniqueDb, item_class: str) -> Vec<str> {
+    let keys = Vec.new<str>()
+    match item_class {
+        "Body Armours" => { keys.push("body_armour"); keys.push("armour") }
+        "Helmets" => { keys.push("helmet"); keys.push("armour") }
+        "Gloves" => { keys.push("gloves"); keys.push("armour") }
+        "Boots" => { keys.push("boots"); keys.push("armour") }
+        "Tower Shields" => { keys.push("shield"); keys.push("str_armour"); keys.push("armour") }
+        "Bucklers" => { keys.push("shield"); keys.push("dex_armour"); keys.push("armour") }
+        "Targes" => { keys.push("shield"); keys.push("str_dex_armour"); keys.push("armour") }
+        "Crest Shields" => { keys.push("shield"); keys.push("str_int_armour"); keys.push("armour") }
+        "Foci" => { keys.push("focus"); keys.push("int_armour") }
+        "Quivers" => { keys.push("quiver") }
+        "Amulets" => { keys.push("amulet") }
+        "Rings" => { keys.push("ring") }
+        "Belts" => { keys.push("belt") }
+        "Jewels" => { keys.push("jewel") }
+        "Bows" => { keys.push("bow"); keys.push("two_hand_weapon"); keys.push("weapon") }
+        "Crossbows" => { keys.push("crossbow"); keys.push("two_hand_weapon"); keys.push("weapon") }
+        "Quarterstaves" => { keys.push("warstaff"); keys.push("two_hand_weapon"); keys.push("weapon") }
+        "Staves" => { keys.push("staff"); keys.push("two_hand_weapon"); keys.push("weapon") }
+        "Wands" => { keys.push("wand"); keys.push("one_hand_weapon"); keys.push("weapon") }
+        "Sceptres" => { keys.push("sceptre"); keys.push("one_hand_weapon"); keys.push("weapon") }
+        "Daggers" => { keys.push("dagger"); keys.push("one_hand_weapon"); keys.push("weapon") }
+        "Spears" => { keys.push("spear"); keys.push("one_hand_weapon"); keys.push("weapon") }
+        "One Hand Swords" => { keys.push("sword"); keys.push("one_hand_weapon"); keys.push("weapon") }
+        "Two Hand Swords" => { keys.push("sword"); keys.push("two_hand_weapon"); keys.push("weapon") }
+        "One Hand Axes" => { keys.push("axe"); keys.push("one_hand_weapon"); keys.push("weapon") }
+        "Two Hand Axes" => { keys.push("axe"); keys.push("two_hand_weapon"); keys.push("weapon") }
+        "One Hand Maces" => { keys.push("mace"); keys.push("one_hand_weapon"); keys.push("weapon") }
+        "Two Hand Maces" => { keys.push("mace"); keys.push("two_hand_weapon"); keys.push("weapon") }
+        "Flails" => { keys.push("flail"); keys.push("one_hand_weapon"); keys.push("weapon") }
+        "Claws" => { keys.push("one_hand_weapon"); keys.push("weapon") }
+        "Talismans" => { keys.push("two_hand_weapon"); keys.push("weapon") }
+        _ => {}
+    }
+    let out = Vec.new<str>()
+    for k in keys {
+        if db.corrupted_by_key.get_view(k) is .Some(v) {
+            for ln in v {
+                if !out.contains(ln) {
+                    out.push(ln.clone())
+                }
+            }
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Roll Policy & Weight Scoring
+// ---------------------------------------------------------------------------
+pub struct StatWeight {
+    pub key: str,
+    pub weight: f64,
+}
+
+fn weight_for(weights: [StatWeight], key: str) -> f64 {
+    for w in weights {
+        if w.key == key { return w.weight }
+    }
+    0.0
+}
+
+fn unique_roll_cap_for_stage(stage: sebbuild.poe_types.StageSpec, sensitivity: str) -> f64 {
+    let tier_cap: f64 = match stage.tier {
+        .Campaign => 0.45,
+        .Early => 0.50,
+        .Mid => 0.60,
+        .Late => 0.72,
+        .Chase => 0.85,
+    }
+    let sens_cap: f64 = match sensitivity {
+        "low" => 0.90,
+        "normal" => 0.75,
+        "high_roll_dependent" => 0.60,
+        "high_combo_and_socket_dependent" => 0.55,
+        _ => 0.75,
+    }
+    let cap: f64 = if tier_cap < sens_cap { tier_cap } else { sens_cap }
+    if stage.is_campaign() && cap > 0.50 { 0.50 } else { cap }
+}
+
+fn budget_ok(price_div: f64, remaining_budget_div: Option<f64>) -> bool {
+    match remaining_budget_div {
+        .None => true,
+        .Some(rem) => price_div <= rem + 0.000001,
+    }
+}
+
+fn score_legacy_def(leg: MagebloodLegacyDef, weights: [StatWeight]) -> f64 {
+    let sc: f64 = 0.0
+    for sk in leg.stat_keys {
+        let w: f64 = weight_for(weights, sk.key)
+        if w != 0.0 {
+            sc = sc + sk.value * w
+        } else if sk.key == "fire_res" || sk.key == "cold_res" || sk.key == "light_res" {
+            sc = sc + sk.value * weight_for(weights, "all_ele_res") * 0.34
+        } else if sk.key == "armour_flat" || sk.key == "armour_pct" {
+            sc = sc + sk.value * weight_for(weights, "armour") * 0.05
+        } else if sk.key == "evasion_flat" || sk.key == "evasion_pct" {
+            sc = sc + sk.value * weight_for(weights, "evasion") * 0.05
+        } else if sk.key == "skill_speed" {
+            sc = sc + sk.value * weight_for(weights, "attack_speed")
+        } else if sk.key == "move_speed" {
+            sc = sc + sk.value * weight_for(weights, "inc_ms")
+        } else if sk.key == "crit_chance_inc" {
+            sc = sc + sk.value * weight_for(weights, "inc_crit")
+        }
+    }
+    sc
+}
+
+// ---------------------------------------------------------------------------
+// Synthesized Variant & Cache
+// ---------------------------------------------------------------------------
+pub struct UniqueVariant {
+    pub item: sebbuild.poe_types.LiteralItem,
+    pub price_div: f64,
+    pub variant_id: str,
+    pub roll_pos: f64,
+    pub sensitivity: str,
+    pub legacies: Vec<str>,
+    pub n_duplicates: i32,
+    pub duplicate_effect_pct: f64,
+    pub charm_slots: i32,
+    pub is_corrupted: bool,
+}
+
+fn clone_variant(v: UniqueVariant) -> UniqueVariant {
+    let it = v.item
+    let ulines = Vec.new<str>()
+    for s in it.unique_lines { ulines.push(s.clone()) }
+    let gstats = Vec.new<sebbuild.poe_types.StatDelta>()
+    for g in it.global_stats { gstats.push(g) }
+    let imp_ov = Vec.new<str>()
+    for s in it.implicit_lines_override { imp_ov.push(s.clone()) }
+    let legs = Vec.new<str>()
+    for l in v.legacies { legs.push(l.clone()) }
+    UniqueVariant {
+        item: sebbuild.poe_types.LiteralItem {
+            slot: it.slot,
+            rarity: it.rarity,
+            name: it.name.clone(),
+            base_name: it.base_name.clone(),
+            base_id: it.base_id,
+            unique_id: it.unique_id,
+            ilvl: it.ilvl,
+            quality: it.quality,
+            socket_count: it.socket_count,
+            affixes: [],
+            unique_lines: ulines,
+            augments: [],
+            augment_ids: [],
+            local: it.local,
+            global_stats: gstats,
+            req_lv: it.req_lv,
+            req_str: it.req_str,
+            req_dex: it.req_dex,
+            req_int: it.req_int,
+            anoint_node: it.anoint_node,
+            anoint_name: it.anoint_name.clone(),
+            implicit_lines_override: imp_ov,
+            notes: it.notes.clone(),
+            corrupted: it.corrupted,
+            corrupted_implicit_lines: [],
+            is_sanctified: it.is_sanctified,
+            bonded_applied: it.bonded_applied,
+            fingerprint: it.fingerprint,
+            cost_div: it.cost_div,
+            price_source: it.price_source,
+        },
+        price_div: v.price_div,
+        variant_id: v.variant_id.clone(),
+        roll_pos: v.roll_pos,
+        sensitivity: v.sensitivity.clone(),
+        legacies: legs,
+        n_duplicates: v.n_duplicates,
+        duplicate_effect_pct: v.duplicate_effect_pct,
+        charm_slots: v.charm_slots,
+        is_corrupted: v.is_corrupted,
+    }
+}
+
+pub struct UniqueVariantCache {
+    pub entries: Map<str, Vec<UniqueVariant>>,
+    pub hits: u64,
+    pub misses: u64,
+}
+
+pub fn UniqueVariantCache.new() -> UniqueVariantCache {
+    UniqueVariantCache {
+        entries: Map.new<str, Vec<UniqueVariant>>(),
+        hits: 0u64,
+        misses: 0u64,
+    }
+}
+
+pub fn UniqueVariantCache.clear(mut c: UniqueVariantCache) {
+    c.entries = Map.new<str, Vec<UniqueVariant>>()
+    c.hits = 0u64
+    c.misses = 0u64
+}
+
+fn cache_key_for(name: str, slot: sebbuild.poe_types.ItemSlot, tier: sebbuild.poe_types.StageTier, max_variants: i32, ci_active: bool) -> str {
+    let ci_s = if ci_active { "1" } else { "0" }
+    "$name|${slot.as_str()}|${tier.as_str()}|$max_variants|$ci_s"
+}
+
+pub fn UniqueVariantCache.get_or_synthesize(
+    mut c: UniqueVariantCache,
+    db: UniqueDb,
+    name: str,
+    slot: sebbuild.poe_types.ItemSlot,
+    stage: sebbuild.poe_types.StageSpec,
+    stat_weights: [StatWeight],
+    remaining_budget_div: Option<f64>,
+    max_variants: i32,
+    ci_active: bool,
+) -> Vec<UniqueVariant> {
+    let key = cache_key_for(name, slot, stage.tier, max_variants, ci_active)
+    if c.entries.get_view(key) is .Some(cached) {
+        c.hits = c.hits + 1u64
+        let out = Vec.new<UniqueVariant>()
+        for v in cached {
+            if budget_ok(v.price_div, remaining_budget_div) {
+                out.push(clone_variant(v))
+            }
+        }
+        return out
+    }
+    c.misses = c.misses + 1u64
+    let built = synthesize_unique_variants(db, name, slot, stage, stat_weights, .None, max_variants, ci_active)
+    let stored = Vec.new<UniqueVariant>()
+    let out = Vec.new<UniqueVariant>()
+    for v in built {
+        stored.push(clone_variant(v))
+        if budget_ok(v.price_div, remaining_budget_div) {
+            out.push(clone_variant(v))
+        }
+    }
+    c.entries.insert(key, stored)
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Mageblood 14-Legacy Variant Synthesis (incl. Bismuth & Duplicate Amp)
+// ---------------------------------------------------------------------------
+fn make_mageblood_variant(
+    db: UniqueDb,
+    entry_id: u16,
+    base_name: str,
+    req_lv: i32,
+    live_price: f64,
+    slot: sebbuild.poe_types.ItemSlot,
+    leg_names: [str],
+    alt_tag: str,
+) -> UniqueVariant {
+    let distinct = Vec.new<str>()
+    for nm in leg_names {
+        if !distinct.contains(nm) {
+            distinct.push(nm.clone())
+        }
+    }
+    let n_dups = 4i32 - distinct.len().to_i32()
+    let dup_eff: f64 = MAGEBLOOD_DUPLICATE_EFFECT_CAP
+    let mult: f64 = 1.0 + n_dups.to_f64() * (dup_eff / 100.0)
+    let price_div: f64 = if n_dups >= 2i32 {
+        if live_price > 450.0 { live_price } else { 450.0 }
+    } else {
+        if live_price > 250.0 { live_price } else { 250.0 }
+    }
+
+    let lines = Vec.new<str>()
+    let gstats = Vec.new<sebbuild.poe_types.StatDelta>()
+    let legs_out = Vec.new<str>()
+    for nm in leg_names {
+        legs_out.push(nm.clone())
+    }
+    for dnm in distinct {
+        for ld in db.mageblood_legacies {
+            if ld.short_name == dnm {
+                lines.push("Mageblood Legacy (${ld.short_name}): ${ld.effect}")
+                for sk in ld.stat_keys {
+                    if sebbuild.poe_types.stat_id_from_name(sk.key) is .Some(sid) {
+                        gstats.push(sebbuild.poe_types.StatDelta { id: sid, val: sk.value * mult })
+                    }
+                }
+                break
+            }
+        }
+    }
+    lines.push("All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have")
+
+    let imp_ov = Vec.new<str>()
+    imp_ov.push("Has 3 Charm Slots")
+    imp_ov.push("20% of Flask Recovery applied Instantly")
+
+    let vid = if !alt_tag.is_empty() {
+        if n_dups >= 2i32 { "mageblood_chase_${alt_tag}_4dup_combo" } else { "mageblood_chase_${alt_tag}" }
+    } else {
+        if n_dups >= 2i32 { "mageblood_chase_4dup_combo" } else { "mageblood_chase_std" }
+    }
+
+    UniqueVariant {
+        item: sebbuild.poe_types.LiteralItem {
+            slot: slot,
+            rarity: .Unique,
+            name: "Mageblood",
+            base_name: base_name.clone(),
+            unique_id: entry_id.to_i32(),
+            ilvl: 82i32,
+            quality: 0i32,
+            socket_count: 0i32,
+            unique_lines: lines,
+            global_stats: gstats,
+            req_lv: req_lv,
+            implicit_lines_override: imp_ov,
+            notes: "Mageblood (${n_dups} dup, +${dup_eff}%/dup, 3 charm slots)",
+            cost_div: price_div,
+            price_source: .Table,
+        },
+        price_div: price_div,
+        variant_id: vid,
+        roll_pos: 0.60,
+        sensitivity: "high_roll_dependent",
+        legacies: legs_out,
+        n_duplicates: n_dups,
+        duplicate_effect_pct: dup_eff,
+        charm_slots: MAGEBLOOD_CHARM_SLOTS_CAP,
+        is_corrupted: false,
+    }
+}
+
+pub fn synthesize_mageblood_variants(
+    db: UniqueDb,
+    slot: sebbuild.poe_types.ItemSlot,
+    stage: sebbuild.poe_types.StageSpec,
+    stat_weights: [StatWeight],
+    max_variants: i32,
+    remaining_budget_div: Option<f64>,
+    prefer_ms: bool,
+) -> Vec<UniqueVariant> {
+    let out = Vec.new<UniqueVariant>()
+    if stage.tier != .Chase || db.mageblood_legacies.is_empty() {
+        return out
+    }
+    let .Some(mb_id) = db.get_id("Mageblood") else { return out }
+    let .Some(mb_e) = db.get_entry_view(mb_id) else { return out }
+
+    let live_price: f64 = mb_e.market_price_div
+    // Score each legacy by current weights and pick top 6.
+    let scored = Vec.new<(f64, str)>()
+    for ld in db.mageblood_legacies {
+        let sc: f64 = score_legacy_def(ld, stat_weights)
+        scored.push((sc, ld.short_name.clone()))
+    }
+    // Simple insertion sort descending by score, ascending by name.
+    let sn = scored.len()
+    for i in 1u64..sn {
+        let cur = (scored[i].0, scored[i].1.clone())
+        let j = i
+        while j > 0u64 && (scored[j - 1u64].0 < cur.0 || (scored[j - 1u64].0 == cur.0 && scored[j - 1u64].1 > cur.1)) {
+            scored[j] = (scored[j - 1u64].0, scored[j - 1u64].1.clone())
+            j = j - 1u64
+        }
+        scored[j] = cur
+    }
+    let top_n = if sn < 6u64 { sn } else { 6u64 }
+    let top_legs = Vec.new<str>()
+    for i in 0u64..top_n {
+        top_legs.push(scored[i].1.clone())
+    }
+
+    // Best 4-tuple with replacement over top_legs.
+    let best_combo = Vec.new<str>()
+    best_combo.push("Diamond")
+    best_combo.push("Diamond")
+    best_combo.push("Quicksilver")
+    best_combo.push("Bismuth")
+    let best_sc: f64 = -1000000000000.0
+    for a in 0u64..top_n {
+        for b in a..top_n {
+            for c in b..top_n {
+                for d in c..top_n {
+                    let dist = Vec.new<str>()
+                    let sc_sum: f64 = 0.0
+                    let idxs = [a, b, c, d]
+                    for ix in idxs {
+                        let nm = top_legs[ix]
+                        if !dist.contains(nm) {
+                            dist.push(nm.clone())
+                            sc_sum = sc_sum + scored[ix].0
+                        }
+                    }
+                    let n_dups = 4i32 - dist.len().to_i32()
+                    let mult: f64 = 1.0 + n_dups.to_f64() * (MAGEBLOOD_DUPLICATE_EFFECT_CAP / 100.0)
+                    let tot: f64 = sc_sum * mult
+                    if tot > best_sc {
+                        best_sc = tot
+                        best_combo = Vec.new<str>()
+                        best_combo.push(top_legs[a].clone())
+                        best_combo.push(top_legs[b].clone())
+                        best_combo.push(top_legs[c].clone())
+                        best_combo.push(top_legs[d].clone())
+                    }
+                }
+            }
+        }
+    }
+
+    let primary = make_mageblood_variant(db, mb_id, mb_e.base_name, mb_e.req_lv, live_price, slot, best_combo.view_of(), "")
+    if budget_ok(primary.price_div, remaining_budget_div) && out.len().to_i32() < max_variants {
+        out.push(primary)
+    }
+
+    // Always emit a Bismuth resistance-fixing variant when room allows.
+    if out.len().to_i32() < max_variants && !best_combo.contains("Bismuth") {
+        let bis_legs = ["Bismuth", "Bismuth", "Quicksilver", "Diamond"]
+        let bis_v = make_mageblood_variant(db, mb_id, mb_e.base_name, mb_e.req_lv, live_price, slot, bis_legs, "bismuth")
+        if budget_ok(bis_v.price_div, remaining_budget_div) {
+            out.push(bis_v)
+        }
+    }
+
+    // Emit Quicksilver mobility variant when preferred or room allows.
+    if (prefer_ms || out.len().to_i32() < max_variants) && out.len().to_i32() < max_variants && !best_combo.contains("Quicksilver") {
+        let qs_legs = ["Quicksilver", "Quicksilver", "Diamond", "Bismuth"]
+        let qs_v = make_mageblood_variant(db, mb_id, mb_e.base_name, mb_e.req_lv, live_price, slot, qs_legs, "quicksilver")
+        if budget_ok(qs_v.price_div, remaining_budget_div) {
+            out.push(qs_v)
+        }
+    }
+
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Microsecond Bitmask Prescreening Over All 501 Uniques
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq)
+pub struct PrescreenFlags {
+    pub ci_active: bool = false,
+    pub ele_to_chaos_active: bool = false,
+}
+
+pub fn prescreen_uniques_for_slot(
+    db: UniqueDb,
+    slot: sebbuild.poe_types.ItemSlot,
+    stage: sebbuild.poe_types.StageSpec,
+    allowed_weapon_class_mask: u32,
+    stat_weights: [StatWeight],
+    top_k: i32,
+    flags: PrescreenFlags,
+    remaining_budget_div: Option<f64>,
+) -> Vec<u16> {
+    let ci_active = flags.ci_active
+    let ele_to_chaos_active = flags.ele_to_chaos_active
+    if top_k <= 0i32 { return [] }
+    let slot_bit: u32 = 1u32 << slot.index().to_u32()
+    let stage_rank = tier_rank(stage.tier)
+    let is_weapon_slot = (slot == .Weapon1 || slot == .Weapon2 || slot == .Weapon3)
+    let eff_budget: Option<f64> = match remaining_budget_div {
+        .Some(rem) => .Some(rem),
+        .None => stage.budget_cap_div,
+    }
+
+    let w_dmg: f64 = weight_for(stat_weights, "dps") + weight_for(stat_weights, "inc_attack") + weight_for(stat_weights, "inc_generic_dmg") + weight_for(stat_weights, "inc_crit")
+    let w_def: f64 = weight_for(stat_weights, "ehp") + weight_for(stat_weights, "life") + weight_for(stat_weights, "max_life") + weight_for(stat_weights, "es") + weight_for(stat_weights, "armour") + weight_for(stat_weights, "evasion")
+    let w_rar: f64 = weight_for(stat_weights, "item_rarity")
+    let w_spr: f64 = weight_for(stat_weights, "spirit")
+    if w_dmg == 0.0 && w_def == 0.0 && w_rar == 0.0 && w_spr == 0.0 {
+        w_dmg = 1.0
+        w_def = 1.0
+    }
+
+    let scored = Vec.new<(f64, u16)>()
+    let n = db.entries.len()
+    for i in 0u64..n {
+        let e = db.entries[i]
+        // Single-instruction bitmask rejections
+        if (e.slot_mask & slot_bit) == 0u32 { continue }
+        if (e.flags & UFLAG_MODELED_SAFE) == 0u32 { continue }
+        if (e.flags & UFLAG_BANNED) != 0u32 { continue }
+        if (e.flags & UFLAG_IS_JEWEL) != 0u32 { continue }
+        if ci_active && (e.flags & UFLAG_CI_FATAL) != 0u32 { continue }
+        if tier_rank(e.min_tier) > stage_rank { continue }
+        if e.req_lv > stage.char_lv { continue }
+        if is_weapon_slot && allowed_weapon_class_mask != 0u32 && (e.weapon_class_mask & allowed_weapon_class_mask) == 0u32 {
+            continue
+        }
+        let is_flagship = (e.flags & UFLAG_FLAGSHIP_COMBO) != 0u32
+        if !is_flagship {
+            if eff_budget is .Some(rem) {
+                if e.market_price_div <= 0.0 || e.market_price_div > rem + 0.000001 {
+                    continue
+                }
+            }
+        }
+        let sc: f64 = e.relevance_hint_dmg * w_dmg
+            + e.relevance_hint_def * w_def
+            + e.relevance_hint_rarity * w_rar
+            + e.relevance_hint_spirit * w_spr
+        if (e.flags & UFLAG_PRIMITIVE_MODELED) != 0u32 {
+            if !(ele_to_chaos_active && (e.flags & UFLAG_ELE_ONLY_IGNORE_RES) != 0u32) {
+                sc = sc + 0.5
+            }
+        }
+        if is_flagship {
+            sc = sc + 10.0
+        }
+        scored.push((sc, e.id))
+    }
+
+    // Sort descending by score, ascending by unique_id.
+    let sn = scored.len()
+    for i in 1u64..sn {
+        let cur = scored[i]
+        let j = i
+        while j > 0u64 && (scored[j - 1u64].0 < cur.0 || (scored[j - 1u64].0 == cur.0 && scored[j - 1u64].1 > cur.1)) {
+            scored[j] = scored[j - 1u64]
+            j = j - 1u64
+        }
+        scored[j] = cur
+    }
+
+    let limit = if sn < top_k.to_u64() { sn } else { top_k.to_u64() }
+    let out = Vec.new<u16>()
+    for i in 0u64..limit {
+        out.push(scored[i].1)
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Generic / Static + Primitive Unique Variant Synthesis
+// ---------------------------------------------------------------------------
+pub fn synthesize_unique_variants(
+    db: UniqueDb,
+    name: str,
+    slot: sebbuild.poe_types.ItemSlot,
+    stage: sebbuild.poe_types.StageSpec,
+    stat_weights: [StatWeight],
+    remaining_budget_div: Option<f64>,
+    max_variants: i32,
+    ci_active: bool,
+) -> Vec<UniqueVariant> {
+    let out = Vec.new<UniqueVariant>()
+    if max_variants <= 0i32 { return out }
+    let .Some(uid) = db.get_id(name) else { return out }
+    let .Some(e) = db.get_entry_view(uid) else { return out }
+    if (e.flags & UFLAG_MODELED_SAFE) == 0u32 { return out }
+    if ci_active && (e.flags & UFLAG_CI_FATAL) != 0u32 { return out }
+    if tier_rank(e.min_tier) > tier_rank(stage.tier) { return out }
+    if e.req_lv > stage.char_lv { return out }
+
+    if name == "Mageblood" {
+        let prefer_ms = weight_for(stat_weights, "move_speed") > 0.0 || weight_for(stat_weights, "inc_ms") > 0.0
+        return synthesize_mageblood_variants(db, slot, stage, stat_weights, max_variants, remaining_budget_div, prefer_ms)
+    }
+
+    let price_div: f64 = e.market_price_div
+    if !budget_ok(price_div, remaining_budget_div) {
+        return out
+    }
+    let roll_cap: f64 = unique_roll_cap_for_stage(stage, e.price_sensitivity)
+    let resolved_lines = Vec.new<str>()
+    for li in 0u64..e.explicit_lines.len() {
+        let (r, _vs) = resolve_roll_ranges(e.explicit_lines[li], roll_cap)
+        resolved_lines.push(r)
+    }
+    let resolved_imps = Vec.new<str>()
+    for li in 0u64..e.implicit_lines.len() {
+        let (r, _vs) = resolve_roll_ranges(e.implicit_lines[li], roll_cap)
+        resolved_imps.push(r)
+    }
+    let vid = "${sebbuild.poe_types.norm_key(name).replace(" ", "_")}_${stage.tier.as_str()}_std"
+    out.push(UniqueVariant {
+        item: sebbuild.poe_types.LiteralItem {
+            slot: slot,
+            rarity: .Unique,
+            name: e.name_en.clone(),
+            base_name: e.base_name.clone(),
+            unique_id: uid.to_i32(),
+            ilvl: if stage.ilvl_cap > 0i32 { stage.ilvl_cap } else { 82i32 },
+            quality: 20i32,
+            socket_count: e.innate_sockets,
+            unique_lines: resolved_lines,
+            req_lv: e.req_lv,
+            implicit_lines_override: resolved_imps,
+            cost_div: price_div,
+            price_source: if price_div > 0.0 { .Table } else { .Unknown },
+        },
+        price_div: price_div,
+        variant_id: vid,
+        roll_pos: roll_cap,
+        sensitivity: e.price_sensitivity.clone(),
+        legacies: [],
+        n_duplicates: 0i32,
+        duplicate_effect_pct: 0.0,
+        charm_slots: 0i32,
+        is_corrupted: false,
+    })
+    out
+}

@@ -1,0 +1,1752 @@
+// Exhaustive nonlinear local polish, joint stage fixed-point polisher, and optimality auditor.
+// Ported from `src/sebbuild_poe2/core/exact_tree_solver.py` (`exhaustive_local_polish`)
+// and `src/sebbuild_poe2/core/exact_polish.py` (`polish_stage_to_fixed_point`, `audit_stage_optimality`).
+//
+// W05 fixes included:
+//   - Explicit `EvalStatus { Ok(f64), Illegal, Timeout }`: timeouts NEVER poison caches as Illegal.
+//   - WS cross swaps pass `forb_idx` cleanly AND explicitly reject forbidden/unsplittable/WS3 nodes.
+//   - Wheel-closing 2-for-2 swaps pass `ws3_nodes` cleanly and enforce disjointness + WS3 hygiene.
+namespace sebbuild.poe_tree_solver
+
+pub struct LocalPolishConfig {
+    pub max_rounds: i32 = 30i32,
+    pub max_1for1_evals_per_round: i32 = 260i32,
+    pub exhaustive_uncapped: bool = false,
+    pub enable_branch_swaps: bool = true,
+    pub max_branch_size: i32 = 6i32,
+    pub max_branch_evals_per_round: i32 = 80i32,
+    pub enable_wheel_eviction: bool = true,
+    pub max_wheel_size: i32 = 12i32,
+    pub enable_cycle_collapse: bool = true,
+    pub max_cycle_arc_len: i32 = 8i32,
+    pub allow_attribute_frontier: bool = false,
+    pub max_sockets: i32 = -1i32,
+    pub min_sockets: i32 = -1i32,
+    pub tol: f64 = 1e-7,
+    pub max_swap_buf: u64 = 8192u64,
+}
+
+pub struct PolishStats {
+    pub rounds: i32 = 0i32,
+    pub evals: i32 = 0i32,
+    pub swaps_1for1: i32 = 0i32,
+    pub swaps_branch: i32 = 0i32,
+    pub swaps_wheel: i32 = 0i32,
+    pub swaps_cycle: i32 = 0i32,
+    pub timeouts: i32 = 0i32,
+    pub converged: bool = false,
+    pub truncated: bool = false,
+}
+
+pub struct LocalPolishResult {
+    pub nodes: Vec<i32>,
+    pub score: f64,
+    pub stats: PolishStats,
+}
+
+priv fn sum_weights(nodes: [i32], weights: [f64]) -> f64 {
+    let wl = weights.len()
+    if wl == 0u64 {
+        return 0.0
+    }
+    let s: f64 = 0.0
+    for x in nodes {
+        if x >= 0i32 && x.to_u64() < wl {
+            s = s + weights[x.to_u64()]
+        }
+    }
+    s
+}
+
+priv fn check_shared_with_ws3_hygiene(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    cand_shared: [i32],
+    ws3_idx: [i32],
+) -> bool {
+    let sh_ok = sebbuild.tree_engine.is_attr_hygiene_clean_csr(
+        csr.n,
+        csr.adj_off.view_of(),
+        csr.adj_dst.view_of(),
+        masks.is_attr.view_of(),
+        masks.is_important.view_of(),
+        cand_shared,
+        csr.root_idx,
+    )
+    if sh_ok != 1i32 {
+        return false
+    }
+    if ws3_idx.len() == 0u64 {
+        return true
+    }
+    // Check shared | ws3 connectivity, unlocks, and hygiene.
+    let n = csr.n.to_u64()
+    let combined = Vec.with_capacity<i32>(cand_shared.len() + ws3_idx.len())
+    let mask = Vec.filled<u8>(n, 0u8)
+    mask[csr.root_idx.to_u64()] = 1u8
+    for x in cand_shared {
+        let xu = x.to_u64()
+        if mask[xu] == 0u8 {
+            mask[xu] = 1u8
+            combined.push(x)
+        }
+    }
+    for x in ws3_idx {
+        let xu = x.to_u64()
+        if mask[xu] == 0u8 {
+            mask[xu] = 1u8
+            combined.push(x)
+        }
+    }
+    if !csr_is_connected_to_root(csr, combined.view_of(), -1i32) {
+        return false
+    }
+    if !csr_satisfies_unlocks(csr, mask.view_of()) {
+        return false
+    }
+    let w3_ok = sebbuild.tree_engine.is_attr_hygiene_clean_csr(
+        csr.n,
+        csr.adj_off.view_of(),
+        csr.adj_dst.view_of(),
+        masks.is_attr.view_of(),
+        masks.is_important.view_of(),
+        combined.view_of(),
+        csr.root_idx,
+    )
+    w3_ok == 1i32
+}
+
+priv fn validate_structural_candidate(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    cand: [i32],
+    target_size: u64,
+    req_idx: [i32],
+    forb_mask: [u8],
+    ws3_idx: [i32],
+    ws3_mask: [u8],
+    min_sockets: i32,
+    max_sockets: i32,
+) -> bool {
+    if cand.len() != target_size {
+        return false
+    }
+    let n = csr.n.to_u64()
+    let alloc_mask = Vec.filled<u8>(n, 0u8)
+    alloc_mask[csr.root_idx.to_u64()] = 1u8
+    let scnt: i32 = 0i32
+    let has_w3 = ws3_idx.len() > 0u64
+    for x in cand {
+        if x < 0i32 || x >= csr.n || x == csr.root_idx {
+            return false
+        }
+        let xu = x.to_u64()
+        if alloc_mask[xu] != 0u8 {
+            return false
+        }
+        if forb_mask[xu] != 0u8 {
+            return false
+        }
+        if has_w3 && ws3_mask[xu] != 0u8 {
+            return false
+        }
+        alloc_mask[xu] = 1u8
+        if masks.is_socket[xu] != 0u8 {
+            scnt = scnt + 1i32
+        }
+    }
+    for rx in req_idx {
+        if rx >= 0i32 && rx < csr.n && rx != csr.root_idx {
+            if alloc_mask[rx.to_u64()] == 0u8 {
+                return false
+            }
+        }
+    }
+    if max_sockets >= 0i32 && scnt > max_sockets {
+        return false
+    }
+    if min_sockets >= 0i32 && scnt < min_sockets {
+        return false
+    }
+    if !csr_is_connected_to_root(csr, cand, -1i32) {
+        return false
+    }
+    if !csr_satisfies_unlocks(csr, alloc_mask.view_of()) {
+        return false
+    }
+    check_shared_with_ws3_hygiene(csr, masks, cand, ws3_idx)
+}
+
+priv fn greedy_connected_refill(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    core: [i32],
+    blocked_mask: [u8],
+    weights: [f64],
+    target_size: u64,
+    max_sockets: i32,
+) -> Option<Vec<i32>> {
+    if core.len() >= target_size {
+        if core.len() == target_size {
+            let out = Vec.with_capacity<i32>(core.len())
+            for x in core { out.push(x) }
+            sort_i32_by_nid_key(mut out, masks.nid_key.view_of())
+            return .Some(out)
+        }
+        return .None
+    }
+    let n = csr.n.to_u64()
+    let alloc_mask = Vec.filled<u8>(n, 0u8)
+    let cur = Vec.with_capacity<i32>(target_size)
+    let cur_sc: i32 = 0i32
+    alloc_mask[csr.root_idx.to_u64()] = 1u8
+    for x in core {
+        let xu = x.to_u64()
+        if alloc_mask[xu] == 0u8 {
+            alloc_mask[xu] = 1u8
+            cur.push(x)
+            if masks.is_socket[xu] != 0u8 {
+                cur_sc = cur_sc + 1i32
+            }
+        }
+    }
+    let has_w = weights.len() >= n
+    while cur.len() < target_size {
+        let best_v: u64 = n
+        let best_w: f64 = SOLVER_NEG_INF
+        let best_not: i32 = -1i32
+        let best_key: i32 = 2147483647i32
+        // Scan frontier of current allocation (including root).
+        let scan_len = cur.len() + 1u64
+        for si in 0u64..scan_len {
+            let u: u64 = if si == 0u64 { csr.root_idx.to_u64() } else { cur[si - 1u64].to_u64() }
+            let beg = csr.adj_off[u].to_u64()
+            let end = csr.adj_off[u + 1u64].to_u64()
+            for ei in beg..end {
+                let v = csr.adj_dst[ei].to_u64()
+                if alloc_mask[v] != 0u8 || blocked_mask[v] != 0u8 || masks.is_attr[v] != 0u8 {
+                    continue
+                }
+                if max_sockets >= 0i32 && masks.is_socket[v] != 0u8 && cur_sc >= max_sockets {
+                    continue
+                }
+                if !csr_node_unlocks_satisfied(csr, v.to_i32(), alloc_mask.view_of()) {
+                    continue
+                }
+                let wv: f64 = if has_w { weights[v] } else { 0.0 }
+                let nv: i32 = if masks.is_notable[v] != 0u8 { 1i32 } else { 0i32 }
+                let kv: i32 = masks.nid_key[v]
+                if wv > best_w || (wv == best_w && nv > best_not)
+                    || (wv == best_w && nv == best_not && kv < best_key)
+                {
+                    best_w = wv
+                    best_not = nv
+                    best_key = kv
+                    best_v = v
+                }
+            }
+        }
+        if best_v >= n {
+            return .None
+        }
+        alloc_mask[best_v] = 1u8
+        cur.push(best_v.to_i32())
+        if masks.is_socket[best_v] != 0u8 {
+            cur_sc = cur_sc + 1i32
+        }
+    }
+    sort_i32_by_nid_key(mut cur, masks.nid_key.view_of())
+    .Some(cur)
+}
+
+// Exhaustive 2-for-2 wheel-closing swaps `(u, r_attr) -> (v, v2)` respecting `ws3_nodes` (fixes W05!).
+priv fn generate_wheel_closing_candidates(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    cur_list: [i32],
+    cur_mask: [u8],
+    weights: [f64],
+    req_idx: [i32],
+    req_mask: [u8],
+    forb_mask: [u8],
+    ws3_idx: [i32],
+    ws3_mask: [u8],
+    min_sockets: i32,
+    max_sockets: i32,
+    exhaustive_uncapped: bool,
+) -> Vec<Vec<i32>> {
+    let out = Vec.new<Vec<i32>>()
+    let n = csr.n.to_u64()
+    let has_w = weights.len() >= n
+    let has_w3 = ws3_idx.len() > 0u64
+    let cur_socks = count_sockets_in_slice(cur_list, masks.is_socket.view_of())
+    let target_len = cur_list.len()
+
+    // Collect loop-closing frontier vertices `v` (deg >= 2 into `cur | {root}`) and non-attr frontier `v2`.
+    let in_fr = Vec.filled<u8>(n, 0u8)
+    let fr_loop = Vec.new<u64>()
+    let fr_loop_deg = Vec.new<u64>()
+    let fr_non_attr = Vec.new<u64>()
+
+    let scan_len = cur_list.len() + 1u64
+    for si in 0u64..scan_len {
+        let u: u64 = if si == 0u64 { csr.root_idx.to_u64() } else { cur_list[si - 1u64].to_u64() }
+        let beg = csr.adj_off[u].to_u64()
+        let end = csr.adj_off[u + 1u64].to_u64()
+        for ei in beg..end {
+            let v = csr.adj_dst[ei].to_u64()
+            if cur_mask[v] != 0u8 || forb_mask[v] != 0u8 || in_fr[v] != 0u8 {
+                continue
+            }
+            if has_w3 && ws3_mask[v] != 0u8 {
+                continue
+            }
+            in_fr[v] = 1u8
+            let deg_in: u64 = 0u64
+            let vb = csr.adj_off[v].to_u64()
+            let ve = csr.adj_off[v + 1u64].to_u64()
+            for e2 in vb..ve {
+                let nb = csr.adj_dst[e2].to_u64()
+                if cur_mask[nb] != 0u8 {
+                    deg_in = deg_in + 1u64
+                }
+            }
+            if deg_in >= 2u64 {
+                fr_loop.push(v)
+                fr_loop_deg.push(deg_in)
+            }
+            if masks.is_attr[v] == 0u8 {
+                fr_non_attr.push(v)
+            }
+        }
+    }
+
+    if fr_loop.len() == 0u64 || fr_non_attr.len() == 0u64 {
+        return out
+    }
+
+    // Sort `fr_loop` descending by (deg_in, is_important, weight, -nid_key).
+    for i in 1u64..fr_loop.len() {
+        let kv = fr_loop[i]
+        let kd = fr_loop_deg[i]
+        let kimp: i32 = if masks.is_important[kv] != 0u8 { 1i32 } else { 0i32 }
+        let kw: f64 = if has_w { weights[kv] } else { 0.0 }
+        let j = i
+        while j > 0u64 {
+            let pv = fr_loop[j - 1u64]
+            let pd = fr_loop_deg[j - 1u64]
+            let pimp: i32 = if masks.is_important[pv] != 0u8 { 1i32 } else { 0i32 }
+            let pw: f64 = if has_w { weights[pv] } else { 0.0 }
+            let better = kd > pd
+                || (kd == pd && kimp > pimp)
+                || (kd == pd && kimp == pimp && kw > pw)
+                || (kd == pd && kimp == pimp && kw == pw && masks.nid_key[kv] < masks.nid_key[pv])
+            if better {
+                fr_loop[j] = pv
+                fr_loop_deg[j] = pd
+                j = j - 1u64
+            } else {
+                break
+            }
+        }
+        fr_loop[j] = kv
+        fr_loop_deg[j] = kd
+    }
+
+    // Sort `fr_non_attr` descending by weight.
+    for i in 1u64..fr_non_attr.len() {
+        let kv = fr_non_attr[i]
+        let kw: f64 = if has_w { weights[kv] } else { 0.0 }
+        let j = i
+        while j > 0u64 {
+            let pv = fr_non_attr[j - 1u64]
+            let pw: f64 = if has_w { weights[pv] } else { 0.0 }
+            if kw > pw || (kw == pw && masks.nid_key[kv] < masks.nid_key[pv]) {
+                fr_non_attr[j] = pv
+                j = j - 1u64
+            } else {
+                break
+            }
+        }
+        fr_non_attr[j] = kv
+    }
+
+    let non_art = csr_non_articulation_nodes(csr, cur_list, masks.nid_key.view_of())
+    let u_cands = Vec.new<i32>()
+    for u in non_art {
+        let uu = u.to_u64()
+        if req_mask[uu] == 0u8 && (!has_w3 || ws3_mask[uu] == 0u8) {
+            u_cands.push(u)
+        }
+    }
+    // Sort `u_cands` ascending by weight.
+    for i in 1u64..u_cands.len() {
+        let ku = u_cands[i]
+        let kw: f64 = if has_w { weights[ku.to_u64()] } else { 0.0 }
+        let j = i
+        while j > 0u64 {
+            let pu = u_cands[j - 1u64]
+            let pw: f64 = if has_w { weights[pu.to_u64()] } else { 0.0 }
+            if kw < pw || (kw == pw && masks.nid_key[ku.to_u64()] < masks.nid_key[pu.to_u64()]) {
+                u_cands[j] = pu
+                j = j - 1u64
+            } else {
+                break
+            }
+        }
+        u_cands[j] = ku
+    }
+
+    let v_cap: u64 = if exhaustive_uncapped { fr_loop.len() } else { std.num.min(fr_loop.len(), 24u64) }
+    let u_cap: u64 = if exhaustive_uncapped { std.num.min(u_cands.len(), 16u64) } else { std.num.min(u_cands.len(), 10u64) }
+    let v2_cap: u64 = if exhaustive_uncapped { std.num.min(fr_non_attr.len(), 14u64) } else { std.num.min(fr_non_attr.len(), 10u64) }
+
+    let tmp_mask = Vec.filled<u8>(n, 0u8)
+    for i in 0u64..n {
+        tmp_mask[i] = cur_mask[i]
+    }
+    let _req_len = req_idx.len()
+
+    for vi in 0u64..v_cap {
+        let v = fr_loop[vi]
+        for ui in 0u64..u_cap {
+            let u_i = u_cands[ui]
+            let uu = u_i.to_u64()
+            if uu == v {
+                continue
+            }
+            tmp_mask[uu] = 0u8
+            tmp_mask[v] = 1u8
+            let (is_cl, red_attrs, has_other_bad) = csr_find_redundant_attrs(csr, masks, tmp_mask.view_of())
+            tmp_mask[v] = 0u8
+            tmp_mask[uu] = 1u8
+            if is_cl || has_other_bad || red_attrs.len() == 0u64 {
+                continue
+            }
+            for r_attr in red_attrs {
+                let ru = r_attr.to_u64()
+                if r_attr == u_i || req_mask[ru] != 0u8 || (has_w3 && ws3_mask[ru] != 0u8) {
+                    continue
+                }
+                let rem_socks: i32 =
+                    (if masks.is_socket[uu] != 0u8 { 1i32 } else { 0i32 })
+                    + (if masks.is_socket[ru] != 0u8 { 1i32 } else { 0i32 })
+                for v2i in 0u64..v2_cap {
+                    let v2 = fr_non_attr[v2i]
+                    if v2 == v || cur_mask[v2] != 0u8 {
+                        continue
+                    }
+                    let add_socks: i32 =
+                        (if masks.is_socket[v] != 0u8 { 1i32 } else { 0i32 })
+                        + (if masks.is_socket[v2] != 0u8 { 1i32 } else { 0i32 })
+                    let new_socks = cur_socks - rem_socks + add_socks
+                    if max_sockets >= 0i32 && new_socks > max_sockets {
+                        continue
+                    }
+                    if min_sockets >= 0i32 && new_socks < min_sockets {
+                        continue
+                    }
+                    let cand = Vec.with_capacity<i32>(target_len)
+                    for x in cur_list {
+                        if x != u_i && x != r_attr {
+                            cand.push(x)
+                        }
+                    }
+                    cand.push(v.to_i32())
+                    cand.push(v2.to_i32())
+                    sort_i32_by_nid_key(mut cand, masks.nid_key.view_of())
+                    out.push(cand)
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn exhaustive_local_polish(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    initial_nodes: [i32],
+    ws3_nodes: [i32],
+    weights: [f64],
+    req_idx: [i32],
+    forb_idx: [i32],
+    cfg: LocalPolishConfig,
+    hasher: ZobristTreeHasher,
+    mut cache: TreeEvalCache,
+    eval_fn: ([i32]) -> EvalStatus,
+) -> Option<LocalPolishResult> {
+    let n = csr.n.to_u64()
+    let cur_list = dedup_sort_no_root(initial_nodes, csr.n, csr.root_idx, masks.nid_key.view_of())
+    let ws3_list = dedup_sort_no_root(ws3_nodes, csr.n, csr.root_idx, masks.nid_key.view_of())
+    let ws3_mask = Vec.filled<u8>(n, 0u8)
+    for x in ws3_list.view_of() {
+        ws3_mask[x.to_u64()] = 1u8
+    }
+    let req_clean = dedup_sort_no_root(req_idx, csr.n, csr.root_idx, masks.nid_key.view_of())
+    let req_mask = Vec.filled<u8>(n, 0u8)
+    for x in req_clean.view_of() {
+        req_mask[x.to_u64()] = 1u8
+    }
+    let forb_mask = build_forb_mask(
+        n,
+        csr.root_idx,
+        req_clean.view_of(),
+        forb_idx,
+        masks.is_socket.view_of(),
+        cfg.max_sockets,
+    )
+    let forb_clean = mask_to_indices(forb_mask.view_of())
+    let target_len = cur_list.len()
+
+    let stats = PolishStats {}
+    let cur_bs = bitset_from_indices(cur_list.view_of())
+    let cur_zh = hasher.hash_bitset(cur_bs, 0u8)
+    let init_status = match cache.lookup(cur_zh, cur_bs) {
+        .Some(st) => st,
+        .None => {
+            stats.evals = stats.evals + 1i32
+            let st = eval_fn(cur_list.view_of())
+            cache.store(cur_zh, cur_bs, st)
+            st
+        },
+    }
+    let cur_score = match init_status {
+        .Ok(v) => v,
+        .Timeout => {
+            stats.timeouts = stats.timeouts + 1i32
+            return .None
+        },
+        .Illegal => return .None,
+    }
+
+    let empty_w = Vec.new<i32>()
+    let out_u = Vec.filled<i32>(cfg.max_swap_buf, -1i32)
+    let out_v = Vec.filled<i32>(cfg.max_swap_buf, -1i32)
+    let has_ws3 = ws3_list.len() > 0u64
+    let cur_mask = Vec.filled<u8>(n, 0u8)
+    let seen_b = Vec.new<sebbuild.poe_types.BitSet88>()
+
+    for _rnd in 0i32..cfg.max_rounds {
+        stats.rounds = stats.rounds + 1i32
+        let cur_nw = sum_weights(cur_list.view_of(), weights)
+        let truncated_round = false
+
+        // --- Phase A: Exhaustive 1-for-1 swaps (via tree_engine directly, zero C-ABI!) ---
+        let n_swaps = sebbuild.tree_engine.enumerate_legal_shared_ws_1for1_swaps(
+            csr.n,
+            csr.adj_off.view_of(),
+            csr.adj_dst.view_of(),
+            masks.is_socket.view_of(),
+            masks.is_attr.view_of(),
+            masks.is_important.view_of(),
+            cur_list.view_of(),
+            empty_w.view_of(),
+            empty_w.view_of(),
+            ws3_list.view_of(),
+            has_ws3,
+            csr.root_idx,
+            req_clean.view_of(),
+            forb_clean.view_of(),
+            cfg.min_sockets,
+            cfg.max_sockets,
+            csr.unlock_node.view_of(),
+            csr.unlock_off.view_of(),
+            csr.unlock_req.view_of(),
+            mut out_u.items.slice_mut(0u64, cfg.max_swap_buf),
+            mut out_v.items.slice_mut(0u64, cfg.max_swap_buf),
+        )
+        let pair_cnt: u64 = if n_swaps > 0i32 { n_swaps.to_u64() } else { 0u64 }
+
+        // Sort pairs descending by estimated weight delta (v - u).
+        let p_ord = Vec.with_capacity<u64>(pair_cnt)
+        let p_delta = Vec.with_capacity<f64>(pair_cnt)
+        let has_w = weights.len() >= n
+        for pi in 0u64..pair_cnt {
+            p_ord.push(pi)
+            let ui = out_u[pi].to_u64()
+            let vi = out_v[pi].to_u64()
+            let d: f64 = if has_w { weights[vi] - weights[ui] } else { 0.0 }
+            p_delta.push(d)
+        }
+        // Shell sort indices by delta desc.
+        let gap = pair_cnt / 2u64
+        while gap > 0u64 {
+            for i in gap..pair_cnt {
+                let oi = p_ord[i]
+                let od = p_delta[oi]
+                let j = i
+                while j >= gap && p_delta[p_ord[j - gap]] < od {
+                    p_ord[j] = p_ord[j - gap]
+                    j = j - gap
+                }
+                p_ord[j] = oi
+            }
+            gap = gap / 2u64
+        }
+
+        let eval_cap: u64 = if cfg.exhaustive_uncapped || cfg.max_1for1_evals_per_round <= 0i32 {
+            pair_cnt
+        } else {
+            let mc = cfg.max_1for1_evals_per_round.to_u64()
+            if pair_cnt > mc {
+                truncated_round = true
+                mc
+            } else {
+                pair_cnt
+            }
+        }
+
+        let best_1_found = false
+        let best_1_sc: f64 = cur_score
+        let best_1_nw: f64 = cur_nw
+        let best_1_u: i32 = -1i32
+        let best_1_v: i32 = -1i32
+        let base_bs = bitset_from_indices(cur_list.view_of())
+        let base_zh = hasher.hash_bitset(base_bs, 0u8)
+
+        for k in 0u64..eval_cap {
+            let pi = p_ord[k]
+            let u_drop = out_u[pi]
+            let v_add = out_v[pi]
+            if !cfg.allow_attribute_frontier && masks.is_attr[v_add.to_u64()] != 0u8 {
+                continue
+            }
+            let cand_bs = bitset_copy(base_bs)
+            cand_bs.clear(u_drop.to_u64())
+            cand_bs.set(v_add.to_u64())
+            let cand_zh = hasher.xor_swap(base_zh, u_drop.to_u64(), v_add.to_u64(), 0u8)
+            let st = match cache.lookup(cand_zh, cand_bs) {
+                .Some(cached) => cached,
+                .None => {
+                    let trial = Vec.with_capacity<i32>(target_len)
+                    for x in cur_list.view_of() {
+                        if x != u_drop {
+                            trial.push(x)
+                        }
+                    }
+                    trial.push(v_add)
+                    sort_i32_by_nid_key(mut trial, masks.nid_key.view_of())
+                    stats.evals = stats.evals + 1i32
+                    let res = eval_fn(trial.view_of())
+                    cache.store(cand_zh, cand_bs, res)
+                    res
+                },
+            }
+            match st {
+                .Timeout => { stats.timeouts = stats.timeouts + 1i32 },
+                .Illegal => {},
+                .Ok(sc) => {
+                    let cand_nw = cur_nw + p_delta[pi]
+                    let beats = sc > cur_score + cfg.tol
+                        || (has_w && std.f64.abs(sc - cur_score) <= cfg.tol && cand_nw > cur_nw + 1e-9)
+                    if beats {
+                        let better = !best_1_found
+                            || sc > best_1_sc + cfg.tol
+                            || (std.f64.abs(sc - best_1_sc) <= cfg.tol && cand_nw > best_1_nw + 1e-9)
+                        if better {
+                            best_1_found = true
+                            best_1_sc = sc
+                            best_1_nw = cand_nw
+                            best_1_u = u_drop
+                            best_1_v = v_add
+                        }
+                    }
+                },
+            }
+        }
+
+        if best_1_found {
+            let nxt = Vec.with_capacity<i32>(target_len)
+            for x in cur_list.view_of() {
+                if x != best_1_u {
+                    nxt.push(x)
+                }
+            }
+            nxt.push(best_1_v)
+            sort_i32_by_nid_key(mut nxt, masks.nid_key.view_of())
+            cur_list = nxt
+            cur_score = best_1_sc
+            stats.swaps_1for1 = stats.swaps_1for1 + 1i32
+            continue
+        }
+
+        // --- Phase B: Branch swaps, WS3-safe wheel-closing 2-for-2, pendant wheels, cycle arcs ---
+        if !cfg.enable_branch_swaps || cfg.max_branch_size < 2i32 {
+            if truncated_round { stats.truncated = true } else { stats.converged = true }
+            break
+        }
+
+        for i in 0u64..n { cur_mask[i] = 0u8 }
+        cur_mask[csr.root_idx.to_u64()] = 1u8
+        for x in cur_list.view_of() { cur_mask[x.to_u64()] = 1u8 }
+
+        // Blocked mask includes forb_mask and ws3_mask so refills never invade WS3.
+        let blocked_mask = Vec.filled<u8>(n, 0u8)
+        for i in 0u64..n {
+            blocked_mask[i] = if forb_mask[i] != 0u8 || (has_ws3 && ws3_mask[i] != 0u8) { 1u8 } else { 0u8 }
+        }
+
+        seen_b.clear()
+        seen_b.push(base_bs)
+        let cand_trees = Vec.new<Vec<i32>>()
+        let cand_origins = Vec.new<u8>() // 0=branch, 1=wheel, 2=cycle
+
+        let add_clusters = find_connected_frontier_additions_csr(
+            csr,
+            cur_list.view_of(),
+            weights,
+            blocked_mask.view_of(),
+            cfg.max_branch_size.to_u64(),
+            24u64,
+            masks.nid_key.view_of(),
+        )
+
+        // 1. Pendant Tarjan BCC wheel evictions (size 5..max_wheel_size)
+        if cfg.enable_wheel_eviction && cfg.max_wheel_size >= 5i32 {
+            let wheels = find_pendant_wheel_bccs_csr(
+                csr,
+                cur_list.view_of(),
+                5u64,
+                cfg.max_wheel_size.to_u64(),
+                weights,
+                masks.nid_key.view_of(),
+            )
+            let w_cap: u64 = if cfg.exhaustive_uncapped { std.num.min(wheels.len(), 16u64) } else { std.num.min(wheels.len(), 8u64) }
+            for wi in 0u64..w_cap {
+                let wh = wheels[wi].view_of()
+                let has_req_hit = false
+                let rm_m = Vec.filled<u8>(n, 0u8)
+                for x in wh {
+                    if req_mask[x.to_u64()] != 0u8 { has_req_hit = true; break }
+                    rm_m[x.to_u64()] = 1u8
+                }
+                if has_req_hit { continue }
+                let core = Vec.new<i32>()
+                for x in cur_list.view_of() {
+                    if rm_m[x.to_u64()] == 0u8 { core.push(x) }
+                }
+                if !csr_is_connected_to_root(csr, core.view_of(), -1i32) { continue }
+                let blk_w = Vec.filled<u8>(n, 0u8)
+                for i in 0u64..n { blk_w[i] = if blocked_mask[i] != 0u8 || rm_m[i] != 0u8 { 1u8 } else { 0u8 } }
+                let blk_w_idx = mask_to_indices(blk_w.view_of())
+                let rep = Vec.filled<i32>(target_len, -1i32)
+                let rep_cnt = sebbuild.tree_engine.repair_tree_hygiene(
+                    csr.n,
+                    csr.adj_off.view_of(),
+                    csr.adj_dst.view_of(),
+                    masks.nid_key.view_of(),
+                    masks.is_socket.view_of(),
+                    masks.is_attr.view_of(),
+                    masks.is_important.view_of(),
+                    weights,
+                    core.view_of(),
+                    csr.root_idx,
+                    target_len.to_i32(),
+                    core.view_of(),
+                    blk_w_idx.view_of(),
+                    cfg.min_sockets,
+                    cfg.max_sockets,
+                    csr.unlock_node.view_of(),
+                    csr.unlock_off.view_of(),
+                    csr.unlock_req.view_of(),
+                    mut rep.items.slice_mut(0u64, target_len),
+                )
+                if rep_cnt == target_len.to_i32() {
+                    let r_bs = bitset_from_indices(rep.view_of())
+                    let dup = false
+                    for sb in seen_b.view_of() { if bitset_eq(sb, r_bs) { dup = true; break } }
+                    if !dup && validate_structural_candidate(
+                        csr, masks, rep.view_of(), target_len, req_clean.view_of(),
+                        forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
+                        cfg.min_sockets, cfg.max_sockets,
+                    ) {
+                        seen_b.push(r_bs)
+                        cand_trees.push(rep)
+                        cand_origins.push(1u8)
+                    }
+                }
+                if greedy_connected_refill(
+                    csr, masks, core.view_of(), blk_w.view_of(), weights, target_len, cfg.max_sockets,
+                ) is .Some(gr) {
+                    let g_bs = bitset_from_indices(gr.view_of())
+                    let dup = false
+                    for sb in seen_b.view_of() { if bitset_eq(sb, g_bs) { dup = true; break } }
+                    if !dup && validate_structural_candidate(
+                        csr, masks, gr.view_of(), target_len, req_clean.view_of(),
+                        forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
+                        cfg.min_sockets, cfg.max_sockets,
+                    ) {
+                        seen_b.push(g_bs)
+                        cand_trees.push(gr)
+                        cand_origins.push(1u8)
+                    }
+                }
+            }
+        }
+
+        // 2. Redundant cycle-arc collapses (length 2..max_cycle_arc_len)
+        if cfg.enable_cycle_collapse && cfg.max_cycle_arc_len >= 2i32 {
+            let arcs = find_redundant_cycle_arcs_csr(
+                csr,
+                cur_list.view_of(),
+                2u64,
+                cfg.max_cycle_arc_len.to_u64(),
+                weights,
+                masks.nid_key.view_of(),
+            )
+            let c_cap: u64 = if cfg.exhaustive_uncapped { std.num.min(arcs.len(), 16u64) } else { std.num.min(arcs.len(), 8u64) }
+            for ci in 0u64..c_cap {
+                let arc = arcs[ci].view_of()
+                let has_req_hit = false
+                let rm_m = Vec.filled<u8>(n, 0u8)
+                for x in arc {
+                    if req_mask[x.to_u64()] != 0u8 { has_req_hit = true; break }
+                    rm_m[x.to_u64()] = 1u8
+                }
+                if has_req_hit { continue }
+                let core = Vec.new<i32>()
+                for x in cur_list.view_of() {
+                    if rm_m[x.to_u64()] == 0u8 { core.push(x) }
+                }
+                if !csr_is_connected_to_root(csr, core.view_of(), -1i32) { continue }
+                let blk_c = Vec.filled<u8>(n, 0u8)
+                for i in 0u64..n { blk_c[i] = if blocked_mask[i] != 0u8 || rm_m[i] != 0u8 { 1u8 } else { 0u8 } }
+                if greedy_connected_refill(
+                    csr, masks, core.view_of(), blk_c.view_of(), weights, target_len, cfg.max_sockets,
+                ) is .Some(gr) {
+                    let g_bs = bitset_from_indices(gr.view_of())
+                    let dup = false
+                    for sb in seen_b.view_of() { if bitset_eq(sb, g_bs) { dup = true; break } }
+                    if !dup && validate_structural_candidate(
+                        csr, masks, gr.view_of(), target_len, req_clean.view_of(),
+                        forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
+                        cfg.min_sockets, cfg.max_sockets,
+                    ) {
+                        seen_b.push(g_bs)
+                        cand_trees.push(gr)
+                        cand_origins.push(2u8)
+                    }
+                }
+            }
+        }
+
+        // 3. Wheel-closing 2-for-2 moves passing `ws3_nodes` cleanly (fixes W05!)
+        let wc_cands = generate_wheel_closing_candidates(
+            csr,
+            masks,
+            cur_list.view_of(),
+            cur_mask.view_of(),
+            weights,
+            req_clean.view_of(),
+            req_mask.view_of(),
+            forb_mask.view_of(),
+            ws3_list.view_of(),
+            ws3_mask.view_of(),
+            cfg.min_sockets,
+            cfg.max_sockets,
+            cfg.exhaustive_uncapped,
+        )
+        let b_cap: u64 = if cfg.exhaustive_uncapped || cfg.max_branch_evals_per_round <= 0i32 {
+            1000000u64
+        } else {
+            cfg.max_branch_evals_per_round.to_u64()
+        }
+        let branch_added: u64 = 0u64
+        for wc in wc_cands {
+            if branch_added >= b_cap {
+                truncated_round = true
+                break
+            }
+            let bs = bitset_from_indices(wc.view_of())
+            let dup = false
+            for sb in seen_b.view_of() { if bitset_eq(sb, bs) { dup = true; break } }
+            if !dup && validate_structural_candidate(
+                csr, masks, wc.view_of(), target_len, req_clean.view_of(),
+                forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
+                cfg.min_sockets, cfg.max_sockets,
+            ) {
+                seen_b.push(bs)
+                cand_trees.push(wc.clone())
+                cand_origins.push(1u8)
+                branch_added = branch_added + 1u64
+            }
+        }
+
+        // 4. Equal-size small-branch / spur swaps (size 2..max_branch_size)
+        let rem_branches = find_removable_small_branches_csr(
+            csr,
+            cur_list.view_of(),
+            req_mask.view_of(),
+            cfg.max_branch_size.to_u64(),
+            weights,
+            masks.nid_key.view_of(),
+        )
+        for rb in rem_branches {
+            if branch_added >= b_cap {
+                truncated_round = true
+                break
+            }
+            let k = rb.len()
+            let rm_m = Vec.filled<u8>(n, 0u8)
+            for x in rb.view_of() { rm_m[x.to_u64()] = 1u8 }
+            for ac in add_clusters.view_of() {
+                if ac.len() != k { continue }
+                if branch_added >= b_cap {
+                    truncated_round = true
+                    break
+                }
+                let overlap = false
+                for x in ac.view_of() {
+                    if cur_mask[x.to_u64()] != 0u8 && rm_m[x.to_u64()] == 0u8 {
+                        overlap = true
+                        break
+                    }
+                }
+                if overlap { continue }
+                let cand = Vec.with_capacity<i32>(target_len)
+                for x in cur_list.view_of() {
+                    if rm_m[x.to_u64()] == 0u8 { cand.push(x) }
+                }
+                for x in ac.view_of() { cand.push(x) }
+                sort_i32_by_nid_key(mut cand, masks.nid_key.view_of())
+                let bs = bitset_from_indices(cand.view_of())
+                let dup = false
+                for sb in seen_b.view_of() { if bitset_eq(sb, bs) { dup = true; break } }
+                if !dup && validate_structural_candidate(
+                    csr, masks, cand.view_of(), target_len, req_clean.view_of(),
+                    forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
+                    cfg.min_sockets, cfg.max_sockets,
+                ) {
+                    seen_b.push(bs)
+                    cand_trees.push(cand)
+                    cand_origins.push(0u8)
+                    branch_added = branch_added + 1u64
+                }
+            }
+        }
+
+        let best_b_found = false
+        let best_b_sc: f64 = cur_score
+        let best_b_nw: f64 = cur_nw
+        let best_b_idx: u64 = 0u64
+
+        for ci in 0u64..cand_trees.len() {
+            let cand = cand_trees[ci].view_of()
+            let cbs = bitset_from_indices(cand)
+            let czh = hasher.hash_bitset(cbs, 0u8)
+            let st = match cache.lookup(czh, cbs) {
+                .Some(cached) => cached,
+                .None => {
+                    stats.evals = stats.evals + 1i32
+                    let res = eval_fn(cand)
+                    cache.store(czh, cbs, res)
+                    res
+                },
+            }
+            match st {
+                .Timeout => { stats.timeouts = stats.timeouts + 1i32 },
+                .Illegal => {},
+                .Ok(sc) => {
+                    let cand_nw = sum_weights(cand, weights)
+                    let beats = sc > cur_score + cfg.tol
+                        || (has_w && std.f64.abs(sc - cur_score) <= cfg.tol && cand_nw > cur_nw + 1e-9)
+                    if beats {
+                        let better = !best_b_found
+                            || sc > best_b_sc + cfg.tol
+                            || (std.f64.abs(sc - best_b_sc) <= cfg.tol && cand_nw > best_b_nw + 1e-9)
+                        if better {
+                            best_b_found = true
+                            best_b_sc = sc
+                            best_b_nw = cand_nw
+                            best_b_idx = ci
+                        }
+                    }
+                },
+            }
+        }
+
+        if best_b_found {
+            cur_list = cand_trees[best_b_idx].clone()
+            cur_score = best_b_sc
+            stats.swaps_branch = stats.swaps_branch + 1i32
+            let orig = cand_origins[best_b_idx]
+            if orig == 1u8 {
+                stats.swaps_wheel = stats.swaps_wheel + 1i32
+            } else if orig == 2u8 {
+                stats.swaps_cycle = stats.swaps_cycle + 1i32
+            }
+            continue
+        }
+
+        if truncated_round { stats.truncated = true } else { stats.converged = true }
+        break
+    }
+
+    .Some(LocalPolishResult { nodes: cur_list, score: cur_score, stats })
+}
+
+// ---------------------------------------------------------------------------
+// Stage Fixed-Point Polisher & Optimality Auditor (shared + WS1 + WS2 + WS3 + cross)
+// ---------------------------------------------------------------------------
+pub struct StagePolishConfig {
+    pub max_cycles: i32 = 4i32,
+    pub max_sockets: i32 = -1i32,
+    pub min_sockets: i32 = -1i32,
+    pub enable_ws_split: bool = false,
+    pub tol: f64 = 1e-7,
+    pub max_swap_buf: u64 = 8192u64,
+}
+
+pub struct StagePolishResult {
+    pub shared_nodes: Vec<i32>,
+    pub ws1_nodes: Vec<i32>,
+    pub ws2_nodes: Vec<i32>,
+    pub score: f64,
+    pub cycles: i32 = 0i32,
+    pub evals: i32 = 0i32,
+    pub swaps_shared: i32 = 0i32,
+    pub swaps_ws1: i32 = 0i32,
+    pub swaps_ws2: i32 = 0i32,
+    pub swaps_cross: i32 = 0i32,
+    pub swaps_wheel: i32 = 0i32,
+    pub timeouts: i32 = 0i32,
+    pub converged: bool = false,
+}
+
+pub struct StageOptimalityAudit {
+    pub baseline_score: f64,
+    pub checked_shared_1for1: i32 = 0i32,
+    pub checked_ws1_1for1: i32 = 0i32,
+    pub checked_ws2_1for1: i32 = 0i32,
+    pub checked_ws_cross: i32 = 0i32,
+    pub improving_count: i32 = 0i32,
+    pub best_improving_score: f64 = 0.0,
+    pub timeouts: i32 = 0i32,
+    pub complete: bool = false,
+}
+
+priv fn replace_one_sorted(base: [i32], drop_i: i32, add_i: i32, nid_key: [i32]) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(base.len())
+    for x in base {
+        if x != drop_i {
+            out.push(x)
+        }
+    }
+    out.push(add_i)
+    sort_i32_by_nid_key(mut out, nid_key)
+    out
+}
+
+pub fn polish_stage_to_fixed_point(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    initial_shared: [i32],
+    initial_ws1: [i32],
+    initial_ws2: [i32],
+    ws3_nodes: [i32],
+    weights: [f64],
+    req_idx: [i32],
+    forb_idx: [i32],
+    cfg: StagePolishConfig,
+    hasher: ZobristTreeHasher,
+    mut cache: SplitEvalCache,
+    eval_split_fn: ([i32], [i32], [i32]) -> EvalStatus,
+) -> Option<StagePolishResult> {
+    let n = csr.n.to_u64()
+    let sh = dedup_sort_no_root(initial_shared, csr.n, csr.root_idx, masks.nid_key.view_of())
+    let w1 = dedup_sort_no_root(initial_ws1, csr.n, csr.root_idx, masks.nid_key.view_of())
+    let w2 = dedup_sort_no_root(initial_ws2, csr.n, csr.root_idx, masks.nid_key.view_of())
+    let w3 = dedup_sort_no_root(ws3_nodes, csr.n, csr.root_idx, masks.nid_key.view_of())
+    let has_ws3 = w3.len() > 0u64
+    let w3_mask = Vec.filled<u8>(n, 0u8)
+    for x in w3.view_of() { w3_mask[x.to_u64()] = 1u8 }
+
+    let req_clean = dedup_sort_no_root(req_idx, csr.n, csr.root_idx, masks.nid_key.view_of())
+    let req_mask = Vec.filled<u8>(n, 0u8)
+    for x in req_clean.view_of() { req_mask[x.to_u64()] = 1u8 }
+
+    let forb_mask = build_forb_mask(
+        n,
+        csr.root_idx,
+        req_clean.view_of(),
+        forb_idx,
+        masks.is_socket.view_of(),
+        cfg.max_sockets,
+    )
+    let forb_clean = mask_to_indices(forb_mask.view_of())
+
+    let sh_bs = bitset_from_indices(sh.view_of())
+    let w1_bs = bitset_from_indices(w1.view_of())
+    let w2_bs = bitset_from_indices(w2.view_of())
+    let base_zh = hasher.hash_split(sh_bs, w1_bs, w2_bs)
+
+    let evals: i32 = 0i32
+    let timeouts: i32 = 0i32
+    let init_st = match cache.lookup(base_zh, sh_bs, w1_bs, w2_bs) {
+        .Some(s) => s,
+        .None => {
+            evals = evals + 1i32
+            let s = eval_split_fn(sh.view_of(), w1.view_of(), w2.view_of())
+            cache.store(base_zh, sh_bs, w1_bs, w2_bs, s)
+            s
+        },
+    }
+    let cur_score = match init_st {
+        .Ok(v) => v,
+        .Timeout => return .None,
+        .Illegal => return .None,
+    }
+
+    let cycles: i32 = 0i32
+    let swaps_shared: i32 = 0i32
+    let swaps_ws1: i32 = 0i32
+    let swaps_ws2: i32 = 0i32
+    let swaps_cross: i32 = 0i32
+    let swaps_wheel: i32 = 0i32
+    let converged = false
+
+    let out_u = Vec.filled<i32>(cfg.max_swap_buf, -1i32)
+    let out_v = Vec.filled<i32>(cfg.max_swap_buf, -1i32)
+
+    for _cyc in 0i32..cfg.max_cycles {
+        cycles = cycles + 1i32
+        let improved = false
+
+        let cur_sh_bs = bitset_from_indices(sh.view_of())
+        let cur_w1_bs = bitset_from_indices(w1.view_of())
+        let cur_w2_bs = bitset_from_indices(w2.view_of())
+        let cur_zh = hasher.hash_split(cur_sh_bs, cur_w1_bs, cur_w2_bs)
+
+        // 1. Shared 1-for-1 swaps (passing forb_idx & ws3_nodes cleanly).
+        let n_sh = sebbuild.tree_engine.enumerate_legal_shared_ws_1for1_swaps(
+            csr.n,
+            csr.adj_off.view_of(),
+            csr.adj_dst.view_of(),
+            masks.is_socket.view_of(),
+            masks.is_attr.view_of(),
+            masks.is_important.view_of(),
+            sh.view_of(),
+            w1.view_of(),
+            w2.view_of(),
+            w3.view_of(),
+            has_ws3,
+            csr.root_idx,
+            req_clean.view_of(),
+            forb_clean.view_of(),
+            cfg.min_sockets,
+            cfg.max_sockets,
+            csr.unlock_node.view_of(),
+            csr.unlock_off.view_of(),
+            csr.unlock_req.view_of(),
+            mut out_u.items.slice_mut(0u64, cfg.max_swap_buf),
+            mut out_v.items.slice_mut(0u64, cfg.max_swap_buf),
+        )
+        let best_sh_ok = false
+        let best_sh_sc: f64 = cur_score
+        let best_sh_u: i32 = -1i32
+        let best_sh_v: i32 = -1i32
+        if n_sh > 0i32 {
+            for pi in 0u64..n_sh.to_u64() {
+                let u_d = out_u[pi]
+                let v_a = out_v[pi]
+                let c_bs = bitset_copy(cur_sh_bs)
+                c_bs.clear(u_d.to_u64())
+                c_bs.set(v_a.to_u64())
+                let c_zh = hasher.xor_swap(cur_zh, u_d.to_u64(), v_a.to_u64(), 0u8)
+                let st = match cache.lookup(c_zh, c_bs, cur_w1_bs, cur_w2_bs) {
+                    .Some(s) => s,
+                    .None => {
+                        let cand_sh = replace_one_sorted(sh.view_of(), u_d, v_a, masks.nid_key.view_of())
+                        evals = evals + 1i32
+                        let s = eval_split_fn(cand_sh.view_of(), w1.view_of(), w2.view_of())
+                        cache.store(c_zh, c_bs, cur_w1_bs, cur_w2_bs, s)
+                        s
+                    },
+                }
+                match st {
+                    .Timeout => { timeouts = timeouts + 1i32 },
+                    .Illegal => {},
+                    .Ok(sc) => {
+                        if sc > best_sh_sc + cfg.tol {
+                            best_sh_ok = true
+                            best_sh_sc = sc
+                            best_sh_u = u_d
+                            best_sh_v = v_a
+                        }
+                    },
+                }
+            }
+        }
+        if best_sh_ok {
+            sh = replace_one_sorted(sh.view_of(), best_sh_u, best_sh_v, masks.nid_key.view_of())
+            cur_score = best_sh_sc
+            swaps_shared = swaps_shared + 1i32
+            improved = true
+            continue
+        }
+
+        // 2. Shared wheel-closing 2-for-2 swaps (explicitly respecting ws3_nodes — fixes W05!).
+        let sh_mask = Vec.filled<u8>(n, 0u8)
+        sh_mask[csr.root_idx.to_u64()] = 1u8
+        for x in sh.view_of() { sh_mask[x.to_u64()] = 1u8 }
+        // Exclude WS1 and WS2 nodes from shared wheel-closing additions as well.
+        let wc_forb_mask = Vec.filled<u8>(n, 0u8)
+        for i in 0u64..n { wc_forb_mask[i] = forb_mask[i] }
+        for x in w1.view_of() { wc_forb_mask[x.to_u64()] = 1u8 }
+        for x in w2.view_of() { wc_forb_mask[x.to_u64()] = 1u8 }
+        let wc_cands = generate_wheel_closing_candidates(
+            csr,
+            masks,
+            sh.view_of(),
+            sh_mask.view_of(),
+            weights,
+            req_clean.view_of(),
+            req_mask.view_of(),
+            wc_forb_mask.view_of(),
+            w3.view_of(),
+            w3_mask.view_of(),
+            cfg.min_sockets,
+            cfg.max_sockets,
+            false,
+        )
+        let best_wc_ok = false
+        let best_wc_sc: f64 = cur_score
+        let best_wc_idx: u64 = 0u64
+        for wi in 0u64..wc_cands.len() {
+            let cand_sh = wc_cands[wi].view_of()
+            if !validate_structural_candidate(
+                csr, masks, cand_sh, sh.len(), req_clean.view_of(),
+                wc_forb_mask.view_of(), w3.view_of(), w3_mask.view_of(),
+                cfg.min_sockets, cfg.max_sockets,
+            ) {
+                continue
+            }
+            let c_bs = bitset_from_indices(cand_sh)
+            let c_zh = hasher.hash_split(c_bs, cur_w1_bs, cur_w2_bs)
+            let st = match cache.lookup(c_zh, c_bs, cur_w1_bs, cur_w2_bs) {
+                .Some(s) => s,
+                .None => {
+                    evals = evals + 1i32
+                    let s = eval_split_fn(cand_sh, w1.view_of(), w2.view_of())
+                    cache.store(c_zh, c_bs, cur_w1_bs, cur_w2_bs, s)
+                    s
+                },
+            }
+            match st {
+                .Timeout => { timeouts = timeouts + 1i32 },
+                .Illegal => {},
+                .Ok(sc) => {
+                    if sc > best_wc_sc + cfg.tol {
+                        best_wc_ok = true
+                        best_wc_sc = sc
+                        best_wc_idx = wi
+                    }
+                },
+            }
+        }
+        if best_wc_ok {
+            sh = wc_cands[best_wc_idx].clone()
+            cur_score = best_wc_sc
+            swaps_wheel = swaps_wheel + 1i32
+            improved = true
+            continue
+        }
+
+        // 3. WS1 & WS2 branch 1-for-1 swaps + cross swaps (passing forb_idx cleanly — fixes W05!).
+        if cfg.enable_ws_split && (w1.len() > 0u64 || w2.len() > 0u64) {
+            // WS1 branch swaps
+            let n_w1 = sebbuild.tree_engine.enumerate_legal_ws_branch_1for1_swaps(
+                csr.n,
+                csr.adj_off.view_of(),
+                csr.adj_dst.view_of(),
+                masks.is_socket.view_of(),
+                masks.is_attr.view_of(),
+                masks.is_important.view_of(),
+                sh.view_of(),
+                w1.view_of(),
+                w2.view_of(),
+                w3.view_of(),
+                has_ws3,
+                1i32,
+                csr.root_idx,
+                req_clean.view_of(),
+                forb_clean.view_of(),
+                csr.unlock_node.view_of(),
+                csr.unlock_off.view_of(),
+                csr.unlock_req.view_of(),
+                mut out_u.items.slice_mut(0u64, cfg.max_swap_buf),
+                mut out_v.items.slice_mut(0u64, cfg.max_swap_buf),
+            )
+            let best_w1_ok = false
+            let best_w1_sc: f64 = cur_score
+            let best_w1_u: i32 = -1i32
+            let best_w1_v: i32 = -1i32
+            if n_w1 > 0i32 {
+                for pi in 0u64..n_w1.to_u64() {
+                    let u_d = out_u[pi]
+                    let v_a = out_v[pi]
+                    if !is_ws_splittable_idx(v_a, masks, forb_mask.view_of()) { continue }
+                    let c_bs = bitset_copy(cur_w1_bs)
+                    c_bs.clear(u_d.to_u64())
+                    c_bs.set(v_a.to_u64())
+                    let c_zh = hasher.xor_swap(cur_zh, u_d.to_u64(), v_a.to_u64(), 1u8)
+                    let st = match cache.lookup(c_zh, cur_sh_bs, c_bs, cur_w2_bs) {
+                        .Some(s) => s,
+                        .None => {
+                            let cand_w1 = replace_one_sorted(w1.view_of(), u_d, v_a, masks.nid_key.view_of())
+                            evals = evals + 1i32
+                            let s = eval_split_fn(sh.view_of(), cand_w1.view_of(), w2.view_of())
+                            cache.store(c_zh, cur_sh_bs, c_bs, cur_w2_bs, s)
+                            s
+                        },
+                    }
+                    match st {
+                        .Timeout => { timeouts = timeouts + 1i32 },
+                        .Illegal => {},
+                        .Ok(sc) => {
+                            if sc > best_w1_sc + cfg.tol {
+                                best_w1_ok = true
+                                best_w1_sc = sc
+                                best_w1_u = u_d
+                                best_w1_v = v_a
+                            }
+                        },
+                    }
+                }
+            }
+            if best_w1_ok {
+                w1 = replace_one_sorted(w1.view_of(), best_w1_u, best_w1_v, masks.nid_key.view_of())
+                cur_score = best_w1_sc
+                swaps_ws1 = swaps_ws1 + 1i32
+                improved = true
+                continue
+            }
+
+            // WS2 branch swaps
+            let n_w2 = sebbuild.tree_engine.enumerate_legal_ws_branch_1for1_swaps(
+                csr.n,
+                csr.adj_off.view_of(),
+                csr.adj_dst.view_of(),
+                masks.is_socket.view_of(),
+                masks.is_attr.view_of(),
+                masks.is_important.view_of(),
+                sh.view_of(),
+                w1.view_of(),
+                w2.view_of(),
+                w3.view_of(),
+                has_ws3,
+                2i32,
+                csr.root_idx,
+                req_clean.view_of(),
+                forb_clean.view_of(),
+                csr.unlock_node.view_of(),
+                csr.unlock_off.view_of(),
+                csr.unlock_req.view_of(),
+                mut out_u.items.slice_mut(0u64, cfg.max_swap_buf),
+                mut out_v.items.slice_mut(0u64, cfg.max_swap_buf),
+            )
+            let best_w2_ok = false
+            let best_w2_sc: f64 = cur_score
+            let best_w2_u: i32 = -1i32
+            let best_w2_v: i32 = -1i32
+            if n_w2 > 0i32 {
+                for pi in 0u64..n_w2.to_u64() {
+                    let u_d = out_u[pi]
+                    let v_a = out_v[pi]
+                    if !is_ws_splittable_idx(v_a, masks, forb_mask.view_of()) { continue }
+                    let c_bs = bitset_copy(cur_w2_bs)
+                    c_bs.clear(u_d.to_u64())
+                    c_bs.set(v_a.to_u64())
+                    let c_zh = hasher.xor_swap(cur_zh, u_d.to_u64(), v_a.to_u64(), 2u8)
+                    let st = match cache.lookup(c_zh, cur_sh_bs, cur_w1_bs, c_bs) {
+                        .Some(s) => s,
+                        .None => {
+                            let cand_w2 = replace_one_sorted(w2.view_of(), u_d, v_a, masks.nid_key.view_of())
+                            evals = evals + 1i32
+                            let s = eval_split_fn(sh.view_of(), w1.view_of(), cand_w2.view_of())
+                            cache.store(c_zh, cur_sh_bs, cur_w1_bs, c_bs, s)
+                            s
+                        },
+                    }
+                    match st {
+                        .Timeout => { timeouts = timeouts + 1i32 },
+                        .Illegal => {},
+                        .Ok(sc) => {
+                            if sc > best_w2_sc + cfg.tol {
+                                best_w2_ok = true
+                                best_w2_sc = sc
+                                best_w2_u = u_d
+                                best_w2_v = v_a
+                            }
+                        },
+                    }
+                }
+            }
+            if best_w2_ok {
+                w2 = replace_one_sorted(w2.view_of(), best_w2_u, best_w2_v, masks.nid_key.view_of())
+                cur_score = best_w2_sc
+                swaps_ws2 = swaps_ws2 + 1i32
+                improved = true
+                continue
+            }
+
+            // WS1 <-> WS2 cross swaps: pass `forb_clean` cleanly AND enforce splittable/forb/ws3 filter (fixes W05!).
+            if w1.len() > 0u64 && w2.len() > 0u64 {
+                let n_x = sebbuild.tree_engine.enumerate_legal_ws_cross_swaps(
+                    csr.n,
+                    csr.adj_off.view_of(),
+                    csr.adj_dst.view_of(),
+                    masks.is_socket.view_of(),
+                    masks.is_attr.view_of(),
+                    masks.is_important.view_of(),
+                    sh.view_of(),
+                    w1.view_of(),
+                    w2.view_of(),
+                    w3.view_of(),
+                    has_ws3,
+                    csr.root_idx,
+                    req_clean.view_of(),
+                    forb_clean.view_of(),
+                    csr.unlock_node.view_of(),
+                    csr.unlock_off.view_of(),
+                    csr.unlock_req.view_of(),
+                    mut out_u.items.slice_mut(0u64, cfg.max_swap_buf),
+                    mut out_v.items.slice_mut(0u64, cfg.max_swap_buf),
+                )
+                let best_x_ok = false
+                let best_x_sc: f64 = cur_score
+                let best_x_u: i32 = -1i32
+                let best_x_v: i32 = -1i32
+                if n_x > 0i32 {
+                    for pi in 0u64..n_x.to_u64() {
+                        let u_w1 = out_u[pi]
+                        let v_w2 = out_v[pi]
+                        // Explicitly enforce `forb_mask`, `ws3_mask`, and WS-splittable rules on BOTH endpoints!
+                        if !is_ws_splittable_idx(u_w1, masks, forb_mask.view_of())
+                            || !is_ws_splittable_idx(v_w2, masks, forb_mask.view_of())
+                        {
+                            continue
+                        }
+                        if has_ws3 && (w3_mask[u_w1.to_u64()] != 0u8 || w3_mask[v_w2.to_u64()] != 0u8) {
+                            continue
+                        }
+                        let nw1_bs = bitset_copy(cur_w1_bs)
+                        nw1_bs.clear(u_w1.to_u64())
+                        nw1_bs.set(v_w2.to_u64())
+                        let nw2_bs = bitset_copy(cur_w2_bs)
+                        nw2_bs.clear(v_w2.to_u64())
+                        nw2_bs.set(u_w1.to_u64())
+                        let x_zh = hasher.xor_swap(
+                            hasher.xor_swap(cur_zh, u_w1.to_u64(), v_w2.to_u64(), 1u8),
+                            v_w2.to_u64(),
+                            u_w1.to_u64(),
+                            2u8,
+                        )
+                        let st = match cache.lookup(x_zh, cur_sh_bs, nw1_bs, nw2_bs) {
+                            .Some(s) => s,
+                            .None => {
+                                let cand_w1 = replace_one_sorted(w1.view_of(), u_w1, v_w2, masks.nid_key.view_of())
+                                let cand_w2 = replace_one_sorted(w2.view_of(), v_w2, u_w1, masks.nid_key.view_of())
+                                evals = evals + 1i32
+                                let s = eval_split_fn(sh.view_of(), cand_w1.view_of(), cand_w2.view_of())
+                                cache.store(x_zh, cur_sh_bs, nw1_bs, nw2_bs, s)
+                                s
+                            },
+                        }
+                        match st {
+                            .Timeout => { timeouts = timeouts + 1i32 },
+                            .Illegal => {},
+                            .Ok(sc) => {
+                                if sc > best_x_sc + cfg.tol {
+                                    best_x_ok = true
+                                    best_x_sc = sc
+                                    best_x_u = u_w1
+                                    best_x_v = v_w2
+                                }
+                            },
+                        }
+                    }
+                }
+                if best_x_ok {
+                    w1 = replace_one_sorted(w1.view_of(), best_x_u, best_x_v, masks.nid_key.view_of())
+                    w2 = replace_one_sorted(w2.view_of(), best_x_v, best_x_u, masks.nid_key.view_of())
+                    cur_score = best_x_sc
+                    swaps_cross = swaps_cross + 1i32
+                    improved = true
+                    continue
+                }
+            }
+        }
+
+        if !improved {
+            converged = true
+            break
+        }
+    }
+
+    .Some(StagePolishResult {
+        shared_nodes: sh,
+        ws1_nodes: w1,
+        ws2_nodes: w2,
+        score: cur_score,
+        cycles,
+        evals,
+        swaps_shared,
+        swaps_ws1,
+        swaps_ws2,
+        swaps_cross,
+        swaps_wheel,
+        timeouts,
+        converged,
+    })
+}
+
+pub fn audit_stage_optimality(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    shared_nodes: [i32],
+    ws1_nodes: [i32],
+    ws2_nodes: [i32],
+    ws3_nodes: [i32],
+    req_idx: [i32],
+    forb_idx: [i32],
+    min_sockets: i32,
+    max_sockets: i32,
+    tol: f64,
+    hasher: ZobristTreeHasher,
+    mut cache: SplitEvalCache,
+    eval_split_fn: ([i32], [i32], [i32]) -> EvalStatus,
+) -> StageOptimalityAudit {
+    let n = csr.n.to_u64()
+    let sh = dedup_sort_no_root(shared_nodes, csr.n, csr.root_idx, masks.nid_key.view_of())
+    let w1 = dedup_sort_no_root(ws1_nodes, csr.n, csr.root_idx, masks.nid_key.view_of())
+    let w2 = dedup_sort_no_root(ws2_nodes, csr.n, csr.root_idx, masks.nid_key.view_of())
+    let w3 = dedup_sort_no_root(ws3_nodes, csr.n, csr.root_idx, masks.nid_key.view_of())
+    let has_ws3 = w3.len() > 0u64
+    let w3_mask = Vec.filled<u8>(n, 0u8)
+    for x in w3.view_of() { w3_mask[x.to_u64()] = 1u8 }
+
+    let req_clean = dedup_sort_no_root(req_idx, csr.n, csr.root_idx, masks.nid_key.view_of())
+    let forb_mask = build_forb_mask(
+        n, csr.root_idx, req_clean.view_of(), forb_idx, masks.is_socket.view_of(), max_sockets,
+    )
+    let forb_clean = mask_to_indices(forb_mask.view_of())
+
+    let sh_bs = bitset_from_indices(sh.view_of())
+    let w1_bs = bitset_from_indices(w1.view_of())
+    let w2_bs = bitset_from_indices(w2.view_of())
+    let base_zh = hasher.hash_split(sh_bs, w1_bs, w2_bs)
+    let base_st = match cache.lookup(base_zh, sh_bs, w1_bs, w2_bs) {
+        .Some(s) => s,
+        .None => {
+            let s = eval_split_fn(sh.view_of(), w1.view_of(), w2.view_of())
+            cache.store(base_zh, sh_bs, w1_bs, w2_bs, s)
+            s
+        },
+    }
+    let audit = StageOptimalityAudit {
+        baseline_score: base_st.score_or(SOLVER_NEG_INF),
+        best_improving_score: base_st.score_or(SOLVER_NEG_INF),
+    }
+    if !base_st.is_ok() {
+        return audit
+    }
+
+    let max_buf: u64 = 8192u64
+    let out_u = Vec.filled<i32>(max_buf, -1i32)
+    let out_v = Vec.filled<i32>(max_buf, -1i32)
+
+    // Shared 1-for-1 check
+    let n_sh = sebbuild.tree_engine.enumerate_legal_shared_ws_1for1_swaps(
+        csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(),
+        masks.is_socket.view_of(), masks.is_attr.view_of(), masks.is_important.view_of(),
+        sh.view_of(), w1.view_of(), w2.view_of(), w3.view_of(), has_ws3,
+        csr.root_idx, req_clean.view_of(), forb_clean.view_of(),
+        min_sockets, max_sockets,
+        csr.unlock_node.view_of(), csr.unlock_off.view_of(), csr.unlock_req.view_of(),
+        mut out_u.items.slice_mut(0u64, max_buf),
+        mut out_v.items.slice_mut(0u64, max_buf),
+    )
+    if n_sh > 0i32 {
+        for pi in 0u64..n_sh.to_u64() {
+            let u_d = out_u[pi]
+            let v_a = out_v[pi]
+            let c_bs = bitset_copy(sh_bs)
+            c_bs.clear(u_d.to_u64())
+            c_bs.set(v_a.to_u64())
+            let c_zh = hasher.xor_swap(base_zh, u_d.to_u64(), v_a.to_u64(), 0u8)
+            let st = match cache.lookup(c_zh, c_bs, w1_bs, w2_bs) {
+                .Some(s) => s,
+                .None => {
+                    let cand_sh = replace_one_sorted(sh.view_of(), u_d, v_a, masks.nid_key.view_of())
+                    let s = eval_split_fn(cand_sh.view_of(), w1.view_of(), w2.view_of())
+                    cache.store(c_zh, c_bs, w1_bs, w2_bs, s)
+                    s
+                },
+            }
+            audit.checked_shared_1for1 = audit.checked_shared_1for1 + 1i32
+            match st {
+                .Timeout => { audit.timeouts = audit.timeouts + 1i32 },
+                .Illegal => {},
+                .Ok(sc) => {
+                    if sc > audit.baseline_score + tol {
+                        audit.improving_count = audit.improving_count + 1i32
+                        if sc > audit.best_improving_score { audit.best_improving_score = sc }
+                    }
+                },
+            }
+        }
+    }
+
+    // WS1 branch 1-for-1 check
+    if w1.len() > 0u64 {
+        let n_w1 = sebbuild.tree_engine.enumerate_legal_ws_branch_1for1_swaps(
+            csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(),
+            masks.is_socket.view_of(), masks.is_attr.view_of(), masks.is_important.view_of(),
+            sh.view_of(), w1.view_of(), w2.view_of(), w3.view_of(), has_ws3, 1i32,
+            csr.root_idx, req_clean.view_of(), forb_clean.view_of(),
+            csr.unlock_node.view_of(), csr.unlock_off.view_of(), csr.unlock_req.view_of(),
+            mut out_u.items.slice_mut(0u64, max_buf),
+            mut out_v.items.slice_mut(0u64, max_buf),
+        )
+        if n_w1 > 0i32 {
+            for pi in 0u64..n_w1.to_u64() {
+                let u_d = out_u[pi]
+                let v_a = out_v[pi]
+                if !is_ws_splittable_idx(v_a, masks, forb_mask.view_of()) { continue }
+                let c_bs = bitset_copy(w1_bs)
+                c_bs.clear(u_d.to_u64())
+                c_bs.set(v_a.to_u64())
+                let c_zh = hasher.xor_swap(base_zh, u_d.to_u64(), v_a.to_u64(), 1u8)
+                let st = match cache.lookup(c_zh, sh_bs, c_bs, w2_bs) {
+                    .Some(s) => s,
+                    .None => {
+                        let cand_w1 = replace_one_sorted(w1.view_of(), u_d, v_a, masks.nid_key.view_of())
+                        let s = eval_split_fn(sh.view_of(), cand_w1.view_of(), w2.view_of())
+                        cache.store(c_zh, sh_bs, c_bs, w2_bs, s)
+                        s
+                    },
+                }
+                audit.checked_ws1_1for1 = audit.checked_ws1_1for1 + 1i32
+                match st {
+                    .Timeout => { audit.timeouts = audit.timeouts + 1i32 },
+                    .Illegal => {},
+                    .Ok(sc) => {
+                        if sc > audit.baseline_score + tol {
+                            audit.improving_count = audit.improving_count + 1i32
+                            if sc > audit.best_improving_score { audit.best_improving_score = sc }
+                        }
+                    },
+                }
+            }
+        }
+    }
+
+    // WS2 branch 1-for-1 check
+    if w2.len() > 0u64 {
+        let n_w2 = sebbuild.tree_engine.enumerate_legal_ws_branch_1for1_swaps(
+            csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(),
+            masks.is_socket.view_of(), masks.is_attr.view_of(), masks.is_important.view_of(),
+            sh.view_of(), w1.view_of(), w2.view_of(), w3.view_of(), has_ws3, 2i32,
+            csr.root_idx, req_clean.view_of(), forb_clean.view_of(),
+            csr.unlock_node.view_of(), csr.unlock_off.view_of(), csr.unlock_req.view_of(),
+            mut out_u.items.slice_mut(0u64, max_buf),
+            mut out_v.items.slice_mut(0u64, max_buf),
+        )
+        if n_w2 > 0i32 {
+            for pi in 0u64..n_w2.to_u64() {
+                let u_d = out_u[pi]
+                let v_a = out_v[pi]
+                if !is_ws_splittable_idx(v_a, masks, forb_mask.view_of()) { continue }
+                let c_bs = bitset_copy(w2_bs)
+                c_bs.clear(u_d.to_u64())
+                c_bs.set(v_a.to_u64())
+                let c_zh = hasher.xor_swap(base_zh, u_d.to_u64(), v_a.to_u64(), 2u8)
+                let st = match cache.lookup(c_zh, sh_bs, w1_bs, c_bs) {
+                    .Some(s) => s,
+                    .None => {
+                        let cand_w2 = replace_one_sorted(w2.view_of(), u_d, v_a, masks.nid_key.view_of())
+                        let s = eval_split_fn(sh.view_of(), w1.view_of(), cand_w2.view_of())
+                        cache.store(c_zh, sh_bs, w1_bs, c_bs, s)
+                        s
+                    },
+                }
+                audit.checked_ws2_1for1 = audit.checked_ws2_1for1 + 1i32
+                match st {
+                    .Timeout => { audit.timeouts = audit.timeouts + 1i32 },
+                    .Illegal => {},
+                    .Ok(sc) => {
+                        if sc > audit.baseline_score + tol {
+                            audit.improving_count = audit.improving_count + 1i32
+                            if sc > audit.best_improving_score { audit.best_improving_score = sc }
+                        }
+                    },
+                }
+            }
+        }
+    }
+
+    // WS1 <-> WS2 cross swaps check (enforcing forb_mask & ws3_mask — fixes W05!)
+    if w1.len() > 0u64 && w2.len() > 0u64 {
+        let n_x = sebbuild.tree_engine.enumerate_legal_ws_cross_swaps(
+            csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(),
+            masks.is_socket.view_of(), masks.is_attr.view_of(), masks.is_important.view_of(),
+            sh.view_of(), w1.view_of(), w2.view_of(), w3.view_of(), has_ws3,
+            csr.root_idx, req_clean.view_of(), forb_clean.view_of(),
+            csr.unlock_node.view_of(), csr.unlock_off.view_of(), csr.unlock_req.view_of(),
+            mut out_u.items.slice_mut(0u64, max_buf),
+            mut out_v.items.slice_mut(0u64, max_buf),
+        )
+        if n_x > 0i32 {
+            for pi in 0u64..n_x.to_u64() {
+                let u_w1 = out_u[pi]
+                let v_w2 = out_v[pi]
+                if !is_ws_splittable_idx(u_w1, masks, forb_mask.view_of())
+                    || !is_ws_splittable_idx(v_w2, masks, forb_mask.view_of())
+                {
+                    continue
+                }
+                if has_ws3 && (w3_mask[u_w1.to_u64()] != 0u8 || w3_mask[v_w2.to_u64()] != 0u8) {
+                    continue
+                }
+                let nw1_bs = bitset_copy(w1_bs)
+                nw1_bs.clear(u_w1.to_u64())
+                nw1_bs.set(v_w2.to_u64())
+                let nw2_bs = bitset_copy(w2_bs)
+                nw2_bs.clear(v_w2.to_u64())
+                nw2_bs.set(u_w1.to_u64())
+                let x_zh = hasher.xor_swap(
+                    hasher.xor_swap(base_zh, u_w1.to_u64(), v_w2.to_u64(), 1u8),
+                    v_w2.to_u64(),
+                    u_w1.to_u64(),
+                    2u8,
+                )
+                let st = match cache.lookup(x_zh, sh_bs, nw1_bs, nw2_bs) {
+                    .Some(s) => s,
+                    .None => {
+                        let cand_w1 = replace_one_sorted(w1.view_of(), u_w1, v_w2, masks.nid_key.view_of())
+                        let cand_w2 = replace_one_sorted(w2.view_of(), v_w2, u_w1, masks.nid_key.view_of())
+                        let s = eval_split_fn(sh.view_of(), cand_w1.view_of(), cand_w2.view_of())
+                        cache.store(x_zh, sh_bs, nw1_bs, nw2_bs, s)
+                        s
+                    },
+                }
+                audit.checked_ws_cross = audit.checked_ws_cross + 1i32
+                match st {
+                    .Timeout => { audit.timeouts = audit.timeouts + 1i32 },
+                    .Illegal => {},
+                    .Ok(sc) => {
+                        if sc > audit.baseline_score + tol {
+                            audit.improving_count = audit.improving_count + 1i32
+                            if sc > audit.best_improving_score { audit.best_improving_score = sc }
+                        }
+                    },
+                }
+            }
+        }
+    }
+
+    audit.complete = audit.timeouts == 0i32
+    audit
+}

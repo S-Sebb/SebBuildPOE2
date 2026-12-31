@@ -1,0 +1,308 @@
+// Comprehensive integration tests for `sebbuild.poe_catalog` loading real `../../data/`.
+namespace sebbuild.poe_catalog
+
+priv fn make_test_stage(
+    num: i32,
+    name: str,
+    tier: sebbuild.poe_types.StageTier,
+    char_lv: i32,
+    ilvl_cap: i32,
+    budget: Option<f64>,
+) -> sebbuild.poe_types.StageSpec {
+    sebbuild.poe_types.StageSpec {
+        stage_num: num,
+        name: name.clone(),
+        tier: tier,
+        char_lv: char_lv,
+        passive_budget: 100i32,
+        asc_pts: 8i32,
+        ilvl_cap: ilvl_cap,
+        max_support_tier: 5i32,
+        allow_lineage: tier == .Chase,
+        max_links: 6i32,
+        budget_cap_div: budget,
+        require_ele_res_cap: tier != .Campaign,
+        min_pob_ehp: 0.0,
+        max_respec_from_prev: .None,
+    }
+}
+
+priv fn make_chayula_dagger_spec(dual_wield: bool) -> sebbuild.poe_types.BuildSpec {
+    sebbuild.poe_types.BuildSpec {
+        build_id: "chayula_dagger",
+        display_name: "Chayula Dagger",
+        class_name: "Monk",
+        tree_root: 0i32,
+        allowed_ascendancies: ["Monk3"],
+        allowed_weapon_classes: ["Daggers"],
+        dual_wield_allowed: dual_wield,
+        default_armour_archetype: "ev_es",
+        export_locale: .En,
+        build_dir: "builds/chayula_dagger",
+        pob_stem: "chayula_dagger",
+        stage_file_prefix: "chayula_dagger",
+        stages: [],
+    }
+}
+
+priv fn make_maa_sword_spec(dual_wield: bool) -> sebbuild.poe_types.BuildSpec {
+    sebbuild.poe_types.BuildSpec {
+        build_id: "maa_sword",
+        display_name: "MAA Sword",
+        class_name: "Mercenary",
+        tree_root: 0i32,
+        allowed_ascendancies: ["Mercenary1"],
+        allowed_weapon_classes: ["Two Hand Swords", "One Hand Swords"],
+        dual_wield_allowed: dual_wield,
+        default_armour_archetype: "ar",
+        export_locale: .En,
+        build_dir: "builds/maa_sword",
+        pob_stem: "maa_sword",
+        stage_file_prefix: "maa_sword",
+        stages: [],
+    }
+}
+
+priv fn make_dummy_skill(
+    name: str,
+    req_lv: i32,
+    weapon_mask: u32,
+    requires_dw: bool,
+) -> sebbuild.poe_types.SkillSpec {
+    sebbuild.poe_types.SkillSpec {
+        id: 1u16,
+        name: name.clone(),
+        name_zh_tw: "",
+        metadata_id: "",
+        gem_class: "Active",
+        is_attack: true,
+        is_spell: false,
+        is_melee: true,
+        is_projectile: false,
+        is_aoe: false,
+        is_spirit: false,
+        is_triggered: false,
+        is_warcry: false,
+        is_curse: false,
+        is_mark: false,
+        is_herald: false,
+        is_channelled: false,
+        is_travel: false,
+        requires_dual_wield: requires_dw,
+        must_be_both_weapon_sets: false,
+        attack_speed_mult: 1.0,
+        base_cast_time_s: 0.0,
+        cooldown_s: 0.0,
+        base_spirit: 0.0,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: weapon_mask,
+        levels: [
+            sebbuild.poe_types.SkillLevelRow {
+                gem_lv: 1i32,
+                req_lv: req_lv,
+                req_str: 0i32,
+                req_dex: 0i32,
+                req_int: 0i32,
+                attack_dmg_pct: 100.0,
+                flat_min: 0.0,
+                flat_max: 0.0,
+                mana_cost: 10.0,
+                spirit_cost: 0.0,
+                crit_chance_pct: 5.0,
+                extra_val: 0.0,
+            }
+        ],
+    }
+}
+
+test "load real catalog base counts and Bug #5 Topaz Charm" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+    let cnt = base_count(cat)
+    // Python catalog has 1821 bases; verify full real PoE2 1.0+ data loaded.
+    assert cnt >= 1750u64
+    assert cnt <= 1900u64
+
+    // FIX W15 Bug #5: Topaz Charm req_lv aligned to bases_1.0.json (5)
+    let topaz = get_base_def(cat, "Topaz Charm")
+    assert topaz is .Some(_)
+    let tb = topaz ?? default_base_def("", "", 0i32)
+    assert tb.req_lv == 5i32
+    assert tb.item_class == "Charms"
+
+    // Dropped & ephemeral invariants
+    assert get_base_def(cat, "Energy Blade") is .None
+    assert get_base_def(cat, "Runeforged Fists of Stone") is .None
+    assert get_base_def(cat, "Dusk Ring") is .None
+    assert get_base_def(cat, "Absent Amulet") is .None
+    assert get_base_def(cat, "Fists of Stone") is .Some(_)
+    assert cat.ephemeral_bases.contains_str("Fists of Stone")
+    assert cat.unsupported_bases.contains_str("Enriched Bloodstone Amulet")
+    assert cat.banned_uniques.contains_str("Loreweave")
+
+    // No base keeps `Modifier(s) allowed` or `{variant:` implicits
+    for b in cat.bases {
+        assert !has_disallowed_implicit(b.implicit_lines.view_of())
+    }
+
+    // Reconciled weapon elemental split (Daggers.txt overrides bases_1.0.json for Crone Knife)
+    let crone = get_base_def(cat, "Crone Knife")
+    assert crone is .Some(_)
+    let cb = crone ?? default_base_def("", "", 0i32)
+    assert cb.cold_max > 0.0
+
+    // Ascendancy skill ownership (tree-1.0.0.json + fallback map)
+    assert (ascendancy_owner(cat, "Herald of Chayula") ?? "") == "Monk3"
+    assert (ascendancy_owner(cat, "Fire Spell on Hit") ?? "") == "Warrior3"
+
+    // Real market quotes loaded
+    let bb_price = unique_price_div(cat, "Belmund's Bane", 0.0)
+    assert bb_price > 1.0
+}}
+
+test "legal weapon and armour filters for Chayula Dagger and MAA Sword" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+    let chase = make_test_stage(10i32, "Chase", .Chase, 98i32, 82i32, .None)
+    let early = make_test_stage(4i32, "Early", .Early, 60i32, 65i32, .Some(5.0))
+
+    let chayula = make_chayula_dagger_spec(true)
+    let daggers = legal_weapon_bases(cat, chayula, chase)
+    assert daggers.len() > 0u64
+    for b in daggers {
+        assert b.item_class == "Daggers"
+        assert b.req_lv >= 45i32
+        assert b.req_lv <= 82i32
+        assert !cat.unsupported_bases.contains_str(b.base_name)
+    }
+
+    let maa = make_maa_sword_spec(false)
+    let swords = legal_weapon_bases(cat, maa, chase)
+    assert swords.len() > 0u64
+    for b in swords {
+        assert b.item_class == "Two Hand Swords" || b.item_class == "One Hand Swords"
+        assert b.req_lv >= 45i32
+    }
+
+    // Armour filters
+    let ev_es_body = legal_armour_bases(cat, "BodyArmour1", "ev_es", 82i32)
+    assert ev_es_body.len() > 0u64
+    assert ev_es_body[0].base_evasion > 0.0
+    assert ev_es_body[0].base_es > 0.0
+
+    let ar_body = legal_armour_bases(cat, "BodyArmour1", "ar", 82i32)
+    assert ar_body.len() > 0u64
+    assert ar_body[0].base_armour > 0.0
+    assert ar_body[0].base_evasion == 0.0
+    assert ar_body[0].base_es == 0.0
+
+    // Legal uniques respect weapon class, budget, campaign ban, and banned list
+    let u_chase_w = legal_uniques_for_stage(cat, .Weapon1, chayula, chase)
+    let found_bb = false
+    let found_oro = false
+    for u in u_chase_w {
+        if u.name == "Belmund's Bane" { found_bb = true }
+        if u.name == "Oro's Sacrifice" { found_oro = true }
+    }
+    assert found_bb
+    assert !found_oro
+
+    let u_early_w = legal_uniques_for_stage(cat, .Weapon1, chayula, early)
+    for u in u_early_w {
+        assert u.price_div <= 5.0
+    }
+    let camp = make_test_stage(1i32, "Act1", .Campaign, 12i32, 16i32, .None)
+    assert legal_uniques_for_stage(cat, .Weapon1, chayula, camp).len() == 0u64
+}}
+
+test "legal_skills_for_spec honors requires_dual_wield (Bug #9) and ascendancy" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+    let chase = make_test_stage(10i32, "Chase", .Chase, 98i32, 82i32, .None)
+    let pool: [sebbuild.poe_types.SkillSpec; 4] = [
+        make_dummy_skill("Herald of Chayula", 1i32, WC_DAGGERS, false),
+        make_dummy_skill("Fire Spell on Hit", 1i32, 0u32, false),
+        make_dummy_skill("Dual Only Slash", 10i32, WC_DAGGERS, true),
+        make_dummy_skill("Sword Slam", 10i32, WC_TWO_HAND_SWORDS, false),
+    ]
+
+    let chayula_dw = make_chayula_dagger_spec(true)
+    let sk_dw = legal_skills_for_spec(cat, chayula_dw, chase, "Monk3", pool)
+    assert sk_dw.len() == 2u64
+    assert sk_dw[0].name == "Herald of Chayula"
+    assert sk_dw[1].name == "Dual Only Slash"
+
+    let chayula_1h = make_chayula_dagger_spec(false)
+    let sk_1h = legal_skills_for_spec(cat, chayula_1h, chase, "Monk3", pool)
+    assert sk_1h.len() == 1u64
+    assert sk_1h[0].name == "Herald of Chayula"
+
+    let maa = make_maa_sword_spec(false)
+    let sk_maa = legal_skills_for_spec(cat, maa, chase, "Mercenary1", pool)
+    assert sk_maa.len() == 1u64
+    assert sk_maa[0].name == "Sword Slam"
+}}
+
+test "named unique factories and rare factory anoint normalization (Bug #2)" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+    let chase = make_test_stage(10i32, "Chase", .Chase, 98i32, 82i32, .None)
+
+    let osin = make_original_sin(cat, .Ring1, 20i32)
+    assert osin.name == "Original Sin"
+    assert osin.base_name == "Amethyst Ring"
+    assert osin.req_lv == 20i32
+    assert osin.unique_lines.len() == 3u64
+
+    let bb = make_belmunds_bane(cat, .Weapon1)
+    assert bb.name == "Belmund's Bane"
+    assert bb.base_name == "Winged Dagger"
+    assert bb.req_lv == 61i32
+
+    let cob = make_cradle_of_blood(cat, .ManaFlask1)
+    assert cob.name == "Cradle of Blood"
+    assert cob.base_name == "Anemic Flask"
+    assert cob.req_lv == 60i32
+
+    let gt = make_greentusk(cat, .Offhand3)
+    assert gt.name == "Greentusk"
+    assert gt.base_name == "Sanctuary Sword"
+    assert gt.req_lv == 10i32
+    assert gt.implicit_lines_override.len() == 2u64
+
+    let vr = make_valakos_roar(cat, .Charm1)
+    assert vr.name == "Valako's Roar"
+    assert vr.base_name == "Topaz Charm"
+    assert vr.req_lv == 5i32
+
+    let bp = make_blood_price(cat, .Chase, .Helmet)
+    assert bp.name == "Blood Price"
+    assert bp.base_name == "Fierce Greathelm"
+    assert bp.req_lv == 51i32
+    assert bp.unique_lines.len() == 5u64
+    assert bp.unique_lines[2] == "Attacks gain added Physical damage equal to 19% of their Life Cost"
+    assert bp.unique_lines[3] == "Enemies in your Presence have at least 10% of Life Reserved"
+    assert bp.unique_lines[4] == "Blood Magic"
+
+    // Bug #2: normalized slot `.Amulet` preserves anoint_node & anoint_name
+    let empty_tags: [str; 0] = []
+    let amu_opt = build_stage_rare_item(cat, .Amulet, "Bloodstone Amulet", chase, "ev_es", "", 12345i32, "Test Anoint", empty_tags)
+    assert amu_opt is .Some(_)
+    if amu_opt is .Some(amu) {
+        assert amu.anoint_node == 12345i32
+        assert amu.anoint_name == "Test Anoint"
+        assert amu.affixes.len() > 0u64
+    }
+
+    let unset_opt = make_unset_ring_rare(cat, chase, .Ring2)
+    assert unset_opt is .Some(_)
+    if unset_opt is .Some(ur) {
+        assert ur.base_name == "Unset Ring"
+        assert ur.req_lv == 44i32
+    }
+}}
+
+test "Bug #4 canonical ignite_faster_pct only" {
+    let effs = Vec.new<sebbuild.poe_types.StatDelta>()
+    parse_implicit_effects("Ignites you inflict deal Damage 15% faster", mut effs)
+    assert effs.len() == 1u64
+    assert effs[0].id == sebbuild.poe_types.STAT_IGNITE_FASTER_PCT
+    assert effs[0].val == 15.0
+}

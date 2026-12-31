@@ -1,0 +1,970 @@
+// Unified PoE2 1.0 jewel mechanics, obtainability, price-tier, structural & loadout validator.
+// Includes ALL W08 bugfixes and removes the duplicate Voices pass.
+namespace sebbuild.poe_jewels
+
+// ---------------------------------------------------------------------------
+// Per-Jewel Mechanics Validation
+// ---------------------------------------------------------------------------
+
+pub fn validate_jewel_mechanics(
+    jw: Jewel,
+    geom: PassiveTreeGeometry,
+    td_opt: Option<TimelessData>,
+    affinities_opt: Option<std.Map<str, PaleSovereignAffinitySpec>>,
+) -> Vec<str> {
+    let errors = Vec.new<str>()
+
+    // 1. Corrupt implicit rules (including W08 FIX: reject corrupt_implicit on uncorrupted jewels!)
+    match jw.corrupt_implicit() {
+        .Some(ci) => {
+            if !jw.allows_corrupt_implicit() {
+                errors.push("${jw.family()} drops already Corrupted in PoE2 1.0 and cannot receive a Vaal Orb corrupt_implicit")
+            } else {
+                // W08 FIX: Uncorrupted StandardRareJewel / TimeLostJewel cannot carry a corrupt_implicit.
+                match jw {
+                    .StandardRare(sr) => {
+                        if !sr.is_corrupted {
+                            errors.push("Uncorrupted StandardRareJewel cannot carry a corrupt_implicit")
+                        }
+                    }
+                    .TimeLost(tl) => {
+                        if !tl.is_corrupted {
+                            errors.push("Uncorrupted TimeLostJewel cannot carry a corrupt_implicit")
+                        }
+                    }
+                    _ => {}
+                }
+                match corrupted_implicit_bounds(ci.key) {
+                    .None => errors.push("Unknown corrupted jewel implicit: ${ci.key}"),
+                    .Some(b) => {
+                        if is_bad_real(ci.value) {
+                            errors.push("Corrupted implicit must be a finite real number: ${ci.key}")
+                        } else if ci.value < b.0 || ci.value > b.1 {
+                            errors.push("Corrupted implicit outside PoE2 1.0 range: ${ci.key}")
+                        } else if is_integer_f64(b.0) && is_integer_f64(b.1) && !is_integer_f64(ci.value) {
+                            errors.push("Corrupted implicit must be an integer: ${ci.key}")
+                        }
+                    }
+                }
+            }
+        }
+        .None => {}
+    }
+
+    // 2. Sinister socket exclusion for Unique jewels (W08 FIX: includes 11184 Zarokh's Gift!)
+    let sid = jw.socket_nid()
+    if jw.unique_limit() > 0i32 && (is_sinister_socket_id_const(sid) || geom.is_sinister_jewel_socket(sid)) {
+        errors.push("Unique jewel cannot be socketed inside Sinister Jewel Socket")
+    }
+
+    // 3. Per-family checks for all 16 jewel kinds
+    match jw {
+        .FromNothing(x) => {
+            if geom.resolve_keystone_nid(x.keystone_name) is .None {
+                errors.push("From Nothing keystone not found in tree-1.0.0.json: ${x.keystone_name}")
+            }
+        }
+        .ControlledMetamorphosis(x) => {
+            if CmRing.from_str(x.ring_name) is .None {
+                errors.push("Unknown Controlled Metamorphosis ring_name: ${x.ring_name}")
+            }
+            if is_bad_real(x.all_ele_res_penalty) || x.all_ele_res_penalty < CM_ELE_RES_MIN || x.all_ele_res_penalty > CM_ELE_RES_MAX {
+                errors.push("Controlled Metamorphosis all_ele_res_penalty outside [-20, -5]")
+            } else if !is_integer_f64(x.all_ele_res_penalty) {
+                errors.push("Controlled Metamorphosis all_ele_res_penalty must be an integer")
+            }
+            if is_bad_real(x.chaos_res_penalty) || x.chaos_res_penalty != 0.0 {
+                errors.push("Controlled Metamorphosis chaos_res_penalty is illegal in PoE2 1.0")
+            }
+        }
+        .TimeLost(x) => {
+            if !is_valid_time_lost_base(x.base_type) {
+                errors.push("Invalid Time-Lost base_type: ${x.base_type}")
+            }
+            if !is_valid_time_lost_radius(x.radius_tier) {
+                errors.push("Invalid Time-Lost radius_tier: ${x.radius_tier}")
+            }
+            if x.small_effect_pct != 0.0 {
+                if is_bad_real(x.small_effect_pct) || x.small_effect_pct < TIME_LOST_EFFECT_MIN || x.small_effect_pct > TIME_LOST_EFFECT_MAX {
+                    errors.push("Time-Lost of Potency small_effect_pct outside [16, 24]")
+                } else if !is_integer_f64(x.small_effect_pct) {
+                    errors.push("Time-Lost of Potency small_effect_pct must be an integer")
+                }
+            }
+            if x.notable_effect_pct != 0.0 {
+                if is_bad_real(x.notable_effect_pct) || x.notable_effect_pct < TIME_LOST_EFFECT_MIN || x.notable_effect_pct > TIME_LOST_EFFECT_MAX {
+                    errors.push("Time-Lost of Supremacy notable_effect_pct outside [16, 24]")
+                } else if !is_integer_f64(x.notable_effect_pct) {
+                    errors.push("Time-Lost of Supremacy notable_effect_pct must be an integer")
+                }
+            }
+            let p = x.prefix_count()
+            let s = x.suffix_count()
+            if p + s > 4i32 {
+                errors.push("Time-Lost jewel exceeds 4 explicit mods")
+            }
+            if x.has_liquid_contempt_fracture {
+                let ok = (p <= 2i32 && s <= 2i32) || (p <= 3i32 && s <= 1i32) || (p <= 1i32 && s <= 3i32)
+                if !ok { errors.push("Time-Lost jewel illegal fractured affix split") }
+            } else if p > 2i32 || s > 2i32 {
+                errors.push("Time-Lost jewel illegal affix split (max 2P/2S)")
+            }
+            let seen_fams = std.Set.new<str>()
+            for g in x.small_grants {
+                if g.target != "small" { errors.push("Time-Lost small_grants target must be 'small'") }
+                if g.affix_type != "prefix" && g.affix_type != "suffix" { errors.push("Time-Lost grant invalid affix_type") }
+                if is_bad_real(g.value) { errors.push("Time-Lost grant non-finite value") }
+                if g.mod_family != "" {
+                    if !seen_fams.insert(g.mod_family.clone()) {
+                        errors.push("Duplicate Time-Lost mod family: ${g.mod_family}")
+                    }
+                }
+            }
+            for g in x.notable_grants {
+                if g.target != "notable" { errors.push("Time-Lost notable_grants target must be 'notable'") }
+                if g.affix_type != "prefix" && g.affix_type != "suffix" { errors.push("Time-Lost grant invalid affix_type") }
+                if is_bad_real(g.value) { errors.push("Time-Lost grant non-finite value") }
+                if g.mod_family != "" {
+                    if !seen_fams.insert(g.mod_family.clone()) {
+                        errors.push("Duplicate Time-Lost mod family: ${g.mod_family}")
+                    }
+                }
+            }
+            match x.desecrated_mod {
+                .Some(dm) => {
+                    if dm.target != "small" && dm.target != "notable" {
+                        errors.push("Time-Lost desecrated_mod target must be 'small' or 'notable'")
+                    }
+                    if dm.affix_type != "prefix" && dm.affix_type != "suffix" {
+                        errors.push("Time-Lost desecrated_mod invalid affix_type")
+                    }
+                    if is_bad_real(dm.value) { errors.push("Time-Lost desecrated_mod non-finite value") }
+                    if dm.mod_family != "" {
+                        if !seen_fams.insert(dm.mod_family.clone()) {
+                            errors.push("Duplicate Time-Lost mod family: ${dm.mod_family}")
+                        }
+                    }
+                }
+                .None => {}
+            }
+        }
+        .PrismOfBelief(x) => {
+            if x.skill_name.trim() == "" {
+                errors.push("Prism of Belief skill_name must be non-empty")
+            } else if !is_prism_of_belief_valid_skill(x.skill_name) {
+                // W08 FIX: Rejects "Solar Orb" as well as unknown skill names.
+                errors.push("Prism of Belief invalid or excluded skill_name: ${x.skill_name}")
+            }
+            if x.level_bonus < PRISM_LEVEL_MIN || x.level_bonus > PRISM_LEVEL_MAX {
+                errors.push("Prism of Belief level_bonus outside [1, 3]")
+            }
+        }
+        .FleshCrucible(x) => {
+            if geom.resolve_keystone_nid(x.keystone_name) is .None {
+                errors.push("Flesh Crucible keystone not found in tree-1.0.0.json: ${x.keystone_name}")
+            }
+            match flesh_crucible_penalty_bounds(x.penalty_type) {
+                .None => errors.push("Unknown Flesh Crucible penalty_type: ${x.penalty_type}"),
+                .Some(b) => {
+                    if is_bad_real(x.penalty_pct) || x.penalty_pct < b.0 || x.penalty_pct > b.1 {
+                        errors.push("Flesh Crucible penalty_pct outside [10, 20]")
+                    } else if !is_integer_f64(x.penalty_pct) {
+                        errors.push("Flesh Crucible penalty_pct must be an integer")
+                    }
+                }
+            }
+        }
+        .Megalomaniac(x) => {
+            let n_not = x.notables.len()
+            if n_not != 2u64 && n_not != 3u64 {
+                errors.push("Megalomaniac must have 2 or 3 notables")
+            }
+            let resolved = std.Set.new<i32>()
+            for entry in x.notables {
+                match geom.resolve_anointable_notable_nid(entry, true) {
+                    .None => {
+                        if geom.is_ambiguous_notable_name(entry) {
+                            errors.push("Megalomaniac ambiguous notable name (pass numeric ID): ${entry}")
+                        } else {
+                            errors.push("Megalomaniac notable is not anointable: ${entry}")
+                        }
+                    }
+                    .Some(nid) => {
+                        if !resolved.insert(nid) {
+                            errors.push("Megalomaniac cannot roll duplicate notable: ${entry}")
+                        }
+                    }
+                }
+            }
+        }
+        .AgainstTheDarkness(x) => {
+            if x.mods.len() != 2u64 {
+                errors.push("Against the Darkness must have exactly 2 active modifiers")
+            }
+            let seen = std.Set.new<str>()
+            for r in x.mods {
+                if !seen.insert(r.mod_key.clone()) {
+                    errors.push("Against the Darkness cannot roll duplicate mod: ${r.mod_key}")
+                }
+                match against_the_darkness_spec(r.mod_key) {
+                    .None => errors.push("Against the Darkness mod not in 21-mod active 1.0 pool: ${r.mod_key}"),
+                    .Some(spec) => {
+                        if is_bad_real(r.value) || r.value < spec.min_val || r.value > spec.max_val {
+                            errors.push("Against the Darkness mod outside PoE2 1.0 range: ${r.mod_key}")
+                        } else if is_integer_f64(spec.min_val) && is_integer_f64(spec.max_val) && !is_integer_f64(r.value) {
+                            errors.push("Against the Darkness mod must be an integer: ${r.mod_key}")
+                        }
+                    }
+                }
+            }
+        }
+        .HeartOfTheWell(x) => {
+            if x.prefixes.len() != 2u64 {
+                errors.push("Heart of the Well requires exactly 2 Desecrated prefixes")
+            }
+            if x.suffixes.len() != 2u64 {
+                errors.push("Heart of the Well requires exactly 2 Desecrated suffixes")
+            }
+            let seen_fams = std.Set.new<str>()
+            let seen_p = std.Set.new<str>()
+            for r in x.prefixes {
+                if !seen_p.insert(r.mod_key.clone()) {
+                    errors.push("Heart of the Well duplicate prefix: ${r.mod_key}")
+                }
+                let fam = hotw_mod_family(r.mod_key)
+                if fam != "" && !seen_fams.insert(fam.clone()) {
+                    errors.push("Heart of the Well duplicate mod family: ${fam}")
+                }
+                match hotw_prefix_spec(r.mod_key) {
+                    .None => errors.push("Heart of the Well prefix not in 35-prefix pool: ${r.mod_key}"),
+                    .Some(spec) => {
+                        if is_bad_real(r.value) || r.value < spec.min_val || r.value > spec.max_val {
+                            errors.push("Heart of the Well prefix outside range: ${r.mod_key}")
+                        } else if is_integer_f64(spec.min_val) && is_integer_f64(spec.max_val) && !is_integer_f64(r.value) {
+                            errors.push("Heart of the Well prefix must be an integer: ${r.mod_key}")
+                        }
+                    }
+                }
+            }
+            let seen_s = std.Set.new<str>()
+            for r in x.suffixes {
+                if !seen_s.insert(r.mod_key.clone()) {
+                    errors.push("Heart of the Well duplicate suffix: ${r.mod_key}")
+                }
+                let fam = hotw_mod_family(r.mod_key)
+                if fam != "" && !seen_fams.insert(fam.clone()) {
+                    errors.push("Heart of the Well duplicate mod family: ${fam}")
+                }
+                match hotw_suffix_spec(r.mod_key) {
+                    .None => errors.push("Heart of the Well suffix not in 38-suffix pool: ${r.mod_key}"),
+                    .Some(spec) => {
+                        if is_bad_real(r.value) || r.value < spec.min_val || r.value > spec.max_val {
+                            errors.push("Heart of the Well suffix outside range: ${r.mod_key}")
+                        } else if is_integer_f64(spec.min_val) && is_integer_f64(spec.max_val) && !is_integer_f64(r.value) {
+                            errors.push("Heart of the Well suffix must be an integer: ${r.mod_key}")
+                        }
+                    }
+                }
+            }
+        }
+        .GrandSpectrum(x) => {
+            if grand_spectrum_stat(x.variant) is .None {
+                errors.push("Invalid Grand Spectrum variant: ${x.variant}")
+            }
+        }
+        .TheAdorned(x) => {
+            if x.is_cultivated {
+                if is_bad_real(x.rare_effect_pct) || x.rare_effect_pct < THE_ADORNED_RARE_EFFECT_MIN || x.rare_effect_pct > THE_ADORNED_RARE_EFFECT_MAX {
+                    errors.push("The Adorned (Cultivated) rare_effect_pct outside [3, 29]")
+                } else if !is_integer_f64(x.rare_effect_pct) {
+                    errors.push("The Adorned (Cultivated) rare_effect_pct must be an integer")
+                }
+                if x.cultivated_penalty_key == "" {
+                    errors.push("The Adorned (Cultivated) requires a cultivated_penalty_key")
+                } else if adorned_cultivated_penalty(x.cultivated_penalty_key) is .None {
+                    errors.push("Unknown The Adorned cultivated_penalty_key: ${x.cultivated_penalty_key}")
+                }
+                if is_bad_real(x.cultivated_penalty_value) || x.cultivated_penalty_value < THE_ADORNED_PENALTY_MIN || x.cultivated_penalty_value > THE_ADORNED_PENALTY_MAX {
+                    errors.push("The Adorned (Cultivated) cultivated_penalty_value outside [-30, 30]")
+                } else if !is_integer_f64(x.cultivated_penalty_value) {
+                    errors.push("The Adorned (Cultivated) cultivated_penalty_value must be an integer")
+                }
+            } else {
+                if is_bad_real(x.effect_pct) || x.effect_pct < THE_ADORNED_EFFECT_MIN || x.effect_pct > THE_ADORNED_EFFECT_MAX {
+                    errors.push("The Adorned effect_pct outside [13, 127]")
+                } else if !is_integer_f64(x.effect_pct) {
+                    errors.push("The Adorned effect_pct must be an integer")
+                }
+                if x.cultivated_penalty_key != "" || is_bad_real(x.cultivated_penalty_value) || x.cultivated_penalty_value != 0.0 {
+                    errors.push("Uncultivated The Adorned cannot carry a cultivated penalty")
+                }
+                if is_bad_real(x.rare_effect_pct) || x.rare_effect_pct != 0.0 {
+                    errors.push("Uncultivated The Adorned cannot carry non-zero rare_effect_pct")
+                }
+            }
+        }
+        .HeroicTragedy(x) => {
+            if heroic_tragedy_keystone(x.leader) is .None {
+                errors.push("Unknown Heroic Tragedy leader: ${x.leader}")
+            }
+            if x.seed < HEROIC_TRAGEDY_SEED_MIN || x.seed > HEROIC_TRAGEDY_SEED_MAX {
+                errors.push("Heroic Tragedy seed outside [100, 8000]")
+            }
+        }
+        .UndyingHate(x) => {
+            if undying_hate_keystone(x.leader) is .None {
+                errors.push("Unknown Undying Hate leader: ${x.leader}")
+            }
+            if x.seed < UNDYING_HATE_SEED_MIN || x.seed > UNDYING_HATE_SEED_MAX {
+                errors.push("Undying Hate seed outside [79, 30977]")
+            }
+            if x.desecrated_mods.len() > UNDYING_HATE_MAX_DESECRATIONS {
+                errors.push("Undying Hate exceeds max 4 desecrated mods")
+            }
+            let seen_uh = std.Set.new<str>()
+            for r in x.desecrated_mods {
+                if !seen_uh.insert(r.mod_key.clone()) {
+                    errors.push("Undying Hate duplicate desecrated mod: ${r.mod_key}")
+                }
+                match undying_hate_desecrated_spec(r.mod_key) {
+                    .None => errors.push("Undying Hate desecrated mod not in 18-mod pool: ${r.mod_key}"),
+                    .Some(spec) => {
+                        if is_bad_real(r.value) || r.value < spec.min_val || r.value > spec.max_val {
+                            errors.push("Undying Hate desecrated mod outside range: ${r.mod_key}")
+                        } else if is_integer_f64(spec.min_val) && is_integer_f64(spec.max_val) && !is_integer_f64(r.value) {
+                            errors.push("Undying Hate desecrated mod must be an integer: ${r.mod_key}")
+                        }
+                    }
+                }
+            }
+            if x.override_names.len() > 2u64 {
+                errors.push("Undying Hate exceeds max 2 override_names")
+            }
+            let seen_ov = std.Set.new<str>()
+            for ov_nm in x.override_names {
+                if !seen_ov.insert(ov_nm.clone()) {
+                    errors.push("Undying Hate duplicate override name: ${ov_nm}")
+                }
+                match td_opt {
+                    .Some(td) => {
+                        if !td.is_valid_override_name(ov_nm) {
+                            errors.push("Undying Hate unknown override name: ${ov_nm}")
+                        }
+                    }
+                    .None => {}
+                }
+            }
+        }
+        .Voices(x) => {
+            if !is_valid_voices_variant(x.sinister_sockets) {
+                errors.push("Voices sinister_sockets must be 2, 3, or 4")
+            }
+            if x.allocated_sinister_sockets.len() > 0u64 {
+                if x.allocated_sinister_sockets.len() != x.sinister_sockets.to_u64() {
+                    errors.push("Voices allocated_sinister_sockets length must equal sinister_sockets")
+                }
+                let seen_sn = std.Set.new<i32>()
+                for sn in x.allocated_sinister_sockets {
+                    if !seen_sn.insert(sn) {
+                        errors.push("Voices allocated_sinister_sockets contains duplicate socket IDs")
+                    }
+                    if !is_core_sinister_socket_id(sn) {
+                        errors.push("Voices allocated_sinister_sockets entry is not a valid core Sinister socket")
+                    }
+                }
+            }
+        }
+        .SplitPersonality(x) => {
+            if split_personality_class_root(x.starting_class) is .None {
+                errors.push("Unknown Split Personality starting_class: ${x.starting_class}")
+            }
+        }
+        .PaleSovereignsDemand(x) => {
+            match affinities_opt {
+                .Some(affs) => {
+                    match affs.lookup_str(sebbuild.poe_types.norm_key(x.lesser_affinity)) {
+                        .Some(s) => { if s.tier != "lesser" { errors.push("Pale Sovereign's Demand lesser_affinity has wrong tier") } }
+                        .None => errors.push("Pale Sovereign's Demand unknown lesser_affinity: ${x.lesser_affinity}"),
+                    }
+                    match affs.lookup_str(sebbuild.poe_types.norm_key(x.moderate_affinity)) {
+                        .Some(s) => { if s.tier != "moderate" { errors.push("Pale Sovereign's Demand moderate_affinity has wrong tier") } }
+                        .None => errors.push("Pale Sovereign's Demand unknown moderate_affinity: ${x.moderate_affinity}"),
+                    }
+                    if x.greater_affinity != "" {
+                        match affs.lookup_str(sebbuild.poe_types.norm_key(x.greater_affinity)) {
+                            .Some(s) => { if s.tier != "greater" { errors.push("Pale Sovereign's Demand greater_affinity has wrong tier") } }
+                            .None => errors.push("Pale Sovereign's Demand unknown greater_affinity: ${x.greater_affinity}"),
+                        }
+                    }
+                }
+                .None => {
+                    if x.lesser_affinity == "" { errors.push("Pale Sovereign's Demand lesser_affinity must be non-empty") }
+                    if x.moderate_affinity == "" { errors.push("Pale Sovereign's Demand moderate_affinity must be non-empty") }
+                }
+            }
+        }
+        .StandardRare(x) => {
+            if !is_valid_standard_rare_base(x.base_type) {
+                errors.push("Invalid StandardRareJewel base_type: ${x.base_type}")
+            }
+            if x.mods.len() > 4u64 {
+                errors.push("StandardRareJewel exceeds 4 explicit mods")
+            }
+            let p = 0i32
+            let s = 0i32
+            let seen_keys = std.Set.new<str>()
+            let seen_fams = std.Set.new<str>()
+            for m in x.mods {
+                if m.affix_type == "prefix" {
+                    p = p + 1i32
+                } else if m.affix_type == "suffix" {
+                    s = s + 1i32
+                } else {
+                    errors.push("StandardRareJewel invalid affix_type: ${m.affix_type}")
+                }
+                let norm_sk = canonical_rare_jewel_stat_key(m.stat_key)
+                if !seen_keys.insert(norm_sk.clone()) {
+                    errors.push("StandardRareJewel duplicate stat_key: ${m.stat_key}")
+                }
+                if is_bad_real(m.roll_quality) || m.roll_quality < 0.0 || m.roll_quality > 1.0 {
+                    errors.push("StandardRareJewel invalid roll_quality: ${m.stat_key}")
+                }
+                if is_bad_real(m.value) {
+                    errors.push("StandardRareJewel non-finite value: ${m.stat_key}")
+                } else {
+                    // W08 FIX: Reject unknown StandardRareJewel mod keys!
+                    match standard_rare_pool_spec(x.base_type, m.stat_key) {
+                        .None => errors.push("StandardRareJewel unknown mod key for ${x.base_type}: ${m.stat_key}"),
+                        .Some(pspec) => {
+                            if pspec.mod_family != "" && !seen_fams.insert(pspec.mod_family.clone()) {
+                                errors.push("StandardRareJewel duplicate mod family: ${pspec.mod_family}")
+                            }
+                            if (m.affix_type == "prefix" || m.affix_type == "suffix") && m.affix_type != pspec.affix_type {
+                                errors.push("StandardRareJewel affix_type mismatch for: ${m.stat_key}")
+                            }
+                            if m.value < pspec.min_val || m.value > pspec.max_val {
+                                errors.push("StandardRareJewel mod outside PoE2DB range: ${m.stat_key}")
+                            } else if is_integer_f64(pspec.min_val) && is_integer_f64(pspec.max_val) && !is_integer_f64(m.value) {
+                                errors.push("StandardRareJewel mod must be an integer: ${m.stat_key}")
+                            }
+                        }
+                    }
+                }
+            }
+            if x.has_liquid_contempt_fracture {
+                let ok = (p <= 2i32 && s <= 2i32) || (p <= 3i32 && s <= 1i32) || (p <= 1i32 && s <= 3i32)
+                if !ok { errors.push("StandardRareJewel illegal fractured split") }
+            } else if p > 2i32 || s > 2i32 {
+                errors.push("StandardRareJewel illegal split (max 2P/2S)")
+            }
+        }
+    }
+
+    errors
+}
+
+// ---------------------------------------------------------------------------
+// Obtainability Gate (Megalomaniac untargetable random-combo policy)
+// ---------------------------------------------------------------------------
+
+@derive(Copy)
+pub struct ExactRollMarketEvidence {
+    pub listing_count: i32,
+    pub price_div: Option<f64> = .None,
+}
+
+pub fn jewel_exact_roll_key(jw: Jewel, geom: PassiveTreeGeometry) -> Option<str> {
+    match jw {
+        .Megalomaniac(m) => {
+            let nids = Vec.new<i32>()
+            for entry in m.notables {
+                match geom.resolve_anointable_notable_nid(entry, false) {
+                    .Some(nid) => nids.push(nid),
+                    .None => return .None,
+                }
+            }
+            nids.sort_by_key({ v => v })
+            let out: str = "megalomaniac:"
+            for i in 0u64..nids.len() {
+                if i > 0u64 { out = "${out},${nids[i]}" } else { out = "${out}${nids[i]}" }
+            }
+            .Some(out)
+        }
+        _ => .None,
+    }
+}
+
+pub fn validate_jewel_obtainability(
+    jw: Jewel,
+    geom: PassiveTreeGeometry,
+    market_evidence: std.Map<str, ExactRollMarketEvidence>,
+    min_listings: i32,
+) -> Vec<str> {
+    let errors = Vec.new<str>()
+    match jw {
+        .Megalomaniac(_) => {
+            match jewel_exact_roll_key(jw, geom) {
+                .Some(key) => {
+                    match market_evidence.lookup_str(key) {
+                        .Some(ev) => {
+                            if ev.listing_count >= min_listings {
+                                return errors
+                            }
+                            errors.push("unobtainable megalomaniac: insufficient verified listings for ${key}")
+                        }
+                        .None => errors.push("unobtainable megalomaniac: no verified market listing evidence for ${key}"),
+                    }
+                }
+                .None => errors.push("unobtainable megalomaniac: unresolved exact roll combination"),
+            }
+        }
+        _ => {}
+    }
+    errors
+}
+
+// ---------------------------------------------------------------------------
+// Price Estimator & Tier Gating
+// ---------------------------------------------------------------------------
+
+priv fn roll_quality(val: f64, lo: f64, hi: f64) -> f64 {
+    if hi <= lo { return 1.0 }
+    let q: f64 = (val - lo) / (hi - lo)
+    if q < 0.0 { 0.0 } else if q > 1.0 { 1.0 } else { q }
+}
+
+priv fn corrupt_implicit_premium(imp_opt: Option<CorruptImplicit>) -> f64 {
+    match imp_opt {
+        .None => 0.0,
+        .Some(ci) => {
+            match ci.key {
+                "corrupted_blood_immunity" => 14.0,
+                "immune_maim" | "cannot_be_hindered" | "cannot_be_blinded" => 3.0,
+                "chaos_res" => 1.5 + 1.5 * roll_quality(ci.value, 3.0, 7.0),
+                "strength" | "dexterity" | "intelligence" => 0.5 + 0.5 * roll_quality(ci.value, 4.0, 6.0),
+                _ => 0.5 + 0.5 * roll_quality(ci.value, 5.0, 10.0),
+            }
+        }
+    }
+}
+
+pub fn estimate_jewel_price_div(jw: Jewel, geom: PassiveTreeGeometry) -> f64 {
+    let imp_add = corrupt_implicit_premium(jw.corrupt_implicit())
+    let base: f64 = match jw {
+        .FromNothing(x) => {
+            let ks = geom.canonical_keystone_name(x.keystone_name)
+            if is_default_ultra_meta_keystone(ks) && is_default_meta_keystone(ks) {
+                85.0
+            } else if is_default_meta_keystone(ks) {
+                48.0
+            } else if is_default_mid_keystone(ks) {
+                9.0
+            } else {
+                1.0
+            }
+        }
+        .ControlledMetamorphosis(x) => {
+            let rbase: f64 = match x.ring_name {
+                "very_small" => 0.9,
+                "small" => 1.1,
+                "medium_small" => 1.4,
+                "medium" => 4.0,
+                "medium_large" => 8.0,
+                "large" => 18.0,
+                "very_large" => 32.0,
+                "massive" => 48.0,
+                _ => 10.0,
+            }
+            let pen: f64 = x.all_ele_res_penalty
+            let rmult: f64 = if pen <= -16.0 {
+                0.85 + 0.05 * (pen + 20.0)
+            } else if pen <= -11.0 {
+                1.15 + 0.10 * (pen + 16.0)
+            } else if pen <= -7.0 {
+                1.65 + 0.25 * (pen + 11.0)
+            } else {
+                2.65 + 0.425 * (pen + 7.0)
+            }
+            rbase * rmult
+        }
+        .TimeLost(x) => {
+            let is_dia = x.base_type == "Diamond"
+            let p: f64 = if is_dia {
+                match x.radius_tier { "small" => 3.0, "medium" => 10.0, "large" => 18.0, _ => 2.0 }
+            } else {
+                match x.radius_tier { "small" => 0.4, "medium" => 2.5, "large" => 5.0, _ => 2.0 }
+            }
+            let has_pot = x.small_effect_pct > 0.0
+            let has_sup = x.notable_effect_pct > 0.0
+            let qp: f64 = if has_pot { roll_quality(x.small_effect_pct, TIME_LOST_EFFECT_MIN, TIME_LOST_EFFECT_MAX) } else { 0.0 }
+            let qs: f64 = if has_sup { roll_quality(x.notable_effect_pct, TIME_LOST_EFFECT_MIN, TIME_LOST_EFFECT_MAX) } else { 0.0 }
+            let rscale: f64 = match x.radius_tier { "small" => 1.0, "medium" => 2.4, "large" => 4.2, _ => 1.0 }
+            let dscale: f64 = if is_dia { 2.2 } else { 1.0 }
+            if has_pot && has_sup {
+                p = p + (8.0 + 10.0 * 0.5 * (qp + qs)) * rscale * dscale
+            } else if has_pot || has_sup {
+                let q = if has_pot { qp } else { qs }
+                p = p + (0.5 + 1.8 * q) * rscale * (if is_dia { 1.5 } else { 1.0 })
+            }
+            let ng = (x.small_grants.len() + x.notable_grants.len()).to_f64()
+            if ng > 0.0 {
+                let pg: f64 = (if x.radius_tier == "small" { 0.45 } else { 1.6 }) * (if is_dia { 1.8 } else { 1.0 })
+                p = p + ng * pg
+                if x.total_explicit_mods() >= 4i32 {
+                    p = p * (if x.radius_tier == "small" { 1.35 } else { 1.55 })
+                }
+            }
+            if x.desecrated_mod is .Some(_) {
+                p = p + 3.5 * (if is_dia { 1.5 } else { 1.0 })
+            }
+            if x.has_liquid_contempt_fracture {
+                p = p * 1.5 + 12.0
+            }
+            p
+        }
+        .PrismOfBelief(x) => {
+            let meta = is_default_meta_skill(x.skill_name)
+            if meta {
+                match x.level_bonus { 1i32 => 4.0, 2i32 => 22.0, _ => 68.0 }
+            } else {
+                match x.level_bonus { 1i32 => 0.8, 2i32 => 4.5, _ => 14.0 }
+            }
+        }
+        .FleshCrucible(x) => {
+            let ks = geom.canonical_keystone_name(x.keystone_name)
+            let kb: f64 = if is_default_meta_keystone(ks) || is_default_ultra_meta_keystone(ks) {
+                22.0
+            } else if is_default_mid_keystone(ks) {
+                6.0
+            } else {
+                1.5
+            }
+            let arb: f64 = if is_keystone_universal_dump_stat(ks, x.penalty_type) {
+                3.0
+            } else if x.penalty_type == "less_damage" || x.penalty_type == "less_ms" {
+                0.35
+            } else {
+                0.70
+            }
+            let rf_raw: f64 = 1.60 - 0.105 * (x.penalty_pct - 10.0)
+            let rf: f64 = if rf_raw < 0.55 { 0.55 } else { rf_raw }
+            kb * arb * rf
+        }
+        .Megalomaniac(x) => {
+            let n_meta = 0i32
+            for entry in x.notables {
+                match geom.resolve_anointable_notable_nid(entry, false) {
+                    .Some(nid) => {
+                        let idx = geom.raw_to_idx.lookup(nid) ?? 0u64
+                        if idx < geom.names.len() && is_default_meta_notable(geom.names[idx]) {
+                            n_meta = n_meta + 1i32
+                        }
+                    }
+                    .None => {}
+                }
+            }
+            if n_meta >= 3i32 { 160.0 }
+            else if n_meta == 2i32 { 38.0 }
+            else if n_meta == 1i32 { 1.8 }
+            else { 0.5 }
+        }
+        .AgainstTheDarkness(x) => {
+            let ranks = Vec.new<i32>()
+            let qsum: f64 = 0.0
+            for r in x.mods {
+                match against_the_darkness_spec(r.mod_key) {
+                    .Some(spec) => {
+                        let rk = match spec.market_tier { "bis" => 3i32, "high" => 2i32, "mid" => 1i32, _ => 0i32 }
+                        ranks.push(rk)
+                        qsum = qsum + roll_quality(r.value, spec.min_val, spec.max_val)
+                    }
+                    .None => { ranks.push(0i32); qsum = qsum + 0.5 }
+                }
+            }
+            ranks.sort_by_key({ v => -v })
+            let avg_q: f64 = if ranks.len() > 0u64 { qsum / ranks.len().to_f64() } else { 0.5 }
+            let hi = if ranks.len() > 0u64 { ranks[0u64] } else { 0i32 }
+            let lo = if ranks.len() > 1u64 { ranks[1u64] } else { 0i32 }
+            if hi == 3i32 && lo == 3i32 { 55.0 + 75.0 * avg_q }
+            else if hi == 3i32 && lo == 2i32 { 22.0 + 28.0 * avg_q }
+            else if hi == 3i32 && lo == 1i32 { 8.0 + 8.0 * avg_q }
+            else if hi == 3i32 { 3.5 + 3.5 * avg_q }
+            else if hi == 2i32 && lo == 2i32 { 12.0 + 16.0 * avg_q }
+            else if hi >= 1i32 && lo >= 1i32 { 2.5 + 3.5 * avg_q }
+            else { 1.0 + 0.8 * avg_q }
+        }
+        .HeartOfTheWell(x) => {
+            let n_bis = 0i32
+            let n_high = 0i32
+            let qsum: f64 = 0.0
+            let qcnt = 0u64
+            for r in x.prefixes {
+                match hotw_prefix_spec(r.mod_key) {
+                    .Some(s) => {
+                        if s.market_tier == "bis" { n_bis = n_bis + 1i32 }
+                        else if s.market_tier == "high" { n_high = n_high + 1i32 }
+                        qsum = qsum + roll_quality(r.value, s.min_val, s.max_val)
+                        qcnt = qcnt + 1u64
+                    }
+                    .None => {}
+                }
+            }
+            for r in x.suffixes {
+                match hotw_suffix_spec(r.mod_key) {
+                    .Some(s) => {
+                        if s.market_tier == "bis" { n_bis = n_bis + 1i32 }
+                        else if s.market_tier == "high" { n_high = n_high + 1i32 }
+                        qsum = qsum + roll_quality(r.value, s.min_val, s.max_val)
+                        qcnt = qcnt + 1u64
+                    }
+                    .None => {}
+                }
+            }
+            let avg_q: f64 = if qcnt > 0u64 { qsum / qcnt.to_f64() } else { 0.5 }
+            if n_bis >= 4i32 { 95.0 + 85.0 * avg_q }
+            else if n_bis == 3i32 { 42.0 + 30.0 * avg_q }
+            else if n_bis == 2i32 && n_high >= 2i32 { 24.0 + 20.0 * avg_q }
+            else if n_bis == 2i32 && n_high == 1i32 { 14.0 + 14.0 * avg_q }
+            else if n_bis == 2i32 { 8.0 + 6.0 * avg_q }
+            else if n_bis == 1i32 && n_high >= 2i32 { 7.0 + 6.0 * avg_q }
+            else if n_bis == 1i32 || n_high >= 2i32 { 2.5 + 3.0 * avg_q }
+            else { 1.0 + 0.8 * avg_q }
+        }
+        .GrandSpectrum(x) => {
+            match x.variant { "sapphire" => 1.5, "ruby" => 6.0, "emerald" => 8.0, _ => 2.0 }
+        }
+        .TheAdorned(x) => {
+            if x.is_cultivated {
+                let q = roll_quality(x.rare_effect_pct, THE_ADORNED_RARE_EFFECT_MIN, THE_ADORNED_RARE_EFFECT_MAX)
+                60.0 + 40.0 * q + 80.0 * q * q
+            } else {
+                let q = roll_quality(x.effect_pct, THE_ADORNED_EFFECT_MIN, THE_ADORNED_EFFECT_MAX)
+                2.0 + 18.0 * q + 140.0 * q * q * q
+            }
+        }
+        .HeroicTragedy(_) => 0.30,
+        .UndyingHate(x) => {
+            let n_des = x.desecrated_mods.len()
+            let extra: f64 = if n_des == 0u64 {
+                0.0
+            } else {
+                let p: f64 = 1.5
+                for _ in 1u64..n_des { p = p * 2.2 }
+                p
+            }
+            1.13 + extra
+        }
+        .Voices(x) => {
+            match x.sinister_sockets { 2i32 => 65.0, 3i32 => 130.0, 4i32 => 215.4, _ => 215.4 }
+        }
+        .SplitPersonality(_) => 2.0,
+        .PaleSovereignsDemand(x) => if x.greater_affinity != "" { 30.0 } else { 9.0 },
+        .StandardRare(x) => {
+            let n = x.mods.len()
+            if n == 0u64 {
+                0.05
+            } else {
+                let qsum: f64 = 0.0
+                for m in x.mods {
+                    let rq: f64 = if m.roll_quality < 0.0 { 0.0 } else if m.roll_quality > 1.0 { 1.0 } else { m.roll_quality }
+                    qsum = qsum + rq
+                }
+                let avg_q: f64 = qsum / n.to_f64()
+                let p: f64 = if n <= 2u64 {
+                    0.2 + 0.3 * avg_q
+                } else if n == 3u64 {
+                    0.7 + 1.1 * avg_q
+                } else {
+                    2.5 + 22.0 * avg_q * avg_q
+                }
+                if x.has_liquid_contempt_fracture { p * 1.5 + 10.0 } else { p }
+            }
+        }
+    }
+    sebbuild.poe_types.lua_round_dec(base + imp_add, 2i32)
+}
+
+pub fn is_jewel_legal_for_tier(
+    jw: Jewel,
+    tier: str,
+    geom: PassiveTreeGeometry,
+    td_opt: Option<TimelessData>,
+    affinities_opt: Option<std.Map<str, PaleSovereignAffinitySpec>>,
+    enforce_obtainability: bool,
+    market_evidence: std.Map<str, ExactRollMarketEvidence>,
+) -> bool {
+    let budget = match tier_jewel_budget(tier) { .Some(b) => b, .None => return false }
+    if validate_jewel_mechanics(jw, geom, td_opt, affinities_opt).len() > 0u64 { return false }
+    if enforce_obtainability && validate_jewel_obtainability(jw, geom, market_evidence, MIN_VERIFIED_JEWEL_LISTINGS).len() > 0u64 {
+        return false
+    }
+    let price = estimate_jewel_price_div(jw, geom)
+    match jewel_exact_roll_key(jw, geom) {
+        .Some(k) => {
+            match market_evidence.lookup_str(k) {
+                .Some(ev) => {
+                    match ev.price_div {
+                        .Some(px) => { price = px }
+                        .None => {}
+                    }
+                }
+                .None => {}
+            }
+        }
+        .None => {}
+    }
+    price <= budget.max_single_div
+}
+
+// ---------------------------------------------------------------------------
+// Unified Structural + Mechanics + Obtainability + Tier-Budget Validator
+// Single Voices pass (reused from `geom.collect_voices_unlocked_sockets`).
+// ---------------------------------------------------------------------------
+
+pub fn validate_jewel_loadout(
+    jewels: [Jewel],
+    tier: str,
+    allocated_mask: sebbuild.poe_types.BitSet88,
+    disc_mask: sebbuild.poe_types.BitSet88,
+    unknown_disc_count: u64,
+    geom: PassiveTreeGeometry,
+    td_opt: Option<TimelessData>,
+    affinities_opt: Option<std.Map<str, PaleSovereignAffinitySpec>>,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+    enforce_obtainability: bool,
+    market_evidence: std.Map<str, ExactRollMarketEvidence>,
+) -> JewelLoadoutValidation {
+    let errors = Vec.new<str>()
+    let budget_opt = tier_jewel_budget(tier)
+    if budget_opt is .None {
+        errors.push("Unknown endgame tier: ${tier}")
+    }
+
+    // SINGLE Voices unlock pass (no duplicate Voices pass!).
+    let voices_res = geom.collect_voices_unlocked_sockets(allocated_mask, jewels)
+    let voices_unlocked = voices_res.0
+    let effective_alloc = allocated_mask.or_with(voices_unlocked)
+
+    let used_sockets = std.Set.new<i32>()
+    let family_counts = std.Map.new<str, i32>()
+    let group_counts = std.Map.new<str, i32>()
+    let prices = Vec.new<f64>()
+    let total_price: f64 = 0.0
+
+    for jw in jewels {
+        let sid = jw.socket_nid()
+        let fam = jw.family()
+        if !geom.is_regular_jewel_socket(sid) {
+            errors.push("Jewel (${fam}) targets non-regular jewel socket")
+        } else {
+            let sidx = geom.raw_to_idx.lookup(sid) ?? sebbuild.poe_types.MAX_NODES
+            if !effective_alloc.has(sidx) {
+                if geom.is_sinister_jewel_socket(sid) {
+                    errors.push("Jewel (${fam}) targets Sinister jewel socket not unlocked by Voices")
+                } else {
+                    errors.push("Jewel (${fam}) targets unallocated jewel socket")
+                }
+            }
+        }
+        if !used_sockets.insert(sid) {
+            errors.push("Duplicate jewel socket occupied by multiple jewels")
+        }
+
+        // Limit: 1 / Limit: 3 enforcement
+        let fc = (family_counts.lookup_str(fam) ?? 0i32) + 1i32
+        family_counts.insert(fam.clone(), fc)
+        let lim = jw.unique_limit()
+        if lim > 0i32 && fc > lim {
+            errors.push("Unique jewel family exceeds Limit: ${fam}")
+        }
+
+        // Mutual exclusion group enforcement (Historic: Heroic Tragedy vs Undying Hate)
+        let grp = jw.limited_to_group()
+        if grp != "" {
+            let gc = (group_counts.lookup_str(grp) ?? 0i32) + 1i32
+            group_counts.insert(grp.clone(), gc)
+            if gc > 1i32 {
+                errors.push("Mutual exclusion violation: ${grp} jewels exceed Limit: 1")
+            }
+        }
+
+        // Mechanics validation
+        let mech_errs = validate_jewel_mechanics(jw, geom, td_opt, affinities_opt)
+        for e in mech_errs {
+            errors.push("${fam}: ${e}")
+        }
+
+        // Obtainability gating
+        if enforce_obtainability && mech_errs.len() == 0u64 {
+            for e in validate_jewel_obtainability(jw, geom, market_evidence, MIN_VERIFIED_JEWEL_LISTINGS) {
+                errors.push("${fam}: ${e}")
+            }
+        }
+
+        if mech_errs.len() > 0u64 {
+            prices.push(0.0)
+            continue
+        }
+
+        let price = estimate_jewel_price_div(jw, geom)
+        match jewel_exact_roll_key(jw, geom) {
+            .Some(k) => {
+                match market_evidence.lookup_str(k) {
+                    .Some(ev) => {
+                        match ev.price_div {
+                            .Some(px) => { price = px }
+                            .None => {}
+                        }
+                    }
+                    .None => {}
+                }
+            }
+            .None => {}
+        }
+        prices.push(price)
+        total_price = total_price + price
+        match budget_opt {
+            .Some(b) => {
+                if price > b.max_single_div {
+                    errors.push("${fam} exceeds ${tier} single-jewel price cap")
+                }
+            }
+            .None => {}
+        }
+    }
+
+    let rounded_total = sebbuild.poe_types.lua_round_dec(total_price, 2i32)
+    match budget_opt {
+        .Some(b) => {
+            if rounded_total > b.max_total_div {
+                errors.push("Total jewel loadout exceeds ${tier} total price cap")
+            }
+        }
+        .None => {}
+    }
+
+    let disc_report: Option<DisconnectedAllocationReport> = if disc_mask.count() > 0u64 || unknown_disc_count > 0u64 {
+        let rep = geom.validate_disconnected_allocations(
+            allocated_mask, disc_mask, unknown_disc_count, jewels,
+            asc_id, unlocked_req_mask, has_eligible, eligible_mask,
+        )
+        if !rep.valid {
+            for e in rep.errors { errors.push(e.clone()) }
+        }
+        .Some(rep)
+    } else {
+        .None
+    }
+
+    JewelLoadoutValidation {
+        valid: errors.len() == 0u64,
+        tier: tier.clone(),
+        total_price_div: rounded_total,
+        per_jewel_prices: prices,
+        errors: errors,
+        disconnected_report: disc_report,
+    }
+}

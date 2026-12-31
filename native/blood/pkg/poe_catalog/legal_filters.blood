@@ -1,0 +1,403 @@
+// Pure legal skill, weapon base, armour base, and unique item filters for `sebbuild.poe_catalog`.
+// FIX W15 Bug #9: `legal_skills_for_spec` properly honors `requires_dual_wield`.
+namespace sebbuild.poe_catalog
+
+// ---------------------------------------------------------------------------
+// Weapon class bitmask helpers (matches `SkillSpec.weapon_class_mask: u32`)
+// ---------------------------------------------------------------------------
+pub const WC_DAGGERS: u32 = 1u32 << 0u32
+pub const WC_CLAWS: u32 = 1u32 << 1u32
+pub const WC_ONE_HAND_SWORDS: u32 = 1u32 << 2u32
+pub const WC_TWO_HAND_SWORDS: u32 = 1u32 << 3u32
+pub const WC_ONE_HAND_AXES: u32 = 1u32 << 4u32
+pub const WC_TWO_HAND_AXES: u32 = 1u32 << 5u32
+pub const WC_ONE_HAND_MACES: u32 = 1u32 << 6u32
+pub const WC_TWO_HAND_MACES: u32 = 1u32 << 7u32
+pub const WC_QUARTERSTAVES: u32 = 1u32 << 8u32
+pub const WC_SPEARS: u32 = 1u32 << 9u32
+pub const WC_FLAILS: u32 = 1u32 << 10u32
+pub const WC_BOWS: u32 = 1u32 << 11u32
+pub const WC_CROSSBOWS: u32 = 1u32 << 12u32
+pub const WC_WANDS: u32 = 1u32 << 13u32
+pub const WC_STAVES: u32 = 1u32 << 14u32
+pub const WC_SCEPTRES: u32 = 1u32 << 15u32
+pub const WC_TALISMANS: u32 = 1u32 << 16u32
+
+pub const WC_MELEE_MASK: u32 = WC_DAGGERS | WC_CLAWS
+    | WC_ONE_HAND_SWORDS | WC_TWO_HAND_SWORDS
+    | WC_ONE_HAND_AXES | WC_TWO_HAND_AXES
+    | WC_ONE_HAND_MACES | WC_TWO_HAND_MACES
+    | WC_QUARTERSTAVES | WC_SPEARS | WC_FLAILS
+
+pub const WC_MARTIAL_MASK: u32 = WC_MELEE_MASK | WC_BOWS | WC_CROSSBOWS
+
+pub fn weapon_class_bit(cls_name: str) -> u32 {
+    match cls_name {
+        "Daggers" => WC_DAGGERS,
+        "Claws" => WC_CLAWS,
+        "One Hand Swords" => WC_ONE_HAND_SWORDS,
+        "Two Hand Swords" => WC_TWO_HAND_SWORDS,
+        "One Hand Axes" => WC_ONE_HAND_AXES,
+        "Two Hand Axes" => WC_TWO_HAND_AXES,
+        "One Hand Maces" => WC_ONE_HAND_MACES,
+        "Two Hand Maces" => WC_TWO_HAND_MACES,
+        "Quarterstaves" => WC_QUARTERSTAVES,
+        "Spears" => WC_SPEARS,
+        "Flails" => WC_FLAILS,
+        "Bows" => WC_BOWS,
+        "Crossbows" => WC_CROSSBOWS,
+        "Wands" => WC_WANDS,
+        "Staves" => WC_STAVES,
+        "Sceptres" => WC_SCEPTRES,
+        "Talismans" => WC_TALISMANS,
+        _ => 0u32,
+    }
+}
+
+pub fn weapon_class_mask(classes: [str]) -> u32 {
+    let m = 0u32
+    for c in classes {
+        m = m | weapon_class_bit(c)
+    }
+    m
+}
+
+pub fn weapon_reqs_compatible(
+    reqs: [str],
+    allowed: [str],
+    is_dual_wield: bool,
+    dual_wield_classes: [str],
+) -> bool {
+    if reqs.len() == 0u64 {
+        return true
+    }
+    let allowed_mask = weapon_class_mask(allowed)
+    if !is_dual_wield && dual_wield_classes.len() > 0u64 {
+        let dw_mask = weapon_class_mask(dual_wield_classes)
+        allowed_mask = allowed_mask & (dw_mask ^ std.u32.MAX)
+    }
+    for req in reqs {
+        if req == "Any Martial Weapon" && (allowed_mask & WC_MARTIAL_MASK) != 0u32 {
+            return true
+        }
+        if req == "Any Melee Martial Weapon" && (allowed_mask & WC_MELEE_MASK) != 0u32 {
+            return true
+        }
+        let bit = weapon_class_bit(req)
+        if bit != 0u32 && (allowed_mask & bit) != 0u32 {
+            return true
+        }
+    }
+    false
+}
+
+pub fn skill_weapon_requirements_ok(
+    skill: sebbuild.poe_types.SkillSpec,
+    allowed: [str],
+    is_dual_wield: bool,
+) -> bool {
+    // FIX W15 Bug #9: honor `requires_dual_wield` directly!
+    if skill.requires_dual_wield && !is_dual_wield {
+        return false
+    }
+    if skill.weapon_class_mask == 0u32 {
+        return true
+    }
+    let allowed_mask = weapon_class_mask(allowed)
+    (skill.weapon_class_mask & allowed_mask) != 0u32
+}
+
+pub fn skill_min_req_lv(skill: sebbuild.poe_types.SkillSpec) -> i32 {
+    if skill.levels.len() == 0u64 {
+        return 1i32
+    }
+    let best = skill.levels[0].req_lv
+    for i in 1u64..skill.levels.len() {
+        let lv = skill.levels[i].req_lv
+        if lv < best {
+            best = lv
+        }
+    }
+    best
+}
+
+// Return ALL legal skills matching `spec.allowed_weapon_classes`, `stage.char_lv`,
+// `ascendancy` (or `spec.allowed_ascendancies`), and `spec.dual_wield_allowed`.
+// FIX W15 Bug #9: strictly honors `sk.requires_dual_wield`!
+pub fn legal_skills_for_spec(
+    cat: Catalog,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    ascendancy: str,
+    skills: [sebbuild.poe_types.SkillSpec],
+) -> Vec<sebbuild.poe_types.SkillSpec> {
+    let allowed_ascs = std.Set.new<str>()
+    if ascendancy.len() > 0u64 {
+        allowed_ascs.insert(ascendancy.clone())
+    } else {
+        for a in spec.allowed_ascendancies {
+            allowed_ascs.insert(a.clone())
+        }
+    }
+    let out = Vec.new<sebbuild.poe_types.SkillSpec>()
+    for sk in skills {
+        if ascendancy_owner(cat, sk.name) is .Some(owner) {
+            if !allowed_ascs.contains_str(owner) {
+                continue
+            }
+        }
+        if skill_min_req_lv(sk) > stage.char_lv {
+            continue
+        }
+        if !skill_weapon_requirements_ok(sk, spec.allowed_weapon_classes.view_of(), spec.dual_wield_allowed) {
+            continue
+        }
+        out.push(sk.clone())
+    }
+    out.sort_by({ (a: sebbuild.poe_types.SkillSpec, b: sebbuild.poe_types.SkillSpec) -> std.Ordering =>
+        let la = skill_min_req_lv(a)
+        let lb = skill_min_req_lv(b)
+        if la < lb { .Less }
+        else if la > lb { .Greater }
+        else { std.text.cmp(a.name, b.name) }
+    })
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Legal weapon bases (pre-sorted best-DPS-first from `Catalog`)
+// ---------------------------------------------------------------------------
+pub fn legal_weapon_bases(
+    cat: Catalog,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+) -> Vec<sebbuild.poe_types.BaseItemDef> {
+    let max_ilvl = stage.ilvl_cap
+    let min_req_lv = match stage.tier {
+        .Late | .Chase => 45i32,
+        _ => 0i32,
+    }
+    let seen_cls = std.Set.new<str>()
+    let out = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    for cls in spec.allowed_weapon_classes {
+        if seen_cls.contains_str(cls) {
+            continue
+        }
+        seen_cls.insert(cls.clone())
+        let .Some(ids) = cat.weapon_bases_by_class.get_view_str(cls) else {
+            continue
+        }
+        let all_for_cls = Vec.new<sebbuild.poe_types.BaseItemDef>()
+        let high_for_cls = Vec.new<sebbuild.poe_types.BaseItemDef>()
+        for id in ids {
+            let b = cat.bases[id.to_u64()]
+            if b.req_lv <= max_ilvl {
+                if min_req_lv > 0i32 && b.req_lv >= min_req_lv {
+                    high_for_cls.push(b.clone())
+                }
+                all_for_cls.push(b.clone())
+            }
+        }
+        if min_req_lv > 0i32 && high_for_cls.len() > 0u64 {
+            for b in high_for_cls {
+                out.push(b.clone())
+            }
+        } else {
+            for b in all_for_cls {
+                out.push(b.clone())
+            }
+        }
+    }
+    out.sort_by({ (a: sebbuild.poe_types.BaseItemDef, b: sebbuild.poe_types.BaseItemDef) -> std.Ordering =>
+        let da = weapon_base_avg_hit_dps(a)
+        let db = weapon_base_avg_hit_dps(b)
+        if da > db { .Less }
+        else if da < db { .Greater }
+        else if a.req_lv > b.req_lv { .Less }
+        else if a.req_lv < b.req_lv { .Greater }
+        else { std.text.cmp(b.base_name, a.base_name) }
+    })
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Legal armour bases (uses pre-sorted `Catalog.armour_bases_by_slot_arch`)
+// ---------------------------------------------------------------------------
+pub fn slot_to_item_class(slot: str) -> str {
+    match slot {
+        "Body" | "BodyArmour" | "BodyArmour1" | "Body Armour" => "Body Armours",
+        "Helm" | "Helm1" | "Helmet" => "Helmets",
+        "Gloves" | "Gloves1" => "Gloves",
+        "Boots" | "Boots1" => "Boots",
+        "Amulet" | "Amulet1" => "Amulets",
+        "Ring" | "Ring1" | "Ring2" | "Ring 1" | "Ring 2" => "Rings",
+        "Belt" | "Belt1" => "Belts",
+        _ => slot.clone(),
+    }
+}
+
+priv fn collect_armour_bucket(
+    cat: Catalog,
+    cls: str,
+    arch: str,
+    max_ilvl: i32,
+) -> Vec<sebbuild.poe_types.BaseItemDef> {
+    let key = std.text.concat(cls, std.text.concat("|", arch))
+    let out = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    let .Some(ids) = cat.armour_bases_by_slot_arch.get_view_str(key) else {
+        return out
+    }
+    for id in ids {
+        let b = cat.bases[id.to_u64()]
+        if b.req_lv <= max_ilvl {
+            out.push(b.clone())
+        }
+    }
+    out
+}
+
+pub fn legal_armour_bases(
+    cat: Catalog,
+    slot: str,
+    archetype: str,
+    max_ilvl: i32,
+) -> Vec<sebbuild.poe_types.BaseItemDef> {
+    let cls = slot_to_item_class(slot)
+    let arch = sebbuild.poe_types.norm_key(archetype)
+    let matched = collect_armour_bucket(cat, cls, arch, max_ilvl)
+    if matched.len() > 0u64 {
+        return matched
+    }
+    if arch == "es" {
+        let any_b = collect_armour_bucket(cat, cls, "any", max_ilvl)
+        let es_b = Vec.new<sebbuild.poe_types.BaseItemDef>()
+        for b in any_b {
+            if b.base_es > 0.0 {
+                es_b.push(b.clone())
+            }
+        }
+        if es_b.len() > 0u64 {
+            return es_b
+        }
+    }
+    if std.text.contains(arch, "_") {
+        let parts = std.text.split(arch, "_")
+        let idx = parts.len()
+        while idx > 0u64 {
+            idx = idx - 1u64
+            let comp = collect_armour_bucket(cat, cls, parts[idx], max_ilvl)
+            if comp.len() > 0u64 {
+                return comp
+            }
+        }
+    }
+    collect_armour_bucket(cat, cls, "any", max_ilvl)
+}
+
+// ---------------------------------------------------------------------------
+// Legal uniques per stage (sorted ascending by market price in Divines)
+// ---------------------------------------------------------------------------
+pub struct UniqueCatalogEntry {
+    pub name: str,
+    pub slot: sebbuild.poe_types.ItemSlot,
+    pub req_lv: i32,
+    pub weapon_classes: Vec<str>,
+    pub price_div: f64,
+}
+
+priv fn slot_group_eq(a: sebbuild.poe_types.ItemSlot, b: sebbuild.poe_types.ItemSlot) -> bool {
+    match (a, b) {
+        (.Ring1 | .Ring2, .Ring1 | .Ring2) => true,
+        (.Weapon1 | .Weapon2 | .Weapon3, .Weapon1 | .Weapon2 | .Weapon3) => true,
+        (.Offhand1 | .Offhand2 | .Offhand3, .Offhand1 | .Offhand2 | .Offhand3) => true,
+        (.Charm1 | .Charm2 | .Charm3, .Charm1 | .Charm2 | .Charm3) => true,
+        _ => a == b,
+    }
+}
+
+priv fn make_unique_entry(
+    cat: Catalog,
+    name: str,
+    slot: sebbuild.poe_types.ItemSlot,
+    req_lv: i32,
+    weapon_cls: str,
+    fallback_div: f64,
+) -> UniqueCatalogEntry {
+    let wcs = Vec.new<str>()
+    if weapon_cls.len() > 0u64 {
+        wcs.push(weapon_cls.clone())
+    }
+    UniqueCatalogEntry {
+        name: name.clone(),
+        slot: slot,
+        req_lv: req_lv,
+        weapon_classes: move wcs,
+        price_div: unique_price_div(cat, name, fallback_div),
+    }
+}
+
+pub fn legal_uniques_for_stage(
+    cat: Catalog,
+    slot: sebbuild.poe_types.ItemSlot,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+) -> Vec<UniqueCatalogEntry> {
+    if stage.is_campaign() {
+        return []
+    }
+    let all = Vec.new<UniqueCatalogEntry>()
+    all.push(make_unique_entry(cat, "Hinekora's Sight", .Amulet, 24i32, "", 0.1132))
+    all.push(make_unique_entry(cat, "Cloak of Flame", .Body, 22i32, "", 0.0383))
+    all.push(make_unique_entry(cat, "Blood Price", .Helmet, 51i32, "", 1.26))
+    all.push(make_unique_entry(cat, "Oro's Sacrifice", .Weapon1, 54i32, "Two Hand Swords", 0.2309))
+    all.push(make_unique_entry(cat, "Soul Tether", .Belt, 20i32, "", 0.0058))
+    all.push(make_unique_entry(cat, "Mageblood", .Belt, 55i32, "", 250.0))
+    let ring_slot = if slot == .Ring2 { sebbuild.poe_types.ItemSlot.Ring2 } else { sebbuild.poe_types.ItemSlot.Ring1 }
+    all.push(make_unique_entry(cat, "Original Sin", ring_slot, 20i32, "", 1.43))
+    let kt_slot = if slot == .Ring1 { sebbuild.poe_types.ItemSlot.Ring1 } else { sebbuild.poe_types.ItemSlot.Ring2 }
+    all.push(make_unique_entry(cat, "Kalandra's Touch", kt_slot, 60i32, "", 27.0))
+    all.push(make_unique_entry(cat, "Lavianga's Spirits", .ManaFlask1, 49i32, "", 1.70))
+    all.push(make_unique_entry(cat, "Cradle of Blood", .ManaFlask1, 60i32, "", 12.0))
+    all.push(make_unique_entry(cat, "Belmund's Bane", .Weapon1, 61i32, "Daggers", 67.1))
+    all.push(make_unique_entry(cat, "Greentusk", .Offhand3, 10i32, "One Hand Swords", 0.1886))
+    // FIX W15 Bug #5: Valako's Roar Topaz Charm req_lv == 5
+    all.push(make_unique_entry(cat, "Valako's Roar", .Charm1, 5i32, "", 0.25))
+
+    let allowed_mask = weapon_class_mask(spec.allowed_weapon_classes.view_of())
+    let out = Vec.new<UniqueCatalogEntry>()
+    for e in all {
+        if cat.banned_uniques.contains_str(e.name) {
+            continue
+        }
+        if !slot_group_eq(e.slot, slot) {
+            continue
+        }
+        if e.req_lv > stage.ilvl_cap || e.req_lv > stage.char_lv {
+            continue
+        }
+        if e.weapon_classes.len() > 0u64 {
+            let wm = weapon_class_mask(e.weapon_classes.view_of())
+            if (wm & allowed_mask) == 0u32 {
+                continue
+            }
+        }
+        if stage.budget_cap_div is .Some(cap) {
+            if e.price_div > cap {
+                continue
+            }
+        }
+        out.push(UniqueCatalogEntry {
+            name: e.name.clone(),
+            slot: e.slot,
+            req_lv: e.req_lv,
+            weapon_classes: e.weapon_classes.clone(),
+            price_div: e.price_div,
+        })
+    }
+    out.sort_by({ (a: UniqueCatalogEntry, b: UniqueCatalogEntry) -> std.Ordering =>
+        if a.price_div < b.price_div { .Less }
+        else if a.price_div > b.price_div { .Greater }
+        else { std.text.cmp(a.name, b.name) }
+    })
+    out
+}
