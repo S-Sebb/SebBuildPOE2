@@ -1,7 +1,6 @@
 // Coupled-slot legality, Giant's Blood 2H checks, Kalandra's Touch rules,
 // pair swap & multi-slot swap with anoint sync, offhand pop, attr budget check,
 // and unified has_ci(state) checking passive tree + FleshCrucible + unique keystones.
-// Ports src/sebbuild_poe2/unified/optimizer.py (lines 7731-7764, 8151-8215, 10846-10950).
 namespace sebbuild.poe_opt_gear_assembly
 
 // ---------------------------------------------------------------------------

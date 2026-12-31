@@ -1,6 +1,5 @@
 // Joint multi-socket jewel optimization (with sequential fallback preserving live `base_st_s`
 // stats and shared `TimelessSeedCache`) and anointable notable sweep optimization.
-// Ported from `src/sebbuild_poe2/unified/optimizer.py`.
 namespace sebbuild.poe_opt_jewels
 
 // ---------------------------------------------------------------------------

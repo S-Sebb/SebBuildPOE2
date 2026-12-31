@@ -1,5 +1,4 @@
-// Native Blood wrapper over `sebbuild.mmkp_engine` with zero C-ABI/ctypes marshalling.
-// Pure Blood port of `src/sebbuild_poe2/unified/mmkp.py`.
+// Native Blood wrapper over `sebbuild.mmkp_engine`.
 namespace sebbuild.poe_specs
 
 pub const MMKP_EPS: f64 = 1e-9

@@ -1,6 +1,5 @@
 // Exact 1-swap + 2-swap support gem optimizer, multi-skill fixed-point optimizer with
 // cross-skill Limit-1 Lineage transfer, and value-based skill-bar pruning.
-// Ported from `src/sebbuild_poe2/core/support_search.py` and `skill_search.py`.
 //
 // W11 Bug #1 fix included:
 //   - Non-Lineage multi-family supports (`popcount_u64(family_mask) > 1`) that had 0 legal 1-swaps

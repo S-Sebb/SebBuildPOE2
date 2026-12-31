@@ -1,5 +1,4 @@
 // Smooth dimensionless real-simulator log-Jacobian and direct flat Vec<f64> node scoring.
-// Ported from `src/sebbuild_poe2/core/exact_tree_solver.py` (lines 839-1066).
 namespace sebbuild.poe_tree_solver
 
 pub struct StatJacobianRow {

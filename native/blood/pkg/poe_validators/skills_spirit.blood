@@ -1,7 +1,5 @@
 // Skill gem slots, Lineage Limit-1, gemFamily exclusion, Spirit reservation legality
 // (including Lead me through Grace), and Limited-to-N augment / socketLimit validation.
-// Mirrors `src/sebbuild_poe2/core/validators.py` sections 3, 5, 6 and
-// `src/sebbuild_poe2/core/mechanics.py:host_spirit_reservation`.
 // Zero `std.Unsafe`, zero globals, pure Blood.
 namespace sebbuild.poe_validators
 

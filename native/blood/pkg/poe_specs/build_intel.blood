@@ -1,5 +1,4 @@
 // Build Intelligence, Damage Cadence Classification, Rune Compensation, & Invariant Diffing.
-// Pure Blood port of `src/sebbuild_poe2/unified/build_intel.py`.
 // Fixes W14 Bug #4: consistent WS1 scoping across invariant checks 2–4.
 namespace sebbuild.poe_specs
 

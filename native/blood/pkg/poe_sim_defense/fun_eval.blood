@@ -1,5 +1,4 @@
-// 7-criterion fun & comfort gate and flashy-effect scoring mirroring
-// `src/sebbuild_poe2/core/fun_comfort.py` and `src/sebbuild_poe2/unified/sim.py:_evaluate_fun_and_flashy`.
+// 7-criterion fun & comfort gate and flashy-effect scoring.
 // All visual, auto-trigger, and tactile other-fun sources are bitmask-gated on `activated_mask`.
 namespace sebbuild.poe_sim_defense
 
@@ -141,8 +140,7 @@ priv fn smooth_ms_cov(ms_pct: f64) -> f64 {
     std.f64.clamp(1.0 + ms_pct / 150.0, 0.70, 1.35)
 }
 
-/// Optional real per-skill flags and travel/radius/CD values for exact parity with
-/// `unified/sim.py:_evaluate_fun_and_flashy`.
+/// Optional real per-skill flags and travel/radius/CD values for fun & flashy evaluation.
 pub struct FunEvalExtras {
     // Per-skill bitmasks indexed by position in `state.skills` (bits 0..63):
     pub persistent_mask: u64 = 0u64,

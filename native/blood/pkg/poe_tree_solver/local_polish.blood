@@ -1,6 +1,4 @@
 // Exhaustive nonlinear local polish, joint stage fixed-point polisher, and optimality auditor.
-// Ported from `src/sebbuild_poe2/core/exact_tree_solver.py` (`exhaustive_local_polish`)
-// and `src/sebbuild_poe2/core/exact_polish.py` (`polish_stage_to_fixed_point`, `audit_stage_optimality`).
 //
 // W05 fixes included:
 //   - Explicit `EvalStatus { Ok(f64), Illegal, Timeout }`: timeouts NEVER poison caches as Illegal.
@@ -534,7 +532,7 @@ pub fn exhaustive_local_polish(
         let cur_nw = sum_weights(cur_list.view_of(), weights)
         let truncated_round = false
 
-        // --- Phase A: Exhaustive 1-for-1 swaps (via tree_engine directly, zero C-ABI!) ---
+        // --- Phase A: Exhaustive 1-for-1 swaps (via tree_engine directly) ---
         let n_swaps = sebbuild.tree_engine.enumerate_legal_shared_ws_1for1_swaps(
             csr.n,
             csr.adj_off.view_of(),

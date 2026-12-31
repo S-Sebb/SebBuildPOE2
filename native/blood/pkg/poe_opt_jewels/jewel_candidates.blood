@@ -1,11 +1,10 @@
 // Jewel candidate generation, From Nothing / Controlled Metamorphosis disconnected node
 // allocation, connected leaf trimming, live log-Jacobian node weighting, and Timeless seed
 // caching across joint -> sequential fallback.
-// Ported from `src/sebbuild_poe2/unified/optimizer.py`.
 namespace sebbuild.poe_opt_jewels
 
 // ---------------------------------------------------------------------------
-// Verified Policy Constants (`core/roll_policy.py` & `core/scoring.py`)
+// Verified Policy Constants
 // ---------------------------------------------------------------------------
 
 pub const BANNED_PLAYFEEL_KEYSTONE_UNWAVERING: i32 = 14540i32

@@ -188,14 +188,14 @@ test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live 
     assert bm_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, bm_idx.to_u64())
     assert eb_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, eb_idx.to_u64())
 
-    // Dagger attack build (no spells, no minion, no bow, no crossbow) — exact parity with Python
+    // Dagger attack build (no spells, no minion, no bow, no crossbow)
     let f_dagger = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_dagger, ["Dagger"], true, false, false)
     let dead_dagger = dead_archetype_node_ids_mask(kw_table, f_dagger)
     let dead_dagger_cnt = sebbuild.poe_types.BitSet88.count(dead_dagger)
     assert dead_dagger_cnt == 661u64
 
-    // Bow + projectile build — exact parity with Python (570 dead nodes)
+    // Bow + projectile build (570 dead nodes)
     let f_bow = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_bow, ["Bow"], false, false, false)
     f_bow.has_projectile = true

@@ -8,8 +8,7 @@ priv const BASE_DEFLECT_DR: f64 = 0.40
 priv const DEFLECT_CHANCE_CAP: f64 = 0.95
 priv const PROTECT_ME_FROM_HARM_EV_MULT: f64 = 0.75
 
-// Exact PoB2 `src/Data/Misc.lua:7` (`data.monsterAccuracyTable`), levels 1..100
-// (mirrors `src/sebbuild_poe2/core/mechanics.py:622-627`).
+// Exact PoB2 `src/Data/Misc.lua:7` (`data.monsterAccuracyTable`), levels 1..100.
 priv const MONSTER_ACCURACY_TABLE: [i32; 100] = [
     32i32, 35i32, 39i32, 43i32, 48i32, 52i32, 57i32, 62i32, 67i32, 72i32,
     78i32, 84i32, 90i32, 96i32, 103i32, 110i32, 117i32, 124i32, 132i32, 140i32,
@@ -24,7 +23,7 @@ priv const MONSTER_ACCURACY_TABLE: [i32; 100] = [
 ]
 
 // Optional per-weapon-set defensive modifiers (uniques, keystones, Layer B combat buffs/downsides)
-// that extend `poe_types.ResolvedWeaponSetStats` with exact parity to `unified/sim.py`.
+// that extend `poe_types.ResolvedWeaponSetStats`.
 pub struct DefenseExtras {
     pub bare_pob: bool = true,
     pub life_reserved_pct: f64 = 0.0,
@@ -92,7 +91,7 @@ pub struct DefenseExtras {
     pub self_blinded_ev_mult: f64 = 1.0,
     pub ele_pen_pct: f64 = 0.0,
     pub enemy_accuracy_override: f64 = 0.0,
-    // Layer B combat buffs & downsides (matching `unified/sim.py:_estimate_combat_ehp_for_ws`):
+    // Layer B combat buffs & downsides:
     pub is_boss_ws: bool = false,
     pub timeline_ev_mult: f64 = 1.0,
     pub wind_dancer_ev_mult: f64 = 1.0,
@@ -1136,8 +1135,7 @@ pub fn estimate_pob2_total_ehp_for_ws(
     )
 }
 
-/// Full Layer B combat EHP estimator with conditional buffs & downsides matching
-/// `src/sebbuild_poe2/unified/sim.py:_estimate_combat_ehp_for_ws`:
+/// Full Layer B combat EHP estimator with conditional buffs & downsides:
 /// Wind Dancer, Ghost Dance, Defiance/Dread Banners, Scavenged Plating, Barkskin,
 /// Cloak of Darkness, Magma Barrier, Stone of Lazhwar, Charge Regulation Endurance,
 /// Runic Ward, Abyssus, self-curse / Atziri's Allure / reflected curses, reflect shock,

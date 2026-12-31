@@ -1,10 +1,9 @@
-// Zero-C-ABI-overhead pure-Blood hit evaluator, fast factored step evaluator,
-// and Herald of Chayula explosion evaluator.
-// Mirrors `src/sebbuild_poe2/unified/sim.py`:
-//   - `_evaluate_template_hit` (calling `sebbuild.combat_sim.eval_hit_core` directly)
-//   - `_evaluate_step_hit` (affine purple-flames, factored g_scale, additive enemy taken,
+// Pure-Blood hit evaluator, fast factored step evaluator,
+// and Herald of Chayula explosion evaluator:
+//   - `evaluate_template_hit` (calling `sebbuild.combat_sim.eval_hit_core` directly)
+//   - `evaluate_step_hit` (affine purple-flames, factored g_scale, additive enemy taken,
 //     factored crit_multi_no_recent_crit, physical re-mitigation, secondary procs)
-//   - `_herald_of_chayula_explosion_dmg` (PoE2 1.0+ `Herald_of_Chayula.txt`: 1 Chaos / Decay)
+//   - `eval_herald_of_chayula_explosion_detailed` (PoE2 1.0+ `Herald_of_Chayula.txt`: 1 Chaos / Decay)
 namespace sebbuild.poe_sim_hit
 
 // Per-tick dynamic state for `evaluate_template_hit`.
@@ -194,7 +193,7 @@ priv fn sum_post_mit(p: [f64; 5]) -> f64 {
     p[0u64] + p[1u64] + p[2u64] + p[3u64] + p[4u64]
 }
 
-// Direct pure-Blood hit evaluation calling `sebbuild.combat_sim.eval_hit_core` with zero C-ABI marshalling.
+// Direct pure-Blood hit evaluation calling `sebbuild.combat_sim.eval_hit_core`.
 pub fn evaluate_template_hit(
     tpl: SkillHitTemplate,
     dyn_state: HitDynState,
@@ -536,7 +535,7 @@ pub fn evaluate_template_hit(
     }
     let chaos_res_eff: f64 = if tpl.ele_to_chaos_100 { 0.0 } else { tpl.enemy_res[DT_CHAOS] + dyn_state.enemy_chaos_res_delta / 100.0 }
     let eff_pen_cold: f64 = tpl.ele_pen[1u64] + (if dyn_state.enemy_frozen && tpl.cold_pen_vs_frozen > 0.0 { tpl.cold_pen_vs_frozen / 100.0 } else { 0.0 })
-    // `tpl.wither_mag_inc` is in percentage points (e.g. 50.0 = +50%), matching STAT_WITHER_MAG_INC and sim.py:7690.
+    // `tpl.wither_mag_inc` is in percentage points (e.g. 50.0 = +50%), matching STAT_WITHER_MAG_INC.
     let wither_hit_inc: f64 = if dyn_state.wither_stacks > 0i32 && tpl.wither_chaos_hit_taken > 0.0 {
         0.05 * std.num.clamp(dyn_state.wither_stacks, 0i32, 10i32).to_f64() * (1.0 + tpl.wither_mag_inc / 100.0)
     } else {
@@ -553,7 +552,7 @@ pub fn evaluate_template_hit(
     }
     let invert_ele: bool = tpl.invert_enemy_ele_res || (tpl.has_invert_emp && is_empowered)
 
-    // Copy embedded `HitCoreInputC` template and patch only per-tick fields. Zero C-ABI marshalling!
+    // Copy embedded `HitCoreInputC` template and patch only per-tick fields.
     let inp = tpl.core_inp
     inp.b_min = b_min
     inp.b_max = b_max
@@ -673,7 +672,7 @@ pub fn evaluate_template_hit(
     }
 }
 
-// Fast factored per-step hit modifiers mirroring `sim.py:_evaluate_step_hit`.
+// Fast factored per-step hit modifiers for `evaluate_step_hit`.
 pub struct StepHitMods {
     pub base_hit: sebbuild.poe_types.HitBreakdown,
     // Affine purple-flame slope (evaluated at pf=0 and pf=1).
@@ -763,7 +762,7 @@ pub fn StepHitMods.default(base_hit: sebbuild.poe_types.HitBreakdown) -> StepHit
     }
 }
 
-// Fast factored hit evaluation mirroring `sim.py:_evaluate_step_hit`:
+// Fast factored hit evaluation:
 //  1) Affine purple flames slope for Chaos pre/post
 //  2) Factored `g_scale` (att_m * amb_m * burgeon * stoicism * rage_lin)
 //  3) Additive enemy damage taken (Shock + Yoke + Intimidate + Cursed)
@@ -855,7 +854,7 @@ pub fn evaluate_step_hit(
     } else {
         base_hit.post_mit[DT_LIGHT] * ele_s
     }
-    // `tpl.wither_mag_inc` is in percentage points (e.g. 50.0 = +50%), matching STAT_WITHER_MAG_INC and sim.py:8147.
+    // `tpl.wither_mag_inc` is in percentage points (e.g. 50.0 = +50%), matching STAT_WITHER_MAG_INC.
     let wither_hit_inc: f64 = if step_mods.wither_stacks > 0i32 && tpl.wither_chaos_hit_taken > 0.0 {
         0.05 * std.num.clamp(step_mods.wither_stacks, 0i32, 10i32).to_f64() * (1.0 + tpl.wither_mag_inc / 100.0)
     } else {
@@ -1030,7 +1029,7 @@ pub fn HeraldExplosionState.default(decay_consumed: f64) -> HeraldExplosionState
     }
 }
 
-// Detailed PoE2 1.0+ `Herald of Chayula` explosion damage (`Herald_of_Chayula.txt:46-48`, `sim.py:12195-12336`).
+// Detailed PoE2 1.0+ `Herald of Chayula` explosion damage (`Herald_of_Chayula.txt:46-48`).
 // Base damage = 1 Chaos damage per Decay Consumed (14% base crit, Can't be Evaded, Attack, AoE, Herald, Chaos).
 pub fn eval_herald_of_chayula_explosion_detailed(
     tpl: SkillHitTemplate,
@@ -1122,7 +1121,7 @@ pub fn eval_herald_of_chayula_explosion_detailed(
 }
 
 // Required signature matching package contract.
-// Per Priority-1 `Herald_of_Chayula.txt:46-48` and `sim.py:12206`, explosion base damage is
+// Per Priority-1 `Herald_of_Chayula.txt:46-48`, explosion base damage is
 // 1 Chaos damage per Decay Consumed; `pack_hp` is passed as the consumed Decay amount.
 pub fn eval_herald_of_chayula_explosion(
     tpl: SkillHitTemplate,

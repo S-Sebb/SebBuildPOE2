@@ -1,5 +1,4 @@
-// MMKP resource cap builder, budget repair passes, and coupled 2-slot + knapsack sweep.
-// Pure Blood port of `src/sebbuild_poe2/unified/optimizer.py` with fixes:
+// MMKP resource cap builder, budget repair passes, and coupled 2-slot + knapsack sweep, with fixes:
 //   - Named `sebbuild.poe_specs.MmkpResources8` used throughout (no index drift).
 //   - W21: `knap_jobs` are deduplicated by canonical `(slot_a, fp_hi, slot_b, fp_lo)` and capped.
 //   - W21: Real delta scores computed for `cheap_pool` entries without precomputed score.

@@ -1,7 +1,6 @@
 // Rune presets, stage augment filling (fixing W20 stale-augments pricing bug),
 // O(1) u16 limit_id bitmask Limited-to-N deduplication, Mageblood assembly,
 // full stage gear assembly, weapon base ranking, and rare augment carry/fill.
-// Ports src/sebbuild_poe2/unified/optimizer.py (lines 4835-6938, 9264-9294).
 namespace sebbuild.poe_opt_gear_assembly
 
 // ---------------------------------------------------------------------------
@@ -61,7 +60,7 @@ pub struct RunePresetEntry {
     pub boots: str,
 }
 
-// Mirror of Python `_RUNE_PRESETS` (14 entries; empty string denotes unused second slot).
+// Canonical rune presets (14 entries; empty string denotes unused second slot).
 pub const RUNE_PRESETS: [RunePresetEntry; 14] = [
     RunePresetEntry { tier: .Early, profile: "balanced",    weapon: [RUNE_RW, RUNE_RW], body: [RUNE_RE, ""],      helmet: RUNE_RE, gloves: RUNE_RE, boots: RUNE_RE },
     RunePresetEntry { tier: .Early, profile: "res_focus",   weapon: [RUNE_RW, RUNE_RW], body: [RUNE_GD, ""],      helmet: RUNE_GD, gloves: RUNE_GC, boots: RUNE_GS },

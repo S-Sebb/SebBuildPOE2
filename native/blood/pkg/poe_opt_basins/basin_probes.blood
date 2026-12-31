@@ -1,4 +1,4 @@
-// Unified data-driven BasinProbeSpec runner covering all 5 optimizer.py Steps 2b–2f:
+// Unified data-driven BasinProbeSpec runner covering all 5 basin probe steps (Steps 2b–2f):
 //   (a) Chaos Inoculation (CI) basin (Step 2b)
 //   (b) Item-granted clear skill / Oro's Sacrifice basin + symmetric exit (Step 2c)
 //   (c) Surrounded basin (Constricting Command / surrounded_fewer_enemies >= 4) (Step 2d)
@@ -69,7 +69,7 @@ pub fn tier_rank(t: sebbuild.poe_types.StageTier) -> i32 {
     }
 }
 
-/// Canonical 5-probe table mirroring `optimizer.py` Steps 2b–2f in execution order.
+/// Canonical 5-probe table (Steps 2b–2f in execution order).
 pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
     let specs = Vec.with_capacity<BasinProbeSpec>(5u64)
     // Step 2b: Chaos Inoculation (pure-ES)

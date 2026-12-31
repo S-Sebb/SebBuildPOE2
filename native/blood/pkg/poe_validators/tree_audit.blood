@@ -1,6 +1,5 @@
 // Passive tree hygiene, dead-leaf audit, zero-value audit, WS split audit, and stage transition audit.
 // Wraps `sebbuild.tree_engine.is_attr_hygiene_clean_csr` and `sebbuild.poe_types` CSR/BitSet88 types.
-// Mirrors `src/sebbuild_poe2/core/tree_audit.py`.
 // Zero `std.Unsafe`, zero globals, pure Blood.
 namespace sebbuild.poe_validators
 

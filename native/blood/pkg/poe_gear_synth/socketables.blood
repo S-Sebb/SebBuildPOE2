@@ -1,6 +1,5 @@
 // Global PoE2 1.0+ socketable optimizer with O(1) `[u64; 4]` Limit-1 bitset
 // (covers all 226 Limit-1 IDs in 0..255 with zero heap allocations per swap).
-// Ports `optimize_socketables_global` from `src/sebbuild_poe2/unified/gear_synth.py`.
 namespace sebbuild.poe_gear_synth
 
 pub const MAX_LIMIT_IDS: u64 = 256u64

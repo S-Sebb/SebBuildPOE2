@@ -1,6 +1,4 @@
-// Spirit reservation & capacity ledger mirroring `src/sebbuild_poe2/unified/sim.py`
-// (`_resolve_skill_reservation_entries`, `_compute_spirit_ledger_raw`) and
-// `src/sebbuild_poe2/core/sustain_combat.py:compute_spirit_ledger`.
+// Spirit reservation & capacity ledger (skill reservation entries and raw spirit ledger).
 namespace sebbuild.poe_sim_defense
 
 priv fn lua_round_sp(x: f64) -> i32 {

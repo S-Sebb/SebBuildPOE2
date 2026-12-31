@@ -1,5 +1,4 @@
-// Final stage objective computation matching `src/sebbuild_poe2/core/scoring.py`
-// and `src/sebbuild_poe2/unified/sim.py:_finalize_sim_result_from_parts` (35/30/35 unified objective).
+// Final stage objective computation (35/30/35 unified objective).
 namespace sebbuild.poe_sim_defense
 
 pub const UNIFIED_BOSS_WEIGHT: f64 = 0.35
@@ -46,7 +45,7 @@ pub fn compute_unified_endgame_objective(
     base + def_tb - pen
 }
 
-/// Extra inputs for full stage objective parity with `unified/sim.py:_finalize_sim_result_from_parts`.
+/// Extra inputs for full stage objective computation.
 pub struct StageObjectiveExtras {
     // Layer B combat defense & recovery (for `combat_def_term`):
     pub has_combat_def: bool = false,
@@ -125,7 +124,7 @@ priv fn cbt_ehp_term(cbt_v: f64, pob_v: f64) -> f64 {
     (if r >= 1.0 { 0.12 } else { 0.65 }) * std.f64.ln(r)
 }
 
-/// Full stage objective matching `unified/sim.py:_finalize_sim_result_from_parts`,
+/// Full stage objective computation,
 /// including `combat_def_term`, `mana_mag_pen`, `attr_deficit`, `res_deficit`, `spirit_over`,
 /// `zero_margin`, `neg_res_pen`, `chaos_res_pen`, and `min_fun_criteria` gate shaping in `playfeel`.
 pub fn compute_stage_objective_full(
@@ -278,7 +277,7 @@ pub fn compute_stage_objective_full(
         - chaos_res_pen
 }
 
-/// Compute stage objective matching `unified/sim.py:_finalize_sim_result_from_parts`.
+/// Compute stage objective score.
 /// Campaign stages use 50/50 Boss/Clear log-DPS; endgame stages use 35/30/35 Boss/Clear/Expedition
 /// plus capped defense tiebreak, EHP shaping term, playfeel bonus, and shortfall/legality penalties.
 pub fn compute_stage_objective(

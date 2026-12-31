@@ -1,6 +1,5 @@
-// Exact circular self-equip attribute validator for PoE2 1.0+.
-// Mirrors `src/sebbuild_poe2/core/validators.py` (`validate_attribute_requirements`,
-// `_find_unequippable_items`, `_scale_attrs`, cumulative +5 support requirement).
+// Exact circular self-equip attribute validator for PoE2 1.0+
+// (cumulative +5 support requirement, scaling, and unequippable-item detection).
 // Zero `std.Unsafe`, zero globals, pure Blood.
 namespace sebbuild.poe_validators
 

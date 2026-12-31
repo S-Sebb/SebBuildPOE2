@@ -1,6 +1,4 @@
-// Pure-Blood rare affix beam selector, roll policy checks, and budget pruner.
-// Ports `src/sebbuild_poe2/unified/gear_synth.py` (`_select_optimal_affixes`,
-// `_augment_pool_with_bucket_champions`, `_prune_rare_to_budget`, `synthesize_optimal_rare`)
+// Pure-Blood rare affix beam selector, roll policy checks, and budget pruner
 // directly over `sebbuild.gear_engine` and `sebbuild.poe_types`.
 //
 // Fixes carried over cleanly into pure Blood:
@@ -10,7 +8,7 @@
 namespace sebbuild.poe_gear_synth
 
 // ---------------------------------------------------------------------------
-// Policy & Tier Helpers (mirrors `core/roll_policy.py` & `core/economy.py`)
+// Policy & Tier Helpers
 // ---------------------------------------------------------------------------
 
 pub fn stage_tier_code(tier: sebbuild.poe_types.StageTier) -> i32 {
@@ -297,7 +295,7 @@ pub fn dedup_key_eq(a: AffixDedupKey, b: AffixDedupKey) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Policy Validation (mirrors `core/roll_policy.py`)
+// Policy Validation
 // ---------------------------------------------------------------------------
 
 // Returns true when affix families are mutually exclusive across all affixes.

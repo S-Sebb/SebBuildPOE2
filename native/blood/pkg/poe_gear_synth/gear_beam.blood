@@ -1,4 +1,3 @@
-// Pure-Blood port of `src/sebbuild_poe2/core/gear_search.py`.
 // Diverse orthogonal coordinate beam search over discrete slot domains + coupled 2-slot pairs.
 //
 // Fixes carried over cleanly into pure Blood:

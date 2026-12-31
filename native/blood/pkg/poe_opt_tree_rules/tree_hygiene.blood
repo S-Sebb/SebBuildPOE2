@@ -1,9 +1,6 @@
 // Bitset-backed passive tree hygiene validation, exact hygiene enforcement, WS split hygiene repair
 // (fixing W22 §4.7 dead slice sorting), unspent passive balancing/filling, shortest-path hops,
 // socket radius-jewel bonuses, and conditional hygiene repair.
-// Mirrors `src/sebbuild_poe2/unified/optimizer.py` (_is_tree_split_hygiene_valid,
-// _enforce_clean_hygiene, _repair_ws_split_hygiene, _fill_unspent_passives,
-// _shortest_path_hops, _compute_socket_radius_bonuses, _repair_tree_hygiene_if_needed).
 // Zero `std.Unsafe`, zero globals, pure Blood.
 namespace sebbuild.poe_opt_tree_rules
 
@@ -175,7 +172,7 @@ priv fn build_csr_flags_masks(csr: sebbuild.poe_types.TreeGraphCSR) -> (Vec<u8>,
 // ---------------------------------------------------------------------------
 
 /// Bitset-backed single-source validity check for budget, connectivity, WS split legality,
-/// and WS1/WS2/WS3 attribute-node hygiene. Mirrors `optimizer.py:_is_tree_split_hygiene_valid`.
+/// and WS1/WS2/WS3 attribute-node hygiene.
 pub fn is_tree_split_hygiene_valid(
     csr: sebbuild.poe_types.TreeGraphCSR,
     st: TreeSplitState,
@@ -493,7 +490,6 @@ priv fn refill_hygiene_to_budget(
 
 /// Guarantee ZERO dead-end, redundant, or zero-notable attribute nodes (even around locked required nodes).
 /// Wraps `sebbuild.tree_engine.repair_tree_hygiene` plus trim, peel, BFS refill, and attribute-chain contraction.
-/// Mirrors `optimizer.py:_enforce_clean_hygiene`.
 pub fn enforce_clean_hygiene(
     csr: sebbuild.poe_types.TreeGraphCSR,
     nodes: sebbuild.poe_types.BitSet88,
@@ -987,7 +983,6 @@ priv fn ws_rank_better(
 /// while preserving WS split legality and respec cap.
 /// Fixes W22 §4.7 dead slice sorting: picks the single best removable `other_leaf` in O(n)
 /// instead of sorting an unused `[:6]` slice, and uses bounded partial selection for top-k lists.
-/// Mirrors `optimizer.py:_repair_ws_split_hygiene`.
 pub fn repair_ws_split_hygiene(
     csr: sebbuild.poe_types.TreeGraphCSR,
     sh: sebbuild.poe_types.BitSet88,
@@ -1414,7 +1409,6 @@ pub fn ShortestPathHopsCache.new() -> ShortestPathHopsCache {
 }
 
 /// Unweighted shortest-path hop count from `src_idx` to `dst_idx` over `csr`, or `None`.
-/// Mirrors `optimizer.py:_shortest_path_hops`.
 pub fn shortest_path_hops(
     csr: sebbuild.poe_types.TreeGraphCSR,
     src_idx: i32,
@@ -1489,7 +1483,6 @@ pub fn shortest_path_hops_cached(
 /// Compute dimensionless per-socket radius-jewel value bonuses for tree solving.
 /// Max normalized base bonus is `+0.04`, plus `+0.015` when a radius jewel is already equipped
 /// in that socket. Returns empty in Act 1 or when `!is_late_or_chase` with no equipped radius jewel.
-/// Mirrors `optimizer.py:_compute_socket_radius_bonuses`.
 pub fn compute_socket_radius_bonuses(
     csr: sebbuild.poe_types.TreeGraphCSR,
     geom: sebbuild.poe_jewels.PassiveTreeGeometry,
@@ -1642,7 +1635,7 @@ priv fn is_legal_fill_node(
 }
 
 /// Balance asymmetric WS sides and fill unspent connected shared passives up to `eff_budget`
-/// while preserving attribute-node hygiene. Mirrors `optimizer.py:_fill_unspent_passives`.
+/// while preserving attribute-node hygiene.
 pub fn fill_unspent_passives(
     csr: sebbuild.poe_types.TreeGraphCSR,
     st: TreeSplitState,
@@ -1904,7 +1897,7 @@ priv fn connected_component_from_root(
     cc
 }
 
-/// Conditional hygiene and dead-node repair mirroring `optimizer.py:_repair_tree_hygiene_if_needed`.
+/// Conditional hygiene and dead-node repair.
 /// Returns `repaired: false` immediately when the tree split is already legal & hygiene-clean
 /// and no strippable dead nodes remain.
 pub fn repair_tree_hygiene_if_needed(

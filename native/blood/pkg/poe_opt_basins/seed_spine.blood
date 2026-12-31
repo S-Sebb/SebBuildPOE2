@@ -1,7 +1,5 @@
 // Stage selection parsing, initial legal seed state creation, and Act 6 + Early
 // campaign target spine lookahead weights.
-// Pure Blood port of `_make_seed_state`, `_resolve_stage_selection`, and
-// `_compute_campaign_target_spine` from `src/sebbuild_poe2/unified/optimizer.py`.
 namespace sebbuild.poe_opt_basins
 
 // ---------------------------------------------------------------------------
@@ -780,7 +778,7 @@ pub fn compute_campaign_target_spine(
     }
 }
 
-/// Callback-driven variant matching `optimizer.py`'s Act 6 + optional Early reference solves.
+/// Callback-driven variant for Act 6 + optional Early reference solves.
 pub fn compute_campaign_target_spine_with_solver(
     root_node: i32,
     act6_stage: sebbuild.poe_types.StageSpec,

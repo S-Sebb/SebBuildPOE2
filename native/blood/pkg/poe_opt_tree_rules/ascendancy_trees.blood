@@ -1,8 +1,6 @@
 // Ascendancy subtree enumeration (with precomputed parent -> MC-option adjacency),
 // variant-effect selection enumeration, granted skill extraction, stage respec counting,
 // remaining travel flips, and effective passive budget.
-// Mirrors `src/sebbuild_poe2/unified/optimizer.py` (_ascendancy_subtrees, _asc_variant_states,
-// _total_stage_respec, _remaining_travel_flips, _eff_passive_budget, _asc_node_granted_skills).
 // Zero `std.Unsafe`, zero globals, pure Blood.
 namespace sebbuild.poe_opt_tree_rules
 
@@ -593,7 +591,6 @@ pub fn build_asc_variant_choice_map(
 }
 
 /// Enumerate variant-effect selections for selected ascendancy nodes (capped deterministically).
-/// Mirrors `optimizer.py:_asc_variant_states`.
 pub fn asc_variant_states(
     raw: sebbuild.poe_tree_data.RawTreeData,
     meta: AscTreeMeta,
@@ -769,7 +766,7 @@ priv fn count_non_mco(meta: AscTreeMeta, nodes: [i32]) -> i32 {
     c
 }
 
-/// Rank-sort key matching `optimizer.py:_ascendancy_subtrees` output ordering.
+/// Rank-sort key for `ascendancy_subtrees` output ordering.
 priv fn subtree_out_before(
     raw: sebbuild.poe_tree_data.RawTreeData,
     meta: AscTreeMeta,
@@ -915,7 +912,6 @@ priv fn asc_dfs_expand(
 
 /// Enumerate distinct high-value connected ascendancy subtrees of `<= max_pts` paid points.
 /// Uses precomputed `meta.mc_parent_to_options` adjacency to emit strictly one MC sibling per variant.
-/// Mirrors `optimizer.py:_ascendancy_subtrees`.
 pub fn ascendancy_subtrees(
     raw: sebbuild.poe_tree_data.RawTreeData,
     meta: AscTreeMeta,
@@ -1153,7 +1149,6 @@ pub fn ascendancy_subtrees(
 
 /// Total stage respec points between two tree splits (wrapping `poe_validators.measure_stage_respec`
 /// plus retained `ws3`/`disconnected` transfers).
-/// Mirrors `optimizer.py:_total_stage_respec`.
 pub fn total_stage_respec(
     prev_shared: sebbuild.poe_types.BitSet88,
     prev_ws1: sebbuild.poe_types.BitSet88,
@@ -1224,7 +1219,7 @@ pub fn total_stage_respec(
 }
 
 /// Remaining travel-attribute flips available under `max_respec_from_prev` after accounting for
-/// structural tree/WS/ascendancy changes. Mirrors `optimizer.py:_remaining_travel_flips`.
+/// structural tree/WS/ascendancy changes.
 pub fn remaining_travel_flips(
     max_respec_from_prev: Option<i32>,
     prev_shared: sebbuild.poe_types.BitSet88,

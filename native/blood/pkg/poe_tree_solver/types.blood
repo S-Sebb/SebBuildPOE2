@@ -6,7 +6,7 @@ namespace sebbuild.poe_tree_solver
 pub const SOLVER_NEG_INF: f64 = -1e300
 pub const SOLVER_POS_INF: f64 = 1e300
 
-// Unified PoE2 1.0+ objective weights matching `core/exact_tree_solver.py`.
+// Unified PoE2 1.0+ objective weights.
 pub const UNIFIED_BOSS_WEIGHT: f64 = 0.50
 pub const UNIFIED_CLEAR_WEIGHT: f64 = 0.30
 pub const UNIFIED_EXPEDITION_CLEAR_WEIGHT: f64 = 0.20

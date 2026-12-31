@@ -1,5 +1,4 @@
 // Declarative build and stage specifications for the unified PoE2 1.0+ engine.
-// Pure Blood port of `src/sebbuild_poe2/unified/specs.py`.
 namespace sebbuild.poe_specs
 
 pub const EARLY_EHP_FLOOR: f64 = 6000.0

@@ -1,7 +1,6 @@
 // Support ranking, bitset-aware shortlisting, primary support fill, Lineage Limit-1
 // rebalancing, unified Spirit & persistent-support optimization (with FIX W21), and
 // secondary skill support optimization (with FIX W21 #12).
-// Ported from `src/sebbuild_poe2/unified/optimizer.py`.
 // Zero `std.Unsafe`, zero globals, pure Blood.
 namespace sebbuild.poe_opt_skills_spirit
 

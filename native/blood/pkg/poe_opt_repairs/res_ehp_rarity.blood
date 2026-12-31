@@ -1,6 +1,5 @@
 // Resistance, EHP floor, Item Rarity, empty socket fill, Mageblood legacy sweep,
-// and campaign choice optimization passes.
-// Pure Blood port of `src/sebbuild_poe2/unified/optimizer.py` with fixes:
+// and campaign choice optimization passes, with fixes:
 //   - W20: `repair_item_rarity` Phase 3 refreshes `has_andv` on EVERY accepted replacement.
 //   - W22 §4.6: `fill_empty_item_sockets` includes existing `prefix` socketable cost in `spent`.
 //   - W22 §4.2: `optimize_campaign_choices` keys cache by `(state_fp, cc_key, replan_tm)`

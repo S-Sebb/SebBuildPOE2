@@ -1,6 +1,5 @@
 // Ascendancy, active skill, dead-skill pruning, utility seeding, and Wave 22l
 // post-Spirit utility slot-competition optimization phases.
-// Ported from `src/sebbuild_poe2/unified/optimizer.py`.
 // Zero `std.Unsafe`, zero globals, pure Blood taking evaluator `(BuildState) -> SimResult`.
 namespace sebbuild.poe_opt_skills_spirit
 

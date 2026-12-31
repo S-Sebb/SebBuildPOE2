@@ -1,8 +1,6 @@
 // Priority-1 weapon-set caps, CI-incompatible passives, precomputed per-node keyword bitmasks
 // for dead archetype pruning, dead ascendancy notable detection, locked-passive diff caching,
 // and exact minimum-respec lower bound.
-// Mirrors `src/sebbuild_poe2/unified/optimizer.py` (ws_point_cap_for_stage, _CI_INCOMPATIBLE_NODES,
-// dead_archetype_node_ids, _new_dead_locked_passives, _min_respec_to_clear_dead, dead_ascendancy_node_ids).
 // Zero `std.Unsafe`, zero globals, pure Blood.
 namespace sebbuild.poe_opt_tree_rules
 
@@ -23,7 +21,7 @@ pub const CAMPAIGN_WS_BOOK_CAPS: [i32; 6] = [4i32, 8i32, 12i32, 16i32, 20i32, 24
 pub const ENDGAME_WS_BOOK_CAP: i32 = 24i32
 pub const MANIFOLD_MASTER_WS_BONUS: i32 = 6i32
 
-// Exact 23 Chaos Inoculation incompatible passive node IDs from `optimizer.py:_CI_INCOMPATIBLE_NODES`.
+// Exact 23 Chaos Inoculation incompatible passive node IDs.
 pub const CI_INCOMPATIBLE_NODES: [i32; 23] = [
     // ES bypass / 0 ES / Blood Magic
     27491i32, // Heavy Buffer (5% bypasses ES)
@@ -368,7 +366,7 @@ pub const KW_SPELL_DAMAGE: u32 = 1u32 << 25u32
 pub const KW_SHAPESHIFT: u32 = 1u32 << 26u32
 pub const KW_CAST_SPEED_ONLY: u32 = 1u32 << 27u32
 
-/// Precompute the exact 28-bit keyword mask for one stat line (matches `_dead_line` in `optimizer.py`).
+/// Precompute the exact 28-bit keyword mask for one stat line.
 pub fn compute_stat_line_keyword_mask(line: str) -> u32 {
     let low = normalize_stat_line_for_keywords(line)
     let m = 0u32
@@ -864,7 +862,6 @@ pub fn new_dead_locked_passives(
 // ---------------------------------------------------------------------------
 
 /// Lower bound on respec points required to drop `new_dead` (plus disconnected shared dependents).
-/// Mirrors `optimizer.py:_min_respec_to_clear_dead`.
 pub fn min_respec_to_clear_dead(
     prev_shared: sebbuild.poe_types.BitSet88,
     prev_ws_union: sebbuild.poe_types.BitSet88,
@@ -950,7 +947,6 @@ pub fn AscDeadContext.empty() -> AscDeadContext {
 }
 
 /// Return allocated ascendancy notables whose prerequisite mechanic is absent.
-/// Mirrors `optimizer.py:dead_ascendancy_node_ids`.
 /// `only_unmodeled_skill_ids` lists raw node IDs whose granted skills are all unmodeled.
 pub fn dead_ascendancy_node_ids(
     raw: sebbuild.poe_tree_data.RawTreeData,

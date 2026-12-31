@@ -1,7 +1,6 @@
 // Carry-forward stage transition builder (fixing W20 bug: trigger travel-map replan
 // when a slot upgrade reduces attribute grants!), plus scoring/comparison helpers
 // `is_strictly_better`, `free_search_score`, and `soft_target_ehp_bonus`.
-// Ports src/sebbuild_poe2/unified/optimizer.py (lines 4754-4787, 6423-6938, 7766-7787).
 namespace sebbuild.poe_opt_gear_assembly
 
 // ---------------------------------------------------------------------------

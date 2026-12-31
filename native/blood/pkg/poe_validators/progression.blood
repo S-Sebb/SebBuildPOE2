@@ -1,7 +1,5 @@
 // Passive stage progression validator, respec policy enforcement, weapon-set split validator,
 // and travel-attribute planner (fixing W09 Bug #3 and W09 Bug #4).
-// Mirrors `src/sebbuild_poe2/core/validators.py:validate_stage_progression` and
-// `src/sebbuild_poe2/core/progression.py`.
 // Zero `std.Unsafe`, zero globals, pure Blood.
 namespace sebbuild.poe_validators
 

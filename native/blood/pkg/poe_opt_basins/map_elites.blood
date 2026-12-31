@@ -1,7 +1,5 @@
 // MAP-Elites structural NicheKey archive & FI-2Pop infeasible bridge tracking.
-// Pure Blood port of `NicheKey`, `_classify_gear_niche`, `_repairable_bridge_deficit`,
-// `niche_archive`, and `infeasible_bridge` from `src/sebbuild_poe2/unified/optimizer.py`.
-// Uses structural `poe_opt_io.state_fingerprint` instead of Python `id()`.
+// Uses structural `poe_opt_io.state_fingerprint` for deduplication.
 namespace sebbuild.poe_opt_basins
 
 // ---------------------------------------------------------------------------
@@ -387,7 +385,7 @@ priv fn elite_beats(
 
 // ---------------------------------------------------------------------------
 // NicheArchive: MAP-Elites diversity-retaining elite map
-// Deduped structurally via `poe_opt_io.state_fingerprint` (zero Python id()).
+// Deduped structurally via `poe_opt_io.state_fingerprint`.
 // ---------------------------------------------------------------------------
 pub struct EliteEntry {
     pub niche: NicheKey,
@@ -829,7 +827,7 @@ pub fn InfeasibleBridge.ranked_candidates(b: InfeasibleBridge, cap: u64) -> Vec<
 
 /// Run coupled repair callbacks on top FI-2Pop bridge elites and admit legal survivors
 /// into `archive`. Prunes candidates whose `relaxed_obj < incumbent_obj - 0.15` when
-/// the current incumbent is already legal (matching `optimizer.py:14972`).
+/// the current incumbent is already legal.
 pub fn rescue_bridges_into_archive(
     b: InfeasibleBridge,
     mut archive: NicheArchive,

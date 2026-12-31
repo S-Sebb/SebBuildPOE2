@@ -1,7 +1,6 @@
 // Pure-Blood Sequential Exact Global Passive Tree Solver, LNS Ruin-and-Recreate,
 // Weapon-Set Dual-DP / Peel Split Solver, and Nested Campaign Progression DP.
-// Calls `sebbuild.tree_engine` directly with ZERO C-ABI crossings!
-// Ported from `src/sebbuild_poe2/core/exact_tree_solver.py`.
+// Calls `sebbuild.tree_engine` directly.
 namespace sebbuild.poe_tree_solver
 
 @derive(Copy, Eq, Show)
@@ -748,7 +747,7 @@ pub fn solve_global_passive_tree(
         let union_mask = Vec.filled<u8>(n, 0u8)
         let any_union = false
 
-        // 1. Pareto spanning-tree sweep via `solve_tree_knapsack_batch` (ZERO C-ABI crossings!)
+        // 1. Pareto spanning-tree sweep via `solve_tree_knapsack_batch`.
         for sm in span_modes.view_of() {
             let (full_ord, full_par, r_cnt) = build_spanning_tree_with_mode(
                 csr, masks.nid_key.view_of(), forb_mask.view_of(), base_w.view_of(), sm, mut rng,

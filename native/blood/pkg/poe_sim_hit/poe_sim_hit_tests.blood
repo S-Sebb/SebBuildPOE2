@@ -522,7 +522,7 @@ test "conversion matrix two-pass composition and 100pct rounding cap" {
     assert approx_eq(rows[DT_PHYS * 5u64 + DT_COLD], 0.30, 1e-9)
     assert approx_eq(rows[DT_PHYS * 5u64 + DT_FIRE], 0.30, 1e-9)
 
-    // >100% outgoing conversion normalizes, rounds to whole percent, and matches PoB2/mechanics.py.
+    // >100% outgoing conversion normalizes, rounds to whole percent, and matches PoB2.
     let sc2: [f64; 25] = [0.0; 25]
     let gc2: [f64; 25] = [0.0; 25]
     gc2[DT_PHYS * 5u64 + DT_FIRE] = 0.60
