@@ -1456,3 +1456,57 @@ test "W21A-01 physical attack leech is separated from unrestricted physical leec
     let u_mana2 = parse_mod_line("Leech 5% of Physical Damage as Mana", false, false)
     assert u_mana2.len() == 1u64 && u_mana2[0].stat_id == sebbuild.poe_types.STAT_PHYS_MANA_LEECH && std.f64.abs(u_mana2[0].val - 5.0) < 1e-6
 }
+
+test "W24A-03 canonical_base_req_lv corrects stale bases_1.0.json req_lv and propagates via finalize_item" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    let checks: Vec<(str, sebbuild.poe_types.ItemSlot, i32)> = [
+        ("Stellar Amulet", .Amulet, 25i32),
+        ("Pearlescent Amulet", .Amulet, 8i32),
+        ("Veridical Chain", .Amulet, 52i32),
+        ("Runemastered Veridical Chain", .Amulet, 65i32),
+        ("Plate Belt", .Belt, 25i32),
+        ("Runemastered Heavy Belt", .Belt, 65i32),
+        ("Utility Belt", .Belt, 54i32),
+        ("Fine Belt", .Belt, 61i32),
+        ("Loaded Belt", .Belt, 60i32),
+        ("Stalking Belt", .Belt, 50i32),
+        ("Abyssal Signet", .Ring1, 40i32),
+        ("Two-Stone Ring", .Ring1, 35i32),
+        ("Fur Plate", .Body, 4i32),
+        ("Quilted Vest", .Body, 4i32),
+        ("Runeforged Quilted Vest", .Body, 4i32),
+        ("Golden Visage", .Helmet, 12i32),
+        ("Golden Bracers", .Gloves, 12i32),
+        ("Gauze Wraps", .Gloves, 4i32),
+        ("Runeforged Gauze Wraps", .Gloves, 4i32),
+    ]
+
+    for entry in checks {
+        let (base_name, slot, exp_lv) = entry
+        let bid = db.find_base(base_name) ?? 65535u16
+        assert bid != 65535u16
+        assert db.bases[bid.to_u64()].req_lv == exp_lv
+
+        let raw = sebbuild.poe_types.LiteralItem {
+            slot: slot,
+            rarity: .Rare,
+            name: "ReqLv Test",
+            base_name: base_name.clone(),
+            ilvl: 82i32,
+            quality: 0i32,
+        }
+        let fin = finalize_item(db, mut raw, 0i32, false)?
+        assert fin.req_lv == exp_lv
+    }
+
+    // Confirm duplicate-name tier bases retain their defence-matched tier req_lv.
+    let rfp_id = db.find_base("Runeforged Fur Plate") ?? 65535u16
+    assert rfp_id != 65535u16 && db.bases[rfp_id.to_u64()].req_lv == 38i32
+    let rgh_id = db.find_base("Runeforged Gladiatorial Helm") ?? 65535u16
+    assert rgh_id != 65535u16 && db.bases[rgh_id.to_u64()].req_lv == 80i32
+    let ag_id = db.find_base("Ascetic Garb") ?? 65535u16
+    assert ag_id != 65535u16 && db.bases[ag_id.to_u64()].req_lv == 51i32
+    let sb_id = db.find_base("Studded Boots") ?? 65535u16
+    assert sb_id != 65535u16 && db.bases[sb_id.to_u64()].req_lv == 28i32
+}

@@ -106,6 +106,38 @@ pub fn resolve_implicit_midpoint_lines(lines: [str]) -> Vec<str> {
     out
 }
 
+// Override stale req_lv values from data/poe2db_1.0/bases_1.0.json using Priority-1 PoE2 1.0+ datamines.
+pub fn canonical_base_req_lv(base_name: str, parsed_req_lv: i32) -> i32 {
+    match base_name {
+        // Amulets (live poe2db.tw/us/Amulets, Priority 1; local Amulets.txt absent)
+        "Stellar Amulet" => 25i32,               // bases_1.0.json: 24; poe2db.tw/us/Stellar_Amulet (Requires: Level 25)
+        "Pearlescent Amulet" => 8i32,            // bases_1.0.json: 30; poe2db.tw/us/Pearlescent_Amulet (Requires: Level 8)
+        "Veridical Chain" => 52i32,              // bases_1.0.json: 18; poe2db.tw/us/Veridical_Chain (Requires: Level 52)
+        "Runemastered Veridical Chain" => 65i32, // bases_1.0.json: 18; poe2db.tw/us/Runemastered_Veridical_Chain (Requires: Level 65)
+        // Belts (data/poe2db_1.0/Belts.txt base section L927+, verified vs live poe2db.tw/us/Belts)
+        "Plate Belt" => 25i32,                   // bases_1.0.json: 24; data/poe2db_1.0/Belts.txt:997-999
+        "Runemastered Heavy Belt" => 65i32,      // bases_1.0.json: 50; data/poe2db_1.0/Belts.txt:1070-1072
+        "Utility Belt" => 54i32,                 // bases_1.0.json: 55; data/poe2db_1.0/Belts.txt:1150-1152
+        "Fine Belt" => 61i32,                    // bases_1.0.json: 62; data/poe2db_1.0/Belts.txt:1163-1165
+        "Loaded Belt" => 60i32,                  // bases_1.0.json: 65; data/poe2db_1.0/Belts.txt:1178-1180
+        "Stalking Belt" => 50i32,                // bases_1.0.json: 40; data/poe2db_1.0/Belts.txt:1197-1199
+        // Rings (data/poe2db_1.0/Rings.txt base section L1469+, verified vs live poe2db.tw/us/Rings)
+        "Abyssal Signet" => 40i32,               // bases_1.0.json: 0; data/poe2db_1.0/Rings.txt:1563-1565
+        "Two-Stone Ring" => 35i32,               // bases_1.0.json: 0; data/poe2db_1.0/Rings.txt:1570-1572
+        // Body Armours (data/poe2db_1.0/Body_Armours.txt base section L2432+, verified vs live poe2db.tw)
+        "Fur Plate" => 4i32,                     // bases_1.0.json: 0; data/poe2db_1.0/Body_Armours.txt:2463-2470
+        "Quilted Vest" => 4i32,                  // bases_1.0.json: 0; data/poe2db_1.0/Body_Armours.txt:2632-2639
+        "Runeforged Quilted Vest" => 4i32,       // bases_1.0.json: 0; data/poe2db_1.0/Body_Armours.txt:5016-5026
+        // Helmets (data/poe2db_1.0/Helmets.txt base section L1746+, verified vs live poe2db.tw)
+        "Golden Visage" => 12i32,                // bases_1.0.json: 0; data/poe2db_1.0/Helmets.txt:1755-1757
+        // Gloves (data/poe2db_1.0/Gloves.txt base section L1453+, verified vs live poe2db.tw)
+        "Golden Bracers" => 12i32,               // bases_1.0.json: 0; data/poe2db_1.0/Gloves.txt:1454-1456
+        "Gauze Wraps" => 4i32,                   // bases_1.0.json: 0; data/poe2db_1.0/Gloves.txt:1810-1818
+        "Runeforged Gauze Wraps" => 4i32,        // bases_1.0.json: 0; data/poe2db_1.0/Gloves.txt:2858-2869
+        _ => parsed_req_lv,
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 1. bases_1.0.json (1,823 bases + Golden Hoop fallback when absent)
 // ---------------------------------------------------------------------------
@@ -127,7 +159,7 @@ pub fn load_bases_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fai
                         name = f.key_str()?
                     }
                     let item_class = obj.str_or("item_class", "")?
-                    let req_lv = obj.i64_or("req_lv", 0i64)?.to_i32()
+                    let req_lv = canonical_base_req_lv(name, obj.i64_or("req_lv", 0i64)?.to_i32())
                     let req_str = obj.i64_or("req_str", 0i64)?.to_i32()
                     let req_dex = obj.i64_or("req_dex", 0i64)?.to_i32()
                     let req_int = obj.i64_or("req_int", 0i64)?.to_i32()
