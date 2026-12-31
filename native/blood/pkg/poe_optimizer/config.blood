@@ -1600,12 +1600,75 @@ pub fn revalidate_skills_for_equipped_weapons(
     (out, true)
 }
 
+priv fn is_blind_self_protection_line(low: str) -> bool {
+    sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be blinded")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be inflicted on you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain immunity to")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "unaffected by")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "on you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "against you")
+}
+
+priv fn line_inflicts_blind(low: str) -> bool {
+    if is_blind_self_protection_line(low) {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "blind enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blinds enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blinds targets")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blind targets")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blind chilled enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blind nearby")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blinds nearby")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to blind")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blind on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blinds on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "hits blind")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflict blind")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflicts blind")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blinds unique")
+}
+
+priv fn line_grants_stealth_or_ambush(low: str) -> bool {
+    sebbuild.poe_opt_tree_rules.str_contains(low, "enter stealth")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "enters stealth")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "put you into stealth")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "puts you into stealth")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain stealth")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "grants stealth")
+}
+
+priv fn line_inflicts_impale(low: str) -> bool {
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be impaled")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to impale")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "chance to impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "impale on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "impales on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "hits impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "attacks impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "impales enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "impale enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflict impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflicts impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "empowered attacks] [impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "empowered attacks impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "impale] on")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "buried blade")
+}
+
 pub fn build_dead_arch_flags_for_state(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     state: sebbuild.poe_types.BuildState,
 ) -> sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags {
     let flags = sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags.empty()
+    flags.has_blind = false
+    flags.has_ambush = false
+    flags.has_impale = false
     let (ws1_cls, ws1_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
         world.catalog, state.items.view_of(), 1u8,
     )
@@ -1648,9 +1711,53 @@ pub fn build_dead_arch_flags_for_state(
             mut flags, classes.view_of(), spec.dual_wield_allowed, false, false,
         )
     }
-    // Derive skill-type flags from actually enabled skills in `state`.
+    // Derive skill-type & Blind/Ambush/Impale source flags from enabled skills and supports.
     for eq in state.skills.view_of() {
         if !eq.enabled { continue }
+        let eq_k = sebbuild.poe_types.norm_key(eq.name)
+        if eq_k == "shroud" {
+            flags.has_blind = true
+            flags.has_ambush = true
+        } else if eq_k == "sand scour" {
+            flags.has_blind = true
+        } else if eq_k == "duplicity" {
+            flags.has_ambush = true
+        }
+        if eq_k == "blade plunge" || eq_k == "earthrend" || eq_k == "rain of steel" || eq_k == "buried blade"
+            || eq_k == "ethereal knives" || eq_k == "whirling blades" || eq_k == "blade vortex"
+            || eq_k == "maligaro's extraction" || eq_k == "cluster trap" || eq_k == "freezing trap"
+            || eq_k == "electrocution trap" || eq_k == "batwing brume"
+        {
+            flags.has_impale = true
+        }
+        for sup_name in eq.supports.view_of() {
+            let supk = sebbuild.poe_types.norm_key(sup_name)
+            if supk == "blade eruption" || supk == "impale"
+                || supk == "impaling blade i" || supk == "impaling blade ii" || supk == "impaling blade iii"
+                || supk == "excision"
+            {
+                flags.has_impale = true
+            }
+            if supk == "blind" || supk == "blind i" || supk == "blind ii" {
+                flags.has_blind = true
+            }
+            match sebbuild.poe_gems.get_support_by_name(world.gems, sup_name) {
+                .Some(sup_id) => {
+                    if sup_id.to_u64() < world.gems.supports.len() {
+                        let se = world.gems.supports[sup_id.to_u64()]
+                        for sd in se.stat_deltas.view_of() {
+                            if sd.id == sebbuild.poe_types.STAT_BLIND_CHANCE_ON_HIT && sd.val > 0.0 {
+                                flags.has_blind = true
+                            }
+                            if sd.id == sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES && sd.val > 0.0 {
+                                flags.has_impale = true
+                            }
+                        }
+                    }
+                },
+                .None => (),
+            }
+        }
         match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
             .Some(sid) => {
                 if sid.to_u64() < world.gems.skills.len() {
@@ -1664,6 +1771,38 @@ pub fn build_dead_arch_flags_for_state(
                 }
             },
             .None => (),
+        }
+    }
+    // Derive Blind/Ambush/Impale sources from equipped items (global_stats + unique_lines).
+    // Self-protection like Hinekora's Sight ("Cannot be Blinded") does NOT set has_blind.
+    for it in state.items.view_of() {
+        for gd in it.global_stats.view_of() {
+            if gd.id == sebbuild.poe_types.STAT_BLIND_CHANCE_ON_HIT && gd.val > 0.0 {
+                flags.has_blind = true
+            }
+            if gd.id == sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES && gd.val > 0.0 {
+                flags.has_impale = true
+            }
+        }
+        for ul in it.unique_lines.view_of() {
+            let ulow = sebbuild.poe_opt_tree_rules.to_ascii_lower(ul)
+            if line_inflicts_blind(ulow) { flags.has_blind = true }
+            if line_grants_stealth_or_ambush(ulow) { flags.has_ambush = true }
+            if line_inflicts_impale(ulow) { flags.has_impale = true }
+        }
+    }
+    // Derive Blind/Ambush/Impale sources from allocated ascendancy nodes.
+    for nid in state.asc_nodes.view_of() {
+        if world.raw_tree.id_to_raw_idx.lookup(nid) is .Some(ridx) {
+            if ridx >= 0i32 && ridx.to_u64() < world.raw_tree.nodes.len() {
+                let rn = world.raw_tree.nodes[ridx.to_u64()]
+                for sline in rn.stats.view_of() {
+                    let slow = sebbuild.poe_opt_tree_rules.to_ascii_lower(sline)
+                    if line_inflicts_blind(slow) { flags.has_blind = true }
+                    if line_grants_stealth_or_ambush(slow) { flags.has_ambush = true }
+                    if line_inflicts_impale(slow) { flags.has_impale = true }
+                }
+            }
         }
     }
     flags

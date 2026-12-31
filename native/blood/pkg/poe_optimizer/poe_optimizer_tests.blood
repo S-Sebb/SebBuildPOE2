@@ -2323,3 +2323,326 @@ test "W20B-04: run_tree_phase_with_deadline_and_req clears stale ws3_nodes and p
         assert !is_node_in_slice(out_st.ws3_nodes.view_of(), 99999i32)
     }
 }
+
+test "W21B-04: select_manifold_master_weapon_masteries keeps multi-WS Consideration legal and fills empty slots" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let asc_meta = sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let late = match sebbuild.poe_specs.find_stage_by_num(spec, 9i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        // Build a state where BOTH WS1 & WS2 have Consideration (18262, +10% Spirit) allocated
+        // alongside Manifold Master (50042) and a Spirit-reserving skill that relies on that +10% Spirit.
+        let hoa_id = match sebbuild.poe_gems.get_skill_by_name(world.gems, "Herald of Ash") {
+            .Some(id) => id,
+            .None => 0u16,
+        }
+        let st_cons = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: late.char_lv, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [32349i32],
+            ws1_nodes: [18262i32],
+            ws2_nodes: [18262i32],
+            ws3_nodes: [],
+            asc_nodes: [sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER],
+            disconnected_nodes: [], travel_attrs: [],
+            items: [],
+            skills: [sebbuild.poe_types.EquippedSkill {
+                name: "Herald of Ash", skill_id: hoa_id, role: "herald",
+                gem_lv: 14i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+                supports: [], support_ids: [],
+            }],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let r_in = eval_state(world, spec, late, st_cons)
+        let (out_st, out_res, _chg, evs) = select_manifold_master_weapon_masteries(
+            world, asc_meta, spec, late, st_cons, r_in,
+        )
+        assert evs > 0u64
+        if r_in.legal {
+            assert out_res.legal
+        }
+        let direct = eval_state(world, spec, late, out_st)
+        assert out_res.legal == direct.legal
+        assert std.f64.abs(out_res.objective - direct.objective) < 1e-9
+
+        // Empty mastery slots with Manifold Master allocated must get filled on every active WS.
+        let st_empty = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: late.char_lv, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [32349i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER],
+            disconnected_nodes: [], travel_attrs: [],
+            items: [], skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let r_empty = eval_state(world, spec, late, st_empty)
+        let (out_e, res_e, chg_e, _ev_e) = select_manifold_master_weapon_masteries(
+            world, asc_meta, spec, late, st_empty, r_empty,
+        )
+        let (_lim, free_wm_ids) = sebbuild.poe_opt_tree_rules.manifold_master_free_mastery_allowance(
+            world.raw_tree, asc_meta, out_e.asc_nodes.view_of(),
+        )
+        if !free_wm_ids.is_empty() {
+            assert chg_e
+            assert res_e.legality_errors.len() <= r_empty.legality_errors.len()
+            let (w1, w2, _w3) = extract_active_wm_ids(out_e, free_wm_ids.view_of(), false)
+            assert w1 >= 0i32 && w2 >= 0i32
+        }
+        // Protect legal incumbent when it is already legal with Consideration (18262).
+        let st_cons_joint = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: late.char_lv, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [32349i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER, 18262i32],
+            disconnected_nodes: [], travel_attrs: [],
+            items: [], skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let r_cj = eval_state(world, spec, late, st_cons_joint)
+        let (out_cj, res_cj, _chg_cj, _ev_cj) = select_manifold_master_weapon_masteries(
+            world, asc_meta, spec, late, st_cons_joint, r_cj,
+        )
+        assert res_cj.legal == r_cj.legal || res_cj.legal
+        assert res_cj.legality_errors.len() <= r_cj.legality_errors.len()
+        if !free_wm_ids.is_empty() {
+            let (jw1, jw2, _jw3) = extract_active_wm_ids(out_cj, free_wm_ids.view_of(), false)
+            assert jw1 >= 0i32 && jw2 >= 0i32
+        }
+        // Verify returned SimResult matches direct evaluation of out_cj.
+        let direct_cj = eval_state(world, spec, late, out_cj)
+        assert res_cj.legal == direct_cj.legal
+        assert std.f64.abs(res_cj.objective - direct_cj.objective) < 1e-9
+    }
+}
+
+test "W21B-04: build_dead_arch_flags_for_state computes dynamic Blind/Ambush/Impale flags" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        // Hinekora's Sight grants "Cannot be Blinded" — NOT an offensive Blind source.
+        let hinekora = sebbuild.poe_types.LiteralItem {
+            slot: .Amulet,
+            rarity: .Unique,
+            name: "Hinekora's Sight",
+            base_name: "Stellar Amulet",
+            unique_lines: ["Cannot be Blinded"],
+        }
+        let st_hinekora = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: 92i32, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [hinekora], skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let flags_h = build_dead_arch_flags_for_state(world, spec, st_hinekora)
+        assert !flags_h.has_blind
+        assert !flags_h.has_ambush
+        assert !flags_h.has_impale
+
+        // Shroud provides both Blind and Stealth/Ambush; Impale support provides Impale.
+        let shroud_id = match sebbuild.poe_gems.get_skill_by_name(world.gems, "Shroud") {
+            .Some(id) => id,
+            .None => 0u16,
+        }
+        let st_sources = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: 92i32, class_name: "Monk", ascendancy: "Acolyte of Chayula",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [],
+            skills: [sebbuild.poe_types.EquippedSkill {
+                name: "Shroud", skill_id: shroud_id, role: "utility",
+                gem_lv: 18i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+                supports: ["Impale"], support_ids: [],
+            }],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let flags_s = build_dead_arch_flags_for_state(world, spec, st_sources)
+        assert flags_s.has_blind
+        assert flags_s.has_ambush
+        assert flags_s.has_impale
+    }
+}
+
+test "W21B-04: is_support_allowed_for_skill_in_state rejects detrimental War Banner supports" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let wb_id = match sebbuild.poe_gems.get_skill_by_name(world.gems, "War Banner") {
+            .Some(id) => id,
+            .None => 0u16,
+        }
+        let eq_wb = sebbuild.poe_types.EquippedSkill {
+            name: "War Banner", skill_id: wb_id, role: "banner",
+            gem_lv: 18i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+            supports: [], support_ids: [],
+        }
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: 92i32, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [], skills: [eq_wb.clone()], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let bad_sups: [str; 4] = [
+            "Concentrated Area",
+            "Compressed Duration",
+            "Deliberation",
+            "Uruk's Smelting",
+        ]
+        for bs in bad_sups {
+            let sid = match sebbuild.poe_gems.get_support_by_name(world.gems, bs) {
+                .Some(id) => id,
+                .None => 0u16,
+            }
+            assert !is_support_allowed_for_skill_in_state(world.gems, st, eq_wb, sid, bs)
+        }
+    }
+}
+
+test "W21B-04: count_empty_rare_rune_sockets counts socketable Unique Cloak of Flame even at socket_count 0" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let early = match sebbuild.poe_specs.find_stage_by_num(spec, 7i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let cof_empty = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Cloak of Flame", base_name: "Silk Robe",
+            socket_count: 0i32, augments: [],
+        }
+        assert count_empty_rare_rune_sockets(world.items, [cof_empty], early) == 2i32
+        let cof_full = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Cloak of Flame", base_name: "Silk Robe",
+            socket_count: 2i32, augments: ["Desert Rune", "Desert Rune"],
+        }
+        assert count_empty_rare_rune_sockets(world.items, [cof_full], early) == 0i32
+        let hinekora = sebbuild.poe_types.LiteralItem {
+            slot: .Amulet, rarity: .Unique, name: "Hinekora's Sight", base_name: "Stellar Amulet",
+            socket_count: 0i32, augments: [],
+        }
+        assert count_empty_rare_rune_sockets(world.items, [hinekora], early) == 0i32
+    }
+}
+
+test "W21B-04: Phase 7 certifies passives, supports, and discrete sweeps cleanly and preserves positive attr margin" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let asc_meta = sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let late = match sebbuild.poe_specs.find_stage_by_num(spec, 9i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let bundle = world.tree_bundle_for_class("Duelist")
+        let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, "Duelist")
+        let ci_incompat = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx)
+        let ci_idx = match bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+            .Some(i) => i,
+            .None => -1i32,
+        }
+        let wb_id = match sebbuild.poe_gems.get_skill_by_name(world.gems, "War Banner") {
+            .Some(id) => id,
+            .None => 0u16,
+        }
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: late.char_lv, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [50986i32, 59779i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [],
+            skills: [sebbuild.poe_types.EquippedSkill {
+                name: "War Banner", skill_id: wb_id, role: "banner",
+                gem_lv: 18i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+                supports: [], support_ids: [],
+            }],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let dead_arch = sebbuild.poe_types.BitSet88.or_with(
+            sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, build_dead_arch_flags_for_state(world, spec, st)),
+            sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
+        )
+        let r0 = eval_state(world, spec, late, st)
+        let t0 = std.time.Timer.start()
+        // Tier 1 fast passive descent + Tier 2.1 passive cert + Tier 2.2 support cert + Tier 2.3 discrete cert.
+        let (fp_st, fp_res, _fp_chg, _fp_ev, _fp_chk) = run_fast_passive_coordinate_descent(
+            world, bundle, dead_arch, spec, late, .None, t0, 15000u64, 1e-6, st, r0,
+        )
+        let (pw_st, pw_res, pw_done, _pw_ev, _pw_chk) = run_full_passive_swap_sweep_ex(
+            world, bundle, dead_arch, spec, late, .None, t0, 30000u64, 1i32, 1e-6, true, fp_st, fp_res,
+        )
+        assert pw_done
+        let (sw_st, sw_res, sw_done, _sw_ev, _sw_chk) = run_full_support_swap_sweep(
+            world, spec, late, t0, 45000u64, 1i32, pw_st, pw_res,
+        )
+        let (sw_final_st, sw_final_res, sw_cert) = if sw_done {
+            (sw_st, sw_res, true)
+        } else {
+            let (s2_st, s2_res, s2_done, _s2_ev, _s2_chk) = run_full_support_swap_sweep(
+                world, spec, late, t0, 60000u64, 1i32, sw_st, sw_res,
+            )
+            (s2_st, s2_res, s2_done)
+        }
+        assert sw_cert
+        // War Banner must never receive excluded supports during Phase 7 support sweep.
+        for eq in sw_final_st.skills.view_of() {
+            if sebbuild.poe_types.norm_key(eq.name) == "war banner" {
+                for sn in eq.supports.view_of() {
+                    assert !sebbuild.poe_opt_skills_spirit.is_support_excluded_for_banner(eq.name, sn)
+                }
+            }
+        }
+        let (_dp_st, _dp_res, _dp_done, _dp_ev, dp_chk, _dp_imp) = run_discrete_polish_sweep(
+            world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, late, .None, t0, 75000u64, sw_final_st, sw_final_res,
+        )
+        assert dp_chk >= 0i32
+        // keeps_positive_attr_margin rejects dropping margin > 0 to 0 (test via synthetic zero-margin skill).
+        let base_st = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: late.char_lv, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, rarity: .Rare, name: "High Dex Blade", base_name: "Iron Greatsword",
+                req_dex: 500i32,
+            }],
+            skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        assert !keeps_positive_attr_margin(world, spec, late, 5i32, base_st)
+        assert keeps_positive_attr_margin(world, spec, late, 0i32, base_st)
+    }
+}

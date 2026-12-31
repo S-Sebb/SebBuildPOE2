@@ -1583,7 +1583,7 @@ pub fn run_iir_fallback_upgrade_pass(
                     if cur_res.spirit_reserved <= cur_res.spirit_total + 1e-3 && r_c.spirit_reserved > r_c.spirit_total + 1e-3 {
                         continue
                     }
-                    if stage.require_ele_res_cap || stage.stage_num == 7i32 {
+                    if stage.require_ele_res_cap || stage.stage_num == 7i32 || stage.stage_num == 8i32 {
                         let rcfg = sebbuild.poe_opt_repairs.ResRepairConfig {
                             base_target_res: 75.0,
                             extra_fire: 0.0,
@@ -1683,7 +1683,7 @@ pub fn run_iir_fallback_upgrade_pass(
                 let r_c = eval_state(world, spec, stage, trial)
                 evals = evals + 1u64
                 if r_c.item_rarity_pct <= cur_res.item_rarity_pct + 0.5 { continue }
-                if (stage.require_ele_res_cap || stage.stage_num == 7i32) && (!r_c.legal || stage.stage_num == 7i32) {
+                if (stage.require_ele_res_cap || stage.stage_num == 7i32 || stage.stage_num == 8i32) && (!r_c.legal || stage.stage_num == 7i32 || stage.stage_num == 8i32) {
                     let rcfg = sebbuild.poe_opt_repairs.ResRepairConfig {
                         base_target_res: 75.0,
                         extra_fire: 0.0,
@@ -2461,7 +2461,7 @@ pub fn run_defensive_ehp_upgrade_pass(
             // Re-cap ele res on trial BEFORE comparing EHP so life/ES/chaos upgrades aren't
             // rejected just because ele res temporarily dipped below 75%.
             // Also cap ele res in non-capped stages (e.g. Early) when still below EHP floor.
-            let need_res_fix = if stage.require_ele_res_cap || stage.stage_num == 7i32 {
+            let need_res_fix = if stage.require_ele_res_cap || stage.stage_num == 7i32 || stage.stage_num == 8i32 {
                 true
             } else {
                 let tnr = sebbuild.poe_opt_repairs.compute_uncapped_net_ele_res(trial, act_opt)
@@ -2700,7 +2700,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                 if !ok_bu { continue }
                 let r_u = eval_state(world, spec, stage, trial_u)
                 evals = evals + 1u64
-                if stage.require_ele_res_cap || stage.stage_num == 7i32 {
+                if stage.require_ele_res_cap || stage.stage_num == 7i32 || stage.stage_num == 8i32 {
                     let rcfg_u = sebbuild.poe_opt_repairs.ResRepairConfig {
                         base_target_res: 75.0,
                         extra_fire: 0.0,
@@ -2815,7 +2815,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                 if !ok_b4 { continue }
                 let r4 = eval_state(world, spec, stage, trial4)
                 evals = evals + 1u64
-                if stage.require_ele_res_cap || stage.stage_num == 7i32 {
+                if stage.require_ele_res_cap || stage.stage_num == 7i32 || stage.stage_num == 8i32 {
                     let rcfg4 = sebbuild.poe_opt_repairs.ResRepairConfig {
                         base_target_res: 75.0, extra_fire: 0.0, extra_cold: 0.0, extra_light: 0.0,
                         allow_uncapped: !stage.require_ele_res_cap, max_rounds: 6i32,
@@ -3402,6 +3402,13 @@ pub fn run_fun_criteria_upgrade_pass(
         let best_clr_res = clone_sim_result(cur_res)
         for sdef in legal_sks.view_of() {
             if !sdef.is_attack && !sdef.is_spell { continue }
+            if sdef.is_attack {
+                if !sebbuild.poe_opt_skills_spirit.is_skill_eligible_as_primary_attack_def(sdef) { continue }
+            } else if sdef.base_spirit > 0.0 || sdef.is_herald || sdef.is_banner || sdef.is_curse
+                || sdef.is_mark || sdef.is_warcry || sdef.is_meta || sdef.is_triggered
+            {
+                continue
+            }
             let sk_k = sebbuild.poe_types.norm_key(sdef.name)
             if sk_k == cur_clear_k { continue }
             let in_allowed = for an in stage.allowed_clear_skills.view_of() {
