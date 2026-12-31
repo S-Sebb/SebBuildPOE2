@@ -108,6 +108,7 @@ pub struct JsonStageSimMeta {
     pub has_cert_baseline_score: bool = false,
     pub sim_objective: f64 = 0.0,
     pub has_sim_objective: bool = false,
+    pub malformed_optimality_fields: str = "",
 }
 
 // ---------------------------------------------------------------------------
@@ -1092,6 +1093,49 @@ fn count_json_array_len(c: std.json.Cursor, key: str) -> i32 {
     }
 }
 
+fn count_json_array_len_checked(c: std.json.Cursor, key: str) -> (i32, bool) {
+    let opt_res: Result<Option<std.json.Cursor>, bool> = try {
+        Result.Ok(c.opt_field(key)?)
+    } catch {
+        std.json.Bad { .. } => Result.Err(true),
+    }
+    let opt = match opt_res {
+        .Ok(o) => o,
+        .Err(_) => return (0i32, true),
+    }
+    match opt {
+        .None => (0i32, false),
+        .Some(ac) => {
+            let kind_opt: Option<std.json.Kind> = try {
+                Option.Some(ac.kind()?)
+            } catch {
+                std.json.Bad { .. } => .None,
+            }
+            match kind_opt {
+                .Some(.Null) => (0i32, false),
+                .Some(.Array) => {
+                    let n = 0i32
+                    let iter = ac
+                    while true {
+                        let el_res: Result<Option<std.json.Cursor>, bool> = try {
+                            Result.Ok(iter.next_elem()?)
+                        } catch {
+                            std.json.Bad { .. } => Result.Err(true),
+                        }
+                        match el_res {
+                            .Ok(.Some(_)) => { n = n + 1i32 },
+                            .Ok(.None) => break,
+                            .Err(_) => return (n, true),
+                        }
+                    }
+                    (n, false)
+                },
+                _ => (0i32, true),
+            }
+        },
+    }
+}
+
 fn parse_pct_before_needle(line: str, needle_lower: str) -> f64 {
     let low = sebbuild.poe_export_core.ascii_lower_str(line)
     let pos = match find_substr_from(low, needle_lower, 0u64) {
@@ -1413,6 +1457,7 @@ fn load_json_stage_sim_metas_with_augs(
                         let imp_p = 0i32
                         let imp_s = 0i32
                         let imp_d = 0i32
+                        let malformed_opt_fields = ""
                         let cert_stage_name = ""
                         let cert_baseline_score: f64 = 0.0
                         let has_cert_baseline_score = false
@@ -1426,9 +1471,23 @@ fn load_json_stage_sim_metas_with_augs(
                                     s_done = try { oac.opt_bool("support_audit_complete")? ?? false } catch { std.json.Bad { .. } => false }
                                     d_done = try { oac.opt_bool("discrete_audit_complete")? ?? false } catch { std.json.Bad { .. } => false }
                                     s2_done = try { oac.opt_bool("support_2swap_audit_complete")? ?? false } catch { std.json.Bad { .. } => false }
-                                    imp_p = count_json_array_len(oac, "improving_passive_swaps")
-                                    imp_s = count_json_array_len(oac, "improving_support_swaps")
-                                    imp_d = count_json_array_len(oac, "improving_discrete_swaps")
+                                    let bad_opt = Vec.new<str>()
+                                    let (cnt_p, bad_p) = count_json_array_len_checked(oac, "improving_passive_swaps")
+                                    imp_p = cnt_p
+                                    if bad_p { bad_opt.push("improving_passive_swaps") }
+                                    let (cnt_s, bad_s) = count_json_array_len_checked(oac, "improving_support_swaps")
+                                    imp_s = cnt_s
+                                    if bad_s { bad_opt.push("improving_support_swaps") }
+                                    let (cnt_d, bad_d) = count_json_array_len_checked(oac, "improving_discrete_swaps")
+                                    imp_d = cnt_d
+                                    if bad_d { bad_opt.push("improving_discrete_swaps") }
+                                    let (_, bad_dc) = count_json_array_len_checked(oac, "improving_discrete_choices")
+                                    if bad_dc { bad_opt.push("improving_discrete_choices") }
+                                    let (_, bad_s2) = count_json_array_len_checked(oac, "improving_support_2swaps")
+                                    if bad_s2 { bad_opt.push("improving_support_2swaps") }
+                                    if !bad_opt.is_empty() {
+                                        malformed_opt_fields = std.text.join(bad_opt, ", ")
+                                    }
                                     cert_stage_name = (try { oac.opt_str("stage_name")? } catch { std.json.Bad { .. } => .None }) ?? ""
                                     let bs_opt = try { oac.opt_f64("baseline_score")? } catch { std.json.Bad { .. } => .None }
                                     match bs_opt {
@@ -1568,6 +1627,7 @@ fn load_json_stage_sim_metas_with_augs(
                             has_cert_baseline_score: has_cert_baseline_score,
                             sim_objective: sim_objective,
                             has_sim_objective: has_sim_objective,
+                            malformed_optimality_fields: malformed_opt_fields,
                         })
                     },
                     .None => break,
@@ -5988,6 +6048,9 @@ fn index_xml_sets_by_id(
 ) -> (Map<i32, u64>, bool) {
     let by_id = Map.new<i32, u64>()
     let has_err = false
+    let prev_id: i32 = 0i32
+    let has_prev = false
+    let is_full_pack = elems.len() == 10u64
     for k in 0u64..elems.len() {
         let raw_id = (sebbuild.poe_pob_runner.elem_get_attr(elems[k], "id") ?? "").trim()
         match parse_i32_ascii(raw_id) {
@@ -6009,6 +6072,25 @@ fn index_xml_sets_by_id(
                         )
                     }
                 } else {
+                    if has_prev && id_val <= prev_id {
+                        has_err = true
+                        if emit_errors {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, "Pack", "XML_ACTIVE_SET_MISMATCH",
+                                "PoB2 XML <$tag_name id='$id_val'> at position ${k + 1u64} is out of ascending order (follows id='$prev_id')",
+                            )
+                        }
+                    } else if is_full_pack && id_val != (k + 1u64).to_i32() {
+                        has_err = true
+                        if emit_errors {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, "Pack", "XML_ACTIVE_SET_MISMATCH",
+                                "PoB2 XML <$tag_name id='$id_val'> at position ${k + 1u64} does not match expected stage id '${k + 1u64}'",
+                            )
+                        }
+                    }
+                    prev_id = id_val
+                    has_prev = true
                     by_id.insert(id_val, k)
                 }
             },
@@ -6210,29 +6292,30 @@ fn check_xml_build_header(
             "PoB2 XML <Build> is missing mainSocketGroup attribute",
         )
     } else if mg_ok && !skill_sets.is_empty() {
-        let target_sk_id = (eff_pos + 1u64).to_i32()
-        let active_sk_idx_opt: Option<u64> = match skills_el_opt {
-            .Some(el) => {
-                let raw_as = (sebbuild.poe_pob_runner.elem_get_attr(el, "activeSkillSet") ?? "").trim()
-                match parse_i32_ascii(raw_as) {
-                    .Some(sid) => skill_set_by_id.lookup(sid),
-                    .None => skill_set_by_id.lookup(target_sk_id),
-                }
-            },
-            .None => .None,
-        }
-        match active_sk_idx_opt {
-            .Some(sk_idx) => {
-                let sk_groups = sebbuild.poe_pob_runner.elem_findall(skill_sets[sk_idx], "Skill")
-                let max_groups = sk_groups.len().to_i32()
-                if mg_val > max_groups {
+        // R24 Code 5 #4: Validate Build/@mainSocketGroup against ALL <SkillSet>s (align with xml_validate.blood:1598).
+        for sk_idx in 0u64..skill_sets.len() {
+            let sk_groups = sebbuild.poe_pob_runner.elem_findall(skill_sets[sk_idx], "Skill")
+            let max_groups = sk_groups.len().to_i32()
+            let sid_raw = (sebbuild.poe_pob_runner.elem_get_attr(skill_sets[sk_idx], "id") ?? "${sk_idx + 1u64}").trim()
+            if mg_val > max_groups {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                    "PoB2 XML <Build mainSocketGroup='$mg_val'> exceeds <SkillSet id='$sid_raw'> group count ($max_groups)",
+                )
+                break
+            } else {
+                let main_skill_el = sk_groups[(mg_val - 1i32).to_u64()]
+                let en_low = sebbuild.poe_export_core.ascii_lower_str(
+                    (sebbuild.poe_pob_runner.elem_get_attr(main_skill_el, "enabled") ?? "true").trim()
+                )
+                if en_low == "false" {
                     sebbuild.poe_audit_core.push_finding(
                         mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
-                        "PoB2 XML <Build mainSocketGroup='$mg_val'> exceeds active <SkillSet> group count ($max_groups)",
+                        "PoB2 XML <Build mainSocketGroup='$mg_val'> points to disabled <Skill> in <SkillSet id='$sid_raw'>",
                     )
+                    break
                 }
-            },
-            .None => {},
+            }
         }
     }
 }
@@ -6314,9 +6397,76 @@ fn check_xml_jewel_mods_parity(
     }
 }
 
+fn is_xml_ident_byte(b: u8) -> bool {
+    (b >= 97u8 && b <= 122u8) || (b >= 65u8 && b <= 90u8) || (b >= 48u8 && b <= 57u8) || b == 95u8
+}
+
+fn is_xml_ws_byte(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+fn extract_act_from_xml_title(title: str) -> Option<i32> {
+    let trimmed = title.trim()
+    let tn = trimmed.len()
+    if tn >= 2u64 {
+        let b0 = trimmed.byte(0u64)
+        let b1 = trimmed.byte(1u64)
+        if b0 >= 49u8 && b0 <= 54u8 && b1 == 95u8 {
+            return .Some((b0 - 48u8).to_i32())
+        }
+    }
+    let low = sebbuild.poe_export_core.ascii_lower_str(trimmed)
+    let n = low.len()
+    let i = 0u64
+    while i + 3u64 < n {
+        if low.byte(i) == 97u8 && low.byte(i + 1u64) == 99u8 && low.byte(i + 2u64) == 116u8 {
+            let prev_ok = i == 0u64 || !is_xml_ident_byte(low.byte(i - 1u64))
+            if prev_ok {
+                let j = i + 3u64
+                while j < n && is_xml_ws_byte(low.byte(j)) {
+                    j = j + 1u64
+                }
+                if j < n && low.byte(j) >= 49u8 && low.byte(j) <= 54u8 {
+                    let act = (low.byte(j) - 48u8).to_i32()
+                    let next_idx = j + 1u64
+                    let next_ok = next_idx == n || !is_xml_ident_byte(low.byte(next_idx))
+                    if next_ok {
+                        return .Some(act)
+                    }
+                }
+            }
+        }
+        i = i + 1u64
+    }
+    .None
+}
+
+fn expected_xml_resistance_penalty(act_num: Option<i32>) -> f64 {
+    match act_num {
+        .None => -60.0,
+        .Some(a) => match a {
+            1i32 => 0.0,
+            2i32 => -10.0,
+            3i32 => -20.0,
+            4i32 => -30.0,
+            5i32 => -40.0,
+            6i32 => -50.0,
+            _ => -60.0,
+        },
+    }
+}
+
+fn xml_has_only_attrs_pair(el: sebbuild.poe_pob_runner.XmlElem, a: str, b: str) -> bool {
+    if el.attrs.len() != 2u64 {
+        return false
+    }
+    sebbuild.poe_pob_runner.elem_has_attr(el, a) && sebbuild.poe_pob_runner.elem_has_attr(el, b)
+}
+
 fn check_xml_config_inflation_container(
     container: sebbuild.poe_pob_runner.XmlElem,
     label: str,
+    title: str,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
     for child in container.children {
@@ -6342,6 +6492,38 @@ fn check_xml_config_inflation_container(
                         "$label: customMods input is forbidden (no config inflation)",
                     )
                 }
+            } else if nm_low == "resistancepenalty" {
+                if !xml_has_only_attrs_pair(child, "name", "number") {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                        "$label: resistancePenalty must only specify 'name' and 'number' (no config inflation)",
+                    )
+                } else {
+                    let raw_num_opt = sebbuild.poe_pob_runner.elem_get_attr(child, "number")
+                    let raw_num = raw_num_opt ?? ""
+                    let parsed_res: Result<f64, str> = try {
+                        Result.Ok(sebbuild.poe_pob_runner.parse_strict_f64(raw_num_opt, "$label:resistancePenalty")?)
+                    } catch {
+                        sebbuild.poe_pob_runner.PobError { message, .. } => Result.Err(message),
+                    }
+                    match parsed_res {
+                        .Ok(val) => {
+                            let expected = expected_xml_resistance_penalty(extract_act_from_xml_title(title))
+                            if val != expected {
+                                sebbuild.poe_audit_core.push_finding(
+                                    mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                                    "$label: resistancePenalty='$raw_num' is invalid; expected $expected (no config inflation)",
+                                )
+                            }
+                        },
+                        .Err(msg) => {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                                "$label: resistancePenalty invalid ($msg) (no config inflation)",
+                            )
+                        },
+                    }
+                }
             }
         } else if child.tag == "Placeholder" {
             if sebbuild.poe_pob_runner.elem_has_attr(child, "string") {
@@ -6361,12 +6543,54 @@ fn check_xml_config_inflation(
 ) {
     match sebbuild.poe_pob_runner.elem_find_child(root, "Config") {
         .Some(cfg_el) => {
-            check_xml_config_inflation_container(cfg_el, "Config", mut findings)
+            check_xml_config_inflation_container(cfg_el, "Config", "", mut findings)
             let csets = sebbuild.poe_pob_runner.elem_findall(cfg_el, "ConfigSet")
+            let cfg_ids = Set.new<i32>()
             for ci in 0u64..csets.len() {
                 let cs = csets[ci]
-                let cid = sebbuild.poe_pob_runner.elem_get_attr(cs, "id") ?? "${ci + 1u64}"
-                check_xml_config_inflation_container(cs, "ConfigSet(id=$cid)", mut findings)
+                let raw_cid = (sebbuild.poe_pob_runner.elem_get_attr(cs, "id") ?? (if csets.len() == 1u64 { "1" } else { "" })).trim()
+                let cid_label = if raw_cid.is_empty() { "${ci + 1u64}" } else { raw_cid.clone() }
+                match parse_i32_ascii(raw_cid) {
+                    .Some(cid_val) if cid_val >= 1i32 => {
+                        if cfg_ids.contains(cid_val) {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                                "PoB2 XML has duplicate <ConfigSet id='$cid_val'>",
+                            )
+                        } else {
+                            cfg_ids.insert(cid_val)
+                        }
+                    },
+                    _ => {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                            "PoB2 XML <ConfigSet> at position ${ci + 1u64} has missing or invalid id='$raw_cid'",
+                        )
+                    },
+                }
+                let ctitle = (sebbuild.poe_pob_runner.elem_get_attr(cs, "title") ?? "").trim()
+                check_xml_config_inflation_container(cs, "ConfigSet(id=$cid_label)", ctitle, mut findings)
+            }
+            // R24 Code 5 #5: Reject dangling or invalid Config/@activeConfigSet (align with xml_validate.blood:1501).
+            if sebbuild.poe_pob_runner.elem_has_attr(cfg_el, "activeConfigSet") {
+                let raw_acs = (sebbuild.poe_pob_runner.elem_get_attr(cfg_el, "activeConfigSet") ?? "").trim()
+                match parse_i32_ascii(raw_acs) {
+                    .Some(acs_val) if acs_val >= 1i32 => {
+                        let acs_ok = if csets.is_empty() { acs_val == 1i32 } else { cfg_ids.contains(acs_val) }
+                        if !acs_ok {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                                "PoB2 XML <Config activeConfigSet='$raw_acs'> does not match any <ConfigSet id>",
+                            )
+                        }
+                    },
+                    _ => {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                            "PoB2 XML <Config> has invalid activeConfigSet='$raw_acs' (must be >= 1)",
+                        )
+                    },
+                }
             }
         },
         .None => {},
@@ -6843,9 +7067,16 @@ fn audit_pillar_4_xml_parity_with_meta(
     match items_el_opt {
         .Some(it_el) => {
             for ie in sebbuild.poe_pob_runner.elem_findall(it_el, "Item") {
-                let iid = sebbuild.poe_pob_runner.elem_get_attr(ie, "id") ?? ""
+                let iid = (sebbuild.poe_pob_runner.elem_get_attr(ie, "id") ?? "").trim()
                 if !iid.is_empty() {
-                    xml_items_by_id.insert(iid, ie.text.clone())
+                    if xml_items_by_id.contains(iid) {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                            "PoB2 XML has duplicate <Item id='$iid'>",
+                        )
+                    } else {
+                        xml_items_by_id.insert(iid, ie.text.clone())
+                    }
                 }
             }
             item_sets = sebbuild.poe_pob_runner.elem_findall(it_el, "ItemSet")
@@ -6959,6 +7190,36 @@ fn audit_pillar_4_xml_parity_with_meta(
                 mut findings, 4i32, .Critical, sname, "XML_ACTIVE_SET_MISMATCH",
                 "PoB2 XML is missing <SkillSet id='$target_set_id'> for Spec[${idx + 1u64}]",
             )
+        }
+        // R24 Code 5 #3: Verify non-empty ItemSet/SkillSet titles match Spec title (align with xml_validate.blood:1587).
+        if idx < specs.len() {
+            let spec_title = (sebbuild.poe_pob_runner.elem_get_attr(specs[idx], "title") ?? "").trim()
+            if !spec_title.is_empty() {
+                match item_set_idx_opt {
+                    .Some(it_set_idx) => {
+                        let iset_title = (sebbuild.poe_pob_runner.elem_get_attr(item_sets[it_set_idx], "title") ?? "").trim()
+                        if !iset_title.is_empty() && iset_title != spec_title {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, sname, "XML_ACTIVE_SET_MISMATCH",
+                                "PoB2 XML <ItemSet id='$target_set_id'> title '$iset_title' does not match Spec[${idx + 1u64}] title '$spec_title'",
+                            )
+                        }
+                    },
+                    .None => {},
+                }
+                match skill_set_idx_opt {
+                    .Some(sk_set_idx) => {
+                        let sset_title = (sebbuild.poe_pob_runner.elem_get_attr(skill_sets[sk_set_idx], "title") ?? "").trim()
+                        if !sset_title.is_empty() && sset_title != spec_title {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, sname, "XML_ACTIVE_SET_MISMATCH",
+                                "PoB2 XML <SkillSet id='$target_set_id'> title '$sset_title' does not match Spec[${idx + 1u64}] title '$spec_title'",
+                            )
+                        }
+                    },
+                    .None => {},
+                }
+            }
         }
 
         // 1. Per-slot XML item parity (XML_ITEM_MISMATCH) & dangling item refs (XML_DANGLING_ITEM_REF)
@@ -9316,6 +9577,12 @@ pub fn audit_unified_results_with_options(
         match find_json_meta(json_metas.view_of(), sr.stage_num) {
             .Some(jm) => {
                 if jm.has_optimality_audit {
+                    if !jm.malformed_optimality_fields.is_empty() {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut extra_findings, 2i32, .High, sr.stage_name, "INVALID_OPTIMALITY_CERT",
+                            "optimality_audit field(s) must be JSON arrays for stage '${sr.stage_name}': ${jm.malformed_optimality_fields}",
+                        )
+                    }
                     let cert_sn = sebbuild.poe_types.norm_key(jm.cert_stage_name)
                     let cur_sn = sebbuild.poe_types.norm_key(sr.stage_name)
                     if cert_sn.is_empty() {
