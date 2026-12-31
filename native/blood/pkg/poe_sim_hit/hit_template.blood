@@ -235,6 +235,7 @@ pub struct TemplateBuildOptions {
     pub extra_pen_ele_pct: f64 = 0.0,
     pub extra_inc_cdr_pct: f64 = 0.0,
     pub extra_more_cdr_mult: f64 = 1.0,
+    pub extra_added_cooldown_s: f64 = 0.0,
     pub extra_more_armour_break_mult: f64 = 1.0,
     pub extra_inc_dmg_pct: f64 = 0.0,
     pub no_dot: bool = false,
@@ -375,6 +376,7 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         extra_pen_ele_pct: 0.0,
         extra_inc_cdr_pct: 0.0,
         extra_more_cdr_mult: 1.0,
+        extra_added_cooldown_s: 0.0,
         extra_more_armour_break_mult: 1.0,
         extra_inc_dmg_pct: 0.0,
         no_dot: false,
@@ -1597,8 +1599,9 @@ pub fn build_skill_hit_template_with_opts(
         + opts.extra_inc_cdr_pct
     let cdr_rate: f64 = std.f64.max(0.25, (1.0 + base_cdr_inc_pct / 100.0) * raw_more_cdr)
     let cdr_inc_pct: f64 = (cdr_rate - 1.0) * 100.0
-    let eff_cd_s: f64 = if skill.cooldown_s > 0.0 {
-        skill.cooldown_s / cdr_rate
+    let base_cd_s: f64 = std.f64.max(0.0, skill.cooldown_s + opts.extra_added_cooldown_s)
+    let eff_cd_s: f64 = if base_cd_s > 0.0 {
+        base_cd_s / cdr_rate
     } else {
         0.0
     }

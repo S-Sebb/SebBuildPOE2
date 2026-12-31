@@ -2118,6 +2118,88 @@ test "W12-05 karui_pct adds physical damage scaled by life cost" {
     assert approx_eq(bh_mana.post_mit[DT_PHYS], 150.0, 1e-9)
 }
 
+test "W14-03 Hourglass extra_added_cooldown_s sets cooldown on 0s skill and scales with CDR" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        10000.0,
+        0u64,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 20.0)
+    sk.cooldown_s = 0.0
+    let eq = make_eq("W14 Hourglass")
+    let enemy = EnemyDefenseProfile.zero()
+
+    let opts = TemplateBuildOptions.default()
+    opts.extra_added_cooldown_s = 10.0
+    let tpl_base = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts)
+    assert approx_eq(tpl_base.cooldown_s, 10.0, 1e-9)
+
+    // CDR applies after adding support-granted cooldown: 10.0 / 1.25 = 8.0s
+    opts.extra_inc_cdr_pct = 25.0
+    let tpl_inc = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts)
+    assert approx_eq(tpl_inc.cooldown_s, 10.0 / 1.25, 1e-9)
+
+    // Additive inc CDR + multiplicative more CDR: 1.25 * 1.20 = 1.50x => 10.0 / 1.50
+    opts.extra_more_cdr_mult = 1.20
+    let tpl_both = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts)
+    assert approx_eq(tpl_both.cooldown_s, 10.0 / 1.50, 1e-9)
+
+    // Non-zero base cooldown sums before CDR: (2.0 + 10.0) / 1.50 = 8.0s
+    sk.cooldown_s = 2.0
+    let tpl_sum = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts)
+    assert approx_eq(tpl_sum.cooldown_s, 12.0 / 1.50, 1e-9)
+}
+
+test "W14-03 pre_mit Fire damage is unaffected by Fire penetration and includes converted Fire" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 100.0, 0.0, 0.0, 0.0],
+        [100.0, 100.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("W14 PreFire Pen")
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 0.0,
+        res: [0.0, 0.50, 0.0, 0.0, 0.0],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+
+    // With Avatar of Fire: 75% of 100 phys (75) + 100 fire = 175 pre-mit Fire damage.
+    let opts_no_pen = TemplateBuildOptions.default()
+    opts_no_pen.avatar_of_fire = true
+    let tpl_no_pen = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_no_pen)
+    let bh_no_pen = evaluate_template_hit(tpl_no_pen, HitDynState.default())
+
+    let opts_pen = TemplateBuildOptions.default()
+    opts_pen.avatar_of_fire = true
+    opts_pen.extra_pen_ele_pct = 25.0
+    let tpl_pen = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_pen)
+    let bh_pen = evaluate_template_hit(tpl_pen, HitDynState.default())
+
+    assert approx_eq(bh_no_pen.pre_mit[DT_FIRE], 175.0, 1e-9)
+    assert approx_eq(bh_pen.pre_mit[DT_FIRE], bh_no_pen.pre_mit[DT_FIRE], 1e-9)
+    assert approx_eq(tpl_pen.enemy_res[DT_FIRE], 0.50, 1e-9)
+    assert approx_eq(tpl_pen.ele_pen[0u64], 0.25, 1e-9)
+    // Post-mitigation Fire scales with penetration: 175 * (1 - 0.50) = 87.5 vs 175 * (1 - 0.25) = 131.25
+    assert approx_eq(bh_no_pen.post_mit[DT_FIRE], 87.5, 1e-9)
+    assert approx_eq(bh_pen.post_mit[DT_FIRE], 131.25, 1e-9)
+}
+
+
 
 
 
