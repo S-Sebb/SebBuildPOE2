@@ -96,13 +96,13 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
 
         let ch_err = format_critical_high_stderr(ch_rep)
         // W13-03 Audit C #18 eliminated false-positive CRITICAL/HIGH UNUSED_GEM_LINK on Chayula.
-        // Round-12 CHARM_SLOTS_EXCEEDED legitimately catches frozen S3 & S4 Synthesized Forking Belt
-        // (Has 1 Charm Slot) carrying 2 equipped charms (and S3, S4, S6 on frozen MAA).
-        assert count_finding_code(ch_rep.findings.view_of(), "CHARM_SLOTS_EXCEEDED") == 2i32
-        assert count_finding_code(ma_rep.findings.view_of(), "CHARM_SLOTS_EXCEEDED") == 3i32
-        assert ch_rep.critical_count == 2i32
+        // W17B-03: Act 2 Valley of the Titans quest grants +1 Charm Slot (S2+), making frozen
+        // S3 & S4 (Chayula) and S3, S4, S6 (MAA) Forking Belt (1) + Quest (+1) = 2 charms legal.
+        assert count_finding_code(ch_rep.findings.view_of(), "CHARM_SLOTS_EXCEEDED") == 0i32
+        assert count_finding_code(ma_rep.findings.view_of(), "CHARM_SLOTS_EXCEEDED") == 0i32
+        assert ch_rep.critical_count == 0i32
         assert ch_rep.high_count == 0i32
-        assert ch_err.contains("CHARM_SLOTS_EXCEEDED")
+        assert ch_err.is_empty()
     }
 }
 
@@ -2212,29 +2212,79 @@ test "W16B-03 Round-12 belt charm-slot capacity and Hollow Palm Technique audits
         let c2 = sebbuild.poe_types.LiteralItem { slot: .Charm2, rarity: .Magic, name: "Sapphire Charm", base_name: "Sapphire Charm" }
         let c3 = sebbuild.poe_types.LiteralItem { slot: .Charm3, rarity: .Magic, name: "Topaz Charm", base_name: "Topaz Charm" }
 
-        // 1. Forking Belt (base implicit Has 1 Charm Slot) with 2 charms -> CRITICAL CHARM_SLOTS_EXCEEDED
-        let st_fork = empty_r12_state()
-        st_fork.items = [
+        // 1. Forking Belt (base implicit Has 1 Charm Slot):
+        //    At S1 (no Act 2 quest bonus): cap=1 -> 2 charms emits CRITICAL CHARM_SLOTS_EXCEEDED.
+        //    At S9 (Act 2 quest +1 Charm Slot): cap=2 -> 2 charms passes, 3 charms emits CRITICAL.
+        let st_fork_s1 = empty_r12_state()
+        st_fork_s1.stage_num = 1i32
+        st_fork_s1.stage_name = "Act 1"
+        st_fork_s1.items = [
             sebbuild.poe_types.LiteralItem { slot: .Belt, rarity: .Rare, name: "Fork", base_name: "Forking Belt" },
             c1.clone(),
             c2.clone(),
         ]
-        let f_fork = Vec.new<sebbuild.poe_types.AuditFinding>()
-        audit_pillar_1_round12(make_r12_stage(st_fork), res, ov_kind, ov_target, mut f_fork)
-        assert has_finding_code_sev(f_fork.view_of(), "CHARM_SLOTS_EXCEEDED", .Critical)
+        let f_fork_s1 = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_fork_s1), res, ov_kind, ov_target, mut f_fork_s1)
+        assert has_finding_code_sev(f_fork_s1.view_of(), "CHARM_SLOTS_EXCEEDED", .Critical)
 
-        // 2. Loaded Belt unresolved (1-3) without global_stats defaults to 1; 2 charms -> CRITICAL
-        let st_unres = empty_r12_state()
-        st_unres.items = [
+        let st_fork_s9_ok = empty_r12_state()
+        st_fork_s9_ok.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Belt, rarity: .Rare, name: "Fork", base_name: "Forking Belt" },
+            c1.clone(),
+            c2.clone(),
+        ]
+        let f_fork_s9_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_fork_s9_ok), res, ov_kind, ov_target, mut f_fork_s9_ok)
+        assert f_fork_s9_ok.is_empty()
+
+        let st_fork_s9_bad = empty_r12_state()
+        st_fork_s9_bad.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Belt, rarity: .Rare, name: "Fork", base_name: "Forking Belt" },
+            c1.clone(),
+            c2.clone(),
+            c3.clone(),
+        ]
+        let f_fork_s9_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_fork_s9_bad), res, ov_kind, ov_target, mut f_fork_s9_bad)
+        assert has_finding_code_sev(f_fork_s9_bad.view_of(), "CHARM_SLOTS_EXCEEDED", .Critical)
+
+        // 2. Loaded Belt unresolved (1-3) without global_stats defaults to 1:
+        //    At S1 (cap=1): 2 charms -> CRITICAL; at S9 (cap=2): 2 charms passes, 3 charms -> CRITICAL.
+        let st_unres_s1 = empty_r12_state()
+        st_unres_s1.stage_num = 1i32
+        st_unres_s1.stage_name = "Act 1"
+        st_unres_s1.items = [
             sebbuild.poe_types.LiteralItem { slot: .Belt, rarity: .Rare, name: "Unresolved Belt", base_name: "Loaded Belt" },
             c1.clone(),
             c2.clone(),
         ]
-        let f_unres = Vec.new<sebbuild.poe_types.AuditFinding>()
-        audit_pillar_1_round12(make_r12_stage(st_unres), res, ov_kind, ov_target, mut f_unres)
-        assert has_finding_code_sev(f_unres.view_of(), "CHARM_SLOTS_EXCEEDED", .Critical)
+        let f_unres_s1 = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_unres_s1), res, ov_kind, ov_target, mut f_unres_s1)
+        assert has_finding_code_sev(f_unres_s1.view_of(), "CHARM_SLOTS_EXCEEDED", .Critical)
 
-        // 3. Loaded Belt with STAT_CHARM_SLOTS = 2.0 passes 2 charms, fails 3 charms
+        let st_unres_s9_ok = empty_r12_state()
+        st_unres_s9_ok.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Belt, rarity: .Rare, name: "Unresolved Belt", base_name: "Loaded Belt" },
+            c1.clone(),
+            c2.clone(),
+        ]
+        let f_unres_s9_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_unres_s9_ok), res, ov_kind, ov_target, mut f_unres_s9_ok)
+        assert f_unres_s9_ok.is_empty()
+
+        let st_unres_s9_bad = empty_r12_state()
+        st_unres_s9_bad.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Belt, rarity: .Rare, name: "Unresolved Belt", base_name: "Loaded Belt" },
+            c1.clone(),
+            c2.clone(),
+            c3.clone(),
+        ]
+        let f_unres_s9_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_unres_s9_bad), res, ov_kind, ov_target, mut f_unres_s9_bad)
+        assert has_finding_code_sev(f_unres_s9_bad.view_of(), "CHARM_SLOTS_EXCEEDED", .Critical)
+
+        // 3. Loaded Belt with STAT_CHARM_SLOTS = 2.0:
+        //    At S1 (cap=2): 2 charms passes, 3 charms fails; at S9 (cap=min(3,2+1)=3): 3 charms passes.
         let belt_2 = sebbuild.poe_types.LiteralItem {
             slot: .Belt,
             rarity: .Rare,
@@ -2242,17 +2292,27 @@ test "W16B-03 Round-12 belt charm-slot capacity and Hollow Palm Technique audits
             base_name: "Loaded Belt",
             global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHARM_SLOTS, val: 2.0 }],
         }
-        let st_b2_ok = empty_r12_state()
-        st_b2_ok.items = [belt_2.clone(), c1.clone(), c2.clone()]
-        let f_b2_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
-        audit_pillar_1_round12(make_r12_stage(st_b2_ok), res, ov_kind, ov_target, mut f_b2_ok)
-        assert f_b2_ok.is_empty()
+        let st_b2_s1_ok = empty_r12_state()
+        st_b2_s1_ok.stage_num = 1i32
+        st_b2_s1_ok.stage_name = "Act 1"
+        st_b2_s1_ok.items = [belt_2.clone(), c1.clone(), c2.clone()]
+        let f_b2_s1_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_b2_s1_ok), res, ov_kind, ov_target, mut f_b2_s1_ok)
+        assert f_b2_s1_ok.is_empty()
 
-        let st_b2_bad = empty_r12_state()
-        st_b2_bad.items = [belt_2.clone(), c1.clone(), c2.clone(), c3.clone()]
-        let f_b2_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
-        audit_pillar_1_round12(make_r12_stage(st_b2_bad), res, ov_kind, ov_target, mut f_b2_bad)
-        assert has_finding_code_sev(f_b2_bad.view_of(), "CHARM_SLOTS_EXCEEDED", .Critical)
+        let st_b2_s1_bad = empty_r12_state()
+        st_b2_s1_bad.stage_num = 1i32
+        st_b2_s1_bad.stage_name = "Act 1"
+        st_b2_s1_bad.items = [belt_2.clone(), c1.clone(), c2.clone(), c3.clone()]
+        let f_b2_s1_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_b2_s1_bad), res, ov_kind, ov_target, mut f_b2_s1_bad)
+        assert has_finding_code_sev(f_b2_s1_bad.view_of(), "CHARM_SLOTS_EXCEEDED", .Critical)
+
+        let st_b2_s9_ok = empty_r12_state()
+        st_b2_s9_ok.items = [belt_2.clone(), c1.clone(), c2.clone(), c3.clone()]
+        let f_b2_s9_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_b2_s9_ok), res, ov_kind, ov_target, mut f_b2_s9_ok)
+        assert f_b2_s9_ok.is_empty()
 
         // 4. Belt with unique_lines "Has 3 Charm Slots" allows 3 charms
         let st_b3 = empty_r12_state()
@@ -2315,5 +2375,323 @@ test "W16B-03 Round-12 belt charm-slot capacity and Hollow Palm Technique audits
         let f_hpu = Vec.new<sebbuild.poe_types.AuditFinding>()
         audit_pillar_1_round12(make_r12_stage(st_hp_unarmed), res, ov_kind, ov_target, mut f_hpu)
         assert f_hpu.is_empty()
+    }
+}
+
+test "W17B-03 unverified granted_by_item, default weapon attacks, ascendancy stale level, and Oasis charms" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let (ov_kind, ov_target) = build_class_override_maps(res.raw_tree, "Duelist")
+
+        // 1a. Unverified granted_by_item on Lv-1 War Banner -> CRITICAL UNVERIFIED_ITEM_GRANT AND CRITICAL INVALID_GEM_LEVEL
+        let st_unv = empty_r12_state()
+        st_unv.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "War Banner", gem_lv: 1i32, quality: 0i32, weapon_sets_mask: 1u8, granted_by_item: true,
+        }]
+        let f_unv = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_unv), res, ov_kind, ov_target, mut f_unv)
+        assert has_finding_code_sev(f_unv.view_of(), "UNVERIFIED_ITEM_GRANT", .Critical)
+        assert has_finding_code_sev(f_unv.view_of(), "INVALID_GEM_LEVEL", .Critical)
+
+        // 1b. Granting item on WS1 only while skill is active on WS2 -> CRITICAL UNVERIFIED_ITEM_GRANT
+        let st_ws_mismatch = empty_r12_state()
+        st_ws_mismatch.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, rarity: .Unique, name: "Banner Blade", base_name: "Bastard Sword",
+                unique_lines: ["Grants Skill: Level 1 War Banner"],
+            },
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon2, rarity: .Rare, name: "Plain Blade", base_name: "Bastard Sword",
+            },
+        ]
+        st_ws_mismatch.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "War Banner", gem_lv: 1i32, quality: 0i32, weapon_sets_mask: 2u8, granted_by_item: true,
+        }]
+        let f_wsm = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_ws_mismatch), res, ov_kind, ov_target, mut f_wsm)
+        assert has_finding_code_sev(f_wsm.view_of(), "UNVERIFIED_ITEM_GRANT", .Critical)
+        assert has_finding_code_sev(f_wsm.view_of(), "INVALID_GEM_LEVEL", .Critical)
+
+        // 1c. Verified implicit_lines_override Grants Skill on active WS -> passes without UNVERIFIED_ITEM_GRANT or INVALID_GEM_LEVEL
+        let st_impl_ok = empty_r12_state()
+        st_impl_ok.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, rarity: .Rare, name: "Granted Foil", base_name: "Bastard Sword",
+                implicit_lines_override: ["Grants Skill: Level 1 War Banner"],
+            },
+        ]
+        st_impl_ok.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "War Banner", gem_lv: 1i32, quality: 0i32, weapon_sets_mask: 1u8, granted_by_item: true,
+        }]
+        let f_iok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_impl_ok), res, ov_kind, ov_target, mut f_iok)
+        assert f_iok.is_empty()
+
+        // 2. Default weapon attack checks (Dagger Stab, Sword Slash)
+        let st_def_ok = empty_r12_state()
+        st_def_ok.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 20i32, quality: 0i32, weapon_sets_mask: 1u8, granted_by_item: true },
+            sebbuild.poe_types.EquippedSkill { name: "Sword Slash", gem_lv: 10i32, quality: 0i32, weapon_sets_mask: 2u8 },
+        ]
+        let f_def_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_def_ok), res, ov_kind, ov_target, mut f_def_ok)
+        assert f_def_ok.is_empty()
+
+        let st_def_bad = empty_r12_state()
+        st_def_bad.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 21i32, quality: 10i32, weapon_sets_mask: 1u8, granted_by_item: true },
+        ]
+        let f_def_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_def_bad), res, ov_kind, ov_target, mut f_def_bad)
+        assert has_finding_code_sev(f_def_bad.view_of(), "GRANTED_SKILL_QUALITY", .Critical)
+        assert has_finding_code_sev(f_def_bad.view_of(), "INVALID_GRANTED_SKILL_LEVEL", .Critical)
+        assert !has_finding_code(f_def_bad.view_of(), "UNVERIFIED_ITEM_GRANT")
+
+        // 3. Ascendancy-granted skill stale level check (Herald of Chayula at char_lv=90 expects lv 20)
+        let st_asc_stale = empty_r12_state()
+        st_asc_stale.char_lv = 90i32
+        st_asc_stale.asc_nodes = [34817i32]
+        st_asc_stale.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Herald of Chayula", gem_lv: 10i32, quality: 0i32, weapon_sets_mask: 3u8, granted_by_asc: true },
+        ]
+        let f_as = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_asc_stale), res, ov_kind, ov_target, mut f_as)
+        assert has_finding_code_sev(f_as.view_of(), "STALE_GRANTED_SKILL_LEVEL", .High)
+
+        let st_asc_ok = st_asc_stale.clone()
+        st_asc_ok.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Herald of Chayula", gem_lv: 20i32, quality: 0i32, weapon_sets_mask: 3u8, granted_by_asc: true },
+        ]
+        let f_ao = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_asc_ok), res, ov_kind, ov_target, mut f_ao)
+        assert !has_finding_code(f_ao.view_of(), "STALE_GRANTED_SKILL_LEVEL")
+
+        // 4. Oasis (25100) in any of shared/ws1/ws2/ws3 with equipped Charm -> CRITICAL OASIS_EQUIPPED_CHARMS
+        let charm1 = sebbuild.poe_types.LiteralItem { slot: .Charm1, rarity: .Magic, name: "Ruby Charm", base_name: "Ruby Charm" }
+        let belt3 = sebbuild.poe_types.LiteralItem {
+            slot: .Belt, rarity: .Unique, name: "Three Slot", base_name: "Utility Belt",
+            unique_lines: ["Has 3 Charm Slots"],
+        }
+        for mode in 0i32..4i32 {
+            let st_o = empty_r12_state()
+            st_o.items = [belt3.clone(), charm1.clone()]
+            if mode == 0i32 { st_o.shared_nodes = [25100i32] }
+            else if mode == 1i32 { st_o.ws1_nodes = [25100i32] }
+            else if mode == 2i32 { st_o.ws2_nodes = [25100i32] }
+            else { st_o.ws3_nodes = [25100i32] }
+            let f_o = Vec.new<sebbuild.poe_types.AuditFinding>()
+            audit_pillar_1_round12(make_r12_stage(st_o), res, ov_kind, ov_target, mut f_o)
+            assert has_finding_code_sev(f_o.view_of(), "OASIS_EQUIPPED_CHARMS", .Critical)
+            assert !has_finding_code(f_o.view_of(), "CHARM_SLOTS_EXCEEDED")
+        }
+
+        let st_o_clean = empty_r12_state()
+        st_o_clean.shared_nodes = [25100i32]
+        st_o_clean.items = [belt3.clone()]
+        let f_oc = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_o_clean), res, ov_kind, ov_target, mut f_oc)
+        assert f_oc.is_empty()
+    }
+}
+
+test "W17B-03 undeclared partial bypass, canonical XML selection, filtered earlier_stages, and resolve_effective_stage_filter" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let res = load_audit_resources(repo_root)
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild-w17b03-audit-test")
+        let tmp_stages = std.path.join(tmp_dir, "stages")
+        let tmp_pob2 = std.path.join(tmp_dir, "pob2")
+        std.sys.Fs.make_dir_all(tmp_stages)?
+        std.sys.Fs.make_dir_all(tmp_pob2)?
+
+        // Copy real stage 9 and 10 .build files from committed pack
+        let ch_stages = std.path.join(ch_dir, "stages")
+        let s9_name = ""
+        let s10_name = ""
+        let ch_entries = std.sys.Fs.list(ch_stages)?
+        for e in ch_entries {
+            if e.name.ends_with(".build") {
+                if e.name.contains("9_") || e.name.contains("09_") || e.name.starts_with("9") || e.name.contains("Late") {
+                    s9_name = e.name.clone()
+                }
+                if e.name.contains("10_") || e.name.contains("Chase") {
+                    s10_name = e.name.clone()
+                }
+            }
+        }
+        assert !s9_name.is_empty()
+        assert !s10_name.is_empty()
+        let s9_dst = std.path.join(tmp_stages, s9_name)
+        let s10_dst = std.path.join(tmp_stages, s10_name)
+        std.sys.Fs.write(s9_dst, std.bytes.of_str(std.sys.Fs.read_text(std.path.join(ch_stages, s9_name))?))?
+        std.sys.Fs.write(s10_dst, std.bytes.of_str(std.sys.Fs.read_text(std.path.join(ch_stages, s10_name))?))?
+
+        let manifest_path = std.path.join(tmp_dir, "manifest.json")
+        let xml_path = std.path.join(tmp_pob2, "chayula_dagger_1.0.xml")
+        let xml_trunc = "<PathOfBuilding2><Items><ItemSet id=\"1\"/><ItemSet id=\"2\"/></Items><Skills><SkillSet id=\"1\"/><SkillSet id=\"2\"/></Skills><Tree><Spec title=\"Stage 9 Late\" nodes=\"\"/><Spec title=\"Stage 10 Chase\" nodes=\"\"/></Tree></PathOfBuilding2>"
+        let code_path = std.path.join(tmp_pob2, "chayula_dagger_1.0.pob2.txt")
+        let links_path = std.path.join(tmp_pob2, "pob_links.json")
+        let code_text = sebbuild.poe_export_core.encode_pob_file(xml_trunc)
+        std.sys.Fs.write(xml_path, std.bytes.of_str(xml_trunc))?
+        std.sys.Fs.write(code_path, std.bytes.of_str(code_text))?
+        std.sys.Fs.write(links_path, std.bytes.of_str("{}"))?
+
+        // 1. Undeclared partial pack: BOTH results snapshot AND pack truncated to 2 stages (no partial=true, no stage_filter)
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2}"),
+        )?
+        let trunc_results = ch_loaded.results.clone()
+        let trunc_stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+        for sr in ch_loaded.results.stages {
+            if sr.stage_num == 9i32 || sr.stage_num == 10i32 {
+                trunc_stages.push(sr.clone())
+            }
+        }
+        trunc_results.stages = trunc_stages
+        let undecl_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            trunc_results,
+            tmp_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [],
+                exported_stage_nums: [],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert has_finding_code_sev(undecl_rep.findings.view_of(), "MANIFEST_STAGE_COUNT_MISMATCH", .Critical)
+        assert has_finding_code_sev(undecl_rep.findings.view_of(), "XML_SPEC_COUNT_MISMATCH", .Critical)
+
+        // 2. Canonical XML selection with extra decoy .xml sorting BEFORE canonical name
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
+        )?
+        let decoy_path = std.path.join(tmp_pob2, "aaa_decoy_1.0.xml")
+        std.sys.Fs.write(decoy_path, std.bytes.of_str("<NotPathOfBuilding/>"))?
+        let extra_xml_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [],
+                exported_stage_nums: [],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert has_finding_code_sev(extra_xml_rep.findings.view_of(), "AMBIGUOUS_POB_XML", .High)
+        assert !has_finding_code(extra_xml_rep.findings.view_of(), "INVALID_POB_XML")
+
+        // Missing canonical XML fails closed instead of reading another build's XML
+        std.sys.Fs.remove(xml_path)?
+        std.sys.Fs.remove(decoy_path)?
+        let wrong_only_path = std.path.join(tmp_pob2, "other_build_1.0.xml")
+        std.sys.Fs.write(wrong_only_path, std.bytes.of_str(xml_trunc))?
+        let miss_canon_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [],
+                exported_stage_nums: [],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert has_finding_code_sev(miss_canon_rep.findings.view_of(), "MISSING_CANONICAL_POB_XML", .Critical)
+        std.sys.Fs.remove(wrong_only_path)?
+        std.sys.Fs.write(xml_path, std.bytes.of_str(xml_trunc))?
+
+        // 3. resolve_effective_stage_filter returns [9, 10] for valid partial manifest without CLI flags
+        let eff_partial = resolve_effective_stage_filter(
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions { stage_filter: 0i32, stage_filters: [] },
+        )
+        assert eff_partial.len() == 2u64
+        assert eff_partial[0u64] == 9i32 && eff_partial[1u64] == 10i32
+
+        let eff_single = resolve_effective_stage_filter(
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions { stage_filter: 10i32, stage_filters: [] },
+        )
+        assert eff_single.len() == 1u64 && eff_single[0u64] == 10i32
+
+        let eff_multi = resolve_effective_stage_filter(
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions { stage_filter: 0i32, stage_filters: [9i32, 10i32] },
+        )
+        assert eff_multi.len() == 2u64 && eff_multi[0u64] == 9i32 && eff_multi[1u64] == 10i32
+
+        // Invalid partial manifest falls back to full 10-stage snapshot
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,9]}"),
+        )?
+        let eff_fallback = resolve_effective_stage_filter(
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions { stage_filter: 0i32, stage_filters: [] },
+        )
+        assert eff_fallback.len() == ch_loaded.results.stages.len()
+
+        // 4. Filtered single-stage audit (--stage 10) catches permanent campaign-choice drift in S3 vs S4 via earlier_stages
+        let drift_results = ch_loaded.results.clone()
+        for i in 0u64..drift_results.stages.len() {
+            if drift_results.stages[i].stage_num == 3i32 {
+                let cur_vd = drift_results.stages[i].state.campaign_choices.venom_draught
+                drift_results.stages[i].state.campaign_choices.venom_draught = if cur_vd == .ManaRegen {
+                    .StunThreshold
+                } else {
+                    .ManaRegen
+                }
+            }
+        }
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
+        )?
+        let drift_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            drift_results,
+            tmp_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 10i32,
+                stage_filters: [],
+                exported_stage_nums: [],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert has_finding_code_sev(drift_rep.findings.view_of(), "PERMANENT_CAMPAIGN_CHOICE_DRIFT", .Critical)
+
+        std.sys.Fs.remove(s9_dst)?
+        std.sys.Fs.remove(s10_dst)?
+        std.sys.Fs.remove(xml_path)?
+        std.sys.Fs.remove(code_path)?
+        std.sys.Fs.remove(links_path)?
+        std.sys.Fs.remove(manifest_path)?
+        std.sys.Fs.remove(tmp_pob2)?
+        std.sys.Fs.remove(tmp_stages)?
+        std.sys.Fs.remove(tmp_dir)?
     }
 }

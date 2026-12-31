@@ -2118,8 +2118,24 @@ fn parse_csv_i32s(raw: str, mut out: Vec<i32>) {
     }
 }
 
+fn sort_strs_asc(mut xs: Vec<str>) {
+    let n = xs.len()
+    if n < 2u64 { return }
+    for i in 1u64..n {
+        let key = xs[i].clone()
+        let j = i
+        while j > 0u64 && xs[j - 1u64] > key {
+            let prev = xs[j - 1u64].clone()
+            xs[j] = prev
+            j = j - 1u64
+        }
+        xs[j] = key
+    }
+}
+
 fn load_pillar4_xml_stages_with_root_and_text(
     pob2_dir: str,
+    expected_xml_name: str,
     mut extra_findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) -> (Vec<sebbuild.poe_audit_core.Pillar4XmlStage>, Option<sebbuild.poe_pob_runner.XmlElem>, str) needs { std.sys.Fs } {
     let out = Vec.new<sebbuild.poe_audit_core.Pillar4XmlStage>()
@@ -2129,14 +2145,53 @@ fn load_pillar4_xml_stages_with_root_and_text(
     } catch {
         std.sys.IoError { .. } => return (out, .None, ""),
     }
-    let xml_name = ""
+    let xml_names = Vec.new<str>()
     for e in entries {
         if e.name.ends_with(".xml") {
-            xml_name = e.name.clone()
-            break
+            xml_names.push(e.name.clone())
         }
     }
-    if xml_name.is_empty() { return (out, .None, "") }
+    if xml_names.is_empty() { return (out, .None, "") }
+    sort_strs_asc(mut xml_names)
+    let xml_name = ""
+    if !expected_xml_name.is_empty() {
+        let found_canon = false
+        let extras = Vec.new<str>()
+        for xn in xml_names {
+            if xn == expected_xml_name {
+                found_canon = true
+            } else {
+                extras.push(xn.clone())
+            }
+        }
+        if found_canon {
+            xml_name = expected_xml_name.clone()
+            if !extras.is_empty() {
+                let extra_list = std.text.join(extras, ", ")
+                sebbuild.poe_audit_core.push_finding(
+                    mut extra_findings, 4i32, .High, "Pack", "AMBIGUOUS_POB_XML",
+                    "pob2/ contains extra .xml file(s) alongside canonical '$expected_xml_name': $extra_list",
+                )
+            }
+        } else {
+            let found_list = std.text.join(xml_names, ", ")
+            let code = if xml_names.len() > 1u64 { "AMBIGUOUS_POB_XML" } else { "MISSING_CANONICAL_POB_XML" }
+            sebbuild.poe_audit_core.push_finding(
+                mut extra_findings, 4i32, .Critical, "Pack", code,
+                "Expected canonical PoB2 XML '$expected_xml_name' not found in pob2/ (found: $found_list)",
+            )
+            return (out, .None, "")
+        }
+    } else {
+        xml_name = xml_names[0u64].clone()
+        if xml_names.len() > 1u64 {
+            let found_list = std.text.join(xml_names, ", ")
+            sebbuild.poe_audit_core.push_finding(
+                mut extra_findings, 4i32, .High, "Pack", "AMBIGUOUS_POB_XML",
+                "pob2/ contains multiple .xml files without canonical name specified: $found_list",
+            )
+        }
+    }
     let full = std.path.join(pob2_dir, xml_name)
     let xml_text = try {
         std.sys.Fs.read_text(full)?
@@ -2315,7 +2370,7 @@ fn load_pillar4_xml_stages_with_root(
     pob2_dir: str,
     mut extra_findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) -> (Vec<sebbuild.poe_audit_core.Pillar4XmlStage>, Option<sebbuild.poe_pob_runner.XmlElem>) needs { std.sys.Fs } {
-    let (stages, root_opt, _xml_text) = load_pillar4_xml_stages_with_root_and_text(pob2_dir, mut extra_findings)
+    let (stages, root_opt, _xml_text) = load_pillar4_xml_stages_with_root_and_text(pob2_dir, "", mut extra_findings)
     (stages, root_opt)
 }
 
@@ -4181,6 +4236,15 @@ fn is_hollow_palm_node_audit(
     false
 }
 
+const KEYSTONE_OASIS_NODE_ID_AUDIT: i32 = 25100i32
+
+fn state_has_oasis_audit(st: sebbuild.poe_types.BuildState) -> bool {
+    sebbuild.poe_audit_core.i32_vec_contains(st.shared_nodes.view_of(), KEYSTONE_OASIS_NODE_ID_AUDIT)
+        || sebbuild.poe_audit_core.i32_vec_contains(st.ws1_nodes.view_of(), KEYSTONE_OASIS_NODE_ID_AUDIT)
+        || sebbuild.poe_audit_core.i32_vec_contains(st.ws2_nodes.view_of(), KEYSTONE_OASIS_NODE_ID_AUDIT)
+        || sebbuild.poe_audit_core.i32_vec_contains(st.ws3_nodes.view_of(), KEYSTONE_OASIS_NODE_ID_AUDIT)
+}
+
 fn find_weapon_on_ws_audit(
     st: sebbuild.poe_types.BuildState,
     ws: i32,
@@ -4240,11 +4304,14 @@ fn audit_pillar_1_round12(
         if !eq.enabled { continue }
         let grant_uniq = sebbuild.poe_gems.skill_granting_unique_name(eq.name)
         let is_asc_excl = sebbuild.poe_gems.skill_is_ascendancy_exclusive(eq.name)
+        let is_default_atk = sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name)
+        let verified_item_grant = skill_has_granting_item_on_active_ws(st, eq, grant_uniq)
+        let unverified_item_grant = eq.granted_by_item && !is_default_atk && !verified_item_grant
         let handled_as_granted = false
 
         if !grant_uniq.is_empty() {
             handled_as_granted = true
-            if !skill_has_granting_item_on_active_ws(st, eq, grant_uniq) {
+            if !verified_item_grant {
                 sebbuild.poe_audit_core.push_finding(
                     mut findings, 1i32, .Critical, sname, "MISSING_GRANTING_UNIQUE",
                     "Skill '${eq.name}' requires equipping '${grant_uniq}' (or a unique granting it) on active weapon set(s)",
@@ -4263,56 +4330,97 @@ fn audit_pillar_1_round12(
                     "Item-granted skill '${eq.name}' has quality=${eq.quality}, expected 0",
                 )
             }
-        } else if is_asc_excl {
-            handled_as_granted = true
+        } else if is_asc_excl || eq.granted_by_asc {
+            if is_asc_excl {
+                handled_as_granted = true
+            }
             let item_granted_ok = skill_has_granting_item_on_active_ws(st, eq, "")
             if !item_granted_ok {
-                let grant_nid = sebbuild.poe_gems.skill_granting_asc_node(eq.name)
-                let has_asc_node = grant_nid != 0i32
-                    && sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), grant_nid)
-                let norm_sk = sebbuild.poe_types.norm_key(eq.name)
-                let variant_ok = if grant_nid == 30726i32 {
-                    match lookup_asc_choice(st.asc_choices.view_of(), 30726i32) {
-                        .Some(chosen) => {
-                            if norm_sk == "blades of the blackguard" {
-                                chosen == 19496i32
-                            } else if norm_sk == "blood of the arena" {
-                                chosen == 49529i32
-                            } else if norm_sk == "sand of the dunes" {
-                                chosen == 52303i32
-                            } else {
-                                true
+                if is_asc_excl {
+                    let grant_nid = sebbuild.poe_gems.skill_granting_asc_node(eq.name)
+                    let has_asc_node = grant_nid != 0i32
+                        && sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), grant_nid)
+                    let norm_sk = sebbuild.poe_types.norm_key(eq.name)
+                    let variant_ok = if grant_nid == 30726i32 {
+                        match lookup_asc_choice(st.asc_choices.view_of(), 30726i32) {
+                            .Some(chosen) => {
+                                if norm_sk == "blades of the blackguard" {
+                                    chosen == 19496i32
+                                } else if norm_sk == "blood of the arena" {
+                                    chosen == 49529i32
+                                } else if norm_sk == "sand of the dunes" {
+                                    chosen == 52303i32
+                                } else {
+                                    true
+                                }
+                            },
+                            .None => true,
+                        }
+                    } else {
+                        true
+                    }
+                    if !has_asc_node || !variant_ok {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 1i32, .Critical, sname, "MISSING_GRANTING_ASCENDANCY",
+                            "Ascendancy skill '${eq.name}' requires ascendancy node $grant_nid (with matching variant choice)",
+                        )
+                    }
+                    if eq.quality != 0i32 {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 1i32, .Critical, sname, "GRANTED_SKILL_QUALITY",
+                            "Ascendancy-granted skill '${eq.name}' has quality=${eq.quality}, expected 0",
+                        )
+                    }
+                    if eq.gem_lv > 20i32 {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 1i32, .Critical, sname, "INVALID_GRANTED_SKILL_LEVEL",
+                            "Ascendancy-granted skill '${eq.name}' has gem_lv=${eq.gem_lv} (>20)",
+                        )
+                    }
+                }
+                if has_gems && st.char_lv > 0i32 {
+                    match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
+                        .Some(sid) => {
+                            let sk = gem_db.skills[sid.to_u64()]
+                            let auto_lv = sebbuild.poe_gems.skill_auto_granted_level(sk, st.char_lv)
+                            if eq.gem_lv < auto_lv {
+                                sebbuild.poe_audit_core.push_finding(
+                                    mut findings, 1i32, .High, sname, "STALE_GRANTED_SKILL_LEVEL",
+                                    "Ascendancy-granted skill '${eq.name}' has gem_lv=${eq.gem_lv}, below auto-granted level $auto_lv for char_lv=${st.char_lv}",
+                                )
                             }
                         },
-                        .None => true,
+                        .None => {},
                     }
-                } else {
-                    true
-                }
-                if !has_asc_node || !variant_ok {
-                    sebbuild.poe_audit_core.push_finding(
-                        mut findings, 1i32, .Critical, sname, "MISSING_GRANTING_ASCENDANCY",
-                        "Ascendancy skill '${eq.name}' requires ascendancy node $grant_nid (with matching variant choice)",
-                    )
-                }
-                if eq.quality != 0i32 {
-                    sebbuild.poe_audit_core.push_finding(
-                        mut findings, 1i32, .Critical, sname, "GRANTED_SKILL_QUALITY",
-                        "Ascendancy-granted skill '${eq.name}' has quality=${eq.quality}, expected 0",
-                    )
-                }
-                if eq.gem_lv > 20i32 {
-                    sebbuild.poe_audit_core.push_finding(
-                        mut findings, 1i32, .Critical, sname, "INVALID_GRANTED_SKILL_LEVEL",
-                        "Ascendancy-granted skill '${eq.name}' has gem_lv=${eq.gem_lv} (>20)",
-                    )
                 }
             }
+        } else if is_default_atk {
+            handled_as_granted = true
+            if eq.quality > 0i32 {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .Critical, sname, "GRANTED_SKILL_QUALITY",
+                    "Default weapon attack '${eq.name}' has quality=${eq.quality}, expected 0",
+                )
+            }
+            if eq.gem_lv > 20i32 {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .Critical, sname, "INVALID_GRANTED_SKILL_LEVEL",
+                    "Default weapon attack '${eq.name}' has gem_lv=${eq.gem_lv} (>20)",
+                )
+            }
+        }
+
+        // Reject unverified granted_by_item claims on skills not actually granted by an active equipped item
+        if unverified_item_grant && grant_uniq.is_empty() && !is_asc_excl {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Critical, sname, "UNVERIFIED_ITEM_GRANT",
+                "Skill '${eq.name}' has granted_by_item=true without a granting item equipped on active weapon set(s)",
+            )
         }
 
         // Normal skill minimum obtainable gem level check
         if !handled_as_granted
-            && !eq.granted_by_item
+            && (!eq.granted_by_item || unverified_item_grant)
             && !eq.granted_by_asc
             && !sebbuild.poe_gems.skill_is_item_exclusive(eq.name)
             && !skill_has_granting_item_on_active_ws(st, eq, "")
@@ -4370,7 +4478,7 @@ fn audit_pillar_1_round12(
         }
     }
 
-    // 4. Belt charm-slot capacity audit
+    // 4. Oasis keystone & belt charm-slot capacity audit (including Act 2 quest +1 Charm Slot)
     let charm_count = 0i32
     for it in st.items {
         if it.slot == .Charm1 || it.slot == .Charm2 || it.slot == .Charm3
@@ -4379,19 +4487,40 @@ fn audit_pillar_1_round12(
         }
     }
     if charm_count > 0i32 {
-        let belt_cap = match find_item_in_slot(st.items.view_of(), .Belt) {
-            .Some(belt) => effective_belt_charm_slots_audit(belt, res),
-            .None => 0i32,
-        }
-        if charm_count > belt_cap {
-            let belt_desc = match find_item_in_slot(st.items.view_of(), .Belt) {
-                .Some(belt) => "${belt.name} (${belt.base_name})",
-                .None => "no belt equipped",
-            }
+        if state_has_oasis_audit(st) {
             sebbuild.poe_audit_core.push_finding(
-                mut findings, 1i32, .Critical, sname, "CHARM_SLOTS_EXCEEDED",
-                "Equipped $charm_count charm(s) exceeds belt capacity of $belt_cap ($belt_desc)",
+                mut findings, 1i32, .Critical, sname, "OASIS_EQUIPPED_CHARMS",
+                "Oasis keystone ($KEYSTONE_OASIS_NODE_ID_AUDIT) forbids Charms, but $charm_count charm(s) equipped",
             )
+        } else {
+            let belt_opt = find_item_in_slot(st.items.view_of(), .Belt)
+            let legal_cap = match belt_opt {
+                .Some(belt) => {
+                    let belt_slots = effective_belt_charm_slots_audit(belt, res)
+                    let quest_bonus = if sr.stage_num >= 2i32 {
+                        sebbuild.poe_mechanics.resolve_campaign_rewards(
+                            st.campaign_choices,
+                            sebbuild.poe_mechanics.ExpeditionBoons {},
+                            .Some(sr.stage_num),
+                        ).charm_slots
+                    } else {
+                        0i32
+                    }
+                    let total = belt_slots + quest_bonus
+                    if total > 3i32 { 3i32 } else { total }
+                },
+                .None => 0i32,
+            }
+            if charm_count > legal_cap {
+                let belt_desc = match belt_opt {
+                    .Some(belt) => "${belt.name} (${belt.base_name})",
+                    .None => "no belt equipped",
+                }
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .Critical, sname, "CHARM_SLOTS_EXCEEDED",
+                    "Equipped $charm_count charm(s) exceeds charm capacity of $legal_cap ($belt_desc)",
+                )
+            }
         }
     }
 
@@ -5746,6 +5875,15 @@ fn build_stage_contexts_with_opts(
             st, spec, sp_opt, res, sp_rem1, sp_rem2, mut sim_world_opt, mut sim_world_tried,
         )
 
+        let earlier_stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+        if full_stages.len() > results.stages.len() {
+            for fsr in full_stages {
+                if fsr.stage_num < sr.stage_num {
+                    earlier_stages.push(fsr.clone())
+                }
+            }
+        }
+
         ctxs.push(sebbuild.poe_audit_core.StageAuditContext {
             stage_spec: sp_opt,
             is_fast_mode: results.config.is_fast,
@@ -5799,6 +5937,7 @@ fn build_stage_contexts_with_opts(
             exp_clear_dps_floor: exp_floor,
             allow_unverified_pob_ehp: allow_unverified_pob_ehp,
             prev_stage: prev_sr_opt.clone(),
+            earlier_stages: earlier_stages,
         })
     }
     ctxs
@@ -5915,6 +6054,61 @@ pub struct AuditOptions {
     pub exported_stage_nums: Vec<i32> = [],
     pub allow_empty_pob_link: bool = false,
     pub allow_unverified_pob_ehp: bool = false,
+}
+
+pub fn resolve_effective_stage_filter(
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    export_dir: str,
+    opts: AuditOptions,
+) -> Vec<i32> needs { std.sys.Fs } {
+    let valid_result_nums = Set.new<i32>()
+    for sr in results.stages {
+        valid_result_nums.insert(sr.stage_num)
+    }
+    let out = Vec.new<i32>()
+    if !opts.stage_filters.is_empty() {
+        let seen = Set.new<i32>()
+        for sn in opts.stage_filters {
+            if valid_result_nums.contains(sn) && !seen.contains(sn) {
+                seen.insert(sn)
+                out.push(sn)
+            }
+        }
+        return out
+    }
+    if opts.stage_filter > 0i32 {
+        if valid_result_nums.contains(opts.stage_filter) {
+            out.push(opts.stage_filter)
+        }
+        return out
+    }
+    match load_manifest(export_dir) {
+        .Some(mi) => {
+            if mi.partial && !mi.exported_stage_nums_invalid && !mi.exported_stage_nums.is_empty() {
+                let partial_set = Set.new<i32>()
+                let partial_nums = Vec.new<i32>()
+                let partial_ok = for sn in mi.exported_stage_nums {
+                    if sn <= 0i32 || !valid_result_nums.contains(sn) || partial_set.contains(sn) {
+                        break false
+                    }
+                    partial_set.insert(sn)
+                    partial_nums.push(sn)
+                } else {
+                    true
+                }
+                if partial_ok
+                    && partial_set.len() < valid_result_nums.len()
+                    && mi.stage_count == partial_set.len().to_i32() {
+                    return partial_nums
+                }
+            }
+        },
+        .None => {},
+    }
+    for sr in results.stages {
+        out.push(sr.stage_num)
+    }
+    out
 }
 
 pub fn audit_unified_results_with_options(
@@ -6067,6 +6261,8 @@ pub fn audit_unified_results_with_options(
     }
     let expected_exported_count: i32 = if has_exported_subset {
         exported_set.len().to_i32()
+    } else if !spec.stages.is_empty() {
+        spec.stages.len().to_i32()
     } else {
         results.stages.len().to_i32()
     }
@@ -6172,7 +6368,10 @@ pub fn audit_unified_results_with_options(
     let (docs, doc_slots_by_stage, matched_stages) = load_pillar4_build_docs_with_slots_opts(
         stages_dir, effective_results.stages.view_of(), res, opts.allow_empty_pob_link, mut extra_findings,
     )
-    let (xml_stages, xml_root_opt, xml_text) = load_pillar4_xml_stages_with_root_and_text(pob2_dir, mut extra_findings)
+    let expected_xml_name = if !spec.build_id.is_empty() { "${spec.build_id}_1.0.xml" } else { "" }
+    let (xml_stages, xml_root_opt, xml_text) = load_pillar4_xml_stages_with_root_and_text(
+        pob2_dir, expected_xml_name, mut extra_findings,
+    )
     let actual_xml_hash = if !xml_text.is_empty() {
         let xml_raw = std.bytes.of_str(xml_text)
         sebbuild.poe_types.sha256_hex(xml_raw.view_of())
@@ -6199,7 +6398,7 @@ pub fn audit_unified_results_with_options(
                 .Some(sk_el) => sebbuild.poe_pob_runner.elem_findall(sk_el, "SkillSet").len().to_i32(),
                 .None => 0i32,
             }
-            if is_filtered && expected_exported_count > 0i32 && xml_spec_count != expected_exported_count {
+            if expected_exported_count > 0i32 && xml_spec_count != expected_exported_count {
                 sebbuild.poe_audit_core.push_finding(
                     mut extra_findings, 4i32, .Critical, "Pack", "XML_SPEC_COUNT_MISMATCH",
                     "PoB2 XML has $xml_spec_count stage specs, expected $expected_exported_count",
