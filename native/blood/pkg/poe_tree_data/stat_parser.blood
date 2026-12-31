@@ -1503,11 +1503,26 @@ fn parse_clause(
         return 0i32
     }
     if sl == "life leech effects are not removed when unreserved life is filled" {
-        set_flag(mut out, TREE_STAT_VAAL_PACT, 1.0)
+        set_flag(mut out, sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE, 1.0)
         return 0i32
     }
     if contains_sub(sl, "cannot recover life other than from leech") {
         set_flag(mut out, TREE_STAT_LEECH_ONLY_LIFE_RECOVERY, 1.0)
+        if nl == "vaal pact" {
+            set_flag(mut out, TREE_STAT_VAAL_PACT, 1.0)
+        }
+        return 0i32
+    }
+    if sl == "life leech recovers based on your elemental damage as well as physical damage" {
+        set_flag(mut out, sebbuild.poe_types.STAT_LEECH_ELE_FLAG, 1.0)
+        return 0i32
+    }
+    if sl == "life leech recovers based on your fire damage as well as physical damage" {
+        set_flag(mut out, sebbuild.poe_types.STAT_LEECH_FIRE_FLAG, 1.0)
+        return 0i32
+    }
+    if sl == "leech recovers based on chaos damage as well as physical damage" {
+        set_flag(mut out, sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG, 1.0)
         return 0i32
     }
     if contains_sub(sl, "you cannot recover energy shield") {
@@ -2234,6 +2249,10 @@ fn parse_clause(
             .None => {}
         }
     }
+    if contains_sub(sl, "skills gain a base life cost equal to base mana cost") {
+        set_flag(mut out, sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST, 1.0)
+        return 0i32
+    }
     if (contains_sub(sl, "reservation efficiency") || contains_word(sl, "spirit")) && !contains_sub(sl, "per ") {
         match extract_first_num(sl) {
             .Some(v) => {
@@ -2362,6 +2381,15 @@ fn parse_clause(
                 if contains_sub(sl, "attack speed") { add_delta(mut out, sebbuild.poe_types.STAT_ATTACK_SPEED_WHILE_LEECHING, v); return 0i32 }
                 if contains_word(sl, "armour") && contains_word(sl, "evasion") { add_delta(mut out, sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING, v); return 0i32 }
                 if !contains_word(sl, "armour") && !contains_word(sl, "evasion") { add_delta(mut out, sebbuild.poe_types.STAT_INC_DMG_WHILE_LEECHING, v); return 0i32 }
+            }
+            .None => {}
+        }
+    }
+    if contains_sub(sl, "of spell damage leeched as life") {
+        match extract_first_num(sl) {
+            .Some(v) => {
+                add_delta(mut out, sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT, v)
+                return 0i32
             }
             .None => {}
         }

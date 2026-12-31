@@ -1162,3 +1162,85 @@ test "W21A-08 ARCH_BLIND, ARCH_AMBUSH, and ARCH_IMPALE dead-archetype filtering 
     let n63365 = raw.nodes[find_raw_node_idx(raw, 63365i32)]
     assert n63365.name == "Lasting Anguish"
 }
+
+test "W22A-01 Vaal Pact, Sanguine Tides, Sanguimancy, Vitality Siphon, and elemental/fire/chaos leech flags" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all_arch = ArchetypeMask.all()
+
+    // 33369 Vaal Pact: sets TREE_STAT_VAAL_PACT, TREE_STAT_LEECH_ONLY_LIFE_RECOVERY,
+    // and STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE (plus leeched/speed modifiers).
+    let n33369 = raw.nodes[find_raw_node_idx(raw, 33369i32)]
+    assert n33369.name == "Vaal Pact"
+    let p33369 = parse_node_stats(.Keystone, n33369.name, n33369.stats.view_of(), all_arch)
+    assert p33369.missed_count == 0i32
+    assert p33369.unparsed_lines.len() == 0u64
+    assert lookup_delta(p33369.deltas.view_of(), TREE_STAT_VAAL_PACT) == 1.0
+    assert lookup_delta(p33369.deltas.view_of(), TREE_STAT_LEECH_ONLY_LIFE_RECOVERY) == 1.0
+    assert lookup_delta(p33369.deltas.view_of(), sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE) == 1.0
+    assert lookup_delta(p33369.deltas.view_of(), sebbuild.poe_types.STAT_INC_LIFE_LEECHED) == 50.0
+    assert lookup_delta(p33369.deltas.view_of(), TREE_STAT_LESS_LIFE_LEECH_SPEED_PCT) == 67.0
+
+    // 52703 Sanguine Tides: sets ONLY STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE,
+    // NOT TREE_STAT_VAAL_PACT or TREE_STAT_LEECH_ONLY_LIFE_RECOVERY.
+    let n52703 = raw.nodes[find_raw_node_idx(raw, 52703i32)]
+    assert n52703.name == "Sanguine Tides"
+    let p52703 = parse_node_stats(.Notable, n52703.name, n52703.stats.view_of(), all_arch)
+    assert p52703.missed_count == 0i32
+    assert lookup_delta(p52703.deltas.view_of(), sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE) == 1.0
+    assert lookup_delta(p52703.deltas.view_of(), TREE_STAT_VAAL_PACT) == 0.0
+    assert lookup_delta(p52703.deltas.view_of(), TREE_STAT_LEECH_ONLY_LIFE_RECOVERY) == 0.0
+
+    // Synthetic non-Vaal-Pact node with "cannot recover life other than from leech"
+    // must NOT set TREE_STAT_VAAL_PACT.
+    let synth_only = ["Cannot Recover Life other than from Leech"]
+    let p_synth_only = parse_node_stats(.Notable, "Other Keystone", synth_only, all_arch)
+    assert lookup_delta(p_synth_only.deltas.view_of(), TREE_STAT_LEECH_ONLY_LIFE_RECOVERY) == 1.0
+    assert lookup_delta(p_synth_only.deltas.view_of(), TREE_STAT_VAAL_PACT) == 0.0
+
+    // 8415 Sanguimancy: sets STAT_TREE_STAT_SANGUIMANCY_LIFE_COST = 1.0.
+    let n8415 = raw.nodes[find_raw_node_idx(raw, 8415i32)]
+    assert n8415.name == "Sanguimancy"
+    let p8415 = parse_node_stats(.Notable, n8415.name, n8415.stats.view_of(), all_arch)
+    assert p8415.missed_count == 0i32
+    assert lookup_delta(p8415.deltas.view_of(), sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST) == 1.0
+    assert lookup_delta(p8415.deltas.view_of(), sebbuild.poe_types.STAT_MANA_COST_CONVERTED_TO_LIFE) == 0.0
+
+    // 23416 Vitality Siphon: 20% of Spell Damage Leeched as Life -> STAT_SPELL_LIFE_LEECH_PCT = 20.0,
+    // NOT STAT_INC_LIFE_LEECHED.
+    let n23416 = raw.nodes[find_raw_node_idx(raw, 23416i32)]
+    assert n23416.name == "Vitality Siphon"
+    let p23416 = parse_node_stats(.Notable, n23416.name, n23416.stats.view_of(), all_arch)
+    assert p23416.missed_count == 0i32
+    assert p23416.unparsed_lines.len() == 0u64
+    assert lookup_delta(p23416.deltas.view_of(), sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT) == 20.0
+    assert lookup_delta(p23416.deltas.view_of(), sebbuild.poe_types.STAT_INC_LIFE_LEECHED) == 0.0
+
+    // 3065 Mystic Harvest: STAT_LEECH_ELE_FLAG = 1.0.
+    let n3065 = raw.nodes[find_raw_node_idx(raw, 3065i32)]
+    assert n3065.name == "Mystic Harvest"
+    let p3065 = parse_node_stats(.Notable, n3065.name, n3065.stats.view_of(), all_arch)
+    assert p3065.missed_count == 0i32
+    assert p3065.unparsed_lines.len() == 0u64
+    assert lookup_delta(p3065.deltas.view_of(), sebbuild.poe_types.STAT_LEECH_ELE_FLAG) == 1.0
+    assert lookup_delta(p3065.deltas.view_of(), sebbuild.poe_types.STAT_LEECH_FIRE_FLAG) == 0.0
+    assert lookup_delta(p3065.deltas.view_of(), sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG) == 0.0
+
+    // 1718 Vaal Artefacts: STAT_LEECH_FIRE_FLAG = 1.0.
+    let n1718 = raw.nodes[find_raw_node_idx(raw, 1718i32)]
+    assert n1718.name == "Vaal Artefacts"
+    let p1718 = parse_node_stats(.Small, n1718.name, n1718.stats.view_of(), all_arch)
+    assert p1718.missed_count == 0i32
+    assert lookup_delta(p1718.deltas.view_of(), sebbuild.poe_types.STAT_LEECH_FIRE_FLAG) == 1.0
+    assert lookup_delta(p1718.deltas.view_of(), sebbuild.poe_types.STAT_LEECH_ELE_FLAG) == 0.0
+    assert lookup_delta(p1718.deltas.view_of(), sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG) == 0.0
+
+    // 25781 Sap of Nightmares: STAT_LEECH_CHAOS_FLAG = 1.0.
+    let n25781 = raw.nodes[find_raw_node_idx(raw, 25781i32)]
+    assert n25781.name == "Sap of Nightmares"
+    let p25781 = parse_node_stats(.Notable, n25781.name, n25781.stats.view_of(), all_arch)
+    assert p25781.missed_count == 0i32
+    assert p25781.unparsed_lines.len() == 0u64
+    assert lookup_delta(p25781.deltas.view_of(), sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG) == 1.0
+    assert lookup_delta(p25781.deltas.view_of(), sebbuild.poe_types.STAT_LEECH_ELE_FLAG) == 0.0
+    assert lookup_delta(p25781.deltas.view_of(), sebbuild.poe_types.STAT_LEECH_FIRE_FLAG) == 0.0
+}
