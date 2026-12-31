@@ -602,9 +602,11 @@ test "W6-05 SupportEffect carries all 11 typed multiplier and mechanic fields" {
     let pb = db.supports[(get_support_by_name(db, "Pure Brutality") ?? 65535u16).to_u64()]
     assert approx_eq(pb.more_phys_dmg, 1.30, 0.0001)
 
-    // Heavy Swing -> more_melee_dmg = 1.35
+    // Heavy Swing (W18A-02) -> phys-only more_phys_dmg = 1.35, more_melee_dmg = 1.0, more_attack_speed = 0.90
     let hs = db.supports[(get_support_by_name(db, "Heavy Swing") ?? 65535u16).to_u64()]
-    assert approx_eq(hs.more_melee_dmg, 1.35, 0.0001)
+    assert approx_eq(hs.more_melee_dmg, 1.0, 0.0001)
+    assert approx_eq(hs.more_phys_dmg, 1.35, 0.0001)
+    assert approx_eq(hs.more_attack_speed, 0.90, 0.0001)
 
     // Chaos Attunement -> extra_phys_as[4] = 0.20, more_chaos_dmg default 1.0
     let ca = db.supports[(get_support_by_name(db, "Chaos Attunement") ?? 65535u16).to_u64()]
@@ -1152,4 +1154,66 @@ test "W17A-03 default weapon attacks, auto-granted levels, and support mechanic 
     assert approx_eq(ah_mp.stoicism_cap_pct, 0.0, 0.0001)
     assert !ah_mp.invert_res_empowered_only
     assert approx_eq(ah_mp.remnant_delay_s, 0.0, 0.0001)
+} }
+
+test "W18A-02 Heavy Swing phys-only + less AS, Charge Profusion I/II, Spell Echo, Unleash, Overabundance I" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Heavy Swing (Heavy_Swing.txt:45-47, supports_1.0.1.json):
+    // 35% more Melee Physical Damage (NOT generic more_melee_dmg) and 10% less Attack Speed
+    let hs_id = get_support_by_name(db, "Heavy Swing") ?? 65535u16
+    assert hs_id != 65535u16
+    let hs = db.supports[hs_id.to_u64()]
+    assert approx_eq(hs.more_melee_dmg, 1.0, 0.0001)
+    assert approx_eq(hs.more_phys_dmg, 1.35, 0.0001)
+    assert approx_eq(hs.more_attack_speed, 0.90, 0.0001)
+    assert hs.sim_modeled
+
+    // Charge Profusion I (Charge_Profusion_I.txt:52-61): 30% extra charge chance
+    let cp1_id = get_support_by_name(db, "Charge Profusion I") ?? 65535u16
+    assert cp1_id != 65535u16
+    let cp1_mp = db.support_mech[cp1_id.to_u64()]
+    assert approx_eq(cp1_mp.extra_charge_chance_pct, 30.0, 0.0001)
+    assert approx_eq(cp1_mp.random_extra_charge_chance_pct, 0.0, 0.0001)
+
+    // Charge Profusion II: 30% extra charge chance + 15% random extra charge chance
+    let cp2_id = get_support_by_name(db, "Charge Profusion II") ?? 65535u16
+    assert cp2_id != 65535u16
+    let cp2_mp = db.support_mech[cp2_id.to_u64()]
+    assert approx_eq(cp2_mp.extra_charge_chance_pct, 30.0, 0.0001)
+    assert approx_eq(cp2_mp.random_extra_charge_chance_pct, 15.0, 0.0001)
+
+    // Spell Echo (Spell_Echo.txt): 1 echo cascade, 30% less cast speed (0.70), 40% inc echoed AoE
+    let se_id = get_support_by_name(db, "Spell Echo") ?? 65535u16
+    assert se_id != 65535u16
+    let se = db.supports[se_id.to_u64()]
+    let se_mp = db.support_mech[se_id.to_u64()]
+    assert se_mp.spell_echo_cascades == 1i32
+    assert approx_eq(se.more_cast_speed, 0.70, 0.0001)
+    assert approx_eq(se_mp.echoed_spell_inc_aoe, 0.40, 0.0001)
+    assert se.sim_modeled
+
+    // Unleash (Unleash.txt): 2 max seals, 1 repeat/seal, 200% cast time interval (2.0), 50% less repeat dmg (0.50)
+    let un_id = get_support_by_name(db, "Unleash") ?? 65535u16
+    assert un_id != 65535u16
+    let un_mp = db.support_mech[un_id.to_u64()]
+    assert un_mp.unleash_max_seals == 2i32
+    assert un_mp.unleash_repeats_per_seal == 1i32
+    assert approx_eq(un_mp.unleash_seal_interval_cast_mult, 2.0, 0.0001)
+    assert approx_eq(un_mp.unleash_repeat_dmg_mult, 0.50, 0.0001)
+    assert db.supports[un_id.to_u64()].sim_modeled
+
+    // Overabundance I (supports_1.0.1.json): +1 Limit, 50% less Skill Effect Duration (0.50)
+    let oa1_id = get_support_by_name(db, "Overabundance I") ?? 65535u16
+    assert oa1_id != 65535u16
+    assert db.support_mech[oa1_id.to_u64()].extra_limit == 1i32
+    assert approx_eq(db.supports[oa1_id.to_u64()].more_duration, 0.50, 0.0001)
+    assert db.supports[oa1_id.to_u64()].sim_modeled
+
+    // Unrelated support keeps neutral charge defaults
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    let ah_mp = db.support_mech[ah_id.to_u64()]
+    assert approx_eq(ah_mp.extra_charge_chance_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.random_extra_charge_chance_pct, 0.0, 0.0001)
 } }

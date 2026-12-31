@@ -181,6 +181,8 @@ pub struct SupportMechParams {
     pub zerphi_glory_req: f64 = 0.0,
     pub hit_and_run_move_m: f64 = 0.0,
     pub req_stationary_s: f64 = 0.0,
+    pub extra_charge_chance_pct: f64 = 0.0,
+    pub random_extra_charge_chance_pct: f64 = 0.0,
     pub raw_param_count: u16 = 0u16,
     pub ggpk_flag_count: u16 = 0u16,
 }
@@ -510,8 +512,16 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             more_phys_dmg = mul_pct(more_phys_dmg, val)
             has_sim_typed = true
         } else if key == "support_melee_physical_damage_+%_final" {
-            more_melee_dmg = mul_pct(more_melee_dmg, val)
+            // Heavy Swing (Heavy_Swing.txt:45-47, supports_1.0.1.json:20635-20648):
+            // "Supported Skills deal 35% more Melee Physical Damage" (phys-only, NOT generic more_melee_dmg).
+            more_phys_dmg = mul_pct(more_phys_dmg, val)
             has_sim_typed = true
+        } else if key == "chance_to_gain_1_more_charge_%" {
+            // Charge Profusion I/II (Charge_Profusion_I.txt:52-61): 30% chance for an additional Charge.
+            mech.extra_charge_chance_pct = mech.extra_charge_chance_pct + val
+        } else if key == "chance_to_gain_1_more_random_charge_%" {
+            // Charge Profusion II: 15% chance for an additional random Charge.
+            mech.random_extra_charge_chance_pct = mech.random_extra_charge_chance_pct + val
         } else if key == "support_stronger_ignites_ignite_effect_+%_final"
             || key == "support_scouring_flame_ignite_effect_+%_final"
         {
@@ -545,6 +555,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             has_sim_typed = true
         } else if key == "support_auto_shotgun_attack_speed_+%_final"
             || key == "support_dual_cascade_aftershocks_attack_speed_+%_final"
+            || key == "support_melee_physical_damage_attack_speed_+%_final"
         {
             more_attack_speed = mul_pct(more_attack_speed, val)
             has_sim_typed = true
