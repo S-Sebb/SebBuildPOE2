@@ -209,6 +209,10 @@ pub struct HeraldConfig {
     pub hoc_light_res: f64 = 0.0,
     pub hoc_cold_pen: f64 = 0.0,
     pub hoc_light_pen: f64 = 0.0,
+    // R21 Chayula 3 #1: Crashing Wave (34168) increased damage % gated by recent crit within 8.0s.
+    pub hoc_crashing_wave_inc_pct: f64 = 0.0,
+    // R21 Chayula 3 #3: Ratio scaling extra Chaos from Purple Flames on Herald of Thunder bolts.
+    pub hot_chaos_scale: f64 = 1.0,
 }
 
 pub fn HeraldConfig.empty() -> HeraldConfig {
@@ -457,6 +461,7 @@ pub struct UtilitySkillState {
     pub ic_combust_base_hit_dmg: f64 = 0.0,
     pub ic_corpse_power: f64 = 1.0,
     pub ic_destabilised_until: f64 = -1.0,
+    pub ic_extra_fire_pct: f64 = 0.0,
     pub empowered_left: i32,
     pub next_warcry_t: f64,
     pub wc_atziri_loss_pct: f64 = 0.0,
@@ -501,6 +506,8 @@ pub struct UtilitySkillState {
     pub sw_added_phys_max_per_fc: f64 = 0.0,
     pub sw_life_cost: f64 = 0.0,
     pub sw_shockwave_pre_mit_phys: f64 = 0.0,
+    pub sw_wave_pre_mit_phys_post_crit: f64 = 0.0,
+    pub sw_wave_hit_chance: f64 = 1.0,
 
     // Echoing Strikes (W19 quality scaling: +0.5% more afterimage dmg/q, +1% CDR/q)
     pub has_echo_strikes: bool,
@@ -583,6 +590,11 @@ pub struct UtilitySkillState {
     pub skewer_crit_chance: f64 = 0.0,
     pub skewer_crit_mult: f64 = 1.0,
     pub skewer_inevitable_crit_mult: f64 = 1.0,
+    pub skewer_post_phys: f64 = 0.0,
+    pub skewer_life_leech_pct: f64 = 0.0,
+    pub skewer_life_leech_persist_at_full_life: bool = false,
+    pub skewer_mana_leech_pct: f64 = 0.0,
+    pub skewer_life_leech_elig_override: f64 = -1.0,
 
     // Archon of Chayula
     pub has_archon: bool,
@@ -1332,7 +1344,7 @@ pub struct TimelineState {
     pub max_self_life_last_q_pct: f64,
 
     // Probability-weighted recent crit tracking (W19 Grim Bargain fix)
-    pub last_crit_t: f64,
+    pub last_crit_t: f64 = -999.0,
     pub crit_head: u64,
     pub crit_len: u64,
     pub crit_events: [CritProbEvent; 128],
@@ -1483,7 +1495,7 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
         shocked_ground_uptime_s: 0.0,
         breach_area: 0.0,
         max_self_life_last_q_pct: 0.0,
-        last_crit_t: -100.0,
+        last_crit_t: -999.0,
         crit_head: 0u64,
         crit_len: 0u64,
         crit_events: [CritProbEvent { t: -100.0, q_no_crit: 1.0 }; 128],

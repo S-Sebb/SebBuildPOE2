@@ -396,6 +396,180 @@ pub fn record_mana_leech_instance(
     }
 }
 
+/// Accrue Into the Breach / Lucid Dreaming Purple, Red, and Blue Flames up to timestamp `t`,
+/// advancing the Remnant Resonance delay queue and updating `remnant_bonus_inc_eff_pct`
+/// and `step_purple_slope`. Safe to call multiple times at the same `t` (`step_dt_itb == 0.0`).
+pub fn accrue_itb_flames_at(cfg: TimelineConfig, mut st: TimelineState, t: f64) {
+    if !cfg.has_into_the_breach {
+        if cfg.remnant_inc_effect_pct > 0.0 {
+            let bonus_pct: f64 = compute_remnant_bonus_inc_eff_pct(st, cfg, t)
+            st.remnant_bonus_inc_eff_pct = bonus_pct
+            st.remnant_effect_mult = 1.0 + bonus_pct / 100.0
+        }
+        return
+    }
+    let step_dt_itb: f64 = std.f64.max(0.0, t - st.itb_purple_last_t)
+    if t > st.itb_purple_last_t {
+        st.itb_purple_last_t = t
+    }
+    let rate_p: f64 = cfg.itb_spawn_rate_s * cfg.itb_purple_frac * cfg.itb_pickup_frac
+    let flame_dur: f64 = if cfg.itb_purple_buff_dur_s > 0.0 { cfg.itb_purple_buff_dur_s } else { 8.0 }
+    if cfg.remnant_delay_s > 0.0 {
+        if rate_p > 0.0 && step_dt_itb > 0.0 {
+            st.itb_remnant_acc = st.itb_remnant_acc + rate_p * step_dt_itb
+            while st.itb_remnant_acc >= 1.0 - 1e-9 {
+                record_remnant_collected(mut st, t)
+                st.itb_remnant_acc = std.f64.max(0.0, st.itb_remnant_acc - 1.0)
+            }
+        }
+        let act_cnt: i32 = count_active_remnants(st, cfg, t)
+        let eff_p: f64 = std.f64.min(10.0, act_cnt.to_f64())
+        let bonus_pct: f64 = compute_remnant_bonus_inc_eff_pct(st, cfg, t)
+        st.remnant_bonus_inc_eff_pct = bonus_pct
+        st.remnant_effect_mult = 1.0 + bonus_pct / 100.0
+        st.step_eff_purple = eff_p
+        st.purple_flames = eff_p
+    } else {
+        let eff_p: f64 = std.f64.min(10.0, rate_p * std.f64.min(t, flame_dur))
+        let bonus_pct: f64 = compute_remnant_bonus_inc_eff_pct(st, cfg, t)
+        st.remnant_bonus_inc_eff_pct = bonus_pct
+        st.remnant_effect_mult = 1.0 + bonus_pct / 100.0
+        st.step_eff_purple = eff_p
+        st.purple_flames = eff_p
+    }
+    st.step_purple_slope = effective_purple_flame_slope(cfg, st.remnant_bonus_inc_eff_pct)
+    let p_frac: f64 = std.f64.clamp(cfg.itb_purple_frac, 0.0, 1.0)
+    let use_explicit_rb: bool = cfg.itb_red_frac >= 0.0 || cfg.itb_blue_frac >= 0.0
+    let red_frac: f64 = if use_explicit_rb {
+        std.f64.max(0.0, cfg.itb_red_frac)
+    } else {
+        0.5 * (1.0 - p_frac)
+    }
+    let blue_frac: f64 = if use_explicit_rb {
+        std.f64.max(0.0, cfg.itb_blue_frac)
+    } else {
+        0.5 * (1.0 - p_frac)
+    }
+    if (red_frac > 0.0 || blue_frac > 0.0) && cfg.itb_spawn_rate_s > 0.0 && cfg.itb_pickup_frac > 0.0 {
+        let rb_rate_now: f64 = if step_dt_itb > 0.0 {
+            cfg.itb_spawn_rate_s * cfg.itb_pickup_frac * step_dt_itb
+        } else {
+            0.0
+        }
+        let matured_rb: f64 = 0.0
+        if cfg.remnant_delay_s > 0.0 {
+            if rb_rate_now > 0.0 {
+                if st.itb_rb_delay_len < 128i32 {
+                    let tail_idx: i32 = (st.itb_rb_delay_head + st.itb_rb_delay_len) % 128i32
+                    st.itb_rb_delay_t[tail_idx.to_u64()] = t
+                    st.itb_rb_delay_rb[tail_idx.to_u64()] = rb_rate_now
+                    st.itb_rb_delay_len = st.itb_rb_delay_len + 1i32
+                } else {
+                    let last_idx: i32 = (st.itb_rb_delay_head + 127i32) % 128i32
+                    st.itb_rb_delay_rb[last_idx.to_u64()] = st.itb_rb_delay_rb[last_idx.to_u64()] + rb_rate_now
+                }
+            }
+            while st.itb_rb_delay_len > 0i32 {
+                let hd_u: u64 = st.itb_rb_delay_head.to_u64()
+                if t >= st.itb_rb_delay_t[hd_u] + cfg.remnant_delay_s - 1e-9 {
+                    matured_rb = matured_rb + st.itb_rb_delay_rb[hd_u]
+                    st.itb_rb_delay_rb[hd_u] = 0.0
+                    st.itb_rb_delay_head = (st.itb_rb_delay_head + 1i32) % 128i32
+                    st.itb_rb_delay_len = st.itb_rb_delay_len - 1i32
+                } else {
+                    break
+                }
+            }
+        } else {
+            matured_rb = rb_rate_now
+        }
+        if matured_rb > 0.0 {
+            if !cfg.chaos_inoculation && cfg.max_life > 0.0 && red_frac > 0.0 {
+                st.itb_red_accum = st.itb_red_accum + red_frac * matured_rb
+            }
+            if !cfg.blood_magic && !cfg.non_regen_mana_lock && cfg.max_mana > 0.0 && blue_frac > 0.0 {
+                st.itb_blue_accum = st.itb_blue_accum + blue_frac * matured_rb
+            }
+        }
+    }
+}
+
+/// R21 Code 2 #1: Drain complete accumulated Red & Blue Flame non-hit leech instances
+/// returning `(red_count, red_amount, blue_count, blue_amount)`.
+pub fn drain_matured_rb_flames(cfg: TimelineConfig, mut st: TimelineState) -> (i32, f64, i32, f64) {
+    if !cfg.has_into_the_breach {
+        return (0i32, 0.0, 0i32, 0.0)
+    }
+    let itb_rb_eff_m: f64 = if cfg.remnant_delay_s > 0.0 {
+        let delayed_bonus: f64 = std.f64.max(0.0, cfg.remnant_inc_effect_pct) / 100.0
+        std.f64.max(0.0, cfg.itb_flame_effect_mult + delayed_bonus)
+    } else if cfg.itb_flame_effect_mult != 1.0 {
+        std.f64.max(0.0, cfg.itb_flame_effect_mult)
+    } else if st.remnant_effect_mult > 0.0 {
+        st.remnant_effect_mult
+    } else {
+        1.0
+    }
+    let red_flame_n: i32 = 0i32
+    let red_flame_amt: f64 = 0.0
+    if !cfg.chaos_inoculation && cfg.max_life > 0.0 && st.itb_red_accum >= 1.0 - 1e-9 {
+        let rn: i32 = std.f64.floor(st.itb_red_accum + 1e-9).to_i32()
+        if rn > 0i32 {
+            st.itb_red_accum = std.f64.max(0.0, st.itb_red_accum - rn.to_f64())
+            red_flame_n = rn
+            red_flame_amt = 0.20 * cfg.max_life * itb_rb_eff_m
+        }
+    }
+    let blue_flame_n: i32 = 0i32
+    let blue_flame_amt: f64 = 0.0
+    if !cfg.blood_magic && !cfg.non_regen_mana_lock && cfg.max_mana > 0.0 && st.itb_blue_accum >= 1.0 - 1e-9 {
+        let bn: i32 = std.f64.floor(st.itb_blue_accum + 1e-9).to_i32()
+        if bn > 0i32 {
+            st.itb_blue_accum = std.f64.max(0.0, st.itb_blue_accum - bn.to_f64())
+            blue_flame_n = bn
+            blue_flame_amt = 0.20 * cfg.max_mana * itb_rb_eff_m
+        }
+    }
+    (red_flame_n, red_flame_amt, blue_flame_n, blue_flame_amt)
+}
+
+/// Update `st.life_leech_until`, `st.mana_leech_until`, and `st.is_leeching_active`
+/// when non-hit Red or Blue Flame leech instances are admitted.
+pub fn record_flame_leech_tracker(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    life_cur: f64,
+    mana_cur: f64,
+    t: f64,
+    red_n: i32,
+    red_amt: f64,
+    blue_n: i32,
+    blue_amt: f64,
+) {
+    if blue_n > 0i32 && blue_amt > 0.0 {
+        let m_max_f: f64 = std.f64.max(1.0, cfg.session_cfg.mana_cfg.pool_max)
+        let m_vp_f: bool = cfg.session_cfg.mana_cfg.vaal_pact != 0i32
+        if (mana_cur < m_max_f - 1e-9 || m_vp_f) && cfg.session_cfg.mana_cfg.instant_leech_frac < 1.0 - 1e-9
+            && cfg.session_cfg.mana_cfg.leech_amount_mult > 0.0 && cfg.session_cfg.mana_cfg.recovery_rate_mult > 0.0
+        {
+            let dur_mf: f64 = 1.0 / std.f64.max(0.01, cfg.session_cfg.mana_cfg.leech_rate_mult)
+            st.mana_leech_until = std.f64.max(st.mana_leech_until, t + dur_mf)
+            st.is_leeching_active = true
+        }
+    }
+    if red_n > 0i32 && red_amt > 0.0 {
+        let l_max_f: f64 = std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max)
+        let l_vp_f: bool = cfg.session_cfg.life_cfg.vaal_pact != 0i32
+        if (life_cur < l_max_f - 1e-9 || l_vp_f) && cfg.session_cfg.life_cfg.instant_leech_frac < 1.0 - 1e-9
+            && cfg.session_cfg.life_cfg.leech_amount_mult > 0.0 && cfg.session_cfg.life_cfg.recovery_rate_mult > 0.0
+        {
+            let dur_lf: f64 = 1.0 / std.f64.max(0.01, cfg.session_cfg.life_cfg.leech_rate_mult)
+            st.life_leech_until = std.f64.max(st.life_leech_until, t + dur_lf)
+            st.is_leeching_active = true
+        }
+    }
+}
+
 /// Return true if the enemy is actively Frozen at timestamp `t` (for pre-hit checks such as Heavy Frost).
 pub fn is_enemy_frozen(st: TimelineState, t: f64) -> bool {
     t < st.enemy_frozen_until - 1e-9
@@ -695,7 +869,22 @@ priv fn finish_utility_cast_session_ex(
             deplete_weakness(mut st, dot_dps * step)
         }
     }
+    accrue_itb_flames_at(cfg, mut st, t0)
+    let (u_red_n, u_red_amt, u_blue_n, u_blue_amt) = drain_matured_rb_flames(cfg, mut st)
     session.spend(t0, mc, lc, waive_mana)
+    if u_red_n > 0i32 && u_red_amt > 0.0 {
+        for _ in 0i32..u_red_n {
+            session.admit_non_hit_life_leech(t0, u_red_amt, false)
+        }
+    }
+    if u_blue_n > 0i32 && u_blue_amt > 0.0 {
+        for _ in 0i32..u_blue_n {
+            session.admit_non_hit_mana_leech(t0, u_blue_amt, false)
+        }
+    }
+    let m_cur_u: f64 = std.f64.max(0.0, q_pre.mana_cur - mc)
+    let l_cur_u: f64 = std.f64.max(0.0, q_pre.life_cur - lc)
+    record_flame_leech_tracker(mut st, cfg, l_cur_u, m_cur_u, t0, u_red_n, u_red_amt, u_blue_n, u_blue_amt)
     // Zerphi's Infamy gains 5% of actual Life spent on OTHER skills (including Blood Magic converted costs).
     let actual_life_spent: f64 = if cfg.blood_magic { lc + mc } else { lc }
     credit_zerphi_glory_from_util(mut st, cfg, actual_life_spent, is_skewer)
@@ -1139,7 +1328,175 @@ pub fn step_utility_casts_session(
         return true
     }
 
-    // 8. Infernal Cry (Infernal_Cry.txt:50-54: floor(enemy_power / 10.0), NO forced min 1).
+    // 8. Skewer BEFORE Infernal Cry (R21 MAA 3 #3; Infernal_Cry.txt:50-54, Skewer.txt:40-52).
+    // Opening Weakness before Infernal Cry avoids wasting an empowerment charge on Skewer.
+    // If `empowered_left > 0` is ever still active when Skewer lands, consume 1 charge.
+    // Travel skill resets Stoicism & Dauntless stationary; applies Immune to Weakness until Heavy Stun.
+    if st.util.has_skewer && is_boss && t >= st.util.next_skewer_t - 1e-9
+        && st.util.weakness_rem <= 0.0 && !st.util.weakness_immune
+    {
+        let move_ok: bool = st.util.skewer_requires_move_m <= 0.0
+            || st.skewer_moved_m >= st.util.skewer_requires_move_m - 1e-9
+        let zerphi_ok: bool = st.util.skewer_zerphi_glory_req <= 0.0
+            || st.util.skewer_zerphi_glory >= st.util.skewer_zerphi_glory_req - 1e-9
+        let meg_ok: bool = st.util.skewer_meg_req <= 0.0 || st.util.skewer_meg_glory >= st.util.skewer_meg_req - 1e-9
+        let rf_ok: bool = st.util.skewer_rf_cost <= 0.0 || st.rage >= st.util.skewer_rf_cost
+        if move_ok && zerphi_ok && meg_ok && rf_ok {
+            if st.util.skewer_requires_move_m > 0.0 {
+                st.skewer_moved_m = 0.0
+            }
+            if st.util.skewer_zerphi_glory_req > 0.0 {
+                st.util.skewer_zerphi_glory = std.f64.max(
+                    0.0,
+                    st.util.skewer_zerphi_glory - st.util.skewer_zerphi_glory_req,
+                )
+            }
+            if st.util.skewer_meg_req > 0.0 {
+                st.util.skewer_meg_glory = st.util.skewer_meg_glory - st.util.skewer_meg_req
+            }
+            if st.util.skewer_rf_cost > 0.0 {
+                st.rage = st.rage - st.util.skewer_rf_cost * (1.0 - st.util.skewer_rf_free_ch)
+            }
+            let eff_sk_dmg: f64 = if st.util.skewer_own_hit_dmg > 0.0 { st.util.skewer_own_hit_dmg } else { st.util.skewer_dmg }
+            let eff_sk_mana: f64 = if st.util.skewer_own_mana_cost > 0.0 { st.util.skewer_own_mana_cost } else { st.util.skewer_mana }
+            let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }
+            // Consume 1 Infernal Cry empowerment charge if still active when melee Skewer fires.
+            let sk_ic_bonus: f64 = 0.0
+            if st.util.empowered_left > 0i32 {
+                st.util.empowered_left = st.util.empowered_left - 1i32
+                if st.util.ic_extra_fire_pct > 0.0 && eff_sk_dmg > 0.0 {
+                    sk_ic_bonus = eff_sk_dmg * (st.util.ic_extra_fire_pct / 100.0)
+                }
+            }
+            let sk_dmg_after_ic: f64 = eff_sk_dmg + sk_ic_bonus
+            st.total_direct_dmg = st.total_direct_dmg + sk_dmg_after_ic
+            // Sniper's Mark consumption on utility Skewer critical hit (Snipers_Mark.txt:65-106).
+            let sk_sm_bonus: f64 = 0.0
+            if st.util.has_smark && t <= st.util.smark_target_until && st.util.skewer_crit_chance > 0.0 {
+                let sk_cc: f64 = std.f64.clamp(st.util.skewer_crit_chance, 0.0, 1.0)
+                let p_consume: f64 = if sk_cc >= 0.999 { 1.0 } else { sk_cc }
+                st.util.smark_crit_acc = st.util.smark_crit_acc + p_consume
+                if st.util.smark_crit_acc >= 1.0 - 1e-9 {
+                    let fc_amt: i32 = if is_boss { 3i32 } else if cfg.scenario.is_expedition() { 2i32 } else { 1i32 }
+                    let sm_extra: f64 = st.util.base_extra_fc_pct
+                        + st.util.sm_extra_fc_pct
+                        + st.util.mark_extra_charge_pct
+                        + st.util.mark_random_charge_pct / 3.0
+                    let _ = gain_frenzy(mut st, fc_amt, cfg.max_fc, sm_extra)
+                    if st.util.smark_crit_dmg_bonus_pct > 0.0 && sk_dmg_after_ic > 0.0 {
+                        let sk_cm: f64 = std.f64.max(1.0, st.util.skewer_crit_mult)
+                        let sk_inev: f64 = if st.util.skewer_inevitable_crit_mult > 0.0 {
+                            st.util.skewer_inevitable_crit_mult
+                        } else {
+                            1.0
+                        }
+                        sk_sm_bonus = (sk_dmg_after_ic / sk_cm) * (st.util.smark_crit_dmg_bonus_pct / 100.0) * sk_inev
+                        if sk_sm_bonus > 0.0 {
+                            st.total_direct_dmg = st.total_direct_dmg + sk_sm_bonus
+                        }
+                    }
+                    st.util.smark_uses_left = std.num.max(0i32, st.util.smark_uses_left - 1i32)
+                    if st.util.smark_uses_left <= 0i32 {
+                        st.util.smark_target_until = -1.0
+                        st.util.smark_crit_acc = 0.0
+                    } else {
+                        st.util.smark_crit_acc = std.f64.max(0.0, st.util.smark_crit_acc - 1.0)
+                    }
+                }
+            }
+            let sk_hit_tot: f64 = sk_dmg_after_ic + sk_sm_bonus
+            credit_attack_banner_glory_and_hoc_decay(mut st, cfg, t, is_boss, sk_hit_tot, st.util.skewer_dual_wield)
+            let sk_dt: f64 = std.f64.max(0.20, st.util.skewer_atk_time_s)
+            // R21 Code 2 #5: Admit utility Skewer hit leech (including per-instance Life Leech III persistence).
+            let sk_scale: f64 = if eff_sk_dmg > 0.0 { sk_hit_tot / eff_sk_dmg } else { 1.0 }
+            let sk_ll_elig: f64 = (if st.util.skewer_life_leech_elig_override >= 0.0 {
+                st.util.skewer_life_leech_elig_override
+            } else if st.util.skewer_post_phys > 0.0 {
+                st.util.skewer_post_phys
+            } else {
+                eff_sk_dmg
+            }) * sk_scale
+            let sk_ml_elig: f64 = (if st.util.skewer_post_phys > 0.0 {
+                st.util.skewer_post_phys
+            } else {
+                eff_sk_dmg
+            }) * sk_scale
+            let sk_do_ll: bool = !cfg.chaos_inoculation && st.util.skewer_life_leech_pct > 0.0 && sk_ll_elig > 0.0 && sk_hit_tot > 0.0
+            let sk_do_ml: bool = !cfg.blood_magic && !cfg.non_regen_mana_lock && st.util.skewer_mana_leech_pct > 0.0 && sk_ml_elig > 0.0 && sk_hit_tot > 0.0
+            if sk_do_ll || sk_do_ml {
+                let t0_sk: f64 = st.t
+                let step_sk: f64 = std.f64.min(sk_dt, std.f64.max(0.0, cfg.dur_s - t0_sk))
+                let q_sk_pre = session.query(t0_sk)
+                accrue_itb_flames_at(cfg, mut st, t0_sk)
+                let (sk_rn, sk_ramt, sk_bn, sk_bamt) = drain_matured_rb_flames(cfg, mut st)
+                let sk_sus = sebbuild.combat_sim.CombatSustainStepInC {
+                    t: t0_sk,
+                    t_next: t0_sk + step_sk,
+                    rage: st.rage,
+                    base_kill_degen_s: cfg.base_kill_degen_s,
+                    mana_spend: eff_sk_mana,
+                    life_spend: eff_sk_life,
+                    waive_mana_shortfall: 0i32,
+                    n_hits: 1i32,
+                    extra_self_life_spend: 0.0,
+                    mana_on_hit_flat: 0.0,
+                    life_on_hit_flat: 0.0,
+                    mana_leech_total_hit: sk_hit_tot,
+                    mana_leech_elig: sk_ml_elig,
+                    mana_leech_pct: st.util.skewer_mana_leech_pct,
+                    do_mana_leech: if sk_do_ml { 1i32 } else { 0i32 },
+                    do_life_leech: if sk_do_ll { 1i32 } else { 0i32 },
+                    life_leech_total_hit: sk_hit_tot,
+                    life_leech_elig: sk_ll_elig,
+                    life_leech_pct: st.util.skewer_life_leech_pct,
+                    life_leech_persist_at_full_life: st.util.skewer_life_leech_persist_at_full_life,
+                    non_hit_life_leech_amount: sk_ramt,
+                    non_hit_mana_leech_amount: sk_bamt,
+                    hit_echo_div: 1.0,
+                    non_hit_life_leech_count: sk_rn,
+                    non_hit_mana_leech_count: sk_bn,
+                }
+                let _ = session.step_sustain(sk_sus)
+                let sk_l_cur: f64 = std.f64.max(0.0, q_sk_pre.life_cur - eff_sk_life)
+                let sk_m_cur: f64 = std.f64.max(0.0, q_sk_pre.mana_cur - eff_sk_mana)
+                if sk_do_ll {
+                    record_life_leech_instance(mut st, cfg, sk_l_cur, t0_sk, st.util.skewer_life_leech_persist_at_full_life)
+                }
+                if sk_do_ml {
+                    record_mana_leech_instance(mut st, cfg, sk_m_cur, t0_sk)
+                }
+                record_flame_leech_tracker(mut st, cfg, sk_l_cur, sk_m_cur, t0_sk, sk_rn, sk_ramt, sk_bn, sk_bamt)
+                let actual_sk_life: f64 = if cfg.blood_magic { eff_sk_life + eff_sk_mana } else { eff_sk_life }
+                credit_zerphi_glory_from_util(mut st, cfg, actual_sk_life, true)
+                add_banner_uptime(mut st, t0_sk, t0_sk + step_sk)
+                let sc_end_sk: f64 = std.f64.min(t0_sk + step_sk, st.self_curse_until)
+                if cfg.primary_overabundance_self_curse && sc_end_sk > t0_sk {
+                    st.self_curse_active_s = st.self_curse_active_s + (sc_end_sk - t0_sk)
+                }
+                advance_darkness_and_shades(mut st, cfg, step_sk)
+                st.t = t0_sk + step_sk
+                process_expired_wind_blades_session(mut st, cfg, mut session, st.t)
+                st.continuous_channel_s = 0.0
+            } else {
+                let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, sk_dt, eff_sk_mana, eff_sk_life, true, false, true)
+            }
+            // Skewer is a Travel skill: resets Stoicism & Dauntless stationary timers.
+            st.stoicism_s = 0.0
+            st.stoicism_t = 0.0
+            st.stationary_s = 0.0
+            st.activated_mask = st.activated_mask | ACT_SKEWER
+            let base_wk_pct: f64 = if st.util.skewer_weakness_pct > 0.0 { st.util.skewer_weakness_pct } else { 8.0 }
+            let is_hs: bool = st.t < st.enemy_heavy_stun_until - 1e-9
+            let wk_pct: f64 = if is_hs { std.f64.max(base_wk_pct, 16.0) } else { base_wk_pct }
+            let dw_seg: f64 = if st.util.skewer_dual_wield { 2.0 } else { 1.0 }
+            st.util.weakness_rem = (wk_pct / 100.0) * dw_seg * current_target_max_hp(st, cfg)
+            st.util.weakness_immune = true
+            st.util.next_skewer_t = st.t + std.f64.max(1.0, st.util.skewer_cd_s)
+            return true
+        }
+    }
+
+    // 9. Infernal Cry (Infernal_Cry.txt:50-54: floor(enemy_power / 10.0), NO forced min 1).
     if st.util.has_infernal_cry && !st.util.has_no_warcries
         && t >= st.util.next_warcry_t - 1e-9 && st.util.empowered_left <= 0i32
     {
@@ -1237,18 +1594,22 @@ pub fn step_utility_casts_session(
         return true
     }
 
-    // 11. Slicing Winds.
-    if st.util.has_sw && st.frenzy >= 1i32 && t >= st.util.sw_until - 0.5 && t >= st.util.next_sw_t - 1e-9 {
+    // 11. Slicing Winds (R21 Code 2 #2; Slicing_Winds.txt:46-54: reusing while active adds duration and damage/stacks).
+    // Permit recasting early enough for the 0.75s cast to finish before `sw_until`.
+    let sw_cast_t: f64 = 0.75
+    if st.util.has_sw && st.frenzy >= 1i32 && t >= st.util.sw_until - sw_cast_t - 0.35 && t >= st.util.next_sw_t - 1e-9 {
         let fc_u: i32 = st.frenzy
-        let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.75, st.util.sw_mana, st.util.sw_life_cost, true, false)
+        let started_while_active: bool = t < st.util.sw_until - 1e-9
+        let _ = finish_utility_cast_session(mut st, cfg, mut session, sw_cast_t, st.util.sw_mana, st.util.sw_life_cost, true, false)
         let keep_p: f64 = std.f64.min(0.95, st.util.sw_keep_q)
         st.util.fc_keep_acc = st.util.fc_keep_acc + fc_u.to_f64() * keep_p
         let k_fc: i32 = std.f64.floor(st.util.fc_keep_acc).to_i32()
         st.util.fc_keep_acc = st.util.fc_keep_acc - k_fc.to_f64()
         st.frenzy = std.num.min(cfg.max_fc, k_fc)
-        let prev_sw_fc: i32 = if st.t < st.util.sw_until - 1e-9 { st.util.sw_fc_stacks } else { 0i32 }
+        let still_active: bool = started_while_active || st.t < st.util.sw_until - 1e-9
+        let prev_sw_fc: i32 = if still_active { st.util.sw_fc_stacks } else { 0i32 }
         st.util.sw_fc_stacks = std.num.min(cfg.max_fc, prev_sw_fc + fc_u)
-        let sw_base_t: f64 = if st.t < st.util.sw_until - 1e-9 { st.util.sw_until } else { st.t }
+        let sw_base_t: f64 = if still_active { st.util.sw_until } else { st.t }
         st.util.sw_until = sw_base_t + 6.0 * fc_u.to_f64() * st.util.sw_dur_mult
         if st.util.sw_cd_s > 0.0 {
             st.util.next_sw_t = st.t + st.util.sw_cd_s
@@ -1347,89 +1708,6 @@ pub fn step_utility_casts_session(
             }
             st.util.next_bw_t = st.t + st.util.bw_cd_s
             st.activated_mask = st.activated_mask | ACT_BATWING_BRUME
-            return true
-        }
-    }
-
-        // Skewer (boss only; Travel skill resets Stoicism & Dauntless stationary; Priority-1 Skewer.txt:44-52, Keywords.txt:3747-3758).
-    // Applies Immune to Weakness on hit until the target is Heavy Stunned.
-    if st.util.has_skewer && is_boss && t >= st.util.next_skewer_t - 1e-9
-        && st.util.weakness_rem <= 0.0 && !st.util.weakness_immune
-    {
-        let move_ok: bool = st.util.skewer_requires_move_m <= 0.0
-            || st.skewer_moved_m >= st.util.skewer_requires_move_m - 1e-9
-        let zerphi_ok: bool = st.util.skewer_zerphi_glory_req <= 0.0
-            || st.util.skewer_zerphi_glory >= st.util.skewer_zerphi_glory_req - 1e-9
-        let meg_ok: bool = st.util.skewer_meg_req <= 0.0 || st.util.skewer_meg_glory >= st.util.skewer_meg_req - 1e-9
-        let rf_ok: bool = st.util.skewer_rf_cost <= 0.0 || st.rage >= st.util.skewer_rf_cost
-        if move_ok && zerphi_ok && meg_ok && rf_ok {
-            if st.util.skewer_requires_move_m > 0.0 {
-                st.skewer_moved_m = 0.0
-            }
-            if st.util.skewer_zerphi_glory_req > 0.0 {
-                st.util.skewer_zerphi_glory = std.f64.max(
-                    0.0,
-                    st.util.skewer_zerphi_glory - st.util.skewer_zerphi_glory_req,
-                )
-            }
-            if st.util.skewer_meg_req > 0.0 {
-                st.util.skewer_meg_glory = st.util.skewer_meg_glory - st.util.skewer_meg_req
-            }
-            if st.util.skewer_rf_cost > 0.0 {
-                st.rage = st.rage - st.util.skewer_rf_cost * (1.0 - st.util.skewer_rf_free_ch)
-            }
-            let eff_sk_dmg: f64 = if st.util.skewer_own_hit_dmg > 0.0 { st.util.skewer_own_hit_dmg } else { st.util.skewer_dmg }
-            let eff_sk_mana: f64 = if st.util.skewer_own_mana_cost > 0.0 { st.util.skewer_own_mana_cost } else { st.util.skewer_mana }
-            let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }
-            st.total_direct_dmg = st.total_direct_dmg + eff_sk_dmg
-            // Sniper's Mark consumption on utility Skewer critical hit (Snipers_Mark.txt:65-106).
-            if st.util.has_smark && t <= st.util.smark_target_until && st.util.skewer_crit_chance > 0.0 {
-                let sk_cc: f64 = std.f64.clamp(st.util.skewer_crit_chance, 0.0, 1.0)
-                let p_consume: f64 = if sk_cc >= 0.999 { 1.0 } else { sk_cc }
-                st.util.smark_crit_acc = st.util.smark_crit_acc + p_consume
-                if st.util.smark_crit_acc >= 1.0 - 1e-9 {
-                    let fc_amt: i32 = if is_boss { 3i32 } else if cfg.scenario.is_expedition() { 2i32 } else { 1i32 }
-                    let sm_extra: f64 = st.util.base_extra_fc_pct
-                        + st.util.sm_extra_fc_pct
-                        + st.util.mark_extra_charge_pct
-                        + st.util.mark_random_charge_pct / 3.0
-                    let _ = gain_frenzy(mut st, fc_amt, cfg.max_fc, sm_extra)
-                    if st.util.smark_crit_dmg_bonus_pct > 0.0 && eff_sk_dmg > 0.0 {
-                        let sk_cm: f64 = std.f64.max(1.0, st.util.skewer_crit_mult)
-                        let sk_inev: f64 = if st.util.skewer_inevitable_crit_mult > 0.0 {
-                            st.util.skewer_inevitable_crit_mult
-                        } else {
-                            1.0
-                        }
-                        let bonus_dmg: f64 = (eff_sk_dmg / sk_cm) * (st.util.smark_crit_dmg_bonus_pct / 100.0) * sk_inev
-                        if bonus_dmg > 0.0 {
-                            st.total_direct_dmg = st.total_direct_dmg + bonus_dmg
-                        }
-                    }
-                    st.util.smark_uses_left = std.num.max(0i32, st.util.smark_uses_left - 1i32)
-                    if st.util.smark_uses_left <= 0i32 {
-                        st.util.smark_target_until = -1.0
-                        st.util.smark_crit_acc = 0.0
-                    } else {
-                        st.util.smark_crit_acc = std.f64.max(0.0, st.util.smark_crit_acc - 1.0)
-                    }
-                }
-            }
-            credit_attack_banner_glory_and_hoc_decay(mut st, cfg, t, is_boss, eff_sk_dmg, st.util.skewer_dual_wield)
-            let sk_dt: f64 = std.f64.max(0.20, st.util.skewer_atk_time_s)
-            let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, sk_dt, eff_sk_mana, eff_sk_life, true, false, true)
-            // Skewer is a Travel skill: resets Stoicism & Dauntless stationary timers.
-            st.stoicism_s = 0.0
-            st.stoicism_t = 0.0
-            st.stationary_s = 0.0
-            st.activated_mask = st.activated_mask | ACT_SKEWER
-            let base_wk_pct: f64 = if st.util.skewer_weakness_pct > 0.0 { st.util.skewer_weakness_pct } else { 8.0 }
-            let is_hs: bool = st.t < st.enemy_heavy_stun_until - 1e-9
-            let wk_pct: f64 = if is_hs { std.f64.max(base_wk_pct, 16.0) } else { base_wk_pct }
-            let dw_seg: f64 = if st.util.skewer_dual_wield { 2.0 } else { 1.0 }
-            st.util.weakness_rem = (wk_pct / 100.0) * dw_seg * current_target_max_hp(st, cfg)
-            st.util.weakness_immune = true
-            st.util.next_skewer_t = st.t + std.f64.max(1.0, st.util.skewer_cd_s)
             return true
         }
     }
@@ -1792,9 +2070,7 @@ pub fn step_attack_triggered_effects(
         if sw_active && st.util.sw_wave_dmg > 0.0 {
             let sw_cov: f64 = if is_boss { 1.0 } else { std.f64.min(2.5, hit.aoe_cov * 1.5) }
             st.total_direct_dmg = st.total_direct_dmg + st.util.sw_wave_dmg * sw_cov
-            if !is_boss {
-                st.pending_sw_wave_dmg = st.pending_sw_wave_dmg + st.util.sw_wave_dmg
-            }
+            st.pending_sw_wave_dmg = st.pending_sw_wave_dmg + st.util.sw_wave_dmg
         }
         let wb_support_stacks: i32 = if is_attack && cfg.wind_blade_stacks_on_hit > 0i32 {
             cfg.wind_blade_stacks_on_hit
@@ -1817,8 +2093,17 @@ pub fn step_attack_triggered_effects(
                     push_wind_blade(mut st, wb_phys, t)
                 }
             }
-            if sw_active && st.util.sw_wave_dmg > 0.0 && st.util.sw_shockwave_pre_mit_phys > 0.0 {
-                push_wind_blade(mut st, st.util.sw_shockwave_pre_mit_phys, t)
+            // R21 Code 2 #3: Prefer post-crit pre-mit phys for SW shockwaves, scaled by sw_wave_hit_chance.
+            if sw_active && st.util.sw_wave_dmg > 0.0 {
+                let sw_wb_base: f64 = if st.util.sw_wave_pre_mit_phys_post_crit > 0.0 {
+                    st.util.sw_wave_pre_mit_phys_post_crit
+                } else {
+                    st.util.sw_shockwave_pre_mit_phys
+                }
+                let sw_wb_phys: f64 = sw_wb_base * std.f64.clamp(st.util.sw_wave_hit_chance, 0.0, 1.0)
+                if sw_wb_phys > 0.0 {
+                    push_wind_blade(mut st, sw_wb_phys, t)
+                }
             }
         }
 

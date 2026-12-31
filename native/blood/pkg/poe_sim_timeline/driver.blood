@@ -50,6 +50,29 @@ priv fn build_report(
                 eff_hc.hoc_purple_slope = effective_purple_flame_slope(cfg, st.remnant_bonus_inc_eff_pct)
             }
         }
+        // R21 Chayula 3 #1: Gate Crashing Wave (34168) by recent critical hit within 8.0s.
+        if eff_hc.hoc_crashing_wave_inc_pct > 0.0 {
+            let cw_weight: f64 = if st.crit_len > 0u64 {
+                crit_in_8s_prob(st, st.t)
+            } else if st.last_crit_t >= -50.0 && st.t >= st.last_crit_t - 1e-9 && st.t - st.last_crit_t <= 8.0 + 1e-9 {
+                1.0
+            } else {
+                0.0
+            }
+            if cw_weight > 0.0 {
+                let cw_add: f64 = (eff_hc.hoc_crashing_wave_inc_pct * cw_weight) / 100.0
+                eff_hc.hoc_hi = eff_hc.hoc_hi + cw_add
+                if eff_hc.hoc_fire_scale_mult > 0.0 {
+                    eff_hc.hoc_fire_scale_mult = eff_hc.hoc_fire_scale_mult + cw_add
+                }
+                if eff_hc.hoc_cold_scale_mult > 0.0 {
+                    eff_hc.hoc_cold_scale_mult = eff_hc.hoc_cold_scale_mult + cw_add
+                }
+                if eff_hc.hoc_light_scale_mult > 0.0 {
+                    eff_hc.hoc_light_scale_mult = eff_hc.hoc_light_scale_mult + cw_add
+                }
+            }
+        }
         let bonus: f64 = compute_boss_decay_window_bonus(
             eff_hc,
             st.boss_decay,
@@ -282,6 +305,20 @@ priv fn advance_idle_step(
         st.rage = std.f64.max(0.0, st.rage - 5.0 * idle_dt)
         idle_losing_rage = true
     }
+    // R21 Code 2 #1: Process matured Red & Blue Flames during idle/wait/reposition intervals too.
+    accrue_itb_flames_at(cfg, mut st, t)
+    let (idle_rn, idle_ramt, idle_bn, idle_bamt) = drain_matured_rb_flames(cfg, mut st)
+    if idle_rn > 0i32 && idle_ramt > 0.0 {
+        for _ in 0i32..idle_rn {
+            session.admit_non_hit_life_leech(t, idle_ramt, false)
+        }
+    }
+    if idle_bn > 0i32 && idle_bamt > 0.0 {
+        for _ in 0i32..idle_bn {
+            session.admit_non_hit_mana_leech(t, idle_bamt, false)
+        }
+    }
+    record_flame_leech_tracker(mut st, cfg, idle_q_pre.life_cur, idle_q_pre.mana_cur, t, idle_rn, idle_ramt, idle_bn, idle_bamt)
     session.advance(t_next, if idle_losing_rage { 0.0 } else { st.rage }, cfg.base_kill_degen_s)
     if !is_boss {
         step_herald_effects_session(
@@ -383,116 +420,9 @@ pub fn simulate_timeline_with_ctx<C>(
         // Refresh active-leech query before Into the Breach & hit_fn so `hit_fn` sees live state.
         let q_step_start = session.query(t)
         refresh_is_leeching_active(mut st, cfg, q_step_start.life_cur, q_step_start.mana_cur, t)
-        // Into the Breach / Lucid Dreaming Purple Flames (+ Remnant Resonance per-remnant delay & additive effect)
+        // Into the Breach / Lucid Dreaming Purple, Red & Blue Flames (+ Remnant Resonance delay queue)
         // Updated BEFORE hit_fn so the attack at timestamp t sees up-to-date flame stacks.
-        let itb_rb_eff_m: f64 = 1.0
-        if cfg.has_into_the_breach {
-            let step_dt_itb: f64 = std.f64.max(0.0, t - st.itb_purple_last_t)
-            st.itb_purple_last_t = t
-            let rate_p: f64 = cfg.itb_spawn_rate_s * cfg.itb_purple_frac * cfg.itb_pickup_frac
-            let flame_dur: f64 = if cfg.itb_purple_buff_dur_s > 0.0 { cfg.itb_purple_buff_dur_s } else { 8.0 }
-            if cfg.remnant_delay_s > 0.0 {
-                if rate_p > 0.0 && step_dt_itb > 0.0 {
-                    st.itb_remnant_acc = st.itb_remnant_acc + rate_p * step_dt_itb
-                    while st.itb_remnant_acc >= 1.0 - 1e-9 {
-                        record_remnant_collected(mut st, t)
-                        st.itb_remnant_acc = std.f64.max(0.0, st.itb_remnant_acc - 1.0)
-                    }
-                }
-                let act_cnt: i32 = count_active_remnants(st, cfg, t)
-                let eff_p: f64 = std.f64.min(10.0, act_cnt.to_f64())
-                let bonus_pct: f64 = compute_remnant_bonus_inc_eff_pct(st, cfg, t)
-                st.remnant_bonus_inc_eff_pct = bonus_pct
-                st.remnant_effect_mult = 1.0 + bonus_pct / 100.0
-                st.step_eff_purple = eff_p
-                st.purple_flames = eff_p
-            } else {
-                let eff_p: f64 = std.f64.min(10.0, rate_p * std.f64.min(t, flame_dur))
-                let bonus_pct: f64 = compute_remnant_bonus_inc_eff_pct(st, cfg, t)
-                st.remnant_bonus_inc_eff_pct = bonus_pct
-                st.remnant_effect_mult = 1.0 + bonus_pct / 100.0
-                st.step_eff_purple = eff_p
-                st.purple_flames = eff_p
-            }
-            st.step_purple_slope = effective_purple_flame_slope(cfg, st.remnant_bonus_inc_eff_pct)
-            // Red & Blue Flames of Chayula (Keywords.txt:412-422, 463-466, 2675-2689,
-            // Into_the_Breach.txt:50-57, 156-159, 236-245):
-            // Accumulate pickups over elapsed dt (respecting Remnant Resonance delay queue)
-            // and emit ONLY complete non-hit Flame instances (`n = floor(accum)`) through
-            // `CombatSustainStepInC.non_hit_*_leech_*` so they bypass monster Leech Resistance,
-            // the 40k hit-damage cap, and primary attack-speed slicing.
-            let p_frac: f64 = std.f64.clamp(cfg.itb_purple_frac, 0.0, 1.0)
-            let use_explicit_rb: bool = cfg.itb_red_frac >= 0.0 || cfg.itb_blue_frac >= 0.0
-            let red_frac: f64 = if use_explicit_rb {
-                std.f64.max(0.0, cfg.itb_red_frac)
-            } else {
-                0.5 * (1.0 - p_frac)
-            }
-            let blue_frac: f64 = if use_explicit_rb {
-                std.f64.max(0.0, cfg.itb_blue_frac)
-            } else {
-                0.5 * (1.0 - p_frac)
-            }
-            if (red_frac > 0.0 || blue_frac > 0.0) && cfg.itb_spawn_rate_s > 0.0 && cfg.itb_pickup_frac > 0.0 {
-                let rb_rate_now: f64 = if step_dt_itb > 0.0 {
-                    cfg.itb_spawn_rate_s * cfg.itb_pickup_frac * step_dt_itb
-                } else {
-                    0.0
-                }
-                let matured_rb: f64 = 0.0
-                if cfg.remnant_delay_s > 0.0 {
-                    if rb_rate_now > 0.0 {
-                        if st.itb_rb_delay_len < 128i32 {
-                            let tail_idx: i32 = (st.itb_rb_delay_head + st.itb_rb_delay_len) % 128i32
-                            st.itb_rb_delay_t[tail_idx.to_u64()] = t
-                            st.itb_rb_delay_rb[tail_idx.to_u64()] = rb_rate_now
-                            st.itb_rb_delay_len = st.itb_rb_delay_len + 1i32
-                        } else {
-                            let last_idx: i32 = (st.itb_rb_delay_head + 127i32) % 128i32
-                            st.itb_rb_delay_rb[last_idx.to_u64()] = st.itb_rb_delay_rb[last_idx.to_u64()] + rb_rate_now
-                        }
-                    }
-                    while st.itb_rb_delay_len > 0i32 {
-                        let hd_u: u64 = st.itb_rb_delay_head.to_u64()
-                        if t >= st.itb_rb_delay_t[hd_u] + cfg.remnant_delay_s - 1e-9 {
-                            matured_rb = matured_rb + st.itb_rb_delay_rb[hd_u]
-                            st.itb_rb_delay_rb[hd_u] = 0.0
-                            st.itb_rb_delay_head = (st.itb_rb_delay_head + 1i32) % 128i32
-                            st.itb_rb_delay_len = st.itb_rb_delay_len - 1i32
-                        } else {
-                            break
-                        }
-                    }
-                    // Remnant Resonance / delayed remnant supports additively combine with
-                    // `cfg.itb_flame_effect_mult` (e.g. Lv 20 ItB 1.50 + 0.40 = 1.90).
-                    let delayed_bonus: f64 = std.f64.max(0.0, cfg.remnant_inc_effect_pct) / 100.0
-                    itb_rb_eff_m = std.f64.max(0.0, cfg.itb_flame_effect_mult + delayed_bonus)
-                } else {
-                    matured_rb = rb_rate_now
-                    // `itb_flame_effect_mult != 1.0` already includes base + gem + quality + remnant effect.
-                    // When left at default `1.0`, preserve legacy `st.remnant_effect_mult` behavior.
-                    itb_rb_eff_m = if cfg.itb_flame_effect_mult != 1.0 {
-                        std.f64.max(0.0, cfg.itb_flame_effect_mult)
-                    } else if st.remnant_effect_mult > 0.0 {
-                        st.remnant_effect_mult
-                    } else {
-                        1.0
-                    }
-                }
-                if matured_rb > 0.0 {
-                    if !cfg.chaos_inoculation && cfg.max_life > 0.0 && red_frac > 0.0 {
-                        st.itb_red_accum = st.itb_red_accum + red_frac * matured_rb
-                    }
-                    if !cfg.blood_magic && !cfg.non_regen_mana_lock && cfg.max_mana > 0.0 && blue_frac > 0.0 {
-                        st.itb_blue_accum = st.itb_blue_accum + blue_frac * matured_rb
-                    }
-                }
-            }
-        } else if cfg.remnant_inc_effect_pct > 0.0 {
-            let bonus_pct: f64 = compute_remnant_bonus_inc_eff_pct(st, cfg, t)
-            st.remnant_bonus_inc_eff_pct = bonus_pct
-            st.remnant_effect_mult = 1.0 + bonus_pct / 100.0
-        }
+        accrue_itb_flames_at(cfg, mut st, t)
         // Expire stale Sacrificial Flames and acquire current hit's flame BEFORE hit_fn
         // so evaluator.blood passes extra_fire_pct = 12 * flames BEFORE Pure Brutality & mitigation!
         let inf_pre_acquired: bool = false
@@ -819,6 +749,62 @@ pub fn simulate_timeline_with_ctx<C>(
             eff_n_hits = if sa_nh > 1i32 { sa_nh } else { 1i32 }
         }
 
+        // R21 Code 2 #6 & #7 (Spell_Echo.txt:45-57, Snipers_Mark.txt:65-106):
+        // Resolve Sniper's Mark BEFORE damage dispatch / sustain / target-HP resolution,
+        // and divide by `echo_div` so ONLY the single consuming critical echo hit gets the bonus.
+        let echo_div: f64 = std.f64.max(1.0, hit.echo_div)
+        let smark_ll_override: f64 = hit.life_leech_elig_override
+        if st.util.has_smark && t <= st.util.smark_target_until && hit.crit_chance > 0.0 {
+            st.util.smark_crit_acc = st.util.smark_crit_acc + hit.hit_chance * hit.crit_chance * eff_n_hits.to_f64()
+            if st.util.smark_crit_acc >= 1.0 - 1e-9 {
+                if can_gen_fc {
+                    let fc_amt: i32 = if is_boss { 3i32 } else if cfg.scenario.is_expedition() { 2i32 } else { 1i32 }
+                    let sm_extra: f64 = st.util.base_extra_fc_pct
+                        + st.util.sm_extra_fc_pct
+                        + st.util.mark_extra_charge_pct
+                        + st.util.mark_random_charge_pct / 3.0
+                    let _ = gain_frenzy(mut st, fc_amt, cfg.max_fc, sm_extra)
+                }
+                if st.util.smark_crit_dmg_bonus_pct > 0.0 && h_tot > 0.0 && !no_damage {
+                    let crit_div: f64 = std.f64.max(1.0, hit.crit_mult)
+                    let one_hit_dmg: f64 = h_tot * charge_strike_dmg_mult * frac
+                    let inev_m: f64 = if cfg.inevitable_crit_dmg_mult > 0.0 {
+                        cfg.inevitable_crit_dmg_mult
+                    } else {
+                        1.0
+                    }
+                    let sm_bonus_dmg: f64 = (one_hit_dmg / echo_div / crit_div)
+                        * (st.util.smark_crit_dmg_bonus_pct / 100.0)
+                        * inev_m
+                    if sm_bonus_dmg > 0.0 {
+                        let per_hit_sm_bonus: f64 = if eff_n_hits > 0i32 && frac > 0.0 {
+                            sm_bonus_dmg / (eff_n_hits.to_f64() * frac)
+                        } else {
+                            sm_bonus_dmg
+                        }
+                        let sm_scale_tot: f64 = (h_tot + per_hit_sm_bonus) / h_tot
+                        h_pp = h_pp * sm_scale_tot
+                        h_pc = h_pc * sm_scale_tot
+                        h_pf = h_pf * sm_scale_tot
+                        h_pl = h_pl * sm_scale_tot
+                        h_pch = h_pch * sm_scale_tot
+                        h_tot = h_pp + h_pc + h_pf + h_pl + h_pch
+                        if smark_ll_override >= 0.0 {
+                            smark_ll_override = smark_ll_override * sm_scale_tot
+                        }
+                        st_dmg = st_dmg + sm_bonus_dmg
+                    }
+                }
+                st.util.smark_uses_left = std.num.max(0i32, st.util.smark_uses_left - 1i32)
+                if st.util.smark_uses_left <= 0i32 {
+                    st.util.smark_target_until = -1.0
+                    st.util.smark_crit_acc = 0.0
+                } else {
+                    st.util.smark_crit_acc = std.f64.max(0.0, st.util.smark_crit_acc - 1.0)
+                }
+            }
+        }
+
         // Active Skewer Weakness multiplier (`Keywords.txt:3747-3758`: 20% more damage while open)
         let weakness_mult: f64 = if st.util.weakness_rem > 0.0 { 1.20 } else { 1.0 }
 
@@ -947,7 +933,6 @@ pub fn simulate_timeline_with_ctx<C>(
         // Ailment + Ignite + Poison step via CombatSession
         // When Shadow Assault triggers Shade Dashes with `sa_rat != 1.0`, split ordinary strikes
         // and Shade Dashes into separate ailment hit groups so ailments reflect Shade Dash magnitude.
-        let echo_div: f64 = std.f64.max(1.0, hit.echo_div)
         let n_ail_r: i32 = round_pos_half_even((if sa_split_ail { sa_strike_hits_f } else { eff_n_hits.to_f64() }) * echo_div)
         let n_ail_hits: i32 = if n_ail_r > 1i32 { n_ail_r } else { 1i32 }
         let n_sa_dash_r: i32 = if sa_split_ail && cfg.sa_rat > 0.0 {
@@ -1138,8 +1123,8 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         let ml_elig_base: f64 = (if has_u32(fl, HIT_FLAG_OISINS_OATH) { h_pc + h_pf + h_pl } else { h_pp })
             + (if has_u32(fl, HIT_FLAG_SAP_NIGHTMARES) { h_pch } else { 0.0 })
-        let ll_elig_base: f64 = if hit.life_leech_elig_override >= 0.0 {
-            hit.life_leech_elig_override * dmg_scale
+        let ll_elig_base: f64 = if smark_ll_override >= 0.0 {
+            smark_ll_override * dmg_scale
         } else {
             h_pp + (if has_u32(fl, HIT_FLAG_SAP_NIGHTMARES) { h_pch } else { 0.0 })
         }
@@ -1155,26 +1140,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let do_ll: i32 = if cfg.has_life_drain && hit.eff_ll_pct > 0.0 && ll_elig > 0.0 { 1i32 } else { 0i32 }
 
         // Fire ONLY complete accumulated Red/Blue Flame non-hit leech instances (`floor(accum)`).
-        let red_flame_n: i32 = 0i32
-        let red_flame_amt: f64 = 0.0
-        if cfg.has_into_the_breach && !cfg.chaos_inoculation && cfg.max_life > 0.0 && st.itb_red_accum >= 1.0 - 1e-9 {
-            let rn: i32 = std.f64.floor(st.itb_red_accum + 1e-9).to_i32()
-            if rn > 0i32 {
-                st.itb_red_accum = std.f64.max(0.0, st.itb_red_accum - rn.to_f64())
-                red_flame_n = rn
-                red_flame_amt = 0.20 * cfg.max_life * itb_rb_eff_m
-            }
-        }
-        let blue_flame_n: i32 = 0i32
-        let blue_flame_amt: f64 = 0.0
-        if cfg.has_into_the_breach && !cfg.blood_magic && !cfg.non_regen_mana_lock && cfg.max_mana > 0.0 && st.itb_blue_accum >= 1.0 - 1e-9 {
-            let bn: i32 = std.f64.floor(st.itb_blue_accum + 1e-9).to_i32()
-            if bn > 0i32 {
-                st.itb_blue_accum = std.f64.max(0.0, st.itb_blue_accum - bn.to_f64())
-                blue_flame_n = bn
-                blue_flame_amt = 0.20 * cfg.max_mana * itb_rb_eff_m
-            }
-        }
+        let (red_flame_n, red_flame_amt, blue_flame_n, blue_flame_amt) = drain_matured_rb_flames(cfg, mut st)
 
         let berserk_rage_for_sustain: f64 = if is_losing_rage { 0.0 } else { st.rage }
         let t_next: f64 = t + dt
@@ -1211,35 +1177,20 @@ pub fn simulate_timeline_with_ctx<C>(
             let m_cur_hit: f64 = std.f64.min(m_max_h, std.f64.max(0.0, q_pre.mana_cur - mana_spent) + moh_f)
             record_mana_leech_instance(mut st, cfg, m_cur_hit, t)
         }
-        if blue_flame_n > 0i32 && blue_flame_amt > 0.0 {
-            let m_max_f: f64 = std.f64.max(1.0, cfg.session_cfg.mana_cfg.pool_max)
-            let m_cur_f: f64 = std.f64.min(m_max_f, std.f64.max(0.0, q_pre.mana_cur - mana_spent) + moh_f)
-            let m_vp_f: bool = cfg.session_cfg.mana_cfg.vaal_pact != 0i32
-            if (m_cur_f < m_max_f - 1e-9 || m_vp_f) && cfg.session_cfg.mana_cfg.instant_leech_frac < 1.0 - 1e-9
-                && cfg.session_cfg.mana_cfg.leech_amount_mult > 0.0 && cfg.session_cfg.mana_cfg.recovery_rate_mult > 0.0
-            {
-                let dur_mf: f64 = 1.0 / std.f64.max(0.01, cfg.session_cfg.mana_cfg.leech_rate_mult)
-                st.mana_leech_until = std.f64.max(st.mana_leech_until, t + dur_mf)
-                st.is_leeching_active = true
-            }
-        }
         if do_ll != 0i32 {
             let l_max_h: f64 = std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max)
             let l_cur_hit: f64 = std.f64.min(l_max_h, std.f64.max(0.0, q_pre.life_cur - life_spent - extra_sl) + loh_f)
             record_life_leech_instance(mut st, cfg, l_cur_hit, t, sus_in.life_leech_persist_at_full_life)
         }
-        if red_flame_n > 0i32 && red_flame_amt > 0.0 {
-            let l_max_f: f64 = std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max)
-            let l_cur_f: f64 = std.f64.min(l_max_f, std.f64.max(0.0, q_pre.life_cur - life_spent - extra_sl) + loh_f)
-            let l_vp_f: bool = cfg.session_cfg.life_cfg.vaal_pact != 0i32
-            if (l_cur_f < l_max_f - 1e-9 || l_vp_f) && cfg.session_cfg.life_cfg.instant_leech_frac < 1.0 - 1e-9
-                && cfg.session_cfg.life_cfg.leech_amount_mult > 0.0 && cfg.session_cfg.life_cfg.recovery_rate_mult > 0.0
-            {
-                let dur_lf: f64 = 1.0 / std.f64.max(0.01, cfg.session_cfg.life_cfg.leech_rate_mult)
-                st.life_leech_until = std.f64.max(st.life_leech_until, t + dur_lf)
-                st.is_leeching_active = true
-            }
-        }
+        let m_cur_fl: f64 = std.f64.min(
+            std.f64.max(1.0, cfg.session_cfg.mana_cfg.pool_max),
+            std.f64.max(0.0, q_pre.mana_cur - mana_spent) + moh_f,
+        )
+        let l_cur_fl: f64 = std.f64.min(
+            std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max),
+            std.f64.max(0.0, q_pre.life_cur - life_spent - extra_sl) + loh_f,
+        )
+        record_flame_leech_tracker(mut st, cfg, l_cur_fl, m_cur_fl, t, red_flame_n, red_flame_amt, blue_flame_n, blue_flame_amt)
         // Separate Shade Dash ailment hit group scaled by `cfg.sa_rat` (pre-mit and post-mit).
         if n_sa_dash_hits > 0i32 {
             let sr: f64 = cfg.sa_rat
@@ -1452,44 +1403,6 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
 
-        // Sniper's Mark crit activation (Snipers_Mark.txt:65-106):
-        // Activate and consume Mark for its Critical Damage Bonus EVEN when Frenzy Charge gain is blocked
-        // (e.g. Eviscerate), suppressing ONLY the Frenzy Charge reward when !can_gen_fc.
-        if st.util.has_smark && t <= st.util.smark_target_until && hit.crit_chance > 0.0 {
-            st.util.smark_crit_acc = st.util.smark_crit_acc + hit.hit_chance * hit.crit_chance * eff_n_hits.to_f64()
-            if st.util.smark_crit_acc >= 1.0 - 1e-9 {
-                if can_gen_fc {
-                    let fc_amt: i32 = if is_boss { 3i32 } else if cfg.scenario.is_expedition() { 2i32 } else { 1i32 }
-                    let sm_extra: f64 = st.util.base_extra_fc_pct
-                        + st.util.sm_extra_fc_pct
-                        + st.util.mark_extra_charge_pct
-                        + st.util.mark_random_charge_pct / 3.0
-                    let _ = gain_frenzy(mut st, fc_amt, cfg.max_fc, sm_extra)
-                }
-                // Apply Sniper's Mark Critical Damage Bonus to the consuming critical hit.
-                if st.util.smark_crit_dmg_bonus_pct > 0.0 && h_tot > 0.0 && !no_damage {
-                    let crit_div: f64 = std.f64.max(1.0, hit.crit_mult)
-                    let one_hit_dmg: f64 = h_tot * charge_strike_dmg_mult * frac
-                    let inev_m: f64 = if cfg.inevitable_crit_dmg_mult > 0.0 {
-                        cfg.inevitable_crit_dmg_mult
-                    } else {
-                        1.0
-                    }
-                    let bonus_dmg: f64 = (one_hit_dmg / crit_div) * (st.util.smark_crit_dmg_bonus_pct / 100.0) * inev_m
-                    if bonus_dmg > 0.0 {
-                        st.total_direct_dmg = st.total_direct_dmg + bonus_dmg
-                    }
-                }
-                st.util.smark_uses_left = std.num.max(0i32, st.util.smark_uses_left - 1i32)
-                if st.util.smark_uses_left <= 0i32 {
-                    st.util.smark_target_until = -1.0
-                    st.util.smark_crit_acc = 0.0
-                } else {
-                    st.util.smark_crit_acc = std.f64.max(0.0, st.util.smark_crit_acc - 1.0)
-                }
-            }
-        }
-
         // Combat Frenzy on new Freeze, Electrocute, or Pin immobilisation events
         if can_gen_fc && st.util.has_cfrenzy && (frz_delta > 0i32 || elec_proc || pin_proc) && t - st.util.last_cf_t >= st.util.cf_cd_s - 1e-9 {
             let cf_extra: f64 = st.util.base_extra_fc_pct
@@ -1528,9 +1441,15 @@ pub fn simulate_timeline_with_ctx<C>(
         st.purple_add_area = st.purple_add_area + st.step_eff_purple * st.step_purple_slope
         st.att_m_area = st.att_m_area + st.step_att_m
 
+        let sw_wave_st: f64 = st.pending_sw_wave_dmg
+        st.pending_sw_wave_dmg = 0.0
         let non_herald_attack: bool = is_attack && !is_herald
         if is_boss && cfg.heralds.has_hoc && non_herald_attack && h_tot > 0.0 {
             st.boss_decay = st.boss_decay + cfg.heralds.hoc_decay_per_hit * eff_n_hits.to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
+        }
+        // R21 Code 2 #4: Slicing Winds shockwaves inflict HoC Decay as a separate non-Herald Attack Hit.
+        if is_boss && cfg.heralds.has_hoc && sw_wave_st > 0.0 {
+            st.boss_decay = st.boss_decay + cfg.heralds.hoc_decay_per_hit * std.f64.clamp(st.util.sw_wave_hit_chance, 0.0, 1.0)
         }
 
         // Banner Glory strictly from qualifying Attack Hits using Monster Power
@@ -1586,8 +1505,6 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Clear / Expedition pack HP, on-kill recovery & all 5 Heralds (with W19 HoA gate!)
-        let sw_wave_st: f64 = st.pending_sw_wave_dmg
-        st.pending_sw_wave_dmg = 0.0
         if !is_boss {
             let grasp_dmg: f64 = if hit.grasp_exp_mult > 0.0 { h_tot * hit.grasp_exp_mult * frac } else { 0.0 }
             let single_hit: f64 = if consumed_fc > 0i32 {
@@ -1618,6 +1535,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 },
             )
             // Route Slicing Winds wave direct damage through Clear/Expedition target-damage & death resolution.
+            // R21 Code 2 #4: Shockwave inflicts HoC Decay as a separate non-Herald Attack Hit.
             if sw_wave_st > 0.0 {
                 step_herald_effects_session(
                     mut st,
@@ -1631,12 +1549,12 @@ pub fn simulate_timeline_with_ctx<C>(
                     0.0,
                     HeraldStepFlags {
                         can_gain_frenzy: false,
-                        can_inflict_decay: false,
+                        can_inflict_decay: true,
                         can_trigger_hoa: true,
                         no_dot,
                         strike_esc_step: 0.0,
                         strike_count: 0i32,
-                        hit_chance: std.f64.clamp(hit.hit_chance, 0.0, 1.0),
+                        hit_chance: std.f64.clamp(st.util.sw_wave_hit_chance, 0.0, 1.0),
                         phys_hit_dmg: 0.0,
                         ledger_t: t_next,
                     },

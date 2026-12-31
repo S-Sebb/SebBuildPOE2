@@ -380,6 +380,8 @@ priv fn hit_all_heralds(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutpu
 
 test "all 5 heralds trigger properly in Clear scenario (HoI, HoT, HoA, HoB, HoC)" {
     let cfg = make_base_cfg(.Clear, 4.0)
+    // Two-hit pack HP (7000 vs 6500/hit) lets Bleed accumulate Blood Loss before the killing blow.
+    cfg.pack_hp = 7000.0
     cfg.session_cfg.ail_cfg.bleed_chance = 1.0
     cfg.heralds.has_hoi = true
     cfg.heralds.hoi_total_dmg = 300.0
@@ -604,6 +606,8 @@ test "utility casts: Shroud CD reset on kill, Echoing Strikes quality CD, Blood 
 
 test "Herald of Blood AoF conversion and CI ES self-damage check" {
     let cfg = make_base_cfg(.Clear, 4.0)
+    // Two-hit pack HP (7000 vs 6500/hit) lets Bleed accumulate Blood Loss before the killing blow.
+    cfg.pack_hp = 7000.0
     cfg.chaos_inoculation = true
     cfg.max_es = 1000.0
     cfg.es_regen_s = 100.0
@@ -5014,4 +5018,463 @@ test "W24B-01 #12 Sniper's Mark scales by inevitable_crit_dmg_mult and utility S
     assert std.f64.abs(st_sk.total_direct_dmg - 250.0) < 1e-6
     assert st_sk.util.smark_target_until < 0.0
     assert st_sk.frenzy == 3i32
+}
+
+// ===========================================================================
+// W25A-12 Regression Tests (R21 Code 2, Chayula 3, MAA 3)
+// ===========================================================================
+
+priv fn hit_w25a_zero(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 0.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY
+    h
+}
+
+priv fn hit_w25a_sword_sw(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_SWORD_EQUIPPED
+    h.hit_chance = 1.0
+    h.aoe_cov = 1.0
+    h
+}
+
+priv fn hit_w25a_smark_echo(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 400.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY
+    h.echo_div = 2.0
+    h.crit_chance = 1.0
+    h.crit_mult = 2.0
+    h.hit_chance = 1.0
+    h.eff_ll_pct = 0.10
+    h.life_leech_elig_override = 400.0
+    h
+}
+
+test "W25A-12 #1 Red & Blue Flames drain during idle Eviscerate wait intervals" {
+    let cfg = make_base_cfg(.Boss, 3.0)
+    cfg.max_life = 2000.0
+    cfg.max_mana = 1000.0
+    cfg.has_life_drain = true
+    cfg.has_into_the_breach = true
+    cfg.itb_spawn_rate_s = 2.0
+    cfg.itb_pickup_frac = 1.0
+    cfg.itb_purple_frac = 0.0
+    cfg.itb_red_frac = 0.5
+    cfg.itb_blue_frac = 0.5
+    cfg.itb_flame_effect_mult = 1.0
+    cfg.eviscerate_charge_strikes = true
+    cfg.session_cfg.life_cfg.pool_max = 2000.0
+    cfg.session_cfg.life_cfg.start_pool = 1000.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.life_cfg.leech_amount_mult = 1.0
+    cfg.session_cfg.life_cfg.leech_rate_mult = 1.0
+    cfg.session_cfg.life_cfg.recovery_rate_mult = 1.0
+    cfg.session_cfg.self_life_cfg = cfg.session_cfg.life_cfg.clone()
+    cfg.session_cfg.mana_cfg.pool_max = 1000.0
+    cfg.session_cfg.mana_cfg.start_pool = 200.0
+    cfg.session_cfg.mana_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.mana_cfg.leech_amount_mult = 1.0
+    cfg.session_cfg.mana_cfg.leech_rate_mult = 1.0
+    cfg.session_cfg.mana_cfg.recovery_rate_mult = 1.0
+
+    // Direct helper check on drain_matured_rb_flames.
+    let st_h = TimelineState.new(cfg.clone())
+    st_h.itb_red_accum = 2.4
+    st_h.itb_blue_accum = 1.7
+    let (rn, ramt, bn, bamt) = drain_matured_rb_flames(cfg.clone(), mut st_h)
+    assert rn == 2i32
+    assert std.f64.abs(ramt - 400.0) < 1e-6
+    assert bn == 1i32
+    assert std.f64.abs(bamt - 200.0) < 1e-6
+    assert std.f64.abs(st_h.itb_red_accum - 0.4) < 1e-9
+    assert std.f64.abs(st_h.itb_blue_accum - 0.7) < 1e-9
+
+    // Full idle timeline (0 FC -> Eviscerate skips every primary hit): flames must still leech!
+    let rep = simulate_timeline(cfg, hit_w25a_zero)
+    assert rep.life_report.total_leech_effective > 0.0
+    assert rep.mana_report.total_leech_effective > 0.0
+}
+
+test "W25A-12 #2 Slicing Winds refreshes early enough to stack before expiration" {
+    let cfg = make_base_cfg(.Boss, 15.0)
+    cfg.max_fc = 6i32
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_sw = true
+    cfg.init_utilities.sw_dur_mult = 1.0
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+
+    // First 1-charge cast at t=0.0 -> finishes at t=0.75, sw_until = 6.75, sw_fc_stacks = 1.
+    st.frenzy = 1i32
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert st.util.sw_fc_stacks == 1i32
+    assert std.f64.abs(st.util.sw_until - 6.75) < 1e-6
+
+    // At t=5.65 (>= 6.75 - 0.75 - 0.35 = 5.65), cast starts and finishes at 6.40 < 6.75!
+    st.t = 5.65
+    st.frenzy = 1i32
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert st.util.sw_fc_stacks == 2i32
+    assert std.f64.abs(st.util.sw_until - 12.75) < 1e-6
+
+    // Even if cast starts shortly before expiry (t=12.30, finishes at 13.05 > 12.75), stacks are preserved.
+    st.t = 12.30
+    st.frenzy = 1i32
+    assert step_utility_casts_session(mut st, cfg, mut s)
+    assert st.util.sw_fc_stacks == 3i32
+    assert std.f64.abs(st.util.sw_until - 18.75) < 1e-6
+}
+
+test "W25A-12 #3 & #4 Slicing Winds shockwave uses post-crit phys for Wind Blades and inflicts HoC Decay" {
+    // Part A: Wind Blades storage uses sw_wave_pre_mit_phys_post_crit * sw_wave_hit_chance.
+    let cfg = make_base_cfg(.Boss, 1.0)
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_decay_per_hit = 100.0
+    cfg.init_utilities.enabled = false
+    cfg.init_utilities.has_sw = true
+    cfg.init_utilities.sw_until = 10.0
+    cfg.init_utilities.sw_wave_dmg = 120.0
+    cfg.init_utilities.sw_shockwave_pre_mit_phys = 60.0
+    cfg.init_utilities.sw_wave_pre_mit_phys_post_crit = 200.0
+    cfg.init_utilities.sw_wave_hit_chance = 0.5
+
+    let st = TimelineState.new(cfg.clone())
+    let h = hit_w25a_sword_sw(st, 0.0, false)
+    step_attack_triggered_effects(
+        mut st,
+        cfg.clone(),
+        h,
+        100.0,
+        100.0,
+        100.0,
+        0.0,
+        1i32,
+        0.5,
+        1.0,
+        TriggerStepFlags { is_ambush: false, archon_on: false, defer_wind_blade_flush: true },
+    )
+    // Primary blade = 0.20 * 100 = 20.0; shockwave blade = 0.20 * (200.0 * 0.5) = 20.0 (not 12.0!).
+    assert st.util.wind_blades_len == 2i32
+    assert std.f64.abs(st.util.wind_blades[1u64] - 20.0) < 1e-6
+    assert std.f64.abs(st.pending_sw_wave_dmg - 120.0) < 1e-6
+
+    // Test Clear shockwave Decay directly via step_herald_effects_session with can_inflict_decay = true.
+    let cfg_c = cfg.clone()
+    cfg_c.scenario = .Clear
+    cfg_c.pack_hp = 5000.0
+    cfg_c.dur_s = 0.5
+    cfg_c.heralds.has_hoc = true
+    cfg_c.heralds.hoc_decay_per_hit = 100.0
+    let st_c = TimelineState.new(cfg_c.clone())
+    let s_c = sebbuild.combat_sim.CombatSession.new(cfg_c.session_cfg)
+    step_herald_effects_session(
+        mut st_c,
+        cfg_c.clone(),
+        mut s_c,
+        120.0,
+        120.0,
+        0.0,
+        0.0,
+        1i32,
+        0.0,
+        HeraldStepFlags {
+            can_gain_frenzy: false,
+            can_inflict_decay: true,
+            can_trigger_hoa: true,
+            no_dot: false,
+            hit_chance: 0.5,
+        },
+    )
+    assert std.f64.abs(st_c.mob_decay - 50.0) < 1e-6
+
+    // Full Clear timeline run: 1 primary hit (100) + 1 SW wave hit (50) = 150 mob_decay.
+    let rep_c = simulate_timeline(cfg_c, hit_w25a_sword_sw)
+    assert rep_c.total_dps > 0.0
+    // Verify boss_decay bonus scales strictly higher when sw_wave_hit_chance = 1.0 vs 0.0!
+    let cfg_b0 = cfg.clone()
+    cfg_b0.dur_s = 6.0
+    cfg_b0.heralds.hoc_hi = 1.0
+    cfg_b0.heralds.hoc_hm_core = 1.0
+    cfg_b0.heralds.hoc_crit_avg = 1.0
+    cfg_b0.heralds.hoc_boss_cast_as = 2.0
+    cfg_b0.init_utilities.sw_wave_hit_chance = 0.0
+    let cfg_b1 = cfg_b0.clone()
+    cfg_b1.init_utilities.sw_wave_hit_chance = 1.0
+    let rep_b0 = simulate_timeline(cfg_b0, hit_w25a_sword_sw)
+    let rep_b1 = simulate_timeline(cfg_b1, hit_w25a_sword_sw)
+    assert rep_b1.herald_dps > rep_b0.herald_dps + 50.0
+}
+
+test "W25A-12 #5 Utility Skewer admits hit leech with Life Leech III persistence" {
+    let cfg = make_base_cfg(.Boss, 3.0)
+    cfg.has_life_drain = true
+    cfg.session_cfg.life_cfg.pool_max = 2000.0
+    cfg.session_cfg.life_cfg.start_pool = 2000.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.life_cfg.leech_amount_mult = 1.0
+    cfg.session_cfg.life_cfg.leech_rate_mult = 1.0
+    cfg.session_cfg.life_cfg.recovery_rate_mult = 1.0
+    cfg.session_cfg.life_cfg.monster_level = 82i32
+    cfg.session_cfg.self_life_cfg = cfg.session_cfg.life_cfg.clone()
+    cfg.session_cfg.mana_cfg.pool_max = 1000.0
+    cfg.session_cfg.mana_cfg.start_pool = 500.0
+    cfg.session_cfg.mana_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.mana_cfg.leech_amount_mult = 1.0
+    cfg.session_cfg.mana_cfg.leech_rate_mult = 1.0
+    cfg.session_cfg.mana_cfg.recovery_rate_mult = 1.0
+    cfg.session_cfg.mana_cfg.monster_level = 82i32
+
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_skewer = true
+    cfg.init_utilities.skewer_dmg = 1000.0
+    cfg.init_utilities.skewer_post_phys = 1000.0
+    cfg.init_utilities.skewer_atk_time_s = 0.5
+    cfg.init_utilities.skewer_life_leech_pct = 0.10
+    cfg.init_utilities.skewer_life_leech_persist_at_full_life = true
+    cfg.init_utilities.skewer_mana_leech_pct = 0.05
+
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    // Persistent Life Leech III tracker must stay active even at full life!
+    assert st.life_leech_persist_until > 0.5
+    assert st.is_leeching_active
+    assert st.mana_leech_until > 0.5
+
+    // Spending life after Skewer completes should be recovered by the persisted Skewer leech!
+    s.spend(0.5, 0.0, 50.0, false)
+    s.advance(1.5, 0.0, 0.0)
+    let fin = s.finish(cfg.dur_s)
+    assert fin.life.total_leech_effective > 0.0
+    assert fin.mana.total_leech_effective > 0.0
+}
+
+test "W25A-12 #6 & #7 Sniper's Mark resolves pre-dispatch on single echo hit (477 not 554)" {
+    let cfg = make_base_cfg(.Boss, 1.0)
+    cfg.has_life_drain = true
+    cfg.session_cfg.life_cfg.pool_max = 2000.0
+    cfg.session_cfg.life_cfg.start_pool = 1000.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.life_cfg.leech_amount_mult = 1.0
+    cfg.session_cfg.life_cfg.leech_rate_mult = 1.0
+    cfg.session_cfg.life_cfg.recovery_rate_mult = 1.0
+    cfg.session_cfg.life_cfg.monster_level = 82i32
+    cfg.session_cfg.self_life_cfg = cfg.session_cfg.life_cfg.clone()
+    cfg.init_utilities.enabled = false
+    cfg.init_utilities.has_smark = true
+    cfg.init_utilities.smark_target_until = 5.0
+    cfg.init_utilities.smark_uses_left = 1i32
+    cfg.init_utilities.smark_crit_dmg_bonus_pct = 77.0
+
+    let rep = simulate_timeline(cfg.clone(), hit_w25a_smark_echo)
+    // 400 / 2 (echo_div) / 2 (crit_mult) * 0.77 = 77 -> 477.0 (NOT 554.0!).
+    assert std.f64.abs(rep.direct_dps - 477.0) < 1e-6
+
+    // Hit leech reflects the Mark-boosted 477.0 (higher than un-marked 400.0!).
+    let cfg_no_sm = cfg.clone()
+    cfg_no_sm.init_utilities.has_smark = false
+    let rep_no_sm = simulate_timeline(cfg_no_sm, hit_w25a_smark_echo)
+    let mr: f64 = 1.0 - sebbuild.combat_sim.monster_leech_resistance(82i32)
+    // PoE2 allows recovering from a single non-instant Life Leech instance at a time
+    // (Keywords.txt:420): each echo hit is 477/2=238.5 (marked) vs 400/2=200.0 (unmarked),
+    // so effective leech is 23.85*mr vs 20.0*mr (strictly higher with Mark!).
+    assert std.f64.abs(rep.life_report.total_leech_effective - 23.85 * mr) < 1e-3
+    assert std.f64.abs(rep_no_sm.life_report.total_leech_effective - 20.0 * mr) < 1e-3
+
+    // Clear target-HP & killing blow reflect the Mark-boosted hit (450 HP killed by 477, not survived by 400!).
+    let cfg_kb = cfg.clone()
+    cfg_kb.scenario = .Clear
+    cfg_kb.pack_hp = 450.0
+    cfg_kb.clear_target_life = 450.0
+    let rep_kb = simulate_timeline(cfg_kb, hit_w25a_smark_echo)
+    assert rep_kb.packs_killed == 1i32
+}
+
+test "W25A-12 #8 Direct hit resolves before future DoT for Killing Blow and Overkill" {
+    let cfg = make_base_cfg(.Clear, 2.0)
+    cfg.monster_base_life = 100.0
+    cfg.pack_hp = 100.0
+    cfg.clear_target_life = 100.0
+    cfg.heralds.has_hoa = true
+    cfg.heralds.hoa_overkill_pct = 50.0
+    cfg.heralds.hoa_fire_res = 0.0
+
+    // Case A: Lethal direct hit (150 vs 100 HP) with huge future DoT (240 over dt) MUST be a KB with 50 overkill!
+    let st_hit = TimelineState.new(cfg.clone())
+    let s_hit = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    step_herald_effects_session(
+        mut st_hit,
+        cfg.clone(),
+        mut s_hit,
+        150.0,
+        150.0,
+        480.0,
+        0.5,
+        1i32,
+        0.0,
+        HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false },
+    )
+    assert st_hit.packs_killed == 1i32
+    assert (st_hit.activated_mask & ACT_HOA) != 0u64
+    let fin_hit = s_hit.finish(cfg.dur_s)
+    // True overkill = 150 - 100 = 50 (>= 20% of 100). HoA dps = 0.20 * 0.50 * 50 = 5.0 over 2.0s = 10.0.
+    assert std.f64.abs(fin_hit.total_ignite_dmg - 10.0) < 1e-6
+
+    // Case B: Non-lethal direct hit (60 vs 100 HP) + lethal DoT (240 over dt) is a DoT kill (NO HoA, 0 overkill).
+    let st_dot = TimelineState.new(cfg.clone())
+    let s_dot = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    step_herald_effects_session(
+        mut st_dot,
+        cfg.clone(),
+        mut s_dot,
+        60.0,
+        60.0,
+        480.0,
+        0.5,
+        1i32,
+        0.0,
+        HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false },
+    )
+    assert st_dot.packs_killed == 1i32
+    assert (st_dot.activated_mask & ACT_HOA) == 0u64
+    let fin_dot = s_dot.finish(cfg.dur_s)
+    assert fin_dot.total_ignite_dmg == 0.0
+}
+
+test "W25A-12 #9 Crashing Wave (34168) on HoC requires critical hit within last 8.0s" {
+    let cfg = make_base_cfg(.Clear, 20.0)
+    cfg.pack_hp = 100.0
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_decay_per_hit = 100.0
+    cfg.heralds.hoc_hi = 1.0
+    cfg.heralds.hoc_hm_core = 1.0
+    cfg.heralds.hoc_crit_avg = 1.0
+    cfg.heralds.hoc_crashing_wave_inc_pct = 50.0
+    let fl = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
+
+    // Before first crit (default last_crit_t = -999.0): 100 * 1.0 * 1.5 overlap = 150.0.
+    let st0 = TimelineState.new(cfg.clone())
+    assert st0.last_crit_t == -999.0
+    st0.mob_decay = 100.0
+    let s0 = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    step_herald_effects_session(mut st0, cfg.clone(), mut s0, 200.0, 200.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert std.f64.abs(st0.total_herald_dmg - 150.0) < 1e-6
+
+    // Within 8.0s of crit (t=5.0, last_crit_t=1.0): 100 * 1.5 * 1.5 overlap = 225.0.
+    let st1 = TimelineState.new(cfg.clone())
+    st1.t = 5.0
+    st1.last_crit_t = 1.0
+    st1.mob_decay = 100.0
+    let s1 = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    step_herald_effects_session(mut st1, cfg.clone(), mut s1, 200.0, 200.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert std.f64.abs(st1.total_herald_dmg - 225.0) < 1e-6
+
+    // After >8.0s gap (t=12.0, last_crit_t=1.0): back to 150.0!
+    let st2 = TimelineState.new(cfg.clone())
+    st2.t = 12.0
+    st2.last_crit_t = 1.0
+    st2.mob_decay = 100.0
+    let s2 = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    step_herald_effects_session(mut st2, cfg, mut s2, 200.0, 200.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert std.f64.abs(st2.total_herald_dmg - 150.0) < 1e-6
+}
+
+test "W25A-12 #10 HoC Lightning shocks without Threads of Chaos and preserves active_shock_val" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.threads_of_chaos_ele = 0u8
+    cfg.session_cfg.ail_cfg.ailment_threshold = 100.0
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_decay_per_hit = 100.0
+    cfg.heralds.hoc_hi = 1.0
+    cfg.heralds.hoc_hm_core = 1.0
+    cfg.heralds.hoc_crit_avg = 1.0
+    cfg.heralds.hoc_extra_light_pct = 100.0
+    cfg.heralds.hoc_light_scale_mult = 1.0
+
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    st.mob_hp = 100.0
+    st.mob_decay = 500.0
+    step_herald_effects_session(
+        mut st,
+        cfg,
+        mut s,
+        200.0,
+        200.0,
+        0.0,
+        0.5,
+        1i32,
+        0.0,
+        HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false },
+    )
+    let q = s.query(0.0)
+    assert q.ail.has_shock_events != 0i32
+    assert q.ail.shock_prob > 0.0
+    // active_shock_val must NOT be reset to 0 after HoC proliferates Shock!
+    assert st.active_shock_val > 0.0
+    assert st.last_sh_len_mag > 0i32
+}
+
+test "W25A-12 #11 Herald of Thunder bolts scale dynamically with active Purple Flame stacks" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.pack_hp = 5000.0
+    cfg.has_into_the_breach = true
+    cfg.heralds.has_hot = true
+    cfg.heralds.hot_bolt_count = 3i32
+    cfg.heralds.hot_total_dmg = 100.0
+    cfg.heralds.hot_light_dmg = 100.0
+    cfg.heralds.hot_chaos_scale = 2.0
+
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    st.hot_bolts = 1i32
+    st.step_eff_purple = 5.0
+    st.step_purple_slope = 0.07
+    step_herald_effects_session(
+        mut st,
+        cfg,
+        mut s,
+        100.0,
+        100.0,
+        0.0,
+        0.5,
+        1i32,
+        0.0,
+        HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false },
+    )
+    // 100.0 * (1.0 + 5.0 * 0.07 * 2.0) = 170.0.
+    assert std.f64.abs(st.total_herald_dmg - 170.0) < 1e-6
+}
+
+test "W25A-12 #12 Skewer executes before Infernal Cry and consumes empowerment if already active" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.monster_power = 20.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_skewer = true
+    cfg.init_utilities.skewer_dmg = 200.0
+    cfg.init_utilities.has_infernal_cry = true
+    cfg.init_utilities.ic_extra_fire_pct = 50.0
+
+    // Part A: Opener runs Skewer FIRST (opens Weakness, leaves Infernal Cry untouched).
+    let st_a = TimelineState.new(cfg.clone())
+    let s_a = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st_a, cfg.clone(), mut s_a)
+    assert (st_a.activated_mask & ACT_SKEWER) != 0u64
+    assert (st_a.activated_mask & ACT_INFERNAL_CRY) == 0u64
+    assert st_a.util.weakness_rem > 0.0
+    assert st_a.util.empowered_left == 0i32
+
+    // Next utility cast runs Infernal Cry, leaving full 2 empowerment charges for the primary attack!
+    assert step_utility_casts_session(mut st_a, cfg.clone(), mut s_a)
+    assert (st_a.activated_mask & ACT_INFERNAL_CRY) != 0u64
+    assert st_a.util.empowered_left == 2i32
+
+    // Part B: If empowered_left > 0 is already active when Skewer fires, Skewer consumes 1 charge & adds bonus.
+    let st_b = TimelineState.new(cfg.clone())
+    st_b.util.empowered_left = 2i32
+    let s_b = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st_b, cfg, mut s_b)
+    assert st_b.util.empowered_left == 1i32
+    // 200.0 + 200.0 * 0.50 = 300.0.
+    assert std.f64.abs(st_b.total_direct_dmg - 300.0) < 1e-6
 }
