@@ -1296,17 +1296,23 @@ priv fn is_ancestral_boost_unique_name(name: str) -> bool {
         || low == "surge of the tide"
 }
 
-priv fn state_has_ancestral_boost(
+priv fn state_has_attack_ancestral_boost(
     state: sebbuild.poe_types.BuildState,
     alloc: std.Set<i32>,
 ) -> bool {
-    // Datamined passive tree granters in data/reference/tree-1.0.0.json:
-    // 3762 (Ancestral Empowerment), 4331 (Guided Hand), 3663 (Kaom's Blessing).
-    if alloc.contains(3762i32) || alloc.contains(4331i32) || alloc.contains(3663i32) {
+    // Priority-1 datamined attack Ancestral Boost granters:
+    // - Passive tree (data/reference/tree-1.0.0.json): 3762 (Ancestral Empowerment),
+    //   4331 (Guided Hand). Kaom's Blessing (3663) boosts Fire Spells ONLY and is excluded.
+    // - Skill gem (data/poe2db_1.0/Ancestral_Cry.txt): enabled Ancestral Cry boosts
+    //   Melee Strikes and Slams.
+    if alloc.contains(3762i32) || alloc.contains(4331i32) {
         return true
     }
     for eq in state.skills {
         if !eq.enabled { continue }
+        if sebbuild.poe_tree_data.to_lower_ascii(eq.name.trim()) == "ancestral cry" {
+            return true
+        }
         for sup in eq.supports {
             if is_ancestral_boost_support_name(sup) {
                 return true
@@ -1331,17 +1337,10 @@ priv fn state_has_ancestral_boost(
     false
 }
 
-priv fn state_has_bow_or_quiver(state: sebbuild.poe_types.BuildState) -> bool {
+priv fn state_has_equipped_quiver(state: sebbuild.poe_types.BuildState) -> bool {
     for it in state.items {
-        let low = sebbuild.poe_tree_data.to_lower_ascii(it.base_name)
-        if it.slot == .Weapon1 || it.slot == .Weapon2 || it.slot == .Weapon3 {
-            if sebbuild.poe_tree_data.contains_sub(low, "bow")
-                && !sebbuild.poe_tree_data.contains_sub(low, "crossbow")
-            {
-                return true
-            }
-        }
         if it.slot == .Offhand1 || it.slot == .Offhand2 || it.slot == .Offhand3 {
+            let low = sebbuild.poe_tree_data.to_lower_ascii(it.base_name)
             if sebbuild.poe_tree_data.contains_sub(low, "quiver") {
                 return true
             }
@@ -1350,18 +1349,56 @@ priv fn state_has_bow_or_quiver(state: sebbuild.poe_types.BuildState) -> bool {
     false
 }
 
+priv fn state_has_bow(state: sebbuild.poe_types.BuildState) -> bool {
+    for it in state.items {
+        if it.slot == .Weapon1 || it.slot == .Weapon2 || it.slot == .Weapon3 {
+            let low = sebbuild.poe_tree_data.to_lower_ascii(it.base_name)
+            if sebbuild.poe_tree_data.contains_sub(low, "bow")
+                && !sebbuild.poe_tree_data.contains_sub(low, "crossbow")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn is_fragment_skill_name(name: str) -> bool {
+    // Priority-1: data/poe2db_1.0/Scattered_Fragments.txt Supported Gem list.
+    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
+    low == "escape shot"
+        || low == "ice-tipped arrows"
+        || low == "shard of winter"
+        || low == "shred"
+        || low == "fragments of the past"
+        || low == "bloodmoon crystals"
+        || low == "freezing trap"
+        || low == "ice fragments"
+}
+
+priv fn state_uses_fragment_skill(state: sebbuild.poe_types.BuildState) -> bool {
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        if is_fragment_skill_name(eq.name) {
+            return true
+        }
+    }
+    false
+}
+
 priv fn is_dead_anoint_stat(
     sid: u16,
-    has_anc_boost: bool,
-    has_bow_or_quiver: bool,
+    has_attack_anc_boost: bool,
+    has_equipped_quiver: bool,
+    has_bow: bool,
 ) -> bool {
-    if !has_anc_boost && sid == sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT {
+    if !has_attack_anc_boost && sid == sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT {
         return true
     }
-    if !has_bow_or_quiver
-        && (sid == sebbuild.poe_types.STAT_WIDOWHAIL_QUIVER_EFF_PCT
-            || sid == sebbuild.poe_types.STAT_INC_BOW)
-    {
+    if !has_equipped_quiver && sid == sebbuild.poe_types.STAT_WIDOWHAIL_QUIVER_EFF_PCT {
+        return true
+    }
+    if !has_bow && sid == sebbuild.poe_types.STAT_INC_BOW {
         return true
     }
     false
@@ -1371,34 +1408,43 @@ priv fn is_dead_anoint_notable(
     raw_id: i32,
     csr: sebbuild.poe_types.TreeGraphCSR,
     raw_to_idx: std.Map<i32, i32>,
-    has_anc_boost: bool,
-    has_bow_or_quiver: bool,
+    has_attack_anc_boost: bool,
+    has_equipped_quiver: bool,
+    has_bow: bool,
+    has_fragment_skill: bool,
 ) -> bool {
     // Datamined pure conditional notables:
     // 5410 (Channelled Heritage): Ancestrally Boosted Attack AoE only.
     // 30341 (Master Fletching), 30132 (Wrapped Quiver): Equipped Quiver bonuses only.
-    if !has_anc_boost && raw_id == 5410i32 {
+    // 32094 (Congelation): Fragment Skills only.
+    if !has_attack_anc_boost && raw_id == 5410i32 {
         return true
     }
-    if !has_bow_or_quiver && (raw_id == 30341i32 || raw_id == 30132i32) {
+    // 30341 (Master Fletching) and 30132 (Wrapped Quiver) are gated explicitly on an
+    // equipped quiver before the empty-stat check because poe_tree_data/stat_parser.blood
+    // does not yet emit STAT_WIDOWHAIL_QUIVER_EFF_PCT for Equipped Quiver bonus lines.
+    if raw_id == 30341i32 || raw_id == 30132i32 {
+        return !has_equipped_quiver
+    }
+    if !has_fragment_skill && raw_id == 32094i32 {
         return true
     }
     match raw_to_idx.lookup(raw_id) {
         .Some(idx) => {
-            if idx < 0i32 || idx >= csr.n { return false }
+            if idx < 0i32 || idx >= csr.n { return true }
             let sb = csr.stat_off[idx.to_u64()].to_u64()
             let se = csr.stat_off[idx.to_u64() + 1u64].to_u64()
-            if sb >= se {
-                return false
+            if se <= sb {
+                return true
             }
             for si in sb..se {
-                if !is_dead_anoint_stat(csr.stat_ids[si], has_anc_boost, has_bow_or_quiver) {
+                if !is_dead_anoint_stat(csr.stat_ids[si], has_attack_anc_boost, has_equipped_quiver, has_bow) {
                     return false
                 }
             }
             true
         }
-        .None => false,
+        .None => true,
     }
 }
 
@@ -1412,8 +1458,10 @@ pub fn collect_anoint_candidates(
         .None => return out,
     }
     let alloc = collect_all_alloc_with_disc_set(state)
-    let has_anc_boost = state_has_ancestral_boost(state, alloc)
-    let has_bow_or_quiver = state_has_bow_or_quiver(state)
+    let has_attack_anc_boost = state_has_attack_ancestral_boost(state, alloc)
+    let has_equipped_quiver = state_has_equipped_quiver(state)
+    let has_bow = state_has_bow(state)
+    let has_fragment_skill = state_uses_fragment_skill(state)
     let has_cradle = false
     for it in state.items {
         if it.name == "Cradle of Blood" {
@@ -1432,7 +1480,10 @@ pub fn collect_anoint_candidates(
         if alloc.contains(nid)
             || ctx.dead_nodes.contains(nid)
             || nid == BANNED_PLAYFEEL_KEYSTONE_UNWAVERING
-            || is_dead_anoint_notable(nid, ctx.csr, ctx.raw_to_idx, has_anc_boost, has_bow_or_quiver)
+            || is_dead_anoint_notable(
+                nid, ctx.csr, ctx.raw_to_idx,
+                has_attack_anc_boost, has_equipped_quiver, has_bow, has_fragment_skill,
+            )
         {
             continue
         }
@@ -1466,7 +1517,10 @@ pub fn collect_anoint_candidates(
     if existing_nid > 0i32
         && !seen.contains(existing_nid)
         && !ctx.dead_nodes.contains(existing_nid)
-        && !is_dead_anoint_notable(existing_nid, ctx.csr, ctx.raw_to_idx, has_anc_boost, has_bow_or_quiver)
+        && !is_dead_anoint_notable(
+            existing_nid, ctx.csr, ctx.raw_to_idx,
+            has_attack_anc_boost, has_equipped_quiver, has_bow, has_fragment_skill,
+        )
     {
         let nm = if existing_nm != "" { existing_nm } else { "${existing_nid}" }
         let cost = sebbuild.poe_economy.estimate_anoint_cost_div(ctx.econ_db, nm, ctx.stage.tier).div

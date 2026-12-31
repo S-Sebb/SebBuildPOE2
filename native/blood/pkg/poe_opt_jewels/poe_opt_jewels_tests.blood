@@ -901,7 +901,12 @@ test "W8-07: Cradle of Blood anoint filter uses mana-flask stats instead of nota
     let fake_flask_nid = 0i32
     let csr_mod = bundle.csr.clone()
     for nid in all_anoint {
-        if nid != 46972i32 && nid != 46224i32 && nid != 29875i32 && !notable_has_mana_flask_stat(nid, csr_mod, bundle.raw_id_to_idx) {
+        if nid != 46972i32
+            && nid != 46224i32
+            && nid != 29875i32
+            && !notable_has_mana_flask_stat(nid, csr_mod, bundle.raw_id_to_idx)
+            && !is_dead_anoint_notable(nid, csr_mod, bundle.raw_id_to_idx, false, false, false, false)
+        {
             match bundle.raw_id_to_idx.lookup(nid) {
                 .Some(idx) => {
                     csr_mod.names[idx.to_u64()] = "Iron Flask Mastery"
@@ -1630,4 +1635,167 @@ test "R20 Chayula: exclude dead Ancestral Boost and Quiver anoints on dagger bui
     }
     assert saw_30341_bow
     assert saw_30132_bow
+} }
+
+test "R21 W25A-08: Ancestral Cry enables 5410, Kaom's Blessing alone does not" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
+    let stage = make_stage(.Mid, .None)
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(1i32)
+    let ctx = make_test_ctx(stage, cfg, g, bundle.csr, bundle.raw_id_to_idx, root_raw, .None, 90i32)
+
+    // Kaom's Blessing (3663) boosts Fire Spells exclusively, so 5410 (Channelled Heritage,
+    // Ancestrally Boosted Attacks) must stay excluded when only 3663 is allocated.
+    let st_kaom = make_base_state([3663i32], .Some(make_amulet(0i32, "", [])))
+    st_kaom.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Mace",
+        base_name: "Spiked Club",
+    })
+    for c in collect_anoint_candidates(st_kaom, ctx) {
+        assert c.raw_id != 5410i32
+    }
+
+    // Enabled Ancestral Cry DOES grant Ancestral Boost to Melee Strikes and Slams, so 5410 is eligible.
+    let st_cry = make_base_state([], .Some(make_amulet(0i32, "", [])))
+    st_cry.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Mace",
+        base_name: "Spiked Club",
+    })
+    st_cry.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Ancestral Cry",
+        enabled: true,
+    })
+    let saw_5410_cry = false
+    for c in collect_anoint_candidates(st_cry, ctx) {
+        if c.raw_id == 5410i32 { saw_5410_cry = true }
+    }
+    assert saw_5410_cry
+
+    // Disabled Ancestral Cry must NOT make 5410 eligible.
+    let st_cry_off = make_base_state([], .Some(make_amulet(0i32, "", [])))
+    st_cry_off.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Ancestral Cry",
+        enabled: false,
+    })
+    for c in collect_anoint_candidates(st_cry_off, ctx) {
+        assert c.raw_id != 5410i32
+    }
+} }
+
+test "R21 W25A-08: Quiver anoints require an equipped Quiver, not just a Bow" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
+    let stage = make_stage(.Mid, .None)
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(1i32)
+    let ctx = make_test_ctx(stage, cfg, g, bundle.csr, bundle.raw_id_to_idx, root_raw, .None, 90i32)
+
+    // Bow with empty offhand must reject Master Fletching (30341) and Wrapped Quiver (30132).
+    let st_bow_only = make_base_state([], .Some(make_amulet(0i32, "", [])))
+    st_bow_only.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Bow",
+        base_name: "Dualstring Bow",
+    })
+    for c in collect_anoint_candidates(st_bow_only, ctx) {
+        assert c.raw_id != 30341i32
+        assert c.raw_id != 30132i32
+    }
+
+    // Bow with equipped Quiver in Offhand1 accepts both 30341 and 30132.
+    let st_bow_quiver = make_base_state([], .Some(make_amulet(0i32, "", [])))
+    st_bow_quiver.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Bow",
+        base_name: "Dualstring Bow",
+    })
+    st_bow_quiver.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Offhand1,
+        rarity: .Rare,
+        name: "Test Quiver",
+        base_name: "Broadhead Quiver",
+    })
+    let saw_30341 = false
+    let saw_30132 = false
+    for c in collect_anoint_candidates(st_bow_quiver, ctx) {
+        if c.raw_id == 30341i32 { saw_30341 = true }
+        if c.raw_id == 30132i32 { saw_30132 = true }
+    }
+    assert saw_30341
+    assert saw_30132
+} }
+
+test "R21 W25A-08: Reject empty-stat and Fragment-only anoints while keeping modeled notables" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
+    let stage = make_stage(.Mid, .None)
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(1i32)
+    let ctx = make_test_ctx(stage, cfg, g, bundle.csr, bundle.raw_id_to_idx, root_raw, .None, 90i32)
+
+    // Legitimate modeled notables (Spaghettification 34473, Heavy Frost 4959, Deep Trance 40166)
+    // must have non-empty parsed csr.stat_ids and remain eligible on a Chayula Dagger build.
+    let modeled_nids: [i32; 3] = [34473i32, 4959i32, 40166i32]
+    for mnid in modeled_nids {
+        match bundle.raw_id_to_idx.lookup(mnid) {
+            .Some(idx) => {
+                let sb = bundle.csr.stat_off[idx.to_u64()].to_u64()
+                let se = bundle.csr.stat_off[idx.to_u64() + 1u64].to_u64()
+                assert se > sb
+            }
+            .None => assert false,
+        }
+    }
+
+    // Chayula Dagger build without Fragment skills must reject Congelation (32094),
+    // including when it was previously equipped as the baseline anoint.
+    let st_dagger = make_base_state([], .Some(make_amulet(32094i32, "Congelation", [])))
+    st_dagger.class_name = "Monk"
+    st_dagger.ascendancy = "Acolyte of Chayula"
+    st_dagger.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Dagger",
+        base_name: "Skinning Knife",
+    })
+    let saw_34473 = false
+    let saw_4959 = false
+    let saw_40166 = false
+    for c in collect_anoint_candidates(st_dagger, ctx) {
+        assert c.raw_id != 32094i32
+        if c.raw_id == 34473i32 { saw_34473 = true }
+        if c.raw_id == 4959i32 { saw_4959 = true }
+        if c.raw_id == 40166i32 { saw_40166 = true }
+    }
+    assert saw_34473
+    assert saw_4959
+    assert saw_40166
+
+    // Even with a Fragment skill enabled, zero-stat / unmodeled notables must still be rejected.
+    let st_frag = make_base_state([], .Some(make_amulet(0i32, "", [])))
+    st_frag.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Escape Shot",
+        enabled: true,
+    })
+    assert is_dead_anoint_notable(32094i32, bundle.csr, bundle.raw_id_to_idx, false, false, false, false)
+    for c in collect_anoint_candidates(st_frag, ctx) {
+        match bundle.raw_id_to_idx.lookup(c.raw_id) {
+            .Some(idx) => {
+                let sb = bundle.csr.stat_off[idx.to_u64()].to_u64()
+                let se = bundle.csr.stat_off[idx.to_u64() + 1u64].to_u64()
+                assert se > sb
+            }
+            .None => assert false,
+        }
+    }
 } }
