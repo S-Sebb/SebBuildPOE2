@@ -1370,3 +1370,89 @@ test "W20A-14 finalize_item preserves Blood Magic and all item-granted keystone 
     let ir_ops = parse_mod_line("Iron Reflexes", false, false)
     assert ir_ops.len() == 1u64 && ir_ops[0].stat_id == sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES && ir_ops[0].mode == .FlagOr
 }
+
+test "W21A-01 physical attack leech is separated from unrestricted physical leech" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    assert stat_merge_mode(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH) == .Add
+    assert stat_merge_mode(sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH) == .Add
+
+    // Atziri's Acuity (data/poe2db_1.0/Atziris_Acuity.txt:65-70,339-350):
+    // "Leech 10% of Physical Attack Damage as Life" -> STAT_PHYS_ATK_LIFE_LEECH (830u16), NOT STAT_PHYS_LIFE_LEECH (531u16)
+    let aa_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Gloves,
+        rarity: .Unique,
+        name: "Atziri's Acuity",
+        base_name: "Moulded Mitts",
+        ilvl: 82i32,
+        req_lv: 33i32,
+        unique_lines: [
+            "175% increased Armour",
+            "+125 to maximum Life",
+            "Leech 10% of Physical Attack Damage as Life",
+            "10% of Physical damage dealt by your Hits causes Blood Loss",
+            "Vaal Pact",
+        ],
+    }
+    let aa_fin = finalize_item(db, mut aa_raw, 0i32, false)?
+    assert std.f64.abs(find_stat_val(aa_fin.global_stats.view_of(), sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH) - 10.0) < 1e-6
+    assert std.f64.abs(find_stat_val(aa_fin.global_stats.view_of(), sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) - 0.0) < 1e-6
+    assert find_stat_val(aa_fin.global_stats.view_of(), sebbuild.poe_types.STAT_EX_VAAL_PACT_FLAG) == 1.0
+
+    // Rare ring physical attack life + mana leech (additive with Atziri's Acuity)
+    let ring_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Rare,
+        name: "Leech Band",
+        base_name: "Prismatic Ring",
+        ilvl: 82i32,
+        affixes: [
+            sebbuild.poe_types.ValidatedAffix {
+                table: "Rings",
+                mod_name: "of the Locust",
+                is_prefix: false,
+                level: 40i32,
+                families: ["LifeLeech"],
+                values: [7.0],
+                text: "Leech 7% of Physical Attack Damage as Life",
+            },
+            sebbuild.poe_types.ValidatedAffix {
+                table: "Rings",
+                mod_name: "of the Arid",
+                is_prefix: false,
+                level: 40i32,
+                families: ["ManaLeech"],
+                values: [6.0],
+                text: "Leech 6% of Physical Attack Damage as Mana",
+            },
+        ],
+    }
+    let ring_fin = finalize_item(db, mut ring_raw, 0i32, false)?
+    assert std.f64.abs(find_stat_val(ring_fin.global_stats.view_of(), sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH) - 7.0) < 1e-6
+    assert std.f64.abs(find_stat_val(ring_fin.global_stats.view_of(), sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH) - 6.0) < 1e-6
+    assert std.f64.abs(find_stat_val(ring_fin.global_stats.view_of(), sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) - 0.0) < 1e-6
+    assert std.f64.abs(find_stat_val(ring_fin.global_stats.view_of(), sebbuild.poe_types.STAT_PHYS_MANA_LEECH) - 0.0) < 1e-6
+
+    // Loadout aggregation merges STAT_PHYS_ATK_LIFE_LEECH additively (10 + 7 = 17)
+    let summary = aggregate_loadout(db, [aa_fin, ring_fin], 1u8, false, false, 0.0, false, false)?
+    assert std.f64.abs(summary.stats.get(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH) - 17.0) < 1e-6
+    assert std.f64.abs(summary.stats.get(sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH) - 6.0) < 1e-6
+    assert std.f64.abs(summary.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) - 0.0) < 1e-6
+    assert std.f64.abs(summary.stats.get(sebbuild.poe_types.STAT_PHYS_MANA_LEECH) - 0.0) < 1e-6
+
+    // Alternate "Physical Attack Damage Leeched as Life/Mana" phrasing
+    let alt_l = parse_mod_line("10% of Physical Attack Damage Leeched as Life", false, false)
+    assert alt_l.len() == 1u64 && alt_l[0].stat_id == sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH && std.f64.abs(alt_l[0].val - 10.0) < 1e-6
+    let alt_m = parse_mod_line("5% of Physical Attack Damage Leeched as Mana", false, false)
+    assert alt_m.len() == 1u64 && alt_m[0].stat_id == sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH && std.f64.abs(alt_m[0].val - 5.0) < 1e-6
+
+    // Unrestricted physical leech (without "attack") still emits STAT_PHYS_LIFE_LEECH / STAT_PHYS_MANA_LEECH
+    let u_life1 = parse_mod_line("Leeches 10% of Physical Damage as Life", true, false)
+    assert u_life1.len() == 1u64 && u_life1[0].stat_id == sebbuild.poe_types.STAT_PHYS_LIFE_LEECH && std.f64.abs(u_life1[0].val - 10.0) < 1e-6
+    let u_life2 = parse_mod_line("Leech 8% of Physical Damage as Life", false, false)
+    assert u_life2.len() == 1u64 && u_life2[0].stat_id == sebbuild.poe_types.STAT_PHYS_LIFE_LEECH && std.f64.abs(u_life2[0].val - 8.0) < 1e-6
+    let u_mana1 = parse_mod_line("Leeches 6% of Physical Damage as Mana", true, false)
+    assert u_mana1.len() == 1u64 && u_mana1[0].stat_id == sebbuild.poe_types.STAT_PHYS_MANA_LEECH && std.f64.abs(u_mana1[0].val - 6.0) < 1e-6
+    let u_mana2 = parse_mod_line("Leech 5% of Physical Damage as Mana", false, false)
+    assert u_mana2.len() == 1u64 && u_mana2[0].stat_id == sebbuild.poe_types.STAT_PHYS_MANA_LEECH && std.f64.abs(u_mana2[0].val - 5.0) < 1e-6
+}
