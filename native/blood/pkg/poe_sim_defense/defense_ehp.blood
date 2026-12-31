@@ -98,6 +98,7 @@ pub struct DefenseExtras {
     pub wind_dancer_ev_mult: f64 = 1.0,
     pub ghost_dance_es_regen_s: f64 = 0.0,
     pub has_defiance_banner: bool = false,
+    pub defiance_banner_uptime: f64 = -1.0,
     pub has_dread_banner: bool = false,
     pub scavenged_plating_more_ar_per_stack: f64 = 0.0,
     pub scavenged_plating_can_break_armour: bool = false,
@@ -1175,7 +1176,13 @@ pub fn estimate_combat_ehp_for_ws_full(
     let add_guard: f64 = 0.0
 
     if ex.has_defiance_banner {
-        let db_up: f64 = if is_boss_ws { 0.45 } else { 0.60 }
+        let db_up: f64 = if std.f64.is_finite(ex.defiance_banner_uptime) && ex.defiance_banner_uptime >= 0.0 {
+            std.f64.clamp(ex.defiance_banner_uptime, 0.0, 1.0)
+        } else if is_boss_ws {
+            0.45
+        } else {
+            0.60
+        }
         ar_mult = ar_mult * (1.0 + 0.30 * db_up)
         ev_mult = ev_mult * (1.0 + 0.30 * db_up)
     }

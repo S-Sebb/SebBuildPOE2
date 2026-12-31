@@ -105,6 +105,12 @@ pub struct StageObjectiveExtras {
 
     // Overabundance III random self-Hex uptime `[0, 1]` for comfort penalty:
     pub self_curse_uptime: f64 = 0.0,
+
+    // Total % of Physical damage taken as Elemental (e.g. Cloak of Flame 50.0) to amplify ele-res shortfall:
+    pub phys_taken_as_ele_pct: f64 = 0.0,
+
+    // True when charms are disabled (e.g. Oasis keystone node 25100) for ailment-protection trade-off penalty:
+    pub cannot_use_charms: bool = false,
 }
 
 pub fn StageObjectiveExtras.default() -> StageObjectiveExtras {
@@ -128,7 +134,7 @@ priv fn cbt_ehp_term(cbt_v: f64, pob_v: f64) -> f64 {
 }
 
 /// Progressive worst-element resistance target floor by stage.
-/// Campaign Acts 1-6 ramp smoothly from 0% to 40%; Early Endgame is 60%; Mid/Late/Chase are 75%.
+/// Campaign Acts 1-6 ramp smoothly from 0% to 40%; Early/Mid/Late/Chase Endgame are 75%.
 pub fn stage_target_ele_res_floor(stage: sebbuild.poe_types.StageSpec) -> f64 {
     if stage.is_campaign() {
         if stage.stage_num <= 1i32 {
@@ -144,10 +150,16 @@ pub fn stage_target_ele_res_floor(stage: sebbuild.poe_types.StageSpec) -> f64 {
         } else {
             40.0
         }
-    } else if stage.tier == .Early || stage.stage_num == 7i32 {
-        60.0
     } else {
         75.0
+    }
+}
+
+priv fn ele_res_penalty_mult(ex: StageObjectiveExtras) -> f64 {
+    if std.f64.is_finite(ex.phys_taken_as_ele_pct) && ex.phys_taken_as_ele_pct > 0.0 {
+        1.0 + ex.phys_taken_as_ele_pct / 100.0
+    } else {
+        1.0
     }
 }
 
@@ -167,7 +179,7 @@ priv fn worst_ele_res_penalty(stage: sebbuild.poe_types.StageSpec, ex: StageObje
         } else {
             0.0
         }
-        0.015 * shortfall + neg_steep
+        (0.015 * shortfall + neg_steep) * ele_res_penalty_mult(ex)
     } else {
         0.0
     }
@@ -257,6 +269,7 @@ pub fn compute_stage_objective_full(
         0.0
     }
     let self_curse_comfort_pen: f64 = 0.06 * sc_uptime
+    let charm_loss_pen: f64 = if ex.cannot_use_charms { 0.08 } else { 0.0 }
     let worst_ele_res_pen: f64 = worst_ele_res_penalty(stage, ex)
 
     if stage.is_campaign() {
@@ -264,7 +277,7 @@ pub fn compute_stage_objective_full(
         let c: f64 = std.f64.max(1.0, clear_dps)
         let nudge: f64 = if stage.stage_num >= 2i32 { 0.03 * std.f64.ln(std.f64.max(200.0, ehp_min)) } else { 0.0 }
         let cbt_nudge: f64 = if stage.stage_num >= 2i32 { 0.5 * combat_def_term } else { 0.0 }
-        return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + nudge + cbt_nudge - pen - worst_ele_res_pen - self_curse_comfort_pen
+        return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + nudge + cbt_nudge - pen - worst_ele_res_pen - self_curse_comfort_pen - charm_loss_pen
     }
 
     let ref_ehp: f64 = if stage.min_pob_ehp > 0.0 {
@@ -299,7 +312,7 @@ pub fn compute_stage_objective_full(
             + std.f64.max(0.0, 75.0 - ex.bare_fire_res_ws2)
             + std.f64.max(0.0, 75.0 - ex.bare_cold_res_ws2)
             + std.f64.max(0.0, 75.0 - ex.bare_light_res_ws2)
-        worst_ele_res_pen + 0.0025 * cap_gap
+        worst_ele_res_pen + 0.0025 * cap_gap * ele_res_penalty_mult(ex)
     } else {
         worst_ele_res_pen
     }
@@ -329,6 +342,7 @@ pub fn compute_stage_objective_full(
         - neg_res_pen
         - chaos_res_pen
         - self_curse_comfort_pen
+        - charm_loss_pen
 }
 
 /// Compute stage objective score.

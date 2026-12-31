@@ -27,6 +27,7 @@ pub struct SpiritSkillResInput {
     pub alt_quality: bool = false,
     pub alt_quality_res_eff_per_q: f64 = 0.0,
     pub is_persistent: bool = false,
+    pub is_persistent_buff: bool = false,
     pub is_curse: bool = false,
     pub is_blasphemy: bool = false,
     pub is_meta_trigger: bool = false,
@@ -50,6 +51,7 @@ pub struct SpiritReservationEntry {
     pub more_eff: f64,
     pub reserved_spirit: i32,
     pub is_life_reserved: bool,
+    pub is_persistent_buff: bool = false,
 }
 
 pub struct SpiritLedger {
@@ -160,6 +162,7 @@ pub fn resolve_skill_reservation_entries(
                 more_eff: 1.0,
                 reserved_spirit: 0i32,
                 is_life_reserved: true,
+                is_persistent_buff: sk.is_persistent_buff,
             })
             continue
         }
@@ -174,15 +177,17 @@ pub fn resolve_skill_reservation_entries(
             more_eff: sk.more_eff,
             reserved_spirit: 0i32,
             is_life_reserved: false,
+            is_persistent_buff: sk.is_persistent_buff,
         })
     }
     (out, life_reserved_pct, global_res_eff_bonus_pct, less_res_eff_pct)
 }
 
-/// Compute exact Spirit capacity & reservation ledger (handles `Lead me through Grace`,
-/// `has_no_spirit`, `no_spirit_from_equipment`, `spirit_set`, `less_spirit_pct`, `inc_spirit_pct`,
-/// and `less_spirit_res_eff_pct`).
-pub fn compute_spirit_ledger_raw(
+/// Compute exact Spirit capacity & reservation ledger with optional persistent-buff modifiers:
+/// `has_solid_plan` (`A Solid Plan`, node `15044`: Persistent Buff Skills have 50% less Reservation)
+/// and `buff_res_eff_pct` (`Prism Guardian`: 1% increased Spirit Reservation Efficiency of Buff Skills
+/// per 100 Maximum Life).
+pub fn compute_spirit_ledger_with_buff_mods(
     campaign_spirit: i32,
     equipment_flat_spirit: f64,
     jewel_item_flat_spirit: f64,
@@ -200,6 +205,8 @@ pub fn compute_spirit_ledger_raw(
     less_spirit_res_eff_pct: f64,
     entries_in: [SpiritReservationEntry],
     life_reserved_pct: f64,
+    has_solid_plan: bool,
+    buff_res_eff_pct: f64,
 ) -> SpiritLedger {
     let eff_eq_in: f64 = if no_spirit_from_equipment && !lead_me_through_grace {
         0.0
@@ -257,16 +264,19 @@ pub fn compute_spirit_ledger_raw(
                 more_eff: e.more_eff,
                 reserved_spirit: 0i32,
                 is_life_reserved: true,
+                is_persistent_buff: e.is_persistent_buff,
             })
             continue
         }
+        let solid_plan_mult: f64 = if e.is_persistent_buff && has_solid_plan { 0.5 } else { 1.0 }
+        let buff_eff: f64 = if e.is_persistent_buff { buff_res_eff_pct } else { 0.0 }
         let cost: i32 = host_spirit_reservation(
             e.base_spirit,
             e.extra_spirit,
             e.res_mult,
             e.inc_res,
-            e.more_res,
-            e.inc_eff + global_inc_res_eff_pct,
+            e.more_res * solid_plan_mult,
+            e.inc_eff + global_inc_res_eff_pct + buff_eff,
             e.more_eff * res_eff_more_mult,
         )
         tot_res = tot_res + cost
@@ -281,6 +291,7 @@ pub fn compute_spirit_ledger_raw(
             more_eff: e.more_eff,
             reserved_spirit: cost,
             is_life_reserved: false,
+            is_persistent_buff: e.is_persistent_buff,
         })
     }
     let unres: i32 = total_cap - tot_res
@@ -299,6 +310,99 @@ pub fn compute_spirit_ledger_raw(
         life_reserved_pct,
         is_legal: tot_res <= total_cap,
     }
+}
+
+/// Compute exact Spirit capacity & reservation ledger (handles `Lead me through Grace`,
+/// `has_no_spirit`, `no_spirit_from_equipment`, `spirit_set`, `less_spirit_pct`, `inc_spirit_pct`,
+/// and `less_spirit_res_eff_pct`).
+pub fn compute_spirit_ledger_raw(
+    campaign_spirit: i32,
+    equipment_flat_spirit: f64,
+    jewel_item_flat_spirit: f64,
+    passive_area_spirit: f64,
+    lead_me_through_grace: bool,
+    body_local_evasion: f64,
+    body_local_es: f64,
+    global_inc_res_eff_pct: f64,
+    less_spirit_pct: f64,
+    inc_spirit_pct: f64,
+    has_no_spirit: bool,
+    no_spirit_from_equipment: bool,
+    has_spirit_set: bool,
+    spirit_set_val: f64,
+    less_spirit_res_eff_pct: f64,
+    entries_in: [SpiritReservationEntry],
+    life_reserved_pct: f64,
+) -> SpiritLedger {
+    compute_spirit_ledger_with_buff_mods(
+        campaign_spirit,
+        equipment_flat_spirit,
+        jewel_item_flat_spirit,
+        passive_area_spirit,
+        lead_me_through_grace,
+        body_local_evasion,
+        body_local_es,
+        global_inc_res_eff_pct,
+        less_spirit_pct,
+        inc_spirit_pct,
+        has_no_spirit,
+        no_spirit_from_equipment,
+        has_spirit_set,
+        spirit_set_val,
+        less_spirit_res_eff_pct,
+        entries_in,
+        life_reserved_pct,
+        false,
+        0.0,
+    )
+}
+
+/// Convenience helper resolving skill entries and computing the full `SpiritLedger` for one weapon set
+/// with `A Solid Plan` and `Prism Guardian` persistent-buff reservation modifiers.
+pub fn compute_spirit_ledger_for_ws_with_buffs(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    skill_inputs: [SpiritSkillResInput],
+    campaign_spirit: i32,
+    equipment_flat_spirit: f64,
+    jewel_item_flat_spirit: f64,
+    passive_area_spirit: f64,
+    lead_me_through_grace: bool,
+    body_local_evasion: f64,
+    body_local_es: f64,
+    base_eff_pct: f64,
+    global_res_eff_bonus_pct: f64,
+    less_spirit_pct: f64,
+    inc_spirit_pct: f64,
+    has_no_spirit: bool,
+    less_spirit_res_eff_pct: f64,
+    has_solid_plan: bool,
+    buff_res_eff_pct: f64,
+) -> SpiritLedger {
+    let (entries, life_res_pct, glob_eff, less_eff) = resolve_skill_reservation_entries(
+        state, ws, skill_inputs, base_eff_pct, global_res_eff_bonus_pct, less_spirit_res_eff_pct,
+    )
+    compute_spirit_ledger_with_buff_mods(
+        campaign_spirit,
+        equipment_flat_spirit,
+        jewel_item_flat_spirit,
+        passive_area_spirit,
+        lead_me_through_grace,
+        body_local_evasion,
+        body_local_es,
+        glob_eff,
+        less_spirit_pct,
+        inc_spirit_pct,
+        has_no_spirit,
+        false,
+        false,
+        0.0,
+        less_eff,
+        entries.view_of(),
+        life_res_pct,
+        has_solid_plan,
+        buff_res_eff_pct,
+    )
 }
 
 /// Convenience helper resolving skill entries and computing the full `SpiritLedger` for one weapon set.
@@ -320,10 +424,10 @@ pub fn compute_spirit_ledger_for_ws(
     has_no_spirit: bool,
     less_spirit_res_eff_pct: f64,
 ) -> SpiritLedger {
-    let (entries, life_res_pct, glob_eff, less_eff) = resolve_skill_reservation_entries(
-        state, ws, skill_inputs, base_eff_pct, global_res_eff_bonus_pct, less_spirit_res_eff_pct,
-    )
-    compute_spirit_ledger_raw(
+    compute_spirit_ledger_for_ws_with_buffs(
+        state,
+        ws,
+        skill_inputs,
         campaign_spirit,
         equipment_flat_spirit,
         jewel_item_flat_spirit,
@@ -331,15 +435,13 @@ pub fn compute_spirit_ledger_for_ws(
         lead_me_through_grace,
         body_local_evasion,
         body_local_es,
-        glob_eff,
+        base_eff_pct,
+        global_res_eff_bonus_pct,
         less_spirit_pct,
         inc_spirit_pct,
         has_no_spirit,
-        false,
+        less_spirit_res_eff_pct,
         false,
         0.0,
-        less_eff,
-        entries.view_of(),
-        life_res_pct,
     )
 }
