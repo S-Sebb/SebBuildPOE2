@@ -111,3 +111,24 @@ test "sha256_hex empty" {
     let h = sha256_hex(empty.view_of())
     assert h == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
+
+test "w26a stat_keys armour_to_deflect and rage_on_ignite roundtrip" {
+    assert (STAT_ARMOUR_TO_DEFLECT.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_RAGE_ON_IGNITE.to_u64()) < STAT_BLOCK_CAP
+    assert STAT_ARMOUR_TO_DEFLECT == 855u16
+    assert STAT_RAGE_ON_IGNITE == 856u16
+
+    assert stat_name_from_id(STAT_ARMOUR_TO_DEFLECT) == "armour_to_deflect"
+    assert stat_id_from_name("armour_to_deflect") == .Some(855u16)
+    assert resolve_gear_stat_id("armour_to_deflect") == .Some(855u16)
+
+    assert stat_name_from_id(STAT_RAGE_ON_IGNITE) == "rage_on_ignite"
+    assert stat_id_from_name("rage_on_ignite") == .Some(856u16)
+    assert resolve_gear_stat_id("rage_on_ignite") == .Some(856u16)
+
+    let s = StatBlock.new()
+    s.add(STAT_ARMOUR_TO_DEFLECT, 20.0)
+    s.add(STAT_RAGE_ON_IGNITE, 1.0)
+    assert s.get(STAT_ARMOUR_TO_DEFLECT) == 20.0
+    assert s.get(STAT_RAGE_ON_IGNITE) == 1.0
+}
