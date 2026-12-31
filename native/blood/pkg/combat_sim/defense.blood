@@ -489,8 +489,11 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
         } else {
             base_r
         }
-        if inp.recoup_speed_inc > 0.0 && eff_recoup_pct > 0.0 && !is_ci {
-            life_pool = life_pool * (1.0 + std.f64.min(0.15, (eff_recoup_pct / 100.0) * (inp.recoup_speed_inc / 100.0) * 0.25))
+        if eff_recoup_pct > 0.0 && !is_ci {
+            // PoE2 Keywords.txt:1951-1954: Recoup recovers % of hit damage over 8s (base 1/8 = 0.125/s),
+            // accelerated by `recoup_speed_inc` (+100% speed -> 4s = 0.25/s), capped at +15% effective Life.
+            let recoup_speed_mult = std.f64.max(0.25, 1.0 + inp.recoup_speed_inc / 100.0)
+            life_pool = life_pool * (1.0 + std.f64.min(0.15, (eff_recoup_pct / 100.0) * recoup_speed_mult * 0.125))
         }
         if inp.chaos_dmg_pct_current_mana_on_flask_end > 0.0 && !is_ci {
             let mm_ehp_dmg = inp.max_mana * (inp.chaos_dmg_pct_current_mana_on_flask_end / 100.0) * ch_m

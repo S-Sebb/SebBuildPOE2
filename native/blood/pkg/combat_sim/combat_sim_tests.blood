@@ -5057,6 +5057,16 @@ test "w28a r24 code1 #6 typed physical and elemental life recoup" {
     e_la.include_combat_mods = 0i32
     assert std.f64.abs(run_pob2_ehp_zero_alloc(e_la) - ehp_no_recoup) < 1e-10
 
+    // Zero recoup_speed_inc still grants baseline 8s Recoup (Keywords.txt:1951-1954)
+    let e_base0 = base
+    e_base0.recoup_speed_inc = 0.0
+    let ehp_no_rec0 = run_pob2_ehp_zero_alloc(e_base0)
+    let e_p0 = e_base0
+    e_p0.phys_life_recoup_pct = 20.0
+    let exp_p0 = ehp_no_rec0 * (1.0 + std.f64.min(0.15, (eff_r_p / 100.0) * 0.125))
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_p0) - exp_p0) < 1e-10
+    assert run_pob2_ehp_zero_alloc(e_p0) > ehp_no_rec0
+
     // Chaos Inoculation ignores typed recoup just like generic recoup
     let e_ci_base = base
     e_ci_base.chaos_inoculation = 1i32
