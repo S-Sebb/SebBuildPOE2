@@ -52,13 +52,19 @@ pub fn scale_time_lost_stat_value(value: f64, scale: f64, stat_key: str) -> f64 
 }
 
 // ---------------------------------------------------------------------------
-// Corrupted Magic / Rare Classifiers (for The Adorned)
+// Corrupted Magic / Rare Classifiers (for The Adorned & shared export reuse)
 // ---------------------------------------------------------------------------
 
-pub fn is_corrupted_magic_rare_jewel(j: StandardRareJewel) -> bool {
-    if !j.is_corrupted { return false }
-    let n = j.mods.len()
-    if n < 1u64 || n > 2u64 { return false }
+// Priority-1 PoE2 1.0 rule (`data/poe2db_1.0/The_Adorned.txt:44-53,80-89,354-362`):
+// Magic jewels have 1-2 explicit mods with <= 1 prefix AND <= 1 suffix;
+// 2 prefixes, 2 suffixes, or >= 3 explicit mods is Rare.
+pub fn classify_affix_rarity_is_magic(n_prefix: i32, n_suffix: i32, total_mods: i32) -> bool {
+    total_mods >= 1i32 && total_mods <= 2i32 && n_prefix <= 1i32 && n_suffix <= 1i32
+}
+
+pub fn classify_standard_rare_is_magic(j: StandardRareJewel) -> bool {
+    let n = j.mods.len().to_i32()
+    if n < 1i32 || n > 2i32 { return false }
     let p = 0i32
     let s = 0i32
     for m in j.mods {
@@ -70,7 +76,139 @@ pub fn is_corrupted_magic_rare_jewel(j: StandardRareJewel) -> bool {
             return false
         }
     }
-    p <= 1i32 && s <= 1i32
+    classify_affix_rarity_is_magic(p, s, n)
+}
+
+pub fn classify_time_lost_is_magic(j: TimeLostJewel) -> bool {
+    classify_affix_rarity_is_magic(j.prefix_count(), j.suffix_count(), j.total_explicit_mods())
+}
+
+priv fn normalize_jewel_record_base(raw_base: str) -> str {
+    let low = sebbuild.poe_types.norm_key(raw_base)
+    let stripped = if low.starts_with("time-lost ") {
+        low[10u64..low.len()].trim()
+    } else {
+        low
+    }
+    match stripped {
+        "emerald" => "Emerald",
+        "ruby" => "Ruby",
+        "sapphire" => "Sapphire",
+        "diamond" => "Diamond",
+        _ => "",
+    }
+}
+
+priv fn time_lost_ring_upgrades_radius(ring_name: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(ring_name)
+    low == "medium" || low == "greater" || low == "large" || low == "grand"
+}
+
+// Shared affix-aware Magic vs Rare classifier over `poe_types.JewelRecord`
+// for both StandardRare and TimeLost jewels (returns `false` for Uniques or unknown mods).
+pub fn classify_jewel_record_is_magic(jw: sebbuild.poe_types.JewelRecord) -> bool {
+    match jw.kind {
+        .StandardRare => {
+            let base = normalize_jewel_record_base(jw.base_name)
+            if !is_valid_standard_rare_base(base) { return false }
+            let n = jw.mod_keys.len().to_i32()
+            if n < 1i32 || n > 2i32 { return false }
+            let p = 0i32
+            let s = 0i32
+            for k in jw.mod_keys {
+                match standard_rare_pool_spec(base, k) {
+                    .Some(sp) => {
+                        if sp.affix_type == "prefix" {
+                            p = p + 1i32
+                        } else if sp.affix_type == "suffix" {
+                            s = s + 1i32
+                        } else {
+                            return false
+                        }
+                    }
+                    .None => return false,
+                }
+            }
+            classify_affix_rarity_is_magic(p, s, n)
+        }
+        .TimeLost => {
+            let base = normalize_jewel_record_base(jw.base_name)
+            if !is_valid_time_lost_base(base) { return false }
+            let has_radius_prefix = time_lost_ring_upgrades_radius(jw.ring_name)
+            let p = 0i32
+            let s = 0i32
+            let n = jw.mod_keys.len()
+            for i in 0u64..n {
+                let raw_k = jw.mod_keys[i].clone()
+                if raw_k == "radius_medium" || raw_k == "radius_large" {
+                    has_radius_prefix = true
+                    continue
+                }
+                if raw_k == "small_effect_pct" || raw_k == "notable_effect_pct" {
+                    s = s + 1i32
+                    continue
+                }
+                let raw_tgt = if i < jw.mod_targets.len() { sebbuild.poe_types.norm_key(jw.mod_targets[i]) } else { "" }
+                let key = if raw_k.starts_with("notable:") {
+                    raw_k[8u64..raw_k.len()].clone()
+                } else if raw_k.starts_with("small:") {
+                    raw_k[6u64..raw_k.len()].clone()
+                } else {
+                    raw_k.clone()
+                }
+                let tgt = if raw_k.starts_with("notable:") {
+                    "notable"
+                } else if raw_k.starts_with("small:") {
+                    "small"
+                } else if raw_tgt == "desecrated" {
+                    "notable"
+                } else if raw_tgt == "notable" || raw_tgt == "small" {
+                    raw_tgt.clone()
+                } else {
+                    ""
+                }
+                let is_des = if raw_k.starts_with("small:") {
+                    false
+                } else {
+                    raw_tgt == "desecrated"
+                }
+                let spec_opt: Option<TimeLostPoolSpec> = if is_des {
+                    time_lost_pool_spec(base, "notable", key, true)
+                } else if tgt != "" {
+                    time_lost_pool_spec(base, tgt, key, false)
+                } else {
+                    match time_lost_pool_spec(base, "notable", key, false) {
+                        .Some(sp) => .Some(sp),
+                        .None => match time_lost_pool_spec(base, "small", key, false) {
+                            .Some(sp) => .Some(sp),
+                            .None => time_lost_pool_spec(base, "notable", key, true),
+                        },
+                    }
+                }
+                match spec_opt {
+                    .Some(sp) => {
+                        if sp.affix_type == "prefix" {
+                            p = p + 1i32
+                        } else if sp.affix_type == "suffix" {
+                            s = s + 1i32
+                        } else {
+                            return false
+                        }
+                    }
+                    .None => return false,
+                }
+            }
+            if has_radius_prefix {
+                p = p + 1i32
+            }
+            classify_affix_rarity_is_magic(p, s, p + s)
+        }
+        _ => false,
+    }
+}
+
+pub fn is_corrupted_magic_rare_jewel(j: StandardRareJewel) -> bool {
+    j.is_corrupted && classify_standard_rare_is_magic(j)
 }
 
 pub fn is_corrupted_rare_jewel(j: StandardRareJewel) -> bool {
@@ -79,9 +217,7 @@ pub fn is_corrupted_rare_jewel(j: StandardRareJewel) -> bool {
 
 // W08 FIX: Corrupted Time-Lost Magic/Rare classification for The Adorned scaling.
 pub fn is_corrupted_magic_time_lost(j: TimeLostJewel) -> bool {
-    if !j.is_corrupted { return false }
-    let total = j.total_explicit_mods()
-    total >= 1i32 && total <= 2i32 && j.prefix_count() <= 1i32 && j.suffix_count() <= 1i32
+    j.is_corrupted && classify_time_lost_is_magic(j)
 }
 
 pub fn is_corrupted_rare_time_lost(j: TimeLostJewel) -> bool {
@@ -206,7 +342,11 @@ pub fn evaluate_time_lost_effects(
     let grants = std.Map.new<str, f64>()
     let totals = std.Map.new<str, f64>()
 
-    if is_sinister_socket_id_const(j.socket_nid) || geom.is_sinister_jewel_socket(j.socket_nid) {
+    if is_sinister_socket_id_const(j.socket_nid)
+        || geom.is_sinister_jewel_socket(j.socket_nid)
+        || !is_valid_time_lost_base(j.base_type)
+        || !is_valid_time_lost_radius(j.radius_tier)
+    {
         return TimeLostEvaluation {
             small_count: 0i32,
             notable_count: 0i32,
@@ -220,7 +360,20 @@ pub fn evaluate_time_lost_effects(
         }
     }
 
-    let rad = CircleRadius.from_str(j.radius_tier) ?? .Small
+    let rad = match CircleRadius.from_str(j.radius_tier) {
+        .Some(r) => r,
+        .None => return TimeLostEvaluation {
+            small_count: 0i32,
+            notable_count: 0i32,
+            small_mask: sebbuild.poe_types.BitSet88.empty(),
+            notable_mask: sebbuild.poe_types.BitSet88.empty(),
+            net_small_effect_pct: net_small_pct,
+            net_notable_effect_pct: net_notable_pct,
+            scaled_stats: scaled,
+            grant_stats: grants,
+            total_stats: totals,
+        },
+    }
     let in_rad = geom.nodes_in_circle_mask(
         j.socket_nid, rad, true, false, true, false, false,
         baryanic_leylines, asc_id, unlocked_req_mask, has_eligible, eligible_mask,

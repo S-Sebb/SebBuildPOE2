@@ -15,16 +15,57 @@ priv fn is_integer_roll(val: f64) -> bool {
     std.f64.is_finite(val) && std.f64.abs(val - std.f64.round(val)) <= 1e-6
 }
 
-// Priority-1 `data/poe2db_1.0/special_mods_1.0.json`:
-// All 194 non-desecrated `is_radius_jewel` mods have integer bounds; only 4 of the 12
-// desecrated `AbyssModRadiusJewel*` mods roll fractional values (`0.1-0.15` or `0.1`).
-priv fn is_fractional_time_lost_desecrated_key(stat_key: str) -> bool {
-    match stat_key {
-        "regenerate_life" | "life_regen_pct"
-        | "mana_flask_charges_per_s" | "mana_flask_charges_per_second"
-        | "life_flask_charges_per_s" | "life_flask_charges_per_second"
-        | "charm_charges_per_s" | "charm_charges_per_second" => true,
-        _ => false,
+priv fn validate_time_lost_grant(
+    base_type: str,
+    base_valid: bool,
+    g: TimeLostGrant,
+    expected_target: str,
+    treat_as_desecrated: bool,
+    mut seen_fams: std.Set<str>,
+    mut errors: Vec<str>,
+) {
+    let tol: f64 = 1e-6
+    let label: str = if treat_as_desecrated { "Time-Lost desecrated_mod" } else { "Time-Lost grant" }
+    if expected_target != "" {
+        if g.target != expected_target {
+            errors.push("Time-Lost ${expected_target}_grants target must be '${expected_target}'")
+        }
+    } else if g.target != "small" && g.target != "notable" {
+        errors.push("Time-Lost desecrated_mod target must be 'small' or 'notable'")
+    }
+    if g.affix_type != "prefix" && g.affix_type != "suffix" {
+        errors.push("${label} invalid affix_type")
+    }
+    if is_bad_real(g.value) {
+        errors.push("${label} non-finite value")
+    } else if base_valid {
+        match time_lost_pool_spec(base_type, g.target, g.stat_key, treat_as_desecrated) {
+            .None => errors.push("${label} unknown mod key for ${base_type} (${g.target}): ${g.stat_key}"),
+            .Some(spec) => {
+                if (g.affix_type == "prefix" || g.affix_type == "suffix") && g.affix_type != spec.affix_type {
+                    errors.push("${label} affix_type mismatch for: ${g.stat_key}")
+                }
+                if g.value < spec.min_val - tol || g.value > spec.max_val + tol {
+                    errors.push("${label} outside PoE2DB range: ${g.stat_key}")
+                } else if is_integer_bounded(spec.min_val, spec.max_val) && !is_integer_roll(g.value) {
+                    errors.push("${label} must be an integer: ${g.stat_key}")
+                }
+                if spec.mod_family != "" {
+                    if !seen_fams.insert(spec.mod_family.clone()) {
+                        errors.push("Duplicate Time-Lost mod family: ${spec.mod_family}")
+                    }
+                }
+                if g.mod_family != "" && g.mod_family != spec.mod_family {
+                    if !seen_fams.insert(g.mod_family.clone()) {
+                        errors.push("Duplicate Time-Lost mod family: ${g.mod_family}")
+                    }
+                }
+            }
+        }
+    } else if g.mod_family != "" {
+        if !seen_fams.insert(g.mod_family.clone()) {
+            errors.push("Duplicate Time-Lost mod family: ${g.mod_family}")
+        }
     }
 }
 
@@ -100,7 +141,8 @@ pub fn validate_jewel_mechanics(
             }
         }
         .TimeLost(x) => {
-            if !is_valid_time_lost_base(x.base_type) {
+            let base_valid = is_valid_time_lost_base(x.base_type)
+            if !base_valid {
                 errors.push("Invalid Time-Lost base_type: ${x.base_type}")
             }
             if !is_valid_time_lost_radius(x.radius_tier) {
@@ -133,51 +175,14 @@ pub fn validate_jewel_mechanics(
             }
             let seen_fams = std.Set.new<str>()
             for g in x.small_grants {
-                if g.target != "small" { errors.push("Time-Lost small_grants target must be 'small'") }
-                if g.affix_type != "prefix" && g.affix_type != "suffix" { errors.push("Time-Lost grant invalid affix_type") }
-                if is_bad_real(g.value) {
-                    errors.push("Time-Lost grant non-finite value")
-                } else if !(g.is_desecrated && is_fractional_time_lost_desecrated_key(g.stat_key)) && !is_integer_roll(g.value) {
-                    errors.push("Time-Lost grant must be an integer: ${g.stat_key}")
-                }
-                if g.mod_family != "" {
-                    if !seen_fams.insert(g.mod_family.clone()) {
-                        errors.push("Duplicate Time-Lost mod family: ${g.mod_family}")
-                    }
-                }
+                validate_time_lost_grant(x.base_type, base_valid, g, "small", g.is_desecrated, mut seen_fams, mut errors)
             }
             for g in x.notable_grants {
-                if g.target != "notable" { errors.push("Time-Lost notable_grants target must be 'notable'") }
-                if g.affix_type != "prefix" && g.affix_type != "suffix" { errors.push("Time-Lost grant invalid affix_type") }
-                if is_bad_real(g.value) {
-                    errors.push("Time-Lost grant non-finite value")
-                } else if !(g.is_desecrated && is_fractional_time_lost_desecrated_key(g.stat_key)) && !is_integer_roll(g.value) {
-                    errors.push("Time-Lost grant must be an integer: ${g.stat_key}")
-                }
-                if g.mod_family != "" {
-                    if !seen_fams.insert(g.mod_family.clone()) {
-                        errors.push("Duplicate Time-Lost mod family: ${g.mod_family}")
-                    }
-                }
+                validate_time_lost_grant(x.base_type, base_valid, g, "notable", g.is_desecrated, mut seen_fams, mut errors)
             }
             match x.desecrated_mod {
                 .Some(dm) => {
-                    if dm.target != "small" && dm.target != "notable" {
-                        errors.push("Time-Lost desecrated_mod target must be 'small' or 'notable'")
-                    }
-                    if dm.affix_type != "prefix" && dm.affix_type != "suffix" {
-                        errors.push("Time-Lost desecrated_mod invalid affix_type")
-                    }
-                    if is_bad_real(dm.value) {
-                        errors.push("Time-Lost desecrated_mod non-finite value")
-                    } else if !is_fractional_time_lost_desecrated_key(dm.stat_key) && !is_integer_roll(dm.value) {
-                        errors.push("Time-Lost desecrated_mod must be an integer: ${dm.stat_key}")
-                    }
-                    if dm.mod_family != "" {
-                        if !seen_fams.insert(dm.mod_family.clone()) {
-                            errors.push("Duplicate Time-Lost mod family: ${dm.mod_family}")
-                        }
-                    }
+                    validate_time_lost_grant(x.base_type, base_valid, dm, "", true, mut seen_fams, mut errors)
                 }
                 .None => {}
             }

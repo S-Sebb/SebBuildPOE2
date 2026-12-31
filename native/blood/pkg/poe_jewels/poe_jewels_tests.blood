@@ -976,3 +976,262 @@ test "W18A-03: aggregate_jewel_loadout_detailed exports Timeless suppression and
     assert uh_res.granted_keystone_names.len() == 1u64
     assert uh_res.granted_keystone_names[0u64] == "Sacrifice of Flesh"
 } }
+
+test "W20A-06: Time-Lost grant bounds, base/target/family/affix validation, and radius enum check" { provide { std.sys.SystemFs } {
+    let g = PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let eb = empty_bs()
+
+    // 1. Time-Lost Emerald Evasive (inc_evasion): [2, 3] on Small passive (prefix)
+    let em_eva_999 = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_evasion", value: 999.0 }],
+    })
+    assert validate_jewel_mechanics(em_eva_999, g, .None, .None).len() > 0u64
+
+    let em_eva_low = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_evasion", value: 1.0 }],
+    })
+    assert validate_jewel_mechanics(em_eva_low, g, .None, .None).len() > 0u64
+
+    let em_eva_ok = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_evasion", value: 3.0 }],
+    })
+    assert validate_jewel_mechanics(em_eva_ok, g, .None, .None).len() == 0u64
+
+    // Float tolerance 1e-6: 3.0 + 1e-7 passes, 3.0 + 1e-4 fails
+    let em_eva_eps_ok = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_evasion", value: 3.0 + 1e-7 }],
+    })
+    assert validate_jewel_mechanics(em_eva_eps_ok, g, .None, .None).len() == 0u64
+
+    let em_eva_eps_bad = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_evasion", value: 3.0 + 1e-4 }],
+    })
+    assert validate_jewel_mechanics(em_eva_eps_bad, g, .None, .None).len() > 0u64
+
+    // Wrong base (Ruby cannot roll Emerald-only Evasive)
+    let ruby_eva = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_evasion", value: 3.0 }],
+    })
+    assert validate_jewel_mechanics(ruby_eva, g, .None, .None).len() > 0u64
+
+    // Diamond CAN roll Emerald Evasive
+    let dia_eva = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Diamond",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_evasion", value: 3.0 }],
+    })
+    assert validate_jewel_mechanics(dia_eva, g, .None, .None).len() == 0u64
+
+    // 2. Time-Lost Emerald of Alacrity (inc_as): [1, 2] on Notable target (suffix)
+    let em_as_ok = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        notable_grants: [TimeLostGrant { target: "notable", affix_type: "suffix", stat_key: "inc_as", value: 2.0 }],
+    })
+    assert validate_jewel_mechanics(em_as_ok, g, .None, .None).len() == 0u64
+
+    let em_as_oob = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        notable_grants: [TimeLostGrant { target: "notable", affix_type: "suffix", stat_key: "inc_as", value: 5.0 }],
+    })
+    assert validate_jewel_mechanics(em_as_oob, g, .None, .None).len() > 0u64
+
+    let em_as_wrong_target = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "suffix", stat_key: "inc_as", value: 2.0 }],
+    })
+    assert validate_jewel_mechanics(em_as_wrong_target, g, .None, .None).len() > 0u64
+
+    let em_as_wrong_affix = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        notable_grants: [TimeLostGrant { target: "notable", affix_type: "prefix", stat_key: "inc_as", value: 2.0 }],
+    })
+    assert validate_jewel_mechanics(em_as_wrong_affix, g, .None, .None).len() > 0u64
+
+    let ruby_as = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        notable_grants: [TimeLostGrant { target: "notable", affix_type: "suffix", stat_key: "inc_as", value: 2.0 }],
+    })
+    assert validate_jewel_mechanics(ruby_as, g, .None, .None).len() > 0u64
+
+    // 3. Duplicate datamined mod family rejected even when caller leaves mod_family empty
+    // HazardRearmChance is shared by Clustered (small prefix) and of Rearming (notable suffix)
+    let em_dup_fam = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_fragment_dmg", value: 2.0 }],
+        notable_grants: [TimeLostGrant { target: "notable", affix_type: "suffix", stat_key: "hazard_rearm_chance", value: 4.0 }],
+    })
+    assert validate_jewel_mechanics(em_dup_fam, g, .None, .None).len() > 0u64
+
+    // 4. Invalid base_type and radius_tier rejected in validate and return empty eval (no silent .Small fallback)
+    let bad_base = TimeLostJewel {
+        base_type: "Topaz",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_evasion", value: 2.0 }],
+    }
+    assert validate_jewel_mechanics(Jewel.TimeLost(bad_base.clone()), g, .None, .None).len() > 0u64
+
+    let bad_rad = TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "very_large",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_evasion", value: 2.0 }],
+    }
+    assert validate_jewel_mechanics(Jewel.TimeLost(bad_rad.clone()), g, .None, .None).len() > 0u64
+
+    let small_mask = g.nodes_in_circle_mask(26725i32, .Small, true, false, false, false, false, false, "", eb, false, eb)
+    let ev_bad_base = evaluate_time_lost_effects(bad_base, small_mask, g, false, "", eb, false, eb, 1.0, empty_node_stats())
+    assert ev_bad_base.small_count == 0i32 && ev_bad_base.total_stats.len() == 0u64
+    let ev_bad_rad = evaluate_time_lost_effects(bad_rad, small_mask, g, false, "", eb, false, eb, 1.0, empty_node_stats())
+    assert ev_bad_rad.small_count == 0i32 && ev_bad_rad.total_stats.len() == 0u64
+
+    // 5. Affix split enforced: 3 prefixes (medium radius prefix + 2 prefix grants) rejected without fracture
+    let three_p = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "medium",
+        small_grants: [
+            TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_evasion", value: 2.0 },
+            TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_attack", value: 1.0 },
+        ],
+    })
+    assert validate_jewel_mechanics(three_p, g, .None, .None).len() > 0u64
+} }
+
+test "W20A-06: exported affix-aware jewel rarity classifier handles StandardRare and TimeLost" {
+    assert classify_affix_rarity_is_magic(1i32, 0i32, 1i32)
+    assert classify_affix_rarity_is_magic(0i32, 1i32, 1i32)
+    assert classify_affix_rarity_is_magic(1i32, 1i32, 2i32)
+    assert !classify_affix_rarity_is_magic(2i32, 0i32, 2i32)
+    assert !classify_affix_rarity_is_magic(0i32, 2i32, 2i32)
+    assert !classify_affix_rarity_is_magic(2i32, 1i32, 3i32)
+    assert !classify_affix_rarity_is_magic(0i32, 0i32, 0i32)
+
+    // 2-prefix corrupted StandardRare jewel -> Rare (NOT Magic)
+    let sr_2p = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 26725i32,
+        name: "Corrupted Jewel",
+        base_name: "Emerald",
+        is_corrupted: true,
+        mod_keys: ["inc_evasion", "inc_attack"],
+        mod_vals: [15.0, 10.0],
+    }
+    assert !classify_jewel_record_is_magic(sr_2p)
+
+    // 1-prefix + 1-suffix corrupted StandardRare jewel -> Magic
+    let sr_1p1s = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 26725i32,
+        name: "Corrupted Jewel",
+        base_name: "Emerald",
+        is_corrupted: true,
+        mod_keys: ["inc_evasion", "inc_as"],
+        mod_vals: [15.0, 3.0],
+    }
+    assert classify_jewel_record_is_magic(sr_1p1s)
+
+    // 1-prefix + 1-suffix Time-Lost Emerald jewel -> Magic
+    let tl_1p1s = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 26725i32,
+        name: "Time-Lost Emerald",
+        base_name: "Time-Lost Emerald",
+        is_corrupted: true,
+        ring_name: "small",
+        mod_keys: ["inc_evasion", "inc_as"],
+        mod_vals: [3.0, 2.0],
+        mod_targets: ["small", "notable"],
+    }
+    assert classify_jewel_record_is_magic(tl_1p1s)
+
+    // 2-prefix Time-Lost Emerald jewel (Greater radius prefix + Evasive prefix) -> Rare (NOT Magic)
+    let tl_2p = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 26725i32,
+        name: "Time-Lost Emerald",
+        base_name: "Time-Lost Emerald",
+        is_corrupted: true,
+        ring_name: "medium",
+        mod_keys: ["inc_evasion"],
+        mod_vals: [3.0],
+        mod_targets: ["small"],
+    }
+    assert !classify_jewel_record_is_magic(tl_2p)
+
+    // 2-suffix Time-Lost Emerald jewel (Potency + Supremacy) -> Rare (NOT Magic)
+    let tl_2s = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 26725i32,
+        name: "Time-Lost Emerald",
+        base_name: "Emerald",
+        is_corrupted: true,
+        ring_name: "small",
+        mod_keys: ["small_effect_pct", "notable_effect_pct"],
+        mod_vals: [20.0, 20.0],
+    }
+    assert !classify_jewel_record_is_magic(tl_2s)
+
+    // Typed TimeLostJewel classifier agrees
+    let typed_tl_magic = TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_evasion", value: 3.0 }],
+        notable_grants: [TimeLostGrant { target: "notable", affix_type: "suffix", stat_key: "inc_as", value: 2.0 }],
+        is_corrupted: true,
+    }
+    assert classify_time_lost_is_magic(typed_tl_magic)
+    assert is_corrupted_magic_time_lost(typed_tl_magic)
+
+    let typed_tl_2p = TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "medium",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_evasion", value: 3.0 }],
+        is_corrupted: true,
+    }
+    assert !classify_time_lost_is_magic(typed_tl_2p)
+    assert is_corrupted_rare_time_lost(typed_tl_2p)
+
+    // Unique jewel is never Magic
+    let uniq = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned,
+        socket_nid: 26725i32,
+        name: "The Adorned",
+        base_name: "Diamond",
+        is_corrupted: true,
+    }
+    assert !classify_jewel_record_is_magic(uniq)
+}
