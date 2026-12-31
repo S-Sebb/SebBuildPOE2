@@ -6400,3 +6400,237 @@ test "w28b r24 #6 harness the elements and vile wounds dynamic ailment scaling" 
     // Total Ignite = 48.0 (NOT 20.0 + 31.3 = 51.3 if Vile Wounds wrongly scaled DoT).
     assert std.f64.abs(rep.ignite_dps * 2.0 - 48.0) < 1e-1
 }
+
+// ===========================================================================
+// Wave-29B Round-25 Regression Tests
+// ===========================================================================
+
+priv fn hit_w29b_poison_accuracy(_st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    if t < 0.5 {
+        // Guaranteed 15.0-DPS Poison (0.20 * 75.0) at 100% accuracy, stack cap 1.
+        let h = HitEvalOutput.simple_phys(1.0, 75.0, 0.0)
+        h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_POISON
+        h.hit_chance = 1.0
+        h.poison_chance = 1.0
+        h.poison_dur_base = 4.0
+        h.poison_max_stacks = 1i32
+        h
+    } else {
+        // 100-phys attack at 50% accuracy and 100% Poison chance on hit:
+        // must push 20.0-DPS Poison with prob 0.5 (NOT 10.0-DPS with prob 1.0!).
+        let h = HitEvalOutput.simple_phys(10.0, 100.0, 0.0)
+        h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_POISON
+        h.hit_chance = 0.5
+        h.poison_chance = 1.0
+        h.poison_dur_base = 4.0
+        h.poison_max_stacks = 1i32
+        h
+    }
+}
+
+priv fn hit_w29b_poison_zero_acc(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(4.0, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_POISON
+    h.hit_chance = 0.0
+    h.poison_chance = 1.0
+    h.poison_dur_base = 4.0
+    h.poison_max_stacks = 1i32
+    h
+}
+
+test "w29b r25 #1 poison accuracy scales probability not magnitude for strongest-stack selection" {
+    let cfg = make_base_cfg(.Boss, 4.0)
+    let rep = simulate_timeline(cfg.clone(), hit_w29b_poison_accuracy)
+    // [0.0, 1.0]: guaranteed 15.0 DPS -> 15.0 dmg.
+    // [1.0, 4.0]: 0.5 * 20.0 + 0.5 * 15.0 = 17.5 DPS -> 52.5 dmg.
+    // Total over 4.0s = 67.5 (marginal DPS on [1.0, 4.0] == 17.5, NOT 15.0!).
+    let marginal_dps: f64 = (rep.poison_dps * 4.0 - 15.0) / 3.0
+    assert std.f64.abs(marginal_dps - 17.5) < 1e-6
+
+    // 0% accuracy must inflict zero Poison.
+    let rep_z = simulate_timeline(cfg.clone(), hit_w29b_poison_zero_acc)
+    assert std.f64.abs(rep_z.poison_dps) < 1e-9
+}
+
+test "w29b r25 #2 virulent burst applies deadly poison I magnitude multiplier" {
+    let cfg_vb = make_base_cfg(.Boss, 4.0)
+    cfg_vb.init_utilities.enabled = false
+    cfg_vb.init_utilities.vs_burst_left = 1i32
+    cfg_vb.init_utilities.vs_burst_dmg = 50.0
+    cfg_vb.init_utilities.vs_burst_poison_dmg = 100.0
+    cfg_vb.init_utilities.vs_burst_poison_dur = 4.0
+    cfg_vb.init_utilities.vb_poison_mag_mult = 1.75
+    let rep_vb = simulate_timeline(cfg_vb, hit_boss_basic)
+    assert (rep_vb.activated_mask & ACT_VIPER_STRIKE) != 0u64
+    // 100 * 0.20 * 3.0 * 1.75 = 105.0 DPS for 4.0s = 420.0 total -> 105.0 avg DPS!
+    assert std.f64.abs(rep_vb.poison_dps - 105.0) < 1.0
+}
+
+priv fn hit_w29b_boss_bleed_once(_st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(10.0, if t < 0.5 { 100.0 } else { 0.0 }, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_BLEED | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h
+}
+
+test "w29b r25 #3 boss bleeding clips cleanly at expiration in attack and idle steps" {
+    // 100-phys guaranteed Bleed (30.0 DPS, 8.0s dur) at t=0 followed by 10.0s attack step -> 240.0 (not 300.0!).
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.session_cfg.ail_cfg.bleed_chance = 1.0
+    cfg.session_cfg.ail_cfg.bleed_dur_mult = 1.0
+    cfg.session_cfg.ail_cfg.bleed_faster_mult = 1.0
+    let rep = simulate_timeline(cfg.clone(), hit_w29b_boss_bleed_once)
+    assert std.f64.abs(rep.bleed_dps * 10.0 - 240.0) < 1e-6
+
+    // Also verify idle-step clipping across expiration (t=0 -> bleed until 8.0s, primary CD=10.0s, reposition=0.5s).
+    let cfg_idle = cfg.clone()
+    cfg_idle.primary_cooldown_s = 10.0
+    cfg_idle.boss_reposition_interval_s = 1.0
+    cfg_idle.boss_reposition_dur_s = 0.5
+    let rep_idle = simulate_timeline(cfg_idle, hit_w29b_boss_bleed_once)
+    assert std.f64.abs(rep_idle.bleed_dps * 10.0 - 240.0) < 1e-6
+}
+
+test "w29b r25 #4 herald of ash with ignite I preserves total damage via faster mult" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.clear_target_life = 1000.0
+    cfg.pack_hp = 1000.0
+    cfg.heralds.has_hoa = true
+    cfg.heralds.hoa_overkill_pct = 49.0
+    cfg.heralds.hoa_quality = 0.0
+    cfg.heralds.hoa_fire_res = 0.0
+    cfg.heralds.hoa_more_ignite_mag = 1.0
+    cfg.heralds.hoa_ignite_dur_s = 5.0 / 1.2
+    cfg.heralds.hoa_ignite_faster_mult = 1.2
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let fl = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+    }
+    // 2,000 hit on 1,000 HP -> 1,000 overkill -> 0.20 * 0.49 * 1,000 * 1.2 = 117.6 DPS for 4.1667s = 490.0 total!
+    step_herald_effects_session(mut st, cfg.clone(), mut s, 2000.0, 2000.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert (st.activated_mask & ACT_HOA) != 0u64
+    assert std.f64.abs(s.query(0.0).active_ignite_dps - 117.6) < 1e-6
+    assert std.f64.abs(s.query(4.1).active_ignite_dps - 117.6) < 1e-6
+    assert std.f64.abs(s.query(4.25).active_ignite_dps) < 1e-6
+    let fin = s.finish(10.0)
+    assert std.f64.abs(fin.total_ignite_dmg - 490.0) < 1e-3
+}
+
+test "w29b r25 #5 shroud applies hit damage and blinds enemies via combat session" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_shroud = true
+    cfg.init_utilities.shroud_atk_time_s = 0.75
+    cfg.init_utilities.shroud_cd_s = 9.0
+    cfg.init_utilities.shroud_hit_dmg = 250.0
+    cfg.init_utilities.shroud_blind_dur_s = 4.0
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let ok: bool = step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert ok
+    assert (st.activated_mask & ACT_SHROUD) != 0u64
+    assert std.f64.abs(st.total_direct_dmg - 250.0) < 1e-9
+    assert std.f64.abs(st.enemy_blinded_until - (st.t + 4.0)) < 1e-9
+    let fin = s.finish(10.0)
+    assert fin.ail.blind_shroud > 0.0
+    assert fin.ail.blind > 0.0
+    assert fin.ail.agile_rec > 0.0
+}
+
+test "w29b r25 #6 shroud with second wind I supports two cooldown uses and sequential recharge" {
+    let cfg = make_base_cfg(.Clear, 40.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_shroud = true
+    cfg.init_utilities.shroud_atk_time_s = 0.75
+    cfg.init_utilities.shroud_cd_s = 18.0
+    cfg.init_utilities.shroud_max_charges = 2i32
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+
+    // Cast 1 at t=0.0 -> finishes at 0.75, 1 charge left, recharge_t = 18.75, immediately ready.
+    let ok1: bool = step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert ok1
+    assert st.shroud_charges == 1i32
+    assert std.f64.abs(st.shroud_recharge_t - 18.75) < 1e-9
+    assert std.f64.abs(st.util.next_shroud_t - 0.75) < 1e-9
+
+    // Cast 2 at t=0.75 -> finishes at 1.50, 0 charges left, recharge_t stays 18.75.
+    let ok2: bool = step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert ok2
+    assert st.shroud_charges == 0i32
+    assert std.f64.abs(st.shroud_recharge_t - 18.75) < 1e-9
+    assert std.f64.abs(st.util.next_shroud_t - 18.75) < 1e-9
+
+    // Blocked at t=5.0 while waiting on recharge.
+    st.t = 5.0
+    assert !step_utility_casts_session(mut st, cfg.clone(), mut s)
+
+    // Recharges 1 charge at t=18.75; next recharge advances to 36.75.
+    st.t = 18.75
+    let ok3: bool = step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert ok3
+    assert st.shroud_charges == 0i32
+    assert std.f64.abs(st.shroud_recharge_t - 36.75) < 1e-9
+    assert std.f64.abs(st.util.next_shroud_t - 36.75) < 1e-9
+
+    // Kill reset while at 0 charges and not in Stealth restores 1 charge (`Shroud.txt:39`).
+    st.util.ambush_pending = false
+    st.mob_hp = 100.0
+    st.t = 20.0
+    let fl = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: false,
+        no_dot: true,
+    }
+    step_herald_effects_session(mut st, cfg.clone(), mut s, 200.0, 200.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert st.shroud_charges == 1i32
+    assert std.f64.abs(st.util.next_shroud_t - 20.0) < 1e-9
+}
+
+test "w29b r25 #7 dread longsword intimidates nearby enemies for 4s on pack kill" {
+    let fl = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: false,
+        no_dot: true,
+    }
+
+    // Clear: without intimidate_on_kill, existing intimidate is cleared on pack transition.
+    let cfg_off = make_base_cfg(.Clear, 10.0)
+    cfg_off.pack_hp = 100.0
+    cfg_off.intimidate_on_kill = false
+    let st_off = TimelineState.new(cfg_off.clone())
+    st_off.t = 2.0
+    st_off.util.intimidate_until = 5.0
+    let s_off = sebbuild.combat_sim.CombatSession.new(cfg_off.session_cfg)
+    step_herald_effects_session(mut st_off, cfg_off.clone(), mut s_off, 200.0, 200.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert st_off.packs_killed == 1i32
+    assert st_off.util.intimidate_until < 0.0
+
+    // Clear: with Dread Longsword intimidate_on_kill, pack kill applies 4.0s Intimidate at t_death.
+    let cfg_cl = make_base_cfg(.Clear, 10.0)
+    cfg_cl.pack_hp = 100.0
+    cfg_cl.intimidate_on_kill = true
+    let st_cl = TimelineState.new(cfg_cl.clone())
+    st_cl.t = 2.0
+    let s_cl = sebbuild.combat_sim.CombatSession.new(cfg_cl.session_cfg)
+    step_herald_effects_session(mut st_cl, cfg_cl.clone(), mut s_cl, 200.0, 200.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert st_cl.packs_killed == 1i32
+    assert std.f64.abs(st_cl.util.intimidate_until - 6.0) < 1e-9
+
+    // ExpeditionClear: pack kill also applies 4.0s Intimidate at t_death.
+    let cfg_ex = make_base_cfg(.ExpeditionClear, 10.0)
+    cfg_ex.pack_hp = 100.0
+    cfg_ex.intimidate_on_kill = true
+    let st_ex = TimelineState.new(cfg_ex.clone())
+    st_ex.t = 3.5
+    let s_ex = sebbuild.combat_sim.CombatSession.new(cfg_ex.session_cfg)
+    step_herald_effects_session(mut st_ex, cfg_ex.clone(), mut s_ex, 200.0, 200.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert st_ex.packs_killed == 1i32
+    assert std.f64.abs(st_ex.util.intimidate_until - 7.5) < 1e-9
+}

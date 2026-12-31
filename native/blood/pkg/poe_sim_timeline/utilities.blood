@@ -1301,8 +1301,35 @@ pub fn step_utility_casts_session(
         return true
     }
 
-    // 5. Shroud (spawns Shade, Ambush pending, Darkness gain strictly with Conceal).
-    if st.util.has_shroud && t >= st.util.next_shroud_t - 1e-9 && !st.util.eclipse_active {
+    // 5. Shroud (spawns Shade, hits & Blinds, Ambush pending, Darkness gain strictly with Conceal).
+    // Supports Second Wind extra cooldown uses via `shroud_max_charges` (`Second_Wind_I.txt:75`).
+    let sh_max_c: i32 = std.num.max(1i32, st.util.shroud_max_charges)
+    let sh_ready: bool = if !st.util.has_shroud || st.util.eclipse_active {
+        false
+    } else if sh_max_c > 1i32 {
+        if st.shroud_charges < 0i32 {
+            st.shroud_charges = sh_max_c
+            st.shroud_recharge_t = 0.0
+        } else if st.shroud_charges < sh_max_c && t >= st.shroud_recharge_t - 1e-9 {
+            if st.shroud_recharge_t <= 0.0 {
+                st.shroud_charges = sh_max_c
+                st.shroud_recharge_t = 0.0
+            } else {
+                let sh_cd_r: f64 = std.f64.max(1e-6, st.util.shroud_cd_s)
+                while st.shroud_charges < sh_max_c && t >= st.shroud_recharge_t - 1e-9 {
+                    st.shroud_charges = st.shroud_charges + 1i32
+                    st.shroud_recharge_t = st.shroud_recharge_t + sh_cd_r
+                }
+                if st.shroud_charges >= sh_max_c {
+                    st.shroud_recharge_t = 0.0
+                }
+            }
+        }
+        st.shroud_charges > 0i32
+    } else {
+        t >= st.util.next_shroud_t - 1e-9
+    }
+    if sh_ready {
         let sh_dt: f64 = std.f64.max(0.15, st.util.shroud_atk_time_s)
         apply_atziri_loss(mut st, cfg, mut session, st.util.shroud_atziri_loss_pct)
         let _ = finish_utility_cast_session(mut st, cfg, mut session, sh_dt, st.util.shroud_mana, 0.0, false, false)
@@ -1312,6 +1339,34 @@ pub fn step_utility_casts_session(
         st.stationary_s = 0.0
         st.activated_mask = st.activated_mask | ACT_SHROUD
         spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, cfg.shade_exp_hit_dmg)
+        // Shroud hits & Blinds targets within 2.5m and Blinds Unique enemies within 8m (`Shroud.txt:72`).
+        let sh_ev = sebbuild.combat_sim.AilmentEventC {
+            kind: sebbuild.combat_sim.AIL_EV_SHROUD_CAST,
+            n_hits: 1i32,
+            flags: sebbuild.combat_sim.FLAG_SHROUD_HITS | sebbuild.combat_sim.FLAG_SHROUD_BLIND,
+            source_skill_id: 0i32,
+            t: st.t,
+            total_dmg: std.f64.max(0.0, st.util.shroud_hit_dmg),
+            cold_dmg: 0.0,
+            fire_dmg: 0.0,
+            light_dmg: 0.0,
+            phys_pre_mit_dmg: 0.0,
+            p_hit_crit: 0.0,
+            bleed_chance_override: 0.0,
+            ignite_dur_override: 0.0,
+        }
+        let _ = session.shroud_cast(sh_ev)
+        let sh_blind_dur: f64 = if st.util.shroud_blind_dur_s > 0.0 {
+            st.util.shroud_blind_dur_s
+        } else if cfg.session_cfg.ail_cfg.blind_dur > 0.0 {
+            cfg.session_cfg.ail_cfg.blind_dur
+        } else {
+            4.0
+        }
+        st.enemy_blinded_until = std.f64.max(st.enemy_blinded_until, st.t + sh_blind_dur)
+        if st.util.shroud_hit_dmg > 0.0 {
+            st.total_direct_dmg = st.total_direct_dmg + st.util.shroud_hit_dmg
+        }
         st.util.ambush_pending = true
         if st.util.shroud_has_conceal {
             let cur_d: f64 = st.darkness_cur
@@ -1322,7 +1377,16 @@ pub fn step_utility_casts_session(
             }
         }
         st.util.shroud_ambush_more_pct = std.f64.max(0.0, st.darkness_cur) * 2.0
-        st.util.next_shroud_t = st.t + st.util.shroud_cd_s
+        if sh_max_c > 1i32 {
+            let was_full: bool = st.shroud_charges >= sh_max_c
+            st.shroud_charges = std.num.max(0i32, st.shroud_charges - 1i32)
+            if was_full || st.shroud_recharge_t <= 0.0 {
+                st.shroud_recharge_t = st.t + st.util.shroud_cd_s
+            }
+            st.util.next_shroud_t = if st.shroud_charges > 0i32 { st.t } else { st.shroud_recharge_t }
+        } else {
+            st.util.next_shroud_t = st.t + st.util.shroud_cd_s
+        }
         return true
     }
 
@@ -2178,6 +2242,7 @@ pub fn step_attack_triggered_effects(
                 }
                 let vb_dps: f64 = 0.20 * st.util.vs_burst_poison_dmg * 3.0
                     * std.f64.max(0.0, hit.poison_res_mult)
+                    * std.f64.max(0.0, st.util.vb_poison_mag_mult)
                     * std.f64.max(0.0, hit.more_ailment_mag)
                 if vb_dps > 0.0 && vb_dur > 0.0 {
                     st.util.vs_burst_poison_pending_dps = vb_dps

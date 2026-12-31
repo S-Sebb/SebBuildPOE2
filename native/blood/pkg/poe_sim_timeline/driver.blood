@@ -296,6 +296,77 @@ priv fn build_report(
     }
 }
 
+@derive(Copy)
+priv struct BossBleedSeg {
+    u: f64,
+    v: f64,
+}
+
+priv fn integrate_boss_bleed_dmg(
+    session: sebbuild.combat_sim.CombatSession,
+    t_start: f64,
+    t_end: f64,
+    bl_t: f64,
+    start_bl_dps: f64,
+    bleed_until: f64,
+) -> f64 {
+    if start_bl_dps <= 1e-12 || bl_t <= 0.0 || t_end <= t_start + 1e-12 {
+        return 0.0
+    }
+    let eff_end: f64 = if bleed_until > 0.0 {
+        std.f64.min(t_end, bleed_until)
+    } else {
+        t_end
+    }
+    let eff_dt: f64 = std.f64.max(0.0, eff_end - t_start)
+    if eff_dt <= 1e-12 {
+        return 0.0
+    }
+    let end_probe: f64 = std.f64.max(t_start, eff_end - 1e-7)
+    let end_q = session.query(end_probe)
+    let end_bl_dps: f64 = if end_q.ail.has_bleed_events != 0i32 { end_q.ail.bleed_dps } else { 0.0 }
+    if std.f64.abs(start_bl_dps - end_bl_dps) <= 1e-9 {
+        return start_bl_dps * bl_t * eff_dt
+    }
+    let stack: [BossBleedSeg; 64] = [BossBleedSeg { u: 0.0, v: 0.0 }; 64]
+    let sp: i32 = 1i32
+    stack[0u64] = BossBleedSeg { u: t_start, v: eff_end }
+    let tot: f64 = 0.0
+    while sp > 0i32 {
+        sp = sp - 1i32
+        let seg = stack[sp.to_u64()]
+        let seg_dt: f64 = seg.v - seg.u
+        if seg_dt <= 1e-12 {
+            continue
+        }
+        let u_probe: f64 = if seg.u <= t_start + 1e-12 { seg.u } else { std.f64.min(seg.v, seg.u + 1e-8) }
+        let v_probe: f64 = std.f64.max(u_probe, seg.v - 1e-7)
+        let ru: f64 = if u_probe <= t_start + 1e-12 {
+            start_bl_dps
+        } else {
+            let qu = session.query(u_probe)
+            if qu.ail.has_bleed_events != 0i32 { qu.ail.bleed_dps } else { 0.0 }
+        }
+        if ru <= 1e-12 {
+            continue
+        }
+        let qv = session.query(v_probe)
+        let rv: f64 = if qv.ail.has_bleed_events != 0i32 { qv.ail.bleed_dps } else { 0.0 }
+        let is_const: bool = std.f64.abs(ru - rv) <= 1e-9
+        if is_const || seg_dt <= 1e-6 || sp >= 62i32 {
+            let eff_r: f64 = if is_const { ru } else { 0.5 * (ru + rv) }
+            tot = tot + eff_r * bl_t * seg_dt
+        } else {
+            let mid: f64 = 0.5 * (seg.u + seg.v)
+            stack[sp.to_u64()] = BossBleedSeg { u: mid, v: seg.v }
+            sp = sp + 1i32
+            stack[sp.to_u64()] = BossBleedSeg { u: seg.u, v: mid }
+            sp = sp + 1i32
+        }
+    }
+    tot
+}
+
 priv fn advance_idle_step(
     mut st: TimelineState,
     cfg: TimelineConfig,
@@ -359,7 +430,21 @@ priv fn advance_idle_step(
             idle_b_dps = idle_b_dps + cfg.wc_blood_dps * idle_wither_dot
         }
         if is_boss {
-            st.total_bleed_dmg = st.total_bleed_dmg + idle_b_dps * idle_dt
+            let idle_ail_bl_dmg: f64 = integrate_boss_bleed_dmg(
+                session,
+                t,
+                t_next,
+                idle_bl_t,
+                idle_prev_bl_dps,
+                st.bleed_until,
+            )
+            let idle_wc_bl_dmg: f64 = if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until {
+                let wc_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, cfg.blood_ground_until) - t)
+                cfg.wc_blood_dps * idle_wither_dot * wc_dt
+            } else {
+                0.0
+            }
+            st.total_bleed_dmg = st.total_bleed_dmg + idle_ail_bl_dmg + idle_wc_bl_dmg
         }
         if st.util.wc_blood_ground_dps > 0.0 && t < st.util.wc_blood_ground_until {
             let bg_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, st.util.wc_blood_ground_until) - t)
@@ -1201,7 +1286,8 @@ pub fn simulate_timeline_with_ctx<C>(
         let poi_prob: f64 = 1.0
         if !no_dot && can_poison && hit.poison_chance > 0.0 {
             let p_ch: f64 = std.f64.clamp(hit.poison_chance, 0.0, 1.0)
-            let pre_p_ch: f64 = (h_pre_p + eff_pre_chaos) * hit.crit_mult * hit.hit_chance
+                * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
+            let pre_p_ch: f64 = (h_pre_p + eff_pre_chaos) * hit.crit_mult
             if pre_p_ch > 0.0 && p_ch > 0.0 {
                 let p_tm: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
                 let p_fast: f64 = std.f64.max(0.1, 1.0 + hit.poison_faster_per_rage * std.f64.max(0.0, std.f64.floor(st.rage)))
@@ -1480,17 +1566,19 @@ pub fn simulate_timeline_with_ctx<C>(
         let cur_ig_prob: f64 = if q_post.ail.has_ignite_events != 0i32 { q_post.ail.ignite_prob } else { 0.0 }
         let cur_bl_dps: f64 = if q_post.ail.has_bleed_events != 0i32 { q_post.ail.bleed_dps } else { prev_bl_dps }
 
-        // Track Open Wound bleed expiry from this supported skill (R22 Code 2 #4).
+        // Track Bleed & Open Wound bleed expiry from this supported skill (R22 Code 2 #4, R25 Code 2 #4).
         if !no_dot
-            && ow_pct > 0.0
             && (hit.ail_flags & sebbuild.combat_sim.FLAG_CAN_BLEED) != 0i32
             && eff_session_cfg.ail_cfg.bleed_chance > 0.0
             && h_pre_p > 0.0
             && q_post.ail.has_bleed_events != 0i32
         {
-            let ow_bl_dur: f64 = 8.0 * std.f64.max(0.1, eff_session_cfg.ail_cfg.bleed_dur_mult)
+            let bl_dur_eff: f64 = 8.0 * std.f64.max(0.1, eff_session_cfg.ail_cfg.bleed_dur_mult)
                 / std.f64.max(0.1, eff_session_cfg.ail_cfg.bleed_faster_mult)
-            st.open_wound_bleed_until = std.f64.max(st.open_wound_bleed_until, t + ow_bl_dur)
+            st.bleed_until = std.f64.max(st.bleed_until, t + bl_dur_eff)
+            if ow_pct > 0.0 {
+                st.open_wound_bleed_until = std.f64.max(st.open_wound_bleed_until, t + bl_dur_eff)
+            }
         }
 
         // Rage on Ignite (node 14205, `tree-1.0.0.json`, `Keywords.txt:555-561`):
@@ -1669,7 +1757,21 @@ pub fn simulate_timeline_with_ctx<C>(
                 b_dps = b_dps + cfg.wc_blood_dps * wither_dot_mult
             }
             if is_boss {
-                st.total_bleed_dmg = st.total_bleed_dmg + b_dps * dt
+                let ail_bl_dmg: f64 = integrate_boss_bleed_dmg(
+                    session,
+                    t,
+                    t_next,
+                    bl_t,
+                    cur_bl_dps,
+                    st.bleed_until,
+                )
+                let wc_bl_dmg: f64 = if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until {
+                    let wc_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, cfg.blood_ground_until) - t)
+                    cfg.wc_blood_dps * wither_dot_mult * wc_dt
+                } else {
+                    0.0
+                }
+                st.total_bleed_dmg = st.total_bleed_dmg + ail_bl_dmg + wc_bl_dmg
             }
             if st.util.wc_blood_ground_dps > 0.0 && t < st.util.wc_blood_ground_until {
                 let bg_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, st.util.wc_blood_ground_until) - t)

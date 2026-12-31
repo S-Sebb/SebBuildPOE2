@@ -227,6 +227,8 @@ pub struct HeraldConfig {
     pub hot_chaos_per_purple_flame_dmg: f64 = 0.0,
     // R24 Code 2 #2: Herald of Ash Ignite duration in seconds (e.g. 8.75s with Eternal Flame I).
     pub hoa_ignite_dur_s: f64 = 5.0,
+    // R25 Code 2 #5: Herald of Ash Ignite faster-damage multiplier (e.g. 1.2 with Ignite I).
+    pub hoa_ignite_faster_mult: f64 = 1.0,
     // R24 Code 2 #3 & Chayula 3 #4: Baseline %inc already baked into `hot_chaos_per_purple_flame_dmg`,
     // conditional Crashing Wave (34168) / Killer Instinct (56453) %inc, and dynamic flame effect multiplier.
     pub hot_chaos_base_inc_pct: f64 = 0.0,
@@ -282,6 +284,7 @@ pub fn HeraldConfig.empty() -> HeraldConfig {
         hob_base_phys_scale: 1.0,
         hot_chaos_per_purple_flame_dmg: 0.0,
         hoa_ignite_dur_s: 5.0,
+        hoa_ignite_faster_mult: 1.0,
         hot_chaos_base_inc_pct: 0.0,
         hot_crashing_wave_inc_pct: 0.0,
         hot_killer_instinct_inc_pct: 0.0,
@@ -466,6 +469,10 @@ pub struct UtilitySkillState {
     pub ambush_pending: bool,
     pub shroud_ambush_more_pct: f64 = 0.0,
     pub shroud_atziri_loss_pct: f64 = 0.0,
+    // R25 Chayula 3 #1 & #2: Shroud hit/Blind parameters & Second Wind extra cooldown uses.
+    pub shroud_hit_dmg: f64 = 0.0,
+    pub shroud_blind_dur_s: f64 = 4.0,
+    pub shroud_max_charges: i32 = 1i32,
 
     pub has_eclipse: bool,
     pub ecl_cast_s: f64,
@@ -703,6 +710,8 @@ pub struct UtilitySkillState {
     pub vs_burst_poison_pending_dps: f64 = 0.0,
     pub vs_burst_poison_pending_dur: f64 = 0.0,
     pub vs_burst_poison_pending_n: i32 = 0i32,
+    // R25 Code 2 #3: Poison-specific support magnitude multiplier (e.g. Deadly Poison I = 1.75).
+    pub vb_poison_mag_mult: f64 = 1.0,
 
     // Blood of the Arena (Blood_of_the_Arena.txt:45-51; Keywords.txt:3915-3921)
     // bota_leech_pct is in percentage points (e.g. 25.0..35.0 = 25%..35%).
@@ -824,6 +833,9 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         shroud_shade_dur_s: 6.0,
         next_shroud_t: 0.0,
         ambush_pending: false,
+        shroud_hit_dmg: 0.0,
+        shroud_blind_dur_s: 4.0,
+        shroud_max_charges: 1i32,
         has_eclipse: false,
         ecl_cast_s: 0.6,
         ecl_mana: 0.0,
@@ -992,6 +1004,7 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         vs_burst_count: 0i32,
         vs_burst_left: 0i32,
         vs_burst_dmg: 0.0,
+        vb_poison_mag_mult: 1.0,
         has_seething_metal: false,
         sm_dmg: 0.0,
         next_sm_t: 0.0,
@@ -1320,6 +1333,9 @@ pub struct TimelineConfig {
     pub harness_elements_pct_per_ail: f64 = 0.0,
     pub vile_wounds_inc_pct: f64 = 0.0,
     pub hit_base_inc_dmg_pct: f64 = 0.0,
+    // Wave-29B Round-25 parity fields (defaulted for backward compatibility)
+    // R25 MAA 3 #2: Dread Longsword "Intimidate enemies in your Presence on kill" (4.0s duration).
+    pub intimidate_on_kill: bool = false,
 }
 
 pub struct TimelineState {
@@ -1497,6 +1513,11 @@ pub struct TimelineState {
     pub enemy_heavy_stun_immune_until: f64 = -1.0,
     pub heavy_stun_count: i32 = 0i32,
     pub last_bleed_dmg_dealt: f64 = 0.0,
+    // Wave-29B Round-25 runtime state (defaulted for backward compatibility)
+    pub shroud_charges: i32 = -1i32,
+    pub shroud_recharge_t: f64 = 0.0,
+    pub enemy_blinded_until: f64 = -1.0,
+    pub bleed_until: f64 = -1.0,
 }
 
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {

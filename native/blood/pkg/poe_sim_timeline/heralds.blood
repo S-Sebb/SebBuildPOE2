@@ -793,8 +793,17 @@ pub fn step_herald_effects_session(
     }
 
     // Shroud resets CD on kill when on cooldown and not in Stealth (`Shroud.txt:39`).
-    if st.util.has_shroud && !st.util.ambush_pending && st.util.next_shroud_t > t {
-        st.util.next_shroud_t = t
+    if st.util.has_shroud && !st.util.ambush_pending {
+        let sh_max_c: i32 = std.num.max(1i32, st.util.shroud_max_charges)
+        if sh_max_c > 1i32 {
+            if st.shroud_charges == 0i32 {
+                st.shroud_charges = 1i32
+                st.shroud_recharge_t = t + st.util.shroud_cd_s
+                st.util.next_shroud_t = t
+            }
+        } else if st.util.next_shroud_t > t {
+            st.util.next_shroud_t = t
+        }
     }
 
     // Infernal Cry Combust-on-death explosion in Clear/Expedition strictly while destabilised
@@ -1070,7 +1079,8 @@ pub fn step_herald_effects_session(
             let hoa_taken_m: f64 = std.f64.max(0.0, st.step_enemy_taken_mult + std.f64.max(0.0, wither_dot - 1.0))
             let hoa_res_m: f64 = std.f64.max(0.0, 1.0 - hc.hoa_fire_res)
             let hoa_ign_mag: f64 = std.f64.max(0.0, hc.hoa_more_ignite_mag)
-            let hoa_dps: f64 = 0.20 * hoa_ok_frac * kb_overkill * hoa_res_m * hoa_taken_m * hoa_ign_mag
+            let hoa_ign_fast: f64 = std.f64.max(0.1, hc.hoa_ignite_faster_mult)
+            let hoa_dps: f64 = 0.20 * hoa_ok_frac * kb_overkill * hoa_res_m * hoa_taken_m * hoa_ign_mag * hoa_ign_fast
             if hoa_dps > 0.0 {
                 let hoa_ign_dur: f64 = std.f64.max(0.1, hc.hoa_ignite_dur_s)
                 st.activated_mask = st.activated_mask | ACT_HOA
@@ -1084,6 +1094,11 @@ pub fn step_herald_effects_session(
         st.util.shocked_ground_until = -1.0
         st.util.intimidate_until = -1.0
         st.util.fate_link_until = -1.0
+    }
+    // Dread Longsword (`Two_Hand_Swords.txt:248-254`, `Keywords.txt:2730-2733`):
+    // "Intimidate enemies in your Presence on kill" — 4.0s duration, 10% increased damage taken.
+    if cfg.intimidate_on_kill {
+        st.util.intimidate_until = std.f64.max(st.util.intimidate_until, t_death + 4.0)
     }
     // Reset ALL target-owned state on pack death for BOTH .Clear and .ExpeditionClear.
     st.armour_break_acc = 0.0
@@ -1133,6 +1148,8 @@ pub fn step_herald_effects_session(
     st.mob_bl = 0.0
     st.mob_decay = 0.0
     st.open_wound_bleed_until = -1.0
+    st.bleed_until = -1.0
+    st.enemy_blinded_until = -1.0
     st.last_war_banner_glory_t = -10.0
     st.last_def_banner_glory_t = -10.0
     st.last_dread_banner_glory_t = -10.0
