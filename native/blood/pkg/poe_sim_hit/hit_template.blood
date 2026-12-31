@@ -253,6 +253,13 @@ pub struct TemplateBuildOptions {
     pub projectile_component_active: bool = true,
     // Wave 22A options (defaulted for backward compatibility).
     pub has_sanguimancy: bool = false,
+    // Wave 26B options (defaulted for backward compatibility).
+    // `more_non_*_mult` are ignored if the corresponding Attunement support is already in `supports`
+    // (avoiding double-counting).
+    pub open_wound_phys_taken_pct: f64 = 0.0,
+    pub more_non_fire_mult: f64 = 1.0,
+    pub more_non_cold_mult: f64 = 1.0,
+    pub more_non_light_mult: f64 = 1.0,
 }
 
 pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
@@ -405,6 +412,10 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         melee_engagement_dist_m: -1.0,
         projectile_component_active: true,
         has_sanguimancy: false,
+        open_wound_phys_taken_pct: 0.0,
+        more_non_fire_mult: 1.0,
+        more_non_cold_mult: 1.0,
+        more_non_light_mult: 1.0,
     }
 }
 
@@ -559,6 +570,13 @@ pub struct SkillHitTemplate {
     pub has_styrns_ferocity: bool,
     pub has_shield: bool,
     pub has_open_wound: bool,
+    // Open Wound / Open Wound II increased Physical damage taken while bleeding (percentage points, e.g. 15.0).
+    pub open_wound_phys_taken_pct: f64 = 0.0,
+    // Support-only increased Shock Magnitude (percentage points, e.g. 30.0 for Amplification),
+    // folded from `SupportEffect.stat_deltas` (`STAT_SHOCK_MAG_INC`) and applied in `hit_eval`.
+    // Do NOT also fold support `inc_shock_mag_pct` into `enemy_shocked_mult` / `shock_m`.
+    pub sup_inc_shock_mag_pct: f64 = 0.0,
+    pub inc_shock_mag_pct: f64 = 0.0,
     pub has_her_declaration: bool,
     pub has_invert_emp: bool,
     pub invert_enemy_ele_res: bool,
@@ -1276,6 +1294,48 @@ priv fn support_more_stun_buildup_mult(sup_nk: str, metadata_id: str, is_melee_a
     }
 }
 
+// Fire / Cold / Lightning Attunement (supports_1.0.1.json:8680-8681, 17271-17272, 24667-24668):
+// gain 25% of all damage as extra matching element (folded from `SupportEffect.stat_deltas`
+// `STAT_EXTRA_FIRE/COLD/LIGHT`) and deal 50% less of the other two elemental types.
+priv fn is_fire_attunement_support(sup_nk: str, metadata_id: str) -> bool {
+    sup_nk == "fire attunement"
+        || metadata_id == "Metadata/Items/Gems/SkillGemAddedFireDamageSupport"
+        || metadata_id == "Metadata/Items/Gems/SupportGemFireInfusion"
+        || metadata_id == "SkillGemAddedFireDamageSupport"
+        || metadata_id == "SupportGemFireInfusion"
+}
+
+priv fn is_cold_attunement_support(sup_nk: str, metadata_id: str) -> bool {
+    sup_nk == "cold attunement"
+        || metadata_id == "Metadata/Items/Gems/SkillGemAddedColdDamageSupport"
+        || metadata_id == "Metadata/Items/Gems/SupportGemColdInfusion"
+        || metadata_id == "SkillGemAddedColdDamageSupport"
+        || metadata_id == "SupportGemColdInfusion"
+}
+
+priv fn is_lightning_attunement_support(sup_nk: str, metadata_id: str) -> bool {
+    sup_nk == "lightning attunement"
+        || metadata_id == "Metadata/Items/Gems/SkillGemAddedLightningDamageSupport"
+        || metadata_id == "Metadata/Items/Gems/SupportGemLightningInfusion"
+        || metadata_id == "SkillGemAddedLightningDamageSupport"
+        || metadata_id == "SupportGemLightningInfusion"
+}
+
+// Open Wound / Open Wound II (supports_1.0.1.json:28428-28442, 28492-28511):
+// targets take 15% increased Physical damage while Bleeding from supported Attacks.
+priv fn is_open_wound_support(sup_nk: str, metadata_id: str) -> bool {
+    sup_nk == "open wound"
+        || sup_nk == "open wound ii"
+        || metadata_id == "Metadata/Items/Gems/SkillGemOpenWoundSupport"
+        || metadata_id == "Metadata/Items/Gems/SupportGemOpenWound"
+        || metadata_id == "Metadata/Items/Gems/SkillGemOpenWoundSupportTwo"
+        || metadata_id == "Metadata/Items/Gems/SupportGemOpenWoundTwo"
+        || metadata_id == "SkillGemOpenWoundSupport"
+        || metadata_id == "SupportGemOpenWound"
+        || metadata_id == "SkillGemOpenWoundSupportTwo"
+        || metadata_id == "SupportGemOpenWoundTwo"
+}
+
 // Identify supports that ONLY boost projectile damage (so non-projectile strikes
 // do not receive their bonus when `opts.projectile_component_active` is false).
 priv fn is_projectile_only_dmg_support(sup_nk: str, metadata_id: str) -> bool {
@@ -1341,6 +1401,12 @@ pub fn build_skill_hit_template_with_opts(
     let sup_more_base_dmg: f64 = opts.extra_more_damage_mult * extra_hit_m
     let sup_more_dmg: f64 = opts.extra_more_damage_mult * extra_hit_m
     let sup_more_ele: f64 = 1.0
+    let sup_more_fire: f64 = 1.0
+    let sup_more_cold: f64 = 1.0
+    let sup_more_light: f64 = 1.0
+    let saw_fire_att: bool = false
+    let saw_cold_att: bool = false
+    let saw_light_att: bool = false
     let sup_more_phys: f64 = 1.0
     let sup_more_chaos: f64 = 1.0
     let sup_more_as: f64 = opts.extra_more_attack_speed_mult * extra_as_m
@@ -1353,6 +1419,13 @@ pub fn build_skill_hit_template_with_opts(
     let sup_pen_ele_pct: f64 = 0.0
     let sup_inc_cdr_pct: f64 = 0.0
     let sup_armour_break_inc_pct: f64 = 0.0
+    let sup_inc_shock_mag_pct: f64 = 0.0
+    let sup_open_wound_phys_taken_pct: f64 = 0.0
+    let sup_ga_p_pct: f64 = 0.0
+    let sup_ga_f_pct: f64 = 0.0
+    let sup_ga_c_pct: f64 = 0.0
+    let sup_ga_l_pct: f64 = 0.0
+    let sup_ga_ch_pct: f64 = 0.0
     let sup_stun_buildup_more_mult: f64 = 1.0
     let sup_invert_ele_res: bool = false
     let sup_rakiata_empowered_only: bool = false
@@ -1472,6 +1545,24 @@ pub fn build_skill_hit_template_with_opts(
             sup_no_ele_dmg = true
             sup_no_chaos_dmg = true
         }
+        if is_fire_attunement_support(sup_nk, se.metadata_id) {
+            saw_fire_att = true
+            sup_more_cold = sup_more_cold * 0.50
+            sup_more_light = sup_more_light * 0.50
+        }
+        if is_cold_attunement_support(sup_nk, se.metadata_id) {
+            saw_cold_att = true
+            sup_more_fire = sup_more_fire * 0.50
+            sup_more_light = sup_more_light * 0.50
+        }
+        if is_lightning_attunement_support(sup_nk, se.metadata_id) {
+            saw_light_att = true
+            sup_more_fire = sup_more_fire * 0.50
+            sup_more_cold = sup_more_cold * 0.50
+        }
+        if skill.is_attack && is_open_wound_support(sup_nk, se.metadata_id) {
+            sup_open_wound_phys_taken_pct = std.f64.max(sup_open_wound_phys_taken_pct, 15.0)
+        }
         let mcc: f64 = if se.more_crit_chance != 0.0 { se.more_crit_chance } else { 1.0 }
         sup_more_crit = sup_more_crit * mcc
         let mcd: f64 = if se.more_crit_damage != 0.0 { se.more_crit_damage } else { 1.0 }
@@ -1509,7 +1600,10 @@ pub fn build_skill_hit_template_with_opts(
             }
         }
         // Fold support `stat_deltas` emitted by `poe_gems/support_effects.blood`
-        // (`STAT_PEN_ELE`, `STAT_CDR_INC`, `STAT_ARMOUR_BREAK_INC`, all in percentage points).
+        // (`STAT_PEN_ELE`, `STAT_CDR_INC`, `STAT_ARMOUR_BREAK_INC`, `STAT_SHOCK_MAG_INC`,
+        // and all-damage gains `STAT_EXTRA_PHYS/FIRE/COLD/LIGHT/CHAOS`, all in percentage points).
+        // `STAT_EXTRA_PHYS_CHAOS` is intentionally skipped because `se.extra_phys_as[DT_CHAOS]`
+        // already folds phys-only gain as extra Chaos into `sup_gft` above (no double-counting).
         // `opts.extra_*` is applied on top of these, so callers must not double-count.
         for d in se.stat_deltas {
             if d.id == sebbuild.poe_types.STAT_PEN_ELE {
@@ -1518,6 +1612,18 @@ pub fn build_skill_hit_template_with_opts(
                 sup_inc_cdr_pct = sup_inc_cdr_pct + d.val
             } else if d.id == sebbuild.poe_types.STAT_ARMOUR_BREAK_INC {
                 sup_armour_break_inc_pct = sup_armour_break_inc_pct + d.val
+            } else if d.id == sebbuild.poe_types.STAT_SHOCK_MAG_INC {
+                sup_inc_shock_mag_pct = sup_inc_shock_mag_pct + d.val
+            } else if d.id == sebbuild.poe_types.STAT_EXTRA_PHYS {
+                sup_ga_p_pct = sup_ga_p_pct + d.val
+            } else if d.id == sebbuild.poe_types.STAT_EXTRA_FIRE {
+                sup_ga_f_pct = sup_ga_f_pct + d.val
+            } else if d.id == sebbuild.poe_types.STAT_EXTRA_COLD {
+                sup_ga_c_pct = sup_ga_c_pct + d.val
+            } else if d.id == sebbuild.poe_types.STAT_EXTRA_LIGHT {
+                sup_ga_l_pct = sup_ga_l_pct + d.val
+            } else if d.id == sebbuild.poe_types.STAT_EXTRA_CHAOS {
+                sup_ga_ch_pct = sup_ga_ch_pct + d.val
             }
         }
     }
@@ -1661,11 +1767,11 @@ pub fn build_skill_hit_template_with_opts(
     let (gain_from_type, has_gft) = redirect_gft_matrix(raw_gft, opts.embitter, ele_to_chaos)
 
     // Gain-from-all vector [Phys, Fire, Cold, Light, Chaos].
-    let ga_p: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_PHYS) + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_PHYS) } else { 0.0 })) / 100.0
-    let ga_f: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_FIRE) + sb.get(sebbuild.poe_types.STAT_EXTRA_FIRE_ALL) + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_FIRE) } else { 0.0 })) / 100.0
-    let ga_c: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_COLD) + sb.get(sebbuild.poe_types.STAT_EXTRA_COLD_ALL) + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_COLD) } else { 0.0 })) / 100.0
-    let ga_l: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_LIGHT) + sb.get(sebbuild.poe_types.STAT_EXTRA_LIGHT_ALL) + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_LIGHT) } else { 0.0 })) / 100.0
-    let ga_ch: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_CHAOS) + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_CHAOS) } else { 0.0 })) / 100.0
+    let ga_p: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_PHYS) + sup_ga_p_pct + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_PHYS) } else { 0.0 })) / 100.0
+    let ga_f: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_FIRE) + sup_ga_f_pct + sb.get(sebbuild.poe_types.STAT_EXTRA_FIRE_ALL) + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_FIRE) } else { 0.0 })) / 100.0
+    let ga_c: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_COLD) + sup_ga_c_pct + sb.get(sebbuild.poe_types.STAT_EXTRA_COLD_ALL) + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_COLD) } else { 0.0 })) / 100.0
+    let ga_l: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_LIGHT) + sup_ga_l_pct + sb.get(sebbuild.poe_types.STAT_EXTRA_LIGHT_ALL) + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_LIGHT) } else { 0.0 })) / 100.0
+    let ga_ch: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_CHAOS) + sup_ga_ch_pct + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_CHAOS) } else { 0.0 })) / 100.0
     if opts.embitter {
         ga_c = ga_c + ga_p + ga_f + ga_l + ga_ch
         ga_p = 0.0
@@ -1784,11 +1890,18 @@ pub fn build_skill_hit_template_with_opts(
         }
     }
 
+    let opt_non_fire_m: f64 = if !saw_fire_att && opts.more_non_fire_mult >= 0.0 { opts.more_non_fire_mult } else { 1.0 }
+    let opt_non_cold_m: f64 = if !saw_cold_att && opts.more_non_cold_mult >= 0.0 { opts.more_non_cold_mult } else { 1.0 }
+    let opt_non_light_m: f64 = if !saw_light_att && opts.more_non_light_mult >= 0.0 { opts.more_non_light_mult } else { 1.0 }
+    let eff_more_fire: f64 = sup_more_fire * opt_non_cold_m * opt_non_light_m
+    let eff_more_cold: f64 = sup_more_cold * opt_non_fire_m * opt_non_light_m
+    let eff_more_light: f64 = sup_more_light * opt_non_fire_m * opt_non_cold_m
+
     let base_more_by_type: [f64; 5] = [
         sup_more_phys * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT) / 100.0) } else { 1.0 }),
-        sup_more_ele * opts.extra_more_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_FIRE_DMG_PCT) / 100.0) } else { 1.0 }),
-        sup_more_ele * opts.extra_more_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_COLD_DMG_PCT) / 100.0) } else { 1.0 }),
-        sup_more_ele * opts.extra_more_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_LIGHT_DMG_PCT) / 100.0) } else { 1.0 }),
+        sup_more_ele * opts.extra_more_ele_dmg_mult * eff_more_fire * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_FIRE_DMG_PCT) / 100.0) } else { 1.0 }),
+        sup_more_ele * opts.extra_more_ele_dmg_mult * eff_more_cold * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_COLD_DMG_PCT) / 100.0) } else { 1.0 }),
+        sup_more_ele * opts.extra_more_ele_dmg_mult * eff_more_light * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_LIGHT_DMG_PCT) / 100.0) } else { 1.0 }),
         sup_more_chaos * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_CHAOS_DMG_PCT) / 100.0) } else { 1.0 }),
     ]
 
@@ -2158,6 +2271,18 @@ pub fn build_skill_hit_template_with_opts(
         crit_ignore_ele_mask: eff_crit_ignore_mask,
     }
 
+    let eff_open_wound_pct: f64 = if sup_open_wound_phys_taken_pct > 0.0 {
+        sup_open_wound_phys_taken_pct
+    } else if opts.open_wound_phys_taken_pct > 0.0 {
+        opts.open_wound_phys_taken_pct
+    } else if opts.has_open_wound {
+        15.0
+    } else {
+        0.0
+    }
+    let eff_has_open_wound: bool = opts.has_open_wound || eff_open_wound_pct > 0.0
+    let inc_shock_mag_pct: f64 = sb.get(sebbuild.poe_types.STAT_SHOCK_MAG_INC) + sup_inc_shock_mag_pct
+
     SkillHitTemplate {
         skill_id: skill.id,
         is_attack: skill.is_attack,
@@ -2287,7 +2412,10 @@ pub fn build_skill_hit_template_with_opts(
         abyssus_phys_max_per_rage: sb.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MAX_PER_RAGE),
         has_styrns_ferocity: opts.has_styrns_ferocity,
         has_shield: opts.has_shield,
-        has_open_wound: opts.has_open_wound,
+        has_open_wound: eff_has_open_wound,
+        open_wound_phys_taken_pct: eff_open_wound_pct,
+        sup_inc_shock_mag_pct,
+        inc_shock_mag_pct,
         has_her_declaration: opts.has_her_declaration,
         has_invert_emp: opts.has_invert_emp,
         invert_enemy_ele_res: invert_ele_res,

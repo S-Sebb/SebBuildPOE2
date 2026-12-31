@@ -623,7 +623,7 @@ pub fn evaluate_template_hit(
         0.0
     }
     let intimidate_inc: f64 = if dyn_state.enemy_intimidated || (tpl.has_her_declaration && tpl.is_boss_ctx) { 0.10 } else { 0.0 }
-    let shock_inc: f64 = std.f64.max(0.0, dyn_state.enemy_shocked_mult - 1.0)
+    let shock_inc: f64 = scale_shock_inc(tpl, std.f64.max(0.0, dyn_state.enemy_shocked_mult - 1.0))
     let cursed_inc: f64 = if dyn_state.enemy_cursed && tpl.cursed_enemies_inc_dmg_taken > 0.0 {
         tpl.cursed_enemies_inc_dmg_taken / 100.0
     } else {
@@ -641,7 +641,7 @@ pub fn evaluate_template_hit(
         0.0
     }
     let phys_t_inc: f64 = (if dyn_state.enemy_armour_broken { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 })
-        + (if dyn_state.enemy_bleeding && tpl.has_open_wound { 0.15 } else { 0.0 })
+        + open_wound_phys_taken_inc(tpl, dyn_state.enemy_bleeding)
         + uruk_inc
 
     let cold_t_add: f64 = if dyn_state.enemy_armour_broken && tpl.armour_break_applies_to_cold { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
@@ -865,6 +865,7 @@ pub struct StepHitMods {
     pub enemy_ignited: bool,
     pub enemy_electrocuted: bool,
     pub enemy_bleeding: bool,
+    pub base_enemy_bleeding: bool = false,
     pub enemy_intimidated: bool,
     pub enemy_cursed: bool,
     pub enemy_armour_broken: bool,
@@ -909,6 +910,7 @@ pub fn StepHitMods.default(base_hit: sebbuild.poe_types.HitBreakdown) -> StepHit
         enemy_ignited: false,
         enemy_electrocuted: false,
         enemy_bleeding: false,
+        base_enemy_bleeding: false,
         enemy_intimidated: false,
         enemy_cursed: false,
         enemy_armour_broken: false,
@@ -967,7 +969,7 @@ pub fn evaluate_step_hit(
 
     // 3) Additive enemy damage taken bucket (Shock + Yoke + Intimidate + Cursed).
     let yoke_p: f64 = if tpl.has_yoke_of_suffering { tpl.yoke_inc_dmg_per_ailment_pct / 100.0 } else { 0.0 }
-    let shock_inc_dyn: f64 = std.f64.max(0.0, step_mods.shock_m - 1.0)
+    let shock_inc_dyn: f64 = scale_shock_inc(tpl, std.f64.max(0.0, step_mods.shock_m - 1.0))
     let yoke_base_cnt: f64 = (if step_mods.enemy_frozen { 1.0 } else { 0.0 })
         + (if step_mods.enemy_chilled { 1.0 } else { 0.0 })
         + (if step_mods.enemy_ignited { 1.0 } else { 0.0 })
@@ -1041,7 +1043,8 @@ pub fn evaluate_step_hit(
     } else {
         0.0
     }
-    let phys_t_inc: f64 = pt_ab + pt_uruk + (if step_mods.enemy_bleeding && tpl.has_open_wound { 0.15 } else { 0.0 })
+    let phys_t_inc: f64 = pt_ab + pt_uruk + open_wound_phys_taken_inc(tpl, step_mods.enemy_bleeding)
+    let base_phys_t_inc: f64 = pt_ab + pt_uruk + open_wound_phys_taken_inc(tpl, step_mods.base_enemy_bleeding)
     let has_gale: bool = tpl.has_lundaras_gale && tpl.is_storm && tpl.lundara_avg_phys > 0.0
     let has_bs: bool = tpl.bone_spire_phys_avg > 0.0
     let has_sd: bool = tpl.sevira_blood_nova_phys_avg > 0.0 && tpl.has_seviras_devotion && tpl.is_attack
@@ -1055,10 +1058,10 @@ pub fn evaluate_step_hit(
         && cm_ratio == 1.0
         && step_mods.enemy_armour_broken == step_mods.base_armour_broken
         && step_mods.enemy_armour_reduction_flat == 0.0
-        && (base_taken + phys_t_inc) > 1e-9
+        && (base_taken + base_phys_t_inc) > 1e-9
     {
-        h_pp = if phys_t_inc != 0.0 {
-            base_hit.post_mit[DT_PHYS] * std.f64.max(0.0, enemy_taken_mult + phys_t_inc) / (base_taken + phys_t_inc)
+        h_pp = if phys_t_inc != 0.0 || base_phys_t_inc != 0.0 {
+            base_hit.post_mit[DT_PHYS] * std.f64.max(0.0, enemy_taken_mult + phys_t_inc) / (base_taken + base_phys_t_inc)
         } else {
             base_hit.post_mit[DT_PHYS] * shock_eff_scale
         }
@@ -1311,6 +1314,32 @@ pub fn eval_herald_of_chayula_explosion_detailed(
     let ch_m: f64 = std.f64.max(0.0, 1.0 - eff_ch_res)
         * std.f64.max(0.0, st.enemy_taken_mult + std.f64.max(0.0, st.wither_mult - 1.0))
     st.decay_consumed * hi * hm * crit_avg * ch_m
+}
+
+priv fn open_wound_phys_taken_inc(tpl: SkillHitTemplate, enemy_bleeding: bool) -> f64 {
+    if !enemy_bleeding {
+        return 0.0
+    }
+    if tpl.open_wound_phys_taken_pct > 0.0 {
+        tpl.open_wound_phys_taken_pct / 100.0
+    } else if tpl.has_open_wound {
+        0.15
+    } else {
+        0.0
+    }
+}
+
+priv fn scale_shock_inc(tpl: SkillHitTemplate, raw_shock_inc: f64) -> f64 {
+    if raw_shock_inc <= 0.0 || tpl.sup_inc_shock_mag_pct == 0.0 {
+        return raw_shock_inc
+    }
+    let tree_denom: f64 = std.f64.max(0.0, 1.0 + (tpl.inc_shock_mag_pct - tpl.sup_inc_shock_mag_pct) / 100.0)
+    let tot_num: f64 = std.f64.max(0.0, 1.0 + tpl.inc_shock_mag_pct / 100.0)
+    if tree_denom > 1e-6 {
+        raw_shock_inc * (tot_num / tree_denom)
+    } else {
+        raw_shock_inc * std.f64.max(0.0, 1.0 + tpl.sup_inc_shock_mag_pct / 100.0)
+    }
 }
 
 // Required signature matching package contract.

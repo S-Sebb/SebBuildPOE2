@@ -3507,3 +3507,195 @@ test "W24A-05 HitEvalResult exposes pre_mit_phys_post_crit for Wind Blades" {
     assert approx_eq(res.breakdown.crit_mult, 2.0, 1e-9)
     assert approx_eq(res.pre_mit_phys_post_crit, 200.0, 1e-9)
 }
+
+priv fn make_w26b_support(name: str, metadata_id: str, more_ele_dmg: f64, extra_phys_as: [f64; 5], stat_deltas: Vec<sebbuild.poe_types.StatDelta>) -> sebbuild.poe_types.SupportEffect {
+    let sup = make_support(1.0, 100u16, 0.0, extra_phys_as)
+    sup.name = name.clone()
+    sup.metadata_id = metadata_id.clone()
+    sup.more_ele_dmg = more_ele_dmg
+    sup.stat_deltas = stat_deltas.clone()
+    sup
+}
+
+priv fn single_delta(id: u16, val: f64) -> Vec<sebbuild.poe_types.StatDelta> {
+    let v = Vec.new<sebbuild.poe_types.StatDelta>()
+    v.push(sebbuild.poe_types.StatDelta { id: id, val: val })
+    v
+}
+
+test "W26B-03 #1 Brutality I and II gain 25%/30% of all damage as extra Physical and deal 50% less Elemental" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let sk = make_attack_skill(100.0, 0.0)
+    let eq = make_eq("Brutality Probe")
+    let zero_e = EnemyDefenseProfile.zero()
+
+    let br1 = make_w26b_support("Brutality I", "Metadata/Items/Gems/SkillGemBrutalitySupport", 0.50, [0.0; 5], single_delta(sebbuild.poe_types.STAT_EXTRA_PHYS, 25.0))
+    let br2 = make_w26b_support("Brutality II", "Metadata/Items/Gems/SkillGemBrutalitySupportTwo", 0.50, [0.0; 5], single_delta(sebbuild.poe_types.STAT_EXTRA_PHYS, 30.0))
+
+    // Pure 100 Physical attack -> 125 Physical (Brutality I) / 130 Physical (Brutality II).
+    let ws_phys = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 0.0, 100000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let bh1 = evaluate_template_hit(build_skill_hit_template(ws_phys, sk, eq, [br1.clone()], zero_e), HitDynState.default())
+    let bh2 = evaluate_template_hit(build_skill_hit_template(ws_phys, sk, eq, [br2], zero_e), HitDynState.default())
+    assert approx_eq(bh1.post_mit[DT_PHYS], 125.0, 1e-9)
+    assert approx_eq(bh1.total_post_mit, 125.0, 1e-9)
+    assert approx_eq(bh2.post_mit[DT_PHYS], 130.0, 1e-9)
+    assert approx_eq(bh2.total_post_mit, 130.0, 1e-9)
+
+    // Mixed 100 Physical + 100 Fire attack with Brutality I:
+    // Gain before more -> Phys = 100 + 25% * (100 + 100) = 150, Fire = 100 * 0.50 = 50.
+    let ws_mix = make_test_ws([100.0, 100.0, 0.0, 0.0, 0.0], [100.0, 100.0, 0.0, 0.0, 0.0], 1.0, 0.0, 100000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let bh_mix = evaluate_template_hit(build_skill_hit_template(ws_mix, sk, eq, [br1], zero_e), HitDynState.default())
+    assert approx_eq(bh_mix.post_mit[DT_PHYS], 150.0, 1e-9)
+    assert approx_eq(bh_mix.post_mit[DT_FIRE], 50.0, 1e-9)
+    assert approx_eq(bh_mix.total_post_mit, 200.0, 1e-9)
+}
+
+test "W26B-03 #2 Fire, Cold, Lightning Attunement apply 25% all-damage gain and 50% less non-matching ele" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let sk = make_attack_skill(100.0, 0.0)
+    let eq = make_eq("Attunement Probe")
+    let zero_e = EnemyDefenseProfile.zero()
+
+    let fa = make_w26b_support("Fire Attunement", "Metadata/Items/Gems/SkillGemAddedFireDamageSupport", 1.0, [0.0; 5], single_delta(sebbuild.poe_types.STAT_EXTRA_FIRE, 25.0))
+    let coa = make_w26b_support("Cold Attunement", "Metadata/Items/Gems/SkillGemAddedColdDamageSupport", 1.0, [0.0; 5], single_delta(sebbuild.poe_types.STAT_EXTRA_COLD, 25.0))
+    let la = make_w26b_support("Lightning Attunement", "Metadata/Items/Gems/SkillGemAddedLightningDamageSupport", 1.0, [0.0; 5], single_delta(sebbuild.poe_types.STAT_EXTRA_LIGHT, 25.0))
+
+    // Lightning Attunement on 100 Fire -> gain 25 Lightning before 50% less Fire & Cold -> 50 Fire + 25 Lightning.
+    let ws_fire = make_test_ws([0.0, 100.0, 0.0, 0.0, 0.0], [0.0, 100.0, 0.0, 0.0, 0.0], 1.0, 0.0, 100000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let bh_la = evaluate_template_hit(build_skill_hit_template(ws_fire, sk, eq, [la.clone()], zero_e), HitDynState.default())
+    assert approx_eq(bh_la.post_mit[DT_FIRE], 50.0, 1e-9)
+    assert approx_eq(bh_la.post_mit[DT_COLD], 0.0, 1e-9)
+    assert approx_eq(bh_la.post_mit[DT_LIGHT], 25.0, 1e-9)
+    assert approx_eq(bh_la.total_post_mit, 75.0, 1e-9)
+
+    // No double-counting if caller also passes opts.more_non_light_mult = 0.50.
+    let opts_la = TemplateBuildOptions.default()
+    opts_la.more_non_light_mult = 0.50
+    let bh_la_nodup = evaluate_template_hit(build_skill_hit_template_with_opts(ws_fire, sk, eq, [la], zero_e, opts_la), HitDynState.default())
+    assert approx_eq(bh_la_nodup.post_mit[DT_FIRE], 50.0, 1e-9)
+    assert approx_eq(bh_la_nodup.post_mit[DT_LIGHT], 25.0, 1e-9)
+
+    // Fire Attunement on 100 Cold + 100 Lightning -> gain 50 Fire, 50 Cold, 50 Lightning.
+    let ws_cl = make_test_ws([0.0, 0.0, 100.0, 100.0, 0.0], [0.0, 0.0, 100.0, 100.0, 0.0], 1.0, 0.0, 100000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let bh_fa = evaluate_template_hit(build_skill_hit_template(ws_cl, sk, eq, [fa], zero_e), HitDynState.default())
+    assert approx_eq(bh_fa.post_mit[DT_FIRE], 50.0, 1e-9)
+    assert approx_eq(bh_fa.post_mit[DT_COLD], 50.0, 1e-9)
+    assert approx_eq(bh_fa.post_mit[DT_LIGHT], 50.0, 1e-9)
+
+    // Cold Attunement on 100 Fire + 100 Lightning -> 50 Fire, 50 Cold, 50 Lightning.
+    let ws_fl = make_test_ws([0.0, 100.0, 0.0, 100.0, 0.0], [0.0, 100.0, 0.0, 100.0, 0.0], 1.0, 0.0, 100000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let bh_coa = evaluate_template_hit(build_skill_hit_template(ws_fl, sk, eq, [coa], zero_e), HitDynState.default())
+    assert approx_eq(bh_coa.post_mit[DT_FIRE], 50.0, 1e-9)
+    assert approx_eq(bh_coa.post_mit[DT_COLD], 50.0, 1e-9)
+    assert approx_eq(bh_coa.post_mit[DT_LIGHT], 50.0, 1e-9)
+}
+
+test "W26B-03 #3 Chaos Attunement gains from all damage while Uul-Netol stays Phys-only without double-counting" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let sk = make_attack_skill(100.0, 0.0)
+    let eq = make_eq("Chaos Gain Probe")
+    let zero_e = EnemyDefenseProfile.zero()
+
+    let ca = make_w26b_support("Chaos Attunement", "Metadata/Items/Gems/SkillGemAddedChaosDamageSupport", 1.0, [0.0; 5], single_delta(sebbuild.poe_types.STAT_EXTRA_CHAOS, 20.0))
+    let uul = make_w26b_support("Uul-Netol's Embrace", "Metadata/Items/Gems/SkillGemUulNetolsEmbraceSupport", 1.0, [0.0, 0.0, 0.0, 0.0, 0.40], single_delta(sebbuild.poe_types.STAT_EXTRA_PHYS_CHAOS, 40.0))
+
+    // 100 Fire hit with Chaos Attunement -> 100 Fire + 20 Chaos.
+    let ws_fire = make_test_ws([0.0, 100.0, 0.0, 0.0, 0.0], [0.0, 100.0, 0.0, 0.0, 0.0], 1.0, 0.0, 100000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let bh_ca_fire = evaluate_template_hit(build_skill_hit_template(ws_fire, sk, eq, [ca], zero_e), HitDynState.default())
+    assert approx_eq(bh_ca_fire.post_mit[DT_FIRE], 100.0, 1e-9)
+    assert approx_eq(bh_ca_fire.post_mit[DT_CHAOS], 20.0, 1e-9)
+
+    // 100 Fire hit with Uul-Netol's Embrace -> 100 Fire + 0 Chaos (Phys-only).
+    let bh_uul_fire = evaluate_template_hit(build_skill_hit_template(ws_fire, sk, eq, [uul.clone()], zero_e), HitDynState.default())
+    assert approx_eq(bh_uul_fire.post_mit[DT_FIRE], 100.0, 1e-9)
+    assert approx_eq(bh_uul_fire.post_mit[DT_CHAOS], 0.0, 1e-9)
+
+    // 100 Phys hit with Uul-Netol's Embrace (both extra_phys_as[4]=0.40 and STAT_EXTRA_PHYS_CHAOS=40.0 present) -> 100 Phys + 40 Chaos (NO double-count to 80).
+    let ws_phys = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 0.0, 100000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let bh_uul_phys = evaluate_template_hit(build_skill_hit_template(ws_phys, sk, eq, [uul], zero_e), HitDynState.default())
+    assert approx_eq(bh_uul_phys.post_mit[DT_PHYS], 100.0, 1e-9)
+    assert approx_eq(bh_uul_phys.post_mit[DT_CHAOS], 40.0, 1e-9)
+}
+
+test "W26B-03 #4 Open Wound and Open Wound II expose open_wound_phys_taken_pct and apply 15% when bleeding" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 0.0, 100000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let sk = make_attack_skill(100.0, 0.0)
+    let eq = make_eq("Open Wound Probe")
+    let zero_e = EnemyDefenseProfile.zero()
+
+    let ow1 = make_w26b_support("Open Wound", "Metadata/Items/Gems/SkillGemOpenWoundSupport", 1.0, [0.0; 5], [])
+    let ow2 = make_w26b_support("Open Wound II", "Metadata/Items/Gems/SkillGemOpenWoundSupportTwo", 1.0, [0.0; 5], [])
+
+    let tpl_ow1 = build_skill_hit_template(ws, sk, eq, [ow1], zero_e)
+    assert tpl_ow1.has_open_wound
+    assert approx_eq(tpl_ow1.open_wound_phys_taken_pct, 15.0, 1e-9)
+
+    let ds_no_bleed = HitDynState.default()
+    let ds_bleed = HitDynState.default()
+    ds_bleed.enemy_bleeding = true
+    assert approx_eq(evaluate_template_hit(tpl_ow1, ds_no_bleed).post_mit[DT_PHYS], 100.0, 1e-9)
+    assert approx_eq(evaluate_template_hit(tpl_ow1, ds_bleed).post_mit[DT_PHYS], 115.0, 1e-9)
+
+    // Parity in fast step evaluator.
+    let base_hit = evaluate_template_hit(tpl_ow1, ds_no_bleed)
+    let sm = StepHitMods.default(base_hit)
+    sm.enemy_bleeding = true
+    assert approx_eq(evaluate_step_hit(tpl_ow1, sm).post_mit[DT_PHYS], 115.0, 1e-9)
+
+    // Open Wound II via support + opts.open_wound_phys_taken_pct = 15.0 does not double-count.
+    let opts = TemplateBuildOptions.default()
+    opts.open_wound_phys_taken_pct = 15.0
+    opts.has_open_wound = true
+    let tpl_ow2 = build_skill_hit_template_with_opts(ws, sk, eq, [ow2], zero_e, opts)
+    assert approx_eq(tpl_ow2.open_wound_phys_taken_pct, 15.0, 1e-9)
+    assert approx_eq(evaluate_template_hit(tpl_ow2, ds_bleed).post_mit[DT_PHYS], 115.0, 1e-9)
+
+    // Explicit opts.open_wound_phys_taken_pct = 15.0 without support also activates has_open_wound.
+    let opts_only = TemplateBuildOptions.default()
+    opts_only.open_wound_phys_taken_pct = 15.0
+    let tpl_opts = build_skill_hit_template_with_opts(ws, sk, eq, [], zero_e, opts_only)
+    assert tpl_opts.has_open_wound
+    assert approx_eq(tpl_opts.open_wound_phys_taken_pct, 15.0, 1e-9)
+    assert approx_eq(evaluate_template_hit(tpl_opts, ds_bleed).post_mit[DT_PHYS], 115.0, 1e-9)
+}
+
+test "W26B-03 #5 Amplification and Overamplification scale shock magnitude from STAT_SHOCK_MAG_INC" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([0.0, 0.0, 0.0, 100.0, 0.0], [0.0, 0.0, 0.0, 100.0, 0.0], 1.0, 0.0, 100000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let sk = make_attack_skill(100.0, 0.0)
+    let eq = make_eq("Shock Mag Probe")
+    let zero_e = EnemyDefenseProfile.zero()
+
+    let amp = make_w26b_support("Amplification", "Metadata/Items/Gems/SkillGemAmplificationSupport", 1.0, [0.0; 5], single_delta(sebbuild.poe_types.STAT_SHOCK_MAG_INC, 30.0))
+    let oamp = make_w26b_support("Overamplification", "Metadata/Items/Gems/SkillGemOverchargeSupport", 1.0, [0.0; 5], single_delta(sebbuild.poe_types.STAT_SHOCK_MAG_INC, 50.0))
+
+    // Guaranteed base 20% shock + Amplification (+30% inc shock mag) -> 26% increased damage taken -> 126.0.
+    let tpl_amp = build_skill_hit_template(ws, sk, eq, [amp.clone()], zero_e)
+    assert approx_eq(tpl_amp.sup_inc_shock_mag_pct, 30.0, 1e-9)
+    assert approx_eq(tpl_amp.inc_shock_mag_pct, 30.0, 1e-9)
+    let ds_shk = HitDynState.default()
+    ds_shk.enemy_shocked_mult = 1.20
+    assert approx_eq(evaluate_template_hit(tpl_amp, ds_shk).post_mit[DT_LIGHT], 126.0, 1e-9)
+
+    // Parity in fast step evaluator.
+    let base_amp = evaluate_template_hit(tpl_amp, HitDynState.default())
+    let sm_shk = StepHitMods.default(base_amp)
+    sm_shk.shock_m = 1.20
+    assert approx_eq(evaluate_step_hit(tpl_amp, sm_shk).post_mit[DT_LIGHT], 126.0, 1e-9)
+
+    // Overamplification (+50% inc shock mag) -> 30% increased damage taken -> 130.0.
+    let tpl_oamp = build_skill_hit_template(ws, sk, eq, [oamp], zero_e)
+    assert approx_eq(evaluate_template_hit(tpl_oamp, ds_shk).post_mit[DT_LIGHT], 130.0, 1e-9)
+
+    // Additive stacking with tree/gear STAT_SHOCK_MAG_INC = 50%:
+    // Caller (evaluator.blood) already scaled base shock to 0.20 * 1.50 = 0.30 (mult = 1.30).
+    // With Amplification (+30%), total shock inc must be 0.20 * (1.0 + 0.50 + 0.30) = 0.36 -> 136.0.
+    let sb_tree = sebbuild.poe_types.StatBlock.new()
+    sb_tree.add(sebbuild.poe_types.STAT_SHOCK_MAG_INC, 50.0)
+    let ws_tree = make_test_ws([0.0, 0.0, 0.0, 100.0, 0.0], [0.0, 0.0, 0.0, 100.0, 0.0], 1.0, 0.0, 100000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb_tree)
+    let tpl_tree_amp = build_skill_hit_template(ws_tree, sk, eq, [amp], zero_e)
+    let ds_tree_shk = HitDynState.default()
+    ds_tree_shk.enemy_shocked_mult = 1.30
+    assert approx_eq(evaluate_template_hit(tpl_tree_amp, ds_tree_shk).post_mit[DT_LIGHT], 136.0, 1e-9)
+}
