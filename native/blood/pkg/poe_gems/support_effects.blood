@@ -44,6 +44,7 @@ pub const SMFLAG_CRESCENDO_DOUBLE_FINAL: u64 = 1u64 << 32u64
 pub const SMFLAG_SELF_CURSE_ON_USE: u64 = 1u64 << 33u64
 pub const SMFLAG_ARMOUR_BREAK_LIGHTNING: u64 = 1u64 << 34u64
 pub const SMFLAG_CAN_ELECTROCUTE: u64 = 1u64 << 35u64
+pub const SMFLAG_CANNOT_ELE_AILMENTS: u64 = 1u64 << 36u64
 
 pub struct SupportMechParams {
     pub flags: u64 = 0u64,
@@ -79,6 +80,8 @@ pub struct SupportMechParams {
     pub more_proj_speed: f64 = 1.0,
     pub more_armour_break: f64 = 1.0,
     pub gem_lv_bonus: i32 = 0i32,
+    // Leech percentages stored as percentage points (0..100, e.g. 12.0 = 12%),
+    // converted from GGPK *_permyriad stats via / 100.0.
     pub phys_life_leech_pct: f64 = 0.0,
     pub phys_mana_leech_pct: f64 = 0.0,
     pub remnant_pickup_inc: f64 = 0.0,
@@ -895,7 +898,10 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if g == "never_shock" {
             flags = flags | SMFLAG_CANNOT_SHOCK
             has_sim_typed = true
-        } else if g == "cannot_inflict_elemental_ailments" || g == "active_skill_never_freeze_shock_ignite" {
+        } else if g == "cannot_inflict_elemental_ailments" {
+            flags = flags | SMFLAG_CANNOT_ELE_AILMENTS | SMFLAG_CANNOT_FREEZE | SMFLAG_CANNOT_IGNITE | SMFLAG_CANNOT_SHOCK
+            has_sim_typed = true
+        } else if g == "active_skill_never_freeze_shock_ignite" {
             flags = flags | SMFLAG_CANNOT_FREEZE | SMFLAG_CANNOT_IGNITE | SMFLAG_CANNOT_SHOCK
             has_sim_typed = true
         } else if g == "cannot_cause_bleeding" {

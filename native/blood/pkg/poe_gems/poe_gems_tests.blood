@@ -860,3 +860,52 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 52 unobtainable
     assert saw_brutus
     assert saw_catha
 } }
+
+test "W12-01 Elemental Focus blanket elemental ailment flag and support leech fields" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Elemental Focus ("cannot_inflict_elemental_ailments") blocks all elemental ailments
+    // including Chill and Electrocution via SMFLAG_CANNOT_ELE_AILMENTS.
+    let ef_id = get_support_by_name(db, "Elemental Focus") ?? 65535u16
+    assert ef_id != 65535u16
+    let ef_mp = db.support_mech[ef_id.to_u64()]
+    assert ef_mp.has_flag(SMFLAG_CANNOT_ELE_AILMENTS)
+    assert ef_mp.has_flag(SMFLAG_CANNOT_FREEZE)
+    assert ef_mp.has_flag(SMFLAG_CANNOT_IGNITE)
+    assert ef_mp.has_flag(SMFLAG_CANNOT_SHOCK)
+    assert db.supports[ef_id.to_u64()].sim_modeled
+
+    // Elemental Confluence also carries "cannot_inflict_elemental_ailments".
+    let ea_id = get_support_by_name(db, "Elemental Confluence") ?? 65535u16
+    assert ea_id != 65535u16
+    let ea_mp = db.support_mech[ea_id.to_u64()]
+    assert ea_mp.has_flag(SMFLAG_CANNOT_ELE_AILMENTS)
+    assert ea_mp.has_flag(SMFLAG_CANNOT_FREEZE)
+    assert ea_mp.has_flag(SMFLAG_CANNOT_IGNITE)
+    assert ea_mp.has_flag(SMFLAG_CANNOT_SHOCK)
+
+    // Elemental Discharge carries "active_skill_never_freeze_shock_ignite" only
+    // ("Cannot inflict Freeze, Shock or Ignite"), NOT the blanket elemental-ailment flag.
+    let ed_id = get_support_by_name(db, "Elemental Discharge") ?? 65535u16
+    assert ed_id != 65535u16
+    let ed_mp = db.support_mech[ed_id.to_u64()]
+    assert !ed_mp.has_flag(SMFLAG_CANNOT_ELE_AILMENTS)
+    assert ed_mp.has_flag(SMFLAG_CANNOT_FREEZE)
+    assert ed_mp.has_flag(SMFLAG_CANNOT_IGNITE)
+    assert ed_mp.has_flag(SMFLAG_CANNOT_SHOCK)
+
+    // Support leech fields stored in percentage points (0..100, permyriad / 100.0).
+    let ll1_id = get_support_by_name(db, "Life Leech I") ?? 65535u16
+    let ll2_id = get_support_by_name(db, "Life Leech II") ?? 65535u16
+    let ll3_id = get_support_by_name(db, "Life Leech III") ?? 65535u16
+    let ml_id = get_support_by_name(db, "Mana Leech") ?? 65535u16
+    assert approx_eq(db.support_mech[ll1_id.to_u64()].phys_life_leech_pct, 12.0, 0.0001)
+    assert approx_eq(db.support_mech[ll2_id.to_u64()].phys_life_leech_pct, 16.0, 0.0001)
+    assert approx_eq(db.support_mech[ll3_id.to_u64()].phys_life_leech_pct, 16.0, 0.0001)
+    assert approx_eq(db.support_mech[ml_id.to_u64()].phys_mana_leech_pct, 8.0, 0.0001)
+    assert approx_eq(db.support_mech[ll1_id.to_u64()].phys_mana_leech_pct, 0.0, 0.0001)
+    assert approx_eq(db.support_mech[ml_id.to_u64()].phys_life_leech_pct, 0.0, 0.0001)
+    assert approx_eq(ef_mp.phys_life_leech_pct, 0.0, 0.0001)
+    assert approx_eq(ef_mp.phys_mana_leech_pct, 0.0, 0.0001)
+} }
