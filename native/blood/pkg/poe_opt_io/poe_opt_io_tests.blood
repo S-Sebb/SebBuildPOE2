@@ -1747,3 +1747,94 @@ test "w23a-04 legacy named asc_choices synthesize numeric pairs without duplicat
     assert st_both.asc_choices[0u64].0 == 3781i32 && st_both.asc_choices[0u64].1 == 63530i32
     assert st_both.asc_choices[1u64].0 == 52395i32 && st_both.asc_choices[1u64].1 == 664i32
 }
+
+test "w24a-10 computed_local ms_pen/spirit and STAT_EX_BLOOD_MAGIC_FLAG round-trip" {
+    let helmet = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Blood Price",
+        base_name: "Fierce Greathelm",
+        ilvl: 82i32,
+        quality: 20i32,
+        global_stats: [
+            sebbuild.poe_types.StatDelta {
+                id: sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG,
+                val: 1.0,
+            },
+        ],
+    }
+    let cuirass = sebbuild.poe_types.LiteralItem {
+        slot: .Body,
+        rarity: .Rare,
+        name: "Abyssal Cuirass",
+        base_name: "Abyssal Cuirass",
+        ilvl: 82i32,
+        quality: 20i32,
+        local: sebbuild.poe_types.LocalItemStats {
+            armour: 1200.0,
+            ms_pen: -5.0,
+            spirit: 100.0,
+        },
+    }
+
+    // 1. Direct item JSON round-trip
+    let helm_js = serialize_item_json(helmet)
+    assert helm_js.contains("\"ex_blood_magic_flag\":1")
+    let helm_rt = parse_item_json("Helm1", std.json.Cursor.new(std.bytes.of_str(helm_js).view_of()))?
+    let saw_bm = false
+    for sd in helm_rt.global_stats {
+        if sd.id == sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG {
+            saw_bm = true
+            assert sd.id == 669u16
+            assert std.f64.abs(sd.val - 1.0) < 1e-9
+        }
+    }
+    assert saw_bm
+    assert item_fingerprint(helm_rt) == item_fingerprint(helmet)
+
+    let cuirass_js = serialize_item_json(cuirass)
+    assert cuirass_js.contains("\"ms_pen\":-5")
+    assert cuirass_js.contains("\"spirit\":100")
+    let cuirass_rt = parse_item_json("BodyArmour1", std.json.Cursor.new(std.bytes.of_str(cuirass_js).view_of()))?
+    assert std.f64.abs(cuirass_rt.local.ms_pen - (-5.0)) < 1e-9
+    assert std.f64.abs(cuirass_rt.local.spirit - 100.0) < 1e-9
+    assert item_fingerprint(cuirass_rt) == item_fingerprint(cuirass)
+
+    // 2. Full BuildState save -> reload round-trip
+    let st = make_sample_state()
+    st.items = [helmet, cuirass]
+    let st_js = serialize_build_state_json(st)
+    let st_rt = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(st_js).view_of()), st.build_id, st.class_name, st.char_lv)?
+    assert st_rt.items.len() == 2u64
+    let saw_helm_rt = false
+    let saw_body_rt = false
+    for it in st_rt.items {
+        if it.slot == .Helmet {
+            saw_helm_rt = true
+            assert it.name == "Blood Price"
+            let found_flag = false
+            for sd in it.global_stats {
+                if sd.id == 669u16 {
+                    found_flag = true
+                    assert std.f64.abs(sd.val - 1.0) < 1e-9
+                }
+            }
+            assert found_flag
+        } else if it.slot == .Body {
+            saw_body_rt = true
+            assert it.name == "Abyssal Cuirass"
+            assert std.f64.abs(it.local.ms_pen - (-5.0)) < 1e-9
+            assert std.f64.abs(it.local.spirit - 100.0) < 1e-9
+        }
+    }
+    assert saw_helm_rt
+    assert saw_body_rt
+    assert state_fingerprint(st_rt) == state_fingerprint(st)
+
+    // 3. Legacy JSON omitting ms_pen and spirit defaults both to 0.0
+    let legacy_body_js = "{\"slot\":\"BodyArmour1\",\"rarity\":\"Rare\",\"name\":\"Legacy Plate\",\"base_name\":\"Steel Plate\",\"ilvl\":80,\"quality\":20,\"computed_local\":{\"armour\":500.0,\"block_pct\":0.0}}"
+    let legacy_rt = parse_item_json("BodyArmour1", std.json.Cursor.new(std.bytes.of_str(legacy_body_js).view_of()))?
+    assert std.f64.abs(legacy_rt.local.armour - 500.0) < 1e-9
+    assert std.f64.abs(legacy_rt.local.ms_pen) < 1e-9
+    assert std.f64.abs(legacy_rt.local.spirit) < 1e-9
+}

@@ -771,6 +771,8 @@ pub fn write_item_into(mut out: std.bytes.Bytes, it: sebbuild.poe_types.LiteralI
     write_json_kv_sep(mut out, "evasion", false); write_json_f64(mut out, it.local.evasion)
     write_json_kv_sep(mut out, "es", false); write_json_f64(mut out, it.local.es)
     write_json_kv_sep(mut out, "block_pct", false); write_json_f64(mut out, it.local.block_pct)
+    write_json_kv_sep(mut out, "ms_pen", false); write_json_f64(mut out, it.local.ms_pen)
+    write_json_kv_sep(mut out, "spirit", false); write_json_f64(mut out, it.local.spirit)
     out.push_byte(125u8)
     write_json_kv_sep(mut out, "computed_global", false)
     out.push_byte(123u8)
