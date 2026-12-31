@@ -389,7 +389,7 @@ pub fn extract_granted_skill_from_stat_line(line: str) -> Option<str> {
 // 3. Precomputed Per-Node Keyword Bitmasks (`dead_archetype_node_ids`)
 // ---------------------------------------------------------------------------
 
-// 34 distinct keyword bits packed in one `u64` per stat line (bits 0..33; bits 34..63 free).
+// 35 distinct keyword bits packed in one `u64` per stat line (bits 0..34; bits 35..63 free).
 pub const KW_PARRY: u64 = 1u64 << 0u64
 pub const KW_WARCRY: u64 = 1u64 << 1u64
 pub const KW_DUAL_WIELD: u64 = 1u64 << 2u64
@@ -424,6 +424,7 @@ pub const KW_GIANTS_BLOOD: u64 = 1u64 << 30u64
 pub const KW_BLIND_OFFENSIVE: u64 = 1u64 << 31u64
 pub const KW_AMBUSH: u64 = 1u64 << 32u64
 pub const KW_IMPALE: u64 = 1u64 << 33u64
+pub const KW_ANCESTRAL_BOOST: u64 = 1u64 << 34u64
 
 priv fn is_ascii_word_byte(b: u8) -> bool {
     (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || b == 95u8
@@ -492,7 +493,7 @@ priv fn is_blind_self_protection(low: str) -> bool {
         || str_contains_phrase(low, "against you")
 }
 
-/// Precompute the exact 34-bit keyword mask for one stat line (packed in `u64`).
+/// Precompute the exact 35-bit keyword mask for one stat line (packed in `u64`).
 pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     let low = normalize_stat_line_for_keywords(line)
     let m = 0u64
@@ -539,7 +540,7 @@ pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     if str_contains(low, "projectile") {
         m = m | KW_PROJECTILE
     }
-    if str_contains(low, "with bows") || str_contains(low, "wielding a bow") {
+    if str_contains(low, "with bows") || str_contains(low, "wielding a bow") || str_contains(low, "quiver") {
         m = m | KW_WITH_BOWS
     }
     if str_contains(low, "with maces") {
@@ -611,6 +612,9 @@ pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     }
     if str_contains_word_prefix(low, "impale") || str_contains(low, "buried blade") {
         m = m | KW_IMPALE
+    }
+    if str_contains(low, "ancestrally boosted") && !str_contains(low, "is ancestrally boosted") {
+        m = m | KW_ANCESTRAL_BOOST
     }
     m
 }
@@ -775,6 +779,7 @@ pub struct ArchetypeDeadFlags {
     pub has_blind: bool = true,
     pub has_ambush: bool = true,
     pub has_impale: bool = true,
+    pub has_ancestral_boost: bool = true,
 }
 
 pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
@@ -808,6 +813,7 @@ pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
         has_blind: true,
         has_ambush: true,
         has_impale: true,
+        has_ancestral_boost: true,
     }
 }
 
@@ -872,6 +878,7 @@ pub fn ArchetypeDeadFlags.to_dead_bits(f: ArchetypeDeadFlags) -> u64 {
     if !f.has_blind { d = d | KW_BLIND_OFFENSIVE }
     if !f.has_ambush { d = d | KW_AMBUSH }
     if !f.has_impale { d = d | KW_IMPALE }
+    if !f.has_ancestral_boost { d = d | KW_ANCESTRAL_BOOST }
     d
 }
 
@@ -1013,7 +1020,7 @@ pub fn dead_locked_sig_hash(flags: ArchetypeDeadFlags) -> u64 {
 }
 
 /// Return locked passives that become dead under `flags` relative to `base_dead_locked`.
-/// Cached by the exact 35-bit dead-keyword/DW signature (packed in `u64`).
+/// Cached by the exact 36-bit dead-keyword/DW signature (packed in `u64`).
 pub fn new_dead_locked_passives(
     table: NodeKeywordTable,
     flags: ArchetypeDeadFlags,

@@ -188,12 +188,12 @@ test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live 
     assert bm_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, bm_idx.to_u64())
     assert eb_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, eb_idx.to_u64())
 
-    // Dagger attack build (no spells, no minion, no bow, no crossbow)
+    // Dagger attack build (no spells, no minion, no bow, no crossbow; +6 quiver nodes under KW_WITH_BOWS)
     let f_dagger = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_dagger, ["Dagger"], true, false, false)
     let dead_dagger = dead_archetype_node_ids_mask(kw_table, f_dagger)
     let dead_dagger_cnt = sebbuild.poe_types.BitSet88.count(dead_dagger)
-    assert dead_dagger_cnt == 666u64
+    assert dead_dagger_cnt == 672u64
 
     // Bow + projectile build (575 dead nodes: +Hollow Palm, +3 spell-only keystones, +Giant's Blood)
     let f_bow = ArchetypeDeadFlags.empty()
@@ -1125,4 +1125,89 @@ test "dead Blind, Ambush, and Impale keyword masks and live tree-1.0.0.json prun
     for nid in ambush_nodes { assert mask_has_raw(bundle, dead_none_all, nid) }
     for nid in impale_nodes { assert mask_has_raw(bundle, dead_none_all, nid) }
     for nid in anti_blind_nodes { assert !mask_has_raw(bundle, dead_none_all, nid) }
+}
+
+// ---------------------------------------------------------------------------
+// 7. Quiver (KW_WITH_BOWS) and Ancestral Boost Dead-Node Filtering (R20 MAA Audit 1/3 #2)
+// ---------------------------------------------------------------------------
+
+test "quiver passives require bow and ancestral boost consumers respect KW_ANCESTRAL_BOOST" {
+    // 1. Stat-line keyword masks for quiver lines and ancestral boost consumer vs granter lines.
+    assert (compute_stat_line_keyword_mask("20% increased bonuses gained from Equipped [Quiver]") & KW_WITH_BOWS) != 0u64
+    assert (compute_stat_line_keyword_mask("6% increased bonuses gained from Equipped [Quiver]") & KW_WITH_BOWS) != 0u64
+    assert (compute_stat_line_keyword_mask("30% increased Area of Effect of [AncestralBoost|Ancestrally Boosted] [Attack|Attacks]") & KW_ANCESTRAL_BOOST) != 0u64
+    assert (compute_stat_line_keyword_mask("[AncestralBoost|Ancestrally Boosted] [Attack|Attacks] deal 8% increased Damage") & KW_ANCESTRAL_BOOST) != 0u64
+    assert (compute_stat_line_keyword_mask("Every second [Slam] Skill you use yourself is [AncestralBoost|Ancestrally Boosted]") & KW_ANCESTRAL_BOOST) == 0u64
+    assert (compute_stat_line_keyword_mask("The next [Attack] you use within 4 seconds after [HeavyStun|Heavy Stunning] a [Rarity|Rare or Unique] Enemy is [AncestralBoost|Ancestrally Boosted]") & KW_ANCESTRAL_BOOST) == 0u64
+    assert (compute_stat_line_keyword_mask("The next [Fire] [Spell] you cast yourself after using a [Warcry] is [AncestralBoost|Ancestrally Boosted]") & KW_ANCESTRAL_BOOST) == 0u64
+
+    // 2. Default ArchetypeDeadFlags keeps has_ancestral_boost true for backward compatibility.
+    let f_default = ArchetypeDeadFlags.empty()
+    assert f_default.has_ancestral_boost
+    assert (f_default.to_dead_bits() & KW_ANCESTRAL_BOOST) == 0u64
+
+    let f_no_anc = ArchetypeDeadFlags.empty()
+    f_no_anc.has_ancestral_boost = false
+    let f_no_anc_dw = ArchetypeDeadFlags.empty()
+    f_no_anc_dw.has_ancestral_boost = false
+    f_no_anc_dw.has_dual_wield = true
+    assert dead_locked_sig_hash(f_no_anc) != dead_locked_sig_hash(f_default)
+    assert dead_locked_sig_hash(f_no_anc_dw) != dead_locked_sig_hash(f_no_anc)
+
+    // 3. Verify all 6 quiver nodes in live data/reference/tree-1.0.0.json.
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+    let duelist_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", inv)
+    let duelist_kw = build_node_keyword_table(raw, duelist_bundle, "Duelist")
+    let monk_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", inv)
+    let monk_kw = build_node_keyword_table(raw, monk_bundle, "Monk")
+
+    let quiver_nodes: [i32; 6] = [1020i32, 12498i32, 30132i32, 30341i32, 54631i32, 61356i32]
+    assert_raw_node_name(raw, 30341i32, "Master Fletching")
+    assert_raw_node_name(raw, 30132i32, "Wrapped Quiver")
+    assert_raw_node_name(raw, 12498i32, "Quiver Effect")
+    assert_raw_node_name(raw, 61356i32, "Quiver Effect")
+    assert_raw_node_name(raw, 5410i32, "Channelled Heritage")
+
+    // 2H Sword build (no bow): all 6 quiver nodes including Master Fletching (30341), 12498, 61356 are dead.
+    let f_2h_sword = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_2h_sword, ["Two Hand Sword"], false, false, false)
+    let dead_duelist_2h = dead_archetype_node_ids_mask(duelist_kw, f_2h_sword)
+    for nid in quiver_nodes {
+        assert mask_has_raw(duelist_bundle, dead_duelist_2h, nid)
+    }
+
+    // Dagger build (no bow): all 6 quiver nodes are dead on Monk tree.
+    let f_dagger = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_dagger, ["Dagger"], true, false, false)
+    let dead_monk_dagger = dead_archetype_node_ids_mask(monk_kw, f_dagger)
+    for nid in quiver_nodes {
+        assert mask_has_raw(monk_bundle, dead_monk_dagger, nid)
+    }
+
+    // Bow build: all 6 quiver nodes remain alive on both Duelist and Monk trees.
+    let f_bow = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_bow, ["Bow"], false, false, false)
+    let dead_duelist_bow = dead_archetype_node_ids_mask(duelist_kw, f_bow)
+    let dead_monk_bow = dead_archetype_node_ids_mask(monk_kw, f_bow)
+    for nid in quiver_nodes {
+        assert !mask_has_raw(duelist_bundle, dead_duelist_bow, nid)
+        assert !mask_has_raw(monk_bundle, dead_monk_bow, nid)
+    }
+
+    // 4. Ancestral Boost consumers (5410, 18207, 30780, 53261) are dead only when has_ancestral_boost == false.
+    // Granter/hybrid nodes (3762, 4331, 17112, 54999, 64900) stay alive.
+    let anc_consumer_nodes: [i32; 4] = [5410i32, 18207i32, 30780i32, 53261i32]
+    let anc_alive_nodes: [i32; 5] = [3762i32, 4331i32, 17112i32, 54999i32, 64900i32]
+    let dead_duelist_anc_on = dead_archetype_node_ids_mask(duelist_kw, f_default)
+    for nid in anc_consumer_nodes {
+        assert !mask_has_raw(duelist_bundle, dead_duelist_anc_on, nid)
+    }
+    let dead_duelist_anc_off = dead_archetype_node_ids_mask(duelist_kw, f_no_anc)
+    for nid in anc_consumer_nodes {
+        assert mask_has_raw(duelist_bundle, dead_duelist_anc_off, nid)
+    }
+    for nid in anc_alive_nodes {
+        assert !mask_has_raw(duelist_bundle, dead_duelist_anc_off, nid)
+    }
 }
