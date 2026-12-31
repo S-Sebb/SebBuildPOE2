@@ -220,3 +220,35 @@ test "w27a stat_keys 857..866 roundtrip" {
     assert s.get(STAT_DEF_STYLE_DEFLECT_RECENT_FLAG) == 1.0
     assert s.get(STAT_DEF_STYLE_RESTRAINT_FLAG) == 1.0
 }
+
+test "w28a stat_keys 867..869 roundtrip" {
+    assert CANONICAL_STAT_COUNT == 659u64
+
+    assert STAT_BLOCK_WHILE_SURROUNDED == 867u16
+    assert STAT_STUN_BUILDUP_CLOSE_2M == 868u16
+    assert STAT_MAX_FIRE_RES_IF_IGNITED == 869u16
+
+    assert (STAT_BLOCK_WHILE_SURROUNDED.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_STUN_BUILDUP_CLOSE_2M.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_MAX_FIRE_RES_IF_IGNITED.to_u64()) < STAT_BLOCK_CAP
+
+    assert stat_name_from_id(STAT_BLOCK_WHILE_SURROUNDED) == "block_while_surrounded"
+    assert stat_id_from_name("block_while_surrounded") == .Some(867u16)
+    assert resolve_gear_stat_id("block_while_surrounded") == .Some(867u16)
+
+    assert stat_name_from_id(STAT_STUN_BUILDUP_CLOSE_2M) == "stun_buildup_close_2m"
+    assert stat_id_from_name("stun_buildup_close_2m") == .Some(868u16)
+    assert resolve_gear_stat_id("stun_buildup_close_2m") == .Some(868u16)
+
+    assert stat_name_from_id(STAT_MAX_FIRE_RES_IF_IGNITED) == "max_fire_res_if_ignited"
+    assert stat_id_from_name("max_fire_res_if_ignited") == .Some(869u16)
+    assert resolve_gear_stat_id("max_fire_res_if_ignited") == .Some(869u16)
+
+    let s = StatBlock.new()
+    s.add(STAT_BLOCK_WHILE_SURROUNDED, 15.0)
+    s.add(STAT_STUN_BUILDUP_CLOSE_2M, 25.0)
+    s.add(STAT_MAX_FIRE_RES_IF_IGNITED, 3.0)
+    assert s.get(STAT_BLOCK_WHILE_SURROUNDED) == 15.0
+    assert s.get(STAT_STUN_BUILDUP_CLOSE_2M) == 25.0
+    assert s.get(STAT_MAX_FIRE_RES_IF_IGNITED) == 3.0
+}
