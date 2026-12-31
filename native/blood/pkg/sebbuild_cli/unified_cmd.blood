@@ -974,11 +974,11 @@ priv fn compute_pillar_counts(findings: [sebbuild.poe_types.AuditFinding]) -> [i
     counts
 }
 
-// Pretty-printed summary JSON matching baseline audit_*.json.
-pub fn format_audit_summary_pretty(
+priv fn format_audit_summary_pretty_inner(
     build_id: str,
     stages_audited: i32,
     report: sebbuild.poe_types.UnifiedAuditReport,
+    fast_mode: Option<bool>,
 ) -> str {
     let pcounts = compute_pillar_counts(report.findings.view_of())
     let out = std.bytes.Bytes.with_capacity(512u64)
@@ -989,6 +989,13 @@ pub fn format_audit_summary_pretty(
     out.push_i64(stages_audited.to_i64())
     out.push_str(",\n  \"passed\": ")
     out.push_str(if report.passed { "true" } else { "false" })
+    match fast_mode {
+        .Some(fm) => {
+            out.push_str(",\n  \"fast_mode\": ")
+            out.push_str(if fm { "true" } else { "false" })
+        },
+        .None => {},
+    }
     out.push_str(",\n  \"severity_counts\": {\n")
     out.push_str("    \"CRITICAL\": ")
     out.push_i64(report.critical_count.to_i64())
@@ -1013,12 +1020,20 @@ pub fn format_audit_summary_pretty(
     out.to_str() ?? "{}\n"
 }
 
-// Consistent compact single-line JSON schema across all `unified --json` modes:
-// includes build_id, stages_audited, passed, severity_counts, pillar_counts, and findings.
-pub fn format_audit_report_json_consistent(
+// Pretty-printed summary JSON matching baseline audit_*.json.
+pub fn format_audit_summary_pretty(
     build_id: str,
     stages_audited: i32,
     report: sebbuild.poe_types.UnifiedAuditReport,
+) -> str {
+    format_audit_summary_pretty_inner(build_id, stages_audited, report, .None)
+}
+
+priv fn format_audit_report_json_inner(
+    build_id: str,
+    stages_audited: i32,
+    report: sebbuild.poe_types.UnifiedAuditReport,
+    fast_mode: Option<bool>,
 ) -> str {
     let pcounts = compute_pillar_counts(report.findings.view_of())
     let w = std.json.Writer.new()
@@ -1026,6 +1041,10 @@ pub fn format_audit_report_json_consistent(
     w.field_str("build_id", build_id)
     w.field_i64("stages_audited", stages_audited.to_i64())
     w.field_bool("passed", report.passed)
+    match fast_mode {
+        .Some(fm) => w.field_bool("fast_mode", fm),
+        .None => {},
+    }
     w.key("severity_counts")
     w.begin_object()
     w.field_i64("CRITICAL", report.critical_count.to_i64())
@@ -1056,6 +1075,16 @@ pub fn format_audit_report_json_consistent(
     w.end_array()
     w.end_object()
     w.finish()
+}
+
+// Consistent compact single-line JSON schema across all `unified --json` modes:
+// includes build_id, stages_audited, passed, severity_counts, pillar_counts, and findings.
+pub fn format_audit_report_json_consistent(
+    build_id: str,
+    stages_audited: i32,
+    report: sebbuild.poe_types.UnifiedAuditReport,
+) -> str {
+    format_audit_report_json_inner(build_id, stages_audited, report, .None)
 }
 
 priv fn resolve_spec_strict(bid: str) -> Option<sebbuild.poe_types.BuildSpec> {
@@ -1378,16 +1407,20 @@ pub fn run_unified_audit_only_ex(
         } else {
             filtered.stages.len().to_i32()
         }
+        let effective_fast = loaded_snapshot_is_fast(loaded)
         if uargs.as_json {
             if multi && i > 0u64 {
                 stdout_buf.push_byte(44u8)
             }
-            stdout_buf.push_str(format_audit_report_json_consistent(bid, stages_n, report))
+            stdout_buf.push_str(format_audit_report_json_inner(bid, stages_n, report, .Some(effective_fast)))
             if !multi {
                 stdout_buf.push_byte(10u8)
             }
         } else {
-            stdout_buf.push_str(format_audit_summary_pretty(bid, stages_n, report))
+            stdout_buf.push_str(format_audit_summary_pretty_inner(bid, stages_n, report, .Some(effective_fast)))
+            if effective_fast {
+                stderr_buf.push_str("[FAST MODE SNAPSHOT] [${bid}] audited results were generated with fast_mode=true (not a full exhaustive audit).\n")
+            }
         }
         if !report.passed {
             all_ok = false

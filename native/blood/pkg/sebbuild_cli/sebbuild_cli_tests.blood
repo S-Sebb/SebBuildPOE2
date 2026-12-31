@@ -2509,3 +2509,167 @@ test "W24A-13 path guard protects root-level VERSION, LICENSE, and AGENTS.md acr
         assert r_sym_ver.stderr.contains("protected VERSION")
     }
 }
+
+test "W25A-11 standalone --audit-only exposes effective fast_mode provenance" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => {
+                assert false
+                return ()
+            },
+        }
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w25a11_audit_fast_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let base_dir = tmp.path()
+        let out_dir = std.path.join(base_dir, "out")
+        std.sys.Fs.make_dir_all(out_dir)?
+
+        let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+        let full_extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        let oa_fast_extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        let meta_fast_extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        for si in 0u64..spec.stages.len() {
+            let st = spec.stages[si]
+            stages.push(make_minimal_stage(st.stage_num, st.name, spec.class_name))
+            full_extras.push(make_stage_extra("full", .Some(false), st.name))
+            let oa_fm = si == 0u64
+            oa_fast_extras.push(make_stage_extra("full", .Some(oa_fm), st.name))
+            let md_mode = if si + 1u64 == spec.stages.len() { "fast" } else { "full" }
+            meta_fast_extras.push(make_stage_extra(md_mode, .Some(false), st.name))
+        }
+        let full_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+            build_id: spec.build_id.clone(),
+            display_name: spec.display_name.clone(),
+            class_name: spec.class_name.clone(),
+            tree_root: spec.tree_root,
+            config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+            stages: stages.clone(),
+        }
+        let loaded_full = sebbuild.poe_opt_io.LoadedResults {
+            results: full_res,
+            allowed_ascendancies: spec.allowed_ascendancies.clone(),
+            allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+            dual_wield_allowed: spec.dual_wield_allowed,
+            default_armour_archetypes: ["ev_es"],
+            locale: "en",
+            export_locale: "en",
+            results_path: "",
+            export_dir: out_dir.clone(),
+            build_dir: spec.build_dir.clone(),
+            config_mode: "full",
+            stage_specs: spec.stages.clone(),
+            stage_extras: full_extras,
+            pob_ehp_verification: .None,
+        }
+
+        // 1. Full-mode snapshot reports fast_mode=false and emits no provenance warning
+        let full_json = std.path.join(base_dir, "full_res.json")
+        assert write_results_json_atomic_cli(full_json, loaded_full) is .Ok(())
+        let r_full_j = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only", "--json",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", full_json.clone(),
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_full_j.stdout.contains("\"fast_mode\":false")
+        assert !r_full_j.stdout.contains("\"fast_mode\":true")
+        assert !r_full_j.stderr.contains("[FAST MODE SNAPSHOT]")
+
+        let r_full_txt = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", full_json,
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_full_txt.stdout.contains("\"fast_mode\": false")
+        assert !r_full_txt.stderr.contains("[FAST MODE SNAPSHOT]")
+
+        // 2. Top-level mode="fast" snapshot reports fast_mode=true and prints notice
+        let loaded_top_fast = loaded_full.clone()
+        loaded_top_fast.results.config = sebbuild.poe_types.OptimizerConfig.fast()
+        loaded_top_fast.config_mode = "fast"
+        let top_fast_json = std.path.join(base_dir, "top_fast_res.json")
+        assert write_results_json_atomic_cli(top_fast_json, loaded_top_fast) is .Ok(())
+        let r_top_j = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only", "--json",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", top_fast_json.clone(),
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_top_j.stdout.contains("\"fast_mode\":true")
+        assert r_top_j.stdout.contains("\"passed\":")
+        assert r_top_j.stdout.contains("\"findings\":[")
+
+        let r_top_txt = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", top_fast_json,
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_top_txt.stdout.contains("\"fast_mode\": true")
+        assert r_top_txt.stderr.contains("[FAST MODE SNAPSHOT]")
+
+        // 3. Full top-level config with single-stage optimality_audit.fast_mode=true
+        let loaded_oa_fast = loaded_full.clone()
+        loaded_oa_fast.stage_extras = oa_fast_extras
+        let oa_fast_json = std.path.join(base_dir, "oa_fast_res.json")
+        assert write_results_json_atomic_cli(oa_fast_json, loaded_oa_fast) is .Ok(())
+        let oa_reloaded = sebbuild.poe_opt_io.load_results_file_raw(oa_fast_json)?
+        assert !oa_reloaded.results.config.is_fast
+        assert oa_reloaded.config_mode == "full"
+
+        let r_oa_j = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only", "--json",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", oa_fast_json.clone(),
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_oa_j.stdout.contains("\"fast_mode\":true")
+
+        let r_oa_txt = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", oa_fast_json,
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_oa_txt.stdout.contains("\"fast_mode\": true")
+        assert r_oa_txt.stderr.contains("[FAST MODE SNAPSHOT]")
+
+        // 4. Full top-level config with single-stage search_metadata.mode="fast"
+        let loaded_meta_fast = loaded_full.clone()
+        loaded_meta_fast.stage_extras = meta_fast_extras
+        let meta_fast_json = std.path.join(base_dir, "meta_fast_res.json")
+        assert write_results_json_atomic_cli(meta_fast_json, loaded_meta_fast) is .Ok(())
+        let meta_reloaded = sebbuild.poe_opt_io.load_results_file_raw(meta_fast_json)?
+        assert !meta_reloaded.results.config.is_fast
+        assert meta_reloaded.config_mode == "full"
+
+        let r_meta_j = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only", "--json",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", meta_fast_json.clone(),
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_meta_j.stdout.contains("\"fast_mode\":true")
+
+        let r_meta_txt = dispatch_cli(make_args([
+            "--repo-root", root,
+            "unified", "chayula_dagger", "--audit-only",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", meta_fast_json,
+            "--out-dir", out_dir,
+        ]).view_of())
+        assert r_meta_txt.stdout.contains("\"fast_mode\": true")
+        assert r_meta_txt.stderr.contains("[FAST MODE SNAPSHOT]")
+    }
+}
