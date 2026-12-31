@@ -3991,3 +3991,219 @@ test "W25B-02: suffixed augments, Heart of the Well all_max_ele_res, res fallbac
         assert sk_zg_no_en.contains("no Life-spending mechanism")
     }
 }
+
+test "W26B-06: Undying Hate conquered notes, 0/0/0/0 WS2 res warning, Acts 5-6 WS resolution & 8-line cap, Blood Magic mana flask" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let node_str_ids = load_node_str_ids(rpaths.tree_json)
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+
+        // 1. R22 Code 4 #1: Undying Hate EN & zh_TW .build + PoB2 XML + raw key fallback preserve conquered-passive condition
+        let uh_jw = sebbuild.poe_types.JewelRecord {
+            kind: .UndyingHate,
+            socket_nid: 26725i32,
+            name: "Undying Hate",
+            base_name: "Timeless Jewel",
+            leader: "Amanamu",
+            seed: 19643i32,
+            mod_keys: ["attr_strength", "attr_tribute", "small_elemental_damage", "small_minion_damage"],
+            mod_vals: [6.0, 4.0, 4.0, 5.0],
+        }
+        let uh_en_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        uh_en_sr.state.shared_nodes.push(26725i32)
+        uh_en_sr.state.jewels.push(uh_jw.clone())
+        let uh_doc_en = build_stage_build_doc_full(ch_spec, uh_en_sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        assert uh_doc_en.contains("Conquered Attribute Passive Skills also grant +6 to Strength")
+        assert uh_doc_en.contains("Conquered Attribute Passive Skills also grant +4 to Tribute")
+        assert uh_doc_en.contains("Conquered Small Passive Skills also grant 4% increased Elemental Damage")
+        assert uh_doc_en.contains("Conquered Small Passive Skills also grant Minions deal 5% increased damage")
+        assert !uh_doc_en.contains("attr_strength")
+        assert !uh_doc_en.contains("attr_tribute")
+        assert !uh_doc_en.contains("small_elemental_damage")
+        assert !uh_doc_en.contains("small_minion_damage")
+
+        let uh_zh_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        uh_zh_sr.state.shared_nodes.push(26725i32)
+        uh_zh_sr.state.jewels.push(uh_jw.clone())
+        let uh_doc_zh = build_stage_build_doc_full(maa_spec, uh_zh_sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        assert uh_doc_zh.contains("被征服的能力值天賦也會賦予+6力量")
+        assert uh_doc_zh.contains("被征服的能力值天賦技能也會賦予+4貢禮")
+        assert uh_doc_zh.contains("被征服的小型天賦也會賦予增加4%元素傷害")
+        assert uh_doc_zh.contains("被征服的小型天賦也會賦予召喚物增加5%造成的傷害")
+        assert !uh_doc_zh.contains("範圍內小型天賦額外賦予")
+        assert !uh_doc_zh.contains("attr_strength")
+        assert !uh_doc_zh.contains("attr_tribute")
+        assert !uh_doc_zh.contains("small_elemental_damage")
+        assert !uh_doc_zh.contains("small_minion_damage")
+
+        let uh_xml = sebbuild.poe_export_core.format_pob2_jewel_with_ilvl(uh_jw, 82i32)
+        assert uh_xml.contains("Conquered Attribute Passive Skills also grant +6 to Strength")
+        assert uh_xml.contains("Conquered Attribute Passive Skills also grant +4 to Tribute")
+        assert uh_xml.contains("Conquered Small Passive Skills also grant 4% increased Elemental Damage")
+        assert uh_xml.contains("Conquered Small Passive Skills also grant Minions deal 5% increased damage")
+        assert !uh_xml.contains("attr_strength")
+        assert !uh_xml.contains("small_minion_damage")
+
+        assert localize_zh_tw_stat_line("attr_strength +6", zh_dict) == "被征服的能力值天賦也會賦予+6力量"
+        assert localize_zh_tw_stat_line("attr_tribute +4", zh_dict) == "被征服的能力值天賦技能也會賦予+4貢禮"
+        assert localize_zh_tw_stat_line("small_armour +3", zh_dict) == "被征服的小型天賦也會賦予增加3%護甲值"
+        assert localize_zh_tw_stat_line("small_minion_damage +5", zh_dict) == "被征服的小型天賦也會賦予召喚物增加5%造成的傷害"
+
+        // 2. R22 Code 4 #3: Explicit 0/0/0/0 resistance WS2 must still emit resistance warning
+        let zero_ws2_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        zero_ws2_sr.sim.sim_ehp_ws1 = 5000.0
+        zero_ws2_sr.sim.sim_ehp_ws2 = 5000.0
+        zero_ws2_sr.sim.def_ws1.net_fire_res_pct = 75.0
+        zero_ws2_sr.sim.def_ws1.net_cold_res_pct = 75.0
+        zero_ws2_sr.sim.def_ws1.net_light_res_pct = 75.0
+        zero_ws2_sr.sim.def_ws1.net_chaos_res_pct = 0.0
+        zero_ws2_sr.sim.def_ws1.total_ehp = 5000.0
+        zero_ws2_sr.sim.def_ws2.total_ehp = 5000.0
+        let zero_sp = stage_tier_for_num(10i32, .Chase)
+        let (zr1, zr2) = compute_stage_ele_res_pair_pct(zero_ws2_sr, zero_sp)
+        if zr1 is .Some((f1, c1, l1)) {
+            assert f1 == 75.0 && c1 == 75.0 && l1 == 75.0
+        } else {
+            assert false
+        }
+        if zr2 is .Some((f2, c2, l2)) {
+            assert f2 == 0.0 && c2 == 0.0 && l2 == 0.0
+        } else {
+            assert false
+        }
+        let zero_en = state_derived_description(ch_spec, zero_ws2_sr, .En, gem_db, zh_dict)
+        let zero_zh = state_derived_description(maa_spec, zero_ws2_sr, .ZhTw, gem_db, zh_dict)
+        assert zero_en.contains("Elemental Resistances below 75% cap")
+        assert zero_zh.contains("元素抗性未達 75% 上限")
+
+        // Also catches WS2 presence via ws2_nodes / Weapon2 even if sim_ehp_ws2 was left 0.0
+        let zero_node_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        zero_node_sr.sim.def_ws1.net_fire_res_pct = 75.0
+        zero_node_sr.sim.def_ws1.net_cold_res_pct = 75.0
+        zero_node_sr.sim.def_ws1.net_light_res_pct = 75.0
+        zero_node_sr.state.ws2_nodes = [32805i32]
+        let zero_node_en = state_derived_description(ch_spec, zero_node_sr, .En, gem_db, zh_dict)
+        assert zero_node_en.contains("Elemental Resistances below 75% cap")
+
+        // Untouched empty WS2 (zero EHP, zero WS2 items/nodes/skills) stays .None and does not falsely warn
+        let ws1_only_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        ws1_only_sr.sim.def_ws1.net_fire_res_pct = 75.0
+        ws1_only_sr.sim.def_ws1.net_cold_res_pct = 75.0
+        ws1_only_sr.sim.def_ws1.net_light_res_pct = 75.0
+        let (_, w2_absent) = compute_stage_ele_res_pair_pct(ws1_only_sr, zero_sp)
+        assert w2_absent is .None
+        let ws1_only_en = state_derived_description(ch_spec, ws1_only_sr, .En, gem_db, zh_dict)
+        assert !ws1_only_en.contains("Elemental Resistances below")
+
+        // 3. R22 MAA 1 #3: Acts 5-6 deterministic WS resolution + 8-line cap preserves shared Set I+II (Rending Dash)
+        for stage_n in [5i32, 6i32] {
+            let st_nm = if stage_n == 5i32 { "Act 5" } else { "Act 6" }
+            let act_sr = make_stub_stage_result(stage_n, st_nm, .Campaign)
+            act_sr.state.skills = [
+                sebbuild.poe_types.EquippedSkill { name: "Cyclone", gem_lv: 14i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both" },
+                sebbuild.poe_types.EquippedSkill { name: "Herald of Blood", gem_lv: 14i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 1u8, role: "herald" },
+                sebbuild.poe_types.EquippedSkill { name: "Skewer", gem_lv: 14i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 1u8, role: "travel" },
+                sebbuild.poe_types.EquippedSkill { name: "Attrition", gem_lv: 14i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 2u8, role: "spirit" },
+                sebbuild.poe_types.EquippedSkill { name: "War Banner", gem_lv: 14i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 2u8, role: "banner" },
+            ]
+            let act_en = state_derived_description(maa_spec, act_sr, .En, gem_db, zh_dict)
+            let act_zh = state_derived_description(maa_spec, act_sr, .ZhTw, gem_db, zh_dict)
+            assert act_en.contains("{Clear:} (Set I) Cyclone")
+            assert act_en.contains("{Boss:} (Set II)")
+            assert !act_en.contains("(Set I / II)")
+            assert act_zh.contains("{清怪：}（套裝 I）")
+            assert act_zh.contains("{打王：}（套裝 II）")
+            assert !act_zh.contains("（套裝 I / II）")
+        }
+
+        // Dread Banner, Defiance Banner, and Herald of Chayula indicators also disambiguate cleanly
+        let alt_ind_sr = make_stub_stage_result(6i32, "Act 6", .Campaign)
+        alt_ind_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Cyclone", gem_lv: 14i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both" },
+            sebbuild.poe_types.EquippedSkill { name: "Herald of Chayula", gem_lv: 14i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 1u8, role: "herald" },
+            sebbuild.poe_types.EquippedSkill { name: "Defiance Banner", gem_lv: 14i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 2u8, role: "banner" },
+            sebbuild.poe_types.EquippedSkill { name: "Dread Banner", gem_lv: 14i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 2u8, role: "banner" },
+        ]
+        let alt_ind_en = state_derived_description(ch_spec, alt_ind_sr, .En, gem_db, zh_dict)
+        assert alt_ind_en.contains("{Clear:} (Set I) Cyclone")
+        assert alt_ind_en.contains("{Boss:} (Set II) Cyclone")
+
+        // Conflicting indicators fall back deterministically to Clear = Set I, Boss = Set II (mirroring evaluator.blood)
+        let tie_sr = make_stub_stage_result(6i32, "Act 6", .Campaign)
+        tie_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Cyclone", gem_lv: 14i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both" },
+            sebbuild.poe_types.EquippedSkill { name: "Attrition", gem_lv: 14i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 1u8, role: "spirit" },
+            sebbuild.poe_types.EquippedSkill { name: "War Banner", gem_lv: 14i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 2u8, role: "banner" },
+        ]
+        let tie_en = state_derived_description(maa_spec, tie_sr, .En, gem_db, zh_dict)
+        assert tie_en.contains("{Clear:} (Set I) Cyclone")
+        assert tie_en.contains("{Boss:} (Set II) Cyclone")
+
+        // 8-line cap must preserve shared Set I+II instruction (Rending Dash) AND Caution line
+        let cap_sr = make_stub_stage_result(9i32, "Late", .Late)
+        cap_sr.respec_from_prev = 50i32
+        cap_sr.sim.def_ws1.net_fire_res_pct = 50.0
+        cap_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Amulet, rarity: .Rare, name: "Test Amulet", base_name: "Gold Amulet",
+                anoint_node: 16395i32, anoint_name: "Harmony of Elements",
+            },
+        ]
+        cap_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Eviscerate", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 1u8, role: "primary_clear" },
+            sebbuild.poe_types.EquippedSkill { name: "Worldcutter", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 2u8, role: "primary_boss" },
+            sebbuild.poe_types.EquippedSkill { name: "Herald of Blood", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 3u8, role: "herald" },
+            sebbuild.poe_types.EquippedSkill { name: "War Banner", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 3u8, role: "banner" },
+            sebbuild.poe_types.EquippedSkill { name: "Cast on Critical", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 3u8, role: "triggered" },
+            sebbuild.poe_types.EquippedSkill { name: "Rending Dash", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 3u8, role: "travel" },
+        ]
+        let cap_en = state_derived_description(maa_spec, cap_sr, .En, gem_db, zh_dict)
+        let cap_zh = state_derived_description(maa_spec, cap_sr, .ZhTw, gem_db, zh_dict)
+        assert count_lines(cap_en) <= 8u64
+        assert count_lines(cap_zh) <= 8u64
+        assert cap_en.contains("Set I+II:")
+        assert cap_en.contains("Rending Dash")
+        assert cap_en.contains("Caution:")
+        let rd_zh = loc_skill_name("Rending Dash", .ZhTw, gem_db, zh_dict)
+        assert cap_zh.contains("套裝 I+II：")
+        assert cap_zh.contains(rd_zh)
+        assert cap_zh.contains("注意：")
+
+        // 4. R22 MAA 1 #5: Blood Magic suppresses baseline ManaFlask1 restoration; non-BM keeps it
+        let bm_shared_sr = make_stub_stage_result(9i32, "Late", .Late)
+        bm_shared_sr.state.shared_nodes = [sebbuild.poe_types.KS_BLOOD_MAGIC]
+        let bm_shared_doc = build_stage_build_doc_full(maa_spec, bm_shared_sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        assert !bm_shared_doc.contains("魔力藥劑")
+
+        let bm_ws2_sr = make_stub_stage_result(9i32, "Late", .Late)
+        bm_ws2_sr.state.ws2_nodes = [sebbuild.poe_types.KS_BLOOD_MAGIC]
+        let bm_ws2_doc = build_stage_build_doc_full(ch_spec, bm_ws2_sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        assert !bm_ws2_doc.contains("Mana Flask")
+
+        let bm_disc_sr = make_stub_stage_result(9i32, "Late", .Late)
+        bm_disc_sr.state.disconnected_nodes = [sebbuild.poe_types.KS_BLOOD_MAGIC]
+        let bm_disc_doc = build_stage_build_doc_full(ch_spec, bm_disc_sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        assert !bm_disc_doc.contains("Mana Flask")
+
+        let bp_sr = make_stub_stage_result(9i32, "Late", .Late)
+        bp_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Helmet, rarity: .Unique, name: "Blood Price", base_name: "Fierce Greathelm",
+            },
+        ]
+        let bp_doc_en = build_stage_build_doc_full(ch_spec, bp_sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        let bp_doc_zh = build_stage_build_doc_full(maa_spec, bp_sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        assert !bp_doc_en.contains("Mana Flask")
+        assert !bp_doc_zh.contains("魔力藥劑")
+
+        let no_bm_sr = make_stub_stage_result(9i32, "Late", .Late)
+        let no_bm_doc_en = build_stage_build_doc_full(ch_spec, no_bm_sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        let no_bm_doc_zh = build_stage_build_doc_full(maa_spec, no_bm_sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        assert no_bm_doc_en.contains("Mana Flask")
+        assert no_bm_doc_zh.contains("魔力藥劑")
+    }
+}

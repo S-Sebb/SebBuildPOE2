@@ -1252,18 +1252,21 @@ fn is_boss_ws_indicator_skill(eq: sebbuild.poe_types.EquippedSkill) -> bool {
     let nr = sebbuild.poe_types.norm_key(eq.role)
     nk == "attrition"
         || nk == "war banner"
+        || nk == "dread banner"
+        || nk == "defiance banner"
         || nk == "blood of the arena"
         || nk == "sniper's mark"
-        || nk == "skewer"
         || nr == "mark"
         || nr == "warcry"
 }
 
 fn is_clear_ws_indicator_skill(eq: sebbuild.poe_types.EquippedSkill) -> bool {
     let nk = sebbuild.poe_types.norm_key(eq.name)
-    nk == "herald of thunder"
+    nk == "herald of blood"
+        || nk == "herald of thunder"
         || nk == "herald of ash"
         || nk == "herald of ice"
+        || nk == "herald of chayula"
         || nk == "wind dancer"
 }
 
@@ -1291,17 +1294,22 @@ fn resolve_role_ws_mask(
             if in1 { ws1_clear = true } else { ws2_clear = true }
         }
     }
+    let any_ind = ws1_boss || ws2_boss || ws1_clear || ws2_clear
     if is_boss {
         if ws2_boss && !ws1_boss { 2u8 }
         else if ws1_boss && !ws2_boss { 1u8 }
         else if ws1_clear && !ws2_clear { 2u8 }
         else if ws2_clear && !ws1_clear { 1u8 }
+        // Mirror poe_sim/evaluator.blood active_ws_for_skill(..., 2u8) when indicators conflict.
+        else if any_ind { 2u8 }
         else { 3u8 }
     } else {
         if ws1_clear && !ws2_clear { 1u8 }
         else if ws2_clear && !ws1_clear { 2u8 }
         else if ws2_boss && !ws1_boss { 1u8 }
         else if ws1_boss && !ws2_boss { 2u8 }
+        // Mirror poe_sim/evaluator.blood active_ws_for_skill(..., 1u8) when indicators conflict.
+        else if any_ind { 1u8 }
         else { 3u8 }
     }
 }
@@ -1917,6 +1925,8 @@ fn state_derived_description_with_items_and_tree(
 
     let ws2_mirrors_ws1 = has_w1_item && !has_w2_item
     let mm_summary = format_manifold_master_summary(st, is_zh)
+    let ws_only_line_idx: Option<u64> = .None
+    let ws_shared_line_idx: Option<u64> = .None
 
     if is_zh {
         if stage_spec.stage_num == 2i32 || stage_spec.stage_num == 3i32 || stage_spec.stage_num == 4i32 {
@@ -1974,15 +1984,20 @@ fn state_derived_description_with_items_and_tree(
             if ws1_only.len() > 0u64 { ws_bits.push("<rgb(255, 105, 105)>{套裝 I：}${std.text.join(ws1_only, sep)}") }
             if ws2_only.len() > 0u64 { ws_bits.push("<rgb(105, 220, 135)>{套裝 II：}${std.text.join(ws2_only, sep)}") }
             if ws3_only.len() > 0u64 { ws_bits.push("<rgb(255, 220, 110)>{套裝 III：}${std.text.join(ws3_only, sep)}") }
-            if ws_bits.len() > 0u64 { lines.push(std.text.join(ws_bits, "｜")) }
+            if ws_bits.len() > 0u64 {
+                ws_only_line_idx = .Some(lines.len())
+                lines.push(std.text.join(ws_bits, "｜"))
+            }
             let mirror_note = if ws2_mirrors_ws1 {
                 if has_o1_item { "（套裝 II 共用套裝 I 武器與副手）" } else { "（套裝 II 共用套裝 I 武器）" }
             } else {
                 ""
             }
             if shared_12.len() > 0u64 {
+                ws_shared_line_idx = .Some(lines.len())
                 lines.push("<rgb(170, 205, 235)>{套裝 I+II：}${std.text.join(shared_12, sep)}${mirror_note}")
             } else if !mirror_note.is_empty() {
+                ws_shared_line_idx = .Some(lines.len())
                 lines.push("<rgb(170, 205, 235)>{套裝 I+II：}${mirror_note}")
             }
         }
@@ -2055,15 +2070,20 @@ fn state_derived_description_with_items_and_tree(
             if ws1_only.len() > 0u64 { ws_bits.push("<rgb(110, 195, 255)>{Set I:} ${std.text.join(ws1_only, sep)}") }
             if ws2_only.len() > 0u64 { ws_bits.push("<orange>{Set II:} ${std.text.join(ws2_only, sep)}") }
             if ws3_only.len() > 0u64 { ws_bits.push("<rgb(255, 210, 100)>{Set III:} ${std.text.join(ws3_only, sep)}") }
-            if ws_bits.len() > 0u64 { lines.push(std.text.join(ws_bits, " | ")) }
+            if ws_bits.len() > 0u64 {
+                ws_only_line_idx = .Some(lines.len())
+                lines.push(std.text.join(ws_bits, " | "))
+            }
             let mirror_note = if ws2_mirrors_ws1 {
                 if has_o1_item { " (Set II mirrors Set I weapon/shield)" } else { " (Set II mirrors Set I weapon)" }
             } else {
                 ""
             }
             if shared_12.len() > 0u64 {
+                ws_shared_line_idx = .Some(lines.len())
                 lines.push("<rgb(170, 205, 235)>{Set I+II:} ${std.text.join(shared_12, sep)}${mirror_note}")
             } else if !mirror_note.is_empty() {
+                ws_shared_line_idx = .Some(lines.len())
                 lines.push("<rgb(170, 205, 235)>{Set I+II:}${mirror_note}")
             }
         }
@@ -2082,22 +2102,81 @@ fn state_derived_description_with_items_and_tree(
         }
     }
 
-    // Hard 8-line cap (preserve the trailing Caution line if present so warnings are never dropped)
+    // Hard 8-line cap: fold shared weapon-set instructions into Set I/II line before capping so
+    // shared skills (e.g. Rending Dash) and the trailing Caution line are never silently dropped.
+    let work_lines = Vec.new<str>()
+    let keep_ws_idx: Option<u64> = .None
     if lines.len() > 8u64 {
+        let merge_sh: Option<u64> = match (ws_only_line_idx, ws_shared_line_idx) {
+            (.Some(wo), .Some(sh)) => if wo != sh { .Some(sh) } else { .None },
+            _ => .None,
+        }
+        let ws_sep = if is_zh { "｜" } else { " | " }
+        for i in 0u64..lines.len() {
+            if merge_sh is .Some(sh) && i == sh {
+                continue
+            }
+            let out_idx = work_lines.len()
+            if ws_only_line_idx is .Some(wo) && i == wo {
+                keep_ws_idx = .Some(out_idx)
+                if merge_sh is .Some(sh) {
+                    work_lines.push("${lines[i]}${ws_sep}${lines[sh]}")
+                } else {
+                    work_lines.push(lines[i].clone())
+                }
+            } else {
+                if ws_shared_line_idx is .Some(sh) && i == sh {
+                    keep_ws_idx = .Some(out_idx)
+                }
+                work_lines.push(lines[i].clone())
+            }
+        }
+    } else {
+        for ln in lines {
+            work_lines.push(ln.clone())
+        }
+    }
+
+    if work_lines.len() > 8u64 {
         let capped = Vec.new<str>()
         if cautions.len() > 0u64 {
-            for i in 0u64..7u64 {
-                capped.push(lines[i].clone())
+            let last_idx = work_lines.len() - 1u64
+            let force_ws = match keep_ws_idx {
+                .Some(wi) => wi >= 7u64 && wi < last_idx,
+                .None => false,
             }
-            capped.push(lines[lines.len() - 1u64].clone())
+            if force_ws {
+                let wi = keep_ws_idx ?? 6u64
+                for i in 0u64..6u64 {
+                    capped.push(work_lines[i].clone())
+                }
+                capped.push(work_lines[wi].clone())
+            } else {
+                for i in 0u64..7u64 {
+                    capped.push(work_lines[i].clone())
+                }
+            }
+            capped.push(work_lines[last_idx].clone())
         } else {
-            for i in 0u64..8u64 {
-                capped.push(lines[i].clone())
+            let force_ws = match keep_ws_idx {
+                .Some(wi) => wi >= 8u64,
+                .None => false,
+            }
+            if force_ws {
+                let wi = keep_ws_idx ?? 7u64
+                for i in 0u64..7u64 {
+                    capped.push(work_lines[i].clone())
+                }
+                capped.push(work_lines[wi].clone())
+            } else {
+                for i in 0u64..8u64 {
+                    capped.push(work_lines[i].clone())
+                }
             }
         }
         std.text.join(capped, "\n")
     } else {
-        std.text.join(lines, "\n")
+        std.text.join(work_lines, "\n")
     }
 }
 
@@ -2421,25 +2500,26 @@ fn localize_zh_tw_jewel_mod_key(key: str, v: str) -> Option<str> {
         "small_reduced_ignite_dur" => "範圍內小型天賦額外賦予：減少${v}%你身上的點燃持續時間",
         "small_reduced_shock_dur" => "範圍內小型天賦額外賦予：減少${v}%你身上的感電持續時間",
 
-        // Undying Hate desecrated modifiers
-        "attr_all_attributes" => "+${v}全部能力值",
-        "attr_dexterity" => "+${v}敏捷",
-        "attr_intelligence" => "+${v}智慧",
-        "attr_strength" => "+${v}力量",
-        "attr_tribute" => "+${v}貢禮",
-        "small_armour" => "範圍內小型天賦額外賦予：增加${v}%護甲值",
-        "small_attack_damage" => "範圍內小型天賦額外賦予：增加${v}%攻擊傷害",
-        "small_chaos_damage" => "範圍內小型天賦額外賦予：增加${v}%混沌傷害",
-        "small_ele_ailment_threshold" => "範圍內小型天賦額外賦予：增加${v}%元素異常狀態門檻",
-        "small_elemental_damage" => "範圍內小型天賦額外賦予：增加${v}%元素傷害",
-        "small_energy_shield" => "範圍內小型天賦額外賦予：增加${v}%能量護盾",
-        "small_evasion" => "範圍內小型天賦額外賦予：增加${v}%閃避值",
-        "small_life_regen_rate" => "範圍內小型天賦額外賦予：增加${v}%生命回復率",
-        "small_mana_regen_rate" => "範圍內小型天賦額外賦予：增加${v}%魔力回復率",
-        "small_minion_damage" => "範圍內小型天賦額外賦予：增加${v}%召喚物傷害",
-        "small_physical_damage" => "範圍內小型天賦額外賦予：增加${v}%物理傷害",
-        "small_spell_damage" => "範圍內小型天賦額外賦予：增加${v}%法術傷害",
-        "small_stun_threshold" => "範圍內小型天賦額外賦予：增加${v}%暈眩門檻",
+        // Undying Hate desecrated modifiers — mirror poe_export_core.format_undying_hate_mod_line_zh
+        // (Priority-1 datamine: live https://poe2db.tw/tw/Undying_Hate).
+        "attr_all_attributes" => "被征服的能力值天賦也會賦予+${v}全部能力值",
+        "attr_dexterity" => "被征服的能力值天賦也會賦予+${v}敏捷",
+        "attr_intelligence" => "被征服的能力值天賦也會賦予+${v}智慧",
+        "attr_strength" => "被征服的能力值天賦也會賦予+${v}力量",
+        "attr_tribute" => "被征服的能力值天賦技能也會賦予+${v}貢禮",
+        "small_armour" => "被征服的小型天賦也會賦予增加${v}%護甲值",
+        "small_attack_damage" => "被征服的小型天賦也會賦予增加${v}%攻擊傷害",
+        "small_chaos_damage" => "被征服的小型天賦也會賦予增加${v}%混沌傷害",
+        "small_ele_ailment_threshold" => "被征服的小型天賦也會賦予增加${v}%元素異常狀態門檻",
+        "small_elemental_damage" => "被征服的小型天賦也會賦予增加${v}%元素傷害",
+        "small_energy_shield" => "被征服的小型天賦也會賦予增加${v}%能量護盾",
+        "small_evasion" => "被征服的小型天賦也會賦予增加${v}%閃避值",
+        "small_life_regen_rate" => "被征服的小型天賦也會賦予增加${v}%生命回復率",
+        "small_mana_regen_rate" => "被征服的小型天賦也會賦予增加${v}%魔力回復率",
+        "small_minion_damage" => "被征服的小型天賦也會賦予召喚物增加${v}%造成的傷害",
+        "small_physical_damage" => "被征服的小型天賦也會賦予增加${v}%物理傷害",
+        "small_spell_damage" => "被征服的小型天賦也會賦予增加${v}%法術傷害",
+        "small_stun_threshold" => "被征服的小型天賦也會賦予增加${v}%暈眩門檻",
 
         // Time-Lost, Heart of the Well, and Standard Rare jewel stat keys
         "inc_as" | "attack_speed" => "增加${v}%攻擊速度",
@@ -3297,6 +3377,73 @@ fn state_uses_weapon_set_2_split(st: sebbuild.poe_types.BuildState) -> bool {
     has_ws1_only || has_ws2_only
 }
 
+priv fn items_have_blood_magic(items: [sebbuild.poe_types.LiteralItem]) -> bool {
+    for it in items {
+        // Priority-1: data/poe2db_1.0/Blood_Price.txt:77, uniques_1.0.json:5841, 7565
+        let nk = sebbuild.poe_types.norm_key(it.name)
+        if nk == "blood price" || nk == "mask of the sanguimancer" {
+            return true
+        }
+        for d in it.global_stats {
+            if d.id == sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG && d.val > 0.0 {
+                return true
+            }
+        }
+        for ln in it.unique_lines {
+            if sebbuild.poe_types.norm_key(ln) == "blood magic" {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn node_list_contains(nodes: [i32], target: i32) -> bool {
+    for nid in nodes {
+        if nid == target { return true }
+    }
+    false
+}
+
+priv fn state_has_blood_magic(
+    st: sebbuild.poe_types.BuildState,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
+) -> bool {
+    let ks_bm = sebbuild.poe_types.KS_BLOOD_MAGIC
+    if node_list_contains(st.shared_nodes.view_of(), ks_bm)
+        || node_list_contains(st.ws1_nodes.view_of(), ks_bm)
+        || node_list_contains(st.ws2_nodes.view_of(), ks_bm)
+        || node_list_contains(st.ws3_nodes.view_of(), ks_bm)
+        || node_list_contains(st.disconnected_nodes.view_of(), ks_bm)
+        || node_list_contains(st.asc_nodes.view_of(), ks_bm)
+    {
+        return true
+    }
+    if items_have_blood_magic(st.items.view_of()) {
+        return true
+    }
+    if st.jewels.len() > 0u64 {
+        let arch = sebbuild.poe_tree_data.ArchetypeMask.all()
+        for ws in [1u8, 2u8] {
+            let (alloc_ids, alloc_set, amulet_anoint) = collect_ws_alloc_ids_and_anoint(st, ws)
+            let (jewel_deltas, _) = collect_ws_jewel_deltas_and_suppressed(
+                st, ws, alloc_ids.view_of(), alloc_set, amulet_anoint, arch,
+                raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+            )
+            for sd in jewel_deltas {
+                if sd.id == sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG && sd.val > 0.0 {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
 fn build_stage_inventory_slots_with_items(
     items: [sebbuild.poe_types.LiteralItem],
     stage_spec: sebbuild.poe_types.StageSpec,
@@ -3304,6 +3451,20 @@ fn build_stage_inventory_slots_with_items(
     locale: sebbuild.poe_types.ExportLocale,
     zh_dict: sebbuild.poe_export_core.ZhTwDict,
     mirror_ws2: bool,
+) -> Vec<sebbuild.poe_export_core.BuildInventorySlot> {
+    build_stage_inventory_slots_with_items_and_bm(
+        items, stage_spec, item_db_opt, locale, zh_dict, mirror_ws2, items_have_blood_magic(items),
+    )
+}
+
+priv fn build_stage_inventory_slots_with_items_and_bm(
+    items: [sebbuild.poe_types.LiteralItem],
+    stage_spec: sebbuild.poe_types.StageSpec,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    locale: sebbuild.poe_types.ExportLocale,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
+    mirror_ws2: bool,
+    has_blood_magic: bool,
 ) -> Vec<sebbuild.poe_export_core.BuildInventorySlot> {
     let ws3_blocks = Vec.new<str>()
     for it in items {
@@ -3393,7 +3554,7 @@ fn build_stage_inventory_slots_with_items(
     if !has_life {
         out.push(sebbuild.poe_export_core.make_inventory_slot("Flask1", baseline_inv_text_local(.LifeFlask1, locale), 0i32, 0i32, 1i32, stage_hi, ""))
     }
-    if !has_mana {
+    if !has_mana && !has_blood_magic {
         out.push(sebbuild.poe_export_core.make_inventory_slot("Flask1", baseline_inv_text_local(.ManaFlask1, locale), 1i32, 0i32, 1i32, stage_hi, ""))
     }
     if !has_charm {
@@ -3457,6 +3618,42 @@ fn fold_ele_res_deltas(
     }
 }
 
+priv fn has_ws2_presence(st: sebbuild.poe_types.BuildState) -> bool {
+    if st.ws2_nodes.len() > 0u64 {
+        return true
+    }
+    for it in st.items {
+        if it.slot == .Weapon2 || it.slot == .Offhand2 {
+            return true
+        }
+    }
+    for eq in st.skills {
+        if eq.enabled && (eq.weapon_sets_mask & 3u8) == 2u8 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_defense_summary_populated(d: sebbuild.poe_types.DefenseSummary, sim_ehp: f64) -> bool {
+    d.net_fire_res_pct != 0.0
+        || d.net_cold_res_pct != 0.0
+        || d.net_light_res_pct != 0.0
+        || d.net_chaos_res_pct != 0.0
+        || d.total_ehp > 0.0
+        || d.effective_pool > 0.0
+        || d.phys_max_hit > 0.0
+        || d.ele_max_hit > 0.0
+        || d.chaos_max_hit > 0.0
+        || d.fire_max_hit > 0.0
+        || d.cold_max_hit > 0.0
+        || d.light_max_hit > 0.0
+        || d.phys_ehp > 0.0
+        || d.ele_ehp > 0.0
+        || d.chaos_ehp > 0.0
+        || sim_ehp > 0.0
+}
+
 fn compute_stage_ele_res_pair_pct_with_context(
     stage_res: sebbuild.poe_types.UnifiedStageResult,
     stage_spec: sebbuild.poe_types.StageSpec,
@@ -3468,14 +3665,9 @@ fn compute_stage_ele_res_pair_pct_with_context(
 ) -> (Option<(f64, f64, f64)>, Option<(f64, f64, f64)>) {
     let d1 = stage_res.sim.def_ws1
     let d2 = stage_res.sim.def_ws2
-    let ws1_pop = d1.net_fire_res_pct != 0.0
-        || d1.net_cold_res_pct != 0.0
-        || d1.net_light_res_pct != 0.0
-        || d1.net_chaos_res_pct != 0.0
-    let ws2_pop = d2.net_fire_res_pct != 0.0
-        || d2.net_cold_res_pct != 0.0
-        || d2.net_light_res_pct != 0.0
-        || d2.net_chaos_res_pct != 0.0
+    let ws1_pop = is_defense_summary_populated(d1, stage_res.sim.sim_ehp_ws1)
+    let ws2_pop = is_defense_summary_populated(d2, stage_res.sim.sim_ehp_ws2)
+        || (ws1_pop && has_ws2_presence(stage_res.state))
     if ws1_pop || ws2_pop {
         let r1: Option<(f64, f64, f64)> = if ws1_pop {
             .Some((d1.net_fire_res_pct, d1.net_cold_res_pct, d1.net_light_res_pct))
@@ -5112,7 +5304,8 @@ fn build_stage_build_doc_full_with_variants_and_tree(
 
     // Build inventory slots (all 17 slots + base implicits + WS3 tooltips + mirrored WS2 + baseline flask/charm)
     let mirror_ws2 = state_uses_weapon_set_2_split(st)
-    let inv_slots = build_stage_inventory_slots_with_items(st.items.view_of(), stage_spec, item_db_opt, loc, zh_dict, mirror_ws2)
+    let has_bm = state_has_blood_magic(st, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities)
+    let inv_slots = build_stage_inventory_slots_with_items_and_bm(st.items.view_of(), stage_spec, item_db_opt, loc, zh_dict, mirror_ws2, has_bm)
     let desc = state_derived_description_with_items_and_tree(
         spec, stage_res, loc, gem_db, zh_dict, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
     )
