@@ -281,20 +281,55 @@ priv fn canonicalize_parent_and_leaf(base_abs: str, raw_path: str) -> std.Result
     }
 }
 
+priv fn normalize_lexical_from_base(base_abs: str, raw_path: str) -> str {
+    let flavor = std.path.host_flavor()
+    let trimmed = strip_trailing_seps_cli(raw_path)
+    let joined = if std.path.is_abs_in(flavor, trimmed) {
+        trimmed
+    } else {
+        std.path.join_in(flavor, base_abs, trimmed)
+    }
+    std.path.normalize_in(flavor, joined)
+}
+
 priv fn check_scratch_from_base(
     guard: ProtectedBuildsGuard,
     label: str,
     raw_path: str,
     base_abs: str,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
+    // 1. Lexically collapse `..` BEFORE symlink resolution, then canonicalize
+    //    the collapsed path (and its parent+leaf) so `repo/link/../builds/...`
+    //    cannot escape the guard when `repo/link` points outside `repo`.
+    let lex_norm = normalize_lexical_from_base(base_abs, raw_path)
+    check_resolved_scratch_outside_protected(guard, label, raw_path, lex_norm)?
+    let lex_canon = canonicalize_from_base(base_abs, lex_norm)?
+    if lex_canon != lex_norm {
+        check_resolved_scratch_outside_protected(guard, label, raw_path, lex_canon)?
+    }
+    match canonicalize_parent_and_leaf(base_abs, lex_norm)? {
+        .Some(lex_parent_plus_leaf) => {
+            if lex_parent_plus_leaf != lex_norm && lex_parent_plus_leaf != lex_canon {
+                check_resolved_scratch_outside_protected(guard, label, raw_path, lex_parent_plus_leaf)?
+            }
+        },
+        .None => {},
+    }
+    // 2. Also check the symlink-resolved canonical path (and its parent+leaf)
+    //    of the raw path so symlinks pointing into protected paths are rejected.
     let resolved = canonicalize_from_base(base_abs, raw_path)?
-    check_resolved_scratch_outside_protected(guard, label, raw_path, resolved)?
+    if resolved != lex_norm && resolved != lex_canon {
+        check_resolved_scratch_outside_protected(guard, label, raw_path, resolved)?
+    }
     match canonicalize_parent_and_leaf(base_abs, raw_path)? {
         .Some(parent_plus_leaf) => {
-            check_resolved_scratch_outside_protected(guard, label, raw_path, parent_plus_leaf)
+            if parent_plus_leaf != lex_norm && parent_plus_leaf != lex_canon && parent_plus_leaf != resolved {
+                check_resolved_scratch_outside_protected(guard, label, raw_path, parent_plus_leaf)?
+            }
         },
-        .None => .Ok(()),
+        .None => {},
     }
+    .Ok(())
 }
 
 priv fn check_path_from_base_with_mode(
@@ -304,14 +339,38 @@ priv fn check_path_from_base_with_mode(
     base_abs: str,
     protect_builds: bool,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
+    // 1. Lexically collapse `..` BEFORE symlink resolution, then canonicalize
+    //    the collapsed path (and its parent+leaf) so `repo/link/../builds/...`
+    //    cannot escape the guard when `repo/link` points outside `repo`.
+    let lex_norm = normalize_lexical_from_base(base_abs, raw_path)
+    check_resolved_with_mode(guard, label, raw_path, lex_norm, protect_builds)?
+    let lex_canon = canonicalize_from_base(base_abs, lex_norm)?
+    if lex_canon != lex_norm {
+        check_resolved_with_mode(guard, label, raw_path, lex_canon, protect_builds)?
+    }
+    match canonicalize_parent_and_leaf(base_abs, lex_norm)? {
+        .Some(lex_parent_plus_leaf) => {
+            if lex_parent_plus_leaf != lex_norm && lex_parent_plus_leaf != lex_canon {
+                check_resolved_with_mode(guard, label, raw_path, lex_parent_plus_leaf, protect_builds)?
+            }
+        },
+        .None => {},
+    }
+    // 2. Also check the symlink-resolved canonical path (and its parent+leaf)
+    //    of the raw path so symlinks pointing into protected paths are rejected.
     let resolved = canonicalize_from_base(base_abs, raw_path)?
-    check_resolved_with_mode(guard, label, raw_path, resolved, protect_builds)?
+    if resolved != lex_norm && resolved != lex_canon {
+        check_resolved_with_mode(guard, label, raw_path, resolved, protect_builds)?
+    }
     match canonicalize_parent_and_leaf(base_abs, raw_path)? {
         .Some(parent_plus_leaf) => {
-            check_resolved_with_mode(guard, label, raw_path, parent_plus_leaf, protect_builds)
+            if parent_plus_leaf != lex_norm && parent_plus_leaf != lex_canon && parent_plus_leaf != resolved {
+                check_resolved_with_mode(guard, label, raw_path, parent_plus_leaf, protect_builds)?
+            }
         },
-        .None => .Ok(()),
+        .None => {},
     }
+    .Ok(())
 }
 
 priv fn check_path_outside_protected(

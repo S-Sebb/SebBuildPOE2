@@ -2673,3 +2673,138 @@ test "W25A-11 standalone --audit-only exposes effective fast_mode provenance" {
         assert r_meta_txt.stderr.contains("[FAST MODE SNAPSHOT]")
     }
 }
+
+test "W27A-09 path guard checks both lexically-normalized and symlink-resolved paths" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w27a09_lex_sym_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.path.join(tmp.path(), "repo")
+        let outside = std.path.join(tmp.path(), "outside")
+        std.sys.Fs.make_dir_all(std.path.join(root, "builds"))?
+        std.sys.Fs.make_dir_all(std.path.join(root, "data"))?
+        std.sys.Fs.make_dir_all(std.path.join(root, "docs"))?
+        std.sys.Fs.make_dir_all(outside)?
+        std.sys.Fs.write(std.path.join(root, "AGENTS.md"), std.bytes.of_str("# Agents\n"))?
+        std.sys.Fs.write(std.path.join(root, "LICENSE"), std.bytes.of_str("MIT\n"))?
+        std.sys.Fs.write(std.path.join(root, "VERSION"), std.bytes.of_str("0.1.0\n"))?
+
+        // Symlink inside repo pointing outside: `repo/link/../builds/probe`
+        // resolves canonically to `tmp/builds/probe` but collapses lexically to `repo/builds/probe`.
+        let link = std.path.join(root, "link")
+        std.sys.Fs.symlink(outside, link)?
+
+        // Symlink outside pointing to repo, plus symlink inside repo pointing to builds/
+        let to_repo = std.path.join(outside, "to_repo")
+        std.sys.Fs.symlink(root, to_repo)?
+        let builds_alias = std.path.join(root, "builds_alias")
+        std.sys.Fs.symlink(std.path.join(root, "builds"), builds_alias)?
+        let to_builds = std.path.join(outside, "to_builds")
+        std.sys.Fs.symlink(std.path.join(root, "builds"), to_builds)?
+
+        let guard = match make_protected_builds_guard(root, "test") {
+            .Ok(g) => g,
+            .Err(_) => {
+                assert false
+                return ()
+            },
+        }
+
+        let lex_builds = "${link}/../builds/probe"
+        let lex_builds_rel = "link/../builds/probe"
+        let lex_builds_slash = "${link}/../builds/"
+        let lex_agents = "${link}/../AGENTS.md"
+        let lex_agents_rel = "link/../AGENTS.md"
+        let lex_data = "${link}/../data/probe"
+        let lex_docs = "${link}/../docs/probe"
+        let lex_license = "${link}/../LICENSE"
+        let lex_version = "${link}/../VERSION"
+        let lex_root = "${link}/.."
+        let lex_via_repo_alias = "${to_repo}/link/../builds/probe"
+        let lex_via_builds_alias = "${link}/../builds_alias/probe"
+        let sym_trav_agents = "${to_builds}/../AGENTS.md"
+        let safe_lex = "${link}/../safe_out"
+
+        match check_path_outside_builds(guard, "--out-dir", lex_builds) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected builds/"),
+        }
+        assert check_path_outside_builds(guard, "--out-dir", lex_builds_rel) is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", lex_builds_slash) is .Err(_)
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", lex_builds) is .Err(_)
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", lex_builds_rel) is .Err(_)
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", lex_root) is .Err(_)
+
+        match check_path_outside_builds(guard, "--results-json", lex_agents) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected AGENTS.md"),
+        }
+        match check_path_outside_data_docs(guard, "--results-json", lex_agents) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected AGENTS.md"),
+        }
+        assert check_path_outside_builds(guard, "--results-json", lex_agents_rel) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", lex_agents_rel) is .Err(_)
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", lex_agents) is .Err(_)
+
+        assert check_path_outside_data_docs(guard, "--out-dir", lex_data) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", lex_docs) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", lex_license) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", lex_version) is .Err(_)
+
+        // Canonicalization of the lexically-collapsed path catches repo/builds aliases
+        assert check_path_outside_builds(guard, "--out-dir", lex_via_repo_alias) is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", lex_via_builds_alias) is .Err(_)
+
+        // Symlink-resolved canonical check still rejects symlink traversal into protected paths
+        match check_path_outside_data_docs(guard, "--results-json", sym_trav_agents) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected AGENTS.md"),
+        }
+
+        // Safe traversal outside all protected paths remains allowed
+        assert check_path_outside_builds(guard, "--out-dir", safe_lex) is .Ok(())
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", safe_lex) is .Ok(())
+
+        // Public guard entrypoints reject SEBBUILD_SCRATCH_DIR, --out-dir, and --results-json
+        let safe_out = std.path.join(outside, "safe_out")
+        std.sys.Fs.make_dir_all(safe_out)?
+        let ua_safe = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(safe_out.clone()),
+        }
+        match validate_fast_output_paths_with_scratch(root, ["chayula_dagger"], ua_safe, .Some(lex_builds.clone())) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected builds/"),
+        }
+        let ua_out = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(lex_builds.clone()),
+        }
+        match validate_fast_output_paths_with_scratch(root, ["chayula_dagger"], ua_out, .Some(safe_out.clone())) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected builds/"),
+        }
+        let ua_res = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(safe_out.clone()),
+            results_json: .Some(lex_builds),
+        }
+        match validate_fast_output_paths_with_scratch(root, ["chayula_dagger"], ua_res, .Some(safe_out.clone())) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected builds/"),
+        }
+        let ua_agents = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(safe_out.clone()),
+            results_json: .Some(lex_agents),
+        }
+        match validate_fast_output_paths_with_scratch(root, ["chayula_dagger"], ua_agents, .Some(safe_out)) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected AGENTS.md"),
+        }
+    }
+}
