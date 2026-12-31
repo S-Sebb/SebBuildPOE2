@@ -1420,6 +1420,17 @@ priv fn estimate_pob2_total_ehp_core(
         armour_to_chaos_pct: std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_CHAOS)),
         phys_life_recoup_pct: std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_RECOUP_PCT)),
         ele_life_recoup_pct: std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_ELE_LIFE_RECOUP_PCT)),
+        enemy_hit_dmg_unlucky_chance_pct: std.f64.clamp(
+            ws_stats.stats.get(sebbuild.poe_types.STAT_ENEMY_HIT_DAMAGE_UNLUCKY_CHANCE),
+            0.0,
+            100.0,
+        ),
+        crit_dmg_taken_red_pct: std.f64.clamp(
+            ws_stats.stats.get(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN)
+                + ws_stats.stats.get(sebbuild.poe_types.STAT_CRIT_DMG_TAKEN_RED_PCT),
+            0.0,
+            100.0,
+        ),
     }
     let ehp: f64 = sebbuild.combat_sim.estimate_pob2_total_ehp(ehp_inp)
     if include_combat_mods {

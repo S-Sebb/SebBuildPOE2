@@ -2263,3 +2263,110 @@ test "W28B-03 R24 typed phys/ele life recoup (Taut Flesh 48774, Loose Flesh 1354
     let e_ci_both: f64 = estimate_pob2_total_ehp_for_ws(ws_ci_both, 82i32, false, ex, true)
     assert std.f64.abs(e_ci_both - e_ci_base) < 1e-9
 }
+
+test "W29B-04 R25 MAA3 #3 The Spring Hare (11774) enemy hit damage unlucky chance" {
+    let ws_base = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ws_20 = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_20.stats.set(sebbuild.poe_types.STAT_ENEMY_HIT_DAMAGE_UNLUCKY_CHANCE, 20.0)
+    let ws_100 = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_100.stats.set(sebbuild.poe_types.STAT_ENEMY_HIT_DAMAGE_UNLUCKY_CHANCE, 100.0)
+    let ws_neg = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_neg.stats.set(sebbuild.poe_types.STAT_ENEMY_HIT_DAMAGE_UNLUCKY_CHANCE, -15.0)
+    let ws_over = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_over.stats.set(sebbuild.poe_types.STAT_ENEMY_HIT_DAMAGE_UNLUCKY_CHANCE, 150.0)
+
+    let ex_bare = DefenseExtras { bare_pob: true }
+    let ex_cbt = DefenseExtras { bare_pob: false }
+
+    // Layer A ignores enemy hit damage unlucky chance.
+    let d_bare_base = compute_defense_for_ws_with(ws_base, 82i32, false, ex_bare)
+    let d_bare_20 = compute_defense_for_ws_with(ws_20, 82i32, false, ex_bare)
+    assert std.f64.abs(d_bare_20.total_ehp - d_bare_base.total_ehp) < 1e-9
+
+    // Layer B with 20% unlucky hit chance (The Spring Hare, tree 11774) strictly increases EHP.
+    let e_base: f64 = estimate_pob2_total_ehp_for_ws(ws_base, 82i32, false, ex_cbt, true)
+    let e_20: f64 = estimate_pob2_total_ehp_for_ws(ws_20, 82i32, false, ex_cbt, true)
+    let e_100: f64 = estimate_pob2_total_ehp_for_ws(ws_100, 82i32, false, ex_cbt, true)
+    assert e_20 > e_base
+    assert e_100 > e_20
+
+    let cbt_base: f64 = estimate_combat_ehp_for_ws(ws_base, 82i32, false)
+    let cbt_20: f64 = estimate_combat_ehp_for_ws(ws_20, 82i32, false)
+    assert cbt_20 > cbt_base
+    assert std.f64.abs(cbt_20 - e_20) < 1e-9
+
+    let d_cbt_base = compute_defense_for_ws_with(ws_base, 82i32, false, ex_cbt)
+    let d_cbt_20 = compute_defense_for_ws_with(ws_20, 82i32, false, ex_cbt)
+    assert d_cbt_20.total_ehp > d_cbt_base.total_ehp
+    assert std.f64.abs(d_cbt_20.total_ehp - e_20) < 1e-9
+
+    // Clamps: negative clamps to 0%, >100% clamps to 100%.
+    let e_neg: f64 = estimate_pob2_total_ehp_for_ws(ws_neg, 82i32, false, ex_cbt, true)
+    let e_over: f64 = estimate_pob2_total_ehp_for_ws(ws_over, 82i32, false, ex_cbt, true)
+    assert std.f64.abs(e_neg - e_base) < 1e-9
+    assert std.f64.abs(e_over - e_100) < 1e-9
+
+    // 100% unlucky chance does not double-count with unlucky_scopes_mask.
+    let ex_dup = DefenseExtras { bare_pob: false, unlucky_scopes_mask: 7i32 }
+    let e_100_dup: f64 = estimate_pob2_total_ehp_for_ws(ws_100, 82i32, false, ex_dup, true)
+    assert std.f64.abs(e_100_dup - e_100) < 1e-9
+}
+
+test "W29B-04 R25 MAA3 #4 Battle-hardened (56910) reduced critical damage bonus" {
+    let ws_base = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ws_569_20 = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_569_20.stats.set(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN, 20.0)
+    let ws_134_20 = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_134_20.stats.set(sebbuild.poe_types.STAT_CRIT_DMG_TAKEN_RED_PCT, 20.0)
+    let ws_stack_20 = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_stack_20.stats.set(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN, 10.0)
+    ws_stack_20.stats.set(sebbuild.poe_types.STAT_CRIT_DMG_TAKEN_RED_PCT, 10.0)
+    let ws_100 = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_100.stats.set(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN, 100.0)
+    let ws_stack_100 = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_stack_100.stats.set(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN, 60.0)
+    ws_stack_100.stats.set(sebbuild.poe_types.STAT_CRIT_DMG_TAKEN_RED_PCT, 40.0)
+    let ws_over = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_over.stats.set(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN, 140.0)
+    let ws_neg = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_neg.stats.set(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN, -20.0)
+
+    let ex_bare = DefenseExtras { bare_pob: true }
+    let ex_cbt = DefenseExtras { bare_pob: false }
+    let ex_bd = DefenseExtras { bare_pob: false, has_brass_dome: true }
+
+    // 20% reduced critical damage bonus strictly increases EHP in both Layer A and Layer B.
+    let e_bare_base: f64 = estimate_pob2_total_ehp_for_ws(ws_base, 82i32, false, ex_bare, false)
+    let e_bare_20: f64 = estimate_pob2_total_ehp_for_ws(ws_569_20, 82i32, false, ex_bare, false)
+    assert e_bare_20 > e_bare_base
+
+    let e_base: f64 = estimate_pob2_total_ehp_for_ws(ws_base, 82i32, false, ex_cbt, true)
+    let e_569_20: f64 = estimate_pob2_total_ehp_for_ws(ws_569_20, 82i32, false, ex_cbt, true)
+    let e_134_20: f64 = estimate_pob2_total_ehp_for_ws(ws_134_20, 82i32, false, ex_cbt, true)
+    let e_stack_20: f64 = estimate_pob2_total_ehp_for_ws(ws_stack_20, 82i32, false, ex_cbt, true)
+    assert e_569_20 > e_base
+    assert std.f64.abs(e_569_20 - e_134_20) < 1e-9
+    assert std.f64.abs(e_569_20 - e_stack_20) < 1e-9
+
+    let d_cbt_base = compute_defense_for_ws_with(ws_base, 82i32, false, ex_cbt)
+    let d_cbt_20 = compute_defense_for_ws_with(ws_569_20, 82i32, false, ex_cbt)
+    assert d_cbt_20.total_ehp > d_cbt_base.total_ehp
+    assert std.f64.abs(d_cbt_20.total_ehp - e_569_20) < 1e-9
+
+    // 100% reduction (single or stacked) matches Brass Dome exactly.
+    let e_bd: f64 = estimate_pob2_total_ehp_for_ws(ws_base, 82i32, false, ex_bd, true)
+    let e_100: f64 = estimate_pob2_total_ehp_for_ws(ws_100, 82i32, false, ex_cbt, true)
+    let e_stack_100: f64 = estimate_pob2_total_ehp_for_ws(ws_stack_100, 82i32, false, ex_cbt, true)
+    assert std.f64.abs(e_100 - e_bd) < 1e-9
+    assert std.f64.abs(e_stack_100 - e_bd) < 1e-9
+
+    // Clamps: >100% matches Brass Dome; negative matches baseline.
+    let e_over: f64 = estimate_pob2_total_ehp_for_ws(ws_over, 82i32, false, ex_cbt, true)
+    let e_neg: f64 = estimate_pob2_total_ehp_for_ws(ws_neg, 82i32, false, ex_cbt, true)
+    assert std.f64.abs(e_over - e_bd) < 1e-9
+    assert std.f64.abs(e_neg - e_base) < 1e-9
+
+    // Brass Dome takes precedence when already set.
+    let e_bd_20: f64 = estimate_pob2_total_ehp_for_ws(ws_569_20, 82i32, false, ex_bd, true)
+    assert std.f64.abs(e_bd_20 - e_bd) < 1e-9
+}
