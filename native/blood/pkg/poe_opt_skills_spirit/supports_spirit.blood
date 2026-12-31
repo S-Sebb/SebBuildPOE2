@@ -1249,11 +1249,33 @@ pub fn optimize_spirit_and_persistent_supports(
     let min_fun: i32 = stage.min_fun_criteria
     let sk_ctx = ctx.to_skill_ctx()
 
+    let rec_state = reconcile_asc_granted_skills(state, stage, db)
     let pool: Vec<u16> = []
     if ctx.pool_skill_ids.len() > 0u64 {
         for sid in ctx.pool_skill_ids.view_of() {
-            if sid.to_u64() < db.skills.len() && !is_obsolete_skill_1_0(db.skills[sid.to_u64()].name) {
+            if sid.to_u64() < db.skills.len()
+                && !is_obsolete_skill_1_0(db.skills[sid.to_u64()].name)
+                && !contains_u16(pool.view_of(), sid)
+            {
                 pool.push(sid)
+            }
+        }
+        // Always include allowed non-obsolete persistent skills already present on `rec_state`
+        // (e.g. carried over from an earlier act like Wind Dancer / Ghost Dance) so Step A / B
+        // can retain or re-add them after over-reservation repair or swaps.
+        for eq in rec_state.skills.view_of() {
+            if resolve_skill_id(db, eq) is .Some(sid) {
+                let si = sid.to_u64()
+                if si < db.skills.len()
+                    && is_persistent_skill(db.skills[si])
+                    && !is_obsolete_skill_1_0(db.skills[si].name)
+                    && !contains_u16(pool.view_of(), sid)
+                {
+                    let (allowed, _, _, _) = resolve_skill_provenance(rec_state, eq.name, eq.weapon_sets_mask)
+                    if allowed {
+                        pool.push(sid)
+                    }
+                }
             }
         }
     } else {
@@ -1266,11 +1288,6 @@ pub fn optimize_spirit_and_persistent_supports(
                 pool.push(sk.id)
             }
         }
-    }
-    let rec_state = reconcile_asc_granted_skills(state, stage, db)
-    if pool.len() == 0u64 {
-        let r0 = eval_fn(clone_build_state(rec_state))
-        return (rec_state, r0)
     }
 
     let non_sp: Vec<sebbuild.poe_types.EquippedSkill> = []
@@ -1315,6 +1332,11 @@ pub fn optimize_spirit_and_persistent_supports(
         } else {
             non_sp.push(clone_equipped_skill(eq))
         }
+    }
+
+    if pool.len() == 0u64 && cur.len() == 0u64 {
+        let r0 = eval_fn(clone_build_state(rec_state))
+        return (rec_state, r0)
     }
 
     let base_dead_asc = dead_asc_node_count(
@@ -1389,7 +1411,7 @@ pub fn optimize_spirit_and_persistent_supports(
     }
 
     // Step A: Additive Spirit search (shared WS1+WS2 and per-WS leftover).
-    for _ in 0i32..5i32 {
+    for _ in 0i32..10i32 {
         let (rem1, rem2) = ws_spirit_remaining_pair(db, best_st.skills.view_of(), ctx)
         let rem_max = if rem1 > rem2 { rem1 } else { rem2 }
         let rem_min = if rem1 < rem2 { rem1 } else { rem2 }
@@ -1420,12 +1442,16 @@ pub fn optimize_spirit_and_persistent_supports(
             }
             if eff_cost > rem_max { continue }
             let ws_opts: Vec<u8> = []
+            let tried_both: bool = false
             if probe_opt is .Some(_) && eff_cost <= rem_min {
                 ws_opts.push(3u8)
-            } else if !sk.must_be_both_weapon_sets {
+                tried_both = true
+            }
+            if !tried_both && !sk.must_be_both_weapon_sets {
                 if eff_cost <= rem1 { ws_opts.push(1u8) }
                 if eff_cost <= rem2 && !sk.is_herald { ws_opts.push(2u8) }
             }
+            let both_legal: bool = false
             for wsm in ws_opts.view_of() {
                 let eq_c_opt = try_make_spirit_eq_for_state(state, sk, stage, wsm, ctx)
                 if eq_c_opt is .None { continue }
@@ -1437,15 +1463,36 @@ pub fn optimize_spirit_and_persistent_supports(
                 if !spirit_legal_for_ctx(db, bar.view_of(), ctx) { continue }
                 let cand = clone_build_state_skills(state, bar.view_of())
                 let r_c = eval_fn(clone_build_state(cand))
-                let add_tol: f64 = if (!best_res.legal && r_c.legal) || (best_res.fun_criteria_met < min_fun && r_c.fun_criteria_met > best_res.fun_criteria_met) {
-                    1e-5
-                } else {
-                    0.003
+                if wsm == 3u8 && r_c.legal {
+                    both_legal = true
                 }
-                if is_strictly_better(r_c, best_res, add_tol, min_fun)
+                if is_strictly_better(r_c, best_res, 1e-5, min_fun)
                     && (!has_a || is_strictly_better(r_c, a_res, 0.0, min_fun))
                 {
                     a_eq = eq_c; a_st = cand; a_res = r_c; has_a = true
+                }
+            }
+            // If WS1+WS2 failed legality (e.g. asymmetric WS weapon types), try single-WS fallbacks.
+            if tried_both && !both_legal && !sk.must_be_both_weapon_sets {
+                let fb_ws: Vec<u8> = []
+                if eff_cost <= rem1 { fb_ws.push(1u8) }
+                if eff_cost <= rem2 && !sk.is_herald { fb_ws.push(2u8) }
+                for wsm in fb_ws.view_of() {
+                    let eq_c_opt = try_make_spirit_eq_for_state(state, sk, stage, wsm, ctx)
+                    if eq_c_opt is .None { continue }
+                    let eq_c = eq_c_opt.unwrap_or(empty_equipped_skill())
+                    let tri = clone_skills_vec(cur.view_of())
+                    tri.push(clone_equipped_skill(eq_c))
+                    let bar = combine_bar(non_sp.view_of(), tri.view_of())
+                    if skill_slots_used(bar.view_of()) > ctx.skill_slots_max { continue }
+                    if !spirit_legal_for_ctx(db, bar.view_of(), ctx) { continue }
+                    let cand = clone_build_state_skills(state, bar.view_of())
+                    let r_c = eval_fn(clone_build_state(cand))
+                    if is_strictly_better(r_c, best_res, 1e-5, min_fun)
+                        && (!has_a || is_strictly_better(r_c, a_res, 0.0, min_fun))
+                    {
+                        a_eq = eq_c; a_st = cand; a_res = r_c; has_a = true
+                    }
                 }
             }
         }
@@ -1652,12 +1699,7 @@ pub fn optimize_spirit_and_persistent_supports(
                     if !spirit_legal_for_ctx(db, bar.view_of(), ctx) { continue }
                     let cand = clone_build_state_skills(state, bar.view_of())
                     let r_c = eval_fn(clone_build_state(cand))
-                    let b4_tol: f64 = if (!best_res.legal && r_c.legal) || (best_res.fun_criteria_met < min_fun && r_c.fun_criteria_met > best_res.fun_criteria_met) {
-                        1e-5
-                    } else {
-                        0.003
-                    }
-                    if is_strictly_better(r_c, best_res, b4_tol, min_fun)
+                    if is_strictly_better(r_c, best_res, 1e-5, min_fun)
                         && (!has_sp || is_strictly_better(r_c, sp_res, 0.0, min_fun))
                     {
                         sp_cur = tri; sp_st = cand; sp_res = r_c; has_sp = true
@@ -1691,9 +1733,10 @@ pub fn optimize_spirit_and_persistent_supports(
             }
             let r_c = eval_fn(clone_build_state(cand))
             let same_leg = r_c.legal == best_res.legal && r_c.legality_errors.len() <= best_res.legality_errors.len()
+            let keeps_ehp = r_c.sim_ehp_min >= best_res.sim_ehp_min - 1.0
             let better = (r_c.legal && !best_res.legal)
                 || r_c.legality_errors.len() < best_res.legality_errors.len()
-                || (same_leg && r_c.objective >= best_res.objective - 1e-6 && r_c.fun_criteria_met >= best_res.fun_criteria_met)
+                || (same_leg && keeps_ehp && r_c.objective >= best_res.objective - 1e-6 && r_c.fun_criteria_met >= best_res.fun_criteria_met)
             if better && (!has_d || is_strictly_better(r_c, d_res, 0.0, min_fun)) {
                 d_cur = tri; d_st = cand; d_res = r_c; has_d = true
             }

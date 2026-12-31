@@ -2463,3 +2463,137 @@ test "W22A-09: normalize_primary_skills_for_stage enforces banned and allowed sk
     assert(out_allow.primary_clear_skill == "Dagger Stab")
     assert(out_allow.skills[1].role == "both")
 }
+
+test "W24B-04: Act 3 selects and retains Wind Dancer (30 Spirit) within 20/60 -> 50/60 Spirit cap" {
+    let sk_atk = mk_skill(0u16, "Shadow Assault", true, false, false, false, false, false, 0.0, 0.0)
+    let sk_buf = mk_skill(1u16, "ActiveBuff", false, false, false, true, false, false, 20.0, 0.0)
+    let sk_wd = mk_skill(2u16, "Wind Dancer", false, false, true, true, false, false, 30.0, 0.0)
+    let sk_gd = mk_skill(3u16, "Ghost Dance", false, false, false, true, false, false, 30.0, 0.0)
+    let sc = mk_skill_compat(sebbuild.poe_gems.SupportBitSet704.empty())
+    let db = mk_db(
+        [sk_atk, sk_buf, sk_wd, sk_gd],
+        [sc.clone(), sc.clone(), sc.clone(), sc],
+        [],
+        [],
+        [],
+    )
+    let stg = mk_stage(.Campaign, 3i32, false, 2i32)
+    stg.stage_num = 3i32
+    stg.name = "act_3"
+    stg.char_lv = 36i32
+
+    // Case 1: Wind Dancer not yet equipped, 20/60 Spirit used, 30 Spirit Wind Dancer raises
+    // objective 8.413 -> 8.424 strictly within remaining 40 Spirit.
+    let st_missing = mk_state([
+        mk_eq(0u16, "Shadow Assault", "both", 3u8, [], []),
+        mk_eq(1u16, "ActiveBuff", "spirit", 3u8, [], []),
+    ])
+    let sp_ctx = SpiritOptContext {
+        avs: 60i32,
+        avd: 60i32,
+        avi: 60i32,
+        skill_slots_max: 9i32,
+        is_fast: false,
+        spirit_total_ws1: 60i32,
+        spirit_total_ws2: 60i32,
+        pool_skill_ids: [1u16, 2u16],
+    }
+    let (out1, res1) = optimize_spirit_and_persistent_supports(st_missing, stg, db, sp_ctx, { st =>
+        let obj: f64 = 7.413
+        let ehp: f64 = 10000.0
+        if has_skill_named(st.skills.view_of(), "ActiveBuff") {
+            obj = obj + 1.0
+        }
+        if has_skill_named(st.skills.view_of(), "Wind Dancer") {
+            obj = obj + 0.011
+            ehp = 11200.0
+        }
+        let r = mk_sim(spirit_legal_for_ctx(db, st.skills.view_of(), sp_ctx), 0i32, obj, 0i32)
+        r.sim_ehp_min = ehp
+        r
+    })
+    assert(has_skill_named(out1.skills.view_of(), "ActiveBuff"))
+    assert(has_skill_named(out1.skills.view_of(), "Wind Dancer"))
+    assert(ws_total_spirit_reserved(db, out1.skills.view_of(), 1u8, 0.0, 0.0, 0.0) == 50i32)
+    assert(ws_total_spirit_reserved(db, out1.skills.view_of(), 2u8, 0.0, 0.0, 0.0) == 50i32)
+    assert(std.f64.abs(res1.objective - 8.424) < 1e-6)
+
+    // Case 2: Wind Dancer carried over from Act 2 while omitted from `pool_skill_ids` and entering
+    // slightly over-reserved (20 + 30 + 30 = 80/60): must survive/be re-added at 50/60 Spirit.
+    let st_carried = mk_state([
+        mk_eq(0u16, "Shadow Assault", "both", 3u8, [], []),
+        mk_eq(1u16, "ActiveBuff", "spirit", 3u8, [], []),
+        mk_eq(2u16, "Wind Dancer", "spirit", 3u8, [], []),
+        mk_eq(3u16, "Ghost Dance", "spirit", 3u8, [], []),
+    ])
+    let sp_ctx_omit = SpiritOptContext {
+        avs: 60i32,
+        avd: 60i32,
+        avi: 60i32,
+        skill_slots_max: 9i32,
+        is_fast: false,
+        spirit_total_ws1: 60i32,
+        spirit_total_ws2: 60i32,
+        pool_skill_ids: [1u16],
+    }
+    let (out2, res2) = optimize_spirit_and_persistent_supports(st_carried, stg, db, sp_ctx_omit, { st =>
+        let obj: f64 = 7.413
+        let ehp: f64 = 10000.0
+        if has_skill_named(st.skills.view_of(), "ActiveBuff") {
+            obj = obj + 1.0
+        }
+        if has_skill_named(st.skills.view_of(), "Wind Dancer") {
+            obj = obj + 0.011
+            ehp = 11200.0
+        }
+        let r = mk_sim(spirit_legal_for_ctx(db, st.skills.view_of(), sp_ctx_omit), 0i32, obj, 0i32)
+        r.sim_ehp_min = ehp
+        r
+    })
+    assert(spirit_legal_for_ctx(db, out2.skills.view_of(), sp_ctx_omit))
+    assert(has_skill_named(out2.skills.view_of(), "ActiveBuff"))
+    assert(has_skill_named(out2.skills.view_of(), "Wind Dancer"))
+    assert(!has_skill_named(out2.skills.view_of(), "Ghost Dance"))
+    assert(ws_total_spirit_reserved(db, out2.skills.view_of(), 1u8, 0.0, 0.0, 0.0) == 50i32)
+    assert(std.f64.abs(res2.objective - 8.424) < 1e-6)
+
+    // Case 3: Pure defensive Spirit buff with a small positive objective gain (0.001 < old 0.003 tol)
+    // must still be selected when Spirit is available.
+    let (out3, res3) = optimize_spirit_and_persistent_supports(st_missing, stg, db, sp_ctx, { st =>
+        let obj: f64 = 7.413
+        if has_skill_named(st.skills.view_of(), "ActiveBuff") {
+            obj = obj + 1.0
+        }
+        if has_skill_named(st.skills.view_of(), "Wind Dancer") {
+            obj = obj + 0.001
+        }
+        mk_sim(spirit_legal_for_ctx(db, st.skills.view_of(), sp_ctx), 0i32, obj, 0i32)
+    })
+    assert(has_skill_named(out3.skills.view_of(), "ActiveBuff"))
+    assert(has_skill_named(out3.skills.view_of(), "Wind Dancer"))
+    assert(std.f64.abs(res3.objective - 8.414) < 1e-6)
+
+    // Case 4: Asymmetric WS1/WS2 where WS1+WS2 is illegal for Wind Dancer, while WS1-only is legal.
+    let (out4, res4) = optimize_spirit_and_persistent_supports(st_missing, stg, db, sp_ctx, { st =>
+        let obj: f64 = 7.413
+        let legal: bool = spirit_legal_for_ctx(db, st.skills.view_of(), sp_ctx)
+        for eq in st.skills.view_of() {
+            if eq.name == "ActiveBuff" {
+                obj = obj + 1.0
+            }
+            if eq.name == "Wind Dancer" {
+                if (eq.weapon_sets_mask & 2u8) != 0u8 {
+                    legal = false
+                } else {
+                    obj = obj + 0.011
+                }
+            }
+        }
+        mk_sim(legal, 0i32, obj, 0i32)
+    })
+    assert(res4.legal)
+    assert(has_skill_named(out4.skills.view_of(), "Wind Dancer"))
+    assert(ws_total_spirit_reserved(db, out4.skills.view_of(), 1u8, 0.0, 0.0, 0.0) == 50i32)
+    assert(ws_total_spirit_reserved(db, out4.skills.view_of(), 2u8, 0.0, 0.0, 0.0) == 20i32)
+    assert(std.f64.abs(res4.objective - 8.424) < 1e-6)
+}
