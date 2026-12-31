@@ -1352,6 +1352,9 @@ fn sort_asc_choices(choices: [(i32, i32)]) -> Vec<(i32, i32)> {
 }
 
 const NODE_MANIFOLD_MASTER: i32 = 50042i32
+// Priority-1 `data/reference/tree-1.0.0.json` & `data/reference/poe2db_tree_1.0_us.json:102955-102968`:
+// Augmented Flesh (DeliriumAnoint_AugmentedFlesh) grants "Grants 2 additional Skill Slots".
+const NODE_AUGMENTED_FLESH: i32 = 17696i32
 
 fn is_known_weapon_mastery_id(nid: i32) -> bool {
     nid == 32805i32
@@ -2006,6 +2009,24 @@ fn has_violation_substr(violations: [str], needle: str) -> bool {
     false
 }
 
+fn compute_skill_slots_max(st: sebbuild.poe_types.BuildState) -> i32 {
+    let unset_rings: i32 = 0i32
+    let has_augmented_flesh: bool = i32_vec_contains(st.shared_nodes.view_of(), NODE_AUGMENTED_FLESH)
+        || i32_vec_contains(st.ws1_nodes.view_of(), NODE_AUGMENTED_FLESH)
+        || i32_vec_contains(st.ws2_nodes.view_of(), NODE_AUGMENTED_FLESH)
+        || i32_vec_contains(st.ws3_nodes.view_of(), NODE_AUGMENTED_FLESH)
+        || i32_vec_contains(st.disconnected_nodes.view_of(), NODE_AUGMENTED_FLESH)
+    for it in st.items {
+        if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
+            unset_rings = unset_rings + 1i32
+        }
+        if it.slot == .Amulet && it.anoint_node == NODE_AUGMENTED_FLESH {
+            has_augmented_flesh = true
+        }
+    }
+    9i32 + unset_rings + (if has_augmented_flesh { 2i32 } else { 0i32 })
+}
+
 fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.BuildState, s: sebbuild.poe_types.SimResult, ex: StageExtraMeta) {
     let slots_used: i32 = 0i32
     for sk in st.skills {
@@ -2068,14 +2089,9 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
     write_json_kv_sep(mut out, "spirit_ws1_cap", false); write_json_f64(mut out, spirit_ws1_cap)
     write_json_kv_sep(mut out, "spirit_ws2_used", false); write_json_f64(mut out, spirit_ws2_used)
     write_json_kv_sep(mut out, "spirit_ws2_cap", false); write_json_f64(mut out, spirit_ws2_cap)
-    let unset_rings: i32 = 0i32
-    for it in st.items {
-        if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
-            unset_rings = unset_rings + 1i32
-        }
-    }
+    let skill_slots_max = compute_skill_slots_max(st)
     write_json_kv_sep(mut out, "skill_slots_used", false); write_json_i32(mut out, slots_used)
-    write_json_kv_sep(mut out, "skill_slots_max", false); write_json_i32(mut out, 9i32 + unset_rings)
+    write_json_kv_sep(mut out, "skill_slots_max", false); write_json_i32(mut out, skill_slots_max)
     write_json_kv_sep(mut out, "ws1_res", false); write_res_obj_into(mut out, s.def_ws1)
     write_json_kv_sep(mut out, "ws2_res", false); write_res_obj_into(mut out, s.def_ws2)
     write_json_kv_sep(mut out, "fun_score", false); write_json_f64(mut out, s.fun_score)

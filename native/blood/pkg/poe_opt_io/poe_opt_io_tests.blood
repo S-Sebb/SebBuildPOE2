@@ -1915,3 +1915,88 @@ test "w25a-04 legacy Manifold Master ws1_mastery/ws2_mastery hydration on maa_sw
     assert st_num.ws1_nodes.len() == 1u64 && st_num.ws1_nodes[0u64] == 46444i32
     assert st_num.ws2_nodes.len() == 1u64 && st_num.ws2_nodes[0u64] == 13437i32
 }
+
+fn serialize_skill_slots_max_json(st: sebbuild.poe_types.BuildState) -> str {
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 1000.0, clear_dps: 1000.0, exp_clear_dps: 1000.0, objective: 1000.0,
+        effective_pool: 10000.0, sim_ehp_ws1: 10000.0, sim_ehp_ws2: 10000.0, sim_ehp_min: 10000.0,
+        move_speed_pct: 0.0, item_rarity_pct: 0.0,
+        spirit_total: 100.0, spirit_reserved: 0.0,
+        spirit_total_ws1: 100.0, spirit_reserved_ws1: 0.0,
+        spirit_total_ws2: 100.0, spirit_reserved_ws2: 0.0,
+        has_ws_spirit: true,
+        total_cost_div: 1.0, fun_score: 50.0, fun_criteria_met: 1i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 1i32, stage_name: "Test", tier: .Early,
+        state: st.clone(), sim: sim, elapsed_s: 0.1, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 10000.0, pob_ehp_ws2: 10000.0,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "skill_slots_max_test", display_name: "Skill Slots", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    serialize_unified_results(res)
+}
+
+test "w26a-06 skill_slots_max includes Augmented Flesh (17696) and Unset Rings" {
+    // (a) Amulet anointed with Augmented Flesh (17696) + 0 Unset Rings -> 11
+    let st_anoint = make_sample_state()
+    st_anoint.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Anointed Amulet", base_name: "Amber Amulet",
+        ilvl: 82i32, quality: 0i32, anoint_node: 17696i32, anoint_name: "Augmented Flesh",
+    })
+    let js_anoint = serialize_skill_slots_max_json(st_anoint)
+    assert js_anoint.contains("\"skill_slots_max\":11")
+    let rt_anoint = load_results_raw(js_anoint)?
+    let js_anoint_rt = serialize_results_json(rt_anoint)
+    assert js_anoint_rt.contains("\"skill_slots_max\":11")
+
+    // (b) Augmented Flesh (17696) in shared_nodes + 1 Unset Ring -> 12
+    let st_shared = make_sample_state()
+    st_shared.shared_nodes.push(17696i32)
+    st_shared.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Rare, name: "Extra Slot Ring", base_name: "Unset Ring",
+        ilvl: 82i32, quality: 0i32,
+    })
+    assert serialize_skill_slots_max_json(st_shared).contains("\"skill_slots_max\":12")
+
+    // (c) Neither Augmented Flesh nor Unset Ring -> 9
+    let st_base = make_sample_state()
+    assert serialize_skill_slots_max_json(st_base).contains("\"skill_slots_max\":9")
+
+    // Allocated via ws1_nodes, ws2_nodes, ws3_nodes, disconnected_nodes -> 11 each
+    let st_ws1 = make_sample_state()
+    st_ws1.ws1_nodes.push(17696i32)
+    assert serialize_skill_slots_max_json(st_ws1).contains("\"skill_slots_max\":11")
+
+    let st_ws2 = make_sample_state()
+    st_ws2.ws2_nodes.push(17696i32)
+    assert serialize_skill_slots_max_json(st_ws2).contains("\"skill_slots_max\":11")
+
+    let st_ws3 = make_sample_state()
+    st_ws3.ws3_nodes.push(17696i32)
+    assert serialize_skill_slots_max_json(st_ws3).contains("\"skill_slots_max\":11")
+
+    let st_disc = make_sample_state()
+    st_disc.disconnected_nodes.push(17696i32)
+    assert serialize_skill_slots_max_json(st_disc).contains("\"skill_slots_max\":11")
+
+    // Present in both shared_nodes and amulet anoint_node -> counted once (11, not 13)
+    let st_dup = make_sample_state()
+    st_dup.shared_nodes.push(17696i32)
+    st_dup.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Dup Amulet", base_name: "Amber Amulet",
+        ilvl: 82i32, quality: 0i32, anoint_node: 17696i32, anoint_name: "Augmented Flesh",
+    })
+    assert serialize_skill_slots_max_json(st_dup).contains("\"skill_slots_max\":11")
+}
