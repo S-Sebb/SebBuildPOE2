@@ -94,7 +94,8 @@ pub fn host_spirit_reservation(
 }
 
 /// Single source of truth for Spirit & `Atziri's Communion` Life reservations on weapon set `ws` (1, 2, or 3).
-/// Handles Blasphemy curse binding (60 Spirit per bound curse, never double-charging CoC/CoEA curses),
+/// Handles Blasphemy curse binding (60 Spirit per socketed curse per `Blasphemy.txt:68-78`;
+/// 0 Spirit when no curses are bound, never capturing independent self-cast or CoC/CoEA curses),
 /// persistent Spirit support multipliers & flat additions, and `Atziri's Communion` (0.66%/Spirit Life reserved).
 /// Returns `(entries, life_reserved_pct, global_res_eff_bonus_pct, less_res_eff_pct)`.
 pub fn resolve_skill_reservation_entries(
@@ -107,17 +108,6 @@ pub fn resolve_skill_reservation_entries(
 ) -> (Vec<SpiritReservationEntry>, f64, f64, f64) {
     let ws_bit: u8 = if ws == 1u8 { 1u8 } else if ws == 2u8 { 2u8 } else { 4u8 }
     let _ = state.stage_num
-
-    // Check whether any active curse on this WS is explicitly bound to Blasphemy.
-    let bl_bound_any: bool = false
-    for i in 0u64..skill_inputs.len() {
-        let sk = skill_inputs[i]
-        if sk.enabled && (sk.weapon_sets_mask & ws_bit) != 0u8 && sk.is_curse {
-            if sk.bound_to_blasphemy || sk.trigger_parent == "Blasphemy" {
-                bl_bound_any = true
-            }
-        }
-    }
 
     let out: Vec<SpiritReservationEntry> = []
     let life_reserved_pct: f64 = 0.0
@@ -145,17 +135,15 @@ pub fn resolve_skill_reservation_entries(
                 if !csk.enabled || (csk.weapon_sets_mask & ws_bit) == 0u8 || !csk.is_curse {
                     continue
                 }
-                let is_bl_c: bool = csk.bound_to_blasphemy || csk.trigger_parent == "Blasphemy"
-                let is_meta_c: bool = csk.bound_to_meta
-                    || csk.trigger_parent == "Cast on Critical"
-                    || csk.trigger_parent == "Cast on Elemental Ailment"
-                let include_c: bool = if bl_bound_any { is_bl_c } else { !is_meta_c }
-                if include_c {
+                let is_bl_c: bool = csk.bound_to_blasphemy
+                    || csk.trigger_parent == "Blasphemy"
+                    || csk.trigger_parent == "blasphemy"
+                if is_bl_c {
                     let crm: f64 = if csk.curse_res_mult > 0.0 { csk.curse_res_mult } else { 1.0 }
                     curse_res_sum = curse_res_sum + 60.0 * crm
                 }
             }
-            base_res = if curse_res_sum > 0.0 { curse_res_sum } else { 60.0 }
+            base_res = curse_res_sum
         }
         let scaled_base: f64 = base_res * sk.res_mult
         let scaled_ex: f64 = sk.extra_spirit * sk.res_mult

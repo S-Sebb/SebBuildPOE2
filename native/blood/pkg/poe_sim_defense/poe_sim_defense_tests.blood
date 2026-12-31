@@ -920,3 +920,105 @@ test "Glancing Blows (node 19288): unlucky_evade (p^2) and lucky_deflect (1-(1-p
     assert !dflt.unlucky_evade
     assert !dflt.lucky_deflect
 }
+
+test "blasphemy reserves 60 spirit per socketed curse and 0 when empty (no phantom 60)" {
+    let st = make_test_build_state(95i32, move [])
+
+    // (a) Blasphemy with 0 socketed curses -> 0 Spirit (not phantom 60).
+    let inputs_empty = [
+        SpiritSkillResInput {
+            name: "Blasphemy",
+            is_persistent: true,
+            is_blasphemy: true,
+            weapon_sets_mask: 3u8,
+        },
+    ]
+    let (entries_empty, life_empty, _, _) = resolve_skill_reservation_entries(st, 1u8, inputs_empty[0u64..inputs_empty.len()], 0.0, 0.0, 0.0)
+    let led_empty = compute_spirit_ledger_raw(
+        100i32, 0.0, 0.0, 0.0, false, 0.0, 0.0,
+        0.0, 0.0, 0.0, false, false, false, 0.0, 0.0,
+        entries_empty.view_of(), life_empty,
+    )
+    assert led_empty.total_reserved == 0i32
+
+    // (a2) Blasphemy + independent self-cast curse only -> still 0 Spirit.
+    let inputs_self_only = [
+        SpiritSkillResInput {
+            name: "Blasphemy",
+            is_persistent: true,
+            is_blasphemy: true,
+            weapon_sets_mask: 3u8,
+        },
+        SpiritSkillResInput {
+            name: "Enfeeble",
+            is_curse: true,
+            trigger_parent: "",
+            weapon_sets_mask: 3u8,
+        },
+    ]
+    let (entries_self_only, life_self_only, _, _) = resolve_skill_reservation_entries(st, 1u8, inputs_self_only[0u64..inputs_self_only.len()], 0.0, 0.0, 0.0)
+    let led_self_only = compute_spirit_ledger_raw(
+        100i32, 0.0, 0.0, 0.0, false, 0.0, 0.0,
+        0.0, 0.0, 0.0, false, false, false, 0.0, 0.0,
+        entries_self_only.view_of(), life_self_only,
+    )
+    assert led_self_only.total_reserved == 0i32
+
+    // (b) Blasphemy with 1 socketed curse + 1 independent self-cast curse -> 60 Spirit (not 120).
+    let inputs_one = [
+        SpiritSkillResInput {
+            name: "Blasphemy",
+            is_persistent: true,
+            is_blasphemy: true,
+            weapon_sets_mask: 3u8,
+        },
+        SpiritSkillResInput {
+            name: "Despair",
+            is_curse: true,
+            trigger_parent: "Blasphemy",
+            weapon_sets_mask: 3u8,
+        },
+        SpiritSkillResInput {
+            name: "Enfeeble",
+            is_curse: true,
+            trigger_parent: "",
+            weapon_sets_mask: 3u8,
+        },
+    ]
+    let (entries_one, life_one, _, _) = resolve_skill_reservation_entries(st, 1u8, inputs_one[0u64..inputs_one.len()], 0.0, 0.0, 0.0)
+    let led_one = compute_spirit_ledger_raw(
+        100i32, 0.0, 0.0, 0.0, false, 0.0, 0.0,
+        0.0, 0.0, 0.0, false, false, false, 0.0, 0.0,
+        entries_one.view_of(), life_one,
+    )
+    assert led_one.total_reserved == 60i32
+
+    // (c) Blasphemy with 2 socketed curses (one via bound_to_blasphemy, one via lowercase trigger_parent) -> 120 Spirit.
+    let inputs_two = [
+        SpiritSkillResInput {
+            name: "Blasphemy",
+            is_persistent: true,
+            is_blasphemy: true,
+            weapon_sets_mask: 3u8,
+        },
+        SpiritSkillResInput {
+            name: "Despair",
+            is_curse: true,
+            bound_to_blasphemy: true,
+            weapon_sets_mask: 3u8,
+        },
+        SpiritSkillResInput {
+            name: "Temporal Chains",
+            is_curse: true,
+            trigger_parent: "blasphemy",
+            weapon_sets_mask: 3u8,
+        },
+    ]
+    let (entries_two, life_two, _, _) = resolve_skill_reservation_entries(st, 1u8, inputs_two[0u64..inputs_two.len()], 0.0, 0.0, 0.0)
+    let led_two = compute_spirit_ledger_raw(
+        150i32, 0.0, 0.0, 0.0, false, 0.0, 0.0,
+        0.0, 0.0, 0.0, false, false, false, 0.0, 0.0,
+        entries_two.view_of(), life_two,
+    )
+    assert led_two.total_reserved == 120i32
+}
