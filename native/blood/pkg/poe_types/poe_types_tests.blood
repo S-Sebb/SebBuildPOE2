@@ -252,3 +252,83 @@ test "w28a stat_keys 867..869 roundtrip" {
     assert s.get(STAT_STUN_BUILDUP_CLOSE_2M) == 25.0
     assert s.get(STAT_MAX_FIRE_RES_IF_IGNITED) == 3.0
 }
+
+test "w29a stat_keys 870..878 roundtrip" {
+    assert CANONICAL_STAT_COUNT == 659u64
+
+    assert STAT_BEIDAT_MANA_PER_LIFE_DENOM == 870u16
+    assert STAT_BEIDAT_ES_PER_LIFE_DENOM == 871u16
+    assert STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM == 872u16
+    assert STAT_BEIDAT_LIFE_RESERVED_PCT == 873u16
+    assert STAT_SPIRIT_PER_EMPTY_CHARM_SLOT == 874u16
+    assert STAT_CADIGANS_FORGE_FLAG == 875u16
+    assert STAT_RUINIC_HELM_AR_TO_ES_DENOM == 876u16
+    assert STAT_LIFE_REGEN_PCT_WHILE_STATIONARY == 877u16
+    assert STAT_INTIMIDATE_ON_KILL_FLAG == 878u16
+
+    assert (STAT_BEIDAT_MANA_PER_LIFE_DENOM.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_BEIDAT_ES_PER_LIFE_DENOM.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_BEIDAT_LIFE_RESERVED_PCT.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_SPIRIT_PER_EMPTY_CHARM_SLOT.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_CADIGANS_FORGE_FLAG.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_RUINIC_HELM_AR_TO_ES_DENOM.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_LIFE_REGEN_PCT_WHILE_STATIONARY.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_INTIMIDATE_ON_KILL_FLAG.to_u64()) < STAT_BLOCK_CAP
+
+    assert stat_name_from_id(STAT_BEIDAT_MANA_PER_LIFE_DENOM) == "beidat_mana_per_life_denom"
+    assert stat_id_from_name("beidat_mana_per_life_denom") == .Some(870u16)
+    assert resolve_gear_stat_id("beidat_mana_per_life_denom") == .Some(870u16)
+
+    assert stat_name_from_id(STAT_BEIDAT_ES_PER_LIFE_DENOM) == "beidat_es_per_life_denom"
+    assert stat_id_from_name("beidat_es_per_life_denom") == .Some(871u16)
+    assert resolve_gear_stat_id("beidat_es_per_life_denom") == .Some(871u16)
+
+    assert stat_name_from_id(STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM) == "beidat_spirit_per_life_denom"
+    assert stat_id_from_name("beidat_spirit_per_life_denom") == .Some(872u16)
+    assert resolve_gear_stat_id("beidat_spirit_per_life_denom") == .Some(872u16)
+
+    assert stat_name_from_id(STAT_BEIDAT_LIFE_RESERVED_PCT) == "beidat_life_reserved_pct"
+    assert stat_id_from_name("beidat_life_reserved_pct") == .Some(873u16)
+    assert resolve_gear_stat_id("beidat_life_reserved_pct") == .Some(873u16)
+
+    assert stat_name_from_id(STAT_SPIRIT_PER_EMPTY_CHARM_SLOT) == "spirit_per_empty_charm_slot"
+    assert stat_id_from_name("spirit_per_empty_charm_slot") == .Some(874u16)
+    assert resolve_gear_stat_id("spirit_per_empty_charm_slot") == .Some(874u16)
+
+    assert stat_name_from_id(STAT_CADIGANS_FORGE_FLAG) == "cadigans_forge_flag"
+    assert stat_id_from_name("cadigans_forge_flag") == .Some(875u16)
+    assert resolve_gear_stat_id("cadigans_forge_flag") == .Some(875u16)
+
+    assert stat_name_from_id(STAT_RUINIC_HELM_AR_TO_ES_DENOM) == "ruinic_helm_ar_to_es_denom"
+    assert stat_id_from_name("ruinic_helm_ar_to_es_denom") == .Some(876u16)
+    assert resolve_gear_stat_id("ruinic_helm_ar_to_es_denom") == .Some(876u16)
+
+    assert stat_name_from_id(STAT_LIFE_REGEN_PCT_WHILE_STATIONARY) == "life_regen_pct_while_stationary"
+    assert stat_id_from_name("life_regen_pct_while_stationary") == .Some(877u16)
+    assert resolve_gear_stat_id("life_regen_pct_while_stationary") == .Some(877u16)
+
+    assert stat_name_from_id(STAT_INTIMIDATE_ON_KILL_FLAG) == "intimidate_on_kill_flag"
+    assert stat_id_from_name("intimidate_on_kill_flag") == .Some(878u16)
+    assert resolve_gear_stat_id("intimidate_on_kill_flag") == .Some(878u16)
+
+    let s = StatBlock.new()
+    s.add(STAT_BEIDAT_MANA_PER_LIFE_DENOM, 6.0)
+    s.add(STAT_BEIDAT_ES_PER_LIFE_DENOM, 8.0)
+    s.add(STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM, 25.0)
+    s.add(STAT_BEIDAT_LIFE_RESERVED_PCT, 25.0)
+    s.add(STAT_SPIRIT_PER_EMPTY_CHARM_SLOT, 15.0)
+    s.add(STAT_CADIGANS_FORGE_FLAG, 1.0)
+    s.add(STAT_RUINIC_HELM_AR_TO_ES_DENOM, 5.0)
+    s.add(STAT_LIFE_REGEN_PCT_WHILE_STATIONARY, 2.0)
+    s.add(STAT_INTIMIDATE_ON_KILL_FLAG, 1.0)
+    assert s.get(STAT_BEIDAT_MANA_PER_LIFE_DENOM) == 6.0
+    assert s.get(STAT_BEIDAT_ES_PER_LIFE_DENOM) == 8.0
+    assert s.get(STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM) == 25.0
+    assert s.get(STAT_BEIDAT_LIFE_RESERVED_PCT) == 25.0
+    assert s.get(STAT_SPIRIT_PER_EMPTY_CHARM_SLOT) == 15.0
+    assert s.get(STAT_CADIGANS_FORGE_FLAG) == 1.0
+    assert s.get(STAT_RUINIC_HELM_AR_TO_ES_DENOM) == 5.0
+    assert s.get(STAT_LIFE_REGEN_PCT_WHILE_STATIONARY) == 2.0
+    assert s.get(STAT_INTIMIDATE_ON_KILL_FLAG) == 1.0
+}
