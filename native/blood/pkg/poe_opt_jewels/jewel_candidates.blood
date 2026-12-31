@@ -485,6 +485,8 @@ pub fn jewel_to_record(
             name: "The Adorned",
             base_name: "Diamond",
             is_corrupted: true,
+            penalty_type: if x.is_cultivated { x.cultivated_penalty_key.clone() } else { "" },
+            penalty_pct: if x.is_cultivated { sebbuild.poe_types.lua_round(x.cultivated_penalty_value).to_i32() } else { 0i32 },
             mod_keys: if x.is_cultivated { ["effect_pct", "rare_effect_pct"] } else { ["effect_pct"] },
             mod_vals: if x.is_cultivated { [x.effect_pct, x.rare_effect_pct] } else { [x.effect_pct] },
             corrupt_implicit_key: ckey,
@@ -731,11 +733,15 @@ pub fn jewel_record_to_jewel(rec: sebbuild.poe_types.JewelRecord) -> Option<sebb
             let eff: f64 = if rec.mod_vals.len() > 0u64 { rec.mod_vals[0] } else { 50.0 }
             let is_cult = rec.mod_vals.len() >= 2u64
             let reff: f64 = if is_cult { rec.mod_vals[1] } else { 0.0 }
+            let pen_key = if is_cult { rec.penalty_type.clone() } else { "" }
+            let pen_val: f64 = if is_cult { rec.penalty_pct.to_f64() } else { 0.0 }
             .Some(.TheAdorned(sebbuild.poe_jewels.TheAdornedJewel {
                 socket_nid: rec.socket_nid,
                 effect_pct: eff,
                 is_cultivated: is_cult,
                 rare_effect_pct: reff,
+                cultivated_penalty_key: pen_key,
+                cultivated_penalty_value: pen_val,
                 corrupt_implicit: ci,
             }))
         }
@@ -814,12 +820,89 @@ pub fn jewel_record_to_jewel(rec: sebbuild.poe_types.JewelRecord) -> Option<sebb
             }
             let se: f64 = 0.0
             let ne: f64 = 0.0
+            let small_grants = Vec.new<sebbuild.poe_jewels.TimeLostGrant>()
+            let notable_grants = Vec.new<sebbuild.poe_jewels.TimeLostGrant>()
+            let desecrated_mod: Option<sebbuild.poe_jewels.TimeLostGrant> = .None
+            let pool = time_lost_pool_for_base(bt, false)
+            let des_pool = time_lost_pool_for_base(bt, true)
             let nm = if rec.mod_keys.len() < rec.mod_vals.len() { rec.mod_keys.len() } else { rec.mod_vals.len() }
             for i in 0u64..nm {
-                if rec.mod_keys[i] == "small_effect_pct" {
-                    se = rec.mod_vals[i]
-                } else if rec.mod_keys[i] == "notable_effect_pct" {
-                    ne = rec.mod_vals[i]
+                let mk = rec.mod_keys[i].clone()
+                let mv = rec.mod_vals[i]
+                if mk == "small_effect_pct" {
+                    se = mv
+                } else if mk == "notable_effect_pct" {
+                    ne = mv
+                } else if mk == "radius_medium" || mk == "radius_large" || mk == "" {
+                    // Radius marker only; radius_tier comes from rec.ring_name.
+                } else {
+                    let raw_tgt = if i < rec.mod_targets.len() {
+                        sebbuild.poe_tree_data.to_lower_ascii(rec.mod_targets[i].trim())
+                    } else {
+                        ""
+                    }
+                    let is_des_tag = raw_tgt == "desecrated"
+                    let want_tgt = if raw_tgt == "small" || raw_tgt == "notable" {
+                        raw_tgt.clone()
+                    } else {
+                        ""
+                    }
+                    let des_hit: Option<TimeLostSpecRow> = if desecrated_mod.is_none() {
+                        find_tl_pool_row(des_pool.view_of(), mk, want_tgt)
+                    } else {
+                        .None
+                    }
+                    match des_hit {
+                        .Some(drow) => {
+                            let dtgt = if want_tgt != "" { want_tgt } else { drow.target.clone() }
+                            desecrated_mod = .Some(sebbuild.poe_jewels.TimeLostGrant {
+                                target: dtgt,
+                                affix_type: drow.affix_type.clone(),
+                                stat_key: mk,
+                                value: mv,
+                                mod_family: drow.mod_family.clone(),
+                                is_desecrated: true,
+                            })
+                        }
+                        .None => {
+                            let reg_hit = find_tl_pool_row(pool.view_of(), mk, want_tgt)
+                            let hit_row: Option<TimeLostSpecRow> = match reg_hit {
+                                .Some(r) => .Some(r),
+                                .None => find_tl_pool_row(pool.view_of(), mk, ""),
+                            }
+                            let tgt = if want_tgt != "" {
+                                want_tgt
+                            } else {
+                                match hit_row {
+                                    .Some(r) => r.target.clone(),
+                                    .None => if is_des_tag { "notable" } else { "small" },
+                                }
+                            }
+                            let aff = match hit_row {
+                                .Some(r) => r.affix_type.clone(),
+                                .None => if is_des_tag { "suffix" } else { "prefix" },
+                            }
+                            let fam = match hit_row {
+                                .Some(r) => r.mod_family.clone(),
+                                .None => "",
+                            }
+                            let grant = sebbuild.poe_jewels.TimeLostGrant {
+                                target: tgt.clone(),
+                                affix_type: aff,
+                                stat_key: mk,
+                                value: mv,
+                                mod_family: fam,
+                                is_desecrated: is_des_tag,
+                            }
+                            if is_des_tag && desecrated_mod.is_none() {
+                                desecrated_mod = .Some(grant)
+                            } else if tgt == "notable" {
+                                notable_grants.push(grant)
+                            } else {
+                                small_grants.push(grant)
+                            }
+                        }
+                    }
                 }
             }
             .Some(.TimeLost(sebbuild.poe_jewels.TimeLostJewel {
@@ -828,6 +911,9 @@ pub fn jewel_record_to_jewel(rec: sebbuild.poe_types.JewelRecord) -> Option<sebb
                 radius_tier: rt,
                 small_effect_pct: se,
                 notable_effect_pct: ne,
+                small_grants: small_grants,
+                notable_grants: notable_grants,
+                desecrated_mod: desecrated_mod,
                 is_corrupted: rec.is_corrupted,
                 corrupt_implicit: ci,
             }))
@@ -1120,6 +1206,19 @@ priv struct TimeLostRowSpec {
     affix_type: str,    // "prefix" | "suffix"
     stat_key: str,
     mod_family: str,
+}
+
+priv fn find_tl_pool_row(
+    pool: [TimeLostSpecRow],
+    stat_key: str,
+    want_target: str,
+) -> Option<TimeLostSpecRow> {
+    for row in pool {
+        if row.stat_key == stat_key && (want_target == "" || row.target == want_target) {
+            return .Some(row.clone())
+        }
+    }
+    .None
 }
 
 priv fn push_tl_row(

@@ -1386,3 +1386,158 @@ test "W17A-08: roll_value_in_range quantizes integer domains and preserves fract
         }
     }
 } }
+
+test "W20A-07: Cultivated The Adorned penalty round-trips through JewelRecord" { provide { std.sys.SystemFs } {
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let cult_jw: sebbuild.poe_jewels.Jewel = .TheAdorned(sebbuild.poe_jewels.TheAdornedJewel {
+        socket_nid: 26725i32,
+        effect_pct: 80.0,
+        is_cultivated: true,
+        rare_effect_pct: 20.0,
+        cultivated_penalty_key: "reduced_fire_dmg",
+        cultivated_penalty_value: 15.0,
+    })
+    assert sebbuild.poe_jewels.validate_jewel_mechanics(cult_jw, g, .None, .None).len() == 0u64
+
+    let rec = jewel_to_record(cult_jw, g)
+    assert rec.kind == .TheAdorned
+    assert rec.penalty_type == "reduced_fire_dmg"
+    assert rec.penalty_pct == 15i32
+    assert rec.mod_keys.len() == 2u64
+    assert rec.mod_vals.len() == 2u64
+    assert rec.mod_vals[0u64] == 80.0
+    assert rec.mod_vals[1u64] == 20.0
+
+    match jewel_record_to_jewel(rec) {
+        .Some(.TheAdorned(rt)) => {
+            assert rt.socket_nid == 26725i32
+            assert rt.is_cultivated
+            assert rt.effect_pct == 80.0
+            assert rt.rare_effect_pct == 20.0
+            assert rt.cultivated_penalty_key == "reduced_fire_dmg"
+            assert rt.cultivated_penalty_value == 15.0
+            assert sebbuild.poe_jewels.validate_jewel_mechanics(.TheAdorned(rt), g, .None, .None).len() == 0u64
+        }
+        _ => assert false,
+    }
+
+    // Uncultivated The Adorned must keep empty penalty fields and ignore stale record penalty.
+    let uncult_jw: sebbuild.poe_jewels.Jewel = .TheAdorned(sebbuild.poe_jewels.TheAdornedJewel {
+        socket_nid: 26725i32,
+        effect_pct: 75.0,
+    })
+    let urec = jewel_to_record(uncult_jw, g)
+    assert urec.penalty_type == ""
+    assert urec.penalty_pct == 0i32
+    assert urec.mod_vals.len() == 1u64
+    urec.penalty_type = "reduced_fire_dmg"
+    urec.penalty_pct = 15i32
+    match jewel_record_to_jewel(urec) {
+        .Some(.TheAdorned(urt)) => {
+            assert !urt.is_cultivated
+            assert urt.effect_pct == 75.0
+            assert urt.rare_effect_pct == 0.0
+            assert urt.cultivated_penalty_key == ""
+            assert urt.cultivated_penalty_value == 0.0
+            assert sebbuild.poe_jewels.validate_jewel_mechanics(.TheAdorned(urt), g, .None, .None).len() == 0u64
+        }
+        _ => assert false,
+    }
+} }
+
+test "W20A-07: Time-Lost Emerald Evasive and of Alacrity round-trip mod_targets and affix metadata" { provide { std.sys.SystemFs } {
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let tl_jw: sebbuild.poe_jewels.Jewel = .TimeLost(sebbuild.poe_jewels.TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_effect_pct: 20.0,
+        small_grants: [sebbuild.poe_jewels.TimeLostGrant {
+            target: "small",
+            affix_type: "prefix",
+            stat_key: "inc_evasion",
+            value: 3.0,
+            mod_family: "EvasionRatingPercent",
+            is_desecrated: false,
+        }],
+        notable_grants: [sebbuild.poe_jewels.TimeLostGrant {
+            target: "notable",
+            affix_type: "suffix",
+            stat_key: "inc_as",
+            value: 2.0,
+            mod_family: "IncreasedAttackSpeed",
+            is_desecrated: false,
+        }],
+        desecrated_mod: .Some(sebbuild.poe_jewels.TimeLostGrant {
+            target: "notable",
+            affix_type: "prefix",
+            stat_key: "armour_evasion_energy_shield",
+            value: 3.0,
+            mod_family: "AbyssRadiusJewelMod",
+            is_desecrated: true,
+        }),
+        is_corrupted: false,
+    })
+    assert sebbuild.poe_jewels.validate_jewel_mechanics(tl_jw, g, .None, .None).len() == 0u64
+
+    let rec = jewel_to_record(tl_jw, g)
+    assert rec.mod_keys.len() == 4u64
+    assert rec.mod_vals.len() == 4u64
+    assert rec.mod_targets.len() == 4u64
+    assert rec.mod_keys[0u64] == "small_effect_pct"
+    assert rec.mod_targets[0u64] == "small"
+    assert rec.mod_keys[1u64] == "inc_evasion"
+    assert rec.mod_targets[1u64] == "small"
+    assert rec.mod_keys[2u64] == "inc_as"
+    assert rec.mod_targets[2u64] == "notable"
+    assert rec.mod_keys[3u64] == "armour_evasion_energy_shield"
+    assert rec.mod_targets[3u64] == "notable"
+
+    match jewel_record_to_jewel(rec) {
+        .Some(.TimeLost(rt)) => {
+            assert rt.base_type == "Emerald"
+            assert rt.radius_tier == "small"
+            assert rt.small_effect_pct == 20.0
+            assert rt.small_grants.len() == 1u64
+            assert rt.small_grants[0u64].stat_key == "inc_evasion"
+            assert rt.small_grants[0u64].value == 3.0
+            assert rt.small_grants[0u64].target == "small"
+            assert rt.small_grants[0u64].affix_type == "prefix"
+            assert rt.small_grants[0u64].mod_family == "EvasionRatingPercent"
+            assert rt.notable_grants.len() == 1u64
+            assert rt.notable_grants[0u64].stat_key == "inc_as"
+            assert rt.notable_grants[0u64].value == 2.0
+            assert rt.notable_grants[0u64].target == "notable"
+            assert rt.notable_grants[0u64].affix_type == "suffix"
+            assert rt.notable_grants[0u64].mod_family == "IncreasedAttackSpeed"
+            match rt.desecrated_mod {
+                .Some(dm) => {
+                    assert dm.stat_key == "armour_evasion_energy_shield"
+                    assert dm.value == 3.0
+                    assert dm.target == "notable"
+                    assert dm.affix_type == "prefix"
+                    assert dm.mod_family == "AbyssRadiusJewelMod"
+                    assert dm.is_desecrated
+                }
+                .None => assert false,
+            }
+            assert sebbuild.poe_jewels.validate_jewel_mechanics(.TimeLost(rt), g, .None, .None).len() == 0u64
+        }
+        _ => assert false,
+    }
+
+    // All generated Time-Lost candidates must round-trip cleanly with valid mechanics.
+    let st = make_base_state([26725i32], .None)
+    let chase_tl = build_time_lost_candidates(st, 26725i32, .Chase, 0.75, true, true, g, .None, .None)
+    assert chase_tl.len() > 0u64
+    for jw in chase_tl {
+        let jrec = jewel_to_record(jw, g)
+        assert jrec.mod_keys.len() == jrec.mod_targets.len()
+        match jewel_record_to_jewel(jrec) {
+            .Some(.TimeLost(rt2)) => {
+                assert sebbuild.poe_jewels.validate_jewel_mechanics(.TimeLost(rt2), g, .None, .None).len() == 0u64
+            }
+            _ => assert false,
+        }
+    }
+} }
