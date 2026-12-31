@@ -1394,13 +1394,14 @@ test "W6-04 consumes all 11 SupportEffect fields directly in hit template" {
 
     let tpl_full = build_skill_hit_template(ws, sk_aoe_melee, eq, [conc_area.clone(), close_combat.clone(), hit_and_run.clone(), typed_sup.clone()], EnemyDefenseProfile.zero())
     let bh_full = evaluate_template_hit(tpl_full, HitDynState.default())
-    // Global more = 1.30 (conc) * 1.30 (close combat II) * 1.20 (melee) = 2.028
-    let gm: f64 = 1.30 * 1.30 * 1.20
+    // Global more = 1.30 (conc) * (1 + 0.30 * 0.60) (close combat II @ auto 2.0m AoE) * 1.20 (melee)
+    let gm: f64 = 1.30 * 1.18 * 1.20
     assert approx_eq(bh_full.pre_mit[DT_PHYS], 100.0 * gm * 1.25, 1e-9)
     assert approx_eq(bh_full.pre_mit[DT_FIRE], 100.0 * gm * 1.15, 1e-9)
     assert approx_eq(bh_full.pre_mit[DT_CHAOS], 100.0 * gm * 1.35, 1e-9)
-    // Speed = (1 + 0.25 * 2/3) * 1.40
-    let exp_spd: f64 = (1.0 + 0.25 * (2.0 / 3.0)) * 1.40
+    // Speed = 4-strike harmonic mean (2 non-final @ 1.25, 2 final @ 1.0) * 1.40 (Hit and Run)
+    let cresc_eff: f64 = 4.0 / (2.0 / 1.25 + 2.0 / 1.0)
+    let exp_spd: f64 = cresc_eff * 1.40
     assert approx_eq(bh_full.attack_time_s, 1.0 / exp_spd, 1e-9)
     assert approx_eq(tpl_full.extra_more_poison_mag, 1.40, 1e-9)
     assert approx_eq(tpl_full.extra_more_bleed_mag, 1.30, 1e-9)
@@ -1714,9 +1715,22 @@ test "W8-03 SupportEffect invert_enemy_ele_res enables Rakiatas Flow directly" {
     let opts = TemplateBuildOptions.default()
     opts.crit_ignores_ele_res = true
     let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [rakiata], enemy, opts)
-    let bh = evaluate_template_hit(tpl, HitDynState.default())
-
     assert tpl.invert_enemy_ele_res
+    assert tpl.rakiata_empowered_only
+    assert tpl.core_inp.invert_ele_res == 0i32
+
+    // PoE2 1.0 Rakiatas_Flow.txt:14-15,36-40: un-empowered hits MUST NOT invert resistances.
+    let bh_unemp = evaluate_template_hit(tpl, HitDynState.default())
+    assert approx_eq(bh_unemp.crit_mult, 1.20, 1e-9)
+    // crit_ignores_ele_res applies when not inverted: 0.80*(1-r) + 0.40*(1-min(0,r)).
+    assert approx_eq(bh_unemp.post_mit[DT_FIRE], 88.0, 1e-9)
+    assert approx_eq(bh_unemp.post_mit[DT_COLD], 100.0, 1e-9)
+    assert approx_eq(bh_unemp.post_mit[DT_LIGHT], 132.0, 1e-9)
+
+    // Empowered hits invert enemy elemental resistances and suppress crit_ignores_ele_res.
+    let ds_emp = HitDynState.default()
+    ds_emp.is_empowered = true
+    let bh = evaluate_template_hit(tpl, ds_emp)
     assert approx_eq(bh.crit_mult, 1.20, 1e-9)
     assert approx_eq(bh.post_mit[DT_FIRE], 168.0, 1e-9)
     assert approx_eq(bh.post_mit[DT_COLD], 150.0, 1e-9)
@@ -2410,6 +2424,316 @@ test "W16A-03 Jagged Edge level-scaled shard damage" {
     let ds_fb = HitDynState.default()
     ds_fb.jagged_shards = 5.0
     assert approx_eq(evaluate_template_hit(tpl, ds_fb).pre_mit[DT_PHYS], 117.5, 1e-9)
+}
+
+test "W17A-05 Crescendo II 4-strike harmonic timing and Crescendo I no AS bonus" {
+    let sb0 = sebbuild.poe_types.StatBlock.new()
+    let ws0 = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb0,
+    )
+    let sk = make_attack_skill(100.0, 0.0)
+    sk.is_melee = true
+    let eq = make_eq("Crescendo Timing")
+    let cresc1 = sebbuild.poe_types.SupportEffect {
+        id: 501u16, name: "Crescendo I", name_zh_tw: "", metadata_id: "SupportGemCrescendo",
+        tier: 1u8, req_level: 1u8, cost_mult_pct: 120u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 5u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        crescendo_non_final_inc_as: 0.0,
+    }
+    let cresc2 = sebbuild.poe_types.SupportEffect {
+        id: 502u16, name: "Crescendo II", name_zh_tw: "", metadata_id: "SupportGemCrescendoTwo",
+        tier: 4u8, req_level: 45u8, cost_mult_pct: 120u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 5u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        crescendo_non_final_inc_as: 0.25,
+    }
+
+    // Crescendo I grants double Final Strike with no AS bonus.
+    let bh_c1 = evaluate_template_hit(build_skill_hit_template(ws0, sk, eq, [cresc1], EnemyDefenseProfile.zero()), HitDynState.default())
+    assert approx_eq(bh_c1.attack_time_s, 1.0, 1e-9)
+
+    // Crescendo II at 0% base AS: 4-strike cycle = 2 strikes @ 1.25 + 2 strikes @ 1.0 => avg duration 0.9s => 10/9 aps.
+    let bh_c2_0 = evaluate_template_hit(build_skill_hit_template(ws0, sk, eq, [cresc2.clone()], EnemyDefenseProfile.zero()), HitDynState.default())
+    let exp_eff_0: f64 = 4.0 / (2.0 / 1.25 + 2.0 / 1.0)
+    assert approx_eq(bh_c2_0.attack_time_s, 1.0 / exp_eff_0, 1e-9)
+    assert approx_eq(bh_c2_0.attack_time_s, 0.9, 1e-9)
+
+    // Crescendo II at +50% base AS: 2 strikes @ 1.75 + 2 strikes @ 1.50 => harmonic mean 21/13 ≈ 1.6153846.
+    let sb50 = sebbuild.poe_types.StatBlock.new()
+    sb50.add(sebbuild.poe_types.STAT_ATTACK_SPEED, 50.0)
+    let ws50 = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb50,
+    )
+    let bh_c2_50 = evaluate_template_hit(build_skill_hit_template(ws50, sk, eq, [cresc2], EnemyDefenseProfile.zero()), HitDynState.default())
+    let exp_eff_50: f64 = 4.0 / (2.0 / 1.75 + 2.0 / 1.50)
+    assert approx_eq(bh_c2_50.attack_time_s, 1.0 / exp_eff_50, 1e-9)
+}
+
+test "W17A-05 Close Combat I and II realistic proximity falloff" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk_strike = make_attack_skill(100.0, 0.0)
+    sk_strike.is_melee = true
+    sk_strike.is_aoe = false
+    let sk_aoe = make_attack_skill(100.0, 0.0)
+    sk_aoe.is_melee = true
+    sk_aoe.is_aoe = true
+    let eq = make_eq("Close Combat Dist")
+    let cc2 = sebbuild.poe_types.SupportEffect {
+        id: 503u16, name: "Close Combat II", name_zh_tw: "", metadata_id: "SupportGemCloseCombatTwo",
+        tier: 5u8, req_level: 55u8, cost_mult_pct: 120u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 5u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        close_combat_max_more: 0.30,
+    }
+    let cc1 = sebbuild.poe_types.SupportEffect {
+        id: 504u16, name: "Close Combat I", name_zh_tw: "", metadata_id: "SupportGemCloseCombat",
+        tier: 3u8, req_level: 33u8, cost_mult_pct: 120u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 5u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        close_combat_max_more: 0.20,
+    }
+
+    // Default auto distance: melee strike uses 1.5m (80% eff => 1.24x for CC2, 1.16x for CC1).
+    let bh_st2 = evaluate_template_hit(build_skill_hit_template(ws, sk_strike, eq, [cc2.clone()], EnemyDefenseProfile.zero()), HitDynState.default())
+    assert approx_eq(bh_st2.pre_mit[DT_PHYS], 124.0, 1e-9)
+    let bh_st1 = evaluate_template_hit(build_skill_hit_template(ws, sk_strike, eq, [cc1], EnemyDefenseProfile.zero()), HitDynState.default())
+    assert approx_eq(bh_st1.pre_mit[DT_PHYS], 116.0, 1e-9)
+
+    // Default auto distance: wider non-strike AoE melee uses 2.0m (60% eff => 1.18x for CC2).
+    let bh_aoe = evaluate_template_hit(build_skill_hit_template(ws, sk_aoe, eq, [cc2.clone()], EnemyDefenseProfile.zero()), HitDynState.default())
+    assert approx_eq(bh_aoe.pre_mit[DT_PHYS], 118.0, 1e-9)
+
+    // Explicit AoE strike flag uses strike distance 1.5m (80% eff => 1.24x).
+    let opts_st = TemplateBuildOptions.default()
+    opts_st.is_strike_skill = true
+    let bh_aoe_st = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_aoe, eq, [cc2.clone()], EnemyDefenseProfile.zero(), opts_st), HitDynState.default())
+    assert approx_eq(bh_aoe_st.pre_mit[DT_PHYS], 124.0, 1e-9)
+
+    // Explicit distances: <=1.0m clamps to 100%, >=3.5m clamps to 0%.
+    let opts_pb = TemplateBuildOptions.default()
+    opts_pb.melee_engagement_dist_m = 0.5
+    assert approx_eq(evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_strike, eq, [cc2.clone()], EnemyDefenseProfile.zero(), opts_pb), HitDynState.default()).pre_mit[DT_PHYS], 130.0, 1e-9)
+    let opts_1 = TemplateBuildOptions.default()
+    opts_1.melee_engagement_dist_m = 1.0
+    assert approx_eq(evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_strike, eq, [cc2.clone()], EnemyDefenseProfile.zero(), opts_1), HitDynState.default()).pre_mit[DT_PHYS], 130.0, 1e-9)
+    let opts_35 = TemplateBuildOptions.default()
+    opts_35.melee_engagement_dist_m = 3.5
+    assert approx_eq(evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_strike, eq, [cc2.clone()], EnemyDefenseProfile.zero(), opts_35), HitDynState.default()).pre_mit[DT_PHYS], 100.0, 1e-9)
+    let opts_far = TemplateBuildOptions.default()
+    opts_far.melee_engagement_dist_m = 5.0
+    assert approx_eq(evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_strike, eq, [cc2], EnemyDefenseProfile.zero(), opts_far), HitDynState.default()).pre_mit[DT_PHYS], 100.0, 1e-9)
+}
+
+test "W17A-05 Oros extra_fire_pct folded before Pure Brutality and Fire res mitigation" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 0.0)
+    sk.is_melee = true
+    let eq = make_eq("Oros Extra Fire")
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 0.0,
+        res: [0.0, 0.40, 0.0, 0.0, 0.0],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+    let ds = HitDynState.default()
+    ds.extra_fire_pct = 36.0 // 3 Sacrificial Flames * 12%
+
+    // 1. Mitigated by enemy 40% Fire res: 36.0 pre -> 21.6 post.
+    let tpl = build_skill_hit_template(ws, sk, eq, [], enemy)
+    let bh = evaluate_template_hit(tpl, ds)
+    assert approx_eq(bh.pre_mit[DT_PHYS], 100.0, 1e-9)
+    assert approx_eq(bh.pre_mit[DT_FIRE], 36.0, 1e-9)
+    assert approx_eq(bh.post_mit[DT_FIRE], 21.6, 1e-9)
+
+    // 2. Pure Brutality zeroes extra_fire_pct completely while boosting Phys by 1.30x.
+    let pb = sebbuild.poe_types.SupportEffect {
+        id: 505u16, name: "Pure Brutality", name_zh_tw: "", metadata_id: "SupportGemBrutalityThree",
+        tier: 5u8, req_level: 55u8, cost_mult_pct: 120u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 5u8, req_dex: 0u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        more_phys_dmg: 1.30,
+    }
+    let tpl_pb = build_skill_hit_template(ws, sk, eq, [pb], enemy)
+    let bh_pb = evaluate_template_hit(tpl_pb, ds)
+    assert approx_eq(bh_pb.pre_mit[DT_PHYS], 130.0, 1e-9)
+    assert approx_eq(bh_pb.post_mit[DT_PHYS], 130.0, 1e-9)
+    assert approx_eq(bh_pb.pre_mit[DT_FIRE], 0.0, 1e-9)
+    assert approx_eq(bh_pb.post_mit[DT_FIRE], 0.0, 1e-9)
+
+    // 3. Embitter redirects extra_fire_pct into Cold before mitigation.
+    let opts_emb = TemplateBuildOptions.default()
+    opts_emb.embitter = true
+    let tpl_emb = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_emb)
+    let bh_emb = evaluate_template_hit(tpl_emb, ds)
+    assert approx_eq(bh_emb.pre_mit[DT_FIRE], 0.0, 1e-9)
+    assert approx_eq(bh_emb.pre_mit[DT_COLD], 36.0, 1e-9)
+    assert approx_eq(bh_emb.post_mit[DT_COLD], 36.0, 1e-9)
+}
+
+test "W17A-05 Rakiatas Flow empowered-only inversion in evaluate_step_hit and stoicism_more_pct" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE | sebbuild.poe_types.KF_AVATAR_OF_FIRE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 0.0)
+    let eq = make_eq("Rakiata Step + Stoicism")
+    let rakiata = sebbuild.poe_types.SupportEffect {
+        id: 506u16, name: "Rakiata's Flow", name_zh_tw: "", metadata_id: "SupportGemRakiatasFlow",
+        tier: 5u8, req_level: 65u8, cost_mult_pct: 120u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 5u8, req_int: 0u8, is_lineage: true, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        invert_enemy_ele_res: true,
+    }
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 0.0,
+        res: [0.0, 0.40, 0.0, 0.0, 0.0],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+    let opts = TemplateBuildOptions.default()
+    opts.has_bone_spire = true
+    opts.bone_spire_phys_avg = 400.0
+    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [rakiata], enemy, opts)
+    assert tpl.rakiata_empowered_only
+
+    // Stoicism 20% more multiplies both base hit (75 * 1.20 = 90) and post-mit Fire.
+    let ds_st = HitDynState.default()
+    ds_st.stoicism_more_pct = 20.0
+    let bh_st = evaluate_template_hit(tpl, ds_st)
+    assert approx_eq(bh_st.pre_mit[DT_FIRE], 90.0, 1e-9)
+    // Un-empowered: Fire res stays +40% => (90 + 0.75 * 400 * 0.25) * 0.60 = 165 * 0.60 = 99.0.
+    assert approx_eq(bh_st.post_mit[DT_FIRE], 99.0, 1e-9)
+
+    // Empowered: Fire res inverts to -40% => 165 * 1.40 = 231.0.
+    ds_st.is_empowered = true
+    let bh_emp = evaluate_template_hit(tpl, ds_st)
+    assert approx_eq(bh_emp.post_mit[DT_FIRE], 231.0, 1e-9)
+
+    // evaluate_step_hit respects step_mods.empowered for Rakiata's Flow secondary Bone Spire proc.
+    let base_zero = evaluate_template_hit(tpl, HitDynState.default())
+    let sm_off = StepHitMods.default(base_zero)
+    sm_off.att_m = 1.20
+    sm_off.empowered = false
+    sm_off.extra_proc_post_fire = 0.75 * 400.0 * 0.25 * 0.60
+    let sh_off = evaluate_step_hit(tpl, sm_off)
+    assert approx_eq(sh_off.post_mit[DT_FIRE], 99.0, 1e-9)
+
+    let sm_on = StepHitMods.default(base_zero)
+    sm_on.att_m = 1.20
+    sm_on.empowered = true
+    sm_on.extra_proc_post_fire = 0.75 * 400.0 * 0.25 * 0.60
+    let sh_on = evaluate_step_hit(tpl, sm_on)
+    // Main hit remains un-inverted from base_zero (75 * 1.20 * 0.60 = 54.0); Bone Spire inverts (75 * 1.40 = 105.0).
+    assert approx_eq(sh_on.post_mit[DT_FIRE], 54.0 + 105.0, 1e-9)
+}
+
+test "W17A-05 Heavy Projectiles projectile_component_active gate" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_INC_PROJ, 20.0)
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    sk.is_melee = true
+    sk.is_projectile = true
+    let eq = make_eq("Charged Slash")
+    let heavy_proj = sebbuild.poe_types.SupportEffect {
+        id: 507u16, name: "Heavy Projectiles I", name_zh_tw: "", metadata_id: "SupportGemDeceleration",
+        tier: 1u8, req_level: 1u8, cost_mult_pct: 120u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 5u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.10, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+    }
+
+    // Active projectile (default): +20% inc proj and 1.10x Heavy Projectiles I apply (100 * 1.20 * 1.10 = 132.0).
+    let opts_on = TemplateBuildOptions.default()
+    assert opts_on.projectile_component_active
+    let bh_on = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk, eq, [heavy_proj.clone()], EnemyDefenseProfile.zero(), opts_on), HitDynState.default())
+    assert approx_eq(bh_on.pre_mit[DT_PHYS], 132.0, 1e-9)
+    assert approx_eq(bh_on.mana_cost, 12.0, 1e-9)
+
+    // Inactive projectile (e.g. Charged Slash without Ready Stance): neither inc proj nor Heavy Projectiles I apply; cost_mult stays.
+    let opts_off = TemplateBuildOptions.default()
+    opts_off.projectile_component_active = false
+    let bh_off = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk, eq, [heavy_proj], EnemyDefenseProfile.zero(), opts_off), HitDynState.default())
+    assert approx_eq(bh_off.pre_mit[DT_PHYS], 100.0, 1e-9)
+    assert approx_eq(bh_off.mana_cost, 12.0, 1e-9)
 }
 
 

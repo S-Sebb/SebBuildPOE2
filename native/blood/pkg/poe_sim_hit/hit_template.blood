@@ -242,6 +242,10 @@ pub struct TemplateBuildOptions {
     pub no_dot: bool = false,
     pub no_rage_effect: bool = false,
     pub mana_cost_doubled: bool = false,
+    // Wave 17A options (defaulted for backward compatibility).
+    // Negative `melee_engagement_dist_m` auto-selects 1.5m for strikes / 2.0m for wider non-strike AoE melee.
+    pub melee_engagement_dist_m: f64 = -1.0,
+    pub projectile_component_active: bool = true,
 }
 
 pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
@@ -386,6 +390,8 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         no_dot: false,
         no_rage_effect: false,
         mana_cost_doubled: false,
+        melee_engagement_dist_m: -1.0,
+        projectile_component_active: true,
     }
 }
 
@@ -536,6 +542,7 @@ pub struct SkillHitTemplate {
     pub has_her_declaration: bool,
     pub has_invert_emp: bool,
     pub invert_enemy_ele_res: bool,
+    pub rakiata_empowered_only: bool = false,
     pub has_eshs_prowess: bool,
     pub has_molten_gold: bool,
     pub has_the_burden_of_shadows: bool,
@@ -1076,6 +1083,26 @@ priv fn redirect_gft_matrix(
     (g, has_any)
 }
 
+// Identify supports that ONLY boost projectile damage (so non-projectile strikes
+// do not receive their bonus when `opts.projectile_component_active` is false).
+priv fn is_projectile_only_dmg_support(sup_nk: str, metadata_id: str) -> bool {
+    sup_nk == "heavy projectiles i"
+        || sup_nk == "heavy projectiles ii"
+        || sup_nk == "heavy projectiles iii"
+        || sup_nk == "alignment i"
+        || sup_nk == "alignment ii"
+        || sup_nk == "fork"
+        || sup_nk == "pierce i"
+        || sup_nk == "retreat i"
+        || sup_nk == "retreat ii"
+        || sup_nk == "retreat iii"
+        || metadata_id.contains("Deceleration")
+        || metadata_id.contains("AlignmentSupport")
+        || metadata_id.contains("ForkSupport")
+        || metadata_id.contains("PierceSupport")
+        || metadata_id.contains("RetreatSupport")
+}
+
 // Primary builder with full options.
 pub fn build_skill_hit_template_with_opts(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
@@ -1133,18 +1160,34 @@ pub fn build_skill_hit_template_with_opts(
     let sup_inc_cdr_pct: f64 = 0.0
     let sup_armour_break_inc_pct: f64 = 0.0
     let sup_invert_ele_res: bool = false
+    let sup_rakiata_empowered_only: bool = false
+    let sup_crescendo_non_final_inc_as: f64 = 0.0
     let sup_no_ele_dmg: bool = opts.no_ele_dmg
     let sup_no_chaos_dmg: bool = opts.no_chaos_dmg
     let sup_no_phys_dmg: bool = opts.no_phys_dmg
     let sup_has_hit_and_run: bool = false
     let sup_gft: [f64; 25] = [0.0; 25]
 
+    // Close Combat I/II (data/poe2db_1.0/Close_Combat_II.txt:13-16):
+    // full bonus within 1.0m, scaling linearly down to 0% at 3.5m or further.
+    let cc_dist_m: f64 = if opts.melee_engagement_dist_m >= 0.0 {
+        opts.melee_engagement_dist_m
+    } else if skill.is_aoe && !opts.is_strike_skill {
+        2.0
+    } else {
+        1.5
+    }
+    let cc_eff: f64 = std.f64.clamp((3.5 - cc_dist_m) / (3.5 - 1.0), 0.0, 1.0)
+
     for se in supports {
+        let sup_nk = sebbuild.poe_types.norm_key(se.name)
         if se.cost_mult_pct > 0u16 {
             cost_mult = cost_mult * (se.cost_mult_pct.to_f64() / 100.0)
         }
-        let md: f64 = if se.more_damage != 0.0 { se.more_damage } else { 1.0 }
-        let mhd: f64 = if se.more_hit_damage != 0.0 { se.more_hit_damage } else { 1.0 }
+        let skip_proj_only_dmg: bool = !opts.projectile_component_active
+            && is_projectile_only_dmg_support(sup_nk, se.metadata_id)
+        let md: f64 = if skip_proj_only_dmg { 1.0 } else if se.more_damage != 0.0 { se.more_damage } else { 1.0 }
+        let mhd: f64 = if skip_proj_only_dmg { 1.0 } else if se.more_hit_damage != 0.0 { se.more_hit_damage } else { 1.0 }
         sup_more_base_dmg = sup_more_base_dmg * md * mhd
         sup_more_dmg = sup_more_dmg * md * mhd
         if skill.is_aoe {
@@ -1157,7 +1200,7 @@ pub fn build_skill_hit_template_with_opts(
             sup_more_dmg = sup_more_dmg * m_melee
         }
         if skill.is_attack && skill.is_melee && se.close_combat_max_more > 0.0 {
-            sup_more_dmg = sup_more_dmg * (1.0 + se.close_combat_max_more)
+            sup_more_dmg = sup_more_dmg * (1.0 + se.close_combat_max_more * cc_eff)
         }
         let m_ele: f64 = if se.more_ele_dmg != 0.0 { se.more_ele_dmg } else { 1.0 }
         sup_more_ele = sup_more_ele * m_ele
@@ -1185,7 +1228,6 @@ pub fn build_skill_hit_template_with_opts(
         }
         // Pure Brutality (data/poe2db_1.0/Pure_Brutality.txt:59-69):
         // 30% more Physical Damage, Deals no Chaos Damage, Deals no Elemental Damage.
-        let sup_nk = sebbuild.poe_types.norm_key(se.name)
         if sup_nk == "pure brutality" || se.metadata_id == "SupportGemBrutalityThree" || se.metadata_id == "BrutalitySupportThree" || se.metadata_id.contains("SupportGemBrutalityThree") {
             sup_no_ele_dmg = true
             sup_no_chaos_dmg = true
@@ -1194,17 +1236,31 @@ pub fn build_skill_hit_template_with_opts(
         sup_more_crit = sup_more_crit * mcc
         let mcd: f64 = if se.more_crit_damage != 0.0 { se.more_crit_damage } else { 1.0 }
         sup_more_crit_dmg = sup_more_crit_dmg * mcd
-        sup_inc_dmg = sup_inc_dmg + se.inc_damage
+        if !skip_proj_only_dmg {
+            sup_inc_dmg = sup_inc_dmg + se.inc_damage
+        }
         if skill.is_attack {
             sup_inc_as = sup_inc_as + se.inc_attack_speed
-            // Crescendo II non-final strike AS amortized across 2 of 3 combo strikes.
+            // Crescendo II (data/poe2db_1.0/Crescendo_II.txt:68-78,114-117):
+            // 25% increased Attack Speed on non-final strikes only; 3-strike combo becomes
+            // a 4-strike cycle (2 non-final + 2 final). Harmonic average applied after loop.
             if (skill.is_melee || opts.is_strike_skill) && se.crescendo_non_final_inc_as > 0.0 {
-                sup_inc_as = sup_inc_as + se.crescendo_non_final_inc_as * (2.0 / 3.0)
+                sup_crescendo_non_final_inc_as = sup_crescendo_non_final_inc_as + se.crescendo_non_final_inc_as
             }
         }
         sup_flat_crit = sup_flat_crit + se.flat_crit_chance
-        if se.invert_enemy_ele_res {
+        // Rakiata's Flow (data/poe2db_1.0/Rakiatas_Flow.txt:14-15,36-40):
+        // PoE2 1.0 rework restricts enemy elemental resistance inversion to Empowered hits only.
+        let is_rakiata_sup: bool = sup_nk == "rakiata's flow"
+            || se.metadata_id == "SupportGemRakiatasFlow"
+            || se.metadata_id == "RakiatasFlowSupport"
+            || se.metadata_id == "RakiatasFlow"
+            || se.metadata_id.contains("RakiatasFlow")
+        if se.invert_enemy_ele_res || is_rakiata_sup {
             sup_invert_ele_res = true
+            if is_rakiata_sup {
+                sup_rakiata_empowered_only = true
+            }
         }
         for dst in 0u64..5u64 {
             let ep: f64 = se.extra_phys_as[dst]
@@ -1411,7 +1467,7 @@ pub fn build_skill_hit_template_with_opts(
     if skill.is_melee {
         g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_MELEE)
     }
-    if skill.is_projectile {
+    if skill.is_projectile && opts.projectile_component_active {
         g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_PROJ) + sb.get(sebbuild.poe_types.STAT_INC_PROJECTILE)
     }
     if skill.is_aoe {
@@ -1492,7 +1548,18 @@ pub fn build_skill_hit_template_with_opts(
     }
     let less_spd_pct: f64 = sb.get(sebbuild.poe_types.STAT_LESS_SKILL_SPEED_PCT)
     let more_as_eff: f64 = sup_more_as * std.f64.max(0.05, 1.0 - less_spd_pct / 100.0)
-    let base_inc_spd: f64 = spd_pct / 100.0 + sup_inc_as
+    let base_inc_spd_raw: f64 = spd_pct / 100.0 + sup_inc_as
+    // Crescendo II 4-strike cycle: 2 non-final strikes at (base_inc + 25%) + 2 final strikes at base_inc.
+    // Harmonic mean of strike durations yields exact effective speed multiplier: 4 / (2/s_nf + 2/s_f).
+    let crescendo_eff_inc: f64 = if sup_crescendo_non_final_inc_as > 0.0 {
+        let s_f: f64 = std.f64.max(0.25, 1.0 + base_inc_spd_raw)
+        let s_nf: f64 = std.f64.max(0.25, 1.0 + base_inc_spd_raw + sup_crescendo_non_final_inc_as)
+        let s_eff: f64 = 4.0 / (2.0 / s_nf + 2.0 / s_f)
+        s_eff - s_f
+    } else {
+        0.0
+    }
+    let base_inc_spd: f64 = base_inc_spd_raw + crescendo_eff_inc
     let total_spd: f64 = std.f64.max(0.25, (1.0 + base_inc_spd) * more_as_eff)
     let raw_dw_as: f64 = if opts.dw_as_mult != 1.0 {
         opts.dw_as_mult
@@ -1803,7 +1870,7 @@ pub fn build_skill_hit_template_with_opts(
         no_ele_dmg: if sup_no_ele_dmg { 1i32 } else { 0i32 },
         no_chaos_dmg: if sup_no_chaos_dmg { 1i32 } else { 0i32 },
         enemy_armour_broken: 0i32,
-        invert_ele_res: if invert_ele_res { 1i32 } else { 0i32 },
+        invert_ele_res: if invert_ele_res && !sup_rakiata_empowered_only { 1i32 } else { 0i32 },
         crit_ignores_ele_res: if crit_ignores_ele { 1i32 } else { 0i32 },
         ele_ignore_mask,
         molten_gold: if opts.has_molten_gold { 1i32 } else { 0i32 },
@@ -1840,7 +1907,7 @@ pub fn build_skill_hit_template_with_opts(
         base_cost_mult: cost_mult,
         base_more_cost: 1.0,
         base_more_as: more_as_eff,
-        base_inc_as: sup_inc_as,
+        base_inc_as: sup_inc_as + crescendo_eff_inc,
         base_more_crit: sup_more_crit,
         base_inc_crit_pct: opts.extra_inc_crit_pct,
         base_inc_crit_dmg_pct: 0.0,
@@ -1936,6 +2003,7 @@ pub fn build_skill_hit_template_with_opts(
         has_her_declaration: opts.has_her_declaration,
         has_invert_emp: opts.has_invert_emp,
         invert_enemy_ele_res: invert_ele_res,
+        rakiata_empowered_only: sup_rakiata_empowered_only,
         has_eshs_prowess: opts.has_eshs_prowess,
         has_molten_gold: opts.has_molten_gold,
         has_the_burden_of_shadows: opts.has_the_burden_of_shadows,

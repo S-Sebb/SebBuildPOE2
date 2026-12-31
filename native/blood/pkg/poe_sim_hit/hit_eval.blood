@@ -76,6 +76,10 @@ pub struct HitDynState {
     pub is_moving: bool = false,
     pub is_travel: bool = false,
     pub channel_s: f64 = 0.0,
+    // Wave 17A dynamic state (defaulted for backward compatibility).
+    pub extra_fire_pct: f64 = 0.0,
+    pub is_empowered: bool = false,
+    pub stoicism_more_pct: f64 = 0.0,
 }
 
 pub fn HitDynState.default() -> HitDynState {
@@ -147,6 +151,9 @@ pub fn HitDynState.default() -> HitDynState {
         is_moving: false,
         is_travel: false,
         channel_s: 0.0,
+        extra_fire_pct: 0.0,
+        is_empowered: false,
+        stoicism_more_pct: 0.0,
     }
 }
 
@@ -336,7 +343,7 @@ pub fn evaluate_template_hit(
     }
 
     let ga_p: f64 = tpl.gain_all[DT_PHYS] + atalui_gain + dyn_state.empowered_extra_phys
-    let ga_f: f64 = tpl.gain_all[DT_FIRE] + dyn_state.empowered_extra_fire + dyn_state.extra_fire_gain
+    let ga_f: f64 = tpl.gain_all[DT_FIRE] + dyn_state.empowered_extra_fire + dyn_state.extra_fire_gain + std.f64.max(0.0, dyn_state.extra_fire_pct) / 100.0
     let ga_c: f64 = tpl.gain_all[DT_COLD] + dyn_state.ice_bite_extra_cold
         + (if dyn_state.freezing_mark_active { dyn_state.freezing_mark_cold_gain } else { 0.0 })
         + bhatair_cold
@@ -378,6 +385,9 @@ pub fn evaluate_template_hit(
     }
     if tpl.momentum_more > 1.0 && eff_moving {
         global_more = global_more * tpl.momentum_more
+    }
+    if dyn_state.stoicism_more_pct > 0.0 {
+        global_more = global_more * (1.0 + dyn_state.stoicism_more_pct / 100.0)
     }
     if dyn_state.war_banner_active && tpl.is_attack {
         global_more = global_more * 1.25
@@ -482,7 +492,8 @@ pub fn evaluate_template_hit(
         std.f64.clamp(1.0 - std.f64.pow(1.0 - eff_crit_8s, hits_in_8s), 0.0, 1.0)
     }
 
-    let is_empowered: bool = (dyn_state.empowered_extra_phys > 0.0)
+    let is_empowered: bool = dyn_state.is_empowered
+        || (dyn_state.empowered_extra_phys > 0.0)
         || (dyn_state.empowered_extra_fire > 0.0)
         || (dyn_state.empowered_extra_chaos > 0.0)
         || dyn_state.vampiric_boost
@@ -577,7 +588,8 @@ pub fn evaluate_template_hit(
     } else {
         0.0
     }
-    let invert_ele: bool = tpl.invert_enemy_ele_res || (tpl.has_invert_emp && is_empowered)
+    let invert_ele: bool = (tpl.invert_enemy_ele_res && (!tpl.rakiata_empowered_only || is_empowered))
+        || (tpl.has_invert_emp && is_empowered)
 
     // Copy embedded `HitCoreInputC` template and patch only per-tick fields.
     let inp = tpl.core_inp
@@ -962,7 +974,8 @@ pub fn evaluate_step_hit(
             let light_r_s: f64 = tpl.enemy_res[DT_LIGHT] + res_d
             fire_r_s = std.f64.min(fire_r_s, std.f64.min(cold_r_s, light_r_s))
         }
-        let inv_s: bool = tpl.invert_enemy_ele_res || (tpl.has_invert_emp && step_mods.empowered)
+        let inv_s: bool = (tpl.invert_enemy_ele_res && (!tpl.rakiata_empowered_only || step_mods.empowered))
+            || (tpl.has_invert_emp && step_mods.empowered)
 
         if has_gale && step_mods.lundara_pre_base > 0.0 {
             let gale_cdr: f64 = std.f64.max(0.25, step_mods.cdr_mult)
@@ -1154,16 +1167,17 @@ pub fn eval_herald_of_chayula_explosion_detailed(
     if aof {
         let f_res_d: f64 = st.ele_res_delta_pct / 100.0 - (if st.banner_on { st.banner_exposure_pct / 100.0 } else { 0.0 })
         let raw_f: f64 = tpl.enemy_res[DT_FIRE] + f_res_d
+        let invert_fire: bool = tpl.invert_enemy_ele_res && !tpl.rakiata_empowered_only
         let eff_f: f64 = if (tpl.ele_ignore_mask & 1i32) != 0i32 {
             0.0
-        } else if tpl.invert_enemy_ele_res {
+        } else if invert_fire {
             -raw_f
         } else {
             sebbuild.combat_sim.effective_penetration_res(raw_f, tpl.ele_pen[0u64])
         }
         let base_fm: f64 = std.f64.max(0.0, 1.0 - eff_f)
         let crit_ign_fire: bool = tpl.crit_ignores_ele_res || (((tpl.crit_ignore_ele_mask | tpl.crit_ignore_ele_res_mask) & 1i32) != 0i32)
-        let mit_crit: f64 = if crit_ign_fire && !tpl.invert_enemy_ele_res && hcr > 0.0 && raw_f > 0.0 {
+        let mit_crit: f64 = if crit_ign_fire && !invert_fire && hcr > 0.0 && raw_f > 0.0 {
             (1.0 - hcr) * base_fm + hcr * (1.0 + eff_cdb) * std.f64.max(0.0, 1.0 - std.f64.min(0.0, raw_f))
         } else {
             base_fm * crit_avg
