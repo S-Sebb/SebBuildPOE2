@@ -438,6 +438,7 @@ pub fn shortlist_supports(
         seen.set(sid)
         let sup = db.supports[si]
         if !sup.obtainable_in_101 || !sup.sim_modeled { continue }
+        if is_support_excluded_for_banner(sp.name, sup.name) { continue }
         if sup.tier.to_i32() > stage.max_support_tier { continue }
         if sup.req_level.to_i32() > stage.char_lv { continue }
         if sup.is_lineage && (!stage.allow_lineage || !lineage_price_within_budget(sup, ctx)) { continue }
@@ -548,6 +549,36 @@ pub fn shortlist_supports(
 /// Centralized clear-role support exclusion predicate (shared with `poe_optimizer` Phase 7).
 pub fn is_support_excluded_for_clear_role(sup_name: str, is_primary_clear: bool) -> bool {
     is_primary_clear && sebbuild.poe_types.norm_key(sup_name) == "concentrated area"
+}
+
+priv fn is_non_damaging_banner_name(skill_name: str) -> bool {
+    match sebbuild.poe_types.norm_key(skill_name) {
+        "war banner" | "defiance banner" | "dread banner" => true,
+        _ => false,
+    }
+}
+
+/// Exclude detrimental or ineffective supports on non-damaging temporary banners
+/// (`War Banner`, `Defiance Banner`, `Dread Banner`).
+/// Verified against Priority-1 datamines (`War_Banner.txt`, `Defiance_Banner.txt`,
+/// `Dread_Banner.txt`, `Concentrated_Area.txt`, `Uruks_Smelting.txt`, `supports_1.0.1.json`):
+/// - `Concentrated Area`: 50% less AoE for Area Damage bonus on a non-damaging banner.
+/// - `Compressed Duration` / `I` / `II`: 30%/35% less Skill Effect Duration for no gain.
+/// - `Deliberation`: 20% more Damage + 30% more Movement Speed penalty on a non-damaging banner.
+/// - `Uruk's Smelting`: 70% more Armour Break + phys taken on Full Armour Break on a banner with no Armour Break.
+pub fn is_support_excluded_for_banner(skill_name: str, support_name: str) -> bool {
+    if !is_non_damaging_banner_name(skill_name) {
+        return false
+    }
+    match sebbuild.poe_types.norm_key(support_name) {
+        "concentrated area"
+        | "compressed duration"
+        | "compressed duration i"
+        | "compressed duration ii"
+        | "deliberation"
+        | "uruk's smelting" => true,
+        _ => false,
+    }
 }
 
 priv fn is_better_beam_rank(
@@ -670,6 +701,7 @@ pub fn fill_primary_supports(
                 if contains_u16(eq_sids.view_of(), sid) { continue }
                 let sup = db.supports[sid.to_u64()]
                 if is_support_excluded_for_clear_role(sup.name, is_primary_clear) { continue }
+                if is_support_excluded_for_banner(eq.name, sup.name) { continue }
                 if is_persistent_spirit_sup_id(sid, ctx) || sup.add_spirit > 0u16 { continue }
                 if sebbuild.poe_gems.has_family_conflict(used_fams, sup) { continue }
                 if sup.is_lineage && used_lin.has(sid) { continue }
@@ -844,6 +876,7 @@ pub fn rebalance_lineage_supports(
                 let dst_host_opt = resolve_skill_id(db, dst_eq)
                 if dst_host_opt is .None { continue }
                 let dst_host_id = dst_host_opt.unwrap_or(0u16)
+                if is_support_excluded_for_banner(dst_eq.name, lin_sup.name) { continue }
                 if !sebbuild.poe_gems.is_support_compatible(db, dst_host_id, lin_id) { continue }
                 if lin_sup.tier.to_i32() > stage.max_support_tier || lin_sup.req_level.to_i32() > stage.char_lv {
                     continue
@@ -900,6 +933,7 @@ pub fn rebalance_lineage_supports(
                         && dst_sup.req_int.to_i32() <= ctx.avi
                     let legal_src_swap: bool = !dst_sup.is_lineage
                         && dst_fits_attr
+                        && !is_support_excluded_for_banner(src_eq.name, dst_sup.name)
                         && sebbuild.poe_gems.is_support_compatible(db, src_host_id, dst_sup_id)
                         && !sebbuild.poe_gems.has_family_conflict(src_rem_fams, dst_sup)
                     let new_src = if legal_src_swap {
@@ -1159,6 +1193,7 @@ pub fn fill_persistent_spirit_supports(
                 if contains_u16(heq_sids.view_of(), ps_id) || used_ps.has(ps_id) { continue }
                 let sup = db.supports[ps_id.to_u64()]
                 if !sup.obtainable_in_101 { continue }
+                if is_support_excluded_for_banner(heq.name, sup.name) { continue }
                 if sup.tier.to_i32() > stage.max_support_tier || sup.req_level.to_i32() > stage.char_lv { continue }
                 if is_ci_dead_sup(ps_id, sup.name, ctx) { continue }
                 if sup.is_lineage && (!stage.allow_lineage || used_lin.has(ps_id) || !lineage_price_within_budget(sup, sk_ctx)) {
@@ -1818,6 +1853,11 @@ pub fn optimize_secondary_skill_supports(
         let ls: Vec<u16> = []
         if is_herald_host {
             for cid in cur_sids0.view_of() {
+                if cid.to_u64() < db.supports.len()
+                    && is_support_excluded_for_banner(eq0.name, db.supports[cid.to_u64()].name)
+                {
+                    continue
+                }
                 let _ = push_unique_u16(mut ls, cid)
             }
             for sid in non_sp_ids.view_of() {
@@ -1825,16 +1865,26 @@ pub fn optimize_secondary_skill_supports(
                 if si >= db.supports.len() { continue }
                 let sup = db.supports[si]
                 if !sup.obtainable_in_101 || !sup.sim_modeled { continue }
+                if is_support_excluded_for_banner(eq0.name, sup.name) { continue }
                 if sup.tier.to_i32() > stage.max_support_tier || sup.req_level.to_i32() > stage.char_lv { continue }
                 if !sebbuild.poe_gems.is_support_compatible(db, host_id, sid) { continue }
                 let _ = push_unique_u16(mut ls, sid)
             }
         } else {
+            let safe_cur_sids: Vec<u16> = []
+            for cid in cur_sids0.view_of() {
+                if cid.to_u64() < db.supports.len()
+                    && is_support_excluded_for_banner(eq0.name, db.supports[cid.to_u64()].name)
+                {
+                    continue
+                }
+                safe_cur_sids.push(cid)
+            }
             ls = shortlist_supports(
                 db,
                 host_id,
                 non_sp_ids.view_of(),
-                cur_sids0.view_of(),
+                safe_cur_sids.view_of(),
                 stage,
                 eq0.role != "clear",
                 false,
@@ -1849,6 +1899,7 @@ pub fn optimize_secondary_skill_supports(
                 if si >= db.supports.len() { continue }
                 let sup = db.supports[si]
                 if !sup.obtainable_in_101 || !sup.sim_modeled { continue }
+                if is_support_excluded_for_banner(eq0.name, sup.name) { continue }
                 if sup.tier.to_i32() > stage.max_support_tier || sup.req_level.to_i32() > stage.char_lv { continue }
                 if !is_ailment_cc_enabler(sup, db.support_mech[si]) { continue }
                 if !sebbuild.poe_gems.is_support_compatible(db, host_id, sid) { continue }
@@ -1869,6 +1920,7 @@ pub fn optimize_secondary_skill_supports(
             for sid in ls.view_of() {
                 if contains_u16(eq_sids.view_of(), sid) { continue }
                 let sup = db.supports[sid.to_u64()]
+                if is_support_excluded_for_banner(eq.name, sup.name) { continue }
                 if sebbuild.poe_gems.has_family_conflict(used_fams, sup) { continue }
                 if sup.is_lineage && used_lin.has(sid) { continue }
                 if sup.req_str.to_i32() > ctx.avs || sup.req_dex.to_i32() > ctx.avd || sup.req_int.to_i32() > ctx.avi {
@@ -1914,6 +1966,7 @@ pub fn optimize_secondary_skill_supports(
                 for sid in ls.view_of() {
                     if sid == old_id || contains_u16(eq_sids.view_of(), sid) { continue }
                     let sup = db.supports[sid.to_u64()]
+                    if is_support_excluded_for_banner(eq.name, sup.name) { continue }
                     if sebbuild.poe_gems.has_family_conflict(rem_fams, sup) { continue }
                     if sup.is_lineage && (used_lin_other.has(sid) || used_lin_here.has(sid)) { continue }
                     if sup.req_str.to_i32() > ctx.avs || sup.req_dex.to_i32() > ctx.avd || sup.req_int.to_i32() > ctx.avi {

@@ -596,6 +596,149 @@ pub fn is_skill_allowed_by_lists(name: str, allowed: [str], banned: [str]) -> bo
     true
 }
 
+priv fn has_skill_type_name(
+    db: sebbuild.poe_gems.GemDB,
+    sk: sebbuild.poe_types.SkillSpec,
+    type_name: str,
+) -> bool {
+    match db.skill_types.lookup(type_name) {
+        .Some(bit) => sk.skill_types.has(bit),
+        .None => false,
+    }
+}
+
+priv fn is_ineligible_primary_skill_name(name: str) -> bool {
+    let nk = sebbuild.poe_types.norm_key(name)
+    match nk {
+        "seething metal"
+        | "blood of the arena"
+        | "into the breach"
+        | "wind dancer"
+        | "ghost dance"
+        | "attrition"
+        | "slicing winds"
+        | "ancestral cry"
+        | "hollow focus"
+        | "blades of the blackguard"
+        | "buried blade"
+        | "elemental expression"
+        | "hollow resonance"
+        | "sand of the dunes"
+        | "sand and blood"
+        | "war banner"
+        | "defiance banner"
+        | "dread banner"
+        | "liberator's chariot"
+        | "echoing strikes"
+        | "shock and awe" => true,
+        _ => {
+            if nk.len() >= 10u64 {
+                let pfx = "herald of "
+                let is_her = for i in 0u64..10u64 {
+                    if nk.byte(i) != pfx.byte(i) { break false }
+                } else {
+                    true
+                }
+                if is_her { return true }
+            }
+            false
+        },
+    }
+}
+
+priv fn is_non_primary_utility_or_buff_def(sk: sebbuild.poe_types.SkillSpec) -> bool {
+    if is_obsolete_skill_1_0(sk.name) || is_ineligible_primary_skill_name(sk.name) {
+        return true
+    }
+    if sk.base_spirit > 0.0 || is_persistent_skill(sk) {
+        return true
+    }
+    sk.is_herald
+        || sk.is_banner
+        || sk.is_curse
+        || sk.is_mark
+        || sk.is_warcry
+        || sk.is_meta
+        || sk.is_triggered
+}
+
+priv fn is_non_primary_utility_or_buff_types(
+    db: sebbuild.poe_gems.GemDB,
+    sk: sebbuild.poe_types.SkillSpec,
+) -> bool {
+    has_skill_type_name(db, sk, "persistent")
+        || has_skill_type_name(db, sk, "hasreservation")
+        || has_skill_type_name(db, sk, "buff")
+        || has_skill_type_name(db, sk, "aura")
+        || has_skill_type_name(db, sk, "guard")
+        || has_skill_type_name(db, sk, "herald")
+        || has_skill_type_name(db, sk, "banner")
+        || has_skill_type_name(db, sk, "warcry")
+        || has_skill_type_name(db, sk, "appliescurse")
+        || has_skill_type_name(db, sk, "mark")
+        || has_skill_type_name(db, sk, "meta")
+        || has_skill_type_name(db, sk, "triggered")
+}
+
+/// True when `sk` is a direct attack eligible to fill a primary boss/clear attack role.
+/// Rejects persistent Spirit-reserving buffs (`Seething Metal`, etc.), Heralds, Banners,
+/// Curses, Marks, Warcries, Guards, Auras, Meta/triggered-only skills, and buff-only skills.
+pub fn is_skill_eligible_as_primary_attack_def(sk: sebbuild.poe_types.SkillSpec) -> bool {
+    if !sk.is_attack {
+        return false
+    }
+    !is_non_primary_utility_or_buff_def(sk)
+}
+
+/// GemDB-backed primary attack eligibility check that also inspects datamined `SkillTypeSet`
+/// flags (`Persistent`, `HasReservation`, `Buff`, `Aura`, `Guard`, `Herald`, `Banner`,
+/// `Warcry`, `AppliesCurse`, `Mark`, `Meta`, `Triggered`) to catch 0-Spirit buff/triggered
+/// skills such as `Hollow Focus` alongside `Seething Metal`.
+pub fn is_skill_eligible_as_primary_attack(
+    db: sebbuild.poe_gems.GemDB,
+    skill_name: str,
+) -> bool {
+    let sid_opt = sebbuild.poe_gems.get_skill_by_name(db, skill_name)
+    if sid_opt is .None {
+        return false
+    }
+    let si = sid_opt.unwrap_or(0u16).to_u64()
+    if si >= db.skills.len() {
+        return false
+    }
+    let sk = db.skills[si]
+    is_skill_eligible_as_primary_attack_def(sk)
+        && !is_non_primary_utility_or_buff_types(db, sk)
+}
+
+priv fn is_primary_pick_eligible(
+    db: sebbuild.poe_gems.GemDB,
+    eq: sebbuild.poe_types.EquippedSkill,
+) -> bool {
+    match resolve_skill_id(db, eq) {
+        .Some(sid) => {
+            let si = sid.to_u64()
+            if si >= db.skills.len() { return true }
+            let sk = db.skills[si]
+            !is_non_primary_utility_or_buff_def(sk) && !is_non_primary_utility_or_buff_types(db, sk)
+        },
+        .None => !is_obsolete_skill_1_0(eq.name) && !is_ineligible_primary_skill_name(eq.name),
+    }
+}
+
+priv fn is_primary_pick_eligible_by_name(
+    db: sebbuild.poe_gems.GemDB,
+    skills: [sebbuild.poe_types.EquippedSkill],
+    name: str,
+) -> bool {
+    for eq in skills {
+        if eq.enabled && eq.name == name {
+            return is_primary_pick_eligible(db, eq)
+        }
+    }
+    !is_obsolete_skill_1_0(name) && !is_ineligible_primary_skill_name(name)
+}
+
 pub fn lineage_price_within_budget(sup: sebbuild.poe_types.SupportEffect, ctx: SkillOptContext) -> bool {
     if !sup.is_lineage { return true }
     if ctx.max_budget_div >= 1e8 { return true }
@@ -1617,6 +1760,7 @@ pub fn seed_utility_supports(
         if sup.req_level.to_i32() > stage.char_lv { continue }
         if is_persistent_spirit_sup_id(sup.id, ctx) { continue }
         if sup.add_spirit > 0u16 { continue }
+        if is_support_excluded_for_banner(sk.name, sup.name) { continue }
         if sup.req_str.to_i32() > avs || sup.req_dex.to_i32() > avd || sup.req_int.to_i32() > avi { continue }
         if !sebbuild.poe_gems.is_support_compatible(db, sk.id, sup.id) { continue }
         avail.push(sup.id)
@@ -1719,17 +1863,17 @@ pub fn prune_dead_zero_spirit_skills(
 // ---------------------------------------------------------------------------
 
 priv fn is_primary_candidate(
+    db: sebbuild.poe_gems.GemDB,
     sk: sebbuild.poe_types.SkillSpec,
     stage: sebbuild.poe_types.StageSpec,
     ctx: SkillOptContext,
     allow_spell_fallback: bool,
 ) -> bool {
-    if is_persistent_skill(sk) || sk.is_triggered { return false }
-    let explicit: bool = contains_str(stage.allowed_clear_skills.view_of(), sk.name)
-        || contains_str(stage.allowed_boss_skills.view_of(), sk.name)
-    if !explicit && (sk.is_herald || sk.is_warcry || sk.is_mark || sk.is_curse) {
+    if is_non_primary_utility_or_buff_def(sk) || is_non_primary_utility_or_buff_types(db, sk) {
         return false
     }
+    let explicit: bool = contains_str(stage.allowed_clear_skills.view_of(), sk.name)
+        || contains_str(stage.allowed_boss_skills.view_of(), sk.name)
     if sk.is_travel && !explicit {
         return false
     }
@@ -1739,7 +1883,10 @@ priv fn is_primary_candidate(
     if allow_spell_fallback {
         sk.is_spell
     } else {
-        explicit || (sk.is_attack && sk.cooldown_s <= 0.0)
+        if !is_skill_eligible_as_primary_attack_def(sk) {
+            return false
+        }
+        explicit || sk.cooldown_s <= 0.0
     }
 }
 
@@ -1845,9 +1992,11 @@ pub fn try_make_equipped_for_state(
 priv fn state_primary_skills_allowed(
     st: sebbuild.poe_types.BuildState,
     stage: sebbuild.poe_types.StageSpec,
+    db: sebbuild.poe_gems.GemDB,
 ) -> bool {
     let boss_ok: bool = st.primary_boss_skill.len() > 0u64
         && has_skill_named(st.skills.view_of(), st.primary_boss_skill)
+        && is_primary_pick_eligible_by_name(db, st.skills.view_of(), st.primary_boss_skill)
         && is_skill_allowed_by_lists(
             st.primary_boss_skill,
             stage.allowed_boss_skills.view_of(),
@@ -1855,6 +2004,7 @@ priv fn state_primary_skills_allowed(
         )
     let clear_ok: bool = st.primary_clear_skill.len() > 0u64
         && has_skill_named(st.skills.view_of(), st.primary_clear_skill)
+        && is_primary_pick_eligible_by_name(db, st.skills.view_of(), st.primary_clear_skill)
         && is_skill_allowed_by_lists(
             st.primary_clear_skill,
             stage.allowed_clear_skills.view_of(),
@@ -1873,17 +2023,27 @@ priv fn state_primary_skills_allowed(
     true
 }
 
-/// Ensure primary boss/clear skill names and `"both"` role stay populated when skills exist.
+/// Ensure primary boss/clear skill names and `"both"` role stay populated when eligible skills exist.
 priv fn ensure_primary_skill_names_and_roles(
     st: sebbuild.poe_types.BuildState,
     stage: sebbuild.poe_types.StageSpec,
+    db: sebbuild.poe_gems.GemDB,
 ) -> sebbuild.poe_types.BuildState {
-    let boss = st.primary_boss_skill.clone()
-    let clear = st.primary_clear_skill.clone()
+    let boss = if is_primary_pick_eligible_by_name(db, st.skills.view_of(), st.primary_boss_skill) {
+        st.primary_boss_skill.clone()
+    } else {
+        ""
+    }
+    let clear = if is_primary_pick_eligible_by_name(db, st.skills.view_of(), st.primary_clear_skill) {
+        st.primary_clear_skill.clone()
+    } else {
+        ""
+    }
     if boss.len() == 0u64 {
         for eq in st.skills.view_of() {
             if !eq.enabled { continue }
             if (is_boss_role(eq.role) || !is_secondary_role(eq.role))
+                && is_primary_pick_eligible(db, eq)
                 && is_skill_allowed_by_lists(eq.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
             {
                 boss = eq.name.clone()
@@ -1895,6 +2055,7 @@ priv fn ensure_primary_skill_names_and_roles(
         for eq in st.skills.view_of() {
             if !eq.enabled { continue }
             if (is_clear_role(eq.role) || !is_secondary_role(eq.role))
+                && is_primary_pick_eligible(db, eq)
                 && is_skill_allowed_by_lists(eq.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
             {
                 clear = eq.name.clone()
@@ -1924,7 +2085,7 @@ pub fn optimize_active_skills(
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
     let best_st = clone_build_state(state)
     let best_res = eval_fn(clone_build_state(best_st))
-    let has_valid_best: bool = state_primary_skills_allowed(best_st, stage)
+    let has_valid_best: bool = state_primary_skills_allowed(best_st, stage, db)
     let min_fun: i32 = stage.min_fun_criteria
     let max_sups: i32 = if stage.max_links > 1i32 { stage.max_links - 1i32 } else { 0i32 }
 
@@ -1949,19 +2110,19 @@ pub fn optimize_active_skills(
 
     let atk_cands: Vec<u16> = []
     for sid in elig_ids.view_of() {
-        if is_primary_candidate(db.skills[sid.to_u64()], stage, ctx, false) {
+        if is_primary_candidate(db, db.skills[sid.to_u64()], stage, ctx, false) {
             atk_cands.push(sid)
         }
     }
     if atk_cands.len() == 0u64 {
         for sid in elig_ids.view_of() {
-            if is_primary_candidate(db.skills[sid.to_u64()], stage, ctx, true) {
+            if is_primary_candidate(db, db.skills[sid.to_u64()], stage, ctx, true) {
                 atk_cands.push(sid)
             }
         }
     }
     if atk_cands.len() == 0u64 {
-        let fb_st = ensure_primary_skill_names_and_roles(best_st, stage)
+        let fb_st = ensure_primary_skill_names_and_roles(best_st, stage, db)
         let fb_res = eval_fn(clone_build_state(fb_st))
         return (fb_st, fb_res)
     }
@@ -2217,7 +2378,7 @@ pub fn optimize_active_skills(
         min_fun,
         eval_fn,
     )
-    let fixed_st = ensure_primary_skill_names_and_roles(pruned_st, stage)
+    let fixed_st = ensure_primary_skill_names_and_roles(pruned_st, stage, db)
     let reconciled_st = reconcile_asc_granted_skills(fixed_st, stage, db)
     let out_res = if reconciled_st.skills.len() != fixed_st.skills.len() {
         eval_fn(clone_build_state(reconciled_st))
