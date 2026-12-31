@@ -534,7 +534,12 @@ fn build_gear_base_cfg(
     ci_active: bool,
 ) -> sebbuild.gear_engine.GearBaseCfgC {
     let is_arm = is_armour_item_class(base_def.item_class)
-    let attr_cap = sebbuild.poe_gear_synth.stage_generic_rare_attr_budget(stage.stage_num, stage.tier)
+    let is_weap = is_weapon_item_class(base_def.item_class)
+    let attr_cap = if is_weap {
+        -1i32
+    } else {
+        sebbuild.poe_gear_synth.stage_generic_rare_attr_budget(stage.stage_num, stage.tier)
+    }
     let max_t2 = match sebbuild.poe_items.rare_max_t2(stage.tier) {
         .Some(v) => v,
         .None => -1i32,
@@ -546,9 +551,17 @@ fn build_gear_base_cfg(
         .Some(c) => c,
         .None => 1e9,
     }
+    let base_phys_avg = if is_weap { (base_def.phys_min + base_def.phys_max) * 0.5 } else { 0.0 }
+    let base_ele_avg = if is_weap {
+        ((base_def.fire_min + base_def.fire_max)
+            + (base_def.cold_min + base_def.cold_max)
+            + (base_def.light_min + base_def.light_max)) * 0.5
+    } else {
+        0.0
+    }
     sebbuild.gear_engine.GearBaseCfgC {
         tier_code: stage_tier_code(stage.tier),
-        is_weapon: 0i32,
+        is_weapon: if is_weap { 1i32 } else { 0i32 },
         is_armour: if is_arm { 1i32 } else { 0i32 },
         is_amulet: if slot == .Amulet { 1i32 } else { 0i32 },
         is_boots: if slot == .Boots { 1i32 } else { 0i32 },
@@ -557,14 +570,14 @@ fn build_gear_base_cfg(
         max_attr_pts: attr_cap,
         quality: quality,
         has_corr: 0i32,
-        base_phys_avg: 0.0,
-        base_ele_avg: 0.0,
-        base_aps: 0.0,
-        base_crit: 0.0,
-        crit_mult_eff: 1.0,
-        w_pdps_eff: 0.0,
-        w_edps_eff: 0.0,
-        w_inc_crit_x5: 0.0,
+        base_phys_avg: base_phys_avg,
+        base_ele_avg: base_ele_avg,
+        base_aps: if is_weap { base_def.base_aps } else { 0.0 },
+        base_crit: if is_weap { base_def.base_crit } else { 0.0 },
+        crit_mult_eff: if is_weap { 1.5 } else { 1.0 },
+        w_pdps_eff: if is_weap { 1.0 } else { 0.0 },
+        w_edps_eff: if is_weap { 0.8 } else { 0.0 },
+        w_inc_crit_x5: if is_weap { 0.5 } else { 0.0 },
         base_ar: base_def.base_armour,
         base_ev: base_def.base_evasion,
         base_es: base_def.base_es,
@@ -1037,6 +1050,7 @@ priv fn synth_rare_on_base(
     }
 
     let gear_cfg = build_gear_base_cfg(base_def, stage, slot, quality, mode_code, ci_active)
+    let is_weap_base = is_weapon_item_class(base_def.item_class)
     let boots_ms_bonus = if is_boots && stage.min_boots_ms > 0.0 { 50000.0 } else { 0.0 }
     let .Some(built) = sebbuild.poe_gear_synth.synthesize_optimal_rare(
         slot,
@@ -1046,7 +1060,7 @@ priv fn synth_rare_on_base(
         prefixes.view_of(),
         suffixes.view_of(),
         quality,
-        false,
+        is_weap_base,
         false,
         boots_ms_bonus,
         16u64,
@@ -1096,6 +1110,25 @@ priv fn synth_rare_on_base(
         }
     }
     .None
+}
+
+pub fn synth_weapon_rare_for_stage(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot,
+    base_name: str,
+    kept_augs: [str],
+    ci_active: bool,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    let .Some(bid) = item_db.find_base(base_name) else { return .None }
+    let base_def = item_db.bases[bid.to_u64()]
+    if !is_weapon_item_class(base_def.item_class) { return .None }
+    let quality = if stage.is_campaign() { 0i32 } else { 20i32 }
+    synth_rare_on_base(
+        item_db, stage, slot, base_def, quality, kept_augs,
+        0i32, "", 3i32, 0u16, false, false, ci_active,
+        false, false, false, false,
+    )
 }
 
 pub fn rebuild_rare_for_res(

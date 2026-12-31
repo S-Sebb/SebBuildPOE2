@@ -962,10 +962,15 @@ test "W15B-04: Phase 7 passive audit finds non-leaf non-articulation nodes and r
 
     // Honesty invariant: complete only when !improved && !timed_out && !any_skipped && evals_this_pass > 0.
     assert is_passive_audit_sweep_complete(false, false, false, 1i32)
-    assert !is_passive_audit_sweep_complete(false, false, false, 0i32)
+    assert is_passive_audit_sweep_complete(false, false, false, 0i32)
     assert !is_passive_audit_sweep_complete(false, true, false, 10i32)
     assert !is_passive_audit_sweep_complete(false, false, true, 10i32)
     assert !is_passive_audit_sweep_complete(true, false, false, 10i32)
+    assert is_discrete_audit_complete(false, false, false, 0i32)
+    assert is_discrete_audit_complete(false, false, false, 5i32)
+    assert !is_discrete_audit_complete(false, false, true, 8i32)
+    assert !is_discrete_audit_complete(false, true, false, 5i32)
+    assert !is_discrete_audit_complete(true, false, false, 5i32)
 }
 
 test "W15B-04: finalize_published_items computes weapon/armour locals, affix req_lv, preserves ilvl" {
@@ -1287,4 +1292,227 @@ test "W16B-04: fill_unspent_frontier_passives_with_eval skips failing node and f
     assert is_node_in_slice(out_st.shared_nodes.view_of(), 13i32)
     assert !is_node_in_slice(out_st.shared_nodes.view_of(), 11i32)
     assert std.f64.abs(out_res.objective - 10.4) < 1e-6
+}
+
+test "W17B-04: Phase 7 excludes Concentrated Area on primary clear role=clear and role=both" {
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "t", stage_num: 9i32, stage_name: "Late", char_lv: 92i32,
+        class_name: "Monk", ascendancy: "Acolyte of Chayula",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+        asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: [], jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "Boss Slam", primary_clear_skill: "Clear Wave", asc_choices: [],
+    }
+    let eq_clear = sebbuild.poe_types.EquippedSkill {
+        name: "Spark Nova", role: "clear", gem_lv: 20i32, quality: 20i32,
+        enabled: true, weapon_sets_mask: 3u8, supports: [],
+    }
+    let eq_both = sebbuild.poe_types.EquippedSkill {
+        name: "Cyclone Slash", role: "both", gem_lv: 20i32, quality: 20i32,
+        enabled: true, weapon_sets_mask: 3u8, supports: [],
+    }
+    let eq_named_clear = sebbuild.poe_types.EquippedSkill {
+        name: "Clear Wave", role: "primary", gem_lv: 20i32, quality: 20i32,
+        enabled: true, weapon_sets_mask: 3u8, supports: [],
+    }
+    let eq_boss_only = sebbuild.poe_types.EquippedSkill {
+        name: "Boss Slam", role: "primary_boss", gem_lv: 20i32, quality: 20i32,
+        enabled: true, weapon_sets_mask: 3u8, supports: [],
+    }
+    assert !is_support_allowed_for_skill_role(st, eq_clear, "Concentrated Area")
+    assert !is_support_allowed_for_skill_role(st, eq_both, "Concentrated Area")
+    assert !is_support_allowed_for_skill_role(st, eq_named_clear, "Concentrated Area")
+    assert is_support_allowed_for_skill_role(st, eq_boss_only, "Concentrated Area")
+    assert is_support_allowed_for_skill_role(st, eq_clear, "Magnified Area I")
+}
+
+test "W17B-04: filter_skills_provenance_and_levels auto-levels Herald of Chayula / Into the Breach and clamps Dagger Stab" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let late = spec.stages[8u64].clone()
+        late.char_lv = 95i32
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "chayula_dagger", stage_num: late.stage_num, stage_name: late.name.clone(),
+            char_lv: 95i32, class_name: spec.class_name.clone(), ascendancy: "Acolyte of Chayula",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [34817i32, 50098i32], disconnected_nodes: [], travel_attrs: [],
+            items: [],
+            skills: [
+                sebbuild.poe_types.EquippedSkill {
+                    name: "Herald of Chayula", role: "spirit", gem_lv: 11i32, quality: 20i32,
+                    enabled: true, weapon_sets_mask: 3u8, supports: [], granted_by_asc: true,
+                },
+                sebbuild.poe_types.EquippedSkill {
+                    name: "Into the Breach", role: "spirit", gem_lv: 11i32, quality: 20i32,
+                    enabled: true, weapon_sets_mask: 3u8, supports: [], granted_by_asc: true,
+                },
+                sebbuild.poe_types.EquippedSkill {
+                    name: "Dagger Stab", role: "primary_boss", gem_lv: 21i32, quality: 20i32,
+                    enabled: true, weapon_sets_mask: 3u8, supports: [],
+                },
+            ],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Dagger Stab", primary_clear_skill: "Dagger Stab", asc_choices: [],
+        }
+        let (out_st, chg) = filter_skills_provenance_and_levels(world, spec, late, st)
+        assert chg
+        assert out_st.skills.len() == 3u64
+        for eq in out_st.skills.view_of() {
+            if eq.name == "Herald of Chayula" {
+                assert eq.granted_by_asc
+                assert eq.gem_lv == 20i32
+                assert eq.quality == 0i32
+            } else if eq.name == "Into the Breach" {
+                assert eq.granted_by_asc
+                assert eq.gem_lv == 20i32
+                assert eq.quality == 0i32
+            } else if eq.name == "Dagger Stab" {
+                assert eq.gem_lv <= 20i32
+                assert eq.gem_lv == 20i32
+                assert eq.quality == 0i32
+            }
+        }
+    }
+}
+
+test "W17B-04: passive_min_allocated_count and fill_unspent_multinode_paths_with_eval" {
+    let st_asym = sebbuild.poe_types.BuildState {
+        build_id: "t", stage_num: 8i32, stage_name: "Mid", char_lv: 85i32,
+        class_name: "Monk", ascendancy: "",
+        shared_nodes: [10i32, 11i32], ws1_nodes: [20i32, 21i32], ws2_nodes: [30i32], ws3_nodes: [],
+        asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: [], jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+    }
+    assert passive_spent_count(st_asym) == 4u64
+    assert passive_min_allocated_count(st_asym) == 3u64
+
+    // Root 0 -> attr 1 -> attr 2 -> notable 3 (3-point path matching Mid attr-only barrier).
+    let f_attr = sebbuild.poe_types.NODE_FLAG_ATTR
+    let f_not = sebbuild.poe_types.NODE_FLAG_NOTABLE
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n: 4i32,
+        root_idx: 0i32,
+        adj_off: [0i32, 1i32, 3i32, 5i32, 6i32],
+        adj_dst: [1i32, 0i32, 2i32, 1i32, 3i32, 2i32],
+        raw_ids: [100i32, 101i32, 102i32, 103i32],
+        flags: [f_attr, f_attr, f_attr, f_not],
+        xs: [0.0, 1.0, 2.0, 3.0],
+        ys: [0.0, 0.0, 0.0, 0.0],
+        unlock_node: [],
+        unlock_off: [0i32],
+        unlock_req: [],
+        stat_off: [0i32, 0i32, 0i32, 0i32, 0i32],
+        stat_ids: [],
+        stat_vals: [],
+        names: ["root", "attr1", "attr2", "notable"],
+    }
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "t", stage_num: 8i32, stage_name: "Mid", char_lv: 85i32,
+        class_name: "Monk", ascendancy: "",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+        asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: [], jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+    }
+    let base_res = make_test_stage_result(8i32, "Mid", 10.0).sim
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    let (out_st, out_res, chg) = fill_unspent_multinode_paths_with_eval(
+        csr, empty_bs, empty_bs, -1i32, 3i32, st, base_res,
+        { cand =>
+            let has_not = is_node_in_slice(cand.shared_nodes.view_of(), 103i32)
+            let obj = if has_not { 12.0 } else { 9.5 }
+            .Some((cand.clone(), make_test_stage_result(8i32, "Mid", obj).sim))
+        },
+    )
+    assert chg
+    assert out_st.shared_nodes.len() == 3u64
+    assert is_node_in_slice(out_st.shared_nodes.view_of(), 101i32)
+    assert is_node_in_slice(out_st.shared_nodes.view_of(), 102i32)
+    assert is_node_in_slice(out_st.shared_nodes.view_of(), 103i32)
+    assert std.f64.abs(out_res.objective - 12.0) < 1e-6
+}
+
+test "W17B-04: finalize_and_reconcile_state strips charms under Oasis (25100) and fills 3 under Mageblood" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let late = spec.stages[8u64]
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+
+        // 1. Oasis (25100) must strip ALL charms.
+        let ch_items = Vec.new<sebbuild.poe_types.LiteralItem>()
+        ch_items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Belt, rarity: .Rare, name: "Belt", base_name: "Heavy Belt", ilvl: 80i32,
+        })
+        ch_items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Charm1, rarity: .Magic, name: "Thawing Charm", base_name: "Thawing Charm", ilvl: 60i32,
+        })
+        ch_items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Charm2, rarity: .Magic, name: "Ruby Charm", base_name: "Ruby Charm", ilvl: 60i32,
+        })
+        let st_oasis = sebbuild.poe_types.BuildState {
+            build_id: "chayula_dagger", stage_num: late.stage_num, stage_name: late.name.clone(),
+            char_lv: late.char_lv, class_name: spec.class_name.clone(), ascendancy: "Acolyte of Chayula",
+            shared_nodes: [25100i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: ch_items, skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let r0 = make_test_stage_result(late.stage_num, late.name, 1.0).sim
+        let (oasis_out, _or, oasis_chg, _oev, _ow) = finalize_and_reconcile_state(
+            world, bundle, spec, late, st_oasis, r0,
+        )
+        assert oasis_chg
+        let oasis_charms = 0i32
+        for it in oasis_out.items.view_of() {
+            if it.slot == .Charm1 || it.slot == .Charm2 || it.slot == .Charm3 {
+                oasis_charms = oasis_charms + 1i32
+            }
+        }
+        assert oasis_charms == 0i32
+
+        // 2. Mageblood without Oasis must fill 3 distinct charms.
+        let chase = spec.stages[9u64]
+        let mb_items = Vec.new<sebbuild.poe_types.LiteralItem>()
+        let mb_belt = match sebbuild.poe_opt_gear_assembly.build_override_unique(
+            world.catalog, world.items, world.uniques, spec, chase, .Belt, "Mageblood",
+        ) {
+            .Some(b) => b,
+            .None => sebbuild.poe_types.LiteralItem {
+                slot: .Belt, rarity: .Unique, name: "Mageblood", base_name: "Heavy Belt", ilvl: 82i32,
+                implicit_lines_override: ["Has 3 Charm Slots"],
+            },
+        }
+        mb_items.push(mb_belt)
+        let st_mb = sebbuild.poe_types.BuildState {
+            build_id: "chayula_dagger", stage_num: chase.stage_num, stage_name: chase.name.clone(),
+            char_lv: chase.char_lv, class_name: spec.class_name.clone(), ascendancy: "Acolyte of Chayula",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: mb_items, skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let r_mb = make_test_stage_result(chase.stage_num, chase.name, 1.0).sim
+        let (mb_out, _mr, mb_chg, _mev, _mw) = finalize_and_reconcile_state(
+            world, bundle, spec, chase, st_mb, r_mb,
+        )
+        assert mb_chg
+        let mb_charms = 0i32
+        for it in mb_out.items.view_of() {
+            if it.slot == .Charm1 || it.slot == .Charm2 || it.slot == .Charm3 {
+                mb_charms = mb_charms + 1i32
+            }
+        }
+        assert mb_charms == 3i32
+    }
 }

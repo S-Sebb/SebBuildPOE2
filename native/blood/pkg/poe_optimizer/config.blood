@@ -990,6 +990,28 @@ priv fn skill_granting_unique_ws_info(
     (mask, best_lv)
 }
 
+priv fn asc_variant_choice_ok_for_skill(
+    asc_choices: [(i32, i32)],
+    asc_nid: i32,
+    skill_name: str,
+) -> bool {
+    if asc_nid != 30726i32 {
+        return true
+    }
+    let req_choice = match sebbuild.poe_types.norm_key(skill_name) {
+        "blades of the blackguard" => 19496i32,
+        "blood of the arena" => 49529i32,
+        "sand of the dunes" => 52303i32,
+        _ => return true,
+    }
+    for ch in asc_choices {
+        if ch.0 == 30726i32 {
+            return ch.1 == req_choice
+        }
+    }
+    false
+}
+
 pub fn filter_skills_provenance_and_levels(
     world: sebbuild.poe_sim.WorldContext,
     _spec: sebbuild.poe_types.BuildSpec,
@@ -1035,7 +1057,9 @@ pub fn filter_skills_provenance_and_levels(
 
         if sebbuild.poe_gems.skill_is_ascendancy_exclusive(eq.name) {
             let asc_nid = sebbuild.poe_gems.skill_granting_asc_node(eq.name)
-            let asc_ok = asc_nid != 0i32 && is_node_in_slice(out.asc_nodes.view_of(), asc_nid)
+            let asc_ok = asc_nid != 0i32
+                && is_node_in_slice(out.asc_nodes.view_of(), asc_nid)
+                && asc_variant_choice_ok_for_skill(out.asc_choices.view_of(), asc_nid, eq.name)
             if !asc_ok {
                 changed = true
                 continue
@@ -1047,14 +1071,11 @@ pub fn filter_skills_provenance_and_levels(
                     if sid.to_u64() < world.gems.skills.len() {
                         let sdef = world.gems.skills[sid.to_u64()]
                         if !sdef.levels.is_empty() {
-                            let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sdef)
-                            if target_lv < min_lv || !sebbuild.poe_gems.skill_has_level_row(sdef, target_lv) {
-                                let rep = resolve_obtainable_skill_level(sdef, stage, if target_lv < min_lv { min_lv } else { target_lv }, -1i32, -1i32, -1i32)
-                                if rep <= 0i32 {
-                                    changed = true
-                                    continue
-                                }
-                                target_lv = rep
+                            let auto_lv = sebbuild.poe_gems.skill_auto_granted_level(sdef, stage.char_lv)
+                            target_lv = if auto_lv > 20i32 { 20i32 } else { auto_lv }
+                            if target_lv <= 0i32 {
+                                changed = true
+                                continue
                             }
                         }
                     }
@@ -1068,6 +1089,34 @@ pub fn filter_skills_provenance_and_levels(
             upd.granted_by_item = false
             upd.quality = 0i32
             upd.gem_lv = target_lv
+            if upd.enabled {
+                if sk_k == boss_k { boss_kept = true }
+                if sk_k == clear_k { clear_kept = true }
+            }
+            kept.push(upd)
+            continue
+        }
+
+        if sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name) {
+            let upd = eq.clone()
+            let target_lv = if upd.gem_lv > 20i32 { 20i32 } else { upd.gem_lv }
+            match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
+                .Some(sid) => {
+                    if sid.to_u64() < world.gems.skills.len() {
+                        let sdef = world.gems.skills[sid.to_u64()]
+                        if !sdef.levels.is_empty() {
+                            let auto_lv = sebbuild.poe_gems.skill_auto_granted_level(sdef, stage.char_lv)
+                            target_lv = if auto_lv > 20i32 { 20i32 } else { auto_lv }
+                        }
+                    }
+                },
+                .None => (),
+            }
+            if upd.gem_lv != target_lv || upd.quality != 0i32 {
+                changed = true
+            }
+            upd.gem_lv = target_lv
+            upd.quality = 0i32
             if upd.enabled {
                 if sk_k == boss_k { boss_kept = true }
                 if sk_k == clear_k { clear_kept = true }
@@ -1135,7 +1184,9 @@ pub fn skill_provenance_ok_for_state(
     }
     if sebbuild.poe_gems.skill_is_ascendancy_exclusive(skill_name) {
         let asc_nid = sebbuild.poe_gems.skill_granting_asc_node(skill_name)
-        let ok = asc_nid != 0i32 && is_node_in_slice(st.asc_nodes.view_of(), asc_nid)
+        let ok = asc_nid != 0i32
+            && is_node_in_slice(st.asc_nodes.view_of(), asc_nid)
+            && asc_variant_choice_ok_for_skill(st.asc_choices.view_of(), asc_nid, skill_name)
         return (ok, false, true, 0i32, 3u8)
     }
     (true, false, false, 0i32, 3u8)
