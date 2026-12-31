@@ -997,6 +997,15 @@ fn skill_requires_frenzy_charge(name: str) -> bool {
     sebbuild.poe_types.norm_key(name) == "eviscerate"
 }
 
+fn skill_has_support_norm(eq: sebbuild.poe_types.EquippedSkill, target_norm: str) -> bool {
+    for sn in eq.supports {
+        if sebbuild.poe_types.norm_key(sn) == target_norm {
+            return true
+        }
+    }
+    false
+}
+
 fn is_active_frenzy_charge_generator_name(name: str) -> bool {
     sebbuild.poe_types.norm_key(name) == "rending dash"
 }
@@ -1652,8 +1661,10 @@ fn state_derived_description_with_items_and_tree(
     let has_skewer_m12 = false
     let skewer_mask: u8 = 0u8
     let skewer_has_zerphi = false
+    let skewer_has_meginord = false
     let skewer_disp = ""
     let skewer_boss_lbl = ""
+    let herald_of_chayula_mask: u8 = 0u8
     let persistent_names = Vec.new<str>()
     let banner_names = Vec.new<str>()
     let triggered_names = Vec.new<str>()
@@ -1665,6 +1676,7 @@ fn state_derived_description_with_items_and_tree(
     let has_eviscerate = false
     let has_combat_frenzy = false
     let has_rending_dash = false
+    let rending_dash_blocked_by_ferocity = false
     let has_w1_item = false
     let has_o1_item = false
     let has_w2_item = false
@@ -1688,12 +1700,18 @@ fn state_derived_description_with_items_and_tree(
         }
         if nk == "rending dash" {
             has_rending_dash = true
-            if frenzy_gen_active.is_empty() { frenzy_gen_active = eq.name.clone() }
+            // Priority-1: data/poe2db_1.0/Rending_Dash.txt:1996-2005 & supports_1.0.1.json:17065-17073:
+            // Ferocity prevents supported skills from generating Frenzy Charges.
+            if skill_has_support_norm(eq, "ferocity") {
+                rending_dash_blocked_by_ferocity = true
+            } else if frenzy_gen_active.is_empty() {
+                frenzy_gen_active = eq.name.clone()
+            }
         } else if nk == "eviscerate" {
             has_eviscerate = true
         } else if nk == "combat frenzy" {
             has_combat_frenzy = true
-        } else if is_active_frenzy_charge_generator_name(eq.name) && frenzy_gen_active.is_empty() {
+        } else if is_active_frenzy_charge_generator_name(eq.name) && !skill_has_support_norm(eq, "ferocity") && frenzy_gen_active.is_empty() {
             frenzy_gen_active = eq.name.clone()
         }
     }
@@ -1712,6 +1730,9 @@ fn state_derived_description_with_items_and_tree(
         let nm = loc_skill_name(eq.name, locale, gem_db, zh_dict)
         let nk = sebbuild.poe_types.norm_key(eq.name)
         let nr = sebbuild.poe_types.norm_key(eq.role)
+        if nk == "herald of chayula" && m12 != 0u8 {
+            herald_of_chayula_mask = herald_of_chayula_mask | m12
+        }
 
         if is_trig {
             push_unique_str(mut triggered_names, nm)
@@ -1724,7 +1745,13 @@ fn state_derived_description_with_items_and_tree(
                 ""
             }
             let extra_pers = if is_banner {
-                if is_zh { "滿 100 榮耀" } else { "at 100 Glory" }
+                // Priority-1: data/poe2db_1.0/Defiance_Banner.txt:22-24,200-201 & supports_1.0.1.json:11449-11459:
+                // Banners require 100 Glory; Daresso's Passion reduces Glory required by 50% (to 50 Glory).
+                if skill_has_support_norm(eq, "daresso's passion") {
+                    if is_zh { "達 50 榮耀" } else { "at 50 Glory" }
+                } else {
+                    if is_zh { "滿 100 榮耀" } else { "at 100 Glory" }
+                }
             } else if nk == "combat frenzy" {
                 if is_zh { "冰凍／觸電／釘身獲狂怒球" } else { "Frenzy on Freeze/Electrocute/Pin" }
             } else {
@@ -1772,16 +1799,17 @@ fn state_derived_description_with_items_and_tree(
             }
 
             if nk == "skewer" && m12 != 0u8 {
-                // Priority-1: data/poe2db_1.0/Skewer.txt:49-52, 281-285 & Keywords.txt:3747-3758:
+                // Priority-1: data/poe2db_1.0/Skewer.txt:49-52, 281-285, 455-457 & Keywords.txt:3747-3758:
                 // Even with role "travel", Skewer runs in Boss fights to deal direct damage and open an
                 // 8%/16% max-Life Weakness segment (+20% more damage while open).
-                // Weapon-set filtering and Zerphi's Infamy Glory gating are applied after boss_ws_mask is resolved.
+                // Weapon-set filtering and Zerphi's Infamy / Meginord's Pride Glory gating are applied after boss_ws_mask is resolved.
                 has_skewer_m12 = true
                 skewer_mask = skewer_mask | m12
-                for sn in eq.supports {
-                    if sebbuild.poe_types.norm_key(sn) == "zerphi's infamy" {
-                        skewer_has_zerphi = true
-                    }
+                if skill_has_support_norm(eq, "zerphi's infamy") {
+                    skewer_has_zerphi = true
+                }
+                if skill_has_support_norm(eq, "meginord's pride") {
+                    skewer_has_meginord = true
                 }
                 skewer_disp = nm.clone()
                 skewer_boss_lbl = if is_zh { "${nm}（開破綻）" } else { "${nm} (open Weakness)" }
@@ -1862,10 +1890,11 @@ fn state_derived_description_with_items_and_tree(
         for nm in non_glory_utils_ws1 { push_unique_str(mut non_glory_utils, nm) }
     }
 
-    // Filter Skewer strictly to the active Boss weapon set (never list WS1-only Skewer in a WS2 Boss rotation).
+    // Filter Skewer and Herald of Chayula strictly to the active Boss weapon set.
     let boss_eff_ws_bit: u8 = if boss_has_ws2 { 2u8 } else if boss_has_ws1 { 1u8 } else { 0u8 }
     let boss_eff_ws: u8 = if boss_has_ws2 { 2u8 } else { 1u8 }
     let skewer_on_boss_ws = has_skewer_m12 && (skewer_mask & boss_eff_ws_bit) != 0u8
+    let has_herald_of_chayula_on_boss_ws = (herald_of_chayula_mask & boss_eff_ws_bit) != 0u8
     let has_boss_life_spend = false
     if skewer_on_boss_ws && skewer_has_zerphi {
         has_boss_life_spend = has_life_spend_mechanism_for_boss_ws(
@@ -1900,6 +1929,14 @@ fn state_derived_description_with_items_and_tree(
                 } else {
                     "${skewer_disp} is linked to ${znm} (requires 1,000 Life spent on other skills for Glory) but Boss set has no Life-spending mechanism"
                 }
+            }
+        } else if skewer_has_meginord {
+            // Priority-1: data/poe2db_1.0/supports_1.0.1.json:26765-26776 (Meginord's Pride):
+            // Glory-gated (requires 30 Glory; builds Glory when Hitting enemies with Attacks).
+            glory_skewer_lbl = if is_zh {
+                "${skewer_disp}（達 30 榮耀時施放）"
+            } else {
+                "${skewer_disp} (at 30 Glory)"
             }
         } else if !boss_names.contains(skewer_disp) {
             push_unique_str(mut non_glory_utils, skewer_boss_lbl)
@@ -1966,7 +2003,22 @@ fn state_derived_description_with_items_and_tree(
         let evnm = loc_skill_name("Eviscerate", locale, gem_db, zh_dict)
         let rdnm = loc_skill_name("Rending Dash", locale, gem_db, zh_dict)
         let cfnm = loc_skill_name("Combat Frenzy", locale, gem_db, zh_dict)
-        if has_rending_dash && has_combat_frenzy {
+        if has_rending_dash && rending_dash_blocked_by_ferocity && frenzy_gen_name.is_empty() {
+            let fnm = loc_support_name("Ferocity", locale, gem_db, zh_dict)
+            if has_combat_frenzy {
+                cautions.push(if is_zh {
+                    "${evnm}需先有狂怒球（${fnm}使${rdnm}無法產生狂怒球；改由常駐${cfnm}於冰凍／觸電／釘身時取得）"
+                } else {
+                    "${evnm} needs a Frenzy Charge first (${fnm} prevents ${rdnm} from generating Frenzy Charges; rely on persistent ${cfnm} on Freeze/Electrocute/Pin)"
+                })
+            } else {
+                cautions.push(if is_zh {
+                    "${evnm}需先有狂怒球，但${fnm}使${rdnm}無法產生狂怒球（移除${fnm}或補其他狂怒球來源）"
+                } else {
+                    "${evnm} needs a Frenzy Charge first, but ${fnm} prevents ${rdnm} from generating Frenzy Charges (remove ${fnm} or add another Frenzy source)"
+                })
+            }
+        } else if has_rending_dash && has_combat_frenzy {
             cautions.push(if is_zh {
                 "${evnm}需先有狂怒球（由${rdnm}擊殺或常駐${cfnm}冰凍／觸電／釘身取得）；若首次突刺未擊殺則先攻擊集球"
             } else {
@@ -2081,7 +2133,8 @@ fn state_derived_description_with_items_and_tree(
     } else {
         "${skewer_disp} (uncastable: needs 1,000 Life spent for Glory)"
     }
-    let skewer_primary_lbl = if skewer_has_zerphi {
+    let skewer_is_glory_gated = skewer_has_zerphi || skewer_has_meginord
+    let skewer_primary_lbl = if skewer_is_glory_gated {
         if !glory_skewer_lbl.is_empty() {
             glory_skewer_lbl.clone()
         } else if !fallback_boss_name.is_empty() {
@@ -2104,8 +2157,17 @@ fn state_derived_description_with_items_and_tree(
             push_unique_str(mut boss_seq, nm)
         }
     }
-    if skewer_on_boss_ws && skewer_has_zerphi && !boss_has_skewer_primary && !glory_skewer_lbl.is_empty() {
+    if skewer_on_boss_ws && skewer_is_glory_gated && !boss_has_skewer_primary && !glory_skewer_lbl.is_empty() {
         push_unique_str(mut boss_seq, glory_skewer_lbl)
+    }
+    if has_herald_of_chayula_on_boss_ws {
+        // Priority-1: data/poe2db_1.0/Herald_of_Chayula.txt:100-113,306-316 & live poe2db.tw/tw/Herald_of_Chayula
+        let dw_lbl = if is_zh {
+            "幻夢者之怒（引爆衰敗）"
+        } else {
+            "Dreamer's Wrath (detonate Decay)"
+        }
+        push_unique_str(mut boss_seq, dw_lbl)
     }
 
     if is_zh {

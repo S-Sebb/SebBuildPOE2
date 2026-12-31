@@ -4662,3 +4662,152 @@ test "W28A-09: R24 unforced XML boss WS, Voices-granted sockets in .build, HotW 
         assert al_zh.contains("無其他耗血機制")
     }
 }
+
+test "W29A-06: R25 Ferocity/Eviscerate, Meginord Skewer, Daresso Banner 50 Glory, Dreamer's Wrath" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+
+        // 1. R25 Code 4 #1: Rending Dash linked with Ferocity cannot generate Frenzy Charges for Eviscerate (EN & zh_TW)
+        let fer_ev_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        fer_ev_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Eviscerate", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 1u8, role: "clear",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Rending Dash", gem_lv: 20i32, quality: 20i32,
+                supports: ["Ferocity"], enabled: true, weapon_sets_mask: 1u8, role: "travel",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 2u8, role: "boss",
+            },
+        ]
+        let fer_en = state_derived_description(ch_spec, fer_ev_sr, .En, gem_db, zh_dict)
+        let fer_zh = state_derived_description(maa_spec, fer_ev_sr, .ZhTw, gem_db, zh_dict)
+        let fer_zh_nm = loc_support_name("Ferocity", .ZhTw, gem_db, zh_dict)
+        let rd_zh_nm = loc_skill_name("Rending Dash", .ZhTw, gem_db, zh_dict)
+        let ev_zh_nm = loc_skill_name("Eviscerate", .ZhTw, gem_db, zh_dict)
+        assert !fer_en.contains("Rending Dash (Frenzy) -> Eviscerate")
+        assert fer_en.contains("Eviscerate (needs Frenzy)")
+        assert fer_en.contains("Ferocity prevents Rending Dash from generating Frenzy Charges")
+        assert !fer_zh.contains("${rd_zh_nm}（狂怒球）→ ${ev_zh_nm}")
+        assert fer_zh.contains("${ev_zh_nm}（需狂怒球）")
+        assert fer_zh.contains("${fer_zh_nm}使${rd_zh_nm}無法產生狂怒球")
+
+        // With Combat Frenzy alongside Ferocity-linked Rending Dash: still omits false generator and cites Combat Frenzy
+        let fer_cf_sr = fer_ev_sr.clone()
+        fer_cf_sr.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Combat Frenzy", gem_lv: 20i32, quality: 0i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "buff",
+        })
+        let fer_cf_en = state_derived_description(ch_spec, fer_cf_sr, .En, gem_db, zh_dict)
+        let fer_cf_zh = state_derived_description(maa_spec, fer_cf_sr, .ZhTw, gem_db, zh_dict)
+        let cf_zh_nm = loc_skill_name("Combat Frenzy", .ZhTw, gem_db, zh_dict)
+        assert !fer_cf_en.contains("Rending Dash (Frenzy) -> Eviscerate")
+        assert fer_cf_en.contains("Ferocity prevents Rending Dash from generating Frenzy Charges; rely on persistent Combat Frenzy")
+        assert !fer_cf_zh.contains("${rd_zh_nm}（狂怒球）→ ${ev_zh_nm}")
+        assert fer_cf_zh.contains("${fer_zh_nm}使${rd_zh_nm}無法產生狂怒球；改由常駐${cf_zh_nm}")
+
+        // 2. R25 Code 4 #2: Meginord's Pride Skewer is Glory-gated (30 Glory), NEVER a 0-Glory opener (EN & zh_TW)
+        let meg_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        meg_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 2u8, role: "primary_boss",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Skewer", gem_lv: 20i32, quality: 0i32,
+                supports: ["Meginord's Pride"], enabled: true, weapon_sets_mask: 2u8, role: "travel",
+            },
+        ]
+        let meg_en = state_derived_description(maa_spec, meg_sr, .En, gem_db, zh_dict)
+        let meg_zh = state_derived_description(maa_spec, meg_sr, .ZhTw, gem_db, zh_dict)
+        let wc_zh_nm = loc_skill_name("Worldcutter", .ZhTw, gem_db, zh_dict)
+        let sk_zh_nm = loc_skill_name("Skewer", .ZhTw, gem_db, zh_dict)
+        assert !meg_en.contains("no Life-spending mechanism")
+        assert !meg_zh.contains("無其他耗血機制")
+        let .Some(mb_en_s) = find_substr(meg_en, "{Boss:}", 0u64) else { assert false; return () }
+        let mb_en_e = find_substr(meg_en, "\n", mb_en_s) ?? meg_en.len()
+        let mb_en_line = meg_en[mb_en_s..mb_en_e]
+        let .Some(meg_wc_en) = find_substr(mb_en_line, "Worldcutter", 0u64) else { assert false; return () }
+        let .Some(meg_sk_en) = find_substr(mb_en_line, "Skewer (at 30 Glory)", 0u64) else { assert false; return () }
+        assert meg_wc_en < meg_sk_en
+        let .Some(mb_zh_s) = find_substr(meg_zh, "{打王：}", 0u64) else { assert false; return () }
+        let mb_zh_e = find_substr(meg_zh, "\n", mb_zh_s) ?? meg_zh.len()
+        let mb_zh_line = meg_zh[mb_zh_s..mb_zh_e]
+        let .Some(meg_wc_zh) = find_substr(mb_zh_line, wc_zh_nm, 0u64) else { assert false; return () }
+        let .Some(meg_sk_zh) = find_substr(mb_zh_line, "${sk_zh_nm}（達 30 榮耀時施放）", 0u64) else { assert false; return () }
+        assert meg_wc_zh < meg_sk_zh
+
+        // 3. R25 Code 4 #3: Daresso's Passion reduces Banner Glory requirement to 50 Glory; unlinked stays 100 (EN & zh_TW)
+        let ban_dp_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        ban_dp_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Perforate", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "War Banner", gem_lv: 20i32, quality: 0i32,
+                supports: ["Daresso's Passion"], enabled: true, weapon_sets_mask: 3u8, role: "banner",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Defiance Banner", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "banner",
+            },
+        ]
+        let dp_en = state_derived_description(maa_spec, ban_dp_sr, .En, gem_db, zh_dict)
+        let dp_zh = state_derived_description(maa_spec, ban_dp_sr, .ZhTw, gem_db, zh_dict)
+        let wb_zh_nm = loc_skill_name("War Banner", .ZhTw, gem_db, zh_dict)
+        let db_zh_nm = loc_skill_name("Defiance Banner", .ZhTw, gem_db, zh_dict)
+        assert dp_en.contains("War Banner (at 50 Glory)")
+        assert dp_en.contains("Defiance Banner (at 100 Glory)")
+        assert dp_zh.contains("${wb_zh_nm}（達 50 榮耀）")
+        assert dp_zh.contains("${db_zh_nm}（滿 100 榮耀）")
+
+        // 4. R25 Chayula 1 #2: Herald of Chayula enabled on Boss WS includes Dreamer's Wrath (EN & zh_TW), WS1-only omits it
+        let hc_boss_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        hc_boss_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Shadow Assault", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 2u8, role: "primary_boss",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Blade of Night", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 1u8, role: "primary_clear",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Herald of Chayula", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "herald",
+            },
+        ]
+        let hc_en = state_derived_description(ch_spec, hc_boss_sr, .En, gem_db, zh_dict)
+        let hc_zh = state_derived_description(ch_spec, hc_boss_sr, .ZhTw, gem_db, zh_dict)
+        let sa_zh_nm = loc_skill_name("Shadow Assault", .ZhTw, gem_db, zh_dict)
+        let .Some(hcb_en_s) = find_substr(hc_en, "{Boss:}", 0u64) else { assert false; return () }
+        let hcb_en_e = find_substr(hc_en, "\n", hcb_en_s) ?? hc_en.len()
+        let hcb_en_line = hc_en[hcb_en_s..hcb_en_e]
+        let .Some(sa_en_pos) = find_substr(hcb_en_line, "Shadow Assault", 0u64) else { assert false; return () }
+        let .Some(dw_en_pos) = find_substr(hcb_en_line, "Dreamer's Wrath (detonate Decay)", 0u64) else { assert false; return () }
+        assert sa_en_pos < dw_en_pos
+        let .Some(hcb_zh_s) = find_substr(hc_zh, "{打王：}", 0u64) else { assert false; return () }
+        let hcb_zh_e = find_substr(hc_zh, "\n", hcb_zh_s) ?? hc_zh.len()
+        let hcb_zh_line = hc_zh[hcb_zh_s..hcb_zh_e]
+        let .Some(sa_zh_pos) = find_substr(hcb_zh_line, sa_zh_nm, 0u64) else { assert false; return () }
+        let .Some(dw_zh_pos) = find_substr(hcb_zh_line, "幻夢者之怒（引爆衰敗）", 0u64) else { assert false; return () }
+        assert sa_zh_pos < dw_zh_pos
+
+        // WS1-only Herald of Chayula must NOT add Dreamer's Wrath to a WS2 Boss rotation
+        let hc_ws1_sr = hc_boss_sr.clone()
+        hc_ws1_sr.state.skills[2u64].weapon_sets_mask = 1u8
+        let hc_ws1_en = state_derived_description(ch_spec, hc_ws1_sr, .En, gem_db, zh_dict)
+        let hc_ws1_zh = state_derived_description(ch_spec, hc_ws1_sr, .ZhTw, gem_db, zh_dict)
+        assert !hc_ws1_en.contains("Dreamer's Wrath")
+        assert !hc_ws1_zh.contains("幻夢者之怒")
+    }
+}
