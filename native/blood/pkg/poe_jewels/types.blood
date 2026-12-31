@@ -244,7 +244,7 @@ pub struct RareJewelMod {
     pub affix_type: str,       // "prefix" or "suffix"
     pub stat_key: str,
     pub value: f64,
-    pub roll_quality: f64 = 0.5,
+    pub roll_quality: f64 = 0.65,
 }
 
 // ---------------------------------------------------------------------------

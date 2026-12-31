@@ -62,16 +62,24 @@ pub fn quality_stat_trunc(per_q: f64, quality: i32) -> i64 {
     trunc_f64(per_q * quality.to_f64()).to_i64()
 }
 
-// ASCII lowercase + UTF-8 common PoE2 Latin diacritic folding + trim.
+// ASCII lowercase + UTF-8 common PoE2 Latin diacritic folding + curly quotes + collapsed whitespace + trim.
 pub fn norm_key(s: str) -> str {
     let trimmed = s.trim()
     let out = std.bytes.Bytes.with_capacity(trimmed.len())
     let n = trimmed.len()
     let i = 0u64
+    let prev_space = false
     while i < n {
         let b = trimmed.byte(i)
-        if b >= 65u8 && b <= 90u8 {
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 || b == 11u8 || b == 12u8 {
+            if !prev_space {
+                out.push_byte(32u8)
+                prev_space = true
+            }
+            i = i + 1u64
+        } else if b >= 65u8 && b <= 90u8 {
             out.push_byte(b + 32u8)
+            prev_space = false
             i = i + 1u64
         } else if b == 0xC3u8 && i + 1u64 < n {
             // Common UTF-8 Latin-1 Supplement diacritics (U+00C0..U+00FF)
@@ -98,13 +106,16 @@ pub fn norm_key(s: str) -> str {
                 out.push_byte(b)
                 out.push_byte(b2)
             }
+            prev_space = false
             i = i + 2u64
-        } else if b == 0xE2u8 && i + 2u64 < n && trimmed.byte(i + 1u64) == 0x80u8 && trimmed.byte(i + 2u64) == 0x99u8 {
-            // Curly right single quote U+2019 -> ASCII apostrophe
+        } else if b == 0xE2u8 && i + 2u64 < n && trimmed.byte(i + 1u64) == 0x80u8 && (trimmed.byte(i + 2u64) == 0x98u8 || trimmed.byte(i + 2u64) == 0x99u8) {
+            // Curly left/right single quotes U+2018 / U+2019 -> ASCII apostrophe
             out.push_byte(39u8)
+            prev_space = false
             i = i + 3u64
         } else {
             out.push_byte(b)
+            prev_space = false
             i = i + 1u64
         }
     }

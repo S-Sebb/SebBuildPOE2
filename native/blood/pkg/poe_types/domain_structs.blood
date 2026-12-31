@@ -291,6 +291,17 @@ pub struct SupportEffect {
     pub flat_crit_chance: f64,
     pub extra_phys_as: [f64; 5],
     pub stat_deltas: Vec<StatDelta>,
+    pub more_area_dmg: f64 = 1.0,
+    pub more_melee_dmg: f64 = 1.0,
+    pub more_poison_mag: f64 = 1.0,
+    pub more_bleed_mag: f64 = 1.0,
+    pub more_ignite_mag: f64 = 1.0,
+    pub more_ele_dmg: f64 = 1.0,
+    pub more_phys_dmg: f64 = 1.0,
+    pub more_chaos_dmg: f64 = 1.0,
+    pub close_combat_max_more: f64 = 0.0,
+    pub hit_and_run_more_speed: f64 = 0.0,
+    pub crescendo_non_final_inc_as: f64 = 0.0,
 }
 
 pub struct EquippedSkill {
@@ -314,6 +325,7 @@ pub struct JewelRecord {
     pub base_name: str,
     pub is_corrupted: bool = false,
     pub keystone_name: str = "",
+    pub leader: str = "",
     pub ring_name: str = "",
     pub skill_name: str = "",
     pub seed: i32 = 0i32,

@@ -10,11 +10,18 @@
 //  8. `simulate_timeline` (`poe_sim_timeline`)
 //  9. `compute_defense_for_ws` + `estimate_combat_ehp_for_ws` (`poe_sim_defense`)
 // 10. `state_fingerprint` + `load_results_raw` (`poe_opt_io`)
+// 11. `evaluate_build_state` 20-stage eval (`poe_sim`)
+// 12. `audit_unified_results_dir` 2-pack audit (`poe_audit`)
+// 13. `format_versions_json` (`poe_versions`)
 namespace sebbuild.poe_bench
 
 const REPO_ROOT: str = "../.."
 const TREE_JSON_PATH: str = "../../data/reference/tree-1.0.0.json"
 const POE2DB_DIR: str = "../../data/poe2db_1.0"
+const CHAYULA_DIR: str = "../../builds/chayula_dagger_en"
+const MAA_DIR: str = "../../builds/maa_sword_zh_tw"
+const CHAYULA_RESULTS_JSON: str = "../../builds/chayula_dagger_en/chayula_dagger_unified_results.json"
+const MAA_RESULTS_JSON: str = "../../builds/maa_sword_zh_tw/maa_sword_unified_results.json"
 
 // ---------------------------------------------------------------------------
 // Fixture builders (constructed once outside `while b.step()`)
@@ -775,6 +782,201 @@ pub fn bench_10b_load_results_raw(mut b: std.perf.Bencher) -> u64 {
             std.json.Bad { .. } => return 0u64,
         }
         acc = acc.wrapping_add(loaded.results.stages.len())
+    }
+    acc.black_box()
+}
+
+// ---------------------------------------------------------------------------
+// 11. `evaluate_build_state` (20-stage eval timing in release mode)
+// ---------------------------------------------------------------------------
+
+priv fn make_build_spec_from_loaded(loaded: sebbuild.poe_opt_io.LoadedResults) -> sebbuild.poe_types.BuildSpec {
+    sebbuild.poe_types.BuildSpec {
+        build_id: loaded.results.build_id.clone(),
+        display_name: loaded.results.display_name.clone(),
+        class_name: loaded.results.class_name.clone(),
+        tree_root: loaded.results.tree_root,
+        allowed_ascendancies: loaded.allowed_ascendancies.clone(),
+        allowed_weapon_classes: loaded.allowed_weapon_classes.clone(),
+        dual_wield_allowed: loaded.dual_wield_allowed,
+        default_armour_archetype: if loaded.default_armour_archetypes.len() > 0u64 {
+            loaded.default_armour_archetypes[0u64].clone()
+        } else {
+            ""
+        },
+        export_locale: if loaded.export_locale == "zh_TW" { .ZhTw } else { .En },
+        build_dir: loaded.build_dir.clone(),
+        pob_stem: loaded.results.build_id.clone(),
+        stage_file_prefix: loaded.results.build_id.clone(),
+        stages: loaded.stage_specs.clone(),
+    }
+}
+
+priv fn bench_11_eval_20_stages_iters(iters: u64) -> (u64, u64) needs { std.sys.Fs } {
+    let world = try { sebbuild.poe_sim.load_world_context(REPO_ROOT)? } catch {
+        std.sys.IoError { .. } => return (0u64, 0u64),
+        std.Malformed { .. } => return (0u64, 0u64),
+        std.json.Bad { .. } => return (0u64, 0u64),
+        sebbuild.poe_items.ItemError { .. } => return (0u64, 0u64),
+    }
+    let ch = try { sebbuild.poe_opt_io.load_results_file_raw(CHAYULA_RESULTS_JSON)? } catch {
+        std.sys.IoError { .. } => return (0u64, 0u64),
+        std.Malformed { .. } => return (0u64, 0u64),
+        std.json.Bad { .. } => return (0u64, 0u64),
+    }
+    let ma = try { sebbuild.poe_opt_io.load_results_file_raw(MAA_RESULTS_JSON)? } catch {
+        std.sys.IoError { .. } => return (0u64, 0u64),
+        std.Malformed { .. } => return (0u64, 0u64),
+        std.json.Bad { .. } => return (0u64, 0u64),
+    }
+    let ch_spec = make_build_spec_from_loaded(ch)
+    let ma_spec = make_build_spec_from_loaded(ma)
+    let acc: u64 = 0u64
+    let t0 = std.perf.now_ns()
+    for _ in 0u64..iters {
+        for i in 0u64..ch.results.stages.len() {
+            let stg = ch.results.stages[i]
+            let sspec = ch.stage_specs[i]
+            let sim = sebbuild.poe_sim.evaluate_build_state(world, ch_spec, sspec, stg.state)
+            acc = acc
+                .wrapping_add(sim.boss_dps.to_u64())
+                .wrapping_add(sim.clear_dps.to_u64())
+                .wrapping_add(sim.sim_ehp_min.to_u64())
+        }
+        for i in 0u64..ma.results.stages.len() {
+            let stg = ma.results.stages[i]
+            let sspec = ma.stage_specs[i]
+            let sim = sebbuild.poe_sim.evaluate_build_state(world, ma_spec, sspec, stg.state)
+            acc = acc
+                .wrapping_add(sim.boss_dps.to_u64())
+                .wrapping_add(sim.clear_dps.to_u64())
+                .wrapping_add(sim.sim_ehp_min.to_u64())
+        }
+    }
+    let dt = std.perf.now_ns() - t0
+    (dt, acc.black_box())
+}
+
+// ---------------------------------------------------------------------------
+// 12. `audit_unified_results_dir` (2-pack audit timing)
+// ---------------------------------------------------------------------------
+
+priv fn bench_12a_audit_2_packs_iters(iters: u64) -> (u64, u64) needs { std.sys.Fs } {
+    let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+    let ch_loaded = try {
+        sebbuild.poe_opt_io.load_results_file_raw(std.path.join(CHAYULA_DIR, ch_spec.pob_stem))?
+    } catch {
+        std.sys.IoError { .. } => return (0u64, 0u64),
+        std.Malformed { .. } => return (0u64, 0u64),
+        std.json.Bad { .. } => return (0u64, 0u64),
+    }
+    let ma_loaded = try {
+        sebbuild.poe_opt_io.load_results_file_raw(std.path.join(MAA_DIR, ma_spec.pob_stem))?
+    } catch {
+        std.sys.IoError { .. } => return (0u64, 0u64),
+        std.Malformed { .. } => return (0u64, 0u64),
+        std.json.Bad { .. } => return (0u64, 0u64),
+    }
+    let acc: u64 = 0u64
+    let t0 = std.perf.now_ns()
+    for _ in 0u64..iters {
+        let ch_rep = sebbuild.poe_audit.audit_unified_results_dir(
+            REPO_ROOT, ch_spec, ch_loaded.results, CHAYULA_DIR,
+        )
+        let ma_rep = sebbuild.poe_audit.audit_unified_results_dir(
+            REPO_ROOT, ma_spec, ma_loaded.results, MAA_DIR,
+        )
+        acc = acc
+            .wrapping_add(ch_rep.findings.len())
+            .wrapping_add(ma_rep.findings.len())
+    }
+    let dt = std.perf.now_ns() - t0
+    (dt, acc.black_box())
+}
+
+priv fn bench_12b_audit_2_packs_preloaded_iters(iters: u64) -> (u64, u64) needs { std.sys.Fs } {
+    let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+    let res = sebbuild.poe_audit.load_audit_resources(REPO_ROOT)
+    let ch_loaded = try {
+        sebbuild.poe_opt_io.load_results_file_raw(std.path.join(CHAYULA_DIR, ch_spec.pob_stem))?
+    } catch {
+        std.sys.IoError { .. } => return (0u64, 0u64),
+        std.Malformed { .. } => return (0u64, 0u64),
+        std.json.Bad { .. } => return (0u64, 0u64),
+    }
+    let ma_loaded = try {
+        sebbuild.poe_opt_io.load_results_file_raw(std.path.join(MAA_DIR, ma_spec.pob_stem))?
+    } catch {
+        std.sys.IoError { .. } => return (0u64, 0u64),
+        std.Malformed { .. } => return (0u64, 0u64),
+        std.json.Bad { .. } => return (0u64, 0u64),
+    }
+    let acc: u64 = 0u64
+    let t0 = std.perf.now_ns()
+    for _ in 0u64..iters {
+        let ch_rep = sebbuild.poe_audit.audit_unified_results_dir_with_resources(
+            res, ch_spec, ch_loaded.results, CHAYULA_DIR,
+        )
+        let ma_rep = sebbuild.poe_audit.audit_unified_results_dir_with_resources(
+            res, ma_spec, ma_loaded.results, MAA_DIR,
+        )
+        acc = acc
+            .wrapping_add(ch_rep.findings.len())
+            .wrapping_add(ma_rep.findings.len())
+    }
+    let dt = std.perf.now_ns() - t0
+    (dt, acc.black_box())
+}
+
+// ---------------------------------------------------------------------------
+// 13. `format_versions_json` (`poe_versions`)
+// ---------------------------------------------------------------------------
+
+priv fn make_sample_manifests() -> Vec<sebbuild.poe_versions.BuildManifest> {
+    [
+        sebbuild.poe_versions.BuildManifest {
+            id: "chayula_dagger_en",
+            name: "Chayula Dagger",
+            version: "1.0.0",
+            game_version: "1.0",
+            built_with_project_version: "0.1.0",
+            language: "en",
+            class_name: "Monk",
+            ascendancy: "Acolyte of Chayula",
+            stages_dir: "stages",
+            pob2_dir: "pob2",
+            stage_count: 10i64,
+            pob_link_key: "chayula_dagger",
+            pob_url: Option.Some("https://poe.ninja/poe2/pob/357e6"),
+            rel_path: "builds/chayula_dagger_en",
+        },
+        sebbuild.poe_versions.BuildManifest {
+            id: "maa_sword_zh_tw",
+            name: "Master at Arms Sword",
+            version: "1.0.0",
+            game_version: "1.0",
+            built_with_project_version: "0.1.0",
+            language: "zh-TW",
+            class_name: "Duelist",
+            ascendancy: "Master at Arms",
+            stages_dir: "stages",
+            pob2_dir: "pob2",
+            stage_count: 10i64,
+            pob_link_key: "maa_sword",
+            pob_url: Option.Some("https://poe.ninja/poe2/pob/348f4"),
+            rel_path: "builds/maa_sword_zh_tw",
+        },
+    ]
+}
+
+pub fn bench_13_format_versions_json(mut b: std.perf.Bencher) -> u64 {
+    let manifests = make_sample_manifests()
+    let acc: u64 = 0u64
+    while b.step() {
+        let js = sebbuild.poe_versions.format_versions_json("0.1.0", manifests.view_of())
+        acc = acc.wrapping_add(js.len())
     }
     acc.black_box()
 }

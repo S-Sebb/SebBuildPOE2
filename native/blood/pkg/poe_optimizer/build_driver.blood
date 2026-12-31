@@ -104,8 +104,8 @@ pub fn optimize_build(
         let st = selected[idx]
         let seed_prev: Option<sebbuild.poe_types.UnifiedStageResult> = if prev_opt is .Some(_) {
             prev_opt.clone()
-        } else if opts.seed_from_results {
-            find_warm_stage(warm_stages.view_of(), st.stage_num)
+        } else if opts.seed_from_results && st.stage_num > 1i32 {
+            find_warm_stage(warm_stages.view_of(), st.stage_num - 1i32)
         } else {
             Option.None<sebbuild.poe_types.UnifiedStageResult>
         }

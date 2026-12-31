@@ -214,6 +214,23 @@ pub fn total_stage_respec_raw(
             removed = removed + 1i32
         }
     }
+    for p in prev_st.ws3_nodes.view_of() {
+        if !is_node_in_slice(cur_st.shared_nodes.view_of(), p)
+            && !is_node_in_slice(cur_st.ws3_nodes.view_of(), p)
+        {
+            removed = removed + 1i32
+        }
+    }
+    for p in prev_st.disconnected_nodes.view_of() {
+        if !is_node_in_slice(cur_st.shared_nodes.view_of(), p)
+            && !is_node_in_slice(cur_st.ws1_nodes.view_of(), p)
+            && !is_node_in_slice(cur_st.ws2_nodes.view_of(), p)
+            && !is_node_in_slice(cur_st.ws3_nodes.view_of(), p)
+            && !is_node_in_slice(cur_st.disconnected_nodes.view_of(), p)
+        {
+            removed = removed + 1i32
+        }
+    }
     removed + count_asc_respec(prev_st.asc_nodes.view_of(), cur_st.asc_nodes.view_of())
 }
 
@@ -545,6 +562,15 @@ pub fn build_spirit_opt_ctx(
     is_fast: bool,
 ) -> sebbuild.poe_opt_skills_spirit.SpiritOptContext {
     let sk_ctx = build_skill_opt_ctx(world, spec, stage, state, snap, is_fast)
+    let spirit_pool = Vec.new<u16>()
+    for sid in sk_ctx.eligible_skill_ids.view_of() {
+        if sid.to_u64() < world.gems.skills.len() {
+            let sk = world.gems.skills[sid.to_u64()]
+            if sebbuild.poe_opt_skills_spirit.is_persistent_skill(sk) {
+                spirit_pool.push(sid)
+            }
+        }
+    }
     let sp_tot = if res.spirit_total >= 1.0 { res.spirit_total.to_i32() } else { 100i32 }
     sebbuild.poe_opt_skills_spirit.SpiritOptContext {
         avs: sk_ctx.avs,
@@ -558,7 +584,7 @@ pub fn build_spirit_opt_ctx(
         base_res_eff_pct: 0.0,
         global_inc_res_eff_pct: 0.0,
         less_spirit_res_eff_pct: 0.0,
-        pool_skill_ids: sk_ctx.eligible_skill_ids,
+        pool_skill_ids: spirit_pool,
         persistent_sup_ids: [],
         ci_dead_sup_ids: [],
         required_skill_by_node: [],
@@ -581,9 +607,10 @@ pub fn build_dead_arch_flags(
     flags
 }
 
-pub fn build_jewel_opt_ctx(
+pub fn build_jewel_opt_ctx_with_table(
     world: sebbuild.poe_sim.WorldContext,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     state: sebbuild.poe_types.BuildState,
@@ -591,7 +618,6 @@ pub fn build_jewel_opt_ctx(
 ) -> sebbuild.poe_opt_jewels.JewelOptContext {
     let eff_bud = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, state.asc_nodes.view_of())
     let dead_set = std.Set.new<i32>()
-    let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
     let dead_flags = build_dead_arch_flags(spec, state)
     let dead_mask = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags)
     let dead_idxs = sebbuild.poe_types.BitSet88.to_indices(dead_mask)
@@ -618,6 +644,18 @@ pub fn build_jewel_opt_ctx(
         base_non_jewel_cost_div: 0.0,
         base_non_anoint_cost_div: 0.0,
     }
+}
+
+pub fn build_jewel_opt_ctx(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+) -> sebbuild.poe_opt_jewels.JewelOptContext {
+    let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+    build_jewel_opt_ctx_with_table(world, bundle, kw_table, spec, stage, state, cfg)
 }
 
 pub fn format_stage_progress(

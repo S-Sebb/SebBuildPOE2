@@ -71,6 +71,9 @@ pub struct JsonStageSimMeta {
     pub improving_passive_swaps: i32,
     pub improving_support_swaps: i32,
     pub ws_point_cap: i32,
+    pub boots_ms_pct: f64,
+    pub equip_item_rarity_pct: f64,
+    pub primary_clear_skill: str,
 }
 
 // ---------------------------------------------------------------------------
@@ -696,7 +699,253 @@ fn count_json_array_len(c: std.json.Cursor, key: str) -> i32 {
     }
 }
 
-pub fn load_json_stage_sim_metas(results_json_path: str) -> Vec<JsonStageSimMeta> needs { std.sys.Fs } {
+fn parse_pct_before_needle(line: str, needle_lower: str) -> f64 {
+    let low = sebbuild.poe_export_core.ascii_lower_str(line)
+    let pos = match find_substr_from(low, needle_lower, 0u64) {
+        .Some(p) => p,
+        .None => return 0.0,
+    }
+    // Walk backward from needle over spaces and '%'
+    let end_d = pos
+    while end_d > 0u64 && (low.byte(end_d - 1u64) == 32u8 || low.byte(end_d - 1u64) == 9u8) {
+        end_d = end_d - 1u64
+    }
+    if end_d > 0u64 && low.byte(end_d - 1u64) == 37u8 {
+        end_d = end_d - 1u64
+    }
+    while end_d > 0u64 && (low.byte(end_d - 1u64) == 32u8 || low.byte(end_d - 1u64) == 9u8) {
+        end_d = end_d - 1u64
+    }
+    let start_d = end_d
+    while start_d > 0u64 {
+        let b = low.byte(start_d - 1u64)
+        if (b >= 48u8 && b <= 57u8) || b == 46u8 {
+            start_d = start_d - 1u64
+        } else {
+            break
+        }
+    }
+    if start_d >= end_d { return 0.0 }
+    let int_part: i64 = 0i64
+    let frac_part: f64 = 0.0
+    let frac_scale: f64 = 1.0
+    let seen_dot = false
+    for i in start_d..end_d {
+        let b = low.byte(i)
+        if b == 46u8 {
+            seen_dot = true
+        } else if b >= 48u8 && b <= 57u8 {
+            let d = (b - 48u8).to_i64()
+            if !seen_dot {
+                int_part = int_part * 10i64 + d
+            } else {
+                frac_scale = frac_scale * 0.1
+                frac_part = frac_part + d.to_f64() * frac_scale
+            }
+        }
+    }
+    int_part.to_f64() + frac_part
+}
+
+fn sum_json_str_array_needle(c: std.json.Cursor, key: str, needle_lower: str) -> f64 {
+    let opt = try { c.opt_field(key)? } catch { std.json.Bad { .. } => .None }
+    match opt {
+        .Some(ac) => {
+            let total: f64 = 0.0
+            let iter = ac
+            while true {
+                let el = try { iter.next_elem()? } catch { std.json.Bad { .. } => .None }
+                match el {
+                    .Some(ec) => {
+                        let s_opt: Option<str> = try { Option.Some(ec.as_str()?) } catch { std.json.Bad { .. } => .None }
+                        match s_opt {
+                            .Some(s) => total = total + parse_pct_before_needle(s, needle_lower),
+                            .None => {},
+                        }
+                    },
+                    .None => break,
+                }
+            }
+            total
+        },
+        .None => 0.0,
+    }
+}
+
+fn sum_json_affix_texts_needle(c: std.json.Cursor, needle_lower: str) -> f64 {
+    let opt = try { c.opt_field("affixes")? } catch { std.json.Bad { .. } => .None }
+    match opt {
+        .Some(ac) => {
+            let total: f64 = 0.0
+            let iter = ac
+            while true {
+                let el = try { iter.next_elem()? } catch { std.json.Bad { .. } => .None }
+                match el {
+                    .Some(ec) => {
+                        let t_opt = try { ec.opt_str("text")? } catch { std.json.Bad { .. } => .None }
+                        match t_opt {
+                            .Some(t) => total = total + parse_pct_before_needle(t, needle_lower),
+                            .None => {},
+                        }
+                    },
+                    .None => break,
+                }
+            }
+            total
+        },
+        .None => 0.0,
+    }
+}
+
+fn sum_json_item_needle(c: std.json.Cursor, needle_lower: str) -> f64 {
+    sum_json_affix_texts_needle(c, needle_lower)
+        + sum_json_str_array_needle(c, "explicit_lines", needle_lower)
+        + sum_json_str_array_needle(c, "unique_lines", needle_lower)
+        + sum_json_str_array_needle(c, "implicit_lines", needle_lower)
+        + sum_json_str_array_needle(c, "implicit_lines_override", needle_lower)
+        + sum_json_str_array_needle(c, "corrupted_implicit_lines", needle_lower)
+        + sum_json_str_array_needle(c, "augment_lines", needle_lower)
+}
+
+fn load_augment_iir_map(repo_root: str) -> Map<str, f64> needs { std.sys.Fs } {
+    let out = Map.new<str, f64>()
+    let path = std.path.join(repo_root, "data/poe2db_1.0/augments_1.0.json")
+    if !fs_exists_safe(path) { return out }
+    let raw_opt: Option<std.Vec<u8>> = try {
+        Option.Some(std.sys.Fs.read(path)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+    let raw = match raw_opt {
+        .Some(r) => r,
+        .None => return out,
+    }
+    let root = std.json.Cursor.new(raw.view_of())
+    let augs_opt = try { root.opt_field("augments")? } catch { std.json.Bad { .. } => .None }
+    let augs = match augs_opt {
+        .Some(a) => a,
+        .None => return out,
+    }
+    let needle = "increased rarity of items found"
+    let iter = augs
+    while true {
+        let fld_opt = try { iter.next_field()? } catch { std.json.Bad { .. } => .None }
+        match fld_opt {
+            .Some(fld) => {
+                let name_opt: Option<str> = try {
+                    Option.Some(std.text.from_utf8_slice(fld.key_raw)?)
+                } catch {
+                    std.Malformed { .. } => .None,
+                }
+                let aname = match name_opt {
+                    .Some(s) => s,
+                    .None => continue,
+                }
+                let slots_opt = try { fld.value.opt_field("slots")? } catch { std.json.Bad { .. } => .None }
+                match slots_opt {
+                    .Some(sc) => {
+                        let sit = sc
+                        while true {
+                            let sf_opt = try { sit.next_field()? } catch { std.json.Bad { .. } => .None }
+                            match sf_opt {
+                                .Some(sf) => {
+                                    let slot_opt: Option<str> = try {
+                                        Option.Some(std.text.from_utf8_slice(sf.key_raw)?)
+                                    } catch {
+                                        std.Malformed { .. } => .None,
+                                    }
+                                    let iir = sum_json_str_array_needle(sf.value, "lines", needle)
+                                    if iir > 0.0 {
+                                        match slot_opt {
+                                            .Some(sl_s) => {
+                                                let k_full = sebbuild.poe_types.norm_key("$aname ($sl_s)")
+                                                out.insert(k_full, iir)
+                                            },
+                                            .None => {},
+                                        }
+                                        let k_name = sebbuild.poe_types.norm_key(aname)
+                                        if out.lookup(k_name) == .None {
+                                            out.insert(k_name, iir)
+                                        }
+                                    }
+                                },
+                                .None => break,
+                            }
+                        }
+                    },
+                    .None => {},
+                }
+            },
+            .None => break,
+        }
+    }
+    out
+}
+
+fn sum_json_item_augments_iir(c: std.json.Cursor, aug_iir: Map<str, f64>) -> f64 {
+    if aug_iir.len() == 0u64 { return 0.0 }
+    let opt = try { c.opt_field("augments")? } catch { std.json.Bad { .. } => .None }
+    match opt {
+        .Some(ac) => {
+            let total: f64 = 0.0
+            let iter = ac
+            while true {
+                let el = try { iter.next_elem()? } catch { std.json.Bad { .. } => .None }
+                match el {
+                    .Some(ec) => {
+                        let s_opt: Option<str> = try { Option.Some(ec.as_str()?) } catch { std.json.Bad { .. } => .None }
+                        match s_opt {
+                            .Some(aug_s) => {
+                                let k_full = sebbuild.poe_types.norm_key(aug_s)
+                                match aug_iir.lookup(k_full) {
+                                    .Some(v) => total = total + v,
+                                    .None => {
+                                        let base_n = strip_trailing_paren_en(aug_s)
+                                        let k_base = sebbuild.poe_types.norm_key(base_n)
+                                        match aug_iir.lookup(k_base) {
+                                            .Some(v2) => total = total + v2,
+                                            .None => {},
+                                        }
+                                    },
+                                }
+                            },
+                            .None => {},
+                        }
+                    },
+                    .None => break,
+                }
+            }
+            total
+        },
+        .None => 0.0,
+    }
+}
+
+fn json_skill_has_ws1(skc: std.json.Cursor) -> bool {
+    let opt = try { skc.opt_field("weapon_sets")? } catch { std.json.Bad { .. } => .None }
+    match opt {
+        .Some(ac) => {
+            let iter = ac
+            while true {
+                let el = try { iter.next_elem()? } catch { std.json.Bad { .. } => .None }
+                match el {
+                    .Some(ec) => {
+                        let v: i64 = try { ec.as_i64()? } catch { std.json.Bad { .. } => -1i64 }
+                        if v == 1i64 { return true }
+                    },
+                    .None => break,
+                }
+            }
+            false
+        },
+        .None => true,
+    }
+}
+
+fn load_json_stage_sim_metas_with_augs(
+    results_json_path: str,
+    aug_iir: Map<str, f64>,
+) -> Vec<JsonStageSimMeta> needs { std.sys.Fs } {
     let out = Vec.new<JsonStageSimMeta>()
     if !fs_exists_safe(results_json_path) { return out }
     let text = try {
@@ -777,6 +1026,80 @@ pub fn load_json_stage_sim_metas(results_json_path: str) -> Vec<JsonStageSimMeta
                             },
                             .None => {},
                         }
+                        let boots_ms: f64 = 0.0
+                        let iir_shared: f64 = 0.0
+                        let iir_w1: f64 = 0.0
+                        let iir_w2: f64 = 0.0
+                        let primary_clear = ""
+                        let primary_boss_ws1 = ""
+                        let st_opt = try { sc.opt_field("state")? } catch { std.json.Bad { .. } => .None }
+                        match st_opt {
+                            .Some(stc) => {
+                                let items_opt = try { stc.opt_field("items")? } catch { std.json.Bad { .. } => .None }
+                                match items_opt {
+                                    .Some(itmc) => {
+                                        let iit = itmc
+                                        while true {
+                                            let if_opt = try { iit.next_field()? } catch { std.json.Bad { .. } => .None }
+                                            match if_opt {
+                                                .Some(ifld) => {
+                                                    let sl_opt: Option<str> = try {
+                                                        Option.Some(std.text.from_utf8_slice(ifld.key_raw)?)
+                                                    } catch {
+                                                        std.Malformed { .. } => .None,
+                                                    }
+                                                    let sl_name = sl_opt ?? ""
+                                                    if sl_name == "Boots1" {
+                                                        boots_ms = sum_json_item_needle(ifld.value, "increased movement speed")
+                                                    }
+                                                    let item_iir = sum_json_item_needle(ifld.value, "increased rarity of items found")
+                                                        + sum_json_item_augments_iir(ifld.value, aug_iir)
+                                                    if sl_name == "Weapon1" || sl_name == "Offhand1" {
+                                                        iir_w1 = iir_w1 + item_iir
+                                                    } else if sl_name == "Weapon2" || sl_name == "Offhand2" {
+                                                        iir_w2 = iir_w2 + item_iir
+                                                    } else if sl_name != "Weapon3" && sl_name != "Offhand3" {
+                                                        iir_shared = iir_shared + item_iir
+                                                    }
+                                                },
+                                                .None => break,
+                                            }
+                                        }
+                                    },
+                                    .None => {},
+                                }
+                                let skills_opt = try { stc.opt_field("skills")? } catch { std.json.Bad { .. } => .None }
+                                match skills_opt {
+                                    .Some(skac) => {
+                                        let skit = skac
+                                        while true {
+                                            let el_opt = try { skit.next_elem()? } catch { std.json.Bad { .. } => .None }
+                                            match el_opt {
+                                                .Some(skc) => {
+                                                    let en = try { skc.opt_bool("enabled")? ?? true } catch { std.json.Bad { .. } => true }
+                                                    if !en { continue }
+                                                    if !json_skill_has_ws1(skc) { continue }
+                                                    let sk_name = (try { skc.opt_str("name")? } catch { std.json.Bad { .. } => .None }) ?? ""
+                                                    let sk_role = (try { skc.opt_str("role")? } catch { std.json.Bad { .. } => .None }) ?? ""
+                                                    if primary_clear.is_empty() && sk_role == "clear" {
+                                                        primary_clear = sk_name
+                                                    } else if primary_boss_ws1.is_empty() && sk_role == "boss" {
+                                                        primary_boss_ws1 = sk_name
+                                                    }
+                                                },
+                                                .None => break,
+                                            }
+                                        }
+                                    },
+                                    .None => {},
+                                }
+                            },
+                            .None => {},
+                        }
+                        if primary_clear.is_empty() {
+                            primary_clear = primary_boss_ws1
+                        }
+                        let iir_min = if iir_w1 < iir_w2 { iir_w1 } else { iir_w2 }
                         out.push(JsonStageSimMeta {
                             stage_num: snum,
                             ws1_fire_res: f1, ws1_cold_res: c1, ws1_light_res: l1, ws1_chaos_res: h1,
@@ -792,6 +1115,9 @@ pub fn load_json_stage_sim_metas(results_json_path: str) -> Vec<JsonStageSimMeta
                             improving_passive_swaps: imp_p,
                             improving_support_swaps: imp_s,
                             ws_point_cap: ws_cap,
+                            boots_ms_pct: boots_ms,
+                            equip_item_rarity_pct: iir_shared + iir_min,
+                            primary_clear_skill: primary_clear,
                         })
                     },
                     .None => break,
@@ -801,6 +1127,10 @@ pub fn load_json_stage_sim_metas(results_json_path: str) -> Vec<JsonStageSimMeta
         .None => {},
     }
     out
+}
+
+pub fn load_json_stage_sim_metas(results_json_path: str) -> Vec<JsonStageSimMeta> needs { std.sys.Fs } {
+    load_json_stage_sim_metas_with_augs(results_json_path, Map.new<str, f64>())
 }
 
 fn find_json_meta(metas: [JsonStageSimMeta], stage_num: i32) -> Option<JsonStageSimMeta> {
@@ -1447,12 +1777,27 @@ fn build_stage_contexts(
         let has_ci_2 = sebbuild.poe_audit_core.i32_vec_contains(st.shared_nodes.view_of(), sebbuild.poe_types.KS_CHAOS_INOCULATION)
             || sebbuild.poe_audit_core.i32_vec_contains(st.ws2_nodes.view_of(), sebbuild.poe_types.KS_CHAOS_INOCULATION)
 
-        // Check clear skill Concentrated Area & active button count.
+        // Check clear skill Concentrated Area & active button count (excluding persistent/spirit/herald/banner).
         let clear_conc = false
         let clear_btns = 0i32
         for sk in st.skills {
             if !sk.enabled { continue }
-            if (sk.weapon_sets_mask & 1u8) != 0u8 && !sk.granted_by_asc && !sk.granted_by_item {
+            let is_persistent_or_spirit = sk.role == "spirit" || sk.role == "herald" || sk.role == "banner"
+            if !is_persistent_or_spirit && res.has_gems {
+                match sebbuild.poe_gems.get_skill_by_name(res.gem_db, sk.name) {
+                    .Some(sid) => {
+                        let si = sid.to_u64()
+                        if si < res.gem_db.skills.len() {
+                            let sp = res.gem_db.skills[si]
+                            if sp.is_spirit || sp.is_herald || sp.base_spirit > 0.0 {
+                                is_persistent_or_spirit = true
+                            }
+                        }
+                    },
+                    .None => {},
+                }
+            }
+            if (sk.weapon_sets_mask & 1u8) != 0u8 && !sk.granted_by_asc && !sk.granted_by_item && !is_persistent_or_spirit {
                 clear_btns = clear_btns + 1i32
             }
             if sk.name == st.primary_clear_skill {
@@ -1478,6 +1823,18 @@ fn build_stage_contexts(
                     }
                 }
             }
+        }
+        let equip_iir: f64 = sr.sim.item_rarity_pct
+        match jm_opt {
+            .Some(jm) => {
+                if boots_ms == 0.0 && jm.boots_ms_pct > 0.0 {
+                    boots_ms = jm.boots_ms_pct
+                }
+                if equip_iir == 0.0 && jm.equip_item_rarity_pct > 0.0 {
+                    equip_iir = jm.equip_item_rarity_pct
+                }
+            },
+            .None => {},
         }
         let missing_fc = !st.items.is_empty() && (!has_flask || !has_charm)
 
@@ -1528,7 +1885,7 @@ fn build_stage_contexts(
             clear_life_ok: clear_life_ok,
             clear_active_buttons: clear_btns,
             boots_ms_pct: boots_ms,
-            equip_item_rarity_pct: sr.sim.item_rarity_pct,
+            equip_item_rarity_pct: equip_iir,
             whole_build_cost_div: whole_cost,
             per_slot_cap_div: 0.0,
             max_item_cost_div: 0.0,
@@ -1587,9 +1944,10 @@ pub fn audit_unified_results_dir_with_resources(
     if !fs_exists_safe(res_json_path) {
         res_json_path = std.path.join(export_dir, "${spec.build_id}_unified_results.json")
     }
-    let json_metas = load_json_stage_sim_metas(res_json_path)
+    let aug_iir = load_augment_iir_map(res.repo_root)
+    let json_metas = load_json_stage_sim_metas_with_augs(res_json_path, aug_iir)
 
-    // Apply optimality_audit.passive_audit_complete from JSON if present
+    // Apply optimality_audit.passive_audit_complete & primary_clear_skill fallback from JSON if present
     let effective_results = results.clone()
     for i in 0u64..effective_results.stages.len() {
         let snum = effective_results.stages[i].stage_num
@@ -1597,6 +1955,9 @@ pub fn audit_unified_results_dir_with_resources(
             .Some(jm) => {
                 if jm.has_optimality_audit {
                     effective_results.stages[i].passive_audit_complete = jm.passive_audit_complete
+                }
+                if effective_results.stages[i].state.primary_clear_skill.is_empty() && !jm.primary_clear_skill.is_empty() {
+                    effective_results.stages[i].state.primary_clear_skill = jm.primary_clear_skill
                 }
             },
             .None => {},

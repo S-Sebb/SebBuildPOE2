@@ -336,3 +336,38 @@ test "committed unified results slot, crit_chance, and jewel mod parity" {
         assert_results_parity(ma)
     }
 }
+
+test "load_results_raw populates move_speed_pct and item_rarity_pct and roundtrips" {
+    provide { std.sys.Host } {
+        let ch = load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        // Stage 1 Act 1: Boots1 inc_ms=10.0, BodyArmour1 ms_pen=-3.0 -> 7.0
+        assert std.f64.abs(ch.results.stages[0u64].sim.move_speed_pct - 7.0) < 1e-6
+        // Stage 7 Early: Boots1 inc_ms=40.0, BodyArmour1 ms_pen=-4.0 -> 36.0
+        assert std.f64.abs(ch.results.stages[6u64].sim.move_speed_pct - 36.0) < 1e-6
+        // Stage 9 Late: inc_ms=40.0 - 4.0 = 36.0, IIR=10.0+27.0=37.0 (>= 30% floor)
+        assert std.f64.abs(ch.results.stages[8u64].sim.move_speed_pct - 36.0) < 1e-6
+        assert std.f64.abs(ch.results.stages[8u64].sim.item_rarity_pct - 37.0) < 1e-6
+        // Stage 10 Chase: inc_ms=35.0+42.0-3.0=74.0, IIR=12.0+45.0+17.0+35.0=109.0 (>= 100% floor)
+        assert std.f64.abs(ch.results.stages[9u64].sim.move_speed_pct - 74.0) < 1e-6
+        assert std.f64.abs(ch.results.stages[9u64].sim.item_rarity_pct - 109.0) < 1e-6
+
+        let ch_rt = serialize_results_json(ch)
+        assert ch_rt.contains("\"move_speed_pct\":")
+        assert ch_rt.contains("\"item_rarity_pct\":")
+        let ch2 = load_results_raw(ch_rt)?
+        assert std.f64.abs(ch2.results.stages[8u64].sim.item_rarity_pct - 37.0) < 1e-6
+        assert std.f64.abs(ch2.results.stages[9u64].sim.move_speed_pct - 74.0) < 1e-6
+
+        let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        // Stage 7 Early: Boots1 inc_ms=30.0, BodyArmour1 ms_pen=-4.0 -> 26.0
+        assert std.f64.abs(ma.results.stages[6u64].sim.move_speed_pct - 26.0) < 1e-6
+        // Stage 9 Late: inc_ms=30.0-3.0=27.0, IIR=12.0+10.0+27.0=49.0 (>= 30% floor)
+        assert std.f64.abs(ma.results.stages[8u64].sim.move_speed_pct - 27.0) < 1e-6
+        assert std.f64.abs(ma.results.stages[8u64].sim.item_rarity_pct - 49.0) < 1e-6
+        // Stage 10 Chase: inc_ms=47.0-4.0=43.0, IIR=10.0+48.0+16.0+30.0=104.0 (>= 100% floor)
+        assert std.f64.abs(ma.results.stages[9u64].sim.move_speed_pct - 43.0) < 1e-6
+        assert std.f64.abs(ma.results.stages[9u64].sim.item_rarity_pct - 104.0) < 1e-6
+        // Stage 3 Act 3: Weapon1 + Offhand1 are WS1 only; WS2 has 0.0 so min across WS1/WS2 is 0.0.
+        assert std.f64.abs(ma.results.stages[2u64].sim.item_rarity_pct - 0.0) < 1e-6
+    }
+}

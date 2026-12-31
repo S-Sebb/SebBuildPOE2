@@ -44,6 +44,7 @@ fn verify_exported_pack(
     // 1. Validate all 10 .build JSON files against Draft 2020-12 structural validator & 8-line description cap
     for bpath in summary.build_files {
         let bjson = std.sys.Fs.read_text(bpath)?
+        assert bjson.contains("\n  ")
         let errs = sebbuild.poe_export_core.validate_build_doc_json(bjson)
         assert errs.len() == 0u64
         let raw = std.bytes.of_str(bjson)
@@ -63,6 +64,7 @@ fn verify_exported_pack(
     // 2. Validate PoB2 XML via poe_pob_runner.parse_and_validate_xml (full 10-stage pack)
     let xml_text = std.sys.Fs.read_text(summary.pob_xml_path)?
     assert xml_text.len() > 1000u64
+    assert xml_text.starts_with("<PathOfBuilding2>\n")
     let plan = sebbuild.poe_pob_runner.parse_and_validate_xml(xml_text, false, true)?
     assert plan.expected_stage_count == 10i32
     assert plan.stages.len() == 4u64
@@ -186,4 +188,105 @@ test "W23 Bug #1: The Vertex Variant 1 still checks gem attribute requirements" 
         let ok_msg = check_pob_attr_requirements(1i32, "chase", 300.0, 300.0, 300.0, 0.0, 0.0, 0.0, st, gem_db)
         assert ok_msg is .None
     }
+}
+
+test "per-augment eff_mult scales Runes, Soul Cores, and Idols independently" {
+    // Mixed socketed augments: Rune (+100% aug + 50% rune = 2.5x), Soul Core (+100% aug + 20% SC = 2.2x), Idol (+100% aug = 2.0x)
+    assert compute_augment_eff_mult("Iron Rune", "Iron Rune", "Rune", 100.0, 20.0, 50.0) == 2.5
+    assert compute_augment_eff_mult("Soul Core of Azcapa", "Soul Core of Azcapa", "SoulCore", 100.0, 20.0, 50.0) == 2.2
+    assert compute_augment_eff_mult("Karui Idol", "Karui Idol", "Idol", 100.0, 20.0, 50.0) == 2.0
+    // Substring fallback when aug_type is empty
+    assert compute_augment_eff_mult("soul_core_x", "Soul Core of X", "", 50.0, 25.0, 100.0) == 1.75
+    assert compute_augment_eff_mult("rune_x", "Storm Rune", "", 50.0, 25.0, 100.0) == 2.5
+    assert compute_augment_eff_mult("idol_x", "Talisman of Y", "", 50.0, 25.0, 100.0) == 1.5
+    // Negative total clamps to 0.0
+    assert compute_augment_eff_mult("Iron Rune", "Iron Rune", "Rune", -200.0, 0.0, 0.0) == 0.0
+
+    // End-to-end check with ItemDatabase & format_unified_pob_item_with_effs including self-exclusion
+    let idb = sebbuild.poe_items.ItemDatabase.empty()
+    let rune_aug = sebbuild.poe_items.AugmentSlotData {
+        id: 0u16,
+        name: "Test Rune",
+        slot_type: "body",
+        aug_type: "Rune",
+        limit: 0i32,
+        limit_id: 0u16,
+        limit_id_name: "",
+        local_mod: false,
+        level_req: 1i32,
+        can_socket_in_unique: true,
+        lines: ["+10 to Maximum Life"],
+        bonded_lines: [],
+        local_effects: [],
+        global_effects: [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT, 20.0)],
+        unparsed_count: 0i32,
+    }
+    let sc_aug = sebbuild.poe_items.AugmentSlotData {
+        id: 1u16,
+        name: "Test Soul Core",
+        slot_type: "body",
+        aug_type: "SoulCore",
+        limit: 0i32,
+        limit_id: 0u16,
+        limit_id_name: "",
+        local_mod: false,
+        level_req: 1i32,
+        can_socket_in_unique: true,
+        lines: ["+10 to Spirit"],
+        bonded_lines: [],
+        local_effects: [],
+        global_effects: [],
+        unparsed_count: 0i32,
+    }
+    let idol_aug = sebbuild.poe_items.AugmentSlotData {
+        id: 2u16,
+        name: "Test Idol",
+        slot_type: "body",
+        aug_type: "Idol",
+        limit: 0i32,
+        limit_id: 0u16,
+        limit_id_name: "",
+        local_mod: false,
+        level_req: 1i32,
+        can_socket_in_unique: true,
+        lines: ["+10 to Armour"],
+        bonded_lines: [],
+        local_effects: [],
+        global_effects: [],
+        unparsed_count: 0i32,
+    }
+    idb.augments.push(rune_aug)
+    idb.augments.push(sc_aug)
+    idb.augments.push(idol_aug)
+    idb.augment_by_name.insert("test rune", 0u16)
+    idb.augment_by_name.insert("test soul core", 1u16)
+    idb.augment_by_name.insert("test idol", 2u16)
+
+    // Item totals: 120% aug (100% from item + 20% from Test Rune itself), 50% rune, 30% soul core
+    let it = sebbuild.poe_types.LiteralItem {
+        slot: .Body,
+        rarity: .Unique,
+        name: "Darkness Enthroned",
+        base_name: "Fine Belt",
+        augments: ["Test Rune", "Test Soul Core", "Test Idol"],
+        global_stats: [
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT, val: 120.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT, val: 50.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SOUL_CORE_EFFECT_PCT, val: 30.0 },
+        ],
+    }
+    let (augs, effs) = lookup_augment_texts_and_effs(it, .Some(idb))
+    assert augs.len() == 3u64
+    assert effs.len() == 3u64
+    // Test Rune excludes its own +20% aug bonus -> 100% aug + 50% rune = 2.5x -> +25 Life
+    assert effs[0] == 2.5
+    // Test Soul Core gets full 120% aug + 30% sc = 2.5x -> +25 Spirit
+    assert effs[1] == 2.5
+    // Test Idol gets full 120% aug = 2.2x -> +22 Armour
+    assert effs[2] == 2.2
+
+    let formatted = sebbuild.poe_export_core.format_unified_pob_item_with_effs(it, [], augs.view_of(), effs.view_of())
+    assert formatted.contains("{crafted}+25 to Maximum Life")
+    assert formatted.contains("{crafted}+25 to Spirit")
+    assert formatted.contains("{crafted}+22 to Armour")
 }

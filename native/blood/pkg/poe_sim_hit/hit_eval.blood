@@ -522,7 +522,7 @@ pub fn evaluate_template_hit(
     } else {
         0.0
     }
-    let invert_ele: bool = tpl.has_invert_emp && is_empowered
+    let invert_ele: bool = tpl.invert_enemy_ele_res || (tpl.has_invert_emp && is_empowered)
 
     // Copy embedded `HitCoreInputC` template and patch only per-tick fields. Zero C-ABI marshalling!
     let inp = tpl.core_inp
@@ -889,7 +889,7 @@ pub fn evaluate_step_hit(
             let light_r_s: f64 = tpl.enemy_res[DT_LIGHT] + res_d
             fire_r_s = std.f64.min(fire_r_s, std.f64.min(cold_r_s, light_r_s))
         }
-        let inv_s: bool = tpl.has_invert_emp && step_mods.empowered
+        let inv_s: bool = tpl.invert_enemy_ele_res || (tpl.has_invert_emp && step_mods.empowered)
 
         if has_gale && step_mods.lundara_pre_base > 0.0 {
             let gale_cdr: f64 = std.f64.max(0.25, step_mods.cdr_mult)
@@ -1067,11 +1067,13 @@ pub fn eval_herald_of_chayula_explosion_detailed(
         let raw_f: f64 = tpl.enemy_res[DT_FIRE] + f_res_d
         let eff_f: f64 = if (tpl.ele_ignore_mask & 1i32) != 0i32 {
             0.0
+        } else if tpl.invert_enemy_ele_res {
+            -raw_f
         } else {
             sebbuild.combat_sim.effective_penetration_res(raw_f, tpl.ele_pen[0u64])
         }
         let base_fm: f64 = std.f64.max(0.0, 1.0 - eff_f)
-        let mit_crit: f64 = if tpl.crit_ignores_ele_res && hcr > 0.0 && raw_f > 0.0 {
+        let mit_crit: f64 = if tpl.crit_ignores_ele_res && !tpl.invert_enemy_ele_res && hcr > 0.0 && raw_f > 0.0 {
             (1.0 - hcr) * base_fm + hcr * (1.0 + eff_cdb) * std.f64.max(0.0, 1.0 - std.f64.min(0.0, raw_f))
         } else {
             base_fm * crit_avg

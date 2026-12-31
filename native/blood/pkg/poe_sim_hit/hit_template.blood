@@ -200,6 +200,24 @@ pub struct TemplateBuildOptions {
     pub has_bhatair: bool,
     pub has_garukhan: bool,
     pub has_medved: bool,
+    // Wave 5 support & secondary-scaling parity options (defaulted for backward compatibility).
+    pub extra_more_hit_mult: f64 = 1.0,
+    pub extra_more_as_mult: f64 = 1.0,
+    pub extra_more_poison_mag: f64 = 1.0,
+    pub extra_more_bleed_mag: f64 = 1.0,
+    pub extra_more_ignite_mag: f64 = 1.0,
+    pub invert_enemy_ele_res: bool = false,
+    pub use_finisher_extra_val: bool = false,
+    // Optional skill gem-tag flags for +phys/+chaos/+ele/+strike/+slam/+aura/+corrupted gem level bonuses.
+    pub is_physical_skill: bool = false,
+    pub is_chaos_skill: bool = false,
+    pub is_fire_skill: bool = false,
+    pub is_cold_skill: bool = false,
+    pub is_lightning_skill: bool = false,
+    pub is_strike_skill: bool = false,
+    pub is_slam_skill: bool = false,
+    pub is_aura_skill: bool = false,
+    pub is_corrupted_gem: bool = false,
 }
 
 pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
@@ -308,6 +326,22 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         has_bhatair: false,
         has_garukhan: false,
         has_medved: false,
+        extra_more_hit_mult: 1.0,
+        extra_more_as_mult: 1.0,
+        extra_more_poison_mag: 1.0,
+        extra_more_bleed_mag: 1.0,
+        extra_more_ignite_mag: 1.0,
+        invert_enemy_ele_res: false,
+        use_finisher_extra_val: false,
+        is_physical_skill: false,
+        is_chaos_skill: false,
+        is_fire_skill: false,
+        is_cold_skill: false,
+        is_lightning_skill: false,
+        is_strike_skill: false,
+        is_slam_skill: false,
+        is_aura_skill: false,
+        is_corrupted_gem: false,
     }
 }
 
@@ -341,6 +375,8 @@ pub struct SkillHitTemplate {
     pub row_flat_min: f64,
     pub row_flat_max: f64,
     pub row_crit_pct: f64,
+    pub row_extra_val: f64,
+    pub use_finisher_extra_val: bool,
 
     // Folded support multipliers
     pub base_cost_mult: f64,
@@ -354,6 +390,12 @@ pub struct SkillHitTemplate {
     pub base_less_crit_dmg_mult: f64,
     pub base_inc_dmg: f64,
     pub base_global_more: f64,
+    pub extra_more_hit_mult: f64,
+    pub extra_more_as_mult: f64,
+    pub extra_more_poison_mag: f64,
+    pub extra_more_bleed_mag: f64,
+    pub extra_more_ignite_mag: f64,
+    pub base_more_ailment_mag: f64,
     pub echo_hit_mult: f64,
     pub sup_cannot_crit: bool,
 
@@ -445,6 +487,7 @@ pub struct SkillHitTemplate {
     pub has_open_wound: bool,
     pub has_her_declaration: bool,
     pub has_invert_emp: bool,
+    pub invert_enemy_ele_res: bool,
     pub has_eshs_prowess: bool,
     pub has_molten_gold: bool,
     pub has_the_burden_of_shadows: bool,
@@ -829,11 +872,15 @@ pub fn resolve_skill_level_row(skill: sebbuild.poe_types.SkillSpec, gem_lv: i32)
     skill.levels[n - 1u64]
 }
 
-// Compute effective gem level from `eq.gem_lv` + matching `ws_stats.stats` gem-level bonuses.
-pub fn effective_gem_lv(
+// Compute effective gem level from `eq.gem_lv`, matching `ws_stats.stats` gem-level bonuses
+// (including optional tag flags on `opts`), and support gem-level bonuses in `stat_deltas`
+// (e.g. Dialla's Desire emitting `STAT_ALL_GEM_LV = +1.0`). Clamped to PoE2's [1, 40] range.
+pub fn effective_gem_lv_with_supports(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     skill: sebbuild.poe_types.SkillSpec,
     eq: sebbuild.poe_types.EquippedSkill,
+    supports: [sebbuild.poe_types.SupportEffect],
+    opts: TemplateBuildOptions,
 ) -> i32 {
     let sb = ws_stats.stats
     let bonus: f64 = sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV)
@@ -861,8 +908,69 @@ pub fn effective_gem_lv(
     if skill.is_mark {
         bonus = bonus + sb.get(sebbuild.poe_types.STAT_MARK_GEM_LV)
     }
+    if opts.is_strike_skill {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_STRIKE_GEM_LV)
+    }
+    if opts.is_slam_skill {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_SLAM_GEM_LV)
+    }
+    if opts.is_aura_skill {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_AURA_GEM_LV)
+    }
+    if opts.is_physical_skill {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_PHYSICAL_GEM_LV)
+        if skill.is_spell {
+            bonus = bonus + sb.get(sebbuild.poe_types.STAT_PHYSICAL_SPELL_GEM_LV)
+        }
+    }
+    if opts.is_chaos_skill {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_CHAOS_GEM_LV)
+        if skill.is_spell {
+            bonus = bonus + sb.get(sebbuild.poe_types.STAT_CHAOS_SPELL_GEM_LV)
+        }
+    }
+    if opts.is_fire_skill {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_FIRE_GEM_LV)
+        if skill.is_spell {
+            bonus = bonus + sb.get(sebbuild.poe_types.STAT_FIRE_SPELL_GEM_LV)
+        }
+    }
+    if opts.is_cold_skill {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_COLD_GEM_LV)
+        if skill.is_spell {
+            bonus = bonus + sb.get(sebbuild.poe_types.STAT_COLD_SPELL_GEM_LV)
+        }
+    }
+    if opts.is_lightning_skill {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_LIGHTNING_GEM_LV)
+        if skill.is_spell {
+            bonus = bonus + sb.get(sebbuild.poe_types.STAT_LIGHTNING_SPELL_GEM_LV)
+        }
+    }
+    if opts.is_fire_skill || opts.is_cold_skill || opts.is_lightning_skill {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_ELEMENTAL_GEM_LV)
+    }
+    if opts.is_corrupted_gem {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_CORRUPTED_GEM_LV)
+    }
+    for se in supports {
+        for d in se.stat_deltas {
+            if d.id == sebbuild.poe_types.STAT_ALL_GEM_LV {
+                bonus = bonus + d.val
+            }
+        }
+    }
     let eff: i32 = eq.gem_lv + bonus.to_i32()
     std.num.clamp(eff, 1i32, 40i32)
+}
+
+// Compute effective gem level from `eq.gem_lv` + matching `ws_stats.stats` gem-level bonuses.
+pub fn effective_gem_lv(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    skill: sebbuild.poe_types.SkillSpec,
+    eq: sebbuild.poe_types.EquippedSkill,
+) -> i32 {
+    effective_gem_lv_with_supports(ws_stats, skill, eq, [], TemplateBuildOptions.default())
 }
 
 // Redirect gain-as-extra matrix `dst*5 + src` for Embitter (all->Cold) and Original Sin (ele->Chaos).
@@ -937,13 +1045,20 @@ pub fn build_skill_hit_template_with_opts(
         || (skill.is_attack && sb.get(sebbuild.poe_types.STAT_INEVITABLE_ATTACK_CRITS) > 0.0)
     let cannot_reroll: bool = sb.get(sebbuild.poe_types.STAT_CANNOT_REROLL_CRIT) > 0.0
 
-    let eff_lv: i32 = effective_gem_lv(ws_stats, skill, eq)
+    let eff_lv: i32 = effective_gem_lv_with_supports(ws_stats, skill, eq, supports, opts)
     let row = resolve_skill_level_row(skill, eff_lv)
 
     // Fold support gem multipliers cleanly (invariant across timeline ticks).
+    let extra_hit_m: f64 = std.f64.max(0.0, opts.extra_more_hit_mult)
+    let extra_as_m: f64 = std.f64.max(0.0, opts.extra_more_as_mult)
+    let extra_poison_m: f64 = std.f64.max(0.0, opts.extra_more_poison_mag)
+    let extra_bleed_m: f64 = std.f64.max(0.0, opts.extra_more_bleed_mag)
+    let extra_ignite_m: f64 = std.f64.max(0.0, opts.extra_more_ignite_mag)
+
     let cost_mult: f64 = 1.0
-    let sup_more_dmg: f64 = opts.extra_more_damage_mult
-    let sup_more_as: f64 = opts.extra_more_attack_speed_mult
+    let sup_more_dmg: f64 = opts.extra_more_damage_mult * extra_hit_m
+    let sup_more_as: f64 = opts.extra_more_attack_speed_mult * extra_as_m
+    let sup_more_ailment_mag: f64 = 1.0
     let sup_more_crit: f64 = 1.0
     let sup_more_crit_dmg: f64 = 1.0
     let sup_inc_dmg: f64 = 0.0
@@ -958,6 +1073,8 @@ pub fn build_skill_hit_template_with_opts(
         let md: f64 = if se.more_damage != 0.0 { se.more_damage } else { 1.0 }
         let mhd: f64 = if se.more_hit_damage != 0.0 { se.more_hit_damage } else { 1.0 }
         sup_more_dmg = sup_more_dmg * md * mhd
+        let mad: f64 = if se.more_ailment_damage != 0.0 { se.more_ailment_damage } else { 1.0 }
+        sup_more_ailment_mag = sup_more_ailment_mag * mad
         let mspd: f64 = if skill.is_spell && !skill.is_attack {
             if se.more_cast_speed != 0.0 { se.more_cast_speed } else { 1.0 }
         } else {
@@ -985,6 +1102,8 @@ pub fn build_skill_hit_template_with_opts(
     // Attack damage scale & base 5-element damage [Phys, Fire, Cold, Light, Chaos].
     let ad_pct: f64 = if opts.has_ad_pct_override {
         opts.ad_pct_override
+    } else if opts.use_finisher_extra_val && skill.is_attack && row.extra_val > 0.0 {
+        row.extra_val
     } else if skill.is_attack {
         if row.attack_dmg_pct > 0.0 { row.attack_dmg_pct } else { 100.0 }
     } else {
@@ -1498,7 +1617,7 @@ pub fn build_skill_hit_template_with_opts(
         no_ele_dmg: if opts.no_ele_dmg { 1i32 } else { 0i32 },
         no_chaos_dmg: if opts.no_chaos_dmg { 1i32 } else { 0i32 },
         enemy_armour_broken: 0i32,
-        invert_ele_res: 0i32,
+        invert_ele_res: if opts.invert_enemy_ele_res { 1i32 } else { 0i32 },
         crit_ignores_ele_res: if crit_ignores_ele { 1i32 } else { 0i32 },
         ele_ignore_mask,
         molten_gold: if opts.has_molten_gold { 1i32 } else { 0i32 },
@@ -1530,6 +1649,8 @@ pub fn build_skill_hit_template_with_opts(
         row_flat_min: row.flat_min,
         row_flat_max: row.flat_max,
         row_crit_pct: row.crit_chance_pct,
+        row_extra_val: row.extra_val,
+        use_finisher_extra_val: opts.use_finisher_extra_val,
         base_cost_mult: cost_mult,
         base_more_cost: 1.0,
         base_more_as: more_as_eff,
@@ -1541,6 +1662,12 @@ pub fn build_skill_hit_template_with_opts(
         base_less_crit_dmg_mult: 1.0,
         base_inc_dmg: sup_inc_dmg,
         base_global_more: global_more,
+        extra_more_hit_mult: extra_hit_m,
+        extra_more_as_mult: extra_as_m,
+        extra_more_poison_mag: extra_poison_m,
+        extra_more_bleed_mag: extra_bleed_m,
+        extra_more_ignite_mag: extra_ignite_m,
+        base_more_ailment_mag: sup_more_ailment_mag,
         echo_hit_mult: opts.echo_hit_mult,
         sup_cannot_crit: opts.sup_cannot_crit,
         b_min,
@@ -1618,6 +1745,7 @@ pub fn build_skill_hit_template_with_opts(
         has_open_wound: opts.has_open_wound,
         has_her_declaration: opts.has_her_declaration,
         has_invert_emp: opts.has_invert_emp,
+        invert_enemy_ele_res: opts.invert_enemy_ele_res,
         has_eshs_prowess: opts.has_eshs_prowess,
         has_molten_gold: opts.has_molten_gold,
         has_the_burden_of_shadows: opts.has_the_burden_of_shadows,

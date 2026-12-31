@@ -6,10 +6,9 @@ namespace sebbuild.poe_optimizer
 
 fn find_repo_root() -> str needs { std.sys.Fs } {
     let candidates = [
-        "/media/ssd2/tony/worktrees/SebBuildPOE2/t3-b8d5ef4e-d861d36c6a604e9c",
-        "/media/NAS_R03/USER_PATH/tony/.worktrees/SebBuildPOE2/t3-b8d5ef4e-d861d36c6a604e9c",
         "../..",
         "../../..",
+        ".",
     ]
     for c in candidates {
         let p = std.path.join(c, "data/reference/tree-1.0.0.json")
@@ -138,5 +137,127 @@ test "optimize_build fast stage 7 writes JSON export and audit into TempDir" {
             assert false
         },
     }
+    }
+}
+
+fn verify_full_10_stage_fast(build_id: str) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
+    let root = find_repo_root()
+    let tmp = std.r#test.TempDir.with_prefix("poe_opt_10_${build_id}_")?
+    defer std.r#test.TempDir.close_quiet(move tmp)
+
+    let opts = OptimizeOptions {
+        fast: true,
+        seed_from_results: false,
+        skip_pob_ehp: true,
+        no_upload: true,
+        stage_filter: .None,
+        progress_verbose: false,
+        threads: 1u64,
+        out_dir: .Some(tmp.path()),
+    }
+    let t0 = std.time.Timer.start()
+    let res = optimize_build(root, build_id, opts)
+    let wall_ms = std.time.Timer.elapsed_ms(t0)
+    match res {
+        .Ok(bo) => {
+        let _ = std.sys.Stdio.write_out(
+            "\n=== ${build_id}: wall=${wall_ms}ms build_total=${bo.total_elapsed_ms}ms stages=${bo.results.stages.len()} ===\n"
+        )?
+            assert bo.build_id == build_id
+            assert bo.results.stages.len() == 10u64
+            assert bo.stage_outcomes.len() == 10u64
+            assert (std.sys.Fs.exists(bo.results_json_path) ?? false)
+            let manifest_path = std.path.join(bo.export_dir, "manifest.json")
+            assert (std.sys.Fs.exists(manifest_path) ?? false)
+            match bo.export_summary {
+                .Some(es) => {
+                    assert es.build_files.len() == 10u64
+                    for bf in es.build_files.view_of() {
+                        assert (std.sys.Fs.exists(bf) ?? false)
+                    }
+                    assert (std.sys.Fs.exists(es.pob_xml_path) ?? false)
+                    assert (std.sys.Fs.exists(es.pob_code_path) ?? false)
+                },
+                .None => {
+                    assert false
+                },
+            }
+            assert bo.audit_report is .Some(_)
+            assert bo.pob_ehp_passed
+            let spec_opt = sebbuild.poe_specs.get_build_spec(build_id)
+            for i in 0u64..bo.results.stages.len() {
+                let sr = bo.results.stages[i]
+                let so = bo.stage_outcomes[i]
+                let sim = sr.sim
+                assert std.f64.is_finite(sim.boss_dps) && sim.boss_dps > 0.0
+                assert std.f64.is_finite(sim.clear_dps) && sim.clear_dps > 0.0
+                assert std.f64.is_finite(sim.exp_clear_dps) && sim.exp_clear_dps > 0.0
+                assert std.f64.is_finite(sim.sim_ehp_min) && sim.sim_ehp_min > 0.0
+                assert std.f64.is_finite(sim.objective)
+                assert std.f64.is_finite(sim.total_cost_div)
+                assert std.f64.is_finite(sim.spirit_reserved)
+                assert !sr.state.items.is_empty()
+                assert sr.stage_num == (i + 1u64).to_i32()
+                let n_pts = sr.state.shared_nodes.len() + sr.state.ws1_nodes.len()
+                match spec_opt {
+                    .Some(sp) => {
+                        let st_spec = sp.stages[i]
+                        assert n_pts.to_i32() <= st_spec.passive_budget
+                        match st_spec.max_respec_from_prev {
+                            .Some(lim) => assert sr.respec_from_prev <= lim,
+                            .None => (),
+                        }
+                    },
+                    .None => (),
+                }
+                let _ = std.sys.Stdio.write_out(
+                    "  s${sr.stage_num} (${sr.stage_name}): ${so.elapsed_ms}ms evals=${so.evals} cf=${so.carried_forward} pts=${n_pts} respec=${sr.respec_from_prev} boss=${sim.boss_dps} clear=${sim.clear_dps} ehp=${sim.sim_ehp_min} cost=${sim.total_cost_div} legal=${sim.legal} errs=${sim.legality_errors.len()}\n"
+                )?
+            }
+        },
+        .Err(msg) => {
+            let _ = std.sys.Stdio.write_out("FAIL ${build_id}: ${msg}\n")?
+            assert false
+        },
+    }
+}
+
+test "total_stage_respec_raw counts ws3 and disconnected changes" {
+    let base = sebbuild.poe_types.BuildState {
+        build_id: "t",
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        char_lv: 16i32,
+        class_name: "Monk",
+        ascendancy: "Monk3",
+        shared_nodes: [1i32, 2i32],
+        ws1_nodes: [3i32],
+        ws2_nodes: [4i32],
+        ws3_nodes: [5i32],
+        asc_nodes: [6i32],
+        disconnected_nodes: [7i32],
+        travel_attrs: [],
+        items: [],
+        skills: [],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+    let next = clone_build_state(base)
+    next.ws3_nodes = []
+    next.disconnected_nodes = []
+    assert total_stage_respec_raw(base, next) == 2i32
+}
+
+test "full 10-stage fast optimize_build chayula_dagger" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemProcess, std.sys.Clock.Live, std.tasks.PoolTasks } {
+        verify_full_10_stage_fast("chayula_dagger")?
+    }
+}
+
+test "full 10-stage fast optimize_build maa_sword" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemProcess, std.sys.Clock.Live, std.tasks.PoolTasks } {
+        verify_full_10_stage_fast("maa_sword")?
     }
 }

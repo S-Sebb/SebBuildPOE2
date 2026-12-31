@@ -1,8 +1,8 @@
 Package {
     name: "sebbuild.poe_bench"
     version: "0.1.0"
-    caps: [.Fs]
-    test_caps: [.Fs, .Env, .Stdio, .Clock]
+    caps: [.Fs, .Env, .Process]
+    test_caps: [.Fs, .Env, .Process, .Stdio, .Clock]
     deps: [
         Dep { name: "sebbuild.poe_types" }
         Dep { name: "sebbuild.combat_sim" }
@@ -12,10 +12,14 @@ Package {
         Dep { name: "sebbuild.poe_jewels" }
         Dep { name: "sebbuild.poe_uniques" }
         Dep { name: "sebbuild.poe_catalog", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_specs" }
         Dep { name: "sebbuild.poe_sim_stats" }
         Dep { name: "sebbuild.poe_sim_hit" }
         Dep { name: "sebbuild.poe_sim_timeline" }
         Dep { name: "sebbuild.poe_sim_defense" }
+        Dep { name: "sebbuild.poe_sim", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_audit", caps: [.Fs, .Env, .Process] }
+        Dep { name: "sebbuild.poe_versions" }
         Dep { name: "sebbuild.poe_opt_io" }
     ]
 }

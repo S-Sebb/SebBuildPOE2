@@ -974,3 +974,351 @@ test "step eval guards crit_multi_no_recent_crit with maligaros virtuosity" {
     assert approx_eq(bh_step.post_mit[DT_FIRE], bh_base.post_mit[DT_FIRE], 1e-9)
 }
 
+test "rakiatas flow inverts enemy elemental resistances on hit and suppresses crit ignore" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [0.0, 100.0, 100.0, 100.0, 0.0],
+        [0.0, 100.0, 100.0, 100.0, 0.0],
+        1.0,
+        20.0,
+        10000.0,
+        0u64,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("Rakiata Strike")
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 0.0,
+        res: [0.0, 0.40, 0.25, -0.10, 0.30],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+    let opts = TemplateBuildOptions.default()
+    opts.invert_enemy_ele_res = true
+    opts.crit_ignores_ele_res = true
+    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts)
+    let bh = evaluate_template_hit(tpl, HitDynState.default())
+
+    // crit_mult = 1 + 0.20 * 1.0 = 1.20; invert_ele_res suppresses crit_ignores_ele_res.
+    // Fire +40% -> -40% => 100 * 1.40 * 1.20 = 168.0
+    // Cold +25% -> -25% => 100 * 1.25 * 1.20 = 150.0
+    // Light -10% -> +10% => 100 * 0.90 * 1.20 = 108.0
+    assert approx_eq(bh.crit_mult, 1.20, 1e-9)
+    assert approx_eq(bh.post_mit[DT_FIRE], 168.0, 1e-9)
+    assert approx_eq(bh.post_mit[DT_COLD], 150.0, 1e-9)
+    assert approx_eq(bh.post_mit[DT_LIGHT], 108.0, 1e-9)
+
+    // With AoF + invert_enemy_ele_res, secondary Bone Spire proc also inverts Fire res (+40% -> -40%).
+    let ws_aof = make_test_ws(
+        [0.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE | sebbuild.poe_types.KF_AVATAR_OF_FIRE,
+        sb,
+    )
+    let opts_aof = TemplateBuildOptions.default()
+    opts_aof.invert_enemy_ele_res = true
+    opts_aof.has_bone_spire = true
+    opts_aof.bone_spire_phys_avg = 400.0
+    let tpl_aof = build_skill_hit_template_with_opts(ws_aof, sk, eq, [], enemy, opts_aof)
+    let bh_aof = evaluate_template_hit(tpl_aof, HitDynState.default())
+    // 0.75 * (400 * 0.25) * 1.40 = 105.0
+    assert approx_eq(bh_aof.post_mit[DT_FIRE], 105.0, 1e-9)
+}
+
+test "extra support multipliers concentrated area close combat hit and run and ailments" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("Support Parity")
+    let sup_ail = sebbuild.poe_types.SupportEffect {
+        id: 10u16,
+        name: "Ailment Support",
+        name_zh_tw: "",
+        metadata_id: "AilSup",
+        tier: 1u8,
+        req_level: 1u8,
+        cost_mult_pct: 100u16,
+        reservation_mult_pct: 100u16,
+        add_spirit: 0u16,
+        req_str: 0u8,
+        req_dex: 0u8,
+        req_int: 0u8,
+        is_lineage: false,
+        obtainable_in_101: true,
+        sim_modeled: true,
+        family_ids: [0u16, 0u16],
+        family_count: 0u8,
+        more_damage: 1.0,
+        more_hit_damage: 1.0,
+        more_ailment_damage: 1.25,
+        more_attack_speed: 1.0,
+        more_cast_speed: 1.0,
+        more_crit_chance: 1.0,
+        more_crit_damage: 1.0,
+        more_aoe: 1.0,
+        more_duration: 1.0,
+        inc_damage: 0.0,
+        inc_attack_speed: 0.0,
+        inc_aoe: 0.0,
+        flat_crit_chance: 0.0,
+        extra_phys_as: [0.0; 5],
+        stat_deltas: [],
+    }
+    let opts = TemplateBuildOptions.default()
+    // Concentrated Area 1.30x * Close Combat II 1.30x = 1.69x hit dmg;
+    // Hit and Run 1.40x speed * Crescendo II non-final ~1.25x = 1.75x speed.
+    opts.extra_more_hit_mult = 1.30 * 1.30
+    opts.extra_more_as_mult = 1.40 * 1.25
+    opts.extra_more_poison_mag = 1.35
+    opts.extra_more_bleed_mag = 1.20
+    opts.extra_more_ignite_mag = 1.45
+    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [sup_ail], EnemyDefenseProfile.zero(), opts)
+    let bh = evaluate_template_hit(tpl, HitDynState.default())
+
+    assert approx_eq(bh.pre_mit[DT_PHYS], 169.0, 1e-9)
+    assert approx_eq(bh.post_mit[DT_PHYS], 169.0, 1e-9)
+    assert approx_eq(bh.attack_time_s, 1.0 / 1.75, 1e-9)
+    assert approx_eq(tpl.extra_more_poison_mag, 1.35, 1e-9)
+    assert approx_eq(tpl.extra_more_bleed_mag, 1.20, 1e-9)
+    assert approx_eq(tpl.extra_more_ignite_mag, 1.45, 1e-9)
+    assert approx_eq(tpl.base_more_ailment_mag, 1.25, 1e-9)
+}
+
+test "lv 25 and 30 skill scaling with dialla desire and gem level stats" {
+    let rows = Vec.new<sebbuild.poe_types.SkillLevelRow>()
+    for i in 1i32..41i32 {
+        rows.push(sebbuild.poe_types.SkillLevelRow {
+            gem_lv: i,
+            req_lv: 90i32,
+            req_str: 50i32,
+            req_dex: 50i32,
+            req_int: 0i32,
+            attack_dmg_pct: 100.0 + (i - 20i32).to_f64() * 10.0,
+            flat_min: 0.0,
+            flat_max: 0.0,
+            mana_cost: 10.0 + i.to_f64(),
+            spirit_cost: 0.0,
+            crit_chance_pct: 0.0,
+            extra_val: 200.0 + (i - 20i32).to_f64() * 15.0,
+        })
+    }
+    let sk = sebbuild.poe_types.SkillSpec {
+        id: 42u16,
+        name: "Scale Strike",
+        name_zh_tw: "",
+        metadata_id: "ScaleStrike",
+        gem_class: "Skill Gems",
+        is_attack: true,
+        is_spell: false,
+        is_melee: true,
+        is_projectile: false,
+        is_aoe: false,
+        is_spirit: false,
+        is_triggered: false,
+        is_warcry: false,
+        is_curse: false,
+        is_mark: false,
+        is_herald: false,
+        is_channelled: false,
+        is_travel: false,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: false,
+        attack_speed_mult: 1.0,
+        base_cast_time_s: 0.0,
+        cooldown_s: 0.0,
+        base_spirit: 0.0,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: 0u32,
+        levels: rows,
+    }
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_ALL_GEM_LV, 1.0)
+    sb.add(sebbuild.poe_types.STAT_MELEE_GEM_LV, 2.0)
+    sb.add(sebbuild.poe_types.STAT_ATTACK_GEM_LV, 1.0)
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let dialla = sebbuild.poe_types.SupportEffect {
+        id: 77u16,
+        name: "Dialla's Desire",
+        name_zh_tw: "",
+        metadata_id: "DiallasDesireSupport",
+        tier: 1u8,
+        req_level: 65u8,
+        cost_mult_pct: 90u16,
+        reservation_mult_pct: 90u16,
+        add_spirit: 0u16,
+        req_str: 0u8,
+        req_dex: 0u8,
+        req_int: 5u8,
+        is_lineage: true,
+        obtainable_in_101: true,
+        sim_modeled: true,
+        family_ids: [0u16, 0u16],
+        family_count: 0u8,
+        more_damage: 1.0,
+        more_hit_damage: 1.0,
+        more_ailment_damage: 1.0,
+        more_attack_speed: 1.0,
+        more_cast_speed: 1.0,
+        more_crit_chance: 1.0,
+        more_crit_damage: 1.0,
+        more_aoe: 1.0,
+        more_duration: 1.0,
+        inc_damage: 0.0,
+        inc_attack_speed: 0.0,
+        inc_aoe: 0.0,
+        flat_crit_chance: 0.0,
+        extra_phys_as: [0.0; 5],
+        stat_deltas: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_GEM_LV, val: 1.0 }],
+    }
+    let eq = make_eq("Scale Strike")
+    let sups_dialla = Vec.new<sebbuild.poe_types.SupportEffect>()
+    sups_dialla.push(dialla)
+
+    // Base 20 + 1 (all) + 2 (melee) + 1 (attack) + 1 (Dialla's Desire) = Lv 25 -> AD 150%
+    let tpl25 = build_skill_hit_template(ws, sk, eq, sups_dialla.view_of(), EnemyDefenseProfile.zero())
+    let bh25 = evaluate_template_hit(tpl25, HitDynState.default())
+    assert tpl25.effective_gem_lv == 25i32
+    assert approx_eq(bh25.pre_mit[DT_PHYS], 150.0, 1e-9)
+
+    // Add +3 phys and +2 chaos with matching tag flags -> Lv 30 -> AD 200%
+    let sb30 = sb.clone()
+    sb30.add(sebbuild.poe_types.STAT_PHYSICAL_GEM_LV, 3.0)
+    sb30.add(sebbuild.poe_types.STAT_CHAOS_GEM_LV, 2.0)
+    let ws30 = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb30,
+    )
+    let opts30 = TemplateBuildOptions.default()
+    opts30.is_physical_skill = true
+    opts30.is_chaos_skill = true
+    let tpl30 = build_skill_hit_template_with_opts(ws30, sk, eq, sups_dialla.view_of(), EnemyDefenseProfile.zero(), opts30)
+    let bh30 = evaluate_template_hit(tpl30, HitDynState.default())
+    assert tpl30.effective_gem_lv == 30i32
+    assert approx_eq(bh30.pre_mit[DT_PHYS], 200.0, 1e-9)
+
+    // Without tag flags, +phys/+chaos gem levels do NOT leak onto untagged skills.
+    let tpl_notag = build_skill_hit_template(ws30, sk, eq, sups_dialla.view_of(), EnemyDefenseProfile.zero())
+    assert tpl_notag.effective_gem_lv == 25i32
+
+    // Overflow clamps at Lv 40 -> AD 300%
+    let sb_cap = sb30.clone()
+    sb_cap.add(sebbuild.poe_types.STAT_ALL_GEM_LV, 20.0)
+    let ws_cap = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb_cap,
+    )
+    let tpl40 = build_skill_hit_template_with_opts(ws_cap, sk, eq, sups_dialla.view_of(), EnemyDefenseProfile.zero(), opts30)
+    assert tpl40.effective_gem_lv == 40i32
+    assert approx_eq(tpl40.ad_scale, 3.0, 1e-9)
+}
+
+test "use_finisher_extra_val applies SkillLevelRow extra_val for secondary hits" {
+    let row = sebbuild.poe_types.SkillLevelRow {
+        gem_lv: 20i32,
+        req_lv: 90i32,
+        req_str: 0i32,
+        req_dex: 86i32,
+        req_int: 86i32,
+        attack_dmg_pct: 125.0,
+        flat_min: 0.0,
+        flat_max: 0.0,
+        mana_cost: 31.0,
+        spirit_cost: 0.0,
+        crit_chance_pct: 0.0,
+        extra_val: 281.0, // Shadow Assault Lv 20 Shade Dash AD%
+    }
+    let sk = sebbuild.poe_types.SkillSpec {
+        id: 55u16,
+        name: "Shadow Assault",
+        name_zh_tw: "",
+        metadata_id: "ShadowAssault",
+        gem_class: "Skill Gems",
+        is_attack: true,
+        is_spell: false,
+        is_melee: true,
+        is_projectile: false,
+        is_aoe: true,
+        is_spirit: false,
+        is_triggered: false,
+        is_warcry: false,
+        is_curse: false,
+        is_mark: false,
+        is_herald: false,
+        is_channelled: false,
+        is_travel: false,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: false,
+        attack_speed_mult: 1.1,
+        base_cast_time_s: 0.0,
+        cooldown_s: 0.0,
+        base_spirit: 0.0,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: 0u32,
+        levels: [row],
+    }
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let eq = make_eq("Shadow Assault")
+
+    let tpl_main = build_skill_hit_template(ws, sk, eq, [], EnemyDefenseProfile.zero())
+    let bh_main = evaluate_template_hit(tpl_main, HitDynState.default())
+    assert approx_eq(bh_main.pre_mit[DT_PHYS], 125.0, 1e-9)
+    assert approx_eq(tpl_main.row_extra_val, 281.0, 1e-9)
+
+    let opts_fin = TemplateBuildOptions.default()
+    opts_fin.use_finisher_extra_val = true
+    let tpl_fin = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts_fin)
+    let bh_fin = evaluate_template_hit(tpl_fin, HitDynState.default())
+    assert approx_eq(bh_fin.pre_mit[DT_PHYS], 281.0, 1e-9)
+
+    // Explicit ad_pct_override still takes precedence over use_finisher_extra_val.
+    let opts_ov = TemplateBuildOptions.default()
+    opts_ov.use_finisher_extra_val = true
+    opts_ov.has_ad_pct_override = true
+    opts_ov.ad_pct_override = 37.0
+    let tpl_ov = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts_ov)
+    assert approx_eq(tpl_ov.ad_scale, 0.37, 1e-9)
+}
+

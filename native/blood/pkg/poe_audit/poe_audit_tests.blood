@@ -59,7 +59,10 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         assert has_finding_code(ch_rep.findings.view_of(), "INCOMPLETE_SUPPORT_AUDIT")
         assert count_finding_code(ch_rep.findings.view_of(), "INCOMPLETE_PASSIVE_AUDIT") == 4i32
         assert count_finding_code(ch_rep.findings.view_of(), "INCOMPLETE_SUPPORT_AUDIT") == 5i32
-        assert has_finding_code(ch_rep.findings.view_of(), "PIANO_CLEAR_BAR")
+        assert !has_finding_code(ch_rep.findings.view_of(), "PIANO_CLEAR_BAR")
+        assert !has_finding_code(ch_rep.findings.view_of(), "ITEM_RARITY_BELOW_FLOOR")
+        assert !has_finding_code(ch_rep.findings.view_of(), "BOOTS_MS_BELOW_FLOOR")
+        assert !has_finding_code(ch_rep.findings.view_of(), "LOW_MOVE_SPEED")
         // W23 Bug #5: explicit En locale must NEVER trigger UNLOCALIZED_ZH_TW.
         assert !has_finding_code(ch_rep.findings.view_of(), "UNLOCALIZED_ZH_TW")
 
@@ -74,6 +77,10 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         assert has_finding_code(ma_rep.findings.view_of(), "POB_EHP_BELOW_FLOOR")
         assert has_finding_code(ma_rep.findings.view_of(), "BUILD_PASSIVES_MISMATCH")
         assert has_finding_code(ma_rep.findings.view_of(), "XML_PASSIVES_MISMATCH")
+        assert !has_finding_code(ma_rep.findings.view_of(), "DISALLOWED_CLEAR_SKILL")
+        assert !has_finding_code(ma_rep.findings.view_of(), "ITEM_RARITY_BELOW_FLOOR")
+        assert !has_finding_code(ma_rep.findings.view_of(), "BOOTS_MS_BELOW_FLOOR")
+        assert !has_finding_code(ma_rep.findings.view_of(), "LOW_MOVE_SPEED")
 
         // Verify CLI-compatible JSON & stderr formatters.
         let ch_json = format_audit_summary_json("chayula_dagger", 10i32, ch_rep)

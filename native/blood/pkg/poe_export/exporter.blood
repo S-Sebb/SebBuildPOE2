@@ -840,26 +840,106 @@ fn lookup_base_implicits(item: sebbuild.poe_types.LiteralItem, item_db_opt: Opti
     out
 }
 
-fn lookup_augment_texts(item: sebbuild.poe_types.LiteralItem, item_db_opt: Option<sebbuild.poe_items.ItemDatabase>) -> Vec<str> {
-    let out = Vec.new<str>()
-    let .Some(idb) = item_db_opt else { return out }
-    for aug_nm in item.augments {
-        if idb.augment_by_name.lookup_str(aug_nm) is .Some(aid) {
-            let ai = aid.to_u64()
-            if ai < idb.augments.len() {
-                let aug = idb.augments[ai]
-                for ln in aug.lines {
-                    out.push(ln.clone())
-                }
-                if item.bonded_applied {
-                    for bln in aug.bonded_lines {
-                        out.push(bln.clone())
-                    }
-                }
-            }
+fn compute_augment_eff_mult(
+    aug_key: str,
+    aug_name: str,
+    aug_type: str,
+    eff_aug_pct: f64,
+    eff_sc_pct: f64,
+    eff_rune_pct: f64,
+) -> f64 {
+    let is_soul_core = false
+    let is_rune = false
+    if !aug_type.is_empty() {
+        is_soul_core = aug_type == "SoulCore"
+        is_rune = aug_type == "Rune"
+    } else {
+        let key_l = sebbuild.poe_export_core.ascii_lower_str(aug_key)
+        let name_l = sebbuild.poe_export_core.ascii_lower_str(aug_name)
+        is_soul_core = name_l.contains("soul core") || key_l.contains("soul core")
+        is_rune = !is_soul_core && (name_l.contains("rune") || key_l.contains("rune"))
+    }
+    let pct: f64 = eff_aug_pct
+    if is_soul_core {
+        pct = pct + eff_sc_pct
+    } else if is_rune {
+        pct = pct + eff_rune_pct
+    }
+    let mult: f64 = 1.0 + pct / 100.0
+    if mult > 0.0 { mult } else { 0.0 }
+}
+
+fn lookup_augment_texts_and_effs(
+    item: sebbuild.poe_types.LiteralItem,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+) -> (Vec<str>, Vec<f64>) {
+    let texts = Vec.new<str>()
+    let effs = Vec.new<f64>()
+    let .Some(idb) = item_db_opt else { return (texts, effs) }
+
+    // Sum augment effect stat totals from item.global_stats
+    let total_aug_eff: f64 = 0.0
+    let total_sc_eff: f64 = 0.0
+    let total_rune_eff: f64 = 0.0
+    for sd in item.global_stats {
+        if sd.id == sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT {
+            total_aug_eff = total_aug_eff + sd.val
+        } else if sd.id == sebbuild.poe_types.STAT_SOUL_CORE_EFFECT_PCT {
+            total_sc_eff = total_sc_eff + sd.val
+        } else if sd.id == sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT {
+            total_rune_eff = total_rune_eff + sd.val
         }
     }
-    out
+
+    for i in 0u64..item.augments.len() {
+        let aug_nm = item.augments[i]
+        let aid_opt: Option<u16> = if i < item.augment_ids.len() && item.augment_ids[i].to_u64() < idb.augments.len() {
+            .Some(item.augment_ids[i])
+        } else {
+            idb.find_augment_for_key(aug_nm)
+        }
+        let .Some(aid) = aid_opt else { continue }
+        let ai = aid.to_u64()
+        if ai >= idb.augments.len() { continue }
+        let aug = idb.augments[ai]
+
+        // Exclude this augment's own self-bonus (matching src/sebbuild_poe2/unified/export.py:3193-3198)
+        let self_aug_eff: f64 = 0.0
+        let self_sc_eff: f64 = 0.0
+        let self_rune_eff: f64 = 0.0
+        for op in aug.global_effects {
+            if op.stat_id == sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT {
+                self_aug_eff = self_aug_eff + op.val
+            } else if op.stat_id == sebbuild.poe_types.STAT_SOUL_CORE_EFFECT_PCT {
+                self_sc_eff = self_sc_eff + op.val
+            } else if op.stat_id == sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT {
+                self_rune_eff = self_rune_eff + op.val
+            }
+        }
+        let eff_mult = compute_augment_eff_mult(
+            aug_nm,
+            aug.name,
+            aug.aug_type,
+            total_aug_eff - self_aug_eff,
+            total_sc_eff - self_sc_eff,
+            total_rune_eff - self_rune_eff,
+        )
+
+        let aug_lines = Vec.new<str>()
+        for ln in aug.lines {
+            aug_lines.push(ln.clone())
+        }
+        if item.bonded_applied {
+            for bln in aug.bonded_lines {
+                aug_lines.push(bln.clone())
+            }
+        }
+        if aug_lines.len() > 0u64 {
+            texts.push(std.text.join(aug_lines, "\n"))
+            effs.push(eff_mult)
+        }
+    }
+    (texts, effs)
 }
 
 fn inject_campaign_config_xml(xml_raw: str, cc: sebbuild.poe_types.CampaignChoices) -> str {
@@ -959,8 +1039,8 @@ fn build_pob_stage_spec(
     for it in st.items {
         if slot_to_pob_name(it.slot) is .Some(slot_name) {
             let imps = lookup_base_implicits(it, item_db_opt)
-            let augs = lookup_augment_texts(it, item_db_opt)
-            let txt = sebbuild.poe_export_core.format_unified_pob_item(it, imps.view_of(), augs.view_of(), 1.0)
+            let (augs, aug_effs) = lookup_augment_texts_and_effs(it, item_db_opt)
+            let txt = sebbuild.poe_export_core.format_unified_pob_item_with_effs(it, imps.view_of(), augs.view_of(), aug_effs.view_of())
             pob_items.push(sebbuild.poe_export_core.PobItemEntry { slot_name: slot_name.clone(), text: txt.clone() })
             if slot_name == "Weapon 1" { has_ws1_main = true; ws1_main_txt = txt.clone() }
             if slot_name == "Weapon 2" { has_ws1_off = true; ws1_off_txt = txt.clone() }

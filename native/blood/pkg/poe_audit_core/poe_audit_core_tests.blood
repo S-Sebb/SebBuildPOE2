@@ -382,3 +382,26 @@ test "audit real committed chayula_dagger and maa_sword fixtures" {
         assert js.contains("\"passed\":true")
     }
 }
+
+test "format_audit_summary_json emits exact baseline envelope" {
+    let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    push_finding(mut findings, 1i32, .Medium, "Act 1", "CODE_M", "medium finding")
+    push_finding(mut findings, 2i32, .High, "Early", "CODE_H", "high finding")
+    push_finding(mut findings, 4i32, .Critical, "Chase", "CODE_C", "critical finding")
+    push_finding(mut findings, 1i32, .Low, "Act 2", "CODE_L", "low finding")
+    push_finding(mut findings, 3i32, .Info, "Late", "CODE_I", "info finding")
+    let rep = build_audit_report(findings)
+    let locked: Vec<(str, i32)> = [
+        ("Act 1", 0i32),
+        ("Act 2", 15i32),
+        ("Chase", 6i32),
+    ]
+    let js = format_audit_summary_json("chayula_dagger", 3i32, rep, locked.view_of())
+    assert js.contains("\"build_id\":\"chayula_dagger\"")
+    assert js.contains("\"stages_audited\":3")
+    assert js.contains("\"passed\":false")
+    assert js.contains("\"severity_counts\":{\"CRITICAL\":1,\"HIGH\":1,\"MEDIUM\":1,\"LOW\":1,\"INFO\":1}")
+    assert js.contains("\"pillar_counts\":{\"1\":2,\"2\":1,\"3\":1,\"4\":1}")
+    assert js.contains("\"stages\":[\"Act 1\",\"Act 2\",\"Chase\"]")
+    assert js.contains("\"locked_node_counts\":{\"Act 1\":0,\"Act 2\":15,\"Chase\":6}")
+}

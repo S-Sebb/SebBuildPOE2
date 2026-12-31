@@ -44,8 +44,13 @@ priv fn assert_valid_sim(label: str, sim: sebbuild.poe_types.SimResult, saved: s
     assert sim.total_cost_div >= 0.0
 
     std.sys.Stdio.eprintln(
-        "${label} boss=${sim.boss_dps} (saved ${saved.boss_dps}) clr=${sim.clear_dps} (saved ${saved.clear_dps}) exp=${sim.exp_clear_dps} (saved ${saved.exp_clear_dps}) ehp=${sim.sim_ehp_min} (saved ${saved.sim_ehp_min}) sp=${sim.spirit_reserved}/${sim.spirit_total} cost=${sim.total_cost_div} obj=${sim.objective} legal=${sim.legal}",
+        "${label} boss=${sim.boss_dps} (saved ${saved.boss_dps}) clr=${sim.clear_dps} (saved ${saved.clear_dps}) exp=${sim.exp_clear_dps} (saved ${saved.exp_clear_dps}) ehp=${sim.sim_ehp_min} (saved ${saved.sim_ehp_min}) pool=${sim.effective_pool} ms=${sim.move_speed_pct} sp=${sim.spirit_reserved}/${sim.spirit_total} bhit=${sim.boss_timeline.avg_hit} batk=${sim.boss_timeline.hits_per_s} chit=${sim.clear_timeline.avg_hit} catk=${sim.clear_timeline.hits_per_s} obj=${sim.objective} fun=${sim.fun_score}/${sim.fun_criteria_met} legal=${sim.legal} errs=${sim.legality_errors.len()}",
     )
+    if !sim.legal {
+        for e in sim.legality_errors.view_of() {
+            std.sys.Stdio.eprintln("  ERR ${label}: ${e}")
+        }
+    }
 }
 
 test "remap_tree_stat_block separates colliding TREE_STAT and EX IDs" {

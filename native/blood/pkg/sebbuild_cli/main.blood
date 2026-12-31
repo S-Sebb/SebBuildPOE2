@@ -138,7 +138,7 @@ priv fn run_compare_cmd(cargs: CompareArgs) -> CmdOutput needs { std.sys.Fs, std
     }
 }
 
-pub fn dispatch_cli(args: [str]) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+pub fn dispatch_cli(args: [str]) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
     let parsed = try {
         parse_cli(args)?
     } catch {
@@ -188,7 +188,7 @@ priv fn write_stderr(s: str) needs { std.sys.Stdio } {
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let args = std.os.args()
         let out = dispatch_cli(args.view_of())
         write_stdout(out.stdout)

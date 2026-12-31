@@ -130,7 +130,7 @@ test "parse_cli handles compare (positional & flag forms) and sim" {
 }
 
 test "dispatch_cli returns exit code 2 on invalid args and --fast safety guard" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let r_empty = dispatch_cli(make_args([]).view_of())
         assert r_empty.exit_code == 2u8
 
@@ -159,7 +159,7 @@ test "dispatch_cli returns exit code 2 on invalid args and --fast safety guard" 
 }
 
 test "dispatch_cli live -V, version --json, and unified --audit-only" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let root = auto_detect_repo_root()
 
         let r_v = dispatch_cli(make_args(["--repo-root", root.clone(), "-V"]).view_of())

@@ -512,3 +512,22 @@ test "pale sovereign parser covers >= 351/485 bonus lines into resolved StatDelt
     assert pev_out.deltas.len() >= 2u64
     assert pev_out.unmapped_stats.len() == 0u64
 } }
+
+test "RareJewelMod roll_quality defaults to 0.65 and timeless leaders map accurately" {
+    let m = RareJewelMod { affix_type: "prefix", stat_key: "inc_fire", value: 10.0 }
+    assert m.roll_quality == 0.65
+
+    // Heroic Tragedy (3 leaders)
+    assert (heroic_tragedy_keystone("Vorana") ?? "") == "Black Scythe Training"
+    assert (heroic_tragedy_keystone("Medved") ?? "") == "Circular Teachings"
+    assert (heroic_tragedy_keystone("Olroth") ?? "") == "Knightly Tenets"
+    assert heroic_tragedy_keystone("Unknown") is .None
+
+    // Undying Hate (5 leaders)
+    assert (undying_hate_keystone("Amanamu") ?? "") == "Sacrifice of Flesh"
+    assert (undying_hate_keystone("Kulemak") ?? "") == "Sacrifice of Loyalty"
+    assert (undying_hate_keystone("Kurgal") ?? "") == "Sacrifice of Mind"
+    assert (undying_hate_keystone("Tecrod") ?? "") == "Sacrifice of Blood"
+    assert (undying_hate_keystone("Ulaman") ?? "") == "Sacrifice of Sight"
+    assert undying_hate_keystone("Unknown") is .None
+}

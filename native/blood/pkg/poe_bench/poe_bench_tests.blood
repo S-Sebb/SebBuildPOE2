@@ -61,6 +61,12 @@ test "bench fixtures produce sane non-zero outputs" {
     assert sebbuild.poe_opt_io.state_fingerprint(state) != 0u64
     let loaded = sebbuild.poe_opt_io.load_results_raw(make_sample_results_json())?
     assert loaded.results.stages.len() == 1u64
+
+    let manifests = make_sample_manifests()
+    let ver_js = sebbuild.poe_versions.format_versions_json("0.1.0", manifests.view_of())
+    assert ver_js.contains("\"project_version\": \"0.1.0\"")
+    assert ver_js.contains("\"chayula_dagger_en\"")
+    assert ver_js.contains("\"maa_sword_zh_tw\"")
 }
 
 test "host_fs_benchmarks report exact release timings" {
@@ -96,5 +102,17 @@ test "host_fs_benchmarks report exact release timings" {
         let (ns5, a5) = bench_5_jewel_radius_bitset_iters(5000u64)
         assert a5 > 0u64
         std.sys.Stdio.write_out("bench_5_jewel_radius_bitset (5000 iters, 4 queries/op): ${ns5 / 5000u64} ns/op\n")?
+
+        let (ns11, a11) = bench_11_eval_20_stages_iters(5u64)
+        assert a11 > 0u64
+        std.sys.Stdio.write_out("bench_11_eval_20_stages (5 iters, 20 stages/op): ${ns11 / 5u64} ns/op\n")?
+
+        let (ns12a, a12a) = bench_12a_audit_2_packs_iters(2u64)
+        assert a12a > 0u64
+        std.sys.Stdio.write_out("bench_12a_audit_2_packs_cold (2 iters, 2 packs/op): ${ns12a / 2u64} ns/op\n")?
+
+        let (ns12b, a12b) = bench_12b_audit_2_packs_preloaded_iters(5u64)
+        assert a12b > 0u64
+        std.sys.Stdio.write_out("bench_12b_audit_2_packs_preloaded (5 iters, 2 packs/op): ${ns12b / 5u64} ns/op\n")?
     }
 }

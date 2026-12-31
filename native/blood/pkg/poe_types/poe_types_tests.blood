@@ -39,7 +39,63 @@ test "lua_round and norm_key and xml_escape" {
     assert lua_round_dec(1.235, 2i32) == 1.24
     assert quality_stat_trunc(0.25, 20i32) == 5i64
     assert norm_key("  Ailith’s Chimes ") == "ailith's chimes"
+    assert norm_key("  ‘Heroic   \t\n  Tragedy’  ") == "'heroic tragedy'"
     assert xml_escape("<a & \"b\">") == "&lt;a &amp; &quot;b&quot;&gt;"
+}
+
+test "jewel leader and support effect defaults" {
+    let j = JewelRecord {
+        kind: .FromNothing,
+        socket_nid: 1i32,
+        name: "Test",
+        base_name: "Diamond",
+    }
+    assert j.leader == ""
+    let s = SupportEffect {
+        id: 1u16,
+        name: "Test",
+        name_zh_tw: "",
+        metadata_id: "",
+        tier: 1u8,
+        req_level: 1u8,
+        cost_mult_pct: 100u16,
+        reservation_mult_pct: 100u16,
+        add_spirit: 0u16,
+        req_str: 0u8,
+        req_dex: 0u8,
+        req_int: 0u8,
+        is_lineage: false,
+        obtainable_in_101: true,
+        sim_modeled: false,
+        family_ids: [0u16, 0u16],
+        family_count: 0u8,
+        more_damage: 1.0,
+        more_hit_damage: 1.0,
+        more_ailment_damage: 1.0,
+        more_attack_speed: 1.0,
+        more_cast_speed: 1.0,
+        more_crit_chance: 1.0,
+        more_crit_damage: 1.0,
+        more_aoe: 1.0,
+        more_duration: 1.0,
+        inc_damage: 0.0,
+        inc_attack_speed: 0.0,
+        inc_aoe: 0.0,
+        flat_crit_chance: 0.0,
+        extra_phys_as: [0.0, 0.0, 0.0, 0.0, 0.0],
+        stat_deltas: [],
+    }
+    assert s.more_area_dmg == 1.0
+    assert s.more_melee_dmg == 1.0
+    assert s.more_poison_mag == 1.0
+    assert s.more_bleed_mag == 1.0
+    assert s.more_ignite_mag == 1.0
+    assert s.more_ele_dmg == 1.0
+    assert s.more_phys_dmg == 1.0
+    assert s.more_chaos_dmg == 1.0
+    assert s.close_combat_max_more == 0.0
+    assert s.hit_and_run_more_speed == 0.0
+    assert s.crescendo_non_final_inc_as == 0.0
 }
 
 test "pob_code_encode and decode roundtrip" {

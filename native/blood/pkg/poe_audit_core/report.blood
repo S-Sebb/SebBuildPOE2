@@ -134,3 +134,57 @@ pub fn format_audit_report_json(
     out.push_str("]}")
     out.to_str() ?? "{}"
 }
+
+// Structured summary JSON matching Python's audit_*.json envelope:
+// severity_counts (CRITICAL/HIGH/MEDIUM/LOW/INFO), pillar_counts, passed,
+// stages, and locked_node_counts.
+pub fn format_audit_summary_json(
+    build_id: str,
+    stages_audited: i32,
+    report: sebbuild.poe_types.UnifiedAuditReport,
+    locked_node_counts: [(str, i32)],
+) -> str {
+    let out = std.bytes.Bytes.with_capacity(512u64)
+    let pcounts = compute_pillar_counts(report.findings.view_of())
+    out.push_str("{\"build_id\":")
+    std.json.push_str(mut out, build_id)
+    out.push_str(",\"stages_audited\":")
+    out.push_i64(stages_audited.to_i64())
+    out.push_str(",\"passed\":")
+    out.push_str(if report.passed { "true" } else { "false" })
+    out.push_str(",\"severity_counts\":{\"CRITICAL\":")
+    out.push_i64(report.critical_count.to_i64())
+    out.push_str(",\"HIGH\":")
+    out.push_i64(report.high_count.to_i64())
+    out.push_str(",\"MEDIUM\":")
+    out.push_i64(report.medium_count.to_i64())
+    out.push_str(",\"LOW\":")
+    out.push_i64(report.low_count.to_i64())
+    out.push_str(",\"INFO\":")
+    out.push_i64(report.info_count.to_i64())
+    out.push_str("},\"pillar_counts\":{\"1\":")
+    out.push_i64(pcounts[0].to_i64())
+    out.push_str(",\"2\":")
+    out.push_i64(pcounts[1].to_i64())
+    out.push_str(",\"3\":")
+    out.push_i64(pcounts[2].to_i64())
+    out.push_str(",\"4\":")
+    out.push_i64(pcounts[3].to_i64())
+    out.push_str("},\"stages\":[")
+    let ns = locked_node_counts.len()
+    for i in 0u64..ns {
+        if i > 0u64 { out.push_byte(44u8) }
+        let (sname, _cnt) = locked_node_counts[i]
+        std.json.push_str(mut out, sname)
+    }
+    out.push_str("],\"locked_node_counts\":{")
+    for i in 0u64..ns {
+        if i > 0u64 { out.push_byte(44u8) }
+        let (sname, cnt) = locked_node_counts[i]
+        std.json.push_str(mut out, sname)
+        out.push_byte(58u8)
+        out.push_i64(cnt.to_i64())
+    }
+    out.push_str("}}")
+    out.to_str() ?? "{}"
+}

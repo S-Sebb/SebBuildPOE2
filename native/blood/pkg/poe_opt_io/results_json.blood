@@ -767,7 +767,7 @@ pub fn parse_item_json(slot_key: str, c: std.json.Cursor) -> sebbuild.poe_types.
                         .Some(fld) => {
                             if fld.value.kind()? == .Number {
                                 let k_s = fld.key_str()?
-                                match sebbuild.poe_types.stat_id_from_name(k_s) {
+                                match sebbuild.poe_types.resolve_gear_stat_id(k_s) {
                                     .Some(sid) => {
                                         global_stats.push(sebbuild.poe_types.StatDelta { id: sid, val: fld.value.as_f64()? })
                                     },
@@ -1243,7 +1243,112 @@ fn empty_defense(ehp: f64) -> sebbuild.poe_types.DefenseSummary {
     }
 }
 
-fn parse_sim_summary(c: std.json.Cursor, pob_ws1: f64, pob_ws2: f64) -> (sebbuild.poe_types.SimResult, Vec<str>, f64, Vec<str>) fails { std.json.Bad } {
+fn sum_item_stat(item: sebbuild.poe_types.LiteralItem, target_id: u16) -> f64 {
+    let total: f64 = 0.0
+    for sd in item.global_stats {
+        if sd.id == target_id {
+            total = total + sd.val
+        }
+    }
+    total
+}
+
+fn is_slot_for_ws(slot: sebbuild.poe_types.ItemSlot, ws: i32) -> bool {
+    match slot {
+        .Weapon1 | .Offhand1 => ws == 1i32,
+        .Weapon2 | .Offhand2 => ws == 2i32,
+        .Weapon3 | .Offhand3 => ws == 3i32,
+        _ => true,
+    }
+}
+
+// Computes net WS1 movement speed (%) from equipped items' computed_global
+// move_speed/inc_ms (stat id 508) plus local ms_pen (e.g. body armour penalty).
+fn compute_state_move_speed_pct(st: sebbuild.poe_types.BuildState) -> f64 {
+    let total: f64 = 0.0
+    for it in st.items {
+        if !is_slot_for_ws(it.slot, 1i32) { continue }
+        total = total + sum_item_stat(it, 508u16) + it.local.ms_pen
+    }
+    total
+}
+
+// Computes equipment Item Rarity (%) as minimum across active weapon sets,
+// mirroring Python's _compute_equip_item_rarity in unified/export.py.
+fn compute_state_item_rarity_pct(st: sebbuild.poe_types.BuildState) -> f64 {
+    if st.items.is_empty() { return 0.0 }
+    let has_ws3 = for it in st.items {
+        if it.slot == .Weapon3 || it.slot == .Offhand3 {
+            break true
+        }
+    } else {
+        false
+    }
+    let max_ws: i32 = if has_ws3 { 3i32 } else { 2i32 }
+    let min_total: f64 = 0.0
+    let have_min = false
+    for ws in 1i32..(max_ws + 1i32) {
+        let total: f64 = 0.0
+        let ing_pct: f64 = 0.0
+        let has_gravebind = false
+        let has_wanderer = false
+        let r1_iir: f64 = 0.0
+        let r2_iir: f64 = 0.0
+        let r1_is_kalandra = false
+        let r2_is_kalandra = false
+        let has_r1 = false
+        let has_r2 = false
+        for it in st.items {
+            if !is_slot_for_ws(it.slot, ws) { continue }
+            if it.name == "Gravebind" { has_gravebind = true }
+            if it.name == "The Wanderer" { has_wanderer = true }
+            let item_iir: f64 = sum_item_stat(it, 394u16)
+            total = total + item_iir
+            if it.name == "Morior Invictus" && item_iir == 0.0 {
+                let per_sock: f64 = sum_item_stat(it, 395u16)
+                if per_sock > 0.0 {
+                    total = total + per_sock * it.augments.len().to_f64()
+                }
+            }
+            ing_pct = ing_pct + sum_item_stat(it, 385u16)
+            if it.slot == .Ring1 {
+                has_r1 = true
+                r1_iir = item_iir
+                r1_is_kalandra = it.name == "Kalandra's Touch"
+            } else if it.slot == .Ring2 {
+                has_r2 = true
+                r2_iir = item_iir
+                r2_is_kalandra = it.name == "Kalandra's Touch"
+            }
+        }
+        if has_r1 && has_r2 {
+            if r1_is_kalandra && !r2_is_kalandra && r1_iir == 0.0 {
+                total = total + r2_iir
+            } else if r2_is_kalandra && !r1_is_kalandra && r2_iir == 0.0 {
+                total = total + r1_iir
+            }
+        }
+        if ing_pct > 0.0 {
+            let scale_delta: f64 = ing_pct / 100.0
+            total = total + (r1_iir + r2_iir) * scale_delta
+        }
+        if has_gravebind { total = 20.0 }
+        if has_wanderer { total = 0.0 }
+        if !have_min || total < min_total {
+            min_total = total
+            have_min = true
+        }
+    }
+    if have_min { min_total } else { 0.0 }
+}
+
+fn parse_sim_summary(
+    c: std.json.Cursor,
+    pob_ws1: f64,
+    pob_ws2: f64,
+    fallback_ms: f64,
+    fallback_iir: f64,
+) -> (sebbuild.poe_types.SimResult, Vec<str>, f64, Vec<str>) fails { std.json.Bad } {
     let violations = parse_opt_str_vec(c, "violations")?
     let boss_dps: f64 = opt_f64_or(c, "boss_dps", 0.0)?
     let clear_dps: f64 = opt_f64_or(c, "clear_dps", 0.0)?
@@ -1253,6 +1358,17 @@ fn parse_sim_summary(c: std.json.Cursor, pob_ws1: f64, pob_ws2: f64) -> (sebbuil
         if pob_ws1 < pob_ws2 { pob_ws1 } else { pob_ws2 }
     } else {
         ehp_est
+    }
+    let move_speed_pct: f64 = match c.opt_f64("move_speed_pct")? {
+        .Some(v) => v,
+        .None => fallback_ms,
+    }
+    let item_rarity_pct: f64 = match c.opt_f64("item_rarity_pct")? {
+        .Some(v) => v,
+        .None => match c.opt_f64("equip_item_rarity_pct")? {
+            .Some(v2) => v2,
+            .None => fallback_iir,
+        },
     }
     let fun_score: f64 = opt_f64_or(c, "fun_score", 0.0)?
     let fun_met = opt_i32_or(c, "fun_criteria_met", 0i32)?
@@ -1275,8 +1391,8 @@ fn parse_sim_summary(c: std.json.Cursor, pob_ws1: f64, pob_ws2: f64) -> (sebbuil
         sim_ehp_ws1: ehp_est,
         sim_ehp_ws2: ehp_est,
         sim_ehp_min: ehp_min,
-        move_speed_pct: 0.0,
-        item_rarity_pct: 0.0,
+        move_speed_pct: move_speed_pct,
+        item_rarity_pct: item_rarity_pct,
         spirit_total: opt_f64_or(c, "spirit_ws1_cap", 0.0)?,
         spirit_reserved: opt_f64_or(c, "spirit_ws1_used", 0.0)?,
         total_cost_div: 0.0,
@@ -1323,6 +1439,8 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
     write_json_kv_sep(mut out, "fun_criteria_met", false); write_json_i32(mut out, s.fun_criteria_met)
     write_json_kv_sep(mut out, "flashy_score", false); write_json_f64(mut out, ex.flashy_score)
     write_json_kv_sep(mut out, "flashy_effects", false); write_json_str_array(mut out, ex.flashy_effects.view_of())
+    write_json_kv_sep(mut out, "move_speed_pct", false); write_json_f64(mut out, s.move_speed_pct)
+    write_json_kv_sep(mut out, "item_rarity_pct", false); write_json_f64(mut out, s.item_rarity_pct)
     out.push_byte(125u8)
 }
 
@@ -1451,14 +1569,16 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
                                 .Some(st_c) => parse_build_state_json(st_c, build_id, class_name, char_lv)?,
                                 .None => fail std.json.Bad { at: s_cur.offset(), expected: "state object", found: .Missing },
                             }
+                            let fallback_ms: f64 = compute_state_move_speed_pct(st)
+                            let fallback_iir: f64 = compute_state_item_rarity_pct(st)
                             let (sim, violations, flashy_score, flashy_effects) = match s_cur.opt_field("sim_summary")? {
-                                .Some(sim_c) => parse_sim_summary(sim_c, pob_ws1, pob_ws2)?,
+                                .Some(sim_c) => parse_sim_summary(sim_c, pob_ws1, pob_ws2, fallback_ms, fallback_iir)?,
                                 .None => (
                                     sebbuild.poe_types.SimResult {
                                         legal: true, legality_errors: Vec.new<str>(),
                                         boss_dps: 0.0, clear_dps: 0.0, exp_clear_dps: 0.0, objective: 0.0,
                                         effective_pool: 0.0, sim_ehp_ws1: 0.0, sim_ehp_ws2: 0.0, sim_ehp_min: 0.0,
-                                        move_speed_pct: 0.0, item_rarity_pct: 0.0, spirit_total: 0.0, spirit_reserved: 0.0,
+                                        move_speed_pct: fallback_ms, item_rarity_pct: fallback_iir, spirit_total: 0.0, spirit_reserved: 0.0,
                                         total_cost_div: 0.0, fun_score: 0.0, fun_criteria_met: 0i32,
                                         boss_oom_events: 0i32, clear_oom_events: 0i32,
                                         boss_timeline: empty_timeline(0.0),

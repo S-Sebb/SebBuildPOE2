@@ -201,8 +201,8 @@ pub fn compute_boss_decay_window_bonus(
     std.f64.max(0.0, dw_dmg - avg_boss_dps * dw_cast_s)
 }
 
-priv fn apply_herald_ail_step(
-    session_h: u64,
+priv fn apply_herald_ail_step_session(
+    mut session: sebbuild.combat_sim.CombatSession,
     t: f64,
     flags: i32,
     total_dmg: f64,
@@ -210,7 +210,7 @@ priv fn apply_herald_ail_step(
     fire_dmg: f64,
     light_dmg: f64,
     phys_pre_mit: f64,
-) -> Option<sebbuild.combat_sim.CombatQueryC> {
+) -> sebbuild.combat_sim.CombatQueryC {
     let inp = sebbuild.combat_sim.CombatAilStepInC {
         t,
         do_ail_hit: 1i32,
@@ -235,17 +235,17 @@ priv fn apply_herald_ail_step(
         poison_dur: 0.0,
         poison_dps_1: 0.0,
     }
-    sebbuild.combat_sim.combat_session_step_ail(session_h, inp)
+    session.step_ail(inp)
 }
 
 /// Update Clear/Expedition pack mob HP, overkill, on-kill recovery, Grasp of Darkness,
-/// and all 5 Heralds (`HoI`, `HoT`, `HoA`, `HoB`, `HoC`) calling `CombatSession` directly.
+/// and all 5 Heralds (`HoI`, `HoT`, `HoA`, `HoB`, `HoC`) calling an owned `CombatSession` directly.
 ///
 /// W19 FIX: `can_trigger_hoa` enforces the non-Herald Attack gate for Herald of Ash overkill ignites!
-pub fn step_herald_effects(
+pub fn step_herald_effects_session(
     mut st: TimelineState,
     cfg: TimelineConfig,
-    session_h: u64,
+    mut session: sebbuild.combat_sim.CombatSession,
     single_target_dmg: f64,
     single_hit_dmg: f64,
     b_dps: f64,
@@ -260,23 +260,11 @@ pub fn step_herald_effects(
     let can_inflict_decay: bool = step_flags.can_inflict_decay
     let can_trigger_hoa: bool = step_flags.can_trigger_hoa
     let no_dot: bool = step_flags.no_dot
-    let mut_q_opt = sebbuild.combat_sim.combat_session_query(session_h, t)
-    let frozen_now: bool = match mut_q_opt {
-        .Some(q) => t < q.ail.freeze_until_t,
-        .None => false,
-    }
-    let shock_prob_now: f64 = match mut_q_opt {
-        .Some(q) => if q.ail.has_shock_events != 0i32 { q.ail.shock_prob } else { 0.0 },
-        .None => 0.0,
-    }
-    let ignite_prob_now: f64 = match mut_q_opt {
-        .Some(q) => if q.ail.has_ignite_events != 0i32 { q.ail.ignite_prob } else { 0.0 },
-        .None => 0.0,
-    }
-    let chill_now: bool = match mut_q_opt {
-        .Some(q) => t < q.ail.chill_until_t,
-        .None => false,
-    }
+    let q = session.query(t)
+    let frozen_now: bool = t < q.ail.freeze_until_t
+    let shock_prob_now: f64 = if q.ail.has_shock_events != 0i32 { q.ail.shock_prob } else { 0.0 }
+    let ignite_prob_now: f64 = if q.ail.has_ignite_events != 0i32 { q.ail.ignite_prob } else { 0.0 }
+    let chill_now: bool = t < q.ail.chill_until_t
 
     st.mob_bl = std.f64.min(cfg.monster_base_life, st.mob_bl + b_dps * dt)
     if can_inflict_decay && hc.has_hoc {
@@ -295,8 +283,8 @@ pub fn step_herald_effects(
             | sebbuild.combat_sim.FLAG_CAN_BLIND
             | sebbuild.combat_sim.FLAG_CAN_UNBOUND_FURY
             | sebbuild.combat_sim.FLAG_IS_PLAYER
-        let _ = apply_herald_ail_step(
-            session_h,
+        let _ = apply_herald_ail_step_session(
+            mut session,
             t,
             ht_flags,
             hc.hot_total_dmg,
@@ -329,25 +317,19 @@ pub fn step_herald_effects(
 
     // On-kill recovery / drain
     if cfg.life_on_kill_net > 0.0 {
-        let _ = sebbuild.combat_sim.combat_session_ledger_hit(
-            session_h, 2i32, t, 0.0, 0.0, cfg.life_on_kill_net, false, 0.0
-        )
+        session.ledger_hit(2i32, t, 0.0, 0.0, cfg.life_on_kill_net, false, 0.0)
     } else if cfg.life_on_kill_net < 0.0 && !cfg.chaos_inoculation {
-        let _ = sebbuild.combat_sim.combat_session_spend_self_dmg(session_h, t, -cfg.life_on_kill_net)
+        session.spend_self_dmg(t, -cfg.life_on_kill_net)
     }
     if cfg.mana_on_kill > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
-        let _ = sebbuild.combat_sim.combat_session_ledger_hit(
-            session_h, 1i32, t, 0.0, 0.0, cfg.mana_on_kill, false, 0.0
-        )
+        session.ledger_hit(1i32, t, 0.0, 0.0, cfg.mana_on_kill, false, 0.0)
     }
     if cfg.mrem_per_globe > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
         let no_ch: f64 = if chill_now { 0.0 } else { 1.0 }
         let no_fr: f64 = if frozen_now { 0.0 } else { 1.0 }
         let p_ail: f64 = 1.0 - no_ch * no_fr * (1.0 - shock_prob_now) * (1.0 - ignite_prob_now)
         if p_ail > 0.0 {
-            let _ = sebbuild.combat_sim.combat_session_ledger_hit(
-                session_h, 1i32, t, 0.0, 0.0, cfg.mrem_per_globe * 0.25 * p_ail, false, 0.0
-            )
+            session.ledger_hit(1i32, t, 0.0, 0.0, cfg.mrem_per_globe * 0.25 * p_ail, false, 0.0)
         }
     }
 
@@ -396,8 +378,8 @@ pub fn step_herald_effects(
             | sebbuild.combat_sim.FLAG_CAN_BLIND
             | sebbuild.combat_sim.FLAG_CAN_UNBOUND_FURY
             | sebbuild.combat_sim.FLAG_IS_PLAYER
-        let _ = apply_herald_ail_step(
-            session_h,
+        let _ = apply_herald_ail_step_session(
+            mut session,
             t,
             hb_flags,
             mut_hd,
@@ -440,8 +422,8 @@ pub fn step_herald_effects(
             | sebbuild.combat_sim.FLAG_CAN_BLIND
             | sebbuild.combat_sim.FLAG_CAN_UNBOUND_FURY
             | sebbuild.combat_sim.FLAG_IS_PLAYER
-        let _ = apply_herald_ail_step(
-            session_h,
+        let _ = apply_herald_ail_step_session(
+            mut session,
             t,
             hi_flags,
             hc.hoi_total_dmg,
@@ -478,7 +460,7 @@ pub fn step_herald_effects(
             let hoa_dps: f64 = 0.35 * 0.20 * hoa_ok_frac * kb_overkill * hoa_res_m * hoa_taken_m
             if hoa_dps > 0.0 {
                 st.activated_mask = st.activated_mask | ACT_HOA
-                let _ = sebbuild.combat_sim.combat_session_push_ignite(session_h, t, t + 5.0, hoa_dps)
+                session.push_ignite(t, t + 5.0, hoa_dps)
             }
         }
     }
@@ -493,4 +475,35 @@ pub fn step_herald_effects(
     st.mob_bl = 0.0
     st.mob_decay = 0.0
     st.last_pack_kill_t = t
+}
+
+/// Update Clear/Expedition pack mob HP, overkill, on-kill recovery, Grasp of Darkness,
+/// and all 5 Heralds (`HoI`, `HoT`, `HoA`, `HoB`, `HoC`) via a boxed `CombatSession` handle.
+pub fn step_herald_effects(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    session_h: u64,
+    single_target_dmg: f64,
+    single_hit_dmg: f64,
+    b_dps: f64,
+    dt: f64,
+    n_hits: i32,
+    grasp_exp_dmg: f64,
+    step_flags: HeraldStepFlags,
+) {
+    let _ = std.hot.try_with_box_mut(session_h) { (mut s: sebbuild.combat_sim.CombatSession) -> bool =>
+        step_herald_effects_session(
+            mut st,
+            cfg,
+            mut s,
+            single_target_dmg,
+            single_hit_dmg,
+            b_dps,
+            dt,
+            n_hits,
+            grasp_exp_dmg,
+            step_flags,
+        )
+        true
+    }
 }
