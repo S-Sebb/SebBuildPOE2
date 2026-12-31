@@ -174,7 +174,13 @@ priv fn worst_ele_res_penalty(stage: sebbuild.poe_types.StageSpec, ex: StageObje
     let target_floor: f64 = stage_target_ele_res_floor(stage)
     if min_ele < target_floor {
         let shortfall: f64 = target_floor - min_ele
-        let per_pt: f64 = if stage.tier == .Early { 0.018 } else { 0.015 }
+        let per_pt: f64 = if stage.tier == .Early {
+            0.045
+        } else if stage.tier == .Mid {
+            0.055
+        } else {
+            0.015
+        }
         let neg_steep: f64 = if (!stage.is_campaign() || stage.stage_num >= 4i32) && min_ele < 0.0 {
             0.025 * (-min_ele)
         } else {
@@ -323,7 +329,13 @@ pub fn compute_stage_objective_full(
             + std.f64.max(0.0, 75.0 - ex.bare_fire_res_ws2)
             + std.f64.max(0.0, 75.0 - ex.bare_cold_res_ws2)
             + std.f64.max(0.0, 75.0 - ex.bare_light_res_ws2)
-        let cap_wt: f64 = if stage.tier == .Early { 0.0035 } else { 0.0025 }
+        let cap_wt: f64 = if stage.tier == .Early {
+            0.012
+        } else if stage.tier == .Mid {
+            0.015
+        } else {
+            0.0025
+        }
         worst_ele_res_pen + cap_wt * cap_gap * ele_res_penalty_mult(ex)
     } else {
         worst_ele_res_pen
