@@ -79,6 +79,42 @@ test "attr_equip checks float scaling boundary and +5 cumulative support req" {
     assert errs.len() == 1u64
 }
 
+test "attr_equip validates circular equip and negative grant edge cases" {
+    let empty_ag: [ActiveGemRequirement; 0] = []
+    let empty_sg: [SupportGemRequirement; 0] = []
+
+    // Case A: Negative grant drops full gear below a requirement even though step 1
+    // excludes negative grants from other items.
+    // Base 60 Str. Item A needs 60, grants -15 (full 45). Item B needs 55, grants 0.
+    // Step 1 passes both (B sees 60 >= 55; A sees 60 >= 60), step 2 finds order [A, B] fails
+    // because after A equips Str=45 < 55, and after B equips A drops Str=45 < 55.
+    let base_a = AttributeTriple.from_ints(60i32, 10i32, 10i32)
+    let gear_a = [
+        GearAttributeSpec { slot: "Ring1", name: "Penalty", req_str: 60i32, grant_str: -15i32, weapon_sets_mask: 1u8 },
+        GearAttributeSpec { slot: "Boots", name: "Heavy", req_str: 55i32, grant_str: 0i32, weapon_sets_mask: 1u8 },
+    ]
+    // Valid equip order exists (Boots first while Str=60, then Penalty drops Str to 45),
+    // so step 2 succeeds, and step 3 catches unmet requirements with full gear for both items
+    // (Penalty: 45 < 60, Heavy: 45 < 55).
+    let stuck_a = find_unequippable_item_indices(base_a, gear_a, 0.0, 0.0, 0.0)
+    assert stuck_a.len() == 0u64
+    let errs_a = validate_attribute_requirements(base_a, gear_a, empty_ag, empty_sg, [1u8], 0.0, 0.0, 0.0)
+    assert errs_a.len() == 2u64
+
+    // Case B: Mutual negative-grant deadlock where NO equip order exists.
+    // Base 60 Str. Both items need 55 Str and grant -10 Str.
+    // Equipping either drops Str to 50 < 55, blocking the other.
+    let gear_b = [
+        GearAttributeSpec { slot: "Ring1", name: "DrainA", req_str: 55i32, grant_str: -10i32, weapon_sets_mask: 1u8 },
+        GearAttributeSpec { slot: "Ring2", name: "DrainB", req_str: 55i32, grant_str: -10i32, weapon_sets_mask: 1u8 },
+    ]
+    let stuck_b = find_unequippable_item_indices(base_a, gear_b, 0.0, 0.0, 0.0)
+    assert stuck_b.len() == 1u64
+    let errs_b = validate_attribute_requirements(base_a, gear_b, empty_ag, empty_sg, [1u8], 0.0, 0.0, 0.0)
+    // Expect circular loop error + full gear unmet req errors for both items.
+    assert errs_b.len() == 3u64
+}
+
 // ---------------------------------------------------------------------------
 // 2. Skill slots, Lineage Limit-1, gemFamily, Spirit (LMTG), Limited augments
 // ---------------------------------------------------------------------------
@@ -139,6 +175,31 @@ test "spirit budget enforces Lead me through Grace blocking equipment and jewel_
     // LMTG active: rejects equipment + jewel_item (2 errors), keeps campaign + passive_area (112 >= 30)
     let errs = validate_spirit_budget(hosts, sources, true, [1u8, 2u8])
     assert errs.len() == 2u64
+}
+
+test "spirit budget handles LMTG with Atziri's Communion life-reserved persistent host" {
+    // Atziri's Communion converts a Persistent Skill to reserve Life instead of Spirit (0 Spirit reserved).
+    let hosts = [
+        PersistentSpiritHost { name: "Herald of Thunder", base_spirit: 30.0, res_mult: 1.0, weapon_sets_mask: 3u8 },
+        PersistentSpiritHost { name: "Blink (Atziri's Communion)", base_spirit: 60.0, res_mult: 0.0, weapon_sets_mask: 3u8 },
+        PersistentSpiritHost { name: "Combat Frenzy (Atziri's Communion)", base_spirit: 30.0, more_res: 0.0, weapon_sets_mask: 3u8 },
+    ]
+    let sources_ok = [
+        SpiritSource { name: "Campaign", amount: 30.0, kind: .Campaign, weapon_sets_mask: 3u8 },
+    ]
+    // Under LMTG, only Herald reserves Spirit (30 <= 30), while Atziri's Communion hosts reserve 0 Spirit.
+    let errs_ok = validate_spirit_budget(hosts, sources_ok, true, [1u8, 2u8])
+    assert errs_ok.len() == 0u64
+
+    // Adding an Equipment or JewelItem Spirit source under LMTG is still rejected (2 errors),
+    // and without Atziri's Communion conversion the budget overflows.
+    let sources_bad = [
+        SpiritSource { name: "Campaign", amount: 30.0, kind: .Campaign, weapon_sets_mask: 3u8 },
+        SpiritSource { name: "Amulet Spirit", amount: 50.0, kind: .Equipment, weapon_sets_mask: 3u8 },
+        SpiritSource { name: "Jewel Spirit", amount: 10.0, kind: .JewelItem, weapon_sets_mask: 3u8 },
+    ]
+    let errs_bad = validate_spirit_budget(hosts, sources_bad, true, [1u8])
+    assert errs_bad.len() == 2u64
 }
 
 test "limited augments enforce shared groups and Bejewelled 0 socket cap" {

@@ -319,7 +319,7 @@ pub fn build_pob2_xml_with_weapon_sets(
     let num_ws = if opts.num_weapon_sets >= 1i32 { opts.num_weapon_sets } else { 2i32 }
 
     let out = std.bytes.Bytes.with_capacity(8192u64)
-    out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PathOfBuilding2>\n")
+    out.push_str("<PathOfBuilding2>\n")
 
     // <Build>
     out.push_str("  <Build")
@@ -419,7 +419,7 @@ pub fn build_pob2_xml_with_weapon_sets(
             push_attr_i64(mut out, "id", item_id.to_i64())
             out.push_str(">\n")
             out.push_str(sebbuild.poe_types.xml_escape(it.text.trim()))
-            out.push_str("\n    </Item>\n")
+            out.push_str("\n</Item>\n")
 
             itemset_buf.push_str("      <Slot")
             push_attr(mut itemset_buf, "name", it.slot_name)
@@ -435,7 +435,7 @@ pub fn build_pob2_xml_with_weapon_sets(
             push_attr_i64(mut out, "id", item_id.to_i64())
             out.push_str(">\n")
             out.push_str(sebbuild.poe_types.xml_escape(jtext.trim()))
-            out.push_str("\n    </Item>\n")
+            out.push_str("\n</Item>\n")
 
             let jslot = std.bytes.Bytes.with_capacity(20u64)
             jslot.push_str("Jewel ")

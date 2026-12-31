@@ -76,6 +76,29 @@ pub struct DefenseExtras {
     pub self_blinded_ev_mult: f64 = 1.0,
     pub ele_pen_pct: f64 = 0.0,
     pub enemy_accuracy_override: f64 = 0.0,
+    // Layer B combat buffs & downsides (matching `unified/sim.py:_estimate_combat_ehp_for_ws`):
+    pub is_boss_ws: bool = false,
+    pub timeline_ev_mult: f64 = 1.0,
+    pub wind_dancer_ev_mult: f64 = 1.0,
+    pub ghost_dance_es_regen_s: f64 = 0.0,
+    pub has_defiance_banner: bool = false,
+    pub has_dread_banner: bool = false,
+    pub scavenged_plating_more_ar_per_stack: f64 = 0.0,
+    pub scavenged_plating_can_break_armour: bool = false,
+    pub barkskin_es_lost_frac: f64 = 0.0,
+    pub cloak_of_darkness_guard_per_darkness: f64 = 0.0,
+    pub max_darkness: f64 = 0.0,
+    pub has_cloak_of_darkness_skill: bool = false,
+    pub magma_barrier_block_inc: f64 = 0.0,
+    pub has_shield: bool = false,
+    pub stone_of_lazhwar_block_pct: f64 = 0.0,
+    pub has_charge_regulation_endurance: bool = false,
+    pub charge_reg_end_more_def_pct: f64 = 0.0,
+    pub has_atziri_allure: bool = false,
+    pub curses_reflected_to_self: bool = false,
+    pub reflect_shock_to_self: bool = false,
+    pub has_abyssus: bool = false,
+    pub max_rage: f64 = 0.0,
 }
 
 pub fn DefenseExtras.default() -> DefenseExtras {
@@ -209,6 +232,105 @@ priv fn normalized_row(mat: [f64; 25], src: u64) -> [f64; 5] {
 priv fn seraph_eff_res(capped_res: f64) -> f64 {
     let eff_taken: f64 = 0.80 * (1.0 - capped_res / 100.0) + 0.20 * 0.10
     100.0 * (1.0 - eff_taken)
+}
+
+priv fn effective_abyssus_inc_taken_pct(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    ex: DefenseExtras,
+) -> f64 {
+    if ex.abyssus_inc_taken_pct > 0.0 {
+        ex.abyssus_inc_taken_pct
+    } else if ex.has_abyssus {
+        let per_rage: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE)
+        let eff_pr: f64 = if per_rage > 0.0 { per_rage } else { 1.0 }
+        eff_pr * std.f64.max(0.0, ex.max_rage) * 0.5
+    } else {
+        0.0
+    }
+}
+
+priv fn resolve_single_ele_res(
+    already_scaled: f64,
+    raw_val: f64,
+    has_raw: bool,
+    has_override: bool,
+    curse_delta: f64,
+    off_val: f64,
+    stat_inc: f64,
+    extra_inc: f64,
+    max_cap: f64,
+) -> f64 {
+    if has_override {
+        return std.f64.min(max_cap, already_scaled + curse_delta)
+    }
+    let base_scale: f64 = std.f64.max(0.0, 1.0 + stat_inc / 100.0)
+    let total_scale: f64 = std.f64.max(0.0, 1.0 + (stat_inc + extra_inc) / 100.0)
+    let uncap: f64 = if has_raw {
+        trunc_zero((raw_val + curse_delta + off_val) * total_scale)
+    } else if extra_inc == 0.0 {
+        if curse_delta == 0.0 && off_val == 0.0 {
+            already_scaled
+        } else {
+            trunc_zero(already_scaled + (curse_delta + off_val) * base_scale)
+        }
+    } else if base_scale > 0.0 {
+        // Never re-multiply `already_scaled` by `1 + stat_inc / 100`; apply only the extra delta.
+        let d_scale: f64 = total_scale - base_scale
+        trunc_zero(already_scaled + (already_scaled / base_scale) * d_scale + (curse_delta + off_val) * total_scale)
+    } else {
+        trunc_zero((already_scaled + curse_delta + off_val) * std.f64.max(0.0, 1.0 + extra_inc / 100.0))
+    }
+    std.f64.min(max_cap, uncap)
+}
+
+// Resolve net `(fire, cold, light, chaos)` resistances without double-applying `STAT_INC_ELE_RES_PCT`.
+// `poe_sim_stats/resolve_stats.blood` already scales and clamps `ws_stats.res[1..3]` by `STAT_INC_ELE_RES_PCT`.
+// When `STAT_EX_RAW_{FIRE,COLD,LIGHT}_RES` are populated, recomputes cleanly from raw (preserving overcap).
+// Otherwise scales ONLY the extra Layer B deltas (`ex.inc_ele_res_pct`, self-curse, campaign/act offsets).
+priv fn resolve_net_resistances(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    ex: DefenseExtras,
+    eff_self_cursed: bool,
+    apply_seraph: bool,
+    is_ci: bool,
+    max_res_f: f64,
+    max_res_c: f64,
+    max_res_l: f64,
+) -> (f64, f64, f64, f64) {
+    let raw_f: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_EX_RAW_FIRE_RES)
+    let raw_c: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_EX_RAW_COLD_RES)
+    let raw_l: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_EX_RAW_LIGHT_RES)
+    let has_raw: bool = raw_f != 0.0 || raw_c != 0.0 || raw_l != 0.0
+    let ov_mask: u64 = ws_stats.stats.get(sebbuild.poe_types.STAT_EX_RES_OVERRIDE_MASK).to_u64()
+    let stat_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ELE_RES_PCT)
+    let curse_delta: f64 = if eff_self_cursed { -12.0 } else { 0.0 }
+
+    let net_fire: f64 = resolve_single_ele_res(
+        ws_stats.res[1u64], raw_f, has_raw, (ov_mask & 1u64) != 0u64,
+        curse_delta, ex.campaign_fire_res_pct + ex.act_ele_res_penalty_pct,
+        stat_inc, ex.inc_ele_res_pct, max_res_f,
+    )
+    let net_cold: f64 = resolve_single_ele_res(
+        ws_stats.res[2u64], raw_c, has_raw, (ov_mask & 2u64) != 0u64,
+        curse_delta, ex.campaign_cold_res_pct + ex.act_ele_res_penalty_pct,
+        stat_inc, ex.inc_ele_res_pct, max_res_c,
+    )
+    let net_light: f64 = resolve_single_ele_res(
+        ws_stats.res[3u64], raw_l, has_raw, (ov_mask & 4u64) != 0u64,
+        curse_delta, ex.campaign_light_res_pct + ex.act_ele_res_penalty_pct,
+        stat_inc, ex.inc_ele_res_pct, max_res_l,
+    )
+    let net_chaos: f64 = std.f64.min(ws_stats.max_res[4u64], ws_stats.res[4u64] + curse_delta + ex.campaign_chaos_res_pct)
+
+    if apply_seraph {
+        let sf: f64 = seraph_eff_res(net_fire)
+        let sc: f64 = seraph_eff_res(net_cold)
+        let sl: f64 = seraph_eff_res(net_light)
+        let sch: f64 = if is_ci { 100.0 } else { seraph_eff_res(net_chaos) }
+        (sf, sc, sl, sch)
+    } else {
+        (net_fire, net_cold, net_light, net_chaos)
+    }
 }
 
 priv fn solve_goregirdle_taken(
@@ -385,40 +507,11 @@ pub fn compute_defense_for_ws_with(
     let is_bm: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
     let bare: bool = ex.bare_pob
 
-    let rf: f64 = ws_stats.res[1u64]
-    let rc: f64 = ws_stats.res[2u64]
-    let rl: f64 = ws_stats.res[3u64]
-    let rch: f64 = ws_stats.res[4u64]
-    let eff_self_cursed: bool = if bare { false } else { ex.self_cursed }
-    if eff_self_cursed {
-        rf = rf - 12.0
-        rc = rc - 12.0
-        rl = rl - 12.0
-        rch = rch - 12.0
-    }
-
-    let inc_ele_res: f64 = ex.inc_ele_res_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ELE_RES_PCT)
-    if inc_ele_res != 0.0 {
-        let scale: f64 = std.f64.max(0.0, 1.0 + inc_ele_res / 100.0)
-        let f_off: f64 = ex.campaign_fire_res_pct + ex.act_ele_res_penalty_pct
-        let c_off: f64 = ex.campaign_cold_res_pct + ex.act_ele_res_penalty_pct
-        let l_off: f64 = ex.campaign_light_res_pct + ex.act_ele_res_penalty_pct
-        rf = trunc_zero((rf + f_off) * scale) - f_off
-        rc = trunc_zero((rc + c_off) * scale) - c_off
-        rl = trunc_zero((rl + l_off) * scale) - l_off
-    }
-
-    let net_fire: f64 = std.f64.min(ws_stats.max_res[1u64], rf + ex.campaign_fire_res_pct + ex.act_ele_res_penalty_pct)
-    let net_cold: f64 = std.f64.min(ws_stats.max_res[2u64], rc + ex.campaign_cold_res_pct + ex.act_ele_res_penalty_pct)
-    let net_light: f64 = std.f64.min(ws_stats.max_res[3u64], rl + ex.campaign_light_res_pct + ex.act_ele_res_penalty_pct)
-    let net_chaos: f64 = std.f64.min(ws_stats.max_res[4u64], rch + ex.campaign_chaos_res_pct)
-
-    if !bare && ex.has_seraphs_heart {
-        net_fire = seraph_eff_res(net_fire)
-        net_cold = seraph_eff_res(net_cold)
-        net_light = seraph_eff_res(net_light)
-        net_chaos = if is_ci { 100.0 } else { seraph_eff_res(net_chaos) }
-    }
+    let eff_self_cursed: bool = if bare { false } else { ex.self_cursed || ex.has_atziri_allure || ex.curses_reflected_to_self }
+    let (net_fire, net_cold, net_light, net_chaos) = resolve_net_resistances(
+        ws_stats, ex, eff_self_cursed, !bare && ex.has_seraphs_heart, is_ci,
+        ws_stats.max_res[1u64], ws_stats.max_res[2u64], ws_stats.max_res[3u64],
+    )
 
     // Eldritch Battery converts ES to Mana (if caller has not already zeroed max_es).
     let eff_es: f64 = if is_eb { 0.0 } else { std.f64.max(0.0, ws_stats.max_es) }
@@ -526,7 +619,8 @@ pub fn compute_defense_for_ws_with(
     let cm_s: f64 = 1.0
     let ehp_only_s: f64 = ev_cap_ehp_s
 
-    let all_taken_inc: f64 = ex.dmg_taken_inc_pct - ex.dmg_taken_red_pct + (if !bare && ex.abyssus_inc_taken_pct > 0.0 { ex.abyssus_inc_taken_pct } else { 0.0 })
+    let eff_abyssus: f64 = if !bare { effective_abyssus_inc_taken_pct(ws_stats, ex) } else { 0.0 }
+    let all_taken_inc: f64 = ex.dmg_taken_inc_pct - ex.dmg_taken_red_pct + eff_abyssus
     let phys_taken_m: f64 = std.f64.max(0.01, 1.0 + (all_taken_inc + ex.phys_dmg_taken_inc_pct) / 100.0)
     let ele_taken_m: f64 = std.f64.max(0.01, 1.0 + (all_taken_inc + ex.ele_dmg_taken_inc_pct) / 100.0)
     let chaos_taken_m: f64 = std.f64.max(0.01, 1.0 + (all_taken_inc + ex.chaos_dmg_taken_inc_pct) / 100.0)
@@ -844,13 +938,23 @@ pub fn compute_defense_for_ws(
     compute_defense_for_ws_with(ws_stats, enemy_lv, boss, DefenseExtras.default())
 }
 
-/// Build `Pob2EhpInputC` and call `sebbuild.combat_sim.estimate_pob2_total_ehp` directly.
-pub fn estimate_pob2_total_ehp_for_ws(
+priv fn estimate_pob2_total_ehp_core(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     enemy_lv: i32,
     boss: bool,
     ex: DefenseExtras,
     include_combat_mods: bool,
+    armour_ov: f64,
+    evasion_ov: f64,
+    max_es_ov: f64,
+    block_pct_ov: f64,
+    max_block_cap_frac: f64,
+    max_res_f_ov: f64,
+    max_res_c_ov: f64,
+    max_res_l_ov: f64,
+    runic_ward_ov: f64,
+    guard_ov: f64,
+    abyssus_inc_ov: f64,
 ) -> f64 {
     let is_ci: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     let is_mom: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_MOM) != 0u64
@@ -858,8 +962,8 @@ pub fn estimate_pob2_total_ehp_for_ws(
     let is_bm: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
     let is_campaign: bool = enemy_lv < 65i32 && !boss
 
-    let eff_es: f64 = if is_eb { 0.0 } else { std.f64.max(0.0, ws_stats.max_es) }
-    let avail_mana: f64 = if is_eb { std.f64.max(0.0, ws_stats.max_mana + ws_stats.max_es) } else { std.f64.max(0.0, ws_stats.max_mana) }
+    let eff_es: f64 = if is_eb { 0.0 } else { std.f64.max(0.0, max_es_ov) }
+    let avail_mana: f64 = if is_eb { std.f64.max(0.0, ws_stats.max_mana + max_es_ov) } else { std.f64.max(0.0, ws_stats.max_mana) }
     let unres_life: f64 = if ex.life_reserved_pct > 0.0 {
         ws_stats.max_life * std.f64.max(0.0, 1.0 - ex.life_reserved_pct / 100.0)
     } else {
@@ -876,9 +980,9 @@ pub fn estimate_pob2_total_ehp_for_ws(
     let mom_frac_eff: f64 = std.f64.clamp(uncond_mom_frac + ff_mom / 100.0, 0.0, 1.0)
     let mom_life: f64 = if is_ci { eff_life } else { compute_mom_pool(eff_life, avail_mana, mom_frac_eff) }
 
-    let base_ev: f64 = std.f64.max(0.0, ws_stats.evasion) * (if include_combat_mods { ex.self_blinded_ev_mult } else { 1.0 })
+    let base_ev: f64 = std.f64.max(0.0, evasion_ov) * (if include_combat_mods { ex.self_blinded_ev_mult } else { 1.0 })
     let eff_ev: f64 = base_ev * (if ex.protect_me_from_harm { PROTECT_ME_FROM_HARM_EV_MULT } else { 1.0 })
-    let eff_armour: f64 = std.f64.max(0.0, ws_stats.armour)
+    let eff_armour: f64 = std.f64.max(0.0, armour_ov)
     let phys_armour: f64 = if ex.protect_me_from_harm { eff_armour + eff_ev } else { eff_armour }
     let enemy_acc: f64 = if ex.enemy_accuracy_override > 0.0 {
         ex.enemy_accuracy_override
@@ -894,22 +998,11 @@ pub fn estimate_pob2_total_ehp_for_ws(
     } else {
         deflect_chance_calc(defl_rating, enemy_acc, DEFLECT_CHANCE_CAP)
     }
-    let net_fire: f64 = std.f64.min(ws_stats.max_res[1u64], ws_stats.res[1u64] + ex.campaign_fire_res_pct + ex.act_ele_res_penalty_pct)
-    let net_cold: f64 = std.f64.min(ws_stats.max_res[2u64], ws_stats.res[2u64] + ex.campaign_cold_res_pct + ex.act_ele_res_penalty_pct)
-    let net_light: f64 = std.f64.min(ws_stats.max_res[3u64], ws_stats.res[3u64] + ex.campaign_light_res_pct + ex.act_ele_res_penalty_pct)
-    let net_chaos: f64 = std.f64.min(ws_stats.max_res[4u64], ws_stats.res[4u64] + ex.campaign_chaos_res_pct)
-    if include_combat_mods && ex.self_cursed {
-        net_fire = net_fire - 12.0
-        net_cold = net_cold - 12.0
-        net_light = net_light - 12.0
-        net_chaos = net_chaos - 12.0
-    }
-    if include_combat_mods && ex.has_seraphs_heart {
-        net_fire = seraph_eff_res(net_fire)
-        net_cold = seraph_eff_res(net_cold)
-        net_light = seraph_eff_res(net_light)
-        net_chaos = if is_ci { 100.0 } else { seraph_eff_res(net_chaos) }
-    }
+    let eff_self_cursed: bool = include_combat_mods && (ex.self_cursed || ex.has_atziri_allure || ex.curses_reflected_to_self)
+    let (net_fire, net_cold, net_light, net_chaos) = resolve_net_resistances(
+        ws_stats, ex, eff_self_cursed, include_combat_mods && ex.has_seraphs_heart, is_ci,
+        max_res_f_ov, max_res_c_ov, max_res_l_ov,
+    )
 
     let mat: [f64; 25] = build_conv_matrix(ws_stats, ex)
     let ehp_inp = sebbuild.combat_sim.Pob2EhpInputC {
@@ -928,13 +1021,13 @@ pub fn estimate_pob2_total_ehp_for_ws(
         flat_pdr_pct: ex.flat_pdr_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_DR_PCT),
         max_phys_dr_cap_pct: ex.max_phys_dr_cap_pct,
         all_dmg_taken_inc_pct: ex.dmg_taken_inc_pct - ex.dmg_taken_red_pct,
-        abyssus_inc_taken_pct: ex.abyssus_inc_taken_pct,
+        abyssus_inc_taken_pct: abyssus_inc_ov,
         phys_dmg_taken_inc_pct: ex.phys_dmg_taken_inc_pct,
         ele_dmg_taken_inc_pct: ex.ele_dmg_taken_inc_pct,
         chaos_dmg_taken_inc_pct: ex.chaos_dmg_taken_inc_pct,
         self_bleed_on_hit_chance: ex.self_bleed_on_hit_chance,
         enemies_extra_fire_pct: ex.enemies_extra_fire_pct,
-        block_chance: if ex.cannot_block { 0.0 } else { std.f64.clamp(ws_stats.block_pct / 100.0, 0.0, 0.75) },
+        block_chance: if ex.cannot_block { 0.0 } else { std.f64.clamp(block_pct_ov / 100.0, 0.0, max_block_cap_frac) },
         block_dmg_taken_frac: std.f64.clamp(ex.block_dmg_taken_pct / 100.0, 0.0, 1.0),
         deflect_chance: defl_c,
         deflect_prevent_pct: ex.deflect_prevent_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT),
@@ -945,8 +1038,8 @@ pub fn estimate_pob2_total_ehp_for_ws(
         uncond_mom_frac,
         es_recharge_delay_s: ex.es_recharge_delay_s,
         hit_life_loss_prevented_frac: ex.hit_life_loss_prevented_frac,
-        runic_ward_max: ex.runic_ward_max,
-        guard_amount: ex.guard_amount,
+        runic_ward_max: runic_ward_ov,
+        guard_amount: guard_ov,
         recoup_speed_inc: ex.recoup_speed_inc + ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_SPEED_INC),
         life_recoup_pct: ex.life_recoup_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT),
         chaos_dmg_pct_current_mana_on_flask_end: ex.chaos_dmg_pct_current_mana_on_flask_end,
@@ -957,7 +1050,7 @@ pub fn estimate_pob2_total_ehp_for_ws(
         has_brass_dome: if ex.has_brass_dome { 1i32 } else { 0i32 },
         has_doryanis_prototype: if ex.has_doryanis_prototype { 1i32 } else { 0i32 },
         chaos_inoculation: if is_ci { 1i32 } else { 0i32 },
-        self_vuln_cursed: if include_combat_mods && ex.self_cursed { 1i32 } else { 0i32 },
+        self_vuln_cursed: if eff_self_cursed { 1i32 } else { 0i32 },
         unlucky_scopes_mask: if include_combat_mods { ex.unlucky_scopes_mask } else { 0i32 },
         cannot_block: if ex.cannot_block { 1i32 } else { 0i32 },
         lucky_block: if ex.lucky_block { 1i32 } else { 0i32 },
@@ -974,11 +1067,129 @@ pub fn estimate_pob2_total_ehp_for_ws(
         if ex.dot_taken_inc_pct_conditional > 0.0 {
             ehp = ehp / (1.0 + 0.12 * (ex.dot_taken_inc_pct_conditional / 100.0))
         }
+        if ex.reflect_shock_to_self {
+            ehp = ehp / 1.30
+        }
         if ex.has_keeper_of_the_arc {
             ehp = ehp * (1.0 / 0.75)
         }
     }
     ehp
+}
+
+/// Build `Pob2EhpInputC` and call `sebbuild.combat_sim.estimate_pob2_total_ehp` directly.
+pub fn estimate_pob2_total_ehp_for_ws(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    enemy_lv: i32,
+    boss: bool,
+    ex: DefenseExtras,
+    include_combat_mods: bool,
+) -> f64 {
+    let eff_abyssus: f64 = if include_combat_mods { effective_abyssus_inc_taken_pct(ws_stats, ex) } else { 0.0 }
+    estimate_pob2_total_ehp_core(
+        ws_stats, enemy_lv, boss, ex, include_combat_mods,
+        ws_stats.armour, ws_stats.evasion, ws_stats.max_es,
+        ws_stats.block_pct, 0.75,
+        ws_stats.max_res[1u64], ws_stats.max_res[2u64], ws_stats.max_res[3u64],
+        ex.runic_ward_max, ex.guard_amount, eff_abyssus,
+    )
+}
+
+/// Full Layer B combat EHP estimator with conditional buffs & downsides matching
+/// `src/sebbuild_poe2/unified/sim.py:_estimate_combat_ehp_for_ws`:
+/// Wind Dancer, Ghost Dance, Defiance/Dread Banners, Scavenged Plating, Barkskin,
+/// Cloak of Darkness, Magma Barrier, Stone of Lazhwar, Charge Regulation Endurance,
+/// Runic Ward, Abyssus, self-curse / Atziri's Allure / reflected curses, reflect shock,
+/// Keeper of the Arc, timeline EV multiplier, enemy crit, conditional DoT, self-bleed.
+pub fn estimate_combat_ehp_for_ws_full(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    enemy_lv: i32,
+    boss: bool,
+    ex: DefenseExtras,
+) -> f64 {
+    let is_boss_ws: bool = ex.is_boss_ws || boss
+    let ar_mult: f64 = 1.0
+    let wd_stat: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_EX_WIND_DANCER_MULT)
+    let wd_mult: f64 = if ex.wind_dancer_ev_mult != 1.0 {
+        ex.wind_dancer_ev_mult
+    } else if wd_stat > 0.0 {
+        wd_stat
+    } else {
+        1.0
+    }
+    let ev_mult: f64 = std.f64.max(0.25, ex.timeline_ev_mult) * std.f64.max(0.25, wd_mult)
+    let es_mult: f64 = 1.0
+    let add_ar: f64 = 0.0
+    let add_max_res: f64 = 0.0
+    let add_guard: f64 = 0.0
+
+    if ex.has_defiance_banner {
+        let db_up: f64 = if is_boss_ws { 0.45 } else { 0.60 }
+        ar_mult = ar_mult * (1.0 + 0.30 * db_up)
+        ev_mult = ev_mult * (1.0 + 0.30 * db_up)
+    }
+    if ex.has_dread_banner {
+        let dr_up: f64 = if is_boss_ws { 0.45 } else { 0.60 }
+        add_max_res = add_max_res + 4.0 * dr_up
+    }
+    if ex.scavenged_plating_more_ar_per_stack > 0.0 && ex.scavenged_plating_can_break_armour {
+        let stacks: f64 = if is_boss_ws { 5.0 } else { 8.0 }
+        ar_mult = ar_mult * (1.0 + ex.scavenged_plating_more_ar_per_stack * stacks)
+    }
+    if ex.barkskin_es_lost_frac > 0.0 && ws_stats.max_es > 0.0 {
+        add_ar = add_ar + std.f64.min(ws_stats.armour, 0.25 * ws_stats.max_es * ex.barkskin_es_lost_frac)
+    }
+    if ex.has_charge_regulation_endurance {
+        let cr_d: f64 = 1.0 + (ex.charge_reg_end_more_def_pct / 100.0) * 0.60
+        ar_mult = ar_mult * cr_d
+        ev_mult = ev_mult * cr_d
+        es_mult = es_mult * cr_d
+    }
+    if ex.cloak_of_darkness_guard_per_darkness > 0.0 && ex.has_cloak_of_darkness_skill {
+        let cod_guard: f64 = std.f64.min(
+            0.50 * ws_stats.max_life,
+            ex.max_darkness * ex.cloak_of_darkness_guard_per_darkness * 0.50,
+        )
+        add_guard = add_guard + std.f64.max(0.0, cod_guard)
+    }
+
+    let cbt_armour: f64 = ws_stats.armour * ar_mult + add_ar
+    let cbt_evasion: f64 = ws_stats.evasion * ev_mult
+    let cbt_es: f64 = ws_stats.max_es * es_mult
+    let cbt_max_f: f64 = std.f64.min(90.0, ws_stats.max_res[1u64] + add_max_res)
+    let cbt_max_c: f64 = std.f64.min(90.0, ws_stats.max_res[2u64] + add_max_res)
+    let cbt_max_l: f64 = std.f64.min(90.0, ws_stats.max_res[3u64] + add_max_res)
+
+    let has_blk_buff: bool = ex.has_shield && !ex.cannot_block
+        && (ex.magma_barrier_block_inc > 0.0 || ex.stone_of_lazhwar_block_pct > 0.0)
+    let max_blk_pct: f64 = std.f64.clamp(50.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_BLOCK_PCT), 0.0, 90.0)
+    let cbt_block_pct: f64 = if has_blk_buff {
+        std.f64.clamp(
+            (ws_stats.block_pct + ex.stone_of_lazhwar_block_pct)
+                * std.f64.max(0.0, 1.0 + ex.magma_barrier_block_inc / 100.0),
+            0.0,
+            max_blk_pct,
+        )
+    } else {
+        ws_stats.block_pct
+    }
+    let max_blk_cap_frac: f64 = if has_blk_buff { max_blk_pct / 100.0 } else { 0.75 }
+
+    let eff_rw: f64 = if ex.runic_ward_max > 0.0 {
+        ex.runic_ward_max
+    } else {
+        ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX)
+    }
+    let eff_guard: f64 = ex.guard_amount + add_guard
+    let eff_abyssus: f64 = effective_abyssus_inc_taken_pct(ws_stats, ex)
+
+    estimate_pob2_total_ehp_core(
+        ws_stats, enemy_lv, boss, ex, true,
+        cbt_armour, cbt_evasion, cbt_es,
+        cbt_block_pct, max_blk_cap_frac,
+        cbt_max_f, cbt_max_c, cbt_max_l,
+        eff_rw, eff_guard, eff_abyssus,
+    )
 }
 
 /// Layer B combat EHP estimator calling `sebbuild.combat_sim.estimate_pob2_total_ehp` directly.
@@ -989,6 +1200,7 @@ pub fn estimate_combat_ehp_for_ws(
 ) -> f64 {
     let ex = DefenseExtras {
         bare_pob: false,
+        is_boss_ws: boss,
     }
-    estimate_pob2_total_ehp_for_ws(ws_stats, enemy_lv, boss, ex, true)
+    estimate_combat_ehp_for_ws_full(ws_stats, enemy_lv, boss, ex)
 }

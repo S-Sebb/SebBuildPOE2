@@ -429,3 +429,268 @@ test "roll range resolution, lucky math, azmeri spirit, and warnings" {
     let warns = collect_primitive_warnings(w_prims)
     assert warns.len() == 1u64
 }
+
+test "W4-07 Fix 1: UFLAG_CI_FATAL only flags genuinely CI-fatal uniques" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+        let chase = test_stage(.Chase, 95i32, .None)
+
+        // Partial/conditional bypass or partial mana-to-life MUST NOT be flagged CI-fatal
+        let safe_for_ci = [
+            "Atziri's Disdain",
+            "Atziri's Splendour",
+            "Tangletongue",
+            "The Unleashed",
+            "Prized Pain",
+            "Sanguine Diviner",
+        ]
+        for nm in safe_for_ci {
+            let uid = db.get_id(nm) ?? 65535u16
+            assert uid != 65535u16
+            assert !is_ci_fatal_unique(db, uid)
+        }
+
+        // Genuinely CI-fatal uniques MUST remain flagged
+        let fatal_for_ci = [
+            "Reins of the Lord",
+            "The Burden of Shadows",
+            "The Black Doubt",
+            "The Covenant",
+            "Blood Price",
+        ]
+        for nm in fatal_for_ci {
+            let uid = db.get_id(nm) ?? 65535u16
+            assert uid != 65535u16
+            assert is_ci_fatal_unique(db, uid)
+        }
+
+        // Synthetic blood_magic_life_cost primitive must set UFLAG_CI_FATAL
+        let syn_db = UniqueDb {
+            entries: [],
+            by_name: Map.new<str, u16>(),
+            by_norm_name: Map.new<str, u16>(),
+            prim_records: [],
+            prim_by_name: Map.new<str, i32>(),
+            corrupted_by_key: Map.new<str, Vec<str>>(),
+            mageblood_legacies: [],
+            prim_type_counts: [0u32; 22],
+            equipment_count: 0u32,
+            jewel_count: 0u32,
+            prim_entry_count: 0u32,
+            prim_ok_count: 0u32,
+            corrupted_implicit_count: 0u32,
+        }
+        let bm_prim_json = "{\"uniques\":{\"SynthBM\":{\"generic_lines_ok\":true,\"generic_only\":false,\"primitives\":[{\"type\":\"skill_cost_and_spirit\",\"params\":{\"kind\":\"blood_magic_life_cost\",\"value\":true}}]}}}"
+        load_primitives_into(bm_prim_json, mut syn_db)?
+        let bm_item_json = "{\"uniques\":{\"SynthBM\":{\"name_en\":\"SynthBM\",\"base_name\":\"Silk Robe\",\"slot\":\"BodyArmour1\",\"item_class\":\"Body Armours\",\"classification\":\"primitive_modeled\",\"min_tier\":\"early\",\"req_lv\":1,\"market_price_div\":1.0,\"implicit_lines\":[],\"explicit_lines\":[]}}}"
+        load_uniques_into(bm_item_json, mut syn_db)?
+        let syn_id = syn_db.get_id("SynthBM") ?? 65535u16
+        assert syn_id != 65535u16
+        assert is_ci_fatal_unique(syn_db, syn_id)
+
+        // Prescreen with ci_active=true keeps Atziri's Disdain & Atziri's Splendour, excludes The Black Doubt & The Covenant
+        let helms_ci = prescreen_uniques_for_slot(db, .Helmet, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: true, ele_to_chaos_active: false }, .None)
+        let bodies_ci = prescreen_uniques_for_slot(db, .Body, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: true, ele_to_chaos_active: false }, .None)
+        assert helms_ci.contains(db.get_id("Atziri's Disdain") ?? 65535u16)
+        assert bodies_ci.contains(db.get_id("Atziri's Splendour") ?? 65535u16)
+        assert bodies_ci.contains(db.get_id("The Unleashed") ?? 65535u16)
+        assert !bodies_ci.contains(db.get_id("The Black Doubt") ?? 65535u16)
+        assert !bodies_ci.contains(db.get_id("The Covenant") ?? 65535u16)
+    }
+}
+
+test "W4-07 Fix 2: descending-neg reduced/less, neg cooldown, and negative phrase normalization" {
+    // Descending-to-negative reduced range
+    assert is_inverted_downside_line("(60—-60)% reduced Skill Effect Duration")
+    let (r_red_hi, v_red_hi) = resolve_roll_ranges("(60—-60)% reduced Skill Effect Duration", 1.0)
+    assert r_red_hi == "60% increased Skill Effect Duration"
+    assert v_red_hi.len() == 1u64
+    assert v_red_hi[0] == -60.0
+    let (r_red_lo, v_red_lo) = resolve_roll_ranges("(60—-60)% reduced Skill Effect Duration", 0.0)
+    assert r_red_lo == "60% reduced Skill Effect Duration"
+    assert v_red_lo[0] == 60.0
+
+    // Descending-to-negative less range
+    assert is_inverted_downside_line("(20—-20)% less Damage")
+    let (r_less_hi, v_less_hi) = resolve_roll_ranges("(20—-20)% less Damage", 1.0)
+    assert r_less_hi == "20% more Damage"
+    assert v_less_hi[0] == -20.0
+
+    // Negative seconds to Cooldown (Temporalis)
+    assert is_inverted_downside_line("Skills have (-2—-1) seconds to Cooldown")
+    let (r_cd_hi, v_cd_hi) = resolve_roll_ranges("Skills have (-2—-1) seconds to Cooldown", 1.0)
+    assert r_cd_hi == "Skills have -2 seconds to Cooldown"
+    assert v_cd_hi[0] == -2.0
+    let (r_cd_lo, v_cd_lo) = resolve_roll_ranges("Skills have (-2—-1) seconds to Cooldown", 0.0)
+    assert r_cd_lo == "Skills have -1 seconds to Cooldown"
+    assert v_cd_lo[0] == -1.0
+
+    // Forward reduced still takes precedence (Ingenuity charm charges used)
+    assert !is_inverted_downside_line("(10—-10)% reduced Charm Charges used")
+
+    // Direct negative normalization & word boundary check
+    let (r_norm1, _v1) = resolve_roll_ranges("-12.5% reduced Mana Cost", 0.5)
+    assert r_norm1 == "12.5% increased Mana Cost"
+    let (r_norm2, _v2) = resolve_roll_ranges("-15% less Damage", 0.5)
+    assert r_norm2 == "15% more Damage"
+    let (r_wb, _v3) = resolve_roll_ranges("-10% lesser effect", 0.5)
+    assert r_wb == "-10% lesser effect"
+}
+
+test "W4-07 Fix 3: prescreen enforces tier cap, unpriced rejection, campaign ilvl, and Pareto quotas" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+
+        // 1. TIER_PER_SLOT_DIV_CAP enforced without explicit budget cap
+        let early = test_stage(.Early, 70i32, .None)
+        let body_early = prescreen_uniques_for_slot(db, .Body, early, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        for uid in body_early {
+            let e = db.get_entry_view(uid) ?? continue
+            if (e.flags & UFLAG_FLAGSHIP_COMBO) == 0u32 {
+                assert e.market_price_div > 0.0
+                assert e.market_price_div <= 1.500001
+            }
+        }
+
+        let mid = test_stage(.Mid, 80i32, .None)
+        let body_mid = prescreen_uniques_for_slot(db, .Body, mid, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        for uid in body_mid {
+            let e = db.get_entry_view(uid) ?? continue
+            if (e.flags & UFLAG_FLAGSHIP_COMBO) == 0u32 {
+                assert e.market_price_div > 0.0
+                assert e.market_price_div <= 4.500001
+            }
+        }
+
+        let late = test_stage(.Late, 90i32, .None)
+        let body_late = prescreen_uniques_for_slot(db, .Body, late, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        for uid in body_late {
+            let e = db.get_entry_view(uid) ?? continue
+            if (e.flags & UFLAG_FLAGSHIP_COMBO) == 0u32 {
+                assert e.market_price_div > 0.0
+                assert e.market_price_div <= 20.000001
+            }
+        }
+
+        // 2. Unpriced non-flagship uniques rejected even at Chase with no budget cap
+        let chase = test_stage(.Chase, 95i32, .None)
+        let boots_chase = prescreen_uniques_for_slot(db, .Boots, chase, 0u32, [], 200i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        let thunderstep_id = db.get_id("Thunderstep") ?? 65535u16
+        assert thunderstep_id != 65535u16
+        assert !boots_chase.contains(thunderstep_id)
+
+        // 3. Campaign req_lv <= ilvl_cap
+        let camp = sebbuild.poe_types.StageSpec {
+            stage_num: 1i32,
+            name: "campaign",
+            tier: .Campaign,
+            char_lv: 60i32,
+            passive_budget: 30i32,
+            asc_pts: 2i32,
+            ilvl_cap: 20i32,
+            max_support_tier: 1i32,
+            allow_lineage: false,
+            max_links: 4i32,
+            budget_cap_div: .None,
+            require_ele_res_cap: false,
+            min_pob_ehp: 0.0,
+            max_respec_from_prev: .None,
+        }
+        let body_camp = prescreen_uniques_for_slot(db, .Body, camp, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        for uid in body_camp {
+            let e = db.get_entry_view(uid) ?? continue
+            assert e.req_lv <= 20i32
+            if (e.flags & UFLAG_FLAGSHIP_COMBO) == 0u32 {
+                assert e.market_price_div <= 1.500001
+            }
+        }
+
+        // 4. Pareto quotas reserve primitive-modeled & flagship & rarity/defensive slots
+        let w = [
+            StatWeight { key: "dps", weight: 1.0 },
+            StatWeight { key: "item_rarity", weight: 0.5 },
+        ]
+        let ring_top = prescreen_uniques_for_slot(db, .Ring1, chase, 0u32, w, 6i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        assert ring_top.len() == 6u64
+        let prim_cnt = 0i32
+        let has_rar = false
+        for uid in ring_top {
+            let e = db.get_entry_view(uid) ?? continue
+            if (e.flags & UFLAG_PRIMITIVE_MODELED) != 0u32 { prim_cnt = prim_cnt + 1i32 }
+            if e.relevance_hint_rarity > 0.0 { has_rar = true }
+        }
+        assert prim_cnt >= 2i32
+        assert has_rar
+    }
+}
+
+test "W4-07 Fix 4: direct crit_override parameter keys parsed when kind is absent" {
+    let syn_db = UniqueDb {
+        entries: [],
+        by_name: Map.new<str, u16>(),
+        by_norm_name: Map.new<str, u16>(),
+        prim_records: [],
+        prim_by_name: Map.new<str, i32>(),
+        corrupted_by_key: Map.new<str, Vec<str>>(),
+        mageblood_legacies: [],
+        prim_type_counts: [0u32; 22],
+        equipment_count: 0u32,
+        jewel_count: 0u32,
+        prim_entry_count: 0u32,
+        prim_ok_count: 0u32,
+        corrupted_implicit_count: 0u32,
+    }
+    let json = "{\"uniques\":{\"DirectCritAll\":{\"generic_lines_ok\":true,\"generic_only\":false,\"primitives\":[{\"type\":\"crit_override\",\"params\":{\"set_crit_chance\":12.5,\"crit_chance_more_pct\":25.0,\"crit_multi_delta\":40.0,\"cannot_crit\":true,\"always_crit\":true,\"lucky_crit\":true}},{\"type\":\"crit_override\",\"params\":{\"lucky_crit\":false}},{\"type\":\"crit_override\",\"params\":{\"set_crit_chance\":null,\"cannot_crit\":false,\"always_crit\":false}}]}}}"
+    load_primitives_into(json, mut syn_db)?
+    let pid = syn_db.prim_by_name.get_view("DirectCritAll") ?? -1i32
+    assert pid >= 0i32
+    let .Some(rec) = syn_db.prim_records.get_view(pid.to_u64()) else { assert false; return }
+    let eps = Vec.new<EquippedPrimitive>()
+    for pr in rec.primitives {
+        eps.push(EquippedPrimitive { unique_name: "DirectCritAll", prim: clone_primitive(pr) })
+    }
+    let acc = HitModAccum.new()
+    compute_hit_primitive_mods(eps.view_of(), COMBAT_CTX_BOSS, SCOPE_TAG_ATTACK, 0u8, mut acc)
+    assert acc.has_set_crit_chance
+    assert acc.set_crit_chance == 12.5
+    assert acc.crit_chance_more_pct == 25.0
+    assert acc.crit_multi_delta == 40.0
+    assert acc.cannot_crit
+    assert acc.always_crit
+    assert acc.has_lucky_crit
+    assert acc.has_unlucky_crit
+
+    // Verify false/null object emitted no spurious overrides
+    let json2 = "{\"uniques\":{\"NoOpCrit\":{\"generic_lines_ok\":true,\"generic_only\":false,\"primitives\":[{\"type\":\"crit_override\",\"params\":{\"set_crit_chance\":null,\"cannot_crit\":false,\"always_crit\":false}}]}}}"
+    load_primitives_into(json2, mut syn_db)?
+    let pid2 = syn_db.prim_by_name.get_view("NoOpCrit") ?? -1i32
+    assert pid2 >= 0i32
+    let .Some(rec2) = syn_db.prim_records.get_view(pid2.to_u64()) else { assert false; return }
+    let eps2 = Vec.new<EquippedPrimitive>()
+    for pr in rec2.primitives {
+        eps2.push(EquippedPrimitive { unique_name: "NoOpCrit", prim: clone_primitive(pr) })
+    }
+    let acc2 = HitModAccum.new()
+    compute_hit_primitive_mods(eps2.view_of(), COMBAT_CTX_BOSS, SCOPE_TAG_ATTACK, 0u8, mut acc2)
+    assert !acc2.has_set_crit_chance
+    assert !acc2.cannot_crit
+    assert !acc2.always_crit
+    assert !acc2.has_lucky_crit
+    assert !acc2.has_unlucky_crit
+
+    // Verify real DB direct crit_override entries still work (Northpaw, Quecholli, Ungil's Harmony)
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+        let items = [
+            sebbuild.poe_types.LiteralItem { slot: .Gloves, rarity: .Unique, name: "Northpaw", base_name: "Suede Bracers" },
+            sebbuild.poe_types.LiteralItem { slot: .Amulet, rarity: .Unique, name: "Ungil's Harmony", base_name: "Turquoise Amulet" },
+        ]
+        let rprims = extract_equipped_primitives(db, items, true)
+        let racc = HitModAccum.new()
+        compute_hit_primitive_mods(rprims.view_of(), COMBAT_CTX_BOSS, SCOPE_TAG_ATTACK, 0u8, mut racc)
+        assert racc.has_set_base_weapon_crit
+        assert racc.set_base_weapon_crit == 7.0
+        assert racc.has_set_crit_multi
+        assert racc.set_crit_multi == 0.0
+    }
+}

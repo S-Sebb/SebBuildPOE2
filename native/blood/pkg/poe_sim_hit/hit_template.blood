@@ -421,7 +421,7 @@ pub struct SkillHitTemplate {
     pub enemy_res_lowest: bool,
     pub enemy_dmg_taken_inc_pct: f64,
     pub enemy_pdr_delta_pct: f64,
-    pub wither_mag_inc: f64,
+    pub wither_mag_inc: f64, // percentage points (0.0..200.0), matching STAT_WITHER_MAG_INC (e.g. 50.0 = +50%)
     pub wither_chaos_hit_taken: f64,
     pub cursed_enemies_inc_dmg_taken: f64,
     pub cold_pen_vs_frozen: f64,
@@ -969,7 +969,9 @@ pub fn build_skill_hit_template_with_opts(
         let mcd: f64 = if se.more_crit_damage != 0.0 { se.more_crit_damage } else { 1.0 }
         sup_more_crit_dmg = sup_more_crit_dmg * mcd
         sup_inc_dmg = sup_inc_dmg + se.inc_damage
-        sup_inc_as = sup_inc_as + se.inc_attack_speed
+        if skill.is_attack {
+            sup_inc_as = sup_inc_as + se.inc_attack_speed
+        }
         sup_flat_crit = sup_flat_crit + se.flat_crit_chance
         for dst in 0u64..5u64 {
             let ep: f64 = se.extra_phys_as[dst]
@@ -1039,7 +1041,7 @@ pub fn build_skill_hit_template_with_opts(
         }
     }
     let p2c_pct: f64 = sb.get(sebbuild.poe_types.STAT_PHYS_TO_CHAOS_PCT)
-    if p2c_pct > 0.0 {
+    if p2c_pct > 0.0 && !has_aof {
         global_conv[DT_PHYS * 5u64 + DT_CHAOS] = global_conv[DT_PHYS * 5u64 + DT_CHAOS] + p2c_pct / 100.0
     }
     let b2c_pct: f64 = sb.get(sebbuild.poe_types.STAT_BASE_DMG_TO_COLD_PCT)
@@ -1121,7 +1123,15 @@ pub fn build_skill_hit_template_with_opts(
     let has_any_ga: bool = ga_p > 0.0 || ga_f > 0.0 || ga_c > 0.0 || ga_l > 0.0 || ga_ch > 0.0
 
     // Generic & per-element increased damage fractions.
-    let g_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG) + opts.quality_dmg_inc_pct
+    let str_steps_15: f64 = std.f64.floor(std.f64.max(0.0, ws_stats.str_val) / 15.0)
+    let lowest_attr_5: f64 = std.f64.floor(
+        std.f64.max(0.0, std.f64.min(ws_stats.str_val, std.f64.min(ws_stats.dex_val, ws_stats.int_val))) / 5.0,
+    )
+    let g_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
+        + opts.quality_dmg_inc_pct
+        + sb.get(sebbuild.poe_types.STAT_INC_DMG_PER_15_STR) * str_steps_15
+        + sb.get(sebbuild.poe_types.STAT_INC_DMG_PER_5_LOWEST_ATTR) * lowest_attr_5
+        + (if opts.is_boss_ctx { sb.get(sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS) } else { 0.0 })
     if skill.is_attack {
         g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_ATTACK)
         if opts.is_boss_ctx {
@@ -1258,6 +1268,7 @@ pub fn build_skill_hit_template_with_opts(
         + sb.get(sebbuild.poe_types.STAT_CRIT_MULTI)
         + sb.get(sebbuild.poe_types.STAT_CRIT_DMG_BONUS)
         + typed_cdb
+        + (if opts.is_boss_ctx { sb.get(sebbuild.poe_types.STAT_TREE_STAT_CM_BOSS) } else { 0.0 })
     let base_crit_dmg_bonus: f64 = if opts.has_maligaros_virtuosity {
         2.50
     } else {
@@ -1357,6 +1368,7 @@ pub fn build_skill_hit_template_with_opts(
     let enemy_chaos_res: f64 = if ele_to_chaos { 0.0 } else { enemy.res[DT_CHAOS] }
 
     // Secondary procs (Lundara's Gale, Bone Spire, Sevira's Devotion).
+    let lg_glob_base_crit: f64 = sb.get(sebbuild.poe_types.STAT_GLOBAL_BASE_CRIT_FLAT) + sup_flat_crit
     let lundara_avg_phys: f64 = 0.0
     let lundara_base_inc: f64 = 0.0
     let lundara_base_more: f64 = 1.0
@@ -1365,12 +1377,34 @@ pub fn build_skill_hit_template_with_opts(
     if opts.has_lundaras_gale && opts.is_storm {
         let (lg_lo, lg_hi) = lundara_gale_base_damage(eff_lv)
         lundara_avg_phys = 0.5 * (lg_lo + lg_hi)
-        lundara_base_inc = (sb.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG) + sb.get(sebbuild.poe_types.STAT_INC_PHYS) + sb.get(sebbuild.poe_types.STAT_INC_SPELL) + sb.get(sebbuild.poe_types.STAT_INC_AREA)) / 100.0 + sup_inc_dmg
+        let lg_typed_inc: f64 = if has_aof {
+            sb.get(sebbuild.poe_types.STAT_INC_FIRE) + sb.get(sebbuild.poe_types.STAT_INC_ELE)
+        } else {
+            sb.get(sebbuild.poe_types.STAT_INC_PHYS)
+        }
+        let lg_boss_inc: f64 = if opts.is_boss_ctx {
+            sb.get(sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS) + sb.get(sebbuild.poe_types.STAT_DMG_VS_RARE_UNIQUE)
+        } else {
+            0.0
+        }
+        lundara_base_inc = (
+            sb.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
+            + sb.get(sebbuild.poe_types.STAT_INC_DMG_PER_15_STR) * str_steps_15
+            + sb.get(sebbuild.poe_types.STAT_INC_DMG_PER_5_LOWEST_ATTR) * lowest_attr_5
+            + lg_typed_inc
+            + sb.get(sebbuild.poe_types.STAT_INC_SPELL)
+            + sb.get(sebbuild.poe_types.STAT_INC_SPELL_AREA_DMG)
+            + sb.get(sebbuild.poe_types.STAT_INC_AREA)
+            + sb.get(sebbuild.poe_types.STAT_INC_PROJ)
+            + sb.get(sebbuild.poe_types.STAT_INC_PROJECTILE)
+            + lg_boss_inc
+        ) / 100.0 + sup_inc_dmg
         lundara_base_more = sup_more_dmg
+        // Fixed 7.0% base crit across Lv1-40 (`sim.py:6633`, `sup_int.lua:10923-11051`).
         lundara_cc = if has_rt || opts.sup_cannot_crit {
             0.0
         } else {
-            std.f64.clamp((10.0 + glob_base_crit) / 100.0 * std.f64.max(0.0, 1.0 + crit_inc_sum / 100.0) * sup_more_crit, 0.0, 1.0)
+            std.f64.clamp((7.0 + lg_glob_base_crit) / 100.0 * std.f64.max(0.0, 1.0 + crit_inc_sum / 100.0) * sup_more_crit, 0.0, 1.0)
         }
         lundara_cdb = base_crit_dmg_bonus
     }
@@ -1380,12 +1414,18 @@ pub fn build_skill_hit_template_with_opts(
     let sevira_cdb: f64 = 0.0
     if opts.has_seviras_devotion && skill.is_attack && opts.sevira_nova_ad_pct > 0.0 {
         let sd_base: f64 = 0.25 * std.f64.max(0.0, ws_stats.max_life) * (opts.sevira_nova_ad_pct / 100.0)
-        let sd_inc: f64 = std.f64.max(0.0, 1.0 + base_g_inc + base_inc_by_type[DT_PHYS])
+        let sd_typed_inc: f64 = if has_aof {
+            base_inc_by_type[DT_FIRE]
+        } else {
+            base_inc_by_type[DT_PHYS]
+        }
+        let sd_inc: f64 = std.f64.max(0.0, 1.0 + base_g_inc + sd_typed_inc)
         sevira_avg = sd_base * sd_inc * std.f64.max(0.0, global_more)
+        // Fixed 8.0% base crit (`data/poe2db_1.0/Seviras_Devotion.txt:80-81`, `sim.py:6697`).
         sevira_cc = if has_rt || opts.sup_cannot_crit {
             0.0
         } else {
-            std.f64.clamp((7.0 + glob_base_crit) / 100.0 * std.f64.max(0.0, 1.0 + crit_inc_sum / 100.0) * sup_more_crit, 0.0, 1.0)
+            std.f64.clamp((8.0 + lg_glob_base_crit) / 100.0 * std.f64.max(0.0, 1.0 + crit_inc_sum / 100.0) * sup_more_crit, 0.0, 1.0)
         }
         sevira_cdb = base_crit_dmg_bonus
     }

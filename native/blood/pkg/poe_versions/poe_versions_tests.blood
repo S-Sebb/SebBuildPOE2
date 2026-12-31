@@ -126,6 +126,26 @@ test "live repo VERSION and builds manifests byte-exact formatting" {
     }
 }
 
+test "live format_versions_json matches baseline version.json" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()?
+        let ver = get_project_version(root)?
+        let manifests = list_build_manifests(root)?
+        let got_json = format_versions_json(ver, manifests.view_of())
+
+        let baseline_path = "/media/ssd2/tony/scratch/SebBuildPOE2/blood-rewrite-baseline/version.json"
+        if std.sys.Fs.exists(baseline_path)? {
+            let baseline = std.sys.Fs.read_text(baseline_path)?
+            assert got_json == baseline
+        } else {
+            // Verify exact 2-space indented JSON envelope when baseline scratch file is absent.
+            let expected_prefix = std.text.concat("{\n  \"project_version\": \"", std.text.concat(ver, "\",\n  \"builds\": [\n"))
+            assert std.text.starts_with(got_json, expected_prefix)
+            assert std.text.ends_with(got_json, "  ]\n}\n")
+        }
+    }
+}
+
 test "parallel pure parsers" {
     let meminfo = "MemTotal:       65536000 kB\nMemFree:         1024000 kB\nMemAvailable:   32768000 kB\n"
     assert parse_proc_meminfo_avail_bytes(meminfo) == Option.Some(32768000u64 * 1024u64)

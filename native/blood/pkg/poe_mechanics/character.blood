@@ -156,14 +156,14 @@ pub fn measure_stage_respec(
 
     for n in prev_nodes {
         if contains_str(next_nodes, n) {
-            push_unique_str(mut kept, n.clone())
+            push_unique_str(mut kept, n)
         } else {
-            push_unique_str(mut removed, n.clone())
+            push_unique_str(mut removed, n)
         }
     }
     for n in next_nodes {
         if !contains_str(prev_nodes, n) {
-            push_unique_str(mut added, n.clone())
+            push_unique_str(mut added, n)
         }
     }
 
@@ -173,7 +173,7 @@ pub fn measure_stage_respec(
         let n_opt = find_travel_attr(next_travel, n)
         if p_opt is .Some(pa) && n_opt is .Some(na) {
             if sebbuild.poe_types.norm_key(pa) != sebbuild.poe_types.norm_key(na) {
-                push_unique_str(mut flips, n.clone())
+                push_unique_str(mut flips, n)
             }
         }
     }
@@ -181,7 +181,7 @@ pub fn measure_stage_respec(
     let asc_removed = Vec.new<str>()
     for n in prev_asc_nodes {
         if !contains_str(next_asc_nodes, n) {
-            push_unique_str(mut asc_removed, n.clone())
+            push_unique_str(mut asc_removed, n)
         }
     }
 
@@ -210,30 +210,30 @@ pub fn measure_stage_respec_with_ws(
     next_ws3: [str],
 ) -> RespecReport {
     let prev_all = Vec.new<str>()
-    for n in prev_nodes { push_unique_str(mut prev_all, n.clone()) }
-    for n in prev_ws1 { push_unique_str(mut prev_all, n.clone()) }
-    for n in prev_ws2 { push_unique_str(mut prev_all, n.clone()) }
-    for n in prev_ws3 { push_unique_str(mut prev_all, n.clone()) }
+    for n in prev_nodes { push_unique_str(mut prev_all, n) }
+    for n in prev_ws1 { push_unique_str(mut prev_all, n) }
+    for n in prev_ws2 { push_unique_str(mut prev_all, n) }
+    for n in prev_ws3 { push_unique_str(mut prev_all, n) }
 
     let next_all = Vec.new<str>()
-    for n in next_nodes { push_unique_str(mut next_all, n.clone()) }
-    for n in next_ws1 { push_unique_str(mut next_all, n.clone()) }
-    for n in next_ws2 { push_unique_str(mut next_all, n.clone()) }
-    for n in next_ws3 { push_unique_str(mut next_all, n.clone()) }
+    for n in next_nodes { push_unique_str(mut next_all, n) }
+    for n in next_ws1 { push_unique_str(mut next_all, n) }
+    for n in next_ws2 { push_unique_str(mut next_all, n) }
+    for n in next_ws3 { push_unique_str(mut next_all, n) }
 
     let removed = Vec.new<str>()
     let added = Vec.new<str>()
     let kept = Vec.new<str>()
     for n in prev_all {
         if contains_str(next_all.view_of(), n) {
-            push_unique_str(mut kept, n.clone())
+            push_unique_str(mut kept, n)
         } else {
-            push_unique_str(mut removed, n.clone())
+            push_unique_str(mut removed, n)
         }
     }
     for n in next_all {
         if !contains_str(prev_all.view_of(), n) {
-            push_unique_str(mut added, n.clone())
+            push_unique_str(mut added, n)
         }
     }
 
@@ -252,9 +252,9 @@ pub fn measure_stage_respec_with_ws(
             else { -1i32 }
         if p_b != n_b {
             if p_b >= 1i32 && n_b >= 1i32 {
-                push_unique_str(mut ws_swaps, n.clone())
+                push_unique_str(mut ws_swaps, n)
             } else {
-                push_unique_str(mut ws_transfers, n.clone())
+                push_unique_str(mut ws_transfers, n)
             }
         }
     }
@@ -265,7 +265,7 @@ pub fn measure_stage_respec_with_ws(
         let n_opt = find_travel_attr(next_travel, n)
         if p_opt is .Some(pa) && n_opt is .Some(na) {
             if sebbuild.poe_types.norm_key(pa) != sebbuild.poe_types.norm_key(na) {
-                push_unique_str(mut flips, n.clone())
+                push_unique_str(mut flips, n)
             }
         }
     }
@@ -273,7 +273,7 @@ pub fn measure_stage_respec_with_ws(
     let asc_removed = Vec.new<str>()
     for n in prev_asc_nodes {
         if !contains_str(next_asc_nodes, n) {
-            push_unique_str(mut asc_removed, n.clone())
+            push_unique_str(mut asc_removed, n)
         }
     }
 

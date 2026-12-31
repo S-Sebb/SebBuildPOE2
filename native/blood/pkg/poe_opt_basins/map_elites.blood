@@ -557,6 +557,7 @@ pub fn NicheArchive.export_diverse_pool(
 // ---------------------------------------------------------------------------
 // FI-2Pop InfeasibleBridge: near-legal candidate admission, scoring & rescue
 // ---------------------------------------------------------------------------
+@derive(Copy)
 pub struct BridgeDeficitInput {
     pub illegal_pair: bool = false,
     pub min_fire_res: f64 = 75.0,

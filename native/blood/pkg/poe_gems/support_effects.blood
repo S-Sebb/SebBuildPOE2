@@ -40,11 +40,14 @@ pub const SMFLAG_FRAG_RANDOM_SPREAD: u64 = 1u64 << 28u64
 pub const SMFLAG_GAS_CLOUD_RESIDUE: u64 = 1u64 << 29u64
 pub const SMFLAG_CANNOT_RELOAD: u64 = 1u64 << 30u64
 pub const SMFLAG_HAS_SIM_MP: u64 = 1u64 << 31u64
+pub const SMFLAG_CRESCENDO_DOUBLE_FINAL: u64 = 1u64 << 32u64
+pub const SMFLAG_SELF_CURSE_ON_USE: u64 = 1u64 << 33u64
 
 pub struct SupportMechParams {
     pub flags: u64 = 0u64,
     pub more_spell_dmg: f64 = 1.0,
     pub more_proj_dmg: f64 = 1.0,
+    pub more_area_dmg: f64 = 1.0,
     pub more_ele_attack: f64 = 1.0,
     pub more_dot_dmg: f64 = 1.0,
     pub more_ailment_mag: f64 = 1.0,
@@ -135,6 +138,34 @@ pub struct SupportMechParams {
     pub melee_hit_buff_more_proj: f64 = 0.0,
     pub banner_exposure_per_1000_armour_pct: f64 = 0.0,
     pub banner_exposure_cap_pct: f64 = 0.0,
+    pub banner_armour_applies_to_ele_pct: f64 = 0.0,
+    pub banner_deflection_pct_evasion: f64 = 0.0,
+    pub close_combat_max_more: f64 = 0.0,
+    pub crescendo_non_final_inc_as: f64 = 0.0,
+    pub hit_and_run_more_speed: f64 = 0.0,
+    pub extra_limit: i32 = 0i32,
+    pub limit_mult: f64 = 1.0,
+    pub minion_more_dmg_taken: f64 = 1.0,
+    pub echoed_spell_inc_aoe: f64 = 0.0,
+    pub detonation_more_dmg: f64 = 1.0,
+    pub aftershock_more_dmg: f64 = 1.0,
+    pub aftershock_more_aoe: f64 = 1.0,
+    pub branching_fissure_more_dmg: f64 = 1.0,
+    pub branching_fissure_more_aoe: f64 = 1.0,
+    pub post_chain_more_dmg: f64 = 1.0,
+    pub forked_proj_more_dmg: f64 = 1.0,
+    pub trap_more_dmg: f64 = 1.0,
+    pub cost_recover_lo: f64 = 0.0,
+    pub cost_recover_hi: f64 = 0.0,
+    pub inc_energy_generated: f64 = 0.0,
+    pub more_ms_penalty_while_using: f64 = 0.0,
+    pub inc_attack_dmg_on_low_life: f64 = 0.0,
+    pub more_ignite_chance: f64 = 0.0,
+    pub more_shock_chance: f64 = 0.0,
+    pub unleash_seal_interval_cast_mult: f64 = 0.0,
+    pub unleash_repeat_dmg_mult: f64 = 1.0,
+    pub charged_shots_extra_light: f64 = 0.0,
+    pub charged_shots_mana_recover_pct: f64 = 0.0,
     pub raw_param_count: u16 = 0u16,
     pub ggpk_flag_count: u16 = 0u16,
 }
@@ -401,6 +432,34 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "support_deceleration_projectile_damage_+%_final" {
             mech.more_proj_dmg = mul_pct(mech.more_proj_dmg, val)
             has_sim_typed = true
+        } else if key == "support_area_concentrate_area_damage_+%_final" {
+            // Concentrated Area: 30% more Area Damage (scoped, never routed to global more_damage).
+            mech.more_area_dmg = mul_pct(mech.more_area_dmg, val)
+            has_sim_typed = true
+        } else if key == "support_concentrated_effect_skill_area_of_effect_+%_final" {
+            // Concentrated Area: 50% less Area of Effect -> more_aoe = 0.50.
+            more_aoe = mul_pct(more_aoe, val)
+            has_sim_typed = true
+        } else if key == "support_close_combat_attack_damage_+%_final_from_distance" {
+            // Close Combat I/II: 20%/30% more Attack Damage at close range (<=1m -> 0 at >=3.5m).
+            mech.close_combat_max_more = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_crescendo_non_final_strike_attack_speed_+%" {
+            // Crescendo II: +25% increased Attack Speed on non-final strikes.
+            mech.crescendo_non_final_inc_as = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "base_limit_+" {
+            // Overabundance I/II: +1 to Limit.
+            mech.extra_limit = mech.extra_limit + sebbuild.poe_types.lua_round(val).to_i32()
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_limit_skill_effect_duration_+%_final" {
+            // Overabundance I/II: 50%/40% less Skill Effect Duration.
+            more_duration = mul_pct(more_duration, val)
+            has_sim_typed = true
+        } else if key == "support_mobile_assault_skill_speed_+%_final" {
+            // Hit and Run: 40% more Skill Speed, gated on 10m movement requirement.
+            mech.hit_and_run_more_speed = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_attack_skills_elemental_damage_+%_final" {
             mech.more_ele_attack = mul_pct(mech.more_ele_attack, val)
             has_sim_typed = true
@@ -429,6 +488,10 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         {
             mech.more_minion_dmg = mul_pct(mech.more_minion_dmg, val)
             has_sim_typed = true
+        } else if key == "feeding_frenzy_minion_damage_taken_+%_final"
+            || key == "support_minion_defensive_stance_minion_damage_taken_+%_final"
+        {
+            mech.minion_more_dmg_taken = round6(1.0 + val / 100.0)
         } else if key == "support_trusty_companion_minion_life_+%_final" {
             mech.more_minion_life = mul_pct(mech.more_minion_life, val)
         } else if key == "support_minion_damage_with_non_command_skills_+%_final" {
@@ -728,6 +791,57 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "support_lundaras_gale_base_repeat_interval_ms" {
             mech.repeat_interval_s = round6(val / 1000.0)
             flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "echoed_spell_area_of_effect_+%" {
+            mech.echoed_spell_inc_aoe = val / 100.0
+        } else if key == "support_tempered_valour_%_armour_to_apply_to_elemental_damage" {
+            mech.banner_armour_applies_to_ele_pct = val
+            flags = flags | SMFLAG_BANNER_PLACED_ONLY
+        } else if key == "support_tempered_valour_deflection_rating_%_of_evasion_rating" {
+            mech.banner_deflection_pct_evasion = val
+            flags = flags | SMFLAG_BANNER_PLACED_ONLY
+        } else if key == "support_long_fuse_detonation_damage_+%_final" {
+            mech.detonation_more_dmg = round6(1.0 + val / 100.0)
+        } else if key == "aftershock_damage_+%_final_from_support_dual_cascade_aftershocks" {
+            mech.aftershock_more_dmg = round6(1.0 + val / 100.0)
+        } else if key == "aftershock_area_of_effect_+%_final_from_support_dual_cascade_aftershocks" {
+            mech.aftershock_more_aoe = round6(1.0 + val / 100.0)
+        } else if key == "branching_fissure_damage_+%_final" {
+            mech.branching_fissure_more_dmg = round6(1.0 + val / 100.0)
+        } else if key == "branching_fissure_area_of_effect_+%_final" {
+            mech.branching_fissure_more_aoe = round6(1.0 + val / 100.0)
+        } else if key == "support_chain_hit_damage_+%_final_after_chaining" {
+            mech.post_chain_more_dmg = round6(1.0 + val / 100.0)
+        } else if key == "support_fork_forked_projectile_damage_+%_final" {
+            mech.forked_proj_more_dmg = round6(1.0 + val / 100.0)
+        } else if key == "support_randomise_lower_recover_%_cost_on_use" {
+            mech.cost_recover_lo = val / 100.0
+        } else if key == "support_randomise_higher_recover_%_cost_on_use" {
+            mech.cost_recover_hi = val / 100.0
+        } else if key == "energy_generated_+%" {
+            mech.inc_energy_generated = val / 100.0
+        } else if key == "support_chain_reaction_damage_+%_final"
+            || key == "support_trap_damage_+%_final"
+        {
+            mech.trap_more_dmg = round6(1.0 + val / 100.0)
+        } else if key == "support_deliberation_movement_speed_penalty_+%_final_while_performing_action" {
+            mech.more_ms_penalty_while_using = val / 100.0
+        } else if key == "support_attack_damage_spirit_cost_attack_damage_+%_on_low_life" {
+            mech.inc_attack_dmg_on_low_life = val / 100.0
+        } else if key == "support_ignition_chance_to_ignite_+%_final" {
+            mech.more_ignite_chance = val / 100.0
+        } else if key == "support_conduction_chance_to_shock_+%_final"
+            || key == "support_lasting_shock_chance_to_shock_+%_final"
+        {
+            mech.more_shock_chance = val / 100.0
+        } else if key == "support_%_of_total_cast_time_as_base_skill_seal_gain_interval" && has_seal_repeats {
+            mech.unleash_seal_interval_cast_mult = val / 100.0
+        } else if key == "support_spell_rapid_fire_repeat_use_damage_+%_final" && has_seal_repeats {
+            let mult: f64 = 1.0 + val / 100.0
+            mech.unleash_repeat_dmg_mult = round6(if mult > 0.0 { mult } else { 0.0 })
+        } else if key == "support_charged_shots_%_damage_to_gain_as_lightning" {
+            mech.charged_shots_extra_light = val / 100.0
+        } else if key == "support_charged_shots_recover_%_mana_cost_on_use" {
+            mech.charged_shots_mana_recover_pct = val / 100.0
         }
     }
 
@@ -796,6 +910,9 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             flags = flags | SMFLAG_FINAL_STRIKE_ANCESTRAL
         } else if g == "cannot_reload" {
             flags = flags | SMFLAG_CANNOT_RELOAD | SMFLAG_HAS_SIM_MP
+        } else if g == "repeat_last_step_of_combo_attack" {
+            flags = flags | SMFLAG_CRESCENDO_DOUBLE_FINAL
+            has_sim_typed = true
         }
     }
 
@@ -826,6 +943,10 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         mech.minion_size_inc = 0.20
         flags = flags | SMFLAG_MINIONS_GIGANTIC
         has_sim_typed = true
+    } else if name == "Overabundance III" {
+        // PoE2 1.0.1 explicit-only support: "Limits of Supported Skills are doubled" + self-curse on use.
+        mech.limit_mult = 2.0
+        flags = flags | SMFLAG_SELF_CURSE_ON_USE | SMFLAG_HAS_SIM_MP
     }
 
     mech.flags = flags

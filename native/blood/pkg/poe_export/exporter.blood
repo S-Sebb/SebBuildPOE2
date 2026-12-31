@@ -706,7 +706,11 @@ pub fn build_stage_build_doc_with_ids(
     let st = stage_res.state
     let loc = spec.export_locale
     let stage_spec = find_stage_spec_for_res(spec, stage_res)
-    let asc_id = resolve_ascendancy_id(st.ascendancy, spec)
+    let asc_id = if st.ascendancy.trim().is_empty() && st.asc_nodes.is_empty() {
+        ""
+    } else {
+        resolve_ascendancy_id(st.ascendancy, spec)
+    }
     let asc_disp = sebbuild.poe_export_core.loc_ascendancy(asc_id, loc)
     let st_disp = sebbuild.poe_export_core.loc_stage_name(stage_spec.name, loc)
     let btitle = sebbuild.poe_export_core.loc_build_title(spec.display_name, loc)
@@ -890,7 +894,11 @@ fn build_pob_stage_spec(
 ) -> sebbuild.poe_export_core.PobStageSpec {
     let st = sr.state
     let stage_spec = find_stage_spec_for_res(spec, sr)
-    let asc_id = resolve_ascendancy_id(st.ascendancy, spec)
+    let asc_id = if st.ascendancy.trim().is_empty() && st.asc_nodes.is_empty() {
+        ""
+    } else {
+        resolve_ascendancy_id(st.ascendancy, spec)
+    }
     let (c_id, a_id, _) = class_and_asc_ids(raw_tree, spec.class_name, asc_id)
 
     let force_ws_i32: i32 = match force_ws {

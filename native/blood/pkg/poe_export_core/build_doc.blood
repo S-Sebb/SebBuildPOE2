@@ -121,11 +121,18 @@ pub fn push_json_str(mut out: std.bytes.Bytes, s: str) {
     out.push_byte(34u8) // '"'
 }
 
-fn push_level_interval(mut out: std.bytes.Bytes, lo: i32, hi: i32) {
-    out.push_str("\"level_interval\":[")
+fn push_level_interval(mut out: std.bytes.Bytes, lo: i32, hi: i32, key_indent: str) {
+    out.push_str(key_indent)
+    out.push_str("\"level_interval\": [\n")
+    out.push_str(key_indent)
+    out.push_str("  ")
     out.push_i64(lo.to_i64())
-    out.push_byte(44u8)
+    out.push_str(",\n")
+    out.push_str(key_indent)
+    out.push_str("  ")
     out.push_i64(hi.to_i64())
+    out.push_str("\n")
+    out.push_str(key_indent)
     out.push_byte(93u8)
 }
 
@@ -338,111 +345,124 @@ pub fn check_doc_braces(doc: BuildStageDoc) -> Vec<str> {
 
 pub fn serialize_build_stage_doc_json(doc: BuildStageDoc) -> str {
     let out = std.bytes.Bytes.with_capacity(4096u64)
-    out.push_str("{\"name\":")
+    out.push_str("{\n  \"name\": ")
     push_json_str(mut out, doc.name)
     if !doc.author.is_empty() {
-        out.push_str(",\"author\":")
+        out.push_str(",\n  \"author\": ")
         push_json_str(mut out, doc.author)
     }
     if !doc.link.is_empty() {
-        out.push_str(",\"link\":")
+        out.push_str(",\n  \"link\": ")
         push_json_str(mut out, doc.link)
     }
     if !doc.description.is_empty() {
-        out.push_str(",\"description\":")
+        out.push_str(",\n  \"description\": ")
         push_json_str(mut out, doc.description)
     }
     if !doc.ascendancy.is_empty() {
-        out.push_str(",\"ascendancy\":")
+        out.push_str(",\n  \"ascendancy\": ")
         push_json_str(mut out, doc.ascendancy)
     }
 
     // passives
-    out.push_str(",\"passives\":[")
     let pn = doc.passives.len()
-    for i in 0u64..pn {
-        if i > 0u64 { out.push_byte(44u8) }
-        let p = doc.passives[i].clone()
-        out.push_str("{\"id\":")
-        push_json_str(mut out, p.id)
-        out.push_byte(44u8)
-        push_level_interval(mut out, p.level_interval_lo, p.level_interval_hi)
-        if p.weapon_set == 1i32 || p.weapon_set == 2i32 {
-            out.push_str(",\"weapon_set\":")
-            out.push_i64(p.weapon_set.to_i64())
+    if pn == 0u64 {
+        out.push_str(",\n  \"passives\": []")
+    } else {
+        out.push_str(",\n  \"passives\": [\n")
+        for i in 0u64..pn {
+            if i > 0u64 { out.push_str(",\n") }
+            let p = doc.passives[i].clone()
+            out.push_str("    {\n      \"id\": ")
+            push_json_str(mut out, p.id)
+            out.push_str(",\n")
+            push_level_interval(mut out, p.level_interval_lo, p.level_interval_hi, "      ")
+            if p.weapon_set == 1i32 || p.weapon_set == 2i32 {
+                out.push_str(",\n      \"weapon_set\": ")
+                out.push_i64(p.weapon_set.to_i64())
+            }
+            if !p.unique_name.is_empty() {
+                out.push_str(",\n      \"unique_name\": ")
+                push_json_str(mut out, p.unique_name)
+            }
+            if !p.additional_text.is_empty() {
+                out.push_str(",\n      \"additional_text\": ")
+                push_json_str(mut out, p.additional_text)
+            }
+            out.push_str("\n    }")
         }
-        if !p.unique_name.is_empty() {
-            out.push_str(",\"unique_name\":")
-            push_json_str(mut out, p.unique_name)
-        }
-        if !p.additional_text.is_empty() {
-            out.push_str(",\"additional_text\":")
-            push_json_str(mut out, p.additional_text)
-        }
-        out.push_byte(125u8)
+        out.push_str("\n  ]")
     }
-    out.push_byte(93u8)
 
     // skills
-    out.push_str(",\"skills\":[")
     let sn = doc.skills.len()
-    for i in 0u64..sn {
-        if i > 0u64 { out.push_byte(44u8) }
-        let sk = doc.skills[i].clone()
-        out.push_str("{\"id\":")
-        push_json_str(mut out, sk.id)
-        out.push_byte(44u8)
-        push_level_interval(mut out, sk.level_interval_lo, sk.level_interval_hi)
-        if !sk.additional_text.is_empty() {
-            out.push_str(",\"additional_text\":")
-            push_json_str(mut out, sk.additional_text)
-        }
-        if sk.support_skills.len() > 0u64 {
-            out.push_str(",\"support_skills\":[")
-            let sup_n = sk.support_skills.len()
-            for j in 0u64..sup_n {
-                if j > 0u64 { out.push_byte(44u8) }
-                let sup = sk.support_skills[j].clone()
-                out.push_str("{\"id\":")
-                push_json_str(mut out, sup.id)
-                out.push_byte(44u8)
-                push_level_interval(mut out, sup.level_interval_lo, sup.level_interval_hi)
-                if !sup.additional_text.is_empty() {
-                    out.push_str(",\"additional_text\":")
-                    push_json_str(mut out, sup.additional_text)
-                }
-                out.push_byte(125u8)
+    if sn == 0u64 {
+        out.push_str(",\n  \"skills\": []")
+    } else {
+        out.push_str(",\n  \"skills\": [\n")
+        for i in 0u64..sn {
+            if i > 0u64 { out.push_str(",\n") }
+            let sk = doc.skills[i].clone()
+            out.push_str("    {\n      \"id\": ")
+            push_json_str(mut out, sk.id)
+            out.push_str(",\n")
+            push_level_interval(mut out, sk.level_interval_lo, sk.level_interval_hi, "      ")
+            if !sk.additional_text.is_empty() {
+                out.push_str(",\n      \"additional_text\": ")
+                push_json_str(mut out, sk.additional_text)
             }
-            out.push_byte(93u8)
+            let sup_n = sk.support_skills.len()
+            if sup_n > 0u64 {
+                out.push_str(",\n      \"support_skills\": [\n")
+                for j in 0u64..sup_n {
+                    if j > 0u64 { out.push_str(",\n") }
+                    let sup = sk.support_skills[j].clone()
+                    out.push_str("        {\n          \"id\": ")
+                    push_json_str(mut out, sup.id)
+                    out.push_str(",\n")
+                    push_level_interval(mut out, sup.level_interval_lo, sup.level_interval_hi, "          ")
+                    if !sup.additional_text.is_empty() {
+                        out.push_str(",\n          \"additional_text\": ")
+                        push_json_str(mut out, sup.additional_text)
+                    }
+                    out.push_str("\n        }")
+                }
+                out.push_str("\n      ]")
+            }
+            out.push_str("\n    }")
         }
-        out.push_byte(125u8)
+        out.push_str("\n  ]")
     }
-    out.push_byte(93u8)
 
     // inventory_slots
-    out.push_str(",\"inventory_slots\":[")
     let in_n = doc.inventory_slots.len()
-    for i in 0u64..in_n {
-        if i > 0u64 { out.push_byte(44u8) }
-        let sl = doc.inventory_slots[i].clone()
-        out.push_str("{\"inventory_id\":")
-        push_json_str(mut out, sl.inventory_id)
-        out.push_str(",\"slot_x\":")
-        out.push_i64(sl.slot_x.to_i64())
-        out.push_str(",\"slot_y\":")
-        out.push_i64(sl.slot_y.to_i64())
-        out.push_byte(44u8)
-        push_level_interval(mut out, sl.level_interval_lo, sl.level_interval_hi)
-        out.push_str(",\"additional_text\":")
-        push_json_str(mut out, sl.additional_text)
-        if !sl.unique_name.is_empty() {
-            out.push_str(",\"unique_name\":")
-            push_json_str(mut out, sl.unique_name)
+    if in_n == 0u64 {
+        out.push_str(",\n  \"inventory_slots\": []")
+    } else {
+        out.push_str(",\n  \"inventory_slots\": [\n")
+        for i in 0u64..in_n {
+            if i > 0u64 { out.push_str(",\n") }
+            let sl = doc.inventory_slots[i].clone()
+            out.push_str("    {\n      \"inventory_id\": ")
+            push_json_str(mut out, sl.inventory_id)
+            out.push_str(",\n      \"slot_x\": ")
+            out.push_i64(sl.slot_x.to_i64())
+            out.push_str(",\n      \"slot_y\": ")
+            out.push_i64(sl.slot_y.to_i64())
+            out.push_str(",\n")
+            push_level_interval(mut out, sl.level_interval_lo, sl.level_interval_hi, "      ")
+            out.push_str(",\n      \"additional_text\": ")
+            push_json_str(mut out, sl.additional_text)
+            if !sl.unique_name.is_empty() {
+                out.push_str(",\n      \"unique_name\": ")
+                push_json_str(mut out, sl.unique_name)
+            }
+            out.push_str("\n    }")
         }
-        out.push_byte(125u8)
+        out.push_str("\n  ]")
     }
-    out.push_str("]}")
-    out.to_str() ?? "{}"
+    out.push_str("\n}\n")
+    out.to_str() ?? "{}\n"
 }
 
 pub fn assemble_build_stage_doc_json(doc: BuildStageDoc) -> Result<str, Vec<str>> {

@@ -331,8 +331,27 @@ fn parse_slot_key(s: str) -> sebbuild.poe_types.ItemSlot {
     match sebbuild.poe_types.ItemSlot.from_str(s) {
         .Some(sl) => sl,
         .None => match s {
-            "BodyArmour1" => .Body,
-            "Helm1" => .Helmet,
+            "BodyArmour" | "BodyArmour1" => .Body,
+            "Helm1" | "Helmet1" => .Helmet,
+            "Gloves1" => .Gloves,
+            "Boots1" => .Boots,
+            "Amulet1" => .Amulet,
+            "Belt1" => .Belt,
+            "Weapon1Swap" => .Weapon2,
+            "Weapon2Swap" => .Offhand2,
+            "Weapon3" => .Weapon3,
+            "Offhand3" => .Offhand3,
+            "LifeFlask1" => .LifeFlask1,
+            "ManaFlask1" => .ManaFlask1,
+            "Charm1" => .Charm1,
+            "Charm2" => .Charm2,
+            "Charm3" => .Charm3,
+            "Ring1" => .Ring1,
+            "Ring2" => .Ring2,
+            "Weapon1" => .Weapon1,
+            "Weapon2" => .Weapon2,
+            "Offhand1" => .Offhand1,
+            "Offhand2" => .Offhand2,
             _ => .Weapon1,
         },
     }
@@ -696,6 +715,14 @@ pub fn parse_item_json(slot_key: str, c: std.json.Cursor) -> sebbuild.poe_types.
     match c.opt_field("computed_local")? {
         .Some(lc) => {
             if lc.kind()? == .Object {
+                let crit_pct = match lc.opt_f64("crit_chance")? {
+                    .Some(v) => v,
+                    .None => opt_f64_or(lc, "crit_pct", 0.0)?,
+                }
+                let block_pct = match lc.opt_f64("block")? {
+                    .Some(v) => v,
+                    .None => opt_f64_or(lc, "block_pct", 0.0)?,
+                }
                 local = sebbuild.poe_types.LocalItemStats {
                     phys_min: opt_f64_or(lc, "phys_min", 0.0)?,
                     phys_max: opt_f64_or(lc, "phys_max", 0.0)?,
@@ -708,11 +735,11 @@ pub fn parse_item_json(slot_key: str, c: std.json.Cursor) -> sebbuild.poe_types.
                     chaos_min: opt_f64_or(lc, "chaos_min", 0.0)?,
                     chaos_max: opt_f64_or(lc, "chaos_max", 0.0)?,
                     aps: opt_f64_or(lc, "aps", 0.0)?,
-                    crit_pct: opt_f64_or(lc, "crit_pct", 0.0)?,
+                    crit_pct: crit_pct,
                     armour: opt_f64_or(lc, "armour", 0.0)?,
                     evasion: opt_f64_or(lc, "evasion", 0.0)?,
                     es: opt_f64_or(lc, "es", 0.0)?,
-                    block_pct: opt_f64_or(lc, "block_pct", 0.0)?,
+                    block_pct: block_pct,
                     ms_pen: opt_f64_or(lc, "ms_pen", 0.0)?,
                     spirit: opt_f64_or(lc, "spirit", 0.0)?,
                 }
@@ -909,6 +936,13 @@ pub fn serialize_jewel_json(jw: sebbuild.poe_types.JewelRecord) -> str {
     out.to_str() ?? "{}"
 }
 
+fn jewel_mod_key(el: std.json.Cursor) -> str fails { std.json.Bad } {
+    match el.opt_str("stat_key")? {
+        .Some(sk) => if !sk.is_empty() { sk } else { opt_str_or(el, "mod_key", "")? },
+        .None => opt_str_or(el, "mod_key", "")?,
+    }
+}
+
 fn append_jewel_mod_array(mut keys: Vec<str>, mut vals: Vec<f64>, arr: std.json.Cursor) fails { std.json.Bad } {
     if arr.kind()? != .Array { return }
     let iter = arr
@@ -916,7 +950,7 @@ fn append_jewel_mod_array(mut keys: Vec<str>, mut vals: Vec<f64>, arr: std.json.
         match iter.next_elem()? {
             .Some(el) => {
                 if el.kind()? == .Object {
-                    let mk = opt_str_or(el, "mod_key", "")?
+                    let mk = jewel_mod_key(el)?
                     if !mk.is_empty() {
                         keys.push(mk)
                         vals.push(opt_f64_or(el, "value", 0.0)?)
@@ -929,8 +963,15 @@ fn append_jewel_mod_array(mut keys: Vec<str>, mut vals: Vec<f64>, arr: std.json.
 }
 
 pub fn parse_jewel_json(sock_key: str, c: std.json.Cursor) -> sebbuild.poe_types.JewelRecord fails { std.json.Bad } {
-    let fam_s = opt_str_or(c, "family", "standard_rare")?
+    let fam_s = match c.opt_str("family")? {
+        .Some(f) => if !f.is_empty() { f } else { opt_str_or(c, "kind", "standard_rare")? },
+        .None => opt_str_or(c, "kind", "standard_rare")?,
+    }
     let sn_s = opt_str_or(c, "socket_nid", sock_key)?
+    let base_name = match c.opt_str("base_name")? {
+        .Some(b) => if !b.is_empty() { b } else { opt_str_or(c, "base_type", "")? },
+        .None => opt_str_or(c, "base_type", "")?,
+    }
     let mod_keys = Vec.new<str>()
     let mod_vals = Vec.new<f64>()
     match c.opt_field("prefixes")? {
@@ -945,22 +986,30 @@ pub fn parse_jewel_json(sock_key: str, c: std.json.Cursor) -> sebbuild.poe_types
         .Some(sub) => append_jewel_mod_array(mut mod_keys, mut mod_vals, sub)?,
         .None => {},
     }
+    match c.opt_field("desecrated_mods")? {
+        .Some(sub) => append_jewel_mod_array(mut mod_keys, mut mod_vals, sub)?,
+        .None => {},
+    }
     let ci_key = ""
     let ci_val: f64 = 0.0
     match c.opt_field("corrupt_implicit")? {
         .Some(ci) => {
             if ci.kind()? == .Object {
-                ci_key = opt_str_or(ci, "mod_key", "")?
+                ci_key = jewel_mod_key(ci)?
                 ci_val = opt_f64_or(ci, "value", 0.0)?
             }
         },
         .None => {},
     }
+    let ele_res_pen: f64 = match c.opt_f64("all_ele_res_penalty")? {
+        .Some(v) => v,
+        .None => opt_f64_or(c, "ele_res_penalty", 0.0)?,
+    }
     sebbuild.poe_types.JewelRecord {
         kind: parse_jewel_kind(fam_s),
         socket_nid: parse_i32_from_str(sn_s),
         name: opt_str_or(c, "name", "")?,
-        base_name: opt_str_or(c, "base_name", "")?,
+        base_name: base_name,
         is_corrupted: opt_bool_or(c, "is_corrupted", false)?,
         keystone_name: opt_str_or(c, "keystone_name", "")?,
         ring_name: opt_str_or(c, "ring_name", "")?,
@@ -969,7 +1018,7 @@ pub fn parse_jewel_json(sock_key: str, c: std.json.Cursor) -> sebbuild.poe_types
         level_bonus: opt_i32_or(c, "level_bonus", 0i32)?,
         penalty_type: opt_str_or(c, "penalty_type", "")?,
         penalty_pct: opt_i32_or(c, "penalty_pct", 0i32)?,
-        ele_res_penalty: opt_f64_or(c, "ele_res_penalty", 0.0)?,
+        ele_res_penalty: ele_res_pen,
         notables: parse_opt_str_vec(c, "notables")?,
         mod_keys: mod_keys,
         mod_vals: mod_vals,

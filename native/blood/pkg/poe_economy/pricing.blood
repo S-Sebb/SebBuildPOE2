@@ -81,6 +81,54 @@ pub fn item_class_from_slot(slot: sebbuild.poe_types.ItemSlot) -> str {
     }
 }
 
+// Resolve item class from slot + base_name (consults base_name for weapons/offhands).
+pub fn item_class_from_slot_and_base(slot: sebbuild.poe_types.ItemSlot, base_name: str) -> str {
+    match slot {
+        .Weapon1 | .Weapon2 | .Weapon3 | .Offhand1 | .Offhand2 | .Offhand3 => {
+            let bn = sebbuild.poe_types.norm_key(base_name)
+            if bn.len() > 0u64 {
+                if bn.contains("quiver") { return "Quivers" }
+                if bn.contains("buckler") { return "Bucklers" }
+                if bn.contains("tower shield") { return "Tower Shields" }
+                if bn.contains("crest shield") { return "Crest Shields" }
+                if bn.contains("targe") { return "Targes" }
+                if bn.contains("shield") { return "Shields" }
+                if bn.contains("focus") { return "Foci" }
+                if bn.contains("crossbow") || bn.contains("cannon") || bn.contains("arbalest") { return "Crossbows" }
+                if bn.contains("bow") { return "Bows" }
+                if bn.contains("quarterstaff") || bn.contains("warstaff") { return "Quarterstaves" }
+                if bn.contains("staff") || bn.contains("staves") { return "Staves" }
+                if bn.contains("wand") { return "Wands" }
+                if bn.contains("sceptre") || bn.contains("scepter") { return "Sceptres" }
+                if bn.contains("dagger") || bn.contains("dirk") || bn.contains("kris") || bn.contains("stiletto") || bn.contains("knife") { return "Daggers" }
+                if bn.contains("claw") { return "Claws" }
+                if bn.contains("flail") { return "Flails" }
+                if bn.contains("spear") || bn.contains("pike") || bn.contains("trident") || bn.contains("javelin") || bn.contains("lance") || bn.contains("fork") { return "Spears" }
+                if bn.contains("talisman") { return "Talismans" }
+                if bn.contains("greatsword") || bn.contains("two hand sword") || bn.contains("longsword") || bn.contains("claymore") || bn.contains("broadsword") || bn.contains("falchion") { return "Two Hand Swords" }
+                if bn.contains("sword") || bn.contains("blade") || bn.contains("rapier") || bn.contains("sabre") || bn.contains("saber") || bn.contains("katana") || bn.contains("cutlass") || bn.contains("scimitar") { return "One Hand Swords" }
+                if bn.contains("greataxe") || bn.contains("two hand axe") || bn.contains("battleaxe") || bn.contains("halberd") { return "Two Hand Axes" }
+                if bn.contains("axe") || bn.contains("hatchet") || bn.contains("cleaver") { return "One Hand Axes" }
+                if bn.contains("maul") || bn.contains("greatclub") || bn.contains("greatmace") || bn.contains("hammer") || bn.contains("sledge") || bn.contains("two hand mace") { return "Two Hand Maces" }
+                if bn.contains("mace") || bn.contains("club") || bn.contains("morning star") || bn.contains("gavel") || bn.contains("cudgel") || bn.contains("mallet") { return "One Hand Maces" }
+            }
+            item_class_from_slot(slot)
+        },
+        _ => item_class_from_slot(slot),
+    }
+}
+
+// Resolve item class using loaded bases_1.0.json first, falling back to slot + base_name heuristics.
+pub fn item_class_for_item(db: EconomyDb, item: sebbuild.poe_types.LiteralItem) -> str {
+    let bn = sebbuild.poe_types.norm_key(item.base_name)
+    if bn.len() > 0u64 {
+        if db.base_item_classes.lookup(bn) is .Some(ic) {
+            return ic
+        }
+    }
+    item_class_from_slot_and_base(item.slot, item.base_name)
+}
+
 pub fn is_weapon_class(item_class: str) -> bool {
     let ic = sebbuild.poe_types.norm_key(item_class)
     ic == "bows" || ic == "crossbows" || ic == "quarterstaves" || ic == "staves" ||
@@ -558,7 +606,7 @@ pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.Liter
         return (0.0, 0.0)
     }
 
-    let item_class = item_class_from_slot(item.slot)
+    let item_class = item_class_for_item(db, item)
     if is_flask_or_charm_class(item_class) && item.rarity == .Magic {
         let n_fc = item.affixes.len()
         if n_fc == 0u64 {
@@ -763,10 +811,13 @@ pub fn estimate_unique_item_cost_div(
     } else if db.unique_prices_table.lookup(fk) is .Some(tbl_p) {
         base = tbl_p
         src = .Table
+    } else if db.special_variant_prices.lookup(fk) is .Some(sv_p) {
+        base = sv_p
+        src = .Live
     }
 
     if item.corrupted && item.corrupted_implicit_lines.len() > 0u64 && src != .Unknown {
-        let ic = item_class_from_slot(item.slot)
+        let ic = item_class_for_item(db, item)
         let (corr_total, corr_added) = estimate_corrupted_item_cost_div(
             db,
             base,
@@ -822,6 +873,17 @@ pub fn estimate_socketable_cost_div(db: EconomyDb, aug_name: str) -> ItemCost {
     ItemCost { div: 0.0, source: .Unknown }
 }
 
+pub fn lookup_special_variant_price_div(db: EconomyDb, variant_key: str) -> ItemCost {
+    let fk = sebbuild.poe_types.norm_key(variant_key)
+    if fk.len() == 0u64 {
+        return ItemCost { div: 0.0, source: .Unknown }
+    }
+    if db.special_variant_prices.lookup(fk) is .Some(p) {
+        return ItemCost { div: round4(p), source: .Live }
+    }
+    ItemCost { div: 0.0, source: .Unknown }
+}
+
 pub fn estimate_lineage_support_cost_div(db: EconomyDb, sup_name: str, tier: sebbuild.poe_types.StageTier) -> ItemCost {
     if tier == .Campaign {
         return ItemCost { div: 0.0, source: .Table }
@@ -839,7 +901,24 @@ pub fn estimate_lineage_support_cost_div(db: EconomyDb, sup_name: str, tier: seb
             return ItemCost { div: round4(live_p), source: .Live }
         }
     }
-    ItemCost { div: 0.0, source: .Unknown }
+    // Fallback to lineage_supports_1.0.json tier prices (economy.py parity: 4.5 / 3.5 / 1.5 / 0.6 Div).
+    let flag_opt: Option<i32> = match db.lineage_tier_flags.lookup(norm) {
+        .Some(f) => .Some(f),
+        .None => if stripped != norm { db.lineage_tier_flags.lookup(stripped) } else { .None },
+    }
+    match flag_opt {
+        .Some(flag) => {
+            let p: f64 = if flag == 2i32 {
+                if tier == .Chase { 4.5 } else { 3.5 }
+            } else if flag == 1i32 {
+                1.5
+            } else {
+                0.6
+            }
+            ItemCost { div: p, source: .Table }
+        },
+        .None => ItemCost { div: 0.0, source: .Unknown },
+    }
 }
 
 fn is_chase_anoint(fk: str) -> bool {
@@ -908,50 +987,327 @@ fn lookup_jewel_market_price(db: EconomyDb, key: str) -> Option<f64> {
     db.unique_prices_live.lookup(key)
 }
 
-// FIX W09 Bug #6: TimeLost fallback respects sebbuild.poe_types.StageTier instead of ignoring tier.
-pub fn estimate_jewel_cost_div(db: EconomyDb, jewel: sebbuild.poe_types.JewelRecord, tier: sebbuild.poe_types.StageTier) -> ItemCost {
+fn jewel_variant_min_anchor(kind: sebbuild.poe_types.JewelKind) -> Option<f64> {
+    match kind {
+        .Voices => .Some(65.0),
+        .PaleSovereignsDemand => .Some(9.0),
+        .GrandSpectrum => .Some(1.5),
+        _ => .None,
+    }
+}
+
+priv fn empty_geom() -> sebbuild.poe_jewels.PassiveTreeGeometry {
+    sebbuild.poe_jewels.PassiveTreeGeometry {
+        node_count: 0u64,
+        idx_to_raw: Vec.new<i32>(),
+        raw_to_idx: std.Map.new<i32, u64>(),
+        xs: Vec.new<f64>(),
+        ys: Vec.new<f64>(),
+        names: Vec.new<str>(),
+        adj_off: Vec.new<u64>(),
+        adj_dst: Vec.new<u64>(),
+        regular_socket_mask: sebbuild.poe_types.BitSet88.empty(),
+        sinister_socket_mask: sebbuild.poe_types.BitSet88.empty(),
+        non_sinister_socket_mask: sebbuild.poe_types.BitSet88.empty(),
+        keystone_mask: sebbuild.poe_types.BitSet88.empty(),
+        anointable_notable_mask: sebbuild.poe_types.BitSet88.empty(),
+        blighted_notable_mask: sebbuild.poe_types.BitSet88.empty(),
+        small_mask: sebbuild.poe_types.BitSet88.empty(),
+        attr_mask: sebbuild.poe_types.BitSet88.empty(),
+        notable_mask: sebbuild.poe_types.BitSet88.empty(),
+        all_small_mask: sebbuild.poe_types.BitSet88.empty(),
+        all_attr_mask: sebbuild.poe_types.BitSet88.empty(),
+        all_notable_mask: sebbuild.poe_types.BitSet88.empty(),
+        constrained_mask: sebbuild.poe_types.BitSet88.empty(),
+        globally_excluded_mask: sebbuild.poe_types.BitSet88.empty(),
+        geo_socket_mask: sebbuild.poe_types.BitSet88.empty(),
+        keystone_raw_ids: Vec.new<i32>(),
+        keystone_name_to_raw: std.Map.new<str, i32>(),
+        keystone_lower_to_raw: std.Map.new<str, i32>(),
+        keystone_raw_to_name: std.Map.new<i32, str>(),
+        notable_name_to_raws: std.Map.new<str, Vec<i32>>(),
+        unlock_asc: Vec.new<str>(),
+        unlock_req_off: Vec.new<u64>(),
+        unlock_req_idx: Vec.new<u64>(),
+        non_sinister_socket_raw_ids: Vec.new<i32>(),
+        socket_slot_map: std.Map.new<i32, u64>(),
+        socket_circles: Vec.new<sebbuild.poe_types.BitSet88>(),
+        socket_baryanic: Vec.new<sebbuild.poe_types.BitSet88>(),
+        socket_cm_rings: Vec.new<sebbuild.poe_types.BitSet88>(),
+        keystone_slot_map: std.Map.new<i32, u64>(),
+        keystone_fn_masks: Vec.new<sebbuild.poe_types.BitSet88>(),
+    }
+}
+
+fn normalize_grand_spectrum_variant(raw: str) -> str {
+    let low = sebbuild.poe_types.norm_key(raw)
+    if low.contains("ruby") { "ruby" }
+    else if low.contains("emerald") { "emerald" }
+    else if low.contains("sapphire") { "sapphire" }
+    else { low }
+}
+
+// Convert JewelRecord into typed sebbuild.poe_jewels.Jewel for delegated pricing (economy.py parity).
+// Note: Python RareJewelMod.roll_quality defaults to 0.65 (jewel_engine.py); pass explicitly.
+pub fn jewel_record_to_jewel(rec: sebbuild.poe_types.JewelRecord) -> sebbuild.poe_jewels.Jewel {
+    let ci: Option<sebbuild.poe_jewels.CorruptImplicit> = if rec.corrupt_implicit_key.len() > 0u64 {
+        .Some(sebbuild.poe_jewels.CorruptImplicit { key: rec.corrupt_implicit_key.clone(), value: rec.corrupt_implicit_val })
+    } else {
+        .None
+    }
+    match rec.kind {
+        .FromNothing => .FromNothing(sebbuild.poe_jewels.FromNothingJewel {
+            keystone_name: rec.keystone_name.clone(),
+            socket_nid: rec.socket_nid,
+            corrupt_implicit: ci,
+        }),
+        .ControlledMetamorphosis => .ControlledMetamorphosis(sebbuild.poe_jewels.ControlledMetamorphosisJewel {
+            ring_name: rec.ring_name.clone(),
+            all_ele_res_penalty: rec.ele_res_penalty,
+            socket_nid: rec.socket_nid,
+            chaos_res_penalty: 0.0,
+            corrupt_implicit: ci,
+        }),
+        .PrismOfBelief => .PrismOfBelief(sebbuild.poe_jewels.PrismOfBeliefJewel {
+            skill_name: rec.skill_name.clone(),
+            level_bonus: if rec.level_bonus > 0i32 { rec.level_bonus } else { 1i32 },
+            socket_nid: rec.socket_nid,
+            corrupt_implicit: ci,
+        }),
+        .FleshCrucible => .FleshCrucible(sebbuild.poe_jewels.FleshCrucibleJewel {
+            keystone_name: rec.keystone_name.clone(),
+            penalty_type: rec.penalty_type.clone(),
+            penalty_pct: rec.penalty_pct.to_f64(),
+            socket_nid: rec.socket_nid,
+            corrupt_implicit: ci,
+        }),
+        .Megalomaniac => .Megalomaniac(sebbuild.poe_jewels.MegalomaniacJewel {
+            notables: rec.notables.clone(),
+            socket_nid: rec.socket_nid,
+            corrupt_implicit: ci,
+        }),
+        .AgainstTheDarkness => {
+            let mods = Vec.new<sebbuild.poe_jewels.KeyValRoll>()
+            let n = rec.mod_keys.len()
+            for i in 0u64..n {
+                let mv: f64 = if i < rec.mod_vals.len() { rec.mod_vals[i] } else { 0.0 }
+                mods.push(sebbuild.poe_jewels.KeyValRoll { mod_key: rec.mod_keys[i].clone(), value: mv })
+            }
+            .AgainstTheDarkness(sebbuild.poe_jewels.AgainstTheDarknessJewel {
+                mods: mods,
+                socket_nid: rec.socket_nid,
+                corrupt_implicit: ci,
+            })
+        },
+        .HeartOfTheWell => {
+            let prefs = Vec.new<sebbuild.poe_jewels.KeyValRoll>()
+            let suffs = Vec.new<sebbuild.poe_jewels.KeyValRoll>()
+            let n = rec.mod_keys.len()
+            for i in 0u64..n {
+                let mk = rec.mod_keys[i].clone()
+                let mv: f64 = if i < rec.mod_vals.len() { rec.mod_vals[i] } else { 0.0 }
+                if sebbuild.poe_jewels.hotw_prefix_spec(mk).is_some() {
+                    prefs.push(sebbuild.poe_jewels.KeyValRoll { mod_key: mk, value: mv })
+                } else {
+                    suffs.push(sebbuild.poe_jewels.KeyValRoll { mod_key: mk, value: mv })
+                }
+            }
+            .HeartOfTheWell(sebbuild.poe_jewels.HeartOfTheWellJewel {
+                prefixes: prefs,
+                suffixes: suffs,
+                socket_nid: rec.socket_nid,
+                corrupt_implicit: ci,
+            })
+        },
+        .GrandSpectrum => {
+            let raw_v = if rec.mod_keys.len() > 0u64 {
+                rec.mod_keys[0].clone()
+            } else if rec.base_name.len() > 0u64 {
+                rec.base_name.clone()
+            } else {
+                rec.name.clone()
+            }
+            .GrandSpectrum(sebbuild.poe_jewels.GrandSpectrumJewel {
+                variant: normalize_grand_spectrum_variant(raw_v),
+                socket_nid: rec.socket_nid,
+                corrupt_implicit: ci,
+            })
+        },
+        .TheAdorned => {
+            let eff: f64 = if rec.mod_vals.len() > 0u64 { rec.mod_vals[0] } else { 50.0 }
+            let is_cult = rec.mod_vals.len() >= 2u64
+            let reff: f64 = if is_cult { rec.mod_vals[1] } else { 0.0 }
+            .TheAdorned(sebbuild.poe_jewels.TheAdornedJewel {
+                socket_nid: rec.socket_nid,
+                effect_pct: eff,
+                is_cultivated: is_cult,
+                rare_effect_pct: reff,
+                corrupt_implicit: ci,
+            })
+        },
+        .HeroicTragedy => .HeroicTragedy(sebbuild.poe_jewels.HeroicTragedyJewel {
+            leader: rec.keystone_name.clone(),
+            seed: rec.seed,
+            socket_nid: rec.socket_nid,
+            corrupt_implicit: ci,
+        }),
+        .UndyingHate => {
+            let des = Vec.new<sebbuild.poe_jewels.KeyValRoll>()
+            let n = rec.mod_keys.len()
+            for i in 0u64..n {
+                let mv: f64 = if i < rec.mod_vals.len() { rec.mod_vals[i] } else { 0.0 }
+                des.push(sebbuild.poe_jewels.KeyValRoll { mod_key: rec.mod_keys[i].clone(), value: mv })
+            }
+            .UndyingHate(sebbuild.poe_jewels.UndyingHateJewel {
+                leader: rec.keystone_name.clone(),
+                seed: rec.seed,
+                socket_nid: rec.socket_nid,
+                desecrated_mods: des,
+                override_names: rec.notables.clone(),
+                corrupt_implicit: ci,
+            })
+        },
+        .Voices => {
+            let s = if rec.level_bonus >= 2i32 && rec.level_bonus <= 4i32 { rec.level_bonus } else { 4i32 }
+            .Voices(sebbuild.poe_jewels.VoicesJewel {
+                sinister_sockets: s,
+                socket_nid: rec.socket_nid,
+                corrupt_implicit: ci,
+            })
+        },
+        .SplitPersonality => .SplitPersonality(sebbuild.poe_jewels.SplitPersonalityJewel {
+            starting_class: rec.keystone_name.clone(),
+            socket_nid: rec.socket_nid,
+            corrupt_implicit: ci,
+        }),
+        .PaleSovereignsDemand => {
+            let l = if rec.notables.len() > 0u64 { rec.notables[0].clone() } else { "" }
+            let m = if rec.notables.len() > 1u64 { rec.notables[1].clone() } else { "" }
+            let g = if rec.notables.len() >= 3u64 { rec.notables[2].clone() } else { "" }
+            .PaleSovereignsDemand(sebbuild.poe_jewels.PaleSovereignsDemandJewel {
+                lesser_affinity: l,
+                moderate_affinity: m,
+                greater_affinity: g,
+                socket_nid: rec.socket_nid,
+                corrupt_implicit: ci,
+            })
+        },
+        .TimeLost => {
+            let bt = if sebbuild.poe_jewels.is_valid_time_lost_base(rec.base_name) {
+                rec.base_name.clone()
+            } else if sebbuild.poe_types.norm_key(rec.base_name).contains("diamond") {
+                "Diamond"
+            } else {
+                "Ruby"
+            }
+            let rt = if sebbuild.poe_jewels.is_valid_time_lost_radius(rec.ring_name) {
+                rec.ring_name.clone()
+            } else {
+                "small"
+            }
+            .TimeLost(sebbuild.poe_jewels.TimeLostJewel {
+                base_type: bt,
+                socket_nid: rec.socket_nid,
+                radius_tier: rt,
+                is_corrupted: rec.is_corrupted,
+                corrupt_implicit: ci,
+            })
+        },
+        .StandardRare => {
+            let bt = if sebbuild.poe_jewels.is_valid_standard_rare_base(rec.base_name) {
+                rec.base_name.clone()
+            } else {
+                "Ruby"
+            }
+            let mods = Vec.new<sebbuild.poe_jewels.RareJewelMod>()
+            let n = rec.mod_keys.len()
+            for i in 0u64..n {
+                let mk = rec.mod_keys[i].clone()
+                let mv: f64 = if i < rec.mod_vals.len() { rec.mod_vals[i] } else { 0.0 }
+                let at = match sebbuild.poe_jewels.standard_rare_pool_spec(bt, mk) {
+                    .Some(sp) => sp.affix_type.clone(),
+                    .None => "prefix",
+                }
+                mods.push(sebbuild.poe_jewels.RareJewelMod { affix_type: at, stat_key: mk, value: mv, roll_quality: 0.65 })
+            }
+            .StandardRare(sebbuild.poe_jewels.StandardRareJewel {
+                base_type: bt,
+                socket_nid: rec.socket_nid,
+                mods: mods,
+                corrupt_implicit: ci,
+                is_corrupted: rec.is_corrupted,
+            })
+        },
+    }
+}
+
+// Delegated typed jewel pricing matching economy.py:1557-1597 with live market floor scaling.
+pub fn estimate_typed_jewel_cost_div(
+    db: EconomyDb,
+    jewel: sebbuild.poe_jewels.Jewel,
+    tier: sebbuild.poe_types.StageTier,
+) -> ItemCost {
     if tier == .Campaign {
         return ItemCost { div: 0.0, source: .Table }
     }
-
-    match jewel.kind {
-        .StandardRare => {
-            let n_mods = jewel.mod_keys.len()
-            if n_mods == 0u64 && jewel.corrupt_implicit_key.len() == 0u64 {
+    match jewel {
+        .StandardRare(sr) => {
+            if sr.mods.len() == 0u64 && sr.corrupt_implicit.is_none() {
                 return ItemCost { div: 0.0, source: .Table }
             }
-            let p: f64 = if n_mods == 0u64 {
-                0.0
-            } else if n_mods == 1u64 {
-                0.05
-            } else if n_mods == 2u64 {
-                0.25
-            } else if n_mods == 3u64 {
-                1.2
-            } else if n_mods == 4u64 {
-                4.0
-            } else {
-                12.0
-            }
-            ItemCost { div: p, source: .Fallback }
         },
-        .PrismOfBelief => {
-            let live_opt = lookup_jewel_market_price(db, "prism of belief")
-            let live_base: f64 = live_opt ?? 0.0
-            let src: sebbuild.poe_types.PriceSource = if live_opt.is_some() { .Live } else { .Fallback }
-            let p: f64 = if jewel.level_bonus >= 3i32 {
-                let a = live_base * 4.0
-                if a > 25.0 { a } else { 25.0 }
-            } else if jewel.level_bonus == 2i32 {
-                let a = live_base
-                if a > 6.0 { a } else { 6.0 }
-            } else {
-                let a = live_base * 0.35
-                if a > 1.5 { a } else { 1.5 }
+        _ => {},
+    }
+    let geom = match db.geom {
+        .Some(g) => g,
+        .None => empty_geom(),
+    }
+    let kind = jewel.kind()
+    let est: f64 = sebbuild.poe_jewels.estimate_jewel_price_div(jewel, geom)
+    let src: sebbuild.poe_types.PriceSource = .Fallback
+    let mname = jewel_market_name(kind)
+    if mname.len() > 0u64 {
+        if lookup_jewel_market_price(db, mname) is .Some(floor) {
+            if floor > 0.0 {
+                match jewel_variant_min_anchor(kind) {
+                    .Some(anchor) => {
+                        if floor > anchor && est > 0.0 {
+                            let scaled = floor * (est / anchor)
+                            if scaled >= est {
+                                est = scaled
+                                src = .Live
+                            }
+                        } else if floor > est {
+                            est = floor
+                            src = .Live
+                        }
+                    },
+                    .None => {
+                        if floor > est {
+                            est = floor
+                            src = .Live
+                        }
+                    },
+                }
             }
-            ItemCost { div: round4(p), source: src }
-        },
+        }
+    }
+    ItemCost { div: round4(est), source: src }
+}
+
+// Delegated jewel record pricing matching economy.py:1557-1597.
+// Keeps W09 Bug #5 (PriceSource) and Bug #6 (TimeLost tier scaling).
+pub fn estimate_jewel_record_cost_div(
+    db: EconomyDb,
+    jewel: sebbuild.poe_types.JewelRecord,
+    tier: sebbuild.poe_types.StageTier,
+) -> ItemCost {
+    if tier == .Campaign {
+        return ItemCost { div: 0.0, source: .Table }
+    }
+    match jewel.kind {
         .TimeLost => {
+            // FIX W09 Bug #6: TimeLost fallback respects sebbuild.poe_types.StageTier.
             let n_grants = jewel.notables.len() + jewel.mod_keys.len()
             let base: f64 = 1.5 + 1.0 * n_grants.to_f64()
             let tier_mult: f64 = match tier {
@@ -964,32 +1320,19 @@ pub fn estimate_jewel_cost_div(db: EconomyDb, jewel: sebbuild.poe_types.JewelRec
             ItemCost { div: round4(base * tier_mult), source: .Fallback }
         },
         _ => {
-            let mname = jewel_market_name(jewel.kind)
-            let name_key = sebbuild.poe_types.norm_key(jewel.name)
-            if lookup_jewel_market_price(db, mname) is .Some(p) {
-                return ItemCost { div: round4(p), source: .Live }
-            }
-            if name_key != mname {
-                if lookup_jewel_market_price(db, name_key) is .Some(p) {
-                    return ItemCost { div: round4(p), source: .Live }
-                }
-            }
-            if db.unique_prices_table.lookup(mname) is .Some(p) {
-                return ItemCost { div: round4(p), source: .Table }
-            }
-            if name_key != mname {
-                if db.unique_prices_table.lookup(name_key) is .Some(p) {
-                    return ItemCost { div: round4(p), source: .Table }
-                }
-            }
-            let fb: f64 = if jewel.kind == .AgainstTheDarkness || jewel.kind == .HeartOfTheWell {
-                if tier == .Chase { 10.0 } else { 4.0 }
-            } else {
-                if tier == .Chase { 5.0 } else { 3.5 }
-            }
-            ItemCost { div: fb, source: .Fallback }
+            let typed = jewel_record_to_jewel(jewel)
+            estimate_typed_jewel_cost_div(db, typed, tier)
         },
     }
+}
+
+// Public alias preserving existing signature for all workspace callers.
+pub fn estimate_jewel_cost_div(
+    db: EconomyDb,
+    jewel: sebbuild.poe_types.JewelRecord,
+    tier: sebbuild.poe_types.StageTier,
+) -> ItemCost {
+    estimate_jewel_record_cost_div(db, jewel, tier)
 }
 
 pub fn reforge_3to1_recovery_cost_div(base_cost_div: f64) -> f64 {

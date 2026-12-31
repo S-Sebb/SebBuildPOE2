@@ -34,7 +34,6 @@ pub const BUDGET_EPS: f64 = 1e-6
 
 // C ABI layout: 10 x i32 (40 bytes) + 18 x f64 (144 bytes) = 184 bytes, align 8, zero implicit padding.
 @repr(C)
-@derive(Copy)
 pub struct GearBaseCfgC {
     pub tier_code: i32        // offset 0:   0=early, 1=mid, 2=late, 3=chase
     pub is_weapon: i32        // offset 4
@@ -486,12 +485,12 @@ priv fn seen_contains(
             continue
         }
         let off = seen_offs[s]
-        let same = true
-        for k in 0u64..count {
+        let same = for k in 0u64..count {
             if seen_flat[off + k] != cand_sorted[k] {
-                same = false
-                break
+                break false
             }
+        } else {
+            true
         }
         if same {
             return true

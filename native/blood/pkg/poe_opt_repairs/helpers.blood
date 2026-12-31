@@ -29,13 +29,11 @@ pub fn str_contains(haystack: str, needle: str) -> bool {
     if n > h { return false }
     let limit = h - n + 1u64
     for i in 0u64..limit {
-        let ok = true
-        for j in 0u64..n {
+        let ok = for j in 0u64..n {
             if haystack.byte(i + j) != needle.byte(j) {
-                ok = false
-                break
+                break false
             }
-        }
+        } else { true }
         if ok { return true }
     }
     false
@@ -394,18 +392,16 @@ pub fn rare_explicit_attr_pts(it: sebbuild.poe_types.LiteralItem) -> i32 {
     if it.rarity != .Rare { return 0i32 }
     let pts = 0i32
     for a in it.affixes {
-        let is_attr = false
-        for sd in a.stats {
+        let is_attr = for sd in a.stats {
             if sd.id == sebbuild.poe_types.STAT_STR ||
                sd.id == sebbuild.poe_types.STAT_DEX ||
                sd.id == sebbuild.poe_types.STAT_INT ||
                sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
                 if sd.val > 0.0 {
-                    is_attr = true
-                    break
+                    break true
                 }
             }
-        }
+        } else { false }
         if is_attr {
             pts = pts + 1i32
         }
@@ -815,13 +811,11 @@ pub fn is_only_res_or_attr_new_viols(
     let has_new = false
     for v in cand.legality_errors {
         if str_contains_ci(v, "item rarity") { continue }
-        let found = false
-        for bv in base.legality_errors {
+        let found = for bv in base.legality_errors {
             if bv == v {
-                found = true
-                break
+                break true
             }
-        }
+        } else { false }
         if !found {
             has_new = true
             let vl = sebbuild.poe_types.norm_key(v)

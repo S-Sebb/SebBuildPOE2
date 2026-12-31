@@ -8,6 +8,7 @@
 //   - Wheel-closing 2-for-2 swaps pass `ws3_nodes` cleanly and enforce disjointness + WS3 hygiene.
 namespace sebbuild.poe_tree_solver
 
+@derive(Copy)
 pub struct LocalPolishConfig {
     pub max_rounds: i32 = 30i32,
     pub max_1for1_evals_per_round: i32 = 260i32,
@@ -26,6 +27,7 @@ pub struct LocalPolishConfig {
     pub max_swap_buf: u64 = 8192u64,
 }
 
+@derive(Copy)
 pub struct PolishStats {
     pub rounds: i32 = 0i32,
     pub evals: i32 = 0i32,
@@ -754,8 +756,11 @@ pub fn exhaustive_local_polish(
                 )
                 if rep_cnt == target_len.to_i32() {
                     let r_bs = bitset_from_indices(rep.view_of())
-                    let dup = false
-                    for sb in seen_b.view_of() { if bitset_eq(sb, r_bs) { dup = true; break } }
+                    let dup = for sb in seen_b.view_of() {
+                        if bitset_eq(sb, r_bs) { break true }
+                    } else {
+                        false
+                    }
                     if !dup && validate_structural_candidate(
                         csr, masks, rep.view_of(), target_len, req_clean.view_of(),
                         forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
@@ -770,8 +775,11 @@ pub fn exhaustive_local_polish(
                     csr, masks, core.view_of(), blk_w.view_of(), weights, target_len, cfg.max_sockets,
                 ) is .Some(gr) {
                     let g_bs = bitset_from_indices(gr.view_of())
-                    let dup = false
-                    for sb in seen_b.view_of() { if bitset_eq(sb, g_bs) { dup = true; break } }
+                    let dup = for sb in seen_b.view_of() {
+                        if bitset_eq(sb, g_bs) { break true }
+                    } else {
+                        false
+                    }
                     if !dup && validate_structural_candidate(
                         csr, masks, gr.view_of(), target_len, req_clean.view_of(),
                         forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
@@ -816,8 +824,11 @@ pub fn exhaustive_local_polish(
                     csr, masks, core.view_of(), blk_c.view_of(), weights, target_len, cfg.max_sockets,
                 ) is .Some(gr) {
                     let g_bs = bitset_from_indices(gr.view_of())
-                    let dup = false
-                    for sb in seen_b.view_of() { if bitset_eq(sb, g_bs) { dup = true; break } }
+                    let dup = for sb in seen_b.view_of() {
+                        if bitset_eq(sb, g_bs) { break true }
+                    } else {
+                        false
+                    }
                     if !dup && validate_structural_candidate(
                         csr, masks, gr.view_of(), target_len, req_clean.view_of(),
                         forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
@@ -859,8 +870,11 @@ pub fn exhaustive_local_polish(
                 break
             }
             let bs = bitset_from_indices(wc.view_of())
-            let dup = false
-            for sb in seen_b.view_of() { if bitset_eq(sb, bs) { dup = true; break } }
+            let dup = for sb in seen_b.view_of() {
+                if bitset_eq(sb, bs) { break true }
+            } else {
+                false
+            }
             if !dup && validate_structural_candidate(
                 csr, masks, wc.view_of(), target_len, req_clean.view_of(),
                 forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
@@ -896,12 +910,12 @@ pub fn exhaustive_local_polish(
                     truncated_round = true
                     break
                 }
-                let overlap = false
-                for x in ac.view_of() {
+                let overlap = for x in ac.view_of() {
                     if cur_mask[x.to_u64()] != 0u8 && rm_m[x.to_u64()] == 0u8 {
-                        overlap = true
-                        break
+                        break true
                     }
+                } else {
+                    false
                 }
                 if overlap { continue }
                 let cand = Vec.with_capacity<i32>(target_len)
@@ -911,8 +925,11 @@ pub fn exhaustive_local_polish(
                 for x in ac.view_of() { cand.push(x) }
                 sort_i32_by_nid_key(mut cand, masks.nid_key.view_of())
                 let bs = bitset_from_indices(cand.view_of())
-                let dup = false
-                for sb in seen_b.view_of() { if bitset_eq(sb, bs) { dup = true; break } }
+                let dup = for sb in seen_b.view_of() {
+                    if bitset_eq(sb, bs) { break true }
+                } else {
+                    false
+                }
                 if !dup && validate_structural_candidate(
                     csr, masks, cand.view_of(), target_len, req_clean.view_of(),
                     forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
@@ -989,6 +1006,7 @@ pub fn exhaustive_local_polish(
 // ---------------------------------------------------------------------------
 // Stage Fixed-Point Polisher & Optimality Auditor (shared + WS1 + WS2 + WS3 + cross)
 // ---------------------------------------------------------------------------
+@derive(Copy)
 pub struct StagePolishConfig {
     pub max_cycles: i32 = 4i32,
     pub max_sockets: i32 = -1i32,
@@ -1014,6 +1032,7 @@ pub struct StagePolishResult {
     pub converged: bool = false,
 }
 
+@derive(Copy)
 pub struct StageOptimalityAudit {
     pub baseline_score: f64,
     pub checked_shared_1for1: i32 = 0i32,

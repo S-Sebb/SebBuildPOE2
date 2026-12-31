@@ -628,13 +628,20 @@ pub fn evaluate_pale_sovereigns_demand(
                 for i in 0u64..n_active.to_u64() {
                     let line = spec.bonuses[i].clone()
                     active_lines.push(line.clone())
-                    let td = parse_timeless_stat_line(line)
-                    if td.parsed && td.per_tribute_denom == 0i32 && td.min_tribute == 0i32 {
-                        for k in 0u64..td.keys.len() {
-                            add_stat(mut stats, td.keys[k], td.vals[k])
+                    let pd = parse_pale_sovereign_stat_line(line)
+                    if pd.parsed {
+                        for k in 0u64..pd.keys.len() {
+                            add_stat(mut stats, pd.keys[k], pd.vals[k])
                         }
                     } else {
-                        unparsed.push(line)
+                        let td = parse_timeless_stat_line(line)
+                        if td.parsed && td.per_tribute_denom == 0i32 && td.min_tribute == 0i32 {
+                            for k in 0u64..td.keys.len() {
+                                add_stat(mut stats, td.keys[k], td.vals[k])
+                            }
+                        } else {
+                            unparsed.push(line)
+                        }
                     }
                 }
             }

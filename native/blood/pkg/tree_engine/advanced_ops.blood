@@ -1479,6 +1479,7 @@ pub fn find_redundant_cycle_arcs_csr(
     let out_list = Vec.new<AdvCluster>()
     let min_u = if min_len > 0i32 { min_len.to_u64() } else { 0u64 }
     let max_u = max_len.to_u64()
+    let scratch_key = Vec.with_capacity<u64>(max_u)
 
     for di in 0u64..deg2_list.len() {
         let u = deg2_list[di]
@@ -1594,12 +1595,16 @@ pub fn find_redundant_cycle_arcs_csr(
 
         let c_len = chain.len()
         if c_len >= min_u && c_len <= max_u {
-            let key_c = Vec.with_capacity<u64>(c_len)
+            scratch_key.clear()
             for ci in 0u64..c_len {
-                key_c.push(chain[ci])
+                scratch_key.push(chain[ci])
             }
-            adv_sort_u64_by_key(mut key_c, nid_key)
-            if !adv_cluster_seen(out_list, key_c) {
+            adv_sort_u64_by_key(mut scratch_key, nid_key)
+            if !adv_cluster_seen(out_list, scratch_key) {
+                let key_c = Vec.with_capacity<u64>(c_len)
+                for ci in 0u64..c_len {
+                    key_c.push(scratch_key[ci])
+                }
                 let mw: f64 = adv_mean_weight(key_c, node_weights, has_weights)
                 out_list.push(AdvCluster { nodes: key_c, mean_w: mw })
             }
@@ -1610,22 +1615,30 @@ pub fn find_redundant_cycle_arcs_csr(
             let j = min_u
             while j <= upper {
                 // Prefix [0..j]
-                let pre = Vec.with_capacity<u64>(j)
+                scratch_key.clear()
                 for pi in 0u64..j {
-                    pre.push(chain[pi])
+                    scratch_key.push(chain[pi])
                 }
-                adv_sort_u64_by_key(mut pre, nid_key)
-                if !adv_cluster_seen(out_list, pre) {
+                adv_sort_u64_by_key(mut scratch_key, nid_key)
+                if !adv_cluster_seen(out_list, scratch_key) {
+                    let pre = Vec.with_capacity<u64>(j)
+                    for pi in 0u64..j {
+                        pre.push(scratch_key[pi])
+                    }
                     let mw: f64 = adv_mean_weight(pre, node_weights, has_weights)
                     out_list.push(AdvCluster { nodes: pre, mean_w: mw })
                 }
                 // Suffix [c_len-j..c_len]
-                let suf = Vec.with_capacity<u64>(j)
+                scratch_key.clear()
                 for si in (c_len - j)..c_len {
-                    suf.push(chain[si])
+                    scratch_key.push(chain[si])
                 }
-                adv_sort_u64_by_key(mut suf, nid_key)
-                if !adv_cluster_seen(out_list, suf) {
+                adv_sort_u64_by_key(mut scratch_key, nid_key)
+                if !adv_cluster_seen(out_list, scratch_key) {
+                    let suf = Vec.with_capacity<u64>(j)
+                    for si in 0u64..j {
+                        suf.push(scratch_key[si])
+                    }
                     let mw: f64 = adv_mean_weight(suf, node_weights, has_weights)
                     out_list.push(AdvCluster { nodes: suf, mean_w: mw })
                 }
@@ -1844,6 +1857,7 @@ pub fn find_removable_small_branches_csr(
     }
 
     // 2. Explicit 2-node (attr_parent + attached_leaf) pairs
+    let scratch_pair = Vec.with_capacity<u64>(2u64)
     for ai in 0u64..alloc_list.len() {
         let a = alloc_list[ai]
         if req_mask[a] != 0u8 || is_attr[a] == 0u8 {
@@ -1854,18 +1868,25 @@ pub fn find_removable_small_branches_csr(
             if alloc_mask[leaf] == 0u8 || req_mask[leaf] != 0u8 || leaf == a {
                 continue
             }
-            let pair = Vec.with_capacity<u64>(2u64)
-            pair.push(a)
-            pair.push(leaf)
-            adv_sort_u64_by_key(mut pair, nid_key)
-            if adv_cluster_seen(out_list, pair) {
+            let (p0, p1) = if nid_key[a] < nid_key[leaf] || (nid_key[a] == nid_key[leaf] && a <= leaf) {
+                (a, leaf)
+            } else {
+                (leaf, a)
+            }
+            scratch_pair.clear()
+            scratch_pair.push(p0)
+            scratch_pair.push(p1)
+            if adv_cluster_seen(out_list, scratch_pair) {
                 continue
             }
             if adv_rem_branch_ok(
                 n, root, adj_off, adj_dst, is_socket, is_attr, is_imp,
-                alloc_mask.view_of(), full_mask.view_of(), pair, req_mask.view_of(),
+                alloc_mask.view_of(), full_mask.view_of(), scratch_pair, req_mask.view_of(),
                 cur_socks, min_sockets, unlock_node, unlock_off, unlock_req,
             ) {
+                let pair = Vec.with_capacity<u64>(2u64)
+                pair.push(p0)
+                pair.push(p1)
                 let mw: f64 = adv_mean_weight(pair, node_weights, has_weights)
                 out_list.push(AdvCluster { nodes: pair, mean_w: mw })
             }
@@ -1914,18 +1935,27 @@ pub fn find_removable_small_branches_csr(
     let cap_s = if slen < 12u64 { slen } else { 12u64 }
     for i in 0u64..cap_s {
         for j in (i + 1u64)..cap_s {
-            let pair = Vec.with_capacity<u64>(2u64)
-            pair.push(stubs[i])
-            pair.push(stubs[j])
-            adv_sort_u64_by_key(mut pair, nid_key)
-            if adv_cluster_seen(out_list, pair) {
+            let sa = stubs[i]
+            let sb = stubs[j]
+            let (p0, p1) = if nid_key[sa] < nid_key[sb] || (nid_key[sa] == nid_key[sb] && sa <= sb) {
+                (sa, sb)
+            } else {
+                (sb, sa)
+            }
+            scratch_pair.clear()
+            scratch_pair.push(p0)
+            scratch_pair.push(p1)
+            if adv_cluster_seen(out_list, scratch_pair) {
                 continue
             }
             if adv_rem_branch_ok(
                 n, root, adj_off, adj_dst, is_socket, is_attr, is_imp,
-                alloc_mask.view_of(), full_mask.view_of(), pair, req_mask.view_of(),
+                alloc_mask.view_of(), full_mask.view_of(), scratch_pair, req_mask.view_of(),
                 cur_socks, min_sockets, unlock_node, unlock_off, unlock_req,
             ) {
+                let pair = Vec.with_capacity<u64>(2u64)
+                pair.push(p0)
+                pair.push(p1)
                 let mw: f64 = adv_mean_weight(pair, node_weights, has_weights)
                 out_list.push(AdvCluster { nodes: pair, mean_w: mw })
             }
@@ -2151,14 +2181,24 @@ pub fn find_connected_frontier_additions_csr(
         if tlen < 8u64 { tlen } else { 8u64 }
     }
 
+    let scratch_pair = Vec.with_capacity<u64>(2u64)
     for i in 0u64..h1_cap {
         for j in (i + 1u64)..h1_cap {
-            let pair = Vec.with_capacity<u64>(2u64)
-            pair.push(top_h1[i])
-            pair.push(top_h1[j])
-            adv_sort_u64_by_key(mut pair, nid_key)
-            if !adv_cluster_seen(buckets[2u64], pair) {
-                let tw: f64 = node_weights[pair[0u64]] + node_weights[pair[1u64]]
+            let ha = top_h1[i]
+            let hb = top_h1[j]
+            let (p0, p1) = if nid_key[ha] < nid_key[hb] || (nid_key[ha] == nid_key[hb] && ha <= hb) {
+                (ha, hb)
+            } else {
+                (hb, ha)
+            }
+            scratch_pair.clear()
+            scratch_pair.push(p0)
+            scratch_pair.push(p1)
+            if !adv_cluster_seen(buckets[2u64], scratch_pair) {
+                let pair = Vec.with_capacity<u64>(2u64)
+                pair.push(p0)
+                pair.push(p1)
+                let tw: f64 = node_weights[p0] + node_weights[p1]
                 buckets[2u64].push(AdvCluster { nodes: pair, mean_w: tw })
             }
         }
@@ -2166,6 +2206,7 @@ pub fn find_connected_frontier_additions_csr(
 
     // 3. Greedy multi-node connected frontier refills of size 2..=max_size
     if max_size >= 3i32 && h1_cap > 0u64 {
+        let scratch_key = Vec.with_capacity<u64>(max_u)
         let n_seeds = (if h1_cap < 6u64 { h1_cap } else { 6u64 }) + 1u64
         for s_idx in 0u64..n_seeds {
             let cur_full = Vec.with_capacity<u8>(n)
@@ -2230,14 +2271,18 @@ pub fn find_connected_frontier_additions_csr(
                 }
                 let k_now = cur_add.len()
                 if k_now >= 2u64 {
-                    let key_c = Vec.with_capacity<u64>(k_now)
+                    scratch_key.clear()
                     let tw: f64 = 0.0
                     for ci in 0u64..k_now {
-                        key_c.push(cur_add[ci])
+                        scratch_key.push(cur_add[ci])
                         tw = tw + node_weights[cur_add[ci]]
                     }
-                    adv_sort_u64_by_key(mut key_c, nid_key)
-                    if !adv_cluster_seen(buckets[k_now], key_c) {
+                    adv_sort_u64_by_key(mut scratch_key, nid_key)
+                    if !adv_cluster_seen(buckets[k_now], scratch_key) {
+                        let key_c = Vec.with_capacity<u64>(k_now)
+                        for ci in 0u64..k_now {
+                            key_c.push(scratch_key[ci])
+                        }
                         buckets[k_now].push(AdvCluster { nodes: key_c, mean_w: tw })
                     }
                 }

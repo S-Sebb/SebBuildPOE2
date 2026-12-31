@@ -55,12 +55,12 @@ priv fn str_contains(hay: str, needle: str) -> bool {
     if nn > hn { return false }
     let limit = hn - nn + 1u64
     for i in 0u64..limit {
-        let ok = true
-        for j in 0u64..nn {
+        let ok = for j in 0u64..nn {
             if hay.byte(i + j) != needle.byte(j) {
-                ok = false
-                break
+                break false
             }
+        } else {
+            true
         }
         if ok { return true }
     }
@@ -73,12 +73,12 @@ priv fn str_replace_once(hay: str, old_s: str, new_s: str) -> str {
     if on == 0u64 || on > hn { return hay.clone() }
     let limit = hn - on + 1u64
     for i in 0u64..limit {
-        let ok = true
-        for j in 0u64..on {
+        let ok = for j in 0u64..on {
             if hay.byte(i + j) != old_s.byte(j) {
-                ok = false
-                break
+                break false
             }
+        } else {
+            true
         }
         if ok {
             let out = std.bytes.Bytes.with_capacity(hn + new_s.len())
@@ -938,9 +938,10 @@ priv fn dedup_top_by_group(mods: [SpecialModEntry], limit: u64) -> Vec<SpecialMo
     let seen = Vec.new<str>()
     for e in mods {
         let g = if e.group.len() > 0u64 { e.group.clone() } else { e.id.clone() }
-        let dup = false
-        for sg in seen {
-            if sg == g { dup = true; break }
+        let dup = for sg in seen {
+            if sg == g { break true }
+        } else {
+            false
         }
         if dup { continue }
         seen.push(g)

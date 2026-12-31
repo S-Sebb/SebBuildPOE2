@@ -362,3 +362,241 @@ test "roll_policy gates, clamping, Belts.Lush decimal step, exclusivity, and Uni
     assert validate_flask_charm_policy("Charms", [], 10i32).len() > 0u64
     assert validate_forgemark_policy(.Late, "Crimson Iron", 70i32, false, 0i32).len() > 0u64
 }
+
+fn find_stat_val(stats: [sebbuild.poe_types.StatDelta], id: u16) -> f64 {
+    for d in stats {
+        if d.id == id {
+            return d.val
+        }
+    }
+    0.0
+}
+
+test "W4-03 finalize_item enforces hard, ordinary, override, and Bejewelled socket caps" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    // Uncorrupted 2H Greatsword: ordinary cap = 2, hard cap = 4
+    let gs_ok = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "GS Two", base_name: "Greatsword",
+        ilvl: 82i32, quality: 20i32, augments: ["Desert Rune", "Desert Rune"],
+    }
+    let _ = finalize_item(db, mut gs_ok, 0i32, false)?
+
+    let gs_over_ord = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "GS Three Uncorr", base_name: "Greatsword",
+        ilvl: 82i32, quality: 20i32, augments: ["Desert Rune", "Desert Rune", "Desert Rune"],
+    }
+    let rej_ord = false
+    try { let _ = finalize_item(db, mut gs_over_ord, 0i32, false)? } catch { ItemError => { rej_ord = true } }
+    assert rej_ord
+
+    // Corrupted 2H Greatsword: 4 allowed, 5 rejected
+    let gs_corr_ok = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "GS Four Corr", base_name: "Greatsword",
+        ilvl: 82i32, quality: 20i32, corrupted: true,
+        augments: ["Desert Rune", "Desert Rune", "Desert Rune", "Desert Rune"],
+    }
+    let _ = finalize_item(db, mut gs_corr_ok, 0i32, false)?
+
+    let gs_corr_over = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "GS Five Corr", base_name: "Greatsword",
+        ilvl: 82i32, quality: 20i32, corrupted: true,
+        augments: ["Desert Rune", "Desert Rune", "Desert Rune", "Desert Rune", "Desert Rune"],
+    }
+    let rej_hard = false
+    try { let _ = finalize_item(db, mut gs_corr_over, 0i32, false)? } catch { ItemError => { rej_hard = true } }
+    assert rej_hard
+
+    // Ring: hard cap = 0
+    let ring_bad = sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Rare, name: "Bad Ring", base_name: "Prismatic Ring",
+        ilvl: 82i32, quality: 0i32, augments: ["Desert Rune"],
+    }
+    let rej_ring = false
+    try { let _ = finalize_item(db, mut ring_bad, 0i32, false)? } catch { ItemError => { rej_ring = true } }
+    assert rej_ring
+
+    // Bejewelled base (Ornate Longsword): (0, 0, 0) even when corrupted
+    let bej_bad = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Bad Bejewelled", base_name: "Ornate Longsword",
+        ilvl: 82i32, quality: 20i32, corrupted: true, augments: ["Desert Rune"],
+    }
+    let rej_bej = false
+    try { let _ = finalize_item(db, mut bej_bad, 0i32, false)? } catch { ItemError => { rej_bej = true } }
+    assert rej_bej
+
+    // Explicit override: Morior Invictus (4 uncorrupted allowed, 5 corrupted allowed, 6 rejected)
+    let morior_ok = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Morior Invictus", base_name: "Abyssal Cuirass",
+        ilvl: 82i32, quality: 20i32,
+        augments: ["Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati"],
+    }
+    let _ = finalize_item(db, mut morior_ok, 0i32, false)?
+
+    let morior_corr_ok = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Morior Invictus", base_name: "Abyssal Cuirass",
+        ilvl: 82i32, quality: 20i32, corrupted: true,
+        augments: ["Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati"],
+    }
+    let _ = finalize_item(db, mut morior_corr_ok, 0i32, false)?
+
+    let morior_over = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Morior Invictus", base_name: "Abyssal Cuirass",
+        ilvl: 82i32, quality: 20i32, corrupted: true,
+        augments: ["Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati"],
+    }
+    let rej_morior = false
+    try { let _ = finalize_item(db, mut morior_over, 0i32, false)? } catch { ItemError => { rej_morior = true } }
+    assert rej_morior
+
+    // Atziri's Splendour: 6 Soul Cores allowed
+    let atziri_ok = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Atziri's Splendour", base_name: "Abyssal Cuirass",
+        ilvl: 82i32, quality: 20i32,
+        augments: ["Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati"],
+    }
+    let _ = finalize_item(db, mut atziri_ok, 0i32, false)?
+}
+
+test "W4-03 finalize_item clamps eff_quality when quality_bonus or max_quality_bonus > 0" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+    let ab_id = db.find_base("Abyssal Cuirass") ?? 0u16
+    let ab = db.bases[ab_id.to_u64()]
+
+    // quality=15 + "+10% to Quality" -> clamped to max(15, 20) = 20%
+    let q15 = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Q15 Plate", base_name: "Abyssal Cuirass",
+        ilvl: 82i32, quality: 15i32, unique_lines: ["+10% to Quality"],
+    }
+    let fin15 = finalize_item(db, mut q15, 0i32, false)?
+    let exp15 = sebbuild.poe_types.lua_round_dec(ab.base_armour * 1.20, 1i32)
+    assert std.f64.abs(fin15.local.armour - exp15) < 0.2
+
+    // quality=25 + "+10% to Quality" -> clamped to max(25, 20) = 25%
+    let q25 = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Q25 Plate", base_name: "Abyssal Cuirass",
+        ilvl: 82i32, quality: 25i32, unique_lines: ["+10% to Quality"],
+    }
+    let fin25 = finalize_item(db, mut q25, 0i32, false)?
+    let exp25 = sebbuild.poe_types.lua_round_dec(ab.base_armour * 1.25, 1i32)
+    assert std.f64.abs(fin25.local.armour - exp25) < 0.2
+
+    // quality=20 + "+10% to Quality" + "+5 to Maximum Quality" -> clamped to max(20, 25) = 25%
+    let qmax = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "QMax Plate", base_name: "Abyssal Cuirass",
+        ilvl: 82i32, quality: 20i32,
+        unique_lines: ["+10% to Quality", "+5 to Maximum Quality"],
+    }
+    let fin_max = finalize_item(db, mut qmax, 0i32, false)?
+    assert std.f64.abs(fin_max.local.armour - exp25) < 0.2
+}
+
+test "W4-03 finalize_item supports all 11 per_socket scaling targets" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+    // Use 2 Desert Runes on a Greatsword (only adds local fire damage; zero global stat overlap)
+    let per_sock_item = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Unique, name: "All Per Socket Test", base_name: "Greatsword",
+        ilvl: 82i32, quality: 20i32,
+        augments: ["Desert Rune", "Desert Rune"],
+        unique_lines: [
+            "10% increased Rarity of Items found per Socket filled",
+            "+5 to all Attributes per Socket filled",
+            "+6% to all Elemental Resistances per Socket filled",
+            "+20 to maximum Life per Socket filled",
+            "+15 to maximum Mana per Socket filled",
+            "+7% to Chaos Resistance per Socket filled",
+            "8% increased Global Armour, Evasion and Energy Shield per Socket filled",
+            "4 Life Regeneration per second per Socket filled",
+            "Hits against you have 3% reduced Critical Damage Bonus per Socket filled",
+            "+12 to Spirit per Socket filled",
+            "+25 to Stun Threshold per Socket filled",
+        ],
+    }
+    let fin = finalize_item(db, mut per_sock_item, 0i32, false)?
+    let st = fin.global_stats.view_of()
+    // 2 sockets filled -> all values doubled
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_ITEM_RARITY) - 20.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_STR) - 10.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_DEX) - 10.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_INT) - 10.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_FIRE_RES) - 12.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_COLD_RES) - 12.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_LIGHT_RES) - 12.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_LIFE_FLAT) - 40.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_MANA_FLAT) - 30.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_CHAOS_RES) - 14.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_ARMOUR_PCT) - 16.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_EVASION_PCT) - 16.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_ES_PCT) - 16.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_LIFE_REGEN_FLAT) - 8.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN) - 6.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_SPIRIT) - 24.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_STUN_THRESHOLD_FLAT) - 50.0) < 1e-6
+}
+
+test "W4-03 finalize_item supports per-attribute requirement multipliers" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+    // Greatsword: req_str=114, req_dex=41, req_int=0
+    // After 20% reduced Attribute Requirements: str=floor(114*0.8)=91, dex=floor(41*0.8)=32
+    // After 50% increased Strength Requirement: str=floor(91*1.5)=136
+    // After 10% reduced Dexterity Requirement: dex=floor(32*0.9)=28
+    let gs = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Unique, name: "Req Test Sword", base_name: "Greatsword",
+        ilvl: 82i32, quality: 0i32,
+        unique_lines: [
+            "20% reduced Attribute Requirements",
+            "50% increased Strength Requirement",
+            "10% reduced Dexterity Requirement",
+        ],
+    }
+    let fin_gs = finalize_item(db, mut gs, 0i32, false)?
+    assert fin_gs.req_str == 136i32
+    assert fin_gs.req_dex == 28i32
+    assert fin_gs.req_int == 0i32
+
+    // Acrid Wand: req_int=60 -> 25% increased Intelligence Requirement -> floor(60*1.25)=75
+    let wand = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Unique, name: "Req Test Wand", base_name: "Acrid Wand",
+        ilvl: 82i32, quality: 0i32,
+        unique_lines: ["25% increased Intelligence Requirement"],
+    }
+    let fin_wand = finalize_item(db, mut wand, 0i32, false)?
+    assert fin_wand.req_int == 75i32
+}
+
+test "W4-03 finalize_item uses rolled flask_reduced_amount_pct for Lavianga's Spirits" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    // Rolled 70% reduced Amount Recovered, quality=20 -> 185 * 0.30 * 1.20 / 2 = 33.3
+    let lav70 = sebbuild.poe_types.LiteralItem {
+        slot: .ManaFlask1, rarity: .Unique, name: "Lavianga's Spirits", base_name: "Gargantuan Mana Flask",
+        ilvl: 82i32, quality: 20i32,
+        unique_lines: [
+            "This Flask cannot be Used but applies its Effect constantly",
+            "70% reduced Amount Recovered",
+        ],
+    }
+    let fin70 = finalize_item(db, mut lav70, 0i32, false)?
+    assert std.f64.abs(find_stat_val(fin70.global_stats.view_of(), sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS) - 33.3) < 1e-4
+
+    // Rolled 80% reduced Amount Recovered, quality=0 -> 185 * 0.20 * 1.0 / 2 = 18.5
+    let lav80 = sebbuild.poe_types.LiteralItem {
+        slot: .ManaFlask1, rarity: .Unique, name: "Lavianga's Spirits", base_name: "Gargantuan Mana Flask",
+        ilvl: 82i32, quality: 0i32,
+        unique_lines: [
+            "This Flask cannot be Used but applies its Effect constantly",
+            "80% reduced Amount Recovered",
+        ],
+    }
+    let fin80 = finalize_item(db, mut lav80, 0i32, false)?
+    assert std.f64.abs(find_stat_val(fin80.global_stats.view_of(), sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS) - 18.5) < 1e-4
+
+    // No rolled reduced amount -> defaults to 75.0 -> 185 * 0.25 * 1.20 / 2 = 27.75
+    let lav_def = sebbuild.poe_types.LiteralItem {
+        slot: .ManaFlask1, rarity: .Unique, name: "Lavianga's Spirits", base_name: "Gargantuan Mana Flask",
+        ilvl: 82i32, quality: 20i32,
+        unique_lines: ["This Flask cannot be Used but applies its Effect constantly"],
+    }
+    let fin_def = finalize_item(db, mut lav_def, 0i32, false)?
+    assert std.f64.abs(find_stat_val(fin_def.global_stats.view_of(), sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS) - 27.75) < 1e-4
+}

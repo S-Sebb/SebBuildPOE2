@@ -262,12 +262,14 @@ fn vec_contains_u16(xs: [u16], target: u16) -> bool {
     false
 }
 
-pub fn check_support_compatible_with_types(
+priv fn check_support_compatible_core(
     host: sebbuild.poe_types.SkillSpec,
     hc: SkillCompatMeta,
     sup: sebbuild.poe_types.SupportEffect,
     sc: SupportCompatMeta,
     eff_types: sebbuild.poe_types.SkillTypeSet,
+    enforce_meta_spells: bool,
+    compat_with_meta_spell: bool,
 ) -> CompatVerdict {
     if !sup.obtainable_in_101 {
         return CompatVerdict { ok: false, reason: "support is unobtainable in PoE2 1.0.1" }
@@ -303,6 +305,9 @@ pub fn check_support_compatible_with_types(
         if sc.is_triggered_excluded {
             return CompatVerdict { ok: false, reason: "cannot support Triggered skills (GGPK excludes Triggered)" }
         }
+        if enforce_meta_spells && hc.has_supported_by && !compat_with_meta_spell {
+            return CompatVerdict { ok: false, reason: "not compatible per PoE2DB Supported By bitset" }
+        }
         return CompatVerdict { ok: true, reason: "" }
     }
     if sc.has_supported_hosts && !supports_via_reverse && sc.require_rpn.len() == 0u64 && !sc.is_unrestricted {
@@ -321,6 +326,84 @@ pub fn check_support_compatible_with_types(
         return CompatVerdict { ok: false, reason: "compatibility unverifiable (missing Supported By and GGPK rules)" }
     }
     CompatVerdict { ok: true, reason: "" }
+}
+
+pub fn check_support_compatible_with_types(
+    host: sebbuild.poe_types.SkillSpec,
+    hc: SkillCompatMeta,
+    sup: sebbuild.poe_types.SupportEffect,
+    sc: SupportCompatMeta,
+    eff_types: sebbuild.poe_types.SkillTypeSet,
+) -> CompatVerdict {
+    check_support_compatible_core(host, hc, sup, sc, eff_types, false, false)
+}
+
+// Parity port of Python `gem_meta.is_support_compatible_with_host(..., meta_socketed_spells=...)`
+// for TRIGGER_SPELL_META_HOSTS (Cast on Critical, Cast on Elemental Ailment, Reaper's Invocation).
+pub fn check_support_compatible_with_meta_spells(
+    db: GemDB,
+    host_id: u16,
+    sup_id: u16,
+    eff_types: sebbuild.poe_types.SkillTypeSet,
+    meta_socketed_spell_ids: [u16],
+) -> CompatVerdict {
+    let hi = host_id.to_u64()
+    let si = sup_id.to_u64()
+    if hi >= db.skills.len() {
+        return CompatVerdict { ok: false, reason: "invalid host skill id" }
+    }
+    if si >= db.supports.len() {
+        return CompatVerdict { ok: false, reason: "invalid support id" }
+    }
+    let sc = db.support_compat[si]
+    let compat_with_meta_spell = false
+    if db.skill_compat[hi].is_trigger_spell_meta_host {
+        for sp_id in meta_socketed_spell_ids {
+            let spi = sp_id.to_u64()
+            if spi < db.skills.len() {
+                let sp_hc = db.skill_compat[spi]
+                let sp_types = db.skills[spi].skill_types
+                let hit_sb = sp_hc.has_supported_by && sp_hc.supported_by.has(sup_id)
+                let hit_br = sc.is_breachlords_rift
+                    && (match_host_types_rpn(sc, sp_types) == 1i32
+                        || (sp_hc.has_supported_by
+                            && sp_hc.brittle_armour_sup_id != 0xFFFFu16
+                            && sp_hc.supported_by.has(sp_hc.brittle_armour_sup_id)))
+                if hit_sb || hit_br {
+                    compat_with_meta_spell = true
+                    break
+                }
+            }
+        }
+    }
+    check_support_compatible_core(
+        db.skills[hi],
+        db.skill_compat[hi],
+        db.supports[si],
+        sc,
+        eff_types,
+        true,
+        compat_with_meta_spell,
+    )
+}
+
+pub fn is_support_compatible_with_meta_spells(
+    db: GemDB,
+    host_id: u16,
+    sup_id: u16,
+    meta_socketed_spell_ids: [u16],
+) -> bool {
+    let hi = host_id.to_u64()
+    if hi >= db.skills.len() {
+        return false
+    }
+    check_support_compatible_with_meta_spells(
+        db,
+        host_id,
+        sup_id,
+        db.skills[hi].skill_types,
+        meta_socketed_spell_ids,
+    ).ok
 }
 
 pub fn check_support_compatible(db: GemDB, host_id: u16, sup_id: u16) -> CompatVerdict {

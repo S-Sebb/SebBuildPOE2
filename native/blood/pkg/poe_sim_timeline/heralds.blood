@@ -471,7 +471,7 @@ pub fn step_herald_effects(
         if kb_overkill >= 0.20 * cfg.monster_base_life {
             let active_w: i32 = count_active_withers(st, t)
             let w_st: i32 = if active_w > 10i32 { 10i32 } else { active_w }
-            let wither_dot: f64 = 1.0 + 0.05 * w_st.to_f64() * (1.0 + cfg.wither_mag_inc)
+            let wither_dot: f64 = 1.0 + 0.05 * w_st.to_f64() * (1.0 + cfg.wither_mag_inc / 100.0)
             let hoa_ok_frac: f64 = hc.hoa_overkill_pct / 100.0 + 0.0025 * std.f64.max(0.0, hc.hoa_quality)
             let hoa_taken_m: f64 = std.f64.max(0.0, st.step_enemy_taken_mult + std.f64.max(0.0, wither_dot - 1.0))
             let hoa_res_m: f64 = std.f64.max(0.0, 1.0 - hc.hoa_fire_res)

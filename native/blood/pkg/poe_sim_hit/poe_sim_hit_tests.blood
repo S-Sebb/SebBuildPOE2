@@ -771,3 +771,206 @@ test "maligaros virtuosity sets cdb 2.50 and disables crit rerolls" {
     assert approx_eq(bh.post_mit[DT_PHYS], 150.0, 1e-9)
 }
 
+test "avatar of fire zeroes extracted_impale_phys in template and step eval" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_AVATAR_OF_FIRE | sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("AoF Impale")
+    let enemy = EnemyDefenseProfile.zero()
+    let tpl = build_skill_hit_template(ws, sk, eq, [], enemy)
+
+    let ds = HitDynState.default()
+    ds.extracted_impale_phys = 500.0
+    let bh = evaluate_template_hit(tpl, ds)
+    assert approx_eq(bh.post_mit[DT_PHYS], 0.0, 1e-9)
+    assert approx_eq(bh.post_mit[DT_FIRE], 75.0, 1e-9)
+    assert approx_eq(bh.total_post_mit, 75.0, 1e-9)
+
+    let bh0 = evaluate_template_hit(tpl, HitDynState.default())
+    let sm = StepHitMods.default(bh0)
+    sm.extracted_impale_phys = 500.0
+    let bh_step = evaluate_step_hit(tpl, sm)
+    assert approx_eq(bh_step.post_mit[DT_PHYS], 0.0, 1e-9)
+    assert approx_eq(bh_step.post_mit[DT_FIRE], 75.0, 1e-9)
+    assert approx_eq(bh_step.total_post_mit, 75.0, 1e-9)
+
+    // Without AoF, impale extraction still adds physical damage in both paths.
+    let ws_phys = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let tpl_phys = build_skill_hit_template(ws_phys, sk, eq, [], enemy)
+    let bh_p = evaluate_template_hit(tpl_phys, ds)
+    assert approx_eq(bh_p.post_mit[DT_PHYS], 600.0, 1e-9)
+    let bh_p0 = evaluate_template_hit(tpl_phys, HitDynState.default())
+    let sm_p = StepHitMods.default(bh_p0)
+    sm_p.extracted_impale_phys = 500.0
+    let bh_p_step = evaluate_step_hit(tpl_phys, sm_p)
+    assert approx_eq(bh_p_step.post_mit[DT_PHYS], 600.0, 1e-9)
+}
+
+test "wither_mag_inc scales chaos hit taken in percentage points" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_WITHER_CHAOS_HIT_TAKEN, 1.0)
+    sb.add(sebbuild.poe_types.STAT_WITHER_MAG_INC, 50.0) // +50% Wither magnitude
+    let ws = make_test_ws(
+        [0.0, 0.0, 0.0, 0.0, 100.0],
+        [0.0, 0.0, 0.0, 0.0, 100.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("Wither Strike")
+    let tpl = build_skill_hit_template(ws, sk, eq, [], EnemyDefenseProfile.zero())
+    assert approx_eq(tpl.wither_mag_inc, 50.0, 1e-9)
+
+    let bh0 = evaluate_template_hit(tpl, HitDynState.default())
+    assert approx_eq(bh0.post_mit[DT_CHAOS], 100.0, 1e-9)
+
+    let ds = HitDynState.default()
+    ds.wither_stacks = 10i32
+    let bh = evaluate_template_hit(tpl, ds)
+    // 10 stacks * 0.05 * (1 + 50/100) = 0.75 => 100 * 1.75 = 175.0 (NOT 2650.0 from double-100!)
+    assert approx_eq(bh.post_mit[DT_CHAOS], 175.0, 1e-9)
+
+    // Fast step eval must match identically.
+    let sm = StepHitMods.default(bh0)
+    sm.wither_stacks = 10i32
+    let bh_step = evaluate_step_hit(tpl, sm)
+    assert approx_eq(bh_step.post_mit[DT_CHAOS], 175.0, 1e-9)
+
+    // Stacks clamp at 10.
+    let ds_over = HitDynState.default()
+    ds_over.wither_stacks = 15i32
+    let bh_over = evaluate_template_hit(tpl, ds_over)
+    assert approx_eq(bh_over.post_mit[DT_CHAOS], 175.0, 1e-9)
+}
+
+test "lundara 7pct and sevira 8pct base crit and AoF inc scaling" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_INC_FIRE, 100.0)
+    let ws_aof = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_AVATAR_OF_FIRE,
+        sb,
+    )
+    let sk_sp = make_spell_skill(100.0, 100.0, 0.0, 1.0, 20.0)
+    let eq = make_eq("Storm AoF")
+    let opts_lg = TemplateBuildOptions.default()
+    opts_lg.has_lundaras_gale = true
+    opts_lg.is_storm = true
+    let tpl_lg = build_skill_hit_template_with_opts(ws_aof, sk_sp, eq, [], EnemyDefenseProfile.zero(), opts_lg)
+    assert approx_eq(tpl_lg.lundara_crit_chance, 0.07, 1e-9)
+    assert approx_eq(tpl_lg.lundara_base_inc, 1.0, 1e-9)
+
+    let sk_atk = make_attack_skill(100.0, 10.0)
+    let opts_sd = TemplateBuildOptions.default()
+    opts_sd.has_seviras_devotion = true
+    opts_sd.sevira_nova_ad_pct = 100.0
+    let tpl_sd = build_skill_hit_template_with_opts(ws_aof, sk_atk, eq, [], EnemyDefenseProfile.zero(), opts_sd)
+    assert approx_eq(tpl_sd.sevira_blood_nova_crit_chance, 0.08, 1e-9)
+    // 0.25 * 2000 * 1.0 * (1 + 1.0 fire inc) = 1000.0
+    assert approx_eq(tpl_sd.sevira_blood_nova_phys_avg, 1000.0, 1e-9)
+}
+
+test "boss and attribute inc scaling plus spell ignores attack speed support" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_INC_DMG_PER_15_STR, 10.0) // floor(100/15) = 6 => +60%
+    sb.add(sebbuild.poe_types.STAT_INC_DMG_PER_5_LOWEST_ATTR, 1.0) // floor(100/5) = 20 => +20%
+    sb.add(sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS, 20.0) // +20% on boss
+    sb.add(sebbuild.poe_types.STAT_TREE_STAT_CM_BOSS, 50.0) // +50% crit dmg bonus on boss
+    let ws = make_test_ws([0.0; 5], [0.0; 5], 1.0, 5.0, 10000.0, 0u64, sb)
+    let sk = make_spell_skill(100.0, 100.0, 10.0, 1.0, 20.0)
+    let eq = make_eq("Boss Spell")
+    let sup = make_support(1.0, 100u16, 0.0, [0.0; 5])
+    let sup_as = sebbuild.poe_types.SupportEffect {
+        id: 2u16,
+        name: "Atk Speed Sup",
+        name_zh_tw: "",
+        metadata_id: "AtkSpd",
+        tier: 1u8,
+        req_level: 1u8,
+        cost_mult_pct: 100u16,
+        reservation_mult_pct: 100u16,
+        add_spirit: 0u16,
+        req_str: 0u8,
+        req_dex: 0u8,
+        req_int: 0u8,
+        is_lineage: false,
+        obtainable_in_101: true,
+        sim_modeled: true,
+        family_ids: [0u16, 0u16],
+        family_count: 0u8,
+        more_damage: 1.0,
+        more_hit_damage: 1.0,
+        more_ailment_damage: 1.0,
+        more_attack_speed: 1.0,
+        more_cast_speed: 1.0,
+        more_crit_chance: 1.0,
+        more_crit_damage: 1.0,
+        more_aoe: 1.0,
+        more_duration: 1.0,
+        inc_damage: 0.0,
+        inc_attack_speed: 0.50,
+        inc_aoe: 0.0,
+        flat_crit_chance: 0.0,
+        extra_phys_as: [0.0; 5],
+        stat_deltas: [],
+    }
+    let boss = EnemyDefenseProfile {
+        armour: 0.0, evasion: 0.0, res: [0.0; 5],
+        level: 82i32, is_boss: true, poise_threshold: 0.0, ele_threshold: 0.0,
+    }
+    let tpl = build_skill_hit_template(ws, sk, eq, [sup, sup_as], boss)
+    let bh = evaluate_template_hit(tpl, HitDynState.default())
+    // g_inc = 0.60 + 0.20 + 0.20 = 1.0 => pre = 200.0
+    assert approx_eq(bh.pre_mit[DT_PHYS], 200.0, 1e-9)
+    // cdb = 1.0 + 0.50 = 1.50; crit = 0.10 => crit_mult = 1.15; post = 200 * 1.15 = 230.0
+    assert approx_eq(bh.crit_mult, 1.15, 1e-9)
+    assert approx_eq(bh.post_mit[DT_PHYS], 230.0, 1e-9)
+    // Spell ignores inc_attack_speed from support => cast time remains 1.0s
+    assert approx_eq(bh.attack_time_s, 1.0, 1e-9)
+}
+
+test "step eval guards crit_multi_no_recent_crit with maligaros virtuosity" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_CRIT_MULTI_NO_RECENT_CRIT, 100.0)
+    let ws = make_test_ws(
+        [0.0, 100.0, 0.0, 0.0, 0.0],
+        [0.0, 100.0, 0.0, 0.0, 0.0],
+        1.0, 20.0, 10000.0, 0u64, sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("Maligaro Step")
+    let opts = TemplateBuildOptions.default()
+    opts.has_maligaros_virtuosity = true
+    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts)
+    let bh_base = evaluate_template_hit(tpl, HitDynState.default())
+    let sm = StepHitMods.default(bh_base)
+    sm.rec_crit_factored = true
+    sm.recent_window_s = 2.0
+    let bh_step = evaluate_step_hit(tpl, sm)
+    assert approx_eq(bh_step.crit_mult, bh_base.crit_mult, 1e-9)
+    assert approx_eq(bh_step.post_mit[DT_FIRE], bh_base.post_mit[DT_FIRE], 1e-9)
+}
+

@@ -48,12 +48,12 @@ pub fn find_banned_playfeel_keystones(nodes: [i32]) -> Vec<i32> {
     let out = Vec.new<i32>()
     for n in nodes {
         if is_banned_playfeel_keystone(n) {
-            let exists = false
-            for e in out {
+            let exists = for e in out {
                 if e == n {
-                    exists = true
-                    break
+                    break true
                 }
+            } else {
+                false
             }
             if !exists {
                 out.push(n)

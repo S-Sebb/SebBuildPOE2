@@ -401,15 +401,15 @@ pub fn get_skill_quality_effects(
             }
             for e in spec.quality_stats {
                 let v = sebbuild.poe_types.quality_stat_trunc(e.per_quality, quality)
-                let found = false
-                for i in 0u64..out.len() {
+                let found = for i in 0u64..out.len() {
                     if out[i].0 == e.stat {
                         let k = out[i].0.clone()
                         let prev = out[i].1
                         out[i] = (k, prev + v)
-                        found = true
-                        break
+                        break true
                     }
+                } else {
+                    false
                 }
                 if !found {
                     out.push((e.stat.clone(), v))
@@ -418,15 +418,15 @@ pub fn get_skill_quality_effects(
             if gemling_quality {
                 for e in spec.alt_quality_stats {
                     let v = sebbuild.poe_types.quality_stat_trunc(e.per_quality, quality)
-                    let found = false
-                    for i in 0u64..out.len() {
+                    let found = for i in 0u64..out.len() {
                         if out[i].0 == e.stat {
                             let k = out[i].0.clone()
                             let prev = out[i].1
                             out[i] = (k, prev + v)
-                            found = true
-                            break
+                            break true
                         }
+                    } else {
+                        false
                     }
                     if !found {
                         out.push((e.stat.clone(), v))

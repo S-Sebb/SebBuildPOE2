@@ -52,6 +52,7 @@ pub struct KnapSweepPools {
     pub cheap: Vec<SlotCandEntry>,
 }
 
+@derive(Copy)
 pub struct CoupledSweepConfig {
     pub pair_cap: u64 = 6u64,
     pub max_knap_jobs: u64 = 128u64,
@@ -373,13 +374,11 @@ fn dedup_merge_solutions(
 ) {
     for s in src {
         let fp = selection_fingerprint(s.indices.view_of())
-        let seen = false
-        for d in dst {
+        let seen = for d in dst {
             if selection_fingerprint(d.indices.view_of()) == fp {
-                seen = true
-                break
+                break true
             }
-        }
+        } else { false }
         if !seen {
             dst.push(sebbuild.poe_specs.MmkpSolution {
                 indices: clone_i32s(s.indices.view_of()),
@@ -456,10 +455,9 @@ pub fn run_mmkp_budget_repair_pass(
         for rsl in ring_pair_arr {
             if is_slot_pinned(pinned_mask, rsl) { continue }
             if find_item_idx(cur_st.items.view_of(), rsl) is .None { continue }
-            let present = false
-            for s in exp_slots {
-                if s == rsl { present = true; break }
-            }
+            let present = for s in exp_slots {
+                if s == rsl { break true }
+            } else { false }
             if !present { exp_slots.push(rsl) }
         }
     }
@@ -485,8 +483,7 @@ pub fn run_mmkp_budget_repair_pass(
             if e.slot != sl { continue }
             let fin_e = finalize_item_safe(item_db, e.item, stage.char_lv)
             let fp = sebbuild.poe_opt_io.item_fingerprint(fin_e)
-            let dup = false
-            for sfp in seen_fps { if sfp == fp { dup = true; break } }
+            let dup = for sfp in seen_fps { if sfp == fp { break true } } else { false }
             if dup { continue }
             let c_cost = single_item_cost_div(econ_db, fin_e, stage.tier)
             if c_cost >= c_old - RES_EPS { continue }
@@ -520,8 +517,7 @@ pub fn run_mmkp_budget_repair_pass(
             stripped.corrupted_implicit_lines = []
             let fin_s = finalize_item_safe(item_db, stripped, stage.char_lv)
             let fp = sebbuild.poe_opt_io.item_fingerprint(fin_s)
-            let dup = false
-            for sfp in seen_fps { if sfp == fp { dup = true; break } }
+            let dup = for sfp in seen_fps { if sfp == fp { break true } } else { false }
             let sc_c = single_item_cost_div(econ_db, fin_s, stage.tier)
             if !dup && sc_c < c_old - RES_EPS {
                 let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 1] = [(sl, sebbuild.poe_gear_synth.clone_literal_item(fin_s))]
@@ -550,8 +546,7 @@ pub fn run_mmkp_budget_repair_pass(
             step.corrupted_implicit_lines = []
             let fin_st = finalize_item_safe(item_db, step, stage.char_lv)
             let fp = sebbuild.poe_opt_io.item_fingerprint(fin_st)
-            let dup = false
-            for sfp in seen_fps { if sfp == fp { dup = true; break } }
+            let dup = for sfp in seen_fps { if sfp == fp { break true } } else { false }
             let sc_c = single_item_cost_div(econ_db, fin_st, stage.tier)
             if !dup && sc_c < c_old - RES_EPS {
                 let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 1] = [(sl, sebbuild.poe_gear_synth.clone_literal_item(fin_st))]
@@ -1004,8 +999,7 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
             for it_b in pool_b {
                 let fp_b = sebbuild.poe_opt_io.item_fingerprint(it_b)
                 let pk = pair_job_fp(sl_a, fp_a, sl_b, fp_b)
-                let dup = false
-                for sp in seen_p { if sp == pk { dup = true; break } }
+                let dup = for sp in seen_p { if sp == pk { break true } } else { false }
                 if dup { continue }
                 seen_p.push(pk)
                 let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 2] = [
@@ -1064,8 +1058,7 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
                         if freed + RES_EPS < excess { continue }
                         let fp_lo = sebbuild.poe_opt_io.item_fingerprint(lo.item)
                         let pk = pair_job_fp(hi.slot, fp_hi, lo.slot, fp_lo)
-                        let dup = false
-                        for sp in seen_kj { if sp == pk { dup = true; break } }
+                        let dup = for sp in seen_kj { if sp == pk { break true } } else { false }
                         if dup { continue }
                         let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 2] = [
                             (hi.slot, sebbuild.poe_gear_synth.clone_literal_item(hi.item)),
@@ -1161,8 +1154,7 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
             for e in src {
                 if e.slot != sl { continue }
                 let fp = sebbuild.poe_opt_io.item_fingerprint(e.item)
-                let dup = false
-                for sfp in seen_fp { if sfp == fp { dup = true; break } }
+                let dup = for sfp in seen_fp { if sfp == fp { break true } } else { false }
                 if dup { continue }
                 if sl == .Ring1 && item_is_kalandra(e.item) { r1_has_kt = true }
                 if sl == .Ring2 && item_is_kalandra(e.item) { r2_has_kt = true }
@@ -1368,8 +1360,7 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
                         fp_c3 = sebbuild.poe_opt_io.fnv1a_u64(fp_c3, fpu)
                     }
                 }
-                let dup = false
-                for sf in seen_c3 { if sf == fp_c3 { dup = true; break } }
+                let dup = for sf in seen_c3 { if sf == fp_c3 { break true } } else { false }
                 if dup { continue }
                 seen_c3.push(fp_c3)
                 let .Some(cand) = apply_multi_slot_swap(item_db, cur_st, updates.view_of(), attr_bud, pinned_mask) else { continue }

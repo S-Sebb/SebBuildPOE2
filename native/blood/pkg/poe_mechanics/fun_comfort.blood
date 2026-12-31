@@ -188,7 +188,7 @@ pub const ALLOWED_VISUAL_SOURCES: [str; 71] = [
     "fidelio_curtain_call",
 ]
 
-pub const ALLOWED_AUTO_TRIGGER_SOURCES: [str; 50] = [
+pub const ALLOWED_AUTO_TRIGGER_SOURCES: [str; 49] = [
     "verified_herald",
     "herald_ice",
     "herald_ash",
@@ -238,7 +238,6 @@ pub const ALLOWED_AUTO_TRIGGER_SOURCES: [str; 50] = [
     "coming_calamity_triherald",
     "fidelio_curtain_call",
     "seething_metal",
-    "armour_explosion",
 ]
 
 pub const ALLOWED_OTHER_FUN_SOURCES: [str; 41] = [
@@ -401,12 +400,12 @@ fn sort_strs(mut xs: Vec<str>) {
 }
 
 fn dedupe_generic_herald(tokens: Vec<str>) -> Vec<str> {
-    let has_specific = false
-    for t in tokens {
+    let has_specific = for t in tokens {
         if is_specific_herald_token(t) {
-            has_specific = true
-            break
+            break true
         }
+    } else {
+        false
     }
     if !has_specific {
         return tokens.clone()
@@ -513,9 +512,10 @@ pub fn resolve_visual_sources(m: FunComfortMetrics) -> Vec<str> {
         .Some(xs) => dedupe_generic_herald(sanitize_fun_sources(xs.view_of(), 1i32)),
         .None => {
             let base = sanitize_fun_sources(m.flashy_trigger_sources.view_of(), 1i32)
-            let has_h = false
-            for t in base {
-                if is_herald_token(t) { has_h = true; break }
+            let has_h = for t in base {
+                if is_herald_token(t) { break true }
+            } else {
+                false
             }
             if m.herald_active_and_verified && !has_h {
                 base.push("verified_herald")
@@ -531,9 +531,10 @@ pub fn resolve_auto_trigger_sources(m: FunComfortMetrics) -> Vec<str> {
         .Some(xs) => dedupe_generic_herald(sanitize_fun_sources(xs.view_of(), 2i32)),
         .None => {
             let base = sanitize_fun_sources(m.flashy_trigger_sources.view_of(), 2i32)
-            let has_h = false
-            for t in base {
-                if is_herald_token(t) { has_h = true; break }
+            let has_h = for t in base {
+                if is_herald_token(t) { break true }
+            } else {
+                false
             }
             if m.herald_active_and_verified && !has_h {
                 base.push("verified_herald")
@@ -738,8 +739,7 @@ pub fn compute_fun_comfort_score(
     let uniq_other: u64 = 0u64
     for s in other {
         let fam = canonical_fun_family(s)
-        let seen = false
-        for c in claimed { if c == fam { seen = true; break } }
+        let seen = for c in claimed { if c == fam { break true } } else { false }
         if !seen {
             claimed.push(fam)
             uniq_other = uniq_other + 1u64
@@ -752,8 +752,7 @@ pub fn compute_fun_comfort_score(
     let uniq_auto: u64 = 0u64
     for s in auto_t {
         let fam = canonical_fun_family(s)
-        let seen = false
-        for c in claimed { if c == fam { seen = true; break } }
+        let seen = for c in claimed { if c == fam { break true } } else { false }
         if !seen {
             claimed.push(fam)
             uniq_auto = uniq_auto + 1u64
@@ -766,8 +765,7 @@ pub fn compute_fun_comfort_score(
     let uniq_vis: u64 = 0u64
     for s in vis {
         let fam = canonical_fun_family(s)
-        let seen = false
-        for c in claimed { if c == fam { seen = true; break } }
+        let seen = for c in claimed { if c == fam { break true } } else { false }
         if !seen {
             claimed.push(fam)
             uniq_vis = uniq_vis + 1u64

@@ -1,0 +1,17 @@
+Package {
+    name: "sebbuild.sebbuild_cli"
+    version: "0.1.0"
+    entry: "sebbuild.sebbuild_cli.main"
+    caps: [.Fs, .Env, .Process, .Stdio, .Clock, .Scheduler]
+    test_caps: [.Fs, .Env, .Process, .Stdio, .Clock, .Scheduler]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.poe_versions" }
+        Dep { name: "sebbuild.poe_specs" }
+        Dep { name: "sebbuild.poe_pob_runner", caps: [.Fs, .Env, .Process] }
+        Dep { name: "sebbuild.poe_audit", caps: [.Fs, .Env, .Process] }
+        Dep { name: "sebbuild.poe_export", caps: [.Fs, .Env, .Process] }
+        Dep { name: "sebbuild.poe_sim", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_opt_io" }
+    ]
+}

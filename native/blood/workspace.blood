@@ -38,6 +38,7 @@ Workspace {
         "pkg/poe_opt_skills_spirit",
         "pkg/poe_opt_jewels",
         "pkg/poe_opt_basins",
+        "pkg/sebbuild_cli",
         "pkg/cabi",
     ]
 }

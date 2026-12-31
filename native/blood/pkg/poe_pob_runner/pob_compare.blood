@@ -165,12 +165,26 @@ priv fn replace_root_child(mut root: XmlElem, tag: str, new_child: XmlElem) {
     }
 }
 
+pub fn own_build_path_for_skill(skill: str) -> str {
+    if is_dagger_skill(skill) {
+        "builds/chayula_dagger_en/pob2/chayula_dagger_1.0.xml"
+    } else {
+        "builds/maa_sword_zh_tw/pob2/maa_sword_1.0.xml"
+    }
+}
+
 pub fn prepare_compare_xml(
     xml_text: str,
     skill: str,
     config: XmlElem,
     stage: Option<i32>,
 ) -> PreparedCompareXml fails { PobError } {
+    let stage_level_opt: Option<str> = match stage {
+        .Some(9i32) => .Some("95"),
+        .Some(10i32) => .Some("98"),
+        .Some(st) => fail pob_validation_error("Unknown compare stage '${st}'; expected 9 (late) or 10 (chase)"),
+        .None => .None,
+    }
     let root = parse_compare_xml(xml_text)?
     let expected_count = match stage { .Some(_) => 10u64, .None => 1u64 }
 
@@ -214,11 +228,8 @@ pub fn prepare_compare_xml(
         .Some(b) => b,
         .None => fail pob_validation_error("Missing required XML section <Build>"),
     }
-    match stage {
-        .Some(st) => {
-            let lv_str = if st == 9i32 { "95" } else if st == 10i32 { "98" } else { "95" }
-            elem_set_attr(mut build_el, "level", lv_str)
-        },
+    match stage_level_opt {
+        .Some(lv_str) => elem_set_attr(mut build_el, "level", lv_str),
         .None => {},
     }
     build_el.children = Vec.new<XmlElem>()
@@ -438,14 +449,15 @@ priv fn write_compare_metric_obj(mut w: std.json.Writer, skill: str, m: CompareM
     w.end_object()
 }
 
-priv fn measure_one_compare(
+priv fn measure_one_compare_with_env(
     runtime: Pob2Runtime,
     scratch_root: str,
     skill: str,
     config: XmlElem,
     path: str,
     stage: Option<i32>,
-) -> CompareMetrics needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { PobError } {
+    cmd_env: Vec<str>,
+) -> CompareMetrics needs { std.sys.Fs, std.sys.Process } fails { PobError } {
     let raw_text = try {
         std.sys.Fs.read_text(path)?
     } catch {
@@ -479,7 +491,7 @@ priv fn measure_one_compare(
     args.push(skill.clone())
     args.push("${prep.main_socket_group}")
     args.push("${prep.weapon_set}")
-    let _ = run_oneshot_lua(runtime, script_path, args)?
+    let _ = run_oneshot_lua_with_env(runtime, script_path, args, cmd_env)?
     let result_json = try {
         std.sys.Fs.read_text(out_path)?
     } catch {
@@ -491,6 +503,18 @@ priv fn measure_one_compare(
         std.NotFound { .. } => path.clone(),
     }
     validate_compare_metrics(result_json, fname, sha)?
+}
+
+priv fn measure_one_compare(
+    runtime: Pob2Runtime,
+    scratch_root: str,
+    skill: str,
+    config: XmlElem,
+    path: str,
+    stage: Option<i32>,
+) -> CompareMetrics needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { PobError } {
+    let cmd_env = snapshot_cmd_env(runtime.lua_path)
+    measure_one_compare_with_env(runtime, scratch_root, skill, config, path, stage, cmd_env)?
 }
 
 // Complete port of `pob_compare.compare(skill, tier, xml_paths) -> JSON summary`.
@@ -506,11 +530,7 @@ pub fn compare(
     } else {
         fail pob_validation_error("Unknown compare tier '${tier}'; expected 'late' or 'chase'")
     }
-    let own = if is_dagger_skill(skill) {
-        "builds/chayula_dagger_en/pob2/chayula_dagger_1.0.xml"
-    } else {
-        "builds/maa_sword_en/pob2/maa_sword_1.0.xml"
-    }
+    let own = own_build_path_for_skill(skill)
     let own_text = try {
         std.sys.Fs.read_text(own)?
     } catch {
@@ -522,10 +542,69 @@ pub fn compare(
     let scratch_root = resolve_scratch_root()?
 
     let published = measure_one_compare(runtime, scratch_root, skill, config, own, .Some(stage))?
-    let refs = Vec.new<CompareMetrics>()
+    let refs = Vec.with_capacity<CompareMetrics>(xml_paths.len())
     for i in 0u64..xml_paths.len() {
         let m = measure_one_compare(runtime, scratch_root, skill, config, xml_paths[i], .None)?
         refs.push(m)
+    }
+    encode_compare_summary(skill, tier, published, refs)
+}
+
+// Parallel variant of `compare` evaluating multiple reference XMLs concurrently
+// with up to 4 workers when the caller provides `std.tasks.PoolTasks`.
+pub fn compare_par(
+    skill: str,
+    tier: str,
+    xml_paths: Vec<str>,
+) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.tasks.Tasks } fails { PobError } {
+    let stage = if tier == "late" {
+        9i32
+    } else if tier == "chase" {
+        10i32
+    } else {
+        fail pob_validation_error("Unknown compare tier '${tier}'; expected 'late' or 'chase'")
+    }
+    let own = own_build_path_for_skill(skill)
+    let own_text = try {
+        std.sys.Fs.read_text(own)?
+    } catch {
+        _ => fail pob_runtime_error("Failed to read own build XML '${own}'"),
+    }
+    let own_root = parse_compare_xml(own_text)?
+    let config = extract_pinnacle_config(own_root)?
+    let runtime = resolve_pob2_runtime()?
+    let scratch_root = resolve_scratch_root()?
+
+    let cmd_env = snapshot_cmd_env(runtime.lua_path)
+    let published = measure_one_compare_with_env(runtime, scratch_root, skill, config, own, .Some(stage), cmd_env)?
+    let n = xml_paths.len()
+    let refs = if n <= 1u64 {
+        let out = Vec.with_capacity<CompareMetrics>(n)
+        for i in 0u64..n {
+            let m = measure_one_compare_with_env(runtime, scratch_root, skill, config, xml_paths[i], .None, cmd_env)?
+            out.push(m)
+        }
+        out
+    } else {
+        let outcomes = std.tasks.for_n_bounded<Result<CompareMetrics, PobError>>(
+            n,
+            4u64,
+            |i| {
+                try {
+                    .Ok(measure_one_compare_with_env(runtime, scratch_root, skill, config, xml_paths[i], .None, cmd_env)?)
+                } catch {
+                    e => .Err(e),
+                }
+            },
+        )
+        let results = Vec.with_capacity<CompareMetrics>(n)
+        for out in move outcomes {
+            match out {
+                .Ok(m) => results.push(m),
+                .Err(e) => fail e,
+            }
+        }
+        results
     }
     encode_compare_summary(skill, tier, published, refs)
 }

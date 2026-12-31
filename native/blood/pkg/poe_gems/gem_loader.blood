@@ -251,7 +251,7 @@ pub fn calc_global_support_reqs(db: GemDB, support_ids: [u16]) -> (u32, u32, u32
 pub fn max_legal_gem_lv(skill: sebbuild.poe_types.SkillSpec, char_lv: i32) -> i32 {
     let best = 0i32
     for row in skill.levels {
-        if row.req_lv <= char_lv && row.gem_lv > best {
+        if row.gem_lv <= 20i32 && row.req_lv <= char_lv && row.gem_lv > best {
             best = row.gem_lv
         }
     }
@@ -259,6 +259,15 @@ pub fn max_legal_gem_lv(skill: sebbuild.poe_types.SkillSpec, char_lv: i32) -> i3
         return skill.levels[0].gem_lv
     }
     best
+}
+
+pub fn get_skill_level_row(skill: sebbuild.poe_types.SkillSpec, gem_lv: i32) -> Option<sebbuild.poe_types.SkillLevelRow> {
+    for row in skill.levels {
+        if row.gem_lv == gem_lv {
+            return .Some(row)
+        }
+    }
+    .None
 }
 
 // ---------------------------------------------------------------------------
@@ -431,7 +440,293 @@ fn parse_skill_types_from_txt(txt: str) -> Vec<str> {
     out
 }
 
+fn is_cell_token(s: str) -> bool {
+    let n = s.len()
+    if n == 0u64 { return false }
+    let p = 0u64
+    let b0 = s.byte(0u64)
+    if b0 == 43u8 || b0 == 45u8 {
+        p = 1u64
+        if p >= n { return false }
+    }
+    let has_digit = false
+    let seen_dot = false
+    while p < n {
+        let b = s.byte(p)
+        if is_digit(b) {
+            has_digit = true
+            p = p + 1u64
+        } else if b == 46u8 && !seen_dot {
+            seen_dot = true
+            p = p + 1u64
+        } else if b == 45u8 || b == 44u8 || b == 47u8 || b == 37u8 || b == 32u8 {
+            // '-', ',', '/', '%', ' '
+            p = p + 1u64
+        } else if b == 115u8 && p + 1u64 == n {
+            // trailing 's'
+            p = p + 1u64
+        } else if b == 226u8 && p + 2u64 < n && s.byte(p + 1u64) == 128u8 {
+            // UTF-8 en-dash (E2 80 93) / em-dash (E2 80 94)
+            let b2 = s.byte(p + 2u64)
+            if b2 == 147u8 || b2 == 148u8 {
+                p = p + 3u64
+            } else {
+                return false
+            }
+        } else {
+            return false
+        }
+    }
+    has_digit
+}
+
+fn is_pure_int_str(s: str) -> bool {
+    let n = s.len()
+    if n == 0u64 { return false }
+    for i in 0u64..n {
+        if !is_digit(s.byte(i)) { return false }
+    }
+    true
+}
+
+fn parse_pure_int(s: str) -> Option<i32> {
+    if !is_pure_int_str(s) { return .None }
+    try { .Some(std.num.parse_f64(s)?.to_i32()) } catch { std.Malformed { .. } => .None }
+}
+
+fn parse_pct_cell(s: str) -> Option<f64> {
+    let t = s.trim()
+    let n = t.len()
+    if n < 2u64 || t.byte(n - 1u64) != 37u8 { return .None }
+    let body = t[0u64..n - 1u64].trim()
+    if body.is_empty() { return .None }
+    let start = if body.byte(0u64) == 43u8 { 1u64 } else { 0u64 }
+    let sub = body[start..body.len()]
+    if sub.is_empty() { return .None }
+    // Ensure pure signed decimal
+    let idx = if sub.byte(0u64) == 45u8 { 1u64 } else { 0u64 }
+    let has_digit = false
+    let seen_dot = false
+    while idx < sub.len() {
+        let b = sub.byte(idx)
+        if is_digit(b) {
+            has_digit = true
+            idx = idx + 1u64
+        } else if b == 46u8 && !seen_dot {
+            seen_dot = true
+            idx = idx + 1u64
+        } else {
+            return .None
+        }
+    }
+    if !has_digit { return .None }
+    try { .Some(std.num.parse_f64(sub)?) } catch { std.Malformed { .. } => .None }
+}
+
+fn parse_numeric_cell(s: str) -> Option<f64> {
+    let t = s.trim()
+    if t.is_empty() { return .None }
+    let end = if t.byte(t.len() - 1u64) == 37u8 || t.byte(t.len() - 1u64) == 115u8 {
+        t.len() - 1u64
+    } else {
+        t.len()
+    }
+    let body = t[0u64..end].trim()
+    if body.is_empty() { return .None }
+    let start = if body.byte(0u64) == 43u8 { 1u64 } else { 0u64 }
+    let sub = body[start..body.len()]
+    if sub.is_empty() { return .None }
+    let idx = if sub.byte(0u64) == 45u8 { 1u64 } else { 0u64 }
+    let has_digit = false
+    let seen_dot = false
+    while idx < sub.len() {
+        let b = sub.byte(idx)
+        if is_digit(b) {
+            has_digit = true
+            idx = idx + 1u64
+        } else if b == 46u8 && !seen_dot {
+            seen_dot = true
+            idx = idx + 1u64
+        } else {
+            return .None
+        }
+    }
+    if !has_digit { return .None }
+    try { .Some(std.num.parse_f64(sub)?) } catch { std.Malformed { .. } => .None }
+}
+
+fn is_level_table_end_marker(ln: str) -> bool {
+    ln == "Id"
+        || ln == "Acronym"
+        || ln == "BuffIcon"
+        || ln == "BaseType"
+        || ln == "Class"
+        || ln == "TargetTypes"
+        || ln == "Type"
+        || ln == "ItemType"
+        || ln == "ActiveSkillsCode"
+        || ln.starts_with("Version history")
+        || ln.starts_with("Supported By")
+        || ln.starts_with("Show hidden")
+        || ln.starts_with("Skills can be managed")
+        || ln.starts_with("$(function")
+}
+
+fn matches_req_lv(lv: i32, rlv: i32) -> bool {
+    let expected = gem_req_lv(lv)
+    rlv == expected || (lv == 1i32 && rlv == 0i32)
+}
+
+fn solve_pre20_rows(
+    pre: [str],
+    pos: u64,
+    lv: i32,
+    mut memo_fail: [bool],
+    stride: u64,
+    mut out_starts: [u64],
+    mut out_ends: [u64],
+) -> bool {
+    let n = pre.len()
+    if pos >= n || lv < 1i32 || lv > 20i32 { return false }
+    let mkey = (lv - 1i32).to_u64() * stride + pos
+    if mkey < memo_fail.len() && memo_fail[mkey] { return false }
+
+    if parse_pure_int(pre[pos]) is .Some(p_lv) {
+        if p_lv != lv {
+            if mkey < memo_fail.len() { memo_fail[mkey] = true }
+            return false
+        }
+    } else {
+        if mkey < memo_fail.len() { memo_fail[mkey] = true }
+        return false
+    }
+    if pos + 1u64 >= n {
+        if mkey < memo_fail.len() { memo_fail[mkey] = true }
+        return false
+    }
+    if parse_pure_int(pre[pos + 1u64]) is .Some(p_req) {
+        if !matches_req_lv(lv, p_req) {
+            if mkey < memo_fail.len() { memo_fail[mkey] = true }
+            return false
+        }
+    } else {
+        if mkey < memo_fail.len() { memo_fail[mkey] = true }
+        return false
+    }
+
+    if lv == 20i32 {
+        let row_len = n - pos
+        if row_len <= 20u64 {
+            let ok = for k in (pos + 2u64)..n {
+                if !is_cell_token(pre[k]) {
+                    break false
+                }
+            } else {
+                true
+            }
+            if ok {
+                out_starts[19u64] = pos
+                out_ends[19u64] = n
+                return true
+            }
+        }
+        if mkey < memo_fail.len() { memo_fail[mkey] = true }
+        return false
+    }
+
+    let nxt = lv + 1i32
+    let j = pos + 2u64
+    let max_j = if pos + 20u64 < n { pos + 20u64 } else { n - 1u64 }
+    while j < max_j {
+        if j > pos + 2u64 && !is_cell_token(pre[j - 1u64]) {
+            break
+        }
+        if parse_pure_int(pre[j]) is .Some(j_lv) {
+            if j_lv == nxt {
+                if parse_pure_int(pre[j + 1u64]) is .Some(j_req) {
+                    if matches_req_lv(nxt, j_req) {
+                        if solve_pre20_rows(pre, j, nxt, mut memo_fail, stride, mut out_starts, mut out_ends) {
+                            let idx = (lv - 1i32).to_u64()
+                            out_starts[idx] = pos
+                            out_ends[idx] = j
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+        j = j + 1u64
+    }
+    if mkey < memo_fail.len() { memo_fail[mkey] = true }
+    false
+}
+
+fn parse_header_attrs_and_mana(hdr: [str]) -> (u64, bool, u64, u64, u64) {
+    // Returns (attr_count, has_mana, str_col, dex_col, int_col)
+    let attrs = 0u64
+    let has_mana = false
+    let str_col = 99u64
+    let dex_col = 99u64
+    let int_col = 99u64
+    let col = 2u64
+    let hi = 2u64
+    while hi < hdr.len() && hi < 10u64 {
+        let tok = hdr[hi]
+        if tok == "Str" {
+            str_col = col
+            attrs = attrs + 1u64
+            col = col + 1u64
+            hi = hi + 1u64
+        } else if tok == "Dex" {
+            dex_col = col
+            attrs = attrs + 1u64
+            col = col + 1u64
+            hi = hi + 1u64
+        } else if tok == "Int" {
+            int_col = col
+            attrs = attrs + 1u64
+            col = col + 1u64
+            hi = hi + 1u64
+        } else if tok == "Mana" || tok == "Life" {
+            if tok == "Mana" { has_mana = true }
+            break
+        } else {
+            break
+        }
+    }
+    (attrs, has_mana, str_col, dex_col, int_col)
+}
+
+fn extract_extra_val(skill_name: str, eff: [str], pct_vals: [f64], ad_val: f64) -> f64 {
+    if skill_name == "Shadow Assault" {
+        if pct_vals.len() >= 3u64 { return pct_vals[2u64] }
+    } else if skill_name == "Blade of Night" {
+        if pct_vals.len() > 0u64 { return pct_vals[pct_vals.len() - 1u64] }
+    } else if skill_name == "Worldcutter" {
+        if eff.len() > 3u64 {
+            if parse_pct_cell(eff[3u64]) is .Some(v) { return v }
+        }
+    } else if skill_name == "Sand Scour" {
+        if pct_vals.len() >= 2u64 { return pct_vals[pct_vals.len() - 1u64] }
+    } else if skill_name == "Blade Plunge" {
+        if eff.len() > 3u64 {
+            if parse_pct_cell(eff[3u64]) is .Some(v) { return v }
+        }
+    } else if skill_name == "Herald of Ice" || skill_name == "Herald of Thunder" {
+        return ad_val
+    } else if skill_name == "Herald of Ash" || skill_name == "Herald of Chayula" || skill_name == "Infernal Cry" || skill_name == "Berserk" {
+        if eff.len() > 0u64 {
+            if parse_numeric_cell(eff[eff.len() - 1u64]) is .Some(v) { return v }
+        }
+    } else if skill_name == "Cyclone" {
+        // Store Blood-Enhanced multiplier (last %) when present (matches Cyclone.txt column layout).
+        if pct_vals.len() >= 4u64 { return pct_vals[pct_vals.len() - 1u64] }
+    }
+    0.0
+}
+
 fn parse_level_table_rows(
+    skill_name: str,
     txt: str,
     dmg_lo: f64,
     dmg_hi: f64,
@@ -442,93 +737,278 @@ fn parse_level_table_rows(
 ) -> Vec<sebbuild.poe_types.SkillLevelRow> {
     let rows = Vec.new<sebbuild.poe_types.SkillLevelRow>()
     let idx = try { txt.find("Level Effect /")? } catch { std.NotFound { .. } => return rows }
-    let end = idx + 28000u64
+    let end = idx + 36000u64
     if end > txt.len() { end = txt.len() }
     let safe_end = txt.floor_char_boundary(end)
     let safe_chunk = txt[idx..safe_end]
     let lines_raw = safe_chunk.lines()
-    let lines = Vec.new<str>()
+    let tail = Vec.new<str>()
+    let started = false
     for ln in lines_raw {
         let t = ln.trim()
-        if !t.is_empty() {
-            lines.push(t)
+        if t.is_empty() { continue }
+        if !started {
+            started = true
+            continue
         }
+        if is_level_table_end_marker(t) { break }
+        tail.push(t)
     }
-    if lines.len() < 3u64 { return rows }
+    if tail.len() < 2u64 { return rows }
 
-    // Pipe-delimited Markdown table (e.g. Defiance_Banner.txt)
-    if lines[1].starts_with("|") {
-        let hdr_raw = lines[1].trim()
-        let hdr_cells = hdr_raw.split("|")
-        let str_col = 99u64
-        let dex_col = 99u64
-        let int_col = 99u64
-        let col_i = 0u64
-        for hc in hdr_cells {
-            let t = hc.trim()
-            if !t.is_empty() {
-                if t == "Str" { str_col = col_i }
-                else if t == "Dex" { dex_col = col_i }
-                else if t == "Int" { int_col = col_i }
-                col_i = col_i + 1u64
-            }
+    // 1) Pipe-delimited Markdown table (e.g. Defiance_Banner.txt)
+    if tail[0u64].starts_with("|") {
+        let hdr_parts = tail[0u64].split("|")
+        let hdr_cells = Vec.new<str>()
+        for hp in hdr_parts {
+            let ht = hp.trim()
+            if !ht.is_empty() { hdr_cells.push(ht) }
         }
-        for li in 2u64..lines.len() {
-            let l = lines[li].clone()
-            if !l.starts_with("|") { break }
+        let (n_attrs, has_mana, str_col, dex_col, int_col) = parse_header_attrs_and_mana(hdr_cells.view_of())
+        let lv20_s = 0i32
+        let lv20_d = 0i32
+        let lv20_i = 0i32
+        for li in 1u64..tail.len() {
+            let l = tail[li].clone()
+            if !l.starts_with("|") {
+                if rows.len() > 0u64 { break }
+                continue
+            }
             let parts = l.split("|")
             let cells = Vec.new<str>()
             for cp in parts {
                 let ct = cp.trim()
                 if !ct.is_empty() { cells.push(ct) }
             }
-            if cells.len() >= 2u64 {
-                if scan_number(cells[0], 0u64) is .Some((lv_f, _)) {
-                    if scan_number(cells[1], 0u64) is .Some((rlv_f, _)) {
-                        let lv = lv_f.to_i32()
-                        let rlv = rlv_f.to_i32()
-                        if lv >= 1i32 && lv <= 40i32 && rlv >= 0i32 && rlv <= 100i32 {
-                            let rs = if str_col < cells.len() {
-                                if scan_number(cells[str_col], 0u64) is .Some((v, _)) { v.to_i32() } else { 0i32 }
-                            } else { 0i32 }
-                            let rd = if dex_col < cells.len() {
-                                if scan_number(cells[dex_col], 0u64) is .Some((v, _)) { v.to_i32() } else { 0i32 }
-                            } else { 0i32 }
-                            let ri = if int_col < cells.len() {
-                                if scan_number(cells[int_col], 0u64) is .Some((v, _)) { v.to_i32() } else { 0i32 }
-                            } else { 0i32 }
-                            rows.push(sebbuild.poe_types.SkillLevelRow {
-                                gem_lv: lv,
-                                req_lv: rlv,
-                                req_str: rs,
-                                req_dex: rd,
-                                req_int: ri,
-                                attack_dmg_pct: 0.0,
-                                flat_min: 0.0,
-                                flat_max: 0.0,
-                                mana_cost: 0.0,
-                                spirit_cost: base_spirit,
-                                crit_chance_pct: base_crit,
-                                extra_val: 0.0,
-                            })
-                        }
-                    }
+            if cells.len() == 0u64 { continue }
+            let .Some(lv) = parse_pure_int(cells[0u64]) else { continue }
+            if lv < 1i32 || lv > 40i32 { continue }
+            let rlv = 90i32
+            let rs = lv20_s
+            let rd = lv20_d
+            let ri = lv20_i
+            let eff_start = 1u64
+            if lv <= 20i32 {
+                rlv = if cells.len() > 1u64 {
+                    parse_pure_int(cells[1u64]) ?? gem_req_lv(lv)
+                } else { gem_req_lv(lv) }
+                rs = if str_col < cells.len() { parse_pure_int(cells[str_col]) ?? 0i32 } else { 0i32 }
+                rd = if dex_col < cells.len() { parse_pure_int(cells[dex_col]) ?? 0i32 } else { 0i32 }
+                ri = if int_col < cells.len() { parse_pure_int(cells[int_col]) ?? 0i32 } else { 0i32 }
+                if lv == 20i32 {
+                    lv20_s = rs
+                    lv20_d = rd
+                    lv20_i = ri
                 }
+                eff_start = 2u64 + n_attrs
             }
+            let eff = Vec.new<str>()
+            let pct_vals = Vec.new<f64>()
+            for ci in eff_start..cells.len() {
+                let c = cells[ci].clone()
+                if parse_pct_cell(c) is .Some(pv) {
+                    pct_vals.push(pv)
+                }
+                eff.push(c)
+            }
+            let mana_v = if has_mana && eff.len() > 0u64 { parse_numeric_cell(eff[0u64]) ?? 0.0 } else { 0.0 }
+            let ad_val = if pct_vals.len() > 0u64 { pct_vals[0u64] } else { 0.0 }
+            let extra_v = extract_extra_val(skill_name, eff.view_of(), pct_vals.view_of(), ad_val)
+            rows.push(sebbuild.poe_types.SkillLevelRow {
+                gem_lv: lv,
+                req_lv: rlv,
+                req_str: rs,
+                req_dex: rd,
+                req_int: ri,
+                attack_dmg_pct: ad_val,
+                flat_min: 0.0,
+                flat_max: 0.0,
+                mana_cost: mana_v,
+                spirit_cost: base_spirit,
+                crit_chance_pct: base_crit,
+                extra_val: extra_v,
+            })
         }
         return rows
     }
 
-    // Standard multi-line PoE2DB Level Effect table
-    if lines[1] != "Level" || lines[2] != "Requires Level" {
+    // 2) Standard line-per-cell PoE2DB dump: exact Lv 1..40 (matching Python catalog._parse_level_table_rows)
+    if tail[0u64] != "Level" || tail[1u64] != "Requires Level" {
         return rows
     }
+    let tn = tail.len()
+    let start21 = tn
+    let width = 0u64
+    let found_tail = for w_cand in 2u64..20u64 {
+        let need = 20u64 * w_cand
+        if tn < need { continue }
+        let i_cand = tn - need
+        let ok = for k in 0u64..20u64 {
+            let expected_lv = 21i32 + k.to_i32()
+            let row_off = i_cand + k * w_cand
+            if parse_pure_int(tail[row_off]) is .Some(lv_v) {
+                if lv_v != expected_lv { break false }
+            } else {
+                break false
+            }
+            let cells_ok = for c_off in 1u64..w_cand {
+                if !is_cell_token(tail[row_off + c_off]) {
+                    break false
+                }
+            } else {
+                true
+            }
+            if !cells_ok { break false }
+        } else {
+            true
+        }
+        if ok {
+            start21 = i_cand
+            width = w_cand
+            break true
+        }
+    } else {
+        false
+    }
+    if !found_tail && tn >= 20u64 {
+        let i_cand = tn - 20u64
+        let ok = for k in 0u64..20u64 {
+            if parse_pure_int(tail[i_cand + k]) is .Some(lv_v) {
+                if lv_v != 21i32 + k.to_i32() { break false }
+            } else {
+                break false
+            }
+        } else {
+            true
+        }
+        if ok {
+            start21 = i_cand
+            width = 1u64
+            found_tail = true
+        }
+    }
+
+    if found_tail && start21 > 2u64 {
+        let pre = tail.view_of()[0u64..start21]
+        let pn = pre.len()
+        let memo_fail = Vec.with_capacity<bool>(20u64 * pn)
+        for _ in 0u64..(20u64 * pn) { memo_fail.push(false) }
+        let out_starts = Vec.with_capacity<u64>(20u64)
+        let out_ends = Vec.with_capacity<u64>(20u64)
+        for _ in 0u64..20u64 {
+            out_starts.push(0u64)
+            out_ends.push(0u64)
+        }
+        let solved = false
+        let min_lv = 21i32
+        let ds = 0u64
+        while ds + 1u64 < pn {
+            if parse_pure_int(pre[ds]) is .Some(lv_c) {
+                if lv_c >= 1i32 && lv_c < min_lv {
+                    if parse_pure_int(pre[ds + 1u64]) is .Some(req_c) {
+                        if matches_req_lv(lv_c, req_c) {
+                            if solve_pre20_rows(pre, ds, lv_c, mut memo_fail, pn, mut out_starts, mut out_ends) {
+                                solved = true
+                                min_lv = lv_c
+                            }
+                        }
+                    }
+                }
+            }
+            ds = ds + 1u64
+        }
+        if solved {
+            let data_start = out_starts[(min_lv - 1i32).to_u64()]
+            let hdr_slice = pre[0u64..data_start]
+            let (n_attrs, has_mana, str_col, dex_col, int_col) = parse_header_attrs_and_mana(hdr_slice)
+            let lv20_s = 0i32
+            let lv20_d = 0i32
+            let lv20_i = 0i32
+            for lv in min_lv..21i32 {
+                let ridx = (lv - 1i32).to_u64()
+                let rs_pos = out_starts[ridx]
+                let re_pos = out_ends[ridx]
+                let rlen = re_pos - rs_pos
+                let rlv = if rlen > 1u64 { parse_pure_int(pre[rs_pos + 1u64]) ?? gem_req_lv(lv) } else { gem_req_lv(lv) }
+                let rs = if str_col < rlen { parse_pure_int(pre[rs_pos + str_col]) ?? 0i32 } else { 0i32 }
+                let rd = if dex_col < rlen { parse_pure_int(pre[rs_pos + dex_col]) ?? 0i32 } else { 0i32 }
+                let ri = if int_col < rlen { parse_pure_int(pre[rs_pos + int_col]) ?? 0i32 } else { 0i32 }
+                if lv == 20i32 {
+                    lv20_s = rs
+                    lv20_d = rd
+                    lv20_i = ri
+                }
+                let eff_start = rs_pos + 2u64 + n_attrs
+                let eff = Vec.new<str>()
+                let pct_vals = Vec.new<f64>()
+                if eff_start < re_pos {
+                    for ci in eff_start..re_pos {
+                        let c = pre[ci].clone()
+                        if parse_pct_cell(c) is .Some(pv) {
+                            pct_vals.push(pv)
+                        }
+                        eff.push(c)
+                    }
+                }
+                let mana_v = if has_mana && eff.len() > 0u64 { parse_numeric_cell(eff[0u64]) ?? 0.0 } else { 0.0 }
+                let ad_val = if pct_vals.len() > 0u64 { pct_vals[0u64] } else { 0.0 }
+                let extra_v = extract_extra_val(skill_name, eff.view_of(), pct_vals.view_of(), ad_val)
+                rows.push(sebbuild.poe_types.SkillLevelRow {
+                    gem_lv: lv,
+                    req_lv: rlv,
+                    req_str: rs,
+                    req_dex: rd,
+                    req_int: ri,
+                    attack_dmg_pct: ad_val,
+                    flat_min: 0.0,
+                    flat_max: 0.0,
+                    mana_cost: mana_v,
+                    spirit_cost: base_spirit,
+                    crit_chance_pct: base_crit,
+                    extra_val: extra_v,
+                })
+            }
+            for k in 0u64..20u64 {
+                let lv = 21i32 + k.to_i32()
+                let row_off = start21 + k * width
+                let eff = Vec.new<str>()
+                let pct_vals = Vec.new<f64>()
+                for c_off in 1u64..width {
+                    let c = tail[row_off + c_off].clone()
+                    if parse_pct_cell(c) is .Some(pv) {
+                        pct_vals.push(pv)
+                    }
+                    eff.push(c)
+                }
+                let mana_v = if has_mana && eff.len() > 0u64 { parse_numeric_cell(eff[0u64]) ?? 0.0 } else { 0.0 }
+                let ad_val = if pct_vals.len() > 0u64 { pct_vals[0u64] } else { 0.0 }
+                let extra_v = extract_extra_val(skill_name, eff.view_of(), pct_vals.view_of(), ad_val)
+                rows.push(sebbuild.poe_types.SkillLevelRow {
+                    gem_lv: lv,
+                    req_lv: 90i32,
+                    req_str: lv20_s,
+                    req_dex: lv20_d,
+                    req_int: lv20_i,
+                    attack_dmg_pct: ad_val,
+                    flat_min: 0.0,
+                    flat_max: 0.0,
+                    mana_cost: mana_v,
+                    spirit_cost: base_spirit,
+                    crit_chance_pct: base_crit,
+                    extra_val: extra_v,
+                })
+            }
+            return rows
+        }
+    }
+
+    // Fallback: simple linear scan up to 20 (for unexpected tables)
     let attr_order = Vec.new<str>()
     let mana_col = 99u64
     let col = 2u64
-    let li = 3u64
-    while li < lines.len() && li < 12u64 {
-        let tok = lines[li].clone()
+    let li = 2u64
+    while li < tn && li < 11u64 {
+        let tok = tail[li].clone()
         if tok == "Str" || tok == "Dex" || tok == "Int" {
             attr_order.push(tok)
             col = col + 1u64
@@ -541,103 +1021,58 @@ fn parse_level_table_rows(
             break
         }
     }
-    // Skip remaining header labels until first numeric row (1..40)
-    while li < lines.len() {
-        let tok = lines[li].clone()
-        if is_digit(tok.byte(0u64)) {
-            if scan_number(tok, 0u64) is .Some((v, end_p)) {
-                if end_p == tok.len() && v >= 1.0 && v <= 40.0 {
-                    break
-                }
-            }
+    while li < tn {
+        if parse_pure_int(tail[li]) is .Some(v) {
+            if v >= 1i32 && v <= 40i32 { break }
         }
         li = li + 1u64
     }
-    // Walk lines collecting integer/req rows
     let n_attrs = attr_order.len()
     let prev_lv = 0i32
-    while li + 1u64 < lines.len() {
-        let s0 = lines[li].clone()
-        if s0.starts_with("Level Effect") || s0.starts_with("Version history") || s0.starts_with("Skills can be managed") {
-            break
-        }
-        let is_pure_int = false
-        let lv = 0i32
-        if is_digit(s0.byte(0u64)) {
-            if scan_number(s0, 0u64) is .Some((v, ep)) {
-                if ep == s0.len() && !s0.contains(".") {
-                    lv = v.to_i32()
-                    is_pure_int = lv >= 1i32 && lv <= 40i32 && (prev_lv == 0i32 || lv == prev_lv + 1i32)
-                }
-            }
-        }
-        if !is_pure_int {
+    while li + 1u64 < tn {
+        let .Some(lv) = parse_pure_int(tail[li]) else { li = li + 1u64; continue }
+        if lv < 1i32 || lv > 20i32 || (prev_lv != 0i32 && lv != prev_lv + 1i32) {
             li = li + 1u64
             continue
         }
-        let s1 = lines[li + 1u64].clone()
-        let rlv_ok = false
-        let rlv = 0i32
-        if is_digit(s1.byte(0u64)) {
-            if scan_number(s1, 0u64) is .Some((v, ep)) {
-                if ep == s1.len() && !s1.contains(".") {
-                    rlv = v.to_i32()
-                    rlv_ok = rlv >= 0i32 && rlv <= 100i32
-                }
-            }
-        }
-        if !rlv_ok {
-            li = li + 1u64
-            continue
-        }
+        let .Some(rlv) = parse_pure_int(tail[li + 1u64]) else { li = li + 1u64; continue }
+        if rlv < 0i32 || rlv > 100i32 { li = li + 1u64; continue }
         let rs = 0i32
         let rd = 0i32
         let ri = 0i32
         let cur_idx = li + 2u64
         for ai in 0u64..n_attrs {
-            if cur_idx < lines.len() {
-                if scan_number(lines[cur_idx], 0u64) is .Some((av, ep)) {
-                    if ep == lines[cur_idx].len() && !lines[cur_idx].contains(".") {
-                        let iv = av.to_i32()
-                        let attr_name = attr_order[ai].clone()
-                        if attr_name == "Str" { rs = iv }
-                        else if attr_name == "Dex" { rd = iv }
-                        else if attr_name == "Int" { ri = iv }
-                    }
+            if cur_idx < tn {
+                if parse_pure_int(tail[cur_idx]) is .Some(iv) {
+                    let attr_name = attr_order[ai].clone()
+                    if attr_name == "Str" { rs = iv }
+                    else if attr_name == "Dex" { rd = iv }
+                    else if attr_name == "Int" { ri = iv }
                 }
                 cur_idx = cur_idx + 1u64
             }
         }
-        let mana_v: f64 = if mana_col < 99u64 && cur_idx < lines.len() {
-            if scan_number(lines[cur_idx], 0u64) is .Some((mv, ep)) {
-                if ep == lines[cur_idx].len() { mv } else { mana_lo }
-            } else { mana_lo }
+        let mana_v: f64 = if mana_col < 99u64 && cur_idx < tn {
+            parse_numeric_cell(tail[cur_idx]) ?? mana_lo
         } else {
             mana_lo
         }
-        // Only record levels 1..20 (matching gem_meta.py Level Effect table)
-        if lv <= 20i32 {
-            let t: f64 = if dmg_hi > dmg_lo && lv > 1i32 {
-                (lv - 1i32).to_f64() / 19.0
-            } else { 0.0 }
-            rows.push(sebbuild.poe_types.SkillLevelRow {
-                gem_lv: lv,
-                req_lv: rlv,
-                req_str: rs,
-                req_dex: rd,
-                req_int: ri,
-                attack_dmg_pct: dmg_lo + (dmg_hi - dmg_lo) * t,
-                flat_min: 0.0,
-                flat_max: 0.0,
-                mana_cost: if mana_v > 0.0 { mana_v } else { mana_lo + (mana_hi - mana_lo) * t },
-                spirit_cost: base_spirit,
-                crit_chance_pct: base_crit,
-                extra_val: 0.0,
-            })
-            prev_lv = lv
-        } else {
-            break
-        }
+        let t: f64 = if dmg_hi > dmg_lo && lv > 1i32 { (lv - 1i32).to_f64() / 19.0 } else { 0.0 }
+        rows.push(sebbuild.poe_types.SkillLevelRow {
+            gem_lv: lv,
+            req_lv: rlv,
+            req_str: rs,
+            req_dex: rd,
+            req_int: ri,
+            attack_dmg_pct: dmg_lo + (dmg_hi - dmg_lo) * t,
+            flat_min: 0.0,
+            flat_max: 0.0,
+            mana_cost: if mana_v > 0.0 { mana_v } else { mana_lo + (mana_hi - mana_lo) * t },
+            spirit_cost: base_spirit,
+            crit_chance_pct: base_crit,
+            extra_val: 0.0,
+        })
+        prev_lv = lv
         li = cur_idx
     }
     rows
@@ -920,7 +1355,7 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
         .None => 0.0,
     }
 
-    let levels = parse_level_table_rows(txt, dmg_lo, dmg_hi, mana_lo, mana_hi, base_spirit, base_crit)
+    let levels = parse_level_table_rows(name, txt, dmg_lo, dmg_hi, mana_lo, mana_hi, base_spirit, base_crit)
     let is_attack = has_type_norm(raw_types.view_of(), "attack")
     let is_spell = has_type_norm(raw_types.view_of(), "spell")
     let is_melee = has_type_norm(raw_types.view_of(), "melee")

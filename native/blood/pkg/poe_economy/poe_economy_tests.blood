@@ -262,3 +262,211 @@ test "full build total cost aggregation and cap violations" {
         0.0001,
     )
 }
+
+test "jewel pricing delegates to poe_jewels and matches Python within 0.01 Div" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+
+    // StandardRare 0 mods -> 0.0 Div (.Table)
+    let sr0 = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 1i32,
+        name: "Ruby Jewel",
+        base_name: "Ruby",
+    }
+    let c_sr0 = estimate_jewel_cost_div(db, sr0, .Late)
+    assert c_sr0.div == 0.0
+    assert c_sr0.source == .Table
+
+    // StandardRare 2 mods (roll_quality = 0.65) -> Python 0.40 Div
+    let mk2 = Vec.new<str>()
+    mk2.push("inc_max_life")
+    mk2.push("inc_attack_speed")
+    let sr2 = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 1i32,
+        name: "Ruby Jewel",
+        base_name: "Ruby",
+        mod_keys: mk2,
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, sr2, .Late).div, 0.40, 0.01)
+
+    // StandardRare 3 mods (roll_quality = 0.65) -> Python 1.42 Div
+    let mk3 = Vec.new<str>()
+    mk3.push("inc_max_life")
+    mk3.push("inc_armour")
+    mk3.push("inc_attack_speed")
+    let sr3 = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 1i32,
+        name: "Ruby Jewel",
+        base_name: "Ruby",
+        mod_keys: mk3,
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, sr3, .Late).div, 1.42, 0.01)
+
+    // StandardRare 4 mods (roll_quality = 0.65) -> Python 11.80 Div
+    let mk4 = Vec.new<str>()
+    mk4.push("inc_max_life")
+    mk4.push("inc_armour")
+    mk4.push("inc_attack_speed")
+    mk4.push("inc_crit_chance")
+    let sr4 = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 1i32,
+        name: "Ruby Jewel",
+        base_name: "Ruby",
+        mod_keys: mk4,
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, sr4, .Late).div, 11.80, 0.01)
+
+    // HeartOfTheWell empty -> Python 1.40 Div (market floor 0.5913 < 1.40)
+    let hotw = sebbuild.poe_types.JewelRecord {
+        kind: .HeartOfTheWell,
+        socket_nid: 2i32,
+        name: "Heart of the Well",
+        base_name: "Diamond",
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, hotw, .Late).div, 1.40, 0.01)
+
+    // ControlledMetamorphosis medium -10 -> Python 7.60 Div; small -15 -> Python 1.38 Div
+    let cm_med = sebbuild.poe_types.JewelRecord {
+        kind: .ControlledMetamorphosis,
+        socket_nid: 3i32,
+        name: "Controlled Metamorphosis",
+        base_name: "Diamond",
+        ring_name: "medium",
+        ele_res_penalty: -10.0,
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, cm_med, .Late).div, 7.60, 0.01)
+
+    let cm_sm = sebbuild.poe_types.JewelRecord {
+        kind: .ControlledMetamorphosis,
+        socket_nid: 3i32,
+        name: "Controlled Metamorphosis",
+        base_name: "Diamond",
+        ring_name: "small",
+        ele_res_penalty: -15.0,
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, cm_sm, .Late).div, 1.38, 0.01)
+
+    // FromNothing Chaos Inoculation -> 85.0 Div; Avatar of Fire -> 9.0 Div; empty -> 1.0 Div
+    let fn_ci = sebbuild.poe_types.JewelRecord {
+        kind: .FromNothing,
+        socket_nid: 4i32,
+        name: "From Nothing",
+        base_name: "Diamond",
+        keystone_name: "Chaos Inoculation",
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, fn_ci, .Late).div, 85.0, 0.01)
+
+    let fn_aof = sebbuild.poe_types.JewelRecord {
+        kind: .FromNothing,
+        socket_nid: 4i32,
+        name: "From Nothing",
+        base_name: "Diamond",
+        keystone_name: "Avatar of Fire",
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, fn_aof, .Late).div, 9.0, 0.01)
+
+    let fn_empty = sebbuild.poe_types.JewelRecord {
+        kind: .FromNothing,
+        socket_nid: 4i32,
+        name: "From Nothing",
+        base_name: "Diamond",
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, fn_empty, .Late).div, 1.0, 0.01)
+
+    // HeroicTragedy -> Python 0.4285 Div (market floor 0.4285 > 0.30)
+    let ht = sebbuild.poe_types.JewelRecord {
+        kind: .HeroicTragedy,
+        socket_nid: 5i32,
+        name: "Heroic Tragedy",
+        base_name: "Timeless Jewel",
+        keystone_name: "Vorana",
+        seed: 1234i32,
+    }
+    let c_ht = estimate_jewel_cost_div(db, ht, .Late)
+    assert c_ht.source == .Live
+    assert approx_eq(c_ht.div, 0.4285, 0.01)
+
+    // Variant anchor scaling: Voices 3 sockets -> 571.9 * (130/65) = 1143.8 Div
+    let v3 = sebbuild.poe_types.JewelRecord {
+        kind: .Voices,
+        socket_nid: 6i32,
+        name: "Voices",
+        base_name: "Diamond",
+        level_bonus: 3i32,
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, v3, .Chase).div, 1143.8, 0.01)
+
+    // GrandSpectrum ruby -> 5.0 * (6.0/1.5) = 20.0 Div
+    let gs_r = sebbuild.poe_types.JewelRecord {
+        kind: .GrandSpectrum,
+        socket_nid: 7i32,
+        name: "Grand Spectrum",
+        base_name: "Ruby",
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, gs_r, .Late).div, 20.0, 0.01)
+
+    // PaleSovereignsDemand (no greater) -> 30.0 Div
+    let ps = sebbuild.poe_types.JewelRecord {
+        kind: .PaleSovereignsDemand,
+        socket_nid: 8i32,
+        name: "Pale Sovereign's Demand",
+        base_name: "Diamond",
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, ps, .Late).div, 30.0, 0.01)
+}
+
+test "special variant market, lineage fallback table, and base-aware item class" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    assert db.special_variant_prices.len() == 16u64
+    let adorned_var = lookup_special_variant_price_div(db, "the_adorned_cult_rare_jewels")
+    assert adorned_var.source == .Live && approx_eq(adorned_var.div, 100.0, 0.0001)
+    let fidelio_var = lookup_special_variant_price_div(db, "fidelio_vaal_spirit_26")
+    assert fidelio_var.source == .Live && approx_eq(fidelio_var.div, 25.0, 0.0001)
+    let mb_var = lookup_special_variant_price_div(db, "mageblood_vaal_endurance_charge")
+    assert mb_var.source == .Unknown && mb_var.div == 0.0
+    assert db.unique_prices_table.lookup("mageblood") is .Some(mb_p) && approx_eq(mb_p, 250.0, 0.01)
+
+    // Real lineage entry absent from market_snapshot_1.0.json falls back to lineage_supports_1.0.json
+    let bb = estimate_lineage_support_cost_div(db, "Brutus' Brain", .Late)
+    assert bb.source == .Table && approx_eq(bb.div, 0.6, 0.0001)
+
+    // Lineage fallback table tiers via synthetic db (no live snapshot entry)
+    let syn = EconomyDb.empty()
+    syn.lineage_tier_flags.insert("rakiata's flow", 2i32)
+    syn.lineage_tier_flags.insert("boss lineage", 1i32)
+    syn.lineage_tier_flags.insert("global lineage", 0i32)
+    let f_chase = estimate_lineage_support_cost_div(syn, "Rakiata's Flow", .Chase)
+    let f_late = estimate_lineage_support_cost_div(syn, "Rakiata's Flow", .Late)
+    let f_boss = estimate_lineage_support_cost_div(syn, "Boss Lineage", .Late)
+    let f_glob = estimate_lineage_support_cost_div(syn, "Global Lineage", .Late)
+    assert f_chase.source == .Table && approx_eq(f_chase.div, 4.5, 0.0001)
+    assert f_late.source == .Table && approx_eq(f_late.div, 3.5, 0.0001)
+    assert f_boss.source == .Table && approx_eq(f_boss.div, 1.5, 0.0001)
+    assert f_glob.source == .Table && approx_eq(f_glob.div, 0.6, 0.0001)
+
+    // Real lineage_supports_1.0.json loaded
+    assert db.lineage_tier_flags.len() >= 80u64
+
+    // Base-aware item_class_from_slot_and_base and bases_1.0.json lookup
+    assert db.base_item_classes.len() > 1000u64
+    assert item_class_from_slot_and_base(.Weapon1, "Winged Dagger") == "Daggers"
+    assert item_class_from_slot_and_base(.Weapon1, "Attuned Wand") == "Wands"
+    assert item_class_from_slot_and_base(.Offhand1, "Antler Focus") == "Foci"
+    assert item_class_from_slot_and_base(.Offhand1, "Broadhead Quiver") == "Quivers"
+    assert item_class_from_slot_and_base(.Offhand1, "Blacksteel Tower Shield") == "Tower Shields"
+    assert item_class_from_slot_and_base(.Weapon1, "Dualstring Bow") == "Bows"
+    assert item_class_from_slot_and_base(.Weapon1, "Voltaic Staff") == "Staves"
+    assert item_class_from_slot_and_base(.Weapon1, "Vampiric Longsword") == "Two Hand Swords"
+    assert item_class_from_slot_and_base(.Weapon1, "Temporal Blade") == "One Hand Swords"
+
+    let dagger_item = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Dagger",
+        base_name: "Winged Dagger",
+    }
+    assert item_class_for_item(db, dagger_item) == "Daggers"
+}

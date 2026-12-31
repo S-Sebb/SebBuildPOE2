@@ -1,0 +1,571 @@
+// Exact CLI argument parser matching src/sebbuild_poe2/cli.py.
+// Pure parsing with no filesystem or process side effects so tests stay fast and exact.
+namespace sebbuild.sebbuild_cli
+
+@derive(Copy)
+pub struct VersionArgs {
+    pub as_json: bool = false,
+}
+
+pub struct CompareArgs {
+    pub skill: str,
+    pub tier: str,
+    pub xml_paths: Vec<str>,
+    pub as_json: bool = false,
+}
+
+pub struct UnifiedArgs {
+    pub target: str,
+    pub stage_tokens: Vec<str>,
+    pub has_stages_flag: bool = false,
+    pub out_dir: Option<str> = .None,
+    pub results_json: Option<str> = .None,
+    pub fast: bool = false,
+    pub workers: Option<i32> = .None,
+    pub no_upload: bool = false,
+    pub skip_pob_ehp: bool = false,
+    pub audit_only: bool = false,
+    pub export_only: bool = false,
+    pub seed_from_results: bool = false,
+    pub as_json: bool = false,
+    pub force_overwrite_builds: bool = false,
+}
+
+pub struct SimArgs {
+    pub target: str,
+    pub stage_tokens: Vec<str>,
+    pub has_stages_flag: bool = false,
+    pub out_dir: Option<str> = .None,
+    pub results_json: Option<str> = .None,
+    pub as_json: bool = false,
+}
+
+pub enum CliCommand {
+    Help,
+    PrintVersion,
+    Version { args: VersionArgs },
+    Compare { args: CompareArgs },
+    Unified { args: UnifiedArgs },
+    Sim { args: SimArgs },
+}
+
+pub struct ParsedCli {
+    pub repo_root: Option<str>,
+    pub command: CliCommand,
+}
+
+pub struct CliParseError {
+    pub message: str,
+}
+
+priv fn parse_err(msg: str) -> CliParseError {
+    CliParseError { message: msg.clone() }
+}
+
+pub fn top_level_help_text() -> str {
+    "usage: sebbuild [-h] [-V] [--repo-root PATH] {compare,version,unified,sim} ...\n\nPoE2 1.0 discrete-event combat simulators, tree optimizers, and 10-stage BuildPlanner generators.\n\noptions:\n  -h, --help            show this help message and exit\n  -V, --version         show program's version number and exit\n  --repo-root PATH      override SebBuildPOE2 repository root directory\n\nsubcommands:\n  version               Print project version and per-build manifest versions\n  compare               Replay complete public PoB2 XMLs under the local Pinnacle configuration\n  unified               Run the unified PoE2 1.0+ optimizer, exporter, and 4-pillar auditor\n  sim                   Evaluate committed *_unified_results.json across stages via poe_sim\n"
+}
+
+pub fn version_help_text() -> str {
+    "usage: sebbuild version [-h] [--json] [--repo-root PATH]\n\nPrint project version and per-build manifest versions.\n\noptions:\n  -h, --help            show this help message and exit\n  --json                output version metadata as JSON\n  --repo-root PATH      override SebBuildPOE2 repository root directory\n"
+}
+
+pub fn compare_help_text() -> str {
+    "usage: sebbuild compare [-h] [--stage {9,10}] [--refs PATH ...] [--json] [--repo-root PATH]\n                        skill [tier] [xml ...]\n\nReplay complete public PoB2 XMLs under the local Pinnacle configuration.\n\nskills:\n  Shadow Assault, Blade of Night, Whirling Blades, Cyclone, Worldcutter, Eviscerate\n\ntiers:\n  late (stage 9), chase (stage 10)\n"
+}
+
+pub fn unified_help_text() -> str {
+    "usage: sebbuild unified [-h] [--stages STAGES | --stage N] [--out-dir DIR | --output-dir DIR]\n                        [--results-json FILE] [--fast] [--workers N] [--no-upload]\n                        [--skip-pob-ehp] [--audit-only] [--export-only]\n                        [--seed-from-results] [--json] [--force-overwrite-builds]\n                        [--repo-root PATH]\n                        {chayula_dagger,maa_sword,all}\n\nRun the unified PoE2 1.0+ optimizer, exporter, and 4-pillar auditor.\n"
+}
+
+pub fn sim_help_text() -> str {
+    "usage: sebbuild sim [-h] [--stages STAGES | --stage N] [--out-dir DIR | --output-dir DIR]\n                    [--results-json FILE] [--json] [--repo-root PATH]\n                    {chayula_dagger,maa_sword,all}\n\nEvaluate committed *_unified_results.json stages via poe_sim and emit JSON metrics.\n"
+}
+
+pub fn is_valid_compare_skill(skill: str) -> bool {
+    skill == "Shadow Assault" ||
+    skill == "Blade of Night" ||
+    skill == "Whirling Blades" ||
+    skill == "Cyclone" ||
+    skill == "Worldcutter" ||
+    skill == "Eviscerate"
+}
+
+pub fn is_valid_compare_tier(tier: str) -> bool {
+    tier == "late" || tier == "chase"
+}
+
+pub fn is_valid_unified_target(target: str) -> bool {
+    target == "chayula_dagger" || target == "maa_sword" || target == "all"
+}
+
+priv fn str_slice(s: str, start: u64, end: u64) -> str {
+    if end <= start || start >= s.len() {
+        return ""
+    }
+    let e = if end > s.len() { s.len() } else { end }
+    let out = std.bytes.Bytes.with_capacity(e - start)
+    for i in start..e {
+        out.push_byte(s.byte(i))
+    }
+    out.to_str() ?? ""
+}
+
+priv fn split_eq_flag(arg: str, prefix: str) -> Option<str> {
+    if arg.starts_with(prefix) && arg.len() > prefix.len() && arg.byte(prefix.len()) == 61u8 {
+        .Some(str_slice(arg, prefix.len() + 1u64, arg.len()))
+    } else {
+        .None
+    }
+}
+
+priv fn take_flag_value(
+    args: [str],
+    idx: u64,
+    flag_name: str,
+) -> (str, u64) fails { CliParseError } {
+    let cur = args[idx]
+    match split_eq_flag(cur, flag_name) {
+        .Some(v) => (v, idx + 1u64),
+        .None => {
+            if cur == flag_name {
+                if idx + 1u64 >= args.len() {
+                    fail parse_err("argument ${flag_name}: expected one argument")
+                }
+                (args[idx + 1u64].clone(), idx + 2u64)
+            } else {
+                fail parse_err("unrecognized argument: ${cur}")
+            }
+        },
+    }
+}
+
+priv fn parse_positive_i32(raw: str, flag_name: str) -> i32 fails { CliParseError } {
+    let t = raw.trim()
+    let parsed = try {
+        std.text.parse_i64(t)?
+    } catch {
+        _ => fail parse_err("argument ${flag_name}: invalid int value: '${raw}'"),
+    }
+    if parsed < 1i64 || parsed > 2147483647i64 {
+        fail parse_err("${flag_name} must be positive")
+    }
+    parsed.to_i32()
+}
+
+priv fn parse_stage_num_i32(raw: str, flag_name: str) -> i32 fails { CliParseError } {
+    let v = parse_positive_i32(raw, flag_name)?
+    if v < 1i32 || v > 10i32 {
+        fail parse_err("${flag_name} must be between 1 and 10 (got ${v})")
+    }
+    v
+}
+
+priv fn push_stage_csv_tokens(raw: str, mut out: Vec<str>) fails { CliParseError } {
+    let parts = std.text.split(raw, ",")
+    let added = 0u64
+    for i in 0u64..parts.len() {
+        let tok = parts[i].trim()
+        if !tok.is_empty() {
+            out.push(tok.clone())
+            added = added + 1u64
+        }
+    }
+    if added == 0u64 {
+        fail parse_err("--stages must contain at least one stage name")
+    }
+}
+
+priv fn clone_opt_str(opt: Option<str>) -> Option<str> {
+    match opt {
+        .Some(s) => .Some(s.clone()),
+        .None => .None,
+    }
+}
+
+priv fn parse_version_args(args: [str], start: u64, init_repo_root: Option<str>) -> ParsedCli fails { CliParseError } {
+    let repo_root = clone_opt_str(init_repo_root)
+    let as_json = false
+    let i = start
+    while i < args.len() {
+        let a = args[i]
+        if a == "-h" || a == "--help" {
+            return ParsedCli { repo_root: repo_root, command: .Help }
+        } else if a == "--json" {
+            as_json = true
+            i = i + 1u64
+        } else if a == "--repo-root" || a.starts_with("--repo-root=") {
+            let (v, next_i) = take_flag_value(args, i, "--repo-root")?
+            repo_root = .Some(v)
+            i = next_i
+        } else {
+            fail parse_err("unrecognized arguments: ${a}")
+        }
+    }
+    ParsedCli {
+        repo_root: repo_root,
+        command: .Version { args: VersionArgs { as_json: as_json } },
+    }
+}
+
+priv fn parse_compare_args(args: [str], start: u64, init_repo_root: Option<str>) -> ParsedCli fails { CliParseError } {
+    let repo_root = clone_opt_str(init_repo_root)
+    let positionals = Vec.new<str>()
+    let refs = Vec.new<str>()
+    let stage_opt: Option<i32> = .None
+    let as_json = false
+    let in_refs = false
+    let i = start
+    while i < args.len() {
+        let a = args[i]
+        if a == "-h" || a == "--help" {
+            return ParsedCli { repo_root: repo_root, command: .Help }
+        } else if a == "--json" {
+            as_json = true
+            in_refs = false
+            i = i + 1u64
+        } else if a == "--repo-root" || a.starts_with("--repo-root=") {
+            let (v, next_i) = take_flag_value(args, i, "--repo-root")?
+            repo_root = .Some(v)
+            in_refs = false
+            i = next_i
+        } else if a == "--stage" || a.starts_with("--stage=") {
+            let (v, next_i) = take_flag_value(args, i, "--stage")?
+            let st = parse_positive_i32(v, "--stage")?
+            if st != 9i32 && st != 10i32 {
+                fail parse_err("--stage for compare must be 9 (late) or 10 (chase), got ${st}")
+            }
+            stage_opt = .Some(st)
+            in_refs = false
+            i = next_i
+        } else if a.starts_with("--refs=") {
+            let v = str_slice(a, 7u64, a.len())
+            let parts = std.text.split(v, ",")
+            for j in 0u64..parts.len() {
+                let p = parts[j].trim()
+                if !p.is_empty() {
+                    refs.push(p.clone())
+                }
+            }
+            in_refs = false
+            i = i + 1u64
+        } else if a == "--refs" {
+            in_refs = true
+            i = i + 1u64
+        } else if a.starts_with("-") && a != "-" {
+            fail parse_err("unrecognized arguments: ${a}")
+        } else if in_refs {
+            refs.push(a.clone())
+            i = i + 1u64
+        } else {
+            positionals.push(a.clone())
+            i = i + 1u64
+        }
+    }
+
+    if positionals.is_empty() {
+        fail parse_err("compare: the following arguments are required: skill")
+    }
+    let skill = positionals[0].clone()
+    if !is_valid_compare_skill(skill) {
+        fail parse_err("argument skill: invalid choice: '${skill}'")
+    }
+
+    let tier = ""
+    let xml_paths = Vec.new<str>()
+    match stage_opt {
+        .Some(st) => {
+            tier = if st == 9i32 { "late" } else { "chase" }
+            for j in 1u64..positionals.len() {
+                xml_paths.push(positionals[j].clone())
+            }
+        },
+        .None => {
+            if positionals.len() < 2u64 {
+                fail parse_err("compare: the following arguments are required: tier (or --stage 9|10)")
+            }
+            tier = positionals[1].clone()
+            if !is_valid_compare_tier(tier) {
+                fail parse_err("argument tier: invalid choice: '${tier}' (choose from 'late', 'chase')")
+            }
+            for j in 2u64..positionals.len() {
+                xml_paths.push(positionals[j].clone())
+            }
+        },
+    }
+    for j in 0u64..refs.len() {
+        xml_paths.push(refs[j].clone())
+    }
+    if xml_paths.is_empty() {
+        fail parse_err("compare: at least one reference XML path is required (positional or --refs)")
+    }
+
+    ParsedCli {
+        repo_root: repo_root,
+        command: .Compare {
+            args: CompareArgs {
+                skill: skill,
+                tier: tier,
+                xml_paths: xml_paths,
+                as_json: as_json,
+            },
+        },
+    }
+}
+
+priv fn parse_unified_args(args: [str], start: u64, init_repo_root: Option<str>) -> ParsedCli fails { CliParseError } {
+    let repo_root = clone_opt_str(init_repo_root)
+    let target_opt: Option<str> = .None
+    let stage_tokens = Vec.new<str>()
+    let has_stages_flag = false
+    let out_dir: Option<str> = .None
+    let results_json: Option<str> = .None
+    let fast = false
+    let workers: Option<i32> = .None
+    let no_upload = false
+    let skip_pob_ehp = false
+    let audit_only = false
+    let export_only = false
+    let seed_from_results = false
+    let as_json = false
+    let force_overwrite_builds = false
+
+    let i = start
+    while i < args.len() {
+        let a = args[i]
+        if a == "-h" || a == "--help" {
+            return ParsedCli { repo_root: repo_root, command: .Help }
+        } else if a == "--repo-root" || a.starts_with("--repo-root=") {
+            let (v, next_i) = take_flag_value(args, i, "--repo-root")?
+            repo_root = .Some(v)
+            i = next_i
+        } else if a == "--stages" || a.starts_with("--stages=") {
+            let (v, next_i) = take_flag_value(args, i, "--stages")?
+            push_stage_csv_tokens(v, mut stage_tokens)?
+            has_stages_flag = true
+            i = next_i
+        } else if a == "--stage" || a.starts_with("--stage=") {
+            let (v, next_i) = take_flag_value(args, i, "--stage")?
+            let st_n = parse_stage_num_i32(v, "--stage")?
+            stage_tokens.push("${st_n}")
+            has_stages_flag = true
+            i = next_i
+        } else if a == "--out-dir" || a.starts_with("--out-dir=") {
+            let (v, next_i) = take_flag_value(args, i, "--out-dir")?
+            out_dir = .Some(v)
+            i = next_i
+        } else if a == "--output-dir" || a.starts_with("--output-dir=") {
+            let (v, next_i) = take_flag_value(args, i, "--output-dir")?
+            out_dir = .Some(v)
+            i = next_i
+        } else if a == "--results-json" || a.starts_with("--results-json=") {
+            let (v, next_i) = take_flag_value(args, i, "--results-json")?
+            results_json = .Some(v)
+            i = next_i
+        } else if a == "--workers" || a.starts_with("--workers=") {
+            let (v, next_i) = take_flag_value(args, i, "--workers")?
+            let w = parse_positive_i32(v, "--workers")?
+            workers = .Some(w)
+            i = next_i
+        } else if a == "--fast" {
+            fast = true
+            i = i + 1u64
+        } else if a == "--no-upload" {
+            no_upload = true
+            i = i + 1u64
+        } else if a == "--skip-pob-ehp" {
+            skip_pob_ehp = true
+            i = i + 1u64
+        } else if a == "--audit-only" {
+            audit_only = true
+            i = i + 1u64
+        } else if a == "--export-only" {
+            export_only = true
+            i = i + 1u64
+        } else if a == "--seed-from-results" {
+            seed_from_results = true
+            i = i + 1u64
+        } else if a == "--json" {
+            as_json = true
+            i = i + 1u64
+        } else if a == "--force-overwrite-builds" {
+            force_overwrite_builds = true
+            i = i + 1u64
+        } else if a.starts_with("-") {
+            fail parse_err("unrecognized arguments: ${a}")
+        } else {
+            match target_opt {
+                .None => {
+                    if !is_valid_unified_target(a) {
+                        fail parse_err("argument target: invalid choice: '${a}' (choose from 'chayula_dagger', 'maa_sword', 'all')")
+                    }
+                    target_opt = .Some(a.clone())
+                    i = i + 1u64
+                },
+                .Some(_) => fail parse_err("unrecognized arguments: ${a}"),
+            }
+        }
+    }
+
+    let target = match target_opt {
+        .Some(t) => t,
+        .None => fail parse_err("unified: the following arguments are required: target"),
+    }
+
+    // Exact --fast safety guard matching src/sebbuild_poe2/cli.py:
+    // NEVER overwrite committed builds/ or upload to poe.ninja when --fast is passed!
+    if fast && !audit_only {
+        if out_dir is .None && !force_overwrite_builds {
+            fail parse_err("Error: --fast requires an explicit --out-dir (or --output-dir) so live builds/ are never overwritten.")
+        }
+        if !no_upload {
+            fail parse_err("Error: --fast builds cannot be uploaded to poe.ninja (pass --no-upload).")
+        }
+    }
+
+    if audit_only && export_only {
+        fail parse_err("Error: --audit-only and --export-only are mutually exclusive.")
+    }
+
+    ParsedCli {
+        repo_root: repo_root,
+        command: .Unified {
+            args: UnifiedArgs {
+                target: target,
+                stage_tokens: stage_tokens,
+                has_stages_flag: has_stages_flag,
+                out_dir: out_dir,
+                results_json: results_json,
+                fast: fast,
+                workers: workers,
+                no_upload: no_upload,
+                skip_pob_ehp: skip_pob_ehp,
+                audit_only: audit_only,
+                export_only: export_only,
+                seed_from_results: seed_from_results,
+                as_json: as_json,
+                force_overwrite_builds: force_overwrite_builds,
+            },
+        },
+    }
+}
+
+priv fn parse_sim_args(args: [str], start: u64, init_repo_root: Option<str>) -> ParsedCli fails { CliParseError } {
+    let repo_root = clone_opt_str(init_repo_root)
+    let target_opt: Option<str> = .None
+    let stage_tokens = Vec.new<str>()
+    let has_stages_flag = false
+    let out_dir: Option<str> = .None
+    let results_json: Option<str> = .None
+    let as_json = false
+
+    let i = start
+    while i < args.len() {
+        let a = args[i]
+        if a == "-h" || a == "--help" {
+            return ParsedCli { repo_root: repo_root, command: .Help }
+        } else if a == "--repo-root" || a.starts_with("--repo-root=") {
+            let (v, next_i) = take_flag_value(args, i, "--repo-root")?
+            repo_root = .Some(v)
+            i = next_i
+        } else if a == "--stages" || a.starts_with("--stages=") {
+            let (v, next_i) = take_flag_value(args, i, "--stages")?
+            push_stage_csv_tokens(v, mut stage_tokens)?
+            has_stages_flag = true
+            i = next_i
+        } else if a == "--stage" || a.starts_with("--stage=") {
+            let (v, next_i) = take_flag_value(args, i, "--stage")?
+            let st_n = parse_stage_num_i32(v, "--stage")?
+            stage_tokens.push("${st_n}")
+            has_stages_flag = true
+            i = next_i
+        } else if a == "--out-dir" || a.starts_with("--out-dir=") {
+            let (v, next_i) = take_flag_value(args, i, "--out-dir")?
+            out_dir = .Some(v)
+            i = next_i
+        } else if a == "--output-dir" || a.starts_with("--output-dir=") {
+            let (v, next_i) = take_flag_value(args, i, "--output-dir")?
+            out_dir = .Some(v)
+            i = next_i
+        } else if a == "--results-json" || a.starts_with("--results-json=") {
+            let (v, next_i) = take_flag_value(args, i, "--results-json")?
+            results_json = .Some(v)
+            i = next_i
+        } else if a == "--json" {
+            as_json = true
+            i = i + 1u64
+        } else if a.starts_with("-") {
+            fail parse_err("unrecognized arguments: ${a}")
+        } else {
+            match target_opt {
+                .None => {
+                    if !is_valid_unified_target(a) {
+                        fail parse_err("argument target: invalid choice: '${a}' (choose from 'chayula_dagger', 'maa_sword', 'all')")
+                    }
+                    target_opt = .Some(a.clone())
+                    i = i + 1u64
+                },
+                .Some(_) => fail parse_err("unrecognized arguments: ${a}"),
+            }
+        }
+    }
+
+    let target = match target_opt {
+        .Some(t) => t,
+        .None => fail parse_err("sim: the following arguments are required: target"),
+    }
+
+    ParsedCli {
+        repo_root: repo_root,
+        command: .Sim {
+            args: SimArgs {
+                target: target,
+                stage_tokens: stage_tokens,
+                has_stages_flag: has_stages_flag,
+                out_dir: out_dir,
+                results_json: results_json,
+                as_json: as_json,
+            },
+        },
+    }
+}
+
+pub fn parse_cli(args: [str]) -> ParsedCli fails { CliParseError } {
+    let repo_root: Option<str> = .None
+    let i = 0u64
+    while i < args.len() {
+        let a = args[i]
+        if a == "-h" || a == "--help" {
+            return ParsedCli { repo_root: repo_root, command: .Help }
+        } else if a == "-V" || a == "--version" {
+            return ParsedCli { repo_root: repo_root, command: .PrintVersion }
+        } else if a == "--repo-root" || a.starts_with("--repo-root=") {
+            let (v, next_i) = take_flag_value(args, i, "--repo-root")?
+            repo_root = .Some(v)
+            i = next_i
+        } else if a.starts_with("-") {
+            fail parse_err("unrecognized arguments: ${a}")
+        } else {
+            return match a {
+                "version" => parse_version_args(args, i + 1u64, repo_root)?,
+                "compare" => parse_compare_args(args, i + 1u64, repo_root)?,
+                "unified" => parse_unified_args(args, i + 1u64, repo_root)?,
+                "sim" => parse_sim_args(args, i + 1u64, repo_root)?,
+                _ => fail parse_err("invalid choice: '${a}' (choose from 'compare', 'version', 'unified', 'sim')"),
+            }
+        }
+    }
+    fail parse_err("the following arguments are required: command")
+}
+
+// Helper to detect which subcommand help to show when -h/--help was passed.
+pub fn help_text_for_args(args: [str]) -> str {
+    for i in 0u64..args.len() {
+        let a = args[i]
+        if a == "version" { return version_help_text() }
+        if a == "compare" { return compare_help_text() }
+        if a == "unified" { return unified_help_text() }
+        if a == "sim" { return sim_help_text() }
+    }
+    top_level_help_text()
+}

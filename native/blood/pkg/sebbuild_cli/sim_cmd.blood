@@ -1,0 +1,195 @@
+// `sebbuild sim <target>` subcommand: evaluates committed *_unified_results.json
+// stages via sebbuild.poe_sim.evaluate_build_state and emits a JSON metrics table.
+namespace sebbuild.sebbuild_cli
+
+priv fn fs_exists_sim(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.exists(path)?
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+priv fn stage_matches_filter(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    tokens: [str],
+) -> bool {
+    if tokens.is_empty() {
+        return true
+    }
+    let snum_s = "${sr.stage_num}"
+    let name_k = sebbuild.poe_types.norm_key(sr.stage_name)
+    let tier_k = sebbuild.poe_types.StageTier.as_str(sr.tier)
+    for i in 0u64..tokens.len() {
+        let tk = sebbuild.poe_types.norm_key(tokens[i])
+        if tk == snum_s || tk == name_k || tk == tier_k {
+            return true
+        }
+    }
+    false
+}
+
+priv fn find_stage_spec(
+    spec: sebbuild.poe_types.BuildSpec,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+) -> sebbuild.poe_types.StageSpec {
+    match sebbuild.poe_specs.find_stage_by_num(spec, sr.stage_num) {
+        .Some(st) => st,
+        .None => match sebbuild.poe_specs.find_stage_by_name(spec, sr.stage_name) {
+            .Some(st) => st,
+            .None => spec.stages[0].clone(),
+        },
+    }
+}
+
+priv fn ns_to_ms(ns: u64) -> f64 {
+    ns.to_f64() / 1000000.0
+}
+
+priv fn push_f64_or_zero(mut w: std.json.Writer, key: str, v: f64) {
+    if std.f64.is_finite(v) {
+        w.field_f64(key, v)
+    } else {
+        w.field_f64(key, 0.0)
+    }
+}
+
+pub fn run_sim_command(
+    repo_root: str,
+    sargs: SimArgs,
+) -> CmdOutput needs { std.sys.Fs, std.sys.Env } {
+    let targets = resolve_targets(sargs.target)
+    let multi = targets.len() > 1u64
+    let show_prog = show_progress_enabled()
+    let stderr_buf = std.bytes.Bytes.with_capacity(512u64)
+
+    if show_prog {
+        stderr_buf.push_str("[sim] Loading PoE2 1.0+ WorldContext from ${repo_root}...\n")
+    }
+    let t_load0 = std.perf.now_ns()
+    let world = try {
+        sebbuild.poe_sim.load_world_context(repo_root)?
+    } catch {
+        std.sys.IoError { path: p, .. } => {
+            stderr_buf.push_str("Error: failed to load WorldContext (IO): ${p}\n")
+            return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+        },
+        std.Malformed { .. } => {
+            stderr_buf.push_str("Error: failed to load WorldContext (malformed data)\n")
+            return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+        },
+        std.json.Bad { .. } => {
+            stderr_buf.push_str("Error: failed to load WorldContext (invalid JSON)\n")
+            return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+        },
+        item_err => {
+            stderr_buf.push_str("Error: failed to load WorldContext (items): ${item_err}\n")
+            return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+        },
+    }
+    let load_ms = ns_to_ms(std.perf.now_ns() - t_load0)
+
+    let w = std.json.Writer.new()
+    w.begin_object()
+    push_f64_or_zero(mut w, "world_load_ms", load_ms)
+    w.key("builds")
+    w.begin_array()
+
+    for i in 0u64..targets.len() {
+        let bid = targets[i]
+        let spec = match sebbuild.poe_specs.get_build_spec(bid) {
+            .Some(s) => s,
+            .None => {
+                stderr_buf.push_str("Error: unknown sim target '${bid}'\n")
+                return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+            },
+        }
+        let out_dir = resolve_target_out_dir(repo_root, spec, sargs.out_dir, multi)
+        let res_path = resolve_target_results_path(spec, out_dir, sargs.results_json, multi)
+        if !fs_exists_sim(res_path) {
+            stderr_buf.push_str("Error: results JSON not found for sim: ${res_path}\n")
+            return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+        }
+        let loaded = try {
+            sebbuild.poe_opt_io.load_results_file_raw(res_path)?
+        } catch {
+            std.sys.IoError { .. } => {
+                stderr_buf.push_str("Error: failed to read results JSON: ${res_path}\n")
+                return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+            },
+            std.Malformed { .. } => {
+                stderr_buf.push_str("Error: malformed UTF-8 in results JSON: ${res_path}\n")
+                return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+            },
+            std.json.Bad { .. } => {
+                stderr_buf.push_str("Error: invalid JSON in results JSON: ${res_path}\n")
+                return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+            },
+        }
+
+        let t_build0 = std.perf.now_ns()
+        w.begin_object()
+        w.field_str("build_id", bid)
+        w.field_str("results_path", res_path)
+        w.key("stages")
+        w.begin_array()
+
+        for j in 0u64..loaded.results.stages.len() {
+            let sr = loaded.results.stages[j]
+            if !stage_matches_filter(sr, sargs.stage_tokens.view_of()) {
+                continue
+            }
+            let st_spec = find_stage_spec(spec, sr)
+            if show_prog {
+                stderr_buf.push_str("[${bid}] Evaluating stage ${sr.stage_num} (${sr.stage_name})...\n")
+            }
+            let t0 = std.perf.now_ns()
+            let sim = sebbuild.poe_sim.evaluate_build_state(world, spec, st_spec, sr.state)
+            let eval_ms = ns_to_ms(std.perf.now_ns() - t0)
+
+            w.begin_object()
+            w.field_i64("stage_num", sr.stage_num.to_i64())
+            w.field_str("stage_name", sr.stage_name)
+            w.field_str("tier", sebbuild.poe_types.StageTier.as_str(sr.tier))
+            w.field_bool("legal", sim.legal)
+            push_f64_or_zero(mut w, "boss_dps", sim.boss_dps)
+            push_f64_or_zero(mut w, "clear_dps", sim.clear_dps)
+            push_f64_or_zero(mut w, "exp_clear_dps", sim.exp_clear_dps)
+            push_f64_or_zero(mut w, "objective", sim.objective)
+            push_f64_or_zero(mut w, "effective_pool", sim.effective_pool)
+            push_f64_or_zero(mut w, "sim_ehp_ws1", sim.sim_ehp_ws1)
+            push_f64_or_zero(mut w, "sim_ehp_ws2", sim.sim_ehp_ws2)
+            push_f64_or_zero(mut w, "sim_ehp_min", sim.sim_ehp_min)
+            push_f64_or_zero(mut w, "ws1_total_ehp", sim.def_ws1.total_ehp)
+            push_f64_or_zero(mut w, "ws2_total_ehp", sim.def_ws2.total_ehp)
+            push_f64_or_zero(mut w, "move_speed_pct", sim.move_speed_pct)
+            push_f64_or_zero(mut w, "item_rarity_pct", sim.item_rarity_pct)
+            push_f64_or_zero(mut w, "spirit_total", sim.spirit_total)
+            push_f64_or_zero(mut w, "spirit_reserved", sim.spirit_reserved)
+            push_f64_or_zero(mut w, "total_cost_div", sim.total_cost_div)
+            push_f64_or_zero(mut w, "fun_score", sim.fun_score)
+            w.field_i64("fun_criteria_met", sim.fun_criteria_met.to_i64())
+            w.field_i64("boss_oom_events", sim.boss_oom_events.to_i64())
+            w.field_i64("clear_oom_events", sim.clear_oom_events.to_i64())
+            push_f64_or_zero(mut w, "stored_boss_dps", sr.sim.boss_dps)
+            push_f64_or_zero(mut w, "stored_clear_dps", sr.sim.clear_dps)
+            push_f64_or_zero(mut w, "stored_objective", sr.sim.objective)
+            push_f64_or_zero(mut w, "eval_ms", eval_ms)
+            w.end_object()
+        }
+
+        let total_ms = ns_to_ms(std.perf.now_ns() - t_build0)
+        w.end_array()
+        push_f64_or_zero(mut w, "total_eval_ms", total_ms)
+        w.end_object()
+    }
+
+    w.end_array()
+    w.end_object()
+    let out_json = "${w.finish()}\n"
+    CmdOutput {
+        exit_code: 0u8,
+        stdout: out_json,
+        stderr: stderr_buf.to_str() ?? "",
+    }
+}

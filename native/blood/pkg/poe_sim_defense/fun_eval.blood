@@ -141,8 +141,48 @@ priv fn smooth_ms_cov(ms_pct: f64) -> f64 {
     std.f64.clamp(1.0 + ms_pct / 150.0, 0.70, 1.35)
 }
 
-/// Evaluate detailed 7-criterion fun & comfort breakdown with bitmask gating on `activated_mask`.
-pub fn evaluate_fun_detailed(
+/// Optional real per-skill flags and travel/radius/CD values for exact parity with
+/// `unified/sim.py:_evaluate_fun_and_flashy`.
+pub struct FunEvalExtras {
+    // Per-skill bitmasks indexed by position in `state.skills` (bits 0..63):
+    pub persistent_mask: u64 = 0u64,
+    pub herald_mask: u64 = 0u64,
+    pub triggered_mask: u64 = 0u64,
+    pub travel_mask: u64 = 0u64,
+    // Real computed metrics (`< 0.0` falls back to heuristic defaults):
+    pub clear_coverage_override: f64 = -1.0,
+    pub clear_radius_m_override: f64 = -1.0,
+    pub atk_travel_m_override: f64 = -1.0,
+    pub blink_cd_s_override: f64 = -1.0,
+    pub fast_travel_cd_s_override: f64 = -1.0,
+    pub fast_travel_dist_m_override: f64 = -1.0,
+    pub ehp_ref_override: f64 = -1.0,
+    pub blood_magic_ws2: bool = false,
+}
+
+pub fn FunEvalExtras.default() -> FunEvalExtras {
+    FunEvalExtras {}
+}
+
+priv fn is_excluded_active_role(role: str) -> bool {
+    role == "spirit"
+        || role == "herald"
+        || role == "travel"
+        || role == "persistent"
+        || role == "triggered"
+        || role == "trigger"
+        || role == "meta"
+}
+
+priv fn is_excluded_active_name(name: str) -> bool {
+    name.starts_with("Herald of ")
+        || name.starts_with("Cast on ")
+        || name.starts_with("Cast when ")
+}
+
+/// Evaluate detailed 7-criterion fun & comfort breakdown with bitmask gating on `activated_mask`,
+/// real per-skill persistent/herald/triggered exclusion, and real travel/radius/CD values.
+pub fn evaluate_fun_detailed_with(
     state: sebbuild.poe_types.BuildState,
     boss_tl: sebbuild.poe_types.TimelineReport,
     clear_tl: sebbuild.poe_types.TimelineReport,
@@ -150,14 +190,16 @@ pub fn evaluate_fun_detailed(
     def_min: sebbuild.poe_types.DefenseSummary,
     move_speed_pct: f64,
     activated_mask: u64,
+    ex: FunEvalExtras,
 ) -> FunBreakdown {
     let _ = exp_tl.dps
-    // Count active buttons per WS from enabled skills (excluding spirit/herald/travel roles).
+    // Count active buttons per WS excluding persistent, herald, triggered, and travel skills.
     let ws1_btns: i32 = 0i32
     let ws2_btns: i32 = 0i32
     let has_blink: bool = (activated_mask & FUN_FLAG_HAS_BLINK) != 0u64
     let has_tp_atk: bool = (activated_mask & FUN_FLAG_HAS_TELEPORT_ATK) != 0u64
     let has_fast_travel: bool = (activated_mask & FUN_FLAG_HAS_FAST_TRAVEL) != 0u64
+    let fast_travel_is_quick: bool = false
     let has_screen_chain: bool = (activated_mask & FUN_FLAG_SCREEN_CLEAR_CHAIN) != 0u64
     let herald_verified: bool = (activated_mask & (FUN_VIS_HERALD | FUN_AUTO_HERALD)) != 0u64
 
@@ -166,6 +208,12 @@ pub fn evaluate_fun_detailed(
         if !eq.enabled {
             continue
         }
+        let sk_bit: u64 = if i < 64u64 { 1u64 << i } else { 0u64 }
+        let is_pers: bool = (ex.persistent_mask & sk_bit) != 0u64
+        let is_her: bool = (ex.herald_mask & sk_bit) != 0u64
+        let is_trig: bool = (ex.triggered_mask & sk_bit) != 0u64
+        let is_trav: bool = (ex.travel_mask & sk_bit) != 0u64 || eq.role == "travel"
+
         if eq.name == "Blink" {
             has_blink = true
         }
@@ -178,7 +226,12 @@ pub fn evaluate_fun_detailed(
         {
             has_tp_atk = true
         }
-        if eq.role != "spirit" && eq.role != "herald" && eq.role != "travel" {
+        let excluded: bool = is_pers
+            || is_her
+            || is_trig
+            || is_excluded_active_role(eq.role)
+            || is_excluded_active_name(eq.name)
+        if !excluded {
             if (eq.weapon_sets_mask & 1u8) != 0u8 {
                 ws1_btns = ws1_btns + 1i32
             }
@@ -186,8 +239,11 @@ pub fn evaluate_fun_detailed(
                 ws2_btns = ws2_btns + 1i32
             }
         }
-        if eq.role == "travel" && eq.name != "Blink" {
+        if is_trav && eq.name != "Blink" {
             has_fast_travel = true
+            if eq.name == "Shroud" || eq.name == "Whirling Blades" || eq.name == "Engage" {
+                fast_travel_is_quick = true
+            }
         }
     }
     if ws1_btns < 1i32 { ws1_btns = 1i32 }
@@ -197,24 +253,64 @@ pub fn evaluate_fun_detailed(
     let auto_cnt: i32 = popcount_u64(activated_mask & FUN_AUTO_ALL_MASK)
     let other_cnt: i32 = popcount_u64(activated_mask & FUN_OTHER_ALL_MASK)
 
-    let clear_cov: f64 = std.f64.min(1.55, smooth_ms_cov(move_speed_pct) * (if herald_verified { 1.10 } else { 0.95 }))
-    let clear_rad: f64 = if herald_verified { 4.2 } else { 2.5 }
+    let clear_cov: f64 = if ex.clear_coverage_override >= 0.0 {
+        std.f64.min(1.55, ex.clear_coverage_override)
+    } else {
+        std.f64.min(1.55, smooth_ms_cov(move_speed_pct) * (if herald_verified { 1.10 } else { 0.95 }))
+    }
+    let clear_rad: f64 = if ex.clear_radius_m_override >= 0.0 {
+        ex.clear_radius_m_override
+    } else if herald_verified {
+        4.2
+    } else {
+        2.5
+    }
     let has_reach: bool = has_screen_chain || herald_verified || clear_rad >= 4.0
-    let atk_travel_m: f64 = if has_tp_atk { 6.0 } else { 2.5 }
+    let atk_travel_m: f64 = if ex.atk_travel_m_override >= 0.0 {
+        ex.atk_travel_m_override
+    } else if has_tp_atk {
+        6.0
+    } else {
+        2.5
+    }
 
-    let blink_cd: f64 = if has_blink { 2.8 } else { 99.0 }
-    let fast_travel_cd: f64 = if has_fast_travel { 2.5 } else { 99.0 }
-    let fast_travel_dist: f64 = if has_fast_travel { 9.0 } else { 0.0 }
+    let blink_cd: f64 = if ex.blink_cd_s_override >= 0.0 {
+        ex.blink_cd_s_override
+    } else if has_blink {
+        2.8
+    } else {
+        99.0
+    }
+    let fast_travel_cd: f64 = if ex.fast_travel_cd_s_override >= 0.0 {
+        ex.fast_travel_cd_s_override
+    } else if has_fast_travel {
+        if fast_travel_is_quick { 2.0 } else { 3.8 }
+    } else {
+        99.0
+    }
+    let fast_travel_dist: f64 = if ex.fast_travel_dist_m_override >= 0.0 {
+        ex.fast_travel_dist_m_override
+    } else if has_fast_travel {
+        9.0
+    } else {
+        0.0
+    }
 
     let is_camp: bool = state.char_lv < 65i32
-    let ehp_ref: f64 = if is_camp { std.f64.max(500.0, 40.0 * state.char_lv.to_f64()) } else { 4500.0 }
+    let ehp_ref: f64 = if ex.ehp_ref_override > 0.0 {
+        ex.ehp_ref_override
+    } else if is_camp {
+        std.f64.max(500.0, 40.0 * state.char_lv.to_f64())
+    } else {
+        4500.0
+    }
     let ehp_ratio: f64 = def_min.total_ehp / std.f64.max(1.0, ehp_ref)
     let phys_ref: f64 = if is_camp { std.f64.max(300.0, 45.0 * state.char_lv.to_f64()) } else { 4000.0 }
     let phys_ratio: f64 = def_min.phys_max_hit / phys_ref
 
-    let m_min: f64 = std.f64.clamp(boss_tl.min_mana_pct / 100.0, 0.0, 1.0)
+    let m_min: f64 = if ex.blood_magic_ws2 { 1.0 } else { std.f64.clamp(boss_tl.min_mana_pct / 100.0, 0.0, 1.0) }
     let l_min: f64 = std.f64.clamp(boss_tl.min_life_pct / 100.0, 0.0, 1.0)
-    let sustain_norm: f64 = if boss_tl.oom_events == 0i32 && clear_tl.oom_events == 0i32 {
+    let sustain_norm: f64 = if (ex.blood_magic_ws2 || (boss_tl.oom_events == 0i32 && clear_tl.oom_events == 0i32)) {
         std.f64.min(1.2, std.f64.min(m_min, l_min))
     } else {
         0.0
@@ -326,6 +422,37 @@ pub fn evaluate_fun_detailed(
             g_travel_speed: crit_g,
         },
     }
+}
+
+/// Evaluate detailed 7-criterion fun & comfort breakdown with bitmask gating on `activated_mask`.
+pub fn evaluate_fun_detailed(
+    state: sebbuild.poe_types.BuildState,
+    boss_tl: sebbuild.poe_types.TimelineReport,
+    clear_tl: sebbuild.poe_types.TimelineReport,
+    exp_tl: sebbuild.poe_types.TimelineReport,
+    def_min: sebbuild.poe_types.DefenseSummary,
+    move_speed_pct: f64,
+    activated_mask: u64,
+) -> FunBreakdown {
+    evaluate_fun_detailed_with(
+        state, boss_tl, clear_tl, exp_tl, def_min, move_speed_pct, activated_mask,
+        FunEvalExtras.default(),
+    )
+}
+
+/// Evaluate the 7-criterion fun & comfort gate with real per-skill flags and travel/radius/CD values.
+pub fn evaluate_fun_and_flashy_with(
+    state: sebbuild.poe_types.BuildState,
+    boss_tl: sebbuild.poe_types.TimelineReport,
+    clear_tl: sebbuild.poe_types.TimelineReport,
+    exp_tl: sebbuild.poe_types.TimelineReport,
+    def_min: sebbuild.poe_types.DefenseSummary,
+    move_speed_pct: f64,
+    activated_mask: u64,
+    ex: FunEvalExtras,
+) -> (f64, i32) {
+    let bd = evaluate_fun_detailed_with(state, boss_tl, clear_tl, exp_tl, def_min, move_speed_pct, activated_mask, ex)
+    (bd.total, bd.criteria_met)
 }
 
 /// Evaluate the 7-criterion fun & comfort gate and return `(fun_score, fun_criteria_met)`.

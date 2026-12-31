@@ -236,3 +236,103 @@ test "load real committed chayula_dagger and maa_sword unified results" {
         assert ma2.results.build_id == "maa_sword"
     }
 }
+
+fn assert_results_parity(loaded: LoadedResults) {
+    let saw_amulet = false
+    let saw_gloves = false
+    let saw_boots = false
+    let saw_belt = false
+    let saw_body = false
+    let saw_helmet = false
+    let saw_weapon_crit = false
+    let saw_rare_jewel = false
+    let saw_hotw_jewel = false
+
+    for sr in loaded.results.stages {
+        // Zero slot collisions within a stage.
+        let seen_slots = Vec.new<u64>()
+        for it in sr.state.items {
+            let idx = it.slot.index()
+            for prev in seen_slots {
+                assert prev != idx
+            }
+            seen_slots.push(idx)
+            match it.slot {
+                .Amulet => saw_amulet = true,
+                .Gloves => saw_gloves = true,
+                .Boots => saw_boots = true,
+                .Belt => saw_belt = true,
+                .Body => saw_body = true,
+                .Helmet => saw_helmet = true,
+                .Weapon1 => {
+                    if it.local.crit_pct > 0.0 {
+                        saw_weapon_crit = true
+                    }
+                },
+                _ => {},
+            }
+        }
+        // Every StandardRare and HeartOfTheWell jewel must parse non-empty mod keys.
+        for jw in sr.state.jewels {
+            if jw.kind == .StandardRare {
+                saw_rare_jewel = true
+                assert !jw.mod_keys.is_empty()
+                for mk in jw.mod_keys {
+                    assert !mk.is_empty()
+                }
+            } else if jw.kind == .HeartOfTheWell {
+                saw_hotw_jewel = true
+                assert !jw.mod_keys.is_empty()
+                for mk in jw.mod_keys {
+                    assert !mk.is_empty()
+                }
+            }
+        }
+    }
+
+    assert saw_amulet
+    assert saw_gloves
+    assert saw_boots
+    assert saw_belt
+    assert saw_body
+    assert saw_helmet
+    assert saw_weapon_crit
+    assert saw_rare_jewel
+    assert saw_hotw_jewel
+}
+
+test "parse_slot_key covers all unified and swap slot aliases" {
+    assert parse_slot_key("Amulet1") == .Amulet
+    assert parse_slot_key("Gloves1") == .Gloves
+    assert parse_slot_key("Boots1") == .Boots
+    assert parse_slot_key("Belt1") == .Belt
+    assert parse_slot_key("BodyArmour") == .Body
+    assert parse_slot_key("BodyArmour1") == .Body
+    assert parse_slot_key("Helm1") == .Helmet
+    assert parse_slot_key("Helmet1") == .Helmet
+    assert parse_slot_key("Ring1") == .Ring1
+    assert parse_slot_key("Ring2") == .Ring2
+    assert parse_slot_key("Weapon1") == .Weapon1
+    assert parse_slot_key("Weapon2") == .Weapon2
+    assert parse_slot_key("Weapon1Swap") == .Weapon2
+    assert parse_slot_key("Weapon2Swap") == .Offhand2
+    assert parse_slot_key("Weapon3") == .Weapon3
+    assert parse_slot_key("Offhand1") == .Offhand1
+    assert parse_slot_key("Offhand2") == .Offhand2
+    assert parse_slot_key("Offhand3") == .Offhand3
+    assert parse_slot_key("LifeFlask1") == .LifeFlask1
+    assert parse_slot_key("ManaFlask1") == .ManaFlask1
+    assert parse_slot_key("Charm1") == .Charm1
+    assert parse_slot_key("Charm2") == .Charm2
+    assert parse_slot_key("Charm3") == .Charm3
+}
+
+test "committed unified results slot, crit_chance, and jewel mod parity" {
+    provide { std.sys.Host } {
+        let ch = load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        assert_results_parity(ch)
+
+        let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        assert_results_parity(ma)
+    }
+}

@@ -79,6 +79,12 @@ test "format_unified_pob_item and augment scaling" {
     assert !txt.contains("Local Weapon Implicit Hidden")
     assert txt.contains("{crafted}30% increased Physical Damage")
     assert txt.ends_with("Sanctified\nCorrupted") || txt.ends_with("Corrupted\nSanctified")
+
+    // Per-augment effectiveness multipliers
+    let aug_txts_multi = ["20% increased Physical Damage", "10% increased Attack Speed"]
+    let txt_multi = format_unified_pob_item_with_effs(it, base_imps, aug_txts_multi, [1.5, 2.0])
+    assert txt_multi.contains("{crafted}30% increased Physical Damage")
+    assert txt_multi.contains("{crafted}20% increased Attack Speed")
 }
 
 test "format_pob2_jewel covers all 16 jewel families" {
@@ -128,6 +134,24 @@ test "format_pob2_jewel covers all 16 jewel families" {
             assert txt.contains("Corrupted Rare Jewels")
         }
     }
+
+    // zh_TW jewel note translation (exact lookup + mod_templates + prefix/suffix helpers)
+    let zh_sample = "{\"uniques\":{\"From Nothing\":\"無中生有\"},\"bases\":{\"Diamond\":\"鑽石\"},\"notables\":{\"Devastation\":\"毀滅\"},\"keystones\":{\"Chaos Inoculation\":\"異靈之體\"},\"mod_templates\":{\"+#% to fire resistance\":\"火焰抗性 +{0}%\"}}"
+    let zh_dict = ZhTwDict.load_from_json(zh_sample)?
+    let fn_jw = sebbuild.poe_types.JewelRecord {
+        kind: .FromNothing,
+        socket_nid: 1234i32,
+        name: "From Nothing",
+        base_name: "Diamond",
+        keystone_name: "Chaos Inoculation",
+        corrupt_implicit_key: "fire_res",
+        corrupt_implicit_val: 5.0,
+        is_corrupted: true,
+    }
+    let (_, zh_note) = format_build_jewel_note(fn_jw, "Rare", .ZhTw, zh_dict)
+    assert zh_note.contains("火焰抗性 +5%")
+    assert zh_note.contains("異靈之體 範圍內的天賦不需連線即可配置")
+    assert zh_note.contains("已汙染")
 }
 
 test "build_doc json assembly, utf-8, braces, and Draft 2020-12 validator" {
@@ -168,15 +192,17 @@ test "build_doc json assembly, utf-8, braces, and Draft 2020-12 validator" {
         assert false
         return ()
     }
-    // Canonical field order
-    let i_name = json_str.find("\"name\":")?
-    let i_author = json_str.find("\"author\":")?
-    let i_link = json_str.find("\"link\":")?
-    let i_desc = json_str.find("\"description\":")?
-    let i_asc = json_str.find("\"ascendancy\":")?
-    let i_pass = json_str.find("\"passives\":")?
-    let i_sk = json_str.find("\"skills\":")?
-    let i_inv = json_str.find("\"inventory_slots\":")?
+    // Canonical field order (pretty-printed with 2-space indent and trailing newline)
+    assert json_str.ends_with("\n}\n")
+    assert json_str.starts_with("{\n  \"name\": ")
+    let i_name = json_str.find("\"name\": ")?
+    let i_author = json_str.find("\"author\": ")?
+    let i_link = json_str.find("\"link\": ")?
+    let i_desc = json_str.find("\"description\": ")?
+    let i_asc = json_str.find("\"ascendancy\": ")?
+    let i_pass = json_str.find("\"passives\": ")?
+    let i_sk = json_str.find("\"skills\": ")?
+    let i_inv = json_str.find("\"inventory_slots\": ")?
     assert i_name < i_author && i_author < i_link && i_link < i_desc
     assert i_desc < i_asc && i_asc < i_pass && i_pass < i_sk && i_sk < i_inv
     // UTF-8 unescaped
@@ -247,7 +273,8 @@ test "pob2 xml builder fixes W23#2, W13#5, W13#6, W13#8 and roundtrips" {
         assert false
         return ()
     }
-    assert xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PathOfBuilding2>\n")
+    assert xml.starts_with("<PathOfBuilding2>\n")
+    assert xml.contains("\n</Item>\n")
     assert xml.contains("classInternalId=\"3\"")
     assert xml.contains("ascendancyInternalId=\"Duelist1\"")
     assert xml.contains("set1=\"false\" set2=\"true\"")

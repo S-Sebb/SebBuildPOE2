@@ -618,3 +618,97 @@ test "Herald of Blood AoF conversion and CI ES self-damage check" {
     assert rep.herald_dps > 0.0
     assert rep.self_drain_ok
 }
+
+@derive(Copy)
+priv struct TestHitCtx {
+    pub base_dmg: f64,
+    pub atk_time_s: f64,
+    pub mana_cost: f64,
+    pub poison_chance: f64,
+}
+
+priv fn hit_with_ctx(ctx: TestHitCtx, st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let rage_bonus: f64 = 1.0 + 0.01 * st.rage
+    let h = HitEvalOutput.simple_phys(ctx.atk_time_s, ctx.base_dmg * rage_bonus, ctx.mana_cost)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_POISON
+    h.rage_on_hit = 5.0
+    h.wither_on_hit_chance = 1.0
+    h.poison_chance = ctx.poison_chance
+    h.poison_dur_base = 4.0
+    h
+}
+
+test "simulate_timeline_with_ctx and steady-state variant pass read-borrowed context cleanly" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    let ctx = TestHitCtx { base_dmg: 1200.0, atk_time_s: 0.5, mana_cost: 10.0, poison_chance: 0.0 }
+    let rep = simulate_timeline_with_ctx(cfg, ctx, hit_with_ctx)
+    assert rep.steps_run == 10i32
+    assert rep.direct_dps > 2000.0
+    assert rep.max_rage_reached >= 25.0
+    assert rep.mana_ok
+
+    let (ss_primary, sus) = simulate_timeline_steady_state_with_ctx(cfg, ctx, hit_with_ctx, 2.0)
+    assert std.f64.abs(ss_primary.direct_dps - rep.direct_dps) < 1e-9
+    assert sus.steady_60pack_ok
+    assert sus.fast_pack_ok
+}
+
+test "W3-19 wither_mag_inc uses percentage points (50.0 = +50%) in driver and Herald of Ash" {
+    // Boss poison with 100% wither-on-hit: compare wither_mag_inc = 0.0 vs 50.0.
+    let ctx = TestHitCtx { base_dmg: 500.0, atk_time_s: 0.5, mana_cost: 0.0, poison_chance: 1.0 }
+    let cfg0 = make_base_cfg(.Boss, 10.0)
+    cfg0.has_wither = true
+    cfg0.skill_dur_mult = 5.0
+    cfg0.wither_mag_inc = 0.0
+    let rep0 = simulate_timeline_with_ctx(cfg0, ctx, hit_with_ctx)
+
+    let cfg50 = make_base_cfg(.Boss, 10.0)
+    cfg50.has_wither = true
+    cfg50.skill_dur_mult = 5.0
+    cfg50.wither_mag_inc = 50.0
+    let rep50 = simulate_timeline_with_ctx(cfg50, ctx, hit_with_ctx)
+
+    // With percentage points, +50% wither mag boosts the wither bonus from 0.05*w to 0.075*w,
+    // so overall poison ratio stays strictly below 1.5x (old fractional bug gave >15x!).
+    assert rep0.poison_dps > 0.0
+    assert rep50.poison_dps > rep0.poison_dps
+    assert rep50.poison_dps < rep0.poison_dps * 1.50
+
+    // Herald of Ash overkill ignite with 10 active wither stacks:
+    // w=0 -> 1.0x, w=10 mag=0.0 -> 1.5x, w=10 mag=50.0 -> 1.75x (exact ratio 1.75 / 1.50 = 7/6).
+    let cfg_hoa0 = make_base_cfg(.Clear, 2.0)
+    cfg_hoa0.has_wither = true
+    cfg_hoa0.wither_mag_inc = 0.0
+    cfg_hoa0.heralds.has_hoa = true
+    cfg_hoa0.heralds.hoa_overkill_pct = 50.0
+    let st0 = TimelineState.new(cfg_hoa0)
+    for _ in 0i32..10i32 {
+        push_wither_stack(mut st0, 10.0)
+    }
+    let h0 = sebbuild.combat_sim.combat_session_new(cfg_hoa0.session_cfg)
+    assert h0 != 0u64
+    let flags_atk = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
+    step_herald_effects(mut st0, cfg_hoa0, h0, 2000.0, 2000.0, 0.0, 0.5, 1i32, 0.0, flags_atk)
+    let fin0 = sebbuild.combat_sim.combat_session_finish(h0, 2.0)
+    let _ = sebbuild.combat_sim.combat_session_drop(h0)
+    let ign0: f64 = match fin0 { .Some(f) => f.total_ignite_dmg, .None => 0.0 }
+
+    let cfg_hoa50 = make_base_cfg(.Clear, 2.0)
+    cfg_hoa50.has_wither = true
+    cfg_hoa50.wither_mag_inc = 50.0
+    cfg_hoa50.heralds.has_hoa = true
+    cfg_hoa50.heralds.hoa_overkill_pct = 50.0
+    let st50 = TimelineState.new(cfg_hoa50)
+    for _ in 0i32..10i32 {
+        push_wither_stack(mut st50, 10.0)
+    }
+    let h50 = sebbuild.combat_sim.combat_session_new(cfg_hoa50.session_cfg)
+    assert h50 != 0u64
+    step_herald_effects(mut st50, cfg_hoa50, h50, 2000.0, 2000.0, 0.0, 0.5, 1i32, 0.0, flags_atk)
+    let fin50 = sebbuild.combat_sim.combat_session_finish(h50, 2.0)
+    let _ = sebbuild.combat_sim.combat_session_drop(h50)
+    let ign50: f64 = match fin50 { .Some(f) => f.total_ignite_dmg, .None => 0.0 }
+
+    assert ign0 > 0.0
+    assert std.f64.abs((ign50 / ign0) - (1.75 / 1.50)) < 1e-9
+}

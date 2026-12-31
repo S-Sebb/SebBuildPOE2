@@ -188,11 +188,11 @@ fn emit_explicit_line(
     lines.push(final_ln)
 }
 
-pub fn format_unified_pob_item(
+pub fn format_unified_pob_item_with_effs(
     item: sebbuild.poe_types.LiteralItem,
     base_implicits: [str],
     augment_texts: [str],
-    augment_eff_mult: f64,
+    augment_eff_mults: [f64],
 ) -> str {
     let lines = Vec.new<str>()
     lines.push("Rarity: ${item.rarity.as_str()}")
@@ -268,18 +268,21 @@ pub fn format_unified_pob_item(
         emit_explicit_line(ln, false, mut lines, mut trailing)
     }
 
-    for aug_txt in augment_texts {
+    let aug_n = augment_texts.len()
+    for ai in 0u64..aug_n {
+        let aug_txt = augment_texts[ai]
+        let eff_mult = if ai < augment_eff_mults.len() { augment_eff_mults[ai] } else { 1.0 }
         let alines = aug_txt.lines()
         for aug_line in alines {
             let aug_clean = aug_line.trim()
             if !aug_clean.is_empty() {
                 let low = ascii_lower_str(aug_clean)
-                let scaled = if augment_eff_mult != 1.0 &&
+                let scaled = if eff_mult != 1.0 &&
                                 !is_hidden_datamine_line(aug_clean) &&
                                 !low.starts_with("grants ") &&
                                 !low.starts_with("only ") &&
                                 !low.starts_with("limited ") {
-                    scale_augment_line_by_eff(aug_clean, augment_eff_mult)
+                    scale_augment_line_by_eff(aug_clean, eff_mult)
                 } else {
                     aug_clean
                 }
@@ -298,6 +301,19 @@ pub fn format_unified_pob_item(
         lines.push(t.clone())
     }
     std.text.join(lines, "\n")
+}
+
+pub fn format_unified_pob_item(
+    item: sebbuild.poe_types.LiteralItem,
+    base_implicits: [str],
+    augment_texts: [str],
+    augment_eff_mult: f64,
+) -> str {
+    let effs = Vec.new<f64>()
+    for _ in 0u64..augment_texts.len() {
+        effs.push(augment_eff_mult)
+    }
+    format_unified_pob_item_with_effs(item, base_implicits, augment_texts, effs.view_of())
 }
 
 pub fn format_unified_pob_item_simple(item: sebbuild.poe_types.LiteralItem) -> str {
@@ -680,6 +696,119 @@ pub fn format_pob2_jewel(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix
     std.text.join(lines, "\n")
 }
 
+fn ring_size_zh(ring: str) -> str {
+    match ring {
+        "Very Small" => "極小",
+        "Small" => "小",
+        "Medium-Small" => "中小",
+        "Medium" => "中",
+        "Medium-Large" => "中大",
+        "Large" => "大",
+        "Very Large" => "極大",
+        "Massive" => "巨大",
+        _ => ring.clone(),
+    }
+}
+
+fn translate_jewel_note_line(line: str, locale: sebbuild.poe_types.ExportLocale, dict: ZhTwDict) -> str {
+    if locale != .ZhTw {
+        return line.clone()
+    }
+    let s = line.trim()
+    if s.is_empty() {
+        return ""
+    }
+    // Exact well-known jewel lines
+    if s == "Corrupted" { return "已汙染" }
+    if s == "Sanctified" { return "已聖化" }
+    if s == "Radius: Small" { return "範圍：小" }
+    if s == "Radius: Medium" { return "範圍：中" }
+    if s == "Radius: Large" { return "範圍：大" }
+    if s == "Radius: Very Large" { return "範圍：極大" }
+    if s == "Radius: Variable" { return "範圍：可變" }
+    if s == "Upgrades Radius to Medium" { return "將範圍升級為中" }
+    if s == "Upgrades Radius to Large" { return "將範圍升級為大" }
+    if s == "Upgrades Radius to Very Large" { return "將範圍升級為極大" }
+    if s == "Passives in Radius can be Allocated without being connected to your tree" {
+        return "範圍內的天賦不需連線即可配置"
+    }
+    // Direct ZhTwDict exact lookups
+    if dict.uniques.lookup(s) is .Some(v) { return v }
+    if dict.bases.lookup(s) is .Some(v) { return v }
+    if dict.notables.lookup(s) is .Some(v) { return v }
+    if dict.keystones.lookup(s) is .Some(v) { return v }
+    if dict.supports.lookup(s) is .Some(v) { return v }
+    if dict.lineage_supports.lookup(s) is .Some(v) { return v }
+    if dict.augments.lookup(s) is .Some(v) { return v }
+    if dict.granted_skills.lookup(s) is .Some(v) { return v }
+    // Mod template translation
+    if dict.loc_via_mod_templates(s) is .Some(v) { return v }
+    // Prefix/suffix helpers matching stage_export.py / export.py _loc_jewel_line
+    if s.starts_with("Allocates ") {
+        let nm = s[10u64..s.len()].trim()
+        let loc_nm = dict.loc_anoint(nm, locale)
+        let final_nm = if loc_nm == nm { dict.loc_keystone(nm, locale) } else { loc_nm }
+        return "配置 ${final_nm}"
+    }
+    if s.starts_with("Grants ") {
+        let nm = s[7u64..s.len()].trim()
+        let loc_sk = dict.loc_skill(nm, locale)
+        let final_nm = if loc_sk == nm { dict.loc_anoint(nm, locale) } else { loc_sk }
+        return "賦予 ${final_nm}"
+    }
+    if s.starts_with("Passives in Radius of ") && s.ends_with(" can be Allocated without being connected to your tree") {
+        let pfx = "Passives in Radius of ".len()
+        let sfx = " can be Allocated without being connected to your tree".len()
+        if s.len() > pfx + sfx {
+            let tgt = s[pfx..(s.len() - sfx)].trim()
+            if ascii_lower_str(tgt) == "passive skill" {
+                return "範圍內的天賦不需連線即可配置"
+            }
+            return "${dict.loc_keystone(tgt, locale)} 範圍內的天賦不需連線即可配置"
+        }
+    }
+    if s.starts_with("Only affects Passives in ") && s.ends_with(" Ring") {
+        let pfx = "Only affects Passives in ".len()
+        let sfx = " Ring".len()
+        if s.len() > pfx + sfx {
+            let ring = s[pfx..(s.len() - sfx)].trim()
+            return "僅影響${ring_size_zh(ring)}環內的天賦"
+        }
+    }
+    if s.starts_with("Small Passive Skills in Radius also grant ") {
+        let rest = s["Small Passive Skills in Radius also grant ".len()..s.len()].trim()
+        return "範圍內小型天賦額外賦予：${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    if s.starts_with("Notable Passive Skills in Radius also grant ") {
+        let rest = s["Notable Passive Skills in Radius also grant ".len()..s.len()].trim()
+        return "範圍內核心天賦額外賦予：${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    if s.starts_with("Allocated via From Nothing (") && s.ends_with(")") {
+        let pfx = "Allocated via From Nothing (".len()
+        if s.len() > pfx + 1u64 {
+            let ks = s[pfx..(s.len() - 1u64)].trim()
+            return "透過無中生有（${dict.loc_keystone(ks, locale)}）配置"
+        }
+    }
+    if s.starts_with("Allocated via Controlled Metamorphosis (") && s.ends_with(" Ring)") {
+        let pfx = "Allocated via Controlled Metamorphosis (".len()
+        let sfx = " Ring)".len()
+        if s.len() > pfx + sfx {
+            let ring = s[pfx..(s.len() - sfx)].trim()
+            return "透過受控變形（${ring_size_zh(ring)}環）配置"
+        }
+    }
+    if s.starts_with("Greater ") {
+        let rest = s[8u64..s.len()].trim()
+        return "進階${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    if s.starts_with("Grand ") {
+        let rest = s[6u64..s.len()].trim()
+        return "宏偉${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    s
+}
+
 pub fn format_build_jewel_note(
     jewel: sebbuild.poe_types.JewelRecord,
     rare_name_prefix: str,
@@ -705,11 +834,7 @@ pub fn format_build_jewel_note(
     for i in (imp_idx + 1u64)..n {
         let ln = pob_lines[i].clone()
         if !ln.starts_with("Limited to:") {
-            let translated = if locale == .ZhTw {
-                dict.loc_via_mod_templates(ln) ?? ln
-            } else {
-                ln
-            }
+            let translated = translate_jewel_note_line(ln, locale, dict)
             body.push(translated)
         }
     }

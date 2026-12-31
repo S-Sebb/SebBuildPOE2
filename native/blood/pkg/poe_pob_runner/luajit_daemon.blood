@@ -641,12 +641,13 @@ priv fn build_cmd_env(lua_path: str) -> Vec<str> needs { std.sys.Env } {
     env_list
 }
 
-// One-shot fallback execution using `std.sys.Process.run`.
-pub fn run_oneshot_lua(
+// One-shot fallback execution using a pre-snapshotted environment list (Shareable across workers).
+pub fn run_oneshot_lua_with_env(
     runtime: Pob2Runtime,
     script_path: str,
     args: Vec<str>,
-) -> str needs { std.sys.Process, std.sys.Env } fails { PobError } {
+    cmd_env: Vec<str>,
+) -> str needs { std.sys.Process } fails { PobError } {
     let cmd = std.sys.command(runtime.luajit_path)
     std.sys.arg(mut cmd, script_path)
     for i in 0u64..args.len() {
@@ -654,7 +655,7 @@ pub fn run_oneshot_lua(
     }
     std.sys.in_dir(mut cmd, runtime.pob_src)
     std.sys.timeout(mut cmd, SUBPROCESS_TIMEOUT_NS)
-    cmd.env = .Some(build_cmd_env(runtime.lua_path))
+    cmd.env = .Some(cmd_env.clone())
     let out = try {
         std.sys.Process.run(cmd)?
     } catch {
@@ -663,13 +664,36 @@ pub fn run_oneshot_lua(
     out.stdout
 }
 
-// Persistent daemon request using `std.sys.spawn_io`; evicts & aborts child on `ack.ok == false`.
-pub fn run_daemon_request(
+// One-shot fallback execution using `std.sys.Process.run`.
+pub fn run_oneshot_lua(
+    runtime: Pob2Runtime,
+    script_path: str,
+    args: Vec<str>,
+) -> str needs { std.sys.Process, std.sys.Env } fails { PobError } {
+    let cmd_env = build_cmd_env(runtime.lua_path)
+    run_oneshot_lua_with_env(runtime, script_path, args, cmd_env)?
+}
+
+// Snapshot the current process environment with `LUA_PATH` set for worker threads.
+pub fn snapshot_cmd_env(lua_path: str) -> Vec<str> needs { std.sys.Env } {
+    build_cmd_env(lua_path)
+}
+
+pub struct DaemonBatchRequest {
+    pub items: Vec<DaemonManifestItem>,
+    pub out_path: str,
+}
+
+// Run multiple PoB2 XML evaluation requests sequentially through a single warm LuaJIT daemon process.
+// Evicts & aborts the daemon immediately on `ack.ok == false` or malformed response (W12 Bug #3).
+pub fn run_daemon_batch(
     runtime: Pob2Runtime,
     runner_script_path: str,
-    items: Vec<DaemonManifestItem>,
-    out_path: str,
-) -> DaemonAck needs { std.sys.Process, std.sys.Env } fails { PobError } {
+    requests: Vec<DaemonBatchRequest>,
+) -> Vec<DaemonAck> needs { std.sys.Process, std.sys.Env } fails { PobError } {
+    if requests.len() == 0u64 {
+        return Vec.new<DaemonAck>()
+    }
     let cmd = std.sys.command(runtime.luajit_path)
     std.sys.arg(mut cmd, runner_script_path)
     std.sys.in_dir(mut cmd, runtime.pob_src)
@@ -680,8 +704,6 @@ pub fn run_daemon_request(
     } catch {
         _ => fail pob_dependency_error("Failed to launch persistent LuaJIT daemon"),
     }
-    let req_line = "${encode_daemon_request_json(items, out_path)}\n"
-    let req_bytes = std.bytes.of_str(req_line)
     let buf = std.bytes.Bytes.with_capacity(8192u64)
     let stdout_acc = std.bytes.Bytes.with_capacity(4096u64)
     let ready = false
@@ -709,69 +731,77 @@ pub fn run_daemon_request(
         child.abort()
         fail pob_dependency_error("Headless PoB2 daemon exited before emitting ready sentinel")
     }
-    try {
-        child.write_all(req_bytes.view_of())?
-    } catch {
-        _ => {
-            child.abort()
-            fail pob_dependency_error("Failed to write request to persistent LuaJIT daemon stdin")
-        },
-    }
+    let session = daemon_session_new()
+    session.active = true
+    let acks = Vec.with_capacity<DaemonAck>(requests.len())
     let resp_acc = std.bytes.Bytes.with_capacity(4096u64)
-    let resp_json = ""
-    let got_resp = false
-    for _ in 0i32..128i32 {
-        buf.clear()
-        let n = try {
-            child.read_stdout_within(mut buf, SUBPROCESS_TIMEOUT_NS)?
+    for r in 0u64..requests.len() {
+        let req = requests[r]
+        let req_line = "${encode_daemon_request_json(req.items, req.out_path)}\n"
+        let req_bytes = std.bytes.of_str(req_line)
+        try {
+            child.write_all(req_bytes.view_of())?
         } catch {
             _ => {
                 child.abort()
-                fail pob_dependency_error("Headless PoB2 daemon timed out waiting for response")
+                fail pob_dependency_error("Failed to write request to persistent LuaJIT daemon stdin")
             },
         }
-        if n == 0u64 {
-            break
-        }
-        resp_acc.push_bytes(buf.view_of())
-        let text = resp_acc.to_str() ?? ""
-        match find_str_pos(text, DAEMON_RESP_PREFIX) {
-            .Some(pos) => {
-                let start = pos + DAEMON_RESP_PREFIX.len()
-                let end = text.len()
-                let line_buf = std.bytes.Bytes.new()
-                let found_nl = for k in start..end {
-                    let b = text.byte(k)
-                    if b == 10u8 || b == 13u8 {
-                        break true
+        resp_acc.clear()
+        let resp_json = ""
+        let got_resp = false
+        for _ in 0i32..128i32 {
+            buf.clear()
+            let n = try {
+                child.read_stdout_within(mut buf, SUBPROCESS_TIMEOUT_NS)?
+            } catch {
+                _ => {
+                    child.abort()
+                    fail pob_dependency_error("Headless PoB2 daemon timed out waiting for response")
+                },
+            }
+            if n == 0u64 {
+                break
+            }
+            resp_acc.push_bytes(buf.view_of())
+            let text = resp_acc.to_str() ?? ""
+            match find_str_pos(text, DAEMON_RESP_PREFIX) {
+                .Some(pos) => {
+                    let start = pos + DAEMON_RESP_PREFIX.len()
+                    let end = text.len()
+                    let line_buf = std.bytes.Bytes.new()
+                    let found_nl = for k in start..end {
+                        let b = text.byte(k)
+                        if b == 10u8 || b == 13u8 {
+                            break true
+                        }
+                        line_buf.push_byte(b)
+                    } else {
+                        false
                     }
-                    line_buf.push_byte(b)
-                } else {
-                    false
-                }
-                if found_nl {
-                    resp_json = line_buf.to_str() ?? ""
-                    got_resp = true
-                    break
-                }
-            },
-            .None => {},
+                    if found_nl {
+                        resp_json = line_buf.to_str() ?? ""
+                        got_resp = true
+                        break
+                    }
+                },
+                .None => {},
+            }
         }
-    }
-    if !got_resp {
-        child.abort()
-        fail pob_dependency_error("Headless PoB2 daemon exited before returning response JSON")
-    }
-    let session = daemon_session_new()
-    session.active = true
-    let ack = try {
-        handle_daemon_ack(mut session, resp_json)?
-    } catch {
-        e => {
-            // W12 Bug #3 fix: immediately terminate/evict daemon when ack.ok == false or malformed.
+        if !got_resp {
             child.abort()
-            fail e
-        },
+            fail pob_dependency_error("Headless PoB2 daemon exited before returning response JSON")
+        }
+        let ack = try {
+            handle_daemon_ack(mut session, resp_json)?
+        } catch {
+            e => {
+                // W12 Bug #3 fix: immediately terminate/evict daemon when ack.ok == false or malformed.
+                child.abort()
+                fail e
+            },
+        }
+        acks.push(ack)
     }
     let quit_bytes = std.bytes.of_str("{\"op\":\"quit\"}\n")
     let _quit_ok = try {
@@ -787,7 +817,20 @@ pub fn run_daemon_request(
     } catch {
         std.sys.IoError { .. } => false,
     }
-    ack
+    acks
+}
+
+// Persistent daemon request using `std.sys.spawn_io`; evicts & aborts child on `ack.ok == false`.
+pub fn run_daemon_request(
+    runtime: Pob2Runtime,
+    runner_script_path: str,
+    items: Vec<DaemonManifestItem>,
+    out_path: str,
+) -> DaemonAck needs { std.sys.Process, std.sys.Env } fails { PobError } {
+    let reqs = Vec.with_capacity<DaemonBatchRequest>(1u64)
+    reqs.push(DaemonBatchRequest { items: items.clone(), out_path: out_path.clone() })
+    let acks = run_daemon_batch(runtime, runner_script_path, reqs)?
+    acks[0].clone()
 }
 
 priv fn find_str_pos(haystack: str, needle: str) -> Option<u64> {

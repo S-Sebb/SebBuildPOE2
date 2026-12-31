@@ -328,8 +328,9 @@ pub fn list_build_manifests(root: str) -> Vec<BuildManifest> needs { std.sys.Fs 
         out.push(manifest)
     }
 
+    // Match src/sebbuild_poe2/core/versions.py:154 (sort by build directory name; rel_path is "builds/<dir_name>").
     out.sort_by(|a: BuildManifest, b: BuildManifest| {
-        std.text.cmp(a.id, b.id)
+        std.text.cmp(a.rel_path, b.rel_path)
     })
     out
 }

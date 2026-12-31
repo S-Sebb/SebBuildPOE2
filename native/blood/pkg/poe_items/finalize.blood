@@ -34,6 +34,17 @@ struct LocalAccum {
     no_phys_dmg: bool = false,
     quality_bonus: f64 = 0.0,
     max_quality_bonus: f64 = 0.0,
+    augment_socket_override: i32 = 0i32,
+    all_attrs_per_socket: f64 = 0.0,
+    all_ele_res_per_socket: f64 = 0.0,
+    life_per_socket: f64 = 0.0,
+    mana_per_socket: f64 = 0.0,
+    chaos_res_per_socket: f64 = 0.0,
+    global_def_pct_per_socket: f64 = 0.0,
+    life_regen_per_socket: f64 = 0.0,
+    reduced_crit_taken_per_socket: f64 = 0.0,
+    spirit_per_socket: f64 = 0.0,
+    stun_thresh_per_socket: f64 = 0.0,
 }
 
 fn LocalAccum.apply(mut a: LocalAccum, stat_id: u16, v: f64) {
@@ -66,6 +77,20 @@ fn LocalAccum.apply(mut a: LocalAccum, stat_id: u16, v: f64) {
     else if stat_id == LOCAL_STAT_NO_PHYS_DMG { if v > 0.0 { a.no_phys_dmg = true } }
     else if stat_id == LOCAL_STAT_QUALITY_BONUS { a.quality_bonus = a.quality_bonus + v }
     else if stat_id == LOCAL_STAT_MAX_QUALITY_BONUS { a.max_quality_bonus = a.max_quality_bonus + v }
+    else if stat_id == LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE {
+        let iv = v.to_i32()
+        if iv > a.augment_socket_override { a.augment_socket_override = iv }
+    }
+    else if stat_id == LOCAL_STAT_ALL_ATTRS_PER_SOCKET { a.all_attrs_per_socket = a.all_attrs_per_socket + v }
+    else if stat_id == LOCAL_STAT_ALL_ELE_RES_PER_SOCKET { a.all_ele_res_per_socket = a.all_ele_res_per_socket + v }
+    else if stat_id == LOCAL_STAT_LIFE_PER_SOCKET { a.life_per_socket = a.life_per_socket + v }
+    else if stat_id == LOCAL_STAT_MANA_PER_SOCKET { a.mana_per_socket = a.mana_per_socket + v }
+    else if stat_id == LOCAL_STAT_CHAOS_RES_PER_SOCKET { a.chaos_res_per_socket = a.chaos_res_per_socket + v }
+    else if stat_id == LOCAL_STAT_GLOBAL_DEF_PCT_PER_SOCKET { a.global_def_pct_per_socket = a.global_def_pct_per_socket + v }
+    else if stat_id == LOCAL_STAT_LIFE_REGEN_PER_SOCKET { a.life_regen_per_socket = a.life_regen_per_socket + v }
+    else if stat_id == LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET { a.reduced_crit_taken_per_socket = a.reduced_crit_taken_per_socket + v }
+    else if stat_id == LOCAL_STAT_SPIRIT_PER_SOCKET { a.spirit_per_socket = a.spirit_per_socket + v }
+    else if stat_id == LOCAL_STAT_STUN_THRESH_PER_SOCKET { a.stun_thresh_per_socket = a.stun_thresh_per_socket + v }
 }
 
 // ---------------------------------------------------------------------------
@@ -161,6 +186,110 @@ fn detect_unique_flags_from_name(name: str) -> u64 {
     if std.text.contains(low, "lavianga's spirits") { f = f | FLAG_LAVIANGAS_SPIRITS }
     if std.text.contains(low, "hinekora's sight") { f = f | FLAG_CANNOT_BE_BLINDED | FLAG_INEVITABLE_ATTACK_CRITS }
     f
+}
+
+// ---------------------------------------------------------------------------
+// PoE2 1.0+ augment socket cap helpers (mirrors validators.py get_augment_socket_caps)
+// ---------------------------------------------------------------------------
+fn is_bejewelled_base_name(base_name: str) -> bool {
+    let bk = sebbuild.poe_types.norm_key(base_name)
+    bk == "twilight longsword" || bk == "montante" || bk == "ornate longsword" || bk == "primordial blade"
+}
+
+fn normalize_socket_item_class(item_class: str) -> str {
+    let key = sebbuild.poe_types.norm_key(item_class)
+    if key == "staves" { return "staff" }
+    if key == "quarterstaves" { return "quarterstaff" }
+    if key == "warstaves" { return "warstaff" }
+    if key == "foci" { return "focus" }
+    if key == "gloves" { return "glove" }
+    if key == "boots" { return "boot" }
+    if key.len() > 1u64 && std.text.ends_with(key, "s") {
+        let trimmed = str_slice_ascii(key, 0u64, key.len() - 1u64)
+        match trimmed {
+            "two hand sword" | "two hand axe" | "two hand mace" | "bow" | "crossbow" |
+            "staff" | "quarterstaff" | "warstaff" | "talisman" | "trap" | "fishing rod" |
+            "body armour" | "one hand sword" | "one hand axe" | "one hand mace" |
+            "claw" | "dagger" | "flail" | "sceptre" | "spear" | "wand" |
+            "helmet" | "shield" | "crest shield" | "targe" | "tower shield" | "buckler" |
+            "focus" | "amulet" | "ring" | "belt" | "quiver" | "charm" | "flask" |
+            "mana flask" | "life flask" | "jewel" | "transcendent limb" => { return trimmed }
+            _ => {}
+        }
+    }
+    key
+}
+
+fn lookup_base_socket_limit_local(item_class: str, slot: sebbuild.poe_types.ItemSlot) -> Option<i32> {
+    if item_class.len() > 0u64 {
+        let norm = normalize_socket_item_class(item_class)
+        let lim = match norm {
+            "two hand sword" | "two hand axe" | "two hand mace" | "bow" | "crossbow" |
+            "staff" | "quarterstaff" | "warstaff" | "talisman" | "trap" | "fishing rod" |
+            "body armour" => 4i32,
+            "one hand sword" | "one hand axe" | "one hand mace" | "claw" | "dagger" |
+            "flail" | "sceptre" | "spear" | "wand" | "helmet" | "gloves" | "glove" |
+            "boots" | "boot" | "shield" | "crest shield" | "targe" | "tower shield" |
+            "buckler" | "focus" => 3i32,
+            "amulet" | "ring" | "belt" | "quiver" | "charm" | "flask" | "mana flask" |
+            "life flask" | "jewel" | "prospero's coin" | "transcendent limb" => 0i32,
+            _ => -1i32,
+        }
+        if lim >= 0i32 {
+            return .Some(lim)
+        }
+    }
+    match slot {
+        .Body => .Some(4i32),
+        .Helmet | .Gloves | .Boots => .Some(3i32),
+        .Amulet | .Ring1 | .Ring2 | .Belt => .Some(0i32),
+        _ => .None,
+    }
+}
+
+fn get_augment_socket_caps_local(
+    item_class: str,
+    slot: sebbuild.poe_types.ItemSlot,
+    explicit_socket_override: i32,
+    base_name: str,
+    is_bejewelled: bool,
+) -> Option<(i32, i32, i32)> {
+    if is_bejewelled || is_bejewelled_base_name(base_name) {
+        return .Some((0i32, 0i32, 0i32))
+    }
+    if explicit_socket_override > 0i32 {
+        let ov = explicit_socket_override
+        let norm_cls = normalize_socket_item_class(item_class)
+        let grid_cap = match norm_cls {
+            "body armour" | "two hand sword" | "two hand axe" | "two hand mace" |
+            "bow" | "crossbow" | "staff" | "quarterstaff" | "warstaff" | "talisman" | "trap" => 6i32,
+            "helmet" | "gloves" | "glove" | "boots" | "boot" | "shield" |
+            "crest shield" | "targe" | "tower shield" | "buckler" | "focus" => 4i32,
+            "one hand sword" | "one hand axe" | "one hand mace" | "claw" | "dagger" |
+            "flail" | "sceptre" | "spear" | "wand" => 3i32,
+            _ => if ov > 1i32 { ov } else { 1i32 },
+        }
+        let max_g = if ov > grid_cap { ov } else { grid_cap }
+        let corrupted_ov = if ov < grid_cap {
+            if ov + 1i32 < max_g { ov + 1i32 } else { max_g }
+        } else {
+            ov
+        }
+        let hard_ov = if ov > corrupted_ov { ov } else { corrupted_ov }
+        return .Some((ov, corrupted_ov, hard_ov))
+    }
+    match lookup_base_socket_limit_local(item_class, slot) {
+        .None => .None,
+        .Some(hard_lim) => {
+            if hard_lim <= 0i32 {
+                .Some((0i32, 0i32, 0i32))
+            } else {
+                let ordinary = if hard_lim - 2i32 > 0i32 { hard_lim - 2i32 } else { 0i32 }
+                let corrupted_normal = if ordinary + 1i32 < hard_lim { ordinary + 1i32 } else { hard_lim }
+                .Some((ordinary, corrupted_normal, hard_lim))
+            }
+        }
+    }
 }
 
 // Check if an item's augment list matches a base item's slot class (including extra granted slot mask).
@@ -398,6 +527,48 @@ pub fn finalize_item(
             item.req_dex = sebbuild.poe_types.floor_f64(item.req_dex.to_f64() * req_mult + 1e-9).to_i32()
             item.req_int = sebbuild.poe_types.floor_f64(item.req_int.to_f64() * req_mult + 1e-9).to_i32()
         }
+        if glob[sebbuild.poe_types.STAT_STR_REQ_INC_PCT.to_u64()] != 0.0 {
+            let str_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_STR_REQ_INC_PCT.to_u64()] / 100.0)
+            item.req_str = sebbuild.poe_types.floor_f64(item.req_str.to_f64() * str_mult + 1e-9).to_i32()
+        }
+        if glob[sebbuild.poe_types.STAT_DEX_REQ_INC_PCT.to_u64()] != 0.0 {
+            let dex_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_DEX_REQ_INC_PCT.to_u64()] / 100.0)
+            item.req_dex = sebbuild.poe_types.floor_f64(item.req_dex.to_f64() * dex_mult + 1e-9).to_i32()
+        }
+        if glob[sebbuild.poe_types.STAT_INT_REQ_INC_PCT.to_u64()] != 0.0 {
+            let int_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_INT_REQ_INC_PCT.to_u64()] / 100.0)
+            item.req_int = sebbuild.poe_types.floor_f64(item.req_int.to_f64() * int_mult + 1e-9).to_i32()
+        }
+    }
+
+    // Enforce hard / ordinary / Bejewelled augment socket caps (item_model.py:4136-4172)
+    let max_sock_override = if loc.augment_socket_override > item.socket_count {
+        loc.augment_socket_override
+    } else {
+        item.socket_count
+    }
+    if max_sock_override <= 0i32 {
+        let low_nm = sebbuild.poe_types.norm_key(item.name)
+        if std.text.contains(low_nm, "atziri's splendour") || std.text.contains(low_nm, "atziri's splendor") {
+            max_sock_override = 6i32
+        } else if std.text.contains(low_nm, "morior invictus") {
+            max_sock_override = if item.socket_count > 4i32 { item.socket_count } else { 4i32 }
+        } else if std.text.contains(low_nm, "darkness enthroned") {
+            max_sock_override = 2i32
+        }
+    }
+    let is_bej = (flags & FLAG_BEJEWELLED) != 0u64 || is_bejewelled_base_name(base.base_name)
+    match get_augment_socket_caps_local(base.item_class, item.slot, max_sock_override, base.base_name, is_bej) {
+        .Some(caps) => {
+            let n_aug = item.augments.len().to_i32()
+            if n_aug > caps.2 {
+                fail item_err("${item.name} (${base.item_class}): has ${n_aug} augments, exceeding socket cap ${caps.2}")
+            }
+            if !item.corrupted && n_aug > caps.0 {
+                fail item_err("${item.name} (${base.item_class}): has ${n_aug} augments, exceeding ordinary socket cap ${caps.0} (uncorrupted item)")
+            }
+        }
+        .None => {}
     }
 
     // Two-pass order-independent augment resolution
@@ -480,11 +651,52 @@ pub fn finalize_item(
     item.augment_ids = resolved_ids
     item.bonded_applied = any_bonded_applied
 
-    // Per-socket scaling
+    // Per-socket scaling (all 11 targets matching item_model.py:4246-4266)
     let n_sock: f64 = item.augments.len().to_f64()
-    if n_sock > 0.0 && glob[sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET.to_u64()] != 0.0 {
-        let bonus: f64 = glob[sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET.to_u64()] * n_sock
-        apply_stat_merge(mut glob, sebbuild.poe_types.STAT_ITEM_RARITY, bonus, .Add)
+    if n_sock > 0.0 {
+        if glob[sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET.to_u64()] != 0.0 {
+            let bonus: f64 = glob[sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET.to_u64()] * n_sock
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_ITEM_RARITY, bonus, .Add)
+        }
+        if loc.all_attrs_per_socket != 0.0 {
+            let bonus: f64 = loc.all_attrs_per_socket * n_sock
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_STR, bonus, .Add)
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_DEX, bonus, .Add)
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_INT, bonus, .Add)
+        }
+        if loc.all_ele_res_per_socket != 0.0 {
+            let bonus: f64 = loc.all_ele_res_per_socket * n_sock
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_FIRE_RES, bonus, .Add)
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_COLD_RES, bonus, .Add)
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_LIGHT_RES, bonus, .Add)
+        }
+        if loc.life_per_socket != 0.0 {
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_LIFE_FLAT, loc.life_per_socket * n_sock, .Add)
+        }
+        if loc.mana_per_socket != 0.0 {
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_MANA_FLAT, loc.mana_per_socket * n_sock, .Add)
+        }
+        if loc.chaos_res_per_socket != 0.0 {
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_CHAOS_RES, loc.chaos_res_per_socket * n_sock, .Add)
+        }
+        if loc.global_def_pct_per_socket != 0.0 {
+            let bonus: f64 = loc.global_def_pct_per_socket * n_sock
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_ARMOUR_PCT, bonus, .Add)
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_EVASION_PCT, bonus, .Add)
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_ES_PCT, bonus, .Add)
+        }
+        if loc.life_regen_per_socket != 0.0 {
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, loc.life_regen_per_socket * n_sock, .Add)
+        }
+        if loc.reduced_crit_taken_per_socket != 0.0 {
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN, loc.reduced_crit_taken_per_socket * n_sock, .Add)
+        }
+        if loc.spirit_per_socket != 0.0 {
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_SPIRIT, loc.spirit_per_socket * n_sock, .Add)
+        }
+        if loc.stun_thresh_per_socket != 0.0 {
+            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_STUN_THRESHOLD_FLAT, loc.stun_thresh_per_socket * n_sock, .Add)
+        }
     }
 
     // Quality validation
@@ -503,6 +715,13 @@ pub fn finalize_item(
         }
     }
     let eff_q: f64 = item.quality.to_f64() + loc.quality_bonus
+    let max_q_cap: f64 = 20.0 + loc.max_quality_bonus
+    if loc.quality_bonus > 0.0 || loc.max_quality_bonus > 0.0 {
+        let floor_cap: f64 = if item.quality.to_f64() > max_q_cap { item.quality.to_f64() } else { max_q_cap }
+        if eff_q > floor_cap {
+            eff_q = floor_cap
+        }
+    }
     let q_mult: f64 = clamp_non_neg(1.0 + eff_q / 100.0)
 
     // Compute exact local weapon & armour stats (W07 FIX: clamp negative % multipliers to >= 0.0!)
@@ -568,7 +787,9 @@ pub fn finalize_item(
     local_out.spirit = glob[sebbuild.poe_types.STAT_SPIRIT.to_u64()] + loc.spirit_flat
 
     if base.item_class == "Mana Flasks" && (flags & FLAG_LAVIANGAS_SPIRITS) != 0u64 {
-        let mps: f64 = 185.0 * 0.25 * q_mult / 2.0
+        let red_val: f64 = glob[sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT.to_u64()]
+        let red_pct: f64 = if red_val != 0.0 { red_val } else { 75.0 }
+        let mps: f64 = 185.0 * (1.0 - red_pct / 100.0) * q_mult / 2.0
         apply_stat_merge(mut glob, sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS, sebbuild.poe_types.lua_round_dec(mps, 4i32), .Max)
     }
 

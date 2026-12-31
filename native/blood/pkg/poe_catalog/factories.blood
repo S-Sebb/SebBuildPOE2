@@ -96,16 +96,16 @@ priv fn rare_max_mods(tier: sebbuild.poe_types.StageTier, is_weapon: bool) -> u6
     if is_weapon {
         match tier {
             .Campaign => 2u64,
-            .Early => 3u64,
-            .Mid => 4u64,
+            .Early => 2u64,
+            .Mid => 3u64,
             .Late => 5u64,
             .Chase => 6u64,
         }
     } else {
         match tier {
-            .Campaign => 2u64,
+            .Campaign => 3u64,
             .Early => 3u64,
-            .Mid => 4u64,
+            .Mid => 3u64,
             .Late => 5u64,
             .Chase => 6u64,
         }
@@ -116,19 +116,19 @@ priv fn rare_max_t1(tier: sebbuild.poe_types.StageTier) -> u64 {
     match tier {
         .Campaign => 0u64,
         .Early => 0u64,
-        .Mid => 1u64,
-        .Late => 1u64,
+        .Mid => 0u64,
+        .Late => 0u64,
         .Chase => 2u64,
     }
 }
 
-priv fn rare_roll_cap(tier: sebbuild.poe_types.StageTier) -> f64 {
+priv fn rare_roll_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
     match tier {
-        .Campaign => 0.40,
-        .Early => 0.50,
-        .Mid => 0.65,
-        .Late => 0.70,
-        .Chase => 0.80,
+        .Campaign => .Some(0.50),
+        .Early => .Some(0.55),
+        .Mid => .Some(0.60),
+        .Late => .Some(0.70),
+        .Chase => .None,
     }
 }
 
@@ -268,6 +268,24 @@ priv fn parse_f64_f(s: str) -> Option<f64> {
     .Some(ip + fp)
 }
 
+priv fn fmt_affix_val(v: f64) -> str {
+    let r = sebbuild.poe_types.lua_round(v)
+    if std.f64.abs(v - r.to_f64()) <= 1e-9 {
+        return fmt_i64(r)
+    }
+    let scaled = sebbuild.poe_types.lua_round(v * 10.0)
+    let neg = scaled < 0i64
+    let mag = if neg { 0i64 - scaled } else { scaled }
+    let ip = mag / 10i64
+    let fp = mag % 10i64
+    let out = std.bytes.Bytes.with_capacity(16u64)
+    if neg { out.push_byte(45u8) }
+    out.push_str(fmt_i64(ip))
+    out.push_byte(46u8)
+    out.push_byte((48i64 + fp).to_u8())
+    out.to_str() ?? fmt_i64(r)
+}
+
 priv fn substitute_ranges_with_vals(clean: str, vals: [f64]) -> str {
     let out = std.bytes.Bytes.with_capacity(clean.len())
     let n = clean.len()
@@ -280,7 +298,7 @@ priv fn substitute_ranges_with_vals(clean: str, vals: [f64]) -> str {
                 j = j + 1u64
             }
             if j < n {
-                out.push_str(fmt_i64(sebbuild.poe_types.lua_round(vals[vi])))
+                out.push_str(fmt_affix_val(vals[vi]))
                 vi = vi + 1u64
                 i = j + 1u64
                 continue
@@ -425,8 +443,14 @@ priv fn pick_best_affix(
     let ranges = parse_clean_mod_ranges(r.clean_text)
     let vals = Vec.new<f64>()
     for (lo, hi) in ranges {
+        let is_int_range = std.f64.abs(lo - sebbuild.poe_types.lua_round(lo).to_f64()) <= 1e-9
+            && std.f64.abs(hi - sebbuild.poe_types.lua_round(hi).to_f64()) <= 1e-9
         let raw_v: f64 = lo + (hi - lo) * roll_cap
-        vals.push(sebbuild.poe_types.floor_f64(raw_v + 0.0001))
+        if is_int_range {
+            vals.push(sebbuild.poe_types.floor_f64(raw_v + 1e-9))
+        } else {
+            vals.push(sebbuild.poe_types.lua_round_dec(raw_v, 2i32))
+        }
     }
     let txt = substitute_ranges_with_vals(r.clean_text, vals.view_of())
     let fams = Vec.new<str>()
@@ -471,7 +495,7 @@ pub fn build_stage_rare_item(
     let rows = load_mod_rows(cat, tbl)
     let max_mods = rare_max_mods(stage.tier, is_weap)
     let max_t1 = rare_max_t1(stage.tier)
-    let roll_cap = rare_roll_cap(stage.tier)
+    let roll_cap = rare_roll_cap(stage.tier) ?? 0.75
     let is_endgame = match stage.tier {
         .Late | .Chase => true,
         _ => false,
@@ -647,6 +671,14 @@ pub fn make_belmunds_bane(
     it.unique_lines.push("260% increased Physical Damage")
     it.unique_lines.push("+6.51% to Critical Hit Chance")
     it.unique_lines.push("Hits with this Weapon Impale 5 times")
+    if get_base_def(cat, "Winged Dagger") is .Some(b) {
+        let qm: f64 = 1.0 + it.quality.to_f64() / 100.0
+        let phys_mult: f64 = 1.0 + 260.0 / 100.0
+        it.local.phys_min = sebbuild.poe_types.lua_round_dec(b.phys_min * phys_mult * qm, 1i32)
+        it.local.phys_max = sebbuild.poe_types.lua_round_dec(b.phys_max * phys_mult * qm, 1i32)
+        it.local.aps = b.base_aps
+        it.local.crit_pct = sebbuild.poe_types.lua_round_dec(b.base_crit + 6.51, 2i32)
+    }
     it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES, val: 5.0 })
     it
 }
@@ -673,6 +705,13 @@ pub fn make_greentusk(
     it.unique_lines.push("All Hits count as Consuming the Parried Debuff while in your Main Hand")
     it.implicit_lines_override.push("Grants Skill: Parry")
     it.implicit_lines_override.push("Parried Debuff lasts for an additional +1 second")
+    if get_base_def(cat, "Sanctuary Sword") is .Some(b) {
+        let qm: f64 = 1.0 + it.quality.to_f64() / 100.0
+        it.local.phys_min = sebbuild.poe_types.lua_round_dec((b.phys_min + 10.0) * qm, 1i32)
+        it.local.phys_max = sebbuild.poe_types.lua_round_dec((b.phys_max + 17.0) * qm, 1i32)
+        it.local.aps = sebbuild.poe_types.lua_round_dec(b.base_aps * (1.0 + 12.0 / 100.0), 3i32)
+        it.local.crit_pct = b.base_crit
+    }
     it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEX, val: 15.0 })
     it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_GREENTUSK_PARRY_ENGAGE, val: 1.0 })
     it
@@ -733,6 +772,11 @@ pub fn make_blood_price(
     )
     it.unique_lines.push("Enemies in your Presence have at least 10% of Life Reserved")
     it.unique_lines.push("Blood Magic")
+    if get_base_def(cat, "Fierce Greathelm") is .Some(b) {
+        let qm: f64 = 1.0 + it.quality.to_f64() / 100.0
+        let ar_mult: f64 = 1.0 + ar_roll.to_f64() / 100.0
+        it.local.armour = sebbuild.poe_types.lua_round_dec(b.base_armour * ar_mult * qm, 1i32)
+    }
     it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: life_roll.to_f64() })
     it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOOD_PRICE_PCT, val: bp_pct.to_f64() })
     it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT, val: 10.0 })
@@ -778,6 +822,10 @@ pub fn make_oros_sacrifice(
     it.local.phys_max = 0.0
     it.local.fire_min = f_min.to_f64()
     it.local.fire_max = f_max.to_f64()
+    if get_base_def(cat, "Twilight Longsword") is .Some(b) {
+        it.local.aps = sebbuild.poe_types.lua_round_dec(b.base_aps * (1.0 + ias.to_f64() / 100.0), 3i32)
+        it.local.crit_pct = b.base_crit
+    }
     it
 }
 

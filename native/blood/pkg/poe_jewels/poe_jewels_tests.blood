@@ -417,3 +417,98 @@ test "cultivated The Adorned + corrupted Rare TimeLost + disconnected chaining +
     let sp_ev = evaluate_split_personality(SplitPersonalityJewel { starting_class: "Warrior", socket_nid: 26725i32 }, alloc_pp, g)
     assert sp_ev is .Some(_)
 } }
+
+test "pale sovereign parser covers >= 351/485 bonus lines into resolved StatDeltas" { provide { std.sys.SystemFs } {
+    let affs = load_pale_sovereign_affinities_file("../../data/poe2db_1.0/uniques_1.0.json")?
+    assert affs.len() == 97u64
+
+    let total_lines = 0u64
+    let parsed_lines = 0u64
+    let unmapped_total = 0u64
+    for e in affs.entries() {
+        let spec = e.1
+        for line in spec.bonuses {
+            total_lines = total_lines + 1u64
+            let pd = parse_pale_sovereign_stat_line(line)
+            if pd.parsed {
+                let m = std.Map.new<str, f64>()
+                for k in 0u64..pd.keys.len() {
+                    add_stat(mut m, pd.keys[k], pd.vals[k])
+                }
+                let ev_out = stat_map_to_eval_output(m)
+                if ev_out.unmapped_stats.len() > 0u64 {
+                    unmapped_total = unmapped_total + ev_out.unmapped_stats.len()
+                }
+                if ev_out.deltas.len() > 0u64 {
+                    parsed_lines = parsed_lines + 1u64
+                }
+            }
+        }
+    }
+    assert total_lines == 485u64
+    assert unmapped_total == 0u64
+    assert parsed_lines >= 351u64
+    assert parsed_lines == 355u64
+
+    // Multi-stat, float, const, extra-STAT_*, and arbitrary rolled-value checks.
+    let all_ele = parse_pale_sovereign_stat_line("+12% to all Elemental Resistances")
+    assert all_ele.parsed && all_ele.keys.len() == 3u64 && all_ele.vals[0u64] == 12.0
+    let all_max = parse_pale_sovereign_stat_line("+1% to all maximum Resistances")
+    assert all_max.parsed && all_max.keys.len() == 4u64 && all_max.vals[0u64] == 1.0
+    let rolled_fire = parse_pale_sovereign_stat_line("+27% to Fire Resistance")
+    assert rolled_fire.parsed && rolled_fire.ids[0u64] == sebbuild.poe_types.STAT_FIRE_RES && rolled_fire.vals[0u64] == 27.0
+    let flt_regen = parse_pale_sovereign_stat_line("Regenerate 0.2% of maximum Life per second")
+    assert flt_regen.parsed && flt_regen.vals[0u64] == 0.2
+    let range_m = parse_pale_sovereign_stat_line("+0.1 metres to Melee Strike Range")
+    assert range_m.parsed && range_m.vals[0u64] == 0.1
+    let wc_extra = parse_pale_sovereign_stat_line("Warcries Empower an additional Attack")
+    assert wc_extra.parsed && wc_extra.ids[0u64] == sebbuild.poe_types.STAT_WARCRY_EXTRA_EMPOWER && wc_extra.vals[0u64] == 1.0
+    let rand_ele = parse_pale_sovereign_stat_line("5% of Physical Damage from Hits taken as Damage of a Random Element")
+    assert rand_ele.parsed && rand_ele.ids[0u64] == sebbuild.poe_types.STAT_PHYS_TAKEN_AS_RANDOM_ELE_PCT && rand_ele.vals[0u64] == 5.0
+    let ign_arm = parse_pale_sovereign_stat_line("Ignore all Movement Penalties from Armour")
+    assert ign_arm.parsed && ign_arm.vals[0u64] == 1.0
+    // Conditional / unmodelled lines remain unparsed (fail-closed).
+    assert !parse_pale_sovereign_stat_line("Your Minions are Gigantic").parsed
+
+    // End-to-end evaluate_pale_sovereigns_demand produces non-empty StatDeltas across real affinities.
+    let lesser_nm = ""
+    let mod_nm = ""
+    let lesser_tag = ""
+    let mod_tag = ""
+    for e in affs.entries() {
+        if e.1.tier == "lesser" && e.1.name == "lesser anima affinity" {
+            lesser_nm = e.0.clone()
+            lesser_tag = e.1.tag.clone()
+        }
+        if e.1.tier == "moderate" && e.1.name == "moderate vitality affinity" {
+            mod_nm = e.0.clone()
+            mod_tag = e.1.tag.clone()
+        }
+    }
+    // Fallback if moderate vitality affinity has a different name.
+    if mod_nm == "" {
+        for e in affs.entries() {
+            if e.1.tier == "moderate" && mod_nm == "" {
+                mod_nm = e.0.clone()
+                mod_tag = e.1.tag.clone()
+            }
+        }
+    }
+    let psd = PaleSovereignsDemandJewel {
+        lesser_affinity: lesser_nm,
+        moderate_affinity: mod_nm,
+        socket_nid: 26725i32,
+    }
+    let items = [
+        AffinityItem { slot: "Helmet", item_class: "Helmets", tags: [lesser_tag.clone(), mod_tag.clone()] },
+        AffinityItem { slot: "BodyArmour", item_class: "Body Armours", tags: [lesser_tag.clone(), mod_tag.clone()] },
+        AffinityItem { slot: "Boots", item_class: "Boots", tags: [lesser_tag.clone(), mod_tag.clone()] },
+        AffinityItem { slot: "Gloves", item_class: "Gloves", tags: [lesser_tag.clone(), mod_tag.clone()] },
+        AffinityItem { slot: "Belt", item_class: "Belts", tags: [lesser_tag.clone(), mod_tag.clone()] },
+    ]
+    let pev = evaluate_pale_sovereigns_demand(psd, items, affs)
+    assert pev.active_bonus_lines.len() >= 2u64
+    let pev_out = stat_map_to_eval_output(pev.stats)
+    assert pev_out.deltas.len() >= 2u64
+    assert pev_out.unmapped_stats.len() == 0u64
+} }

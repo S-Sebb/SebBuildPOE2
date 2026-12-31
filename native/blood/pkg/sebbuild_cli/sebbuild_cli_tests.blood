@@ -1,0 +1,186 @@
+// Unit and live integration tests for sebbuild.sebbuild_cli.
+namespace sebbuild.sebbuild_cli
+
+fn make_args(items: [str]) -> Vec<str> {
+    let v = Vec.new<str>()
+    for i in 0u64..items.len() {
+        v.push(items[i].clone())
+    }
+    v
+}
+
+test "parse_cli handles -V, -h, version --json, and global --repo-root" {
+    let p_ver = parse_cli(make_args(["-V"]).view_of())?
+    assert p_ver.command is .PrintVersion
+
+    let p_ver_long = parse_cli(make_args(["--version"]).view_of())?
+    assert p_ver_long.command is .PrintVersion
+
+    let p_help = parse_cli(make_args(["-h"]).view_of())?
+    assert p_help.command is .Help
+
+    let p_vjson = parse_cli(make_args(["--repo-root", "/tmp/r", "version", "--json"]).view_of())?
+    assert p_vjson.repo_root == .Some("/tmp/r")
+    match p_vjson.command {
+        .Version { args: va } => assert va.as_json,
+        _ => assert false,
+    }
+
+    let p_vjson_after = parse_cli(make_args(["version", "--json", "--repo-root=/tmp/r2"]).view_of())?
+    assert p_vjson_after.repo_root == .Some("/tmp/r2")
+    match p_vjson_after.command {
+        .Version { args: va } => assert va.as_json,
+        _ => assert false,
+    }
+}
+
+test "parse_cli handles unified flags, aliases, and --fast safety guard" {
+    let p_aud = parse_cli(make_args(["unified", "chayula_dagger", "--audit-only", "--json"]).view_of())?
+    match p_aud.command {
+        .Unified { args: ua } => {
+            assert ua.target == "chayula_dagger"
+            assert ua.audit_only
+            assert ua.as_json
+            assert !ua.fast
+        },
+        _ => assert false,
+    }
+
+    let p_fast_ok = parse_cli(make_args([
+        "unified", "maa_sword", "--fast", "--no-upload", "--out-dir", "/tmp/out",
+        "--stage", "9", "--workers", "4", "--skip-pob-ehp", "--seed-from-results",
+    ]).view_of())?
+    match p_fast_ok.command {
+        .Unified { args: ua } => {
+            assert ua.target == "maa_sword"
+            assert ua.fast
+            assert ua.no_upload
+            assert ua.out_dir == .Some("/tmp/out")
+            assert ua.workers == .Some(4i32)
+            assert ua.skip_pob_ehp
+            assert ua.seed_from_results
+            assert ua.stage_tokens.len() == 1u64 && ua.stage_tokens[0] == "9"
+        },
+        _ => assert false,
+    }
+
+    // --fast without --out-dir must fail unless --force-overwrite-builds is passed
+    let fast_no_out = try {
+        let _ = parse_cli(make_args(["unified", "chayula_dagger", "--fast", "--no-upload"]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !fast_no_out
+
+    // --fast without --no-upload must fail even with --out-dir
+    let fast_upload = try {
+        let _ = parse_cli(make_args(["unified", "chayula_dagger", "--fast", "--out-dir", "/tmp/out"]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !fast_upload
+
+    // --fast with --force-overwrite-builds and --no-upload is explicitly permitted
+    let p_force = parse_cli(make_args([
+        "unified", "chayula_dagger", "--fast", "--no-upload", "--force-overwrite-builds",
+    ]).view_of())?
+    match p_force.command {
+        .Unified { args: ua } => {
+            assert ua.fast
+            assert ua.no_upload
+            assert ua.force_overwrite_builds
+        },
+        _ => assert false,
+    }
+}
+
+test "parse_cli handles compare (positional & flag forms) and sim" {
+    let p_cmp1 = parse_cli(make_args(["compare", "Cyclone", "late", "a.xml", "b.xml"]).view_of())?
+    match p_cmp1.command {
+        .Compare { args: ca } => {
+            assert ca.skill == "Cyclone"
+            assert ca.tier == "late"
+            assert ca.xml_paths.len() == 2u64
+        },
+        _ => assert false,
+    }
+
+    let p_cmp2 = parse_cli(make_args(["compare", "Worldcutter", "--stage", "10", "--refs", "r1.xml", "r2.xml", "--json"]).view_of())?
+    match p_cmp2.command {
+        .Compare { args: ca } => {
+            assert ca.skill == "Worldcutter"
+            assert ca.tier == "chase"
+            assert ca.as_json
+            assert ca.xml_paths.len() == 2u64
+        },
+        _ => assert false,
+    }
+
+    let p_sim = parse_cli(make_args(["sim", "chayula_dagger", "--stage", "9", "--json"]).view_of())?
+    match p_sim.command {
+        .Sim { args: sa } => {
+            assert sa.target == "chayula_dagger"
+            assert sa.as_json
+            assert sa.stage_tokens.len() == 1u64
+        },
+        _ => assert false,
+    }
+}
+
+test "dispatch_cli returns exit code 2 on invalid args and --fast safety guard" {
+    provide { std.sys.Host } {
+        let r_empty = dispatch_cli(make_args([]).view_of())
+        assert r_empty.exit_code == 2u8
+
+        let r_bad_cmd = dispatch_cli(make_args(["bogus"]).view_of())
+        assert r_bad_cmd.exit_code == 2u8
+
+        let r_bad_target = dispatch_cli(make_args(["unified", "nope", "--audit-only"]).view_of())
+        assert r_bad_target.exit_code == 2u8
+
+        let r_bad_workers = dispatch_cli(make_args(["unified", "chayula_dagger", "--workers", "0"]).view_of())
+        assert r_bad_workers.exit_code == 2u8
+
+        let r_fast_guard = dispatch_cli(make_args(["unified", "chayula_dagger", "--fast", "--no-upload"]).view_of())
+        assert r_fast_guard.exit_code == 2u8
+        assert r_fast_guard.stderr.contains("--fast requires")
+
+        let r_fast_upload = dispatch_cli(make_args(["unified", "chayula_dagger", "--fast", "--out-dir", "/tmp/x"]).view_of())
+        assert r_fast_upload.exit_code == 2u8
+        assert r_fast_upload.stderr.contains("--no-upload")
+
+        let r_missing_json = dispatch_cli(make_args([
+            "unified", "chayula_dagger", "--audit-only", "--results-json", "/tmp/definitely_missing_sebbuild_results.json",
+        ]).view_of())
+        assert r_missing_json.exit_code == 2u8
+    }
+}
+
+test "dispatch_cli live -V, version --json, and unified --audit-only" {
+    provide { std.sys.Host } {
+        let root = auto_detect_repo_root()
+
+        let r_v = dispatch_cli(make_args(["--repo-root", root.clone(), "-V"]).view_of())
+        assert r_v.exit_code == 0u8
+        assert r_v.stdout == "sebbuild 0.1.0\n"
+
+        let r_vj = dispatch_cli(make_args(["--repo-root", root.clone(), "version", "--json"]).view_of())
+        assert r_vj.exit_code == 0u8
+        assert r_vj.stdout.contains("\"project_version\": \"0.1.0\"")
+        assert r_vj.stdout.contains("\"id\": \"chayula_dagger_en\"")
+        assert r_vj.stdout.contains("\"id\": \"maa_sword_zh_tw\"")
+
+        let r_aud = dispatch_cli(make_args(["--repo-root", root.clone(), "unified", "chayula_dagger", "--audit-only"]).view_of())
+        assert r_aud.stdout.contains("\"build_id\": \"chayula_dagger\"")
+        assert r_aud.stdout.contains("\"stages_audited\": 10")
+        assert r_aud.stdout.contains("\"pillar_counts\"")
+        assert r_aud.exit_code == 0u8 || r_aud.exit_code == 1u8
+
+        let r_aud_j = dispatch_cli(make_args(["--repo-root", root.clone(), "unified", "maa_sword", "--audit-only", "--json"]).view_of())
+        assert r_aud_j.stdout.contains("\"build_id\":\"maa_sword\"")
+        assert r_aud_j.stdout.contains("\"stages_audited\":10")
+        assert r_aud_j.exit_code == 0u8 || r_aud_j.exit_code == 1u8
+    }
+}

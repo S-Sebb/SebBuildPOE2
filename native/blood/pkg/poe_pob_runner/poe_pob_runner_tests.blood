@@ -231,3 +231,68 @@ test "luajit_daemon env checks, cache, GetLoadoutByName, and ack.ok=false evicti
     assert sess.evicted
     assert sess.evicted_reason == "boom"
 }
+
+test "own_build_path_for_skill uses maa_sword_zh_tw and existing build files" {
+    assert own_build_path_for_skill("Shadow Assault") == "builds/chayula_dagger_en/pob2/chayula_dagger_1.0.xml"
+    assert own_build_path_for_skill("Cyclone") == "builds/maa_sword_zh_tw/pob2/maa_sword_1.0.xml"
+    provide { std.sys.SystemFs } {
+        let own_path = own_build_path_for_skill("Cyclone")
+        let maa_rel = "../../${own_path}"
+        assert (std.sys.Fs.exists(maa_rel)?)
+    }
+}
+
+test "prepare_compare_xml rejects unknown stage integers explicitly" {
+    let xml = make_10_stage_xml("", "", "")
+    let cfg_root = parse_xml("<PathOfBuilding2><Config><ConfigSet id=\"1\"><Input name=\"enemyIsBoss\" string=\"Pinnacle\"/></ConfigSet></Config></PathOfBuilding2>")?
+    let cfg = extract_pinnacle_config(cfg_root)?
+    for bad_stage in [0i32, 1i32, 8i32, 11i32, -1i32] {
+        let kind = try {
+            let _ = prepare_compare_xml(xml, "Shadow Assault", cfg, .Some(bad_stage))?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert kind == "validation"
+    }
+}
+
+test "strict XML declaration validation matches _XML_DECL_RE" {
+    // Valid declarations
+    let bom_buf = std.bytes.Bytes.new()
+    bom_buf.push_byte(0xEFu8)
+    bom_buf.push_byte(0xBBu8)
+    bom_buf.push_byte(0xBFu8)
+    bom_buf.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?><PathOfBuilding2/>")
+    let bom_xml = bom_buf.to_str() ?? ""
+    let valid_xmls = [
+        "<?xml version=\"1.0\"?><PathOfBuilding2/>",
+        "<?xml version='1.0' encoding='UTF-8'?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" encoding=\"ISO-8859-1\" standalone='no' ?><PathOfBuilding2/>",
+        bom_xml,
+    ]
+    for i in 0u64..valid_xmls.len() {
+        reject_xml_parser_differentials(valid_xmls[i])?
+    }
+    // Invalid declarations that must be rejected
+    let invalid_xmls = [
+        "<?xml version=\"1.0\" encoding=\"\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" encoding=\"UTF-8?\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" encoding=\"UTF<8\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" encoding=\"UTF>8\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" standalone=\"maybe\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" standalone=\"yes\" encoding=\"UTF-8\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" extra=\"1\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.1\"?><PathOfBuilding2/>",
+    ]
+    for i in 0u64..invalid_xmls.len() {
+        let kind = try {
+            reject_xml_parser_differentials(invalid_xmls[i])?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert kind == "validation"
+    }
+}

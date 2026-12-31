@@ -327,6 +327,12 @@ pub const EX_FLESH_CRUCIBLE_LESS_DEF: u16 = sebbuild.poe_types.STAT_EX_FLESH_CRU
 pub const EX_FLESH_CRUCIBLE_LESS_MS: u16 = sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MS
 pub const EX_LIFE_RESERVED_PCT: u16 = sebbuild.poe_types.STAT_EX_LIFE_RESERVED_PCT
 pub const EX_SLOWER_ES_RECHARGE_START: u16 = sebbuild.poe_types.STAT_EX_SLOWER_ES_RECHARGE_START
+// Spirit component outputs (815..819 < STAT_BLOCK_CAP=896; unused in poe_types)
+pub const EX_CAMPAIGN_SPIRIT: u16 = sebbuild.poe_types.STAT_EX_CAMPAIGN_SPIRIT
+pub const EX_GRACE_BODY_SPIRIT: u16 = sebbuild.poe_types.STAT_EX_GRACE_BODY_SPIRIT
+pub const EX_EQ_SPIRIT_EFF: u16 = sebbuild.poe_types.STAT_EX_EQ_SPIRIT_EFF
+pub const EX_TREE_SPIRIT_EFF: u16 = sebbuild.poe_types.STAT_EX_TREE_SPIRIT_EFF
+pub const EX_LESS_SPIRIT_PCT: u16 = sebbuild.poe_types.STAT_EX_LESS_SPIRIT_PCT
 
 // ---------------------------------------------------------------------------
 // Core PoE2 1.0+ Base Mechanics Constants (`mechanics.py:329-396`)
@@ -450,5 +456,19 @@ pub fn act_ele_res_penalty_pct(act_num: i32) -> f64 {
         5i32 => -40.0,
         6i32 => -50.0,
         _ => CAMPAIGN_ELE_RES_PENALTY_PCT,
+    }
+}
+
+// Per-act campaign base Spirit (`sim.py:17233`):
+// Act <= 2 -> 30, Act <= 4 -> 60, Act >= 5 or endgame (0) -> 100.
+pub fn campaign_spirit_for_act(act_num: i32) -> f64 {
+    if act_num == 0i32 {
+        CAMPAIGN_SPIRIT
+    } else if act_num <= 2i32 {
+        30.0
+    } else if act_num <= 4i32 {
+        60.0
+    } else {
+        CAMPAIGN_SPIRIT
     }
 }

@@ -26,6 +26,128 @@ fn is_dash_at(s: str, i: u64) -> u64 {
     0u64
 }
 
+fn is_word_byte(b: u8) -> bool {
+    is_ascii_digit(b) || (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || b == 95u8
+}
+
+fn ascii_lower_byte(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+}
+
+fn eq_ascii_ci_at(s: str, pos: u64, word: str) -> bool {
+    let n = s.len()
+    let wn = word.len()
+    if pos + wn > n { return false }
+    for j in 0u64..wn {
+        if ascii_lower_byte(s.byte(pos + j)) != ascii_lower_byte(word.byte(j)) {
+            return false
+        }
+    }
+    true
+}
+
+fn contains_word_lower(low: str, word: str) -> bool {
+    let n = low.len()
+    let wn = word.len()
+    if wn == 0u64 || wn > n { return false }
+    let i = 0u64
+    while i + wn <= n {
+        if eq_ascii_ci_at(low, i, word) {
+            let left_ok = i == 0u64 || !is_word_byte(low.byte(i - 1u64))
+            let right_ok = i + wn == n || !is_word_byte(low.byte(i + wn))
+            if left_ok && right_ok { return true }
+        }
+        i = i + 1u64
+    }
+    false
+}
+
+fn is_ws_byte(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+fn parse_ranges_in_line(line: str) -> Vec<(f64, f64)> {
+    let out = Vec.new<(f64, f64)>()
+    let n = line.len()
+    let i = 0u64
+    while i < n {
+        if line.byte(i) == 40u8 {
+            let p = i + 1u64
+            while p < n && line.byte(p) == 32u8 { p = p + 1u64 }
+            let s1_start = p
+            if p < n && line.byte(p) == 45u8 { p = p + 1u64 }
+            while p < n && (is_ascii_digit(line.byte(p)) || line.byte(p) == 46u8) { p = p + 1u64 }
+            let s1_end = p
+            while p < n && line.byte(p) == 32u8 { p = p + 1u64 }
+            let dash_len = is_dash_at(line, p)
+            if s1_end > s1_start && dash_len > 0u64 {
+                p = p + dash_len
+                while p < n && line.byte(p) == 32u8 { p = p + 1u64 }
+                let s2_start = p
+                if p < n && line.byte(p) == 45u8 { p = p + 1u64 }
+                while p < n && (is_ascii_digit(line.byte(p)) || line.byte(p) == 46u8) { p = p + 1u64 }
+                let s2_end = p
+                while p < n && line.byte(p) == 32u8 { p = p + 1u64 }
+                if s2_end > s2_start && p < n && line.byte(p) == 41u8 {
+                    let a: f64 = try { std.num.parse_f64(line[s1_start..s1_end])? } catch { std.Malformed { .. } => 0.0 }
+                    let b: f64 = try { std.num.parse_f64(line[s2_start..s2_end])? } catch { std.Malformed { .. } => 0.0 }
+                    out.push((a, b))
+                    i = p + 1u64
+                    continue
+                }
+            }
+        }
+        i = i + 1u64
+    }
+    out
+}
+
+fn normalize_negative_mod_phrases(s: str) -> str {
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        if s.byte(i) == 45u8 && (i == 0u64 || !is_ascii_digit(s.byte(i - 1u64))) {
+            let p = i + 1u64
+            let num_start = p
+            while p < n && is_ascii_digit(s.byte(p)) { p = p + 1u64 }
+            if p > num_start {
+                if p < n && s.byte(p) == 46u8 && p + 1u64 < n && is_ascii_digit(s.byte(p + 1u64)) {
+                    p = p + 1u64
+                    while p < n && is_ascii_digit(s.byte(p)) { p = p + 1u64 }
+                }
+                let num_end = p
+                if p < n && s.byte(p) == 37u8 {
+                    p = p + 1u64
+                    let ws_start = p
+                    while p < n && is_ws_byte(s.byte(p)) { p = p + 1u64 }
+                    if p > ws_start {
+                        if eq_ascii_ci_at(s, p, "reduced")
+                            && (p + 7u64 == n || !is_word_byte(s.byte(p + 7u64)))
+                        {
+                            out.push_str(s[num_start..num_end])
+                            out.push_str("% increased")
+                            i = p + 7u64
+                            continue
+                        }
+                        if eq_ascii_ci_at(s, p, "less")
+                            && (p + 4u64 == n || !is_word_byte(s.byte(p + 4u64)))
+                        {
+                            out.push_str(s[num_start..num_end])
+                            out.push_str("% more")
+                            i = p + 4u64
+                            continue
+                        }
+                    }
+                }
+            }
+        }
+        out.push_byte(s.byte(i))
+        i = i + 1u64
+    }
+    out.to_str() ?? s.clone()
+}
+
 pub fn is_inverted_downside_line(line: str) -> bool {
     let low = sebbuild.poe_types.norm_key(line)
     // Forward reduced/less modifiers where larger numeric value is strictly better.
@@ -58,6 +180,24 @@ pub fn is_inverted_downside_line(line: str) -> bool {
         || low.contains("less duration")
         || (low.contains("reduced cooldown") && !low.contains("reduced cooldown recovery")) {
         return false
+    }
+    // Catch explicit descending-to-negative reduced/less ranges like `(60—-60)% reduced ...`.
+    if contains_word_lower(low, "reduced") || contains_word_lower(low, "less") {
+        let ranges = parse_ranges_in_line(line)
+        for r in ranges {
+            if r.0 > r.1 && r.1 < 0.0 {
+                return true
+            }
+        }
+    }
+    // Negative cooldown delta lines like `Skills have (-2—-1) seconds to Cooldown` (`-2s` is strictly better).
+    if low.contains("seconds to cooldown") || low.contains("second to cooldown") {
+        let ranges = parse_ranges_in_line(line)
+        for r in ranges {
+            if r.0 < 0.0 && r.1 < 0.0 {
+                return true
+            }
+        }
     }
     if low.contains("reduced movement speed")
         || (low.contains("increased ") && low.contains("damage taken"))
@@ -219,7 +359,7 @@ pub fn resolve_roll_ranges(line: str, roll_pos: f64) -> (str, Vec<f64>) {
         out.push_byte(line.byte(i))
         i = i + 1u64
     }
-    let resolved = (out.to_str() ?? line.clone()).replace("+-", "-")
+    let resolved = normalize_negative_mod_phrases((out.to_str() ?? line.clone()).replace("+-", "-"))
     (resolved, vals)
 }
 
@@ -742,6 +882,31 @@ pub struct PrescreenFlags {
     pub ele_to_chaos_active: bool = false,
 }
 
+fn tier_per_slot_div_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
+    match tier {
+        .Campaign => .Some(0.25),
+        .Early => .Some(1.5),
+        .Mid => .Some(4.5),
+        .Late => .Some(20.0),
+        .Chase => .None,
+    }
+}
+
+fn policy_tier(stage: sebbuild.poe_types.StageSpec) -> sebbuild.poe_types.StageTier {
+    if stage.is_campaign() { .Early } else { stage.tier }
+}
+
+@derive(Copy)
+struct PrescreenCand {
+    total: f64,
+    prim: f64,
+    rar: f64,
+    def_sc: f64,
+    id: u16,
+    is_flagship: bool,
+    is_prim: bool,
+}
+
 pub fn prescreen_uniques_for_slot(
     db: UniqueDb,
     slot: sebbuild.poe_types.ItemSlot,
@@ -753,14 +918,22 @@ pub fn prescreen_uniques_for_slot(
     remaining_budget_div: Option<f64>,
 ) -> Vec<u16> {
     let ci_active = flags.ci_active
-    let ele_to_chaos_active = flags.ele_to_chaos_active
+    let ele_to_chaos_active = flags.ele_to_chaos_active || weight_for(stat_weights, "ele_to_chaos_100") > 0.0
     if top_k <= 0i32 { return [] }
     let slot_bit: u32 = 1u32 << slot.index().to_u32()
     let stage_rank = tier_rank(stage.tier)
     let is_weapon_slot = (slot == .Weapon1 || slot == .Weapon2 || slot == .Weapon3)
-    let eff_budget: Option<f64> = match remaining_budget_div {
+    let slot_cap = tier_per_slot_div_cap(policy_tier(stage))
+    let base_budget: Option<f64> = match remaining_budget_div {
         .Some(rem) => .Some(rem),
         .None => stage.budget_cap_div,
+    }
+    let eff_budget: Option<f64> = match base_budget {
+        .Some(rem) => match slot_cap {
+            .Some(sc) => .Some(if rem < sc { rem } else { sc }),
+            .None => .Some(rem),
+        },
+        .None => slot_cap,
     }
 
     let w_dmg: f64 = weight_for(stat_weights, "dps") + weight_for(stat_weights, "inc_attack") + weight_for(stat_weights, "inc_generic_dmg") + weight_for(stat_weights, "inc_crit")
@@ -772,7 +945,7 @@ pub fn prescreen_uniques_for_slot(
         w_def = 1.0
     }
 
-    let scored = Vec.new<(f64, u16)>()
+    let cands = Vec.new<PrescreenCand>()
     let n = db.entries.len()
     for i in 0u64..n {
         let e = db.entries[i]
@@ -784,48 +957,116 @@ pub fn prescreen_uniques_for_slot(
         if ci_active && (e.flags & UFLAG_CI_FATAL) != 0u32 { continue }
         if tier_rank(e.min_tier) > stage_rank { continue }
         if e.req_lv > stage.char_lv { continue }
+        if stage.is_campaign() && e.req_lv > stage.ilvl_cap { continue }
         if is_weapon_slot && allowed_weapon_class_mask != 0u32 && (e.weapon_class_mask & allowed_weapon_class_mask) == 0u32 {
             continue
         }
         let is_flagship = (e.flags & UFLAG_FLAGSHIP_COMBO) != 0u32
+        // Fail closed on unpriced non-flagship uniques even without an explicit budget cap.
+        if !is_flagship && e.market_price_div <= 0.0 { continue }
         if !is_flagship {
             if eff_budget is .Some(rem) {
-                if e.market_price_div <= 0.0 || e.market_price_div > rem + 0.000001 {
+                if e.market_price_div > rem + 0.000001 {
                     continue
                 }
             }
         }
+        let is_prim_eligible = (e.flags & UFLAG_PRIMITIVE_MODELED) != 0u32
+            && !(ele_to_chaos_active && (e.flags & UFLAG_ELE_ONLY_IGNORE_RES) != 0u32)
+        let prim_sc: f64 = if is_prim_eligible { 0.5 } else { 0.0 }
         let sc: f64 = e.relevance_hint_dmg * w_dmg
             + e.relevance_hint_def * w_def
             + e.relevance_hint_rarity * w_rar
             + e.relevance_hint_spirit * w_spr
-        if (e.flags & UFLAG_PRIMITIVE_MODELED) != 0u32 {
-            if !(ele_to_chaos_active && (e.flags & UFLAG_ELE_ONLY_IGNORE_RES) != 0u32) {
-                sc = sc + 0.5
-            }
-        }
-        if is_flagship {
-            sc = sc + 10.0
-        }
-        scored.push((sc, e.id))
+            + prim_sc
+            + (if is_flagship { 10.0 } else { 0.0 })
+        cands.push(PrescreenCand {
+            total: sc,
+            prim: prim_sc,
+            rar: e.relevance_hint_rarity,
+            def_sc: e.relevance_hint_def,
+            id: e.id,
+            is_flagship: is_flagship,
+            is_prim: is_prim_eligible,
+        })
     }
 
-    // Sort descending by score, ascending by unique_id.
-    let sn = scored.len()
+    if cands.is_empty() { return [] }
+
+    // Sort descending by total score, ascending by unique_id.
+    let sn = cands.len()
     for i in 1u64..sn {
-        let cur = scored[i]
+        let cur = cands[i]
         let j = i
-        while j > 0u64 && (scored[j - 1u64].0 < cur.0 || (scored[j - 1u64].0 == cur.0 && scored[j - 1u64].1 > cur.1)) {
-            scored[j] = scored[j - 1u64]
+        while j > 0u64 && (cands[j - 1u64].total < cur.total || (cands[j - 1u64].total == cur.total && cands[j - 1u64].id > cur.id)) {
+            cands[j] = cands[j - 1u64]
             j = j - 1u64
         }
-        scored[j] = cur
+        cands[j] = cur
     }
 
-    let limit = if sn < top_k.to_u64() { sn } else { top_k.to_u64() }
     let out = Vec.new<u16>()
-    for i in 0u64..limit {
-        out.push(scored[i].1)
+    // 1. Flagship combo uniques whenever legal for this slot & stage (counted against top_k).
+    for c in cands {
+        if out.len().to_i32() >= top_k { break }
+        if c.is_flagship && !out.contains(c.id) {
+            out.push(c.id)
+        }
+    }
+
+    // 2. Dedicated quota for top primitive-modeled uniques.
+    if out.len().to_i32() < top_k {
+        let prim_quota: i32 = if top_k / 3i32 > 2i32 { top_k / 3i32 } else { 2i32 }
+        let prim_added = 0i32
+        for c in cands {
+            if prim_added >= prim_quota || out.len().to_i32() >= top_k { break }
+            if c.is_prim && !out.contains(c.id) {
+                out.push(c.id)
+                prim_added = prim_added + 1i32
+            }
+        }
+    }
+
+    // 3. Top rarity contributor when rarity weight > 0.
+    if w_rar > 0.0 && out.len().to_i32() < top_k {
+        let best_rar: f64 = 0.0
+        let best_rar_id: u16 = 0u16
+        let found_rar = false
+        for c in cands {
+            if c.rar > best_rar || (found_rar && c.rar == best_rar && c.id < best_rar_id) {
+                best_rar = c.rar
+                best_rar_id = c.id
+                found_rar = true
+            }
+        }
+        if found_rar && best_rar > 0.0 && !out.contains(best_rar_id) {
+            out.push(best_rar_id)
+        }
+    }
+
+    // 4. Top defensive contributor.
+    if out.len().to_i32() < top_k {
+        let best_def: f64 = 0.0
+        let best_def_id: u16 = 0u16
+        let found_def = false
+        for c in cands {
+            if c.def_sc > best_def || (found_def && c.def_sc == best_def && c.id < best_def_id) {
+                best_def = c.def_sc
+                best_def_id = c.id
+                found_def = true
+            }
+        }
+        if found_def && best_def > 0.0 && !out.contains(best_def_id) {
+            out.push(best_def_id)
+        }
+    }
+
+    // 5. Fill remaining slots by top overall score.
+    for c in cands {
+        if out.len().to_i32() >= top_k { break }
+        if !out.contains(c.id) {
+            out.push(c.id)
+        }
     }
     out
 }

@@ -353,3 +353,190 @@ test "eval_skill_type_rpn boolean logic" {
     let e6: [u16; 2] = [2u16, 3u16]
     assert eval_skill_type_rpn(e6, st)
 }
+
+test "W4-02 constant_stats folding for Concentrated Area, Close Combat, Crescendo, Overabundance, Dauntless, Hit and Run" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Concentrated Area: +30% more Area Damage (scoped), -50% less AoE
+    let conc_id = get_support_by_name(db, "Concentrated Area") ?? 65535u16
+    assert conc_id != 65535u16
+    let conc = db.supports[conc_id.to_u64()]
+    let conc_mp = db.support_mech[conc_id.to_u64()]
+    assert conc.sim_modeled
+    assert approx_eq(conc.more_damage, 1.0, 0.0001)
+    assert approx_eq(conc.more_aoe, 0.50, 0.0001)
+    assert approx_eq(conc_mp.more_area_dmg, 1.30, 0.0001)
+
+    // Close Combat I / II: 20% / 30% max more attack damage from distance
+    let cc1_id = get_support_by_name(db, "Close Combat I") ?? 65535u16
+    let cc2_id = get_support_by_name(db, "Close Combat II") ?? 65535u16
+    assert db.supports[cc1_id.to_u64()].sim_modeled
+    assert db.supports[cc2_id.to_u64()].sim_modeled
+    assert approx_eq(db.support_mech[cc1_id.to_u64()].close_combat_max_more, 0.20, 0.0001)
+    assert approx_eq(db.support_mech[cc2_id.to_u64()].close_combat_max_more, 0.30, 0.0001)
+
+    // Crescendo I / II: double final strike flag + 25% non-final inc AS on II
+    let cr1_id = get_support_by_name(db, "Crescendo I") ?? 65535u16
+    let cr2_id = get_support_by_name(db, "Crescendo II") ?? 65535u16
+    assert db.supports[cr1_id.to_u64()].sim_modeled
+    assert db.supports[cr2_id.to_u64()].sim_modeled
+    assert db.support_mech[cr1_id.to_u64()].has_flag(SMFLAG_CRESCENDO_DOUBLE_FINAL)
+    assert db.support_mech[cr2_id.to_u64()].has_flag(SMFLAG_CRESCENDO_DOUBLE_FINAL)
+    assert approx_eq(db.support_mech[cr1_id.to_u64()].crescendo_non_final_inc_as, 0.0, 0.0001)
+    assert approx_eq(db.support_mech[cr2_id.to_u64()].crescendo_non_final_inc_as, 0.25, 0.0001)
+
+    // Overabundance I / II / III
+    let oa1_id = get_support_by_name(db, "Overabundance I") ?? 65535u16
+    let oa2_id = get_support_by_name(db, "Overabundance II") ?? 65535u16
+    let oa3_id = get_support_by_name(db, "Overabundance III") ?? 65535u16
+    assert db.supports[oa1_id.to_u64()].sim_modeled
+    assert db.supports[oa2_id.to_u64()].sim_modeled
+    assert db.supports[oa3_id.to_u64()].sim_modeled
+    assert db.support_mech[oa1_id.to_u64()].extra_limit == 1i32
+    assert approx_eq(db.supports[oa1_id.to_u64()].more_duration, 0.50, 0.0001)
+    assert db.support_mech[oa2_id.to_u64()].extra_limit == 1i32
+    assert approx_eq(db.supports[oa2_id.to_u64()].more_duration, 0.60, 0.0001)
+    assert approx_eq(db.support_mech[oa3_id.to_u64()].limit_mult, 2.0, 0.0001)
+    assert db.support_mech[oa3_id.to_u64()].has_flag(SMFLAG_SELF_CURSE_ON_USE)
+
+    // Dauntless: 1.5s stationary req, 3%/250ms, cap 45%
+    let dl_id = get_support_by_name(db, "Dauntless") ?? 65535u16
+    assert db.supports[dl_id.to_u64()].sim_modeled
+    assert approx_eq(db.support_mech[dl_id.to_u64()].dauntless_stationary_req_s, 1.5, 0.0001)
+    assert approx_eq(db.support_mech[dl_id.to_u64()].dauntless_more_dmg_per_250ms, 0.03, 0.0001)
+    assert approx_eq(db.support_mech[dl_id.to_u64()].dauntless_more_dmg_cap, 0.45, 0.0001)
+
+    // Hit and Run: 40% more skill speed gated on 10m movement
+    let hr_id = get_support_by_name(db, "Hit and Run") ?? 65535u16
+    assert db.supports[hr_id.to_u64()].sim_modeled
+    assert approx_eq(db.support_mech[hr_id.to_u64()].hit_and_run_more_speed, 0.40, 0.0001)
+    assert approx_eq(db.support_mech[hr_id.to_u64()].unusable_until_moved_m, 10.0, 0.0001)
+} }
+
+test "W4-02 active skill Lv 1..40 scaling and secondary damage" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Shadow Assault: Lv 5..40 (36 rows), primary AD% & Shade Dash extra_val
+    let sa_id = get_skill_by_name(db, "Shadow Assault") ?? 65535u16
+    let sa = db.skills[sa_id.to_u64()]
+    assert sa.levels.len() == 36u64
+    assert max_legal_gem_lv(sa, 90i32) == 20i32
+
+    let sa5 = get_skill_level_row(sa, 5i32) ?? sa.levels[0]
+    assert sa5.gem_lv == 5i32
+    assert approx_eq(sa5.attack_dmg_pct, 57.0, 0.001)
+    assert approx_eq(sa5.extra_val, 128.0, 0.001)
+
+    let sa20 = get_skill_level_row(sa, 20i32) ?? sa.levels[0]
+    assert sa20.gem_lv == 20i32
+    assert approx_eq(sa20.attack_dmg_pct, 125.0, 0.001)
+    assert approx_eq(sa20.extra_val, 281.0, 0.001)
+
+    let sa25 = get_skill_level_row(sa, 25i32) ?? sa.levels[0]
+    assert sa25.gem_lv == 25i32
+    assert sa25.req_str == sa20.req_str
+    assert sa25.req_dex == sa20.req_dex
+    assert sa25.req_int == sa20.req_int
+    assert approx_eq(sa25.attack_dmg_pct, 159.0, 0.001)
+    assert approx_eq(sa25.extra_val, 358.0, 0.001)
+
+    let sa30 = get_skill_level_row(sa, 30i32) ?? sa.levels[0]
+    assert sa30.gem_lv == 30i32
+    assert approx_eq(sa30.attack_dmg_pct, 203.0, 0.001)
+    assert approx_eq(sa30.extra_val, 457.0, 0.001)
+
+    let sa40 = get_skill_level_row(sa, 40i32) ?? sa.levels[0]
+    assert sa40.gem_lv == 40i32
+    assert approx_eq(sa40.attack_dmg_pct, 331.0, 0.001)
+    assert approx_eq(sa40.extra_val, 745.0, 0.001)
+
+    // Blade of Night: Lv 3..40 (38 rows), Grasp explosion extra_val
+    let bon = db.skills[(get_skill_by_name(db, "Blade of Night") ?? 65535u16).to_u64()]
+    assert bon.levels.len() == 38u64
+    let bon20 = get_skill_level_row(bon, 20i32) ?? bon.levels[0]
+    assert approx_eq(bon20.attack_dmg_pct, 172.0, 0.001)
+    assert approx_eq(bon20.extra_val, 102.0, 0.001)
+    let bon30 = get_skill_level_row(bon, 30i32) ?? bon.levels[0]
+    assert approx_eq(bon30.attack_dmg_pct, 279.0, 0.001)
+    assert approx_eq(bon30.extra_val, 215.0, 0.001)
+
+    // Worldcutter: Lv 11..40 (30 rows), Sand-Enhanced extra_val
+    let wc = db.skills[(get_skill_by_name(db, "Worldcutter") ?? 65535u16).to_u64()]
+    assert wc.levels.len() == 30u64
+    let wc20 = get_skill_level_row(wc, 20i32) ?? wc.levels[0]
+    assert approx_eq(wc20.attack_dmg_pct, 333.0, 0.001)
+    assert approx_eq(wc20.extra_val, 37.0, 0.001)
+    let wc30 = get_skill_level_row(wc, 30i32) ?? wc.levels[0]
+    assert approx_eq(wc30.attack_dmg_pct, 635.0, 0.001)
+    assert approx_eq(wc30.extra_val, 61.0, 0.001)
+
+    // Eviscerate, Cyclone, Whirling Blades reach Lv 40 with exact values
+    let ev = db.skills[(get_skill_by_name(db, "Eviscerate") ?? 65535u16).to_u64()]
+    assert ev.levels.len() == 30u64
+    assert approx_eq((get_skill_level_row(ev, 20i32) ?? ev.levels[0]).attack_dmg_pct, 265.0, 0.001)
+    assert approx_eq((get_skill_level_row(ev, 30i32) ?? ev.levels[0]).attack_dmg_pct, 559.0, 0.001)
+
+    let cy = db.skills[(get_skill_by_name(db, "Cyclone") ?? 65535u16).to_u64()]
+    assert cy.levels.len() == 34u64
+    assert approx_eq((get_skill_level_row(cy, 20i32) ?? cy.levels[0]).attack_dmg_pct, 72.0, 0.001)
+    assert approx_eq((get_skill_level_row(cy, 30i32) ?? cy.levels[0]).attack_dmg_pct, 117.0, 0.001)
+
+    let wb = db.skills[(get_skill_by_name(db, "Whirling Blades") ?? 65535u16).to_u64()]
+    assert wb.levels.len() == 34u64
+    assert approx_eq((get_skill_level_row(wb, 20i32) ?? wb.levels[0]).attack_dmg_pct, 87.0, 0.001)
+    assert approx_eq((get_skill_level_row(wb, 30i32) ?? wb.levels[0]).attack_dmg_pct, 131.0, 0.001)
+
+    // Verify all 119 .txt skills reach Lv 40 (only the 10 GGPK supplemental skills stop at Lv 20)
+    let lv40_count = 0u64
+    for sk in db.skills {
+        if sk.levels.len() > 0u64 && sk.levels[sk.levels.len() - 1u64].gem_lv == 40i32 {
+            lv40_count = lv40_count + 1u64
+        }
+    }
+    assert lv40_count == 119u64
+} }
+
+test "W4-02 Cast on Critical meta_socketed_spells compatibility" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    let coc = get_skill_by_name(db, "Cast on Critical") ?? 65535u16
+    let comet = get_skill_by_name(db, "Comet") ?? 65535u16
+    assert coc != 65535u16
+    assert comet != 65535u16
+    assert db.skill_compat[coc.to_u64()].is_trigger_spell_meta_host
+
+    let conc = get_support_by_name(db, "Concentrated Area") ?? 65535u16
+    let mag1 = get_support_by_name(db, "Magnified Area I") ?? 65535u16
+    let eff1 = get_support_by_name(db, "Efficiency I") ?? 65535u16
+    let echo = get_support_by_name(db, "Spell Echo") ?? 65535u16
+    let cc1 = get_support_by_name(db, "Close Combat I") ?? 65535u16
+    let dialla = get_support_by_name(db, "Dialla's Desire") ?? 65535u16
+    let uruk = get_support_by_name(db, "Uruk's Smelting") ?? 65535u16
+    let br = get_support_by_name(db, "Breachlord's Rift") ?? 65535u16
+
+    let empty_spells: [u16; 0] = []
+    let with_comet: [u16; 1] = [comet]
+
+    // Without socketed spell: rejected by CoC's Supported By bitset (except unrestricted/leveled)
+    assert !is_support_compatible_with_meta_spells(db, coc, conc, empty_spells)
+    assert !is_support_compatible_with_meta_spells(db, coc, mag1, empty_spells)
+    assert !is_support_compatible_with_meta_spells(db, coc, eff1, empty_spells)
+    assert !is_support_compatible_with_meta_spells(db, coc, echo, empty_spells)
+    assert !is_support_compatible_with_meta_spells(db, coc, cc1, empty_spells)
+    assert !is_support_compatible_with_meta_spells(db, coc, br, empty_spells)
+    assert is_support_compatible_with_meta_spells(db, coc, dialla, empty_spells)
+    assert is_support_compatible_with_meta_spells(db, coc, uruk, empty_spells)
+
+    // With Comet socketed: Comet-supported supports pass, Triggered-excluded & melee-only still fail
+    assert is_support_compatible_with_meta_spells(db, coc, conc, with_comet)
+    assert is_support_compatible_with_meta_spells(db, coc, mag1, with_comet)
+    assert is_support_compatible_with_meta_spells(db, coc, eff1, with_comet)
+    assert is_support_compatible_with_meta_spells(db, coc, br, with_comet)
+    assert !is_support_compatible_with_meta_spells(db, coc, echo, with_comet)
+    assert !is_support_compatible_with_meta_spells(db, coc, cc1, with_comet)
+    assert is_support_compatible_with_meta_spells(db, coc, dialla, with_comet)
+    assert is_support_compatible_with_meta_spells(db, coc, uruk, with_comet)
+} }

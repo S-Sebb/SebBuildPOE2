@@ -934,13 +934,14 @@ pub fn optimize_jewels(
             let best_j_st = clone_build_state(cur_st)
             let best_j_res = cur_res.clone()
             let eb = sebbuild.poe_types.BitSet88.empty()
+            let disc_jws = Vec.new<(i32, sebbuild.poe_jewels.Jewel, Vec<i32>)>()
+            let all_jws = Vec.new<sebbuild.poe_jewels.Jewel>()
 
             for sol in sols {
                 let cand_j = clone_build_state(cur_st)
                 cand_j.jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
                 cand_j.disconnected_nodes = Vec.new<i32>()
-                let reg_jws = Vec.new<sebbuild.poe_jewels.Jewel>()
-                let disc_jws = Vec.new<(i32, sebbuild.poe_jewels.Jewel, Vec<i32>)>()
+                disc_jws.clear()
 
                 for g_idx in 0u64..sol.indices.len() {
                     let c = shortlists[g_idx][sol.indices[g_idx]]
@@ -948,7 +949,6 @@ pub fn optimize_jewels(
                     if (c.jewel.family() == "from_nothing" || c.jewel.family() == "controlled_metamorphosis") && c.disc_nodes.len() > 0u64 {
                         disc_jws.push((sid_p, c.jewel.clone(), c.disc_nodes.clone()))
                     } else {
-                        reg_jws.push(c.jewel.clone())
                         cand_j.jewels.push(jewel_to_record(c.jewel, ctx.geom))
                     }
                 }
@@ -967,7 +967,7 @@ pub fn optimize_jewels(
                 } else { true }
                 if !disc_ok { continue }
 
-                let all_jws = Vec.new<sebbuild.poe_jewels.Jewel>()
+                all_jws.clear()
                 for r in cand_j.jewels {
                     match jewel_record_to_jewel(r) {
                         .Some(jw) => all_jws.push(jw),

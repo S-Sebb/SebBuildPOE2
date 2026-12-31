@@ -1,0 +1,398 @@
+// Unified CLI command handler for `sebbuild unified`.
+// Supports --audit-only, --export-only, and clean Wave 5 optimize_build hook.
+namespace sebbuild.sebbuild_cli
+
+pub struct CmdOutput {
+    pub exit_code: u8,
+    pub stdout: str,
+    pub stderr: str,
+}
+
+pub fn show_progress_enabled() -> bool needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty("SEBBUILD_PROGRESS") {
+        .Some(v) => {
+            let k = sebbuild.poe_types.norm_key(v)
+            k == "1" || k == "true" || k == "yes"
+        },
+        .None => false,
+    }
+}
+
+priv fn fs_exists_safe(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.exists(path)?
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+pub fn resolve_targets(target: str) -> Vec<str> {
+    if target == "all" {
+        sebbuild.poe_specs.all_build_spec_ids()
+    } else {
+        let out = Vec.new<str>()
+        out.push(target.clone())
+        out
+    }
+}
+
+pub fn resolve_target_out_dir(
+    repo_root: str,
+    spec: sebbuild.poe_types.BuildSpec,
+    out_dir_opt: Option<str>,
+    multi_target: bool,
+) -> str {
+    match out_dir_opt {
+        .Some(base) => {
+            if multi_target {
+                std.path.join(base, spec.build_id)
+            } else {
+                base.clone()
+            }
+        },
+        .None => std.path.join(repo_root, spec.build_dir),
+    }
+}
+
+pub fn resolve_target_results_path(
+    spec: sebbuild.poe_types.BuildSpec,
+    out_dir: str,
+    results_json_opt: Option<str>,
+    multi_target: bool,
+) -> str {
+    match results_json_opt {
+        .Some(p) => {
+            if multi_target {
+                let flavor = std.path.host_flavor()
+                let fname = try {
+                    std.path.file_name_in(flavor, p)?
+                } catch {
+                    std.NotFound { .. } => p.clone(),
+                }
+                match std.path.parent_view_in(flavor, p) {
+                    .Some(dir_v) => std.path.join_in(flavor, dir_v.to_owned(), "${spec.build_id}_${fname}"),
+                    .None => "${spec.build_id}_${fname}",
+                }
+            } else {
+                p.clone()
+            }
+        },
+        .None => std.path.join(out_dir, spec.pob_stem),
+    }
+}
+
+priv fn compute_pillar_counts(findings: [sebbuild.poe_types.AuditFinding]) -> [i32; 4] {
+    let counts: [i32; 4] = [0i32, 0i32, 0i32, 0i32]
+    for f in findings {
+        if f.pillar >= 1i32 && f.pillar <= 4i32 {
+            let idx = (f.pillar - 1i32).to_u64()
+            counts[idx] = counts[idx] + 1i32
+        }
+    }
+    counts
+}
+
+// Pretty-printed summary JSON matching src/sebbuild_poe2/cli.py & baseline audit_*.json.
+pub fn format_audit_summary_pretty(
+    build_id: str,
+    stages_audited: i32,
+    report: sebbuild.poe_types.UnifiedAuditReport,
+) -> str {
+    let pcounts = compute_pillar_counts(report.findings.view_of())
+    let out = std.bytes.Bytes.with_capacity(512u64)
+    out.push_str("{\n")
+    out.push_str("  \"build_id\": ")
+    std.json.push_str(mut out, build_id)
+    out.push_str(",\n  \"stages_audited\": ")
+    out.push_i64(stages_audited.to_i64())
+    out.push_str(",\n  \"passed\": ")
+    out.push_str(if report.passed { "true" } else { "false" })
+    out.push_str(",\n  \"severity_counts\": {\n")
+    out.push_str("    \"CRITICAL\": ")
+    out.push_i64(report.critical_count.to_i64())
+    out.push_str(",\n    \"HIGH\": ")
+    out.push_i64(report.high_count.to_i64())
+    out.push_str(",\n    \"MEDIUM\": ")
+    out.push_i64(report.medium_count.to_i64())
+    out.push_str(",\n    \"LOW\": ")
+    out.push_i64(report.low_count.to_i64())
+    out.push_str(",\n    \"INFO\": ")
+    out.push_i64(report.info_count.to_i64())
+    out.push_str("\n  },\n  \"pillar_counts\": {\n")
+    out.push_str("    \"1\": ")
+    out.push_i64(pcounts[0].to_i64())
+    out.push_str(",\n    \"2\": ")
+    out.push_i64(pcounts[1].to_i64())
+    out.push_str(",\n    \"3\": ")
+    out.push_i64(pcounts[2].to_i64())
+    out.push_str(",\n    \"4\": ")
+    out.push_i64(pcounts[3].to_i64())
+    out.push_str("\n  }\n}\n")
+    out.to_str() ?? "{}\n"
+}
+
+priv fn resolve_spec_strict(bid: str) -> Option<sebbuild.poe_types.BuildSpec> {
+    sebbuild.poe_specs.get_build_spec(bid)
+}
+
+pub fn run_unified_audit_only(
+    repo_root: str,
+    uargs: UnifiedArgs,
+) -> CmdOutput needs { std.sys.Fs, std.sys.Env } {
+    let targets = resolve_targets(uargs.target)
+    let multi = targets.len() > 1u64
+    let show_prog = show_progress_enabled()
+    let stdout_buf = std.bytes.Bytes.with_capacity(2048u64)
+    let stderr_buf = std.bytes.Bytes.with_capacity(1024u64)
+    let all_ok = true
+
+    // Load read-only PoE2 1.0+ reference tables once across all targets.
+    let res = sebbuild.poe_audit.load_audit_resources(repo_root)
+
+    for i in 0u64..targets.len() {
+        let bid = targets[i]
+        let spec = match resolve_spec_strict(bid) {
+            .Some(s) => s,
+            .None => {
+                stderr_buf.push_str("Error: unknown build target '${bid}'\n")
+                return CmdOutput {
+                    exit_code: 2u8,
+                    stdout: stdout_buf.to_str() ?? "",
+                    stderr: stderr_buf.to_str() ?? "",
+                }
+            },
+        }
+        let out_dir = resolve_target_out_dir(repo_root, spec, uargs.out_dir, multi)
+        let res_path = resolve_target_results_path(spec, out_dir, uargs.results_json, multi)
+        if !fs_exists_safe(res_path) {
+            stderr_buf.push_str("Error: results JSON not found for --audit-only: ${res_path}\n")
+            return CmdOutput {
+                exit_code: 2u8,
+                stdout: stdout_buf.to_str() ?? "",
+                stderr: stderr_buf.to_str() ?? "",
+            }
+        }
+        if show_prog {
+            stderr_buf.push_str("[${bid}] Loading ${res_path}...\n")
+        }
+        let loaded = try {
+            sebbuild.poe_opt_io.load_results_file_raw(res_path)?
+        } catch {
+            std.sys.IoError { .. } => {
+                stderr_buf.push_str("Error: failed to read results JSON: ${res_path}\n")
+                return CmdOutput {
+                    exit_code: 1u8,
+                    stdout: stdout_buf.to_str() ?? "",
+                    stderr: stderr_buf.to_str() ?? "",
+                }
+            },
+            std.Malformed { .. } => {
+                stderr_buf.push_str("Error: malformed UTF-8 in results JSON: ${res_path}\n")
+                return CmdOutput {
+                    exit_code: 1u8,
+                    stdout: stdout_buf.to_str() ?? "",
+                    stderr: stderr_buf.to_str() ?? "",
+                }
+            },
+            std.json.Bad { .. } => {
+                stderr_buf.push_str("Error: invalid JSON in results JSON: ${res_path}\n")
+                return CmdOutput {
+                    exit_code: 1u8,
+                    stdout: stdout_buf.to_str() ?? "",
+                    stderr: stderr_buf.to_str() ?? "",
+                }
+            },
+        }
+        if show_prog {
+            stderr_buf.push_str("[${bid}] Running 4-pillar audit...\n")
+        }
+        let report = sebbuild.poe_audit.audit_unified_results_dir_with_resources(
+            res,
+            spec,
+            loaded.results,
+            out_dir,
+        )
+        let stages_n = loaded.results.stages.len().to_i32()
+        if uargs.as_json {
+            let line = sebbuild.poe_audit.format_audit_summary_json(bid, stages_n, report)
+            stdout_buf.push_str(line)
+            stdout_buf.push_byte(10u8)
+        } else {
+            stdout_buf.push_str(format_audit_summary_pretty(bid, stages_n, report))
+        }
+        if !report.passed {
+            all_ok = false
+            stderr_buf.push_str(sebbuild.poe_audit.format_critical_high_stderr(report))
+        }
+    }
+
+    CmdOutput {
+        exit_code: if all_ok { 0u8 } else { 1u8 },
+        stdout: stdout_buf.to_str() ?? "",
+        stderr: stderr_buf.to_str() ?? "",
+    }
+}
+
+pub fn run_unified_export_only(
+    repo_root: str,
+    uargs: UnifiedArgs,
+) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let targets = resolve_targets(uargs.target)
+    let multi = targets.len() > 1u64
+    let show_prog = show_progress_enabled()
+    let stdout_buf = std.bytes.Bytes.with_capacity(2048u64)
+    let stderr_buf = std.bytes.Bytes.with_capacity(1024u64)
+    let all_ok = true
+
+    for i in 0u64..targets.len() {
+        let bid = targets[i]
+        let spec = match resolve_spec_strict(bid) {
+            .Some(s) => s,
+            .None => {
+                stderr_buf.push_str("Error: unknown build target '${bid}'\n")
+                return CmdOutput {
+                    exit_code: 2u8,
+                    stdout: stdout_buf.to_str() ?? "",
+                    stderr: stderr_buf.to_str() ?? "",
+                }
+            },
+        }
+        let out_dir = resolve_target_out_dir(repo_root, spec, uargs.out_dir, multi)
+        let res_path = resolve_target_results_path(spec, out_dir, uargs.results_json, multi)
+        if !fs_exists_safe(res_path) {
+            stderr_buf.push_str("Error: results JSON not found for --export-only: ${res_path}\n")
+            return CmdOutput {
+                exit_code: 2u8,
+                stdout: stdout_buf.to_str() ?? "",
+                stderr: stderr_buf.to_str() ?? "",
+            }
+        }
+        let loaded = try {
+            sebbuild.poe_opt_io.load_results_file_raw(res_path)?
+        } catch {
+            std.sys.IoError { .. } => {
+                stderr_buf.push_str("Error: failed to read results JSON: ${res_path}\n")
+                return CmdOutput { exit_code: 1u8, stdout: stdout_buf.to_str() ?? "", stderr: stderr_buf.to_str() ?? "" }
+            },
+            std.Malformed { .. } => {
+                stderr_buf.push_str("Error: malformed UTF-8 in results JSON: ${res_path}\n")
+                return CmdOutput { exit_code: 1u8, stdout: stdout_buf.to_str() ?? "", stderr: stderr_buf.to_str() ?? "" }
+            },
+            std.json.Bad { .. } => {
+                stderr_buf.push_str("Error: invalid JSON in results JSON: ${res_path}\n")
+                return CmdOutput { exit_code: 1u8, stdout: stdout_buf.to_str() ?? "", stderr: stderr_buf.to_str() ?? "" }
+            },
+        }
+        if show_prog {
+            stderr_buf.push_str("[${bid}] Re-exporting builds from ${res_path} -> ${out_dir}...\n")
+        }
+        let exp_summary = try {
+            sebbuild.poe_export.export_unified_build(
+                repo_root,
+                spec,
+                loaded.results,
+                out_dir,
+                false,
+                !uargs.skip_pob_ehp,
+            )?
+        } catch {
+            std.sys.IoError { path: p, .. } => {
+                stderr_buf.push_str("Error: export failed (IO): ${p}\n")
+                return CmdOutput { exit_code: 1u8, stdout: stdout_buf.to_str() ?? "", stderr: stderr_buf.to_str() ?? "" }
+            },
+            std.Malformed { .. } => {
+                stderr_buf.push_str("Error: export failed (malformed data)\n")
+                return CmdOutput { exit_code: 1u8, stdout: stdout_buf.to_str() ?? "", stderr: stderr_buf.to_str() ?? "" }
+            },
+            std.json.Bad { .. } => {
+                stderr_buf.push_str("Error: export failed (invalid JSON)\n")
+                return CmdOutput { exit_code: 1u8, stdout: stdout_buf.to_str() ?? "", stderr: stderr_buf.to_str() ?? "" }
+            },
+        }
+        if show_prog {
+            stderr_buf.push_str("[${bid}] Running 4-pillar audit...\n")
+        }
+        let report = sebbuild.poe_audit.audit_unified_results_dir(
+            repo_root,
+            spec,
+            loaded.results,
+            exp_summary.output_dir,
+        )
+        if report.passed && !uargs.no_upload {
+            let _ = try {
+                let _u = sebbuild.poe_export.export_unified_build(
+                    repo_root,
+                    spec,
+                    loaded.results,
+                    out_dir,
+                    true,
+                    false,
+                )?
+                true
+            } catch {
+                std.sys.IoError { path: p, .. } => {
+                    stderr_buf.push_str("Error: poe.ninja upload export failed (IO): ${p} (${bid})\n")
+                    all_ok = false
+                    false
+                },
+                std.Malformed { .. } => {
+                    stderr_buf.push_str("Error: poe.ninja upload export failed (malformed data) for ${bid}\n")
+                    all_ok = false
+                    false
+                },
+                std.json.Bad { .. } => {
+                    stderr_buf.push_str("Error: poe.ninja upload export failed (invalid JSON) for ${bid}\n")
+                    all_ok = false
+                    false
+                },
+            }
+        }
+        let stages_n = loaded.results.stages.len().to_i32()
+        if uargs.as_json {
+            stdout_buf.push_str(sebbuild.poe_audit.format_audit_summary_json(bid, stages_n, report))
+            stdout_buf.push_byte(10u8)
+        } else {
+            stdout_buf.push_str(format_audit_summary_pretty(bid, stages_n, report))
+        }
+        if !report.passed {
+            all_ok = false
+            stderr_buf.push_str(sebbuild.poe_audit.format_critical_high_stderr(report))
+        }
+    }
+
+    CmdOutput {
+        exit_code: if all_ok { 0u8 } else { 1u8 },
+        stdout: stdout_buf.to_str() ?? "",
+        stderr: stderr_buf.to_str() ?? "",
+    }
+}
+
+// Single dispatch helper for `sebbuild unified`.
+// Handles --audit-only and --export-only today; Wave 5 plugs in `sebbuild.poe_optimizer.optimize_build`
+// directly at the marked hook below in ~5 lines.
+pub fn run_unified_optimize(
+    repo_root: str,
+    uargs: UnifiedArgs,
+) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    if uargs.audit_only {
+        return run_unified_audit_only(repo_root, uargs)
+    }
+    if uargs.export_only {
+        return run_unified_export_only(repo_root, uargs)
+    }
+
+    // WAVE 5 HOOK: add `Dep { name: "sebbuild.poe_optimizer", caps: [.Fs, .Env, .Process, .Clock, .Scheduler] }`
+    // to package.blood and replace the stub below with:
+    //   1. let cfg = if uargs.fast { OptimizerConfig.fast() } else { OptimizerConfig.full(max_workers: uargs.workers ?? 1i32) }
+    //   2. let results = sebbuild.poe_optimizer.optimize_build(repo_root, spec, stage_list, cfg, seed_results)
+    //   3. std.sys.Fs.write_atomic(res_path, std.bytes.of_str(sebbuild.poe_opt_io.serialize_unified_results(results)).view_of())
+    //   4. let exp = sebbuild.poe_export.export_unified_build(repo_root, spec, results, out_dir, false, !uargs.skip_pob_ehp)?
+    //   5. let report = sebbuild.poe_audit.audit_unified_results_dir(repo_root, spec, results, exp.output_dir)
+    //      (and re-run export with upload=true only if report.passed && !uargs.no_upload)
+    let mode_label = if uargs.fast { "fast" } else { "full" }
+    CmdOutput {
+        exit_code: 1u8,
+        stdout: "",
+        stderr: "Error: full optimizer dispatch (${mode_label}) awaits Wave 5 wiring of sebbuild.poe_optimizer.optimize_build (target=${uargs.target}). Use --audit-only or --export-only in Wave 4.\n",
+    }
+}

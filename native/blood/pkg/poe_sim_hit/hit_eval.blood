@@ -202,7 +202,9 @@ pub fn evaluate_template_hit(
     let total_spd: f64 = std.f64.max(0.25, (1.0 + inc_spd) * tpl.base_more_as)
     let eff_spd: f64 = total_spd * (if tpl.is_dual_wield { tpl.dw_as_mult } else { 1.0 })
     let atk_time: f64 = if tpl.base_cast_time_s > 0.0 && !tpl.is_attack {
-        tpl.base_cast_time_s / total_spd
+        let base_tot_spd: f64 = std.f64.max(0.25, (1.0 + tpl.base_inc_spd) * tpl.base_more_as)
+        let cast_add: f64 = std.f64.max(0.0, tpl.base_attack_time_s - tpl.base_cast_time_s / base_tot_spd)
+        tpl.base_cast_time_s / total_spd + cast_add
     } else {
         attack_time_s(tpl.weapon_aps, tpl.skill_as_mult, tpl.additional_attack_time_s, eff_spd)
     }
@@ -505,6 +507,7 @@ pub fn evaluate_template_hit(
     }
     let chaos_res_eff: f64 = if tpl.ele_to_chaos_100 { 0.0 } else { tpl.enemy_res[DT_CHAOS] + dyn_state.enemy_chaos_res_delta / 100.0 }
     let eff_pen_cold: f64 = tpl.ele_pen[1u64] + (if dyn_state.enemy_frozen && tpl.cold_pen_vs_frozen > 0.0 { tpl.cold_pen_vs_frozen / 100.0 } else { 0.0 })
+    // `tpl.wither_mag_inc` is in percentage points (e.g. 50.0 = +50%), matching STAT_WITHER_MAG_INC and sim.py:7690.
     let wither_hit_inc: f64 = if dyn_state.wither_stacks > 0i32 && tpl.wither_chaos_hit_taken > 0.0 {
         0.05 * std.num.clamp(dyn_state.wither_stacks, 0i32, 10i32).to_f64() * (1.0 + tpl.wither_mag_inc / 100.0)
     } else {
@@ -536,7 +539,8 @@ pub fn evaluate_template_hit(
     inp.crit_dmg_mult = crit_exp.damage_multiplier
     inp.eff_crit_chance = crit_exp.effective_crit_chance
     inp.hit_chance = hit_ch
-    inp.extracted_impale_phys = dyn_state.extracted_impale_phys
+    let ext_imp: f64 = if tpl.avatar_of_fire { 0.0 } else { std.f64.max(0.0, dyn_state.extracted_impale_phys) }
+    inp.extracted_impale_phys = ext_imp
     inp.eff_mon_armour = eff_mon_armour
     inp.pdr_delta = pdr_delta
     inp.enemy_taken_mult = enemy_taken_mult
@@ -794,7 +798,7 @@ pub fn evaluate_step_hit(
     // 4) Factored `crit_multi_no_recent_crit`.
     let eff_cm: f64 = base_hit.crit_mult
     let cm_ratio: f64 = 1.0
-    if step_mods.rec_crit_factored && tpl.crit_multi_no_recent_crit != 0.0 && base_hit.crit_chance > 0.0 {
+    if step_mods.rec_crit_factored && !tpl.has_maligaros_virtuosity && tpl.crit_multi_no_recent_crit != 0.0 && base_hit.crit_chance > 0.0 {
         let hps: f64 = if tpl.is_dual_wield { tpl.dw_hits_per_swing } else { 1.0 }
         let hits_rec: f64 = std.f64.max(0.0, (std.f64.clamp(step_mods.recent_window_s, 0.0, 4.0) / std.f64.max(0.05, base_hit.attack_time_s)) * hps)
         let no_rec_p: f64 = std.f64.clamp(std.f64.pow(1.0 - std.f64.clamp(base_hit.crit_chance, 0.0, 1.0), hits_rec), 0.0, 1.0)
@@ -822,6 +826,7 @@ pub fn evaluate_step_hit(
     } else {
         base_hit.post_mit[DT_LIGHT] * ele_s
     }
+    // `tpl.wither_mag_inc` is in percentage points (e.g. 50.0 = +50%), matching STAT_WITHER_MAG_INC and sim.py:8147.
     let wither_hit_inc: f64 = if step_mods.wither_stacks > 0i32 && tpl.wither_chaos_hit_taken > 0.0 {
         0.05 * std.num.clamp(step_mods.wither_stacks, 0i32, 10i32).to_f64() * (1.0 + tpl.wither_mag_inc / 100.0)
     } else {
@@ -846,10 +851,11 @@ pub fn evaluate_step_hit(
     let has_sd: bool = tpl.sevira_blood_nova_phys_avg > 0.0 && tpl.has_seviras_devotion && tpl.is_attack
     let h_pp: f64 = 0.0
 
-    if h_pre_p == 0.0 && step_mods.extracted_impale_phys == 0.0 && !has_gale && !has_bs && !has_sd {
+    let ext_imp: f64 = if tpl.avatar_of_fire { 0.0 } else { std.f64.max(0.0, step_mods.extracted_impale_phys) }
+    if h_pre_p == 0.0 && ext_imp == 0.0 && !has_gale && !has_bs && !has_sd {
         h_pp = 0.0
     } else if g_scale == 1.0
-        && step_mods.extracted_impale_phys == 0.0
+        && ext_imp == 0.0
         && cm_ratio == 1.0
         && step_mods.enemy_armour_broken == step_mods.base_armour_broken
         && step_mods.enemy_armour_reduction_flat == 0.0
@@ -869,9 +875,9 @@ pub fn evaluate_step_hit(
         let em_pp: f64 = unleash_echo_mult(tpl, base_hit.attack_time_s)
         let pdr_base_delta: f64 = (if tpl.has_styrns_ferocity && tpl.is_attack && tpl.has_shield { -0.15 } else { 0.0 })
             + tpl.enemy_pdr_delta_pct / 100.0
-        if h_pre_p != 0.0 || step_mods.extracted_impale_phys != 0.0 {
+        if h_pre_p != 0.0 || ext_imp != 0.0 {
             let mg_f: f64 = if tpl.has_molten_gold { 0.50 } else { 1.0 }
-            let pre_p_hit: f64 = mg_f * h_pre_p * eff_cm + step_mods.extracted_impale_phys
+            let pre_p_hit: f64 = mg_f * h_pre_p * eff_cm + ext_imp
             let pdr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, pre_p_hit, step_mods.enemy_armour_broken) + pdr_base_delta
             h_pp = pre_p_hit * (1.0 - pdr) * phys_taken_m * base_hit.hit_chance * em_pp
         }
@@ -1034,6 +1040,7 @@ pub fn eval_herald_of_chayula_explosion_detailed(
     let cdb_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_CRIT_MULTI)
         + sb.get(sebbuild.poe_types.STAT_CRIT_DMG_BONUS)
         + sb.get(sebbuild.poe_types.STAT_ATTACK_CRIT_DMG_BONUS)
+        + (if tpl.is_boss_ctx { sb.get(sebbuild.poe_types.STAT_TREE_STAT_CM_BOSS) } else { 0.0 })
     let eff_cdb: f64 = if tpl.has_maligaros_virtuosity {
         2.50
     } else {

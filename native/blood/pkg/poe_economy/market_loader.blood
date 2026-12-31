@@ -1,6 +1,7 @@
 // Market data loader for sebbuild.poe_economy (pure Blood v0.0.28).
-// Loads PoE2 1.0 market_snapshot_1.0.json, uniques_1.0.json, and special_mods_1.0.json
-// once into an immutable EconomyDb.
+// Loads PoE2 1.0 market_snapshot_1.0.json, special_variant_market_2026-12-16.json,
+// uniques_1.0.json, lineage_supports_1.0.json, bases_1.0.json, special_mods_1.0.json,
+// and optionally ../reference/tree-1.0.0.json once into an immutable EconomyDb.
 namespace sebbuild.poe_economy
 
 pub struct CorruptedImplicitEntry {
@@ -14,6 +15,7 @@ pub struct EconomyDb {
     pub has_live_delirium: bool,
     pub has_live_essences: bool,
     pub lineage_prices: Map<str, f64>,
+    pub lineage_tier_flags: Map<str, i32>,
     pub socketable_prices: Map<str, f64>,
     pub essence_prices: Map<str, f64>,
     pub essence_medians: Map<str, f64>,
@@ -22,11 +24,14 @@ pub struct EconomyDb {
     pub abyss_prices: Map<str, f64>,
     pub unique_prices_live: Map<str, f64>,
     pub unique_prices_table: Map<str, f64>,
+    pub special_variant_prices: Map<str, f64>,
     pub unique_jewel_prices: Map<str, f64>,
     pub anoint_prices: Map<str, f64>,
+    pub base_item_classes: Map<str, str>,
     pub desecrated_core_div: f64,
     pub desecrated_premium_div: f64,
     pub corrupted_implicits: Vec<CorruptedImplicitEntry>,
+    pub geom: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
 }
 
 pub fn EconomyDb.empty() -> EconomyDb {
@@ -35,6 +40,7 @@ pub fn EconomyDb.empty() -> EconomyDb {
         has_live_delirium: false,
         has_live_essences: false,
         lineage_prices: Map.new<str, f64>(),
+        lineage_tier_flags: Map.new<str, i32>(),
         socketable_prices: Map.new<str, f64>(),
         essence_prices: Map.new<str, f64>(),
         essence_medians: Map.new<str, f64>(),
@@ -43,11 +49,14 @@ pub fn EconomyDb.empty() -> EconomyDb {
         abyss_prices: Map.new<str, f64>(),
         unique_prices_live: Map.new<str, f64>(),
         unique_prices_table: Map.new<str, f64>(),
+        special_variant_prices: Map.new<str, f64>(),
         unique_jewel_prices: Map.new<str, f64>(),
         anoint_prices: Map.new<str, f64>(),
+        base_item_classes: Map.new<str, str>(),
         desecrated_core_div: 1.5,
         desecrated_premium_div: 3.5,
         corrupted_implicits: Vec.new<CorruptedImplicitEntry>(),
+        geom: .None,
     }
 }
 
@@ -450,6 +459,197 @@ fn load_market_snapshot_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } 
     }
 }
 
+fn is_flagship_lineage(fk: str) -> bool {
+    fk == "rakiata's flow" ||
+    fk == "atalui's bloodletting" ||
+    fk == "dialla's desire" ||
+    fk == "uhtred's augury" ||
+    fk == "uhtred's exodus" ||
+    fk == "uhtred's omen" ||
+    fk == "uhtred's constellation" ||
+    fk == "uhtred's rite" ||
+    fk == "zarokh's refrain" ||
+    fk == "zarokh's revolt" ||
+    fk == "atziri's allure" ||
+    fk == "atziri's impatience" ||
+    fk == "atziri's communion" ||
+    fk == "arbiter's ignition" ||
+    fk == "vilenta's propulsion"
+}
+
+fn is_boss_drop_source(drop_src_low: str) -> bool {
+    drop_src_low.contains("xesht") ||
+    drop_src_low.contains("olroth") ||
+    drop_src_low.contains("king in the mists") ||
+    drop_src_low.contains("simulacrum") ||
+    drop_src_low.contains("atziri") ||
+    drop_src_low.contains("arbiter") ||
+    drop_src_low.contains("zarokh") ||
+    drop_src_low.contains("breach")
+}
+
+fn load_special_variant_market_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !(std.sys.Fs.exists(path)?) {
+        return
+    }
+    let text = std.sys.Fs.read_text(path)?
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes.view_of())
+
+    if root.opt_field("base_uniques")? is .Some(bu) {
+        match bu.kind()? {
+            .Object => {
+                let cur = bu
+                while cur.next_field()? is .Some(f) {
+                    let k_raw = f.key_str()?
+                    let v = f.value
+                    let p_opt: Option<f64> = match v.kind()? {
+                        .Object => cursor_opt_pos_f64(v, "price_div"),
+                        .Number => {
+                            let pn: Option<f64> = try { .Some(v.as_f64()?) } catch { std.json.Bad { .. } => .None }
+                            match pn {
+                                .Some(p) => if is_valid_pos_price(p) { .Some(p) } else { .None },
+                                .None => .None,
+                            }
+                        },
+                        _ => { let _ = v.raw()?; .None },
+                    }
+                    match p_opt {
+                        .Some(p) => { db.unique_prices_table.insert(sebbuild.poe_types.norm_key(k_raw), p) },
+                        .None => {},
+                    }
+                }
+            },
+            .Array => {
+                let cur = bu
+                while cur.next_elem()? is .Some(elem) {
+                    if elem.kind()? == .Object {
+                        let name_opt = elem.opt_str("name")?
+                        let p_opt = cursor_opt_pos_f64(elem, "price_div")
+                        match (name_opt, p_opt) {
+                            (.Some(nm), .Some(p)) => {
+                                if nm.len() > 0u64 {
+                                    db.unique_prices_table.insert(sebbuild.poe_types.norm_key(nm), p)
+                                }
+                            },
+                            _ => {},
+                        }
+                    } else {
+                        let _ = elem.raw()?
+                    }
+                }
+            },
+            _ => { let _ = bu.raw()? },
+        }
+    }
+
+    if root.opt_field("variants")? is .Some(vr) {
+        if vr.kind()? == .Object {
+            read_price_map_into(vr, mut db.special_variant_prices, false)?
+        } else {
+            let _ = vr.raw()?
+        }
+    }
+}
+
+fn load_lineage_entry(key_raw: str, obj: std.json.Cursor, mut db: EconomyDb) fails { std.json.Bad } {
+    let name_en_opt = obj.opt_str("name_en")?
+    let drop_src_opt = obj.opt_str("drop_source")?
+    let folded_key = sebbuild.poe_types.norm_key(key_raw)
+    let folded_en = match name_en_opt {
+        .Some(ne) => sebbuild.poe_types.norm_key(ne),
+        .None => "",
+    }
+    let drop_low = match drop_src_opt {
+        .Some(ds) => sebbuild.poe_types.norm_key(ds),
+        .None => "",
+    }
+    let flag: i32 = if is_flagship_lineage(folded_key) || (folded_en.len() > 0u64 && is_flagship_lineage(folded_en)) {
+        2i32
+    } else if is_boss_drop_source(drop_low) {
+        1i32
+    } else {
+        0i32
+    }
+    if folded_key.len() > 0u64 {
+        db.lineage_tier_flags.insert(folded_key, flag)
+    }
+    if folded_en.len() > 0u64 {
+        db.lineage_tier_flags.insert(folded_en.clone(), flag)
+        let stripped = strip_support_suffix(folded_en)
+        if stripped.len() > 0u64 && stripped != folded_en {
+            db.lineage_tier_flags.insert(stripped, flag)
+        }
+    }
+}
+
+fn load_lineage_supports_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !(std.sys.Fs.exists(path)?) {
+        return
+    }
+    let text = std.sys.Fs.read_text(path)?
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes.view_of())
+    if root.opt_field("lineage_supports")? is .Some(lss) {
+        match lss.kind()? {
+            .Object => {
+                let cur = lss
+                while cur.next_field()? is .Some(f) {
+                    let k_raw = f.key_str()?
+                    if f.value.kind()? == .Object {
+                        load_lineage_entry(k_raw, f.value, mut db)?
+                    } else {
+                        let _ = f.value.raw()?
+                    }
+                }
+            },
+            .Array => {
+                let cur = lss
+                while cur.next_elem()? is .Some(elem) {
+                    if elem.kind()? == .Object {
+                        let k_raw = elem.opt_str("name_en")? ?? ""
+                        load_lineage_entry(k_raw, elem, mut db)?
+                    } else {
+                        let _ = elem.raw()?
+                    }
+                }
+            },
+            _ => { let _ = lss.raw()? },
+        }
+    }
+}
+
+fn load_bases_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !(std.sys.Fs.exists(path)?) {
+        return
+    }
+    let text = std.sys.Fs.read_text(path)?
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes.view_of())
+    if root.opt_field("bases")? is .Some(bs) {
+        if bs.kind()? == .Object {
+            let cur = bs
+            while cur.next_field()? is .Some(f) {
+                let k_raw = f.key_str()?
+                if f.value.kind()? == .Object {
+                    match f.value.opt_str("item_class")? {
+                        .Some(ic) => {
+                            if ic.len() > 0u64 {
+                                db.base_item_classes.insert(sebbuild.poe_types.norm_key(k_raw), ic)
+                            }
+                        },
+                        .None => {},
+                    }
+                } else {
+                    let _ = f.value.raw()?
+                }
+            }
+        } else {
+            let _ = bs.raw()?
+        }
+    }
+}
+
 fn load_uniques_table_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     if !(std.sys.Fs.exists(path)?) {
         return
@@ -522,9 +722,20 @@ pub fn load_economy_db(poe2db_dir: str) -> EconomyDb needs { std.sys.Fs } fails 
     let db = EconomyDb.empty()
     let snap_path = std.path.join(poe2db_dir, "market_snapshot_1.0.json")
     load_market_snapshot_into(snap_path, mut db)?
+    // Load special_variant_market_2026-12-16.json BEFORE uniques_1.0.json (matches economy.py:553-591).
+    let sv_path = std.path.join(poe2db_dir, "special_variant_market_2026-12-16.json")
+    load_special_variant_market_into(sv_path, mut db)?
     let uniq_path = std.path.join(poe2db_dir, "uniques_1.0.json")
     load_uniques_table_into(uniq_path, mut db)?
+    let lin_path = std.path.join(poe2db_dir, "lineage_supports_1.0.json")
+    load_lineage_supports_into(lin_path, mut db)?
+    let bases_path = std.path.join(poe2db_dir, "bases_1.0.json")
+    load_bases_into(bases_path, mut db)?
     let spec_path = std.path.join(poe2db_dir, "special_mods_1.0.json")
     load_special_mods_into(spec_path, mut db)?
+    let tree_path = std.path.join(poe2db_dir, "../reference/tree-1.0.0.json")
+    if std.sys.Fs.exists(tree_path)? {
+        db.geom = .Some(sebbuild.poe_jewels.PassiveTreeGeometry.from_file(tree_path)?)
+    }
     db
 }

@@ -46,10 +46,89 @@ pub fn compute_unified_endgame_objective(
     base + def_tb - pen
 }
 
-/// Compute full stage objective matching `unified/sim.py:_finalize_sim_result_from_parts`.
-/// Campaign stages use 50/50 Boss/Clear log-DPS; endgame stages use 35/30/35 Boss/Clear/Expedition
-/// plus capped defense tiebreak, EHP shaping term, playfeel bonus, and shortfall/legality penalties.
-pub fn compute_stage_objective(
+/// Extra inputs for full stage objective parity with `unified/sim.py:_finalize_sim_result_from_parts`.
+pub struct StageObjectiveExtras {
+    // Layer B combat defense & recovery (for `combat_def_term`):
+    pub has_combat_def: bool = false,
+    pub pob_ehp_ws1: f64 = 0.0,
+    pub pob_ehp_ws2: f64 = 0.0,
+    pub cbt_ehp_ws1: f64 = 0.0,
+    pub cbt_ehp_ws2: f64 = 0.0,
+    pub es_rec_ws1: f64 = 0.0,
+    pub es_rec_ws2: f64 = 0.0,
+    pub max_es_ws1: f64 = 0.0,
+    pub max_es_ws2: f64 = 0.0,
+    pub time_of_need_lps_ws1: f64 = 0.0,
+    pub time_of_need_lps_ws2: f64 = 0.0,
+    pub max_life_ws1: f64 = 0.0,
+    pub max_life_ws2: f64 = 0.0,
+    pub ci_ws1: bool = false,
+    pub ci_ws2: bool = false,
+
+    // Mana magnitude penalty (across boss, clear, exp timelines):
+    pub blood_magic_both: bool = false,
+    pub mana_ok_boss: bool = true,
+    pub mana_ok_clear: bool = true,
+    pub mana_ok_exp: bool = true,
+    pub mana_deficit_boss: f64 = 0.0,
+    pub mana_deficit_clear: f64 = 0.0,
+    pub mana_deficit_exp: f64 = 0.0,
+    pub mana_pool_max_boss: f64 = 100.0,
+    pub mana_pool_max_clear: f64 = 100.0,
+    pub mana_pool_max_exp: f64 = 100.0,
+    pub mana_min_pct_boss: f64 = 100.0,
+    pub mana_min_pct_clear: f64 = 100.0,
+    pub mana_min_pct_exp: f64 = 100.0,
+    pub mana_waived_boss: bool = false,
+    pub mana_waived_clear: bool = false,
+    pub mana_waived_exp: bool = false,
+
+    // Legality / floor magnitude penalties:
+    pub violation_count: i32 = -1i32,
+    pub attr_deficit: f64 = 0.0,
+    pub res_deficit: f64 = 0.0,
+    pub spirit_over: f64 = 0.0,
+    pub zero_margin: i32 = 0i32,
+
+    // Bare elemental & chaos resistances for soft cap / negative-res shaping:
+    pub has_bare_res: bool = false,
+    pub bare_fire_res_ws1: f64 = 75.0,
+    pub bare_cold_res_ws1: f64 = 75.0,
+    pub bare_light_res_ws1: f64 = 75.0,
+    pub bare_fire_res_ws2: f64 = 75.0,
+    pub bare_cold_res_ws2: f64 = 75.0,
+    pub bare_light_res_ws2: f64 = 75.0,
+    pub bare_chaos_res_ws1: f64 = 0.0,
+    pub bare_chaos_res_ws2: f64 = 0.0,
+
+    // Fun criterion count for `min_fun_criteria` gate shaping inside `playfeel`:
+    pub fun_criteria_met: i32 = 0i32,
+}
+
+pub fn StageObjectiveExtras.default() -> StageObjectiveExtras {
+    StageObjectiveExtras {}
+}
+
+priv fn single_mana_mag_pen(mana_ok: bool, deficit: f64, pool_max: f64, min_pct: f64, waived: bool) -> f64 {
+    if !mana_ok || deficit > 0.0 {
+        0.35 * std.f64.ln(1.0 + std.f64.max(0.0, deficit) / std.f64.max(50.0, pool_max))
+    } else if !waived && min_pct < 15.0 {
+        let gap: f64 = (15.0 - min_pct) / 15.0
+        0.03 * gap * gap
+    } else {
+        0.0
+    }
+}
+
+priv fn cbt_ehp_term(cbt_v: f64, pob_v: f64) -> f64 {
+    let r: f64 = std.f64.max(0.25, cbt_v / std.f64.max(1.0, pob_v))
+    (if r >= 1.0 { 0.12 } else { 0.65 }) * std.f64.ln(r)
+}
+
+/// Full stage objective matching `unified/sim.py:_finalize_sim_result_from_parts`,
+/// including `combat_def_term`, `mana_mag_pen`, `attr_deficit`, `res_deficit`, `spirit_over`,
+/// `zero_margin`, `neg_res_pen`, `chaos_res_pen`, and `min_fun_criteria` gate shaping in `playfeel`.
+pub fn compute_stage_objective_full(
     stage: sebbuild.poe_types.StageSpec,
     boss_dps: f64,
     clear_dps: f64,
@@ -60,6 +139,7 @@ pub fn compute_stage_objective(
     iir: f64,
     fun_score: f64,
     legal: bool,
+    ex: StageObjectiveExtras,
 ) -> f64 {
     let _ = pool
     let ehp_shortfall: f64 = if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(ehp_min) {
@@ -82,16 +162,52 @@ pub fn compute_stage_objective(
     } else {
         0.0
     }
+    let mana_mag_pen: f64 = if !ex.blood_magic_both {
+        single_mana_mag_pen(ex.mana_ok_boss, ex.mana_deficit_boss, ex.mana_pool_max_boss, ex.mana_min_pct_boss, ex.mana_waived_boss)
+            + single_mana_mag_pen(ex.mana_ok_clear, ex.mana_deficit_clear, ex.mana_pool_max_clear, ex.mana_min_pct_clear, ex.mana_waived_clear)
+            + single_mana_mag_pen(ex.mana_ok_exp, ex.mana_deficit_exp, ex.mana_pool_max_exp, ex.mana_min_pct_exp, ex.mana_waived_exp)
+    } else {
+        0.0
+    }
     let ehp_denom: f64 = std.f64.max(1000.0, 0.25 * (if stage.min_pob_ehp > 0.0 { stage.min_pob_ehp } else { 4000.0 }))
-    let mag_pen: f64 = 0.50 * std.f64.ln(1.0 + ehp_shortfall / ehp_denom)
-    let legal_pen: f64 = if legal { 0.0 } else { 2.0 }
-    let pen: f64 = legal_pen + mag_pen + 1.5 * iir_shortfall + 0.50 * ms_shortfall + ms_comfort_pen
+    let mag_pen: f64 = 0.12 * std.f64.ln(1.0 + std.f64.max(0.0, ex.attr_deficit))
+        + 0.12 * std.f64.ln(1.0 + std.f64.max(0.0, ex.res_deficit))
+        + 0.50 * std.f64.ln(1.0 + ehp_shortfall / ehp_denom)
+        + 0.12 * std.f64.ln(1.0 + std.f64.max(0.0, ex.spirit_over))
+        + mana_mag_pen
+    let legal_pen: f64 = if ex.violation_count >= 0i32 {
+        2.0 * ex.violation_count.to_f64()
+    } else if legal {
+        0.0
+    } else {
+        2.0
+    }
+    let pen: f64 = legal_pen
+        + mag_pen
+        + 0.15 * ex.zero_margin.to_f64()
+        + 1.5 * iir_shortfall
+        + 0.50 * ms_shortfall
+        + ms_comfort_pen
+
+    let combat_def_term: f64 = if ex.has_combat_def {
+        let rec_1: f64 = (if ex.max_es_ws1 <= 0.0 { 0.0 } else { std.f64.min(ex.es_rec_ws1, 0.25 * ex.max_es_ws1) })
+            + (if ex.ci_ws1 { 0.0 } else { 0.25 * ex.time_of_need_lps_ws1 })
+        let rec_2: f64 = (if ex.max_es_ws2 <= 0.0 { 0.0 } else { std.f64.min(ex.es_rec_ws2, 0.25 * ex.max_es_ws2) })
+            + (if ex.ci_ws2 { 0.0 } else { 0.25 * ex.time_of_need_lps_ws2 })
+        let pool_1: f64 = std.f64.max(1.0, (if ex.ci_ws1 { 0.0 } else { ex.max_life_ws1 }) + ex.max_es_ws1)
+        let pool_2: f64 = std.f64.max(1.0, (if ex.ci_ws2 { 0.0 } else { ex.max_life_ws2 }) + ex.max_es_ws2)
+        0.5 * (cbt_ehp_term(ex.cbt_ehp_ws1, ex.pob_ehp_ws1) + 0.030 * std.f64.ln(1.0 + std.f64.max(0.0, rec_1) / std.f64.max(40.0, 0.03 * pool_1)))
+            + 0.5 * (cbt_ehp_term(ex.cbt_ehp_ws2, ex.pob_ehp_ws2) + 0.030 * std.f64.ln(1.0 + std.f64.max(0.0, rec_2) / std.f64.max(40.0, 0.03 * pool_2)))
+    } else {
+        0.0
+    }
 
     if stage.is_campaign() {
         let b: f64 = std.f64.max(1.0, boss_dps)
         let c: f64 = std.f64.max(1.0, clear_dps)
         let nudge: f64 = if stage.stage_num >= 2i32 { 0.03 * std.f64.ln(std.f64.max(200.0, ehp_min)) } else { 0.0 }
-        return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + nudge - pen
+        let cbt_nudge: f64 = if stage.stage_num >= 2i32 { 0.5 * combat_def_term } else { 0.0 }
+        return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + nudge + cbt_nudge - pen
     }
 
     let ref_ehp: f64 = if stage.min_pob_ehp > 0.0 {
@@ -119,6 +235,66 @@ pub fn compute_stage_objective(
     } else {
         0.025 * std.f64.tanh(std.f64.ln(1.25)) + 0.008 * std.f64.tanh(std.f64.ln(eff_ehp / (1.25 * tgt_ref)))
     }
-    let playfeel: f64 = 0.0005 * std.f64.min(100.0, std.f64.max(0.0, fun_score))
-    compute_unified_endgame_objective(boss_dps, clear_dps, exp_dps, hr, pen) + ehp_term + playfeel
+    let neg_res_pen: f64 = if !stage.require_ele_res_cap && ex.has_bare_res {
+        let min_ele: f64 = std.f64.min(
+            std.f64.min(ex.bare_fire_res_ws1, std.f64.min(ex.bare_cold_res_ws1, ex.bare_light_res_ws1)),
+            std.f64.min(ex.bare_fire_res_ws2, std.f64.min(ex.bare_cold_res_ws2, ex.bare_light_res_ws2)),
+        )
+        let neg_part: f64 = if min_ele < 0.0 { 0.008 * std.f64.abs(min_ele) } else { 0.0 }
+        let cap_gap: f64 = std.f64.max(0.0, 75.0 - ex.bare_fire_res_ws1)
+            + std.f64.max(0.0, 75.0 - ex.bare_cold_res_ws1)
+            + std.f64.max(0.0, 75.0 - ex.bare_light_res_ws1)
+            + std.f64.max(0.0, 75.0 - ex.bare_fire_res_ws2)
+            + std.f64.max(0.0, 75.0 - ex.bare_cold_res_ws2)
+            + std.f64.max(0.0, 75.0 - ex.bare_light_res_ws2)
+        neg_part + 0.0025 * cap_gap
+    } else {
+        0.0
+    }
+    let chaos_res_pen: f64 = if stage.min_chaos_res_pct > 0.0 && ex.has_bare_res && !(ex.ci_ws1 && ex.ci_ws2) {
+        let min_ch: f64 = std.f64.min(ex.bare_chaos_res_ws1, ex.bare_chaos_res_ws2)
+        if min_ch < stage.min_chaos_res_pct {
+            0.003 * (stage.min_chaos_res_pct - min_ch)
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    }
+    let playfeel: f64 = if stage.min_fun_criteria > 0i32 {
+        let capped_fc: i32 = if ex.fun_criteria_met < stage.min_fun_criteria { ex.fun_criteria_met } else { stage.min_fun_criteria }
+        let deficit_fc: i32 = if stage.min_fun_criteria > ex.fun_criteria_met { stage.min_fun_criteria - ex.fun_criteria_met } else { 0i32 }
+        0.04 * capped_fc.to_f64()
+            + 0.0005 * std.f64.min(100.0, std.f64.max(0.0, fun_score))
+            - 0.12 * deficit_fc.to_f64()
+    } else {
+        0.015 * ex.fun_criteria_met.to_f64() + 0.0005 * std.f64.min(100.0, std.f64.max(0.0, fun_score))
+    }
+    compute_unified_endgame_objective(boss_dps, clear_dps, exp_dps, hr, pen)
+        + ehp_term
+        + combat_def_term
+        + playfeel
+        - neg_res_pen
+        - chaos_res_pen
+}
+
+/// Compute stage objective matching `unified/sim.py:_finalize_sim_result_from_parts`.
+/// Campaign stages use 50/50 Boss/Clear log-DPS; endgame stages use 35/30/35 Boss/Clear/Expedition
+/// plus capped defense tiebreak, EHP shaping term, playfeel bonus, and shortfall/legality penalties.
+pub fn compute_stage_objective(
+    stage: sebbuild.poe_types.StageSpec,
+    boss_dps: f64,
+    clear_dps: f64,
+    exp_dps: f64,
+    ehp_min: f64,
+    pool: f64,
+    ms: f64,
+    iir: f64,
+    fun_score: f64,
+    legal: bool,
+) -> f64 {
+    compute_stage_objective_full(
+        stage, boss_dps, clear_dps, exp_dps, ehp_min, pool, ms, iir, fun_score, legal,
+        StageObjectiveExtras.default(),
+    )
 }

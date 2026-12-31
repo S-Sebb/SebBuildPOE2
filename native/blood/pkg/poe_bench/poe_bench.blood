@@ -419,7 +419,7 @@ priv fn make_bench_timeline_cfg() -> sebbuild.poe_sim_timeline.TimelineConfig {
         blood_price_pct: 0.0,
         boss_life_reserved_pct: 0.0,
         skill_dur_mult: 1.0,
-        wither_mag_inc: 0.25,
+        wither_mag_inc: 25.0,
         has_wither: true,
         yoke_dur_mult: 1.0,
         wc_blood_dps: 0.0,

@@ -27,6 +27,7 @@ pub fn SupportCandidate.is_multi_family(c: SupportCandidate) -> bool {
     sebbuild.poe_types.popcount_u64(c.family_mask) > 1u64
 }
 
+@derive(Copy)
 pub struct SkillSupportConfig {
     pub max_sockets: i32 = 5i32,
     pub min_sockets: i32 = 0i32,
@@ -136,13 +137,13 @@ priv fn SupportComboCache.store(mut c: SupportComboCache, sorted_key: [u16], sta
     for x in sorted_key { key_vec.push(x) }
     if c.buckets.index_of_opt(h) is .Some(bi) {
         c.buckets.with_value_mut(bi) { mut vec =>
-            let found = false
-            for i in 0u64..vec.len() {
+            let found = for i in 0u64..vec.len() {
                 if slice_eq_u16(vec[i].key.view_of(), sorted_key) {
                     vec[i].status = status
-                    found = true
-                    break
+                    break true
                 }
+            } else {
+                false
             }
             if !found {
                 vec.push(ComboCacheEntry { key: key_vec.clone(), status })
@@ -602,6 +603,7 @@ pub fn optimize_skill_supports_2swap(
 // ---------------------------------------------------------------------------
 // Multi-Skill Alternating 1+2-Swap + Cross-Skill Limit-1 Lineage Transfer
 // ---------------------------------------------------------------------------
+@derive(Copy)
 pub struct MultiSkillSupportConfig {
     pub char_lv: u8 = 98u8,
     pub max_support_tier: u8 = 5u8,
@@ -707,9 +709,8 @@ pub fn optimize_all_skill_supports_fixed_point(
     let outer_rounds: i32 = 0i32
     let total_s1: i32 = 0i32
     let total_s2: i32 = 0i32
-    let converged = false
 
-    for _out in 0i32..cfg.max_outer_rounds {
+    let converged = for _out in 0i32..cfg.max_outer_rounds {
         outer_rounds = outer_rounds + 1i32
         let improved = false
 
@@ -757,6 +758,13 @@ pub fn optimize_all_skill_supports_fixed_point(
             let best_dst: u64 = 0u64
             let best_src_bar = Vec.new<u16>()
             let best_dst_bar = Vec.new<u16>()
+            let src_cands = Vec.new<Vec<u16>>()
+            let dst_other = Vec.new<u16>()
+            let dst_cands = Vec.new<Vec<u16>>()
+            let trial = Vec.with_capacity<Vec<u16>>(num_skills)
+            for k in 0u64..num_skills {
+                trial.push(bars[k].clone())
+            }
 
             for s_src in 0u64..num_skills {
                 for idx_src in 0u64..bars[s_src].len() {
@@ -779,7 +787,7 @@ pub fn optimize_all_skill_supports_fixed_point(
                         catalog, src_compat, cfg.char_lv, cfg.max_support_tier,
                         true, false, src_other.view_of(), empty_u16.view_of(), -1.0,
                     )
-                    let src_cands = Vec.new<Vec<u16>>()
+                    src_cands.clear()
                     if cfg.allow_add_drop && src_without.len().to_i32() >= src_min_k
                         && is_support_combo_legal(catalog, src_without.view_of(), empty_u16.view_of(), src_other.view_of(), false)
                     {
@@ -803,7 +811,7 @@ pub fn optimize_all_skill_supports_fixed_point(
                         if contains_u16(bars[s_dst].view_of(), lin_gem) { continue }
                         let dst_compat: u64 = if s_dst < host_compat_bits.len() { host_compat_bits[s_dst] } else { 0u64 }
                         if dst_compat != 0u64 && (lc.compat_mask & dst_compat) == 0u64 { continue }
-                        let dst_other = Vec.new<u16>()
+                        dst_other.clear()
                         for si in 0u64..num_skills {
                             if si == s_dst { continue }
                             for sid in bars[si].view_of() {
@@ -817,7 +825,7 @@ pub fn optimize_all_skill_supports_fixed_point(
                             }
                         }
                         let dst_max_k: i32 = if s_dst < max_links.len() { max_links[s_dst] } else { 5i32 }
-                        let dst_cands = Vec.new<Vec<u16>>()
+                        dst_cands.clear()
                         if bars[s_dst].len().to_i32() < dst_max_k {
                             let d_add = bars[s_dst].clone()
                             d_add.push(lin_gem)
@@ -832,11 +840,13 @@ pub fn optimize_all_skill_supports_fixed_point(
                                 dst_cands.push(d_rep)
                             }
                         }
+                        if dst_cands.len() == 0u64 { continue }
                         for sc_bar in src_cands.view_of() {
+                            trial[s_src].clear()
+                            for x in sc_bar { trial[s_src].push(x) }
                             for dc_bar in dst_cands.view_of() {
-                                let trial = bars.clone()
-                                trial[s_src] = sc_bar.clone()
-                                trial[s_dst] = dc_bar.clone()
+                                trial[s_dst].clear()
+                                for x in dc_bar { trial[s_dst].push(x) }
                                 total_evals = total_evals + 1i32
                                 match eval_bars_fn(trial.view_of()) {
                                     .Timeout => { timeouts = timeouts + 1i32 },
@@ -854,6 +864,10 @@ pub fn optimize_all_skill_supports_fixed_point(
                                 }
                             }
                         }
+                        trial[s_src].clear()
+                        for x in bars[s_src].view_of() { trial[s_src].push(x) }
+                        trial[s_dst].clear()
+                        for x in bars[s_dst].view_of() { trial[s_dst].push(x) }
                     }
                 }
             }
@@ -868,9 +882,10 @@ pub fn optimize_all_skill_supports_fixed_point(
         }
 
         if !improved {
-            converged = true
-            break
+            break true
         }
+    } else {
+        false
     }
 
     .Some(MultiSkillSupportResult {

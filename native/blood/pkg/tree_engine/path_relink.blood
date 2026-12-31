@@ -564,12 +564,12 @@ pub fn path_relink_walk_csr(
             if c_in_dst[ci] != 0u8 && c_cur[ci] == 0u8 {
                 let b = c_adj_off[ci]
                 let e = c_adj_off[ci + 1u64]
-                let touches = false
-                for ei in b..e {
+                let touches = for ei in b..e {
                     if c_full[c_adj_dst[ei]] != 0u8 {
-                        touches = true
-                        break
+                        break true
                     }
+                } else {
+                    false
                 }
                 if touches {
                     add_cands.push(ci)

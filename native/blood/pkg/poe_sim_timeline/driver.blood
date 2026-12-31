@@ -173,35 +173,51 @@ priv fn build_report(
     }
 }
 
+priv fn empty_combat_finish() -> sebbuild.combat_sim.CombatFinishC {
+    let empty_l = sebbuild.combat_sim.LedgerReportC {
+        min_pool: 0.0, end_pool: 0.0, total_spent: 0.0, total_drain_deficit: 0.0,
+        total_regen_effective: 0.0, total_leech_effective: 0.0, total_instant_leech: 0.0,
+        total_recoup_effective: 0.0, total_on_hit_effective: 0.0, total_flask_effective: 0.0,
+        energy_residual: 0.0, oom_events: 1i32, _pad: 0i32,
+    }
+    let empty_a = sebbuild.combat_sim.AilmentReportC {
+        biting_frost: 0.0, agile_rec: 0.0, crashing_wave: 0.0, vile_wounds: 0.0,
+        echoing_frost: 0.0, echoing_thunder: 0.0, echoing_flames: 0.0,
+        blind: 0.0, blind_on_hit: 0.0, blind_shroud: 0.0, bleed: 0.0,
+        freeze_uptime: 0.0, chill_uptime: 0.0, chilled_ground_uptime: 0.0,
+        shock_uptime: 0.0, ignite_uptime: 0.0, ice_bite_uptime: 0.0,
+        flam_sum_end: 0.0, bleed_dps_end: 0.0, unb_fury_end: 0.0,
+        ss_freezes: 0i32, _pad: 0i32,
+    }
+    sebbuild.combat_sim.CombatFinishC {
+        ail: empty_a, mana: empty_l.clone(), life: empty_l.clone(), self_life: empty_l,
+        total_ignite_dmg: 0.0, total_poison_dmg: 0.0, max_self_life_last_q_pct: 0.0,
+    }
+}
+
+priv fn call_stateless_hit_fn(
+    hit_fn: fn(TimelineState, f64, bool) -> HitEvalOutput,
+    st: TimelineState,
+    t: f64,
+    is_ambush: bool,
+) -> HitEvalOutput {
+    hit_fn(st, t, is_ambush)
+}
+
 /// Core pure-Blood timeline simulation loop fusing `sebbuild.combat_sim.CombatSession`
 /// with native utility casts, all 5 Heralds, W19 bugfixes, and declarative attack triggers.
-pub fn simulate_timeline(
+/// Accepts an arbitrary read-borrowed context `ctx: C` so callers such as `poe_sim`
+/// can evaluate real `SkillHitTemplate` state without capturing function pointers.
+/// Zero per-tick clones and zero per-tick heap allocations.
+pub fn simulate_timeline_with_ctx<C>(
     cfg: TimelineConfig,
-    hit_fn: fn(TimelineState, f64, bool) -> HitEvalOutput,
+    ctx: C,
+    hit_fn: fn(C, TimelineState, f64, bool) -> HitEvalOutput,
 ) -> TimelineReport {
-    let st = TimelineState.new(cfg.clone())
-    let session_h: u64 = sebbuild.combat_sim.combat_session_new(cfg.session_cfg.clone())
+    let st = TimelineState.new(cfg)
+    let session_h: u64 = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
     if session_h == 0u64 {
-        let empty_l = sebbuild.combat_sim.LedgerReportC {
-            min_pool: 0.0, end_pool: 0.0, total_spent: 0.0, total_drain_deficit: 0.0,
-            total_regen_effective: 0.0, total_leech_effective: 0.0, total_instant_leech: 0.0,
-            total_recoup_effective: 0.0, total_on_hit_effective: 0.0, total_flask_effective: 0.0,
-            energy_residual: 0.0, oom_events: 1i32, _pad: 0i32,
-        }
-        let empty_a = sebbuild.combat_sim.AilmentReportC {
-            biting_frost: 0.0, agile_rec: 0.0, crashing_wave: 0.0, vile_wounds: 0.0,
-            echoing_frost: 0.0, echoing_thunder: 0.0, echoing_flames: 0.0,
-            blind: 0.0, blind_on_hit: 0.0, blind_shroud: 0.0, bleed: 0.0,
-            freeze_uptime: 0.0, chill_uptime: 0.0, chilled_ground_uptime: 0.0,
-            shock_uptime: 0.0, ignite_uptime: 0.0, ice_bite_uptime: 0.0,
-            flam_sum_end: 0.0, bleed_dps_end: 0.0, unb_fury_end: 0.0,
-            ss_freezes: 0i32, _pad: 0i32,
-        }
-        let empty_fin = sebbuild.combat_sim.CombatFinishC {
-            ail: empty_a, mana: empty_l.clone(), life: empty_l.clone(), self_life: empty_l,
-            total_ignite_dmg: 0.0, total_poison_dmg: 0.0, max_self_life_last_q_pct: 0.0,
-        }
-        return build_report(mut st, cfg, empty_fin)
+        return build_report(mut st, cfg, empty_combat_finish())
     }
 
     let is_boss: bool = cfg.scenario.is_boss()
@@ -209,14 +225,14 @@ pub fn simulate_timeline(
 
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
         // 1. Check ready opener/utility casts first.
-        if step_utility_casts(mut st, cfg.clone(), session_h) {
+        if st.util.enabled && step_utility_casts(mut st, cfg, session_h) {
             st.steps_run = st.steps_run + 1i32
             continue
         }
 
         let t: f64 = st.t
         let is_ambush: bool = st.util.ambush_pending
-        let hit: HitEvalOutput = hit_fn(st.clone(), t, is_ambush)
+        let hit: HitEvalOutput = hit_fn(ctx, st, t, is_ambush)
         let fl: u32 = hit.flags
         let is_attack: bool = has_u32(fl, HIT_FLAG_ATTACK)
         let is_herald: bool = has_u32(fl, HIT_FLAG_HERALD)
@@ -265,9 +281,13 @@ pub fn simulate_timeline(
         }
 
         // Update active Wither stacks & Archon / Banner / Mark flags
-        prune_withers(mut st, t)
-        let active_w: i32 = count_active_withers(st, t)
-        let wither_hit_mult: f64 = 1.0 + 0.05 * active_w.to_f64() * (1.0 + cfg.wither_mag_inc)
+        let active_w: i32 = if st.withers_len > 0i32 {
+            prune_withers(mut st, t)
+            if st.withers_len > 10i32 { 10i32 } else { st.withers_len }
+        } else {
+            0i32
+        }
+        let wither_hit_mult: f64 = 1.0 + 0.05 * active_w.to_f64() * (1.0 + cfg.wither_mag_inc / 100.0)
         let wither_dot_mult: f64 = wither_hit_mult
         let archon_on: bool = t < st.util.archon_until
         let banner_on: bool = t < st.util.wb_until
@@ -335,8 +355,8 @@ pub fn simulate_timeline(
         // Declarative attack-triggered effects & Wither/Impale/Archon tornadoes
         step_attack_triggered_effects(
             mut st,
-            cfg.clone(),
-            hit.clone(),
+            cfg,
+            hit,
             cycle_dmg,
             h_tot,
             h_pre_p,
@@ -655,7 +675,7 @@ pub fn simulate_timeline(
             let single_hit: f64 = if n_hits == 1i32 { h_tot * frac } else { h_tot }
             step_herald_effects(
                 mut st,
-                cfg.clone(),
+                cfg,
                 session_h,
                 st_dmg,
                 single_hit,
@@ -723,7 +743,9 @@ pub fn simulate_timeline(
         }
 
         // Advance Darkness & Shades (W19 probability-weighted Grim Bargain!)
-        advance_darkness_and_shades(mut st, cfg.clone(), dt)
+        if st.util.has_shade_sys {
+            advance_darkness_and_shades(mut st, cfg, dt)
+        }
 
         st.t = t_next
         st.steps_run = st.steps_run + 1i32
@@ -733,42 +755,30 @@ pub fn simulate_timeline(
     let _ = sebbuild.combat_sim.combat_session_drop(session_h)
     match fin_opt {
         .Some(fin) => build_report(mut st, cfg, fin),
-        .None => {
-            let empty_l = sebbuild.combat_sim.LedgerReportC {
-                min_pool: 0.0, end_pool: 0.0, total_spent: 0.0, total_drain_deficit: 0.0,
-                total_regen_effective: 0.0, total_leech_effective: 0.0, total_instant_leech: 0.0,
-                total_recoup_effective: 0.0, total_on_hit_effective: 0.0, total_flask_effective: 0.0,
-                energy_residual: 0.0, oom_events: 1i32, _pad: 0i32,
-            }
-            let empty_a = sebbuild.combat_sim.AilmentReportC {
-                biting_frost: 0.0, agile_rec: 0.0, crashing_wave: 0.0, vile_wounds: 0.0,
-                echoing_frost: 0.0, echoing_thunder: 0.0, echoing_flames: 0.0,
-                blind: 0.0, blind_on_hit: 0.0, blind_shroud: 0.0, bleed: 0.0,
-                freeze_uptime: 0.0, chill_uptime: 0.0, chilled_ground_uptime: 0.0,
-                shock_uptime: 0.0, ignite_uptime: 0.0, ice_bite_uptime: 0.0,
-                flam_sum_end: 0.0, bleed_dps_end: 0.0, unb_fury_end: 0.0,
-                ss_freezes: 0i32, _pad: 0i32,
-            }
-            let empty_fin = sebbuild.combat_sim.CombatFinishC {
-                ail: empty_a, mana: empty_l.clone(), life: empty_l.clone(), self_life: empty_l,
-                total_ignite_dmg: 0.0, total_poison_dmg: 0.0, max_self_life_last_q_pct: 0.0,
-            }
-            build_report(mut st, cfg, empty_fin)
-        },
+        .None => build_report(mut st, cfg, empty_combat_finish()),
     }
 }
 
-/// Unified steady-state timeline runner executing:
+/// Stateless callback wrapper forwarding to `simulate_timeline_with_ctx`.
+pub fn simulate_timeline(
+    cfg: TimelineConfig,
+    hit_fn: fn(TimelineState, f64, bool) -> HitEvalOutput,
+) -> TimelineReport {
+    simulate_timeline_with_ctx(cfg, hit_fn, call_stateless_hit_fn)
+}
+
+/// Unified context-carrying steady-state timeline runner executing:
 /// 1. The primary timeline (`cfg.dur_s`),
 /// 2. A 60-pack steady-state sustain check (extended Clear/Expedition duration), and
 /// 3. A fast-pack burst sustain check (`fast_pack_dur_s`),
 /// all natively inside Blood with zero Python round-trips!
-pub fn simulate_timeline_steady_state(
+pub fn simulate_timeline_steady_state_with_ctx<C>(
     cfg: TimelineConfig,
-    hit_fn: fn(TimelineState, f64, bool) -> HitEvalOutput,
+    ctx: C,
+    hit_fn: fn(C, TimelineState, f64, bool) -> HitEvalOutput,
     fast_pack_dur_s: f64,
 ) -> (TimelineReport, SustainCheckReport) {
-    let primary_rep = simulate_timeline(cfg.clone(), hit_fn)
+    let primary_rep = simulate_timeline_with_ctx(cfg, ctx, hit_fn)
 
     // 60-pack steady-state sustain verification
     let ss_cfg = cfg.clone()
@@ -784,14 +794,14 @@ pub fn simulate_timeline_steady_state(
     ss_cfg.session_cfg.dur_s = ss_cfg.dur_s
     ss_cfg.session_cfg.ail_cfg.t_end = ss_cfg.dur_s
     ss_cfg.max_steps = 40000i32
-    let ss_rep = simulate_timeline(ss_cfg, hit_fn)
+    let ss_rep = simulate_timeline_with_ctx(ss_cfg, ctx, hit_fn)
 
     // Fast-pack burst sustain verification
     let fp_cfg = cfg.clone()
     fp_cfg.dur_s = std.f64.max(1.0, fast_pack_dur_s)
     fp_cfg.session_cfg.dur_s = fp_cfg.dur_s
     fp_cfg.session_cfg.ail_cfg.t_end = fp_cfg.dur_s
-    let fp_rep = simulate_timeline(fp_cfg, hit_fn)
+    let fp_rep = simulate_timeline_with_ctx(fp_cfg, ctx, hit_fn)
 
     let ss_ok: bool = ss_rep.mana_ok && ss_rep.life_ok && ss_rep.self_drain_ok
     let fp_ok: bool = fp_rep.mana_ok && fp_rep.life_ok && fp_rep.self_drain_ok
@@ -811,6 +821,15 @@ pub fn simulate_timeline_steady_state(
         packs_simulated: ss_rep.packs_killed,
     }
     (primary_rep, sus)
+}
+
+/// Stateless steady-state callback wrapper forwarding to `simulate_timeline_steady_state_with_ctx`.
+pub fn simulate_timeline_steady_state(
+    cfg: TimelineConfig,
+    hit_fn: fn(TimelineState, f64, bool) -> HitEvalOutput,
+    fast_pack_dur_s: f64,
+) -> (TimelineReport, SustainCheckReport) {
+    simulate_timeline_steady_state_with_ctx(cfg, hit_fn, call_stateless_hit_fn, fast_pack_dur_s)
 }
 
 /// Pass-through to `sebbuild.combat_sim.combat_session_run_burst` for zero-alloc

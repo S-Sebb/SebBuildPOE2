@@ -206,6 +206,7 @@ priv fn build_sub_req_mask(sub_to_g: [i32], root_idx: i32, req_mask: [u8]) -> (V
 // ---------------------------------------------------------------------------
 // LNS Ruin-and-Recreate using exact O(N * B) Tree-DP recreate operator
 // ---------------------------------------------------------------------------
+@derive(Copy)
 pub struct LnsConfig {
     pub max_rounds: i32 = 2i32,
     pub max_ruins_per_round: i32 = 12i32,
@@ -279,6 +280,11 @@ pub fn lns_ruin_and_recreate(
     let dp_budget_incl_root = budget + 1i32
     let seen_ruins = Vec.new<sebbuild.poe_types.BitSet88>()
     let seen_cands = Vec.new<sebbuild.poe_types.BitSet88>()
+    let next_rem = Vec.new<i32>()
+    let sub_w = Vec.new<f64>()
+    let out_sel = Vec.filled<i32>(dp_budget_incl_root.to_u64(), -1i32)
+    let raw_nids = Vec.with_capacity<i32>(budget.to_u64())
+    let rep = Vec.filled<i32>(budget.to_u64(), -1i32)
 
     for _rnd in 0i32..cfg.max_rounds {
         rounds = rounds + 1i32
@@ -301,11 +307,17 @@ pub fn lns_ruin_and_recreate(
             for wi in 0u64..wcap {
                 if ruin_sets.len() >= max_ruins { break }
                 let r_bs = bitset_from_indices(wheels[wi].view_of())
-                let hit_req = false
-                for x in wheels[wi].view_of() { if req_mask[x.to_u64()] != 0u8 { hit_req = true; break } }
+                let hit_req = for x in wheels[wi].view_of() {
+                    if req_mask[x.to_u64()] != 0u8 { break true }
+                } else {
+                    false
+                }
                 if hit_req { continue }
-                let dup = false
-                for sr in seen_ruins.view_of() { if bitset_eq(sr, r_bs) { dup = true; break } }
+                let dup = for sr in seen_ruins.view_of() {
+                    if bitset_eq(sr, r_bs) { break true }
+                } else {
+                    false
+                }
                 if !dup {
                     seen_ruins.push(r_bs)
                     ruin_sets.push(wheels[wi].clone())
@@ -320,12 +332,18 @@ pub fn lns_ruin_and_recreate(
             let ccap = std.num.min(cycs.len(), 4u64)
             for ci in 0u64..ccap {
                 if ruin_sets.len() >= max_ruins { break }
-                let hit_req = false
-                for x in cycs[ci].view_of() { if req_mask[x.to_u64()] != 0u8 { hit_req = true; break } }
+                let hit_req = for x in cycs[ci].view_of() {
+                    if req_mask[x.to_u64()] != 0u8 { break true }
+                } else {
+                    false
+                }
                 if hit_req { continue }
                 let r_bs = bitset_from_indices(cycs[ci].view_of())
-                let dup = false
-                for sr in seen_ruins.view_of() { if bitset_eq(sr, r_bs) { dup = true; break } }
+                let dup = for sr in seen_ruins.view_of() {
+                    if bitset_eq(sr, r_bs) { break true }
+                } else {
+                    false
+                }
                 if !dup {
                     seen_ruins.push(r_bs)
                     ruin_sets.push(cycs[ci].clone())
@@ -340,8 +358,11 @@ pub fn lns_ruin_and_recreate(
                 if ruin_sets.len() >= max_ruins { break }
                 if br.len() < eff_min { continue }
                 let r_bs = bitset_from_indices(br.view_of())
-                let dup = false
-                for sr in seen_ruins.view_of() { if bitset_eq(sr, r_bs) { dup = true; break } }
+                let dup = for sr in seen_ruins.view_of() {
+                    if bitset_eq(sr, r_bs) { break true }
+                } else {
+                    false
+                }
                 if !dup {
                     seen_ruins.push(r_bs)
                     ruin_sets.push(br.clone())
@@ -370,16 +391,21 @@ pub fn lns_ruin_and_recreate(
                     }
                 }
                 if best_u < 0i32 { break }
-                let next_rem = Vec.with_capacity<i32>(rem.len())
+                next_rem.clear()
                 for x in rem.view_of() { if x != best_u { next_rem.push(x) } }
+                let tmp_rem = rem
                 rem = next_rem
+                next_rem = tmp_rem
                 peeled.push(best_u)
             }
             if peeled.len() >= eff_min {
                 sort_i32_by_nid_key(mut peeled, masks.nid_key.view_of())
                 let r_bs = bitset_from_indices(peeled.view_of())
-                let dup = false
-                for sr in seen_ruins.view_of() { if bitset_eq(sr, r_bs) { dup = true; break } }
+                let dup = for sr in seen_ruins.view_of() {
+                    if bitset_eq(sr, r_bs) { break true }
+                } else {
+                    false
+                }
                 if !dup {
                     seen_ruins.push(r_bs)
                     ruin_sets.push(peeled)
@@ -430,13 +456,16 @@ pub fn lns_ruin_and_recreate(
                 }
                 let comp = compact_spanning_tree(csr.n, full_ord.view_of(), full_par.view_of(), r_cnt)
                 let sub_n_u = comp.sub_n.to_u64()
-                let sub_w = Vec.with_capacity<f64>(sub_n_u)
+                sub_w.clear()
+                if sub_w.len() < sub_n_u {
+                    sub_w.reserve(sub_n_u - sub_w.len())
+                }
                 for si in 0u64..sub_n_u {
                     let g = comp.sub_to_g[si]
                     sub_w.push(if g == csr.root_idx { 0.0 } else if g.to_u64() < weights.len() { weights[g.to_u64()] } else { 0.0 })
                 }
                 let (sub_req, _) = build_sub_req_mask(comp.sub_to_g.view_of(), csr.root_idx, core_mask.view_of())
-                let out_sel = Vec.filled<i32>(dp_budget_incl_root.to_u64(), -1i32)
+                for k in 0u64..dp_budget_incl_root.to_u64() { out_sel[k] = -1i32 }
                 let (rc, cnt, _) = sebbuild.tree_engine.solve_tree_knapsack_exact(
                     comp.sub_n,
                     comp.order.view_of(),
@@ -451,12 +480,12 @@ pub fn lns_ruin_and_recreate(
                 if rc != 0i32 || cnt <= 0i32 {
                     continue
                 }
-                let raw_nids = Vec.with_capacity<i32>(budget.to_u64())
+                raw_nids.clear()
                 for k in 0u64..cnt.to_u64() {
                     let g = comp.sub_to_g[out_sel[k].to_u64()]
                     if g != csr.root_idx { raw_nids.push(g) }
                 }
-                let rep = Vec.filled<i32>(budget.to_u64(), -1i32)
+                for k in 0u64..budget.to_u64() { rep[k] = -1i32 }
                 let rep_cnt = sebbuild.tree_engine.repair_tree_hygiene(
                     csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(),
                     masks.nid_key.view_of(), masks.is_socket.view_of(),
@@ -483,11 +512,14 @@ pub fn lns_ruin_and_recreate(
                 }
                 if rep_cnt == budget {
                     let c_bs = bitset_from_indices(rep.view_of())
-                    let dup = false
-                    for sc in seen_cands.view_of() { if bitset_eq(sc, c_bs) { dup = true; break } }
+                    let dup = for sc in seen_cands.view_of() {
+                        if bitset_eq(sc, c_bs) { break true }
+                    } else {
+                        false
+                    }
                     if !dup {
                         seen_cands.push(c_bs)
-                        recreated.push(rep)
+                        recreated.push(rep.clone())
                     }
                 }
             }
@@ -561,6 +593,7 @@ pub struct GlobalSolveConfig {
     pub tol: f64 = 1e-7,
 }
 
+@derive(Copy)
 pub struct GlobalSolveStats {
     pub iters: i32 = 0i32,
     pub dp_problems: i32 = 0i32,
@@ -653,6 +686,12 @@ pub fn solve_global_passive_tree(
     let prev_jac: Option<StatJacobian> = .None
     let last_weights = Vec.filled<f64>(n, 0.0)
     let dp_budget_incl_root = cfg.budget + 1i32
+    let sub_w = Vec.new<f64>()
+    let out_sel = Vec.filled<i32>(dp_budget_incl_root.to_u64(), -1i32)
+    let raw = Vec.with_capacity<i32>(cfg.budget.to_u64())
+    let rep = Vec.filled<i32>(cfg.budget.to_u64(), -1i32)
+    let elite_trees = Vec.new<Vec<i32>>()
+    let elite_scores = Vec.new<f64>()
 
     for iter in 0i32..cfg.max_iters {
         stats.iters = stats.iters + 1i32
@@ -798,13 +837,13 @@ pub fn solve_global_passive_tree(
             for pi in 0u64..total_probs {
                 let cnt = out_counts[pi]
                 if cnt <= 0i32 { continue }
-                let raw = Vec.with_capacity<i32>(cfg.budget.to_u64())
+                raw.clear()
                 let base_off = pi * bud_u
                 for k in 0u64..cnt.to_u64() {
                     let g = comp.sub_to_g[out_nodes_flat[base_off + k].to_u64()]
                     if g != csr.root_idx { raw.push(g) }
                 }
-                let rep = Vec.filled<i32>(cfg.budget.to_u64(), -1i32)
+                for k in 0u64..cfg.budget.to_u64() { rep[k] = -1i32 }
                 let rep_cnt = sebbuild.tree_engine.repair_tree_hygiene(
                     csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(),
                     masks.nid_key.view_of(), masks.is_socket.view_of(),
@@ -817,15 +856,18 @@ pub fn solve_global_passive_tree(
                 )
                 if rep_cnt == cfg.budget {
                     let c_bs = bitset_from_indices(rep.view_of())
-                    let dup = false
-                    for sb in seen_iter.view_of() { if bitset_eq(sb, c_bs) { dup = true; break } }
+                    let dup = for sb in seen_iter.view_of() {
+                        if bitset_eq(sb, c_bs) { break true }
+                    } else {
+                        false
+                    }
                     if !dup {
                         seen_iter.push(c_bs)
                         for x in rep.view_of() {
                             union_mask[x.to_u64()] = 1u8
                             any_union = true
                         }
-                        iter_cands.push(rep)
+                        iter_cands.push(rep.clone())
                     }
                 }
             }
@@ -851,13 +893,16 @@ pub fn solve_global_passive_tree(
                 if u_cnt < dp_budget_incl_root { continue }
                 let comp = compact_spanning_tree(csr.n, u_ord.view_of(), u_par.view_of(), u_cnt)
                 let sub_n_u = comp.sub_n.to_u64()
-                let sub_w = Vec.with_capacity<f64>(sub_n_u)
+                sub_w.clear()
+                if sub_w.len() < sub_n_u {
+                    sub_w.reserve(sub_n_u - sub_w.len())
+                }
                 for si in 0u64..sub_n_u {
                     let g = comp.sub_to_g[si]
                     sub_w.push(if g == csr.root_idx { 0.0 } else { base_w[g.to_u64()] })
                 }
                 let (sub_req, has_req) = build_sub_req_mask(comp.sub_to_g.view_of(), csr.root_idx, req_mask.view_of())
-                let out_sel = Vec.filled<i32>(dp_budget_incl_root.to_u64(), -1i32)
+                for k in 0u64..dp_budget_incl_root.to_u64() { out_sel[k] = -1i32 }
                 let (rc, cnt, _) = sebbuild.tree_engine.solve_tree_knapsack_exact(
                     comp.sub_n, comp.order.view_of(), comp.parent.view_of(),
                     sub_w.view_of(), sub_req.view_of(), has_req, dp_budget_incl_root,
@@ -865,12 +910,12 @@ pub fn solve_global_passive_tree(
                 )
                 stats.union_dp_runs = stats.union_dp_runs + 1i32
                 if rc != 0i32 || cnt <= 0i32 { continue }
-                let raw = Vec.with_capacity<i32>(cfg.budget.to_u64())
+                raw.clear()
                 for k in 0u64..cnt.to_u64() {
                     let g = comp.sub_to_g[out_sel[k].to_u64()]
                     if g != csr.root_idx { raw.push(g) }
                 }
-                let rep = Vec.filled<i32>(cfg.budget.to_u64(), -1i32)
+                for k in 0u64..cfg.budget.to_u64() { rep[k] = -1i32 }
                 let rep_cnt = sebbuild.tree_engine.repair_tree_hygiene(
                     csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(),
                     masks.nid_key.view_of(), masks.is_socket.view_of(),
@@ -883,11 +928,14 @@ pub fn solve_global_passive_tree(
                 )
                 if rep_cnt == cfg.budget {
                     let c_bs = bitset_from_indices(rep.view_of())
-                    let dup = false
-                    for sb in seen_iter.view_of() { if bitset_eq(sb, c_bs) { dup = true; break } }
+                    let dup = for sb in seen_iter.view_of() {
+                        if bitset_eq(sb, c_bs) { break true }
+                    } else {
+                        false
+                    }
                     if !dup {
                         seen_iter.push(c_bs)
-                        iter_cands.push(rep)
+                        iter_cands.push(rep.clone())
                     }
                 }
             }
@@ -917,8 +965,8 @@ pub fn solve_global_passive_tree(
         } else {
             c_cnt
         }
-        let elite_trees = Vec.new<Vec<i32>>()
-        let elite_scores = Vec.new<f64>()
+        elite_trees.clear()
+        elite_scores.clear()
         let improved_iter = false
 
         for k in 0u64..eval_cap {
@@ -994,9 +1042,8 @@ pub fn solve_global_passive_tree(
                             .Ok(sc) => {
                                 if sc > best_score + cfg.tol {
                                     best_score = sc
-                                    let copied = Vec.with_capacity<i32>(bud_u)
-                                    for x in cand { copied.push(x) }
-                                    best_nodes = copied
+                                    best_nodes.clear()
+                                    for x in cand { best_nodes.push(x) }
                                     improved_iter = true
                                 }
                             },
@@ -1098,6 +1145,7 @@ pub fn solve_global_passive_tree(
 // ---------------------------------------------------------------------------
 // Weapon-Set Split Solvers (Dual-DP, Peel-and-DP, Exact WS Split)
 // ---------------------------------------------------------------------------
+@derive(Copy)
 pub struct WSSplitConfig {
     pub total_budget: i32,
     pub max_ws_points: i32 = 24i32,
@@ -1580,8 +1628,11 @@ pub fn seed_ws_split_from_peel_and_dp(
                 bitset_from_indices(w1.view_of()),
                 bitset_from_indices(w2.view_of()),
             )
-            let dup = false
-            for h0 in seen_h.view_of() { if h0 == zh { dup = true; break } }
+            let dup = for h0 in seen_h.view_of() {
+                if h0 == zh { break true }
+            } else {
+                false
+            }
             if !dup {
                 seen_h.push(zh)
                 out.push(SplitCandidate { shared: sh, ws1: w1, ws2: w2 })
@@ -1840,12 +1891,11 @@ pub fn solve_nested_progression_dp(
             let cur_req_mask = Vec.filled<u8>(n, 0u8)
             let cur_req_list = Vec.new<i32>()
             let chain = Vec.new<Vec<i32>>()
-            let ok_chain = true
 
-            for si in 0u64..num_stages {
+            let ok_chain = for si in 0u64..num_stages {
                 let bud = stage_budgets[si]
                 let dp_bud = bud + 1i32
-                if dp_bud > comp.sub_n { ok_chain = false; break }
+                if dp_bud > comp.sub_n { break false }
                 let max_s: i32 = if si < stage_max_sockets.len() { stage_max_sockets[si] } else { -1i32 }
                 let s_off = si * n
                 let n_fut = (num_stages - si - 1u64).to_f64()
@@ -1889,7 +1939,7 @@ pub fn solve_nested_progression_dp(
                     mut sel.items.slice_mut(0u64, dp_bud.to_u64()),
                 )
                 dp_runs = dp_runs + 1i32
-                if rc != 0i32 || cnt <= 0i32 { ok_chain = false; break }
+                if rc != 0i32 || cnt <= 0i32 { break false }
 
                 let raw = Vec.with_capacity<i32>(bud.to_u64())
                 for k in 0u64..cnt.to_u64() {
@@ -1908,10 +1958,12 @@ pub fn solve_nested_progression_dp(
                     csr.unlock_node.view_of(), csr.unlock_off.view_of(), csr.unlock_req.view_of(),
                     mut rep.items.slice_mut(0u64, bud.to_u64()),
                 )
-                if rep_cnt != bud { ok_chain = false; break }
+                if rep_cnt != bud { break false }
                 cur_req_list = rep.clone()
                 for x in rep.view_of() { cur_req_mask[x.to_u64()] = 1u8 }
                 chain.push(rep)
+            } else {
+                true
             }
             if !ok_chain { continue }
 
@@ -1927,8 +1979,7 @@ pub fn solve_nested_progression_dp(
             chains_evaled = chains_evaled + 1i32
             let tot_sc: f64 = 0.0
             let sc_vec = Vec.with_capacity<f64>(num_stages)
-            let all_ok = true
-            for si in 0u64..num_stages {
+            let all_ok = for si in 0u64..num_stages {
                 match eval_stage_fn(si, chain[si].view_of()) {
                     .Ok(sc) => {
                         tot_sc = tot_sc + sc
@@ -1936,14 +1987,14 @@ pub fn solve_nested_progression_dp(
                     },
                     .Timeout => {
                         timeouts = timeouts + 1i32
-                        all_ok = false
-                        break
+                        break false
                     },
                     .Illegal => {
-                        all_ok = false
-                        break
+                        break false
                     },
                 }
+            } else {
+                true
             }
             if all_ok && (!best_found || tot_sc > best_total) {
                 best_found = true

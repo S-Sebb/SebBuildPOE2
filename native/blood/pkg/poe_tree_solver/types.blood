@@ -1320,18 +1320,18 @@ pub fn find_removable_small_branches_csr(
             }
         }
         let branch = Vec.new<i32>()
-        let has_req_in_b = false
-        for a in alloc {
+        let has_req_in_b = for a in alloc {
             if a >= 0i32 && a.to_u64() < n {
                 let au = a.to_u64()
                 if au != u && vis[au] == 0u8 {
                     if has_req && req_mask[au] != 0u8 {
-                        has_req_in_b = true
-                        break
+                        break true
                     }
                     branch.push(a)
                 }
             }
+        } else {
+            false
         }
         if has_req_in_b || branch.len() == 0u64 {
             continue
@@ -1340,12 +1340,12 @@ pub fn find_removable_small_branches_csr(
         if branch.len() >= 2u64 && branch.len() <= max_size {
             sort_i32_by_nid_key(mut branch, nid_key)
             let bs = bitset_from_indices(branch.view_of())
-            let dup = false
-            for sb in seen_b.view_of() {
+            let dup = for sb in seen_b.view_of() {
                 if bitset_eq(sb, bs) {
-                    dup = true
-                    break
+                    break true
                 }
+            } else {
+                false
             }
             if !dup {
                 seen_b.push(bs)
@@ -1357,12 +1357,12 @@ pub fn find_removable_small_branches_csr(
             bw.push(u.to_i32())
             sort_i32_by_nid_key(mut bw, nid_key)
             let bs = bitset_from_indices(bw.view_of())
-            let dup = false
-            for sb in seen_b.view_of() {
+            let dup = for sb in seen_b.view_of() {
                 if bitset_eq(sb, bs) {
-                    dup = true
-                    break
+                    break true
                 }
+            } else {
+                false
             }
             if !dup {
                 seen_b.push(bs)
@@ -1501,12 +1501,12 @@ pub fn find_connected_frontier_additions_csr(
                 let cand = chosen.clone()
                 sort_i32_by_nid_key(mut cand, nid_key)
                 let bs = bitset_from_indices(cand.view_of())
-                let dup = false
-                for sb in seen_b.view_of() {
+                let dup = for sb in seen_b.view_of() {
                     if bitset_eq(sb, bs) {
-                        dup = true
-                        break
+                        break true
                     }
+                } else {
+                    false
                 }
                 if !dup {
                     seen_b.push(bs)

@@ -312,7 +312,10 @@ pub fn parse_strict_f64(raw: Option<str>, field_name: str) -> f64 fails { PobErr
     val
 }
 
-// Strip optional UTF-8 BOM + leading XML 1.0 declaration (if valid).
+// Strip optional UTF-8 BOM + leading XML 1.0 declaration matching Python `_XML_DECL_RE`.
+// ^\ufeff?\s*<\?xml\s+version=(?:"1\.0"|'1\.0')
+// (?:\s+encoding=(?:"[^"<>?]+"|'[^'<>?]+'))?
+// (?:\s+standalone=(?:"(?:yes|no)"|'(?:yes|no)'))?\s*\?>
 priv fn skip_optional_xml_decl(xml_text: str) -> u64 {
     let n = xml_text.len()
     let pos = 0u64
@@ -325,19 +328,73 @@ priv fn skip_optional_xml_decl(xml_text: str) -> u64 {
     if !starts_with_at(xml_text, pos, "<?xml") {
         return 0u64
     }
-    let close_opt = find_substr_from(xml_text, pos + 5u64, "?>")
-    let close_pos = match close_opt {
-        .Some(p) => p,
-        .None => return 0u64,
-    }
-    if pos + 5u64 >= close_pos || !is_ws_byte(xml_text.byte(pos + 5u64)) {
+    let i = pos + 5u64
+    if i >= n || !is_ws_byte(xml_text.byte(i)) {
         return 0u64
     }
-    let body = str_slice(xml_text, pos + 5u64, close_pos).trim()
-    if !str_starts_with(body, "version=\"1.0\"") && !str_starts_with(body, "version='1.0'") {
+    while i < n && is_ws_byte(xml_text.byte(i)) {
+        i = i + 1u64
+    }
+    if starts_with_at(xml_text, i, "version=\"1.0\"") || starts_with_at(xml_text, i, "version='1.0'") {
+        i = i + 13u64
+    } else {
         return 0u64
     }
-    close_pos + 2u64
+    // Optional encoding="..." or encoding='...' (non-empty, forbidding <, >, ? and matching quote)
+    if i < n && is_ws_byte(xml_text.byte(i)) {
+        let j = i
+        while j < n && is_ws_byte(xml_text.byte(j)) {
+            j = j + 1u64
+        }
+        if starts_with_at(xml_text, j, "encoding=") {
+            let k = j + 9u64
+            if k >= n {
+                return 0u64
+            }
+            let q = xml_text.byte(k)
+            if q != 34u8 && q != 39u8 {
+                return 0u64
+            }
+            k = k + 1u64
+            let val_len = 0u64
+            while k < n && xml_text.byte(k) != q {
+                let b = xml_text.byte(k)
+                if b == 60u8 || b == 62u8 || b == 63u8 {
+                    return 0u64
+                }
+                val_len = val_len + 1u64
+                k = k + 1u64
+            }
+            if val_len == 0u64 || k >= n || xml_text.byte(k) != q {
+                return 0u64
+            }
+            i = k + 1u64
+        }
+    }
+    // Optional standalone="yes"|"no" or standalone='yes'|'no'
+    if i < n && is_ws_byte(xml_text.byte(i)) {
+        let j = i
+        while j < n && is_ws_byte(xml_text.byte(j)) {
+            j = j + 1u64
+        }
+        if starts_with_at(xml_text, j, "standalone=") {
+            let k = j + 11u64
+            if starts_with_at(xml_text, k, "\"yes\"") || starts_with_at(xml_text, k, "'yes'") {
+                i = k + 5u64
+            } else if starts_with_at(xml_text, k, "\"no\"") || starts_with_at(xml_text, k, "'no'") {
+                i = k + 4u64
+            } else {
+                return 0u64
+            }
+        }
+    }
+    while i < n && is_ws_byte(xml_text.byte(i)) {
+        i = i + 1u64
+    }
+    if !starts_with_at(xml_text, i, "?>") {
+        return 0u64
+    }
+    i + 2u64
 }
 
 // Reject raw XML constructs that Python ElementTree / Blood XML and PoB2 runtime/lua/xml.lua parse differently.

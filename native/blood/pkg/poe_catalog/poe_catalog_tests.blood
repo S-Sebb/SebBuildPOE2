@@ -49,9 +49,9 @@ priv fn make_maa_sword_spec(dual_wield: bool) -> sebbuild.poe_types.BuildSpec {
     sebbuild.poe_types.BuildSpec {
         build_id: "maa_sword",
         display_name: "MAA Sword",
-        class_name: "Mercenary",
+        class_name: "Duelist",
         tree_root: 0i32,
-        allowed_ascendancies: ["Mercenary1"],
+        allowed_ascendancies: ["Duelist1"],
         allowed_weapon_classes: ["Two Hand Swords", "One Hand Swords"],
         dual_wield_allowed: dual_wield,
         default_armour_archetype: "ar",
@@ -236,7 +236,7 @@ test "legal_skills_for_spec honors requires_dual_wield (Bug #9) and ascendancy" 
     assert sk_1h[0].name == "Herald of Chayula"
 
     let maa = make_maa_sword_spec(false)
-    let sk_maa = legal_skills_for_spec(cat, maa, chase, "Mercenary1", pool)
+    let sk_maa = legal_skills_for_spec(cat, maa, chase, "Duelist1", pool)
     assert sk_maa.len() == 1u64
     assert sk_maa[0].name == "Sword Slam"
 }}
@@ -255,6 +255,10 @@ test "named unique factories and rare factory anoint normalization (Bug #2)" { p
     assert bb.name == "Belmund's Bane"
     assert bb.base_name == "Winged Dagger"
     assert bb.req_lv == 61i32
+    assert bb.local.phys_min == 99.4
+    assert bb.local.phys_max == 298.1
+    assert bb.local.aps == 1.4
+    assert bb.local.crit_pct == 21.51
 
     let cob = make_cradle_of_blood(cat, .ManaFlask1)
     assert cob.name == "Cradle of Blood"
@@ -266,6 +270,10 @@ test "named unique factories and rare factory anoint normalization (Bug #2)" { p
     assert gt.base_name == "Sanctuary Sword"
     assert gt.req_lv == 10i32
     assert gt.implicit_lines_override.len() == 2u64
+    assert gt.local.phys_min == 24.0
+    assert gt.local.phys_max == 40.8
+    assert gt.local.aps == 1.624
+    assert gt.local.crit_pct == 5.0
 
     let vr = make_valakos_roar(cat, .Charm1)
     assert vr.name == "Valako's Roar"
@@ -276,10 +284,28 @@ test "named unique factories and rare factory anoint normalization (Bug #2)" { p
     assert bp.name == "Blood Price"
     assert bp.base_name == "Fierce Greathelm"
     assert bp.req_lv == 51i32
+    assert bp.local.armour == 611.5
     assert bp.unique_lines.len() == 5u64
     assert bp.unique_lines[2] == "Attacks gain added Physical damage equal to 19% of their Life Cost"
     assert bp.unique_lines[3] == "Enemies in your Presence have at least 10% of Life Reserved"
     assert bp.unique_lines[4] == "Blood Magic"
+
+    let bp_early = make_blood_price(cat, .Early, .Helmet)
+    assert bp_early.local.armour == 592.8
+    let bp_mid = make_blood_price(cat, .Mid, .Helmet)
+    assert bp_mid.local.armour == 599.0
+
+    let oro_chase = make_oros_sacrifice(cat, .Chase, .Weapon1)
+    assert oro_chase.local.phys_min == 0.0
+    assert oro_chase.local.phys_max == 0.0
+    assert oro_chase.local.fire_min == 260.0
+    assert oro_chase.local.fire_max == 392.0
+    assert oro_chase.local.aps == 1.5
+    assert oro_chase.local.crit_pct == 5.0
+    let oro_early = make_oros_sacrifice(cat, .Early, .Weapon1)
+    assert oro_early.local.aps == 1.45
+    let oro_late = make_oros_sacrifice(cat, .Late, .Weapon1)
+    assert oro_late.local.aps == 1.475
 
     // Bug #2: normalized slot `.Amulet` preserves anoint_node & anoint_name
     let empty_tags: [str; 0] = []
@@ -305,4 +331,40 @@ test "Bug #4 canonical ignite_faster_pct only" {
     assert effs.len() == 1u64
     assert effs[0].id == sebbuild.poe_types.STAT_IGNITE_FASTER_PCT
     assert effs[0].val == 15.0
+}
+
+test "roll policy parity with roll_policy.py and decimal affix formatting" {
+    // non-weapon max mods: Campaign 3, Early 3, Mid 3, Late 5, Chase 6
+    assert rare_max_mods(.Campaign, false) == 3u64
+    assert rare_max_mods(.Early, false) == 3u64
+    assert rare_max_mods(.Mid, false) == 3u64
+    assert rare_max_mods(.Late, false) == 5u64
+    assert rare_max_mods(.Chase, false) == 6u64
+
+    // weapon max mods: Campaign 2, Early 2, Mid 3, Late 5, Chase 6
+    assert rare_max_mods(.Campaign, true) == 2u64
+    assert rare_max_mods(.Early, true) == 2u64
+    assert rare_max_mods(.Mid, true) == 3u64
+    assert rare_max_mods(.Late, true) == 5u64
+    assert rare_max_mods(.Chase, true) == 6u64
+
+    // max T1: Campaign/Early/Mid/Late 0, Chase 2
+    assert rare_max_t1(.Campaign) == 0u64
+    assert rare_max_t1(.Early) == 0u64
+    assert rare_max_t1(.Mid) == 0u64
+    assert rare_max_t1(.Late) == 0u64
+    assert rare_max_t1(.Chase) == 2u64
+
+    // roll cap: 0.50 / 0.55 / 0.60 / 0.70 / None
+    assert rare_roll_cap(.Campaign) == .Some(0.50)
+    assert rare_roll_cap(.Early) == .Some(0.55)
+    assert rare_roll_cap(.Mid) == .Some(0.60)
+    assert rare_roll_cap(.Late) == .Some(0.70)
+    assert rare_roll_cap(.Chase) is .None
+
+    // decimal-preserving affix formatting matching item_model.py:1296
+    assert fmt_affix_val(12.0) == "12"
+    assert fmt_affix_val(1.5) == "1.5"
+    assert fmt_affix_val(2.34) == "2.3"
+    assert substitute_ranges_with_vals("Adds (1.2-2.4) to (3-5) Physical Damage", [1.5, 4.0]) == "Adds 1.5 to 4 Physical Damage"
 }

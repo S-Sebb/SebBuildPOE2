@@ -11,6 +11,7 @@ namespace sebbuild.poe_opt_repairs
 // Config Structs
 // ---------------------------------------------------------------------------
 
+@derive(Copy)
 pub struct ResRepairConfig {
     pub base_target_res: f64 = 75.0,
     pub extra_fire: f64 = 0.0,
@@ -31,6 +32,7 @@ pub fn ResRepairConfig.default() -> ResRepairConfig {
     }
 }
 
+@derive(Copy)
 pub struct NetEleRes {
     pub fire: f64,
     pub cold: f64,
@@ -1053,8 +1055,7 @@ pub fn repair_item_rarity(
                 evals = evals + 1i32
             }
             // Verify pinned slots unchanged.
-            let pins_ok = true
-            for slot_i in 0u64..19u64 {
+            let pins_ok = for slot_i in 0u64..19u64 {
                 if ((pinned_mask >> slot_i.to_u32()) & 1u32) == 0u32 { continue }
                 let old_fp = 0u64
                 let new_fp = 0u64
@@ -1068,8 +1069,8 @@ pub fn repair_item_rarity(
                         new_fp = sebbuild.poe_opt_io.item_fingerprint(ni)
                     }
                 }
-                if old_fp != new_fp { pins_ok = false; break }
-            }
+                if old_fp != new_fp { break false }
+            } else { true }
             if !pins_ok { continue }
             let (ok_p2, _tp2, _bdp2) = whole_build_cost_within_budget(econ_db, p_st, stage)
             if !ok_p2 { continue }

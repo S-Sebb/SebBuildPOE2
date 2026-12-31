@@ -452,13 +452,13 @@ pub fn run_gear_beam_search(
     }
 
     let rounds = 0i32
-    let converged = false
+    let filt_a = Vec.new<i32>()
+    let filt_b = Vec.new<i32>()
 
-    for _r in 0i32..cfg.max_rounds {
+    let converged = for _r in 0i32..cfg.max_rounds {
         let seed_idxs = select_beam_seeds(all_valid, expanded_fps, cfg)
         if seed_idxs.len() == 0u64 {
-            converged = true
-            break
+            break true
         }
         rounds = rounds + 1i32
         let queued_fps = fp_set_new(128u64)
@@ -497,9 +497,9 @@ pub fn run_gear_beam_search(
                 if sa >= base_slots.len() || sb >= base_slots.len() { continue }
                 let cur_a = base_slots[sa]
                 let cur_b = base_slots[sb]
-                let filt_a = Vec.new<i32>()
+                filt_a.clear()
                 for v in slot_domains[sa] { if v != cur_a { filt_a.push(v) } }
-                let filt_b = Vec.new<i32>()
+                filt_b.clear()
                 for v in slot_domains[sb] { if v != cur_b { filt_b.push(v) } }
                 let cand_a = stratify_head_tail(filt_a)
                 let cand_b = stratify_head_tail(filt_b)
@@ -547,14 +547,14 @@ pub fn run_gear_beam_search(
         }
 
         if newly_evaled == 0i32 && select_beam_seeds(all_valid, expanded_fps, cfg).len() == 0u64 {
-            converged = true
-            break
+            break true
         }
         // Honor `cfg.tol`: if nothing improved beyond tol and no new seeds remain, converged.
         if !improved_above_tol && newly_evaled == 0i32 {
-            converged = true
-            break
+            break true
         }
+    } else {
+        false
     }
 
     // Compute best per axis across all hard-legal evaluated states.

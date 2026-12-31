@@ -600,6 +600,72 @@ pub fn parse_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Vec<ModOp>
     let v0: f64 = nums[0]
     let is_inc_or_red = std.text.contains(s, "increased ") || std.text.contains(s, "reduced ")
 
+    // 1b. Per-socket scaling lines (checked before generic flat/res/life/mana/spirit/rarity rules)
+    if std.text.contains(s, "per socket filled") || std.text.contains(s, "per socketed rune or soul core") {
+        if std.text.contains(s, "rarity of items found") || std.text.contains(s, "item rarity") {
+            ops.push(ModOp.global(sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET, v0))
+            return ops
+        }
+        if std.text.contains(s, "to all attributes") {
+            ops.push(ModOp.local(LOCAL_STAT_ALL_ATTRS_PER_SOCKET, v0))
+            return ops
+        }
+        if std.text.contains(s, "to all elemental resistances") {
+            ops.push(ModOp.local(LOCAL_STAT_ALL_ELE_RES_PER_SOCKET, v0))
+            return ops
+        }
+        if std.text.contains(s, "to maximum life") {
+            ops.push(ModOp.local(LOCAL_STAT_LIFE_PER_SOCKET, v0))
+            return ops
+        }
+        if std.text.contains(s, "to maximum mana") {
+            ops.push(ModOp.local(LOCAL_STAT_MANA_PER_SOCKET, v0))
+            return ops
+        }
+        if std.text.contains(s, "to chaos resistance") {
+            ops.push(ModOp.local(LOCAL_STAT_CHAOS_RES_PER_SOCKET, v0))
+            return ops
+        }
+        if std.text.contains(s, "global armour, evasion and energy shield") {
+            ops.push(ModOp.local(LOCAL_STAT_GLOBAL_DEF_PCT_PER_SOCKET, v0))
+            return ops
+        }
+        if std.text.contains(s, "life regeneration per second") {
+            ops.push(ModOp.local(LOCAL_STAT_LIFE_REGEN_PER_SOCKET, v0))
+            return ops
+        }
+        if std.text.contains(s, "reduced critical damage bonus") {
+            ops.push(ModOp.local(LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET, v0))
+            return ops
+        }
+        if std.text.contains(s, "to spirit") {
+            ops.push(ModOp.local(LOCAL_STAT_SPIRIT_PER_SOCKET, v0))
+            return ops
+        }
+        if std.text.contains(s, "to stun threshold") {
+            ops.push(ModOp.local(LOCAL_STAT_STUN_THRESH_PER_SOCKET, v0))
+            return ops
+        }
+    }
+
+    // 1c. Socket overrides, flask reduced amount recovered, and quality bonuses
+    if std.text.starts_with(s, "has ") && std.text.contains(s, "augment socket") {
+        ops.push(ModOp.local(LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE, v0))
+        return ops
+    }
+    if std.text.contains(s, "reduced amount recovered") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT, v0))
+        return ops
+    }
+    if std.text.ends_with(s, "to maximum quality") {
+        ops.push(ModOp.local(LOCAL_STAT_MAX_QUALITY_BONUS, v0))
+        return ops
+    }
+    if std.text.ends_with(s, "to quality") && !std.text.contains(s, "maximum quality") {
+        ops.push(ModOp.local(LOCAL_STAT_QUALITY_BONUS, v0))
+        return ops
+    }
+
     // 2. Added flat damage: "Adds X to Y <type> Damage [to Attacks]"
     if std.text.starts_with(s, "adds ") && nums.len() >= 2u64 && std.text.contains(s, " damage") {
         let vmin: f64 = nums[0]
@@ -1086,6 +1152,18 @@ pub fn parse_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Vec<ModOp>
     }
     if std.text.contains(s, "attribute requirements") && is_inc_or_red {
         ops.push(ModOp.global(sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT, signed_pct_val(s, v0)))
+        return ops
+    }
+    if std.text.contains(s, "strength requirement") && is_inc_or_red {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_STR_REQ_INC_PCT, signed_pct_val(s, v0)))
+        return ops
+    }
+    if std.text.contains(s, "dexterity requirement") && is_inc_or_red {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_DEX_REQ_INC_PCT, signed_pct_val(s, v0)))
+        return ops
+    }
+    if std.text.contains(s, "intelligence requirement") && is_inc_or_red {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_INT_REQ_INC_PCT, signed_pct_val(s, v0)))
         return ops
     }
     if std.text.contains(s, "armour also applies to cold damage") {

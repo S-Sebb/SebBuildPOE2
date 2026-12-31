@@ -316,3 +316,130 @@ test "aggregate_tree_stats anoint dedup, small_mult, and O(nnz) apply_swap_delta
     assert sb_scaled.get(sid) == sval * 1.5
     assert sb_anoint.get(sid) == sval
 }
+
+fn load_stage10_tree_ids(path: str) -> (Vec<i32>, i32) needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let bytes = std.sys.Fs.read(path)?
+    let doc = std.json.Cursor.new(bytes.view_of())
+    let ids = Vec.new<i32>()
+    let anoint = -1i32
+    let top = doc
+    while top.next_field()? is .Some(f) {
+        if f.key_eq("stages") && f.value.kind()? == .Object {
+            let st_map = f.value
+            while st_map.next_field()? is .Some(sf) {
+                if sf.key_eq("10") && sf.value.kind()? == .Object {
+                    let s10 = sf.value
+                    while s10.next_field()? is .Some(s10f) {
+                        if s10f.key_eq("state") && s10f.value.kind()? == .Object {
+                            let st = s10f.value
+                            while st.next_field()? is .Some(stf) {
+                                if (stf.key_eq("shared_nodes") || stf.key_eq("ws1_nodes") || stf.key_eq("disconnected_nodes")) && stf.value.kind()? == .Array {
+                                    let arr = parse_id_array(stf.value)?
+                                    for nid in arr {
+                                        ids.push(nid)
+                                    }
+                                } else if stf.key_eq("anoint_node") {
+                                    anoint = parse_id_cursor(stf.value)?
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (ids, anoint)
+}
+
+fn map_raw_ids_to_idxs(bundle: TreeGraphBundle, raw_ids: [i32]) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    for nid in raw_ids {
+        match bundle.raw_id_to_idx.lookup(nid) {
+            .Some(idx) => out.push(idx),
+            .None => {},
+        }
+    }
+    out
+}
+
+test "W4-01 parity fixes on live Chayula Dagger and MAA Sword Chase trees" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+
+    // 1. Live Chayula Dagger Chase tree (Monk / Invoker-Dagger profile)
+    let (ch_raw_ids, ch_anoint_raw) = provide { std.sys.SystemFs } {
+        load_stage10_tree_ids("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+    }
+    assert ch_raw_ids.len() >= 118u64
+    let monk = build_tree_bundle_default(raw, "Monk", ArchetypeMask.invoker_dagger())
+    let ch_idxs = map_raw_ids_to_idxs(monk, ch_raw_ids.view_of())
+    let ch_anoint_idx = monk.raw_id_to_idx.lookup(ch_anoint_raw) ?? -1i32
+    let ch_sb = sebbuild.poe_types.StatBlock.new()
+    aggregate_tree_stats(monk.csr, ch_idxs.view_of(), 1.0, ch_anoint_idx, mut ch_sb)
+
+    // 517 + 9642: es_to_ailment_threshold = 20 (NOT added to es_pct -> 228, not 248)
+    assert ch_sb.get(sebbuild.poe_types.STAT_ES_TO_AILMENT_THRESHOLD) == 20.0
+    assert ch_sb.get(sebbuild.poe_types.STAT_ES_TO_STUN_THRESHOLD) == 20.0
+    assert ch_sb.get(sebbuild.poe_types.STAT_ES_PCT) == 228.0
+    // 23427 + 47270: Chill/Freeze Duration -> TREE_STAT_AILMENT_DUR_INC = 40 (NOT STAT_SKILL_DUR_INC)
+    assert ch_sb.get(TREE_STAT_AILMENT_DUR_INC) == 40.0
+    assert ch_sb.get(sebbuild.poe_types.STAT_SKILL_DUR_INC) == 0.0
+    // 23427: Chill magnitude -> STAT_AILMENT_MAG_INC = 30
+    assert ch_sb.get(sebbuild.poe_types.STAT_AILMENT_MAG_INC) == 30.0
+    // 48974: Mana rec rate if used mana flask past 8s -> TREE_STAT_MREG_USED_MFLASK_8S = 10 (NOT STAT_FLASK_RECOVERY_RATE_INC)
+    assert ch_sb.get(TREE_STAT_MREG_USED_MFLASK_8S) == 10.0
+    assert ch_sb.get(sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC) == 0.0
+    assert ch_sb.get(sebbuild.poe_types.STAT_FLASK_MANA_REC_INC) == 260.0
+    // 52971: The Soul Meridian non-minion reservation efficiency
+    assert ch_sb.get(sebbuild.poe_types.STAT_SPIRIT_RES_EFF) == 10.0
+    // 56453: Killer Instinct named flag
+    assert ch_sb.get(TREE_STAT_KILLER_INSTINCT) == 1.0
+    // 1823: Illuminated Crown Light Radius
+    assert ch_sb.get(TREE_STAT_LOOT_OR_LIGHT_UTILITY) == 20.0
+
+    // 2. Live MAA 2H Sword Chase tree (Duelist / MAA 2H Sword profile)
+    let (maa_raw_ids, maa_anoint_raw) = provide { std.sys.SystemFs } {
+        load_stage10_tree_ids("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+    }
+    assert maa_raw_ids.len() >= 122u64
+    let duelist = build_tree_bundle_default(raw, "Duelist", ArchetypeMask.maa_2h_sword())
+    let maa_idxs = map_raw_ids_to_idxs(duelist, maa_raw_ids.view_of())
+    let maa_anoint_idx = duelist.raw_id_to_idx.lookup(maa_anoint_raw) ?? -1i32
+    let maa_sb = sebbuild.poe_types.StatBlock.new()
+    aggregate_tree_stats(duelist.csr, maa_idxs.view_of(), 1.0, maa_anoint_idx, mut maa_sb)
+
+    // 5728: Ancient Aegis — body_armour_pct = 60 (NOT 120), body_es_pct = 60
+    assert maa_sb.get(sebbuild.poe_types.STAT_BODY_ARMOUR_PCT) == 60.0
+    assert maa_sb.get(sebbuild.poe_types.STAT_BODY_ES_PCT) == 60.0
+    // 17885: Ignite magnitude on you -> TREE_STAT_IGNITE_ON_YOU_RED = 15 (NOT offensive STAT_IGNITE_MAG_INC)
+    assert maa_sb.get(TREE_STAT_IGNITE_ON_YOU_RED) == 15.0
+    assert maa_sb.get(sebbuild.poe_types.STAT_IGNITE_MAG_INC) == 0.0
+    // 14091 + 42981: Cruel Methods Armour Break = 10 + 40 = 50
+    assert maa_sb.get(sebbuild.poe_types.STAT_ARMOUR_BREAK_INC) == 50.0
+    // 18465: Cruel Fate Non-Damaging Ailments magnitude = 20
+    assert maa_sb.get(sebbuild.poe_types.STAT_AILMENT_MAG_INC) == 20.0
+    // 34308 + 43014: Immobilisation Buildup = 12 + 8 = 20
+    assert maa_sb.get(sebbuild.poe_types.STAT_IMMOB_BUILDUP_INC) == 20.0
+    // 9908: Price of Freedom named flag
+    assert maa_sb.get(TREE_STAT_PRICE_OF_FREEDOM) == 1.0
+    // 14205: Rage on Ignite
+    assert maa_sb.get(TREE_STAT_RAGE_EFFECT_OR_GAIN) == 1.0
+    // 21213: Cirel of Tarth's Light Light Radius
+    assert maa_sb.get(TREE_STAT_LOOT_OR_LIGHT_UTILITY) == 10.0
+
+    // Additional spot checks on node-level parsing for all 18 W4-01 nodes
+    let all_arch = ArchetypeMask.all()
+    let n5728_ri = find_raw_node_idx(raw, 5728i32)
+    let p5728 = parse_node_stats(.Notable, raw.nodes[n5728_ri].name, raw.nodes[n5728_ri].stats.view_of(), all_arch)
+    assert lookup_delta(p5728.deltas.view_of(), sebbuild.poe_types.STAT_BODY_ARMOUR_PCT) == 60.0
+    assert lookup_delta(p5728.deltas.view_of(), sebbuild.poe_types.STAT_BODY_ES_PCT) == 60.0
+
+    let n17885_ri = find_raw_node_idx(raw, 17885i32)
+    let p17885 = parse_node_stats(.Small, raw.nodes[n17885_ri].name, raw.nodes[n17885_ri].stats.view_of(), all_arch)
+    assert lookup_delta(p17885.deltas.view_of(), TREE_STAT_IGNITE_ON_YOU_RED) == 15.0
+    assert lookup_delta(p17885.deltas.view_of(), sebbuild.poe_types.STAT_IGNITE_MAG_INC) == 0.0
+
+    let n48974_ri = find_raw_node_idx(raw, 48974i32)
+    let p48974 = parse_node_stats(.Notable, raw.nodes[n48974_ri].name, raw.nodes[n48974_ri].stats.view_of(), ArchetypeMask.invoker_dagger())
+    assert lookup_delta(p48974.deltas.view_of(), TREE_STAT_MREG_USED_MFLASK_8S) == 10.0
+    assert lookup_delta(p48974.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC) == 0.0
+}

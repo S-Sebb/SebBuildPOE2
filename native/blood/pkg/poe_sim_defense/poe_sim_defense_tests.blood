@@ -350,3 +350,283 @@ test "stage objective matches exact 35/30/35 unified weights and penalties" {
     assert std.f64.abs(capped_defense_tiebreak(1.0, MAX_DEFENSE_TIEBREAK_LOG)) < 1e-12
     assert capped_defense_tiebreak(100.0, MAX_DEFENSE_TIEBREAK_LOG) <= MAX_DEFENSE_TIEBREAK_LOG + 1e-12
 }
+
+test "inc_ele_res_pct is never double-applied when already scaled in ws_stats" {
+    // Case 1: Synthetic ws_stats without EX_RAW_*_RES; res[1..3] already scaled to 50% by STAT_INC_ELE_RES_PCT=50%.
+    let ws = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 50.0, 50.0, 50.0, 0.0, 0u64)
+    ws.stats.set(sebbuild.poe_types.STAT_INC_ELE_RES_PCT, 50.0)
+    let ds = compute_defense_for_ws_with(ws, 82i32, true, DefenseExtras.default())
+    // Must stay 50% res => 2000 / 0.50 = 4000 max hit (NOT double-scaled to 75% => 8000!).
+    assert std.f64.abs(ds.fire_max_hit - 4000.0) < 1.0
+    assert std.f64.abs(ds.cold_max_hit - 4000.0) < 1.0
+    assert std.f64.abs(ds.light_max_hit - 4000.0) < 1.0
+
+    // Case 1b: Extra Layer B inc_ele_res_pct delta applies ONLY the incremental delta.
+    // Already scaled 60% = 50% * 1.20; adding +10% extra => 50% * 1.30 = 65% => 2000 / 0.35.
+    let ws_delta = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 60.0, 60.0, 60.0, 0.0, 0u64)
+    ws_delta.stats.set(sebbuild.poe_types.STAT_INC_ELE_RES_PCT, 20.0)
+    let ex_delta = DefenseExtras { inc_ele_res_pct: 10.0 }
+    let ds_delta = compute_defense_for_ws_with(ws_delta, 82i32, true, ex_delta)
+    assert std.f64.abs(ds_delta.fire_max_hit - (2000.0 / 0.35)) < 1.0
+
+    // Case 2: EX_RAW_*_RES populated (like resolve_stats.blood output) => recomputes from raw without doubling.
+    let ws_raw = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 60.0, 60.0, 60.0, 0.0, 0u64)
+    ws_raw.stats.set(sebbuild.poe_types.STAT_INC_ELE_RES_PCT, 20.0)
+    ws_raw.stats.set(sebbuild.poe_types.STAT_EX_RAW_FIRE_RES, 50.0)
+    ws_raw.stats.set(sebbuild.poe_types.STAT_EX_RAW_COLD_RES, 50.0)
+    ws_raw.stats.set(sebbuild.poe_types.STAT_EX_RAW_LIGHT_RES, 50.0)
+    let ds_raw = compute_defense_for_ws_with(ws_raw, 82i32, true, DefenseExtras.default())
+    // 50 * 1.20 = 60% => 2000 / 0.40 = 5000 (NOT 72% => 7142!)
+    assert std.f64.abs(ds_raw.fire_max_hit - 5000.0) < 1.0
+
+    // Case 2b: Self-curse preserves overcap when EX_RAW_*_RES is populated.
+    let ws_oc = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_oc.stats.set(sebbuild.poe_types.STAT_EX_RAW_FIRE_RES, 100.0)
+    ws_oc.stats.set(sebbuild.poe_types.STAT_EX_RAW_COLD_RES, 100.0)
+    ws_oc.stats.set(sebbuild.poe_types.STAT_EX_RAW_LIGHT_RES, 100.0)
+    let ex_curse = DefenseExtras { bare_pob: false, self_cursed: true }
+    let ds_oc = compute_defense_for_ws_with(ws_oc, 82i32, true, ex_curse)
+    // 100 - 12 = 88 >= 75 => still capped at 75% => 8000 (before phys curse multiplier)
+    assert std.f64.abs(ds_oc.fire_max_hit - 8000.0) < 1.0
+    // Verify estimate_pob2_total_ehp_for_ws also avoids double-applying inc_ele_res_pct.
+    let ehp_plain: f64 = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, DefenseExtras.default(), false)
+    let ws_no_inc = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 50.0, 50.0, 50.0, 0.0, 0u64)
+    let ehp_no_inc: f64 = estimate_pob2_total_ehp_for_ws(ws_no_inc, 82i32, true, DefenseExtras.default(), false)
+    assert std.f64.abs(ehp_plain - ehp_no_inc) < 1e-6
+
+    // Case 2c: Override mask keeps overridden res instead of recomputing from EX_RAW_*_RES.
+    let ws_ov = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 50.0, 0.0, 0u64)
+    ws_ov.stats.set(sebbuild.poe_types.STAT_EX_RAW_FIRE_RES, 80.0)
+    ws_ov.stats.set(sebbuild.poe_types.STAT_EX_RES_OVERRIDE_MASK, 1.0)
+    let ds_ov = compute_defense_for_ws_with(ws_ov, 82i32, true, DefenseExtras.default())
+    assert std.f64.abs(ds_ov.fire_max_hit - 2000.0) < 1.0
+}
+
+test "estimate_combat_ehp_for_ws_full wires Layer B buffs and downsides" {
+    let ws = make_test_ws_stats(3000.0, 1000.0, 500.0, 10000.0, 8000.0, 75.0, 75.0, 75.0, 30.0, 0u64)
+    ws.stats.set(sebbuild.poe_types.STAT_EX_RAW_FIRE_RES, 90.0)
+    ws.stats.set(sebbuild.poe_types.STAT_EX_RAW_COLD_RES, 90.0)
+    ws.stats.set(sebbuild.poe_types.STAT_EX_RAW_LIGHT_RES, 90.0)
+    ws.block_pct = 25.0
+
+    let base_ex = DefenseExtras { bare_pob: false }
+    let base_ehp: f64 = estimate_combat_ehp_for_ws_full(ws, 82i32, false, base_ex)
+
+    // Wind Dancer increases evasion => higher Layer B EHP
+    let wd_ex = DefenseExtras { bare_pob: false, wind_dancer_ev_mult: 1.50 }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, wd_ex) > base_ehp
+
+    // Defiance Banner boosts armour & evasion
+    let db_ex = DefenseExtras { bare_pob: false, has_defiance_banner: true }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, db_ex) > base_ehp
+
+    // Dread Banner raises max ele res (with 90% overcap!)
+    let dr_ex = DefenseExtras { bare_pob: false, has_dread_banner: true }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, dr_ex) > base_ehp
+
+    // Scavenged Plating boosts armour only when able to break armour
+    let sp_off = DefenseExtras { bare_pob: false, scavenged_plating_more_ar_per_stack: 0.15, scavenged_plating_can_break_armour: false }
+    let sp_on = DefenseExtras { bare_pob: false, scavenged_plating_more_ar_per_stack: 0.15, scavenged_plating_can_break_armour: true }
+    assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, false, sp_off) - base_ehp) < 1e-6
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, sp_on) > base_ehp
+
+    // Barkskin adds armour from ES lost
+    let bk_ex = DefenseExtras { bare_pob: false, barkskin_es_lost_frac: 0.80 }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, bk_ex) > base_ehp
+
+    // Charge Regulation Endurance boosts armour, evasion, ES
+    let cr_ex = DefenseExtras { bare_pob: false, has_charge_regulation_endurance: true, charge_reg_end_more_def_pct: 25.0 }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, cr_ex) > base_ehp
+
+    // Cloak of Darkness adds guard when darkness skill enabled
+    let cod_ex = DefenseExtras {
+        bare_pob: false,
+        cloak_of_darkness_guard_per_darkness: 1.5,
+        max_darkness: 500.0,
+        has_cloak_of_darkness_skill: true,
+    }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, cod_ex) > base_ehp
+
+    // Magma Barrier + Stone of Lazhwar boost block with shield
+    let mb_ex = DefenseExtras {
+        bare_pob: false,
+        has_shield: true,
+        magma_barrier_block_inc: 30.0,
+        stone_of_lazhwar_block_pct: 10.0,
+    }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, mb_ex) > base_ehp
+
+    // Runic Ward adds to effective pool
+    let rw_ex = DefenseExtras { bare_pob: false, runic_ward_max: 600.0 }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, rw_ex) > base_ehp
+
+    // Abyssus lowers Layer B EHP
+    let ab_ex = DefenseExtras { bare_pob: false, has_abyssus: true, max_rage: 30.0 }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, ab_ex) < base_ehp
+
+    // Self-curse / Atziri's Allure / reflected curses lower Layer B EHP
+    let sc_ex = DefenseExtras { bare_pob: false, self_cursed: true }
+    let aa_ex = DefenseExtras { bare_pob: false, has_atziri_allure: true }
+    let rc_ex = DefenseExtras { bare_pob: false, curses_reflected_to_self: true }
+    let ehp_sc: f64 = estimate_combat_ehp_for_ws_full(ws, 82i32, false, sc_ex)
+    assert ehp_sc < base_ehp
+    assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, false, aa_ex) - ehp_sc) < 1e-6
+    assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, false, rc_ex) - ehp_sc) < 1e-6
+
+    // Reflect shock divides Layer B EHP by 1.30
+    let rs_ex = DefenseExtras { bare_pob: false, reflect_shock_to_self: true }
+    assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, false, rs_ex) - (base_ehp / 1.30)) < 1e-4
+}
+
+test "compute_stage_objective_full includes all parity terms and min_fun_criteria shaping" {
+    let stg = make_test_stage(false, 5000.0)
+    stg.require_ele_res_cap = false
+    stg.min_chaos_res_pct = 20.0
+    stg.min_fun_criteria = 5i32
+
+    let clean_ex = StageObjectiveExtras {
+        has_combat_def: true,
+        pob_ehp_ws1: 5000.0,
+        pob_ehp_ws2: 5000.0,
+        cbt_ehp_ws1: 5000.0,
+        cbt_ehp_ws2: 5000.0,
+        max_life_ws1: 3000.0,
+        max_life_ws2: 3000.0,
+        has_bare_res: true,
+        bare_fire_res_ws1: 75.0,
+        bare_cold_res_ws1: 75.0,
+        bare_light_res_ws1: 75.0,
+        bare_fire_res_ws2: 75.0,
+        bare_cold_res_ws2: 75.0,
+        bare_light_res_ws2: 75.0,
+        bare_chaos_res_ws1: 20.0,
+        bare_chaos_res_ws2: 20.0,
+        fun_criteria_met: 5i32,
+    }
+    let base_v: f64 = compute_stage_objective_full(stg, 100000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 50.0, true, clean_ex)
+
+    // Combat defense bonus & ES/Time of Need recovery bonus
+    let cbt_up = clean_ex
+    cbt_up.cbt_ehp_ws1 = 10000.0
+    cbt_up.cbt_ehp_ws2 = 10000.0
+    cbt_up.es_rec_ws1 = 200.0
+    cbt_up.max_es_ws1 = 2000.0
+    cbt_up.time_of_need_lps_ws2 = 200.0
+    let cbt_up_v: f64 = compute_stage_objective_full(stg, 100000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 50.0, true, cbt_up)
+    assert cbt_up_v > base_v + 0.12 * std.f64.ln(2.0)
+
+    // Combat defense downside uses steeper 0.65 slope
+    let cbt_dn = clean_ex
+    cbt_dn.cbt_ehp_ws1 = 2500.0
+    cbt_dn.cbt_ehp_ws2 = 2500.0
+    let cbt_dn_v: f64 = compute_stage_objective_full(stg, 100000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 50.0, true, cbt_dn)
+    assert std.f64.abs((cbt_dn_v - base_v) - (0.65 * std.f64.ln(0.5))) < 1e-12
+
+    // Mana magnitude penalty (deficit & low margin), waived under blood_magic_both
+    let mana_ex = clean_ex
+    mana_ex.mana_ok_boss = false
+    mana_ex.mana_deficit_boss = 100.0
+    mana_ex.mana_pool_max_boss = 100.0
+    mana_ex.mana_min_pct_clear = 5.0
+    let mana_v: f64 = compute_stage_objective_full(stg, 100000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 50.0, true, mana_ex)
+    let exp_mana_pen: f64 = 0.35 * std.f64.ln(2.0) + 0.03 * ((10.0 / 15.0) * (10.0 / 15.0))
+    assert std.f64.abs((base_v - mana_v) - exp_mana_pen) < 1e-12
+    mana_ex.blood_magic_both = true
+    assert std.f64.abs(compute_stage_objective_full(stg, 100000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 50.0, true, mana_ex) - base_v) < 1e-12
+
+    // attr_deficit, res_deficit, spirit_over, zero_margin, violation_count
+    let pen_ex = clean_ex
+    pen_ex.attr_deficit = 10.0
+    pen_ex.res_deficit = 15.0
+    pen_ex.spirit_over = 20.0
+    pen_ex.zero_margin = 2i32
+    pen_ex.violation_count = 3i32
+    let pen_v: f64 = compute_stage_objective_full(stg, 100000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 50.0, true, pen_ex)
+    let exp_pen: f64 = 6.0 + 0.12 * std.f64.ln(11.0) + 0.12 * std.f64.ln(16.0) + 0.12 * std.f64.ln(21.0) + 0.30
+    assert std.f64.abs((base_v - pen_v) - exp_pen) < 1e-12
+
+    // neg_res_pen & chaos_res_pen
+    let res_ex = clean_ex
+    res_ex.bare_fire_res_ws1 = -10.0
+    res_ex.bare_chaos_res_ws1 = 0.0
+    let res_v: f64 = compute_stage_objective_full(stg, 100000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 50.0, true, res_ex)
+    let exp_res_pen: f64 = (0.008 * 10.0 + 0.0025 * 85.0) + (0.003 * 20.0)
+    assert std.f64.abs((base_v - res_v) - exp_res_pen) < 1e-12
+
+    // min_fun_criteria gate shaping inside playfeel: 3 met vs 5 required => -2*(0.04 + 0.12) = -0.32
+    let fun_ex = clean_ex
+    fun_ex.fun_criteria_met = 3i32
+    let fun_v: f64 = compute_stage_objective_full(stg, 100000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 50.0, true, fun_ex)
+    assert std.f64.abs((base_v - fun_v) - 0.32) < 1e-12
+
+    // Campaign Act 2+ applies 0.5 * combat_def_term
+    let camp = make_test_stage(true, 0.0)
+    let camp_base: f64 = compute_stage_objective_full(camp, 10000.0, 10000.0, 10000.0, 1000.0, 800.0, 15.0, 0.0, 0.0, true, clean_ex)
+    let camp_up: f64 = compute_stage_objective_full(camp, 10000.0, 10000.0, 10000.0, 1000.0, 800.0, 15.0, 0.0, 0.0, true, cbt_up)
+    assert camp_up > camp_base
+}
+
+test "fun_eval excludes persistent herald triggered skills and accepts real travel/radius/cd" {
+    let skills: Vec<sebbuild.poe_types.EquippedSkill> = []
+    skills.push(sebbuild.poe_types.EquippedSkill { name: "MainAttack", role: "primary_clear", weapon_sets_mask: 3u8 })
+    skills.push(sebbuild.poe_types.EquippedSkill { name: "CustomAura", role: "", weapon_sets_mask: 3u8 })
+    skills.push(sebbuild.poe_types.EquippedSkill { name: "Herald of Ice", role: "", weapon_sets_mask: 3u8 })
+    skills.push(sebbuild.poe_types.EquippedSkill { name: "Cast on Crit", role: "", weapon_sets_mask: 3u8 })
+    skills.push(sebbuild.poe_types.EquippedSkill { name: "Blink", role: "travel", weapon_sets_mask: 3u8 })
+    let st = make_test_build_state(95i32, move skills)
+    let boss_tl = make_test_timeline(1000000.0, 0i32, 80.0, 90.0)
+    let clear_tl = make_test_timeline(800000.0, 0i32, 85.0, 95.0)
+    let exp_tl = make_test_timeline(600000.0, 0i32, 80.0, 90.0)
+    let def_min = sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 6000.0,
+        fire_max_hit: 15000.0,
+        cold_max_hit: 15000.0,
+        light_max_hit: 15000.0,
+        ele_max_hit: 15000.0,
+        chaos_max_hit: 8000.0,
+        phys_ehp: 10000.0,
+        ele_ehp: 20000.0,
+        chaos_ehp: 12000.0,
+        total_ehp: 12000.0,
+        effective_pool: 4000.0,
+    }
+    // Bit 1 (CustomAura) marked persistent via mask; bits 2 & 3 excluded by name prefix + mask.
+    let fex_good = FunEvalExtras {
+        persistent_mask: 1u64 << 1u64,
+        herald_mask: 1u64 << 2u64,
+        triggered_mask: 1u64 << 3u64,
+        clear_radius_m_override: 5.5,
+        atk_travel_m_override: 6.5,
+        blink_cd_s_override: 1.5,
+    }
+    let bd_good = evaluate_fun_detailed_with(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, 0u64, fex_good)
+    // Only MainAttack counts => ws1_btns=1 => crit_a (clear_rad 5.5 >= 4.0) & crit_d (atk_travel_m 6.5 >= 5.0) & crit_g (blink_cd 1.5 <= 3.0)
+    assert bd_good.criteria.a_clear_feel
+    assert bd_good.criteria.d_attack_mobility
+    assert bd_good.criteria.g_travel_speed
+
+    // With slow real blink CD (4.0s) and tiny radius (1.5m) and short travel (2.0m), criteria flip to false!
+    let fex_slow = FunEvalExtras {
+        persistent_mask: 1u64 << 1u64,
+        herald_mask: 1u64 << 2u64,
+        triggered_mask: 1u64 << 3u64,
+        clear_radius_m_override: 1.5,
+        atk_travel_m_override: 2.0,
+        blink_cd_s_override: 4.0,
+    }
+    let bd_slow = evaluate_fun_detailed_with(st, boss_tl, clear_tl, exp_tl, def_min, 20.0, 0u64, fex_slow)
+    assert !bd_slow.criteria.a_clear_feel
+    assert !bd_slow.criteria.d_attack_mobility
+    assert !bd_slow.criteria.g_travel_speed
+    assert bd_good.total > bd_slow.total
+
+    // Without persistent_mask, CustomAura counts as 2nd active button => lower clear_btn_pts (10 vs 14).
+    let fex_unmasked = FunEvalExtras {
+        clear_radius_m_override: 5.5,
+        atk_travel_m_override: 6.5,
+        blink_cd_s_override: 1.5,
+    }
+    let (score_masked, _) = evaluate_fun_and_flashy_with(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, 0u64, fex_good)
+    let (score_unmasked, _) = evaluate_fun_and_flashy_with(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, 0u64, fex_unmasked)
+    assert score_masked > score_unmasked
+}

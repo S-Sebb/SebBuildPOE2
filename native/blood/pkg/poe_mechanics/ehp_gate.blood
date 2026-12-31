@@ -86,12 +86,12 @@ fn find_substr(hay: str, needle: str, start: u64) -> Option<u64> {
     if start + nn > hn { return .None }
     let limit = hn - nn + 1u64
     for i in start..limit {
-        let matched = true
-        for j in 0u64..nn {
+        let matched = for j in 0u64..nn {
             if hay.byte(i + j) != needle.byte(j) {
-                matched = false
-                break
+                break false
             }
+        } else {
+            true
         }
         if matched {
             return .Some(i)

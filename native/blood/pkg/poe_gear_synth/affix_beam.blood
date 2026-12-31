@@ -663,6 +663,7 @@ pub fn augment_pool_with_bucket_champions(
     out
 }
 
+@derive(Copy)
 pub struct BeamSelectConfig {
     pub max_prefixes: i32 = 3i32,
     pub max_suffixes: i32 = 3i32,
@@ -790,6 +791,10 @@ pub fn beam_select_affixes(
 
     let combo_off = Vec.new<i32>()
     let combo_idx = Vec.new<i32>()
+    let pending = Vec.new<BeamNode>()
+    let out_scores = Vec.new<f64>()
+    let merged = Vec.new<BeamNode>()
+    let merged_keys = Vec.new<AffixDedupKey>()
 
     for ci in 0u64..ordered_cands.len() {
         let aff = ordered_cands[ci]
@@ -798,7 +803,7 @@ pub fn beam_select_affixes(
         let is_t2 = if aff.affix_tier == 2i32 { 1i32 } else { 0i32 }
         let is_ms = cand_is_boots_ms(aff)
 
-        let pending = Vec.new<BeamNode>()
+        pending.clear()
         combo_off.clear()
         combo_idx.clear()
         combo_off.push(0i32)
@@ -843,7 +848,13 @@ pub fn beam_select_affixes(
 
         // Directly call `sebbuild.gear_engine.score_affix_combo_batch` for nonlinear weapon/armour scoring.
         if use_nonlinear {
-            let out_scores = Vec.filled<f64>(pending.len(), 0.0)
+            out_scores.clear()
+            if out_scores.len() < pending.len() {
+                out_scores.reserve(pending.len() - out_scores.len())
+            }
+            for _pi in 0u64..pending.len() {
+                out_scores.push(0.0)
+            }
             let rc = sebbuild.gear_engine.score_affix_combo_batch(
                 gear_cfg,
                 entry_pool,
@@ -861,8 +872,8 @@ pub fn beam_select_affixes(
         }
 
         // Merge beam + pending and deduplicate using packed `(fam_lo, fam_hi, counts_packed)`.
-        let merged = Vec.with_capacity<BeamNode>(beam.len() + pending.len())
-        let merged_keys = Vec.with_capacity<AffixDedupKey>(beam.len() + pending.len())
+        merged.clear()
+        merged_keys.clear()
         for b in beam {
             let dk = pack_affix_dedup_key(b.fam_lo, b.fam_hi, b.n_p, b.n_s, b.n_t1, b.n_t2, b.attr_used)
             insert_dedup_beam(mut merged, mut merged_keys, dk, clone_beam_node(b))
@@ -881,10 +892,10 @@ pub fn beam_select_affixes(
 
         sort_beam_desc(mut merged)
         let keep = if cfg.beam_width < merged.len() { cfg.beam_width } else { merged.len() }
-        beam.clear()
-        for k in 0u64..keep {
-            beam.push(clone_beam_node(merged[k]))
-        }
+        merged.truncate(keep)
+        let next_beam = merged
+        merged = beam
+        beam = next_beam
     }
 
     let winner = if enforce_ms && has_ms_best { best_ms } else { best }

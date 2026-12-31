@@ -6,7 +6,7 @@ namespace sebbuild.poe_gear_synth
 pub const MAX_LIMIT_IDS: u64 = 256u64
 
 // O(1) 256-bit Limit-1 occupancy bitset covering all 226 PoE2 1.0+ limit IDs.
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct LimitBitSet256 {
     pub words: [u64; 4],
 }
@@ -93,6 +93,7 @@ pub fn clone_socket_slot(s: SocketSlotState) -> SocketSlotState {
     }
 }
 
+@derive(Copy)
 pub struct SocketOptConfig {
     pub max_rounds: i32 = 2i32,
     pub top_k_per_socket: u64 = 12u64,
@@ -189,8 +190,11 @@ pub fn optimize_socketables_global(
     let slots = Vec.with_capacity<SocketSlotState>(init_slots.len())
     for s in init_slots {
         let cs = clone_socket_slot(s)
-        while cs.assigned.len() < cs.socket_count {
-            cs.assigned.push(-1i32)
+        if cs.assigned.len() < cs.socket_count {
+            cs.assigned.reserve(cs.socket_count - cs.assigned.len())
+            while cs.assigned.len() < cs.socket_count {
+                cs.assigned.push(-1i32)
+            }
         }
         slots.push(cs)
     }
@@ -201,6 +205,8 @@ pub fn optimize_socketables_global(
     let evals = 1i32
     let improved_rounds = 0i32
     let max_rnd = if cfg.max_rounds < 1i32 { 1i32 } else { cfg.max_rounds }
+    let by_score = Vec.new<i32>()
+    let by_cost = Vec.new<i32>()
 
     for _rnd in 0i32..max_rnd {
         let improved_any = false
@@ -209,8 +215,8 @@ pub fn optimize_socketables_global(
             let is_uniq = slots[si].is_unique
 
             // Build scored & cheapest legal candidate lists for this slot.
-            let by_score = Vec.new<i32>()
-            let by_cost = Vec.new<i32>()
+            by_score.clear()
+            by_cost.clear()
             for li in slots[si].legal_aug_idxs {
                 if li < 0i32 || li.to_u64() >= aug_pool.len() { continue }
                 let a = aug_pool[li.to_u64()]

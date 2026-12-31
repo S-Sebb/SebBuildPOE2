@@ -1066,7 +1066,7 @@ priv fn try_co_adjust_gem_lv(
                         calc_eq_reqs_by_ws(cand.items.view_of(), has3).view_of(), r_c.has_attr_violation,
                     )
                     let _ = best_at_zm
-                    if is_ok_better_gem_lv(r_c.clone(), cur_ev.clone(), lv_t, base_lv, eq.role, min_fun, had_zm, c_m.has_zero_margin) {
+                    if is_ok_better_gem_lv(r_c, cur_ev, lv_t, base_lv, eq.role, min_fun, had_zm, c_m.has_zero_margin) {
                         return (cand, r_c, c_m.has_zero_margin)
                     }
                 }

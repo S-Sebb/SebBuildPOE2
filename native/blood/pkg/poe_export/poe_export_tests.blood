@@ -109,6 +109,12 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
         let ch_summary = export_unified_build(root, ch_spec, ch_loaded.results, ch_out, false, false)?
         verify_exported_pack(ch_summary, "chayula_dagger", "en", "2.3.4", "https://poe.ninja/poe2/pob/kept_ch")?
 
+        // Verify Act 1 .build omits ascendancy before the character ascends
+        let ch_act1_raw = std.sys.Fs.read_text(ch_summary.build_files[0u64])?
+        let ch_act1_cur = std.json.Cursor.new(std.bytes.of_str(ch_act1_raw).view_of())
+        assert (ch_act1_cur.opt_str("ascendancy")? ?? "") == ""
+        assert (ch_act1_cur.opt_str("name")? ?? "") == "Act 1 - Monk (Chayula Dagger)"
+
         // Verify unrelated link key in pob_links.json was preserved
         let ch_links_raw = std.sys.Fs.read_text(std.path.join(std.path.join(ch_out, "pob2"), "pob_links.json"))?
         assert ch_links_raw.contains("keep_other")

@@ -1,0 +1,198 @@
+// Standalone native Blood CLI executable entrypoint for SebBuildPOE2.
+// Port of src/sebbuild_poe2/cli.py.
+namespace sebbuild.sebbuild_cli
+
+priv fn fs_exists_q(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.exists(path)?
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+pub fn auto_detect_repo_root() -> str needs { std.sys.Fs, std.sys.Env } {
+    match std.sys.Env.var_non_empty("SEBBUILD_REPO_ROOT") {
+        .Some(v) => {
+            if fs_exists_q(std.path.join(v, "VERSION")) {
+                return v
+            }
+        },
+        .None => {},
+    }
+    let candidates = [".", "..", "../..", "../../..", "../../../.."]
+    for i in 0u64..candidates.len() {
+        let root = candidates[i]
+        let vpath = std.path.join(root, "VERSION")
+        if fs_exists_q(vpath) {
+            return root.clone()
+        }
+    }
+    "."
+}
+
+priv fn resolve_root(override_opt: Option<str>) -> str needs { std.sys.Fs, std.sys.Env } {
+    match override_opt {
+        .Some(r) => r.clone(),
+        .None => auto_detect_repo_root(),
+    }
+}
+
+priv fn run_print_version(root: str) -> CmdOutput needs { std.sys.Fs } {
+    let ver = try {
+        sebbuild.poe_versions.get_project_version(root)?
+    } catch {
+        std.sys.IoError { path: p, .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: failed to read VERSION at ${p}\n",
+            }
+        },
+        std.Malformed { .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: invalid SemVer in VERSION file\n",
+            }
+        },
+    }
+    CmdOutput {
+        exit_code: 0u8,
+        stdout: "sebbuild ${ver}\n",
+        stderr: "",
+    }
+}
+
+priv fn run_version_cmd(root: str, vargs: VersionArgs) -> CmdOutput needs { std.sys.Fs } {
+    let ver = try {
+        sebbuild.poe_versions.get_project_version(root)?
+    } catch {
+        std.sys.IoError { path: p, .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: failed to read VERSION at ${p}\n",
+            }
+        },
+        std.Malformed { .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: invalid SemVer in VERSION file\n",
+            }
+        },
+    }
+    let manifests = try {
+        sebbuild.poe_versions.list_build_manifests(root)?
+    } catch {
+        std.sys.IoError { path: p, .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: failed to read build manifests under ${p}\n",
+            }
+        },
+        std.Malformed { .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: malformed build manifest\n",
+            }
+        },
+        std.json.Bad { .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: invalid JSON in build manifest\n",
+            }
+        },
+    }
+    let text = if vargs.as_json {
+        sebbuild.poe_versions.format_versions_json(ver, manifests.view_of())
+    } else {
+        sebbuild.poe_versions.format_versions_text(ver, manifests.view_of())
+    }
+    CmdOutput {
+        exit_code: 0u8,
+        stdout: text,
+        stderr: "",
+    }
+}
+
+priv fn run_compare_cmd(cargs: CompareArgs) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let res = try {
+        sebbuild.poe_pob_runner.compare(cargs.skill, cargs.tier, cargs.xml_paths)?
+    } catch {
+        sebbuild.poe_pob_runner.PobError { message: m, .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: ${m}\n",
+            }
+        },
+    }
+    CmdOutput {
+        exit_code: 0u8,
+        stdout: "${res}\n",
+        stderr: "",
+    }
+}
+
+pub fn dispatch_cli(args: [str]) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let parsed = try {
+        parse_cli(args)?
+    } catch {
+        CliParseError { message: m } => {
+            return CmdOutput {
+                exit_code: 2u8,
+                stdout: "",
+                stderr: "sebbuild: error: ${m}\n",
+            }
+        },
+    }
+    let root = resolve_root(parsed.repo_root)
+    match parsed.command {
+        .Help => CmdOutput {
+            exit_code: 0u8,
+            stdout: help_text_for_args(args),
+            stderr: "",
+        },
+        .PrintVersion => run_print_version(root),
+        .Version { args: vargs } => run_version_cmd(root, vargs),
+        .Compare { args: cargs } => run_compare_cmd(cargs),
+        .Unified { args: uargs } => run_unified_optimize(root, uargs),
+        .Sim { args: sargs } => run_sim_command(root, sargs),
+    }
+}
+
+priv fn write_stdout(s: str) needs { std.sys.Stdio } {
+    if s.is_empty() { return }
+    let b = std.bytes.of_str(s)
+    let _ = try {
+        std.sys.Stdio.write_out(b.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+priv fn write_stderr(s: str) needs { std.sys.Stdio } {
+    if s.is_empty() { return }
+    let b = std.bytes.of_str(s)
+    let _ = try {
+        std.sys.Stdio.write_err_bytes(b.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let out = dispatch_cli(args.view_of())
+        write_stdout(out.stdout)
+        write_stderr(out.stderr)
+        out.exit_code
+    }
+}

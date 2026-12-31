@@ -1042,6 +1042,7 @@ pub struct TimelineConfig {
     pub blood_price_pct: f64,
     pub boss_life_reserved_pct: f64,
     pub skill_dur_mult: f64,
+    /// Withered magnitude increased in percentage points (50.0 = +50%, matching `STAT_WITHER_MAG_INC` and `poe_sim_hit`).
     pub wither_mag_inc: f64,
     pub has_wither: bool,
     pub yoke_dur_mult: f64,
