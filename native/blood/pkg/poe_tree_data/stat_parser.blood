@@ -904,6 +904,32 @@ fn is_totem_or_companion_cond(sl: str) -> bool {
     contains_sub(sl, "while you have a companion")
 }
 
+// Guard against conditional recovery / sacrifice / on-kill / threshold lines
+// leaking into `% increased/more/reduced/less maximum Life/Mana/Energy Shield`.
+fn is_non_max_pool_mod(sl: str) -> bool {
+    contains_sub(sl, "recover") ||
+    contains_sub(sl, "restore") ||
+    contains_sub(sl, "sacrifice") ||
+    contains_sub(sl, "lose") ||
+    contains_sub(sl, "gain") ||
+    contains_sub(sl, "on kill") ||
+    contains_sub(sl, "when you") ||
+    contains_sub(sl, "per second") ||
+    contains_sub(sl, "over 1 second") ||
+    contains_sub(sl, "leech") ||
+    contains_sub(sl, "regain") ||
+    contains_sub(sl, "remove") ||
+    contains_sub(sl, "damage") ||
+    contains_sub(sl, "as extra") ||
+    contains_sub(sl, "converted") ||
+    contains_sub(sl, "cost") ||
+    contains_sub(sl, "spend") ||
+    contains_sub(sl, "consume") ||
+    contains_sub(sl, "equal to") ||
+    contains_sub(sl, "freeze threshold") ||
+    contains_sub(sl, "regenerate")
+}
+
 fn check_weapon_miss(sl: str, nl: str, arch: ArchetypeMask) -> bool {
     let any_mentioned = false
     let any_active = false
@@ -1806,15 +1832,15 @@ fn parse_clause(
                     }
                     return 0i32
                 }
-                if contains_sub(sl, "maximum life") {
+                if contains_sub(sl, "maximum life") && !is_non_max_pool_mod(sl) {
                     if is_less { add_delta(mut out, TREE_STAT_LESS_MAX_LIFE_PCT, v) } else { add_delta(mut out, sebbuild.poe_types.STAT_LIFE_PCT, -v) }
                     return 0i32
                 }
-                if contains_sub(sl, "maximum mana") {
+                if contains_sub(sl, "maximum mana") && !is_non_max_pool_mod(sl) {
                     if is_less { add_delta(mut out, TREE_STAT_LESS_MAX_MANA_PCT, v) } else { add_delta(mut out, sebbuild.poe_types.STAT_MANA_PCT, -v) }
                     return 0i32
                 }
-                if contains_sub(sl, "maximum energy shield") {
+                if contains_sub(sl, "maximum energy shield") && !is_non_max_pool_mod(sl) {
                     if is_less { add_delta(mut out, TREE_STAT_LESS_ES_PCT, v) } else { add_delta(mut out, sebbuild.poe_types.STAT_ES_PCT, -v) }
                     return 0i32
                 }
@@ -2344,7 +2370,8 @@ fn parse_clause(
     if contains_sub(sl, "of maximum life converted to energy shield") {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_LIFE_TO_ES_CONV_PCT, v); return 0i32 }, .None => {} }
     }
-    if contains_sub(sl, "maximum life, mana and energy shield") {
+    if contains_sub(sl, "maximum life, mana and energy shield") && !is_non_player_recipient(sl) && !is_non_max_pool_mod(sl) &&
+       (contains_word(sl, "increased") || contains_word(sl, "more")) {
         match extract_first_num(sl) {
             .Some(v) => {
                 add_delta(mut out, sebbuild.poe_types.STAT_LIFE_PCT, v)
@@ -2355,7 +2382,7 @@ fn parse_clause(
             .None => {}
         }
     }
-    if contains_sub(sl, "maximum life") && !is_non_player_recipient(sl) && !contains_sub(sl, "thorns") {
+    if contains_sub(sl, "maximum life") && !is_non_player_recipient(sl) && !contains_sub(sl, "thorns") && !is_non_max_pool_mod(sl) {
         match extract_first_num(sl) {
             .Some(v) => {
                 if contains_sub(sl, "support gems socketed") {
@@ -2364,7 +2391,7 @@ fn parse_clause(
                 if contains_sub(sl, "%") && contains_word(sl, "more") {
                     add_delta(mut out, sebbuild.poe_types.STAT_LIFE_MORE_PCT, v); return 0i32
                 }
-                if contains_sub(sl, "%") {
+                if contains_sub(sl, "%") && contains_word(sl, "increased") {
                     add_delta(mut out, sebbuild.poe_types.STAT_LIFE_PCT, v); return 0i32
                 }
                 if starts_with_sub(sl, "+") {
@@ -2374,13 +2401,13 @@ fn parse_clause(
             .None => {}
         }
     }
-    if contains_sub(sl, "maximum mana") && !contains_sub(sl, "per 100") {
+    if contains_sub(sl, "maximum mana") && !contains_sub(sl, "per 100") && !is_non_player_recipient(sl) && !is_non_max_pool_mod(sl) {
         match extract_first_num(sl) {
             .Some(v) => {
                 if contains_sub(sl, "support gems socketed") {
                     add_delta(mut out, sebbuild.poe_types.STAT_MANA_PCT_IF_BLUE_SUPPORTS, v); return 0i32
                 }
-                if contains_sub(sl, "%") { add_delta(mut out, sebbuild.poe_types.STAT_MANA_PCT, v); return 0i32 }
+                if contains_sub(sl, "%") && contains_word(sl, "increased") { add_delta(mut out, sebbuild.poe_types.STAT_MANA_PCT, v); return 0i32 }
                 if starts_with_sub(sl, "+") { add_delta(mut out, sebbuild.poe_types.STAT_MANA_FLAT, v); return 0i32 }
             }
             .None => {}
@@ -2486,7 +2513,8 @@ fn parse_clause(
        !contains_sub(sl, "thorns") && !contains_sub(sl, "spell damage") && !contains_sub(sl, "attack damage") &&
        !contains_sub(sl, "from equipped") && !contains_sub(sl, "on equipped") && !contains_sub(sl, "while ") &&
        !contains_sub(sl, "recently") && !contains_sub(sl, "in the past") && !contains_sub(sl, "if you") &&
-       !contains_sub(sl, "low life") &&
+       !contains_sub(sl, "low life") && !is_non_max_pool_mod(sl) &&
+       ((starts_with_sub(sl, "+") && !contains_sub(sl, "%")) || contains_word(sl, "increased")) &&
        !is_non_player_recipient(sl) && !has_reduced_or_less(sl) && !is_totem_or_companion_cond(sl) {
         match extract_first_num(sl) {
             .Some(v) => {

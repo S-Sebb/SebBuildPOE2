@@ -631,3 +631,140 @@ test "W12-02 Sunder my Enemies (63713) emits crit-only elemental res ignore" {
     assert sb.get(sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES) > 0.0
     assert sb.get(sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
 }
+
+fn node_has_clean_max_pool_clause(stats: [str]) -> bool {
+    for raw_s in stats {
+        let clauses = split_stat_clauses(raw_s)
+        for c in clauses {
+            let sl = to_lower_ascii(c)
+            let has_pool = contains_sub(sl, "maximum life") || contains_sub(sl, "maximum mana") || contains_sub(sl, "energy shield") || contains_sub(sl, "maximum life, mana and energy shield")
+            let has_mod = contains_word(sl, "increased") || contains_word(sl, "more") || contains_word(sl, "reduced") || contains_word(sl, "less")
+            if has_pool && has_mod && !is_non_max_pool_mod(sl) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+test "W17A-01 Flip the Script (4985), max pool guards across full tree, and Protect me from Harm (65173)" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all_arch = ArchetypeMask.all()
+    let inv = ArchetypeMask.invoker_dagger()
+
+    // 1. Flip the Script (4985): conditional recovery must NEVER leak into % increased maximum Life
+    let n4985_ri = find_raw_node_idx(raw, 4985i32)
+    assert raw.nodes[n4985_ri].name == "Flip the Script"
+    let p4985 = parse_node_stats(.Notable, raw.nodes[n4985_ri].name, raw.nodes[n4985_ri].stats.view_of(), all_arch)
+    assert lookup_delta(p4985.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_PCT) == 0.0
+    assert lookup_delta(p4985.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_MORE_PCT) == 0.0
+    assert lookup_delta(p4985.deltas.view_of(), TREE_STAT_LESS_MAX_LIFE_PCT) == 0.0
+    assert lookup_delta(p4985.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLAT) == 0.0
+
+    let monk = build_tree_bundle_default(raw, "Monk", inv)
+    let fts_idx = monk.raw_id_to_idx.lookup(4985i32) ?? -1i32
+    assert fts_idx >= 0i32
+    let sb_fts = sebbuild.poe_types.StatBlock.new()
+    let fts_arr = [fts_idx]
+    aggregate_tree_stats(monk.csr, fts_arr, 1.0, -1i32, mut sb_fts)
+    assert sb_fts.get(sebbuild.poe_types.STAT_LIFE_PCT) == 0.0
+
+    // 2. Conditional recovery / sacrifice / on-kill / consume / threshold nodes must NOT leak into max Life/Mana/ES
+    let non_pool_ids: [i32; 15] = [
+        4985i32, 48240i32, 1169i32, 53367i32, 16330i32,
+        4560i32, 58932i32, 52191i32, 26085i32, 18280i32,
+        4031i32, 3704i32, 57002i32, 28408i32, 52880i32,
+    ]
+    for nid in non_pool_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let res = parse_node_stats(.Notable, raw.nodes[ri].name, raw.nodes[ri].stats.view_of(), all_arch)
+        assert lookup_delta(res.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_PCT) == 0.0
+        assert lookup_delta(res.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_MORE_PCT) == 0.0
+        assert lookup_delta(res.deltas.view_of(), TREE_STAT_LESS_MAX_LIFE_PCT) == 0.0
+        assert lookup_delta(res.deltas.view_of(), sebbuild.poe_types.STAT_MANA_PCT) == 0.0
+        assert lookup_delta(res.deltas.view_of(), TREE_STAT_LESS_MAX_MANA_PCT) == 0.0
+        assert lookup_delta(res.deltas.view_of(), sebbuild.poe_types.STAT_ES_PCT) == 0.0
+        assert lookup_delta(res.deltas.view_of(), TREE_STAT_LESS_ES_PCT) == 0.0
+    }
+
+    // 3. Genuine % increased / more / reduced / less maximum Life / Mana / ES nodes still parse identically
+    let p5642 = parse_node_stats(.Small, raw.nodes[find_raw_node_idx(raw, 5642i32)].name, raw.nodes[find_raw_node_idx(raw, 5642i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p5642.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_PCT) == 3.0
+
+    let p12000 = parse_node_stats(.Ascendancy, raw.nodes[find_raw_node_idx(raw, 12000i32)].name, raw.nodes[find_raw_node_idx(raw, 12000i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p12000.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_MORE_PCT) == 15.0
+
+    let p53910 = parse_node_stats(.Notable, raw.nodes[find_raw_node_idx(raw, 53910i32)].name, raw.nodes[find_raw_node_idx(raw, 53910i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p53910.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_PCT) == -5.0
+
+    let p30904 = parse_node_stats(.Ascendancy, raw.nodes[find_raw_node_idx(raw, 30904i32)].name, raw.nodes[find_raw_node_idx(raw, 30904i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p30904.deltas.view_of(), TREE_STAT_LESS_MAX_LIFE_PCT) == 15.0
+    assert lookup_delta(p30904.deltas.view_of(), TREE_STAT_LESS_MAX_MANA_PCT) == 15.0
+
+    let p3567 = parse_node_stats(.Notable, raw.nodes[find_raw_node_idx(raw, 3567i32)].name, raw.nodes[find_raw_node_idx(raw, 3567i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p3567.deltas.view_of(), sebbuild.poe_types.STAT_MANA_PCT) == 8.0
+
+    let p3894 = parse_node_stats(.Notable, raw.nodes[find_raw_node_idx(raw, 3894i32)].name, raw.nodes[find_raw_node_idx(raw, 3894i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p3894.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_PCT) == 3.0
+    assert lookup_delta(p3894.deltas.view_of(), sebbuild.poe_types.STAT_MANA_PCT) == 3.0
+    assert lookup_delta(p3894.deltas.view_of(), sebbuild.poe_types.STAT_ES_PCT) == 3.0
+
+    let p62230 = parse_node_stats(.Notable, raw.nodes[find_raw_node_idx(raw, 62230i32)].name, raw.nodes[find_raw_node_idx(raw, 62230i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p62230.deltas.view_of(), sebbuild.poe_types.STAT_ES_PCT) == 50.0
+
+    let p2226 = parse_node_stats(.Notable, raw.nodes[find_raw_node_idx(raw, 2226i32)].name, raw.nodes[find_raw_node_idx(raw, 2226i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p2226.deltas.view_of(), sebbuild.poe_types.STAT_ES_PCT) == -10.0
+    assert lookup_delta(p2226.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_PCT) == -10.0
+
+    // 4. Full-tree sweep: EVERY node emitting max Life/Mana/ES % deltas must have a genuine non-forbidden clause
+    for i in 0u64..raw.nodes.len() {
+        let node = raw.nodes[i]
+        let kind = classify_node_kind(
+            node.ascendancy_id,
+            node.class_start_index,
+            node.name,
+            NodeKindFlags {
+                is_mastery: node.is_mastery,
+                is_only_image: node.is_only_image,
+                is_jewel_socket: node.is_jewel_socket,
+                is_ascendancy_start: node.is_ascendancy_start,
+                is_keystone: node.is_keystone,
+                is_notable: node.is_notable,
+                is_generic_attribute: node.is_generic_attribute,
+            },
+            node.stats.view_of(),
+        )
+        let res = parse_node_stats(kind, node.name, node.stats.view_of(), all_arch)
+        let emits_pool_pct =
+            lookup_delta(res.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_PCT) != 0.0 ||
+            lookup_delta(res.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_MORE_PCT) != 0.0 ||
+            lookup_delta(res.deltas.view_of(), TREE_STAT_LESS_MAX_LIFE_PCT) != 0.0 ||
+            lookup_delta(res.deltas.view_of(), sebbuild.poe_types.STAT_MANA_PCT) != 0.0 ||
+            lookup_delta(res.deltas.view_of(), TREE_STAT_LESS_MAX_MANA_PCT) != 0.0 ||
+            lookup_delta(res.deltas.view_of(), sebbuild.poe_types.STAT_ES_PCT) != 0.0 ||
+            lookup_delta(res.deltas.view_of(), TREE_STAT_LESS_ES_PCT) != 0.0
+        if emits_pool_pct {
+            assert node_has_clean_max_pool_clause(node.stats.view_of())
+        }
+    }
+
+    // 5. Protect me from Harm (65173): emits exactly one TREE_STAT_LESS_EVASION_PCT of 25.0
+    let n65173_ri = find_raw_node_idx(raw, 65173i32)
+    assert raw.nodes[n65173_ri].name == "...and Protect me from Harm"
+    let p65173 = parse_node_stats(.Ascendancy, raw.nodes[n65173_ri].name, raw.nodes[n65173_ri].stats.view_of(), inv)
+    let less_ev_count = 0i32
+    let less_ev_val = 0.0
+    for d in p65173.deltas.view_of() {
+        if d.id == TREE_STAT_LESS_EVASION_PCT {
+            less_ev_count = less_ev_count + 1i32
+            less_ev_val = d.val
+        }
+    }
+    assert less_ev_count == 1i32
+    assert less_ev_val == 25.0
+
+    let sb_pmfh = sebbuild.poe_types.StatBlock.new()
+    let pmfh_arr = [65173i32]
+    aggregate_asc_node_stats(monk, pmfh_arr, mut sb_pmfh)
+    assert sb_pmfh.get(TREE_STAT_LESS_EVASION_PCT) == 25.0
+}
