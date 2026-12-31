@@ -88,6 +88,9 @@ pub struct JsonStageSimMeta {
     pub equip_item_rarity_pct: f64,
     pub primary_clear_skill: str,
     pub asc_assume_surrounded: bool,
+    pub ws1_mastery_node: i32 = 0i32,
+    pub ws2_mastery_node: i32 = 0i32,
+    pub ws3_mastery_node: i32 = 0i32,
 }
 
 // ---------------------------------------------------------------------------
@@ -1386,6 +1389,9 @@ fn load_json_stage_sim_metas_with_augs(
                         let primary_clear = ""
                         let primary_boss_ws1 = ""
                         let asc_assume_surrounded = false
+                        let ws1_mastery_node = 0i32
+                        let ws2_mastery_node = 0i32
+                        let ws3_mastery_node = 0i32
                         let st_opt = try { sc.opt_field("state")? } catch { std.json.Bad { .. } => .None }
                         match st_opt {
                             .Some(stc) => {
@@ -1393,6 +1399,9 @@ fn load_json_stage_sim_metas_with_augs(
                                 match ac_opt {
                                     .Some(acc) => {
                                         asc_assume_surrounded = try { acc.opt_bool("assume_surrounded")? ?? false } catch { std.json.Bad { .. } => false }
+                                        ws1_mastery_node = parse_json_asc_mastery_id(acc, "ws1_mastery")
+                                        ws2_mastery_node = parse_json_asc_mastery_id(acc, "ws2_mastery")
+                                        ws3_mastery_node = parse_json_asc_mastery_id(acc, "ws3_mastery")
                                     },
                                     .None => {},
                                 }
@@ -1480,6 +1489,9 @@ fn load_json_stage_sim_metas_with_augs(
                             equip_item_rarity_pct: iir_shared + iir_min,
                             primary_clear_skill: primary_clear,
                             asc_assume_surrounded: asc_assume_surrounded,
+                            ws1_mastery_node: ws1_mastery_node,
+                            ws2_mastery_node: ws2_mastery_node,
+                            ws3_mastery_node: ws3_mastery_node,
                         })
                     },
                     .None => break,
@@ -1493,6 +1505,27 @@ fn load_json_stage_sim_metas_with_augs(
 
 pub fn load_json_stage_sim_metas(results_json_path: str) -> Vec<JsonStageSimMeta> needs { std.sys.Fs } {
     load_json_stage_sim_metas_with_augs(results_json_path, Map.new<str, f64>())
+}
+
+fn parse_json_asc_mastery_id(c: std.json.Cursor, key: str) -> i32 {
+    let id_opt: Option<i32> = try {
+        match c.opt_field(key)? {
+            .Some(vc) => {
+                match vc.kind()? {
+                    .Str => parse_i32_ascii(vc.as_str()?),
+                    .Number => Option.Some(vc.as_i64()?.to_i32()),
+                    _ => .None,
+                }
+            },
+            .None => .None,
+        }
+    } catch {
+        std.json.Bad { .. } => .None,
+    }
+    match id_opt {
+        .Some(id) => if sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(id) { id } else { 0i32 },
+        .None => 0i32,
+    }
 }
 
 fn find_json_meta(metas: [JsonStageSimMeta], stage_num: i32) -> Option<JsonStageSimMeta> {
@@ -4873,6 +4906,7 @@ fn str_multiset_diff(a: [str], b: [str]) -> (Vec<str>, Vec<str>) {
 }
 
 fn is_allowed_implicit_passive(nid: i32, tree_root: i32, res: AuditResources) -> bool {
+    if sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid) { return false }
     if tree_root > 0i32 && nid == tree_root { return true }
     if res.free_or_start_node_ids.contains(nid) { return true }
     match res.raw_tree.id_to_raw_idx.lookup(nid) {
@@ -4898,19 +4932,21 @@ fn collect_stage_expected_passives(st: sebbuild.poe_types.BuildState) -> Set<i32
     exp
 }
 
-fn normalize_doc_for_core_audit(
+fn normalize_doc_for_core_audit_with_meta(
     doc: sebbuild.poe_audit_core.Pillar4BuildDoc,
     sr: sebbuild.poe_types.UnifiedStageResult,
     tree_root: i32,
     is_zh_tw: bool,
     res: AuditResources,
+    jm_opt: Option<JsonStageSimMeta>,
 ) -> sebbuild.poe_audit_core.Pillar4BuildDoc {
     let exp_nids = collect_stage_expected_passives(sr.state)
     let filtered_pids = Vec.with_capacity<i32>(doc.passive_ids.len())
     for pid in doc.passive_ids {
         if !exp_nids.contains(pid)
             && (is_allowed_implicit_passive(pid, tree_root, res)
-                || is_selected_mc_option(pid, exp_nids, sr.state, res)) {
+                || is_selected_mc_option(pid, exp_nids, sr.state, res)
+                || is_selected_legacy_wm_any(pid, sr.state, jm_opt)) {
             continue
         }
         filtered_pids.push(pid)
@@ -4982,6 +5018,16 @@ fn normalize_doc_for_core_audit(
     }
 }
 
+fn normalize_doc_for_core_audit(
+    doc: sebbuild.poe_audit_core.Pillar4BuildDoc,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    tree_root: i32,
+    is_zh_tw: bool,
+    res: AuditResources,
+) -> sebbuild.poe_audit_core.Pillar4BuildDoc {
+    normalize_doc_for_core_audit_with_meta(doc, sr, tree_root, is_zh_tw, res, .None)
+}
+
 fn is_audit_mastery_node_id(nid: i32) -> bool {
     match nid {
         46444i32 | 13437i32 | 32805i32 | 26196i32 | 33319i32 | 40316i32 | 51065i32 | 55417i32 => true,
@@ -4999,6 +5045,61 @@ fn should_exclude_asc_mastery_node(nid: i32, has_mm: bool) -> bool {
         return false
     }
     is_audit_mastery_node_id(nid)
+}
+
+fn is_selected_legacy_wm_any(
+    nid: i32,
+    st: sebbuild.poe_types.BuildState,
+    jm_opt: Option<JsonStageSimMeta>,
+) -> bool {
+    if !sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid) { return false }
+    if !has_manifold_master_in_state(st) { return false }
+    match jm_opt {
+        .Some(jm) => (jm.ws1_mastery_node > 0i32 && nid == jm.ws1_mastery_node)
+            || (jm.ws2_mastery_node > 0i32 && nid == jm.ws2_mastery_node),
+        .None => false,
+    }
+}
+
+fn is_selected_legacy_wm_for_ws(
+    nid: i32,
+    ws_idx: i32,
+    st: sebbuild.poe_types.BuildState,
+    jm_opt: Option<JsonStageSimMeta>,
+) -> bool {
+    if !sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid) { return false }
+    if !has_manifold_master_in_state(st) { return false }
+    match jm_opt {
+        .Some(jm) => match ws_idx {
+            1i32 => jm.ws1_mastery_node > 0i32 && nid == jm.ws1_mastery_node,
+            2i32 => jm.ws2_mastery_node > 0i32 && nid == jm.ws2_mastery_node,
+            3i32 => jm.ws3_mastery_node > 0i32 && nid == jm.ws3_mastery_node,
+            _ => false,
+        },
+        .None => false,
+    }
+}
+
+fn filter_ws_implicit_passives_with_meta(
+    ws_nodes: [i32],
+    exp_ws_nodes: [i32],
+    st: sebbuild.poe_types.BuildState,
+    ws_idx: i32,
+    tree_root: i32,
+    res: AuditResources,
+    jm_opt: Option<JsonStageSimMeta>,
+) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(ws_nodes.len())
+    for pid in ws_nodes {
+        if !sebbuild.poe_audit_core.i32_vec_contains(exp_ws_nodes, pid)
+            && !sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), pid)
+            && (is_allowed_implicit_passive(pid, tree_root, res)
+                || is_selected_legacy_wm_for_ws(pid, ws_idx, st, jm_opt)) {
+            continue
+        }
+        out.push(pid)
+    }
+    out
 }
 
 fn filter_ws_implicit_passives(
@@ -5051,47 +5152,51 @@ fn is_selected_mc_option(
     false
 }
 
-fn filter_xml_stage_implicit_passives(
+fn filter_xml_stage_implicit_passives_with_meta(
     xs: sebbuild.poe_audit_core.Pillar4XmlStage,
     sr: sebbuild.poe_types.UnifiedStageResult,
     tree_root: i32,
     res: AuditResources,
+    jm_opt: Option<JsonStageSimMeta>,
 ) -> sebbuild.poe_audit_core.Pillar4XmlStage {
     let exp_nids = collect_stage_expected_passives(sr.state)
     let filtered_pids = Vec.with_capacity<i32>(xs.passive_ids.len())
     for pid in xs.passive_ids {
         if !exp_nids.contains(pid)
             && (is_allowed_implicit_passive(pid, tree_root, res)
-                || is_selected_mc_option(pid, exp_nids, sr.state, res)) {
+                || is_selected_mc_option(pid, exp_nids, sr.state, res)
+                || is_selected_legacy_wm_any(pid, sr.state, jm_opt)) {
             continue
         }
         filtered_pids.push(pid)
     }
-    let filtered_ws1 = filter_ws_implicit_passives(
-        xs.ws1_nodes.view_of(), sr.state.ws1_nodes.view_of(), sr.state.asc_nodes.view_of(), tree_root, res,
+    let filtered_ws1 = filter_ws_implicit_passives_with_meta(
+        xs.ws1_nodes.view_of(), sr.state.ws1_nodes.view_of(), sr.state, 1i32, tree_root, res, jm_opt,
     )
-    let filtered_ws2 = filter_ws_implicit_passives(
-        xs.ws2_nodes.view_of(), sr.state.ws2_nodes.view_of(), sr.state.asc_nodes.view_of(), tree_root, res,
+    let filtered_ws2 = filter_ws_implicit_passives_with_meta(
+        xs.ws2_nodes.view_of(), sr.state.ws2_nodes.view_of(), sr.state, 2i32, tree_root, res, jm_opt,
     )
-    let filtered_ws3 = filter_ws_implicit_passives(
-        xs.ws3_nodes.view_of(), sr.state.ws3_nodes.view_of(), sr.state.asc_nodes.view_of(), tree_root, res,
+    let filtered_ws3 = filter_ws_implicit_passives_with_meta(
+        xs.ws3_nodes.view_of(), sr.state.ws3_nodes.view_of(), sr.state, 3i32, tree_root, res, jm_opt,
     )
     // PoB2 encodes isMultipleChoiceOption ascendancy choices (e.g. Traditions of Combat
     // 34566 -> Maraketh Artefacts 37 / Karui Artefacts 49874) as real nodes in <Spec nodes="...">
-    // rather than masteryEffects variant overrides. Mark them satisfied only when the chosen
-    // child option node is actually present in xs.passive_ids.
-    let norm_me_pairs = xs.mastery_node_effects.clone()
-    let seen_me = Set.new<(i32, i32)>()
-    for p in norm_me_pairs {
-        seen_me.insert(p)
+    // rather than masteryEffects variant overrides. Mark them satisfied in variant_override_effects
+    // (NOT mastery_node_effects, so override-only XML keeps mastery_node_effects empty and does not
+    // falsely check travel attributes against masteryEffects) only when the chosen child option
+    // node is actually present in xs.passive_ids.
+    let norm_vo_pairs = xs.variant_override_effects.clone()
+    let seen_vo = Set.new<(i32, i32)>()
+    for p in norm_vo_pairs {
+        seen_vo.insert(p)
     }
-    if !norm_me_pairs.is_empty() || !xs.variant_override_effects.is_empty() {
+    if xs.has_choice_overrides || !xs.mastery_node_effects.is_empty() || !norm_vo_pairs.is_empty() {
         for (cnid, ceff) in sr.state.asc_choices {
-            if ceff <= 0i32 || seen_me.contains((cnid, ceff)) { continue }
+            if ceff <= 0i32 || seen_vo.contains((cnid, ceff)) { continue }
             if sebbuild.poe_audit_core.i32_vec_contains(xs.passive_ids.view_of(), ceff)
                 && is_mc_option_child_of(cnid, ceff, res) {
-                seen_me.insert((cnid, ceff))
-                norm_me_pairs.push((cnid, ceff))
+                seen_vo.insert((cnid, ceff))
+                norm_vo_pairs.push((cnid, ceff))
             }
         }
     }
@@ -5112,8 +5217,70 @@ fn filter_xml_stage_implicit_passives(
         str_override_nodes: xs.str_override_nodes.clone(),
         dex_override_nodes: xs.dex_override_nodes.clone(),
         int_override_nodes: xs.int_override_nodes.clone(),
-        mastery_node_effects: norm_me_pairs,
-        variant_override_effects: xs.variant_override_effects.clone(),
+        mastery_node_effects: xs.mastery_node_effects.clone(),
+        variant_override_effects: norm_vo_pairs,
+    }
+}
+
+fn filter_xml_stage_implicit_passives(
+    xs: sebbuild.poe_audit_core.Pillar4XmlStage,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    tree_root: i32,
+    res: AuditResources,
+) -> sebbuild.poe_audit_core.Pillar4XmlStage {
+    filter_xml_stage_implicit_passives_with_meta(xs, sr, tree_root, res, .None)
+}
+
+fn check_xml_ws_passive_parity_with_meta(
+    sname: str,
+    spec_num: u64,
+    ws_label: str,
+    ws_idx: i32,
+    exp_ws: [i32],
+    got_ws: [i32],
+    st: sebbuild.poe_types.BuildState,
+    tree_root: i32,
+    res: AuditResources,
+    jm_opt: Option<JsonStageSimMeta>,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let missing = Vec.new<i32>()
+    let seen_m = Set.new<i32>()
+    for nid in exp_ws {
+        if !sebbuild.poe_audit_core.i32_vec_contains(got_ws, nid) && seen_m.insert(nid) {
+            missing.push(nid)
+        }
+    }
+    if !missing.is_empty() {
+        let sample = Vec.new<str>()
+        let lim_m = if missing.len() < 5u64 { missing.len() } else { 5u64 }
+        for mi in 0u64..lim_m { sample.push("${missing[mi]}") }
+        let s_joined = std.text.join(sample, ", ")
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, sname, "XML_WS_PASSIVES_MISMATCH",
+            "PoB2 XML Spec[$spec_num] $ws_label missing ${missing.len()} passive node(s): [$s_joined]",
+        )
+    }
+    let extra = Vec.new<i32>()
+    let seen_e = Set.new<i32>()
+    for nid in got_ws {
+        if sebbuild.poe_audit_core.i32_vec_contains(exp_ws, nid) { continue }
+        if sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), nid) { continue }
+        if is_allowed_implicit_passive(nid, tree_root, res) { continue }
+        if is_selected_legacy_wm_for_ws(nid, ws_idx, st, jm_opt) { continue }
+        if seen_e.insert(nid) {
+            extra.push(nid)
+        }
+    }
+    if !extra.is_empty() {
+        let sample = Vec.new<str>()
+        let lim_e = if extra.len() < 5u64 { extra.len() } else { 5u64 }
+        for ei in 0u64..lim_e { sample.push("${extra[ei]}") }
+        let s_joined = std.text.join(sample, ", ")
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, sname, "XML_WS_EXTRA_PASSIVE",
+            "PoB2 XML Spec[$spec_num] $ws_label contains ${extra.len()} unexpected passive node(s): [$s_joined]",
+        )
     }
 }
 
@@ -5231,9 +5398,10 @@ fn xml_gem_is_enabled(g_el: sebbuild.poe_pob_runner.XmlElem) -> bool {
     raw != "false" && raw != "0"
 }
 
-fn audit_pillar_4_xml_parity_with_full(
+fn audit_pillar_4_xml_parity_with_meta(
     stages: [sebbuild.poe_types.UnifiedStageResult],
     full_stages: [sebbuild.poe_types.UnifiedStageResult],
+    json_metas: [JsonStageSimMeta],
     root: sebbuild.poe_pob_runner.XmlElem,
     tree_root: i32,
     res: AuditResources,
@@ -5411,12 +5579,14 @@ fn audit_pillar_4_xml_parity_with_full(
             for xn in xml_ws3_nodes {
                 if seen_xml_all.insert(xn) { xml_nodes.push(xn) }
             }
+            let jm_opt = find_json_meta(json_metas, sr.stage_num)
             let exp_nodes = collect_stage_expected_passives(st)
             let extra_xn = 0i32
             for xn in xml_nodes {
                 if !is_quest_reward_node_id(xn)
                     && !is_allowed_implicit_passive(xn, tree_root, res)
                     && !is_selected_mc_option(xn, exp_nodes, st, res)
+                    && !is_selected_legacy_wm_any(xn, st, jm_opt)
                     && !exp_nodes.contains(xn) {
                     extra_xn = extra_xn + 1i32
                 }
@@ -5460,10 +5630,10 @@ fn audit_pillar_4_xml_parity_with_full(
                 )
             }
             // Independent per-weapon-set XML passive parity (catches swapped WS1/WS2 allocations).
-            check_xml_ws_passive_parity(sname, idx + 1u64, "WeaponSet1", st.ws1_nodes.view_of(), xml_ws1_nodes.view_of(), st.asc_nodes.view_of(), tree_root, res, mut findings)
-            check_xml_ws_passive_parity(sname, idx + 1u64, "WeaponSet2", st.ws2_nodes.view_of(), xml_ws2_nodes.view_of(), st.asc_nodes.view_of(), tree_root, res, mut findings)
+            check_xml_ws_passive_parity_with_meta(sname, idx + 1u64, "WeaponSet1", 1i32, st.ws1_nodes.view_of(), xml_ws1_nodes.view_of(), st, tree_root, res, jm_opt, mut findings)
+            check_xml_ws_passive_parity_with_meta(sname, idx + 1u64, "WeaponSet2", 2i32, st.ws2_nodes.view_of(), xml_ws2_nodes.view_of(), st, tree_root, res, jm_opt, mut findings)
             if !xml_ws3_nodes.is_empty() || !st.ws3_nodes.is_empty() {
-                check_xml_ws_passive_parity(sname, idx + 1u64, "WeaponSet3", st.ws3_nodes.view_of(), xml_ws3_nodes.view_of(), st.asc_nodes.view_of(), tree_root, res, mut findings)
+                check_xml_ws_passive_parity_with_meta(sname, idx + 1u64, "WeaponSet3", 3i32, st.ws3_nodes.view_of(), xml_ws3_nodes.view_of(), st, tree_root, res, jm_opt, mut findings)
             }
 
             // Jewel sockets
@@ -5714,6 +5884,18 @@ fn audit_pillar_4_xml_parity_with_full(
             }
         }
     }
+}
+
+fn audit_pillar_4_xml_parity_with_full(
+    stages: [sebbuild.poe_types.UnifiedStageResult],
+    full_stages: [sebbuild.poe_types.UnifiedStageResult],
+    root: sebbuild.poe_pob_runner.XmlElem,
+    tree_root: i32,
+    res: AuditResources,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let empty_metas: [JsonStageSimMeta; 0] = []
+    audit_pillar_4_xml_parity_with_meta(stages, full_stages, empty_metas, root, tree_root, res, mut findings)
 }
 
 fn audit_pillar_4_xml_parity(
@@ -7187,9 +7369,10 @@ pub fn audit_unified_results_with_options(
                     "PoB2 XML has $xml_spec_count stage specs, expected $expected_exported_count",
                 )
             }
-            audit_pillar_4_xml_parity_with_full(
+            audit_pillar_4_xml_parity_with_meta(
                 effective_results.stages.view_of(),
                 expected_exported_stages.view_of(),
+                json_metas.view_of(),
                 xml_root,
                 full_results.tree_root,
                 res,
@@ -7327,7 +7510,9 @@ pub fn audit_unified_results_with_options(
         let norm_doc = doc.clone()
         for sr in effective_results.stages {
             if sr.stage_num == doc.stage_num {
-                norm_doc = normalize_doc_for_core_audit(doc, sr, full_results.tree_root, is_zh_tw, res)
+                norm_doc = normalize_doc_for_core_audit_with_meta(
+                    doc, sr, full_results.tree_root, is_zh_tw, res, find_json_meta(json_metas.view_of(), sr.stage_num),
+                )
                 break
             }
         }
@@ -7345,8 +7530,9 @@ pub fn audit_unified_results_with_options(
                     for xi in 0u64..xml_stages.len() {
                         let xs = xml_stages[xi]
                         if xi < effective_results.stages.len() {
-                            core_xml_stages.push(filter_xml_stage_implicit_passives(
-                                xs, effective_results.stages[xi], full_results.tree_root, res,
+                            let sr = effective_results.stages[xi]
+                            core_xml_stages.push(filter_xml_stage_implicit_passives_with_meta(
+                                xs, sr, full_results.tree_root, res, find_json_meta(json_metas.view_of(), sr.stage_num),
                             ))
                         } else {
                             core_xml_stages.push(xs.clone())
@@ -7357,8 +7543,8 @@ pub fn audit_unified_results_with_options(
                         match xml_stage_index_for_stage(sr, xml_specs.view_of(), expected_exported_stages.view_of()) {
                             .Some(xi) => {
                                 if xi < xml_stages.len() {
-                                    core_xml_stages.push(filter_xml_stage_implicit_passives(
-                                        xml_stages[xi], sr, full_results.tree_root, res,
+                                    core_xml_stages.push(filter_xml_stage_implicit_passives_with_meta(
+                                        xml_stages[xi], sr, full_results.tree_root, res, find_json_meta(json_metas.view_of(), sr.stage_num),
                                     ))
                                 }
                             },
