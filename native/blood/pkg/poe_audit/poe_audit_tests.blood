@@ -4695,3 +4695,131 @@ test "W26B-07 R22 audit integrity fixes and exact committed pack CI baselines" {
         std.sys.Fs.remove(tmp_dir)?
     }
 }
+
+test "W27B-06 R23 Code 5 #1-#4: jewel mods, ItemSet/SkillSet id lookup, Build header, and missing cert fields" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ma_dir = "../../builds/maa_sword_zh_tw"
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+        let res = load_audit_resources(repo_root)
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let ma_loaded = load_results_from_dir(ma_dir, ma_spec.pob_stem)?
+
+        // Both committed packs must pass all new checks with zero false positives.
+        let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
+        let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
+        assert count_finding_code(ch_rep.findings.view_of(), "XML_JEWELS_MISMATCH") == 0i32
+        assert count_finding_code(ch_rep.findings.view_of(), "XML_ACTIVE_SET_MISMATCH") == 0i32
+        assert count_finding_code(ch_rep.findings.view_of(), "INVALID_POB_XML") == 0i32
+        assert count_finding_code(ch_rep.findings.view_of(), "CERT_STAGE_MISMATCH") == 0i32
+        assert count_finding_code(ch_rep.findings.view_of(), "STALE_OPTIMALITY_CERT") == 0i32
+        assert count_finding_code(ma_rep.findings.view_of(), "XML_JEWELS_MISMATCH") == 0i32
+        assert count_finding_code(ma_rep.findings.view_of(), "XML_ACTIVE_SET_MISMATCH") == 0i32
+        assert count_finding_code(ma_rep.findings.view_of(), "INVALID_POB_XML") == 0i32
+        assert count_finding_code(ma_rep.findings.view_of(), "CERT_STAGE_MISMATCH") == 0i32
+        assert count_finding_code(ma_rep.findings.view_of(), "STALE_OPTIMALITY_CERT") == 0i32
+
+        let ch_xml_path = std.path.join(std.path.join(ch_dir, "pob2"), "chayula_dagger_1.0.xml")
+        let ch_xml_txt = std.sys.Fs.read_text(ch_xml_path)?
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild_w27b06_test")
+        std.sys.Fs.make_dir_all(tmp_dir)?
+
+        // 1. R23 Code 5 #1: Deleting "10% increased Attack Damage" from XML item 160 (stage 9, node 22613)
+        //    MUST trigger XML_JEWELS_MISMATCH.
+        let item160_marker = "<Item id=\"160\">\nRarity: MAGIC\nRare Emerald\nEmerald\nItem Level: 80\nImplicits: 0\n10% increased Attack Damage\n10% increased Mana Recovery from Flasks\nCorrupted"
+        let item160_mut = "<Item id=\"160\">\nRarity: MAGIC\nRare Emerald\nEmerald\nItem Level: 80\nImplicits: 0\n10% increased Mana Recovery from Flasks\nCorrupted"
+        let xml_del_jmod = replace_first_substr(ch_xml_txt, item160_marker, item160_mut)
+        assert xml_del_jmod != ch_xml_txt
+        let root_del_jmod = sebbuild.poe_pob_runner.parse_xml(xml_del_jmod)?
+        let f_jmod = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_del_jmod, ch_loaded.results.tree_root, res, mut f_jmod)
+        assert has_finding_code_sev(f_jmod.view_of(), "XML_JEWELS_MISMATCH", .Critical)
+        assert find_finding_msg(f_jmod.view_of(), "XML_JEWELS_MISMATCH").contains("10% increased Attack Damage")
+
+        // 2. R23 Code 5 #2: Swapping ItemSet IDs 9 and 10 without moving contents
+        //    MUST fail Pillar 4 (XML_ACTIVE_SET_MISMATCH and item mismatch on stage 9/10).
+        let xml_swap_a = replace_first_substr(ch_xml_txt, "<ItemSet id=\"9\"", "<ItemSet id=\"9999\"")
+        let xml_swap_b = replace_first_substr(xml_swap_a, "<ItemSet id=\"10\"", "<ItemSet id=\"9\"")
+        let xml_swap_ids = replace_first_substr(xml_swap_b, "<ItemSet id=\"9999\"", "<ItemSet id=\"10\"")
+        assert xml_swap_ids != ch_xml_txt
+        let root_swap_ids = sebbuild.poe_pob_runner.parse_xml(xml_swap_ids)?
+        let f_swap = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_swap_ids, ch_loaded.results.tree_root, res, mut f_swap)
+        assert has_finding_code_sev(f_swap.view_of(), "XML_ACTIVE_SET_MISMATCH", .Critical)
+        let saw_item_mismatch = has_finding_code(f_swap.view_of(), "XML_ITEM_MISMATCH")
+            || has_finding_code(f_swap.view_of(), "XML_ITEM_MODS_MISMATCH")
+        assert saw_item_mismatch
+
+        // Duplicate ItemSet id="9" must also emit XML_ACTIVE_SET_MISMATCH.
+        let xml_dup_id = replace_first_substr(ch_xml_txt, "<ItemSet id=\"10\"", "<ItemSet id=\"9\"")
+        assert xml_dup_id != ch_xml_txt
+        let root_dup_id = sebbuild.poe_pob_runner.parse_xml(xml_dup_id)?
+        let f_dup = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_dup_id, ch_loaded.results.tree_root, res, mut f_dup)
+        assert has_finding_code_sev(f_dup.view_of(), "XML_ACTIVE_SET_MISMATCH", .Critical)
+
+        // 3. R23 Code 5 #3: Mutating <Build level="98"> to level="1" and mainSocketGroup="1" to "999"
+        //    MUST fail standalone XML audit (load_pillar4_xml_stages_with_root_and_text) with INVALID_POB_XML.
+        let xml_bad_lv = replace_first_substr(ch_xml_txt, "<Build level=\"98\"", "<Build level=\"1\"")
+        assert xml_bad_lv != ch_xml_txt
+        let lv_xml_path = std.path.join(tmp_dir, "chayula_dagger_1.0.xml")
+        std.sys.Fs.write(lv_xml_path, std.bytes.of_str(xml_bad_lv))?
+        let f_lv = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_lv)
+        assert has_finding_code_sev(f_lv.view_of(), "INVALID_POB_XML", .Critical)
+        assert find_finding_msg(f_lv.view_of(), "INVALID_POB_XML").contains("level")
+
+        let xml_bad_mg = replace_first_substr(ch_xml_txt, "mainSocketGroup=\"1\"", "mainSocketGroup=\"999\"")
+        assert xml_bad_mg != ch_xml_txt
+        std.sys.Fs.write(lv_xml_path, std.bytes.of_str(xml_bad_mg))?
+        let f_mg = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_mg)
+        assert has_finding_code_sev(f_mg.view_of(), "INVALID_POB_XML", .Critical)
+        assert find_finding_msg(f_mg.view_of(), "INVALID_POB_XML").contains("mainSocketGroup")
+
+        // 4. R23 Code 5 #4: Deleting optimality_audit.stage_name and baseline_score on Act 1
+        //    MUST fire CERT_STAGE_MISMATCH and STALE_OPTIMALITY_CERT.
+        let ch_res_path = std.path.join(ch_dir, ch_spec.pob_stem)
+        let ch_res_txt = std.sys.Fs.read_text(ch_res_path)?
+        let cert_strip_target = "\"optimality_audit\": {\n        \"stage_name\": \"Act 1\",\n        \"baseline_score\": 7.226135196729565,"
+        let cert_strip_repl = "\"optimality_audit\": {"
+        let cert_strip_txt = replace_first_substr(ch_res_txt, cert_strip_target, cert_strip_repl)
+        assert cert_strip_txt != ch_res_txt
+        let tmp_strip_json = std.path.join(tmp_dir, "stripped_cert.json")
+        std.sys.Fs.write(tmp_strip_json, std.bytes.of_str(cert_strip_txt))?
+        let strip_rep = audit_unified_results_with_options(
+            res, ch_spec, ch_loaded.results, ch_dir,
+            AuditOptions {
+                results_json_path: tmp_strip_json.clone(),
+                stage_filter: 0i32,
+                allow_empty_pob_link: false,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert has_finding_code_sev(strip_rep.findings.view_of(), "CERT_STAGE_MISMATCH", .High)
+        assert has_finding_code_sev(strip_rep.findings.view_of(), "STALE_OPTIMALITY_CERT", .High)
+        let strip_sn_p2 = false
+        let strip_bs_p2 = false
+        for f in strip_rep.findings {
+            if f.code == "CERT_STAGE_MISMATCH" && f.pillar == 2i32 && f.stage == "Act 1" { strip_sn_p2 = true }
+            if f.code == "STALE_OPTIMALITY_CERT" && f.pillar == 2i32 && f.stage == "Act 1" { strip_bs_p2 = true }
+        }
+        assert strip_sn_p2
+        assert strip_bs_p2
+
+        // Also check stale EN prose detection still catches unequipped skills via cached list.
+        let ch_act1_path = std.path.join(std.path.join(ch_dir, "stages"), "Chayula_Dagger_Act_1.build")
+        let ch_act1_txt = std.sys.Fs.read_text(ch_act1_path)?
+        let stale_act1_txt = replace_first_substr(ch_act1_txt, "Blade of Night", "Herald of Chayula")
+        let ch_act1_skills = ch_loaded.results.stages[0u64].state.skills.view_of()
+        let (stale_doc, _ds) = parse_single_build_doc(1i32, "Act 1", stale_act1_txt, ch_act1_skills, res, true)?
+        assert sebbuild.poe_audit_core.str_vec_contains(stale_doc.known_unequipped_skills.view_of(), "Herald of Chayula")
+
+        std.sys.Fs.remove(lv_xml_path)?
+        std.sys.Fs.remove(tmp_strip_json)?
+        std.sys.Fs.remove(tmp_dir)?
+    }
+}

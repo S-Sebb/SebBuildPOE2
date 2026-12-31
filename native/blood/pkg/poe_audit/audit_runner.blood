@@ -32,6 +32,13 @@ pub struct AuditTopology {
     pub raw_id_to_idx: Map<i32, i32>,
 }
 
+pub struct CachedSkillProseEntry {
+    pub norm_key: str,
+    pub en_name: str,
+    pub en_lower: str,
+    pub zh_name: str,
+}
+
 // Pre-loaded read-only PoE2 1.0+ reference tables so callers can audit multiple packs
 // without re-parsing tree-1.0.0.json, gems, items, or economy JSON on every call.
 pub struct AuditResources {
@@ -56,6 +63,7 @@ pub struct AuditResources {
     pub sim_world: Option<sebbuild.poe_sim.WorldContext> = .None,
     pub support_meta_to_name: Map<str, str> = Map.new<str, str>(),
     pub mc_option_node_ids: Set<i32> = Set.new<i32>(),
+    pub skill_prose_candidates: Vec<CachedSkillProseEntry> = [],
 }
 
 // Per-stage extra sim_summary metadata loaded directly from *_unified_results.json
@@ -779,6 +787,25 @@ pub fn load_audit_resources(repo_root: str) -> AuditResources needs { std.sys.Fs
         }
     }
 
+    let skill_prose_candidates = Vec.new<CachedSkillProseEntry>()
+    if has_gems {
+        for sp in gem_db.skills {
+            if sp.name.is_empty() { continue }
+            let nk = sebbuild.poe_types.norm_key(sp.name)
+            let zh_nm = if !sp.name_zh_tw.is_empty() {
+                sp.name_zh_tw.clone()
+            } else {
+                zh_dict.loc_skill(sp.name, .ZhTw)
+            }
+            skill_prose_candidates.push(CachedSkillProseEntry {
+                norm_key: nk,
+                en_name: sp.name.clone(),
+                en_lower: sebbuild.poe_export_core.ascii_lower_str(sp.name),
+                zh_name: zh_nm,
+            })
+        }
+    }
+
     AuditResources {
         repo_root: repo_root.clone(),
         raw_tree: raw_tree,
@@ -801,6 +828,7 @@ pub fn load_audit_resources(repo_root: str) -> AuditResources needs { std.sys.Fs
         sim_world: sim_world,
         support_meta_to_name: support_meta_to_name,
         mc_option_node_ids: mc_option_node_ids,
+        skill_prose_candidates: skill_prose_candidates,
     }
 }
 
@@ -2056,7 +2084,7 @@ fn parse_single_build_doc(
             skill_names: skill_names,
             item_names: item_names,
             tooltip_blobs: tooltip_blobs,
-            known_unequipped_skills: build_known_unequipped_skills(stage_skills, res, false),
+            known_unequipped_skills: build_known_unequipped_skills_for_desc(stage_skills, res, false, desc, true),
             allow_empty_pob_link: allow_empty_pob_link,
             has_ws_passive_split: true,
             shared_passive_ids: shared_passive_ids,
@@ -2109,31 +2137,63 @@ fn check_build_doc_supports_parity(
     }
 }
 
-fn build_known_unequipped_skills(
+priv fn build_known_unequipped_skills_for_desc(
     stage_skills: [sebbuild.poe_types.EquippedSkill],
     res: AuditResources,
     is_zh_tw: bool,
+    desc: str,
+    filter_by_desc: bool,
 ) -> Vec<str> {
     let out = Vec.new<str>()
-    if !res.has_gems { return out }
+    if !res.has_gems && res.skill_prose_candidates.is_empty() { return out }
+    if filter_by_desc && desc.is_empty() { return out }
+    let desc_low = if filter_by_desc && !is_zh_tw {
+        sebbuild.poe_export_core.ascii_lower_str(desc)
+    } else {
+        ""
+    }
     let eq_norm = Set.new<str>()
     let eq_display = Vec.new<str>()
-    for sk in stage_skills {
-        if !sk.enabled { continue }
-        eq_norm.insert(sebbuild.poe_types.norm_key(sk.name))
-        let disp = if is_zh_tw {
-            let loc = res.zh_dict.loc_skill(sk.name, .ZhTw)
-            if !loc.is_empty() { loc } else { sk.name.clone() }
-        } else {
-            sk.name.clone()
-        }
-        eq_display.push(disp)
-    }
+    let eq_built = false
     let seen = Set.new<str>()
+
+    if !res.skill_prose_candidates.is_empty() {
+        for entry in res.skill_prose_candidates {
+            let cand = if is_zh_tw { entry.zh_name } else { entry.en_name }
+            if cand.is_empty() { continue }
+            if filter_by_desc {
+                let hit = if is_zh_tw { desc.contains(cand) } else { desc_low.contains(entry.en_lower) }
+                if !hit { continue }
+            }
+            if !eq_built {
+                for sk in stage_skills {
+                    if !sk.enabled { continue }
+                    eq_norm.insert(sebbuild.poe_types.norm_key(sk.name))
+                    let disp = if is_zh_tw {
+                        let loc = res.zh_dict.loc_skill(sk.name, .ZhTw)
+                        if !loc.is_empty() { loc } else { sk.name.clone() }
+                    } else {
+                        sk.name.clone()
+                    }
+                    eq_display.push(disp)
+                }
+                eq_built = true
+            }
+            if eq_norm.contains(entry.norm_key) || seen.contains(cand) { continue }
+            let shadowed = for ed in eq_display {
+                if ed.contains(cand) { break true }
+            } else {
+                false
+            }
+            if shadowed { continue }
+            seen.insert(cand.clone())
+            out.push(cand.clone())
+        }
+        return out
+    }
+
     for sp in res.gem_db.skills {
         if sp.name.is_empty() { continue }
-        let nk = sebbuild.poe_types.norm_key(sp.name)
-        if eq_norm.contains(nk) { continue }
         let cand = if is_zh_tw {
             if !sp.name_zh_tw.is_empty() {
                 sp.name_zh_tw.clone()
@@ -2143,7 +2203,31 @@ fn build_known_unequipped_skills(
         } else {
             sp.name.clone()
         }
-        if cand.is_empty() || seen.contains(cand) { continue }
+        if cand.is_empty() { continue }
+        if filter_by_desc {
+            let hit = if is_zh_tw {
+                desc.contains(cand)
+            } else {
+                desc_low.contains(sebbuild.poe_export_core.ascii_lower_str(cand))
+            }
+            if !hit { continue }
+        }
+        if !eq_built {
+            for sk in stage_skills {
+                if !sk.enabled { continue }
+                eq_norm.insert(sebbuild.poe_types.norm_key(sk.name))
+                let disp = if is_zh_tw {
+                    let loc = res.zh_dict.loc_skill(sk.name, .ZhTw)
+                    if !loc.is_empty() { loc } else { sk.name.clone() }
+                } else {
+                    sk.name.clone()
+                }
+                eq_display.push(disp)
+            }
+            eq_built = true
+        }
+        let nk = sebbuild.poe_types.norm_key(sp.name)
+        if eq_norm.contains(nk) || seen.contains(cand) { continue }
         let shadowed = for ed in eq_display {
             if ed.contains(cand) { break true }
         } else {
@@ -2154,6 +2238,14 @@ fn build_known_unequipped_skills(
         out.push(cand)
     }
     out
+}
+
+fn build_known_unequipped_skills(
+    stage_skills: [sebbuild.poe_types.EquippedSkill],
+    res: AuditResources,
+    is_zh_tw: bool,
+) -> Vec<str> {
+    build_known_unequipped_skills_for_desc(stage_skills, res, is_zh_tw, "", false)
 }
 
 fn canonical_build_slot_key(inv_id: str, slot_x: i32) -> str {
@@ -2533,6 +2625,7 @@ fn load_pillar4_xml_stages_with_root_and_text(
     }
 
     check_xml_config_inflation(root, mut extra_findings)
+    check_xml_build_header(root, mut extra_findings)
 
     let specs = match sebbuild.poe_pob_runner.elem_find_child(root, "Tree") {
         .Some(tree_el) => sebbuild.poe_pob_runner.elem_findall(tree_el, "Spec"),
@@ -2546,6 +2639,8 @@ fn load_pillar4_xml_stages_with_root_and_text(
         .Some(it_el) => sebbuild.poe_pob_runner.elem_findall(it_el, "ItemSet"),
         .None => [],
     }
+    let (item_set_by_id, _it_id_err) = index_xml_sets_by_id(item_sets.view_of(), "ItemSet", mut extra_findings, false)
+    let (skill_set_by_id, _sk_id_err) = index_xml_sets_by_id(skill_sets.view_of(), "SkillSet", mut extra_findings, false)
 
     let n = specs.len()
     for i in 0u64..n {
@@ -2611,8 +2706,10 @@ fn load_pillar4_xml_stages_with_root_and_text(
         let sk_names = Vec.new<str>()
         let sk_masks = Vec.new<u8>()
         let sk_supports = Vec.new<Vec<str>>()
-        if i < skill_sets.len() {
-            let sk_list = sebbuild.poe_pob_runner.elem_findall(skill_sets[i], "Skill")
+        let target_set_id = (i + 1u64).to_i32()
+        match skill_set_by_id.lookup(target_set_id) {
+            .Some(sk_idx) => {
+                let sk_list = sebbuild.poe_pob_runner.elem_findall(skill_sets[sk_idx], "Skill")
             for sk_el in sk_list {
                 let en = sebbuild.poe_pob_runner.elem_get_attr(sk_el, "enabled") ?? "true"
                 if en == "false" { continue }
@@ -2647,18 +2744,23 @@ fn load_pillar4_xml_stages_with_root_and_text(
                     sk_supports.push(sups)
                 }
             }
+            },
+            .None => {},
         }
 
         let item_count = 0i32
-        if i < item_sets.len() {
-            let slots = sebbuild.poe_pob_runner.elem_findall(item_sets[i], "Slot")
-            for sl_el in slots {
-                let sname_attr = sebbuild.poe_pob_runner.elem_get_attr(sl_el, "name") ?? ""
-                let iid = sebbuild.poe_pob_runner.elem_get_attr(sl_el, "itemId") ?? "0"
-                if iid != "0" && !iid.is_empty() && !sname_attr.contains("Swap") {
-                    item_count = item_count + 1i32
+        match item_set_by_id.lookup(target_set_id) {
+            .Some(it_idx) => {
+                let slots = sebbuild.poe_pob_runner.elem_findall(item_sets[it_idx], "Slot")
+                for sl_el in slots {
+                    let sname_attr = sebbuild.poe_pob_runner.elem_get_attr(sl_el, "name") ?? ""
+                    let iid = sebbuild.poe_pob_runner.elem_get_attr(sl_el, "itemId") ?? "0"
+                    if iid != "0" && !iid.is_empty() && !sname_attr.contains("Swap") {
+                        item_count = item_count + 1i32
+                    }
                 }
-            }
+            },
+            .None => {},
         }
 
         out.push(sebbuild.poe_audit_core.Pillar4XmlStage {
@@ -3714,10 +3816,19 @@ fn eval_timeless_jewels_for_ws(
         false
     }
     if !has_timeless { return (suppressed, deltas) }
-    let world = match res.sim_world {
-        .Some(w) => w,
-        .None => return (suppressed, deltas),
+    match res.sim_world {
+        .Some(world) => eval_timeless_jewels_for_ws_with_world(st, ws_nodes, world),
+        .None => (suppressed, deltas),
     }
+}
+
+priv fn eval_timeless_jewels_for_ws_with_world(
+    st: sebbuild.poe_types.BuildState,
+    ws_nodes: [i32],
+    world: sebbuild.poe_sim.WorldContext,
+) -> (Set<i32>, Vec<sebbuild.poe_types.StatDelta>) {
+    let suppressed = Set.new<i32>()
+    let deltas = Vec.new<sebbuild.poe_types.StatDelta>()
     let alloc_mask = world.jewel_geom.raw_ids_to_mask(ws_nodes)
     let empty_mask = sebbuild.poe_types.BitSet88.empty()
     let jev_totals = Map.new<str, f64>()
@@ -4136,8 +4247,25 @@ fn compute_unused_gem_links(
 
     // Audit C #18: evaluate each candidate support addition via actual poe_sim.evaluate_build_state.
     // Count a link as unused ONLY when a candidate is strictly legal AND strictly improves objective.
-    try_load_sim_world_once(res.repo_root, mut sim_world_opt, mut sim_world_tried)
-    let .Some(world) = sim_world_opt else { return 0i32 }
+    match res.sim_world {
+        .Some(world) => count_unused_gem_links_with_world(world, spec, sp, st, skill_cands.view_of()),
+        .None => {
+            try_load_sim_world_once(res.repo_root, mut sim_world_opt, mut sim_world_tried)
+            match sim_world_opt {
+                .Some(world) => count_unused_gem_links_with_world(world, spec, sp, st, skill_cands.view_of()),
+                .None => 0i32,
+            }
+        },
+    }
+}
+
+priv fn count_unused_gem_links_with_world(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    sp: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    skill_cands: [(u64, Vec<str>)],
+) -> i32 {
     let base_res = sebbuild.poe_sim.evaluate_build_state(world, spec, sp, st)
     let cand_st = st.clone()
     let unused = 0i32
@@ -4929,15 +5057,23 @@ fn audit_pillar_1_foreign_class_starts(
     res: AuditResources,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
-    let raw_tree = match res.sim_world {
-        .Some(world) => world.raw_tree,
-        .None => res.raw_tree,
+    if res.has_tree {
+        audit_pillar_1_foreign_class_starts_with_tree(sr, tree_root, res.raw_tree, mut findings)
+    } else {
+        match res.sim_world {
+            .Some(world) => audit_pillar_1_foreign_class_starts_with_tree(sr, tree_root, world.raw_tree, mut findings),
+            .None => {},
+        }
     }
-    let has_tree = match res.sim_world {
-        .Some(_) => true,
-        .None => res.has_tree,
-    }
-    if !has_tree || tree_root <= 0i32 { return }
+}
+
+priv fn audit_pillar_1_foreign_class_starts_with_tree(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    tree_root: i32,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    if tree_root <= 0i32 { return }
     let st = sr.state
     let sname = sr.stage_name
     let seen = Set.new<i32>()
@@ -4981,24 +5117,29 @@ fn audit_pillar_1_round12(
     ov_target: Map<i32, i32>,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
+    if res.has_gems && res.has_tree {
+        audit_pillar_1_round12_inner(sr, res, res.gem_db, true, res.raw_tree, true, ov_kind, ov_target, mut findings)
+    } else {
+        match res.sim_world {
+            .Some(world) => audit_pillar_1_round12_inner(sr, res, world.gems, true, world.raw_tree, true, ov_kind, ov_target, mut findings),
+            .None => audit_pillar_1_round12_inner(sr, res, res.gem_db, res.has_gems, res.raw_tree, res.has_tree, ov_kind, ov_target, mut findings),
+        }
+    }
+}
+
+priv fn audit_pillar_1_round12_inner(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    res: AuditResources,
+    gem_db: sebbuild.poe_gems.GemDB,
+    has_gems: bool,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    has_tree: bool,
+    ov_kind: Map<i32, bool>,
+    ov_target: Map<i32, i32>,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
     let st = sr.state
     let sname = sr.stage_name
-    let gem_db = match res.sim_world {
-        .Some(world) => world.gems,
-        .None => res.gem_db,
-    }
-    let has_gems = match res.sim_world {
-        .Some(_) => true,
-        .None => res.has_gems,
-    }
-    let raw_tree = match res.sim_world {
-        .Some(world) => world.raw_tree,
-        .None => res.raw_tree,
-    }
-    let has_tree = match res.sim_world {
-        .Some(_) => true,
-        .None => res.has_tree,
-    }
 
     // 1. Skill provenance audit & 2. Minimum obtainable gem level audit
     for eq in st.skills {
@@ -5418,7 +5559,7 @@ fn normalize_doc_for_core_audit_with_meta(
         item_names: norm_items,
         tooltip_blobs: doc.tooltip_blobs.clone(),
         known_unequipped_skills: if is_zh_tw || doc.known_unequipped_skills.is_empty() {
-            build_known_unequipped_skills(sr.state.skills.view_of(), res, is_zh_tw)
+            build_known_unequipped_skills_for_desc(sr.state.skills.view_of(), res, is_zh_tw, doc.description, true)
         } else {
             doc.known_unequipped_skills.clone()
         },
@@ -5837,6 +5978,340 @@ fn normalize_xml_mod_line(raw_ln: str) -> str {
         }
     }
     sebbuild.poe_export_core.ascii_lower_str(cur)
+}
+
+fn index_xml_sets_by_id(
+    elems: [sebbuild.poe_pob_runner.XmlElem],
+    tag_name: str,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+    emit_errors: bool,
+) -> (Map<i32, u64>, bool) {
+    let by_id = Map.new<i32, u64>()
+    let has_err = false
+    for k in 0u64..elems.len() {
+        let raw_id = (sebbuild.poe_pob_runner.elem_get_attr(elems[k], "id") ?? "").trim()
+        match parse_i32_ascii(raw_id) {
+            .Some(id_val) => {
+                if id_val < 1i32 {
+                    has_err = true
+                    if emit_errors {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "XML_ACTIVE_SET_MISMATCH",
+                            "PoB2 XML <$tag_name> at position ${k + 1u64} has invalid id='$raw_id' (must be >= 1)",
+                        )
+                    }
+                } else if by_id.contains(id_val) {
+                    has_err = true
+                    if emit_errors {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "XML_ACTIVE_SET_MISMATCH",
+                            "PoB2 XML has duplicate <$tag_name id='$id_val'>",
+                        )
+                    }
+                } else {
+                    by_id.insert(id_val, k)
+                }
+            },
+            .None => {
+                has_err = true
+                if emit_errors {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "XML_ACTIVE_SET_MISMATCH",
+                        "PoB2 XML <$tag_name> at position ${k + 1u64} is missing or has non-integer id='$raw_id'",
+                    )
+                }
+            },
+        }
+    }
+    (by_id, has_err)
+}
+
+fn extract_level_from_spec_title(title: str) -> Option<i32> {
+    let low = sebbuild.poe_export_core.ascii_lower_str(title)
+    let n = low.len()
+    let i = 0u64
+    while i + 2u64 < n {
+        if low.byte(i) == 108u8 && low.byte(i + 1u64) == 118u8 {
+            let prev_ok = i == 0u64 || {
+                let pb = low.byte(i - 1u64)
+                !((pb >= 97u8 && pb <= 122u8) || (pb >= 48u8 && pb <= 57u8))
+            }
+            if prev_ok {
+                let j = i + 2u64
+                while j < n && low.byte(j) >= 48u8 && low.byte(j) <= 57u8 {
+                    j = j + 1u64
+                }
+                if j > i + 2u64 {
+                    let after_ok = j == n || {
+                        let ab = low.byte(j)
+                        !((ab >= 97u8 && ab <= 122u8) || (ab >= 48u8 && ab <= 57u8))
+                    }
+                    if after_ok {
+                        let digits = str_slice(low, i + 2u64, j)
+                        return parse_i32_ascii(digits)
+                    }
+                }
+            }
+        }
+        i = i + 1u64
+    }
+    .None
+}
+
+fn check_xml_build_header(
+    root: sebbuild.poe_pob_runner.XmlElem,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let build_el = match sebbuild.poe_pob_runner.elem_find_child(root, "Build") {
+        .Some(el) => el,
+        .None => return,
+    }
+    let tree_el_opt = sebbuild.poe_pob_runner.elem_find_child(root, "Tree")
+    let specs = match tree_el_opt {
+        .Some(el) => sebbuild.poe_pob_runner.elem_findall(el, "Spec"),
+        .None => [],
+    }
+    let items_el_opt = sebbuild.poe_pob_runner.elem_find_child(root, "Items")
+    let item_sets = match items_el_opt {
+        .Some(el) => sebbuild.poe_pob_runner.elem_findall(el, "ItemSet"),
+        .None => [],
+    }
+    let skills_el_opt = sebbuild.poe_pob_runner.elem_find_child(root, "Skills")
+    let skill_sets = match skills_el_opt {
+        .Some(el) => sebbuild.poe_pob_runner.elem_findall(el, "SkillSet"),
+        .None => [],
+    }
+    let (item_set_by_id, _it_err) = index_xml_sets_by_id(item_sets.view_of(), "ItemSet", mut findings, false)
+    let (skill_set_by_id, _sk_err) = index_xml_sets_by_id(skill_sets.view_of(), "SkillSet", mut findings, false)
+
+    // Determine active 0-based stage position (matching poe_pob_runner/xml_validate.blood).
+    let active_pos: i32 = -1i32
+    match tree_el_opt {
+        .Some(el) => {
+            let raw_sp = (sebbuild.poe_pob_runner.elem_get_attr(el, "activeSpec") ?? "").trim()
+            match parse_i32_ascii(raw_sp) {
+                .Some(v) => {
+                    if v >= 1i32 && v <= specs.len().to_i32() {
+                        active_pos = v - 1i32
+                    }
+                },
+                _ => {},
+            }
+        },
+        .None => {},
+    }
+    if active_pos < 0i32 {
+        match items_el_opt {
+            .Some(el) => {
+                let raw_ai = (sebbuild.poe_pob_runner.elem_get_attr(el, "activeItemSet") ?? "").trim()
+                match parse_i32_ascii(raw_ai) {
+                    .Some(aid) => match item_set_by_id.lookup(aid) {
+                        .Some(idx) => { active_pos = idx.to_i32() },
+                        .None => {},
+                    },
+                    .None => {},
+                }
+            },
+            .None => {},
+        }
+    }
+    if active_pos < 0i32 {
+        match skills_el_opt {
+            .Some(el) => {
+                let raw_as = (sebbuild.poe_pob_runner.elem_get_attr(el, "activeSkillSet") ?? "").trim()
+                match parse_i32_ascii(raw_as) {
+                    .Some(sid) => match skill_set_by_id.lookup(sid) {
+                        .Some(idx) => { active_pos = idx.to_i32() },
+                        .None => {},
+                    },
+                    .None => {},
+                }
+            },
+            .None => {},
+        }
+    }
+    let eff_pos: u64 = if active_pos >= 0i32 { active_pos.to_u64() } else { 0u64 }
+
+    // Validate Build/@level
+    let raw_lv = (sebbuild.poe_pob_runner.elem_get_attr(build_el, "level") ?? "").trim()
+    match parse_i32_ascii(raw_lv) {
+        .Some(lv) => {
+            if lv < 1i32 || lv > 100i32 {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                    "PoB2 XML <Build level='$raw_lv'> out of valid range 1..100",
+                )
+            } else if eff_pos < specs.len() {
+                let sp_title = (sebbuild.poe_pob_runner.elem_get_attr(specs[eff_pos], "title") ?? "").trim()
+                match extract_level_from_spec_title(sp_title) {
+                    .Some(title_lv) if title_lv != lv => {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                            "PoB2 XML <Build level='$lv'> disagrees with active Spec title '$sp_title' (Lv$title_lv)",
+                        )
+                    },
+                    _ => {},
+                }
+            }
+        },
+        .None => {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                "PoB2 XML <Build> is missing or has invalid level='$raw_lv'",
+            )
+        },
+    }
+
+    // Validate Build/@mainSocketGroup (and Build/@mainSkillIndex if present)
+    let has_mg = sebbuild.poe_pob_runner.elem_has_attr(build_el, "mainSocketGroup")
+    let has_si = sebbuild.poe_pob_runner.elem_has_attr(build_el, "mainSkillIndex")
+    let mg_val: i32 = 0i32
+    let mg_ok = false
+    if has_mg {
+        let raw_mg = (sebbuild.poe_pob_runner.elem_get_attr(build_el, "mainSocketGroup") ?? "").trim()
+        match parse_i32_ascii(raw_mg) {
+            .Some(v) if v >= 1i32 => {
+                mg_val = v
+                mg_ok = true
+            },
+            _ => {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                    "PoB2 XML <Build> has invalid mainSocketGroup='$raw_mg' (must be >= 1)",
+                )
+            },
+        }
+    }
+    if has_si {
+        let raw_si = (sebbuild.poe_pob_runner.elem_get_attr(build_el, "mainSkillIndex") ?? "").trim()
+        match parse_i32_ascii(raw_si) {
+            .Some(v) if v >= 1i32 => {
+                if mg_ok && v != mg_val {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                        "PoB2 XML <Build> has conflicting mainSkillIndex='$v' and mainSocketGroup='$mg_val'",
+                    )
+                } else if !mg_ok {
+                    mg_val = v
+                    mg_ok = true
+                }
+            },
+            _ => {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                    "PoB2 XML <Build> has invalid mainSkillIndex='$raw_si' (must be >= 1)",
+                )
+            },
+        }
+    }
+    if !has_mg && !has_si {
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+            "PoB2 XML <Build> is missing mainSocketGroup attribute",
+        )
+    } else if mg_ok && !skill_sets.is_empty() {
+        let target_sk_id = (eff_pos + 1u64).to_i32()
+        let active_sk_idx_opt: Option<u64> = match skills_el_opt {
+            .Some(el) => {
+                let raw_as = (sebbuild.poe_pob_runner.elem_get_attr(el, "activeSkillSet") ?? "").trim()
+                match parse_i32_ascii(raw_as) {
+                    .Some(sid) => skill_set_by_id.lookup(sid),
+                    .None => skill_set_by_id.lookup(target_sk_id),
+                }
+            },
+            .None => .None,
+        }
+        match active_sk_idx_opt {
+            .Some(sk_idx) => {
+                let sk_groups = sebbuild.poe_pob_runner.elem_findall(skill_sets[sk_idx], "Skill")
+                let max_groups = sk_groups.len().to_i32()
+                if mg_val > max_groups {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                        "PoB2 XML <Build mainSocketGroup='$mg_val'> exceeds active <SkillSet> group count ($max_groups)",
+                    )
+                }
+            },
+            .None => {},
+        }
+    }
+}
+
+fn extract_jewel_mod_lines_multiset(
+    raw_txt: str,
+) -> (Map<str, i32>, Map<str, str>, Vec<str>) {
+    let counts = Map.new<str, i32>()
+    let disp = Map.new<str, str>()
+    let order = Vec.new<str>()
+    let raw_lines = Vec.new<str>()
+    for ln in raw_txt.lines() {
+        let trimmed = ln.trim()
+        if !trimmed.is_empty() {
+            raw_lines.push(trimmed)
+        }
+    }
+    let body_start: u64 = if !raw_lines.is_empty() && sebbuild.poe_export_core.ascii_lower_str(raw_lines[0u64]).starts_with("rarity:") {
+        if raw_lines.len() >= 3u64 { 3u64 } else { raw_lines.len() }
+    } else {
+        0u64
+    }
+    for i in body_start..raw_lines.len() {
+        let ln = raw_lines[i]
+        let low = sebbuild.poe_export_core.ascii_lower_str(ln)
+        if is_xml_item_header_or_meta_line(low) { continue }
+        let norm = normalize_xml_mod_line(ln)
+        if norm.is_empty() { continue }
+        push_mod_multiset_entry(mut counts, mut disp, mut order, norm, ln)
+    }
+    (counts, disp, order)
+}
+
+fn check_xml_jewel_mods_parity(
+    sname: str,
+    spec_num: u64,
+    j: sebbuild.poe_types.JewelRecord,
+    jtxt: str,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let expected_txt = sebbuild.poe_export_core.format_pob2_jewel(j, "Rare")
+    let (exp_counts, exp_disp, exp_order) = extract_jewel_mod_lines_multiset(expected_txt)
+    let (act_counts, act_disp, act_order) = extract_jewel_mod_lines_multiset(jtxt)
+    let missing = Vec.new<str>()
+    for k in exp_order {
+        let e_cnt = exp_counts.lookup(k) ?? 0i32
+        let a_cnt = act_counts.lookup(k) ?? 0i32
+        if a_cnt < e_cnt {
+            missing.push(exp_disp.lookup(k) ?? k.clone())
+        }
+    }
+    let extra = Vec.new<str>()
+    for k in act_order {
+        let a_cnt = act_counts.lookup(k) ?? 0i32
+        let e_cnt = exp_counts.lookup(k) ?? 0i32
+        if a_cnt > e_cnt {
+            extra.push(act_disp.lookup(k) ?? k.clone())
+        }
+    }
+    if !missing.is_empty() {
+        let sample = Vec.new<str>()
+        let lim = if missing.len() < 4u64 { missing.len() } else { 4u64 }
+        for i in 0u64..lim { sample.push(missing[i].clone()) }
+        let joined = std.text.join(sample, "; ")
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, sname, "XML_JEWELS_MISMATCH",
+            "PoB2 XML Spec[$spec_num] socket ${j.socket_nid} ('${j.name}') missing ${missing.len()} modifier line(s): [$joined]",
+        )
+    }
+    if !extra.is_empty() {
+        let sample = Vec.new<str>()
+        let lim = if extra.len() < 4u64 { extra.len() } else { 4u64 }
+        for i in 0u64..lim { sample.push(extra[i].clone()) }
+        let joined = std.text.join(sample, "; ")
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, sname, "XML_JEWELS_MISMATCH",
+            "PoB2 XML Spec[$spec_num] socket ${j.socket_nid} ('${j.name}') has ${extra.len()} unexpected modifier line(s): [$joined]",
+        )
+    }
 }
 
 fn check_xml_config_inflation_container(
@@ -6388,7 +6863,10 @@ fn audit_pillar_4_xml_parity_with_meta(
         .None => [],
     }
 
-    // R22 Code 5 #4: Validate XML active-stage selectors (activeSpec, activeItemSet, activeSkillSet).
+    // R22 Code 5 #4 & R23 Code 5 #2: Index ItemSet/SkillSet by id="..." and validate active-stage selectors.
+    let (item_set_by_id, item_id_err) = index_xml_sets_by_id(item_sets.view_of(), "ItemSet", mut findings, true)
+    let (skill_set_by_id, skill_id_err) = index_xml_sets_by_id(skill_sets.view_of(), "SkillSet", mut findings, true)
+
     let raw_active_spec = match tree_el_opt {
         .Some(el) => sebbuild.poe_pob_runner.elem_get_attr(el, "activeSpec") ?? "",
         .None => "",
@@ -6406,7 +6884,7 @@ fn audit_pillar_4_xml_parity_with_meta(
         || !raw_active_skill.trim().is_empty()
     let is_multi_stage_xml = specs.len() > 1u64 || item_sets.len() > 1u64 || skill_sets.len() > 1u64
     if any_selector_present || is_multi_stage_xml {
-        let sel_bad = false
+        let sel_bad = item_id_err || skill_id_err
         let sel_vals = Vec.new<i32>()
         if !specs.is_empty() {
             match parse_i32_ascii(raw_active_spec) {
@@ -6422,11 +6900,10 @@ fn audit_pillar_4_xml_parity_with_meta(
         }
         if !item_sets.is_empty() {
             match parse_i32_ascii(raw_active_item) {
-                .Some(v) => {
-                    if v < 1i32 || v > item_sets.len().to_i32() {
-                        sel_bad = true
-                    } else {
-                        sel_vals.push(v)
+                .Some(aid) => {
+                    match item_set_by_id.lookup(aid) {
+                        .Some(pos_idx) => sel_vals.push((pos_idx + 1u64).to_i32()),
+                        .None => { sel_bad = true },
                     }
                 },
                 .None => { sel_bad = true },
@@ -6434,11 +6911,10 @@ fn audit_pillar_4_xml_parity_with_meta(
         }
         if !skill_sets.is_empty() {
             match parse_i32_ascii(raw_active_skill) {
-                .Some(v) => {
-                    if v < 1i32 || v > skill_sets.len().to_i32() {
-                        sel_bad = true
-                    } else {
-                        sel_vals.push(v)
+                .Some(sid) => {
+                    match skill_set_by_id.lookup(sid) {
+                        .Some(pos_idx) => sel_vals.push((pos_idx + 1u64).to_i32()),
+                        .None => { sel_bad = true },
                     }
                 },
                 .None => { sel_bad = true },
@@ -6469,11 +6945,27 @@ fn audit_pillar_4_xml_parity_with_meta(
             .Some(k) => k,
             .None => if s_i < specs.len() || s_i < item_sets.len() || s_i < skill_sets.len() { s_i } else { continue },
         }
+        let target_set_id = (idx + 1u64).to_i32()
+        let item_set_idx_opt = item_set_by_id.lookup(target_set_id)
+        let skill_set_idx_opt = skill_set_by_id.lookup(target_set_id)
+        if !item_sets.is_empty() && item_set_idx_opt is .None {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 4i32, .Critical, sname, "XML_ACTIVE_SET_MISMATCH",
+                "PoB2 XML is missing <ItemSet id='$target_set_id'> for Spec[${idx + 1u64}]",
+            )
+        }
+        if !skill_sets.is_empty() && skill_set_idx_opt is .None {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 4i32, .Critical, sname, "XML_ACTIVE_SET_MISMATCH",
+                "PoB2 XML is missing <SkillSet id='$target_set_id'> for Spec[${idx + 1u64}]",
+            )
+        }
 
         // 1. Per-slot XML item parity (XML_ITEM_MISMATCH) & dangling item refs (XML_DANGLING_ITEM_REF)
-        if idx < item_sets.len() {
+        match item_set_idx_opt {
+            .Some(it_set_idx) => {
             let slot_map = Map.new<str, str>()
-            for sl_el in sebbuild.poe_pob_runner.elem_findall(item_sets[idx], "Slot") {
+            for sl_el in sebbuild.poe_pob_runner.elem_findall(item_sets[it_set_idx], "Slot") {
                 let sn = sebbuild.poe_pob_runner.elem_get_attr(sl_el, "name") ?? ""
                 let iid = sebbuild.poe_pob_runner.elem_get_attr(sl_el, "itemId") ?? ""
                 if !sn.is_empty() && !sn.starts_with("Jewel ") && !iid.is_empty() && iid != "0" {
@@ -6578,6 +7070,8 @@ fn audit_pillar_4_xml_parity_with_meta(
                     )
                 }
             }
+            },
+            .None => {},
         }
 
         // 2. Extra XML passives (XML_EXTRA_PASSIVE) & jewel socket parity (XML_JEWELS_MISMATCH, XML_EXTRA_JEWEL, XML_DANGLING_ITEM_REF)
@@ -6752,6 +7246,8 @@ fn audit_pillar_4_xml_parity_with_meta(
                                         mut findings, 4i32, .Critical, sname, "XML_JEWELS_MISMATCH",
                                         "PoB2 XML Spec[${idx + 1u64}] socket ${j.socket_nid} item text does not match expected jewel '$tok'",
                                     )
+                                } else {
+                                    check_xml_jewel_mods_parity(sname, idx + 1u64, j, jtxt, mut findings)
                                 }
                             },
                             .None => {
@@ -6781,7 +7277,8 @@ fn audit_pillar_4_xml_parity_with_meta(
         }
 
         // 3. Per-skill support parity, gem level/quality/gemId parity & extra skills
-        if idx < skill_sets.len() {
+        match skill_set_idx_opt {
+            .Some(sk_set_idx) => {
             let xml_names = Vec.new<str>()
             let xml_enabled = Vec.new<bool>()
             let xml_sups = Vec.new<Vec<str>>()
@@ -6792,7 +7289,7 @@ fn audit_pillar_4_xml_parity_with_meta(
             let xml_quals = Vec.new<i32>()
             let xml_gids = Vec.new<str>()
             let xml_skill_ids = Vec.new<str>()
-            for sk_el in sebbuild.poe_pob_runner.elem_findall(skill_sets[idx], "Skill") {
+            for sk_el in sebbuild.poe_pob_runner.elem_findall(skill_sets[sk_set_idx], "Skill") {
                 let gems = sebbuild.poe_pob_runner.elem_findall(sk_el, "Gem")
                 let valid_gems = Vec.new<sebbuild.poe_pob_runner.XmlElem>()
                 for g_el in gems {
@@ -7029,6 +7526,8 @@ fn audit_pillar_4_xml_parity_with_meta(
                     )
                 }
             }
+            },
+            .None => {},
         }
     }
 }
@@ -7521,8 +8020,28 @@ fn build_spirit_candidates(
     if prelim.is_empty() { return out }
 
     // Lazily load SimWorld once and measure each candidate's real objective gain and legality.
-    try_load_sim_world_once(res.repo_root, mut sim_world_opt, mut sim_world_tried)
-    let .Some(world) = sim_world_opt else { return out }
+    match res.sim_world {
+        .Some(world) => build_spirit_candidates_with_world(world, st, spec, stage_spec, res, prelim.view_of(), mut out),
+        .None => {
+            try_load_sim_world_once(res.repo_root, mut sim_world_opt, mut sim_world_tried)
+            match sim_world_opt {
+                .Some(world) => build_spirit_candidates_with_world(world, st, spec, stage_spec, res, prelim.view_of(), mut out),
+                .None => {},
+            }
+        },
+    }
+    out
+}
+
+priv fn build_spirit_candidates_with_world(
+    world: sebbuild.poe_sim.WorldContext,
+    st: sebbuild.poe_types.BuildState,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage_spec: sebbuild.poe_types.StageSpec,
+    res: AuditResources,
+    prelim: [(u64, u8)],
+    mut out: Vec<sebbuild.poe_audit_core.SpiritCandidate>,
+) {
     let base_res = sebbuild.poe_sim.evaluate_build_state(world, spec, stage_spec, st)
 
     for (si, eligible_mask) in prelim {
@@ -7573,7 +8092,6 @@ fn build_spirit_candidates(
             allowed_ws_mask: eligible_mask,
         })
     }
-    out
 }
 
 fn find_prev_stage_in_full(
@@ -7738,8 +8256,8 @@ fn build_stage_contexts_with_opts(
     allow_unverified_pob_ehp: bool,
 ) -> Vec<sebbuild.poe_audit_core.StageAuditContext> needs { std.sys.Fs } {
     let ctxs = Vec.with_capacity<sebbuild.poe_audit_core.StageAuditContext>(results.stages.len())
-    let sim_world_opt: Option<sebbuild.poe_sim.WorldContext> = res.sim_world.clone()
-    let sim_world_tried: bool = match sim_world_opt {
+    let sim_world_opt: Option<sebbuild.poe_sim.WorldContext> = .None
+    let sim_world_tried: bool = match res.sim_world {
         .Some(_) => true,
         .None => false,
     }
@@ -8794,13 +9312,18 @@ pub fn audit_unified_results_with_options(
         audit_pillar_1_round12(sr, res, ov_kind, ov_target, mut extra_findings)
         audit_pillar_1_foreign_class_starts(sr, own_tree_root, res, mut extra_findings)
         audit_pillar_1_core_helpers(sr, boots_ms_pct, mut extra_findings)
-        // R22 Code 5 #3: Verify optimality_audit certificate identity against current stage.
+        // R22 Code 5 #3 & R23 Code 5 #4: Verify optimality_audit certificate identity against current stage.
         match find_json_meta(json_metas.view_of(), sr.stage_num) {
             .Some(jm) => {
                 if jm.has_optimality_audit {
                     let cert_sn = sebbuild.poe_types.norm_key(jm.cert_stage_name)
                     let cur_sn = sebbuild.poe_types.norm_key(sr.stage_name)
-                    if !cert_sn.is_empty() && cert_sn != cur_sn {
+                    if cert_sn.is_empty() {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut extra_findings, 2i32, .High, sr.stage_name, "CERT_STAGE_MISMATCH",
+                            "optimality_audit.stage_name is missing or empty for stage '${sr.stage_name}'",
+                        )
+                    } else if cert_sn != cur_sn {
                         sebbuild.poe_audit_core.push_finding(
                             mut extra_findings, 2i32, .High, sr.stage_name, "CERT_STAGE_MISMATCH",
                             "optimality_audit.stage_name '${jm.cert_stage_name}' does not match stage '${sr.stage_name}'",
@@ -8813,7 +9336,12 @@ pub fn audit_unified_results_with_options(
                     } else {
                         0.0
                     }
-                    if jm.has_cert_baseline_score && jm.cert_baseline_score > 0.0 && ref_obj > 0.0 {
+                    if !jm.has_cert_baseline_score || jm.cert_baseline_score <= 0.0 {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut extra_findings, 2i32, .High, sr.stage_name, "STALE_OPTIMALITY_CERT",
+                            "optimality_audit.baseline_score is missing or non-positive for stage '${sr.stage_name}'",
+                        )
+                    } else if ref_obj > 0.0 {
                         let diff = std.f64.abs(jm.cert_baseline_score - ref_obj)
                         let tol = if ref_obj > 1.0 { ref_obj * 0.005 } else { 0.01 }
                         if diff > tol {
