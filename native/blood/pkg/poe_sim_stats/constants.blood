@@ -31,6 +31,8 @@ pub const NODE_NECROMANTIC_TALISMAN: i32 = 39935i32
 pub const NODE_ZEALOTS_OATH: i32 = 52i32
 pub const NODE_ETERNAL_YOUTH: i32 = 33404i32
 pub const NODE_OASIS: i32 = 25100i32
+pub const NODE_TURTLE_CHARM: i32 = 52068i32
+pub const NODE_CRYSTALLINE_RESISTANCE: i32 = 32151i32
 
 // Canonical keystone node IDs (mirroring `sebbuild.poe_types.KS_*`)
 pub const KS_CHAOS_INOCULATION: i32 = sebbuild.poe_types.KS_CHAOS_INOCULATION
@@ -68,6 +70,8 @@ pub const KF_NECROMANTIC_TALISMAN: u64 = 1u64 << 29u64
 pub const KF_ZEALOTS_OATH: u64 = 1u64 << 30u64
 pub const KF_ETERNAL_YOUTH: u64 = 1u64 << 31u64
 pub const KF_OASIS: u64 = 1u64 << 32u64
+pub const KF_TURTLE_CHARM: u64 = 1u64 << 33u64
+pub const KF_CRYSTALLINE_RESISTANCE: u64 = 1u64 << 34u64
 
 // ---------------------------------------------------------------------------
 // Timeless converted keystone bitmask

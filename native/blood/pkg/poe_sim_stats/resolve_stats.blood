@@ -102,6 +102,7 @@ pub struct DefenceInputs {
     pub ev_hit_recently_pct: f64 = 0.0,
     pub inherent_attr_double: bool = false,
     pub ev_as_extra_armour_pct: f64 = 0.0,
+    pub soulless_form_mana_regen_pct_life: f64 = 0.0,
 }
 
 @derive(Eq)
@@ -309,13 +310,21 @@ pub fn compute_defences(
     let sac_mind_m: f64 = if inp.has_sac_mind { 0.5 } else { 1.0 }
     let mana_regen_rate_mult: f64 = sac_mind_m * mom_m * less_mana_rec_m
 
+    // Priority-1 (`tree-1.0.0.json` node 33570 Soulless Form):
+    // "No inherent Mana Regeneration" + "Regenerate Mana equal to X% of maximum Life per second".
+    // Suppress only the inherent 4%/s max-Mana base; life-based mana regen still scales with
+    // % increased Mana Regeneration Rate and mana recovery multipliers.
+    let base_mana_regen_s: f64 = if inp.soulless_form_mana_regen_pct_life > 0.0 {
+        max_life * (inp.soulless_form_mana_regen_pct_life / 100.0)
+    } else {
+        max_mana * (BASE_MANA_REGEN_PCT_PER_S / 100.0)
+    }
     let mana_regen_s: f64 = if inp.bm || inp.no_mana_regen {
         0.0
     } else {
         std.f64.max(
             0.0,
-            max_mana
-                * (BASE_MANA_REGEN_PCT_PER_S / 100.0)
+            base_mana_regen_s
                 * std.f64.max(0.0, 1.0 + (inp.tot_mreg_pct + inp.mana_rec_inc) / 100.0)
                 * mana_regen_rate_mult,
         )
@@ -644,6 +653,10 @@ priv fn node_flag_bit(nid: i32) -> u64 {
         KF_ETERNAL_YOUTH
     } else if nid == NODE_OASIS {
         KF_OASIS
+    } else if nid == NODE_TURTLE_CHARM {
+        KF_TURTLE_CHARM
+    } else if nid == NODE_CRYSTALLINE_RESISTANCE {
+        KF_CRYSTALLINE_RESISTANCE
     } else {
         0u64
     }
@@ -1130,6 +1143,7 @@ pub fn resolve_ws_stats_full(
     let body_ev: f64 = 0.0
     let body_es: f64 = 0.0
     let helm_es: f64 = 0.0
+    let hgb_ev: f64 = 0.0
     let gloves_local_ar: f64 = 0.0
     let boots_local_es: f64 = 0.0
     let helm_boots_gloves_str_req: f64 = 0.0
@@ -1252,12 +1266,15 @@ pub fn resolve_ws_stats_full(
                 body_es = it.local.es
             } else if it.slot == .Helmet {
                 helm_es = it.local.es
+                hgb_ev = hgb_ev + it.local.evasion
                 helm_boots_gloves_str_req = helm_boots_gloves_str_req + it.req_str.to_f64()
             } else if it.slot == .Gloves {
                 gloves_local_ar = gloves_local_ar + it.local.armour
+                hgb_ev = hgb_ev + it.local.evasion
                 helm_boots_gloves_str_req = helm_boots_gloves_str_req + it.req_str.to_f64()
             } else if it.slot == .Boots {
                 boots_local_es = boots_local_es + it.local.es
+                hgb_ev = hgb_ev + it.local.evasion
                 helm_boots_gloves_str_req = helm_boots_gloves_str_req + it.req_str.to_f64()
             } else if is_offhand_slot(it.slot) && item_is_shield(it) {
                 shield_blk = it.local.block_pct
@@ -1338,6 +1355,8 @@ pub fn resolve_ws_stats_full(
     let zealots_oath = (kflags & KF_ZEALOTS_OATH) != 0u64
     let eternal_youth = (kflags & KF_ETERNAL_YOUTH) != 0u64
     let oasis = (kflags & KF_OASIS) != 0u64
+    let has_turtle_charm = (kflags & KF_TURTLE_CHARM) != 0u64
+    let has_crystalline_res = (kflags & KF_CRYSTALLINE_RESISTANCE) != 0u64
 
     // 5. Ingenuity ring scaling (applied to effective/mirrored rings without double-mirroring).
     let ing_pct: f64 = gs.get(sebbuild.poe_types.STAT_INGENUITY_RING_EFF_PCT)
@@ -1827,6 +1846,55 @@ pub fn resolve_ws_stats_full(
         + gs.get(sebbuild.poe_types.STAT_EV_HIT_RECENTLY)
         + prim_b.get(sebbuild.poe_types.STAT_EV_HIT_RECENTLY)
 
+    // Priority-1 (`tree-1.0.0.json` node 63254 Stalking Panther):
+    // Evasion Rating from equipped Helmet, Gloves and Boots is doubled;
+    // Evasion Rating from equipped Body Armour is halved.
+    let stalking_panther: bool = (ts.get(sebbuild.poe_types.STAT_STALKING_PANTHER_FLAG)
+        + gs.get(sebbuild.poe_types.STAT_STALKING_PANTHER_FLAG)
+        + prim_b.get(sebbuild.poe_types.STAT_STALKING_PANTHER_FLAG)) > 0.0
+    let eff_gear_local_ev: f64 = if stalking_panther {
+        gear_local_ev + hgb_ev - 0.5 * body_ev
+    } else {
+        gear_local_ev
+    }
+    let eff_body_ev: f64 = if stalking_panther { 0.5 * body_ev } else { body_ev }
+
+    // Priority-1 (`tree-1.0.0.json` node 33570 Soulless Form):
+    // Regenerate Mana equal to X% of maximum Life per second (no inherent 4%/s Mana regen).
+    let soulless_form_pct: f64 = std.f64.max(
+        0.0,
+        ts.get(sebbuild.poe_types.STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE)
+            + gs.get(sebbuild.poe_types.STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE)
+            + prim_b.get(sebbuild.poe_types.STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE),
+    )
+
+    // Priority-1 (`tree-1.0.0.json` node 32976 Gem Enthusiast & nodes 4547/4579/52257/32151/36728):
+    // Support-gem colour counts (computed before `def_in` so +5% Life/Mana affect pools).
+    let red_supp_f: f64 = std.f64.max(0.0, opts.red_support_count.to_f64())
+    let blue_supp_f: f64 = std.f64.max(0.0, opts.blue_support_count.to_f64())
+    let green_supp_f: f64 = std.f64.max(0.0, opts.green_support_count.to_f64())
+    let supp_life_pct: f64 = if red_supp_f >= 10.0 {
+        ts.get(sebbuild.poe_types.STAT_LIFE_PCT_IF_RED_SUPPORTS)
+            + gs.get(sebbuild.poe_types.STAT_LIFE_PCT_IF_RED_SUPPORTS)
+            + prim_b.get(sebbuild.poe_types.STAT_LIFE_PCT_IF_RED_SUPPORTS)
+    } else {
+        0.0
+    }
+    let supp_mana_pct: f64 = if blue_supp_f >= 10.0 {
+        ts.get(sebbuild.poe_types.STAT_MANA_PCT_IF_BLUE_SUPPORTS)
+            + gs.get(sebbuild.poe_types.STAT_MANA_PCT_IF_BLUE_SUPPORTS)
+            + prim_b.get(sebbuild.poe_types.STAT_MANA_PCT_IF_BLUE_SUPPORTS)
+    } else {
+        0.0
+    }
+    let supp_ms_pct: f64 = if green_supp_f >= 10.0 {
+        ts.get(sebbuild.poe_types.STAT_MOVE_SPEED_IF_GREEN_SUPPORTS)
+            + gs.get(sebbuild.poe_types.STAT_MOVE_SPEED_IF_GREEN_SUPPORTS)
+            + prim_b.get(sebbuild.poe_types.STAT_MOVE_SPEED_IF_GREEN_SUPPORTS)
+    } else {
+        0.0
+    }
+
     let def_in = DefenceInputs {
         level: lv,
         tot_str: tot_str,
@@ -1841,13 +1909,13 @@ pub fn resolve_ws_stats_full(
         c_mreg_pct: c_mreg,
         inc_def_frac: inc_def,
         life_flat: ts.get(sebbuild.poe_types.STAT_LIFE_FLAT) + gs.get(sebbuild.poe_types.STAT_LIFE_FLAT) + prim_b.get(sebbuild.poe_types.STAT_LIFE_FLAT) + dex_life_flat,
-        life_pct: ts.get(sebbuild.poe_types.STAT_LIFE_PCT) + gs.get(sebbuild.poe_types.STAT_LIFE_PCT) + prim_b.get(sebbuild.poe_types.STAT_LIFE_PCT),
+        life_pct: ts.get(sebbuild.poe_types.STAT_LIFE_PCT) + gs.get(sebbuild.poe_types.STAT_LIFE_PCT) + prim_b.get(sebbuild.poe_types.STAT_LIFE_PCT) + supp_life_pct,
         life_more_pct: ts.get(sebbuild.poe_types.STAT_LIFE_MORE_PCT) + gs.get(sebbuild.poe_types.STAT_LIFE_MORE_PCT) + prim_b.get(sebbuild.poe_types.STAT_LIFE_MORE_PCT),
         less_max_life_pct: ts.get(EX_LESS_MAX_LIFE_PCT) + gs.get(EX_LESS_MAX_LIFE_PCT) + prim_b.get(EX_LESS_MAX_LIFE_PCT),
         life_to_es_conv_pct: ts.get(sebbuild.poe_types.STAT_LIFE_TO_ES_CONV_PCT) + gs.get(sebbuild.poe_types.STAT_LIFE_TO_ES_CONV_PCT),
         crimson_life: crimson_life,
         mana_flat: ts.get(sebbuild.poe_types.STAT_MANA_FLAT) + gs.get(sebbuild.poe_types.STAT_MANA_FLAT) + prim_b.get(sebbuild.poe_types.STAT_MANA_FLAT),
-        mana_pct: ts.get(sebbuild.poe_types.STAT_MANA_PCT) + gs.get(sebbuild.poe_types.STAT_MANA_PCT) + prim_b.get(sebbuild.poe_types.STAT_MANA_PCT),
+        mana_pct: ts.get(sebbuild.poe_types.STAT_MANA_PCT) + gs.get(sebbuild.poe_types.STAT_MANA_PCT) + prim_b.get(sebbuild.poe_types.STAT_MANA_PCT) + supp_mana_pct,
         less_max_mana_pct: ts.get(EX_LESS_MAX_MANA_PCT) + gs.get(EX_LESS_MAX_MANA_PCT) + prim_b.get(EX_LESS_MAX_MANA_PCT),
         life_as_extra_es_pct: ts.get(sebbuild.poe_types.STAT_LIFE_AS_EXTRA_ES_PCT) + gs.get(sebbuild.poe_types.STAT_LIFE_AS_EXTRA_ES_PCT),
         mana_as_extra_es_pct: ts.get(sebbuild.poe_types.STAT_MANA_AS_EXTRA_ES_PCT) + gs.get(sebbuild.poe_types.STAT_MANA_AS_EXTRA_ES_PCT),
@@ -1871,10 +1939,10 @@ pub fn resolve_ws_stats_full(
         less_armour_pct: ts.get(EX_LESS_ARMOUR_PCT) + gs.get(EX_LESS_ARMOUR_PCT) + prim_b.get(EX_LESS_ARMOUR_PCT),
         ct_ar_pct: ct_ar_pct,
         ar_cond_pct: ts.get(sebbuild.poe_types.STAT_ARMOUR_NOT_BEEN_HIT_REC) + ar_surr + ar_ev_leech,
-        gear_local_evasion: gear_local_ev,
+        gear_local_evasion: eff_gear_local_ev,
         evasion_flat: ts.get(sebbuild.poe_types.STAT_EVASION_FLAT) + gs.get(sebbuild.poe_types.STAT_EVASION_FLAT) + prim_b.get(sebbuild.poe_types.STAT_EVASION_FLAT) + glove_ar_ev,
         evasion_pct: ts.get(sebbuild.poe_types.STAT_EVASION_PCT) + gs.get(sebbuild.poe_types.STAT_EVASION_PCT) + prim_b.get(sebbuild.poe_types.STAT_EVASION_PCT),
-        body_ev: body_ev,
+        body_ev: eff_body_ev,
         body_ev_pct: ts.get(sebbuild.poe_types.STAT_BODY_EV_PCT) + gs.get(sebbuild.poe_types.STAT_BODY_EV_PCT),
         more_global_ev_pct: ts.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT) + gs.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT) + prim_b.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT),
         less_evasion_pct: ts.get(EX_LESS_EVASION_PCT) + gs.get(EX_LESS_EVASION_PCT) + prim_b.get(EX_LESS_EVASION_PCT),
@@ -1923,22 +1991,35 @@ pub fn resolve_ws_stats_full(
         ev_hit_recently_pct: ev_hit_recently_pct,
         inherent_attr_double: inherent_attr_double,
         ev_as_extra_armour_pct: ev_as_extra_armour_pct,
+        soulless_form_mana_regen_pct_life: soulless_form_pct,
     }
 
     // 11. Raw resistances BEFORE `prim_pre_deltas` / `Adonia's Ego`.
+    // Priority-1 (`tree-1.0.0.json` node 57959 Coal Stoker):
+    // Modifiers to Fire Resistance also grant Cold and Lightning Resistance at 50% of their value.
+    // Only dedicated `STAT_FIRE_RES` propagates; `STAT_ALL_ELE_RES` already applies to all three.
     let all_ele: f64 = ts.get(sebbuild.poe_types.STAT_ALL_ELE_RES) + gs.get(sebbuild.poe_types.STAT_ALL_ELE_RES)
-    let orig_raw_fire: f64 = ts.get(sebbuild.poe_types.STAT_FIRE_RES) + gs.get(sebbuild.poe_types.STAT_FIRE_RES) + all_ele
-    let orig_raw_cold: f64 = ts.get(sebbuild.poe_types.STAT_COLD_RES) + gs.get(sebbuild.poe_types.STAT_COLD_RES) + all_ele
-    let orig_raw_light: f64 = ts.get(sebbuild.poe_types.STAT_LIGHT_RES) + gs.get(sebbuild.poe_types.STAT_LIGHT_RES) + all_ele
+    let orig_fire_only: f64 = ts.get(sebbuild.poe_types.STAT_FIRE_RES) + gs.get(sebbuild.poe_types.STAT_FIRE_RES)
+    let coal_pct: f64 = std.f64.max(
+        0.0,
+        ts.get(sebbuild.poe_types.STAT_COAL_STOKER_FIRE_TO_CL_PCT)
+            + gs.get(sebbuild.poe_types.STAT_COAL_STOKER_FIRE_TO_CL_PCT)
+            + prim_b.get(sebbuild.poe_types.STAT_COAL_STOKER_FIRE_TO_CL_PCT),
+    )
+    let coal_frac: f64 = coal_pct / 100.0
+    let orig_raw_fire: f64 = orig_fire_only + all_ele
+    let orig_raw_cold: f64 = ts.get(sebbuild.poe_types.STAT_COLD_RES) + gs.get(sebbuild.poe_types.STAT_COLD_RES) + all_ele + orig_fire_only * coal_frac
+    let orig_raw_light: f64 = ts.get(sebbuild.poe_types.STAT_LIGHT_RES) + gs.get(sebbuild.poe_types.STAT_LIGHT_RES) + all_ele + orig_fire_only * coal_frac
 
     // Initial defence pass
     let defs = compute_defences(def_in, orig_raw_fire, orig_raw_cold, orig_raw_light)
 
     // Apply `prim_pre_deltas` resistance mutations + `Adonia's Ego` (-10% ele res per max PC).
     let prim_all_ele: f64 = prim_b.get(sebbuild.poe_types.STAT_ALL_ELE_RES) - prim_b.get(EX_RES_PEN_ALL_PRIM)
-    let raw_fire: f64 = orig_raw_fire + prim_b.get(sebbuild.poe_types.STAT_FIRE_RES) + prim_all_ele
-    let raw_cold: f64 = orig_raw_cold + prim_b.get(sebbuild.poe_types.STAT_COLD_RES) + prim_all_ele
-    let raw_light: f64 = orig_raw_light + prim_b.get(sebbuild.poe_types.STAT_LIGHT_RES) + prim_all_ele
+    let prim_fire_only: f64 = prim_b.get(sebbuild.poe_types.STAT_FIRE_RES)
+    let raw_fire: f64 = orig_raw_fire + prim_fire_only + prim_all_ele
+    let raw_cold: f64 = orig_raw_cold + prim_b.get(sebbuild.poe_types.STAT_COLD_RES) + prim_all_ele + prim_fire_only * coal_frac
+    let raw_light: f64 = orig_raw_light + prim_b.get(sebbuild.poe_types.STAT_LIGHT_RES) + prim_all_ele + prim_fire_only * coal_frac
     let raw_chaos: f64 = ts.get(sebbuild.poe_types.STAT_CHAOS_RES) + gs.get(sebbuild.poe_types.STAT_CHAOS_RES)
         + prim_b.get(sebbuild.poe_types.STAT_CHAOS_RES) - prim_b.get(EX_RES_PEN_ALL_PRIM)
 
@@ -1993,11 +2074,12 @@ pub fn resolve_ws_stats_full(
     let has_lw = lw_raw > 0.0
     let lw_cap: f64 = if has_lw { std.f64.clamp(lw_raw, 75.0, 80.0) } else { 0.0 }
 
-    // Priority-1 (`tree-1.0.0.json` node 36728 Thaumaturgical Infusion):
-    // +X% max Fire/Cold/Lightning Res per 3 socketed Red/Blue/Green Support Gems.
-    let red_supp_f: f64 = std.f64.max(0.0, opts.red_support_count.to_f64())
-    let blue_supp_f: f64 = std.f64.max(0.0, opts.blue_support_count.to_f64())
-    let green_supp_f: f64 = std.f64.max(0.0, opts.green_support_count.to_f64())
+    // Priority-1 (`tree-1.0.0.json` nodes 36728, 4547, 4579, 52257, 32151, 48537):
+    // - 36728 Thaumaturgical Infusion: +X% max Fire/Cold/Lightning Res per 3 Red/Blue/Green Supports.
+    // - 4547 Unnatural Resilience: +2% max Fire Res if >= 5 Red Supports.
+    // - 4579 Unbothering Cold: +2% max Cold Res if >= 5 Blue Supports.
+    // - 52257 Conductive Embrace: +2% max Lightning Res if >= 5 Green Supports.
+    // - 32151 Crystalline Resistance: +1% all max ele res if >= 5 Red, Green, AND Blue Supports.
     let per3_fire: f64 = ts.get(sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP)
         + gs.get(sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP)
         + prim_b.get(sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP)
@@ -2011,15 +2093,53 @@ pub fn resolve_ws_stats_full(
     let thaum_cold: f64 = sebbuild.poe_types.floor_f64(blue_supp_f / 3.0) * per3_cold
     let thaum_light: f64 = sebbuild.poe_types.floor_f64(green_supp_f / 3.0) * per3_light
 
+    let raw_cond_fire: f64 = ts.get(sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_SUPPORTS)
+        + gs.get(sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_SUPPORTS)
+        + prim_b.get(sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_SUPPORTS)
+    let raw_cond_cold: f64 = ts.get(sebbuild.poe_types.STAT_MAX_COLD_RES_IF_SUPPORTS)
+        + gs.get(sebbuild.poe_types.STAT_MAX_COLD_RES_IF_SUPPORTS)
+        + prim_b.get(sebbuild.poe_types.STAT_MAX_COLD_RES_IF_SUPPORTS)
+    let raw_cond_light: f64 = ts.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES_IF_SUPPORTS)
+        + gs.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES_IF_SUPPORTS)
+        + prim_b.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES_IF_SUPPORTS)
+    let all_rgb_5: bool = red_supp_f >= 5.0 && blue_supp_f >= 5.0 && green_supp_f >= 5.0
+    let cryst_adj: f64 = if has_crystalline_res && !all_rgb_5 { 1.0 } else { 0.0 }
+    let supp_cond_fire: f64 = if red_supp_f >= 5.0 { std.f64.max(0.0, raw_cond_fire - cryst_adj) } else { 0.0 }
+    let supp_cond_cold: f64 = if blue_supp_f >= 5.0 { std.f64.max(0.0, raw_cond_cold - cryst_adj) } else { 0.0 }
+    let supp_cond_light: f64 = if green_supp_f >= 5.0 { std.f64.max(0.0, raw_cond_light - cryst_adj) } else { 0.0 }
+
+    // Node 48537 Forged in Flame: modifiers to Maximum Fire Resistance also grant Maximum Cold
+    // and Lightning Resistance (not Loreweave override; note `poe_types` has no distinct
+    // `STAT_MAX_ALL_ELE_RES` ID, so callers/parsers expanding all-max-ele into all 3 IDs should
+    // be handled upstream if needed).
+    let mod_max_fire: f64 = ts.get(sebbuild.poe_types.STAT_MAX_FIRE_RES)
+        + gs.get(sebbuild.poe_types.STAT_MAX_FIRE_RES)
+        + prim_b.get(sebbuild.poe_types.STAT_MAX_FIRE_RES)
+        + thaum_fire
+        + supp_cond_fire
+    let mod_max_cold: f64 = ts.get(sebbuild.poe_types.STAT_MAX_COLD_RES)
+        + gs.get(sebbuild.poe_types.STAT_MAX_COLD_RES)
+        + prim_b.get(sebbuild.poe_types.STAT_MAX_COLD_RES)
+        + thaum_cold
+        + supp_cond_cold
+    let mod_max_light: f64 = ts.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES)
+        + gs.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES)
+        + prim_b.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES)
+        + thaum_light
+        + supp_cond_light
+    let forged_in_flame: bool = (ts.get(sebbuild.poe_types.STAT_FORGED_IN_FLAME_FLAG)
+        + gs.get(sebbuild.poe_types.STAT_FORGED_IN_FLAME_FLAG)
+        + prim_b.get(sebbuild.poe_types.STAT_FORGED_IN_FLAME_FLAG)) > 0.0
+
     let max_phys_dr_cap: f64 = if (extra_uflags & UF_EX_GOREGIRDLE) != 0u64 { 50.0 } else { PLAYER_MAX_PHYS_DR_PCT }
     let max_fire_res: f64 = clamp_max_res(
-        if has_lw { lw_cap } else { BASE_MAX_RES_PCT + ts.get(sebbuild.poe_types.STAT_MAX_FIRE_RES) + gs.get(sebbuild.poe_types.STAT_MAX_FIRE_RES) + prim_b.get(sebbuild.poe_types.STAT_MAX_FIRE_RES) + thaum_fire },
+        if has_lw { lw_cap } else { BASE_MAX_RES_PCT + mod_max_fire },
     )
     let max_cold_res: f64 = clamp_max_res(
-        if has_lw { lw_cap } else { BASE_MAX_RES_PCT + ts.get(sebbuild.poe_types.STAT_MAX_COLD_RES) + gs.get(sebbuild.poe_types.STAT_MAX_COLD_RES) + prim_b.get(sebbuild.poe_types.STAT_MAX_COLD_RES) + thaum_cold },
+        if has_lw { lw_cap } else { BASE_MAX_RES_PCT + mod_max_cold + (if forged_in_flame { mod_max_fire } else { 0.0 }) },
     )
     let max_light_res: f64 = clamp_max_res(
-        if has_lw { lw_cap } else { BASE_MAX_RES_PCT + ts.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES) + gs.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES) + prim_b.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES) + thaum_light },
+        if has_lw { lw_cap } else { BASE_MAX_RES_PCT + mod_max_light + (if forged_in_flame { mod_max_fire } else { 0.0 }) },
     )
     let max_chaos_res: f64 = if ci {
         100.0
@@ -2195,12 +2315,43 @@ pub fn resolve_ws_stats_full(
     )
 
     // 14. Block, Deflect, Accuracy, Movement Speed, Item Rarity, Spirit.
+    // PoE2 1.0 base maximum Block chance is 50%; Turtle Charm (52068) raises base cap to 75%;
+    // hard cap is 90% (consistent with `poe_sim_defense/defense_ehp.blood:1322`).
     let block_pct: f64 = if prim_cannot_block {
         0.0
     } else {
-        let max_blk: f64 = 75.0 + ts.get(sebbuild.poe_types.STAT_MAX_BLOCK_PCT) + gs.get(sebbuild.poe_types.STAT_MAX_BLOCK_PCT)
-        let inc_blk: f64 = ts.get(sebbuild.poe_types.STAT_INC_BLOCK) + gs.get(sebbuild.poe_types.STAT_INC_BLOCK)
-        let flat_blk: f64 = ts.get(sebbuild.poe_types.STAT_BLOCK_PCT) + gs.get(sebbuild.poe_types.STAT_BLOCK_PCT)
+        let max_blk_base: f64 = if has_turtle_charm { 75.0 } else { 50.0 }
+        let max_blk: f64 = std.f64.clamp(
+            max_blk_base
+                + ts.get(sebbuild.poe_types.STAT_MAX_BLOCK_PCT)
+                + gs.get(sebbuild.poe_types.STAT_MAX_BLOCK_PCT)
+                + prim_b.get(sebbuild.poe_types.STAT_MAX_BLOCK_PCT),
+            0.0,
+            90.0,
+        )
+        // Priority-1 (`tree-1.0.0.json` node 23005 Renly's Training):
+        // "Gain 35% Base Chance to Block from Equipped Shield instead of the Shield's value".
+        let renlys_base_blk: f64 = std.f64.max(
+            0.0,
+            std.f64.max(
+                ts.get(sebbuild.poe_types.STAT_RENLYS_TRAINING_BASE_BLOCK),
+                std.f64.max(
+                    gs.get(sebbuild.poe_types.STAT_RENLYS_TRAINING_BASE_BLOCK),
+                    prim_b.get(sebbuild.poe_types.STAT_RENLYS_TRAINING_BASE_BLOCK),
+                ),
+            ),
+        )
+        let eff_shield_blk: f64 = if has_shield && renlys_base_blk > 0.0 {
+            renlys_base_blk
+        } else {
+            shield_blk
+        }
+        let inc_blk: f64 = ts.get(sebbuild.poe_types.STAT_INC_BLOCK)
+            + gs.get(sebbuild.poe_types.STAT_INC_BLOCK)
+            + prim_b.get(sebbuild.poe_types.STAT_INC_BLOCK)
+        let flat_blk: f64 = ts.get(sebbuild.poe_types.STAT_BLOCK_PCT)
+            + gs.get(sebbuild.poe_types.STAT_BLOCK_PCT)
+            + prim_b.get(sebbuild.poe_types.STAT_BLOCK_PCT)
         let lazhwar_blk: f64 = 0.0
         if (extra_uflags & UF_EX_STONE_OF_LAZHWAR) != 0u64 && has_shield && defs.max_mana > 0.0 && !bm {
             let blk_drain_s: f64 = 0.50 * 0.10 * defs.max_mana
@@ -2211,7 +2362,7 @@ pub fn resolve_ws_stats_full(
             }
             lazhwar_blk = 5.0 * (sust_frac * 10.0).to_i32().to_f64()
         }
-        std.f64.clamp(shield_blk * (1.0 + inc_blk / 100.0) + flat_blk + lazhwar_blk, 0.0, max_blk)
+        std.f64.clamp(eff_shield_blk * std.f64.max(0.0, 1.0 + inc_blk / 100.0) + flat_blk + lazhwar_blk, 0.0, max_blk)
     }
 
     let flat_defl_rating: f64 = prim_b.get(EX_FLAT_DEFLECTION_RATING) + gs.get(EX_FLAT_DEFLECTION_RATING)
@@ -2254,7 +2405,7 @@ pub fn resolve_ws_stats_full(
     } else {
         0.0
     }
-    let inc_ms_frac: f64 = (ts.get(sebbuild.poe_types.STAT_MOVE_SPEED) + gs.get(sebbuild.poe_types.STAT_MOVE_SPEED) + surr_ms + onslaught_ms_bonus) / 100.0
+    let inc_ms_frac: f64 = (ts.get(sebbuild.poe_types.STAT_MOVE_SPEED) + gs.get(sebbuild.poe_types.STAT_MOVE_SPEED) + surr_ms + onslaught_ms_bonus + supp_ms_pct) / 100.0
     let ms_mult: f64 = std.f64.max(0.0, (1.0 + base_ms_pen_frac) * (1.0 + inc_ms_frac) * fc_ms_m)
     let eff_ms: f64 = (ms_mult - 1.0) * 100.0
     if (extra_uflags & UF_EX_QUEEN_OF_THE_FOREST) != 0u64 {
@@ -2409,10 +2560,28 @@ pub fn resolve_ws_stats_full(
         gs.get(sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_SET),
         if (extra_uflags & UF_EX_GLOAMGOWN) != 0u64 { 10.0 } else { 0.0 },
     )
-    let slower_es: f64 = std.f64.max(0.0, ts.get(EX_SLOWER_ES_RECHARGE_START) + gs.get(EX_SLOWER_ES_RECHARGE_START))
-    let faster_es: f64 = std.f64.max(0.0, ts.get(sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START) + gs.get(sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START))
-    let es_delay_s: f64 = (if es_delay_raw > 0.0 { es_delay_raw } else { BASE_ES_RECHARGE_DELAY_S })
-        / std.f64.max(0.1, 1.0 + (faster_es - slower_es) / 100.0)
+    // Priority-1 (`tree-1.0.0.json` node 46091 The Fourth Teaching, `Keywords.txt:2493-2498`):
+    // flat delta applies to base ES recharge delay (4.0s default) BEFORE faster/slower start rate.
+    let es_delay_flat_delta: f64 = ts.get(sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA)
+        + gs.get(sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA)
+        + prim_b.get(sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA)
+    let es_base_delay: f64 = std.f64.max(
+        0.5,
+        (if es_delay_raw > 0.0 { es_delay_raw } else { BASE_ES_RECHARGE_DELAY_S }) + es_delay_flat_delta,
+    )
+    let slower_es: f64 = std.f64.max(
+        0.0,
+        ts.get(EX_SLOWER_ES_RECHARGE_START)
+            + gs.get(EX_SLOWER_ES_RECHARGE_START)
+            + prim_b.get(EX_SLOWER_ES_RECHARGE_START),
+    )
+    let faster_es: f64 = std.f64.max(
+        0.0,
+        ts.get(sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START)
+            + gs.get(sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START)
+            + prim_b.get(sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START),
+    )
+    let es_delay_s: f64 = es_base_delay / std.f64.max(0.1, 1.0 + (faster_es - slower_es) / 100.0)
 
     out_stats.set(EX_LEGACY_UNIQUE_FLAGS_LO, legacy_uflags.to_f64())
     out_stats.set(EX_RAW_FIRE_RES, raw_fire + act_pen + crw_fire)

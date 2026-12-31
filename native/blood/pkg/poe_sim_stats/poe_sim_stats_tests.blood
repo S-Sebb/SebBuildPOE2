@@ -2215,3 +2215,414 @@ test "W26B-02: Afterimage (4716) STAT_EV_HIT_ENEMY_RECENTLY does not inflate bar
     assert approx(o_aft_inc.evasion, 1500.0, 1e-6)
     assert approx(o_aft_inc.stats.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY), 60.0, 1e-9)
 }
+
+test "W27B-02: Block passives (STAT_INC_BLOCK) and Renly's Training (23005) with PoE2 cap" {
+    let shield = mk_item(.Offhand1, .Rare, "Oak Buckler", "Buckler")
+    shield.local.block_pct = 20.0
+    let st = mk_state("Warrior", 10i32, 80i32, [], [], [shield.clone()])
+    st.campaign_choices.karui_lesson = .Rakiata
+
+    // 20% shield * (1 + 30%/100) = 26% block
+    let td_inc: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_BLOCK, val: 30.0 },
+    ]
+    let o_inc = resolve_ws_stats(st, 1u8, td_inc, [], [], [])
+    assert approx(o_inc.block_pct, 26.0, 1e-9)
+
+    // STAT_INC_BLOCK from gear (gs) and prim_b also multiply shield base block
+    let ring = mk_item(.Ring1, .Rare, "Block Ring", "Iron Ring")
+    ring.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_BLOCK, val: 15.0 })
+    let st_src = mk_state("Warrior", 10i32, 80i32, [], [], [shield.clone(), ring])
+    st_src.campaign_choices.karui_lesson = .Rakiata
+    let o_src = resolve_ws_stats(
+        st_src,
+        1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_BLOCK, val: 10.0 }],
+        [],
+        [],
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_BLOCK, val: 5.0 }],
+    )
+    assert approx(o_src.block_pct, 26.0, 1e-9)
+
+    // Renly's Training (35%) replaces 20% shield base block before %inc block: 35 * 1.3 = 45.5%
+    let td_renly: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_RENLYS_TRAINING_BASE_BLOCK, val: 35.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_BLOCK, val: 30.0 },
+    ]
+    let o_renly = resolve_ws_stats(st, 1u8, td_renly, [], [], [])
+    assert approx(o_renly.block_pct, 45.5, 1e-9)
+
+    // Renly's Training without a shield grants 0 block
+    let st_nosh = mk_state("Warrior", 10i32, 80i32, [], [], [])
+    let o_nosh = resolve_ws_stats(st_nosh, 1u8, td_renly, [], [], [])
+    assert approx(o_nosh.block_pct, 0.0, 1e-9)
+
+    // Default PoE2 1.0 block cap is 50%; Turtle Charm (52068) raises base cap to 75%; hard cap 90%
+    let td_cap: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_RENLYS_TRAINING_BASE_BLOCK, val: 35.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_BLOCK, val: 100.0 },
+    ]
+    let o_cap50 = resolve_ws_stats(st, 1u8, td_cap, [], [], [])
+    assert approx(o_cap50.block_pct, 50.0, 1e-9)
+
+    let st_tc = mk_state("Warrior", 10i32, 80i32, [], [52068i32], [shield.clone()])
+    let o_cap75 = resolve_ws_stats(st_tc, 1u8, td_cap, [], [], [])
+    assert approx(o_cap75.block_pct, 70.0, 1e-9)
+
+    let td_cap_max: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_RENLYS_TRAINING_BASE_BLOCK, val: 35.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_BLOCK, val: 200.0 },
+    ]
+    let o_cap75_clamp = resolve_ws_stats(st_tc, 1u8, td_cap_max, [], [], [])
+    assert approx(o_cap75_clamp.block_pct, 75.0, 1e-9)
+
+    let td_cap_hard: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_RENLYS_TRAINING_BASE_BLOCK, val: 35.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_BLOCK, val: 300.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_BLOCK_PCT, val: 30.0 },
+    ]
+    let o_cap90 = resolve_ws_stats(st_tc, 1u8, td_cap_hard, [], [], [])
+    assert approx(o_cap90.block_pct, 90.0, 1e-9)
+}
+
+test "W27B-02: Stalking Panther (63254) doubles HGB EV and halves Body EV" {
+    let helm = mk_item(.Helmet, .Rare, "Hood", "Leather Hood")
+    helm.local.evasion = 100.0
+    helm.local.es = 40.0
+    let body = mk_item(.Body, .Rare, "Coat", "Silk Coat")
+    body.local.evasion = 400.0
+    let st = mk_state("Monk", 10i32, 80i32, [], [], [helm, body])
+    st.campaign_choices.karui_lesson = .Rakiata
+
+    // Baseline: BASE_EVASION (7) + 100 + 400 = 507
+    let o_base = resolve_ws_stats(st, 1u8, [], [], [], [])
+    assert approx(o_base.evasion, BASE_EVASION + 500.0, 1e-6)
+
+    // With Stalking Panther: BASE_EVASION (7) + 2*100 + 0.5*400 = 407
+    let td_sp: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STALKING_PANTHER_FLAG, val: 1.0 },
+    ]
+    let o_sp = resolve_ws_stats(st, 1u8, td_sp, [], [], [])
+    assert approx(o_sp.evasion, BASE_EVASION + 400.0, 1e-6)
+
+    // Scales with global %inc EV: (7 + 400) * 1.5 = 610.5
+    let td_sp_inc: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STALKING_PANTHER_FLAG, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_PCT, val: 50.0 },
+    ]
+    let o_sp_inc = resolve_ws_stats(st, 1u8, td_sp_inc, [], [], [])
+    assert approx(o_sp_inc.evasion, (BASE_EVASION + 400.0) * 1.5, 1e-6)
+
+    // body_ev_pct applies to halved Body EV (200 * 1.0 = 200, not 400)
+    let td_sp_body: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STALKING_PANTHER_FLAG, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BODY_EV_PCT, val: 100.0 },
+    ]
+    let o_sp_body = resolve_ws_stats(st, 1u8, td_sp_body, [], [], [])
+    assert approx(o_sp_body.evasion, BASE_EVASION + 400.0 + 200.0, 1e-6)
+
+    // Subterfuge Mask adds Helm ES as EV (not doubled by Stalking Panther)
+    let td_sp_sm: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STALKING_PANTHER_FLAG, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SUBTERFUGE_MASK, val: 1.0 },
+    ]
+    let o_sp_sm = resolve_ws_stats(st, 1u8, td_sp_sm, [], [], [])
+    assert approx(o_sp_sm.evasion, BASE_EVASION + 400.0 + 40.0, 1e-6)
+}
+
+test "W27B-02: Soulless Form (33570) replaces inherent 4% mana regen with 6% max life" {
+    let st = mk_state("Witch", 10i32, 80i32, [], [], [])
+    let inp = DefenceInputs {
+        level: 80i32,
+        tot_str: 0i32,
+        tot_dex: 0i32,
+        tot_int: 0i32,
+        base_life: 1000.0,
+        base_mana: 500.0,
+        base_evasion: 0.0,
+        c_life: 0.0,
+        c_ilife_pct: 0.0,
+        c_imana_pct: 0.0,
+        c_mreg_pct: 0.0,
+        inc_def_frac: 0.0,
+        life_flat: 0.0,
+        life_pct: 0.0,
+        life_more_pct: 0.0,
+        less_max_life_pct: 0.0,
+        life_to_es_conv_pct: 0.0,
+        crimson_life: 0.0,
+        mana_flat: 0.0,
+        mana_pct: 0.0,
+        less_max_mana_pct: 0.0,
+        life_as_extra_es_pct: 0.0,
+        mana_as_extra_es_pct: 0.0,
+        gear_local_es: 0.0,
+        es_flat: 0.0,
+        es_pct: 0.0,
+        less_es_pct: 0.0,
+        more_global_es_pct: 0.0,
+        body_es: 0.0,
+        body_es_pct: 0.0,
+        helm_es: 0.0,
+        helm_es_pct: 0.0,
+        spectral_ward_es: 0.0,
+        bst_es_pct: 0.0,
+        gear_local_armour: 0.0,
+        armour_flat: 0.0,
+        armour_pct: 0.0,
+        body_ar: 0.0,
+        body_ar_pct: 0.0,
+        body_ar_more_pct: 0.0,
+        less_armour_pct: 0.0,
+        ct_ar_pct: 0.0,
+        ar_cond_pct: 0.0,
+        gear_local_evasion: 0.0,
+        evasion_flat: 0.0,
+        evasion_pct: 0.0,
+        body_ev: 0.0,
+        body_ev_pct: 0.0,
+        more_global_ev_pct: 0.0,
+        less_evasion_pct: 0.0,
+        kt_ev_pct: 0.0,
+        ev_cond_pct: 0.0,
+        subterfuge_mask_ev: 0.0,
+        uncap_fire_to_ar: 0.0,
+        uncap_cold_to_es: 0.0,
+        uncap_light_to_ev: 0.0,
+        crw_fire_res: 0.0,
+        crw_cold_res: 0.0,
+        crw_light_res: 0.0,
+        act_pen_pct: 0.0,
+        fc_life_m: 1.0,
+        fc_mana_m: 1.0,
+        fc_def_m: 1.0,
+        ci: false,
+        bm: false,
+        eb: false,
+        mom: false,
+        ir: false,
+        gb: false,
+        has_bst: false,
+        pmfh: false,
+        cannot_have_es: false,
+        cannot_evade: false,
+        has_sac_mind: false,
+        extra_less_mana_rec_pct: 0.0,
+        tot_mreg_pct: 0.0,
+        mana_rec_inc: 0.0,
+        life_regen_flat: 0.0,
+        life_regen_pct_s: 0.0,
+        life_regen_eff_mult: 1.0,
+        life_regen_to_es: false,
+        no_life_regen: false,
+        no_mana_regen: false,
+    }
+    // Baseline: 500 * 4% = 20.0 Mana/s
+    let d_base = compute_defences(inp, 0.0, 0.0, 0.0)
+    assert approx(d_base.mana_regen_s, 20.0, 1e-9)
+
+    // Soulless Form (6%): 1000 * 6% = 60.0 Mana/s (inherent 20.0 suppressed)
+    let inp_sf = inp
+    inp_sf.soulless_form_mana_regen_pct_life = 6.0
+    let d_sf = compute_defences(inp_sf, 0.0, 0.0, 0.0)
+    assert approx(d_sf.mana_regen_s, 60.0, 1e-9)
+
+    // Scales with % increased Mana Regeneration Rate: 60.0 * 1.5 = 90.0
+    let inp_sf_inc = inp_sf
+    inp_sf_inc.tot_mreg_pct = 50.0
+    let d_sf_inc = compute_defences(inp_sf_inc, 0.0, 0.0, 0.0)
+    assert approx(d_sf_inc.mana_regen_s, 90.0, 1e-9)
+
+    // Respects no_mana_regen flag
+    let inp_sf_no = inp_sf
+    inp_sf_no.no_mana_regen = true
+    let d_sf_no = compute_defences(inp_sf_no, 0.0, 0.0, 0.0)
+    assert approx(d_sf_no.mana_regen_s, 0.0, 1e-9)
+
+    // End-to-end through resolve_ws_stats
+    let o_base = resolve_ws_stats(st, 1u8, [], [], [], [])
+    let o_sf = resolve_ws_stats(
+        st,
+        1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE, val: 6.0 }],
+        [],
+        [],
+        [],
+    )
+    assert approx(o_base.stats.get(EX_MANA_REGEN_OUT_S), o_base.max_mana * 0.04, 1e-6)
+    assert approx(o_sf.stats.get(EX_MANA_REGEN_OUT_S), o_sf.max_life * 0.06, 1e-6)
+}
+
+test "W27B-02: Coal Stoker (57959) and Forged in Flame (48537)" {
+    let st = mk_state("Warrior", 10i32, 80i32, [], [], [])
+    let o_base = resolve_ws_stats(st, 1u8, [], [], [], [])
+
+    // Coal Stoker: +8% Fire Res + 50% Coal Stoker -> +8 Fire, +4 Cold, +4 Light
+    // +10% All Ele Res is NOT double-counted into Cold/Light.
+    let td_cs: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COAL_STOKER_FIRE_TO_CL_PCT, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 8.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ELE_RES, val: 10.0 },
+    ]
+    let o_cs = resolve_ws_stats(st, 1u8, td_cs, [], [], [])
+    assert approx(o_cs.stats.get(EX_RAW_FIRE_RES) - o_base.stats.get(EX_RAW_FIRE_RES), 18.0, 1e-9)
+    assert approx(o_cs.stats.get(EX_RAW_COLD_RES) - o_base.stats.get(EX_RAW_COLD_RES), 14.0, 1e-9)
+    assert approx(o_cs.stats.get(EX_RAW_LIGHT_RES) - o_base.stats.get(EX_RAW_LIGHT_RES), 14.0, 1e-9)
+
+    // prim_b STAT_FIRE_RES also propagates with Coal Stoker
+    let o_cs_prim = resolve_ws_stats(
+        st,
+        1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COAL_STOKER_FIRE_TO_CL_PCT, val: 50.0 }],
+        [],
+        [],
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 20.0 }],
+    )
+    assert approx(o_cs_prim.stats.get(EX_RAW_FIRE_RES) - o_base.stats.get(EX_RAW_FIRE_RES), 20.0, 1e-9)
+    assert approx(o_cs_prim.stats.get(EX_RAW_COLD_RES) - o_base.stats.get(EX_RAW_COLD_RES), 10.0, 1e-9)
+    assert approx(o_cs_prim.stats.get(EX_RAW_LIGHT_RES) - o_base.stats.get(EX_RAW_LIGHT_RES), 10.0, 1e-9)
+
+    // Forged in Flame: +2% max Fire Res -> 77 Fire, 77 Cold, 77 Light
+    let td_fif: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FORGED_IN_FLAME_FLAG, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_FIRE_RES, val: 2.0 },
+    ]
+    let o_fif = resolve_ws_stats(st, 1u8, td_fif, [], [], [])
+    assert approx(o_fif.max_res[1], 77.0, 1e-9)
+    assert approx(o_fif.max_res[2], 77.0, 1e-9)
+    assert approx(o_fif.max_res[3], 77.0, 1e-9)
+
+    // Clamped to 90%
+    let td_fif_cap: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FORGED_IN_FLAME_FLAG, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_FIRE_RES, val: 20.0 },
+    ]
+    let o_fif_cap = resolve_ws_stats(st, 1u8, td_fif_cap, [], [], [])
+    assert approx(o_fif_cap.max_res[1], 90.0, 1e-9)
+    assert approx(o_fif_cap.max_res[2], 90.0, 1e-9)
+    assert approx(o_fif_cap.max_res[3], 90.0, 1e-9)
+
+    // Loreweave fixed override is NOT stacked with Forged in Flame
+    let lw = mk_item(.Body, .Unique, "Loreweave", "Elegant Ringmail")
+    lw.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES, val: 78.0 })
+    let st_lw = mk_state("Warrior", 10i32, 80i32, [], [], [lw])
+    let o_lw = resolve_ws_stats(st_lw, 1u8, td_fif, [], [], [])
+    assert approx(o_lw.max_res[1], 78.0, 1e-9)
+    assert approx(o_lw.max_res[2], 78.0, 1e-9)
+    assert approx(o_lw.max_res[3], 78.0, 1e-9)
+}
+
+test "W27B-02: Support-colour thresholds (4547/4579/52257/32151/32976)" {
+    let st = mk_state("Witch", 10i32, 80i32, [], [], [])
+    let td: [sebbuild.poe_types.StatDelta; 6] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_SUPPORTS, val: 2.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_COLD_RES_IF_SUPPORTS, val: 2.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_LIGHT_RES_IF_SUPPORTS, val: 2.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_PCT_IF_RED_SUPPORTS, val: 5.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_PCT_IF_BLUE_SUPPORTS, val: 5.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MOVE_SPEED_IF_GREEN_SUPPORTS, val: 5.0 },
+    ]
+
+    // Below thresholds (4/4/4): none active
+    let o_low = resolve_ws_stats_full(
+        st, 1u8, td, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { red_support_count: 4i32, blue_support_count: 4i32, green_support_count: 4i32 },
+    )
+    assert approx(o_low.max_res[1], 75.0, 1e-9)
+    assert approx(o_low.max_res[2], 75.0, 1e-9)
+    assert approx(o_low.max_res[3], 75.0, 1e-9)
+    assert approx(o_low.move_speed_pct, 0.0, 1e-9)
+
+    // At 5/5/5: max res bonuses active, Gem Enthusiast (>=10) still inactive
+    let o_mid = resolve_ws_stats_full(
+        st, 1u8, td, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { red_support_count: 5i32, blue_support_count: 5i32, green_support_count: 5i32 },
+    )
+    assert approx(o_mid.max_res[1], 77.0, 1e-9)
+    assert approx(o_mid.max_res[2], 77.0, 1e-9)
+    assert approx(o_mid.max_res[3], 77.0, 1e-9)
+    assert approx(o_mid.max_life, o_low.max_life, 1e-9)
+    assert approx(o_mid.max_mana, o_low.max_mana, 1e-9)
+    assert approx(o_mid.move_speed_pct, 0.0, 1e-9)
+
+    // At 10/10/10: Gem Enthusiast +5% Life, +5% Mana, +5% MS active
+    let o_high = resolve_ws_stats_full(
+        st, 1u8, td, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { red_support_count: 10i32, blue_support_count: 10i32, green_support_count: 10i32 },
+    )
+    assert approx(o_high.max_life, o_low.max_life * (1.10 / 1.05), 1e-6)
+    assert approx(o_high.max_mana, o_low.max_mana * (1.10 / 1.05), 1e-6)
+    assert approx(o_high.move_speed_pct, 5.0, 1e-9)
+
+    // Crystalline Resistance (32151) requires ALL 3 colours >= 5
+    let st_cr = mk_state("Witch", 10i32, 80i32, [32151i32], [], [])
+    let td_cr: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_SUPPORTS, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_COLD_RES_IF_SUPPORTS, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_LIGHT_RES_IF_SUPPORTS, val: 1.0 },
+    ]
+    let o_cr_partial = resolve_ws_stats_full(
+        st_cr, 1u8, td_cr, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { red_support_count: 5i32, blue_support_count: 4i32, green_support_count: 5i32 },
+    )
+    assert approx(o_cr_partial.max_res[1], 75.0, 1e-9)
+    assert approx(o_cr_partial.max_res[2], 75.0, 1e-9)
+    assert approx(o_cr_partial.max_res[3], 75.0, 1e-9)
+
+    let o_cr_all = resolve_ws_stats_full(
+        st_cr, 1u8, td_cr, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { red_support_count: 5i32, blue_support_count: 5i32, green_support_count: 5i32 },
+    )
+    assert approx(o_cr_all.max_res[1], 76.0, 1e-9)
+    assert approx(o_cr_all.max_res[2], 76.0, 1e-9)
+    assert approx(o_cr_all.max_res[3], 76.0, 1e-9)
+
+    // Unnatural Resilience + Forged in Flame feeds into Cold/Light max res when red >= 5
+    let td_ur_fif: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_SUPPORTS, val: 2.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FORGED_IN_FLAME_FLAG, val: 1.0 },
+    ]
+    let o_ur_fif = resolve_ws_stats_full(
+        st, 1u8, td_ur_fif, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { red_support_count: 5i32, blue_support_count: 0i32, green_support_count: 0i32 },
+    )
+    assert approx(o_ur_fif.max_res[1], 77.0, 1e-9)
+    assert approx(o_ur_fif.max_res[2], 77.0, 1e-9)
+    assert approx(o_ur_fif.max_res[3], 77.0, 1e-9)
+}
+
+test "W27B-02: The Fourth Teaching (46091) adjusts base ES recharge delay before faster start" {
+    let st = mk_state("Witch", 10i32, 80i32, [], [], [])
+    let o_base = resolve_ws_stats(st, 1u8, [], [], [], [])
+    assert approx(o_base.stats.get(EX_ES_RECHARGE_DELAY_S), 4.0, 1e-9)
+
+    // -1.0s flat delta -> 3.0s
+    let o_m1 = resolve_ws_stats(
+        st,
+        1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA, val: -1.0 }],
+        [],
+        [],
+        [],
+    )
+    assert approx(o_m1.stats.get(EX_ES_RECHARGE_DELAY_S), 3.0, 1e-9)
+
+    // Applied BEFORE faster start: (4.0 - 1.0) / 1.5 = 2.0s
+    let td_fast: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA, val: -1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START, val: 50.0 },
+    ]
+    let o_fast = resolve_ws_stats(st, 1u8, td_fast, [], [], [])
+    assert approx(o_fast.stats.get(EX_ES_RECHARGE_DELAY_S), 2.0, 1e-9)
+
+    // Floored at 0.5s
+    let o_floor = resolve_ws_stats(
+        st,
+        1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA, val: -10.0 }],
+        [],
+        [],
+        [],
+    )
+    assert approx(o_floor.stats.get(EX_ES_RECHARGE_DELAY_S), 0.5, 1e-9)
+}
