@@ -655,6 +655,14 @@ pub fn CombatSession.query(s: CombatSession, t: f64) -> CombatQueryC {
     make_combat_query(s, move aq, t, s.ail.freeze_count)
 }
 
+pub fn CombatSession.is_leeching_life(s: CombatSession, t: f64) -> bool {
+    ledger_has_active_leech(s.life, t)
+}
+
+pub fn CombatSession.is_leeching_any(s: CombatSession, t: f64) -> bool {
+    ledger_has_active_leech(s.life, t) || ledger_has_active_leech(s.mana, t)
+}
+
 pub fn CombatSession.step_ail(mut s: CombatSession, inp: CombatAilStepInC) -> CombatQueryC {
     let (aq, prev_frz) = do_step_ail(mut s, inp)
     make_combat_query(s, move aq, inp.t, prev_frz)
@@ -843,6 +851,26 @@ pub fn combat_session_query(handle: u64, t: f64) -> Option<CombatQueryC> {
     std.hot.try_with_box(handle) { (s: CombatSession) -> CombatQueryC =>
         let aq = query_ail_state(s.ail, t)
         make_combat_query(s, move aq, t, s.ail.freeze_count)
+    }
+}
+
+pub fn combat_session_is_leeching_life(handle: u64, t: f64) -> bool {
+    let opt = std.hot.try_with_box(handle) { (s: CombatSession) -> bool =>
+        ledger_has_active_leech(s.life, t)
+    }
+    match opt {
+        .Some(v) => v,
+        .None => false,
+    }
+}
+
+pub fn combat_session_is_leeching_any(handle: u64, t: f64) -> bool {
+    let opt = std.hot.try_with_box(handle) { (s: CombatSession) -> bool =>
+        ledger_has_active_leech(s.life, t) || ledger_has_active_leech(s.mana, t)
+    }
+    match opt {
+        .Some(v) => v,
+        .None => false,
     }
 }
 

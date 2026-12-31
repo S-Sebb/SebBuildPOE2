@@ -295,6 +295,9 @@ pub struct TimelineBurstCfgC {
     pub rage_bucket_div: i32
     pub init_rage_bucket: i32
     pub grasp_exp_mult: f64
+    pub leech_ele_allowed: bool = false
+    pub leech_fire_allowed: bool = false
+    pub spell_life_leech_pct: f64 = 0.0
 }
 
 @repr(C)
@@ -1355,15 +1358,33 @@ pub fn combat_session_run_burst(
                 0.0
             }
             let ml_elig = (if is_oisin { h_pc + h_pf + h_pl } else { h_pp }) + (if is_sap { h_pch } else { 0.0 })
-            let ll_elig = h_pp + (if is_sap { h_pch } else { 0.0 })
+            // Mystic Harvest (3065) and Vaal Artefacts (1718) extend Life Leech only (not Mana Leech).
+            // Guard fire so enabling both does not double-count fire damage.
+            let ll_fire = if cfg.leech_ele_allowed || cfg.leech_fire_allowed { h_pf } else { 0.0 }
+            let ll_cold_light = if cfg.leech_ele_allowed { h_pc + h_pl } else { 0.0 }
+            let ll_chaos = if is_sap { h_pch } else { 0.0 }
+            let ll_elig = h_pp + ll_fire + ll_cold_light + ll_chaos
             // Attack-only physical leech (Atziri's Acuity, Life Leech I/II/III, Mana Leech):
             // never applies to physical spells (`is_atk == false`).
             let atk_ml_add = if is_atk && cfg.phys_atk_mana_leech_pct > 0.0 { cfg.phys_atk_mana_leech_pct } else { 0.0 }
             let atk_ll_add = if is_atk && cfg.phys_atk_life_leech_pct > 0.0 { cfg.phys_atk_life_leech_pct } else { 0.0 }
+            // Vitality Siphon (23416): % of Spell Damage leeched as Life across all spell hit damage types.
+            let spell_ll_frac = if !is_atk && cfg.spell_life_leech_pct > 0.0 { cfg.spell_life_leech_pct / 100.0 } else { 0.0 }
             let hit_ml_pct = cfg.eff_ml_pct + atk_ml_add
             let hit_ll_pct = cfg.eff_ll_pct + atk_ll_add
+            let eff_ll_elig = if spell_ll_frac > 0.0 { h_tot } else { ll_elig }
+            let eff_ll_pct = if spell_ll_frac > 0.0 {
+                let ll_share = if h_tot > 0.0 {
+                    std.f64.min(1.0, std.f64.max(0.0, ll_elig) / h_tot)
+                } else {
+                    0.0
+                }
+                ll_share * hit_ll_pct + spell_ll_frac
+            } else {
+                hit_ll_pct
+            }
             let do_ml = if !is_bm && !non_regen_lock && hit_ml_pct > 0.0 && ml_elig > 0.0 { 1i32 } else { 0i32 }
-            let do_ll = if has_ldrain && hit_ll_pct > 0.0 && ll_elig > 0.0 { 1i32 } else { 0i32 }
+            let do_ll = if has_ldrain && eff_ll_pct > 0.0 && eff_ll_elig > 0.0 { 1i32 } else { 0i32 }
 
             if has_proto17 && cfg.crit_chance > 0.0 && cfg.hit_chance > 0.0 {
                 st.rage = std.f64.max(0.0, st.rage * (1.0 - std.f64.min(1.0, cfg.crit_chance)))
@@ -1528,8 +1549,8 @@ pub fn combat_session_run_burst(
                 do_mana_leech: do_ml,
                 do_life_leech: do_ll,
                 life_leech_total_hit: h_tot,
-                life_leech_elig: ll_elig,
-                life_leech_pct: hit_ll_pct,
+                life_leech_elig: eff_ll_elig,
+                life_leech_pct: eff_ll_pct,
                 life_leech_persist_at_full_life: cfg.life_leech_persist_at_full_life,
             }
             do_step_sustain(mut s, sus_in)

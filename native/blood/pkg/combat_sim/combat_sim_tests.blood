@@ -3884,3 +3884,402 @@ test "W21A-02: Life Leech III per-source full-life persistence without Vaal Pact
     }
     assert combat_session_drop(h)
 }
+
+test "W22A-02: Mystic Harvest ele leech, Vaal Artefacts fire leech, no fire double-count, Sap of Nightmares chaos leech" {
+    let m_cfg = base_ledger_config()
+    m_cfg.monster_level = 1i32
+    m_cfg.pool_max = 2000.0
+    m_cfg.regen_pool_max = 2000.0
+    m_cfg.start_pool = 500.0
+    let l_cfg = base_ledger_config()
+    l_cfg.monster_level = 1i32
+    l_cfg.pool_max = 5000.0
+    l_cfg.regen_pool_max = 5000.0
+    l_cfg.start_pool = 1000.0
+    let s_cfg = CombatSessionConfigC {
+        ail_cfg: base_ail_config(0.0, 0.0),
+        mana_cfg: m_cfg,
+        life_cfg: l_cfg.clone(),
+        self_life_cfg: l_cfg,
+        dur_s: 1.0,
+        base_life_flat_regen_s: 0.0,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: 5000.0,
+        same_life: 1i32,
+        blood_magic: 0i32,
+        has_life_drain: 1i32,
+        has_sac_blood: 0i32,
+        has_berserk: 0i32,
+        _pad: 0i32,
+    }
+
+    let base_b = base_burst_cfg(1.0)
+    base_b.flags = BF_HAS_LIFE_DRAIN | BF_IS_ATTACK
+    base_b.attack_time_s = 0.5
+    base_b.base_pre_phys = 0.0
+    base_b.base_post_phys = 0.0
+    base_b.base_post_fire = 200.0
+    base_b.base_post_cold = 300.0
+    base_b.base_post_light = 500.0
+    base_b.base_pre_chaos = 400.0
+    base_b.base_post_chaos = 400.0
+    base_b.base_taken = 1.0
+    base_b.crit_chance = 0.0
+    base_b.hit_chance = 1.0
+    base_b.base_n_hits = 1i32
+    base_b.max_life = 5000.0
+    base_b.eff_ll_pct = 0.10
+    base_b.eff_ml_pct = 0.05
+    base_b.max_steps = 1i32
+
+    // 1. Baseline (no extensions): pure ele+chaos hit gets 0 life and 0 mana leech.
+    let h0 = combat_session_new(s_cfg)
+    assert h0 != 0u64
+    let st0 = base_burst_state()
+    let sh0: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h0, base_b, mut st0, mut sh0)
+    match combat_session_finish(h0, 1.0) {
+        .Some(f0) => {
+            assert std.f64.abs(f0.life.total_leech_effective) < 1e-12
+            assert std.f64.abs(f0.mana.total_leech_effective) < 1e-12
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h0)
+
+    // 2. Mystic Harvest (3065): Life Leech includes fire + cold + light = 1000 (not chaos).
+    // Lv1 res=0, 1000 * 0.10 = 100 life/s over 0.5s step = 50.0. Mana leech stays 0.
+    let mh_b = base_b
+    mh_b.leech_ele_allowed = true
+    let h1 = combat_session_new(s_cfg)
+    assert h1 != 0u64
+    let st1 = base_burst_state()
+    let sh1: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h1, mh_b, mut st1, mut sh1)
+    match combat_session_finish(h1, 1.0) {
+        .Some(f1) => {
+            assert std.f64.abs(f1.life.total_leech_effective - 50.0) < 1e-6
+            assert std.f64.abs(f1.mana.total_leech_effective) < 1e-12
+            assert std.f64.abs(f1.life.energy_residual) < 1e-9
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h1)
+
+    // 3. Vaal Artefacts (1718): Life Leech includes fire only = 200.
+    // 200 * 0.10 = 20 life/s over 0.5s step = 10.0. Mana leech stays 0.
+    let va_b = base_b
+    va_b.leech_fire_allowed = true
+    let h2 = combat_session_new(s_cfg)
+    assert h2 != 0u64
+    let st2 = base_burst_state()
+    let sh2: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h2, va_b, mut st2, mut sh2)
+    match combat_session_finish(h2, 1.0) {
+        .Some(f2) => {
+            assert std.f64.abs(f2.life.total_leech_effective - 10.0) < 1e-6
+            assert std.f64.abs(f2.mana.total_leech_effective) < 1e-12
+            assert std.f64.abs(f2.life.energy_residual) < 1e-9
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h2)
+
+    // 4. Mystic Harvest + Vaal Artefacts together: fire MUST NOT be double-counted (still 50.0, not 60.0).
+    let both_b = base_b
+    both_b.leech_ele_allowed = true
+    both_b.leech_fire_allowed = true
+    let h3 = combat_session_new(s_cfg)
+    assert h3 != 0u64
+    let st3 = base_burst_state()
+    let sh3: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h3, both_b, mut st3, mut sh3)
+    match combat_session_finish(h3, 1.0) {
+        .Some(f3) => {
+            assert std.f64.abs(f3.life.total_leech_effective - 50.0) < 1e-6
+            assert std.f64.abs(f3.mana.total_leech_effective) < 1e-12
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h3)
+
+    // 5. Sap of Nightmares (25781): both Life Leech and Mana Leech include chaos = 400.
+    // Life: 400 * 0.10 * 0.5 = 20.0. Mana: 400 * 0.05 * 0.5 = 10.0.
+    let sap_b = base_b
+    sap_b.flags = BF_HAS_LIFE_DRAIN | BF_IS_ATTACK | BF_SAP_NIGHTMARES
+    let h4 = combat_session_new(s_cfg)
+    assert h4 != 0u64
+    let st4 = base_burst_state()
+    let sh4: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h4, sap_b, mut st4, mut sh4)
+    match combat_session_finish(h4, 1.0) {
+        .Some(f4) => {
+            assert std.f64.abs(f4.life.total_leech_effective - 20.0) < 1e-6
+            assert std.f64.abs(f4.mana.total_leech_effective - 10.0) < 1e-6
+            assert std.f64.abs(f4.life.energy_residual) < 1e-9
+            assert std.f64.abs(f4.mana.energy_residual) < 1e-9
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h4)
+
+    // 6. All three combined: life elig = 200+300+500+400 = 1400 -> 70.0; mana elig = 400 -> 10.0.
+    let all_b = base_b
+    all_b.flags = BF_HAS_LIFE_DRAIN | BF_IS_ATTACK | BF_SAP_NIGHTMARES
+    all_b.leech_ele_allowed = true
+    all_b.leech_fire_allowed = true
+    let h5 = combat_session_new(s_cfg)
+    assert h5 != 0u64
+    let st5 = base_burst_state()
+    let sh5: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h5, all_b, mut st5, mut sh5)
+    match combat_session_finish(h5, 1.0) {
+        .Some(f5) => {
+            assert std.f64.abs(f5.life.total_leech_effective - 70.0) < 1e-6
+            assert std.f64.abs(f5.mana.total_leech_effective - 10.0) < 1e-6
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h5)
+}
+
+test "W22A-02: Vitality Siphon spell life leech on ele, phys, chaos, mixed, capped, and 0 on attack" {
+    let m_cfg = base_ledger_config()
+    m_cfg.monster_level = 1i32
+    m_cfg.pool_max = 2000.0
+    m_cfg.regen_pool_max = 2000.0
+    m_cfg.start_pool = 1000.0
+    let l_cfg = base_ledger_config()
+    l_cfg.monster_level = 1i32
+    l_cfg.pool_max = 20000.0
+    l_cfg.regen_pool_max = 20000.0
+    l_cfg.start_pool = 1000.0
+    let s_cfg = CombatSessionConfigC {
+        ail_cfg: base_ail_config(0.0, 0.0),
+        mana_cfg: m_cfg,
+        life_cfg: l_cfg.clone(),
+        self_life_cfg: l_cfg,
+        dur_s: 1.0,
+        base_life_flat_regen_s: 0.0,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: 20000.0,
+        same_life: 1i32,
+        blood_magic: 0i32,
+        has_life_drain: 1i32,
+        has_sac_blood: 0i32,
+        has_berserk: 0i32,
+        _pad: 0i32,
+    }
+
+    let spell_base = base_burst_cfg(1.0)
+    spell_base.flags = BF_HAS_LIFE_DRAIN
+    spell_base.attack_time_s = 0.5
+    spell_base.base_pre_phys = 0.0
+    spell_base.base_post_phys = 0.0
+    spell_base.base_taken = 1.0
+    spell_base.crit_chance = 0.0
+    spell_base.hit_chance = 1.0
+    spell_base.base_n_hits = 1i32
+    spell_base.max_life = 20000.0
+    spell_base.spell_life_leech_pct = 20.0
+    spell_base.max_steps = 1i32
+
+    // 1. Elemental spell (500 fire + 300 cold + 200 light = 1000): 20% = 200/s * 0.5s = 100.0.
+    let ele_sp = spell_base
+    ele_sp.base_post_fire = 500.0
+    ele_sp.base_post_cold = 300.0
+    ele_sp.base_post_light = 200.0
+    let h_e = combat_session_new(s_cfg)
+    assert h_e != 0u64
+    let st_e = base_burst_state()
+    let sh_e: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h_e, ele_sp, mut st_e, mut sh_e)
+    match combat_session_finish(h_e, 1.0) {
+        .Some(fe) => {
+            assert std.f64.abs(fe.life.total_leech_effective - 100.0) < 1e-6
+            assert std.f64.abs(fe.life.energy_residual) < 1e-9
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h_e)
+
+    // 2. Physical spell (1000 phys): 20% = 200/s * 0.5s = 100.0.
+    let phys_sp = spell_base
+    phys_sp.base_pre_phys = 1000.0
+    phys_sp.base_post_phys = 1000.0
+    let h_p = combat_session_new(s_cfg)
+    assert h_p != 0u64
+    let st_p = base_burst_state()
+    let sh_p: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h_p, phys_sp, mut st_p, mut sh_p)
+    match combat_session_finish(h_p, 1.0) {
+        .Some(fp) => {
+            assert std.f64.abs(fp.life.total_leech_effective - 100.0) < 1e-6
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h_p)
+
+    // 3. Chaos spell (1000 chaos): 20% = 200/s * 0.5s = 100.0.
+    let ch_sp = spell_base
+    ch_sp.base_pre_chaos = 1000.0
+    ch_sp.base_post_chaos = 1000.0
+    let h_c = combat_session_new(s_cfg)
+    assert h_c != 0u64
+    let st_c = base_burst_state()
+    let sh_c: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h_c, ch_sp, mut st_c, mut sh_c)
+    match combat_session_finish(h_c, 1.0) {
+        .Some(fc) => {
+            assert std.f64.abs(fc.life.total_leech_effective - 100.0) < 1e-6
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h_c)
+
+    // 4. Mixed phys(400) + fire(600) spell with general eff_ll_pct=0.10 + Vitality Siphon 20%:
+    // General: 400 * 0.10 = 40/s; Spell: 1000 * 0.20 = 200/s -> total 240/s * 0.5s = 120.0.
+    let mix_sp = spell_base
+    mix_sp.base_pre_phys = 400.0
+    mix_sp.base_post_phys = 400.0
+    mix_sp.base_post_fire = 600.0
+    mix_sp.eff_ll_pct = 0.10
+    let h_m = combat_session_new(s_cfg)
+    assert h_m != 0u64
+    let st_m = base_burst_state()
+    let sh_m: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h_m, mix_sp, mut st_m, mut sh_m)
+    match combat_session_finish(h_m, 1.0) {
+        .Some(fm) => {
+            assert std.f64.abs(fm.life.total_leech_effective - 120.0) < 1e-6
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h_m)
+
+    // 5. Over LEECH_HIT_DAMAGE_CAP (80000 fire spell -> capped at 40000): 40000 * 0.20 = 8000/s * 0.5s = 4000.0.
+    let cap_sp = spell_base
+    cap_sp.base_post_fire = 80000.0
+    let h_cap = combat_session_new(s_cfg)
+    assert h_cap != 0u64
+    let st_cap = base_burst_state()
+    let sh_cap: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h_cap, cap_sp, mut st_cap, mut sh_cap)
+    match combat_session_finish(h_cap, 1.0) {
+        .Some(fcap) => {
+            assert std.f64.abs(fcap.life.total_leech_effective - 4000.0) < 1e-6
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h_cap)
+
+    // 6. Attack with spell_life_leech_pct = 20.0 gets 0 life leech.
+    let atk_sp = phys_sp
+    atk_sp.flags = BF_HAS_LIFE_DRAIN | BF_IS_ATTACK
+    let h_a = combat_session_new(s_cfg)
+    assert h_a != 0u64
+    let st_a = base_burst_state()
+    let sh_a: [f64; 1] = [0.0]
+    let _ = combat_session_run_burst(h_a, atk_sp, mut st_a, mut sh_a)
+    match combat_session_finish(h_a, 1.0) {
+        .Some(fa) => {
+            assert std.f64.abs(fa.life.total_leech_effective) < 1e-12
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h_a)
+}
+
+test "W22A-02: CombatSession is_leeching_life and is_leeching_any active vs expired vs full-life" {
+    let m_cfg = base_ledger_config()
+    m_cfg.monster_level = 1i32
+    m_cfg.pool_max = 1000.0
+    m_cfg.regen_pool_max = 1000.0
+    m_cfg.start_pool = 500.0
+    let l_cfg = base_ledger_config()
+    l_cfg.monster_level = 1i32
+    l_cfg.pool_max = 1000.0
+    l_cfg.regen_pool_max = 1000.0
+    l_cfg.start_pool = 500.0
+    let s_cfg = CombatSessionConfigC {
+        ail_cfg: base_ail_config(0.0, 0.0),
+        mana_cfg: m_cfg,
+        life_cfg: l_cfg.clone(),
+        self_life_cfg: l_cfg,
+        dur_s: 3.0,
+        base_life_flat_regen_s: 0.0,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: 1000.0,
+        same_life: 1i32,
+        blood_magic: 0i32,
+        has_life_drain: 1i32,
+        has_sac_blood: 0i32,
+        has_berserk: 0i32,
+        _pad: 0i32,
+    }
+
+    // 1. Direct CombatSession methods: idle -> active life leech -> expired -> mana-only leech -> expired.
+    let cs = CombatSession.new(s_cfg)
+    assert !cs.is_leeching_life(0.0)
+    assert !cs.is_leeching_any(0.0)
+
+    // Life leech hit at t=0.0, rate_mult=1.0 -> expires at t=1.0 (1000 * 0.10 = 100/s).
+    cs.ledger_hit(2i32, 0.0, 1000.0, 1000.0, 0.0, true, 0.10)
+    assert cs.is_leeching_life(0.0)
+    assert cs.is_leeching_any(0.0)
+    assert cs.is_leeching_life(0.99)
+    assert cs.is_leeching_any(0.99)
+    assert !cs.is_leeching_life(1.0)
+    assert !cs.is_leeching_any(1.0)
+
+    // Advance past expiry and add mana-only leech at t=1.1 -> expires at t=2.1.
+    cs.advance(1.1, 0.0, 0.0)
+    assert !cs.is_leeching_life(1.1)
+    assert !cs.is_leeching_any(1.1)
+    cs.ledger_hit(1i32, 1.1, 1000.0, 1000.0, 0.0, true, 0.05)
+    assert !cs.is_leeching_life(1.5)
+    assert cs.is_leeching_any(1.5)
+    assert !cs.is_leeching_life(2.1)
+    assert !cs.is_leeching_any(2.1)
+
+    // 2. Non-persistent leech cleared when pool reaches full life.
+    let cs_fill = CombatSession.new(s_cfg)
+    cs_fill.ledger_hit(2i32, 0.0, 1000.0, 1000.0, 0.0, true, 1.0)
+    assert cs_fill.is_leeching_life(0.1)
+    cs_fill.advance(0.6, 0.0, 0.0)
+    assert !cs_fill.is_leeching_life(0.6)
+    assert !cs_fill.is_leeching_any(0.6)
+
+    // 3. Persistent leech (Life Leech III) stays active at full life until expiry.
+    let p_cfg = s_cfg
+    p_cfg.life_cfg.start_pool = 1000.0
+    p_cfg.life_cfg.life_leech_persist_at_full_life = true
+    p_cfg.self_life_cfg.start_pool = 1000.0
+    p_cfg.self_life_cfg.life_leech_persist_at_full_life = true
+    let cs_p = CombatSession.new(p_cfg)
+    cs_p.ledger_hit(2i32, 0.0, 1000.0, 1000.0, 0.0, true, 0.10)
+    assert cs_p.is_leeching_life(0.5)
+    assert cs_p.is_leeching_any(0.5)
+    assert !cs_p.is_leeching_life(1.0)
+    assert !cs_p.is_leeching_any(1.0)
+
+    // 4. Handle wrapper API + invalid handle check.
+    assert !combat_session_is_leeching_life(0u64, 0.0)
+    assert !combat_session_is_leeching_any(0u64, 0.0)
+    let h = combat_session_new(s_cfg)
+    assert h != 0u64
+    assert !combat_session_is_leeching_life(h, 0.0)
+    assert !combat_session_is_leeching_any(h, 0.0)
+    assert combat_session_ledger_hit(h, 2i32, 0.0, 1000.0, 1000.0, 0.0, true, 0.10)
+    assert combat_session_is_leeching_life(h, 0.5)
+    assert combat_session_is_leeching_any(h, 0.5)
+    assert !combat_session_is_leeching_life(h, 1.0)
+    assert !combat_session_is_leeching_any(h, 1.0)
+    assert combat_session_drop(h)
+}

@@ -403,6 +403,17 @@ priv fn new_ledger_state(cfg: LedgerConfigC) -> LedgerState {
     }
 }
 
+priv fn ledger_has_active_leech(st: LedgerState, t: f64) -> bool {
+    let cutoff = t + 1e-9
+    for i in 0u64..st.leeches.len() {
+        let item = st.leeches[i]
+        if item.ex > cutoff && item.rate > 0.0 {
+            return true
+        }
+    }
+    false
+}
+
 priv fn ledger_advance_to(mut st: LedgerState, t: f64) {
     st.advance_to(t)
 }
