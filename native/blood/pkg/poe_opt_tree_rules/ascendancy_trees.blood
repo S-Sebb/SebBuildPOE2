@@ -274,8 +274,8 @@ pub fn asc_mc_options(meta: AscTreeMeta, parent_raw_id: i32) -> Vec<i32> {
 // 2. Paid Ascendancy Point Count & Effective Passive Budget
 // ---------------------------------------------------------------------------
 
-/// Count ONLY paid ascendancy nodes (skips `isAscendancyStart`, `isFree`, and `isMultipleChoiceOption`).
-/// Mirrors `sim.paid_ascendancy_point_count`.
+/// Count ONLY paid ascendancy nodes (skips `isAscendancyStart`, `isFree`, `Weapon Mastery:` free nodes,
+/// and `isMultipleChoiceOption`). Mirrors `sim.paid_ascendancy_point_count`.
 pub fn paid_ascendancy_point_count(
     raw: sebbuild.poe_tree_data.RawTreeData,
     meta: AscTreeMeta,
@@ -296,6 +296,7 @@ pub fn paid_ascendancy_point_count(
                 let nd = raw.nodes[ri.to_u64()]
                 if nd.is_ascendancy_start
                     || meta.free_nodes.contains(nid)
+                    || is_weapon_mastery_raw_node(nd)
                     || meta.mc_options.contains(nid)
                 {
                     continue
@@ -305,6 +306,125 @@ pub fn paid_ascendancy_point_count(
         }
     }
     paid
+}
+
+// ---------------------------------------------------------------------------
+// 2b. Manifold Master (50042) Free Weapon Mastery Helpers
+// ---------------------------------------------------------------------------
+
+/// Free Weapon Mastery selections granted per weapon set when `Manifold Master` (`50042`) is allocated.
+/// Verified against `data/poe2db_1.0/Master_at_Arms.txt:49-54` and `data/reference/tree-1.0.0.json` node `50042`:
+/// "Gain an additional Weapon Set / Select 1 free Weapon Mastery for each Weapon Set".
+pub const MANIFOLD_MASTER_FREE_MASTERIES_PER_WS: i32 = 1i32
+
+/// True iff `nd` is an ascendancy `Weapon Mastery:` node (free, unlocked by `Manifold Master` `50042`).
+pub fn is_weapon_mastery_raw_node(nd: sebbuild.poe_tree_data.RawTreeNode) -> bool {
+    nd.ascendancy_id.len() > 0u64 && str_starts_with(nd.name, "Weapon Mastery:")
+}
+
+/// Sorted raw IDs of all `Weapon Mastery:` nodes belonging to ascendancy `asc_id`.
+/// For `"Duelist1"` in `tree-1.0.0.json`, returns all 7 free child nodes of `50042`.
+pub fn weapon_mastery_node_ids_for_asc(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    asc_id: str,
+) -> Vec<i32> {
+    if asc_id.len() == 0u64 {
+        return Vec.new<i32>()
+    }
+    let out = Vec.new<i32>()
+    for idx in 0u64..raw.nodes.len() {
+        let nd = raw.nodes[idx]
+        if nd.ascendancy_id == asc_id && is_weapon_mastery_raw_node(nd) {
+            push_unique_i32_vec(mut out, nd.raw_id)
+        }
+    }
+    out.sort()
+    out
+}
+
+/// Sorted raw IDs of free `Weapon Mastery:` nodes directly unlocked by `Manifold Master` (`50042`)
+/// when `NODE_MANIFOLD_MASTER` is present in `asc_nodes`, otherwise empty.
+/// Per `data/poe2db_1.0/Master_at_Arms.txt:49-54` and `data/reference/tree-1.0.0.json`, none of the
+/// 7 `Duelist1` Weapon Mastery nodes are restricted to a specific weapon class; each Weapon Set may
+/// pick any 1 free Weapon Mastery without spending ascendancy points.
+pub fn manifold_master_weapon_mastery_ids(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    asc_nodes: [i32],
+) -> Vec<i32> {
+    if !contains_i32(asc_nodes, NODE_MANIFOLD_MASTER) {
+        return Vec.new<i32>()
+    }
+    let out = Vec.new<i32>()
+    match raw.id_to_raw_idx.lookup(NODE_MANIFOLD_MASTER) {
+        .Some(mm_ri) => {
+            let mm_nd = raw.nodes[mm_ri.to_u64()]
+            for cid in mm_nd.out_ids.view_of() {
+                match raw.id_to_raw_idx.lookup(cid) {
+                    .Some(cri) => {
+                        let cnd = raw.nodes[cri.to_u64()]
+                        if is_weapon_mastery_raw_node(cnd) {
+                            push_unique_i32_vec(mut out, cnd.raw_id)
+                        }
+                    }
+                    .None => {}
+                }
+            }
+        }
+        .None => {}
+    }
+    out.sort()
+    out
+}
+
+/// Free Weapon Mastery allowance `(per_ws_limit, allowed_free_raw_ids)` for `asc_nodes`.
+/// Returns `(1, ids)` when `Manifold Master` (`50042`) is allocated and `ids` are marked `isFree`
+/// in `meta`, otherwise `(0, [])`.
+pub fn manifold_master_free_mastery_allowance(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    asc_nodes: [i32],
+) -> (i32, Vec<i32>) {
+    let all_ids = manifold_master_weapon_mastery_ids(raw, asc_nodes)
+    if all_ids.len() == 0u64 {
+        return (0i32, all_ids)
+    }
+    let free_ids = Vec.with_capacity<i32>(all_ids.len())
+    for nid in all_ids.view_of() {
+        if meta.free_nodes.contains(nid) {
+            free_ids.push(nid)
+        }
+    }
+    let per_ws = if free_ids.len() > 0u64 { MANIFOLD_MASTER_FREE_MASTERIES_PER_WS } else { 0i32 }
+    (per_ws, free_ids)
+}
+
+/// Validate a single weapon set's selected free Weapon Mastery node IDs against `Manifold Master` (`50042`).
+/// Returns `Ok(None)` when empty, `Ok(Some(id))` for 1 valid free mastery, or `Err` on violation.
+pub fn validate_ws_weapon_mastery_selection(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    asc_nodes: [i32],
+    selected: [i32],
+) -> Result<Option<i32>, str> {
+    let (limit, allowed) = manifold_master_free_mastery_allowance(raw, meta, asc_nodes)
+    let uniq = Vec.new<i32>()
+    for nid in selected {
+        push_unique_i32_vec(mut uniq, nid)
+    }
+    if uniq.len() == 0u64 {
+        return .Ok(.None)
+    }
+    if limit == 0i32 {
+        return .Err("Weapon Mastery selected without Manifold Master (50042)")
+    }
+    if uniq.len() > limit.to_u64() {
+        return .Err("At most 1 free Weapon Mastery may be selected per Weapon Set")
+    }
+    let pick = uniq[0u64]
+    if !contains_i32(allowed.view_of(), pick) {
+        return .Err("Selected node is not a valid free Manifold Master Weapon Mastery")
+    }
+    .Ok(.Some(pick))
 }
 
 /// Effective passive budget = `base_budget + sum(grantedPassivePoints on unique allocated asc_nodes)`.
@@ -997,7 +1117,10 @@ priv fn ascendancy_subtrees_with_limits(
         if nd.is_ascendancy_start {
             start = nd.raw_id
         }
-        let is_excl = str_starts_with(nd.name, "Weapon Mastery:")
+        // Weapon Mastery nodes are free per-Weapon-Set picks unlocked by Manifold Master (50042);
+        // keep them out of the 8-point shared ascendancy subtree enumeration and query them via
+        // `manifold_master_weapon_mastery_ids` / `manifold_master_free_mastery_allowance`.
+        let is_excl = is_weapon_mastery_raw_node(nd)
             || meta.mc_options.contains(nd.raw_id)
         if !is_excl && nd.is_notable {
             if contains_i32(only_unmodeled_skill_ids, nd.raw_id) {

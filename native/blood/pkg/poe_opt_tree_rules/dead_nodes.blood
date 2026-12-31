@@ -16,6 +16,17 @@ pub const NODE_LUCID_DREAMING: i32 = 52395i32
 pub const NODE_BLADE_OF_NIGHT_ASC: i32 = 34567i32 // Archon of Chayula in tree-1.0.0.json
 pub const NODE_KEEPER_OF_THE_FLAME: i32 = 18826i32 // Order of the Keepers (Grants Skill: Keeper of the Flame)
 
+// All 6 class starting passive node raw IDs from `data/reference/tree-1.0.0.json`
+// (`classStartIndex` is array-valued, e.g. `[2, 8]` for Ranger `50459`, `[3, 9]` for Duelist `50986`).
+pub const CLASS_START_RAW_IDS: [i32; 6] = [
+    44683i32, // SIX (Monk / Shadow)
+    47175i32, // MARAUDER (Warrior / Marauder)
+    50459i32, // RANGER (Ranger / Huntress)
+    50986i32, // DUELIST (Duelist / Mercenary)
+    54447i32, // WITCH (Witch / Sorceress)
+    61525i32, // TEMPLAR (Druid / Templar)
+]
+
 // Priority-1 PoE2 1.0+ campaign Weapon Set specialisation book caps (Acts 1..6) and endgame cap.
 pub const CAMPAIGN_WS_BOOK_CAPS: [i32; 6] = [4i32, 8i32, 12i32, 16i32, 20i32, 24i32]
 pub const ENDGAME_WS_BOOK_CAP: i32 = 24i32
@@ -62,6 +73,48 @@ pub fn contains_i32(xs: [i32], target: i32) -> bool {
 
 pub fn is_ci_incompatible_raw_id(raw_id: i32) -> bool {
     contains_i32(CI_INCOMPATIBLE_NODES, raw_id)
+}
+
+/// True iff `raw_id` is one of the 6 class starting passive nodes in `tree-1.0.0.json`.
+pub fn is_class_start_raw_id(raw_id: i32) -> bool {
+    contains_i32(CLASS_START_RAW_IDS, raw_id)
+}
+
+/// True iff `nd` is a class starting node (either `class_start_index >= 0` or raw ID in `CLASS_START_RAW_IDS`).
+pub fn is_class_start_raw_node(nd: sebbuild.poe_tree_data.RawTreeNode) -> bool {
+    nd.class_start_index >= 0i32 || is_class_start_raw_id(nd.raw_id)
+}
+
+/// True iff CSR node `idx` is a foreign class starting node (`idx != csr.root_idx`
+/// and raw ID is a class starting node).
+pub fn is_foreign_class_start_idx(csr: sebbuild.poe_types.TreeGraphCSR, idx: i32) -> bool {
+    if idx < 0i32 || idx == csr.root_idx {
+        return false
+    }
+    let u = idx.to_u64()
+    if u >= csr.raw_ids.len() {
+        return false
+    }
+    is_class_start_raw_id(csr.raw_ids[u])
+}
+
+/// True iff CSR node `idx` is invalid, the active class root, or any foreign class starting node.
+pub fn is_root_or_foreign_class_start(csr: sebbuild.poe_types.TreeGraphCSR, idx: i32) -> bool {
+    idx < 0i32 || idx == csr.root_idx || is_foreign_class_start_idx(csr, idx)
+}
+
+/// CSR-indexed `BitSet88` of all foreign class starting nodes (`idx != csr.root_idx`).
+pub fn foreign_class_start_mask(csr: sebbuild.poe_types.TreeGraphCSR) -> sebbuild.poe_types.BitSet88 {
+    let out = sebbuild.poe_types.BitSet88.empty()
+    let n_u = csr.n.to_u64()
+    let lim = if n_u < csr.raw_ids.len() { n_u } else { csr.raw_ids.len() }
+    for i in 0u64..lim {
+        let idx = i.to_i32()
+        if idx != csr.root_idx && is_class_start_raw_id(csr.raw_ids[i]) && i < sebbuild.poe_types.MAX_NODES {
+            sebbuild.poe_types.BitSet88.set(mut out, i)
+        }
+    }
+    out
 }
 
 pub fn ci_incompatible_mask(raw_id_to_idx: std.Map<i32, i32>) -> sebbuild.poe_types.BitSet88 {
@@ -541,7 +594,7 @@ pub fn build_node_keyword_table(
             .Some(true) => {
                 let ti = (ov_target.lookup(nid) ?? 0i32).to_u64()
                 let sn = raw.skill_overrides[ti]
-                if sn.is_generic_attribute || sn.is_jewel_socket {
+                if is_class_start_raw_id(nid) || sn.is_generic_attribute || sn.is_jewel_socket {
                     skip = true
                 } else {
                     for s in sn.stats.view_of() {
@@ -556,7 +609,8 @@ pub fn build_node_keyword_table(
                 let ti = (ov_target.lookup(nid) ?? 0i32).to_u64()
                 let nd = raw.nodes[ti]
                 if nd.ascendancy_id.len() > 0u64
-                    || nd.class_start_index >= 0i32
+                    || is_class_start_raw_id(nid)
+                    || is_class_start_raw_node(nd)
                     || nd.is_generic_attribute
                     || nd.is_jewel_socket
                 {
@@ -575,7 +629,7 @@ pub fn build_node_keyword_table(
                     .Some(ri) => {
                         let nd = raw.nodes[ri.to_u64()]
                         if nd.ascendancy_id.len() > 0u64
-                            || nd.class_start_index >= 0i32
+                            || is_class_start_raw_node(nd)
                             || nd.is_generic_attribute
                             || nd.is_jewel_socket
                         {
@@ -932,7 +986,7 @@ pub fn min_respec_to_clear_dead(
             let e = csr.adj_off[u + 1u64].to_u64()
             for ei in b..e {
                 let v_i = csr.adj_dst[ei]
-                if v_i < 0i32 {
+                if v_i < 0i32 || (v_i != root_idx && is_foreign_class_start_idx(csr, v_i)) {
                     continue
                 }
                 let v = v_i.to_u64()

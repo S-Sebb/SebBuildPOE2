@@ -795,3 +795,229 @@ test "Hollow Palm Technique and equipment-contradictory keystones are dead and p
     assert !sebbuild.poe_types.BitSet88.has(rep_hp.state.shared, hp_idx.to_u64())
     assert is_tree_split_hygiene_valid(csr, rep_hp.state, bud, 24i32)
 }
+
+// ---------------------------------------------------------------------------
+// 5. Foreign Class Start Exclusion & Manifold Master Free Weapon Masteries
+// ---------------------------------------------------------------------------
+
+test "foreign class starting nodes (including Ranger 50459 for Duelist 50986) are excluded everywhere" {
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+    let duelist = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", inv)
+    let csr = duelist.csr
+    let kw_table = build_node_keyword_table(raw, duelist, "Duelist")
+
+    // All 6 class starts from data/reference/tree-1.0.0.json are registered.
+    let expected_starts = [44683i32, 47175i32, 50459i32, 50986i32, 54447i32, 61525i32]
+    assert CLASS_START_RAW_IDS.len() == 6u64
+    for sid in expected_starts {
+        assert raw.id_to_raw_idx.contains(sid)
+        assert is_class_start_raw_id(sid)
+        match duelist.raw_id_to_idx.lookup(sid) {
+            .Some(ci) => assert kw_table.eligible[ci.to_u64()] == 0u8,
+            .None => {}
+        }
+    }
+    assert !is_class_start_raw_id(50042i32)
+
+    let duelist_root_idx = duelist.raw_id_to_idx.lookup(50986i32) ?? -1i32
+    assert duelist_root_idx == csr.root_idx
+    assert !is_foreign_class_start_idx(csr, duelist_root_idx)
+
+    let foreign = foreign_class_start_mask(csr)
+    assert !sebbuild.poe_types.BitSet88.has(foreign, duelist_root_idx.to_u64())
+
+    // Ranger's 50459 must never be allocatable, valid, fillable, or reachable for Duelist (50986).
+    let ranger_idx = duelist.raw_id_to_idx.lookup(50459i32) ?? -1i32
+    assert ranger_idx >= 0i32
+    assert is_foreign_class_start_idx(csr, ranger_idx)
+    assert is_root_or_foreign_class_start(csr, ranger_idx)
+    assert sebbuild.poe_types.BitSet88.has(foreign, ranger_idx.to_u64())
+    assert shortest_path_hops(csr, csr.root_idx, ranger_idx) == .None
+    assert shortest_path_hops(csr, ranger_idx, csr.root_idx) == .None
+
+    // Verify all other foreign class starts present in Duelist CSR are also masked.
+    for sid in [44683i32, 47175i32, 54447i32, 61525i32] {
+        match duelist.raw_id_to_idx.lookup(sid) {
+            .Some(fi) => {
+                assert is_foreign_class_start_idx(csr, fi)
+                assert sebbuild.poe_types.BitSet88.has(foreign, fi.to_u64())
+                assert shortest_path_hops(csr, csr.root_idx, fi) == .None
+            }
+            .None => {}
+        }
+    }
+
+    // Build a path to a node adjacent to Ranger 50459 so 50459 sits directly on the frontier.
+    let ranger_u = ranger_idx.to_u64()
+    assert ranger_u + 1u64 < csr.adj_off.len()
+    let rb = csr.adj_off[ranger_u].to_u64()
+    let re = csr.adj_off[ranger_u + 1u64].to_u64()
+    assert rb < re
+    let adj_to_ranger = csr.adj_dst[rb]
+    let path_to_adj = bfs_path_nodes(csr, adj_to_ranger)
+    assert sebbuild.poe_types.BitSet88.has(path_to_adj, adj_to_ranger.to_u64())
+    assert !sebbuild.poe_types.BitSet88.has(path_to_adj, ranger_u)
+
+    let empty = sebbuild.poe_types.BitSet88.empty()
+    let empty_ws: [sebbuild.poe_types.BitSet88; 0] = []
+    let base_bud = sebbuild.poe_types.BitSet88.count(path_to_adj).to_i32()
+    let weights = uniform_weights(csr)
+    weights[ranger_u] = 1.0e6
+
+    // 1. is_tree_split_hygiene_valid rejects Ranger 50459 in shared, ws1, ws2, or ws3.
+    let with_ranger = path_to_adj.clone()
+    sebbuild.poe_types.BitSet88.set(mut with_ranger, ranger_u)
+    let ts_bad_sh = TreeSplitState {
+        shared: with_ranger.clone(),
+        ws1: empty.clone(),
+        ws2: empty.clone(),
+        ws3: empty.clone(),
+        disconnected: empty.clone(),
+        has_ws3: false,
+    }
+    assert !is_tree_split_hygiene_valid(csr, ts_bad_sh, base_bud + 1i32, 24i32)
+    let only_ranger = empty.clone()
+    sebbuild.poe_types.BitSet88.set(mut only_ranger, ranger_u)
+    let ts_bad_ws1 = TreeSplitState {
+        shared: path_to_adj.clone(),
+        ws1: only_ranger.clone(),
+        ws2: empty.clone(),
+        ws3: empty.clone(),
+        disconnected: empty.clone(),
+        has_ws3: false,
+    }
+    assert !is_tree_split_hygiene_valid(csr, ts_bad_ws1, base_bud + 1i32, 24i32)
+    let ts_bad_ws2 = TreeSplitState {
+        shared: path_to_adj.clone(),
+        ws1: empty.clone(),
+        ws2: only_ranger.clone(),
+        ws3: empty.clone(),
+        disconnected: empty.clone(),
+        has_ws3: false,
+    }
+    assert !is_tree_split_hygiene_valid(csr, ts_bad_ws2, base_bud + 1i32, 24i32)
+    let ts_bad_ws3 = TreeSplitState {
+        shared: path_to_adj.clone(),
+        ws1: empty.clone(),
+        ws2: empty.clone(),
+        ws3: only_ranger.clone(),
+        disconnected: empty.clone(),
+        has_ws3: true,
+    }
+    assert !is_tree_split_hygiene_valid(csr, ts_bad_ws3, base_bud + 1i32, 24i32)
+
+    // 2. fill_unspent_passives never picks Ranger 50459 even when it is directly adjacent with huge weight.
+    let ts_adj = TreeSplitState {
+        shared: path_to_adj.clone(),
+        ws1: empty.clone(),
+        ws2: empty.clone(),
+        ws3: empty.clone(),
+        disconnected: empty.clone(),
+        has_ws3: false,
+    }
+    let fill_res = fill_unspent_passives(csr, ts_adj, base_bud + 2i32, weights.view_of(), empty, empty, -1i32, empty, false)
+    assert !sebbuild.poe_types.BitSet88.has(fill_res.state.shared, ranger_u)
+
+    // 3. enforce_clean_hygiene strips Ranger 50459 even if passed in both nodes and required_nodes.
+    let cleaned = enforce_clean_hygiene(
+        csr,
+        with_ranger,
+        base_bud + 1i32,
+        weights.view_of(),
+        only_ranger,
+        empty,
+        .None,
+        empty_ws,
+    )
+    assert !sebbuild.poe_types.BitSet88.has(cleaned, ranger_u)
+
+    // 4. repair_tree_hygiene_if_needed strips Ranger 50459 even with strip_dead == false.
+    let rep = repair_tree_hygiene_if_needed(
+        csr, ts_bad_sh, base_bud + 1i32, 24i32, weights.view_of(), empty, empty, empty, -1i32, empty, false, false, .None,
+    )
+    assert rep.repaired
+    assert !sebbuild.poe_types.BitSet88.has(rep.state.shared, ranger_u)
+
+    // 5. min_respec_to_clear_dead does not traverse through a foreign class start.
+    let dead_adj = empty.clone()
+    sebbuild.poe_types.BitSet88.set(mut dead_adj, adj_to_ranger.to_u64())
+    let mr = min_respec_to_clear_dead(with_ranger, empty, dead_adj, csr, csr.root_idx)
+    assert mr >= 2i32
+}
+
+test "Manifold Master (50042) discovers all 7 free Duelist1 Weapon Mastery nodes without paid budget cost" {
+    let (raw, meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let expected_wms = [8478i32, 13437i32, 18262i32, 18378i32, 32805i32, 46444i32, 49122i32]
+
+    // Discovery by ascendancy ID from data/reference/tree-1.0.0.json.
+    let d1_wms = weapon_mastery_node_ids_for_asc(raw, "Duelist1")
+    assert d1_wms.len() == 7u64
+    for i in 0u64..7u64 {
+        assert d1_wms[i] == expected_wms[i]
+        assert meta.free_nodes.contains(d1_wms[i])
+    }
+    assert weapon_mastery_node_ids_for_asc(raw, "Monk1").len() == 0u64
+    // Warband: Mastery (36093) is NOT a Manifold Master Weapon Mastery node.
+    assert !contains_i32(d1_wms.view_of(), 36093i32)
+
+    // Gated by Manifold Master (50042) allocation.
+    let no_asc: [i32; 0] = []
+    let with_mm: [i32; 1] = [NODE_MANIFOLD_MASTER]
+    assert manifold_master_weapon_mastery_ids(raw, no_asc).len() == 0u64
+    let mm_wms = manifold_master_weapon_mastery_ids(raw, with_mm)
+    assert mm_wms.len() == 7u64
+    for i in 0u64..7u64 {
+        assert mm_wms[i] == expected_wms[i]
+    }
+
+    let (lim_off, allow_off) = manifold_master_free_mastery_allowance(raw, meta, no_asc)
+    assert lim_off == 0i32
+    assert allow_off.len() == 0u64
+    let (lim_on, allow_on) = manifold_master_free_mastery_allowance(raw, meta, with_mm)
+    assert lim_on == MANIFOLD_MASTER_FREE_MASTERIES_PER_WS
+    assert lim_on == 1i32
+    assert allow_on.len() == 7u64
+
+    // Free Weapon Masteries NEVER count against the 8-point ascendancy budget (even with empty meta).
+    let empty_meta = AscTreeMeta.empty()
+    for wm_id in expected_wms {
+        assert paid_ascendancy_point_count(raw, meta, [NODE_MANIFOLD_MASTER, wm_id]) == 1i32
+        assert paid_ascendancy_point_count(raw, empty_meta, [NODE_MANIFOLD_MASTER, wm_id]) == 1i32
+    }
+
+    // Per-weapon-set validation rules.
+    assert match validate_ws_weapon_mastery_selection(raw, meta, no_asc, no_asc) {
+        .Ok(.None) => true,
+        _ => false,
+    }
+    assert match validate_ws_weapon_mastery_selection(raw, meta, no_asc, [8478i32]) {
+        .Err(_) => true,
+        _ => false,
+    }
+    assert match validate_ws_weapon_mastery_selection(raw, meta, with_mm, [8478i32]) {
+        .Ok(.Some(id)) => id == 8478i32,
+        _ => false,
+    }
+    assert match validate_ws_weapon_mastery_selection(raw, meta, with_mm, [8478i32, 13437i32]) {
+        .Err(_) => true,
+        _ => false,
+    }
+    assert match validate_ws_weapon_mastery_selection(raw, meta, with_mm, [36093i32]) {
+        .Err(_) => true,
+        _ => false,
+    }
+    assert match validate_ws_weapon_mastery_selection(raw, meta, with_mm, [NODE_MANIFOLD_MASTER]) {
+        .Err(_) => true,
+        _ => false,
+    }
+
+    // Backward compatibility: ascendancy_subtrees for Duelist1 still excludes Weapon Mastery nodes.
+    let (subs_d1, _trunc) = ascendancy_subtrees_with_status(raw, meta, "Duelist1", 4i32, no_asc)
+    assert subs_d1.len() > 0u64
+    for sub in subs_d1.view_of() {
+        for wm_id in expected_wms {
+            assert !contains_i32(sub.view_of(), wm_id)
+        }
+    }
+}

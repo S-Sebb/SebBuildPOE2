@@ -188,6 +188,10 @@ pub fn is_tree_split_hygiene_valid(
     if !bs_disjoint(st.disconnected, any_alloc) {
         return false
     }
+    let foreign = foreign_class_start_mask(csr)
+    if !bs_disjoint(any_alloc, foreign) {
+        return false
+    }
     let sh_cnt = sebbuild.poe_types.BitSet88.count(st.shared)
     let w1_cnt = sebbuild.poe_types.BitSet88.count(st.ws1)
     let w2_cnt = sebbuild.poe_types.BitSet88.count(st.ws2)
@@ -265,7 +269,7 @@ priv fn frontier_mask(
         let e = csr.adj_off[u + 1u64].to_u64()
         for ei in b..e {
             let nb = csr.adj_dst[ei]
-            if nb < 0i32 || nb == csr.root_idx {
+            if is_root_or_foreign_class_start(csr, nb) {
                 continue
             }
             let nb_u = nb.to_u64()
@@ -425,7 +429,7 @@ priv fn refill_hygiene_to_budget(
                         let e = csr.adj_off[u_u + 1u64].to_u64()
                         for ei in b..e {
                             let nb = csr.adj_dst[ei]
-                            if nb < 0i32 || nb == csr.root_idx {
+                            if is_root_or_foreign_class_start(csr, nb) {
                                 continue
                             }
                             let nb_u = nb.to_u64()
@@ -504,12 +508,13 @@ pub fn enforce_clean_hygiene(
     if csr.n <= 0i32 || csr.root_idx < 0i32 || csr.root_idx >= csr.n || budget < 0i32 {
         return bs_clear_root(nodes, csr.root_idx)
     }
-    let req = bs_clear_root(required_nodes, csr.root_idx)
+    let foreign = foreign_class_start_mask(csr)
+    let req = sebbuild.poe_types.BitSet88.and_not(bs_clear_root(required_nodes, csr.root_idx), foreign)
     let init_set = bs_clear_root(nodes, csr.root_idx)
     let (is_socket, is_attr, is_imp, is_keystone) = build_csr_flags_masks(csr)
 
-    // Forbid every keystone not already in `nodes` or `req`.
-    let forb = bs_clear_root(forbidden_nodes, csr.root_idx)
+    // Forbid every keystone not already in `nodes` or `req`, plus every foreign class start.
+    let forb = sebbuild.poe_types.BitSet88.or_with(bs_clear_root(forbidden_nodes, csr.root_idx), foreign)
     for i in 0u64..n_u {
         if is_keystone[i] != 0u8 && !sebbuild.poe_types.BitSet88.has(init_set, i) && !sebbuild.poe_types.BitSet88.has(req, i) {
             sebbuild.poe_types.BitSet88.set(mut forb, i)
@@ -558,7 +563,7 @@ pub fn enforce_clean_hygiene(
         let rep_bs = sebbuild.poe_types.BitSet88.empty()
         for k in 0i32..rep_len {
             let idx_k = out_buf[k.to_u64()]
-            if idx_k >= 0i32 && idx_k != csr.root_idx && idx_k.to_u64() < sebbuild.poe_types.MAX_NODES {
+            if !is_root_or_foreign_class_start(csr, idx_k) && idx_k.to_u64() < sebbuild.poe_types.MAX_NODES {
                 sebbuild.poe_types.BitSet88.set(mut rep_bs, idx_k.to_u64())
             }
         }
@@ -804,7 +809,7 @@ pub fn enforce_clean_hygiene(
                     if sebbuild.poe_types.BitSet88.has(seen_sp, nb_u)
                         || sebbuild.poe_types.BitSet88.has(forb, nb_u)
                         || sebbuild.poe_types.BitSet88.has(comp, nb_u)
-                        || nb == csr.root_idx
+                        || is_root_or_foreign_class_start(csr, nb)
                     {
                         continue
                     }
@@ -873,7 +878,7 @@ priv fn ws_cand_is_legal_add(
     forb: sebbuild.poe_types.BitSet88,
     allow_socket: bool,
 ) -> bool {
-    if nid < 0i32 || nid == csr.root_idx || bs_has_bit(forb, nid) {
+    if is_root_or_foreign_class_start(csr, nid) || bs_has_bit(forb, nid) {
         return false
     }
     let u = nid.to_u64()
@@ -1018,8 +1023,12 @@ pub fn repair_ws_split_hygiene(
     lock_ws: bool,
     respec_ctx: Option<WsSplitRespecContext>,
 ) -> Option<(sebbuild.poe_types.BitSet88, sebbuild.poe_types.BitSet88, sebbuild.poe_types.BitSet88)> {
-    let req_s = bs_clear_root(required_sh, csr.root_idx)
-    let forb_s = sebbuild.poe_types.BitSet88.and_not(bs_clear_root(forbidden_base, csr.root_idx), req_s)
+    let foreign = foreign_class_start_mask(csr)
+    let req_s = sebbuild.poe_types.BitSet88.and_not(bs_clear_root(required_sh, csr.root_idx), foreign)
+    let forb_s = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.and_not(bs_clear_root(forbidden_base, csr.root_idx), req_s),
+        foreign,
+    )
     let cur_sh = bs_clear_root(sh, csr.root_idx)
     let cur_w1 = sebbuild.poe_types.BitSet88.and_not(bs_clear_root(w1, csr.root_idx), cur_sh)
     let cur_w2 = sebbuild.poe_types.BitSet88.and_not(
@@ -1436,6 +1445,9 @@ pub fn shortest_path_hops(
     if src_idx < 0i32 || dst_idx < 0i32 || src_idx >= csr.n || dst_idx >= csr.n {
         return .None
     }
+    if is_foreign_class_start_idx(csr, src_idx) || is_foreign_class_start_idx(csr, dst_idx) {
+        return .None
+    }
     if src_idx == dst_idx {
         return .Some(0i32)
     }
@@ -1458,7 +1470,7 @@ pub fn shortest_path_hops(
         let e = csr.adj_off[u_u + 1u64].to_u64()
         for ei in b..e {
             let nb = csr.adj_dst[ei]
-            if nb < 0i32 {
+            if nb < 0i32 || is_foreign_class_start_idx(csr, nb) {
                 continue
             }
             if nb == dst_idx {
@@ -1615,7 +1627,7 @@ priv fn build_fill_forbidden(
 ) -> sebbuild.poe_types.BitSet88 {
     let forb = sebbuild.poe_types.BitSet88.or_with(
         sebbuild.poe_types.BitSet88.or_with(banned_keystones, dead_arch),
-        occupied,
+        sebbuild.poe_types.BitSet88.or_with(occupied, foreign_class_start_mask(csr)),
     )
     if is_act1 {
         let n_u = csr.n.to_u64()
@@ -1636,7 +1648,7 @@ priv fn is_legal_fill_node(
     idx: i32,
     is_act1: bool,
 ) -> bool {
-    if idx < 0i32 || idx == csr.root_idx {
+    if is_root_or_foreign_class_start(csr, idx) {
         return false
     }
     let u = idx.to_u64()
@@ -1880,7 +1892,7 @@ priv fn trim_ws_to_cap(
     let take = if idxs.len() < cap_u { idxs.len() } else { cap_u }
     for i in 0u64..take {
         let idx = idxs[i]
-        if idx >= 0i32 && idx != csr.root_idx {
+        if !is_root_or_foreign_class_start(csr, idx) {
             sebbuild.poe_types.BitSet88.set(mut out, idx.to_u64())
         }
     }
@@ -1907,7 +1919,7 @@ priv fn connected_component_from_root(
         let e = csr.adj_off[u + 1u64].to_u64()
         for ei in b..e {
             let nb = csr.adj_dst[ei]
-            if nb >= 0i32 && bs_has_bit(nodes, nb) && !bs_has_bit(cc, nb) {
+            if nb >= 0i32 && !is_foreign_class_start_idx(csr, nb) && bs_has_bit(nodes, nb) && !bs_has_bit(cc, nb) {
                 sebbuild.poe_types.BitSet88.set(mut cc, nb.to_u64())
                 q.push(nb.to_u64())
             }
@@ -1934,7 +1946,12 @@ pub fn repair_tree_hygiene_if_needed(
     strip_dead: bool,
     respec_ctx: Option<WsSplitRespecContext>,
 ) -> RepairHygieneResult {
-    let dead_fin = if strip_dead { dead_arch.clone() } else { sebbuild.poe_types.BitSet88.empty() }
+    let foreign_mask = foreign_class_start_mask(csr)
+    let dead_fin = if strip_dead {
+        sebbuild.poe_types.BitSet88.or_with(dead_arch, foreign_mask)
+    } else {
+        foreign_mask.clone()
+    }
     let (rem_respec_opt, lock_zero, prev_sh_opt, prev_w1_opt, prev_w2_opt, prev_w3_opt) = match respec_ctx {
         .None => (Option.None<i32>, false, sebbuild.poe_types.BitSet88.empty(), sebbuild.poe_types.BitSet88.empty(), sebbuild.poe_types.BitSet88.empty(), sebbuild.poe_types.BitSet88.empty()),
         .Some(rctx) => {
@@ -1995,9 +2012,9 @@ pub fn repair_tree_hygiene_if_needed(
         sebbuild.poe_types.BitSet88.and_not(st.ws3, dead_fin)
     }
     let req_h = if lock_zero {
-        sebbuild.poe_types.BitSet88.or_with(prev_sh_opt, required_sockets)
+        sebbuild.poe_types.BitSet88.and_not(sebbuild.poe_types.BitSet88.or_with(prev_sh_opt, required_sockets), foreign_mask)
     } else {
-        required_sockets.clone()
+        sebbuild.poe_types.BitSet88.and_not(required_sockets, foreign_mask)
     }
     let max_socks_opt: Option<i32> = if is_act1 { .Some(0i32) } else { .None }
 
@@ -2019,7 +2036,7 @@ pub fn repair_tree_hygiene_if_needed(
     if ci_idx >= 0i32 && (bs_has_bit(req_h, ci_idx) || bs_has_bit(st.shared, ci_idx)) {
         forb_h = sebbuild.poe_types.BitSet88.or_with(forb_h, ci_incompat)
     }
-    forb_h = sebbuild.poe_types.BitSet88.and_not(forb_h, req_h)
+    forb_h = sebbuild.poe_types.BitSet88.or_with(sebbuild.poe_types.BitSet88.and_not(forb_h, req_h), foreign_mask)
 
     let st_sh = sebbuild.poe_types.BitSet88.or_with(
         sebbuild.poe_types.BitSet88.and_not(st.shared, dead_fin),
@@ -2090,7 +2107,7 @@ pub fn repair_tree_hygiene_if_needed(
         if ci_idx >= 0i32 && (bs_has_bit(req_h, ci_idx) || bs_has_bit(st.shared, ci_idx)) {
             ws_forb_base = sebbuild.poe_types.BitSet88.or_with(ws_forb_base, ci_incompat)
         }
-        ws_forb_base = sebbuild.poe_types.BitSet88.and_not(ws_forb_base, req_h)
+        ws_forb_base = sebbuild.poe_types.BitSet88.or_with(sebbuild.poe_types.BitSet88.and_not(ws_forb_base, req_h), foreign_mask)
 
         let repaired_split: Option<(sebbuild.poe_types.BitSet88, sebbuild.poe_types.BitSet88, sebbuild.poe_types.BitSet88)> = .None
         let seeds = [st_sh.clone(), new_sh.clone()]
