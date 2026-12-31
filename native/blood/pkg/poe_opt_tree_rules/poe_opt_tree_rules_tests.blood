@@ -315,6 +315,41 @@ test "live tree-1.0.0.json ascendancy meta, MC options, variant states, subtrees
     assert paid_ascendancy_point_count(raw, meta, subs_m1[0u64].view_of()) == 4i32
 }
 
+test "ascendancy_subtrees_with_status reports truncation when any cap drops candidates" {
+    let (raw, meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let empty_unm: [i32; 0] = []
+
+    // Small max_subtrees truncates Monk1 (max_pts = 4) and reports was_truncated == true.
+    let (small_out, small_trunc) = ascendancy_subtrees_with_limits(
+        raw, meta, "Monk1", 4i32, empty_unm, 32u64, 160u64, 1u64,
+    )
+    assert small_out.len() == 1u64
+    assert small_trunc
+
+    // Small max_raw truncates Monk1 (max_pts = 4) and reports was_truncated == true.
+    let (raw_cap_out, raw_cap_trunc) = ascendancy_subtrees_with_limits(
+        raw, meta, "Monk1", 4i32, empty_unm, 32u64, 1u64, 128u64,
+    )
+    assert raw_cap_out.len() == 1u64
+    assert raw_cap_trunc
+
+    // Large limits on Monk1 (max_pts = 4) allow full exhaustive enumeration without truncation.
+    let (full_out, full_trunc) = ascendancy_subtrees_with_limits(
+        raw, meta, "Monk1", 4i32, empty_unm, 1024u64, 1024u64, 1024u64,
+    )
+    assert full_out.len() > 1u64
+    assert !full_trunc
+
+    // Public ascendancy_subtrees_with_status agrees with ascendancy_subtrees on Monk1 (max_pts = 4).
+    let (status_out, status_trunc) = ascendancy_subtrees_with_status(raw, meta, "Monk1", 4i32, empty_unm)
+    let plain_out = ascendancy_subtrees(raw, meta, "Monk1", 4i32, empty_unm)
+    assert status_out.len() == plain_out.len()
+    for i in 0u64..status_out.len() {
+        assert vec_i32_eq(status_out[i].view_of(), plain_out[i].view_of())
+    }
+    assert status_trunc == (status_out.len() != full_out.len())
+}
+
 // ---------------------------------------------------------------------------
 // 4. Respec Accounting, Remaining Travel Flips & Tree Hygiene on Live Tree
 // ---------------------------------------------------------------------------

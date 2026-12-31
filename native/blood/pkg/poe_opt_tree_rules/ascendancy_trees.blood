@@ -810,8 +810,10 @@ priv fn asc_dfs_expand(
     chosen: [i32],
     idx: u64,
     mut raw_sets: Vec<Vec<i32>>,
+    mut was_truncated: bool,
 ) {
     if raw_sets.len() >= max_raw {
+        was_truncated = true
         return
     }
     let used = paid_ascendancy_point_count(raw, meta, chosen)
@@ -825,13 +827,23 @@ priv fn asc_dfs_expand(
     let max_u_len = (max_pts * 2i32 + 6i32).to_u64()
     for j in idx..paths.len() {
         let u = union_sorted_i32(chosen, paths[j].view_of())
-        if u.len() == chosen.len() || u.len() > max_u_len {
+        if u.len() == chosen.len() {
+            continue
+        }
+        if u.len() > max_u_len {
+            if paid_ascendancy_point_count(raw, meta, u.view_of()) <= max_pts {
+                was_truncated = true
+            }
             continue
         }
         if paid_ascendancy_point_count(raw, meta, u.view_of()) <= max_pts {
-            progressed = true
-            asc_dfs_expand(raw, meta, start, adj, paths, max_pts, max_raw, u.view_of(), j + 1u64, mut raw_sets)
             if raw_sets.len() >= max_raw {
+                was_truncated = true
+                return
+            }
+            progressed = true
+            asc_dfs_expand(raw, meta, start, adj, paths, max_pts, max_raw, u.view_of(), j + 1u64, mut raw_sets, mut was_truncated)
+            if was_truncated {
                 return
             }
         }
@@ -839,9 +851,9 @@ priv fn asc_dfs_expand(
     if !progressed && chosen.len() > 0u64 {
         let cs = clone_slice_i32(chosen)
         let fill_iters = (max_pts * 2i32).to_u64()
-        for _ in 0u64..fill_iters {
+        let fill_stopped = for _ in 0u64..fill_iters {
             if paid_ascendancy_point_count(raw, meta, cs.view_of()) >= max_pts {
-                break
+                break true
             }
             // Collect frontier from `cs | {start}` excluding `cs`, `start`, and MC options.
             let fr = Vec.new<i32>()
@@ -868,7 +880,7 @@ priv fn asc_dfs_expand(
                 }
             }
             if fr.len() == 0u64 {
-                break
+                break true
             }
             // Sort frontier: notables first, then ascending raw ID.
             for a_i in 0u64..fr.len() {
@@ -899,8 +911,13 @@ priv fn asc_dfs_expand(
                 false
             }
             if !added {
-                break
+                break true
             }
+        } else {
+            false
+        }
+        if !fill_stopped && paid_ascendancy_point_count(raw, meta, cs.view_of()) < max_pts {
+            was_truncated = true
         }
         if cs.len() > 0u64 && paid_ascendancy_point_count(raw, meta, cs.view_of()) > 0i32 {
             if !list_contains_vec_i32(raw_sets.view_of(), cs.view_of()) {
@@ -919,10 +936,52 @@ pub fn ascendancy_subtrees(
     max_pts: i32,
     only_unmodeled_skill_ids: [i32],
 ) -> Vec<Vec<i32>> {
+    let (subs, _was_truncated) = ascendancy_subtrees_with_status(
+        raw,
+        meta,
+        asc_id,
+        max_pts,
+        only_unmodeled_skill_ids,
+    )
+    subs
+}
+
+/// Enumerate distinct high-value connected ascendancy subtrees of `<= max_pts` paid points,
+/// also returning `was_truncated == true` whenever any intermediate or final cap truncated candidates.
+pub fn ascendancy_subtrees_with_status(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    asc_id: str,
+    max_pts: i32,
+    only_unmodeled_skill_ids: [i32],
+) -> (Vec<Vec<i32>>, bool) {
+    let path_cap: u64 = if max_pts * 8i32 > 32i32 { (max_pts * 8i32).to_u64() } else { 32u64 }
+    ascendancy_subtrees_with_limits(
+        raw,
+        meta,
+        asc_id,
+        max_pts,
+        only_unmodeled_skill_ids,
+        path_cap,
+        160u64,
+        128u64,
+    )
+}
+
+priv fn ascendancy_subtrees_with_limits(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    asc_id: str,
+    max_pts: i32,
+    only_unmodeled_skill_ids: [i32],
+    path_cap: u64,
+    max_raw: u64,
+    max_subtrees: u64,
+) -> (Vec<Vec<i32>>, bool) {
     let empty_ret = Vec.new<Vec<i32>>()
     empty_ret.push(Vec.new<i32>())
     if asc_id.len() == 0u64 || max_pts <= 0i32 {
-        return empty_ret
+        return (empty_ret, false)
     }
 
     let anode_ids = Vec.new<i32>()
@@ -964,7 +1023,7 @@ pub fn ascendancy_subtrees(
     }
 
     if start < 0i32 {
-        return empty_ret
+        return (empty_ret, false)
     }
 
     let valid_set = std.Map.new<i32, bool>()
@@ -1051,16 +1110,17 @@ pub fn ascendancy_subtrees(
             paths[best] = tmp
         }
     }
-    let path_cap: u64 = if max_pts * 8i32 > 32i32 { (max_pts * 8i32).to_u64() } else { 32u64 }
+    let was_truncated = false
     while paths.len() > path_cap {
         let _ = paths.pop() ?? Vec.new<i32>()
+        was_truncated = true
     }
 
     let raw_sets = Vec.new<Vec<i32>>()
     let empty_chosen: [i32; 0] = []
-    asc_dfs_expand(raw, meta, start, adj, paths.view_of(), max_pts, 160u64, empty_chosen, 0u64, mut raw_sets)
+    asc_dfs_expand(raw, meta, start, adj, paths.view_of(), max_pts, max_raw, empty_chosen, 0u64, mut raw_sets, mut was_truncated)
     if raw_sets.len() == 0u64 {
-        return empty_ret
+        return (empty_ret, was_truncated)
     }
 
     // Expand MC option variants using precomputed parent -> option adjacency (strictly 1 sibling per variant).
@@ -1091,24 +1151,34 @@ pub fn ascendancy_subtrees(
         } else {
             let combos = Vec.new<Vec<i32>>()
             combos.push(Vec.new<i32>())
-            for opts in choice_lists.view_of() {
+            for ci in 0u64..choice_lists.len() {
+                let opts = choice_lists[ci].view_of()
                 let next_combos = Vec.new<Vec<i32>>()
                 let opt_lim = if opts.len() < 6u64 { opts.len() } else { 6u64 }
+                if opts.len() > opt_lim {
+                    was_truncated = true
+                }
+                let hit_combo_cap = false
                 for base_c in combos.view_of() {
                     for oi in 0u64..opt_lim {
+                        if next_combos.len() >= 32u64 {
+                            hit_combo_cap = true
+                            was_truncated = true
+                            break
+                        }
                         let nc = base_c.clone()
                         nc.push(opts[oi])
                         next_combos.push(nc)
-                        if next_combos.len() >= 32u64 {
-                            break
-                        }
                     }
-                    if next_combos.len() >= 32u64 {
+                    if hit_combo_cap {
                         break
                     }
                 }
                 combos = next_combos
                 if combos.len() >= 32u64 {
+                    if ci + 1u64 < choice_lists.len() {
+                        was_truncated = true
+                    }
                     break
                 }
             }
@@ -1123,7 +1193,7 @@ pub fn ascendancy_subtrees(
         }
     }
 
-    // Sort output deterministically and cap at 128.
+    // Sort output deterministically and cap at `max_subtrees`.
     for i in 0u64..out.len() {
         let best = i
         for j in (i + 1u64)..out.len() {
@@ -1137,10 +1207,11 @@ pub fn ascendancy_subtrees(
             out[best] = tmp
         }
     }
-    while out.len() > 128u64 {
+    while out.len() > max_subtrees {
         let _ = out.pop() ?? Vec.new<i32>()
+        was_truncated = true
     }
-    if out.len() == 0u64 { empty_ret } else { out }
+    if out.len() == 0u64 { (empty_ret, was_truncated) } else { (out, was_truncated) }
 }
 
 // ---------------------------------------------------------------------------
