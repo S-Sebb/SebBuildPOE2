@@ -59,8 +59,6 @@ jobs:
           SIM_JSON="$("$RUNNER_TEMP/sebbuild-cli" sim all)"
           echo "$SIM_JSON" | jq -e '
             def pos_finite: (type == "number") and isfinite and (. > 0);
-            def sustain_only_err: test("^Boss timeline fails life/self-drain sustain$");
-            def ma_s1_support_attr_err: test("^Weapon Set [12]: cumulative support gem attribute requirement \\(2R/1G/4B x 5\\) unmet \\(Int 19 < 20\\)$");
             (.builds | map(.build_id) | sort) == ["chayula_dagger", "maa_sword"]
             and ([.builds[] | select((.stages | map(.stage_num) | sort) != [1,2,3,4,5,6,7,8,9,10])] | length) == 0
             and ([.builds[].stages[]] | length) == 20
@@ -71,8 +69,13 @@ jobs:
               or (((.ws2_total_ehp // .sim_ehp_ws2) | pos_finite) | not)
             )] | length) == 0
             and ([.builds[] | .build_id as $bid | .stages[] | select(.legal != true) | "\($bid):S\(.stage_num)"] | sort) == ["maa_sword:S1", "maa_sword:S10"]
-            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 1) | .legality_errors[] | select(ma_s1_support_attr_err | not)] | length) == 0
-            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 10) | .legality_errors[] | select(sustain_only_err | not)] | length) == 0
+            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 1) | (.legality_errors | sort)] == [[
+              "Weapon Set 1: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)",
+              "Weapon Set 2: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)"
+            ]])
+            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 10) | (.legality_errors | sort)] == [[
+              "Boss timeline fails life/self-drain sustain"
+            ]])
           ' > /dev/null
           echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with positive finite Boss/Clear DPS and WS1/WS2 EHP (exact frozen legality set)"
 
