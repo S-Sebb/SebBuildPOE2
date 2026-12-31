@@ -827,3 +827,96 @@ test "W7-19 #11 additive dmg_taken_red_pct vs increased_damage_taken (no double-
     assert std.f64.abs((ds_add.phys_max_hit / ds_inc.phys_max_hit) - (1.20 / 1.12)) < 1e-6
     assert std.f64.abs((ds_add.fire_max_hit / ds_inc.fire_max_hit) - (1.20 / 1.12)) < 1e-6
 }
+
+test "Glancing Blows (node 19288): unlucky_evade (p^2) and lucky_deflect (1-(1-p)^2)" {
+    let ws = make_test_ws_stats(3000.0, 0.0, 0.0, 0.0, 10000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws.deflect_pct = 50.0
+    // At lv82 boss (acc 2114), EV 10000 => p_evade = 0.51; unlucky => 0.51^2 = 0.2601.
+    // deflect_pct = 50 => p_defl = 0.50; lucky => 1 - (1 - 0.50)^2 = 0.75.
+    // BASE_DEFLECT_DR = 0.40 => defl taken mult 0.80 -> 0.70.
+    let p_ev: f64 = 0.51
+    let p_ev_unlk: f64 = p_ev * p_ev
+    let p_df: f64 = 0.50
+    let p_df_lucky: f64 = 1.0 - (1.0 - p_df) * (1.0 - p_df)
+    let ev_ratio: f64 = (1.0 - p_ev) / (1.0 - p_ev_unlk)
+    let df_ratio: f64 = (1.0 - p_df * BASE_DEFLECT_DR) / (1.0 - p_df_lucky * BASE_DEFLECT_DR)
+    let crit_plain: f64 = 1.0 + 0.05 * (1.0 - p_ev) * 0.70
+    let crit_unlk: f64 = 1.0 + 0.05 * (1.0 - p_ev_unlk) * 0.70
+    let ehp_ev_ratio: f64 = ev_ratio * (crit_plain / crit_unlk)
+
+    let ex_plain = DefenseExtras { bare_pob: true }
+    let ex_unlk = DefenseExtras { bare_pob: true, unlucky_evade: true }
+    let ex_lucky = DefenseExtras { bare_pob: true, lucky_deflect: true }
+    let ex_gb = DefenseExtras { bare_pob: true, unlucky_evade: true, lucky_deflect: true }
+
+    // 1. compute_defense_for_ws_with
+    let ds_plain = compute_defense_for_ws_with(ws, 82i32, true, ex_plain)
+    let ds_unlk = compute_defense_for_ws_with(ws, 82i32, true, ex_unlk)
+    let ds_lucky = compute_defense_for_ws_with(ws, 82i32, true, ex_lucky)
+    let ds_gb = compute_defense_for_ws_with(ws, 82i32, true, ex_gb)
+
+    assert ds_unlk.phys_ehp < ds_plain.phys_ehp
+    assert std.f64.abs((ds_unlk.phys_ehp / ds_plain.phys_ehp) - ev_ratio) < 1e-9
+    assert std.f64.abs((ds_unlk.ele_ehp / ds_plain.ele_ehp) - ev_ratio) < 1e-9
+    assert ds_lucky.phys_ehp > ds_plain.phys_ehp
+    assert std.f64.abs((ds_lucky.phys_ehp / ds_plain.phys_ehp) - df_ratio) < 1e-9
+    assert std.f64.abs((ds_lucky.ele_ehp / ds_plain.ele_ehp) - df_ratio) < 1e-9
+    assert std.f64.abs((ds_gb.phys_ehp / ds_plain.phys_ehp) - (ev_ratio * df_ratio)) < 1e-9
+
+    // Max hits are unchanged by evasion / deflection lucky/unlucky rolls.
+    assert std.f64.abs(ds_gb.phys_max_hit - ds_plain.phys_max_hit) < 1e-9
+    assert std.f64.abs(ds_gb.fire_max_hit - ds_plain.fire_max_hit) < 1e-9
+
+    // 2. estimate_pob2_total_ehp_for_ws (Layer A)
+    let ehp_plain: f64 = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, ex_plain, false)
+    let ehp_unlk: f64 = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, ex_unlk, false)
+    let ehp_lucky: f64 = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, ex_lucky, false)
+    let ehp_gb: f64 = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, ex_gb, false)
+
+    assert ehp_unlk < ehp_plain
+    assert std.f64.abs((ehp_unlk / ehp_plain) - ehp_ev_ratio) < 1e-9
+    assert ehp_lucky > ehp_plain
+    assert std.f64.abs((ehp_lucky / ehp_plain) - df_ratio) < 1e-9
+    assert std.f64.abs((ehp_gb / ehp_plain) - (ehp_ev_ratio * df_ratio)) < 1e-9
+    assert std.f64.abs(ds_gb.total_ehp - ehp_gb) < 1e-9
+
+    // 3. estimate_combat_ehp_for_ws_full (Layer B) agrees with estimate_pob2_total_ehp_for_ws
+    let ex_plain_b = DefenseExtras { bare_pob: false }
+    let ex_unlk_b = DefenseExtras { bare_pob: false, unlucky_evade: true }
+    let ex_lucky_b = DefenseExtras { bare_pob: false, lucky_deflect: true }
+    let ex_gb_b = DefenseExtras { bare_pob: false, unlucky_evade: true, lucky_deflect: true }
+
+    let cbt_plain: f64 = estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_plain_b)
+    let cbt_unlk: f64 = estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_unlk_b)
+    let cbt_lucky: f64 = estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_lucky_b)
+    let cbt_gb: f64 = estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_gb_b)
+
+    assert std.f64.abs((cbt_unlk / cbt_plain) - ehp_ev_ratio) < 1e-9
+    assert std.f64.abs((cbt_lucky / cbt_plain) - df_ratio) < 1e-9
+    assert std.f64.abs((cbt_gb / cbt_plain) - (ehp_ev_ratio * df_ratio)) < 1e-9
+    assert std.f64.abs(cbt_gb - estimate_pob2_total_ehp_for_ws(ws, 82i32, true, ex_gb_b, true)) < 1e-9
+    assert std.f64.abs(cbt_gb - compute_defense_for_ws_with(ws, 82i32, true, ex_gb_b).total_ehp) < 1e-9
+
+    // 4. Evade cap is applied before unlucky squaring: 0.75 cap => 0.75^2 = 0.5625
+    let ws_hi_ev = make_test_ws_stats(3000.0, 0.0, 0.0, 0.0, 100000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ex_cap_unlk = DefenseExtras { bare_pob: true, max_evade_chance_cap_pct: 75.0, unlucky_evade: true }
+    let ex_cap_plain = DefenseExtras { bare_pob: true, max_evade_chance_cap_pct: 75.0 }
+    let ds_cap_unlk = compute_defense_for_ws_with(ws_hi_ev, 82i32, true, ex_cap_unlk)
+    let ds_cap_plain = compute_defense_for_ws_with(ws_hi_ev, 82i32, true, ex_cap_plain)
+    let expected_cap_ratio: f64 = (1.0 - 0.75) / (1.0 - 0.75 * 0.75)
+    assert std.f64.abs((ds_cap_unlk.phys_ehp / ds_cap_plain.phys_ehp) - expected_cap_ratio) < 1e-9
+    assert std.f64.abs(ds_cap_unlk.total_ehp - estimate_pob2_total_ehp_for_ws(ws_hi_ev, 82i32, true, ex_cap_unlk, false)) < 1e-9
+
+    // 5. cannot_evade + unlucky_evade stays identical to cannot_evade alone
+    let ex_ce = DefenseExtras { bare_pob: true, cannot_evade: true }
+    let ex_ce_unlk = DefenseExtras { bare_pob: true, cannot_evade: true, unlucky_evade: true }
+    let ds_ce = compute_defense_for_ws_with(ws, 82i32, true, ex_ce)
+    let ds_ce_unlk = compute_defense_for_ws_with(ws, 82i32, true, ex_ce_unlk)
+    assert std.f64.abs(ds_ce.phys_ehp - ds_ce_unlk.phys_ehp) < 1e-9
+    assert std.f64.abs(ds_ce.total_ehp - ds_ce_unlk.total_ehp) < 1e-9
+
+    // 6. Default DefenseExtras preserves unlucky_evade=false and lucky_deflect=false
+    let dflt = DefenseExtras.default()
+    assert !dflt.unlucky_evade
+    assert !dflt.lucky_deflect
+}

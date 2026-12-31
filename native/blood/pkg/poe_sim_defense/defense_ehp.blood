@@ -42,6 +42,7 @@ pub struct DefenseExtras {
     pub cannot_block: bool = false,
     pub lucky_block: bool = false,
     pub cannot_evade: bool = false,
+    pub unlucky_evade: bool = false,
     pub max_evade_chance_cap_pct: f64 = 95.0,
     pub protect_me_from_harm: bool = false,
     pub flat_pdr_pct: f64 = 0.0,
@@ -173,6 +174,24 @@ priv fn deflect_chance_calc(deflection_rating: f64, enemy_accuracy: f64, cap: f6
     }
     let not_defl: f64 = acc / denom * 150.0 - 50.0
     std.f64.clamp(100.0 - lua_round(not_defl), 0.0, cap * 100.0) / 100.0
+}
+
+priv fn apply_unlucky_evade(evade_c_raw: f64, unlucky: bool, ev_cap: f64) -> f64 {
+    if unlucky && evade_c_raw > 0.0 {
+        let capped: f64 = std.f64.min(evade_c_raw, ev_cap)
+        capped * capped
+    } else {
+        evade_c_raw
+    }
+}
+
+priv fn apply_lucky_deflect(defl_c_raw: f64, lucky: bool) -> f64 {
+    if lucky && defl_c_raw > 0.0 {
+        let nd: f64 = 1.0 - defl_c_raw
+        1.0 - nd * nd
+    } else {
+        defl_c_raw
+    }
 }
 
 priv fn compute_mom_pool(life: f64, avail_mana: f64, mom_frac: f64) -> f64 {
@@ -562,8 +581,9 @@ pub fn compute_defense_for_ws_with(
     } else {
         approx_monster_accuracy(enemy_lv, boss)
     }
-    let evade_c: f64 = if ex.cannot_evade { 0.0 } else { player_evade_chance(eff_ev, enemy_acc) }
+    let evade_c_raw: f64 = if ex.cannot_evade { 0.0 } else { player_evade_chance(eff_ev, enemy_acc) }
     let ev_cap: f64 = std.f64.clamp(ex.max_evade_chance_cap_pct / 100.0, 0.0, 0.95)
+    let evade_c: f64 = apply_unlucky_evade(evade_c_raw, ex.unlucky_evade, ev_cap)
     let new_ev: f64 = std.f64.min(evade_c, ev_cap)
     let ev_cap_ehp_s: f64 = if new_ev < evade_c {
         (1.0 - evade_c) / std.f64.max(1e-6, 1.0 - new_ev)
@@ -580,12 +600,7 @@ pub fn compute_defense_for_ws_with(
     } else {
         deflect_chance_calc(defl_rating, enemy_acc, DEFLECT_CHANCE_CAP)
     }
-    let defl_c: f64 = if ex.lucky_deflect && defl_c_raw > 0.0 {
-        let nd: f64 = 1.0 - defl_c_raw
-        1.0 - nd * nd
-    } else {
-        defl_c_raw
-    }
+    let defl_c: f64 = apply_lucky_deflect(defl_c_raw, ex.lucky_deflect)
     let defl_dr: f64 = std.f64.clamp(BASE_DEFLECT_DR + ex.deflect_prevent_pct / 100.0, 0.0, 1.0)
     let avg_taken_mult: f64 = std.f64.max(0.05, (1.0 - evade_c) * (1.0 - defl_c * defl_dr))
 
@@ -1011,15 +1026,19 @@ priv fn estimate_pob2_total_ehp_core(
     } else {
         approx_monster_accuracy(enemy_lv, boss)
     }
-    let evade_c: f64 = if ex.cannot_evade { 0.0 } else { player_evade_chance(eff_ev, enemy_acc) }
+    let evade_c_raw: f64 = if ex.cannot_evade { 0.0 } else { player_evade_chance(eff_ev, enemy_acc) }
+    let ev_cap_pct: f64 = if ex.max_evade_chance_cap_pct > 0.0 { ex.max_evade_chance_cap_pct } else { 95.0 }
+    let ev_cap: f64 = std.f64.clamp(ev_cap_pct / 100.0, 0.0, 0.95)
+    let evade_c: f64 = apply_unlucky_evade(evade_c_raw, ex.unlucky_evade, ev_cap)
     let ev_to_defl: f64 = ex.ev_to_deflect_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT)
     let defl_inc: f64 = ex.deflect_rating_inc_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
     let defl_rating: f64 = ex.flat_deflection_rating + eff_ev * (ev_to_defl * std.f64.max(0.0, 1.0 + defl_inc / 100.0) / 100.0)
-    let defl_c: f64 = if ws_stats.deflect_pct > 0.0 && defl_rating < 1.0 {
+    let defl_c_raw: f64 = if ws_stats.deflect_pct > 0.0 && defl_rating < 1.0 {
         std.f64.clamp(ws_stats.deflect_pct / 100.0, 0.0, DEFLECT_CHANCE_CAP)
     } else {
         deflect_chance_calc(defl_rating, enemy_acc, DEFLECT_CHANCE_CAP)
     }
+    let defl_c: f64 = apply_lucky_deflect(defl_c_raw, ex.lucky_deflect)
     let eff_self_cursed: bool = include_combat_mods && (ex.self_cursed || ex.has_atziri_allure || ex.curses_reflected_to_self)
     let (net_fire, net_cold, net_light, net_chaos) = resolve_net_resistances(
         ws_stats, ex, eff_self_cursed, include_combat_mods && ex.has_seraphs_heart, is_ci,
