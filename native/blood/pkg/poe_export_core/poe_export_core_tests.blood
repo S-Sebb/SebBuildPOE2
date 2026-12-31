@@ -702,3 +702,69 @@ test "W12-09 Audit C #14: per-stage campaign choices emit matching ConfigSet ele
     assert xml_three.contains("    <ConfigSet id=\"2\" title=\"Stage 09 Late Lv92\">")
     assert xml_three.contains("    <ConfigSet id=\"3\" title=\"Stage 10 Chase Lv98\">")
 }
+
+test "W14-07 Astra 4 #1: Time-Lost Ruby notable vs small targets and canonical EN/zh_TW text" {
+    let zh_json = "{\"bases\":{\"Time-Lost Ruby\":\"失落時間紅寶石\"},\"mod_templates\":{\"gain # rage on melee hit\":\"近戰擊中時，獲得{0}層盛怒\",\"#% increased area of effect\":\"增加{0}%範圍效果\"}}"
+    let zh_dict = ZhTwDict.load_from_json(zh_json)?
+    let en_dict = ZhTwDict.empty()
+
+    // Explicit mod_targets: notable, small, and desecrated
+    let tl_explicit = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 1000i32,
+        name: "Time-Lost Ruby",
+        base_name: "Time-Lost Ruby",
+        mod_keys: ["area_of_effect", "rage_on_melee_hit", "inc_fire"],
+        mod_vals: [3.0, 1.0, 2.0],
+        mod_targets: ["notable", "notable", "small"],
+    }
+    let xml_en = format_pob2_jewel(tl_explicit.clone(), "Rare")
+    assert xml_en.contains("Notable Passive Skills in Radius also grant 3% increased Area of Effect")
+    assert xml_en.contains("Notable Passive Skills in Radius also grant Gain 1 Rage on Melee Hit")
+    assert xml_en.contains("Small Passive Skills in Radius also grant 2% increased Fire Damage")
+    assert !xml_en.contains("rage_on_melee_hit")
+    assert !xml_en.contains("area_of_effect")
+    assert !xml_en.contains("inc_fire")
+
+    let (_, note_en) = format_build_jewel_note(tl_explicit.clone(), "Rare", .En, en_dict)
+    assert note_en.contains("Notable Passive Skills in Radius also grant 3% increased Area of Effect")
+    assert note_en.contains("Notable Passive Skills in Radius also grant Gain 1 Rage on Melee Hit")
+    assert !note_en.contains("rage_on_melee_hit")
+
+    let (_, note_zh) = format_build_jewel_note(tl_explicit, "Rare", .ZhTw, zh_dict)
+    assert note_zh.contains("範圍內核心天賦額外賦予：增加3%範圍效果")
+    assert note_zh.contains("範圍內核心天賦額外賦予：近戰擊中時，獲得1層盛怒")
+    assert !note_zh.contains("rage_on_melee_hit")
+    assert !note_zh.contains("area_of_effect")
+
+    // Empty mod_targets (legacy JSON) infers notable for notable-only keys like rage_on_melee_hit
+    let tl_legacy = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 1001i32,
+        name: "Time-Lost Ruby",
+        base_name: "Time-Lost Ruby",
+        mod_keys: ["rage_on_melee_hit", "inc_fire"],
+        mod_vals: [1.0, 2.0],
+        mod_targets: [],
+    }
+    let xml_legacy = format_pob2_jewel(tl_legacy, "Rare")
+    assert xml_legacy.contains("Notable Passive Skills in Radius also grant Gain 1 Rage on Melee Hit")
+    assert xml_legacy.contains("Small Passive Skills in Radius also grant 2% increased Fire Damage")
+    assert !xml_legacy.contains("rage_on_melee_hit")
+    assert !xml_legacy.contains("inc_fire")
+
+    // Desecrated target preserves {desecrated} prefix and localizes cleanly
+    let tl_des = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 1002i32,
+        name: "Time-Lost Ruby",
+        base_name: "Time-Lost Ruby",
+        mod_keys: ["max_rage"],
+        mod_vals: [1.0],
+        mod_targets: ["desecrated"],
+    }
+    let xml_des = format_pob2_jewel(tl_des, "Rare")
+    assert xml_des.contains("{desecrated}Notable Passive Skills in Radius also grant +1 to Maximum Rage")
+    let (_, note_des_zh) = format_build_jewel_note(tl_des, "Rare", .ZhTw, en_dict)
+    assert note_des_zh.contains("{褻瀆}範圍內核心天賦額外賦予：+1層最大盛怒")
+}

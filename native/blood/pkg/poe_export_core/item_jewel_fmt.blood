@@ -370,39 +370,208 @@ fn format_corrupt_implicit_line(key: str, val: f64) -> str {
     }
 }
 
+fn is_time_lost_notable_only_key(key: str) -> bool {
+    match key {
+        "ailment_chance_inc" | "ailment_mag" | "bleed_duration_inc" | "inc_bleed_dur" |
+        "blind_effect_inc" | "blind_effect" | "cast_speed" | "inc_cast_speed" | "cdr" |
+        "chain_from_terrain_chance" | "charm_charges_gained" | "chill_duration" |
+        "crit_ailment_mag" | "crossbow_reload_speed" | "curse_aoe_inc" | "curse_aoe" |
+        "curse_mag_inc" | "curse_mag" | "damaging_ailment_duration" | "ele_ailment_duration" |
+        "faster_ailment_dmg" | "faster_debuff_expiry_pct" | "faster_debuff_expiry" |
+        "faster_es_recharge_start" | "faster_es_start" | "flask_charges_gained" |
+        "fork_extra_proj_chance" | "freeze_buildup_inc" | "freeze_buildup" |
+        "hazard_rearm_chance" | "ignite_mag_inc" | "ignite_mag" | "inc_aoe" | "area_of_effect" |
+        "inc_armour_break_dur" | "inc_as" | "attack_speed" | "inc_banner_glory" |
+        "inc_bleed_mag" | "inc_block" | "inc_crit_dmg" | "crit_multi" | "critical_damage" |
+        "inc_focus_es" | "inc_knockback_dist" | "inc_life_regen_rate" | "inc_ms" |
+        "inc_quiver_bonuses" | "inc_shield_defences" | "life_flask_charges_gained" |
+        "mace_stun_buildup" | "mana_cost_to_life_pct" | "mana_flask_charges_gained" |
+        "mana_on_kill_pct" | "mark_effect_inc" | "mark_effect" | "max_rage" |
+        "meta_energy_gain_inc" | "meta_energy_gain" | "minion_aoe" | "minion_attack_speed" |
+        "minion_speed" | "minion_crit_dmg" | "mom_pct" | "offering_duration" |
+        "parried_debuff_duration" | "pin_buildup_inc" | "pin_buildup" | "poison_duration" |
+        "poison_mag_inc" | "poison_mag" | "presence_aoe_inc" | "inc_presence_aoe" |
+        "proj_speed_inc" | "inc_proj_speed" | "quarterstaff_freeze_buildup" |
+        "rage_on_melee_hit" | "rage_when_hit" | "recoup_life_pct" | "life_recoup" |
+        "recover_life_on_kill" | "life_on_kill_pct" | "reduced_slow_potency_pct" |
+        "reduced_slow_potency" | "sand_disk_aoe_inc" | "sand_disk_aoe" |
+        "sand_disk_travel_distance_inc" | "sand_disk_travel_dist" | "shock_mag_inc" |
+        "shock_mag" | "skill_dur_inc" | "skill_duration" | "stun_buildup_inc" | "stun_buildup" |
+        "stun_threshold_during_parry" | "surpassing_chance_fissure" |
+        "surpassing_chance_impale_extract" | "surpassing_chance_pierce" | "trap_cdr" |
+        "warcry_cdr" | "wither_mag_inc" | "withered_mag" => true,
+        _ => false,
+    }
+}
+
 fn format_rare_mod_line(key: str, val: f64) -> str {
     let v = fmt_num_compact(val)
     match key {
-        "es_pct" | "energy_shield" => "${v}% increased Energy Shield",
-        "evasion_pct" | "evasion" => "${v}% increased Evasion Rating",
-        "armour_pct" => "${v}% increased Armour",
-        "crit_multi" | "critical_damage" => "${v}% increased Critical Damage Bonus",
+        "ailment_chance_inc" => "${v}% increased chance to inflict Ailments",
+        "ailment_mag" => "${v}% increased Magnitude of Ailments you inflict",
+        "armour_break_inc" | "inc_armour_break" => "Break ${v}% increased Armour",
+        "armour_pct" | "inc_armour" => "${v}% increased Armour",
+        "attack_speed" | "inc_as" => "${v}% increased Attack Speed",
+        "bleed_duration_inc" | "inc_bleed_dur" => "${v}% increased Bleeding Duration",
+        "blind_effect_inc" | "blind_effect" => "${v}% increased Blind Effect",
+        "bow_acc_inc" => "${v}% increased Accuracy Rating with Bows",
+        "cast_speed" | "inc_cast_speed" => "${v}% increased Cast Speed",
+        "cdr" => "${v}% increased Cooldown Recovery Rate",
+        "chain_from_terrain_chance" => "Projectiles have ${v}% chance to Chain an additional time from terrain",
+        "charm_charges_gained" => "${v}% increased Charm Charges gained",
+        "charm_duration" => "${v}% increased Charm Effect Duration",
+        "chill_duration" => "${v}% increased Chill Duration on Enemies",
+        "crit_ailment_mag" => "${v}% increased Magnitude of Damaging Ailments you inflict with Critical Hits",
         "crit_chance_inc" | "crit_chance" => "${v}% increased Critical Hit Chance",
-        "attack_speed" => "${v}% increased Attack Speed",
-        "skill_speed" => "${v}% increased Skill Speed",
-        "inc_dagger" | "damage_dagger" => "${v}% increased Damage with Daggers",
-        "inc_sword" => "${v}% increased Damage with Swords",
-        "inc_two_hand" => "${v}% increased Damage with Two Handed Weapons",
-        "inc_phys" => "${v}% increased Physical Damage",
-        "inc_ele" | "elemental_damage" => "${v}% increased Elemental Damage",
-        "inc_cold" => "${v}% increased Cold Damage",
-        "inc_light" => "${v}% increased Lightning Damage",
-        "inc_fire" => "${v}% increased Fire Damage",
-        "inc_attack" => "${v}% increased Attack Damage",
-        "inc_melee" => "${v}% increased Melee Damage",
-        "inc_ambush" => "${v}% increased Damage with Ambushing Skills",
-        "inc_aoe" => "${v}% increased Area of Effect",
-        "mana_regen_pct" => "${v}% increased Mana Regeneration Rate",
-        "flask_mana_rec_inc" => "${v}% increased Mana Recovery from Flasks",
+        "crit_multi" | "critical_damage" | "inc_crit_dmg" => "${v}% increased Critical Damage Bonus",
+        "crossbow_reload_speed" => "${v}% increased Crossbow Reload speed",
+        "curse_aoe_inc" | "curse_aoe" => "${v}% increased Area of Effect of Curses",
+        "curse_duration" => "${v}% increased Curse Duration",
+        "curse_mag_inc" | "curse_mag" => "${v}% increased Magnitude of your Curses",
+        "damaging_ailment_duration" => "${v}% increased Duration of Damaging Ailments on Enemies",
+        "ele_ailment_duration" => "${v}% increased Duration of Ignite, Shock and Chill on Enemies",
+        "ele_ailment_threshold_inc" | "inc_ele_ailment_threshold" => "${v}% increased Elemental Ailment Threshold",
+        "es_pct" | "energy_shield" | "inc_es" => "${v}% increased maximum Energy Shield",
+        "es_to_ailment_threshold" => "Add ${v}% of maximum Energy Shield to your Ailment Threshold",
+        "es_to_stun_threshold" => "Add ${v}% of maximum Energy Shield to your Stun Threshold",
+        "evasion_pct" | "evasion" | "inc_evasion" => "${v}% increased Evasion Rating",
+        "faster_ailment_dmg" => "Damaging Ailments deal damage ${v}% faster",
+        "faster_curse_activation_pct" | "faster_curse_activation" => "${v}% faster Curse Activation",
+        "faster_debuff_expiry_pct" | "faster_debuff_expiry" => "Debuffs on you expire ${v}% faster",
+        "faster_es_recharge_start" | "faster_es_start" => "${v}% faster start of Energy Shield Recharge",
+        "flask_charges_gained" => "${v}% increased Flask Charges gained",
+        "flask_duration" => "${v}% increased Flask Effect Duration",
+        "flask_life_rec_inc" | "flask_life_recovery" => "${v}% increased Life Recovery from Flasks",
         "flask_life_rec_rate_inc" => "${v}% increased Flask Life Recovery rate",
+        "flask_mana_rec_inc" | "flask_mana_recovery" => "${v}% increased Mana Recovery from Flasks",
         "flask_mana_rec_rate_inc" => "${v}% increased Flask Mana Recovery rate",
         "flask_recovery_rate_inc" => "${v}% increased Recovery rate",
-        "mom_pct" => "${v}% of Damage is taken from Mana before Life",
-        "shade_dur_inc" => "${v}% increased Shade Duration",
+        "fork_extra_proj_chance" => "Projectiles have ${v}% chance for an additional Projectile when Forking",
+        "freeze_buildup_inc" | "freeze_buildup" => "${v}% increased Freeze Buildup",
+        "freeze_threshold" => "${v}% increased Freeze Threshold",
+        "hazard_rearm_chance" => "Hazards have ${v}% Surpassing Chance to Rearm",
+        "herald_dmg_inc" | "inc_herald_dmg" => "Herald Skills deal ${v}% increased Damage",
+        "ignite_mag_inc" | "ignite_mag" => "${v}% increased Ignite Magnitude",
+        "impale_mag_inc" | "impale_mag" => "${v}% increased Impale Magnitude",
+        "inc_acc" => "${v}% increased Accuracy Rating",
+        "inc_ambush" => "${v}% increased Damage with Ambushing Skills",
+        "inc_aoe" | "area_of_effect" => "${v}% increased Area of Effect",
+        "inc_armour_break_dur" => "${v}% increased Armour Break Duration",
+        "inc_attack" => "${v}% increased Attack Damage",
+        "inc_banner_aoe" => "Banner Skills have ${v}% increased Area of Effect",
+        "inc_banner_duration" => "Banner Skills have ${v}% increased Duration",
+        "inc_banner_glory" => "${v}% increased Glory generation for Banner Skills",
+        "inc_bleed_mag" => "${v}% increased Magnitude of Bleeding you inflict",
+        "inc_block" => "${v}% increased Block chance",
+        "inc_bow" => "${v}% increased Damage with Bows",
+        "inc_chaos" => "${v}% increased Chaos Damage",
+        "inc_cold" => "${v}% increased Cold Damage",
+        "inc_companion_dmg" => "Companions deal ${v}% increased Damage",
+        "inc_companion_life" => "Companions have ${v}% increased maximum Life",
+        "inc_crossbow" => "${v}% increased Damage with Crossbows",
+        "inc_dagger" | "damage_dagger" => "${v}% increased Damage with Daggers",
+        "inc_dmg_active_charm" => "${v}% increased Damage while you have an active Charm",
+        "inc_dmg_recent_corpse" => "${v}% increased Damage if you have Consumed a Corpse Recently",
+        "inc_dmg_shapeshifted" => "${v}% increased Damage while Shapeshifted",
+        "inc_dmg_vs_armour_broken" => "${v}% increased Damage against Enemies with Fully Broken Armour",
+        "inc_dmg_vs_rare_unique" => "${v}% increased Damage with Hits against Rare and Unique Enemies",
+        "inc_ele" | "elemental_damage" => "${v}% increased Elemental Damage",
+        "inc_empowered" => "Empowered Attacks deal ${v}% increased Damage",
+        "inc_fire" => "${v}% increased Fire Damage",
+        "inc_flammability_mag" => "${v}% increased Flammability Magnitude",
+        "inc_focus_es" => "${v}% increased Energy Shield from Equipped Focus",
+        "inc_fragment_dmg" => "Fragment Skills deal ${v}% increased Damage",
+        "inc_hazard_dmg" => "${v}% increased Hazard Damage",
+        "inc_knockback_dist" => "${v}% increased Knockback Distance",
+        "inc_life_leeched" => "${v}% increased amount of Life Leeched",
+        "inc_life_regen_rate" => "${v}% increased Life Regeneration rate",
+        "inc_light" => "${v}% increased Lightning Damage",
+        "inc_mace" => "${v}% increased Damage with Maces",
+        "inc_mana_leeched" => "${v}% increased amount of Mana Leeched",
+        "inc_melee" => "${v}% increased Melee Damage",
+        "inc_melee_dmg_recent_proj" => "${v}% increased Melee Damage if you've dealt a Projectile Attack Hit in the past eight seconds",
+        "inc_ms" => "${v}% increased Movement Speed",
+        "inc_parry_dmg" => "${v}% increased Parry Damage",
+        "inc_phys" => "${v}% increased Global Physical Damage",
+        "inc_plant_dmg" => "${v}% increased Damage with Plant Skills",
+        "inc_proj" => "${v}% increased Projectile Damage",
+        "inc_proj_dmg_recent_melee" => "${v}% increased Projectile Damage if you've dealt a Melee Hit in the past eight seconds",
+        "inc_quarterstaff" => "${v}% increased Damage with Quarterstaves",
+        "inc_quiver_bonuses" => "${v}% increased bonuses gained from Equipped Quiver",
+        "inc_shield_defences" => "${v}% increased Armour, Evasion and Energy Shield from Equipped Shield",
+        "inc_spear" => "${v}% increased Damage with Spears",
+        "inc_spell" => "${v}% increased Spell Damage",
+        "inc_sword" => "${v}% increased Damage with Swords",
+        "inc_thorns_dmg" => "${v}% increased Thorns damage",
+        "inc_totem_dmg" => "${v}% increased Totem Damage",
+        "inc_totem_life" => "${v}% increased Totem Life",
+        "inc_totem_placement_speed" => "${v}% increased Totem Placement speed",
+        "inc_trap_dmg" => "${v}% increased Trap Damage",
+        "inc_triggered_spell_dmg" => "Triggered Spells deal ${v}% increased Spell Damage",
+        "inc_two_hand" => "${v}% increased Damage with Two Handed Weapons",
+        "inc_warcry_dmg" => "${v}% increased Damage with Warcries",
+        "life_flask_charges_gained" => "${v}% increased Life Flask Charges gained",
+        "mace_stun_buildup" => "${v}% increased Stun Buildup with Maces",
+        "mana_cost_to_life_pct" => "${v}% of Skill Mana Costs Converted to Life Costs",
+        "mana_flask_charges_gained" => "${v}% increased Mana Flask Charges gained",
+        "mana_on_kill_pct" => "Recover ${v}% of maximum Mana on Kill",
+        "mana_regen_pct" => "${v}% increased Mana Regeneration Rate",
+        "mark_duration" => "Mark Skills have ${v}% increased Skill Effect Duration",
+        "mark_effect_inc" | "mark_effect" => "${v}% increased Effect of your Mark Skills",
+        "mark_use_speed" => "Mark Skills have ${v}% increased Use Speed",
+        "max_chaos_res" => "+${v}% to Maximum Chaos Resistance",
         "max_cold_res" => "+${v}% to Maximum Cold Resistance",
         "max_fire_res" => "+${v}% to Maximum Fire Resistance",
+        "max_impales" => "You can apply +${v} Maximum Impales on targets",
         "max_light_res" => "+${v}% to Maximum Lightning Resistance",
-        "max_chaos_res" => "+${v}% to Maximum Chaos Resistance",
+        "max_rage" => "+${v} to Maximum Rage",
+        "meta_energy_gain_inc" | "meta_energy_gain" => "Meta Skills gain ${v}% increased Energy",
+        "minion_aoe" => "Minions have ${v}% increased Area of Effect",
+        "minion_attack_speed" | "minion_speed" => "Minions have ${v}% increased Attack and Cast Speed",
+        "minion_chaos_res" => "Minions have +${v}% to Chaos Resistance",
+        "minion_crit_dmg" => "Minions have ${v}% increased Critical Damage Bonus",
+        "minion_ele_res" => "Minions have +${v}% to all Elemental Resistances",
+        "minion_inc_dmg" | "inc_minion_dmg" => "Minions deal ${v}% increased Damage",
+        "minion_life" => "Minions have ${v}% increased maximum Life",
+        "minion_pdr_pct" | "minion_pdr" => "Minions have ${v}% additional Physical Damage Reduction",
+        "mom_pct" => "${v}% of Damage is taken from Mana before Life",
+        "offering_duration" => "Offering Skills have ${v}% increased Duration",
+        "offering_life" => "Offerings have ${v}% increased Maximum Life",
+        "parried_debuff_duration" => "${v}% increased Parried Debuff Duration",
+        "pen_cold" => "Damage Penetrates ${v}% Cold Resistance",
+        "pen_fire" => "Damage Penetrates ${v}% Fire Resistance",
+        "pen_light" => "Damage Penetrates ${v}% Lightning Resistance",
+        "pin_buildup_inc" | "pin_buildup" => "${v}% increased Pin Buildup",
+        "poison_duration" => "${v}% increased Poison Duration",
+        "poison_mag_inc" | "poison_mag" => "${v}% increased Magnitude of Poison you inflict",
+        "presence_aoe_inc" | "inc_presence_aoe" => "${v}% increased Presence Area of Effect",
+        "proj_speed_inc" | "inc_proj_speed" => "${v}% increased Projectile Speed",
+        "quarterstaff_freeze_buildup" => "${v}% increased Freeze Buildup with Quarterstaves",
+        "rage_on_melee_hit" => "Gain ${v} Rage on Melee Hit",
+        "rage_when_hit" => "Gain ${v} Rage when Hit by an Enemy",
+        "recoup_life_pct" | "life_recoup" => "${v}% of Damage taken Recouped as Life",
+        "recover_life_on_kill" | "life_on_kill_pct" => "Recover ${v}% of maximum Life on Kill",
+        "reduced_slow_potency_pct" | "reduced_slow_potency" => "${v}% reduced Slowing Potency of Debuffs on You",
+        "sand_disk_aoe_inc" | "sand_disk_aoe" => "Sand Disks have ${v}% increased Area of Effect",
+        "sand_disk_travel_distance_inc" | "sand_disk_travel_dist" => "Sand Disks have ${v}% increased Travel Distance",
+        "shade_dur_inc" | "shade_duration" => "${v}% increased Shade duration",
+        "shade_life" => "Shades have ${v}% increased maximum Life",
+        "shock_chance_inc" => "${v}% increased chance to Shock",
+        "shock_duration" => "${v}% increased Shock Duration",
+        "shock_mag_inc" | "shock_mag" => "${v}% increased Magnitude of Shock you inflict",
+        "skill_dur_inc" | "skill_duration" => "${v}% increased Skill Effect Duration",
+        "skill_speed" => "${v}% increased Skill Speed",
+        "stun_buildup_inc" | "stun_buildup" => "${v}% increased Stun Buildup",
+        "stun_threshold_during_parry" => "${v}% increased Stun Threshold while Parrying",
+        "stun_threshold_inc" | "inc_stun_threshold" => "${v}% increased Stun Threshold",
+        "stun_threshold_no_recent_stun" => "${v}% increased Stun Threshold if you haven't been Stunned Recently",
+        "surpassing_chance_fissure" => "${v}% Surpassing Chance to create an additional Fissure",
+        "surpassing_chance_impale_extract" => "${v}% Surpassing chance to extract an additional Impale",
+        "surpassing_chance_pierce" => "+${v}% Surpassing chance to Pierce a target",
+        "trap_cdr" => "${v}% increased Cooldown Recovery Rate for throwing Traps",
+        "warcry_cdr" => "${v}% increased Warcry Cooldown Recovery Rate",
+        "warcry_speed" => "${v}% increased Warcry Speed",
+        "wither_mag_inc" | "withered_mag" => "${v}% increased Withered Magnitude",
         _ => "${key} +${v}",
     }
 }
@@ -464,6 +633,7 @@ pub fn format_pob2_jewel(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix
             for i in 0u64..mcount {
                 let k = jewel.mod_keys[i].clone()
                 let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
+                let raw_tgt = if i < jewel.mod_targets.len() { ascii_lower_str(jewel.mod_targets[i].trim()) } else { "" }
                 if k == "radius_medium" {
                     lines.push("Upgrades Radius to Medium")
                 } else if k == "radius_large" {
@@ -477,6 +647,14 @@ pub fn format_pob2_jewel(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix
                     lines.push("Notable Passive Skills in Radius also grant ${format_rare_mod_line(k[8u64..k.len()], v)}")
                 } else if k.starts_with("small:") {
                     lines.push("Small Passive Skills in Radius also grant ${format_rare_mod_line(k[6u64..k.len()], v)}")
+                } else if raw_tgt == "notable" {
+                    lines.push("Notable Passive Skills in Radius also grant ${format_rare_mod_line(k, v)}")
+                } else if raw_tgt == "desecrated" {
+                    lines.push("{desecrated}Notable Passive Skills in Radius also grant ${format_rare_mod_line(k, v)}")
+                } else if raw_tgt == "small" {
+                    lines.push("Small Passive Skills in Radius also grant ${format_rare_mod_line(k, v)}")
+                } else if is_time_lost_notable_only_key(k) {
+                    lines.push("Notable Passive Skills in Radius also grant ${format_rare_mod_line(k, v)}")
                 } else {
                     lines.push("Small Passive Skills in Radius also grant ${format_rare_mod_line(k, v)}")
                 }
@@ -786,6 +964,10 @@ fn translate_jewel_note_line(line: str, locale: sebbuild.poe_types.ExportLocale,
             let ring = s[pfx..(s.len() - sfx)].trim()
             return "僅影響${ring_size_zh(ring)}環內的天賦"
         }
+    }
+    if s.starts_with("{desecrated}") {
+        let rest = s[12u64..s.len()].trim()
+        return "{褻瀆}${translate_jewel_note_line(rest, locale, dict)}"
     }
     if s.starts_with("Small Passive Skills in Radius also grant ") {
         let rest = s["Small Passive Skills in Radius also grant ".len()..s.len()].trim()
