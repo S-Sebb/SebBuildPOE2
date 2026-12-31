@@ -475,24 +475,36 @@ fn make_audit_report(
     }
 }
 
-test "export-only and unified upload gating enforces pob_ehp_passed and INVALID_POB_LINK pre-audit" {
+test "export-only and unified upload gating enforces pob_ehp_passed and MISSING_POB_LINK pre-audit" {
     // 1. Clean passing report
     let clean = make_audit_report(true, Vec.new<sebbuild.poe_types.AuditFinding>(), 0i32, 0i32)
-    assert audit_passes_except_pob_link(clean)
+    assert sebbuild.poe_audit_core.audit_passed_for_pre_upload(clean)
 
-    // 2. Only INVALID_POB_LINK HIGH/CRITICAL findings -> allowed for pre-upload audit only
-    let link_only_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
-    link_only_findings.push(sebbuild.poe_types.AuditFinding {
+    // 2. Only MISSING_POB_LINK HIGH finding -> allowed for pre-upload audit
+    let missing_only_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    missing_only_findings.push(sebbuild.poe_types.AuditFinding {
+        pillar: 4i32,
+        severity: .High,
+        stage: "Act 1",
+        code: "MISSING_POB_LINK",
+        message: ".build link is missing",
+    })
+    let missing_only = make_audit_report(false, missing_only_findings, 0i32, 1i32)
+    assert sebbuild.poe_audit_core.audit_passed_for_pre_upload(missing_only)
+
+    // 3. INVALID_POB_LINK (even with empty-link wording) -> MUST be rejected
+    let invalid_link_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    invalid_link_findings.push(sebbuild.poe_types.AuditFinding {
         pillar: 4i32,
         severity: .High,
         stage: "Pack",
         code: "INVALID_POB_LINK",
-        message: "missing link before upload",
+        message: ".build link is missing or non-URL",
     })
-    let link_only = make_audit_report(false, link_only_findings, 0i32, 1i32)
-    assert audit_passes_except_pob_link(link_only)
+    let invalid_link = make_audit_report(false, invalid_link_findings, 0i32, 1i32)
+    assert !sebbuild.poe_audit_core.audit_passed_for_pre_upload(invalid_link)
 
-    // 3. Non-INVALID_POB_LINK HIGH finding -> blocked before upload
+    // 4. Non-link HIGH finding -> blocked before upload
     let non_link_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
     non_link_findings.push(sebbuild.poe_types.AuditFinding {
         pillar: 1i32,
@@ -502,20 +514,20 @@ test "export-only and unified upload gating enforces pob_ehp_passed and INVALID_
         message: "bad item",
     })
     let non_link = make_audit_report(false, non_link_findings, 0i32, 1i32)
-    assert !audit_passes_except_pob_link(non_link)
+    assert !sebbuild.poe_audit_core.audit_passed_for_pre_upload(non_link)
 
-    // 4. Mismatched high_count with empty findings -> blocked
+    // 5. Mismatched high_count with empty findings and passed=false -> blocked
     let mismatch = make_audit_report(false, Vec.new<sebbuild.poe_types.AuditFinding>(), 0i32, 1i32)
-    assert !audit_passes_except_pob_link(mismatch)
+    assert !sebbuild.poe_audit_core.audit_passed_for_pre_upload(mismatch)
 
-    // 5. Mixed INVALID_POB_LINK + CRITICAL non-link -> blocked
+    // 6. Mixed MISSING_POB_LINK + CRITICAL non-link -> blocked
     let mixed_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
     mixed_findings.push(sebbuild.poe_types.AuditFinding {
         pillar: 4i32,
         severity: .High,
-        stage: "Pack",
-        code: "INVALID_POB_LINK",
-        message: "missing link",
+        stage: "Act 1",
+        code: "MISSING_POB_LINK",
+        message: ".build link is missing",
     })
     mixed_findings.push(sebbuild.poe_types.AuditFinding {
         pillar: 2i32,
@@ -525,34 +537,64 @@ test "export-only and unified upload gating enforces pob_ehp_passed and INVALID_
         message: "critical failure",
     })
     let mixed = make_audit_report(false, mixed_findings, 1i32, 1i32)
-    assert !audit_passes_except_pob_link(mixed)
+    assert !sebbuild.poe_audit_core.audit_passed_for_pre_upload(mixed)
 
-    // 6. Codex #2: when !skip_pob_ehp and pob_ehp_passed == false, ehp_ok is false and upload is blocked
-    let ehp_fail = check_pob_ehp_ok(false, false)
+    // 7. When upload is enabled (no_upload == false), pob_ehp_passed == false fails gate
+    let ehp_fail = check_pob_ehp_ok(false, false, false)
     assert !ehp_fail
-    assert !should_allow_upload_pre_audit(false, ehp_fail, clean)
-    assert !should_allow_upload_pre_audit(false, ehp_fail, link_only)
+    assert !should_allow_upload_pre_audit(false, false, ehp_fail, clean)
+    assert !should_allow_upload_pre_audit(false, false, ehp_fail, missing_only)
 
-    // 7. When skip_pob_ehp == true, ehp_ok is true even if pob_ehp_passed == false
-    let ehp_skipped = check_pob_ehp_ok(true, false)
-    assert ehp_skipped
-    assert should_allow_upload_pre_audit(false, ehp_skipped, link_only)
-    assert !should_allow_upload_pre_audit(false, ehp_skipped, non_link)
-    assert !should_allow_upload_pre_audit(true, ehp_skipped, link_only)
+    // 8. Audit C #3: --skip-pob-ehp MUST fail the upload gate whenever upload is enabled
+    assert !check_pob_ehp_ok(true, false, false)
+    assert !check_pob_ehp_ok(true, true, false)
+    assert !should_allow_upload_pre_audit(false, true, true, clean)
+    assert !should_allow_upload_pre_audit(false, true, true, missing_only)
 
-    // 8. When !skip_pob_ehp and pob_ehp_passed == true, upload allowed for clean or INVALID_POB_LINK only
-    let ehp_pass = check_pob_ehp_ok(false, true)
+    // 9. When offline (no_upload == true), --skip-pob-ehp satisfies local ehp_ok, never upload
+    assert check_pob_ehp_ok(true, false, true)
+    assert !should_allow_upload_pre_audit(true, true, true, missing_only)
+
+    // 10. When !skip_pob_ehp and pob_ehp_passed == true, upload allowed for clean or MISSING_POB_LINK only
+    let ehp_pass = check_pob_ehp_ok(false, true, false)
     assert ehp_pass
-    assert should_allow_upload_pre_audit(false, ehp_pass, clean)
-    assert should_allow_upload_pre_audit(false, ehp_pass, link_only)
-    assert !should_allow_upload_pre_audit(false, ehp_pass, non_link)
-    assert !should_allow_upload_pre_audit(true, ehp_pass, clean)
+    assert should_allow_upload_pre_audit(false, false, ehp_pass, clean)
+    assert should_allow_upload_pre_audit(false, false, ehp_pass, missing_only)
+    assert !should_allow_upload_pre_audit(false, false, ehp_pass, invalid_link)
+    assert !should_allow_upload_pre_audit(false, false, ehp_pass, non_link)
+    assert !should_allow_upload_pre_audit(true, false, ehp_pass, clean)
 
-    // 9. Codex #2: final exit 0 requires BOTH ehp_ok AND post-upload full audit passed
-    assert !(ehp_fail && clean.passed)
-    assert !(ehp_pass && !clean.passed)
-    assert ehp_pass && clean.passed
-    assert ehp_skipped && clean.passed
+    // 11. CLI rejects --skip-pob-ehp without --no-upload
+    let skip_upload_parse = try {
+        let _ = parse_cli(make_args([
+            "unified", "maa_sword", "--export-only", "--skip-pob-ehp",
+        ]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !skip_upload_parse
+
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let r_skip_up = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "unified", "maa_sword", "--export-only", "--skip-pob-ehp",
+        ]).view_of())
+        assert r_skip_up.exit_code == 2u8
+        assert r_skip_up.stderr.contains("--skip-pob-ehp")
+
+        // Direct call bypassing parse_cli is also rejected with exit code 2
+        let direct_args = UnifiedArgs {
+            target: "maa_sword",
+            stage_tokens: [],
+            skip_pob_ehp: true,
+            no_upload: false,
+            export_only: true,
+        }
+        let r_direct = run_unified_export_only_ex(root, direct_args, false)
+        assert r_direct.exit_code == 2u8
+        assert r_direct.stderr.contains("--skip-pob-ehp")
+    }
 }
 
 test "sim command validation and all_legal JSON field" {
@@ -812,4 +854,288 @@ test "fast mode rejects protected builds/ paths including traversal and symlinks
             _ => assert false,
         }
     }
+}
+
+fn make_empty_timeline() -> sebbuild.poe_types.TimelineReport {
+    sebbuild.poe_types.TimelineReport {
+        dps: 0.0,
+        avg_hit: 0.0,
+        hits_per_s: 0.0,
+        total_damage: 0.0,
+        duration_s: 0.0,
+        oom_events: 0i32,
+        min_mana_pct: 100.0,
+        min_life_pct: 100.0,
+        freeze_uptime: 0.0,
+        shock_uptime: 0.0,
+        ignite_uptime: 0.0,
+        bleed_uptime: 0.0,
+        blind_uptime: 0.0,
+    }
+}
+
+fn make_empty_defense() -> sebbuild.poe_types.DefenseSummary {
+    sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 0.0,
+        fire_max_hit: 0.0,
+        cold_max_hit: 0.0,
+        light_max_hit: 0.0,
+        ele_max_hit: 0.0,
+        chaos_max_hit: 0.0,
+        phys_ehp: 0.0,
+        ele_ehp: 0.0,
+        chaos_ehp: 0.0,
+        total_ehp: 0.0,
+        effective_pool: 0.0,
+    }
+}
+
+fn make_empty_sim_result() -> sebbuild.poe_types.SimResult {
+    sebbuild.poe_types.SimResult {
+        legal: true,
+        legality_errors: [],
+        boss_dps: 0.0,
+        clear_dps: 0.0,
+        exp_clear_dps: 0.0,
+        objective: 0.0,
+        effective_pool: 0.0,
+        sim_ehp_ws1: 0.0,
+        sim_ehp_ws2: 0.0,
+        sim_ehp_min: 0.0,
+        move_speed_pct: 0.0,
+        item_rarity_pct: 0.0,
+        spirit_total: 0.0,
+        spirit_reserved: 0.0,
+        total_cost_div: 0.0,
+        fun_score: 0.0,
+        fun_criteria_met: 0i32,
+        boss_oom_events: 0i32,
+        clear_oom_events: 0i32,
+        boss_timeline: make_empty_timeline(),
+        clear_timeline: make_empty_timeline(),
+        exp_timeline: make_empty_timeline(),
+        def_ws1: make_empty_defense(),
+        def_ws2: make_empty_defense(),
+    }
+}
+
+fn make_minimal_stage(stage_num: i32, stage_name: str, class_name: str) -> sebbuild.poe_types.UnifiedStageResult {
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "maa_sword",
+        stage_num: stage_num,
+        stage_name: stage_name.clone(),
+        char_lv: 90i32,
+        class_name: class_name.clone(),
+        ascendancy: "",
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: [],
+        skills: [],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+    sebbuild.poe_types.UnifiedStageResult {
+        stage_num: stage_num,
+        stage_name: stage_name.clone(),
+        tier: .Late,
+        state: st,
+        sim: make_empty_sim_result(),
+        elapsed_s: 0.0,
+        respec_from_prev: 0i32,
+        passive_audit_complete: false,
+    }
+}
+
+test "W13-05 sim maa_sword rejects Chayula Dagger results-json snapshot mismatch" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let ch_json = std.path.join(root, "builds/chayula_dagger_en/chayula_dagger_unified_results.json")
+        let r_mismatch = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "sim", "maa_sword",
+            "--results-json", ch_json.clone(),
+        ]).view_of())
+        assert r_mismatch.exit_code == 2u8
+        assert r_mismatch.stdout == ""
+        assert r_mismatch.stderr.contains("build_id")
+        assert r_mismatch.stderr.contains("chayula_dagger")
+        assert r_mismatch.stderr.contains("maa_sword")
+
+        // Audit-only must also reject mismatched snapshots before auditing
+        let r_aud_mismatch = dispatch_cli(make_args([
+            "--repo-root", root,
+            "unified", "maa_sword",
+            "--audit-only",
+            "--results-json", ch_json,
+        ]).view_of())
+        assert r_aud_mismatch.exit_code == 2u8
+        assert r_aud_mismatch.stdout == ""
+        assert r_aud_mismatch.stderr.contains("build_id")
+    }
+
+    // Unit checks on validate_results_identity edge cases
+    let spec = sebbuild.poe_specs.maa_sword_spec()
+    let valid_stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    valid_stages.push(make_minimal_stage(1i32, "Act 1", "Duelist"))
+    let valid_res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+        build_id: "MAA_SWORD",
+        display_name: "Master at Arms Sword",
+        class_name: "Duelist",
+        tree_root: spec.tree_root,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: valid_stages,
+    }
+    assert validate_results_identity(valid_res, spec, "ok.json") is .Ok(())
+
+    let bad_schema = valid_res.clone()
+    bad_schema.schema_version = ""
+    assert validate_results_identity(bad_schema, spec, "empty_schema.json") is .Err(_)
+
+    let old_schema = valid_res.clone()
+    old_schema.schema_version = "unified_v1"
+    assert validate_results_identity(old_schema, spec, "old_schema.json") is .Err(_)
+
+    let bad_cls = valid_res.clone()
+    bad_cls.class_name = "Monk"
+    assert validate_results_identity(bad_cls, spec, "bad_cls.json") is .Err(_)
+
+    let bad_root = valid_res.clone()
+    bad_root.tree_root = 44683i32
+    assert validate_results_identity(bad_root, spec, "bad_root.json") is .Err(_)
+
+    let bad_stage_num_vec = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    bad_stage_num_vec.push(make_minimal_stage(99i32, "Ghost", "Duelist"))
+    let bad_stage_num = valid_res.clone()
+    bad_stage_num.stages = bad_stage_num_vec
+    assert validate_results_identity(bad_stage_num, spec, "bad_snum.json") is .Err(_)
+
+    let bad_stage_cls_vec = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    bad_stage_cls_vec.push(make_minimal_stage(1i32, "Act 1", "Monk"))
+    let bad_stage_cls = valid_res.clone()
+    bad_stage_cls.stages = bad_stage_cls_vec
+    assert validate_results_identity(bad_stage_cls, spec, "bad_scls.json") is .Err(_)
+}
+
+test "W13-05 fast mode rejects SEBBUILD_SCRATCH_DIR pointing inside builds/" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let ua = UnifiedArgs {
+            target: "maa_sword",
+            stage_tokens: [],
+            out_dir: .Some("/tmp/sebbuild-fast-safe-dir"),
+            fast: true,
+            no_upload: true,
+        }
+        let r_rel = validate_fast_output_paths_with_scratch(root, ["maa_sword"], ua, .Some("builds/scratch"))
+        match r_rel {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("SEBBUILD_SCRATCH_DIR")
+                assert msg.contains("protected builds/")
+            },
+        }
+        let r_dotdot = validate_fast_output_paths_with_scratch(root, ["maa_sword"], ua, .Some("builds/../builds/maa_sword_zh_tw"))
+        assert r_dotdot is .Err(_)
+        let r_safe = validate_fast_output_paths_with_scratch(root, ["maa_sword"], ua, .Some("/tmp/sebbuild-safe-scratch"))
+        assert r_safe is .Ok(())
+        let r_lookalike = validate_fast_output_paths_with_scratch(root, ["maa_sword"], ua, .Some("builds_safe/scratch"))
+        assert r_lookalike is .Ok(())
+    }
+}
+
+test "W13-05 partial stage export-only refuses committed builds/ without outside out-dir" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+
+        // No --out-dir (defaults to builds/maa_sword_zh_tw)
+        let r_default = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "maa_sword", "--stage", "10", "--export-only", "--no-upload", "--skip-pob-ehp",
+        ]).view_of())
+        assert r_default.exit_code == 2u8
+        assert r_default.stderr.contains("partial --export-only")
+        assert r_default.stderr.contains("builds/")
+
+        // Even with --force-overwrite-builds and explicit builds/maa_sword_zh_tw
+        let r_force = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "maa_sword", "--stage", "10", "--export-only",
+            "--no-upload", "--skip-pob-ehp", "--force-overwrite-builds",
+            "--out-dir", "builds/maa_sword_zh_tw",
+        ]).view_of())
+        assert r_force.exit_code == 2u8
+        assert r_force.stderr.contains("partial --export-only")
+        assert r_force.stderr.contains("protected builds/")
+
+        // Separate --out-dir outside builds/ passes the partial export guard
+        let ua_ok = UnifiedArgs {
+            target: "maa_sword",
+            stage_tokens: ["10"],
+            has_stages_flag: true,
+            out_dir: .Some("/tmp/sebbuild-partial-safe-out"),
+            no_upload: true,
+            skip_pob_ehp: true,
+            export_only: true,
+        }
+        assert validate_partial_export_output_paths(root, ["maa_sword"], ua_ok) is .Ok(())
+    }
+}
+
+test "W13-05 apply_keyed_ehp_updates keys strictly by stage_num" {
+    let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    stages.push(make_minimal_stage(1i32, "Act 1", "Duelist"))
+    stages.push(make_minimal_stage(10i32, "Chase", "Duelist"))
+    let results = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+        build_id: "maa_sword",
+        display_name: "Master at Arms Sword",
+        class_name: "Duelist",
+        tree_root: 50986i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: stages,
+    }
+    // Empty stage_nums MUST never fall back to positional indexing
+    let exp_empty = sebbuild.poe_export.ExportSummary {
+        output_dir: "/tmp/out",
+        build_files: [],
+        pob_xml_path: "",
+        pob_code_path: "",
+        pob_link: "",
+        pob_ehp_passed: true,
+        pob_ehp_ws1: [99999.0],
+        pob_ehp_ws2: [88888.0],
+        stage_nums: [],
+        pob_ehp_status: "verified",
+    }
+    assert !apply_keyed_ehp_updates(mut results, exp_empty)
+    assert results.stages[0].pob_ehp_ws1 == 0.0
+    assert results.stages[1].pob_ehp_ws1 == 0.0
+
+    // Out-of-order stage_nums updates stage 10 only (NOT index 0 = stage 1)
+    let exp_keyed = sebbuild.poe_export.ExportSummary {
+        output_dir: "/tmp/out",
+        build_files: [],
+        pob_xml_path: "",
+        pob_code_path: "",
+        pob_link: "",
+        pob_ehp_passed: true,
+        pob_ehp_ws1: [54321.0],
+        pob_ehp_ws2: [43210.0],
+        stage_nums: [10i32],
+        pob_ehp_status: "verified",
+    }
+    assert apply_keyed_ehp_updates(mut results, exp_keyed)
+    assert results.stages[0].pob_ehp_ws1 == 0.0
+    assert results.stages[0].pob_ehp_status == ""
+    assert std.f64.abs(results.stages[1].pob_ehp_ws1 - 54321.0) < 0.01
+    assert std.f64.abs(results.stages[1].pob_ehp_ws2 - 43210.0) < 0.01
+    assert results.stages[1].pob_ehp_status == "verified"
 }

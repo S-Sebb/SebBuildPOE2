@@ -487,6 +487,10 @@ priv fn parse_unified_args(args: [str], start: u64, init_repo_root: Option<str>)
         fail parse_err("--audit-only and --export-only are mutually exclusive.")
     }
 
+    if !audit_only && skip_pob_ehp && !no_upload {
+        fail parse_err("--skip-pob-ehp cannot be used when upload is enabled (pass --no-upload).")
+    }
+
     ParsedCli {
         repo_root: repo_root,
         command: .Unified {

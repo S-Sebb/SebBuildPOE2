@@ -6,6 +6,7 @@ Package {
     test_caps: [.Fs, .Env, .Process, .Stdio, .Clock, .Scheduler]
     deps: [
         Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.poe_audit_core" }
         Dep { name: "sebbuild.poe_versions" }
         Dep { name: "sebbuild.poe_specs" }
         Dep { name: "sebbuild.poe_pob_runner", caps: [.Fs, .Env, .Process] }
