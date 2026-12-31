@@ -102,6 +102,12 @@ priv struct ProtectedBuildsGuard {
     data_lex: str,
     docs_canon: str,
     docs_lex: str,
+    version_canon: str,
+    version_lex: str,
+    license_canon: str,
+    license_lex: str,
+    agents_canon: str,
+    agents_lex: str,
     reason: str,
 }
 
@@ -115,6 +121,12 @@ priv fn make_protected_builds_guard(repo_root: str, reason: str) -> std.Result<P
     let data_canon = canonicalize_from_base(repo_abs, "data")?
     let docs_lex = std.path.normalize_in(flavor, std.path.join_in(flavor, repo_abs, "docs"))
     let docs_canon = canonicalize_from_base(repo_abs, "docs")?
+    let version_lex = std.path.normalize_in(flavor, std.path.join_in(flavor, repo_abs, "VERSION"))
+    let version_canon = canonicalize_from_base(repo_abs, "VERSION")?
+    let license_lex = std.path.normalize_in(flavor, std.path.join_in(flavor, repo_abs, "LICENSE"))
+    let license_canon = canonicalize_from_base(repo_abs, "LICENSE")?
+    let agents_lex = std.path.normalize_in(flavor, std.path.join_in(flavor, repo_abs, "AGENTS.md"))
+    let agents_canon = canonicalize_from_base(repo_abs, "AGENTS.md")?
     .Ok(ProtectedBuildsGuard {
         repo_abs: repo_abs,
         cwd_abs: cwd_abs,
@@ -124,6 +136,12 @@ priv fn make_protected_builds_guard(repo_root: str, reason: str) -> std.Result<P
         data_lex: data_lex,
         docs_canon: docs_canon,
         docs_lex: docs_lex,
+        version_canon: version_canon,
+        version_lex: version_lex,
+        license_canon: license_canon,
+        license_lex: license_lex,
+        agents_canon: agents_canon,
+        agents_lex: agents_lex,
         reason: reason.clone(),
     })
 }
@@ -161,6 +179,30 @@ priv fn check_resolved_outside_data_docs(
     .Ok(())
 }
 
+priv fn check_resolved_outside_root_files(
+    guard: ProtectedBuildsGuard,
+    label: str,
+    raw_path: str,
+    resolved: str,
+) -> std.Result<(), str> {
+    if path_is_same_or_under(resolved, guard.version_canon)
+        || path_is_same_or_under(resolved, guard.version_lex)
+    {
+        return .Err("${guard.reason} refuses to write ${label} '${raw_path}' at protected VERSION file (${guard.version_canon}).")
+    }
+    if path_is_same_or_under(resolved, guard.license_canon)
+        || path_is_same_or_under(resolved, guard.license_lex)
+    {
+        return .Err("${guard.reason} refuses to write ${label} '${raw_path}' at protected LICENSE file (${guard.license_canon}).")
+    }
+    if path_is_same_or_under(resolved, guard.agents_canon)
+        || path_is_same_or_under(resolved, guard.agents_lex)
+    {
+        return .Err("${guard.reason} refuses to write ${label} '${raw_path}' at protected AGENTS.md file (${guard.agents_canon}).")
+    }
+    .Ok(())
+}
+
 priv fn check_resolved_with_mode(
     guard: ProtectedBuildsGuard,
     label: str,
@@ -171,7 +213,8 @@ priv fn check_resolved_with_mode(
     if protect_builds {
         check_resolved_outside_builds(guard, label, raw_path, resolved)?
     }
-    check_resolved_outside_data_docs(guard, label, raw_path, resolved)
+    check_resolved_outside_data_docs(guard, label, raw_path, resolved)?
+    check_resolved_outside_root_files(guard, label, raw_path, resolved)
 }
 
 priv fn check_resolved_scratch_outside_protected(
@@ -182,6 +225,7 @@ priv fn check_resolved_scratch_outside_protected(
 ) -> std.Result<(), str> {
     check_resolved_outside_builds(guard, label, raw_path, resolved)?
     check_resolved_outside_data_docs(guard, label, raw_path, resolved)?
+    check_resolved_outside_root_files(guard, label, raw_path, resolved)?
     let flavor = std.path.host_flavor()
     if std.path.normalize_in(flavor, resolved) == std.path.normalize_in(flavor, guard.repo_abs) {
         return .Err("${guard.reason} refuses to write ${label} '${raw_path}' at protected repo root (${guard.repo_abs}).")

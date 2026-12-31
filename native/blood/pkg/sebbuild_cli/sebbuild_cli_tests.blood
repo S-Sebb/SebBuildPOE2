@@ -2357,3 +2357,155 @@ test "W19B-05 output, descendant, and writable results guards protect data/ and 
         assert r_exp_docs_res.stderr.contains("protected docs/")
     }
 }
+
+test "W24A-13 path guard protects root-level VERSION, LICENSE, and AGENTS.md across direct, relative, traversal, and symlink paths" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w24a13_root_files_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.path.join(tmp.path(), "repo")
+        let outside = std.path.join(tmp.path(), "outside")
+        std.sys.Fs.make_dir_all(std.path.join(root, "sub"))?
+        std.sys.Fs.make_dir_all(outside)?
+
+        let version_file = std.path.join(root, "VERSION")
+        let license_file = std.path.join(root, "LICENSE")
+        let agents_file = std.path.join(root, "AGENTS.md")
+        std.sys.Fs.write(version_file, std.bytes.of_str("0.1.0\n"))?
+        std.sys.Fs.write(license_file, std.bytes.of_str("MIT\n"))?
+        std.sys.Fs.write(agents_file, std.bytes.of_str("# Agents\n"))?
+
+        let out_sub = std.path.join(outside, "safe_out")
+        std.sys.Fs.make_dir_all(out_sub)?
+
+        let link_to_version = std.path.join(outside, "link_to_version")
+        std.sys.Fs.symlink(version_file, link_to_version)?
+        let link_to_license = std.path.join(outside, "link_to_license")
+        std.sys.Fs.symlink(license_file, link_to_license)?
+        let link_to_agents = std.path.join(outside, "link_to_agents")
+        std.sys.Fs.symlink(agents_file, link_to_agents)?
+
+        let guard = match make_protected_builds_guard(root, "test") {
+            .Ok(g) => g,
+            .Err(_) => {
+                assert false
+                return ()
+            },
+        }
+
+        // Direct, relative, traversal, and symlink targets rejected by all guard modes
+        match check_path_outside_data_docs(guard, "--results-json", "VERSION") {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected VERSION"),
+        }
+        match check_path_outside_data_docs(guard, "--results-json", "LICENSE") {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected LICENSE"),
+        }
+        match check_path_outside_data_docs(guard, "--results-json", "AGENTS.md") {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected AGENTS.md"),
+        }
+        assert check_path_outside_data_docs(guard, "--results-json", "./VERSION") is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", "sub/../AGENTS.md") is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", "nonexistent/../LICENSE") is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", link_to_version) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", link_to_license) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", link_to_agents) is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", "VERSION") is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", "./VERSION") is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", "sub/../AGENTS.md") is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", link_to_version) is .Err(_)
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", link_to_version) is .Err(_)
+
+        // Lookalike filenames outside protected root files remain allowed
+        assert check_path_outside_data_docs(guard, "--results-json", "VERSION.bak") is .Ok(())
+        assert check_path_outside_data_docs(guard, "--results-json", "LICENSE_copy") is .Ok(())
+        assert check_path_outside_data_docs(guard, "--results-json", "AGENTS.md.tmp") is .Ok(())
+
+        // Symlink inside repo root at VERSION pointing to an outside file is still rejected (lex check)
+        let lex_tmp = std.r#test.TempDir.with_prefix("sebbuild_w24a13_lex_sym_")?
+        defer std.r#test.TempDir.close_quiet(move lex_tmp)
+        let lex_root = std.path.join(lex_tmp.path(), "repo")
+        let lex_outside = std.path.join(lex_tmp.path(), "outside.json")
+        std.sys.Fs.make_dir_all(lex_root)?
+        std.sys.Fs.write(lex_outside, std.bytes.of_str("{}"))?
+        std.sys.Fs.symlink(lex_outside, std.path.join(lex_root, "VERSION"))?
+        let lex_guard = match make_protected_builds_guard(lex_root, "test") {
+            .Ok(g) => g,
+            .Err(_) => {
+                assert false
+                return ()
+            },
+        }
+        assert check_path_outside_data_docs(lex_guard, "--results-json", "VERSION") is .Err(_)
+        assert check_path_outside_data_docs(lex_guard, "--results-json", lex_outside) is .Err(_)
+
+        // End-to-end CLI checks against the real repo root (even with --force-overwrite-builds)
+        let real_root = auto_detect_repo_root()
+        let real_root_abs = try {
+            std.sys.Fs.resolve(real_root)?
+        } catch {
+            std.sys.IoError { .. } => real_root.clone(),
+        }
+        let real_version_sym = std.path.join(outside, "real_version_link")
+        std.sys.Fs.symlink(std.path.join(real_root_abs, "VERSION"), real_version_sym)?
+
+        let r_ver = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--out-dir", out_sub.clone(),
+            "--results-json", "VERSION",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_ver.exit_code == 2u8
+        assert r_ver.stderr.contains("protected VERSION")
+
+        let r_lic = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--out-dir", out_sub.clone(),
+            "--results-json", "LICENSE",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_lic.exit_code == 2u8
+        assert r_lic.stderr.contains("protected LICENSE")
+
+        let r_agents = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--out-dir", out_sub.clone(),
+            "--results-json", "AGENTS.md",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_agents.exit_code == 2u8
+        assert r_agents.stderr.contains("protected AGENTS.md")
+
+        let r_dot_ver = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--fast", "--no-upload",
+            "--out-dir", "./VERSION",
+        ]).view_of())
+        assert r_dot_ver.exit_code == 2u8
+        assert r_dot_ver.stderr.contains("protected VERSION")
+
+        let r_trav_agents = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--out-dir", "sub/../AGENTS.md",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_trav_agents.exit_code == 2u8
+        assert r_trav_agents.stderr.contains("protected AGENTS.md")
+
+        let r_sym_ver = dispatch_cli(make_args([
+            "--repo-root", real_root,
+            "unified", "chayula_dagger",
+            "--fast", "--no-upload",
+            "--out-dir", out_sub,
+            "--results-json", real_version_sym,
+        ]).view_of())
+        assert r_sym_ver.exit_code == 2u8
+        assert r_sym_ver.stderr.contains("protected VERSION")
+    }
+}
