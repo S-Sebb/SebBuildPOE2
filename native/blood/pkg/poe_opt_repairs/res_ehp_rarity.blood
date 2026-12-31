@@ -45,6 +45,18 @@ pub struct NetEleRes {
 fn aug_res_stat_val(ad: sebbuild.poe_items.AugmentSlotData, stat_id: u16) -> f64 {
     let sum: f64 = 0.0
     for op in ad.global_effects {
+        if op.val < 0.0 {
+            if op.stat_id == sebbuild.poe_types.STAT_MAX_FIRE_RES ||
+               op.stat_id == sebbuild.poe_types.STAT_MAX_COLD_RES ||
+               op.stat_id == sebbuild.poe_types.STAT_MAX_LIGHT_RES ||
+               op.stat_id == sebbuild.poe_types.STAT_MAX_CHAOS_RES ||
+               op.stat_id == sebbuild.poe_types.STAT_FIRE_RES ||
+               op.stat_id == sebbuild.poe_types.STAT_COLD_RES ||
+               op.stat_id == sebbuild.poe_types.STAT_LIGHT_RES ||
+               op.stat_id == sebbuild.poe_types.STAT_ALL_ELE_RES {
+                return 0.0
+            }
+        }
         if op.stat_id == stat_id || op.stat_id == sebbuild.poe_types.STAT_ALL_ELE_RES {
             sum = sum + op.val
         }
@@ -422,7 +434,7 @@ pub fn repair_late_resistances(
     let evals = 0i32
     let rounds = if cfg.max_rounds > 0i32 { cfg.max_rounds } else { 1i32 }
 
-    let arm_slots: [sebbuild.poe_types.ItemSlot; 4] = [.Helmet, .Body, .Boots, .Gloves]
+    let arm_slots: [sebbuild.poe_types.ItemSlot; 5] = [.Helmet, .Body, .Boots, .Gloves, .Belt]
     let flux_slots: [sebbuild.poe_types.ItemSlot; 8] = [.Helmet, .Body, .Boots, .Gloves, .Belt, .Ring2, .Ring1, .Amulet]
     let jewel_slots: [sebbuild.poe_types.ItemSlot; 4] = [.Belt, .Ring2, .Ring1, .Amulet]
 
@@ -563,10 +575,12 @@ pub fn repair_late_resistances(
         if !done {
             let arm_order = Vec.new<sebbuild.poe_types.ItemSlot>()
             for sl in arm_slots {
+                if sl == .Belt { continue }
                 let .Some(it) = get_item_clone(cur_st.items.view_of(), sl) else { continue }
                 if item_iir_pct(it) <= 0.0 { arm_order.push(sl) }
             }
             for sl in arm_slots {
+                if sl == .Belt { continue }
                 let .Some(it) = get_item_clone(cur_st.items.view_of(), sl) else { continue }
                 if item_iir_pct(it) > 0.0 { arm_order.push(sl) }
             }

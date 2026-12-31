@@ -1569,3 +1569,182 @@ test "W22A-08: repair_late_resistances falls back to affordable runes under 5.0d
         .None => assert(false),
     }
 }
+
+test "W23A-03: Rune of the Prism and negative res/max-res augments are excluded from resistance repair" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    // Priority-1 augments_1.0.json:7069-7082: Rune of the Prism grants
+    // +20% to all Elemental Resistances and -10% to all Maximum Elemental Resistances.
+    add_test_aug(mut item_db, "Rune of the Prism", "body armour", "rune", 1i32, 0u16, "", 15i32, [
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_FIRE_RES, -10.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_COLD_RES, -10.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_LIGHT_RES, -10.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_ALL_ELE_RES, 20.0),
+    ])
+    // Additional negative-penalty synthetic augments to verify the generic stat guard.
+    add_test_aug(mut item_db, "Negative Cold Penalty Rune", "body armour", "rune", 0i32, 0u16, "", 15i32, [
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_FIRE_RES, 25.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_COLD_RES, -10.0),
+    ])
+    add_test_aug(mut item_db, "Negative Max Chaos Penalty Rune", "body armour", "rune", 0i32, 0u16, "", 15i32, [
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_ALL_ELE_RES, 25.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_CHAOS_RES, -5.0),
+    ])
+    add_test_aug(mut item_db, "Negative All Ele Penalty Rune", "body armour", "rune", 0i32, 0u16, "", 15i32, [
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_FIRE_RES, 30.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_ALL_ELE_RES, -20.0),
+    ])
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Rune of the Prism"), 0.01)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Negative Cold Penalty Rune"), 0.01)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Negative Max Chaos Penalty Rune"), 0.01)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Negative All Ele Penalty Rune"), 0.01)
+
+    let stage = make_stage(.Early, 8i32, true, 0.0, 0.0, .Some(5.0))
+    // Endgame offset is -45 (-60 penalty + 15 campaign). Raw (105, 105, 105) => net (60, 60, 60).
+    let helm = make_rare_item(.Helmet, "Test Helm", "Ancestral Tiara", 1i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 105.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 105.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 105.0 },
+    ])
+    let body = make_rare_item(.Body, "Test Body", "Vile Robe", 3i32, [])
+    body.corrupted = true
+    let body_for_sort = sebbuild.poe_gear_synth.clone_literal_item(body)
+    let st = make_base_state([helm, body])
+
+    // Verify find_res_augs_sorted excludes Rune of the Prism and all negative-penalty augments.
+    let fire_cands = find_res_augs_sorted(item_db, body_for_sort, sebbuild.poe_types.STAT_FIRE_RES, stage.char_lv, st.items.view_of(), -1i32)
+    let cold_cands = find_res_augs_sorted(item_db, body_for_sort, sebbuild.poe_types.STAT_COLD_RES, stage.char_lv, st.items.view_of(), -1i32)
+    let light_cands = find_res_augs_sorted(item_db, body_for_sort, sebbuild.poe_types.STAT_LIGHT_RES, stage.char_lv, st.items.view_of(), -1i32)
+    assert(fire_cands.len() == 1u64 && fire_cands[0u64] == "Desert Rune (Armour)")
+    assert(cold_cands.len() == 1u64 && cold_cands[0u64] == "Glacial Rune (Armour)")
+    assert(light_cands.len() == 1u64 && light_cands[0u64] == "Storm Rune (Armour)")
+
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Ele res below cap"])
+    let out = repair_late_resistances(
+        item_db, econ_db, st, sr0, stage, ResRepairConfig.default(), slot_bit(.Helmet), [],
+        |s| {
+            let nr = compute_uncapped_net_ele_res(s, .None)
+            let max_f: f64 = 75.0
+            let max_c: f64 = 75.0
+            let max_l: f64 = 75.0
+            for it in s.items {
+                max_f = max_f + item_global_stat(it, sebbuild.poe_types.STAT_MAX_FIRE_RES)
+                max_c = max_c + item_global_stat(it, sebbuild.poe_types.STAT_MAX_COLD_RES)
+                max_l = max_l + item_global_stat(it, sebbuild.poe_types.STAT_MAX_LIGHT_RES)
+            }
+            let ok = nr.fire >= 75.0 && nr.cold >= 75.0 && nr.light >= 75.0 &&
+                     max_f >= 75.0 && max_c >= 75.0 && max_l >= 75.0
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Ele res or max res below cap") }
+            make_sim_res(ok, 10.0, 10000.0, 0.0, errs)
+        },
+        |_sl, _it, _stat, _augs| { .None },
+    )
+    assert(out.changed)
+    assert(out.sim.legal)
+    match get_item_clone(out.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 3u64)
+            let has_d = false
+            let has_g = false
+            let has_s = false
+            for a in b_after.augments {
+                assert(!str_eq_ci(a, "Rune of the Prism"))
+                if a == "Desert Rune (Armour)" { has_d = true }
+                if a == "Glacial Rune (Armour)" { has_g = true }
+                if a == "Storm Rune (Armour)" { has_s = true }
+            }
+            assert(has_d && has_g && has_s)
+            assert(item_global_stat(b_after, sebbuild.poe_types.STAT_MAX_FIRE_RES) >= 0.0)
+            assert(item_global_stat(b_after, sebbuild.poe_types.STAT_MAX_COLD_RES) >= 0.0)
+            assert(item_global_stat(b_after, sebbuild.poe_types.STAT_MAX_LIGHT_RES) >= 0.0)
+        }
+        .None => assert(false),
+    }
+}
+
+test "W23A-03: Darkness Enthroned swaps replaceable non-res rune for legal Desert Rune in Step 1" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    add_test_base(mut item_db, "Fine Belt", "Belts", 0i32)
+    add_test_aug(mut item_db, "Body Rune", "armour", "rune", 0i32, 0u16, "", 15i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_LIFE_FLAT, 20.0)])
+    add_test_aug(mut item_db, "Rune of the Prism", "body armour", "rune", 1i32, 0u16, "", 15i32, [
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_FIRE_RES, -10.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_COLD_RES, -10.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_LIGHT_RES, -10.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_ALL_ELE_RES, 20.0),
+    ])
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Body Rune"), 0.002)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Rune of the Prism"), 0.001)
+
+    let stage = make_stage(.Late, 10i32, true, 0.0, 0.0, .Some(50.0))
+    // Endgame offset is -45 (-60 penalty + 15 campaign). Raw (105, 130, 130) => net (60, 85, 85).
+    let helm = make_rare_item(.Helmet, "Pinned Helm", "Ancestral Tiara", 1i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 105.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 130.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 130.0 },
+    ])
+    let body = make_rare_item(.Body, "Pinned Body", "Vile Robe", 2i32, [])
+    let boots = make_rare_item(.Boots, "Pinned Boots", "Silk Boots", 1i32, [])
+    let gloves = make_rare_item(.Gloves, "Pinned Gloves", "Siren Gloves", 1i32, [])
+    let darkness = make_unique_item(
+        .Belt, "Darkness Enthroned", "Fine Belt", 2i32,
+        [
+            "75% increased effect of Socketed Augment Items",
+            "This item gains bonuses from Socketed Items as though it was a Body Armour",
+        ],
+        [], 0.01,
+    )
+    darkness.augments.push("Body Rune")
+    darkness.augments.push("Body Rune")
+
+    let pinned_armour = slot_bit(.Helmet) | slot_bit(.Body) | slot_bit(.Boots) | slot_bit(.Gloves)
+    let st_ord = make_base_state([
+        sebbuild.poe_gear_synth.clone_literal_item(helm),
+        sebbuild.poe_gear_synth.clone_literal_item(body),
+        sebbuild.poe_gear_synth.clone_literal_item(boots),
+        sebbuild.poe_gear_synth.clone_literal_item(gloves),
+        make_rare_item(.Belt, "Ordinary Belt", "Heavy Belt", 0i32, []),
+    ])
+    let st = make_base_state([helm, body, boots, gloves, darkness])
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Fire resistance below cap"])
+
+    let out = repair_late_resistances(
+        item_db, econ_db, st, sr0, stage, ResRepairConfig.default(), pinned_armour, [],
+        |s| {
+            let nr = compute_uncapped_net_ele_res(s, .None)
+            let ok = nr.fire >= 75.0 && nr.cold >= 75.0 && nr.light >= 75.0
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Ele res below cap") }
+            make_sim_res(ok, 10.0, 10000.0, 0.0, errs)
+        },
+        |_sl, _it, _stat, _augs| { .None },
+    )
+    assert(out.changed)
+    assert(out.sim.legal)
+    let nr_after = compute_uncapped_net_ele_res(out.state, .None)
+    assert(nr_after.fire >= 75.0)
+    match get_item_clone(out.state.items.view_of(), .Belt) {
+        .Some(belt_after) => {
+            assert(belt_after.augments.len() == 2u64)
+            let has_desert = false
+            for an in belt_after.augments {
+                assert(!str_eq_ci(an, "Rune of the Prism"))
+                if an == "Desert Rune (Armour)" { has_desert = true }
+                let .Some(aid) = item_db.find_augment_for_key(an) else { assert(false); continue }
+                assert(augment_legal_for_item(item_db, aid, belt_after, stage.char_lv))
+            }
+            assert(has_desert)
+        }
+        .None => assert(false),
+    }
+
+    // Ordinary Rare belt has socket_cap == 0 and is skipped safely in Step 1.
+    let out_ord = repair_late_resistances(
+        item_db, econ_db, st_ord, sr0, stage, ResRepairConfig.default(), pinned_armour, [],
+        |_s| { make_sim_res(false, 10.0, 10000.0, 0.0, ["Fire resistance below cap"]) },
+        |_sl, _it, _stat, _augs| { .None },
+    )
+    assert(!out_ord.changed)
+}
