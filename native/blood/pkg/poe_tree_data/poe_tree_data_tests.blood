@@ -971,3 +971,96 @@ test "W19A-01 array classStartIndex parsing and warcry/restricted AoE/Duration i
         assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_SKILL_DUR_INC) == 0.0
     }
 }
+
+test "W20A-01 Heavy Frost (4959) routes frozen-only res ignore and no conditional clause leaks to STAT_IGNORE_ENEMY_RES" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let inv = ArchetypeMask.invoker_dagger()
+    let all_arch = ArchetypeMask.all()
+
+    // 1. Direct parse of node 4959 (Heavy Frost) under both narrow and full archetypes
+    let n4959_ri = find_raw_node_idx(raw, 4959i32)
+    assert raw.nodes[n4959_ri].name == "Heavy Frost"
+    let p4959_all = parse_node_stats(.Notable, raw.nodes[n4959_ri].name, raw.nodes[n4959_ri].stats.view_of(), all_arch)
+    assert p4959_all.missed_count == 0i32
+    assert p4959_all.unparsed_lines.len() == 0u64
+    assert lookup_delta(p4959_all.deltas.view_of(), TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
+    assert lookup_delta(p4959_all.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+
+    let p4959_inv = parse_node_stats(.Notable, raw.nodes[n4959_ri].name, raw.nodes[n4959_ri].stats.view_of(), inv)
+    assert lookup_delta(p4959_inv.deltas.view_of(), TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
+    assert lookup_delta(p4959_inv.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+
+    // CSR aggregation path for Monk with Heavy Frost allocated
+    let monk = build_tree_bundle_default(raw, "Monk", inv)
+    let hf_idx = monk.raw_id_to_idx.lookup(4959i32) ?? -1i32
+    assert hf_idx >= 0i32
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let hf_alloc = [hf_idx]
+    aggregate_tree_stats(monk.csr, hf_alloc, 1.0, -1i32, mut sb)
+    assert sb.get(TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
+    assert sb.get(sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+
+    // 2. Full-tree sweep across every node mentioning both "ignore" and "resistance"
+    let matched_ignore_res = 0i32
+    for i in 0u64..raw.nodes.len() {
+        let node = raw.nodes[i]
+        let has_ignore_res = false
+        let has_cond = false
+        let has_frozen = false
+        let has_crit_ele = false
+        for raw_s in node.stats.view_of() {
+            let clauses = split_stat_clauses(raw_s)
+            for c in clauses {
+                let sl = to_lower_ascii(c)
+                if contains_sub(sl, "ignore") && contains_sub(sl, "resistance") {
+                    has_ignore_res = true
+                    if is_conditional_ignore_res_clause(sl) {
+                        has_cond = true
+                    }
+                    if contains_word(sl, "frozen") {
+                        has_frozen = true
+                    }
+                    if contains_sub(sl, "critical") && contains_sub(sl, "elemental") {
+                        has_crit_ele = true
+                    }
+                }
+            }
+        }
+        if has_ignore_res {
+            matched_ignore_res = matched_ignore_res + 1i32
+            let p = parse_node_stats(.Notable, node.name, node.stats.view_of(), all_arch)
+            if has_cond {
+                assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+            }
+            if has_frozen {
+                assert lookup_delta(p.deltas.view_of(), TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
+                assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+            }
+            if has_crit_ele {
+                assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES) > 0.0
+                assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+            }
+        }
+    }
+    assert matched_ignore_res >= 2i32
+
+    // 3. Synthetic conditional ignore-resistance clauses never leak into unconditional STAT_IGNORE_ENEMY_RES
+    let cond_clauses = [
+        "Hits ignore non-negative Elemental Resistances of Ignited Enemies",
+        "Hits ignore non-negative Elemental Resistances of Shocked Enemies",
+        "Hits ignore non-negative Elemental Resistances of Chilled Enemies",
+        "Hits ignore non-negative Elemental Resistances while on Low Life",
+        "Hits ignore non-negative Elemental Resistances if you Crit Recently",
+        "Hits have 25% chance to ignore Enemy Elemental Resistances",
+        "Critical Hits ignore non-negative Enemy Monster Resistances",
+    ]
+    for c in cond_clauses {
+        let cs = [c.clone()]
+        let p = parse_node_stats(.Notable, "Cond Test", cs, all_arch)
+        assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+    }
+    let frozen_cs = ["Hits ignore Fire Resistance of Frozen Enemies"]
+    let p_frozen = parse_node_stats(.Notable, "Frozen Test", frozen_cs, all_arch)
+    assert lookup_delta(p_frozen.deltas.view_of(), TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
+    assert lookup_delta(p_frozen.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+}

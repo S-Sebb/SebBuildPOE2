@@ -106,6 +106,9 @@ pub const TREE_STAT_FLASK_MORE_REC_PCT: u16 = 827u16
 // Wave 19A tree-only stat (unused 828..895 tail; < STAT_BLOCK_CAP=896)
 pub const TREE_STAT_WARCRY_DUR_INC: u16 = 828u16
 
+// Wave 20A tree-only stat (unused 829..895 tail; < STAT_BLOCK_CAP=896)
+pub const TREE_STAT_IGNORE_ELE_RES_FROZEN: u16 = 829u16
+
 // ---------------------------------------------------------------------------
 // 128-bit ArchetypeMask (O(1) bitwise filtering replacing BuildArchetypeProfile)
 // ---------------------------------------------------------------------------
@@ -1327,6 +1330,33 @@ fn is_restricted_dur_clause(sl: str) -> bool {
     is_warcry_clause(sl)
 }
 
+fn is_conditional_ignore_res_clause(sl: str) -> bool {
+    contains_word(sl, "frozen") ||
+    contains_word(sl, "ignited") ||
+    contains_word(sl, "shocked") ||
+    contains_word(sl, "chilled") ||
+    contains_word(sl, "electrocuted") ||
+    contains_word(sl, "pinned") ||
+    contains_word(sl, "cursed") ||
+    contains_word(sl, "marked") ||
+    contains_word(sl, "exposed") ||
+    contains_word(sl, "withered") ||
+    contains_word(sl, "poisoned") ||
+    contains_word(sl, "bleeding") ||
+    contains_word(sl, "blinded") ||
+    contains_word(sl, "dazed") ||
+    contains_word(sl, "stunned") ||
+    contains_word(sl, "critical") ||
+    contains_word(sl, "while") ||
+    contains_word(sl, "if") ||
+    contains_word(sl, "when") ||
+    contains_word(sl, "against") ||
+    contains_word(sl, "chance") ||
+    contains_word(sl, "recently") ||
+    contains_sub(sl, "low life") ||
+    contains_sub(sl, "full life")
+}
+
 fn parse_clause(
     clause: str,
     arch: ArchetypeMask,
@@ -1988,7 +2018,11 @@ fn parse_clause(
         set_flag(mut out, sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES, 1.0)
         return 0i32
     }
-    if contains_sub(sl, "ignore") && contains_sub(sl, "resistance") {
+    if contains_word(sl, "frozen") && contains_sub(sl, "ignore") && contains_sub(sl, "resistance") {
+        set_flag(mut out, TREE_STAT_IGNORE_ELE_RES_FROZEN, 1.0)
+        return 0i32
+    }
+    if contains_sub(sl, "ignore") && contains_sub(sl, "resistance") && !is_conditional_ignore_res_clause(sl) {
         set_flag(mut out, sebbuild.poe_types.STAT_IGNORE_ENEMY_RES, 1.0)
         return 0i32
     }
