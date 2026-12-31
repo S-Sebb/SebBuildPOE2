@@ -715,6 +715,9 @@ fn run_jewels_and_anoint_phase(
     }
 
     let jctx = build_jewel_opt_ctx_with_table(world, bundle, kw_table, spec, stage, cur_st, cfg)
+    let bd_pre = sebbuild.poe_economy.estimate_build_total_cost_div(world.economy, cur_st, stage.tier)
+    let non_jwl = bd_pre.total_div - bd_pre.jewels_div
+    jctx.base_non_jewel_cost_div = if non_jwl > 0.0 { non_jwl } else { 0.0 }
     let (st_j, res_j, jstats) = sebbuild.poe_opt_jewels.optimize_jewels(
         cur_st, jctx.clone(), { s => eval_state(world, spec, stage, s) },
     )
@@ -725,6 +728,9 @@ fn run_jewels_and_anoint_phase(
     }
 
     if !stage.is_campaign() {
+        let bd_an = sebbuild.poe_economy.estimate_build_total_cost_div(world.economy, cur_st, stage.tier)
+        let non_an = bd_an.total_div - bd_an.anoint_div
+        jctx.base_non_anoint_cost_div = if non_an > 0.0 { non_an } else { 0.0 }
         let (st_a, res_a, a_evals) = sebbuild.poe_opt_jewels.optimize_anoint(
             cur_st, jctx, { s => eval_state(world, spec, stage, s) },
         )
@@ -776,12 +782,34 @@ fn run_final_repairs_phase(
         }
     }
 
+    // Build real resistance suffix pool for 1:1 Flux swaps & real rare-synth callbacks.
+    let flux_pool = if stage.require_ele_res_cap || stage.min_pob_ehp > 0.0 {
+        build_flux_res_suffix_pool(world.items, stage)
+    } else {
+        []
+    }
+
+    // 5a-pre. Budget repair before res/EHP so over-budget states (e.g. Mid > 10 div)
+    // don't cause repair_late_resistances / repair_ehp_floor to reject every candidate.
+    let bud_alts_pre = build_budget_unique_alt_cands(world, stage, cur_st)
+    let r_bud_pre = sebbuild.poe_opt_repairs.repair_whole_build_budget(
+        world.items, world.economy, cur_st, cur_res, stage, bud_alts_pre.view_of(), 0u32, 0u32,
+        { s => eval_state(world, spec, stage, s) },
+    )
+    evals = evals + r_bud_pre.evals.to_u64()
+    if r_bud_pre.changed {
+        cur_st = r_bud_pre.state
+        cur_res = r_bud_pre.sim
+        passes_changed = passes_changed + 1i32
+    }
+
     // 5b. Elemental resistance cap repair.
     let res_cfg = sebbuild.poe_opt_repairs.ResRepairConfig.default()
+    let ci_cur = is_ci_active(cur_st)
     let r_res = sebbuild.poe_opt_repairs.repair_late_resistances(
-        world.items, world.economy, cur_st, cur_res, stage, res_cfg, 0u32, [],
+        world.items, world.economy, cur_st, cur_res, stage, res_cfg, 0u32, flux_pool.view_of(),
         { s => eval_state(world, spec, stage, s) },
-        { _sl, _it, _stat, _tags => .None },
+        { sl, it, stat, tags => rebuild_rare_for_res(world.items, stage, ci_cur, sl, it, stat, tags) },
     )
     evals = evals + r_res.evals.to_u64()
     if r_res.changed {
@@ -791,11 +819,12 @@ fn run_final_repairs_phase(
     }
 
     // 5c. EHP floor repair.
+    let ci_ehp = is_ci_active(cur_st)
     let r_ehp = sebbuild.poe_opt_repairs.repair_ehp_floor(
-        world.items, world.economy, cur_st, cur_res, stage, 0u32, [],
+        world.items, world.economy, cur_st, cur_res, stage, 0u32, flux_pool.view_of(),
         { s => eval_state(world, spec, stage, s) },
-        { _sl, _it, _stat, _tags => .None },
-        { _sl, _it, _ci => .None },
+        { sl, it, stat, tags => rebuild_rare_for_res(world.items, stage, ci_ehp, sl, it, stat, tags) },
+        { sl, it, keep_iir => resynth_rare_for_ehp(world.items, stage, ci_ehp, sl, it, keep_iir) },
     )
     evals = evals + r_ehp.evals.to_u64()
     if r_ehp.changed {
@@ -804,12 +833,27 @@ fn run_final_repairs_phase(
         passes_changed = passes_changed + 1i32
     }
 
+    // 5c-bis. Direct defensive rare upgrades on Body/Helm/Gloves/Boots/Belt/Ring/Amulet
+    // when sim_ehp_min is still below stage.min_pob_ehp.
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+        let (st_def, res_def, def_chg, def_ev) = run_defensive_ehp_upgrade_pass(
+            world, spec, stage, cur_st, cur_res,
+        )
+        evals = evals + def_ev
+        if def_chg {
+            cur_st = st_def
+            cur_res = res_def
+            passes_changed = passes_changed + 1i32
+        }
+    }
+
     // 5d. Item rarity repair.
+    let ci_iir = is_ci_active(cur_st)
     let r_iir = sebbuild.poe_opt_repairs.repair_item_rarity(
-        world.items, world.economy, cur_st, cur_res, stage, 0u32, res_cfg, [],
+        world.items, world.economy, cur_st, cur_res, stage, 0u32, res_cfg, flux_pool.view_of(),
         { s => eval_state(world, spec, stage, s) },
         { _sl, _it => [] },
-        { _sl, _it, _stat, _tags => .None },
+        { sl, it, stat, tags => rebuild_rare_for_res(world.items, stage, ci_iir, sl, it, stat, tags) },
         { _s => [] },
     )
     evals = evals + r_iir.evals.to_u64()
@@ -833,8 +877,9 @@ fn run_final_repairs_phase(
     }
 
     // 5f. Whole-build budget repair.
+    let bud_alts_post = build_budget_unique_alt_cands(world, stage, cur_st)
     let r_bud = sebbuild.poe_opt_repairs.repair_whole_build_budget(
-        world.items, world.economy, cur_st, cur_res, stage, [], 0u32, 0u32,
+        world.items, world.economy, cur_st, cur_res, stage, bud_alts_post.view_of(), 0u32, 0u32,
         { s => eval_state(world, spec, stage, s) },
     )
     evals = evals + r_bud.evals.to_u64()
@@ -883,24 +928,27 @@ fn run_final_repairs_phase(
         cur_res = fit_res
         passes_changed = passes_changed + 1i32
     }
-    if !cfg.is_fast {
-        let rsnap = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
-        let (rest_st, _rest_ev) = sebbuild.poe_opt_travel_gems.restore_gem_levels(
-            world.gems, cur_st, rsnap, stage, stage.min_fun_criteria,
-            { s =>
-                let r = eval_state(world, spec, stage, s)
-                build_eval_snapshot(world, spec, stage, s, r)
-            },
-            { _s => .None },
-            { _req => .None },
-        )
-        let rest_res = eval_state(world, spec, stage, rest_st)
-        evals = evals + 2u64
-        if is_strictly_better_opt(rest_res, cur_res, stage, 1e-7) {
-            cur_st = rest_st
-            cur_res = rest_res
-            passes_changed = passes_changed + 1i32
-        }
+    // Always run restore_gem_levels (including in --fast mode) so primary/utility gems
+    // don't stay stuck at lv=1.
+    let rsnap = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
+    let (rest_st, _rest_ev) = sebbuild.poe_opt_travel_gems.restore_gem_levels(
+        world.gems, cur_st, rsnap, stage, stage.min_fun_criteria,
+        { s =>
+            let r = eval_state(world, spec, stage, s)
+            build_eval_snapshot(world, spec, stage, s, r)
+        },
+        { _s => .None },
+        { _req => .None },
+    )
+    let rest_res = eval_state(world, spec, stage, rest_st)
+    evals = evals + 2u64
+    if is_strictly_better_opt(rest_res, cur_res, stage, 1e-7)
+        || (rest_res.legal && !cur_res.legal)
+        || (rest_res.legal == cur_res.legal && rest_res.objective >= cur_res.objective - 1e-6)
+    {
+        cur_st = rest_st
+        cur_res = rest_res
+        passes_changed = passes_changed + 1i32
     }
 
     // 5i. Final tree hygiene verification & repair.

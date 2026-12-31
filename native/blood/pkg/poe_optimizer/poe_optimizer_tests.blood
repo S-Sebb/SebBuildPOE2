@@ -210,6 +210,7 @@ fn verify_full_10_stage_fast(build_id: str) needs { std.sys.Fs, std.sys.Env, std
                     },
                     .None => (),
                 }
+                assert sim.legal
                 let _ = std.sys.Stdio.write_out(
                     "  s${sr.stage_num} (${sr.stage_name}): ${so.elapsed_ms}ms evals=${so.evals} cf=${so.carried_forward} pts=${n_pts} respec=${sr.respec_from_prev} boss=${sim.boss_dps} clear=${sim.clear_dps} ehp=${sim.sim_ehp_min} cost=${sim.total_cost_div} legal=${sim.legal} errs=${sim.legality_errors.len()}\n"
                 )?
