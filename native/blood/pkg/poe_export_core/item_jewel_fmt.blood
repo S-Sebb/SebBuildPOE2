@@ -394,31 +394,38 @@ fn format_corrupt_implicit_line(key: str, val: f64) -> str {
 
 fn is_time_lost_notable_only_key(key: str) -> bool {
     match key {
-        "ailment_chance_inc" | "ailment_mag" | "bleed_duration_inc" | "inc_bleed_dur" |
-        "blind_effect_inc" | "blind_effect" | "cast_speed" | "inc_cast_speed" | "cdr" |
-        "chain_from_terrain_chance" | "charm_charges_gained" | "chill_duration" |
-        "crit_ailment_mag" | "crossbow_reload_speed" | "curse_aoe_inc" | "curse_aoe" |
-        "curse_mag_inc" | "curse_mag" | "damaging_ailment_duration" | "ele_ailment_duration" |
-        "faster_ailment_dmg" | "faster_debuff_expiry_pct" | "faster_debuff_expiry" |
-        "faster_es_recharge_start" | "faster_es_start" | "flask_charges_gained" |
-        "fork_extra_proj_chance" | "freeze_buildup_inc" | "freeze_buildup" |
-        "hazard_rearm_chance" | "ignite_mag_inc" | "ignite_mag" | "inc_aoe" | "area_of_effect" |
-        "inc_armour_break_dur" | "inc_as" | "attack_speed" | "inc_banner_glory" |
-        "inc_bleed_mag" | "inc_block" | "inc_crit_dmg" | "crit_multi" | "critical_damage" |
-        "inc_focus_es" | "inc_knockback_dist" | "inc_life_regen_rate" | "inc_ms" |
-        "inc_quiver_bonuses" | "inc_shield_defences" | "life_flask_charges_gained" |
-        "mace_stun_buildup" | "mana_cost_to_life_pct" | "mana_flask_charges_gained" |
-        "mana_on_kill_pct" | "mark_effect_inc" | "mark_effect" | "max_rage" |
-        "meta_energy_gain_inc" | "meta_energy_gain" | "minion_aoe" | "minion_attack_speed" |
+        "ailment_chance_inc" | "ailment_mag" | "armour_evasion_energy_shield" |
+        "bleed_duration_inc" | "inc_bleed_dur" | "blind_effect_inc" | "blind_effect" |
+        "cast_speed" | "inc_cast_speed" | "cdr" | "chain_from_terrain_chance" |
+        "charm_charges_gained" | "charm_charges_per_second" | "charm_charges_per_s" |
+        "chill_duration" | "crit_ailment_mag" | "crossbow_reload_speed" |
+        "curse_aoe_inc" | "curse_aoe" | "curse_mag_inc" | "curse_mag" |
+        "damage_recoup_life" | "damage_recoup_mana" | "damaging_ailment_duration" |
+        "ele_ailment_duration" | "faster_ailment_dmg" | "faster_debuff_expiry_pct" |
+        "faster_debuff_expiry" | "faster_es_recharge_start" | "faster_es_start" |
+        "flask_charges_gained" | "fork_extra_proj_chance" | "freeze_buildup_inc" |
+        "freeze_buildup" | "hazard_rearm_chance" | "hit_critical" | "ignite_mag_inc" |
+        "ignite_mag" | "inc_aoe" | "area_of_effect" | "inc_armour_break_dur" |
+        "inc_as" | "attack_speed" | "inc_banner_glory" | "inc_bleed_mag" | "inc_block" |
+        "inc_crit_dmg" | "crit_multi" | "critical_damage" | "inc_focus_es" |
+        "inc_knockback_dist" | "inc_life" | "inc_life_regen_rate" | "inc_mana" | "inc_ms" |
+        "inc_quiver_bonuses" | "inc_shield_defences" | "life" | "life_flask_charges_gained" |
+        "life_flask_charges_per_s" | "life_flask_charges_per_second" | "life_pct" |
+        "life_regen_pct" | "mace_stun_buildup" | "mana" | "mana_cost_efficiency" |
+        "mana_cost_to_life_pct" | "mana_flask_charges_gained" | "mana_flask_charges_per_s" |
+        "mana_flask_charges_per_second" | "mana_on_kill_pct" | "mana_pct" | "mana_recoup" |
+        "mark_effect_inc" | "mark_effect" | "max_rage" | "meta_energy_gain_inc" |
+        "meta_energy_gain" | "minion_aoe" | "minion_attack_speed" | "minion_crit_chance" |
         "minion_speed" | "minion_crit_dmg" | "mom_pct" | "offering_duration" |
         "parried_debuff_duration" | "pin_buildup_inc" | "pin_buildup" | "poison_duration" |
         "poison_mag_inc" | "poison_mag" | "presence_aoe_inc" | "inc_presence_aoe" |
         "proj_speed_inc" | "inc_proj_speed" | "quarterstaff_freeze_buildup" |
         "rage_on_melee_hit" | "rage_when_hit" | "recoup_life_pct" | "life_recoup" |
-        "recover_life_on_kill" | "life_on_kill_pct" | "reduced_slow_potency_pct" |
-        "reduced_slow_potency" | "sand_disk_aoe_inc" | "sand_disk_aoe" |
-        "sand_disk_travel_distance_inc" | "sand_disk_travel_dist" | "shock_mag_inc" |
-        "shock_mag" | "skill_dur_inc" | "skill_duration" | "stun_buildup_inc" | "stun_buildup" |
+        "recoup_mana_pct" | "recover_life_on_kill" | "life_on_kill_pct" |
+        "reduced_slow_potency_pct" | "reduced_slow_potency" | "regenerate_life" |
+        "sand_disk_aoe_inc" | "sand_disk_aoe" | "sand_disk_travel_distance_inc" |
+        "sand_disk_travel_dist" | "shock_mag_inc" | "shock_mag" | "skill_dur_inc" |
+        "skill_duration" | "stun_buildup_inc" | "stun_buildup" |
         "stun_threshold_during_parry" | "surpassing_chance_fissure" |
         "surpassing_chance_impale_extract" | "surpassing_chance_pierce" | "trap_cdr" |
         "warcry_cdr" | "wither_mag_inc" | "withered_mag" => true,
@@ -432,6 +439,7 @@ fn format_rare_mod_line(key: str, val: f64) -> str {
         "ailment_chance_inc" => "${v}% increased chance to inflict Ailments",
         "ailment_mag" => "${v}% increased Magnitude of Ailments you inflict",
         "armour_break_inc" | "inc_armour_break" => "Break ${v}% increased Armour",
+        "armour_evasion_energy_shield" => "${v}% increased Global Armour, Evasion and Energy Shield",
         "armour_pct" | "inc_armour" => "${v}% increased Armour",
         "attack_speed" | "inc_as" => "${v}% increased Attack Speed",
         "bleed_duration_inc" | "inc_bleed_dur" => "${v}% increased Bleeding Duration",
@@ -441,6 +449,7 @@ fn format_rare_mod_line(key: str, val: f64) -> str {
         "cdr" => "${v}% increased Cooldown Recovery Rate",
         "chain_from_terrain_chance" => "Projectiles have ${v}% chance to Chain an additional time from terrain",
         "charm_charges_gained" => "${v}% increased Charm Charges gained",
+        "charm_charges_per_second" | "charm_charges_per_s" => "Charms gain ${v} charges per Second",
         "charm_duration" => "${v}% increased Charm Effect Duration",
         "chill_duration" => "${v}% increased Chill Duration on Enemies",
         "crit_ailment_mag" => "${v}% increased Magnitude of Damaging Ailments you inflict with Critical Hits",
@@ -473,6 +482,7 @@ fn format_rare_mod_line(key: str, val: f64) -> str {
         "freeze_threshold" => "${v}% increased Freeze Threshold",
         "hazard_rearm_chance" => "Hazards have ${v}% Surpassing Chance to Rearm",
         "herald_dmg_inc" | "inc_herald_dmg" => "Herald Skills deal ${v}% increased Damage",
+        "hit_critical" => "Hits have ${v}% reduced Critical Hit Chance against you",
         "ignite_mag_inc" | "ignite_mag" => "${v}% increased Ignite Magnitude",
         "impale_mag_inc" | "impale_mag" => "${v}% increased Impale Magnitude",
         "inc_acc" => "${v}% increased Accuracy Rating",
@@ -532,11 +542,16 @@ fn format_rare_mod_line(key: str, val: f64) -> str {
         "inc_triggered_spell_dmg" => "Triggered Spells deal ${v}% increased Spell Damage",
         "inc_two_hand" => "${v}% increased Damage with Two Handed Weapons",
         "inc_warcry_dmg" => "${v}% increased Damage with Warcries",
+        "life" | "inc_life" | "life_pct" => "${v}% increased maximum Life",
         "life_flask_charges_gained" => "${v}% increased Life Flask Charges gained",
+        "life_flask_charges_per_s" | "life_flask_charges_per_second" => "Life Flasks gain ${v} charges per Second",
         "mace_stun_buildup" => "${v}% increased Stun Buildup with Maces",
+        "mana_cost_efficiency" => "${v}% increased Mana Cost Efficiency",
         "mana_cost_to_life_pct" => "${v}% of Skill Mana Costs Converted to Life Costs",
         "mana_flask_charges_gained" => "${v}% increased Mana Flask Charges gained",
+        "mana_flask_charges_per_s" | "mana_flask_charges_per_second" => "Mana Flasks gain ${v} charges per Second",
         "mana_on_kill_pct" => "Recover ${v}% of maximum Mana on Kill",
+        "mana_pct" | "inc_mana" | "mana" => "${v}% increased maximum Mana",
         "mana_regen_pct" => "${v}% increased Mana Regeneration Rate",
         "mark_duration" => "Mark Skills have ${v}% increased Skill Effect Duration",
         "mark_effect_inc" | "mark_effect" => "${v}% increased Effect of your Mark Skills",
@@ -551,6 +566,7 @@ fn format_rare_mod_line(key: str, val: f64) -> str {
         "minion_aoe" => "Minions have ${v}% increased Area of Effect",
         "minion_attack_speed" | "minion_speed" => "Minions have ${v}% increased Attack and Cast Speed",
         "minion_chaos_res" => "Minions have +${v}% to Chaos Resistance",
+        "minion_crit_chance" => "Minions have ${v}% increased Critical Hit Chance",
         "minion_crit_dmg" => "Minions have ${v}% increased Critical Damage Bonus",
         "minion_ele_res" => "Minions have +${v}% to all Elemental Resistances",
         "minion_inc_dmg" | "inc_minion_dmg" => "Minions deal ${v}% increased Damage",
@@ -571,9 +587,11 @@ fn format_rare_mod_line(key: str, val: f64) -> str {
         "quarterstaff_freeze_buildup" => "${v}% increased Freeze Buildup with Quarterstaves",
         "rage_on_melee_hit" => "Gain ${v} Rage on Melee Hit",
         "rage_when_hit" => "Gain ${v} Rage when Hit by an Enemy",
-        "recoup_life_pct" | "life_recoup" => "${v}% of Damage taken Recouped as Life",
+        "recoup_life_pct" | "life_recoup" | "damage_recoup_life" => "${v}% of Damage taken Recouped as Life",
+        "recoup_mana_pct" | "mana_recoup" | "damage_recoup_mana" => "${v}% of Damage taken Recouped as Mana",
         "recover_life_on_kill" | "life_on_kill_pct" => "Recover ${v}% of maximum Life on Kill",
         "reduced_slow_potency_pct" | "reduced_slow_potency" => "${v}% reduced Slowing Potency of Debuffs on You",
+        "regenerate_life" | "life_regen_pct" => "Regenerate ${v}% of maximum Life per second",
         "sand_disk_aoe_inc" | "sand_disk_aoe" => "Sand Disks have ${v}% increased Area of Effect",
         "sand_disk_travel_distance_inc" | "sand_disk_travel_dist" => "Sand Disks have ${v}% increased Travel Distance",
         "shade_dur_inc" | "shade_duration" => "${v}% increased Shade duration",

@@ -1630,3 +1630,104 @@ test "W20A-11: affix-aware rarity for corrupted standard and Time-Lost jewels" {
     }
     assert format_pob2_jewel(tl_impale_s, "Rare").starts_with("Rarity: MAGIC\n")
 }
+
+test "W24A-11 R20 Code 4 #2: all Time-Lost desecrated keys and aliases format with canonical PoE2 1.0+ wording" {
+    let en_dict = ZhTwDict.empty()
+
+    // All 12 canonical Time-Lost desecrated keys verified against
+    // data/poe2db_1.0/mods_json/Time-Lost_{Ruby,Emerald,Sapphire,Diamond}_desecrated.json
+    let canonical_cases: [(str, f64, str); 12] = [
+        ("armour_evasion_energy_shield", 3.0, "3% increased Global Armour, Evasion and Energy Shield"),
+        ("charm_charges_per_second", 0.1, "Charms gain 0.1 charges per Second"),
+        ("damage_recoup_life", 1.0, "1% of Damage taken Recouped as Life"),
+        ("damage_recoup_mana", 1.0, "1% of Damage taken Recouped as Mana"),
+        ("hit_critical", 5.0, "Hits have 5% reduced Critical Hit Chance against you"),
+        ("life", 1.0, "1% increased maximum Life"),
+        ("life_flask_charges_per_s", 0.1, "Life Flasks gain 0.1 charges per Second"),
+        ("mana_cost_efficiency", 3.0, "3% increased Mana Cost Efficiency"),
+        ("mana_flask_charges_per_s", 0.1, "Mana Flasks gain 0.1 charges per Second"),
+        ("mana_pct", 1.0, "1% increased maximum Mana"),
+        ("mom_pct", 1.0, "1% of Damage is taken from Mana before Life"),
+        ("regenerate_life", 0.15, "Regenerate 0.15% of maximum Life per second"),
+    ]
+    for case in canonical_cases {
+        let key = case.0
+        let val = case.1
+        let expected_stat = case.2
+        let expected_line = "{desecrated}Notable Passive Skills in Radius also grant ${expected_stat}"
+        let jw = sebbuild.poe_types.JewelRecord {
+            kind: .TimeLost,
+            socket_nid: 2491i32,
+            name: "Time-Lost Diamond",
+            base_name: "Time-Lost Diamond",
+            mod_keys: [key.clone()],
+            mod_vals: [val],
+            mod_targets: ["desecrated"],
+        }
+        let xml = format_pob2_jewel(jw, "Rare")
+        assert count_exact_line(xml, expected_line) == 1u64
+        assert !xml.contains("${key} +")
+        if key.contains("_") {
+            assert !xml.contains(key)
+        }
+        let (_, note_en) = format_build_jewel_note(jw, "Rare", .En, en_dict)
+        assert count_exact_line(note_en, expected_line) == 1u64
+        assert !note_en.contains("${key} +")
+        if key.contains("_") {
+            assert !note_en.contains(key)
+        }
+    }
+
+    // All 12 alias keys from poe_jewels/pools.blood canonical_time_lost_desecrated_key
+    let alias_cases: [(str, f64, str); 12] = [
+        ("charm_charges_per_s", 0.1, "Charms gain 0.1 charges per Second"),
+        ("life_flask_charges_per_second", 0.1, "Life Flasks gain 0.1 charges per Second"),
+        ("mana_flask_charges_per_second", 0.1, "Mana Flasks gain 0.1 charges per Second"),
+        ("life_regen_pct", 0.1, "Regenerate 0.1% of maximum Life per second"),
+        ("recoup_life_pct", 1.0, "1% of Damage taken Recouped as Life"),
+        ("life_recoup", 1.0, "1% of Damage taken Recouped as Life"),
+        ("recoup_mana_pct", 1.0, "1% of Damage taken Recouped as Mana"),
+        ("mana_recoup", 1.0, "1% of Damage taken Recouped as Mana"),
+        ("inc_life", 1.0, "1% increased maximum Life"),
+        ("life_pct", 1.0, "1% increased maximum Life"),
+        ("inc_mana", 1.0, "1% increased maximum Mana"),
+        ("mana", 1.0, "1% increased maximum Mana"),
+    ]
+    for case in alias_cases {
+        let key = case.0
+        let val = case.1
+        let expected_stat = case.2
+        let expected_line = "{desecrated}Notable Passive Skills in Radius also grant ${expected_stat}"
+        let jw = sebbuild.poe_types.JewelRecord {
+            kind: .TimeLost,
+            socket_nid: 2491i32,
+            name: "Time-Lost Sapphire",
+            base_name: "Time-Lost Sapphire",
+            mod_keys: [key.clone()],
+            mod_vals: [val],
+            mod_targets: ["desecrated"],
+        }
+        let xml = format_pob2_jewel(jw, "Rare")
+        assert count_exact_line(xml, expected_line) == 1u64
+        assert !xml.contains("${key} +")
+        if key.contains("_") {
+            assert !xml.contains(key)
+        }
+    }
+
+    // Legacy empty mod_targets infers notable for desecrated keys and regular Time-Lost minion_crit_chance
+    let tl_legacy = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Sapphire",
+        base_name: "Time-Lost Sapphire",
+        mod_keys: ["mana_pct", "minion_crit_chance"],
+        mod_vals: [1.0, 8.0],
+        mod_targets: [],
+    }
+    let xml_legacy = format_pob2_jewel(tl_legacy, "Rare")
+    assert count_exact_line(xml_legacy, "Notable Passive Skills in Radius also grant 1% increased maximum Mana") == 1u64
+    assert count_exact_line(xml_legacy, "Notable Passive Skills in Radius also grant Minions have 8% increased Critical Hit Chance") == 1u64
+    assert !xml_legacy.contains("mana_pct")
+    assert !xml_legacy.contains("minion_crit_chance")
+}
