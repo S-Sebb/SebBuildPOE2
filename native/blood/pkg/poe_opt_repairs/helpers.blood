@@ -86,6 +86,7 @@ pub fn clone_equipped_skill(sk: sebbuild.poe_types.EquippedSkill) -> sebbuild.po
         role: sk.role.clone(),
         granted_by_item: sk.granted_by_item,
         granted_by_asc: sk.granted_by_asc,
+        triggered_by: sk.triggered_by.clone(),
     }
 }
 
@@ -99,6 +100,7 @@ pub fn clone_jewel_record(jw: sebbuild.poe_types.JewelRecord) -> sebbuild.poe_ty
         base_name: jw.base_name.clone(),
         is_corrupted: jw.is_corrupted,
         keystone_name: jw.keystone_name.clone(),
+        leader: jw.leader.clone(),
         ring_name: jw.ring_name.clone(),
         skill_name: jw.skill_name.clone(),
         seed: jw.seed,
@@ -109,6 +111,7 @@ pub fn clone_jewel_record(jw: sebbuild.poe_types.JewelRecord) -> sebbuild.poe_ty
         notables: clone_strs(jw.notables.view_of()),
         mod_keys: clone_strs(jw.mod_keys.view_of()),
         mod_vals: mvals,
+        mod_targets: clone_strs(jw.mod_targets.view_of()),
         corrupt_implicit_key: jw.corrupt_implicit_key.clone(),
         corrupt_implicit_val: jw.corrupt_implicit_val,
         stats: clone_stat_deltas(jw.stats.view_of()),
@@ -167,6 +170,9 @@ pub fn clone_timeline_report(t: sebbuild.poe_types.TimelineReport) -> sebbuild.p
         ignite_uptime: t.ignite_uptime,
         bleed_uptime: t.bleed_uptime,
         blind_uptime: t.blind_uptime,
+        life_ok: t.life_ok,
+        self_drain_ok: t.self_drain_ok,
+        es_cost_ok: t.es_cost_ok,
     }
 }
 
@@ -206,6 +212,11 @@ pub fn clone_sim_result(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.S
         item_rarity_pct: r.item_rarity_pct,
         spirit_total: r.spirit_total,
         spirit_reserved: r.spirit_reserved,
+        spirit_total_ws1: r.spirit_total_ws1,
+        spirit_reserved_ws1: r.spirit_reserved_ws1,
+        spirit_total_ws2: r.spirit_total_ws2,
+        spirit_reserved_ws2: r.spirit_reserved_ws2,
+        has_ws_spirit: r.has_ws_spirit,
         total_cost_div: r.total_cost_div,
         fun_score: r.fun_score,
         fun_criteria_met: r.fun_criteria_met,

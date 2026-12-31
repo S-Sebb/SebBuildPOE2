@@ -1748,3 +1748,204 @@ test "W23A-03: Darkness Enthroned swaps replaceable non-res rune for legal Deser
     )
     assert(!out_ord.changed)
 }
+
+test "W26A-05: clone_sim_result and sibling clone helpers preserve every field" {
+    let tl_boss = sebbuild.poe_types.TimelineReport {
+        dps: 12345.5,
+        avg_hit: 2345.25,
+        hits_per_s: 5.25,
+        total_damage: 123455.0,
+        duration_s: 10.5,
+        oom_events: 1i32,
+        min_mana_pct: 12.5,
+        min_life_pct: 55.0,
+        freeze_uptime: 0.1,
+        shock_uptime: 0.2,
+        ignite_uptime: 0.3,
+        bleed_uptime: 0.4,
+        blind_uptime: 0.5,
+        life_ok: false,
+        self_drain_ok: false,
+        es_cost_ok: false,
+    }
+    let tl_clear = sebbuild.poe_types.TimelineReport {
+        dps: 22222.0,
+        avg_hit: 3333.0,
+        hits_per_s: 6.5,
+        total_damage: 222220.0,
+        duration_s: 11.0,
+        oom_events: 2i32,
+        min_mana_pct: 20.0,
+        min_life_pct: 60.0,
+        freeze_uptime: 0.15,
+        shock_uptime: 0.25,
+        ignite_uptime: 0.35,
+        bleed_uptime: 0.45,
+        blind_uptime: 0.55,
+        life_ok: true,
+        self_drain_ok: false,
+        es_cost_ok: true,
+    }
+    let tl_exp = sebbuild.poe_types.TimelineReport {
+        dps: 33333.0,
+        avg_hit: 4444.0,
+        hits_per_s: 7.5,
+        total_damage: 333330.0,
+        duration_s: 12.0,
+        oom_events: 3i32,
+        min_mana_pct: 25.0,
+        min_life_pct: 65.0,
+        freeze_uptime: 0.2,
+        shock_uptime: 0.3,
+        ignite_uptime: 0.4,
+        bleed_uptime: 0.5,
+        blind_uptime: 0.6,
+        life_ok: false,
+        self_drain_ok: true,
+        es_cost_ok: false,
+    }
+    let def1 = sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 11001.0,
+        fire_max_hit: 22001.0,
+        cold_max_hit: 23001.0,
+        light_max_hit: 24001.0,
+        ele_max_hit: 22001.0,
+        chaos_max_hit: 15001.0,
+        phys_ehp: 31001.0,
+        ele_ehp: 41001.0,
+        chaos_ehp: 21001.0,
+        total_ehp: 32001.0,
+        effective_pool: 16001.0,
+        net_fire_res_pct: 75.5,
+        net_cold_res_pct: 76.5,
+        net_light_res_pct: 77.5,
+        net_chaos_res_pct: 45.5,
+    }
+    let def2 = sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 11002.0,
+        fire_max_hit: 22002.0,
+        cold_max_hit: 23002.0,
+        light_max_hit: 24002.0,
+        ele_max_hit: 22002.0,
+        chaos_max_hit: 15002.0,
+        phys_ehp: 31002.0,
+        ele_ehp: 41002.0,
+        chaos_ehp: 21002.0,
+        total_ehp: 32002.0,
+        effective_pool: 16002.0,
+        net_fire_res_pct: 71.0,
+        net_cold_res_pct: 72.0,
+        net_light_res_pct: 73.0,
+        net_chaos_res_pct: 35.0,
+    }
+    let src = sebbuild.poe_types.SimResult {
+        legal: false,
+        legality_errors: ["err_one", "err_two"],
+        boss_dps: 100001.0,
+        clear_dps: 200002.0,
+        exp_clear_dps: 300003.0,
+        objective: 42.75,
+        effective_pool: 16001.5,
+        sim_ehp_ws1: 32001.0,
+        sim_ehp_ws2: 32002.0,
+        sim_ehp_min: 32001.0,
+        move_speed_pct: 34.5,
+        item_rarity_pct: 88.25,
+        spirit_total: 110.0,
+        spirit_reserved: 90.0,
+        spirit_total_ws1: 100.0,
+        spirit_reserved_ws1: 30.0,
+        spirit_total_ws2: 110.0,
+        spirit_reserved_ws2: 90.0,
+        has_ws_spirit: true,
+        total_cost_div: 12.5,
+        fun_score: 9.25,
+        fun_criteria_met: 4i32,
+        boss_oom_events: 1i32,
+        clear_oom_events: 2i32,
+        boss_timeline: tl_boss,
+        clear_timeline: tl_clear,
+        exp_timeline: tl_exp,
+        def_ws1: def1,
+        def_ws2: def2,
+    }
+    let dst = clone_sim_result(src)
+    assert(dst.legal == src.legal)
+    assert(dst.legality_errors.len() == 2u64)
+    assert(dst.legality_errors[0u64] == "err_one")
+    assert(dst.legality_errors[1u64] == "err_two")
+    assert(dst.boss_dps == src.boss_dps)
+    assert(dst.clear_dps == src.clear_dps)
+    assert(dst.exp_clear_dps == src.exp_clear_dps)
+    assert(dst.objective == src.objective)
+    assert(dst.effective_pool == src.effective_pool)
+    assert(dst.sim_ehp_ws1 == src.sim_ehp_ws1)
+    assert(dst.sim_ehp_ws2 == src.sim_ehp_ws2)
+    assert(dst.sim_ehp_min == src.sim_ehp_min)
+    assert(dst.move_speed_pct == src.move_speed_pct)
+    assert(dst.item_rarity_pct == src.item_rarity_pct)
+    assert(dst.spirit_total == 110.0)
+    assert(dst.spirit_reserved == 90.0)
+    assert(dst.spirit_total_ws1 == 100.0)
+    assert(dst.spirit_reserved_ws1 == 30.0)
+    assert(dst.spirit_total_ws2 == 110.0)
+    assert(dst.spirit_reserved_ws2 == 90.0)
+    assert(dst.has_ws_spirit == true)
+    assert(dst.total_cost_div == src.total_cost_div)
+    assert(dst.fun_score == src.fun_score)
+    assert(dst.fun_criteria_met == src.fun_criteria_met)
+    assert(dst.boss_oom_events == src.boss_oom_events)
+    assert(dst.clear_oom_events == src.clear_oom_events)
+    assert(dst.boss_timeline == src.boss_timeline)
+    assert(dst.clear_timeline == src.clear_timeline)
+    assert(dst.exp_timeline == src.exp_timeline)
+    assert(dst.def_ws1 == src.def_ws1)
+    assert(dst.def_ws2 == src.def_ws2)
+
+    let sk_src = sebbuild.poe_types.EquippedSkill {
+        name: "Spark",
+        skill_id: 7u16,
+        gem_lv: 21i32,
+        quality: 23i32,
+        supports: ["Pierce"],
+        support_ids: [11u16],
+        enabled: true,
+        weapon_sets_mask: 2u8,
+        role: "triggered",
+        granted_by_item: true,
+        granted_by_asc: true,
+        triggered_by: "Cast on Critical",
+    }
+    let sk_dst = clone_equipped_skill(sk_src)
+    assert(sk_dst.triggered_by == "Cast on Critical")
+
+    let jw_src = sebbuild.poe_types.JewelRecord {
+        kind: .UndyingHate,
+        socket_nid: 123i32,
+        name: "Undying Hate",
+        base_name: "Timeless Jewel",
+        is_corrupted: true,
+        keystone_name: "Ritual of Flesh",
+        leader: "Amanamu",
+        ring_name: "Large",
+        skill_name: "TestSkill",
+        seed: 999i32,
+        level_bonus: 2i32,
+        penalty_type: "res",
+        penalty_pct: 10i32,
+        ele_res_penalty: 5.0,
+        notables: ["N1"],
+        mod_keys: ["k1"],
+        mod_vals: [1.5],
+        mod_targets: ["t1", "t2"],
+        corrupt_implicit_key: "ck",
+        corrupt_implicit_val: 3.0,
+        stats: [sebbuild.poe_types.StatDelta { id: 1u16, val: 2.0 }],
+        cost_div: 4.0,
+    }
+    let jw_dst = clone_jewel_record(jw_src)
+    assert(jw_dst.leader == "Amanamu")
+    assert(jw_dst.mod_targets.len() == 2u64)
+    assert(jw_dst.mod_targets[0u64] == "t1")
+    assert(jw_dst.mod_targets[1u64] == "t2")
+}
