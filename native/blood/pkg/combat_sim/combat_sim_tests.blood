@@ -3524,3 +3524,89 @@ test "berserk drains life only while not losing rage" {
     let rep = cs.finish(3.0)
     assert std.f64.abs(rep.life.energy_residual) < 1e-9
 }
+
+test "W18A-05: Chaos Inoculation keeps Mind Over Matter mana buffer on non-Chaos hits and stays Chaos immune" {
+    let conv_zero: [f64; 25] = [0.0; 25]
+    let d_in = DefenseSummaryInput {
+        level: 90i32,
+        life: 1.0,
+        energy_shield: 0.0,
+        armour: 0.0,
+        evasion: 0.0,
+        raw_fire_res_pct: 75.0,
+        raw_cold_res_pct: 75.0,
+        raw_light_res_pct: 75.0,
+        raw_chaos_res_pct: 0.0,
+        max_fire_res_pct: 75.0,
+        max_cold_res_pct: 75.0,
+        max_light_res_pct: 75.0,
+        max_chaos_res_pct: 75.0,
+        reward_fire_res_pct: 0.0,
+        reward_cold_res_pct: 0.0,
+        reward_light_res_pct: 0.0,
+        reward_chaos_res_pct: 0.0,
+        ele_res_penalty_pct: 0.0,
+        has_res_penalty_override: false,
+        res_penalty_override_pct: 0.0,
+        armour_applies_to_ele_pct: 0.0,
+        reward_armour_applies_to_ele_pct: 0.0,
+        deflection_pct_of_evasion: 0.0,
+        reward_deflection_pct_of_evasion: 0.0,
+        flat_deflection: 0.0,
+        faster_es_recharge_start_pct: 0.0,
+        reward_faster_es_recharge_start_pct: 0.0,
+        phys_taken_as_fire_pct: 0.0,
+        conv: conv_zero,
+        protect_me_from_harm: false,
+        chaos_inoculation: true,
+        mind_over_matter_pct: 100.0,
+        available_mana: 3000.0,
+        lucky_deflect: false,
+        enemy_blinded: false,
+        blind_effect_mult: 1.0,
+        cannot_evade: true,
+        monster_accuracy: 1000.0,
+        monster_ele_pen_pct: 0.0,
+        include_boss_ele_pen: false,
+        max_dr: 0.90,
+    }
+    let ds = compute_defense_summary(d_in)
+    assert std.f64.abs(ds.effective_life - 1.0) < 1e-12
+    assert std.f64.abs(ds.mom_effective_life - 3001.0) < 1e-12
+    assert std.f64.abs(ds.total_hit_pool - 3001.0) < 1e-12
+    assert std.f64.abs(ds.phys_max_hit - 3001.0) < 0.01
+    assert std.f64.abs(ds.fire_max_hit - 12004.0) < 0.02
+    assert std.f64.abs(ds.cold_max_hit - 12004.0) < 0.02
+    assert std.f64.abs(ds.light_max_hit - 12004.0) < 0.02
+    assert std.f64.abs(ds.ele_max_hit - 12004.0) < 0.02
+    assert std.f64.is_infinite(ds.chaos_max_hit)
+    assert std.f64.is_infinite(ds.chaos_ehp)
+
+    // Layer A (include_combat_mods = 0): clamps effective_life to 1.0 under CI, then adds MoM mana pool.
+    let e_a = base_pob2_ehp_input()
+    e_a.has_brass_dome = 1i32
+    e_a.energy_shield = 0.0
+    e_a.effective_life = 2000.0
+    e_a.mom_effective_life = 1.0
+    e_a.max_mana = 3000.0
+    e_a.uncond_mom_frac = 1.0
+    e_a.chaos_inoculation = 1i32
+    e_a.include_combat_mods = 0i32
+    let ehp_a = run_pob2_ehp_zero_alloc(e_a)
+    let non_ch = 965.0 * (1.0 + 3.0 * 0.28)
+    let exp_ehp = (3001.0 / non_ch) * 4246.0
+    assert std.f64.abs(ehp_a - exp_ehp) < 1e-9
+
+    // Layer B (include_combat_mods = 1): preserves caller-computed mom_effective_life under CI while staying Chaos immune.
+    let e_b = base_pob2_ehp_input()
+    e_b.has_brass_dome = 1i32
+    e_b.energy_shield = 0.0
+    e_b.effective_life = 1.0
+    e_b.mom_effective_life = 3001.0
+    e_b.max_mana = 3000.0
+    e_b.uncond_mom_frac = 1.0
+    e_b.chaos_inoculation = 1i32
+    e_b.include_combat_mods = 1i32
+    let ehp_b = run_pob2_ehp_zero_alloc(e_b)
+    assert std.f64.abs(ehp_b - exp_ehp) < 1e-9
+}

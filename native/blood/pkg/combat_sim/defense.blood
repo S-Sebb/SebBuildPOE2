@@ -448,10 +448,11 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
     if inc_cm && inp.es_recharge_delay_s > 4.0 && es_pool > 0.0 {
         es_pool = es_pool * std.f64.max(0.75, 1.0 - 0.025 * (inp.es_recharge_delay_s - 4.0))
     }
-    let life_pool = if inc_cm || is_ci {
-        if is_ci { 1.0 } else { std.f64.max(1.0, inp.mom_effective_life) }
+    let ci_life = if is_ci { 1.0 } else { inp.effective_life }
+    let life_pool = if inc_cm {
+        std.f64.max(1.0, inp.mom_effective_life)
     } else {
-        std.f64.max(1.0, compute_mom_pool_pure(inp.effective_life, inp.max_mana, inp.uncond_mom_frac))
+        std.f64.max(1.0, compute_mom_pool_pure(ci_life, inp.max_mana, inp.uncond_mom_frac))
     }
     if inp.has_sacrifice_of_flesh != 0i32 && !is_ci {
         life_pool = life_pool / std.f64.max(1e-6, 1.0 - inp.hit_life_loss_prevented_frac)
@@ -595,11 +596,7 @@ pub fn compute_defense_summary(inp: DefenseSummaryInput) -> DefenseSummary {
 
     let eff_life = if inp.chaos_inoculation { 1.0 } else { std.f64.max(1.0, inp.life) }
     let eff_es = std.f64.max(0.0, inp.energy_shield)
-    let mom_life = if inp.chaos_inoculation {
-        eff_life
-    } else {
-        compute_mom_pool_pure(eff_life, inp.available_mana, inp.mind_over_matter_pct / 100.0)
-    }
+    let mom_life = compute_mom_pool_pure(eff_life, inp.available_mana, inp.mind_over_matter_pct / 100.0)
 
     let blind_mult = if inp.enemy_blinded {
         1.0 - std.f64.min(0.95, BLIND_LESS_EV_ACC_FRAC * std.f64.max(0.0, inp.blind_effect_mult))
