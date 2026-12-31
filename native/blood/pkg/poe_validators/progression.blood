@@ -59,7 +59,197 @@ priv fn lookup_travel_attr(tmap: [(i32, sebbuild.poe_types.TravelAttr)], nid: i3
     .None
 }
 
+priv fn build_raw_id_to_idx(csr: sebbuild.poe_types.TreeGraphCSR) -> std.Map<i32, i32> {
+    let m = std.Map.with_capacity<i32, i32>(csr.raw_ids.len() + 16u64)
+    for i in 0u64..csr.raw_ids.len() {
+        let rid = csr.raw_ids[i]
+        if rid > 0i32 {
+            m.insert(rid, i.to_i32())
+        }
+    }
+    m
+}
+
+/// Map a raw passive node ID into canonical `i32` space without colliding mapped CSR indices
+/// (`>= 0`) with unmapped raw IDs such as ascendancy nodes (`< 0`).
+priv fn canon_node_id(raw_id: i32, raw_id_to_idx: std.Map<i32, i32>) -> i32 {
+    match raw_id_to_idx.lookup(raw_id) {
+        .Some(idx) => {
+            if idx >= 0i32 { idx } else { -(raw_id + 1i32) }
+        }
+        .None => -(raw_id + 1i32),
+    }
+}
+
+priv fn translate_travel_to_idx(
+    tmap: [(i32, sebbuild.poe_types.TravelAttr)],
+    raw_id_to_idx: std.Map<i32, i32>,
+) -> Vec<(i32, sebbuild.poe_types.TravelAttr)> {
+    let out = Vec.with_capacity<(i32, sebbuild.poe_types.TravelAttr)>(tmap.len())
+    for pair in tmap {
+        let mapped = match raw_id_to_idx.lookup(pair.0) {
+            .Some(idx) => if idx >= 0i32 { idx } else { pair.0 },
+            .None => pair.0,
+        }
+        out.push((mapped, pair.1))
+    }
+    out
+}
+
+priv fn insert_canon_set(
+    nids: [i32],
+    raw_id_to_idx: std.Map<i32, i32>,
+    mut target: std.Set<i32>,
+    mut alloc_set: std.Set<i32>,
+    mut alloc_list: Vec<i32>,
+) {
+    for nid in nids {
+        if nid < 0i32 { continue }
+        let cid = canon_node_id(nid, raw_id_to_idx)
+        target.insert(cid)
+        if alloc_set.insert(cid) {
+            alloc_list.push(cid)
+        }
+    }
+}
+
+priv fn insert_canon_unique(
+    nids: [i32],
+    raw_id_to_idx: std.Map<i32, i32>,
+    mut set_out: std.Set<i32>,
+    mut list_out: Vec<i32>,
+) {
+    for nid in nids {
+        if nid < 0i32 { continue }
+        let cid = canon_node_id(nid, raw_id_to_idx)
+        if set_out.insert(cid) {
+            list_out.push(cid)
+        }
+    }
+}
+
+/// Measure respec cost between two `BuildState` snapshots by mapping every node ID
+/// (`shared_nodes`, `ws1_nodes`, `ws2_nodes`, `ws3_nodes`, `disconnected_nodes`,
+/// `asc_nodes`, and `travel_attrs`) into one canonical `i32` ID space via `raw_id_to_idx`.
+/// Unmapped raw IDs (e.g. ascendancy nodes) are preserved in a disjoint negative range
+/// so no node ID is ever dropped or collides with a compact CSR index.
+pub fn measure_stage_respec_with_map(
+    prev_state: sebbuild.poe_types.BuildState,
+    next_state: sebbuild.poe_types.BuildState,
+    raw_id_to_idx: std.Map<i32, i32>,
+) -> RespecReport {
+    let prev_alloc_list = Vec.new<i32>()
+    let prev_alloc = std.Set.new<i32>()
+    let prev_ws1 = std.Set.new<i32>()
+    let prev_ws2 = std.Set.new<i32>()
+    let prev_ws3 = std.Set.new<i32>()
+    let prev_disc = std.Set.new<i32>()
+    insert_canon_unique(prev_state.shared_nodes.view_of(), raw_id_to_idx, mut prev_alloc, mut prev_alloc_list)
+    insert_canon_set(prev_state.ws1_nodes.view_of(), raw_id_to_idx, mut prev_ws1, mut prev_alloc, mut prev_alloc_list)
+    insert_canon_set(prev_state.ws2_nodes.view_of(), raw_id_to_idx, mut prev_ws2, mut prev_alloc, mut prev_alloc_list)
+    insert_canon_set(prev_state.ws3_nodes.view_of(), raw_id_to_idx, mut prev_ws3, mut prev_alloc, mut prev_alloc_list)
+    insert_canon_set(prev_state.disconnected_nodes.view_of(), raw_id_to_idx, mut prev_disc, mut prev_alloc, mut prev_alloc_list)
+
+    let next_alloc_list = Vec.new<i32>()
+    let next_alloc = std.Set.new<i32>()
+    let next_ws1 = std.Set.new<i32>()
+    let next_ws2 = std.Set.new<i32>()
+    let next_ws3 = std.Set.new<i32>()
+    let next_disc = std.Set.new<i32>()
+    insert_canon_unique(next_state.shared_nodes.view_of(), raw_id_to_idx, mut next_alloc, mut next_alloc_list)
+    insert_canon_set(next_state.ws1_nodes.view_of(), raw_id_to_idx, mut next_ws1, mut next_alloc, mut next_alloc_list)
+    insert_canon_set(next_state.ws2_nodes.view_of(), raw_id_to_idx, mut next_ws2, mut next_alloc, mut next_alloc_list)
+    insert_canon_set(next_state.ws3_nodes.view_of(), raw_id_to_idx, mut next_ws3, mut next_alloc, mut next_alloc_list)
+    insert_canon_set(next_state.disconnected_nodes.view_of(), raw_id_to_idx, mut next_disc, mut next_alloc, mut next_alloc_list)
+
+    let prev_asc_list = Vec.new<i32>()
+    let prev_asc = std.Set.new<i32>()
+    let next_asc_list = Vec.new<i32>()
+    let next_asc = std.Set.new<i32>()
+    insert_canon_unique(prev_state.asc_nodes.view_of(), raw_id_to_idx, mut prev_asc, mut prev_asc_list)
+    insert_canon_unique(next_state.asc_nodes.view_of(), raw_id_to_idx, mut next_asc, mut next_asc_list)
+
+    let removed_set = std.Set.new<i32>()
+    let retained_set = std.Set.new<i32>()
+    let ws_transfer_set = std.Set.new<i32>()
+    let asc_removed_set = std.Set.new<i32>()
+    let travel_flip_set = std.Set.new<i32>()
+    let combined = std.Set.new<i32>()
+
+    for cid in prev_alloc_list {
+        if !next_alloc.contains(cid) {
+            removed_set.insert(cid)
+            combined.insert(cid)
+        } else {
+            retained_set.insert(cid)
+            let p_mask: u8 = (if prev_ws1.contains(cid) { 1u8 } else { 0u8 })
+                | (if prev_ws2.contains(cid) { 2u8 } else { 0u8 })
+                | (if prev_ws3.contains(cid) { 4u8 } else { 0u8 })
+                | (if prev_disc.contains(cid) { 8u8 } else { 0u8 })
+            let n_mask: u8 = (if next_ws1.contains(cid) { 1u8 } else { 0u8 })
+                | (if next_ws2.contains(cid) { 2u8 } else { 0u8 })
+                | (if next_ws3.contains(cid) { 4u8 } else { 0u8 })
+                | (if next_disc.contains(cid) { 8u8 } else { 0u8 })
+            if p_mask != n_mask {
+                ws_transfer_set.insert(cid)
+                combined.insert(cid)
+            }
+        }
+    }
+
+    for cid in prev_asc_list {
+        if !next_asc.contains(cid) {
+            asc_removed_set.insert(cid)
+            combined.insert(cid)
+        }
+    }
+
+    let prev_tmap = std.Map.with_capacity<i32, sebbuild.poe_types.TravelAttr>(prev_state.travel_attrs.len() + 4u64)
+    for pair in prev_state.travel_attrs.view_of() {
+        if pair.0 < 0i32 { continue }
+        let cid = canon_node_id(pair.0, raw_id_to_idx)
+        if !prev_tmap.contains(cid) {
+            prev_tmap.insert(cid, pair.1)
+        }
+    }
+    for pair in next_state.travel_attrs.view_of() {
+        if pair.0 < 0i32 { continue }
+        let cid = canon_node_id(pair.0, raw_id_to_idx)
+        if !retained_set.contains(cid) { continue }
+        match prev_tmap.lookup(cid) {
+            .Some(prev_a) => {
+                if prev_a != pair.1 {
+                    travel_flip_set.insert(cid)
+                    combined.insert(cid)
+                }
+            }
+            .None => {}
+        }
+    }
+
+    RespecReport {
+        removed_count: removed_set.len().to_i32(),
+        travel_flip_count: travel_flip_set.len().to_i32(),
+        respec_points: combined.len().to_i32(),
+        asc_removed_count: asc_removed_set.len().to_i32(),
+        ws_transfer_count: ws_transfer_set.len().to_i32(),
+    }
+}
+
+/// Measure respec cost between two `BuildState` snapshots using a `TreeGraphCSR`
+/// to map raw passive node IDs into compact CSR index space.
+pub fn measure_stage_respec_with_csr(
+    prev_state: sebbuild.poe_types.BuildState,
+    next_state: sebbuild.poe_types.BuildState,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+) -> RespecReport {
+    let raw_id_to_idx = build_raw_id_to_idx(csr)
+    measure_stage_respec_with_map(prev_state, next_state, raw_id_to_idx)
+}
+
 /// Measure respec cost between two stage snapshots using `BitSet88` (node removals + travel flips + WS transfers).
+/// Travel node IDs `>= MAX_NODES` (raw PoE2 passive IDs outside compact `BitSet88` range) are tracked
+/// in a `std.Set<i32>` so travel flips are never silently dropped when callers pass raw travel IDs.
 pub fn measure_stage_respec(
     prev_alloc: sebbuild.poe_types.BitSet88,
     next_alloc: sebbuild.poe_types.BitSet88,
@@ -113,28 +303,44 @@ pub fn measure_stage_respec(
         sebbuild.poe_types.BitSet88.or_with(removed_bs, changed_ws),
         asc_removed_bs,
     )
-    let flips = 0i32
+    let in_range_flips = std.Set.new<i32>()
+    let raw_flips = std.Set.new<i32>()
     for pair in next_travel {
         let nid = pair.0
         if nid < 0i32 { continue }
         let idx = nid.to_u64()
-        if !sebbuild.poe_types.BitSet88.has(retained_bs, idx) { continue }
-        if sebbuild.poe_types.BitSet88.has(combined, idx) { continue }
-        match lookup_travel_attr(prev_travel, nid) {
-            .Some(prev_a) => {
-                if prev_a != pair.1 {
-                    sebbuild.poe_types.BitSet88.set(mut combined, idx)
-                    flips = flips + 1i32
+        if idx < sebbuild.poe_types.MAX_NODES {
+            if !sebbuild.poe_types.BitSet88.has(retained_bs, idx) { continue }
+            match lookup_travel_attr(prev_travel, nid) {
+                .Some(prev_a) => {
+                    if prev_a != pair.1 {
+                        in_range_flips.insert(nid)
+                        if !sebbuild.poe_types.BitSet88.has(combined, idx) {
+                            sebbuild.poe_types.BitSet88.set(mut combined, idx)
+                        }
+                    }
                 }
+                .None => {}
             }
-            .None => {}
+        } else {
+            // Raw PoE2 passive node ID outside BitSet88 range: track in Set<i32>
+            // so travel flips are counted instead of silently dropped.
+            match lookup_travel_attr(prev_travel, nid) {
+                .Some(prev_a) => {
+                    if prev_a != pair.1 {
+                        raw_flips.insert(nid)
+                    }
+                }
+                .None => {}
+            }
         }
     }
 
     let removed_cnt = sebbuild.poe_types.BitSet88.count(removed_bs).to_i32()
     let ws_cnt = sebbuild.poe_types.BitSet88.count(changed_ws).to_i32()
     let asc_rem = sebbuild.poe_types.BitSet88.count(asc_removed_bs).to_i32()
-    let respec_cnt = sebbuild.poe_types.BitSet88.count(combined).to_i32()
+    let flips = in_range_flips.len().to_i32() + raw_flips.len().to_i32()
+    let respec_cnt = sebbuild.poe_types.BitSet88.count(combined).to_i32() + raw_flips.len().to_i32()
     RespecReport {
         removed_count: removed_cnt,
         travel_flip_count: flips,
@@ -447,13 +653,20 @@ pub fn validate_stage_progression(
 
     // 2. Consecutive transition respec caps
     if stages.len() >= 2u64 {
+        let raw_id_to_idx = if has_csr {
+            build_raw_id_to_idx(csr)
+        } else {
+            std.Map.new<i32, i32>()
+        }
         for i in 1u64..stages.len() {
             let prev = stages[i - 1u64]
             let cur = stages[i]
             let (lim_opt, known) = stage_respec_limit(prev.stage, cur.stage)
+            let prev_travel_idx = translate_travel_to_idx(prev.travel_attrs.view_of(), raw_id_to_idx)
+            let cur_travel_idx = translate_travel_to_idx(cur.travel_attrs.view_of(), raw_id_to_idx)
             let rep = measure_stage_respec(
                 reg_list[i - 1u64], reg_list[i],
-                prev.travel_attrs.view_of(), cur.travel_attrs.view_of(),
+                prev_travel_idx.view_of(), cur_travel_idx.view_of(),
                 prev.ws1_nodes, prev.ws2_nodes, prev.ws3_nodes,
                 cur.ws1_nodes, cur.ws2_nodes, cur.ws3_nodes,
                 prev.asc_nodes, cur.asc_nodes,

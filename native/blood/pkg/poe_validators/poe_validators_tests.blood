@@ -325,6 +325,291 @@ test "measure_stage_respec includes ascendancy removals in deduplicated respec_p
     assert errs.len() == 1u64
 }
 
+priv fn make_test_state(
+    stage_num: i32,
+    stage_name: str,
+    shared_nodes: Vec<i32>,
+    ws1_nodes: Vec<i32>,
+    ws2_nodes: Vec<i32>,
+    ws3_nodes: Vec<i32>,
+    asc_nodes: Vec<i32>,
+    disconnected_nodes: Vec<i32>,
+    travel_attrs: Vec<(i32, sebbuild.poe_types.TravelAttr)>,
+) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: "respec_test",
+        stage_num: stage_num,
+        stage_name: stage_name.clone(),
+        char_lv: 70i32,
+        class_name: "Monk",
+        ascendancy: "",
+        shared_nodes: shared_nodes.clone(),
+        ws1_nodes: ws1_nodes.clone(),
+        ws2_nodes: ws2_nodes.clone(),
+        ws3_nodes: ws3_nodes.clone(),
+        asc_nodes: asc_nodes.clone(),
+        disconnected_nodes: disconnected_nodes.clone(),
+        travel_attrs: travel_attrs.clone(),
+        items: [],
+        skills: [],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+}
+
+test "measure_stage_respec counts raw travel flip on node 10909 for Act 6 to Early" {
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    // 4 removed passives (indices 1, 2, 3, 4) + 1 travel flip on raw node 10909 (> MAX_NODES).
+    let rep_bs = measure_stage_respec(
+        bitset_from_indices([0i32, 1i32, 2i32, 3i32, 4i32, 5i32]),
+        bitset_from_indices([0i32, 5i32]),
+        [(10909i32, .Str)],
+        [(10909i32, .Dex)],
+        empty_bs, empty_bs, empty_bs,
+        empty_bs, empty_bs, empty_bs,
+        empty_bs, empty_bs,
+    )
+    assert rep_bs.removed_count == 4i32
+    assert rep_bs.travel_flip_count == 1i32
+    assert rep_bs.respec_points == 5i32
+
+    let raw_map = std.Map.new<i32, i32>()
+    raw_map.insert(100i32, 0i32)
+    raw_map.insert(101i32, 1i32)
+    raw_map.insert(102i32, 2i32)
+    raw_map.insert(103i32, 3i32)
+    raw_map.insert(104i32, 4i32)
+    raw_map.insert(10909i32, 5i32)
+
+    let act6 = make_test_state(
+        6i32, "Act 6",
+        [100i32, 101i32, 102i32, 103i32, 104i32, 10909i32],
+        [], [], [], [], [],
+        [(10909i32, .Str)],
+    )
+    let early = make_test_state(
+        7i32, "Early",
+        [100i32, 10909i32],
+        [], [], [], [], [],
+        [(10909i32, .Dex)],
+    )
+    let rep_map = measure_stage_respec_with_map(act6, early, raw_map)
+    assert rep_map.removed_count == 4i32
+    assert rep_map.travel_flip_count == 1i32
+    assert rep_map.ws_transfer_count == 0i32
+    assert rep_map.asc_removed_count == 0i32
+    assert rep_map.respec_points == 5i32
+
+    // Also verify via validate_stage_progression with a CSR containing raw_id 10909 at index 5:
+    // 4 removed + 1 travel flip = 5 <= 10 (Act 6 -> Early), passes cleanly;
+    // whereas with Act 5 -> Act 6 (0 limit) it fails with 5 respec points (not 4).
+    let csr_base = make_test_csr(
+        6i32, 0i32,
+        [0i32, 1i32, 2i32, 3i32, 4i32, 5i32, 6i32],
+        [5i32, 0i32, 0i32, 0i32, 0i32, 0i32],
+        [0u8, 0u8, 0u8, 0u8, 0u8, sebbuild.poe_types.NODE_FLAG_TRAVEL],
+        [], [0i32], [],
+    )
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n: csr_base.n,
+        root_idx: csr_base.root_idx,
+        adj_off: [0i32, 5i32, 6i32, 7i32, 8i32, 9i32, 10i32],
+        adj_dst: [1i32, 2i32, 3i32, 4i32, 5i32, 0i32, 0i32, 0i32, 0i32, 0i32],
+        raw_ids: [100i32, 101i32, 102i32, 103i32, 104i32, 10909i32],
+        flags: csr_base.flags,
+        xs: csr_base.xs,
+        ys: csr_base.ys,
+        unlock_node: csr_base.unlock_node,
+        unlock_off: csr_base.unlock_off,
+        unlock_req: csr_base.unlock_req,
+        stat_off: csr_base.stat_off,
+        stat_ids: csr_base.stat_ids,
+        stat_vals: csr_base.stat_vals,
+        names: csr_base.names,
+    }
+    let s_a6 = StageTreeSnapshot {
+        stage: "Act 6", tier: .Campaign,
+        allocated: bitset_from_indices([0i32, 1i32, 2i32, 3i32, 4i32, 5i32]),
+        disconnected: sebbuild.poe_types.BitSet88.empty(), asc_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws1_nodes: sebbuild.poe_types.BitSet88.empty(), ws2_nodes: sebbuild.poe_types.BitSet88.empty(), ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
+        travel_attrs: [(10909i32, .Str)],
+    }
+    let s_early = StageTreeSnapshot {
+        stage: "Early", tier: .Early,
+        allocated: bitset_from_indices([0i32, 5i32]),
+        disconnected: sebbuild.poe_types.BitSet88.empty(), asc_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws1_nodes: sebbuild.poe_types.BitSet88.empty(), ws2_nodes: sebbuild.poe_types.BitSet88.empty(), ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
+        travel_attrs: [(10909i32, .Dex)],
+    }
+    let errs_ok = validate_stage_progression([s_a6, s_early], csr, true, true)
+    assert errs_ok.len() == 0u64
+
+    let s_a5 = StageTreeSnapshot {
+        stage: "Act 5", tier: .Campaign,
+        allocated: bitset_from_indices([0i32, 1i32, 2i32, 3i32, 4i32, 5i32]),
+        disconnected: sebbuild.poe_types.BitSet88.empty(), asc_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws1_nodes: sebbuild.poe_types.BitSet88.empty(), ws2_nodes: sebbuild.poe_types.BitSet88.empty(), ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
+        travel_attrs: [(10909i32, .Str)],
+    }
+    let s_a6_after = StageTreeSnapshot {
+        stage: "Act 6", tier: .Campaign,
+        allocated: bitset_from_indices([0i32, 5i32]),
+        disconnected: sebbuild.poe_types.BitSet88.empty(), asc_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws1_nodes: sebbuild.poe_types.BitSet88.empty(), ws2_nodes: sebbuild.poe_types.BitSet88.empty(), ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
+        travel_attrs: [(10909i32, .Dex)],
+    }
+    let errs_over = validate_stage_progression([s_a5, s_a6_after], csr, true, true)
+    assert errs_over.len() == 1u64
+    assert std.text.contains(errs_over[0], "5 respec points")
+    assert std.text.contains(errs_over[0], "1 flips")
+}
+
+test "measure_stage_respec counts 2 removals plus 3 raw travel flips for Early to Mid" {
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    let rep_bs = measure_stage_respec(
+        bitset_from_indices([0i32, 1i32, 2i32, 3i32, 4i32, 5i32]),
+        bitset_from_indices([0i32, 3i32, 4i32, 5i32]),
+        [(10909i32, .Str), (14340i32, .Dex), (16489i32, .Int)],
+        [(10909i32, .Int), (14340i32, .Str), (16489i32, .Dex)],
+        empty_bs, empty_bs, empty_bs,
+        empty_bs, empty_bs, empty_bs,
+        empty_bs, empty_bs,
+    )
+    assert rep_bs.removed_count == 2i32
+    assert rep_bs.travel_flip_count == 3i32
+    assert rep_bs.respec_points == 5i32
+
+    let csr_base = make_test_csr(
+        6i32, 0i32,
+        [0i32, 5i32, 6i32, 7i32, 8i32, 9i32, 10i32],
+        [1i32, 2i32, 3i32, 4i32, 5i32, 0i32, 0i32, 0i32, 0i32, 0i32],
+        [0u8, 0u8, 0u8, sebbuild.poe_types.NODE_FLAG_TRAVEL, sebbuild.poe_types.NODE_FLAG_TRAVEL, sebbuild.poe_types.NODE_FLAG_TRAVEL],
+        [], [0i32], [],
+    )
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n: csr_base.n,
+        root_idx: csr_base.root_idx,
+        adj_off: csr_base.adj_off,
+        adj_dst: csr_base.adj_dst,
+        raw_ids: [100i32, 101i32, 102i32, 10909i32, 14340i32, 16489i32],
+        flags: csr_base.flags,
+        xs: csr_base.xs,
+        ys: csr_base.ys,
+        unlock_node: csr_base.unlock_node,
+        unlock_off: csr_base.unlock_off,
+        unlock_req: csr_base.unlock_req,
+        stat_off: csr_base.stat_off,
+        stat_ids: csr_base.stat_ids,
+        stat_vals: csr_base.stat_vals,
+        names: csr_base.names,
+    }
+    let early = make_test_state(
+        7i32, "Early",
+        [100i32, 101i32, 102i32, 10909i32, 14340i32, 16489i32],
+        [], [], [], [], [],
+        [(10909i32, .Str), (14340i32, .Dex), (16489i32, .Int)],
+    )
+    let mid = make_test_state(
+        8i32, "Mid",
+        [100i32, 10909i32, 14340i32, 16489i32],
+        [], [], [], [], [],
+        [(10909i32, .Int), (14340i32, .Str), (16489i32, .Dex)],
+    )
+    let rep_csr = measure_stage_respec_with_csr(early, mid, csr)
+    assert rep_csr.removed_count == 2i32
+    assert rep_csr.travel_flip_count == 3i32
+    assert rep_csr.respec_points == 5i32
+}
+
+test "measure_stage_respec deduplicates node that changes WS membership and flips travel attr" {
+    let raw_map = std.Map.new<i32, i32>()
+    raw_map.insert(100i32, 0i32)
+    raw_map.insert(10909i32, 5i32)
+    raw_map.insert(14340i32, 6i32)
+
+    // Node 10909 moves from shared -> ws1 AND flips Str -> Dex: must count ONCE, not twice.
+    // Node 14340 is removed (even with a stale next travel entry): must count once as removed, 0 flips.
+    let prev = make_test_state(
+        7i32, "Early",
+        [100i32, 10909i32, 14340i32],
+        [], [], [], [59759i32], [],
+        [(10909i32, .Str), (14340i32, .Dex)],
+    )
+    let next = make_test_state(
+        8i32, "Mid",
+        [100i32],
+        [10909i32], [], [], [], [],
+        [(10909i32, .Dex), (14340i32, .Int)],
+    )
+    let rep = measure_stage_respec_with_map(prev, next, raw_map)
+    assert rep.removed_count == 1i32
+    assert rep.asc_removed_count == 1i32
+    assert rep.ws_transfer_count == 1i32
+    assert rep.travel_flip_count == 1i32
+    // 1 (10909 deduplicated across WS + flip) + 1 (14340 removed) + 1 (59759 asc removed) = 3.
+    assert rep.respec_points == 3i32
+
+    // Pure single-node WS transfer + travel flip via validate_stage_progression (CSR-mapped):
+    // must report 1 respec point (NOT 2) when node 10909 (index 1) moves shared -> ws1 and flips Str -> Dex.
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    let rep_bs = measure_stage_respec(
+        bitset_from_indices([0i32, 1i32]),
+        bitset_from_indices([0i32, 1i32]),
+        [(1i32, .Str)],
+        [(1i32, .Dex)],
+        empty_bs, empty_bs, empty_bs,
+        bitset_from_indices([1i32]), empty_bs, empty_bs,
+        empty_bs, empty_bs,
+    )
+    assert rep_bs.ws_transfer_count == 1i32
+    assert rep_bs.travel_flip_count == 1i32
+    assert rep_bs.respec_points == 1i32
+
+    let csr_base = make_test_csr(
+        2i32, 0i32,
+        [0i32, 1i32, 2i32],
+        [1i32, 0i32],
+        [0u8, sebbuild.poe_types.NODE_FLAG_TRAVEL],
+        [], [0i32], [],
+    )
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n: csr_base.n,
+        root_idx: csr_base.root_idx,
+        adj_off: csr_base.adj_off,
+        adj_dst: csr_base.adj_dst,
+        raw_ids: [100i32, 10909i32],
+        flags: csr_base.flags,
+        xs: csr_base.xs,
+        ys: csr_base.ys,
+        unlock_node: csr_base.unlock_node,
+        unlock_off: csr_base.unlock_off,
+        unlock_req: csr_base.unlock_req,
+        stat_off: csr_base.stat_off,
+        stat_ids: csr_base.stat_ids,
+        stat_vals: csr_base.stat_vals,
+        names: csr_base.names,
+    }
+    let s1 = StageTreeSnapshot {
+        stage: "Act 5", tier: .Campaign,
+        allocated: bitset_from_indices([0i32, 1i32]),
+        disconnected: sebbuild.poe_types.BitSet88.empty(), asc_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws1_nodes: sebbuild.poe_types.BitSet88.empty(), ws2_nodes: sebbuild.poe_types.BitSet88.empty(), ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
+        travel_attrs: [(10909i32, .Str)],
+    }
+    let s2 = StageTreeSnapshot {
+        stage: "Act 6", tier: .Campaign,
+        allocated: bitset_from_indices([0i32, 1i32]),
+        disconnected: sebbuild.poe_types.BitSet88.empty(), asc_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws1_nodes: bitset_from_indices([1i32]), ws2_nodes: sebbuild.poe_types.BitSet88.empty(), ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
+        travel_attrs: [(10909i32, .Dex)],
+    }
+    let errs = validate_stage_progression([s1, s2], csr, true, true)
+    assert errs.len() == 1u64
+    assert std.text.contains(errs[0], "1 respec points")
+}
+
 test "stage progression rejects banned playfeel keystone Unwavering Stance (14540)" {
     // 0(root) -- 1 -- 2 (node 2 has raw_id 14540 = Unwavering Stance)
     let csr_base = make_test_csr(
