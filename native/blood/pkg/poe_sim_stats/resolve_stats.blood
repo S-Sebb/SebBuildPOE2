@@ -626,6 +626,14 @@ priv fn apply_item_deltas_to_block(
             stripped_spirit = stripped_spirit + d.val * scale
             continue
         }
+        if d.id == EX_RES_OVERRIDE_MASK {
+            if scale != 0.0 {
+                let cur_m: u64 = block.get(EX_RES_OVERRIDE_MASK).to_u64()
+                let next_m: u64 = cur_m | d.val.to_u64()
+                block.set(EX_RES_OVERRIDE_MASK, next_m.to_f64())
+            }
+            continue
+        }
         block.add(d.id, d.val * scale)
     }
 }
@@ -653,6 +661,50 @@ priv fn resolve_act_num(stage_num: i32, pre_block: sebbuild.poe_types.StatBlock)
 
 priv fn clamp_max_res(val: f64) -> f64 {
     std.f64.clamp(val, 0.0, HARD_MAX_RES_PCT)
+}
+
+priv fn build_active_node_set(state: sebbuild.poe_types.BuildState, eff_ws: u8) -> std.Set<i32> {
+    let active = std.Set.new<i32>()
+    for nid in state.shared_nodes.view_of() {
+        active.insert(nid)
+    }
+    for nid in state.disconnected_nodes.view_of() {
+        active.insert(nid)
+    }
+    for nid in state.asc_nodes.view_of() {
+        active.insert(nid)
+    }
+    if eff_ws == 1u8 {
+        for nid in state.ws1_nodes.view_of() {
+            active.insert(nid)
+        }
+    } else if eff_ws == 2u8 {
+        for nid in state.ws2_nodes.view_of() {
+            active.insert(nid)
+        }
+    } else {
+        for nid in state.ws3_nodes.view_of() {
+            active.insert(nid)
+        }
+    }
+    active
+}
+
+pub fn resolve_res_override(
+    prim_ov_mask: u64,
+    gs_ov_mask: u64,
+    bit: u64,
+    prim_val: f64,
+    gs_val: f64,
+    fallback: f64,
+) -> f64 {
+    if (prim_ov_mask & bit) != 0u64 {
+        prim_val
+    } else if (gs_ov_mask & bit) != 0u64 {
+        gs_val
+    } else {
+        fallback
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -695,14 +747,26 @@ pub fn resolve_ws_stats(
     // before loadout scaling, and apply stat deltas after base stat computation.
     let prim_b = sebbuild.poe_types.StatBlock.new()
     prim_b.apply_deltas(prim_pre_deltas, 1.0)
+    let prim_ov_mask = 0u64
+    for d in prim_pre_deltas {
+        if d.id == EX_RES_OVERRIDE_MASK {
+            prim_ov_mask = prim_ov_mask | d.val.to_u64()
+        }
+    }
 
-    // Travel attribute bonuses (+5 per allocated travel node for Str/Dex/Int)
-    for ta in state.travel_attrs.view_of() {
-        match ta.1 {
-            .Str => ts.add(sebbuild.poe_types.STAT_STR, 5.0),
-            .Dex => ts.add(sebbuild.poe_types.STAT_DEX, 5.0),
-            .Int => ts.add(sebbuild.poe_types.STAT_INT, 5.0),
-            .Dmg => {},
+    // Travel attribute bonuses (+5 per active allocated travel node for Str/Dex/Int).
+    // Strictly isolated to active nodes for `eff_ws` (shared + disconnected + asc + ws nodes).
+    if state.travel_attrs.len() > 0u64 {
+        let active_nids = build_active_node_set(state, eff_ws)
+        for ta in state.travel_attrs.view_of() {
+            if active_nids.contains(ta.0) {
+                match ta.1 {
+                    .Str => ts.add(sebbuild.poe_types.STAT_STR, 5.0),
+                    .Dex => ts.add(sebbuild.poe_types.STAT_DEX, 5.0),
+                    .Int => ts.add(sebbuild.poe_types.STAT_INT, 5.0),
+                    .Dmg => {},
+                }
+            }
         }
     }
 
@@ -1428,8 +1492,10 @@ pub fn resolve_ws_stats(
         defs = compute_defences(def_in, raw_fire, raw_cold, raw_light)
     }
 
+    // Player life reservation only: `Blood Price`'s STAT_BOSS_LIFE_RESERVED_PCT reserves *enemy* life,
+    // NOT player life (Priority-1 `data/poe2db_1.0/Blood_Price.txt:287-295`).
     // Reins of the Lord: +50% of unreserved max Life as Armour.
-    let life_reserved_pct: f64 = ts.get(sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT) + gs.get(sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT)
+    let life_reserved_pct: f64 = ts.get(EX_LIFE_RESERVED_PCT) + gs.get(EX_LIFE_RESERVED_PCT) + prim_b.get(EX_LIFE_RESERVED_PCT)
     let unreserved_max_life: f64 = if ci {
         1.0
     } else {
@@ -1467,29 +1533,44 @@ pub fn resolve_ws_stats(
     }
 
     let inc_ele_res_m: f64 = std.f64.max(0.0, 1.0 + (ts.get(sebbuild.poe_types.STAT_INC_ELE_RES_PCT) + gs.get(sebbuild.poe_types.STAT_INC_ELE_RES_PCT)) / 100.0)
-    let ov_mask: u64 = (prim_b.get(EX_RES_OVERRIDE_MASK) + gs.get(EX_RES_OVERRIDE_MASK)).to_u64()
+    let gs_ov_mask: u64 = gs.get(EX_RES_OVERRIDE_MASK).to_u64()
+    let ov_mask: u64 = prim_ov_mask | gs_ov_mask
 
-    let fire_uncap: f64 = if (ov_mask & 1u64) != 0u64 {
-        if prim_b.get(EX_RES_OVERRIDE_FIRE) != 0.0 { prim_b.get(EX_RES_OVERRIDE_FIRE) } else { gs.get(EX_RES_OVERRIDE_FIRE) }
-    } else {
-        sebbuild.poe_types.trunc_f64((raw_fire + act_pen + crw_fire) * inc_ele_res_m)
-    }
-    let cold_uncap: f64 = if (ov_mask & 2u64) != 0u64 {
-        if prim_b.get(EX_RES_OVERRIDE_COLD) != 0.0 { prim_b.get(EX_RES_OVERRIDE_COLD) } else { gs.get(EX_RES_OVERRIDE_COLD) }
-    } else {
-        sebbuild.poe_types.trunc_f64((raw_cold + act_pen + crw_cold) * inc_ele_res_m)
-    }
-    let light_uncap: f64 = if (ov_mask & 4u64) != 0u64 {
-        if prim_b.get(EX_RES_OVERRIDE_LIGHT) != 0.0 { prim_b.get(EX_RES_OVERRIDE_LIGHT) } else { gs.get(EX_RES_OVERRIDE_LIGHT) }
-    } else {
-        sebbuild.poe_types.trunc_f64((raw_light + act_pen + crw_light) * inc_ele_res_m)
-    }
+    let fire_uncap: f64 = resolve_res_override(
+        prim_ov_mask,
+        gs_ov_mask,
+        RES_OVERRIDE_BIT_FIRE,
+        prim_b.get(EX_RES_OVERRIDE_FIRE),
+        gs.get(EX_RES_OVERRIDE_FIRE),
+        sebbuild.poe_types.trunc_f64((raw_fire + act_pen + crw_fire) * inc_ele_res_m),
+    )
+    let cold_uncap: f64 = resolve_res_override(
+        prim_ov_mask,
+        gs_ov_mask,
+        RES_OVERRIDE_BIT_COLD,
+        prim_b.get(EX_RES_OVERRIDE_COLD),
+        gs.get(EX_RES_OVERRIDE_COLD),
+        sebbuild.poe_types.trunc_f64((raw_cold + act_pen + crw_cold) * inc_ele_res_m),
+    )
+    let light_uncap: f64 = resolve_res_override(
+        prim_ov_mask,
+        gs_ov_mask,
+        RES_OVERRIDE_BIT_LIGHT,
+        prim_b.get(EX_RES_OVERRIDE_LIGHT),
+        gs.get(EX_RES_OVERRIDE_LIGHT),
+        sebbuild.poe_types.trunc_f64((raw_light + act_pen + crw_light) * inc_ele_res_m),
+    )
     let chaos_uncap: f64 = if ci {
         100.0
-    } else if (ov_mask & 8u64) != 0u64 {
-        if prim_b.get(EX_RES_OVERRIDE_CHAOS) != 0.0 { prim_b.get(EX_RES_OVERRIDE_CHAOS) } else { gs.get(EX_RES_OVERRIDE_CHAOS) }
     } else {
-        raw_chaos * (if cg { 2.0 } else { 1.0 })
+        resolve_res_override(
+            prim_ov_mask,
+            gs_ov_mask,
+            RES_OVERRIDE_BIT_CHAOS,
+            prim_b.get(EX_RES_OVERRIDE_CHAOS),
+            gs.get(EX_RES_OVERRIDE_CHAOS),
+            raw_chaos * (if cg { 2.0 } else { 1.0 }),
+        )
     }
 
     let phys_dr_eff: f64 = std.f64.clamp(ts.get(sebbuild.poe_types.STAT_PHYS_DR_PCT) + gs.get(sebbuild.poe_types.STAT_PHYS_DR_PCT), 0.0, max_phys_dr_cap)
@@ -1845,6 +1926,19 @@ pub fn resolve_ws_stats(
     out_stats.set(EX_EV_BASE, defs.ev_base)
     out_stats.set(EX_LOREWEAVE_CAP, lw_cap)
     out_stats.set(EX_LIFE_RESERVED_PCT, life_reserved_pct)
+    out_stats.set(EX_RES_OVERRIDE_MASK, ov_mask.to_f64())
+    if (ov_mask & RES_OVERRIDE_BIT_FIRE) != 0u64 {
+        out_stats.set(EX_RES_OVERRIDE_FIRE, fire_uncap)
+    }
+    if (ov_mask & RES_OVERRIDE_BIT_COLD) != 0u64 {
+        out_stats.set(EX_RES_OVERRIDE_COLD, cold_uncap)
+    }
+    if (ov_mask & RES_OVERRIDE_BIT_LIGHT) != 0u64 {
+        out_stats.set(EX_RES_OVERRIDE_LIGHT, light_uncap)
+    }
+    if (ov_mask & RES_OVERRIDE_BIT_CHAOS) != 0u64 && !ci {
+        out_stats.set(EX_RES_OVERRIDE_CHAOS, chaos_uncap)
+    }
     out_stats.set(EX_GLOBAL_PHYS_MIN, out_stats.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN))
     out_stats.set(EX_GLOBAL_PHYS_MAX, out_stats.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX))
     out_stats.set(EX_GLOBAL_FIRE_MIN, out_stats.get(sebbuild.poe_types.STAT_GLOB_FIRE_MIN))

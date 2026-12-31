@@ -250,6 +250,10 @@ pub const EX_RES_OVERRIDE_LIGHT: u16 = sebbuild.poe_types.STAT_EX_RES_OVERRIDE_L
 pub const EX_RES_OVERRIDE_CHAOS: u16 = sebbuild.poe_types.STAT_EX_RES_OVERRIDE_CHAOS
 // Bitmask (bit 0=fire, bit 1=cold, bit 2=light, bit 3=chaos) stored as f64 integer
 pub const EX_RES_OVERRIDE_MASK: u16 = sebbuild.poe_types.STAT_EX_RES_OVERRIDE_MASK
+pub const RES_OVERRIDE_BIT_FIRE: u64 = 1u64
+pub const RES_OVERRIDE_BIT_COLD: u64 = 2u64
+pub const RES_OVERRIDE_BIT_LIGHT: u64 = 4u64
+pub const RES_OVERRIDE_BIT_CHAOS: u64 = 8u64
 pub const EX_ADONIAS_RES_PEN_PER_PC: u16 = sebbuild.poe_types.STAT_EX_ADONIAS_RES_PEN_PER_PC
 pub const EX_RES_PEN_ALL_PRIM: u16 = sebbuild.poe_types.STAT_EX_RES_PEN_ALL_PRIM
 pub const EX_ACT_NUM_OVERRIDE: u16 = sebbuild.poe_types.STAT_EX_ACT_NUM_OVERRIDE

@@ -801,3 +801,109 @@ test "W11-01: EX_RAW_{FIRE,COLD,LIGHT}_RES include act penalty and campaign rewa
     assert approx(out_attr.stats.get(EX_RAW_FIRE_RES), 25.0, 1e-9)
     assert approx(out_attr.stats.get(EX_RAW_FIRE_RES), out_attr.res[1], 1e-9)
 }
+
+test "W12-03: travel_attrs strictly isolated to active allocated nodes per weapon set" {
+    let state = mk_state("Monk", 10i32, 82i32, [1001i32], [1004i32], [])
+    state.ws1_nodes = [2001i32]
+    state.ws2_nodes = [2002i32]
+    state.ws3_nodes = [2003i32]
+    state.disconnected_nodes = [1005i32]
+    state.travel_attrs = [
+        (1001i32, .Str),
+        (1004i32, .Dex),
+        (1005i32, .Int),
+        (2001i32, .Str),
+        (2002i32, .Dex),
+        (2003i32, .Int),
+        (9999i32, .Str),
+    ]
+
+    // Monk base attrs: str=7, dex=11, int=11.
+    // Shared (1001: +5 Str), asc (1004: +5 Dex), disconnected (1005: +5 Int) apply on all WS.
+    // Removed/unallocated node 9999 (+5 Str) must grant 0 on every WS.
+    let o1 = resolve_ws_stats(state, 1u8, [], [], [], [])
+    assert approx(o1.str_val, 17.0, 1e-9)
+    assert approx(o1.dex_val, 16.0, 1e-9)
+    assert approx(o1.int_val, 16.0, 1e-9)
+
+    let o2 = resolve_ws_stats(state, 2u8, [], [], [], [])
+    assert approx(o2.str_val, 12.0, 1e-9)
+    assert approx(o2.dex_val, 21.0, 1e-9)
+    assert approx(o2.int_val, 16.0, 1e-9)
+
+    let o3 = resolve_ws_stats(state, 3u8, [], [], [], [])
+    assert approx(o3.str_val, 12.0, 1e-9)
+    assert approx(o3.dex_val, 16.0, 1e-9)
+    assert approx(o3.int_val, 21.0, 1e-9)
+}
+
+test "W12-03: STAT_BOSS_LIFE_RESERVED_PCT (Blood Price) does not reduce player life" {
+    let helm = mk_item(.Helmet, .Unique, "Blood Price", "Fierce Greathelm")
+    helm.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT, val: 10.0 },
+    ]
+    let amulet = mk_item(.Amulet, .Unique, "Reins of the Lord", "Scarlet Pendant")
+
+    let s_base = mk_state("Warrior", 10i32, 80i32, [], [], [amulet.clone()])
+    let o_base = resolve_ws_stats(s_base, 1u8, [], [], [], [])
+
+    let s_bp = mk_state("Warrior", 10i32, 80i32, [], [], [helm, amulet.clone()])
+    let o_bp = resolve_ws_stats(s_bp, 1u8, [], [], [], [])
+
+    // Enemy life reservation must NOT reduce player unreserved_max_life, Reins armour, or EX_LIFE_RESERVED_PCT.
+    assert approx(o_bp.stats.get(sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT), 10.0, 1e-9)
+    assert approx(o_bp.stats.get(EX_LIFE_RESERVED_PCT), 0.0, 1e-9)
+    assert approx(o_bp.stats.get(EX_UNRESERVED_MAX_LIFE), o_bp.max_life, 1e-9)
+    assert approx(o_bp.armour, o_base.armour, 1e-9)
+
+    // Explicit player life reservation via EX_LIFE_RESERVED_PCT still reduces unreserved_max_life and Reins armour.
+    let td_player_res: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: EX_LIFE_RESERVED_PCT, val: 20.0 },
+    ]
+    let o_pr = resolve_ws_stats(s_base, 1u8, td_player_res, [], [], [])
+    assert approx(o_pr.stats.get(EX_LIFE_RESERVED_PCT), 20.0, 1e-9)
+    assert approx(o_pr.stats.get(EX_UNRESERVED_MAX_LIFE), o_pr.max_life * 0.80, 1e-6)
+    assert approx(o_pr.armour, 0.50 * o_pr.stats.get(EX_UNRESERVED_MAX_LIFE), 1e-6)
+}
+
+test "W12-03: zero-value resistance override via mask forces resistance to 0.0 without bit-carry" {
+    let body = mk_item(.Body, .Rare, "Res Body", "Leather Vest")
+    body.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 150.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHAOS_RES, val: 50.0 },
+        // Bogus non-zero gear override on Lightning to verify prim_pre_deltas 0.0 wins and mask OR avoids carry.
+        sebbuild.poe_types.StatDelta { id: EX_RES_OVERRIDE_MASK, val: RES_OVERRIDE_BIT_LIGHT.to_f64() },
+        sebbuild.poe_types.StatDelta { id: EX_RES_OVERRIDE_LIGHT, val: 75.0 },
+    ]
+    let state = mk_state("Monk", 10i32, 82i32, [], [], [body.clone()])
+    // Duplicate Lightning override mask deltas in prim_pre_deltas (4 | 4 must stay 4, never carry to 8).
+    let prim_light_zero: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: EX_RES_OVERRIDE_MASK, val: RES_OVERRIDE_BIT_LIGHT.to_f64() },
+        sebbuild.poe_types.StatDelta { id: EX_RES_OVERRIDE_MASK, val: RES_OVERRIDE_BIT_LIGHT.to_f64() },
+        sebbuild.poe_types.StatDelta { id: EX_RES_OVERRIDE_LIGHT, val: 0.0 },
+    ]
+    let o_light = resolve_ws_stats(state, 1u8, [], [], [], prim_light_zero)
+    assert approx(o_light.res[3], 0.0, 1e-9)
+    assert approx(o_light.stats.get(EX_DORYANI_LIGHT_RES), 0.0, 1e-9)
+    assert approx(o_light.stats.get(EX_RES_OVERRIDE_MASK), RES_OVERRIDE_BIT_LIGHT.to_f64(), 1e-9)
+    assert approx(o_light.stats.get(EX_RES_OVERRIDE_LIGHT), 0.0, 1e-9)
+    // Chaos must remain untouched at 50.0 (no bit-carry from 4 + 4 == 8).
+    assert approx(o_light.res[4], 50.0, 1e-9)
+
+    // Glimpse of Chaos style zero Chaos resistance override via gear global_stats (non-CI).
+    let helm = mk_item(.Helmet, .Unique, "Glimpse of Chaos", "Vaal Mask")
+    helm.global_stats = [
+        sebbuild.poe_types.StatDelta { id: EX_RES_OVERRIDE_MASK, val: RES_OVERRIDE_BIT_CHAOS.to_f64() },
+        sebbuild.poe_types.StatDelta { id: EX_RES_OVERRIDE_CHAOS, val: 0.0 },
+    ]
+    let s_chaos = mk_state("Monk", 10i32, 82i32, [], [], [body.clone(), helm.clone()])
+    let o_chaos = resolve_ws_stats(s_chaos, 1u8, [], [], [], [])
+    assert approx(o_chaos.res[4], 0.0, 1e-9)
+    assert approx(o_chaos.stats.get(EX_RES_OVERRIDE_CHAOS), 0.0, 1e-9)
+    assert approx(o_chaos.stats.get(EX_RES_OVERRIDE_MASK), (RES_OVERRIDE_BIT_LIGHT | RES_OVERRIDE_BIT_CHAOS).to_f64(), 1e-9)
+
+    // CI still forces chaos immunity (100.0) even with zero chaos override.
+    let s_ci = mk_state("Monk", 10i32, 82i32, [KS_CHAOS_INOCULATION], [], [body, helm])
+    let o_ci = resolve_ws_stats(s_ci, 1u8, [], [], [], [])
+    assert approx(o_ci.res[4], 100.0, 1e-9)
+}
