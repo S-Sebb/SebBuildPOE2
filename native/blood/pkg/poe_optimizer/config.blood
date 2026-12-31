@@ -1278,6 +1278,11 @@ pub fn build_skill_opt_ctx(
             .None => 1e9,
         },
     }
+    let req_by_asc = collect_skill_only_asc_required_skills(world.raw_tree)
+    let asc_granted = Vec.with_capacity<(str, str)>(req_by_asc.len())
+    for pair in req_by_asc.view_of() {
+        asc_granted.push((pair.1.clone(), ""))
+    }
     sebbuild.poe_opt_skills_spirit.SkillOptContext {
         avs: if avs > 0i32 { avs } else { 100i32 },
         avd: if avd > 0i32 { avd } else { 100i32 },
@@ -1296,8 +1301,8 @@ pub fn build_skill_opt_ctx(
         eligible_skill_ids: elig_ids,
         utility_skill_ids: util_ids,
         locked_skills: [],
-        asc_granted_by_skill: [],
-        required_skill_by_node: [],
+        asc_granted_by_skill: asc_granted,
+        required_skill_by_node: req_by_asc,
         duration_skill_ids: [],
         shock_ground_skill_ids: [],
         cdr_utility_skill_ids: [],
@@ -1350,7 +1355,7 @@ pub fn build_spirit_opt_ctx(
         pool_skill_ids: spirit_pool,
         persistent_sup_ids: [],
         ci_dead_sup_ids: [],
-        required_skill_by_node: [],
+        required_skill_by_node: sk_ctx.required_skill_by_node.clone(),
         max_budget_div: sk_ctx.max_budget_div,
         lineage_price_by_id: [],
         boss_ws2_priority_names: [],
@@ -2048,19 +2053,355 @@ priv fn line_grants_frenzy_charge(raw_line: str) -> bool {
         || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge when you")
 }
 
+priv fn extract_granted_skill_name_from_line(ln: str) -> str {
+    let trimmed = ln.trim()
+    let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(trimmed)
+    if !std.text.starts_with(low, "grants skill:") {
+        return ""
+    }
+    let rest = trimmed[13u64..trimmed.len()].trim()
+    if rest.is_empty() {
+        return ""
+    }
+    // Strip `<underline>{...}` wrapper when present in tree JSON.
+    let brace_pos = -1i32
+    for i in 0u64..rest.len() {
+        if rest.byte(i) == 123u8 {
+            brace_pos = i.to_i32()
+            break
+        }
+    }
+    if brace_pos >= 0i32 {
+        let start_u = (brace_pos + 1i32).to_u64()
+        let end_u = rest.len()
+        for j in start_u..rest.len() {
+            if rest.byte(j) == 125u8 {
+                end_u = j
+                break
+            }
+        }
+        if end_u > start_u {
+            return rest[start_u..end_u].trim()
+        }
+    }
+    rest
+}
+
+/// Build `(asc_node_id, required_granted_skill_name)` pairs for every ascendancy notable
+/// whose stat lines ONLY grant a skill (no other passive stats).
+/// Such notables (e.g., `Order of the Keepers 18826` -> `Keeper of the Flame`) are dead
+/// unless their granted skill is actually enabled in `state.skills`.
+pub fn collect_skill_only_asc_required_skills(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+) -> Vec<(i32, str)> {
+    let out = Vec.new<(i32, str)>()
+    for nd in raw.nodes.view_of() {
+        if nd.ascendancy_id.is_empty() || nd.is_ascendancy_start {
+            continue
+        }
+        let non_empty_stats = 0i32
+        let all_grants_skill = true
+        let parsed_skill = ""
+        for sline in nd.stats.view_of() {
+            let t = sline.trim()
+            if t.is_empty() { continue }
+            non_empty_stats = non_empty_stats + 1i32
+            let gname = extract_granted_skill_name_from_line(t)
+            if gname.is_empty() {
+                all_grants_skill = false
+                break
+            }
+            if parsed_skill.is_empty() {
+                parsed_skill = gname
+            }
+        }
+        if non_empty_stats <= 0i32 || !all_grants_skill {
+            continue
+        }
+        let req_name = if !nd.granted_skill_name.trim().is_empty() {
+            nd.granted_skill_name.trim()
+        } else {
+            parsed_skill
+        }
+        if !req_name.is_empty() {
+            out.push((nd.raw_id, req_name))
+        }
+    }
+    out
+}
+
+pub fn state_has_enabled_skill_named(
+    state: sebbuild.poe_types.BuildState,
+    skill_name: str,
+) -> bool {
+    let target = sebbuild.poe_types.norm_key(skill_name)
+    if target.is_empty() {
+        return false
+    }
+    for eq in state.skills.view_of() {
+        if eq.enabled && sebbuild.poe_types.norm_key(eq.name) == target {
+            return true
+        }
+    }
+    false
+}
+
+/// Returns true if any allocated ascendancy node in `asc_nodes` is a skill-only notable
+/// whose required granted skill is NOT enabled in `skills`.
+pub fn asc_nodes_missing_required_skill(
+    asc_nodes: [i32],
+    skills: [sebbuild.poe_types.EquippedSkill],
+    req_by_node: [(i32, str)],
+) -> bool {
+    for pair in req_by_node {
+        let (req_nid, req_skill) = pair
+        let has_node = for nid in asc_nodes {
+            if nid == req_nid { break true }
+        } else {
+            false
+        }
+        if !has_node { continue }
+        let target = sebbuild.poe_types.norm_key(req_skill)
+        let has_skill = for eq in skills {
+            if eq.enabled && sebbuild.poe_types.norm_key(eq.name) == target {
+                break true
+            }
+        } else {
+            false
+        }
+        if !has_skill {
+            return true
+        }
+    }
+    false
+}
+
 pub fn is_frenzy_gen_skill_key(sk_k: str) -> bool {
     sk_k == "rending dash"
         || sk_k == "combat frenzy"
         || sk_k == "sniper's mark"
         || sk_k == "engage"
         || sk_k == "disengage"
+        || sk_k == "blood rage"
         || sk_k == "cull the weak"
+        || sk_k == "mist raven"
 }
 
-pub fn state_has_frenzy_gen(state: sebbuild.poe_types.BuildState) -> bool {
+priv fn is_endurance_gen_skill_key(sk_k: str) -> bool {
+    sk_k == "boneshatter" || sk_k == "magma barrier"
+}
+
+priv fn is_endurance_gen_support_key(supk: str) -> bool {
+    supk == "enduring impact i"
+        || supk == "enduring impact ii"
+        || supk == "perfected endurance"
+        || supk == "armour break"
+        || supk == "armour break ii"
+        || supk == "armour break iii"
+        || supk == "break endurance"
+}
+
+priv fn is_frenzy_payoff_skill_key(sk_k: str) -> bool {
+    sk_k == "barrage"
+        || sk_k == "bloodied blade"
+        || sk_k == "charge regulation"
+        || sk_k == "echoing strikes"
+        || sk_k == "eviscerate"
+        || sk_k == "explosive spear"
+        || sk_k == "glacial lance"
+        || sk_k == "gladiator's prowess"
+        || sk_k == "lightning spear"
+        || sk_k == "rain of arrows"
+        || sk_k == "sand scour"
+        || sk_k == "slicing winds"
+        || sk_k == "spear throw"
+        || sk_k == "spiral volley"
+        || sk_k == "storm lance"
+        || sk_k == "whirlwind lance"
+        || sk_k == "wind serpent's fury"
+}
+
+priv fn is_frenzy_payoff_support_key(supk: str) -> bool {
+    supk == "ferocity" || supk == "quench" || supk == "lunar bombardment"
+}
+
+priv fn is_frenzy_payoff_passive_node_opt(raw_id: i32) -> bool {
+    raw_id == 24753i32 // Combat Prowess
+        || raw_id == 10201i32 // Short Temper
+        || raw_id == 34543i32 // The Frenzied Bear
+        || raw_id == 40270i32 // Frenetic
+        || raw_id == 53835i32 // Lunaris' Despair
+        || raw_id == 29530i32 // Solaris' Wrath
+        || raw_id == 24344i32 // Viridi's Will
+        || raw_id == 23508i32 // Thrilling Chase
+        || raw_id == 27078i32 // Damage if Consumed Frenzy Charge
+        || raw_id == 35604i32 // Damage if Consumed Frenzy Charge
+        || raw_id == 11472i32 // Damage if Consumed Frenzy Charge
+        || raw_id == 19880i32 // Damage if Consumed Frenzy Charge
+        || raw_id == 59390i32 // Damage if Consumed Frenzy Charge
+}
+
+priv fn has_last_word_opt(s: str, word: str) -> bool {
+    if s == word { return true }
+    if s.len() <= word.len() { return false }
+    std.text.ends_with(s, " ${word}")
+}
+
+priv fn base_grants_parry_implicit_opt(base_name: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(base_name)
+    if low.is_empty() { return false }
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "buckler")
+        || has_last_word_opt(low, "targe")
+        || low == "venerable defender"
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "parrying dagger")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "balanced longsword")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "flourished longsword")
+    {
+        return true
+    }
+    if std.text.ends_with(low, "golden blade")
+        || std.text.ends_with(low, "temporal blade")
+    {
+        return false
+    }
+    has_last_word_opt(low, "broadsword")
+        || std.text.ends_with(low, "charred shortsword")
+        || std.text.ends_with(low, "commander sword")
+        || has_last_word_opt(low, "cutlass")
+        || std.text.ends_with(low, "dark blade")
+        || has_last_word_opt(low, "falchion")
+        || std.text.ends_with(low, "gothic sword")
+        || std.text.ends_with(low, "imperial sword")
+        || std.text.ends_with(low, "kalguuran shortsword")
+        || has_last_word_opt(low, "kopis")
+        || std.text.ends_with(low, "mortuary sword")
+        || std.text.ends_with(low, "runic shortsword")
+        || has_last_word_opt(low, "sabre")
+        || std.text.ends_with(low, "sanctuary sword")
+        || has_last_word_opt(low, "scimitar")
+        || has_last_word_opt(low, "shortsword")
+        || std.text.ends_with(low, "sickle sword")
+        || std.text.ends_with(low, "slaughter blade")
+        || std.text.ends_with(low, "treasured blade")
+        || std.text.ends_with(low, "vampiric sword")
+        || has_last_word_opt(low, "machete")
+        || has_last_word_opt(low, "messer")
+}
+
+priv fn skill_has_support_key(supports: [str], target_k: str) -> bool {
+    for sn in supports {
+        if sebbuild.poe_types.norm_key(sn) == target_k {
+            return true
+        }
+    }
+    false
+}
+
+priv fn state_has_node_anywhere_opt(state: sebbuild.poe_types.BuildState, nid: i32) -> bool {
+    for x in state.shared_nodes.view_of() { if x == nid { return true } }
+    for x in state.ws1_nodes.view_of() { if x == nid { return true } }
+    for x in state.ws2_nodes.view_of() { if x == nid { return true } }
+    for x in state.ws3_nodes.view_of() { if x == nid { return true } }
+    for x in state.disconnected_nodes.view_of() { if x == nid { return true } }
+    for x in state.asc_nodes.view_of() { if x == nid { return true } }
+    false
+}
+
+priv fn state_has_resonance_opt(state: sebbuild.poe_types.BuildState) -> bool {
+    // Priority-1 tree-1.0.0.json node 25520 (Resonance):
+    // Endurance -> Frenzy, Frenzy -> Power, Power -> Endurance.
+    if state_has_node_anywhere_opt(state, 25520i32) {
+        return true
+    }
+    for jw in state.jewels.view_of() {
+        if jw.kind == .FleshCrucible && jw.keystone_name == "Resonance" {
+            return true
+        }
+    }
+    for it in state.items.view_of() {
+        if it.anoint_node == 25520i32 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn state_has_parry_source_opt(state: sebbuild.poe_types.BuildState) -> bool {
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        let sk_k = sebbuild.poe_types.norm_key(eq.name)
+        // Frenzied Riposte 1.0.0: "Supported Skills cannot apply Parried".
+        if (sk_k == "parry" || sk_k == "arcane parry")
+            && !skill_has_support_key(eq.supports.view_of(), "frenzied riposte")
+        {
+            return true
+        }
+    }
+    for it in state.items.view_of() {
+        let is_wpn_or_oh = it.slot == .Weapon1
+            || it.slot == .Weapon2
+            || it.slot == .Weapon3
+            || it.slot == .Offhand1
+            || it.slot == .Offhand2
+            || it.slot == .Offhand3
+        if is_wpn_or_oh {
+            if base_grants_parry_implicit_opt(it.base_name) {
+                return true
+            }
+            for imp in it.implicit_lines_override.view_of() {
+                let ilow = sebbuild.poe_opt_tree_rules.to_ascii_lower(imp)
+                if sebbuild.poe_opt_tree_rules.str_contains(ilow, "grants skill: parry")
+                    || sebbuild.poe_opt_tree_rules.str_contains(ilow, "applies parried")
+                    || sebbuild.poe_opt_tree_rules.str_contains(ilow, "inflict parried")
+                {
+                    return true
+                }
+            }
+        }
+        for ul in it.unique_lines.view_of() {
+            let ulow = sebbuild.poe_opt_tree_rules.to_ascii_lower(ul)
+            if sebbuild.poe_opt_tree_rules.str_contains(ulow, "grants skill: parry")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "applies parried")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "inflict parried")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn line_grants_endurance_charge(line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(line)
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "when you gain")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "if you would gain")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "additional endurance")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "consumed an endurance")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "spent an endurance")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "maximum endurance")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "per endurance charge")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "grants an endurance charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "grant an endurance charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain 1 endurance charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain an endurance charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain endurance charges")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gains an endurance charge")
+}
+
+priv fn state_has_raw_frenzy_gen_opt(state: sebbuild.poe_types.BuildState) -> bool {
+    let has_parry = state_has_parry_source_opt(state)
     for eq in state.skills.view_of() {
         if !eq.enabled { continue }
         if is_frenzy_gen_skill_key(sebbuild.poe_types.norm_key(eq.name)) {
+            return true
+        }
+        if has_parry && skill_has_support_key(eq.supports.view_of(), "frenzied riposte") {
+            return true
+        }
+        if skill_has_support_key(eq.supports.view_of(), "frenzied slicing") {
             return true
         }
     }
@@ -2074,6 +2415,235 @@ pub fn state_has_frenzy_gen(state: sebbuild.poe_types.BuildState) -> bool {
             if line_grants_frenzy_charge(ul) {
                 return true
             }
+        }
+    }
+    false
+}
+
+priv fn state_has_raw_endurance_gen_opt(state: sebbuild.poe_types.BuildState) -> bool {
+    // Priority-1 tree-1.0.0.json node 63451 (Cranial Impact).
+    if state_has_node_anywhere_opt(state, 63451i32) {
+        return true
+    }
+    for it in state.items.view_of() {
+        if it.anoint_node == 63451i32 {
+            return true
+        }
+    }
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        if is_endurance_gen_skill_key(sebbuild.poe_types.norm_key(eq.name)) {
+            return true
+        }
+        for sup in eq.supports.view_of() {
+            if is_endurance_gen_support_key(sebbuild.poe_types.norm_key(sup)) {
+                return true
+            }
+        }
+    }
+    for it in state.items.view_of() {
+        for ul in it.unique_lines.view_of() {
+            if line_grants_endurance_charge(ul) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+pub fn state_has_frenzy_gen(state: sebbuild.poe_types.BuildState) -> bool {
+    if state_has_resonance_opt(state) {
+        state_has_raw_endurance_gen_opt(state)
+    } else {
+        state_has_raw_frenzy_gen_opt(state)
+    }
+}
+
+pub fn state_has_frenzy_payoff(state: sebbuild.poe_types.BuildState) -> bool {
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        if is_frenzy_payoff_skill_key(sebbuild.poe_types.norm_key(eq.name)) {
+            return true
+        }
+        for sup in eq.supports.view_of() {
+            if is_frenzy_payoff_support_key(sebbuild.poe_types.norm_key(sup)) {
+                return true
+            }
+        }
+    }
+    for nid in state.shared_nodes.view_of() {
+        if is_frenzy_payoff_passive_node_opt(nid) { return true }
+    }
+    for nid in state.ws1_nodes.view_of() {
+        if is_frenzy_payoff_passive_node_opt(nid) { return true }
+    }
+    for nid in state.ws2_nodes.view_of() {
+        if is_frenzy_payoff_passive_node_opt(nid) { return true }
+    }
+    for nid in state.ws3_nodes.view_of() {
+        if is_frenzy_payoff_passive_node_opt(nid) { return true }
+    }
+    for nid in state.disconnected_nodes.view_of() {
+        if is_frenzy_payoff_passive_node_opt(nid) { return true }
+    }
+    for it in state.items.view_of() {
+        if is_frenzy_payoff_passive_node_opt(it.anoint_node) {
+            return true
+        }
+        for ul in it.unique_lines.view_of() {
+            let ulow = sebbuild.poe_opt_tree_rules.to_ascii_lower(ul)
+            if !sebbuild.poe_opt_tree_rules.str_contains(ulow, "frenzy charge") {
+                continue
+            }
+            if sebbuild.poe_opt_tree_rules.str_contains(ulow, "per frenzy charge")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "consumed a frenzy")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "consume a frenzy")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "consume all frenzy")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "spent a frenzy")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "spend a frenzy")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "while you have a frenzy")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn is_lightning_offense_stat_id(sid: u16) -> bool {
+    sid == sebbuild.poe_types.STAT_EXTRA_LIGHT
+        || sid == sebbuild.poe_types.STAT_EXTRA_LIGHT_ALL
+        || sid == sebbuild.poe_types.STAT_EXTRA_PHYS_LIGHT
+        || sid == sebbuild.poe_types.STAT_EXTRA_ELE_LIGHT
+        || sid == sebbuild.poe_types.STAT_ATTACK_EXTRA_LIGHT
+        || sid == sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MIN
+        || sid == sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MAX
+        || sid == sebbuild.poe_types.STAT_GLOB_LIGHT_MIN
+        || sid == sebbuild.poe_types.STAT_GLOB_LIGHT_MAX
+        || sid == sebbuild.poe_types.STAT_EX_GLOBAL_LIGHT_MIN
+        || sid == sebbuild.poe_types.STAT_EX_GLOBAL_LIGHT_MAX
+        || sid == sebbuild.poe_types.STAT_GAIN_FIRE_AS_LIGHTNING
+        || sid == sebbuild.poe_types.STAT_GAIN_COLD_AS_LIGHTNING
+        || sid == sebbuild.poe_types.STAT_GAIN_ELE_AS_LIGHTNING
+        || sid == sebbuild.poe_types.STAT_EXTRA_LIGHT_CONSUMED_FRENZY
+        || sid == sebbuild.poe_types.STAT_SHOCK_CHANCE_INC
+        || sid == sebbuild.poe_types.STAT_SHOCK_MAG_INC
+}
+
+priv fn line_grants_lightning_offense(line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(line)
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "taken as lightning")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "lightning resistance")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "shock on you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be shocked")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to shock")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be electrocuted")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to electrocut")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "to lightning damage")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "extra lightning damage")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "converted to lightning")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "damage as lightning")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to shock")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "electrocute")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "shocks enemies")
+}
+
+pub fn state_has_lightning_offense(
+    world: sebbuild.poe_sim.WorldContext,
+    state: sebbuild.poe_types.BuildState,
+) -> bool {
+    let light_type_opt = world.gems.skill_types.by_norm.lookup("lightning")
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        let (_, _, phys_to_light, _) = sebbuild.poe_gems.skill_inherent_phys_conv(world.gems, eq.name)
+        if phys_to_light > 0.0 {
+            return true
+        }
+        match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
+            .Some(sid) => {
+                if sid.to_u64() < world.gems.skills.len() {
+                    let sdef = world.gems.skills[sid.to_u64()]
+                    match light_type_opt {
+                        .Some(lt_idx) => {
+                            if sdef.skill_types.has(lt_idx) {
+                                return true
+                            }
+                        },
+                        .None => (),
+                    }
+                    let nlow = sebbuild.poe_opt_tree_rules.to_ascii_lower(sdef.name)
+                    if sebbuild.poe_opt_tree_rules.str_contains(nlow, "shock")
+                        || sebbuild.poe_opt_tree_rules.str_contains(nlow, "electrocute")
+                        || sebbuild.poe_opt_tree_rules.str_contains(nlow, "lightning")
+                        || nlow == "tempest flurry"
+                        || nlow == "storm wave"
+                        || nlow == "charged staff"
+                        || nlow == "voltaic mark"
+                        || nlow == "conductivity"
+                        || nlow == "arc"
+                        || nlow == "spark"
+                    {
+                        return true
+                    }
+                }
+            },
+            .None => (),
+        }
+        for sup_name in eq.supports.view_of() {
+            match sebbuild.poe_gems.get_support_by_name(world.gems, sup_name) {
+                .Some(sup_id) => {
+                    let su = sup_id.to_u64()
+                    let cannot_shock = false
+                    if su < world.gems.support_mech.len() {
+                        let sm = world.gems.support_mech[su]
+                        cannot_shock = sm.has_flag(sebbuild.poe_gems.SMFLAG_CANNOT_SHOCK)
+                        if sm.gain_all_as_light_pct > 0.0
+                            || sm.has_flag(sebbuild.poe_gems.SMFLAG_CAN_ELECTROCUTE)
+                            || sm.has_flag(sebbuild.poe_gems.SMFLAG_ARMOUR_BREAK_LIGHTNING)
+                            || (!cannot_shock && (sm.more_shock_chance > 0.0
+                                || sm.more_shock_chance_mult > 1.0
+                                || sm.more_shock_mag > 1.0
+                                || sm.inc_shock_mag > 0.0
+                                || sm.inc_shock_mag_pct > 0.0))
+                        {
+                            return true
+                        }
+                    }
+                    if su < world.gems.supports.len() {
+                        let se = world.gems.supports[su]
+                        for sd in se.stat_deltas.view_of() {
+                            if is_lightning_offense_stat_id(sd.id) && sd.val > 0.0 {
+                                return true
+                            }
+                        }
+                    }
+                },
+                .None => (),
+            }
+        }
+    }
+    for it in state.items.view_of() {
+        if it.local.light_min > 0.0 || it.local.light_max > 0.0 {
+            return true
+        }
+        for gd in it.global_stats.view_of() {
+            if is_lightning_offense_stat_id(gd.id) && gd.val > 0.0 {
+                return true
+            }
+        }
+        for ul in it.unique_lines.view_of() {
+            if line_grants_lightning_offense(ul) {
+                return true
+            }
+        }
+    }
+    // Priority-1 Threads of Chaos (node 3781) Shock/Lightning choice (53592).
+    for (p, c) in state.asc_choices.view_of() {
+        if p == 3781i32 && c == 53592i32 {
+            return true
         }
     }
     false
@@ -2171,6 +2741,8 @@ pub fn build_dead_arch_flags_for_state(
     flags.has_trap_mine = false
     flags.has_grenade = false
     flags.has_frenzy_gen = state_has_frenzy_gen(state)
+    flags.has_frenzy_payoff = state_has_frenzy_payoff(state)
+    flags.has_lightning_offense = state_has_lightning_offense(world, state)
     let has_ready_stance_src = for eq_rs in state.skills.view_of() {
         if !eq_rs.enabled { continue }
         let rs_k = sebbuild.poe_types.norm_key(eq_rs.name)
@@ -2414,6 +2986,7 @@ pub fn build_dead_arch_flags(
     let flags = sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags.empty()
     let classes = spec.allowed_weapon_classes.clone()
     flags.has_frenzy_gen = state_has_frenzy_gen(state)
+    flags.has_frenzy_payoff = state_has_frenzy_payoff(state)
     sebbuild.poe_opt_tree_rules.apply_weapon_classes_to_flags(
         mut flags, classes.view_of(), spec.dual_wield_allowed, false, false,
     )

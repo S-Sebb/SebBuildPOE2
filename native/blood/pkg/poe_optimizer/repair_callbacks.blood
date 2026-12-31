@@ -965,11 +965,13 @@ pub fn build_flat_cd_body_candidates(
             if bdef.req_lv > stage.char_lv { continue }
             let raw_lines = Vec.with_capacity<str>(ent.explicit_lines.len())
             for ln in ent.explicit_lines.view_of() {
-                raw_lines.push(ln.clone())
+                let (rl, _) = sebbuild.poe_uniques.resolve_roll_ranges(ln, 0.5)
+                raw_lines.push(rl)
             }
             let raw_imp = Vec.with_capacity<str>(ent.implicit_lines.len())
             for ln in ent.implicit_lines.view_of() {
-                raw_imp.push(ln.clone())
+                let (rl, _) = sebbuild.poe_uniques.resolve_roll_ranges(ln, 0.5)
+                raw_imp.push(rl)
             }
             // Extract top legal negative flat CD roll (e.g. `(-2—-1)` -> `-2.0`) if not yet parsed.
             let min_cd: f64 = 0.0
@@ -1154,11 +1156,13 @@ pub fn build_basin_unique_candidates(
         if bdef.req_lv > stage.char_lv { continue }
         let raw_lines = Vec.with_capacity<str>(ent.explicit_lines.len())
         for ln in ent.explicit_lines.view_of() {
-            raw_lines.push(ln.clone())
+            let (rl, _) = sebbuild.poe_uniques.resolve_roll_ranges(ln, 0.5)
+            raw_lines.push(rl)
         }
         let raw_imp = Vec.with_capacity<str>(ent.implicit_lines.len())
         for ln in ent.implicit_lines.view_of() {
-            raw_imp.push(ln.clone())
+            let (rl, _) = sebbuild.poe_uniques.resolve_roll_ranges(ln, 0.5)
+            raw_imp.push(rl)
         }
         let built = sebbuild.poe_types.LiteralItem {
             slot: .Helmet,

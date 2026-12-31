@@ -3358,7 +3358,7 @@ test "W24C-02: last-resort +5 Attribute frontier fallback fills remaining paid p
             }
             let r0 = eval_state(world, spec, stg, st0)
             let (out_st, _out_r, chg, _ev) = run_final_passive_refill(
-                world, bundle, kw_table, ci_incompat, ci_idx, spec, stg, .None, st0, r0,
+                world, bundle, kw_table, ci_incompat, ci_idx, spec, stg, .None, false, st0, r0,
             )
             assert chg
             assert passive_min_paid_count(world.raw_tree, out_st).to_i32() == 1i32
@@ -4192,5 +4192,193 @@ test "W27C-02: has_frenzy_gen detection and ele_res continuity floors" {
         assert ele_res_continuity_target_floor(mid) >= 70.0
         assert ele_res_continuity_target_floor(late) >= 75.0
         assert ele_res_continuity_target_floor(chase) >= 75.0
+    }
+}
+
+priv fn line_has_raw_paren_range(s: str) -> bool {
+    let n = s.len()
+    let i = 0u64
+    while i < n {
+        if s.byte(i) == 40u8 {
+            let j = i + 1u64
+            let saw_digit = false
+            let saw_dash = false
+            while j < n && s.byte(j) != 41u8 {
+                let b = s.byte(j)
+                if b >= 48u8 && b <= 57u8 { saw_digit = true }
+                // ASCII '-', or UTF-8 lead byte 0xE2 for en/em dash ('–'/'—').
+                if b == 45u8 || b == 226u8 { saw_dash = true }
+                j = j + 1u64
+            }
+            if j < n && saw_digit && saw_dash {
+                return true
+            }
+        }
+        i = i + 1u64
+    }
+    false
+}
+
+test "W28C-02: Constricting Command has zero raw (X-Y) ranges across all unique_lines" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[9u64]
+        let st = make_test_stage_result(10i32, "Chase", 95.0).state
+        st.class_name = spec.class_name.clone()
+        st.ascendancy = "Acolyte of Chayula"
+        let cands = build_basin_unique_candidates(world, spec, stage, st)
+        let found_cc = false
+        for it in cands.view_of() {
+            if sebbuild.poe_types.norm_key(it.name) == "constricting command" {
+                found_cc = true
+                assert !it.unique_lines.is_empty()
+                let found_surr = false
+                for ul in it.unique_lines.view_of() {
+                    assert !line_has_raw_paren_range(ul)
+                    if ul == "Require 4 fewer enemies to be Surrounded" {
+                        found_surr = true
+                    }
+                }
+                assert found_surr
+                for imp in it.implicit_lines_override.view_of() {
+                    assert !line_has_raw_paren_range(imp)
+                }
+            }
+        }
+        assert found_cc
+    }
+}
+
+test "W28C-02: Order of the Keepers (18826) rejected without Keeper of the Flame enabled" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let reqs = collect_skill_only_asc_required_skills(world.raw_tree)
+        let found_18826 = for pair in reqs.view_of() {
+            if pair.0 == 18826i32 && sebbuild.poe_types.norm_key(pair.1) == "keeper of the flame" {
+                break true
+            }
+        } else {
+            false
+        }
+        assert found_18826
+
+        // Without Keeper of the Flame -> rejected.
+        assert asc_nodes_missing_required_skill([18826i32], [], reqs.view_of())
+        // Disabled Keeper of the Flame -> still rejected.
+        let sk_off = sebbuild.poe_types.EquippedSkill {
+            name: "Keeper of the Flame", role: "utility", gem_lv: 18i32, enabled: false, weapon_sets_mask: 3u8, supports: [],
+        }
+        assert asc_nodes_missing_required_skill([18826i32], [sk_off], reqs.view_of())
+        // Enabled Keeper of the Flame -> accepted.
+        let sk_on = sebbuild.poe_types.EquippedSkill {
+            name: "Keeper of the Flame", role: "utility", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        }
+        assert !asc_nodes_missing_required_skill([18826i32], [sk_on], reqs.view_of())
+    }
+}
+
+test "W28C-02: Frenzy gen (Frenzied Riposte/Resonance), Frenzy payoff, and Lightning offense flags" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let base_st = make_test_stage_result(8i32, "Mid", 80.0).state
+        base_st.class_name = spec.class_name.clone()
+        base_st.ascendancy = "Master at Arms"
+
+        // 1. Frenzied Riposte requires a Parry source (and cannot supply Parry itself).
+        let st_fr_no_parry = base_st.clone()
+        st_fr_no_parry.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Sword Slash", role: "primary_boss", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8,
+            supports: ["Frenzied Riposte"],
+        })
+        assert !state_has_frenzy_gen(st_fr_no_parry)
+
+        let st_fr_parry_skill = st_fr_no_parry.clone()
+        st_fr_parry_skill.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Parry", role: "utility", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        assert state_has_frenzy_gen(st_fr_parry_skill)
+
+        // 2. Mist Raven -> true.
+        let st_mr = base_st.clone()
+        st_mr.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Mist Raven", role: "utility", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        assert state_has_frenzy_gen(st_mr)
+
+        // 3. Resonance (25520) converts Endurance->Frenzy and Frenzy->Power.
+        let st_res_ci = base_st.clone()
+        st_res_ci.shared_nodes = [25520i32, 63451i32]
+        assert state_has_frenzy_gen(st_res_ci)
+
+        let st_res_ds = base_st.clone()
+        st_res_ds.shared_nodes = [25520i32]
+        st_res_ds.asc_choices = [(57008i32, 25284i32)]
+        assert !state_has_frenzy_gen(st_res_ds)
+
+        // 4. Frenzy payoff gating.
+        assert !state_has_frenzy_payoff(base_st)
+        assert !build_dead_arch_flags_for_state(world, spec, base_st).has_frenzy_payoff
+
+        let st_pay_sk = base_st.clone()
+        st_pay_sk.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Eviscerate", role: "primary_clear", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        assert state_has_frenzy_payoff(st_pay_sk)
+        assert build_dead_arch_flags_for_state(world, spec, st_pay_sk).has_frenzy_payoff
+
+        let st_pay_sup = base_st.clone()
+        st_pay_sup.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Sword Slash", role: "primary_boss", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8,
+            supports: ["Ferocity"],
+        })
+        assert state_has_frenzy_payoff(st_pay_sup)
+
+        let st_pay_node = base_st.clone()
+        st_pay_node.shared_nodes = [34543i32]
+        assert state_has_frenzy_payoff(st_pay_node)
+
+        // 5. Lightning offense gating (pure Physical/Bleed -> false; defensive Light Res -> false).
+        let st_phys = base_st.clone()
+        st_phys.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Sword Slash", role: "primary_boss", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8,
+            supports: ["Brutality I"],
+        })
+        st_phys.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, rarity: .Rare, name: "Res Ring", base_name: "Topaz Ring",
+            global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 35.0 }],
+        })
+        assert !state_has_lightning_offense(world, st_phys)
+        assert !build_dead_arch_flags_for_state(world, spec, st_phys).has_lightning_offense
+
+        // Weapon flat Lightning -> true.
+        let st_wpn_l = st_phys.clone()
+        st_wpn_l.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Rare, name: "Spark Blade", base_name: "Bastard Sword",
+            local: sebbuild.poe_types.LocalItemStats { light_min: 5.0, light_max: 45.0 },
+        })
+        assert state_has_lightning_offense(world, st_wpn_l)
+        assert build_dead_arch_flags_for_state(world, spec, st_wpn_l).has_lightning_offense
+
+        // Lightning Attunement support -> true.
+        let st_sup_l = st_phys.clone()
+        st_sup_l.skills[0u64].supports.push("Lightning Attunement")
+        assert state_has_lightning_offense(world, st_sup_l)
+
+        // Lightning skill -> true.
+        let st_sk_l = st_phys.clone()
+        st_sk_l.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Herald of Thunder", role: "spirit", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        assert state_has_lightning_offense(world, st_sk_l)
+
+        // Threads of Chaos (3781) Shock choice (53592) -> true.
+        let st_toc_l = st_phys.clone()
+        st_toc_l.asc_choices = [(3781i32, 53592i32)]
+        assert state_has_lightning_offense(world, st_toc_l)
     }
 }
