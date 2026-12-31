@@ -1,0 +1,1398 @@
+// MMKP resource cap builder, budget repair passes, and coupled 2-slot + knapsack sweep.
+// Pure Blood port of `src/sebbuild_poe2/unified/optimizer.py` with fixes:
+//   - Named `sebbuild.poe_specs.MmkpResources8` used throughout (no index drift).
+//   - W21: `knap_jobs` are deduplicated by canonical `(slot_a, fp_hi, slot_b, fp_lo)` and capped.
+//   - W21: Real delta scores computed for `cheap_pool` entries without precomputed score.
+//   - W21: `min_hamming=1` solutions are always included/merged for `RingPair` & multi-group MMKP.
+namespace sebbuild.poe_opt_repairs
+
+pub const BIG_CAP: f64 = 1e6
+
+// ---------------------------------------------------------------------------
+// Structs
+// ---------------------------------------------------------------------------
+
+// Current build totals used to compute exact MMKP resource caps.
+// Callers with exact ResolvedWeaponSetStats can populate this directly;
+// `default_current_stats_from_state` supplies a sound standalone fallback.
+pub struct MmkpCurrentStats {
+    pub cur_fire_res: f64,
+    pub cur_cold_res: f64,
+    pub cur_light_res: f64,
+    pub cur_chaos_res: f64,
+    pub cur_str: f64,
+    pub cur_dex: f64,
+    pub cur_int: f64,
+    pub req_str: f64,
+    pub req_dex: f64,
+    pub req_int: f64,
+    pub spirit_unreserved: f64,
+    pub inc_ele_res_pct: f64,
+    pub ingenuity_ring_eff_pct: f64,
+}
+
+pub struct MmkpCapResult {
+    pub caps: sebbuild.poe_specs.MmkpResources8,
+    pub has_attr_bud: bool,
+    pub attr_bud_rem: f64,
+    pub caps_vec: Vec<f64>,
+}
+
+pub struct SlotCandEntry {
+    pub slot: sebbuild.poe_types.ItemSlot,
+    pub item: sebbuild.poe_types.LiteralItem,
+    pub score: f64,
+    pub has_score: bool,
+    pub cost_div: f64,
+}
+
+pub struct KnapSweepPools {
+    pub pareto: Vec<SlotCandEntry>,
+    pub over_budget_hi: Vec<SlotCandEntry>,
+    pub cheap: Vec<SlotCandEntry>,
+}
+
+pub struct CoupledSweepConfig {
+    pub pair_cap: u64 = 6u64,
+    pub max_knap_jobs: u64 = 128u64,
+    pub mmkp_top_k: i32 = 16i32,
+    pub mmkp_node_limit: i32 = 40000i32,
+    pub ehp_bonus_weight: f64 = 0.0,
+    pub slack_margin: f64 = 8.0,
+}
+
+pub fn CoupledSweepConfig.default() -> CoupledSweepConfig {
+    CoupledSweepConfig {
+        pair_cap: 6u64,
+        max_knap_jobs: 128u64,
+        mmkp_top_k: 16i32,
+        mmkp_node_limit: 40000i32,
+        ehp_bonus_weight: 0.0,
+        slack_margin: 8.0,
+    }
+}
+
+pub fn default_current_stats_from_state(
+    st: sebbuild.poe_types.BuildState,
+    sim_res: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+) -> MmkpCurrentStats {
+    let act_opt: Option<i32> = if stage.is_campaign() { .Some(stage.stage_num) } else { .None }
+    let nr = compute_uncapped_net_ele_res(st, act_opt)
+    let ing_pct: f64 = 0.0
+    let inc_er: f64 = 0.0
+    let raw_chaos: f64 = 0.0
+    let s_tot: f64 = 0.0
+    let d_tot: f64 = 0.0
+    let i_tot: f64 = 0.0
+    let req_s: f64 = 0.0
+    let req_d: f64 = 0.0
+    let req_i: f64 = 0.0
+    for it in st.items {
+        let ip = item_global_stat(it, sebbuild.poe_types.STAT_INGENUITY_RING_EFF_PCT)
+        if ip > ing_pct { ing_pct = ip }
+        inc_er = inc_er + item_global_stat(it, sebbuild.poe_types.STAT_INC_ELE_RES_PCT)
+        raw_chaos = raw_chaos + item_global_stat(it, sebbuild.poe_types.STAT_CHAOS_RES)
+        let all_a = item_global_stat(it, sebbuild.poe_types.STAT_ALL_ATTR)
+        s_tot = s_tot + item_global_stat(it, sebbuild.poe_types.STAT_STR) + all_a
+        d_tot = d_tot + item_global_stat(it, sebbuild.poe_types.STAT_DEX) + all_a
+        i_tot = i_tot + item_global_stat(it, sebbuild.poe_types.STAT_INT) + all_a
+        if it.req_str.to_f64() > req_s { req_s = it.req_str.to_f64() }
+        if it.req_dex.to_f64() > req_d { req_d = it.req_dex.to_f64() }
+        if it.req_int.to_f64() > req_i { req_i = it.req_int.to_f64() }
+    }
+    MmkpCurrentStats {
+        cur_fire_res: nr.fire,
+        cur_cold_res: nr.cold,
+        cur_light_res: nr.light,
+        cur_chaos_res: raw_chaos,
+        cur_str: s_tot,
+        cur_dex: d_tot,
+        cur_int: i_tot,
+        req_str: req_s,
+        req_dex: req_d,
+        req_int: req_i,
+        spirit_unreserved: sim_res.spirit_total - sim_res.spirit_reserved,
+        inc_ele_res_pct: inc_er,
+        ingenuity_ring_eff_pct: ing_pct,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 1. build_mmkp_resource_caps (Named MmkpResources8)
+// ---------------------------------------------------------------------------
+
+pub fn build_mmkp_resource_caps(
+    cur_st: sebbuild.poe_types.BuildState,
+    cur_stats: MmkpCurrentStats,
+    active_slots: [sebbuild.poe_types.ItemSlot],
+    stage: sebbuild.poe_types.StageSpec,
+    slack_margin: f64,
+) -> MmkpCapResult {
+    let ing_d: f64 = if cur_stats.ingenuity_ring_eff_pct > 0.0 {
+        cur_stats.ingenuity_ring_eff_pct / 100.0
+    } else {
+        0.0
+    }
+    let sum_cur = sebbuild.poe_specs.MmkpResources8.zero()
+
+    let r1_opt = get_item_clone(cur_st.items.view_of(), .Ring1)
+    let r2_opt = get_item_clone(cur_st.items.view_of(), .Ring2)
+
+    let active_mask = 0u32
+    for sl in active_slots {
+        active_mask = active_mask | slot_bit(sl)
+        match get_item_clone(cur_st.items.view_of(), sl) {
+            .None => {}
+            .Some(it_raw) => {
+                let eff_it = if (sl == .Ring1 || sl == .Ring2) && item_is_kalandra(it_raw) {
+                    let other = if sl == .Ring1 { r2_opt } else { r1_opt }
+                    match other {
+                        .Some(o) => sebbuild.poe_gear_synth.clone_literal_item(o),
+                        .None => sebbuild.poe_gear_synth.clone_literal_item(it_raw),
+                    }
+                } else {
+                    sebbuild.poe_gear_synth.clone_literal_item(it_raw)
+                }
+                let sv = item_mmkp_stat_vec(eff_it)
+                let r_mult: f64 = if (sl == .Ring1 || sl == .Ring2) && ing_d > 0.0 {
+                    1.0 + ing_d
+                } else {
+                    1.0
+                }
+                sum_cur = res8_add_scaled(sum_cur, sv, r_mult)
+            }
+        }
+    }
+
+    // If Belt is in active_slots and a Ring is not, account for Ingenuity bonus from fixed rings.
+    if is_slot_pinned(active_mask, .Belt) && ing_d > 0.0 {
+        let ring_slots: [sebbuild.poe_types.ItemSlot; 2] = [.Ring1, .Ring2]
+        for rsl in ring_slots {
+            if is_slot_pinned(active_mask, rsl) { continue }
+            match get_item_clone(cur_st.items.view_of(), rsl) {
+                .None => {}
+                .Some(rit) => {
+                    let eff_r = if item_is_kalandra(rit) {
+                        let o = if rsl == .Ring1 { r2_opt } else { r1_opt }
+                        match o {
+                            .Some(x) => sebbuild.poe_gear_synth.clone_literal_item(x),
+                            .None => sebbuild.poe_gear_synth.clone_literal_item(rit),
+                        }
+                    } else {
+                        sebbuild.poe_gear_synth.clone_literal_item(rit)
+                    }
+                    sum_cur = res8_add_scaled(sum_cur, item_mmkp_stat_vec(eff_r), ing_d)
+                }
+            }
+        }
+    }
+
+    let res_scale: f64 = if cur_stats.inc_ele_res_pct != 0.0 {
+        let s = 1.0 + cur_stats.inc_ele_res_pct / 100.0
+        if s > 1e-6 { s } else { 1e-6 }
+    } else {
+        1.0
+    }
+
+    let res_floor: f64 = if stage.require_ele_res_cap { 75.0 } else { 0.0 - BIG_CAP }
+    let chaos_floor: f64 = stage.min_chaos_res_pct
+    let has_chaos_floor = chaos_floor > 0.0 || stage.min_chaos_res_pct < 0.0
+
+    let eff_f: f64 = if cur_stats.cur_fire_res < res_floor { cur_stats.cur_fire_res } else { res_floor }
+    let eff_c: f64 = if cur_stats.cur_cold_res < res_floor { cur_stats.cur_cold_res } else { res_floor }
+    let eff_l: f64 = if cur_stats.cur_light_res < res_floor { cur_stats.cur_light_res } else { res_floor }
+    let eff_ch: f64 = if cur_stats.cur_chaos_res < chaos_floor { cur_stats.cur_chaos_res } else { chaos_floor }
+    let eff_s: f64 = if cur_stats.cur_str < cur_stats.req_str { cur_stats.cur_str } else { cur_stats.req_str }
+    let eff_d: f64 = if cur_stats.cur_dex < cur_stats.req_dex { cur_stats.cur_dex } else { cur_stats.req_dex }
+    let eff_i: f64 = if cur_stats.cur_int < cur_stats.req_int { cur_stats.cur_int } else { cur_stats.req_int }
+    let eff_sp: f64 = if cur_stats.spirit_unreserved < 0.0 { cur_stats.spirit_unreserved } else { 0.0 }
+
+    let cap_f: f64 = if stage.require_ele_res_cap {
+        (cur_stats.cur_fire_res - eff_f) / res_scale - sum_cur.fire_res + slack_margin
+    } else {
+        BIG_CAP
+    }
+    let cap_c: f64 = if stage.require_ele_res_cap {
+        (cur_stats.cur_cold_res - eff_c) / res_scale - sum_cur.cold_res + slack_margin
+    } else {
+        BIG_CAP
+    }
+    let cap_l: f64 = if stage.require_ele_res_cap {
+        (cur_stats.cur_light_res - eff_l) / res_scale - sum_cur.light_res + slack_margin
+    } else {
+        BIG_CAP
+    }
+    let cap_ch: f64 = if has_chaos_floor {
+        (cur_stats.cur_chaos_res - eff_ch) - sum_cur.chaos_res + slack_margin
+    } else {
+        BIG_CAP
+    }
+    let cap_s: f64 = if cur_stats.req_str > 0.0 {
+        (cur_stats.cur_str - eff_s) - sum_cur.str_req + slack_margin
+    } else {
+        BIG_CAP
+    }
+    let cap_d: f64 = if cur_stats.req_dex > 0.0 {
+        (cur_stats.cur_dex - eff_d) - sum_cur.dex_req + slack_margin
+    } else {
+        BIG_CAP
+    }
+    let cap_i: f64 = if cur_stats.req_int > 0.0 {
+        (cur_stats.cur_int - eff_i) - sum_cur.int_req + slack_margin
+    } else {
+        BIG_CAP
+    }
+    let cap_sp: f64 = (cur_stats.spirit_unreserved - eff_sp) - sum_cur.spirit + slack_margin
+
+    let caps = sebbuild.poe_specs.MmkpResources8 {
+        fire_res: cap_f,
+        cold_res: cap_c,
+        light_res: cap_l,
+        chaos_res: cap_ch,
+        str_req: cap_s,
+        dex_req: cap_d,
+        int_req: cap_i,
+        spirit: cap_sp,
+    }
+    let caps_vec = sebbuild.poe_specs.MmkpResources8.to_vec(caps)
+
+    let has_attr_bud = false
+    let attr_bud_rem: f64 = 0.0
+    match stage_attr_budget_opt(stage) {
+        .Some(bud) => {
+            has_attr_bud = true
+            let other_pts = 0i32
+            for it in cur_st.items {
+                if !is_slot_pinned(active_mask, it.slot) && it.rarity == .Rare {
+                    other_pts = other_pts + rare_explicit_attr_pts(it)
+                }
+            }
+            let rem = bud - other_pts
+            attr_bud_rem = if rem > 0i32 { rem.to_f64() } else { 0.0 }
+            caps_vec.push(attr_bud_rem)
+        }
+        .None => {}
+    }
+
+    MmkpCapResult {
+        caps: caps,
+        has_attr_bud: has_attr_bud,
+        attr_bud_rem: attr_bud_rem,
+        caps_vec: caps_vec,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tag-to-bitmask helper for Limit-1 enforcement inside MMKP
+// ---------------------------------------------------------------------------
+
+fn assign_limit_mask(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    it: sebbuild.poe_types.LiteralItem,
+    inc_uniq: bool,
+    mut tag_names: Vec<str>,
+) -> u64 {
+    let tags = item_mmkp_limit_tags(item_db, it, inc_uniq)
+    let mask: u64 = 0u64
+    for t in tags {
+        let found = -1i32
+        for i in 0u64..tag_names.len() {
+            if tag_names[i] == t {
+                found = i.to_i32()
+                break
+            }
+        }
+        let bit_idx = if found >= 0i32 {
+            found.to_u64()
+        } else {
+            let ni = tag_names.len()
+            if ni < 64u64 {
+                tag_names.push(t.clone())
+                ni
+            } else {
+                64u64
+            }
+        }
+        if bit_idx < 64u64 {
+            mask = mask | (1u64 << bit_idx)
+        }
+    }
+    mask
+}
+
+fn make_mmkp_cand(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    sl: sebbuild.poe_types.ItemSlot,
+    g_idx: i32,
+    j_idx: i32,
+    it: sebbuild.poe_types.LiteralItem,
+    val: f64,
+    cost: f64,
+    has_attr_bud: bool,
+    mut tag_names: Vec<str>,
+) -> sebbuild.poe_specs.MmkpCandidate {
+    let res8 = negate_res8(item_mmkp_stat_vec(it))
+    let res_v = sebbuild.poe_specs.MmkpResources8.to_vec(res8)
+    if has_attr_bud {
+        let ap: f64 = if it.rarity == .Rare { rare_explicit_attr_pts(it).to_f64() } else { 0.0 }
+        res_v.push(ap)
+    }
+    let inc_u = sl == .Ring1 || sl == .Ring2
+    let lm = assign_limit_mask(item_db, it, inc_u, mut tag_names)
+    let sname = sebbuild.poe_types.ItemSlot.as_str(sl)
+    sebbuild.poe_specs.MmkpCandidate {
+        cand_id: "${sname}:${j_idx}",
+        group_idx: g_idx,
+        value: val,
+        cost: cost,
+        resources: res_v,
+        limit_mask: lm,
+        payload_a: j_idx,
+        payload_b: -1i32,
+    }
+}
+
+fn state_has_kalandra_ring(items: [sebbuild.poe_types.LiteralItem]) -> bool {
+    for it in items {
+        if (it.slot == .Ring1 || it.slot == .Ring2) && item_is_kalandra(it) {
+            return true
+        }
+    }
+    false
+}
+
+fn selection_fingerprint(idxs: [i32]) -> u64 {
+    let h = sebbuild.poe_opt_io.FNV_OFFSET_BASIS
+    sebbuild.poe_opt_io.fnv1a_i32s(h, idxs)
+}
+
+fn dedup_merge_solutions(
+    mut dst: Vec<sebbuild.poe_specs.MmkpSolution>,
+    src: [sebbuild.poe_specs.MmkpSolution],
+) {
+    for s in src {
+        let fp = selection_fingerprint(s.indices.view_of())
+        let seen = false
+        for d in dst {
+            if selection_fingerprint(d.indices.view_of()) == fp {
+                seen = true
+                break
+            }
+        }
+        if !seen {
+            dst.push(sebbuild.poe_specs.MmkpSolution {
+                indices: clone_i32s(s.indices.view_of()),
+                value: s.value,
+                cost: s.cost,
+                resources: {
+                    let rv = Vec.with_capacity<f64>(s.resources.len())
+                    for x in s.resources { rv.push(x) }
+                    rv
+                },
+                feasible: s.feasible,
+            })
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. run_mmkp_budget_repair_pass
+// ---------------------------------------------------------------------------
+
+pub fn run_mmkp_budget_repair_pass(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    econ_db: sebbuild.poe_economy.EconomyDb,
+    cur_st: sebbuild.poe_types.BuildState,
+    cur_sim: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+    cap_div: f64,
+    per_slot_cap: Option<f64>,
+    bd: sebbuild.poe_economy.BuildCostBreakdown,
+    alt_cands: [SlotCandEntry],
+    exclude_mask: u32,
+    pinned_mask: u32,
+    eval_fn: |sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult from {},
+) -> Option<RepairOutcome> {
+    let cur_total: f64 = bd.total_div
+    if cur_total <= cap_div + RES_EPS {
+        return .None
+    }
+
+    // Rank expensive non-flask/charm unpinned slots descending by slot cost.
+    let exp_ranked = Vec.new<(f64, sebbuild.poe_types.ItemSlot)>()
+    for it in cur_st.items {
+        if is_flask_or_charm_slot(it.slot) { continue }
+        if is_slot_pinned(pinned_mask, it.slot) { continue }
+        let sc = slot_cost_in_breakdown(bd, it.slot)
+        if sc <= 0.25 { continue }
+        let over_slot = match per_slot_cap {
+            .Some(psc) => sc > psc + RES_EPS,
+            .None => false,
+        }
+        if is_slot_pinned(exclude_mask, it.slot) && !over_slot { continue }
+        exp_ranked.push((sc, it.slot))
+    }
+    if exp_ranked.len() == 0u64 { return .None }
+    for i in 1u64..exp_ranked.len() {
+        let key = exp_ranked[i]
+        let j = i
+        while j > 0u64 && exp_ranked[j - 1u64].0 < key.0 {
+            exp_ranked[j] = exp_ranked[j - 1u64]
+            j = j - 1u64
+        }
+        exp_ranked[j] = key
+    }
+
+    let exp_slots = Vec.new<sebbuild.poe_types.ItemSlot>()
+    let take_n = if exp_ranked.len() < 8u64 { exp_ranked.len() } else { 8u64 }
+    for i in 0u64..take_n {
+        exp_slots.push(exp_ranked[i].1)
+    }
+
+    let has_kt = state_has_kalandra_ring(cur_st.items.view_of())
+    if has_kt {
+        let ring_pair_arr: [sebbuild.poe_types.ItemSlot; 2] = [.Ring1, .Ring2]
+        for rsl in ring_pair_arr {
+            if is_slot_pinned(pinned_mask, rsl) { continue }
+            if find_item_idx(cur_st.items.view_of(), rsl) is .None { continue }
+            let present = false
+            for s in exp_slots {
+                if s == rsl { present = true; break }
+            }
+            if !present { exp_slots.push(rsl) }
+        }
+    }
+
+    let attr_bud = stage_attr_budget_opt(stage)
+    let base_obj: f64 = cur_sim.objective
+    let evals = 0i32
+
+    // Gather per-slot candidate lists: (slot, Vec<(item, delta_val, cost)>).
+    let active_slots = Vec.new<sebbuild.poe_types.ItemSlot>()
+    let slot_items = Vec.new<Vec<(sebbuild.poe_types.LiteralItem, f64, f64)>>()
+
+    for sl in exp_slots {
+        let .Some(it_old) = get_item_clone(cur_st.items.view_of(), sl) else { continue }
+        let c_old = single_item_cost_div(econ_db, it_old, stage.tier)
+        let list_sl = Vec.new<(sebbuild.poe_types.LiteralItem, f64, f64)>()
+        list_sl.push((sebbuild.poe_gear_synth.clone_literal_item(it_old), 0.0, c_old))
+        let seen_fps = Vec.new<u64>()
+        seen_fps.push(sebbuild.poe_opt_io.item_fingerprint(it_old))
+
+        // Caller-supplied budget downgrade candidates for this slot.
+        for e in alt_cands {
+            if e.slot != sl { continue }
+            let fin_e = finalize_item_safe(item_db, e.item, stage.char_lv)
+            let fp = sebbuild.poe_opt_io.item_fingerprint(fin_e)
+            let dup = false
+            for sfp in seen_fps { if sfp == fp { dup = true; break } }
+            if dup { continue }
+            let c_cost = single_item_cost_div(econ_db, fin_e, stage.tier)
+            if c_cost >= c_old - RES_EPS { continue }
+            match per_slot_cap {
+                .Some(psc) => { if c_cost > psc + RES_EPS { continue } }
+                .None => {}
+            }
+            let dv: f64 = if e.has_score {
+                e.score - base_obj
+            } else {
+                let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 1] = [(sl, sebbuild.poe_gear_synth.clone_literal_item(fin_e))]
+                match apply_multi_slot_swap(item_db, cur_st, upd, attr_bud, pinned_mask) {
+                    .Some(probe) => {
+                        let rp = eval_fn(probe)
+                        evals = evals + 1i32
+                        let pen: f64 = if rp.legal { 0.0 } else { 0.5 * rp.legality_errors.len().to_f64() }
+                        rp.objective - base_obj - pen
+                    }
+                    .None => continue,
+                }
+            }
+            seen_fps.push(fp)
+            list_sl.push((fin_e, dv, c_cost))
+        }
+
+        // Built-in fallback 1: strip corrupted/sanctified flags on Rare items.
+        if it_old.rarity == .Rare && (it_old.corrupted || it_old.is_sanctified || it_old.corrupted_implicit_lines.len() > 0u64) {
+            let stripped = sebbuild.poe_gear_synth.clone_literal_item(it_old)
+            stripped.corrupted = false
+            stripped.is_sanctified = false
+            stripped.corrupted_implicit_lines = []
+            let fin_s = finalize_item_safe(item_db, stripped, stage.char_lv)
+            let fp = sebbuild.poe_opt_io.item_fingerprint(fin_s)
+            let dup = false
+            for sfp in seen_fps { if sfp == fp { dup = true; break } }
+            let sc_c = single_item_cost_div(econ_db, fin_s, stage.tier)
+            if !dup && sc_c < c_old - RES_EPS {
+                let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 1] = [(sl, sebbuild.poe_gear_synth.clone_literal_item(fin_s))]
+                match apply_multi_slot_swap(item_db, cur_st, upd, attr_bud, pinned_mask) {
+                    .Some(probe) => {
+                        let rp = eval_fn(probe)
+                        evals = evals + 1i32
+                        let pen: f64 = if rp.legal { 0.0 } else { 0.5 * rp.legality_errors.len().to_f64() }
+                        seen_fps.push(fp)
+                        list_sl.push((fin_s, rp.objective - base_obj - pen, sc_c))
+                    }
+                    .None => {}
+                }
+            }
+        }
+
+        // Built-in fallback 2: step down affixes on Rare items.
+        if it_old.rarity == .Rare && it_old.affixes.len() > 1u64 {
+            let step = sebbuild.poe_gear_synth.clone_literal_item(it_old)
+            let keep_n = if it_old.affixes.len() > 2u64 { it_old.affixes.len() - 2u64 } else { 1u64 }
+            let new_affs = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+            for ai in 0u64..keep_n { new_affs.push(it_old.affixes[ai].clone()) }
+            step.affixes = new_affs
+            step.corrupted = false
+            step.is_sanctified = false
+            step.corrupted_implicit_lines = []
+            let fin_st = finalize_item_safe(item_db, step, stage.char_lv)
+            let fp = sebbuild.poe_opt_io.item_fingerprint(fin_st)
+            let dup = false
+            for sfp in seen_fps { if sfp == fp { dup = true; break } }
+            let sc_c = single_item_cost_div(econ_db, fin_st, stage.tier)
+            if !dup && sc_c < c_old - RES_EPS {
+                let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 1] = [(sl, sebbuild.poe_gear_synth.clone_literal_item(fin_st))]
+                match apply_multi_slot_swap(item_db, cur_st, upd, attr_bud, pinned_mask) {
+                    .Some(probe) => {
+                        let rp = eval_fn(probe)
+                        evals = evals + 1i32
+                        let pen: f64 = if rp.legal { 0.0 } else { 0.5 * rp.legality_errors.len().to_f64() }
+                        seen_fps.push(fp)
+                        list_sl.push((fin_st, rp.objective - base_obj - pen, sc_c))
+                    }
+                    .None => {}
+                }
+            }
+        }
+
+        if list_sl.len() >= 2u64 || (has_kt && (sl == .Ring1 || sl == .Ring2)) {
+            active_slots.push(sl)
+            slot_items.push(list_sl)
+        }
+    }
+
+    if active_slots.len() == 0u64 { return .None }
+
+    let r1_idx = -1i32
+    let r2_idx = -1i32
+    let active_cost_sum: f64 = 0.0
+    for i in 0u64..active_slots.len() {
+        if active_slots[i] == .Ring1 { r1_idx = i.to_i32() }
+        if active_slots[i] == .Ring2 { r2_idx = i.to_i32() }
+        match get_item_clone(cur_st.items.view_of(), active_slots[i]) {
+            .Some(it) => { active_cost_sum = active_cost_sum + single_item_cost_div(econ_db, it, stage.tier) }
+            .None => {}
+        }
+    }
+    let pair_rings = has_kt && r1_idx >= 0i32 && r2_idx >= 0i32
+    let other_cost: f64 = if cur_total > active_cost_sum { cur_total - active_cost_sum } else { 0.0 }
+    let eff_cost_cap: f64 = cap_div - other_cost
+    if eff_cost_cap < 0.0 - RES_EPS { return .None }
+
+    let cur_stats = default_current_stats_from_state(cur_st, cur_sim, stage)
+    let cap_res = build_mmkp_resource_caps(cur_st, cur_stats, active_slots.view_of(), stage, 5.0)
+    let tag_names = Vec.new<str>()
+    let groups = Vec.new<Vec<sebbuild.poe_specs.MmkpCandidate>>()
+    let group_is_ring_pair = Vec.new<bool>()
+    let group_slot_a = Vec.new<sebbuild.poe_types.ItemSlot>()
+    let group_slot_b = Vec.new<sebbuild.poe_types.ItemSlot>()
+    let group_orig_a = Vec.new<u64>()
+    let group_orig_b = Vec.new<u64>()
+
+    for i in 0u64..active_slots.len() {
+        let sl = active_slots[i]
+        if pair_rings && (sl == .Ring1 || sl == .Ring2) { continue }
+        let gi = groups.len().to_i32()
+        let grp = Vec.new<sebbuild.poe_specs.MmkpCandidate>()
+        for j in 0u64..slot_items[i].len() {
+            let (it, dv, cost) = slot_items[i][j]
+            grp.push(make_mmkp_cand(item_db, sl, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, mut tag_names))
+        }
+        groups.push(grp)
+        group_is_ring_pair.push(false)
+        group_slot_a.push(sl)
+        group_slot_b.push(sl)
+        group_orig_a.push(i)
+        group_orig_b.push(i)
+    }
+
+    if pair_rings {
+        let gi = groups.len().to_i32()
+        let i1 = r1_idx.to_u64()
+        let i2 = r2_idx.to_u64()
+        let r1_c = Vec.new<sebbuild.poe_specs.MmkpCandidate>()
+        let r1_k = Vec.new<bool>()
+        for j in 0u64..slot_items[i1].len() {
+            let (it, dv, cost) = slot_items[i1][j]
+            r1_c.push(make_mmkp_cand(item_db, .Ring1, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, mut tag_names))
+            r1_k.push(item_is_kalandra(it))
+        }
+        let r2_c = Vec.new<sebbuild.poe_specs.MmkpCandidate>()
+        let r2_k = Vec.new<bool>()
+        for j in 0u64..slot_items[i2].len() {
+            let (it, dv, cost) = slot_items[i2][j]
+            r2_c.push(make_mmkp_cand(item_db, .Ring2, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, mut tag_names))
+            r2_k.push(item_is_kalandra(it))
+        }
+        let paired = sebbuild.poe_specs.build_ring_pair_group(r1_c, r2_c, r1_k, r2_k, 8i32)
+        if paired.len() > 0u64 {
+            groups.push(paired)
+            group_is_ring_pair.push(true)
+            group_slot_a.push(.Ring1)
+            group_slot_b.push(.Ring2)
+            group_orig_a.push(i1)
+            group_orig_b.push(i2)
+        }
+    }
+
+    if groups.len() == 0u64 { return .None }
+
+    let sols = sebbuild.poe_specs.solve_mmkp_topk_native(
+        groups, cap_res.caps_vec, true, eff_cost_cap, 6i32, 1i32, 30000i32
+    )
+    if sols.len() == 0u64 {
+        let rel_caps = Vec.with_capacity<f64>(cap_res.caps_vec.len())
+        for m in 0u64..cap_res.caps_vec.len() {
+            rel_caps.push(if m < 8u64 { cap_res.caps_vec[m] + 25.0 } else { cap_res.caps_vec[m] })
+        }
+        sols = sebbuild.poe_specs.solve_mmkp_topk_native(
+            groups, rel_caps, true, eff_cost_cap, 6i32, 1i32, 20000i32
+        )
+        if sols.len() == 0u64 {
+            match sebbuild.poe_specs.solve_mmkp_mheu_native(groups, rel_caps, true, eff_cost_cap, 120i32) {
+                .Some(ms) => {
+                    if ms.feasible { sols.push(ms) }
+                }
+                .None => {}
+            }
+        }
+    }
+
+    let min_iir: f64 = stage.min_item_rarity
+    let cur_iir_ok = min_iir <= 0.0 || cur_sim.item_rarity_pct >= min_iir - RES_EPS
+    let best_found = false
+    let best_st = clone_build_state(cur_st)
+    let best_sim = clone_sim_result(cur_sim)
+
+    for sol in sols {
+        let updates = Vec.new<(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem)>()
+        for gi in 0u64..sol.indices.len() {
+            let ji = sol.indices[gi].to_u64()
+            let c = groups[gi][ji]
+            if group_is_ring_pair[gi] {
+                let oa = group_orig_a[gi]
+                let ob = group_orig_b[gi]
+                let it1 = sebbuild.poe_gear_synth.clone_literal_item(slot_items[oa][c.payload_a.to_u64()].0)
+                let it2 = sebbuild.poe_gear_synth.clone_literal_item(slot_items[ob][c.payload_b.to_u64()].0)
+                updates.push((group_slot_a[gi], it1))
+                updates.push((group_slot_b[gi], it2))
+            } else {
+                let oa = group_orig_a[gi]
+                let it_u = sebbuild.poe_gear_synth.clone_literal_item(slot_items[oa][c.payload_a.to_u64()].0)
+                updates.push((group_slot_a[gi], it_u))
+            }
+        }
+        let .Some(cand) = apply_multi_slot_swap(item_db, cur_st, updates.view_of(), attr_bud, pinned_mask) else { continue }
+        let (ok_c, _tc, _bdc) = whole_build_cost_within_budget(econ_db, cand, stage)
+        if !ok_c { continue }
+        let r_c = eval_fn(cand)
+        evals = evals + 1i32
+        if cur_sim.legal && !r_c.legal { continue }
+        if cur_iir_ok && min_iir > 0.0 && r_c.item_rarity_pct < min_iir - RES_EPS { continue }
+        let better = if !best_found {
+            true
+        } else if r_c.legal && !best_sim.legal {
+            true
+        } else if r_c.legal == best_sim.legal && r_c.legality_errors.len() < best_sim.legality_errors.len() {
+            true
+        } else if r_c.legal == best_sim.legal && r_c.legality_errors.len() == best_sim.legality_errors.len() && r_c.objective > best_sim.objective {
+            true
+        } else {
+            false
+        }
+        if better {
+            best_found = true
+            best_st = cand
+            best_sim = r_c
+        }
+    }
+
+    if best_found {
+        .Some(RepairOutcome { state: best_st, sim: best_sim, changed: true, evals: evals })
+    } else {
+        .None
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3. repair_whole_build_budget (MMKP Phase 0 + Greedy Fallback)
+// ---------------------------------------------------------------------------
+
+pub fn repair_whole_build_budget(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    econ_db: sebbuild.poe_economy.EconomyDb,
+    state: sebbuild.poe_types.BuildState,
+    sim_res: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+    alt_cands: [SlotCandEntry],
+    exclude_mask: u32,
+    pinned_mask: u32,
+    eval_fn: |sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult from {},
+) -> RepairOutcome {
+    let (ok0, _tot0, bd0) = whole_build_cost_within_budget(econ_db, state, stage)
+    if ok0 {
+        return RepairOutcome {
+            state: clone_build_state(state),
+            sim: clone_sim_result(sim_res),
+            changed: false,
+            evals: 0i32,
+        }
+    }
+    let cap_opt: Option<f64> = match stage.budget_cap_div {
+        .Some(c) => .Some(c),
+        .None => sebbuild.poe_economy.tier_total_build_cap_div(stage.tier),
+    }
+    let per_slot_cap = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
+    let cur_st = clone_build_state(state)
+    let cur_sim = clone_sim_result(sim_res)
+    let evals = 0i32
+    let changed = false
+
+    // Phase 0: Global MMKP budget repair pass.
+    match cap_opt {
+        .Some(cap) => {
+            match run_mmkp_budget_repair_pass(
+                item_db, econ_db, cur_st, cur_sim, stage, cap, per_slot_cap, bd0, alt_cands, exclude_mask, pinned_mask, eval_fn
+            ) {
+                .Some(out) => return out,
+                .None => {}
+            }
+        }
+        .None => {}
+    }
+
+    // Greedy fallback: up to 20 iterations of socketable downgrade -> special mod strip -> affix step-down.
+    let min_iir: f64 = stage.min_item_rarity
+    for _it in 0i32..20i32 {
+        let (ok_now, tot_now, bd_now) = whole_build_cost_within_budget(econ_db, cur_st, stage)
+        if ok_now { break }
+        let cur_viols = bd_now.violations.len()
+        let cur_iir_ok = min_iir <= 0.0 || cur_sim.item_rarity_pct >= min_iir - RES_EPS
+        let progressed = false
+
+        // A) Downgrade the most expensive socketable to the cheapest legal compatible augment.
+        let best_aug_cost: f64 = 0.0
+        let best_aug_slot: Option<sebbuild.poe_types.ItemSlot> = .None
+        let best_aug_idx = -1i32
+        for it in cur_st.items {
+            if is_slot_pinned(pinned_mask, it.slot) { continue }
+            for ai in 0u64..it.augments.len() {
+                let ac = sebbuild.poe_economy.estimate_socketable_cost_div(econ_db, it.augments[ai]).div
+                if ac > best_aug_cost + 0.05 {
+                    best_aug_cost = ac
+                    best_aug_slot = .Some(it.slot)
+                    best_aug_idx = ai.to_i32()
+                }
+            }
+        }
+        match best_aug_slot {
+            .Some(sl) => {
+                match get_item_clone(cur_st.items.view_of(), sl) {
+                    .Some(it) => {
+                        let cheapest_name = ""
+                        let cheapest_cost: f64 = best_aug_cost
+                        for ai in 0u64..item_db.augments.len() {
+                            let ad = item_db.augments[ai]
+                            if !augment_legal_for_item(item_db, ad.id, it, stage.char_lv) { continue }
+                            if aug_conflicts_limit(item_db, cur_st.items.view_of(), ad.id, sl, best_aug_idx) { continue }
+                            let uc = sebbuild.poe_economy.estimate_socketable_cost_div(econ_db, ad.name).div
+                            if uc < cheapest_cost - RES_EPS {
+                                cheapest_cost = uc
+                                cheapest_name = ad.name.clone()
+                            }
+                        }
+                        if cheapest_name.len() > 0u64 {
+                            let it_c = sebbuild.poe_gear_synth.clone_literal_item(it)
+                            it_c.augments[best_aug_idx.to_u64()] = cheapest_name
+                            let fin_c = finalize_item_safe(item_db, it_c, stage.char_lv)
+                            let trial = with_item_replaced(cur_st, sl, fin_c)
+                            let (_ok_t, tot_t, bd_t) = whole_build_cost_within_budget(econ_db, trial, stage)
+                            let r_t = eval_fn(trial)
+                            evals = evals + 1i32
+                            if (tot_t < tot_now - RES_EPS || bd_t.violations.len() < cur_viols) &&
+                               !(cur_sim.legal && !r_t.legal) &&
+                               !(cur_iir_ok && min_iir > 0.0 && r_t.item_rarity_pct < min_iir - RES_EPS) {
+                                cur_st = trial
+                                cur_sim = r_t
+                                changed = true
+                                progressed = true
+                            }
+                        }
+                    }
+                    .None => {}
+                }
+            }
+            .None => {}
+        }
+
+        // B) Apply caller-supplied downgrade candidates (handles Unique -> Rare) or strip/step-down Rare slots.
+        if !progressed {
+            let ranked = Vec.new<(f64, sebbuild.poe_types.ItemSlot)>()
+            for it in cur_st.items {
+                if is_slot_pinned(pinned_mask, it.slot) || is_flask_or_charm_slot(it.slot) { continue }
+                let sc = slot_cost_in_breakdown(bd_now, it.slot)
+                if sc > 0.05 { ranked.push((sc, it.slot)) }
+            }
+            for i in 1u64..ranked.len() {
+                let key = ranked[i]
+                let j = i
+                while j > 0u64 && ranked[j - 1u64].0 < key.0 {
+                    ranked[j] = ranked[j - 1u64]
+                    j = j - 1u64
+                }
+                ranked[j] = key
+            }
+            for rk in ranked {
+                let sl = rk.1
+                let .Some(it) = get_item_clone(cur_st.items.view_of(), sl) else { continue }
+                let cand_list = Vec.new<sebbuild.poe_types.LiteralItem>()
+                for e in alt_cands {
+                    if e.slot == sl {
+                        cand_list.push(sebbuild.poe_gear_synth.clone_literal_item(e.item))
+                    }
+                }
+                if it.rarity == .Rare {
+                    if it.corrupted || it.is_sanctified || it.corrupted_implicit_lines.len() > 0u64 {
+                        let s = sebbuild.poe_gear_synth.clone_literal_item(it)
+                        s.corrupted = false
+                        s.is_sanctified = false
+                        s.corrupted_implicit_lines = []
+                        cand_list.push(s)
+                    } else if it.affixes.len() > 1u64 {
+                        let s = sebbuild.poe_gear_synth.clone_literal_item(it)
+                        let kn = if it.affixes.len() > 2u64 { it.affixes.len() - 2u64 } else { 1u64 }
+                        let na = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+                        for ai in 0u64..kn { na.push(it.affixes[ai].clone()) }
+                        s.affixes = na
+                        cand_list.push(s)
+                    }
+                }
+                for cit in cand_list {
+                    let fin_c = finalize_item_safe(item_db, cit, stage.char_lv)
+                    let trial = with_item_replaced(cur_st, sl, fin_c)
+                    let (_ok_t, tot_t, bd_t) = whole_build_cost_within_budget(econ_db, trial, stage)
+                    if !(tot_t < tot_now - RES_EPS || bd_t.violations.len() < cur_viols) { continue }
+                    let r_t = eval_fn(trial)
+                    evals = evals + 1i32
+                    if cur_sim.legal && !r_t.legal { continue }
+                    if cur_iir_ok && min_iir > 0.0 && r_t.item_rarity_pct < min_iir - RES_EPS { continue }
+                    cur_st = trial
+                    cur_sim = r_t
+                    changed = true
+                    progressed = true
+                    break
+                }
+                if progressed { break }
+            }
+        }
+
+        if !progressed { break }
+    }
+
+    RepairOutcome { state: cur_st, sim: cur_sim, changed: changed, evals: evals }
+}
+
+// ---------------------------------------------------------------------------
+// 4. run_coupled_2slot_and_knapsack_sweep (W21 fixes!)
+//    - Deduped & capped `knap_jobs`
+//    - Real delta scores for `cheap_pool` entries
+//    - `min_hamming=1` always included/merged for RingPair / multi-group MMKP
+// ---------------------------------------------------------------------------
+
+pub fn coupled_2slot_pairs() -> [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.ItemSlot); 12] {
+    [
+        (.Weapon1, .Offhand1),
+        (.Weapon1, .Gloves),
+        (.Weapon1, .Amulet),
+        (.Weapon1, .Ring1),
+        (.Ring1, .Ring2),
+        (.Ring1, .Belt),
+        (.Body, .Helmet),
+        (.Body, .Boots),
+        (.Helmet, .Gloves),
+        (.Gloves, .Boots),
+        (.Amulet, .Belt),
+        (.Boots, .Belt),
+    ]
+}
+
+fn contains_slot(xs: [sebbuild.poe_types.ItemSlot], s: sebbuild.poe_types.ItemSlot) -> bool {
+    for x in xs { if x == s { return true } }
+    false
+}
+
+fn pair_job_fp(
+    sl_a: sebbuild.poe_types.ItemSlot,
+    fp_a: u64,
+    sl_b: sebbuild.poe_types.ItemSlot,
+    fp_b: u64,
+) -> u64 {
+    let ia = sebbuild.poe_types.ItemSlot.index(sl_a)
+    let ib = sebbuild.poe_types.ItemSlot.index(sl_b)
+    let h = sebbuild.poe_opt_io.FNV_OFFSET_BASIS
+    if ia <= ib {
+        h = sebbuild.poe_opt_io.fnv1a_u64(h, ia)
+        h = sebbuild.poe_opt_io.fnv1a_u64(h, fp_a)
+        h = sebbuild.poe_opt_io.fnv1a_u64(h, ib)
+        h = sebbuild.poe_opt_io.fnv1a_u64(h, fp_b)
+    } else {
+        h = sebbuild.poe_opt_io.fnv1a_u64(h, ib)
+        h = sebbuild.poe_opt_io.fnv1a_u64(h, fp_b)
+        h = sebbuild.poe_opt_io.fnv1a_u64(h, ia)
+        h = sebbuild.poe_opt_io.fnv1a_u64(h, fp_a)
+    }
+    h
+}
+
+pub fn run_coupled_2slot_and_knapsack_sweep(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    econ_db: sebbuild.poe_economy.EconomyDb,
+    state: sebbuild.poe_types.BuildState,
+    sim_res: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+    pools: KnapSweepPools,
+    cfg: CoupledSweepConfig,
+    pinned_mask: u32,
+    eval_fn: |sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult from {},
+) -> RepairOutcome {
+    let cur_st = clone_build_state(state)
+    let cur_sim = clone_sim_result(sim_res)
+    let cur_sc: f64 = free_search_score(cur_sim, stage, cfg.ehp_bonus_weight, 0.0)
+    let changed = false
+    let evals = 0i32
+    let attr_bud = stage_attr_budget_opt(stage)
+    let cap_opt: Option<f64> = match stage.budget_cap_div {
+        .Some(c) => .Some(c),
+        .None => sebbuild.poe_economy.tier_total_build_cap_div(stage.tier),
+    }
+
+    // Phase C1: Coupled 12-pair 2-slot sweep.
+    let pairs = coupled_2slot_pairs()
+    let pair_cap = if cfg.pair_cap > 0u64 { cfg.pair_cap } else { 5u64 }
+    for pr in pairs {
+        let sl_a = pr.0
+        let sl_b = pr.1
+        let pool_a = Vec.new<sebbuild.poe_types.LiteralItem>()
+        let pool_b = Vec.new<sebbuild.poe_types.LiteralItem>()
+        for e in pools.pareto {
+            if e.slot == sl_a && pool_a.len() < pair_cap { pool_a.push(sebbuild.poe_gear_synth.clone_literal_item(e.item)) }
+            if e.slot == sl_b && pool_b.len() < pair_cap { pool_b.push(sebbuild.poe_gear_synth.clone_literal_item(e.item)) }
+        }
+        if pool_a.len() == 0u64 || pool_b.len() == 0u64 { continue }
+
+        let seen_p = Vec.new<u64>()
+        let best_found = false
+        let best_sc: f64 = cur_sc
+        let best_st = clone_build_state(cur_st)
+        let best_sim = clone_sim_result(cur_sim)
+
+        for it_a in pool_a {
+            let fp_a = sebbuild.poe_opt_io.item_fingerprint(it_a)
+            for it_b in pool_b {
+                let fp_b = sebbuild.poe_opt_io.item_fingerprint(it_b)
+                let pk = pair_job_fp(sl_a, fp_a, sl_b, fp_b)
+                let dup = false
+                for sp in seen_p { if sp == pk { dup = true; break } }
+                if dup { continue }
+                seen_p.push(pk)
+                let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 2] = [
+                    (sl_a, sebbuild.poe_gear_synth.clone_literal_item(it_a)),
+                    (sl_b, sebbuild.poe_gear_synth.clone_literal_item(it_b)),
+                ]
+                let .Some(cand) = apply_multi_slot_swap(item_db, cur_st, upd, attr_bud, pinned_mask) else { continue }
+                let (ok_b, _tb, _bdb) = whole_build_cost_within_budget(econ_db, cand, stage)
+                if !ok_b { continue }
+                let r_c = eval_fn(cand)
+                evals = evals + 1i32
+                if cur_sim.legal && !r_c.legal { continue }
+                let sc_c: f64 = free_search_score(r_c, stage, cfg.ehp_bonus_weight, 0.0)
+                if sc_c > best_sc + SCORE_EPS {
+                    best_found = true
+                    best_sc = sc_c
+                    best_st = cand
+                    best_sim = r_c
+                }
+            }
+        }
+        if best_found {
+            cur_st = best_st
+            cur_sim = best_sim
+            cur_sc = best_sc
+            changed = true
+        }
+    }
+
+    // Phase C2: Knapsack budget reallocation (FIX W21: deduped & capped `knap_jobs`).
+    match cap_opt {
+        .Some(cap) => {
+            if pools.over_budget_hi.len() > 0u64 && pools.cheap.len() > 0u64 {
+                let (_ok_now, cur_total, _bd_now) = whole_build_cost_within_budget(econ_db, cur_st, stage)
+                let seen_kj = Vec.new<u64>()
+                let knap_jobs = Vec.new<sebbuild.poe_types.BuildState>()
+                let max_kj = if cfg.max_knap_jobs > 0u64 { cfg.max_knap_jobs } else { 128u64 }
+
+                for hi in pools.over_budget_hi {
+                    if knap_jobs.len() >= max_kj { break }
+                    if hi.has_score && hi.score <= cur_sc + SCORE_EPS { continue }
+                    let cur_a_cost: f64 = match get_item_clone(cur_st.items.view_of(), hi.slot) {
+                        .Some(ca) => single_item_cost_div(econ_db, ca, stage.tier),
+                        .None => 0.0,
+                    }
+                    let excess: f64 = cur_total - cur_a_cost + hi.cost_div - cap
+                    let fp_hi = sebbuild.poe_opt_io.item_fingerprint(hi.item)
+                    for lo in pools.cheap {
+                        if knap_jobs.len() >= max_kj { break }
+                        if lo.slot == hi.slot { continue }
+                        let cur_b_cost: f64 = match get_item_clone(cur_st.items.view_of(), lo.slot) {
+                            .Some(cb) => single_item_cost_div(econ_db, cb, stage.tier),
+                            .None => 0.0,
+                        }
+                        let freed: f64 = cur_b_cost - lo.cost_div
+                        if freed + RES_EPS < excess { continue }
+                        let fp_lo = sebbuild.poe_opt_io.item_fingerprint(lo.item)
+                        let pk = pair_job_fp(hi.slot, fp_hi, lo.slot, fp_lo)
+                        let dup = false
+                        for sp in seen_kj { if sp == pk { dup = true; break } }
+                        if dup { continue }
+                        let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 2] = [
+                            (hi.slot, sebbuild.poe_gear_synth.clone_literal_item(hi.item)),
+                            (lo.slot, sebbuild.poe_gear_synth.clone_literal_item(lo.item)),
+                        ]
+                        let .Some(cand) = apply_multi_slot_swap(item_db, cur_st, upd, attr_bud, pinned_mask) else { continue }
+                        seen_kj.push(pk)
+                        knap_jobs.push(cand)
+                    }
+                }
+
+                let best_found = false
+                let best_sc: f64 = cur_sc
+                let best_st_k = clone_build_state(cur_st)
+                let best_sim_k = clone_sim_result(cur_sim)
+                for cand in knap_jobs {
+                    let (ok_b, _tb, _bdb) = whole_build_cost_within_budget(econ_db, cand, stage)
+                    if !ok_b { continue }
+                    let r_c = eval_fn(cand)
+                    evals = evals + 1i32
+                    if cur_sim.legal && !r_c.legal { continue }
+                    let sc_c: f64 = free_search_score(r_c, stage, cfg.ehp_bonus_weight, 0.0)
+                    if sc_c > best_sc + SCORE_EPS {
+                        best_found = true
+                        best_sc = sc_c
+                        best_st_k = clone_build_state(cand)
+                        best_sim_k = clone_sim_result(r_c)
+                    }
+                }
+                if best_found {
+                    cur_st = clone_build_state(best_st_k)
+                    cur_sim = clone_sim_result(best_sim_k)
+                    cur_sc = best_sc
+                    changed = true
+                }
+            }
+        }
+        .None => {}
+    }
+
+    // Phase C3: Multi-slot MMKP coupled reallocation (supports Kalandra's Touch RingPair).
+    // FIX W21:
+    //   1) Compute REAL score deltas for `cheap_pool` entries without precomputed score via `eval_fn`.
+    //   2) Always include/merge `min_hamming=1` solutions so single-group and RingPair upgrades are never missed!
+    let (_ok_m, cur_total_m, _bd_m) = whole_build_cost_within_budget(econ_db, cur_st, stage)
+    let all_slots = Vec.new<sebbuild.poe_types.ItemSlot>()
+    for e in pools.pareto {
+        if !is_flask_or_charm_slot(e.slot) && !contains_slot(all_slots.view_of(), e.slot) {
+            all_slots.push(e.slot)
+        }
+    }
+    for e in pools.over_budget_hi {
+        if !is_flask_or_charm_slot(e.slot) && !contains_slot(all_slots.view_of(), e.slot) {
+            all_slots.push(e.slot)
+        }
+    }
+    for e in pools.cheap {
+        if !is_flask_or_charm_slot(e.slot) && !contains_slot(all_slots.view_of(), e.slot) {
+            all_slots.push(e.slot)
+        }
+    }
+
+    let slot_list_items = Vec.new<Vec<(sebbuild.poe_types.LiteralItem, f64, f64)>>()
+    let real_delta_cache_fp = Vec.new<(sebbuild.poe_types.ItemSlot, u64)>()
+    let real_delta_cache_val = Vec.new<f64>()
+
+    let r1_has_kt = false
+    let r2_has_kt = false
+
+    for sl in all_slots {
+        let entries_sl = Vec.new<(sebbuild.poe_types.LiteralItem, f64, f64)>()
+        let seen_fp = Vec.new<u64>()
+        match get_item_clone(cur_st.items.view_of(), sl) {
+            .Some(inc_it) => {
+                let inc_cost = single_item_cost_div(econ_db, inc_it, stage.tier)
+                if sl == .Ring1 && item_is_kalandra(inc_it) { r1_has_kt = true }
+                if sl == .Ring2 && item_is_kalandra(inc_it) { r2_has_kt = true }
+                seen_fp.push(sebbuild.poe_opt_io.item_fingerprint(inc_it))
+                entries_sl.push((sebbuild.poe_gear_synth.clone_literal_item(inc_it), 0.0, inc_cost))
+            }
+            .None => {}
+        }
+
+        // Pareto & over-budget entries (carry real scores when present).
+        for src_kind in [0i32, 1i32, 2i32] {
+            let src = if src_kind == 0i32 {
+                pools.pareto.view_of()
+            } else if src_kind == 1i32 {
+                pools.over_budget_hi.view_of()
+            } else {
+                pools.cheap.view_of()
+            }
+            for e in src {
+                if e.slot != sl { continue }
+                let fp = sebbuild.poe_opt_io.item_fingerprint(e.item)
+                let dup = false
+                for sfp in seen_fp { if sfp == fp { dup = true; break } }
+                if dup { continue }
+                if sl == .Ring1 && item_is_kalandra(e.item) { r1_has_kt = true }
+                if sl == .Ring2 && item_is_kalandra(e.item) { r2_has_kt = true }
+
+                let dv: f64 = if e.has_score {
+                    e.score - cur_sc
+                } else {
+                    // FIX W21: Compute real delta score via eval_fn (cached by (slot, fp)).
+                    let found_c = -1i32
+                    for ci in 0u64..real_delta_cache_fp.len() {
+                        if real_delta_cache_fp[ci].0 == sl && real_delta_cache_fp[ci].1 == fp {
+                            found_c = ci.to_i32()
+                            break
+                        }
+                    }
+                    if found_c >= 0i32 {
+                        real_delta_cache_val[found_c.to_u64()]
+                    } else {
+                        let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 1] = [(sl, sebbuild.poe_gear_synth.clone_literal_item(e.item))]
+                        let computed: f64 = match apply_multi_slot_swap(item_db, cur_st, upd, attr_bud, pinned_mask) {
+                            .Some(probe) => {
+                                let rp = eval_fn(probe)
+                                evals = evals + 1i32
+                                free_search_score(rp, stage, cfg.ehp_bonus_weight, 0.0) - cur_sc
+                            }
+                            .None => -1e6,
+                        }
+                        real_delta_cache_fp.push((sl, fp))
+                        real_delta_cache_val.push(computed)
+                        computed
+                    }
+                }
+                if dv > -1e5 {
+                    seen_fp.push(fp)
+                    entries_sl.push((sebbuild.poe_gear_synth.clone_literal_item(e.item), dv, e.cost_div))
+                }
+            }
+        }
+        slot_list_items.push(entries_sl)
+    }
+
+    let pair_rings = (r1_has_kt || r2_has_kt) &&
+        (find_item_idx(cur_st.items.view_of(), .Ring1) is .Some(_)) &&
+        (find_item_idx(cur_st.items.view_of(), .Ring2) is .Some(_))
+
+    // Ensure both Ring1 and Ring2 are present in `all_slots` if `pair_rings`.
+    if pair_rings {
+        let rings: [sebbuild.poe_types.ItemSlot; 2] = [.Ring1, .Ring2]
+        for rsl in rings {
+            if !contains_slot(all_slots.view_of(), rsl) {
+                match get_item_clone(cur_st.items.view_of(), rsl) {
+                    .Some(rinc) => {
+                        let lst = Vec.new<(sebbuild.poe_types.LiteralItem, f64, f64)>()
+                        lst.push((rinc, 0.0, single_item_cost_div(econ_db, rinc, stage.tier)))
+                        all_slots.push(rsl)
+                        slot_list_items.push(lst)
+                    }
+                    .None => {}
+                }
+            }
+        }
+    }
+
+    let active_slots = Vec.new<sebbuild.poe_types.ItemSlot>()
+    let active_items = Vec.new<Vec<(sebbuild.poe_types.LiteralItem, f64, f64)>>()
+    for i in 0u64..all_slots.len() {
+        let sl = all_slots[i]
+        if slot_list_items[i].len() >= 2u64 || (pair_rings && (sl == .Ring1 || sl == .Ring2)) {
+            active_slots.push(sl)
+            let copied_lst = Vec.with_capacity<(sebbuild.poe_types.LiteralItem, f64, f64)>(slot_list_items[i].len())
+            for entry in slot_list_items[i] {
+                copied_lst.push((sebbuild.poe_gear_synth.clone_literal_item(entry.0), entry.1, entry.2))
+            }
+            active_items.push(copied_lst)
+        }
+    }
+
+    if active_slots.len() >= 2u64 {
+        let cur_stats = default_current_stats_from_state(cur_st, cur_sim, stage)
+        let cap_res = build_mmkp_resource_caps(cur_st, cur_stats, active_slots.view_of(), stage, cfg.slack_margin)
+        let active_cost_sum: f64 = 0.0
+        let r1_idx = -1i32
+        let r2_idx = -1i32
+        for i in 0u64..active_slots.len() {
+            if active_slots[i] == .Ring1 { r1_idx = i.to_i32() }
+            if active_slots[i] == .Ring2 { r2_idx = i.to_i32() }
+            match get_item_clone(cur_st.items.view_of(), active_slots[i]) {
+                .Some(it) => { active_cost_sum = active_cost_sum + single_item_cost_div(econ_db, it, stage.tier) }
+                .None => {}
+            }
+        }
+        let has_cost_cap = false
+        let eff_cost_cap: f64 = 0.0
+        match cap_opt {
+            .Some(cap) => {
+                has_cost_cap = true
+                let other_cost: f64 = if cur_total_m > active_cost_sum { cur_total_m - active_cost_sum } else { 0.0 }
+                eff_cost_cap = cap - other_cost
+            }
+            .None => {}
+        }
+
+        let tag_names = Vec.new<str>()
+        let groups = Vec.new<Vec<sebbuild.poe_specs.MmkpCandidate>>()
+        let group_is_ring_pair = Vec.new<bool>()
+        let group_slot_a = Vec.new<sebbuild.poe_types.ItemSlot>()
+        let group_slot_b = Vec.new<sebbuild.poe_types.ItemSlot>()
+        let group_orig_a = Vec.new<u64>()
+        let group_orig_b = Vec.new<u64>()
+
+        for i in 0u64..active_slots.len() {
+            let sl = active_slots[i]
+            if pair_rings && r1_idx >= 0i32 && r2_idx >= 0i32 && (sl == .Ring1 || sl == .Ring2) {
+                continue
+            }
+            let gi = groups.len().to_i32()
+            let grp = Vec.new<sebbuild.poe_specs.MmkpCandidate>()
+            for j in 0u64..active_items[i].len() {
+                let (it, dv, cost) = active_items[i][j]
+                grp.push(make_mmkp_cand(item_db, sl, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, mut tag_names))
+            }
+            groups.push(grp)
+            group_is_ring_pair.push(false)
+            group_slot_a.push(sl)
+            group_slot_b.push(sl)
+            group_orig_a.push(i)
+            group_orig_b.push(i)
+        }
+
+        if pair_rings && r1_idx >= 0i32 && r2_idx >= 0i32 {
+            let gi = groups.len().to_i32()
+            let i1 = r1_idx.to_u64()
+            let i2 = r2_idx.to_u64()
+            let r1_c = Vec.new<sebbuild.poe_specs.MmkpCandidate>()
+            let r1_k = Vec.new<bool>()
+            for j in 0u64..active_items[i1].len() {
+                let (it, dv, cost) = active_items[i1][j]
+                r1_c.push(make_mmkp_cand(item_db, .Ring1, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, mut tag_names))
+                r1_k.push(item_is_kalandra(it))
+            }
+            let r2_c = Vec.new<sebbuild.poe_specs.MmkpCandidate>()
+            let r2_k = Vec.new<bool>()
+            for j in 0u64..active_items[i2].len() {
+                let (it, dv, cost) = active_items[i2][j]
+                r2_c.push(make_mmkp_cand(item_db, .Ring2, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, mut tag_names))
+                r2_k.push(item_is_kalandra(it))
+            }
+            let paired = sebbuild.poe_specs.build_ring_pair_group(r1_c, r2_c, r1_k, r2_k, 8i32)
+            if paired.len() > 0u64 {
+                groups.push(paired)
+                group_is_ring_pair.push(true)
+                group_slot_a.push(.Ring1)
+                group_slot_b.push(.Ring2)
+                group_orig_a.push(i1)
+                group_orig_b.push(i2)
+            }
+        }
+
+        if groups.len() > 0u64 && (!has_cost_cap || eff_cost_cap >= 0.0 - RES_EPS) {
+            let sols = Vec.new<sebbuild.poe_specs.MmkpSolution>()
+            let primary_h: i32 = if groups.len() >= 2u64 { 2i32 } else { 1i32 }
+            let sols_h = sebbuild.poe_specs.solve_mmkp_topk_native(
+                groups, cap_res.caps_vec, has_cost_cap, eff_cost_cap, cfg.mmkp_top_k, primary_h, cfg.mmkp_node_limit
+            )
+            dedup_merge_solutions(mut sols, sols_h.view_of())
+
+            // FIX W21: ALWAYS include `min_hamming=1` solutions whenever `pair_rings` is active
+            // (or if `sols` came back empty), so single-group & RingPair improvements are never missed!
+            if pair_rings || sols.len() == 0u64 || primary_h > 1i32 {
+                let k1: i32 = if cfg.mmkp_top_k > 8i32 { 8i32 } else { cfg.mmkp_top_k }
+                let sols_1 = sebbuild.poe_specs.solve_mmkp_topk_native(
+                    groups, cap_res.caps_vec, has_cost_cap, eff_cost_cap, k1, 1i32, 25000i32
+                )
+                dedup_merge_solutions(mut sols, sols_1.view_of())
+            }
+
+            let best_found = false
+            let best_sc: f64 = cur_sc
+            let best_st = clone_build_state(cur_st)
+            let best_sim = clone_sim_result(cur_sim)
+            let seen_c3 = Vec.new<u64>()
+
+            for sol in sols {
+                if sol.value <= SCORE_EPS { continue }
+                let updates = Vec.new<(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem)>()
+                let fp_c3 = sebbuild.poe_opt_io.FNV_OFFSET_BASIS
+                for gi in 0u64..sol.indices.len() {
+                    let ji = sol.indices[gi].to_u64()
+                    let c = groups[gi][ji]
+                    if group_is_ring_pair[gi] {
+                        let it1 = sebbuild.poe_gear_synth.clone_literal_item(active_items[group_orig_a[gi]][c.payload_a.to_u64()].0)
+                        let it2 = sebbuild.poe_gear_synth.clone_literal_item(active_items[group_orig_b[gi]][c.payload_b.to_u64()].0)
+                        let fp1 = sebbuild.poe_opt_io.item_fingerprint(it1)
+                        let fp2 = sebbuild.poe_opt_io.item_fingerprint(it2)
+                        updates.push((group_slot_a[gi], it1))
+                        updates.push((group_slot_b[gi], it2))
+                        fp_c3 = sebbuild.poe_opt_io.fnv1a_u64(fp_c3, fp1)
+                        fp_c3 = sebbuild.poe_opt_io.fnv1a_u64(fp_c3, fp2)
+                    } else {
+                        let it_u = sebbuild.poe_gear_synth.clone_literal_item(active_items[group_orig_a[gi]][c.payload_a.to_u64()].0)
+                        let fpu = sebbuild.poe_opt_io.item_fingerprint(it_u)
+                        updates.push((group_slot_a[gi], it_u))
+                        fp_c3 = sebbuild.poe_opt_io.fnv1a_u64(fp_c3, fpu)
+                    }
+                }
+                let dup = false
+                for sf in seen_c3 { if sf == fp_c3 { dup = true; break } }
+                if dup { continue }
+                seen_c3.push(fp_c3)
+                let .Some(cand) = apply_multi_slot_swap(item_db, cur_st, updates.view_of(), attr_bud, pinned_mask) else { continue }
+                let (ok_b, _tb, _bdb) = whole_build_cost_within_budget(econ_db, cand, stage)
+                if !ok_b { continue }
+                let r_c = eval_fn(cand)
+                evals = evals + 1i32
+                if cur_sim.legal && !r_c.legal { continue }
+                let sc_c: f64 = free_search_score(r_c, stage, cfg.ehp_bonus_weight, 0.0)
+                if sc_c > best_sc + SCORE_EPS {
+                    best_found = true
+                    best_sc = sc_c
+                    best_st = cand
+                    best_sim = r_c
+                }
+            }
+            if best_found {
+                cur_st = best_st
+                cur_sim = best_sim
+                changed = true
+            }
+        }
+    }
+
+    RepairOutcome { state: cur_st, sim: cur_sim, changed: changed, evals: evals }
+}

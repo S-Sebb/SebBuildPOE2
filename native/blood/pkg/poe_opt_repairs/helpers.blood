@@ -1,0 +1,1031 @@
+// Shared pure helper utilities for sebbuild.poe_opt_repairs.
+// Covers cloning, slot bitmasks, item socket restrictions, Limit-1 bitsets,
+// stat/cost queries, violation parsing, legality guards, and scoring helpers.
+namespace sebbuild.poe_opt_repairs
+
+pub const RES_EPS: f64 = 1e-6
+pub const SCORE_EPS: f64 = 1e-7
+pub const MAX_LIMIT_BITS: u64 = 256u64
+
+// ---------------------------------------------------------------------------
+// Core Result & Config Structs
+// ---------------------------------------------------------------------------
+
+pub struct RepairOutcome {
+    pub state: sebbuild.poe_types.BuildState,
+    pub sim: sebbuild.poe_types.SimResult,
+    pub changed: bool,
+    pub evals: i32,
+}
+
+// ---------------------------------------------------------------------------
+// String Helpers
+// ---------------------------------------------------------------------------
+
+pub fn str_contains(haystack: str, needle: str) -> bool {
+    let n = needle.len()
+    let h = haystack.len()
+    if n == 0u64 { return true }
+    if n > h { return false }
+    let limit = h - n + 1u64
+    for i in 0u64..limit {
+        let ok = true
+        for j in 0u64..n {
+            if haystack.byte(i + j) != needle.byte(j) {
+                ok = false
+                break
+            }
+        }
+        if ok { return true }
+    }
+    false
+}
+
+pub fn str_contains_ci(haystack: str, needle: str) -> bool {
+    let hl = sebbuild.poe_types.norm_key(haystack)
+    let nl = sebbuild.poe_types.norm_key(needle)
+    str_contains(hl, nl)
+}
+
+pub fn str_eq_ci(a: str, b: str) -> bool {
+    sebbuild.poe_types.norm_key(a) == sebbuild.poe_types.norm_key(b)
+}
+
+// ---------------------------------------------------------------------------
+// Deep Cloning Helpers
+// ---------------------------------------------------------------------------
+
+pub fn clone_stat_deltas(xs: [sebbuild.poe_types.StatDelta]) -> Vec<sebbuild.poe_types.StatDelta> {
+    let out = Vec.with_capacity<sebbuild.poe_types.StatDelta>(xs.len())
+    for d in xs { out.push(d) }
+    out
+}
+
+pub fn clone_strs(xs: [str]) -> Vec<str> {
+    let out = Vec.with_capacity<str>(xs.len())
+    for s in xs { out.push(s.clone()) }
+    out
+}
+
+pub fn clone_i32s(xs: [i32]) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(xs.len())
+    for x in xs { out.push(x) }
+    out
+}
+
+pub fn clone_equipped_skill(sk: sebbuild.poe_types.EquippedSkill) -> sebbuild.poe_types.EquippedSkill {
+    let sup_ids = Vec.with_capacity<u16>(sk.support_ids.len())
+    for id in sk.support_ids { sup_ids.push(id) }
+    sebbuild.poe_types.EquippedSkill {
+        name: sk.name.clone(),
+        skill_id: sk.skill_id,
+        gem_lv: sk.gem_lv,
+        quality: sk.quality,
+        supports: clone_strs(sk.supports.view_of()),
+        support_ids: sup_ids,
+        enabled: sk.enabled,
+        weapon_sets_mask: sk.weapon_sets_mask,
+        role: sk.role.clone(),
+        granted_by_item: sk.granted_by_item,
+        granted_by_asc: sk.granted_by_asc,
+    }
+}
+
+pub fn clone_jewel_record(jw: sebbuild.poe_types.JewelRecord) -> sebbuild.poe_types.JewelRecord {
+    let mvals = Vec.with_capacity<f64>(jw.mod_vals.len())
+    for v in jw.mod_vals { mvals.push(v) }
+    sebbuild.poe_types.JewelRecord {
+        kind: jw.kind,
+        socket_nid: jw.socket_nid,
+        name: jw.name.clone(),
+        base_name: jw.base_name.clone(),
+        is_corrupted: jw.is_corrupted,
+        keystone_name: jw.keystone_name.clone(),
+        ring_name: jw.ring_name.clone(),
+        skill_name: jw.skill_name.clone(),
+        seed: jw.seed,
+        level_bonus: jw.level_bonus,
+        penalty_type: jw.penalty_type.clone(),
+        penalty_pct: jw.penalty_pct,
+        ele_res_penalty: jw.ele_res_penalty,
+        notables: clone_strs(jw.notables.view_of()),
+        mod_keys: clone_strs(jw.mod_keys.view_of()),
+        mod_vals: mvals,
+        corrupt_implicit_key: jw.corrupt_implicit_key.clone(),
+        corrupt_implicit_val: jw.corrupt_implicit_val,
+        stats: clone_stat_deltas(jw.stats.view_of()),
+        cost_div: jw.cost_div,
+    }
+}
+
+pub fn clone_build_state(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
+    let tattrs = Vec.with_capacity<(i32, sebbuild.poe_types.TravelAttr)>(st.travel_attrs.len())
+    for ta in st.travel_attrs { tattrs.push((ta.0, ta.1)) }
+    let items = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(st.items.len())
+    for it in st.items { items.push(sebbuild.poe_gear_synth.clone_literal_item(it)) }
+    let skills = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(st.skills.len())
+    for sk in st.skills { skills.push(clone_equipped_skill(sk)) }
+    let jewels = Vec.with_capacity<sebbuild.poe_types.JewelRecord>(st.jewels.len())
+    for jw in st.jewels { jewels.push(clone_jewel_record(jw)) }
+    sebbuild.poe_types.BuildState {
+        build_id: st.build_id.clone(),
+        stage_num: st.stage_num,
+        stage_name: st.stage_name.clone(),
+        char_lv: st.char_lv,
+        class_name: st.class_name.clone(),
+        ascendancy: st.ascendancy.clone(),
+        shared_nodes: clone_i32s(st.shared_nodes.view_of()),
+        ws1_nodes: clone_i32s(st.ws1_nodes.view_of()),
+        ws2_nodes: clone_i32s(st.ws2_nodes.view_of()),
+        ws3_nodes: clone_i32s(st.ws3_nodes.view_of()),
+        asc_nodes: clone_i32s(st.asc_nodes.view_of()),
+        disconnected_nodes: clone_i32s(st.disconnected_nodes.view_of()),
+        travel_attrs: tattrs,
+        items: items,
+        skills: skills,
+        jewels: jewels,
+        campaign_choices: st.campaign_choices,
+        primary_boss_skill: st.primary_boss_skill.clone(),
+        primary_clear_skill: st.primary_clear_skill.clone(),
+    }
+}
+
+pub fn clone_timeline_report(t: sebbuild.poe_types.TimelineReport) -> sebbuild.poe_types.TimelineReport {
+    sebbuild.poe_types.TimelineReport {
+        dps: t.dps,
+        avg_hit: t.avg_hit,
+        hits_per_s: t.hits_per_s,
+        total_damage: t.total_damage,
+        duration_s: t.duration_s,
+        oom_events: t.oom_events,
+        min_mana_pct: t.min_mana_pct,
+        min_life_pct: t.min_life_pct,
+        freeze_uptime: t.freeze_uptime,
+        shock_uptime: t.shock_uptime,
+        ignite_uptime: t.ignite_uptime,
+        bleed_uptime: t.bleed_uptime,
+        blind_uptime: t.blind_uptime,
+    }
+}
+
+pub fn clone_defense_summary(d: sebbuild.poe_types.DefenseSummary) -> sebbuild.poe_types.DefenseSummary {
+    sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: d.phys_max_hit,
+        fire_max_hit: d.fire_max_hit,
+        cold_max_hit: d.cold_max_hit,
+        light_max_hit: d.light_max_hit,
+        ele_max_hit: d.ele_max_hit,
+        chaos_max_hit: d.chaos_max_hit,
+        phys_ehp: d.phys_ehp,
+        ele_ehp: d.ele_ehp,
+        chaos_ehp: d.chaos_ehp,
+        total_ehp: d.total_ehp,
+        effective_pool: d.effective_pool,
+    }
+}
+
+pub fn clone_sim_result(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.SimResult {
+    sebbuild.poe_types.SimResult {
+        legal: r.legal,
+        legality_errors: clone_strs(r.legality_errors.view_of()),
+        boss_dps: r.boss_dps,
+        clear_dps: r.clear_dps,
+        exp_clear_dps: r.exp_clear_dps,
+        objective: r.objective,
+        effective_pool: r.effective_pool,
+        sim_ehp_ws1: r.sim_ehp_ws1,
+        sim_ehp_ws2: r.sim_ehp_ws2,
+        sim_ehp_min: r.sim_ehp_min,
+        move_speed_pct: r.move_speed_pct,
+        item_rarity_pct: r.item_rarity_pct,
+        spirit_total: r.spirit_total,
+        spirit_reserved: r.spirit_reserved,
+        total_cost_div: r.total_cost_div,
+        fun_score: r.fun_score,
+        fun_criteria_met: r.fun_criteria_met,
+        boss_oom_events: r.boss_oom_events,
+        clear_oom_events: r.clear_oom_events,
+        boss_timeline: clone_timeline_report(r.boss_timeline),
+        clear_timeline: clone_timeline_report(r.clear_timeline),
+        exp_timeline: clone_timeline_report(r.exp_timeline),
+        def_ws1: clone_defense_summary(r.def_ws1),
+        def_ws2: clone_defense_summary(r.def_ws2),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Slot Bitmask & Item Map Helpers
+// ---------------------------------------------------------------------------
+
+pub fn slot_bit(slot: sebbuild.poe_types.ItemSlot) -> u32 {
+    1u32 << sebbuild.poe_types.ItemSlot.index(slot).to_u32()
+}
+
+pub fn is_slot_pinned(pinned_mask: u32, slot: sebbuild.poe_types.ItemSlot) -> bool {
+    (pinned_mask & slot_bit(slot)) != 0u32
+}
+
+pub fn is_flask_or_charm_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
+    match slot {
+        .LifeFlask1 | .ManaFlask1 | .Charm1 | .Charm2 | .Charm3 => true,
+        _ => false,
+    }
+}
+
+pub fn slot_ws_mask(slot: sebbuild.poe_types.ItemSlot) -> u8 {
+    match slot {
+        .Weapon1 | .Offhand1 => 1u8,
+        .Weapon2 | .Offhand2 => 2u8,
+        .Weapon3 | .Offhand3 => 4u8,
+        _ => 7u8,
+    }
+}
+
+pub fn find_item_idx(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe_types.ItemSlot) -> Option<u64> {
+    for i in 0u64..items.len() {
+        if items[i].slot == slot {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn get_item_clone(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe_types.ItemSlot) -> Option<sebbuild.poe_types.LiteralItem> {
+    match find_item_idx(items, slot) {
+        .Some(i) => .Some(sebbuild.poe_gear_synth.clone_literal_item(items[i])),
+        .None => .None,
+    }
+}
+
+pub fn with_item_replaced(
+    st: sebbuild.poe_types.BuildState,
+    slot: sebbuild.poe_types.ItemSlot,
+    new_item: sebbuild.poe_types.LiteralItem,
+) -> sebbuild.poe_types.BuildState {
+    let out = clone_build_state(st)
+    let it = sebbuild.poe_gear_synth.clone_literal_item(new_item)
+    it.slot = slot
+    match find_item_idx(out.items.view_of(), slot) {
+        .Some(i) => {
+            out.items[i] = it
+        }
+        .None => {
+            out.items.push(it)
+        }
+    }
+    out
+}
+
+pub fn with_items_replaced(
+    st: sebbuild.poe_types.BuildState,
+    updates: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem)],
+) -> sebbuild.poe_types.BuildState {
+    let out = clone_build_state(st)
+    for u in updates {
+        let slot = u.0
+        let it = sebbuild.poe_gear_synth.clone_literal_item(u.1)
+        it.slot = slot
+        match find_item_idx(out.items.view_of(), slot) {
+            .Some(i) => {
+                out.items[i] = it
+            }
+            .None => {
+                out.items.push(it)
+            }
+        }
+    }
+    out
+}
+
+pub fn item_eq_fp(a: sebbuild.poe_types.LiteralItem, b: sebbuild.poe_types.LiteralItem) -> bool {
+    sebbuild.poe_opt_io.item_fingerprint(a) == sebbuild.poe_opt_io.item_fingerprint(b)
+}
+
+// ---------------------------------------------------------------------------
+// Item Stat & Flagship Helpers
+// ---------------------------------------------------------------------------
+
+pub fn item_global_stat(it: sebbuild.poe_types.LiteralItem, stat_id: u16) -> f64 {
+    let sum: f64 = 0.0
+    for d in it.global_stats {
+        if d.id == stat_id {
+            sum = sum + d.val
+        }
+    }
+    sum
+}
+
+pub fn item_iir_pct(it: sebbuild.poe_types.LiteralItem) -> f64 {
+    let v = item_global_stat(it, sebbuild.poe_types.STAT_ITEM_RARITY)
+    if v > 0.0 { v } else { 0.0 }
+}
+
+pub fn item_is_kalandra(it: sebbuild.poe_types.LiteralItem) -> bool {
+    it.rarity == .Unique && str_eq_ci(it.name, "Kalandra's Touch")
+}
+
+pub fn item_is_andvarius(it: sebbuild.poe_types.LiteralItem) -> bool {
+    it.rarity == .Unique && str_eq_ci(it.name, "Andvarius")
+}
+
+pub fn state_has_andvarius(st: sebbuild.poe_types.BuildState) -> bool {
+    for it in st.items {
+        if (it.slot == .Ring1 || it.slot == .Ring2) && item_is_andvarius(it) {
+            return true
+        }
+    }
+    false
+}
+
+pub fn is_protected_flagship_unique(name: str) -> bool {
+    let n = sebbuild.poe_types.norm_key(name)
+    n == "original sin" ||
+    n == "blood price" ||
+    n == "mageblood" ||
+    n == "headhunter" ||
+    n == "kalandra's touch" ||
+    n == "astramentis" ||
+    n == "ingenuity"
+}
+
+pub fn item_is_mageblood(it: sebbuild.poe_types.LiteralItem) -> bool {
+    it.rarity == .Unique && str_eq_ci(it.name, "Mageblood")
+}
+
+pub fn item_has_res_stat(it: sebbuild.poe_types.LiteralItem, stat_id: u16) -> bool {
+    if item_global_stat(it, stat_id) > 0.0 {
+        return true
+    }
+    for a in it.affixes {
+        for sd in a.stats {
+            if sd.id == stat_id && sd.val > 0.0 {
+                return true
+            }
+        }
+    }
+    false
+}
+
+pub fn item_has_speed_or_res_aug(item_db: sebbuild.poe_items.ItemDatabase, aug_name: str) -> bool {
+    match item_db.find_augment_for_key(aug_name) {
+        .Some(id) => {
+            let ad = item_db.augments[id.to_u64()]
+            for op in ad.global_effects {
+                if op.stat_id == sebbuild.poe_types.STAT_FIRE_RES ||
+                   op.stat_id == sebbuild.poe_types.STAT_COLD_RES ||
+                   op.stat_id == sebbuild.poe_types.STAT_LIGHT_RES ||
+                   op.stat_id == sebbuild.poe_types.STAT_CHAOS_RES ||
+                   op.stat_id == sebbuild.poe_types.STAT_ALL_ELE_RES {
+                    return true
+                }
+            }
+            for ln in ad.lines {
+                if str_contains_ci(ln, "resistance") || str_contains_ci(ln, "movement speed") {
+                    return true
+                }
+            }
+            false
+        }
+        .None => str_contains_ci(aug_name, "resistance") || str_contains_ci(aug_name, "movement speed"),
+    }
+}
+
+pub fn rare_explicit_attr_pts(it: sebbuild.poe_types.LiteralItem) -> i32 {
+    if it.rarity != .Rare { return 0i32 }
+    let pts = 0i32
+    for a in it.affixes {
+        let is_attr = false
+        for sd in a.stats {
+            if sd.id == sebbuild.poe_types.STAT_STR ||
+               sd.id == sebbuild.poe_types.STAT_DEX ||
+               sd.id == sebbuild.poe_types.STAT_INT ||
+               sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
+                if sd.val > 0.0 {
+                    is_attr = true
+                    break
+                }
+            }
+        }
+        if is_attr {
+            pts = pts + 1i32
+        }
+    }
+    pts
+}
+
+pub fn used_rare_attr_points(items: [sebbuild.poe_types.LiteralItem]) -> i32 {
+    let total = 0i32
+    for it in items {
+        if it.rarity == .Rare {
+            total = total + rare_explicit_attr_pts(it)
+        }
+    }
+    total
+}
+
+pub fn stage_attr_budget_opt(stage: sebbuild.poe_types.StageSpec) -> Option<i32> {
+    let b = sebbuild.poe_gear_synth.stage_generic_rare_attr_budget(stage.stage_num, stage.tier)
+    if b >= 0i32 { .Some(b) } else { .None }
+}
+
+pub fn item_mmkp_stat_vec(it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_specs.MmkpResources8 {
+    let all_e = item_global_stat(it, sebbuild.poe_types.STAT_ALL_ELE_RES)
+    let all_a = item_global_stat(it, sebbuild.poe_types.STAT_ALL_ATTR)
+    let fire = item_global_stat(it, sebbuild.poe_types.STAT_FIRE_RES) + all_e
+    let cold = item_global_stat(it, sebbuild.poe_types.STAT_COLD_RES) + all_e
+    let light = item_global_stat(it, sebbuild.poe_types.STAT_LIGHT_RES) + all_e
+    let chaos = item_global_stat(it, sebbuild.poe_types.STAT_CHAOS_RES)
+    let sv = item_global_stat(it, sebbuild.poe_types.STAT_STR) + all_a
+    let dv = item_global_stat(it, sebbuild.poe_types.STAT_DEX) + all_a
+    let iv = item_global_stat(it, sebbuild.poe_types.STAT_INT) + all_a
+    let sp = it.local.spirit + item_global_stat(it, sebbuild.poe_types.STAT_SPIRIT)
+    sebbuild.poe_specs.MmkpResources8 {
+        fire_res: fire,
+        cold_res: cold,
+        light_res: light,
+        chaos_res: chaos,
+        str_req: sv,
+        dex_req: dv,
+        int_req: iv,
+        spirit: sp,
+    }
+}
+
+pub fn negate_res8(r: sebbuild.poe_specs.MmkpResources8) -> sebbuild.poe_specs.MmkpResources8 {
+    sebbuild.poe_specs.MmkpResources8 {
+        fire_res: 0.0 - r.fire_res,
+        cold_res: 0.0 - r.cold_res,
+        light_res: 0.0 - r.light_res,
+        chaos_res: 0.0 - r.chaos_res,
+        str_req: 0.0 - r.str_req,
+        dex_req: 0.0 - r.dex_req,
+        int_req: 0.0 - r.int_req,
+        spirit: 0.0 - r.spirit,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Socket Restrictions, Caps, and Limit-1 Enforcement
+// ---------------------------------------------------------------------------
+
+pub fn item_socket_restrictions(it: sebbuild.poe_types.LiteralItem) -> (bool, bool) {
+    let only_sc = false
+    let only_ru = false
+    let nl = sebbuild.poe_types.norm_key(it.name)
+    if str_contains(nl, "atziri's splendour") || str_contains(nl, "atziri's splendor") {
+        only_sc = true
+    }
+    if str_contains(nl, "runeseeker's call") {
+        only_ru = true
+    }
+    for ln in it.unique_lines {
+        if str_contains_ci(ln, "only soul cores") { only_sc = true }
+        if str_contains_ci(ln, "only runes") { only_ru = true }
+    }
+    for a in it.affixes {
+        if str_contains_ci(a.text, "only soul cores") { only_sc = true }
+        if str_contains_ci(a.text, "only runes") { only_ru = true }
+    }
+    (only_sc, only_ru)
+}
+
+pub fn base_default_socket_cap(item_class: str, slot: sebbuild.poe_types.ItemSlot, corrupted: bool) -> i32 {
+    if is_flask_or_charm_slot(slot) { return 0i32 }
+    if slot == .Amulet || slot == .Ring1 || slot == .Ring2 || slot == .Belt { return 0i32 }
+    let ic = sebbuild.poe_types.norm_key(item_class)
+    if ic == "body armours" || ic == "body_armour" ||
+       sebbuild.poe_items.is_two_hand_weapon_class(item_class) {
+        return if corrupted { 3i32 } else { 2i32 }
+    }
+    if sebbuild.poe_items.is_armour_class(item_class) ||
+       sebbuild.poe_items.is_shield_class(item_class) ||
+       sebbuild.poe_items.is_weapon_class(item_class) {
+        return if corrupted { 2i32 } else { 1i32 }
+    }
+    0i32
+}
+
+pub fn item_socket_cap(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    it: sebbuild.poe_types.LiteralItem,
+    corrupted_bonus: bool,
+) -> i32 {
+    if is_flask_or_charm_slot(it.slot) { return 0i32 }
+    let is_corr = corrupted_bonus && (it.corrupted || it.corrupted_implicit_lines.len() > 0u64)
+    if it.socket_count > 0i32 {
+        return it.socket_count
+    }
+    match item_db.find_base(it.base_name) {
+        .Some(bid) => {
+            let meta = item_db.base_meta[bid.to_u64()]
+            let bdef = item_db.bases[bid.to_u64()]
+            let base_lim: i32 = if meta.socket_limit > 0i32 {
+                meta.socket_limit
+            } else {
+                base_default_socket_cap(bdef.item_class, it.slot, false)
+            }
+            if is_corr && base_lim > 0i32 { base_lim + 1i32 } else { base_lim }
+        }
+        .None => base_default_socket_cap(sebbuild.poe_economy.item_class_from_slot(it.slot), it.slot, is_corr),
+    }
+}
+
+pub fn aug_slot_matches_item(
+    aug_slot_type: str,
+    item_class: str,
+    slot: sebbuild.poe_types.ItemSlot,
+) -> bool {
+    let st = sebbuild.poe_types.norm_key(aug_slot_type)
+    if st.len() == 0u64 || st == "any" || st == "all" { return true }
+    let is_w = sebbuild.poe_items.is_weapon_class(item_class)
+    let is_sh = sebbuild.poe_items.is_shield_class(item_class)
+    let is_ar = sebbuild.poe_items.is_armour_class(item_class)
+    if st == "weapon" || st == "martial weapon" || st == "martial_weapon" { return is_w }
+    if st == "caster" || st == "wand" || st == "sceptre" || st == "staff" {
+        return sebbuild.poe_items.is_caster_weapon_class(item_class)
+    }
+    if st == "armour" || st == "armor" { return is_ar || is_sh }
+    if st == "helmet" || st == "helm" { return slot == .Helmet }
+    if st == "body" || st == "body armour" || st == "body_armour" { return slot == .Body }
+    if st == "gloves" { return slot == .Gloves }
+    if st == "boots" { return slot == .Boots }
+    if st == "shield" { return is_sh }
+    if st == "focus" { return sebbuild.poe_types.norm_key(item_class) == "foci" }
+    if st == "quiver" { return sebbuild.poe_types.norm_key(item_class) == "quivers" }
+    if st == "amulet" { return slot == .Amulet }
+    if st == "ring" { return slot == .Ring1 || slot == .Ring2 }
+    if st == "belt" { return slot == .Belt }
+    if st == "jewellery" { return slot == .Amulet || slot == .Ring1 || slot == .Ring2 || slot == .Belt }
+    str_contains(sebbuild.poe_types.norm_key(item_class), st)
+}
+
+pub fn aug_kind_is_soul_core(ad: sebbuild.poe_items.AugmentSlotData) -> bool {
+    let t = sebbuild.poe_types.norm_key(ad.aug_type)
+    t == "soulcore" || t == "soul core" || str_contains_ci(ad.name, "soul core")
+}
+
+pub fn aug_kind_is_rune(ad: sebbuild.poe_items.AugmentSlotData) -> bool {
+    if aug_kind_is_soul_core(ad) { return false }
+    let t = sebbuild.poe_types.norm_key(ad.aug_type)
+    t == "rune" || str_contains_ci(ad.name, "rune")
+}
+
+pub fn augment_legal_for_item(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    aug_id: u16,
+    it: sebbuild.poe_types.LiteralItem,
+    char_lv: i32,
+) -> bool {
+    let idx = aug_id.to_u64()
+    if idx >= item_db.augments.len() { return false }
+    let ad = item_db.augments[idx]
+    if ad.level_req > char_lv { return false }
+    if it.rarity == .Unique && !ad.can_socket_in_unique { return false }
+    let (only_sc, only_ru) = item_socket_restrictions(it)
+    if only_sc && !aug_kind_is_soul_core(ad) { return false }
+    if only_ru && !aug_kind_is_rune(ad) { return false }
+    let ic = match item_db.find_base(it.base_name) {
+        .Some(bid) => item_db.bases[bid.to_u64()].item_class,
+        .None => sebbuild.poe_economy.item_class_from_slot(it.slot),
+    }
+    aug_slot_matches_item(ad.slot_type, ic, it.slot)
+}
+
+pub fn aug_is_limited(item_db: sebbuild.poe_items.ItemDatabase, aug_name: str) -> bool {
+    match item_db.find_augment_for_key(aug_name) {
+        .Some(id) => item_db.augments[id.to_u64()].limit == 1i32,
+        .None => false,
+    }
+}
+
+pub fn used_limit_bits_for_ws(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    items: [sebbuild.poe_types.LiteralItem],
+    target_ws_mask: u8,
+    skip_slot: Option<sebbuild.poe_types.ItemSlot>,
+    skip_aug_idx: i32,
+) -> sebbuild.poe_gear_synth.LimitBitSet256 {
+    let bits = sebbuild.poe_gear_synth.LimitBitSet256.empty()
+    for it in items {
+        if (slot_ws_mask(it.slot) & target_ws_mask) == 0u8 { continue }
+        for ai in 0u64..it.augments.len() {
+            let is_skip = match skip_slot {
+                .Some(ss) => ss == it.slot && (skip_aug_idx < 0i32 || ai.to_i32() == skip_aug_idx),
+                .None => false,
+            }
+            if is_skip { continue }
+            match item_db.find_augment_for_key(it.augments[ai]) {
+                .Some(id) => {
+                    let ad = item_db.augments[id.to_u64()]
+                    if ad.limit == 1i32 {
+                        let lid: u16 = if ad.limit_id > 0u16 { ad.limit_id } else { ad.id }
+                        if lid.to_u64() < MAX_LIMIT_BITS {
+                            bits.set(lid)
+                        }
+                    }
+                }
+                .None => {}
+            }
+        }
+    }
+    bits
+}
+
+pub fn aug_conflicts_limit(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    items: [sebbuild.poe_types.LiteralItem],
+    aug_id: u16,
+    slot: sebbuild.poe_types.ItemSlot,
+    skip_aug_idx: i32,
+) -> bool {
+    let idx = aug_id.to_u64()
+    if idx >= item_db.augments.len() { return false }
+    let ad = item_db.augments[idx]
+    if ad.limit != 1i32 { return false }
+    let tgt_lid = ad.limit_id
+    let tgt_name = sebbuild.poe_types.norm_key(ad.name)
+    let ws_m = slot_ws_mask(slot)
+    for it in items {
+        if (slot_ws_mask(it.slot) & ws_m) == 0u8 { continue }
+        for ai in 0u64..it.augments.len() {
+            if it.slot == slot && skip_aug_idx >= 0i32 && ai.to_i32() == skip_aug_idx {
+                continue
+            }
+            match item_db.find_augment_for_key(it.augments[ai]) {
+                .Some(oid) => {
+                    let oa = item_db.augments[oid.to_u64()]
+                    if oa.limit == 1i32 {
+                        if oid == aug_id { return true }
+                        if tgt_lid > 0u16 && oa.limit_id == tgt_lid { return true }
+                        if sebbuild.poe_types.norm_key(oa.name) == tgt_name { return true }
+                    }
+                }
+                .None => {}
+            }
+        }
+    }
+    false
+}
+
+pub fn finalize_item_safe(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    it: sebbuild.poe_types.LiteralItem,
+    char_lv: i32,
+) -> sebbuild.poe_types.LiteralItem {
+    let cloned = sebbuild.poe_gear_synth.clone_literal_item(it)
+    try {
+        sebbuild.poe_items.finalize_item(item_db, mut cloned, char_lv, false)?
+    } catch {
+        sebbuild.poe_items.ItemError { .. } => sebbuild.poe_gear_synth.clone_literal_item(it),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Cost & Budget Helpers
+// ---------------------------------------------------------------------------
+
+pub fn single_item_cost_div(
+    econ_db: sebbuild.poe_economy.EconomyDb,
+    it: sebbuild.poe_types.LiteralItem,
+    tier: sebbuild.poe_types.StageTier,
+) -> f64 {
+    let base_c: f64 = if it.rarity == .Unique {
+        let (uc, _corr) = sebbuild.poe_economy.estimate_unique_item_cost_div(econ_db, it, tier)
+        uc.div
+    } else if it.rarity == .Rare {
+        sebbuild.poe_economy.estimate_rare_item_cost(econ_db, it, tier).div
+    } else {
+        it.cost_div
+    }
+    let sock_c: f64 = 0.0
+    if tier != .Campaign {
+        for aug in it.augments {
+            sock_c = sock_c + sebbuild.poe_economy.estimate_socketable_cost_div(econ_db, aug).div
+        }
+    }
+    let tot = base_c + sock_c
+    if tot > 0.0 { tot } else { 0.0 }
+}
+
+pub fn slot_cost_in_breakdown(
+    bd: sebbuild.poe_economy.BuildCostBreakdown,
+    slot: sebbuild.poe_types.ItemSlot,
+) -> f64 {
+    let sk = sebbuild.poe_types.ItemSlot.as_str(slot)
+    for sc in bd.per_slot_div {
+        if sc.slot == sk {
+            return sc.div
+        }
+    }
+    0.0
+}
+
+pub fn whole_build_cost_within_budget(
+    econ_db: sebbuild.poe_economy.EconomyDb,
+    st: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+) -> (bool, f64, sebbuild.poe_economy.BuildCostBreakdown) {
+    let bd = sebbuild.poe_economy.estimate_build_total_cost_div(econ_db, st, stage.tier)
+    let cap_opt: Option<f64> = match stage.budget_cap_div {
+        .Some(c) => .Some(c),
+        .None => sebbuild.poe_economy.tier_total_build_cap_div(stage.tier),
+    }
+    let ok = bd.violations.len() == 0u64
+    match cap_opt {
+        .Some(cap) => {
+            if bd.total_div > cap + RES_EPS {
+                ok = false
+            }
+        }
+        .None => {}
+    }
+    if stage.tier != .Chase {
+        match sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier) {
+            .Some(scap) => {
+                for sc in bd.per_slot_div {
+                    if sc.div > scap + RES_EPS {
+                        ok = false
+                        break
+                    }
+                }
+            }
+            .None => {}
+        }
+    }
+    (ok, bd.total_div, bd)
+}
+
+// ---------------------------------------------------------------------------
+// Legality, Violation Category & Scoring Helpers
+// ---------------------------------------------------------------------------
+
+pub fn has_violation_ci(r: sebbuild.poe_types.SimResult, needle: str) -> bool {
+    for v in r.legality_errors {
+        if str_contains_ci(v, needle) {
+            return true
+        }
+    }
+    false
+}
+
+pub fn count_non_matching_viols(r: sebbuild.poe_types.SimResult, excluded_ci: str) -> i32 {
+    let c = 0i32
+    for v in r.legality_errors {
+        if !str_contains_ci(v, excluded_ci) {
+            c = c + 1i32
+        }
+    }
+    c
+}
+
+pub fn violation_category_mask(r: sebbuild.poe_types.SimResult, exclude_rarity: bool) -> u32 {
+    let mask = 0u32
+    for v in r.legality_errors {
+        let vl = sebbuild.poe_types.norm_key(v)
+        if exclude_rarity && str_contains(vl, "item rarity") {
+            continue
+        }
+        if str_contains(vl, "ehp") {
+            mask = mask | (1u32 << 0u32)
+        } else if str_contains(vl, "resistance") || str_contains(vl, " res ") {
+            mask = mask | (1u32 << 1u32)
+        } else if str_contains(vl, "attribute") {
+            mask = mask | (1u32 << 2u32)
+        } else if str_contains(vl, "spirit") {
+            mask = mask | (1u32 << 3u32)
+        } else if str_contains(vl, "mana") {
+            mask = mask | (1u32 << 4u32)
+        } else if str_contains(vl, "drain") {
+            mask = mask | (1u32 << 5u32)
+        } else if str_contains(vl, "budget") || str_contains(vl, "unique spend") {
+            mask = mask | (1u32 << 6u32)
+        } else if str_contains(vl, "item rarity") {
+            mask = mask | (1u32 << 7u32)
+        } else {
+            mask = mask | (1u32 << 8u32)
+        }
+    }
+    mask
+}
+
+pub fn is_only_res_or_attr_new_viols(
+    cand: sebbuild.poe_types.SimResult,
+    base: sebbuild.poe_types.SimResult,
+) -> bool {
+    let has_new = false
+    for v in cand.legality_errors {
+        if str_contains_ci(v, "item rarity") { continue }
+        let found = false
+        for bv in base.legality_errors {
+            if bv == v {
+                found = true
+                break
+            }
+        }
+        if !found {
+            has_new = true
+            let vl = sebbuild.poe_types.norm_key(v)
+            let ok = str_contains(vl, "resistance") || str_contains(vl, " res ") || str_contains(vl, "attribute")
+            if !ok { return false }
+        }
+    }
+    has_new
+}
+
+pub fn free_search_score(
+    r: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+    ehp_bonus_weight: f64,
+    rarity_weight: f64,
+) -> f64 {
+    let sc: f64 = r.objective
+    if !r.legal {
+        sc = sc - 10.0 * r.legality_errors.len().to_f64()
+    }
+    if stage.min_pob_ehp > 0.0 && ehp_bonus_weight > 0.0 {
+        let ratio: f64 = r.sim_ehp_min / stage.min_pob_ehp
+        let clamped: f64 = if ratio < 0.0 { 0.0 } else if ratio > 2.0 { 2.0 } else { ratio }
+        sc = sc + ehp_bonus_weight * clamped
+    }
+    if stage.min_item_rarity > 0.0 && rarity_weight > 0.0 {
+        let ir: f64 = r.item_rarity_pct / stage.min_item_rarity
+        let ic: f64 = if ir < 0.0 { 0.0 } else if ir > 1.0 { 1.0 } else { ir }
+        sc = sc + rarity_weight * ic
+    }
+    sc
+}
+
+pub fn fun_gate_ok(r: sebbuild.poe_types.SimResult, min_fun: i32) -> bool {
+    min_fun <= 0i32 || r.fun_criteria_met >= min_fun
+}
+
+pub fn is_strictly_better_sim(
+    cand: sebbuild.poe_types.SimResult,
+    cur: sebbuild.poe_types.SimResult,
+    tol: f64,
+    min_fun: i32,
+) -> bool {
+    if cand.legal && !cur.legal { return true }
+    if !cand.legal && cur.legal { return false }
+    let c_fg = fun_gate_ok(cand, min_fun)
+    let cur_fg = fun_gate_ok(cur, min_fun)
+    if c_fg && !cur_fg { return true }
+    if !c_fg && cur_fg { return false }
+    if min_fun > 0i32 && cand.fun_criteria_met != cur.fun_criteria_met {
+        return cand.fun_criteria_met > cur.fun_criteria_met
+    }
+    cand.objective > cur.objective + tol
+}
+
+pub fn violates_kalandra_ring_pair(items: [sebbuild.poe_types.LiteralItem]) -> bool {
+    let kt_count = 0i32
+    for it in items {
+        if (it.slot == .Ring1 || it.slot == .Ring2) && item_is_kalandra(it) {
+            kt_count = kt_count + 1i32
+        }
+    }
+    kt_count >= 2i32
+}
+
+pub fn state_has_giants_blood(st: sebbuild.poe_types.BuildState) -> bool {
+    for n in st.shared_nodes {
+        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { return true }
+    }
+    for n in st.disconnected_nodes {
+        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { return true }
+    }
+    for j in st.jewels {
+        if j.kind == .FleshCrucible && str_eq_ci(j.keystone_name, "giant's blood") {
+            return true
+        }
+    }
+    for it in st.items {
+        if str_eq_ci(it.name, "The Bringer of Rain") { return true }
+    }
+    false
+}
+
+pub fn is_gb_allowed_2h_class(item_class: str) -> bool {
+    let ic = sebbuild.poe_types.norm_key(item_class)
+    ic == "two hand axes" || ic == "two hand maces" || ic == "two hand swords"
+}
+
+pub fn apply_multi_slot_swap(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    base_state: sebbuild.poe_types.BuildState,
+    updates: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem)],
+    stage_attr_bud: Option<i32>,
+    pinned_mask: u32,
+) -> Option<sebbuild.poe_types.BuildState> {
+    if updates.len() == 0u64 { return .None }
+    for u in updates {
+        let sl = u.0
+        if is_slot_pinned(pinned_mask, sl) {
+            match find_item_idx(base_state.items.view_of(), sl) {
+                .Some(bi) => {
+                    if !item_eq_fp(base_state.items[bi], u.1) { return .None }
+                }
+                .None => return .None,
+            }
+        }
+    }
+    let cand = with_items_replaced(base_state, updates)
+    if violates_kalandra_ring_pair(cand.items.view_of()) {
+        return .None
+    }
+    // Enforce handedness / 2H + offhand legality for WS1/WS2/WS3.
+    let allow_gb = state_has_giants_blood(cand)
+    let ws_pairs: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.ItemSlot); 3] = [
+        (.Weapon1, .Offhand1),
+        (.Weapon2, .Offhand2),
+        (.Weapon3, .Offhand3),
+    ]
+    for wp in ws_pairs {
+        let o_opt = get_item_clone(cand.items.view_of(), wp.1)
+        match o_opt {
+            .None => {}
+            .Some(oh_it) => {
+                let oh_cls = match item_db.find_base(oh_it.base_name) {
+                    .Some(bid) => item_db.bases[bid.to_u64()].item_class,
+                    .None => sebbuild.poe_economy.item_class_from_slot(wp.1),
+                }
+                let oh_is_2h = sebbuild.poe_items.is_two_hand_weapon_class(oh_cls)
+                if oh_is_2h && !(allow_gb && is_gb_allowed_2h_class(oh_cls)) {
+                    return .None
+                }
+                match get_item_clone(cand.items.view_of(), wp.0) {
+                    .None => {}
+                    .Some(w_it) => {
+                        let w_cls = match item_db.find_base(w_it.base_name) {
+                            .Some(bid) => item_db.bases[bid.to_u64()].item_class,
+                            .None => sebbuild.poe_economy.item_class_from_slot(wp.0),
+                        }
+                        let w_is_bow = sebbuild.poe_types.norm_key(w_cls) == "bows"
+                        let o_is_quiv = sebbuild.poe_types.norm_key(oh_cls) == "quivers"
+                        let bad_2h = sebbuild.poe_items.is_two_hand_weapon_class(w_cls) &&
+                            !((w_is_bow && o_is_quiv) || (allow_gb && is_gb_allowed_2h_class(w_cls)))
+                        let bad_quiv = o_is_quiv && !w_is_bow
+                        if bad_2h || bad_quiv {
+                            return .None
+                        }
+                    }
+                }
+            }
+        }
+    }
+    match stage_attr_bud {
+        .Some(bud) => {
+            if used_rare_attr_points(cand.items.view_of()) > bud {
+                return .None
+            }
+        }
+        .None => {}
+    }
+    .Some(cand)
+}
+
+pub fn item_mmkp_limit_tags(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    it: sebbuild.poe_types.LiteralItem,
+    include_unique_name: bool,
+) -> Vec<str> {
+    let tags = Vec.new<str>()
+    if include_unique_name && it.rarity == .Unique && it.name.len() > 0u64 && !item_is_kalandra(it) {
+        let nl = sebbuild.poe_types.norm_key(it.name)
+        tags.push("uniq:${nl}")
+    }
+    for aug in it.augments {
+        match item_db.find_augment_for_key(aug) {
+            .Some(aid) => {
+                let ad = item_db.augments[aid.to_u64()]
+                if ad.limit == 1i32 {
+                    if ad.limit_id_name.len() > 0u64 {
+                        tags.push("lim:${ad.limit_id_name}")
+                    } else {
+                        let an = sebbuild.poe_types.norm_key(ad.name)
+                        tags.push("aug:${an}")
+                    }
+                }
+            }
+            .None => {}
+        }
+    }
+    tags
+}
+
+pub fn res8_add_scaled(
+    a: sebbuild.poe_specs.MmkpResources8,
+    b: sebbuild.poe_specs.MmkpResources8,
+    scale: f64,
+) -> sebbuild.poe_specs.MmkpResources8 {
+    sebbuild.poe_specs.MmkpResources8 {
+        fire_res: a.fire_res + b.fire_res * scale,
+        cold_res: a.cold_res + b.cold_res * scale,
+        light_res: a.light_res + b.light_res * scale,
+        chaos_res: a.chaos_res + b.chaos_res * scale,
+        str_req: a.str_req + b.str_req * scale,
+        dex_req: a.dex_req + b.dex_req * scale,
+        int_req: a.int_req + b.int_req * scale,
+        spirit: a.spirit + b.spirit * scale,
+    }
+}
