@@ -436,6 +436,7 @@ pub fn repair_late_resistances(
                 } else {
                     it_sw.augments[rep_idx.to_u64()] = aug_name
                 }
+                it_sw.augment_ids = []
                 let fin_it = finalize_item_safe(item_db, it_sw, stage.char_lv)
                 if !stage.is_campaign() { fin_it.ilvl = orig_ilvl }
                 let trial = with_item_replaced(cur_st, sl, fin_it)
@@ -706,6 +707,7 @@ pub fn repair_ehp_floor(
                 }
             }
             if !sl_chg { continue }
+            it_c.augment_ids = []
             let fin_it = finalize_item_safe(item_db, it_c, stage.char_lv)
             let trial = with_item_replaced(cur_st, sl, fin_it)
             let (ok_b, _tot_b, _bd_b) = whole_build_cost_within_budget(econ_db, trial, stage)
@@ -864,6 +866,7 @@ pub fn repair_item_rarity(
                 } else {
                     c_it.augments[ridx.to_u64()] = aug_name.clone()
                 }
+                c_it.augment_ids = []
                 let fin_it = finalize_item_safe(item_db, c_it, stage.char_lv)
                 let trial = with_item_replaced(cur_st, sl, fin_it)
                 let (ok_b, _tot, _bd) = whole_build_cost_within_budget(econ_db, trial, stage)
@@ -1282,6 +1285,7 @@ pub fn fill_empty_item_sockets(
         for cand_augs in cand_fills {
             let c_it = sebbuild.poe_gear_synth.clone_literal_item(it)
             c_it.augments = clone_strs(cand_augs.view_of())
+            c_it.augment_ids = []
             let fin_it = finalize_item_safe(item_db, c_it, stage.char_lv)
             let trial = with_item_replaced(cur_st, it.slot, fin_it)
             let (ok_b, _tot_b, _bd_b) = whole_build_cost_within_budget(econ_db, trial, stage)

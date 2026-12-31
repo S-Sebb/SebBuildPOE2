@@ -672,9 +672,11 @@ pub fn finalize_item_safe(
     it: sebbuild.poe_types.LiteralItem,
     char_lv: i32,
 ) -> sebbuild.poe_types.LiteralItem {
+    let _ = char_lv
     let cloned = sebbuild.poe_gear_synth.clone_literal_item(it)
+    let eff_req_lv = if it.req_lv > 0i32 { it.req_lv } else { 0i32 }
     try {
-        sebbuild.poe_items.finalize_item(item_db, mut cloned, char_lv, false)?
+        sebbuild.poe_items.finalize_item(item_db, mut cloned, eff_req_lv, false)?
     } catch {
         sebbuild.poe_items.ItemError { .. } => sebbuild.poe_gear_synth.clone_literal_item(it),
     }

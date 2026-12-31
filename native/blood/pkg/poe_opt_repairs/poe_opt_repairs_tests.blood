@@ -1033,3 +1033,70 @@ test "W13-06: flux_table_compatible_for_base rejects Body_Armours_str_dex for Ri
     assert(flux_table_compatible_for_base("Body_Armours_str_dex", body_base))
     assert(!flux_table_compatible_for_base("Rings", body_base))
 }
+
+test "W14-10: repair_late_resistances clears stale augment_ids on augment replacement" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Late, 10i32, true, 0.0, 0.0, .Some(50.0))
+
+    let .Some(glacial_id) = item_db.find_augment_for_key("Glacial Rune (Armour)") else { assert(false); return }
+    let .Some(desert_id) = item_db.find_augment_for_key("Desert Rune (Armour)") else { assert(false); return }
+    assert(glacial_id != desert_id)
+
+    let helm = make_rare_item(.Helmet, "Test Helm", "Ancestral Tiara", 1i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 110.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 130.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 130.0 },
+    ])
+    // Fill all 2 sockets with Glacial Rune (Armour) (legal on Body Armours) and cache its IDs in augment_ids.
+    // Cold res is over-capped; fire res is below cap (65 < 75), so repair_late_resistances must swap one socket
+    // to Desert Rune (Armour) and clear stale augment_ids so finalize_item resolves desert_id instead of glacial_id.
+    let body = make_rare_item(.Body, "Stale Aug Body", "Vile Robe", 2i32, [])
+    body.augments = ["Glacial Rune (Armour)", "Glacial Rune (Armour)"]
+    body.augment_ids = [glacial_id, glacial_id]
+
+    let st = make_base_state([helm, body])
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Fire resistance below cap"])
+
+    let out = repair_late_resistances(
+        item_db, econ_db, st, sr0, stage, ResRepairConfig.default(), slot_bit(.Helmet), [],
+        |s| {
+            let nr = compute_uncapped_net_ele_res(s, .None)
+            let ok = nr.fire >= 75.0 && nr.cold >= 75.0 && nr.light >= 75.0
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Ele res below cap") }
+            make_sim_res(ok, 10.0, 10000.0, 0.0, errs)
+        },
+        |_sl, _it, _stat, _augs| { .None },
+    )
+    assert(out.changed)
+    assert(out.sim.legal)
+    match get_item_clone(out.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 2u64)
+            assert(b_after.augment_ids.len() == 2u64)
+            let replaced = false
+            for i in 0u64..b_after.augments.len() {
+                if b_after.augments[i] == "Desert Rune (Armour)" {
+                    assert(b_after.augment_ids[i] == desert_id)
+                    replaced = true
+                }
+            }
+            assert(replaced)
+        }
+        .None => assert(false),
+    }
+}
+
+test "W14-10: finalize_item_safe preserves item req_lv instead of overwriting with char_lv" {
+    let item_db = make_test_item_db()
+    let body = make_rare_item(.Body, "Low Req Body", "Vile Robe", 2i32, [])
+    body.req_lv = 42i32
+    let fin = finalize_item_safe(item_db, body, 95i32)
+    assert(fin.req_lv == 42i32)
+
+    let body_zero = make_rare_item(.Body, "Base Req Body", "Vile Robe", 2i32, [])
+    body_zero.req_lv = 0i32
+    let fin_zero = finalize_item_safe(item_db, body_zero, 95i32)
+    assert(fin_zero.req_lv == 60i32)
+}

@@ -812,6 +812,7 @@ pub fn repair_whole_build_budget(
                         if cheapest_name.len() > 0u64 {
                             let it_c = sebbuild.poe_gear_synth.clone_literal_item(it)
                             it_c.augments[best_aug_idx.to_u64()] = cheapest_name
+                            it_c.augment_ids = []
                             let fin_c = finalize_item_safe(item_db, it_c, stage.char_lv)
                             let trial = with_item_replaced(cur_st, sl, fin_c)
                             let (_ok_t, tot_t, bd_t) = whole_build_cost_within_budget(econ_db, trial, stage)
