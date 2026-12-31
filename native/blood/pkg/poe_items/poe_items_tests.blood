@@ -1589,3 +1589,126 @@ test "W25A-01 Normal equipment rejects explicit affixes and unique lines while k
     assert c_dex == 12.0
     assert c_cold == 5.0
 }
+
+test "W28A-03 replacing or removing keystone augments clears stale flags in global_stats" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    // 1. Unique helmet (Blood Price) with Legacy of Ezomyte Peak -> Unwavering Stance present
+    let helm = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Blood Price",
+        base_name: "Fierce Greathelm",
+        ilvl: 82i32,
+        req_lv: 51i32,
+        quality: 20i32,
+        unique_lines: [
+            "96% increased Armour",
+            "+210 to maximum Life",
+            "Attacks gain added Physical damage equal to 19% of their Life Cost",
+            "Enemies in your Presence have at least 10% of Life Reserved",
+            "Blood Magic",
+        ],
+        global_stats: [
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOOD_PRICE_PCT, val: 19.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT, val: 10.0 },
+        ],
+        augments: ["Legacy of Ezomyte Peak"],
+    }
+    let fin_ez = finalize_item(db, mut helm, 0i32, false)?
+    assert find_stat_val(fin_ez.global_stats.view_of(), sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE) == 1.0
+    assert count_stat_id(fin_ez.global_stats.view_of(), sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE) == 1u64
+    assert find_stat_val(fin_ez.global_stats.view_of(), sebbuild.poe_types.STAT_BLOOD_PRICE_PCT) == 19.0
+    assert find_stat_val(fin_ez.global_stats.view_of(), sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT) == 10.0
+    assert find_stat_val(fin_ez.global_stats.view_of(), sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1.0
+
+    // Replace Legacy of Ezomyte Peak with Legacy of Erian's Cobble and re-finalize (keeping stale global_stats).
+    let replaced = fin_ez.clone()
+    replaced.augments = ["Legacy of Erian's Cobble"]
+    replaced.augment_ids = []
+    let fin_ec = finalize_item(db, mut replaced, 0i32, false)?
+    assert count_stat_id(fin_ec.global_stats.view_of(), sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE) == 0u64
+    assert find_stat_val(fin_ec.global_stats.view_of(), sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE) == 0.0
+    // Genuine unique synthetic stats and Blood Magic remain intact; Erian's Cobble stats apply freshly.
+    assert find_stat_val(fin_ec.global_stats.view_of(), sebbuild.poe_types.STAT_BLOOD_PRICE_PCT) == 19.0
+    assert find_stat_val(fin_ec.global_stats.view_of(), sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT) == 10.0
+    assert find_stat_val(fin_ec.global_stats.view_of(), sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1.0
+    assert find_stat_val(fin_ec.global_stats.view_of(), sebbuild.poe_types.STAT_LIFE_FLAT) == 220.0
+
+    // Removing the augment completely also leaves Unwavering Stance absent.
+    let cleared = fin_ez.clone()
+    cleared.augments = []
+    cleared.augment_ids = []
+    let fin_cleared = finalize_item(db, mut cleared, 0i32, false)?
+    assert count_stat_id(fin_cleared.global_stats.view_of(), sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE) == 0u64
+    assert find_stat_val(fin_cleared.global_stats.view_of(), sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE) == 0.0
+
+    // 2. Unique boots with Legacy of The Knight-errant (Iron Reflexes) -> cleared on augment removal
+    let boots = sebbuild.poe_types.LiteralItem {
+        slot: .Boots,
+        rarity: .Unique,
+        name: "Test Unique Boots",
+        base_name: "Mail Sabatons",
+        ilvl: 82i32,
+        req_lv: 65i32,
+        unique_lines: ["10% increased Movement Speed"],
+        augments: ["Legacy of The Knight-errant"],
+    }
+    let fin_ir = finalize_item(db, mut boots, 0i32, false)?
+    assert find_stat_val(fin_ir.global_stats.view_of(), sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES) == 1.0
+    let boots_no_aug = fin_ir.clone()
+    boots_no_aug.augments = []
+    boots_no_aug.augment_ids = []
+    let fin_ir_cleared = finalize_item(db, mut boots_no_aug, 0i32, false)?
+    assert count_stat_id(fin_ir_cleared.global_stats.view_of(), sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES) == 0u64
+
+    // 3. Ezomyte Peak unique helmet keeps Unwavering Stance from its own unique_lines even with Erian's Cobble.
+    let ep_helm = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Ezomyte Peak",
+        base_name: "Soldier Greathelm",
+        ilvl: 82i32,
+        req_lv: 65i32,
+        unique_lines: ["75% increased Armour", "+65 to maximum Life", "Unwavering Stance"],
+        augments: ["Legacy of Erian's Cobble"],
+    }
+    let fin_ep = finalize_item(db, mut ep_helm, 0i32, false)?
+    assert find_stat_val(fin_ep.global_stats.view_of(), sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE) == 1.0
+
+    // 4. Stale pre-populated keystone flags not present in lines or augments are dropped on finalize_item.
+    let stale_helm = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Plain Unique Helm",
+        base_name: "Fierce Greathelm",
+        ilvl: 82i32,
+        req_lv: 51i32,
+        unique_lines: ["+100 to maximum Life"],
+        global_stats: [
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE, val: 1.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES, val: 1.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG, val: 1.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_VAAL_PACT_FLAG, val: 1.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_AVATAR_OF_FIRE, val: 1.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION, val: 1.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY, val: 1.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE, val: 1.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD, val: 1.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN, val: 1.0 },
+        ],
+    }
+    let fin_stale = finalize_item(db, mut stale_helm, 0i32, false)?
+    let st_v = fin_stale.global_stats.view_of()
+    assert find_stat_val(st_v, sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE) == 0.0
+    assert find_stat_val(st_v, sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES) == 0.0
+    assert find_stat_val(st_v, sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 0.0
+    assert find_stat_val(st_v, sebbuild.poe_types.STAT_EX_VAAL_PACT_FLAG) == 0.0
+    assert find_stat_val(st_v, sebbuild.poe_types.STAT_AVATAR_OF_FIRE) == 0.0
+    assert find_stat_val(st_v, sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION) == 0.0
+    assert find_stat_val(st_v, sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY) == 0.0
+    assert find_stat_val(st_v, sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE) == 0.0
+    assert find_stat_val(st_v, sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD) == 0.0
+    assert find_stat_val(st_v, sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN) == 0.0
+    assert find_stat_val(st_v, sebbuild.poe_types.STAT_LIFE_FLAT) == 100.0
+}

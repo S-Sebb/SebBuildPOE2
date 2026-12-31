@@ -98,6 +98,11 @@ fn LocalAccum.apply(mut a: LocalAccum, stat_id: u16, v: f64) {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+// Keep only genuine non-derived unique synthetic stats that mod_parser cannot produce from
+// implicits, affixes, unique_lines, corrupted implicits, or augments.
+// Never preserve keystone flags (Blood Magic, Unwavering Stance, Iron Reflexes, etc.) here:
+// they are parsed freshly from the item's live lines and current augments so replacing or
+// removing an augment never leaves stale flags behind in global_stats.
 fn is_non_derived_sentinel_stat(id: u16) -> bool {
     id == sebbuild.poe_types.STAT_BLOOD_PRICE_PCT ||
     id == sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT ||
@@ -106,17 +111,7 @@ fn is_non_derived_sentinel_stat(id: u16) -> bool {
     id == sebbuild.poe_types.STAT_GREENTUSK_PARRY_ENGAGE ||
     id == sebbuild.poe_types.STAT_UNMODIFIABLE ||
     id == sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ ||
-    id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ ||
-    id == sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG ||
-    id == sebbuild.poe_types.STAT_EX_VAAL_PACT_FLAG ||
-    id == sebbuild.poe_types.STAT_AVATAR_OF_FIRE ||
-    id == sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION ||
-    id == sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY ||
-    id == sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE ||
-    id == sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES ||
-    id == sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD ||
-    id == sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN ||
-    id == sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE
+    id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ
 }
 
 fn is_flask_intrinsic_stat(id: u16) -> bool {
@@ -343,6 +338,7 @@ fn detect_unique_flags_from_name(name: str) -> u64 {
     if std.text.contains(low, "soul tether") { f = f | FLAG_SOUL_TETHER }
     if std.text.contains(low, "lavianga's spirits") { f = f | FLAG_LAVIANGAS_SPIRITS }
     if std.text.contains(low, "hinekora's sight") { f = f | FLAG_CANNOT_BE_BLINDED | FLAG_INEVITABLE_ATTACK_CRITS }
+    if std.text.contains(low, "blood price") { f = f | FLAG_BLOOD_MAGIC }
     f
 }
 
