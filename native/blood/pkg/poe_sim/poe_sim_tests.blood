@@ -3856,3 +3856,426 @@ test "W20B-01: all 13 Round-16 stats, jewel, legality, defense & combat fairness
     assert rf_no_conv.extra_blood_loss_kill_leech_pct == 0.0
     }
 }
+
+test "W21B-01: all 12 Round-17 legality, connectivity, leech, Seething Metal, Slicing Winds, HoC, Siphon, Engage & Skewer fixes" {
+    provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let stage = mk_test_stage_w14b(90i32, true)
+    let empty_tf = TreeExtraFlags.empty()
+    let ws0 = mk_test_ws_stats_w14b()
+    let (boss_enemy, _) = build_boss_enemy_profile(stage)
+    let bundle_w = world.tree_bundle_for_class("Warrior")
+
+        // 1. Connectivity BFS must ONLY traverse ALLOCATED nodes (never unallocated jewel-unlocked bridges).
+        let st_cm = mk_test_state_w14b(90i32)
+        st_cm.class_name = "Warrior"
+        st_cm.ascendancy = "Titan"
+        st_cm.shared_nodes = [
+            47175i32, 3936i32, 13397i32, 1207i32, 38323i32, 22928i32, 27373i32,
+            53405i32, 16090i32, 50302i32, 63470i32, 9908i32, 15484i32,
+            // Out-of-ring nodes reachable from 15484 only via unallocated in-ring node 10474.
+            53785i32, 52348i32,
+        ]
+        st_cm.jewels = [sebbuild.poe_types.JewelRecord {
+            kind: .ControlledMetamorphosis,
+            name: "Controlled Metamorphosis",
+            base_name: "Diamond",
+            socket_nid: 15484i32,
+            ring_name: "medium",
+            ele_res_penalty: -10.0,
+        }]
+        let unreach_cm = compute_unreachable_ordinary_nodes_for_ws(world, st_cm, 1u8, 0i32)
+        let unreach_cm_set = std.Set.new<i32>()
+        for uid in unreach_cm.view_of() { unreach_cm_set.insert(uid) }
+        assert unreach_cm_set.contains(53785i32)
+        assert unreach_cm_set.contains(52348i32)
+        assert !unreach_cm_set.contains(53405i32)
+        assert !unreach_cm_set.contains(15484i32)
+
+        // 2. Connectivity computed BEFORE suppressing Timeless conquered notables (Heroic Tragedy 58953:
+        //    48121 -> conquered 52348 -> downstream 10474 must stay connected while 52348 is suppressed).
+        let st_ht = mk_test_state_w14b(90i32)
+        st_ht.class_name = "Warrior"
+        st_ht.ascendancy = "Titan"
+        st_ht.shared_nodes = [
+            47175i32, 3936i32, 13397i32, 1207i32, 38323i32, 22928i32, 27373i32,
+            16725i32, 54811i32, 4882i32, 38172i32, 60568i32, 46748i32, 9417i32,
+            48121i32, 58953i32, 52348i32, 10474i32,
+        ]
+        st_ht.jewels = [sebbuild.poe_types.JewelRecord {
+            kind: .HeroicTragedy,
+            name: "Heroic Tragedy",
+            base_name: "Timeless Jewel",
+            socket_nid: 58953i32,
+            leader: "Vorana",
+            seed: 100i32,
+        }]
+        let je_ht = collect_jewel_eval(world, st_ht, 1u8)
+        let ht_conn = strip_unreachable_ordinary_nodes_for_ws(world, st_ht, 1u8, 0i32)
+        let ht_has_10474_conn: bool = for nid in ht_conn.shared_nodes.view_of() {
+            if nid == 10474i32 { break true }
+        } else {
+            false
+        }
+        assert ht_has_10474_conn
+        let ht_eff = suppress_and_inject_keystones_for_ws(
+            world, ht_conn, 1u8,
+            je_ht.suppressed_node_ids.view_of(),
+            je_ht.conquered_keystone_ids.view_of(),
+            je_ht.granted_keystones.view_of(),
+        )
+        let ht_has_10474_eff: bool = for nid in ht_eff.shared_nodes.view_of() {
+            if nid == 10474i32 { break true }
+        } else {
+            false
+        }
+        assert ht_has_10474_eff
+        // Contrast: suppressing 52348 BEFORE connectivity strips downstream 10474.
+        let ht_sup_first = suppress_and_inject_keystones_for_ws(
+            world, st_ht, 1u8,
+            [52348i32],
+            [],
+            [],
+        )
+        let ht_bad_conn = strip_unreachable_ordinary_nodes_for_ws(world, ht_sup_first, 1u8, 0i32)
+        let ht_bad_has_10474: bool = for nid in ht_bad_conn.shared_nodes.view_of() {
+            if nid == 10474i32 { break true }
+        } else {
+            false
+        }
+        assert !ht_bad_has_10474
+
+        // 3. Life Leech support recovery check ONLY on actual active boss skill (never unrelated WS skills).
+        let st_ll_only = mk_test_state_w14b(90i32)
+        st_ll_only.primary_boss_skill = "Comet"
+        st_ll_only.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Comet", gem_lv: 20i32, quality: 0i32, supports: [],
+                enabled: true, weapon_sets_mask: 2u8, role: "boss",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Engage", gem_lv: 20i32, quality: 0i32, supports: ["Life Leech I"],
+                enabled: true, weapon_sets_mask: 2u8, role: "utility",
+            },
+        ]
+        assert !ws_has_continuous_boss_recovery_with_flags_and_phys(st_ll_only, 2u8, ws0, empty_tf, true)
+        let (_, comet_is_atk, comet_has_ll) = boss_skill_leech_info(world, st_ll_only, 2u8, ws0, empty_tf, std.Map.new<str, i32>(), stage)
+        assert !comet_is_atk
+        assert !comet_has_ll
+        assert !ws_has_continuous_boss_recovery_with_boss_info(st_ll_only, 2u8, ws0, empty_tf, true, comet_is_atk, comet_has_ll)
+
+        // 4. Separate attack-only physical leech (STAT_PHYS_ATK_LIFE_LEECH = 830, STAT_PHYS_ATK_MANA_LEECH = 831).
+        let ws_atk_l = ws0.clone()
+        ws_atk_l.stats.set(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 2.0)
+        ws_atk_l.stats.set(sebbuild.poe_types.STAT_PHYS_MANA_LEECH, 3.0)
+        ws_atk_l.stats.set(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, 10.0)
+        ws_atk_l.stats.set(sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH, 6.0)
+        let meta_ll = SupportFoldMeta.empty()
+        meta_ll.phys_life_leech_pct = 12.0
+        meta_ll.phys_mana_leech_pct = 8.0
+        let sc_atk = make_session_config_ex(10.0, ws_atk_l, boss_enemy, meta_ll, 1.0, false, false, false, 0.0, true)
+        let sc_spl = make_session_config_ex(10.0, ws_atk_l, boss_enemy, meta_ll, 1.0, false, false, false, 0.0, false)
+        assert std.f64.abs(sc_atk.life_cfg.leech_pct - 0.24) < 1e-9
+        assert std.f64.abs(sc_atk.mana_cfg.leech_pct - 0.17) < 1e-9
+        assert std.f64.abs(sc_spl.life_cfg.leech_pct - 0.02) < 1e-9
+        assert std.f64.abs(sc_spl.mana_cfg.leech_pct - 0.03) < 1e-9
+        let ws_only_atk_l = ws0.clone()
+        ws_only_atk_l.stats.set(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, 10.0)
+        assert ws_has_continuous_boss_recovery_with_boss_info(st_ll_only, 2u8, ws_only_atk_l, empty_tf, true, true, false)
+        assert !ws_has_continuous_boss_recovery_with_boss_info(st_ll_only, 2u8, ws_only_atk_l, empty_tf, true, false, false)
+        assert !ws_has_continuous_boss_recovery_with_boss_info(st_ll_only, 2u8, ws_only_atk_l, empty_tf, false, true, false)
+
+        // 5. Passive Life & Mana leech amount & speed modifiers (Fuel the Fight 14383, Savoured Blood 18397, Vaal Pact 33369).
+        let empty_sd_5: [sebbuild.poe_types.StatDelta; 0] = []
+        let st_lmod = mk_test_state_w14b(90i32)
+        st_lmod.class_name = "Warrior"
+        st_lmod.shared_nodes = [14383i32, 18397i32]
+        let (_, td_lmod, tf_lmod) = aggregate_ws_tree_stats(bundle_w, st_lmod, 1u8)
+        let ws_lmod = resolve_ws_stats_with_tree_flags_and_opts(
+            st_lmod, 1u8, td_lmod.view_of(), empty_sd_5, empty_sd_5, empty_sd_5, tf_lmod,
+            world.generic_attr_nids, false, true, 0u64,
+        )
+        let sc_lmod = make_session_config_ex(10.0, ws_lmod, boss_enemy, SupportFoldMeta.empty(), 1.0, false, false, false, 0.0, true)
+        assert std.f64.abs(sc_lmod.mana_cfg.leech_amount_mult - 1.30) < 1e-6
+        assert std.f64.abs(sc_lmod.mana_cfg.leech_rate_mult - 1.10) < 1e-6
+        assert std.f64.abs(sc_lmod.life_cfg.leech_amount_mult - 1.35) < 1e-6
+        assert std.f64.abs(sc_lmod.life_cfg.leech_rate_mult - 0.80) < 1e-6
+        // With Vaal Pact (33369): neither 50% more amount nor 67% less speed may double-count.
+        let st_lmod_vp = st_lmod.clone()
+        st_lmod_vp.shared_nodes = [14383i32, 18397i32, 33369i32]
+        let (_, td_lmod_vp, tf_lmod_vp) = aggregate_ws_tree_stats(bundle_w, st_lmod_vp, 1u8)
+        let ws_lmod_vp = resolve_ws_stats_with_tree_flags_and_opts(
+            st_lmod_vp, 1u8, td_lmod_vp.view_of(), empty_sd_5, empty_sd_5, empty_sd_5, tf_lmod_vp,
+            world.generic_attr_nids, false, true, 0u64,
+        )
+        let sc_lmod_vp = make_session_config_ex(10.0, ws_lmod_vp, boss_enemy, SupportFoldMeta.empty(), 1.0, false, false, false, 0.0, true)
+        assert sc_lmod_vp.life_cfg.vaal_pact == 1i32
+        assert std.f64.abs(sc_lmod_vp.life_cfg.leech_amount_mult - (1.5 * 1.35)) < 1e-6
+        assert std.f64.abs(sc_lmod_vp.life_cfg.leech_rate_mult - (0.33 * 0.80)) < 1e-6
+
+        // 6. Life Leech III full-life persistence.
+        let eq_ll3 = sebbuild.poe_types.EquippedSkill {
+            name: "Engage", gem_lv: 20i32, quality: 0i32, supports: ["Life Leech III"],
+            enabled: true, weapon_sets_mask: 2u8, role: "boss",
+        }
+        let eq_ll2 = sebbuild.poe_types.EquippedSkill {
+            name: "Engage", gem_lv: 20i32, quality: 0i32, supports: ["Life Leech II"],
+            enabled: true, weapon_sets_mask: 2u8, role: "boss",
+        }
+        let eq_comet_ll3 = sebbuild.poe_types.EquippedSkill {
+            name: "Comet", gem_lv: 20i32, quality: 0i32, supports: ["Life Leech III"],
+            enabled: true, weapon_sets_mask: 2u8, role: "boss",
+        }
+        let (_, _, meta_ll3) = resolve_skill_and_supports(world, eq_ll3, true)
+        let (_, _, meta_ll2) = resolve_skill_and_supports(world, eq_ll2, true)
+        let (_, _, meta_comet_ll3) = resolve_skill_and_supports(world, eq_comet_ll3, true)
+        assert meta_ll3.life_leech_persist_at_full_life
+        assert !meta_ll2.life_leech_persist_at_full_life
+        assert !meta_comet_ll3.life_leech_persist_at_full_life
+        let sc_ll3 = make_session_config_ex(10.0, ws0, boss_enemy, meta_ll3, 1.0, false, false, false, 0.0, true)
+        assert sc_ll3.life_cfg.life_leech_persist_at_full_life
+        let sc_comet_ll3 = make_session_config_ex(10.0, ws0, boss_enemy, meta_ll3, 1.0, false, false, false, 0.0, false)
+        assert !sc_comet_ll3.life_cfg.life_leech_persist_at_full_life
+
+        // 7. Reject Seething Metal / buff-only / triggered skills as primary boss/clear attack.
+        let eq_sm = sebbuild.poe_types.EquippedSkill {
+            name: "Seething Metal", gem_lv: 20i32, quality: 0i32, supports: [],
+            enabled: true, weapon_sets_mask: 3u8, role: "boss",
+        }
+        let eq_hoc = sebbuild.poe_types.EquippedSkill {
+            name: "Herald of Chayula", gem_lv: 20i32, quality: 0i32, supports: [],
+            enabled: true, weapon_sets_mask: 3u8, role: "clear",
+        }
+        let eq_trig = sebbuild.poe_types.EquippedSkill {
+            name: "Engage", gem_lv: 20i32, quality: 0i32, supports: [],
+            enabled: true, weapon_sets_mask: 3u8, role: "boss", triggered_by: "Cast on Critical",
+        }
+        assert is_ineligible_primary_skill(world, eq_sm)
+        assert is_ineligible_primary_skill(world, eq_hoc)
+        assert is_ineligible_primary_skill(world, eq_trig)
+        assert !is_ineligible_primary_skill(world, eq_ll3)
+        let spec_sm = sebbuild.poe_types.BuildSpec {
+            build_id: "w21b_sm_test",
+            display_name: "W21B Seething Metal Test",
+            class_name: "Warrior",
+            tree_root: 47175i32,
+            allowed_ascendancies: ["Titan"],
+            allowed_weapon_classes: ["Two Hand Swords"],
+            dual_wield_allowed: true,
+            default_armour_archetype: "armour",
+            export_locale: .En,
+            build_dir: "",
+            pob_stem: "w21b_sm_test",
+            stage_file_prefix: "w21b_sm_test",
+            stages: [stage.clone()],
+        }
+        let st_sm = mk_test_state_w14b(90i32)
+        st_sm.class_name = "Warrior"
+        st_sm.ascendancy = "Titan"
+        st_sm.primary_boss_skill = "Seething Metal"
+        st_sm.primary_clear_skill = "Seething Metal"
+        st_sm.skills = [eq_sm.clone()]
+        let res_sm = evaluate_build_state(world, spec_sm, stage, st_sm)
+        assert !res_sm.legal
+        assert res_sm.boss_dps == 0.0
+        assert res_sm.clear_dps == 0.0
+        let found_sm_err: bool = for err in res_sm.legality_errors.view_of() {
+            if err.contains("Primary skill Seething Metal cannot be used as a repeatable direct attack") { break true }
+        } else {
+            false
+        }
+        assert found_sm_err
+
+        // 8. Slicing Winds active added Phys, shockwave pre-mit phys, and sw_life_cost.
+        let st_sw = mk_test_state_w14b(90i32)
+        st_sw.items = [sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, name: "Test Sword", base_name: "Shortsword", rarity: .Rare, ilvl: 80i32,
+        }]
+        st_sw.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Slicing Winds", gem_lv: 20i32, quality: 0i32, supports: ["Atalui's Bloodletting"],
+            enabled: true, weapon_sets_mask: 3u8, role: "utility",
+        }]
+        let ws_sw = ws0.clone()
+        ws_sw.weapon_min[0u64] = 100.0
+        ws_sw.weapon_max[0u64] = 150.0
+        ws_sw.weapon_aps = 1.5
+        ws_sw.weapon_crit_pct = 5.0
+        let rf_sw0 = scan_timeline_run_flags_for_ws(world, st_sw, stage, 1u8, ws_sw, std.Map.new<str, i32>())
+        assert std.f64.abs(rf_sw0.sw_added_phys_min_per_fc - 2.0) < 1e-6
+        assert std.f64.abs(rf_sw0.sw_added_phys_max_per_fc - 3.0) < 1e-6
+        let sw_spec_p = fallback_skill_spec("Engage", false)
+        let rf_sw = populate_utility_own_hits(
+            world, st_sw, 1u8, boss_enemy, true, sw_spec_p, SupportFoldMeta.empty(), ws_sw, empty_tf,
+            sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(), rf_sw0,
+        )
+        assert rf_sw.sw_shockwave_pre_mit_phys > 0.0
+        assert rf_sw.sw_life_cost > 0.0
+        let u_sw = build_utility_state(rf_sw, true, 100.0, 0.5, 1.0)
+        assert std.f64.abs(u_sw.sw_added_phys_min_per_fc - 2.0) < 1e-6
+        assert std.f64.abs(u_sw.sw_added_phys_max_per_fc - 3.0) < 1e-6
+        assert std.f64.abs(u_sw.sw_shockwave_pre_mit_phys - rf_sw.sw_shockwave_pre_mit_phys) < 1e-6
+        assert std.f64.abs(u_sw.sw_life_cost - rf_sw.sw_life_cost) < 1e-6
+        let (eng_spec, eng_sups, eng_meta) = resolve_skill_and_supports(world, eq_ll2, true)
+        let eng_opts = build_template_opts(world, st_sw, eng_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_sw, eng_meta)
+        let eng_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sw, eng_spec, eq_ll2, eng_sups.view_of(), boss_enemy, eng_opts)
+        let tl_cfg_w21b = sebbuild.poe_sim_timeline.TimelineConfig {
+            scenario: .Boss, dur_s: 10.0, is_campaign: false,
+            monster_base_life: 1000.0, pack_hp: 1000.0, boss_max_hp: 100000.0,
+            monster_armour: 0.0, monster_poise: 1000.0, monster_light_res: 0.0, monster_power: 20.0,
+            max_life: 1000.0, max_mana: 500.0, max_es: 1000.0, max_ward: 0.0,
+            max_rage: 30.0, max_fc: 3i32, max_darkness: 0.0,
+            chaos_inoculation: false, blood_magic: false, non_regen_mana_lock: false,
+            has_life_drain: false, primary_mana_waived: false, es_drain_ok: true,
+            es_regen_s: 0.0, base_kill_degen_s: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+            life_on_kill_net: 0.0, mana_on_kill: 0.0, mana_on_kill_pct: 0.02, mrem_per_globe: 0.0, has_mrem: false,
+            blood_price_pct: 0.0, boss_life_reserved_pct: 0.0, skill_dur_mult: 1.0,
+            wither_mag_inc: 0.0, has_wither: false, yoke_dur_mult: 1.0,
+            wc_blood_dps: 0.0, blood_ground_until: -1.0, primary_shade_limit: 0i32,
+            shade_exp_hit_dmg: 0.0, max_steps: 100i32,
+            session_cfg: make_session_config_full(10.0, ws0, boss_enemy, SupportFoldMeta.empty(), 1.0, false, false, false, 0.0),
+            heralds: sebbuild.poe_sim_timeline.HeraldConfig.empty(),
+            init_utilities: sebbuild.poe_sim_timeline.UtilitySkillState.empty(),
+        }
+        let ctx_sw = StepCtx {
+            tpl: eng_tpl.clone(), hit_flags: sebbuild.poe_sim_timeline.HIT_FLAG_SWORD_EQUIPPED, is_boss: true, is_exp: false,
+            dur_s: 10.0, base_pack_mult: 1.0, aoe_cov: 1.0, chain_splash_mult: 1.0, grasp_exp_mult: 0.0,
+            eff_gem_lv: 20i32, gem_min_lv: 1i32, extra_projectiles: 0i32, extra_chains: 0i32,
+            eff_shock_val: 0.0, shock_chance_mult: 1.0, more_freeze_buildup: 1.0, more_ignite_mag: 1.0,
+            more_ailment_mag: 1.0, ignite_faster_pct: 0.0, poison_chance: 0.0, poison_mag_mult: 1.0,
+            moh_flat: 0.0, loh_flat: 0.0, eff_ml_pct: 0.0, eff_ll_pct: 0.0, rage_on_hit: 0.0,
+            has_attrition: false, attrition_gem_lv: 20i32, has_into_the_breach: false, has_volatility: false,
+            has_shadow_assault: false, sa_shade_rat: 1.0, sa_shade_limit: 3i32, sa_double_final: false,
+            has_worldcutter: false, has_sand_enhanced: false, has_berserk: false, berserk_rage_eff_mult: 1.0,
+            has_jagged_edge: false, jagged_edge_gem_lv: 20i32, has_impale_source: false, has_charge_reg: false,
+            base_rage_eff_mult: 1.0, ele_mask: 0u8, has_curse_skill: false, fmark_cold_gain: 0.0,
+            fmark_freeze_buildup_more: 0.0, amark_cw_mag_mult: 1.0, ic_extra_fire_frac: 0.0,
+            is_herald_primary: false, itb_purple_per_stack: 0.07, is_channelled: false,
+            moves_while_using: false, assume_surrounded: false, ab_flat_per_ail_hit: 0.0,
+            ab_frz_pct: 0.0, ab_elec_pct: 0.0, ab_chaos_pct: 0.0, cannot_break_armour: false,
+            can_electrocute: false, shock_on_electrocute: false, base_ail_flags: 0i32,
+            poison_res_mult: 1.0, poison_dur_base: 4.0, poison_max_stacks: 1i32, bleed_faster_mult: 1.0,
+            wither_on_hit_chance: 0.0, blighted_wither_chance: 0.0,
+        }
+        let tl_sw = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_w21b)
+        tl_sw.util = u_sw
+        tl_sw.util.sw_fc_stacks = 3i32
+        tl_sw.util.sw_until = 10.0
+        let p_sw_on = eval_step_with_ctx(ctx_sw, tl_sw, 1.0, false).post_phys
+        let p_sw_off = eval_step_with_ctx(ctx_sw, tl_sw, 12.0, false).post_phys
+        assert p_sw_on > p_sw_off
+
+        // 9. Herald of Chayula separate elemental scaling, AoF, Original Sin & Killer Instinct (Attack tag).
+        let ws_hoc = ws0.clone()
+        ws_hoc.stats.set(sebbuild.poe_types.STAT_EXTRA_CHAOS, 10.0)
+        ws_hoc.stats.set(sebbuild.poe_types.STAT_EXTRA_FIRE, 50.0)
+        ws_hoc.stats.set(sebbuild.poe_types.STAT_EXTRA_COLD, 30.0)
+        ws_hoc.stats.set(sebbuild.poe_types.STAT_EXTRA_LIGHT, 20.0)
+        ws_hoc.stats.set(sebbuild.poe_types.STAT_INC_FIRE, 60.0)
+        ws_hoc.stats.set(sebbuild.poe_types.STAT_INC_COLD, 100.0)
+        ws_hoc.stats.set(sebbuild.poe_types.STAT_INC_LIGHT, 40.0)
+        ws_hoc.stats.set(sebbuild.poe_types.STAT_INC_CHAOS, 200.0)
+        ws_hoc.stats.set(sebbuild.poe_types.STAT_INC_ATK_FULL_LIFE, 40.0)
+        let en_hoc = boss_enemy.clone()
+        en_hoc.res[2u64] = 0.25
+        en_hoc.res[3u64] = 0.30
+        let tpl_hoc = eng_tpl.clone()
+        tpl_hoc.ele_pen[0u64] = 0.0
+        tpl_hoc.ele_pen[1u64] = 0.10
+        tpl_hoc.ele_pen[2u64] = 0.15
+        let rf_hoc = TimelineRunFlags {}
+        let hc_norm = sebbuild.poe_sim_timeline.HeraldConfig.empty()
+        hc_norm.has_hoc = true
+        hc_norm.hoc_crit_avg = 1.0
+        populate_hoc_scaling_config(mut hc_norm, ws_hoc, rf_hoc, en_hoc, tpl_hoc, true, false, false, true)
+        assert std.f64.abs(hc_norm.hoc_extra_chaos - 0.10) < 1e-6
+        assert std.f64.abs(hc_norm.hoc_extra_fire_pct - 50.0) < 1e-6
+        assert std.f64.abs(hc_norm.hoc_extra_cold_pct - 30.0) < 1e-6
+        assert std.f64.abs(hc_norm.hoc_extra_light_pct - 20.0) < 1e-6
+        assert std.f64.abs(hc_norm.hoc_hi - 3.40) < 1e-6
+        assert std.f64.abs(hc_norm.hoc_fire_scale_mult - 2.00) < 1e-6
+        assert std.f64.abs(hc_norm.hoc_cold_scale_mult - 2.40) < 1e-6
+        assert std.f64.abs(hc_norm.hoc_light_scale_mult - 1.80) < 1e-6
+        assert std.f64.abs(hc_norm.hoc_cold_res - 0.25) < 1e-6
+        assert std.f64.abs(hc_norm.hoc_light_res - 0.30) < 1e-6
+        assert std.f64.abs(hc_norm.hoc_cold_pen - 0.10) < 1e-6
+        assert std.f64.abs(hc_norm.hoc_light_pen - 0.15) < 1e-6
+        // Clear non-CI/non-BM with recovery uses 0.50x Killer Instinct (40% * 0.5 = 20%); BM uses 0.0x.
+        let hc_clr = sebbuild.poe_sim_timeline.HeraldConfig.empty()
+        hc_clr.has_hoc = true
+        populate_hoc_scaling_config(mut hc_clr, ws_hoc, rf_hoc, en_hoc, tpl_hoc, false, false, false, true)
+        assert std.f64.abs(hc_clr.hoc_hi - 3.20) < 1e-6
+        let hc_bm = sebbuild.poe_sim_timeline.HeraldConfig.empty()
+        hc_bm.has_hoc = true
+        populate_hoc_scaling_config(mut hc_bm, ws_hoc, rf_hoc, en_hoc, tpl_hoc, false, true, false, true)
+        assert std.f64.abs(hc_bm.hoc_hi - 3.00) < 1e-6
+        // Original Sin converts all extra elemental to Chaos cleanly.
+        let hc_os = sebbuild.poe_sim_timeline.HeraldConfig.empty()
+        hc_os.has_hoc = true
+        hc_os.hoc_ele_to_chaos_100 = true
+        populate_hoc_scaling_config(mut hc_os, ws_hoc, rf_hoc, en_hoc, tpl_hoc, true, false, false, true)
+        assert std.f64.abs(hc_os.hoc_extra_chaos - 1.10) < 1e-6
+        assert hc_os.hoc_extra_fire_pct == 0.0
+        assert hc_os.hoc_extra_cold_pct == 0.0
+        assert hc_os.hoc_extra_light_pct == 0.0
+        // Avatar of Fire keeps extra Fire at 1.0x and converts non-Fire at 0.75x without double-scaling extra Fire.
+        let hc_aof = sebbuild.poe_sim_timeline.HeraldConfig.empty()
+        hc_aof.has_hoc = true
+        hc_aof.hoc_aof = true
+        hc_aof.hoc_crit_avg = 1.0
+        let ws_aof = ws0.clone()
+        ws_aof.stats.set(sebbuild.poe_types.STAT_EXTRA_FIRE, 50.0)
+        ws_aof.stats.set(sebbuild.poe_types.STAT_EXTRA_COLD, 40.0)
+        let en_zero = boss_enemy.clone()
+        en_zero.res = [0.0, 0.0, 0.0, 0.0, 0.0]
+        en_zero.armour = 0.0
+        populate_hoc_scaling_config(mut hc_aof, ws_aof, rf_hoc, en_zero, tpl_hoc, true, false, false, true)
+        let d_aof = sebbuild.poe_sim_timeline.herald_of_chayula_explosion_dmg(
+            hc_aof, 100.0, sebbuild.poe_sim_timeline.HocContextFlags { archon_on: false, banner_on: false }, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0,
+        )
+        // Expected: 0.75 * (100 + 40) + 50 = 155.0
+        assert std.f64.abs(d_aof - 155.0) < 1e-6
+
+        // 10. Siphon (15829) STAT_MANA_ON_KILL_PCT = 2.0 -> TimelineConfig.mana_on_kill_pct = 0.02.
+        let st_siph = mk_test_state_w14b(90i32)
+        st_siph.shared_nodes = [15829i32]
+        let (sb_siph, _, _) = aggregate_ws_tree_stats(bundle_w, st_siph, 1u8)
+        assert std.f64.abs(sb_siph.get(sebbuild.poe_types.STAT_MANA_ON_KILL_PCT) - 2.0) < 1e-6
+
+        // 11. Engage stun_buildup_more_mult = 2.0 accelerates boss Heavy Stun buildup.
+        assert std.f64.abs(eng_tpl.stun_buildup_more_mult - 2.0) < 1e-6
+        let ctx_st1 = ctx_sw.clone()
+        ctx_st1.monster_poise = 1000.0
+        ctx_st1.stun_buildup_mult = 1.0
+        let ctx_st2 = ctx_st1.clone()
+        ctx_st2.stun_buildup_mult = 1.0 * eng_tpl.stun_buildup_more_mult
+        let hb_st = sebbuild.poe_sim_hit.evaluate_template_hit(eng_tpl, sebbuild.poe_sim_hit.HitDynState.default())
+        let melee_m_st: f64 = if eng_tpl.is_melee { 1.5 } else { 1.0 }
+        let base_stun_per_dmg: f64 = (hb_st.post_mit[0u64] * 1.5 + hb_st.post_mit[1u64] + hb_st.post_mit[2u64] + hb_st.post_mit[3u64] + hb_st.post_mit[4u64])
+            * melee_m_st / std.f64.max(1e-6, hb_st.total_post_mit)
+        let tl_st_mid = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_w21b)
+        tl_st_mid.total_direct_dmg = 700.0 / std.f64.max(1e-6, base_stun_per_dmg)
+        tl_st_mid.enemy_heavy_stun_until = -1.0
+        assert !eval_step_with_ctx(ctx_st1, tl_st_mid, 1.0, false).heavy_stun_proc
+        assert eval_step_with_ctx(ctx_st2, tl_st_mid, 1.0, false).heavy_stun_proc
+
+        // 12. Skewer + Hit and Run 10m movement gate.
+        let st_sk_hr = mk_test_state_w14b(90i32)
+        st_sk_hr.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Skewer", gem_lv: 20i32, quality: 0i32, supports: ["Hit and Run"],
+            enabled: true, weapon_sets_mask: 3u8, role: "utility",
+        }]
+        let rf_sk_hr = scan_timeline_run_flags_for_ws(world, st_sk_hr, stage, 1u8, ws0, std.Map.new<str, i32>())
+        let u_sk_hr = build_utility_state(rf_sk_hr, true, 100.0, 0.5, 1.0)
+        assert std.f64.abs(rf_sk_hr.skewer_requires_move_m - 10.0) < 1e-6
+        assert std.f64.abs(u_sk_hr.skewer_requires_move_m - 10.0) < 1e-6
+        let st_sk_no = mk_test_state_w14b(90i32)
+        st_sk_no.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Skewer", gem_lv: 20i32, quality: 0i32, supports: [],
+            enabled: true, weapon_sets_mask: 3u8, role: "utility",
+        }]
+        let rf_sk_no = scan_timeline_run_flags_for_ws(world, st_sk_no, stage, 1u8, ws0, std.Map.new<str, i32>())
+        let u_sk_no = build_utility_state(rf_sk_no, true, 100.0, 0.5, 1.0)
+        assert rf_sk_no.skewer_requires_move_m == 0.0
+        assert u_sk_no.skewer_requires_move_m == 0.0
+    }
+}
