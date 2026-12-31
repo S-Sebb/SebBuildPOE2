@@ -102,7 +102,7 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
     }
 }
 
-test "format_audit_summary_json and format_critical_high_stderr match cli.py format" {
+test "format_audit_summary_json and format_critical_high_stderr format summary output" {
     let f1 = sebbuild.poe_audit_core.make_finding(1i32, .Critical, "Late", "ELE_RES_BELOW_75", "cold 60 < 75")
     let f2 = sebbuild.poe_audit_core.make_finding(2i32, .High, "Mid", "INCOMPLETE_SUPPORT_AUDIT", "incomplete")
     let f3 = sebbuild.poe_audit_core.make_finding(3i32, .Info, "Act 1", "NOTE", "info only")
@@ -1418,7 +1418,7 @@ test "W14B-03 pob_links _xml_hash, multi-stage filter, partial export, manifest 
         let part_xml_path = std.path.join(part_pob2, "chayula_dagger_1.0.xml")
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"chayula_dagger\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":1}"),
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":1}"),
         )?
         std.sys.Fs.write(
             part_xml_path,
@@ -1467,7 +1467,7 @@ test "W14B-03 pob_links _xml_hash, multi-stage filter, partial export, manifest 
         // 4. manifest.json with stage_count: 0 emits CRITICAL MANIFEST_STAGE_COUNT_MISMATCH
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"chayula_dagger\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":0}"),
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":0}"),
         )?
         let zero_rep = audit_unified_results_with_options(
             res,
@@ -1553,5 +1553,366 @@ test "W14B-03 pob_links _xml_hash, multi-stage filter, partial export, manifest 
         )
         assert rec_ws1
         assert !rec_ws2
+    }
+}
+
+test "w15b-03 filtered stage 8 audit preserves prev_stage and catches RESPEC_CAP_EXCEEDED" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let res = load_audit_resources(repo_root)
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let mutated = ch_loaded.results.clone()
+        let s7_name = ""
+        let s8_name = ""
+        for i in 0u64..mutated.stages.len() {
+            if mutated.stages[i].stage_num == 7i32 {
+                s7_name = mutated.stages[i].stage_name.clone()
+            } else if mutated.stages[i].stage_num == 8i32 {
+                s8_name = mutated.stages[i].stage_name.clone()
+                mutated.stages[i].respec_from_prev = 999i32
+            }
+        }
+        assert !s7_name.is_empty()
+        assert !s8_name.is_empty()
+        let rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            mutated,
+            ch_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [8i32],
+                exported_stage_nums: [],
+                allow_empty_pob_link: false,
+                allow_unverified_pob_ehp: false,
+            },
+        )
+        let saw_respec_crit = false
+        for f in rep.findings {
+            if f.code == "RESPEC_CAP_EXCEEDED" && f.severity == .Critical && f.pillar == 3i32 && f.message.contains("$s7_name -> $s8_name") {
+                saw_respec_crit = true
+            }
+        }
+        assert saw_respec_crit
+    }
+}
+
+test "w15b-03 xml_hash verification rejects stale hash, accepts real sha256, allows legacy hashless" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let res = load_audit_resources(repo_root)
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild-w15b-03-xmlhash")
+        let tmp_pob2 = std.path.join(tmp_dir, "pob2")
+        let tmp_stages = std.path.join(tmp_dir, "stages")
+        std.sys.Fs.make_dir_all(tmp_pob2)?
+        std.sys.Fs.make_dir_all(tmp_stages)?
+
+        let xml_body = "<PathOfBuilding2><Items><ItemSet id=\"1\"/></Items><Skills><SkillSet id=\"1\"/></Skills><Tree><Spec title=\"Stage 10 Chase\" nodes=\"\"/></Tree></PathOfBuilding2>"
+        let xml_raw = std.bytes.of_str(xml_body)
+        let real_hash = sebbuild.poe_types.sha256_hex(xml_raw.view_of())
+        let real_hash_upper = real_hash.upper()
+        let stale_hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+        let manifest_path = std.path.join(tmp_dir, "manifest.json")
+        let xml_path = std.path.join(tmp_pob2, "chayula_dagger_1.0.xml")
+        let links_path = std.path.join(tmp_pob2, "pob_links.json")
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":1}"),
+        )?
+        std.sys.Fs.write(xml_path, xml_raw)?
+
+        let opts = AuditOptions {
+            results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+            stage_filter: 0i32,
+            stage_filters: [10i32],
+            exported_stage_nums: [10i32],
+            allow_empty_pob_link: false,
+            allow_unverified_pob_ehp: true,
+        }
+
+        // 1. Stale 64-'a' hash fails with .Critical INVALID_POB_LINK
+        std.sys.Fs.write(
+            links_path,
+            std.bytes.of_str("{\"chayula_dagger\":\"https://poe.ninja/poe2/pob/360af\",\"chayula_dagger_xml_hash\":\"$stale_hash\"}"),
+        )?
+        let stale_rep = audit_unified_results_with_options(res, ch_spec, ch_loaded.results, tmp_dir, opts)
+        let saw_stale_crit = false
+        for f in stale_rep.findings {
+            if f.code == "INVALID_POB_LINK" && f.severity == .Critical && f.message.contains("does not match exported XML SHA-256") {
+                saw_stale_crit = true
+            }
+        }
+        assert saw_stale_crit
+
+        // 2. Real SHA-256 (uppercase hex for case-insensitive comparison) passes
+        std.sys.Fs.write(
+            links_path,
+            std.bytes.of_str("{\"chayula_dagger\":\"https://poe.ninja/poe2/pob/360af\",\"chayula_dagger_xml_hash\":\"$real_hash_upper\"}"),
+        )?
+        let real_rep = audit_unified_results_with_options(res, ch_spec, ch_loaded.results, tmp_dir, opts)
+        assert count_finding_code(real_rep.findings.view_of(), "INVALID_POB_LINK") == 0i32
+
+        // 3. Legacy hashless pob_links.json still passes
+        std.sys.Fs.write(
+            links_path,
+            std.bytes.of_str("{\"chayula_dagger\":\"https://poe.ninja/poe2/pob/360af\"}"),
+        )?
+        let legacy_rep = audit_unified_results_with_options(res, ch_spec, ch_loaded.results, tmp_dir, opts)
+        assert count_finding_code(legacy_rep.findings.view_of(), "INVALID_POB_LINK") == 0i32
+
+        std.sys.Fs.remove(links_path)?
+        std.sys.Fs.remove(xml_path)?
+        std.sys.Fs.remove(manifest_path)?
+        std.sys.Fs.remove(tmp_pob2)?
+        std.sys.Fs.remove(tmp_stages)?
+        std.sys.Fs.remove(tmp_dir)?
+    }
+}
+
+test "w15b-03 tampered manifest identity emits critical Pillar 4 MANIFEST_IDENTITY_MISMATCH" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let res = load_audit_resources(repo_root)
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild-w15b-03-manifest-id")
+        let tmp_pob2 = std.path.join(tmp_dir, "pob2")
+        let tmp_stages = std.path.join(tmp_dir, "stages")
+        std.sys.Fs.make_dir_all(tmp_pob2)?
+        std.sys.Fs.make_dir_all(tmp_stages)?
+
+        let manifest_path = std.path.join(tmp_dir, "manifest.json")
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"maa_sword_zh_tw\",\"class\":\"Duelist\",\"language\":\"zh-TW\",\"pob_link_key\":\"maa_sword\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":10}"),
+        )?
+        let rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [10i32],
+                exported_stage_nums: [],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        let id_mismatches = 0i32
+        for f in rep.findings {
+            if f.code == "MANIFEST_IDENTITY_MISMATCH" && f.severity == .Critical && f.pillar == 4i32 {
+                id_mismatches = id_mismatches + 1i32
+            }
+        }
+        assert id_mismatches == 4i32
+
+        std.sys.Fs.remove(manifest_path)?
+        std.sys.Fs.remove(tmp_pob2)?
+        std.sys.Fs.remove(tmp_stages)?
+        std.sys.Fs.remove(tmp_dir)?
+    }
+}
+
+test "w15b-03 explicit partial manifest passes standalone audit while non-partial or invalid fails" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let res = load_audit_resources(repo_root)
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild-w15b-03-partial")
+        let tmp_pob2 = std.path.join(tmp_dir, "pob2")
+        let tmp_stages = std.path.join(tmp_dir, "stages")
+        std.sys.Fs.make_dir_all(tmp_pob2)?
+        std.sys.Fs.make_dir_all(tmp_stages)?
+
+        // Copy real stage 9 and 10 .build files from committed pack so .build count and docs are real.
+        let ch_stages = std.path.join(ch_dir, "stages")
+        let s9_name = ""
+        let s10_name = ""
+        let ch_entries = std.sys.Fs.list(ch_stages)?
+        for e in ch_entries {
+            if e.name.ends_with(".build") {
+                if e.name.contains("9_") || e.name.contains("09_") || e.name.starts_with("9") || e.name.contains("Late") {
+                    s9_name = e.name.clone()
+                }
+                if e.name.contains("10_") || e.name.contains("Chase") {
+                    s10_name = e.name.clone()
+                }
+            }
+        }
+        assert !s9_name.is_empty()
+        assert !s10_name.is_empty()
+        let s9_dst = std.path.join(tmp_stages, s9_name)
+        let s10_dst = std.path.join(tmp_stages, s10_name)
+        std.sys.Fs.write(s9_dst, std.bytes.of_str(std.sys.Fs.read_text(std.path.join(ch_stages, s9_name))?))?
+        std.sys.Fs.write(s10_dst, std.bytes.of_str(std.sys.Fs.read_text(std.path.join(ch_stages, s10_name))?))?
+
+        let manifest_path = std.path.join(tmp_dir, "manifest.json")
+        let xml_path = std.path.join(tmp_pob2, "chayula_dagger_1.0.xml")
+        std.sys.Fs.write(
+            xml_path,
+            std.bytes.of_str("<PathOfBuilding2><Items><ItemSet id=\"1\"/><ItemSet id=\"2\"/></Items><Skills><SkillSet id=\"1\"/><SkillSet id=\"2\"/></Skills><Tree><Spec title=\"Stage 9 Late\" nodes=\"\"/><Spec title=\"Stage 10 Chase\" nodes=\"\"/></Tree></PathOfBuilding2>"),
+        )?
+
+        // 1. Valid explicit partial manifest passes standalone audit with stage_filters: [9, 10]
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
+        )?
+        let ok_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [9i32, 10i32],
+                exported_stage_nums: [],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert count_finding_code(ok_rep.findings.view_of(), "MANIFEST_STAGE_COUNT_MISMATCH") == 0i32
+        assert count_finding_code(ok_rep.findings.view_of(), "MANIFEST_PARTIAL_INVALID") == 0i32
+        assert count_finding_code(ok_rep.findings.view_of(), "MANIFEST_IDENTITY_MISMATCH") == 0i32
+        assert count_finding_code(ok_rep.findings.view_of(), "XML_SPEC_COUNT_MISMATCH") == 0i32
+        assert count_finding_code(ok_rep.findings.view_of(), "XML_ITEMSET_COUNT_MISMATCH") == 0i32
+        assert count_finding_code(ok_rep.findings.view_of(), "XML_SKILLSET_COUNT_MISMATCH") == 0i32
+        assert count_finding_code(ok_rep.findings.view_of(), "BUILD_FILE_COUNT_MISMATCH") == 0i32
+
+        // 1b. Valid explicit partial manifest also passes standalone audit with empty stage_filters
+        let ok_unfiltered_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [],
+                exported_stage_nums: [],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert count_finding_code(ok_unfiltered_rep.findings.view_of(), "MANIFEST_STAGE_COUNT_MISMATCH") == 0i32
+        assert count_finding_code(ok_unfiltered_rep.findings.view_of(), "MANIFEST_PARTIAL_INVALID") == 0i32
+        assert count_finding_code(ok_unfiltered_rep.findings.view_of(), "XML_SPEC_COUNT_MISMATCH") == 0i32
+        assert count_finding_code(ok_unfiltered_rep.findings.view_of(), "BUILD_FILE_COUNT_MISMATCH") == 0i32
+
+        // 2. Requesting a stage outside partial exported_stage_nums fails with .Critical
+        let miss_stage_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [8i32, 9i32],
+                exported_stage_nums: [],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert has_finding_code(miss_stage_rep.findings.view_of(), "MANIFEST_PARTIAL_STAGE_MISSING")
+
+        // 3. Non-partial manifest missing stages MUST still fail with .Critical count mismatches
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2}"),
+        )?
+        let non_partial_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [9i32, 10i32],
+                exported_stage_nums: [],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert has_finding_code(non_partial_rep.findings.view_of(), "MANIFEST_STAGE_COUNT_MISMATCH")
+        assert has_finding_code(non_partial_rep.findings.view_of(), "XML_SPEC_COUNT_MISMATCH")
+
+        // 4. Invalid partial manifests (empty, duplicate, wrong stage_count, full non-strict subset) fail
+        let bad_manifests = [
+            "{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":0,\"partial\":true,\"exported_stage_nums\":[]}",
+            "{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,9]}",
+            "{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":3,\"partial\":true,\"exported_stage_nums\":[9,10]}",
+            "{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":10,\"partial\":true,\"exported_stage_nums\":[1,2,3,4,5,6,7,8,9,10]}",
+        ]
+        for bm in bad_manifests {
+            std.sys.Fs.write(manifest_path, std.bytes.of_str(bm))?
+            let brep = audit_unified_results_with_options(
+                res,
+                ch_spec,
+                ch_loaded.results,
+                tmp_dir,
+                AuditOptions {
+                    results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                    stage_filter: 0i32,
+                    stage_filters: [9i32, 10i32],
+                    exported_stage_nums: [],
+                    allow_empty_pob_link: true,
+                    allow_unverified_pob_ehp: true,
+                },
+            )
+            let saw_bad_crit = false
+            for f in brep.findings {
+                if (f.code == "MANIFEST_PARTIAL_INVALID" || f.code == "MANIFEST_STAGE_COUNT_MISMATCH") && f.severity == .Critical {
+                    saw_bad_crit = true
+                }
+            }
+            assert saw_bad_crit
+        }
+
+        // 5. Partial pack missing one .build file fails with .Critical BUILD_FILE_COUNT_MISMATCH
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
+        )?
+        std.sys.Fs.remove(s10_dst)?
+        let miss_build_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [9i32],
+                exported_stage_nums: [],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert has_finding_code(miss_build_rep.findings.view_of(), "BUILD_FILE_COUNT_MISMATCH")
+
+        std.sys.Fs.remove(s9_dst)?
+        std.sys.Fs.remove(xml_path)?
+        std.sys.Fs.remove(manifest_path)?
+        std.sys.Fs.remove(tmp_pob2)?
+        std.sys.Fs.remove(tmp_stages)?
+        std.sys.Fs.remove(tmp_dir)?
     }
 }

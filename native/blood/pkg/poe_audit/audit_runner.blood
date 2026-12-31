@@ -1,5 +1,5 @@
 // End-to-end 4-pillar PoE2 1.0+ filesystem audit driver.
-// Ports src/sebbuild_poe2/unified/audit.py filesystem + Pillar 1/2/3/4 orchestration,
+// Orchestrates PoE2 1.0+ filesystem checks and Pillar 1/2/3/4 audit,
 // wiring poe_audit_core, poe_export_core, poe_pob_runner, poe_validators, poe_tree_data,
 // poe_gems, poe_items, poe_economy, poe_specs, and poe_opt_io.
 namespace sebbuild.poe_audit
@@ -20,6 +20,10 @@ pub struct ManifestInfo {
     pub stages_dir: str,
     pub pob2_dir: str,
     pub stage_count: i32,
+    pub class_name: str = "",
+    pub partial: bool = false,
+    pub exported_stage_nums: Vec<i32> = [],
+    pub exported_stage_nums_invalid: bool = false,
 }
 
 pub struct AuditTopology {
@@ -850,14 +854,75 @@ pub fn load_manifest(export_dir: str) -> Option<ManifestInfo> needs { std.sys.Fs
     }
     let raw = std.bytes.of_str(text)
     let c = std.json.Cursor.new(raw.view_of())
+    let iter = c
+    let id = ""
+    let language = ""
+    let class_name = ""
+    let pob_link_key = ""
+    let stages_dir = "stages"
+    let pob2_dir = "pob2"
+    let stage_count = 0i32
+    let partial = false
+    let exported_stage_nums = Vec.new<i32>()
+    let exported_stage_nums_invalid = false
     try {
+        while true {
+            match iter.next_field()? {
+                .Some(fld) => {
+                    let key_s = try {
+                        std.text.from_utf8_slice(fld.key_raw)?
+                    } catch {
+                        std.Malformed { .. } => return .None,
+                    }
+                    match key_s {
+                        "id" => { id = fld.value.as_str()? },
+                        "language" => { language = fld.value.as_str()? },
+                        "class" => { class_name = fld.value.as_str()? },
+                        "pob_link_key" => { pob_link_key = fld.value.as_str()? },
+                        "stages_dir" => { stages_dir = fld.value.as_str()? },
+                        "pob2_dir" => { pob2_dir = fld.value.as_str()? },
+                        "stage_count" => { stage_count = fld.value.as_i64()?.to_i32() },
+                        "partial" => { partial = fld.value.as_bool()? },
+                        "exported_stage_nums" => {
+                            if fld.value.kind()? != .Array {
+                                exported_stage_nums_invalid = true
+                            } else {
+                                let ait = fld.value
+                                while true {
+                                    match ait.next_elem()? {
+                                        .Some(ec) => {
+                                            let ev_opt: Option<i64> = try {
+                                                Option.Some(ec.as_i64()?)
+                                            } catch {
+                                                std.json.Bad { .. } => .None,
+                                            }
+                                            match ev_opt {
+                                                .Some(ev) => exported_stage_nums.push(ev.to_i32()),
+                                                .None => { exported_stage_nums_invalid = true },
+                                            }
+                                        },
+                                        .None => break,
+                                    }
+                                }
+                            }
+                        },
+                        _ => {},
+                    }
+                },
+                .None => break,
+            }
+        }
         .Some(ManifestInfo {
-            id: c.opt_str("id")? ?? "",
-            language: c.opt_str("language")? ?? "en",
-            pob_link_key: c.opt_str("pob_link_key")? ?? "",
-            stages_dir: c.opt_str("stages_dir")? ?? "stages",
-            pob2_dir: c.opt_str("pob2_dir")? ?? "pob2",
-            stage_count: (c.opt_i64("stage_count")? ?? 0i64).to_i32(),
+            id: id,
+            language: language,
+            pob_link_key: pob_link_key,
+            stages_dir: stages_dir,
+            pob2_dir: pob2_dir,
+            stage_count: stage_count,
+            class_name: class_name,
+            partial: partial,
+            exported_stage_nums: exported_stage_nums,
+            exported_stage_nums_invalid: exported_stage_nums_invalid,
         })
     } catch {
         std.json.Bad { .. } => .None,
@@ -2053,16 +2118,16 @@ fn parse_csv_i32s(raw: str, mut out: Vec<i32>) {
     }
 }
 
-fn load_pillar4_xml_stages_with_root(
+fn load_pillar4_xml_stages_with_root_and_text(
     pob2_dir: str,
     mut extra_findings: Vec<sebbuild.poe_types.AuditFinding>,
-) -> (Vec<sebbuild.poe_audit_core.Pillar4XmlStage>, Option<sebbuild.poe_pob_runner.XmlElem>) needs { std.sys.Fs } {
+) -> (Vec<sebbuild.poe_audit_core.Pillar4XmlStage>, Option<sebbuild.poe_pob_runner.XmlElem>, str) needs { std.sys.Fs } {
     let out = Vec.new<sebbuild.poe_audit_core.Pillar4XmlStage>()
-    if !fs_exists_safe(pob2_dir) { return (out, .None) }
+    if !fs_exists_safe(pob2_dir) { return (out, .None, "") }
     let entries = try {
         std.sys.Fs.list(pob2_dir)?
     } catch {
-        std.sys.IoError { .. } => return (out, .None),
+        std.sys.IoError { .. } => return (out, .None, ""),
     }
     let xml_name = ""
     for e in entries {
@@ -2071,7 +2136,7 @@ fn load_pillar4_xml_stages_with_root(
             break
         }
     }
-    if xml_name.is_empty() { return (out, .None) }
+    if xml_name.is_empty() { return (out, .None, "") }
     let full = std.path.join(pob2_dir, xml_name)
     let xml_text = try {
         std.sys.Fs.read_text(full)?
@@ -2081,14 +2146,14 @@ fn load_pillar4_xml_stages_with_root(
                 mut extra_findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
                 "Failed to read PoB2 XML file $xml_name",
             )
-            return (out, .None)
+            return (out, .None, "")
         },
         std.Malformed { .. } => {
             sebbuild.poe_audit_core.push_finding(
                 mut extra_findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
                 "Invalid UTF-8 in PoB2 XML file $xml_name",
             )
-            return (out, .None)
+            return (out, .None, "")
         },
     }
     // Audit C #17: verify matching .pob2.txt share code exists and decodes byte-for-byte to .xml
@@ -2155,19 +2220,19 @@ fn load_pillar4_xml_stages_with_root(
                 mut extra_findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
                 "PoB2 XML parse error: $message",
             )
-            return (out, .None)
+            return (out, .None, xml_text)
         },
     }
     let root = match root_opt {
         .Some(r) => r,
-        .None => return (out, .None),
+        .None => return (out, .None, xml_text),
     }
     if root.tag != "PathOfBuilding2" {
         sebbuild.poe_audit_core.push_finding(
             mut extra_findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
             "Unexpected XML root tag <${root.tag}>",
         )
-        return (out, .None)
+        return (out, .None, xml_text)
     }
 
     let specs = match sebbuild.poe_pob_runner.elem_find_child(root, "Tree") {
@@ -2243,7 +2308,15 @@ fn load_pillar4_xml_stages_with_root(
             xml_valid: true,
         })
     }
-    (out, .Some(root))
+    (out, .Some(root), xml_text)
+}
+
+fn load_pillar4_xml_stages_with_root(
+    pob2_dir: str,
+    mut extra_findings: Vec<sebbuild.poe_types.AuditFinding>,
+) -> (Vec<sebbuild.poe_audit_core.Pillar4XmlStage>, Option<sebbuild.poe_pob_runner.XmlElem>) needs { std.sys.Fs } {
+    let (stages, root_opt, _xml_text) = load_pillar4_xml_stages_with_root_and_text(pob2_dir, mut extra_findings)
+    (stages, root_opt)
 }
 
 pub fn load_pillar4_xml_stages(
@@ -3761,7 +3834,7 @@ fn audit_pillar_1_extra_items(
         }
     }
 
-    // 4. UNBACKED_CONFIG_FLAG (MEDIUM) matching audit.py:3409-3420
+    // 4. UNBACKED_CONFIG_FLAG (MEDIUM)
     if assume_surrounded {
         let has_surr = for it in st.items {
             if it.name == "Constricting Command" || it.name == "Surrounded" {
@@ -4339,11 +4412,56 @@ fn audit_pillar_4_xml_parity(
     audit_pillar_4_xml_parity_with_full(stages, stages, root, tree_root, res, mut findings)
 }
 
-fn validate_pob_links_map_opts(
+fn ascii_lower_str(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        let lb = if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+        out.push_byte(lb)
+    }
+    out.to_str() ?? s.clone()
+}
+
+fn expected_manifest_id(spec: sebbuild.poe_types.BuildSpec, export_dir: str) -> str {
+    let flavor = std.path.host_flavor()
+    let fallback = try {
+        std.path.file_name_in(flavor, export_dir)?
+    } catch {
+        std.NotFound { .. } => spec.build_id.clone(),
+    }
+    let canonical = spec.build_dir.trim()
+    if !canonical.is_empty() {
+        return try {
+            std.path.file_name_in(flavor, canonical)?
+        } catch {
+            std.NotFound { .. } => fallback,
+        }
+    }
+    fallback
+}
+
+fn count_build_files_in_dir(stages_dir: str) -> i32 needs { std.sys.Fs } {
+    if !fs_exists_safe(stages_dir) { return 0i32 }
+    let entries = try {
+        std.sys.Fs.list(stages_dir)?
+    } catch {
+        std.sys.IoError { .. } => return 0i32,
+    }
+    let count = 0i32
+    for e in entries {
+        if e.name.ends_with(".build") {
+            count = count + 1i32
+        }
+    }
+    count
+}
+
+fn validate_pob_links_map_with_xml_hash(
     pob_links: Map<str, str>,
     pob_link_key: str,
     docs: [sebbuild.poe_audit_core.Pillar4BuildDoc],
     allow_empty_pob_link: bool,
+    actual_xml_hash: str,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
     if pob_links.len() == 0u64 { return }
@@ -4372,6 +4490,8 @@ fn validate_pob_links_map_opts(
             }
         },
     }
+    let expected_hash_key = "${pob_link_key}_xml_hash"
+    let actual_hash_lower = ascii_lower_str(actual_xml_hash.trim())
     for (k, v) in pob_links.entries() {
         if k == pob_link_key { continue }
         if k.ends_with("_xml_hash") {
@@ -4380,6 +4500,14 @@ fn validate_pob_links_map_opts(
                     mut findings, 4i32, .High, "Pack", "INVALID_POB_LINK",
                     "pob_links.json entry '$k' is invalid SHA-256 hash: '$v'",
                 )
+            } else if k == expected_hash_key && !actual_hash_lower.is_empty() {
+                let stored_lower = ascii_lower_str(v.trim())
+                if stored_lower != actual_hash_lower {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "INVALID_POB_LINK",
+                        "pob_links.json entry '$k' does not match exported XML SHA-256: stored '$stored_lower' != actual '$actual_hash_lower'",
+                    )
+                }
             }
         } else if !is_valid_http_url(v) {
             if !(allow_empty_pob_link && v.trim().is_empty()) {
@@ -4401,6 +4529,16 @@ fn validate_pob_links_map_opts(
             }
         }
     }
+}
+
+fn validate_pob_links_map_opts(
+    pob_links: Map<str, str>,
+    pob_link_key: str,
+    docs: [sebbuild.poe_audit_core.Pillar4BuildDoc],
+    allow_empty_pob_link: bool,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    validate_pob_links_map_with_xml_hash(pob_links, pob_link_key, docs, allow_empty_pob_link, "", mut findings)
 }
 
 fn validate_pob_links_map(
@@ -5079,6 +5217,7 @@ fn build_stage_contexts_with_opts(
             required_slots_count: req_slots,
             exp_clear_dps_floor: exp_floor,
             allow_unverified_pob_ehp: allow_unverified_pob_ehp,
+            prev_stage: prev_sr_opt.clone(),
         })
     }
     ctxs
@@ -5206,11 +5345,142 @@ pub fn audit_unified_results_with_options(
 ) -> sebbuild.poe_types.UnifiedAuditReport needs { std.sys.Fs } {
     let extra_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
 
-    // Build expected exported stage set for manifest/XML count validation (full pack unless exported_stage_nums is set)
+    // Build valid stage number sets from spec and results for strict partial-pack validation.
+    let valid_spec_nums = Set.new<i32>()
+    for sp in spec.stages {
+        valid_spec_nums.insert(sp.stage_num)
+    }
+    if valid_spec_nums.len() == 0u64 {
+        for sr in results.stages {
+            valid_spec_nums.insert(sr.stage_num)
+        }
+    }
+    let valid_result_nums = Set.new<i32>()
+    for sr in results.stages {
+        valid_result_nums.insert(sr.stage_num)
+    }
+
+    // 1. Load & validate manifest.json identity, partial-pack declaration, and expected stage count.
+    let stages_subdir = "stages"
+    let pob2_subdir = "pob2"
+    let pob_link_key = spec.build_id.clone()
+    let has_manifest = false
+    let manifest_stage_count = 0i32
+    let manifest_partial_active = false
+    let manifest_partial_set = Set.new<i32>()
+    let manifest_partial_nums = Vec.new<i32>()
+    match load_manifest(export_dir) {
+        .Some(mi) => {
+            has_manifest = true
+            manifest_stage_count = mi.stage_count
+            stages_subdir = mi.stages_dir.clone()
+            pob2_subdir = mi.pob2_dir.clone()
+
+            // Validate build identity against BuildSpec (id, class, language, pob_link_key).
+            let exp_id = expected_manifest_id(spec, export_dir)
+            let exp_lang = if spec.export_locale == .ZhTw { "zh-TW" } else { "en" }
+            if mi.id != exp_id {
+                sebbuild.poe_audit_core.push_finding(
+                    mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_IDENTITY_MISMATCH",
+                    "manifest.json id '${mi.id}' does not match expected '$exp_id'",
+                )
+            }
+            if mi.class_name != spec.class_name {
+                sebbuild.poe_audit_core.push_finding(
+                    mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_IDENTITY_MISMATCH",
+                    "manifest.json class '${mi.class_name}' does not match expected '${spec.class_name}'",
+                )
+            }
+            if mi.language != exp_lang {
+                sebbuild.poe_audit_core.push_finding(
+                    mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_IDENTITY_MISMATCH",
+                    "manifest.json language '${mi.language}' does not match expected '$exp_lang'",
+                )
+            }
+            if mi.pob_link_key != spec.build_id {
+                sebbuild.poe_audit_core.push_finding(
+                    mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_IDENTITY_MISMATCH",
+                    "manifest.json pob_link_key '${mi.pob_link_key}' does not match expected '${spec.build_id}'",
+                )
+            }
+
+            // Validate explicit partial manifest metadata when declared.
+            if mi.partial {
+                let partial_ok = true
+                if mi.exported_stage_nums_invalid {
+                    partial_ok = false
+                    sebbuild.poe_audit_core.push_finding(
+                        mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_PARTIAL_INVALID",
+                        "manifest.json declares partial=true with invalid exported_stage_nums",
+                    )
+                } else if mi.exported_stage_nums.is_empty() {
+                    partial_ok = false
+                    sebbuild.poe_audit_core.push_finding(
+                        mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_PARTIAL_INVALID",
+                        "manifest.json declares partial=true with empty exported_stage_nums",
+                    )
+                } else {
+                    for sn in mi.exported_stage_nums {
+                        if sn <= 0i32 || !valid_spec_nums.contains(sn) || !valid_result_nums.contains(sn) {
+                            partial_ok = false
+                            sebbuild.poe_audit_core.push_finding(
+                                mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_PARTIAL_INVALID",
+                                "manifest.json exported_stage_nums contains invalid stage number $sn",
+                            )
+                        } else if manifest_partial_set.contains(sn) {
+                            partial_ok = false
+                            sebbuild.poe_audit_core.push_finding(
+                                mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_PARTIAL_INVALID",
+                                "manifest.json exported_stage_nums contains duplicate stage number $sn",
+                            )
+                        } else {
+                            manifest_partial_set.insert(sn)
+                            manifest_partial_nums.push(sn)
+                        }
+                    }
+                    if partial_ok && manifest_partial_set.len() >= valid_spec_nums.len() {
+                        partial_ok = false
+                        sebbuild.poe_audit_core.push_finding(
+                            mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_PARTIAL_INVALID",
+                            "manifest.json declares partial=true but exported_stage_nums is not a strict subset of spec stages",
+                        )
+                    }
+                    if partial_ok && mi.stage_count != manifest_partial_set.len().to_i32() {
+                        partial_ok = false
+                        sebbuild.poe_audit_core.push_finding(
+                            mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_STAGE_COUNT_MISMATCH",
+                            "manifest.json stage_count=${mi.stage_count} != partial exported_stage_nums count ${manifest_partial_set.len()}",
+                        )
+                    }
+                }
+                if partial_ok {
+                    manifest_partial_active = true
+                }
+            }
+        },
+        .None => {
+            sebbuild.poe_audit_core.push_finding(
+                mut extra_findings, 4i32, .High, "Pack", "MISSING_MANIFEST",
+                "manifest.json not found in $export_dir",
+            )
+        },
+    }
+
+    // Build expected exported stage set for manifest/XML/build-file count validation.
+    // Never relax full-pack checks unless caller passed exported_stage_nums OR manifest.json explicitly
+    // declares valid partial=true metadata.
     let exported_set = Set.new<i32>()
-    let has_exported_subset = !opts.exported_stage_nums.is_empty()
-    if has_exported_subset {
+    let has_exported_subset = false
+    let use_manifest_partial = false
+    if !opts.exported_stage_nums.is_empty() {
+        has_exported_subset = true
         for sn in opts.exported_stage_nums {
+            exported_set.insert(sn)
+        }
+    } else if manifest_partial_active {
+        has_exported_subset = true
+        use_manifest_partial = true
+        for sn in manifest_partial_nums {
             exported_set.insert(sn)
         }
     }
@@ -5220,30 +5490,11 @@ pub fn audit_unified_results_with_options(
         results.stages.len().to_i32()
     }
 
-    // 1. Validate manifest.json against expected exported stage count (reject missing/zero/negative stage_count)
-    let stages_subdir = "stages"
-    let pob2_subdir = "pob2"
-    let pob_link_key = spec.build_id.clone()
-    match load_manifest(export_dir) {
-        .Some(mi) => {
-            stages_subdir = mi.stages_dir
-            pob2_subdir = mi.pob2_dir
-            if !mi.pob_link_key.is_empty() {
-                pob_link_key = mi.pob_link_key
-            }
-            if mi.stage_count <= 0i32 || mi.stage_count != expected_exported_count {
-                sebbuild.poe_audit_core.push_finding(
-                    mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_STAGE_COUNT_MISMATCH",
-                    "manifest.json stage_count=${mi.stage_count} != $expected_exported_count",
-                )
-            }
-        },
-        .None => {
-            sebbuild.poe_audit_core.push_finding(
-                mut extra_findings, 4i32, .High, "Pack", "MISSING_MANIFEST",
-                "manifest.json not found in $export_dir",
-            )
-        },
+    if has_manifest && (manifest_stage_count <= 0i32 || manifest_stage_count != expected_exported_count) {
+        sebbuild.poe_audit_core.push_finding(
+            mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_STAGE_COUNT_MISMATCH",
+            "manifest.json stage_count=$manifest_stage_count != $expected_exported_count",
+        )
     }
     let stages_dir = std.path.join(export_dir, stages_subdir)
     let pob2_dir = std.path.join(export_dir, pob2_subdir)
@@ -5302,6 +5553,12 @@ pub fn audit_unified_results_with_options(
         let filter_set = Set.new<i32>()
         for sn in opts.stage_filters {
             filter_set.insert(sn)
+            if use_manifest_partial && !exported_set.contains(sn) {
+                sebbuild.poe_audit_core.push_finding(
+                    mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_PARTIAL_STAGE_MISSING",
+                    "Requested stage $sn is not included in partial manifest exported_stage_nums",
+                )
+            }
         }
         let kept = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
         for sr in full_results.stages {
@@ -5312,6 +5569,12 @@ pub fn audit_unified_results_with_options(
         effective_results.stages = kept
     } else if opts.stage_filter > 0i32 {
         is_filtered = true
+        if use_manifest_partial && !exported_set.contains(opts.stage_filter) {
+            sebbuild.poe_audit_core.push_finding(
+                mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_PARTIAL_STAGE_MISSING",
+                "Requested stage ${opts.stage_filter} is not included in partial manifest exported_stage_nums",
+            )
+        }
         let kept = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
         for sr in full_results.stages {
             if sr.stage_num == opts.stage_filter {
@@ -5319,14 +5582,25 @@ pub fn audit_unified_results_with_options(
             }
         }
         effective_results.stages = kept
+    } else if use_manifest_partial {
+        is_filtered = true
+        effective_results.stages = expected_exported_stages.clone()
     }
 
-    // 3. Load Pillar 4 .build JSON docs, validate pob_links.json, export structure & PoB2 XML
+    // 3. Load Pillar 4 .build JSON docs, PoB2 XML, verify xml_hash against actual XML SHA-256, & export structure
     let (docs, doc_slots_by_stage, matched_stages) = load_pillar4_build_docs_with_slots_opts(
         stages_dir, effective_results.stages.view_of(), res, opts.allow_empty_pob_link, mut extra_findings,
     )
-    validate_pob_links_map_opts(pob_links, pob_link_key, docs.view_of(), opts.allow_empty_pob_link, mut extra_findings)
-    let (xml_stages, xml_root_opt) = load_pillar4_xml_stages_with_root(pob2_dir, mut extra_findings)
+    let (xml_stages, xml_root_opt, xml_text) = load_pillar4_xml_stages_with_root_and_text(pob2_dir, mut extra_findings)
+    let actual_xml_hash = if !xml_text.is_empty() {
+        let xml_raw = std.bytes.of_str(xml_text)
+        sebbuild.poe_types.sha256_hex(xml_raw.view_of())
+    } else {
+        ""
+    }
+    validate_pob_links_map_with_xml_hash(
+        pob_links, pob_link_key, docs.view_of(), opts.allow_empty_pob_link, actual_xml_hash, mut extra_findings,
+    )
     let xml_spec_count = 0i32
     let xml_itemset_count = 0i32
     let xml_skillset_count = 0i32
@@ -5371,6 +5645,15 @@ pub fn audit_unified_results_with_options(
         for sr in effective_results.stages {
             if !matched_stages.contains(sr.stage_num) {
                 missing_build_files.push((sr.stage_name.clone(), "${sr.stage_name}.build"))
+            }
+        }
+        if use_manifest_partial {
+            let actual_build_count = count_build_files_in_dir(stages_dir)
+            if actual_build_count != expected_exported_count {
+                sebbuild.poe_audit_core.push_finding(
+                    mut extra_findings, 4i32, .Critical, "Pack", "BUILD_FILE_COUNT_MISMATCH",
+                    "Partial pack stages/ has $actual_build_count .build files, expected $expected_exported_count",
+                )
             }
         }
     }
@@ -5566,7 +5849,7 @@ pub fn audit_passed_for_upload(report: sebbuild.poe_types.UnifiedAuditReport) ->
 }
 
 // ---------------------------------------------------------------------------
-// Output formatters matching src/sebbuild_poe2/cli.py
+// Output formatters for CLI JSON summary and stderr reporting
 // ---------------------------------------------------------------------------
 pub fn format_audit_summary_json(
     build_id: str,
