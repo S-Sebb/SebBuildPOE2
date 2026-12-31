@@ -3860,6 +3860,579 @@ fn audit_pillar_1_extra_items(
     }
 }
 
+// ---------------------------------------------------------------------------
+// Round-12 legality audits (Pillar 1):
+//   1. Skill provenance (unique-exclusive & ascendancy-exclusive skills)
+//   2. Minimum obtainable gem level
+//   3. Complete travel_attrs coverage for all allocated generic attribute nodes
+//   4. Belt charm-slot capacity vs. equipped charms
+//   5. Equipment-contradictory unarmed keystone (Hollow Palm Technique)
+// ---------------------------------------------------------------------------
+fn strip_leading_level_prefix(s: str) -> str {
+    let t = s.trim()
+    if !t.starts_with("level ") {
+        return t.clone()
+    }
+    let i = 6u64
+    let n = t.len()
+    let saw_digit = false
+    while i < n && t.byte(i) >= 48u8 && t.byte(i) <= 57u8 {
+        saw_digit = true
+        i = i + 1u64
+    }
+    if !saw_digit {
+        return t.clone()
+    }
+    while i < n && (t.byte(i) == 32u8 || t.byte(i) == 9u8) {
+        i = i + 1u64
+    }
+    str_slice(t, i, n)
+}
+
+fn strip_skill_line_tail(s: str) -> str {
+    let t = s.trim()
+    let end = t.len()
+    while end > 0u64 && (t.byte(end - 1u64) == 46u8 || t.byte(end - 1u64) == 32u8) {
+        end = end - 1u64
+    }
+    let core = str_slice(t, 0u64, end)
+    if core.ends_with(" skill") && core.len() > 6u64 {
+        str_slice(core, 0u64, core.len() - 6u64).trim().clone()
+    } else {
+        core
+    }
+}
+
+fn item_lines_grant_skill(it: sebbuild.poe_types.LiteralItem, skill_name: str) -> bool {
+    let sk_low = sebbuild.poe_types.norm_key(skill_name)
+    if sk_low.is_empty() { return false }
+    for ln in it.unique_lines {
+        let low = sebbuild.poe_types.norm_key(ln)
+        match find_substr_from(low, "grants skill:", 0u64) {
+            .Some(pos) => {
+                let after = strip_skill_line_tail(strip_leading_level_prefix(str_slice(low, pos + 13u64, low.len())))
+                if after == sk_low { return true }
+            },
+            .None => {
+                match find_substr_from(low, "grants level ", 0u64) {
+                    .Some(pos) => {
+                        let after = strip_skill_line_tail(strip_leading_level_prefix(str_slice(low, pos + 7u64, low.len())))
+                        if after == sk_low { return true }
+                    },
+                    .None => {},
+                }
+            },
+        }
+    }
+    for ln in it.implicit_lines_override {
+        let low = sebbuild.poe_types.norm_key(ln)
+        match find_substr_from(low, "grants skill:", 0u64) {
+            .Some(pos) => {
+                let after = strip_skill_line_tail(strip_leading_level_prefix(str_slice(low, pos + 13u64, low.len())))
+                if after == sk_low { return true }
+            },
+            .None => {},
+        }
+    }
+    false
+}
+
+fn item_matches_granting_unique(
+    it: sebbuild.poe_types.LiteralItem,
+    grant_uniq: str,
+    skill_name: str,
+) -> bool {
+    let gu_low = sebbuild.poe_types.norm_key(grant_uniq)
+    if !gu_low.is_empty() {
+        if sebbuild.poe_types.norm_key(it.name) == gu_low
+            || sebbuild.poe_types.norm_key(it.base_name) == gu_low {
+            return true
+        }
+    }
+    item_lines_grant_skill(it, skill_name)
+}
+
+fn active_ws_list_for_skill(eq: sebbuild.poe_types.EquippedSkill) -> Vec<u8> {
+    let out = Vec.new<u8>()
+    let m = eq.weapon_sets_mask
+    if m == 0u8 {
+        out.push(1u8)
+        out.push(2u8)
+        return out
+    }
+    if (m & 1u8) != 0u8 { out.push(1u8) }
+    if (m & 2u8) != 0u8 { out.push(2u8) }
+    if (m & 4u8) != 0u8 { out.push(3u8) }
+    if out.is_empty() {
+        out.push(1u8)
+        out.push(2u8)
+    }
+    out
+}
+
+fn skill_has_granting_item_on_active_ws(
+    st: sebbuild.poe_types.BuildState,
+    eq: sebbuild.poe_types.EquippedSkill,
+    grant_uniq: str,
+) -> bool {
+    let has_explicit_w2 = find_item_in_slot(st.items.view_of(), .Weapon2) is .Some(_)
+    let has_explicit_o2 = find_item_in_slot(st.items.view_of(), .Offhand2) is .Some(_)
+    let ws_list = active_ws_list_for_skill(eq)
+    for ws in ws_list {
+        let found = for it in st.items {
+            if item_active_for_ws_with_mirror(it.slot, ws, has_explicit_w2, has_explicit_o2)
+                && item_matches_granting_unique(it, grant_uniq, eq.name) {
+                break true
+            }
+        } else {
+            false
+        }
+        if !found { return false }
+    }
+    true
+}
+
+fn lookup_asc_choice(choices: [(i32, i32)], nid: i32) -> Option<i32> {
+    for pair in choices {
+        let (k, v) = pair
+        if k == nid { return .Some(v) }
+    }
+    .None
+}
+
+fn parse_charm_slot_line_audit(ln: str) -> (i32, i32) {
+    let low = sebbuild.poe_types.norm_key(ln)
+    if find_substr_from(low, "charm slot", 0u64) is .None {
+        return (0i32, 0i32)
+    }
+    match find_substr_from(low, "has ", 0u64) {
+        .Some(hi) => {
+            let after = str_slice(low, hi + 4u64, low.len()).trim()
+            let tok = match find_byte_from(after, 32u8, 0u64) {
+                .Some(sp) => str_slice(after, 0u64, sp),
+                .None => after.clone(),
+            }
+            if tok.starts_with("+") {
+                match parse_i32_ascii(str_slice(tok, 1u64, tok.len())) {
+                    .Some(v) => {
+                        if v >= 1i32 { return (0i32, v) }
+                        return (0i32, 0i32)
+                    },
+                    .None => return (0i32, 0i32),
+                }
+            }
+            match parse_i32_ascii(tok) {
+                .Some(v) => {
+                    if v >= 1i32 { return (v, 0i32) }
+                    return (0i32, 0i32)
+                },
+                .None => return (0i32, 0i32),
+            }
+        },
+        .None => {},
+    }
+    match find_substr_from(low, "charm slot", 0u64) {
+        .Some(ci) => {
+            let before = str_slice(low, 0u64, ci).trim()
+            let plus_pos: Option<u64> = .None
+            let i = before.len()
+            while i > 0u64 {
+                i = i - 1u64
+                if before.byte(i) == 43u8 {
+                    plus_pos = .Some(i)
+                    break
+                }
+            }
+            match plus_pos {
+                .Some(pl) => {
+                    let num_s = str_slice(before, pl + 1u64, before.len()).trim()
+                    match parse_i32_ascii(num_s) {
+                        .Some(v) => {
+                            if v >= 1i32 { return (0i32, v) }
+                        },
+                        .None => {},
+                    }
+                },
+                .None => {},
+            }
+        },
+        .None => {},
+    }
+    (0i32, 0i32)
+}
+
+fn effective_belt_charm_slots_audit(
+    belt: sebbuild.poe_types.LiteralItem,
+    res: AuditResources,
+) -> i32 {
+    let gs_slots = 0i32
+    let gs_delta = 0i32
+    for sd in belt.global_stats {
+        if sd.id == sebbuild.poe_types.STAT_CHARM_SLOTS
+            || sd.id == sebbuild.poe_types.STAT_MAGEBLOOD_CHARM_SLOTS {
+            let v = sebbuild.poe_types.floor_f64(sd.val + 1e-9).to_i32()
+            if v > gs_slots { gs_slots = v }
+        } else if sd.id == sebbuild.poe_types.STAT_CHARM_SLOTS_DELTA {
+            gs_delta = gs_delta + sebbuild.poe_types.floor_f64(sd.val + 1e-9).to_i32()
+        }
+    }
+    let base_slots = 0i32
+    let delta_slots = 0i32
+    if !belt.implicit_lines_override.is_empty() {
+        for ln in belt.implicit_lines_override {
+            let (b, d) = parse_charm_slot_line_audit(ln)
+            if b > base_slots { base_slots = b }
+            delta_slots = delta_slots + d
+        }
+    } else {
+        match res.sim_world {
+            .Some(world) => {
+                match world.items.find_base(belt.base_name) {
+                    .Some(bid) => {
+                        match world.items.get_base(bid) {
+                            .Some(bdef) => {
+                                for ln in bdef.implicit_lines {
+                                    let (b, d) = parse_charm_slot_line_audit(ln)
+                                    if b > base_slots { base_slots = b }
+                                    delta_slots = delta_slots + d
+                                }
+                            },
+                            .None => {},
+                        }
+                    },
+                    .None => {},
+                }
+            },
+            .None => {},
+        }
+    }
+    for ln in belt.unique_lines {
+        let (b, d) = parse_charm_slot_line_audit(ln)
+        if b > base_slots { base_slots = b }
+        delta_slots = delta_slots + d
+    }
+    for a in belt.affixes {
+        let (b, d) = parse_charm_slot_line_audit(a.text)
+        if b > base_slots { base_slots = b }
+        delta_slots = delta_slots + d
+    }
+    let from_text = if base_slots > 0i32 {
+        base_slots + delta_slots
+    } else if delta_slots > 0i32 {
+        1i32 + delta_slots
+    } else {
+        0i32
+    }
+    let from_gs = if gs_slots > 0i32 {
+        gs_slots + gs_delta
+    } else if gs_delta > 0i32 {
+        1i32 + gs_delta
+    } else {
+        0i32
+    }
+    let best = if from_text > from_gs { from_text } else { from_gs }
+    if best <= 0i32 { 1i32 } else if best > 3i32 { 3i32 } else { best }
+}
+
+fn is_attr_travel_node_audit(
+    nid: i32,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    has_tree: bool,
+    topo: AuditTopology,
+    ov_kind: Map<i32, bool>,
+    ov_target: Map<i32, i32>,
+) -> bool {
+    if has_tree {
+        match effective_node_audit_info(raw_tree, ov_kind, ov_target, nid) {
+            .Some((_stats, is_gen_attr, _is_sock, _is_asc, _csi)) => return is_gen_attr,
+            .None => {},
+        }
+    }
+    match topo.raw_id_to_idx.lookup(nid) {
+        .Some(idx) => {
+            let iu = idx.to_u64()
+            if iu < topo.csr.flags.len() {
+                let fl = topo.csr.flags[iu]
+                return (fl & (sebbuild.poe_types.NODE_FLAG_ATTR | sebbuild.poe_types.NODE_FLAG_TRAVEL)) != 0u8
+            }
+        },
+        .None => {},
+    }
+    false
+}
+
+fn is_hollow_palm_node_audit(
+    nid: i32,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    has_tree: bool,
+) -> bool {
+    if nid == 64601i32 { return true }
+    if has_tree {
+        match raw_tree.id_to_raw_idx.lookup(nid) {
+            .Some(ri) => {
+                let riu = ri.to_u64()
+                if riu < raw_tree.nodes.len() {
+                    return sebbuild.poe_types.norm_key(raw_tree.nodes[riu].name) == "hollow palm technique"
+                }
+            },
+            .None => {},
+        }
+    }
+    false
+}
+
+fn find_weapon_on_ws_audit(
+    st: sebbuild.poe_types.BuildState,
+    ws: i32,
+    res: AuditResources,
+) -> Option<str> {
+    let w_slot: sebbuild.poe_types.ItemSlot = if ws == 1i32 { .Weapon1 } else if ws == 2i32 { .Weapon2 } else { .Weapon3 }
+    let o_slot: sebbuild.poe_types.ItemSlot = if ws == 1i32 { .Offhand1 } else if ws == 2i32 { .Offhand2 } else { .Offhand3 }
+    match find_item_in_slot(st.items.view_of(), w_slot) {
+        .Some(it) => {
+            let cls = lookup_base_class_for_item(res, it)
+            if cls.is_empty() || is_any_weapon_class(cls) {
+                return .Some("${w_slot.as_str()} (${it.name})")
+            }
+        },
+        .None => {},
+    }
+    match find_item_in_slot(st.items.view_of(), o_slot) {
+        .Some(it) => {
+            let cls = lookup_base_class_for_item(res, it)
+            if is_any_weapon_class(cls) {
+                return .Some("${o_slot.as_str()} (${it.name})")
+            }
+        },
+        .None => {},
+    }
+    .None
+}
+
+fn audit_pillar_1_round12(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    res: AuditResources,
+    ov_kind: Map<i32, bool>,
+    ov_target: Map<i32, i32>,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let st = sr.state
+    let sname = sr.stage_name
+    let gem_db = match res.sim_world {
+        .Some(world) => world.gems,
+        .None => res.gem_db,
+    }
+    let has_gems = match res.sim_world {
+        .Some(_) => true,
+        .None => res.has_gems,
+    }
+    let raw_tree = match res.sim_world {
+        .Some(world) => world.raw_tree,
+        .None => res.raw_tree,
+    }
+    let has_tree = match res.sim_world {
+        .Some(_) => true,
+        .None => res.has_tree,
+    }
+
+    // 1. Skill provenance audit & 2. Minimum obtainable gem level audit
+    for eq in st.skills {
+        if !eq.enabled { continue }
+        let grant_uniq = sebbuild.poe_gems.skill_granting_unique_name(eq.name)
+        let is_asc_excl = sebbuild.poe_gems.skill_is_ascendancy_exclusive(eq.name)
+        let handled_as_granted = false
+
+        if !grant_uniq.is_empty() {
+            handled_as_granted = true
+            if !skill_has_granting_item_on_active_ws(st, eq, grant_uniq) {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .Critical, sname, "MISSING_GRANTING_UNIQUE",
+                    "Skill '${eq.name}' requires equipping '${grant_uniq}' (or a unique granting it) on active weapon set(s)",
+                )
+            }
+            let exp_lv = sebbuild.poe_gems.skill_item_granted_level(eq.name)
+            if exp_lv > 0i32 && eq.gem_lv != exp_lv {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .Critical, sname, "INVALID_GRANTED_SKILL_LEVEL",
+                    "Item-granted skill '${eq.name}' has gem_lv=${eq.gem_lv}, expected fixed level $exp_lv",
+                )
+            }
+            if eq.quality != 0i32 {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .Critical, sname, "GRANTED_SKILL_QUALITY",
+                    "Item-granted skill '${eq.name}' has quality=${eq.quality}, expected 0",
+                )
+            }
+        } else if is_asc_excl {
+            handled_as_granted = true
+            let item_granted_ok = skill_has_granting_item_on_active_ws(st, eq, "")
+            if !item_granted_ok {
+                let grant_nid = sebbuild.poe_gems.skill_granting_asc_node(eq.name)
+                let has_asc_node = grant_nid != 0i32
+                    && sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), grant_nid)
+                let norm_sk = sebbuild.poe_types.norm_key(eq.name)
+                let variant_ok = if grant_nid == 30726i32 {
+                    match lookup_asc_choice(st.asc_choices.view_of(), 30726i32) {
+                        .Some(chosen) => {
+                            if norm_sk == "blades of the blackguard" {
+                                chosen == 19496i32
+                            } else if norm_sk == "blood of the arena" {
+                                chosen == 49529i32
+                            } else if norm_sk == "sand of the dunes" {
+                                chosen == 52303i32
+                            } else {
+                                true
+                            }
+                        },
+                        .None => true,
+                    }
+                } else {
+                    true
+                }
+                if !has_asc_node || !variant_ok {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 1i32, .Critical, sname, "MISSING_GRANTING_ASCENDANCY",
+                        "Ascendancy skill '${eq.name}' requires ascendancy node $grant_nid (with matching variant choice)",
+                    )
+                }
+                if eq.quality != 0i32 {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 1i32, .Critical, sname, "GRANTED_SKILL_QUALITY",
+                        "Ascendancy-granted skill '${eq.name}' has quality=${eq.quality}, expected 0",
+                    )
+                }
+                if eq.gem_lv > 20i32 {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 1i32, .Critical, sname, "INVALID_GRANTED_SKILL_LEVEL",
+                        "Ascendancy-granted skill '${eq.name}' has gem_lv=${eq.gem_lv} (>20)",
+                    )
+                }
+            }
+        }
+
+        // Normal skill minimum obtainable gem level check
+        if !handled_as_granted
+            && !eq.granted_by_item
+            && !eq.granted_by_asc
+            && !sebbuild.poe_gems.skill_is_item_exclusive(eq.name)
+            && !skill_has_granting_item_on_active_ws(st, eq, "")
+            && has_gems {
+            match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
+                .Some(sid) => {
+                    let sk = gem_db.skills[sid.to_u64()]
+                    if !sk.levels.is_empty() && !sebbuild.poe_gems.skill_has_level_row(sk, eq.gem_lv) {
+                        let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sk)
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 1i32, .Critical, sname, "INVALID_GEM_LEVEL",
+                            "Skill '${eq.name}' gem_lv=${eq.gem_lv} has no valid level row (min obtainable level: $min_lv)",
+                        )
+                    }
+                },
+                .None => {},
+            }
+        }
+    }
+
+    // 3. Complete travel_attrs coverage audit for all allocated attribute travel nodes
+    let all_alloc = Vec.new<i32>()
+    for nid in st.shared_nodes {
+        if !sebbuild.poe_audit_core.i32_vec_contains(all_alloc.view_of(), nid) {
+            all_alloc.push(nid)
+        }
+    }
+    for nid in st.ws1_nodes {
+        if !sebbuild.poe_audit_core.i32_vec_contains(all_alloc.view_of(), nid) {
+            all_alloc.push(nid)
+        }
+    }
+    for nid in st.ws2_nodes {
+        if !sebbuild.poe_audit_core.i32_vec_contains(all_alloc.view_of(), nid) {
+            all_alloc.push(nid)
+        }
+    }
+    for nid in st.ws3_nodes {
+        if !sebbuild.poe_audit_core.i32_vec_contains(all_alloc.view_of(), nid) {
+            all_alloc.push(nid)
+        }
+    }
+    for nid in all_alloc {
+        if is_attr_travel_node_audit(nid, raw_tree, has_tree, res.topology, ov_kind, ov_target) {
+            let valid_ta = match lookup_travel_attr_for_node(st.travel_attrs.view_of(), nid) {
+                .Some(.Str) | .Some(.Dex) | .Some(.Int) => true,
+                _ => false,
+            }
+            if !valid_ta {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .High, sname, "MISSING_TRAVEL_ATTR",
+                    "Allocated attribute travel node $nid is missing a valid str/dex/int entry in travel_attrs",
+                )
+            }
+        }
+    }
+
+    // 4. Belt charm-slot capacity audit
+    let charm_count = 0i32
+    for it in st.items {
+        if it.slot == .Charm1 || it.slot == .Charm2 || it.slot == .Charm3
+            || it.slot.as_str().starts_with("Charm") {
+            charm_count = charm_count + 1i32
+        }
+    }
+    if charm_count > 0i32 {
+        let belt_cap = match find_item_in_slot(st.items.view_of(), .Belt) {
+            .Some(belt) => effective_belt_charm_slots_audit(belt, res),
+            .None => 0i32,
+        }
+        if charm_count > belt_cap {
+            let belt_desc = match find_item_in_slot(st.items.view_of(), .Belt) {
+                .Some(belt) => "${belt.name} (${belt.base_name})",
+                .None => "no belt equipped",
+            }
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Critical, sname, "CHARM_SLOTS_EXCEEDED",
+                "Equipped $charm_count charm(s) exceeds belt capacity of $belt_cap ($belt_desc)",
+            )
+        }
+    }
+
+    // 5. Equipment-contradictory unarmed keystone audit (Hollow Palm Technique)
+    for ws in 1i32..4i32 {
+        let ws_nodes = if ws == 1i32 {
+            st.ws1_nodes.view_of()
+        } else if ws == 2i32 {
+            st.ws2_nodes.view_of()
+        } else {
+            st.ws3_nodes.view_of()
+        }
+        let hp_nid = 0i32
+        for nid in st.shared_nodes {
+            if is_hollow_palm_node_audit(nid, raw_tree, has_tree) {
+                hp_nid = nid
+                break
+            }
+        }
+        if hp_nid == 0i32 {
+            for nid in ws_nodes {
+                if is_hollow_palm_node_audit(nid, raw_tree, has_tree) {
+                    hp_nid = nid
+                    break
+                }
+            }
+        }
+        if hp_nid != 0i32 {
+            match find_weapon_on_ws_audit(st, ws, res) {
+                .Some(w_desc) => {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 1i32, .High, sname, "DEAD_CONTRADICTORY_KEYSTONE",
+                        "Hollow Palm Technique ($hp_nid) is allocated on WS$ws while $w_desc is equipped",
+                    )
+                },
+                .None => {},
+            }
+        }
+    }
+}
+
 fn str_vecs_equal_exact(a: [str], b: [str]) -> bool {
     if a.len() != b.len() { return false }
     for i in 0u64..a.len() {
@@ -5710,6 +6283,7 @@ pub fn audit_unified_results_with_options(
             .None => (false, 0.0),
         }
         audit_pillar_1_extra_items(sr, sp_opt, wm, assume_surr, res, mut extra_findings)
+        audit_pillar_1_round12(sr, res, ov_kind, ov_target, mut extra_findings)
         audit_pillar_1_core_helpers(sr, boots_ms_pct, mut extra_findings)
         ws_metrics_list.push(wm)
     }

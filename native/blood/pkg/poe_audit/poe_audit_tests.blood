@@ -96,9 +96,13 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
 
         let ch_err = format_critical_high_stderr(ch_rep)
         // W13-03 Audit C #18 eliminated false-positive CRITICAL/HIGH UNUSED_GEM_LINK on Chayula.
-        assert ch_rep.critical_count == 0i32
+        // Round-12 CHARM_SLOTS_EXCEEDED legitimately catches frozen S3 & S4 Synthesized Forking Belt
+        // (Has 1 Charm Slot) carrying 2 equipped charms (and S3, S4, S6 on frozen MAA).
+        assert count_finding_code(ch_rep.findings.view_of(), "CHARM_SLOTS_EXCEEDED") == 2i32
+        assert count_finding_code(ma_rep.findings.view_of(), "CHARM_SLOTS_EXCEEDED") == 3i32
+        assert ch_rep.critical_count == 2i32
         assert ch_rep.high_count == 0i32
-        assert ch_err.is_empty()
+        assert ch_err.contains("CHARM_SLOTS_EXCEEDED")
     }
 }
 
@@ -1914,5 +1918,402 @@ test "w15b-03 explicit partial manifest passes standalone audit while non-partia
         std.sys.Fs.remove(tmp_pob2)?
         std.sys.Fs.remove(tmp_stages)?
         std.sys.Fs.remove(tmp_dir)?
+    }
+}
+
+fn make_r12_stage(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.UnifiedStageResult {
+    let tl = sebbuild.poe_types.TimelineReport {
+        dps: 100.0, avg_hit: 50.0, hits_per_s: 2.0, total_damage: 1000.0, duration_s: 10.0,
+        oom_events: 0i32, min_mana_pct: 80.0, min_life_pct: 90.0,
+        freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+    }
+    let ds = sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 500.0, fire_max_hit: 500.0, cold_max_hit: 500.0, light_max_hit: 500.0,
+        ele_max_hit: 500.0, chaos_max_hit: 500.0, phys_ehp: 500.0, ele_ehp: 500.0,
+        chaos_ehp: 500.0, total_ehp: 500.0, effective_pool: 500.0,
+    }
+    sebbuild.poe_types.UnifiedStageResult {
+        stage_num: st.stage_num,
+        stage_name: st.stage_name.clone(),
+        tier: .Late,
+        state: st.clone(),
+        sim: sebbuild.poe_types.SimResult {
+            legal: true, legality_errors: [],
+            boss_dps: 100.0, clear_dps: 100.0, exp_clear_dps: 100.0, objective: 1.0,
+            effective_pool: 500.0, sim_ehp_ws1: 500.0, sim_ehp_ws2: 500.0, sim_ehp_min: 500.0,
+            move_speed_pct: 10.0, item_rarity_pct: 0.0, spirit_total: 30.0, spirit_reserved: 30.0,
+            total_cost_div: 0.0, fun_score: 0.0, fun_criteria_met: 0i32,
+            boss_oom_events: 0i32, clear_oom_events: 0i32,
+            boss_timeline: tl.clone(),
+            clear_timeline: tl.clone(),
+            exp_timeline: tl,
+            def_ws1: ds.clone(),
+            def_ws2: ds,
+        },
+        elapsed_s: 0.0,
+        respec_from_prev: 0i32,
+        passive_audit_complete: true,
+    }
+}
+
+fn empty_r12_state() -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: "r12_test",
+        stage_num: 9i32,
+        stage_name: "Late",
+        char_lv: 90i32,
+        class_name: "Duelist",
+        ascendancy: "Duelist1",
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: [],
+        skills: [],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+}
+
+fn find_finding_msg(findings: [sebbuild.poe_types.AuditFinding], code: str) -> str {
+    for f in findings {
+        if f.code == code { return f.message.clone() }
+    }
+    ""
+}
+
+fn has_finding_code_sev(
+    findings: [sebbuild.poe_types.AuditFinding],
+    code: str,
+    sev: sebbuild.poe_types.AuditSeverity,
+) -> bool {
+    for f in findings {
+        if f.code == code && f.severity == sev { return true }
+    }
+    false
+}
+
+test "W16B-03 Round-12 skill provenance audit (unique-exclusive and ascendancy-exclusive)" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let (ov_kind, ov_target) = build_class_override_maps(res.raw_tree, "Duelist")
+
+        // 1. Unique-exclusive Infernal Step missing Oro's Sacrifice -> CRITICAL MISSING_GRANTING_UNIQUE
+        let st_miss = empty_r12_state()
+        st_miss.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Infernal Step", gem_lv: 13i32, quality: 0i32, weapon_sets_mask: 1u8,
+        }]
+        let f_miss = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_miss), res, ov_kind, ov_target, mut f_miss)
+        assert has_finding_code_sev(f_miss.view_of(), "MISSING_GRANTING_UNIQUE", .Critical)
+
+        // 2. Oro's Sacrifice on WS1 only, Infernal Step on WS2 with different Weapon2 -> MISSING_GRANTING_UNIQUE
+        let st_wrong_ws = empty_r12_state()
+        st_wrong_ws.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Unique, name: "Oro's Sacrifice", base_name: "Bastard Sword" },
+            sebbuild.poe_types.LiteralItem { slot: .Weapon2, rarity: .Rare, name: "Plain Blade", base_name: "Bastard Sword" },
+        ]
+        st_wrong_ws.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Infernal Step", gem_lv: 13i32, quality: 0i32, weapon_sets_mask: 2u8,
+        }]
+        let f_ws = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_wrong_ws), res, ov_kind, ov_target, mut f_ws)
+        assert has_finding_code_sev(f_ws.view_of(), "MISSING_GRANTING_UNIQUE", .Critical)
+
+        // 3. Valid Oro's Sacrifice on WS1, gem_lv=13, quality=0 -> PASS
+        let st_ok = empty_r12_state()
+        st_ok.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Unique, name: "oro's sacrifice", base_name: "Bastard Sword" },
+            sebbuild.poe_types.LiteralItem { slot: .Weapon2, rarity: .Rare, name: "Plain Blade", base_name: "Bastard Sword" },
+        ]
+        st_ok.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Infernal Step", gem_lv: 13i32, quality: 0i32, weapon_sets_mask: 1u8,
+        }]
+        let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_ok), res, ov_kind, ov_target, mut f_ok)
+        assert f_ok.is_empty()
+
+        // 4. Wrong granted level (14 instead of 13) & nonzero quality (10) -> CRITICAL both
+        let st_bad_lv_q = st_ok.clone()
+        st_bad_lv_q.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Infernal Step", gem_lv: 14i32, quality: 10i32, weapon_sets_mask: 1u8,
+        }]
+        let f_lvq = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_bad_lv_q), res, ov_kind, ov_target, mut f_lvq)
+        assert has_finding_code_sev(f_lvq.view_of(), "INVALID_GRANTED_SKILL_LEVEL", .Critical)
+        assert has_finding_code_sev(f_lvq.view_of(), "GRANTED_SKILL_QUALITY", .Critical)
+
+        // 5. unique_lines entry granting Fangs of Agnar passes even with custom item name
+        let st_ul = empty_r12_state()
+        st_ul.items = [sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1,
+            rarity: .Unique,
+            name: "Custom Granted Blade",
+            base_name: "Bastard Sword",
+            unique_lines: ["Grants Skill: Level 3 Fangs of Agnar"],
+        }]
+        st_ul.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Fangs of Agnar", gem_lv: 3i32, quality: 0i32, weapon_sets_mask: 1u8,
+        }]
+        let f_ul = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_ul), res, ov_kind, ov_target, mut f_ul)
+        assert f_ul.is_empty()
+
+        // 6. Idle Hands granted by base_name Sectioned Bracers passes
+        let st_ih = empty_r12_state()
+        st_ih.items = [sebbuild.poe_types.LiteralItem {
+            slot: .Gloves, rarity: .Rare, name: "Storm Grip", base_name: "Sectioned Bracers",
+        }]
+        st_ih.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Idle Hands", gem_lv: 8i32, quality: 0i32, weapon_sets_mask: 3u8,
+        }]
+        let f_ih = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_ih), res, ov_kind, ov_target, mut f_ih)
+        assert f_ih.is_empty()
+
+        // 7. Ascendancy-exclusive Herald of Chayula without 34817 -> MISSING_GRANTING_ASCENDANCY
+        let st_asc_miss = empty_r12_state()
+        st_asc_miss.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Herald of Chayula", gem_lv: 20i32, quality: 0i32, weapon_sets_mask: 3u8,
+        }]
+        let f_am = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_asc_miss), res, ov_kind, ov_target, mut f_am)
+        assert has_finding_code_sev(f_am.view_of(), "MISSING_GRANTING_ASCENDANCY", .Critical)
+
+        // 8. Ascendancy-exclusive with node 34817 but quality=20 and gem_lv=21 -> CRITICAL both
+        let st_asc_bad = empty_r12_state()
+        st_asc_bad.asc_nodes = [34817i32]
+        st_asc_bad.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Herald of Chayula", gem_lv: 21i32, quality: 20i32, weapon_sets_mask: 3u8,
+        }]
+        let f_ab = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_asc_bad), res, ov_kind, ov_target, mut f_ab)
+        assert !has_finding_code(f_ab.view_of(), "MISSING_GRANTING_ASCENDANCY")
+        assert has_finding_code_sev(f_ab.view_of(), "GRANTED_SKILL_QUALITY", .Critical)
+        assert has_finding_code_sev(f_ab.view_of(), "INVALID_GRANTED_SKILL_LEVEL", .Critical)
+
+        // 9. Ascendancy-exclusive Blades of the Blackguard with wrong Formative Years variant (49529) -> MISSING_GRANTING_ASCENDANCY
+        let st_bb_bad = empty_r12_state()
+        st_bb_bad.asc_nodes = [30726i32]
+        st_bb_bad.asc_choices = [(30726i32, 49529i32)]
+        st_bb_bad.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Blades of the Blackguard", gem_lv: 20i32, quality: 0i32, weapon_sets_mask: 3u8,
+        }]
+        let f_bbb = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_bb_bad), res, ov_kind, ov_target, mut f_bbb)
+        assert has_finding_code_sev(f_bbb.view_of(), "MISSING_GRANTING_ASCENDANCY", .Critical)
+
+        // 10. Blades of the Blackguard with matching variant (19496) -> PASS
+        let st_bb_ok = st_bb_bad.clone()
+        st_bb_ok.asc_choices = [(30726i32, 19496i32)]
+        let f_bbo = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_bb_ok), res, ov_kind, ov_target, mut f_bbo)
+        assert f_bbo.is_empty()
+
+        // 11. Ascendancy skill Life Remnants validly granted by unique item's unique_lines passes without node 8415
+        let st_lr_item = empty_r12_state()
+        st_lr_item.items = [sebbuild.poe_types.LiteralItem {
+            slot: .Body,
+            rarity: .Unique,
+            name: "Life Remnants Unique",
+            base_name: "Raider Plate",
+            unique_lines: ["Grants Skill: Level 10 Life Remnants"],
+        }]
+        st_lr_item.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Life Remnants", gem_lv: 10i32, quality: 0i32, weapon_sets_mask: 3u8,
+        }]
+        let f_lri = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_lr_item), res, ov_kind, ov_target, mut f_lri)
+        assert f_lri.is_empty()
+    }
+}
+
+test "W16B-03 Round-12 minimum obtainable gem level audit" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let (ov_kind, ov_target) = build_class_override_maps(res.raw_tree, "Duelist")
+
+        // Lv-1 War Banner, Attrition, Defiance Banner, Jagged Edge must all fire CRITICAL INVALID_GEM_LEVEL
+        let st_bad = empty_r12_state()
+        st_bad.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "War Banner", gem_lv: 1i32, quality: 0i32 },
+            sebbuild.poe_types.EquippedSkill { name: "Attrition", gem_lv: 1i32, quality: 0i32 },
+            sebbuild.poe_types.EquippedSkill { name: "Defiance Banner", gem_lv: 1i32, quality: 0i32 },
+            sebbuild.poe_types.EquippedSkill { name: "Jagged Edge", gem_lv: 1i32, quality: 0i32 },
+        ]
+        let f_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_bad), res, ov_kind, ov_target, mut f_bad)
+        assert count_finding_code(f_bad.view_of(), "INVALID_GEM_LEVEL") == 4i32
+        assert find_finding_msg(f_bad.view_of(), "INVALID_GEM_LEVEL").contains("min obtainable level: 4")
+        let saw_db_8 = false
+        for f in f_bad {
+            if f.code == "INVALID_GEM_LEVEL" && f.severity == .Critical && f.message.contains("Defiance Banner") && f.message.contains("min obtainable level: 8") {
+                saw_db_8 = true
+            }
+        }
+        assert saw_db_8
+
+        // Minimum obtainable levels pass cleanly
+        let st_ok = empty_r12_state()
+        st_ok.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "War Banner", gem_lv: 4i32, quality: 0i32 },
+            sebbuild.poe_types.EquippedSkill { name: "Attrition", gem_lv: 4i32, quality: 0i32 },
+            sebbuild.poe_types.EquippedSkill { name: "Defiance Banner", gem_lv: 8i32, quality: 0i32 },
+            sebbuild.poe_types.EquippedSkill { name: "Jagged Edge", gem_lv: 4i32, quality: 0i32 },
+        ]
+        let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_ok), res, ov_kind, ov_target, mut f_ok)
+        assert f_ok.is_empty()
+    }
+}
+
+test "W16B-03 Round-12 travel_attrs coverage audit includes node 61196" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let (ov_kind, ov_target) = build_class_override_maps(res.raw_tree, "Duelist")
+
+        // Missing entry for 61196 in ws2_nodes -> HIGH MISSING_TRAVEL_ATTR
+        let st_miss = empty_r12_state()
+        st_miss.ws2_nodes = [61196i32]
+        let f_miss = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_miss), res, ov_kind, ov_target, mut f_miss)
+        assert has_finding_code_sev(f_miss.view_of(), "MISSING_TRAVEL_ATTR", .High)
+        assert find_finding_msg(f_miss.view_of(), "MISSING_TRAVEL_ATTR").contains("61196")
+
+        // Invalid .Dmg entry for 61196 in shared_nodes -> HIGH MISSING_TRAVEL_ATTR
+        let st_dmg = empty_r12_state()
+        st_dmg.shared_nodes = [61196i32]
+        st_dmg.travel_attrs = [(61196i32, .Dmg)]
+        let f_dmg = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_dmg), res, ov_kind, ov_target, mut f_dmg)
+        assert has_finding_code_sev(f_dmg.view_of(), "MISSING_TRAVEL_ATTR", .High)
+
+        // Valid .Int entry for 61196 in ws3_nodes -> PASS
+        let st_ok = empty_r12_state()
+        st_ok.ws3_nodes = [61196i32]
+        st_ok.travel_attrs = [(61196i32, .Int)]
+        let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_ok), res, ov_kind, ov_target, mut f_ok)
+        assert f_ok.is_empty()
+    }
+}
+
+test "W16B-03 Round-12 belt charm-slot capacity and Hollow Palm Technique audits" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let (ov_kind, ov_target) = build_class_override_maps(res.raw_tree, "Monk")
+
+        let c1 = sebbuild.poe_types.LiteralItem { slot: .Charm1, rarity: .Magic, name: "Ruby Charm", base_name: "Ruby Charm" }
+        let c2 = sebbuild.poe_types.LiteralItem { slot: .Charm2, rarity: .Magic, name: "Sapphire Charm", base_name: "Sapphire Charm" }
+        let c3 = sebbuild.poe_types.LiteralItem { slot: .Charm3, rarity: .Magic, name: "Topaz Charm", base_name: "Topaz Charm" }
+
+        // 1. Forking Belt (base implicit Has 1 Charm Slot) with 2 charms -> CRITICAL CHARM_SLOTS_EXCEEDED
+        let st_fork = empty_r12_state()
+        st_fork.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Belt, rarity: .Rare, name: "Fork", base_name: "Forking Belt" },
+            c1.clone(),
+            c2.clone(),
+        ]
+        let f_fork = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_fork), res, ov_kind, ov_target, mut f_fork)
+        assert has_finding_code_sev(f_fork.view_of(), "CHARM_SLOTS_EXCEEDED", .Critical)
+
+        // 2. Loaded Belt unresolved (1-3) without global_stats defaults to 1; 2 charms -> CRITICAL
+        let st_unres = empty_r12_state()
+        st_unres.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Belt, rarity: .Rare, name: "Unresolved Belt", base_name: "Loaded Belt" },
+            c1.clone(),
+            c2.clone(),
+        ]
+        let f_unres = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_unres), res, ov_kind, ov_target, mut f_unres)
+        assert has_finding_code_sev(f_unres.view_of(), "CHARM_SLOTS_EXCEEDED", .Critical)
+
+        // 3. Loaded Belt with STAT_CHARM_SLOTS = 2.0 passes 2 charms, fails 3 charms
+        let belt_2 = sebbuild.poe_types.LiteralItem {
+            slot: .Belt,
+            rarity: .Rare,
+            name: "Two Slot Belt",
+            base_name: "Loaded Belt",
+            global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHARM_SLOTS, val: 2.0 }],
+        }
+        let st_b2_ok = empty_r12_state()
+        st_b2_ok.items = [belt_2.clone(), c1.clone(), c2.clone()]
+        let f_b2_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_b2_ok), res, ov_kind, ov_target, mut f_b2_ok)
+        assert f_b2_ok.is_empty()
+
+        let st_b2_bad = empty_r12_state()
+        st_b2_bad.items = [belt_2.clone(), c1.clone(), c2.clone(), c3.clone()]
+        let f_b2_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_b2_bad), res, ov_kind, ov_target, mut f_b2_bad)
+        assert has_finding_code_sev(f_b2_bad.view_of(), "CHARM_SLOTS_EXCEEDED", .Critical)
+
+        // 4. Belt with unique_lines "Has 3 Charm Slots" allows 3 charms
+        let st_b3 = empty_r12_state()
+        st_b3.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Belt,
+                rarity: .Unique,
+                name: "Three Slot Unique",
+                base_name: "Utility Belt",
+                unique_lines: ["Has 3 Charm Slots"],
+            },
+            c1.clone(),
+            c2.clone(),
+            c3.clone(),
+        ]
+        let f_b3 = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_b3), res, ov_kind, ov_target, mut f_b3)
+        assert f_b3.is_empty()
+
+        // 5. Charm equipped with no belt -> CRITICAL CHARM_SLOTS_EXCEEDED
+        let st_nobelt = empty_r12_state()
+        st_nobelt.items = [c1.clone()]
+        let f_nb = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_nobelt), res, ov_kind, ov_target, mut f_nb)
+        assert has_finding_code_sev(f_nb.view_of(), "CHARM_SLOTS_EXCEEDED", .Critical)
+
+        // 6. Hollow Palm Technique (64601) in shared_nodes with Weapon1 equipped -> HIGH DEAD_CONTRADICTORY_KEYSTONE
+        let st_hp_bad = empty_r12_state()
+        st_hp_bad.shared_nodes = [64601i32]
+        st_hp_bad.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Iron Staff", base_name: "Wrapped Quarterstaff" },
+        ]
+        let f_hpb = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_hp_bad), res, ov_kind, ov_target, mut f_hpb)
+        assert has_finding_code_sev(f_hpb.view_of(), "DEAD_CONTRADICTORY_KEYSTONE", .High)
+
+        // 7. Hollow Palm Technique in ws2_nodes with weapon only in Weapon1 (WS2 unarmed) -> PASS
+        let st_hp_ws2_ok = empty_r12_state()
+        st_hp_ws2_ok.ws2_nodes = [64601i32]
+        st_hp_ws2_ok.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Iron Staff", base_name: "Wrapped Quarterstaff" },
+        ]
+        let f_hp2 = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_hp_ws2_ok), res, ov_kind, ov_target, mut f_hp2)
+        assert f_hp2.is_empty()
+
+        // 8. Hollow Palm Technique in ws2_nodes with weapon in Weapon2 -> HIGH DEAD_CONTRADICTORY_KEYSTONE
+        let st_hp_ws2_bad = empty_r12_state()
+        st_hp_ws2_bad.ws2_nodes = [64601i32]
+        st_hp_ws2_bad.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon2, rarity: .Rare, name: "Swap Blade", base_name: "Bastard Sword" },
+        ]
+        let f_hp2b = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_hp_ws2_bad), res, ov_kind, ov_target, mut f_hp2b)
+        assert has_finding_code_sev(f_hp2b.view_of(), "DEAD_CONTRADICTORY_KEYSTONE", .High)
+
+        // 9. Hollow Palm Technique in shared_nodes while unarmed -> PASS
+        let st_hp_unarmed = empty_r12_state()
+        st_hp_unarmed.shared_nodes = [64601i32]
+        let f_hpu = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_hp_unarmed), res, ov_kind, ov_target, mut f_hpu)
+        assert f_hpu.is_empty()
     }
 }
