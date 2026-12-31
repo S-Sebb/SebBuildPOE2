@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主劍士 第二章（萬兵之主）",
   "author": "流亡黯道 2 1.0 萬兵之主劍士 統一引擎流派包",
-  "link": "https://poe.ninja/poe2/pob/348f4",
+  "link": "https://poe.ninja/poe2/pob/360b0",
   "description": "<rgb(255, 220, 110)>{任務：}+1 護符欄位、增加 30% 護符充能獲取\n<rgb(255, 105, 105)>{清怪：}旋風斬\n<rgb(105, 220, 135)>{打王：}威嚇 → 旋風斬 → 戰爭之旗（滿 100 榮耀）\n<rgb(105, 220, 135)>{套裝 II：}威嚇\n<rgb(170, 205, 235)>{套裝 I+II：}旋風斬、戰爭之旗",
   "ascendancy": "Duelist1",
   "passives": [
