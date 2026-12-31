@@ -47,6 +47,8 @@ pub struct RawTreeNode {
     pub is_blighted: bool,
     pub is_ascendancy_start: bool,
     pub class_start_index: i32,
+    pub class_start_indices: Vec<i32>,
+    pub is_class_start: bool,
     pub granted_passive_points: i32,
     pub weapon_passive_points_granted: i32,
     pub has_unlock: bool,
@@ -200,6 +202,7 @@ fn parse_raw_node(raw_id: i32, c: std.json.Cursor) -> RawTreeNode fails { std.js
     let is_blighted = false
     let is_ascendancy_start = false
     let class_start_index = -1i32
+    let class_start_indices = Vec.new<i32>()
     let granted_passive_points = 0i32
     let weapon_passive_points_granted = 0i32
     let has_unlock = false
@@ -242,7 +245,20 @@ fn parse_raw_node(raw_id: i32, c: std.json.Cursor) -> RawTreeNode fails { std.js
         } else if f.key_eq("isAscendancyStart") {
             if f.value.kind()? == .Bool { is_ascendancy_start = f.value.as_bool()? }
         } else if f.key_eq("classStartIndex") {
-            if f.value.kind()? == .Number { class_start_index = f.value.as_i64()?.to_i32() }
+            let k = f.value.kind()?
+            if k == .Number {
+                let idx = f.value.as_i64()?.to_i32()
+                if idx >= 0i32 {
+                    class_start_index = idx
+                    class_start_indices.push(idx)
+                }
+            } else if k == .Array {
+                let idxs = parse_id_array(f.value)?
+                if idxs.len() > 0u64 {
+                    class_start_index = idxs[0]
+                    class_start_indices = idxs
+                }
+            }
         } else if f.key_eq("grantedPassivePoints") {
             if f.value.kind()? == .Number { granted_passive_points = f.value.as_i64()?.to_i32() }
         } else if f.key_eq("weaponPassivePointsGranted") {
@@ -275,6 +291,8 @@ fn parse_raw_node(raw_id: i32, c: std.json.Cursor) -> RawTreeNode fails { std.js
         is_blighted,
         is_ascendancy_start,
         class_start_index,
+        class_start_indices,
+        is_class_start: class_start_index >= 0i32,
         granted_passive_points,
         weapon_passive_points_granted,
         has_unlock,

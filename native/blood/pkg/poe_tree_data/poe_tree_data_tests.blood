@@ -838,3 +838,136 @@ test "W18A-01 Oasis (25100), Eternal Youth (33404), and typed flask-charge-per-s
     assert lookup_delta(p5780.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S) == 0.25
     assert lookup_delta(p5780.deltas.view_of(), sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S) == 0.25
 }
+
+test "W19A-01 array classStartIndex parsing and warcry/restricted AoE/Duration isolation" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all_arch = ArchetypeMask.all()
+    let maa = ArchetypeMask.maa_2h_sword()
+
+    // 1. All 6 array-valued classStartIndex nodes in tree-1.0.0.json are recognized as class starts
+    let expected_starts = [47175i32, 54447i32, 50459i32, 50986i32, 44683i32, 61525i32]
+    let start_count = 0u64
+    for i in 0u64..raw.nodes.len() {
+        if raw.nodes[i].is_class_start {
+            start_count = start_count + 1u64
+            assert raw.nodes[i].class_start_index >= 0i32
+            assert raw.nodes[i].class_start_indices.len() == 2u64
+        }
+    }
+    assert start_count == 6u64
+
+    for sid in expected_starts {
+        let ri = find_raw_node_idx(raw, sid)
+        assert raw.nodes[ri].is_class_start
+        assert raw.nodes[ri].class_start_index >= 0i32
+    }
+
+    // Specific index preservation checks: Ranger 50459 -> [2, 8], Duelist 50986 -> [3, 9]
+    let r_ri = find_raw_node_idx(raw, 50459i32)
+    assert raw.nodes[r_ri].class_start_index == 2i32
+    assert raw.nodes[r_ri].class_start_indices[0] == 2i32
+    assert raw.nodes[r_ri].class_start_indices[1] == 8i32
+
+    let d_ri = find_raw_node_idx(raw, 50986i32)
+    assert raw.nodes[d_ri].class_start_index == 3i32
+    assert raw.nodes[d_ri].class_start_indices[0] == 3i32
+    assert raw.nodes[d_ri].class_start_indices[1] == 9i32
+
+    // Scalar and empty-array classStartIndex parsing
+    let synth_json = "{\"classes\":[],\"nodes\":{\"1\":{\"name\":\"S1\",\"classStartIndex\":4},\"2\":{\"name\":\"S2\",\"classStartIndex\":[]},\"3\":{\"name\":\"S3\"}}}"
+    let synth_bytes = std.bytes.of_str(synth_json)
+    let synth_raw = parse_raw_tree_bytes(synth_bytes.view_of())?
+    let s1 = find_raw_node_idx(synth_raw, 1i32)
+    let s2 = find_raw_node_idx(synth_raw, 2i32)
+    let s3 = find_raw_node_idx(synth_raw, 3i32)
+    assert synth_raw.nodes[s1].is_class_start
+    assert synth_raw.nodes[s1].class_start_index == 4i32
+    assert synth_raw.nodes[s1].class_start_indices.len() == 1u64
+    assert !synth_raw.nodes[s2].is_class_start
+    assert synth_raw.nodes[s2].class_start_index == -1i32
+    assert !synth_raw.nodes[s3].is_class_start
+    assert synth_raw.nodes[s3].class_start_index == -1i32
+
+    // 2. Warcry AoE & Duration nodes never leak into global STAT_INC_AOE / STAT_SKILL_DUR_INC (even under sword archetype)
+    let wc_dur_ids = [4846i32, 46092i32]
+    for nid in wc_dur_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let p_maa = parse_node_stats(.Small, raw.nodes[ri].name, raw.nodes[ri].stats.view_of(), maa)
+        assert lookup_delta(p_maa.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
+        assert lookup_delta(p_maa.deltas.view_of(), sebbuild.poe_types.STAT_SKILL_DUR_INC) == 0.0
+        assert lookup_delta(p_maa.deltas.view_of(), TREE_STAT_WARCRY_DUR_INC) == 10.0
+        let p_all = parse_node_stats(.Small, raw.nodes[ri].name, raw.nodes[ri].stats.view_of(), all_arch)
+        assert lookup_delta(p_all.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
+        assert lookup_delta(p_all.deltas.view_of(), sebbuild.poe_types.STAT_SKILL_DUR_INC) == 0.0
+        assert lookup_delta(p_all.deltas.view_of(), TREE_STAT_WARCRY_DUR_INC) == 10.0
+    }
+
+    let wc_aoe_ids = [50040i32, 61308i32]
+    for nid in wc_aoe_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let p_maa = parse_node_stats(.Small, raw.nodes[ri].name, raw.nodes[ri].stats.view_of(), maa)
+        assert lookup_delta(p_maa.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
+        assert lookup_delta(p_maa.deltas.view_of(), sebbuild.poe_types.STAT_SKILL_DUR_INC) == 0.0
+        assert lookup_delta(p_maa.deltas.view_of(), sebbuild.poe_types.STAT_WARCRY_AOE_INC) == 10.0
+        let p_all = parse_node_stats(.Small, raw.nodes[ri].name, raw.nodes[ri].stats.view_of(), all_arch)
+        assert lookup_delta(p_all.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
+        assert lookup_delta(p_all.deltas.view_of(), sebbuild.poe_types.STAT_SKILL_DUR_INC) == 0.0
+        assert lookup_delta(p_all.deltas.view_of(), sebbuild.poe_types.STAT_WARCRY_AOE_INC) == 10.0
+    }
+
+    // Other warcry AoE / duration notables stay warcry-scoped
+    let p26278 = parse_node_stats(.Notable, raw.nodes[find_raw_node_idx(raw, 26278i32)].name, raw.nodes[find_raw_node_idx(raw, 26278i32)].stats.view_of(), maa)
+    assert lookup_delta(p26278.deltas.view_of(), sebbuild.poe_types.STAT_SKILL_DUR_INC) == 0.0
+    assert lookup_delta(p26278.deltas.view_of(), TREE_STAT_WARCRY_DUR_INC) == 15.0
+
+    let p6514 = parse_node_stats(.Notable, raw.nodes[find_raw_node_idx(raw, 6514i32)].name, raw.nodes[find_raw_node_idx(raw, 6514i32)].stats.view_of(), maa)
+    assert lookup_delta(p6514.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
+    assert lookup_delta(p6514.deltas.view_of(), sebbuild.poe_types.STAT_WARCRY_AOE_INC) == 25.0
+
+    // Restricted non-warcry AoE/Duration nodes never leak into global STAT_INC_AOE / STAT_SKILL_DUR_INC
+    let restricted_ids = [
+        42845i32, 48294i32, 45343i32, 57190i32, 45570i32,
+        28229i32, 49652i32, 8483i32, 23715i32,
+        10835i32, 31112i32, 829i32, 44841i32, 13634i32, 36639i32, 39608i32,
+    ]
+    for nid in restricted_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let p = parse_node_stats(.Notable, raw.nodes[ri].name, raw.nodes[ri].stats.view_of(), all_arch)
+        assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
+        assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_SKILL_DUR_INC) == 0.0
+    }
+    let p23715 = parse_node_stats(.Small, raw.nodes[find_raw_node_idx(raw, 23715i32)].name, raw.nodes[find_raw_node_idx(raw, 23715i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p23715.deltas.view_of(), sebbuild.poe_types.STAT_SAND_DISK_AOE_INC) == 6.0
+
+    // Full-tree sweep: no node mentioning warcry/warcries emits global AoE or Duration
+    for i in 0u64..raw.nodes.len() {
+        let node = raw.nodes[i]
+        let has_warcry_stat = false
+        for s in node.stats.view_of() {
+            if is_warcry_clause(to_lower_ascii(clean_stat_text(s))) {
+                has_warcry_stat = true
+            }
+        }
+        if has_warcry_stat {
+            let p = parse_node_stats(.Notable, node.name, node.stats.view_of(), all_arch)
+            assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
+            assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_SKILL_DUR_INC) == 0.0
+        }
+    }
+
+    // Genuine global AoE and Duration nodes continue to parse normally
+    let p20830 = parse_node_stats(.Small, raw.nodes[find_raw_node_idx(raw, 20830i32)].name, raw.nodes[find_raw_node_idx(raw, 20830i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p20830.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 8.0
+
+    let p31554 = parse_node_stats(.Small, raw.nodes[find_raw_node_idx(raw, 31554i32)].name, raw.nodes[find_raw_node_idx(raw, 31554i32)].stats.view_of(), all_arch)
+    assert lookup_delta(p31554.deltas.view_of(), sebbuild.poe_types.STAT_SKILL_DUR_INC) == 15.0
+
+    // 3. Nodes 34814 & 63084 still parse 15.0 into STAT_SHADE_DUR_INC
+    let shade_ids = [34814i32, 63084i32]
+    for nid in shade_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let p = parse_node_stats(.Small, raw.nodes[ri].name, raw.nodes[ri].stats.view_of(), all_arch)
+        assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_SHADE_DUR_INC) == 15.0
+        assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_SKILL_DUR_INC) == 0.0
+    }
+}

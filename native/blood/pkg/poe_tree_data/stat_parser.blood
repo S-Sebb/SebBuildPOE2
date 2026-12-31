@@ -103,6 +103,9 @@ pub const TREE_STAT_LOOT_OR_LIGHT_UTILITY: u16 = sebbuild.poe_types.STAT_TREE_ST
 // Wave 18A tree-only stat (unused 827..895 tail; < STAT_BLOCK_CAP=896)
 pub const TREE_STAT_FLASK_MORE_REC_PCT: u16 = 827u16
 
+// Wave 19A tree-only stat (unused 828..895 tail; < STAT_BLOCK_CAP=896)
+pub const TREE_STAT_WARCRY_DUR_INC: u16 = 828u16
+
 // ---------------------------------------------------------------------------
 // 128-bit ArchetypeMask (O(1) bitwise filtering replacing BuildArchetypeProfile)
 // ---------------------------------------------------------------------------
@@ -1272,6 +1275,58 @@ fn has_reduced_or_less(sl: str) -> bool {
 //   1 = architectural miss
 //   2 = travel attribute choice (`+N to any Attribute`)
 //   3 = unparsed
+fn is_warcry_clause(sl: str) -> bool {
+    contains_word(sl, "warcry") || contains_word(sl, "warcries") || contains_word(sl, "warcried")
+}
+
+fn is_restricted_aoe_clause(sl: str) -> bool {
+    contains_word(sl, "curse") || contains_word(sl, "curses") ||
+    contains_word(sl, "spell") || contains_word(sl, "spells") ||
+    contains_word(sl, "trap") || contains_word(sl, "traps") ||
+    contains_word(sl, "mine") || contains_word(sl, "mines") ||
+    contains_word(sl, "grenade") || contains_word(sl, "grenades") ||
+    contains_word(sl, "hazard") || contains_word(sl, "hazards") ||
+    contains_word(sl, "banner") || contains_word(sl, "banners") ||
+    contains_word(sl, "totem") || contains_word(sl, "totems") ||
+    contains_word(sl, "minion") || contains_word(sl, "minions") ||
+    contains_word(sl, "companion") || contains_word(sl, "companions") ||
+    contains_word(sl, "mark") || contains_word(sl, "marks") ||
+    contains_word(sl, "herald") || contains_word(sl, "heralds") ||
+    contains_word(sl, "offering") || contains_word(sl, "offerings") ||
+    contains_word(sl, "detonator") || contains_word(sl, "fragment") ||
+    contains_word(sl, "parry") || contains_word(sl, "parried") ||
+    contains_sub(sl, "ground surface") ||
+    contains_sub(sl, "sand disk") ||
+    contains_sub(sl, "presence") ||
+    is_warcry_clause(sl)
+}
+
+fn is_restricted_dur_clause(sl: str) -> bool {
+    contains_word(sl, "trap") || contains_word(sl, "traps") ||
+    contains_word(sl, "mine") || contains_word(sl, "mines") ||
+    contains_word(sl, "grenade") || contains_word(sl, "grenades") ||
+    contains_word(sl, "hazard") || contains_word(sl, "hazards") ||
+    contains_word(sl, "curse") || contains_word(sl, "curses") ||
+    contains_word(sl, "poison") || contains_word(sl, "poisons") ||
+    contains_word(sl, "charm") || contains_word(sl, "charms") ||
+    contains_word(sl, "banner") || contains_word(sl, "banners") ||
+    contains_word(sl, "totem") || contains_word(sl, "totems") ||
+    contains_word(sl, "minion") || contains_word(sl, "minions") ||
+    contains_word(sl, "companion") || contains_word(sl, "companions") ||
+    contains_word(sl, "mark") || contains_word(sl, "marks") ||
+    contains_word(sl, "herald") || contains_word(sl, "heralds") ||
+    contains_word(sl, "offering") || contains_word(sl, "offerings") ||
+    contains_word(sl, "presence") ||
+    contains_word(sl, "shapeshift") ||
+    contains_word(sl, "plant") ||
+    contains_word(sl, "fissure") || contains_word(sl, "fissures") ||
+    contains_word(sl, "archon") ||
+    contains_word(sl, "infusion") ||
+    contains_word(sl, "adaptation") || contains_word(sl, "adaptations") ||
+    contains_sub(sl, "puppet master") ||
+    is_warcry_clause(sl)
+}
+
 fn parse_clause(
     clause: str,
     arch: ArchetypeMask,
@@ -1898,8 +1953,8 @@ fn parse_clause(
                 if contains_sub(sl, "presence area of effect") { add_delta(mut out, sebbuild.poe_types.STAT_PRESENCE_AOE_INC, -v); return 0i32 }
                 if contains_sub(sl, "sand disk") && contains_sub(sl, "area of effect") { add_delta(mut out, sebbuild.poe_types.STAT_SAND_DISK_AOE_INC, -v); return 0i32 }
                 if contains_sub(sl, "sand disk") && contains_sub(sl, "travel distance") { add_delta(mut out, sebbuild.poe_types.STAT_SAND_DISK_TRAVEL_DISTANCE_INC, -v); return 0i32 }
-                if contains_sub(sl, "area of effect") { add_delta(mut out, sebbuild.poe_types.STAT_INC_AOE, -v); return 0i32 }
-                if contains_sub(sl, "skill effect duration") { add_delta(mut out, sebbuild.poe_types.STAT_SKILL_DUR_INC, -v); return 0i32 }
+                if contains_sub(sl, "area of effect") && !is_restricted_aoe_clause(sl) { add_delta(mut out, sebbuild.poe_types.STAT_INC_AOE, -v); return 0i32 }
+                if contains_sub(sl, "skill effect duration") && !is_restricted_dur_clause(sl) { add_delta(mut out, sebbuild.poe_types.STAT_SKILL_DUR_INC, -v); return 0i32 }
                 if contains_word(sl, "attributes") {
                     if is_less { add_delta(mut out, TREE_STAT_LESS_ATTR_PCT, v) } else { add_delta(mut out, sebbuild.poe_types.STAT_PCT_ATTR, -v) }
                     return 0i32
@@ -2956,7 +3011,9 @@ fn parse_clause(
                 if contains_sub(sl, "surrounded area of effect") { add_delta(mut out, sebbuild.poe_types.STAT_SURROUNDED_AOE_INC, v); return 0i32 }
                 if contains_sub(sl, "while readied") { add_delta(mut out, sebbuild.poe_types.STAT_AOE_WHILE_READIED, v); return 0i32 }
                 if contains_sub(sl, "stunned an enemy") { add_delta(mut out, sebbuild.poe_types.STAT_AOE_IF_STUNNED_RECENTLY, v); return 0i32 }
-                if !contains_word(sl, "curse") && !contains_word(sl, "spell") && !contains_word(sl, "trap") && !contains_word(sl, "grenade") && !contains_word(sl, "hazard") {
+                if is_warcry_clause(sl) { add_delta(mut out, sebbuild.poe_types.STAT_WARCRY_AOE_INC, v); return 0i32 }
+                if contains_sub(sl, "sand disk") { add_delta(mut out, sebbuild.poe_types.STAT_SAND_DISK_AOE_INC, v); return 0i32 }
+                if !is_restricted_aoe_clause(sl) && !contains_word(sl, "more") {
                     add_delta(mut out, sebbuild.poe_types.STAT_INC_AOE, v); return 0i32
                 }
             }
@@ -2996,13 +3053,14 @@ fn parse_clause(
     if contains_word(sl, "shade") && contains_sub(sl, "duration") {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_SHADE_DUR_INC, v); return 0i32 }, .None => {} }
     }
-    if contains_sub(sl, "duration") && !has_reduced_or_less(sl) && !is_non_player_recipient(sl) &&
-       !contains_word(sl, "trap") && !contains_word(sl, "grenade") && !contains_word(sl, "hazard") &&
-       !contains_word(sl, "curse") && !contains_word(sl, "poison") && !contains_word(sl, "charm") {
+    if contains_sub(sl, "duration") && !has_reduced_or_less(sl) && !is_non_player_recipient(sl) {
         match extract_first_num(sl) {
             .Some(v) => {
+                if is_warcry_clause(sl) { add_delta(mut out, TREE_STAT_WARCRY_DUR_INC, v); return 0i32 }
                 if contains_sub(sl, "charge duration") { add_delta(mut out, sebbuild.poe_types.STAT_CHARGE_DURATION_INC, v); return 0i32 }
-                add_delta(mut out, sebbuild.poe_types.STAT_SKILL_DUR_INC, v); return 0i32
+                if !is_restricted_dur_clause(sl) {
+                    add_delta(mut out, sebbuild.poe_types.STAT_SKILL_DUR_INC, v); return 0i32
+                }
             }
             .None => {}
         }
