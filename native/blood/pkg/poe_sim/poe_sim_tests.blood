@@ -4607,3 +4607,232 @@ test "W22B-01: all 8 Round-18 ascendancy connectivity, leech, Sanguimancy, Lucid
     assert u_eng_a.engage_own_stun_buildup > u_eng_a.engage_own_avg_hit * 2.0
     }
 }
+
+test "W23B-01: all 6 Round-19 free asc notables, Manifold Master WM cap, Darkness 30, Fortifying Blood leech gate, Engage BM cost & DW 0.65x2" {
+    provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let stage = mk_test_stage_w14b(90i32, true)
+    let empty_tf = TreeExtraFlags.empty()
+    let empty_sd: [sebbuild.poe_types.StatDelta; 0] = []
+    let ws0 = mk_test_ws_stats_w14b()
+    let ok_sp = sebbuild.poe_sim_defense.SpiritLedger {
+        campaign_spirit: 100i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+        passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+        less_spirit_mult: 1.0, total_capacity: 200i32,
+        entries: Vec.new<sebbuild.poe_sim_defense.SpiritReservationEntry>(),
+        total_reserved: 0i32, unreserved_spirit: 200i32, life_reserved_pct: 0.0, is_legal: true,
+    }
+    let ok_tl = to_types_timeline_report(1000.0, 500.0, 2.0, 10000.0, 10.0, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let ok_bd = sebbuild.poe_economy.BuildCostBreakdown {
+        rares_div: 0.0, uniques_div: 0.0, special_mods_div: 0.0, socketables_div: 0.0,
+        lineage_div: 0.0, jewels_div: 0.0, anoint_div: 0.0, total_div: 0.0,
+        budget_cap_div: .None, per_slot_cap_div: .None,
+        per_slot_div: Vec.new<sebbuild.poe_economy.SlotCost>(),
+        itemized_notes: Vec.new<str>(), violations: Vec.new<str>(), unknown_price_count: 0i32,
+    }
+    let en_zero = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+
+    // 1. R19 Code 1 #1: isFree: true ascendancy notables (8415, 9988, 28254) cost 0 ascendancy points.
+    assert is_free_ascendancy_notable_id(8415i32)
+    assert is_free_ascendancy_notable_id(9988i32)
+    assert is_free_ascendancy_notable_id(28254i32)
+    assert !is_free_ascendancy_notable_id(59342i32)
+    assert !is_free_ascendancy_notable_id(23416i32)
+    assert !is_free_ascendancy_notable_id(50042i32)
+    let (_, bm_spent, _, bm_errs) = validate_and_dedup_asc_nodes(world, "Blood Mage", [59822i32, 8415i32, 59342i32, 23416i32])
+    assert bm_spent == 2i32
+    assert bm_errs.is_empty()
+    let (_, smith_spent, _, smith_errs) = validate_and_dedup_asc_nodes(world, "Smith of Kitava", [5852i32, 9988i32])
+    assert smith_spent == 0i32
+    assert smith_errs.is_empty()
+    let (_, unity_spent, _, _) = validate_and_dedup_asc_nodes(world, "", [63493i32, 28254i32])
+    assert unity_spent == 0i32
+
+    // 2. R19 Code 1 #2: Manifold Master (50042) allows at most 1 free Weapon Mastery per WS TOTAL
+    //    across asc_nodes + ws_k_nodes.
+    let asc_with_wm: [i32; 4] = [62386i32, 34463i32, 50042i32, 46444i32]
+    let auth_blocked = collect_authorized_ws_weapon_masteries(asc_with_wm, [32805i32])
+    assert auth_blocked.is_empty()
+    let st_wm_dup = mk_test_state_w14b(90i32)
+    st_wm_dup.class_name = "Duelist"
+    st_wm_dup.ascendancy = "Master at Arms"
+    st_wm_dup.asc_nodes = [62386i32, 34463i32, 50042i32, 46444i32]
+    st_wm_dup.ws1_nodes = [32805i32, 50986i32, 56453i32]
+    let stage_b1 = mk_test_stage_w14b(90i32, true)
+    stage_b1.passive_budget = 1i32
+    stage_b1.asc_pts = 8i32
+    let errs_wm_dup = collect_legality_errors_full(
+        world, st_wm_dup, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, stage_b1, 0.0, ok_bd,
+    )
+    assert has_err_substr(errs_wm_dup.view_of(), "more than 1 free Weapon Mastery")
+    // Note: 34463 grants +1 bonus passive point, so eff_budget = 1 + 1 = 2.
+    assert has_err_substr(errs_wm_dup.view_of(), "WS1 passive points (3) exceed stage budget (2)")
+    // Control: no WM in asc_nodes -> each WS may take 1 free WM, and WS1/WS2 passive points deduct it (3 - 1 = 2 <= 2).
+    let asc_no_wm: [i32; 3] = [62386i32, 34463i32, 50042i32]
+    let auth_ws1 = collect_authorized_ws_weapon_masteries(asc_no_wm, [32805i32])
+    let auth_ws2 = collect_authorized_ws_weapon_masteries(asc_no_wm, [46444i32])
+    assert auth_ws1.len() == 1u64 && auth_ws1[0u64] == 32805i32
+    assert auth_ws2.len() == 1u64 && auth_ws2[0u64] == 46444i32
+    let st_wm_ok = mk_test_state_w14b(90i32)
+    st_wm_ok.class_name = "Duelist"
+    st_wm_ok.ascendancy = "Master at Arms"
+    st_wm_ok.asc_nodes = [62386i32, 34463i32, 50042i32]
+    st_wm_ok.ws1_nodes = [32805i32, 50986i32, 56453i32]
+    st_wm_ok.ws2_nodes = [46444i32, 50986i32, 56453i32]
+    let errs_wm_ok = collect_legality_errors_full(
+        world, st_wm_ok, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, stage_b1, 0.0, ok_bd,
+    )
+    assert !has_err_substr(errs_wm_ok.view_of(), "more than 1 free Weapon Mastery")
+    assert !has_err_substr(errs_wm_ok.view_of(), "passive points")
+
+    // 3. R19 Code 1 #3: max_darkness defaults to 30.0 (+ STAT_MAX_DARKNESS) when active, 0.0 when inactive.
+    let rf_no_dark = TimelineRunFlags {}
+    let ws_dark = ws0.clone()
+    assert std.f64.abs(resolve_max_darkness(ws_dark, rf_no_dark, false) - 0.0) < 1e-9
+    let rf_shroud = TimelineRunFlags {}
+    rf_shroud.has_shroud = true
+    assert std.f64.abs(resolve_max_darkness(ws_dark, rf_shroud, false) - 30.0) < 1e-9
+    assert std.f64.abs(resolve_max_darkness(ws_dark, rf_no_dark, true) - 30.0) < 1e-9
+    ws_dark.stats.set(sebbuild.poe_types.STAT_MAX_DARKNESS, 5.0)
+    assert std.f64.abs(resolve_max_darkness(ws_dark, rf_shroud, false) - 35.0) < 1e-9
+    assert std.f64.abs(resolve_max_darkness(ws_dark, rf_no_dark, false) - 35.0) < 1e-9
+    let ex_dark_on = build_defense_extras_for_ws(
+        mk_test_state_w14b(90i32), 1u8, ws_dark, empty_tf,
+        sebbuild.poe_uniques.DefenseModAccum.new(), rf_shroud, false, false,
+    )
+    assert std.f64.abs(ex_dark_on.max_darkness - 35.0) < 1e-9
+    let ex_dark_off = build_defense_extras_for_ws(
+        mk_test_state_w14b(90i32), 1u8, ws0, empty_tf,
+        sebbuild.poe_uniques.DefenseModAccum.new(), rf_no_dark, false, false,
+    )
+    assert std.f64.abs(ex_dark_off.max_darkness - 0.0) < 1e-9
+
+    // 4. R19 Code 1 #5: EX_ELIGIBLE_LEECH_ACTIVE_FLAG suppresses Fortifying Blood (35855)
+    //    on pure Elemental Spell holding only STAT_PHYS_ATK_LIFE_LEECH (e.g., Atziri's Acuity).
+    let st_fb_spell = mk_test_state_w14b(90i32)
+    st_fb_spell.class_name = "Witch"
+    st_fb_spell.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Comet", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 1u8, role: "clear",
+    }]
+    let fb_tree: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, val: 5.0 },
+    ]
+    let fb_pre: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_FLAT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_GLOB_COLD_MIN, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_GLOB_COLD_MAX, val: 100.0 },
+    ]
+    let ws_fb_raw = resolve_ws_stats_with_tree_flags_and_opts(
+        st_fb_spell, 1u8, fb_tree, empty_sd, empty_sd, fb_pre, empty_tf,
+        std.Set.new<i32>(), false, false, 0u64,
+    )
+    // Without the active-skill leech gate, stat-only fallback grants +40% (140.0).
+    assert std.f64.abs(ws_fb_raw.armour - 140.0) < 1e-6
+    assert !ws_has_eligible_leech_for_fortifying_blood(
+        world, st_fb_spell, 1u8, ws_fb_raw, empty_tf,
+        sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
+        TimelineRunFlags {}, en_zero, false,
+    )
+    let ws_fb_suppressed = resolve_ws_stats_with_leech_gate(
+        world, st_fb_spell, 1u8, fb_tree, empty_sd, empty_sd, fb_pre, empty_tf,
+        ws_fb_raw, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
+        TimelineRunFlags {}, en_zero, false, std.Set.new<i32>(), false, false, 0u64,
+    )
+    assert std.f64.abs(ws_fb_suppressed.armour - 100.0) < 1e-6
+
+    // Control A: Elemental Spell WITH Vitality Siphon (STAT_SPELL_LIFE_LEECH_PCT) activates Fortifying Blood (+40%).
+    let fb_tree_vs: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, val: 5.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT, val: 20.0 },
+    ]
+    let ws_fb_vs_raw = resolve_ws_stats_with_tree_flags_and_opts(
+        st_fb_spell, 1u8, fb_tree_vs, empty_sd, empty_sd, fb_pre, empty_tf,
+        std.Set.new<i32>(), false, false, 0u64,
+    )
+    let ws_fb_vs = resolve_ws_stats_with_leech_gate(
+        world, st_fb_spell, 1u8, fb_tree_vs, empty_sd, empty_sd, fb_pre, empty_tf,
+        ws_fb_vs_raw, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
+        TimelineRunFlags {}, en_zero, false, std.Set.new<i32>(), false, false, 0u64,
+    )
+    assert std.f64.abs(ws_fb_vs.armour - 140.0) < 1e-6
+
+    // Control B: Into the Breach Red/Blue Flames enable eligible leech even on pure Elemental Spell.
+    let rf_itb = TimelineRunFlags {}
+    rf_itb.has_into_the_breach = true
+    assert ws_has_eligible_leech_for_fortifying_blood(
+        world, st_fb_spell, 1u8, ws_fb_raw, empty_tf,
+        sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
+        rf_itb, en_zero, false,
+    )
+
+    // 5. R19 Code 2 #1: Blood Magic does NOT double-charge utility Engage mana cost.
+    let rf_bm_eng = TimelineRunFlags {}
+    rf_bm_eng.has_engage_ws3 = true
+    rf_bm_eng.engage_mana_cost = 10.0
+    rf_bm_eng.engage_own_mana_cost = 0.0
+    rf_bm_eng.engage_own_life_cost = 10.0
+    rf_bm_eng.engage_own_atk_time_s = 0.5
+    let u_bm_eng = build_utility_state(rf_bm_eng, true, 100.0, 0.5, 1.0)
+    assert std.f64.abs(u_bm_eng.engage_mana_cost - 0.0) < 1e-9
+    assert std.f64.abs(u_bm_eng.engage_life_cost - 10.0) < 1e-9
+    // Sanguimancy without Blood Magic keeps both mana and life cost.
+    let rf_sang_eng = rf_bm_eng.clone()
+    rf_sang_eng.engage_own_mana_cost = 10.0
+    let u_sang_eng = build_utility_state(rf_sang_eng, true, 100.0, 0.5, 1.0)
+    assert std.f64.abs(u_sang_eng.engage_mana_cost - 10.0) < 1e-9
+    assert std.f64.abs(u_sang_eng.engage_life_cost - 10.0) < 1e-9
+    // Unresolved synthetic fallback still restores base engage_mana_cost when own fields are unset.
+    let rf_fb_eng = TimelineRunFlags {}
+    rf_fb_eng.has_engage_ws3 = true
+    rf_fb_eng.engage_mana_cost = 10.0
+    let u_fb_eng = build_utility_state(rf_fb_eng, true, 100.0, 0.5, 1.0)
+    assert std.f64.abs(u_fb_eng.engage_mana_cost - 10.0) < 1e-9
+
+    // 6. R19 Code 2 #3: Engage dual-wield applies 0.65x per hit AND 2 hits (2 * 0.65 = 1.30x)
+    //    on BOTH primary Engage and utility Engage, and sets u.engage_dual_wield = true.
+    let eng_eq = sebbuild.poe_types.EquippedSkill {
+        name: "Engage", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 1u8, role: "utility",
+    }
+    let (eng_spec, _, _) = resolve_skill_and_supports(world, eng_eq, true)
+    assert std.f64.abs(effective_dw_dmg_mult(eng_spec) - 0.65) < 1e-9
+    assert std.f64.abs(effective_dw_hits_per_swing(eng_spec) - 2.0) < 1e-9
+    let st_eng_dw = mk_test_state_w14b(90i32)
+    st_eng_dw.class_name = "Duelist"
+    st_eng_dw.ascendancy = "Master at Arms"
+    st_eng_dw.skills = [eng_eq.clone()]
+    let ws_eng_sw = ws0.clone()
+    ws_eng_sw.is_dual_wield = false
+    ws_eng_sw.weapon_min = [100.0, 0.0, 0.0, 0.0, 0.0]
+    ws_eng_sw.weapon_max = [100.0, 0.0, 0.0, 0.0, 0.0]
+    ws_eng_sw.weapon_aps = 1.0
+    let ws_eng_dw = ws_eng_sw.clone()
+    ws_eng_dw.is_dual_wield = true
+    let (sw_dmg, _, sw_stun, _, _) = build_engage_own_metrics(
+        world, st_eng_dw, 1u8, en_zero, true, eng_eq, ws_eng_sw, empty_tf,
+        sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
+    )
+    let (dw_dmg, _, dw_stun, _, _) = build_engage_own_metrics(
+        world, st_eng_dw, 1u8, en_zero, true, eng_eq, ws_eng_dw, empty_tf,
+        sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
+    )
+    assert sw_dmg > 0.0
+    assert std.f64.abs(dw_dmg / sw_dmg - 1.30) < 1e-6
+    assert std.f64.abs(dw_stun / sw_stun - 1.30) < 1e-6
+    let rf_dw_pre = scan_timeline_run_flags_for_ws(world, st_eng_dw, stage, 1u8, ws_eng_dw, std.Map.new<str, i32>())
+    let rf_dw_post = populate_utility_own_hits(
+        world, st_eng_dw, 1u8, en_zero, true, eng_spec, SupportFoldMeta.empty(),
+        ws_eng_dw, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(), rf_dw_pre,
+    )
+    assert rf_dw_post.engage_dual_wield
+    let u_dw_eng = build_utility_state(rf_dw_post, true, 100.0, 0.5, 1.0)
+    assert u_dw_eng.engage_dual_wield
+    }
+}

@@ -258,6 +258,28 @@ priv fn is_known_weapon_mastery_id(raw_id: i32) -> bool {
         || raw_id == 49122i32
 }
 
+// Verified against `data/reference/tree-1.0.0.json`: besides the 7 Weapon Mastery nodes,
+// the only other nodes with `"isFree": true` are these 3 ascendancy notables:
+// 8415 (Sanguimancy, Witch2), 9988 (Smith's Masterwork, Warrior3), 28254 (Sacred Unity, Huntress2).
+priv fn is_free_ascendancy_notable_id(raw_id: i32) -> bool {
+    raw_id == 8415i32 || raw_id == 9988i32 || raw_id == 28254i32
+}
+
+priv fn count_shared_free_weapon_masteries(
+    asc_nodes: [i32],
+    has_manifold_master: bool,
+) -> i32 {
+    if !has_manifold_master {
+        return 0i32
+    }
+    for aid in asc_nodes {
+        if is_known_weapon_mastery_id(aid) {
+            return 1i32
+        }
+    }
+    0i32
+}
+
 priv fn collect_authorized_ws_weapon_masteries(
     asc_nodes: [i32],
     ws_nodes: [i32],
@@ -268,7 +290,7 @@ priv fn collect_authorized_ws_weapon_masteries(
         false
     }
     let out = Vec.new<i32>()
-    if !has_manifold_master {
+    if !has_manifold_master || count_shared_free_weapon_masteries(asc_nodes, has_manifold_master) >= 1i32 {
         return out
     }
     let asc_set = std.Set.new<i32>()
@@ -1823,12 +1845,15 @@ priv fn effective_dw_as_mult(spec: sebbuild.poe_types.SkillSpec) -> f64 {
 
 priv fn effective_dw_dmg_mult(spec: sebbuild.poe_types.SkillSpec) -> f64 {
     let sk_low = sebbuild.poe_types.norm_key(spec.name)
-    // Priority-1 fallbacks (Perforate.txt:54, Charged_Slash.txt:57):
-    // Perforate.txt:54 (20% less DW dmg), Charged_Slash.txt:57 (30% less DW dmg).
+    // Priority-1 fallbacks (Perforate.txt:54, Charged_Slash.txt:57, Engage.txt):
+    // Perforate.txt:54 (20% less DW dmg), Charged_Slash.txt:57 (30% less DW dmg),
+    // Engage.txt (35% less DW dmg; both weapons hit separately -> 2 * 0.65 = 1.30x).
     if sk_low == "perforate" {
         0.80
     } else if sk_low == "charged slash" {
         0.70
+    } else if sk_low == "engage" {
+        0.65
     } else {
         1.0
     }
@@ -4535,6 +4560,10 @@ priv fn build_utility_state(
         }
         u.engage_mana_cost = if rf.engage_own_mana_cost > 0.0 {
             rf.engage_own_mana_cost
+        } else if rf.engage_own_life_cost > 0.0 || rf.engage_own_atk_time_s > 0.0 {
+            // Do not restore base mana cost after Blood Magic converted it to life cost
+            // or after `build_engage_own_metrics` resolved a legitimate 0-mana Engage.
+            0.0
         } else {
             rf.engage_mana_cost
         }
@@ -5419,7 +5448,7 @@ priv fn run_template_timeline_impl(
         max_ward: 0.0,
         max_rage: max_rage,
         max_fc: std.num.max(0i32, rflags.max_frenzy_charges),
-        max_darkness: 0.0,
+        max_darkness: resolve_max_darkness(ws_stats, rflags, has_blade_of_night),
         chaos_inoculation: ci,
         blood_magic: bm,
         non_regen_mana_lock: false,
@@ -5835,6 +5864,21 @@ priv fn find_enabled_engage_on_ws(
     .None
 }
 
+// Verified Priority-1 `data/poe2db_1.0/Darkness.txt:100-103`:
+// "By default you have 30 maximum Darkness, and Darkness only decays if you do not gain any for 30 seconds."
+priv fn resolve_max_darkness(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    rflags: TimelineRunFlags,
+    has_grasp_darkness: bool,
+) -> f64 {
+    let bonus_dark: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_DARKNESS))
+    if rflags.has_shroud || rflags.shroud_has_conceal || has_grasp_darkness || bonus_dark > 0.0 {
+        30.0 + bonus_dark
+    } else {
+        0.0
+    }
+}
+
 priv fn build_engage_own_metrics(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -5858,6 +5902,14 @@ priv fn build_engage_own_metrics(
     let ws_sk = apply_support_meta_to_ws_stats(eng_ws_stats, sup_meta)
     let eng_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sk, sk_spec, eng_eq, sups.view_of(), enemy, opts)
     let hb = sebbuild.poe_sim_hit.evaluate_template_hit(eng_tpl, sebbuild.poe_sim_hit.HitDynState.default())
+    // Priority-1 `Engage.txt`: while Dual Wielding, both weapons hit separately at 35% less damage
+    // (0.65x per hit via `effective_dw_dmg_mult` * 2 hits = 1.30x total per cast).
+    // `utilities.blood` applies `engage_own_avg_hit` and `engage_own_stun_buildup` once per cast.
+    let eng_dw_hits: f64 = if eng_ws_stats.is_dual_wield {
+        effective_dw_hits_per_swing(sk_spec)
+    } else {
+        1.0
+    }
     // Priority-1 `Engage.txt:52` (100% more Stun buildup = 2.0x, already in `eng_tpl.stun_buildup_more_mult`),
     // `Engage.txt:76` quality (0-40% more Stun buildup), and `Keywords.txt:678-683` (1.5x Physical, 1.5x Melee).
     let eng_melee_m: f64 = if eng_tpl.is_melee { 1.5 } else { 1.0 }
@@ -5868,8 +5920,9 @@ priv fn build_engage_own_metrics(
         * eng_stun_inc_m
         * std.f64.max(0.0, eng_tpl.stun_buildup_more_mult)
         * eng_q_stun_more
+        * eng_dw_hits
     (
-        std.f64.max(0.0, hb.total_post_mit),
+        std.f64.max(0.0, hb.total_post_mit) * eng_dw_hits,
         std.f64.max(0.10, hb.attack_time_s),
         eng_stun_buildup,
         std.f64.max(0.0, hb.mana_cost),
@@ -5898,6 +5951,7 @@ priv fn populate_engage_ws3_override(
                 let (d, t_s, stun_b, m, l) = build_engage_own_metrics(
                     world, state, 3u8, enemy, is_boss, eng_eq, ws3_stats, ws3_flags, ws3_prim_hit, ws3_prism_bonuses,
                 )
+                rf.engage_dual_wield = ws3_stats.is_dual_wield
                 rf.engage_own_avg_hit = d
                 rf.engage_own_atk_time_s = t_s
                 rf.engage_own_stun_buildup = stun_b
@@ -5958,6 +6012,7 @@ priv fn populate_utility_own_hits(
                     let (d, t_s, stun_b, m, l) = build_engage_own_metrics(
                         world, state, eng_ws, enemy, is_boss, eng_eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
                     )
+                    rf.engage_dual_wield = ws_stats.is_dual_wield
                     rf.engage_own_avg_hit = d
                     rf.engage_own_atk_time_s = t_s
                     rf.engage_own_stun_buildup = stun_b
@@ -6174,6 +6229,7 @@ priv fn build_defense_extras_for_ws(
     let ex = sebbuild.poe_sim_defense.DefenseExtras.default()
     ex.bare_pob = bare_pob
     ex.is_boss_ws = is_boss_ws
+    ex.max_darkness = resolve_max_darkness(ws_stats, rf, false)
     let es_delay_s: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_ES_RECHARGE_DELAY_S)
     if es_delay_s > 0.0 && std.f64.is_finite(es_delay_s) {
         ex.es_recharge_delay_s = es_delay_s
@@ -6766,7 +6822,7 @@ priv fn validate_and_dedup_asc_nodes(
             },
             .None => {},
         }
-        if !is_start && !is_free_wm && !is_multi_choice_option_node(rid) {
+        if !is_start && !is_free_wm && !is_free_ascendancy_notable_id(rid) && !is_multi_choice_option_node(rid) {
             spent_asc = spent_asc + 1i32
         }
     }
@@ -7221,6 +7277,141 @@ priv fn ws_has_continuous_boss_recovery_with_flags(
     tree_flags: TreeExtraFlags,
 ) -> bool {
     ws_has_continuous_boss_recovery_with_flags_and_phys(state, ws, ws_stats, tree_flags, true)
+}
+
+priv fn ws_has_eligible_leech_for_fortifying_blood(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    tree_flags: TreeExtraFlags,
+    prim_hit: sebbuild.poe_uniques.HitModAccum,
+    prism_bonuses: std.Map<str, i32>,
+    tl_flags: TimelineRunFlags,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    is_boss: bool,
+) -> bool {
+    let ci: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
+    let bm: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
+    // Red/Blue Flames of Chayula (Into_the_Breach.txt:52-53,242):
+    // Red leeches 20% max Life; Blue leeches 20% max Mana.
+    if tl_flags.has_into_the_breach {
+        let has_lucid: bool = (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_LUCID_DREAMING) != 0u64
+        let (itb_p, itb_r, itb_b): (f64, f64, f64) = resolve_lucid_dreaming_fracs(
+            has_lucid,
+            state.lucid_dreaming_color,
+            tl_flags.asc_choices.view_of(),
+        )
+        let use_explicit_rb: bool = itb_r >= 0.0 || itb_b >= 0.0
+        let eff_r: f64 = if use_explicit_rb { std.f64.max(0.0, itb_r) } else { 0.5 * (1.0 - std.f64.clamp(itb_p, 0.0, 1.0)) }
+        let eff_b: f64 = if use_explicit_rb { std.f64.max(0.0, itb_b) } else { 0.5 * (1.0 - std.f64.clamp(itb_p, 0.0, 1.0)) }
+        if (!ci && eff_r > 0.0) || (!bm && eff_b > 0.0) {
+            return true
+        }
+    }
+    // Blood Loss killing-blow leech (non-boss clear: Blood of the Arena / Weapon Mastery Conviction 13437).
+    if !is_boss && !ci {
+        if tl_flags.has_blood_of_arena && tl_flags.bota_leech_pct > 0.0 {
+            return true
+        }
+        if tl_flags.extra_blood_loss_kill_leech_pct > 0.0 && (tl_flags.has_skewer || tl_flags.has_rending_dash) {
+            return true
+        }
+    }
+    let ele_ok: bool = tree_flags.leech_ele_allowed || ws_stats.stats.get(sebbuild.poe_types.STAT_LEECH_ELE_FLAG) > 0.0
+    let fire_ok: bool = tree_flags.leech_fire_allowed || ws_stats.stats.get(sebbuild.poe_types.STAT_LEECH_FIRE_FLAG) > 0.0
+    let chaos_ok: bool = tree_flags.leech_chaos_allowed || ws_stats.stats.get(sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG) > 0.0
+    let spell_ll_pct: f64 = std.f64.max(
+        ws_stats.stats.get(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT),
+        tree_flags.spell_life_leech_pct,
+    )
+    let phys_ll: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH)
+    let phys_atk_ll: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH)
+    let phys_ml: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_MANA_LEECH)
+    let phys_atk_ml: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH)
+    let ws_bit: u8 = if ws == 1u8 { 1u8 } else if ws == 2u8 { 2u8 } else { 4u8 }
+    for eq_raw in state.skills.view_of() {
+        if !eq_raw.enabled || (eq_raw.weapon_sets_mask & ws_bit) == 0u8 || is_ineligible_primary_skill(world, eq_raw) {
+            continue
+        }
+        let eq = eq_raw.clone()
+        let p_lv: i32 = prism_bonus_for_skill(prism_bonuses, eq.name)
+        if p_lv != 0i32 {
+            eq.gem_lv = eq.gem_lv + p_lv
+        }
+        let (sk_spec, sups, sup_meta) = resolve_skill_and_supports_with_proj(world, eq, is_boss, false)
+        let opts = build_template_opts(world, state, sk_spec, ws, is_boss, false, tree_flags, prim_hit, ws_stats, sup_meta)
+        let ws_sk = apply_support_meta_to_ws_stats(ws_stats, sup_meta)
+        let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sk, sk_spec, eq, sups.view_of(), enemy, opts)
+        let hb = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default())
+        if hb.total_post_mit <= 0.0 {
+            continue
+        }
+        let dmg_elig: bool = hb.post_mit[0u64] > 0.0
+            || (ele_ok && (hb.post_mit[1u64] + hb.post_mit[2u64] + hb.post_mit[3u64]) > 0.0)
+            || (fire_ok && hb.post_mit[1u64] > 0.0)
+            || (chaos_ok && hb.post_mit[4u64] > 0.0)
+        if !ci {
+            if !tpl.is_attack && spell_ll_pct > 0.0 {
+                return true
+            }
+            if dmg_elig && phys_ll > 0.0 {
+                return true
+            }
+            if dmg_elig && tpl.is_attack && (phys_atk_ll + sup_meta.phys_life_leech_pct > 0.0 || skill_has_life_leech_support(eq)) {
+                return true
+            }
+        }
+        if !bm {
+            if dmg_elig && phys_ml > 0.0 {
+                return true
+            }
+            if dmg_elig && tpl.is_attack && (phys_atk_ml + sup_meta.phys_mana_leech_pct > 0.0) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn resolve_ws_stats_with_leech_gate(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    tree_deltas: [sebbuild.poe_types.StatDelta],
+    jewel_deltas: [sebbuild.poe_types.StatDelta],
+    camp_deltas: [sebbuild.poe_types.StatDelta],
+    pre_deltas: [sebbuild.poe_types.StatDelta],
+    tree_flags: TreeExtraFlags,
+    ws_stats_in: sebbuild.poe_types.ResolvedWeaponSetStats,
+    prim_hit: sebbuild.poe_uniques.HitModAccum,
+    prism_bonuses: std.Map<str, i32>,
+    tl_flags: TimelineRunFlags,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    is_boss: bool,
+    generic_attr_nids: std.Set<i32>,
+    has_generic_attr_filter: bool,
+    has_explicit_timeless_mask: bool,
+    explicit_timeless_mask: u64,
+) -> sebbuild.poe_types.ResolvedWeaponSetStats {
+    if ws_stats_in.stats.get(sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING) <= 0.0 {
+        return ws_stats_in.clone()
+    }
+    let elig: bool = ws_has_eligible_leech_for_fortifying_blood(
+        world, state, ws, ws_stats_in, tree_flags, prim_hit, prism_bonuses, tl_flags, enemy, is_boss,
+    )
+    let adj_pre = Vec.new<sebbuild.poe_types.StatDelta>()
+    for d in pre_deltas {
+        adj_pre.push(d)
+    }
+    adj_pre.push(sebbuild.poe_types.StatDelta {
+        id: sebbuild.poe_sim_stats.EX_ELIGIBLE_LEECH_ACTIVE_FLAG,
+        val: if elig { 1.0 } else { -1.0 },
+    })
+    resolve_ws_stats_with_tree_flags_and_opts(
+        state, ws, tree_deltas, jewel_deltas, camp_deltas, adj_pre.view_of(), tree_flags,
+        generic_attr_nids, has_generic_attr_filter, has_explicit_timeless_mask, explicit_timeless_mask,
+    )
 }
 
 priv fn boss_skill_leech_info_full(
@@ -8281,6 +8472,8 @@ priv fn collect_legality_errors_full_with_root(
             .None => {},
         }
     }
+    let shared_free_wm_count: i32 = count_shared_free_weapon_masteries(state.asc_nodes.view_of(), has_ws3_unlock)
+    let ws_free_wm_allowed: i32 = if has_ws3_unlock && shared_free_wm_count < 1i32 { 1i32 } else { 0i32 }
     for ws_chk in active_ws_list.view_of() {
         let ws_ids = if ws_chk == 1u8 { state.ws1_nodes.view_of() } else if ws_chk == 2u8 { state.ws2_nodes.view_of() } else { state.ws3_nodes.view_of() }
         let wm_cnt: i32 = 0i32
@@ -8291,7 +8484,7 @@ priv fn collect_legality_errors_full_with_root(
                     if !rn.ascendancy_id.is_empty() {
                         if has_ws3_unlock && is_weapon_mastery_raw_node(rn) && !asc_id_set.contains(nid) {
                             wm_cnt = wm_cnt + 1i32
-                            if wm_cnt > 1i32 {
+                            if wm_cnt > ws_free_wm_allowed {
                                 errors.push("WS${ws_chk} allocates more than 1 free Weapon Mastery (${nid})")
                             }
                         } else {
@@ -8313,8 +8506,8 @@ priv fn collect_legality_errors_full_with_root(
     }
     if stage.passive_budget > 0i32 {
         let eff_budget: i32 = stage.passive_budget + bonus_passives
-        let free_wm_ws1: i32 = count_free_weapon_masteries_in_ids(world, state.ws1_nodes.view_of(), has_ws3_unlock)
-        let free_wm_ws2: i32 = count_free_weapon_masteries_in_ids(world, state.ws2_nodes.view_of(), has_ws3_unlock)
+        let free_wm_ws1: i32 = if ws_free_wm_allowed > 0i32 { count_free_weapon_masteries_in_ids(world, state.ws1_nodes.view_of(), has_ws3_unlock) } else { 0i32 }
+        let free_wm_ws2: i32 = if ws_free_wm_allowed > 0i32 { count_free_weapon_masteries_in_ids(world, state.ws2_nodes.view_of(), has_ws3_unlock) } else { 0i32 }
         let u1 = std.Set.new<i32>()
         for nid in state.shared_nodes.view_of() { u1.insert(nid) }
         for nid in state.ws1_nodes.view_of() { u1.insert(nid) }
@@ -8332,7 +8525,7 @@ priv fn collect_legality_errors_full_with_root(
             errors.push("WS2 passive points (${ws2_pts}) exceed stage budget (${eff_budget})")
         }
         if ws3_active {
-            let free_wm_ws3: i32 = count_free_weapon_masteries_in_ids(world, state.ws3_nodes.view_of(), has_ws3_unlock)
+            let free_wm_ws3: i32 = if ws_free_wm_allowed > 0i32 { count_free_weapon_masteries_in_ids(world, state.ws3_nodes.view_of(), has_ws3_unlock) } else { 0i32 }
             let u3 = std.Set.new<i32>()
             for nid in state.shared_nodes.view_of() { u3.insert(nid) }
             for nid in state.ws3_nodes.view_of() { u3.insert(nid) }
@@ -8796,15 +8989,35 @@ pub fn evaluate_build_state(
     let prims_ws1 = collect_unique_primitives(world, eff_state_ws1, 1u8, ctx_clear, 0u64)
     let prims_ws2 = collect_unique_primitives(world, eff_state_ws2, 2u8, ctx_boss, 0u64)
 
-    // 4. Resolve WS1 & WS2 character stats via `poe_sim_stats.resolve_ws_stats_full`
-    //    with validated generic travel attrs and geometry-verified Timeless keystone masks.
+    // 4. Build enemy profiles (Boss Lv82 Pinnacle, Clear T15/T16, Expedition Clear)
+    //    and resolve WS1 & WS2 character stats via `poe_sim_stats.resolve_ws_stats_full`
+    //    with validated generic travel attrs, geometry-verified Timeless keystone masks,
+    //    and per-WS Fortifying Blood eligible-leech gating (`EX_ELIGIBLE_LEECH_ACTIVE_FLAG`).
+    let (boss_enemy, boss_max_hp) = build_boss_enemy_profile(stage)
+    let (clear_enemy, clear_mob_hp, clear_pack_hp) = build_clear_enemy_profile(stage)
+    let (exp_enemy, exp_mob_hp, exp_pack_hp) = build_expedition_enemy_profile(stage)
+
     let has_ga_filter: bool = !world.generic_attr_nids.is_empty()
-    let ws1_stats = resolve_ws_stats_with_tree_flags_and_opts(
+    let ws1_stats_raw = resolve_ws_stats_with_tree_flags_and_opts(
         eff_state_ws1, 1u8, tree_ws1.view_of(), jewel_ws1.view_of(), camp_deltas.view_of(), prims_ws1.pre_deltas.view_of(), flags_ws1,
         world.generic_attr_nids, has_ga_filter, true, jewel_eval_ws1.timeless_keystone_mask,
     )
-    let ws2_stats = resolve_ws_stats_with_tree_flags_and_opts(
+    let ws2_stats_raw = resolve_ws_stats_with_tree_flags_and_opts(
         eff_state_ws2, 2u8, tree_ws2.view_of(), jewel_ws2.view_of(), camp_deltas.view_of(), prims_ws2.pre_deltas.view_of(), flags_ws2,
+        world.generic_attr_nids, has_ga_filter, true, jewel_eval_ws2.timeless_keystone_mask,
+    )
+
+    // 4a. Audit A #24: Scan enabled skills SEPARATELY for WS1 vs WS2, then gate Fortifying Blood (35855).
+    let tl_flags_ws1 = scan_timeline_run_flags_for_ws(world, eff_state_ws1, stage, 1u8, ws1_stats_raw, jewel_eval_ws1.prism_skill_bonuses)
+    let tl_flags_ws2 = scan_timeline_run_flags_for_ws(world, eff_state_ws2, stage, 2u8, ws2_stats_raw, jewel_eval_ws2.prism_skill_bonuses)
+    let ws1_stats = resolve_ws_stats_with_leech_gate(
+        world, eff_state_ws1, 1u8, tree_ws1.view_of(), jewel_ws1.view_of(), camp_deltas.view_of(), prims_ws1.pre_deltas.view_of(), flags_ws1,
+        ws1_stats_raw, prims_ws1.hit_mods, jewel_eval_ws1.prism_skill_bonuses, tl_flags_ws1, clear_enemy, false,
+        world.generic_attr_nids, has_ga_filter, true, jewel_eval_ws1.timeless_keystone_mask,
+    )
+    let ws2_stats = resolve_ws_stats_with_leech_gate(
+        world, eff_state_ws2, 2u8, tree_ws2.view_of(), jewel_ws2.view_of(), camp_deltas.view_of(), prims_ws2.pre_deltas.view_of(), flags_ws2,
+        ws2_stats_raw, prims_ws2.hit_mods, jewel_eval_ws2.prism_skill_bonuses, tl_flags_ws2, boss_enemy, true,
         world.generic_attr_nids, has_ga_filter, true, jewel_eval_ws2.timeless_keystone_mask,
     )
 
@@ -8820,15 +9033,6 @@ pub fn evaluate_build_state(
         let cur_lr2: f64 = ws2_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_RESERVED_PCT)
         ws2_stats.stats.set(sebbuild.poe_sim_stats.EX_LIFE_RESERVED_PCT, cur_lr2 + spirit_ws2.life_reserved_pct)
     }
-
-    // 5. Build enemy profiles (Boss Lv82 Pinnacle, Clear T15/T16, Expedition Clear).
-    let (boss_enemy, boss_max_hp) = build_boss_enemy_profile(stage)
-    let (clear_enemy, clear_mob_hp, clear_pack_hp) = build_clear_enemy_profile(stage)
-    let (exp_enemy, exp_mob_hp, exp_pack_hp) = build_expedition_enemy_profile(stage)
-
-    // 6. Audit A #24: Scan enabled skills SEPARATELY for WS1 vs WS2.
-    let tl_flags_ws1 = scan_timeline_run_flags_for_ws(world, eff_state_ws1, stage, 1u8, ws1_stats, jewel_eval_ws1.prism_skill_bonuses)
-    let tl_flags_ws2 = scan_timeline_run_flags_for_ws(world, eff_state_ws2, stage, 2u8, ws2_stats, jewel_eval_ws2.prism_skill_bonuses)
 
     // 6b. Resolve WS3 only when active (Manifold Master 50042 unlocked & WS3 nodes/gear/skills present)
     //     or when a primary skill is WS3-only (`weapon_sets_mask == 4u8`).
@@ -8854,9 +9058,23 @@ pub fn evaluate_build_state(
     }
     let (_, tree_ws3, flags_ws3) = if need_ws3_ev { aggregate_ws_tree_stats(bundle, eff_state_ws3, 3u8) } else { (sebbuild.poe_types.StatBlock.new(), Vec.new<sebbuild.poe_types.StatDelta>(), TreeExtraFlags.empty()) }
     let prims_ws3 = if need_ws3_ev { collect_unique_primitives(world, eff_state_ws3, 3u8, ctx_boss, 0u64) } else { prims_ws1.clone() }
-    let ws3_stats = if need_ws3_ev {
+    let ws3_stats_raw = if need_ws3_ev {
         resolve_ws_stats_with_tree_flags_and_opts(
             eff_state_ws3, 3u8, tree_ws3.view_of(), jewel_eval_ws3.deltas.view_of(), camp_deltas.view_of(), prims_ws3.pre_deltas.view_of(), flags_ws3,
+            world.generic_attr_nids, has_ga_filter, true, jewel_eval_ws3.timeless_keystone_mask,
+        )
+    } else {
+        ws1_stats.clone()
+    }
+    let tl_flags_ws3 = if need_ws3_ev {
+        scan_timeline_run_flags_for_ws(world, eff_state_ws3, stage, 3u8, ws3_stats_raw, jewel_eval_ws3.prism_skill_bonuses)
+    } else {
+        tl_flags_ws1.clone()
+    }
+    let ws3_stats = if need_ws3_ev {
+        resolve_ws_stats_with_leech_gate(
+            world, eff_state_ws3, 3u8, tree_ws3.view_of(), jewel_eval_ws3.deltas.view_of(), camp_deltas.view_of(), prims_ws3.pre_deltas.view_of(), flags_ws3,
+            ws3_stats_raw, prims_ws3.hit_mods, jewel_eval_ws3.prism_skill_bonuses, tl_flags_ws3, boss_enemy, true,
             world.generic_attr_nids, has_ga_filter, true, jewel_eval_ws3.timeless_keystone_mask,
         )
     } else {
@@ -8870,11 +9088,6 @@ pub fn evaluate_build_state(
     if need_ws3_ev && spirit_ws3.life_reserved_pct > 0.0 {
         let cur_lr3: f64 = ws3_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_RESERVED_PCT)
         ws3_stats.stats.set(sebbuild.poe_sim_stats.EX_LIFE_RESERVED_PCT, cur_lr3 + spirit_ws3.life_reserved_pct)
-    }
-    let tl_flags_ws3 = if need_ws3_ev {
-        scan_timeline_run_flags_for_ws(world, eff_state_ws3, stage, 3u8, ws3_stats, jewel_eval_ws3.prism_skill_bonuses)
-    } else {
-        tl_flags_ws1.clone()
     }
 
     // 7. Build SkillHitTemplates (with Lv 1..40 + Prism of Belief + SupportMechParams) & run full timelines.
