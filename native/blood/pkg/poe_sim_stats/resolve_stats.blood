@@ -150,9 +150,20 @@ pub fn compute_defences(
         )
     }
 
+    // PoE2 1.0 Stat Conversion (`Keywords.txt:2869-2879`, `Flesh_Crucible.txt:472-477`,
+    // `tree-1.0.0.json` node 57513): Eldritch Battery converts base Energy Shield into
+    // base Mana BEFORE global % increased / % more / % less modifiers. % modifiers to ES
+    // do not apply to converted Mana; % modifiers to Mana do.
+    let es_base_raw: f64 = inp.gear_local_es + inp.es_flat + life_conv + inp.spectral_ward_es
+    let es_conv_base: f64 = if inp.eb && !inp.cannot_have_es {
+        std.f64.max(0.0, es_base_raw)
+    } else {
+        0.0
+    }
+
     let max_mana: f64 = std.f64.max(
         1.0,
-        (inp.base_mana + inp.mana_flat)
+        (inp.base_mana + inp.mana_flat + es_conv_base)
             * std.f64.max(0.0, 1.0 + (inp.c_imana_pct + inp.mana_pct) / 100.0)
             * inp.fc_mana_m
             * std.f64.max(0.0, 1.0 - inp.less_max_mana_pct / 100.0),
@@ -185,39 +196,51 @@ pub fn compute_defences(
     }
     let mana_extra_es: f64 = max_mana * std.f64.max(0.0, inp.mana_as_extra_es_pct) / 100.0
 
-    let es_base_raw: f64 = inp.gear_local_es + inp.es_flat + life_conv + inp.spectral_ward_es
     let es_inc_base: f64 = inp.inc_def_frac + (inp.es_pct + inp.bst_es_pct) / 100.0
     let less_es_m: f64 = std.f64.max(0.0, 1.0 - inp.less_es_pct / 100.0)
     let more_es_m: f64 = std.f64.max(0.0, 1.0 + inp.more_global_es_pct / 100.0)
 
-    let max_es_pre_zero: f64 = std.f64.max(
-        0.0,
-        (es_base_raw * std.f64.max(0.0, 1.0 + es_inc_base + skin_es_inc) * inp.fc_def_m
-            + inp.helm_es * (inp.helm_es_pct / 100.0) * inp.fc_def_m
-            + inp.body_es * (inp.body_es_pct / 100.0) * inp.fc_def_m
-            + life_extra_es
-            + mana_extra_es)
-            * more_es_m
-            * less_es_m,
-    )
-
-    let max_es: f64 = if inp.cannot_have_es { 0.0 } else { max_es_pre_zero }
-    if inp.eb {
-        max_mana = max_mana + max_es
-        max_es = 0.0
+    // Under Eldritch Battery, `es_base_raw` is already converted into base Mana above
+    // so it is not double-counted here, and gained ES from Life/Mana never re-converts.
+    let max_es_pre_zero: f64 = if inp.eb {
+        std.f64.max(0.0, (life_extra_es + mana_extra_es) * more_es_m * less_es_m)
+    } else {
+        std.f64.max(
+            0.0,
+            (es_base_raw * std.f64.max(0.0, 1.0 + es_inc_base + skin_es_inc) * inp.fc_def_m
+                + inp.helm_es * (inp.helm_es_pct / 100.0) * inp.fc_def_m
+                + inp.body_es * (inp.body_es_pct / 100.0) * inp.fc_def_m
+                + life_extra_es
+                + mana_extra_es)
+                * more_es_m
+                * less_es_m,
+        )
     }
+
+    let max_es: f64 = if inp.cannot_have_es || inp.eb { 0.0 } else { max_es_pre_zero }
     if inp.bm {
         max_mana = 0.0
     }
 
     // Body armour MORE multiplier applies to Body Armour's full contribution separately
     // (PoB2 `CalcDefence.lua:1475-1482`).
+    // PoE2 1.0 Stat Conversion (`Keywords.txt:2869-2879`, `tree-1.0.0.json` node 28492):
+    // Iron Reflexes converts base Evasion Rating into base Armour BEFORE global % increased /
+    // % more / % less modifiers. % modifiers to Evasion do not apply to converted Armour;
+    // % modifiers to Armour do.
+    let ev_base_raw: f64 = inp.base_evasion + inp.gear_local_evasion + inp.evasion_flat + inp.subterfuge_mask_ev
+    let ev_conv_base: f64 = if inp.ir && !inp.cannot_evade {
+        std.f64.max(0.0, ev_base_raw)
+    } else {
+        0.0
+    }
+
     let armour_inc: f64 = inp.inc_def_frac + (inp.armour_pct + inp.ct_ar_pct + inp.ar_cond_pct) / 100.0
     let ar_base_raw: f64 = inp.gear_local_armour + inp.armour_flat
     let body_ar_eff: f64 = std.f64.max(0.0, inp.body_ar)
     let body_ar_more_m: f64 = std.f64.max(0.0, 1.0 + inp.body_ar_more_pct / 100.0)
     let less_ar_m: f64 = std.f64.max(0.0, 1.0 - inp.less_armour_pct / 100.0)
-    let non_body_ar: f64 = (ar_base_raw - body_ar_eff)
+    let non_body_ar: f64 = (ar_base_raw - body_ar_eff + ev_conv_base)
         * std.f64.max(0.0, 1.0 + armour_inc + skin_ar_inc)
         * inp.fc_def_m
     let body_ar_scaled: f64 = body_ar_eff
@@ -227,10 +250,9 @@ pub fn compute_defences(
     let armour: f64 = std.f64.max(0.0, (non_body_ar + body_ar_scaled) * less_ar_m)
 
     let ev_inc: f64 = (inp.evasion_pct + inp.kt_ev_pct + inp.ev_cond_pct) / 100.0
-    let ev_base_raw: f64 = inp.base_evasion + inp.gear_local_evasion + inp.evasion_flat + inp.subterfuge_mask_ev
     let less_ev_m: f64 = std.f64.max(0.0, 1.0 - inp.less_evasion_pct / 100.0)
     let more_ev_m: f64 = std.f64.max(0.0, 1.0 + inp.more_global_ev_pct / 100.0)
-    let ev_base: f64 = if inp.cannot_evade {
+    let ev_base: f64 = if inp.cannot_evade || inp.ir {
         0.0
     } else {
         std.f64.max(
@@ -245,12 +267,6 @@ pub fn compute_defences(
     let pmfh_m: f64 = if inp.pmfh { PROTECT_ME_FROM_HARM_EV_MULT } else { 1.0 }
     let ev_pre: f64 = ev_base
     let ev_eff: f64 = ev_pre * pmfh_m
-    if inp.ir {
-        armour = std.f64.max(0.0, armour + ev_eff)
-        ev_base = 0.0
-        ev_pre = 0.0
-        ev_eff = 0.0
-    }
 
     let less_mana_rec_m: f64 = std.f64.max(0.0, 1.0 - inp.extra_less_mana_rec_pct / 100.0)
     let mom_m: f64 = if inp.mom { 0.5 } else { 1.0 }

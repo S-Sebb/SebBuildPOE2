@@ -191,8 +191,9 @@ test "MAA life, armour, Iron Reflexes, dual-wield averaging, and Giant's Blood" 
     // base_life = 16 + 12*80 + 2*115 = 1206; - 115 (GB) + 20 (campaign) = 1111; * 1.05 (campaign) = 1166.55
     assert approx(out.max_life, 1166.55, 1e-4)
     // Armour = body 500 * (1 + 0.30 Kaom + 1.0) * 1.5 (body more) = 1725;
-    // Iron Reflexes adds ev (7 + 200) * 1.30 Kaom = 269.1 => 1994.1
-    assert approx(out.armour, 1994.1, 1e-6)
+    // Iron Reflexes converts base ev (7 + 200) pre-modifier into base non-body Armour:
+    // 207 * (1 + 0.30 Kaom + 1.0) = 476.1 => 1725 + 476.1 = 2201.1 (PoE2 1.0 conversion order).
+    assert approx(out.armour, 2201.1, 1e-6)
     assert approx(out.evasion, 0.0, 1e-6)
 }
 
@@ -261,12 +262,11 @@ test "W18 Bugfix #2: Adonia's Ego & pre-prim res change recomputes defences pres
     // Effective uncapped fire/cold res for Skin = 145 - 30 + 15 (campaign) - 60 (endgame) = 70.0%
     // Armour = 400 * (1 + 0.30 Kaom + 0.70) * 1.50 (body_armour_more_pct preserved!) = 1200.0
     assert approx(out.armour, 1200.0, 1e-6)
-    // Base mana = 30 + 4*80 + 2*15 = 380; * 1.05 (campaign) = 399.0
-    // mana_extra_es = 399.0 * 0.50 = 199.5
-    // ES = 100 * (1 + 0.30 Kaom + 0.70) + 199.5 = 399.5
-    // EB converts ES into Mana => max_mana = 399.0 + 399.5 = 798.5, max_es = 0.0!
+    // PoE2 1.0 EB pre-modifier conversion: base ES (100) converts into base Mana BEFORE modifiers;
+    // skin_es_inc (% inc ES from cold res) does NOT scale converted Mana.
+    // max_mana = (380 + 100) * 1.05 (campaign) = 504.0; max_es = 0.0 (no circular mana_extra_es).
     assert approx(out.max_es, 0.0, 1e-6)
-    assert approx(out.max_mana, 798.5, 1e-4)
+    assert approx(out.max_mana, 504.0, 1e-4)
 
     // Also verify prim_pre_deltas res penalty cleanly recomputes defences
     let prim_d: [sebbuild.poe_types.StatDelta; 1] = [
@@ -275,9 +275,25 @@ test "W18 Bugfix #2: Adonia's Ego & pre-prim res change recomputes defences pres
     let out_p = resolve_ws_stats(state, 1u8, tree_d, [], [], prim_d)
     // Fire/cold skin res drops from 70% to 50%:
     // Armour = 400 * (1 + 0.30 + 0.50) * 1.50 = 1080.0
-    // ES = 100 * (1 + 0.30 + 0.50) + 199.5 = 379.5 => max_mana = 399.0 + 379.5 = 778.5
+    // Under EB, cold skin res (% inc ES) does NOT alter converted Mana (still 504.0, max_es = 0.0).
     assert approx(out_p.armour, 1080.0, 1e-6)
-    assert approx(out_p.max_mana, 778.5, 1e-4)
+    assert approx(out_p.max_es, 0.0, 1e-6)
+    assert approx(out_p.max_mana, 504.0, 1e-4)
+
+    // Non-EB check: cold skin res recomputation still updates ES and preserves mana_extra_es.
+    let body_non_eb = mk_item(.Body, .Rare, "Plate", "Steel Plate")
+    body_non_eb.local.armour = 400.0
+    body_non_eb.local.es = 100.0
+    let wand_non_eb = mk_item(.Weapon1, .Unique, "Adonia's Ego", "Siphoning Wand")
+    wand_non_eb.local.aps = 1.4
+    let state_non_eb = mk_state("Witch", 10i32, 80i32, [], [], [body_non_eb, wand_non_eb])
+    let out_ne = resolve_ws_stats(state_non_eb, 1u8, tree_d, [], [], [])
+    let out_ne_p = resolve_ws_stats(state_non_eb, 1u8, tree_d, [], [], prim_d)
+    // Base mana = 380 * 1.05 = 399.0; mana_extra_es = 199.5
+    // ES (70% cold skin res) = 100 * (1 + 0.30 + 0.70) + 199.5 = 399.5
+    // ES (50% cold skin res) = 100 * (1 + 0.30 + 0.50) + 199.5 = 379.5
+    assert approx(out_ne.max_es, 399.5, 1e-4)
+    assert approx(out_ne_p.max_es, 379.5, 1e-4)
 }
 
 test "W18 Bugfix #3: unified flask recovery rate additive inc bucket" {
@@ -1381,4 +1397,94 @@ test "W19A-05: explicit Timeless converted keystone mask (Priority-1 timeless_pa
     assert approx(o_fb.armour, 230.0, 1e-6)
     assert approx(o_fb.evasion, 107.0 * 2.30, 1e-6)
     assert approx(o_fb.stats.get(EX_MANA_REGEN_RATE_MULT), 0.5 * o_plain.stats.get(EX_MANA_REGEN_RATE_MULT), 1e-9)
+}
+
+test "W20A-05: Iron Reflexes pre-modifier conversion (Keywords.txt:2869-2879, node 28492)" {
+    // 1,000 total base Evasion (7 character base + 993 body local) with 0% global inc def (Rakiata).
+    let body = mk_item(.Body, .Rare, "Coat", "Silk Coat")
+    body.local.evasion = 993.0
+    let s_ir = mk_state("Ranger", 10i32, 80i32, [KS_IRON_REFLEXES], [], [body.clone()])
+    s_ir.campaign_choices.karui_lesson = .Rakiata
+
+    // Case 1: 1,000 base EV + 100% inc EV + 0% inc Armour -> 1,000 Armour (NOT 2,000), 0 Evasion.
+    let td_ev: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_PCT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT, val: 50.0 },
+    ]
+    let o_ev = resolve_ws_stats(s_ir, 1u8, td_ev, [], [], [])
+    assert approx(o_ev.armour, 1000.0, 1e-6)
+    assert approx(o_ev.evasion, 0.0, 1e-6)
+    assert approx(o_ev.stats.get(EX_EV_BASE), 0.0, 1e-6)
+    assert approx(o_ev.stats.get(EX_EV_PRE), 0.0, 1e-6)
+
+    // Case 2: 1,000 base EV + 0% inc EV + 100% inc Armour -> 2,000 Armour, 0 Evasion.
+    let td_ar: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_PCT, val: 100.0 },
+    ]
+    let o_ar = resolve_ws_stats(s_ir, 1u8, td_ar, [], [], [])
+    assert approx(o_ar.armour, 2000.0, 1e-6)
+    assert approx(o_ar.evasion, 0.0, 1e-6)
+
+    // Case 3: flat global Evasion also converts pre-modifier; less Armour applies, less Evasion does not.
+    let s_flat = mk_state("Ranger", 10i32, 80i32, [KS_IRON_REFLEXES], [NODE_PROTECT_ME_FROM_HARM], [body])
+    s_flat.campaign_choices.karui_lesson = .Rakiata
+    let td_mix: [sebbuild.poe_types.StatDelta; 4] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_FLAT, val: 500.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_PCT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_PCT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: EX_LESS_ARMOUR_PCT, val: 20.0 },
+    ]
+    let o_mix = resolve_ws_stats(s_flat, 1u8, td_mix, [], [], [])
+    // (1000 + 500) * (1 + 1.0 Armour) * (1 - 0.20 less Armour) = 2400.0 (PMFH 25% less EV ignored).
+    assert approx(o_mix.armour, 2400.0, 1e-6)
+    assert approx(o_mix.evasion, 0.0, 1e-6)
+}
+
+test "W20A-05: Eldritch Battery pre-modifier conversion (Keywords.txt:2869-2879, Flesh_Crucible.txt:472-477, node 57513)" {
+    // Use Act 1 (stage_num=1) so campaign inc_mana is 0%, and Rakiata so inc_def_frac is 0%.
+    let body = mk_item(.Body, .Rare, "Regalia", "Vaal Regalia")
+    body.local.es = 500.0
+    let s_base = mk_state("Witch", 1i32, 80i32, [], [], [])
+    s_base.campaign_choices.karui_lesson = .Rakiata
+    let s_eb = mk_state("Witch", 1i32, 80i32, [KS_ELDRITCH_BATTERY], [], [body.clone()])
+    s_eb.campaign_choices.karui_lesson = .Rakiata
+
+    // Case 1: 500 base ES + 100% inc ES (+50% more ES) + 0% inc Mana -> +500 Mana (NOT +1,000), max_es == 0.
+    let td_es: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ES_PCT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MORE_GLOBAL_ES_PCT, val: 50.0 },
+    ]
+    let o_base_0 = resolve_ws_stats(s_base, 1u8, td_es, [], [], [])
+    let o_eb_es = resolve_ws_stats(s_eb, 1u8, td_es, [], [], [])
+    assert approx(o_eb_es.max_mana - o_base_0.max_mana, 500.0, 1e-6)
+    assert approx(o_eb_es.max_es, 0.0, 1e-6)
+
+    // Case 2: 500 base ES + 0% inc ES + 50% inc Mana -> +750 Mana, max_es == 0.
+    let td_mana: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_PCT, val: 50.0 },
+    ]
+    let o_base_50 = resolve_ws_stats(s_base, 1u8, td_mana, [], [], [])
+    let o_eb_mana = resolve_ws_stats(s_eb, 1u8, td_mana, [], [], [])
+    assert approx(o_eb_mana.max_mana - o_base_50.max_mana, 750.0, 1e-6)
+    assert approx(o_eb_mana.max_es, 0.0, 1e-6)
+
+    // Case 3: flat ES converts pre-modifier; mana_as_extra_es_pct does NOT circularly add back to Mana.
+    let td_gain: [sebbuild.poe_types.StatDelta; 4] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ES_FLAT, val: 200.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ES_PCT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_PCT, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_AS_EXTRA_ES_PCT, val: 30.0 },
+    ]
+    let o_eb_gain = resolve_ws_stats(s_eb, 1u8, td_gain, [], [], [])
+    // Base ES = 500 + 200 = 700 -> +700 * 1.50 = +1,050 Mana over base_50.
+    assert approx(o_eb_gain.max_mana - o_base_50.max_mana, 1050.0, 1e-6)
+    assert approx(o_eb_gain.max_es, 0.0, 1e-6)
+
+    // Case 4: cannot_have_es zeroes ES conversion into Mana.
+    let prim_no_es: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: EX_CANNOT_HAVE_ES_FLAG, val: 1.0 },
+    ]
+    let o_eb_noes = resolve_ws_stats(s_eb, 1u8, td_mana, [], [], prim_no_es)
+    assert approx(o_eb_noes.max_mana, o_base_50.max_mana, 1e-6)
+    assert approx(o_eb_noes.max_es, 0.0, 1e-6)
 }
