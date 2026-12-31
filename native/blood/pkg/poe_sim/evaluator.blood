@@ -1352,6 +1352,10 @@ pub struct SupportFoldMeta {
     pub burgeon_per_s: f64 = 0.0,
     pub burgeon_cap: f64 = 0.0,
     pub momentum_more: f64 = 1.0,
+    pub hit_and_run_move_m: f64 = 0.0,
+    pub zerphi_glory_req: f64 = 0.0,
+    pub req_stationary_s: f64 = 0.0,
+    pub overabundance_self_curse: bool = false,
 }
 
 pub fn SupportFoldMeta.empty() -> SupportFoldMeta {
@@ -1673,6 +1677,18 @@ priv fn resolve_skill_and_supports(
                     if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_BLIND) != 0u64 {
                         meta.cannot_blind = true
                     }
+                    if mp.hit_and_run_move_m > meta.hit_and_run_move_m {
+                        meta.hit_and_run_move_m = mp.hit_and_run_move_m
+                    }
+                    if mp.zerphi_glory_req > meta.zerphi_glory_req {
+                        meta.zerphi_glory_req = mp.zerphi_glory_req
+                    }
+                    if mp.req_stationary_s > meta.req_stationary_s {
+                        meta.req_stationary_s = mp.req_stationary_s
+                    }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_SELF_CURSE_ON_USE) {
+                        meta.overabundance_self_curse = true
+                    }
                 }
                 sups.push(se)
             },
@@ -1815,9 +1831,13 @@ priv fn build_template_opts(
     if ele_crit_ign_bits != 0i32 {
         opts.crit_ignore_ele_res_mask = opts.crit_ignore_ele_res_mask | ele_crit_ign_bits
     }
+    opts.gemling_alt_quality = sebbuild.poe_types.norm_key(state.ascendancy).contains("gemling")
 
     for it in state.items.view_of() {
-        if !is_item_active_for_ws(it.slot, ws) { continue }
+        if !is_item_active_for_ws_in(state.items.view_of(), it.slot, ws) { continue }
+        if sk_spec.is_attack && is_weapon_slot(it.slot) && item_deals_no_phys_dmg(world, it) {
+            opts.no_phys_dmg = true
+        }
         match world.items.find_base(it.base_name) {
             .Some(bid) => {
                 let cls = world.items.bases[bid.to_u64()].item_class
@@ -2387,10 +2407,15 @@ pub struct TimelineRunFlags {
     pub has_berserk: bool = false,
     pub has_time_of_need: bool = false,
     pub has_attrition: bool = false,
+    pub attrition_gem_lv: i32 = 20i32,
     pub has_seething_metal: bool = false,
+    pub has_buried_blade_source: bool = false,
     pub has_into_the_breach: bool = false,
     pub has_archon: bool = false,
     pub has_jagged_edge: bool = false,
+    pub jagged_edge_gem_lv: i32 = 20i32,
+    pub has_impale_source: bool = false,
+    pub has_oros_sacrifice: bool = false,
     pub has_barkskin: bool = false,
     pub has_echoing_strikes: bool = false,
     pub has_volatility: bool = false,
@@ -2520,10 +2545,21 @@ priv fn scan_timeline_run_flags_for_ws(
         max_fc_raw = max_fc_raw + 1i32
     }
     let has_bp: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT) > 0.0
+    let has_oro: bool = false
+    let has_imp_src: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES) > 0.0
     for it in state.items.view_of() {
         if is_item_active_for_ws(it.slot, ws) && it.name == "Blood Price" {
             has_bp = true
-            break
+        }
+        if is_item_active_for_ws_in(state.items.view_of(), it.slot, ws) {
+            if is_weapon_slot(it.slot) && sebbuild.poe_types.norm_key(it.name) == "oro's sacrifice" {
+                has_oro = true
+            }
+            for ul in it.unique_lines.view_of() {
+                if sebbuild.poe_types.norm_key(ul).contains("impale") {
+                    has_imp_src = true
+                }
+            }
         }
     }
     let rf = TimelineRunFlags {
@@ -2534,6 +2570,8 @@ priv fn scan_timeline_run_flags_for_ws(
         has_blighted_blade: has_allocated_node_for_ws(state, ws, 4423i32),
         has_withering_disintegration: has_allocated_node_for_ws(state, ws, 59451i32),
         has_blood_price: has_bp,
+        has_oros_sacrifice: has_oro,
+        has_impale_source: has_imp_src,
         max_frenzy_charges: std.num.max(0i32, max_fc_raw),
     }
     // Master at Arms ascendancy notable 9029 ("The Storm Lord").
@@ -2566,6 +2604,10 @@ priv fn scan_timeline_run_flags_for_ws(
         for sup in sk.supports.view_of() {
             let supk = sebbuild.poe_types.norm_key(sup)
             if supk.contains("volatility") { rf.has_volatility = true }
+            if supk == "blade eruption" { rf.has_buried_blade_source = true }
+            if supk == "impale" || supk == "impaling blade i" || supk == "impaling blade ii" || supk == "impaling blade iii" || supk == "excision" {
+                rf.has_impale_source = true
+            }
             if supk == "dialla's desire" { sup_has_diallas = true }
             if supk == "eternal mark" { sup_has_eternal_mark = true }
             if supk == "charge profusion i" || supk == "charge profusion ii" {
@@ -2720,8 +2762,15 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_time_of_need = true
         } else if sn == "attrition" {
             rf.has_attrition = true
+            rf.attrition_gem_lv = eff_lv
         } else if sn == "seething metal" {
             rf.has_seething_metal = true
+        } else if sn == "blade plunge" || sn == "earthrend" || sn == "rain of steel" || sn == "buried blade" {
+            rf.has_buried_blade_source = true
+        } else if sn == "ethereal knives" || sn == "whirling blades" || sn == "blade vortex"
+            || sn == "maligaro's extraction" || sn == "cluster trap" || sn == "freezing trap"
+            || sn == "electrocution trap" || sn == "batwing brume" {
+            rf.has_impale_source = true
         } else if sn == "into the breach" {
             // Audit A #31: `Into_the_Breach.txt:43-91,240` — 1.0.1 additional remnant chance 20-30%,
             // interval 1.4-1.21s, effect 0-50% (Lv 1-20).
@@ -2736,6 +2785,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_archon = true
         } else if sn == "jagged edge" {
             rf.has_jagged_edge = true
+            rf.jagged_edge_gem_lv = eff_lv
         } else if sn == "barkskin" {
             rf.has_barkskin = true
         } else if sn == "echoing strikes" {
@@ -2813,6 +2863,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_slicing_winds = true
         } else if sn == "blades of the blackguard" {
             rf.has_botb = true
+            rf.has_buried_blade_source = true
         } else if sn == "blade conduit" {
             rf.has_blade_conduit = true
         } else if sn == "infernal cry" {
@@ -2864,6 +2915,15 @@ priv fn scan_timeline_run_flags(
     rf1.has_echoing_strikes = rf1.has_echoing_strikes || rf2.has_echoing_strikes
     rf1.has_infernal_cry = rf1.has_infernal_cry || rf2.has_infernal_cry
     rf1.has_curse = rf1.has_curse || rf2.has_curse
+    rf1.has_buried_blade_source = rf1.has_buried_blade_source || rf2.has_buried_blade_source
+    rf1.has_impale_source = rf1.has_impale_source || rf2.has_impale_source
+    rf1.has_oros_sacrifice = rf1.has_oros_sacrifice || rf2.has_oros_sacrifice
+    if rf2.attrition_gem_lv > rf1.attrition_gem_lv || !rf1.has_attrition {
+        rf1.attrition_gem_lv = rf2.attrition_gem_lv
+    }
+    if rf2.jagged_edge_gem_lv > rf1.jagged_edge_gem_lv || !rf1.has_jagged_edge {
+        rf1.jagged_edge_gem_lv = rf2.jagged_edge_gem_lv
+    }
     if rf2.hot_gem_lv != 20i32 || rf2.hot_quality > rf1.hot_quality {
         rf1.hot_gem_lv = rf2.hot_gem_lv
         rf1.hot_quality = rf2.hot_quality
@@ -2899,6 +2959,7 @@ pub struct StepCtx {
     pub eff_ll_pct: f64,
     pub rage_on_hit: f64,
     pub has_attrition: bool,
+    pub attrition_gem_lv: i32,
     pub has_into_the_breach: bool,
     pub has_volatility: bool,
     pub has_shadow_assault: bool,
@@ -2910,6 +2971,8 @@ pub struct StepCtx {
     pub has_berserk: bool,
     pub berserk_rage_eff_mult: f64,
     pub has_jagged_edge: bool,
+    pub jagged_edge_gem_lv: i32,
+    pub has_impale_source: bool,
     pub has_charge_reg: bool,
     pub base_rage_eff_mult: f64,
     pub ele_mask: u8,
@@ -2955,7 +3018,7 @@ priv fn eval_step_with_ctx(
     let arm_broken: bool = t < st.armour_broken_until
 
     let dyn_st = sebbuild.poe_sim_hit.HitDynState.default()
-    dyn_st.stationary_s = 2.0
+    dyn_st.stationary_s = st.stationary_s
     dyn_st.is_moving = ctx.moves_while_using
     dyn_st.surrounded = ctx.assume_surrounded
     dyn_st.channel_s = if ctx.is_channelled { std.f64.min(4.0, t) } else { 0.0 }
@@ -2980,13 +3043,26 @@ priv fn eval_step_with_ctx(
     dyn_st.is_ambush = is_ambush
     dyn_st.enemy_shocked_mult = if st.active_shock_val > 0.0 { 1.0 + st.active_shock_val } else { 1.0 }
     if ctx.has_attrition && ctx.is_boss {
-        // Attrition ramps +2% more dmg/s up to +40% (10-20s boss window).
-        dyn_st.attrition_more = 1.0 + std.f64.min(0.40, 0.02 * t)
+        // Priority-1 PoE2 1.0+ `Attrition`: 1% more Hit damage per 2 seconds, capped at 39 + gem_lv %
+        // (43%..59% for Lv 4..20, 60% at Lv 21, 61% at Lv 22).
+        let att_lv: i32 = std.num.max(4i32, ctx.attrition_gem_lv)
+        let att_cap: f64 = (39.0 + att_lv.to_f64()) / 100.0
+        dyn_st.attrition_more = 1.0 + std.f64.min(att_cap, 0.01 * std.f64.floor(t / 2.0))
     }
     if is_ambush {
         dyn_st.ambush_more = 1.25
     }
-    dyn_st.jagged_shards = if ctx.has_jagged_edge { std.f64.min(10.0, t * 2.0) } else { 0.0 }
+    if ctx.has_jagged_edge && ctx.has_impale_source {
+        let je_lv: i32 = std.num.max(4i32, ctx.jagged_edge_gem_lv)
+        let (j_min, j_max) = sebbuild.poe_sim_hit.jagged_edge_shard_phys(je_lv)
+        // `Jagged_Edge.txt:103-147`: Maximum shards = gem_lv + 1 (5 at Lv 4, 21 at Lv 20).
+        let je_cap: f64 = std.f64.min(10.0, (je_lv + 1i32).to_f64())
+        dyn_st.jagged_shards = std.f64.min(je_cap, t * 2.0)
+        dyn_st.jagged_shard_phys_min = j_min
+        dyn_st.jagged_shard_phys_max = j_max
+    } else {
+        dyn_st.jagged_shards = 0.0
+    }
     if ctx.has_into_the_breach {
         dyn_st.purple_flames = st.purple_flames
         dyn_st.purple_flame_extra_chaos_per_stack = ctx.itb_purple_per_stack
@@ -3198,6 +3274,7 @@ priv fn build_utility_state(
     }
     if rf.has_seething_metal {
         u.has_seething_metal = true
+        u.sm_has_buried_blade_source = rf.has_buried_blade_source
         u.sm_dmg = primary_avg_hit * 0.30
     }
     if rf.has_infernal_cry {
@@ -3498,11 +3575,12 @@ priv fn run_template_timeline_impl(
     threads_of_chaos_ele: str,
     assume_surrounded: bool,
     is_strike_skill: bool,
+    is_slam_skill: bool,
     hoi_sups: [sebbuild.poe_types.SupportEffect],
     hoi_meta: SupportFoldMeta,
     hot_sups: [sebbuild.poe_types.SupportEffect],
     hot_meta: SupportFoldMeta,
-) -> (sebbuild.poe_types.TimelineReport, u64) {
+) -> (sebbuild.poe_types.TimelineReport, u64, f64) {
     let has_berserk_eff: bool = rflags.has_berserk && !rflags.no_rage_effect
     let sess_cfg = make_session_config_full(
         dur_s,
@@ -3533,7 +3611,7 @@ priv fn run_template_timeline_impl(
     let is_viper_strike: bool = sk_low == "viper strike"
     let moves_while_using: bool = effective_moves_while_using(sk_spec)
     let base_dyn = sebbuild.poe_sim_hit.HitDynState.default()
-    base_dyn.stationary_s = 2.0
+    base_dyn.stationary_s = 0.0
     base_dyn.is_moving = moves_while_using
     base_dyn.surrounded = assume_surrounded
     base_dyn.channel_s = if tpl_eff.burgeon_per_s > 0.0 { 4.0 } else { 0.0 }
@@ -3606,7 +3684,7 @@ priv fn run_template_timeline_impl(
         | (if is_seq_chain { sebbuild.poe_sim_timeline.HIT_FLAG_SEQ_CHAIN } else { 0u32 })
         | (if tpl.is_cost_per_second { sebbuild.poe_sim_timeline.HIT_FLAG_COST_PER_S } else { 0u32 })
         | (if sess_cfg.blood_magic != 0i32 { sebbuild.poe_sim_timeline.HIT_FLAG_WAIVE_MANA } else { 0u32 })
-        | (if rflags.has_botb && has_worldcutter { sebbuild.poe_sim_timeline.HIT_FLAG_SLAM } else { 0u32 })
+        | (if is_slam_skill { sebbuild.poe_sim_timeline.HIT_FLAG_SLAM } else { 0u32 })
         | (if tpl.has_open_wound { sebbuild.poe_sim_timeline.HIT_FLAG_OPEN_WOUND } else { 0u32 })
 
     let ele_mask: u8 = (if base_hb.post_mit[1u64] > 0.0 { sebbuild.poe_sim_timeline.ELE_BIT_FIRE } else { 0u8 })
@@ -3763,6 +3841,7 @@ priv fn run_template_timeline_impl(
         eff_ll_pct: sess_cfg.life_cfg.leech_pct,
         rage_on_hit: if rflags.no_rage_effect { 0.0 } else { rflags.rage_on_hit },
         has_attrition: rflags.has_attrition,
+        attrition_gem_lv: rflags.attrition_gem_lv,
         has_into_the_breach: rflags.has_into_the_breach,
         has_volatility: rflags.has_volatility,
         has_shadow_assault: has_shadow_assault,
@@ -3774,6 +3853,8 @@ priv fn run_template_timeline_impl(
         has_berserk: has_berserk_eff,
         berserk_rage_eff_mult: berserk_rage_eff_mult,
         has_jagged_edge: rflags.has_jagged_edge,
+        jagged_edge_gem_lv: rflags.jagged_edge_gem_lv,
+        has_impale_source: rflags.has_impale_source,
         has_charge_reg: rflags.has_charge_reg,
         base_rage_eff_mult: if rflags.no_rage_effect { 0.0 } else { 1.0 },
         ele_mask: ele_mask,
@@ -3908,6 +3989,23 @@ priv fn run_template_timeline_impl(
         primary_max_uses: 1i32,
         enemy_fire_res: tpl.enemy_res[sebbuild.poe_sim_hit.DT_FIRE],
         has_withering_disintegration: rflags.has_withering_disintegration,
+        primary_hit_and_run_move_m: sup_meta.hit_and_run_move_m,
+        primary_zerphi_glory_req: sup_meta.zerphi_glory_req,
+        primary_req_stationary_s: sup_meta.req_stationary_s,
+        primary_overabundance_self_curse: sup_meta.overabundance_self_curse,
+        is_infernal_step: sk_low == "infernal step",
+        infernal_step_self_fire_per_flame: if sk_low == "infernal step" { 400.0 } else { 0.0 },
+        infernal_step_more_per_flame: if sk_low == "infernal step" {
+            0.15 + 0.002 * std.f64.clamp(eq_skill.quality.to_f64(), 0.0, 20.0)
+        } else {
+            0.15
+        },
+        infernal_step_oro_extra_fire_per_flame: if sk_low == "infernal step" && rflags.has_oros_sacrifice {
+            0.12
+        } else {
+            0.0
+        },
+        infernal_step_max_flames: 3i32,
     }
 
     let trep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(
@@ -3941,7 +4039,7 @@ priv fn run_template_timeline_impl(
     rep.life_ok = trep.life_ok
     rep.self_drain_ok = trep.self_drain_ok
     rep.es_cost_ok = trep.es_cost_ok
-    (rep, trep.activated_mask)
+    (rep, trep.activated_mask, trep.self_curse_uptime)
 }
 
 pub fn run_template_timeline(
@@ -3959,11 +4057,12 @@ pub fn run_template_timeline(
 ) -> (sebbuild.poe_types.TimelineReport, u64) {
     let fb_spec = fallback_skill_spec(eq_skill.name, tpl.is_spell && !tpl.is_attack)
     let empty_sups: [sebbuild.poe_types.SupportEffect; 0] = []
-    run_template_timeline_impl(
+    let (rep, mask, _) = run_template_timeline_impl(
         scenario, dur_s, mob_hp, pack_hp, boss_hp, ws_stats, enemy, tpl,
         fb_spec, eq_skill, sup_meta, rflags, "", "", false,
-        false, empty_sups, SupportFoldMeta.empty(), empty_sups, SupportFoldMeta.empty(),
+        false, false, empty_sups, SupportFoldMeta.empty(), empty_sups, SupportFoldMeta.empty(),
     )
+    (rep, mask)
 }
 
 // ---------------------------------------------------------------------------
@@ -4538,6 +4637,188 @@ priv fn stage_tier_to_jewel_tier(tier: sebbuild.poe_types.StageTier) -> str {
     }
 }
 
+priv fn is_skill_slam(world: WorldContext, spec: sebbuild.poe_types.SkillSpec) -> bool {
+    match world.gems.skill_types.lookup("slam") {
+        .Some(idx) => spec.skill_types.has(idx),
+        .None => false,
+    }
+}
+
+priv fn skill_has_usage_condition(world: WorldContext, spec: sebbuild.poe_types.SkillSpec) -> bool {
+    match world.gems.skill_types.lookup("hasusagecondition") {
+        .Some(idx) => spec.skill_types.has(idx),
+        .None => false,
+    }
+}
+
+priv fn item_deals_no_phys_dmg(world: WorldContext, it: sebbuild.poe_types.LiteralItem) -> bool {
+    let nk = sebbuild.poe_types.norm_key(it.name)
+    if nk == "oro's sacrifice" {
+        return true
+    }
+    for ul in it.unique_lines.view_of() {
+        if sebbuild.poe_types.norm_key(ul).contains("no physical damage") {
+            return true
+        }
+    }
+    match world.uniques.get_id(it.name) {
+        .Some(uid) => sebbuild.poe_uniques.is_no_phys_dmg_unique(world.uniques, uid),
+        .None => false,
+    }
+}
+
+priv fn item_grants_skill_on_item(
+    it: sebbuild.poe_types.LiteralItem,
+    skill_name_low: str,
+    grant_uniq_low: str,
+) -> bool {
+    if !grant_uniq_low.is_empty() {
+        let it_nk = sebbuild.poe_types.norm_key(it.name)
+        let base_nk = sebbuild.poe_types.norm_key(it.base_name)
+        if it_nk == grant_uniq_low || base_nk == grant_uniq_low {
+            return true
+        }
+    }
+    for ul in it.unique_lines.view_of() {
+        let ul_nk = sebbuild.poe_types.norm_key(ul)
+        if ul_nk.contains("grants skill:") && ul_nk.contains(skill_name_low) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn item_grants_skill_on_active_ws(
+    items: [sebbuild.poe_types.LiteralItem],
+    skill_name_low: str,
+    grant_uniq_low: str,
+    ws_mask: u8,
+    has_ws3_unlock: bool,
+) -> bool {
+    let eff_mask: u8 = if ws_mask == 0u8 { 3u8 } else { ws_mask }
+    let checked_any: bool = false
+    let ws_list: [u8; 3] = [1u8, 2u8, 3u8]
+    for ws in ws_list {
+        if ws == 3u8 && !has_ws3_unlock { continue }
+        let bit: u8 = 1u8 << (ws - 1u8)
+        if (eff_mask & bit) == 0u8 { continue }
+        checked_any = true
+        let found: bool = for it in items {
+            if is_item_active_for_ws_in(items, it.slot, ws) && item_grants_skill_on_item(it, skill_name_low, grant_uniq_low) {
+                break true
+            }
+        } else {
+            false
+        }
+        if !found {
+            return false
+        }
+    }
+    checked_any
+}
+
+priv fn parse_belt_charm_slot_line(ln: str) -> (i32, i32) {
+    let low = sebbuild.poe_types.norm_key(ln)
+    if !std.text.contains(low, "charm slot") {
+        return (0i32, 0i32)
+    }
+    let has_opt: Option<u64> = try { .Some(std.text.find(low, "has ")?) } catch { std.NotFound => .None }
+    if has_opt is .Some(hi) {
+        let after = low[(hi + 4u64)..low.len()].trim()
+        let sp_opt: Option<u64> = try { .Some(std.text.find(after, " ")?) } catch { std.NotFound => .None }
+        let tok = match sp_opt {
+            .Some(sp) => after[0u64..sp].clone(),
+            .None => after.clone(),
+        }
+        if tok.starts_with("+") {
+            let num_s = tok[1u64..tok.len()]
+            let v_opt: Option<i64> = try { .Some(std.text.parse_i64(num_s)?) } catch { std.Malformed | std.Overflow => .None }
+            if v_opt is .Some(v) && v >= 1i64 {
+                return (0i32, v.to_i32())
+            }
+            return (0i32, 0i32)
+        }
+        let v_opt: Option<i64> = try { .Some(std.text.parse_i64(tok)?) } catch { std.Malformed | std.Overflow => .None }
+        if v_opt is .Some(v) && v >= 1i64 {
+            return (v.to_i32(), 0i32)
+        }
+        return (0i32, 0i32)
+    }
+    let cs_opt: Option<u64> = try { .Some(std.text.find(low, "charm slot")?) } catch { std.NotFound => .None }
+    if cs_opt is .Some(ci) {
+        let before = low[0u64..ci].trim()
+        let pl_opt: Option<u64> = try { .Some(std.text.rfind(before, "+")?) } catch { std.NotFound => .None }
+        if pl_opt is .Some(pl) {
+            let num_s = before[(pl + 1u64)..before.len()].trim()
+            let v_opt: Option<i64> = try { .Some(std.text.parse_i64(num_s)?) } catch { std.Malformed | std.Overflow => .None }
+            if v_opt is .Some(v) && v >= 1i64 {
+                return (0i32, v.to_i32())
+            }
+        }
+    }
+    (0i32, 0i32)
+}
+
+priv fn effective_belt_charm_slots_in_sim(world: WorldContext, belt: sebbuild.poe_types.LiteralItem) -> i32 {
+    let gs_slots: i32 = 0i32
+    let gs_delta: i32 = 0i32
+    for sd in belt.global_stats.view_of() {
+        if sd.id == sebbuild.poe_types.STAT_CHARM_SLOTS || sd.id == sebbuild.poe_types.STAT_MAGEBLOOD_CHARM_SLOTS {
+            let v = sebbuild.poe_types.floor_f64(sd.val + 1e-9).to_i32()
+            if v > gs_slots { gs_slots = v }
+        } else if sd.id == sebbuild.poe_types.STAT_CHARM_SLOTS_DELTA {
+            gs_delta = gs_delta + sebbuild.poe_types.floor_f64(sd.val + 1e-9).to_i32()
+        }
+    }
+    let base_slots: i32 = 0i32
+    let delta_slots: i32 = 0i32
+    if !belt.implicit_lines_override.is_empty() {
+        for ln in belt.implicit_lines_override.view_of() {
+            let (b, d) = parse_belt_charm_slot_line(ln)
+            if b > base_slots { base_slots = b }
+            delta_slots = delta_slots + d
+        }
+    } else if sebbuild.poe_catalog.get_base_def(world.catalog, belt.base_name) is .Some(bdef) {
+        for ln in bdef.implicit_lines.view_of() {
+            let (b, d) = parse_belt_charm_slot_line(ln)
+            if b > base_slots { base_slots = b }
+            delta_slots = delta_slots + d
+        }
+    } else if world.items.find_base(belt.base_name) is .Some(bid) {
+        for ln in world.items.bases[bid.to_u64()].implicit_lines.view_of() {
+            let (b, d) = parse_belt_charm_slot_line(ln)
+            if b > base_slots { base_slots = b }
+            delta_slots = delta_slots + d
+        }
+    }
+    for ln in belt.unique_lines.view_of() {
+        let (b, d) = parse_belt_charm_slot_line(ln)
+        if b > base_slots { base_slots = b }
+        delta_slots = delta_slots + d
+    }
+    for a in belt.affixes.view_of() {
+        let (b, d) = parse_belt_charm_slot_line(a.text)
+        if b > base_slots { base_slots = b }
+        delta_slots = delta_slots + d
+    }
+    let from_text: i32 = if base_slots > 0i32 {
+        base_slots + delta_slots
+    } else if delta_slots > 0i32 {
+        1i32 + delta_slots
+    } else {
+        0i32
+    }
+    let from_gs: i32 = if gs_slots > 0i32 {
+        gs_slots + gs_delta
+    } else if gs_delta > 0i32 {
+        1i32 + gs_delta
+    } else {
+        0i32
+    }
+    let raw: i32 = if from_gs > from_text { from_gs } else { from_text }
+    if raw <= 0i32 { 1i32 } else { std.num.clamp(raw, 1i32, 3i32) }
+}
+
 priv fn collect_legality_errors_full(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -4596,17 +4877,88 @@ priv fn collect_legality_errors_full(
     }
     for sk in state.skills.view_of() {
         let is_granted: bool = sk.granted_by_asc || sk.granted_by_item
-        if sk.enabled && !is_granted && char_lv > 0i32 {
+        let sn_low = sebbuild.poe_types.norm_key(sk.name)
+        let grant_uniq = sebbuild.poe_gems.skill_granting_unique_name(sk.name)
+        let grant_uniq_low = sebbuild.poe_types.norm_key(grant_uniq)
+        let is_asc_excl: bool = sebbuild.poe_gems.skill_is_ascendancy_exclusive(sk.name)
+        let has_valid_item_grant: bool = false
+        if sk.enabled {
             match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
                 .Some(sid) => {
                     let sspec = world.gems.skills[sid.to_u64()]
-                    match sebbuild.poe_gems.get_skill_level_row(sspec, sk.gem_lv) {
-                        .Some(row) => {
-                            if row.req_lv > 0i32 && row.req_lv > char_lv {
-                                errors.push("Skill ${sk.name} (Lv ${sk.gem_lv}) requires level ${row.req_lv} > character level ${char_lv}")
+                    // (a) Unique-exclusive skills (default weapon attacks have grant_uniq == "").
+                    if !grant_uniq.is_empty() {
+                        if item_grants_skill_on_active_ws(state.items.view_of(), sn_low, grant_uniq_low, sk.weapon_sets_mask, has_ws3_unlock) {
+                            has_valid_item_grant = true
+                        } else {
+                            errors.push("Item-exclusive skill ${sk.name} requires ${grant_uniq} equipped on active weapon set")
+                        }
+                        let exp_lv: i32 = sebbuild.poe_gems.skill_item_granted_level(sk.name)
+                        if exp_lv > 0i32 && sk.gem_lv != exp_lv {
+                            errors.push("Item-granted skill ${sk.name} must be Lv ${exp_lv} (got Lv ${sk.gem_lv})")
+                        }
+                        if sk.quality != 0i32 {
+                            errors.push("Item-granted skill ${sk.name} must have 0% quality (got ${sk.quality}%)")
+                        }
+                    } else if sk.granted_by_item {
+                        // (b) Explicit granted_by_item check.
+                        if item_grants_skill_on_active_ws(state.items.view_of(), sn_low, grant_uniq_low, sk.weapon_sets_mask, has_ws3_unlock) {
+                            has_valid_item_grant = true
+                        } else {
+                            errors.push("Item-granted skill ${sk.name} is not granted by any equipped item on active weapon set")
+                        }
+                        if sk.quality != 0i32 {
+                            errors.push("Item-granted skill ${sk.name} must have 0% quality (got ${sk.quality}%)")
+                        }
+                    }
+                    // (c) Ascendancy-exclusive skills (unless validly granted by an equipped item).
+                    if is_asc_excl && !has_valid_item_grant {
+                        let grant_nid: i32 = sebbuild.poe_gems.skill_granting_asc_node(sk.name)
+                        let has_asc_nid: bool = for an in state.asc_nodes.view_of() {
+                            if an == grant_nid { break true }
+                        } else {
+                            false
+                        }
+                        if !has_asc_nid {
+                            errors.push("Ascendancy-exclusive skill ${sk.name} requires ascendancy node ${grant_nid}")
+                        }
+                        if sn_low == "blades of the blackguard" {
+                            for ch in state.asc_choices.view_of() {
+                                if ch.0 == 30726i32 && ch.1 != 19496i32 {
+                                    errors.push("Blades of the Blackguard requires Formative Years (30726) choice 19496 (got ${ch.1})")
+                                }
                             }
-                        },
-                        .None => {},
+                        }
+                        if sk.quality != 0i32 {
+                            errors.push("Ascendancy-granted skill ${sk.name} must have 0% quality (got ${sk.quality}%)")
+                        }
+                        if sk.gem_lv > 20i32 {
+                            errors.push("Ascendancy-granted skill ${sk.name} cannot exceed Lv 20 (got Lv ${sk.gem_lv})")
+                        }
+                    }
+                    // (d) Real minimum obtainable gem level for normal skills.
+                    let is_normal_skill: bool = grant_uniq.is_empty() && !sk.granted_by_item && !sk.granted_by_asc && !is_asc_excl
+                    if is_normal_skill && !sebbuild.poe_gems.skill_has_level_row(sspec, sk.gem_lv) {
+                        let min_lv: i32 = sebbuild.poe_gems.skill_min_obtainable_level(sspec)
+                        errors.push("Skill ${sk.name} Lv ${sk.gem_lv} does not exist (minimum obtainable Lv ${min_lv})")
+                    }
+                    if !is_granted && char_lv > 0i32 {
+                        match sebbuild.poe_gems.get_skill_level_row(sspec, sk.gem_lv) {
+                            .Some(row) => {
+                                if row.req_lv > 0i32 && row.req_lv > char_lv {
+                                    errors.push("Skill ${sk.name} (Lv ${sk.gem_lv}) requires level ${row.req_lv} > character level ${char_lv}")
+                                }
+                            },
+                            .None => {},
+                        }
+                    }
+                    // Hit and Run cannot support skills with HasUsageCondition (`Hit_and_Run.txt`).
+                    if skill_has_usage_condition(world, sspec) {
+                        for sn_hr in sk.supports.view_of() {
+                            if sebbuild.poe_types.norm_key(sn_hr) == "hit and run" {
+                                errors.push("Support Hit and Run cannot support ${sk.name} (has existing usage condition)")
+                            }
+                        }
                     }
                 },
                 .None => {},
@@ -4661,6 +5013,28 @@ priv fn collect_legality_errors_full(
             enabled: sk.enabled,
         })
     }
+    // Belt charm-slot cap legality: equipped charms must not exceed equipped belt's legal capacity [1, 3].
+    let has_belt: bool = false
+    let max_charms: i32 = 1i32
+    let equipped_charms: i32 = 0i32
+    for it_bc in state.items.view_of() {
+        if it_bc.slot == .Belt {
+            has_belt = true
+            let cap_c = effective_belt_charm_slots_in_sim(world, it_bc)
+            if cap_c > max_charms {
+                max_charms = cap_c
+            }
+        } else if sebbuild.poe_types.ItemSlot.as_str(it_bc.slot).starts_with("Charm") {
+            equipped_charms = equipped_charms + 1i32
+        }
+    }
+    if !has_belt {
+        max_charms = 1i32
+    }
+    if equipped_charms > max_charms {
+        errors.push("Equipped charms (${equipped_charms}) exceed belt charm slot capacity (${max_charms})")
+    }
+
     for e in sebbuild.poe_validators.validate_skill_gem_slot_budget(slot_entries.view_of(), unset_slots, 0i32) {
         errors.push(e.clone())
     }
@@ -5191,6 +5565,11 @@ pub fn evaluate_build_state(
     let clear_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, clear_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let exp_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, exp_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let act_mask: u64 = 0u64
+    let boss_sc_up: f64 = 0.0
+    let clear_sc_up: f64 = 0.0
+    let exp_sc_up: f64 = 0.0
+    let sc_up_ws1: f64 = 0.0
+    let sc_up_ws2: f64 = 0.0
 
     match find_primary_skill(state, "boss", state.primary_boss_skill) {
         .Some(eq_b_raw) => {
@@ -5233,13 +5612,17 @@ pub fn evaluate_build_state(
                 (Vec.new<sebbuild.poe_types.SupportEffect>(), SupportFoldMeta.empty())
             }
             let b_is_strike: bool = is_skill_strike(world, b_spec)
-            let (rep, m) = run_template_timeline_impl(
+            let b_is_slam: bool = is_skill_slam(world, b_spec)
+            let (rep, m, sc_b) = run_template_timeline_impl(
                 .Boss, boss_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_b_sk, boss_enemy, b_tpl, b_spec, eq_b, b_meta, b_tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
-                b_is_strike, b_hoi_sups.view_of(), b_hoi_meta, b_hot_sups.view_of(), b_hot_meta,
+                b_is_strike, b_is_slam, b_hoi_sups.view_of(), b_hoi_meta, b_hot_sups.view_of(), b_hot_meta,
             )
             boss_tl = rep
             act_mask = act_mask | m
+            boss_sc_up = sc_b
+            if b_ws == 1u8 { sc_up_ws1 = std.f64.max(sc_up_ws1, sc_b) }
+            else if b_ws == 2u8 { sc_up_ws2 = std.f64.max(sc_up_ws2, sc_b) }
         },
         .None => {},
     }
@@ -5283,26 +5666,33 @@ pub fn evaluate_build_state(
                 (Vec.new<sebbuild.poe_types.SupportEffect>(), SupportFoldMeta.empty())
             }
             let c_is_strike: bool = is_skill_strike(world, c_spec)
-            let (rep_c, m_c) = run_template_timeline_impl(
+            let c_is_slam: bool = is_skill_slam(world, c_spec)
+            let (rep_c, m_c, sc_c) = run_template_timeline_impl(
                 .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_c_sk, clear_enemy, c_tpl, c_spec, eq_c, c_meta, c_tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
-                c_is_strike, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta,
+                c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta,
             )
             clear_tl = rep_c
             act_mask = act_mask | m_c
+            clear_sc_up = sc_c
+            if c_ws == 1u8 { sc_up_ws1 = std.f64.max(sc_up_ws1, sc_c) }
+            else if c_ws == 2u8 { sc_up_ws2 = std.f64.max(sc_up_ws2, sc_c) }
 
             let e_opts = build_template_opts(world, state, c_spec, c_ws, false, true, c_flags, c_prim, c_stats, c_meta)
             if c_jwl.flesh_crucible_less_dmg_mult != 1.0 && c_jwl.flesh_crucible_less_dmg_mult > 0.0 {
                 e_opts.extra_more_damage_mult = e_opts.extra_more_damage_mult * c_jwl.flesh_crucible_less_dmg_mult
             }
             let e_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_c_sk, c_spec_tpl, eq_c, c_sups.view_of(), exp_enemy, e_opts)
-            let (rep_e, m_e) = run_template_timeline_impl(
+            let (rep_e, m_e, sc_e) = run_template_timeline_impl(
                 .ExpeditionClear, exp_dur_s, exp_mob_hp, exp_pack_hp, boss_max_hp, ws_c_sk, exp_enemy, e_tpl, c_spec, eq_c, c_meta, c_tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
-                c_is_strike, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta,
+                c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta,
             )
             exp_tl = rep_e
             act_mask = act_mask | m_e
+            exp_sc_up = sc_e
+            if c_ws == 1u8 { sc_up_ws1 = std.f64.max(sc_up_ws1, sc_e) }
+            else if c_ws == 2u8 { sc_up_ws2 = std.f64.max(sc_up_ws2, sc_e) }
         },
         .None => {},
     }
@@ -5315,6 +5705,8 @@ pub fn evaluate_build_state(
     let ex2_bare = build_defense_extras(state, ws2_stats, flags_ws2, prims_ws2.def_mods, tl_flags_ws2, true, true)
     let ex1_cbt = build_defense_extras(state, ws1_stats, flags_ws1, prims_ws1.def_mods, tl_flags_ws1, false, false)
     let ex2_cbt = build_defense_extras(state, ws2_stats, flags_ws2, prims_ws2.def_mods, tl_flags_ws2, true, false)
+    ex1_cbt.self_curse_uptime = sc_up_ws1
+    ex2_cbt.self_curse_uptime = sc_up_ws2
     let def_ws1_in = ws1_stats.clone()
     if ex1_bare.protect_me_from_harm {
         let pre1: f64 = ws1_stats.stats.get(sebbuild.poe_sim_stats.EX_EV_BASE)
@@ -5424,6 +5816,7 @@ pub fn evaluate_build_state(
     obj_ex.bare_chaos_res_ws1 = ws1_stats.res[4u64]
     obj_ex.bare_chaos_res_ws2 = ws2_stats.res[4u64]
     obj_ex.fun_criteria_met = fun_met
+    obj_ex.self_curse_uptime = std.f64.max(boss_sc_up, std.f64.max(clear_sc_up, exp_sc_up))
 
     let obj: f64 = sebbuild.poe_sim_defense.compute_stage_objective_full(
         stage, boss_tl.dps, clear_tl.dps, exp_tl.dps, ehp_min, def_min.effective_pool, move_speed, iir, fun_score, legal, obj_ex,
