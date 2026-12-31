@@ -589,7 +589,57 @@ pub fn step_herald_effects_session(
                 0.0
             }
             let hot_dmg: f64 = if hc.hot_chaos_per_purple_flame_dmg > 0.0 {
-                let extra_chaos_per_bolt: f64 = hc.hot_chaos_per_purple_flame_dmg * std.f64.max(0.0, eff_p_hot)
+                // R24 Code 2 #3 & Chayula 3 #4: Apply dynamic Remnant Resonance flame effectiveness
+                // AND conditional Crashing Wave (34168) / Killer Instinct (56453) %inc additively.
+                let base_slope_hot: f64 = if cfg.has_into_the_breach {
+                    if cfg.itb_purple_per_stack > 0.0 {
+                        cfg.itb_purple_per_stack
+                    } else {
+                        0.07 * std.f64.max(0.0, cfg.itb_flame_effect_mult)
+                    }
+                } else {
+                    0.0
+                }
+                let dyn_slope_ratio: f64 = if base_slope_hot > 0.0 && eff_slope_hot > 0.0 {
+                    eff_slope_hot / base_slope_hot
+                } else {
+                    1.0
+                }
+                let dyn_p_mult: f64 = dyn_slope_ratio * std.f64.max(0.0, hc.hot_flame_eff_mult)
+                let cw_inc: f64 = if hc.hot_crashing_wave_inc_pct > 0.0 {
+                    let cw_w: f64 = if st.crit_len > 0u64 {
+                        crit_in_8s_prob(st, t)
+                    } else if st.last_crit_t >= -50.0 && t >= st.last_crit_t - 1e-9 && t - st.last_crit_t <= 8.0 + 1e-9 {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                    hc.hot_crashing_wave_inc_pct * cw_w
+                } else {
+                    0.0
+                }
+                let l_max_hot: f64 = if cfg.session_cfg.life_cfg.pool_max > 0.0 {
+                    cfg.session_cfg.life_cfg.pool_max
+                } else {
+                    cfg.max_life
+                }
+                let on_full_life: bool = cfg.chaos_inoculation || (l_max_hot > 0.0 && q.life_cur >= l_max_hot - 1e-6)
+                let ki_inc: f64 = if hc.hot_killer_instinct_inc_pct > 0.0 && on_full_life {
+                    hc.hot_killer_instinct_inc_pct
+                } else {
+                    0.0
+                }
+                let cond_inc: f64 = cw_inc + ki_inc
+                let cond_mult: f64 = if cond_inc > 0.0 {
+                    let base_denom: f64 = std.f64.max(0.05, 1.0 + hc.hot_chaos_base_inc_pct / 100.0)
+                    (base_denom + cond_inc / 100.0) / base_denom
+                } else {
+                    1.0
+                }
+                let extra_chaos_per_bolt: f64 = hc.hot_chaos_per_purple_flame_dmg
+                    * std.f64.max(0.0, eff_p_hot)
+                    * dyn_p_mult
+                    * cond_mult
                 bolts_f * (hc.hot_total_dmg + extra_chaos_per_bolt)
             } else {
                 let hot_ele_div: f64 = if hc.hot_ele_only_more_mult > 0.0 { hc.hot_ele_only_more_mult } else { 1.0 }
@@ -871,26 +921,12 @@ pub fn step_herald_effects_session(
     }
 
     // Herald of Ice shatter explosion (Herald_of_Ice.txt:103-111: non-Herald Attack Hit kill on frozen targets; omits FLAG_CAN_FREEZE).
-    if attack_hit_kill && hc.has_hoi && frozen_now && hc.hoi_total_dmg > 0.0 {
+    // R24 Code 2 #4: Record shatter trigger here, then apply explosion ailments (including Chill)
+    // AFTER `clear_target_ailments(t_death)` so dead-target cleanup does not erase Chill on surviving enemies.
+    let hoi_shatter: bool = attack_hit_kill && hc.has_hoi && frozen_now && hc.hoi_total_dmg > 0.0
+    if hoi_shatter {
         st.total_herald_dmg = st.total_herald_dmg + hc.hoi_total_dmg
         st.activated_mask = st.activated_mask | ACT_HOI
-        let hi_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
-            | sebbuild.combat_sim.FLAG_CAN_SHOCK
-            | sebbuild.combat_sim.FLAG_CAN_IGNITE
-            | sebbuild.combat_sim.FLAG_CAN_BLEED
-            | sebbuild.combat_sim.FLAG_CAN_BLIND
-            | sebbuild.combat_sim.FLAG_CAN_UNBOUND_FURY
-            | sebbuild.combat_sim.FLAG_IS_PLAYER
-        let _ = apply_herald_ail_step_session(
-            mut session,
-            t,
-            hi_flags,
-            hc.hoi_total_dmg,
-            hc.hoi_cold_dmg,
-            0.0,
-            0.0,
-            0.0,
-        )
     }
 
     // Herald of Thunder bolt reload strictly requires killing a Shocked enemy with a
@@ -928,10 +964,31 @@ pub fn step_herald_effects_session(
         t
     }
 
-    // Clear dead target's ailments/DoTs in CombatSession at t_death BEFORE HoA's overkill Ignite
-    // and HoC Shock so dead-pack ailments do not leak into the next pack while
-    // newly proliferated explosion ailments persist on the next pack.
+    // Clear dead target's ailments/DoTs in CombatSession at t_death BEFORE HoI shatter Chill,
+    // HoA's overkill Ignite, and HoC Shock so dead-pack ailments do not leak into the next pack
+    // while newly proliferated explosion ailments persist on the surviving next pack.
     session.clear_target_ailments(t_death)
+
+    // Herald of Ice shatter explosion ailments on surviving surrounding enemies (R24 Code 2 #4).
+    if hoi_shatter {
+        let hi_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
+            | sebbuild.combat_sim.FLAG_CAN_SHOCK
+            | sebbuild.combat_sim.FLAG_CAN_IGNITE
+            | sebbuild.combat_sim.FLAG_CAN_BLEED
+            | sebbuild.combat_sim.FLAG_CAN_BLIND
+            | sebbuild.combat_sim.FLAG_CAN_UNBOUND_FURY
+            | sebbuild.combat_sim.FLAG_IS_PLAYER
+        let _ = apply_herald_ail_step_session(
+            mut session,
+            t_death,
+            hi_flags,
+            hc.hoi_total_dmg,
+            hc.hoi_cold_dmg,
+            0.0,
+            0.0,
+            0.0,
+        )
+    }
 
     // Herald of Chayula Shock contribution (ordinary Lightning always; Chaos under Threads of Chaos).
     let hoc_shock_prob: f64 = 0.0
@@ -958,6 +1015,9 @@ pub fn step_herald_effects_session(
     // STRICTLY gated on `attack_hit_kill` (non-Herald Attack killing blow only; never DoT/HoT kills!),
     // with overkill computed strictly from remaining HP at the killing hit (`hp_before`).
     if !no_dot && attack_hit_kill && hc.has_hoa && !hc.hoa_no_ele_dmg {
+        // R24 Code 2 #1: Scale epsilon with HP so exact lethal hits on large HP pools
+        // (e.g. 2 * 25,000 == 50,000) produce 0.0 overkill instead of false HoA triggers.
+        let rel_eps: f64 = std.f64.max(1e-9, hp_before * 1e-12)
         let kb_overkill: f64 = 0.0
         if single_hit_dmg > 0.0 {
             if step_flags.strike_esc_step > 0.0 {
@@ -970,7 +1030,7 @@ pub fn step_herald_effects_session(
                 let rem_tot: f64 = single_target_dmg
                 let found_kill: bool = false
                 for k in 0i32..max_k {
-                    if found_kill || rem_tot <= 1e-12 {
+                    if found_kill || rem_tot <= rel_eps {
                         break
                     }
                     let strike_d: f64 = std.f64.min(
@@ -978,25 +1038,29 @@ pub fn step_herald_effects_session(
                         rem_tot,
                     )
                     rem_tot = rem_tot - strike_d
-                    if strike_d >= hp_rem {
-                        kb_overkill = std.f64.max(0.0, strike_d - hp_rem)
+                    if strike_d + rel_eps >= hp_rem {
+                        let raw_ok: f64 = std.f64.max(0.0, strike_d - hp_rem)
+                        kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
                         found_kill = true
                     } else {
                         hp_rem = hp_rem - strike_d
                     }
                 }
                 if !found_kill && rem_tot > 0.0 && hp_rem > 0.0 {
-                    kb_overkill = std.f64.max(0.0, rem_tot - hp_rem)
+                    let raw_ok: f64 = std.f64.max(0.0, rem_tot - hp_rem)
+                    kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
                 }
             } else {
-                let full_before: f64 = std.f64.max(0.0, std.f64.floor((hp_before - 1e-12) / single_hit_dmg))
-                let hp_rem_before: f64 = hp_before - full_before * single_hit_dmg
+                let full_before: f64 = std.f64.max(0.0, std.f64.floor((hp_before - rel_eps) / single_hit_dmg))
+                let hp_rem_before: f64 = std.f64.max(0.0, hp_before - full_before * single_hit_dmg)
                 let spent_before: f64 = full_before * single_hit_dmg
                 let lethal_d: f64 = std.f64.min(single_hit_dmg, std.f64.max(0.0, single_target_dmg - spent_before))
-                kb_overkill = std.f64.max(0.0, lethal_d - hp_rem_before)
+                let raw_ok: f64 = std.f64.max(0.0, lethal_d - hp_rem_before)
+                kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
             }
         } else {
-            kb_overkill = std.f64.max(0.0, single_target_dmg - hp_before)
+            let raw_ok: f64 = std.f64.max(0.0, single_target_dmg - hp_before)
+            kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
         }
         if kb_overkill >= 0.20 * bl_max_hp {
             let active_w: i32 = count_active_withers(st, t)
@@ -1008,8 +1072,9 @@ pub fn step_herald_effects_session(
             let hoa_ign_mag: f64 = std.f64.max(0.0, hc.hoa_more_ignite_mag)
             let hoa_dps: f64 = 0.20 * hoa_ok_frac * kb_overkill * hoa_res_m * hoa_taken_m * hoa_ign_mag
             if hoa_dps > 0.0 {
+                let hoa_ign_dur: f64 = std.f64.max(0.1, hc.hoa_ignite_dur_s)
                 st.activated_mask = st.activated_mask | ACT_HOA
-                session.push_ignite(t_death, t_death + 5.0, hoa_dps)
+                session.push_ignite(t_death, t_death + hoa_ign_dur, hoa_dps)
             }
         }
     }

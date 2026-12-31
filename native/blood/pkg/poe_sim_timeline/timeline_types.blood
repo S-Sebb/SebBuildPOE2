@@ -225,6 +225,14 @@ pub struct HeraldConfig {
     // R23 Chayula 3 #1: Pre-gain extra Chaos damage added per Purple Flame stack on
     // Herald of Thunder bolts (computed independently for HoT by `poe_sim`).
     pub hot_chaos_per_purple_flame_dmg: f64 = 0.0,
+    // R24 Code 2 #2: Herald of Ash Ignite duration in seconds (e.g. 8.75s with Eternal Flame I).
+    pub hoa_ignite_dur_s: f64 = 5.0,
+    // R24 Code 2 #3 & Chayula 3 #4: Baseline %inc already baked into `hot_chaos_per_purple_flame_dmg`,
+    // conditional Crashing Wave (34168) / Killer Instinct (56453) %inc, and dynamic flame effect multiplier.
+    pub hot_chaos_base_inc_pct: f64 = 0.0,
+    pub hot_crashing_wave_inc_pct: f64 = 0.0,
+    pub hot_killer_instinct_inc_pct: f64 = 0.0,
+    pub hot_flame_eff_mult: f64 = 1.0,
 }
 
 pub fn HeraldConfig.empty() -> HeraldConfig {
@@ -273,6 +281,11 @@ pub fn HeraldConfig.empty() -> HeraldConfig {
         hot_ele_only_more_mult: 1.0,
         hob_base_phys_scale: 1.0,
         hot_chaos_per_purple_flame_dmg: 0.0,
+        hoa_ignite_dur_s: 5.0,
+        hot_chaos_base_inc_pct: 0.0,
+        hot_crashing_wave_inc_pct: 0.0,
+        hot_killer_instinct_inc_pct: 0.0,
+        hot_flame_eff_mult: 1.0,
     }
 }
 
@@ -611,6 +624,8 @@ pub struct UtilitySkillState {
     pub skewer_life_leech_persist_at_full_life: bool = false,
     pub skewer_mana_leech_pct: f64 = 0.0,
     pub skewer_life_leech_elig_override: f64 = -1.0,
+    // R24 MAA 3 #1: Optional Heavy Stun buildup multiplier for Skewer utility hits.
+    pub skewer_stun_buildup_mult: f64 = 1.0,
 
     // Archon of Chayula
     pub has_archon: bool,
@@ -922,6 +937,7 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         skewer_rf_free_ch: 0.0,
         weakness_rem: 0.0,
         next_skewer_t: 0.0,
+        skewer_stun_buildup_mult: 1.0,
         has_archon: false,
         archon_dur_mult: 1.0,
         archon_rec_slower: 0.0,
@@ -1079,6 +1095,8 @@ pub struct HitEvalOutput {
     // R23 MAA 3 #1: Optional per-hit Heavy Stun buildup multiplier & direct override.
     pub stun_buildup_mult: f64 = 1.0,
     pub stun_buildup_override: f64 = 0.0,
+    // R24 Code 2 #2: Per-hit increased Ignite duration % (e.g. 75.0 for Eternal Flame I, 100.0 for II).
+    pub ignite_dur_inc_pct: f64 = 0.0,
 }
 
 pub fn HitEvalOutput.simple_phys(atk_time_s: f64, dmg: f64, mana_cost: f64) -> HitEvalOutput {
@@ -1297,6 +1315,11 @@ pub struct TimelineConfig {
     pub stun_buildup_per_direct_dmg: f64 = 0.0,
     pub heavy_stun_dur_s: f64 = 3.0,
     pub heavy_stun_immunity_s: f64 = 0.0,
+    // Wave-28B Round-24 parity fields (defaulted for backward compatibility)
+    // R24 Chayula 3 #2 & #3: Dynamic Harness the Elements (12611) & Vile Wounds (30695) hit scaling.
+    pub harness_elements_pct_per_ail: f64 = 0.0,
+    pub vile_wounds_inc_pct: f64 = 0.0,
+    pub hit_base_inc_dmg_pct: f64 = 0.0,
 }
 
 pub struct TimelineState {

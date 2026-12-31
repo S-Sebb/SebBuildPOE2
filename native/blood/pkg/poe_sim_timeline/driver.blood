@@ -692,15 +692,61 @@ pub fn simulate_timeline_with_ctx<C>(
         let prev_bl_dps: f64 = if q_pre.ail.has_bleed_events != 0i32 { q_pre.ail.bleed_dps } else { 0.0 }
         let prev_bl_prob: f64 = if q_pre.ail.has_bleed_events != 0i32 { q_pre.ail.bleed_prob } else { 0.0 }
         let prev_ig_prob: f64 = if q_pre.ail.has_ignite_events != 0i32 { q_pre.ail.ignite_prob } else { 0.0 }
+        // R24 Chayula 3 #2 & #3: Dynamic Harness the Elements (12611, generic %inc Damage per
+        // Elemental Ailment on target) and Vile Wounds (30695, %inc Damage with Hits against
+        // enemies affected by any Ailment). Scales additively with `cfg.hit_base_inc_dmg_pct`.
+        let prev_sh_prob: f64 = if q_pre.ail.has_shock_events != 0i32 { std.f64.clamp(q_pre.ail.shock_prob, 0.0, 1.0) } else { 0.0 }
+        let prev_ch_prob: f64 = if t < q_pre.ail.chill_until_t { 1.0 } else { 0.0 }
+        let prev_fr_prob: f64 = if t < q_pre.ail.freeze_until_t { 1.0 } else { 0.0 }
+        let prev_el_prob: f64 = if t < st.electrocute_until - 1e-9 { 1.0 } else { 0.0 }
+        let prev_ig_p_cl: f64 = std.f64.clamp(prev_ig_prob, 0.0, 1.0)
+        let prev_bl_p_cl: f64 = std.f64.clamp(prev_bl_prob, 0.0, 1.0)
+        let prev_poi_prob: f64 = if has_act_poi { 1.0 } else { 0.0 }
+        let harness_inc_pct: f64 = if cfg.harness_elements_pct_per_ail > 0.0 {
+            let exp_ele_ails: f64 = std.f64.clamp(
+                prev_ig_p_cl + prev_ch_prob + prev_fr_prob + prev_sh_prob + prev_el_prob,
+                0.0,
+                5.0,
+            )
+            cfg.harness_elements_pct_per_ail * exp_ele_ails
+        } else {
+            0.0
+        }
+        let vile_wounds_cond_pct: f64 = if cfg.vile_wounds_inc_pct > 0.0 {
+            let any_ail_prob: f64 = 1.0
+                - (1.0 - prev_ig_p_cl)
+                    * (1.0 - prev_ch_prob)
+                    * (1.0 - prev_fr_prob)
+                    * (1.0 - prev_sh_prob)
+                    * (1.0 - prev_el_prob)
+                    * (1.0 - prev_bl_p_cl)
+                    * (1.0 - prev_poi_prob)
+            cfg.vile_wounds_inc_pct * std.f64.clamp(any_ail_prob, 0.0, 1.0)
+        } else {
+            0.0
+        }
+        let base_inc_denom: f64 = std.f64.max(0.05, 1.0 + cfg.hit_base_inc_dmg_pct / 100.0)
+        let harness_mult: f64 = if harness_inc_pct > 0.0 {
+            (base_inc_denom + harness_inc_pct / 100.0) / base_inc_denom
+        } else {
+            1.0
+        }
+        let hit_ail_mult: f64 = if harness_inc_pct + vile_wounds_cond_pct > 0.0 {
+            (base_inc_denom + (harness_inc_pct + vile_wounds_cond_pct) / 100.0) / base_inc_denom
+        } else {
+            1.0
+        }
 
-        let dmg_scale: f64 = (if self_cursed { 0.94 } else { 1.0 }) * inf_more_mult
+        let base_dmg_scale: f64 = (if self_cursed { 0.94 } else { 1.0 }) * inf_more_mult
+        let dmg_scale: f64 = base_dmg_scale * harness_mult
+        let hit_dmg_scale: f64 = base_dmg_scale * hit_ail_mult
         let h_pre_p: f64 = hit.pre_phys * dmg_scale
         let eff_pre_fire: f64 = hit.pre_fire * dmg_scale
         let eff_pre_chaos: f64 = hit.pre_chaos * dmg_scale
-        let h_pc: f64 = hit.post_cold * dmg_scale
-        let h_pf: f64 = hit.post_fire * dmg_scale
-        let h_pl: f64 = hit.post_light * dmg_scale
-        let h_pch: f64 = hit.post_chaos * dmg_scale
+        let h_pc: f64 = hit.post_cold * hit_dmg_scale
+        let h_pf: f64 = hit.post_fire * hit_dmg_scale
+        let h_pl: f64 = hit.post_light * hit_dmg_scale
+        let h_pch: f64 = hit.post_chaos * hit_dmg_scale
         let ow_pct: f64 = effective_open_wound_pct(cfg, fl)
         let ow_phys_scale: f64 = if ow_pct > 0.0 && prev_bl_dps > 0.0 && prev_bl_prob > 0.0 && t < st.open_wound_bleed_until - 1e-9 {
             let ow_base_taken: f64 = std.f64.max(1e-6, hit.enemy_taken_mult)
@@ -708,7 +754,7 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             1.0
         }
-        let h_pp: f64 = hit.post_phys * dmg_scale * ow_phys_scale
+        let h_pp: f64 = hit.post_phys * hit_dmg_scale * ow_phys_scale
         let h_tot: f64 = h_pp + h_pc + h_pf + h_pl + h_pch
         let per_use_nh: i32 = if cfg.is_infernal_step {
             (if hit.n_hits >= 2i32 { hit.n_hits } else { 2i32 }) + inf_add_strikes
@@ -1131,13 +1177,20 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             ail_f
         }
+        let ign_fast_m: f64 = std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0)
+        let ign_dur_m: f64 = std.f64.max(0.1, 1.0 + hit.ignite_dur_inc_pct / 100.0)
+        let base_ign_dur_s: f64 = if cfg.session_cfg.ail_cfg.ignite_dur > 0.0 {
+            cfg.session_cfg.ail_cfg.ignite_dur
+        } else {
+            5.0
+        }
+        let eff_hit_ign_dur: f64 = (base_ign_dur_s * ign_dur_m / ign_fast_m) * eff_dam_dur_m
         let do_ign: i32 = 0i32
         let ign_dur: f64 = 0.0
         let ign_coeff: f64 = 0.0
         if !no_dot && can_ignite && ign_f > 0.0 {
             do_ign = 1i32
-            let ign_fast_m: f64 = std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0)
-            ign_dur = (5.0 / ign_fast_m) * cfg.yoke_dur_mult * eff_dam_dur_m
+            ign_dur = eff_hit_ign_dur * cfg.yoke_dur_mult
             let ign_ws: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
             ign_coeff = 0.20 * ign_f * ign_ws * hit.more_ignite_mag * hit.more_ailment_mag * ign_fast_m
         }
@@ -1175,7 +1228,7 @@ pub fn simulate_timeline_with_ctx<C>(
             ail_light_dmg: if can_shock { ail_l * n_ail_hits.to_f64() } else { 0.0 },
             ail_phys_pre_mit_dmg: h_pre_p * hit.crit_mult * hit.hit_chance * n_ail_hits.to_f64(),
             ail_p_hit_crit: hit.crit_chance,
-            ail_ign_dur_ov: (5.0 / std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0)) * eff_dam_dur_m,
+            ail_ign_dur_ov: eff_hit_ign_dur,
             ail_fbm_scale: hit.more_freeze_buildup * am_immob_m,
             ail_shm_scale: hit.shock_chance_mult,
             do_ignite: do_ign,
@@ -1268,7 +1321,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let ml_elig_base: f64 = (if has_u32(fl, HIT_FLAG_OISINS_OATH) { h_pc + h_pf + h_pl } else { h_pp })
             + (if has_u32(fl, HIT_FLAG_SAP_NIGHTMARES) { h_pch } else { 0.0 })
         let ll_elig_base: f64 = if smark_ll_override >= 0.0 {
-            smark_ll_override * dmg_scale
+            smark_ll_override * hit_dmg_scale
         } else {
             h_pp + (if has_u32(fl, HIT_FLAG_SAP_NIGHTMARES) { h_pch } else { 0.0 })
         }
@@ -1351,7 +1404,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 ail_light_dmg: if can_shock { ail_l * sr * sd_n_f } else { 0.0 },
                 ail_phys_pre_mit_dmg: h_pre_p * sr * hit.crit_mult * hit.hit_chance * sd_n_f,
                 ail_p_hit_crit: hit.crit_chance,
-                ail_ign_dur_ov: (5.0 / std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0)) * eff_dam_dur_m,
+                ail_ign_dur_ov: eff_hit_ign_dur,
                 ail_fbm_scale: hit.more_freeze_buildup * am_immob_m,
                 ail_shm_scale: hit.shock_chance_mult,
                 do_ignite: do_ign,

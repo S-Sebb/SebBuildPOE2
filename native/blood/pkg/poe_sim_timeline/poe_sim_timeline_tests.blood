@@ -6089,3 +6089,314 @@ test "w27b r23 #9 heavy stun builds incrementally from new direct dmg and resets
     let rep = simulate_timeline(cfg_sim, hit_w27b_heavy_stun)
     assert rep.steps_run == 7i32
 }
+
+// ===========================================================================
+// Wave 28B Round-24 regression tests (6 fixes)
+// ===========================================================================
+
+test "w28b r24 #1 herald of ash exact lethal hit produces zero overkill" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.clear_target_life = 50000.0
+    cfg.pack_hp = 50000.0
+    cfg.heralds.has_hoa = true
+    cfg.heralds.hoa_overkill_pct = 50.0
+    cfg.heralds.hoa_ignite_dur_s = 5.0
+    let fl = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+    }
+
+    // 50,000 HP hit by three 25,000-damage hits -> exact kill on hit 2, 0.0 overkill, 0 HoA triggers.
+    let st3 = TimelineState.new(cfg.clone())
+    let s3 = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    step_herald_effects_session(mut st3, cfg.clone(), mut s3, 75000.0, 25000.0, 0.0, 0.5, 3i32, 0.0, fl)
+    assert st3.packs_killed == 1i32
+    assert (st3.activated_mask & ACT_HOA) == 0u64
+    assert std.f64.abs(s3.query(0.0).active_ignite_dps) < 1e-9
+
+    // 50,000 HP hit by two 25,000-damage hits -> exact kill, 0.0 overkill, 0 HoA triggers.
+    let st2 = TimelineState.new(cfg.clone())
+    let s2 = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    step_herald_effects_session(mut st2, cfg.clone(), mut s2, 50000.0, 25000.0, 0.0, 0.5, 2i32, 0.0, fl)
+    assert st2.packs_killed == 1i32
+    assert (st2.activated_mask & ACT_HOA) == 0u64
+    assert std.f64.abs(s2.query(0.0).active_ignite_dps) < 1e-9
+
+    // Genuine overkill (40,000 x 2 on 50,000 HP -> 30,000 overkill >= 10,000 threshold) triggers HoA.
+    let st_ok = TimelineState.new(cfg.clone())
+    let s_ok = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    step_herald_effects_session(mut st_ok, cfg.clone(), mut s_ok, 80000.0, 40000.0, 0.0, 0.5, 2i32, 0.0, fl)
+    assert st_ok.packs_killed == 1i32
+    assert (st_ok.activated_mask & ACT_HOA) != 0u64
+    // 0.20 * 0.50 * 30,000 = 3,000.0 DPS.
+    assert std.f64.abs(s_ok.query(0.0).active_ignite_dps - 3000.0) < 1e-6
+}
+
+priv fn hit_w28b_eternal_flame_base(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 500.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_IGNITE
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_IGNITE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.post_phys = 0.0
+    h.pre_phys = 0.0
+    h.pre_fire = 500.0
+    h.pre_mit_fire = 500.0
+    h.post_fire = 500.0
+    h.ignite_dur_inc_pct = 0.0
+    h
+}
+
+priv fn hit_w28b_eternal_flame_i(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = hit_w28b_eternal_flame_base(_st, _t, _amb)
+    h.ignite_dur_inc_pct = 75.0
+    h
+}
+
+test "w28b r24 #2 eternal flame ignite duration for primary hit and hoa" {
+    // 1. Herald of Ash Ignite duration with Eternal Flame I (+75% -> 8.75s): 100 DPS * 8.75s = 875.0.
+    let cfg = make_base_cfg(.Clear, 12.0)
+    cfg.clear_target_life = 1000.0
+    cfg.pack_hp = 1000.0
+    cfg.heralds.has_hoa = true
+    cfg.heralds.hoa_overkill_pct = 50.0
+    cfg.heralds.hoa_ignite_dur_s = 8.75
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let fl = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+    }
+    // 2,000 hit on 1,000 HP -> 1,000 overkill -> 0.20 * 0.50 * 1,000 = 100.0 DPS for 8.75s.
+    step_herald_effects_session(mut st, cfg.clone(), mut s, 2000.0, 2000.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert (st.activated_mask & ACT_HOA) != 0u64
+    assert std.f64.abs(s.query(0.0).active_ignite_dps - 100.0) < 1e-6
+    assert std.f64.abs(s.query(8.5).active_ignite_dps - 100.0) < 1e-6
+    assert std.f64.abs(s.query(8.8).active_ignite_dps) < 1e-6
+    let fin = s.finish(10.0)
+    assert std.f64.abs(fin.total_ignite_dmg - 875.0) < 1e-3
+
+    // Floor at 0.1s when hoa_ignite_dur_s < 0.1.
+    let cfg_min = cfg.clone()
+    cfg_min.heralds.hoa_ignite_dur_s = 0.02
+    let st_min = TimelineState.new(cfg_min.clone())
+    let s_min = sebbuild.combat_sim.CombatSession.new(cfg_min.session_cfg)
+    step_herald_effects_session(mut st_min, cfg_min.clone(), mut s_min, 2000.0, 2000.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert std.f64.abs(s_min.query(0.05).active_ignite_dps - 100.0) < 1e-6
+    assert std.f64.abs(s_min.query(0.15).active_ignite_dps) < 1e-6
+
+    // 2. Primary hit Ignite duration with Eternal Flame I (+75% -> 8.75s vs 5.0s baseline).
+    let cfg_base = make_base_cfg(.Boss, 10.0)
+    cfg_base.primary_cooldown_s = 20.0
+    cfg_base.session_cfg.ail_cfg.ailment_threshold = 100.0
+    cfg_base.session_cfg.ail_cfg.ignite_chance_mult = 10.0
+    let rep_base = simulate_timeline(cfg_base.clone(), hit_w28b_eternal_flame_base)
+    let rep_ef1 = simulate_timeline(cfg_base.clone(), hit_w28b_eternal_flame_i)
+    assert std.f64.abs(rep_base.ignite_dps * 10.0 - 500.0) < 1e-2
+    assert std.f64.abs(rep_ef1.ignite_dps * 10.0 - 875.0) < 1e-2
+}
+
+test "w28b r24 #3 hot purple flame respects remnant resonance crashing wave and killer instinct" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.has_into_the_breach = true
+    cfg.itb_purple_per_stack = 0.07
+    cfg.itb_flame_effect_mult = 1.0
+    cfg.remnant_delay_s = 5.0
+    cfg.remnant_inc_effect_pct = 40.0
+    cfg.heralds.has_hot = true
+    cfg.heralds.hot_total_dmg = 100.0
+    cfg.heralds.hot_light_dmg = 100.0
+    cfg.heralds.hot_bolt_count = 3i32
+    // 1,000 pre-gain bolt * 0.07 lv1 Into the Breach = 70.0 base extra Chaos per Purple Flame.
+    cfg.heralds.hot_chaos_per_purple_flame_dmg = 70.0
+    cfg.heralds.hot_chaos_base_inc_pct = 100.0
+    cfg.heralds.hot_crashing_wave_inc_pct = 35.0
+    cfg.heralds.hot_killer_instinct_inc_pct = 40.0
+    let fl = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+    }
+
+    // Case A: Matured Remnant Resonance (40% -> 1.4x: 70 * 1.4 = 98), NO Crashing Wave, NO Killer Instinct.
+    let st_rr = TimelineState.new(cfg.clone())
+    st_rr.t = 6.0
+    st_rr.hot_bolts = 1i32
+    st_rr.purple_flames = 1.0
+    st_rr.step_eff_purple = 1.0
+    st_rr.remnant_bonus_inc_eff_pct = 40.0
+    st_rr.last_crit_t = -100.0
+    let s_rr = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    s_rr.spend_self_dmg(0.0, 200.0)
+    step_herald_effects_session(mut st_rr, cfg.clone(), mut s_rr, 10.0, 10.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert std.f64.abs(st_rr.total_herald_dmg - 198.0) < 1e-6
+
+    // Case B: Matured Remnant Resonance (98) + Crashing Wave (+35%) ONLY (not Full Life).
+    // (2.0 + 0.35) / 2.0 = 1.175 -> 98.0 * 1.175 = 115.15 -> bolt 215.15.
+    let st_cw = TimelineState.new(cfg.clone())
+    st_cw.t = 6.0
+    st_cw.hot_bolts = 1i32
+    st_cw.purple_flames = 1.0
+    st_cw.step_eff_purple = 1.0
+    st_cw.remnant_bonus_inc_eff_pct = 40.0
+    st_cw.last_crit_t = 5.0
+    let s_cw = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    s_cw.spend_self_dmg(0.0, 200.0)
+    step_herald_effects_session(mut st_cw, cfg.clone(), mut s_cw, 10.0, 10.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert std.f64.abs(st_cw.total_herald_dmg - 215.15) < 1e-6
+
+    // Case C: Matured Remnant Resonance (98) + Crashing Wave (+35%) + Killer Instinct (+40%, Full Life).
+    // (2.0 + 0.75) / 2.0 = 1.375 -> 98.0 * 1.375 = 134.75 -> bolt 234.75.
+    let st_both = TimelineState.new(cfg.clone())
+    st_both.t = 6.0
+    st_both.hot_bolts = 1i32
+    st_both.purple_flames = 1.0
+    st_both.step_eff_purple = 1.0
+    st_both.remnant_bonus_inc_eff_pct = 40.0
+    st_both.last_crit_t = 5.0
+    let s_both = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    step_herald_effects_session(mut st_both, cfg.clone(), mut s_both, 10.0, 10.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert std.f64.abs(st_both.total_herald_dmg - 234.75) < 1e-6
+}
+
+test "w28b r24 #4 herald of ice explosion chill persists after target death cleanup" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.clear_target_life = 100.0
+    cfg.pack_hp = 100.0
+    cfg.session_cfg.ail_cfg.ailment_threshold = 1000.0
+    cfg.heralds.has_hoi = true
+    cfg.heralds.hoi_total_dmg = 500.0
+    cfg.heralds.hoi_cold_dmg = 500.0
+    let st = TimelineState.new(cfg.clone())
+    st.t = 0.0
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    // Freeze the current target before the killing blow at t = 0.0.
+    let frz_in = sebbuild.combat_sim.CombatAilStepInC {
+        t: 0.0,
+        do_ail_hit: 1i32,
+        n_ail_hits: 1i32,
+        ail_flags: sebbuild.combat_sim.FLAG_CAN_FREEZE | sebbuild.combat_sim.FLAG_IS_PLAYER,
+        ail_source_skill_id: 1i32,
+        ail_total_dmg: 2000.0,
+        ail_cold_dmg: 2000.0,
+        ail_fire_dmg: 0.0,
+        ail_light_dmg: 0.0,
+        ail_phys_pre_mit_dmg: 0.0,
+        ail_p_hit_crit: 0.0,
+        ail_ign_dur_ov: 0.0,
+        ail_fbm_scale: 5.0,
+        ail_shm_scale: 1.0,
+        do_ignite: 0i32,
+        do_poison: 0i32,
+        ign_dur: 0.0,
+        ign_coeff: 0.0,
+        poison_n_hits: 0i32,
+        poison_max_stacks: 1i32,
+        poison_dur: 0.0,
+        poison_dps_1: 0.0,
+    }
+    let q_frz = s.step_ail(frz_in)
+    assert q_frz.ail.freeze_until_t > 0.0
+
+    let fl = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+    }
+    step_herald_effects_session(mut st, cfg.clone(), mut s, 200.0, 200.0, 0.0, 0.5, 1i32, 0.0, fl)
+    assert st.packs_killed == 1i32
+    assert (st.activated_mask & ACT_HOI) != 0u64
+    let q_after = s.query(0.0)
+    // HoI explosion Chill (500 Cold vs 1,000 threshold) MUST persist after target-death cleanup!
+    assert std.f64.abs(q_after.ail.chill_until_t - 8.0) < 1e-6
+    // Old target's Freeze was still cleared.
+    assert q_after.ail.freeze_until_t < 0.0
+}
+
+test "w28b r24 #5 skewer utility contributes heavy stun buildup" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.boss_max_hp = 100000.0
+    cfg.heavy_stun_threshold = 1000.0
+    cfg.stun_buildup_per_direct_dmg = 1.0
+    cfg.heavy_stun_dur_s = 3.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_skewer = true
+    cfg.init_utilities.skewer_dmg = 400.0
+    cfg.init_utilities.skewer_atk_time_s = 0.5
+    cfg.init_utilities.skewer_mana = 0.0
+    cfg.init_utilities.skewer_cd_s = 10.0
+    cfg.init_utilities.skewer_stun_buildup_mult = 1.25
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert (st.activated_mask & ACT_SKEWER) != 0u64
+    assert std.f64.abs(st.enemy_stun_buildup - 500.0) < 1e-6
+    assert st.heavy_stun_count == 0i32
+    assert st.util.weakness_immune
+
+    // When Skewer buildup crosses threshold, it triggers Heavy Stun and clears weakness_immune.
+    let cfg2 = cfg.clone()
+    cfg2.heavy_stun_threshold = 450.0
+    let st2 = TimelineState.new(cfg2.clone())
+    let s2 = sebbuild.combat_sim.CombatSession.new(cfg2.session_cfg)
+    assert step_utility_casts_session(mut st2, cfg2.clone(), mut s2)
+    assert st2.heavy_stun_count == 1i32
+    assert std.f64.abs(st2.enemy_stun_buildup) < 1e-9
+    assert !st2.util.weakness_immune
+}
+
+priv fn hit_w28b_harness_vile(_st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_SHOCK | HIT_FLAG_CAN_IGNITE
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_CHILL
+        | sebbuild.combat_sim.FLAG_CAN_FREEZE
+        | sebbuild.combat_sim.FLAG_CAN_SHOCK
+        | sebbuild.combat_sim.FLAG_CAN_IGNITE
+        | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.post_phys = 0.0
+    h.pre_phys = 0.0
+    if t < 0.5 {
+        // First hit deals 100.0 Fire + 100.0 Cold + 100.0 Light (300 total) and inflicts all 4 elemental ailments.
+        h.pre_fire = 100.0
+        h.pre_mit_fire = 100.0
+        h.post_fire = 100.0
+        h.post_cold = 100.0
+        h.post_light = 100.0
+        h.more_freeze_buildup = 5.0
+        h.shock_chance_mult = 10.0
+    } else {
+        // Second hit is pure post_fire = 100.0 with pre_mit_fire = 100.0 to verify Hit vs Ignite DoT separation.
+        h.pre_fire = 100.0
+        h.pre_mit_fire = 100.0
+        h.post_fire = 100.0
+    }
+    h
+}
+
+test "w28b r24 #6 harness the elements and vile wounds dynamic ailment scaling" {
+    let cfg = make_base_cfg(.Boss, 2.0)
+    cfg.session_cfg.ail_cfg.ailment_threshold = 50.0
+    cfg.session_cfg.ail_cfg.ignite_chance_mult = 10.0
+    cfg.session_cfg.ail_cfg.shock_chance_mult = 10.0
+    cfg.harness_elements_pct_per_ail = 20.0
+    cfg.vile_wounds_inc_pct = 33.0
+    cfg.hit_base_inc_dmg_pct = 100.0
+    let rep = simulate_timeline(cfg.clone(), hit_w28b_harness_vile)
+    // Hit 1 (t=0.0): no ailments yet -> 300.0 direct damage.
+    // Hit 2 (t=1.0): Ignite + Chill + Freeze + Shock (4 ele ailments) ->
+    //   Harness = +80%, Vile Wounds = +33%, total cond = +113% over 100% base (denom = 2.0).
+    //   Hit mult = (2.0 + 1.13) / 2.0 = 1.565 -> 156.5 direct damage.
+    //   Total direct = 300.0 + 156.5 = 456.5 (avg direct DPS = 228.25).
+    assert std.f64.abs(rep.direct_dps * 2.0 - 456.5) < 1e-2
+
+    // Verify Vile Wounds (Hits only) does NOT inflate Ignite DoT while Harness (generic %inc) DOES:
+    // PoE2 deals the strongest active Ignite at each instant (non-stacking):
+    //   [0, 1]: Hit 1 Ignite = 0.20 * 100 = 20.0 DPS -> 20.0 dmg
+    //   [1, 2]: Hit 2 Ignite = 0.20 * 100 * ((2.0 + 0.80) / 2.0) = 28.0 DPS (overrides 20.0) -> 28.0 dmg
+    // Total Ignite = 48.0 (NOT 20.0 + 31.3 = 51.3 if Vile Wounds wrongly scaled DoT).
+    assert std.f64.abs(rep.ignite_dps * 2.0 - 48.0) < 1e-1
+}

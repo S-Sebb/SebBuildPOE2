@@ -1527,6 +1527,15 @@ pub fn step_utility_casts_session(
             st.util.weakness_rem = (wk_pct / 100.0) * dw_seg * current_target_max_hp(st, cfg)
             st.util.weakness_immune = true
             st.util.next_skewer_t = st.t + std.f64.max(1.0, st.util.skewer_cd_s)
+            // R24 MAA 3 #1: Submit Skewer's newly dealt direct damage to incremental Heavy Stun buildup.
+            let sk_hs_gain: f64 = if cfg.stun_buildup_per_direct_dmg > 0.0 && sk_hit_tot > 0.0 {
+                sk_hit_tot * cfg.stun_buildup_per_direct_dmg * std.f64.max(0.0, st.util.skewer_stun_buildup_mult)
+            } else {
+                0.0
+            }
+            if sk_hs_gain > 0.0 {
+                let _ = apply_heavy_stun_buildup(mut st, cfg, t, sk_hs_gain)
+            }
             return true
         }
     }
