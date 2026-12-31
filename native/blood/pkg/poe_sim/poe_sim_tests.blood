@@ -2793,3 +2793,401 @@ test "W17B-01: Round-13 stats, defense, legality, and combat fairness hooks" {
     assert stage_act1.stage_num == 1i32
     }
 }
+
+test "W18B-01 Round-14 wiring: timeless suppression, Oasis, Necromantic Talisman, Spell Echo, Unleash, Pure Brutality, Chayula, Skewer, Stoicism" {
+    provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let stage = sebbuild.poe_types.StageSpec {
+        stage_num: 7i32,
+        name: "T15",
+        tier: .Late,
+        char_lv: 90i32,
+        ilvl_cap: 84i32,
+        passive_budget: 120i32,
+        asc_pts: 8i32,
+        max_links: 6i32,
+        max_support_tier: 5i32,
+        allow_lineage: true,
+        require_ele_res_cap: false,
+        require_boss_recovery: false,
+        min_pob_ehp: 0.0,
+        budget_cap_div: .None,
+        max_respec_from_prev: .None,
+    }
+    let empty_tf = TreeExtraFlags.empty()
+
+    // 1. remap_tree_stat_block forwards 753, 756, 780, 827, 405, 445 cleanly.
+    let rb = sebbuild.poe_types.StatBlock.new()
+    rb.set(sebbuild.poe_tree_data.TREE_STAT_AMULET_DISABLED_FOR_PLAYER, 1.0)
+    rb.set(sebbuild.poe_tree_data.TREE_STAT_CANNOT_USE_CHARMS, 1.0)
+    rb.set(sebbuild.poe_tree_data.TREE_STAT_LESS_FLASK_LIFE_REC_PCT, 50.0)
+    rb.set(sebbuild.poe_tree_data.TREE_STAT_FLASK_MORE_REC_PCT, 30.0)
+    rb.set(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S, 0.25)
+    rb.set(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S, 0.25)
+    let (rd_deltas, rd_flags) = remap_tree_stat_block(rb)
+    assert rd_flags.amulet_disabled
+    assert rd_flags.cannot_use_charms
+    let saw_753: bool = false
+    let saw_756: bool = false
+    let saw_780: bool = false
+    let saw_827: bool = false
+    let saw_405: bool = false
+    let saw_445: bool = false
+    for d in rd_deltas.view_of() {
+        if d.id == sebbuild.poe_types.STAT_TREE_STAT_AMULET_DISABLED_FOR_PLAYER && d.val == 1.0 { saw_753 = true }
+        if d.id == sebbuild.poe_types.STAT_TREE_STAT_CANNOT_USE_CHARMS && d.val == 1.0 { saw_756 = true }
+        if d.id == sebbuild.poe_types.STAT_TREE_STAT_LESS_FLASK_LIFE_REC_PCT && d.val == 50.0 { saw_780 = true }
+        if d.id == sebbuild.poe_tree_data.TREE_STAT_FLASK_MORE_REC_PCT && d.val == 30.0 { saw_827 = true }
+        if d.id == sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S && std.f64.abs(d.val - 0.25) < 1e-9 { saw_405 = true }
+        if d.id == sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S && std.f64.abs(d.val - 0.25) < 1e-9 { saw_445 = true }
+    }
+    assert saw_753 && saw_756 && saw_780 && saw_827 && saw_405 && saw_445
+
+    // 2. Timeless conquered-node suppression removes suppressed/conquered nodes before injecting replacements.
+    let st_sup = mk_test_state_w14b(90i32)
+    st_sup.shared_nodes = [25100i32, 39935i32]
+    let sup_out = suppress_and_inject_keystones_for_ws(
+        world, st_sup, 1u8, [39935i32], [25100i32], ["Eternal Youth"],
+    )
+    assert !has_allocated_node_for_ws(sup_out, 1u8, 25100i32)
+    assert !has_allocated_node_for_ws(sup_out, 1u8, 39935i32)
+    assert has_allocated_node_for_ws(sup_out, 1u8, 33404i32)
+
+    // 3. Jewel-granted Oasis (Flesh Crucible) MUST reject equipped charms in collect_legality_errors_full.
+    let st_oasis = mk_test_state_w14b(90i32)
+    st_oasis.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible,
+        socket_nid: 0i32,
+        name: "Flesh Crucible",
+        base_name: "Diamond",
+        keystone_name: "Oasis",
+    }]
+    st_oasis.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Charm1,
+        name: "Thawing Charm",
+        base_name: "Thawing Charm",
+        rarity: .Magic,
+        ilvl: 75i32,
+        req_lv: 1i32,
+    })
+    let ws0 = mk_test_ws_stats_w14b()
+    let empty_sd: [sebbuild.poe_types.StatDelta; 0] = []
+    let sp0 = sebbuild.poe_sim_defense.SpiritLedger {
+        campaign_spirit: 100i32,
+        equipment_spirit_effective: 0i32,
+        jewel_item_spirit_effective: 0i32,
+        passive_area_spirit: 0i32,
+        grace_body_spirit: 0i32,
+        stripped_item_spirit: 0i32,
+        less_spirit_mult: 1.0,
+        total_capacity: 200i32,
+        entries: Vec.new<sebbuild.poe_sim_defense.SpiritReservationEntry>(),
+        total_reserved: 0i32,
+        unreserved_spirit: 200i32,
+        life_reserved_pct: 0.0,
+        is_legal: true,
+    }
+    let tl0 = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, 1.0, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let bd0 = sebbuild.poe_economy.BuildCostBreakdown {
+        rares_div: 0.0, uniques_div: 0.0, special_mods_div: 0.0, socketables_div: 0.0,
+        lineage_div: 0.0, jewels_div: 0.0, anoint_div: 0.0, total_div: 0.0,
+        budget_cap_div: .None, per_slot_cap_div: .None,
+        per_slot_div: Vec.new<sebbuild.poe_economy.SlotCost>(),
+        itemized_notes: Vec.new<str>(), violations: Vec.new<str>(), unknown_price_count: 0i32,
+    }
+    let oasis_errs = collect_legality_errors_full(
+        world, st_oasis, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        sp0, sp0, tl0, tl0, tl0, stage, 0.0, bd0,
+    )
+    let saw_oasis_err: bool = for e in oasis_errs.view_of() {
+        if e.contains("Oasis") && e.contains("charm") { break true }
+    } else {
+        false
+    }
+    assert saw_oasis_err
+
+    // 4. Necromantic Talisman (39935) suppresses Amulet anoint, unique primitives, and bespoke flags.
+    let st_nt = mk_test_state_w14b(90i32)
+    st_nt.shared_nodes = [39935i32]
+    st_nt.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        name: "Yoke of Suffering",
+        base_name: "Solar Amulet",
+        rarity: .Unique,
+        anoint_node: 21537i32,
+        anoint_name: "Fervour",
+        ilvl: 80i32,
+        req_lv: 60i32,
+    })
+    let monk_b = world.tree_bundle_for_class("Monk")
+    assert find_amulet_anoint_idx_for_ws(monk_b, st_nt, 1u8) == -1i32
+    let nt_opts = build_template_opts(
+        world, st_nt, fallback_skill_spec("Earthrend", false), 1u8, true, false,
+        empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws0, SupportFoldMeta.empty(),
+    )
+    assert !nt_opts.has_yoke_of_suffering
+    let st_nt_def = st_nt.clone()
+    st_nt_def.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        name: "Defiance of Destiny",
+        base_name: "Jade Amulet",
+        rarity: .Unique,
+        ilvl: 80i32,
+        req_lv: 60i32,
+    }]
+    let nt_prims = collect_unique_primitives(world, st_nt_def, 1u8, 1u8, 0u64)
+    assert nt_prims.prims.is_empty()
+
+    // 5. Spell Echo gives 2 hits per cast at 0.70x cast speed (1.40x DPS, NOT double-counted 4x).
+    //    Unleash wires seal params cleanly from SupportMechParams.
+    let ws_sp = mk_test_ws_stats_w14b()
+    ws_sp.max_life = 2000.0
+    ws_sp.max_mana = 1000.0
+    ws_sp.max_es = 1000.0
+    ws_sp.evasion = 2000.0
+    ws_sp.weapon_aps = 1.0
+    ws_sp.accuracy = 2000.0
+    ws_sp.str_val = 100.0
+    ws_sp.dex_val = 100.0
+    ws_sp.int_val = 100.0
+    let st_sp = mk_test_state_w14b(90i32)
+    let eq_fb_base = sebbuild.poe_types.EquippedSkill {
+        name: "Fireball", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 1u8, role: "boss",
+    }
+    let eq_fb_echo = eq_fb_base.clone()
+    eq_fb_echo.supports = ["Spell Echo"]
+    let (_, sups_base, meta_base) = resolve_skill_and_supports_with_proj(world, eq_fb_base, true, true)
+    let (_, sups_echo, meta_echo) = resolve_skill_and_supports_with_proj(world, eq_fb_echo, true, true)
+    let sp_base = fallback_skill_spec("Fireball", true)
+    let sp_echo = fallback_skill_spec("Fireball", true)
+    assert meta_echo.spell_echo_cascades >= 1i32
+    let en0 = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+    let opts_b = build_template_opts(world, st_sp, sp_base, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_sp, meta_base)
+    let opts_e = build_template_opts(world, st_sp, sp_echo, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_sp, meta_echo)
+    assert std.f64.abs(opts_e.echo_hit_mult - 1.0) < 1e-9
+    let tpl_b = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sp, sp_base, eq_fb_base, sups_base.view_of(), en0, opts_b)
+    let tpl_e = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sp, sp_echo, eq_fb_echo, sups_echo.view_of(), en0, opts_e)
+    let hb_b = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_b, sebbuild.poe_sim_hit.HitDynState.default())
+    let hb_e = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_e, sebbuild.poe_sim_hit.HitDynState.default())
+    let dps_b: f64 = hb_b.total_post_mit / hb_b.attack_time_s
+    let dps_e: f64 = hb_e.total_post_mit / hb_e.attack_time_s
+    assert dps_e > dps_b * 1.35 && dps_e < dps_b * 1.45
+
+    let eq_fb_unleash = eq_fb_base.clone()
+    eq_fb_unleash.supports = ["Unleash"]
+    let (_, _, meta_u) = resolve_skill_and_supports_with_proj(world, eq_fb_unleash, true, true)
+    let sp_u = fallback_skill_spec("Fireball", true)
+    assert meta_u.unleash_max_seals == 2i32
+    assert std.f64.abs(meta_u.unleash_repeat_dmg_mult - 0.50) < 1e-9
+    assert std.f64.abs(meta_u.unleash_seal_interval_cast_mult - 2.0) < 1e-9
+    let opts_u = build_template_opts(world, st_sp, sp_u, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_sp, meta_u)
+    assert opts_u.unleash_max_seals == 2i32
+
+    // 6. Pure Brutality isolates no_ele_dmg from Herald of Ash.
+    let eq_pb = sebbuild.poe_types.EquippedSkill {
+        name: "Earthrend", gem_lv: 20i32, quality: 0i32, supports: ["Pure Brutality"],
+        enabled: true, weapon_sets_mask: 1u8, role: "boss",
+    }
+    let (sp_pb, sups_pb, _) = resolve_skill_and_supports(world, eq_pb, true)
+    let tpl_pb = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sp, sp_pb, eq_pb, sups_pb.view_of(), en0, sebbuild.poe_sim_hit.TemplateBuildOptions.default())
+    assert tpl_pb.no_ele_dmg
+    let st_hoa = mk_test_state_w14b(90i32)
+    st_hoa.skills = [
+        eq_pb.clone(),
+        sebbuild.poe_types.EquippedSkill {
+            name: "Herald of Ash", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+            enabled: true, weapon_sets_mask: 1u8, role: "herald",
+        },
+    ]
+    let rf_hoa = scan_timeline_run_flags_for_ws(world, st_hoa, stage, 1u8, ws_sp, std.Map.new<str, i32>())
+    let hc_hoa = build_herald_config(rf_hoa, tpl_pb, hb_b, en0, false, false, 0.0)
+    assert !hc_hoa.hoa_no_ele_dmg
+
+    let st_hoa_pb = st_hoa.clone()
+    st_hoa_pb.skills[1u64].supports = ["Pure Brutality"]
+    let rf_hoa_pb = scan_timeline_run_flags_for_ws(world, st_hoa_pb, stage, 1u8, ws_sp, std.Map.new<str, i32>())
+    let hc_hoa_pb = build_herald_config(rf_hoa_pb, tpl_pb, hb_b, en0, false, false, 0.0)
+    assert hc_hoa_pb.hoa_no_ele_dmg
+
+    // 7. Charge Profusion II -> Combat Frenzy & Sniper's Mark; Sniper's Mark Q20 = 77 + 15 = 92%.
+    let st_cp = mk_test_state_w14b(90i32)
+    st_cp.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Combat Frenzy", gem_lv: 20i32, quality: 0i32, supports: ["Charge Profusion II"],
+            enabled: true, weapon_sets_mask: 1u8, role: "spirit",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Sniper's Mark", gem_lv: 20i32, quality: 20i32, supports: ["Charge Profusion II"],
+            enabled: true, weapon_sets_mask: 1u8, role: "mark",
+        },
+    ]
+    let rf_cp = scan_timeline_run_flags_for_ws(world, st_cp, stage, 1u8, ws_sp, std.Map.new<str, i32>())
+    assert std.f64.abs(rf_cp.cf_extra_charge_pct - 30.0) < 1e-6
+    assert std.f64.abs(rf_cp.cf_random_charge_pct - 15.0) < 1e-6
+    assert std.f64.abs(rf_cp.mark_extra_charge_pct - 30.0) < 1e-6
+    assert std.f64.abs(rf_cp.mark_random_charge_pct - 15.0) < 1e-6
+    assert std.f64.abs(rf_cp.smark_crit_dmg_bonus_pct - 92.0) < 1e-6
+    let u_cp = build_utility_state(rf_cp, true, 100.0, 0.5, 1.0)
+    assert std.f64.abs(u_cp.cf_extra_charge_pct - 30.0) < 1e-6
+    assert std.f64.abs(u_cp.cf_random_charge_pct - 15.0) < 1e-6
+    assert std.f64.abs(u_cp.mark_extra_charge_pct - 30.0) < 1e-6
+    assert std.f64.abs(u_cp.mark_random_charge_pct - 15.0) < 1e-6
+
+    // 8. Overabundance I halves Shadow Assault Shade duration (0.50x).
+    let eq_sa = sebbuild.poe_types.EquippedSkill {
+        name: "Shadow Assault", gem_lv: 20i32, quality: 0i32, supports: ["Overabundance I"],
+        enabled: true, weapon_sets_mask: 1u8, role: "boss",
+    }
+    let (_, _, meta_sa) = resolve_skill_and_supports(world, eq_sa, true)
+    assert std.f64.abs(meta_sa.more_duration - 0.50) < 1e-6
+
+    // 9. Rending Dash real mana cost (non-BM) and Blood Magic life cost (BM),
+    //    plus Skewer real hit/cost/weakness and Archon of Chayula Chayula's Will hit.
+    let st_rd = mk_test_state_w14b(90i32)
+    st_rd.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Rending Dash", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+            enabled: true, weapon_sets_mask: 1u8, role: "travel",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Skewer", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+            enabled: true, weapon_sets_mask: 1u8, role: "utility",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Archon of Chayula", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+            enabled: true, weapon_sets_mask: 1u8, role: "buff",
+        },
+    ]
+    let rf_rd_in = scan_timeline_run_flags_for_ws(world, st_rd, stage, 1u8, ws_sp, std.Map.new<str, i32>())
+    let rf_rd_m = populate_utility_own_hits(
+        world, st_rd, 1u8, en0, true, fallback_skill_spec("Earthrend", false), SupportFoldMeta.empty(),
+        ws_sp, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(), rf_rd_in,
+    )
+    assert rf_rd_m.rd_own_hit_dmg > 0.0
+    assert rf_rd_m.rd_own_mana_cost > 0.0
+    assert rf_rd_m.rd_own_life_cost == 0.0
+    assert rf_rd_m.skewer_own_hit_dmg > 0.0
+    assert rf_rd_m.skewer_own_mana_cost > 0.0
+    assert std.f64.abs(rf_rd_m.skewer_weakness_pct - 8.0) < 1e-6
+    assert rf_rd_m.archon_cw_hit_dmg > 0.0
+    let u_rd_m = build_utility_state(rf_rd_m, true, 100.0, 0.5, 1.0)
+    assert u_rd_m.archon_cw_hit_dmg > 0.0
+    assert u_rd_m.skewer_own_hit_dmg > 0.0
+
+    let ws_bm = ws_sp.clone()
+    ws_bm.keystone_flags = ws_bm.keystone_flags | sebbuild.poe_types.KF_BLOOD_MAGIC
+    let rf_rd_bm = populate_utility_own_hits(
+        world, st_rd, 1u8, en0, true, fallback_skill_spec("Earthrend", false), SupportFoldMeta.empty(),
+        ws_bm, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(), rf_rd_in,
+    )
+    assert rf_rd_bm.rd_own_mana_cost == 0.0
+    assert rf_rd_bm.rd_own_life_cost > 0.0
+    assert rf_rd_bm.skewer_own_mana_cost == 0.0
+    assert rf_rd_bm.skewer_own_life_cost > 0.0
+
+    // 10. Charged Slash without Ready Stance suppresses Chain/proj meta.
+    let eq_cs = sebbuild.poe_types.EquippedSkill {
+        name: "Charged Slash", gem_lv: 20i32, quality: 0i32, supports: ["Chain I"],
+        enabled: true, weapon_sets_mask: 1u8, role: "clear",
+    }
+    let (_, _, meta_cs_off) = resolve_skill_and_supports_with_proj(world, eq_cs, false, false)
+    assert meta_cs_off.extra_chains == 0i32
+    assert meta_cs_off.extra_projectiles == 0i32
+
+    // 11. Herald of Chayula uses its own 7% base crit (not primary's 85% crit).
+    let rf_hoc = TimelineRunFlags { has_hoc: true, hoc_gem_lv: 20i32 }
+    let hb_high_crit = hb_b.clone()
+    hb_high_crit.crit_chance = 0.85
+    hb_high_crit.crit_mult = 3.5
+    let hc_hoc = build_herald_config(rf_hoc, tpl_b, hb_high_crit, en0, true, false, 0.0)
+    assert std.f64.abs(hc_hoc.hoc_crit_chance - 0.07) < 1e-6
+
+    // 12. Threads of Chaos numeric asc_choices lookup & Ghost Dance 0-ES gate.
+    assert resolve_threads_of_chaos_ele("", [(3781i32, 63530i32)]) == sebbuild.poe_sim_timeline.ELE_BIT_FIRE
+    assert resolve_threads_of_chaos_ele("", [(3781i32, 48096i32)]) == sebbuild.poe_sim_timeline.ELE_BIT_COLD
+    assert resolve_threads_of_chaos_ele("", [(3781i32, 53592i32)]) == sebbuild.poe_sim_timeline.ELE_BIT_LIGHT
+    assert resolve_threads_of_chaos_ele("fire", [(3781i32, 42427i32)]) == 0u8
+
+    let ws_no_es = ws_sp.clone()
+    ws_no_es.evasion = 5000.0
+    ws_no_es.max_es = 0.0
+    let ex_gd_0 = build_defense_extras_for_ws(
+        st_sp, 1u8, ws_no_es, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(),
+        TimelineRunFlags { has_ghost_dance: true, gd_gem_lv: 20i32, gd_cdr_rate: 1.0 },
+        false, false,
+    )
+    assert ex_gd_0.ghost_dance_es_regen_s == 0.0
+    let ws_with_es = ws_no_es.clone()
+    ws_with_es.max_es = 1000.0
+    let ex_gd_1 = build_defense_extras_for_ws(
+        st_sp, 1u8, ws_with_es, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(),
+        TimelineRunFlags { has_ghost_dance: true, gd_gem_lv: 20i32, gd_cdr_rate: 1.0 },
+        false, false,
+    )
+    assert ex_gd_1.ghost_dance_es_regen_s > 0.0
+
+    // 13. Stoicism uses completed integer seconds & Remnant Resonance adds 40% additively after delay.
+    let ctx_sr = StepCtx {
+        tpl: tpl_b.clone(), hit_flags: 0u32, is_boss: true, is_exp: false, dur_s: 30.0,
+        base_pack_mult: 1.0, aoe_cov: 1.0, chain_splash_mult: 1.0, grasp_exp_mult: 1.0,
+        eff_gem_lv: 20i32, gem_min_lv: 1i32, extra_projectiles: 0i32, extra_chains: 0i32,
+        eff_shock_val: 0.0, shock_chance_mult: 1.0, more_freeze_buildup: 1.0, more_ignite_mag: 1.0,
+        more_ailment_mag: 1.0, ignite_faster_pct: 0.0, poison_chance: 0.0, poison_mag_mult: 1.0,
+        moh_flat: 0.0, loh_flat: 0.0, eff_ml_pct: 0.0, eff_ll_pct: 0.0, rage_on_hit: 0.0,
+        has_attrition: false, attrition_gem_lv: 20i32, has_into_the_breach: true, has_volatility: false,
+        has_shadow_assault: false, sa_shade_rat: 0.0, sa_shade_limit: 0i32, sa_double_final: false,
+        has_worldcutter: false, has_sand_enhanced: false, has_berserk: false, berserk_rage_eff_mult: 1.0,
+        has_jagged_edge: false, jagged_edge_gem_lv: 20i32, has_impale_source: false, has_charge_reg: false,
+        base_rage_eff_mult: 1.0, ele_mask: 0u8, has_curse_skill: false, fmark_cold_gain: 0.0,
+        fmark_freeze_buildup_more: 0.0, amark_cw_mag_mult: 1.0, ic_extra_fire_frac: 0.0,
+        is_herald_primary: false, itb_purple_per_stack: 0.07, is_channelled: false,
+        moves_while_using: false, assume_surrounded: false, ab_flat_per_ail_hit: 0.0,
+        ab_frz_pct: 0.0, ab_elec_pct: 0.0, ab_chaos_pct: 0.0, cannot_break_armour: false,
+        can_electrocute: false, shock_on_electrocute: false, base_ail_flags: 0i32,
+        poison_res_mult: 1.0, poison_dur_base: 4.0, poison_max_stacks: 1i32,
+        bleed_faster_mult: 1.0, wither_on_hit_chance: 0.0, blighted_wither_chance: 0.0,
+        has_oros_sacrifice: false, stoicism_more_per_s: 5.0, stoicism_cap_pct: 30.0,
+    }
+    let tl_cfg_sr = sebbuild.poe_sim_timeline.TimelineConfig {
+        scenario: .Boss, dur_s: 30.0, is_campaign: false, monster_base_life: 1000.0,
+        pack_hp: 3000.0, boss_max_hp: 1000000.0, monster_armour: 0.0, monster_poise: 1000.0,
+        monster_light_res: 0.0, monster_power: 20.0, max_life: 2000.0, max_mana: 1000.0,
+        max_es: 1000.0, max_ward: 0.0, max_rage: 30.0, max_fc: 3i32, max_darkness: 0.0,
+        chaos_inoculation: false, blood_magic: false, non_regen_mana_lock: false,
+        has_life_drain: false, primary_mana_waived: false, es_drain_ok: true, es_regen_s: 0.0,
+        base_kill_degen_s: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+        life_on_kill_net: 0.0, mana_on_kill: 0.0, mrem_per_globe: 0.0, has_mrem: false,
+        blood_price_pct: 0.0, boss_life_reserved_pct: 0.0, skill_dur_mult: 1.0,
+        wither_mag_inc: 0.0, has_wither: false, yoke_dur_mult: 1.0, wc_blood_dps: 0.0,
+        blood_ground_until: -1.0, primary_shade_limit: 0i32, shade_exp_hit_dmg: 0.0,
+        max_steps: 100i32,
+        session_cfg: make_session_config_full(30.0, ws_sp, en0, SupportFoldMeta.empty(), 1.0, false, false, false, 0.0),
+        heralds: sebbuild.poe_sim_timeline.HeraldConfig.empty(),
+        init_utilities: sebbuild.poe_sim_timeline.UtilitySkillState.empty(),
+        move_speed_pct: 0.0, w_cov: 1.0, has_defiance_banner: false, use_ms_cov: false,
+        dw_hits_per_swing: 1.0, dw_combo_hits: [1.0, 1.0, 1.0, 1.0], dw_combo_len: 0i32,
+        sa_enabled: false, sa_rat: 1.0, sa_shade_limit: 0i32, sa_shade_dur_s: 6.0,
+        sa_double_final: false, sa_dw_w: 1.0, has_into_the_breach: true,
+        itb_spawn_rate_s: 1.0, itb_pickup_frac: 1.0, itb_purple_frac: 1.0,
+        itb_purple_buff_dur_s: 8.0, itb_purple_per_stack: 0.07, ele_to_chaos_100: false,
+        remnant_delay_s: 5.0, remnant_inc_effect_pct: 40.0,
+        clear_target_life: 3000.0,
+    }
+    let st_sr_1 = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_sr)
+    assert std.f64.abs(st_sr_1.target_max_life - 3000.0) < 1e-6
+    st_sr_1.stoicism_s = 1.0
+    st_sr_1.purple_flames = 2.0
+    st_sr_1.remnant_bonus_inc_eff_pct = 0.0
+    let st_sr_19 = st_sr_1.clone()
+    st_sr_19.stoicism_s = 1.9
+    let o1 = eval_step_with_ctx(ctx_sr, st_sr_1, 1.0, false)
+    let o19 = eval_step_with_ctx(ctx_sr, st_sr_19, 1.9, false)
+    assert std.f64.abs(o1.post_fire - o19.post_fire) < 1e-9
+    let st_sr_del = st_sr_1.clone()
+    st_sr_del.remnant_bonus_inc_eff_pct = 40.0
+    let o_del = eval_step_with_ctx(ctx_sr, st_sr_del, 6.0, false)
+    assert o_del.post_chaos > o1.post_chaos
+    }
+}
