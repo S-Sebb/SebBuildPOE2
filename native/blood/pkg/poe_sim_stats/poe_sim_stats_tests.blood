@@ -2626,3 +2626,79 @@ test "W27B-02: The Fourth Teaching (46091) adjusts base ES recharge delay before
     )
     assert approx(o_floor.stats.get(EX_ES_RECHARGE_DELAY_S), 0.5, 1e-9)
 }
+
+test "W28B-02: Favourable Odds (19546) conditional block while Surrounded and out_stats preservation" {
+    let shield = mk_item(.Offhand1, .Rare, "Tower Shield", "Tower Shield")
+    shield.local.block_pct = 30.0
+    let td_blk: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED, val: 30.0 },
+    ]
+
+    // Not surrounded: STAT_BLOCK_WHILE_SURROUNDED contributes 0.0 -> 30%
+    let st_off = mk_state("Warrior", 10i32, 80i32, [], [], [shield.clone()])
+    st_off.assume_surrounded = false
+    let o_off = resolve_ws_stats(st_off, 1u8, td_blk, [], [], [])
+    assert approx(o_off.block_pct, 30.0, 1e-9)
+    assert approx(o_off.stats.get(sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED), 30.0, 1e-9)
+
+    // assume_surrounded = true: 30% * (1 + 30%/100) = 39%
+    let st_on = mk_state("Warrior", 10i32, 80i32, [], [], [shield.clone()])
+    st_on.assume_surrounded = true
+    let o_on = resolve_ws_stats(st_on, 1u8, td_blk, [], [], [])
+    assert approx(o_on.block_pct, 39.0, 1e-9)
+
+    // STAT_SURROUNDED_FEWER_ENEMIES >= 4.0 activates the same surrounded condition: 39%
+    let td_fewer: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED, val: 30.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES, val: 4.0 },
+    ]
+    let o_fewer = resolve_ws_stats(st_off, 1u8, td_fewer, [], [], [])
+    assert approx(o_fewer.block_pct, 39.0, 1e-9)
+
+    // Sums across ts (10), gs (10), and prim_b (10) additively with STAT_INC_BLOCK (20):
+    // Surrounded: 30 * (1 + (20 + 30) / 100) = 45%; Not surrounded: 30 * 1.2 = 36%
+    let ring = mk_item(.Ring1, .Rare, "Surr Ring", "Iron Ring")
+    ring.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED, val: 10.0 })
+    let st_src_off = mk_state("Warrior", 10i32, 80i32, [], [], [shield.clone(), ring.clone()])
+    st_src_off.assume_surrounded = false
+    let st_src_on = mk_state("Warrior", 10i32, 80i32, [], [], [shield.clone(), ring])
+    st_src_on.assume_surrounded = true
+    let td_src: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED, val: 10.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_BLOCK, val: 20.0 },
+    ]
+    let prim_src: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED, val: 10.0 },
+    ]
+    let o_src_off = resolve_ws_stats(st_src_off, 1u8, td_src, [], [], prim_src)
+    let o_src_on = resolve_ws_stats(st_src_on, 1u8, td_src, [], [], prim_src)
+    assert approx(o_src_off.block_pct, 36.0, 1e-9)
+    assert approx(o_src_on.block_pct, 45.0, 1e-9)
+
+    // Verify out_stats preserves all checked R24 conditional/conversion/recoup stats cleanly
+    let td_preserve: [sebbuild.poe_types.StatDelta; 11] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED, val: 30.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M, val: 25.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_IGNITED, val: 3.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_TO_COLD, val: 12.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_TO_LIGHT, val: 14.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_TO_CHAOS, val: 16.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_LIFE_RECOUP_PCT, val: 8.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ELE_LIFE_RECOUP_PCT, val: 6.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_RECOUP_SPEED_INC, val: 15.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_RECOUP_SPEED_PCT, val: 20.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT, val: 10.0 },
+    ]
+    let o_pres = resolve_ws_stats(st_off, 1u8, td_preserve, [], [], [])
+    assert approx(o_pres.stats.get(sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED), 30.0, 1e-9)
+    assert approx(o_pres.stats.get(sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M), 25.0, 1e-9)
+    assert approx(o_pres.stats.get(sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_IGNITED), 3.0, 1e-9)
+    assert approx(o_pres.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_COLD), 12.0, 1e-9)
+    assert approx(o_pres.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_LIGHT), 14.0, 1e-9)
+    assert approx(o_pres.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_CHAOS), 16.0, 1e-9)
+    assert approx(o_pres.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_RECOUP_PCT), 8.0, 1e-9)
+    assert approx(o_pres.stats.get(sebbuild.poe_types.STAT_ELE_LIFE_RECOUP_PCT), 6.0, 1e-9)
+    assert approx(o_pres.stats.get(sebbuild.poe_types.STAT_RECOUP_SPEED_INC), 15.0, 1e-9)
+    assert approx(o_pres.stats.get(sebbuild.poe_types.STAT_RECOUP_SPEED_PCT), 20.0, 1e-9)
+    assert approx(o_pres.stats.get(sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT), 10.0, 1e-9)
+}

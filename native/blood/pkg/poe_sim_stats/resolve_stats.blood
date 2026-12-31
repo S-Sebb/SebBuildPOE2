@@ -1645,7 +1645,7 @@ pub fn resolve_ws_stats_full(
         std.f64.max(0.0, ts.get(sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES) + gs.get(sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES)),
     ).to_i32()
     let surr_min_enemies: i32 = std.num.max(1i32, 5i32 - surr_fewer)
-    let surr_boss_active = surr_min_enemies <= 1i32
+    let surr_boss_active = state.assume_surrounded || surr_min_enemies <= 1i32
 
     // Flesh Crucible less multipliers (optional via EX_* slots on tree/jewel deltas)
     let fc_life_m: f64 = if ts.get(EX_FLESH_CRUCIBLE_LESS_LIFE) > 0.0 { ts.get(EX_FLESH_CRUCIBLE_LESS_LIFE) } else { 1.0 }
@@ -2346,9 +2346,19 @@ pub fn resolve_ws_stats_full(
         } else {
             shield_blk
         }
+        // Priority-1 (`tree-1.0.0.json` node 19546 Favourable Odds):
+        // "30% increased Block chance while Surrounded".
+        let surr_blk: f64 = if surr_boss_active {
+            ts.get(sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED)
+                + gs.get(sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED)
+                + prim_b.get(sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED)
+        } else {
+            0.0
+        }
         let inc_blk: f64 = ts.get(sebbuild.poe_types.STAT_INC_BLOCK)
             + gs.get(sebbuild.poe_types.STAT_INC_BLOCK)
             + prim_b.get(sebbuild.poe_types.STAT_INC_BLOCK)
+            + surr_blk
         let flat_blk: f64 = ts.get(sebbuild.poe_types.STAT_BLOCK_PCT)
             + gs.get(sebbuild.poe_types.STAT_BLOCK_PCT)
             + prim_b.get(sebbuild.poe_types.STAT_BLOCK_PCT)
