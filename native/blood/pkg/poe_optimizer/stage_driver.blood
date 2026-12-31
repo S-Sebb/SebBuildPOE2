@@ -1503,7 +1503,7 @@ fn run_final_repairs_phase(
         ws_attrs.push((ws.weapon_set, ws.str_val.to_i32(), ws.dex_val.to_i32(), ws.int_val.to_i32()))
     }
     let (fit_st, fit_changed) = sebbuild.poe_opt_travel_gems.fit_gems_to_ws_attrs(
-        world.gems, cur_st, gs, gd, gi, 0i32, ws_attrs.view_of(),
+        world.gems, cur_st, gs, gd, gi, 1i32, ws_attrs.view_of(),
     )
     if fit_changed {
         let fit_res = eval_state(world, spec, stage, fit_st)
