@@ -53,6 +53,7 @@ pub struct AilmentConfigC {
     pub ice_bite_source_skill_id: i32 // -1 = accept any source skill
     pub track_echoing: i32
     pub track_crit_8s: i32
+    pub ice_bite2_is_unique: i32 = 0i32
 }
 
 @repr(C)
@@ -225,6 +226,7 @@ priv fn clone_ail_config(cfg: AilmentConfigC) -> AilmentConfigC {
         ice_bite_source_skill_id: cfg.ice_bite_source_skill_id,
         track_echoing: cfg.track_echoing,
         track_crit_8s: cfg.track_crit_8s,
+        ice_bite2_is_unique: cfg.ice_bite2_is_unique,
     }
 }
 
@@ -859,7 +861,9 @@ priv fn apply_hit_group_state(
                 st.chilled_ground_until_t = std.f64.max(st.chilled_ground_until_t, cg_end)
                 push_win(mut st.chilled_ground_windows, ev.t, cg_end)
                 if has_ib2 && (cfg.ice_bite_source_skill_id < 0i32 || ev.source_skill_id == cfg.ice_bite_source_skill_id) {
-                    let ib_end = ev.t + 9.0
+                    // Ice Bite II (supports_1.0.1.json:21788-21819): 6s base duration, 50% more vs Unique (9s).
+                    let ib_dur = if cfg.ice_bite2_is_unique != 0i32 { 9.0 } else { 6.0 }
+                    let ib_end = ev.t + ib_dur
                     st.ice_bite_until_t = std.f64.max(st.ice_bite_until_t, ib_end)
                     push_win(mut st.ice_bite_windows, ev.t, ib_end)
                 }

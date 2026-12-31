@@ -83,7 +83,7 @@ test "ailment tracker handles freeze chill shock ignite and bleed cleanly" {
     assert rep.ss_freezes == 1i32
     assert std.f64.abs(rep.freeze_uptime - 0.4) < 1e-9
     assert std.f64.abs(rep.chill_uptime - 0.8) < 1e-9
-    assert std.f64.abs(rep.ice_bite_uptime - 0.9) < 1e-9
+    assert std.f64.abs(rep.ice_bite_uptime - 0.6) < 1e-9
     // Bleed applied at t=1.0 lasts 8.0s (until t=9.0), so at t_end=10.0 bleed_dps_end is 0.0 (and bleed == 8.0s).
     assert std.f64.abs(rep.bleed - 8.0) < 1e-9
     assert std.f64.abs(rep.bleed_dps_end) < 1e-9
@@ -5077,4 +5077,126 @@ test "w28a r24 code1 #6 typed physical and elemental life recoup" {
     e_ci_rec.phys_life_recoup_pct = 20.0
     e_ci_rec.ele_life_recoup_pct = 20.0
     assert std.f64.abs(run_pob2_ehp_zero_alloc(e_ci_rec) - run_pob2_ehp_zero_alloc(e_ci_base)) < 1e-10
+}
+
+test "w29a r25 code2 #1 Ice Bite II duration is 6s normal and 9s unique" {
+    let evs = [
+        AilmentEventC {
+            kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: FLAG_IS_PLAYER | FLAG_CAN_FREEZE | FLAG_IN_STEADY, source_skill_id: 7i32, t: 1.0,
+            total_dmg: 2000.0, cold_dmg: 2000.0, fire_dmg: 0.0, light_dmg: 0.0,
+            phys_pre_mit_dmg: 0.0, p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+        },
+    ]
+
+    // Normal target (default ice_bite2_is_unique == 0i32): 6.0s from t=1.0..7.0 over 10.0s.
+    let c_norm = base_ail_config(0.0, 10.0)
+    c_norm.poise_threshold = 1000.0
+    c_norm.has_ice_bite2 = 1i32
+    c_norm.ice_bite_source_skill_id = 7i32
+    let r_norm = simulate_ailment_events(c_norm, evs)
+    assert r_norm.ss_freezes == 1i32
+    assert std.f64.abs(r_norm.ice_bite_uptime - 0.6) < 1e-9
+
+    // Unique target (ice_bite2_is_unique == 1i32): 50% more duration = 9.0s from t=1.0..10.0 over 10.0s.
+    let c_uniq = c_norm
+    c_uniq.ice_bite2_is_unique = 1i32
+    let r_uniq = simulate_ailment_events(c_uniq, evs)
+    assert r_uniq.ss_freezes == 1i32
+    assert std.f64.abs(r_uniq.ice_bite_uptime - 0.9) < 1e-9
+
+    // Stateful AilSession preserves ice_bite2_is_unique via clone_ail_config.
+    let h = ail_session_new(c_uniq)
+    assert h != 0u64
+    let q_opt = ail_session_hit_group(h, evs[0], 1.0, 1.0)
+    match q_opt {
+        .Some(q) => assert std.f64.abs(q.ice_bite_until_t - 10.0) < 1e-9,
+        .None => assert false,
+    }
+    let r_sess_opt = ail_session_finish(h, 0.0, 10.0)
+    assert ail_session_drop(h)
+    match r_sess_opt {
+        .Some(r_sess) => assert std.f64.abs(r_sess.ice_bite_uptime - 0.9) < 1e-9,
+        .None => assert false,
+    }
+}
+
+test "w29a r25 maa3 #3 The Spring Hare enemy_hit_dmg_unlucky_chance_pct" {
+    let base = base_pob2_ehp_input()
+    base.has_brass_dome = 1i32
+    let unlk_std_f = (2.0 * 0.8 + 1.2) / 3.0
+    let unlk_light_f = (2.0 * 0.2 + 1.8) / 3.0
+
+    // Layer A ignores enemy_hit_dmg_unlucky_chance_pct.
+    let e_la = base
+    e_la.include_combat_mods = 0i32
+    e_la.enemy_hit_dmg_unlucky_chance_pct = 20.0
+    let ehp_base = run_pob2_ehp_zero_alloc(base)
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_la) - ehp_base) < 1e-10
+
+    // Layer B with 20% unlucky chance (The Spring Hare, tree 11774).
+    let e_20 = base
+    e_20.include_combat_mods = 1i32
+    e_20.enemy_hit_dmg_unlucky_chance_pct = 20.0
+    let m_std_20 = 1.0 - 0.20 * (1.0 - unlk_std_f)
+    let m_light_20 = 1.0 - 0.20 * (1.0 - unlk_light_f)
+    let exp_in_20 = 965.0 * (1.0 + 2.0 * 0.28) * m_std_20 + 965.0 * 0.28 * m_light_20 + 386.0 * m_std_20
+    let exp_ehp_20 = (3000.0 / exp_in_20) * 4246.0
+    let ehp_20 = run_pob2_ehp_zero_alloc(e_20)
+    assert std.f64.abs(ehp_20 - exp_ehp_20) < 1e-10
+    assert ehp_20 > ehp_base
+
+    // 100% unlucky chance matches EHP_UNLUCKY_PHYS on phys and EHP_UNLUCKY_LIGHT on light without double-counting.
+    let e_100 = base
+    e_100.include_combat_mods = 1i32
+    e_100.enemy_hit_dmg_unlucky_chance_pct = 100.0
+    let e_100_dup = e_100
+    e_100_dup.unlucky_scopes_mask = EHP_UNLUCKY_PHYS | EHP_UNLUCKY_LIGHT | EHP_UNLUCKY_ALL_LL
+    let exp_in_100 = 965.0 * (1.0 + 2.0 * 0.28) * unlk_std_f + 965.0 * 0.28 * unlk_light_f + 386.0 * unlk_std_f
+    let exp_ehp_100 = (3000.0 / exp_in_100) * 4246.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_100) - exp_ehp_100) < 1e-10
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_100_dup) - exp_ehp_100) < 1e-10
+
+    // Negative values clamp to 0.0; values > 100.0 clamp to 100.0.
+    let e_neg = base
+    e_neg.include_combat_mods = 1i32
+    e_neg.enemy_hit_dmg_unlucky_chance_pct = -15.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_neg) - ehp_base) < 1e-10
+    let e_over = e_100
+    e_over.enemy_hit_dmg_unlucky_chance_pct = 150.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_over) - exp_ehp_100) < 1e-10
+}
+
+test "w29a r25 maa3 #4 Battle-hardened crit_dmg_taken_red_pct" {
+    let base = base_pob2_ehp_input()
+    let ehp_base = run_pob2_ehp_zero_alloc(base)
+    let raw_non_crit = 965.0 * (1.0 + 3.0 * 0.28) + 386.0
+
+    // Battle-hardened (tree 56910): 20% reduced enemy Critical Damage Bonus.
+    let e_20 = base
+    e_20.crit_dmg_taken_red_pct = 20.0
+    let crit_eff_20 = 1.0 + 0.05 * 0.70 * 0.80
+    let exp_20 = (3000.0 / (raw_non_crit * crit_eff_20)) * 4246.0
+    let ehp_20 = run_pob2_ehp_zero_alloc(e_20)
+    assert std.f64.abs(ehp_20 - exp_20) < 1e-10
+    assert ehp_20 > ehp_base
+
+    // 100% reduction matches Brass Dome exactly (crit_eff = 1.0).
+    let e_100 = base
+    e_100.crit_dmg_taken_red_pct = 100.0
+    let e_bd = base
+    e_bd.has_brass_dome = 1i32
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_100) - run_pob2_ehp_zero_alloc(e_bd)) < 1e-10
+
+    // Clamps: >100% clamps to 100%; negative clamps to 0%.
+    let e_over = base
+    e_over.crit_dmg_taken_red_pct = 140.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_over) - run_pob2_ehp_zero_alloc(e_bd)) < 1e-10
+    let e_neg = base
+    e_neg.crit_dmg_taken_red_pct = -20.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_neg) - ehp_base) < 1e-10
+
+    // Brass Dome takes precedence when already set.
+    let e_bd_20 = e_bd
+    e_bd_20.crit_dmg_taken_red_pct = 20.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_bd_20) - run_pob2_ehp_zero_alloc(e_bd)) < 1e-10
 }
