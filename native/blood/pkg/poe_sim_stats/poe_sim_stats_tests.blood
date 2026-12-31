@@ -1826,5 +1826,129 @@ test "W24A-02: evasion_on_hit excludes Shimmering not-hit-recently evasion" {
     let o_190 = resolve_ws_stats(st, 1u8, td_190, [], [], [])
     assert approx(o_190.evasion, 1700.0, 1e-6)
     assert approx(o_190.stats.get(EX_EV_ON_HIT), 1500.0, 1e-6)
+    assert approx(o_190.stats.get(EX_HAS_EV_ON_HIT), 1.0, 1e-9)
     assert o_190.stats.get(EX_EV_ON_HIT) < o_190.evasion
+}
+
+test "W25A-02: Careful Consideration (17955) applies STAT_EV_HIT_RECENTLY to evasion_on_hit only" {
+    let body = mk_item(.Body, .Rare, "Coat", "Silk Coat")
+    body.local.evasion = 993.0
+    let st = mk_state("Monk", 10i32, 80i32, [], [], [body])
+    st.campaign_choices.karui_lesson = .Rakiata
+
+    // Careful Consideration (17955): +100% EV if not hit recently, -30% EV if hit recently.
+    let td_cc: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_HIT_RECENTLY, val: -30.0 },
+    ]
+    let o_cc = resolve_ws_stats(st, 1u8, td_cc, [], [], [])
+    assert approx(o_cc.evasion, 2000.0, 1e-6)
+    assert approx(o_cc.stats.get(EX_EV_ON_HIT), 700.0, 1e-6)
+    assert approx(o_cc.stats.get(EX_HAS_EV_ON_HIT), 1.0, 1e-9)
+
+    // Legitimate 0.0 on-hit Evasion still emits EX_HAS_EV_ON_HIT == 1.0.
+    let td_zero_hit: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_HIT_RECENTLY, val: -100.0 },
+    ]
+    let o_zero_hit = resolve_ws_stats(st, 1u8, td_zero_hit, [], [], [])
+    assert approx(o_zero_hit.evasion, 2000.0, 1e-6)
+    assert approx(o_zero_hit.stats.get(EX_EV_ON_HIT), 0.0, 1e-9)
+    assert approx(o_zero_hit.stats.get(EX_HAS_EV_ON_HIT), 1.0, 1e-9)
+
+    // STAT_EV_HIT_RECENTLY also reads from gear (gs) and prim_pre_deltas (prim_b).
+    let body_gs = mk_item(.Body, .Rare, "Coat", "Silk Coat")
+    body_gs.local.evasion = 993.0
+    body_gs.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_HIT_RECENTLY, val: -20.0 },
+    ]
+    let st_gs = mk_state("Monk", 10i32, 80i32, [], [], [body_gs])
+    st_gs.campaign_choices.karui_lesson = .Rakiata
+    let o_gs = resolve_ws_stats(st_gs, 1u8, [], [], [], [])
+    assert approx(o_gs.evasion, 1000.0, 1e-6)
+    assert approx(o_gs.stats.get(EX_EV_ON_HIT), 800.0, 1e-6)
+    assert approx(o_gs.stats.get(EX_HAS_EV_ON_HIT), 1.0, 1e-9)
+
+    let o_pb = resolve_ws_stats(st, 1u8, [], [], [], [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_HIT_RECENTLY, val: -25.0 }])
+    assert approx(o_pb.evasion, 1000.0, 1e-6)
+    assert approx(o_pb.stats.get(EX_EV_ON_HIT), 750.0, 1e-6)
+    assert approx(o_pb.stats.get(EX_HAS_EV_ON_HIT), 1.0, 1e-9)
+}
+
+test "W25A-02: Gem Studded (30996) activates most-numerous support colours including ties" {
+    let st = mk_state("Mercenary", 10i32, 80i32, [], [], [])
+
+    // 1. Pure Blue most numerous.
+    let o_blue = resolve_ws_stats_full(
+        st, 1u8, [], [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts {
+            has_gem_studded: true,
+            red_support_count: 2i32,
+            blue_support_count: 5i32,
+            green_support_count: 1i32,
+        },
+    )
+    assert approx(o_blue.stats.get(EX_GEM_STUDDED_RED), 0.0, 1e-9)
+    assert approx(o_blue.stats.get(EX_GEM_STUDDED_BLUE), 1.0, 1e-9)
+    assert approx(o_blue.stats.get(EX_GEM_STUDDED_GREEN), 0.0, 1e-9)
+    assert approx(o_blue.stats.get(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN), 0.0, 1e-9)
+
+    // 2. Pure Red most numerous -> sets EX_GEM_STUDDED_RED and crit dmg bonus reduction to 100%.
+    let o_red = resolve_ws_stats_full(
+        st, 1u8, [], [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts {
+            has_gem_studded: true,
+            red_support_count: 4i32,
+            blue_support_count: 1i32,
+            green_support_count: 2i32,
+        },
+    )
+    assert approx(o_red.stats.get(EX_GEM_STUDDED_RED), 1.0, 1e-9)
+    assert approx(o_red.stats.get(EX_GEM_STUDDED_BLUE), 0.0, 1e-9)
+    assert approx(o_red.stats.get(EX_GEM_STUDDED_GREEN), 0.0, 1e-9)
+    assert approx(o_red.stats.get(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN), 100.0, 1e-9)
+
+    // 3. Red + Blue tie -> activates both Red and Blue, not Green.
+    let o_tie = resolve_ws_stats_full(
+        st, 1u8, [], [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts {
+            has_gem_studded: true,
+            red_support_count: 3i32,
+            blue_support_count: 3i32,
+            green_support_count: 1i32,
+        },
+    )
+    assert approx(o_tie.stats.get(EX_GEM_STUDDED_RED), 1.0, 1e-9)
+    assert approx(o_tie.stats.get(EX_GEM_STUDDED_BLUE), 1.0, 1e-9)
+    assert approx(o_tie.stats.get(EX_GEM_STUDDED_GREEN), 0.0, 1e-9)
+    assert approx(o_tie.stats.get(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN), 100.0, 1e-9)
+
+    // 4. Zero supports -> activates none.
+    let o_none = resolve_ws_stats_full(
+        st, 1u8, [], [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts {
+            has_gem_studded: true,
+            red_support_count: 0i32,
+            blue_support_count: 0i32,
+            green_support_count: 0i32,
+        },
+    )
+    assert approx(o_none.stats.get(EX_GEM_STUDDED_RED), 0.0, 1e-9)
+    assert approx(o_none.stats.get(EX_GEM_STUDDED_BLUE), 0.0, 1e-9)
+    assert approx(o_none.stats.get(EX_GEM_STUDDED_GREEN), 0.0, 1e-9)
+    assert approx(o_none.stats.get(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN), 0.0, 1e-9)
+
+    // 5. has_gem_studded == false -> activates none even with supports.
+    let o_off = resolve_ws_stats_full(
+        st, 1u8, [], [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts {
+            has_gem_studded: false,
+            red_support_count: 4i32,
+            blue_support_count: 4i32,
+            green_support_count: 4i32,
+        },
+    )
+    assert approx(o_off.stats.get(EX_GEM_STUDDED_RED), 0.0, 1e-9)
+    assert approx(o_off.stats.get(EX_GEM_STUDDED_BLUE), 0.0, 1e-9)
+    assert approx(o_off.stats.get(EX_GEM_STUDDED_GREEN), 0.0, 1e-9)
 }

@@ -99,6 +99,7 @@ pub struct DefenceInputs {
     pub no_life_regen: bool,
     pub no_mana_regen: bool,
     pub ev_not_hit_recently_pct: f64 = 0.0,
+    pub ev_hit_recently_pct: f64 = 0.0,
     pub inherent_attr_double: bool = false,
 }
 
@@ -262,7 +263,7 @@ pub fn compute_defences(
     let armour: f64 = std.f64.max(0.0, (non_body_ar + body_ar_scaled) * less_ar_m)
 
     let ev_inc: f64 = (inp.evasion_pct + inp.kt_ev_pct + inp.ev_cond_pct + inp.ev_not_hit_recently_pct) / 100.0
-    let ev_inc_on_hit: f64 = (inp.evasion_pct + inp.kt_ev_pct + inp.ev_cond_pct) / 100.0
+    let ev_inc_on_hit: f64 = (inp.evasion_pct + inp.kt_ev_pct + inp.ev_cond_pct + inp.ev_hit_recently_pct) / 100.0
     let less_ev_m: f64 = std.f64.max(0.0, 1.0 - inp.less_evasion_pct / 100.0)
     let more_ev_m: f64 = std.f64.max(0.0, 1.0 + inp.more_global_ev_pct / 100.0)
     let ev_base: f64 = if inp.cannot_evade || inp.ir {
@@ -860,6 +861,7 @@ pub struct ResolveStatsOpts {
     pub red_support_count: i32 = 0i32,
     pub blue_support_count: i32 = 0i32,
     pub green_support_count: i32 = 0i32,
+    pub has_gem_studded: bool = false,
 }
 
 // ---------------------------------------------------------------------------
@@ -1763,14 +1765,19 @@ pub fn resolve_ws_stats_full(
         0.0
     }
 
-    // Priority-1 (`tree-1.0.0.json` node 53941 Shimmering): conditional "if you haven't been Hit
-    // Recently" Evasion bonus applies to out-of-hit `evasion` but NOT `evasion_on_hit` (Ghost Dance).
+    // Priority-1 (`tree-1.0.0.json` node 53941 Shimmering, node 17955 Careful Consideration):
+    // conditional "if you haven't been Hit Recently" Evasion applies to out-of-hit `evasion`
+    // only, while "if you have been Hit Recently" (`STAT_EV_HIT_RECENTLY`) applies to
+    // `evasion_on_hit` (e.g. Ghost Dance) only.
     let ev_not_hit_recently_pct: f64 = ts.get(sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC)
         + gs.get(sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC)
         + prim_b.get(sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC)
         + ts.get(sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT)
         + gs.get(sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT)
         + prim_b.get(sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT)
+    let ev_hit_recently_pct: f64 = ts.get(sebbuild.poe_types.STAT_EV_HIT_RECENTLY)
+        + gs.get(sebbuild.poe_types.STAT_EV_HIT_RECENTLY)
+        + prim_b.get(sebbuild.poe_types.STAT_EV_HIT_RECENTLY)
 
     let def_in = DefenceInputs {
         level: lv,
@@ -1861,6 +1868,7 @@ pub fn resolve_ws_stats_full(
         no_life_regen: prim_no_life_regen,
         no_mana_regen: prim_no_mana_regen,
         ev_not_hit_recently_pct: ev_not_hit_recently_pct,
+        ev_hit_recently_pct: ev_hit_recently_pct,
         inherent_attr_double: inherent_attr_double,
     }
 
@@ -2399,6 +2407,30 @@ pub fn resolve_ws_stats_full(
     out_stats.set(EX_EV_PRE, defs.ev_pre)
     out_stats.set(EX_EV_BASE, defs.ev_base)
     out_stats.set(EX_EV_ON_HIT, defs.evasion_on_hit)
+    out_stats.set(EX_HAS_EV_ON_HIT, 1.0)
+    // Priority-1 (`tree-1.0.0.json` node 30996 Gem Studded): for each colour of socketed
+    // Support Gem that is most numerous (including ties), grant its colour bonus.
+    if opts.has_gem_studded {
+        let r_cnt: i32 = std.num.max(0i32, opts.red_support_count)
+        let b_cnt: i32 = std.num.max(0i32, opts.blue_support_count)
+        let g_cnt: i32 = std.num.max(0i32, opts.green_support_count)
+        let max_cnt: i32 = std.num.max(r_cnt, std.num.max(b_cnt, g_cnt))
+        if max_cnt > 0i32 {
+            if r_cnt == max_cnt {
+                out_stats.set(EX_GEM_STUDDED_RED, 1.0)
+                let cur_crit_red: f64 = out_stats.get(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN)
+                if cur_crit_red < 100.0 {
+                    out_stats.set(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN, 100.0)
+                }
+            }
+            if b_cnt == max_cnt {
+                out_stats.set(EX_GEM_STUDDED_BLUE, 1.0)
+            }
+            if g_cnt == max_cnt {
+                out_stats.set(EX_GEM_STUDDED_GREEN, 1.0)
+            }
+        }
+    }
     out_stats.set(EX_LOREWEAVE_CAP, lw_cap)
     out_stats.set(EX_LIFE_RESERVED_PCT, life_reserved_pct)
     out_stats.set(EX_RES_OVERRIDE_MASK, ov_mask.to_f64())
