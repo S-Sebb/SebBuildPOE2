@@ -98,6 +98,8 @@ pub struct DefenceInputs {
     pub life_regen_to_es: bool,
     pub no_life_regen: bool,
     pub no_mana_regen: bool,
+    pub ev_not_hit_recently_pct: f64 = 0.0,
+    pub inherent_attr_double: bool = false,
 }
 
 @derive(Eq)
@@ -110,6 +112,7 @@ pub struct DefenceOutputs {
     pub ev_base: f64,
     pub ev_pre: f64,
     pub ev_eff: f64,
+    pub evasion_on_hit: f64 = 0.0,
     pub mana_regen_s: f64,
     pub life_regen_s: f64,
     pub es_regen_s: f64,
@@ -123,8 +126,13 @@ pub fn compute_defences(
     raw_cold_res: f64,
     raw_light_res: f64,
 ) -> DefenceOutputs {
+    let gb_str_life_sub: f64 = if inp.gb && !inp.has_bst {
+        inp.tot_str.to_f64() * (if inp.inherent_attr_double { 2.0 } else { 1.0 })
+    } else {
+        0.0
+    }
     let flat_life_raw: f64 = inp.base_life
-        - (if inp.gb && !inp.has_bst { inp.tot_str.to_f64() } else { 0.0 })
+        - gb_str_life_sub
         + inp.c_life
         + inp.life_flat
         + inp.crimson_life
@@ -161,13 +169,20 @@ pub fn compute_defences(
         0.0
     }
 
-    let max_mana: f64 = std.f64.max(
-        1.0,
-        (inp.base_mana + inp.mana_flat + es_conv_base)
-            * std.f64.max(0.0, 1.0 + (inp.c_imana_pct + inp.mana_pct) / 100.0)
-            * inp.fc_mana_m
-            * std.f64.max(0.0, 1.0 - inp.less_max_mana_pct / 100.0),
-    )
+    // Resolve Blood Magic (`max_mana = 0.0`) BEFORE `mana_as_extra_es_pct` so Blood Magic
+    // never grants phantom Energy Shield from nonexistent Mana (Priority-1 `tree-1.0.0.json`
+    // node 51749 Blood Magic & `uniques_1.0.json` The Everlasting Gaze).
+    let max_mana: f64 = if inp.bm {
+        0.0
+    } else {
+        std.f64.max(
+            1.0,
+            (inp.base_mana + inp.mana_flat + es_conv_base)
+                * std.f64.max(0.0, 1.0 + (inp.c_imana_pct + inp.mana_pct) / 100.0)
+                * inp.fc_mana_m
+                * std.f64.max(0.0, 1.0 - inp.less_max_mana_pct / 100.0),
+        )
+    }
 
     let skin_f_res: f64 = raw_fire_res + inp.crw_fire_res + inp.act_pen_pct
     let skin_c_res: f64 = raw_cold_res + inp.crw_cold_res + inp.act_pen_pct
@@ -218,9 +233,6 @@ pub fn compute_defences(
     }
 
     let max_es: f64 = if inp.cannot_have_es || inp.eb { 0.0 } else { max_es_pre_zero }
-    if inp.bm {
-        max_mana = 0.0
-    }
 
     // Body armour MORE multiplier applies to Body Armour's full contribution separately
     // (PoB2 `CalcDefence.lua:1475-1482`).
@@ -249,7 +261,8 @@ pub fn compute_defences(
         * body_ar_more_m
     let armour: f64 = std.f64.max(0.0, (non_body_ar + body_ar_scaled) * less_ar_m)
 
-    let ev_inc: f64 = (inp.evasion_pct + inp.kt_ev_pct + inp.ev_cond_pct) / 100.0
+    let ev_inc: f64 = (inp.evasion_pct + inp.kt_ev_pct + inp.ev_cond_pct + inp.ev_not_hit_recently_pct) / 100.0
+    let ev_inc_on_hit: f64 = (inp.evasion_pct + inp.kt_ev_pct + inp.ev_cond_pct) / 100.0
     let less_ev_m: f64 = std.f64.max(0.0, 1.0 - inp.less_evasion_pct / 100.0)
     let more_ev_m: f64 = std.f64.max(0.0, 1.0 + inp.more_global_ev_pct / 100.0)
     let ev_base: f64 = if inp.cannot_evade || inp.ir {
@@ -263,10 +276,22 @@ pub fn compute_defences(
                 * less_ev_m,
         )
     }
+    let ev_on_hit_base: f64 = if inp.cannot_evade || inp.ir {
+        0.0
+    } else {
+        std.f64.max(
+            0.0,
+            (ev_base_raw * std.f64.max(0.0, 1.0 + inp.inc_def_frac + ev_inc_on_hit + skin_ev_inc) * inp.fc_def_m
+                + inp.body_ev * (inp.body_ev_pct / 100.0) * inp.fc_def_m)
+                * more_ev_m
+                * less_ev_m,
+        )
+    }
 
     let pmfh_m: f64 = if inp.pmfh { PROTECT_ME_FROM_HARM_EV_MULT } else { 1.0 }
     let ev_pre: f64 = ev_base
     let ev_eff: f64 = ev_pre * pmfh_m
+    let evasion_on_hit: f64 = ev_on_hit_base * pmfh_m
 
     let less_mana_rec_m: f64 = std.f64.max(0.0, 1.0 - inp.extra_less_mana_rec_pct / 100.0)
     let mom_m: f64 = if inp.mom { 0.5 } else { 1.0 }
@@ -303,6 +328,7 @@ pub fn compute_defences(
         ev_base: ev_base,
         ev_pre: ev_pre,
         ev_eff: ev_eff,
+        evasion_on_hit: evasion_on_hit,
         mana_regen_s: mana_regen_s,
         life_regen_s: life_regen_s,
         es_regen_s: es_regen_s,
@@ -831,6 +857,9 @@ pub struct ResolveStatsOpts {
     pub has_generic_attr_filter: bool = false,
     pub has_explicit_timeless_mask: bool = false,
     pub explicit_timeless_mask: u64 = 0u64,
+    pub red_support_count: i32 = 0i32,
+    pub blue_support_count: i32 = 0i32,
+    pub green_support_count: i32 = 0i32,
 }
 
 // ---------------------------------------------------------------------------
@@ -1084,6 +1113,8 @@ pub fn resolve_ws_stats_full(
     let body_ev: f64 = 0.0
     let body_es: f64 = 0.0
     let helm_es: f64 = 0.0
+    let gloves_local_ar: f64 = 0.0
+    let helm_boots_gloves_str_req: f64 = 0.0
     let shield_blk: f64 = 0.0
     let has_shield = false
     let corrupted_count = 0i32
@@ -1203,6 +1234,12 @@ pub fn resolve_ws_stats_full(
                 body_es = it.local.es
             } else if it.slot == .Helmet {
                 helm_es = it.local.es
+                helm_boots_gloves_str_req = helm_boots_gloves_str_req + it.req_str.to_f64()
+            } else if it.slot == .Gloves {
+                gloves_local_ar = gloves_local_ar + it.local.armour
+                helm_boots_gloves_str_req = helm_boots_gloves_str_req + it.req_str.to_f64()
+            } else if it.slot == .Boots {
+                helm_boots_gloves_str_req = helm_boots_gloves_str_req + it.req_str.to_f64()
             } else if is_offhand_slot(it.slot) && item_is_shield(it) {
                 shield_blk = it.local.block_pct
                 has_shield = true
@@ -1552,12 +1589,18 @@ pub fn resolve_ws_stats_full(
     let lv: i32 = std.num.clamp(state.char_lv, 1i32, 100i32)
     let no_int_mana = gs.get(sebbuild.poe_types.STAT_NO_INT_MANA_BONUS) > 0.0
         || (extra_uflags & UF_EX_ENFOLDING_DAWN) != 0u64
+    // Priority-1 (`tree-1.0.0.json` node 58591 Enhanced Effectiveness; `Keywords.txt:121-146`):
+    // doubles inherent Attribute bonuses (+2->+4 Life/Str, +6->+12 Acc/Dex, +2->+4 Mana/Int).
+    let inherent_attr_double: bool = (ts.get(sebbuild.poe_types.STAT_INHERENT_ATTR_BONUS_DOUBLE_FLAG)
+        + gs.get(sebbuild.poe_types.STAT_INHERENT_ATTR_BONUS_DOUBLE_FLAG)
+        + prim_b.get(sebbuild.poe_types.STAT_INHERENT_ATTR_BONUS_DOUBLE_FLAG)) > 0.0
+    let inherent_mult: f64 = if inherent_attr_double { 2.0 } else { 1.0 }
     let base_life: f64 = BASE_LIFE + LIFE_PER_LEVEL * lv.to_f64()
-        + (if has_bst { 0.0 } else { LIFE_PER_STRENGTH * tot_str.to_f64() })
+        + (if has_bst { 0.0 } else { LIFE_PER_STRENGTH * inherent_mult * tot_str.to_f64() })
     let base_mana: f64 = BASE_MANA + MANA_PER_LEVEL * lv.to_f64()
-        + (if has_kt || no_int_mana { 0.0 } else { MANA_PER_INTELLIGENCE * tot_int.to_f64() })
+        + (if has_kt || no_int_mana { 0.0 } else { MANA_PER_INTELLIGENCE * inherent_mult * tot_int.to_f64() })
     let base_acc: f64 = ACCURACY_PER_LEVEL * (lv - 1i32).to_f64()
-        + (if has_ct { 0.0 } else { ACCURACY_PER_DEXTERITY * tot_dex.to_f64() })
+        + (if has_ct { 0.0 } else { ACCURACY_PER_DEXTERITY * inherent_mult * tot_dex.to_f64() })
 
     // Conditional surrounded check
     let surr_fewer: i32 = sebbuild.poe_types.lua_round(
@@ -1673,6 +1716,62 @@ pub fn resolve_ws_stats_full(
         0.0
     }
 
+    // Priority-1 (`tree-1.0.0.json` node 59589 Heavy Armour): flat Armour equal to
+    // `STAT_HEAVY_ARMOUR_STR_REQ_PCT%` of combined Helmet/Boots/Gloves effective Str requirements.
+    let heavy_armour_pct: f64 = ts.get(sebbuild.poe_types.STAT_HEAVY_ARMOUR_STR_REQ_PCT)
+        + gs.get(sebbuild.poe_types.STAT_HEAVY_ARMOUR_STR_REQ_PCT)
+        + prim_b.get(sebbuild.poe_types.STAT_HEAVY_ARMOUR_STR_REQ_PCT)
+    let ex_hbg_str_req: f64 = ts.get(sebbuild.poe_types.STAT_EX_HELM_BOOTS_GLOVES_STR_REQ)
+        + gs.get(sebbuild.poe_types.STAT_EX_HELM_BOOTS_GLOVES_STR_REQ)
+        + prim_b.get(sebbuild.poe_types.STAT_EX_HELM_BOOTS_GLOVES_STR_REQ)
+    let str_req_sum: f64 = if ex_hbg_str_req > 0.0 {
+        ex_hbg_str_req
+    } else {
+        helm_boots_gloves_str_req
+    }
+    let heavy_armour_flat: f64 = if heavy_armour_pct > 0.0 && str_req_sum > 0.0 {
+        str_req_sum * heavy_armour_pct / 100.0
+    } else {
+        0.0
+    }
+
+    // Priority-1 (`tree-1.0.0.json` node 9988 Smith's Masterwork): flat Armour bonus
+    // (`200.0 * connected_notables`) added to base Armour before global `%` scaling.
+    let smith_mw_armour: f64 = std.f64.max(
+        0.0,
+        ts.get(sebbuild.poe_types.STAT_EX_SMITH_MASTERWORK_ARMOUR)
+            + gs.get(sebbuild.poe_types.STAT_EX_SMITH_MASTERWORK_ARMOUR)
+            + prim_b.get(sebbuild.poe_types.STAT_EX_SMITH_MASTERWORK_ARMOUR),
+    )
+
+    // Priority-1 (`tree-1.0.0.json` node 51446 Leather Bound Gauntlets): flat base Evasion
+    // equal to ratio `STAT_EV_PER_GLOVE_ARMOUR * gloves_local_armour` (added BEFORE Iron Reflexes).
+    let ev_per_glove_ar: f64 = ts.get(sebbuild.poe_types.STAT_EV_PER_GLOVE_ARMOUR)
+        + gs.get(sebbuild.poe_types.STAT_EV_PER_GLOVE_ARMOUR)
+        + prim_b.get(sebbuild.poe_types.STAT_EV_PER_GLOVE_ARMOUR)
+    let ex_gloves_ar: f64 = ts.get(sebbuild.poe_types.STAT_EX_GLOVES_LOCAL_ARMOUR)
+        + gs.get(sebbuild.poe_types.STAT_EX_GLOVES_LOCAL_ARMOUR)
+        + prim_b.get(sebbuild.poe_types.STAT_EX_GLOVES_LOCAL_ARMOUR)
+    let gloves_ar_eff: f64 = if ex_gloves_ar > 0.0 {
+        ex_gloves_ar
+    } else {
+        gloves_local_ar
+    }
+    let glove_ar_ev: f64 = if ev_per_glove_ar > 0.0 && gloves_ar_eff > 0.0 {
+        ev_per_glove_ar * gloves_ar_eff
+    } else {
+        0.0
+    }
+
+    // Priority-1 (`tree-1.0.0.json` node 53941 Shimmering): conditional "if you haven't been Hit
+    // Recently" Evasion bonus applies to out-of-hit `evasion` but NOT `evasion_on_hit` (Ghost Dance).
+    let ev_not_hit_recently_pct: f64 = ts.get(sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC)
+        + gs.get(sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC)
+        + prim_b.get(sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC)
+        + ts.get(sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT)
+        + gs.get(sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT)
+        + prim_b.get(sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT)
+
     let def_in = DefenceInputs {
         level: lv,
         tot_str: tot_str,
@@ -1709,7 +1808,7 @@ pub fn resolve_ws_stats_full(
         spectral_ward_es: sw_es,
         bst_es_pct: bst_es_pct,
         gear_local_armour: gear_local_ar,
-        armour_flat: ts.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + gs.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_FLAT),
+        armour_flat: ts.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + gs.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + heavy_armour_flat + smith_mw_armour,
         armour_pct: ts.get(sebbuild.poe_types.STAT_ARMOUR_PCT) + gs.get(sebbuild.poe_types.STAT_ARMOUR_PCT) + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_PCT),
         body_ar: body_ar,
         body_ar_pct: ts.get(sebbuild.poe_types.STAT_BODY_ARMOUR_PCT) + gs.get(sebbuild.poe_types.STAT_BODY_ARMOUR_PCT),
@@ -1718,14 +1817,14 @@ pub fn resolve_ws_stats_full(
         ct_ar_pct: ct_ar_pct,
         ar_cond_pct: ts.get(sebbuild.poe_types.STAT_ARMOUR_NOT_BEEN_HIT_REC) + ar_surr + ar_ev_leech,
         gear_local_evasion: gear_local_ev,
-        evasion_flat: ts.get(sebbuild.poe_types.STAT_EVASION_FLAT) + gs.get(sebbuild.poe_types.STAT_EVASION_FLAT) + prim_b.get(sebbuild.poe_types.STAT_EVASION_FLAT),
+        evasion_flat: ts.get(sebbuild.poe_types.STAT_EVASION_FLAT) + gs.get(sebbuild.poe_types.STAT_EVASION_FLAT) + prim_b.get(sebbuild.poe_types.STAT_EVASION_FLAT) + glove_ar_ev,
         evasion_pct: ts.get(sebbuild.poe_types.STAT_EVASION_PCT) + gs.get(sebbuild.poe_types.STAT_EVASION_PCT) + prim_b.get(sebbuild.poe_types.STAT_EVASION_PCT),
         body_ev: body_ev,
         body_ev_pct: ts.get(sebbuild.poe_types.STAT_BODY_EV_PCT) + gs.get(sebbuild.poe_types.STAT_BODY_EV_PCT),
         more_global_ev_pct: ts.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT) + gs.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT) + prim_b.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT),
         less_evasion_pct: ts.get(EX_LESS_EVASION_PCT) + gs.get(EX_LESS_EVASION_PCT) + prim_b.get(EX_LESS_EVASION_PCT),
         kt_ev_pct: kt_ev_pct,
-        ev_cond_pct: ts.get(sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC) + ts.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) + ev_surr + ar_ev_leech
+        ev_cond_pct: ts.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) + ev_surr + ar_ev_leech
             + ts.get(sebbuild.poe_types.STAT_EVASION_PCT_PER_10_INT) * (tot_int / 10i32).to_f64(),
         subterfuge_mask_ev: sm_ev,
         uncap_fire_to_ar: ts.get(sebbuild.poe_types.STAT_UNCAPPED_FIRE_RES_TO_ARMOUR) + gs.get(sebbuild.poe_types.STAT_UNCAPPED_FIRE_RES_TO_ARMOUR),
@@ -1761,6 +1860,8 @@ pub fn resolve_ws_stats_full(
         life_regen_to_es: life_regen_to_es,
         no_life_regen: prim_no_life_regen,
         no_mana_regen: prim_no_mana_regen,
+        ev_not_hit_recently_pct: ev_not_hit_recently_pct,
+        inherent_attr_double: inherent_attr_double,
     }
 
     // 11. Raw resistances BEFORE `prim_pre_deltas` / `Adonia's Ego`.
@@ -1831,15 +1932,33 @@ pub fn resolve_ws_stats_full(
     let has_lw = lw_raw > 0.0
     let lw_cap: f64 = if has_lw { std.f64.clamp(lw_raw, 75.0, 80.0) } else { 0.0 }
 
+    // Priority-1 (`tree-1.0.0.json` node 36728 Thaumaturgical Infusion):
+    // +X% max Fire/Cold/Lightning Res per 3 socketed Red/Blue/Green Support Gems.
+    let red_supp_f: f64 = std.f64.max(0.0, opts.red_support_count.to_f64())
+    let blue_supp_f: f64 = std.f64.max(0.0, opts.blue_support_count.to_f64())
+    let green_supp_f: f64 = std.f64.max(0.0, opts.green_support_count.to_f64())
+    let per3_fire: f64 = ts.get(sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP)
+        + gs.get(sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP)
+        + prim_b.get(sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP)
+    let per3_cold: f64 = ts.get(sebbuild.poe_types.STAT_MAX_COLD_RES_PER_3_BLUE_SUPP)
+        + gs.get(sebbuild.poe_types.STAT_MAX_COLD_RES_PER_3_BLUE_SUPP)
+        + prim_b.get(sebbuild.poe_types.STAT_MAX_COLD_RES_PER_3_BLUE_SUPP)
+    let per3_light: f64 = ts.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP)
+        + gs.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP)
+        + prim_b.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP)
+    let thaum_fire: f64 = sebbuild.poe_types.floor_f64(red_supp_f / 3.0) * per3_fire
+    let thaum_cold: f64 = sebbuild.poe_types.floor_f64(blue_supp_f / 3.0) * per3_cold
+    let thaum_light: f64 = sebbuild.poe_types.floor_f64(green_supp_f / 3.0) * per3_light
+
     let max_phys_dr_cap: f64 = if (extra_uflags & UF_EX_GOREGIRDLE) != 0u64 { 50.0 } else { PLAYER_MAX_PHYS_DR_PCT }
     let max_fire_res: f64 = clamp_max_res(
-        if has_lw { lw_cap } else { BASE_MAX_RES_PCT + ts.get(sebbuild.poe_types.STAT_MAX_FIRE_RES) + gs.get(sebbuild.poe_types.STAT_MAX_FIRE_RES) + prim_b.get(sebbuild.poe_types.STAT_MAX_FIRE_RES) },
+        if has_lw { lw_cap } else { BASE_MAX_RES_PCT + ts.get(sebbuild.poe_types.STAT_MAX_FIRE_RES) + gs.get(sebbuild.poe_types.STAT_MAX_FIRE_RES) + prim_b.get(sebbuild.poe_types.STAT_MAX_FIRE_RES) + thaum_fire },
     )
     let max_cold_res: f64 = clamp_max_res(
-        if has_lw { lw_cap } else { BASE_MAX_RES_PCT + ts.get(sebbuild.poe_types.STAT_MAX_COLD_RES) + gs.get(sebbuild.poe_types.STAT_MAX_COLD_RES) + prim_b.get(sebbuild.poe_types.STAT_MAX_COLD_RES) },
+        if has_lw { lw_cap } else { BASE_MAX_RES_PCT + ts.get(sebbuild.poe_types.STAT_MAX_COLD_RES) + gs.get(sebbuild.poe_types.STAT_MAX_COLD_RES) + prim_b.get(sebbuild.poe_types.STAT_MAX_COLD_RES) + thaum_cold },
     )
     let max_light_res: f64 = clamp_max_res(
-        if has_lw { lw_cap } else { BASE_MAX_RES_PCT + ts.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES) + gs.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES) + prim_b.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES) },
+        if has_lw { lw_cap } else { BASE_MAX_RES_PCT + ts.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES) + gs.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES) + prim_b.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES) + thaum_light },
     )
     let max_chaos_res: f64 = if ci {
         100.0
@@ -2279,6 +2398,7 @@ pub fn resolve_ws_stats_full(
     out_stats.set(EX_DEFLECT_RATING, defl_rating)
     out_stats.set(EX_EV_PRE, defs.ev_pre)
     out_stats.set(EX_EV_BASE, defs.ev_base)
+    out_stats.set(EX_EV_ON_HIT, defs.evasion_on_hit)
     out_stats.set(EX_LOREWEAVE_CAP, lw_cap)
     out_stats.set(EX_LIFE_RESERVED_PCT, life_reserved_pct)
     out_stats.set(EX_RES_OVERRIDE_MASK, ov_mask.to_f64())

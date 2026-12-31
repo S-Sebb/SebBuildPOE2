@@ -1609,3 +1609,222 @@ test "W23A-01: EX_ELIGIBLE_LEECH_ACTIVE_FLAG gates Fortifying Blood" {
     assert approx(o_active.armour, 1400.0, 1e-6)
     assert approx(o_active.evasion, 1400.0, 1e-6)
 }
+
+test "W24A-02: Heavy Armour (59589) and Smith's Masterwork (9988) add to base Armour" {
+    let helm = mk_item(.Helmet, .Rare, "Helm", "Great Helm")
+    helm.req_str = 60i32
+    let boots = mk_item(.Boots, .Rare, "Boots", "Plate Greaves")
+    boots.req_str = 40i32
+    let gloves = mk_item(.Gloves, .Rare, "Gloves", "Steel Gauntlets")
+    gloves.req_str = 50i32
+
+    let st = mk_state("Warrior", 10i32, 80i32, [], [], [helm, boots, gloves])
+    st.campaign_choices.karui_lesson = .Rakiata
+
+    // 1. Heavy Armour using item req_str fallback: 150% of (60 + 40 + 50) = 225 flat; * 2.0 (+100% inc Armour) = 450.0.
+    let td_ha_fb: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_HEAVY_ARMOUR_STR_REQ_PCT, val: 150.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_PCT, val: 100.0 },
+    ]
+    let o_ha_fb = resolve_ws_stats(st, 1u8, td_ha_fb, [], [], [])
+    assert approx(o_ha_fb.armour, 450.0, 1e-6)
+
+    // 2. Explicit STAT_EX_HELM_BOOTS_GLOVES_STR_REQ (847) overrides item req_str without double-counting:
+    //    150% of 100 = 150 flat; * 2.0 = 300.0.
+    let td_ha_ex: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_HEAVY_ARMOUR_STR_REQ_PCT, val: 150.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_HELM_BOOTS_GLOVES_STR_REQ, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_PCT, val: 100.0 },
+    ]
+    let o_ha_ex = resolve_ws_stats(st, 1u8, td_ha_ex, [], [], [])
+    assert approx(o_ha_ex.armour, 300.0, 1e-6)
+
+    // 3. Smith's Masterwork (849): +600 flat Armour (e.g. 3 connected notables) * 1.5 (+50% inc) = 900.0.
+    //    Not multiplied by EX_BODY_ARMOUR_MORE_PCT.
+    let st_empty = mk_state("Warrior", 10i32, 80i32, [], [], [])
+    st_empty.campaign_choices.karui_lesson = .Rakiata
+    let td_sm: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_SMITH_MASTERWORK_ARMOUR, val: 600.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_PCT, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: EX_BODY_ARMOUR_MORE_PCT, val: 100.0 },
+    ]
+    let o_sm = resolve_ws_stats(st_empty, 1u8, td_sm, [], [], [])
+    assert approx(o_sm.armour, 900.0, 1e-6)
+
+    // 4. Combined Heavy Armour + Smith's Masterwork scale together before global Armour %.
+    let td_both: [sebbuild.poe_types.StatDelta; 4] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_HEAVY_ARMOUR_STR_REQ_PCT, val: 150.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_HELM_BOOTS_GLOVES_STR_REQ, val: 200.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_SMITH_MASTERWORK_ARMOUR, val: 400.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_PCT, val: 100.0 },
+    ]
+    let o_both = resolve_ws_stats(st_empty, 1u8, td_both, [], [], [])
+    // (300 + 400) * 2.0 = 1400.0
+    assert approx(o_both.armour, 1400.0, 1e-6)
+}
+
+test "W24A-02: Leather Bound Gauntlets (51446) adds base Evasion before Iron Reflexes" {
+    let gloves = mk_item(.Gloves, .Rare, "Iron Gauntlets", "Iron Gauntlets")
+    gloves.local.armour = 200.0
+
+    // 1. Without Iron Reflexes: base EV = 7 + 1.0 * 200 = 207; * 1.5 (+50% inc EV) = 310.5.
+    let st = mk_state("Duelist", 10i32, 80i32, [], [], [gloves.clone()])
+    st.campaign_choices.karui_lesson = .Rakiata
+    let td_ev: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_PER_GLOVE_ARMOUR, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_PCT, val: 50.0 },
+    ]
+    let o_ev = resolve_ws_stats(st, 1u8, td_ev, [], [], [])
+    assert approx(o_ev.evasion, 310.5, 1e-6)
+    assert approx(o_ev.armour, 200.0, 1e-6)
+
+    // 2. Explicit STAT_EX_GLOVES_LOCAL_ARMOUR (848) overrides without double-counting:
+    //    base EV = 7 + 1.0 * 300 = 307; * 1.0 = 307.0.
+    let td_ex: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_PER_GLOVE_ARMOUR, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_GLOVES_LOCAL_ARMOUR, val: 300.0 },
+    ]
+    let o_ex = resolve_ws_stats(st, 1u8, td_ex, [], [], [])
+    assert approx(o_ex.evasion, 307.0, 1e-6)
+
+    // 3. With Iron Reflexes: glove-derived base Evasion converts to base Armour BEFORE % modifiers.
+    //    % inc Evasion does NOT apply; % inc Armour DOES apply!
+    //    ar_base = 200 (gloves local AR) + 7 (base EV) + 200 (1.0 * 200 from 51446) = 407;
+    //    * 2.0 (+100% inc Armour) = 814.0.
+    let st_ir = mk_state("Duelist", 10i32, 80i32, [KS_IRON_REFLEXES], [], [gloves])
+    st_ir.campaign_choices.karui_lesson = .Rakiata
+    let td_ir: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_PER_GLOVE_ARMOUR, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_PCT, val: 200.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_PCT, val: 100.0 },
+    ]
+    let o_ir = resolve_ws_stats(st_ir, 1u8, td_ir, [], [], [])
+    assert approx(o_ir.evasion, 0.0, 1e-6)
+    assert approx(o_ir.armour, 814.0, 1e-6)
+}
+
+test "W24A-02: Enhanced Effectiveness (58591) doubles inherent attribute bonuses" {
+    let st_base = mk_state("Warrior", 10i32, 80i32, [], [], [])
+    let td_attrs: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEX, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INT, val: 80.0 },
+    ]
+    let td_ee: [sebbuild.poe_types.StatDelta; 4] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEX, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INT, val: 80.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INHERENT_ATTR_BONUS_DOUBLE_FLAG, val: 1.0 },
+    ]
+    let o_base = resolve_ws_stats(st_base, 1u8, td_attrs, [], [], [])
+    let o_ee = resolve_ws_stats(st_base, 1u8, td_ee, [], [], [])
+
+    // Warrior base attrs: 15 Str / 7 Dex / 7 Int => total 115 / 57 / 87.
+    // Inherent bonuses doubled (scaled by Act 3+ +5% Life & +5% Mana campaign bonuses):
+    //   Life delta = (2 * 115) * 1.05 = 241.5
+    //   Mana delta = (2 * 87) * 1.05 = 182.7
+    //   Acc delta  = 6 * 57 = 342.0
+    assert approx(o_ee.max_life - o_base.max_life, 2.0 * 115.0 * 1.05, 1e-6)
+    assert approx(o_ee.max_mana - o_base.max_mana, 2.0 * 87.0 * 1.05, 1e-6)
+    assert approx(o_ee.accuracy - o_base.accuracy, 6.0 * 57.0, 1e-6)
+
+    // With Giant's Blood (Str life halved): +1->+2 Life per Str (delta vs GB-only = +1 * 115 * 1.05).
+    let st_gb = mk_state("Warrior", 10i32, 80i32, [KS_GIANTS_BLOOD], [], [])
+    let o_gb = resolve_ws_stats(st_gb, 1u8, td_attrs, [], [], [])
+    let o_gb_ee = resolve_ws_stats(st_gb, 1u8, td_ee, [], [], [])
+    assert approx(o_gb_ee.max_life - o_gb.max_life, 1.0 * 115.0 * 1.05, 1e-6)
+    assert approx(o_gb_ee.max_life - o_base.max_life, 0.0, 1e-6)
+}
+
+test "W24A-02: Thaumaturgical Infusion (36728) max res per 3 Red/Blue/Green supports" {
+    let st = mk_state("Monk", 10i32, 80i32, [], [], [])
+    let td: [sebbuild.poe_types.StatDelta; 6] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_COLD_RES_PER_3_BLUE_SUPP, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 200.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 200.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 200.0 },
+    ]
+    let opts = ResolveStatsOpts {
+        red_support_count: 5i32,   // floor(5/3) = 1 -> 76
+        blue_support_count: 9i32,  // floor(9/3) = 3 -> 78
+        green_support_count: 2i32, // floor(2/3) = 0 -> 75
+    }
+    let o = resolve_ws_stats_full(st, 1u8, td, [], [], [], std.Set.new<i32>(), opts)
+    assert approx(o.max_res[1], 76.0, 1e-6)
+    assert approx(o.max_res[2], 78.0, 1e-6)
+    assert approx(o.max_res[3], 75.0, 1e-6)
+    assert approx(o.res[1], 76.0, 1e-6)
+    assert approx(o.res[2], 78.0, 1e-6)
+    assert approx(o.res[3], 75.0, 1e-6)
+
+    // Respects HARD_MAX_RES_PCT (90.0) clamp.
+    let opts_cap = ResolveStatsOpts {
+        red_support_count: 60i32,
+        blue_support_count: 60i32,
+        green_support_count: 60i32,
+    }
+    let o_cap = resolve_ws_stats_full(st, 1u8, td, [], [], [], std.Set.new<i32>(), opts_cap)
+    assert approx(o_cap.max_res[1], HARD_MAX_RES_PCT, 1e-6)
+    assert approx(o_cap.max_res[2], HARD_MAX_RES_PCT, 1e-6)
+    assert approx(o_cap.max_res[3], HARD_MAX_RES_PCT, 1e-6)
+}
+
+test "W24A-02: Blood Magic zeroes max_mana BEFORE mana_as_extra_es_pct" {
+    let body = mk_item(.Body, .Rare, "Regalia", "Vaal Regalia")
+    body.local.es = 100.0
+    let st_bm = mk_state("Monk", 10i32, 80i32, [KS_BLOOD_MAGIC], [], [body.clone()])
+    st_bm.campaign_choices.karui_lesson = .Rakiata
+    let td: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_FLAT, val: 1000.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_AS_EXTRA_ES_PCT, val: 10.0 },
+    ]
+    let o_bm = resolve_ws_stats(st_bm, 1u8, td, [], [], [])
+    assert approx(o_bm.max_mana, 0.0, 1e-9)
+    // Only base body ES (100.0), zero phantom ES from nonexistent Mana!
+    assert approx(o_bm.max_es, 100.0, 1e-6)
+
+    // Without Blood Magic, mana_as_extra_es_pct DOES grant ES from Mana.
+    let st_no_bm = mk_state("Monk", 10i32, 80i32, [], [], [body])
+    st_no_bm.campaign_choices.karui_lesson = .Rakiata
+    let o_no_bm = resolve_ws_stats(st_no_bm, 1u8, td, [], [], [])
+    assert o_no_bm.max_mana > 1000.0
+    assert approx(o_no_bm.max_es, 100.0 + 0.10 * o_no_bm.max_mana, 1e-6)
+}
+
+test "W24A-02: evasion_on_hit excludes Shimmering not-hit-recently evasion" {
+    let body = mk_item(.Body, .Rare, "Coat", "Silk Coat")
+    body.local.evasion = 993.0
+    let st = mk_state("Monk", 10i32, 80i32, [], [], [body])
+    st.campaign_choices.karui_lesson = .Rakiata
+
+    // 1. When STAT_EV_NOT_HIT_RECENTLY_PCT == 0.0, evasion_on_hit == evasion.
+    let td_zero: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_PCT, val: 50.0 },
+    ]
+    let o_zero = resolve_ws_stats(st, 1u8, td_zero, [], [], [])
+    assert approx(o_zero.evasion, 1500.0, 1e-6)
+    assert approx(o_zero.stats.get(EX_EV_ON_HIT), 1500.0, 1e-6)
+
+    // 2. STAT_EV_NOT_HIT_RECENTLY_PCT (845) boosts evasion but NOT EX_EV_ON_HIT.
+    let td_845: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_PCT, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT, val: 20.0 },
+    ]
+    let o_845 = resolve_ws_stats(st, 1u8, td_845, [], [], [])
+    assert approx(o_845.evasion, 1700.0, 1e-6)
+    assert approx(o_845.stats.get(EX_EV_ON_HIT), 1500.0, 1e-6)
+    assert o_845.stats.get(EX_EV_ON_HIT) < o_845.evasion
+
+    // 3. Legacy STAT_EV_NOT_BEEN_HIT_REC (190, emitted by poe_tree_data for 53941 Shimmering)
+    //    likewise boosts evasion but NOT EX_EV_ON_HIT.
+    let td_190: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_PCT, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC, val: 20.0 },
+    ]
+    let o_190 = resolve_ws_stats(st, 1u8, td_190, [], [], [])
+    assert approx(o_190.evasion, 1700.0, 1e-6)
+    assert approx(o_190.stats.get(EX_EV_ON_HIT), 1500.0, 1e-6)
+    assert o_190.stats.get(EX_EV_ON_HIT) < o_190.evasion
+}
