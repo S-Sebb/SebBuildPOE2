@@ -45,11 +45,15 @@ pub fn jewel_budget_for_stage(stage: sebbuild.poe_types.StageSpec, placeholder: 
 
 pub fn roll_value_in_range(lo: f64, hi: f64, rq: f64) -> f64 {
     let q: f64 = if rq < 0.0 { 0.0 } else if rq > 1.0 { 1.0 } else { rq }
+    if hi == lo {
+        return lo
+    }
     let raw: f64 = lo + (hi - lo) * q
-    if hi - lo >= 2.0 {
-        sebbuild.poe_types.lua_round(raw).to_f64()
-    } else if hi - lo == 0.0 {
-        lo
+    if std.f64.floor(lo) == lo && std.f64.floor(hi) == hi {
+        let rounded: f64 = std.f64.round(raw)
+        let lo_b: f64 = if lo <= hi { lo } else { hi }
+        let hi_b: f64 = if lo <= hi { hi } else { lo }
+        if rounded < lo_b { lo_b } else if rounded > hi_b { hi_b } else { rounded }
     } else {
         sebbuild.poe_types.lua_round_dec(raw, 2i32)
     }
