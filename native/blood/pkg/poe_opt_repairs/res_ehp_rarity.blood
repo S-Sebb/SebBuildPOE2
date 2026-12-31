@@ -307,6 +307,27 @@ fn flux_res_for_stat(stat_id: u16) -> sebbuild.poe_gear_synth.FluxRes {
 // 1. repair_late_resistances (Augment Swap + Flux Swap + Rare Rebuild)
 // ---------------------------------------------------------------------------
 
+priv fn flux_table_compatible_for_base(
+    table: str,
+    base_def: sebbuild.poe_types.BaseItemDef,
+) -> bool {
+    if table.len() == 0u64 { return false }
+    sebbuild.poe_items.validate_mod_table_for_base(table, base_def)
+}
+
+priv fn filter_flux_suffix_pool_for_base(
+    base_def: sebbuild.poe_types.BaseItemDef,
+    flux_suffix_pool: [sebbuild.poe_gear_synth.AffixCand],
+) -> Vec<sebbuild.poe_gear_synth.AffixCand> {
+    let out = Vec.new<sebbuild.poe_gear_synth.AffixCand>()
+    for cand in flux_suffix_pool {
+        if flux_table_compatible_for_base(cand.table, base_def) {
+            out.push(sebbuild.poe_gear_synth.clone_affix_cand(cand))
+        }
+    }
+    out
+}
+
 pub fn repair_late_resistances(
     item_db: sebbuild.poe_items.ItemDatabase,
     econ_db: sebbuild.poe_economy.EconomyDb,
@@ -440,12 +461,13 @@ pub fn repair_late_resistances(
                 if is_slot_pinned(pinned_mask, sl) { continue }
                 let .Some(it) = get_item_clone(cur_st.items.view_of(), sl) else { continue }
                 if it.rarity != .Rare { continue }
-                let b_imp = match item_db.find_base(it.base_name) {
-                    .Some(bid) => clone_stat_deltas(item_db.bases[bid.to_u64()].implicit_effects.view_of()),
-                    .None => [],
-                }
+                let .Some(bid) = item_db.find_base(it.base_name) else { continue }
+                let base_def = item_db.bases[bid.to_u64()]
+                let compat_pool = filter_flux_suffix_pool_for_base(base_def, flux_suffix_pool)
+                if compat_pool.len() == 0u64 { continue }
+                let b_imp = clone_stat_deltas(base_def.implicit_effects.view_of())
                 let .Some(sw_it) = sebbuild.poe_gear_synth.synthesize_flux_res_swap(
-                    it, b_imp.view_of(), stage, tgt_flux, .None, flux_suffix_pool, false, true
+                    it, b_imp.view_of(), stage, tgt_flux, .None, compat_pool.view_of(), false, true
                 ) else { continue }
                 let fin_sw = finalize_item_safe(item_db, sw_it, stage.char_lv)
                 let trial = with_item_replaced(cur_st, sl, fin_sw)

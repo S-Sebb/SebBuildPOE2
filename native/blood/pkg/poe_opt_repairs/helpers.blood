@@ -148,6 +148,7 @@ pub fn clone_build_state(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_type
         lucid_dreaming_color: st.lucid_dreaming_color.clone(),
         threads_of_chaos_ele: st.threads_of_chaos_ele.clone(),
         assume_surrounded: st.assume_surrounded,
+        asc_choices: st.asc_choices.clone(),
     }
 }
 

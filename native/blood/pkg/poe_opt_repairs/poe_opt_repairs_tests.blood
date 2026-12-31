@@ -997,3 +997,39 @@ test "W11-09: clone_build_state preserves lucid_dreaming_color, threads_of_chaos
     assert(cloned.threads_of_chaos_ele == "cold")
     assert(cloned.assume_surrounded)
 }
+
+test "W13-06: clone_build_state preserves asc_choices" {
+    let st = make_base_state([])
+    st.asc_choices = [(101i32, 2i32), (202i32, 3i32)]
+    let cloned = clone_build_state(st)
+    assert(cloned.asc_choices.len() == 2u64)
+    assert(cloned.asc_choices[0u64].0 == 101i32 && cloned.asc_choices[0u64].1 == 2i32)
+    assert(cloned.asc_choices[1u64].0 == 202i32 && cloned.asc_choices[1u64].1 == 3i32)
+}
+
+test "W13-06: whole_build_cost_within_budget rejects per-slot cap violation under total budget" {
+    let econ_db = make_test_econ_db()
+    // Late tier: per_slot_cap = 20.0 Div, total_cap = 40.0 Div.
+    let stage = make_stage(.Late, 10i32, false, 0.0, 0.0, .Some(40.0))
+    // Two Expensive Soul Cores (12.0 each) = 24.0 Div on Body alone (> 20.0 slot cap, < 40.0 total cap).
+    let body = make_rare_item(.Body, "Expensive Body", "Vile Robe", 2i32, [])
+    body.augments = ["Expensive Soul Core", "Expensive Soul Core"]
+    let st = make_base_state([body])
+    let (ok, tot, bd) = whole_build_cost_within_budget(econ_db, st, stage)
+    assert(tot > 20.0 && tot < 40.0)
+    assert(!ok)
+    assert(bd.violations.len() > 0u64)
+}
+
+test "W13-06: flux_table_compatible_for_base rejects Body_Armours_str_dex for Ring" {
+    let item_db = make_test_item_db()
+    let .Some(ring_bid) = item_db.find_base("Gold Ring") else { assert(false); return }
+    let ring_base = item_db.bases[ring_bid.to_u64()]
+    assert(!flux_table_compatible_for_base("Body_Armours_str_dex", ring_base))
+    assert(!flux_table_compatible_for_base("", ring_base))
+    assert(flux_table_compatible_for_base("Rings", ring_base))
+    let .Some(body_bid) = item_db.find_base("Vile Robe") else { assert(false); return }
+    let body_base = item_db.bases[body_bid.to_u64()]
+    assert(flux_table_compatible_for_base("Body_Armours_str_dex", body_base))
+    assert(!flux_table_compatible_for_base("Rings", body_base))
+}
