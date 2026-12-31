@@ -1307,3 +1307,27 @@ test "W19A-02 inherent active-skill phys conversions and Rending Dash Lv17 row" 
     assert approx_eq(lv17.attack_dmg_pct, 180.0, 0.0001)
     assert approx_eq(lv17.mana_cost, 72.0, 0.0001)
 } }
+
+test "W22A-03 Wind Blades support parses apply_x_wind_blade_stacks_on_hit" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Wind Blades (supports_1.0.1.json:43963-43988, Wind_Blades.txt:61-76,100-106):
+    // constant_stats = [["apply_x_wind_blade_stacks_on_hit", 1.0]], cost_multiplier_pct = 120,
+    // support_req_dex = 5, tier = 5, obtainable_in_101 = true.
+    let wb_id = get_support_by_name(db, "Wind Blades") ?? 65535u16
+    assert wb_id != 65535u16
+    let wb = db.supports[wb_id.to_u64()]
+    let wb_mp = db.support_mech[wb_id.to_u64()]
+    assert wb.obtainable_in_101
+    assert wb.tier == 5u8
+    assert wb.cost_mult_pct == 120u16
+    assert wb.req_dex == 5u8
+    assert wb_mp.wind_blade_stacks_on_hit == 1i32
+    assert !wb.sim_modeled
+
+    // Unrelated support keeps neutral default
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert ah_id != 65535u16
+    assert db.support_mech[ah_id.to_u64()].wind_blade_stacks_on_hit == 0i32
+} }

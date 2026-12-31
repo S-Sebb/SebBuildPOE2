@@ -183,6 +183,7 @@ pub struct SupportMechParams {
     pub req_stationary_s: f64 = 0.0,
     pub extra_charge_chance_pct: f64 = 0.0,
     pub random_extra_charge_chance_pct: f64 = 0.0,
+    pub wind_blade_stacks_on_hit: i32 = 0i32,
     pub raw_param_count: u16 = 0u16,
     pub ggpk_flag_count: u16 = 0u16,
 }
@@ -522,6 +523,11 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "chance_to_gain_1_more_random_charge_%" {
             // Charge Profusion II: 15% chance for an additional random Charge.
             mech.random_extra_charge_chance_pct = mech.random_extra_charge_chance_pct + val
+        } else if key == "apply_x_wind_blade_stacks_on_hit" {
+            // Wind Blades (Wind_Blades.txt:61-76,100-106, supports_1.0.1.json:43963-43988):
+            // "Hits from Supported Skills inflict 1 Wind Blades".
+            // Leave sim_modeled false until poe_sim / poe_sim_timeline consume wind_blade_stacks_on_hit.
+            mech.wind_blade_stacks_on_hit = mech.wind_blade_stacks_on_hit + sebbuild.poe_types.lua_round(val).to_i32()
         } else if key == "support_stronger_ignites_ignite_effect_+%_final"
             || key == "support_scouring_flame_ignite_effect_+%_final"
         {
