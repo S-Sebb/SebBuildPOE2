@@ -147,6 +147,72 @@ pub struct GearAttributeSpec {
     pub grant_dex: i32 = 0i32,
     pub grant_int: i32 = 0i32,
     pub weapon_sets_mask: u8 = 3u8,
+    /// Optional item- or weapon-specific `% reduced Attribute Requirements`
+    /// combined additively with `AttributeValidationOpts.all_equip_gem_req_red_pct`.
+    pub specific_req_red_pct: f64 = 0.0,
+}
+
+@derive(Copy, Eq)
+pub struct AttributeValidationOpts {
+    /// Additive sum of `"Equipment and Skill Gems have X% reduced Attribute Requirements"`
+    /// (nodes 3084, 18146, 53762, 35688, 45278 = 4% each in `data/reference/tree-1.0.0.json`).
+    pub all_equip_gem_req_red_pct: f64 = 0.0,
+    /// Gemling `Adaptive Capability` (node 53108 in `data/reference/tree-1.0.0.json`):
+    /// `"Attribute Requirements of Gems can be satisified by your highest Attribute"`.
+    /// Applies to Gems (active and support) only, NOT ordinary equipment.
+    pub adaptive_capability: bool = false,
+}
+
+pub fn AttributeValidationOpts.default_opts() -> AttributeValidationOpts {
+    AttributeValidationOpts {
+        all_equip_gem_req_red_pct: 0.0,
+        adaptive_capability: false,
+    }
+}
+
+/// Apply percentage Attribute Requirement reduction with PoE2 flooring:
+/// `floor(req * max(0.0, 1.0 - red_pct / 100.0) + 1e-9)`.
+pub fn apply_attr_req_reduction(req: i32, red_pct: f64) -> i32 {
+    if req <= 0i32 {
+        return 0i32
+    }
+    let mult: f64 = std.f64.max(0.0, 1.0 - red_pct / 100.0)
+    let v = sebbuild.poe_types.floor_f64(req.to_f64() * mult + 1e-9).to_i32()
+    if v > 0i32 { v } else { 0i32 }
+}
+
+/// Compute an effective equipment Attribute Requirement combining additive reduction
+/// percentages (`all_equip_gem_req_red_pct + specific_red_pct`) and a multiplicative
+/// factor (e.g. Giant's Blood 3.0x on Martial Weapons).
+pub fn effective_attr_req_value(
+    req: i32,
+    all_equip_gem_req_red_pct: f64,
+    specific_red_pct: f64,
+    req_mult: f64,
+) -> i32 {
+    if req <= 0i32 {
+        return 0i32
+    }
+    let red_mult: f64 = std.f64.max(0.0, 1.0 - (all_equip_gem_req_red_pct + specific_red_pct) / 100.0)
+    let scale: f64 = std.f64.max(0.0, req_mult) * red_mult
+    let v = sebbuild.poe_types.floor_f64(req.to_f64() * scale + 1e-9).to_i32()
+    if v > 0i32 { v } else { 0i32 }
+}
+
+/// Return the highest of Strength, Dexterity, and Intelligence.
+pub fn highest_attr(avail: AttributeTriple) -> f64 {
+    std.f64.max(avail.strength, std.f64.max(avail.dexterity, avail.intelligence))
+}
+
+/// Return the effective availability triple for checking Gem requirements.
+/// When `adaptive_capability` is true (node 53108), all three slots equal `highest_attr(avail)`.
+pub fn gem_effective_attrs(avail: AttributeTriple, adaptive_capability: bool) -> AttributeTriple {
+    if adaptive_capability {
+        let hi = highest_attr(avail)
+        AttributeTriple { strength: hi, dexterity: hi, intelligence: hi }
+    } else {
+        avail
+    }
 }
 
 pub fn GearAttributeSpec.grants(g: GearAttributeSpec) -> AttributeTriple {
@@ -214,6 +280,44 @@ priv fn push_shortfalls(mut b: std.bytes.Bytes, avail: AttributeTriple, req_str:
     }
 }
 
+priv fn push_gem_shortfalls(
+    mut b: std.bytes.Bytes,
+    avail: AttributeTriple,
+    req_str: i32,
+    req_dex: i32,
+    req_int: i32,
+    adaptive_capability: bool,
+) {
+    if !adaptive_capability {
+        push_shortfalls(mut b, avail, req_str, req_dex, req_int)
+        return
+    }
+    let hi = highest_attr(avail)
+    let first = true
+    if hi < req_str.to_f64() {
+        sb_s(mut b, "Str (highest ")
+        sb_f64_trim(mut b, hi)
+        sb_s(mut b, ") < ")
+        sb_i32(mut b, req_str)
+        first = false
+    }
+    if hi < req_dex.to_f64() {
+        if !first { sb_s(mut b, ", ") }
+        sb_s(mut b, "Dex (highest ")
+        sb_f64_trim(mut b, hi)
+        sb_s(mut b, ") < ")
+        sb_i32(mut b, req_dex)
+        first = false
+    }
+    if hi < req_int.to_f64() {
+        if !first { sb_s(mut b, ", ") }
+        sb_s(mut b, "Int (highest ")
+        sb_f64_trim(mut b, hi)
+        sb_s(mut b, ") < ")
+        sb_i32(mut b, req_int)
+    }
+}
+
 priv fn support_color_to_idx(color: str) -> i32 {
     let k = sebbuild.poe_types.norm_key(color)
     if k == "r" || k == "red" || k == "str" || k == "strength" {
@@ -258,6 +362,7 @@ priv fn absorb_non_neg(
     inc_str_pct: f64,
     inc_dex_pct: f64,
     inc_int_pct: f64,
+    all_equip_gem_req_red_pct: f64,
 ) -> u64 {
     let mask = init_mask
     let n = items.len()
@@ -270,7 +375,10 @@ priv fn absorb_non_neg(
                 continue
             }
             let it = items[idx]
-            if !has_shortfall(cur_eff, it.req_str, it.req_dex, it.req_int) {
+            let req_s = effective_attr_req_value(it.req_str, all_equip_gem_req_red_pct, it.specific_req_red_pct, 1.0)
+            let req_d = effective_attr_req_value(it.req_dex, all_equip_gem_req_red_pct, it.specific_req_red_pct, 1.0)
+            let req_i = effective_attr_req_value(it.req_int, all_equip_gem_req_red_pct, it.specific_req_red_pct, 1.0)
+            if !has_shortfall(cur_eff, req_s, req_d, req_i) {
                 nxt = nxt | bit
             }
         }
@@ -284,12 +392,13 @@ priv fn absorb_non_neg(
 
 /// Return indices of stuck items if no valid equip sequence exists.
 /// Uses monotone `absorb_non_neg` fixed point + bitmask DFS over negative-grant items.
-pub fn find_unequippable_item_indices(
+pub fn find_unequippable_item_indices_with_opts(
     base: AttributeTriple,
     items: [GearAttributeSpec],
     inc_str_pct: f64,
     inc_dex_pct: f64,
     inc_int_pct: f64,
+    opts: AttributeValidationOpts,
 ) -> Vec<u64> {
     let n = items.len()
     let stuck = Vec.new<u64>()
@@ -304,7 +413,16 @@ pub fn find_unequippable_item_indices(
     let all_mask: u64 = (1u64 << n) - 1u64
     let nn_slice = is_non_neg.view_of()
 
-    let start = absorb_non_neg(base, items, nn_slice, 0u64, inc_str_pct, inc_dex_pct, inc_int_pct)
+    let start = absorb_non_neg(
+        base,
+        items,
+        nn_slice,
+        0u64,
+        inc_str_pct,
+        inc_dex_pct,
+        inc_int_pct,
+        opts.all_equip_gem_req_red_pct,
+    )
     if start == all_mask {
         return stuck
     }
@@ -330,8 +448,20 @@ pub fn find_unequippable_item_indices(
                 continue
             }
             let it = items[idx]
-            if !has_shortfall(cur_eff, it.req_str, it.req_dex, it.req_int) {
-                let nxt = absorb_non_neg(base, items, nn_slice, mask | bit, inc_str_pct, inc_dex_pct, inc_int_pct)
+            let req_s = effective_attr_req_value(it.req_str, opts.all_equip_gem_req_red_pct, it.specific_req_red_pct, 1.0)
+            let req_d = effective_attr_req_value(it.req_dex, opts.all_equip_gem_req_red_pct, it.specific_req_red_pct, 1.0)
+            let req_i = effective_attr_req_value(it.req_int, opts.all_equip_gem_req_red_pct, it.specific_req_red_pct, 1.0)
+            if !has_shortfall(cur_eff, req_s, req_d, req_i) {
+                let nxt = absorb_non_neg(
+                    base,
+                    items,
+                    nn_slice,
+                    mask | bit,
+                    inc_str_pct,
+                    inc_dex_pct,
+                    inc_int_pct,
+                    opts.all_equip_gem_req_red_pct,
+                )
                 if nxt == all_mask {
                     return stuck
                 }
@@ -358,9 +488,29 @@ pub fn find_unequippable_item_indices(
     stuck
 }
 
+/// Return indices of stuck items if no valid equip sequence exists.
+/// Uses monotone `absorb_non_neg` fixed point + bitmask DFS over negative-grant items.
+pub fn find_unequippable_item_indices(
+    base: AttributeTriple,
+    items: [GearAttributeSpec],
+    inc_str_pct: f64,
+    inc_dex_pct: f64,
+    inc_int_pct: f64,
+) -> Vec<u64> {
+    find_unequippable_item_indices_with_opts(
+        base,
+        items,
+        inc_str_pct,
+        inc_dex_pct,
+        inc_int_pct,
+        AttributeValidationOpts.default_opts(),
+    )
+}
+
 /// Per-weapon-set verification of gear (zero self-equip loops), intrinsic active gems,
-/// and cumulative +5 per support colour.
-pub fn validate_attribute_requirements(
+/// and cumulative +5 per support colour, honoring `all_equip_gem_req_red_pct`
+/// (nodes 3084/18146/53762/35688/45278) and `adaptive_capability` (node 53108).
+pub fn validate_attribute_requirements_with_opts(
     base_attrs: AttributeTriple,
     gear: [GearAttributeSpec],
     active_gems: [ActiveGemRequirement],
@@ -369,6 +519,7 @@ pub fn validate_attribute_requirements(
     inc_str_pct: f64,
     inc_dex_pct: f64,
     inc_int_pct: f64,
+    opts: AttributeValidationOpts,
 ) -> Vec<str> {
     let errors = Vec.new<str>()
     for ws in weapon_sets {
@@ -400,7 +551,10 @@ pub fn validate_attribute_requirements(
                 }
             }
             let avail_without = scale_attrs(other_pos, inc_str_pct, inc_dex_pct, inc_int_pct)
-            if has_shortfall(avail_without, item.req_str, item.req_dex, item.req_int) {
+            let req_s = effective_attr_req_value(item.req_str, opts.all_equip_gem_req_red_pct, item.specific_req_red_pct, 1.0)
+            let req_d = effective_attr_req_value(item.req_dex, opts.all_equip_gem_req_red_pct, item.specific_req_red_pct, 1.0)
+            let req_i = effective_attr_req_value(item.req_int, opts.all_equip_gem_req_red_pct, item.specific_req_red_pct, 1.0)
+            if has_shortfall(avail_without, req_s, req_d, req_i) {
                 direct_failed[idx] = true
                 let b = sb_new()
                 sb_s(mut b, "Weapon Set ")
@@ -410,7 +564,7 @@ pub fn validate_attribute_requirements(
                 sb_s(mut b, " (")
                 sb_s(mut b, item.name)
                 sb_s(mut b, ") cannot self-equip (excluding own attributes: ")
-                push_shortfalls(mut b, avail_without, item.req_str, item.req_dex, item.req_int)
+                push_shortfalls(mut b, avail_without, req_s, req_d, req_i)
                 sb_s(mut b, ")")
                 errors.push(sb_finish(b))
             }
@@ -423,12 +577,13 @@ pub fn validate_attribute_requirements(
                 candidates.push(active_gear[idx].clone())
             }
         }
-        let stuck_idx = find_unequippable_item_indices(
+        let stuck_idx = find_unequippable_item_indices_with_opts(
             base_attrs,
             candidates.view_of(),
             inc_str_pct,
             inc_dex_pct,
             inc_int_pct,
+            opts,
         )
         if stuck_idx.len() > 0u64 {
             let b = sb_new()
@@ -448,12 +603,15 @@ pub fn validate_attribute_requirements(
             errors.push(sb_finish(b))
         }
 
-        // 3. Full equipped attribute check for items and active gems.
+        // 3. Full equipped attribute check for items (individual attrs) and active gems (adaptive_capability if set).
         let full_eff = scale_attrs(total_raw, inc_str_pct, inc_dex_pct, inc_int_pct)
         for idx in 0u64..ag_len {
             if direct_failed[idx] { continue }
             let item = active_gear[idx]
-            if has_shortfall(full_eff, item.req_str, item.req_dex, item.req_int) {
+            let req_s = effective_attr_req_value(item.req_str, opts.all_equip_gem_req_red_pct, item.specific_req_red_pct, 1.0)
+            let req_d = effective_attr_req_value(item.req_dex, opts.all_equip_gem_req_red_pct, item.specific_req_red_pct, 1.0)
+            let req_i = effective_attr_req_value(item.req_int, opts.all_equip_gem_req_red_pct, item.specific_req_red_pct, 1.0)
+            if has_shortfall(full_eff, req_s, req_d, req_i) {
                 let b = sb_new()
                 sb_s(mut b, "Weapon Set ")
                 sb_u8(mut b, ws)
@@ -462,14 +620,18 @@ pub fn validate_attribute_requirements(
                 sb_s(mut b, " (")
                 sb_s(mut b, item.name)
                 sb_s(mut b, ") unmet requirement with full gear (")
-                push_shortfalls(mut b, full_eff, item.req_str, item.req_dex, item.req_int)
+                push_shortfalls(mut b, full_eff, req_s, req_d, req_i)
                 sb_s(mut b, ")")
                 errors.push(sb_finish(b))
             }
         }
+        let gem_eff = gem_effective_attrs(full_eff, opts.adaptive_capability)
         for gem in active_gems {
             if !ws_in_mask(gem.weapon_sets_mask, ws) { continue }
-            if has_shortfall(full_eff, gem.req_str, gem.req_dex, gem.req_int) {
+            let g_req_s = apply_attr_req_reduction(gem.req_str, opts.all_equip_gem_req_red_pct)
+            let g_req_d = apply_attr_req_reduction(gem.req_dex, opts.all_equip_gem_req_red_pct)
+            let g_req_i = apply_attr_req_reduction(gem.req_int, opts.all_equip_gem_req_red_pct)
+            if has_shortfall(gem_eff, g_req_s, g_req_d, g_req_i) {
                 let b = sb_new()
                 sb_s(mut b, "Weapon Set ")
                 sb_u8(mut b, ws)
@@ -478,13 +640,13 @@ pub fn validate_attribute_requirements(
                 sb_s(mut b, " (Lv")
                 sb_i32(mut b, gem.level)
                 sb_s(mut b, ") unmet requirement (")
-                push_shortfalls(mut b, full_eff, gem.req_str, gem.req_dex, gem.req_int)
+                push_gem_shortfalls(mut b, full_eff, g_req_s, g_req_d, g_req_i, opts.adaptive_capability)
                 sb_s(mut b, ")")
                 errors.push(sb_finish(b))
             }
         }
 
-        // 4. Cumulative +5 per support colour.
+        // 4. Cumulative +5 per support colour (Adaptive Capability applies to Gems; Skill Gem req reduction does not).
         let c_str = 0i32
         let c_dex = 0i32
         let c_int = 0i32
@@ -511,7 +673,7 @@ pub fn validate_attribute_requirements(
         let req_s = c_str * SUPPORT_ATTR_REQ_PER_GEM
         let req_d = c_dex * SUPPORT_ATTR_REQ_PER_GEM
         let req_i = c_int * SUPPORT_ATTR_REQ_PER_GEM
-        if has_shortfall(full_eff, req_s, req_d, req_i) {
+        if has_shortfall(gem_eff, req_s, req_d, req_i) {
             let b = sb_new()
             sb_s(mut b, "Weapon Set ")
             sb_u8(mut b, ws)
@@ -524,10 +686,35 @@ pub fn validate_attribute_requirements(
             sb_s(mut b, "B x ")
             sb_i32(mut b, SUPPORT_ATTR_REQ_PER_GEM)
             sb_s(mut b, ") unmet (")
-            push_shortfalls(mut b, full_eff, req_s, req_d, req_i)
+            push_gem_shortfalls(mut b, full_eff, req_s, req_d, req_i, opts.adaptive_capability)
             sb_s(mut b, ")")
             errors.push(sb_finish(b))
         }
     }
     errors
+}
+
+/// Per-weapon-set verification of gear (zero self-equip loops), intrinsic active gems,
+/// and cumulative +5 per support colour.
+pub fn validate_attribute_requirements(
+    base_attrs: AttributeTriple,
+    gear: [GearAttributeSpec],
+    active_gems: [ActiveGemRequirement],
+    support_gems: [SupportGemRequirement],
+    weapon_sets: [u8],
+    inc_str_pct: f64,
+    inc_dex_pct: f64,
+    inc_int_pct: f64,
+) -> Vec<str> {
+    validate_attribute_requirements_with_opts(
+        base_attrs,
+        gear,
+        active_gems,
+        support_gems,
+        weapon_sets,
+        inc_str_pct,
+        inc_dex_pct,
+        inc_int_pct,
+        AttributeValidationOpts.default_opts(),
+    )
 }

@@ -115,6 +115,154 @@ test "attr_equip validates circular equip and negative grant edge cases" {
     assert errs_b.len() == 3u64
 }
 
+test "R20 Code 1 #5: Adaptive Capability (53108) applies to gems only, not gear" {
+    let base = AttributeTriple.from_ints(180i32, 100i32, 10i32)
+    let empty_sg: [SupportGemRequirement; 0] = []
+    let la_gem = [
+        ActiveGemRequirement { name: "Lightning Arrow", level: 20i32, req_dex: 157i32, weapon_sets_mask: 1u8 },
+    ]
+    let dex_gear = [
+        GearAttributeSpec { slot: "Body Armour", name: "High Dex Chest", req_dex: 157i32, weapon_sets_mask: 1u8 },
+    ]
+    let empty_g: [GearAttributeSpec; 0] = []
+    let opts_adaptive = AttributeValidationOpts {
+        all_equip_gem_req_red_pct: 0.0,
+        adaptive_capability: true,
+    }
+    let opts_default = AttributeValidationOpts.default_opts()
+
+    // Without Adaptive Capability: 100 Dex < 157 Dex rejects Lightning Arrow.
+    let errs_no_ac = validate_attribute_requirements_with_opts(
+        base, empty_g, la_gem, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_default,
+    )
+    assert errs_no_ac.len() == 1u64
+    assert std.text.contains(errs_no_ac[0], "Lightning Arrow")
+
+    // With Adaptive Capability: 180 Str satisfies 157 Dex Lightning Arrow (0 errors).
+    let errs_ac_gem = validate_attribute_requirements_with_opts(
+        base, empty_g, la_gem, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_adaptive,
+    )
+    assert errs_ac_gem.len() == 0u64
+
+    // With Adaptive Capability: 157 Dex equipment is STILL rejected (100 Dex < 157 Dex).
+    let errs_ac_gear = validate_attribute_requirements_with_opts(
+        base, dex_gear, la_gem, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_adaptive,
+    )
+    assert errs_ac_gear.len() == 1u64
+    assert std.text.contains(errs_ac_gear[0], "High Dex Chest")
+    assert std.text.contains(errs_ac_gear[0], "Dex 100 < 157")
+
+    // With Adaptive Capability: gem exceeding highest attribute (190 > 180) still fails clearly.
+    let too_high_gem = [
+        ActiveGemRequirement { name: "High Int Gem", level: 20i32, req_int: 190i32, weapon_sets_mask: 1u8 },
+    ]
+    let errs_ac_too_high = validate_attribute_requirements_with_opts(
+        base, empty_g, too_high_gem, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_adaptive,
+    )
+    assert errs_ac_too_high.len() == 1u64
+    assert std.text.contains(errs_ac_too_high[0], "highest 180")
+
+    // With Adaptive Capability: cumulative support gem requirements (3 blue = 15 Int > 10 Int) are satisfied by 180 Str.
+    let blue_sups = [
+        SupportGemRequirement { name: "B1", color: "blue", weapon_sets_mask: 1u8 },
+        SupportGemRequirement { name: "B2", color: "blue", weapon_sets_mask: 1u8 },
+        SupportGemRequirement { name: "B3", color: "blue", weapon_sets_mask: 1u8 },
+    ]
+    let errs_sup_no_ac = validate_attribute_requirements_with_opts(
+        base, empty_g, la_gem, blue_sups, [1u8], 0.0, 0.0, 0.0, opts_default,
+    )
+    assert errs_sup_no_ac.len() == 2u64
+    let errs_sup_ac = validate_attribute_requirements_with_opts(
+        base, empty_g, la_gem, blue_sups, [1u8], 0.0, 0.0, 0.0, opts_adaptive,
+    )
+    assert errs_sup_ac.len() == 0u64
+}
+
+test "R20 Code 1 #6: 4% reduced Attribute Requirements (3084/18146/53762/35688/45278)" {
+    // Verify exact PoE2 floor rounding including IEEE-754 boundary (100 * (1 - 0.12) = 88).
+    assert apply_attr_req_reduction(25i32, 4.0) == 24i32
+    assert apply_attr_req_reduction(100i32, 12.0) == 88i32
+    assert apply_attr_req_reduction(10i32, 4.0) == 9i32
+    assert apply_attr_req_reduction(25i32, 120.0) == 0i32
+    // Additive stacking with weapon-specific reduction (4% + 20% = 24% -> 105 * 0.76 = 79.8 -> 79).
+    assert effective_attr_req_value(105i32, 4.0, 20.0, 1.0) == 79i32
+
+    let base = AttributeTriple.from_ints(24i32, 10i32, 10i32)
+    let helm = [
+        GearAttributeSpec { slot: "Helmet", name: "Wrapped Greathelm", req_str: 25i32, weapon_sets_mask: 1u8 },
+    ]
+    let empty_ag: [ActiveGemRequirement; 0] = []
+    let empty_sg: [SupportGemRequirement; 0] = []
+    let opts_red4 = AttributeValidationOpts {
+        all_equip_gem_req_red_pct: 4.0,
+        adaptive_capability: false,
+    }
+    let opts_default = AttributeValidationOpts.default_opts()
+
+    // Without 4% reduction: 24 Str < 25 Str rejects Wrapped Greathelm.
+    let errs_no_red = validate_attribute_requirements_with_opts(
+        base, helm, empty_ag, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_default,
+    )
+    assert errs_no_red.len() == 1u64
+    assert std.text.contains(errs_no_red[0], "Wrapped Greathelm")
+
+    // With 4% reduction: floor(25 * 0.96) = 24 Str satisfies Wrapped Greathelm.
+    let errs_red4 = validate_attribute_requirements_with_opts(
+        base, helm, empty_ag, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_red4,
+    )
+    assert errs_red4.len() == 0u64
+
+    // Active skill gem also receives the 4% reduction: floor(25 * 0.96) = 24 Str.
+    let str_gem = [
+        ActiveGemRequirement { name: "Test Slam", level: 5i32, req_str: 25i32, weapon_sets_mask: 1u8 },
+    ]
+    let errs_gem_no_red = validate_attribute_requirements_with_opts(
+        base, helm, str_gem, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_default,
+    )
+    assert errs_gem_no_red.len() == 2u64
+    let errs_gem_red4 = validate_attribute_requirements_with_opts(
+        base, helm, str_gem, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_red4,
+    )
+    assert errs_gem_red4.len() == 0u64
+
+    // Equip-order loop helper honors the reduction too (30 * 0.96 = 28.8 -> 28; base 28 breaks loop).
+    let loop_base = AttributeTriple.from_ints(28i32, 10i32, 10i32)
+    let loop_gear = [
+        GearAttributeSpec { slot: "Ring1", name: "R1", req_str: 30i32, grant_str: 10i32, weapon_sets_mask: 1u8 },
+        GearAttributeSpec { slot: "Ring2", name: "R2", req_str: 30i32, grant_str: 10i32, weapon_sets_mask: 1u8 },
+    ]
+    assert find_unequippable_item_indices(loop_base, loop_gear, 0.0, 0.0, 0.0).len() == 2u64
+    assert find_unequippable_item_indices_with_opts(loop_base, loop_gear, 0.0, 0.0, 0.0, opts_red4).len() == 0u64
+
+    // Additive stacking on equipment in validate_attribute_requirements_with_opts:
+    // 105 * (1 - (4 + 20) / 100) = 79.8 -> 79 (vs sequential floor(floor(105 * 0.8) * 0.96) = 80).
+    let weap_base = AttributeTriple.from_ints(79i32, 10i32, 10i32)
+    let weap = [
+        GearAttributeSpec {
+            slot: "Weapon1",
+            name: "Martial Weapon",
+            req_str: 105i32,
+            weapon_sets_mask: 1u8,
+            specific_req_red_pct: 20.0,
+        },
+    ]
+    assert validate_attribute_requirements_with_opts(
+        weap_base, weap, empty_ag, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_red4,
+    ).len() == 0u64
+
+    // Cumulative support gem +5 requirements are NOT reduced by Skill Gem req reduction.
+    let int_base = AttributeTriple.from_ints(24i32, 10i32, 9i32)
+    let two_blue = [
+        SupportGemRequirement { name: "B1", color: "blue", weapon_sets_mask: 1u8 },
+        SupportGemRequirement { name: "B2", color: "blue", weapon_sets_mask: 1u8 },
+    ]
+    let errs_sup_red4 = validate_attribute_requirements_with_opts(
+        int_base, helm, empty_ag, two_blue, [1u8], 0.0, 0.0, 0.0, opts_red4,
+    )
+    assert errs_sup_red4.len() == 1u64
+    assert std.text.contains(errs_sup_red4[0], "Int 9 < 10")
+}
+
 // ---------------------------------------------------------------------------
 // 2. Skill slots, Lineage Limit-1, gemFamily, Spirit (LMTG), Limited augments
 // ---------------------------------------------------------------------------
