@@ -1138,3 +1138,235 @@ test "W17A-02 Mageblood duplicate amplification preserved across finalize_item" 
     assert std.f64.abs(find_stat_val(st_u2, sebbuild.poe_types.STAT_SKILL_SPEED) - 42.0) < 1e-6
     assert std.f64.abs(find_stat_val(st_u2, sebbuild.poe_types.STAT_FIRE_RES) - 63.0) < 1e-6
 }
+
+fn count_stat_id(stats: [sebbuild.poe_types.StatDelta], id: u16) -> u64 {
+    let cnt = 0u64
+    for d in stats {
+        if d.id == id {
+            cnt = cnt + 1u64
+        }
+    }
+    cnt
+}
+
+test "W20A-14 finalize_item preserves Blood Magic and all item-granted keystone flags" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    // 1. Blood Price without pre-populated STAT_EX_BLOOD_MAGIC_FLAG
+    let bp_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Blood Price",
+        base_name: "Fierce Greathelm",
+        ilvl: 82i32,
+        req_lv: 51i32,
+        quality: 20i32,
+        unique_lines: [
+            "90% increased Armour",
+            "+200 to maximum Life",
+            "Attacks gain added Physical damage equal to 18% of their Life Cost",
+            "Enemies in your Presence have at least 10% of Life Reserved",
+            "Blood Magic",
+        ],
+    }
+    let bp_fin = finalize_item(db, mut bp_raw, 0i32, false)?
+    let bp_st = bp_fin.global_stats.view_of()
+    assert count_stat_id(bp_st, sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1u64
+    assert find_stat_val(bp_st, sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1.0
+    assert find_stat_val(bp_st, sebbuild.poe_types.STAT_LIFE_FLAT) == 200.0
+    let bp_sum = aggregate_loadout(db, [bp_fin.clone()], 1u8, false, false, 0.0, false, false)?
+    assert bp_sum.blood_magic
+
+    // 2. Blood Price WITH pre-populated STAT_EX_BLOOD_MAGIC_FLAG (no duplicate emit, idempotent)
+    let bp_pre = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Blood Price",
+        base_name: "Fierce Greathelm",
+        ilvl: 82i32,
+        req_lv: 51i32,
+        quality: 20i32,
+        unique_lines: [
+            "96% increased Armour",
+            "+210 to maximum Life",
+            "Attacks gain added Physical damage equal to 19% of their Life Cost",
+            "Enemies in your Presence have at least 10% of Life Reserved",
+            "Blood Magic",
+        ],
+        global_stats: [
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOOD_PRICE_PCT, val: 19.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT, val: 10.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG, val: 1.0 },
+        ],
+    }
+    let bp_pre_fin = finalize_item(db, mut bp_pre, 0i32, false)?
+    let bp_pre_st = bp_pre_fin.global_stats.view_of()
+    assert count_stat_id(bp_pre_st, sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1u64
+    assert find_stat_val(bp_pre_st, sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1.0
+    assert find_stat_val(bp_pre_st, sebbuild.poe_types.STAT_BLOOD_PRICE_PCT) == 19.0
+    assert find_stat_val(bp_pre_st, sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT) == 10.0
+
+    // Repeated finalize_item stays exact 1.0 with count 1
+    let bp_again = bp_pre_fin.clone()
+    let bp_pre_fin2 = finalize_item(db, mut bp_again, 0i32, false)?
+    let bp_pre_st2 = bp_pre_fin2.global_stats.view_of()
+    assert count_stat_id(bp_pre_st2, sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1u64
+    assert find_stat_val(bp_pre_st2, sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1.0
+
+    // 3. Blood Price with pre-populated sentinel only (no "Blood Magic" line) still preserved
+    let bp_sent = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Blood Price",
+        base_name: "Fierce Greathelm",
+        ilvl: 82i32,
+        req_lv: 51i32,
+        quality: 20i32,
+        unique_lines: ["90% increased Armour", "+200 to maximum Life"],
+        global_stats: [
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG, val: 1.0 },
+        ],
+    }
+    let bp_sent_fin = finalize_item(db, mut bp_sent, 0i32, false)?
+    assert find_stat_val(bp_sent_fin.global_stats.view_of(), sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1.0
+    let bp_sent_sum = aggregate_loadout(db, [bp_sent_fin], 1u8, false, false, 0.0, false, false)?
+    assert bp_sent_sum.blood_magic
+
+    // 4. Blood Magic via corrupted implicit line and alternate wording
+    let bm_corr = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Rare,
+        name: "Test Helm",
+        base_name: "Fierce Greathelm",
+        ilvl: 82i32,
+        req_lv: 51i32,
+        corrupted: true,
+        corrupted_implicit_lines: ["Blood Magic"],
+    }
+    let bm_corr_fin = finalize_item(db, mut bm_corr, 0i32, false)?
+    assert find_stat_val(bm_corr_fin.global_stats.view_of(), sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1.0
+
+    let bm_alt = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Alt Blood Magic Helm",
+        base_name: "Fierce Greathelm",
+        ilvl: 82i32,
+        req_lv: 51i32,
+        unique_lines: ["Remove all Mana. Spend Life instead."],
+    }
+    let bm_alt_fin = finalize_item(db, mut bm_alt, 0i32, false)?
+    assert find_stat_val(bm_alt_fin.global_stats.view_of(), sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1.0
+
+    // 5. Xoph's Blood (Avatar of Fire)
+    let xb_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        rarity: .Unique,
+        name: "Xoph's Blood",
+        base_name: "Amber Amulet",
+        ilvl: 82i32,
+        req_lv: 52i32,
+        unique_lines: [
+            "15% increased maximum Life",
+            "+75% to Fire Resistance",
+            "15% of Non-Fire Damage is taken as Fire damage",
+            "Enemies in your Presence have -25% to Fire Resistance",
+            "Avatar of Fire",
+        ],
+    }
+    let xb_fin = finalize_item(db, mut xb_raw, 0i32, false)?
+    assert count_stat_id(xb_fin.global_stats.view_of(), sebbuild.poe_types.STAT_AVATAR_OF_FIRE) == 1u64
+    assert find_stat_val(xb_fin.global_stats.view_of(), sebbuild.poe_types.STAT_AVATAR_OF_FIRE) == 1.0
+
+    // 6. Visage of Ayah (Eldritch Battery)
+    let va_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Visage of Ayah",
+        base_name: "Beaded Circlet",
+        ilvl: 82i32,
+        req_lv: 16i32,
+        unique_lines: [
+            "65% increased Energy Shield",
+            "12% increased Rarity of Items found",
+            "25% increased Critical Hit Chance",
+            "+15% to Lightning Resistance",
+            "Eldritch Battery",
+        ],
+    }
+    let va_fin = finalize_item(db, mut va_raw, 0i32, false)?
+    assert count_stat_id(va_fin.global_stats.view_of(), sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY) == 1u64
+    assert find_stat_val(va_fin.global_stats.view_of(), sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY) == 1.0
+
+    // 7. Treefingers (Giant's Blood)
+    let tf_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Gloves,
+        rarity: .Unique,
+        name: "Treefingers",
+        base_name: "Riveted Mitts",
+        ilvl: 82i32,
+        req_lv: 11i32,
+        unique_lines: [
+            "45% increased Armour",
+            "Adds 8 to 14 Physical Damage to Attacks",
+            "5% reduced Attack Speed",
+            "+18 to Strength",
+            "25% increased Stun Buildup",
+            "Ignore Strength Requirements of main hand Weapon",
+            "Giant's Blood",
+        ],
+    }
+    let tf_fin = finalize_item(db, mut tf_raw, 0i32, false)?
+    assert count_stat_id(tf_fin.global_stats.view_of(), sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD) == 1u64
+    assert find_stat_val(tf_fin.global_stats.view_of(), sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD) == 1.0
+
+    // 8. Geofri's Sanctuary (Zealot's Oath)
+    let gs_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Body,
+        rarity: .Unique,
+        name: "Geofri's Sanctuary",
+        base_name: "Revered Vestments",
+        ilvl: 82i32,
+        req_lv: 61i32,
+        unique_lines: [
+            "175% increased Armour",
+            "+15% to all Elemental Resistances",
+            "Zealot's Oath",
+        ],
+    }
+    let gs_fin = finalize_item(db, mut gs_raw, 0i32, false)?
+    assert find_stat_val(gs_fin.global_stats.view_of(), sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN) == 1.0
+
+    // 9. Atziri's Acuity (Vaal Pact) & Ezomyte Peak (Unwavering Stance)
+    let aa_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Gloves,
+        rarity: .Unique,
+        name: "Atziri's Acuity",
+        base_name: "Moulded Mitts",
+        ilvl: 82i32,
+        req_lv: 33i32,
+        unique_lines: ["175% increased Armour", "+125 to maximum Life", "Vaal Pact"],
+    }
+    let aa_fin = finalize_item(db, mut aa_raw, 0i32, false)?
+    assert find_stat_val(aa_fin.global_stats.view_of(), sebbuild.poe_types.STAT_EX_VAAL_PACT_FLAG) == 1.0
+
+    let ep_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Ezomyte Peak",
+        base_name: "Soldier Greathelm",
+        ilvl: 82i32,
+        req_lv: 12i32,
+        unique_lines: ["75% increased Armour", "+65 to maximum Life", "Unwavering Stance"],
+    }
+    let ep_fin = finalize_item(db, mut ep_raw, 0i32, false)?
+    assert find_stat_val(ep_fin.global_stats.view_of(), sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE) == 1.0
+
+    // 10. Remaining keystone lines via parse_mod_line + FlagOr idempotency check
+    let ci_ops = parse_mod_line("Chaos Inoculation", false, false)
+    assert ci_ops.len() == 1u64 && ci_ops[0].stat_id == sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION && ci_ops[0].mode == .FlagOr
+    let rt_ops = parse_mod_line("Resolute Technique", false, false)
+    assert rt_ops.len() == 1u64 && rt_ops[0].stat_id == sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE && rt_ops[0].mode == .FlagOr
+    let ir_ops = parse_mod_line("Iron Reflexes", false, false)
+    assert ir_ops.len() == 1u64 && ir_ops[0].stat_id == sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES && ir_ops[0].mode == .FlagOr
+}

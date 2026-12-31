@@ -735,6 +735,47 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         ops.push(ModOp.local(LOCAL_STAT_NO_PHYS_DMG, 1.0))
         return ops
     }
+    // Item-granted keystone flags (verified against data/poe2db_1.0/uniques_1.0.json & augments_1.0.json)
+    if s == "blood magic" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG, .FlagOr, 1.0))
+        return ops
+    }
+    if s == "vaal pact" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_EX_VAAL_PACT_FLAG, .FlagOr, 1.0))
+        return ops
+    }
+    if s == "avatar of fire" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_AVATAR_OF_FIRE, .FlagOr, 1.0))
+        return ops
+    }
+    if s == "chaos inoculation" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION, .FlagOr, 1.0))
+        return ops
+    }
+    if s == "eldritch battery" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY, .FlagOr, 1.0))
+        return ops
+    }
+    if s == "resolute technique" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE, .FlagOr, 1.0))
+        return ops
+    }
+    if s == "iron reflexes" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES, .FlagOr, 1.0))
+        return ops
+    }
+    if s == "giant's blood" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD, .FlagOr, 1.0))
+        return ops
+    }
+    if s == "zealot's oath" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN, .FlagOr, 1.0))
+        return ops
+    }
+    if s == "unwavering stance" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE, .FlagOr, 1.0))
+        return ops
+    }
 
     if nums.len() == 0u64 {
         return ops

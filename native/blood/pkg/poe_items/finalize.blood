@@ -106,7 +106,17 @@ fn is_non_derived_sentinel_stat(id: u16) -> bool {
     id == sebbuild.poe_types.STAT_GREENTUSK_PARRY_ENGAGE ||
     id == sebbuild.poe_types.STAT_UNMODIFIABLE ||
     id == sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ ||
-    id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ
+    id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ ||
+    id == sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG ||
+    id == sebbuild.poe_types.STAT_EX_VAAL_PACT_FLAG ||
+    id == sebbuild.poe_types.STAT_AVATAR_OF_FIRE ||
+    id == sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION ||
+    id == sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY ||
+    id == sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE ||
+    id == sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES ||
+    id == sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD ||
+    id == sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN ||
+    id == sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE
 }
 
 fn is_flask_intrinsic_stat(id: u16) -> bool {
@@ -987,6 +997,12 @@ pub fn finalize_item(
         apply_stat_merge(mut glob, sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS, sebbuild.poe_types.lua_round_dec(mps, 4i32), .Max)
     }
 
+    // Emit canonical stat flag for Blood Magic whenever detected in flags
+    // (covers "Blood Magic" and "Remove all Mana. Spend Life instead" across all line sources).
+    if (flags & FLAG_BLOOD_MAGIC) != 0u64 {
+        apply_stat_merge(mut glob, sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG, 1.0, .FlagOr)
+    }
+
     // Restore only explicit unique-only non-derived sentinel stats that are not produced by mod parsing.
     for pd in preserved_sentinels {
         let idx = pd.id.to_u64()
@@ -1290,7 +1306,8 @@ pub fn aggregate_loadout(
                                  sb.get(sebbuild.poe_types.STAT_INEVITABLE_ATTACK_CRITS) > 0.0,
         phys_taken_as_fire_pct: sb.get(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_FIRE),
         soul_tether: (total_flags & FLAG_SOUL_TETHER) != 0u64 || sb.get(sebbuild.poe_types.STAT_SOUL_TETHER) > 0.0,
-        blood_magic: (total_flags & FLAG_BLOOD_MAGIC) != 0u64,
+        blood_magic: (total_flags & FLAG_BLOOD_MAGIC) != 0u64 ||
+                     sb.get(sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) > 0.0,
         blood_price_pct: sb.get(sebbuild.poe_types.STAT_BLOOD_PRICE_PCT),
         crit_ignores_ele_res: (total_flags & FLAG_CRIT_IGNORES_ELE_RES) != 0u64 ||
                               sb.get(sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES) > 0.0,
