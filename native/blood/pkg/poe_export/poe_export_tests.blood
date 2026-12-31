@@ -4432,3 +4432,233 @@ test "W27B-05: R23 Blasphemy XML folding, manual curses, zh_TW cautions, Offhand
         assert !mb_loc.contains("Legacy of")
     }
 }
+
+test "W28A-09: R24 unforced XML boss WS, Voices-granted sockets in .build, HotW life-cost Zerphi, unusable primary_boss Skewer" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let tree_vars = load_tree_variants(rpaths.tree_json)
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let node_str_ids = load_node_str_ids(rpaths.tree_json)
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+
+        // 1. R24 Code 4 #1: Unforced PoB XML resolves Boss WS identically to guide when primary_boss is WS1+WS2
+        //    and exclusive boss mark/curse/warcry sits on WS2 (e.g. Worldcutter on mask=3, Sniper's Mark on WS2).
+        let ws_ind_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        ws_ind_sr.state.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Main Sword", base_name: "Bastard Sword" },
+        ]
+        ws_ind_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "primary_boss",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Sniper's Mark", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 2u8, role: "mark",
+            },
+        ]
+        let pob_ws_ind = build_pob_stage_spec_full_with_variants(
+            maa_spec, ws_ind_sr, raw_tree, gem_db, .None, Map.new<str, str>(), tree_vars, .None,
+        )
+        assert pob_ws_ind.use_second_weapon_set
+        let ind_en = state_derived_description(ch_spec, ws_ind_sr, .En, gem_db, zh_dict)
+        let ind_zh = state_derived_description(maa_spec, ws_ind_sr, .ZhTw, gem_db, zh_dict)
+        assert ind_en.contains("{Boss:} (Set II)")
+        assert ind_zh.contains("{打王：}（套裝 II）")
+
+        let xml_opts = sebbuild.poe_export_core.PobXmlOptions {
+            class_name: maa_spec.class_name.clone(),
+            ascend_class_name: "Master at Arms",
+            player_stats: [],
+            notes: "",
+            active_stage_index: 1i32,
+            resistance_penalty: -60i32,
+            num_weapon_sets: 2i32,
+        }
+        let .Ok(ws_ind_xml) = sebbuild.poe_export_core.build_pob2_xml_with_weapon_sets([pob_ws_ind], xml_opts) else {
+            assert false
+            return ()
+        }
+        assert ws_ind_xml.contains("useSecondWeaponSet=\"true\"")
+
+        // WS1-exclusive Sniper's Mark resolves Boss WS to Set I -> useSecondWeaponSet="false"
+        let ws1_ind_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        ws1_ind_sr.state.items = ws_ind_sr.state.items.clone()
+        ws1_ind_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "primary_boss",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Sniper's Mark", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 1u8, role: "mark",
+            },
+        ]
+        let pob_ws1_ind = build_pob_stage_spec_full_with_variants(
+            maa_spec, ws1_ind_sr, raw_tree, gem_db, .None, Map.new<str, str>(), tree_vars, .None,
+        )
+        assert !pob_ws1_ind.use_second_weapon_set
+
+        // WS2-exclusive manual curse (non-triggered) resolves Boss WS to Set II -> useSecondWeaponSet="true"
+        let ws2_curse_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        ws2_curse_sr.state.items = ws_ind_sr.state.items.clone()
+        ws2_curse_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "primary_boss",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Despair", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 2u8, role: "curse",
+            },
+        ]
+        let pob_ws2_curse = build_pob_stage_spec_full_with_variants(
+            maa_spec, ws2_curse_sr, raw_tree, gem_db, .None, Map.new<str, str>(), tree_vars, .None,
+        )
+        assert pob_ws2_curse.use_second_weapon_set
+
+        // 2. R24 Code 4 #2: Voices-granted jewel socket (62152 `voices_jewel_slot1`) NOT in alloc
+        //    must still be emitted in BOTH EN and zh_TW .build guides with a clean label.
+        let voices_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        voices_sr.state.ws2_nodes = [26725i32]
+        voices_sr.state.jewels = [
+            sebbuild.poe_types.JewelRecord {
+                kind: .Voices,
+                socket_nid: 26725i32,
+                name: "Voices",
+                base_name: "Sapphire",
+                level_bonus: 2i32,
+            },
+            sebbuild.poe_types.JewelRecord {
+                kind: .HeartOfTheWell,
+                socket_nid: 62152i32,
+                name: "Heart of the Well",
+                base_name: "Diamond",
+                mod_keys: ["mana_cost_converted_to_life"],
+                mod_vals: [3.0],
+            },
+        ]
+        let voices_doc_en = build_stage_build_doc_full(
+            ch_spec, voices_sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "",
+        )
+        let voices_doc_zh = build_stage_build_doc_full(
+            maa_spec, voices_sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "",
+        )
+        assert voices_doc_en.contains("voices_jewel_slot1")
+        assert voices_doc_en.contains("Heart of the Well")
+        assert voices_doc_en.contains("Granted by Voices (Sinister Jewel socket)")
+        assert voices_doc_en.contains("\"weapon_set\":2") || voices_doc_en.contains("\"weapon_set\": 2")
+        assert voices_doc_zh.contains("voices_jewel_slot1")
+        assert voices_doc_zh.contains("水井之心")
+        assert voices_doc_zh.contains("由「嗓音」配置（不祥珠寶插槽）")
+
+        // 3. R24 Code 4 #3: Heart of the Well mana_cost_converted_to_life=3 satisfies Zerphi's Infamy Life-spend
+        //    (no false missing-Life-spend caution, and Skewer appears cleanly as a Glory skill in EN & zh_TW).
+        let hotw_sk_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        hotw_sk_sr.state.shared_nodes = [26725i32]
+        hotw_sk_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 2u8, role: "primary_boss",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Skewer", gem_lv: 20i32, quality: 0i32,
+                supports: ["Zerphi's Infamy"], enabled: true, weapon_sets_mask: 2u8, role: "travel",
+            },
+        ]
+        hotw_sk_sr.state.jewels = [
+            sebbuild.poe_types.JewelRecord {
+                kind: .HeartOfTheWell,
+                socket_nid: 26725i32,
+                name: "Heart of the Well",
+                base_name: "Diamond",
+                mod_keys: ["mana_cost_converted_to_life"],
+                mod_vals: [3.0],
+            },
+        ]
+        let hotw_en = state_derived_description(ch_spec, hotw_sk_sr, .En, gem_db, zh_dict)
+        let hotw_zh = state_derived_description(maa_spec, hotw_sk_sr, .ZhTw, gem_db, zh_dict)
+        assert !hotw_en.contains("no Life-spending mechanism")
+        assert !hotw_zh.contains("無其他耗血機制")
+        let .Some(h_en_s) = find_substr(hotw_en, "{Boss:}", 0u64) else { assert false; return () }
+        let h_en_e = find_substr(hotw_en, "\n", h_en_s) ?? hotw_en.len()
+        assert hotw_en[h_en_s..h_en_e].contains("Skewer (Glory-gated:")
+        let .Some(h_zh_s) = find_substr(hotw_zh, "{打王：}", 0u64) else { assert false; return () }
+        let h_zh_e = find_substr(hotw_zh, "\n", h_zh_s) ?? hotw_zh.len()
+        assert hotw_zh[h_zh_s..h_zh_e].contains("榮耀門檻")
+
+        // Heart of the Well inside a Voices-granted socket (62152) also counts as Life-spend!
+        let hotw_voices_sr = hotw_sk_sr.clone()
+        hotw_voices_sr.state.jewels = voices_sr.state.jewels.clone()
+        let hv_en = state_derived_description(ch_spec, hotw_voices_sr, .En, gem_db, zh_dict)
+        assert !hv_en.contains("no Life-spending mechanism")
+        assert hv_en.contains("Glory-gated")
+
+        // Item unique_lines "10% of Skill Mana Costs Converted to Life Costs" also counts as Life-spend!
+        let item_m2l_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        item_m2l_sr.state.skills = hotw_sk_sr.state.skills.clone()
+        item_m2l_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Body, rarity: .Unique, name: "Cost Chest", base_name: "Expert Waxed Jacket",
+                unique_lines: ["10% of Skill Mana Costs Converted to Life Costs"],
+            },
+        ]
+        let im_en = state_derived_description(ch_spec, item_m2l_sr, .En, gem_db, zh_dict)
+        assert !im_en.contains("no Life-spending mechanism")
+        assert im_en.contains("Glory-gated")
+
+        // 4. R24 Code 4 #4: Unusable primary_boss Skewer (Zerphi's Infamy + NO Life-spending mechanism)
+        //    must NEVER fall back to plain Skewer in the Boss rotation (EN & zh_TW).
+        // 4a. With another castable attack (Worldcutter) -> replaces blocked Skewer with Worldcutter.
+        let sk_pri_fb_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        sk_pri_fb_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Skewer", gem_lv: 20i32, quality: 0i32,
+                supports: ["Zerphi's Infamy"], enabled: true, weapon_sets_mask: 2u8, role: "primary_boss",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 2u8, role: "clear",
+            },
+        ]
+        let fb_en = state_derived_description(ch_spec, sk_pri_fb_sr, .En, gem_db, zh_dict)
+        let fb_zh = state_derived_description(maa_spec, sk_pri_fb_sr, .ZhTw, gem_db, zh_dict)
+        let .Some(fb_en_s) = find_substr(fb_en, "{Boss:}", 0u64) else { assert false; return () }
+        let fb_en_e = find_substr(fb_en, "\n", fb_en_s) ?? fb_en.len()
+        let fb_en_line = fb_en[fb_en_s..fb_en_e]
+        assert fb_en_line.contains("Worldcutter")
+        assert !fb_en_line.contains("Skewer")
+        assert fb_en.contains("no Life-spending mechanism")
+        let wc_zh_nm = loc_skill_name("Worldcutter", .ZhTw, gem_db, zh_dict)
+        let sk_zh_nm = loc_skill_name("Skewer", .ZhTw, gem_db, zh_dict)
+        let .Some(fb_zh_s) = find_substr(fb_zh, "{打王：}", 0u64) else { assert false; return () }
+        let fb_zh_e = find_substr(fb_zh, "\n", fb_zh_s) ?? fb_zh.len()
+        let fb_zh_line = fb_zh[fb_zh_s..fb_zh_e]
+        assert fb_zh_line.contains(wc_zh_nm)
+        assert !fb_zh_line.contains(sk_zh_nm)
+        assert fb_zh.contains("無其他耗血機制")
+
+        // 4b. With NO other castable attack -> marks Skewer explicitly uncastable instead of plain Skewer.
+        let sk_pri_alone_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        sk_pri_alone_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Skewer", gem_lv: 20i32, quality: 0i32,
+                supports: ["Zerphi's Infamy"], enabled: true, weapon_sets_mask: 2u8, role: "primary_boss",
+            },
+        ]
+        let al_en = state_derived_description(ch_spec, sk_pri_alone_sr, .En, gem_db, zh_dict)
+        let al_zh = state_derived_description(maa_spec, sk_pri_alone_sr, .ZhTw, gem_db, zh_dict)
+        let .Some(al_en_s) = find_substr(al_en, "{Boss:}", 0u64) else { assert false; return () }
+        let al_en_e = find_substr(al_en, "\n", al_en_s) ?? al_en.len()
+        assert al_en[al_en_s..al_en_e].contains("Skewer (uncastable: needs 1,000 Life spent for Glory)")
+        assert al_en.contains("no Life-spending mechanism")
+        let .Some(al_zh_s) = find_substr(al_zh, "{打王：}", 0u64) else { assert false; return () }
+        let al_zh_e = find_substr(al_zh, "\n", al_zh_s) ?? al_zh.len()
+        assert al_zh[al_zh_s..al_zh_e].contains("${sk_zh_nm}（無法施放：需先耗 1,000 生命集榮耀）")
+        assert al_zh.contains("無其他耗血機制")
+    }
+}
