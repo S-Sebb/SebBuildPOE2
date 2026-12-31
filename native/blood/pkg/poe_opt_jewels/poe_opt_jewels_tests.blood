@@ -1541,3 +1541,93 @@ test "W20A-07: Time-Lost Emerald Evasive and of Alacrity round-trip mod_targets 
         }
     }
 } }
+
+test "R20 Chayula: exclude dead Ancestral Boost and Quiver anoints on dagger build" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
+
+    let st_dagger = make_base_state([], .Some(make_amulet(0i32, "", [])))
+    st_dagger.class_name = "Monk"
+    st_dagger.ascendancy = "Acolyte of Chayula"
+    st_dagger.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Dagger",
+        base_name: "Skinning Knife",
+    })
+
+    let stage = make_stage(.Mid, .None)
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(1i32)
+    let ctx = make_test_ctx(stage, cfg, g, bundle.csr, bundle.raw_id_to_idx, root_raw, .None, 90i32)
+
+    // Without Ancestral Boost or Bow/Quiver, 5410 (Channelled Heritage), 30341 (Master Fletching),
+    // and 30132 (Wrapped Quiver) must all be excluded even when ctx.dead_nodes is empty.
+    let cands_dagger = collect_anoint_candidates(st_dagger, ctx)
+    assert cands_dagger.len() > 0u64
+    for c in cands_dagger {
+        assert c.raw_id != 5410i32
+        assert c.raw_id != 30341i32
+        assert c.raw_id != 30132i32
+    }
+
+    // Even if a dagger build already had Channelled Heritage anointed, it must not be re-emitted.
+    let st_dagger_prev = make_base_state([], .Some(make_amulet(5410i32, "Channelled Heritage", [])))
+    st_dagger_prev.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Dagger",
+        base_name: "Skinning Knife",
+    })
+    for c in collect_anoint_candidates(st_dagger_prev, ctx) {
+        assert c.raw_id != 5410i32
+    }
+
+    // With an Ancestral Boost source (Fist of War I support), 5410 becomes eligible again,
+    // while quiver notables stay excluded without a Bow/Quiver.
+    let st_anc = make_base_state([], .Some(make_amulet(0i32, "", [])))
+    st_anc.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Dagger",
+        base_name: "Skinning Knife",
+    })
+    st_anc.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Ice Strike",
+        supports: ["Fist of War I"],
+        enabled: true,
+    })
+    let saw_5410_anc = false
+    for c in collect_anoint_candidates(st_anc, ctx) {
+        if c.raw_id == 5410i32 { saw_5410_anc = true }
+        assert c.raw_id != 30341i32
+        assert c.raw_id != 30132i32
+    }
+    assert saw_5410_anc
+
+    // With a Bow and Quiver equipped, 30341 (Master Fletching) and 30132 (Wrapped Quiver) are eligible,
+    // while 5410 stays excluded without an Ancestral Boost source.
+    let st_bow = make_base_state([], .Some(make_amulet(0i32, "", [])))
+    st_bow.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Bow",
+        base_name: "Dualstring Bow",
+    })
+    st_bow.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Offhand1,
+        rarity: .Rare,
+        name: "Test Quiver",
+        base_name: "Broadhead Quiver",
+    })
+    let saw_30341_bow = false
+    let saw_30132_bow = false
+    for c in collect_anoint_candidates(st_bow, ctx) {
+        assert c.raw_id != 5410i32
+        if c.raw_id == 30341i32 { saw_30341_bow = true }
+        if c.raw_id == 30132i32 { saw_30132_bow = true }
+    }
+    assert saw_30341_bow
+    assert saw_30132_bow
+} }

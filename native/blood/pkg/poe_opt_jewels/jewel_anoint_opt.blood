@@ -1273,6 +1273,135 @@ priv fn notable_has_mana_flask_stat(
     }
 }
 
+priv fn is_ancestral_boost_support_name(name: str) -> bool {
+    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
+    low == "ahuana's aid"
+        || low == "ancestral advantage"
+        || low == "ancestral aid"
+        || low == "ancestral call i"
+        || low == "ancestral call ii"
+        || low == "ancestral crescendo"
+        || low == "ancestral inferno"
+        || low == "fist of war i"
+        || low == "fist of war ii"
+        || low == "fist of war iii"
+        || low == "ngamahu's fire"
+}
+
+priv fn is_ancestral_boost_unique_name(name: str) -> bool {
+    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
+    low == "riptide"
+        || low == "ashcaller"
+        || low == "ako's answer"
+        || low == "surge of the tide"
+}
+
+priv fn state_has_ancestral_boost(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    // Datamined passive tree granters in data/reference/tree-1.0.0.json:
+    // 3762 (Ancestral Empowerment), 4331 (Guided Hand), 3663 (Kaom's Blessing).
+    if alloc.contains(3762i32) || alloc.contains(4331i32) || alloc.contains(3663i32) {
+        return true
+    }
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        for sup in eq.supports {
+            if is_ancestral_boost_support_name(sup) {
+                return true
+            }
+        }
+    }
+    for it in state.items {
+        if is_ancestral_boost_unique_name(it.name) {
+            return true
+        }
+        for ul in it.unique_lines {
+            let ulow = sebbuild.poe_tree_data.to_lower_ascii(ul)
+            if sebbuild.poe_tree_data.contains_sub(ulow, "is ancestrally boosted")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "are ancestrally boosted")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "become ancestrally boosted")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "becomes ancestrally boosted")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn state_has_bow_or_quiver(state: sebbuild.poe_types.BuildState) -> bool {
+    for it in state.items {
+        let low = sebbuild.poe_tree_data.to_lower_ascii(it.base_name)
+        if it.slot == .Weapon1 || it.slot == .Weapon2 || it.slot == .Weapon3 {
+            if sebbuild.poe_tree_data.contains_sub(low, "bow")
+                && !sebbuild.poe_tree_data.contains_sub(low, "crossbow")
+            {
+                return true
+            }
+        }
+        if it.slot == .Offhand1 || it.slot == .Offhand2 || it.slot == .Offhand3 {
+            if sebbuild.poe_tree_data.contains_sub(low, "quiver") {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn is_dead_anoint_stat(
+    sid: u16,
+    has_anc_boost: bool,
+    has_bow_or_quiver: bool,
+) -> bool {
+    if !has_anc_boost && sid == sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT {
+        return true
+    }
+    if !has_bow_or_quiver
+        && (sid == sebbuild.poe_types.STAT_WIDOWHAIL_QUIVER_EFF_PCT
+            || sid == sebbuild.poe_types.STAT_INC_BOW)
+    {
+        return true
+    }
+    false
+}
+
+priv fn is_dead_anoint_notable(
+    raw_id: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    has_anc_boost: bool,
+    has_bow_or_quiver: bool,
+) -> bool {
+    // Datamined pure conditional notables:
+    // 5410 (Channelled Heritage): Ancestrally Boosted Attack AoE only.
+    // 30341 (Master Fletching), 30132 (Wrapped Quiver): Equipped Quiver bonuses only.
+    if !has_anc_boost && raw_id == 5410i32 {
+        return true
+    }
+    if !has_bow_or_quiver && (raw_id == 30341i32 || raw_id == 30132i32) {
+        return true
+    }
+    match raw_to_idx.lookup(raw_id) {
+        .Some(idx) => {
+            if idx < 0i32 || idx >= csr.n { return false }
+            let sb = csr.stat_off[idx.to_u64()].to_u64()
+            let se = csr.stat_off[idx.to_u64() + 1u64].to_u64()
+            if sb >= se {
+                return false
+            }
+            for si in sb..se {
+                if !is_dead_anoint_stat(csr.stat_ids[si], has_anc_boost, has_bow_or_quiver) {
+                    return false
+                }
+            }
+            true
+        }
+        .None => false,
+    }
+}
+
 pub fn collect_anoint_candidates(
     state: sebbuild.poe_types.BuildState,
     ctx: JewelOptContext,
@@ -1283,6 +1412,8 @@ pub fn collect_anoint_candidates(
         .None => return out,
     }
     let alloc = collect_all_alloc_with_disc_set(state)
+    let has_anc_boost = state_has_ancestral_boost(state, alloc)
+    let has_bow_or_quiver = state_has_bow_or_quiver(state)
     let has_cradle = false
     for it in state.items {
         if it.name == "Cradle of Blood" {
@@ -1298,7 +1429,11 @@ pub fn collect_anoint_candidates(
     let ranked = Vec.new<(f64, AnointCandidate)>()
     let anoint_nids = ctx.geom.mask_to_raw_ids(ctx.geom.anointable_notable_mask)
     for nid in anoint_nids {
-        if alloc.contains(nid) || ctx.dead_nodes.contains(nid) || nid == BANNED_PLAYFEEL_KEYSTONE_UNWAVERING {
+        if alloc.contains(nid)
+            || ctx.dead_nodes.contains(nid)
+            || nid == BANNED_PLAYFEEL_KEYSTONE_UNWAVERING
+            || is_dead_anoint_notable(nid, ctx.csr, ctx.raw_to_idx, has_anc_boost, has_bow_or_quiver)
+        {
             continue
         }
         if !seen.insert(nid) { continue }
@@ -1325,10 +1460,14 @@ pub fn collect_anoint_candidates(
         ranked.push((-pr, AnointCandidate { raw_id: nid, name: nm, cost_div: cost, prior: pr }))
     }
 
-    // Always retain the currently equipped anoint for baseline comparison.
+    // Always retain the currently equipped anoint for baseline comparison unless dead.
     let existing_nid = state.items[am_idx].anoint_node
     let existing_nm = state.items[am_idx].anoint_name.clone()
-    if existing_nid > 0i32 && !seen.contains(existing_nid) {
+    if existing_nid > 0i32
+        && !seen.contains(existing_nid)
+        && !ctx.dead_nodes.contains(existing_nid)
+        && !is_dead_anoint_notable(existing_nid, ctx.csr, ctx.raw_to_idx, has_anc_boost, has_bow_or_quiver)
+    {
         let nm = if existing_nm != "" { existing_nm } else { "${existing_nid}" }
         let cost = sebbuild.poe_economy.estimate_anoint_cost_div(ctx.econ_db, nm, ctx.stage.tier).div
         let pr = anoint_prior_score(existing_nid, ctx.csr, ctx.raw_to_idx, nw)
