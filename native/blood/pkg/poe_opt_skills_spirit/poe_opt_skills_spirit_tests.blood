@@ -1845,4 +1845,3 @@ test "W17A-12: Formative Years never picks dead Slam-only Blades of the Blackgua
     assert(!has_skill_named(out_st.skills.view_of(), "Blades of the Blackguard"))
     assert(has_skill_named(out_st.skills.view_of(), "Sand of the Dunes"))
 }
-

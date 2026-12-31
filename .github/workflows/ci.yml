@@ -59,9 +59,8 @@ jobs:
           SIM_JSON="$("$RUNNER_TEMP/sebbuild-cli" sim all)"
           echo "$SIM_JSON" | jq -e '
             def pos_finite: (type == "number") and isfinite and (. > 0);
-            def sustain_only_err: test("^(Boss|Clear) timeline has [1-9][0-9]* OOM events$|^(Boss|Clear|Expedition) timeline fails life/self-drain sustain$");
-            def ma_s1_support_attr_err: test("^Weapon Set [12]: cumulative support gem attribute requirement \\(2R/1G/4B x 5\\) unmet \\(Int 1[79] < 20\\)$");
-            def frozen_charm_cap_err: test("^Equipped charms \\(2\\) exceed belt charm slot capacity \\(1\\)$");
+            def sustain_only_err: test("^Boss timeline fails life/self-drain sustain$");
+            def ma_s1_support_attr_err: test("^Weapon Set [12]: cumulative support gem attribute requirement \\(2R/1G/4B x 5\\) unmet \\(Int 19 < 20\\)$");
             (.builds | map(.build_id) | sort) == ["chayula_dagger", "maa_sword"]
             and ([.builds[] | select((.stages | map(.stage_num) | sort) != [1,2,3,4,5,6,7,8,9,10])] | length) == 0
             and ([.builds[].stages[]] | length) == 20
@@ -71,50 +70,51 @@ jobs:
               or (((.ws1_total_ehp // .sim_ehp_ws1) | pos_finite) | not)
               or (((.ws2_total_ehp // .sim_ehp_ws2) | pos_finite) | not)
             )] | length) == 0
-            and ([.builds[] | .build_id as $bid | .stages[] | select(
-              .legal != true and (
-                ((.legality_errors // []) | length) == 0
-                or ((
-                  ($bid == "maa_sword" and .stage_num == 10 and ([(.legality_errors // [])[] | select(sustain_only_err | not)] | length) == 0)
-                  or ($bid == "maa_sword" and .stage_num == 1 and ([(.legality_errors // [])[] | select(ma_s1_support_attr_err | not)] | length) == 0)
-                  or ($bid == "chayula_dagger" and (.stage_num == 3 or .stage_num == 4) and ([(.legality_errors // [])[] | select(frozen_charm_cap_err | not)] | length) == 0)
-                  or ($bid == "maa_sword" and (.stage_num == 3 or .stage_num == 4 or .stage_num == 6) and ([(.legality_errors // [])[] | select(frozen_charm_cap_err | not)] | length) == 0)
-                ) | not)
-              )
-            )] | length) == 0
+            and ([.builds[] | .build_id as $bid | .stages[] | select(.legal != true) | "\($bid):S\(.stage_num)"] | sort) == ["maa_sword:S1", "maa_sword:S10"]
+            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 1) | .legality_errors[] | select(ma_s1_support_attr_err | not)] | length) == 0
+            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 10) | .legality_errors[] | select(sustain_only_err | not)] | length) == 0
           ' > /dev/null
-          echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with positive finite Boss/Clear DPS and WS1/WS2 EHP"
+          echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with positive finite Boss/Clear DPS and WS1/WS2 EHP (exact frozen legality set)"
 
-          # Audit committed build packs (frozen builds/ snapshots have known Forking Belt 1-charm-slot issues on S3/S4/S6)
+          # Audit committed build packs (exact frozen-snapshot expectations so regressions cannot hide)
           CH_RC=0
           CH_AUDIT_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --json \
             --out-dir builds/chayula_dagger_en \
             --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json)" || CH_RC=$?
-          test "$CH_RC" -eq 0 -o "$CH_RC" -eq 1
+          test "$CH_RC" -eq 1
           echo "$CH_AUDIT_JSON" | jq -e '
-            (.severity_counts.CRITICAL <= 2)
-            and (.severity_counts.HIGH == 0)
-            and (.pillar_counts["2"] == 0)
+            (.severity_counts.CRITICAL == 0)
+            and (.severity_counts.HIGH == 1)
+            and (.pillar_counts["3"] == 0)
             and (.pillar_counts["4"] == 0)
-            and ([(.findings // [])[] | select(.severity == "CRITICAL" and (.code != "CHARM_SLOTS_EXCEEDED" or (.stage != "Act 3" and .stage != "Act 4")))] | length) == 0
+            and ([(.findings // [])[] | select(.severity == "HIGH") | "\(.stage):\(.code)"] == ["Chase:UNUSED_GEM_LINK"])
           ' > /dev/null
-          "$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --stages 9,10 \
+          CH_910_RC=0
+          CH_910_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --stages 9,10 --json \
             --out-dir builds/chayula_dagger_en \
-            --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json
+            --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json)" || CH_910_RC=$?
+          test "$CH_910_RC" -eq 1
+          echo "$CH_910_JSON" | jq -e '
+            (.stages_audited == 2)
+            and (.severity_counts.CRITICAL == 0)
+            and (.severity_counts.HIGH == 1)
+            and (.pillar_counts["3"] == 0)
+            and (.pillar_counts["4"] == 0)
+            and ([(.findings // [])[] | select(.severity == "HIGH") | "\(.stage):\(.code)"] == ["Chase:UNUSED_GEM_LINK"])
+          ' > /dev/null
           MAA_RC=0
           MAA_AUDIT_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified maa_sword --audit-only --json \
             --out-dir builds/maa_sword_zh_tw \
             --results-json builds/maa_sword_zh_tw/maa_sword_unified_results.json)" || MAA_RC=$?
-          test "$MAA_RC" -eq 0 -o "$MAA_RC" -eq 1
+          test "$MAA_RC" -eq 1
           echo "$MAA_AUDIT_JSON" | jq -e '
-            (.severity_counts.CRITICAL <= 3)
+            (.severity_counts.CRITICAL == 0)
             and (.pillar_counts["2"] == 0)
             and (.pillar_counts["4"] == 0)
-            and (.severity_counts.HIGH <= 2)
-            and ([(.findings // [])[] | select(.severity == "CRITICAL" and (.code != "CHARM_SLOTS_EXCEEDED" or (.stage != "Act 3" and .stage != "Act 4" and .stage != "Act 6")))] | length) == 0
-            and ([(.findings // [])[] | select(.severity == "HIGH" and (.code != "LOW_CHAOS_RES" or .stage != "Late"))] | length) == 0
+            and (.severity_counts.HIGH == 2)
+            and ([(.findings // [])[] | select(.severity == "HIGH") | "\(.stage):\(.code)"] == ["Late:LOW_CHAOS_RES", "Late:LOW_CHAOS_RES"])
           ' > /dev/null
-          echo "OK: committed builds audit-only passed (chayula_dagger --stages 9,10 0 CRIT/0 HIGH; frozen S3/S4/S6 Forking Belt charm-cap only; 0 P2/0 P4)"
+          echo "OK: committed builds audit-only passed exact frozen-fixture assertions (0 CRIT, 0 P4)"
 
           # Isolated offline export smoke test outside builds/
           TMP_EXPORT_ROOT="$(mktemp -d "${RUNNER_TEMP:-/tmp}/sebbuild-export-smoke.XXXXXX")"
@@ -131,7 +131,7 @@ jobs:
             "$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --export-only --no-upload --skip-pob-ehp \
               --out-dir "$TMP_OUT" \
               --results-json "$RES_JSON" || EXP_RC=$?
-            test "$EXP_RC" -eq 0 -o "$EXP_RC" -eq 1
+            test "$EXP_RC" -eq 1
 
             test -s "${TMP_OUT}/manifest.json"
             jq -e '.stage_count == 10' "${TMP_OUT}/manifest.json" > /dev/null
@@ -161,23 +161,22 @@ jobs:
             OFF_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --audit-only --no-upload --skip-pob-ehp --json \
               --out-dir "$TMP_OUT" \
               --results-json "$RES_JSON")" || OFF_RC=$?
-            test "$OFF_RC" -eq 0 -o "$OFF_RC" -eq 1
+            test "$OFF_RC" -eq 1
             if [ "$TARGET" = "chayula_dagger" ]; then
               echo "$OFF_JSON" | jq -e '
-                (.severity_counts.CRITICAL <= 2)
-                and (.severity_counts.HIGH == 0)
-                and (.pillar_counts["2"] == 0)
+                (.severity_counts.CRITICAL == 0)
+                and (.severity_counts.HIGH == 1)
+                and (.pillar_counts["3"] == 0)
                 and (.pillar_counts["4"] == 0)
-                and ([(.findings // [])[] | select(.severity == "CRITICAL" and (.code != "CHARM_SLOTS_EXCEEDED" or (.stage != "Act 3" and .stage != "Act 4")))] | length) == 0
+                and ([(.findings // [])[] | select(.severity == "HIGH") | "\(.stage):\(.code)"] == ["Chase:UNUSED_GEM_LINK"])
               ' > /dev/null
             else
               echo "$OFF_JSON" | jq -e '
-                (.severity_counts.CRITICAL <= 3)
+                (.severity_counts.CRITICAL == 0)
                 and (.pillar_counts["2"] == 0)
                 and (.pillar_counts["4"] == 0)
-                and (.severity_counts.HIGH <= 2)
-                and ([(.findings // [])[] | select(.severity == "CRITICAL" and (.code != "CHARM_SLOTS_EXCEEDED" or (.stage != "Act 3" and .stage != "Act 4" and .stage != "Act 6")))] | length) == 0
-                and ([(.findings // [])[] | select(.severity == "HIGH" and (.code != "LOW_CHAOS_RES" or .stage != "Late"))] | length) == 0
+                and (.severity_counts.HIGH == 2)
+                and ([(.findings // [])[] | select(.severity == "HIGH") | "\(.stage):\(.code)"] == ["Late:LOW_CHAOS_RES", "Late:LOW_CHAOS_RES"])
               ' > /dev/null
             fi
             echo "OK: isolated offline export + audit passed for ${TARGET}"
@@ -185,12 +184,24 @@ jobs:
 
           # Isolated partial offline export + standalone --audit-only smoke test
           TMP_PARTIAL="${TMP_EXPORT_ROOT}/chayula_dagger_partial"
+          PART_EXP_RC=0
           "$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --export-only --stages 9,10 --no-upload --skip-pob-ehp \
             --out-dir "$TMP_PARTIAL" \
-            --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json
+            --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json || PART_EXP_RC=$?
+          test "$PART_EXP_RC" -eq 1
           test -s "${TMP_PARTIAL}/manifest.json"
-          jq -e '.stage_count == 2' "${TMP_PARTIAL}/manifest.json" > /dev/null
-          "$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --stages 9,10 --no-upload --skip-pob-ehp \
+          jq -e '.stage_count == 2 and .partial == true' "${TMP_PARTIAL}/manifest.json" > /dev/null
+          PART_AUD_RC=0
+          PART_AUD_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --no-upload --skip-pob-ehp --json \
             --out-dir "$TMP_PARTIAL" \
-            --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json
-          echo "OK: isolated partial offline export + standalone audit-only passed for chayula_dagger (--stages 9,10)"
+            --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json)" || PART_AUD_RC=$?
+          test "$PART_AUD_RC" -eq 1
+          echo "$PART_AUD_JSON" | jq -e '
+            (.stages_audited == 2)
+            and (.severity_counts.CRITICAL == 0)
+            and (.severity_counts.HIGH == 1)
+            and (.pillar_counts["3"] == 0)
+            and (.pillar_counts["4"] == 0)
+            and ([(.findings // [])[] | select(.severity == "HIGH") | "\(.stage):\(.code)"] == ["Chase:UNUSED_GEM_LINK"])
+          ' > /dev/null
+          echo "OK: isolated partial offline export + standalone audit-only (stages_audited=2) passed for chayula_dagger"

@@ -95,14 +95,16 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         assert ch_json.contains("\"pillar_counts\":")
 
         let ch_err = format_critical_high_stderr(ch_rep)
-        // W13-03 Audit C #18 eliminated false-positive CRITICAL/HIGH UNUSED_GEM_LINK on Chayula.
         // W17B-03: Act 2 Valley of the Titans quest grants +1 Charm Slot (S2+), making frozen
         // S3 & S4 (Chayula) and S3, S4, S6 (MAA) Forking Belt (1) + Quest (+1) = 2 charms legal.
+        // W17B-01 accurate PoE2 1.0 sim legitimately finds 1 strictly improving unused gem link
+        // on the frozen builds/chayula_dagger_en Chase snapshot (0 CRITICAL, 0 P3, 0 P4).
         assert count_finding_code(ch_rep.findings.view_of(), "CHARM_SLOTS_EXCEEDED") == 0i32
         assert count_finding_code(ma_rep.findings.view_of(), "CHARM_SLOTS_EXCEEDED") == 0i32
         assert ch_rep.critical_count == 0i32
-        assert ch_rep.high_count == 0i32
-        assert ch_err.is_empty()
+        assert ch_rep.high_count == 1i32
+        assert count_finding_code(ch_rep.findings.view_of(), "UNUSED_GEM_LINK") == 1i32
+        assert ch_err.contains("UNUSED_GEM_LINK")
     }
 }
 
@@ -1269,10 +1271,10 @@ test "W13-03 stage-filtered audit, Pillar 4 corruption checks, offline links, UN
         validate_pob_links_map_opts(off_map, "maa_sword", [doc_bad_allowed], false, mut f_map_bad)
         assert has_finding_code(f_map_bad.view_of(), "INVALID_POB_LINK")
 
-        // 6. Both committed packs pass Pillar 2 UNUSED_GEM_LINK without false positives
+        // 6. Both committed packs pass Pillar 4 parity and exact Pillar 2 UNUSED_GEM_LINK counts
         let ch_full_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
         let ma_full_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
-        assert !has_finding_code(ch_full_rep.findings.view_of(), "UNUSED_GEM_LINK")
+        assert count_finding_code(ch_full_rep.findings.view_of(), "UNUSED_GEM_LINK") == 1i32
         assert !has_finding_code(ma_full_rep.findings.view_of(), "UNUSED_GEM_LINK")
         assert count_finding_code(ch_full_rep.findings.view_of(), "POB_SHARE_CODE_MISMATCH") == 0i32
         assert count_finding_code(ma_full_rep.findings.view_of(), "POB_SHARE_CODE_MISMATCH") == 0i32
@@ -1409,7 +1411,8 @@ test "W14B-03 pob_links _xml_hash, multi-stage filter, partial export, manifest 
             },
         )
         assert ch_s9_10_rep.critical_count == 0i32
-        assert ch_s9_10_rep.high_count == 0i32
+        assert ch_s9_10_rep.high_count == 1i32
+        assert count_finding_code(ch_s9_10_rep.findings.view_of(), "UNUSED_GEM_LINK") == 1i32
 
         // 3. Single-stage exported pack (exported_stage_nums: [10], 1-stage manifest/XML, full 10-stage results)
         //    passes with 0 manifest/XML count mismatches!

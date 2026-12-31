@@ -3886,44 +3886,9 @@ fn finalize_and_reconcile_state(
         changed = true
     }
     // Sync charms for Oasis (25100), Act 2 quest +1, and Mageblood (3 slots).
-    // Note: clamp to `effective_belt_charm_slots` so states never fail poe_sim's
-    // belt charm slot cap check (`evaluator.blood:5024`) which omits the Act 2 quest +1.
     let ch_st = sebbuild.poe_opt_gear_assembly.sync_stage_charms_for_state(
         cur_st, stage, world.catalog, world.items,
     )
-    let has_oasis = is_node_in_slice(ch_st.shared_nodes.view_of(), 25100i32)
-        || is_node_in_slice(ch_st.ws1_nodes.view_of(), 25100i32)
-        || is_node_in_slice(ch_st.ws2_nodes.view_of(), 25100i32)
-    if !has_oasis {
-        let belt_cap = 1i32
-        let saw_belt = false
-        for it in ch_st.items.view_of() {
-            if it.slot == .Belt {
-                saw_belt = true
-                belt_cap = sebbuild.poe_opt_gear_assembly.effective_belt_charm_slots(world.catalog, it)
-                break
-            }
-        }
-        if !saw_belt { belt_cap = 1i32 }
-        let kept_c = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(ch_st.items.len())
-        let c_seen = 0i32
-        let c_trimmed = false
-        for it in ch_st.items.view_of() {
-            if it.slot == .Charm1 || it.slot == .Charm2 || it.slot == .Charm3 {
-                if c_seen < belt_cap {
-                    c_seen = c_seen + 1i32
-                    kept_c.push(sebbuild.poe_gear_synth.clone_literal_item(it))
-                } else {
-                    c_trimmed = true
-                }
-            } else {
-                kept_c.push(sebbuild.poe_gear_synth.clone_literal_item(it))
-            }
-        }
-        if c_trimmed {
-            ch_st.items = kept_c
-        }
-    }
     if charms_differ(cur_st.items.view_of(), ch_st.items.view_of()) {
         cur_st = ch_st
         changed = true

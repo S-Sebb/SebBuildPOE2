@@ -2735,8 +2735,3 @@ test "W17A-05 Heavy Projectiles projectile_component_active gate" {
     assert approx_eq(bh_off.pre_mit[DT_PHYS], 100.0, 1e-9)
     assert approx_eq(bh_off.mana_cost, 12.0, 1e-9)
 }
-
-
-
-
-
