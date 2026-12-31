@@ -41,8 +41,14 @@ priv fn build_report(
     let dw_net_dmg: f64 = if st.scenario.is_boss() {
         let avg_boss_dps: f64 = (st.total_direct_dmg + tot_dot + st.total_herald_dmg) / dur_s
         let eff_hc = cfg.heralds.clone()
-        if cfg.has_into_the_breach && cfg.itb_purple_per_stack > 0.0 && eff_hc.hoc_purple_slope == 0.07 {
-            eff_hc.hoc_purple_slope = cfg.itb_purple_per_stack
+        if cfg.has_into_the_breach
+            && (eff_hc.hoc_purple_slope == 0.07 || (cfg.remnant_delay_s > 0.0 && cfg.remnant_inc_effect_pct > 0.0))
+        {
+            if st.eff_purple_area > 0.0 && st.purple_add_area > 0.0 {
+                eff_hc.hoc_purple_slope = st.purple_add_area / st.eff_purple_area
+            } else {
+                eff_hc.hoc_purple_slope = effective_purple_flame_slope(cfg, st.remnant_bonus_inc_eff_pct)
+            }
         }
         let bonus: f64 = compute_boss_decay_window_bonus(
             eff_hc,
@@ -379,6 +385,7 @@ pub fn simulate_timeline_with_ctx<C>(
         refresh_is_leeching_active(mut st, cfg, q_step_start.life_cur, q_step_start.mana_cur, t)
         // Into the Breach / Lucid Dreaming Purple Flames (+ Remnant Resonance per-remnant delay & additive effect)
         // Updated BEFORE hit_fn so the attack at timestamp t sees up-to-date flame stacks.
+        let itb_rb_eff_m: f64 = 1.0
         if cfg.has_into_the_breach {
             let step_dt_itb: f64 = std.f64.max(0.0, t - st.itb_purple_last_t)
             st.itb_purple_last_t = t
@@ -407,10 +414,13 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.step_eff_purple = eff_p
                 st.purple_flames = eff_p
             }
-            // Red & Blue Flames of Chayula (Keywords.txt:2675-2689, Into_the_Breach.txt:50-57,156-159,236-244):
-            // Lucid Dreaming Red (56331) / Blue (26283) pass explicit `itb_red_frac` / `itb_blue_frac`.
-            // When both are `< 0.0`, fall back to splitting `(1.0 - itb_purple_frac)` equally between Red and Blue.
-            // Red leeches 20% of maximum Life; Blue leeches 20% of maximum Mana, scaled by Flame effect.
+            st.step_purple_slope = effective_purple_flame_slope(cfg, st.remnant_bonus_inc_eff_pct)
+            // Red & Blue Flames of Chayula (Keywords.txt:412-422, 463-466, 2675-2689,
+            // Into_the_Breach.txt:50-57, 156-159, 236-245):
+            // Accumulate pickups over elapsed dt (respecting Remnant Resonance delay queue)
+            // and emit ONLY complete non-hit Flame instances (`n = floor(accum)`) through
+            // `CombatSustainStepInC.non_hit_*_leech_*` so they bypass monster Leech Resistance,
+            // the 40k hit-damage cap, and primary attack-speed slicing.
             let p_frac: f64 = std.f64.clamp(cfg.itb_purple_frac, 0.0, 1.0)
             let use_explicit_rb: bool = cfg.itb_red_frac >= 0.0 || cfg.itb_blue_frac >= 0.0
             let red_frac: f64 = if use_explicit_rb {
@@ -430,7 +440,6 @@ pub fn simulate_timeline_with_ctx<C>(
                     0.0
                 }
                 let matured_rb: f64 = 0.0
-                let rem_eff_m: f64 = 1.0
                 if cfg.remnant_delay_s > 0.0 {
                     if rb_rate_now > 0.0 {
                         if st.itb_rb_delay_len < 128i32 {
@@ -457,12 +466,12 @@ pub fn simulate_timeline_with_ctx<C>(
                     // Remnant Resonance / delayed remnant supports additively combine with
                     // `cfg.itb_flame_effect_mult` (e.g. Lv 20 ItB 1.50 + 0.40 = 1.90).
                     let delayed_bonus: f64 = std.f64.max(0.0, cfg.remnant_inc_effect_pct) / 100.0
-                    rem_eff_m = std.f64.max(0.0, cfg.itb_flame_effect_mult + delayed_bonus)
+                    itb_rb_eff_m = std.f64.max(0.0, cfg.itb_flame_effect_mult + delayed_bonus)
                 } else {
                     matured_rb = rb_rate_now
                     // `itb_flame_effect_mult != 1.0` already includes base + gem + quality + remnant effect.
                     // When left at default `1.0`, preserve legacy `st.remnant_effect_mult` behavior.
-                    rem_eff_m = if cfg.itb_flame_effect_mult != 1.0 {
+                    itb_rb_eff_m = if cfg.itb_flame_effect_mult != 1.0 {
                         std.f64.max(0.0, cfg.itb_flame_effect_mult)
                     } else if st.remnant_effect_mult > 0.0 {
                         st.remnant_effect_mult
@@ -471,19 +480,11 @@ pub fn simulate_timeline_with_ctx<C>(
                     }
                 }
                 if matured_rb > 0.0 {
-                    if !cfg.chaos_inoculation && cfg.max_life > 0.0 {
-                        let red_leech: f64 = 0.20 * cfg.max_life * red_frac * matured_rb * rem_eff_m
-                        if red_leech > 0.0 {
-                            record_life_leech_instance(mut st, cfg, q_step_start.life_cur, t, false)
-                            session.ledger_hit(2i32, t, red_leech, red_leech, 0.0, true, 1.0)
-                        }
+                    if !cfg.chaos_inoculation && cfg.max_life > 0.0 && red_frac > 0.0 {
+                        st.itb_red_accum = st.itb_red_accum + red_frac * matured_rb
                     }
-                    if !cfg.blood_magic && !cfg.non_regen_mana_lock && cfg.max_mana > 0.0 {
-                        let blue_leech: f64 = 0.20 * cfg.max_mana * blue_frac * matured_rb * rem_eff_m
-                        if blue_leech > 0.0 {
-                            record_mana_leech_instance(mut st, cfg, q_step_start.mana_cur, t)
-                            session.ledger_hit(1i32, t, blue_leech, blue_leech, 0.0, true, 1.0)
-                        }
+                    if !cfg.blood_magic && !cfg.non_regen_mana_lock && cfg.max_mana > 0.0 && blue_frac > 0.0 {
+                        st.itb_blue_accum = st.itb_blue_accum + blue_frac * matured_rb
                     }
                 }
             }
@@ -891,7 +892,18 @@ pub fn simulate_timeline_with_ctx<C>(
             cycle_dmg = cycle_dmg * weakness_mult
         }
 
-        process_expired_wind_blades_session(mut st, cfg, mut session, t)
+        let packs_before_step: i32 = st.packs_killed
+        let had_due_wb: bool = st.util.wind_blades_len > 0i32 && t >= st.util.wind_blades_flush_t - 1e-9
+        let saved_wb: [f64; 16] = [0.0; 16]
+        let saved_wb_len: i32 = 0i32
+        let saved_wb_flush_t: f64 = 1e9
+        if had_due_wb {
+            saved_wb = st.util.wind_blades
+            saved_wb_len = st.util.wind_blades_len
+            saved_wb_flush_t = st.util.wind_blades_flush_t
+            st.util.wind_blades_len = 0i32
+            st.util.wind_blades_flush_t = 1e9
+        }
 
         let prev_total_dmg: f64 = st.total_direct_dmg + st.total_bleed_dmg + st.total_non_ailment_dot_dmg
         let wk_prev_direct: f64 = st.total_direct_dmg
@@ -906,6 +918,8 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Declarative attack-triggered effects & Wither/Impale/Archon tornadoes
+        // (defer Wind Blade flush until after primary attack & SW wave kill/herald resolution)
+        st.pending_sw_wave_dmg = 0.0
         step_attack_triggered_effects(
             mut st,
             cfg,
@@ -917,7 +931,7 @@ pub fn simulate_timeline_with_ctx<C>(
             eff_n_hits,
             dt,
             frac,
-            TriggerStepFlags { is_ambush, archon_on },
+            TriggerStepFlags { is_ambush, archon_on, defer_wind_blade_flush: true },
         )
 
         // Shocked ground uptime
@@ -1117,24 +1131,50 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             0.0
         }
-        let loh_f: f64 = if !cfg.chaos_inoculation && hit.loh_flat_per_hit > 0.0 {
-            hit.loh_flat_per_hit * eff_n_hits.to_f64()
+        let loh_f: f64 = if !cfg.chaos_inoculation && cfg.is_attack && is_attack && hit.loh_flat_per_hit > 0.0 {
+            hit.loh_flat_per_hit * eff_n_hits.to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
         } else {
             0.0
         }
-        let ml_elig: f64 = (if has_u32(fl, HIT_FLAG_OISINS_OATH) { h_pc + h_pf + h_pl } else { h_pp })
+        let ml_elig_base: f64 = (if has_u32(fl, HIT_FLAG_OISINS_OATH) { h_pc + h_pf + h_pl } else { h_pp })
             + (if has_u32(fl, HIT_FLAG_SAP_NIGHTMARES) { h_pch } else { 0.0 })
-        let ll_elig: f64 = if hit.life_leech_elig_override >= 0.0 {
+        let ll_elig_base: f64 = if hit.life_leech_elig_override >= 0.0 {
             hit.life_leech_elig_override * dmg_scale
         } else {
             h_pp + (if has_u32(fl, HIT_FLAG_SAP_NIGHTMARES) { h_pch } else { 0.0 })
         }
+        // Apply Skewer Weakness multiplier (`1.20x`) to hit leech total & eligible damage.
+        let leech_h_tot: f64 = h_tot * weakness_mult
+        let ml_elig: f64 = ml_elig_base * weakness_mult
+        let ll_elig: f64 = ll_elig_base * weakness_mult
         let do_ml: i32 = if !cfg.blood_magic && !cfg.non_regen_mana_lock && hit.eff_ml_pct > 0.0 && ml_elig > 0.0 {
             1i32
         } else {
             0i32
         }
         let do_ll: i32 = if cfg.has_life_drain && hit.eff_ll_pct > 0.0 && ll_elig > 0.0 { 1i32 } else { 0i32 }
+
+        // Fire ONLY complete accumulated Red/Blue Flame non-hit leech instances (`floor(accum)`).
+        let red_flame_n: i32 = 0i32
+        let red_flame_amt: f64 = 0.0
+        if cfg.has_into_the_breach && !cfg.chaos_inoculation && cfg.max_life > 0.0 && st.itb_red_accum >= 1.0 - 1e-9 {
+            let rn: i32 = std.f64.floor(st.itb_red_accum + 1e-9).to_i32()
+            if rn > 0i32 {
+                st.itb_red_accum = std.f64.max(0.0, st.itb_red_accum - rn.to_f64())
+                red_flame_n = rn
+                red_flame_amt = 0.20 * cfg.max_life * itb_rb_eff_m
+            }
+        }
+        let blue_flame_n: i32 = 0i32
+        let blue_flame_amt: f64 = 0.0
+        if cfg.has_into_the_breach && !cfg.blood_magic && !cfg.non_regen_mana_lock && cfg.max_mana > 0.0 && st.itb_blue_accum >= 1.0 - 1e-9 {
+            let bn: i32 = std.f64.floor(st.itb_blue_accum + 1e-9).to_i32()
+            if bn > 0i32 {
+                st.itb_blue_accum = std.f64.max(0.0, st.itb_blue_accum - bn.to_f64())
+                blue_flame_n = bn
+                blue_flame_amt = 0.20 * cfg.max_mana * itb_rb_eff_m
+            }
+        }
 
         let berserk_rage_for_sustain: f64 = if is_losing_rage { 0.0 } else { st.rage }
         let t_next: f64 = t + dt
@@ -1150,14 +1190,19 @@ pub fn simulate_timeline_with_ctx<C>(
             extra_self_life_spend: extra_sl,
             mana_on_hit_flat: moh_f,
             life_on_hit_flat: loh_f,
-            mana_leech_total_hit: h_tot,
+            mana_leech_total_hit: leech_h_tot,
             mana_leech_elig: ml_elig,
             mana_leech_pct: hit.eff_ml_pct,
             do_mana_leech: do_ml,
             do_life_leech: do_ll,
-            life_leech_total_hit: h_tot,
+            life_leech_total_hit: leech_h_tot,
             life_leech_elig: ll_elig,
             life_leech_pct: hit.eff_ll_pct,
+            non_hit_life_leech_amount: red_flame_amt,
+            non_hit_mana_leech_amount: blue_flame_amt,
+            hit_echo_div: echo_div,
+            non_hit_life_leech_count: red_flame_n,
+            non_hit_mana_leech_count: blue_flame_n,
         }
         let q_post = session.step_full(ail_in, sus_in)
         if do_ml != 0i32 {
@@ -1165,10 +1210,34 @@ pub fn simulate_timeline_with_ctx<C>(
             let m_cur_hit: f64 = std.f64.min(m_max_h, std.f64.max(0.0, q_pre.mana_cur - mana_spent) + moh_f)
             record_mana_leech_instance(mut st, cfg, m_cur_hit, t)
         }
+        if blue_flame_n > 0i32 && blue_flame_amt > 0.0 {
+            let m_max_f: f64 = std.f64.max(1.0, cfg.session_cfg.mana_cfg.pool_max)
+            let m_cur_f: f64 = std.f64.min(m_max_f, std.f64.max(0.0, q_pre.mana_cur - mana_spent) + moh_f)
+            let m_vp_f: bool = cfg.session_cfg.mana_cfg.vaal_pact != 0i32
+            if (m_cur_f < m_max_f - 1e-9 || m_vp_f) && cfg.session_cfg.mana_cfg.instant_leech_frac < 1.0 - 1e-9
+                && cfg.session_cfg.mana_cfg.leech_amount_mult > 0.0 && cfg.session_cfg.mana_cfg.recovery_rate_mult > 0.0
+            {
+                let dur_mf: f64 = 1.0 / std.f64.max(0.01, cfg.session_cfg.mana_cfg.leech_rate_mult)
+                st.mana_leech_until = std.f64.max(st.mana_leech_until, t + dur_mf)
+                st.is_leeching_active = true
+            }
+        }
         if do_ll != 0i32 {
             let l_max_h: f64 = std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max)
             let l_cur_hit: f64 = std.f64.min(l_max_h, std.f64.max(0.0, q_pre.life_cur - life_spent - extra_sl) + loh_f)
             record_life_leech_instance(mut st, cfg, l_cur_hit, t, sus_in.life_leech_persist_at_full_life)
+        }
+        if red_flame_n > 0i32 && red_flame_amt > 0.0 {
+            let l_max_f: f64 = std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max)
+            let l_cur_f: f64 = std.f64.min(l_max_f, std.f64.max(0.0, q_pre.life_cur - life_spent - extra_sl) + loh_f)
+            let l_vp_f: bool = cfg.session_cfg.life_cfg.vaal_pact != 0i32
+            if (l_cur_f < l_max_f - 1e-9 || l_vp_f) && cfg.session_cfg.life_cfg.instant_leech_frac < 1.0 - 1e-9
+                && cfg.session_cfg.life_cfg.leech_amount_mult > 0.0 && cfg.session_cfg.life_cfg.recovery_rate_mult > 0.0
+            {
+                let dur_lf: f64 = 1.0 / std.f64.max(0.01, cfg.session_cfg.life_cfg.leech_rate_mult)
+                st.life_leech_until = std.f64.max(st.life_leech_until, t + dur_lf)
+                st.is_leeching_active = true
+            }
         }
         // Separate Shade Dash ailment hit group scaled by `cfg.sa_rat` (pre-mit and post-mit).
         if n_sa_dash_hits > 0i32 {
@@ -1400,7 +1469,12 @@ pub fn simulate_timeline_with_ctx<C>(
                 if st.util.smark_crit_dmg_bonus_pct > 0.0 && h_tot > 0.0 && !no_damage {
                     let crit_div: f64 = std.f64.max(1.0, hit.crit_mult)
                     let one_hit_dmg: f64 = h_tot * charge_strike_dmg_mult * frac
-                    let bonus_dmg: f64 = (one_hit_dmg / crit_div) * (st.util.smark_crit_dmg_bonus_pct / 100.0)
+                    let inev_m: f64 = if cfg.inevitable_crit_dmg_mult > 0.0 {
+                        cfg.inevitable_crit_dmg_mult
+                    } else {
+                        1.0
+                    }
+                    let bonus_dmg: f64 = (one_hit_dmg / crit_div) * (st.util.smark_crit_dmg_bonus_pct / 100.0) * inev_m
                     if bonus_dmg > 0.0 {
                         st.total_direct_dmg = st.total_direct_dmg + bonus_dmg
                     }
@@ -1450,6 +1524,7 @@ pub fn simulate_timeline_with_ctx<C>(
         st.dw_steps = st.dw_steps + 1i32
         st.wither_mult_area = st.wither_mult_area + wither_hit_mult
         st.eff_purple_area = st.eff_purple_area + st.step_eff_purple
+        st.purple_add_area = st.purple_add_area + st.step_eff_purple * st.step_purple_slope
         st.att_m_area = st.att_m_area + st.step_att_m
 
         let non_herald_attack: bool = is_attack && !is_herald
@@ -1510,6 +1585,8 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Clear / Expedition pack HP, on-kill recovery & all 5 Heralds (with W19 HoA gate!)
+        let sw_wave_st: f64 = st.pending_sw_wave_dmg
+        st.pending_sw_wave_dmg = 0.0
         if !is_boss {
             let grasp_dmg: f64 = if hit.grasp_exp_mult > 0.0 { h_tot * hit.grasp_exp_mult * frac } else { 0.0 }
             let single_hit: f64 = if consumed_fc > 0i32 {
@@ -1536,8 +1613,34 @@ pub fn simulate_timeline_with_ctx<C>(
                     strike_count: if consumed_fc > 0i32 { charge_strikes } else { 0i32 },
                     hit_chance: std.f64.clamp(hit.hit_chance, 0.0, 1.0),
                     phys_hit_dmg: if !no_damage && h_tot > 0.0 && h_pp > 0.0 { st_dmg * (h_pp / h_tot) } else { 0.0 },
+                    ledger_t: t_next,
                 },
             )
+            // Route Slicing Winds wave direct damage through Clear/Expedition target-damage & death resolution.
+            if sw_wave_st > 0.0 {
+                step_herald_effects_session(
+                    mut st,
+                    cfg,
+                    mut session,
+                    sw_wave_st,
+                    sw_wave_st,
+                    0.0,
+                    0.0,
+                    1i32,
+                    0.0,
+                    HeraldStepFlags {
+                        can_gain_frenzy: false,
+                        can_inflict_decay: false,
+                        can_trigger_hoa: true,
+                        no_dot,
+                        strike_esc_step: 0.0,
+                        strike_count: 0i32,
+                        hit_chance: std.f64.clamp(hit.hit_chance, 0.0, 1.0),
+                        phys_hit_dmg: 0.0,
+                        ledger_t: t_next,
+                    },
+                )
+            }
         }
 
         // Mana Remnants periodic proc on crit vs ailmented target
@@ -1608,6 +1711,24 @@ pub fn simulate_timeline_with_ctx<C>(
                 + active_poi_dps_pre * dt
             deplete_weakness(mut st, wk_loss)
         }
+
+        // Chronological Wind Blades expiration AFTER primary attack & SW wave damage/kill resolution
+        // so delayed Wind Blades never pre-subtract HP before primary attack killing-blow checks.
+        if had_due_wb && (is_boss || st.packs_killed == packs_before_step) {
+            let cur_wb = st.util.wind_blades
+            let cur_wb_len: i32 = st.util.wind_blades_len
+            let cur_wb_flush_t: f64 = st.util.wind_blades_flush_t
+            st.util.wind_blades = saved_wb
+            st.util.wind_blades_len = saved_wb_len
+            st.util.wind_blades_flush_t = saved_wb_flush_t
+            process_expired_wind_blades_session(mut st, cfg, mut session, t)
+            if is_boss || st.packs_killed == packs_before_step {
+                st.util.wind_blades = cur_wb
+                st.util.wind_blades_len = cur_wb_len
+                st.util.wind_blades_flush_t = cur_wb_flush_t
+            }
+        }
+        process_expired_wind_blades_session(mut st, cfg, mut session, t_next)
 
         // Uptimes & CI ES regen
         if archon_on { st.archon_active_s = st.archon_active_s + dt }

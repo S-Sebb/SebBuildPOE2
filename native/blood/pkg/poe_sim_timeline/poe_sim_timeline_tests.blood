@@ -4043,11 +4043,12 @@ test "R17-07 Into the Breach Red and Blue Flames leech Life and Mana" {
 
     let rep = simulate_timeline(cfg.clone(), hit_r17_noop)
     // Steps run at t = 0,1,2,3,4 -> total elapsed step_dt_itb = 4.0s.
-    // red_frac = blue_frac = 0.5 * (1 - 0.2) = 0.4.
-    // Total raw Red leech  = 0.20 * 1000 * 0.4 * 4.0 = 320.0 -> * mr
-    // Total raw Blue leech = 0.20 * 500  * 0.4 * 4.0 = 160.0 -> * mr
-    assert std.f64.abs(rep.life_report.total_leech_effective - (320.0 * mr)) < 1e-2
-    assert std.f64.abs(rep.mana_report.total_leech_effective - (160.0 * mr)) < 1e-2
+    // red_frac = blue_frac = 0.5 * (1 - 0.2) = 0.4 -> accum = 1.6 -> 1 complete Flame each!
+    // Complete Red Flame  = 0.20 * 1000 = 200.0 (bypasses monster Leech Resistance).
+    // Complete Blue Flame = 0.20 * 500  = 100.0 (bypasses monster Leech Resistance).
+    assert std.f64.abs(rep.life_report.total_leech_effective - 200.0) < 1e-2
+    assert std.f64.abs(rep.mana_report.total_leech_effective - 100.0) < 1e-2
+    let _ = mr
 
     // When itb_purple_frac == 1.0, Red/Blue Flame leech is 0.0.
     let cfg_p = cfg.clone()
@@ -4159,21 +4160,22 @@ test "W22A-06-1 Lucid Dreaming Red and Blue explicit Flame fractions" {
     cfg.session_cfg.mana_cfg.flat_regen_s = 0.0
     let mr: f64 = 1.0 - sebbuild.combat_sim.monster_leech_resistance(82i32)
 
-    // Lucid Dreaming Red (56331): 100% Red, 0% Blue -> elapsed 4.0s -> 0.20 * 1000 * 1.0 * 4.0 = 800.0 raw Life leech, 0 Mana leech.
+    // Lucid Dreaming Red (56331): 100% Red, 0% Blue -> elapsed 4.0s -> 4 complete Flames * 200.0 = 800.0 Life leech (bypasses monster Leech Resistance!).
     let cfg_red = cfg.clone()
     cfg_red.itb_red_frac = 1.0
     cfg_red.itb_blue_frac = 0.0
     let rep_red = simulate_timeline(cfg_red, hit_r17_noop)
-    assert std.f64.abs(rep_red.life_report.total_leech_effective - (800.0 * mr)) < 1e-2
+    assert std.f64.abs(rep_red.life_report.total_leech_effective - 800.0) < 1e-2
     assert rep_red.mana_report.total_leech_effective == 0.0
 
-    // Lucid Dreaming Blue (26283): 0% Red, 100% Blue -> elapsed 4.0s -> 0.20 * 500 * 1.0 * 4.0 = 400.0 raw Mana leech, 0 Life leech.
+    // Lucid Dreaming Blue (26283): 0% Red, 100% Blue -> elapsed 4.0s -> 4 complete Flames * 100.0 = 400.0 Mana leech (bypasses monster Leech Resistance!).
     let cfg_blue = cfg.clone()
     cfg_blue.itb_red_frac = 0.0
     cfg_blue.itb_blue_frac = 1.0
     let rep_blue = simulate_timeline(cfg_blue, hit_r17_noop)
     assert rep_blue.life_report.total_leech_effective == 0.0
-    assert std.f64.abs(rep_blue.mana_report.total_leech_effective - (400.0 * mr)) < 1e-2
+    assert std.f64.abs(rep_blue.mana_report.total_leech_effective - 400.0) < 1e-2
+    let _ = mr
 }
 
 test "W22A-06-2 Red and Blue Flame leech scales by itb_flame_effect_mult without double scaling" {
@@ -4201,10 +4203,11 @@ test "W22A-06-2 Red and Blue Flame leech scales by itb_flame_effect_mult without
     let mr: f64 = 1.0 - sebbuild.combat_sim.monster_leech_resistance(82i32)
 
     let rep = simulate_timeline(cfg.clone(), hit_r17_noop)
-    // Raw Red  = 0.20 * 1000 * 1.0 * 4.0 * 1.50 = 1200.0 (30% per Flame at Lv 20 Q0).
-    // Raw Blue = 0.20 * 500  * 1.0 * 4.0 * 1.50 = 600.0.
-    let exp_red: f64 = std.f64.min(900.0, 1200.0 * mr)
-    let exp_blue: f64 = std.f64.min(450.0, 600.0 * mr)
+    // Raw Red  = 0.20 * 1000 * 1.0 * 4.0 * 1.50 = 1200.0 (30% per Flame at Lv 20 Q0), bypassing monster Leech Resistance.
+    // Raw Blue = 0.20 * 500  * 1.0 * 4.0 * 1.50 = 600.0, capped by missing pool (450.0).
+    let exp_red: f64 = std.f64.min(900.0, 1200.0)
+    let exp_blue: f64 = std.f64.min(450.0, 600.0)
+    let _ = mr
     assert std.f64.abs(rep.life_report.total_leech_effective - exp_red) < 1e-2
     assert std.f64.abs(rep.mana_report.total_leech_effective - exp_blue) < 1e-2
 
@@ -4433,14 +4436,14 @@ test "W23A-02-2 Remnant Resonance delays Red/Blue Flames 5s and adds +40pct effe
     assert rep_early.mana_report.total_leech_effective == 0.0
 
     // By dur_s = 7.0 (steps at t = 0..6): the batch collected at t = 1.0 matures at t = 6.0
-    // with additive effect mult 1.50 + 0.40 = 1.90 (38% max Life/Mana leech per Flame).
+    // with additive effect mult 1.50 + 0.40 = 1.90 (38% max Life/Mana leech per Flame), bypassing monster Leech Resistance.
     let cfg_late = cfg.clone()
     cfg_late.dur_s = 7.0
     cfg_late.session_cfg.dur_s = 7.0
     cfg_late.session_cfg.ail_cfg.t_end = 7.0
     let rep_late = simulate_timeline(cfg_late, hit_r17_noop)
-    assert std.f64.abs(rep_late.life_report.total_leech_effective - (0.20 * 1000.0 * 1.90 * mr)) < 1e-2
-    assert std.f64.abs(rep_late.mana_report.total_leech_effective - (0.20 * 500.0 * 1.90 * mr)) < 1e-2
+    assert std.f64.abs(rep_late.life_report.total_leech_effective - (0.20 * 1000.0 * 1.90)) < 1e-2
+    assert std.f64.abs(rep_late.mana_report.total_leech_effective - (0.20 * 500.0 * 1.90)) < 1e-2
 
     // Default itb_flame_effect_mult = 1.0 with Remnant Resonance -> 1.40x after 5s delay.
     let cfg_def_rr = cfg.clone()
@@ -4449,8 +4452,8 @@ test "W23A-02-2 Remnant Resonance delays Red/Blue Flames 5s and adds +40pct effe
     cfg_def_rr.session_cfg.ail_cfg.t_end = 7.0
     cfg_def_rr.itb_flame_effect_mult = 1.0
     let rep_def_rr = simulate_timeline(cfg_def_rr, hit_r17_noop)
-    assert std.f64.abs(rep_def_rr.life_report.total_leech_effective - (0.20 * 1000.0 * 1.40 * mr)) < 1e-2
-    assert std.f64.abs(rep_def_rr.mana_report.total_leech_effective - (0.20 * 500.0 * 1.40 * mr)) < 1e-2
+    assert std.f64.abs(rep_def_rr.life_report.total_leech_effective - (0.20 * 1000.0 * 1.40)) < 1e-2
+    assert std.f64.abs(rep_def_rr.mana_report.total_leech_effective - (0.20 * 500.0 * 1.40)) < 1e-2
 
     // Default itb_flame_effect_mult = 1.0 with delay but 0 bonus -> 1.00x after 5s delay.
     let cfg_def_no_bonus = cfg.clone()
@@ -4460,8 +4463,9 @@ test "W23A-02-2 Remnant Resonance delays Red/Blue Flames 5s and adds +40pct effe
     cfg_def_no_bonus.itb_flame_effect_mult = 1.0
     cfg_def_no_bonus.remnant_inc_effect_pct = 0.0
     let rep_def_nb = simulate_timeline(cfg_def_no_bonus, hit_r17_noop)
-    assert std.f64.abs(rep_def_nb.life_report.total_leech_effective - (0.20 * 1000.0 * mr)) < 1e-2
-    assert std.f64.abs(rep_def_nb.mana_report.total_leech_effective - (0.20 * 500.0 * mr)) < 1e-2
+    assert std.f64.abs(rep_def_nb.life_report.total_leech_effective - (0.20 * 1000.0)) < 1e-2
+    assert std.f64.abs(rep_def_nb.mana_report.total_leech_effective - (0.20 * 500.0)) < 1e-2
+    let _ = mr
 }
 
 test "W23A-02-3 Utility Engage credits Banner Glory (with CD & boss penalty) and HoC Decay" {
@@ -4609,4 +4613,405 @@ test "W23A-02-4 Wind Blades damage target HP, process lethal kills, and clear on
     assert st3.packs_killed == 1i32
     assert st3.util.wind_blades_len == 0i32
     assert st3.util.wind_blades_flush_t > 1e8
+}
+
+priv fn hit_w24b_4aps_noop(st: TimelineState, t: f64, is_ambush: bool) -> HitEvalOutput {
+    let _ = st
+    let _ = t
+    let _ = is_ambush
+    let h = HitEvalOutput.simple_phys(0.25, 0.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_NO_DAMAGE
+    h
+}
+
+priv fn hit_w24b_echo_leech(st: TimelineState, t: f64, is_ambush: bool) -> HitEvalOutput {
+    let _ = st
+    let _ = t
+    let _ = is_ambush
+    let h = HitEvalOutput.simple_phys(1.0, 60000.0, 0.0)
+    h.echo_div = 2.0
+    h.eff_ll_pct = 0.10
+    h.life_leech_elig_override = 60000.0
+    h
+}
+
+priv fn hit_w24b_spell_loh(st: TimelineState, t: f64, is_ambush: bool) -> HitEvalOutput {
+    let _ = st
+    let _ = t
+    let _ = is_ambush
+    let h = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    h.flags = HIT_FLAG_SPELL | HIT_FLAG_IS_PRIMARY
+    h.loh_flat_per_hit = 50.0
+    h.hit_chance = 1.0
+    h
+}
+
+priv fn hit_w24b_atk_loh_50pct(st: TimelineState, t: f64, is_ambush: bool) -> HitEvalOutput {
+    let _ = st
+    let _ = t
+    let _ = is_ambush
+    let h = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    h.loh_flat_per_hit = 50.0
+    h.hit_chance = 0.50
+    h.n_hits = 2i32
+    h
+}
+
+priv fn hit_w24b_weakness_leech(st: TimelineState, t: f64, is_ambush: bool) -> HitEvalOutput {
+    let _ = st
+    let _ = t
+    let _ = is_ambush
+    let h = HitEvalOutput.simple_phys(1.0, 1000.0, 0.0)
+    h.eff_ll_pct = 0.10
+    h
+}
+
+priv fn hit_w24b_smark_crit(st: TimelineState, t: f64, is_ambush: bool) -> HitEvalOutput {
+    let _ = st
+    let _ = t
+    let _ = is_ambush
+    let h = HitEvalOutput.simple_phys(1.0, 200.0, 0.0)
+    h.crit_chance = 1.0
+    h.crit_mult = 2.0
+    h.hit_chance = 1.0
+    h
+}
+
+priv fn hit_w24b_small_hit(st: TimelineState, t: f64, is_ambush: bool) -> HitEvalOutput {
+    let _ = st
+    let _ = t
+    let _ = is_ambush
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.hit_chance = 1.0
+    h
+}
+
+test "W24B-01 #1&#2 Red/Blue Flames bypass Leech Res and decouple from attack speed" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.has_into_the_breach = true
+    cfg.itb_spawn_rate_s = 1.0
+    cfg.itb_pickup_frac = 1.0
+    cfg.itb_purple_frac = 0.0
+    cfg.itb_red_frac = 1.0
+    cfg.itb_blue_frac = 0.0
+    cfg.itb_flame_effect_mult = 1.0
+    cfg.max_life = 1000.0
+    cfg.session_cfg.life_cfg.monster_level = 80i32
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.life_cfg.start_pool = 0.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.life_cfg.leech_rate_mult = 1.0
+    cfg.session_cfg.self_life_cfg.monster_level = 80i32
+    cfg.session_cfg.self_life_cfg.pool_max = 1000.0
+    cfg.session_cfg.self_life_cfg.start_pool = 0.0
+    cfg.session_cfg.self_life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.self_life_cfg.leech_rate_mult = 1.0
+
+    // Single Flame at Lv 80 monster recovers full 200.0 Life (not ~15.92 Life!).
+    let cfg_1 = cfg.clone()
+    cfg_1.dur_s = 2.0
+    cfg_1.session_cfg.dur_s = 2.0
+    cfg_1.session_cfg.ail_cfg.t_end = 2.0
+    let rep_1 = simulate_timeline(cfg_1, hit_r17_noop)
+    assert std.f64.abs(rep_1.life_report.total_leech_effective - 200.0) < 1e-2
+
+    // 1 APS vs 4 APS over 3.0s both recover exact 2 complete Flames = 400.0 Life (not sliced at 4 APS!).
+    let cfg_1aps = cfg.clone()
+    cfg_1aps.dur_s = 3.0
+    cfg_1aps.session_cfg.dur_s = 3.0
+    cfg_1aps.session_cfg.ail_cfg.t_end = 3.0
+    let cfg_4aps = cfg_1aps.clone()
+    let rep_1aps = simulate_timeline(cfg_1aps, hit_r17_noop)
+    let rep_4aps = simulate_timeline(cfg_4aps, hit_w24b_4aps_noop)
+    assert std.f64.abs(rep_1aps.life_report.total_leech_effective - 400.0) < 1e-2
+    assert std.f64.abs(rep_4aps.life_report.total_leech_effective - 400.0) < 1e-2
+}
+
+test "W24B-01 #3 Spell Echo hit_echo_div splits hit leech into per-echo instances" {
+    let cfg = make_base_cfg(.Boss, 1.0)
+    cfg.has_life_drain = true
+    cfg.max_life = 10000.0
+    cfg.session_cfg.life_cfg.monster_level = 1i32
+    cfg.session_cfg.life_cfg.pool_max = 10000.0
+    cfg.session_cfg.life_cfg.start_pool = 0.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.life_cfg.leech_rate_mult = 1.0
+    cfg.session_cfg.life_cfg.instant_leech_frac = 1.0
+    cfg.session_cfg.self_life_cfg = cfg.session_cfg.life_cfg.clone()
+
+    // Combined echoed hit 60,000 with echo_div=2.0 -> two 30,000 hits (both under 40k cap)
+    // -> 2 * 30,000 * 0.10 = 6,000 (instead of single capped 40,000 * 0.10 = 4,000!).
+    let rep = simulate_timeline(cfg, hit_w24b_echo_leech)
+    assert std.f64.abs(rep.life_report.total_leech_effective - 6000.0) < 1e-2
+}
+
+test "W24B-01 #4 attack_life_on_hit gated by is_attack and scaled by hit_chance" {
+    let cfg_sp = make_base_cfg(.Boss, 1.0)
+    cfg_sp.is_attack = false
+    cfg_sp.max_life = 1000.0
+    cfg_sp.session_cfg.life_cfg.pool_max = 1000.0
+    cfg_sp.session_cfg.life_cfg.start_pool = 0.0
+    cfg_sp.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg_sp.session_cfg.self_life_cfg = cfg_sp.session_cfg.life_cfg.clone()
+    let rep_sp = simulate_timeline(cfg_sp, hit_w24b_spell_loh)
+    assert std.f64.abs(rep_sp.life_report.total_on_hit_effective) < 1e-6
+
+    // Attack with cfg.is_attack=false also gets 0.
+    let cfg_atk_flag_off = make_base_cfg(.Boss, 1.0)
+    cfg_atk_flag_off.is_attack = false
+    cfg_atk_flag_off.max_life = 1000.0
+    cfg_atk_flag_off.session_cfg.life_cfg.pool_max = 1000.0
+    cfg_atk_flag_off.session_cfg.life_cfg.start_pool = 0.0
+    cfg_atk_flag_off.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg_atk_flag_off.session_cfg.self_life_cfg = cfg_atk_flag_off.session_cfg.life_cfg.clone()
+    let rep_off = simulate_timeline(cfg_atk_flag_off, hit_w24b_atk_loh_50pct)
+    assert std.f64.abs(rep_off.life_report.total_on_hit_effective) < 1e-6
+
+    // Attack with 50% hit chance, 2 hits, 50 LOH -> 0.50 * 2 * 50 = 50.0.
+    let cfg_atk = make_base_cfg(.Boss, 1.0)
+    cfg_atk.is_attack = true
+    cfg_atk.max_life = 1000.0
+    cfg_atk.session_cfg.life_cfg.pool_max = 1000.0
+    cfg_atk.session_cfg.life_cfg.start_pool = 0.0
+    cfg_atk.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg_atk.session_cfg.self_life_cfg = cfg_atk.session_cfg.life_cfg.clone()
+    let rep_atk = simulate_timeline(cfg_atk, hit_w24b_atk_loh_50pct)
+    assert std.f64.abs(rep_atk.life_report.total_on_hit_effective - 50.0) < 1e-6
+}
+
+test "W24B-01 #5 Engage and Slicing Winds route Clear damage through death resolution" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.clear_target_life = 300.0
+    cfg.pack_hp = 300.0
+    cfg.life_on_kill_net = 50.0
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.life_cfg.start_pool = 500.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.self_life_cfg = cfg.session_cfg.life_cfg.clone()
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_engage_ws3 = true
+    cfg.init_utilities.engage_hit_dmg = 400.0
+    cfg.init_utilities.engage_atk_time_s = 0.3
+
+    let st_e = TimelineState.new(cfg.clone())
+    let s_e = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st_e, cfg.clone(), mut s_e)
+    assert st_e.packs_killed == 1i32
+    assert std.f64.abs(st_e.mob_hp - 300.0) < 1e-6
+    let fin_e = s_e.finish(cfg.dur_s)
+    assert std.f64.abs(fin_e.life.total_on_hit_effective - 50.0) < 1e-6
+
+    // Slicing Winds wave (250) + small primary hit (100) kills 300 HP mob -> 1 kill, 50 LOK, HP reset.
+    let cfg_sw = make_base_cfg(.Clear, 0.5)
+    cfg_sw.clear_target_life = 300.0
+    cfg_sw.pack_hp = 300.0
+    cfg_sw.life_on_kill_net = 50.0
+    cfg_sw.session_cfg.life_cfg.pool_max = 1000.0
+    cfg_sw.session_cfg.life_cfg.start_pool = 500.0
+    cfg_sw.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg_sw.session_cfg.self_life_cfg = cfg_sw.session_cfg.life_cfg.clone()
+    cfg_sw.init_utilities.sw_until = 5.0
+    cfg_sw.init_utilities.sw_wave_dmg = 250.0
+    let rep_sw = simulate_timeline(cfg_sw, hit_w24b_small_hit_sword)
+    assert rep_sw.packs_killed == 1i32
+    assert std.f64.abs(rep_sw.life_report.total_on_hit_effective - 50.0) < 1e-6
+}
+
+priv fn hit_w24b_small_hit_sword(st: TimelineState, t: f64, is_ambush: bool) -> HitEvalOutput {
+    let _ = st
+    let _ = t
+    let _ = is_ambush
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_SWORD_EQUIPPED
+    h.hit_chance = 1.0
+    h
+}
+
+test "W24B-01 #6 Wind Blades stores post-crit pre-mitigation Physical damage * hit_chance" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.wind_blade_stacks_on_hit = 1i32
+    let st = TimelineState.new(cfg.clone())
+    let hit = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    hit.pre_phys = 100.0
+    hit.pre_mit_phys_post_crit = 250.0
+    hit.hit_chance = 0.80
+    step_attack_triggered_effects(
+        mut st,
+        cfg,
+        hit,
+        100.0,
+        100.0,
+        100.0,
+        0.0,
+        1i32,
+        0.5,
+        1.0,
+        TriggerStepFlags { is_ambush: false, archon_on: false, defer_wind_blade_flush: true },
+    )
+    assert st.util.wind_blades_len == 1i32
+    // 20% of (250.0 * 0.80) = 40.0
+    assert std.f64.abs(st.util.wind_blades[0u64] - 40.0) < 1e-6
+}
+
+test "W24B-01 #7 Chronological Wind Blades expiration runs AFTER primary attack" {
+    let cfg = make_base_cfg(.Clear, 0.5)
+    cfg.monster_armour = 0.0
+    cfg.monster_base_life = 100.0
+    cfg.clear_target_life = 200.0
+    cfg.pack_hp = 200.0
+    cfg.heralds.has_hoa = true
+    cfg.heralds.hoa_overkill_pct = 50.0
+    cfg.init_utilities.wind_blades[0u64] = 300.0
+    cfg.init_utilities.wind_blades_len = 1i32
+    cfg.init_utilities.wind_blades_flush_t = 0.0
+
+    // Primary attack deals 100 vs 200 HP (NOT lethal!). Due Wind Blade deals 300 AFTER primary attack.
+    // Because Wind Blade kill is NOT an attack killing blow, Herald of Ash MUST NOT trigger!
+    let rep = simulate_timeline(cfg, hit_w24b_small_hit)
+    assert rep.packs_killed == 1i32
+    assert (rep.activated_mask & ACT_HOA) == 0u64
+}
+
+test "W24B-01 #8 Skewer Weakness 1.20x scales hit leech total and eligible damage" {
+    let cfg_off = make_base_cfg(.Boss, 1.0)
+    cfg_off.has_life_drain = true
+    cfg_off.max_life = 1000.0
+    cfg_off.session_cfg.life_cfg.monster_level = 1i32
+    cfg_off.session_cfg.life_cfg.pool_max = 1000.0
+    cfg_off.session_cfg.life_cfg.start_pool = 0.0
+    cfg_off.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg_off.session_cfg.life_cfg.leech_rate_mult = 1.0
+    cfg_off.session_cfg.self_life_cfg = cfg_off.session_cfg.life_cfg.clone()
+    let rep_off = simulate_timeline(cfg_off.clone(), hit_w24b_weakness_leech)
+
+    let cfg_on = cfg_off.clone()
+    cfg_on.init_utilities.weakness_rem = 10000.0
+    let rep_on = simulate_timeline(cfg_on, hit_w24b_weakness_leech)
+
+    assert std.f64.abs(rep_off.life_report.total_leech_effective - 100.0) < 1e-2
+    assert std.f64.abs(rep_on.life_report.total_leech_effective - 120.0) < 1e-2
+}
+
+test "W24B-01 #9 Dynamic Remnant Resonance Purple Flame slope shared with HoC" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.has_into_the_breach = true
+    cfg.itb_flame_effect_mult = 1.50
+    cfg.itb_purple_per_stack = 0.105
+    cfg.remnant_delay_s = 5.0
+    cfg.remnant_inc_effect_pct = 40.0
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_purple_slope = 0.105
+    cfg.heralds.hoc_decay_per_hit = 100.0
+    cfg.heralds.hoc_hi = 1.0
+    cfg.heralds.hoc_hm_core = 1.0
+    cfg.heralds.hoc_crit_avg = 1.0
+
+    // Before maturation: 0.07 * 1.50 = 0.105; after maturation: 0.07 * (1.50 + 0.40) = 0.133!
+    assert std.f64.abs(effective_purple_flame_slope(cfg.clone(), 0.0) - 0.105) < 1e-9
+    assert std.f64.abs(effective_purple_flame_slope(cfg.clone(), 40.0) - 0.133) < 1e-9
+
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    st.mob_hp = 100.0
+    st.mob_decay = 100.0
+    st.step_eff_purple = 10.0
+    st.remnant_bonus_inc_eff_pct = 40.0
+    step_herald_effects_session(
+        mut st,
+        cfg,
+        mut s,
+        200.0,
+        200.0,
+        0.0,
+        0.5,
+        1i32,
+        0.0,
+        HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false },
+    )
+    // 100 * (1 + 10 * 0.133) * 1.5 overlap = 349.5 (NOT static 0.105 -> 307.5!).
+    assert std.f64.abs(st.total_herald_dmg - 349.5) < 1e-6
+}
+
+test "W24B-01 #10 Dreamer's Wrath uses hoc_dw_as_mult over hoc_boss_cast_as" {
+    let hc = HeraldConfig.empty()
+    hc.has_hoc = true
+    hc.hoc_decay_per_hit = 10.0
+    hc.hoc_hi = 1.0
+    hc.hoc_hm_core = 1.0
+    hc.hoc_crit_avg = 1.0
+    hc.hoc_boss_cast_as = 1.0
+    hc.hoc_dw_as_mult = 2.0
+    // dw_cast_s = 0.60 / 2.0 = 0.30s; bonus = 1000 - 100 * 0.30 = 970.0 (not 940.0!).
+    let bonus = compute_boss_decay_window_bonus(hc, 1000.0, 10.0, 1i32, 0.0, 1.0, 0.0, 0.0, 1.0, 100.0)
+    assert std.f64.abs(bonus - 970.0) < 1e-6
+}
+
+test "W24B-01 #11 HoC explosions contribute to Shock under Threads of Chaos ELE_BIT_LIGHT" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.threads_of_chaos_ele = ELE_BIT_LIGHT
+    cfg.session_cfg.ail_cfg.ailment_threshold = 100.0
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_decay_per_hit = 100.0
+    cfg.heralds.hoc_hi = 1.0
+    cfg.heralds.hoc_hm_core = 1.0
+    cfg.heralds.hoc_crit_avg = 1.0
+
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    st.mob_hp = 100.0
+    st.mob_decay = 500.0
+    step_herald_effects_session(
+        mut st,
+        cfg,
+        mut s,
+        200.0,
+        200.0,
+        0.0,
+        0.5,
+        1i32,
+        0.0,
+        HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false },
+    )
+    let q = s.query(0.0)
+    assert q.ail.has_shock_events != 0i32
+    assert q.ail.shock_prob > 0.0
+}
+
+test "W24B-01 #12 Sniper's Mark scales by inevitable_crit_dmg_mult and utility Skewer consumes it" {
+    // Part A: Primary hit Sniper's Mark bonus scaled by inevitable_crit_dmg_mult = 0.5.
+    let cfg_full = make_base_cfg(.Boss, 1.0)
+    cfg_full.init_utilities.has_smark = true
+    cfg_full.init_utilities.smark_target_until = 5.0
+    cfg_full.init_utilities.smark_uses_left = 1i32
+    cfg_full.init_utilities.smark_crit_dmg_bonus_pct = 100.0
+    cfg_full.inevitable_crit_dmg_mult = 1.0
+    let rep_full = simulate_timeline(cfg_full.clone(), hit_w24b_smark_crit)
+
+    let cfg_half = cfg_full.clone()
+    cfg_half.inevitable_crit_dmg_mult = 0.5
+    let rep_half = simulate_timeline(cfg_half, hit_w24b_smark_crit)
+    // Base hit = 200 (crit_mult=2.0 -> base 100). Full bonus = +100 -> 300. Half bonus = +50 -> 250.
+    assert std.f64.abs(rep_full.direct_dps - 300.0) < 1e-6
+    assert std.f64.abs(rep_half.direct_dps - 250.0) < 1e-6
+
+    // Part B: Utility Skewer consumes active Sniper's Mark on boss crit, credits scaled bonus, grants 3 FC.
+    let cfg_sk = make_base_cfg(.Boss, 5.0)
+    cfg_sk.max_fc = 3i32
+    cfg_sk.init_utilities.enabled = true
+    cfg_sk.init_utilities.has_skewer = true
+    cfg_sk.init_utilities.skewer_dmg = 200.0
+    cfg_sk.init_utilities.skewer_crit_chance = 1.0
+    cfg_sk.init_utilities.skewer_crit_mult = 2.0
+    cfg_sk.init_utilities.skewer_inevitable_crit_mult = 0.5
+    cfg_sk.init_utilities.has_smark = true
+    cfg_sk.init_utilities.smark_target_until = 8.0
+    cfg_sk.init_utilities.smark_uses_left = 1i32
+    cfg_sk.init_utilities.smark_crit_dmg_bonus_pct = 100.0
+    let st_sk = TimelineState.new(cfg_sk.clone())
+    let s_sk = sebbuild.combat_sim.CombatSession.new(cfg_sk.session_cfg)
+    assert step_utility_casts_session(mut st_sk, cfg_sk, mut s_sk)
+    // Skewer 200 + (200 / 2.0) * 1.0 * 0.5 = 250.
+    assert std.f64.abs(st_sk.total_direct_dmg - 250.0) < 1e-6
+    assert st_sk.util.smark_target_until < 0.0
+    assert st_sk.frenzy == 3i32
 }

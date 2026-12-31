@@ -146,11 +146,34 @@ priv fn hoc_ele_mit_crit(
     }
 }
 
-/// Priority-1 `Herald of Chayula` Explosion (`other.lua:27556, 27574`, `Keywords.txt:2637-2650`).
-/// Computes Chaos and any gained extra Fire/Cold/Lightning portions independently so elemental
-/// gains scale with their own elemental multiplier and enemy elemental resistance, NEVER Chaos inc.
+/// Shared dynamic Purple Flame extra-Chaos-per-stack coefficient across primary hits,
+/// Clear/Expedition Herald of Chayula explosions, and boss Dreamer's Wrath detonations.
+/// Priority-1 (`Into_the_Breach.txt:50-57`, `supports_1.0.1.json:33721-33743`):
+/// base 7% scaled additively by Flame effect + matured Remnant Resonance bonus.
 @budget(max_heap_allocs: 0)
-pub fn herald_of_chayula_explosion_dmg(
+pub fn effective_purple_flame_slope(cfg: TimelineConfig, st_bonus_inc_eff_pct: f64) -> f64 {
+    if !cfg.has_into_the_breach {
+        return 0.07
+    }
+    if cfg.remnant_delay_s > 0.0 {
+        let base_mult: f64 = if cfg.itb_flame_effect_mult != 1.0 {
+            std.f64.max(0.0, cfg.itb_flame_effect_mult)
+        } else if cfg.itb_purple_per_stack > 0.0 {
+            cfg.itb_purple_per_stack / 0.07
+        } else {
+            1.0
+        }
+        let bonus: f64 = std.f64.max(0.0, st_bonus_inc_eff_pct) / 100.0
+        return 0.07 * (base_mult + bonus)
+    }
+    if cfg.itb_purple_per_stack > 0.0 {
+        return cfg.itb_purple_per_stack
+    }
+    0.07 * std.f64.max(0.0, cfg.itb_flame_effect_mult)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn herald_of_chayula_explosion_parts(
     hc: HeraldConfig,
     decay_consumed: f64,
     ctx: HocContextFlags,
@@ -160,9 +183,9 @@ pub fn herald_of_chayula_explosion_dmg(
     step_enemy_taken_mult: f64,
     step_ele_res_delta: f64,
     step_chaos_res_delta: f64,
-) -> f64 {
+) -> (f64, f64, f64, f64, f64) {
     if !hc.has_hoc || hc.hoc_zeroed || decay_consumed <= 0.0 {
-        return 0.0
+        return (0.0, 0.0, 0.0, 0.0, 0.0)
     }
     let hm_shared: f64 = hc.hoc_hm_core
     if ctx.archon_on {
@@ -186,7 +209,8 @@ pub fn herald_of_chayula_explosion_dmg(
     }
     if hc.hoc_aof {
         let mit_crit: f64 = hoc_ele_mit_crit(hc, hc.hoc_fire_res, hc.hoc_fire_pen, hc.hoc_ignore_fire_res, step_ele_res_delta, ctx.banner_on)
-        return 0.75 * decay_consumed * hc.hoc_hi * hm_shared * mit_crit * taken_m + fire_extra
+        let aof_fire: f64 = 0.75 * decay_consumed * hc.hoc_hi * hm_shared * mit_crit * taken_m + fire_extra
+        return (aof_fire, 0.0, 0.0, aof_fire, 0.0)
     }
     let purple_add: f64 = if eff_purple > 0.0 { eff_purple * hc.hoc_purple_slope } else { 0.0 }
     let hm_chaos: f64 = hm_shared * (1.0 + hc.hoc_extra_chaos + purple_add)
@@ -207,7 +231,36 @@ pub fn herald_of_chayula_explosion_dmg(
     } else {
         0.0
     }
-    chaos_dmg + fire_extra + cold_extra + light_extra
+    (chaos_dmg + fire_extra + cold_extra + light_extra, chaos_dmg, cold_extra, fire_extra, light_extra)
+}
+
+/// Priority-1 `Herald of Chayula` Explosion (`other.lua:27556, 27574`, `Keywords.txt:2637-2650`).
+/// Computes Chaos and any gained extra Fire/Cold/Lightning portions independently so elemental
+/// gains scale with their own elemental multiplier and enemy elemental resistance, NEVER Chaos inc.
+@budget(max_heap_allocs: 0)
+pub fn herald_of_chayula_explosion_dmg(
+    hc: HeraldConfig,
+    decay_consumed: f64,
+    ctx: HocContextFlags,
+    wither_mult: f64,
+    eff_purple: f64,
+    att_m: f64,
+    step_enemy_taken_mult: f64,
+    step_ele_res_delta: f64,
+    step_chaos_res_delta: f64,
+) -> f64 {
+    let parts = herald_of_chayula_explosion_parts(
+        hc,
+        decay_consumed,
+        ctx,
+        wither_mult,
+        eff_purple,
+        att_m,
+        step_enemy_taken_mult,
+        step_ele_res_delta,
+        step_chaos_res_delta,
+    )
+    parts.0
 }
 
 /// Net boss-fight `Herald of Chayula` detonation bonus when accumulated Decay >= 10x single hit.
@@ -228,7 +281,12 @@ pub fn compute_boss_decay_window_bonus(
         return 0.0
     }
     let n_s: f64 = (if dw_steps > 0i32 { dw_steps } else { 1i32 }).to_f64()
-    let dw_cast_s: f64 = 0.60 / std.f64.max(0.5, hc.hoc_boss_cast_as)
+    let dw_as: f64 = if hc.hoc_dw_as_mult > 0.0 {
+        std.f64.max(0.05, hc.hoc_dw_as_mult)
+    } else {
+        std.f64.max(0.5, hc.hoc_boss_cast_as)
+    }
+    let dw_cast_s: f64 = 0.60 / dw_as
     let dw_dmg: f64 = herald_of_chayula_explosion_dmg(
         hc,
         boss_decay,
@@ -415,23 +473,24 @@ pub fn step_herald_effects_session(
     } else {
         0.0
     }
+    let t_led: f64 = if step_flags.ledger_t >= 0.0 { step_flags.ledger_t } else { t }
     let tot_bl_leech_pct: f64 = bota_pct + conv_pct
     if !cfg.chaos_inoculation && is_hit_kill && tot_bl_leech_pct > 0.0 && st.mob_bl > 0.0 {
         let bl_lp: f64 = std.f64.clamp(tot_bl_leech_pct / 100.0, 0.0, 1.0)
-        let bl_q = session.query(t)
-        record_life_leech_instance(mut st, cfg, bl_q.life_cur, t, false)
-        session.ledger_hit(2i32, t, st.mob_bl, st.mob_bl, 0.0, true, bl_lp)
+        let bl_q = session.query(t_led)
+        record_life_leech_instance(mut st, cfg, bl_q.life_cur, t_led, false)
+        session.ledger_hit(2i32, t_led, st.mob_bl, st.mob_bl, 0.0, true, bl_lp)
     }
 
     // On-kill recovery / drain
     if cfg.life_on_kill_net > 0.0 {
-        session.ledger_hit(2i32, t, 0.0, 0.0, cfg.life_on_kill_net, false, 0.0)
+        session.ledger_hit(2i32, t_led, 0.0, 0.0, cfg.life_on_kill_net, false, 0.0)
     } else if cfg.life_on_kill_net < 0.0 && !cfg.chaos_inoculation {
-        session.spend_self_dmg(t, -cfg.life_on_kill_net)
+        session.spend_self_dmg(t_led, -cfg.life_on_kill_net)
     }
     let mok_total: f64 = cfg.mana_on_kill + std.f64.max(0.0, cfg.mana_on_kill_pct) * std.f64.max(0.0, cfg.max_mana)
     if mok_total > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
-        session.ledger_hit(1i32, t, 0.0, 0.0, mok_total, false, 0.0)
+        session.ledger_hit(1i32, t_led, 0.0, 0.0, mok_total, false, 0.0)
     }
     if cfg.mrem_per_globe > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
         let no_ch: f64 = if chill_now { 0.0 } else { 1.0 }
@@ -440,7 +499,7 @@ pub fn step_herald_effects_session(
         if p_ail > 0.0 {
             record_remnant_collected(mut st, t)
             let rem_m: f64 = compute_remnant_effect_mult(st, cfg, t)
-            session.ledger_hit(1i32, t, 0.0, 0.0, cfg.mrem_per_globe * 0.25 * p_ail * rem_m, false, 0.0)
+            session.ledger_hit(1i32, t_led, 0.0, 0.0, cfg.mrem_per_globe * 0.25 * p_ail * rem_m, false, 0.0)
         }
     }
 
@@ -513,14 +572,18 @@ pub fn step_herald_effects_session(
     // Non-Herald Attack Hit killing blow gate shared by HoC, HoI, HoT reload, and HoA.
 
     // Herald of Chayula proliferation explosion (Herald_of_Chayula.txt:32-62).
+    let hoc_shock_total: f64 = 0.0
+    let hoc_shock_light: f64 = 0.0
     if attack_hit_kill && hc.has_hoc && st.mob_decay > 0.0 {
         let eff_hc = hc.clone()
-        if cfg.has_into_the_breach && cfg.itb_purple_per_stack > 0.0 && eff_hc.hoc_purple_slope == 0.07 {
-            eff_hc.hoc_purple_slope = cfg.itb_purple_per_stack
+        if cfg.has_into_the_breach
+            && (eff_hc.hoc_purple_slope == 0.07 || (cfg.remnant_delay_s > 0.0 && cfg.remnant_inc_effect_pct > 0.0))
+        {
+            eff_hc.hoc_purple_slope = effective_purple_flame_slope(cfg, st.remnant_bonus_inc_eff_pct)
         }
         let hc_overlap: f64 = if st.scenario.is_expedition() { 2.0 } else { 1.5 }
         let hc_wither_m: f64 = if cfg.has_withering_disintegration { st.step_wither_mult } else { 1.0 }
-        let hc_dmg: f64 = herald_of_chayula_explosion_dmg(
+        let hc_parts = herald_of_chayula_explosion_parts(
             eff_hc,
             st.mob_decay,
             HocContextFlags {
@@ -534,8 +597,13 @@ pub fn step_herald_effects_session(
             st.step_ele_res_delta,
             st.step_chaos_res_delta,
         )
+        let hc_dmg: f64 = hc_parts.0
         st.total_herald_dmg = st.total_herald_dmg + hc_dmg * hc_overlap
         st.activated_mask = st.activated_mask | ACT_HOC
+        if (cfg.threads_of_chaos_ele & ELE_BIT_LIGHT) != 0u8 && (hc_parts.1 > 0.0 || hc_parts.4 > 0.0) {
+            hoc_shock_total = hc_dmg
+            hoc_shock_light = hc_parts.4 + hc_parts.1
+        }
     }
 
     // Herald of Ice shatter explosion (Herald_of_Ice.txt:103-111: non-Herald Attack Hit kill on frozen targets; omits FLAG_CAN_FREEZE).
@@ -597,8 +665,24 @@ pub fn step_herald_effects_session(
     }
 
     // Clear dead target's ailments/DoTs in CombatSession at t_death BEFORE HoA's overkill Ignite
-    // so dead-pack ailments do not leak into the next pack while credited DoT damage is preserved.
+    // and HoC Threads of Chaos Shock so dead-pack ailments do not leak into the next pack while
+    // newly proliferated explosion ailments persist on the next pack.
     session.clear_target_ailments(t_death)
+
+    // Herald of Chayula Chaos-to-Shock contribution under Threads of Chaos (53592).
+    if hoc_shock_total > 0.0 && hoc_shock_light > 0.0 {
+        let hoc_sh_flags: i32 = sebbuild.combat_sim.FLAG_CAN_SHOCK | sebbuild.combat_sim.FLAG_IS_PLAYER
+        let _ = apply_herald_ail_step_session(
+            mut session,
+            t_death,
+            hoc_sh_flags,
+            hoc_shock_total,
+            0.0,
+            0.0,
+            hoc_shock_light,
+            0.0,
+        )
+    }
 
     // Herald of Ash overkill Ignite:
     // STRICTLY gated on `attack_hit_kill` (non-Herald Attack killing blow only; never DoT/HoT kills!),

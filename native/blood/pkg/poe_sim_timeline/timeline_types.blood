@@ -193,6 +193,7 @@ pub struct HeraldConfig {
     pub hoc_ele_to_chaos_100: bool,
     pub hoc_wb_exposure_pct: f64,
     pub hoc_boss_cast_as: f64,
+    pub hoc_dw_as_mult: f64 = 0.0,
     // Separate elemental gained-as-extra scaling & mitigation for Herald of Chayula
     // (Keywords.txt:2637-2650: gained extra elemental scales with its own type's
     // modifiers and enemy elemental res, NEVER with Chaos increases or Withered).
@@ -579,6 +580,9 @@ pub struct UtilitySkillState {
     pub skewer_zerphi_glory_req: f64 = 0.0,
     pub skewer_zerphi_glory: f64 = 0.0,
     pub skewer_requires_move_m: f64 = 0.0,
+    pub skewer_crit_chance: f64 = 0.0,
+    pub skewer_crit_mult: f64 = 1.0,
+    pub skewer_inevitable_crit_mult: f64 = 1.0,
 
     // Archon of Chayula
     pub has_archon: bool,
@@ -1037,6 +1041,7 @@ pub struct HitEvalOutput {
     pub pre_fire: f64 = 0.0,
     pub pre_mit_fire: f64 = 0.0,
     pub pre_mit_chaos: f64 = 0.0,
+    pub pre_mit_phys_post_crit: f64 = 0.0,
     pub heavy_stun_proc: bool = false,
     pub can_pin: bool = false,
     pub pin_proc: bool = false,
@@ -1236,6 +1241,9 @@ pub struct TimelineConfig {
     // Round-15 boss dodge/reposition (0.0 disables, preserving deterministic unit tests)
     pub boss_reposition_interval_s: f64 = 0.0,
     pub boss_reposition_dur_s: f64 = 0.35,
+    // Wave-24B parity fields (defaulted for backward compatibility)
+    pub is_attack: bool = true,
+    pub inevitable_crit_dmg_mult: f64 = 1.0,
 }
 
 pub struct TimelineState {
@@ -1396,6 +1404,12 @@ pub struct TimelineState {
     pub itb_rb_delay_len: i32 = 0i32,
     pub itb_rb_delay_t: [f64; 128] = [-100.0; 128],
     pub itb_rb_delay_rb: [f64; 128] = [0.0; 128],
+    // Wave-24B runtime state (defaulted for backward compatibility)
+    pub itb_red_accum: f64 = 0.0,
+    pub itb_blue_accum: f64 = 0.0,
+    pub step_purple_slope: f64 = 0.0,
+    pub purple_add_area: f64 = 0.0,
+    pub pending_sw_wave_dmg: f64 = 0.0,
 }
 
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
@@ -1528,12 +1542,14 @@ pub struct HeraldStepFlags {
     pub strike_count: i32 = 0i32,
     pub hit_chance: f64 = 1.0,
     pub phys_hit_dmg: f64 = 0.0,
+    pub ledger_t: f64 = -1.0,
 }
 
 @derive(Copy)
 pub struct TriggerStepFlags {
     pub is_ambush: bool,
     pub archon_on: bool,
+    pub defer_wind_blade_flush: bool = false,
 }
 
 pub struct TimelineReport {

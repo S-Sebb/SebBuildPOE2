@@ -817,6 +817,29 @@ pub fn step_utility_casts_session(
             st.total_direct_dmg = st.total_direct_dmg + eff_eng_dmg
             deplete_weakness(mut st, eff_eng_dmg)
             credit_attack_banner_glory_and_hoc_decay(mut st, cfg, t, is_boss, eff_eng_dmg, st.util.engage_dual_wield)
+            if !is_boss && eff_eng_dmg > 0.0 {
+                step_herald_effects_session(
+                    mut st,
+                    cfg,
+                    mut session,
+                    eff_eng_dmg,
+                    eff_eng_dmg,
+                    0.0,
+                    0.0,
+                    if st.util.engage_dual_wield { 2i32 } else { 1i32 },
+                    0.0,
+                    HeraldStepFlags {
+                        can_gain_frenzy: false,
+                        can_inflict_decay: false,
+                        can_trigger_hoa: true,
+                        no_dot: false,
+                        strike_esc_step: 0.0,
+                        strike_count: 0i32,
+                        hit_chance: 1.0,
+                        phys_hit_dmg: 0.0,
+                    },
+                )
+            }
             if st.util.engage_own_stun_buildup > 0.0 && t >= st.enemy_heavy_stun_until - 1e-9 {
                 st.enemy_stun_buildup = st.enemy_stun_buildup + st.util.engage_own_stun_buildup
                 if cfg.monster_poise > 0.0 && st.enemy_stun_buildup >= cfg.monster_poise - 1e-9 {
@@ -1359,6 +1382,39 @@ pub fn step_utility_casts_session(
             let eff_sk_mana: f64 = if st.util.skewer_own_mana_cost > 0.0 { st.util.skewer_own_mana_cost } else { st.util.skewer_mana }
             let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }
             st.total_direct_dmg = st.total_direct_dmg + eff_sk_dmg
+            // Sniper's Mark consumption on utility Skewer critical hit (Snipers_Mark.txt:65-106).
+            if st.util.has_smark && t <= st.util.smark_target_until && st.util.skewer_crit_chance > 0.0 {
+                let sk_cc: f64 = std.f64.clamp(st.util.skewer_crit_chance, 0.0, 1.0)
+                let p_consume: f64 = if sk_cc >= 0.999 { 1.0 } else { sk_cc }
+                st.util.smark_crit_acc = st.util.smark_crit_acc + p_consume
+                if st.util.smark_crit_acc >= 1.0 - 1e-9 {
+                    let fc_amt: i32 = if is_boss { 3i32 } else if cfg.scenario.is_expedition() { 2i32 } else { 1i32 }
+                    let sm_extra: f64 = st.util.base_extra_fc_pct
+                        + st.util.sm_extra_fc_pct
+                        + st.util.mark_extra_charge_pct
+                        + st.util.mark_random_charge_pct / 3.0
+                    let _ = gain_frenzy(mut st, fc_amt, cfg.max_fc, sm_extra)
+                    if st.util.smark_crit_dmg_bonus_pct > 0.0 && eff_sk_dmg > 0.0 {
+                        let sk_cm: f64 = std.f64.max(1.0, st.util.skewer_crit_mult)
+                        let sk_inev: f64 = if st.util.skewer_inevitable_crit_mult > 0.0 {
+                            st.util.skewer_inevitable_crit_mult
+                        } else {
+                            1.0
+                        }
+                        let bonus_dmg: f64 = (eff_sk_dmg / sk_cm) * (st.util.smark_crit_dmg_bonus_pct / 100.0) * sk_inev
+                        if bonus_dmg > 0.0 {
+                            st.total_direct_dmg = st.total_direct_dmg + bonus_dmg
+                        }
+                    }
+                    st.util.smark_uses_left = std.num.max(0i32, st.util.smark_uses_left - 1i32)
+                    if st.util.smark_uses_left <= 0i32 {
+                        st.util.smark_target_until = -1.0
+                        st.util.smark_crit_acc = 0.0
+                    } else {
+                        st.util.smark_crit_acc = std.f64.max(0.0, st.util.smark_crit_acc - 1.0)
+                    }
+                }
+            }
             credit_attack_banner_glory_and_hoc_decay(mut st, cfg, t, is_boss, eff_sk_dmg, st.util.skewer_dual_wield)
             let sk_dt: f64 = std.f64.max(0.20, st.util.skewer_atk_time_s)
             let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, sk_dt, eff_sk_mana, eff_sk_life, true, false, true)
@@ -1722,8 +1778,11 @@ pub fn step_attack_triggered_effects(
             }
         }
 
-        // Expire any Wind Blades whose 2.0s timer elapsed at or before t BEFORE adding new blades.
-        flush_wind_blades_no_weakness(mut st, cfg.monster_armour, t)
+        // Expire any Wind Blades whose 2.0s timer elapsed at or before t BEFORE adding new blades
+        // (unless the caller defers Wind Blade detonation until after primary attack resolution).
+        if !step_flags.defer_wind_blade_flush {
+            flush_wind_blades_no_weakness(mut st, cfg.monster_armour, t)
+        }
 
         // Slicing Winds wave & Wind Blades accumulator (10-stack cap, 2.0s delay reset on add).
         // Shockwave also inflicts its own Wind Blade from `sw_shockwave_pre_mit_phys` (`Slicing_Winds.txt:51,64-69`).
@@ -1733,6 +1792,9 @@ pub fn step_attack_triggered_effects(
         if sw_active && st.util.sw_wave_dmg > 0.0 {
             let sw_cov: f64 = if is_boss { 1.0 } else { std.f64.min(2.5, hit.aoe_cov * 1.5) }
             st.total_direct_dmg = st.total_direct_dmg + st.util.sw_wave_dmg * sw_cov
+            if !is_boss {
+                st.pending_sw_wave_dmg = st.pending_sw_wave_dmg + st.util.sw_wave_dmg
+            }
         }
         let wb_support_stacks: i32 = if is_attack && cfg.wind_blade_stacks_on_hit > 0i32 {
             cfg.wind_blade_stacks_on_hit
@@ -1740,13 +1802,19 @@ pub fn step_attack_triggered_effects(
             0i32
         }
         if sw_active || wb_support_stacks > 0i32 {
-            if h_pre_p > 0.0 {
-                // `h_pre_p` passed from `driver.blood` is per-hit pre-mitigation Physical damage.
+            let wb_scale: f64 = if hit.pre_phys > 0.0 { h_pre_p / hit.pre_phys } else { 1.0 }
+            let wb_phys_base: f64 = if hit.pre_mit_phys_post_crit > 0.0 {
+                hit.pre_mit_phys_post_crit * wb_scale
+            } else {
+                h_pre_p
+            }
+            let wb_phys: f64 = wb_phys_base * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
+            if wb_phys > 0.0 {
                 let eff_nh: i32 = if n_hits > 0i32 { n_hits } else { 1i32 }
                 let stacks_per_hit: i32 = (if sw_active { 1i32 } else { 0i32 }) + wb_support_stacks
                 let total_blades: i32 = std.num.min(eff_nh * stacks_per_hit, 10i32)
                 for _ in 0i32..total_blades {
-                    push_wind_blade(mut st, h_pre_p, t)
+                    push_wind_blade(mut st, wb_phys, t)
                 }
             }
             if sw_active && st.util.sw_wave_dmg > 0.0 && st.util.sw_shockwave_pre_mit_phys > 0.0 {
@@ -1799,7 +1867,9 @@ pub fn step_attack_triggered_effects(
     }
 
     // Time-based Wind Blades expiration flush (chronological at t or end of step t + dt)
-    flush_wind_blades_no_weakness(mut st, cfg.monster_armour, t + dt)
+    if !step_flags.defer_wind_blade_flush {
+        flush_wind_blades_no_weakness(mut st, cfg.monster_armour, t + dt)
+    }
 
     // Nightmare Demon Shades tick
     if st.util.nm_whip_dmg > 0.0 && st.util.demon_shades > 0i32 {
