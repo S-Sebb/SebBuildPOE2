@@ -1504,7 +1504,7 @@ priv fn is_primary_candidate(
     ctx: SkillOptContext,
     allow_spell_fallback: bool,
 ) -> bool {
-    if is_persistent_skill(sk) { return false }
+    if is_persistent_skill(sk) || sk.is_triggered { return false }
     let explicit: bool = contains_str(stage.allowed_clear_skills.view_of(), sk.name)
         || contains_str(stage.allowed_boss_skills.view_of(), sk.name)
     if !explicit && (sk.is_herald || sk.is_warcry || sk.is_mark || sk.is_curse) {

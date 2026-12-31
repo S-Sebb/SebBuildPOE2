@@ -1284,10 +1284,11 @@ priv fn find_primary_skill(state: sebbuild.poe_types.BuildState, want_role: str,
             return .Some(sk.clone())
         }
     }
-    // Final fallback: first enabled non-spirit, non-banner, non-mark skill
+    // Final fallback: first enabled non-spirit, non-banner, non-mark, non-triggered skill
     for sk in state.skills.view_of() {
         let r = sebbuild.poe_types.norm_key(sk.role)
-        if sk.enabled && r != "spirit" && r != "herald" && r != "banner" && r != "mark" && r != "curse" && r != "travel" {
+        let nk = sebbuild.poe_types.norm_key(sk.name)
+        if sk.enabled && r != "spirit" && r != "herald" && r != "banner" && r != "mark" && r != "curse" && r != "travel" && r != "triggered" && sk.triggered_by.is_empty() && nk != "blades of the blackguard" {
             return .Some(sk.clone())
         }
     }

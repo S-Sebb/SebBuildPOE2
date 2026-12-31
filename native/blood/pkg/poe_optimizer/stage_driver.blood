@@ -506,8 +506,8 @@ fn run_skills_and_spirit_phase(
         state_changed_bc = true
     }
 
-    // 1d. Spirit reservation & persistent supports (skip heavy sweeps in fast Act 1).
-    if !(is_fast && stage.is_campaign() && stage.stage_num == 1i32) {
+    // 1d. Spirit reservation & persistent supports (Act 1 has 30 Spirit from King in the Mists).
+    {
         let sp_snap = if state_changed_bc {
             build_eval_snapshot(world, spec, stage, cur_st, cur_res)
         } else {

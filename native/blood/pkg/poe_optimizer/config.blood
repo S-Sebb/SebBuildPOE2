@@ -818,7 +818,7 @@ pub fn build_skill_opt_ctx(
     let util_ids = Vec.new<u16>()
     for sk in legal_sks.view_of() {
         elig_ids.push(sk.id)
-        if sk.is_curse || sk.is_mark || sk.is_warcry || sk.is_spirit {
+        if !sk.is_triggered && (sk.is_curse || sk.is_mark || sk.is_warcry || sk.is_spirit || sk.is_travel || sk.is_banner) {
             util_ids.push(sk.id)
         }
     }

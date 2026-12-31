@@ -1719,7 +1719,6 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
     let is_proj = has_type_norm(raw_types.view_of(), "projectile")
     let is_aoe = has_type_norm(raw_types.view_of(), "area")
     let is_spirit = base_spirit > 0.0 || gem_class == "Spirit Gems"
-    let is_triggered = has_type_norm(raw_types.view_of(), "triggered")
     let is_warcry = has_type_norm(raw_types.view_of(), "warcry")
     let is_curse = has_type_norm(raw_types.view_of(), "appliescurse")
     let is_mark = has_type_norm(raw_types.view_of(), "mark")
@@ -1735,6 +1734,9 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
     let primary_card = slice_before(full_card, "Additional Effects From Quality")
     let full_norm = sebbuild.poe_types.norm_key(full_card)
     let primary_norm = sebbuild.poe_types.norm_key(primary_card)
+    let is_triggered = has_type_norm(raw_types.view_of(), "triggered")
+        || std.text.contains(primary_norm, "this skill is triggered")
+        || (has_type_norm(raw_types.view_of(), "trigger") && !is_meta && !is_spirit)
     let base_deals_no_damage = std.text.contains(primary_norm, "base deal no damage")
         || std.text.contains(primary_norm, "display statset no hit damage")
     let dw_search = if base_deals_no_damage { full_norm.clone() } else { primary_norm.clone() }
