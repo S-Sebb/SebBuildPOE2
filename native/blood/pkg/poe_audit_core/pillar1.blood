@@ -803,8 +803,10 @@ fn audit_pillar_1_legality_inner(
 
     // 1.9 Weapon set passive point cap
     if ctx.ws_point_cap > 0i32 {
-        let cap = ctx.ws_point_cap.to_u64()
-        if st.ws1_nodes.len() > cap || st.ws2_nodes.len() > cap || st.ws3_nodes.len() > cap {
+        let paid1 = paid_ws_node_count(st, st.ws1_nodes.view_of(), ctx.paid_ws1_count)
+        let paid2 = paid_ws_node_count(st, st.ws2_nodes.view_of(), ctx.paid_ws2_count)
+        let paid3 = paid_ws_node_count(st, st.ws3_nodes.view_of(), ctx.paid_ws3_count)
+        if paid1 > ctx.ws_point_cap || paid2 > ctx.ws_point_cap || paid3 > ctx.ws_point_cap {
             push_finding(
                 mut findings,
                 1i32,

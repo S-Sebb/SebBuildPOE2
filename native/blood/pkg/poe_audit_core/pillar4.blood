@@ -398,14 +398,21 @@ pub fn audit_pillar_4_xml(
             push_finding(mut findings, 4i32, .Critical, sname, "INVALID_POB_XML", "PoB2 XML validation failed for $sname")
             continue
         }
-        if xs.item_count < st.items.len().to_i32() {
+        let expected_item_count = 0i32
+        for it in st.items {
+            match it.slot {
+                .Weapon2 | .Offhand2 | .Weapon3 | .Offhand3 => {},
+                _ => expected_item_count = expected_item_count + 1i32,
+            }
+        }
+        if xs.item_count < expected_item_count {
             push_finding(
                 mut findings,
                 4i32,
                 .Critical,
                 sname,
                 "XML_ITEMS_MISSING",
-                "PoB2 XML has ${xs.item_count} equipped items, expected ${st.items.len()}",
+                "PoB2 XML has ${xs.item_count} equipped items, expected $expected_item_count",
             )
         }
         // Passives
@@ -429,26 +436,33 @@ pub fn audit_pillar_4_xml(
                 "PoB2 XML missing $missing_xn passive/mastery node(s)",
             )
         }
-        // Skills & weapon-set masks (occurrence-aware so duplicate names match distinct XML entries)
-        let used_xml_indices = Set.new<u64>()
+        // Skills, weapon-set masks & supports (4-tier occurrence-aware matching so duplicate names match cleanly)
+        let has_xml_supports = xs.skill_supports.len() == xs.skill_names.len() && !xs.skill_names.is_empty()
+        let exp_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
         for sk in st.skills {
             if !sk.enabled { continue }
+            if (sk.weapon_sets_mask & 3u8) == 0u8 { continue }
+            exp_skills.push(sk.clone())
+        }
+        let xml_skill_entries = Vec.with_capacity<XmlSkillEntry>(xs.skill_names.len())
+        for j in 0u64..xs.skill_names.len() {
+            let ws_m = if j < xs.skill_ws_masks.len() { xs.skill_ws_masks[j] } else { 0u8 }
+            let sups_j: Vec<str> = if has_xml_supports { xs.skill_supports[j].clone() } else { [] }
+            xml_skill_entries.push(XmlSkillEntry {
+                name: xs.skill_names[j].clone(),
+                supports: sups_j,
+                ws_mask: ws_m,
+            })
+        }
+        let (matched_indices, _used_xml) = match_xml_skill_indices(
+            exp_skills.view_of(),
+            xml_skill_entries.view_of(),
+            has_xml_supports,
+        )
+        for ei in 0u64..exp_skills.len() {
+            let sk = exp_skills[ei]
             let exp_mask = sk.weapon_sets_mask & 3u8
-            if exp_mask == 0u8 { continue }
-            let exact_idx = -1i32
-            let fallback_idx = -1i32
-            for j in 0u64..xs.skill_names.len() {
-                if used_xml_indices.contains(j) { continue }
-                if xs.skill_names[j] != sk.name { continue }
-                if fallback_idx < 0i32 {
-                    fallback_idx = j.to_i32()
-                }
-                if j < xs.skill_ws_masks.len() && (xs.skill_ws_masks[j] & 3u8) == exp_mask {
-                    exact_idx = j.to_i32()
-                    break
-                }
-            }
-            let found_idx = if exact_idx >= 0i32 { exact_idx } else { fallback_idx }
+            let found_idx = matched_indices[ei]
             if found_idx < 0i32 {
                 push_finding(
                     mut findings,
@@ -460,7 +474,21 @@ pub fn audit_pillar_4_xml(
                 )
             } else {
                 let matched_u = found_idx.to_u64()
-                used_xml_indices.insert(matched_u)
+                if has_xml_supports && !supports_multiset_eq(sk.supports.view_of(), xs.skill_supports[matched_u].view_of()) {
+                    let (miss_s, extra_s) = support_multiset_diff(sk.supports.view_of(), xs.skill_supports[matched_u].view_of())
+                    if !miss_s.is_empty() || !extra_s.is_empty() {
+                        let mj = std.text.join(miss_s, ", ")
+                        let ej = std.text.join(extra_s, ", ")
+                        push_finding(
+                            mut findings,
+                            4i32,
+                            .Critical,
+                            sname,
+                            "XML_SUPPORTS_MISMATCH",
+                            "PoB2 XML skill '${sk.name}' support mismatch: missing=[$mj], extra=[$ej]",
+                        )
+                    }
+                }
                 if matched_u < xs.skill_ws_masks.len() {
                     let got_mask = xs.skill_ws_masks[matched_u] & 3u8
                     if got_mask != exp_mask {
@@ -639,42 +667,67 @@ fn support_multiset_diff(exp: [str], got: [str]) -> (Vec<str>, Vec<str>) {
     (missing, extra)
 }
 
+fn match_xml_skill_indices(
+    exp_skills: [sebbuild.poe_types.EquippedSkill],
+    xml_skills: [XmlSkillEntry],
+    check_supports: bool,
+) -> (Vec<i32>, Vec<bool>) {
+    let matched = Vec.filled<i32>(exp_skills.len(), -1i32)
+    let used = Vec.filled<bool>(xml_skills.len(), false)
+    // Pass 0: name + ws_mask + supports
+    // Pass 1: name + ws_mask
+    // Pass 2: name + supports
+    // Pass 3: name only
+    for pass in 0i32..4i32 {
+        if !check_supports && (pass == 0i32 || pass == 2i32) {
+            continue
+        }
+        for ei in 0u64..exp_skills.len() {
+            if matched[ei] >= 0i32 { continue }
+            let sk = exp_skills[ei]
+            let exp_mask = sk.weapon_sets_mask & 3u8
+            let exp_sups = sk.supports.view_of()
+            for j in 0u64..xml_skills.len() {
+                if used[j] { continue }
+                let xs = xml_skills[j]
+                if xs.name != sk.name { continue }
+                let mask_ok = (xs.ws_mask & 3u8) == exp_mask
+                let sups_ok = check_supports && supports_multiset_eq(exp_sups, xs.supports.view_of())
+                let tier_ok = match pass {
+                    0i32 => mask_ok && sups_ok,
+                    1i32 => mask_ok,
+                    2i32 => sups_ok,
+                    _ => true,
+                }
+                if tier_ok {
+                    matched[ei] = j.to_i32()
+                    used[j] = true
+                    break
+                }
+            }
+        }
+    }
+    (matched, used)
+}
+
 pub fn check_xml_skills_and_supports_parity(
     st: sebbuild.poe_types.BuildState,
     sname: str,
     xml_skills: [XmlSkillEntry],
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
-    let used = Vec.filled<bool>(xml_skills.len(), false)
+    let exp_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
     for sk in st.skills {
         if !sk.enabled { continue }
+        if (sk.weapon_sets_mask & 3u8) == 0u8 { continue }
+        exp_skills.push(sk.clone())
+    }
+    let (matched_indices, used) = match_xml_skill_indices(exp_skills.view_of(), xml_skills, true)
+    for ei in 0u64..exp_skills.len() {
+        let sk = exp_skills[ei]
         let exp_mask = sk.weapon_sets_mask & 3u8
-        if exp_mask == 0u8 { continue }
         let exp_sups = sk.supports.view_of()
-
-        let exact_full = -1i32
-        let exact_sups = -1i32
-        let same_name = -1i32
-        for j in 0u64..xml_skills.len() {
-            if used[j] { continue }
-            let xs = xml_skills[j]
-            if xs.name != sk.name { continue }
-            if same_name < 0i32 { same_name = j.to_i32() }
-            if supports_multiset_eq(exp_sups, xs.supports.view_of()) {
-                if exact_sups < 0i32 { exact_sups = j.to_i32() }
-                if (xs.ws_mask & 3u8) == exp_mask {
-                    exact_full = j.to_i32()
-                    break
-                }
-            }
-        }
-        let chosen = if exact_full >= 0i32 {
-            exact_full
-        } else if exact_sups >= 0i32 {
-            exact_sups
-        } else {
-            same_name
-        }
+        let chosen = matched_indices[ei]
         if chosen < 0i32 {
             push_finding(
                 mut findings,
@@ -687,9 +740,8 @@ pub fn check_xml_skills_and_supports_parity(
             continue
         }
         let cu = chosen.to_u64()
-        used[cu] = true
         let matched = xml_skills[cu]
-        if exact_sups < 0i32 {
+        if !supports_multiset_eq(exp_sups, matched.supports.view_of()) {
             let (miss_s, extra_s) = support_multiset_diff(exp_sups, matched.supports.view_of())
             if !miss_s.is_empty() || !extra_s.is_empty() {
                 let mj = std.text.join(miss_s, ", ")

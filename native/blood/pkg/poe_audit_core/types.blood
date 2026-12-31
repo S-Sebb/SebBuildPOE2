@@ -69,6 +69,9 @@ pub struct StageAuditContext {
     pub dead_archetype_passives: i32 = 0i32,
     pub unused_gem_links: i32 = 0i32,
     pub ws_point_cap: i32 = 0i32,
+    pub paid_ws1_count: i32 = -1i32,
+    pub paid_ws2_count: i32 = -1i32,
+    pub paid_ws3_count: i32 = -1i32,
     pub spent_asc_pts: i32 = 0i32,
     pub effective_passive_budget: i32 = 0i32,
     pub spirit_ws1_unreserved: f64 = 0.0,
@@ -141,6 +144,7 @@ pub struct Pillar4XmlStage {
     pub skill_ws_masks: Vec<u8>,
     pub item_count: i32,
     pub xml_valid: bool = true,
+    pub skill_supports: Vec<Vec<str>> = [],
 }
 
 // Additive Pillar 4 parity structs (keep existing structs 100% backward-compatible).
@@ -240,4 +244,48 @@ pub fn is_skill_grant_unverified(
     } else {
         flag_all
     }
+}
+
+pub const NODE_MANIFOLD_MASTER_AUDIT: i32 = 50042i32
+
+// Free Weapon Mastery child nodes unlocked by Manifold Master (50042).
+// Matches poe_sim/evaluator.blood and data/poe2db_1.0/Master_at_Arms.txt:49-54.
+pub fn is_manifold_master_weapon_mastery_id(nid: i32) -> bool {
+    match nid {
+        8478i32 | 13437i32 | 18262i32 | 18378i32 | 32805i32 | 46444i32 | 49122i32 => true,
+        _ => false,
+    }
+}
+
+pub fn count_free_ws_weapon_masteries(
+    st: sebbuild.poe_types.BuildState,
+    ws_nodes: [i32],
+) -> i32 {
+    let has_mm = i32_vec_contains(st.asc_nodes.view_of(), NODE_MANIFOLD_MASTER_AUDIT)
+        || i32_vec_contains(st.shared_nodes.view_of(), NODE_MANIFOLD_MASTER_AUDIT)
+    if !has_mm {
+        return 0i32
+    }
+    let found = 0i32
+    let seen = Set.new<i32>()
+    for nid in ws_nodes {
+        if !seen.insert(nid) { continue }
+        if is_manifold_master_weapon_mastery_id(nid) {
+            found = found + 1i32
+        }
+    }
+    if found > 1i32 { 1i32 } else { found }
+}
+
+pub fn paid_ws_node_count(
+    st: sebbuild.poe_types.BuildState,
+    ws_nodes: [i32],
+    override_paid: i32,
+) -> i32 {
+    if override_paid >= 0i32 {
+        return override_paid
+    }
+    let raw = ws_nodes.len().to_i32()
+    let free = count_free_ws_weapon_masteries(st, ws_nodes)
+    if raw > free { raw - free } else { 0i32 }
 }

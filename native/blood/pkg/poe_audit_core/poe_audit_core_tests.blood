@@ -1744,3 +1744,132 @@ test "w19a-12 unverified granted_by_asc and granted_by_item count against skill 
     )
     assert !has_code(f_p2_unv.view_of(), "UNSPENT_SPIRIT_CAPACITY")
 }
+
+test "w20a-12 manifold master deducts 1 free weapon mastery per ws from paid counts" {
+    // 1) With Manifold Master (50042): ws1 has 2 paid + 1 free mastery (13437), ws2 has 2 paid + 1 free mastery (32805).
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.asc_nodes = [50042i32]
+    sr.state.shared_nodes = [1i32, 2i32]
+    sr.state.ws1_nodes = [4i32, 5i32, 13437i32]
+    sr.state.ws2_nodes = [6i32, 7i32, 32805i32]
+    sr.state.ws3_nodes = [8i32, 9i32, 46444i32]
+
+    // Paid WS count is 2 == ws_point_cap (2), so NO WS_CAP_EXCEEDED and NO UNSPENT_PASSIVE_POINTS (budget 4 = 2 shared + 2 paid).
+    let f_exact = Vec.new<sebbuild.poe_types.AuditFinding>()
+    let ctx_exact = StageAuditContext { ws_point_cap: 2i32, effective_passive_budget: 4i32 }
+    audit_pillar_1_legality(sr, ctx_exact, mut f_exact)
+    audit_pillar_2_optimality(sr, ctx_exact, mut f_exact)
+    assert !has_code(f_exact.view_of(), "WS_CAP_EXCEEDED")
+    assert !has_code(f_exact.view_of(), "UNSPENT_PASSIVE_POINTS")
+
+    // 2) 1 under paid cap + 1 free mastery (paid = 1, shared = 2 => total = 3 < budget 4) MUST catch UNSPENT_PASSIVE_POINTS.
+    let sr_under = sr.clone()
+    sr_under.state.ws1_nodes = [4i32, 13437i32]
+    let f_under = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(sr_under, StageAuditContext { ws_point_cap: 2i32, effective_passive_budget: 4i32 }, mut f_under)
+    assert has_code(f_under.view_of(), "UNSPENT_PASSIVE_POINTS")
+
+    // 3) Duplicate or second mastery in the same WS only deducts 1 free mastery per WS.
+    let sr_two_wm = sr.clone()
+    sr_two_wm.state.ws1_nodes = [4i32, 5i32, 13437i32, 13437i32]
+    let f_two_wm = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_two_wm, StageAuditContext { ws_point_cap: 2i32 }, mut f_two_wm)
+    assert has_code(f_two_wm.view_of(), "WS_CAP_EXCEEDED")
+
+    // 4) Without Manifold Master (50042), Weapon Mastery node counts as paid.
+    let sr_no_mm = sr.clone()
+    sr_no_mm.state.asc_nodes = [10i32]
+    let f_no_mm = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_no_mm, StageAuditContext { ws_point_cap: 2i32 }, mut f_no_mm)
+    assert has_code(f_no_mm.view_of(), "WS_CAP_EXCEEDED")
+
+    // 5) Explicit paid_ws*_count override on StageAuditContext takes precedence.
+    let f_ovr = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr, StageAuditContext { ws_point_cap: 2i32, paid_ws1_count: 3i32 }, mut f_ovr)
+    assert has_code(f_ovr.view_of(), "WS_CAP_EXCEEDED")
+}
+
+test "w20a-12 pillar 4 xml item count ignores explicit swap and ws3 slots" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.items.push(sebbuild.poe_types.LiteralItem { slot: .Weapon2, rarity: .Rare, name: "Swap Staff", base_name: "Iron Staff", ilvl: 82i32 })
+    sr.state.items.push(sebbuild.poe_types.LiteralItem { slot: .Offhand2, rarity: .Rare, name: "Swap Shield", base_name: "Tower Shield", ilvl: 82i32 })
+    sr.state.items.push(sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Rare, name: "WS3 Mace", base_name: "Heavy Mace", ilvl: 82i32 })
+    sr.state.items.push(sebbuild.poe_types.LiteralItem { slot: .Offhand3, rarity: .Rare, name: "WS3 Focus", base_name: "Crystal Focus", ilvl: 82i32 })
+
+    // Only 2 non-Swap XML-representable items exist (Weapon1 + Boots); xml item_count = 2 must pass.
+    let xml_ok = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_ok], mut f_ok)
+    assert !has_code(f_ok.view_of(), "XML_ITEMS_MISSING")
+
+    // Missing a primary non-Swap item (item_count = 1 < 2) MUST still report XML_ITEMS_MISSING.
+    let xml_miss = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 1i32,
+        xml_valid: true,
+    }
+    let f_miss = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xml_miss], mut f_miss)
+    assert has_code(f_miss.view_of(), "XML_ITEMS_MISSING")
+}
+
+test "w20a-12 pillar 4 catches swapped support lists on duplicate skill across ws1 and ws2" {
+    let sr = make_clean_stage(8i32, "Maps", .Late)
+    sr.state.skills = [
+        sebbuild.poe_types.EquippedSkill { name: "Spark", gem_lv: 18i32, supports: ["Fork"], weapon_sets_mask: 1u8, role: "clear" },
+        sebbuild.poe_types.EquippedSkill { name: "Spark", gem_lv: 18i32, supports: ["Pierce"], weapon_sets_mask: 2u8, role: "boss" },
+    ]
+
+    // Swapped supports across WS1 and WS2 in audit_pillar_4_xml MUST be caught.
+    let xml_swapped = Pillar4XmlStage {
+        stage_num: 8i32,
+        stage_name: "Maps",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
+        skill_names: ["Spark", "Spark"],
+        skill_ws_masks: [1u8, 2u8],
+        skill_supports: [["Pierce"], ["Fork"]],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_swap = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_swapped], mut f_swap)
+    assert has_code(f_swap.view_of(), "XML_SUPPORTS_MISMATCH")
+
+    // Reversed XML order with matching (ws_mask, supports) pairs MUST pass cleanly.
+    let xml_reordered = Pillar4XmlStage {
+        stage_num: 8i32,
+        stage_name: "Maps",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
+        skill_names: ["Spark", "Spark"],
+        skill_ws_masks: [2u8, 1u8],
+        skill_supports: [["Pierce"], ["Fork"]],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_reordered], mut f_ok)
+    assert !has_code(f_ok.view_of(), "XML_SUPPORTS_MISMATCH")
+    assert !has_code(f_ok.view_of(), "XML_WEAPON_SET_MISMATCH")
+    assert !has_code(f_ok.view_of(), "XML_SKILLS_MISMATCH")
+
+    // Same swapped-support case in check_xml_skills_and_supports_parity MUST also be caught.
+    let xml_entries: Vec<XmlSkillEntry> = [
+        XmlSkillEntry { name: "Spark", supports: ["Pierce"], ws_mask: 1u8 },
+        XmlSkillEntry { name: "Spark", supports: ["Fork"], ws_mask: 2u8 },
+    ]
+    let f_ent = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_skills_and_supports_parity(sr.state, "Maps", xml_entries.view_of(), mut f_ent)
+    assert has_code(f_ent.view_of(), "XML_SUPPORTS_MISMATCH")
+}

@@ -63,8 +63,8 @@ pub fn audit_pillar_2_optimality(
     // 2.1 Unspent passive points
     if ctx.effective_passive_budget > 0i32 {
         let base_pts = st.shared_nodes.len().to_i32() + st.disconnected_nodes.len().to_i32()
-        let tot_ws1 = base_pts + st.ws1_nodes.len().to_i32()
-        let tot_ws2 = base_pts + st.ws2_nodes.len().to_i32()
+        let tot_ws1 = base_pts + paid_ws_node_count(st, st.ws1_nodes.view_of(), ctx.paid_ws1_count)
+        let tot_ws2 = base_pts + paid_ws_node_count(st, st.ws2_nodes.view_of(), ctx.paid_ws2_count)
         let min_pas = if tot_ws1 < tot_ws2 { tot_ws1 } else { tot_ws2 }
         if min_pas < ctx.effective_passive_budget {
             push_finding(
