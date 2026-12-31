@@ -47,6 +47,8 @@ pub struct BasinProbeSpec {
     pub pin_target_slot: bool,
     pub max_budget_share_s: f64,
     pub max_budget_share_chase_s: f64,
+    // Optional per-probe tail reserve within the basin execution allowance
+    // (NOT a stage-level reserve: callers deduct stage reserve before passing total_budget_s).
     pub reserve_tail_s: f64,
     pub min_remaining_s: f64,
     pub early_exit_margin: f64,
@@ -87,8 +89,10 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
         pin_target_slot: false,
         max_budget_share_s: 40.0,
         max_budget_share_chase_s: 55.0,
-        reserve_tail_s: 18.0,
-        min_remaining_s: 8.0,
+        // Caller already deducts stage reserve before passing total_budget_s;
+        // run_all_basin_probes partitions the remaining basin allowance fairly across probes.
+        reserve_tail_s: 0.0,
+        min_remaining_s: 2.0,
         early_exit_margin: 0.0,
         adaptation_rounds: 1i32,
         max_ci_hops: 24i32,
@@ -113,7 +117,7 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
         pin_target_slot: true,
         max_budget_share_s: 45.0,
         max_budget_share_chase_s: 45.0,
-        reserve_tail_s: 18.0,
+        reserve_tail_s: 0.0,
         min_remaining_s: 2.0,
         early_exit_margin: 0.45,
         adaptation_rounds: 2i32,
@@ -139,7 +143,7 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
         pin_target_slot: true,
         max_budget_share_s: 45.0,
         max_budget_share_chase_s: 75.0,
-        reserve_tail_s: 8.0,
+        reserve_tail_s: 0.0,
         min_remaining_s: 2.0,
         early_exit_margin: 0.0,
         adaptation_rounds: 2i32,
@@ -165,7 +169,7 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
         pin_target_slot: true,
         max_budget_share_s: 45.0,
         max_budget_share_chase_s: 90.0,
-        reserve_tail_s: 20.0,
+        reserve_tail_s: 0.0,
         min_remaining_s: 2.0,
         early_exit_margin: 0.45,
         adaptation_rounds: 2i32,
@@ -191,7 +195,7 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
         pin_target_slot: true,
         max_budget_share_s: 90.0,
         max_budget_share_chase_s: 90.0,
-        reserve_tail_s: 25.0,
+        reserve_tail_s: 0.0,
         min_remaining_s: 2.0,
         early_exit_margin: 0.35,
         adaptation_rounds: 2i32,
@@ -219,16 +223,118 @@ pub fn item_stat_val(item: sebbuild.poe_types.LiteralItem, stat_id: u16) -> f64 
     total
 }
 
+pub fn item_has_stat(item: sebbuild.poe_types.LiteralItem, stat_id: u16) -> bool {
+    for i in 0u64..item.global_stats.len() {
+        if item.global_stats[i].id == stat_id {
+            return true
+        }
+    }
+    false
+}
+
+priv fn find_substr_offset(haystack: str, needle: str) -> Option<u64> {
+    let hn = haystack.len()
+    let nn = needle.len()
+    if nn == 0u64 || nn > hn {
+        return .None
+    }
+    let last = hn - nn + 1u64
+    for i in 0u64..last {
+        let matched = for j in 0u64..nn {
+            if haystack.byte(i + j) != needle.byte(j) {
+                break false
+            }
+        } else {
+            true
+        }
+        if matched {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+// Parse rolled "Require N fewer enemies to be Surrounded" lines (e.g. Constricting Command Viper Cap).
+// Unrolled range text like "(2—4) fewer enemies" ends in ')' before the phrase and returns .None.
+priv fn surrounded_fewer_enemies_from_lines(item: sebbuild.poe_types.LiteralItem) -> Option<f64> {
+    for i in 0u64..item.unique_lines.len() {
+        let low = sebbuild.poe_types.norm_key(item.unique_lines[i])
+        if !std.text.contains(low, "surrounded") {
+            continue
+        }
+        let .Some(pos) = find_substr_offset(low, "fewer enemies") else {
+            continue
+        }
+        let end = pos
+        while end > 0u64 && low.byte(end - 1u64) == 32u8 {
+            end = end - 1u64
+        }
+        let start = end
+        while start > 0u64 {
+            let b = low.byte(start - 1u64)
+            if b >= 48u8 && b <= 57u8 {
+                start = start - 1u64
+            } else {
+                break
+            }
+        }
+        if start < end {
+            let acc = 0i32
+            for k in start..end {
+                acc = acc * 10i32 + (low.byte(k) - 48u8).to_i32()
+            }
+            return .Some(acc.to_f64())
+        }
+    }
+    .None
+}
+
+pub fn item_matches_probe_slot(item: sebbuild.poe_types.LiteralItem, probe: BasinProbeSpec) -> bool {
+    match probe.target_slot {
+        .Some(slot) => {
+            if probe.kind == .EleToChaos && (slot == .Ring1 || slot == .Ring2) {
+                item.slot == .Ring1 || item.slot == .Ring2
+            } else {
+                item.slot == slot
+            }
+        },
+        .None => false,
+    }
+}
+
 pub fn item_satisfies_basin_stat(item: sebbuild.poe_types.LiteralItem, probe: BasinProbeSpec) -> bool {
     let .Some(sid) = probe.required_stat_id else {
         return false
     }
-    let v: f64 = item_stat_val(item, sid)
-    if probe.required_stat_is_max {
-        v <= probe.required_stat_threshold
-    } else {
-        v >= probe.required_stat_threshold
+    if item_has_stat(item, sid) {
+        let v: f64 = item_stat_val(item, sid)
+        return if probe.required_stat_is_max {
+            v <= probe.required_stat_threshold
+        } else {
+            v >= probe.required_stat_threshold
+        }
     }
+    if probe.kind == .Surrounded && sid == sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES {
+        if surrounded_fewer_enemies_from_lines(item) is .Some(n) {
+            return n >= probe.required_stat_threshold
+        }
+    }
+    false
+}
+
+/// Filter a combined candidate item pool down to items matching `probe`'s target slot
+/// and required basin stat (e.g. Surrounded Viper Cap helmets vs Flat-CD body armours).
+pub fn filter_candidates_for_probe(
+    probe: BasinProbeSpec,
+    candidate_items: [sebbuild.poe_types.LiteralItem],
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for it in candidate_items {
+        if item_matches_probe_slot(it, probe) && item_satisfies_basin_stat(it, probe) {
+            out.push(it.clone())
+        }
+    }
+    out
 }
 
 pub fn state_has_basin_property(state: sebbuild.poe_types.BuildState, probe: BasinProbeSpec) -> bool {
@@ -465,7 +571,7 @@ priv fn rank_surrounded_candidates(
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
     for it in items {
-        if it.slot == .Helmet && item_satisfies_basin_stat(it, probe) {
+        if item_matches_probe_slot(it, probe) && item_satisfies_basin_stat(it, probe) {
             out.push(it.clone())
         }
     }
@@ -498,7 +604,7 @@ priv fn rank_ele_to_chaos_candidates(
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
     for it in items {
-        if (it.slot == .Ring2 || it.slot == .Ring1) && item_satisfies_basin_stat(it, probe) {
+        if item_matches_probe_slot(it, probe) && item_satisfies_basin_stat(it, probe) {
             let copy = it.clone()
             copy.slot = .Ring2
             out.push(copy)
@@ -518,7 +624,7 @@ priv fn rank_flat_cd_body_candidates(
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
     for it in items {
-        if it.slot == .Body && item_satisfies_basin_stat(it, probe) {
+        if item_matches_probe_slot(it, probe) && item_satisfies_basin_stat(it, probe) {
             out.push(it.clone())
         }
     }
@@ -911,13 +1017,14 @@ pub fn run_basin_probe(
     }
     let start_ns = std.perf.now_ns()
     let alloc_s: f64 = compute_probe_budget_s(probe, remaining_budget_s, stage.tier)
+    let probe_cands = filter_candidates_for_probe(probe, candidate_items)
     let seeds = build_basin_seeds(
         probe,
         state,
         build_spec,
         stage,
         cat,
-        candidate_items,
+        probe_cands.view_of(),
         venom_draught_locked,
     )
     if seeds.len() == 0u64 || alloc_s <= 0.0 {
@@ -1062,9 +1169,36 @@ pub fn run_all_basin_probes(
     let probes_improved = 0i32
     let outcomes = Vec.new<BasinProbeOutcome>()
 
-    for p in probes {
+    for i in 0u64..probes.len() {
         if rem_s <= 0.0 || elapsed_since_s(all_start_ns) >= total_budget_s {
             break
+        }
+        let p = probes[i]
+        let eligible_left = 0i32
+        for k in i..probes.len() {
+            if should_run_basin_probe(
+                probes[k],
+                cur_st,
+                build_spec,
+                stage,
+                cat,
+                rem_s,
+                ci_hops_opt,
+                prev_had_ci,
+            ) {
+                eligible_left = eligible_left + 1i32
+            }
+        }
+        let min_needed: f64 = p.reserve_tail_s + p.min_remaining_s
+        let probe_budget_s: f64 = if eligible_left <= 1i32 {
+            rem_s
+        } else {
+            let fair_share: f64 = rem_s / eligible_left.to_f64()
+            if rem_s > min_needed {
+                std.f64.min(rem_s, std.f64.max(fair_share, min_needed + 0.01))
+            } else {
+                fair_share
+            }
         }
         let out = run_basin_probe(
             p,
@@ -1074,7 +1208,7 @@ pub fn run_all_basin_probes(
             stage,
             cat,
             candidate_items,
-            rem_s,
+            probe_budget_s,
             ci_hops_opt,
             prev_had_ci,
             venom_draught_locked,

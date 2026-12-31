@@ -1049,3 +1049,137 @@ test "run_basin_probe stops cleanly between rounds and seeds when elapsed wall-c
     assert out_tiny.best_sim.legal
     assert out_tiny.best_sim.objective == base_res.objective
 }
+
+test "CI and FlatCdBody probes are eligible and execute with 20s total basin budget" {
+    let cat = make_synthetic_catalog()
+    let specs = default_basin_probe_specs()
+    let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let ch_chase = ch_spec.stages[9u64]
+    let st_base = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")
+    let base_res = make_sim(true, [], 2.0, 1000.0, 21000.0, 5i32, 110.0, 120.0, 100.0, 30.0)
+
+    // Both CI and FlatCdBody must be reachable within the caller's 15s-25s basin allowance.
+    assert specs[0u64].reserve_tail_s == 0.0
+    assert specs[4u64].reserve_tail_s == 0.0
+    assert should_run_basin_probe(specs[0u64], st_base, ch_spec, ch_chase, cat, 15.0, .Some(18i32), false)
+    assert should_run_basin_probe(specs[4u64], st_base, ch_spec, ch_chase, cat, 15.0, .Some(18i32), false)
+    assert should_run_basin_probe(specs[0u64], st_base, ch_spec, ch_chase, cat, 20.0, .Some(18i32), false)
+    assert should_run_basin_probe(specs[4u64], st_base, ch_spec, ch_chase, cat, 20.0, .Some(18i32), false)
+
+    let temporalis = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Temporalis", base_name: "Silk Robe",
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLAT_CD_S, val: -2.0 }],
+    }
+    let constricting = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Constricting Command", base_name: "Viper Cap",
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES, val: 4.0 }],
+    }
+
+    let archive = NicheArchive.new()
+    let multi = run_all_basin_probes(
+        specs.view_of(),
+        st_base,
+        base_res,
+        ch_spec,
+        ch_chase,
+        cat,
+        [temporalis, constricting],
+        20.0,
+        .Some(18i32),
+        false,
+        false,
+        mut archive,
+        |s: sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult {
+            let _ = s
+            make_sim(true, [], 2.0, 1000.0, 21000.0, 5i32, 110.0, 120.0, 100.0, 30.0)
+        },
+        |s: sebbuild.poe_types.BuildState, _seed: BasinSeed, _rd: i32, _b: f64| -> sebbuild.poe_types.BuildState { s.clone() },
+        |_s: sebbuild.poe_types.BuildState| -> bool { false },
+        |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
+    )
+    assert multi.outcomes.len() == 5u64
+    assert multi.outcomes[0u64].ran
+    assert multi.outcomes[0u64].budget_allocated_s > 0.0
+    assert multi.outcomes[2u64].ran
+    assert multi.outcomes[2u64].budget_allocated_s > 0.0
+    assert multi.outcomes[4u64].ran
+    assert multi.outcomes[4u64].budget_allocated_s > 0.0
+}
+
+test "mixed unique pool routes Temporalis to FlatCdBody and Constricting Command Viper Cap to Surrounded" {
+    let cat = make_synthetic_catalog()
+    let specs = default_basin_probe_specs()
+    let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let ch_chase = ch_spec.stages[9u64]
+    let st_base = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")
+    let base_res = make_sim(true, [], 2.0, 1000.0, 21000.0, 5i32, 110.0, 120.0, 100.0, 30.0)
+
+    let temporalis = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Temporalis", base_name: "Silk Robe",
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLAT_CD_S, val: -2.0 }],
+    }
+    // Constricting Command Viper Cap per data/poe2db_1.0/Constricting_Command.txt:38-51
+    let constricting_line = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Constricting Command", base_name: "Viper Cap",
+        unique_lines: ["Require 4 fewer enemies to be Surrounded"],
+    }
+    let constricting_low = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Constricting Command", base_name: "Viper Cap",
+        unique_lines: ["Require 2 fewer enemies to be Surrounded"],
+    }
+    assert item_satisfies_basin_stat(constricting_line, specs[2u64])
+    assert !item_satisfies_basin_stat(constricting_low, specs[2u64])
+    let mixed = [temporalis, constricting_low, constricting_line]
+
+    // Per-slot filtering routes only matching slot + threshold items to each probe.
+    let surr_filtered = filter_candidates_for_probe(specs[2u64], mixed)
+    assert surr_filtered.len() == 1u64
+    assert surr_filtered[0u64].slot == .Helmet
+    assert surr_filtered[0u64].name == "Constricting Command"
+    assert surr_filtered[0u64].base_name == "Viper Cap"
+
+    let fcd_filtered = filter_candidates_for_probe(specs[4u64], mixed)
+    assert fcd_filtered.len() == 1u64
+    assert fcd_filtered[0u64].slot == .Body
+    assert fcd_filtered[0u64].name == "Temporalis"
+
+    // End-to-end mixed pool run: Surrounded gets Viper Cap helmet, FlatCdBody gets Temporalis body.
+    let saw_surrounded_helm = false
+    let saw_flat_cd_body = false
+    let archive = NicheArchive.new()
+    let multi = run_all_basin_probes(
+        specs.view_of(),
+        st_base,
+        base_res,
+        ch_spec,
+        ch_chase,
+        cat,
+        mixed,
+        20.0,
+        .Some(18i32),
+        false,
+        false,
+        mut archive,
+        |s: sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult {
+            if find_item_in_slot(s, .Helmet) is .Some(h) {
+                if h.name == "Constricting Command" && h.base_name == "Viper Cap" {
+                    saw_surrounded_helm = true
+                }
+            }
+            if find_item_in_slot(s, .Body) is .Some(b) {
+                if b.name == "Temporalis" && b.base_name == "Silk Robe" {
+                    saw_flat_cd_body = true
+                }
+            }
+            make_sim(true, [], 2.0, 1000.0, 21000.0, 5i32, 110.0, 120.0, 100.0, 30.0)
+        },
+        |s: sebbuild.poe_types.BuildState, _seed: BasinSeed, _rd: i32, _b: f64| -> sebbuild.poe_types.BuildState { s.clone() },
+        |_s: sebbuild.poe_types.BuildState| -> bool { false },
+        |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
+    )
+    assert multi.outcomes[0u64].ran
+    assert multi.outcomes[2u64].ran
+    assert multi.outcomes[4u64].ran
+    assert saw_surrounded_helm
+    assert saw_flat_cd_body
+}
