@@ -432,3 +432,155 @@ test "roll policy parity with roll_policy.py and decimal affix formatting" {
     assert fmt_affix_val(2.34) == "2.3"
     assert substitute_ranges_with_vals("Adds (1.2-2.4) to (3-5) Physical Damage", [1.5, 4.0]) == "Adds 1.5 to 4 Physical Damage"
 }
+
+priv fn make_test_item(
+    slot: sebbuild.poe_types.ItemSlot,
+    base_name: str,
+) -> sebbuild.poe_types.LiteralItem {
+    sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Rare,
+        name: base_name.clone(),
+        base_name: base_name.clone(),
+    }
+}
+
+test "weapon_class_bit handles plural, singular, and non-weapon offhands" {
+    assert weapon_class_bit("One Hand Swords") == WC_ONE_HAND_SWORDS
+    assert weapon_class_bit("One Hand Sword") == WC_ONE_HAND_SWORDS
+    assert weapon_class_bit("Two Hand Swords") == WC_TWO_HAND_SWORDS
+    assert weapon_class_bit("Two Hand Sword") == WC_TWO_HAND_SWORDS
+    assert weapon_class_bit("Daggers") == WC_DAGGERS
+    assert weapon_class_bit("Dagger") == WC_DAGGERS
+    assert weapon_class_bit("Claws") == WC_CLAWS
+    assert weapon_class_bit("Claw") == WC_CLAWS
+    assert weapon_class_bit("One Hand Axes") == WC_ONE_HAND_AXES
+    assert weapon_class_bit("One Hand Axe") == WC_ONE_HAND_AXES
+    assert weapon_class_bit("Two Hand Axes") == WC_TWO_HAND_AXES
+    assert weapon_class_bit("Two Hand Axe") == WC_TWO_HAND_AXES
+    assert weapon_class_bit("One Hand Maces") == WC_ONE_HAND_MACES
+    assert weapon_class_bit("One Hand Mace") == WC_ONE_HAND_MACES
+    assert weapon_class_bit("Two Hand Maces") == WC_TWO_HAND_MACES
+    assert weapon_class_bit("Two Hand Mace") == WC_TWO_HAND_MACES
+    assert weapon_class_bit("Quarterstaves") == WC_QUARTERSTAVES
+    assert weapon_class_bit("Quarterstaff") == WC_QUARTERSTAVES
+    assert weapon_class_bit("Spears") == WC_SPEARS
+    assert weapon_class_bit("Spear") == WC_SPEARS
+    assert weapon_class_bit("Flails") == WC_FLAILS
+    assert weapon_class_bit("Flail") == WC_FLAILS
+    assert weapon_class_bit("Bows") == WC_BOWS
+    assert weapon_class_bit("Bow") == WC_BOWS
+    assert weapon_class_bit("Crossbows") == WC_CROSSBOWS
+    assert weapon_class_bit("Crossbow") == WC_CROSSBOWS
+    assert weapon_class_bit("Wands") == WC_WANDS
+    assert weapon_class_bit("Wand") == WC_WANDS
+    assert weapon_class_bit("Staves") == WC_STAVES
+    assert weapon_class_bit("Staff") == WC_STAVES
+    assert weapon_class_bit("Sceptres") == WC_SCEPTRES
+    assert weapon_class_bit("Sceptre") == WC_SCEPTRES
+    assert weapon_class_bit("Talismans") == WC_TALISMANS
+    assert weapon_class_bit("Talisman") == WC_TALISMANS
+
+    // Shields / Bucklers / Foci / Quivers are NEVER weapons
+    assert weapon_class_bit("Shields") == 0u32
+    assert weapon_class_bit("Shield") == 0u32
+    assert weapon_class_bit("Bucklers") == 0u32
+    assert weapon_class_bit("Buckler") == 0u32
+    assert weapon_class_bit("Foci") == 0u32
+    assert weapon_class_bit("Focus") == 0u32
+    assert weapon_class_bit("Quivers") == 0u32
+    assert weapon_class_bit("Quiver") == 0u32
+}
+
+test "equipped_ws_weapon_profile and skill_weapon_requirements_ok with real catalog bases" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+
+    // Verify real bases exist with expected item classes
+    let molten_opt = get_base_def(cat, "Molten Shortsword")
+    assert molten_opt is .Some(_)
+    let molten = molten_opt ?? default_base_def("", "", 0i32)
+    assert molten.item_class == "One Hand Swords"
+
+    let shield_opt = get_base_def(cat, "Tawhoan Tower Shield")
+    assert shield_opt is .Some(_)
+    let shield = shield_opt ?? default_base_def("", "", 0i32)
+    assert shield.item_class == "Shields"
+
+    // Find a real Two Hand Sword base from the loaded catalog
+    let two_hand_name = ""
+    for b in cat.bases {
+        if b.item_class == "Two Hand Swords" && two_hand_name.is_empty() {
+            two_hand_name = b.base_name.clone()
+        }
+    }
+    assert !two_hand_name.is_empty()
+
+    // 1H Sword + Shield -> NOT dual wield, classes == ["One Hand Swords"]
+    let sword_and_shield: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Molten Shortsword"),
+        make_test_item(.Offhand1, "Tawhoan Tower Shield"),
+    ]
+    let (cls_ws1, dw_ws1) = equipped_ws_weapon_profile(cat, sword_and_shield, 1u8)
+    assert !dw_ws1
+    assert cls_ws1.len() == 1u64
+    assert cls_ws1[0] == "One Hand Swords"
+
+    // WS2 empty -> falls back cleanly to WS1
+    let (cls_ws2_fb, dw_ws2_fb) = equipped_ws_weapon_profile(cat, sword_and_shield, 2u8)
+    assert !dw_ws2_fb
+    assert cls_ws2_fb.len() == 1u64
+    assert cls_ws2_fb[0] == "One Hand Swords"
+
+    // WS2 equipped with 2H Sword -> uses WS2 without falling back to WS1
+    let with_ws2_2h: [sebbuild.poe_types.LiteralItem; 3] = [
+        make_test_item(.Weapon1, "Molten Shortsword"),
+        make_test_item(.Offhand1, "Tawhoan Tower Shield"),
+        make_test_item(.Weapon2, two_hand_name),
+    ]
+    let (cls_ws2_2h, dw_ws2_2h) = equipped_ws_weapon_profile(cat, with_ws2_2h, 2u8)
+    assert !dw_ws2_2h
+    assert cls_ws2_2h.len() == 1u64
+    assert cls_ws2_2h[0] == "Two Hand Swords"
+
+    // WS2 with only an Offhand2 shield -> does NOT fall back to WS1 mainhand
+    let with_ws2_shield_only: [sebbuild.poe_types.LiteralItem; 3] = [
+        make_test_item(.Weapon1, "Molten Shortsword"),
+        make_test_item(.Offhand1, "Tawhoan Tower Shield"),
+        make_test_item(.Offhand2, "Tawhoan Tower Shield"),
+    ]
+    let (cls_ws2_sh, dw_ws2_sh) = equipped_ws_weapon_profile(cat, with_ws2_shield_only, 2u8)
+    assert !dw_ws2_sh
+    assert cls_ws2_sh.len() == 0u64
+
+    // Dual 1H Swords -> IS dual wield, classes deduplicated to ["One Hand Swords"]
+    let dual_1h: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Molten Shortsword"),
+        make_test_item(.Offhand1, "Molten Shortsword"),
+    ]
+    let (cls_dw, is_dw) = equipped_ws_weapon_profile(cat, dual_1h, 1u8)
+    assert is_dw
+    assert cls_dw.len() == 1u64
+    assert cls_dw[0] == "One Hand Swords"
+
+    // Priority-1 skill weapon requirement checks (with loader mask == 0u32)
+    let worldcutter = make_dummy_skill("Worldcutter", 41i32, 0u32, false)
+    let cyclone = make_dummy_skill("Cyclone", 22i32, 0u32, false)
+    let duplicity = make_dummy_skill("Duplicity", 31i32, 0u32, false)
+
+    // Worldcutter: Requires Two Hand Swords
+    assert !skill_weapon_requirements_ok(worldcutter, cls_ws1.view_of(), dw_ws1)
+    assert !skill_weapon_requirements_ok(worldcutter, cls_dw.view_of(), is_dw)
+    assert skill_weapon_requirements_ok(worldcutter, cls_ws2_2h.view_of(), dw_ws2_2h)
+
+    // Cyclone: Requires Dual Swords , Two Hand Sword
+    assert !skill_weapon_requirements_ok(cyclone, cls_ws1.view_of(), dw_ws1)
+    assert skill_weapon_requirements_ok(cyclone, cls_dw.view_of(), is_dw)
+    assert skill_weapon_requirements_ok(cyclone, cls_ws2_2h.view_of(), dw_ws2_2h)
+
+    // Duplicity: Requires Dagger & Parrying Shield , Dual Daggers
+    assert !skill_weapon_requirements_ok(duplicity, cls_ws1.view_of(), dw_ws1)
+    assert !skill_weapon_requirements_ok(duplicity, cls_ws2_2h.view_of(), dw_ws2_2h)
+    let daggers_1h: [str; 1] = ["Daggers"]
+    assert !skill_weapon_requirements_ok(duplicity, daggers_1h, false)
+    assert skill_weapon_requirements_ok(duplicity, daggers_1h, true)
+}}
