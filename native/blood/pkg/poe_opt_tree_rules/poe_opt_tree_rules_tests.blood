@@ -188,25 +188,25 @@ test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live 
     assert bm_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, bm_idx.to_u64())
     assert eb_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, eb_idx.to_u64())
 
-    // Dagger attack build (no spells, no minion, no bow, no crossbow, no projectile; +6 quiver nodes under KW_QUIVER; +7 pierce nodes under KW_PROJECTILE; +24 hazard nodes under KW_TRAP_MINE; +1 arrow-only Sniper 11526 under KW_WITH_BOWS)
+    // Dagger attack build (no spells, no minion, no bow, no crossbow, no projectile; +6 quiver nodes under KW_QUIVER; +7 pierce nodes under KW_PROJECTILE; +24 hazard nodes under KW_TRAP_MINE; +1 arrow-only Sniper 11526 under KW_WITH_BOWS; +9 W28A-06 weapon-phrasing nodes: 326, 9444, 37514, 11306, 52300, 53440, 62439, 27290, 46565)
     let f_dagger = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_dagger, ["Dagger"], true, false, false)
     let dead_dagger = dead_archetype_node_ids_mask(kw_table, f_dagger)
     let dead_dagger_cnt = sebbuild.poe_types.BitSet88.count(dead_dagger)
-    assert dead_dagger_cnt == 704u64
+    assert dead_dagger_cnt == 713u64
 
-    // Bow + projectile + quiver build (599 dead nodes: +Hollow Palm, +3 spell-only keystones, +Giant's Blood, +24 hazard nodes)
+    // Bow + projectile + quiver build (599 -> 611 dead nodes: +9 non-bow W28A-06 nodes + 3 dagger W28A-06 nodes 4423, 56366, 62001)
     let f_bow = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_bow, ["Bow"], false, false, false)
     f_bow.has_projectile = true
     f_bow.has_quiver = true
     let dead_bow = dead_archetype_node_ids_mask(kw_table, f_bow)
-    assert sebbuild.poe_types.BitSet88.count(dead_bow) == 599u64
-    // Without equipped quiver, all 6 quiver nodes are dead (599 + 6 = 605).
+    assert sebbuild.poe_types.BitSet88.count(dead_bow) == 611u64
+    // Without equipped quiver, all 6 quiver nodes are dead (611 + 6 = 617).
     let f_bow_no_quiver = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_bow_no_quiver, ["Bow"], false, false, false)
     f_bow_no_quiver.has_projectile = true
-    assert sebbuild.poe_types.BitSet88.count(dead_archetype_node_ids_mask(kw_table, f_bow_no_quiver)) == 605u64
+    assert sebbuild.poe_types.BitSet88.count(dead_archetype_node_ids_mask(kw_table, f_bow_no_quiver)) == 617u64
 
     // Never marks ascendancy nodes, jewel sockets, generic attributes, or root as dead
     let dead_idxs = sebbuild.poe_types.BitSet88.to_indices(dead_dagger)
@@ -1762,5 +1762,208 @@ test "W27A-05: arrow-only Sniper (11526) under KW_WITH_BOWS and Frenzy Charge co
     let frenzy_keep_alive: [i32; 4] = [25520i32, 19027i32, 21156i32, 34543i32]
     for nid in frenzy_keep_alive {
         assert !mask_has_raw(monk_bundle, dead_no_frenzy, nid)
+    }
+}
+
+test "W28A-06: weapon phrasing variants, Frenzy payoff gating, and Lightning/Shock/Electrocution offense mask" {
+    // 1. Weapon phrasing variants (no crossbow/bow, quarterstaff/shield, or quarterstaff/Hollow Palm collisions).
+    assert (compute_stat_line_keyword_mask("8% increased [Attack] Area of Effect while wielding a [Quarterstaff]") & KW_WITH_QUARTERSTAVES) != 0u64
+    assert (compute_stat_line_keyword_mask("[Quarterstaff|Quarterstaff] Skills that consume [Charges|Power Charges] count as consuming an additional Power Charge") & KW_WITH_QUARTERSTAVES) != 0u64
+    assert (compute_stat_line_keyword_mask("8% increased damage with Quarterstaff Attacks") & KW_WITH_QUARTERSTAVES) != 0u64
+    assert (compute_stat_line_keyword_mask("30% increased [Armour], [Evasion] and [EnergyShield|Energy Shield] while wielding a [Quarterstaff]") & KW_WITH_QUARTERSTAVES) != 0u64
+    assert (compute_stat_line_keyword_mask("30% increased [Armour], [Evasion] and [EnergyShield|Energy Shield] while wielding a [Quarterstaff]") & KW_SHIELD) == 0u64
+    assert (compute_stat_line_keyword_mask("[Knockback|Knocks Back] Enemies if you get a [Critical|Critical Hit] with a [Quarterstaff|Quarterstaff]") & KW_WITH_QUARTERSTAVES) != 0u64
+    // Hollow Palm Technique text must NEVER set KW_WITH_QUARTERSTAVES.
+    assert (compute_stat_line_keyword_mask("Can attack as though using a Quarterstaff while both of your hand slots are empty") & KW_WITH_QUARTERSTAVES) == 0u64
+
+    assert (compute_stat_line_keyword_mask("+10 to Maximum [Rage|Rage] while wielding an [Axe|Axe]") & KW_WITH_AXES) != 0u64
+    assert (compute_stat_line_keyword_mask("Gain 2 [Rage|Rage] on [Melee|Melee] [Axe|Axe] [Hit]") & KW_WITH_AXES) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage with Axe Skills") & KW_WITH_AXES) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage with Axe Attacks") & KW_WITH_AXES) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage with an Axe") & KW_WITH_AXES) != 0u64
+
+    assert (compute_stat_line_keyword_mask("10% increased damage while wielding a Mace") & KW_WITH_MACES) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage with Mace Skills") & KW_WITH_MACES) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage on Melee Mace Hit") & KW_WITH_MACES) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage with Mace Attacks") & KW_WITH_MACES) != 0u64
+
+    assert (compute_stat_line_keyword_mask("Sword Skills have 3% increased Area of Effect per Enemy killed [Recently], up to a maximum of 30%") & KW_WITH_SWORDS) != 0u64
+    assert (compute_stat_line_keyword_mask("[Sword] Skills used from [ReadyStance|Ready Stance] have 20% chance to be [Echo|Echoed]") & KW_WITH_SWORDS) != 0u64
+    assert (compute_stat_line_keyword_mask("Grants Skill: <underline>{Ruzhan, the Blazing Sword}") & KW_WITH_SWORDS) == 0u64
+
+    assert (compute_stat_line_keyword_mask("50% chance to [Withered|Wither] on [Hit] for 4 seconds with [Ambushing] [Dagger] Skills") & KW_WITH_DAGGERS) != 0u64
+    assert (compute_stat_line_keyword_mask("20% increased [Projectile|Projectile] Speed while wielding a [Dagger|Dagger]") & KW_WITH_DAGGERS) != 0u64
+    assert (compute_stat_line_keyword_mask("[Dagger] Skills have 20% chance to double number of [Projectile|Projectiles] fired") & KW_WITH_DAGGERS) != 0u64
+
+    assert (compute_stat_line_keyword_mask("Bow [Attack|Attacks] have +10% [Surpassing] chance to fire an additional [Projectile]") & KW_WITH_BOWS) != 0u64
+    assert (compute_stat_line_keyword_mask("[Bow|Bow] [Attack|Attacks] have [CullingStrike|Culling Strike]") & KW_WITH_BOWS) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage with Bow Skills") & KW_WITH_BOWS) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage with a Bow") & KW_WITH_BOWS) != 0u64
+    // Crossbow phrasing must NOT collide with KW_WITH_BOWS.
+    assert (compute_stat_line_keyword_mask("Bolts fired by Crossbow Attacks have 20% chance to not expend Ammunition") & KW_WITH_BOWS) == 0u64
+    assert (compute_stat_line_keyword_mask("Bolts fired by Crossbow Attacks have 20% chance to not expend Ammunition") & KW_CROSSBOW) != 0u64
+    assert (compute_stat_line_keyword_mask("15% increased damage with Crossbow Skills") & KW_WITH_BOWS) == 0u64
+
+    // Other weapon classes + non-collisions (shield, staff, sceptre).
+    assert (compute_stat_line_keyword_mask("10% increased damage while wielding a Spear") & KW_WITH_SPEARS) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage with Spear Skills") & KW_WITH_SPEARS) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage with Claw Attacks") & KW_WITH_CLAWS) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage while wielding a Flail") & KW_WITH_FLAILS) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage with Wand Skills") & KW_WITH_WANDS) != 0u64
+    assert (compute_stat_line_keyword_mask("You can equip a [Wand] while wielding a [Bow]") & KW_WITH_WANDS) == 0u64
+    assert (compute_stat_line_keyword_mask("You can equip a [Focus] while wielding a [Staff]") & KW_WITH_QUARTERSTAVES) == 0u64
+    assert (compute_stat_line_keyword_mask("Attack Skills deal 20% increased Damage while holding a Shield") & KW_SHIELD) != 0u64
+    assert (compute_stat_line_keyword_mask("Attack Skills deal 20% increased Damage while holding a Shield") & (KW_WITH_QUARTERSTAVES | KW_WITH_AXES | KW_WITH_SWORDS | KW_WITH_MACES)) == 0u64
+
+    // 2. Default backward-compatible flags and KW_LIGHTNING_OFFENSE bit value.
+    assert KW_LIGHTNING_OFFENSE == (1u64 << 41u64)
+    let f_def = ArchetypeDeadFlags.empty()
+    assert f_def.has_frenzy_gen
+    assert f_def.has_frenzy_payoff
+    assert f_def.has_lightning_offense
+    assert (f_def.to_dead_bits() & (KW_FRENZY_CONSUMER | KW_LIGHTNING_OFFENSE)) == 0u64
+
+    // 3. Frenzy payoff gating and dead_locked_sig_hash distinctness.
+    let f_gen_no_payoff = ArchetypeDeadFlags.empty()
+    f_gen_no_payoff.has_frenzy_gen = true
+    f_gen_no_payoff.has_frenzy_payoff = false
+    assert (f_gen_no_payoff.to_dead_bits() & KW_FRENZY_CONSUMER) != 0u64
+
+    let f_no_gen_payoff = ArchetypeDeadFlags.empty()
+    f_no_gen_payoff.has_frenzy_gen = false
+    f_no_gen_payoff.has_frenzy_payoff = true
+    assert (f_no_gen_payoff.to_dead_bits() & KW_FRENZY_CONSUMER) != 0u64
+
+    let f_no_lightning = ArchetypeDeadFlags.empty()
+    f_no_lightning.has_lightning_offense = false
+    assert (f_no_lightning.to_dead_bits() & KW_LIGHTNING_OFFENSE) != 0u64
+
+    let f_dw = ArchetypeDeadFlags.empty()
+    f_dw.has_dual_wield = true
+
+    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_gen_no_payoff)
+    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_gen_payoff)
+    assert dead_locked_sig_hash(f_gen_no_payoff) != dead_locked_sig_hash(f_no_gen_payoff)
+    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_lightning)
+    assert dead_locked_sig_hash(f_gen_no_payoff) != dead_locked_sig_hash(f_dw)
+    assert dead_locked_sig_hash(f_no_lightning) != dead_locked_sig_hash(f_dw)
+
+    // 4. Lightning / Shock / Electrocute offense stat-line masks vs defensive/multi-element exclusions.
+    assert (compute_stat_line_keyword_mask("10% increased [Lightning] Damage") & KW_LIGHTNING_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("15% increased [Electrocute|Electrocute Buildup]") & KW_LIGHTNING_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("15% increased chance to [Shock]") & KW_LIGHTNING_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("[Shock|Shocking] [Hit|Hits] have a 50% chance to also Shock enemies in a 1.5 metre radius") & KW_LIGHTNING_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("Damage [Penetration|Penetrates] 6% [Resistances|Lightning Resistance]") & KW_LIGHTNING_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("20% chance for [Lightning] Skills to [Chain] an additional time") & KW_LIGHTNING_OFFENSE) != 0u64
+    // Exclusions: resistances, max res, damage taken as, armour applies, shock-on-you, ailment threshold, multi-element, aftershock.
+    assert (compute_stat_line_keyword_mask("+5% to [Resistances|Lightning Resistance]") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("+1% to [MaximumResistances|Maximum Lightning Resistance]") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("20% of [Lightning|Lightning Damage] taken as [Fire|Fire Damage]") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("+15% of [Armour] also applies to [Lightning|Lightning Damage]") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("30% reduced [BuffEffect|effect] of [Shock|Shock] on you") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("Immune to [Shock] while affected by an [Archon] [Buff]") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("You cannot be [Electrocute|Electrocuted]") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("10% increased Duration of [Ignite], [Shock] and [Chill] on Enemies") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("15% increased [ElementalDamage|Elemental Damage]") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("20% [Surpassing] chance for [Mace] [Slam] Skills to cause an [Aftershock]") & KW_LIGHTNING_OFFENSE) == 0u64
+
+    // 5. Live tree-1.0.0.json verification on Monk bundle.
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+    let monk_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", inv)
+    let monk_kw = build_node_keyword_table(raw, monk_bundle, "Monk")
+
+    // 5a. Weapon nodes 326, 9444, 62439, 53440 (+ 37514, 11306, 52300, 27290, 46565) dead when weapon absent, alive when wielded.
+    assert_raw_node_name(raw, 326i32, "Quarterstaff Area of Effect")
+    assert_raw_node_name(raw, 9444i32, "One with the Storm")
+    assert_raw_node_name(raw, 62439i32, "Enraged Reaver")
+    assert_raw_node_name(raw, 53440i32, "Axe Rage on Hit")
+
+    let f_sword = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_sword, ["Two Hand Sword"], false, false, false)
+    let dead_sword = dead_archetype_node_ids_mask(monk_kw, f_sword)
+    assert mask_has_raw(monk_bundle, dead_sword, 326i32)
+    assert mask_has_raw(monk_bundle, dead_sword, 9444i32)
+    assert mask_has_raw(monk_bundle, dead_sword, 37514i32)
+    assert mask_has_raw(monk_bundle, dead_sword, 62439i32)
+    assert mask_has_raw(monk_bundle, dead_sword, 53440i32)
+    assert mask_has_raw(monk_bundle, dead_sword, 11306i32)
+    assert mask_has_raw(monk_bundle, dead_sword, 52300i32)
+    assert !mask_has_raw(monk_bundle, dead_sword, 27290i32)
+    assert !mask_has_raw(monk_bundle, dead_sword, 46565i32)
+
+    let f_qstaff = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_qstaff, ["Quarterstaff"], false, false, false)
+    let dead_qstaff = dead_archetype_node_ids_mask(monk_kw, f_qstaff)
+    assert !mask_has_raw(monk_bundle, dead_qstaff, 326i32)
+    assert !mask_has_raw(monk_bundle, dead_qstaff, 9444i32)
+    assert !mask_has_raw(monk_bundle, dead_qstaff, 37514i32)
+    assert mask_has_raw(monk_bundle, dead_qstaff, 62439i32)
+    assert mask_has_raw(monk_bundle, dead_qstaff, 53440i32)
+
+    let f_axe = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_axe, ["Two Hand Axe"], false, false, false)
+    let dead_axe = dead_archetype_node_ids_mask(monk_kw, f_axe)
+    assert !mask_has_raw(monk_bundle, dead_axe, 62439i32)
+    assert !mask_has_raw(monk_bundle, dead_axe, 53440i32)
+    assert mask_has_raw(monk_bundle, dead_axe, 326i32)
+    assert mask_has_raw(monk_bundle, dead_axe, 9444i32)
+
+    // Bow attack nodes dead on Crossbow+projectile builds, alive on Bow builds.
+    let f_xbow = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_xbow, ["Crossbow"], false, false, false)
+    f_xbow.has_projectile = true
+    let dead_xbow = dead_archetype_node_ids_mask(monk_kw, f_xbow)
+    let bow_atk_nodes: [i32; 5] = [32319i32, 33542i32, 48836i32, 52800i32, 57615i32]
+    for nid in bow_atk_nodes {
+        assert mask_has_raw(monk_bundle, dead_xbow, nid)
+    }
+    let f_bow_p = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_bow_p, ["Bow"], false, false, false)
+    f_bow_p.has_projectile = true
+    let dead_bow_p = dead_archetype_node_ids_mask(monk_kw, f_bow_p)
+    for nid in bow_atk_nodes {
+        assert !mask_has_raw(monk_bundle, dead_bow_p, nid)
+    }
+
+    // Hollow Palm Technique (64601) remains alive when unarmed.
+    assert !mask_has_raw(monk_bundle, dead_archetype_node_ids_mask(monk_kw, ArchetypeDeadFlags.empty()), 64601i32)
+
+    // 5b. Frenzy Charge nodes dead when has_frenzy_gen == true && has_frenzy_payoff == false; alive when both true.
+    let frenzy_nodes: [i32; 8] = [13341i32, 18451i32, 56841i32, 63255i32, 21537i32, 40270i32, 10201i32, 24753i32]
+    let dead_gen_no_payoff = dead_archetype_node_ids_mask(monk_kw, f_gen_no_payoff)
+    let dead_both_frenzy = dead_archetype_node_ids_mask(monk_kw, f_def)
+    for nid in frenzy_nodes {
+        assert mask_has_raw(monk_bundle, dead_gen_no_payoff, nid)
+        assert !mask_has_raw(monk_bundle, dead_both_frenzy, nid)
+    }
+
+    // 5c. All 7 R24 MAA 2 #1 Lightning/Shock/Electrocution nodes dead when has_lightning_offense == false, alive when true.
+    let lightning_dead_nodes: [i32; 7] = [64352i32, 44345i32, 48833i32, 5564i32, 63585i32, 4i32, 11578i32]
+    assert_raw_node_name(raw, 64352i32, "Lightning Damage")
+    assert_raw_node_name(raw, 5564i32, "Electrocute Buildup")
+    assert_raw_node_name(raw, 63585i32, "Thunderstruck")
+    assert_raw_node_name(raw, 4i32, "Shock Chance")
+    assert_raw_node_name(raw, 11578i32, "Spreading Shocks")
+
+    let dead_no_ltng = dead_archetype_node_ids_mask(monk_kw, f_no_lightning)
+    let dead_with_ltng = dead_archetype_node_ids_mask(monk_kw, f_def)
+    for nid in lightning_dead_nodes {
+        assert mask_has_raw(monk_bundle, dead_no_ltng, nid)
+        assert !mask_has_raw(monk_bundle, dead_with_ltng, nid)
+    }
+    // Additional pure lightning offense nodes also dead when has_lightning_offense == false.
+    let extra_ltng_off: [i32; 4] = [12992i32, 47635i32, 53560i32, 36364i32]
+    for nid in extra_ltng_off {
+        assert mask_has_raw(monk_bundle, dead_no_ltng, nid)
+    }
+
+    // Defensive Lightning Resistance / Max Lightning Resistance / Shock mitigation / multi-element nodes stay alive.
+    let ltng_keep_alive: [i32; 17] = [
+        22697i32, 5862i32, 41363i32, 56988i32, 4442i32, 32448i32, 9968i32, 15991i32,
+        19195i32, 64770i32, 5332i32, 18348i32, 61983i32, 8723i32, 65248i32, 39050i32, 47387i32,
+    ]
+    for nid in ltng_keep_alive {
+        assert !mask_has_raw(monk_bundle, dead_no_ltng, nid)
     }
 }
