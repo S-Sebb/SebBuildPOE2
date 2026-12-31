@@ -21,6 +21,9 @@ pub struct StageOptimalityMeta {
     pub ws3_node_count: i32,
     pub is_provably_local_optimum: bool,
     pub fast_mode: bool = false,
+    pub improving_passive_swaps_json: str = "[]",
+    pub improving_support_swaps_json: str = "[]",
+    pub improving_discrete_swaps_json: str = "[]",
 }
 
 @derive(Copy)
@@ -170,6 +173,93 @@ fn write_json_kv_sep(mut out: std.bytes.Bytes, key: str, first: bool) {
 // ---------------------------------------------------------------------------
 // JSON parser helpers (std.json.Cursor)
 // ---------------------------------------------------------------------------
+fn parse_strict_pos_i32(s: str) -> Option<i32> {
+    let bs = std.bytes.of_str(s)
+    if bs.len() == 0u64 { return .None }
+    for b in bs.view_of() {
+        if b < 48u8 || b > 57u8 { return .None }
+    }
+    let parsed = try { std.num.parse_i64(s)? } catch {
+        std.Malformed { .. } | std.Overflow => return .None,
+    }
+    if parsed <= 0i64 || parsed > 2147483647i64 { return .None }
+    .Some(parsed.to_i32())
+}
+
+fn parse_strict_stage_key(s: str, at: u64) -> i32 fails { std.json.Bad } {
+    match parse_strict_pos_i32(s) {
+        .Some(v) => v,
+        .None => fail std.json.Bad { at: at, expected: "positive integer stage key", found: .Missing },
+    }
+}
+
+fn write_json_cursor_raw_into(mut out: std.bytes.Bytes, c: std.json.Cursor) fails { std.json.Bad } {
+    match c.kind()? {
+        .Null => out.push_str("null"),
+        .Bool => write_json_bool(mut out, c.as_bool()?),
+        .Number => {
+            let as_int_ok = try {
+                let iv = c.as_i64()?
+                write_json_i64(mut out, iv)
+                true
+            } catch {
+                std.json.Bad { .. } => false,
+            }
+            if !as_int_ok {
+                write_json_f64(mut out, c.as_f64()?)
+            }
+        },
+        .Str => write_json_str(mut out, c.as_str()?),
+        .Array => {
+            out.push_byte(91u8)
+            let iter = c
+            let first = true
+            while true {
+                match iter.next_elem()? {
+                    .Some(el) => {
+                        if !first { out.push_byte(44u8) }
+                        first = false
+                        write_json_cursor_raw_into(mut out, el)?
+                    },
+                    .None => break,
+                }
+            }
+            out.push_byte(93u8)
+        },
+        .Object => {
+            out.push_byte(123u8)
+            let iter = c
+            let first = true
+            while true {
+                match iter.next_field()? {
+                    .Some(fld) => {
+                        write_json_kv_sep(mut out, fld.key_str()?, first)
+                        first = false
+                        write_json_cursor_raw_into(mut out, fld.value)?
+                    },
+                    .None => break,
+                }
+            }
+            out.push_byte(125u8)
+        },
+    }
+}
+
+fn opt_raw_json_array(c: std.json.Cursor, key: str) -> str fails { std.json.Bad } {
+    match c.opt_field(key)? {
+        .Some(sub) => {
+            if sub.kind()? == .Array {
+                let out = std.bytes.Bytes.with_capacity(64u64)
+                write_json_cursor_raw_into(mut out, sub)?
+                out.to_str() ?? "[]"
+            } else {
+                "[]"
+            }
+        },
+        .None => "[]",
+    }
+}
+
 fn parse_i32_from_str(s: str) -> i32 {
     let parsed = try { std.num.parse_i64(s.trim())? } catch {
         std.Malformed { .. } | std.Overflow => 0i64,
@@ -889,6 +979,7 @@ fn write_skill_into(mut out: std.bytes.Bytes, sk: sebbuild.poe_types.EquippedSki
     write_json_i32_array(mut out, ws.view_of())
     write_json_kv_sep(mut out, "role", false); write_json_str(mut out, sk.role)
     write_json_kv_sep(mut out, "enabled", false); write_json_bool(mut out, sk.enabled)
+    write_json_kv_sep(mut out, "granted_by_item", false); write_json_bool(mut out, sk.granted_by_item)
     write_json_kv_sep(mut out, "is_ascendancy_granted", false); write_json_bool(mut out, sk.granted_by_asc)
     out.push_byte(125u8)
 }
@@ -1207,12 +1298,45 @@ fn parse_json_bool_any(c: std.json.Cursor) -> bool fails { std.json.Bad } {
     }
 }
 
-fn parse_asc_choices(c: std.json.Cursor) -> (str, str, bool) fails { std.json.Bad } {
+fn upsert_asc_choice(mut choices: Vec<(i32, i32)>, nid: i32, vid: i32) {
+    if nid <= 0i32 || vid <= 0i32 { return }
+    let n = choices.len()
+    for i in 0u64..n {
+        if choices[i].0 == nid {
+            choices[i] = (nid, vid)
+            return
+        }
+    }
+    choices.push((nid, vid))
+}
+
+fn sort_asc_choices(choices: [(i32, i32)]) -> Vec<(i32, i32)> {
+    let out = Vec.new<(i32, i32)>()
+    for p in choices {
+        upsert_asc_choice(mut out, p.0, p.1)
+    }
+    let n = out.len()
+    if n > 1u64 {
+        for i in 1u64..n {
+            let key = out[i]
+            let j = i
+            while j > 0u64 && out[j - 1u64].0 > key.0 {
+                out[j] = out[j - 1u64]
+                j = j - 1u64
+            }
+            out[j] = key
+        }
+    }
+    out
+}
+
+fn parse_asc_choices(c: std.json.Cursor) -> (str, str, bool, Vec<(i32, i32)>) fails { std.json.Bad } {
     let lucid_explicit = ""
     let lucid_from_id = ""
     let toc_explicit = ""
     let toc_from_id = ""
     let assume_surrounded = false
+    let choices = Vec.new<(i32, i32)>()
     let iter = c
     while true {
         match iter.next_field()? {
@@ -1222,16 +1346,27 @@ fn parse_asc_choices(c: std.json.Cursor) -> (str, str, bool) fails { std.json.Ba
                     if fld.value.kind()? == .Str {
                         lucid_explicit = sebbuild.poe_types.norm_key(fld.value.as_str()?)
                     }
-                } else if k == "52395" {
-                    lucid_from_id = lucid_color_from_variant_id(parse_json_variant_id(fld.value)?)
                 } else if k == "threads_of_chaos_element" || k == "threads_of_chaos_ele" {
                     if fld.value.kind()? == .Str {
                         toc_explicit = sebbuild.poe_types.norm_key(fld.value.as_str()?)
                     }
-                } else if k == "3781" {
-                    toc_from_id = toc_ele_from_variant_id(parse_json_variant_id(fld.value)?)
                 } else if k == "assume_surrounded" {
                     assume_surrounded = parse_json_bool_any(fld.value)?
+                } else {
+                    match parse_strict_pos_i32(k) {
+                        .Some(nid) => {
+                            let vid = parse_json_variant_id(fld.value)?
+                            if nid == 52395i32 {
+                                lucid_from_id = lucid_color_from_variant_id(vid)
+                            } else if nid == 3781i32 {
+                                toc_from_id = toc_ele_from_variant_id(vid)
+                            }
+                            if vid > 0i32 {
+                                upsert_asc_choice(mut choices, nid, vid)
+                            }
+                        },
+                        .None => {},
+                    }
                 }
             },
             .None => break,
@@ -1239,20 +1374,30 @@ fn parse_asc_choices(c: std.json.Cursor) -> (str, str, bool) fails { std.json.Ba
     }
     let lucid_color = if !lucid_explicit.is_empty() { lucid_explicit } else { lucid_from_id }
     let toc_ele = if !toc_explicit.is_empty() { toc_explicit } else { toc_from_id }
-    (lucid_color, toc_ele, assume_surrounded)
+    let sorted = sort_asc_choices(choices.view_of())
+    (lucid_color, toc_ele, assume_surrounded, sorted)
 }
 
 fn write_asc_choices_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.BuildState) {
     out.push_byte(123u8)
     let first = true
+    let sorted = sort_asc_choices(st.asc_choices.view_of())
+    let has_52395 = false
+    for p in sorted {
+        if p.0 == 52395i32 {
+            has_52395 = true
+        }
+    }
     if !st.lucid_dreaming_color.is_empty() {
         write_json_kv_sep(mut out, "lucid_dreaming_color", first)
         write_json_str(mut out, st.lucid_dreaming_color)
         first = false
-        let lid = lucid_variant_id_from_color(st.lucid_dreaming_color)
-        if lid > 0i32 {
-            write_json_kv_sep(mut out, "52395", first)
-            write_json_i32(mut out, lid)
+        if !has_52395 {
+            let lid = lucid_variant_id_from_color(st.lucid_dreaming_color)
+            if lid > 0i32 {
+                write_json_kv_sep(mut out, "52395", first)
+                write_json_i32(mut out, lid)
+            }
         }
     }
     if !st.threads_of_chaos_ele.is_empty() {
@@ -1263,6 +1408,12 @@ fn write_asc_choices_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
     if st.assume_surrounded {
         write_json_kv_sep(mut out, "assume_surrounded", first)
         write_json_bool(mut out, true)
+        first = false
+    }
+    for p in sorted {
+        write_json_kv_sep(mut out, std.text.show<i32>(p.0), first)
+        write_json_i32(mut out, p.1)
+        first = false
     }
     out.push_byte(125u8)
 }
@@ -1371,9 +1522,9 @@ pub fn parse_build_state_json(
         .Some(cc_cur) => if cc_cur.kind()? == .Object { parse_campaign_choices(cc_cur)? } else { sebbuild.poe_types.CampaignChoices {} },
         .None => sebbuild.poe_types.CampaignChoices {},
     }
-    let (lucid_color, toc_ele, assume_surrounded) = match c.opt_field("asc_choices")? {
-        .Some(ac_cur) => if ac_cur.kind()? == .Object { parse_asc_choices(ac_cur)? } else { ("", "", false) },
-        .None => ("", "", false),
+    let (lucid_color, toc_ele, assume_surrounded, asc_choices) = match c.opt_field("asc_choices")? {
+        .Some(ac_cur) => if ac_cur.kind()? == .Object { parse_asc_choices(ac_cur)? } else { ("", "", false, Vec.new<(i32, i32)>()) },
+        .None => ("", "", false, Vec.new<(i32, i32)>()),
     }
     sebbuild.poe_types.BuildState {
         build_id: build_id.clone(),
@@ -1398,6 +1549,7 @@ pub fn parse_build_state_json(
         lucid_dreaming_color: lucid_color,
         threads_of_chaos_ele: toc_ele,
         assume_surrounded: assume_surrounded,
+        asc_choices: asc_choices,
     }
 }
 
@@ -1521,8 +1673,6 @@ fn compute_state_item_rarity_pct(st: sebbuild.poe_types.BuildState) -> f64 {
 
 fn parse_sim_summary(
     c: std.json.Cursor,
-    pob_ws1: f64,
-    pob_ws2: f64,
     fallback_ms: f64,
     fallback_iir: f64,
 ) -> (sebbuild.poe_types.SimResult, Vec<str>, f64, Vec<str>) fails { std.json.Bad } {
@@ -1531,10 +1681,22 @@ fn parse_sim_summary(
     let clear_dps: f64 = opt_f64_or(c, "clear_dps", 0.0)?
     let exp_dps: f64 = opt_f64_or(c, "expedition_dps", 0.0)?
     let ehp_est: f64 = opt_f64_or(c, "pob_ehp_est", 0.0)?
-    let ehp_min: f64 = if pob_ws1 > 0.0 && pob_ws2 > 0.0 {
-        if pob_ws1 < pob_ws2 { pob_ws1 } else { pob_ws2 }
-    } else {
+    let sim_ehp_ws1: f64 = match c.opt_f64("sim_ehp_ws1")? {
+        .Some(v) => v,
+        .None => ehp_est,
+    }
+    let sim_ehp_ws2: f64 = match c.opt_f64("sim_ehp_ws2")? {
+        .Some(v) => v,
+        .None => ehp_est,
+    }
+    let ehp_min: f64 = if sim_ehp_ws1 > 0.0 && sim_ehp_ws2 > 0.0 {
+        if sim_ehp_ws1 < sim_ehp_ws2 { sim_ehp_ws1 } else { sim_ehp_ws2 }
+    } else if ehp_est > 0.0 {
         ehp_est
+    } else if sim_ehp_ws1 > 0.0 {
+        sim_ehp_ws1
+    } else {
+        sim_ehp_ws2
     }
     let move_speed_pct: f64 = match c.opt_f64("move_speed_pct")? {
         .Some(v) => v,
@@ -1555,24 +1717,24 @@ fn parse_sim_summary(
     let clear_mana_ok = opt_bool_or(c, "clear_mana_ok", true)?
     let boss_life_ok = opt_bool_or(c, "boss_life_ok", true)?
     let clear_life_ok = opt_bool_or(c, "clear_life_ok", true)?
+    let self_drain_ok = opt_bool_or(c, "self_drain_ok", true)?
+    let es_cost_ok = opt_bool_or(c, "es_cost_ok", true)?
     let boss_tl = empty_timeline(boss_dps)
     boss_tl.oom_events = if boss_mana_ok { 0i32 } else { 1i32 }
     boss_tl.min_life_pct = if boss_life_ok { 100.0 } else { 0.0 }
+    boss_tl.life_ok = boss_life_ok
+    boss_tl.self_drain_ok = self_drain_ok
+    boss_tl.es_cost_ok = es_cost_ok
     let clear_tl = empty_timeline(clear_dps)
     clear_tl.oom_events = if clear_mana_ok { 0i32 } else { 1i32 }
     clear_tl.min_life_pct = if clear_life_ok { 100.0 } else { 0.0 }
-    let def_ws1 = empty_defense(if pob_ws1 > 0.0 { pob_ws1 } else { ehp_est })
-    let def_ws2 = empty_defense(if pob_ws2 > 0.0 { pob_ws2 } else { ehp_est })
+    clear_tl.life_ok = clear_life_ok
+    clear_tl.self_drain_ok = self_drain_ok
+    clear_tl.es_cost_ok = es_cost_ok
+    let def_ws1 = empty_defense(sim_ehp_ws1)
+    let def_ws2 = empty_defense(sim_ehp_ws2)
     parse_res_obj_into(c, "ws1_res", mut def_ws1)?
     parse_res_obj_into(c, "ws2_res", mut def_ws2)?
-    let sim_ehp_ws1: f64 = match c.opt_f64("sim_ehp_ws1")? {
-        .Some(v) => v,
-        .None => ehp_est,
-    }
-    let sim_ehp_ws2: f64 = match c.opt_f64("sim_ehp_ws2")? {
-        .Some(v) => v,
-        .None => ehp_est,
-    }
     let opt_ws1_cap: Option<f64> = c.opt_f64("spirit_ws1_cap")?
     let opt_ws1_used: Option<f64> = c.opt_f64("spirit_ws1_used")?
     let opt_ws2_cap: Option<f64> = c.opt_f64("spirit_ws2_cap")?
@@ -1658,25 +1820,32 @@ fn has_violation_substr(violations: [str], needle: str) -> bool {
 fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.BuildState, s: sebbuild.poe_types.SimResult, ex: StageExtraMeta) {
     let slots_used: i32 = 0i32
     for sk in st.skills {
-        if sk.enabled { slots_used = slots_used + 1i32 }
+        if sk.enabled && !sk.granted_by_item && !sk.granted_by_asc {
+            slots_used = slots_used + 1i32
+        }
     }
     let ehp_est: f64 = if s.sim_ehp_min > 0.0 { s.sim_ehp_min } else { s.effective_pool }
     let boss_mana_ok = s.boss_oom_events == 0i32 && s.boss_timeline.oom_events == 0i32
     let clear_mana_ok = s.clear_oom_events == 0i32 && s.clear_timeline.oom_events == 0i32
-    let boss_life_ok = s.boss_timeline.min_life_pct > 0.0
+    let boss_life_ok = s.boss_timeline.life_ok
+        && s.boss_timeline.min_life_pct > 0.0
         && !has_violation_substr(ex.violations.view_of(), "boss_life")
         && !has_violation_substr(s.legality_errors.view_of(), "boss_life")
         && !has_violation_substr(ex.violations.view_of(), "boss life")
         && !has_violation_substr(s.legality_errors.view_of(), "boss life")
-    let clear_life_ok = s.clear_timeline.min_life_pct > 0.0
+    let clear_life_ok = s.clear_timeline.life_ok
+        && s.clear_timeline.min_life_pct > 0.0
         && !has_violation_substr(ex.violations.view_of(), "clear_life")
         && !has_violation_substr(s.legality_errors.view_of(), "clear_life")
         && !has_violation_substr(ex.violations.view_of(), "clear life")
         && !has_violation_substr(s.legality_errors.view_of(), "clear life")
-    let self_drain_ok = !has_violation_substr(ex.violations.view_of(), "self_drain")
+    let self_drain_ok = s.boss_timeline.self_drain_ok
+        && s.clear_timeline.self_drain_ok
+        && !has_violation_substr(ex.violations.view_of(), "self_drain")
         && !has_violation_substr(s.legality_errors.view_of(), "self_drain")
         && !has_violation_substr(ex.violations.view_of(), "self drain")
         && !has_violation_substr(s.legality_errors.view_of(), "self drain")
+    let es_cost_ok = s.boss_timeline.es_cost_ok && s.clear_timeline.es_cost_ok
     let use_ws_spirit: bool = s.has_ws_spirit
         || s.spirit_total_ws1 != 0.0
         || s.spirit_reserved_ws1 != 0.0
@@ -1705,6 +1874,7 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
     write_json_kv_sep(mut out, "clear_mana_ok", false); write_json_bool(mut out, clear_mana_ok)
     write_json_kv_sep(mut out, "clear_life_ok", false); write_json_bool(mut out, clear_life_ok)
     write_json_kv_sep(mut out, "self_drain_ok", false); write_json_bool(mut out, self_drain_ok)
+    write_json_kv_sep(mut out, "es_cost_ok", false); write_json_bool(mut out, es_cost_ok)
     write_json_kv_sep(mut out, "spirit_ws1_used", false); write_json_f64(mut out, spirit_ws1_used)
     write_json_kv_sep(mut out, "spirit_ws1_cap", false); write_json_f64(mut out, spirit_ws1_cap)
     write_json_kv_sep(mut out, "spirit_ws2_used", false); write_json_f64(mut out, spirit_ws2_used)
@@ -1867,10 +2037,16 @@ fn parse_optimality_audit(c: std.json.Cursor) -> StageOptimalityMeta fails { std
         ws3_node_count: opt_i32_or(c, "ws3_node_count", 0i32)?,
         is_provably_local_optimum: opt_bool_or(c, "is_provably_local_optimum", false)?,
         fast_mode: opt_bool_or(c, "fast_mode", false)?,
+        improving_passive_swaps_json: opt_raw_json_array(c, "improving_passive_swaps")?,
+        improving_support_swaps_json: opt_raw_json_array(c, "improving_support_swaps")?,
+        improving_discrete_swaps_json: opt_raw_json_array(c, "improving_discrete_swaps")?,
     }
 }
 
 fn write_optimality_audit_into(mut out: std.bytes.Bytes, oa: StageOptimalityMeta) {
+    let imp_p = if oa.improving_passive_swaps_json.is_empty() { "[]" } else { oa.improving_passive_swaps_json }
+    let imp_s = if oa.improving_support_swaps_json.is_empty() { "[]" } else { oa.improving_support_swaps_json }
+    let imp_d = if oa.improving_discrete_swaps_json.is_empty() { "[]" } else { oa.improving_discrete_swaps_json }
     out.push_byte(123u8)
     write_json_kv_sep(mut out, "stage_name", true); write_json_str(mut out, oa.stage_name)
     write_json_kv_sep(mut out, "baseline_score", false); write_json_f64(mut out, oa.baseline_score)
@@ -1878,9 +2054,9 @@ fn write_optimality_audit_into(mut out: std.bytes.Bytes, oa: StageOptimalityMeta
     write_json_kv_sep(mut out, "checked_support_1swap", false); write_json_i32(mut out, oa.checked_support_1swap)
     write_json_kv_sep(mut out, "checked_support_2swap", false); write_json_i32(mut out, oa.checked_support_2swap)
     write_json_kv_sep(mut out, "checked_discrete", false); write_json_i32(mut out, oa.checked_discrete)
-    write_json_kv_sep(mut out, "improving_passive_swaps", false); out.push_str("[]")
-    write_json_kv_sep(mut out, "improving_support_swaps", false); out.push_str("[]")
-    write_json_kv_sep(mut out, "improving_discrete_swaps", false); out.push_str("[]")
+    write_json_kv_sep(mut out, "improving_passive_swaps", false); out.push_str(imp_p)
+    write_json_kv_sep(mut out, "improving_support_swaps", false); out.push_str(imp_s)
+    write_json_kv_sep(mut out, "improving_discrete_swaps", false); out.push_str(imp_d)
     write_json_kv_sep(mut out, "passive_audit_complete", false); write_json_bool(mut out, oa.passive_audit_complete)
     write_json_kv_sep(mut out, "support_audit_complete", false); write_json_bool(mut out, oa.support_audit_complete)
     write_json_kv_sep(mut out, "locked_node_count", false); write_json_i32(mut out, oa.locked_node_count)
@@ -1964,10 +2140,26 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
                         .Some(fld) => {
                             let s_cur = fld.value
                             if s_cur.kind()? != .Object { continue }
-                            let snum = opt_i32_or(s_cur, "stage_num", parse_i32_from_str(fld.key_str()?))?
+                            let key_snum = parse_strict_stage_key(fld.key_str()?, s_cur.offset())?
+                            let snum = match s_cur.opt_i64("stage_num")? {
+                                .Some(v) => {
+                                    let sv = v.to_i32()
+                                    if sv != key_snum {
+                                        fail std.json.Bad { at: s_cur.offset(), expected: "stage_num matching object key", found: .Missing }
+                                    }
+                                    sv
+                                },
+                                .None => key_snum,
+                            }
+                            for prev in stages.view_of() {
+                                if prev.stage_num == snum {
+                                    fail std.json.Bad { at: s_cur.offset(), expected: "unique stage_num", found: .Missing }
+                                }
+                            }
                             let sname = opt_str_or(s_cur, "stage_name", "")?
                             let pob_ws1: f64 = opt_f64_or(s_cur, "pob_ehp_ws1", 0.0)?
                             let pob_ws2: f64 = opt_f64_or(s_cur, "pob_ehp_ws2", 0.0)?
+                            let pob_ehp_status_raw = opt_str_or(s_cur, "pob_ehp_status", "")?
                             let pob_ver = opt_str_or(s_cur, "pob2_version", "")?
                             let char_lv = 1i32
                             let tier = sebbuild.poe_types.StageTier.Campaign
@@ -1985,7 +2177,7 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
                             let fallback_ms: f64 = compute_state_move_speed_pct(st)
                             let fallback_iir: f64 = compute_state_item_rarity_pct(st)
                             let (sim, violations, flashy_score, flashy_effects) = match s_cur.opt_field("sim_summary")? {
-                                .Some(sim_c) => parse_sim_summary(sim_c, pob_ws1, pob_ws2, fallback_ms, fallback_iir)?,
+                                .Some(sim_c) => parse_sim_summary(sim_c, fallback_ms, fallback_iir)?,
                                 .None => (
                                     sebbuild.poe_types.SimResult {
                                         legal: true, legality_errors: Vec.new<str>(),
@@ -1997,8 +2189,8 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
                                         boss_timeline: empty_timeline(0.0),
                                         clear_timeline: empty_timeline(0.0),
                                         exp_timeline: empty_timeline(0.0),
-                                        def_ws1: empty_defense(pob_ws1),
-                                        def_ws2: empty_defense(pob_ws2),
+                                        def_ws1: empty_defense(0.0),
+                                        def_ws2: empty_defense(0.0),
                                     },
                                     Vec.new<str>(),
                                     0.0f64,
@@ -2013,14 +2205,22 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
                                 .Some(pv_c) => if pv_c.kind()? == .Object { .Some(parse_stage_pob_ehp_verified(pv_c)?) } else { .None },
                                 .None => .None,
                             }
-                            let pas_complete = match oa_opt {
-                                .Some(oa) => oa.passive_audit_complete,
-                                .None => false,
+                            let pob_ehp_status = if !pob_ehp_status_raw.is_empty() {
+                                pob_ehp_status_raw
+                            } else {
+                                match stage_pv_opt {
+                                    .Some(pv) => if pv.passed { "verified" } else { "failed" },
+                                    .None => "",
+                                }
                             }
-                            let sup_complete = match oa_opt {
-                                .Some(oa) => oa.support_audit_complete,
-                                .None => false,
-                            }
+                            let pas_complete = match oa_opt { .Some(oa) => oa.passive_audit_complete, .None => false }
+                            let sup_complete = match oa_opt { .Some(oa) => oa.support_audit_complete, .None => false }
+                            let disc_complete = match oa_opt { .Some(oa) => oa.discrete_audit_complete, .None => false }
+                            let sup2_complete = match oa_opt { .Some(oa) => oa.support_2swap_audit_complete, .None => false }
+                            let chk_pas = match oa_opt { .Some(oa) => oa.checked_passive_1for1, .None => 0i32 }
+                            let chk_sup1 = match oa_opt { .Some(oa) => oa.checked_support_1swap, .None => 0i32 }
+                            let chk_sup2 = match oa_opt { .Some(oa) => oa.checked_support_2swap, .None => 0i32 }
+                            let chk_disc = match oa_opt { .Some(oa) => oa.checked_discrete, .None => 0i32 }
                             let smeta = match s_cur.opt_field("search_metadata")? {
                                 .Some(md_c) => if md_c.kind()? == .Object {
                                     StageSearchMeta {
@@ -2048,6 +2248,15 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
                                 support_audit_complete: sup_complete,
                                 pob_ehp_ws1: pob_ws1,
                                 pob_ehp_ws2: pob_ws2,
+                                checked_passive_1for1: chk_pas,
+                                checked_support_1swap: chk_sup1,
+                                checked_support_2swap: chk_sup2,
+                                checked_discrete: chk_disc,
+                                discrete_audit_complete: disc_complete,
+                                support_2swap_audit_complete: sup2_complete,
+                                selected_armour_archetype: smeta.selected_armour_archetype.clone(),
+                                ws_point_cap: smeta.ws_point_cap,
+                                pob_ehp_status: pob_ehp_status,
                             })
                             extras.push(StageExtraMeta {
                                 optimality_audit: oa_opt,
@@ -2065,6 +2274,23 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
             }
         },
         .None => {},
+    }
+
+    // Sort stages and stage_extras in lockstep by ascending numeric stage_num.
+    let n_stages = stages.len()
+    if n_stages > 1u64 {
+        for i in 1u64..n_stages {
+            let key_sr = stages[i].clone()
+            let key_ex = extras[i].clone()
+            let j = i
+            while j > 0u64 && stages[j - 1u64].stage_num > key_sr.stage_num {
+                stages[j] = stages[j - 1u64].clone()
+                extras[j] = extras[j - 1u64].clone()
+                j = j - 1u64
+            }
+            stages[j] = key_sr
+            extras[j] = key_ex
+        }
     }
 
     LoadedResults {
@@ -2162,8 +2388,8 @@ pub fn serialize_results_json(loaded: LoadedResults) -> str {
                     mode: loaded.config_mode.clone(),
                     seed: r.config.seed,
                     elapsed_s: sr.elapsed_s,
-                    selected_armour_archetype: "",
-                    ws_point_cap: 0i32,
+                    selected_armour_archetype: sr.selected_armour_archetype.clone(),
+                    ws_point_cap: sr.ws_point_cap,
                     respec_from_prev: sr.respec_from_prev,
                 },
                 pob2_version: "",
@@ -2180,21 +2406,30 @@ pub fn serialize_results_json(loaded: LoadedResults) -> str {
         write_json_kv_sep(mut out, "stage_name", false); write_json_str(mut out, sr.stage_name)
         write_json_kv_sep(mut out, "state", false); write_build_state_into(mut out, sr.state)
         write_json_kv_sep(mut out, "sim_summary", false); write_sim_summary_into(mut out, sr.state, sr.sim, ex)
+        let has_any_oa = sr.passive_audit_complete
+            || sr.support_audit_complete
+            || sr.discrete_audit_complete
+            || sr.support_2swap_audit_complete
+            || sr.checked_passive_1for1 > 0i32
+            || sr.checked_support_1swap > 0i32
+            || sr.checked_support_2swap > 0i32
+            || sr.checked_discrete > 0i32
+            || r.config.run_optimality_audit
         let synth_oa: Option<StageOptimalityMeta> = match ex.optimality_audit {
             .Some(oa) => .Some(oa),
             .None => {
-                if sr.passive_audit_complete || r.config.run_optimality_audit {
+                if has_any_oa {
                     .Some(StageOptimalityMeta {
                         stage_name: sr.stage_name.clone(),
                         baseline_score: sr.sim.objective,
-                        checked_passive_1for1: 0i32,
-                        checked_support_1swap: 0i32,
-                        checked_support_2swap: 0i32,
-                        checked_discrete: 0i32,
+                        checked_passive_1for1: sr.checked_passive_1for1,
+                        checked_support_1swap: sr.checked_support_1swap,
+                        checked_support_2swap: sr.checked_support_2swap,
+                        checked_discrete: sr.checked_discrete,
                         passive_audit_complete: sr.passive_audit_complete,
                         support_audit_complete: sr.support_audit_complete,
-                        discrete_audit_complete: false,
-                        support_2swap_audit_complete: false,
+                        discrete_audit_complete: sr.discrete_audit_complete,
+                        support_2swap_audit_complete: sr.support_2swap_audit_complete,
                         locked_node_count: 0i32,
                         ws3_node_count: sr.state.ws3_nodes.len().to_i32(),
                         is_provably_local_optimum: false,
@@ -2210,13 +2445,23 @@ pub fn serialize_results_json(loaded: LoadedResults) -> str {
             .Some(oa) => write_optimality_audit_into(mut out, oa),
             .None => out.push_str("null"),
         }
+        let sel_arch = if !ex.search_metadata.selected_armour_archetype.is_empty() {
+            ex.search_metadata.selected_armour_archetype.clone()
+        } else {
+            sr.selected_armour_archetype.clone()
+        }
+        let ws_cap = if ex.search_metadata.ws_point_cap > 0i32 {
+            ex.search_metadata.ws_point_cap
+        } else {
+            sr.ws_point_cap
+        }
         write_json_kv_sep(mut out, "search_metadata", false)
         out.push_byte(123u8)
         write_json_kv_sep(mut out, "mode", true); write_json_str(mut out, ex.search_metadata.mode)
         write_json_kv_sep(mut out, "seed", false); write_json_i64(mut out, ex.search_metadata.seed)
         write_json_kv_sep(mut out, "elapsed_s", false); write_json_f64(mut out, ex.search_metadata.elapsed_s)
-        write_json_kv_sep(mut out, "selected_armour_archetype", false); write_json_str(mut out, ex.search_metadata.selected_armour_archetype)
-        write_json_kv_sep(mut out, "ws_point_cap", false); write_json_i32(mut out, ex.search_metadata.ws_point_cap)
+        write_json_kv_sep(mut out, "selected_armour_archetype", false); write_json_str(mut out, sel_arch)
+        write_json_kv_sep(mut out, "ws_point_cap", false); write_json_i32(mut out, ws_cap)
         write_json_kv_sep(mut out, "respec_from_prev", false); write_json_i32(mut out, ex.search_metadata.respec_from_prev)
         out.push_byte(125u8)
         write_json_kv_sep(mut out, "pob_ehp_ws1", false); write_json_f64(mut out, sr.pob_ehp_ws1)
@@ -2225,6 +2470,15 @@ pub fn serialize_results_json(loaded: LoadedResults) -> str {
             .Some(pv) => .Some(pv),
             .None => compute_stage_pob_ehp_verified(sr, loaded.stage_specs.view_of()),
         }
+        let status_to_write = if !sr.pob_ehp_status.is_empty() {
+            sr.pob_ehp_status.clone()
+        } else {
+            match pv_opt {
+                .Some(pv) => if pv.passed { "verified" } else { "failed" },
+                .None => "skipped",
+            }
+        }
+        write_json_kv_sep(mut out, "pob_ehp_status", false); write_json_str(mut out, status_to_write)
         match pv_opt {
             .Some(pv) => {
                 write_json_kv_sep(mut out, "pob_ehp_verified", false)

@@ -1117,3 +1117,283 @@ test "round-3 per-WS spirit preserves legitimate zero WS2 capacity and min/max a
     let js_u = serialize_unified_results(res_u)
     assert js_u.contains("\"skill_slots_max\":10")
 }
+
+test "w12-11 numeric stage sorting in lockstep and key validation" {
+    let min_state = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"ascendancy_id\":\"\",\"shared_nodes\":[],\"ws1_nodes\":[],\"ws2_nodes\":[],\"ws3_nodes\":[],\"asc_nodes\":[],\"disconnected_nodes\":[],\"travel_map\":{},\"items\":{},\"skills\":[],\"jewels\":{},\"campaign_choices\":{},\"asc_choices\":{}}"
+    // jq -S key ordering: "1", "10", "2", "9"
+    let js_unsorted = "{\"schema_version\":\"unified_wave2_v2\",\"build_id\":\"sort_t\",\"display_name\":\"Sort\",\"class_name\":\"Monk\",\"tree_root\":44683,\"stages\":{\"1\":{\"stage_num\":1,\"stage_name\":\"S1\",\"pob2_version\":\"v1\",\"state\":${min_state}},\"10\":{\"stage_num\":10,\"stage_name\":\"S10\",\"pob2_version\":\"v10\",\"state\":${min_state}},\"2\":{\"stage_num\":2,\"stage_name\":\"S2\",\"pob2_version\":\"v2\",\"state\":${min_state}},\"9\":{\"stage_num\":9,\"stage_name\":\"S9\",\"pob2_version\":\"v9\",\"state\":${min_state}}}}"
+    let loaded = load_results_raw(js_unsorted)?
+    assert loaded.results.stages.len() == 4u64
+    assert loaded.stage_extras.len() == 4u64
+    assert loaded.results.stages[0u64].stage_num == 1i32
+    assert loaded.results.stages[1u64].stage_num == 2i32
+    assert loaded.results.stages[2u64].stage_num == 9i32
+    assert loaded.results.stages[3u64].stage_num == 10i32
+    // Extras must stay aligned with sorted stages
+    assert loaded.stage_extras[0u64].pob2_version == "v1"
+    assert loaded.stage_extras[1u64].pob2_version == "v2"
+    assert loaded.stage_extras[2u64].pob2_version == "v9"
+    assert loaded.stage_extras[3u64].pob2_version == "v10"
+
+    // Mismatched stage_num vs object key must fail with std.json.Bad
+    let js_mismatch = "{\"schema_version\":\"unified_wave2_v2\",\"build_id\":\"mm\",\"stages\":{\"2\":{\"stage_num\":3,\"stage_name\":\"Bad\",\"state\":${min_state}}}}"
+    let mm_failed = try {
+        let _ = load_results_raw(js_mismatch)?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert mm_failed
+
+    // Non-numeric stage key must fail with std.json.Bad
+    let js_alpha = "{\"schema_version\":\"unified_wave2_v2\",\"build_id\":\"alpha\",\"stages\":{\"act1\":{\"stage_num\":1,\"stage_name\":\"Bad\",\"state\":${min_state}}}}"
+    let alpha_failed = try {
+        let _ = load_results_raw(js_alpha)?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert alpha_failed
+
+    // Duplicate numeric stage key (e.g. "02" and "2") must fail with std.json.Bad
+    let js_dup = "{\"schema_version\":\"unified_wave2_v2\",\"build_id\":\"dup\",\"stages\":{\"02\":{\"stage_num\":2,\"stage_name\":\"First\",\"state\":${min_state}},\"2\":{\"stage_num\":2,\"stage_name\":\"Second\",\"state\":${min_state}}}}"
+    let dup_failed = try {
+        let _ = load_results_raw(js_dup)?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert dup_failed
+}
+
+test "w12-11 granted_by_item roundtrip and skill_slots_used excludes granted skills" {
+    let st = make_sample_state()
+    // Base state has 1 enabled normal skill ("Shadow Assault"). Add:
+    // - 1 enabled item-granted skill (excluded)
+    // - 1 enabled asc-granted skill (excluded)
+    // - 1 disabled normal skill (excluded)
+    // - 1 enabled normal skill (counted -> total skill_slots_used == 2)
+    st.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Item Skill", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 3u8, role: "utility",
+        granted_by_item: true, granted_by_asc: false,
+    })
+    st.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Asc Skill", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 3u8, role: "utility",
+        granted_by_item: false, granted_by_asc: true,
+    })
+    st.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Disabled Skill", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: false, weapon_sets_mask: 3u8, role: "utility",
+        granted_by_item: false, granted_by_asc: false,
+    })
+    st.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Real Second Skill", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 3u8, role: "clear",
+        granted_by_item: false, granted_by_asc: false,
+    })
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 1000.0, clear_dps: 1000.0, exp_clear_dps: 1000.0, objective: 5.0,
+        effective_pool: 10000.0, sim_ehp_ws1: 10000.0, sim_ehp_ws2: 10000.0, sim_ehp_min: 10000.0,
+        move_speed_pct: 10.0, item_rarity_pct: 0.0, spirit_total: 100.0, spirit_reserved: 50.0,
+        total_cost_div: 1.0, fun_score: 50.0, fun_criteria_met: 1i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 1i32, stage_name: "Act 1", tier: .Campaign,
+        state: st, sim: sim, elapsed_s: 0.1, respec_from_prev: 0i32,
+        passive_audit_complete: false, pob_ehp_ws1: 0.0, pob_ehp_ws2: 0.0,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "granted_test", display_name: "Granted", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [sr],
+    }
+    let js = serialize_unified_results(res)
+    assert js.contains("\"granted_by_item\":true")
+    assert js.contains("\"granted_by_item\":false")
+    assert js.contains("\"skill_slots_used\":2")
+
+    let rt = load_results_raw(js)?
+    let sks = rt.results.stages[0u64].state.skills
+    assert sks.len() == 5u64
+    assert !sks[0u64].granted_by_item
+    assert sks[1u64].granted_by_item
+    assert !sks[1u64].granted_by_asc
+    assert !sks[2u64].granted_by_item
+    assert sks[2u64].granted_by_asc
+    let js2 = serialize_results_json(rt)
+    assert js2.contains("\"skill_slots_used\":2")
+}
+
+test "w12-11 asc_choices numeric pairs roundtrip sorted and on maa_sword fixture" {
+    let st = make_sample_state()
+    // Provide unsorted numeric pairs plus lucid_dreaming_color
+    st.lucid_dreaming_color = "purple"
+    st.asc_choices = [(57008i32, 14514i32), (30726i32, 19496i32), (52395i32, 664i32), (34566i32, 49874i32)]
+    let js = serialize_build_state_json(st)
+    assert js.contains("\"30726\":19496,\"34566\":49874,\"52395\":664,\"57008\":14514")
+    let rt = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js).view_of()), st.build_id, st.class_name, st.char_lv)?
+    assert rt.asc_choices.len() == 4u64
+    assert rt.asc_choices[0u64].0 == 30726i32 && rt.asc_choices[0u64].1 == 19496i32
+    assert rt.asc_choices[1u64].0 == 34566i32 && rt.asc_choices[1u64].1 == 49874i32
+    assert rt.asc_choices[2u64].0 == 52395i32 && rt.asc_choices[2u64].1 == 664i32
+    assert rt.asc_choices[3u64].0 == 57008i32 && rt.asc_choices[3u64].1 == 14514i32
+    assert rt.lucid_dreaming_color == "purple"
+
+    // Ensure idempotent re-serialize (no duplicate "52395")
+    let js2 = serialize_build_state_json(rt)
+    assert js2 == js
+
+    // Real maa_sword fixture stage 7 (index 6) has numeric choices incl. string "49874"
+    provide { std.sys.Host } {
+        let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        let ac7 = ma.results.stages[6u64].state.asc_choices
+        assert ac7.len() == 3u64
+        assert ac7[0u64].0 == 30726i32 && ac7[0u64].1 == 19496i32
+        assert ac7[1u64].0 == 34566i32 && ac7[1u64].1 == 49874i32
+        assert ac7[2u64].0 == 57008i32 && ac7[2u64].1 == 14514i32
+    }
+}
+
+test "w12-11 optimality counts, improving swaps, and search metadata roundtrip" {
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 4000.0, clear_dps: 3000.0, exp_clear_dps: 2500.0, objective: 12.5,
+        effective_pool: 16000.0, sim_ehp_ws1: 16000.0, sim_ehp_ws2: 15500.0, sim_ehp_min: 15500.0,
+        move_speed_pct: 20.0, item_rarity_pct: 10.0, spirit_total: 100.0, spirit_reserved: 80.0,
+        total_cost_div: 5.0, fun_score: 75.0, fun_criteria_met: 2i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    // Path 1: synthesize optimality_audit + search_metadata from UnifiedStageResult fields (empty stage_extras)
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 9i32, stage_name: "Late", tier: .Late,
+        state: st.clone(), sim: sim.clone(), elapsed_s: 3.5, respec_from_prev: 2i32,
+        passive_audit_complete: true, support_audit_complete: true,
+        pob_ehp_ws1: 17000.0, pob_ehp_ws2: 16500.0,
+        checked_passive_1for1: 42i32, checked_support_1swap: 17i32,
+        checked_support_2swap: 9i32, checked_discrete: 5i32,
+        discrete_audit_complete: true, support_2swap_audit_complete: true,
+        selected_armour_archetype: "ev_es", ws_point_cap: 24i32,
+        pob_ehp_status: "verified",
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "audit_meta_t", display_name: "AuditMeta", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    let js = serialize_unified_results(res)
+    assert js.contains("\"checked_passive_1for1\":42")
+    assert js.contains("\"checked_support_1swap\":17")
+    assert js.contains("\"checked_support_2swap\":9")
+    assert js.contains("\"checked_discrete\":5")
+    assert js.contains("\"discrete_audit_complete\":true")
+    assert js.contains("\"support_2swap_audit_complete\":true")
+    assert js.contains("\"selected_armour_archetype\":\"ev_es\"")
+    assert js.contains("\"ws_point_cap\":24")
+    assert js.contains("\"pob_ehp_status\":\"verified\"")
+
+    let rt = load_results_raw(js)?
+    let rsr = rt.results.stages[0u64]
+    assert rsr.checked_passive_1for1 == 42i32
+    assert rsr.checked_support_1swap == 17i32
+    assert rsr.checked_support_2swap == 9i32
+    assert rsr.checked_discrete == 5i32
+    assert rsr.discrete_audit_complete
+    assert rsr.support_2swap_audit_complete
+    assert rsr.selected_armour_archetype == "ev_es"
+    assert rsr.ws_point_cap == 24i32
+    assert rsr.pob_ehp_status == "verified"
+
+    // Path 2: improving swap arrays preserved verbatim across parse -> serialize -> parse
+    let st_js = serialize_build_state_json(st)
+    let raw_imp = "{\"schema_version\":\"unified_wave2_v2\",\"build_id\":\"imp_t\",\"stages\":{\"1\":{\"stage_num\":1,\"stage_name\":\"Act 1\",\"pob_ehp_status\":\"skipped\",\"state\":${st_js},\"optimality_audit\":{\"stage_name\":\"Act 1\",\"baseline_score\":10.5,\"checked_passive_1for1\":11,\"checked_support_1swap\":6,\"checked_support_2swap\":3,\"checked_discrete\":2,\"improving_passive_swaps\":[{\"drop\":100,\"add\":200,\"delta\":1.25}],\"improving_support_swaps\":[{\"skill\":\"Shadow Assault\",\"drop\":\"A\",\"add\":\"B\"}],\"improving_discrete_swaps\":[{\"kind\":\"asc\",\"delta\":0.5}],\"passive_audit_complete\":true,\"support_audit_complete\":true,\"discrete_audit_complete\":false,\"support_2swap_audit_complete\":true,\"locked_node_count\":4,\"ws3_node_count\":1,\"is_provably_local_optimum\":false,\"fast_mode\":false}}}}"
+    let imp_rt = load_results_raw(raw_imp)?
+    assert imp_rt.results.stages[0u64].pob_ehp_status == "skipped"
+    assert imp_rt.results.stages[0u64].checked_passive_1for1 == 11i32
+    assert imp_rt.results.stages[0u64].support_2swap_audit_complete
+    assert !imp_rt.results.stages[0u64].discrete_audit_complete
+    let imp_js = serialize_results_json(imp_rt)
+    assert imp_js.contains("\"improving_passive_swaps\":[{\"drop\":100,\"add\":200,\"delta\":1.25}]")
+    assert imp_js.contains("\"improving_support_swaps\":[{\"skill\":\"Shadow Assault\",\"drop\":\"A\",\"add\":\"B\"}]")
+    assert imp_js.contains("\"improving_discrete_swaps\":[{\"kind\":\"asc\",\"delta\":0.5}]")
+    assert imp_js.contains("\"pob_ehp_status\":\"skipped\"")
+}
+
+test "w12-11 sim EHP separated from live PoB EHP and timeline sustain flags preserved" {
+    let st = make_sample_state()
+    let btl = sample_empty_timeline()
+    // Keep min_life_pct > 0 and violations empty, flip explicit bool flags directly
+    btl.min_life_pct = 80.0
+    btl.life_ok = false
+    btl.self_drain_ok = true
+    btl.es_cost_ok = true
+    let ctl = sample_empty_timeline()
+    ctl.min_life_pct = 80.0
+    ctl.life_ok = true
+    ctl.self_drain_ok = false
+    ctl.es_cost_ok = false
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 2000.0, clear_dps: 2000.0, exp_clear_dps: 2000.0, objective: 9.0,
+        effective_pool: 11000.0, sim_ehp_ws1: 12000.0, sim_ehp_ws2: 11000.0, sim_ehp_min: 11000.0,
+        move_speed_pct: 15.0, item_rarity_pct: 0.0, spirit_total: 100.0, spirit_reserved: 50.0,
+        total_cost_div: 2.0, fun_score: 60.0, fun_criteria_met: 2i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: btl,
+        clear_timeline: ctl,
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 9i32, stage_name: "Late", tier: .Late,
+        state: st, sim: sim, elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true,
+        pob_ehp_ws1: 35000.0, pob_ehp_ws2: 29000.0,
+        pob_ehp_status: "failed",
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "ehp_sep_t", display_name: "EhpSep", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    let js = serialize_unified_results(res)
+    assert js.contains("\"boss_life_ok\":false")
+    assert js.contains("\"clear_life_ok\":true")
+    assert js.contains("\"self_drain_ok\":false")
+    assert js.contains("\"es_cost_ok\":false")
+    assert js.contains("\"pob_ehp_status\":\"failed\"")
+
+    let rt = load_results_raw(js)?
+    let rsr = rt.results.stages[0u64]
+    // Live-verified EHP must NOT overwrite simulated sim_ehp_min
+    assert std.f64.abs(rsr.sim.sim_ehp_min - 11000.0) < 1e-6
+    assert std.f64.abs(rsr.sim.sim_ehp_ws1 - 12000.0) < 1e-6
+    assert std.f64.abs(rsr.sim.sim_ehp_ws2 - 11000.0) < 1e-6
+    assert std.f64.abs(rsr.pob_ehp_ws1 - 35000.0) < 1e-6
+    assert std.f64.abs(rsr.pob_ehp_ws2 - 29000.0) < 1e-6
+    assert rsr.pob_ehp_status == "failed"
+    assert !rsr.sim.boss_timeline.life_ok
+    assert rsr.sim.clear_timeline.life_ok
+    assert !rsr.sim.boss_timeline.self_drain_ok
+    assert !rsr.sim.clear_timeline.self_drain_ok
+    assert !rsr.sim.boss_timeline.es_cost_ok
+    assert !rsr.sim.clear_timeline.es_cost_ok
+}
