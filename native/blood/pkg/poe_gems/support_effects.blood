@@ -81,12 +81,14 @@ pub struct SupportMechParams {
     pub more_proj_speed: f64 = 1.0,
     pub more_armour_break: f64 = 1.0,
     pub gem_lv_bonus: i32 = 0i32,
+    pub gem_quality_bonus: i32 = 0i32,
     // Leech percentages stored as percentage points (0..100, e.g. 12.0 = 12%),
     // converted from GGPK *_permyriad stats via / 100.0.
     pub phys_life_leech_pct: f64 = 0.0,
     pub phys_mana_leech_pct: f64 = 0.0,
     pub remnant_pickup_inc: f64 = 0.0,
     pub remnant_effect_inc: f64 = 0.0,
+    pub remnant_delay_s: f64 = 0.0,
     pub combo_cost: i32 = 0i32,
     pub combo_finisher_more: f64 = 1.0,
     pub more_vs_bleeding: f64 = 0.0,
@@ -94,6 +96,8 @@ pub struct SupportMechParams {
     pub cooldown_s: f64 = 0.0,
     pub stoicism_more_dmg_per_s: f64 = 0.0,
     pub stoicism_more_dmg_cap: f64 = 0.0,
+    pub stoicism_more_per_s: f64 = 0.0,
+    pub stoicism_cap_pct: f64 = 0.0,
     pub grenade_more_dmg_per_s_stationary: f64 = 0.0,
     pub grenade_more_dmg_stationary_cap: f64 = 0.0,
     pub reload_speed_more: f64 = 1.0,
@@ -104,6 +108,8 @@ pub struct SupportMechParams {
     pub no_collide_within_m: f64 = 0.0,
     pub extra_es_cost_pct_of_mana: f64 = 0.0,
     pub sacrifice_life_pct_on_use: f64 = 0.0,
+    pub lose_max_life_mana_es_pct_on_use: f64 = 0.0,
+    pub invert_res_empowered_only: bool = false,
     pub spell_echo_cascades: i32 = 0i32,
     pub unleash_max_seals: i32 = 0i32,
     pub unleash_repeats_per_seal: i32 = 0i32,
@@ -618,6 +624,10 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         {
             mech.gem_lv_bonus = mech.gem_lv_bonus + sebbuild.poe_types.lua_round(val).to_i32()
             has_sim_typed = true
+        } else if key == "supported_active_skill_gem_quality_%" {
+            // Dialla's Desire (0.5.0/1.0+): +5% Quality (previously +10%).
+            mech.gem_quality_bonus = mech.gem_quality_bonus + sebbuild.poe_types.lua_round(val).to_i32()
+            has_sim_typed = true
         } else if key == "base_life_leech_from_physical_attack_damage_permyriad" {
             // Unit conversion: permyriad -> percent (/ 100.0)
             mech.phys_life_leech_pct = mech.phys_life_leech_pct + val / 100.0
@@ -632,6 +642,10 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "remnant_effect_+%" {
             mech.remnant_effect_inc = mech.remnant_effect_inc + val / 100.0
             has_sim_typed = true
+        } else if key == "remnant_delay_X_ms" {
+            // Remnant Resonance (5000ms -> 5.0s), Remnant Potency III (3000ms -> 3.0s).
+            mech.remnant_delay_s = round6(val / 1000.0)
+            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_glory_required_+%_final" {
             banner_glory_mult = mul_pct(banner_glory_mult, val)
             has_sim_typed = true
@@ -641,6 +655,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "empowered_skills_treat_enemy_resistances_as_negated_on_elemental_damage_hit_%_chance" {
             if val > 0.0 {
                 invert_enemy_ele_res = true
+                // Rakiata's Flow (1.0.0 rework): restricts resistance inversion to Empowered hits.
+                mech.invert_res_empowered_only = true
                 has_sim_typed = true
             }
         } else if key == "support_combo_finisher_required_number_of_combo_stacks" {
@@ -669,6 +685,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             }
             mech.stoicism_more_dmg_per_s = val / 100.0
             mech.stoicism_more_dmg_cap = cap_pct / 100.0
+            mech.stoicism_more_per_s = val
+            mech.stoicism_cap_pct = cap_pct
             flags = flags | SMFLAG_STOICISM_RESETS | SMFLAG_HAS_SIM_MP
         } else if key == "grenade_hit_damage_+%_final_per_500_ms_stopped_up_to_cap" {
             // PoE2 1.0.0: Adhesive Grenades II is 10% more Damage per SECOND stationary.
@@ -705,6 +723,10 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "sacrifice_%_life_on_skill_use" {
             mech.sacrifice_life_pct_on_use = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "lose_%_of_life_es_and_mana_when_skill_is_used" {
+            // Atziri's Impatience: lose 25% of maximum Life, Mana, and Energy Shield on use.
+            mech.lose_max_life_mana_es_pct_on_use = val
             flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_spell_echo_number_of_echo_cascades" {
             mech.spell_echo_cascades = sebbuild.poe_types.lua_round(val).to_i32()

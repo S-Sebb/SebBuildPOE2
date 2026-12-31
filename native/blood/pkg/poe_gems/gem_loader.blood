@@ -340,6 +340,53 @@ pub fn skill_is_item_exclusive(name: str) -> bool {
     }
 }
 
+// Weapon-granted default attacks (including Parry) verified against Priority-1
+// data/poe2db_1.0/ (Dagger_Stab.txt:59-61, Sword_Slash.txt:36-42,
+// Stoicism_II.txt:244-265,293-296, Two_Hand_Swords.txt:199,302).
+// Note: Staff Strike, Wand Shot, and Sceptre Strike do not exist in PoE2 1.0 poe2db_1.0.
+pub fn skill_is_default_weapon_attack(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "dagger stab"
+            | "sword slash"
+            | "axe slash"
+            | "mace strike"
+            | "claw stab"
+            | "quarterstaff strike"
+            | "flail strike"
+            | "spear stab"
+            | "spear throw"
+            | "bow shot"
+            | "crossbow shot"
+            | "parry" => true,
+        _ => false,
+    }
+}
+
+// Character-level-derived skill level for tree/ascendancy-granted skills
+// (Into the Breach, Herald of Chayula, Blood of the Arena, etc.) and default
+// weapon attacks (Dagger Stab, Sword Slash, etc.).
+// Returns highest row.gem_lv <= 20 with row.req_lv <= char_lv, falling back to
+// the lowest row.gem_lv if char_lv is below all rows, or 1 if levels is empty.
+pub fn skill_auto_granted_level(spec: sebbuild.poe_types.SkillSpec, char_lv: i32) -> i32 {
+    if spec.levels.len() == 0u64 {
+        return 1i32
+    }
+    let best = 0i32
+    let min_lv = spec.levels[0u64].gem_lv
+    for row in spec.levels {
+        if row.gem_lv < min_lv {
+            min_lv = row.gem_lv
+        }
+        if row.gem_lv <= 20i32 && row.req_lv <= char_lv && row.gem_lv > best {
+            best = row.gem_lv
+        }
+    }
+    if best == 0i32 {
+        return min_lv
+    }
+    best
+}
+
 // Exact granting ascendancy node ID from data/reference/tree-1.0.0.json (0 if none).
 // Verified: Seething Metal (Tier 4 Spirit Gem) and Bloodhound's Mark (Tier 9 Skill Gem)
 // are Uncut Gem skills, NOT ascendancy-granted.

@@ -1019,3 +1019,137 @@ test "W16A-02 skill acquisition provenance, min obtainable level, and conditiona
     assert ec_id != 65535u16
     assert approx_eq(db.support_mech[ec_id.to_u64()].hit_and_run_move_m, 0.0, 0.0001)
 } }
+
+test "W17A-03 default weapon attacks, auto-granted levels, and support mechanic params" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Weapon-granted default attacks (verified in data/poe2db_1.0/)
+    assert skill_is_default_weapon_attack("Dagger Stab")
+    assert skill_is_default_weapon_attack("dagger stab")
+    assert skill_is_default_weapon_attack("Sword Slash")
+    assert skill_is_default_weapon_attack("Axe Slash")
+    assert skill_is_default_weapon_attack("Mace Strike")
+    assert skill_is_default_weapon_attack("Claw Stab")
+    assert skill_is_default_weapon_attack("Quarterstaff Strike")
+    assert skill_is_default_weapon_attack("Flail Strike")
+    assert skill_is_default_weapon_attack("Spear Stab")
+    assert skill_is_default_weapon_attack("Spear Throw")
+    assert skill_is_default_weapon_attack("Bow Shot")
+    assert skill_is_default_weapon_attack("Crossbow Shot")
+    assert skill_is_default_weapon_attack("Parry")
+    // Non-default skills and names absent from PoE2 1.0 poe2db_1.0
+    assert !skill_is_default_weapon_attack("Shadow Assault")
+    assert !skill_is_default_weapon_attack("Eviscerate")
+    assert !skill_is_default_weapon_attack("Cyclone")
+    assert !skill_is_default_weapon_attack("Punch")
+    assert !skill_is_default_weapon_attack("Staff Strike")
+    assert !skill_is_default_weapon_attack("Wand Shot")
+    assert !skill_is_default_weapon_attack("Sceptre Strike")
+
+    // Character-level auto-granted skill levels across char_lv 16..98
+    let itb = db.skills[(get_skill_by_name(db, "Into the Breach") ?? 65535u16).to_u64()]
+    assert skill_auto_granted_level(itb, 16i32) == 5i32
+    assert skill_auto_granted_level(itb, 54i32) == 13i32
+    assert skill_auto_granted_level(itb, 60i32) == 14i32
+    assert skill_auto_granted_level(itb, 65i32) == 15i32
+    assert skill_auto_granted_level(itb, 76i32) == 17i32
+    assert skill_auto_granted_level(itb, 85i32) == 19i32
+    assert skill_auto_granted_level(itb, 95i32) == 20i32
+    assert skill_auto_granted_level(itb, 98i32) == 20i32
+
+    let hc = db.skills[(get_skill_by_name(db, "Herald of Chayula") ?? 65535u16).to_u64()]
+    assert skill_auto_granted_level(hc, 16i32) == 5i32
+    assert skill_auto_granted_level(hc, 54i32) == 13i32
+    assert skill_auto_granted_level(hc, 60i32) == 14i32
+    assert skill_auto_granted_level(hc, 65i32) == 15i32
+    assert skill_auto_granted_level(hc, 76i32) == 17i32
+    assert skill_auto_granted_level(hc, 85i32) == 19i32
+    assert skill_auto_granted_level(hc, 95i32) == 20i32
+    assert skill_auto_granted_level(hc, 98i32) == 20i32
+
+    let ds = db.skills[(get_skill_by_name(db, "Dagger Stab") ?? 65535u16).to_u64()]
+    assert skill_auto_granted_level(ds, 16i32) == 5i32
+    assert skill_auto_granted_level(ds, 54i32) == 13i32
+    assert skill_auto_granted_level(ds, 60i32) == 14i32
+    assert skill_auto_granted_level(ds, 65i32) == 15i32
+    assert skill_auto_granted_level(ds, 76i32) == 17i32
+    assert skill_auto_granted_level(ds, 85i32) == 19i32
+    assert skill_auto_granted_level(ds, 95i32) == 20i32
+    assert skill_auto_granted_level(ds, 98i32) == 20i32
+
+    // Empty levels fallback -> 1; below-all-rows fallback -> lowest row gem_lv
+    let empty_sk = itb.clone()
+    empty_sk.levels = []
+    assert skill_auto_granted_level(empty_sk, 50i32) == 1i32
+    let je = db.skills[(get_skill_by_name(db, "Jagged Edge") ?? 65535u16).to_u64()]
+    assert skill_auto_granted_level(je, 1i32) == 4i32
+
+    // Atziri's Impatience: lose 25% max Life/Mana/ES on use + 100% inc CDR
+    let ai_id = get_support_by_name(db, "Atziri's Impatience") ?? 65535u16
+    assert ai_id != 65535u16
+    let ai_mp = db.support_mech[ai_id.to_u64()]
+    assert approx_eq(ai_mp.lose_max_life_mana_es_pct_on_use, 25.0, 0.0001)
+    assert approx_eq(ai_mp.inc_cdr, 1.0, 0.0001)
+    assert db.supports[ai_id.to_u64()].sim_modeled
+
+    // Dialla's Desire: +5% quality (not +10%) and +1 level
+    let dd_id = get_support_by_name(db, "Dialla's Desire") ?? 65535u16
+    assert dd_id != 65535u16
+    let dd_mp = db.support_mech[dd_id.to_u64()]
+    assert dd_mp.gem_quality_bonus == 5i32
+    assert dd_mp.gem_lv_bonus == 1i32
+    assert db.supports[dd_id.to_u64()].sim_modeled
+
+    // Stoicism I / II: 4.0 / 5.0 per second, 20.0 cap pct (plus existing fraction fields)
+    let st1_id = get_support_by_name(db, "Stoicism I") ?? 65535u16
+    let st2_id = get_support_by_name(db, "Stoicism II") ?? 65535u16
+    assert st1_id != 65535u16
+    assert st2_id != 65535u16
+    let st1_mp = db.support_mech[st1_id.to_u64()]
+    let st2_mp = db.support_mech[st2_id.to_u64()]
+    assert approx_eq(st1_mp.stoicism_more_per_s, 4.0, 0.0001)
+    assert approx_eq(st1_mp.stoicism_cap_pct, 20.0, 0.0001)
+    assert approx_eq(st2_mp.stoicism_more_per_s, 5.0, 0.0001)
+    assert approx_eq(st2_mp.stoicism_cap_pct, 20.0, 0.0001)
+    assert approx_eq(st1_mp.stoicism_more_dmg_per_s, 0.04, 0.0001)
+    assert approx_eq(st1_mp.stoicism_more_dmg_cap, 0.20, 0.0001)
+    assert approx_eq(st2_mp.stoicism_more_dmg_per_s, 0.05, 0.0001)
+    assert approx_eq(st2_mp.stoicism_more_dmg_cap, 0.20, 0.0001)
+
+    // Rakiata's Flow: invert_res_empowered_only == true (1.0 rework)
+    let rf_id = get_support_by_name(db, "Rakiata's Flow") ?? 65535u16
+    assert rf_id != 65535u16
+    assert db.support_mech[rf_id.to_u64()].invert_res_empowered_only
+    assert db.supports[rf_id.to_u64()].invert_enemy_ele_res
+
+    // Remnant Resonance: 5.0s delay + 40% inc effect (and Remnant Potency III: 3.0s)
+    let rr_id = get_support_by_name(db, "Remnant Resonance") ?? 65535u16
+    assert rr_id != 65535u16
+    let rr_mp = db.support_mech[rr_id.to_u64()]
+    assert approx_eq(rr_mp.remnant_delay_s, 5.0, 0.0001)
+    assert approx_eq(rr_mp.remnant_effect_inc, 0.40, 0.0001)
+    let rp3_id = get_support_by_name(db, "Remnant Potency III") ?? 65535u16
+    assert rp3_id != 65535u16
+    assert approx_eq(db.support_mech[rp3_id.to_u64()].remnant_delay_s, 3.0, 0.0001)
+
+    // Close Combat I/II & Deliberation verified accurate
+    let cc1_id = get_support_by_name(db, "Close Combat I") ?? 65535u16
+    let cc2_id = get_support_by_name(db, "Close Combat II") ?? 65535u16
+    assert approx_eq(db.support_mech[cc1_id.to_u64()].close_combat_max_more, 0.20, 0.0001)
+    assert approx_eq(db.support_mech[cc2_id.to_u64()].close_combat_max_more, 0.30, 0.0001)
+    let delib_id = get_support_by_name(db, "Deliberation") ?? 65535u16
+    assert delib_id != 65535u16
+    assert approx_eq(db.support_mech[delib_id.to_u64()].more_ms_penalty_while_using, 0.30, 0.0001)
+    assert approx_eq(db.supports[delib_id.to_u64()].more_damage, 1.20, 0.0001)
+
+    // Unrelated support keeps neutral defaults
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    let ah_mp = db.support_mech[ah_id.to_u64()]
+    assert approx_eq(ah_mp.lose_max_life_mana_es_pct_on_use, 0.0, 0.0001)
+    assert ah_mp.gem_quality_bonus == 0i32
+    assert approx_eq(ah_mp.stoicism_more_per_s, 0.0, 0.0001)
+    assert approx_eq(ah_mp.stoicism_cap_pct, 0.0, 0.0001)
+    assert !ah_mp.invert_res_empowered_only
+    assert approx_eq(ah_mp.remnant_delay_s, 0.0, 0.0001)
+} }
