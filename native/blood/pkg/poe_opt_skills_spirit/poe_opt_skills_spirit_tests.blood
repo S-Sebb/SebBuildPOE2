@@ -3290,3 +3290,203 @@ test "W27B-04: Defensive Styles 57008 allows Restraint 60964 when Rage generatio
     assert(out_rage_tie.asc_choices.len() == 1u64)
     assert(out_rage_tie.asc_choices[0].1 == 25284i32)
 }
+
+test "W28A-07: R24 Code 3 #4 — amulet anoint and jewel-granted notables count as Rage generation" {
+    let sk_wc = mk_skill(0u16, "Worldcutter", true, false, true, false, false, false, 0.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_wc], [c0], [], [], [])
+
+    // 1. Amulet anointing 54937 (Vengeful Fury: Gain 5 Rage when Hit) with no other Rage source.
+    let st_anoint = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_anoint.class_name = "Duelist"
+    st_anoint.ascendancy = "Duelist1"
+    st_anoint.asc_nodes = [62386i32, 1276i32, 57008i32]
+    st_anoint.asc_choices = [(57008i32, 60964i32)]
+    assert(is_dead_restraint_choice(st_anoint, db))
+    st_anoint.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        rarity: .Rare,
+        name: "Vengeful Amulet",
+        base_name: "Jade Amulet",
+        anoint_node: 54937i32,
+        anoint_name: "Vengeful Fury",
+    }]
+    assert(state_has_rage_generation(st_anoint, db))
+    assert(!is_dead_restraint_choice(st_anoint, db))
+
+    // 2. Non-Rage anoint does NOT unlock Restraint.
+    let st_other_anoint = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_other_anoint.asc_choices = [(57008i32, 60964i32)]
+    st_other_anoint.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        rarity: .Rare,
+        name: "Other Amulet",
+        base_name: "Jade Amulet",
+        anoint_node: 17696i32,
+        anoint_name: "Augmented Flesh",
+    }]
+    assert(!state_has_rage_generation(st_other_anoint, db))
+    assert(is_dead_restraint_choice(st_other_anoint, db))
+
+    // 3. Disconnected node from From Nothing / Controlled Metamorphosis counts.
+    let st_disc = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_disc.asc_choices = [(57008i32, 60964i32)]
+    st_disc.disconnected_nodes = [54937i32]
+    assert(state_has_rage_generation(st_disc, db))
+    assert(!is_dead_restraint_choice(st_disc, db))
+
+    // 4. Megalomaniac granting notable by name or numeric ID counts (and non-Rage does not).
+    let st_mega_name = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_mega_name.asc_choices = [(57008i32, 60964i32)]
+    st_mega_name.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .Megalomaniac,
+        socket_nid: 26725i32,
+        name: "Megalomaniac",
+        base_name: "Diamond",
+        notables: ["Vengeful Fury", "Pure Power"],
+    }]
+    assert(state_has_rage_generation(st_mega_name, db))
+    assert(!is_dead_restraint_choice(st_mega_name, db))
+
+    let st_mega_id = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_mega_id.asc_choices = [(57008i32, 60964i32)]
+    st_mega_id.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .Megalomaniac,
+        socket_nid: 26725i32,
+        name: "Megalomaniac",
+        base_name: "Diamond",
+        notables: ["54937", "Pure Power"],
+    }]
+    assert(state_has_rage_generation(st_mega_id, db))
+    assert(!is_dead_restraint_choice(st_mega_id, db))
+
+    let st_mega_none = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_mega_none.asc_choices = [(57008i32, 60964i32)]
+    st_mega_none.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .Megalomaniac,
+        socket_nid: 26725i32,
+        name: "Megalomaniac",
+        base_name: "Diamond",
+        notables: ["Pure Power", "Cooked"],
+    }]
+    assert(!state_has_rage_generation(st_mega_none, db))
+    assert(is_dead_restraint_choice(st_mega_none, db))
+}
+
+test "W28A-07: R24 MAA 1 #2 — Ghost Dance and non-hitting Spirit buffs exclude Uruk's Smelting and hit-only supports" {
+    let sk_gd = mk_skill(0u16, "Ghost Dance", false, false, false, true, false, false, 30.0, 0.0)
+    let sk_cf = mk_skill(1u16, "Combat Frenzy", false, false, false, true, false, false, 30.0, 0.0)
+    let sk_perf = mk_skill(2u16, "Perforate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_wd = mk_skill(3u16, "Wind Dancer", false, false, true, true, false, false, 30.0, 0.0)
+    let sk_hoi = mk_skill(4u16, "Herald of Ice", false, false, true, true, true, false, 30.0, 0.0)
+
+    let s_uruk = mk_sup(0u16, "Uruk's Smelting", 3u8, true, true, 1u16, 1.40, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_be = mk_sup(1u16, "Break Endurance", 2u8, false, true, 2u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_br = mk_sup(2u16, "Breachlord's Rift", 3u8, true, true, 3u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_ad = mk_sup(3u16, "Armour Demolisher II", 3u8, false, true, 1u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_sf = mk_sup(4u16, "Scattered Fragments", 1u8, false, true, 4u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_prec = mk_sup(5u16, "Precision I", 1u8, false, true, 5u16, 1.0, 1.0, 1.0, 10u16, 100u16, 0u8, 0u8, 0u8)
+    let s_clar = mk_sup(6u16, "Clarity I", 1u8, false, true, 6u16, 1.0, 1.0, 1.0, 10u16, 100u16, 0u8, 0u8, 0u8)
+    let s_cdr = mk_sup(7u16, "Cooldown Recovery I", 3u8, false, true, 7u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+
+    let sc = mk_skill_compat(mk_all_bits(8u64))
+    let mp0 = sebbuild.poe_gems.SupportMechParams {}
+    let mp_ab = sebbuild.poe_gems.SupportMechParams { more_armour_break: 1.70 }
+    let cp = mk_sup_compat()
+    let db = mk_db(
+        [sk_gd, sk_cf, sk_perf, sk_wd, sk_hoi],
+        [sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc],
+        [s_uruk, s_be, s_br, s_ad, s_sf, s_prec, s_clar, s_cdr],
+        [mp_ab.clone(), mp0.clone(), mp0.clone(), mp_ab, mp0.clone(), mp0.clone(), mp0.clone(), mp0],
+        [cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp],
+    )
+
+    // 1. Ghost Dance and Combat Frenzy reject Uruk's Smelting & hit/armour-break supports, keep utility supports.
+    for hi in [0u16, 1u16] {
+        for bad_sid in [0u16, 1u16, 2u16, 3u16, 4u16] {
+            assert(is_support_excluded_for_host_skill(db, hi, bad_sid))
+        }
+        for good_sid in [5u16, 6u16, 7u16] {
+            assert(!is_support_excluded_for_host_skill(db, hi, good_sid))
+        }
+    }
+    // 2. Attack / hitting skills (Perforate, Wind Dancer, Herald of Ice) remain eligible for Uruk's Smelting.
+    for hi in [2u16, 3u16, 4u16] {
+        assert(!is_support_excluded_for_host_skill(db, hi, 0u16))
+    }
+
+    // 3. shortlist_supports excludes Uruk's Smelting on Ghost Dance.
+    let stg = mk_stage(.Late, 4i32, true, 0i32)
+    let ctx = SkillOptContext { avs: 200i32, avd: 200i32, avi: 200i32, is_fast: false }
+    let sl = shortlist_supports(db, 0u16, [0u16, 1u16, 2u16, 3u16, 4u16, 7u16], [], stg, true, false, false, 10i32, 4i32, false, ctx)
+    assert(!contains_u16(sl.view_of(), 0u16))
+    assert(!contains_u16(sl.view_of(), 1u16))
+    assert(!contains_u16(sl.view_of(), 2u16))
+    assert(!contains_u16(sl.view_of(), 3u16))
+    assert(!contains_u16(sl.view_of(), 4u16))
+    assert(contains_u16(sl.view_of(), 7u16))
+
+    // 4. optimize_secondary_skill_supports strips pre-socketed Uruk's Smelting from Ghost Dance and never re-adds it.
+    let st_gd = mk_state([
+        mk_eq(0u16, "Ghost Dance", "spirit", 3u8, ["Uruk's Smelting"], [0u16]),
+    ])
+    let (out_gd, _) = optimize_secondary_skill_supports(st_gd, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for nm in s.skills[0].supports.view_of() {
+            if nm == "Uruk's Smelting" || nm == "Break Endurance" || nm == "Breachlord's Rift" {
+                obj = obj + 500.0
+            } else if nm == "Cooldown Recovery I" {
+                obj = obj + 15.0
+            }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_gd.skills[0].supports.view_of(), "Uruk's Smelting"))
+    assert(!contains_str(out_gd.skills[0].supports.view_of(), "Break Endurance"))
+    assert(!contains_str(out_gd.skills[0].supports.view_of(), "Breachlord's Rift"))
+    assert(contains_str(out_gd.skills[0].supports.view_of(), "Cooldown Recovery I"))
+
+    // 5. rebalance_lineage_supports never moves Uruk's Smelting from Perforate onto Ghost Dance.
+    let st_lin = mk_state([
+        mk_eq(2u16, "Perforate", "both", 3u8, ["Uruk's Smelting"], [0u16]),
+        mk_eq(0u16, "Ghost Dance", "spirit", 3u8, [], []),
+    ])
+    st_lin.primary_boss_skill = "Perforate"
+    st_lin.primary_clear_skill = "Perforate"
+    let (out_lin, _) = rebalance_lineage_supports(st_lin, stg, db, ctx, { s =>
+        let obj: f64 = if contains_str(s.skills[1].supports.view_of(), "Uruk's Smelting") { 999.0 } else { 100.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_lin.skills[0].supports.view_of(), "Uruk's Smelting"))
+    assert(!contains_str(out_lin.skills[1].supports.view_of(), "Uruk's Smelting"))
+
+    // 6. optimize_spirit_and_persistent_supports strips pre-socketed Uruk's Smelting from Ghost Dance.
+    let sp_ctx = SpiritOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        spirit_total_ws1: 100i32,
+        spirit_total_ws2: 100i32,
+        persistent_sup_ids: [5u16, 6u16],
+    }
+    let st_sp = mk_state([
+        mk_eq(0u16, "Ghost Dance", "spirit", 3u8, ["Uruk's Smelting"], [0u16]),
+    ])
+    let (out_sp, _) = optimize_spirit_and_persistent_supports(st_sp, stg, db, sp_ctx, { s =>
+        let obj: f64 = 100.0
+        for eq in s.skills.view_of() {
+            if eq.name == "Ghost Dance" {
+                obj = obj + 20.0
+                for nm in eq.supports.view_of() {
+                    if nm == "Uruk's Smelting" { obj = obj + 500.0 }
+                    else if nm == "Precision I" { obj = obj + 10.0 }
+                }
+            }
+        }
+        mk_sim(spirit_legal_for_ctx(db, s.skills.view_of(), sp_ctx), 0i32, obj, 0i32)
+    })
+    assert(out_sp.skills.len() == 1u64)
+    assert(out_sp.skills[0].name == "Ghost Dance")
+    assert(!contains_str(out_sp.skills[0].supports.view_of(), "Uruk's Smelting"))
+    assert(contains_str(out_sp.skills[0].supports.view_of(), "Precision I"))
+}

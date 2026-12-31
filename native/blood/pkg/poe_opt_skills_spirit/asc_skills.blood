@@ -1341,6 +1341,38 @@ priv fn is_rage_gen_unique_line(line: str) -> bool {
         || nl.contains("maximum rage on melee hit")
 }
 
+// Verified PoE2 1.0.0 standalone Rage-generating notable names (unique across
+// `data/reference/tree-1.0.0.json`), used for `anoint_name` fallback and Megalomaniac
+// `notables` entries when stored as names rather than numeric IDs.
+priv fn is_rage_gen_notable_name(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "ignore pain" | "short temper" | "bestial rage"
+        | "furious wellspring" | "blood of rage" | "tukohama's fury"
+        | "vengeful fury" | "thrill of the hunt" => true,
+        _ => false,
+    }
+}
+
+priv fn parse_positive_i32_strict(s: str) -> i32 {
+    let n = s.len()
+    if n == 0u64 || n > 9u64 {
+        return 0i32
+    }
+    let acc: i64 = 0i64
+    for i in 0u64..n {
+        let ch = s.byte(i)
+        if ch < 48u8 || ch > 57u8 {
+            return 0i32
+        }
+        acc = acc * 10i64 + (ch - 48u8).to_i64()
+    }
+    if acc <= 0i64 || acc > 2147483647i64 {
+        0i32
+    } else {
+        acc.to_i32()
+    }
+}
+
 priv fn state_has_rage_generation(
     state: sebbuild.poe_types.BuildState,
     db: sebbuild.poe_gems.GemDB,
@@ -1367,10 +1399,17 @@ priv fn state_has_rage_generation(
         || nodes_have_rage_gen(state.ws2_nodes.view_of())
         || nodes_have_rage_gen(state.ws3_nodes.view_of())
         || nodes_have_rage_gen(state.asc_nodes.view_of())
+        || nodes_have_rage_gen(state.disconnected_nodes.view_of())
     {
         return true
     }
     for it in state.items.view_of() {
+        if it.anoint_node > 0i32 && is_rage_gen_node(it.anoint_node) {
+            return true
+        }
+        if it.anoint_node <= 0i32 && it.anoint_name.len() > 0u64 && is_rage_gen_notable_name(it.anoint_name) {
+            return true
+        }
         if has_rage_gen_stat_delta(it.global_stats.view_of()) {
             return true
         }
@@ -1388,6 +1427,18 @@ priv fn state_has_rage_generation(
     for jw in state.jewels.view_of() {
         if has_rage_gen_stat_delta(jw.stats.view_of()) {
             return true
+        }
+        if jw.kind == .Megalomaniac {
+            for entry in jw.notables.view_of() {
+                let nid = parse_positive_i32_strict(entry)
+                if nid > 0i32 {
+                    if is_rage_gen_node(nid) {
+                        return true
+                    }
+                } else if is_rage_gen_notable_name(entry) {
+                    return true
+                }
+            }
         }
     }
     false

@@ -605,9 +605,74 @@ pub fn skill_has_non_ailment_dot(
     false
 }
 
+/// Non-hitting, non-damaging persistent Spirit buff skills verified against
+/// Priority-1 `data/poe2db_1.0/*.txt` datamines (`base deal no damage`, no Hit/Attack
+/// component or damaging triggered secondary skill).
+/// Intentionally excludes Heralds, `Wind Dancer` (Gale Force hit), `Arcane Parry`
+/// (Arcane Force hit), `Flamewalker`, `Hollow Focus`, `Seething Metal`,
+/// `Kalguuran`/`Karui`/`Maraketh Standard`, Minions/Companions, and Meta trigger skills.
+priv fn is_non_hitting_spirit_buff_name(skill_name: str) -> bool {
+    match sebbuild.poe_types.norm_key(skill_name) {
+        "alchemist's boon"
+        | "berserk"
+        | "blink"
+        | "blood boil"
+        | "blood of the arena"
+        | "charge infusion"
+        | "charge regulation"
+        | "cloak of darkness"
+        | "combat frenzy"
+        | "defiance banner"
+        | "dread banner"
+        | "elemental conflux"
+        | "ghost dance"
+        | "grim bargain"
+        | "grim feast"
+        | "idle hands"
+        | "into the breach"
+        | "jagged edge"
+        | "lingering illusion"
+        | "overwhelming presence"
+        | "scavenged plating"
+        | "sorcery ward"
+        | "time of need"
+        | "trinity"
+        | "vaal standard"
+        | "virtuous barrier"
+        | "void illusion"
+        | "war banner" => true,
+        _ => false,
+    }
+}
+
+/// Exclude hit-only / armour-break-only / projectile-only / corpse-damage supports
+/// (especially `require_skill_types: []` supports in `supports_1.0.1.json` such as
+/// `Uruk's Smelting`, `Break Endurance`, `Breachlord's Rift`, `Scattered Fragments`,
+/// `Toxic Residue`, `Profanity`, `Pervasive Profanity`, and `Armour Demolisher I/II`)
+/// on non-hitting, non-damaging persistent Spirit buffs (e.g. `Ghost Dance`).
+priv fn is_support_excluded_for_non_hitting_spirit_buff(skill_name: str, support_name: str) -> bool {
+    if !is_non_hitting_spirit_buff_name(skill_name) {
+        return false
+    }
+    match sebbuild.poe_types.norm_key(support_name) {
+        "uruk's smelting"
+        | "armour demolisher i"
+        | "armour demolisher ii"
+        | "break endurance"
+        | "breachlord's rift"
+        | "scattered fragments"
+        | "toxic residue"
+        | "profanity"
+        | "pervasive profanity" => true,
+        _ => false,
+    }
+}
+
 /// Shared host-skill support exclusion predicate covering:
 /// 1. Non-damaging banner exclusions (`is_support_excluded_for_banner`).
-/// 2. Non-ailment-DoT-only supports (`SupportMechParams.requires_non_ailment_dot`,
+/// 2. Non-hitting persistent Spirit buff exclusions (`is_support_excluded_for_non_hitting_spirit_buff`
+///    and `SupportMechParams.more_armour_break > 1.0`).
+/// 3. Non-ailment-DoT-only supports (`SupportMechParams.requires_non_ailment_dot`,
 ///    including `Acute Affliction`, `Acrimony`, `Derange`, `Intense Agony`,
 ///    `Drain Ailments` — `supports_1.0.1.json:345-408`) on hit-only hosts such as
 ///    Heralds and attack hit skills that lack a qualifying non-ailment DoT component.
@@ -626,8 +691,15 @@ pub fn is_support_excluded_for_host_skill(
     if is_support_excluded_for_banner(sk.name, sup.name) {
         return true
     }
-    if si < db.support_mech.len() && db.support_mech[si].requires_non_ailment_dot {
-        if !skill_has_non_ailment_dot(db, sk) {
+    if is_support_excluded_for_non_hitting_spirit_buff(sk.name, sup.name) {
+        return true
+    }
+    if si < db.support_mech.len() {
+        let mp = db.support_mech[si]
+        if mp.more_armour_break > 1.0 && is_non_hitting_spirit_buff_name(sk.name) {
+            return true
+        }
+        if mp.requires_non_ailment_dot && !skill_has_non_ailment_dot(db, sk) {
             return true
         }
     }
@@ -1531,8 +1603,10 @@ pub fn optimize_spirit_and_persistent_supports(
                         is_support_excluded_for_host_skill(db, hid, ks_id)
                     } else {
                         is_support_excluded_for_banner(cleaned.name, sname)
+                            || is_support_excluded_for_non_hitting_spirit_buff(cleaned.name, sname)
                     },
-                    .None => is_support_excluded_for_banner(cleaned.name, sname),
+                    .None => is_support_excluded_for_banner(cleaned.name, sname)
+                        || is_support_excluded_for_non_hitting_spirit_buff(cleaned.name, sname),
                 }
                 if ci_drop || host_drop {
                     stripped_sp_sup = true
@@ -2132,6 +2206,7 @@ pub fn optimize_secondary_skill_supports(
                     || is_support_excluded_for_skill_state(cur_st, db, idx.to_i64(), ks_id)
             } else {
                 is_support_excluded_for_banner(eq0.name, sname)
+                    || is_support_excluded_for_non_hitting_spirit_buff(eq0.name, sname)
             }
             if excluded {
                 stripped_any = true
