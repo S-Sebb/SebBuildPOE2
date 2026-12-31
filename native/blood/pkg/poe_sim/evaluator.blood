@@ -254,19 +254,70 @@ priv fn jewel_record_to_poe_jewel(jr: sebbuild.poe_types.JewelRecord) -> Option<
     } else {
         .None
     }
+    let leader_eff = if !jr.leader.is_empty() { jr.leader.clone() } else { jr.keystone_name.clone() }
     match jr.kind {
-        .GrandSpectrum => .Some(.GrandSpectrum(sebbuild.poe_jewels.GrandSpectrumJewel {
-            variant: sebbuild.poe_types.norm_key(jr.name),
+        .FromNothing => .Some(.FromNothing(sebbuild.poe_jewels.FromNothingJewel {
+            keystone_name: jr.keystone_name.clone(),
             socket_nid: jr.socket_nid,
             corrupt_implicit: ci_opt,
         })),
+        .ControlledMetamorphosis => .Some(.ControlledMetamorphosis(sebbuild.poe_jewels.ControlledMetamorphosisJewel {
+            ring_name: jr.ring_name.clone(),
+            all_ele_res_penalty: jr.ele_res_penalty,
+            socket_nid: jr.socket_nid,
+            chaos_res_penalty: 0.0,
+            corrupt_implicit: ci_opt,
+        })),
+        .PrismOfBelief => .Some(.PrismOfBelief(sebbuild.poe_jewels.PrismOfBeliefJewel {
+            skill_name: jr.skill_name.clone(),
+            level_bonus: jr.level_bonus,
+            socket_nid: jr.socket_nid,
+            corrupt_implicit: ci_opt,
+        })),
+        .FleshCrucible => .Some(.FleshCrucible(sebbuild.poe_jewels.FleshCrucibleJewel {
+            keystone_name: jr.keystone_name.clone(),
+            penalty_type: jr.penalty_type.clone(),
+            penalty_pct: jr.penalty_pct.to_f64(),
+            socket_nid: jr.socket_nid,
+            corrupt_implicit: ci_opt,
+        })),
+        .Megalomaniac => .Some(.Megalomaniac(sebbuild.poe_jewels.MegalomaniacJewel {
+            notables: jr.notables.clone(),
+            socket_nid: jr.socket_nid,
+            corrupt_implicit: ci_opt,
+        })),
+        .AgainstTheDarkness => {
+            let mods = Vec.new<sebbuild.poe_jewels.KeyValRoll>()
+            let n = std.num.min(jr.mod_keys.len(), jr.mod_vals.len())
+            for i in 0u64..n {
+                mods.push(sebbuild.poe_jewels.KeyValRoll { mod_key: jr.mod_keys[i].clone(), value: jr.mod_vals[i] })
+            }
+            .Some(.AgainstTheDarkness(sebbuild.poe_jewels.AgainstTheDarknessJewel {
+                mods: mods,
+                socket_nid: jr.socket_nid,
+                corrupt_implicit: ci_opt,
+            }))
+        },
+        .GrandSpectrum => {
+            let variant = if jr.mod_keys.len() > 0u64 && !jr.mod_keys[0u64].is_empty() {
+                sebbuild.poe_types.norm_key(jr.mod_keys[0u64])
+            } else {
+                sebbuild.poe_types.norm_key(jr.base_name)
+            }
+            .Some(.GrandSpectrum(sebbuild.poe_jewels.GrandSpectrumJewel {
+                variant: variant,
+                socket_nid: jr.socket_nid,
+                corrupt_implicit: ci_opt,
+            }))
+        },
         .HeartOfTheWell => {
             let prefixes = Vec.new<sebbuild.poe_jewels.KeyValRoll>()
             let suffixes = Vec.new<sebbuild.poe_jewels.KeyValRoll>()
             let n = std.num.min(jr.mod_keys.len(), jr.mod_vals.len())
             for i in 0u64..n {
-                let kv = sebbuild.poe_jewels.KeyValRoll { mod_key: jr.mod_keys[i].clone(), value: jr.mod_vals[i] }
-                if i < 2u64 {
+                let mk = jr.mod_keys[i].clone()
+                let kv = sebbuild.poe_jewels.KeyValRoll { mod_key: mk.clone(), value: jr.mod_vals[i] }
+                if sebbuild.poe_jewels.hotw_prefix_spec(mk).is_some() {
                     prefixes.push(kv)
                 } else {
                     suffixes.push(kv)
@@ -279,34 +330,176 @@ priv fn jewel_record_to_poe_jewel(jr: sebbuild.poe_types.JewelRecord) -> Option<
                 corrupt_implicit: ci_opt,
             }))
         },
-        .TheAdorned => .Some(.TheAdorned(sebbuild.poe_jewels.TheAdornedJewel {
+        .TheAdorned => {
+            let eff: f64 = if jr.mod_vals.len() > 0u64 { jr.mod_vals[0u64] } else { 0.0 }
+            let is_cult: bool = jr.mod_vals.len() >= 2u64
+            let reff: f64 = if is_cult { jr.mod_vals[1u64] } else { 0.0 }
+            .Some(.TheAdorned(sebbuild.poe_jewels.TheAdornedJewel {
+                socket_nid: jr.socket_nid,
+                effect_pct: eff,
+                is_cultivated: is_cult,
+                rare_effect_pct: reff,
+                cultivated_penalty_key: jr.penalty_type.clone(),
+                cultivated_penalty_value: jr.penalty_pct.to_f64(),
+                corrupt_implicit: ci_opt,
+            }))
+        },
+        .HeroicTragedy => .Some(.HeroicTragedy(sebbuild.poe_jewels.HeroicTragedyJewel {
+            leader: leader_eff,
+            seed: jr.seed,
             socket_nid: jr.socket_nid,
-            effect_pct: if jr.mod_vals.len() > 0u64 { jr.mod_vals[0u64] } else { 0.0 },
-            cultivated_penalty_key: jr.penalty_type.clone(),
-            cultivated_penalty_value: jr.penalty_pct.to_f64(),
             corrupt_implicit: ci_opt,
         })),
+        .UndyingHate => .Some(.UndyingHate(sebbuild.poe_jewels.UndyingHateJewel {
+            leader: leader_eff,
+            seed: jr.seed,
+            socket_nid: jr.socket_nid,
+            override_names: jr.notables.clone(),
+            corrupt_implicit: ci_opt,
+        })),
+        .Voices => .Some(.Voices(sebbuild.poe_jewels.VoicesJewel {
+            sinister_sockets: jr.level_bonus,
+            socket_nid: jr.socket_nid,
+            corrupt_implicit: ci_opt,
+        })),
+        .SplitPersonality => .Some(.SplitPersonality(sebbuild.poe_jewels.SplitPersonalityJewel {
+            starting_class: leader_eff,
+            socket_nid: jr.socket_nid,
+            corrupt_implicit: ci_opt,
+        })),
+        .PaleSovereignsDemand => {
+            if jr.notables.len() < 2u64 {
+                .None
+            } else {
+                let g = if jr.notables.len() >= 3u64 { jr.notables[2u64].clone() } else { "" }
+                .Some(.PaleSovereignsDemand(sebbuild.poe_jewels.PaleSovereignsDemandJewel {
+                    lesser_affinity: jr.notables[0u64].clone(),
+                    moderate_affinity: jr.notables[1u64].clone(),
+                    greater_affinity: g,
+                    socket_nid: jr.socket_nid,
+                    corrupt_implicit: ci_opt,
+                }))
+            }
+        },
+        .TimeLost => {
+            let bt = if sebbuild.poe_jewels.is_valid_time_lost_base(jr.base_name) {
+                jr.base_name.clone()
+            } else {
+                "Emerald"
+            }
+            let rt = if sebbuild.poe_jewels.is_valid_time_lost_radius(jr.ring_name) {
+                jr.ring_name.clone()
+            } else {
+                "small"
+            }
+            let small_eff: f64 = 0.0
+            let notable_eff: f64 = 0.0
+            let small_grants = Vec.new<sebbuild.poe_jewels.TimeLostGrant>()
+            let notable_grants = Vec.new<sebbuild.poe_jewels.TimeLostGrant>()
+            let n = std.num.min(jr.mod_keys.len(), jr.mod_vals.len())
+            for i in 0u64..n {
+                let mk = jr.mod_keys[i].clone()
+                let mv = jr.mod_vals[i]
+                if mk == "small_effect_pct" {
+                    small_eff = mv
+                } else if mk == "notable_effect_pct" {
+                    notable_eff = mv
+                } else if !mk.is_empty() && mv != 0.0 {
+                    small_grants.push(sebbuild.poe_jewels.TimeLostGrant {
+                        target: "small",
+                        affix_type: "prefix",
+                        stat_key: mk,
+                        value: mv,
+                    })
+                }
+            }
+            // Handle `poe_opt_jewels` misalignment where notable_grants keys were pushed to `notables`
+            // while their values were appended to `mod_vals`.
+            if !jr.notables.is_empty() && jr.mod_vals.len() >= jr.mod_keys.len() + jr.notables.len() {
+                for j in 0u64..jr.notables.len() {
+                    let nmk = jr.notables[j].clone()
+                    let nmv = jr.mod_vals[jr.mod_keys.len() + j]
+                    if !nmk.is_empty() && nmv != 0.0 {
+                        notable_grants.push(sebbuild.poe_jewels.TimeLostGrant {
+                            target: "notable",
+                            affix_type: "prefix",
+                            stat_key: nmk,
+                            value: nmv,
+                        })
+                    }
+                }
+            }
+            .Some(.TimeLost(sebbuild.poe_jewels.TimeLostJewel {
+                base_type: bt,
+                socket_nid: jr.socket_nid,
+                radius_tier: rt,
+                small_effect_pct: small_eff,
+                notable_effect_pct: notable_eff,
+                small_grants: small_grants,
+                notable_grants: notable_grants,
+                is_corrupted: jr.is_corrupted,
+                corrupt_implicit: ci_opt,
+            }))
+        },
         .StandardRare => {
+            let bt = if sebbuild.poe_jewels.is_valid_standard_rare_base(jr.base_name) {
+                jr.base_name.clone()
+            } else {
+                "Ruby"
+            }
             let mods = Vec.new<sebbuild.poe_jewels.RareJewelMod>()
             let n = std.num.min(jr.mod_keys.len(), jr.mod_vals.len())
             for i in 0u64..n {
+                let mk = jr.mod_keys[i].clone()
+                let mv = jr.mod_vals[i]
+                let at = match sebbuild.poe_jewels.standard_rare_pool_spec(bt, mk) {
+                    .Some(sp) => sp.affix_type.clone(),
+                    .None => if i < 2u64 { "prefix" } else { "suffix" },
+                }
                 mods.push(sebbuild.poe_jewels.RareJewelMod {
-                    stat_key: jr.mod_keys[i].clone(),
-                    value: jr.mod_vals[i],
-                    affix_type: if i < 2u64 { "prefix" } else { "suffix" },
+                    stat_key: mk,
+                    value: mv,
+                    affix_type: at,
                     roll_quality: 1.0,
                 })
             }
             .Some(.StandardRare(sebbuild.poe_jewels.StandardRareJewel {
                 socket_nid: jr.socket_nid,
-                base_type: jr.base_name.clone(),
+                base_type: bt,
                 mods: mods,
                 is_corrupted: jr.is_corrupted,
                 corrupt_implicit: ci_opt,
             }))
         },
-        _ => .None,
     }
+}
+
+priv fn build_node_stats_map_for_jewels(bundle: sebbuild.poe_tree_data.TreeGraphBundle) -> std.Map<i32, Vec<(str, f64)>> {
+    let ns = std.Map.new<i32, Vec<(str, f64)>>()
+    let n = bundle.csr.n.to_u64()
+    for i in 0u64..n {
+        if i + 1u64 >= bundle.csr.stat_off.len() || i >= bundle.csr.raw_ids.len() { break }
+        let start = bundle.csr.stat_off[i].to_u64()
+        let stop = bundle.csr.stat_off[i + 1u64].to_u64()
+        if stop <= start { continue }
+        let pairs = Vec.with_capacity<(str, f64)>(stop - start)
+        for p in start..stop {
+            let sid = bundle.csr.stat_ids[p]
+            // Only emit canonical IDs 0..658 so TREE_STAT_* IDs never leak.
+            if sid >= 659u16 { continue }
+            let v = bundle.csr.stat_vals[p]
+            if v != 0.0 && std.f64.is_finite(v) {
+                let sname = sebbuild.poe_types.stat_name_from_id(sid)
+                if !sname.is_empty() {
+                    pairs.push((sname, v))
+                }
+            }
+        }
+        if !pairs.is_empty() {
+            ns.insert(bundle.csr.raw_ids[i], pairs)
+        }
+    }
+    ns
 }
 
 pub fn collect_jewel_deltas(
@@ -319,28 +512,39 @@ pub fn collect_jewel_deltas(
         return out
     }
     let poe_jewels = Vec.new<sebbuild.poe_jewels.Jewel>()
+    let need_node_stats: bool = false
     for jr in state.jewels.view_of() {
-        // Direct pre-compiled stats on JewelRecord
-        for sd in jr.stats.view_of() {
-            if sd.val != 0.0 && std.f64.is_finite(sd.val) {
-                out.push(sd)
-            }
-        }
-        // Convert simple jewels for `poe_jewels.aggregate_jewel_loadout_stats`
+        // Convert ALL 16 JewelKind variants for `poe_jewels.aggregate_jewel_loadout_stats`.
+        // NEVER push precompiled `jr.stats` when `aggregate_jewel_loadout_stats` evaluates the jewel.
         match jewel_record_to_poe_jewel(jr) {
-            .Some(jw) => poe_jewels.push(jw),
+            .Some(jw) => {
+                match jw {
+                    .Megalomaniac(_) | .TimeLost(_) => { need_node_stats = true },
+                    _ => {},
+                }
+                poe_jewels.push(jw)
+            },
             .None => {
-                // Fallback direct mod_keys -> resolve_gear_stat_id for complex records
-                let n = std.num.min(jr.mod_keys.len(), jr.mod_vals.len())
-                for i in 0u64..n {
-                    match sebbuild.poe_types.resolve_gear_stat_id(jr.mod_keys[i]) {
-                        .Some(sid) => {
-                            let v: f64 = jr.mod_vals[i]
-                            if v != 0.0 && std.f64.is_finite(v) {
-                                out.push(sebbuild.poe_types.StatDelta { id: sid, val: v })
-                            }
-                        },
-                        .None => {},
+                // Fallback only when a JewelRecord could not be converted into a poe_jewels.Jewel.
+                let pushed_precompiled = false
+                for sd in jr.stats.view_of() {
+                    if sd.val != 0.0 && std.f64.is_finite(sd.val) {
+                        out.push(sd)
+                        pushed_precompiled = true
+                    }
+                }
+                if !pushed_precompiled {
+                    let n = std.num.min(jr.mod_keys.len(), jr.mod_vals.len())
+                    for i in 0u64..n {
+                        match sebbuild.poe_types.resolve_gear_stat_id(jr.mod_keys[i]) {
+                            .Some(sid) => {
+                                let v: f64 = jr.mod_vals[i]
+                                if v != 0.0 && std.f64.is_finite(v) {
+                                    out.push(sebbuild.poe_types.StatDelta { id: sid, val: v })
+                                }
+                            },
+                            .None => {},
+                        }
                     }
                 }
                 if !jr.corrupt_implicit_key.is_empty() && jr.corrupt_implicit_val != 0.0 {
@@ -358,7 +562,19 @@ pub fn collect_jewel_deltas(
         let alloc_mask = world.jewel_geom.raw_ids_to_mask(alloc_ids.view_of())
         let empty_items = Vec.new<sebbuild.poe_jewels.AffinityItem>()
         let empty_aff = std.Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>()
-        let empty_ns = std.Map.new<i32, Vec<(str, f64)>>()
+        let node_stats = if need_node_stats {
+            let bundle = world.tree_bundle_for_class(state.class_name)
+            build_node_stats_map_for_jewels(bundle)
+        } else {
+            std.Map.new<i32, Vec<(str, f64)>>()
+        }
+        let amulet_anoint = ""
+        for it in state.items.view_of() {
+            if it.slot == .Amulet && !it.anoint_name.is_empty() {
+                amulet_anoint = it.anoint_name.clone()
+                break
+            }
+        }
         let empty_mask = sebbuild.poe_types.BitSet88.empty()
         let jev = sebbuild.poe_jewels.aggregate_jewel_loadout_stats(
             poe_jewels.view_of(),
@@ -367,15 +583,20 @@ pub fn collect_jewel_deltas(
             .Some(world.timeless.clone()),
             empty_items.view_of(),
             empty_aff,
-            empty_ns,
-            "",
+            node_stats,
+            amulet_anoint,
             false,
             state.ascendancy,
             empty_mask,
             false,
             empty_mask,
         )
-        for kv in jev.stats.entries() {
+        for sd in jev.deltas.view_of() {
+            if sd.val != 0.0 && std.f64.is_finite(sd.val) {
+                out.push(sd)
+            }
+        }
+        for kv in jev.unmapped_stats.view_of() {
             match sebbuild.poe_types.resolve_gear_stat_id(kv.0) {
                 .Some(sid) => {
                     if kv.1 != 0.0 && std.f64.is_finite(kv.1) {
@@ -1018,6 +1239,15 @@ priv fn resolve_skill_and_supports(
         match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
             .Some(sup_id) => {
                 let se = world.gems.supports[sup_id.to_u64()].clone()
+                // Priority-1 fallback (`data/poe2db_1.0/Efficiency_I.txt:55-57` = 30% less Cost;
+                // `Efficiency_II.txt:54-56` = 40% less Cost). `supports_1.0.1.json` leaves both at 100%.
+                if se.cost_mult_pct == 100u16 {
+                    if sn_low == "efficiency i" {
+                        se.cost_mult_pct = 70u16
+                    } else if sn_low == "efficiency ii" {
+                        se.cost_mult_pct = 60u16
+                    }
+                }
                 if se.invert_enemy_ele_res {
                     meta.invert_enemy_ele_res = true
                 }
@@ -1027,9 +1257,9 @@ priv fn resolve_skill_and_supports(
                 }
                 if sup_id.to_u64() < world.gems.support_mech.len() {
                     let mp = world.gems.support_mech[sup_id.to_u64()]
-                    if mp.gem_lv_bonus > 0i32 {
-                        meta.gem_lv_bonus = meta.gem_lv_bonus + mp.gem_lv_bonus
-                    }
+                    // `gem_lv_bonus`, `more_crit_dmg_bonus`, and `gain_extra_chaos` are already emitted
+                    // by `poe_gems/support_effects.blood` into `SupportEffect.stat_deltas`,
+                    // `more_crit_damage`, and `extra_phys_as[4]` and applied once by `hit_template.blood`.
                     if is_sp && mp.more_spell_dmg > 0.0 && mp.more_spell_dmg != 1.0 {
                         meta.extra_more_dmg_mult = meta.extra_more_dmg_mult * mp.more_spell_dmg
                     }
@@ -1070,13 +1300,6 @@ priv fn resolve_skill_and_supports(
                     }
                     if mp.inc_crit_chance != 0.0 {
                         meta.extra_inc_crit = meta.extra_inc_crit + mp.inc_crit_chance
-                    }
-                    if mp.more_crit_dmg_bonus > 0.0 {
-                        meta.extra_more_crit_dmg = meta.extra_more_crit_dmg * (1.0 + mp.more_crit_dmg_bonus)
-                    }
-                    if mp.gain_extra_chaos > 0.0 {
-                        meta.gain_extra_chaos = meta.gain_extra_chaos + mp.gain_extra_chaos
-                        se.extra_phys_as[4u64] = se.extra_phys_as[4u64] + mp.gain_extra_chaos
                     }
                     if mp.pen_ele_res > 0.0 {
                         meta.pen_ele_res = meta.pen_ele_res + mp.pen_ele_res
@@ -1181,7 +1404,8 @@ priv fn build_template_opts(
         || (ws_stats.keystone_flags & sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE) != 0u64
     opts.avatar_of_fire = (ws_stats.keystone_flags & sebbuild.poe_types.KF_AVATAR_OF_FIRE) != 0u64
     opts.sup_cannot_crit = tree_flags.never_crit
-    opts.no_ele_dmg = tree_flags.no_non_fire_dmg
+    // Avatar of Fire (`tree-1.0.0.json` node 18684: "Deal no Non-Fire Damage") is fully handled
+    // by `opts.avatar_of_fire = true`. Do NOT set `opts.no_ele_dmg` (which strips Fire too!).
     opts.more_mana_cost_no_es_pct = tree_flags.more_mana_cost_no_es
     opts.extra_more_damage_mult = std.f64.max(0.01, prim_hit.dmg_more_mult * sup_meta.extra_more_dmg_mult * stage_mult * dw_dmg_mult)
     opts.extra_more_attack_speed_mult = std.f64.max(0.10, prim_hit.speed_more_mult * sup_meta.extra_more_speed_mult * more_as_mult)
@@ -1301,7 +1525,11 @@ priv fn make_session_config(
         pct_regen_per_s: 0.0,
         regen_rate_mult: 1.0,
         recovery_rate_mult: m_rec_m,
-        has_regen_eff_mult: 0i32,
+        // `mana_regen_s` from `resolve_ws_stats` already incorporates regen & recovery multipliers;
+        // set `has_regen_eff_mult = 1` with `regen_eff_mult = 1.0` so `ledger.blood` does not
+        // multiply `flat_regen_s` by `recovery_rate_mult` a second time (while keeping `m_rec_m`
+        // for leech/recoup/flask scaling).
+        has_regen_eff_mult: 1i32,
         monster_level: enemy.level,
         regen_eff_mult: 1.0,
         non_regen_recovery_s: 0.0,
@@ -1323,7 +1551,8 @@ priv fn make_session_config(
         pct_regen_per_s: 0.0,
         regen_rate_mult: 1.0,
         recovery_rate_mult: l_rec_m,
-        has_regen_eff_mult: 0i32,
+        // `life_regen_s` from `resolve_ws_stats` already includes `life_regen_eff_mult`.
+        has_regen_eff_mult: 1i32,
         monster_level: enemy.level,
         regen_eff_mult: 1.0,
         non_regen_recovery_s: 0.0,
@@ -1990,7 +2219,7 @@ priv fn run_template_timeline_impl(
         1.0,
     )
 
-    let eff_gem_lv: i32 = eq_skill.gem_lv + sup_meta.gem_lv_bonus
+    let eff_gem_lv: i32 = if tpl.effective_gem_lv > 0i32 { tpl.effective_gem_lv } else { eq_skill.gem_lv }
     // Priority-1 `Shadow_Assault.txt`: use `tpl.effective_gem_lv` and `tpl.row_extra_val`
     // (exact `shade_dash_ad_pct` at effective gem level including +levels from gear).
     let sa_eff_lv: i32 = if tpl.effective_gem_lv > 0i32 { tpl.effective_gem_lv } else { eff_gem_lv }
@@ -2243,10 +2472,13 @@ priv fn build_defense_extras(
     ex.bare_pob = bare_pob
     ex.is_boss_ws = is_boss_ws
     ex.protect_me_from_harm = (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_PROTECT_ME_FROM_HARM) != 0u64
-    ex.armour_to_ele_pct = ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_ELE)
-    ex.ev_to_deflect_pct = ws_stats.stats.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT)
+    // `defense_ehp.blood` already adds `ws_stats.stats.get(STAT_ARMOUR_TO_ELE)`,
+    // `STAT_EV_TO_DEFLECT`, and `STAT_PHYS_DR_PCT` (`== TREE_STAT_PHYS_DR_PCT`).
+    // Leave these 0.0 in `DefenseExtras` so they are never 2x double-counted.
+    ex.armour_to_ele_pct = 0.0
+    ex.ev_to_deflect_pct = 0.0
     ex.flat_deflection_rating = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_FLAT_DEFLECTION_RATING)
-    ex.flat_pdr_pct = tree_flags.phys_dr_pct
+    ex.flat_pdr_pct = 0.0
     ex.dmg_taken_inc_pct = tree_flags.increased_damage_taken
     ex.dmg_taken_red_pct = tree_flags.damage_taken_red_pct
     ex.enemy_crit_dmg_more_pct = tree_flags.enemy_crit_dmg_more_pct
@@ -2301,6 +2533,8 @@ priv fn compute_build_spirit(
     ws: u8,
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     tree_flags: TreeExtraFlags,
+    tree_deltas: [sebbuild.poe_types.StatDelta],
+    jewel_deltas: [sebbuild.poe_types.StatDelta],
     cr: sebbuild.poe_mechanics.CampaignRewards,
 ) -> sebbuild.poe_sim_defense.SpiritLedger {
     let inputs = Vec.new<sebbuild.poe_sim_defense.SpiritSkillResInput>()
@@ -2403,24 +2637,74 @@ priv fn compute_build_spirit(
     let camp_sp_raw: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_CAMPAIGN_SPIRIT)
     let camp_sp: i32 = if camp_sp_raw > 0.0 { camp_sp_raw.to_i32() } else { cr.spirit }
 
-    sebbuild.poe_sim_defense.compute_spirit_ledger_for_ws(
-        state,
-        ws,
-        inputs.view_of(),
+    let tree_flat_spirit: f64 = 0.0
+    for sd in tree_deltas {
+        if sd.id == sebbuild.poe_types.STAT_SPIRIT {
+            tree_flat_spirit = tree_flat_spirit + sd.val
+        }
+    }
+    let jewel_flat_spirit: f64 = 0.0
+    for sd in jewel_deltas {
+        if sd.id == sebbuild.poe_types.STAT_SPIRIT {
+            jewel_flat_spirit = jewel_flat_spirit + sd.val
+        }
+    }
+    let has_no_spirit: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_NO_SPIRIT) > 0.0
+
+    let (sp_entries, sp_life_res_pct, sp_glob_eff, sp_less_eff) = sebbuild.poe_sim_defense.resolve_skill_reservation_entries(
+        state, ws, inputs.view_of(), 0.0, res_eff, tree_flags.less_spirit_res_eff,
+    )
+    sebbuild.poe_sim_defense.compute_spirit_ledger_raw(
         camp_sp,
         equip_flat,
-        0.0,
-        0.0,
+        jewel_flat_spirit,
+        tree_flat_spirit,
         lmtg,
         body_ev,
         body_es,
-        0.0,
-        res_eff,
+        sp_glob_eff,
         tree_flags.less_spirit,
         spirit_inc,
+        has_no_spirit,
         tree_flags.no_spirit_from_equipment,
-        tree_flags.less_spirit_res_eff,
+        false,
+        0.0,
+        sp_less_eff,
+        sp_entries.view_of(),
+        sp_life_res_pct,
     )
+}
+
+priv fn is_multi_choice_option_node(raw_id: i32) -> bool {
+    // Verified against `data/reference/tree-1.0.0.json` (`isMultipleChoiceOption: true`).
+    raw_id == 49874i32 || raw_id == 1718i32 || raw_id == 37i32 || raw_id == 57253i32 || raw_id == 12795i32
+}
+
+priv fn count_asc_costs_and_bonus_passives(
+    world: WorldContext,
+    asc_nodes: [i32],
+) -> (i32, i32) {
+    let spent_asc: i32 = 0i32
+    let bonus_passives: i32 = 0i32
+    for rid in asc_nodes {
+        let is_start = false
+        match world.raw_tree.id_to_raw_idx.lookup(rid) {
+            .Some(ri) => {
+                let rn = world.raw_tree.nodes[ri.to_u64()]
+                if rn.is_ascendancy_start {
+                    is_start = true
+                }
+                if rn.granted_passive_points > 0i32 {
+                    bonus_passives = bonus_passives + rn.granted_passive_points
+                }
+            },
+            .None => {},
+        }
+        if !is_start && !is_multi_choice_option_node(rid) {
+            spent_asc = spent_asc + 1i32
+        }
+    }
+    (spent_asc, bonus_passives)
 }
 
 priv fn collect_legality_errors(
@@ -2430,6 +2714,8 @@ priv fn collect_legality_errors(
     ws2_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     spirit_ws1: sebbuild.poe_sim_defense.SpiritLedger,
     spirit_ws2: sebbuild.poe_sim_defense.SpiritLedger,
+    boss_oom_events: i32,
+    clear_oom_events: i32,
     stage: sebbuild.poe_types.StageSpec,
     ehp_min: f64,
     total_cost_div: f64,
@@ -2441,6 +2727,9 @@ priv fn collect_legality_errors(
     for it in state.items.view_of() {
         if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
             unset_slots = unset_slots + 1i32
+        }
+        if stage.ilvl_cap > 0i32 && it.ilvl > stage.ilvl_cap {
+            errors.push("Item ${it.name} ilvl ${it.ilvl} exceeds stage ilvl cap ${stage.ilvl_cap}")
         }
     }
     for sk in state.skills.view_of() {
@@ -2454,13 +2743,24 @@ priv fn collect_legality_errors(
         let sup_specs = Vec.new<sebbuild.poe_validators.SupportGemSpec>()
         for sn in sk.supports.view_of() {
             let is_lin: bool = false
+            let sup_tier: u8 = 0u8
             let fams = Vec.new<str>()
             match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
                 .Some(sup_id) => {
-                    is_lin = world.gems.supports[sup_id.to_u64()].is_lineage
+                    let sdef = world.gems.supports[sup_id.to_u64()]
+                    is_lin = sdef.is_lineage
+                    sup_tier = sdef.tier
                     fams = sebbuild.poe_gems.get_support_families(world.gems, sup_id)
                 },
                 .None => {},
+            }
+            if sk.enabled {
+                if !stage.allow_lineage && is_lin {
+                    errors.push("Lineage support ${sn} on ${sk.name} disallowed in stage ${stage.stage_num}")
+                }
+                if stage.max_support_tier > 0i32 && !is_lin && sup_tier > 0u8 && sup_tier.to_i32() > stage.max_support_tier {
+                    errors.push("Support ${sn} tier ${sup_tier} on ${sk.name} exceeds stage max tier ${stage.max_support_tier}")
+                }
             }
             sup_specs.push(sebbuild.poe_validators.SupportGemSpec {
                 name: sn.clone(),
@@ -2474,15 +2774,87 @@ priv fn collect_legality_errors(
             quality: sk.quality,
             supports: sup_specs,
             is_ascendancy_granted: sk.granted_by_asc,
+            enabled: sk.enabled,
         })
     }
     for e in sebbuild.poe_validators.validate_skill_gem_slot_budget(slot_entries.view_of(), unset_slots, 0i32) {
         errors.push(e.clone())
     }
+    let max_supports: i32 = if stage.max_links > 0i32 {
+        std.num.max(0i32, stage.max_links - 1i32)
+    } else {
+        5i32
+    }
     let is_gemling: bool = sebbuild.poe_types.norm_key(state.ascendancy).contains("gemling")
     let empty_str: [str; 0] = []
-    for e in sebbuild.poe_validators.validate_gem_and_support_legality(host_specs.view_of(), is_gemling, empty_str, 5i32, 1i32) {
+    for e in sebbuild.poe_validators.validate_gem_and_support_legality(host_specs.view_of(), is_gemling, empty_str, max_supports, 1i32) {
         errors.push(e.clone())
+    }
+    // Passive & ascendancy point budgets.
+    let (spent_asc, bonus_passives) = count_asc_costs_and_bonus_passives(world, state.asc_nodes.view_of())
+    if stage.asc_pts >= 0i32 && spent_asc > stage.asc_pts {
+        errors.push("Ascendancy points spent (${spent_asc}) exceed stage budget (${stage.asc_pts})")
+    }
+    if stage.passive_budget > 0i32 {
+        let eff_budget: i32 = stage.passive_budget + bonus_passives
+        let ws1_pts: i32 = state.shared_nodes.len().to_i32() + state.ws1_nodes.len().to_i32() + state.disconnected_nodes.len().to_i32()
+        let ws2_pts: i32 = state.shared_nodes.len().to_i32() + state.ws2_nodes.len().to_i32() + state.disconnected_nodes.len().to_i32()
+        if ws1_pts > eff_budget {
+            errors.push("WS1 passive points (${ws1_pts}) exceed stage budget (${eff_budget})")
+        }
+        if ws2_pts > eff_budget {
+            errors.push("WS2 passive points (${ws2_pts}) exceed stage budget (${eff_budget})")
+        }
+    }
+    // Attribute requirements (equipped active items & enabled active skills per WS).
+    for it in state.items.view_of() {
+        for ws in [1u8, 2u8] {
+            if !is_item_active_for_ws(it.slot, ws) { continue }
+            let st_ws = if ws == 1u8 { ws1_stats } else { ws2_stats }
+            if st_ws.str_val + 1e-6 < it.req_str.to_f64()
+                || st_ws.dex_val + 1e-6 < it.req_dex.to_f64()
+                || st_ws.int_val + 1e-6 < it.req_int.to_f64() {
+                errors.push("WS${ws} item ${it.name} unmet attribute requirement (${it.req_str}/${it.req_dex}/${it.req_int})")
+            }
+        }
+    }
+    for sk in state.skills.view_of() {
+        if !sk.enabled { continue }
+        match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
+            .Some(sid) => {
+                let sspec = world.gems.skills[sid.to_u64()]
+                let req_s: i32 = 0i32
+                let req_d: i32 = 0i32
+                let req_i: i32 = 0i32
+                for row in sspec.levels.view_of() {
+                    if row.gem_lv == sk.gem_lv {
+                        req_s = row.req_str
+                        req_d = row.req_dex
+                        req_i = row.req_int
+                        break
+                    }
+                }
+                if req_s > 0i32 || req_d > 0i32 || req_i > 0i32 {
+                    for ws in [1u8, 2u8] {
+                        if (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) == 0u8 { continue }
+                        let st_ws = if ws == 1u8 { ws1_stats } else { ws2_stats }
+                        if st_ws.str_val + 1e-6 < req_s.to_f64()
+                            || st_ws.dex_val + 1e-6 < req_d.to_f64()
+                            || st_ws.int_val + 1e-6 < req_i.to_f64() {
+                            errors.push("WS${ws} skill ${sk.name} Lv${sk.gem_lv} unmet attribute requirement (${req_s}/${req_d}/${req_i})")
+                        }
+                    }
+                }
+            },
+            .None => {},
+        }
+    }
+    // OOM sustainability checks.
+    if stage.require_boss_recovery && boss_oom_events > 0i32 {
+        errors.push("Boss timeline has ${boss_oom_events} OOM events")
+    }
+    if stage.require_boss_recovery && clear_oom_events > 0i32 {
+        errors.push("Clear timeline has ${clear_oom_events} OOM events")
     }
     if spirit_ws1.total_reserved > spirit_ws1.total_capacity {
         errors.push("WS1 spirit over budget")
@@ -2525,12 +2897,9 @@ pub fn evaluate_build_state(
     let state = hydrate_state_for_eval(world, raw_state)
     let bundle = world.tree_bundle_for_class(if !state.class_name.is_empty() { state.class_name } else { spec.class_name })
 
-    // 1. Tree deltas (WS1, WS2, and optional WS3) with TREE_STAT_* -> EX_* reconciliation.
+    // 1. Tree deltas (WS1, WS2) with TREE_STAT_* -> EX_* reconciliation.
     let (_, tree_ws1, flags_ws1) = aggregate_ws_tree_stats(bundle, state, 1u8)
     let (_, tree_ws2, flags_ws2) = aggregate_ws_tree_stats(bundle, state, 2u8)
-    if !state.ws3_nodes.is_empty() {
-        let (_, _, _) = aggregate_ws_tree_stats(bundle, state, 3u8)
-    }
 
     // 2. Jewel deltas & campaign reward deltas.
     let jewel_ws1 = collect_jewel_deltas(world, state, 1u8)
@@ -2579,8 +2948,6 @@ pub fn evaluate_build_state(
             let b_flags = if b_ws == 1u8 { flags_ws1 } else { flags_ws2 }
             let b_prim = if b_ws == 1u8 { prims_ws1.hit_mods } else { prims_ws2.hit_mods }
             let (b_spec, b_sups, b_meta) = resolve_skill_and_supports(world, eq_b, true)
-            let eq_b_eff = eq_b.clone()
-            eq_b_eff.gem_lv = eq_b_eff.gem_lv + b_meta.gem_lv_bonus
             let b_spec_tpl = b_spec.clone()
             let b_atk_ov: f64 = effective_attack_time_override_s(b_spec)
             if b_atk_ov > 0.0 {
@@ -2588,9 +2955,9 @@ pub fn evaluate_build_state(
                 b_spec_tpl.attack_speed_mult = 1.0 / (b_waps * b_atk_ov)
             }
             let b_opts = build_template_opts(world, state, b_spec, b_ws, true, false, b_flags, b_prim, b_stats, b_meta)
-            let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(b_stats, b_spec_tpl, eq_b_eff, b_sups.view_of(), boss_enemy, b_opts)
+            let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(b_stats, b_spec_tpl, eq_b, b_sups.view_of(), boss_enemy, b_opts)
             let (rep, m) = run_template_timeline_impl(
-                .Boss, boss_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, b_stats, boss_enemy, b_tpl, b_spec, eq_b_eff, b_meta, tl_flags,
+                .Boss, boss_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, b_stats, boss_enemy, b_tpl, b_spec, eq_b, b_meta, tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
             )
             boss_tl = rep
@@ -2606,8 +2973,6 @@ pub fn evaluate_build_state(
             let c_flags = if c_ws == 1u8 { flags_ws1 } else { flags_ws2 }
             let c_prim = if c_ws == 1u8 { prims_ws1.hit_mods } else { prims_ws2.hit_mods }
             let (c_spec, c_sups, c_meta) = resolve_skill_and_supports(world, eq_c, false)
-            let eq_c_eff = eq_c.clone()
-            eq_c_eff.gem_lv = eq_c_eff.gem_lv + c_meta.gem_lv_bonus
             let c_spec_tpl = c_spec.clone()
             let c_atk_ov: f64 = effective_attack_time_override_s(c_spec)
             if c_atk_ov > 0.0 {
@@ -2615,18 +2980,18 @@ pub fn evaluate_build_state(
                 c_spec_tpl.attack_speed_mult = 1.0 / (c_waps * c_atk_ov)
             }
             let c_opts = build_template_opts(world, state, c_spec, c_ws, false, false, c_flags, c_prim, c_stats, c_meta)
-            let c_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(c_stats, c_spec_tpl, eq_c_eff, c_sups.view_of(), clear_enemy, c_opts)
+            let c_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(c_stats, c_spec_tpl, eq_c, c_sups.view_of(), clear_enemy, c_opts)
             let (rep_c, m_c) = run_template_timeline_impl(
-                .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, c_stats, clear_enemy, c_tpl, c_spec, eq_c_eff, c_meta, tl_flags,
+                .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, c_stats, clear_enemy, c_tpl, c_spec, eq_c, c_meta, tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
             )
             clear_tl = rep_c
             act_mask = act_mask | m_c
 
             let e_opts = build_template_opts(world, state, c_spec, c_ws, false, true, c_flags, c_prim, c_stats, c_meta)
-            let e_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(c_stats, c_spec_tpl, eq_c_eff, c_sups.view_of(), exp_enemy, e_opts)
+            let e_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(c_stats, c_spec_tpl, eq_c, c_sups.view_of(), exp_enemy, e_opts)
             let (rep_e, m_e) = run_template_timeline_impl(
-                .ExpeditionClear, exp_dur_s, exp_mob_hp, exp_pack_hp, boss_max_hp, c_stats, exp_enemy, e_tpl, c_spec, eq_c_eff, c_meta, tl_flags,
+                .ExpeditionClear, exp_dur_s, exp_mob_hp, exp_pack_hp, boss_max_hp, c_stats, exp_enemy, e_tpl, c_spec, eq_c, c_meta, tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
             )
             exp_tl = rep_e
@@ -2636,29 +3001,45 @@ pub fn evaluate_build_state(
     }
 
     // 8. Defense summaries: Layer A (`bare_pob=true`, `include_combat_mods=false`) vs Layer B combat EHP.
+    // `resolve_ws_stats` already scales `ws_stats.evasion` by `0.75` for Protect Me from Harm
+    // while preserving the pre-PMFH value in `EX_EV_BASE`. Pass `EX_EV_BASE` when PMFH is active
+    // so `defense_ehp.blood` applies the 0.75x multiplier once (and still adds `eff_ev` to phys armour).
     let ex1_bare = build_defense_extras(state, ws1_stats, flags_ws1, prims_ws1.def_mods, tl_flags, false, true)
     let ex2_bare = build_defense_extras(state, ws2_stats, flags_ws2, prims_ws2.def_mods, tl_flags, true, true)
     let ex1_cbt = build_defense_extras(state, ws1_stats, flags_ws1, prims_ws1.def_mods, tl_flags, false, false)
     let ex2_cbt = build_defense_extras(state, ws2_stats, flags_ws2, prims_ws2.def_mods, tl_flags, true, false)
+    let def_ws1_in = ws1_stats.clone()
+    if ex1_bare.protect_me_from_harm {
+        let pre1: f64 = ws1_stats.stats.get(sebbuild.poe_sim_stats.EX_EV_BASE)
+        if pre1 > 0.0 { def_ws1_in.evasion = pre1 }
+    }
+    let def_ws2_in = ws2_stats.clone()
+    if ex2_bare.protect_me_from_harm {
+        let pre2: f64 = ws2_stats.stats.get(sebbuild.poe_sim_stats.EX_EV_BASE)
+        if pre2 > 0.0 { def_ws2_in.evasion = pre2 }
+    }
     let def_lv: i32 = if stage.is_campaign() { std.num.clamp(stage.char_lv, 1i32, 68i32) } else { 82i32 }
-    let def_ws1 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws1_stats, def_lv, false, ex1_bare)
-    let def_ws2 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws2_stats, def_lv, true, ex2_bare)
-    let ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(ws1_stats, def_lv, false, ex1_bare, false)
-    let ehp_ws2: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(ws2_stats, def_lv, true, ex2_bare, false)
-    let cbt_ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(ws1_stats, def_lv, false, ex1_cbt)
-    let cbt_ehp_ws2: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(ws2_stats, def_lv, true, ex2_cbt)
+    let def_ws1 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(def_ws1_in, def_lv, false, ex1_bare)
+    let def_ws2 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(def_ws2_in, def_lv, true, ex2_bare)
+    let ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(def_ws1_in, def_lv, false, ex1_bare, false)
+    let ehp_ws2: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(def_ws2_in, def_lv, true, ex2_bare, false)
+    let cbt_ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(def_ws1_in, def_lv, false, ex1_cbt)
+    let cbt_ehp_ws2: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(def_ws2_in, def_lv, true, ex2_cbt)
     let ehp_min: f64 = std.f64.min(ehp_ws1, ehp_ws2)
     let def_min = if ehp_ws1 <= ehp_ws2 { def_ws1 } else { def_ws2 }
 
     // 9. Spirit ledger for WS1 & WS2.
-    let spirit_ws1 = compute_build_spirit(world, state, 1u8, ws1_stats, flags_ws1, cr)
-    let spirit_ws2 = compute_build_spirit(world, state, 2u8, ws2_stats, flags_ws2, cr)
+    let spirit_ws1 = compute_build_spirit(world, state, 1u8, ws1_stats, flags_ws1, tree_ws1.view_of(), jewel_ws1.view_of(), cr)
+    let spirit_ws2 = compute_build_spirit(world, state, 2u8, ws2_stats, flags_ws2, tree_ws2.view_of(), jewel_ws2.view_of(), cr)
 
     // 10. Economy cost estimate.
     let cost_bd = sebbuild.poe_economy.estimate_build_total_cost_div(world.economy, state, stage.tier)
 
     // 11. Legality validation.
-    let errors = collect_legality_errors(world, state, ws1_stats, ws2_stats, spirit_ws1, spirit_ws2, stage, ehp_min, cost_bd.total_div)
+    let errors = collect_legality_errors(
+        world, state, ws1_stats, ws2_stats, spirit_ws1, spirit_ws2,
+        boss_tl.oom_events, clear_tl.oom_events, stage, ehp_min, cost_bd.total_div,
+    )
     let legal: bool = errors.is_empty()
 
     // 12. Fun / comfort criteria (`evaluate_fun_and_flashy_with`) & full 35/30/35 objective (`compute_stage_objective_full`).

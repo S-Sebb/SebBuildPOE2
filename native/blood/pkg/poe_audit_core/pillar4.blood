@@ -172,7 +172,11 @@ pub fn audit_pillar_4_doc(
         )
     }
     let trimmed_link = doc.link.trim()
-    if trimmed_link.is_empty() || (!trimmed_link.starts_with("http://") && !trimmed_link.starts_with("https://")) {
+    if trimmed_link.is_empty() {
+        if !doc.allow_empty_pob_link {
+            push_finding(mut findings, 4i32, .High, sname, "INVALID_POB_LINK", ".build link is missing or non-URL")
+        }
+    } else if !trimmed_link.starts_with("http://") && !trimmed_link.starts_with("https://") {
         push_finding(mut findings, 4i32, .High, sname, "INVALID_POB_LINK", ".build link is missing or non-URL")
     }
 

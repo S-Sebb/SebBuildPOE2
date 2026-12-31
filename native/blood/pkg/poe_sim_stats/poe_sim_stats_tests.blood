@@ -735,3 +735,44 @@ test "W7-19 #12: endgame Spirit parity matches Chayula S7-S10 (100/149) and MAA 
     assert approx(o_none.spirit_total, 0.0, 1e-9)
     assert approx(o_none.stats.get(EX_STRIPPED_EQUIP_SPIRIT), 49.0, 1e-9)
 }
+
+test "W9-09: STAT_DEFLECT_RATING_INC scales deflect_pct and caps at 95%" {
+    let body = mk_item(.Body, .Rare, "Evade Garb", "Leather Vest")
+    body.local.evasion = 2000.0
+    let state = mk_state("Monk", 10i32, 82i32, [], [], [body])
+    let mon_acc = monster_accuracy(82i32)
+
+    let td_base: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_TO_DEFLECT, val: 50.0 },
+    ]
+    let o_base = resolve_ws_stats(state, 1u8, td_base, [], [], [])
+    let base_rating = o_base.evasion * 0.50
+    assert base_rating > 0.0
+    assert approx(o_base.stats.get(EX_DEFLECT_RATING), base_rating, 1e-6)
+    assert approx(o_base.deflect_pct, deflect_chance(base_rating, mon_acc) * 100.0, 1e-9)
+
+    let td_inc: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_TO_DEFLECT, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEFLECT_RATING_INC, val: 100.0 },
+    ]
+    let o_inc = resolve_ws_stats(state, 1u8, td_inc, [], [], [])
+    let inc_rating = base_rating * 2.0
+    assert approx(o_inc.stats.get(EX_DEFLECT_RATING), inc_rating, 1e-6)
+    assert approx(o_inc.deflect_pct, deflect_chance(inc_rating, mon_acc) * 100.0, 1e-9)
+    assert o_inc.deflect_pct > o_base.deflect_pct
+
+    let td_cap: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_TO_DEFLECT, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEFLECT_RATING_INC, val: 100000.0 },
+    ]
+    let o_cap = resolve_ws_stats(state, 1u8, td_cap, [], [], [])
+    assert approx(o_cap.deflect_pct, 95.0, 1e-9)
+
+    let td_neg: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_TO_DEFLECT, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEFLECT_RATING_INC, val: -150.0 },
+    ]
+    let o_neg = resolve_ws_stats(state, 1u8, td_neg, [], [], [])
+    assert approx(o_neg.stats.get(EX_DEFLECT_RATING), 0.0, 1e-9)
+    assert approx(o_neg.deflect_pct, 0.0, 1e-9)
+}

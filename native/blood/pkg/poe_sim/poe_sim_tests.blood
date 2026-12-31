@@ -24,7 +24,7 @@ priv fn make_build_spec(loaded: sebbuild.poe_opt_io.LoadedResults) -> sebbuild.p
     }
 }
 
-priv fn assert_valid_sim(label: str, sim: sebbuild.poe_types.SimResult, saved: sebbuild.poe_types.SimResult) needs { std.sys.Stdio } {
+priv fn assert_valid_sim(label: str, sim: sebbuild.poe_types.SimResult, saved: sebbuild.poe_types.SimResult) -> bool needs { std.sys.Stdio } {
     assert std.f64.is_finite(sim.boss_dps)
     assert std.f64.is_finite(sim.clear_dps)
     assert std.f64.is_finite(sim.exp_clear_dps)
@@ -44,13 +44,14 @@ priv fn assert_valid_sim(label: str, sim: sebbuild.poe_types.SimResult, saved: s
     assert sim.total_cost_div >= 0.0
 
     std.sys.Stdio.eprintln(
-        "${label} boss=${sim.boss_dps} (saved ${saved.boss_dps}) clr=${sim.clear_dps} (saved ${saved.clear_dps}) exp=${sim.exp_clear_dps} (saved ${saved.exp_clear_dps}) ehp=${sim.sim_ehp_min} (saved ${saved.sim_ehp_min}) pool=${sim.effective_pool} ms=${sim.move_speed_pct} sp=${sim.spirit_reserved}/${sim.spirit_total} bhit=${sim.boss_timeline.avg_hit} batk=${sim.boss_timeline.hits_per_s} chit=${sim.clear_timeline.avg_hit} catk=${sim.clear_timeline.hits_per_s} obj=${sim.objective} fun=${sim.fun_score}/${sim.fun_criteria_met} legal=${sim.legal} errs=${sim.legality_errors.len()}",
+        "${label} boss=${sim.boss_dps} (saved ${saved.boss_dps}) clr=${sim.clear_dps} (saved ${saved.clear_dps}) exp=${sim.exp_clear_dps} (saved ${saved.exp_clear_dps}) ehp=${sim.sim_ehp_min} (saved ${saved.sim_ehp_min}) pool=${sim.effective_pool} ms=${sim.move_speed_pct} sp=${sim.spirit_reserved}/${sim.spirit_total} bhit=${sim.boss_timeline.avg_hit} batk=${sim.boss_timeline.hits_per_s} chit=${sim.clear_timeline.avg_hit} catk=${sim.clear_timeline.hits_per_s} obj=${sim.objective} fun=${sim.fun_score}/${sim.fun_criteria_met} boom=${sim.boss_oom_events} coom=${sim.clear_oom_events} legal=${sim.legal} errs=${sim.legality_errors.len()}",
     )
     if !sim.legal {
         for e in sim.legality_errors.view_of() {
             std.sys.Stdio.eprintln("  ERR ${label}: ${e}")
         }
     }
+    sim.legal
 }
 
 test "remap_tree_stat_block separates colliding TREE_STAT and EX IDs" {
@@ -112,12 +113,15 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
         let ch_spec = make_build_spec(ch)
         let ma_spec = make_build_spec(ma)
 
+        let all_legal = true
         let seq_ch10_opt: Option<sebbuild.poe_types.SimResult> = .None
         for i in 0u64..10u64 {
             let stg = ch.results.stages[i]
             let sspec = ch.stage_specs[i]
             let sim = evaluate_build_state(world, ch_spec, sspec, stg.state)
-            assert_valid_sim("CH_S${stg.stage_num}", sim, stg.sim)
+            if !assert_valid_sim("CH_S${stg.stage_num}", sim, stg.sim) {
+                all_legal = false
+            }
             if i == 9u64 {
                 seq_ch10_opt = .Some(sim)
             }
@@ -127,8 +131,11 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
             let stg = ma.results.stages[i]
             let sspec = ma.stage_specs[i]
             let sim = evaluate_build_state(world, ma_spec, sspec, stg.state)
-            assert_valid_sim("MA_S${stg.stage_num}", sim, stg.sim)
+            if !assert_valid_sim("MA_S${stg.stage_num}", sim, stg.sim) {
+                all_legal = false
+            }
         }
+        assert all_legal
 
         // Fast-path passive swap & support swap deltas on Chayula S10
         let ch10_stg = ch.results.stages[9u64]
@@ -223,5 +230,222 @@ test "W8-17 wires SkillSpec helpers, hydrate preserves asc fields, and assume_su
         assert std.f64.abs(effective_chain_splash_mult(sp, true) - 1.4) < 1e-9
         assert std.f64.abs(effective_base_pack_mult(sp, false, true) - 3.2) < 1e-9
         assert effective_base_pack_mult(sp, true, true) == 1.0
+    }
+}
+
+test "W9-01: Avatar of Fire deals positive Fire damage and 0 non-Fire damage" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let ch = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let st = ch.results.stages[9u64].state.clone()
+        // Allocate PoE2 1.0 Avatar of Fire keystone (node 18684: "75% of Damage Converted to Fire Damage; Deal no Non-Fire Damage").
+        st.shared_nodes.push(sebbuild.poe_types.KS_AVATAR_OF_FIRE)
+        let hyd = hydrate_state_for_eval(world, st)
+        let bundle = world.tree_bundle_for_class(hyd.class_name)
+        let (_, tree_ws1, flags_ws1) = aggregate_ws_tree_stats(bundle, hyd, 1u8)
+        assert flags_ws1.no_non_fire_dmg
+
+        let jewel_ws1 = collect_jewel_deltas(world, hyd, 1u8)
+        let (camp_deltas, _) = collect_campaign_deltas(hyd, ch.stage_specs[9u64])
+        let prims_ws1 = collect_unique_primitives(world, hyd, 1u8, 1u8, 0u64)
+        let ws1_stats = sebbuild.poe_sim_stats.resolve_ws_stats(
+            hyd, 1u8, tree_ws1.view_of(), jewel_ws1.view_of(), camp_deltas.view_of(), prims_ws1.pre_deltas.view_of(),
+        )
+        assert (ws1_stats.keystone_flags & sebbuild.poe_types.KF_AVATAR_OF_FIRE) != 0u64
+
+        let (boss_enemy, _) = build_boss_enemy_profile(ch.stage_specs[9u64])
+        let eq_opt = find_primary_skill(hyd, "boss", hyd.primary_boss_skill)
+        match eq_opt {
+            .Some(eq_b) => {
+                let (b_spec, b_sups, b_meta) = resolve_skill_and_supports(world, eq_b, true)
+                let b_opts = build_template_opts(world, hyd, b_spec, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws1_stats, b_meta)
+                assert b_opts.avatar_of_fire
+                assert !b_opts.no_ele_dmg
+                let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws1_stats, b_spec, eq_b, b_sups.view_of(), boss_enemy, b_opts)
+                let hb = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default())
+                assert hb.post_mit[1u64] > 0.0
+                assert hb.post_mit[0u64] == 0.0
+                assert hb.post_mit[2u64] == 0.0
+                assert hb.post_mit[3u64] == 0.0
+                assert hb.post_mit[4u64] == 0.0
+            },
+            .None => assert false,
+        }
+    }
+}
+
+test "W9-01: non-doubled EHP DefenseExtras, support multipliers, jewels, Spirit, and stage legality" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let ch = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let st = ch.results.stages[9u64].state.clone()
+        let sspec = ch.stage_specs[9u64]
+        let hyd = hydrate_state_for_eval(world, st)
+        let bundle = world.tree_bundle_for_class(hyd.class_name)
+        let (_, tree_ws1, flags_ws1) = aggregate_ws_tree_stats(bundle, hyd, 1u8)
+        let jewel_ws1 = collect_jewel_deltas(world, hyd, 1u8)
+        let (camp_deltas, cr) = collect_campaign_deltas(hyd, sspec)
+        let prims_ws1 = collect_unique_primitives(world, hyd, 1u8, 2u8, 0u64)
+        let ws1_stats = sebbuild.poe_sim_stats.resolve_ws_stats(
+            hyd, 1u8, tree_ws1.view_of(), jewel_ws1.view_of(), camp_deltas.view_of(), prims_ws1.pre_deltas.view_of(),
+        )
+        let rf = scan_timeline_run_flags(world, hyd, sspec, ws1_stats, ws1_stats)
+
+        // 1. DefenseExtras must NOT duplicate ws_stats armour_to_ele / ev_to_deflect / flat_pdr.
+        let ws_def = ws1_stats.clone()
+        ws_def.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_ELE, 25.0)
+        ws_def.stats.set(sebbuild.poe_types.STAT_EV_TO_DEFLECT, 20.0)
+        ws_def.stats.set(sebbuild.poe_types.STAT_PHYS_DR_PCT, 10.0)
+        let fl_def = flags_ws1.clone()
+        fl_def.phys_dr_pct = 10.0
+        let ex = build_defense_extras(hyd, ws_def, fl_def, prims_ws1.def_mods, rf, false, true)
+        assert ex.armour_to_ele_pct == 0.0
+        assert ex.ev_to_deflect_pct == 0.0
+        assert ex.flat_pdr_pct == 0.0
+
+        // 2. Support multipliers must NOT be double-folded (gem_lv_bonus, more_crit_dmg_bonus, gain_extra_chaos).
+        let sup_test = sebbuild.poe_types.EquippedSkill {
+            name: "Shadow Assault",
+            gem_lv: 20i32,
+            quality: 20i32,
+            supports: ["Dialla's Desire"],
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "boss",
+        }
+        let (_, _, smeta) = resolve_skill_and_supports(world, sup_test, true)
+        assert smeta.gem_lv_bonus == 0i32
+        assert smeta.extra_more_crit_dmg == 1.0
+        assert smeta.gain_extra_chaos == 0.0
+
+        // 3. Jewel evaluation: no 2x double-count when both jr.stats and mod_keys/mod_vals are populated,
+        //    GrandSpectrum N^2 scaling uses variant (not "grand spectrum"), and ControlledMetamorphosis
+        //    applies all_ele_res_penalty.
+        let st_jw = hyd.clone()
+        st_jw.jewels = [
+            sebbuild.poe_types.JewelRecord {
+                kind: .StandardRare,
+                socket_nid: 22613i32,
+                name: "Ruby Jewel",
+                base_name: "Ruby",
+                mod_keys: ["inc_life"],
+                mod_vals: [10.0],
+                stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_PCT, val: 10.0 }],
+            },
+            sebbuild.poe_types.JewelRecord {
+                kind: .GrandSpectrum,
+                socket_nid: 42747i32,
+                name: "Grand Spectrum",
+                base_name: "sapphire",
+                mod_keys: ["sapphire"],
+                mod_vals: [6.0],
+                stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ELE_RES, val: 6.0 }],
+            },
+            sebbuild.poe_types.JewelRecord {
+                kind: .GrandSpectrum,
+                socket_nid: 53779i32,
+                name: "Grand Spectrum",
+                base_name: "sapphire",
+                mod_keys: ["sapphire"],
+                mod_vals: [6.0],
+                stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ELE_RES, val: 6.0 }],
+            },
+            sebbuild.poe_types.JewelRecord {
+                kind: .ControlledMetamorphosis,
+                socket_nid: 32671i32,
+                name: "Controlled Metamorphosis",
+                base_name: "Diamond",
+                ring_name: "medium",
+                ele_res_penalty: -10.0,
+            },
+        ]
+        let jd = collect_jewel_deltas(world, st_jw, 1u8)
+        let life_inc_sum: f64 = 0.0
+        let all_res_sum: f64 = 0.0
+        for d in jd.view_of() {
+            if d.id == sebbuild.poe_types.STAT_LIFE_PCT { life_inc_sum = life_inc_sum + d.val }
+            if d.id == sebbuild.poe_types.STAT_ALL_ELE_RES { all_res_sum = all_res_sum + d.val }
+        }
+        // StandardRare: 10.0 (NOT 20.0!).
+        assert std.f64.abs(life_inc_sum - 10.0) < 1e-6
+        // 2x GrandSpectrum sapphire = 2 * (6 * 2) = 24.0; CM = -10.0; total = 14.0.
+        assert std.f64.abs(all_res_sum - 14.0) < 1e-6
+
+        // 4. Spirit ledger: `no_spirit_from_equipment` zeroes ONLY equipment Spirit (keeps campaign + tree flat Spirit).
+        let fl_no_eq = TreeExtraFlags.empty()
+        fl_no_eq.no_spirit_from_equipment = true
+        let ws_sp = ws1_stats.clone()
+        ws_sp.stats.set(sebbuild.poe_types.STAT_NO_SPIRIT, 0.0)
+        ws_sp.stats.set(sebbuild.poe_types.STAT_SPIRIT_PCT, 0.0)
+        ws_sp.stats.set(sebbuild.poe_sim_stats.EX_CAMPAIGN_SPIRIT, 100.0)
+        ws_sp.keystone_flags = 0u64
+        let td_sp: [sebbuild.poe_types.StatDelta; 1] = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT, val: 25.0 }]
+        let empty_sd: [sebbuild.poe_types.StatDelta; 0] = []
+        let sp_ledger = compute_build_spirit(world, hyd, 1u8, ws_sp, fl_no_eq, td_sp, empty_sd, cr)
+        assert sp_ledger.campaign_spirit == 100i32
+        assert sp_ledger.equipment_spirit_effective == 0i32
+        assert sp_ledger.passive_area_spirit == 25i32
+        assert sp_ledger.total_capacity == 125i32
+        // STAT_NO_SPIRIT zeroes total capacity completely.
+        ws_sp.stats.set(sebbuild.poe_types.STAT_NO_SPIRIT, 1.0)
+        let sp_zero = compute_build_spirit(world, hyd, 1u8, ws_sp, fl_no_eq, td_sp, empty_sd, cr)
+        assert sp_zero.total_capacity == 0i32
+
+        // 5. `collect_legality_errors` enforces `stage.max_links - 1` (e.g. max_links=3 rejects 3 supports).
+        let sp_link3 = sspec.clone()
+        sp_link3.max_links = 3i32
+        let st_link = hyd.clone()
+        let ok_sk = Vec.new<sebbuild.poe_types.EquippedSkill>()
+        for sk in st_link.skills.view_of() {
+            let s2 = sk.clone()
+            if sebbuild.poe_types.norm_key(s2.name) == "shadow assault" {
+                s2.supports = ["Close Combat II", "Dauntless", "Momentum"]
+            }
+            ok_sk.push(s2)
+        }
+        st_link.skills = ok_sk
+        let errs_l = collect_legality_errors(world, st_link, ws1_stats, ws1_stats, sp_ledger, sp_ledger, 0i32, 0i32, sp_link3, 999999.0, 0.0)
+        let found_max_sup = false
+        for e in errs_l.view_of() {
+            if e.contains("exceeding max 2") { found_max_sup = true }
+        }
+        assert found_max_sup
+
+        // 6. `collect_legality_errors` enforces ilvl_cap, passive_budget, asc_pts, and OOM when required.
+        let sp_ilvl = sspec.clone()
+        sp_ilvl.ilvl_cap = 10i32
+        let errs_i = collect_legality_errors(world, hyd, ws1_stats, ws1_stats, sp_ledger, sp_ledger, 0i32, 0i32, sp_ilvl, 999999.0, 0.0)
+        let found_ilvl = false
+        for e in errs_i.view_of() {
+            if e.contains("exceeds stage ilvl cap") { found_ilvl = true }
+        }
+        assert found_ilvl
+
+        let sp_pb = sspec.clone()
+        sp_pb.passive_budget = 10i32
+        let errs_pb = collect_legality_errors(world, hyd, ws1_stats, ws1_stats, sp_ledger, sp_ledger, 0i32, 0i32, sp_pb, 999999.0, 0.0)
+        let found_pb = false
+        for e in errs_pb.view_of() {
+            if e.contains("passive points") { found_pb = true }
+        }
+        assert found_pb
+
+        let sp_asc = sspec.clone()
+        sp_asc.asc_pts = 2i32
+        let errs_asc = collect_legality_errors(world, hyd, ws1_stats, ws1_stats, sp_ledger, sp_ledger, 0i32, 0i32, sp_asc, 999999.0, 0.0)
+        let found_asc = false
+        for e in errs_asc.view_of() {
+            if e.contains("Ascendancy points spent") { found_asc = true }
+        }
+        assert found_asc
+
+        let sp_oom = sspec.clone()
+        sp_oom.require_boss_recovery = true
+        let errs_o = collect_legality_errors(world, hyd, ws1_stats, ws1_stats, sp_ledger, sp_ledger, 5i32, 0i32, sp_oom, 999999.0, 0.0)
+        let found_oom = false
+        for e in errs_o.view_of() {
+            if e.contains("OOM events") { found_oom = true }
+        }
+        assert found_oom
     }
 }

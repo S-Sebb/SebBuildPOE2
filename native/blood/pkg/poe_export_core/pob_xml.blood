@@ -757,30 +757,84 @@ pub fn decode_pob_file(text: str) -> str fails { std.Malformed } {
 // poe.ninja uploader via curl (std.sys.Process) + atomic temp-file writer
 // ---------------------------------------------------------------------------
 
-fn extract_poe_ninja_url(body: str) -> str {
+fn is_url_disallowed_byte(b: u8) -> bool {
+    b <= 32u8 || b == 127u8 || b == 34u8 || b == 39u8 || b == 60u8 || b == 62u8 || b == 92u8
+}
+
+fn is_valid_poe_ninja_slug(s: str) -> bool {
+    if s.is_empty() { return false }
+    let n = s.len()
+    for i in 0u64..n {
+        let b = s.byte(i)
+        let ok = (b >= 48u8 && b <= 57u8) ||
+            (b >= 65u8 && b <= 90u8) ||
+            (b >= 97u8 && b <= 122u8) ||
+            b == 45u8 || b == 95u8
+        if !ok { return false }
+    }
+    true
+}
+
+fn is_valid_poe_ninja_url(url: str) -> bool {
+    let prefix = "https://poe.ninja/"
+    if !url.starts_with(prefix) { return false }
+    let n = url.len()
+    if n <= prefix.len() { return false }
+    for i in 0u64..n {
+        if is_url_disallowed_byte(url.byte(i)) { return false }
+    }
+    true
+}
+
+fn extract_poe_ninja_url(body: str) -> Result<str, str> {
     let trimmed = body.trim()
-    if trimmed.starts_with("{") {
+    if trimmed.is_empty() {
+        return .Err("empty response from poe.ninja")
+    }
+    let candidate = if trimmed.starts_with("{") {
         // Parse minimal JSON {"id": "..."} / {"url": "..."} / {"code": "..."}
         let s = JsonScanner.new(trimmed)
-        let parsed = try {
+        let parsed_res: Result<str, str> = try {
             let m = parse_str_map(mut s)?
-            if m.lookup("id") is .Some(id) { id }
-            else if m.lookup("url") is .Some(u) { u }
-            else if m.lookup("code") is .Some(c) { c }
-            else { trimmed.clone() }
+            if m.lookup("id") is .Some(id) { .Ok(id) }
+            else if m.lookup("url") is .Some(u) { .Ok(u) }
+            else if m.lookup("code") is .Some(c) { .Ok(c) }
+            else { .Err("JSON response missing id/url/code field") }
         } catch {
-            std.Malformed { .. } => trimmed.clone(),
+            std.Malformed { .. } => .Err("malformed JSON response from poe.ninja"),
         }
-        if parsed.starts_with("http") { parsed } else { "https://poe.ninja/poe2/pob/${parsed}" }
+        match parsed_res {
+            .Ok(val) => val.trim(),
+            .Err(msg) => return .Err(msg),
+        }
+    } else if trimmed.starts_with("<") {
+        return .Err("unexpected HTML response from poe.ninja")
     } else {
-        let stripped = trimmed.replace("\"", "").trim()
-        if stripped.starts_with("http") { stripped } else { "https://poe.ninja/poe2/pob/${stripped}" }
+        trimmed.replace("\"", "").trim()
+    }
+    if candidate.is_empty() {
+        return .Err("empty poe.ninja upload id or url")
+    }
+    if candidate.starts_with("http://") || candidate.starts_with("https://") {
+        if is_valid_poe_ninja_url(candidate) {
+            .Ok(candidate)
+        } else {
+            .Err("invalid poe.ninja url: ${candidate}")
+        }
+    } else if is_valid_poe_ninja_slug(candidate) {
+        .Ok("https://poe.ninja/poe2/pob/${candidate}")
+    } else {
+        .Err("malformed poe.ninja response: ${candidate}")
     }
 }
 
 pub fn upload_poe_ninja(code: str) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
     let cmd = std.sys.command("curl")
     cmd.args.push("-sSf")
+    cmd.args.push("--connect-timeout")
+    cmd.args.push("10")
+    cmd.args.push("--max-time")
+    cmd.args.push("30")
     cmd.args.push("-X")
     cmd.args.push("POST")
     cmd.args.push("https://poe.ninja/poe2/pob/api/upload")
@@ -793,7 +847,10 @@ pub fn upload_poe_ninja(code: str) -> str needs { std.sys.Process } fails { std.
     cmd.args.push("--data-urlencode")
     cmd.args.push("code=${code}")
     let output = std.sys.Process.run(cmd)?
-    extract_poe_ninja_url(output.stdout)
+    match extract_poe_ninja_url(output.stdout) {
+        .Ok(url) => url,
+        .Err(_) => fail std.sys.IoError { kind: .Other { code: 1i32 }, path: "https://poe.ninja/poe2/pob/api/upload" },
+    }
 }
 
 pub fn atomic_write_text(dest: str, content: str) needs { std.sys.Fs } fails { std.sys.IoError } {

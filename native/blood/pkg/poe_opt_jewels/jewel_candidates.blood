@@ -568,7 +568,7 @@ pub fn jewel_to_record(
                 }
             }
             for g in x.notable_grants {
-                nots.push(g.stat_key.clone())
+                mks.push(g.stat_key.clone())
                 mvs.push(g.value)
                 match sebbuild.poe_jewels.resolve_jewel_stat_id(g.stat_key) {
                     .Some(id) => stats.push(sebbuild.poe_types.StatDelta { id: id, val: g.value }),
@@ -577,7 +577,7 @@ pub fn jewel_to_record(
             }
             match x.desecrated_mod {
                 .Some(dm) => {
-                    nots.push(dm.stat_key.clone())
+                    mks.push(dm.stat_key.clone())
                     mvs.push(dm.value)
                     match sebbuild.poe_jewels.resolve_jewel_stat_id(dm.stat_key) {
                         .Some(id) => stats.push(sebbuild.poe_types.StatDelta { id: id, val: dm.value }),

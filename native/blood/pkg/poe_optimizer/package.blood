@@ -1,7 +1,7 @@
 Package {
     name: "sebbuild.poe_optimizer"
     version: "0.1.0"
-    caps: [.Fs, .Env, .Process, .Clock, .Scheduler]
+    caps: [.Fs, .Env, .Process, .Stdio, .Clock, .Scheduler]
     test_caps: [.Fs, .Env, .Stdio, .Process, .Clock, .Scheduler]
     deps: [
         Dep { name: "sebbuild.poe_types" }

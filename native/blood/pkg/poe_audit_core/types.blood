@@ -121,6 +121,7 @@ pub struct Pillar4BuildDoc {
     pub item_names: Vec<str>,
     pub tooltip_blobs: Vec<str>,
     pub known_unequipped_skills: Vec<str>,
+    pub allow_empty_pob_link: bool = false,
 }
 
 // Pillar 4 PoB2 XML snapshot for cross-checking against BuildState.

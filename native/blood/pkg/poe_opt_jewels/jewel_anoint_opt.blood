@@ -1137,20 +1137,37 @@ pub fn optimize_jewels(
         }
     }
 
-    // Fill any unfilled sockets with roll-valid placeholders so exported loadout is complete.
+    // Fill any unfilled sockets with roll-valid placeholders if budget allows.
     if cur_st.jewels.len() < sockets.len() {
         let filled = std.Set.new<i32>()
-        for rec in cur_st.jewels { filled.insert(rec.socket_nid) }
+        let cur_ph_cost: f64 = 0.0
+        for rec in cur_st.jewels {
+            filled.insert(rec.socket_nid)
+            match jewel_record_to_jewel(rec) {
+                .Some(jw) => { cur_ph_cost = cur_ph_cost + estimate_single_jewel_cost(jw, ctx) }
+                .None => {}
+            }
+        }
+        let added_ph = false
         for sid in sockets {
             if !filled.contains(sid) {
                 match make_placeholder_jewel(ctx.stage, sid, cur_st) {
-                    .Some(ph) => { cur_st.jewels.push(jewel_to_record(ph, ctx.geom)) }
+                    .Some(ph) => {
+                        let ph_cost = estimate_single_jewel_cost(ph, ctx)
+                        if budget_ok(cur_ph_cost + ph_cost, jewel_cost_cap) {
+                            cur_st.jewels.push(jewel_to_record(ph, ctx.geom))
+                            cur_ph_cost = cur_ph_cost + ph_cost
+                            added_ph = true
+                        }
+                    }
                     .None => {}
                 }
             }
         }
-        cur_res = eval_fn(clone_build_state(cur_st))
-        stats.eval_count = stats.eval_count + 1u64
+        if added_ph {
+            cur_res = eval_fn(clone_build_state(cur_st))
+            stats.eval_count = stats.eval_count + 1u64
+        }
     }
 
     stats.seed_cache_hits = seed_cache.hits

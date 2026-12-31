@@ -362,12 +362,43 @@ pub fn skill_slots_used(skills: [sebbuild.poe_types.EquippedSkill]) -> i32 {
     used
 }
 
+priv fn is_asc_start_node(nid: i32) -> bool {
+    // Datamined PoE2 1.0.0 `isAscendancyStart` roots (36) from `data/reference/poe2db_tree_1.0_us.json`.
+    match nid {
+        74i32 | 950i32 | 1583i32 | 5162i32 | 5852i32 | 7120i32 | 8305i32 | 9994i32 | 10889i32
+        | 11495i32 | 16732i32 | 22147i32 | 23710i32 | 24665i32 | 26353i32 | 28429i32 | 32534i32
+        | 32699i32 | 33812i32 | 35535i32 | 35715i32 | 36252i32 | 36365i32 | 39383i32 | 40721i32
+        | 41736i32 | 42761i32 | 45406i32 | 46990i32 | 50198i32 | 51916i32 | 54579i32 | 55536i32
+        | 59822i32 | 62386i32 | 63493i32 => true,
+        _ => false,
+    }
+}
+
+priv fn is_free_or_mc_asc_node(nid: i32) -> bool {
+    // Datamined PoE2 1.0.0 `isFree` (10) and `isMultipleChoiceOption` (5) ascendancy nodes
+    // from `data/reference/poe2db_tree_1.0_us.json`. Matches `poe_opt_tree_rules.paid_ascendancy_point_count`.
+    match nid {
+        // isFree (10)
+        8415i32 | 8478i32 | 9988i32 | 13437i32 | 18262i32 | 18378i32 | 28254i32 | 32805i32
+        | 46444i32 | 49122i32
+        // isMultipleChoiceOption (5)
+        | 37i32 | 1718i32 | 12795i32 | 49874i32 | 57253i32 => true,
+        _ => false,
+    }
+}
+
 pub fn paid_asc_count(asc_nodes: [i32], start_node_ids: [i32]) -> i32 {
+    let seen: Vec<i32> = []
     let cnt: i32 = 0i32
     for nid in asc_nodes {
-        if !contains_i32(start_node_ids, nid) {
-            cnt = cnt + 1i32
+        if contains_i32(seen.view_of(), nid) {
+            continue
         }
+        seen.push(nid)
+        if contains_i32(start_node_ids, nid) || is_asc_start_node(nid) || is_free_or_mc_asc_node(nid) {
+            continue
+        }
+        cnt = cnt + 1i32
     }
     cnt
 }
@@ -506,6 +537,43 @@ pub fn lineage_price_within_budget(sup: sebbuild.poe_types.SupportEffect, ctx: S
 // 1. Ascendancy optimization (`_optimize_ascendancy`)
 // ---------------------------------------------------------------------------
 
+priv fn is_better_asc_cand(
+    c_res: sebbuild.poe_types.SimResult,
+    c_pts: i32,
+    b_res: sebbuild.poe_types.SimResult,
+    b_pts: i32,
+    max_pts: i32,
+    min_fun: i32,
+) -> bool {
+    if c_res.legal != b_res.legal {
+        return c_res.legal
+    }
+    if !c_res.legal {
+        let cv = c_res.legality_errors.len()
+        let bv = b_res.legality_errors.len()
+        if cv != bv {
+            return cv < bv
+        }
+    }
+    if min_fun > 0i32 {
+        let cf = fun_gate_ok(c_res, min_fun)
+        let bf = fun_gate_ok(b_res, min_fun)
+        if cf != bf {
+            return cf
+        }
+        if !cf && c_res.fun_criteria_met != b_res.fun_criteria_met {
+            return c_res.fun_criteria_met > b_res.fun_criteria_met
+        }
+    }
+    // Strictly prefer spending more legal paid ascendancy points up to `max_pts`.
+    let c_capped: i32 = if c_pts > max_pts { max_pts } else { c_pts }
+    let b_capped: i32 = if b_pts > max_pts { max_pts } else { b_pts }
+    if c_capped != b_capped {
+        return c_capped > b_capped
+    }
+    c_res.objective > b_res.objective + 1e-7
+}
+
 pub fn optimize_ascendancy(
     state: sebbuild.poe_types.BuildState,
     stage: sebbuild.poe_types.StageSpec,
@@ -540,8 +608,9 @@ pub fn optimize_ascendancy(
 
     let best_st = clone_build_state(state)
     let best_res = init_res.clone()
-    let has_valid_best: bool = contains_str(ctx.allowed_ascendancies.view_of(), state.ascendancy)
-        && paid_asc_count(state.asc_nodes.view_of(), ctx.start_node_ids.view_of()) == max_pts
+    let best_pts: i32 = paid_asc_count(state.asc_nodes.view_of(), ctx.start_node_ids.view_of())
+    let init_allowed: bool = contains_str(ctx.allowed_ascendancies.view_of(), state.ascendancy)
+    let has_valid_best: bool = init_allowed
     let kept_cnt: i32 = 0i32
 
     for i in 0u64..subtrees.len() {
@@ -552,11 +621,15 @@ pub fn optimize_ascendancy(
         if lock_class && sub.ascendancy != ctx.prev_ascendancy {
             continue
         }
-        if paid_asc_count(sub.nodes.view_of(), ctx.start_node_ids.view_of()) > max_pts {
+        let c_pts: i32 = paid_asc_count(sub.nodes.view_of(), ctx.start_node_ids.view_of())
+        if c_pts > max_pts {
             continue
         }
         if lock_prev && ctx.prev_asc_nodes.len() > 0u64 && sub.ascendancy == ctx.prev_ascendancy {
             let covers = for pn in ctx.prev_asc_nodes.view_of() {
+                if contains_i32(ctx.start_node_ids.view_of(), pn) || is_asc_start_node(pn) {
+                    continue
+                }
                 if !contains_i32(sub.nodes.view_of(), pn) {
                     break false
                 }
@@ -617,14 +690,16 @@ pub fn optimize_ascendancy(
             state.primary_boss_skill, state.primary_clear_skill,
         )
         let c_res = eval_fn(clone_build_state(cand))
-        if !has_valid_best || is_strictly_better(c_res, best_res, 1e-7, min_fun) {
+        if !has_valid_best || is_better_asc_cand(c_res, c_pts, best_res, best_pts, max_pts, min_fun) {
             best_st = cand
             best_res = c_res.clone()
+            best_pts = c_pts
             has_valid_best = true
         }
         kept_cnt = kept_cnt + 1i32
         if kept_cnt >= ctx.max_subtrees_fast && ctx.max_subtrees_fast > 0i32 {
-            if !contains_str(ctx.allowed_ascendancies.view_of(), state.ascendancy) || kept_cnt >= ctx.max_subtrees_fast * 4i32 {
+            let need_more: bool = !init_allowed || best_pts < max_pts
+            if !need_more || kept_cnt >= ctx.max_subtrees_fast * 4i32 {
                 break
             }
         }
@@ -632,7 +707,7 @@ pub fn optimize_ascendancy(
     if !has_valid_best {
         return (clone_build_state(state), init_res)
     }
-    if init_res.legal && !best_res.legal && contains_str(ctx.allowed_ascendancies.view_of(), state.ascendancy) {
+    if init_res.legal && !best_res.legal && init_allowed {
         return (clone_build_state(state), init_res)
     }
     (best_st, best_res)
@@ -908,6 +983,67 @@ priv fn role_for_utility(sk: sebbuild.poe_types.SkillSpec) -> str {
     }
 }
 
+priv fn state_primary_skills_allowed(
+    st: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+) -> bool {
+    let boss_ok: bool = st.primary_boss_skill.len() > 0u64
+        && has_skill_named(st.skills.view_of(), st.primary_boss_skill)
+        && is_skill_allowed_by_lists(
+            st.primary_boss_skill,
+            stage.allowed_boss_skills.view_of(),
+            stage.banned_boss_skills.view_of(),
+        )
+    let clear_ok: bool = st.primary_clear_skill.len() > 0u64
+        && has_skill_named(st.skills.view_of(), st.primary_clear_skill)
+        && is_skill_allowed_by_lists(
+            st.primary_clear_skill,
+            stage.allowed_clear_skills.view_of(),
+            stage.banned_clear_skills.view_of(),
+        )
+    boss_ok && clear_ok
+}
+
+/// Ensure primary boss/clear skill names and `"both"` role stay populated when skills exist.
+priv fn ensure_primary_skill_names_and_roles(
+    st: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+) -> sebbuild.poe_types.BuildState {
+    let boss = st.primary_boss_skill.clone()
+    let clear = st.primary_clear_skill.clone()
+    if boss.len() == 0u64 {
+        for eq in st.skills.view_of() {
+            if !eq.enabled { continue }
+            if (is_boss_role(eq.role) || !is_secondary_role(eq.role))
+                && is_skill_allowed_by_lists(eq.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
+            {
+                boss = eq.name.clone()
+                break
+            }
+        }
+    }
+    if clear.len() == 0u64 {
+        for eq in st.skills.view_of() {
+            if !eq.enabled { continue }
+            if (is_clear_role(eq.role) || !is_secondary_role(eq.role))
+                && is_skill_allowed_by_lists(eq.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
+            {
+                clear = eq.name.clone()
+                break
+            }
+        }
+    }
+    let next_skills = clone_skills_vec(st.skills.view_of())
+    if boss.len() > 0u64 && boss == clear {
+        for i in 0u64..next_skills.len() {
+            if next_skills[i].enabled && next_skills[i].name == boss && is_primary_role(next_skills[i].role) {
+                next_skills[i].role = "both"
+            }
+        }
+    }
+    clone_build_state_with(st, st.ascendancy, st.asc_nodes.view_of(), next_skills.view_of(), boss, clear)
+}
+
 /// Discover optimal Boss/Clear primary skills, dual-skill pairings, utility additions/swaps,
 /// and prune dead 0-Spirit skills.
 pub fn optimize_active_skills(
@@ -919,6 +1055,7 @@ pub fn optimize_active_skills(
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
     let best_st = clone_build_state(state)
     let best_res = eval_fn(clone_build_state(best_st))
+    let has_valid_best: bool = state_primary_skills_allowed(best_st, stage)
     let min_fun: i32 = stage.min_fun_criteria
     let max_sups: i32 = if stage.max_links > 1i32 { stage.max_links - 1i32 } else { 0i32 }
 
@@ -952,7 +1089,9 @@ pub fn optimize_active_skills(
         }
     }
     if atk_cands.len() == 0u64 {
-        return (best_st, best_res)
+        let fb_st = ensure_primary_skill_names_and_roles(best_st, stage)
+        let fb_res = eval_fn(clone_build_state(fb_st))
+        return (fb_st, fb_res)
     }
 
     // Separate persistent Spirit skills & existing utility skills.
@@ -971,14 +1110,14 @@ pub fn optimize_active_skills(
         }
     }
 
-    // Evaluate each primary candidate solo (both WS1+WS2).
+    // Evaluate each primary candidate solo (both WS1+WS2, role="both").
     let boss_ids: Vec<u16> = []
     let boss_scores: Vec<f64> = []
     let clear_ids: Vec<u16> = []
     let clear_scores: Vec<f64> = []
     for sid in atk_cands.view_of() {
         let sk = db.skills[sid.to_u64()]
-        let eq = make_equipped_from_spec(sk, stage, "boss", 3u8, ctx, false)
+        let eq = make_equipped_from_spec(sk, stage, "both", 3u8, ctx, false)
         let bar: Vec<sebbuild.poe_types.EquippedSkill> = []
         bar.push(clone_equipped_skill(eq))
         let max_u: i32 = ctx.skill_slots_max - 1i32 - keep_sp.len().to_i32()
@@ -998,20 +1137,20 @@ pub fn optimize_active_skills(
         let r = eval_fn(clone_build_state(cand))
         let b_sc: f64 = r.boss_dps + (if r.boss_oom_events == 0i32 { 1e9 } else { 0.0 })
         let c_sc: f64 = r.clear_dps + 0.5 * r.exp_clear_dps + (if r.clear_oom_events == 0i32 { 1e9 } else { 0.0 })
-        if is_skill_allowed_by_lists(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of()) {
+        let b_ok: bool = is_skill_allowed_by_lists(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
+        let c_ok: bool = is_skill_allowed_by_lists(sk.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
+        if b_ok {
             boss_ids.push(sid)
             boss_scores.push(b_sc)
         }
-        if is_skill_allowed_by_lists(sk.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) {
+        if c_ok {
             clear_ids.push(sid)
             clear_scores.push(c_sc)
         }
-        if is_skill_allowed_by_lists(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
-            && is_skill_allowed_by_lists(sk.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
-            && bar_better(cand, r, best_st, best_res, ctx, min_fun)
-        {
+        if b_ok && c_ok && (!has_valid_best || bar_better(cand, r, best_st, best_res, ctx, min_fun)) {
             best_st = cand
             best_res = r
+            has_valid_best = true
         }
     }
 
@@ -1038,7 +1177,12 @@ pub fn optimize_active_skills(
     let nc: u64 = if clear_ids.len() < top_k { clear_ids.len() } else { top_k }
 
     // Pair top boss + clear skills (WS2 boss + WS1 or WS1+WS2 clear).
-    if 2i32 + keep_sp.len().to_i32() <= ctx.skill_slots_max {
+    // If no valid solo/incumbent exists yet and Spirit gems fill the bar, trim Spirit gems
+    // down to `skill_slots_max - 2` so a legal boss+clear pair can still be constructed.
+    let can_pair: bool = 2i32 + keep_sp.len().to_i32() <= ctx.skill_slots_max
+        || (!has_valid_best && ctx.skill_slots_max >= 2i32)
+    let sp_cap_for_pair: i32 = if ctx.skill_slots_max >= 2i32 { ctx.skill_slots_max - 2i32 } else { 0i32 }
+    if can_pair {
         for bi in 0u64..nb {
             let b_sk = db.skills[boss_ids[bi].to_u64()]
             for ci in 0u64..nc {
@@ -1050,7 +1194,12 @@ pub fn optimize_active_skills(
                     let bar: Vec<sebbuild.poe_types.EquippedSkill> = []
                     bar.push(make_equipped_from_spec(b_sk, stage, "boss", 2u8, ctx, false))
                     bar.push(make_equipped_from_spec(c_sk, stage, "clear", c_ws, ctx, false))
-                    let max_u: i32 = ctx.skill_slots_max - 2i32 - keep_sp.len().to_i32()
+                    let max_sp_take: i32 = if keep_sp.len().to_i32() <= sp_cap_for_pair {
+                        keep_sp.len().to_i32()
+                    } else {
+                        sp_cap_for_pair
+                    }
+                    let max_u: i32 = ctx.skill_slots_max - 2i32 - max_sp_take
                     let added_u: i32 = 0i32
                     for u_eq in keep_util.view_of() {
                         if added_u >= max_u { break }
@@ -1059,8 +1208,9 @@ pub fn optimize_active_skills(
                             added_u = added_u + 1i32
                         }
                     }
-                    for sp_eq in keep_sp.view_of() {
-                        bar.push(clone_equipped_skill(sp_eq))
+                    for si in 0u64..keep_sp.len() {
+                        if si.to_i32() >= max_sp_take { break }
+                        bar.push(clone_equipped_skill(keep_sp[si]))
                     }
                     let cand = clone_build_state_with(
                         state, state.ascendancy, state.asc_nodes.view_of(), bar.view_of(),
@@ -1068,9 +1218,10 @@ pub fn optimize_active_skills(
                     )
                     let r = eval_fn(clone_build_state(cand))
                     if skill_slots_used(cand.skills.view_of()) > ctx.skill_slots_max { continue }
-                    if bar_better(cand, r, best_st, best_res, ctx, min_fun) {
+                    if !has_valid_best || bar_better(cand, r, best_st, best_res, ctx, min_fun) {
                         best_st = cand
                         best_res = r
+                        has_valid_best = true
                     }
                 }
             }
@@ -1152,7 +1303,7 @@ pub fn optimize_active_skills(
     }
 
     // Prune dead or net-negative non-required 0-Spirit skills.
-    prune_dead_zero_spirit_skills(
+    let (pruned_st, pruned_res) = prune_dead_zero_spirit_skills(
         best_st,
         db,
         ctx.locked_skills.view_of(),
@@ -1160,6 +1311,8 @@ pub fn optimize_active_skills(
         min_fun,
         eval_fn,
     )
+    let fixed_st = ensure_primary_skill_names_and_roles(pruned_st, stage)
+    (fixed_st, pruned_res)
 }
 
 // ---------------------------------------------------------------------------

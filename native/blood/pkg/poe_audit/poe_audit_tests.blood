@@ -68,6 +68,7 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         assert !has_finding_code(ch_rep.findings.view_of(), "DEAD_ARCHETYPE_PASSIVE")
         assert !has_finding_code(ch_rep.findings.view_of(), "OFFHAND_WITHOUT_MAINHAND")
         assert !has_finding_code(ch_rep.findings.view_of(), "TWO_HAND_WITH_OFFHAND")
+        assert !has_finding_code(ch_rep.findings.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH")
 
         // Verify certified Master at Arms Sword zh_TW pack audit invariants.
         assert !has_finding_code(ma_rep.findings.view_of(), "INCOMPLETE_PASSIVE_AUDIT")
@@ -80,6 +81,7 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         assert !has_finding_code(ma_rep.findings.view_of(), "ITEM_RARITY_BELOW_FLOOR")
         assert !has_finding_code(ma_rep.findings.view_of(), "BOOTS_MS_BELOW_FLOOR")
         assert !has_finding_code(ma_rep.findings.view_of(), "LOW_MOVE_SPEED")
+        assert !has_finding_code(ma_rep.findings.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH")
 
         // Verify CLI-compatible JSON & stderr formatters.
         let ch_json = format_audit_summary_json("chayula_dagger", 10i32, ch_rep)
@@ -660,4 +662,162 @@ test "W8-16 wired poe_audit_core helpers emit expected codes" {
         let rep = audit_unified_results_dir_with_resources(res, spec, empty_res, "/nonexistent_w8_16_export_dir")
         assert has_finding_code(rep.findings.view_of(), "EXPORT_DIR_MISSING")
     }
+}
+
+test "W9-06 fail-closed optimality_audit null/missing, Boots alias, and custom results_json_path" {
+    provide { std.sys.Host } {
+        let tmp_dir = "/media/ssd2/tony/scratch/SebBuildPOE2/w9-06-opt-audit-test"
+        std.sys.Fs.make_dir_all(tmp_dir)?
+        let json_path = std.path.join(tmp_dir, "custom_results.json")
+        let payload = "{\"stages\":{\"1\":{\"stage_num\":1,\"optimality_audit\":null,\"state\":{\"items\":{\"Boots\":{\"affixes\":[{\"text\":\"+25% increased Movement Speed\"}]}}}},\"2\":{\"stage_num\":2,\"optimality_audit\":{}}}}"
+        std.sys.Fs.write(json_path, std.bytes.of_str(payload))?
+
+        let metas = load_json_stage_sim_metas(json_path)
+        assert metas.len() == 2u64
+        let m1_opt = find_json_meta(metas.view_of(), 1i32)
+        match m1_opt {
+            .Some(m1) => {
+                // Fail-closed: optimality_audit: null MUST be treated as absent.
+                assert !m1.has_optimality_audit
+                assert !m1.passive_audit_complete
+                assert !m1.support_audit_complete
+                // Boots alias (without "1") MUST parse movement speed.
+                assert std.f64.abs(m1.boots_ms_pct - 25.0) < 1e-6
+            },
+            .None => assert false,
+        }
+        let m2_opt = find_json_meta(metas.view_of(), 2i32)
+        match m2_opt {
+            .Some(m2) => {
+                // Fail-closed: empty optimality_audit object defaults completeness flags to false.
+                assert m2.has_optimality_audit
+                assert !m2.passive_audit_complete
+                assert !m2.support_audit_complete
+            },
+            .None => assert false,
+        }
+
+        // Custom results_json_path via audit_unified_results_with_path MUST load metadata from custom file.
+        let res = load_audit_resources("../..")
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
+        let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
+        let empty_nids: [i32; 0] = []
+        let sr1 = make_synth_stage(1i32, "Act 1", .Campaign, "", empty_nids, empty_items, empty_skills, 100.0)
+        let sr2 = make_synth_stage(2i32, "Act 2", .Campaign, "", empty_nids, empty_items, empty_skills, 100.0)
+        let ures = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Test",
+            class_name: "Monk",
+            tree_root: 44683i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [sr1, sr2],
+        }
+        let rep = audit_unified_results_with_path(res, spec, ures, "/nonexistent_w9_06_export_dir", json_path)
+        assert has_finding_code(rep.findings.view_of(), "MISSING_OPTIMALITY_AUDIT")
+        assert has_finding_code(rep.findings.view_of(), "INCOMPLETE_PASSIVE_AUDIT")
+        assert has_finding_code(rep.findings.view_of(), "INCOMPLETE_SUPPORT_AUDIT")
+
+        std.sys.Fs.remove(json_path)?
+        std.sys.Fs.remove(tmp_dir)?
+    }
+}
+
+test "W9-06 CI zero-ES detection uses real weapon-set ES, not pob_ehp" {
+    let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
+    let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
+    let empty_nids: [i32; 0] = []
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let res_no_tree = AuditResources {
+        repo_root: "",
+        raw_tree: empty_raw_tree(),
+        topology: empty_topology(),
+        node_str_to_raw_id: Map.new<str, i32>(),
+        gem_db: empty_gem_db(),
+        econ_db: sebbuild.poe_economy.EconomyDb.empty(),
+        zh_rev_bases: Map.new<str, str>(),
+        zh_rev_uniques: Map.new<str, str>(),
+        zh_rev_skills: Map.new<str, str>(),
+        base_item_classes: Map.new<str, str>(),
+        base_socket_limits: Map.new<str, i32>(),
+        base_bejewelled: Set.new<str>(),
+        aug_iir_map: Map.new<str, f64>(),
+        has_tree: false,
+        has_gems: false,
+        has_econ: false,
+    }
+    let ov_k = Map.new<i32, bool>()
+    let ov_t = Map.new<i32, i32>()
+
+    // Case 1: CI with 0 ES items MUST fire CI_NO_ES even if pob_ehp_ws1/ws2 are high.
+    let sr_zero = make_synth_stage(9i32, "Late", .Late, "", empty_nids, empty_items, empty_skills, 500.0)
+    sr_zero.state.shared_nodes.push(sebbuild.poe_types.KS_CHAOS_INOCULATION)
+    sr_zero.pob_ehp_ws1 = 50000.0
+    sr_zero.pob_ehp_ws2 = 50000.0
+    let wm_zero = compute_stage_ws_metrics(sr_zero.state, .Late, 9i32, res_no_tree, ov_k, ov_t)
+    assert wm_zero.max_es_ws1 == 0.0
+    assert wm_zero.max_es_ws2 == 0.0
+    let res_zero = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2", build_id: "ci_test", display_name: "CI",
+        class_name: "Monk", tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [sr_zero],
+    }
+    let ctxs_zero = build_stage_contexts(spec, res_zero, [], res_no_tree, [wm_zero], ov_k, ov_t)
+    assert ctxs_zero[0u64].has_ci_ws1
+    assert ctxs_zero[0u64].max_es_ws1 == 0.0
+    let rep_zero = sebbuild.poe_audit_core.audit_unified_results(res_zero, ctxs_zero.view_of(), [], [], .En)
+    assert has_finding_code(rep_zero.findings.view_of(), "CI_NO_ES")
+
+    // Case 2: CI with real item ES MUST compute positive max_es and NOT fire CI_NO_ES.
+    let es_body = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "ES Robe", base_name: "Assassin Garb",
+        local: sebbuild.poe_types.LocalItemStats { es: 250.0 },
+    }
+    let sr_ok = make_synth_stage(9i32, "Late", .Late, "", empty_nids, [es_body.clone()], empty_skills, 500.0)
+    sr_ok.state.shared_nodes.push(sebbuild.poe_types.KS_CHAOS_INOCULATION)
+    let wm_ok = compute_stage_ws_metrics(sr_ok.state, .Late, 9i32, res_no_tree, ov_k, ov_t)
+    assert std.f64.abs(wm_ok.max_es_ws1 - 250.0) < 1e-6
+    let res_ok = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2", build_id: "ci_test", display_name: "CI",
+        class_name: "Monk", tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [sr_ok],
+    }
+    let ctxs_ok = build_stage_contexts(spec, res_ok, [], res_no_tree, [wm_ok], ov_k, ov_t)
+    let rep_ok = sebbuild.poe_audit_core.audit_unified_results(res_ok, ctxs_ok.view_of(), [], [], .En)
+    assert !has_finding_code(rep_ok.findings.view_of(), "CI_NO_ES")
+
+    // Case 3: CI + Eldritch Battery converts 100% ES to Mana -> max_es == 0 -> fires CI_NO_ES.
+    let sr_eb = make_synth_stage(9i32, "Late", .Late, "", empty_nids, [es_body], empty_skills, 500.0)
+    sr_eb.state.shared_nodes.push(sebbuild.poe_types.KS_CHAOS_INOCULATION)
+    sr_eb.state.shared_nodes.push(sebbuild.poe_types.KS_ELDRITCH_BATTERY)
+    let wm_eb = compute_stage_ws_metrics(sr_eb.state, .Late, 9i32, res_no_tree, ov_k, ov_t)
+    assert wm_eb.max_es_ws1 == 0.0
+    let res_eb = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2", build_id: "ci_test", display_name: "CI",
+        class_name: "Monk", tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [sr_eb],
+    }
+    let ctxs_eb = build_stage_contexts(spec, res_eb, [], res_no_tree, [wm_eb], ov_k, ov_t)
+    let rep_eb = sebbuild.poe_audit_core.audit_unified_results(res_eb, ctxs_eb.view_of(), [], [], .En)
+    assert has_finding_code(rep_eb.findings.view_of(), "CI_NO_ES")
+}
+
+test "W9-06 audit_passed_for_upload waives only empty pre-upload INVALID_POB_LINK" {
+    let f_empty_doc = sebbuild.poe_audit_core.make_finding(4i32, .High, "Act 1", "INVALID_POB_LINK", ".build link is missing or non-URL")
+    let f_empty_map = sebbuild.poe_audit_core.make_finding(4i32, .High, "Pack", "INVALID_POB_LINK", "pob_links.json entry 'maa_sword' is missing or invalid URL: ''")
+    let f_missing_key = sebbuild.poe_audit_core.make_finding(4i32, .High, "Pack", "INVALID_POB_LINK", "pob_links.json is missing entry for key 'maa_sword'")
+    let f_info = sebbuild.poe_audit_core.make_finding(2i32, .Info, "Act 1", "NOTE", "info ok")
+    let rep_ok = sebbuild.poe_audit_core.build_audit_report([f_empty_doc, f_empty_map, f_missing_key, f_info])
+    assert !rep_ok.passed
+    assert audit_passed_for_upload(rep_ok)
+
+    let f_bad_url = sebbuild.poe_audit_core.make_finding(4i32, .High, "Pack", "INVALID_POB_LINK", "pob_links.json entry 'maa_sword' is missing or invalid URL: 'not-a-url'")
+    assert !audit_passed_for_upload(sebbuild.poe_audit_core.build_audit_report([f_bad_url]))
+
+    let f_mismatch = sebbuild.poe_audit_core.make_finding(4i32, .High, "Act 1", "INVALID_POB_LINK", ".build link 'https://a' does not match pob_links.json 'https://b'")
+    assert !audit_passed_for_upload(sebbuild.poe_audit_core.build_audit_report([f_mismatch]))
+
+    let f_crit = sebbuild.poe_audit_core.make_finding(1i32, .Critical, "Late", "CI_NO_ES", "zero es")
+    assert !audit_passed_for_upload(sebbuild.poe_audit_core.build_audit_report([f_crit]))
 }

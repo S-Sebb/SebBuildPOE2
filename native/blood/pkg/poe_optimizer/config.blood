@@ -677,3 +677,258 @@ pub fn format_stage_progress(
     let el_s = elapsed_ms.to_f64() / 1000.0
     "[${build_id}] Stage ${stage_idx}/${total_stages} (${stage.name}): ${el_s}s | boss=${res.boss_dps} clear=${res.clear_dps} ehp=${res.sim_ehp_min} legal=${res.legal}"
 }
+
+// ---------------------------------------------------------------------------
+// Jacobian perturbation & travel/attribute/rare-suffix helpers
+// ---------------------------------------------------------------------------
+
+pub fn remap_jacobian_stat_id(sid: u16) -> Option<u16> {
+    if sid < 659u16 {
+        return .Some(sid)
+    }
+    if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_LIFE_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_MAX_LIFE_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_MANA_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_MAX_MANA_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_ES_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_ES_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_ARMOUR_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_ARMOUR_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_EVASION_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_EVASION_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_MANA_RECOVERY_RATE_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_MANA_RECOVERY_RATE_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_ATTR_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_ATTR_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_BLOOD_MAGIC {
+        .Some(sebbuild.poe_sim_stats.EX_BLOOD_MAGIC_FLAG)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_VAAL_PACT {
+        .Some(sebbuild.poe_sim_stats.EX_VAAL_PACT_FLAG)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_SLOWER_ES_RECHARGE_START {
+        .Some(sebbuild.poe_sim_stats.EX_SLOWER_ES_RECHARGE_START)
+    } else {
+        .None
+    }
+}
+
+pub fn eval_metrics_from_sim(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_tree_solver.EvalMetrics {
+    sebbuild.poe_tree_solver.EvalMetrics {
+        boss: if r.boss_dps > 1.0 { r.boss_dps } else { 1.0 },
+        clear: if r.clear_dps > 1.0 { r.clear_dps } else { 1.0 },
+        exp_clear: if r.exp_clear_dps > 1.0 { r.exp_clear_dps } else { 1.0 },
+        pool: if r.effective_pool > 1.0 { r.effective_pool } else { 1.0 },
+        ehp: if r.sim_ehp_min > 1.0 { r.sim_ehp_min } else { 1.0 },
+        mana: 0.0,
+    }
+}
+
+// Pick an item slot that is not amplified by Ingenuity (rings) or Widowhail (quiver)
+// so injected single-stat Jacobian perturbations reflect true 1.0x tree deltas.
+pub fn pick_jacobian_inject_item_idx(items: [sebbuild.poe_types.LiteralItem]) -> Option<u64> {
+    if items.is_empty() {
+        return .None
+    }
+    for i in 0u64..items.len() {
+        match items[i].slot {
+            .Belt | .Boots | .Gloves | .Helmet | .Body | .Amulet => return .Some(i),
+            _ => (),
+        }
+    }
+    .Some(0u64)
+}
+
+pub fn inject_stat_delta_on_state(
+    st: sebbuild.poe_types.BuildState,
+    sid: u16,
+    dv: f64,
+) -> sebbuild.poe_types.BuildState {
+    let cand = clone_build_state(st)
+    let sd = sebbuild.poe_types.StatDelta { id: sid, val: dv }
+    match pick_jacobian_inject_item_idx(cand.items.view_of()) {
+        .Some(idx) => {
+            let it = sebbuild.poe_gear_synth.clone_literal_item(cand.items[idx])
+            it.global_stats.push(sd)
+            cand.items[idx] = it
+        },
+        .None => {
+            cand.items.push(sebbuild.poe_types.LiteralItem {
+                slot: .Belt,
+                rarity: .Normal,
+                name: "_jacobian_probe",
+                base_name: "Plate Belt",
+                global_stats: [sd],
+            })
+        },
+    }
+    cand
+}
+
+fn push_probe_travel_nodes(mut out: Vec<(i32, sebbuild.poe_types.TravelAttr)>, attr: sebbuild.poe_types.TravelAttr, count: i32) {
+    for i in 0i32..count {
+        out.push((-100000i32 - i, attr))
+    }
+}
+
+// Compute exact per-WS affine attribute models directly from `resolve_ws_stats`
+// by probing travel_attrs=[] (fixed base) and +20 travel nodes per axis (exact multiplier).
+pub fn compute_ws_attr_affines_from_state(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState,
+) -> Vec<sebbuild.poe_opt_travel_gems.WsAttrAffine> {
+    let hydrated = sebbuild.poe_sim.hydrate_state_for_eval(world, state)
+    let has3 = stage_has_ws3(hydrated)
+    let eq_reqs = sebbuild.poe_opt_travel_gems.calc_eq_reqs_by_ws(hydrated.items.view_of(), has3)
+    let (gems_waived, equip_waived) = sebbuild.poe_export.compute_vertex_waived_flags(hydrated.items.view_of())
+    let bundle = world.tree_bundle_for_class(
+        if !hydrated.class_name.is_empty() { hydrated.class_name } else { spec.class_name },
+    )
+    let (camp_deltas, _) = sebbuild.poe_sim.collect_campaign_deltas(hydrated, stage)
+    let n_ws: u8 = if has3 { 3u8 } else { 2u8 }
+    let out = Vec.with_capacity<sebbuild.poe_opt_travel_gems.WsAttrAffine>(n_ws.to_u64())
+
+    for ws_u in 1u8..(n_ws + 1u8) {
+        let other_ws: u8 = if ws_u == 1u8 { 2u8 } else { 1u8 }
+        let (_, tree_ws, _) = sebbuild.poe_sim.aggregate_ws_tree_stats(bundle, hydrated, ws_u)
+        let jewel_ws = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, ws_u)
+        let prims_ws = sebbuild.poe_sim.collect_unique_primitives(world, hydrated, ws_u, other_ws, 0u64)
+
+        let st0 = clone_build_state(hydrated)
+        st0.travel_attrs = []
+        let w0 = sebbuild.poe_sim_stats.resolve_ws_stats(
+            st0, ws_u, tree_ws.view_of(), jewel_ws.view_of(), camp_deltas.view_of(), prims_ws.pre_deltas.view_of(),
+        )
+
+        let probe_n = 20i32
+        let probe_add_f = (probe_n * 5i32).to_f64()
+
+        let st_s = clone_build_state(hydrated)
+        let tm_s = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+        push_probe_travel_nodes(mut tm_s, .Str, probe_n)
+        st_s.travel_attrs = tm_s
+        let ws_s = sebbuild.poe_sim_stats.resolve_ws_stats(
+            st_s, ws_u, tree_ws.view_of(), jewel_ws.view_of(), camp_deltas.view_of(), prims_ws.pre_deltas.view_of(),
+        )
+
+        let st_d = clone_build_state(hydrated)
+        let tm_d = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+        push_probe_travel_nodes(mut tm_d, .Dex, probe_n)
+        st_d.travel_attrs = tm_d
+        let ws_d = sebbuild.poe_sim_stats.resolve_ws_stats(
+            st_d, ws_u, tree_ws.view_of(), jewel_ws.view_of(), camp_deltas.view_of(), prims_ws.pre_deltas.view_of(),
+        )
+
+        let st_i = clone_build_state(hydrated)
+        let tm_i = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+        push_probe_travel_nodes(mut tm_i, .Int, probe_n)
+        st_i.travel_attrs = tm_i
+        let ws_i = sebbuild.poe_sim_stats.resolve_ws_stats(
+            st_i, ws_u, tree_ws.view_of(), jewel_ws.view_of(), camp_deltas.view_of(), prims_ws.pre_deltas.view_of(),
+        )
+
+        let ms_raw = (ws_s.str_val - w0.str_val) / probe_add_f
+        let md_raw = (ws_d.dex_val - w0.dex_val) / probe_add_f
+        let mi_raw = (ws_i.int_val - w0.int_val) / probe_add_f
+        let mult_s = if ms_raw > 0.01 { ms_raw } else { 1.0 }
+        let mult_d = if md_raw > 0.01 { md_raw } else { 1.0 }
+        let mult_i = if mi_raw > 0.01 { mi_raw } else { 1.0 }
+
+        let es = 0i32
+        let ed = 0i32
+        let ei = 0i32
+        for eqr in eq_reqs.view_of() {
+            if eqr.0 == ws_u {
+                es = eqr.1
+                ed = eqr.2
+                ei = eqr.3
+                break
+            }
+        }
+        out.push(sebbuild.poe_opt_travel_gems.WsAttrAffine {
+            ws: ws_u,
+            raw_fixed_str: w0.str_val / mult_s,
+            raw_fixed_dex: w0.dex_val / mult_d,
+            raw_fixed_int: w0.int_val / mult_i,
+            mult_str: mult_s,
+            mult_dex: mult_d,
+            mult_int: mult_i,
+            delta_str: 0i32,
+            delta_dex: 0i32,
+            delta_int: 0i32,
+            eq_req_str: es,
+            eq_req_dex: ed,
+            eq_req_int: ei,
+            vertex_equipment_no_attr_req: equip_waived,
+            vertex_gems_no_attr_req: gems_waived,
+        })
+    }
+    out
+}
+
+pub fn replan_travel_for_state(
+    world: sebbuild.poe_sim.WorldContext,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    prev_st_opt: Option<sebbuild.poe_types.BuildState>,
+    st: sebbuild.poe_types.BuildState,
+) -> Option<(sebbuild.poe_types.BuildState, sebbuild.poe_opt_travel_gems.EvalSnapshot)> {
+    let has3 = stage_has_ws3(st)
+    let tnodes = sebbuild.poe_opt_travel_gems.collect_travel_nodes_from_state(csr, st, has3)
+    if tnodes.is_empty() {
+        return .None
+    }
+    let affs = compute_ws_attr_affines_from_state(world, spec, stage, st)
+    let buf = sebbuild.poe_opt_travel_gems.attr_margin_buffer(stage)
+    let rem_flips = sebbuild.poe_opt_travel_gems.remaining_travel_flips(
+        prev_st_opt, st, stage.max_respec_from_prev,
+    )
+    let lock_prev = match (prev_st_opt.clone(), stage.max_respec_from_prev) {
+        (.Some(_), .Some(c)) => c == 0i32,
+        _ => false,
+    }
+    let eff_lock = lock_prev || (match rem_flips { .Some(f) => f == 0i32, .None => false })
+    let prev_tm = match prev_st_opt {
+        .Some(p) => p.travel_attrs.clone(),
+        .None => Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
+    }
+    let tm_in = sebbuild.poe_opt_travel_gems.TravelPlanInput {
+        stage: stage.clone(),
+        allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+        travel_nodes: tnodes,
+        ws_affines: affs,
+        skills: st.skills.clone(),
+        prev_travel_map: prev_tm,
+        lock_prev_travel: eff_lock,
+        max_travel_flips: rem_flips,
+        attr_safety_margin: if buf > cfg.attr_safety_margin { buf } else { cfg.attr_safety_margin },
+        use_progression_planner: rem_flips is .None,
+        has_ws3: has3,
+    }
+    let new_tm = sebbuild.poe_opt_travel_gems.plan_travel_map_compute(world.gems, tm_in)
+    let cand = clone_build_state(st)
+    cand.travel_attrs = new_tm
+    let r = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, cand)
+    let snap = build_eval_snapshot(world, spec, stage, cand, r)
+    .Some((cand, snap))
+}
+
+pub fn build_rare_attr_suffix_state(
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    cur_attrs: (i32, i32, i32),
+    req_attrs: (i32, i32, i32),
+) -> Option<sebbuild.poe_types.BuildState> {
+    let empty_pin: [sebbuild.poe_types.ItemSlot; 0] = []
+    sebbuild.poe_opt_travel_gems.allocate_generic_rare_attr_suffixes(
+        st,
+        stage,
+        req_attrs,
+        cur_attrs,
+        true,
+        empty_pin,
+        { req => sebbuild.poe_opt_travel_gems.apply_attr_suffix_preserving_prefixes(req) },
+    )
+}

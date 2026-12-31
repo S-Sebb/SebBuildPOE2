@@ -514,3 +514,42 @@ test "W6-16 fix 4: support gemId normalization and level=1 quality=0 parity" {
     assert xml.contains("<Gem nameSpec=\"Brutality II\" gemId=\"Metadata/Items/Gems/SupportGemBrutalityTwo\" level=\"1\" quality=\"0\" enabled=\"true\" />")
     assert xml.contains("<Gem nameSpec=\"Dauntless\" gemId=\"Metadata/Items/Gems/SkillGemDauntlessSupport\" level=\"1\" quality=\"0\" enabled=\"true\" />")
 }
+
+test "W9-03: poe.ninja upload URL validation rejects empty, HTML, and malformed responses" {
+    assert extract_poe_ninja_url("https://poe.ninja/poe2/pob/360af") == .Ok("https://poe.ninja/poe2/pob/360af")
+    assert extract_poe_ninja_url("  \"https://poe.ninja/poe2/pob/360af\" \n") == .Ok("https://poe.ninja/poe2/pob/360af")
+    assert extract_poe_ninja_url("{\"url\":\"https://poe.ninja/poe2/pob/360af\"}") == .Ok("https://poe.ninja/poe2/pob/360af")
+    assert extract_poe_ninja_url("{\"id\":\"360af\"}") == .Ok("https://poe.ninja/poe2/pob/360af")
+    assert extract_poe_ninja_url("360af") == .Ok("https://poe.ninja/poe2/pob/360af")
+
+    assert extract_poe_ninja_url("") is .Err(_)
+    assert extract_poe_ninja_url("   \n\t  ") is .Err(_)
+    assert extract_poe_ninja_url("<html><body>502 Bad Gateway</body></html>") is .Err(_)
+    assert extract_poe_ninja_url("<!DOCTYPE html><html>error</html>") is .Err(_)
+    assert extract_poe_ninja_url("Internal Server Error") is .Err(_)
+    assert extract_poe_ninja_url("https://poe.ninja/") is .Err(_)
+    assert extract_poe_ninja_url("http://poe.ninja/poe2/pob/360af") is .Err(_)
+    assert extract_poe_ninja_url("https://evil.example/poe2/pob/360af") is .Err(_)
+    assert extract_poe_ninja_url("https://poe.ninja/poe2/pob/360af extra") is .Err(_)
+    assert extract_poe_ninja_url("{\"error\":\"rate limited\"}") is .Err(_)
+    assert extract_poe_ninja_url("{broken") is .Err(_)
+}
+
+test "W9-03: zh_TW fallback translations for common PoE2 1.0+ implicit and jewel lines" {
+    let empty_dict = ZhTwDict.empty()
+    assert (empty_dict.loc_via_mod_templates("+45 to Armour") ?? "") == "+45護甲值"
+    assert (empty_dict.loc_via_mod_templates("15% increased Armour") ?? "") == "增加15%護甲值"
+    assert (empty_dict.loc_via_mod_templates("+80 to Stun Threshold") ?? "") == "暈眩門檻+80"
+    assert (empty_dict.loc_via_mod_templates("Has 1 Charm Slot") ?? "") == "有1個護符欄位"
+    assert (empty_dict.loc_via_mod_templates("Has 3 Charm Slots") ?? "") == "有3個護符欄位"
+    assert (empty_dict.loc_via_mod_templates("+1% to all maximum Resistances") ?? "") == "+1%最大全部抗性"
+    assert (empty_dict.loc_via_mod_templates("12% increased Attack Damage") ?? "") == "增加12%攻擊傷害"
+    assert (empty_dict.loc_via_mod_templates("18% increased Chaos Damage") ?? "") == "增加18%混沌傷害"
+    assert (empty_dict.loc_via_mod_templates("Culling Strike against Unique Enemies") ?? "") == "撲殺傳奇敵人"
+    assert (empty_dict.loc_via_mod_templates("Purifies on Killing Blow") ?? "") == "致命一擊時淨化"
+    assert (empty_dict.loc_via_mod_templates("Grants additional Charm Slot") ?? "") == "額外賦予護符欄位"
+
+    // Dictionary singular/plural slot matching
+    let slot_dict = ZhTwDict.load_from_json("{\"mod_templates\":{\"has # charm slots\":\"有{0}個護符欄位\"}}")?
+    assert (slot_dict.loc_via_mod_templates("Has 1 Charm Slot") ?? "") == "有1個護符欄位"
+}

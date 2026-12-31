@@ -1025,3 +1025,168 @@ test "W8-11: sorted_skill_id_sig deduplicates Step B swap signatures" {
     assert(sig_seen([sig_a], sig_b.view_of()))
 }
 
+priv fn eval_fangs_high(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult {
+    let obj: f64 = 1.0
+    for eq in st.skills.view_of() {
+        if eq.name == "Fangs of Agnar" { obj = obj + 100.0 }
+        else if eq.name == "Cyclone" { obj = obj + 20.0 }
+        else if eq.name == "Worldcutter" { obj = obj + 30.0 }
+        else if eq.name == "Eviscerate" { obj = obj + 15.0 }
+        else if eq.name == "Infernal Step" { obj = obj + 12.0 }
+    }
+    mk_sim(true, 0i32, obj, 0i32)
+}
+
+test "W9-10: maa_sword Act 1..Chase selects allowed boss and non-empty clear skills" {
+    let sk_fangs = mk_skill(0u16, "Fangs of Agnar", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_cyc = mk_skill(1u16, "Cyclone", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_evisc = mk_skill(2u16, "Eviscerate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_inf = mk_skill(3u16, "Infernal Step", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_wc = mk_skill(4u16, "Worldcutter", true, false, true, false, false, false, 0.0, 0.0)
+    let all1 = mk_all_bits(1u64)
+    let sup = mk_sup(0u16, "Filler", 1u8, false, true, 0u16, 1.10, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let db = mk_db(
+        [sk_fangs, sk_cyc, sk_evisc, sk_inf, sk_wc],
+        [
+            mk_skill_compat(all1.clone()),
+            mk_skill_compat(all1.clone()),
+            mk_skill_compat(all1.clone()),
+            mk_skill_compat(all1.clone()),
+            mk_skill_compat(all1),
+        ],
+        [sup],
+        [sebbuild.poe_gems.SupportMechParams {}],
+        [mk_sup_compat()],
+    )
+    let ctx = SkillOptContext {
+        skill_slots_max: 4i32,
+        eligible_skill_ids: [0u16, 1u16, 2u16, 3u16, 4u16],
+        is_fast: true,
+    }
+
+    // Incoming bad state: only Fangs of Agnar with empty primary_clear_skill.
+    let st_init = sebbuild.poe_types.BuildState {
+        build_id: "maa_sword",
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        char_lv: 16i32,
+        class_name: "Duelist",
+        ascendancy: "Duelist1",
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: [],
+        skills: [mk_eq(0u16, "Fangs of Agnar", "boss", 3u8, [], [])],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "Fangs of Agnar",
+        primary_clear_skill: "",
+    }
+
+    // Act 1: no allowlists, must populate non-empty clear skill and role="both" when solo.
+    let stg1 = mk_stage(.Campaign, 3i32, false, 0i32)
+    stg1.stage_num = 1i32
+    let (out1, _) = optimize_active_skills(st_init, stg1, db, ctx, eval_fangs_high)
+    assert(out1.primary_boss_skill.len() > 0u64)
+    assert(out1.primary_clear_skill.len() > 0u64)
+    if out1.primary_boss_skill == out1.primary_clear_skill {
+        assert(out1.skills[0].role == "both")
+    }
+
+    // Act 2..Mid (stages 2..8): allowed_clear_skills = ["Cyclone"] (disallows Fangs of Agnar as clear).
+    for snum in 2i32..9i32 {
+        let stg = mk_stage(if snum <= 6i32 { .Campaign } else { .Mid }, 4i32, false, 6i32)
+        stg.stage_num = snum
+        stg.allowed_clear_skills = ["Cyclone"]
+        let (out_s, _) = optimize_active_skills(st_init, stg, db, ctx, eval_fangs_high)
+        assert(out_s.primary_clear_skill == "Cyclone")
+        assert(has_skill_named(out_s.skills.view_of(), "Cyclone"))
+        assert(out_s.primary_boss_skill.len() > 0u64)
+        if out_s.primary_boss_skill == out_s.primary_clear_skill {
+            assert(out_s.skills[0].role == "both")
+        }
+    }
+
+    // Late & Chase (stages 9..10): disjoint boss/clear allowlists.
+    for snum in 9i32..11i32 {
+        let stg = mk_stage(if snum == 9i32 { .Late } else { .Chase }, 6i32, true, 8i32)
+        stg.stage_num = snum
+        stg.allowed_boss_skills = ["Worldcutter"]
+        stg.allowed_clear_skills = ["Eviscerate", "Infernal Step"]
+        let (out_e, _) = optimize_active_skills(st_init, stg, db, ctx, eval_fangs_high)
+        assert(out_e.primary_boss_skill == "Worldcutter")
+        assert(out_e.primary_clear_skill == "Eviscerate" || out_e.primary_clear_skill == "Infernal Step")
+    }
+}
+
+test "W9-10: paid_asc_count and optimize_ascendancy upgrade Duelist1 4 -> 6 -> 8 pts" {
+    let db = build_fixture_db()
+    // Duelist1 real node IDs from poe2db_tree_1.0_us.json:
+    //   start: 62386 (Master at Arms)
+    //   paid:  45394, 30726, 27144, 34566 (4 pts); + 34463, 50042 (6 pts); + 42459, 635 (8 pts)
+    //   MC option (0 pts): 49874 (Karui Artefacts)
+    //   isFree (0 pts): 8478 (Weapon Mastery: Malice)
+    let n4: Vec<i32> = [62386i32, 45394i32, 30726i32, 27144i32, 34566i32, 49874i32]
+    let n6: Vec<i32> = [45394i32, 30726i32, 27144i32, 34566i32, 49874i32, 34463i32, 50042i32, 8478i32]
+    let n8: Vec<i32> = [45394i32, 30726i32, 27144i32, 34566i32, 49874i32, 34463i32, 50042i32, 8478i32, 42459i32, 635i32]
+    let n6_dup: Vec<i32> = [45394i32, 45394i32, 30726i32, 27144i32, 34566i32, 49874i32, 34463i32, 50042i32, 8478i32]
+
+    assert(paid_asc_count(n4.view_of(), [62386i32]) == 4i32)
+    assert(paid_asc_count(n6.view_of(), [62386i32]) == 6i32)
+    assert(paid_asc_count(n6_dup.view_of(), [62386i32]) == 6i32)
+    assert(paid_asc_count(n8.view_of(), [62386i32]) == 8i32)
+    // Also works when caller passes empty start_node_ids (uses datamined start/free/MC table).
+    assert(paid_asc_count(n4.view_of(), []) == 4i32)
+
+    let sub4 = AscSubtree { ascendancy: "Duelist1", nodes: n4.clone(), granted_skills: [], required_skill_by_node: [] }
+    let sub6 = AscSubtree { ascendancy: "Duelist1", nodes: n6.clone(), granted_skills: [], required_skill_by_node: [] }
+    let sub8 = AscSubtree { ascendancy: "Duelist1", nodes: n8.clone(), granted_skills: [], required_skill_by_node: [] }
+
+    // Act 5 (4 pts) -> Act 6 (6 pts, respec locked = 0, prev includes start 62386 while sub6 omits it).
+    let st5 = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
+    st5.class_name = "Duelist"
+    st5.ascendancy = "Duelist1"
+    st5.asc_nodes = n4.clone()
+    let stg6 = mk_stage(.Campaign, 5i32, false, 6i32)
+    stg6.stage_num = 6i32
+    stg6.max_respec_from_prev = .Some(0i32)
+    let ctx6 = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        prev_ascendancy: "Duelist1",
+        prev_asc_nodes: n4,
+        has_prev: true,
+        max_subtrees_fast: 1i32,
+    }
+    // Eval gives LOWER objective to 6/8-pt subtrees to prove optimize_ascendancy strictly prefers full asc_pts.
+    let (out6, _) = optimize_ascendancy(st5, stg6, db, [sub4, sub6.clone()], ctx6, { st =>
+        let pts = paid_asc_count(st.asc_nodes.view_of(), [62386i32])
+        mk_sim(true, 0i32, 20.0 - pts.to_f64(), 0i32)
+    })
+    assert(out6.ascendancy == "Duelist1")
+    assert(paid_asc_count(out6.asc_nodes.view_of(), [62386i32]) == 6i32)
+
+    // Act 6 (6 pts) -> Early/Late/Chase (8 pts, max_subtrees_fast = 1 with sub6 before sub8).
+    let stg8 = mk_stage(.Late, 6i32, true, 8i32)
+    stg8.stage_num = 9i32
+    stg8.max_respec_from_prev = .None
+    let ctx8 = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        prev_ascendancy: "Duelist1",
+        prev_asc_nodes: n6,
+        has_prev: true,
+        max_subtrees_fast: 1i32,
+    }
+    let (out8, _) = optimize_ascendancy(out6, stg8, db, [sub6, sub8], ctx8, { st =>
+        let pts = paid_asc_count(st.asc_nodes.view_of(), [62386i32])
+        mk_sim(true, 0i32, 20.0 - pts.to_f64(), 0i32)
+    })
+    assert(out8.ascendancy == "Duelist1")
+    assert(paid_asc_count(out8.asc_nodes.view_of(), [62386i32]) == 8i32)
+}
+

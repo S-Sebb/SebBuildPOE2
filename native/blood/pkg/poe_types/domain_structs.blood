@@ -612,6 +612,7 @@ pub struct UnifiedStageResult {
     pub elapsed_s: f64,
     pub respec_from_prev: i32,
     pub passive_audit_complete: bool,
+    pub support_audit_complete: bool = false,
     pub pob_ehp_ws1: f64 = 0.0,
     pub pob_ehp_ws2: f64 = 0.0,
 }

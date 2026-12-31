@@ -105,7 +105,7 @@ test "maa_sword optimize_stage Early in fast mode" {
 }
 
 test "optimize_build fast stage 7 writes JSON export and audit into TempDir" {
-    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Clock.Live } {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.SystemStdio, std.sys.Clock.Live } {
         let root = find_repo_root()
     let tmp = std.r#test.TempDir.with_prefix("poe_opt_ch_")?
     defer std.r#test.TempDir.close_quiet(move tmp)
@@ -185,10 +185,18 @@ fn verify_full_10_stage_fast(build_id: str) needs { std.sys.Fs, std.sys.Env, std
             assert bo.audit_report is .Some(_)
             assert bo.pob_ehp_passed
             let spec_opt = sebbuild.poe_specs.get_build_spec(build_id)
+            let rpaths_t = sebbuild.poe_types.repo_paths(root)
+            let raw_tree_opt: Option<sebbuild.poe_tree_data.RawTreeData> = try {
+                .Some(sebbuild.poe_tree_data.load_raw_tree(rpaths_t.tree_json)?)
+            } catch {
+                std.sys.IoError { .. } => .None,
+                std.json.Bad { .. } => .None,
+            }
             for i in 0u64..bo.results.stages.len() {
                 let sr = bo.results.stages[i]
                 let so = bo.stage_outcomes[i]
                 let sim = sr.sim
+                assert !sr.passive_audit_complete
                 assert std.f64.is_finite(sim.boss_dps) && sim.boss_dps > 0.0
                 assert std.f64.is_finite(sim.clear_dps) && sim.clear_dps > 0.0
                 assert std.f64.is_finite(sim.exp_clear_dps) && sim.exp_clear_dps > 0.0
@@ -202,7 +210,13 @@ fn verify_full_10_stage_fast(build_id: str) needs { std.sys.Fs, std.sys.Env, std
                 match spec_opt {
                     .Some(sp) => {
                         let st_spec = sp.stages[i]
-                        assert n_pts.to_i32() <= st_spec.passive_budget
+                        let eff_bud = match raw_tree_opt {
+                            .Some(rt) => sebbuild.poe_opt_tree_rules.eff_passive_budget(
+                                st_spec, rt, sr.state.asc_nodes.view_of(),
+                            ),
+                            .None => st_spec.passive_budget,
+                        }
+                        assert n_pts.to_i32() <= eff_bud
                         match st_spec.max_respec_from_prev {
                             .Some(lim) => assert sr.respec_from_prev <= lim,
                             .None => (),
@@ -304,10 +318,117 @@ test "results_json_override and audit-before-upload gate helpers" {
     assert !should_upload_after_audit(true, false, false)
     assert !should_upload_after_audit(true, true, true)
     assert should_upload_after_audit(true, true, false)
+
+    let link_only = sebbuild.poe_types.UnifiedAuditReport {
+        passed: false,
+        findings: [sebbuild.poe_types.AuditFinding {
+            pillar: 4i32,
+            stage: "Act 1",
+            severity: .High,
+            code: "INVALID_POB_LINK",
+            message: ".build link is missing or non-URL",
+        }],
+        critical_count: 0i32,
+        high_count: 1i32,
+        medium_count: 0i32,
+        low_count: 0i32,
+        info_count: 0i32,
+    }
+    assert can_upload_before_link(link_only, true, false)
+    assert !can_upload_before_link(link_only, false, false)
+    assert !can_upload_before_link(link_only, true, true)
+
+    let other_crit = sebbuild.poe_types.UnifiedAuditReport {
+        passed: false,
+        findings: [
+            sebbuild.poe_types.AuditFinding {
+                pillar: 4i32,
+                stage: "Act 1",
+                severity: .High,
+                code: "INVALID_POB_LINK",
+                message: ".build link is missing or non-URL",
+            },
+            sebbuild.poe_types.AuditFinding {
+                pillar: 1i32,
+                stage: "Late",
+                severity: .Critical,
+                code: "ELE_RES_BELOW_75",
+                message: "fire res < 75",
+            },
+        ],
+        critical_count: 1i32,
+        high_count: 1i32,
+        medium_count: 0i32,
+        low_count: 0i32,
+        info_count: 0i32,
+    }
+    assert !can_upload_before_link(other_crit, true, false)
+}
+
+test "jacobian stat remap and injection helpers avoid rings/quiver and unmapped TREE_STAT IDs" {
+    assert remap_jacobian_stat_id(sebbuild.poe_types.STAT_LIFE_FLAT) == .Some(sebbuild.poe_types.STAT_LIFE_FLAT)
+    assert remap_jacobian_stat_id(sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_LIFE_PCT) == .Some(sebbuild.poe_sim_stats.EX_LESS_MAX_LIFE_PCT)
+    assert remap_jacobian_stat_id(sebbuild.poe_tree_data.TREE_STAT_IRON_REFLEXES) == .None
+
+    let ring = sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Rare, name: "R", base_name: "Iron Ring" }
+    let belt = sebbuild.poe_types.LiteralItem { slot: .Belt, rarity: .Rare, name: "B", base_name: "Plate Belt" }
+    let items = [ring, belt]
+    assert pick_jacobian_inject_item_idx(items) == .Some(1u64)
+
+    let empty_st = sebbuild.poe_types.BuildState {
+        build_id: "t",
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        char_lv: 16i32,
+        class_name: "Monk",
+        ascendancy: "Monk3",
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: [],
+        skills: [],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+    let inj = inject_stat_delta_on_state(empty_st, sebbuild.poe_types.STAT_LIFE_FLAT, 50.0)
+    assert inj.items.len() == 1u64
+    assert inj.items[0].global_stats.len() == 1u64
+    assert inj.items[0].global_stats[0].id == sebbuild.poe_types.STAT_LIFE_FLAT
+    assert inj.items[0].global_stats[0].val == 50.0
+}
+
+test "real Jacobian perturbation produces non-zero EHP and DPS deltas on maa_sword" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live, std.tasks.PoolTasks } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let early = match sebbuild.poe_specs.find_stage_by_num(spec, 7i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let out7 = optimize_stage(world, spec, early, .None, OptimizeOptions.fast_opts())
+        let base_st = out7.stage_result.state
+        let base_sim = eval_state(world, spec, early, base_st)
+        let life_st = inject_stat_delta_on_state(base_st, sebbuild.poe_types.STAT_LIFE_FLAT, 100.0)
+        let life_sim = eval_state(world, spec, early, life_st)
+        assert life_sim.sim_ehp_min > base_sim.sim_ehp_min + 1.0
+        let dmg_st = inject_stat_delta_on_state(base_st, sebbuild.poe_types.STAT_INC_ATTACK, 50.0)
+        let dmg_sim = eval_state(world, spec, early, dmg_st)
+        assert dmg_sim.boss_dps > base_sim.boss_dps + 1.0
+    }
 }
 
 test "optimize_build fast stage_filters and results_json_override write exact path" {
-    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Clock.Live } {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.SystemStdio, std.sys.Clock.Live } {
         let root = find_repo_root()
         let tmp = std.r#test.TempDir.with_prefix("poe_opt_override_")?
         defer std.r#test.TempDir.close_quiet(move tmp)

@@ -50,10 +50,14 @@ fn show_progress_enabled() -> bool needs { std.sys.Env } {
     }
 }
 
-fn emit_progress_stderr(msg: str) {
-    // Blocked on granting `.Stdio` to `Dep { name: "sebbuild.poe_optimizer", caps: [...] }`
-    // in `pkg/sebbuild_cli/package.blood` (outside this worker's edit scope).
-    let _ = msg
+fn emit_progress_stderr(msg: str) needs { std.sys.Stdio } {
+    let written = try {
+        let _ = std.sys.Stdio.write_err_bytes(std.bytes.of_str("${msg}\n"))?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+    let _ = written
 }
 
 fn resolve_results_json_path(export_dir: str, build_id: str, override_path: str) -> str {
@@ -86,6 +90,45 @@ priv fn should_upload_after_audit(audit_passed: bool, pob_ehp_passed: bool, no_u
     audit_passed && pob_ehp_passed && !no_upload
 }
 
+// Pre-upload Catch-22 fix: fresh `--out-dir` runs write empty `link: ""` into
+// `.build` files before poe.ninja upload, causing `INVALID_POB_LINK` High findings.
+// Allow upload when `!no_upload && pob_ehp_passed` and either the audit passed or
+// every blocking (Critical/High) finding is strictly `INVALID_POB_LINK`.
+priv fn can_upload_before_link(
+    audit_report: sebbuild.poe_types.UnifiedAuditReport,
+    pob_ehp_passed: bool,
+    no_upload: bool,
+) -> bool {
+    if no_upload || !pob_ehp_passed {
+        return false
+    }
+    if audit_report.passed {
+        return true
+    }
+    for f in audit_report.findings.view_of() {
+        let is_blocking = f.severity == .Critical || f.severity == .High
+        if is_blocking && f.code != "INVALID_POB_LINK" {
+            return false
+        }
+    }
+    true
+}
+
+priv fn write_results_json_atomic(
+    json_path: str,
+    results: sebbuild.poe_types.UnifiedBuildResults,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    let json_tmp = "${json_path}.tmp"
+    let json_text = sebbuild.poe_opt_io.serialize_unified_results(results)
+    try {
+        std.sys.Fs.write(json_tmp, std.bytes.of_str(json_text))?
+        std.sys.Fs.rename(json_tmp, json_path)?
+        .Ok(())
+    } catch {
+        std.sys.IoError { path, .. } => .Err("write failed for ${json_path}: ${path}"),
+    }
+}
+
 fn filter_stages(
     spec: sebbuild.poe_types.BuildSpec,
     stage_filter: Option<i32>,
@@ -114,7 +157,7 @@ pub fn optimize_build(
     repo_root: str,
     build_id: str,
     opts: OptimizeOptions,
-) -> std.Result<BuildOptOutcome, str> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+) -> std.Result<BuildOptOutcome, str> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } {
     let t_build = std.time.Timer.start()
     let spec = match sebbuild.poe_specs.get_build_spec(build_id) {
         .Some(s) => s,
@@ -209,13 +252,9 @@ pub fn optimize_build(
         },
         .None => (),
     }
-    let json_tmp = "${json_path}.tmp"
-    let json_text = sebbuild.poe_opt_io.serialize_unified_results(results)
-    try {
-        std.sys.Fs.write(json_tmp, std.bytes.of_str(json_text))?
-        std.sys.Fs.rename(json_tmp, json_path)?
-    } catch {
-        std.sys.IoError { path, .. } => return .Err("write failed for ${json_path}: ${path}"),
+    match write_results_json_atomic(json_path, results) {
+        .Ok(_) => (),
+        .Err(err_msg) => return .Err(err_msg),
     }
 
     if show_prog {
@@ -239,6 +278,27 @@ pub fn optimize_build(
     match exp_res {
         .Ok(es) => {
             pob_ehp_passed = if opts.skip_pob_ehp { true } else { es.pob_ehp_passed }
+            // Persist live PoB2 verified dual-set EHP back into `results.stages[i]`
+            // and re-write the results JSON BEFORE running the 4-pillar audit.
+            if !opts.skip_pob_ehp && (!es.pob_ehp_ws1.is_empty() || !es.pob_ehp_ws2.is_empty()) {
+                let updated = false
+                for i in 0u64..results.stages.len() {
+                    if i < es.pob_ehp_ws1.len() {
+                        results.stages[i].pob_ehp_ws1 = es.pob_ehp_ws1[i]
+                        updated = true
+                    }
+                    if i < es.pob_ehp_ws2.len() {
+                        results.stages[i].pob_ehp_ws2 = es.pob_ehp_ws2[i]
+                        updated = true
+                    }
+                }
+                if updated {
+                    match write_results_json_atomic(json_path, results) {
+                        .Ok(_) => (),
+                        .Err(err_msg) => return .Err(err_msg),
+                    }
+                }
+            }
             export_summary_opt = .Some(es)
         },
         .Err(err_msg) => {
@@ -253,8 +313,9 @@ pub fn optimize_build(
         repo_root, spec, results, export_dir,
     )
 
-    // Only upload to poe.ninja and rewrite pob_links.json + .build links after audit + PoB EHP pass.
-    if should_upload_after_audit(audit_report.passed, pob_ehp_passed, opts.no_upload) {
+    // Upload to poe.ninja and rewrite pob_links.json + .build links when PoB EHP passed
+    // and the only pre-upload blocking audit findings (if any) are empty `INVALID_POB_LINK`.
+    if can_upload_before_link(audit_report, pob_ehp_passed, opts.no_upload) {
         if show_prog {
             emit_progress_stderr("[${build_id}] Audit passed — uploading build to poe.ninja...")
         }
@@ -284,6 +345,13 @@ pub fn optimize_build(
                     .None => ues,
                 }
                 export_summary_opt = .Some(merged)
+                // Re-run full 4-pillar audit after upload so `INVALID_POB_LINK` is verified cleared.
+                if show_prog {
+                    emit_progress_stderr("[${build_id}] Re-running 4-pillar audit after upload...")
+                }
+                audit_report = sebbuild.poe_audit.audit_unified_results_dir(
+                    repo_root, spec, results, export_dir,
+                )
             },
             .Err(err_msg) => {
                 return .Err(err_msg)
@@ -309,11 +377,17 @@ pub fn optimize_build(
 pub fn optimize_all_builds(
     repo_root: str,
     opts: OptimizeOptions,
-) -> Vec<std.Result<BuildOptOutcome, str>> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+) -> Vec<std.Result<BuildOptOutcome, str>> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } {
     let ids = ["chayula_dagger", "maa_sword"]
     let out = Vec.with_capacity<std.Result<BuildOptOutcome, str>>(2u64)
     let has_override = !opts.results_json_override.trim().is_empty()
     for id in ids {
+        let per_build_out: Option<str> = match opts.out_dir {
+            .Some(d) => {
+                if !d.is_empty() { .Some(std.path.join(d, id)) } else { .None }
+            },
+            .None => .None,
+        }
         let build_opts = if has_override {
             OptimizeOptions {
                 fast: opts.fast,
@@ -323,10 +397,7 @@ pub fn optimize_all_builds(
                 stage_filter: opts.stage_filter,
                 progress_verbose: opts.progress_verbose,
                 threads: opts.threads,
-                out_dir: match opts.out_dir {
-                    .Some(d) => .Some(d.clone()),
-                    .None => .None,
-                },
+                out_dir: per_build_out,
                 stage_filters: opts.stage_filters.clone(),
                 results_json_override: prefix_override_path(opts.results_json_override, id),
             }
@@ -339,10 +410,7 @@ pub fn optimize_all_builds(
                 stage_filter: opts.stage_filter,
                 progress_verbose: opts.progress_verbose,
                 threads: opts.threads,
-                out_dir: match opts.out_dir {
-                    .Some(d) => .Some(d.clone()),
-                    .None => .None,
-                },
+                out_dir: per_build_out,
                 stage_filters: opts.stage_filters.clone(),
                 results_json_override: "",
             }

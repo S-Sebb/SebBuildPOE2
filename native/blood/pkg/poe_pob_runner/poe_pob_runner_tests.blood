@@ -256,6 +256,25 @@ test "own_build_path_for_skill uses maa_sword_zh_tw and existing build files" {
     }
 }
 
+test "resolve_compare_path resolves relative builds paths against repo_root" {
+    let rel_own = own_build_path_for_skill("Shadow Assault")
+    assert resolve_compare_path(".", rel_own) == rel_own
+    assert resolve_compare_path("", rel_own) == rel_own
+    assert resolve_compare_path("/repo", rel_own) == "/repo/${rel_own}"
+    assert resolve_compare_path("/repo/", rel_own) == "/repo/${rel_own}"
+    assert resolve_compare_path("/repo///", rel_own) == "/repo/${rel_own}"
+    assert resolve_compare_path("/", rel_own) == "/${rel_own}"
+    assert resolve_compare_path("../..", rel_own) == "../../${rel_own}"
+    // Absolute paths and non-builds relative paths are left unchanged
+    assert resolve_compare_path("/repo", "/abs/ref.xml") == "/abs/ref.xml"
+    assert resolve_compare_path("/repo", "./local_ref.xml") == "./local_ref.xml"
+    assert resolve_compare_path("/repo", "ref.xml") == "ref.xml"
+    provide { std.sys.SystemFs } {
+        let resolved = resolve_compare_path("../..", own_build_path_for_skill("Cyclone"))
+        assert (std.sys.Fs.exists(resolved)?)
+    }
+}
+
 test "prepare_compare_xml rejects unknown stage integers explicitly" {
     let xml = make_10_stage_xml("", "", "")
     let cfg_root = parse_xml("<PathOfBuilding2><Config><ConfigSet id=\"1\"><Input name=\"enemyIsBoss\" string=\"Pinnacle\"/></ConfigSet></Config></PathOfBuilding2>")?

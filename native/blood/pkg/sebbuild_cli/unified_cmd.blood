@@ -316,11 +316,12 @@ pub fn run_unified_audit_only_ex(
         if show_prog {
             emit_progress("[${bid}] Running 4-pillar audit...\n", mut stderr_buf, stream_progress)
         }
-        let report = sebbuild.poe_audit.audit_unified_results_dir_with_resources(
+        let report = sebbuild.poe_audit.audit_unified_results_with_path(
             res,
             spec,
             filtered,
             out_dir,
+            res_path,
         )
         let stages_n = filtered.stages.len().to_i32()
         if uargs.as_json {
@@ -355,6 +356,50 @@ pub fn run_unified_audit_only(
     uargs: UnifiedArgs,
 ) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     run_unified_audit_only_ex(repo_root, uargs, false)
+}
+
+// Returns true when an audit report has no CRITICAL or HIGH findings other than
+// `INVALID_POB_LINK`, permitting a poe.ninja upload to populate links before a
+// final full audit is run.
+priv fn audit_passes_except_pob_link(report: sebbuild.poe_types.UnifiedAuditReport) -> bool {
+    if report.passed {
+        return true
+    }
+    let ignored_critical = 0i32
+    let ignored_high = 0i32
+    for i in 0u64..report.findings.len() {
+        let f = report.findings[i]
+        match f.severity {
+            .Critical => {
+                if f.code == "INVALID_POB_LINK" {
+                    ignored_critical = ignored_critical + 1i32
+                } else {
+                    return false
+                }
+            },
+            .High => {
+                if f.code == "INVALID_POB_LINK" {
+                    ignored_high = ignored_high + 1i32
+                } else {
+                    return false
+                }
+            },
+            _ => {},
+        }
+    }
+    report.critical_count <= ignored_critical && report.high_count <= ignored_high
+}
+
+priv fn check_pob_ehp_ok(skip_pob_ehp: bool, pob_ehp_passed: bool) -> bool {
+    skip_pob_ehp || pob_ehp_passed
+}
+
+priv fn should_allow_upload_pre_audit(
+    no_upload: bool,
+    ehp_ok: bool,
+    report: sebbuild.poe_types.UnifiedAuditReport,
+) -> bool {
+    !no_upload && ehp_ok && audit_passes_except_pob_link(report)
 }
 
 pub fn run_unified_export_only_ex(
@@ -455,17 +500,26 @@ pub fn run_unified_export_only_ex(
                 return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
             },
         }
+        let ehp_ok = check_pob_ehp_ok(uargs.skip_pob_ehp, exp_summary.pob_ehp_passed)
+        if !ehp_ok {
+            all_ok = false
+            stderr_buf.push_str("Error: [${bid}] PoB EHP check failed (pob_ehp_passed=false); refusing to upload\n")
+        }
         if show_prog {
             emit_progress("[${bid}] Running 4-pillar audit...\n", mut stderr_buf, stream_progress)
         }
-        let report = sebbuild.poe_audit.audit_unified_results_dir(
+        let initial_report = sebbuild.poe_audit.audit_unified_results_dir(
             repo_root,
             spec,
             filtered,
             exp_summary.output_dir,
         )
-        if report.passed && !uargs.no_upload {
-            let _ = try {
+        let final_report = initial_report.clone()
+        if should_allow_upload_pre_audit(uargs.no_upload, ehp_ok, initial_report) {
+            if show_prog {
+                emit_progress("[${bid}] Uploading verified build to poe.ninja...\n", mut stderr_buf, stream_progress)
+            }
+            let uploaded = try {
                 let _u = sebbuild.poe_export.export_unified_build(
                     repo_root,
                     spec,
@@ -492,22 +546,35 @@ pub fn run_unified_export_only_ex(
                     false
                 },
             }
+            if uploaded {
+                if show_prog {
+                    emit_progress("[${bid}] Re-running full 4-pillar audit after upload...\n", mut stderr_buf, stream_progress)
+                }
+                final_report = sebbuild.poe_audit.audit_unified_results_dir(
+                    repo_root,
+                    spec,
+                    filtered,
+                    exp_summary.output_dir,
+                )
+            }
         }
         let stages_n = filtered.stages.len().to_i32()
         if uargs.as_json {
             if multi && i > 0u64 {
                 stdout_buf.push_byte(44u8)
             }
-            stdout_buf.push_str(format_audit_report_json_consistent(bid, stages_n, report))
+            stdout_buf.push_str(format_audit_report_json_consistent(bid, stages_n, final_report))
             if !multi {
                 stdout_buf.push_byte(10u8)
             }
         } else {
-            stdout_buf.push_str(format_audit_summary_pretty(bid, stages_n, report))
+            stdout_buf.push_str(format_audit_summary_pretty(bid, stages_n, final_report))
         }
-        if !report.passed {
+        if !ehp_ok || !final_report.passed {
             all_ok = false
-            stderr_buf.push_str(sebbuild.poe_audit.format_critical_high_stderr(report))
+        }
+        if !final_report.passed {
+            stderr_buf.push_str(sebbuild.poe_audit.format_critical_high_stderr(final_report))
         }
     }
     if uargs.as_json && multi {
@@ -899,64 +966,88 @@ pub fn run_unified_optimize_ex(
     for i in 0u64..outcomes.len() {
         match outcomes[i] {
             .Ok(outcome) => {
-                let audit_passed = match outcome.audit_report {
-                    .Some(r) => r.passed,
-                    .None => false,
+                let ehp_ok = check_pob_ehp_ok(uargs.skip_pob_ehp, outcome.pob_ehp_passed)
+                let final_audit_opt = outcome.audit_report.clone()
+                let re_audited = false
+                match outcome.audit_report {
+                    .Some(initial_report) => {
+                        if should_allow_upload_pre_audit(uargs.no_upload, ehp_ok, initial_report) {
+                            match resolve_spec_strict(outcome.build_id) {
+                                .Some(spec) => {
+                                    if show_prog {
+                                        emit_progress("[${outcome.build_id}] Uploading verified build to poe.ninja...\n", mut stderr_buf, stream_progress)
+                                    }
+                                    let uploaded = try {
+                                        let _u = sebbuild.poe_export.export_unified_build(
+                                            repo_root,
+                                            spec,
+                                            outcome.results,
+                                            outcome.export_dir,
+                                            true,
+                                            false,
+                                        )?
+                                        true
+                                    } catch {
+                                        std.sys.IoError { path: p, .. } => {
+                                            all_ok = false
+                                            stderr_buf.push_str("Error: [${outcome.build_id}] poe.ninja upload export failed (IO): ${p}\n")
+                                            false
+                                        },
+                                        std.Malformed { .. } => {
+                                            all_ok = false
+                                            stderr_buf.push_str("Error: [${outcome.build_id}] poe.ninja upload export failed (malformed data)\n")
+                                            false
+                                        },
+                                        std.json.Bad { .. } => {
+                                            all_ok = false
+                                            stderr_buf.push_str("Error: [${outcome.build_id}] poe.ninja upload export failed (invalid JSON)\n")
+                                            false
+                                        },
+                                    }
+                                    if uploaded {
+                                        if show_prog {
+                                            emit_progress("[${outcome.build_id}] Re-running full 4-pillar audit after upload...\n", mut stderr_buf, stream_progress)
+                                        }
+                                        let re_report = sebbuild.poe_audit.audit_unified_results_dir(
+                                            repo_root,
+                                            spec,
+                                            outcome.results,
+                                            outcome.export_dir,
+                                        )
+                                        final_audit_opt = .Some(re_report)
+                                        re_audited = true
+                                    }
+                                },
+                                .None => {
+                                    all_ok = false
+                                    stderr_buf.push_str("Error: [${outcome.build_id}] unknown build spec during upload\n")
+                                },
+                            }
+                        }
+                    },
+                    .None => {},
                 }
-                if outcome.pob_ehp_passed && audit_passed && !uargs.no_upload {
-                    match resolve_spec_strict(outcome.build_id) {
-                        .Some(spec) => {
-                            if show_prog {
-                                emit_progress("[${outcome.build_id}] Uploading verified build to poe.ninja...\n", mut stderr_buf, stream_progress)
-                            }
-                            let _ = try {
-                                let _u = sebbuild.poe_export.export_unified_build(
-                                    repo_root,
-                                    spec,
-                                    outcome.results,
-                                    outcome.export_dir,
-                                    true,
-                                    false,
-                                )?
-                                true
-                            } catch {
-                                std.sys.IoError { path: p, .. } => {
-                                    all_ok = false
-                                    stderr_buf.push_str("Error: [${outcome.build_id}] poe.ninja upload export failed (IO): ${p}\n")
-                                    false
-                                },
-                                std.Malformed { .. } => {
-                                    all_ok = false
-                                    stderr_buf.push_str("Error: [${outcome.build_id}] poe.ninja upload export failed (malformed data)\n")
-                                    false
-                                },
-                                std.json.Bad { .. } => {
-                                    all_ok = false
-                                    stderr_buf.push_str("Error: [${outcome.build_id}] poe.ninja upload export failed (invalid JSON)\n")
-                                    false
-                                },
-                            }
-                        },
-                        .None => {},
-                    }
+                let final_outcome = outcome.clone()
+                if re_audited {
+                    final_outcome.audit_report = final_audit_opt.clone()
                 }
                 if uargs.as_json {
                     if multi && json_emitted > 0u64 {
                         stdout_buf.push_byte(44u8)
                     }
-                    stdout_buf.push_str(format_opt_outcome_json(outcome))
+                    stdout_buf.push_str(format_opt_outcome_json(final_outcome))
                     json_emitted = json_emitted + 1u64
                     if !multi {
                         stdout_buf.push_byte(10u8)
                     }
                 } else {
-                    stdout_buf.push_str(format_opt_outcome_text(outcome))
+                    stdout_buf.push_str(format_opt_outcome_text(final_outcome))
                 }
-                if !outcome.pob_ehp_passed {
+                if !ehp_ok {
                     all_ok = false
                     stderr_buf.push_str("Error: [${outcome.build_id}] PoB EHP check failed\n")
                 }
-                match outcome.audit_report {
+                match final_audit_opt {
                     .Some(report) => {
                         if !report.passed {
                             all_ok = false

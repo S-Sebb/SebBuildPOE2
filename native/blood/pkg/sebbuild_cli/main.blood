@@ -238,9 +238,9 @@ pub fn format_compare_output(raw_json: str, as_json: bool) -> str {
     "${body}\n"
 }
 
-priv fn run_compare_cmd(cargs: CompareArgs) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+priv fn run_compare_cmd(root: str, cargs: CompareArgs) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     let res = try {
-        sebbuild.poe_pob_runner.compare(cargs.skill, cargs.tier, cargs.xml_paths)?
+        sebbuild.poe_pob_runner.compare_with_repo_root(root, cargs.skill, cargs.tier, cargs.xml_paths)?
     } catch {
         sebbuild.poe_pob_runner.PobError { message: m, .. } => {
             return CmdOutput {
@@ -278,7 +278,7 @@ pub fn dispatch_cli_streaming(args: [str], stream_progress: bool) -> CmdOutput n
         },
         .PrintVersion => run_print_version(root),
         .Version { args: vargs } => run_version_cmd(root, vargs),
-        .Compare { args: cargs } => run_compare_cmd(cargs),
+        .Compare { args: cargs } => run_compare_cmd(root, cargs),
         .Unified { args: uargs } => run_unified_optimize_ex(root, uargs, stream_progress),
         .Sim { args: sargs } => run_sim_command_ex(root, sargs, stream_progress),
     }

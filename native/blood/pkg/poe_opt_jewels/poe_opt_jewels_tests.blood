@@ -1090,3 +1090,146 @@ test "W8-07: UndyingHateJewel emits Kingslayer override only in Chase with tribu
         }
     }
 } }
+
+test "W9-08: TimeLost and GrandSpectrum JewelRecord keep mod_keys and mod_vals aligned" { provide { std.sys.SystemFs } {
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let tl_jw: sebbuild.poe_jewels.Jewel = .TimeLost(sebbuild.poe_jewels.TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_effect_pct: 18.0,
+        notable_effect_pct: 12.0,
+        small_grants: [sebbuild.poe_jewels.TimeLostGrant {
+            target: "small",
+            affix_type: "prefix",
+            stat_key: "inc_attack",
+            value: 4.0,
+            mod_family: "tl_small_attack",
+            is_desecrated: false,
+        }],
+        notable_grants: [sebbuild.poe_jewels.TimeLostGrant {
+            target: "notable",
+            affix_type: "suffix",
+            stat_key: "inc_crit_dmg",
+            value: 10.0,
+            mod_family: "tl_notable_crit",
+            is_desecrated: false,
+        }],
+        desecrated_mod: .Some(sebbuild.poe_jewels.TimeLostGrant {
+            target: "notable",
+            affix_type: "suffix",
+            stat_key: "inc_as",
+            value: 3.0,
+            mod_family: "tl_des_as",
+            is_desecrated: true,
+        }),
+        is_corrupted: false,
+    })
+    let tl_rec = jewel_to_record(tl_jw, g)
+    assert tl_rec.mod_keys.len() == tl_rec.mod_vals.len()
+    assert tl_rec.mod_keys.len() == 5u64
+    assert tl_rec.notables.len() == 0u64
+    assert tl_rec.mod_keys[0] == "small_effect_pct"
+    assert tl_rec.mod_vals[0] == 18.0
+    assert tl_rec.mod_keys[1] == "notable_effect_pct"
+    assert tl_rec.mod_vals[1] == 12.0
+    assert tl_rec.mod_keys[2] == "inc_attack"
+    assert tl_rec.mod_vals[2] == 4.0
+    assert tl_rec.mod_keys[3] == "inc_crit_dmg"
+    assert tl_rec.mod_vals[3] == 10.0
+    assert tl_rec.mod_keys[4] == "inc_as"
+    assert tl_rec.mod_vals[4] == 3.0
+
+    // Also verify all generated TimeLost candidates keep mod_keys and mod_vals aligned.
+    let st = make_base_state([26725i32], .None)
+    let chase_tl = build_time_lost_candidates(st, 26725i32, .Chase, 0.75, true, true, g, .None, .None)
+    assert chase_tl.len() > 0u64
+    for jw in chase_tl {
+        let rec = jewel_to_record(jw, g)
+        assert rec.mod_keys.len() == rec.mod_vals.len()
+        assert rec.notables.len() == 0u64
+    }
+
+    // GrandSpectrum stores variant cleanly in base_name and mod_keys[0] with aligned mod_vals.
+    let gs_jw: sebbuild.poe_jewels.Jewel = .GrandSpectrum(sebbuild.poe_jewels.GrandSpectrumJewel {
+        variant: "ruby",
+        socket_nid: 26725i32,
+    })
+    let gs_rec = jewel_to_record(gs_jw, g)
+    assert gs_rec.base_name == "ruby"
+    assert gs_rec.mod_keys.len() == 1u64
+    assert gs_rec.mod_vals.len() == 1u64
+    assert gs_rec.mod_keys[0] == "ruby"
+} }
+
+test "W9-08: optimize_jewels sequential fallback enforces budget cap including placeholders" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Duelist")
+
+    let sock1 = 26725i32
+    let sock2 = 0i32
+    for s in g.non_sinister_socket_raw_ids {
+        if s != sock1 {
+            sock2 = s
+            break
+        }
+    }
+    assert sock2 > 0i32
+    let p1 = bfs_path_to_node(bundle.csr, bundle.raw_id_to_idx, root_raw, sock1)
+    let p2 = bfs_path_to_node(bundle.csr, bundle.raw_id_to_idx, root_raw, sock2)
+    let sh_set = std.Set.new<i32>()
+    let shared = Vec.new<i32>()
+    for n in p1 { if sh_set.insert(n) { shared.push(n) } }
+    for n in p2 { if sh_set.insert(n) { shared.push(n) } }
+
+    let st = make_base_state(shared, .None)
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(1i32)
+
+    // Case 1: tight budget cap of 0.01 div leaves no room for paid jewels or placeholders.
+    let zero_stage = make_stage(.Late, .Some(0.01))
+    let zero_ctx = make_test_ctx(zero_stage, cfg, g, bundle.csr, bundle.raw_id_to_idx, root_raw, .None, shared.len().to_i32() + 4i32)
+    zero_ctx.node_weights = .Some(node_weights_fallback(bundle.csr))
+    zero_ctx.joint_assign = 0i32
+    let zero_res = optimize_jewels(st, zero_ctx, { s: sebbuild.poe_types.BuildState =>
+        let obj: f64 = 1.0
+        for jw in s.jewels {
+            if jw.kind == .HeartOfTheWell { obj = obj + 10.0 }
+            else { obj = obj + 2.0 }
+        }
+        make_sim_result(obj, true)
+    })
+    assert zero_res.2.used_fallback
+    let zero_cost: f64 = 0.0
+    for jr in zero_res.0.jewels {
+        match jewel_record_to_jewel(jr) {
+            .Some(jw) => { zero_cost = zero_cost + estimate_single_jewel_cost(jw, zero_ctx) }
+            .None => {}
+        }
+    }
+    assert zero_cost <= 0.01 + 1e-6
+
+    // Case 2: tight positive budget cap of 2.0 div allows cheap jewels without blowing budget.
+    let tight_stage = make_stage(.Late, .Some(2.0))
+    let tight_ctx = make_test_ctx(tight_stage, cfg, g, bundle.csr, bundle.raw_id_to_idx, root_raw, .None, shared.len().to_i32() + 4i32)
+    tight_ctx.node_weights = .Some(node_weights_fallback(bundle.csr))
+    tight_ctx.joint_assign = 0i32
+    let tight_res = optimize_jewels(st, tight_ctx, { s: sebbuild.poe_types.BuildState =>
+        let obj: f64 = 1.0
+        for jw in s.jewels {
+            if jw.kind == .HeartOfTheWell { obj = obj + 10.0 }
+            else { obj = obj + 2.0 }
+        }
+        make_sim_result(obj, true)
+    })
+    assert tight_res.2.used_fallback
+    let tight_cost: f64 = 0.0
+    for jr in tight_res.0.jewels {
+        match jewel_record_to_jewel(jr) {
+            .Some(jw) => { tight_cost = tight_cost + estimate_single_jewel_cost(jw, tight_ctx) }
+            .None => {}
+        }
+    }
+    assert tight_cost <= 2.0 + 1e-6
+} }

@@ -640,49 +640,7 @@ pub fn tokenize_mod_template_key(line: str) -> (str, Vec<str>) {
     (final_key, nums)
 }
 
-pub fn ZhTwDict.loc_via_mod_templates(d: ZhTwDict, line: str) -> Option<str> {
-    if d.mod_templates.len() == 0u64 { return .None }
-    let (en_key, nums) = tokenize_mod_template_key(line)
-    if en_key.is_empty() { return .None }
-
-    let candidates = Vec.new<str>()
-    candidates.push(en_key.clone())
-    if en_key.contains("+#") {
-        candidates.push(en_key.replace("+#", "#"))
-    }
-    if en_key.starts_with("#") {
-        candidates.push("+${en_key}")
-    } else if en_key.contains(" #") {
-        candidates.push(en_key.replace(" #", " +#"))
-    }
-    let base_len = candidates.len()
-    for ci in 0u64..base_len {
-        let c = candidates[ci].clone()
-        if c.contains(" use") {
-            if c.contains(" uses") {
-                candidates.push(c.replace(" uses", " use"))
-            } else {
-                candidates.push(c.replace(" use", " uses"))
-            }
-        }
-        if c.contains(" second") {
-            if c.contains(" seconds") {
-                candidates.push(c.replace(" seconds", " second"))
-            } else {
-                candidates.push(c.replace(" second", " seconds"))
-            }
-        }
-    }
-
-    let tmpl_opt: Option<str> = .None
-    for cand in candidates {
-        if d.mod_templates.lookup(cand) is .Some(t) {
-            tmpl_opt = .Some(t)
-            break
-        }
-    }
-    let .Some(tmpl) = tmpl_opt else { return .None }
-
+fn format_mod_template(tmpl: str, nums: Vec<str>) -> Option<str> {
     // Format {0}, {1}, ... stripping leading '+' when corresponding numeric token is negative.
     let tn = tmpl.len()
     let out = std.bytes.Bytes.with_capacity(tn + 16u64)
@@ -738,4 +696,88 @@ pub fn ZhTwDict.loc_via_mod_templates(d: ZhTwDict, line: str) -> Option<str> {
     if seen.len() != nums.len() { return .None }
     if has_idx && (min_idx != 0u64 || max_idx >= nums.len()) { return .None }
     .Some(out.to_str() ?? "")
+}
+
+fn common_mod_template_zh_tw(en_key: str) -> Option<str> {
+    let key = if en_key.starts_with("+#") { en_key[1u64..en_key.len()].clone() } else { en_key.clone() }
+    match key {
+        "# to armour" => .Some("+{0}護甲值"),
+        "#% increased armour" => .Some("增加{0}%護甲值"),
+        "# to stun threshold" => .Some("暈眩門檻+{0}"),
+        "has # charm slot" => .Some("有{0}個護符欄位"),
+        "has # charm slots" => .Some("有{0}個護符欄位"),
+        "#% to all maximum resistances" => .Some("+{0}%最大全部抗性"),
+        "#% increased attack damage" => .Some("增加{0}%攻擊傷害"),
+        "#% increased chaos damage" => .Some("增加{0}%混沌傷害"),
+        "culling strike against unique enemies" => .Some("撲殺傳奇敵人"),
+        "purifies on killing blow" => .Some("致命一擊時淨化"),
+        _ => .None,
+    }
+}
+
+pub fn ZhTwDict.loc_via_mod_templates(d: ZhTwDict, line: str) -> Option<str> {
+    let (en_key, nums) = tokenize_mod_template_key(line)
+    if en_key.is_empty() { return .None }
+
+    if d.mod_templates.len() > 0u64 {
+        let candidates = Vec.new<str>()
+        candidates.push(en_key.clone())
+        if en_key.contains("+#") {
+            candidates.push(en_key.replace("+#", "#"))
+        }
+        if en_key.starts_with("#") {
+            candidates.push("+${en_key}")
+        } else if en_key.contains(" #") {
+            candidates.push(en_key.replace(" #", " +#"))
+        }
+        let base_len = candidates.len()
+        for ci in 0u64..base_len {
+            let c = candidates[ci].clone()
+            if c.contains(" use") {
+                if c.contains(" uses") {
+                    candidates.push(c.replace(" uses", " use"))
+                } else {
+                    candidates.push(c.replace(" use", " uses"))
+                }
+            }
+            if c.contains(" second") {
+                if c.contains(" seconds") {
+                    candidates.push(c.replace(" seconds", " second"))
+                } else {
+                    candidates.push(c.replace(" second", " seconds"))
+                }
+            }
+            if c.contains(" slot") {
+                if c.contains(" slots") {
+                    candidates.push(c.replace(" slots", " slot"))
+                } else {
+                    candidates.push(c.replace(" slot", " slots"))
+                }
+            }
+        }
+
+        for cand in candidates {
+            if d.mod_templates.lookup(cand) is .Some(t) {
+                return format_mod_template(t, nums)
+            }
+        }
+    }
+
+    if common_mod_template_zh_tw(en_key) is .Some(t) {
+        return format_mod_template(t, nums)
+    }
+
+    let trimmed = line.trim()
+    if trimmed.starts_with("Grants additional ") {
+        let rest = trimmed["Grants additional ".len()..trimmed.len()].trim()
+        if !rest.is_empty() {
+            let rest_zh = match rest {
+                "Charm Slot" => "護符欄位",
+                "Charm Slots" => "護符欄位",
+                _ => d.granted_skills.lookup(rest) ?? rest,
+            }
+            return .Some("額外賦予${rest_zh}")
+        }
+    }
+    .None
 }

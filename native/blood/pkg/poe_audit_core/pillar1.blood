@@ -144,21 +144,33 @@ pub fn audit_pillar_1_legality(
         }
     }
 
-    // 1.2 Skill slot cap (9 non-granted enabled skill slots; ascendancy/item-granted skills are free)
+    // 1.2 Skill slot cap (9 non-granted enabled skill slots + 1 per equipped Unset Ring; ascendancy/item-granted skills are free)
     let enabled_slots = 0i32
     for sk in st.skills {
         if sk.enabled && !sk.granted_by_asc && !sk.granted_by_item {
             enabled_slots = enabled_slots + 1i32
         }
     }
-    if enabled_slots > MAX_SKILL_SLOTS {
+    let unset_ring_count = 0i32
+    for it in st.items {
+        if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
+            unset_ring_count = unset_ring_count + 1i32
+        }
+    }
+    let skill_slot_cap = MAX_SKILL_SLOTS + unset_ring_count
+    if enabled_slots > skill_slot_cap {
+        let cap_msg = if unset_ring_count > 0i32 {
+            "Enabled skill slots ($enabled_slots) exceed maximum $skill_slot_cap ($MAX_SKILL_SLOTS + $unset_ring_count Unset Ring)"
+        } else {
+            "Enabled skill slots ($enabled_slots) exceed maximum $skill_slot_cap"
+        }
         push_finding(
             mut findings,
             1i32,
             .Critical,
             sname,
             "SKILL_SLOTS_EXCEEDED",
-            "Enabled skill slots ($enabled_slots) exceed maximum $MAX_SKILL_SLOTS",
+            cap_msg,
         )
     }
 

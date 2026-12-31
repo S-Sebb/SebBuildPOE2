@@ -803,7 +803,7 @@ fn push_passive_entry(
     if jewel_map.lookup(nid) is .Some(jw) {
         let (uname_opt, jtxt) = sebbuild.poe_export_core.format_build_jewel_note(jw, rare_prefix, loc, zh_dict)
         if uname_opt is .Some(un) { unique_name = un }
-        add_txt = jtxt
+        add_txt = if loc == .ZhTw { localize_zh_tw_tooltip(jtxt, zh_dict) } else { jtxt }
     } else if travel_map.lookup(nid) is .Some(tattr) {
         add_txt = sebbuild.poe_export_core.default_travel_label(tattr, loc)
     }
@@ -833,6 +833,204 @@ fn baseline_inv_text_local(slot: sebbuild.poe_types.ItemSlot, locale: sebbuild.p
     }
 }
 
+fn is_ascii_lower_byte(b: u8) -> bool {
+    b >= 97u8 && b <= 122u8
+}
+
+fn is_ascii_letter_byte(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || is_ascii_lower_byte(b)
+}
+
+// Split concatenated affix lines where a word ends immediately before `+<digits>` or `<digits>%`
+// (e.g. "+7 to Armour9% increased Armour" or "9% increased Armour+10 to Stun Threshold").
+fn split_concatenated_mod_line(line: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    let n = line.len()
+    let start = 0u64
+    let i = 3u64
+    while i < n {
+        let prev = line.byte(i - 1u64)
+        let prev_word_ok = is_ascii_lower_byte(prev)
+            && is_ascii_letter_byte(line.byte(i - 2u64))
+            && is_ascii_letter_byte(line.byte(i - 3u64))
+        let b = line.byte(i)
+        let split_here = false
+        if prev_word_ok {
+            if b == 43u8 && i + 1u64 < n && is_ascii_digit_byte(line.byte(i + 1u64)) {
+                split_here = true
+            } else if is_ascii_digit_byte(b) {
+                let p = i
+                while p < n && is_ascii_digit_byte(line.byte(p)) {
+                    p = p + 1u64
+                }
+                if p < n && line.byte(p) == 46u8 && p + 1u64 < n && is_ascii_digit_byte(line.byte(p + 1u64)) {
+                    p = p + 1u64
+                    while p < n && is_ascii_digit_byte(line.byte(p)) {
+                        p = p + 1u64
+                    }
+                }
+                if p < n && line.byte(p) == 37u8 {
+                    split_here = true
+                }
+            }
+        }
+        if split_here {
+            let chunk = line[start..i].trim()
+            if !chunk.is_empty() {
+                out.push(chunk)
+            }
+            start = i
+            i = i + 3u64
+        } else {
+            i = i + 1u64
+        }
+    }
+    let tail = line[start..n].trim()
+    if !tail.is_empty() {
+        out.push(tail)
+    }
+    out
+}
+
+fn normalize_item_affixes(it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_types.LiteralItem {
+    let any_changed = false
+    let new_affixes = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(it.affixes.len())
+    for af in it.affixes {
+        let raw_lines = af.text.lines()
+        let parts = Vec.new<str>()
+        for ln in raw_lines {
+            let split = split_concatenated_mod_line(ln)
+            if split.len() > 1u64 { any_changed = true }
+            for sp in split {
+                parts.push(sp.clone())
+            }
+        }
+        let cloned = af.clone()
+        cloned.text = std.text.join(parts, "\n")
+        new_affixes.push(cloned)
+    }
+    if !any_changed {
+        return it.clone()
+    }
+    let out = it.clone()
+    out.affixes = new_affixes
+    out
+}
+
+fn parse_leading_number_tok(s: str) -> Option<(str, str)> {
+    let n = s.len()
+    if n == 0u64 { return .None }
+    let p = 0u64
+    if s.byte(p) == 43u8 || s.byte(p) == 45u8 {
+        p = p + 1u64
+    }
+    let ds = p
+    while p < n && is_ascii_digit_byte(s.byte(p)) {
+        p = p + 1u64
+    }
+    if p == ds { return .None }
+    if p < n && s.byte(p) == 46u8 && p + 1u64 < n && is_ascii_digit_byte(s.byte(p + 1u64)) {
+        p = p + 1u64
+        while p < n && is_ascii_digit_byte(s.byte(p)) {
+            p = p + 1u64
+        }
+    }
+    .Some((s[0u64..p].clone(), s[p..n].clone()))
+}
+
+fn localize_zh_tw_base_fallback(base_name: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) -> str {
+    let from_dict = zh_dict.loc_base(base_name, .ZhTw)
+    if from_dict != base_name { return from_dict }
+    // Priority-1 verified from https://poe2db.tw/tw/Golden_Hoop
+    match base_name {
+        "Golden Hoop" => "金環",
+        _ => base_name.clone(),
+    }
+}
+
+fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) -> str {
+    let s = line.trim()
+    if s.is_empty() { return "" }
+    if zh_dict.loc_via_mod_templates(s) is .Some(v) { return v }
+    // Handle singular/plural "Slot" vs dictionary "Slots" (e.g. "Has 2 Charm Slot", "Grants 1 additional Skill Slot")
+    if s.contains(" Slot") {
+        let plural = s.replace(" Slot", " Slots")
+        if zh_dict.loc_via_mod_templates(plural) is .Some(v) { return v }
+    }
+    if s.contains(" slot") {
+        let plural = s.replace(" slot", " slots")
+        if zh_dict.loc_via_mod_templates(plural) is .Some(v) { return v }
+    }
+    // Priority-1 verified from https://poe2db.tw/tw/Two_Hand_Swords
+    if s == "Culling Strike against Unique Enemies" { return "撲殺傳奇敵人" }
+    if s == "Purifies on Killing Blow" { return "致命一擊時淨化" }
+    // Raw jewel mod_key fallbacks from poe_export_core.format_rare_mod_line
+    if s.starts_with("inc_as +") { return "增加${s[8u64..s.len()]}%攻擊速度" }
+    if s.starts_with("inc_crit_dmg +") { return "增加${s[14u64..s.len()]}%暴擊傷害加成" }
+    if s.starts_with("inc_crit_chance +") { return "增加${s[17u64..s.len()]}%暴擊率" }
+    if s.starts_with("inc_attack +") { return "增加${s[12u64..s.len()]}%攻擊傷害" }
+    if s.starts_with("inc_ele +") { return "增加${s[9u64..s.len()]}%元素傷害" }
+    if s.starts_with("inc_fire +") { return "增加${s[10u64..s.len()]}%火焰傷害" }
+    if s.starts_with("inc_cold +") { return "增加${s[10u64..s.len()]}%冰冷傷害" }
+    if s.starts_with("inc_light +") { return "增加${s[11u64..s.len()]}%閃電傷害" }
+    if s.starts_with("inc_chaos +") { return "增加${s[11u64..s.len()]}%混沌傷害" }
+    if s.starts_with("inc_phys +") { return "增加${s[10u64..s.len()]}%物理傷害" }
+    // Priority-1 verified patterns from poe2db.tw/tw/ (Biostatic_Ring, Oneiric_Ring) & zh_tw_dictionary_1.0.json
+    if parse_leading_number_tok(s) is .Some((num, rest)) {
+        if rest == "% to all maximum Resistances" {
+            return "${num}%最大全部抗性"
+        }
+        if rest == "% increased Chaos Damage" { return "增加${num}%混沌傷害" }
+        if rest == "% increased Attack Damage" { return "增加${num}%攻擊傷害" }
+        if rest == "% increased Elemental Damage" { return "增加${num}%元素傷害" }
+        if rest == "% increased Lightning Damage" { return "增加${num}%閃電傷害" }
+        if rest == "% increased Attack Speed" { return "增加${num}%攻擊速度" }
+        if rest == "% increased Critical Damage Bonus" { return "增加${num}%暴擊傷害加成" }
+        if rest == "% increased Critical Hit Chance" { return "增加${num}%暴擊率" }
+    }
+    s
+}
+
+fn localize_zh_tw_tooltip(tip: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) -> str {
+    let raw_lines = tip.lines()
+    let out = Vec.new<str>()
+    for ln in raw_lines {
+        if ln.starts_with("<green>{基底：}") {
+            let pfx_len = "<green>{基底：}".len()
+            let rest = ln[pfx_len..ln.len()].clone()
+            if find_substr(rest, "（", 0u64) is .Some(paren_pos) {
+                let raw_base = rest[0u64..paren_pos].clone()
+                let loc_base = localize_zh_tw_base_fallback(raw_base, zh_dict)
+                out.push("<green>{基底：}${loc_base}${rest[paren_pos..rest.len()]}")
+            } else {
+                out.push("<green>{基底：}${localize_zh_tw_base_fallback(rest, zh_dict)}")
+            }
+        } else if ln.starts_with("<green>{珠寶：} 稀有 ") {
+            let pfx_len = "<green>{珠寶：} 稀有 ".len()
+            let rest = ln[pfx_len..ln.len()]
+            if find_substr(rest, " (", 0u64) is .Some(sp_pos) {
+                let raw_base = rest[0u64..sp_pos].trim()
+                let loc_base = localize_zh_tw_base_fallback(raw_base, zh_dict)
+                out.push("<green>{珠寶：} 稀有${loc_base}${rest[sp_pos..rest.len()]}")
+            } else {
+                out.push("<green>{珠寶：} 稀有${localize_zh_tw_base_fallback(rest.trim(), zh_dict)}")
+            }
+        } else if ln.starts_with("{褻瀆}") {
+            let stripped = ln["{褻瀆}".len()..ln.len()]
+            for part in split_concatenated_mod_line(stripped) {
+                out.push("{褻瀆}${localize_zh_tw_stat_line(part, zh_dict)}")
+            }
+        } else if ln.starts_with("<") {
+            out.push(ln.clone())
+        } else {
+            for part in split_concatenated_mod_line(ln) {
+                out.push(localize_zh_tw_stat_line(part, zh_dict))
+            }
+        }
+    }
+    std.text.join(out, "\n")
+}
+
 fn build_stage_inventory_slots_with_items(
     items: [sebbuild.poe_types.LiteralItem],
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
@@ -842,15 +1040,18 @@ fn build_stage_inventory_slots_with_items(
     let ws3_blocks = Vec.new<str>()
     for it in items {
         if it.slot == .Weapon3 || it.slot == .Offhand3 {
+            let norm_it = normalize_item_affixes(it)
             let hdr = if locale == .ZhTw {
-                let side = if it.slot == .Weapon3 { "主手" } else { "副手" }
+                let side = if norm_it.slot == .Weapon3 { "主手" } else { "副手" }
                 "<rgb(255, 220, 110)>{套裝 III（${side}）：}"
             } else {
-                let side = if it.slot == .Weapon3 { "Main Hand" } else { "Off Hand" }
+                let side = if norm_it.slot == .Weapon3 { "Main Hand" } else { "Off Hand" }
                 "<rgb(255, 220, 110)>{Weapon Set III (${side}):}"
             }
-            let ws3_imps = lookup_base_implicits(it, item_db_opt)
-            ws3_blocks.push("${hdr}\n${sebbuild.poe_export_core.item_slot_tooltip(it, ws3_imps.view_of(), locale, zh_dict)}")
+            let ws3_imps = lookup_base_implicits(norm_it, item_db_opt)
+            let raw_tip = sebbuild.poe_export_core.item_slot_tooltip(norm_it, ws3_imps.view_of(), locale, zh_dict)
+            let loc_tip = if locale == .ZhTw { localize_zh_tw_tooltip(raw_tip, zh_dict) } else { raw_tip }
+            ws3_blocks.push("${hdr}\n${loc_tip}")
         }
     }
 
@@ -864,14 +1065,16 @@ fn build_stage_inventory_slots_with_items(
         if it.slot == .ManaFlask1 { has_mana = true }
         if it.slot == .Charm1 { has_charm = true }
         if sebbuild.poe_export_core.slot_to_inventory_id(it.slot) is .Some((inv_id, sx, sy)) {
-            let imps = lookup_base_implicits(it, item_db_opt)
-            let tip = sebbuild.poe_export_core.item_slot_tooltip(it, imps.view_of(), locale, zh_dict)
-            let final_tip = if it.slot == .Weapon1 && ws3_blocks.len() > 0u64 {
+            let norm_it = normalize_item_affixes(it)
+            let imps = lookup_base_implicits(norm_it, item_db_opt)
+            let raw_tip = sebbuild.poe_export_core.item_slot_tooltip(norm_it, imps.view_of(), locale, zh_dict)
+            let tip = if locale == .ZhTw { localize_zh_tw_tooltip(raw_tip, zh_dict) } else { raw_tip }
+            let final_tip = if norm_it.slot == .Weapon1 && ws3_blocks.len() > 0u64 {
                 "${tip}\n${std.text.join(ws3_blocks, "\n")}"
             } else {
                 tip
             }
-            let uname = if it.rarity == .Unique { it.name.clone() } else { "" }
+            let uname = if norm_it.rarity == .Unique { norm_it.name.clone() } else { "" }
             out.push(sebbuild.poe_export_core.make_inventory_slot(inv_id, final_tip, sx, sy, 1i32, 100i32, uname))
         }
     }
@@ -1111,7 +1314,6 @@ fn estimate_stage_player_pools(
 fn build_stage_build_doc_full(
     spec: sebbuild.poe_types.BuildSpec,
     stage_res: sebbuild.poe_types.UnifiedStageResult,
-    raw_tree: sebbuild.poe_tree_data.RawTreeData,
     gem_db: sebbuild.poe_gems.GemDB,
     zh_dict: sebbuild.poe_export_core.ZhTwDict,
     node_str_ids: Map<i32, str>,
@@ -1175,13 +1377,6 @@ fn build_stage_build_doc_full(
         push_passive_entry(nid, 2i32, node_str_ids, travel_map, jewel_map, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
     }
 
-    // Ensure every socketed jewel node appears in passives if allocated in raw_tree
-    for jw in st.jewels {
-        if raw_tree.id_to_raw_idx.lookup(jw.socket_nid) is .Some(_) {
-            push_passive_entry(jw.socket_nid, 0i32, node_str_ids, travel_map, jewel_map, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
-        }
-    }
-
     // Build skills array
     let skills = Vec.new<sebbuild.poe_export_core.BuildSkillEntry>()
     for eq in st.skills {
@@ -1239,8 +1434,9 @@ pub fn build_stage_build_doc_with_ids(
     node_str_ids: Map<i32, str>,
     pob_link: str,
 ) -> str {
+    let _ = raw_tree.nodes.len()
     let empty_sup_ids = Map.new<str, str>()
-    build_stage_build_doc_full(spec, stage_res, raw_tree, gem_db, zh_dict, node_str_ids, .None, empty_sup_ids, pob_link)
+    build_stage_build_doc_full(spec, stage_res, gem_db, zh_dict, node_str_ids, .None, empty_sup_ids, pob_link)
 }
 
 pub fn build_stage_build_doc(
@@ -1532,9 +1728,10 @@ fn build_pob_stage_spec_full(
     let pob_items = Vec.new<sebbuild.poe_export_core.PobItemEntry>()
     for it in st.items {
         if slot_to_pob_name(it.slot) is .Some(slot_name) {
-            let imps = lookup_base_implicits(it, item_db_opt)
-            let (augs, aug_effs) = lookup_augment_texts_and_effs(it, item_db_opt)
-            let txt = sebbuild.poe_export_core.format_unified_pob_item_with_effs(it, imps.view_of(), augs.view_of(), aug_effs.view_of())
+            let norm_it = normalize_item_affixes(it)
+            let imps = lookup_base_implicits(norm_it, item_db_opt)
+            let (augs, aug_effs) = lookup_augment_texts_and_effs(norm_it, item_db_opt)
+            let txt = sebbuild.poe_export_core.format_unified_pob_item_with_effs(norm_it, imps.view_of(), augs.view_of(), aug_effs.view_of())
             pob_items.push(sebbuild.poe_export_core.PobItemEntry { slot_name: slot_name.clone(), text: txt.clone() })
             if slot_name == "Weapon 1" { has_ws1_main = true; ws1_main_txt = txt.clone() }
             if slot_name == "Weapon 2" { has_ws1_off = true; ws1_off_txt = txt.clone() }
@@ -1612,7 +1809,7 @@ fn build_pob_stage_spec_full(
     }
 }
 
-fn build_unified_pob2_xml_full(
+fn build_unified_pob2_xml_full_checked(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
@@ -1620,9 +1817,11 @@ fn build_unified_pob2_xml_full(
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
     sup_gem_ids: Map<str, str>,
     force_ws: Option<u8>,
-) -> str {
+) -> Result<str, str> {
     let nstages = results.stages.len()
-    if nstages == 0u64 { return "" }
+    if nstages == 0u64 {
+        return .Err("Cannot build PoB2 XML with zero stages")
+    }
 
     let pob_stages = Vec.with_capacity<sebbuild.poe_export_core.PobStageSpec>(nstages)
     let note_lines = Vec.new<str>()
@@ -1693,9 +1892,39 @@ fn build_unified_pob2_xml_full(
     }
     let xml_raw = match sebbuild.poe_export_core.build_pob2_xml_with_weapon_sets(pob_stages.view_of(), opts) {
         .Ok(x) => x,
-        .Err(_) => return "",
+        .Err(msg) => return .Err(msg),
     }
-    inject_campaign_config_xml(xml_raw, last_sr.state.campaign_choices)
+    if xml_raw.is_empty() {
+        return .Err("PoB2 XML builder returned empty XML")
+    }
+    .Ok(inject_campaign_config_xml(xml_raw, last_sr.state.campaign_choices))
+}
+
+fn build_unified_pob2_xml_full(
+    spec: sebbuild.poe_types.BuildSpec,
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    gem_db: sebbuild.poe_gems.GemDB,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    sup_gem_ids: Map<str, str>,
+    force_ws: Option<u8>,
+) -> str {
+    match build_unified_pob2_xml_full_checked(spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids, force_ws) {
+        .Ok(x) => x,
+        .Err(_) => "",
+    }
+}
+
+fn resolve_export_pob2_xml(xml_res: Result<str, str>) -> str fails { std.Malformed } {
+    match xml_res {
+        .Ok(x) => {
+            if x.is_empty() {
+                fail std.Malformed { at: 0u64 }
+            }
+            x.clone()
+        }
+        .Err(_) => fail std.Malformed { at: 0u64 },
+    }
 }
 
 pub fn build_unified_pob2_xml_with_items(
@@ -1839,19 +2068,45 @@ pub fn check_pob_attr_requirements(
     .None
 }
 
-pub fn verify_dual_weapon_set_pob_ehp(
+fn find_stage_result_for_plan(
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    plan_stage: sebbuild.poe_pob_runner.StagePlan,
+) -> Option<sebbuild.poe_types.UnifiedStageResult> {
+    if plan_stage.spec_index >= 1i32 {
+        let idx = (plan_stage.spec_index - 1i32).to_u64()
+        if idx < results.stages.len() {
+            return .Some(results.stages[idx].clone())
+        }
+    }
+    for sr in results.stages {
+        if sr.stage_num == plan_stage.spec_index {
+            return .Some(sr.clone())
+        }
+    }
+    .None
+}
+
+pub fn verify_dual_weapon_set_pob_ehp_full(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
     gem_db: sebbuild.poe_gems.GemDB,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    sup_gem_ids: Map<str, str>,
 ) -> DualSetEhpResult needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     let errs = Vec.new<str>()
     let ws1_out = Vec.new<f64>()
     let ws2_out = Vec.new<f64>()
     let allow_partial = results.stages.len() != 10u64
 
-    let xml_ws1 = build_unified_pob2_xml(spec, results, raw_tree, gem_db, .Some(1u8))
-    let xml_ws2 = build_unified_pob2_xml(spec, results, raw_tree, gem_db, .Some(2u8))
+    let xml_ws1 = match build_unified_pob2_xml_full_checked(spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .Some(1u8)) {
+        .Ok(x) => x,
+        .Err(m) => { errs.push("WS1 XML build failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs } },
+    }
+    let xml_ws2 = match build_unified_pob2_xml_full_checked(spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .Some(2u8)) {
+        .Ok(x) => x,
+        .Err(m) => { errs.push("WS2 XML build failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs } },
+    }
 
     let plan1_res: Result<sebbuild.poe_pob_runner.PackPlan, str> = try {
         .Ok(sebbuild.poe_pob_runner.parse_and_validate_xml(xml_ws1, allow_partial, true)?)
@@ -1940,7 +2195,8 @@ pub fn verify_dual_weapon_set_pob_ehp(
             .Ok(ms) => ms,
             .Err(msg) => { errs.push("WS${i32_to_str(ws_num)} decode failed: ${msg}"); continue }
         }
-        for m in metrics {
+        for mi in 0u64..metrics.len() {
+            let m = metrics[mi]
             if ws_num == 1i32 { ws1_out.push(m.total_ehp) } else { ws2_out.push(m.total_ehp) }
             let floor_res: Result<bool, str> = try {
                 .Ok(sebbuild.poe_pob_runner.meets_ehp_floor(m.tier, m.total_ehp)?)
@@ -1952,9 +2208,14 @@ pub fn verify_dual_weapon_set_pob_ehp(
                 .Ok(false) => errs.push("WS${i32_to_str(ws_num)} ${m.tier}: TotalEHP failed hard floor"),
                 .Err(msg) => errs.push("WS${i32_to_str(ws_num)} ${m.tier}: ${msg}"),
             }
-            // Match stage state for Vertex-aware attr check & res/spirit gates
-            for sr in results.stages {
-                if sr.tier.as_str() == m.tier {
+            if mi >= plan.stages.len() {
+                errs.push("WS${i32_to_str(ws_num)} ${m.tier}: metrics index out of range for plan")
+                continue
+            }
+            let plan_stage = plan.stages[mi]
+            // Match exact stage by plan spec_index (1-based index into results.stages), never by tier string!
+            match find_stage_result_for_plan(results, plan_stage) {
+                .Some(sr) => {
                     let st_spec = find_stage_spec_for_res(spec, sr)
                     if check_pob_attr_requirements(
                         ws_num, m.tier,
@@ -1972,7 +2233,9 @@ pub fn verify_dual_weapon_set_pob_ehp(
                     if m.spirit_reserved > m.spirit + 0.000001 {
                         errs.push("WS${i32_to_str(ws_num)} ${m.tier}: Spirit over-reserved")
                     }
-                    break
+                }
+                .None => {
+                    errs.push("WS${i32_to_str(ws_num)} ${m.tier}: no stage result matched plan spec_index ${i32_to_str(plan_stage.spec_index)}")
                 }
             }
         }
@@ -1984,6 +2247,16 @@ pub fn verify_dual_weapon_set_pob_ehp(
         ws2_ehp: ws2_out,
         errors: errs,
     }
+}
+
+pub fn verify_dual_weapon_set_pob_ehp(
+    spec: sebbuild.poe_types.BuildSpec,
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    gem_db: sebbuild.poe_gems.GemDB,
+) -> DualSetEhpResult needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let empty_sup_ids = Map.new<str, str>()
+    verify_dual_weapon_set_pob_ehp_full(spec, results, raw_tree, gem_db, .None, empty_sup_ids)
 }
 
 // ---------------------------------------------------------------------------
@@ -2169,7 +2442,7 @@ pub fn export_unified_build(
     std.sys.Fs.make_dir_all(pob_dir)?
 
     // 1. Build & write PoB2 XML + .pob2.txt share code (with trailing '\n')
-    let xml_text = build_unified_pob2_xml_full(spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .None)
+    let xml_text = resolve_export_pob2_xml(build_unified_pob2_xml_full_checked(spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .None))?
     let stem = "${spec.build_id}_1.0"
     let xml_path = std.path.join(pob_dir, "${stem}.xml")
     let code_path = std.path.join(pob_dir, "${stem}.pob2.txt")
@@ -2177,12 +2450,12 @@ pub fn export_unified_build(
     let code_text = sebbuild.poe_export_core.encode_pob_file(xml_text)
     write_file_atomic(code_path, code_text)?
 
-    // 2. Optional dual weapon set live PoB2 EHP verification
+    // 2. Optional dual weapon set live PoB2 EHP verification (full XML with implicits, augments, support gem IDs)
     let pob_ehp_passed = false
     let pob_ehp_ws1 = Vec.new<f64>()
     let pob_ehp_ws2 = Vec.new<f64>()
     if verify_pob_ehp {
-        let ehp_res = verify_dual_weapon_set_pob_ehp(spec, results, raw_tree, gem_db)
+        let ehp_res = verify_dual_weapon_set_pob_ehp_full(spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids)
         pob_ehp_passed = ehp_res.passed
         pob_ehp_ws1 = ehp_res.ws1_ehp
         pob_ehp_ws2 = ehp_res.ws2_ehp
@@ -2210,7 +2483,7 @@ pub fn export_unified_build(
     let build_files = Vec.new<str>()
     for sr in results.stages {
         let st_spec = find_stage_spec_for_res(spec, sr)
-        let doc_json = build_stage_build_doc_full(spec, sr, raw_tree, gem_db, zh_dict, node_str_ids, item_db_opt, sup_gem_ids, pob_link)
+        let doc_json = build_stage_build_doc_full(spec, sr, gem_db, zh_dict, node_str_ids, item_db_opt, sup_gem_ids, pob_link)
         let fpath = std.path.join(stages_dir, stage_filename(spec, st_spec))
         write_file_atomic(fpath, "${doc_json}\n")?
         build_files.push(fpath)

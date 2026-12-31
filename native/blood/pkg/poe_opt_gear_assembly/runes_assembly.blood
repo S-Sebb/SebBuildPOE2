@@ -1960,16 +1960,23 @@ pub fn assemble_stage_items(
     let lf_ov = find_override(eff_ov.view_of(), .LifeFlask1)
     let mf_ov = find_override(eff_ov.view_of(), .ManaFlask1)
     let ch1_ov = find_override(eff_ov.view_of(), .Charm1)
+    let flask_lv_cap = if stage.ilvl_cap > 0i32 && stage.ilvl_cap < stage.char_lv { stage.ilvl_cap } else { stage.char_lv }
     if !params.ci_es_mode {
         if lf_ov.len() > 0u64 {
             if build_override_unique(cat, udb, spec, stage, .LifeFlask1, lf_ov) is .Some(it) {
                 items.push(it)
             }
         } else {
-            let lfb = sebbuild.poe_gear_synth.ultimate_life_flask_base()
+            let (lf_name, lf_req) = if flask_lv_cap >= 60i32 { ("Ultimate Life Flask", 60i32) }
+                else if flask_lv_cap >= 50i32 { ("Transcendent Life Flask", 50i32) }
+                else if flask_lv_cap >= 40i32 { ("Gargantuan Life Flask", 40i32) }
+                else if flask_lv_cap >= 23i32 { ("Giant Life Flask", 23i32) }
+                else if flask_lv_cap >= 10i32 { ("Greater Life Flask", 10i32) }
+                else if flask_lv_cap >= 4i32 { ("Medium Life Flask", 4i32) }
+                else { ("Lesser Life Flask", 1i32) }
             items.push(sebbuild.poe_types.LiteralItem {
-                slot: .LifeFlask1, rarity: .Magic, name: lfb.base_name.clone(), base_name: lfb.base_name.clone(),
-                ilvl: stage.ilvl_cap, quality: 20i32, req_lv: if lfb.req_lv <= stage.char_lv { lfb.req_lv } else { 1i32 },
+                slot: .LifeFlask1, rarity: .Magic, name: lf_name.clone(), base_name: lf_name,
+                ilvl: stage.ilvl_cap, quality: 20i32, req_lv: lf_req,
             })
         }
     }
@@ -1978,10 +1985,16 @@ pub fn assemble_stage_items(
             items.push(it)
         }
     } else {
-        let mfb = sebbuild.poe_gear_synth.ultimate_mana_flask_base()
+        let (mf_name, mf_req) = if flask_lv_cap >= 60i32 { ("Ultimate Mana Flask", 60i32) }
+            else if flask_lv_cap >= 50i32 { ("Transcendent Mana Flask", 50i32) }
+            else if flask_lv_cap >= 40i32 { ("Gargantuan Mana Flask", 40i32) }
+            else if flask_lv_cap >= 23i32 { ("Giant Mana Flask", 23i32) }
+            else if flask_lv_cap >= 10i32 { ("Greater Mana Flask", 10i32) }
+            else if flask_lv_cap >= 4i32 { ("Medium Mana Flask", 4i32) }
+            else { ("Lesser Mana Flask", 1i32) }
         items.push(sebbuild.poe_types.LiteralItem {
-            slot: .ManaFlask1, rarity: .Magic, name: mfb.base_name.clone(), base_name: mfb.base_name.clone(),
-            ilvl: stage.ilvl_cap, quality: 20i32, req_lv: if mfb.req_lv <= stage.char_lv { mfb.req_lv } else { 1i32 },
+            slot: .ManaFlask1, rarity: .Magic, name: mf_name.clone(), base_name: mf_name,
+            ilvl: stage.ilvl_cap, quality: 20i32, req_lv: mf_req,
         })
     }
     let charm_bases = sebbuild.poe_gear_synth.canonical_charm_bases()

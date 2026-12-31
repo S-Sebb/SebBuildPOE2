@@ -42,7 +42,7 @@ pub fn audit_pillar_2_optimality(
     // 2.0 Unspent ascendancy points
     match ctx.stage_spec {
         .Some(sp) => {
-            if sp.asc_pts > 0i32 && ctx.spent_asc_pts > 0i32 && ctx.spent_asc_pts < sp.asc_pts {
+            if sp.asc_pts > 0i32 && ctx.spent_asc_pts < sp.asc_pts {
                 push_finding(
                     mut findings,
                     2i32,

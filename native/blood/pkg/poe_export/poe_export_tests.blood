@@ -420,3 +420,223 @@ test "W8-14: compute_stage_min_ele_res_pct prefers populated DefenseSummary net 
     let sp = stage_tier_for_num(7i32, .Early)
     assert compute_stage_min_ele_res_pct(sr, sp) == 62.5
 }
+
+fn make_stub_stage_result(stage_num: i32, stage_name: str, tier: sebbuild.poe_types.StageTier) -> sebbuild.poe_types.UnifiedStageResult {
+    let empty_tl = sebbuild.poe_types.TimelineReport {
+        dps: 0.0, avg_hit: 0.0, hits_per_s: 0.0, total_damage: 0.0,
+        duration_s: 0.0, oom_events: 0i32, min_mana_pct: 100.0, min_life_pct: 100.0,
+        freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0,
+        bleed_uptime: 0.0, blind_uptime: 0.0,
+    }
+    let empty_def = sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 0.0, fire_max_hit: 0.0, cold_max_hit: 0.0, light_max_hit: 0.0,
+        ele_max_hit: 0.0, chaos_max_hit: 0.0, phys_ehp: 0.0, ele_ehp: 0.0, chaos_ehp: 0.0,
+        total_ehp: 0.0, effective_pool: 0.0,
+        net_fire_res_pct: 0.0, net_cold_res_pct: 0.0, net_light_res_pct: 0.0, net_chaos_res_pct: 0.0,
+    }
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "stub", stage_num: stage_num, stage_name: stage_name.clone(), char_lv: 16i32,
+        class_name: "Duelist", ascendancy: "Duelist1",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [],
+        disconnected_nodes: [], travel_attrs: [], items: [], skills: [], jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [], boss_dps: 0.0, clear_dps: 0.0, exp_clear_dps: 0.0,
+        objective: 0.0, effective_pool: 0.0, sim_ehp_ws1: 0.0, sim_ehp_ws2: 0.0,
+        sim_ehp_min: 0.0, move_speed_pct: 0.0, item_rarity_pct: 0.0, spirit_total: 0.0,
+        spirit_reserved: 0.0, total_cost_div: 0.0, fun_score: 0.0, fun_criteria_met: 0i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: empty_tl.clone(), clear_timeline: empty_tl.clone(), exp_timeline: empty_tl.clone(),
+        def_ws1: empty_def.clone(), def_ws2: empty_def,
+    }
+    sebbuild.poe_types.UnifiedStageResult {
+        stage_num: stage_num, stage_name: stage_name.clone(), tier: tier, state: st, sim: sim,
+        elapsed_s: 0.0, respec_from_prev: 0i32, passive_audit_complete: false,
+    }
+}
+
+test "W9-04: XML error propagation never overwrites existing .xml with empty string" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let empty_results = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "maa_sword",
+            display_name: "Master at Arms Sword",
+            class_name: "Duelist",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [],
+        }
+        let empty_sup_ids = Map.new<str, str>()
+
+        // Checked builder propagates explicit error on zero stages instead of ""
+        let xml_res = build_unified_pob2_xml_full_checked(spec, empty_results, raw_tree, gem_db, .None, empty_sup_ids, .None)
+        assert xml_res is .Err(_)
+
+        let err_caught = try {
+            let _ = resolve_export_pob2_xml(.Err("boom"))?
+            false
+        } catch {
+            std.Malformed { .. } => true,
+        }
+        assert err_caught
+
+        let empty_caught = try {
+            let _ = resolve_export_pob2_xml(.Ok(""))?
+            false
+        } catch {
+            std.Malformed { .. } => true,
+        }
+        assert empty_caught
+
+        // export_unified_build fails before touching an existing non-empty .xml file
+        let tmp = std.r#test.TempDir.with_prefix("poe_export_xml_err_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let pob_dir = std.path.join(tmp.path(), "pob2")
+        std.sys.Fs.make_dir_all(pob_dir)?
+        let xml_path = std.path.join(pob_dir, "maa_sword_1.0.xml")
+        std.sys.Fs.write(xml_path, std.bytes.of_str("<PathOfBuilding2>KEEP</PathOfBuilding2>"))?
+        let exp_failed = try {
+            let _ = export_unified_build(root, spec, empty_results, tmp.path(), false, false)?
+            false
+        } catch {
+            std.Malformed { .. } => true,
+            std.sys.IoError { .. } => false,
+            std.json.Bad { .. } => false,
+        }
+        assert exp_failed
+        let preserved = std.sys.Fs.read_text(xml_path)?
+        assert preserved == "<PathOfBuilding2>KEEP</PathOfBuilding2>"
+    }
+}
+
+test "W9-04: full XML verification path includes implicits and support gemIds" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let sup_gem_ids = load_support_pob_gem_ids(rpaths.poe2db_dir)
+        let item_db_opt: Option<sebbuild.poe_items.ItemDatabase> = try {
+            .Some(sebbuild.poe_items.load_item_database(rpaths.poe2db_dir)?)
+        } catch {
+            sebbuild.poe_items.ItemError { .. } => .None,
+        }
+        let ch_path = std.path.join(root, "builds/chayula_dagger_en/chayula_dagger_unified_results.json")
+        let ch_loaded = sebbuild.poe_opt_io.load_results_file_raw(ch_path)?
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+
+        let full_res = build_unified_pob2_xml_full_checked(ch_spec, ch_loaded.results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .Some(1u8))
+        let .Ok(full_xml) = full_res else { assert false; return () }
+        assert full_xml.contains("+12.5 to Strength")
+        assert full_xml.contains("Has 2 Charm Slot")
+        assert full_xml.contains("gemId=\"Metadata/Items/Gems/SupportGemCrescendo\"")
+        assert full_xml.contains("gemId=\"Metadata/Items/Gems/SupportGemConcentratedEffect\"")
+
+        let stripped_xml = build_unified_pob2_xml(ch_spec, ch_loaded.results, raw_tree, gem_db, .Some(1u8))
+        assert !stripped_xml.contains("+12.5 to Strength")
+        assert full_xml.contains("{crafted}")
+        assert !stripped_xml.contains("{crafted}")
+    }
+}
+
+test "W9-04: stage matching uses plan spec_index instead of tier string" {
+    let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    stages.push(make_stub_stage_result(1i32, "Act 1", .Campaign))
+    stages.push(make_stub_stage_result(2i32, "Act 2", .Campaign))
+    stages.push(make_stub_stage_result(3i32, "Act 3", .Campaign))
+    stages.push(make_stub_stage_result(4i32, "Act 4", .Campaign))
+    stages.push(make_stub_stage_result(5i32, "Act 5", .Campaign))
+    stages.push(make_stub_stage_result(6i32, "Act 6", .Campaign))
+    stages.push(make_stub_stage_result(7i32, "Early", .Early))
+    let results = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "maa_sword",
+        display_name: "Master at Arms Sword",
+        class_name: "Duelist",
+        tree_root: 50986i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: stages,
+    }
+
+    let ps_act6 = sebbuild.poe_pob_runner.StagePlan {
+        tier: "campaign", spec_index: 6i32, item_set_id: 6i32, skill_set_id: 6i32,
+        config_set_id: 6i32, level: 60i32, title: "Stage 06 Act 6 Lv60", quest_inputs: [],
+    }
+    let m6 = find_stage_result_for_plan(results, ps_act6)
+    let .Some(s6) = m6 else { assert false; return () }
+    assert s6.stage_num == 6i32
+    assert s6.stage_name == "Act 6"
+
+    let ps_bad = sebbuild.poe_pob_runner.StagePlan {
+        tier: "campaign", spec_index: 99i32, item_set_id: 99i32, skill_set_id: 99i32,
+        config_set_id: 99i32, level: 99i32, title: "Missing", quest_inputs: [],
+    }
+    assert find_stage_result_for_plan(results, ps_bad) is .None
+}
+
+test "W9-04: zh_TW tooltip localizer fixes all live maa_sword leaks and unallocated jewels" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+
+        // Concatenated hybrid affix splitting
+        let sp1 = split_concatenated_mod_line("+7 to Armour9% increased Armour")
+        assert sp1.len() == 2u64
+        assert sp1[0] == "+7 to Armour"
+        assert sp1[1] == "9% increased Armour"
+        let sp2 = split_concatenated_mod_line("9% increased Armour+10 to Stun Threshold")
+        assert sp2.len() == 2u64
+        assert sp2[0] == "9% increased Armour"
+        assert sp2[1] == "+10 to Stun Threshold"
+
+        // All live maa_sword zh_TW leaks translate cleanly with zero ASCII words left
+        let tip = "<green>{基底：}Golden Hoop（物品等級 15）\n+7 to Armour9% increased Armour\n9% increased Armour+10 to Stun Threshold\nHas 2 Charm Slot\nGrants 1 additional Skill Slot\nCulling Strike against Unique Enemies\nPurifies on Killing Blow\n+1% to all maximum Resistances\n17% increased Chaos Damage\n10% increased Attack Damage\n<green>{珠寶：} 稀有 Emerald (綠寶石)\ninc_as +3\ninc_crit_dmg +17"
+        let loc = localize_zh_tw_tooltip(tip, zh_dict)
+        assert loc.contains("金環")
+        assert loc.contains("+7護甲值\n增加9%護甲值")
+        assert loc.contains("增加9%護甲值\n暈眩門檻+10")
+        assert loc.contains("有2個護符欄位")
+        assert loc.contains("賦予1個額外技能槽")
+        assert loc.contains("撲殺傳奇敵人")
+        assert loc.contains("致命一擊時淨化")
+        assert loc.contains("+1%最大全部抗性")
+        assert loc.contains("增加17%混沌傷害")
+        assert loc.contains("增加10%攻擊傷害")
+        assert loc.contains("稀有綠寶石 (綠寶石)")
+        assert loc.contains("增加3%攻擊速度")
+        assert loc.contains("增加17%暴擊傷害加成")
+        assert !loc.contains("Golden Hoop")
+        assert !loc.contains("Emerald")
+        assert !loc.contains("inc_as")
+        assert !loc.contains("inc_crit_dmg")
+        assert !loc.contains("Armour")
+        assert !loc.contains("Stun")
+        assert !loc.contains("Charm Slot")
+        assert !loc.contains("Culling Strike")
+        assert !loc.contains("Purifies")
+
+        // Unallocated jewel socket must NOT be injected as an extra passive in .build
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let node_str_ids = load_node_str_ids(rpaths.tree_json)
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+        let sr = make_stub_stage_result(8i32, "Mid", .Mid)
+        sr.state.shared_nodes.push(97i32)
+        sr.state.jewels.push(sebbuild.poe_types.JewelRecord {
+            kind: .StandardRare,
+            socket_nid: 42961i32,
+            name: "Emerald Jewel",
+            base_name: "Emerald",
+        })
+        let doc_json = build_stage_build_doc_full(ma_spec, sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), "")
+        assert !doc_json.contains("jewel_slot1985")
+        assert !doc_json.contains("42961")
+    }
+}

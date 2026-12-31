@@ -30,7 +30,7 @@ Each build directory under `builds/<build_id>/` contains:
 
 ## Pure-Blood Architecture (`native/blood/`)
 
-The workspace (`native/blood/workspace.blood`) comprises **40 pure-Blood packages** under `native/blood/pkg/` (zero `std.Unsafe`, zero external runtime dependencies):
+The workspace (`native/blood/workspace.blood`) comprises **40 pure-Blood packages** under `native/blood/pkg/` (zero `std.Unsafe`). Core simulation, optimization, `.build`/XML export, and 4-pillar auditing run as a standalone native Blood binary with zero runtime dependencies; optional live PoB2 EHP replay & `compare` require LuaJIT + `SEBBUILD_POB2_SRC`, and optional `poe.ninja` uploads require `curl`:
 
 - **Core Types & Engines:** `poe_types`, `tree_engine`, `combat_sim`, `timeless_engine`, `mmkp_engine`, `gear_engine`
 - **Data, Mechanics & Validation:** `poe_mechanics`, `poe_versions`, `poe_tree_data`, `poe_gems`, `poe_items`, `poe_economy`, `poe_jewels`, `poe_validators`, `poe_pob_runner`, `poe_specs`, `poe_uniques`, `poe_catalog`, `poe_gear_synth`, `poe_tree_solver`
@@ -112,8 +112,8 @@ cd ../..
 ./target/sebbuild-cli unified chayula_dagger --no-upload
 ./target/sebbuild-cli unified maa_sword --no-upload
 
-# Safe fast check (must pass --out-dir and --no-upload so builds/ are never overwritten)
-./target/sebbuild-cli unified chayula_dagger --fast --no-upload --out-dir scratch/chayula_fast
+# Safe fast check (must pass --out-dir, --no-upload, and --skip-pob-ehp to run 100% offline without overwriting builds/)
+./target/sebbuild-cli unified chayula_dagger --fast --no-upload --skip-pob-ehp --out-dir scratch/chayula_fast
 
 # Replay complete public PoB2 XMLs under the local Pinnacle configuration
 ./target/sebbuild-cli compare "Whirling Blades" chase path/to/build.xml

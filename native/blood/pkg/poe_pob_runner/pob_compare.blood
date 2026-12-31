@@ -173,6 +173,26 @@ pub fn own_build_path_for_skill(skill: str) -> str {
     }
 }
 
+pub fn resolve_compare_path(repo_root: str, path: str) -> str {
+    if !str_starts_with(path, "builds/") || repo_root.len() == 0u64 || repo_root == "." {
+        return path.clone()
+    }
+    let end = repo_root.len()
+    while end > 1u64 && repo_root.byte(end - 1u64) == 47u8 {
+        end = end - 1u64
+    }
+    let root = if end == repo_root.len() {
+        repo_root.clone()
+    } else {
+        str_slice(repo_root, 0u64, end)
+    }
+    if root == "/" {
+        "/${path}"
+    } else {
+        "${root}/${path}"
+    }
+}
+
 pub fn prepare_compare_xml(
     xml_text: str,
     skill: str,
@@ -523,6 +543,17 @@ pub fn compare(
     tier: str,
     xml_paths: Vec<str>,
 ) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { PobError } {
+    compare_with_repo_root(".", skill, tier, xml_paths)?
+}
+
+// Explicit `repo_root` variant of `compare` that resolves relative `builds/...`
+// own and reference XML paths against `repo_root`.
+pub fn compare_with_repo_root(
+    repo_root: str,
+    skill: str,
+    tier: str,
+    xml_paths: Vec<str>,
+) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { PobError } {
     let stage = if tier == "late" {
         9i32
     } else if tier == "chase" {
@@ -530,7 +561,7 @@ pub fn compare(
     } else {
         fail pob_validation_error("Unknown compare tier '${tier}'; expected 'late' or 'chase'")
     }
-    let own = own_build_path_for_skill(skill)
+    let own = resolve_compare_path(repo_root, own_build_path_for_skill(skill))
     let own_text = try {
         std.sys.Fs.read_text(own)?
     } catch {
@@ -544,7 +575,8 @@ pub fn compare(
     let published = measure_one_compare(runtime, scratch_root, skill, config, own, .Some(stage))?
     let refs = Vec.with_capacity<CompareMetrics>(xml_paths.len())
     for i in 0u64..xml_paths.len() {
-        let m = measure_one_compare(runtime, scratch_root, skill, config, xml_paths[i], .None)?
+        let ref_path = resolve_compare_path(repo_root, xml_paths[i])
+        let m = measure_one_compare(runtime, scratch_root, skill, config, ref_path, .None)?
         refs.push(m)
     }
     encode_compare_summary(skill, tier, published, refs)

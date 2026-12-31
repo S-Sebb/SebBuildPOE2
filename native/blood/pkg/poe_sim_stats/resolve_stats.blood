@@ -1600,7 +1600,9 @@ pub fn resolve_ws_stats(
 
     let flat_defl_rating: f64 = prim_b.get(EX_FLAT_DEFLECTION_RATING) + gs.get(EX_FLAT_DEFLECTION_RATING)
     let ev_to_defl_pct: f64 = ts.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT) + gs.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT)
-    let defl_rating: f64 = defs.ev_eff * std.f64.max(0.0, ev_to_defl_pct / 100.0) + flat_defl_rating
+    let defl_inc_pct: f64 = ts.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC) + gs.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
+    let defl_mult: f64 = std.f64.max(0.0, 1.0 + defl_inc_pct / 100.0)
+    let defl_rating: f64 = flat_defl_rating + defs.ev_eff * (std.f64.max(0.0, ev_to_defl_pct) * defl_mult / 100.0)
     let mon_acc: f64 = monster_accuracy(if act_num > 0i32 { lv } else { 82i32 })
     let deflect_pct: f64 = deflect_chance(defl_rating, mon_acc) * 100.0
 

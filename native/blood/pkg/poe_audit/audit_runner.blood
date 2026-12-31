@@ -1101,18 +1101,21 @@ fn load_json_stage_sim_metas_with_augs(
                             .None => {},
                         }
                         let has_opt = false
-                        let p_done = true
-                        let s_done = true
+                        let p_done = false
+                        let s_done = false
                         let imp_p = 0i32
                         let imp_s = 0i32
                         let oa_opt = try { sc.opt_field("optimality_audit")? } catch { std.json.Bad { .. } => .None }
                         match oa_opt {
                             .Some(oac) => {
-                                has_opt = true
-                                p_done = try { oac.opt_bool("passive_audit_complete")? ?? true } catch { std.json.Bad { .. } => true }
-                                s_done = try { oac.opt_bool("support_audit_complete")? ?? true } catch { std.json.Bad { .. } => true }
-                                imp_p = count_json_array_len(oac, "improving_passive_swaps")
-                                imp_s = count_json_array_len(oac, "improving_support_swaps")
+                                let is_obj = try { oac.kind()? == .Object } catch { std.json.Bad { .. } => false }
+                                if is_obj {
+                                    has_opt = true
+                                    p_done = try { oac.opt_bool("passive_audit_complete")? ?? false } catch { std.json.Bad { .. } => false }
+                                    s_done = try { oac.opt_bool("support_audit_complete")? ?? false } catch { std.json.Bad { .. } => false }
+                                    imp_p = count_json_array_len(oac, "improving_passive_swaps")
+                                    imp_s = count_json_array_len(oac, "improving_support_swaps")
+                                }
                             },
                             .None => {},
                         }
@@ -1155,7 +1158,7 @@ fn load_json_stage_sim_metas_with_augs(
                                                         std.Malformed { .. } => .None,
                                                     }
                                                     let sl_name = sl_opt ?? ""
-                                                    if sl_name == "Boots1" {
+                                                    if sl_name == "Boots1" || sl_name == "Boots" {
                                                         boots_ms = sum_json_item_needle(ifld.value, "increased movement speed")
                                                     }
                                                     let item_iir = sum_json_item_needle(ifld.value, "increased rarity of items found")
@@ -1873,6 +1876,8 @@ struct StageWsAuditMetrics {
     pub ws3_overcap_c: f64,
     pub ws3_overcap_l: f64,
     pub has_ws3: bool,
+    pub max_es_ws1: f64,
+    pub max_es_ws2: f64,
 }
 
 fn is_valid_http_url(url: str) -> bool {
@@ -2122,6 +2127,8 @@ priv fn accum_passive_line_stats(
     mut max_f: f64,
     mut max_c: f64,
     mut max_l: f64,
+    mut flat_es: f64,
+    mut inc_es_pct: f64,
     mut has_life_rec: bool,
     mut has_es_rec: bool,
 ) {
@@ -2164,6 +2171,9 @@ priv fn accum_passive_line_stats(
             if low.contains("to intelligence") || low.contains("intelligence and") || low.contains("and intelligence") {
                 f_int = f_int + val
             }
+            if low.contains("to maximum energy shield") {
+                flat_es = flat_es + val
+            }
         } else if low.contains("maximum elemental resistance") {
             max_f = max_f + val
             max_c = max_c + val
@@ -2196,6 +2206,11 @@ priv fn accum_passive_line_stats(
             if low.contains("dexterity") { i_dex = i_dex + val }
             if low.contains("intelligence") { i_int = i_int + val }
         }
+        if low.contains("maximum energy shield") && !low.contains("if you") && !low.contains("recently") {
+            inc_es_pct = inc_es_pct + val
+        }
+    } else if low.contains("% reduced ") && low.contains("maximum energy shield") && !low.contains("if you") && !low.contains("recently") {
+        inc_es_pct = inc_es_pct - val
     }
 }
 
@@ -2286,7 +2301,7 @@ fn compute_single_ws_metrics(
     ov_kind: Map<i32, bool>,
     ov_target: Map<i32, i32>,
     ws: u8,
-) -> (i32, bool, bool, f64, f64, f64) {
+) -> (i32, bool, bool, f64, f64, f64, f64) {
     let (bs_i, bd_i, bi_i) = if res.has_tree {
         sebbuild.poe_tree_data.class_base_attrs(res.raw_tree, st.class_name)
     } else {
@@ -2337,12 +2352,22 @@ fn compute_single_ws_metrics(
     let max_f: f64 = 75.0
     let max_c: f64 = 75.0
     let max_l: f64 = 75.0
+    let flat_es: f64 = 0.0
+    let inc_es_pct: f64 = 0.0
+    let has_eb = false
+    let es_per_body_ev_div: f64 = 0.0
+    let es_per_helm_ar_div: f64 = 0.0
     let has_life_rec = false
     let has_es_rec = false
     let has_zealots_oath = false
 
     // Passive nodes (respecting class skillOverrides, e.g. Duelist -> Melee/Attack!)
     let ws_nodes = collect_ws_raw_nodes(st, ws)
+    for nid in ws_nodes {
+        if nid == sebbuild.poe_types.KS_ELDRITCH_BATTERY {
+            has_eb = true
+        }
+    }
     if res.has_tree {
         for nid in ws_nodes {
             match effective_node_audit_info(res.raw_tree, ov_kind, ov_target, nid) {
@@ -2362,6 +2387,7 @@ fn compute_single_ws_metrics(
                                         mut i_str, mut i_dex, mut i_int,
                                         mut r_fire, mut r_cold, mut r_light,
                                         mut max_f, mut max_c, mut max_l,
+                                        mut flat_es, mut inc_es_pct,
                                         mut has_life_rec, mut has_es_rec,
                                     )
                                 }
@@ -2371,12 +2397,18 @@ fn compute_single_ws_metrics(
                         for sline in stats {
                             let cleaned = sebbuild.poe_tree_data.clean_stat_text(sline)
                             let low = sebbuild.poe_export_core.ascii_lower_str(cleaned)
+                            if low.contains("to maximum energy shield per 12 item evasion on equipped body armour") {
+                                es_per_body_ev_div = 12.0
+                            } else if low.contains("to maximum energy shield per 8 item armour on equipped helmet") {
+                                es_per_helm_ar_div = 8.0
+                            }
                             accum_passive_line_stats(
                                 low,
                                 mut f_str, mut f_dex, mut f_int,
                                 mut i_str, mut i_dex, mut i_int,
                                 mut r_fire, mut r_cold, mut r_light,
                                 mut max_f, mut max_c, mut max_l,
+                                mut flat_es, mut inc_es_pct,
                                 mut has_life_rec, mut has_es_rec,
                             )
                         }
@@ -2398,8 +2430,13 @@ fn compute_single_ws_metrics(
     let no_life_regen = false
     let life_regen_to_es = false
     let inc_ele_res_pct: f64 = 0.0
+    let body_ev: f64 = 0.0
+    let helm_ar: f64 = 0.0
     for it in st.items {
         if !item_active_for_ws_with_mirror(it.slot, ws, has_explicit_w2, has_explicit_o2) { continue }
+        flat_es = flat_es + it.local.es
+        if it.slot == .Body { body_ev = body_ev + it.local.evasion }
+        if it.slot == .Helmet { helm_ar = helm_ar + it.local.armour }
         if it.req_str > req_s { req_s = it.req_str }
         if it.req_dex > req_d { req_d = it.req_dex }
         if it.req_int > req_i { req_i = it.req_int }
@@ -2418,7 +2455,10 @@ fn compute_single_ws_metrics(
                 i_str = i_str + sd.val
                 i_dex = i_dex + sd.val
                 i_int = i_int + sd.val
-            } else if sd.id == sebbuild.poe_types.STAT_FIRE_RES { r_fire = r_fire + sd.val }
+            } else if sd.id == sebbuild.poe_types.STAT_ES_FLAT { flat_es = flat_es + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_ES_PCT { inc_es_pct = inc_es_pct + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY && sd.val > 0.0 { has_eb = true }
+            else if sd.id == sebbuild.poe_types.STAT_FIRE_RES { r_fire = r_fire + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_COLD_RES { r_cold = r_cold + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_LIGHT_RES { r_light = r_light + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_ALL_ELE_RES {
@@ -2461,7 +2501,10 @@ fn compute_single_ws_metrics(
                 f_str = f_str + sd.val
                 f_dex = f_dex + sd.val
                 f_int = f_int + sd.val
-            } else if sd.id == sebbuild.poe_types.STAT_FIRE_RES { r_fire = r_fire + sd.val }
+            } else if sd.id == sebbuild.poe_types.STAT_ES_FLAT { flat_es = flat_es + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_ES_PCT { inc_es_pct = inc_es_pct + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY && sd.val > 0.0 { has_eb = true }
+            else if sd.id == sebbuild.poe_types.STAT_FIRE_RES { r_fire = r_fire + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_COLD_RES { r_cold = r_cold + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_LIGHT_RES { r_light = r_light + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_ALL_ELE_RES {
@@ -2475,6 +2518,14 @@ fn compute_single_ws_metrics(
             else if sd.id == sebbuild.poe_types.STAT_LIFE_REGEN_PCT && sd.val > 0.0 { has_life_rec = true }
         }
     }
+    if es_per_body_ev_div > 0.0 && body_ev > 0.0 {
+        flat_es = flat_es + body_ev / es_per_body_ev_div
+    }
+    if es_per_helm_ar_div > 0.0 && helm_ar > 0.0 {
+        flat_es = flat_es + helm_ar / es_per_helm_ar_div
+    }
+    let es_mult: f64 = 1.0 + inc_es_pct / 100.0
+    let max_es: f64 = if has_eb || flat_es <= 0.0 || es_mult <= 0.0 { 0.0 } else { flat_es * es_mult }
 
     // Enabled skill & support recovery / attribute requirements
     let sup_ids = Vec.new<u16>()
@@ -2559,7 +2610,7 @@ fn compute_single_ws_metrics(
     if max_c > 90.0 { max_c = 90.0 }
     if max_l > 90.0 { max_l = 90.0 }
 
-    (min_margin, has_es_rec, has_life_rec || has_es_rec, r_fire - max_f, r_cold - max_c, r_light - max_l)
+    (min_margin, has_es_rec, has_life_rec || has_es_rec, r_fire - max_f, r_cold - max_c, r_light - max_l, max_es)
 }
 
 fn compute_stage_ws_metrics(
@@ -2571,14 +2622,14 @@ fn compute_stage_ws_metrics(
     ov_target: Map<i32, i32>,
 ) -> StageWsAuditMetrics {
     let has_ws3 = !st.ws3_nodes.is_empty()
-    let (m1, _es1, _lr1, of1, oc1, ol1) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 1u8)
-    let (m2, es2, lr2, of2, oc2, ol2) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 2u8)
+    let (m1, _es1, _lr1, of1, oc1, ol1, max_es1) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 1u8)
+    let (m2, es2, lr2, of2, oc2, ol2, max_es2) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 2u8)
     let min_m = if m1 < m2 { m1 } else { m2 }
     let of3: f64 = 0.0
     let oc3: f64 = 0.0
     let ol3: f64 = 0.0
     if has_ws3 {
-        let (m3, _es3, _lr3, aof3, aoc3, aol3) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 3u8)
+        let (m3, _es3, _lr3, aof3, aoc3, aol3, _max_es3) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 3u8)
         if m3 < min_m { min_m = m3 }
         of3 = aof3; oc3 = aoc3; ol3 = aol3
     }
@@ -2596,6 +2647,8 @@ fn compute_stage_ws_metrics(
         ws3_overcap_c: oc3,
         ws3_overcap_l: ol3,
         has_ws3: has_ws3,
+        max_es_ws1: max_es1,
+        max_es_ws2: max_es2,
     }
 }
 
@@ -3664,8 +3717,8 @@ fn build_stage_contexts(
             spirit_candidates: [],
             has_ci_ws1: has_ci_1,
             has_ci_ws2: has_ci_2,
-            max_es_ws1: if sr.pob_ehp_ws1 > 0.0 { sr.pob_ehp_ws1 } else { 1.0 },
-            max_es_ws2: if sr.pob_ehp_ws2 > 0.0 { sr.pob_ehp_ws2 } else { 1.0 },
+            max_es_ws1: wm.max_es_ws1,
+            max_es_ws2: wm.max_es_ws2,
             has_boss_es_recovery: wm.has_boss_es_recovery,
             has_boss_life_recovery: wm.has_boss_life_recovery,
             self_drain_ok: self_drain_ok,
@@ -3716,6 +3769,32 @@ fn audit_pillar_1_core_helpers(
     sebbuild.poe_audit_core.check_boots_missing_ms(st, sname, boots_ms_pct, mut findings)
 }
 
+fn canon_audit_slot_key(raw: str) -> str {
+    let t = raw.trim()
+    match t {
+        "Weapon 1" | "Weapon1" => "Weapon1",
+        "Weapon 2" | "Offhand1" => "Offhand1",
+        "Weapon 1 Swap" | "Weapon2" => "Weapon2",
+        "Weapon 2 Swap" | "Offhand2" => "Offhand2",
+        "Weapon 3" | "Weapon3" => "Weapon3",
+        "Weapon 3 Swap" | "Offhand3" => "Offhand3",
+        "Body Armour" | "BodyArmour1" | "Body" => "Body",
+        "Helmet" | "Helm1" => "Helmet",
+        "Gloves" | "Gloves1" => "Gloves",
+        "Boots" | "Boots1" => "Boots",
+        "Amulet" | "Amulet1" => "Amulet",
+        "Ring 1" | "Ring1" => "Ring1",
+        "Ring 2" | "Ring2" => "Ring2",
+        "Belt" | "Belt1" => "Belt",
+        "Flask 1" | "LifeFlask1" => "LifeFlask1",
+        "Flask 2" | "ManaFlask1" => "ManaFlask1",
+        "Charm 1" | "Charm1" => "Charm1",
+        "Charm 2" | "Charm2" => "Charm2",
+        "Charm 3" | "Charm3" => "Charm3",
+        _ => t.clone(),
+    }
+}
+
 fn build_doc_slot_tooltips_for_stage(
     st: sebbuild.poe_types.BuildState,
     raw_slots: [(str, str)],
@@ -3726,10 +3805,11 @@ fn build_doc_slot_tooltips_for_stage(
     let out = Vec.with_capacity<sebbuild.poe_audit_core.BuildDocSlotTooltip>(raw_slots.len())
     for rs in raw_slots {
         let (skey, tooltip) = rs
+        let canon_key = canon_audit_slot_key(skey)
         let loc_name = ""
         if is_zh_tw {
             for it in st.items {
-                if it.slot.as_str() == skey {
+                if it.slot.as_str() == canon_key {
                     let exp_tok = if it.rarity == .Unique { it.name } else { it.base_name }
                     loc_name = if it.rarity == .Unique {
                         en_to_zh_uniques.lookup(exp_tok) ?? ""
@@ -3765,11 +3845,12 @@ fn pob2_dir_has_xml(pob2_dir: str) -> bool needs { std.sys.Fs } {
 // ---------------------------------------------------------------------------
 // Public entry points
 // ---------------------------------------------------------------------------
-pub fn audit_unified_results_dir_with_resources(
+pub fn audit_unified_results_with_path(
     res: AuditResources,
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
     export_dir: str,
+    results_json_path: str,
 ) -> sebbuild.poe_types.UnifiedAuditReport needs { std.sys.Fs } {
     let extra_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
 
@@ -3802,12 +3883,18 @@ pub fn audit_unified_results_dir_with_resources(
     let pob2_dir = std.path.join(export_dir, pob2_subdir)
     let pob_links = load_pob_links(pob2_dir)
 
-    // 2. Load per-stage sim_summary & optimality_audit JSON metadata if present in export_dir
-    let res_json_path = std.path.join(export_dir, spec.pob_stem)
-    if !fs_exists_safe(res_json_path) {
-        res_json_path = std.path.join(export_dir, "${spec.build_id}_unified_results.json")
+    // 2. Load per-stage sim_summary & optimality_audit JSON metadata from explicit results_json_path
+    let eff_res_json_path = if results_json_path.is_empty() {
+        let p = std.path.join(export_dir, spec.pob_stem)
+        if !fs_exists_safe(p) {
+            std.path.join(export_dir, "${spec.build_id}_unified_results.json")
+        } else {
+            p
+        }
+    } else {
+        results_json_path.clone()
     }
-    let json_metas = load_json_stage_sim_metas_with_augs(res_json_path, res.aug_iir_map)
+    let json_metas = load_json_stage_sim_metas_with_augs(eff_res_json_path, res.aug_iir_map)
 
     // Apply optimality_audit.passive_audit_complete & primary_clear_skill fallback from JSON if present
     let effective_results = results.clone()
@@ -3937,6 +4024,19 @@ pub fn audit_unified_results_dir_with_resources(
     sebbuild.poe_audit_core.build_audit_report(merged)
 }
 
+pub fn audit_unified_results_dir_with_resources(
+    res: AuditResources,
+    spec: sebbuild.poe_types.BuildSpec,
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    export_dir: str,
+) -> sebbuild.poe_types.UnifiedAuditReport needs { std.sys.Fs } {
+    let res_json_path = std.path.join(export_dir, spec.pob_stem)
+    if !fs_exists_safe(res_json_path) {
+        res_json_path = std.path.join(export_dir, "${spec.build_id}_unified_results.json")
+    }
+    audit_unified_results_with_path(res, spec, results, export_dir, res_json_path)
+}
+
 pub fn audit_unified_results_dir(
     repo_root: str,
     spec: sebbuild.poe_types.BuildSpec,
@@ -3945,6 +4045,23 @@ pub fn audit_unified_results_dir(
 ) -> sebbuild.poe_types.UnifiedAuditReport needs { std.sys.Fs } {
     let res = load_audit_resources(repo_root)
     audit_unified_results_dir_with_resources(res, spec, results, export_dir)
+}
+
+// Pre-upload audit gate: passes when there are zero CRITICAL/HIGH findings
+// other than INVALID_POB_LINK caused by empty pre-upload links.
+pub fn audit_passed_for_upload(report: sebbuild.poe_types.UnifiedAuditReport) -> bool {
+    for f in report.findings {
+        if sebbuild.poe_audit_core.is_fail_severity(f.severity) {
+            let is_empty_preupload_link = f.code == "INVALID_POB_LINK"
+                && (f.message == ".build link is missing or non-URL"
+                    || f.message.contains("missing entry for key")
+                    || f.message.contains("is missing or invalid URL: ''"))
+            if !is_empty_preupload_link {
+                return false
+            }
+        }
+    }
+    true
 }
 
 // ---------------------------------------------------------------------------

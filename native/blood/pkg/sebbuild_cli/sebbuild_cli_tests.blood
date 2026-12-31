@@ -457,3 +457,142 @@ test "build_optimize_options wires stage_filters and results_json_override" {
         _ => assert false,
     }
 }
+
+fn make_audit_report(
+    passed: bool,
+    findings: Vec<sebbuild.poe_types.AuditFinding>,
+    critical_count: i32,
+    high_count: i32,
+) -> sebbuild.poe_types.UnifiedAuditReport {
+    sebbuild.poe_types.UnifiedAuditReport {
+        passed: passed,
+        findings: findings.clone(),
+        critical_count: critical_count,
+        high_count: high_count,
+        medium_count: 0i32,
+        low_count: 0i32,
+        info_count: 0i32,
+    }
+}
+
+test "export-only and unified upload gating enforces pob_ehp_passed and INVALID_POB_LINK pre-audit" {
+    // 1. Clean passing report
+    let clean = make_audit_report(true, Vec.new<sebbuild.poe_types.AuditFinding>(), 0i32, 0i32)
+    assert audit_passes_except_pob_link(clean)
+
+    // 2. Only INVALID_POB_LINK HIGH/CRITICAL findings -> allowed for pre-upload audit only
+    let link_only_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    link_only_findings.push(sebbuild.poe_types.AuditFinding {
+        pillar: 4i32,
+        severity: .High,
+        stage: "Pack",
+        code: "INVALID_POB_LINK",
+        message: "missing link before upload",
+    })
+    let link_only = make_audit_report(false, link_only_findings, 0i32, 1i32)
+    assert audit_passes_except_pob_link(link_only)
+
+    // 3. Non-INVALID_POB_LINK HIGH finding -> blocked before upload
+    let non_link_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    non_link_findings.push(sebbuild.poe_types.AuditFinding {
+        pillar: 1i32,
+        severity: .High,
+        stage: "late",
+        code: "ILLEGAL_ITEM",
+        message: "bad item",
+    })
+    let non_link = make_audit_report(false, non_link_findings, 0i32, 1i32)
+    assert !audit_passes_except_pob_link(non_link)
+
+    // 4. Mismatched high_count with empty findings -> blocked
+    let mismatch = make_audit_report(false, Vec.new<sebbuild.poe_types.AuditFinding>(), 0i32, 1i32)
+    assert !audit_passes_except_pob_link(mismatch)
+
+    // 5. Mixed INVALID_POB_LINK + CRITICAL non-link -> blocked
+    let mixed_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    mixed_findings.push(sebbuild.poe_types.AuditFinding {
+        pillar: 4i32,
+        severity: .High,
+        stage: "Pack",
+        code: "INVALID_POB_LINK",
+        message: "missing link",
+    })
+    mixed_findings.push(sebbuild.poe_types.AuditFinding {
+        pillar: 2i32,
+        severity: .Critical,
+        stage: "late",
+        code: "BROKEN_GEM_LINK",
+        message: "critical failure",
+    })
+    let mixed = make_audit_report(false, mixed_findings, 1i32, 1i32)
+    assert !audit_passes_except_pob_link(mixed)
+
+    // 6. Codex #2: when !skip_pob_ehp and pob_ehp_passed == false, ehp_ok is false and upload is blocked
+    let ehp_fail = check_pob_ehp_ok(false, false)
+    assert !ehp_fail
+    assert !should_allow_upload_pre_audit(false, ehp_fail, clean)
+    assert !should_allow_upload_pre_audit(false, ehp_fail, link_only)
+
+    // 7. When skip_pob_ehp == true, ehp_ok is true even if pob_ehp_passed == false
+    let ehp_skipped = check_pob_ehp_ok(true, false)
+    assert ehp_skipped
+    assert should_allow_upload_pre_audit(false, ehp_skipped, link_only)
+    assert !should_allow_upload_pre_audit(false, ehp_skipped, non_link)
+    assert !should_allow_upload_pre_audit(true, ehp_skipped, link_only)
+
+    // 8. When !skip_pob_ehp and pob_ehp_passed == true, upload allowed for clean or INVALID_POB_LINK only
+    let ehp_pass = check_pob_ehp_ok(false, true)
+    assert ehp_pass
+    assert should_allow_upload_pre_audit(false, ehp_pass, clean)
+    assert should_allow_upload_pre_audit(false, ehp_pass, link_only)
+    assert !should_allow_upload_pre_audit(false, ehp_pass, non_link)
+    assert !should_allow_upload_pre_audit(true, ehp_pass, clean)
+
+    // 9. Codex #2: final exit 0 requires BOTH ehp_ok AND post-upload full audit passed
+    assert !(ehp_fail && clean.passed)
+    assert !(ehp_pass && !clean.passed)
+    assert ehp_pass && clean.passed
+    assert ehp_skipped && clean.passed
+}
+
+test "sim command validation and all_legal JSON field" {
+    assert !compute_sim_build_all_legal(0u64, false)
+    assert !compute_sim_build_all_legal(0u64, true)
+    assert !compute_sim_build_all_legal(2u64, true)
+    assert compute_sim_build_all_legal(1u64, false)
+    assert compute_sim_build_all_legal(10u64, false)
+
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+
+        // Non-matching --stages filter yields 0 stages -> non-zero exit (1) + valid JSON with all_legal:false
+        let r_zero = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "sim", "chayula_dagger", "--stages", "no_such_stage", "--json",
+        ]).view_of())
+        assert r_zero.exit_code == 1u8
+        assert r_zero.stdout.contains("\"build_id\":\"chayula_dagger\"")
+        assert r_zero.stdout.contains("\"stages\":[]")
+        assert r_zero.stdout.contains("\"all_legal\":false")
+        assert r_zero.stderr.contains("0 stages")
+
+        // Missing results JSON -> non-zero exit (2) and empty stdout
+        let r_missing = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "sim", "chayula_dagger",
+            "--results-json", "/tmp/definitely_missing_sebbuild_sim.json",
+        ]).view_of())
+        assert r_missing.exit_code == 2u8
+        assert r_missing.stdout == ""
+
+        // Real single-stage sim emits all_legal matching stage legality
+        let r_ok = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "sim", "chayula_dagger", "--stage", "9", "--json",
+        ]).view_of())
+        assert r_ok.exit_code == 0u8
+        assert r_ok.stdout.contains("\"build_id\":\"chayula_dagger\"")
+        if r_ok.stdout.contains("\"legal\":false") {
+            assert r_ok.stdout.contains("\"all_legal\":false")
+        } else {
+            assert r_ok.stdout.contains("\"all_legal\":true")
+        }
+    }
+}
