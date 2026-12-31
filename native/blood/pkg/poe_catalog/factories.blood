@@ -132,21 +132,76 @@ priv fn rare_roll_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
     }
 }
 
+priv fn is_br_tag(s: str, lt: u64, gt: u64) -> bool {
+    let i = lt + 1u64
+    while i < gt && (s.byte(i) == 32u8 || s.byte(i) == 9u8) {
+        i = i + 1u64
+    }
+    if i + 2u64 > gt {
+        return false
+    }
+    let b0 = s.byte(i)
+    let b1 = s.byte(i + 1u64)
+    let is_b = b0 == 98u8 || b0 == 66u8
+    let is_r = b1 == 114u8 || b1 == 82u8
+    if !is_b || !is_r {
+        return false
+    }
+    let j = i + 2u64
+    while j < gt && (s.byte(j) == 32u8 || s.byte(j) == 9u8) {
+        j = j + 1u64
+    }
+    if j < gt && s.byte(j) == 47u8 {
+        j = j + 1u64
+    }
+    while j < gt && (s.byte(j) == 32u8 || s.byte(j) == 9u8) {
+        j = j + 1u64
+    }
+    j == gt
+}
+
 priv fn strip_html_tags(s: str) -> str {
-    let out = std.bytes.Bytes.with_capacity(s.len())
-    let in_tag = false
     let n = s.len()
-    for i in 0u64..n {
+    let out = std.bytes.Bytes.with_capacity(n)
+    let pending_space = false
+    let pending_nl = false
+    let i = 0u64
+    while i < n {
         let b = s.byte(i)
         if b == 60u8 {
-            in_tag = true
-        } else if b == 62u8 {
-            in_tag = false
-        } else if !in_tag {
+            let gt = i + 1u64
+            while gt < n && s.byte(gt) != 62u8 {
+                gt = gt + 1u64
+            }
+            if gt < n && is_br_tag(s, i, gt) {
+                pending_nl = true
+                pending_space = false
+            }
+            i = if gt < n { gt + 1u64 } else { n }
+        } else if b == 13u8 {
+            i = i + 1u64
+        } else if b == 10u8 {
+            pending_nl = true
+            pending_space = false
+            i = i + 1u64
+        } else if b == 32u8 || b == 9u8 {
+            pending_space = true
+            i = i + 1u64
+        } else {
+            if out.len() > 0u64 {
+                if pending_nl {
+                    out.push_byte(10u8)
+                } else if pending_space {
+                    out.push_byte(32u8)
+                }
+            }
+            pending_nl = false
+            pending_space = false
             out.push_byte(b)
+            i = i + 1u64
         }
     }
-    (out.to_str() ?? s.clone()).trim()
+    out.to_str() ?? s.clone()
 }
 
 priv fn mod_table_name(cat: Catalog, bdef: sebbuild.poe_types.BaseItemDef, archetype: str) -> str {
@@ -314,8 +369,19 @@ priv struct RawModRow {
     name: str,
     level: i32,
     is_prefix: bool,
-    family: str,
+    families: Vec<str>,
+    affix_tier: i32,
     clean_text: str,
+}
+
+priv fn make_raw_fam_group_key(is_prefix: bool, families: [str]) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(if is_prefix { 80u8 } else { 83u8 })
+    for fam in families {
+        b.push_byte(44u8)
+        b.push_str(fam)
+    }
+    b.to_str() ?? ""
 }
 
 priv fn load_mod_rows(cat: Catalog, table_name: str) -> Vec<RawModRow> needs { std.sys.Fs } {
@@ -323,36 +389,72 @@ priv fn load_mod_rows(cat: Catalog, table_name: str) -> Vec<RawModRow> needs { s
     let p = std.path.join(std.path.join(cat.poe2db_dir, "mods_json"), std.text.concat(table_name, ".json"))
     let raw_opt: Option<Vec<u8>> = try { Option.Some(std.sys.Fs.read(p)?) } catch { std.sys.IoError => Option.None }
     let .Some(raw_bytes) = raw_opt else { return out }
+    let fam_levels = std.Map.new<str, Vec<i32>>()
+    let row_group_keys = Vec.new<str>()
     let _ok = try {
         let cur = std.json.Cursor.new(raw_bytes.view_of())
         while cur.next_elem()? is .Some(el) {
+            let gen_s_opt: Option<str> = try { el.opt_str("ModGenerationTypeID")? } catch { std.json.Bad => Option.None }
+            let gen_s = gen_s_opt ?? ""
+            if gen_s != "1" && gen_s != "2" {
+                continue
+            }
+            let is_pref = gen_s == "1"
             let name_opt: Option<str> = try { el.opt_str("Name")? } catch { std.json.Bad => Option.None }
             let name = name_opt ?? ""
             let lv_s_opt: Option<str> = try { el.opt_str("Level")? } catch { std.json.Bad => Option.None }
             let lv_s = lv_s_opt ?? "1"
             let lv_opt: Option<i64> = try { Option.Some(std.text.parse_i64(lv_s)?) } catch { std.Malformed | std.Overflow => Option.None }
             let lv = (lv_opt ?? 1i64).to_i32()
-            let gen_s_opt: Option<str> = try { el.opt_str("ModGenerationTypeID")? } catch { std.json.Bad => Option.None }
-            let gen_s = gen_s_opt ?? "1"
-            let is_pref = gen_s == "1"
             let raw_html_opt: Option<str> = try { el.opt_str("str")? } catch { std.json.Bad => Option.None }
             let raw_html = raw_html_opt ?? ""
             let clean = strip_html_tags(raw_html)
-            let fam = ""
+            let fams = Vec.new<str>()
             let fam_cur_opt: Option<std.json.Cursor> = try { el.get_field("ModFamilyList")? } catch { std.json.Bad => Option.None }
             if fam_cur_opt is .Some(fcur_imm) {
                 let fcur = fcur_imm
-                if fcur.next_elem()? is .Some(fe) {
+                while fcur.next_elem()? is .Some(fe) {
                     let fe_opt: Option<str> = try { Option.Some(fe.as_str()?) } catch { std.json.Bad => Option.None }
-                    fam = fe_opt ?? ""
+                    let cf = sebbuild.poe_items.canonicalize_mod_family(fe_opt ?? "")
+                    if cf.len() > 0u64 {
+                        let dup = false
+                        for existing in fams {
+                            if existing == cf { dup = true }
+                        }
+                        if !dup {
+                            fams.push(cf)
+                        }
+                    }
                 }
             }
             if name.len() > 0u64 && clean.len() > 0u64 {
+                let gkey = make_raw_fam_group_key(is_pref, fams.view_of())
+                match fam_levels.get_view_str(gkey) {
+                    .Some(lv_vec) => {
+                        let present = false
+                        for x in lv_vec {
+                            if x == lv { present = true }
+                        }
+                        if !present {
+                            let new_v = Vec.new<i32>()
+                            for x in lv_vec { new_v.push(x) }
+                            new_v.push(lv)
+                            fam_levels.insert(gkey.clone(), new_v)
+                        }
+                    }
+                    .None => {
+                        let new_v = Vec.new<i32>()
+                        new_v.push(lv)
+                        fam_levels.insert(gkey.clone(), new_v)
+                    }
+                }
+                row_group_keys.push(gkey)
                 out.push(RawModRow {
                     name: name,
                     level: lv,
                     is_prefix: is_pref,
-                    family: fam,
+                    families: move fams,
+                    affix_tier: 1i32,
                     clean_text: clean,
                 })
             }
@@ -360,6 +462,23 @@ priv fn load_mod_rows(cat: Catalog, table_name: str) -> Vec<RawModRow> needs { s
         true
     } catch {
         std.json.Bad => false
+    }
+    // Compute exact affix_tier (1 = highest distinct Level in (gen, canonical families)).
+    for idx in 0u64..out.len() {
+        let lv = out[idx].level
+        let gk = row_group_keys[idx]
+        match fam_levels.get_view_str(gk) {
+            .Some(lv_vec) => {
+                let higher = 0i32
+                for other_lv in lv_vec {
+                    if other_lv > lv {
+                        higher = higher + 1i32
+                    }
+                }
+                out[idx].affix_tier = higher + 1i32
+            }
+            .None => {}
+        }
     }
     out
 }
@@ -414,24 +533,22 @@ priv fn pick_best_affix(
     allow_t1: bool,
     used_fams: std.Set<str>,
 ) -> Option<(sebbuild.poe_types.ValidatedAffix, bool)> {
-    // Collect matching rows for this tag to compute tier rank (highest level = T1).
     let best_idx: Option<u64> = .None
     let best_lv = -1i32
-    let top_lv = -1i32
-    for i in 0u64..rows.len() {
-        let r = rows[i]
-        if mod_matches_tag(r.clean_text, tag) && r.level > top_lv {
-            top_lv = r.level
-        }
-    }
     for i in 0u64..rows.len() {
         let r = rows[i]
         if r.level > max_ilvl { continue }
         if r.is_prefix && !allow_prefix { continue }
         if !r.is_prefix && !allow_suffix { continue }
-        if r.family.len() > 0u64 && used_fams.contains_str(r.family) { continue }
+        let fam_used = false
+        for fm in r.families {
+            if used_fams.contains_str(fm) {
+                fam_used = true
+            }
+        }
+        if fam_used { continue }
         if !mod_matches_tag(r.clean_text, tag) { continue }
-        let is_t1 = r.level == top_lv
+        let is_t1 = r.affix_tier == 1i32
         if is_t1 && !allow_t1 { continue }
         if r.level > best_lv {
             best_lv = r.level
@@ -454,10 +571,10 @@ priv fn pick_best_affix(
     }
     let txt = substitute_ranges_with_vals(r.clean_text, vals.view_of())
     let fams = Vec.new<str>()
-    if r.family.len() > 0u64 {
-        fams.push(r.family.clone())
+    for fm in r.families {
+        fams.push(fm.clone())
     }
-    let atier = if r.level == top_lv { 1i32 } else { 2i32 }
+    let atier = r.affix_tier
     let aff = sebbuild.poe_types.ValidatedAffix {
         table: table_name.clone(),
         mod_name: r.name.clone(),
@@ -469,6 +586,16 @@ priv fn pick_best_affix(
         affix_tier: atier,
     }
     .Some((move aff, atier == 1i32))
+}
+
+priv fn single_base_item_db(bdef: sebbuild.poe_types.BaseItemDef) -> sebbuild.poe_items.ItemDatabase {
+    let db = sebbuild.poe_items.ItemDatabase.empty()
+    let b = bdef.clone()
+    b.id = 0u16
+    db.base_by_name.insert(b.base_name.clone(), 0u16)
+    db.base_by_norm.insert(sebbuild.poe_types.norm_key(b.base_name), 0u16)
+    db.bases.push(move b)
+    db
 }
 
 // Build a stage-legal rare item from Priority-1 `mods_json/` tables.
@@ -579,7 +706,7 @@ pub fn build_stage_rare_item(
     let eff_anoint_node = if is_amulet_slot(slot) { anoint_node } else { 0i32 }
     let eff_anoint_name = if is_amulet_slot(slot) { anoint_name.clone() } else { "" }
 
-    .Some(sebbuild.poe_types.LiteralItem {
+    let item = sebbuild.poe_types.LiteralItem {
         slot: slot,
         rarity: .Rare,
         name: final_name,
@@ -596,7 +723,22 @@ pub fn build_stage_rare_item(
         req_int: bdef.req_int,
         anoint_node: eff_anoint_node,
         anoint_name: eff_anoint_name,
-    })
+    }
+    let orig_ilvl = item.ilvl
+    let orig_base_id = item.base_id
+    let db = single_base_item_db(bdef)
+    let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
+        let fin = sebbuild.poe_items.finalize_item(db, mut item, 0i32, false)?
+        .Some(move fin)
+    } catch {
+        sebbuild.poe_items.ItemError => .None
+    }
+    let .Some(finalized) = fin_opt else {
+        return .None
+    }
+    finalized.ilvl = orig_ilvl
+    finalized.base_id = orig_base_id
+    .Some(move finalized)
 }
 
 pub fn make_unset_ring_rare(

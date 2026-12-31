@@ -119,7 +119,7 @@ priv fn make_dummy_skill(
 test "load real catalog base counts and Bug #5 Topaz Charm" { provide { std.sys.SystemFs } {
     let cat = load_catalog("../..")
     let cnt = base_count(cat)
-    // Python catalog has 1821 bases; verify full real PoE2 1.0+ data loaded.
+    // Full real PoE2 1.0+ catalog contains 1821 bases.
     assert cnt >= 1750u64
     assert cnt <= 1900u64
 
@@ -385,7 +385,9 @@ test "named unique factories and rare factory anoint normalization (Bug #2)" { p
     assert unset_opt is .Some(_)
     if unset_opt is .Some(ur) {
         assert ur.base_name == "Unset Ring"
-        assert ur.req_lv == 44i32
+        // Base req_lv is 44; finalized from ilvl-71 res affixes -> floor(71 * 4 / 5) = 56, while drop ilvl stays 82.
+        assert ur.req_lv == 56i32
+        assert ur.ilvl == 82i32
     }
 }}
 
@@ -397,7 +399,7 @@ test "Bug #4 canonical ignite_faster_pct only" {
     assert effs[0].val == 15.0
 }
 
-test "roll policy parity with roll_policy.py and decimal affix formatting" {
+test "roll policy parity and decimal affix formatting" {
     // non-weapon max mods: Campaign 3, Early 3, Mid 3, Late 5, Chase 6
     assert rare_max_mods(.Campaign, false) == 3u64
     assert rare_max_mods(.Early, false) == 3u64
@@ -426,7 +428,7 @@ test "roll policy parity with roll_policy.py and decimal affix formatting" {
     assert rare_roll_cap(.Late) == .Some(0.70)
     assert rare_roll_cap(.Chase) is .None
 
-    // decimal-preserving affix formatting matching item_model.py:1296
+    // decimal-preserving affix formatting
     assert fmt_affix_val(12.0) == "12"
     assert fmt_affix_val(1.5) == "1.5"
     assert fmt_affix_val(2.34) == "2.3"
@@ -583,4 +585,79 @@ test "equipped_ws_weapon_profile and skill_weapon_requirements_ok with real cata
     let daggers_1h: [str; 1] = ["Daggers"]
     assert !skill_weapon_requirements_ok(duplicity, daggers_1h, false)
     assert skill_weapon_requirements_ok(duplicity, daggers_1h, true)
+}}
+
+test "strip_html_tags preserves br line boundaries and collapses per-line spaces" {
+    let raw = "<span class='mod-value'>+(5<span class=\"ndash\">\u{2014}</span>9)</span> to <span class=\"KeywordPopups\">Armour</span><br><span class='mod-value'>(6<span class=\"ndash\">\u{2014}</span>13)</span>% increased <span class=\"KeywordPopups\">Armour</span>"
+    assert strip_html_tags(raw) == "+(5\u{2014}9) to Armour\n(6\u{2014}13)% increased Armour"
+    assert strip_html_tags("  foo   bar  <BR />  baz  ") == "foo bar\nbaz"
+    assert strip_html_tags("a<br/>b<Br>c<br  />d") == "a\nb\nc\nd"
+    assert strip_html_tags("<br>only   one<br>") == "only one"
+}
+
+test "Abalone hybrid br newline, Healthy canonical T12, and finalized stage rare items" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+    let empty_tags: [str; 0] = []
+
+    // Act 1 str body armour: Healthy is canonical T12 (not T2), Abalone's keeps '\n', and local armour is finalized.
+    let act1 = make_test_stage(1i32, "Act1", .Campaign, 12i32, 12i32, .None)
+    let body_opt = build_stage_rare_item(cat, .Body, "Iron Cuirass", act1, "ar", "", 0i32, "", empty_tags)
+    assert body_opt is .Some(_)
+    if body_opt is .Some(body) {
+        assert body.ilvl == 12i32
+        let found_healthy = false
+        let found_abalone = false
+        let life_from_affix = 0.0
+        for a in body.affixes {
+            if a.mod_name == "Healthy" {
+                found_healthy = true
+                assert a.affix_tier == 12i32
+                assert a.level == 6i32
+                life_from_affix = a.values[0]
+            }
+            if a.mod_name == "Abalone's" {
+                found_abalone = true
+                assert std.text.contains(a.text, "\n")
+                assert a.text == "+7 to Armour\n9% increased Armour"
+                assert a.affix_tier == 6i32
+            }
+        }
+        assert found_healthy
+        assert found_abalone
+        // Base Iron Cuirass is 115 armour; Abalone's alone gives (115 + 7) * 1.09 = 133.0.
+        assert body.local.armour >= 133.0
+        let found_life_glob = false
+        for d in body.global_stats {
+            if d.id == sebbuild.poe_types.STAT_LIFE_FLAT {
+                found_life_glob = true
+                assert d.val >= life_from_affix
+            }
+        }
+        assert found_life_glob
+    }
+
+    // Chase dagger: weapon phys damage is finalized above base + 20% quality (27.6 - 82.8).
+    let chase = make_test_stage(10i32, "Chase", .Chase, 98i32, 82i32, .None)
+    let weap_opt = build_stage_rare_item(cat, .Weapon1, "Winged Dagger", chase, "ev_es", "", 0i32, "", empty_tags)
+    assert weap_opt is .Some(_)
+    if weap_opt is .Some(weap) {
+        assert weap.ilvl == 82i32
+        assert weap.local.phys_min > 27.6
+        assert weap.local.phys_max > 82.8
+    }
+
+    // Oneiric Ring (base req_lv 47) with ilvl-71 res affix -> finalized req_lv >= 56, drop ilvl preserved.
+    let mid_end = make_test_stage(8i32, "MidEnd", .Late, 80i32, 72i32, .Some(50.0))
+    let ring_opt = build_stage_rare_item(cat, .Ring1, "Oneiric Ring", mid_end, "ev_es", "", 0i32, "", empty_tags)
+    assert ring_opt is .Some(_)
+    if ring_opt is .Some(ring) {
+        assert ring.ilvl == 72i32
+        assert ring.req_lv >= 56i32
+        assert ring.global_stats.len() > 0u64
+        let has_lv71 = false
+        for a in ring.affixes {
+            if a.level >= 71i32 { has_lv71 = true }
+        }
+        assert has_lv71
+    }
 }}

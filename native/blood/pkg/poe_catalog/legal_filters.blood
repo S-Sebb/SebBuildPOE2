@@ -190,7 +190,7 @@ pub fn weapon_reqs_compatible(
 // Priority-1 PoE2 1.0+ weapon-class requirements for active skill gems.
 // Fallback used when `SkillSpec.weapon_class_mask == 0u32` (currently `poe_gems`
 // does not populate `weapon_class_mask` during gem loading).
-// Verified against `data/poe2db_1.0/*.txt` and `src/sebbuild_poe2/unified/catalog.py`.
+// Verified against `data/poe2db_1.0/*.txt`.
 priv fn known_skill_weapon_mask(name: str) -> u32 {
     match name {
         // Any Martial Weapon

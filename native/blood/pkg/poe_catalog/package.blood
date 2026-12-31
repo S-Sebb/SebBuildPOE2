@@ -4,5 +4,6 @@ Package {
     caps: [.Fs]
     deps: [
         Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.poe_items", caps: [.Fs] }
     ]
 }
