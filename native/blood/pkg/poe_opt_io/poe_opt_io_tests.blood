@@ -1580,3 +1580,62 @@ test "w17a-13 strict travel_attr parsing rejects invalid strings" {
     let ok_st = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(ok_state_js).view_of()), "b", "Monk", 1i32)?
     assert ok_st.travel_attrs.len() == 4u64
 }
+
+test "w20a-04 restore primary_boss_skill and primary_clear_skill from role both" {
+    // 1. Perforate (primary_boss) + Cyclone (both) round-trips without clearing primary_clear_skill
+    let st1 = make_sample_state()
+    st1.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Perforate", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "primary_boss",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Cyclone", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+        },
+    ]
+    st1.primary_boss_skill = "Perforate"
+    st1.primary_clear_skill = "Cyclone"
+    let js1 = serialize_build_state_json(st1)
+    let rt1 = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js1).view_of()), st1.build_id, st1.class_name, st1.char_lv)?
+    assert rt1.primary_boss_skill == "Perforate"
+    assert rt1.primary_clear_skill == "Cyclone"
+
+    // Reversed order: both skill before primary_boss skill still prefers primary_boss for boss
+    let st1_rev = make_sample_state()
+    st1_rev.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Cyclone", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Perforate", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "primary_boss",
+        },
+    ]
+    let js1_rev = serialize_build_state_json(st1_rev)
+    let rt1_rev = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js1_rev).view_of()), st1_rev.build_id, st1_rev.class_name, st1_rev.char_lv)?
+    assert rt1_rev.primary_boss_skill == "Perforate"
+    assert rt1_rev.primary_clear_skill == "Cyclone"
+
+    // 2. Single Dagger Stab (both) restores both primary_boss_skill and primary_clear_skill
+    let st2 = make_sample_state()
+    st2.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Dagger Stab", gem_lv: 1i32, quality: 0i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+        },
+    ]
+    st2.primary_boss_skill = "Dagger Stab"
+    st2.primary_clear_skill = "Dagger Stab"
+    let js2 = serialize_build_state_json(st2)
+    let rt2 = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js2).view_of()), st2.build_id, st2.class_name, st2.char_lv)?
+    assert rt2.primary_boss_skill == "Dagger Stab"
+    assert rt2.primary_clear_skill == "Dagger Stab"
+
+    // 3. Explicit top-level fields win when non-empty; empty falls back to role resolution
+    let explicit_js = "{\"stage_num\":1,\"stage_name\":\"Exp\",\"primary_boss_skill\":\"Override Boss\",\"primary_clear_skill\":\"\",\"skills\":[{\"name\":\"Disabled Both\",\"enabled\":false,\"role\":\"both\"},{\"name\":\"Cyclone\",\"enabled\":true,\"role\":\"both\"}]}"
+    let rt3 = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(explicit_js).view_of()), "b", "Monk", 1i32)?
+    assert rt3.primary_boss_skill == "Override Boss"
+    assert rt3.primary_clear_skill == "Cyclone"
+}
