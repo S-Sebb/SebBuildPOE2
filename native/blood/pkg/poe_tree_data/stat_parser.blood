@@ -1186,7 +1186,7 @@ pub fn is_architectural_miss(sl: str, nl: str, arch: ArchetypeMask) -> bool {
     if !arch.has(ARCH_ARMOUR) && !grants_flat && contains_word(sl, "armour") && !contains_sub(sl, "evasion") && !contains_sub(sl, "energy shield") && !contains_sub(sl, "break") && !contains_sub(sl, "broken") && !contains_sub(nl, "iron reflexes") {
         return true
     }
-    if !arch.has(ARCH_EVASION) && !grants_flat && (contains_word(sl, "evasion") || contains_word_prefix(sl, "deflect")) && !contains_sub(sl, "armour and evasion") && !contains_sub(sl, "evasion and energy shield") && !contains_sub(sl, "armour, evasion") && !contains_sub(nl, "iron reflexes") && !contains_sub(sl, "blind") {
+    if !arch.has(ARCH_EVASION) && !grants_flat && (contains_word(sl, "evasion") || contains_word_prefix(sl, "deflect")) && !(contains_word_prefix(sl, "deflect") && contains_sub(sl, "equal to") && contains_sub(sl, "armour")) && !contains_sub(sl, "armour and evasion") && !contains_sub(sl, "evasion and energy shield") && !contains_sub(sl, "armour, evasion") && !contains_sub(nl, "iron reflexes") && !contains_sub(sl, "blind") {
         return true
     }
     if !arch.has(ARCH_ES) && !grants_flat && contains_sub(sl, "energy shield") && !contains_sub(sl, "armour") && !contains_sub(sl, "evasion") && !contains_sub(sl, "life") {
@@ -2516,6 +2516,9 @@ fn parse_clause(
                 if contains_sub(sl, "equal to") && contains_sub(sl, "evasion") {
                     add_delta(mut out, sebbuild.poe_types.STAT_EV_TO_DEFLECT, v); return 0i32
                 }
+                if contains_sub(sl, "equal to") && contains_sub(sl, "armour") {
+                    add_delta(mut out, sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT, v); return 0i32
+                }
                 if contains_sub(sl, "while surrounded") {
                     add_delta(mut out, sebbuild.poe_types.STAT_DEFLECT_RATING_WHILE_SURROUNDED, v); return 0i32
                 }
@@ -2919,6 +2922,7 @@ fn parse_clause(
         match extract_first_num(sl) {
             .Some(v) => {
                 if contains_sub(sl, "when you use a life flask") { add_delta(mut out, sebbuild.poe_types.STAT_RAGE_ON_LIFE_FLASK, v); return 0i32 }
+                if contains_sub(sl, "when your hit ignites") || contains_sub(sl, "when you ignite") { add_delta(mut out, sebbuild.poe_types.STAT_RAGE_ON_IGNITE, v); return 0i32 }
                 if contains_sub(sl, "spent a frenzy charge recently") { add_delta(mut out, sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT_FRENZY_RECENT, v); return 0i32 }
                 if contains_sub(sl, "gain up to your maximum rage") { add_delta(mut out, sebbuild.poe_types.STAT_RAGE_FILL_CHANCE_ON_HIT, v); return 0i32 }
                 if contains_sub(sl, "to maximum rage") && !contains_sub(sl, "glory") && !contains_sub(sl, "more ") { add_delta(mut out, sebbuild.poe_types.STAT_MAX_RAGE, v); return 0i32 }

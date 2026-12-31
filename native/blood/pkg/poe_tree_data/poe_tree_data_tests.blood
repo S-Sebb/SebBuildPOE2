@@ -431,8 +431,9 @@ test "W4-01 parity fixes on live Chayula Dagger and MAA Sword Chase trees" {
     assert w4_maa_sb.get(sebbuild.poe_types.STAT_IMMOB_BUILDUP_INC) == 20.0
     // 9908: Price of Freedom named flag
     assert w4_maa_sb.get(TREE_STAT_PRICE_OF_FREEDOM) == 1.0
-    // 14205: Rage on Ignite
-    assert w4_maa_sb.get(TREE_STAT_RAGE_EFFECT_OR_GAIN) == 1.0
+    // 14205: Rage on Ignite (W26B-01: routed to STAT_RAGE_ON_IGNITE, not catch-all TREE_STAT_RAGE_EFFECT_OR_GAIN)
+    assert w4_maa_sb.get(sebbuild.poe_types.STAT_RAGE_ON_IGNITE) == 1.0
+    assert w4_maa_sb.get(TREE_STAT_RAGE_EFFECT_OR_GAIN) == 0.0
     // 21213: Cirel of Tarth's Light Light Radius
     assert w4_maa_sb.get(TREE_STAT_LOOT_OR_LIGHT_UTILITY) == 10.0
 
@@ -1345,4 +1346,56 @@ test "W24A-01 R20 unlockConstraint, Gemling req/capability/double/infusion, Shim
         assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT) == 4.0
         assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
     }
+}
+
+test "W26B-01 R22 Polish That Gear (44371) and Rage on Ignite (14205/7720)" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all_arch = ArchetypeMask.all()
+
+    // 1. R22 Code 1 #8: Polish That Gear (44371) -> STAT_ARMOUR_TO_DEFLECT = 20.0 (not EV_TO_DEFLECT or DEFLECT_RATING_INC).
+    let n44371 = raw.nodes[find_raw_node_idx(raw, 44371i32)]
+    assert n44371.name == "Polish That Gear"
+    let p44371 = parse_node_stats(.Notable, n44371.name, n44371.stats.view_of(), all_arch)
+    assert lookup_delta(p44371.deltas.view_of(), sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT) == 20.0
+    assert lookup_delta(p44371.deltas.view_of(), sebbuild.poe_types.STAT_EV_TO_DEFLECT) == 0.0
+    assert lookup_delta(p44371.deltas.view_of(), sebbuild.poe_types.STAT_DEFLECT_RATING_INC) == 0.0
+
+    // Verify armour-only archetype (no ARCH_EVASION) still retains STAT_ARMOUR_TO_DEFLECT.
+    let armour_only = ArchetypeMask.empty()
+    armour_only.set(ARCH_ARMOUR)
+    let p44371_ar = parse_node_stats(.Notable, n44371.name, n44371.stats.view_of(), armour_only)
+    assert lookup_delta(p44371_ar.deltas.view_of(), sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT) == 20.0
+
+    // Verify EV-derived deflection node (24736 Knight of Chitus) stays on STAT_EV_TO_DEFLECT.
+    let n24736 = raw.nodes[find_raw_node_idx(raw, 24736i32)]
+    let p24736 = parse_node_stats(.Notable, n24736.name, n24736.stats.view_of(), all_arch)
+    assert lookup_delta(p24736.deltas.view_of(), sebbuild.poe_types.STAT_EV_TO_DEFLECT) == 12.0
+    assert lookup_delta(p24736.deltas.view_of(), sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT) == 0.0
+
+    // Verify ascendancy StatBlock aggregation (stat_bridge.blood) preserves STAT_ARMOUR_TO_DEFLECT = 20.0.
+    let merc = build_tree_bundle_default(raw, "Mercenary", all_arch)
+    let asc_sb = sebbuild.poe_types.StatBlock.new()
+    let asc_ids: [i32; 1] = [44371i32]
+    aggregate_asc_node_stats(merc, asc_ids, mut asc_sb)
+    assert asc_sb.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT) == 20.0
+
+    // 2. R22 MAA 3 #4: Rage on Ignite (14205 and 7720) -> STAT_RAGE_ON_IGNITE = 1.0 (not TREE_STAT_RAGE_EFFECT_OR_GAIN).
+    let roi_ids: [i32; 2] = [14205i32, 7720i32]
+    for nid in roi_ids {
+        let nd = raw.nodes[find_raw_node_idx(raw, nid)]
+        assert nd.name == "Rage on Ignite"
+        let parsed = parse_node_stats(.Small, nd.name, nd.stats.view_of(), all_arch)
+        assert parsed.missed_count == 0i32
+        assert parsed.unparsed_lines.len() == 0u64
+        assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_RAGE_ON_IGNITE) == 1.0
+        assert lookup_delta(parsed.deltas.view_of(), TREE_STAT_RAGE_EFFECT_OR_GAIN) == 0.0
+    }
+
+    // Verify passive tree StatBlock aggregation (stat_bridge.blood) preserves STAT_RAGE_ON_IGNITE = 1.0.
+    let duelist = build_tree_bundle_default(raw, "Duelist", all_arch)
+    let roi_idxs = map_raw_ids_to_idxs(duelist, [14205i32])
+    let roi_sb = sebbuild.poe_types.StatBlock.new()
+    aggregate_tree_stats(duelist.csr, roi_idxs.view_of(), 1.0, -1i32, mut roi_sb)
+    assert roi_sb.get(sebbuild.poe_types.STAT_RAGE_ON_IGNITE) == 1.0
+    assert roi_sb.get(TREE_STAT_RAGE_EFFECT_OR_GAIN) == 0.0
 }
