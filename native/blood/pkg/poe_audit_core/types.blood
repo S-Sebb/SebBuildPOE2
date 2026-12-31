@@ -110,6 +110,10 @@ pub struct StageAuditContext {
     pub required_slots_count: i32 = 0i32,
     pub exp_clear_dps_floor: f64 = 0.0,
     pub allow_unverified_pob_ehp: bool = true,
+    pub unverified_ascendancy_grant: bool = false,
+    pub unverified_ascendancy_skills: Vec<str> = [],
+    pub unverified_item_grant: bool = false,
+    pub unverified_item_skills: Vec<str> = [],
     pub prev_stage: Option<sebbuild.poe_types.UnifiedStageResult> = .None,
     pub earlier_stages: Vec<sebbuild.poe_types.UnifiedStageResult> = [],
 }
@@ -216,4 +220,24 @@ pub fn i32_vec_contains(xs: [i32], target: i32) -> bool {
         if x == target { return true }
     }
     false
+}
+
+pub fn norm_str_vec_contains(xs: [str], target: str) -> bool {
+    let tk = sebbuild.poe_types.norm_key(target)
+    for x in xs {
+        if sebbuild.poe_types.norm_key(x) == tk { return true }
+    }
+    false
+}
+
+pub fn is_skill_grant_unverified(
+    flag_all: bool,
+    listed_skills: [str],
+    skill_name: str,
+) -> bool {
+    if !listed_skills.is_empty() {
+        norm_str_vec_contains(listed_skills, skill_name)
+    } else {
+        flag_all
+    }
 }

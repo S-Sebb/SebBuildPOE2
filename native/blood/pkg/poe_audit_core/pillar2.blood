@@ -182,7 +182,22 @@ pub fn audit_pillar_2_optimality(
     if max_rem >= 30.0 - 1e-6 {
         let enabled_slots = 0i32
         for sk in st.skills {
-            if sk.enabled && !sk.granted_by_asc && !sk.granted_by_item { enabled_slots = enabled_slots + 1i32 }
+            if !sk.enabled { continue }
+            let unv_asc = sk.granted_by_asc
+                && is_skill_grant_unverified(
+                    ctx.unverified_ascendancy_grant,
+                    ctx.unverified_ascendancy_skills.view_of(),
+                    sk.name,
+                )
+            let unv_item = sk.granted_by_item
+                && is_skill_grant_unverified(
+                    ctx.unverified_item_grant,
+                    ctx.unverified_item_skills.view_of(),
+                    sk.name,
+                )
+            let verified_asc = sk.granted_by_asc && !unv_asc
+            let verified_item = sk.granted_by_item && !unv_item
+            if !verified_asc && !verified_item { enabled_slots = enabled_slots + 1i32 }
         }
         if enabled_slots < effective_skill_slot_cap(st) {
             for cand in ctx.spirit_candidates {

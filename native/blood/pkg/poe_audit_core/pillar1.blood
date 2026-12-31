@@ -373,6 +373,21 @@ pub fn effective_skill_slot_cap(st: sebbuild.poe_types.BuildState) -> i32 {
     MAX_SKILL_SLOTS + unset_ring_count
 }
 
+fn has_skill_provenance_finding(
+    findings: [sebbuild.poe_types.AuditFinding],
+    sname: str,
+    code: str,
+    skill_name: str,
+) -> bool {
+    let needle = "'$skill_name'"
+    for f in findings {
+        if f.stage == sname && f.code == code && f.message.contains(needle) {
+            return true
+        }
+    }
+    false
+}
+
 fn audit_pillar_1_legality_inner(
     sr: sebbuild.poe_types.UnifiedStageResult,
     ctx: StageAuditContext,
@@ -400,26 +415,62 @@ fn audit_pillar_1_legality_inner(
         }
     }
 
-    // 1.2 Skill slot cap (9 non-granted enabled skill slots + 1 per equipped Unset Ring; ascendancy/verified item-granted skills are free)
+    // 1.2 Skill slot cap (9 non-granted enabled skill slots + 1 per equipped Unset Ring; verified ascendancy/item-granted skills are free)
     let enabled_slots = 0i32
     for sk in st.skills {
         if !sk.enabled { continue }
-        let verified_item_grant = if sk.granted_by_item {
+        let caller_unverified_item = sk.granted_by_item
+            && is_skill_grant_unverified(
+                ctx.unverified_item_grant,
+                ctx.unverified_item_skills.view_of(),
+                sk.name,
+            )
+        let verified_item_grant = if sk.granted_by_item && !caller_unverified_item {
             has_equipped_item_granting_skill(st.items.view_of(), sk.name)
         } else {
             false
         }
         if sk.granted_by_item && !verified_item_grant {
-            push_finding(
-                mut findings,
-                1i32,
-                .Critical,
-                sname,
-                "UNVERIFIED_ITEM_GRANT",
-                "Skill '${sk.name}' has granted_by_item=true without a granting item equipped",
-            )
+            if !has_skill_provenance_finding(findings.view_of(), sname, "UNVERIFIED_ITEM_GRANT", sk.name)
+                && !has_skill_provenance_finding(findings.view_of(), sname, "MISSING_GRANTING_UNIQUE", sk.name)
+            {
+                let item_msg = if caller_unverified_item {
+                    "Skill '${sk.name}' has granted_by_item=true without a verified granting item equipped on active weapon set(s)"
+                } else {
+                    "Skill '${sk.name}' has granted_by_item=true without a granting item equipped"
+                }
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .Critical,
+                    sname,
+                    "UNVERIFIED_ITEM_GRANT",
+                    item_msg,
+                )
+            }
         }
-        if !sk.granted_by_asc && !verified_item_grant {
+        let caller_unverified_asc = sk.granted_by_asc
+            && is_skill_grant_unverified(
+                ctx.unverified_ascendancy_grant,
+                ctx.unverified_ascendancy_skills.view_of(),
+                sk.name,
+            )
+        let verified_asc_grant = sk.granted_by_asc && !caller_unverified_asc
+        if caller_unverified_asc {
+            if !has_skill_provenance_finding(findings.view_of(), sname, "UNVERIFIED_ASCENDANCY_GRANT", sk.name)
+                && !has_skill_provenance_finding(findings.view_of(), sname, "MISSING_GRANTING_ASCENDANCY", sk.name)
+            {
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .Critical,
+                    sname,
+                    "UNVERIFIED_ASCENDANCY_GRANT",
+                    "Skill '${sk.name}' has granted_by_asc=true without a verified allocated granting ascendancy node and matching variant",
+                )
+            }
+        }
+        if !verified_asc_grant && !verified_item_grant {
             enabled_slots = enabled_slots + 1i32
         }
     }

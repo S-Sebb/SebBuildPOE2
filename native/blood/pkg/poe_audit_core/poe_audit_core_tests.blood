@@ -1556,3 +1556,191 @@ test "w17a-16 pillar 1 rejects unverified granted_by_item and counts it against 
     assert !has_code(f_imp_ok.view_of(), "UNVERIFIED_ITEM_GRANT")
     assert !has_code(f_imp_ok.view_of(), "SKILL_SLOTS_EXCEEDED")
 }
+
+test "w19a-12 unverified granted_by_asc and granted_by_item count against skill slot cap" {
+    // 1. Default StageAuditContext stays backward-compatible when caller does not flag unverified_ascendancy_grant.
+    let sr_overflow = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_overflow.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_overflow.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Shadow Assault",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        granted_by_asc: true,
+    })
+    let f_default = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_overflow, StageAuditContext {}, mut f_default)
+    assert !has_code(f_default.view_of(), "UNVERIFIED_ASCENDANCY_GRANT")
+    assert !has_code(f_default.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // 2. With unverified_ascendancy_grant=true, ordinary skill 'Shadow Assault' counts toward slot cap (10 > 9)
+    //    and emits CRITICAL UNVERIFIED_ASCENDANCY_GRANT.
+    let f_unv = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(
+        sr_overflow,
+        StageAuditContext { unverified_ascendancy_grant: true },
+        mut f_unv,
+    )
+    assert has_critical_code(f_unv.view_of(), "UNVERIFIED_ASCENDANCY_GRANT")
+    assert has_code(f_unv.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // 3. Duplicate suppression: if caller already emitted MISSING_GRANTING_ASCENDANCY for 'Shadow Assault',
+    //    do not emit a duplicate UNVERIFIED_ASCENDANCY_GRANT, while still enforcing the slot cap.
+    let f_dup = Vec.new<sebbuild.poe_types.AuditFinding>()
+    push_finding(
+        mut f_dup,
+        1i32,
+        .Critical,
+        "Chase",
+        "MISSING_GRANTING_ASCENDANCY",
+        "Ascendancy skill 'Shadow Assault' requires ascendancy node 0 (with matching variant choice)",
+    )
+    audit_pillar_1_legality(
+        sr_overflow,
+        StageAuditContext { unverified_ascendancy_grant: true },
+        mut f_dup,
+    )
+    assert !has_code(f_dup.view_of(), "UNVERIFIED_ASCENDANCY_GRANT")
+    assert has_code(f_dup.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // 4. Per-skill list precision: genuine ascendancy skill stays exempt while bogus skill counts (case-insensitive).
+    let sr_mixed = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..6i32 {
+        sr_mixed.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_mixed.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Herald of Chayula",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        granted_by_asc: true,
+    })
+    sr_mixed.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Shadow Assault",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        granted_by_asc: true,
+    })
+    let f_mixed_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(
+        sr_mixed,
+        StageAuditContext { unverified_ascendancy_skills: ["shadow assault"] },
+        mut f_mixed_ok,
+    )
+    let unv_asc_count = 0i32
+    let flagged_herald = false
+    for f in f_mixed_ok {
+        if f.code == "UNVERIFIED_ASCENDANCY_GRANT" {
+            unv_asc_count = unv_asc_count + 1i32
+            if f.message.contains("Herald of Chayula") {
+                flagged_herald = true
+            }
+        }
+    }
+    assert unv_asc_count == 1i32
+    assert !flagged_herald
+    // 8 normal + 1 bogus = 9 (fits cap); 1 genuine ascendancy skill stays free.
+    assert !has_code(f_mixed_ok.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    sr_mixed.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Normal_Extra",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+    })
+    let f_mixed_over = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(
+        sr_mixed,
+        StageAuditContext { unverified_ascendancy_skills: ["shadow assault"] },
+        mut f_mixed_over,
+    )
+    assert has_critical_code(f_mixed_over.view_of(), "UNVERIFIED_ASCENDANCY_GRANT")
+    assert has_code(f_mixed_over.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // 5. Symmetric unverified_item_skills overrides name/line match (e.g. caller detected active WS mismatch).
+    let sr_item_ws = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_item_ws.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_item_ws.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Unique,
+        name: "Agnar",
+        base_name: "Vampiric Longsword",
+    })
+    sr_item_ws.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Fangs of Agnar",
+        enabled: true,
+        weapon_sets_mask: 2u8,
+        granted_by_item: true,
+    })
+    let f_item_ws = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(
+        sr_item_ws,
+        StageAuditContext { unverified_item_skills: ["fangs of agnar"] },
+        mut f_item_ws,
+    )
+    assert has_critical_code(f_item_ws.view_of(), "UNVERIFIED_ITEM_GRANT")
+    assert has_code(f_item_ws.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // 6. Pillar 2 parity: spoofed granted_by_asc skill fills the 9th slot when unverified_ascendancy_grant=true.
+    let sr_p2 = make_clean_stage(9i32, "Late", .Late)
+    for i in 0i32..6i32 {
+        sr_p2.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_p2.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Shadow Assault",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        granted_by_asc: true,
+    })
+    let normal_aura = SpiritCandidate {
+        name: "Ghost Dance",
+        reservation_spirit: 30.0,
+        must_be_both_weapon_sets: false,
+        is_herald: false,
+        objective_gain: 0.25,
+        legal: true,
+    }
+    let f_p2_default = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr_p2,
+        StageAuditContext {
+            effective_passive_budget: 4i32,
+            spirit_ws1_unreserved: 30.0,
+            spirit_ws2_unreserved: 0.0,
+            spirit_candidates: [normal_aura.clone()],
+        },
+        mut f_p2_default,
+    )
+    assert has_code(f_p2_default.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+
+    let f_p2_unv = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr_p2,
+        StageAuditContext {
+            effective_passive_budget: 4i32,
+            spirit_ws1_unreserved: 30.0,
+            spirit_ws2_unreserved: 0.0,
+            spirit_candidates: [normal_aura],
+            unverified_ascendancy_grant: true,
+        },
+        mut f_p2_unv,
+    )
+    assert !has_code(f_p2_unv.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+}
