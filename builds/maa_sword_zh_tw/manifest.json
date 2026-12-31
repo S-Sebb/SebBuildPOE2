@@ -1,7 +1,7 @@
 {
   "id": "maa_sword_zh_tw",
   "name": "Master at Arms Sword",
-  "version": "9.0.0",
+  "version": "1.0.0",
   "game_version": "1.0",
   "built_with_project_version": "0.1.0",
   "language": "zh-TW",
@@ -10,5 +10,5 @@
   "stages_dir": "stages",
   "pob2_dir": "pob2",
   "stage_count": 10,
-  "pob_link_key": "master_at_arms_sword_10stage"
+  "pob_link_key": "maa_sword"
 }
