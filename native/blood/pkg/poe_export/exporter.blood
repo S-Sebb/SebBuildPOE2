@@ -1247,6 +1247,134 @@ fn skill_tooltip(
 // State-derived description (strictly capped at <= 8 lines, zero prose drift)
 // ---------------------------------------------------------------------------
 
+fn is_boss_ws_indicator_skill(eq: sebbuild.poe_types.EquippedSkill) -> bool {
+    let nk = sebbuild.poe_types.norm_key(eq.name)
+    let nr = sebbuild.poe_types.norm_key(eq.role)
+    nk == "attrition"
+        || nk == "war banner"
+        || nk == "blood of the arena"
+        || nk == "sniper's mark"
+        || nk == "skewer"
+        || nr == "mark"
+        || nr == "warcry"
+}
+
+fn is_clear_ws_indicator_skill(eq: sebbuild.poe_types.EquippedSkill) -> bool {
+    let nk = sebbuild.poe_types.norm_key(eq.name)
+    nk == "herald of thunder"
+        || nk == "herald of ash"
+        || nk == "herald of ice"
+        || nk == "wind dancer"
+}
+
+fn resolve_role_ws_mask(
+    raw_mask: u8,
+    is_boss: bool,
+    enabled_skills: [sebbuild.poe_types.EquippedSkill],
+) -> u8 {
+    let m = raw_mask & 3u8
+    if m != 3u8 {
+        return m
+    }
+    let ws1_boss = false
+    let ws2_boss = false
+    let ws1_clear = false
+    let ws2_clear = false
+    for eq in enabled_skills {
+        let in1 = (eq.weapon_sets_mask & 1u8) != 0u8
+        let in2 = (eq.weapon_sets_mask & 2u8) != 0u8
+        if in1 == in2 { continue }
+        if is_boss_ws_indicator_skill(eq) {
+            if in1 { ws1_boss = true } else { ws2_boss = true }
+        }
+        if is_clear_ws_indicator_skill(eq) {
+            if in1 { ws1_clear = true } else { ws2_clear = true }
+        }
+    }
+    if is_boss {
+        if ws2_boss && !ws1_boss { 2u8 }
+        else if ws1_boss && !ws2_boss { 1u8 }
+        else if ws1_clear && !ws2_clear { 2u8 }
+        else if ws2_clear && !ws1_clear { 1u8 }
+        else { 3u8 }
+    } else {
+        if ws1_clear && !ws2_clear { 1u8 }
+        else if ws2_clear && !ws1_clear { 2u8 }
+        else if ws2_boss && !ws1_boss { 1u8 }
+        else if ws1_boss && !ws2_boss { 2u8 }
+        else { 3u8 }
+    }
+}
+
+fn has_life_spend_mechanism_for_boss_ws(
+    st: sebbuild.poe_types.BuildState,
+    enabled_skills: [sebbuild.poe_types.EquippedSkill],
+    boss_eff_ws: u8,
+    boss_eff_ws_bit: u8,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
+) -> bool {
+    // 1. Any non-Skewer enabled skill on the Boss WS linked to a life-cost support gem.
+    // Priority-1: data/poe2db_1.0/Support_Gems.txt:1040-1042, 1476-1482
+    // (Atalui's Bloodletting, Lifetap, Paquate's Pact).
+    for eq in enabled_skills {
+        if sebbuild.poe_types.norm_key(eq.name) == "skewer" { continue }
+        if (eq.weapon_sets_mask & boss_eff_ws_bit) == 0u8 { continue }
+        for sn in eq.supports {
+            let snk = sebbuild.poe_types.norm_key(sn)
+            if snk == "atalui's bloodletting" || snk == "lifetap" || snk == "paquate's pact" {
+                return true
+            }
+        }
+    }
+    // 2. Active Blood Magic keystone or Sanguimancy life cost on tree/jewels/gear.
+    let arch = sebbuild.poe_tree_data.ArchetypeMask.all()
+    let (alloc_ids, alloc_set, amulet_anoint) = collect_ws_alloc_ids_and_anoint(st, boss_eff_ws)
+    if alloc_set.contains(sebbuild.poe_types.KS_BLOOD_MAGIC) {
+        return true
+    }
+    let (jewel_deltas, suppressed_set) = collect_ws_jewel_deltas_and_suppressed(
+        st, boss_eff_ws, alloc_ids.view_of(), alloc_set, amulet_anoint, arch,
+        raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+    )
+    for sd in jewel_deltas {
+        if (sd.id == sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG || sd.id == sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST)
+            && sd.val > 0.0
+        {
+            return true
+        }
+    }
+    if raw_tree.nodes.len() > 0u64 {
+        let seen_nids = Set.new<i32>()
+        let tree_deltas = Vec.new<sebbuild.poe_types.StatDelta>()
+        for nid in alloc_ids {
+            if suppressed_set.contains(nid) { continue }
+            append_node_tree_deltas(raw_tree, nid, arch, mut seen_nids, mut tree_deltas)
+        }
+        for sd in tree_deltas {
+            if (sd.id == sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG || sd.id == sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST)
+                && sd.val > 0.0
+            {
+                return true
+            }
+        }
+    }
+    for it in st.items {
+        if !is_item_active_for_ws_in_export(st.items.view_of(), it.slot, boss_eff_ws) { continue }
+        for sd in it.global_stats {
+            if (sd.id == sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG || sd.id == sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST)
+                && sd.val > 0.0
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
 fn format_ws_badge(mask: u8, is_zh: bool) -> str {
     let in1 = (mask & 1u8) != 0u8
     let in2 = (mask & 2u8) != 0u8
@@ -1416,6 +1544,8 @@ fn state_derived_description_with_items_and_tree(
     let non_glory_utils_ws1 = Vec.new<str>()
     let non_glory_utils_ws2 = Vec.new<str>()
     let has_skewer_m12 = false
+    let skewer_mask: u8 = 0u8
+    let skewer_has_zerphi = false
     let skewer_disp = ""
     let skewer_boss_lbl = ""
     let persistent_names = Vec.new<str>()
@@ -1537,12 +1667,16 @@ fn state_derived_description_with_items_and_tree(
                 // Priority-1: data/poe2db_1.0/Skewer.txt:49-52, 281-285 & Keywords.txt:3747-3758:
                 // Even with role "travel", Skewer runs in Boss fights to deal direct damage and open an
                 // 8%/16% max-Life Weakness segment (+20% more damage while open).
-                let sk_lbl = if is_zh { "${nm}（開破綻）" } else { "${nm} (open Weakness)" }
+                // Weapon-set filtering and Zerphi's Infamy Glory gating are applied after boss_ws_mask is resolved.
                 has_skewer_m12 = true
+                skewer_mask = skewer_mask | m12
+                for sn in eq.supports {
+                    if sebbuild.poe_types.norm_key(sn) == "zerphi's infamy" {
+                        skewer_has_zerphi = true
+                    }
+                }
                 skewer_disp = nm.clone()
-                skewer_boss_lbl = sk_lbl.clone()
-                if in2 { push_unique_str(mut non_glory_utils_ws2, sk_lbl) }
-                if in1 { push_unique_str(mut non_glory_utils_ws1, sk_lbl) }
+                skewer_boss_lbl = if is_zh { "${nm}（開破綻）" } else { "${nm} (open Weakness)" }
             } else if nr == "warcry" || nr == "mark" || nr == "utility" {
                 if in2 { push_unique_str(mut non_glory_utils_ws2, nm) }
                 if in1 { push_unique_str(mut non_glory_utils_ws1, nm) }
@@ -1601,6 +1735,11 @@ fn state_derived_description_with_items_and_tree(
         boss_ws_mask = clear_ws_mask
     }
 
+    // Disambiguate mask-3 (Set I/II) primary skills using set-exclusive boss vs clear indicators
+    // (matching poe_sim/evaluator.blood active_ws_for_skill fallback and role-specific buffs).
+    clear_ws_mask = resolve_role_ws_mask(clear_ws_mask, false, enabled.view_of())
+    boss_ws_mask = resolve_role_ws_mask(boss_ws_mask, true, enabled.view_of())
+
     let non_glory_utils = Vec.new<str>()
     let boss_has_ws1 = (boss_ws_mask & 1u8) != 0u8
     let boss_has_ws2 = (boss_ws_mask & 2u8) != 0u8
@@ -1614,8 +1753,48 @@ fn state_derived_description_with_items_and_tree(
     } else {
         for nm in non_glory_utils_ws1 { push_unique_str(mut non_glory_utils, nm) }
     }
-    if has_skewer_m12 && !skewer_boss_lbl.is_empty() && !boss_names.contains(skewer_disp) {
-        push_unique_str(mut non_glory_utils, skewer_boss_lbl)
+
+    // Filter Skewer strictly to the active Boss weapon set (never list WS1-only Skewer in a WS2 Boss rotation).
+    let boss_eff_ws_bit: u8 = if boss_has_ws2 { 2u8 } else if boss_has_ws1 { 1u8 } else { 0u8 }
+    let boss_eff_ws: u8 = if boss_has_ws2 { 2u8 } else { 1u8 }
+    let skewer_on_boss_ws = has_skewer_m12 && (skewer_mask & boss_eff_ws_bit) != 0u8
+    let has_boss_life_spend = false
+    if skewer_on_boss_ws && skewer_has_zerphi {
+        has_boss_life_spend = has_life_spend_mechanism_for_boss_ws(
+            st,
+            enabled.view_of(),
+            boss_eff_ws,
+            boss_eff_ws_bit,
+            raw_tree,
+            geom_opt,
+            td_opt,
+            item_db_opt,
+            pale_sovereign_affinities,
+        )
+    }
+    let glory_skewer_lbl = ""
+    let skewer_missing_life_spend_caution = ""
+    if skewer_on_boss_ws && !skewer_boss_lbl.is_empty() {
+        if skewer_has_zerphi {
+            // Priority-1: data/poe2db_1.0/Support_Gems.txt:1356-1359 (Zerphi's Infamy):
+            // Glory-gated (requires spending 1,000 Life on other skills to reach 50 Glory).
+            if has_boss_life_spend {
+                glory_skewer_lbl = if is_zh {
+                    "${skewer_disp}（榮耀門檻：先透過其他技能耗 1,000 生命集榮耀後開破綻）"
+                } else {
+                    "${skewer_disp} (Glory-gated: spend 1,000 Life on other skills first, then use to open Weakness)"
+                }
+            } else {
+                let znm = loc_support_name("Zerphi's Infamy", locale, gem_db, zh_dict)
+                skewer_missing_life_spend_caution = if is_zh {
+                    "${skewer_disp} 串聯${znm}（需先耗 1,000 生命集榮耀），但打王套裝無其他耗血機制"
+                } else {
+                    "${skewer_disp} is linked to ${znm} (requires 1,000 Life spent on other skills for Glory) but Boss set has no Life-spending mechanism"
+                }
+            }
+        } else if !boss_names.contains(skewer_disp) {
+            push_unique_str(mut non_glory_utils, skewer_boss_lbl)
+        }
     }
 
     let sets_differ = ws1_only.len() > 0u64 || ws2_only.len() > 0u64 || ws3_only.len() > 0u64
@@ -1630,12 +1809,17 @@ fn state_derived_description_with_items_and_tree(
 
     // Cautions derived purely from actual state
     let cautions = Vec.new<str>()
-    let (ws1_res, ws2_res) = compute_stage_ele_res_pair_pct(sr, stage_spec)
+    let (ws1_res, ws2_res) = compute_stage_ele_res_pair_pct_with_context(
+        sr, stage_spec, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
+    )
     let (ws1_caps, ws2_caps) = compute_stage_ele_res_caps_pair_pct(
         sr, gem_db, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
     )
     if format_stage_ele_res_caution(stage_spec.stage_num, is_campaign, ws1_res, ws2_res, ws1_caps, ws2_caps, locale) is .Some(res_caut) {
         cautions.push(res_caut)
+    }
+    if !skewer_missing_life_spend_caution.is_empty() {
+        cautions.push(skewer_missing_life_spend_caution)
     }
     let has_berserk = false
     let has_silas = false
@@ -1751,14 +1935,25 @@ fn state_derived_description_with_items_and_tree(
         lines.push("<rgb(255, 105, 105)>{清怪：}${clr_ws_pfx}${clr_str}")
 
         let boss_seq = Vec.new<str>()
-        let boss_has_skewer_primary = has_skewer_m12 && !skewer_disp.is_empty() && boss_names.contains(skewer_disp)
+        let boss_has_skewer_primary = skewer_on_boss_ws && !skewer_disp.is_empty() && boss_names.contains(skewer_disp)
         for nm in non_glory_utils {
             if boss_has_skewer_primary && nm == skewer_boss_lbl { continue }
             push_unique_str(mut boss_seq, nm)
         }
         for nm in boss_names {
-            let lbl = if boss_has_skewer_primary && nm == skewer_disp { skewer_boss_lbl.clone() } else { nm.clone() }
+            let lbl = if boss_has_skewer_primary && nm == skewer_disp {
+                if skewer_has_zerphi {
+                    if !glory_skewer_lbl.is_empty() { glory_skewer_lbl.clone() } else { nm.clone() }
+                } else {
+                    skewer_boss_lbl.clone()
+                }
+            } else {
+                nm.clone()
+            }
             push_unique_str(mut boss_seq, lbl)
+        }
+        if skewer_on_boss_ws && skewer_has_zerphi && !boss_has_skewer_primary && !glory_skewer_lbl.is_empty() {
+            push_unique_str(mut boss_seq, glory_skewer_lbl)
         }
         let boss_str = if boss_seq.len() > 0u64 { std.text.join(boss_seq, " → ") } else { "主攻" }
         let boss_ws_pfx = if sets_differ { format_ws_badge(boss_ws_mask, true) } else { "" }
@@ -1821,14 +2016,25 @@ fn state_derived_description_with_items_and_tree(
         lines.push("<rgb(110, 195, 255)>{Clear:} ${clr_ws_pfx}${clr_str}")
 
         let boss_seq = Vec.new<str>()
-        let boss_has_skewer_primary = has_skewer_m12 && !skewer_disp.is_empty() && boss_names.contains(skewer_disp)
+        let boss_has_skewer_primary = skewer_on_boss_ws && !skewer_disp.is_empty() && boss_names.contains(skewer_disp)
         for nm in non_glory_utils {
             if boss_has_skewer_primary && nm == skewer_boss_lbl { continue }
             push_unique_str(mut boss_seq, nm)
         }
         for nm in boss_names {
-            let lbl = if boss_has_skewer_primary && nm == skewer_disp { skewer_boss_lbl.clone() } else { nm.clone() }
+            let lbl = if boss_has_skewer_primary && nm == skewer_disp {
+                if skewer_has_zerphi {
+                    if !glory_skewer_lbl.is_empty() { glory_skewer_lbl.clone() } else { nm.clone() }
+                } else {
+                    skewer_boss_lbl.clone()
+                }
+            } else {
+                nm.clone()
+            }
             push_unique_str(mut boss_seq, lbl)
+        }
+        if skewer_on_boss_ws && skewer_has_zerphi && !boss_has_skewer_primary && !glory_skewer_lbl.is_empty() {
+            push_unique_str(mut boss_seq, glory_skewer_lbl)
         }
         let boss_str = if boss_seq.len() > 0u64 { std.text.join(boss_seq, " -> ") } else { "Primary" }
         let boss_ws_pfx = if sets_differ { format_ws_badge(boss_ws_mask, false) } else { "" }
@@ -3233,9 +3439,32 @@ fn find_non_kalandra_opposite_ring_export(
     .None
 }
 
-fn compute_stage_ele_res_pair_pct(
+fn fold_ele_res_deltas(
+    deltas: [sebbuild.poe_types.StatDelta],
+    mut f: f64,
+    mut c: f64,
+    mut l: f64,
+) {
+    for sd in deltas {
+        if sd.id == sebbuild.poe_types.STAT_FIRE_RES { f = f + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_COLD_RES { c = c + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_LIGHT_RES { l = l + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_ALL_ELE_RES {
+            f = f + sd.val
+            c = c + sd.val
+            l = l + sd.val
+        }
+    }
+}
+
+fn compute_stage_ele_res_pair_pct_with_context(
     stage_res: sebbuild.poe_types.UnifiedStageResult,
     stage_spec: sebbuild.poe_types.StageSpec,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
 ) -> (Option<(f64, f64, f64)>, Option<(f64, f64, f64)>) {
     let d1 = stage_res.sim.def_ws1
     let d2 = stage_res.sim.def_ws2
@@ -3262,7 +3491,7 @@ fn compute_stage_ele_res_pair_pct(
     }
 
     // Fallback when DefenseSummary.net_*_res_pct fields were not populated (e.g. JSON load):
-    // reconstruct per-WS (fire, cold, light) tuples using the same WS1/WS2 mirroring rule as caps.
+    // reconstruct per-WS (fire, cold, light) tuples from campaign + gear + active jewels + allocated tree.
     let st = stage_res.state
     let camp = sebbuild.poe_mechanics.resolve_campaign_rewards(
         st.campaign_choices,
@@ -3283,16 +3512,7 @@ fn compute_stage_ele_res_pair_pct(
         let df: f64 = 0.0
         let dc: f64 = 0.0
         let dl: f64 = 0.0
-        for sd in it.global_stats {
-            if sd.id == sebbuild.poe_types.STAT_FIRE_RES { df = df + sd.val }
-            else if sd.id == sebbuild.poe_types.STAT_COLD_RES { dc = dc + sd.val }
-            else if sd.id == sebbuild.poe_types.STAT_LIGHT_RES { dl = dl + sd.val }
-            else if sd.id == sebbuild.poe_types.STAT_ALL_ELE_RES {
-                df = df + sd.val
-                dc = dc + sd.val
-                dl = dl + sd.val
-            }
-        }
+        fold_ele_res_deltas(it.global_stats.view_of(), mut df, mut dc, mut dl)
         // Priority-1: data/poe2db_1.0/Kalandras_Touch.txt:42, 90-91 ("Reflects opposite Ring").
         if (it.slot == .Ring1 || it.slot == .Ring2) && item_is_kalandra_export(it) {
             if find_non_kalandra_opposite_ring_export(st.items.view_of(), it.slot) is .Some(opp) {
@@ -3320,7 +3540,57 @@ fn compute_stage_ele_res_pair_pct(
             l2 = l2 + dl
         }
     }
+
+    // Active jewel resistances (e.g. Controlled Metamorphosis -10% all ele res) and allocated tree resistances.
+    let arch = sebbuild.poe_tree_data.ArchetypeMask.all()
+    let (alloc_ids_1, alloc_set_1, anoint_1) = collect_ws_alloc_ids_and_anoint(st, 1u8)
+    let (j_deltas_1, sup_1) = collect_ws_jewel_deltas_and_suppressed(
+        st, 1u8, alloc_ids_1.view_of(), alloc_set_1, anoint_1, arch,
+        raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+    )
+    fold_ele_res_deltas(j_deltas_1.view_of(), mut f1, mut c1, mut l1)
+    if raw_tree.nodes.len() > 0u64 {
+        let seen_1 = Set.new<i32>()
+        let t_deltas_1 = Vec.new<sebbuild.poe_types.StatDelta>()
+        for nid in alloc_ids_1 {
+            if sup_1.contains(nid) { continue }
+            append_node_tree_deltas(raw_tree, nid, arch, mut seen_1, mut t_deltas_1)
+        }
+        fold_ele_res_deltas(t_deltas_1.view_of(), mut f1, mut c1, mut l1)
+    }
+
+    let (alloc_ids_2, alloc_set_2, anoint_2) = collect_ws_alloc_ids_and_anoint(st, 2u8)
+    let (j_deltas_2, sup_2) = collect_ws_jewel_deltas_and_suppressed(
+        st, 2u8, alloc_ids_2.view_of(), alloc_set_2, anoint_2, arch,
+        raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+    )
+    fold_ele_res_deltas(j_deltas_2.view_of(), mut f2, mut c2, mut l2)
+    if raw_tree.nodes.len() > 0u64 {
+        let seen_2 = Set.new<i32>()
+        let t_deltas_2 = Vec.new<sebbuild.poe_types.StatDelta>()
+        for nid in alloc_ids_2 {
+            if sup_2.contains(nid) { continue }
+            append_node_tree_deltas(raw_tree, nid, arch, mut seen_2, mut t_deltas_2)
+        }
+        fold_ele_res_deltas(t_deltas_2.view_of(), mut f2, mut c2, mut l2)
+    }
+
     (.Some((f1, c1, l1)), .Some((f2, c2, l2)))
+}
+
+fn compute_stage_ele_res_pair_pct(
+    stage_res: sebbuild.poe_types.UnifiedStageResult,
+    stage_spec: sebbuild.poe_types.StageSpec,
+) -> (Option<(f64, f64, f64)>, Option<(f64, f64, f64)>) {
+    compute_stage_ele_res_pair_pct_with_context(
+        stage_res,
+        stage_spec,
+        .None,
+        empty_raw_tree(),
+        .None,
+        .None,
+        Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(),
+    )
 }
 
 fn compute_stage_min_ele_res_pct(
@@ -4476,8 +4746,9 @@ fn collect_ws_jewel_deltas_and_suppressed(
                 }
                 let aff_items = Vec.new<sebbuild.poe_jewels.AffinityItem>()
                 if has_psd {
+                    // Priority-1: Pale_Sovereigns_Demand.txt:387-392, uniques_1.0.json:30074, 31275-31278:
+                    // Count every equipped item across ALL weapon sets once per equipped item (including opposite-set weapons/offhands).
                     for it in state_eff.items.view_of() {
-                        if !is_item_active_for_ws_in_export(state_eff.items.view_of(), it.slot, eff_ws) { continue }
                         aff_items.push(infer_affinity_tags_for_item_export(item_db_opt, it))
                     }
                 }
@@ -4517,6 +4788,16 @@ fn collect_ws_jewel_deltas_and_suppressed(
                 }
                 for kv in jev_det.output.unmapped_stats {
                     if kv.0 == "flesh_crucible_less_damage" { continue }
+                    // Priority-1: data/poe2db_1.0/Heart_of_the_Well.txt:459-462
+                    // ("+1% to all Maximum Elemental Resistances").
+                    if kv.0 == "all_max_ele_res" {
+                        if kv.1 != 0.0 && std.f64.is_finite(kv.1) {
+                            jewel_deltas.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_FIRE_RES, val: kv.1 })
+                            jewel_deltas.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_COLD_RES, val: kv.1 })
+                            jewel_deltas.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_LIGHT_RES, val: kv.1 })
+                        }
+                        continue
+                    }
                     match sebbuild.poe_types.resolve_gear_stat_id(kv.0) {
                         .Some(sid) => {
                             if kv.1 != 0.0 && std.f64.is_finite(kv.1) {
@@ -5032,6 +5313,259 @@ fn compute_augment_eff_mult(
     if mult > 0.0 { mult } else { 0.0 }
 }
 
+fn normalize_augment_slot_export(slot_raw: str) -> str {
+    let low = sebbuild.poe_types.norm_key(slot_raw)
+    if low == "body armour" || low == "body_armour" { "body" }
+    else if low == "martial weapon" || low == "martial_weapon" { "weapon" }
+    else { low }
+}
+
+fn split_augment_paren_suffix_export(s: str) -> (str, str) {
+    let norm = sebbuild.poe_types.norm_key(s)
+    let n = norm.len()
+    if n == 0u64 || norm.byte(n - 1u64) != 41u8 {
+        return (norm, "")
+    }
+    let open_idx: u64 = n
+    let i = n - 1u64
+    while true {
+        if norm.byte(i) == 40u8 {
+            open_idx = i
+            break
+        }
+        if i == 0u64 { break }
+        i = i - 1u64
+    }
+    if open_idx >= n || open_idx == 0u64 {
+        return (norm, "")
+    }
+    let base_end = open_idx
+    while base_end > 0u64 && norm.byte(base_end - 1u64) == 32u8 {
+        base_end = base_end - 1u64
+    }
+    let base = sebbuild.poe_types.norm_key(norm[0u64..base_end])
+    let inner = normalize_augment_slot_export(norm[(open_idx + 1u64)..(n - 1u64)])
+    (base, inner)
+}
+
+fn resolve_item_class_for_augment_export(
+    item: sebbuild.poe_types.LiteralItem,
+    idb: sebbuild.poe_items.ItemDatabase,
+) -> str {
+    if item.base_id > 0u16 {
+        if idb.get_base(item.base_id) is .Some(bd) {
+            if !bd.item_class.is_empty() {
+                return bd.item_class.clone()
+            }
+        }
+    }
+    if !item.base_name.is_empty() {
+        if idb.find_base(item.base_name) is .Some(bid) {
+            if idb.get_base(bid) is .Some(bd) {
+                if !bd.item_class.is_empty() {
+                    return bd.item_class.clone()
+                }
+            }
+        }
+    }
+    match item.slot {
+        .Body => "Body Armours",
+        .Helmet => "Helmets",
+        .Gloves => "Gloves",
+        .Boots => "Boots",
+        _ => {
+            let bn = sebbuild.poe_types.norm_key(item.base_name)
+            if bn.contains("buckler") { "Bucklers" }
+            else if bn.contains("shield") { "Shields" }
+            else if bn.contains("dagger") || bn.contains("shank") || bn.contains("knife")
+                || bn.contains("kris") || bn.contains("stiletto") || bn.contains("sai")
+                || (bn.contains("blade") && bn.contains("fang")) { "Daggers" }
+            else if bn.contains("two hand sword") || bn.contains("2h sword")
+                || bn.contains("greatblade") || bn.contains("greatsword")
+                || bn.contains("claymore") || bn.contains("longblade")
+                || bn.contains("bastard sword") || bn.contains("zweihander") { "Two Hand Swords" }
+            else if bn.contains("sword") || bn.contains("sabre") || bn.contains("rapier")
+                || bn.contains("scimitar") || bn.contains("cutlass") || bn.contains("falchion")
+                || bn.contains("katana") || bn.contains("saber") { "One Hand Swords" }
+            else { "" }
+        },
+    }
+}
+
+fn augment_slot_compatible_export(aug_slot: str, item_class: str) -> bool {
+    let st = normalize_augment_slot_export(aug_slot)
+    if st == "trap" {
+        return false
+    }
+    if sebbuild.poe_items.is_armour_subslot(st) {
+        if st == "armour" && sebbuild.poe_items.is_armour_class(item_class) { return true }
+        if st == "body" && item_class == "Body Armours" { return true }
+        if st == "helmet" && item_class == "Helmets" { return true }
+        if st == "gloves" && item_class == "Gloves" { return true }
+        if st == "boots" && item_class == "Boots" { return true }
+        if st == "focus" && item_class == "Foci" { return true }
+        if (st == "shield" || st == "tower shield" || st == "buckler" || st == "targe" || st == "crest shield")
+            && sebbuild.poe_items.is_shield_class(item_class)
+        {
+            return true
+        }
+        return false
+    }
+    if sebbuild.poe_items.is_weapon_subslot(st) {
+        if st == "weapon" { return sebbuild.poe_items.is_martial_weapon_class(item_class) }
+        if st == "caster" { return sebbuild.poe_items.is_caster_weapon_class(item_class) }
+        if st == "bow" { return item_class == "Bows" }
+        if st == "crossbow" { return item_class == "Crossbows" }
+        if st == "dagger" { return item_class == "Daggers" }
+        if st == "claw" { return item_class == "Claws" }
+        if st == "flail" { return item_class == "Flails" }
+        if st == "one hand mace" { return item_class == "One Hand Maces" }
+        if st == "one hand sword" { return item_class == "One Hand Swords" }
+        if st == "one hand axe" { return item_class == "One Hand Axes" }
+        if st == "two hand mace" { return item_class == "Two Hand Maces" }
+        if st == "two hand sword" { return item_class == "Two Hand Swords" }
+        if st == "two hand axe" { return item_class == "Two Hand Axes" }
+        if st == "sword" { return item_class == "One Hand Swords" || item_class == "Two Hand Swords" }
+        if st == "quarterstaff" { return item_class == "Quarterstaves" }
+        if st == "spear" { return item_class == "Spears" }
+        if st == "talisman" { return item_class == "Talismans" }
+        if st == "wand" { return item_class == "Wands" }
+        if st == "staff" { return item_class == "Staves" }
+        if st == "sceptre" { return item_class == "Sceptres" }
+    }
+    false
+}
+
+fn specific_augment_slot_pref_export(item_class: str) -> (str, str) {
+    match item_class {
+        "Body Armours" => ("body", "armour"),
+        "Helmets" => ("helmet", "armour"),
+        "Gloves" => ("gloves", "armour"),
+        "Boots" => ("boots", "armour"),
+        "Foci" => ("focus", "armour"),
+        "Bucklers" => ("buckler", "armour"),
+        "Targes" => ("targe", "armour"),
+        "Crest Shields" => ("crest shield", "armour"),
+        "Tower Shields" => ("tower shield", "armour"),
+        "Shields" => ("shield", "armour"),
+        "Wands" => ("wand", "caster"),
+        "Staves" => ("staff", "caster"),
+        "Sceptres" => ("sceptre", "caster"),
+        "Bows" => ("bow", "weapon"),
+        "Crossbows" => ("crossbow", "weapon"),
+        "Daggers" => ("dagger", "weapon"),
+        "Claws" => ("claw", "weapon"),
+        "Flails" => ("flail", "weapon"),
+        "One Hand Maces" => ("one hand mace", "weapon"),
+        "One Hand Swords" => ("one hand sword", "weapon"),
+        "One Hand Axes" => ("one hand axe", "weapon"),
+        "Two Hand Maces" => ("two hand mace", "weapon"),
+        "Two Hand Swords" => ("two hand sword", "weapon"),
+        "Two Hand Axes" => ("two hand axe", "weapon"),
+        "Quarterstaves" => ("quarterstaff", "weapon"),
+        "Spears" => ("spear", "weapon"),
+        "Talismans" => ("talisman", "weapon"),
+        _ => ("", ""),
+    }
+}
+
+fn resolve_augment_id_for_item_export(
+    idb: sebbuild.poe_items.ItemDatabase,
+    item: sebbuild.poe_types.LiteralItem,
+    aug_nm: str,
+) -> Option<u16> {
+    let norm = sebbuild.poe_types.norm_key(aug_nm)
+    let (base_norm, paren_slot) = split_augment_paren_suffix_export(norm)
+    let item_class = resolve_item_class_for_augment_export(item, idb)
+
+    if !item_class.is_empty() {
+        if idb.augment_by_key.lookup_str(norm) is .Some(id) {
+            if id.to_u64() < idb.augments.len()
+                && augment_slot_compatible_export(idb.augments[id.to_u64()].slot_type, item_class)
+            {
+                return .Some(id)
+            }
+        }
+        if !paren_slot.is_empty() {
+            if idb.augment_by_name_slot.lookup_str("${base_norm}\t${paren_slot}") is .Some(id) {
+                if id.to_u64() < idb.augments.len()
+                    && augment_slot_compatible_export(idb.augments[id.to_u64()].slot_type, item_class)
+                {
+                    return .Some(id)
+                }
+            }
+            if idb.augment_by_key.lookup_str("${base_norm} (${paren_slot})") is .Some(id) {
+                if id.to_u64() < idb.augments.len()
+                    && augment_slot_compatible_export(idb.augments[id.to_u64()].slot_type, item_class)
+                {
+                    return .Some(id)
+                }
+            }
+        }
+        let (spec_pref, gen_pref) = specific_augment_slot_pref_export(item_class)
+        if !spec_pref.is_empty() {
+            if idb.augment_by_name_slot.lookup_str("${base_norm}\t${spec_pref}") is .Some(id) {
+                if id.to_u64() < idb.augments.len() {
+                    return .Some(id)
+                }
+            }
+            if sebbuild.poe_items.is_shield_class(item_class) && spec_pref != "shield" {
+                if idb.augment_by_name_slot.lookup_str("${base_norm}\tshield") is .Some(id) {
+                    if id.to_u64() < idb.augments.len() {
+                        return .Some(id)
+                    }
+                }
+            }
+            if (item_class == "One Hand Swords" || item_class == "Two Hand Swords") {
+                if idb.augment_by_name_slot.lookup_str("${base_norm}\tsword") is .Some(id) {
+                    if id.to_u64() < idb.augments.len() {
+                        return .Some(id)
+                    }
+                }
+            }
+        }
+        if !gen_pref.is_empty() {
+            if idb.augment_by_name_slot.lookup_str("${base_norm}\t${gen_pref}") is .Some(id) {
+                if id.to_u64() < idb.augments.len() {
+                    return .Some(id)
+                }
+            }
+        }
+        if idb.augment_by_name.lookup_str(base_norm) is .Some(id) {
+            if id.to_u64() < idb.augments.len()
+                && augment_slot_compatible_export(idb.augments[id.to_u64()].slot_type, item_class)
+            {
+                return .Some(id)
+            }
+        }
+        for j in 0u64..idb.augments.len() {
+            let a = idb.augments[j]
+            if sebbuild.poe_types.norm_key(a.name) == base_norm
+                && augment_slot_compatible_export(a.slot_type, item_class)
+            {
+                return .Some(j.to_u16())
+            }
+        }
+    }
+
+    // Fallback when item_class is unknown or non-standard (e.g. Darkness Enthroned belt / synthetic test items).
+    if idb.augment_by_key.lookup_str(norm) is .Some(id) {
+        return .Some(id)
+    }
+    if !paren_slot.is_empty() {
+        if idb.augment_by_key.lookup_str("${base_norm} (${paren_slot})") is .Some(id) {
+            return .Some(id)
+        }
+        if idb.augment_by_name_slot.lookup_str("${base_norm}\t${paren_slot}") is .Some(id) {
+            return .Some(id)
+        }
+    }
+    if idb.augment_by_name.lookup_str(base_norm) is .Some(id) {
+        return .Some(id)
+    }
+    idb.find_augment_for_key(aug_nm)
+}
+
 fn lookup_augment_texts_and_effs(
     item: sebbuild.poe_types.LiteralItem,
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
@@ -5056,10 +5590,14 @@ fn lookup_augment_texts_and_effs(
 
     for i in 0u64..item.augments.len() {
         let aug_nm = item.augments[i]
-        let aid_opt: Option<u16> = if i < item.augment_ids.len() && item.augment_ids[i].to_u64() < idb.augments.len() {
+        let (base_norm, _) = split_augment_paren_suffix_export(aug_nm)
+        let aid_opt: Option<u16> = if i < item.augment_ids.len()
+            && item.augment_ids[i].to_u64() < idb.augments.len()
+            && sebbuild.poe_types.norm_key(idb.augments[item.augment_ids[i].to_u64()].name) == base_norm
+        {
             .Some(item.augment_ids[i])
         } else {
-            idb.find_augment_for_key(aug_nm)
+            resolve_augment_id_for_item_export(idb, item, aug_nm)
         }
         let .Some(aid) = aid_opt else { continue }
         let ai = aid.to_u64()
