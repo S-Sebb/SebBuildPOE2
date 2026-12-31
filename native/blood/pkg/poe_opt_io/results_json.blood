@@ -1611,7 +1611,7 @@ fn compute_state_move_speed_pct(st: sebbuild.poe_types.BuildState) -> f64 {
 }
 
 // Computes equipment Item Rarity (%) as minimum across active weapon sets,
-// mirroring Python's _compute_equip_item_rarity in unified/export.py.
+// matching the exporter's weapon-set minimum item rarity computation.
 fn compute_state_item_rarity_pct(st: sebbuild.poe_types.BuildState) -> f64 {
     if st.items.is_empty() { return 0.0 }
     let has_ws3 = for it in st.items {
@@ -2551,11 +2551,85 @@ pub fn serialize_results_json_with_spec(
     serialize_results_json(loaded)
 }
 
+fn cleanup_temp_file_strict(tmp: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    try {
+        std.sys.Fs.remove(tmp)?
+    } catch {
+        e => match e.kind {
+            .NotFound => {},
+            _ => fail e,
+        },
+    }
+}
+
+fn write_close_rename_temp_fd(
+    tmp: str,
+    dest: str,
+    move fd: std.os.Fd,
+    raw: [u8],
+) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let write_err: Option<std.sys.IoError> = try {
+        std.sys.Fs.write_all(fd, raw)?
+        .None
+    } catch {
+        e => .Some(e),
+    }
+    let close_err: Option<std.sys.IoError> = try {
+        std.sys.Fs.close(move fd)?
+        .None
+    } catch {
+        e => .Some(e),
+    }
+    if write_err is .Some(we) {
+        cleanup_temp_file_strict(tmp)?
+        fail we
+    }
+    if close_err is .Some(ce) {
+        cleanup_temp_file_strict(tmp)?
+        fail ce
+    }
+    let rename_err: Option<std.sys.IoError> = try {
+        std.sys.Fs.rename(tmp, dest)?
+        .None
+    } catch {
+        e => .Some(e),
+    }
+    if rename_err is .Some(re) {
+        cleanup_temp_file_strict(tmp)?
+        fail re
+    }
+}
+
+fn write_file_atomic(dest: str, content: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.bytes.of_str(content)
+    let (pid, seed) = std.sys.Fs.temp_seed(dest)
+    for attempt in 0u64..1024u64 {
+        let counter = seed + attempt
+        let candidate = "${dest}.tmp.${pid}.${counter}"
+        let opened: Result<std.os.Fd, std.sys.IoError> = try {
+            .Ok(std.sys.Fs.open(candidate, std.sys.OpenHow.CreateNew)?)
+        } catch {
+            e => .Err(e),
+        }
+        match opened {
+            .Ok(fd) => {
+                write_close_rename_temp_fd(candidate, dest, move fd, raw.view_of())?
+                return ()
+            }
+            .Err(e) => match e.kind {
+                .Exists => continue,
+                _ => fail e,
+            },
+        }
+    }
+    fail std.sys.IoError { kind: .Exists, path: dest.clone() }
+}
+
 pub fn save_results_file_with_spec(
     path: str,
     r: sebbuild.poe_types.UnifiedBuildResults,
     spec: sebbuild.poe_types.BuildSpec,
 ) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
     let text = serialize_results_json_with_spec(r, spec)
-    std.sys.Fs.write(path, std.bytes.of_str(text))?
+    write_file_atomic(path, text)?
 }

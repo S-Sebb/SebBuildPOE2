@@ -1481,3 +1481,61 @@ test "w14-08 is_provably_local_optimum honesty round-trip" {
     assert !rt.results.stages[0u64].is_provably_local_optimum
     assert rt.results.stages[1u64].is_provably_local_optimum
 }
+
+test "w15a-08 save_results_file_with_spec atomic write round-trip" { provide { std.sys.SystemFs, std.sys.SystemEnv } {
+    let tmp_dir = match std.sys.Env.var("TMPDIR") {
+        .Some(d) => if d.len() > 0u64 { d } else { "/tmp" },
+        .None => "/tmp",
+    }
+    let (pid, seed) = std.sys.Fs.temp_seed(tmp_dir)
+    let dest = "${tmp_dir}/sebbuild_poe_opt_io_atomic_${pid}_${seed}.json"
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 3200.0, clear_dps: 2600.0, exp_clear_dps: 2300.0, objective: 11.0,
+        effective_pool: 15000.0, sim_ehp_ws1: 15000.0, sim_ehp_ws2: 14500.0, sim_ehp_min: 14500.0,
+        move_speed_pct: 20.0, item_rarity_pct: 12.0, spirit_total: 100.0, spirit_reserved: 70.0,
+        total_cost_div: 4.0, fun_score: 75.0, fun_criteria_met: 2i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 1i32, stage_name: "Act 1", tier: .Campaign,
+        state: st.clone(), sim: sim.clone(), elapsed_s: 1.5, respec_from_prev: 0i32,
+        passive_audit_complete: true, support_audit_complete: true,
+        discrete_audit_complete: true, support_2swap_audit_complete: true,
+        is_provably_local_optimum: false,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "atomic_rt_test", display_name: "AtomicRT", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    let spec = sebbuild.poe_types.BuildSpec {
+        build_id: "atomic_rt_test",
+        display_name: "AtomicRT",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        allowed_ascendancies: ["Invoker"],
+        allowed_weapon_classes: ["Quarterstaff"],
+        dual_wield_allowed: false,
+        default_armour_archetype: "evasion",
+        export_locale: .En,
+        build_dir: tmp_dir.clone(),
+        pob_stem: "atomic_rt",
+        stage_file_prefix: "atomic_rt",
+        stages: [],
+    }
+    save_results_file_with_spec(dest, res, spec)?
+    let text = std.sys.Fs.read_text(dest)?
+    std.sys.Fs.remove(dest)?
+    let rt = load_results_raw(text)?
+    assert rt.results.build_id == "atomic_rt_test"
+    assert rt.results.stages.len() == 1u64
+    assert rt.results.stages[0u64].stage_name == "Act 1"
+} }

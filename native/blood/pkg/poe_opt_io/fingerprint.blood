@@ -1,5 +1,5 @@
 // Ultra-fast 64-bit FNV-1a + wyhash-style finalizer structural fingerprints.
-// Replaces Python repr()/id()/_item_content_key for O(1) cache & dedup keys.
+// Provides O(1) cache & dedup keys for build states and items.
 namespace sebbuild.poe_opt_io
 
 
