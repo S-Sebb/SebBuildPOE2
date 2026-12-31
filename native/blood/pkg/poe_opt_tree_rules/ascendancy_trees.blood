@@ -377,48 +377,85 @@ priv fn push_unique_str(mut xs: Vec<str>, s: str) {
     xs.push(s.clone())
 }
 
-/// Return ascendancy-granted skill names selected by `asc_nodes` and optional variant effects.
-pub fn asc_node_granted_skills(
+priv fn push_unique_node_skill(mut xs: Vec<(i32, str)>, nid: i32, s: str) {
+    for x in xs.view_of() {
+        if x.0 == nid && x.1 == s {
+            return
+        }
+    }
+    xs.push((nid, s.clone()))
+}
+
+/// Return `(granting_node_id, granted_skill_name)` pairs for `asc_nodes` and optional variant effects.
+/// For nodes with mutually exclusive `variant_effects`, grants ONLY the selected variant when
+/// `variant_effects` contains an entry for that node (or none if that effect ID is unmatched),
+/// and at most one deterministic default variant (`opts[0]`) when omitted.
+pub fn asc_node_granted_skills_by_node(
     raw: sebbuild.poe_tree_data.RawTreeData,
     meta: AscTreeMeta,
     asc_nodes: [i32],
     variant_effects: [(i32, i32)],
-) -> Vec<str> {
-    let out = Vec.new<str>()
+) -> Vec<(i32, str)> {
+    let out = Vec.new<(i32, str)>()
     for nid in asc_nodes {
         match raw.id_to_raw_idx.lookup(nid) {
             .Some(ri) => {
                 let nd = raw.nodes[ri.to_u64()]
                 for ln in nd.stats.view_of() {
                     match extract_granted_skill_from_stat_line(ln) {
-                        .Some(nm) => push_unique_str(mut out, nm),
+                        .Some(nm) => push_unique_node_skill(mut out, nid, nm),
                         .None => {}
                     }
                 }
                 if nd.granted_skill_name.trim().len() > 0u64 {
-                    push_unique_str(mut out, nd.granted_skill_name.trim().clone())
+                    push_unique_node_skill(mut out, nid, nd.granted_skill_name.trim().clone())
                 }
             }
             .None => {}
         }
         match meta.variant_effects.lookup(nid) {
             .Some(opts) => {
-                let chosen = lookup_variant_choice(variant_effects, nid)
-                for ve in opts.view_of() {
-                    let take = match chosen {
-                        .Some(c) => ve.effect_id == c,
-                        .None => true,
-                    }
-                    if take {
-                        match variant_effect_skill_name(ve) {
-                            .Some(nm) => push_unique_str(mut out, nm),
-                            .None => {}
+                if opts.len() > 0u64 {
+                    match lookup_variant_choice(variant_effects, nid) {
+                        .Some(c) => {
+                            for ve in opts.view_of() {
+                                if ve.effect_id == c {
+                                    match variant_effect_skill_name(ve) {
+                                        .Some(nm) => push_unique_node_skill(mut out, nid, nm),
+                                        .None => {}
+                                    }
+                                    break
+                                }
+                            }
+                        }
+                        .None => {
+                            match variant_effect_skill_name(opts[0u64]) {
+                                .Some(nm) => push_unique_node_skill(mut out, nid, nm),
+                                .None => {}
+                            }
                         }
                     }
                 }
             }
             .None => {}
         }
+    }
+    out
+}
+
+/// Return ascendancy-granted skill names selected by `asc_nodes` and optional variant effects.
+/// For nodes with mutually exclusive `variant_effects`, grants ONLY the selected variant when
+/// specified, or at most one deterministic default variant (`opts[0]`) when omitted.
+pub fn asc_node_granted_skills(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    asc_nodes: [i32],
+    variant_effects: [(i32, i32)],
+) -> Vec<str> {
+    let pairs = asc_node_granted_skills_by_node(raw, meta, asc_nodes, variant_effects)
+    let out = Vec.new<str>()
+    for pair in pairs.view_of() {
+        push_unique_str(mut out, pair.1)
     }
     out
 }

@@ -513,3 +513,81 @@ test "ascendancy node ID constants match tree-1.0.0.json names" {
     assert_raw_node_name(raw, NODE_BLADE_OF_NIGHT_ASC, "Archon of Chayula")
     assert_raw_node_name(raw, NODE_KEEPER_OF_THE_FLAME, "Order of the Keepers")
 }
+
+priv fn count_matching_skills(skills: [str], candidates: [str]) -> i32 {
+    let n = 0i32
+    for sk in skills {
+        for cand in candidates {
+            if sk == cand {
+                n = n + 1i32
+                break
+            }
+        }
+    }
+    n
+}
+
+test "Formative Years never grants multiple mutually exclusive skills and maps actual granting node" {
+    let (raw, meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let formative_id = 30726i32
+    let lessons_id = 635i32
+    let fy_skills = [
+        "Blades of the Blackguard",
+        "Blood of the Arena",
+        "Sand of the Dunes",
+    ]
+
+    // Empty variant selection: must grant at most 1 deterministic default variant, never all 3.
+    let g_empty = asc_node_granted_skills(raw, meta, [formative_id], [])
+    assert count_matching_skills(g_empty.view_of(), fy_skills) == 1i32
+    assert g_empty.len() == 1u64
+    assert g_empty[0u64] == "Blades of the Blackguard"
+
+    // Explicit variant selections grant ONLY that exact skill.
+    let g_blackguard = asc_node_granted_skills(raw, meta, [formative_id], [(formative_id, 19496i32)])
+    assert g_blackguard.len() == 1u64
+    assert g_blackguard[0u64] == "Blades of the Blackguard"
+
+    let g_arena = asc_node_granted_skills(raw, meta, [formative_id], [(formative_id, 49529i32)])
+    assert g_arena.len() == 1u64
+    assert g_arena[0u64] == "Blood of the Arena"
+
+    let g_dunes = asc_node_granted_skills(raw, meta, [formative_id], [(formative_id, 52303i32)])
+    assert g_dunes.len() == 1u64
+    assert g_dunes[0u64] == "Sand of the Dunes"
+
+    // Unmatched explicit effect ID must grant zero skills rather than falling back to all variants.
+    let g_unknown = asc_node_granted_skills(raw, meta, [formative_id], [(formative_id, 999999i32)])
+    assert g_unknown.len() == 0u64
+
+    // Enumerated asc_variant_states each yield exactly 1 mutually exclusive Formative Years skill.
+    let states = asc_variant_states(raw, meta, [formative_id], 16i32)
+    assert states.len() == 3u64
+    for st in states.view_of() {
+        let gs = asc_node_granted_skills(raw, meta, [formative_id], st.variant_effects.view_of())
+        assert count_matching_skills(gs.view_of(), fy_skills) == 1i32
+    }
+
+    // By-node helper maps each granted skill to its actual granting ascendancy node, not nodes[0].
+    let pairs = asc_node_granted_skills_by_node(
+        raw,
+        meta,
+        [9988i32, formative_id, lessons_id],
+        [(formative_id, 49529i32), (lessons_id, 19993i32)],
+    )
+    assert pairs.len() == 2u64
+    assert pairs[0u64].0 == formative_id
+    assert pairs[0u64].1 == "Blood of the Arena"
+    assert pairs[1u64].0 == lessons_id
+    assert pairs[1u64].1 == "Tempest of the Snowy Peaks"
+
+    // Lessons in War with empty selection also grants at most 1 skill, never all 3.
+    let liw_skills = [
+        "Forge of the Molten One",
+        "Tempest of the Snowy Peaks",
+        "Conduit of the Stormy Seas",
+    ]
+    let g_liw_empty = asc_node_granted_skills(raw, meta, [lessons_id], [])
+    assert count_matching_skills(g_liw_empty.view_of(), liw_skills) == 1i32
+    assert g_liw_empty.len() == 1u64
+}
