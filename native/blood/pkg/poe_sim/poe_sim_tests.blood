@@ -36,13 +36,6 @@ priv fn assert_valid_sim(label: str, sim: sebbuild.poe_types.SimResult, saved: s
     assert std.f64.is_finite(sim.total_cost_div)
     assert std.f64.is_finite(sim.objective)
 
-    assert sim.boss_dps > 0.0
-    assert sim.clear_dps > 0.0
-    assert sim.exp_clear_dps > 0.0
-    assert sim.sim_ehp_min > 0.0
-    assert sim.spirit_total > 0.0
-    assert sim.total_cost_div >= 0.0
-
     std.sys.Stdio.eprintln(
         "${label} boss=${sim.boss_dps} (saved ${saved.boss_dps}) clr=${sim.clear_dps} (saved ${saved.clear_dps}) exp=${sim.exp_clear_dps} (saved ${saved.exp_clear_dps}) ehp=${sim.sim_ehp_min} (saved ${saved.sim_ehp_min}) pool=${sim.effective_pool} ms=${sim.move_speed_pct} sp=${sim.spirit_reserved}/${sim.spirit_total} bhit=${sim.boss_timeline.avg_hit} batk=${sim.boss_timeline.hits_per_s} chit=${sim.clear_timeline.avg_hit} catk=${sim.clear_timeline.hits_per_s} obj=${sim.objective} fun=${sim.fun_score}/${sim.fun_criteria_met} boom=${sim.boss_oom_events} coom=${sim.clear_oom_events} legal=${sim.legal} errs=${sim.legality_errors.len()}",
     )
@@ -51,6 +44,12 @@ priv fn assert_valid_sim(label: str, sim: sebbuild.poe_types.SimResult, saved: s
             std.sys.Stdio.eprintln("  ERR ${label}: ${e}")
         }
     }
+    assert sim.boss_dps > 0.0
+    assert sim.clear_dps > 0.0
+    assert sim.exp_clear_dps > 0.0
+    assert sim.sim_ehp_min > 0.0
+    assert sim.spirit_total > 0.0
+    assert sim.total_cost_div >= 0.0
     sim.legal
 }
 
@@ -1574,7 +1573,7 @@ test "W14B-01 Round 10 Astra 1/2/3 regression tests" {
         assert u_st.ic_extra_empowered == 0i32
         assert std.f64.abs(u_st.ic_use_s - 0.8) < 1e-6
         assert std.f64.abs(u_st.ic_cd_s - 8.0) < 1e-6
-        assert std.f64.abs(u_st.ic_combust_on_death_pct - 10.0) < 1e-6
+        assert std.f64.abs(u_st.ic_combust_on_death_pct - 0.0) < 1e-6
         assert std.f64.abs(u_st.sm_cd_s - 6.0) < 1e-6
         assert std.f64.abs(u_st.smark_crit_dmg_bonus_pct - 38.0) < 1e-6
         assert u_st.sm_mana > 0.0
@@ -1666,5 +1665,382 @@ test "W14B-01 Round 10 Astra 1/2/3 regression tests" {
             ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, mk_test_stage_w14b(95i32, true), 0.0, ok_bd,
         )
         assert !has_err_substr(errs_vit.view_of(), "continuous boss recovery")
+    }
+}
+
+test "W15B-01: round-11 Astra 1/2 root-cause fixes" {
+    provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let empty_sd: [sebbuild.poe_types.StatDelta; 0] = []
+    let empty_tf = TreeExtraFlags.empty()
+    let ok_sp = sebbuild.poe_sim_defense.SpiritLedger {
+        campaign_spirit: 100i32,
+        equipment_spirit_effective: 0i32,
+        jewel_item_spirit_effective: 0i32,
+        passive_area_spirit: 0i32,
+        grace_body_spirit: 0i32,
+        stripped_item_spirit: 0i32,
+        less_spirit_mult: 1.0,
+        total_capacity: 100i32,
+        entries: Vec.new<sebbuild.poe_sim_defense.SpiritReservationEntry>(),
+        total_reserved: 0i32,
+        unreserved_spirit: 100i32,
+        life_reserved_pct: 0.0,
+        is_legal: true,
+    }
+    let ok_tl = to_types_timeline_report(1000.0, 500.0, 2.0, 10000.0, 10.0, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let ok_bd = sebbuild.poe_economy.BuildCostBreakdown {
+        rares_div: 0.0, uniques_div: 0.0, special_mods_div: 0.0, socketables_div: 0.0,
+        lineage_div: 0.0, jewels_div: 0.0, anoint_div: 0.0, total_div: 0.0,
+        budget_cap_div: .None, per_slot_cap_div: .None,
+        per_slot_div: Vec.new<sebbuild.poe_economy.SlotCost>(),
+        itemized_notes: Vec.new<str>(), violations: Vec.new<str>(), unknown_price_count: 0i32,
+    }
+    let stage95 = mk_test_stage_w14b(95i32, false)
+    let (_, cr0) = collect_campaign_deltas(mk_test_state_w14b(95i32), stage95)
+    let ws_base = mk_test_ws_stats_w14b()
+    let bundle = world.tree_bundle_for_class("Monk")
+
+    // 1. Astra 1 #1: Flesh Crucible penalty applied ONCE (0.85, NEVER 1.70!) across life/mana/def/ms/spirit.
+    let st_fc_base = mk_test_state_w14b(95i32)
+    st_fc_base.shared_nodes = [26725i32]
+    let (cd_fc, _) = collect_campaign_deltas(st_fc_base, stage95)
+    let ws_no_fc = resolve_ws_stats_with_tree_flags(st_fc_base, 1u8, empty_sd, empty_sd, cd_fc.view_of(), empty_sd, empty_tf)
+
+    let st_fc_life = st_fc_base.clone()
+    st_fc_life.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Chaos Inoculation", penalty_type: "less_life", penalty_pct: 15i32,
+    }]
+    let je_fc_life = collect_jewel_eval(world, st_fc_life, 1u8)
+    let fc_life_mult_count: i32 = 0i32
+    let fc_life_mult_val: f64 = 0.0
+    for d in je_fc_life.deltas.view_of() {
+        if d.id == sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_LIFE {
+            fc_life_mult_count = fc_life_mult_count + 1i32
+            fc_life_mult_val = fc_life_mult_val + d.val
+        }
+    }
+    assert fc_life_mult_count == 1i32
+    assert std.f64.abs(fc_life_mult_val - 0.85) < 1e-6
+
+    // Also verify non-CI less_life reduces max_life by 15% (0.85x), never boosts to 1.70x!
+    let st_fc_life_ir = st_fc_base.clone()
+    st_fc_life_ir.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Resolute Technique", penalty_type: "less_life", penalty_pct: 15i32,
+    }]
+    let je_fc_life_ir = collect_jewel_eval(world, st_fc_life_ir, 1u8)
+    let ws_fc_life_ir = resolve_ws_stats_with_tree_flags(st_fc_life_ir, 1u8, empty_sd, je_fc_life_ir.deltas.view_of(), cd_fc.view_of(), empty_sd, empty_tf)
+    assert std.f64.abs((ws_fc_life_ir.max_life / ws_no_fc.max_life) - 0.85) < 0.01
+
+    // less_mana, less_defences, less_move_speed also emitted once at 0.85
+    let st_fc_mana = st_fc_base.clone()
+    st_fc_mana.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Blood Magic", penalty_type: "less_mana", penalty_pct: 15i32,
+    }]
+    let je_fc_mana = collect_jewel_eval(world, st_fc_mana, 1u8)
+    let fc_mana_sum: f64 = 0.0
+    for d in je_fc_mana.deltas.view_of() {
+        if d.id == sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MANA { fc_mana_sum = fc_mana_sum + d.val }
+    }
+    assert std.f64.abs(fc_mana_sum - 0.85) < 1e-6
+
+    let st_fc_def = st_fc_base.clone()
+    st_fc_def.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Iron Reflexes", penalty_type: "less_defences", penalty_pct: 15i32,
+    }]
+    let je_fc_def = collect_jewel_eval(world, st_fc_def, 1u8)
+    let fc_def_sum: f64 = 0.0
+    for d in je_fc_def.deltas.view_of() {
+        if d.id == sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_DEF { fc_def_sum = fc_def_sum + d.val }
+    }
+    assert std.f64.abs(fc_def_sum - 0.85) < 1e-6
+
+    let st_fc_ms = st_fc_base.clone()
+    st_fc_ms.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Iron Reflexes", penalty_type: "less_ms", penalty_pct: 15i32,
+    }]
+    let je_fc_ms = collect_jewel_eval(world, st_fc_ms, 1u8)
+    let fc_ms_sum: f64 = 0.0
+    for d in je_fc_ms.deltas.view_of() {
+        if d.id == sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MS { fc_ms_sum = fc_ms_sum + d.val }
+    }
+    assert std.f64.abs(fc_ms_sum - 0.85) < 1e-6
+
+    // 2. Astra 1 #2 & #5: Flesh Crucible canonical keystone resolution (CI 56349, IR 28492) + Spirit ledger 20% less Spirit!
+    assert (world.keystone_node_id_by_name("Chaos Inoculation") ?? 0i32) == 56349i32
+    assert (world.keystone_node_id_by_name("Iron Reflexes") ?? 0i32) == 28492i32
+    assert (world.keystone_node_id_by_name("Avatar of Fire") ?? 0i32) == 18684i32
+    let eff_ci = inject_granted_keystones_for_ws(world, st_fc_life, 1u8, je_fc_life.granted_keystones.view_of())
+    let (_, t_ci, f_ci) = aggregate_ws_tree_stats(bundle, eff_ci, 1u8)
+    let ws_ci = resolve_ws_stats_with_tree_flags(eff_ci, 1u8, t_ci.view_of(), je_fc_life.deltas.view_of(), cd_fc.view_of(), empty_sd, f_ci)
+    assert (ws_ci.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
+    assert std.f64.abs(ws_ci.max_life - 1.0) < 1e-6
+    // Dedup check: injecting an already-allocated keystone must NOT duplicate its node ID.
+    let st_dup_ks = st_fc_base.clone()
+    st_dup_ks.shared_nodes = [26725i32, 56349i32]
+    let eff_dup_ks = inject_granted_keystones_for_ws(world, st_dup_ks, 1u8, ["Chaos Inoculation"])
+    assert eff_dup_ks.disconnected_nodes.len() == 0u64
+
+    let eff_ir = inject_granted_keystones_for_ws(world, st_fc_def, 1u8, je_fc_def.granted_keystones.view_of())
+    let (_, t_ir, f_ir) = aggregate_ws_tree_stats(bundle, eff_ir, 1u8)
+    let ws_ir = resolve_ws_stats_with_tree_flags(eff_ir, 1u8, t_ir.view_of(), je_fc_def.deltas.view_of(), cd_fc.view_of(), empty_sd, f_ir)
+    assert (ws_ir.keystone_flags & sebbuild.poe_types.KF_IRON_REFLEXES) != 0u64
+
+    // Less Spirit 20%: effective Spirit capacity drops from 100 to 80 in the Spirit ledger!
+    let st_fc_sp = st_fc_base.clone()
+    st_fc_sp.stage_num = 10i32
+    st_fc_sp.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Resolute Technique", penalty_type: "less_spirit", penalty_pct: 20i32,
+    }]
+    let je_fc_sp = collect_jewel_eval(world, st_fc_sp, 1u8)
+    let eff_sp = inject_granted_keystones_for_ws(world, st_fc_sp, 1u8, je_fc_sp.granted_keystones.view_of())
+    let (_, t_sp, f_sp) = aggregate_ws_tree_stats(bundle, eff_sp, 1u8)
+    let ws_sp_fc = resolve_ws_stats_with_tree_flags(eff_sp, 1u8, t_sp.view_of(), je_fc_sp.deltas.view_of(), cd_fc.view_of(), empty_sd, f_sp)
+    let sp_fc = compute_build_spirit(world, eff_sp, 1u8, ws_sp_fc, f_sp, t_sp.view_of(), je_fc_sp.deltas.view_of(), cr0)
+    assert sp_fc.total_capacity == 80i32
+
+    // Embrace the Night granted via Flesh Crucible resolves to node 14793 and zeroes Spirit!
+    let st_fc_etn = st_fc_base.clone()
+    st_fc_etn.stage_num = 10i32
+    st_fc_etn.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Embrace the Night", penalty_type: "less_spirit", penalty_pct: 20i32,
+    }]
+    let je_fc_etn = collect_jewel_eval(world, st_fc_etn, 1u8)
+    let eff_etn = inject_granted_keystones_for_ws(world, st_fc_etn, 1u8, je_fc_etn.granted_keystones.view_of())
+    let (_, t_etn, f_etn) = aggregate_ws_tree_stats(bundle, eff_etn, 1u8)
+    let ws_etn = resolve_ws_stats_with_tree_flags(eff_etn, 1u8, t_etn.view_of(), je_fc_etn.deltas.view_of(), cd_fc.view_of(), empty_sd, f_etn)
+    let sp_etn = compute_build_spirit(world, eff_etn, 1u8, ws_etn, f_etn, t_etn.view_of(), je_fc_etn.deltas.view_of(), cr0)
+    assert sp_etn.total_capacity == 0i32
+
+    // 3. Astra 1 #3: End-to-end Vertex 3-way variant test via real `poe_items.finalize_item`.
+    let raw_local = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "The Vertex", base_name: "Tribal Mask",
+        ilvl: 82i32, quality: 20i32, unique_lines: ["Has no Attribute Requirements"],
+    }
+    let fin_local = sebbuild.poe_items.finalize_item(world.items, mut raw_local, 0i32, false)?
+    assert fin_local.req_str == 0i32 && fin_local.req_dex == 0i32 && fin_local.req_int == 0i32
+    let raw_va = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "The Vertex", base_name: "Tribal Mask",
+        ilvl: 82i32, quality: 20i32, unique_lines: ["Has no Attribute Requirements", "Equipment has no Attribute Requirements"],
+    }
+    let fin_va = sebbuild.poe_items.finalize_item(world.items, mut raw_va, 0i32, false)?
+    let raw_vb = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "The Vertex", base_name: "Tribal Mask",
+        ilvl: 82i32, quality: 20i32, unique_lines: ["Has no Attribute Requirements", "Skill Gems have no Attribute Requirements"],
+    }
+    let fin_vb = sebbuild.poe_items.finalize_item(world.items, mut raw_vb, 0i32, false)?
+    let heavy_body = mk_test_item_w14b(.Body, "Heavy Plate", "Steel Plate", .Rare, 33i32, 200i32, 0i32, 0i32, [])
+    let high_str_skill = sebbuild.poe_types.EquippedSkill {
+        name: "Infernal Cry", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 3u8, role: "utility",
+    }
+    let st_loc = mk_test_state_w14b(95i32)
+    st_loc.items = [fin_local, heavy_body.clone()]
+    st_loc.skills = [high_str_skill.clone()]
+    let errs_loc = collect_legality_errors_full(
+        world, st_loc, ws_base, ws_base, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, stage95, 0.0, ok_bd,
+    )
+    assert !has_err_substr(errs_loc.view_of(), "The Vertex")
+    assert has_err_substr(errs_loc.view_of(), "Heavy Plate")
+    assert has_err_substr(errs_loc.view_of(), "Infernal Cry")
+
+    let st_va = mk_test_state_w14b(95i32)
+    st_va.items = [fin_va, heavy_body.clone()]
+    st_va.skills = [high_str_skill.clone()]
+    let errs_va = collect_legality_errors_full(
+        world, st_va, ws_base, ws_base, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, stage95, 0.0, ok_bd,
+    )
+    assert !has_err_substr(errs_va.view_of(), "Heavy Plate")
+    assert has_err_substr(errs_va.view_of(), "Infernal Cry")
+
+    let st_vb = mk_test_state_w14b(95i32)
+    st_vb.items = [fin_vb, heavy_body]
+    st_vb.skills = [high_str_skill]
+    let errs_vb = collect_legality_errors_full(
+        world, st_vb, ws_base, ws_base, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, stage95, 0.0, ok_bd,
+    )
+    assert has_err_substr(errs_vb.view_of(), "Heavy Plate")
+    assert !has_err_substr(errs_vb.view_of(), "Infernal Cry")
+
+    // 4. Astra 1 #4: Vaal Pact blocks Time of Need & Vitality I/II (unless CI+ES), and recovery checked strictly on boss_ws.
+    let ws_vp = ws_base.clone()
+    ws_vp.keystone_flags = sebbuild.poe_types.KF_VAAL_PACT
+    let st_vp = mk_test_state_w14b(95i32)
+    st_vp.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Time of Need", gem_lv: 15i32, quality: 0i32, supports: ["Vitality II"],
+            enabled: true, weapon_sets_mask: 2u8, role: "spirit",
+        },
+    ]
+    assert !ws_has_continuous_boss_recovery(st_vp, 2u8, ws_vp)
+    let ws_vp_ci = ws_vp.clone()
+    ws_vp_ci.keystone_flags = sebbuild.poe_types.KF_VAAL_PACT | sebbuild.poe_types.KF_CI
+    ws_vp_ci.max_es = 500.0
+    assert ws_has_continuous_boss_recovery(st_vp, 2u8, ws_vp_ci)
+    // Boss on WS2 with recovery ONLY on WS1 must fail continuous boss recovery gate!
+    let st_ws_split = mk_test_state_w14b(95i32)
+    st_ws_split.primary_boss_skill = "Earthrend"
+    st_ws_split.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Earthrend", gem_lv: 15i32, quality: 0i32, supports: Vec.new<str>(),
+            enabled: true, weapon_sets_mask: 2u8, role: "boss",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Time of Need", gem_lv: 15i32, quality: 0i32, supports: ["Vitality I"],
+            enabled: true, weapon_sets_mask: 1u8, role: "spirit",
+        },
+    ]
+    let errs_split = collect_legality_errors_full(
+        world, st_ws_split, ws_base, ws_base, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, mk_test_stage_w14b(95i32, true), 0.0, ok_bd,
+    )
+    assert has_err_substr(errs_split.view_of(), "continuous boss recovery")
+
+    // 5. Astra 1 #6: WS3 skill legality, Spirit ledger & timeline WS selection.
+    let st_ws3_sk = mk_test_state_w14b(95i32)
+    st_ws3_sk.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Earthrend", gem_lv: 15i32, quality: 0i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 4u8, role: "boss",
+    }]
+    let errs_ws3_sk = collect_legality_errors_full(
+        world, st_ws3_sk, ws_base, ws_base, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, stage95, 0.0, ok_bd,
+    )
+    assert has_err_substr(errs_ws3_sk.view_of(), "WS3 skill Earthrend enabled without Manifold Master")
+    assert active_ws_for_skill(st_ws3_sk.skills[0u64], 2u8) == 3u8
+    // Unlocked WS3 Spirit over-budget must fail legality!
+    let st_ws3_sp = mk_test_state_w14b(95i32)
+    st_ws3_sp.asc_nodes = [50042i32]
+    st_ws3_sp.skills = [
+        sebbuild.poe_types.EquippedSkill { name: "Herald of Ice", gem_lv: 15i32, quality: 0i32, supports: Vec.new<str>(), enabled: true, weapon_sets_mask: 4u8, role: "herald" },
+        sebbuild.poe_types.EquippedSkill { name: "Herald of Thunder", gem_lv: 15i32, quality: 0i32, supports: Vec.new<str>(), enabled: true, weapon_sets_mask: 4u8, role: "herald" },
+        sebbuild.poe_types.EquippedSkill { name: "Herald of Ash", gem_lv: 15i32, quality: 0i32, supports: Vec.new<str>(), enabled: true, weapon_sets_mask: 4u8, role: "herald" },
+        sebbuild.poe_types.EquippedSkill { name: "Herald of Blood", gem_lv: 15i32, quality: 0i32, supports: Vec.new<str>(), enabled: true, weapon_sets_mask: 4u8, role: "herald" },
+    ]
+    let errs_ws3_sp = collect_legality_errors_full(
+        world, st_ws3_sp, ws_base, ws_base, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, stage95, 0.0, ok_bd,
+    )
+    assert has_err_substr(errs_ws3_sp.view_of(), "WS3 spirit over budget")
+
+    // 6. Astra 1 #7: Giant's Blood excludes Wands (non-martial weapon class).
+    let wand = mk_test_item_w14b(.Weapon1, "High Wand", "Attuned Wand", .Rare, 33i32, 0i32, 0i32, 100i32, [])
+    let st_gb_wand = mk_test_state_w14b(95i32)
+    st_gb_wand.items = [wand]
+    let ws_gb = ws_base.clone()
+    ws_gb.keystone_flags = sebbuild.poe_types.KF_GIANTS_BLOOD
+    let base_int_d: [sebbuild.poe_types.StatDelta; 1] = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INT, val: 120.0 }]
+    let errs_gb_wand = collect_legality_errors_full(
+        world, st_gb_wand, ws_gb, ws_gb, base_int_d, base_int_d, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, stage95, 0.0, ok_bd,
+    )
+    // With 120+ Int, a Wand requiring 100 Int MUST remain legal under Giant's Blood (NOT tripled to 300!).
+    assert !has_err_substr(errs_gb_wand.view_of(), "High Wand")
+
+    // 7. Astra 1 #8: Berserk Lv 14..40 exact datamined table.
+    assert std.f64.abs(berserk_rage_effect_inc_pct(14i32) - 53.0) < 1e-6
+    assert std.f64.abs(berserk_rage_effect_inc_pct(20i32) - 59.0) < 1e-6
+    assert std.f64.abs(berserk_rage_effect_inc_pct(23i32) - 62.0) < 1e-6
+    assert std.f64.abs(berserk_rage_effect_inc_pct(30i32) - 69.0) < 1e-6
+    assert std.f64.abs(berserk_rage_effect_inc_pct(31i32) - 69.0) < 1e-6
+    assert std.f64.abs(berserk_rage_effect_inc_pct(32i32) - 70.0) < 1e-6
+    assert std.f64.abs(berserk_rage_effect_inc_pct(40i32) - 74.0) < 1e-6
+
+    // 8. Astra 2 #3: Echoing Cry support MUST NOT enable Echoing Strikes.
+    let st_ec = mk_test_state_w14b(95i32)
+    st_ec.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Infernal Cry", gem_lv: 20i32, quality: 0i32, supports: ["Echoing Cry"],
+        enabled: true, weapon_sets_mask: 1u8, role: "utility",
+    }]
+    let rf_ec = scan_timeline_run_flags_for_ws(world, st_ec, stage95, 1u8, ws_base, std.Map.new<str, i32>())
+    assert !rf_ec.has_echoing_strikes
+
+    // 9. Astra 2 #4: Herald of Blood wired with Avatar of Fire.
+    let rf_hob = TimelineRunFlags { has_hob: true, hob_gem_lv: 20i32, hob_quality: 0.0 }
+    let en_hob = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+    en_hob.res[1u64] = 0.50
+    let opts_aof = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+    opts_aof.avatar_of_fire = true
+    let tpl_aof = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+        ws_base, fallback_skill_spec("Earthrend", false),
+        sebbuild.poe_types.EquippedSkill { name: "Earthrend", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(), enabled: true, weapon_sets_mask: 1u8, role: "boss" },
+        [], en_hob,
+        opts_aof,
+    )
+    let hb_aof = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_aof, sebbuild.poe_sim_hit.HitDynState.default())
+    let hc_hob = build_herald_config_with_tpl_dmg(rf_hob, tpl_aof, hb_aof, en_hob, false, false, 0.07, false, 0.0, 0.0, false, 0.0, 0.0)
+    assert hc_hob.hob_aof
+    assert std.f64.abs(hc_hob.hob_aof_base_fm - 0.50) < 1e-6
+    assert hc_hob.hob_aof_fire_crit_m > 0.0
+
+    // 10. Astra 2 #7: Echoing Strikes with Cooldown Recovery II -> 9.0 / 1.4 = 6.42857s.
+    let st_echo_cdr = mk_test_state_w14b(95i32)
+    st_echo_cdr.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Echoing Strikes", gem_lv: 20i32, quality: 0i32, supports: ["Cooldown Recovery II"],
+        enabled: true, weapon_sets_mask: 1u8, role: "utility",
+    }]
+    let rf_echo_cdr = scan_timeline_run_flags_for_ws(world, st_echo_cdr, stage95, 1u8, ws_base, std.Map.new<str, i32>())
+    let u_echo_cdr = build_utility_state(rf_echo_cdr, true, 100.0, 0.5, 1.0)
+    let echo_cd = sebbuild.poe_sim_timeline.echoing_strikes_effective_cd(u_echo_cdr.echo_base_cd_s, u_echo_cdr.echo_cdr_inc, u_echo_cdr.echo_quality)
+    assert std.f64.abs(echo_cd - (9.0 / 1.4)) < 1e-4
+
+    // Freezing Mark Prolonged Duration II -> fmark_dur_mult = 1.35.
+    let st_fm_dur = mk_test_state_w14b(95i32)
+    st_fm_dur.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Freezing Mark", gem_lv: 20i32, quality: 0i32, supports: ["Prolonged Duration II", "Eternal Mark"],
+        enabled: true, weapon_sets_mask: 1u8, role: "mark",
+    }]
+    let rf_fm_dur = scan_timeline_run_flags_for_ws(world, st_fm_dur, stage95, 1u8, ws_base, std.Map.new<str, i32>())
+    let u_fm_dur = build_utility_state(rf_fm_dur, true, 100.0, 0.5, 1.0)
+    assert std.f64.abs(u_fm_dur.fmark_dur_mult - 1.35) < 1e-4
+    assert u_fm_dur.fm_extra_acts == 1i32
+
+    // 11. Astra 2 #8: Eternal Mark on Sniper's Mark & Assassin's Mark.
+    let st_sm_em = mk_test_state_w14b(95i32)
+    st_sm_em.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Sniper's Mark", gem_lv: 20i32, quality: 0i32, supports: ["Eternal Mark"],
+        enabled: true, weapon_sets_mask: 1u8, role: "mark",
+    }]
+    let rf_sm_em = scan_timeline_run_flags_for_ws(world, st_sm_em, stage95, 1u8, ws_base, std.Map.new<str, i32>())
+    let u_sm_em = build_utility_state(rf_sm_em, true, 100.0, 0.5, 1.0)
+    assert u_sm_em.sm_extra_acts == 1i32
+
+    let st_am_em = mk_test_state_w14b(95i32)
+    st_am_em.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Assassin's Mark", gem_lv: 20i32, quality: 0i32, supports: ["Eternal Mark"],
+        enabled: true, weapon_sets_mask: 1u8, role: "mark",
+    }]
+    let rf_am_em = scan_timeline_run_flags_for_ws(world, st_am_em, stage95, 1u8, ws_base, std.Map.new<str, i32>())
+    let u_am_em = build_utility_state(rf_am_em, true, 100.0, 0.5, 1.0)
+    assert u_am_em.am_extra_acts == 1i32
+
+    // 12. Astra 2 #1: Infernal Cry Combust weapon-attack evaluation (exact Lv 3..40 table & phys->fire conversion).
+    assert std.f64.abs(infernal_cry_combust_ad_pct(3i32) - 61.0) < 1e-6
+    assert std.f64.abs(infernal_cry_combust_ad_pct(20i32) - 181.0) < 1e-6
+    assert std.f64.abs(infernal_cry_combust_ad_pct(40i32) - 658.0) < 1e-6
+    let en_combust = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+    en_combust.armour = 500000.0
+    let comb_dmg = build_infernal_cry_combust_hit(ws_base, en_combust, tpl_aof, 20i32)
+    let en_combust0 = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+    let comb_dmg0 = build_infernal_cry_combust_hit(ws_base, en_combust0, tpl_aof, 20i32)
+    assert comb_dmg0 > 0.0
+    assert std.f64.abs(comb_dmg - comb_dmg0) < 1e-6
     }
 }

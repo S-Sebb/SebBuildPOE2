@@ -1,6 +1,6 @@
 // Loaded-once PoE2 1.0+ world context combining all reference databases and pre-built
 // Monk and Duelist passive tree CSR bundles (with on-demand builder for any custom class).
-// Zero `std.Unsafe`, zero C-ABI, zero Python.
+// Zero `std.Unsafe`, zero external runtime bridge.
 namespace sebbuild.poe_sim
 
 pub struct WorldContext {
@@ -16,6 +16,7 @@ pub struct WorldContext {
     pub jewel_geom: sebbuild.poe_jewels.PassiveTreeGeometry,
     pub timeless: sebbuild.poe_jewels.TimelessData,
     pub pale_sovereign_affinities: std.Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
+    pub keystone_name_to_node_id: std.Map<str, i32>,
     pub monk_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     pub duelist_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
 }
@@ -48,6 +49,15 @@ pub fn load_world_context(
         std.json.Bad => std.Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(),
     }
 
+    let keystone_name_to_node_id = std.Map.new<str, i32>()
+    for rn in raw_tree.nodes.view_of() {
+        if !rn.is_keystone || rn.name.is_empty() { continue }
+        let kn = sebbuild.poe_types.norm_key(rn.name)
+        if !kn.is_empty() && !keystone_name_to_node_id.contains(kn) {
+            keystone_name_to_node_id.insert(kn, rn.raw_id)
+        }
+    }
+
     let all_arch = sebbuild.poe_tree_data.ArchetypeMask.all()
     let monk_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw_tree, "Monk", all_arch)
     let duelist_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw_tree, "Duelist", all_arch)
@@ -65,9 +75,19 @@ pub fn load_world_context(
         jewel_geom: jewel_geom,
         timeless: timeless,
         pale_sovereign_affinities: pale_sovereign_affinities,
+        keystone_name_to_node_id: keystone_name_to_node_id,
         monk_bundle: monk_bundle,
         duelist_bundle: duelist_bundle,
     }
+}
+
+/// Resolve a canonical keystone name (case-insensitive) to its passive tree raw node ID.
+pub fn WorldContext.keystone_node_id_by_name(w: WorldContext, name: str) -> Option<i32> {
+    let kn = sebbuild.poe_types.norm_key(name)
+    if kn.is_empty() {
+        return .None
+    }
+    w.keystone_name_to_node_id.lookup_str(kn)
 }
 
 pub fn WorldContext.is_monk_class(class_name: str) -> bool {
