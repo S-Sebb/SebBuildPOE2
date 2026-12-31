@@ -62,6 +62,10 @@ pub struct PobStageSpec {
     pub point_budget: i32 = -1i32, // < 0 means no budget enforcement
     pub force_ws: i32 = 0i32,     // 0 = none, 1 = force WS1, 2 = force WS2
     pub campaign_choices: Option<sebbuild.poe_types.CampaignChoices> = .None,
+    pub stage_num: i32 = 10i32,
+    pub is_campaign: bool = false,
+    pub resistance_penalty: i32 = -60i32,
+    pub campaign_act_cap: i32 = 6i32,
 }
 
 pub struct PobStatEntry {
@@ -265,16 +269,84 @@ fn push_attr_bool(mut out: std.bytes.Bytes, name: str, val: bool) {
     }
 }
 
-fn push_campaign_choice_inputs(mut out: std.bytes.Bytes, cc: sebbuild.poe_types.CampaignChoices) {
+fn act_from_res_penalty(pen: i32) -> Option<i32> {
+    match pen {
+        0i32 => .Some(1i32),
+        -10i32 => .Some(2i32),
+        -20i32 => .Some(3i32),
+        -30i32 => .Some(4i32),
+        -40i32 => .Some(5i32),
+        -50i32 => .Some(6i32),
+        _ => .None,
+    }
+}
+
+fn resolve_stage_config_params(st: PobStageSpec, fallback_res_pen: i32) -> (i32, i32) {
+    let has_explicit_res = st.resistance_penalty != -60i32
+    let has_explicit_act_cap = st.campaign_act_cap < 6i32
+    let has_campaign_stage_num = st.stage_num >= 1i32 && st.stage_num <= 6i32
+    let act_cap = if has_explicit_act_cap {
+        if st.campaign_act_cap < 0i32 { 0i32 } else { st.campaign_act_cap }
+    } else if st.is_campaign && has_campaign_stage_num {
+        st.stage_num
+    } else if has_explicit_res {
+        act_from_res_penalty(st.resistance_penalty) ?? 6i32
+    } else if has_campaign_stage_num {
+        st.stage_num
+    } else {
+        6i32
+    }
+    let res_pen = if has_explicit_res {
+        st.resistance_penalty
+    } else if st.is_campaign {
+        let eff_act = if has_explicit_act_cap {
+            act_cap
+        } else if has_campaign_stage_num {
+            st.stage_num
+        } else {
+            6i32
+        }
+        sebbuild.poe_mechanics.act_ele_res_penalty_pct(.Some(eff_act))
+    } else if has_campaign_stage_num {
+        sebbuild.poe_mechanics.act_ele_res_penalty_pct(.Some(st.stage_num))
+    } else {
+        fallback_res_pen
+    }
+    (res_pen, act_cap)
+}
+
+fn quest_input_min_act(input_name: str) -> i32 {
+    if input_name.starts_with("questAct 2") {
+        2i32
+    } else if input_name.starts_with("questAct 3") {
+        3i32
+    } else if input_name.starts_with("questAct 4") {
+        4i32
+    } else if input_name.starts_with("questAct 5") {
+        5i32
+    } else if input_name.starts_with("questAct 6") {
+        6i32
+    } else {
+        1i32
+    }
+}
+
+fn push_campaign_choice_inputs_for_act(
+    mut out: std.bytes.Bytes,
+    cc: sebbuild.poe_types.CampaignChoices,
+    act_cap: i32,
+) {
     let inputs = sebbuild.poe_mechanics.format_campaign_choices_pob2_inputs(cc)
     for i in 0u64..7u64 {
         let (k, v) = inputs[i]
-        out.push_str("      <Input name=\"")
-        out.push_str(sebbuild.poe_types.xml_escape(k))
-        out.push_str("\" string=\"")
-        // Preserve literal \n\t inside quest strings (PoB2 xml.lua requirement).
-        out.push_str(sebbuild.poe_types.xml_escape(v))
-        out.push_str("\" />\n")
+        if quest_input_min_act(k) <= act_cap {
+            out.push_str("      <Input name=\"")
+            out.push_str(sebbuild.poe_types.xml_escape(k))
+            out.push_str("\" string=\"")
+            // Preserve literal \n\t inside quest strings (PoB2 xml.lua requirement).
+            out.push_str(sebbuild.poe_types.xml_escape(v))
+            out.push_str("\" />\n")
+        }
     }
 }
 
@@ -747,32 +819,46 @@ pub fn build_pob2_xml_with_weapon_sets(
     // and disallows a top-level <Loadouts> section; xml_validate requires 1 or stage_count sets.
     let any_cc = false
     let first_cc = sebbuild.poe_types.CampaignChoices {}
-    let has_distinct_cc = false
+    let first_rp = opts.resistance_penalty
+    let first_ac = 6i32
+    let has_distinct_cfg = false
     for sidx in 0u64..scount {
-        if stages[sidx].campaign_choices is .Some(cc) {
+        let st = stages[sidx].clone()
+        let (rp, ac) = resolve_stage_config_params(st, opts.resistance_penalty)
+        if sidx == 0u64 {
+            first_rp = rp
+            first_ac = ac
+        } else if rp != first_rp || ac != first_ac {
+            has_distinct_cfg = true
+        }
+        if st.campaign_choices is .Some(cc) {
             if !any_cc {
                 any_cc = true
                 first_cc = cc
             } else if cc != first_cc {
-                has_distinct_cc = true
+                has_distinct_cfg = true
             }
         }
     }
-    if any_cc && has_distinct_cc {
+    if has_distinct_cfg {
         out.push_str("  <Config")
         push_attr_i64(mut out, "activeConfigSet", active_idx.to_i64())
         out.push_str(">\n")
         for sidx in 0u64..scount {
             let st = stages[sidx].clone()
-            let cc = st.campaign_choices ?? first_cc
+            let (rp, ac) = resolve_stage_config_params(st, opts.resistance_penalty)
             out.push_str("    <ConfigSet")
             push_attr_i64(mut out, "id", (sidx + 1u64).to_i64())
             push_attr(mut out, "title", st.title)
             out.push_str(">\n")
             out.push_str("      <Input name=\"resistancePenalty\" number=\"")
-            out.push_i64(opts.resistance_penalty.to_i64())
+            out.push_i64(rp.to_i64())
             out.push_str("\" />\n")
-            push_campaign_choice_inputs(mut out, cc)
+            if st.campaign_choices is .Some(cc) {
+                push_campaign_choice_inputs_for_act(mut out, cc, ac)
+            } else if any_cc {
+                push_campaign_choice_inputs_for_act(mut out, first_cc, ac)
+            }
             out.push_str("    </ConfigSet>\n")
         }
         out.push_str("  </Config>\n")
@@ -780,10 +866,10 @@ pub fn build_pob2_xml_with_weapon_sets(
         out.push_str("  <Config activeConfigSet=\"1\">\n")
         out.push_str("    <ConfigSet id=\"1\" title=\"Default\">\n")
         out.push_str("      <Input name=\"resistancePenalty\" number=\"")
-        out.push_i64(opts.resistance_penalty.to_i64())
+        out.push_i64(first_rp.to_i64())
         out.push_str("\" />\n")
         if any_cc {
-            push_campaign_choice_inputs(mut out, first_cc)
+            push_campaign_choice_inputs_for_act(mut out, first_cc, first_ac)
         }
         out.push_str("    </ConfigSet>\n")
         out.push_str("  </Config>\n")

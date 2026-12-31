@@ -854,3 +854,207 @@ test "W15A-05 Astra 4 #2: Time-Lost base normalization, ring_name radius upgrade
     assert count_exact_line(txt_both, "25% reduced Effect of Small Passive Skills in Radius") == 1u64
     assert count_exact_line(txt_both, "radius_large +0") == 0u64
 }
+
+test "W16A-10: stage-specific campaign ConfigSet resistancePenalty and act-gated quest inputs" {
+    let cc = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_ngamahu: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_hinekora: .Res,
+        karui_lesson: .Kaom,
+        goddess_of_justice: .FlaskLife,
+    }
+    let st_act1 = PobStageSpec {
+        title: "Stage 01 Act 1 Lv16",
+        char_level: 16i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc),
+        stage_num: 1i32,
+        is_campaign: true,
+    }
+    let st_act2 = PobStageSpec {
+        title: "Stage 02 Act 2 Lv30",
+        char_level: 30i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc),
+        stage_num: 2i32,
+        is_campaign: true,
+    }
+    let st_act3 = PobStageSpec {
+        title: "Stage 03 Act 3 Lv45",
+        char_level: 45i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc),
+        stage_num: 3i32,
+        is_campaign: true,
+    }
+    let st_act4 = PobStageSpec {
+        title: "Stage 04 Act 4 Lv55",
+        char_level: 55i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc),
+        stage_num: 4i32,
+        is_campaign: true,
+    }
+    let st_endgame = PobStageSpec {
+        title: "Stage 10 Chase Lv98",
+        char_level: 98i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc),
+    }
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+    }
+
+    // Multi-stage campaign + endgame emits exact per-stage penalties and act-gated quest inputs
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st_act1.clone(), st_act2, st_act3.clone(), st_act4, st_endgame], opts) else {
+        assert false
+        return ()
+    }
+    assert xml.contains("<Config activeConfigSet=\"5\">")
+    let i1 = xml.find("<ConfigSet id=\"1\" title=\"Stage 01 Act 1 Lv16\">")?
+    let i2 = xml.find("<ConfigSet id=\"2\" title=\"Stage 02 Act 2 Lv30\">")?
+    let i3 = xml.find("<ConfigSet id=\"3\" title=\"Stage 03 Act 3 Lv45\">")?
+    let i4 = xml.find("<ConfigSet id=\"4\" title=\"Stage 04 Act 4 Lv55\">")?
+    let i5 = xml.find("<ConfigSet id=\"5\" title=\"Stage 10 Chase Lv98\">")?
+    let b1 = xml[i1..i2]
+    let b2 = xml[i2..i3]
+    let b3 = xml[i3..i4]
+    let b4 = xml[i4..i5]
+    let b5 = xml[i5..xml.len()]
+
+    // Act 1: resistancePenalty=0, NO Act 2/3/4 quest inputs
+    assert b1.contains("<Input name=\"resistancePenalty\" number=\"0\" />")
+    assert !b1.contains("questAct 2")
+    assert !b1.contains("questAct 3")
+    assert !b1.contains("questAct 4")
+
+    // Act 2: resistancePenalty=-10, ONLY Act 2 quest input
+    assert b2.contains("<Input name=\"resistancePenalty\" number=\"-10\" />")
+    assert b2.contains("questAct 2Valley of the TitansMedallion")
+    assert !b2.contains("questAct 3")
+    assert !b2.contains("questAct 4")
+
+    // Act 3: resistancePenalty=-20, Act 2 + Act 3 only, NO Act 4 tattoos/lessons
+    assert b3.contains("<Input name=\"resistancePenalty\" number=\"-20\" />")
+    assert b3.contains("questAct 2Valley of the TitansMedallion")
+    assert b3.contains("questAct 3Venom CryptsVenom Draught")
+    assert !b3.contains("questAct 4")
+    assert !b3.contains("Ngamahu")
+    assert !b3.contains("Tasalio")
+    assert !b3.contains("Tawhoa")
+
+    // Act 4: resistancePenalty=-30, Act 2 + Act 3 + Act 4
+    assert b4.contains("<Input name=\"resistancePenalty\" number=\"-30\" />")
+    assert b4.contains("questAct 2Valley of the TitansMedallion")
+    assert b4.contains("questAct 3Venom CryptsVenom Draught")
+    assert b4.contains("questAct 4Halls Of The DeadNgamahu&apos;s Test")
+    assert b4.contains("questAct 4Abandoned PrisonGoddess of Justice")
+
+    // Endgame: resistancePenalty=-60, Act 2 + Act 3 + Act 4
+    assert b5.contains("<Input name=\"resistancePenalty\" number=\"-60\" />")
+    assert b5.contains("questAct 2Valley of the TitansMedallion")
+    assert b5.contains("questAct 3Venom CryptsVenom Draught")
+    assert b5.contains("questAct 4Halls Of The DeadNgamahu&apos;s Test")
+
+    // Single-stage Act 1 also emits resistancePenalty=0 and omits Act 2/3/4 quest inputs
+    let .Ok(xml_a1) = build_pob2_xml_with_weapon_sets([st_act1], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_a1.contains("<Input name=\"resistancePenalty\" number=\"0\" />")
+    assert !xml_a1.contains("questAct 2")
+    assert !xml_a1.contains("questAct 3")
+    assert !xml_a1.contains("questAct 4")
+
+    // Explicit resistance_penalty=-20 (without is_campaign) gates Act 3 correctly
+    let st_res_only = PobStageSpec {
+        title: "Act 3 Res Only",
+        char_level: 45i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc),
+        resistance_penalty: -20i32,
+    }
+    let .Ok(xml_r3) = build_pob2_xml_with_weapon_sets([st_res_only], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_r3.contains("<Input name=\"resistancePenalty\" number=\"-20\" />")
+    assert xml_r3.contains("questAct 2Valley of the TitansMedallion")
+    assert xml_r3.contains("questAct 3Venom CryptsVenom Draught")
+    assert !xml_r3.contains("questAct 4")
+
+    // Act 5 & Act 6 penalties
+    let st_act5 = PobStageSpec {
+        title: "Stage 05 Act 5 Lv60",
+        char_level: 60i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        stage_num: 5i32,
+        is_campaign: true,
+    }
+    let st_act6 = PobStageSpec {
+        title: "Stage 06 Act 6 Lv65",
+        char_level: 65i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        stage_num: 6i32,
+        is_campaign: true,
+    }
+    let .Ok(xml_56) = build_pob2_xml_with_weapon_sets([st_act5, st_act6], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_56.contains("<Input name=\"resistancePenalty\" number=\"-40\" />")
+    assert xml_56.contains("<Input name=\"resistancePenalty\" number=\"-50\" />")
+}
+
+test "W16A-10: format_unified_pob_item honors implicit_lines_override and socket_count" {
+    let it = sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Rare,
+        name: "Test Signet",
+        base_name: "Ruby Ring",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        augments: ["Iron Rune"],
+        implicit_lines_override: ["+27% to Fire Resistance"],
+    }
+    let base_imps = ["+(20-30)% to Fire Resistance", "+25.5% to Fire Resistance"]
+    let txt = format_unified_pob_item(it, base_imps, ["+10 to Strength"], 1.0)
+    assert txt.contains("Sockets: S S\n")
+    assert txt.contains("Implicits: 1\n+27% to Fire Resistance\n")
+    assert !txt.contains("+(20-30)% to Fire Resistance")
+    assert !txt.contains("25.5")
+
+    // When augments exceed socket_count, Sockets reflects max(socket_count, augments.len())
+    let it_more_augs = sebbuild.poe_types.LiteralItem {
+        slot: .Body,
+        rarity: .Rare,
+        name: "Test Plate",
+        base_name: "Plate Vest",
+        ilvl: 80i32,
+        socket_count: 1i32,
+        augments: ["Rune A", "Rune B", "Rune C"],
+        implicit_lines_override: [],
+    }
+    let txt2 = format_unified_pob_item(it_more_augs, ["+12% to Armour"], [], 1.0)
+    assert txt2.contains("Sockets: S S S\n")
+    assert txt2.contains("Implicits: 1\n+12% to Armour")
+}
