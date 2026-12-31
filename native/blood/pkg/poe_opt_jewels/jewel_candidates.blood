@@ -553,19 +553,23 @@ pub fn jewel_to_record(
         .TimeLost(x) => {
             let mks = Vec.new<str>()
             let mvs = Vec.new<f64>()
+            let mts = Vec.new<str>()
             let nots = Vec.new<str>()
             let stats = Vec.new<sebbuild.poe_types.StatDelta>()
             if x.small_effect_pct > 0.0 {
                 mks.push("small_effect_pct")
                 mvs.push(x.small_effect_pct)
+                mts.push("small")
             }
             if x.notable_effect_pct > 0.0 {
                 mks.push("notable_effect_pct")
                 mvs.push(x.notable_effect_pct)
+                mts.push("notable")
             }
             for g in x.small_grants {
                 mks.push(g.stat_key.clone())
                 mvs.push(g.value)
+                mts.push("small")
                 match sebbuild.poe_jewels.resolve_jewel_stat_id(g.stat_key) {
                     .Some(id) => stats.push(sebbuild.poe_types.StatDelta { id: id, val: g.value }),
                     .None => {}
@@ -574,6 +578,7 @@ pub fn jewel_to_record(
             for g in x.notable_grants {
                 mks.push(g.stat_key.clone())
                 mvs.push(g.value)
+                mts.push("notable")
                 match sebbuild.poe_jewels.resolve_jewel_stat_id(g.stat_key) {
                     .Some(id) => stats.push(sebbuild.poe_types.StatDelta { id: id, val: g.value }),
                     .None => {}
@@ -583,6 +588,12 @@ pub fn jewel_to_record(
                 .Some(dm) => {
                     mks.push(dm.stat_key.clone())
                     mvs.push(dm.value)
+                    let dm_target = if dm.target == "small" || dm.target == "notable" {
+                        dm.target.clone()
+                    } else {
+                        "desecrated"
+                    }
+                    mts.push(dm_target)
                     match sebbuild.poe_jewels.resolve_jewel_stat_id(dm.stat_key) {
                         .Some(id) => stats.push(sebbuild.poe_types.StatDelta { id: id, val: dm.value }),
                         .None => {}
@@ -600,6 +611,7 @@ pub fn jewel_to_record(
                 notables: nots,
                 mod_keys: mks,
                 mod_vals: mvs,
+                mod_targets: mts,
                 stats: stats,
                 corrupt_implicit_key: ckey,
                 corrupt_implicit_val: cval,

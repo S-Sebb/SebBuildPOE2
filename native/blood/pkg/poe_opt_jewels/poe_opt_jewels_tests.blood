@@ -1261,3 +1261,85 @@ test "W13-08: clone_build_state preserves asc_choices alongside lucid_dreaming_c
     assert cloned.asc_choices[0u64].0 == 30726i32
     assert cloned.asc_choices[0u64].1 == 49529i32
 }
+
+test "W14-06: Time-Lost Ruby preserves small vs notable vs desecrated mod_targets" { provide { std.sys.SystemFs } {
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let tl_ruby: sebbuild.poe_jewels.Jewel = .TimeLost(sebbuild.poe_jewels.TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_effect_pct: 20.0,
+        notable_effect_pct: 24.0,
+        small_grants: [sebbuild.poe_jewels.TimeLostGrant {
+            target: "small",
+            affix_type: "prefix",
+            stat_key: "inc_attack",
+            value: 2.0,
+            mod_family: "AttackDamage",
+            is_desecrated: false,
+        }],
+        notable_grants: [
+            sebbuild.poe_jewels.TimeLostGrant {
+                target: "notable",
+                affix_type: "prefix",
+                stat_key: "inc_aoe",
+                value: 3.0,
+                mod_family: "AreaOfEffect",
+                is_desecrated: false,
+            },
+            sebbuild.poe_jewels.TimeLostGrant {
+                target: "notable",
+                affix_type: "suffix",
+                stat_key: "rage_on_melee_hit",
+                value: 1.0,
+                mod_family: "RageOnHit",
+                is_desecrated: false,
+            },
+        ],
+        desecrated_mod: .Some(sebbuild.poe_jewels.TimeLostGrant {
+            target: "notable",
+            affix_type: "suffix",
+            stat_key: "mana_cost_efficiency",
+            value: 3.0,
+            mod_family: "AbyssRadiusJewelMod",
+            is_desecrated: true,
+        }),
+        is_corrupted: false,
+    })
+    let rec = jewel_to_record(tl_ruby, g)
+    assert rec.base_name == "Ruby"
+    assert rec.mod_keys.len() == 6u64
+    assert rec.mod_vals.len() == 6u64
+    assert rec.mod_targets.len() == 6u64
+
+    assert rec.mod_keys[0u64] == "small_effect_pct"
+    assert rec.mod_vals[0u64] == 20.0
+    assert rec.mod_targets[0u64] == "small"
+
+    assert rec.mod_keys[1u64] == "notable_effect_pct"
+    assert rec.mod_vals[1u64] == 24.0
+    assert rec.mod_targets[1u64] == "notable"
+
+    assert rec.mod_keys[2u64] == "inc_attack"
+    assert rec.mod_vals[2u64] == 2.0
+    assert rec.mod_targets[2u64] == "small"
+
+    assert rec.mod_keys[3u64] == "inc_aoe"
+    assert rec.mod_vals[3u64] == 3.0
+    assert rec.mod_targets[3u64] == "notable"
+
+    assert rec.mod_keys[4u64] == "rage_on_melee_hit"
+    assert rec.mod_vals[4u64] == 1.0
+    assert rec.mod_targets[4u64] == "notable"
+
+    assert rec.mod_keys[5u64] == "mana_cost_efficiency"
+    assert rec.mod_vals[5u64] == 3.0
+    assert rec.mod_targets[5u64] == "notable"
+
+    let cloned = rec.clone()
+    assert cloned.mod_targets.len() == 6u64
+    assert cloned.mod_targets[2u64] == "small"
+    assert cloned.mod_targets[3u64] == "notable"
+    assert cloned.mod_targets[4u64] == "notable"
+    assert cloned.mod_targets[5u64] == "notable"
+} }
