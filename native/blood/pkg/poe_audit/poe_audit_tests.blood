@@ -844,27 +844,33 @@ test "W9-06 audit_passed_for_upload waives only MISSING_POB_LINK and rejects INV
     assert !audit_passed_for_upload(sebbuild.poe_audit_core.build_audit_report([f_crit]))
 }
 
-test "W10-02 implicit start/free/multiple-choice passives allowed; real extras still flagged" {
+test "W10-02 implicit start/free passives allowed; unselected multiple-choice options and extras flagged" {
     provide { std.sys.Host } {
         let res = load_audit_resources("../..")
         assert res.has_tree
         // tree-1.0.0.json class start (44683 SIX), asc start (74 Chayula, 62386 MaA),
-        // isFree (13437 Weapon Mastery: Conviction), isMultipleChoiceOption (49874 Karui Artefacts).
+        // isFree (13437 Weapon Mastery: Conviction) stay in free_or_start_node_ids;
+        // isMultipleChoiceOption (37 Maraketh Artefacts, 49874 Karui Artefacts) live in mc_option_node_ids.
         assert res.free_or_start_node_ids.contains(44683i32)
         assert res.free_or_start_node_ids.contains(74i32)
         assert res.free_or_start_node_ids.contains(62386i32)
         assert res.free_or_start_node_ids.contains(13437i32)
-        assert res.free_or_start_node_ids.contains(49874i32)
+        assert !res.free_or_start_node_ids.contains(37i32)
+        assert !res.free_or_start_node_ids.contains(49874i32)
         assert !res.free_or_start_node_ids.contains(99999i32)
+        assert res.mc_option_node_ids.contains(37i32)
+        assert res.mc_option_node_ids.contains(49874i32)
+        assert !res.mc_option_node_ids.contains(99999i32)
 
         let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
         let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
         let sr = make_synth_stage(2i32, "Act 2", .Campaign, "Master at Arms", [], empty_items, empty_skills, 100.0)
         sr.state.shared_nodes.push(4157i32)
 
+        // Start/free implicit nodes allowed without being in state.
         let doc_ok = sebbuild.poe_audit_core.Pillar4BuildDoc {
             stage_num: 2i32, stage_name: "Act 2", description: "", link: "https://poe.ninja/poe2/pob/ok",
-            passive_ids: [4157i32, 44683i32, 62386i32, 13437i32, 49874i32],
+            passive_ids: [4157i32, 44683i32, 62386i32, 13437i32],
             skill_names: [], item_names: [], tooltip_blobs: [], known_unequipped_skills: [],
         }
         let norm_ok = normalize_doc_for_core_audit(doc_ok, sr, 44683i32, false, res)
@@ -872,6 +878,17 @@ test "W10-02 implicit start/free/multiple-choice passives allowed; real extras s
         sebbuild.poe_audit_core.audit_pillar_4_doc(sr, norm_ok, .En, mut f_ok)
         assert count_finding_code(f_ok.view_of(), "BUILD_EXTRA_PASSIVE") == 0i32
         assert count_finding_code(f_ok.view_of(), "BUILD_PASSIVES_MISMATCH") == 0i32
+
+        // Unselected isMultipleChoiceOption (49874) MUST be flagged in build doc.
+        let doc_unselected_mc = sebbuild.poe_audit_core.Pillar4BuildDoc {
+            stage_num: 2i32, stage_name: "Act 2", description: "", link: "https://poe.ninja/poe2/pob/mc",
+            passive_ids: [4157i32, 44683i32, 62386i32, 49874i32],
+            skill_names: [], item_names: [], tooltip_blobs: [], known_unequipped_skills: [],
+        }
+        let norm_unselected_mc = normalize_doc_for_core_audit(doc_unselected_mc, sr, 44683i32, false, res)
+        let f_unselected_mc = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_doc(sr, norm_unselected_mc, .En, mut f_unselected_mc)
+        assert count_finding_code(f_unselected_mc.view_of(), "BUILD_EXTRA_PASSIVE") == 1i32
 
         let doc_bad = sebbuild.poe_audit_core.Pillar4BuildDoc {
             stage_num: 2i32, stage_name: "Act 2", description: "", link: "https://poe.ninja/poe2/pob/bad",
@@ -884,11 +901,18 @@ test "W10-02 implicit start/free/multiple-choice passives allowed; real extras s
         assert count_finding_code(f_bad.view_of(), "BUILD_EXTRA_PASSIVE") == 1i32
 
         let xml_ok_root = sebbuild.poe_pob_runner.parse_xml(
-            "<PathOfBuilding2><Tree><Spec nodes=\"4157,44683,62386,13437,49874\"/></Tree></PathOfBuilding2>",
+            "<PathOfBuilding2><Tree><Spec nodes=\"4157,44683,62386,13437\"/></Tree></PathOfBuilding2>",
         )?
         let f_xml_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
         audit_pillar_4_xml_parity([sr.clone()], xml_ok_root, 44683i32, res, mut f_xml_ok)
         assert count_finding_code(f_xml_ok.view_of(), "XML_EXTRA_PASSIVE") == 0i32
+
+        let xml_unselected_mc_root = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Tree><Spec nodes=\"4157,44683,62386,49874\"/></Tree></PathOfBuilding2>",
+        )?
+        let f_xml_unselected_mc = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr.clone()], xml_unselected_mc_root, 44683i32, res, mut f_xml_unselected_mc)
+        assert count_finding_code(f_xml_unselected_mc.view_of(), "XML_EXTRA_PASSIVE") == 1i32
 
         let xml_bad_root = sebbuild.poe_pob_runner.parse_xml(
             "<PathOfBuilding2><Tree><Spec nodes=\"4157,44683,62386,99999\"/></Tree></PathOfBuilding2>",
@@ -897,11 +921,12 @@ test "W10-02 implicit start/free/multiple-choice passives allowed; real extras s
         audit_pillar_4_xml_parity([sr.clone()], xml_bad_root, 44683i32, res, mut f_xml_bad)
         assert count_finding_code(f_xml_bad.view_of(), "XML_EXTRA_PASSIVE") == 1i32
 
-        // Also check filter_xml_stage_implicit_passives preserves real extra node while dropping implicit ones.
+        // Also check filter_xml_stage_implicit_passives drops start/free implicit ones while keeping
+        // unselected multiple-choice options and real extras.
         let xml_ok = sebbuild.poe_audit_core.Pillar4XmlStage {
             stage_num: 2i32,
             stage_name: "Act 2",
-            passive_ids: [4157i32, 44683i32, 62386i32, 13437i32, 49874i32],
+            passive_ids: [4157i32, 44683i32, 62386i32, 13437i32],
             skill_names: [],
             skill_ws_masks: [],
             item_count: 0i32,
@@ -913,14 +938,33 @@ test "W10-02 implicit start/free/multiple-choice passives allowed; real extras s
         let xml_bad = sebbuild.poe_audit_core.Pillar4XmlStage {
             stage_num: 2i32,
             stage_name: "Act 2",
-            passive_ids: [4157i32, 44683i32, 62386i32, 99999i32],
+            passive_ids: [4157i32, 44683i32, 62386i32, 49874i32, 99999i32],
             skill_names: [],
             skill_ws_masks: [],
             item_count: 0i32,
         }
         let filt_xml_bad = filter_xml_stage_implicit_passives(xml_bad, sr, 44683i32, res)
-        assert filt_xml_bad.passive_ids.len() == 2u64
+        assert filt_xml_bad.passive_ids.len() == 3u64
+        assert sebbuild.poe_audit_core.i32_vec_contains(filt_xml_bad.passive_ids.view_of(), 49874i32)
         assert sebbuild.poe_audit_core.i32_vec_contains(filt_xml_bad.passive_ids.view_of(), 99999i32)
+
+        // Selected isMultipleChoiceOption (34566 -> 49874) is allowed, while sibling 37 is rejected.
+        let sr_mc = make_synth_stage(6i32, "Act 6", .Campaign, "Master at Arms", [34566i32], empty_items, empty_skills, 100.0)
+        sr_mc.state.shared_nodes.push(4157i32)
+        sr_mc.state.asc_choices.push((34566i32, 49874i32))
+        let xml_mc_ok_root = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Tree><Spec nodes=\"4157,34566,49874\"/></Tree></PathOfBuilding2>",
+        )?
+        let f_mc_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_mc.clone()], xml_mc_ok_root, 44683i32, res, mut f_mc_ok)
+        assert count_finding_code(f_mc_ok.view_of(), "XML_EXTRA_PASSIVE") == 0i32
+
+        let xml_mc_sib_root = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Tree><Spec nodes=\"4157,34566,49874,37\"/></Tree></PathOfBuilding2>",
+        )?
+        let f_mc_sib = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_mc], xml_mc_sib_root, 44683i32, res, mut f_mc_sib)
+        assert count_finding_code(f_mc_sib.view_of(), "XML_EXTRA_PASSIVE") == 1i32
     }
 }
 
@@ -3482,5 +3526,129 @@ test "W21B-03 WS1/WS2 XML split, asc/disc parity, mastery/attr overrides, and so
         let f_camp = Vec.new<sebbuild.poe_types.AuditFinding>()
         audit_pillar_1_extra_items(sr_camp, sebbuild.poe_specs.find_stage_by_num(ch_spec, 2i32), wm_c0, false, res, mut f_camp)
         assert count_finding_code(f_camp.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET") == 0i32
+    }
+}
+
+test "W22B-03 VariantOverride XML parsing and strict selected-only isMultipleChoiceOption allowance (R18 Code 5 #1 & #2)" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+        let ma_dir = "../../builds/maa_sword_zh_tw"
+        let ma_loaded = load_results_from_dir(ma_dir, ma_spec.pob_stem)?
+        let ma_xml_text = std.sys.Fs.read_text(std.path.join(ma_dir, "pob2/maa_sword_1.0.xml"))?
+
+        // 0. Unmodified committed MAA XML parses <VariantOverride> entries into variant_override_effects
+        //    and preserves them through filter_xml_stage_implicit_passives; both committed packs keep 0 P4.
+        let f_ma_load = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let (ma_xs, _, _) = load_pillar4_xml_stages_with_root_and_text(
+            std.path.join(ma_dir, "pob2"), "maa_sword_1.0.xml", mut f_ma_load,
+        )
+        assert ma_xs.len() == 10u64
+        let s3_vo = ma_xs[2u64].variant_override_effects.view_of()
+        let found_s3_30726 = false
+        for (vn, ve) in s3_vo {
+            if vn == 30726i32 && ve == 19496i32 { found_s3_30726 = true }
+        }
+        assert found_s3_30726
+        let s3_filt_ok = filter_xml_stage_implicit_passives(
+            ma_xs[2u64], ma_loaded.results.stages[2u64], ma_loaded.results.tree_root, res,
+        )
+        let found_s3_filt_30726 = false
+        for (vn, ve) in s3_filt_ok.variant_override_effects {
+            if vn == 30726i32 && ve == 19496i32 { found_s3_filt_30726 = true }
+        }
+        assert found_s3_filt_30726
+
+        let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
+        let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
+        assert ch_rep.critical_count == 0i32
+        assert ch_rep.high_count == 1i32
+        assert format_audit_summary_json("chayula_dagger", 10i32, ch_rep).contains("\"4\":0")
+        assert ma_rep.critical_count == 0i32
+        assert ma_rep.high_count == 2i32
+        assert format_audit_summary_json("maa_sword", 10i32, ma_rep).contains("\"4\":0")
+
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild-w22b03-test")
+        std.sys.Fs.make_dir_all(tmp_dir)?
+        let tmp_xml = std.path.join(tmp_dir, "maa_sword_1.0.xml")
+
+        // 1. R18 Code 5 #1: Remove Stage 3 masteryEffects and mutate node 30726's <VariantOverride>
+        //    from 19496 -> 49529. Must be caught as XML_ASC_CHOICE_MISMATCH mentioning 30726.
+        let s3_me = "masteryEffects=\"{15182,14927},{16168,14927},{21755,14927},{25374,57022},{28510,26297},{42350,14927},{45969,57022},{48635,26297},{49657,14927},{54818,26297},{56608,14927},{56978,14927},{58109,14927},{61438,14927},{63526,26297},{30726,19496},{22820,59392},{52660,23584}\""
+        let mut_vo_only_valid = replace_first_substr(ma_xml_text, s3_me, "masteryEffects=\"\"")
+        assert mut_vo_only_valid != ma_xml_text
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(mut_vo_only_valid))?
+        let f_vo_ok_load = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let (vo_ok_xs, _, _) = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "maa_sword_1.0.xml", mut f_vo_ok_load)
+        assert vo_ok_xs[2u64].mastery_node_effects.is_empty()
+        let vo_ok_filt = filter_xml_stage_implicit_passives(
+            vo_ok_xs[2u64], ma_loaded.results.stages[2u64], ma_loaded.results.tree_root, res,
+        )
+        let f_vo_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_xml([ma_loaded.results.stages[2u64].clone()], [vo_ok_filt], mut f_vo_ok)
+        assert !has_finding_code(f_vo_ok.view_of(), "XML_ASC_CHOICE_MISMATCH")
+
+        let mut_vo_bad = replace_first_substr(
+            mut_vo_only_valid,
+            "<VariantOverride nodeId=\"30726\" effectId=\"19496\" />",
+            "<VariantOverride nodeId=\"30726\" effectId=\"49529\" />",
+        )
+        assert mut_vo_bad != mut_vo_only_valid
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(mut_vo_bad))?
+        let f_vo_bad_load = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let (vo_bad_xs, _, _) = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "maa_sword_1.0.xml", mut f_vo_bad_load)
+        assert vo_bad_xs[2u64].mastery_node_effects.is_empty()
+        let vo_bad_filt = filter_xml_stage_implicit_passives(
+            vo_bad_xs[2u64], ma_loaded.results.stages[2u64], ma_loaded.results.tree_root, res,
+        )
+        let found_mut_49529 = false
+        for (vn, ve) in vo_bad_filt.variant_override_effects {
+            if vn == 30726i32 && ve == 49529i32 { found_mut_49529 = true }
+        }
+        assert found_mut_49529
+        let f_vo_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_xml([ma_loaded.results.stages[2u64].clone()], [vo_bad_filt], mut f_vo_bad)
+        assert has_finding_code_sev(f_vo_bad.view_of(), "XML_ASC_CHOICE_MISMATCH", .Critical)
+        assert find_finding_msg(f_vo_bad.view_of(), "XML_ASC_CHOICE_MISMATCH").contains("30726")
+
+        // 2. R18 Code 5 #2: On MAA Stage 6 (selected 37 Maraketh Artefacts), append unselected sibling
+        //    49874 (Karui Artefacts). Both audit_pillar_4_xml and audit_pillar_4_xml_parity MUST catch XML_EXTRA_PASSIVE.
+        let mut_mc_xml = replace_first_substr(
+            ma_xml_text,
+            "nodes=\"37,97,2394,",
+            "nodes=\"37,49874,97,2394,",
+        )
+        assert mut_mc_xml != ma_xml_text
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(mut_mc_xml))?
+        let f_mc_load = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let (mc_xs, mc_root_opt, _) = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "maa_sword_1.0.xml", mut f_mc_load)
+        std.sys.Fs.remove(tmp_xml)?
+        std.sys.Fs.remove(tmp_dir)?
+        assert mc_xs.len() == 10u64
+        let s6_filt = filter_xml_stage_implicit_passives(
+            mc_xs[5u64], ma_loaded.results.stages[5u64], ma_loaded.results.tree_root, res,
+        )
+        assert sebbuild.poe_audit_core.i32_vec_contains(s6_filt.passive_ids.view_of(), 49874i32)
+        let f_mc_core = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.check_xml_extra_passives(
+            ma_loaded.results.stages[5u64].state,
+            ma_loaded.results.stages[5u64].stage_name,
+            s6_filt.passive_ids.view_of(),
+            [],
+            mut f_mc_core,
+        )
+        assert has_finding_code_sev(f_mc_core.view_of(), "XML_EXTRA_PASSIVE", .Critical)
+        assert find_finding_msg(f_mc_core.view_of(), "XML_EXTRA_PASSIVE").contains("49874")
+
+        let f_mc_par = Vec.new<sebbuild.poe_types.AuditFinding>()
+        match mc_root_opt {
+            .Some(mc_root) => audit_pillar_4_xml_parity(ma_loaded.results.stages.view_of(), mc_root, ma_loaded.results.tree_root, res, mut f_mc_par),
+            .None => assert false,
+        }
+        assert has_finding_code_sev(f_mc_par.view_of(), "XML_EXTRA_PASSIVE", .Critical)
     }
 }

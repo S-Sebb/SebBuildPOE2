@@ -54,6 +54,7 @@ pub struct AuditResources {
     pub has_econ: bool,
     pub sim_world: Option<sebbuild.poe_sim.WorldContext> = .None,
     pub support_meta_to_name: Map<str, str> = Map.new<str, str>(),
+    pub mc_option_node_ids: Set<i32> = Set.new<i32>(),
 }
 
 // Per-stage extra sim_summary metadata loaded directly from *_unified_results.json
@@ -206,9 +207,10 @@ fn fs_exists_safe(path: str) -> bool needs { std.sys.Fs } {
 // ---------------------------------------------------------------------------
 // Fast JSON loaders for tree string-id map & reversed zh_TW dictionary
 // ---------------------------------------------------------------------------
-fn load_node_str_id_map_and_implicit(tree_json_path: str) -> (Map<str, i32>, Set<i32>) needs { std.sys.Fs } fails { AuditError } {
+fn load_node_str_id_map_implicit_and_mc(tree_json_path: str) -> (Map<str, i32>, Set<i32>, Set<i32>) needs { std.sys.Fs } fails { AuditError } {
     let out = Map.new<str, i32>()
     let implicit_ids = Set.new<i32>()
+    let mc_option_ids = Set.new<i32>()
     let raw = try {
         std.sys.Fs.read(tree_json_path)?
     } catch {
@@ -242,6 +244,7 @@ fn load_node_str_id_map_and_implicit(tree_json_path: str) -> (Map<str, i32>, Set
                                     .Some(raw_id) => {
                                         let node_it = fld.value
                                         let is_imp = false
+                                        let is_mc_opt = false
                                         while true {
                                             let nf_opt = try {
                                                 node_it.next_field()?
@@ -268,7 +271,7 @@ fn load_node_str_id_map_and_implicit(tree_json_path: str) -> (Map<str, i32>, Set
                                                             },
                                                             .None => {},
                                                         }
-                                                    } else if nf.key_eq("isAscendancyStart") || nf.key_eq("isFree") || nf.key_eq("isMultipleChoiceOption") {
+                                                    } else if nf.key_eq("isAscendancyStart") || nf.key_eq("isFree") {
                                                         let bv = try {
                                                             if nf.value.kind()? == .Bool {
                                                                 nf.value.as_bool()?
@@ -279,6 +282,17 @@ fn load_node_str_id_map_and_implicit(tree_json_path: str) -> (Map<str, i32>, Set
                                                             std.json.Bad { .. } => false,
                                                         }
                                                         if bv { is_imp = true }
+                                                    } else if nf.key_eq("isMultipleChoiceOption") {
+                                                        let bv = try {
+                                                            if nf.value.kind()? == .Bool {
+                                                                nf.value.as_bool()?
+                                                            } else {
+                                                                false
+                                                            }
+                                                        } catch {
+                                                            std.json.Bad { .. } => false,
+                                                        }
+                                                        if bv { is_mc_opt = true }
                                                     } else if nf.key_eq("classStartIndex") {
                                                         let k_opt: Option<std.json.Kind> = try {
                                                             Option.Some(nf.value.kind()?)
@@ -316,6 +330,9 @@ fn load_node_str_id_map_and_implicit(tree_json_path: str) -> (Map<str, i32>, Set
                                         if is_imp {
                                             implicit_ids.insert(raw_id)
                                         }
+                                        if is_mc_opt {
+                                            mc_option_ids.insert(raw_id)
+                                        }
                                     },
                                     .None => {},
                                 }
@@ -329,6 +346,11 @@ fn load_node_str_id_map_and_implicit(tree_json_path: str) -> (Map<str, i32>, Set
         },
         .None => {},
     }
+    (out, implicit_ids, mc_option_ids)
+}
+
+fn load_node_str_id_map_and_implicit(tree_json_path: str) -> (Map<str, i32>, Set<i32>) needs { std.sys.Fs } fails { AuditError } {
+    let (out, implicit_ids, _mc_opts) = load_node_str_id_map_implicit_and_mc(tree_json_path)?
     (out, implicit_ids)
 }
 
@@ -619,13 +641,15 @@ pub fn load_audit_resources(repo_root: str) -> AuditResources needs { std.sys.Fs
     let topology = empty_topology()
     let str_map = Map.new<str, i32>()
     let free_or_start_node_ids = Set.new<i32>()
+    let mc_option_node_ids = Set.new<i32>()
     if fs_exists_safe(tree_path) {
         try {
             raw_tree = sebbuild.poe_tree_data.load_raw_tree(tree_path)?
             topology = build_audit_topology(raw_tree)
-            let (smap, imp_ids) = load_node_str_id_map_and_implicit(tree_path)?
+            let (smap, imp_ids, mc_ids) = load_node_str_id_map_implicit_and_mc(tree_path)?
             str_map = smap
             free_or_start_node_ids = imp_ids
+            mc_option_node_ids = mc_ids
             has_tree = true
         } catch {
             std.sys.IoError { .. } => has_tree = false,
@@ -764,6 +788,7 @@ pub fn load_audit_resources(repo_root: str) -> AuditResources needs { std.sys.Fs
         has_econ: has_econ,
         sim_world: sim_world,
         support_meta_to_name: support_meta_to_name,
+        mc_option_node_ids: mc_option_node_ids,
     }
 }
 
@@ -779,11 +804,13 @@ pub fn load_fast_audit_resources(repo_root: str) -> AuditResources needs { std.s
     let topology = empty_topology()
     let str_map = Map.new<str, i32>()
     let free_or_start_node_ids = Set.new<i32>()
+    let mc_option_node_ids = Set.new<i32>()
     if fs_exists_safe(tree_path) {
         try {
-            let (smap, imp_ids) = load_node_str_id_map_and_implicit(tree_path)?
+            let (smap, imp_ids, mc_ids) = load_node_str_id_map_implicit_and_mc(tree_path)?
             str_map = smap
             free_or_start_node_ids = imp_ids
+            mc_option_node_ids = mc_ids
             raw_tree = sebbuild.poe_tree_data.load_raw_tree(tree_path)?
             topology = build_audit_topology(raw_tree)
             has_tree = true
@@ -837,6 +864,7 @@ pub fn load_fast_audit_resources(repo_root: str) -> AuditResources needs { std.s
         has_tree: has_tree,
         has_gems: false,
         has_econ: false,
+        mc_option_node_ids: mc_option_node_ids,
     }
 }
 
@@ -2379,11 +2407,25 @@ fn load_pillar4_xml_stages_with_root_and_text(
         let str_ov_nodes = Vec.new<i32>()
         let dex_ov_nodes = Vec.new<i32>()
         let int_ov_nodes = Vec.new<i32>()
+        let vo_pairs = Vec.new<(i32, i32)>()
+        let seen_vo = Set.new<(i32, i32)>()
         for ov_el in sebbuild.poe_pob_runner.elem_findall(sp, "Overrides") {
             for ao_el in sebbuild.poe_pob_runner.elem_findall(ov_el, "AttributeOverride") {
                 parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ao_el, "strNodes") ?? "", mut str_ov_nodes)
                 parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ao_el, "dexNodes") ?? "", mut dex_ov_nodes)
                 parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ao_el, "intNodes") ?? "", mut int_ov_nodes)
+            }
+            for vo_el in sebbuild.poe_pob_runner.elem_findall(ov_el, "VariantOverride") {
+                let nid_s = sebbuild.poe_pob_runner.elem_get_attr(vo_el, "nodeId") ?? ""
+                let eff_s = sebbuild.poe_pob_runner.elem_get_attr(vo_el, "effectId") ?? ""
+                match (parse_i32_ascii(nid_s), parse_i32_ascii(eff_s)) {
+                    (.Some(vnid), .Some(veff)) => {
+                        if seen_vo.insert((vnid, veff)) {
+                            vo_pairs.push((vnid, veff))
+                        }
+                    },
+                    _ => {},
+                }
             }
         }
 
@@ -2458,6 +2500,7 @@ fn load_pillar4_xml_stages_with_root_and_text(
             dex_override_nodes: dex_ov_nodes,
             int_override_nodes: int_ov_nodes,
             mastery_node_effects: me_pairs,
+            variant_override_effects: vo_pairs,
         })
     }
     (out, .Some(root), xml_text)
@@ -4865,7 +4908,9 @@ fn normalize_doc_for_core_audit(
     let exp_nids = collect_stage_expected_passives(sr.state)
     let filtered_pids = Vec.with_capacity<i32>(doc.passive_ids.len())
     for pid in doc.passive_ids {
-        if !exp_nids.contains(pid) && is_allowed_implicit_passive(pid, tree_root, res) {
+        if !exp_nids.contains(pid)
+            && (is_allowed_implicit_passive(pid, tree_root, res)
+                || is_selected_mc_option(pid, exp_nids, sr.state, res)) {
             continue
         }
         filtered_pids.push(pid)
@@ -4977,7 +5022,7 @@ fn filter_ws_implicit_passives(
 
 fn is_mc_option_child_of(parent_nid: i32, child_nid: i32, res: AuditResources) -> bool {
     if parent_nid <= 0i32 || child_nid <= 0i32 { return false }
-    if !res.free_or_start_node_ids.contains(child_nid) { return false }
+    if !res.mc_option_node_ids.contains(child_nid) { return false }
     match res.raw_tree.id_to_raw_idx.lookup(parent_nid) {
         .Some(ri) => {
             if ri < 0i32 || ri.to_u64() >= res.raw_tree.nodes.len() {
@@ -4991,6 +5036,21 @@ fn is_mc_option_child_of(parent_nid: i32, child_nid: i32, res: AuditResources) -
     }
 }
 
+fn is_selected_mc_option(
+    nid: i32,
+    exp_nids: Set<i32>,
+    st: sebbuild.poe_types.BuildState,
+    res: AuditResources,
+) -> bool {
+    if !res.mc_option_node_ids.contains(nid) { return false }
+    for (cnid, ceff) in st.asc_choices {
+        if ceff == nid && exp_nids.contains(cnid) && is_mc_option_child_of(cnid, ceff, res) {
+            return true
+        }
+    }
+    false
+}
+
 fn filter_xml_stage_implicit_passives(
     xs: sebbuild.poe_audit_core.Pillar4XmlStage,
     sr: sebbuild.poe_types.UnifiedStageResult,
@@ -5000,7 +5060,9 @@ fn filter_xml_stage_implicit_passives(
     let exp_nids = collect_stage_expected_passives(sr.state)
     let filtered_pids = Vec.with_capacity<i32>(xs.passive_ids.len())
     for pid in xs.passive_ids {
-        if !exp_nids.contains(pid) && is_allowed_implicit_passive(pid, tree_root, res) {
+        if !exp_nids.contains(pid)
+            && (is_allowed_implicit_passive(pid, tree_root, res)
+                || is_selected_mc_option(pid, exp_nids, sr.state, res)) {
             continue
         }
         filtered_pids.push(pid)
@@ -5023,7 +5085,7 @@ fn filter_xml_stage_implicit_passives(
     for p in norm_me_pairs {
         seen_me.insert(p)
     }
-    if !norm_me_pairs.is_empty() {
+    if !norm_me_pairs.is_empty() || !xs.variant_override_effects.is_empty() {
         for (cnid, ceff) in sr.state.asc_choices {
             if ceff <= 0i32 || seen_me.contains((cnid, ceff)) { continue }
             if sebbuild.poe_audit_core.i32_vec_contains(xs.passive_ids.view_of(), ceff)
@@ -5051,6 +5113,7 @@ fn filter_xml_stage_implicit_passives(
         dex_override_nodes: xs.dex_override_nodes.clone(),
         int_override_nodes: xs.int_override_nodes.clone(),
         mastery_node_effects: norm_me_pairs,
+        variant_override_effects: xs.variant_override_effects.clone(),
     }
 }
 
@@ -5351,7 +5414,10 @@ fn audit_pillar_4_xml_parity_with_full(
             let exp_nodes = collect_stage_expected_passives(st)
             let extra_xn = 0i32
             for xn in xml_nodes {
-                if !is_quest_reward_node_id(xn) && !is_allowed_implicit_passive(xn, tree_root, res) && !exp_nodes.contains(xn) {
+                if !is_quest_reward_node_id(xn)
+                    && !is_allowed_implicit_passive(xn, tree_root, res)
+                    && !is_selected_mc_option(xn, exp_nodes, st, res)
+                    && !exp_nodes.contains(xn) {
                     extra_xn = extra_xn + 1i32
                 }
             }
@@ -6329,7 +6395,7 @@ fn build_stage_contexts_with_opts(
         for nid in st.asc_nodes {
             if seen_asc.contains(nid) { continue }
             seen_asc.insert(nid)
-            let is_free_or_start = res.free_or_start_node_ids.contains(nid)
+            let is_free_or_start = res.free_or_start_node_ids.contains(nid) || res.mc_option_node_ids.contains(nid)
             if res.has_tree {
                 match res.raw_tree.id_to_raw_idx.lookup(nid) {
                     .Some(ri) => {
