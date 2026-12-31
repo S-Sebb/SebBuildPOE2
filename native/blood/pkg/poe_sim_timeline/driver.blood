@@ -28,7 +28,8 @@ priv fn build_report(
     cfg: TimelineConfig,
     fin: sebbuild.combat_sim.CombatFinishC,
 ) -> TimelineReport {
-    flush_remaining_wind_blades(mut st, cfg.monster_armour)
+    // Only detonate Wind Blades whose 2.0s delay elapsed within the timeline; exclude unexpired blades.
+    process_expired_wind_blades(mut st, cfg.monster_armour, cfg.dur_s)
     let dur_s: f64 = std.f64.max(1e-9, cfg.dur_s)
     let total_ign: f64 = fin.total_ignite_dmg
     let total_poison: f64 = fin.total_poison_dmg
@@ -197,6 +198,8 @@ priv fn advance_idle_step(
     let fl: u32 = hit.flags
     let no_dot: bool = has_u32(fl, HIT_FLAG_NO_DOT)
     if is_moving {
+        let eff_ms_m_s: f64 = 3.8 * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
+        st.skewer_moved_m = st.skewer_moved_m + eff_ms_m_s * idle_dt
         st.stationary_s = 0.0
         st.continuous_channel_s = 0.0
         st.stoicism_s = 0.0
@@ -304,6 +307,7 @@ priv fn advance_idle_step(
     if st.util.has_shade_sys || (cfg.sa_enabled && st.shades_len > 0i32) {
         advance_darkness_and_shades(mut st, cfg, idle_dt)
     }
+    process_expired_wind_blades(mut st, cfg.monster_armour, t_next)
     st.t = t_next
     st.steps_run = st.steps_run + 1i32
 }
@@ -373,13 +377,13 @@ pub fn simulate_timeline_with_ctx<C>(
         // Into the Breach / Lucid Dreaming Purple Flames (+ Remnant Resonance per-remnant delay & additive effect)
         // Updated BEFORE hit_fn so the attack at timestamp t sees up-to-date flame stacks.
         if cfg.has_into_the_breach {
+            let step_dt_itb: f64 = std.f64.max(0.0, t - st.itb_purple_last_t)
+            st.itb_purple_last_t = t
             let rate_p: f64 = cfg.itb_spawn_rate_s * cfg.itb_purple_frac * cfg.itb_pickup_frac
             let flame_dur: f64 = if cfg.itb_purple_buff_dur_s > 0.0 { cfg.itb_purple_buff_dur_s } else { 8.0 }
             if cfg.remnant_delay_s > 0.0 {
-                let step_dt_p: f64 = std.f64.max(0.0, t - st.itb_purple_last_t)
-                st.itb_purple_last_t = t
-                if rate_p > 0.0 && step_dt_p > 0.0 {
-                    st.itb_remnant_acc = st.itb_remnant_acc + rate_p * step_dt_p
+                if rate_p > 0.0 && step_dt_itb > 0.0 {
+                    st.itb_remnant_acc = st.itb_remnant_acc + rate_p * step_dt_itb
                     while st.itb_remnant_acc >= 1.0 - 1e-9 {
                         record_remnant_collected(mut st, t)
                         st.itb_remnant_acc = std.f64.max(0.0, st.itb_remnant_acc - 1.0)
@@ -399,6 +403,28 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.remnant_effect_mult = 1.0 + bonus_pct / 100.0
                 st.step_eff_purple = eff_p
                 st.purple_flames = eff_p
+            }
+            // Red & Blue Flames of Chayula (Keywords.txt:2675-2689):
+            // When itb_purple_frac < 1.0, split remaining fraction equally between Red and Blue.
+            // Red leeches 20% of maximum Life; Blue leeches 20% of maximum Mana.
+            let p_frac: f64 = std.f64.clamp(cfg.itb_purple_frac, 0.0, 1.0)
+            if p_frac < 1.0 && step_dt_itb > 0.0 && cfg.itb_spawn_rate_s > 0.0 && cfg.itb_pickup_frac > 0.0 {
+                let rb_rate: f64 = cfg.itb_spawn_rate_s * cfg.itb_pickup_frac * step_dt_itb
+                let red_frac: f64 = 0.5 * (1.0 - p_frac)
+                let blue_frac: f64 = 0.5 * (1.0 - p_frac)
+                let rem_eff_m: f64 = if st.remnant_effect_mult > 0.0 { st.remnant_effect_mult } else { 1.0 }
+                if !cfg.chaos_inoculation && cfg.max_life > 0.0 {
+                    let red_leech: f64 = 0.20 * cfg.max_life * red_frac * rb_rate * rem_eff_m
+                    if red_leech > 0.0 {
+                        session.ledger_hit(2i32, t, red_leech, red_leech, 0.0, true, 1.0)
+                    }
+                }
+                if !cfg.blood_magic && !cfg.non_regen_mana_lock && cfg.max_mana > 0.0 {
+                    let blue_leech: f64 = 0.20 * cfg.max_mana * blue_frac * rb_rate * rem_eff_m
+                    if blue_leech > 0.0 {
+                        session.ledger_hit(1i32, t, blue_leech, blue_leech, 0.0, true, 1.0)
+                    }
+                }
             }
         } else if cfg.remnant_inc_effect_pct > 0.0 {
             let bonus_pct: f64 = compute_remnant_bonus_inc_eff_pct(st, cfg, t)
@@ -899,7 +925,7 @@ pub fn simulate_timeline_with_ctx<C>(
         } else if ign_pre_fire > 0.0 || (chaos_contributes_ign && ign_pre_chaos > 0.0) {
             let ign_fire_res_m: f64 = std.f64.max(0.0, 1.0 - cfg.enemy_fire_res)
             let ign_pre_sum: f64 = ign_pre_fire + (if chaos_contributes_ign { ign_pre_chaos } else { 0.0 })
-            ign_pre_sum * hit.crit_mult * hit.hit_chance * ign_fire_res_m / echo_div
+            ign_pre_sum * hit.crit_mult * hit.hit_chance * ign_fire_res_m
         } else {
             ail_f
         }
@@ -1390,6 +1416,8 @@ pub fn simulate_timeline_with_ctx<C>(
             st.stoicism_t = st.stoicism_s
         }
         if cfg.moves_while_using {
+            let eff_ms_m_s: f64 = 3.8 * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
+            st.skewer_moved_m = st.skewer_moved_m + eff_ms_m_s * dt
             st.stationary_s = 0.0
         } else {
             st.stationary_s = st.stationary_s + dt

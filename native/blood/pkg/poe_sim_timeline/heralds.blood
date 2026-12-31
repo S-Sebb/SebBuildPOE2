@@ -121,7 +121,34 @@ pub fn echoing_strikes_effective_cd(base_cd_s: f64, cdr_inc: f64, quality: f64) 
     base_cd_s / eff_cdr
 }
 
-/// Priority-1 `Herald of Chayula` Explosion (`other.lua:27556, 27574`).
+@budget(max_heap_allocs: 0)
+priv fn hoc_ele_mit_crit(
+    hc: HeraldConfig,
+    base_res: f64,
+    pen: f64,
+    ignore_res: bool,
+    step_ele_res_delta: f64,
+    banner_on: bool,
+) -> f64 {
+    let res_d: f64 = step_ele_res_delta / 100.0 - (if banner_on { hc.hoc_wb_exposure_pct / 100.0 } else { 0.0 })
+    let raw_r: f64 = base_res + res_d
+    let eff_r: f64 = if ignore_res {
+        0.0
+    } else {
+        sebbuild.combat_sim.effective_penetration_res(raw_r, pen)
+    }
+    let base_m: f64 = std.f64.max(0.0, 1.0 - eff_r)
+    if hc.hoc_crit_ignores_res && hc.hoc_crit_chance > 0.0 && raw_r > 0.0 {
+        (1.0 - hc.hoc_crit_chance) * base_m
+            + hc.hoc_crit_chance * (1.0 + hc.hoc_eff_cdb) * std.f64.max(0.0, 1.0 - std.f64.min(0.0, raw_r))
+    } else {
+        base_m * hc.hoc_crit_avg
+    }
+}
+
+/// Priority-1 `Herald of Chayula` Explosion (`other.lua:27556, 27574`, `Keywords.txt:2637-2650`).
+/// Computes Chaos and any gained extra Fire/Cold/Lightning portions independently so elemental
+/// gains scale with their own elemental multiplier and enemy elemental resistance, NEVER Chaos inc.
 @budget(max_heap_allocs: 0)
 pub fn herald_of_chayula_explosion_dmg(
     hc: HeraldConfig,
@@ -137,43 +164,50 @@ pub fn herald_of_chayula_explosion_dmg(
     if !hc.has_hoc || hc.hoc_zeroed || decay_consumed <= 0.0 {
         return 0.0
     }
-    let hm: f64 = if hc.hoc_aof {
-        hc.hoc_hm_core
-    } else {
-        let purple_add: f64 = if eff_purple > 0.0 { eff_purple * hc.hoc_purple_slope } else { 0.0 }
-        hc.hoc_hm_core * (1.0 + hc.hoc_extra_chaos + purple_add)
-    }
+    let hm_shared: f64 = hc.hoc_hm_core
     if ctx.archon_on {
-        hm = hm * 1.20
+        hm_shared = hm_shared * 1.20
     }
     if ctx.banner_on {
-        hm = hm * 1.25
+        hm_shared = hm_shared * 1.25
     }
     if att_m > 1.0 {
-        hm = hm * att_m
+        hm_shared = hm_shared * att_m
+    }
+    let taken_m: f64 = std.f64.max(0.0, step_enemy_taken_mult)
+    let f_scale: f64 = if hc.hoc_fire_scale_mult > 0.0 { hc.hoc_fire_scale_mult } else { 1.0 }
+    let c_scale: f64 = if hc.hoc_cold_scale_mult > 0.0 { hc.hoc_cold_scale_mult } else { 1.0 }
+    let l_scale: f64 = if hc.hoc_light_scale_mult > 0.0 { hc.hoc_light_scale_mult } else { 1.0 }
+    let fire_extra: f64 = if hc.hoc_extra_fire_pct > 0.0 {
+        let f_mit: f64 = hoc_ele_mit_crit(hc, hc.hoc_fire_res, hc.hoc_fire_pen, hc.hoc_ignore_fire_res, step_ele_res_delta, ctx.banner_on)
+        decay_consumed * (hc.hoc_extra_fire_pct / 100.0) * f_scale * hm_shared * f_mit * taken_m
+    } else {
+        0.0
     }
     if hc.hoc_aof {
-        let f_res_d: f64 = step_ele_res_delta / 100.0 - (if ctx.banner_on { hc.hoc_wb_exposure_pct / 100.0 } else { 0.0 })
-        let raw_f: f64 = hc.hoc_fire_res + f_res_d
-        let eff_f: f64 = if hc.hoc_ignore_fire_res {
-            0.0
-        } else {
-            sebbuild.combat_sim.effective_penetration_res(raw_f, hc.hoc_fire_pen)
-        }
-        let base_fm: f64 = std.f64.max(0.0, 1.0 - eff_f)
-        let mit_crit: f64 = if hc.hoc_crit_ignores_res && hc.hoc_crit_chance > 0.0 && raw_f > 0.0 {
-            (1.0 - hc.hoc_crit_chance) * base_fm
-                + hc.hoc_crit_chance * (1.0 + hc.hoc_eff_cdb) * std.f64.max(0.0, 1.0 - std.f64.min(0.0, raw_f))
-        } else {
-            base_fm * hc.hoc_crit_avg
-        }
-        return 0.75 * decay_consumed * hc.hoc_hi * hm * mit_crit * std.f64.max(0.0, step_enemy_taken_mult)
+        let mit_crit: f64 = hoc_ele_mit_crit(hc, hc.hoc_fire_res, hc.hoc_fire_pen, hc.hoc_ignore_fire_res, step_ele_res_delta, ctx.banner_on)
+        return 0.75 * decay_consumed * hc.hoc_hi * hm_shared * mit_crit * taken_m + fire_extra
     }
+    let purple_add: f64 = if eff_purple > 0.0 { eff_purple * hc.hoc_purple_slope } else { 0.0 }
+    let hm_chaos: f64 = hm_shared * (1.0 + hc.hoc_extra_chaos + purple_add)
     let ch_res_d: f64 = step_chaos_res_delta / 100.0
     let ch_res: f64 = if hc.hoc_ele_to_chaos_100 { 0.0 } else { hc.hoc_chaos_res + ch_res_d }
     let chaos_res_m: f64 = std.f64.max(0.0, 1.0 - ch_res)
         * std.f64.max(0.0, step_enemy_taken_mult + std.f64.max(0.0, wither_mult - 1.0))
-    decay_consumed * hc.hoc_hi * hm * hc.hoc_crit_avg * chaos_res_m
+    let chaos_dmg: f64 = decay_consumed * hc.hoc_hi * hm_chaos * hc.hoc_crit_avg * chaos_res_m
+    let cold_extra: f64 = if hc.hoc_extra_cold_pct > 0.0 {
+        let c_mit: f64 = hoc_ele_mit_crit(hc, hc.hoc_cold_res, hc.hoc_cold_pen, false, step_ele_res_delta, ctx.banner_on)
+        decay_consumed * (hc.hoc_extra_cold_pct / 100.0) * c_scale * hm_shared * c_mit * taken_m
+    } else {
+        0.0
+    }
+    let light_extra: f64 = if hc.hoc_extra_light_pct > 0.0 {
+        let l_mit: f64 = hoc_ele_mit_crit(hc, hc.hoc_light_res, hc.hoc_light_pen, false, step_ele_res_delta, ctx.banner_on)
+        decay_consumed * (hc.hoc_extra_light_pct / 100.0) * l_scale * hm_shared * l_mit * taken_m
+    } else {
+        0.0
+    }
+    chaos_dmg + fire_extra + cold_extra + light_extra
 }
 
 /// Net boss-fight `Herald of Chayula` detonation bonus when accumulated Decay >= 10x single hit.
@@ -393,8 +427,9 @@ pub fn step_herald_effects_session(
     } else if cfg.life_on_kill_net < 0.0 && !cfg.chaos_inoculation {
         session.spend_self_dmg(t, -cfg.life_on_kill_net)
     }
-    if cfg.mana_on_kill > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
-        session.ledger_hit(1i32, t, 0.0, 0.0, cfg.mana_on_kill, false, 0.0)
+    let mok_total: f64 = cfg.mana_on_kill + std.f64.max(0.0, cfg.mana_on_kill_pct) * std.f64.max(0.0, cfg.max_mana)
+    if mok_total > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
+        session.ledger_hit(1i32, t, 0.0, 0.0, mok_total, false, 0.0)
     }
     if cfg.mrem_per_globe > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
         let no_ch: f64 = if chill_now { 0.0 } else { 1.0 }

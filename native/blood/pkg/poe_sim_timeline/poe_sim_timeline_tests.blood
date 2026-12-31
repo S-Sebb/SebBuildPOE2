@@ -3803,3 +3803,339 @@ test "R16-07 Conviction Blood Loss kill leech vs DoT death and is_enemy_frozen h
     assert !is_enemy_frozen(st_fr, 2.0)
     let _ = simulate_timeline(cfg_fr, hit_r16_frozen_probe)
 }
+
+// ---------------------------------------------------------------------------
+// Round-17 regression tests (W21A-04: all 9 timeline combat/herald/sustain fixes)
+// ---------------------------------------------------------------------------
+
+priv fn hit_r17_echo_premit_2x(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 0.0, 0.0)
+    h.flags = HIT_FLAG_SPELL | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_IGNITE
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_IGNITE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.echo_div = 2.0
+    h.pre_mit_fire = 1000.0
+    h.post_fire = 2000.0
+    h
+}
+
+priv fn hit_r17_echo_premit_1x(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 0.0, 0.0)
+    h.flags = HIT_FLAG_SPELL | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_IGNITE
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_IGNITE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.echo_div = 1.0
+    h.pre_mit_fire = 1000.0
+    h.post_fire = 1000.0
+    h
+}
+
+priv fn hit_r17_echo_postmit_2x(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 0.0, 0.0)
+    h.flags = HIT_FLAG_SPELL | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_IGNITE
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_IGNITE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.echo_div = 2.0
+    h.pre_mit_fire = 0.0
+    h.post_fire = 2000.0
+    h
+}
+
+priv fn hit_r17_echo_postmit_1x(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 0.0, 0.0)
+    h.flags = HIT_FLAG_SPELL | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_IGNITE
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_IGNITE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.echo_div = 1.0
+    h.pre_mit_fire = 0.0
+    h.post_fire = 1000.0
+    h
+}
+
+test "R17-01 Spell Echo pre-mitigation Ignite is not double-divided" {
+    let cfg = make_base_cfg(.Boss, 5.0)
+    cfg.enemy_fire_res = 0.0
+    cfg.session_cfg.ail_cfg.ignite_chance_mult = 100.0
+    let rep_pre_2x = simulate_timeline(cfg.clone(), hit_r17_echo_premit_2x)
+    let rep_pre_1x = simulate_timeline(cfg.clone(), hit_r17_echo_premit_1x)
+    assert rep_pre_1x.ignite_dps > 0.0
+    assert std.f64.abs(rep_pre_2x.ignite_dps - rep_pre_1x.ignite_dps) < 1e-6
+
+    // Fallback post-mitigation branch still divides aggregated post_fire by echo_div.
+    let rep_post_2x = simulate_timeline(cfg.clone(), hit_r17_echo_postmit_2x)
+    let rep_post_1x = simulate_timeline(cfg.clone(), hit_r17_echo_postmit_1x)
+    assert rep_post_1x.ignite_dps > 0.0
+    assert std.f64.abs(rep_post_2x.ignite_dps - rep_post_1x.ignite_dps) < 1e-6
+}
+
+test "R17-02 Slicing Winds active added Physical damage helper" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.max_fc = 5i32
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_sw = true
+    cfg.init_utilities.sw_added_phys_min_per_fc = 2.0
+    cfg.init_utilities.sw_added_phys_max_per_fc = 4.0
+    let st = TimelineState.new(cfg.clone())
+    st.frenzy = 3i32
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert st.util.sw_fc_stacks == 3i32
+    let (lo_on, hi_on) = active_slicing_winds_added_phys(st, st.util, st.t)
+    assert std.f64.abs(lo_on - 6.0) < 1e-9
+    assert std.f64.abs(hi_on - 12.0) < 1e-9
+    let (lo_off, hi_off) = active_slicing_winds_added_phys(st, st.util, st.util.sw_until + 0.1)
+    assert lo_off == 0.0 && hi_off == 0.0
+
+    // Fallback to legacy sw_added_phys_per_fc when min/max are unset.
+    st.util.sw_added_phys_min_per_fc = 0.0
+    st.util.sw_added_phys_max_per_fc = 0.0
+    st.util.sw_added_phys_per_fc = 3.0
+    let (lo_fb, hi_fb) = active_slicing_winds_added_phys(st, st.util, st.t)
+    assert std.f64.abs(lo_fb - 9.0) < 1e-9
+    assert std.f64.abs(hi_fb - 9.0) < 1e-9
+}
+
+priv fn hit_r17_wb_single(_st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, if t < 0.1 { 100.0 } else { 0.0 }, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_SWORD_EQUIPPED
+    h
+}
+
+test "R17-03 Wind Blades 10-stack cap, reset delay, chronological expiry, exclude unexpired" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.monster_armour = 0.0
+    cfg.init_utilities.sw_until = 20.0
+    let st = TimelineState.new(cfg.clone())
+    let hit = HitEvalOutput.simple_phys(0.1, 0.0, 0.0)
+    hit.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_SWORD_EQUIPPED
+    let tf = TriggerStepFlags { is_ambush: false, archon_on: false }
+
+    // Push 2 weaker blades (50.0 -> 10.0 stored) then 10 stronger blades (200.0 -> 40.0 stored).
+    for i in 0i32..12i32 {
+        st.t = i.to_f64() * 0.1
+        let pre_p: f64 = if i < 2i32 { 50.0 } else { 200.0 }
+        step_attack_triggered_effects(mut st, cfg.clone(), hit, 0.0, 1.0, pre_p, 0.0, 1i32, 0.1, 1.0, tf)
+    }
+    // Must NOT detonate early at 10 stacks; cap at 10; flush_t reset to last add (1.1 + 2.0 = 3.1).
+    assert st.util.wind_blades_len == 10i32
+    assert st.total_direct_dmg == 0.0
+    assert std.f64.abs(st.util.wind_blades_flush_t - 3.1) < 1e-9
+
+    // Chronological expiry before 3.1 does nothing; at 3.1 detonates all 10 highest blades (400.0).
+    process_expired_wind_blades(mut st, 0.0, 3.0)
+    assert st.util.wind_blades_len == 10i32
+    assert st.total_direct_dmg == 0.0
+    process_expired_wind_blades(mut st, 0.0, 3.1)
+    assert st.util.wind_blades_len == 0i32
+    assert std.f64.abs(st.total_direct_dmg - 400.0) < 1e-6
+
+    // Timeline ending before wind_blades_flush_t MUST exclude unexpired blades (20.0).
+    let cfg_short = make_base_cfg(.Boss, 1.5)
+    cfg_short.monster_armour = 0.0
+    cfg_short.init_utilities.sw_until = 10.0
+    let rep_short = simulate_timeline(cfg_short, hit_r17_wb_single)
+    assert std.f64.abs(rep_short.direct_dps * 1.5 - 100.0) < 1e-6
+}
+
+test "R17-04 Slicing Winds shockwave registers its own Wind Blade" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.monster_armour = 0.0
+    cfg.init_utilities.sw_until = 10.0
+    cfg.init_utilities.sw_wave_dmg = 50.0
+    cfg.init_utilities.sw_shockwave_pre_mit_phys = 60.0
+    let st = TimelineState.new(cfg.clone())
+    let hit = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    hit.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_SWORD_EQUIPPED
+    step_attack_triggered_effects(
+        mut st,
+        cfg.clone(),
+        hit,
+        100.0,
+        100.0,
+        100.0,
+        0.0,
+        1i32,
+        0.5,
+        1.0,
+        TriggerStepFlags { is_ambush: false, archon_on: false },
+    )
+    assert st.util.wind_blades_len == 2i32
+    assert std.f64.abs(st.util.wind_blades[0u64] - 20.0) < 1e-9
+    assert std.f64.abs(st.util.wind_blades[1u64] - 12.0) < 1e-9
+    process_expired_wind_blades(mut st, 0.0, 2.0)
+    // 50.0 direct shockwave + 20.0 primary blade + 12.0 shockwave blade = 82.0.
+    assert std.f64.abs(st.total_direct_dmg - 82.0) < 1e-6
+}
+
+test "R17-05 Slicing Winds converted Life cost spends Life and credits Zerphi Glory" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.max_fc = 3i32
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_sw = true
+    cfg.init_utilities.sw_mana = 20.0
+    cfg.init_utilities.sw_life_cost = 100.0
+    cfg.init_utilities.skewer_zerphi_glory_req = 50.0
+    let st = TimelineState.new(cfg.clone())
+    st.frenzy = 2i32
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    let fin = s.finish(cfg.dur_s)
+    assert std.f64.abs(fin.life.total_spent - 100.0) < 1e-6
+    assert std.f64.abs(fin.mana.total_spent - 20.0) < 1e-6
+    assert std.f64.abs(st.util.skewer_zerphi_glory - 5.0) < 1e-6
+}
+
+test "R17-06 Herald of Chayula scales gained elemental separately from Chaos" {
+    let hc_base = HeraldConfig.empty()
+    hc_base.has_hoc = true
+    hc_base.hoc_hi = 1.0
+    hc_base.hoc_hm_core = 1.0
+    hc_base.hoc_chaos_res = 0.0
+    hc_base.hoc_fire_res = 0.25
+    hc_base.hoc_cold_res = 0.50
+    hc_base.hoc_light_res = 0.0
+    let ctx = HocContextFlags { archon_on: false, banner_on: false }
+
+    // Backward compatibility: with extra elemental pct unset (0.0), result matches pure Chaos.
+    let pure_c: f64 = herald_of_chayula_explosion_dmg(hc_base, 100.0, ctx, 1.5, 0.0, 1.0, 1.0, 0.0, 0.0)
+    assert std.f64.abs(pure_c - 150.0) < 1e-9
+
+    let hc_ele = hc_base.clone()
+    hc_ele.hoc_extra_fire_pct = 50.0
+    hc_ele.hoc_extra_cold_pct = 25.0
+    hc_ele.hoc_extra_light_pct = 25.0
+    hc_ele.hoc_fire_scale_mult = 2.0
+    hc_ele.hoc_cold_scale_mult = 1.0
+    hc_ele.hoc_light_scale_mult = 1.5
+    // Chaos = 100 * 1.0 * 1.5 = 150.0
+    // Fire  = 100 * 0.50 * 2.0 * (1 - 0.25) = 75.0
+    // Cold  = 100 * 0.25 * 1.0 * (1 - 0.50) = 12.5
+    // Light = 100 * 0.25 * 1.5 * (1 - 0.00) = 37.5
+    // Total = 275.0
+    let d1: f64 = herald_of_chayula_explosion_dmg(hc_ele, 100.0, ctx, 1.5, 0.0, 1.0, 1.0, 0.0, 0.0)
+    assert std.f64.abs(d1 - 275.0) < 1e-9
+
+    // Raising Chaos inc (hoc_hi 1.0 -> 3.0) MUST scale ONLY Chaos (+300.0), NEVER gained elemental!
+    let hc_hi = hc_ele.clone()
+    hc_hi.hoc_hi = 3.0
+    let d3: f64 = herald_of_chayula_explosion_dmg(hc_hi, 100.0, ctx, 1.5, 0.0, 1.0, 1.0, 0.0, 0.0)
+    assert std.f64.abs(d3 - 575.0) < 1e-9
+}
+
+priv fn hit_r17_noop(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(1.0, 1.0, 0.0)
+}
+
+test "R17-07 Into the Breach Red and Blue Flames leech Life and Mana" {
+    let cfg = make_base_cfg(.Boss, 5.0)
+    cfg.has_into_the_breach = true
+    cfg.itb_spawn_rate_s = 1.0
+    cfg.itb_pickup_frac = 1.0
+    cfg.itb_purple_frac = 0.2
+    cfg.max_life = 1000.0
+    cfg.max_mana = 500.0
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.life_cfg.start_pool = 100.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.self_life_cfg.pool_max = 1000.0
+    cfg.session_cfg.self_life_cfg.start_pool = 100.0
+    cfg.session_cfg.self_life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.mana_cfg.pool_max = 500.0
+    cfg.session_cfg.mana_cfg.start_pool = 50.0
+    cfg.session_cfg.mana_cfg.flat_regen_s = 0.0
+    let mr: f64 = 1.0 - sebbuild.combat_sim.monster_leech_resistance(82i32)
+
+    let rep = simulate_timeline(cfg.clone(), hit_r17_noop)
+    // Steps run at t = 0,1,2,3,4 -> total elapsed step_dt_itb = 4.0s.
+    // red_frac = blue_frac = 0.5 * (1 - 0.2) = 0.4.
+    // Total raw Red leech  = 0.20 * 1000 * 0.4 * 4.0 = 320.0 -> * mr
+    // Total raw Blue leech = 0.20 * 500  * 0.4 * 4.0 = 160.0 -> * mr
+    assert std.f64.abs(rep.life_report.total_leech_effective - (320.0 * mr)) < 1e-2
+    assert std.f64.abs(rep.mana_report.total_leech_effective - (160.0 * mr)) < 1e-2
+
+    // When itb_purple_frac == 1.0, Red/Blue Flame leech is 0.0.
+    let cfg_p = cfg.clone()
+    cfg_p.itb_purple_frac = 1.0
+    let rep_p = simulate_timeline(cfg_p, hit_r17_noop)
+    assert rep_p.life_report.total_leech_effective == 0.0
+    assert rep_p.mana_report.total_leech_effective == 0.0
+}
+
+test "R17-08 Siphon mana_on_kill_pct recovers fractional max Mana on kill" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.pack_hp = 500.0
+    cfg.max_mana = 1000.0
+    cfg.mana_on_kill = 10.0
+    cfg.mana_on_kill_pct = 0.02
+    cfg.session_cfg.mana_cfg.pool_max = 1000.0
+    cfg.session_cfg.mana_cfg.start_pool = 500.0
+    cfg.session_cfg.mana_cfg.flat_regen_s = 0.0
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    step_herald_effects_session(mut st, cfg.clone(), mut s, 600.0, 600.0, 0.0, 0.5, 1i32, 0.0, HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+    })
+    assert st.packs_killed == 1i32
+    let fin = s.finish(cfg.dur_s)
+    // 10.0 flat + 0.02 * 1000.0 = 30.0
+    assert std.f64.abs(fin.mana.total_on_hit_effective - 30.0) < 1e-6
+
+    // Blood Magic suppresses mana on kill recovery.
+    let cfg_bm = cfg.clone()
+    cfg_bm.blood_magic = true
+    let st_bm = TimelineState.new(cfg_bm.clone())
+    let s_bm = sebbuild.combat_sim.CombatSession.new(cfg_bm.session_cfg)
+    step_herald_effects_session(mut st_bm, cfg_bm.clone(), mut s_bm, 600.0, 600.0, 0.0, 0.5, 1i32, 0.0, HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+    })
+    let fin_bm = s_bm.finish(cfg_bm.dur_s)
+    assert fin_bm.mana.total_on_hit_effective == 0.0
+}
+
+test "R17-09 Skewer Hit and Run 10m movement gate and War Banner Glory" {
+    let cfg = make_base_cfg(.Boss, 15.0)
+    cfg.monster_power = 40.0
+    cfg.boss_reposition_interval_s = 1.0
+    cfg.boss_reposition_dur_s = 1.5
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_skewer = true
+    cfg.init_utilities.skewer_requires_move_m = 10.0
+    cfg.init_utilities.skewer_dmg = 200.0
+    cfg.init_utilities.skewer_atk_time_s = 0.5
+    cfg.init_utilities.skewer_cd_s = 1.0
+    cfg.init_utilities.has_wb = true
+    cfg.init_utilities.wb_glory_req = 100.0
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+
+    // Starts at 0.0m -> blocked.
+    assert st.skewer_moved_m == 0.0
+    assert !step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert (st.activated_mask & ACT_SKEWER) == 0u64
+
+    // 9.9m -> still blocked.
+    st.skewer_moved_m = 9.9
+    assert !step_utility_casts_session(mut st, cfg.clone(), mut s)
+
+    // 10.0m -> fires, resets moved_m to 0.0, credits 50% of 40.0 = 20.0 War Banner Glory.
+    st.skewer_moved_m = 10.0
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert (st.activated_mask & ACT_SKEWER) != 0u64
+    assert st.skewer_moved_m == 0.0
+    assert std.f64.abs(st.util.glory_wb - 20.0) < 1e-6
+
+    // Second cast inside 0.5s per-monster Glory cooldown does NOT credit Glory again.
+    st.util.weakness_rem = 0.0
+    st.util.weakness_immune = false
+    st.util.next_skewer_t = 0.0
+    st.skewer_moved_m = 10.0
+    st.t = 0.2
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert std.f64.abs(st.util.glory_wb - 20.0) < 1e-6
+
+    // Full simulation: boss repositioning accumulates movement >= 10m and unlocks Skewer.
+    let rep = simulate_timeline(cfg, hit_r17_noop)
+    assert (rep.activated_mask & ACT_SKEWER) != 0u64
+}

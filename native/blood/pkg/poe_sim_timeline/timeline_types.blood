@@ -193,6 +193,21 @@ pub struct HeraldConfig {
     pub hoc_ele_to_chaos_100: bool,
     pub hoc_wb_exposure_pct: f64,
     pub hoc_boss_cast_as: f64,
+    // Separate elemental gained-as-extra scaling & mitigation for Herald of Chayula
+    // (Keywords.txt:2637-2650: gained extra elemental scales with its own type's
+    // modifiers and enemy elemental res, NEVER with Chaos increases or Withered).
+    // `hoc_extra_*_pct` are percentage points (e.g. 30.0 = 30%).
+    // `hoc_*_scale_mult` default to 0.0 (interpreted as 1.0 when unset).
+    pub hoc_extra_fire_pct: f64 = 0.0,
+    pub hoc_extra_cold_pct: f64 = 0.0,
+    pub hoc_extra_light_pct: f64 = 0.0,
+    pub hoc_fire_scale_mult: f64 = 0.0,
+    pub hoc_cold_scale_mult: f64 = 0.0,
+    pub hoc_light_scale_mult: f64 = 0.0,
+    pub hoc_cold_res: f64 = 0.0,
+    pub hoc_light_res: f64 = 0.0,
+    pub hoc_cold_pen: f64 = 0.0,
+    pub hoc_light_pen: f64 = 0.0,
 }
 
 pub fn HeraldConfig.empty() -> HeraldConfig {
@@ -474,6 +489,11 @@ pub struct UtilitySkillState {
     pub wind_blades_len: i32,
     pub wind_blades: [f64; 16],
     pub wind_blades_flush_t: f64,
+    pub sw_added_phys_per_fc: f64 = 0.0,
+    pub sw_added_phys_min_per_fc: f64 = 0.0,
+    pub sw_added_phys_max_per_fc: f64 = 0.0,
+    pub sw_life_cost: f64 = 0.0,
+    pub sw_shockwave_pre_mit_phys: f64 = 0.0,
 
     // Echoing Strikes (W19 quality scaling: +0.5% more afterimage dmg/q, +1% CDR/q)
     pub has_echo_strikes: bool,
@@ -552,6 +572,7 @@ pub struct UtilitySkillState {
     pub weakness_immune: bool = false,
     pub skewer_zerphi_glory_req: f64 = 0.0,
     pub skewer_zerphi_glory: f64 = 0.0,
+    pub skewer_requires_move_m: f64 = 0.0,
 
     // Archon of Chayula
     pub has_archon: bool,
@@ -1121,6 +1142,8 @@ pub struct TimelineConfig {
     pub rage_delay_s: f64,
     pub life_on_kill_net: f64,
     pub mana_on_kill: f64,
+    /// Fractional maximum Mana recovered on kill (e.g. 0.02 = 2% from Siphon).
+    pub mana_on_kill_pct: f64 = 0.0,
     pub mrem_per_globe: f64,
     pub has_mrem: bool,
     pub blood_price_pct: f64,
@@ -1339,6 +1362,8 @@ pub struct TimelineState {
     // Round-16 runtime state (defaulted for backward compatibility)
     pub enemy_heavy_stun_until: f64 = -1.0,
     pub enemy_frozen_until: f64 = -1.0,
+    // Round-17 runtime state (defaulted for backward compatibility)
+    pub skewer_moved_m: f64 = 0.0,
 }
 
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {

@@ -629,6 +629,7 @@ priv fn finish_utility_cast_session_ex(
     st.stoicism_t = st.stoicism_s
     advance_darkness_and_shades(mut st, cfg, step)
     st.t = t0 + step
+    process_expired_wind_blades(mut st, cfg.monster_armour, st.t)
     session.advance(st.t, st.rage, cfg.base_kill_degen_s)
     if reset_ch {
         st.continuous_channel_s = 0.0
@@ -1074,14 +1075,16 @@ pub fn step_utility_casts_session(
     // 11. Slicing Winds.
     if st.util.has_sw && st.frenzy >= 1i32 && t >= st.util.sw_until - 0.5 && t >= st.util.next_sw_t - 1e-9 {
         let fc_u: i32 = st.frenzy
-        let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.75, st.util.sw_mana, 0.0, true, false)
+        let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.75, st.util.sw_mana, st.util.sw_life_cost, true, false)
         let keep_p: f64 = std.f64.min(0.95, st.util.sw_keep_q)
         st.util.fc_keep_acc = st.util.fc_keep_acc + fc_u.to_f64() * keep_p
         let k_fc: i32 = std.f64.floor(st.util.fc_keep_acc).to_i32()
         st.util.fc_keep_acc = st.util.fc_keep_acc - k_fc.to_f64()
         st.frenzy = std.num.min(cfg.max_fc, k_fc)
-        st.util.sw_fc_stacks = std.num.min(cfg.max_fc, fc_u)
-        st.util.sw_until = st.t + 6.0 * fc_u.to_f64() * st.util.sw_dur_mult
+        let prev_sw_fc: i32 = if st.t < st.util.sw_until - 1e-9 { st.util.sw_fc_stacks } else { 0i32 }
+        st.util.sw_fc_stacks = std.num.min(cfg.max_fc, prev_sw_fc + fc_u)
+        let sw_base_t: f64 = if st.t < st.util.sw_until - 1e-9 { st.util.sw_until } else { st.t }
+        st.util.sw_until = sw_base_t + 6.0 * fc_u.to_f64() * st.util.sw_dur_mult
         if st.util.sw_cd_s > 0.0 {
             st.util.next_sw_t = st.t + st.util.sw_cd_s
         }
@@ -1188,11 +1191,16 @@ pub fn step_utility_casts_session(
     if st.util.has_skewer && is_boss && t >= st.util.next_skewer_t - 1e-9
         && st.util.weakness_rem <= 0.0 && !st.util.weakness_immune
     {
+        let move_ok: bool = st.util.skewer_requires_move_m <= 0.0
+            || st.skewer_moved_m >= st.util.skewer_requires_move_m - 1e-9
         let zerphi_ok: bool = st.util.skewer_zerphi_glory_req <= 0.0
             || st.util.skewer_zerphi_glory >= st.util.skewer_zerphi_glory_req - 1e-9
         let meg_ok: bool = st.util.skewer_meg_req <= 0.0 || st.util.skewer_meg_glory >= st.util.skewer_meg_req - 1e-9
         let rf_ok: bool = st.util.skewer_rf_cost <= 0.0 || st.rage >= st.util.skewer_rf_cost
-        if zerphi_ok && meg_ok && rf_ok {
+        if move_ok && zerphi_ok && meg_ok && rf_ok {
+            if st.util.skewer_requires_move_m > 0.0 {
+                st.skewer_moved_m = 0.0
+            }
             if st.util.skewer_zerphi_glory_req > 0.0 {
                 st.util.skewer_zerphi_glory = std.f64.max(
                     0.0,
@@ -1209,6 +1217,14 @@ pub fn step_utility_casts_session(
             let eff_sk_mana: f64 = if st.util.skewer_own_mana_cost > 0.0 { st.util.skewer_own_mana_cost } else { st.util.skewer_mana }
             let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }
             st.total_direct_dmg = st.total_direct_dmg + eff_sk_dmg
+            if eff_sk_dmg > 0.0 && st.util.has_wb && t - st.last_war_banner_glory_t >= 0.5 - 1e-9 {
+                let sk_glory: f64 = cfg.monster_power * (if is_boss { 0.5 } else { 1.0 })
+                if sk_glory > 0.0 {
+                    let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
+                    st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + sk_glory)
+                    st.last_war_banner_glory_t = t
+                }
+            }
             let sk_dt: f64 = std.f64.max(0.20, st.util.skewer_atk_time_s)
             let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, sk_dt, eff_sk_mana, eff_sk_life, true, false, true)
             // Skewer is a Travel skill: resets Stoicism & Dauntless stationary timers.
@@ -1320,6 +1336,21 @@ priv fn UtilitySkillState.has_slam_skill_ready(u: UtilitySkillState) -> bool {
     false
 }
 
+/// Return active Slicing Winds added Sword Attack Physical damage `(min, max)` at time `t`
+/// (`Slicing_Winds.txt:48-51`). Falls back to `sw_added_phys_per_fc` when min/max are unset.
+@budget(max_heap_allocs: 0)
+pub fn active_slicing_winds_added_phys(st: TimelineState, u: UtilitySkillState, t: f64) -> (f64, f64) {
+    let _ = st
+    if !u.has_sw || u.sw_fc_stacks <= 0i32 || t >= u.sw_until - 1e-9 {
+        return (0.0, 0.0)
+    }
+    let fc_f: f64 = u.sw_fc_stacks.to_f64()
+    let has_minmax: bool = u.sw_added_phys_min_per_fc > 0.0 || u.sw_added_phys_max_per_fc > 0.0
+    let lo: f64 = if has_minmax { u.sw_added_phys_min_per_fc } else { u.sw_added_phys_per_fc }
+    let hi: f64 = if has_minmax { u.sw_added_phys_max_per_fc } else { u.sw_added_phys_per_fc }
+    (std.f64.max(0.0, lo) * fc_f, std.f64.max(0.0, hi) * fc_f)
+}
+
 priv fn flush_wind_blades(mut st: TimelineState, monster_armour: f64) {
     let n: i32 = st.util.wind_blades_len
     if n <= 0i32 {
@@ -1333,6 +1364,41 @@ priv fn flush_wind_blades(mut st: TimelineState, monster_armour: f64) {
     let wb_pdr: f64 = sebbuild.combat_sim.enemy_armour_reduction(monster_armour, avg_hit, false)
     st.total_direct_dmg = st.total_direct_dmg + wb_tot * (1.0 - wb_pdr)
     st.util.wind_blades_len = 0i32
+    st.util.wind_blades_flush_t = 1e9
+}
+
+/// Chronologically detonate Wind Blades if `now_t >= wind_blades_flush_t`.
+pub fn process_expired_wind_blades(mut st: TimelineState, monster_armour: f64, now_t: f64) {
+    if st.util.wind_blades_len > 0i32 && now_t >= st.util.wind_blades_flush_t - 1e-9 {
+        flush_wind_blades(mut st, monster_armour)
+    }
+}
+
+/// Push a Wind Blade (20% of pre-mitigation Physical hit damage), enforcing the 10-stack cap
+/// (retaining highest stored damage) and resetting the 2.0s activation delay (`Keywords.txt:6089-6106`).
+priv fn push_wind_blade(mut st: TimelineState, pre_mit_phys: f64, t: f64) {
+    if pre_mit_phys <= 0.0 {
+        return
+    }
+    let stored: f64 = 0.20 * pre_mit_phys
+    if st.util.wind_blades_len < 10i32 {
+        st.util.wind_blades[st.util.wind_blades_len.to_u64()] = stored
+        st.util.wind_blades_len = st.util.wind_blades_len + 1i32
+    } else {
+        let min_i: i32 = 0i32
+        let min_v: f64 = st.util.wind_blades[0u64]
+        for i in 1i32..10i32 {
+            let v: f64 = st.util.wind_blades[i.to_u64()]
+            if v < min_v {
+                min_v = v
+                min_i = i
+            }
+        }
+        if stored > min_v {
+            st.util.wind_blades[min_i.to_u64()] = stored
+        }
+    }
+    st.util.wind_blades_flush_t = t + 2.0
 }
 
 /// Declarative attack-triggered skill effects:
@@ -1464,19 +1530,21 @@ pub fn step_attack_triggered_effects(
             }
         }
 
-        // Slicing Winds wave & Wind Blades accumulator
+        // Expire any Wind Blades whose 2.0s timer elapsed at or before t BEFORE adding new blades.
+        process_expired_wind_blades(mut st, cfg.monster_armour, t)
+
+        // Slicing Winds wave & Wind Blades accumulator (10-stack cap, 2.0s delay reset on add).
+        // Shockwave also inflicts its own Wind Blade from `sw_shockwave_pre_mit_phys` (`Slicing_Winds.txt:51,64-69`).
         if t < st.util.sw_until && is_attack && has_sword {
             if st.util.sw_wave_dmg > 0.0 {
                 let sw_cov: f64 = if is_boss { 1.0 } else { std.f64.min(2.5, hit.aoe_cov * 1.5) }
                 st.total_direct_dmg = st.total_direct_dmg + st.util.sw_wave_dmg * sw_cov
             }
-            if h_pre_p > 0.0 && st.util.wind_blades_len < MAX_WIND_BLADES.to_i32() {
-                st.util.wind_blades[st.util.wind_blades_len.to_u64()] = 0.20 * h_pre_p
-                st.util.wind_blades_len = st.util.wind_blades_len + 1i32
-                st.util.wind_blades_flush_t = t + 2.0
-                if st.util.wind_blades_len >= 10i32 {
-                    flush_wind_blades(mut st, cfg.monster_armour)
-                }
+            if h_pre_p > 0.0 {
+                push_wind_blade(mut st, h_pre_p, t)
+            }
+            if st.util.sw_wave_dmg > 0.0 && st.util.sw_shockwave_pre_mit_phys > 0.0 {
+                push_wind_blade(mut st, st.util.sw_shockwave_pre_mit_phys, t)
             }
         }
 
@@ -1524,10 +1592,8 @@ pub fn step_attack_triggered_effects(
         }
     }
 
-    // Time-based Wind Blades flush
-    if st.util.wind_blades_len > 0i32 && t >= st.util.wind_blades_flush_t - 1e-9 {
-        flush_wind_blades(mut st, cfg.monster_armour)
-    }
+    // Time-based Wind Blades expiration flush (chronological at t or end of step t + dt)
+    process_expired_wind_blades(mut st, cfg.monster_armour, t + dt)
 
     // Nightmare Demon Shades tick
     if st.util.nm_whip_dmg > 0.0 && st.util.demon_shades > 0i32 {
