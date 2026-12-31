@@ -183,6 +183,10 @@ pub fn clone_defense_summary(d: sebbuild.poe_types.DefenseSummary) -> sebbuild.p
         chaos_ehp: d.chaos_ehp,
         total_ehp: d.total_ehp,
         effective_pool: d.effective_pool,
+        net_fire_res_pct: d.net_fire_res_pct,
+        net_cold_res_pct: d.net_cold_res_pct,
+        net_light_res_pct: d.net_light_res_pct,
+        net_chaos_res_pct: d.net_chaos_res_pct,
     }
 }
 
