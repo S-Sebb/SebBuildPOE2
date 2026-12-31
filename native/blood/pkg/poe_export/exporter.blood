@@ -1334,6 +1334,21 @@ fn state_derived_description(
     state_derived_description_with_items(spec, sr, locale, gem_db, zh_dict, .None)
 }
 
+fn empty_raw_tree() -> sebbuild.poe_tree_data.RawTreeData {
+    sebbuild.poe_tree_data.RawTreeData {
+        tree_name: "",
+        classes: Vec.new<sebbuild.poe_tree_data.ClassDef>(),
+        nodes: Vec.new<sebbuild.poe_tree_data.RawTreeNode>(),
+        id_to_raw_idx: Map.new<i32, i32>(),
+        skill_overrides: Vec.new<sebbuild.poe_tree_data.SkillOverrideNode>(),
+        override_to_idx: Map.new<i32, i32>(),
+        min_x: 0.0,
+        min_y: 0.0,
+        max_x: 0.0,
+        max_y: 0.0,
+    }
+}
+
 fn state_derived_description_with_items(
     spec: sebbuild.poe_types.BuildSpec,
     sr: sebbuild.poe_types.UnifiedStageResult,
@@ -1341,6 +1356,33 @@ fn state_derived_description_with_items(
     gem_db: sebbuild.poe_gems.GemDB,
     zh_dict: sebbuild.poe_export_core.ZhTwDict,
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+) -> str {
+    let no_tree = empty_raw_tree()
+    state_derived_description_with_items_and_tree(
+        spec,
+        sr,
+        locale,
+        gem_db,
+        zh_dict,
+        item_db_opt,
+        no_tree,
+        .None,
+        .None,
+        Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(),
+    )
+}
+
+fn state_derived_description_with_items_and_tree(
+    spec: sebbuild.poe_types.BuildSpec,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    locale: sebbuild.poe_types.ExportLocale,
+    gem_db: sebbuild.poe_gems.GemDB,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
 ) -> str {
     let st = sr.state
     let stage_spec = find_stage_spec_for_res(spec, sr)
@@ -1573,8 +1615,10 @@ fn state_derived_description_with_items(
     // Cautions derived purely from actual state
     let cautions = Vec.new<str>()
     let min_res_pct = compute_stage_min_ele_res_pct(sr, stage_spec)
-    let (max_fire_cap, max_cold_cap, max_light_cap) = compute_stage_ele_res_caps_pct(sr, item_db_opt)
-    if format_stage_ele_res_caution(stage_spec.stage_num, is_campaign, sr, min_res_pct, max_fire_cap, max_cold_cap, max_light_cap, locale) is .Some(res_caut) {
+    let (ws1_caps, ws2_caps) = compute_stage_ele_res_caps_pair_pct(
+        sr, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
+    )
+    if format_stage_ele_res_caution(stage_spec.stage_num, is_campaign, sr, min_res_pct, ws1_caps, ws2_caps, locale) is .Some(res_caut) {
         cautions.push(res_caut)
     }
     let has_berserk = false
@@ -3137,23 +3181,26 @@ fn parse_max_res_bonus_from_line(line: str) -> (f64, f64, f64) {
     }
 }
 
-fn compute_stage_ele_res_caps_pct(
+fn compute_stage_ele_res_caps_for_ws_pct(
     stage_res: sebbuild.poe_types.UnifiedStageResult,
+    eff_ws: u8,
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
 ) -> (f64, f64, f64) {
     let base_cap = sebbuild.poe_sim_stats.BASE_MAX_RES_PCT
-    let f1: f64 = base_cap
-    let c1: f64 = base_cap
-    let l1: f64 = base_cap
-    let f2: f64 = base_cap
-    let c2: f64 = base_cap
-    let l2: f64 = base_cap
-    let has_ws2_gear = false
+    let cap_f: f64 = base_cap
+    let cap_c: f64 = base_cap
+    let cap_l: f64 = base_cap
     let lw_raw: f64 = 0.0
-
+    let ws: u8 = if eff_ws == 2u8 { 2u8 } else { 1u8 }
     let st = stage_res.state
+
+    // 1. Active weapon-set gear (WS1/WS2 mirroring matches poe_sim via is_item_active_for_ws_in_export)
     for it in st.items {
-        if it.slot == .Weapon3 || it.slot == .Offhand3 { continue }
+        if !is_item_active_for_ws_in_export(st.items.view_of(), it.slot, ws) { continue }
         let df: f64 = 0.0
         let dc: f64 = 0.0
         let dl: f64 = 0.0
@@ -3198,48 +3245,101 @@ fn compute_stage_ele_res_caps_pct(
                 dl = dl + pl
             }
         }
-        if it.slot == .Weapon1 || it.slot == .Offhand1 {
-            f1 = f1 + df
-            c1 = c1 + dc
-            l1 = l1 + dl
-        } else if it.slot == .Weapon2 || it.slot == .Offhand2 {
-            has_ws2_gear = true
-            f2 = f2 + df
-            c2 = c2 + dc
-            l2 = l2 + dl
-        } else {
-            f1 = f1 + df
-            c1 = c1 + dc
-            l1 = l1 + dl
-            f2 = f2 + df
-            c2 = c2 + dc
-            l2 = l2 + dl
+        cap_f = cap_f + df
+        cap_c = cap_c + dc
+        cap_l = cap_l + dl
+    }
+
+    // 2. Active allocated passive nodes (+ ascendancy + disconnected + amulet anoint)
+    let arch = sebbuild.poe_tree_data.ArchetypeMask.all()
+    let (alloc_ids, alloc_set, amulet_anoint) = collect_ws_alloc_ids_and_anoint(st, ws)
+
+    // 3. Active jewels & Timeless suppression (shared with pool calculation)
+    let (jewel_deltas, suppressed_set) = collect_ws_jewel_deltas_and_suppressed(
+        st,
+        ws,
+        alloc_ids.view_of(),
+        alloc_set,
+        amulet_anoint,
+        arch,
+        raw_tree,
+        geom_opt,
+        td_opt,
+        item_db_opt,
+        pale_sovereign_affinities,
+    )
+    for sd in jewel_deltas {
+        if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { cap_f = cap_f + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES { cap_c = cap_c + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES { cap_l = cap_l + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES && sd.val > 0.0 {
+            lw_raw = sd.val
         }
     }
-    for jw in st.jewels {
-        for sd in jw.stats {
-            if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { f1 = f1 + sd.val; f2 = f2 + sd.val }
-            else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES { c1 = c1 + sd.val; c2 = c2 + sd.val }
-            else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES { l1 = l1 + sd.val; l2 = l2 + sd.val }
+
+    // 4. Allocated passive tree node bonuses (respecting Timeless suppression)
+    if raw_tree.nodes.len() > 0u64 {
+        let seen_nids = Set.new<i32>()
+        let tree_deltas = Vec.new<sebbuild.poe_types.StatDelta>()
+        for nid in alloc_ids {
+            if suppressed_set.contains(nid) { continue }
+            append_node_tree_deltas(raw_tree, nid, arch, mut seen_nids, mut tree_deltas)
+        }
+        for sd in tree_deltas {
+            if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { cap_f = cap_f + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES { cap_c = cap_c + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES { cap_l = cap_l + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES && sd.val > 0.0 {
+                lw_raw = sd.val
+            }
         }
     }
+
     if lw_raw > 0.0 {
         let lw_cap = clamp_max_res_pct(lw_raw)
         return (lw_cap, lw_cap, lw_cap)
     }
-    let eff_f = if has_ws2_gear { max_f64(f1, f2) } else { f1 }
-    let eff_c = if has_ws2_gear { max_f64(c1, c2) } else { c1 }
-    let eff_l = if has_ws2_gear { max_f64(l1, l2) } else { l1 }
-    (clamp_max_res_pct(eff_f), clamp_max_res_pct(eff_c), clamp_max_res_pct(eff_l))
+    (clamp_max_res_pct(cap_f), clamp_max_res_pct(cap_c), clamp_max_res_pct(cap_l))
 }
 
-fn is_stage_ele_res_below_caps(
+fn compute_stage_ele_res_caps_pair_pct(
+    stage_res: sebbuild.poe_types.UnifiedStageResult,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
+) -> ((f64, f64, f64), (f64, f64, f64)) {
+    let ws1_caps = compute_stage_ele_res_caps_for_ws_pct(
+        stage_res, 1u8, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
+    )
+    let ws2_caps = compute_stage_ele_res_caps_for_ws_pct(
+        stage_res, 2u8, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
+    )
+    (ws1_caps, ws2_caps)
+}
+
+fn ele_res_shortfall(
+    net_f: f64,
+    net_c: f64,
+    net_l: f64,
+    cap_f: f64,
+    cap_c: f64,
+    cap_l: f64,
+) -> f64 {
+    let eps = 0.000001
+    let gf = if net_f < cap_f - eps { cap_f - net_f } else { 0.0 }
+    let gc = if net_c < cap_c - eps { cap_c - net_c } else { 0.0 }
+    let gl = if net_l < cap_l - eps { cap_l - net_l } else { 0.0 }
+    gf + gc + gl
+}
+
+fn select_deficient_ele_res_caps(
     stage_res: sebbuild.poe_types.UnifiedStageResult,
     min_res_pct: f64,
-    max_fire: f64,
-    max_cold: f64,
-    max_light: f64,
-) -> bool {
+    ws1_caps: (f64, f64, f64),
+    ws2_caps: (f64, f64, f64),
+) -> Option<(f64, f64, f64)> {
     let eps = 0.000001
     let d1 = stage_res.sim.def_ws1
     let d2 = stage_res.sim.def_ws2
@@ -3251,26 +3351,44 @@ fn is_stage_ele_res_below_caps(
         || d2.net_cold_res_pct != 0.0
         || d2.net_light_res_pct != 0.0
         || d2.net_chaos_res_pct != 0.0
-    if ws1_pop && ws2_pop {
-        return d1.net_fire_res_pct < max_fire - eps
-            || d1.net_cold_res_pct < max_cold - eps
-            || d1.net_light_res_pct < max_light - eps
-            || d2.net_fire_res_pct < max_fire - eps
-            || d2.net_cold_res_pct < max_cold - eps
-            || d2.net_light_res_pct < max_light - eps
+    if ws1_pop || ws2_pop {
+        let gap1 = if ws1_pop {
+            ele_res_shortfall(
+                d1.net_fire_res_pct, d1.net_cold_res_pct, d1.net_light_res_pct,
+                ws1_caps.0, ws1_caps.1, ws1_caps.2,
+            )
+        } else {
+            0.0
+        }
+        let gap2 = if ws2_pop {
+            ele_res_shortfall(
+                d2.net_fire_res_pct, d2.net_cold_res_pct, d2.net_light_res_pct,
+                ws2_caps.0, ws2_caps.1, ws2_caps.2,
+            )
+        } else {
+            0.0
+        }
+        if gap1 > 0.0 && gap2 > 0.0 {
+            return .Some(if gap2 > gap1 + eps { ws2_caps } else { ws1_caps })
+        }
+        if gap1 > 0.0 {
+            return .Some(ws1_caps)
+        }
+        if gap2 > 0.0 {
+            return .Some(ws2_caps)
+        }
+        return .None
     }
-    if ws1_pop {
-        return d1.net_fire_res_pct < max_fire - eps
-            || d1.net_cold_res_pct < max_cold - eps
-            || d1.net_light_res_pct < max_light - eps
+    let min_cap1 = min_f64(ws1_caps.0, min_f64(ws1_caps.1, ws1_caps.2))
+    let min_cap2 = min_f64(ws2_caps.0, min_f64(ws2_caps.1, ws2_caps.2))
+    let gap1 = if min_res_pct < min_cap1 - eps { min_cap1 - min_res_pct } else { 0.0 }
+    let gap2 = if min_res_pct < min_cap2 - eps { min_cap2 - min_res_pct } else { 0.0 }
+    if gap1 > 0.0 && gap2 > 0.0 {
+        return .Some(if gap2 > gap1 + eps { ws2_caps } else { ws1_caps })
     }
-    if ws2_pop {
-        return d2.net_fire_res_pct < max_fire - eps
-            || d2.net_cold_res_pct < max_cold - eps
-            || d2.net_light_res_pct < max_light - eps
-    }
-    let min_cap = min_f64(max_fire, min_f64(max_cold, max_light))
-    min_res_pct < min_cap - eps
+    if gap1 > 0.0 { return .Some(ws1_caps) }
+    if gap2 > 0.0 { return .Some(ws2_caps) }
+    .None
 }
 
 fn format_stage_ele_res_caution(
@@ -3278,9 +3396,8 @@ fn format_stage_ele_res_caution(
     is_campaign: bool,
     stage_res: sebbuild.poe_types.UnifiedStageResult,
     min_res_pct: f64,
-    max_fire: f64,
-    max_cold: f64,
-    max_light: f64,
+    ws1_caps: (f64, f64, f64),
+    ws2_caps: (f64, f64, f64),
     locale: sebbuild.poe_types.ExportLocale,
 ) -> Option<str> {
     if stage_num == 6i32 {
@@ -3290,19 +3407,21 @@ fn format_stage_ele_res_caution(
             "Cap Elemental Resistances before maps"
         })
     }
-    if !is_campaign && is_stage_ele_res_below_caps(stage_res, min_res_pct, max_fire, max_cold, max_light) {
-        let eps = 0.000001
-        let all_same = (max_fire - max_cold).abs() < eps && (max_cold - max_light).abs() < eps
-        let cap_txt = if all_same {
-            "${fmt_res_cap_pct(max_fire)}%"
-        } else {
-            "${fmt_res_cap_pct(max_fire)}%/${fmt_res_cap_pct(max_cold)}%/${fmt_res_cap_pct(max_light)}%"
+    if !is_campaign {
+        if select_deficient_ele_res_caps(stage_res, min_res_pct, ws1_caps, ws2_caps) is .Some((max_fire, max_cold, max_light)) {
+            let eps = 0.000001
+            let all_same = (max_fire - max_cold).abs() < eps && (max_cold - max_light).abs() < eps
+            let cap_txt = if all_same {
+                "${fmt_res_cap_pct(max_fire)}%"
+            } else {
+                "${fmt_res_cap_pct(max_fire)}%/${fmt_res_cap_pct(max_cold)}%/${fmt_res_cap_pct(max_light)}%"
+            }
+            return .Some(if locale == .ZhTw {
+                "元素抗性未達 ${cap_txt} 上限（優先透過裝備或符文補齊）"
+            } else {
+                "Elemental Resistances below ${cap_txt} cap (cap via gear or runes)"
+            })
         }
-        return .Some(if locale == .ZhTw {
-            "元素抗性未達 ${cap_txt} 上限（優先透過裝備或符文補齊）"
-        } else {
-            "Elemental Resistances below ${cap_txt} cap (cap via gear or runes)"
-        })
     }
     .None
 }
@@ -3781,25 +3900,10 @@ fn estimate_stage_player_pools_detail_for_ws_with_jewels(
     )
 }
 
-fn estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
-    spec: sebbuild.poe_types.BuildSpec,
-    sr: sebbuild.poe_types.UnifiedStageResult,
-    stage_spec: sebbuild.poe_types.StageSpec,
-    raw_tree: sebbuild.poe_tree_data.RawTreeData,
-    active_ws: u8,
-    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
-    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
-    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
-    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
-) -> (f64, f64, f64, bool, bool) {
-    let eff_ws: u8 = if active_ws == 2u8 { 2u8 } else { 1u8 }
-    let state_eff = sr.state.clone()
-    state_eff.char_lv = stage_spec.char_lv
-    if state_eff.class_name.trim().is_empty() {
-        state_eff.class_name = spec.class_name.clone()
-    }
-
-    let arch = sebbuild.poe_tree_data.ArchetypeMask.all()
+fn collect_ws_alloc_ids_and_anoint(
+    state_eff: sebbuild.poe_types.BuildState,
+    eff_ws: u8,
+) -> (Vec<i32>, Set<i32>, str) {
     let alloc_ids = Vec.new<i32>()
     let alloc_set = Set.new<i32>()
     for nid in state_eff.shared_nodes {
@@ -3820,7 +3924,6 @@ fn estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
     for nid in state_eff.disconnected_nodes {
         if nid > 0i32 && alloc_set.insert(nid) { alloc_ids.push(nid) }
     }
-    let has_any_tree_nodes = alloc_ids.len() > 0u64
     let amulet_anoint = ""
     for it in state_eff.items {
         if it.slot == .Amulet {
@@ -3832,7 +3935,23 @@ fn estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
             }
         }
     }
+    (alloc_ids, alloc_set, amulet_anoint)
+}
 
+fn collect_ws_jewel_deltas_and_suppressed(
+    state_eff: sebbuild.poe_types.BuildState,
+    eff_ws: u8,
+    alloc_ids: [i32],
+    alloc_set: Set<i32>,
+    amulet_anoint: str,
+    arch: sebbuild.poe_tree_data.ArchetypeMask,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
+) -> (Vec<sebbuild.poe_types.StatDelta>, Set<i32>) {
+    let has_any_tree_nodes = alloc_ids.len() > 0u64
     let jewel_deltas = Vec.new<sebbuild.poe_types.StatDelta>()
     let suppressed_set = Set.new<i32>()
     match geom_opt {
@@ -3884,7 +4003,7 @@ fn estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
             }
 
             if !poe_jewels.is_empty() {
-                let alloc_mask = geom.raw_ids_to_mask(alloc_ids.view_of())
+                let alloc_mask = geom.raw_ids_to_mask(alloc_ids)
                 let has_psd: bool = for jw in poe_jewels.view_of() {
                     match jw {
                         .PaleSovereignsDemand(_) => break true,
@@ -3905,7 +4024,7 @@ fn estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
                 } else {
                     Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>()
                 }
-                let node_stats = if need_node_stats {
+                let node_stats = if need_node_stats && raw_tree.nodes.len() > 0u64 {
                     build_node_stats_map_from_raw_tree(raw_tree, arch)
                 } else {
                     Map.new<i32, Vec<(str, f64)>>()
@@ -3964,6 +4083,42 @@ fn estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
             }
         },
     }
+    (jewel_deltas, suppressed_set)
+}
+
+fn estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
+    spec: sebbuild.poe_types.BuildSpec,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    stage_spec: sebbuild.poe_types.StageSpec,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    active_ws: u8,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
+) -> (f64, f64, f64, bool, bool) {
+    let eff_ws: u8 = if active_ws == 2u8 { 2u8 } else { 1u8 }
+    let state_eff = sr.state.clone()
+    state_eff.char_lv = stage_spec.char_lv
+    if state_eff.class_name.trim().is_empty() {
+        state_eff.class_name = spec.class_name.clone()
+    }
+
+    let arch = sebbuild.poe_tree_data.ArchetypeMask.all()
+    let (alloc_ids, alloc_set, amulet_anoint) = collect_ws_alloc_ids_and_anoint(state_eff, eff_ws)
+    let (jewel_deltas, suppressed_set) = collect_ws_jewel_deltas_and_suppressed(
+        state_eff,
+        eff_ws,
+        alloc_ids.view_of(),
+        alloc_set,
+        amulet_anoint,
+        arch,
+        raw_tree,
+        geom_opt,
+        td_opt,
+        item_db_opt,
+        pale_sovereign_affinities,
+    )
 
     let seen_nids = Set.new<i32>()
     let tree_deltas = Vec.new<sebbuild.poe_types.StatDelta>()
@@ -4060,6 +4215,39 @@ fn build_stage_build_doc_full_with_variants(
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
     sup_gem_ids: Map<str, str>,
     tree_variants: Map<i32, TreeChoiceNodeInfo>,
+    pob_link: str,
+) -> str {
+    let no_tree = empty_raw_tree()
+    build_stage_build_doc_full_with_variants_and_tree(
+        spec,
+        stage_res,
+        gem_db,
+        zh_dict,
+        node_str_ids,
+        item_db_opt,
+        sup_gem_ids,
+        tree_variants,
+        no_tree,
+        .None,
+        .None,
+        Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(),
+        pob_link,
+    )
+}
+
+fn build_stage_build_doc_full_with_variants_and_tree(
+    spec: sebbuild.poe_types.BuildSpec,
+    stage_res: sebbuild.poe_types.UnifiedStageResult,
+    gem_db: sebbuild.poe_gems.GemDB,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
+    node_str_ids: Map<i32, str>,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    sup_gem_ids: Map<str, str>,
+    tree_variants: Map<i32, TreeChoiceNodeInfo>,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
     pob_link: str,
 ) -> str {
     let st = stage_res.state
@@ -4182,7 +4370,9 @@ fn build_stage_build_doc_full_with_variants(
     // Build inventory slots (all 17 slots + base implicits + WS3 tooltips + mirrored WS2 + baseline flask/charm)
     let mirror_ws2 = state_uses_weapon_set_2_split(st)
     let inv_slots = build_stage_inventory_slots_with_items(st.items.view_of(), stage_spec, item_db_opt, loc, zh_dict, mirror_ws2)
-    let desc = state_derived_description_with_items(spec, stage_res, loc, gem_db, zh_dict, item_db_opt)
+    let desc = state_derived_description_with_items_and_tree(
+        spec, stage_res, loc, gem_db, zh_dict, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
+    )
 
     let doc = sebbuild.poe_export_core.BuildStageDoc {
         name: title,
@@ -4230,9 +4420,22 @@ pub fn build_stage_build_doc_with_ids(
     node_str_ids: Map<i32, str>,
     pob_link: str,
 ) -> str {
-    let _ = raw_tree.nodes.len()
     let empty_sup_ids = Map.new<str, str>()
-    build_stage_build_doc_full(spec, stage_res, gem_db, zh_dict, node_str_ids, .None, empty_sup_ids, pob_link)
+    build_stage_build_doc_full_with_variants_and_tree(
+        spec,
+        stage_res,
+        gem_db,
+        zh_dict,
+        node_str_ids,
+        .None,
+        empty_sup_ids,
+        Map.new<i32, TreeChoiceNodeInfo>(),
+        raw_tree,
+        .None,
+        .None,
+        Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(),
+        pob_link,
+    )
 }
 
 pub fn build_stage_build_doc(
@@ -6236,7 +6439,21 @@ pub fn export_unified_build(
     let exported_stage_nums = Vec.new<i32>()
     for sr in sorted_results.stages {
         let st_spec = find_stage_spec_for_res(spec, sr)
-        let doc_json = build_stage_build_doc_full_with_variants(spec, sr, gem_db, zh_dict, node_str_ids, item_db_opt, sup_gem_ids, tree_variants, pob_link)
+        let doc_json = build_stage_build_doc_full_with_variants_and_tree(
+            spec,
+            sr,
+            gem_db,
+            zh_dict,
+            node_str_ids,
+            item_db_opt,
+            sup_gem_ids,
+            tree_variants,
+            raw_tree,
+            geom_opt,
+            td_opt,
+            pale_sovereign_affinities,
+            pob_link,
+        )
         let fpath = std.path.join(stages_dir, stage_filename(spec, st_spec))
         write_file_atomic(fpath, "${doc_json}\n")?
         build_files.push(fpath)

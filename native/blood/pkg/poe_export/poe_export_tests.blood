@@ -3126,3 +3126,167 @@ test "W21B-02: primary boss mainSocketGroup, Pale Sovereign PlayerStat, Flesh Cr
         assert count_lines(ban_zh) <= 8u64
     }
 }
+
+test "per-ws elemental res caps and allocated tree max res bonuses (W22B-02)" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let node_str_ids = load_node_str_ids(rpaths.tree_json)
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let zh_path = std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json")
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(zh_path)
+        let item_db_opt: Option<sebbuild.poe_items.ItemDatabase> = try {
+            .Some(sebbuild.poe_items.load_item_database(rpaths.poe2db_dir)?)
+        } catch {
+            sebbuild.poe_items.ItemError { .. } => .None,
+        }
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+        let empty_affs = Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>()
+
+        // 1. Per-weapon-set cap comparison (R18 Code 4 #2):
+        // Priority-1: data/poe2db_1.0/mods_json/Shields_str.json ("of the Solar Storm": "+3% to Maximum Fire Resistance")
+        let ws2_shield_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        ws2_shield_sr.sim.def_ws1.net_fire_res_pct = 75.0
+        ws2_shield_sr.sim.def_ws1.net_cold_res_pct = 75.0
+        ws2_shield_sr.sim.def_ws1.net_light_res_pct = 75.0
+        ws2_shield_sr.sim.def_ws2.net_fire_res_pct = 78.0
+        ws2_shield_sr.sim.def_ws2.net_cold_res_pct = 75.0
+        ws2_shield_sr.sim.def_ws2.net_light_res_pct = 75.0
+        ws2_shield_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Offhand1, rarity: .Rare, name: "WS1 Plain Shield", base_name: "Tower Shield",
+            },
+            sebbuild.poe_types.LiteralItem {
+                slot: .Offhand2, rarity: .Rare, name: "Solar Storm Shield", base_name: "Tower Shield",
+                affixes: [sebbuild.poe_types.ValidatedAffix {
+                    table: "Shields_str", mod_name: "of the Solar Storm", is_prefix: false, level: 81i32,
+                    families: ["MaximumFireResist"], values: [3.0], text: "+3% to Maximum Fire Resistance",
+                }],
+            },
+        ]
+        let (w1_caps, w2_caps) = compute_stage_ele_res_caps_pair_pct(
+            ws2_shield_sr, item_db_opt, raw_tree, .None, .None, empty_affs,
+        )
+        assert w1_caps.0 == 75.0 && w1_caps.1 == 75.0 && w1_caps.2 == 75.0
+        assert w2_caps.0 == 78.0 && w2_caps.1 == 75.0 && w2_caps.2 == 75.0
+
+        let capped_en = state_derived_description_with_items_and_tree(
+            ch_spec, ws2_shield_sr, .En, gem_db, zh_dict, item_db_opt, raw_tree, .None, .None, empty_affs,
+        )
+        let capped_zh = state_derived_description_with_items_and_tree(
+            maa_spec, ws2_shield_sr, .ZhTw, gem_db, zh_dict, item_db_opt, raw_tree, .None, .None, empty_affs,
+        )
+        let capped_doc = build_stage_build_doc_with_ids(
+            ch_spec, ws2_shield_sr, raw_tree, gem_db, zh_dict, node_str_ids, "",
+        )
+        assert !capped_en.contains("Elemental Resistances below")
+        assert !capped_zh.contains("元素抗性未達")
+        assert !capped_doc.contains("Elemental Resistances below")
+
+        // When WS1 is short (74% vs 75%) while WS2 is capped (78% vs 78%), report WS1's actual 75% cap (not 78%).
+        let ws1_short_sr = ws2_shield_sr.clone()
+        ws1_short_sr.sim.def_ws1.net_fire_res_pct = 74.0
+        let ws1_short_en = state_derived_description_with_items_and_tree(
+            ch_spec, ws1_short_sr, .En, gem_db, zh_dict, item_db_opt, raw_tree, .None, .None, empty_affs,
+        )
+        assert ws1_short_en.contains("Elemental Resistances below 75% cap")
+        assert !ws1_short_en.contains("below 78%")
+
+        // When WS1 is capped (75% vs 75%) while WS2 is short (76% vs 78%), report WS2's actual 78%/75%/75% cap.
+        let ws2_short_sr = ws2_shield_sr.clone()
+        ws2_short_sr.sim.def_ws2.net_fire_res_pct = 76.0
+        let ws2_short_en = state_derived_description_with_items_and_tree(
+            ch_spec, ws2_short_sr, .En, gem_db, zh_dict, item_db_opt, raw_tree, .None, .None, empty_affs,
+        )
+        assert ws2_short_en.contains("Elemental Resistances below 78%/75%/75% cap")
+
+        // 2. Allocated passive tree maximum-resistance bonuses (R18 Code 4 #3):
+        // Priority-1: data/reference/tree-1.0.0.json node 16395 ("Harmony of Elements": "+1% to all Maximum Elemental Resistances")
+        let harm_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        harm_sr.sim.def_ws1.net_fire_res_pct = 75.0
+        harm_sr.sim.def_ws1.net_cold_res_pct = 75.0
+        harm_sr.sim.def_ws1.net_light_res_pct = 75.0
+        harm_sr.sim.def_ws2.net_fire_res_pct = 75.0
+        harm_sr.sim.def_ws2.net_cold_res_pct = 75.0
+        harm_sr.sim.def_ws2.net_light_res_pct = 75.0
+        harm_sr.state.shared_nodes = [16395i32]
+        let (h1_caps, h2_caps) = compute_stage_ele_res_caps_pair_pct(
+            harm_sr, item_db_opt, raw_tree, .None, .None, empty_affs,
+        )
+        assert h1_caps.0 == 76.0 && h1_caps.1 == 76.0 && h1_caps.2 == 76.0
+        assert h2_caps.0 == 76.0 && h2_caps.1 == 76.0 && h2_caps.2 == 76.0
+
+        let harm_en = state_derived_description_with_items_and_tree(
+            ch_spec, harm_sr, .En, gem_db, zh_dict, item_db_opt, raw_tree, .None, .None, empty_affs,
+        )
+        let harm_zh = state_derived_description_with_items_and_tree(
+            maa_spec, harm_sr, .ZhTw, gem_db, zh_dict, item_db_opt, raw_tree, .None, .None, empty_affs,
+        )
+        let harm_doc = build_stage_build_doc_with_ids(
+            ch_spec, harm_sr, raw_tree, gem_db, zh_dict, node_str_ids, "",
+        )
+        assert harm_en.contains("Elemental Resistances below 76% cap")
+        assert harm_zh.contains("元素抗性未達 76% 上限")
+        assert harm_doc.contains("Elemental Resistances below 76% cap")
+
+        // Capped at 76/76/76% with 16395 allocated -> ZERO warning.
+        let harm_cap_sr = harm_sr.clone()
+        harm_cap_sr.sim.def_ws1.net_fire_res_pct = 76.0
+        harm_cap_sr.sim.def_ws1.net_cold_res_pct = 76.0
+        harm_cap_sr.sim.def_ws1.net_light_res_pct = 76.0
+        harm_cap_sr.sim.def_ws2.net_fire_res_pct = 76.0
+        harm_cap_sr.sim.def_ws2.net_cold_res_pct = 76.0
+        harm_cap_sr.sim.def_ws2.net_light_res_pct = 76.0
+        let harm_cap_en = state_derived_description_with_items_and_tree(
+            ch_spec, harm_cap_sr, .En, gem_db, zh_dict, item_db_opt, raw_tree, .None, .None, empty_affs,
+        )
+        assert !harm_cap_en.contains("Elemental Resistances below")
+
+        // WS2-only passive 16395: WS1 capped at 75/75/75%, WS2 capped at 76/76/76% -> ZERO warning.
+        let harm_ws2_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        harm_ws2_sr.sim.def_ws1.net_fire_res_pct = 75.0
+        harm_ws2_sr.sim.def_ws1.net_cold_res_pct = 75.0
+        harm_ws2_sr.sim.def_ws1.net_light_res_pct = 75.0
+        harm_ws2_sr.sim.def_ws2.net_fire_res_pct = 76.0
+        harm_ws2_sr.sim.def_ws2.net_cold_res_pct = 76.0
+        harm_ws2_sr.sim.def_ws2.net_light_res_pct = 76.0
+        harm_ws2_sr.state.ws2_nodes = [16395i32]
+        let (hw1_caps, hw2_caps) = compute_stage_ele_res_caps_pair_pct(
+            harm_ws2_sr, item_db_opt, raw_tree, .None, .None, empty_affs,
+        )
+        assert hw1_caps.0 == 75.0 && hw1_caps.1 == 75.0 && hw1_caps.2 == 75.0
+        assert hw2_caps.0 == 76.0 && hw2_caps.1 == 76.0 && hw2_caps.2 == 76.0
+        let harm_ws2_en = state_derived_description_with_items_and_tree(
+            ch_spec, harm_ws2_sr, .En, gem_db, zh_dict, item_db_opt, raw_tree, .None, .None, empty_affs,
+        )
+        assert !harm_ws2_en.contains("Elemental Resistances below")
+
+        // Disconnected node & amulet anoint with 16395 both raise cap to 76%.
+        let harm_disc_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        harm_disc_sr.sim.def_ws1.net_fire_res_pct = 75.0
+        harm_disc_sr.sim.def_ws1.net_cold_res_pct = 75.0
+        harm_disc_sr.sim.def_ws1.net_light_res_pct = 75.0
+        harm_disc_sr.state.disconnected_nodes = [16395i32]
+        let harm_disc_en = state_derived_description_with_items_and_tree(
+            ch_spec, harm_disc_sr, .En, gem_db, zh_dict, item_db_opt, raw_tree, .None, .None, empty_affs,
+        )
+        assert harm_disc_en.contains("Elemental Resistances below 76% cap")
+
+        let harm_anoint_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        harm_anoint_sr.sim.def_ws1.net_fire_res_pct = 75.0
+        harm_anoint_sr.sim.def_ws1.net_cold_res_pct = 75.0
+        harm_anoint_sr.sim.def_ws1.net_light_res_pct = 75.0
+        harm_anoint_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Amulet, rarity: .Rare, name: "Anointed Amulet", base_name: "Gold Amulet",
+                anoint_node: 16395i32, anoint_name: "Harmony of Elements",
+            },
+        ]
+        let harm_anoint_en = state_derived_description_with_items_and_tree(
+            ch_spec, harm_anoint_sr, .En, gem_db, zh_dict, item_db_opt, raw_tree, .None, .None, empty_affs,
+        )
+        assert harm_anoint_en.contains("Elemental Resistances below 76% cap")
+    }
+}
