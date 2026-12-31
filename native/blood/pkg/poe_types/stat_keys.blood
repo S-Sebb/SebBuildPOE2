@@ -855,6 +855,16 @@ pub const STAT_EX_GLOVES_LOCAL_ARMOUR: u16 = 848u16
 pub const STAT_EX_SMITH_MASTERWORK_ARMOUR: u16 = 849u16
 pub const STAT_ARMOUR_TO_DEFLECT: u16 = 855u16
 pub const STAT_RAGE_ON_IGNITE: u16 = 856u16
+pub const STAT_RENLYS_TRAINING_BASE_BLOCK: u16 = 857u16
+pub const STAT_STALKING_PANTHER_FLAG: u16 = 858u16
+pub const STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE: u16 = 859u16
+pub const STAT_MANA_LOSS_PCT_PER_SEC: u16 = 860u16
+pub const STAT_COAL_STOKER_FIRE_TO_CL_PCT: u16 = 861u16
+pub const STAT_FORGED_IN_FLAME_FLAG: u16 = 862u16
+pub const STAT_ES_RECHARGE_DELAY_FLAT_DELTA: u16 = 863u16
+pub const STAT_DEF_STYLE_OVERLEECH_FLAG: u16 = 864u16
+pub const STAT_DEF_STYLE_DEFLECT_RECENT_FLAG: u16 = 865u16
+pub const STAT_DEF_STYLE_RESTRAINT_FLAG: u16 = 866u16
 pub const STAT_TREE_STAT_IGNORE_ELE_RES_FROZEN: u16 = 829u16
 
 pub fn stat_name_from_id(id: u16) -> str {
@@ -1709,6 +1719,16 @@ pub fn stat_name_from_id(id: u16) -> str {
         849u16 => "ex_smith_masterwork_armour",
         855u16 => "armour_to_deflect",
         856u16 => "rage_on_ignite",
+        857u16 => "renlys_training_base_block",
+        858u16 => "stalking_panther_flag",
+        859u16 => "soulless_form_mana_regen_pct_life",
+        860u16 => "mana_loss_pct_per_sec",
+        861u16 => "coal_stoker_fire_to_cl_pct",
+        862u16 => "forged_in_flame_flag",
+        863u16 => "es_recharge_delay_flat_delta",
+        864u16 => "def_style_overleech_flag",
+        865u16 => "def_style_deflect_recent_flag",
+        866u16 => "def_style_restraint_flag",
         _ => "",
     }
 }
@@ -2377,6 +2397,16 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "zealots_oath_es_regen" => .Some(658u16),
         "armour_to_deflect" => .Some(855u16),
         "rage_on_ignite" => .Some(856u16),
+        "renlys_training_base_block" => .Some(857u16),
+        "stalking_panther_flag" => .Some(858u16),
+        "soulless_form_mana_regen_pct_life" => .Some(859u16),
+        "mana_loss_pct_per_sec" => .Some(860u16),
+        "coal_stoker_fire_to_cl_pct" => .Some(861u16),
+        "forged_in_flame_flag" => .Some(862u16),
+        "es_recharge_delay_flat_delta" => .Some(863u16),
+        "def_style_overleech_flag" => .Some(864u16),
+        "def_style_deflect_recent_flag" => .Some(865u16),
+        "def_style_restraint_flag" => .Some(866u16),
         _ => .None,
     }
 }
@@ -3367,6 +3397,16 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "ex_smith_masterwork_armour" => .Some(849u16),
         "armour_to_deflect" => .Some(855u16),
         "rage_on_ignite" => .Some(856u16),
+        "renlys_training_base_block" => .Some(857u16),
+        "stalking_panther_flag" => .Some(858u16),
+        "soulless_form_mana_regen_pct_life" => .Some(859u16),
+        "mana_loss_pct_per_sec" => .Some(860u16),
+        "coal_stoker_fire_to_cl_pct" => .Some(861u16),
+        "forged_in_flame_flag" => .Some(862u16),
+        "es_recharge_delay_flat_delta" => .Some(863u16),
+        "def_style_overleech_flag" => .Some(864u16),
+        "def_style_deflect_recent_flag" => .Some(865u16),
+        "def_style_restraint_flag" => .Some(866u16),
         "phys_taken_as_fire_pct" => .Some(538u16),
         "pin_buildup" => .Some(544u16),
         "poison_chance" => .Some(546u16),
