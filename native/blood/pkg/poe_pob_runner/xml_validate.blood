@@ -947,7 +947,58 @@ priv fn has_only_attrs(el: XmlElem, a: str, b: str) -> bool {
     elem_has_attr(el, a) && elem_has_attr(el, b)
 }
 
-priv fn validate_config_container(container: XmlElem, label: str, wl: QuestWhitelist) -> Vec<str> fails { PobError } {
+priv fn extract_act_from_title(title: str) -> Option<i32> {
+    let trimmed = title.trim()
+    let tn = trimmed.len()
+    if tn >= 2u64 {
+        let b0 = trimmed.byte(0u64)
+        let b1 = trimmed.byte(1u64)
+        if b0 >= 49u8 && b0 <= 54u8 && b1 == 95u8 {
+            return .Some((b0 - 48u8).to_i32())
+        }
+    }
+    let low = ascii_lower(trimmed)
+    let n = low.len()
+    let i = 0u64
+    while i + 3u64 < n {
+        if low.byte(i) == 97u8 && low.byte(i + 1u64) == 99u8 && low.byte(i + 2u64) == 116u8 {
+            let prev_ok = i == 0u64 || !is_ident_byte(low.byte(i - 1u64))
+            if prev_ok {
+                let j = i + 3u64
+                while j < n && is_ws_byte(low.byte(j)) {
+                    j = j + 1u64
+                }
+                if j < n && low.byte(j) >= 49u8 && low.byte(j) <= 54u8 {
+                    let act = (low.byte(j) - 48u8).to_i32()
+                    let next_idx = j + 1u64
+                    let next_ok = next_idx == n || !is_ident_byte(low.byte(next_idx))
+                    if next_ok {
+                        return .Some(act)
+                    }
+                }
+            }
+        }
+        i = i + 1u64
+    }
+    .None
+}
+
+priv fn expected_resistance_penalty(act_num: Option<i32>) -> f64 {
+    match act_num {
+        .None => -60.0,
+        .Some(a) => match a {
+            1i32 => 0.0,
+            2i32 => -10.0,
+            3i32 => -20.0,
+            4i32 => -30.0,
+            5i32 => -40.0,
+            6i32 => -50.0,
+            _ => -60.0,
+        },
+    }
+}
+
+priv fn validate_config_container(container: XmlElem, label: str, wl: QuestWhitelist, title: str) -> Vec<str> fails { PobError } {
     let quest_inputs = Vec.new<str>()
     for i in 0u64..container.children.len() {
         let child = container.children[i]
@@ -986,8 +1037,17 @@ priv fn validate_config_container(container: XmlElem, label: str, wl: QuestWhite
                 fail pob_validation_error("${label}: resistancePenalty must only specify 'number'")
             }
             let val = parse_strict_f64(elem_get_attr(child, "number"), "${label}:resistancePenalty")?
-            if val != -60.0 {
-                fail pob_validation_error("${label}: resistancePenalty is invalid; expected Endgame -60")
+            let act_num = extract_act_from_title(title)
+            let expected = expected_resistance_penalty(act_num)
+            if val != expected {
+                match act_num {
+                    .Some(a) => fail pob_validation_error(
+                        "${label}: resistancePenalty is invalid; expected Act ${a} penalty ${expected}"
+                    ),
+                    .None => fail pob_validation_error(
+                        "${label}: resistancePenalty is invalid; expected Endgame -60"
+                    ),
+                }
             }
             continue
         }
@@ -1419,7 +1479,7 @@ pub fn parse_and_validate_xml(
                 )
             }
             if config_sets.len() == 0u64 {
-                let q_inputs = validate_config_container(config_el, "Config", wl)?
+                let q_inputs = validate_config_container(config_el, "Config", wl, "")?
                 for i in 0u64..target_stages.len() {
                     let sidx = target_stages[i].stage_idx.to_u64()
                     stage_cfg_ids[sidx] = 1i32
@@ -1441,7 +1501,8 @@ pub fn parse_and_validate_xml(
                         fail pob_validation_error("Config/@activeConfigSet does not match ConfigSet/@id")
                     }
                 }
-                let q_inputs = validate_config_container(config_sets[0], "ConfigSet(id=${cid})", wl)?
+                let ctitle = (elem_get_attr(config_sets[0], "title") ?? "").trim()
+                let q_inputs = validate_config_container(config_sets[0], "ConfigSet(id=${cid})", wl, ctitle)?
                 for i in 0u64..target_stages.len() {
                     let sidx = target_stages[i].stage_idx.to_u64()
                     stage_cfg_ids[sidx] = cid
@@ -1465,7 +1526,7 @@ pub fn parse_and_validate_xml(
                     if find_title_cfg(title_entries, ctitle) is .Some(_) {
                         fail pob_validation_error("Duplicate ConfigSet title '${ctitle}'")
                     }
-                    let q_inputs = validate_config_container(cset, "ConfigSet(title='${ctitle}')", wl)?
+                    let q_inputs = validate_config_container(cset, "ConfigSet(title='${ctitle}')", wl, ctitle)?
                     title_entries.push(TitleCfgEntry { title: ctitle, cfg_id: cid, quest_inputs: q_inputs })
                 }
                 if elem_has_attr(config_el, "activeConfigSet") {
