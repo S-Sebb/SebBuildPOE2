@@ -388,13 +388,14 @@ fn rarity_title_str(r: sebbuild.poe_types.ItemRarity) -> str {
     }
 }
 
-fn parse_travel_attr(s: str) -> sebbuild.poe_types.TravelAttr {
+fn parse_travel_attr(s: str, at: u64) -> sebbuild.poe_types.TravelAttr fails { std.json.Bad } {
     let n = sebbuild.poe_types.norm_key(s)
     match n {
-        "str" => .Str,
-        "dex" => .Dex,
-        "dmg" => .Dmg,
-        _ => .Int,
+        "str" | "strength" => .Str,
+        "dex" | "dexterity" => .Dex,
+        "int" | "intelligence" => .Int,
+        "dmg" | "damage" => .Dmg,
+        _ => fail std.json.Bad { at: at, expected: "travel attribute (str, dex, int, or dmg)", found: .Missing },
     }
 }
 
@@ -1448,7 +1449,7 @@ pub fn parse_build_state_json(
                         .Some(fld) => {
                             let nid = parse_i32_from_str(fld.key_str()?)
                             if fld.value.kind()? == .Str {
-                                travel_attrs.push((nid, parse_travel_attr(fld.value.as_str()?)))
+                                travel_attrs.push((nid, parse_travel_attr(fld.value.as_str()?, fld.value.offset())?))
                             }
                         },
                         .None => break,

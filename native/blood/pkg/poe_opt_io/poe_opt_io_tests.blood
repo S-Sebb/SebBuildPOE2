@@ -1539,3 +1539,44 @@ test "w15a-08 save_results_file_with_spec atomic write round-trip" { provide { s
     assert rt.results.stages.len() == 1u64
     assert rt.results.stages[0u64].stage_name == "Act 1"
 } }
+
+test "w17a-13 strict travel_attr parsing rejects invalid strings" {
+    assert parse_travel_attr("str", 0u64)? == .Str
+    assert parse_travel_attr("strength", 0u64)? == .Str
+    assert parse_travel_attr("STR", 0u64)? == .Str
+    assert parse_travel_attr("dex", 0u64)? == .Dex
+    assert parse_travel_attr("dexterity", 0u64)? == .Dex
+    assert parse_travel_attr("int", 0u64)? == .Int
+    assert parse_travel_attr("intelligence", 0u64)? == .Int
+    assert parse_travel_attr("dmg", 0u64)? == .Dmg
+    assert parse_travel_attr("damage", 0u64)? == .Dmg
+
+    let empty_rejected = try {
+        let _ = parse_travel_attr("", 0u64)?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert empty_rejected
+
+    let garbage_rejected = try {
+        let _ = parse_travel_attr("garbage", 0u64)?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert garbage_rejected
+
+    let bad_state_js = "{\"stage_num\":1,\"stage_name\":\"Bad\",\"travel_map\":{\"100\":\"garbage\"}}"
+    let state_rejected = try {
+        let _ = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(bad_state_js).view_of()), "b", "Monk", 1i32)?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert state_rejected
+
+    let ok_state_js = "{\"stage_num\":1,\"stage_name\":\"Ok\",\"travel_map\":{\"100\":\"str\",\"101\":\"dex\",\"102\":\"int\",\"103\":\"dmg\"}}"
+    let ok_st = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(ok_state_js).view_of()), "b", "Monk", 1i32)?
+    assert ok_st.travel_attrs.len() == 4u64
+}
