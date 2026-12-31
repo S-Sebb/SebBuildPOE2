@@ -341,6 +341,176 @@ priv fn apply_herald_ail_step_session(
     session.step_ail(inp)
 }
 
+@derive(Copy)
+priv struct DotRates {
+    tot: f64,
+    bl: f64,
+}
+
+@derive(Copy)
+priv struct DotSeg {
+    u: f64,
+    v: f64,
+}
+
+priv fn eval_clear_dot_rates(
+    q_s: sebbuild.combat_sim.CombatQueryC,
+    s: f64,
+    use_session_bl: bool,
+    bl_scale: f64,
+    ail_bl_part: f64,
+    wc_part: f64,
+    wc_bl_until: f64,
+) -> DotRates {
+    let sess_bl: f64 = if use_session_bl {
+        (if q_s.ail.has_bleed_events != 0i32 { q_s.ail.bleed_dps } else { 0.0 }) * bl_scale
+    } else {
+        ail_bl_part
+    }
+    let wc_r: f64 = if wc_part > 0.0 && s < wc_bl_until - 1e-9 { wc_part } else { 0.0 }
+    let bl_r: f64 = sess_bl + wc_r
+    DotRates {
+        tot: bl_r + q_s.active_ignite_dps + q_s.active_poison_dps,
+        bl: bl_r,
+    }
+}
+
+/// Integrate Clear/Expedition DoT damage (Bleed + Ignite + Poison) over `[t_start, t_start + dt]`
+/// without crediting damage after individual DoT expiries or after the target dies.
+/// Since no new DoT starts inside `(t_start, t_start + dt]`, active DPS is monotonically
+/// non-increasing; splitting at `max_poison_expiry` / `blood_ground_until` and bisecting any
+/// non-constant subinterval yields exact piecewise-constant integration with zero heap churn.
+priv fn integrate_clear_dot_interval(
+    session: sebbuild.combat_sim.CombatSession,
+    q_start: sebbuild.combat_sim.CombatQueryC,
+    t_start: f64,
+    dt: f64,
+    hp_start: f64,
+    b_dps_total: f64,
+    wc_bl_dps: f64,
+    wc_bl_until: f64,
+) -> (f64, f64, bool, f64) {
+    if hp_start <= 0.0 || dt <= 0.0 {
+        return (0.0, 0.0, false, t_start)
+    }
+    let t_end: f64 = t_start + dt
+    let wc_part: f64 = if wc_bl_dps > 0.0 && t_start < wc_bl_until - 1e-9 {
+        std.f64.min(b_dps_total, wc_bl_dps)
+    } else {
+        0.0
+    }
+    let ail_bl_part: f64 = std.f64.max(0.0, b_dps_total - wc_part)
+    let q_bl_0: f64 = if q_start.ail.has_bleed_events != 0i32 && q_start.ail.bleed_dps > 1e-12 {
+        q_start.ail.bleed_dps
+    } else {
+        0.0
+    }
+    let use_session_bl: bool = q_bl_0 > 0.0 && ail_bl_part > 0.0
+    let bl_scale: f64 = if use_session_bl { ail_bl_part / q_bl_0 } else { 0.0 }
+
+    let r0 = eval_clear_dot_rates(q_start, t_start, use_session_bl, bl_scale, ail_bl_part, wc_part, wc_bl_until)
+    if r0.tot <= 1e-12 {
+        return (0.0, 0.0, false, t_end)
+    }
+    let end_probe_t: f64 = std.f64.max(t_start, t_end - 1e-7)
+    let q_end = session.query(end_probe_t)
+    let r_end = eval_clear_dot_rates(q_end, end_probe_t, use_session_bl, bl_scale, ail_bl_part, wc_part, wc_bl_until)
+    let wc_splits: bool = wc_part > 0.0 && wc_bl_until > t_start + 1e-9 && wc_bl_until < t_end - 1e-9
+    if !wc_splits && std.f64.abs(r0.tot - r_end.tot) <= 1e-9 && std.f64.abs(r0.bl - r_end.bl) <= 1e-9 {
+        let total_dot: f64 = r0.tot * dt
+        if total_dot >= hp_start {
+            let f: f64 = std.f64.clamp(hp_start / total_dot, 0.0, 1.0)
+            return (hp_start, r0.bl * dt * f, true, t_start + dt * f)
+        }
+        return (total_dot, r0.bl * dt, false, t_end)
+    }
+
+    // Build initial sorted split points inside (t_start, t_end) from known expiry hints.
+    let sp0: f64 = -1.0
+    let sp1: f64 = -1.0
+    if wc_splits {
+        sp0 = wc_bl_until
+    }
+    if q_start.has_active_poison != 0i32
+        && q_start.max_poison_expiry > t_start + 1e-9
+        && q_start.max_poison_expiry < t_end - 1e-9
+    {
+        if sp0 < 0.0 {
+            sp0 = q_start.max_poison_expiry
+        } else if std.f64.abs(q_start.max_poison_expiry - sp0) > 1e-9 {
+            if q_start.max_poison_expiry < sp0 {
+                sp1 = sp0
+                sp0 = q_start.max_poison_expiry
+            } else {
+                sp1 = q_start.max_poison_expiry
+            }
+        }
+    }
+
+    // LIFO stack of segments processed strictly left-to-right from t_start to t_end.
+    let stack: [DotSeg; 64] = [DotSeg { u: 0.0, v: 0.0 }; 64]
+    let sp: i32 = 0i32
+    if sp1 >= 0.0 {
+        stack[sp.to_u64()] = DotSeg { u: sp1, v: t_end }
+        sp = sp + 1i32
+        stack[sp.to_u64()] = DotSeg { u: sp0, v: sp1 }
+        sp = sp + 1i32
+        stack[sp.to_u64()] = DotSeg { u: t_start, v: sp0 }
+        sp = sp + 1i32
+    } else if sp0 >= 0.0 {
+        stack[sp.to_u64()] = DotSeg { u: sp0, v: t_end }
+        sp = sp + 1i32
+        stack[sp.to_u64()] = DotSeg { u: t_start, v: sp0 }
+        sp = sp + 1i32
+    } else {
+        stack[sp.to_u64()] = DotSeg { u: t_start, v: t_end }
+        sp = sp + 1i32
+    }
+
+    let hp_rem: f64 = hp_start
+    let tot_dmg: f64 = 0.0
+    let bl_dmg: f64 = 0.0
+    while sp > 0i32 {
+        sp = sp - 1i32
+        let seg = stack[sp.to_u64()]
+        let seg_dt: f64 = seg.v - seg.u
+        if seg_dt <= 1e-12 {
+            continue
+        }
+        let u_probe: f64 = if seg.u <= t_start + 1e-12 { seg.u } else { std.f64.min(seg.v, seg.u + 1e-8) }
+        let v_probe: f64 = std.f64.max(u_probe, seg.v - 1e-7)
+        let qu = if u_probe <= t_start + 1e-12 { q_start.clone() } else { session.query(u_probe) }
+        let ru = eval_clear_dot_rates(qu, u_probe, use_session_bl, bl_scale, ail_bl_part, wc_part, wc_bl_until)
+        if ru.tot <= 1e-12 {
+            continue
+        }
+        let qv = session.query(v_probe)
+        let rv = eval_clear_dot_rates(qv, v_probe, use_session_bl, bl_scale, ail_bl_part, wc_part, wc_bl_until)
+        let is_const: bool = std.f64.abs(ru.tot - rv.tot) <= 1e-9 && std.f64.abs(ru.bl - rv.bl) <= 1e-9
+        if is_const || seg_dt <= 1e-6 || sp >= 62i32 {
+            let eff_tot_r: f64 = if is_const { ru.tot } else { 0.5 * (ru.tot + rv.tot) }
+            let eff_bl_r: f64 = if is_const { ru.bl } else { 0.5 * (ru.bl + rv.bl) }
+            let seg_dmg: f64 = eff_tot_r * seg_dt
+            if seg_dmg >= hp_rem {
+                let f: f64 = std.f64.clamp(hp_rem / seg_dmg, 0.0, 1.0)
+                tot_dmg = tot_dmg + hp_rem
+                bl_dmg = bl_dmg + eff_bl_r * seg_dt * f
+                return (tot_dmg, bl_dmg, true, seg.u + seg_dt * f)
+            }
+            hp_rem = hp_rem - seg_dmg
+            tot_dmg = tot_dmg + seg_dmg
+            bl_dmg = bl_dmg + eff_bl_r * seg_dt
+        } else {
+            let mid: f64 = 0.5 * (seg.u + seg.v)
+            stack[sp.to_u64()] = DotSeg { u: mid, v: seg.v }
+            sp = sp + 1i32
+            stack[sp.to_u64()] = DotSeg { u: seg.u, v: mid }
+            sp = sp + 1i32
+        }
+    }
+    (tot_dmg, bl_dmg, false, t_end)
+}
+
 /// Update Clear/Expedition pack mob HP, overkill, on-kill recovery, Grasp of Darkness,
 /// and all 5 Heralds (`HoI`, `HoT`, `HoA`, `HoB`, `HoC`) calling an owned `CombatSession` directly.
 ///
@@ -359,6 +529,7 @@ pub fn step_herald_effects_session(
 ) {
     let t: f64 = st.t
     let hc = cfg.heralds
+    st.last_bleed_dmg_dealt = 0.0
     let can_gain_frenzy: bool = step_flags.can_gain_frenzy
     let can_inflict_decay: bool = step_flags.can_inflict_decay
     let can_trigger_hoa: bool = step_flags.can_trigger_hoa
@@ -373,7 +544,6 @@ pub fn step_herald_effects_session(
     let active_ign_dps: f64 = q.active_ignite_dps
     let active_poi_dps: f64 = q.active_poison_dps
     let total_dot_dps: f64 = b_dps + active_ign_dps + active_poi_dps
-    let dot_dmg_dt: f64 = total_dot_dps * dt
     if can_inflict_decay && hc.has_hoc {
         st.mob_decay = st.mob_decay + hc.hoc_decay_per_hit * n_hits.to_f64() * std.f64.clamp(step_flags.hit_chance, 0.0, 1.0)
     }
@@ -418,13 +588,18 @@ pub fn step_herald_effects_session(
             } else {
                 0.0
             }
-            let hot_ele_div: f64 = if hc.hot_ele_only_more_mult > 0.0 { hc.hot_ele_only_more_mult } else { 1.0 }
-            let hot_purple_mult: f64 = if eff_p_hot > 0.0 && eff_slope_hot > 0.0 {
-                1.0 + eff_p_hot * eff_slope_hot * (std.f64.max(0.0, hc.hot_chaos_scale) / hot_ele_div)
+            let hot_dmg: f64 = if hc.hot_chaos_per_purple_flame_dmg > 0.0 {
+                let extra_chaos_per_bolt: f64 = hc.hot_chaos_per_purple_flame_dmg * std.f64.max(0.0, eff_p_hot)
+                bolts_f * (hc.hot_total_dmg + extra_chaos_per_bolt)
             } else {
-                1.0
+                let hot_ele_div: f64 = if hc.hot_ele_only_more_mult > 0.0 { hc.hot_ele_only_more_mult } else { 1.0 }
+                let hot_purple_mult: f64 = if eff_p_hot > 0.0 && eff_slope_hot > 0.0 {
+                    1.0 + eff_p_hot * eff_slope_hot * (std.f64.max(0.0, hc.hot_chaos_scale) / hot_ele_div)
+                } else {
+                    1.0
+                }
+                bolts_f * hc.hot_total_dmg * hot_purple_mult
             }
-            let hot_dmg: f64 = bolts_f * hc.hot_total_dmg * hot_purple_mult
             let hot_light: f64 = bolts_f * hc.hot_light_dmg
             st.total_herald_dmg = st.total_herald_dmg + hot_dmg
             let hp_before_hot: f64 = st.mob_hp
@@ -457,21 +632,41 @@ pub fn step_herald_effects_session(
         }
     }
 
-    // Integrate interval DoT ONLY if the target survived the instantaneous direct hit (and any HoT bolts).
+    // Integrate interval DoT ONLY if the target survived the instantaneous direct hit (and any HoT bolts),
+    // bounding each active DoT's contribution by its actual remaining duration inside [t, t + dt].
     let hp_before_dot: f64 = st.mob_hp
     let dot_killed: bool = false
-    let dot_eff_dt: f64 = 0.0
-    if st.mob_hp > 0.0 && dot_dmg_dt > 0.0 {
-        st.mob_hp = st.mob_hp - dot_dmg_dt
-        if st.mob_hp <= 0.0 {
-            dot_killed = true
-            dot_eff_dt = dt * std.f64.clamp(hp_before_dot / dot_dmg_dt, 0.0, 1.0)
+    let dot_dmg_dealt: f64 = 0.0
+    let bleed_dmg_dealt: f64 = 0.0
+    let dot_t_death: f64 = t
+    if st.mob_hp > 0.0 && dt > 0.0 && total_dot_dps > 0.0 {
+        let wc_w_cnt: i32 = count_active_withers(st, t)
+        let wc_w_st: i32 = if wc_w_cnt > 10i32 { 10i32 } else { wc_w_cnt }
+        let wc_w_dot: f64 = 1.0 + 0.05 * wc_w_st.to_f64() * (1.0 + cfg.wither_mag_inc / 100.0)
+        let wc_bl_r: f64 = if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until - 1e-9 {
+            cfg.wc_blood_dps * wc_w_dot
         } else {
-            dot_eff_dt = dt
+            0.0
         }
+        let (d_tot, d_bl, d_kill, d_td) = integrate_clear_dot_interval(
+            session,
+            q,
+            t,
+            dt,
+            hp_before_dot,
+            b_dps,
+            wc_bl_r,
+            cfg.blood_ground_until,
+        )
+        dot_dmg_dealt = d_tot
+        bleed_dmg_dealt = d_bl
+        dot_killed = d_kill
+        dot_t_death = d_td
+        st.mob_hp = st.mob_hp - d_tot
     }
+    st.last_bleed_dmg_dealt = bleed_dmg_dealt
     let missing_life: f64 = std.f64.clamp(bl_max_hp - std.f64.max(0.0, st.mob_hp), 0.0, bl_max_hp)
-    st.mob_bl = std.f64.min(missing_life, st.mob_bl + b_dps * dot_eff_dt + bota_bl_add)
+    st.mob_bl = std.f64.min(missing_life, st.mob_bl + bleed_dmg_dealt + bota_bl_add)
 
     let killed_now: bool = st.mob_hp <= 0.0
     if grasp_exp_dmg > 0.0 && (killed_now || frozen_now) {
@@ -727,10 +922,8 @@ pub fn step_herald_effects_session(
     // Instant hit kills clear at t so dead-pack ailments add 0 uptime.
     let t_death: f64 = if direct_hit_killed || hot_bolt_killed {
         t
-    } else if dot_killed && dot_dmg_dt > 0.0 && hp_before_dot > 0.0 {
-        t + dt * std.f64.clamp(hp_before_dot / dot_dmg_dt, 0.0, 1.0)
-    } else if dot_dmg_dt > 0.0 {
-        t + dt
+    } else if dot_killed || dot_dmg_dealt > 0.0 {
+        dot_t_death
     } else {
         t
     }
@@ -805,7 +998,7 @@ pub fn step_herald_effects_session(
         } else {
             kb_overkill = std.f64.max(0.0, single_target_dmg - hp_before)
         }
-        if kb_overkill >= 0.20 * cfg.monster_base_life {
+        if kb_overkill >= 0.20 * bl_max_hp {
             let active_w: i32 = count_active_withers(st, t)
             let w_st: i32 = if active_w > 10i32 { 10i32 } else { active_w }
             let wither_dot: f64 = 1.0 + 0.05 * w_st.to_f64() * (1.0 + cfg.wither_mag_inc / 100.0)
@@ -854,7 +1047,9 @@ pub fn step_herald_effects_session(
     st.util.weakness_immune = false
     st.util.weakness_rem = 0.0
     st.enemy_heavy_stun_until = -1.0
+    st.enemy_heavy_stun_immune_until = -1.0
     st.enemy_stun_buildup = 0.0
+    st.heavy_stun_count = 0i32
     st.enemy_frozen_until = -1.0
     st.util.smark_target_until = -1.0
     st.util.smark_crit_acc = 0.0

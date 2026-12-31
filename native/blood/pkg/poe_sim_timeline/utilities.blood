@@ -309,8 +309,46 @@ pub fn notify_heavy_stun(mut st: TimelineState) {
 pub fn notify_heavy_stun_at(mut st: TimelineState, t: f64, dur_s: f64) {
     st.util.weakness_immune = false
     st.enemy_stun_buildup = 0.0
+    st.heavy_stun_count = st.heavy_stun_count + 1i32
     let d: f64 = if dur_s > 0.0 { dur_s } else { 3.0 }
     st.enemy_heavy_stun_until = std.f64.max(st.enemy_heavy_stun_until, t + d)
+}
+
+/// Accumulate incremental Heavy Stun buildup from a newly dealt hit.
+/// Ignores buildup during active Heavy Stun or post-stun immunity; resets buildup cleanly to 0.0 on proc.
+pub fn apply_heavy_stun_buildup(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    t: f64,
+    gain: f64,
+) -> bool {
+    if gain <= 0.0 {
+        return false
+    }
+    if t < st.enemy_heavy_stun_until - 1e-9 || t < st.enemy_heavy_stun_immune_until - 1e-9 {
+        return false
+    }
+    let thresh: f64 = if cfg.heavy_stun_threshold > 0.0 {
+        cfg.heavy_stun_threshold
+    } else {
+        cfg.monster_poise
+    }
+    if thresh <= 0.0 {
+        return false
+    }
+    st.enemy_stun_buildup = st.enemy_stun_buildup + gain
+    if st.enemy_stun_buildup >= thresh - 1e-9 {
+        let dur_s: f64 = if cfg.heavy_stun_dur_s > 0.0 { cfg.heavy_stun_dur_s } else { 3.0 }
+        notify_heavy_stun_at(mut st, t, dur_s)
+        if cfg.heavy_stun_immunity_s > 0.0 {
+            st.enemy_heavy_stun_immune_until = std.f64.max(
+                st.enemy_heavy_stun_immune_until,
+                t + dur_s + cfg.heavy_stun_immunity_s,
+            )
+        }
+        return true
+    }
+    false
 }
 
 /// Update `st.is_leeching_active` by pruning expired or full-pool-cleared leech trackers.
@@ -1029,11 +1067,8 @@ pub fn step_utility_casts_session(
                     },
                 )
             }
-            if st.util.engage_own_stun_buildup > 0.0 && t >= st.enemy_heavy_stun_until - 1e-9 {
-                st.enemy_stun_buildup = st.enemy_stun_buildup + st.util.engage_own_stun_buildup
-                if cfg.monster_poise > 0.0 && st.enemy_stun_buildup >= cfg.monster_poise - 1e-9 {
-                    notify_heavy_stun_at(mut st, t, 3.0)
-                }
+            if st.util.engage_own_stun_buildup > 0.0 {
+                let _ = apply_heavy_stun_buildup(mut st, cfg, t, st.util.engage_own_stun_buildup)
             }
             st.activated_mask = st.activated_mask | ACT_ENGAGE
             st.util.ws3_engage_done = true

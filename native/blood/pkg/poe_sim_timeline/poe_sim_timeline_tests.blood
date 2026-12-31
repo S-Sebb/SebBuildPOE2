@@ -5740,3 +5740,352 @@ test "w26b r22 #8 rage on ignite grants rage on igniting attack hit with 0.5s co
     let rep_off = simulate_timeline(cfg_off, hit_w26b_rage_on_ignite)
     assert std.f64.abs(rep_off.max_rage_reached) < 1e-6
 }
+
+// ---------------------------------------------------------------------------
+// Wave 27B Round-23 regression tests (all 9 defects)
+// ---------------------------------------------------------------------------
+
+priv fn hit_w27b_idle_zero(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+}
+
+test "w27b r23 #1 necromantic conduit continuous mana loss drains 50 mana per sec" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.max_mana = 1000.0
+    cfg.session_cfg.mana_cfg.pool_max = 1000.0
+    cfg.session_cfg.mana_cfg.regen_pool_max = 1000.0
+    cfg.session_cfg.mana_cfg.start_pool = 1000.0
+    cfg.session_cfg.mana_cfg.flat_regen_s = 0.0
+    cfg.mana_loss_per_sec = 50.0
+    let rep = simulate_timeline(cfg, hit_w27b_idle_zero)
+    assert std.f64.abs(rep.mana_report.total_spent - 500.0) < 1e-6
+    assert std.f64.abs(rep.mana_report.end_pool - 500.0) < 1e-6
+    assert std.f64.abs(rep.mana_report.min_pool - 500.0) < 1e-6
+    assert rep.mana_report.oom_events == 0i32
+
+    // Over 25s with 0 regen, 50 Mana/s empties the 1000 pool at t=20s and accrues 250 deficit.
+    let cfg_oom = make_base_cfg(.Boss, 25.0)
+    cfg_oom.max_mana = 1000.0
+    cfg_oom.session_cfg.mana_cfg.pool_max = 1000.0
+    cfg_oom.session_cfg.mana_cfg.regen_pool_max = 1000.0
+    cfg_oom.session_cfg.mana_cfg.start_pool = 1000.0
+    cfg_oom.session_cfg.mana_cfg.flat_regen_s = 0.0
+    cfg_oom.mana_loss_per_sec = 50.0
+    let rep_oom = simulate_timeline(cfg_oom, hit_w27b_idle_zero)
+    assert std.f64.abs(rep_oom.mana_report.end_pool) < 1e-6
+    assert std.f64.abs(rep_oom.mana_report.min_pool) < 1e-6
+    assert std.f64.abs(rep_oom.mana_report.total_drain_deficit - 250.0) < 1e-6
+    assert rep_oom.mana_report.oom_events > 0i32
+    assert !rep_oom.mana_ok
+}
+
+priv fn hit_w27b_rage_iii(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    h.rage_on_hit = 5.0
+    h
+}
+
+test "w27b r23 #2 rage iii conditional attack speed below max rage and melee rage gain" {
+    let cfg_on = make_base_cfg(.Boss, 3.0)
+    cfg_on.max_rage = 15.0
+    cfg_on.rage_iii_as_below_max_pct = 10.0
+    let rep_on = simulate_timeline(cfg_on, hit_w27b_rage_iii)
+    // Swings 1..3 (rage 0, 5, 10 < 15) run at 1.1x speed (dt = 1/1.1 = 0.90909s each).
+    // Swing 4 starts at t = 3/1.1 = 2.72727s at max rage (15), so runs at 1.0x speed for remaining 0.27273s.
+    let exp_dmg_on: f64 = 300.0 + 100.0 * (3.0 - 3.0 / 1.1)
+    assert rep_on.steps_run == 4i32
+    assert std.f64.abs(rep_on.max_rage_reached - 15.0) < 1e-6
+    assert std.f64.abs(rep_on.direct_dps * 3.0 - exp_dmg_on) < 1e-5
+
+    // Additive base inc AS = 100% -> 2.1/2.0 = 1.05x speed while below max rage.
+    let cfg_base100 = make_base_cfg(.Boss, 3.0)
+    cfg_base100.max_rage = 15.0
+    cfg_base100.rage_iii_as_below_max_pct = 10.0
+    cfg_base100.rage_iii_base_inc_as_pct = 100.0
+    let rep_base100 = simulate_timeline(cfg_base100, hit_w27b_rage_iii)
+    let exp_dmg_b100: f64 = 300.0 + 100.0 * (3.0 - 3.0 / 1.05)
+    assert rep_base100.steps_run == 4i32
+    assert std.f64.abs(rep_base100.direct_dps * 3.0 - exp_dmg_b100) < 1e-5
+
+    // Without Rage III AS bonus: exactly 3 swings in 3.0s.
+    let cfg_off = make_base_cfg(.Boss, 3.0)
+    cfg_off.max_rage = 15.0
+    cfg_off.rage_iii_as_below_max_pct = 0.0
+    let rep_off = simulate_timeline(cfg_off, hit_w27b_rage_iii)
+    assert rep_off.steps_run == 3i32
+    assert std.f64.abs(rep_off.direct_dps - 100.0) < 1e-6
+}
+
+test "w27b r23 #3 shock and awe defaults match datamine 50 glory 10s dur 5 glory per shock" {
+    let u = UtilitySkillState.empty()
+    assert std.f64.abs(u.saa_dur_s - 10.0) < 1e-9
+    assert std.f64.abs(u.saa_glory_per_shock - 5.0) < 1e-9
+
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_saa = true
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let st = TimelineState.new(cfg.clone())
+
+    // 9 Shocks -> 45 Glory (< 50 required): must NOT activate Shock and Awe.
+    st.util.glory_saa = 9.0 * st.util.saa_glory_per_shock
+    assert std.f64.abs(st.util.glory_saa - 45.0) < 1e-9
+    assert !step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert (st.activated_mask & ACT_SHOCK_AND_AWE) == 0u64
+
+    // 10th Shock -> 50 Glory: activates with 10.0s buff duration.
+    st.util.glory_saa = st.util.glory_saa + st.util.saa_glory_per_shock
+    assert std.f64.abs(st.util.glory_saa - 50.0) < 1e-9
+    assert step_utility_casts_session(mut st, cfg, mut s)
+    assert (st.activated_mask & ACT_SHOCK_AND_AWE) != 0u64
+    assert std.f64.abs((st.util.saa_until - st.t) - 10.0) < 1e-9
+}
+
+priv fn hit_w27b_poison_overlap(_st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_POISON
+    h.poison_chance = if t < 1.5 { 0.40 } else { 0.0 }
+    h.poison_res_mult = 1.0
+    h.poison_mag_mult = 1.0
+    h.poison_dur_base = 2.0
+    h.poison_max_stacks = 1i32
+    h
+}
+
+priv fn hit_w27b_poison_overlap_3hits(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_POISON
+    h.poison_chance = 0.40
+    h.poison_res_mult = 1.0
+    h.poison_mag_mult = 1.0
+    h.poison_dur_base = 2.0
+    h.poison_max_stacks = 1i32
+    h
+}
+
+test "w27b r23 #4 probabilistic poison overlap yields exact 12.8 expected dps" {
+    // Two identical 100-phys hits at t=0.0 and t=1.0, 40% poison chance, 0 res, dur=2.0s, max_stacks=1.
+    // Full single stack = 20.0 DPS.
+    // [0, 1]: 0.40 * 20 = 8.0 dmg
+    // [1, 2]: (1 - 0.60^2) * 20 = 0.64 * 20 = 12.8 dmg (NOT 8.0!)
+    // [2, 3]: 0.40 * 20 = 8.0 dmg
+    // Total = 28.8 over 3.0s -> poison_dps = 9.6.
+    let cfg = make_base_cfg(.Boss, 3.0)
+    let rep = simulate_timeline(cfg, hit_w27b_poison_overlap)
+    assert std.f64.abs(rep.poison_dps * 3.0 - 28.8) < 1e-6
+    assert std.f64.abs(rep.poison_dps - 9.6) < 1e-6
+
+    // Three identical hits at t=0.0, 1.0, 2.0: [0,1]=8.0, [1,2]=12.8, [2,3]=12.8 -> 33.6 (11.2 DPS).
+    let cfg3 = make_base_cfg(.Boss, 3.0)
+    let rep3 = simulate_timeline(cfg3, hit_w27b_poison_overlap_3hits)
+    assert std.f64.abs(rep3.poison_dps * 3.0 - 33.6) < 1e-6
+    assert std.f64.abs(rep3.poison_dps - 11.2) < 1e-6
+}
+
+test "w27b r23 #5 herald of ash clear overkill threshold uses target max life" {
+    let atk_flags = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+    }
+    // monster_base_life = 1000, clear_target_life = 500, killing hit = 650 (overkill = 150 >= 20% * 500 = 100).
+    let cfg_hit = make_base_cfg(.Clear, 2.0)
+    cfg_hit.monster_base_life = 1000.0
+    cfg_hit.pack_hp = 1000.0
+    cfg_hit.clear_target_life = 500.0
+    cfg_hit.heralds.has_hoa = true
+    cfg_hit.heralds.hoa_overkill_pct = 49.0
+    let st_hit = TimelineState.new(cfg_hit.clone())
+    let s_hit = sebbuild.combat_sim.CombatSession.new(cfg_hit.session_cfg)
+    step_herald_effects_session(mut st_hit, cfg_hit, mut s_hit, 650.0, 650.0, 0.0, 0.5, 1i32, 0.0, atk_flags)
+    assert st_hit.packs_killed == 1i32
+    assert (st_hit.activated_mask & ACT_HOA) != 0u64
+
+    // Contrast: killing hit = 590 (overkill = 90 < 20% * 500 = 100) must NOT trigger HoA.
+    let cfg_low = make_base_cfg(.Clear, 2.0)
+    cfg_low.monster_base_life = 1000.0
+    cfg_low.pack_hp = 1000.0
+    cfg_low.clear_target_life = 500.0
+    cfg_low.heralds.has_hoa = true
+    cfg_low.heralds.hoa_overkill_pct = 49.0
+    let st_low = TimelineState.new(cfg_low.clone())
+    let s_low = sebbuild.combat_sim.CombatSession.new(cfg_low.session_cfg)
+    step_herald_effects_session(mut st_low, cfg_low, mut s_low, 590.0, 590.0, 0.0, 0.5, 1i32, 0.0, atk_flags)
+    assert st_low.packs_killed == 1i32
+    assert (st_low.activated_mask & ACT_HOA) == 0u64
+}
+
+priv fn hit_w27b_instant_bleed_kill(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_BLEED | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.base_pack_mult = 1.0
+    h.aoe_cov = 1.0
+    h
+}
+
+test "w27b r23 #6 instant direct hit kill credits zero post-death bleed" {
+    let cfg_kill = make_base_cfg(.Clear, 1.0)
+    cfg_kill.pack_hp = 100.0
+    cfg_kill.monster_base_life = 100.0
+    cfg_kill.session_cfg.ail_cfg.bleed_chance = 1.0
+    let rep_kill = simulate_timeline(cfg_kill, hit_w27b_instant_bleed_kill)
+    assert rep_kill.packs_killed == 1i32
+    assert std.f64.abs(rep_kill.bleed_dps) < 1e-9
+
+    // Non-killing hit on 1000-Life target keeps full bleed damage over the 1.0s interval.
+    let cfg_surv = make_base_cfg(.Clear, 1.0)
+    cfg_surv.pack_hp = 1000.0
+    cfg_surv.monster_base_life = 1000.0
+    cfg_surv.session_cfg.ail_cfg.bleed_chance = 1.0
+    let rep_surv = simulate_timeline(cfg_surv, hit_w27b_instant_bleed_kill)
+    assert rep_surv.packs_killed == 0i32
+    assert rep_surv.bleed_dps > 0.0
+}
+
+test "w27b r23 #7 clear and expedition dot integration stops at dot expiry" {
+    let idle_flags = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: false,
+        no_dot: false,
+    }
+    // Clear: 10 Life remaining, 20-DPS Poison expiring at t=0.25, dt=1.0 -> 5 dmg, alive at 5 Life.
+    let cfg_c = make_base_cfg(.Clear, 2.0)
+    cfg_c.pack_hp = 100.0
+    let st_c = TimelineState.new(cfg_c.clone())
+    st_c.mob_hp = 10.0
+    let s_c = sebbuild.combat_sim.CombatSession.new(cfg_c.session_cfg)
+    s_c.push_poison_with_prob(0.0, 0.25, 20.0, 1.0, 1i32)
+    step_herald_effects_session(mut st_c, cfg_c, mut s_c, 0.0, 0.0, 0.0, 1.0, 0i32, 0.0, idle_flags)
+    assert st_c.packs_killed == 0i32
+    assert std.f64.abs(st_c.mob_hp - 5.0) < 1e-5
+
+    // ExpeditionClear: identical Poison expiry leaves target alive at 5 Life.
+    let cfg_e = make_base_cfg(.ExpeditionClear, 2.0)
+    cfg_e.pack_hp = 100.0
+    let st_e = TimelineState.new(cfg_e.clone())
+    st_e.mob_hp = 10.0
+    let s_e = sebbuild.combat_sim.CombatSession.new(cfg_e.session_cfg)
+    s_e.push_poison_with_prob(0.0, 0.25, 20.0, 1.0, 1i32)
+    step_herald_effects_session(mut st_e, cfg_e, mut s_e, 0.0, 0.0, 0.0, 1.0, 0i32, 0.0, idle_flags)
+    assert st_e.packs_killed == 0i32
+    assert std.f64.abs(st_e.mob_hp - 5.0) < 1e-5
+
+    // Ignite expiry: 20-DPS Ignite on [0, 0.25] deals 5 dmg, leaving target alive at 5 Life.
+    let cfg_i = make_base_cfg(.Clear, 2.0)
+    cfg_i.pack_hp = 100.0
+    let st_i = TimelineState.new(cfg_i.clone())
+    st_i.mob_hp = 10.0
+    let s_i = sebbuild.combat_sim.CombatSession.new(cfg_i.session_cfg)
+    s_i.push_ignite(0.0, 0.25, 20.0)
+    step_herald_effects_session(mut st_i, cfg_i, mut s_i, 0.0, 0.0, 0.0, 1.0, 0i32, 0.0, idle_flags)
+    assert st_i.packs_killed == 0i32
+    assert std.f64.abs(st_i.mob_hp - 5.0) < 1e-5
+
+    // Two overlapping Poisons (max_stacks=1): 20 DPS on [0, 0.25] + 10 DPS on [0, 1.0] -> 5.0 + 7.5 = 12.5 dmg.
+    let cfg_m = make_base_cfg(.Clear, 2.0)
+    cfg_m.pack_hp = 100.0
+    let st_m = TimelineState.new(cfg_m.clone())
+    st_m.mob_hp = 100.0
+    let s_m = sebbuild.combat_sim.CombatSession.new(cfg_m.session_cfg)
+    s_m.push_poison_with_prob(0.0, 0.25, 20.0, 1.0, 1i32)
+    s_m.push_poison_with_prob(0.0, 1.0, 10.0, 1.0, 1i32)
+    step_herald_effects_session(mut st_m, cfg_m, mut s_m, 0.0, 0.0, 0.0, 1.0, 0i32, 0.0, idle_flags)
+    assert st_m.packs_killed == 0i32
+    assert std.f64.abs(st_m.mob_hp - 87.5) < 1e-4
+}
+
+test "w27b r23 #8 herald of thunder adds independent extra chaos per purple flame" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.heralds.has_hot = true
+    cfg.heralds.hot_total_dmg = 100.0
+    cfg.heralds.hot_light_dmg = 100.0
+    cfg.heralds.hot_bolt_count = 3i32
+    cfg.heralds.hot_chaos_per_purple_flame_dmg = 15.0
+    // Legacy scale must be ignored whenever hot_chaos_per_purple_flame_dmg > 0.0.
+    cfg.heralds.hot_chaos_scale = 999.0
+    let st = TimelineState.new(cfg.clone())
+    st.hot_bolts = 1i32
+    st.purple_flames = 4.0
+    st.step_eff_purple = 4.0
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let fl = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+    }
+    step_herald_effects_session(mut st, cfg, mut s, 10.0, 10.0, 0.0, 0.5, 1i32, 0.0, fl)
+    // Exact bolt damage: 100.0 + 15.0 * 4.0 = 160.0 (no multiplication of supported hot_total_dmg!).
+    assert (st.activated_mask & ACT_HOT) != 0u64
+    assert std.f64.abs(st.total_herald_dmg - 160.0) < 1e-6
+}
+
+priv fn hit_w27b_heavy_stun(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    if t < 0.5 {
+        assert st.heavy_stun_count == 0i32
+        assert std.f64.abs(st.enemy_stun_buildup) < 1e-9
+    } else if t < 1.5 {
+        assert st.heavy_stun_count == 0i32
+        assert std.f64.abs(st.enemy_stun_buildup - 300.0) < 1e-6
+    } else if t < 4.5 {
+        assert st.heavy_stun_count == 1i32
+        assert std.f64.abs(st.enemy_stun_buildup) < 1e-9
+        assert std.f64.abs(st.enemy_heavy_stun_until - 4.0) < 1e-9
+        assert std.f64.abs(st.enemy_heavy_stun_immune_until - 5.0) < 1e-9
+    } else if t < 5.5 {
+        assert st.heavy_stun_count == 1i32
+        assert std.f64.abs(st.enemy_stun_buildup) < 1e-9
+    } else {
+        assert st.heavy_stun_count == 1i32
+        assert std.f64.abs(st.enemy_stun_buildup - 300.0) < 1e-6
+    }
+    HitEvalOutput.simple_phys(1.0, 300.0, 0.0)
+}
+
+test "w27b r23 #9 heavy stun builds incrementally from new direct dmg and resets cleanly" {
+    let cfg = make_base_cfg(.Boss, 7.0)
+    cfg.heavy_stun_threshold = 500.0
+    cfg.stun_buildup_per_direct_dmg = 1.0
+    cfg.heavy_stun_dur_s = 3.0
+    cfg.heavy_stun_immunity_s = 1.0
+    // Hit timeline (300 dmg each, 1.0s step):
+    //   t=0.0: buildup 300 (< 500) -> no stun
+    //   t=1.0: buildup 600 >= 500 -> Heavy Stun #1, reset buildup=0, stun until 4.0, immune until 5.0
+    //   t=2.0..4.0: ignored during stun/immunity -> buildup stays 0
+    //   t=5.0: buildup 300 (< 500) -> no stun
+    //   t=6.0: buildup 600 >= 500 -> Heavy Stun #2, reset buildup=0, stun until 9.0, immune until 10.0
+    let st = TimelineState.new(cfg.clone())
+    assert !apply_heavy_stun_buildup(mut st, cfg.clone(), 0.0, 300.0)
+    assert std.f64.abs(st.enemy_stun_buildup - 300.0) < 1e-6
+    assert st.heavy_stun_count == 0i32
+
+    assert apply_heavy_stun_buildup(mut st, cfg.clone(), 1.0, 300.0)
+    assert st.heavy_stun_count == 1i32
+    assert std.f64.abs(st.enemy_stun_buildup) < 1e-9
+    assert std.f64.abs(st.enemy_heavy_stun_until - 4.0) < 1e-9
+    assert std.f64.abs(st.enemy_heavy_stun_immune_until - 5.0) < 1e-9
+
+    assert !apply_heavy_stun_buildup(mut st, cfg.clone(), 2.5, 900.0)
+    assert !apply_heavy_stun_buildup(mut st, cfg.clone(), 4.5, 900.0)
+    assert std.f64.abs(st.enemy_stun_buildup) < 1e-9
+
+    assert !apply_heavy_stun_buildup(mut st, cfg.clone(), 5.0, 300.0)
+    assert std.f64.abs(st.enemy_stun_buildup - 300.0) < 1e-6
+    assert st.heavy_stun_count == 1i32
+
+    assert apply_heavy_stun_buildup(mut st, cfg.clone(), 6.0, 300.0)
+    assert st.heavy_stun_count == 2i32
+    assert std.f64.abs(st.enemy_stun_buildup) < 1e-9
+
+    // End-to-end driver run verifies simulate_timeline accumulates incrementally with zero carryover.
+    let cfg_sim = make_base_cfg(.Boss, 7.0)
+    cfg_sim.heavy_stun_threshold = 500.0
+    cfg_sim.stun_buildup_per_direct_dmg = 1.0
+    cfg_sim.heavy_stun_dur_s = 3.0
+    cfg_sim.heavy_stun_immunity_s = 1.0
+    let rep = simulate_timeline(cfg_sim, hit_w27b_heavy_stun)
+    assert rep.steps_run == 7i32
+}

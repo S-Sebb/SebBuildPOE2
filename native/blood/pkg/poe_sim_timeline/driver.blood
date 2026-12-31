@@ -358,7 +358,9 @@ priv fn advance_idle_step(
         if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until {
             idle_b_dps = idle_b_dps + cfg.wc_blood_dps * idle_wither_dot
         }
-        st.total_bleed_dmg = st.total_bleed_dmg + idle_b_dps * idle_dt
+        if is_boss {
+            st.total_bleed_dmg = st.total_bleed_dmg + idle_b_dps * idle_dt
+        }
         if st.util.wc_blood_ground_dps > 0.0 && t < st.util.wc_blood_ground_until {
             let bg_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, st.util.wc_blood_ground_until) - t)
             idle_non_ail_dmg = st.util.wc_blood_ground_dps * idle_wither_dot * bg_dt
@@ -426,6 +428,9 @@ priv fn advance_idle_step(
                 no_dot,
             },
         )
+        if !no_dot {
+            st.total_bleed_dmg = st.total_bleed_dmg + st.last_bleed_dmg_dealt
+        }
     }
     // Banners gain Glory strictly from Attack Hits (War_Banner.txt:111-129, Defiance_Banner.txt:22-29);
     // NO idle/periodic time-based Glory generation.
@@ -473,6 +478,9 @@ pub fn simulate_timeline_with_ctx<C>(
     if eff_dam_dur_m != 1.0 {
         eff_session_cfg.ail_cfg.bleed_dur_mult = eff_session_cfg.ail_cfg.bleed_dur_mult * eff_dam_dur_m
         eff_session_cfg.ail_cfg.ignite_dur = eff_session_cfg.ail_cfg.ignite_dur * eff_dam_dur_m
+    }
+    if cfg.mana_loss_per_sec > 0.0 && !cfg.blood_magic {
+        eff_session_cfg.mana_cfg.drain_s = eff_session_cfg.mana_cfg.drain_s + cfg.mana_loss_per_sec
     }
     let session = sebbuild.combat_sim.CombatSession.new(eff_session_cfg)
 
@@ -545,7 +553,14 @@ pub fn simulate_timeline_with_ctx<C>(
         let is_ambush: bool = st.util.ambush_pending
         let hit: HitEvalOutput = hit_fn(ctx, st, t, is_ambush)
         if hit.heavy_stun_proc {
-            notify_heavy_stun_at(mut st, t, 3.0)
+            let hs_dur: f64 = if cfg.heavy_stun_dur_s > 0.0 { cfg.heavy_stun_dur_s } else { 3.0 }
+            notify_heavy_stun_at(mut st, t, hs_dur)
+            if cfg.heavy_stun_immunity_s > 0.0 {
+                st.enemy_heavy_stun_immune_until = std.f64.max(
+                    st.enemy_heavy_stun_immune_until,
+                    t + hs_dur + cfg.heavy_stun_immunity_s,
+                )
+            }
         }
         let fl: u32 = hit.flags
         let is_attack: bool = has_u32(fl, HIT_FLAG_ATTACK)
@@ -771,13 +786,30 @@ pub fn simulate_timeline_with_ctx<C>(
             charge_strike_dmg_mult = esc_sum / charge_strikes.to_f64()
         }
 
-        let raw_step_dt: f64 = if consumed_fc > 0i32 {
-            let per_strike_dt: f64 = std.f64.max(0.05, hit.attack_time_s / 5.8)
-            hit.attack_time_s + per_strike_dt * std.num.max(0i32, charge_strikes - 1i32).to_f64()
-        } else if cfg.is_infernal_step {
-            hit.attack_time_s * (1.0 + inf_add_strikes.to_f64() / (2.0 * 2.13))
+        // R23 Code 2 #2: Rage III conditional increased Attack Speed while below max Rage (`Rage_III.txt:45-47`).
+        let r3_as_mult: f64 = if is_attack
+            && is_melee
+            && cfg.rage_iii_as_below_max_pct > 0.0
+            && cfg.max_rage > 0.0
+            && st.rage < cfg.max_rage - 1e-9
+        {
+            let base_as_denom: f64 = std.f64.max(0.05, 1.0 + cfg.rage_iii_base_inc_as_pct / 100.0)
+            std.f64.max(0.05, (base_as_denom + cfg.rage_iii_as_below_max_pct / 100.0) / base_as_denom)
+        } else {
+            1.0
+        }
+        let eff_atk_time_s: f64 = if r3_as_mult != 1.0 {
+            hit.attack_time_s / r3_as_mult
         } else {
             hit.attack_time_s
+        }
+        let raw_step_dt: f64 = if consumed_fc > 0i32 {
+            let per_strike_dt: f64 = std.f64.max(0.05, eff_atk_time_s / 5.8)
+            eff_atk_time_s + per_strike_dt * std.num.max(0i32, charge_strikes - 1i32).to_f64()
+        } else if cfg.is_infernal_step {
+            eff_atk_time_s * (1.0 + inf_add_strikes.to_f64() / (2.0 * 2.13))
+        } else {
+            eff_atk_time_s
         }
         let cd_gated_dt: f64 = if cfg.primary_cooldown_s > 0.0 {
             let cd_period: f64 = cfg.primary_cooldown_s / std.num.max(1i32, cfg.primary_max_uses).to_f64()
@@ -1113,17 +1145,20 @@ pub fn simulate_timeline_with_ctx<C>(
         let do_poi: i32 = 0i32
         let poi_dur: f64 = 0.0
         let poi_dps_1: f64 = 0.0
+        let poi_prob: f64 = 1.0
         if !no_dot && can_poison && hit.poison_chance > 0.0 {
+            let p_ch: f64 = std.f64.clamp(hit.poison_chance, 0.0, 1.0)
             let pre_p_ch: f64 = (h_pre_p + eff_pre_chaos) * hit.crit_mult * hit.hit_chance
-            if pre_p_ch > 0.0 {
+            if pre_p_ch > 0.0 && p_ch > 0.0 {
                 let p_tm: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
                 let p_fast: f64 = std.f64.max(0.1, 1.0 + hit.poison_faster_per_rage * std.f64.max(0.0, std.f64.floor(st.rage)))
                 let pd: f64 = 0.20 * pre_p_ch * hit.poison_res_mult * p_tm * hit.poison_mag_mult
-                    * hit.more_ailment_mag * hit.poison_chance * p_fast
+                    * hit.more_ailment_mag * p_fast
                 if pd > 0.0 {
                     do_poi = 1i32
                     poi_dur = (hit.poison_dur_base / p_fast) * eff_dam_dur_m
                     poi_dps_1 = pd
+                    poi_prob = p_ch
                 }
             }
         }
@@ -1151,6 +1186,7 @@ pub fn simulate_timeline_with_ctx<C>(
             poison_max_stacks: if hit.poison_max_stacks > 0i32 { hit.poison_max_stacks } else { 1i32 },
             poison_dur: poi_dur,
             poison_dps_1: poi_dps_1,
+            poison_prob: poi_prob,
         }
 
         // Advance sustain & resource costs
@@ -1326,6 +1362,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 poison_max_stacks: if hit.poison_max_stacks > 0i32 { hit.poison_max_stacks } else { 1i32 },
                 poison_dur: poi_dur,
                 poison_dps_1: poi_dps_1 * sr,
+                poison_prob: poi_prob,
             }
             q_post = session.step_ail(sd_ail_in)
         }
@@ -1550,6 +1587,21 @@ pub fn simulate_timeline_with_ctx<C>(
             st.util.last_cf_t = t
         }
 
+        // R23 MAA 3 #1: Incremental Heavy Stun buildup from each hit's newly dealt direct damage
+        // (never reusing historical cumulative `total_direct_dmg`).
+        if !no_damage {
+            let hs_gain: f64 = if hit.stun_buildup_override > 0.0 {
+                hit.stun_buildup_override * std.f64.max(0.0, hit.stun_buildup_mult)
+            } else if cfg.stun_buildup_per_direct_dmg > 0.0 && st_dmg > 0.0 {
+                st_dmg * cfg.stun_buildup_per_direct_dmg * std.f64.max(0.0, hit.stun_buildup_mult)
+            } else {
+                0.0
+            }
+            if hs_gain > 0.0 {
+                let _ = apply_heavy_stun_buildup(mut st, cfg, t, hs_gain)
+            }
+        }
+
         // Bleed tick (`combat_sim/ailments.blood` already applies `bleed_faster_mult` to `cur_bl_dps`)
         let b_dps: f64 = 0.0
         if !no_dot {
@@ -1563,7 +1615,9 @@ pub fn simulate_timeline_with_ctx<C>(
             if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until {
                 b_dps = b_dps + cfg.wc_blood_dps * wither_dot_mult
             }
-            st.total_bleed_dmg = st.total_bleed_dmg + b_dps * dt
+            if is_boss {
+                st.total_bleed_dmg = st.total_bleed_dmg + b_dps * dt
+            }
             if st.util.wc_blood_ground_dps > 0.0 && t < st.util.wc_blood_ground_until {
                 let bg_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, st.util.wc_blood_ground_until) - t)
                 st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + st.util.wc_blood_ground_dps * wither_dot_mult * bg_dt
@@ -1674,6 +1728,9 @@ pub fn simulate_timeline_with_ctx<C>(
                     ledger_t: t_next,
                 },
             )
+            if !no_dot {
+                st.total_bleed_dmg = st.total_bleed_dmg + st.last_bleed_dmg_dealt
+            }
             // Route Slicing Winds wave direct damage through Clear/Expedition target-damage & death resolution.
             // R21 Code 2 #4: Shockwave inflicts HoC Decay as a separate non-Herald Attack Hit.
             if sw_wave_st > 0.0 {
