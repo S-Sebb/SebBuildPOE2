@@ -1054,6 +1054,7 @@ pub struct SupportFoldMeta {
     pub armour_break_cold: bool = false,
     pub armour_break_lightning: bool = false,
     pub can_electrocute: bool = false,
+    pub cannot_shock: bool = false,
     pub extra_limit: i32 = 0i32,
     pub limit_mult: f64 = 1.0,
     pub double_final: bool = false,
@@ -1338,6 +1339,9 @@ priv fn resolve_skill_and_supports(
                     }
                     if (mp.flags & sebbuild.poe_gems.SMFLAG_CAN_ELECTROCUTE) != 0u64 {
                         meta.can_electrocute = true
+                    }
+                    if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_SHOCK) != 0u64 {
+                        meta.cannot_shock = true
                     }
                 }
                 sups.push(se)
@@ -2307,7 +2311,7 @@ priv fn run_template_timeline_impl(
     let is_seq_chain: bool = effective_is_seq_chain(sk_spec)
     let hit_flags: u32 = sebbuild.poe_sim_timeline.HIT_FLAG_IS_PRIMARY
         | sebbuild.poe_sim_timeline.HIT_FLAG_CAN_ELE_AIL
-        | (if rflags.has_storm_lord { 0u32 } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_SHOCK })
+        | (if rflags.has_storm_lord || sup_meta.cannot_shock { 0u32 } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_SHOCK })
         | (if rflags.no_dot { sebbuild.poe_sim_timeline.HIT_FLAG_NO_DOT } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_IGNITE | sebbuild.poe_sim_timeline.HIT_FLAG_CAN_POISON })
         | (if tpl.is_attack { sebbuild.poe_sim_timeline.HIT_FLAG_ATTACK } else { sebbuild.poe_sim_timeline.HIT_FLAG_SPELL })
         | (if tpl.is_melee { sebbuild.poe_sim_timeline.HIT_FLAG_MELEE | sebbuild.poe_sim_timeline.HIT_FLAG_STRIKE } else { 0u32 })

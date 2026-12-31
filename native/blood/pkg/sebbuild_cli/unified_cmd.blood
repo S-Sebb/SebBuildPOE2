@@ -1146,9 +1146,16 @@ priv fn build_optimize_options(
         }
     }
     let results_override: str = match uargs.results_json {
-        .Some(raw_path) => match spec_opt {
-            .Some(spec) => resolve_target_results_path(spec, "", .Some(raw_path.clone()), multi_target),
-            .None => raw_path.clone(),
+        .Some(raw_path) => {
+            let tp = raw_path.trim()
+            if tp.is_empty() {
+                ""
+            } else {
+                match spec_opt {
+                    .Some(spec) => resolve_target_results_path(spec, "", .Some(tp.clone()), multi_target),
+                    .None => tp.clone(),
+                }
+            }
         },
         .None => "",
     }

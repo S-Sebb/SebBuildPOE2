@@ -212,6 +212,14 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         let t: f64 = st.t
+        // Expire Storm Lord Electrocution-derived Shock BEFORE evaluating the next hit
+        // so the first attack after expiry never receives stale Shock damage.
+        if st.electrocute_shock_val > 0.0 && t >= st.electrocute_until - 1e-9 {
+            st.electrocute_shock_val = 0.0
+            if st.last_sh_len_mag == 0i32 {
+                st.active_shock_val = 0.0
+            }
+        }
         let is_ambush: bool = st.util.ambush_pending
         let hit: HitEvalOutput = hit_fn(ctx, st, t, is_ambush)
         let fl: u32 = hit.flags
@@ -655,7 +663,8 @@ pub fn simulate_timeline_with_ctx<C>(
             st.util.saa_prev_shock_cnt = cur_sh_len
         }
         if cur_sh_len == 0i32 {
-            st.active_shock_val = 0.0
+            st.last_sh_len_mag = 0i32
+            st.active_shock_val = if t < st.electrocute_until - 1e-9 { st.electrocute_shock_val } else { 0.0 }
         } else if can_shock && ail_l > 0.0 {
             st.active_shock_val = hit.eff_shock_val
             st.last_sh_len_mag = cur_sh_len
@@ -690,8 +699,17 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         // The Storm Lord (node 9029): "Targets you Electrocute are Shocked"
         if hit.shock_on_electrocute && t < st.electrocute_until - 1e-9 {
-            st.active_shock_val = std.f64.max(st.active_shock_val, hit.eff_shock_val)
-            st.electrocute_shock_uptime_s = st.electrocute_shock_uptime_s + dt
+            st.electrocute_shock_val = std.f64.max(st.electrocute_shock_val, hit.eff_shock_val)
+            st.active_shock_val = std.f64.max(st.active_shock_val, st.electrocute_shock_val)
+            let end_t: f64 = std.f64.min(t_next, st.electrocute_until)
+            if end_t > t {
+                st.electrocute_shock_uptime_s = st.electrocute_shock_uptime_s + (end_t - t)
+            }
+        } else if t >= st.electrocute_until - 1e-9 {
+            st.electrocute_shock_val = 0.0
+            if cur_sh_len == 0i32 {
+                st.active_shock_val = 0.0
+            }
         }
 
         // Armour Break accumulation

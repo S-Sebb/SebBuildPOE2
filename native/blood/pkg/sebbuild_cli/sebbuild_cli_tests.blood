@@ -784,5 +784,32 @@ test "fast mode rejects protected builds/ paths including traversal and symlinks
         ]).view_of())
         assert r_ws_res.exit_code == 2u8
         assert r_ws_res.stderr.contains("protected builds/")
+
+        // 10. Whitespace-only --results-json MUST normalize to .None and empty results_json_override
+        let p_blank = parse_cli(make_args([
+            "unified", "maa_sword", "--fast", "--no-upload",
+            "--out-dir", "/tmp/sebbuild-fast-safe-dir",
+            "--results-json", "   ",
+        ]).view_of())?
+        match p_blank.command {
+            .Unified { args: ua } => {
+                assert ua.results_json is .None
+                let spec_m = sebbuild.poe_specs.maa_sword_spec()
+                let opts_parsed = build_optimize_options(.Some(spec_m.clone()), ua, [], 1u64, false, false, .Some("/tmp/sebbuild-fast-safe-dir"))
+                assert opts_parsed.results_json_override.is_empty()
+                // Even if a caller passes whitespace-only UnifiedArgs directly, build_optimize_options stays empty.
+                let ua_raw = UnifiedArgs {
+                    target: "maa_sword",
+                    stage_tokens: [],
+                    out_dir: .Some("/tmp/sebbuild-fast-safe-dir"),
+                    results_json: .Some("   "),
+                    fast: true,
+                    no_upload: true,
+                }
+                let opts_raw = build_optimize_options(.Some(spec_m), ua_raw, [], 1u64, false, false, .Some("/tmp/sebbuild-fast-safe-dir"))
+                assert opts_raw.results_json_override.is_empty()
+            },
+            _ => assert false,
+        }
     }
 }

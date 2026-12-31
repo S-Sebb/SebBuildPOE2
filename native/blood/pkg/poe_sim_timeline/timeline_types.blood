@@ -1134,6 +1134,7 @@ pub struct TimelineState {
     pub armour_broken_until: f64,
     pub electrocute_acc: f64 = 0.0,
     pub electrocute_until: f64 = -1.0,
+    pub electrocute_shock_val: f64 = 0.0,
     pub electrocute_shock_uptime_s: f64 = 0.0,
 
     pub hot_bolts: i32,

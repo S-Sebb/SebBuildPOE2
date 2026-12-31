@@ -449,9 +449,11 @@ pub fn step_herald_effects_session(
         )
     }
 
-    // Herald of Thunder bolt reload on killing a Shocked enemy.
+    // Herald of Thunder bolt reload on killing a Shocked enemy (including Storm Lord Electrocution Shock).
     if hc.has_hot && hc.hot_bolt_count > 0i32 {
-        let hot_shk: bool = (t < st.util.shocked_ground_until) || shock_prob_now > 0.0
+        let hot_shk: bool = (t < st.util.shocked_ground_until)
+            || shock_prob_now > 0.0
+            || (st.electrocute_shock_val > 0.0 && t < st.electrocute_until - 1e-9)
         if hot_shk {
             st.hot_bolts = hc.hot_bolt_count
         }
@@ -480,11 +482,17 @@ pub fn step_herald_effects_session(
         }
     }
 
-    // Clear pack transition resets temporary single-pack ground/debuff effects.
+    // Clear pack transition resets temporary single-pack ground/debuff & target-specific ailment state.
     if match st.scenario { .Clear => true, _ => false } {
         st.util.shocked_ground_until = -1.0
         st.util.intimidate_until = -1.0
         st.util.fate_link_until = -1.0
+    }
+    st.electrocute_acc = 0.0
+    st.electrocute_until = -1.0
+    st.electrocute_shock_val = 0.0
+    if st.last_sh_len_mag == 0i32 {
+        st.active_shock_val = 0.0
     }
     st.mob_hp = cfg.pack_hp
     st.mob_bl = 0.0

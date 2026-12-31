@@ -802,5 +802,26 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         let (rep_br1_short, _) = run_template_timeline(.Boss, 3.0, 10000.0, 50000.0, 1000000.0, ws_lt, sl_low_poise, tpl_br1, eq_br_elec, meta_br1, rf_ab)
         let (rep_br0_short, _) = run_template_timeline(.Boss, 3.0, 10000.0, 50000.0, 1000000.0, ws_lt, sl_low_poise, tpl_br0, eq_br_only, meta_br0, rf_ab)
         assert std.f64.abs(rep_br1_short.dps - rep_br0_short.dps) < 1e-3
+
+        // 9. Eonyr's Thunder (`never_shock` + `base_lightning_damage_can_electrocute`):
+        //    prohibits ordinary Shock (`shock_uptime == 0.0`) while preserving Electrocution buildup.
+        let eq_eonyr = sebbuild.poe_types.EquippedSkill {
+            name: eq_b.name.clone(),
+            gem_lv: eq_b.gem_lv,
+            quality: 0i32,
+            supports: ["Breachlord's Rift", "Eonyr's Thunder"],
+            enabled: true,
+            weapon_sets_mask: 1u8,
+            role: "primary_boss",
+        }
+        let (sp_eo, sups_eo, meta_eo) = resolve_skill_and_supports(world, eq_eonyr, true)
+        assert meta_eo.cannot_shock
+        assert meta_eo.can_electrocute
+        let tpl_eo = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws_lt, sp_eo, eq_eonyr, sups_eo.view_of(), br_enemy,
+            build_template_opts(world, hyd, sp_eo, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_lt, meta_eo),
+        )
+        let (rep_eo, _) = run_template_timeline(.Boss, 10.0, 10000.0, 50000.0, 1000000.0, ws_lt, br_enemy, tpl_eo, eq_eonyr, meta_eo, rf_ab)
+        assert rep_eo.shock_uptime == 0.0
     }
 }
