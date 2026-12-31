@@ -892,7 +892,10 @@ priv fn hit_original_sin_toc_cold(_st: TimelineState, _t: f64, _amb: bool) -> Hi
 }
 
 test "W6-03 Herald of Ice triggers under Original Sin (ele_to_chaos_100) with zero raw cold hit" {
+    // Two-hit pack: hit 1 freezes via Original Sin + Threads of Chaos (Cold),
+    // hit 2 shatters and triggers HoI, and freeze_uptime reflects live-pack freeze time.
     let cfg = make_base_cfg(.Clear, 4.0)
+    cfg.pack_hp = 4000.0
     cfg.ele_to_chaos_100 = true
     cfg.threads_of_chaos_ele = ELE_BIT_COLD
     cfg.heralds.has_hoi = true
@@ -902,6 +905,15 @@ test "W6-03 Herald of Ice triggers under Original Sin (ele_to_chaos_100) with ze
     assert rep.freeze_uptime > 0.0
     assert (rep.activated_mask & ACT_HOI) != 0u64
     assert rep.herald_dps > 0.0
+
+    // One-shot pack: killing hit freezes & shatters for HoI, then clears target ailments
+    // on pack death so dead-pack freeze does not leak onto the next pack.
+    let cfg_1shot = cfg.clone()
+    cfg_1shot.pack_hp = 1000.0
+    let rep_1shot = simulate_timeline(cfg_1shot, hit_original_sin_toc_cold)
+    assert rep_1shot.freeze_uptime == 0.0
+    assert (rep_1shot.activated_mask & ACT_HOI) != 0u64
+    assert rep_1shot.herald_dps > 0.0
 }
 
 // ---------------------------------------------------------------------------

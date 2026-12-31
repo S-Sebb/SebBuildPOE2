@@ -601,7 +601,13 @@ pub fn format_pob2_jewel(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix
             lines.push("Item Level: 80")
             lines.push("Radius: Very Large")
             push_imps_section(mut lines, imps.view_of())
-            let leader = if jewel.name.is_empty() { "Vorana" } else { jewel.name.clone() }
+            let leader = if !jewel.leader.is_empty() {
+                jewel.leader.clone()
+            } else if !jewel.keystone_name.is_empty() {
+                jewel.keystone_name.clone()
+            } else {
+                "Vorana"
+            }
             let sbuf = std.bytes.Bytes.with_capacity(64u64)
             sbuf.push_str("Remembrancing ")
             sbuf.push_i64(jewel.seed.to_i64())

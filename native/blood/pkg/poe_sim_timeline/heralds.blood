@@ -482,6 +482,11 @@ pub fn step_herald_effects_session(
         }
     }
 
+    // Clear dead target's ailments/DoTs in CombatSession BEFORE HoA's overkill Ignite
+    // so dead-pack shock/chill/freeze/ignite/bleed/poison do not leak into the next pack,
+    // while HoA's overkill Ignite propagates to nearby enemies in the next pack.
+    session.clear_target_ailments(t)
+
     // Herald of Ash overkill Ignite:
     // W19 FIX: STRICTLY gated on `can_trigger_hoa` (non-Herald Attack kills only!).
     if !no_dot && can_trigger_hoa && hc.has_hoa && !hc.hoa_no_ele_dmg && overkill >= 0.20 * cfg.monster_base_life {
@@ -525,8 +530,6 @@ pub fn step_herald_effects_session(
     st.util.smark_target_until = -1.0
     st.util.smark_crit_acc = 0.0
     st.util.smark_uses_left = 0i32
-    // Integration note (W12-07): call `session.clear_target_ailments(t)` once added in `combat_sim`
-    // (before pushing HoA's overkill Ignite if HoA Ignite should carry onto the next pack).
     st.mob_hp = cfg.pack_hp
     st.mob_bl = 0.0
     st.mob_decay = 0.0
