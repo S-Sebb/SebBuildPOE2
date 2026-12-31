@@ -3072,3 +3072,152 @@ test "W19A-07 compute_effective_crit_mult matches Hinekoras Sight reroll expecta
     let d_h = eval_herald_of_chayula_explosion(tpl_h, ws_h, 100.0)
     assert approx_eq(d_h, 100.0 * h_cm, 1e-9)
 }
+
+test "W20A-08 Heavy Frost ignores only non-negative ele res when enemy frozen" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let wmin: [f64; 5] = [0.0, 100.0, 100.0, 100.0, 0.0]
+    let wmax: [f64; 5] = [0.0, 100.0, 100.0, 100.0, 0.0]
+    let ws_ele = make_test_ws(wmin, wmax, 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let sk_atk = make_attack_skill(100.0, 0.0)
+    let boss_pos = EnemyDefenseProfile {
+        armour: 0.0, evasion: 0.0,
+        res: [0.0, 0.50, 0.50, 0.50, 0.0],
+        level: 82i32, is_boss: true, poise_threshold: 0.0, ele_threshold: 0.0,
+    }
+    let opts = TemplateBuildOptions.default()
+    opts.ignore_ele_res_if_frozen = true
+    let tpl = build_skill_hit_template_with_opts(ws_ele, sk_atk, make_eq("Heavy Frost Test"), [], boss_pos, opts)
+    assert tpl.ignore_ele_res_if_frozen
+    assert tpl.ele_ignore_mask == 0i32
+
+    // Unfrozen enemy: zero resistance ignore (50% res halves every element).
+    let ds_unfrozen = HitDynState.default()
+    ds_unfrozen.enemy_frozen = false
+    let bh_unfrozen = evaluate_template_hit(tpl, ds_unfrozen)
+    assert approx_eq(bh_unfrozen.post_mit[DT_FIRE], 50.0, 1e-9)
+    assert approx_eq(bh_unfrozen.post_mit[DT_COLD], 50.0, 1e-9)
+    assert approx_eq(bh_unfrozen.post_mit[DT_LIGHT], 50.0, 1e-9)
+
+    // Elemental Focus build that cannot freeze (enemy_frozen stays false): zero ignore.
+    let ele_focus = sebbuild.poe_types.SupportEffect {
+        id: 610u16, name: "Elemental Focus", name_zh_tw: "", metadata_id: "Metadata/Items/Gems/SupportGemElementalFocus",
+        tier: 1u8, req_level: 1u8, cost_mult_pct: 120u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 5u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+    }
+    let tpl_ef = build_skill_hit_template_with_opts(ws_ele, sk_atk, make_eq("EF Heavy Frost"), [ele_focus], boss_pos, opts)
+    let bh_ef = evaluate_template_hit(tpl_ef, ds_unfrozen)
+    assert approx_eq(bh_ef.post_mit[DT_FIRE], 50.0, 1e-9)
+    assert approx_eq(bh_ef.post_mit[DT_COLD], 50.0, 1e-9)
+    assert approx_eq(bh_ef.post_mit[DT_LIGHT], 50.0, 1e-9)
+
+    // Frozen enemy with positive 50% res: all positive ele resistances ignored to 0%.
+    let ds_frozen = HitDynState.default()
+    ds_frozen.enemy_frozen = true
+    let bh_frozen = evaluate_template_hit(tpl, ds_frozen)
+    assert approx_eq(bh_frozen.post_mit[DT_FIRE], 100.0, 1e-9)
+    assert approx_eq(bh_frozen.post_mit[DT_COLD], 100.0, 1e-9)
+    assert approx_eq(bh_frozen.post_mit[DT_LIGHT], 100.0, 1e-9)
+
+    // Frozen enemy with negative -20% cold res and positive 50% fire/light res:
+    // negative cold res is NOT erased (stays 1.20x), positive fire/light become 1.00x.
+    let boss_neg = EnemyDefenseProfile {
+        armour: 0.0, evasion: 0.0,
+        res: [0.0, 0.50, -0.20, 0.50, 0.0],
+        level: 82i32, is_boss: true, poise_threshold: 0.0, ele_threshold: 0.0,
+    }
+    let tpl_neg = build_skill_hit_template_with_opts(ws_ele, sk_atk, make_eq("Heavy Frost Neg"), [], boss_neg, opts)
+    let bh_neg = evaluate_template_hit(tpl_neg, ds_frozen)
+    assert approx_eq(bh_neg.post_mit[DT_FIRE], 100.0, 1e-9)
+    assert approx_eq(bh_neg.post_mit[DT_COLD], 120.0, 1e-9)
+    assert approx_eq(bh_neg.post_mit[DT_LIGHT], 100.0, 1e-9)
+
+    // Tree stat 829u16 (TREE_STAT_IGNORE_ELE_RES_FROZEN) populates ignore_ele_res_if_frozen.
+    let sb_tree = sebbuild.poe_types.StatBlock.new()
+    sb_tree.set(829u16, 1.0)
+    let ws_tree = make_test_ws(wmin, wmax, 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb_tree)
+    let tpl_tree = build_skill_hit_template(ws_tree, sk_atk, make_eq("Heavy Frost Stat"), [], boss_pos)
+    assert tpl_tree.ignore_ele_res_if_frozen
+    assert tpl_tree.ele_ignore_mask == 0i32
+    let bh_tree_unfrozen = evaluate_template_hit(tpl_tree, ds_unfrozen)
+    assert approx_eq(bh_tree_unfrozen.post_mit[DT_COLD], 50.0, 1e-9)
+    let bh_tree_frozen = evaluate_template_hit(tpl_tree, ds_frozen)
+    assert approx_eq(bh_tree_frozen.post_mit[DT_COLD], 100.0, 1e-9)
+}
+
+test "W20A-08 Killer Instinct separates Full Life, mid-life, and Low Life" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_INC_ATK_FULL_LIFE, 40.0)
+    sb.add(sebbuild.poe_types.STAT_INC_ATK_LOW_LIFE, 60.0)
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let sk = make_attack_skill(100.0, 0.0)
+    let tpl = build_skill_hit_template(ws, sk, make_eq("Killer Instinct Test"), [], EnemyDefenseProfile.zero())
+
+    // Explicit life state: neither Full Life nor Low Life -> 0% bonus.
+    let ds_mid = HitDynState.default()
+    ds_mid.use_explicit_life_state = true
+    ds_mid.self_full_life = false
+    ds_mid.self_low_life = false
+    let bh_mid = evaluate_template_hit(tpl, ds_mid)
+    assert approx_eq(bh_mid.post_mit[DT_PHYS], 100.0, 1e-9)
+
+    // Explicit life state: Full Life -> +40%.
+    let ds_full = HitDynState.default()
+    ds_full.use_explicit_life_state = true
+    ds_full.self_full_life = true
+    ds_full.self_low_life = false
+    let bh_full = evaluate_template_hit(tpl, ds_full)
+    assert approx_eq(bh_full.post_mit[DT_PHYS], 140.0, 1e-9)
+
+    // Explicit life state: weighted Full Life uptime 0.5 -> +20%.
+    let ds_half = HitDynState.default()
+    ds_half.use_explicit_life_state = true
+    ds_half.self_full_life = false
+    ds_half.self_full_life_uptime = 0.5
+    ds_half.self_low_life = false
+    let bh_half = evaluate_template_hit(tpl, ds_half)
+    assert approx_eq(bh_half.post_mit[DT_PHYS], 120.0, 1e-9)
+
+    // Explicit life state: Low Life -> +60%.
+    let ds_low = HitDynState.default()
+    ds_low.use_explicit_life_state = true
+    ds_low.self_full_life = false
+    ds_low.self_low_life = true
+    let bh_low = evaluate_template_hit(tpl, ds_low)
+    assert approx_eq(bh_low.post_mit[DT_PHYS], 160.0, 1e-9)
+
+    // Legacy mode (use_explicit_life_state = false) keeps backward compatibility.
+    let ds_legacy = HitDynState.default()
+    ds_legacy.self_low_life = false
+    let bh_legacy = evaluate_template_hit(tpl, ds_legacy)
+    assert approx_eq(bh_legacy.post_mit[DT_PHYS], 140.0, 1e-9)
+}
+
+test "W20A-08 Spell Echo exposes spell_echo_repeats and echo_div helper" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([0.0; 5], [0.0; 5], 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let sk_sp = make_spell_skill(100.0, 100.0, 0.0, 1.0, 20.0)
+    let eq = make_eq("Ice Nova")
+    let tpl_base = build_skill_hit_template(ws, sk_sp, eq, [], EnemyDefenseProfile.zero())
+    assert tpl_base.spell_echo_repeats == 0i32
+    assert approx_eq(tpl_base.echo_div(), 1.0, 1e-9)
+
+    let spell_echo = sebbuild.poe_types.SupportEffect {
+        id: 602u16, name: "Spell Echo", name_zh_tw: "", metadata_id: "Metadata/Items/Gems/SupportGemSpellEcho",
+        tier: 2u8, req_level: 16u8, cost_mult_pct: 150u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 5u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 0.70, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+    }
+    let tpl_echo = build_skill_hit_template(ws, sk_sp, eq, [spell_echo], EnemyDefenseProfile.zero())
+    assert tpl_echo.spell_echo_repeats == 1i32
+    assert approx_eq(tpl_echo.echo_div(), 2.0, 1e-9)
+    assert approx_eq(tpl_echo.echo_hit_mult, 2.0, 1e-9)
+}

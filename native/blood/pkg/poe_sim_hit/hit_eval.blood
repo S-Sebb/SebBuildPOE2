@@ -54,6 +54,10 @@ pub struct HitDynState {
     pub moving: bool,
     pub surrounded: bool,
     pub self_low_life: bool,
+    // Explicit Full Life vs Low Life state (Killer Instinct node 56453).
+    pub use_explicit_life_state: bool = false,
+    pub self_full_life: bool = false,
+    pub self_full_life_uptime: f64 = 0.0,
     pub is_ambush: bool,
     pub war_banner_active: bool,
     pub attrition_more: f64,
@@ -143,6 +147,9 @@ pub fn HitDynState.default() -> HitDynState {
         moving: false,
         surrounded: false,
         self_low_life: false,
+        use_explicit_life_state: false,
+        self_full_life: false,
+        self_full_life_uptime: 0.0,
         is_ambush: false,
         war_banner_active: false,
         attrition_more: 1.0,
@@ -193,8 +200,11 @@ priv fn aof_proc_fire_mult(
     invert_ele_res: bool,
     cc_eff: f64,
     cm_eff: f64,
+    enemy_frozen: bool,
 ) -> f64 {
-    let eff_r: f64 = if (tpl.ele_ignore_mask & 1i32) != 0i32 {
+    let ignore_fire: bool = ((tpl.ele_ignore_mask & 1i32) != 0i32)
+        || (tpl.ignore_ele_res_if_frozen && enemy_frozen && fire_res_eff >= 0.0)
+    let eff_r: f64 = if ignore_fire {
         0.0
     } else if invert_ele_res {
         -fire_res_eff
@@ -534,13 +544,28 @@ pub fn evaluate_template_hit(
         || (dyn_state.empowered_extra_chaos > 0.0)
         || dyn_state.vampiric_boost
         || dyn_state.ancestral_boost
+    let killer_instinct_inc: f64 = if !tpl.is_attack {
+        0.0
+    } else if dyn_state.use_explicit_life_state {
+        let full_w: f64 = if dyn_state.self_full_life {
+            1.0
+        } else {
+            std.f64.clamp(dyn_state.self_full_life_uptime, 0.0, 1.0)
+        }
+        (if dyn_state.self_low_life { tpl.inc_atk_low_life } else { 0.0 })
+            + (if dyn_state.self_low_life && dyn_state.self_full_life { 0.0 } else { tpl.inc_atk_full_life * full_w })
+    } else if !dyn_state.self_low_life {
+        tpl.inc_atk_full_life
+    } else {
+        tpl.inc_atk_low_life
+    }
     let dyn_g_inc: f64 = (
         dyn_state.bonus_inc_dmg_pct
         + (if is_empowered { tpl.inc_empowered_sum } else { 0.0 })
         + (if eff_moving { tpl.inc_atk_moving } else { 0.0 })
         + (if dyn_state.enemy_maimed { tpl.inc_dmg_maimed } else { 0.0 })
         + (if dyn_state.surrounded { tpl.inc_atk_surrounded_sum } else { 0.0 })
-        + (if tpl.is_attack { if !dyn_state.self_low_life { tpl.inc_atk_full_life } else { tpl.inc_atk_low_life } } else { 0.0 })
+        + killer_instinct_inc
         + tpl.inc_dmg_recent_crit_8s_sum * crit_8s_uptime
         + (if tpl.inc_dmg_vs_immobilised > 0.0 && dyn_state.enemy_frozen { tpl.inc_dmg_vs_immobilised } else { 0.0 })
         + (if dyn_state.enemy_low_life && tpl.has_myris_uxor { 100.0 } else { 0.0 })
@@ -649,6 +674,11 @@ pub fn evaluate_template_hit(
     inp.enemy_taken_mult = enemy_taken_mult
     inp.phys_t_inc = phys_t_inc
     inp.ele_res_eff = [fire_res_eff, cold_res_eff, light_res_eff]
+    let frozen_ign: bool = tpl.ignore_ele_res_if_frozen && dyn_state.enemy_frozen
+    inp.ele_ignore_mask = tpl.ele_ignore_mask
+        | (if frozen_ign && fire_res_eff >= 0.0 { 1i32 } else { 0i32 })
+        | (if frozen_ign && cold_res_eff >= 0.0 { 2i32 } else { 0i32 })
+        | (if frozen_ign && light_res_eff >= 0.0 { 4i32 } else { 0i32 })
     inp.ele_pen = [tpl.ele_pen[0u64], eff_pen_cold, tpl.ele_pen[2u64]]
     inp.ele_taken_add = [0.0, cold_t_add, light_t_add]
     inp.chaos_res_eff = chaos_res_eff
@@ -686,7 +716,7 @@ pub fn evaluate_template_hit(
         let gale_cm: f64 = 1.0 + gale_cc * tpl.lundara_crit_dmg_bonus
         if tpl.avatar_of_fire {
             if !tpl.no_ele_dmg {
-                post[DT_FIRE] = post[DT_FIRE] + 0.75 * gale_pre * aof_proc_fire_mult(tpl, fire_res_eff, invert_ele, gale_cc, gale_cm) * enemy_taken_mult * gale_hits
+                post[DT_FIRE] = post[DT_FIRE] + 0.75 * gale_pre * aof_proc_fire_mult(tpl, fire_res_eff, invert_ele, gale_cc, gale_cm, dyn_state.enemy_frozen) * enemy_taken_mult * gale_hits
             }
         } else {
             let gale_pre_crit: f64 = gale_pre * gale_cm
@@ -703,7 +733,7 @@ pub fn evaluate_template_hit(
         let bs_cm: f64 = 1.0 + bs_cc * tpl.bone_spire_crit_dmg_bonus
         if tpl.avatar_of_fire {
             if !tpl.no_ele_dmg {
-                post[DT_FIRE] = post[DT_FIRE] + 0.75 * tpl.bone_spire_phys_avg * aof_proc_fire_mult(tpl, fire_res_eff, invert_ele, bs_cc, bs_cm) * enemy_taken_mult * eff_echo_mult * 0.25
+                post[DT_FIRE] = post[DT_FIRE] + 0.75 * tpl.bone_spire_phys_avg * aof_proc_fire_mult(tpl, fire_res_eff, invert_ele, bs_cc, bs_cm, dyn_state.enemy_frozen) * enemy_taken_mult * eff_echo_mult * 0.25
             }
         } else {
             let bs_single: f64 = tpl.bone_spire_phys_avg * bs_cm
@@ -720,7 +750,7 @@ pub fn evaluate_template_hit(
         let sd_cm: f64 = 1.0 + sd_cc * tpl.sevira_blood_nova_crit_dmg_bonus
         if tpl.avatar_of_fire {
             if !tpl.no_ele_dmg {
-                post[DT_FIRE] = post[DT_FIRE] + 0.75 * tpl.sevira_blood_nova_phys_avg * aof_proc_fire_mult(tpl, fire_res_eff, invert_ele, sd_cc, sd_cm) * enemy_taken_mult * sevira_cd_scale
+                post[DT_FIRE] = post[DT_FIRE] + 0.75 * tpl.sevira_blood_nova_phys_avg * aof_proc_fire_mult(tpl, fire_res_eff, invert_ele, sd_cc, sd_cm, dyn_state.enemy_frozen) * enemy_taken_mult * sevira_cd_scale
             }
         } else {
             let sd_crit: f64 = tpl.sevira_blood_nova_phys_avg * sd_cm
@@ -1041,7 +1071,7 @@ pub fn evaluate_step_hit(
             let gale_cm_s: f64 = 1.0 + gale_cc_s * tpl.lundara_crit_dmg_bonus
             if tpl.avatar_of_fire {
                 if !tpl.no_ele_dmg {
-                    h_pf = h_pf + 0.75 * (step_mods.lundara_pre_base * step_mods.att_m) * aof_proc_fire_mult(tpl, fire_r_s, inv_s, gale_cc_s, gale_cm_s) * enemy_taken_mult * gale_hits
+                    h_pf = h_pf + 0.75 * (step_mods.lundara_pre_base * step_mods.att_m) * aof_proc_fire_mult(tpl, fire_r_s, inv_s, gale_cc_s, gale_cm_s, step_mods.enemy_frozen) * enemy_taken_mult * gale_hits
                 }
             } else {
                 let gale_pre: f64 = step_mods.lundara_pre_base * step_mods.att_m * gale_cm_s
@@ -1058,7 +1088,7 @@ pub fn evaluate_step_hit(
             let bs_cm_s: f64 = 1.0 + bs_cc_s * tpl.bone_spire_crit_dmg_bonus
             if tpl.avatar_of_fire {
                 if !tpl.no_ele_dmg {
-                    h_pf = h_pf + 0.75 * tpl.bone_spire_phys_avg * aof_proc_fire_mult(tpl, fire_r_s, inv_s, bs_cc_s, bs_cm_s) * enemy_taken_mult * em_pp * 0.25
+                    h_pf = h_pf + 0.75 * tpl.bone_spire_phys_avg * aof_proc_fire_mult(tpl, fire_r_s, inv_s, bs_cc_s, bs_cm_s, step_mods.enemy_frozen) * enemy_taken_mult * em_pp * 0.25
                 }
             } else {
                 let bs_single: f64 = tpl.bone_spire_phys_avg * bs_cm_s
@@ -1076,7 +1106,7 @@ pub fn evaluate_step_hit(
             let sd_cm_s: f64 = 1.0 + sd_cc_s * tpl.sevira_blood_nova_crit_dmg_bonus
             if tpl.avatar_of_fire {
                 if !tpl.no_ele_dmg {
-                    h_pf = h_pf + 0.75 * tpl.sevira_blood_nova_phys_avg * aof_proc_fire_mult(tpl, fire_r_s, inv_s, sd_cc_s, sd_cm_s) * enemy_taken_mult * sevira_cd_scale_s
+                    h_pf = h_pf + 0.75 * tpl.sevira_blood_nova_phys_avg * aof_proc_fire_mult(tpl, fire_r_s, inv_s, sd_cc_s, sd_cm_s, step_mods.enemy_frozen) * enemy_taken_mult * sevira_cd_scale_s
                 }
             } else {
                 let sd_crit_s: f64 = tpl.sevira_blood_nova_phys_avg * sd_cm_s

@@ -157,6 +157,7 @@ pub struct TemplateBuildOptions {
     pub unleash_seal_interval_cast_mult: f64,
     pub pen_floor: f64,
     pub ele_ignore_mask: i32,
+    pub ignore_ele_res_if_frozen: bool = false,
     pub crit_ignore_ele_mask: i32,
     pub crit_ignore_ele_res_mask: i32 = 0i32,
     pub enemy_res_lowest: bool,
@@ -317,6 +318,7 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         unleash_seal_interval_cast_mult: 1.0,
         pen_floor: 0.0,
         ele_ignore_mask: 0i32,
+        ignore_ele_res_if_frozen: false,
         crit_ignore_ele_mask: 0i32,
         crit_ignore_ele_res_mask: 0i32,
         enemy_res_lowest: false,
@@ -521,6 +523,7 @@ pub struct SkillHitTemplate {
     pub ele_pen: [f64; 3], // [Fire, Cold, Light]
     pub pen_floor: f64,
     pub ele_ignore_mask: i32,
+    pub ignore_ele_res_if_frozen: bool = false,
     pub crit_ignore_ele_mask: i32,
     pub crit_ignore_ele_res_mask: i32 = 0i32,
     pub crit_ignores_ele_res: bool,
@@ -637,6 +640,11 @@ pub struct SkillHitTemplate {
 
     // Embedded `HitCoreInputC` template for zero-marshalling direct `eval_hit_core` call.
     pub core_inp: sebbuild.combat_sim.HitCoreInputC,
+}
+
+// Per-cast hit divisor for Spell Echo so callers evaluate ailment rolls per individual hit.
+pub fn SkillHitTemplate.echo_div(tpl: SkillHitTemplate) -> f64 {
+    1.0 + std.f64.max(0.0, tpl.spell_echo_repeats.to_f64())
 }
 
 // ---------------------------------------------------------------------------
@@ -1904,6 +1912,8 @@ pub fn build_skill_hit_template_with_opts(
     if sb.get(sebbuild.poe_types.STAT_IGNORE_ENEMY_COLD_RES) > 0.0 { ele_ignore_mask = ele_ignore_mask | 2i32 }
     if sb.get(sebbuild.poe_types.STAT_IGNORE_ENEMY_LIGHT_RES) > 0.0 { ele_ignore_mask = ele_ignore_mask | 4i32 }
     if sb.get(sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) > 0.0 { ele_ignore_mask = ele_ignore_mask | 7i32 }
+    // 829u16 = TREE_STAT_IGNORE_ELE_RES_FROZEN (Heavy Frost node 4959, routed in W20A-01).
+    let ignore_ele_res_if_frozen: bool = opts.ignore_ele_res_if_frozen || (sb.get(829u16) > 0.0)
 
     let enemy_fire_res: f64 = enemy.res[DT_FIRE]
     let enemy_cold_res: f64 = enemy.res[DT_COLD]
@@ -2158,6 +2168,7 @@ pub fn build_skill_hit_template_with_opts(
         ele_pen: [pen_fire, pen_cold, pen_light],
         pen_floor: opts.pen_floor,
         ele_ignore_mask,
+        ignore_ele_res_if_frozen,
         crit_ignore_ele_mask: eff_crit_ignore_mask,
         crit_ignore_ele_res_mask: eff_crit_ignore_mask,
         crit_ignores_ele_res: crit_ignores_ele,
