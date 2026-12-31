@@ -1739,3 +1739,290 @@ test "W18B-04: Charged Slash projectile filter, WS3 counts, and Manifold Master/
         assert std.f64.abs(effective_martial_weap_req_mult_for_ws(st_both, dummy_ws, 1u8) - 2.4) < 1e-6
     }
 }
+
+test "W19B-04: basin unique pool includes Surrounded helmets alongside Flat-CD bodies" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let chase = match sebbuild.poe_specs.find_stage_by_num(spec, 10i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 10i32, stage_name: "Chase",
+            char_lv: 96i32, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [], skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let cands = build_basin_unique_candidates(world, spec, chase, st)
+        let probes = sebbuild.poe_opt_basins.default_basin_probe_specs()
+        let surr_probe_opt: Option<sebbuild.poe_opt_basins.BasinProbeSpec> = for p in probes.view_of() {
+            if p.kind == .Surrounded { break .Some(p.clone()) }
+        } else {
+            .None
+        }
+        let flat_probe_opt: Option<sebbuild.poe_opt_basins.BasinProbeSpec> = for p in probes.view_of() {
+            if p.kind == .FlatCdBody { break .Some(p.clone()) }
+        } else {
+            .None
+        }
+        let .Some(surr_probe) = surr_probe_opt else { assert false; return }
+        let .Some(flat_probe) = flat_probe_opt else { assert false; return }
+        let surr_filtered = sebbuild.poe_opt_basins.filter_candidates_for_probe(surr_probe, cands.view_of())
+        let flat_filtered = sebbuild.poe_opt_basins.filter_candidates_for_probe(flat_probe, cands.view_of())
+        assert !surr_filtered.is_empty()
+        let has_cc = for it in surr_filtered.view_of() {
+            if sebbuild.poe_types.norm_key(it.name) == "constricting command" { break true }
+        } else {
+            false
+        }
+        assert has_cc
+        // Also verify Flat-CD body candidates are still present in the combined pool.
+        assert !flat_filtered.is_empty()
+        // Reserve check: Late >= 30s, Chase >= 40s.
+        let late = match sebbuild.poe_specs.find_stage_by_num(spec, 9i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        assert phase7_cert_reserve_s(late) >= 30.0
+        assert phase7_cert_reserve_s(chase) >= 40.0
+    }
+}
+
+test "W19B-04: martial weapon req mults & WS3 in effective_item_attr_reqs and fit_item_bases_to_attrs" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        // Giant's Blood 3.0x & Manifold Master 0.80x scaling on martial weapons.
+        assert effective_item_attr_reqs(100i32, 50i32, 20i32, true, 3.0) == (300i32, 150i32, 60i32)
+        assert effective_item_attr_reqs(100i32, 50i32, 20i32, true, 0.80) == (80i32, 40i32, 16i32)
+        assert effective_item_attr_reqs(100i32, 50i32, 20i32, true, 2.4) == (240i32, 120i32, 48i32)
+        assert effective_item_attr_reqs(100i32, 50i32, 20i32, false, 3.0) == (100i32, 50i32, 20i32)
+
+        // Independent WS3 slot resolution in compute_ws_eq_reqs_with_mult.
+        let w1 = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, name: "W1", base_name: "Bastard Sword", rarity: .Rare,
+            ilvl: 70i32, req_str: 50i32, req_dex: 50i32, req_int: 0i32,
+        }
+        let w3 = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon3, name: "W3", base_name: "Bastard Sword", rarity: .Rare,
+            ilvl: 70i32, req_str: 100i32, req_dex: 40i32, req_int: 0i32,
+        }
+        let (ws1_s, ws1_d, _) = compute_ws_eq_reqs_with_mult([w1.clone(), w3.clone()], 1u8, false, 0.80)
+        let (ws3_s, ws3_d, _) = compute_ws_eq_reqs_with_mult([w1.clone(), w3.clone()], 3u8, false, 0.80)
+        assert ws1_s == 40i32 && ws1_d == 40i32
+        assert ws3_s == 80i32 && ws3_d == 32i32
+
+        // fit_item_bases_to_attrs down-tiers a Weapon3 martial weapon whose 3.0x Giant's Blood req exceeds attrs.
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let late = match sebbuild.poe_specs.find_stage_by_num(spec, 9i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let big_sword_opt: Option<sebbuild.poe_types.BaseItemDef> = for b in world.items.bases.view_of() {
+            if b.item_class == "Two Hand Swords" && b.req_str >= 80i32 && b.req_lv <= late.char_lv {
+                break .Some(b.clone())
+            }
+        } else {
+            .None
+        }
+        let .Some(big_sword) = big_sword_opt else { assert false; return }
+        let w3_big = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon3, name: "Big W3", base_name: big_sword.base_name.clone(), rarity: .Rare,
+            ilvl: 80i32, req_lv: big_sword.req_lv,
+            req_str: big_sword.req_str, req_dex: big_sword.req_dex, req_int: big_sword.req_int,
+        }
+        let attr_ring = sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, name: "Attr Ring", base_name: "Ruby Ring", rarity: .Rare,
+            ilvl: 80i32, req_lv: 1i32, req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+            global_stats: [
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 120.0 },
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEX, val: 120.0 },
+            ],
+        }
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: 92i32, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [32349i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [50042i32], disconnected_nodes: [], travel_attrs: [],
+            items: [attr_ring, w3_big], skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let base_res = eval_state(world, spec, late, st)
+        let fake_res = clone_sim_result(base_res)
+        fake_res.legal = false
+        // Append the WS3 item attribute error on top of any unrelated fixture errors so
+        // fit_item_bases_to_attrs accepts the repair strictly when it resolves that error.
+        fake_res.legality_errors.push("Item Big W3 fails attribute requirement on WS3")
+        let (rep_st, _rep_res, changed, _evs) = fit_item_bases_to_attrs(world, spec, late, st, fake_res)
+        assert changed
+        let found_w3: Option<sebbuild.poe_types.LiteralItem> = for it in rep_st.items.view_of() {
+            if it.slot == .Weapon3 { break .Some(it.clone()) }
+        } else {
+            .None
+        }
+        match found_w3 {
+            .Some(it3) => assert it3.req_str < big_sword.req_str,
+            .None => assert false,
+        }
+    }
+}
+
+test "W19B-04: passive certification discovers legal diamond articulation swap 35270 <-> 51718" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let bundle = world.tree_bundle_for_class("Duelist")
+        let csr = bundle.csr
+        let i_48294 = match bundle.raw_id_to_idx.lookup(48294i32) { .Some(i) => i, .None => -1i32 }
+        let i_35270 = match bundle.raw_id_to_idx.lookup(35270i32) { .Some(i) => i, .None => -1i32 }
+        let i_54503 = match bundle.raw_id_to_idx.lookup(54503i32) { .Some(i) => i, .None => -1i32 }
+        let i_51718 = match bundle.raw_id_to_idx.lookup(51718i32) { .Some(i) => i, .None => -1i32 }
+        assert i_48294 >= 0i32 && i_35270 >= 0i32 && i_54503 >= 0i32 && i_51718 >= 0i32
+        // Use 48294 as a local root stand-in so the diamond is a self-contained connected component.
+        let local_csr = csr.clone()
+        local_csr.root_idx = i_48294
+        let sh_idxs: Vec<i32> = [i_48294, i_35270, i_54503]
+        // Without 51718, 35270 IS an articulation point (cannot be removed directly).
+        let na = find_removable_non_articulation_shared_nodes(local_csr, sh_idxs.view_of(), [], [])
+        let is_na_35270 = for idx in na.view_of() {
+            if idx == i_35270 { break true }
+        } else {
+            false
+        }
+        assert !is_na_35270
+        // With articulation bridge discovery, (35270, 51718) MUST be discovered & connected.
+        let empty_dead = sebbuild.poe_types.BitSet88.empty()
+        let bridges = find_articulation_bridge_pairs(local_csr, sh_idxs.view_of(), [], [], empty_dead)
+        let found_swap = for pair in bridges.view_of() {
+            if pair.0 == i_35270 && pair.1 == i_51718 { break true }
+        } else {
+            false
+        }
+        assert found_swap
+        assert is_connected_after_swap(local_csr, sh_idxs.view_of(), i_35270, i_51718)
+    }
+}
+
+test "W19B-04: support certification tests additions on enabled 0-support skill (Herald of Ash)" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let act6 = match sebbuild.poe_specs.find_stage_by_num(spec, 6i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let hoa_id = match sebbuild.poe_gems.get_skill_by_name(world.gems, "Herald of Ash") {
+            .Some(id) => id,
+            .None => { assert false; return },
+        }
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "chayula_dagger", stage_num: 6i32, stage_name: "Act 6",
+            char_lv: act6.char_lv, class_name: spec.class_name.clone(), ascendancy: "Acolyte of Chayula",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [],
+            skills: [sebbuild.poe_types.EquippedSkill {
+                name: "Herald of Ash", skill_id: hoa_id, role: "herald",
+                gem_lv: 14i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+                supports: [], support_ids: [],
+            }],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Herald of Ash", primary_clear_skill: "Herald of Ash", asc_choices: [],
+        }
+        let base_res = eval_state(world, spec, act6, st)
+        let t0 = std.time.Timer.start()
+        let (_out_st, _out_res, _done, _evals, checked) = run_full_support_swap_sweep(
+            world, spec, act6, t0, 10000u64, 1i32, st, base_res,
+        )
+        assert checked > 0i32
+    }
+}
+
+test "W19B-04: zm_post_chg invalidates stale audit flags and margin targets match audit thresholds" {
+    let (p1, s1, s2_1, d1) = apply_post_cert_flag_invalidation(true, false, true, true, true, true)
+    assert !p1 && !s1 && !s2_1 && !d1
+
+    let (p2, s2, s2_2, d2) = apply_post_cert_flag_invalidation(false, true, true, true, true, true)
+    assert !p2 && !s2 && !s2_2 && !d2
+
+    let (p3, s3, s2_3, d3) = apply_post_cert_flag_invalidation(false, false, true, true, false, true)
+    assert p3 && s3 && !s2_3 && d3
+
+    let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+        .Some(s) => s,
+        .None => { assert false; return },
+    }
+    let camp = match sebbuild.poe_specs.find_stage_by_num(spec, 4i32) {
+        .Some(s) => s,
+        .None => { assert false; return },
+    }
+    let endg = match sebbuild.poe_specs.find_stage_by_num(spec, 9i32) {
+        .Some(s) => s,
+        .None => { assert false; return },
+    }
+    assert target_attr_margin_for_stage(camp) == 5i32
+    assert target_attr_margin_for_stage(endg) == 10i32
+}
+
+test "W19B-04: build_dead_arch_flags_for_state marks warcry passives dead when no warcry equipped" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+        let st_no_wc = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 10i32, stage_name: "Chase",
+            char_lv: 96i32, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [], skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let f_no = build_dead_arch_flags_for_state(world, spec, st_no_wc)
+        assert !f_no.has_warcry
+        let dead_no = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, f_no)
+        let wc_nodes: [i32; 4] = [4846i32, 46092i32, 50040i32, 61308i32]
+        for nid in wc_nodes {
+            match bundle.raw_id_to_idx.lookup(nid) {
+                .Some(idx) => assert sebbuild.poe_types.BitSet88.has(dead_no, idx.to_u64()),
+                .None => assert false,
+            }
+        }
+        // Enabling Infernal Cry marks warcry nodes alive again.
+        let st_wc = clone_build_state(st_no_wc)
+        st_wc.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Infernal Cry", role: "warcry", enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        let f_yes = build_dead_arch_flags_for_state(world, spec, st_wc)
+        assert f_yes.has_warcry
+        let dead_yes = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, f_yes)
+        for nid in wc_nodes {
+            match bundle.raw_id_to_idx.lookup(nid) {
+                .Some(idx) => assert !sebbuild.poe_types.BitSet88.has(dead_yes, idx.to_u64()),
+                .None => assert false,
+            }
+        }
+    }
+}

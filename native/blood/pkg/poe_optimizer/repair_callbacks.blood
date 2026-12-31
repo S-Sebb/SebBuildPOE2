@@ -939,6 +939,120 @@ pub fn build_flat_cd_body_candidates(
             break
         }
     }
+    // Also scan `world.uniques.entries` directly for Body Armours carrying STAT_FLAT_CD_S <= -1.0
+    // (e.g. Temporalis Silk Robe, which is absent from the short `legal_uniques_for_stage` list).
+    if !stage.is_campaign() {
+        for ent in world.uniques.entries.view_of() {
+            if ent.item_class != "Body Armours" { continue }
+            if ent.req_lv > stage.char_lv || ent.req_lv > stage.ilvl_cap { continue }
+            if world.catalog.banned_uniques.contains_str(ent.name_en) { continue }
+            if ci_on && sebbuild.poe_uniques.is_ci_fatal_base(ent.base_name) { continue }
+            let mentions_cd = for ln in ent.explicit_lines.view_of() {
+                let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(ln)
+                if sebbuild.poe_opt_tree_rules.str_contains(low, "seconds to cooldown")
+                    || sebbuild.poe_opt_tree_rules.str_contains(low, "second to cooldown")
+                {
+                    break true
+                }
+            } else {
+                false
+            }
+            if !mentions_cd { continue }
+            let .Some(bid) = world.items.find_base(ent.base_name) else { continue }
+            let bdef = world.items.bases[bid.to_u64()]
+            if bdef.req_lv > stage.char_lv { continue }
+            let raw_lines = Vec.with_capacity<str>(ent.explicit_lines.len())
+            for ln in ent.explicit_lines.view_of() {
+                raw_lines.push(ln.clone())
+            }
+            let raw_imp = Vec.with_capacity<str>(ent.implicit_lines.len())
+            for ln in ent.implicit_lines.view_of() {
+                raw_imp.push(ln.clone())
+            }
+            // Extract top legal negative flat CD roll (e.g. `(-2—-1)` -> `-2.0`) if not yet parsed.
+            let min_cd: f64 = 0.0
+            for ln in ent.explicit_lines.view_of() {
+                let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(ln)
+                if !sebbuild.poe_opt_tree_rules.str_contains(low, "seconds to cooldown")
+                    && !sebbuild.poe_opt_tree_rules.str_contains(low, "second to cooldown")
+                {
+                    continue
+                }
+                let idx_c = 0u64
+                while idx_c < low.len() {
+                    if low.byte(idx_c) == 45u8 && idx_c + 1u64 < low.len() && low.byte(idx_c + 1u64) >= 48u8 && low.byte(idx_c + 1u64) <= 57u8 {
+                        idx_c = idx_c + 1u64
+                        let acc: i32 = 0i32
+                        while idx_c < low.len() && low.byte(idx_c) >= 48u8 && low.byte(idx_c) <= 57u8 {
+                            acc = acc * 10i32 + (low.byte(idx_c) - 48u8).to_i32()
+                            idx_c = idx_c + 1u64
+                        }
+                        let v: f64 = 0.0 - acc.to_f64()
+                        if v < min_cd { min_cd = v }
+                    } else {
+                        idx_c = idx_c + 1u64
+                    }
+                }
+            }
+            if min_cd > -1.0 { continue }
+            let dup = for ex in out.view_of() {
+                if sebbuild.poe_types.norm_key(ex.name) == sebbuild.poe_types.norm_key(ent.name_en) {
+                    break true
+                }
+            } else {
+                false
+            }
+            if dup { continue }
+            let built = sebbuild.poe_types.LiteralItem {
+                slot: .Body,
+                name: ent.name_en.clone(),
+                base_name: ent.base_name.clone(),
+                rarity: .Unique,
+                ilvl: stage.ilvl_cap,
+                req_lv: if ent.req_lv > bdef.req_lv { ent.req_lv } else { bdef.req_lv },
+                req_str: bdef.req_str,
+                req_dex: bdef.req_dex,
+                req_int: bdef.req_int,
+                quality: 20i32,
+                unique_lines: raw_lines,
+                implicit_lines_override: raw_imp,
+                cost_div: ent.market_price_div,
+                base_id: bid,
+                unique_id: ent.id.to_i32(),
+            }
+            let it = match finalize_item_preserving_ilvl(world.items, built) {
+                .Some(fi) => fi,
+                .None => built,
+            }
+            let has_cd_stat = false
+            for di in 0u64..it.global_stats.len() {
+                if it.global_stats[di].id == sebbuild.poe_types.STAT_FLAT_CD_S {
+                    if min_cd < it.global_stats[di].val {
+                        it.global_stats[di].val = min_cd
+                    }
+                    has_cd_stat = true
+                }
+            }
+            if !has_cd_stat {
+                it.global_stats.push(sebbuild.poe_types.StatDelta {
+                    id: sebbuild.poe_types.STAT_FLAT_CD_S,
+                    val: min_cd,
+                })
+            }
+            let cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, it, stage.tier)
+            let ok_slot = match per_slot_cap {
+                .Some(psc) => cost <= psc + 1e-6,
+                .None => true,
+            }
+            let ok_bud = match stage.budget_cap_div {
+                .Some(bc) => cost <= bc + 1e-6,
+                .None => true,
+            }
+            if ok_slot && ok_bud && sebbuild.poe_opt_basins.item_stat_val(it, sebbuild.poe_types.STAT_FLAT_CD_S) <= -1.0 {
+                out.push(it)
+            }
+        }
+    }
     // Also probe synthesized rare Body armours whose own mod table carries STAT_FLAT_CD_S.
     let body_bases = ["Twilight Regalia", "Vile Robe", "Sleek Jacket", "Expert Hexer Robe", "Grand Cuirass"]
     let empty_a: [str; 0] = []
@@ -974,6 +1088,194 @@ pub fn build_flat_cd_body_candidates(
                 }
             }
         }
+    }
+    out
+}
+
+/// Combined basin-probe unique pool spanning both Flat-CD body armours (e.g. Temporalis)
+/// and Surrounded helmets (e.g. Constricting Command Viper Cap). `run_all_basin_probes`
+/// filters the combined pool by each probe's target slot and required basin stat.
+pub fn build_basin_unique_candidates(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState,
+) -> Vec<sebbuild.poe_types.LiteralItem> needs { std.sys.Fs } {
+    let out = build_flat_cd_body_candidates(world, spec, stage, state)
+    let ci_on = is_ci_active(state)
+    let per_slot_cap = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
+    let probes = sebbuild.poe_opt_basins.default_basin_probe_specs()
+    let surr_probe_opt: Option<sebbuild.poe_opt_basins.BasinProbeSpec> = for p in probes.view_of() {
+        if p.kind == .Surrounded { break .Some(p.clone()) }
+    } else {
+        .None
+    }
+    let .Some(surr_probe) = surr_probe_opt else { return out }
+    if stage.is_campaign() { return out }
+    // Scan `world.uniques.entries` directly (not only the tiny `legal_uniques_for_stage`
+    // shortlist) so Surrounded helmets like Constricting Command Viper Cap are always found.
+    for ent in world.uniques.entries.view_of() {
+        if ent.item_class != "Helmets" { continue }
+        if ent.req_lv > stage.char_lv || ent.req_lv > stage.ilvl_cap { continue }
+        if world.catalog.banned_uniques.contains_str(ent.name_en) { continue }
+        if ci_on && sebbuild.poe_uniques.is_ci_fatal_base(ent.base_name) { continue }
+        let found_line = for ln in ent.explicit_lines.view_of() {
+            let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(ln)
+            if sebbuild.poe_opt_tree_rules.str_contains(low, "surrounded")
+                && sebbuild.poe_opt_tree_rules.str_contains(low, "fewer enemies")
+            {
+                break true
+            }
+        } else {
+            false
+        }
+        let mentions_surr = if found_line {
+            true
+        } else {
+            for ln in ent.implicit_lines.view_of() {
+                let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(ln)
+                if sebbuild.poe_opt_tree_rules.str_contains(low, "surrounded")
+                    && sebbuild.poe_opt_tree_rules.str_contains(low, "fewer enemies")
+                {
+                    break true
+                }
+            } else {
+                false
+            }
+        }
+        if !mentions_surr { continue }
+        // Build directly from Priority-1 `UniqueEntry` + `ItemDatabase` base because
+        // `assemble_stage_items` gates `unique_overrides` through the short
+        // `legal_uniques_for_stage` list (which omits Constricting Command Viper Cap).
+        let .Some(bid) = world.items.find_base(ent.base_name) else { continue }
+        let bdef = world.items.bases[bid.to_u64()]
+        if bdef.req_lv > stage.char_lv { continue }
+        let raw_lines = Vec.with_capacity<str>(ent.explicit_lines.len())
+        for ln in ent.explicit_lines.view_of() {
+            raw_lines.push(ln.clone())
+        }
+        let raw_imp = Vec.with_capacity<str>(ent.implicit_lines.len())
+        for ln in ent.implicit_lines.view_of() {
+            raw_imp.push(ln.clone())
+        }
+        let built = sebbuild.poe_types.LiteralItem {
+            slot: .Helmet,
+            name: ent.name_en.clone(),
+            base_name: ent.base_name.clone(),
+            rarity: .Unique,
+            ilvl: stage.ilvl_cap,
+            req_lv: if ent.req_lv > bdef.req_lv { ent.req_lv } else { bdef.req_lv },
+            req_str: bdef.req_str,
+            req_dex: bdef.req_dex,
+            req_int: bdef.req_int,
+            quality: 20i32,
+            unique_lines: raw_lines,
+            implicit_lines_override: raw_imp,
+            cost_div: ent.market_price_div,
+            base_id: bid,
+            unique_id: ent.id.to_i32(),
+        }
+        let promoted = promote_surrounded_roll_to_max(world.uniques, ent.name_en, built)
+        let it = match finalize_item_preserving_ilvl(world.items, promoted) {
+            .Some(fi) => promote_surrounded_roll_to_max(world.uniques, ent.name_en, fi),
+            .None => promoted,
+        }
+        if sebbuild.poe_opt_basins.item_satisfies_basin_stat(it, surr_probe) {
+            let cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, it, stage.tier)
+            let ok_slot = match per_slot_cap {
+                .Some(psc) => cost <= psc + 1e-6,
+                .None => true,
+            }
+            let ok_bud = match stage.budget_cap_div {
+                .Some(bc) => cost <= bc + 1e-6,
+                .None => true,
+            }
+            if ok_slot && ok_bud {
+                out.push(it)
+            }
+        }
+    }
+    out
+}
+
+/// For any unique whose datamined `explicit_lines` contains a range
+/// `Require (a—b) fewer enemies to be Surrounded` (e.g. Constricting Command `(4—2)`),
+/// promote the assembled item's midpoint roll (e.g. `3`) up to its legal maximum roll
+/// (`max(a, b)`) strictly within the Priority-1 range so basin probes test a well-rolled
+/// copy rather than discarding it due to midpoint rounding.
+priv fn promote_surrounded_roll_to_max(
+    uniques: sebbuild.poe_uniques.UniqueDb,
+    unique_name: str,
+    in_it: sebbuild.poe_types.LiteralItem,
+) -> sebbuild.poe_types.LiteralItem {
+    let .Some(uid) = uniques.by_norm_name.lookup(sebbuild.poe_types.norm_key(unique_name)) else {
+        return sebbuild.poe_gear_synth.clone_literal_item(in_it)
+    }
+    if uid.to_u64() >= uniques.entries.len() {
+        return sebbuild.poe_gear_synth.clone_literal_item(in_it)
+    }
+    let ent = uniques.entries[uid.to_u64()]
+    let max_fewer = -1i32
+    for ln in ent.explicit_lines.view_of() {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if !sebbuild.poe_opt_tree_rules.str_contains(low, "surrounded")
+            || !sebbuild.poe_opt_tree_rules.str_contains(low, "fewer enemies")
+        {
+            continue
+        }
+        // Extract all integer runs in this line and take the largest (the max of `(a—b)`).
+        let i = 0u64
+        while i < low.len() {
+            let b = low.byte(i)
+            if b >= 48u8 && b <= 57u8 {
+                let acc = 0i32
+                while i < low.len() {
+                    let db = low.byte(i)
+                    if db >= 48u8 && db <= 57u8 {
+                        acc = acc * 10i32 + (db - 48u8).to_i32()
+                        i = i + 1u64
+                    } else {
+                        break
+                    }
+                }
+                if acc > max_fewer { max_fewer = acc }
+            } else {
+                i = i + 1u64
+            }
+        }
+    }
+    let out = sebbuild.poe_gear_synth.clone_literal_item(in_it)
+    if max_fewer <= 0i32 {
+        return out
+    }
+    let next_lines = Vec.with_capacity<str>(out.unique_lines.len())
+    let replaced_line = false
+    for ln in out.unique_lines.view_of() {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if sebbuild.poe_opt_tree_rules.str_contains(low, "surrounded")
+            && sebbuild.poe_opt_tree_rules.str_contains(low, "fewer enemies")
+        {
+            next_lines.push("Require ${max_fewer} fewer enemies to be Surrounded")
+            replaced_line = true
+        } else {
+            next_lines.push(ln.clone())
+        }
+    }
+    if replaced_line {
+        out.unique_lines = next_lines
+    }
+    let sid = sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES
+    let updated_stat = false
+    for di in 0u64..out.global_stats.len() {
+        if out.global_stats[di].id == sid {
+            if max_fewer.to_f64() > out.global_stats[di].val {
+                out.global_stats[di].val = max_fewer.to_f64()
+            }
+            updated_stat = true
+        }
+    }
+    if !updated_stat && replaced_line {
+        out.global_stats.push(sebbuild.poe_types.StatDelta { id: sid, val: max_fewer.to_f64() })
     }
     out
 }
@@ -1497,6 +1799,29 @@ pub fn fit_item_bases_to_attrs(
     let ws2_s = if snap.ws_stats.len() > 1u64 { snap.ws_stats[1u64].str_val.to_i32() } else { ws1_s }
     let ws2_d = if snap.ws_stats.len() > 1u64 { snap.ws_stats[1u64].dex_val.to_i32() } else { ws1_d }
     let ws2_i = if snap.ws_stats.len() > 1u64 { snap.ws_stats[1u64].int_val.to_i32() } else { ws1_i }
+    let ws3_s = if snap.ws_stats.len() > 2u64 { snap.ws_stats[2u64].str_val.to_i32() } else { ws1_s }
+    let ws3_d = if snap.ws_stats.len() > 2u64 { snap.ws_stats[2u64].dex_val.to_i32() } else { ws1_d }
+    let ws3_i = if snap.ws_stats.len() > 2u64 { snap.ws_stats[2u64].int_val.to_i32() } else { ws1_i }
+    let ws1_mult = if snap.ws_stats.len() > 0u64 {
+        effective_martial_weap_req_mult_for_ws(cur_st, snap.ws_stats[0u64], 1u8)
+    } else {
+        1.0
+    }
+    let ws2_mult = if snap.ws_stats.len() > 1u64 {
+        effective_martial_weap_req_mult_for_ws(cur_st, snap.ws_stats[1u64], 2u8)
+    } else {
+        ws1_mult
+    }
+    let ws3_mult = if snap.ws_stats.len() > 2u64 {
+        effective_martial_weap_req_mult_for_ws(cur_st, snap.ws_stats[2u64], 3u8)
+    } else {
+        ws1_mult
+    }
+    let has_ws2_weap = for wit in cur_st.items.view_of() {
+        if wit.slot == .Weapon2 || wit.slot == .Offhand2 { break true }
+    } else {
+        false
+    }
     let ci_on = is_ci_active(cur_st)
     let changed = false
     let evals = 0u64
@@ -1504,10 +1829,11 @@ pub fn fit_item_bases_to_attrs(
     for idx in 0u64..cur_st.items.len() {
         let it = cur_st.items[idx]
         if it.rarity == .Unique { continue }
-        let (raw_av_s, raw_av_d, raw_av_i) = match it.slot {
-            .Weapon1 | .Offhand1 => (ws1_s, ws1_d, ws1_i),
-            .Weapon2 | .Offhand2 => (ws2_s, ws2_d, ws2_i),
-            _ => (avs_min, avd_min, avi_min),
+        let (raw_av_s, raw_av_d, raw_av_i, slot_wn, weap_mult): (i32, i32, i32, u8, f64) = match it.slot {
+            .Weapon1 | .Offhand1 => (ws1_s, ws1_d, ws1_i, 1u8, ws1_mult),
+            .Weapon2 | .Offhand2 => (ws2_s, ws2_d, ws2_i, 2u8, ws2_mult),
+            .Weapon3 | .Offhand3 => (ws3_s, ws3_d, ws3_i, 3u8, ws3_mult),
+            _ => (avs_min, avd_min, avi_min, 0u8, 1.0),
         }
         // Subtract the item's own attribute grants so base selection never relies on
         // circular self-equip (excluding own attributes: equipped - own >= req).
@@ -1527,9 +1853,13 @@ pub fn fit_item_bases_to_attrs(
         let av_s = raw_av_s - (if own_s_f > 0.0 { std.f64.ceil(own_s_f).to_i32() } else { 0i32 })
         let av_d = raw_av_d - (if own_d_f > 0.0 { std.f64.ceil(own_d_f).to_i32() } else { 0i32 })
         let av_i = raw_av_i - (if own_i_f > 0.0 { std.f64.ceil(own_i_f).to_i32() } else { 0i32 })
-        let cur_had_margin1 = attr_fits_with_margin(av_s, it.req_str, 1i32)
-            && attr_fits_with_margin(av_d, it.req_dex, 1i32)
-            && attr_fits_with_margin(av_i, it.req_int, 1i32)
+        let cur_is_mw = is_martial_weapon_item_opt(it)
+        let (cur_req_s, cur_req_d, cur_req_i) = effective_item_attr_reqs(
+            it.req_str, it.req_dex, it.req_int, cur_is_mw, weap_mult,
+        )
+        let cur_had_margin1 = attr_fits_with_margin(av_s, cur_req_s, 1i32)
+            && attr_fits_with_margin(av_d, cur_req_d, 1i32)
+            && attr_fits_with_margin(av_i, cur_req_i, 1i32)
         if cur_had_margin1 {
             continue
         }
@@ -1541,6 +1871,7 @@ pub fn fit_item_bases_to_attrs(
         } else {
             ""
         }
+        let is_weap_slot = slot_wn > 0u8
         let best_bid = -1i32
         let best_lv = -1i32
         let best_sc = -1.0
@@ -1551,9 +1882,13 @@ pub fn fit_item_bases_to_attrs(
                 if b.item_class != want_cls { continue }
                 if want_dtag.len() > 0u64 && sebbuild.poe_items.armour_defence_tag(b) != want_dtag { continue }
                 if b.req_lv > stage.char_lv { continue }
-                if !attr_fits_with_margin(av_s, b.req_str, req_margin)
-                    || !attr_fits_with_margin(av_d, b.req_dex, req_margin)
-                    || !attr_fits_with_margin(av_i, b.req_int, req_margin)
+                let b_is_mw = is_weap_slot && is_martial_weapon_class_and_base(b.item_class, b.base_name)
+                let (b_req_s, b_req_d, b_req_i) = effective_item_attr_reqs(
+                    b.req_str, b.req_dex, b.req_int, b_is_mw, weap_mult,
+                )
+                if !attr_fits_with_margin(av_s, b_req_s, req_margin)
+                    || !attr_fits_with_margin(av_d, b_req_d, req_margin)
+                    || !attr_fits_with_margin(av_i, b_req_i, req_margin)
                 {
                     continue
                 }
@@ -1599,9 +1934,24 @@ pub fn fit_item_bases_to_attrs(
         let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, it.slot, adj_it)
         let r_tr = eval_state(world, spec, stage, trial)
         evals = evals + 1u64
-        let fixed_zero_margin = attr_fits_with_margin(av_s, adj_it.req_str, 1i32)
-            && attr_fits_with_margin(av_d, adj_it.req_dex, 1i32)
-            && attr_fits_with_margin(av_i, adj_it.req_int, 1i32)
+        let adj_is_mw = is_martial_weapon_item_opt(adj_it)
+        let (adj_req_s, adj_req_d, adj_req_i) = effective_item_attr_reqs(
+            adj_it.req_str, adj_it.req_dex, adj_it.req_int, adj_is_mw, weap_mult,
+        )
+        let eq_reqs_ok = if slot_wn > 0u8 {
+            let (eq_s, eq_d, eq_i) = compute_ws_eq_reqs_with_mult(
+                trial.items.view_of(), slot_wn, has_ws2_weap, weap_mult,
+            )
+            attr_fits_with_margin(raw_av_s, eq_s, 0i32)
+                && attr_fits_with_margin(raw_av_d, eq_d, 0i32)
+                && attr_fits_with_margin(raw_av_i, eq_i, 0i32)
+        } else {
+            true
+        }
+        let fixed_zero_margin = attr_fits_with_margin(av_s, adj_req_s, 1i32)
+            && attr_fits_with_margin(av_d, adj_req_d, 1i32)
+            && attr_fits_with_margin(av_i, adj_req_i, 1i32)
+            && eq_reqs_ok
             && r_tr.legal
             && (stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r_tr.sim_ehp_min))
         if (r_tr.legal && !cur_res.legal)
@@ -2673,9 +3023,15 @@ pub fn run_fun_criteria_upgrade_pass(
     let changed = false
     let evals = 0u64
     let cand_names: [str; 4] = ["Blade Conduit", "Slicing Winds", "Engage", "War Banner"]
-    let legal_sks = sebbuild.poe_catalog.legal_skills_for_spec(
+    let legal_sks_raw = sebbuild.poe_catalog.legal_skills_for_spec(
         world.catalog, spec, stage, cur_st.ascendancy, world.gems.skills.view_of(),
     )
+    let legal_sks = Vec.new<sebbuild.poe_types.SkillSpec>()
+    for lsk in legal_sks_raw.view_of() {
+        if sebbuild.poe_gems.skill_is_obtainable_in_poe2_1_0(world.gems, lsk.name) {
+            legal_sks.push(lsk.clone())
+        }
+    }
     let (ws1_cls, ws1_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
         world.catalog, cur_st.items.view_of(), 1u8,
     )
@@ -2848,6 +3204,90 @@ pub fn run_fun_criteria_upgrade_pass(
             changed = true
         } else {
             break
+        }
+    }
+
+    // Also try alternate allowed clear skills (e.g. Cyclone vs Eviscerate) on endgame stages
+    // when fun_criteria_met is still below stage.min_fun_criteria.
+    if !stage.is_campaign() && cur_res.fun_criteria_met < stage.min_fun_criteria && !stage.allowed_clear_skills.is_empty() {
+        let cur_clear_k = sebbuild.poe_types.norm_key(cur_st.primary_clear_skill)
+        let best_clr_found = false
+        let best_clr_st = clone_build_state(cur_st)
+        let best_clr_res = clone_sim_result(cur_res)
+        for sdef in legal_sks.view_of() {
+            if !sdef.is_attack && !sdef.is_spell { continue }
+            let sk_k = sebbuild.poe_types.norm_key(sdef.name)
+            if sk_k == cur_clear_k { continue }
+            let in_allowed = for an in stage.allowed_clear_skills.view_of() {
+                if sebbuild.poe_types.norm_key(an) == sk_k { break true }
+            } else {
+                false
+            }
+            if !in_allowed { continue }
+            let (prov_ok, g_item, g_asc, g_lv, g_mask) = skill_provenance_ok_for_state(cur_st, sdef.name)
+            if !prov_ok { continue }
+            let ok1 = (g_mask & 1u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws1_cls.view_of(), ws1_dw)
+            let ok2 = (g_mask & 2u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws2_cls.view_of(), ws2_dw)
+            if !ok1 && !ok2 { continue }
+            let eff_mask: u8 = (if ok1 { 1u8 } else { 0u8 }) | (if ok2 { 2u8 } else { 0u8 })
+            let sk_gem_lv = if g_item && g_lv > 0i32 {
+                g_lv
+            } else {
+                let desired = if !sdef.levels.is_empty() {
+                    let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sdef)
+                    if gem_lv < min_lv { min_lv } else { gem_lv }
+                } else {
+                    gem_lv
+                }
+                let capped = if g_asc && desired > 20i32 { 20i32 } else { desired }
+                resolve_obtainable_skill_level(sdef, stage, capped, -1i32, -1i32, -1i32)
+            }
+            if sk_gem_lv <= 0i32 { continue }
+            let sk_qual = if g_item || g_asc { 0i32 } else { qual }
+            let trial = clone_build_state(cur_st)
+            let found_si = for si in 0u64..trial.skills.len() {
+                if sebbuild.poe_types.norm_key(trial.skills[si].name) == sk_k {
+                    trial.skills[si].enabled = true
+                    trial.skills[si].weapon_sets_mask = eff_mask
+                    trial.skills[si].gem_lv = sk_gem_lv
+                    trial.skills[si].quality = sk_qual
+                    break true
+                }
+            } else {
+                false
+            }
+            if !found_si {
+                trial.skills.push(sebbuild.poe_types.EquippedSkill {
+                    name: sdef.name.clone(),
+                    skill_id: sdef.id,
+                    role: "primary_clear",
+                    gem_lv: sk_gem_lv,
+                    quality: sk_qual,
+                    enabled: true,
+                    weapon_sets_mask: eff_mask,
+                    supports: [],
+                    support_ids: [],
+                    granted_by_item: g_item,
+                    granted_by_asc: g_asc,
+                })
+            }
+            trial.primary_clear_skill = sdef.name.clone()
+            let r_tr = eval_state(world, spec, stage, trial)
+            evals = evals + 1u64
+            let ref_res = if best_clr_found { best_clr_res } else { cur_res }
+            if accept_fun_trial(world, stage, cur_st, cur_res, trial, r_tr)
+                && (r_tr.fun_criteria_met > ref_res.fun_criteria_met
+                    || (r_tr.fun_criteria_met == ref_res.fun_criteria_met && r_tr.objective > ref_res.objective + 1e-7))
+            {
+                best_clr_st = clone_build_state(trial)
+                best_clr_res = clone_sim_result(r_tr)
+                best_clr_found = true
+            }
+        }
+        if best_clr_found && best_clr_res.fun_criteria_met > cur_res.fun_criteria_met {
+            cur_st = best_clr_st
+            cur_res = best_clr_res
+            changed = true
         }
     }
 
