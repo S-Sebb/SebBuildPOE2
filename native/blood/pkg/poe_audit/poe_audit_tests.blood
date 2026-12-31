@@ -2910,3 +2910,169 @@ test "W18B-03 exact full-pack stage membership, partial stale .build files, and 
         assert !has_finding_code(f_fn_oasis.view_of(), "OASIS_EQUIPPED_CHARMS")
     }
 }
+
+test "W19B-03 unverified asc/item grants, Formative Years variant, XML parity, foreign class start, obsolete gem, and Manifold Master" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let res = load_audit_resources(repo_root)
+        let (ov_kind, ov_target) = build_class_override_maps(res.raw_tree, "Duelist")
+
+        // 1a. Ordinary skill Shadow Assault marked granted_by_asc=true emits UNVERIFIED_ASCENDANCY_GRANT
+        //     and does NOT skip minimum-level validation (min obtainable level for Shadow Assault is 5).
+        let st_sa = empty_r12_state()
+        st_sa.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Shadow Assault", gem_lv: 1i32, quality: 0i32, weapon_sets_mask: 3u8, granted_by_asc: true,
+        }]
+        let f_sa = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_sa), res, ov_kind, ov_target, mut f_sa)
+        assert has_finding_code_sev(f_sa.view_of(), "UNVERIFIED_ASCENDANCY_GRANT", .Critical)
+        assert has_finding_code_sev(f_sa.view_of(), "INVALID_GEM_LEVEL", .Critical)
+
+        // 1b. build_stage_contexts_with_opts wires unverified_ascendancy_skills & unverified_item_skills
+        //     so poe_audit_core/pillar1 counts spoofed skills against the 9-skill slot cap.
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let st_cap = empty_r12_state()
+        st_cap.char_lv = 90i32
+        st_cap.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Shadow Assault", gem_lv: 20i32, weapon_sets_mask: 3u8, granted_by_asc: true },
+            sebbuild.poe_types.EquippedSkill { name: "War Banner", gem_lv: 20i32, weapon_sets_mask: 3u8, granted_by_item: true },
+            sebbuild.poe_types.EquippedSkill { name: "Attrition", gem_lv: 20i32, weapon_sets_mask: 3u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Berserk", gem_lv: 20i32, weapon_sets_mask: 3u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Combat Frenzy", gem_lv: 20i32, weapon_sets_mask: 3u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Defiance Banner", gem_lv: 20i32, weapon_sets_mask: 3u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Ghost Dance", gem_lv: 20i32, weapon_sets_mask: 3u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Herald of Thunder", gem_lv: 20i32, weapon_sets_mask: 3u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Overwhelming Presence", gem_lv: 20i32, weapon_sets_mask: 3u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Wind Dancer", gem_lv: 20i32, weapon_sets_mask: 3u8 },
+        ]
+        let sr_cap = make_r12_stage(st_cap)
+        let cap_results = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "w19b03_cap",
+            display_name: "W19B-03 Cap",
+            class_name: "Monk",
+            tree_root: 44683i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [sr_cap],
+        }
+        let cap_ctxs = build_stage_contexts_with_opts(
+            ch_spec, cap_results, cap_results.stages.view_of(), [], res, [], ov_kind, ov_target, true,
+        )
+        assert cap_ctxs.len() == 1u64
+        assert cap_ctxs[0u64].unverified_ascendancy_skills.len() == 1u64
+        assert cap_ctxs[0u64].unverified_item_skills.len() == 1u64
+        let cap_rep = sebbuild.poe_audit_core.audit_unified_results(
+            cap_results, cap_ctxs.view_of(), [], [], .En,
+        )
+        assert has_finding_code_sev(cap_rep.findings.view_of(), "UNVERIFIED_ASCENDANCY_GRANT", .Critical)
+        assert has_finding_code_sev(cap_rep.findings.view_of(), "UNVERIFIED_ITEM_GRANT", .Critical)
+        assert has_finding_code_sev(cap_rep.findings.view_of(), "SKILL_SLOTS_EXCEEDED", .Critical)
+
+        // 2. Formative Years (30726) without recorded asc_choices MUST fail for all 3 variant skills.
+        let fy_skills = ["Blades of the Blackguard", "Blood of the Arena", "Sand of the Dunes"]
+        for fy_sk in fy_skills {
+            let st_fy = empty_r12_state()
+            st_fy.asc_nodes = [30726i32]
+            st_fy.skills = [sebbuild.poe_types.EquippedSkill {
+                name: fy_sk.clone(), gem_lv: 20i32, quality: 0i32, weapon_sets_mask: 3u8, granted_by_asc: true,
+            }]
+            let f_fy = Vec.new<sebbuild.poe_types.AuditFinding>()
+            audit_pillar_1_round12(make_r12_stage(st_fy), res, ov_kind, ov_target, mut f_fy)
+            assert has_finding_code_sev(f_fy.view_of(), "MISSING_GRANTING_ASCENDANCY", .Critical)
+        }
+
+        // 3a. XML parity catches missing/renamed equipment slot and duplicate slot mappings.
+        let st_xml = empty_r12_state()
+        st_xml.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Boots, rarity: .Rare, name: "Fast Boots", base_name: "Iron Greaves" },
+            sebbuild.poe_types.LiteralItem { slot: .Helmet, rarity: .Rare, name: "Safe Helm", base_name: "Iron Crown" },
+        ]
+        st_xml.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Shadow Assault", gem_lv: 20i32, quality: 0i32, weapon_sets_mask: 3u8,
+                supports: ["Brutality I"],
+            },
+        ]
+        let sr_xml = make_r12_stage(st_xml)
+        let bad_slot_xml = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Items><Item id=\"1\">Rarity: RARE\nFast Boots\nIron Greaves</Item><Item id=\"2\">Rarity: RARE\nSafe Helm\nIron Crown</Item><ItemSet id=\"1\"><Slot name=\"Boots2\" itemId=\"1\"/><Slot name=\"Helmet\" itemId=\"2\"/><Slot name=\"Helmet\" itemId=\"2\"/></ItemSet></Items><Tree><Spec title=\"Stage 1\" nodes=\"\"/></Tree><Skills><SkillSet id=\"1\"><Skill set1=\"true\" set2=\"true\"><Gem nameSpec=\"Shadow Assault\" level=\"20\" quality=\"0\" enabled=\"true\"/><Gem nameSpec=\"Brutality I\" level=\"1\" quality=\"0\" enabled=\"true\"/></Skill></SkillSet></Skills></PathOfBuilding2>"
+        )?
+        let f_slot = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_xml.clone()], bad_slot_xml, 50986i32, res, mut f_slot)
+        assert count_finding_code(f_slot.view_of(), "XML_ITEM_MISMATCH") >= 3i32
+        assert !has_finding_code(f_slot.view_of(), "XML_GEM_DISABLED")
+
+        // 3b. XML parity catches <Gem enabled="false"> on active skill and support gem;
+        //     omitting enabled defaults to true cleanly.
+        let dis_act_xml = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Items><Item id=\"1\">Rarity: RARE\nFast Boots\nIron Greaves</Item><Item id=\"2\">Rarity: RARE\nSafe Helm\nIron Crown</Item><ItemSet id=\"1\"><Slot name=\"Boots\" itemId=\"1\"/><Slot name=\"Helmet\" itemId=\"2\"/></ItemSet></Items><Tree><Spec title=\"Stage 1\" nodes=\"\"/></Tree><Skills><SkillSet id=\"1\"><Skill set1=\"true\" set2=\"true\"><Gem nameSpec=\"Shadow Assault\" level=\"20\" quality=\"0\" enabled=\"false\"/><Gem nameSpec=\"Brutality I\" level=\"1\" quality=\"0\" enabled=\"false\"/></Skill></SkillSet></Skills></PathOfBuilding2>"
+        )?
+        let f_dis = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_xml.clone()], dis_act_xml, 50986i32, res, mut f_dis)
+        assert count_finding_code(f_dis.view_of(), "XML_GEM_DISABLED") == 2i32
+        assert count_finding_code(f_dis.view_of(), "XML_ITEM_MISMATCH") == 0i32
+
+        let omit_en_xml = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Items><Item id=\"1\">Rarity: RARE\nFast Boots\nIron Greaves</Item><Item id=\"2\">Rarity: RARE\nSafe Helm\nIron Crown</Item><ItemSet id=\"1\"><Slot name=\"Boots\" itemId=\"1\"/><Slot name=\"Helmet\" itemId=\"2\"/></ItemSet></Items><Tree><Spec title=\"Stage 1\" nodes=\"\"/></Tree><Skills><SkillSet id=\"1\"><Skill set1=\"true\" set2=\"true\"><Gem nameSpec=\"Shadow Assault\" level=\"20\" quality=\"0\"/><Gem nameSpec=\"Brutality I\" level=\"1\" quality=\"0\"/></Skill></SkillSet></Skills></PathOfBuilding2>"
+        )?
+        let f_omit = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_xml], omit_en_xml, 50986i32, res, mut f_omit)
+        assert count_finding_code(f_omit.view_of(), "XML_GEM_DISABLED") == 0i32
+        assert count_finding_code(f_omit.view_of(), "XML_ITEM_MISMATCH") == 0i32
+
+        // 4a. Foreign class start node (Ranger 50459 on Duelist 50986) emits FOREIGN_CLASS_START_NODE;
+        //     own class start (50986) does not.
+        let st_for = empty_r12_state()
+        st_for.shared_nodes = [50459i32]
+        let f_for = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_foreign_class_starts(make_r12_stage(st_for), 50986i32, res, mut f_for)
+        assert has_finding_code_sev(f_for.view_of(), "FOREIGN_CLASS_START_NODE", .Critical)
+        assert find_finding_msg(f_for.view_of(), "FOREIGN_CLASS_START_NODE").contains("50459")
+
+        let st_own = empty_r12_state()
+        st_own.shared_nodes = [50986i32]
+        let f_own = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_foreign_class_starts(make_r12_stage(st_own), 50986i32, res, mut f_own)
+        assert f_own.is_empty()
+
+        // 4b. Obsolete gem Flammability emits OBSOLETE_SKILL_GEM; Elemental Weakness does not.
+        let st_flam = empty_r12_state()
+        st_flam.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Flammability", gem_lv: 10i32, quality: 0i32, weapon_sets_mask: 3u8,
+        }]
+        let f_flam = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_flam), res, ov_kind, ov_target, mut f_flam)
+        assert has_finding_code_sev(f_flam.view_of(), "OBSOLETE_SKILL_GEM", .Critical)
+
+        let st_ew = empty_r12_state()
+        st_ew.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Elemental Weakness", gem_lv: 10i32, quality: 0i32, weapon_sets_mask: 3u8,
+        }]
+        let f_ew = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_ew), res, ov_kind, ov_target, mut f_ew)
+        assert !has_finding_code(f_ew.view_of(), "OBSOLETE_SKILL_GEM")
+
+        // 5. Manifold Master (50042) free Weapon Mastery nodes (13437, 32805, 46444) are NOT charged
+        //    against paid ascendancy point budget even when free_or_start_node_ids is empty.
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+        let res_no_free = res.clone()
+        res_no_free.free_or_start_node_ids = Set.new<i32>()
+        let st_mm = empty_r12_state()
+        st_mm.asc_nodes = [62386i32, 34463i32, 50042i32, 13437i32, 32805i32, 46444i32, 13437i32]
+        let mm_results = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "w19b03_mm",
+            display_name: "W19B-03 Manifold Master",
+            class_name: "Duelist",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [make_r12_stage(st_mm)],
+        }
+        let mm_ctxs = build_stage_contexts_with_opts(
+            ma_spec, mm_results, mm_results.stages.view_of(), [], res_no_free, [], ov_kind, ov_target, true,
+        )
+        assert mm_ctxs.len() == 1u64
+        // Only 34463 and 50042 are paid (62386 is asc start; 13437/32805/46444 are free Weapon Masteries).
+        assert mm_ctxs[0u64].spent_asc_pts == 2i32
+    }
+}

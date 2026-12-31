@@ -4295,6 +4295,86 @@ fn find_weapon_on_ws_audit(
     .None
 }
 
+fn ascendancy_grant_is_verified(st: sebbuild.poe_types.BuildState, skill_name: str) -> bool {
+    if !sebbuild.poe_gems.skill_is_ascendancy_exclusive(skill_name) {
+        return false
+    }
+    let grant_nid = sebbuild.poe_gems.skill_granting_asc_node(skill_name)
+    if grant_nid == 0i32 || !sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), grant_nid) {
+        return false
+    }
+    let norm_sk = sebbuild.poe_types.norm_key(skill_name)
+    if grant_nid == 30726i32 {
+        match lookup_asc_choice(st.asc_choices.view_of(), 30726i32) {
+            .Some(chosen) => {
+                if norm_sk == "blades of the blackguard" {
+                    chosen == 19496i32
+                } else if norm_sk == "blood of the arena" {
+                    chosen == 49529i32
+                } else if norm_sk == "sand of the dunes" {
+                    chosen == 52303i32
+                } else {
+                    false
+                }
+            },
+            .None => false,
+        }
+    } else {
+        true
+    }
+}
+
+fn audit_pillar_1_foreign_class_starts(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    tree_root: i32,
+    res: AuditResources,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let raw_tree = match res.sim_world {
+        .Some(world) => world.raw_tree,
+        .None => res.raw_tree,
+    }
+    let has_tree = match res.sim_world {
+        .Some(_) => true,
+        .None => res.has_tree,
+    }
+    if !has_tree || tree_root <= 0i32 { return }
+    let st = sr.state
+    let sname = sr.stage_name
+    let seen = Set.new<i32>()
+    let check_lists = [
+        st.shared_nodes.view_of(),
+        st.ws1_nodes.view_of(),
+        st.ws2_nodes.view_of(),
+        st.ws3_nodes.view_of(),
+        st.asc_nodes.view_of(),
+        st.disconnected_nodes.view_of(),
+    ]
+    for lst in check_lists {
+        for nid in lst {
+            if seen.contains(nid) { continue }
+            seen.insert(nid)
+            let is_start = match raw_tree.id_to_raw_idx.lookup(nid) {
+                .Some(idx) => {
+                    if idx >= 0i32 && idx.to_u64() < raw_tree.nodes.len() {
+                        let nd = raw_tree.nodes[idx.to_u64()]
+                        nd.is_class_start || nd.class_start_index >= 0i32
+                    } else {
+                        false
+                    }
+                },
+                .None => false,
+            }
+            if is_start && nid != tree_root {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .Critical, sname, "FOREIGN_CLASS_START_NODE",
+                    "Allocated node $nid is a foreign class starting node (expected class start $tree_root)",
+                )
+            }
+        }
+    }
+}
+
 fn audit_pillar_1_round12(
     sr: sebbuild.poe_types.UnifiedStageResult,
     res: AuditResources,
@@ -4329,7 +4409,24 @@ fn audit_pillar_1_round12(
         let is_default_atk = sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name)
         let verified_item_grant = skill_has_granting_item_on_active_ws(st, eq, grant_uniq)
         let unverified_item_grant = eq.granted_by_item && !is_default_atk && !verified_item_grant
+        let verified_asc_grant = ascendancy_grant_is_verified(st, eq.name)
+        let unverified_asc_grant = eq.granted_by_asc && !verified_asc_grant && !verified_item_grant
         let handled_as_granted = false
+
+        // 0. Reject obsolete/unobtainable PoE2 1.0+ active skill gems (e.g. Flammability merged into Elemental Weakness)
+        if sebbuild.poe_gems.skill_is_obsolete_or_unused(eq.name)
+            || (has_gems
+                && !sebbuild.poe_gems.skill_is_obtainable_in_poe2_1_0(gem_db, eq.name)
+                && !verified_item_grant
+                && !verified_asc_grant
+                && !is_default_atk
+                && grant_uniq.is_empty()
+                && !is_asc_excl) {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Critical, sname, "OBSOLETE_SKILL_GEM",
+                "Skill '${eq.name}' is obsolete or unobtainable in PoE2 1.0+",
+            )
+        }
 
         if !grant_uniq.is_empty() {
             handled_as_granted = true
@@ -4360,28 +4457,7 @@ fn audit_pillar_1_round12(
             if !item_granted_ok {
                 if is_asc_excl {
                     let grant_nid = sebbuild.poe_gems.skill_granting_asc_node(eq.name)
-                    let has_asc_node = grant_nid != 0i32
-                        && sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), grant_nid)
-                    let norm_sk = sebbuild.poe_types.norm_key(eq.name)
-                    let variant_ok = if grant_nid == 30726i32 {
-                        match lookup_asc_choice(st.asc_choices.view_of(), 30726i32) {
-                            .Some(chosen) => {
-                                if norm_sk == "blades of the blackguard" {
-                                    chosen == 19496i32
-                                } else if norm_sk == "blood of the arena" {
-                                    chosen == 49529i32
-                                } else if norm_sk == "sand of the dunes" {
-                                    chosen == 52303i32
-                                } else {
-                                    true
-                                }
-                            },
-                            .None => true,
-                        }
-                    } else {
-                        true
-                    }
-                    if !has_asc_node || !variant_ok {
+                    if !verified_asc_grant {
                         sebbuild.poe_audit_core.push_finding(
                             mut findings, 1i32, .Critical, sname, "MISSING_GRANTING_ASCENDANCY",
                             "Ascendancy skill '${eq.name}' requires ascendancy node $grant_nid (with matching variant choice)",
@@ -4399,21 +4475,26 @@ fn audit_pillar_1_round12(
                             "Ascendancy-granted skill '${eq.name}' has gem_lv=${eq.gem_lv} (>20)",
                         )
                     }
-                }
-                if has_gems && st.char_lv > 0i32 {
-                    match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
-                        .Some(sid) => {
-                            let sk = gem_db.skills[sid.to_u64()]
-                            let auto_lv = sebbuild.poe_gems.skill_auto_granted_level(sk, st.char_lv)
-                            if eq.gem_lv < auto_lv {
-                                sebbuild.poe_audit_core.push_finding(
-                                    mut findings, 1i32, .High, sname, "STALE_GRANTED_SKILL_LEVEL",
-                                    "Ascendancy-granted skill '${eq.name}' has gem_lv=${eq.gem_lv}, below auto-granted level $auto_lv for char_lv=${st.char_lv}",
-                                )
-                            }
-                        },
-                        .None => {},
+                    if has_gems && st.char_lv > 0i32 {
+                        match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
+                            .Some(sid) => {
+                                let sk = gem_db.skills[sid.to_u64()]
+                                let auto_lv = sebbuild.poe_gems.skill_auto_granted_level(sk, st.char_lv)
+                                if eq.gem_lv < auto_lv {
+                                    sebbuild.poe_audit_core.push_finding(
+                                        mut findings, 1i32, .High, sname, "STALE_GRANTED_SKILL_LEVEL",
+                                        "Ascendancy-granted skill '${eq.name}' has gem_lv=${eq.gem_lv}, below auto-granted level $auto_lv for char_lv=${st.char_lv}",
+                                    )
+                                }
+                            },
+                            .None => {},
+                        }
                     }
+                } else if unverified_asc_grant {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 1i32, .Critical, sname, "UNVERIFIED_ASCENDANCY_GRANT",
+                        "Skill '${eq.name}' has granted_by_asc=true without a verified allocated granting ascendancy node and matching variant",
+                    )
                 }
             }
         } else if is_default_atk {
@@ -4443,7 +4524,7 @@ fn audit_pillar_1_round12(
         // Normal skill minimum obtainable gem level check
         if !handled_as_granted
             && (!eq.granted_by_item || unverified_item_grant)
-            && !eq.granted_by_asc
+            && (!eq.granted_by_asc || unverified_asc_grant)
             && !sebbuild.poe_gems.skill_is_item_exclusive(eq.name)
             && !skill_has_granting_item_on_active_ws(st, eq, "")
             && has_gems {
@@ -4803,6 +4884,13 @@ fn xml_stage_index_for_stage(
     .None
 }
 
+fn xml_gem_is_enabled(g_el: sebbuild.poe_pob_runner.XmlElem) -> bool {
+    let raw = sebbuild.poe_export_core.ascii_lower_str(
+        (sebbuild.poe_pob_runner.elem_get_attr(g_el, "enabled") ?? "true").trim()
+    )
+    raw != "false" && raw != "0"
+}
+
 fn audit_pillar_4_xml_parity_with_full(
     stages: [sebbuild.poe_types.UnifiedStageResult],
     full_stages: [sebbuild.poe_types.UnifiedStageResult],
@@ -4850,20 +4938,27 @@ fn audit_pillar_4_xml_parity_with_full(
             for sl_el in sebbuild.poe_pob_runner.elem_findall(item_sets[idx], "Slot") {
                 let sn = sebbuild.poe_pob_runner.elem_get_attr(sl_el, "name") ?? ""
                 let iid = sebbuild.poe_pob_runner.elem_get_attr(sl_el, "itemId") ?? ""
-                if !sn.is_empty() && !iid.is_empty() && iid != "0" {
+                if !sn.is_empty() && !sn.starts_with("Jewel ") && !iid.is_empty() && iid != "0" {
                     if !xml_items_by_id.contains(iid) {
                         sebbuild.poe_audit_core.push_finding(
                             mut findings, 4i32, .Critical, sname, "XML_DANGLING_ITEM_REF",
                             "PoB2 XML ItemSet[${idx + 1u64}] slot '$sn' references missing itemId='$iid'",
+                        )
+                    } else if slot_map.contains(sn) {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, sname, "XML_ITEM_MISMATCH",
+                            "PoB2 XML ItemSet[${idx + 1u64}] has duplicate equipped slot mapping for '$sn'",
                         )
                     } else {
                         slot_map.insert(sn, iid)
                     }
                 }
             }
+            let expected_pob_slots = Set.new<str>()
             for it in st.items {
                 let pob_sl = slot_to_pob_name(it.slot)
                 if pob_sl.is_empty() { continue }
+                expected_pob_slots.insert(pob_sl.clone())
                 match slot_map.lookup(pob_sl) {
                     .Some(iid) => {
                         match xml_items_by_id.lookup(iid) {
@@ -4885,7 +4980,28 @@ fn audit_pillar_4_xml_parity_with_full(
                             },
                         }
                     },
-                    .None => {},
+                    .None => {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, sname, "XML_ITEM_MISMATCH",
+                            "PoB2 XML ItemSet[${idx + 1u64}] is missing expected equipment slot '$pob_sl' for '${it.name}' ('${it.base_name}')",
+                        )
+                    },
+                }
+            }
+            // Match exporter.blood:3275-3281 weapon-set mirroring when Weapon2 is absent.
+            let has_w1 = expected_pob_slots.contains("Weapon 1")
+            let has_o1 = expected_pob_slots.contains("Weapon 2")
+            let has_w2 = expected_pob_slots.contains("Weapon 1 Swap")
+            let has_o2 = expected_pob_slots.contains("Weapon 2 Swap")
+            for (sn, _iid) in slot_map.entries() {
+                let allowed_mirror = !has_w2
+                    && ((sn == "Weapon 1 Swap" && has_w1)
+                        || (!has_o2 && sn == "Weapon 2 Swap" && has_o1))
+                if !expected_pob_slots.contains(sn) && !allowed_mirror {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, sname, "XML_ITEM_MISMATCH",
+                        "PoB2 XML ItemSet[${idx + 1u64}] has unexpected extra equipped slot '$sn' not present in BuildState",
+                    )
                 }
             }
         }
@@ -4979,8 +5095,10 @@ fn audit_pillar_4_xml_parity_with_full(
         // 3. Per-skill support parity, gem level/quality/gemId parity & extra skills
         if idx < skill_sets.len() {
             let xml_names = Vec.new<str>()
+            let xml_enabled = Vec.new<bool>()
             let xml_sups = Vec.new<Vec<str>>()
             let xml_sup_gids = Vec.new<Vec<str>>()
+            let xml_sup_enabled = Vec.new<Vec<bool>>()
             let xml_sets = Vec.new<u8>()
             let xml_lvs = Vec.new<i32>()
             let xml_quals = Vec.new<i32>()
@@ -4996,6 +5114,7 @@ fn audit_pillar_4_xml_parity_with_full(
                 if valid_gems.is_empty() { continue }
                 let g0 = valid_gems[0u64]
                 let g0_name = sebbuild.poe_pob_runner.elem_get_attr(g0, "nameSpec") ?? ""
+                let g0_en = xml_gem_is_enabled(g0)
                 let g0_lv = parse_i32_ascii(sebbuild.poe_pob_runner.elem_get_attr(g0, "level") ?? "1") ?? 1i32
                 let g0_q = parse_i32_ascii(sebbuild.poe_pob_runner.elem_get_attr(g0, "quality") ?? "0") ?? 0i32
                 let g0_gid = sebbuild.poe_pob_runner.elem_get_attr(g0, "gemId") ?? ""
@@ -5007,14 +5126,18 @@ fn audit_pillar_4_xml_parity_with_full(
                 if s2 == "true" { smask = smask | 2u8 }
                 let sups = Vec.new<str>()
                 let sgids = Vec.new<str>()
+                let sens = Vec.new<bool>()
                 for gi in 1u64..valid_gems.len() {
                     let ge = valid_gems[gi]
                     sups.push(sebbuild.poe_pob_runner.elem_get_attr(ge, "nameSpec") ?? "")
                     sgids.push(sebbuild.poe_pob_runner.elem_get_attr(ge, "gemId") ?? "")
+                    sens.push(xml_gem_is_enabled(ge))
                 }
                 xml_names.push(g0_name)
+                xml_enabled.push(g0_en)
                 xml_sups.push(sups)
                 xml_sup_gids.push(sgids)
+                xml_sup_enabled.push(sens)
                 xml_sets.push(smask)
                 xml_lvs.push(g0_lv)
                 xml_quals.push(g0_q)
@@ -5073,6 +5196,12 @@ fn audit_pillar_4_xml_parity_with_full(
                         )
                     }
                 }
+                if !xml_enabled[mi] {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, sname, "XML_GEM_DISABLED",
+                        "PoB2 XML SkillSet[${idx + 1u64}] active skill '${sk.name}' has enabled=\"false\"",
+                    )
+                }
                 // Gem level & quality parity
                 if xml_lvs[mi] != sk.gem_lv {
                     sebbuild.poe_audit_core.push_finding(
@@ -5107,10 +5236,18 @@ fn audit_pillar_4_xml_parity_with_full(
                         )
                     }
                 }
-                // Support gemId parity
+                // Support gemId & enabled parity
                 let s_gids = xml_sup_gids[mi]
                 let s_names = xml_sups[mi]
+                let s_enabled = xml_sup_enabled[mi]
                 for gi in 0u64..s_names.len() {
+                    if gi < s_enabled.len() && !s_enabled[gi]
+                        && sebbuild.poe_audit_core.str_vec_contains(sk.supports.view_of(), s_names[gi]) {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, sname, "XML_GEM_DISABLED",
+                            "PoB2 XML SkillSet[${idx + 1u64}] support '${s_names[gi]}' on skill '${sk.name}' has enabled=\"false\"",
+                        )
+                    }
                     if gi < s_gids.len() && !s_gids[gi].is_empty() {
                         let resolved_sup = resolve_support_name_from_meta_id(s_gids[gi], res, st.skills.view_of())
                         if !resolved_sup.is_empty() && sebbuild.poe_types.norm_key(resolved_sup) != sebbuild.poe_types.norm_key(s_names[gi]) {
@@ -5755,11 +5892,15 @@ fn build_stage_contexts_with_opts(
             .None => {},
         }
 
-        // Exclude free/start/multiple-choice ascendancy nodes from spent_asc_pts and
-        // include ascendancy granted_passive_points in effective_passive_budget.
+        // Exclude free/start/multiple-choice/Manifold-Master-Weapon-Mastery ascendancy nodes
+        // from spent_asc_pts and include ascendancy granted_passive_points in effective_passive_budget.
         let spent_asc_pts = 0i32
         let bonus_asc_passives = 0i32
+        let seen_asc = Set.new<i32>()
+        let has_manifold_master = sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), 50042i32)
         for nid in st.asc_nodes {
+            if seen_asc.contains(nid) { continue }
+            seen_asc.insert(nid)
             let is_free_or_start = res.free_or_start_node_ids.contains(nid)
             if res.has_tree {
                 match res.raw_tree.id_to_raw_idx.lookup(nid) {
@@ -5767,7 +5908,8 @@ fn build_stage_contexts_with_opts(
                         let ri_u = ri.to_u64()
                         if ri_u < res.raw_tree.nodes.len() {
                             let rn = res.raw_tree.nodes[ri_u]
-                            if rn.is_ascendancy_start {
+                            if rn.is_ascendancy_start
+                                || (has_manifold_master && !rn.ascendancy_id.is_empty() && rn.name.starts_with("Weapon Mastery:")) {
                                 is_free_or_start = true
                             }
                             if rn.granted_passive_points > 0i32 {
@@ -5920,6 +6062,27 @@ fn build_stage_contexts_with_opts(
             }
         }
 
+        let unverified_asc_skills = Vec.new<str>()
+        let unverified_item_skills = Vec.new<str>()
+        for eq in st.skills {
+            if !eq.enabled { continue }
+            let grant_uniq = sebbuild.poe_gems.skill_granting_unique_name(eq.name)
+            let is_default_atk = sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name)
+            let verified_item_grant = skill_has_granting_item_on_active_ws(st, eq, grant_uniq)
+            if eq.granted_by_item && !is_default_atk && !verified_item_grant {
+                let norm_nm = sebbuild.poe_types.norm_key(eq.name)
+                if !sebbuild.poe_audit_core.str_vec_contains(unverified_item_skills.view_of(), norm_nm) {
+                    unverified_item_skills.push(norm_nm)
+                }
+            }
+            if eq.granted_by_asc && !ascendancy_grant_is_verified(st, eq.name) && !verified_item_grant {
+                let norm_nm = sebbuild.poe_types.norm_key(eq.name)
+                if !sebbuild.poe_audit_core.str_vec_contains(unverified_asc_skills.view_of(), norm_nm) {
+                    unverified_asc_skills.push(norm_nm)
+                }
+            }
+        }
+
         ctxs.push(sebbuild.poe_audit_core.StageAuditContext {
             stage_spec: sp_opt,
             is_fast_mode: results.config.is_fast,
@@ -5972,6 +6135,8 @@ fn build_stage_contexts_with_opts(
             required_slots_count: req_slots,
             exp_clear_dps_floor: exp_floor,
             allow_unverified_pob_ehp: allow_unverified_pob_ehp,
+            unverified_ascendancy_skills: unverified_asc_skills,
+            unverified_item_skills: unverified_item_skills,
             prev_stage: prev_sr_opt.clone(),
             earlier_stages: earlier_stages,
         })
@@ -6621,8 +6786,16 @@ pub fn audit_unified_results_with_options(
             .Some(jm) => (jm.asc_assume_surrounded, jm.boots_ms_pct),
             .None => (false, 0.0),
         }
+        let own_tree_root = if spec.tree_root > 0i32 {
+            spec.tree_root
+        } else if full_results.tree_root > 0i32 {
+            full_results.tree_root
+        } else {
+            sebbuild.poe_tree_data.class_start_node_id(spec.class_name)
+        }
         audit_pillar_1_extra_items(sr, sp_opt, wm, assume_surr, res, mut extra_findings)
         audit_pillar_1_round12(sr, res, ov_kind, ov_target, mut extra_findings)
+        audit_pillar_1_foreign_class_starts(sr, own_tree_root, res, mut extra_findings)
         audit_pillar_1_core_helpers(sr, boots_ms_pct, mut extra_findings)
         ws_metrics_list.push(wm)
     }
