@@ -1226,3 +1226,159 @@ test "W18A-04: Eternal Youth 0.5x Life flask recovery and Oasis 1.3x Life & Mana
     assert approx(o_both.stats.get(EX_LIFE_FLASK_CLEAR_S), 0.65 * o_base.stats.get(EX_LIFE_FLASK_CLEAR_S), 1e-6)
     assert approx(o_both.stats.get(EX_MANA_FLASK_CLEAR_S), 1.3 * o_base.stats.get(EX_MANA_FLASK_CLEAR_S), 1e-6)
 }
+
+test "W19A-05: travel attrs reject non-generic nodes (CI 56349) and deduplicate generic node 20874" {
+    let base = mk_state("Warrior", 10i32, 80i32, [20874i32, KS_CHAOS_INOCULATION], [], [])
+    let o_base = resolve_ws_stats(base, 1u8, [], [], [], [])
+
+    let st = mk_state("Warrior", 10i32, 80i32, [20874i32, KS_CHAOS_INOCULATION], [], [])
+    st.travel_attrs = [
+        (KS_CHAOS_INOCULATION, .Str),
+        (20874i32, .Str),
+        (20874i32, .Str),
+        (20874i32, .Dex),
+    ]
+
+    // CSR allowlist: only node 20874 has NODE_FLAG_ATTR (Chaos Inoculation 56349 does not).
+    let raw_ids: [i32; 2] = [20874i32, KS_CHAOS_INOCULATION]
+    let node_flags: [u8; 2] = [sebbuild.poe_types.NODE_FLAG_ATTR, 0u8]
+    let generic_set = build_generic_attr_node_set(raw_ids, node_flags)
+    assert generic_set.contains(20874i32)
+    assert !generic_set.contains(KS_CHAOS_INOCULATION)
+
+    // Direct helper check: CI 56349 yields 0, duplicates on 20874 grant +5 once (first valid entry wins).
+    let active = std.Set.new<i32>()
+    active.insert(20874i32)
+    active.insert(KS_CHAOS_INOCULATION)
+    let (hs, hd, hi) = count_validated_travel_attrs(st.travel_attrs.view_of(), active, true, generic_set)
+    assert approx(hs, 5.0, 1e-9)
+    assert approx(hd, 0.0, 1e-9)
+    assert approx(hi, 0.0, 1e-9)
+
+    // Full resolver check with explicit generic filter.
+    let o_full = resolve_ws_stats_full(
+        st,
+        1u8,
+        [],
+        [],
+        [],
+        [],
+        generic_set,
+        ResolveStatsOpts { has_generic_attr_filter: true },
+    )
+    assert approx(o_full.str_val - o_base.str_val, 5.0, 1e-9)
+    assert approx(o_full.dex_val - o_base.dex_val, 0.0, 1e-9)
+    assert approx(o_full.int_val - o_base.int_val, 0.0, 1e-9)
+
+    // Non-generic arbitrary node ID (not in generic_set) must also be rejected when filter is enabled.
+    let st_arb = mk_state("Warrior", 10i32, 80i32, [20874i32, 12345i32], [], [])
+    st_arb.travel_attrs = [(12345i32, .Str), (20874i32, .Int)]
+    let generic_set2 = build_generic_attr_node_set(raw_ids, node_flags)
+    let o_arb = resolve_ws_stats_full(
+        st_arb,
+        1u8,
+        [],
+        [],
+        [],
+        [],
+        generic_set2,
+        ResolveStatsOpts { has_generic_attr_filter: true },
+    )
+    assert approx(o_arb.str_val - o_base.str_val, 0.0, 1e-9)
+    assert approx(o_arb.int_val - o_base.int_val, 5.0, 1e-9)
+
+    // Legacy resolve_ws_stats (without CSR set) still rejects CI 56349 and deduplicates 20874.
+    let o_leg = resolve_ws_stats(st, 1u8, [], [], [], [])
+    assert approx(o_leg.str_val - o_base.str_val, 5.0, 1e-9)
+    assert approx(o_leg.dex_val - o_base.dex_val, 0.0, 1e-9)
+    assert approx(o_leg.int_val - o_base.int_val, 0.0, 1e-9)
+}
+
+test "W19A-05: explicit Timeless converted keystone mask (Priority-1 timeless_passives_1.0.json)" {
+    let body = mk_item(.Body, .Rare, "Hybrid Body", "Silk Plate")
+    body.local.es = 100.0
+    body.local.armour = 100.0
+    body.local.evasion = 100.0
+
+    // Warrior base: 15 Str / 7 Dex / 7 Int -> add deltas to hit exactly 200 Str, 200 Dex, 200 Int.
+    let td: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 185.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEX, val: 193.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INT, val: 193.0 },
+    ]
+
+    // State with populated raw jewel strings (must be IGNORED when explicit mask is empty).
+    let st_raw = mk_state("Warrior", 10i32, 80i32, [], [], [body.clone()])
+    st_raw.jewels = [
+        sebbuild.poe_types.JewelRecord {
+            kind: .HeroicTragedy,
+            socket_nid: 26725i32,
+            name: "Heroic Tragedy",
+            base_name: "Timeless Jewel",
+            keystone_name: "Black Scythe Training",
+            mod_keys: ["timeless_keystone:Circular Teachings", "timeless_keystone:Knightly Tenets"],
+            mod_vals: [1.0, 1.0],
+        },
+        sebbuild.poe_types.JewelRecord {
+            kind: .UndyingHate,
+            socket_nid: 36634i32,
+            name: "Undying Hate",
+            base_name: "Timeless Jewel",
+            keystone_name: "Sacrifice of Mind",
+        },
+    ]
+
+    // 1. Empty explicit mask does NOT falsely activate unconquered raw jewel keystones.
+    let o_empty = resolve_ws_stats_with_timeless(st_raw, 1u8, td, [], [], [], true, 0u64)
+    let o_plain = resolve_ws_stats(mk_state("Warrior", 10i32, 80i32, [], [], [body.clone()]), 1u8, td, [], [], [])
+    assert approx(o_empty.max_life, o_plain.max_life, 1e-6)
+    assert approx(o_empty.max_es, o_plain.max_es, 1e-6)
+    assert approx(o_empty.armour, o_plain.armour, 1e-6)
+    assert approx(o_empty.evasion, o_plain.evasion, 1e-6)
+    assert approx(o_empty.max_mana, o_plain.max_mana, 1e-6)
+    assert approx(o_empty.accuracy, o_plain.accuracy, 1e-6)
+    assert approx(o_empty.stats.get(EX_MANA_REGEN_RATE_MULT), o_plain.stats.get(EX_MANA_REGEN_RATE_MULT), 1e-9)
+
+    // State with NO jewels at all: explicit mask alone activates each keystone.
+    let st_no_jewels = mk_state("Warrior", 10i32, 80i32, [], [], [body])
+
+    // 2. Black Scythe Training (`kalguur_keystone_1`): 200 Str -> +100% inc ES, no inherent Str->Life.
+    let m_bst = timeless_keystone_mask_from_names(["Black Scythe Training"])
+    assert m_bst == TKF_BLACK_SCYTHE_TRAINING
+    let o_bst = resolve_ws_stats_with_timeless(st_no_jewels, 1u8, td, [], [], [], true, m_bst)
+    // Life = (16 + 12*80 + 0 + 20) * 1.05 = 1045.8 (drops 2*200*1.05 = 420.0 Life).
+    assert approx(o_bst.max_life, 1045.8, 1e-4)
+    assert approx(o_plain.max_life - o_bst.max_life, 420.0, 1e-4)
+    // ES = 100 * (1 + 0.30 + 1.00) = 230.0 (+100.0 over plain 130.0).
+    assert approx(o_bst.max_es, 230.0, 1e-6)
+    assert approx(o_bst.max_es - o_plain.max_es, 100.0, 1e-6)
+
+    // 3. Circular Teachings (`kalguur_keystone_2`): 200 Dex -> +100% inc Armour, no inherent Dex->Accuracy.
+    let m_ct = timeless_keystone_mask_from_names(["Circular Teachings"])
+    assert m_ct == TKF_CIRCULAR_TEACHINGS
+    let o_ct = resolve_ws_stats_with_timeless(st_no_jewels, 1u8, td, [], [], [], true, m_ct)
+    assert approx(o_ct.accuracy, 474.0, 1e-6)
+    assert approx(o_ct.armour, 230.0, 1e-6)
+    assert approx(o_ct.armour - o_plain.armour, 100.0, 1e-6)
+
+    // 4. Knightly Tenets (`kalguur_keystone_3`): 200 Int -> +100% inc Evasion, no inherent Int->Mana.
+    let m_kt = timeless_keystone_mask_from_names(["timeless_keystone:Knightly Tenets"])
+    assert m_kt == TKF_KNIGHTLY_TENETS
+    let o_kt = resolve_ws_stats_with_timeless(st_no_jewels, 1u8, td, [], [], [], true, m_kt)
+    assert approx(o_kt.max_mana, 367.5, 1e-4)
+    assert approx(o_kt.evasion, 107.0 * 2.30, 1e-6)
+
+    // 5. Sacrifice of Mind (`abyss_keystone_3`): 50% less Mana Regen Rate.
+    let m_sm = timeless_keystone_mask_from_names(["Sacrifice of Mind"])
+    assert m_sm == TKF_SACRIFICE_OF_MIND
+    let o_sm = resolve_ws_stats_with_timeless(st_no_jewels, 1u8, td, [], [], [], true, m_sm)
+    assert approx(o_sm.stats.get(EX_MANA_REGEN_RATE_MULT), 0.5 * o_plain.stats.get(EX_MANA_REGEN_RATE_MULT), 1e-9)
+    assert approx(o_sm.stats.get(EX_MANA_REGEN_OUT_S), 0.5 * o_plain.stats.get(EX_MANA_REGEN_OUT_S), 1e-6)
+
+    // 6. Legacy fallback (`has_explicit_timeless_mask == false`) still reads `state.jewels`.
+    let o_fb = resolve_ws_stats_with_timeless(st_raw, 1u8, td, [], [], [], false, 0u64)
+    assert approx(o_fb.max_es, 230.0, 1e-6)
+    assert approx(o_fb.armour, 230.0, 1e-6)
+    assert approx(o_fb.evasion, 107.0 * 2.30, 1e-6)
+    assert approx(o_fb.stats.get(EX_MANA_REGEN_RATE_MULT), 0.5 * o_plain.stats.get(EX_MANA_REGEN_RATE_MULT), 1e-9)
+}

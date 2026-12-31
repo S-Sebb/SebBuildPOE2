@@ -753,8 +753,73 @@ pub fn active_items_for_ws(items: [sebbuild.poe_types.LiteralItem], ws: u8) -> V
     out
 }
 
+// Builds the set of generic attribute node IDs (`is_generic_attribute == true` / `NODE_FLAG_ATTR`)
+// from parallel CSR arrays (`TreeGraphCSR.raw_ids` and `TreeGraphCSR.flags`).
+pub fn build_generic_attr_node_set(raw_ids: [i32], node_flags: [u8]) -> std.Set<i32> {
+    let out = std.Set.new<i32>()
+    let n = std.num.min(raw_ids.len(), node_flags.len())
+    for i in 0u64..n {
+        if (node_flags[i] & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8 {
+            out.insert(raw_ids[i])
+        }
+    }
+    out
+}
+
+// Validates and deduplicates travel attribute entries against `active_nids` and an optional
+// `generic_attr_nids` allowlist (`is_generic_attribute == true` in `tree-1.0.0.json` /
+// `NODE_FLAG_ATTR` in `TreeGraphCSR`).
+// Returns `(str_bonus, dex_bonus, int_bonus)` (+5 per unique valid generic travel node).
+// Deduplicates by `node_id` (first valid entry wins, matching `poe_opt_travel_gems` convention).
+// When `has_generic_filter` is `false` (legacy callers without tree metadata), known
+// keystone/notable/ascendancy node IDs (`node_flag_bit(nid) != 0u64`) are still rejected.
+pub fn count_validated_travel_attrs(
+    travel_attrs: [(i32, sebbuild.poe_types.TravelAttr)],
+    active_nids: std.Set<i32>,
+    has_generic_filter: bool,
+    generic_attr_nids: std.Set<i32>,
+) -> (f64, f64, f64) {
+    let add_str: f64 = 0.0
+    let add_dex: f64 = 0.0
+    let add_int: f64 = 0.0
+    let seen = std.Set.new<i32>()
+    for ta in travel_attrs {
+        let nid = ta.0
+        if !active_nids.contains(nid) {
+            continue
+        }
+        if has_generic_filter {
+            if !generic_attr_nids.contains(nid) {
+                continue
+            }
+        } else if node_flag_bit(nid) != 0u64 {
+            continue
+        }
+        if seen.contains(nid) {
+            continue
+        }
+        seen.insert(nid)
+        match ta.1 {
+            .Str => add_str = add_str + 5.0,
+            .Dex => add_dex = add_dex + 5.0,
+            .Int => add_int = add_int + 5.0,
+            .Dmg => {},
+        }
+    }
+    (add_str, add_dex, add_int)
+}
+
+// Optional validation overrides for `resolve_ws_stats_full` (prevents transposing bool flags).
+@derive(Copy, Eq, Show)
+pub struct ResolveStatsOpts {
+    pub has_generic_attr_filter: bool = false,
+    pub has_explicit_timeless_mask: bool = false,
+    pub explicit_timeless_mask: u64 = 0u64,
+}
+
 // ---------------------------------------------------------------------------
-// Primary Entry Point: `resolve_ws_stats`
+// Primary Entry Points: `resolve_ws_stats`, `resolve_ws_stats_with_timeless`,
+// and `resolve_ws_stats_full`
 // ---------------------------------------------------------------------------
 pub fn resolve_ws_stats(
     state: sebbuild.poe_types.BuildState,
@@ -763,6 +828,58 @@ pub fn resolve_ws_stats(
     jewel_deltas: [sebbuild.poe_types.StatDelta],
     campaign_deltas: [sebbuild.poe_types.StatDelta],
     prim_pre_deltas: [sebbuild.poe_types.StatDelta],
+) -> sebbuild.poe_types.ResolvedWeaponSetStats {
+    resolve_ws_stats_full(
+        state,
+        ws,
+        tree_deltas,
+        jewel_deltas,
+        campaign_deltas,
+        prim_pre_deltas,
+        std.Set.new<i32>(),
+        ResolveStatsOpts {},
+    )
+}
+
+// Resolves weapon-set stats using an explicit geometry-verified Timeless converted keystone
+// bitmask (built via `timeless_keystone_mask_from_names` from `granted_keystone_names`).
+// When `has_explicit_timeless_mask` is `true`, Timeless keystones are driven solely by
+// `explicit_timeless_mask` (zero raw-string jewel fallback).
+pub fn resolve_ws_stats_with_timeless(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    tree_deltas: [sebbuild.poe_types.StatDelta],
+    jewel_deltas: [sebbuild.poe_types.StatDelta],
+    campaign_deltas: [sebbuild.poe_types.StatDelta],
+    prim_pre_deltas: [sebbuild.poe_types.StatDelta],
+    has_explicit_timeless_mask: bool,
+    explicit_timeless_mask: u64,
+) -> sebbuild.poe_types.ResolvedWeaponSetStats {
+    resolve_ws_stats_full(
+        state,
+        ws,
+        tree_deltas,
+        jewel_deltas,
+        campaign_deltas,
+        prim_pre_deltas,
+        std.Set.new<i32>(),
+        ResolveStatsOpts {
+            has_generic_attr_filter: false,
+            has_explicit_timeless_mask: has_explicit_timeless_mask,
+            explicit_timeless_mask: explicit_timeless_mask,
+        },
+    )
+}
+
+pub fn resolve_ws_stats_full(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    tree_deltas: [sebbuild.poe_types.StatDelta],
+    jewel_deltas: [sebbuild.poe_types.StatDelta],
+    campaign_deltas: [sebbuild.poe_types.StatDelta],
+    prim_pre_deltas: [sebbuild.poe_types.StatDelta],
+    generic_attr_nids: std.Set<i32>,
+    opts: ResolveStatsOpts,
 ) -> sebbuild.poe_types.ResolvedWeaponSetStats {
     let eff_ws: u8 = if ws == 2u8 { 2u8 } else if ws == 3u8 { 3u8 } else { 1u8 }
 
@@ -800,19 +917,25 @@ pub fn resolve_ws_stats(
         }
     }
 
-    // Travel attribute bonuses (+5 per active allocated travel node for Str/Dex/Int).
-    // Strictly isolated to active nodes for `eff_ws` (shared + disconnected + asc + ws nodes).
+    // Travel attribute bonuses (+5 per unique active allocated generic travel node).
+    // Strictly isolated to active nodes for `eff_ws` (shared + disconnected + asc + ws nodes),
+    // deduplicated by `node_id`, and validated against `generic_attr_nids` when supplied.
     if state.travel_attrs.len() > 0u64 {
         let active_nids = build_active_node_set(state, eff_ws)
-        for ta in state.travel_attrs.view_of() {
-            if active_nids.contains(ta.0) {
-                match ta.1 {
-                    .Str => ts.add(sebbuild.poe_types.STAT_STR, 5.0),
-                    .Dex => ts.add(sebbuild.poe_types.STAT_DEX, 5.0),
-                    .Int => ts.add(sebbuild.poe_types.STAT_INT, 5.0),
-                    .Dmg => {},
-                }
-            }
+        let (ta_str, ta_dex, ta_int) = count_validated_travel_attrs(
+            state.travel_attrs.view_of(),
+            active_nids,
+            opts.has_generic_attr_filter,
+            generic_attr_nids,
+        )
+        if ta_str != 0.0 {
+            ts.add(sebbuild.poe_types.STAT_STR, ta_str)
+        }
+        if ta_dex != 0.0 {
+            ts.add(sebbuild.poe_types.STAT_DEX, ta_dex)
+        }
+        if ta_int != 0.0 {
+            ts.add(sebbuild.poe_types.STAT_INT, ta_int)
         }
     }
 
@@ -1355,46 +1478,53 @@ pub fn resolve_ws_stats(
     let has_ct = false
     let has_kt = false
     let has_sac_mind = false
-    for jr in state.jewels.view_of() {
-        let kn = sebbuild.poe_types.norm_key(jr.keystone_name)
-        let ld = sebbuild.poe_types.norm_key(jr.leader)
-        let jn = sebbuild.poe_types.norm_key(jr.name)
-        // W5-15 / W6-07: Only activate Black Scythe Training when a keystone in radius
-        // is actually conquered (`jr.keystone_name == "Black Scythe Training"` or explicit
-        // `timeless_keystone:*` mod key). Never infer from `jr.leader` / `jr.name` containing
-        // "vorana" alone (e.g. Heroic Tragedy Vorana seed 779 at socket 32763).
-        if kn == "black scythe training" {
-            has_bst = true
-        }
-        if kn == "circular teachings"
-            || (jr.kind == .HeroicTragedy && (kn == "medved" || (ld.is_empty() && jn.contains("circular teachings"))))
-        {
-            has_ct = true
-        }
-        if kn == "knightly tenets"
-            || (jr.kind == .HeroicTragedy && (kn == "olroth" || (ld.is_empty() && jn.contains("knightly tenets"))))
-        {
-            has_kt = true
-        }
-        if kn == "sacrifice of mind"
-            || (jr.kind == .UndyingHate && (kn == "kurgal" || (ld.is_empty() && jn.contains("sacrifice of mind"))))
-        {
-            has_sac_mind = true
-        }
-        let n_mk = std.num.min(jr.mod_keys.len(), jr.mod_vals.len())
-        for mi in 0u64..n_mk {
-            if jr.mod_vals[mi] <= 0.0 {
-                continue
-            }
-            let mk = sebbuild.poe_types.norm_key(jr.mod_keys[mi])
-            if mk == "timeless_keystone:black scythe training" || mk == "black scythe training" {
+    if opts.has_explicit_timeless_mask {
+        has_bst = (opts.explicit_timeless_mask & TKF_BLACK_SCYTHE_TRAINING) != 0u64
+        has_ct = (opts.explicit_timeless_mask & TKF_CIRCULAR_TEACHINGS) != 0u64
+        has_kt = (opts.explicit_timeless_mask & TKF_KNIGHTLY_TENETS) != 0u64
+        has_sac_mind = (opts.explicit_timeless_mask & TKF_SACRIFICE_OF_MIND) != 0u64
+    } else {
+        for jr in state.jewels.view_of() {
+            let kn = sebbuild.poe_types.norm_key(jr.keystone_name)
+            let ld = sebbuild.poe_types.norm_key(jr.leader)
+            let jn = sebbuild.poe_types.norm_key(jr.name)
+            // W5-15 / W6-07: Only activate Black Scythe Training when a keystone in radius
+            // is actually conquered (`jr.keystone_name == "Black Scythe Training"` or explicit
+            // `timeless_keystone:*` mod key). Never infer from `jr.leader` / `jr.name` containing
+            // "vorana" alone (e.g. Heroic Tragedy Vorana seed 779 at socket 32763).
+            if kn == "black scythe training" {
                 has_bst = true
-            } else if mk == "timeless_keystone:circular teachings" || mk == "circular teachings" {
+            }
+            if kn == "circular teachings"
+                || (jr.kind == .HeroicTragedy && (kn == "medved" || (ld.is_empty() && jn.contains("circular teachings"))))
+            {
                 has_ct = true
-            } else if mk == "timeless_keystone:knightly tenets" || mk == "knightly tenets" {
+            }
+            if kn == "knightly tenets"
+                || (jr.kind == .HeroicTragedy && (kn == "olroth" || (ld.is_empty() && jn.contains("knightly tenets"))))
+            {
                 has_kt = true
-            } else if mk == "timeless_keystone:sacrifice of mind" || mk == "sacrifice of mind" {
+            }
+            if kn == "sacrifice of mind"
+                || (jr.kind == .UndyingHate && (kn == "kurgal" || (ld.is_empty() && jn.contains("sacrifice of mind"))))
+            {
                 has_sac_mind = true
+            }
+            let n_mk = std.num.min(jr.mod_keys.len(), jr.mod_vals.len())
+            for mi in 0u64..n_mk {
+                if jr.mod_vals[mi] <= 0.0 {
+                    continue
+                }
+                let mk = sebbuild.poe_types.norm_key(jr.mod_keys[mi])
+                if mk == "timeless_keystone:black scythe training" || mk == "black scythe training" {
+                    has_bst = true
+                } else if mk == "timeless_keystone:circular teachings" || mk == "circular teachings" {
+                    has_ct = true
+                } else if mk == "timeless_keystone:knightly tenets" || mk == "knightly tenets" {
+                    has_kt = true
+                } else if mk == "timeless_keystone:sacrifice of mind" || mk == "sacrifice of mind" {
+                    has_sac_mind = true
+                }
             }
         }
     }

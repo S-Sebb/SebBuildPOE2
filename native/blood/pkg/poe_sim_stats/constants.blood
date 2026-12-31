@@ -70,6 +70,50 @@ pub const KF_ETERNAL_YOUTH: u64 = 1u64 << 31u64
 pub const KF_OASIS: u64 = 1u64 << 32u64
 
 // ---------------------------------------------------------------------------
+// Timeless converted keystone bitmask
+// Priority-1: `data/poe2db_1.0/timeless_passives_1.0.json`
+//   Heroic Tragedy (`kalguur_keystone_1..3`, lines 346-369):
+//     - Black Scythe Training: Gain no inherent bonus from Strength; 1% inc ES per 2 Strength.
+//     - Circular Teachings:    Gain no inherent bonus from Dexterity; 1% inc Armour per 2 Dexterity.
+//     - Knightly Tenets:       Gain no inherent bonus from Intelligence; 1% inc Evasion Rating per 2 Intelligence.
+//   Undying Hate (`abyss_keystone_1..5`, lines 1378-1415):
+//     - Sacrifice of Mind:     Mana Recovery from Regeneration Overflows max Mana; 50% less Mana Regen Rate.
+// ---------------------------------------------------------------------------
+pub const TKF_BLACK_SCYTHE_TRAINING: u64 = 1u64 << 0u64
+pub const TKF_CIRCULAR_TEACHINGS: u64 = 1u64 << 1u64
+pub const TKF_KNIGHTLY_TENETS: u64 = 1u64 << 2u64
+pub const TKF_SACRIFICE_OF_MIND: u64 = 1u64 << 3u64
+pub const TKF_SACRIFICE_OF_FLESH: u64 = 1u64 << 4u64
+pub const TKF_SACRIFICE_OF_LOYALTY: u64 = 1u64 << 5u64
+pub const TKF_SACRIFICE_OF_BLOOD: u64 = 1u64 << 6u64
+pub const TKF_SACRIFICE_OF_SIGHT: u64 = 1u64 << 7u64
+
+pub fn timeless_keystone_mask_from_names(names: [str]) -> u64 {
+    let mask = 0u64
+    for raw in names {
+        let kn = sebbuild.poe_types.norm_key(raw)
+        if kn == "black scythe training" || kn == "timeless_keystone:black scythe training" {
+            mask = mask | TKF_BLACK_SCYTHE_TRAINING
+        } else if kn == "circular teachings" || kn == "timeless_keystone:circular teachings" {
+            mask = mask | TKF_CIRCULAR_TEACHINGS
+        } else if kn == "knightly tenets" || kn == "timeless_keystone:knightly tenets" {
+            mask = mask | TKF_KNIGHTLY_TENETS
+        } else if kn == "sacrifice of mind" || kn == "timeless_keystone:sacrifice of mind" {
+            mask = mask | TKF_SACRIFICE_OF_MIND
+        } else if kn == "sacrifice of flesh" || kn == "timeless_keystone:sacrifice of flesh" {
+            mask = mask | TKF_SACRIFICE_OF_FLESH
+        } else if kn == "sacrifice of loyalty" || kn == "timeless_keystone:sacrifice of loyalty" {
+            mask = mask | TKF_SACRIFICE_OF_LOYALTY
+        } else if kn == "sacrifice of blood" || kn == "timeless_keystone:sacrifice of blood" {
+            mask = mask | TKF_SACRIFICE_OF_BLOOD
+        } else if kn == "sacrifice of sight" || kn == "timeless_keystone:sacrifice of sight" {
+            mask = mask | TKF_SACRIFICE_OF_SIGHT
+        }
+    }
+    mask
+}
+
+// ---------------------------------------------------------------------------
 // 34 Legacy Bespoke Unique Bitflags
 // ---------------------------------------------------------------------------
 pub const UF_ABYSSUS: u64 = 1u64 << 0u64
