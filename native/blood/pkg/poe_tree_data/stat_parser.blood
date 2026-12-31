@@ -2266,9 +2266,7 @@ fn parse_clause(
         match extract_first_num(sl) {
             .Some(v) => {
                 if contains_sub(sl, "all elemental") {
-                    add_delta(mut out, sebbuild.poe_types.STAT_FIRE_RES, v)
-                    add_delta(mut out, sebbuild.poe_types.STAT_COLD_RES, v)
-                    add_delta(mut out, sebbuild.poe_types.STAT_LIGHT_RES, v)
+                    add_delta(mut out, sebbuild.poe_types.STAT_ALL_ELE_RES, v)
                     return 0i32
                 }
                 if contains_sub(sl, "fire") { add_delta(mut out, sebbuild.poe_types.STAT_FIRE_RES, v); return 0i32 }
