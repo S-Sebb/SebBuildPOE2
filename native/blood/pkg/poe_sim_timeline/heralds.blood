@@ -606,9 +606,19 @@ pub fn step_herald_effects_session(
     st.util.smark_crit_acc = 0.0
     st.util.smark_uses_left = 0i32
     st.util.ic_destabilised_until = -1.0
-    st.mob_hp = cfg.pack_hp
+    let next_pack_hp: f64 = if cfg.clear_target_life > 0.0 {
+        cfg.clear_target_life
+    } else {
+        cfg.pack_hp
+    }
+    st.mob_hp = next_pack_hp
+    st.target_max_life = next_pack_hp
+    st.cur_target_max_life = next_pack_hp
     st.mob_bl = 0.0
     st.mob_decay = 0.0
+    st.last_war_banner_glory_t = -10.0
+    st.last_def_banner_glory_t = -10.0
+    st.last_dread_banner_glory_t = -10.0
     st.last_pack_kill_t = t_death
     // Walking to the next pack breaks stationary state (e.g. Dauntless).
     st.stationary_s = 0.0

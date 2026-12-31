@@ -110,21 +110,46 @@ pub fn record_remnant_collected(mut st: TimelineState, t: f64) {
     }
 }
 
-pub fn compute_remnant_effect_mult(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
-    if cfg.remnant_inc_effect_pct <= 0.0 {
-        return 1.0
+pub fn count_active_remnants(st: TimelineState, cfg: TimelineConfig, t: f64) -> i32 {
+    let flame_dur: f64 = if cfg.itb_purple_buff_dur_s > 0.0 {
+        cfg.itb_purple_buff_dur_s
+    } else {
+        8.0
     }
-    if cfg.remnant_delay_s <= 0.0 {
-        return 1.0 + cfg.remnant_inc_effect_pct / 100.0
-    }
+    let delay: f64 = std.f64.max(0.0, cfg.remnant_delay_s)
+    let c: i32 = 0i32
     let n: i32 = st.remnant_collected_len
     for i in 0i32..n {
         let ct: f64 = st.remnant_collected_t[i.to_u64()]
-        if t >= ct + cfg.remnant_delay_s - 1e-9 {
-            return 1.0 + cfg.remnant_inc_effect_pct / 100.0
+        let start_t: f64 = ct + delay
+        if t >= start_t - 1e-9 && t < start_t + flame_dur - 1e-9 {
+            c = c + 1i32
         }
     }
-    1.0
+    c
+}
+
+pub fn compute_remnant_bonus_inc_eff_pct(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
+    if cfg.remnant_inc_effect_pct <= 0.0 {
+        return 0.0
+    }
+    if cfg.remnant_delay_s <= 0.0 {
+        return cfg.remnant_inc_effect_pct
+    }
+    if count_active_remnants(st, cfg, t) > 0i32 {
+        return cfg.remnant_inc_effect_pct
+    }
+    0.0
+}
+
+pub fn compute_remnant_effect_mult(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
+    1.0 + compute_remnant_bonus_inc_eff_pct(st, cfg, t) / 100.0
+}
+
+/// Return completed integer seconds accumulated for Stoicism I/II
+/// (`Stoicism_II.txt`: "gain 5% more Damage every second, up to 20%").
+pub fn stoicism_completed_seconds(st: TimelineState) -> f64 {
+    std.f64.floor(std.f64.max(0.0, st.stoicism_s))
 }
 
 // ---------------------------------------------------------------------------
@@ -505,6 +530,7 @@ pub fn step_utility_casts_session(
     let eff_rd_dmg: f64 = if st.util.rd_own_hit_dmg > 0.0 { st.util.rd_own_hit_dmg } else { st.util.rd_hit_dmg }
     let eff_rd_atk_s: f64 = if st.util.rd_own_attack_time_s > 0.0 { st.util.rd_own_attack_time_s } else { st.util.rd_atk_time_s }
     let eff_rd_mana: f64 = if st.util.rd_own_hit_dmg > 0.0 { st.util.rd_own_mana_cost } else { st.util.rd_mana_cost }
+    let eff_rd_life: f64 = st.util.rd_own_life_cost
     if !is_boss
         && st.util.has_rd_sword
         && eff_rd_dmg > 0.0
@@ -513,8 +539,15 @@ pub fn step_utility_casts_session(
         && t >= st.util.next_rd_frenzy_t - 1e-9
     {
         let rd_dt: f64 = std.f64.max(0.20, eff_rd_atk_s)
+        let target_max_hp: f64 = if st.cur_target_max_life > 0.0 {
+            st.cur_target_max_life
+        } else if st.target_max_life > 0.0 {
+            st.target_max_life
+        } else {
+            std.f64.max(1.0, cfg.pack_hp)
+        }
         let cull_frac: f64 = if st.scenario.is_expedition() { 0.20 } else { 0.35 }
-        let culled: bool = cfg.monster_base_life > 0.0 && st.mob_hp <= cull_frac * cfg.monster_base_life
+        let culled: bool = target_max_hp > 0.0 && st.mob_hp <= cull_frac * target_max_hp + 1e-9
         let dealt: f64 = if culled {
             std.f64.max(eff_rd_dmg, st.mob_hp)
         } else {
@@ -525,9 +558,19 @@ pub fn step_utility_casts_session(
         let killed: bool = culled || st.mob_hp <= 0.0
         if killed {
             st.packs_killed = st.packs_killed + 1i32
-            st.mob_hp = std.f64.max(1.0, cfg.pack_hp)
+            let respawn_hp: f64 = if cfg.clear_target_life > 0.0 {
+                cfg.clear_target_life
+            } else {
+                std.f64.max(1.0, cfg.pack_hp)
+            }
+            st.mob_hp = respawn_hp
+            st.target_max_life = respawn_hp
+            st.cur_target_max_life = respawn_hp
             st.mob_bl = 0.0
             st.mob_decay = 0.0
+            st.last_war_banner_glory_t = -10.0
+            st.last_def_banner_glory_t = -10.0
+            st.last_dread_banner_glory_t = -10.0
             let t_death: f64 = std.f64.min(cfg.dur_s, t + rd_dt)
             session.clear_target_ailments(t_death)
             st.last_pack_kill_t = t_death
@@ -541,7 +584,7 @@ pub fn step_utility_casts_session(
             mut session,
             rd_dt,
             eff_rd_mana,
-            0.0,
+            eff_rd_life,
             false,
             false,
         )
@@ -943,7 +986,7 @@ pub fn step_utility_casts_session(
         }
     }
 
-    // 17. Skewer (boss only).
+    // 17. Skewer (boss only; Travel skill resets Stoicism; Priority-1 Skewer.txt:44-52).
     if st.util.has_skewer && is_boss && t >= st.util.next_skewer_t - 1e-9 && st.util.weakness_rem <= 0.0 {
         let meg_ok: bool = st.util.skewer_meg_req <= 0.0 || st.util.skewer_meg_glory >= st.util.skewer_meg_req - 1e-9
         let rf_ok: bool = st.util.skewer_rf_cost <= 0.0 || st.rage >= st.util.skewer_rf_cost
@@ -953,11 +996,18 @@ pub fn step_utility_casts_session(
         if st.util.skewer_rf_cost > 0.0 && rf_ok {
             st.rage = st.rage - st.util.skewer_rf_cost * (1.0 - st.util.skewer_rf_free_ch)
         }
-        st.total_direct_dmg = st.total_direct_dmg + st.util.skewer_dmg
+        let eff_sk_dmg: f64 = if st.util.skewer_own_hit_dmg > 0.0 { st.util.skewer_own_hit_dmg } else { st.util.skewer_dmg }
+        let eff_sk_mana: f64 = if st.util.skewer_own_mana_cost > 0.0 { st.util.skewer_own_mana_cost } else { st.util.skewer_mana }
+        let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }
+        st.total_direct_dmg = st.total_direct_dmg + eff_sk_dmg
         let sk_dt: f64 = std.f64.max(0.20, st.util.skewer_atk_time_s)
-        let _ = finish_utility_cast_session(mut st, cfg, mut session, sk_dt, st.util.skewer_mana, st.util.skewer_life_cost, true, false)
+        let _ = finish_utility_cast_session(mut st, cfg, mut session, sk_dt, eff_sk_mana, eff_sk_life, true, false)
+        // Skewer is a Travel skill: resets Stoicism timer.
+        st.stoicism_s = 0.0
+        st.stoicism_t = 0.0
         st.activated_mask = st.activated_mask | ACT_SKEWER
-        st.util.weakness_rem = st.util.skewer_weakness_pct * cfg.monster_base_life
+        let wk_pct: f64 = if st.util.skewer_weakness_pct > 0.0 { st.util.skewer_weakness_pct } else { 8.0 }
+        st.util.weakness_rem = (wk_pct / 100.0) * std.f64.max(1.0, cfg.monster_base_life)
         st.util.next_skewer_t = st.t + std.f64.max(1.0, st.util.skewer_cd_s)
         return true
     }
@@ -977,12 +1027,16 @@ pub fn step_utility_casts_session(
         return true
     }
 
-    // 19. Banners (War / Defiance / Dread).
+    // 19. Banners (War / Defiance / Dread; Keywords.txt:3692-3704 limit of 1 active Banner normally).
     if st.util.has_wb && st.util.glory_wb >= st.util.wb_glory_req - 1e-9 && t >= st.util.wb_until {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.5, 0.0, 0.0, true, false)
         st.activated_mask = st.activated_mask | ACT_WAR_BANNER
         st.util.glory_wb = 0.0
         st.util.wb_until = st.t + st.util.wb_dur_s
+        if st.util.max_active_banners <= 1i32 {
+            st.util.db_until = -1.0
+            st.util.drb_until = -1.0
+        }
         return true
     }
     if (st.util.has_db || cfg.has_defiance_banner) && st.util.glory_db >= st.util.db_glory_req - 1e-9 && t >= st.util.db_until {
@@ -990,6 +1044,10 @@ pub fn step_utility_casts_session(
         st.activated_mask = st.activated_mask | ACT_DEFIANCE_BANNER
         st.util.glory_db = 0.0
         st.util.db_until = st.t + st.util.db_dur_s
+        if st.util.max_active_banners <= 1i32 {
+            st.util.wb_until = -1.0
+            st.util.drb_until = -1.0
+        }
         return true
     }
     if st.util.has_drb && st.util.glory_drb >= st.util.drb_glory_req - 1e-9 && t >= st.util.drb_until {
@@ -997,6 +1055,10 @@ pub fn step_utility_casts_session(
         st.activated_mask = st.activated_mask | ACT_DREAD_BANNER
         st.util.glory_drb = 0.0
         st.util.drb_until = st.t + st.util.drb_dur_s
+        if st.util.max_active_banners <= 1i32 {
+            st.util.wb_until = -1.0
+            st.util.db_until = -1.0
+        }
         return true
     }
 
@@ -1347,7 +1409,8 @@ pub fn step_attack_triggered_effects(
             + (if cfg.has_wither && is_ambush && has_dagger { hit.blighted_wither_chance } else { 0.0 })
             + (if archon_on { 0.25 } else { 0.0 })
         if p_w > 0.0 {
-            st.wither_hit_acc = st.wither_hit_acc + std.f64.min(1.0, p_w) * std.num.max(1i32, n_hits).to_f64()
+            st.wither_hit_acc = st.wither_hit_acc
+                + std.f64.min(1.0, p_w) * std.num.max(1i32, n_hits).to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
             while st.wither_hit_acc >= 1.0 {
                 st.wither_hit_acc = st.wither_hit_acc - 1.0
                 push_wither_stack(mut st, t + 4.0 * cfg.skill_dur_mult)

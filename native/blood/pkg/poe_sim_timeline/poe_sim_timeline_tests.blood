@@ -1891,15 +1891,17 @@ test "W15A-04 Eviscerate requires 1 Frenzy Charge, gates bonus strikes on kills,
     let rep_q20 = simulate_timeline(cfg_q20, hit_eviscerate)
     assert std.f64.abs(rep_q20.direct_dps * dur_q20 - 3060.0) < 1e-6
 
-    // 4. Quality 20% retention: 10% chance per consumed FC (3 FC -> 0.3/use, keeps 1 FC on 4th use).
+    // 4. Gemling alternate quality 20% retention: 10% chance per consumed FC (NO +1 strike/FC!).
+    //    3 FC -> 9 strikes (2160.0/use), 0.3 keep/use -> keeps 1 FC on 4th use.
     //    Opener Engage takes 0.5s; refill Engages take 0.6s (engage_atk_time_s + 0.10).
-    //    At the end of the 4th Eviscerate, 1 FC is retained so Engage is skipped and a 4-strike
-    //    Eviscerate fires immediately for 200 * 4 * 1.075 = 860.0 (total = 4*3060 + 860 = 13100.0).
-    let evis_12_dt: f64 = 0.5 + 11.0 * per_strike_dt
-    let dur_ret: f64 = (0.5 + evis_12_dt) + 3.0 * (0.6 + evis_12_dt) + (0.5 + 3.0 * per_strike_dt)
+    //    At the end of the 4th Eviscerate, 1 FC is retained so Engage is skipped and a 3-strike
+    //    Eviscerate fires immediately for 200 * 3 * 1.05 = 630.0 (total = 4*2160 + 630 = 9270.0).
+    let evis_9_dt: f64 = 0.5 + 8.0 * per_strike_dt
+    let dur_ret: f64 = (0.5 + evis_9_dt) + 3.0 * (0.6 + evis_9_dt) + (0.5 + 2.0 * per_strike_dt)
     let cfg_ret = make_base_cfg(.Boss, dur_ret)
     cfg_ret.eviscerate_charge_strikes = true
     cfg_ret.eviscerate_quality = 20.0
+    cfg_ret.gemling_alt_quality = true
     cfg_ret.init_utilities.enabled = true
     cfg_ret.init_utilities.has_engage_ws3 = true
     cfg_ret.init_utilities.engage_parry_capable = true
@@ -1911,7 +1913,7 @@ test "W15A-04 Eviscerate requires 1 Frenzy Charge, gates bonus strikes on kills,
     cfg_ret.init_utilities.engage_cd_s = 0.5
     cfg_ret.init_utilities.primary_req_fc = 1i32
     let rep_ret = simulate_timeline(cfg_ret, hit_eviscerate)
-    assert std.f64.abs(rep_ret.direct_dps * dur_ret - 13100.0) < 1e-4
+    assert std.f64.abs(rep_ret.direct_dps * dur_ret - 9270.0) < 1e-4
 }
 
 test "W15A-04 DoT-caused pack death preserves integrated Poison damage through t_death" {
@@ -2774,4 +2776,314 @@ test "R13-13 Infernal Cry power<10, Jagged Edge shards, BotB slam area, and Worl
     assert rep_wc.non_ailment_dot_dps > 49.0
     // Direct dmg includes 3 primary hits (300) + 8 sandstorm hits (200) over 1.5s = 500/1.5 DPS.
     assert rep_wc.direct_dps >= (475.0 / 1.5)
+}
+
+priv fn hit_fast_quarter_s(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(0.25, 100.0, 0.0)
+}
+
+test "W18A-08 Banner 0.5s Glory cooldown per monster and 1-Banner active limit" {
+    // Fast 0.25s attack on Boss (monster_power = 20.0 -> 10 Glory per eligible 0.5s hit).
+    // In 3.0s (12 hits), only 6 hits satisfy the 0.5s cooldown -> 60 Glory (< 100), NO activation!
+    let cfg_short = make_base_cfg(.Boss, 3.0)
+    cfg_short.init_utilities.enabled = true
+    cfg_short.init_utilities.has_wb = true
+    cfg_short.init_utilities.wb_glory_req = 100.0
+    let rep_short = simulate_timeline(cfg_short, hit_fast_quarter_s)
+    assert (rep_short.activated_mask & ACT_WAR_BANNER) == 0u64
+
+    // In 5.5s, 10 eligible 0.5s hits (t=0.0..4.5) reach 100 Glory -> activates War Banner!
+    let cfg_long = make_base_cfg(.Boss, 5.5)
+    cfg_long.init_utilities.enabled = true
+    cfg_long.init_utilities.has_wb = true
+    cfg_long.init_utilities.wb_glory_req = 100.0
+    let rep_long = simulate_timeline(cfg_long, hit_fast_quarter_s)
+    assert (rep_long.activated_mask & ACT_WAR_BANNER) != 0u64
+
+    // 1-Banner active placement limit (default max_active_banners == 1).
+    let cfg_lim = make_base_cfg(.Boss, 15.0)
+    cfg_lim.init_utilities.enabled = true
+    cfg_lim.init_utilities.has_wb = true
+    cfg_lim.init_utilities.wb_glory_req = 100.0
+    cfg_lim.init_utilities.has_db = true
+    cfg_lim.init_utilities.db_glory_req = 100.0
+    assert cfg_lim.init_utilities.max_active_banners == 1i32
+    let st = TimelineState.new(cfg_lim.clone())
+    st.t = 1.0
+    st.util.glory_wb = 100.0
+    st.util.db_until = 10.0
+    let h = sebbuild.combat_sim.combat_session_new(cfg_lim.session_cfg)
+    assert h != 0u64
+    let placed_wb: bool = step_utility_casts(mut st, cfg_lim, h)
+    assert placed_wb
+    assert st.util.wb_until > 1.0
+    assert st.util.db_until == -1.0
+
+    // Placing Defiance Banner clears active War Banner when max_active_banners <= 1.
+    st.util.glory_db = 100.0
+    let placed_db: bool = step_utility_casts(mut st, cfg_lim, h)
+    assert placed_db
+    assert st.util.db_until > 1.0
+    assert st.util.wb_until == -1.0
+
+    // With max_active_banners == 2, both Banners remain active simultaneously.
+    st.util.max_active_banners = 2i32
+    st.util.glory_wb = 100.0
+    let placed_wb2: bool = step_utility_casts(mut st, cfg_lim, h)
+    let _ = sebbuild.combat_sim.combat_session_drop(h)
+    assert placed_wb2
+    assert st.util.wb_until > 1.0
+    assert st.util.db_until > 1.0
+}
+
+test "W18A-08 Remnant Resonance per-remnant 5s delay, expiry, and additive bonus" {
+    let cfg = make_base_cfg(.Boss, 15.0)
+    cfg.has_into_the_breach = true
+    cfg.itb_spawn_rate_s = 1.0
+    cfg.itb_purple_frac = 1.0
+    cfg.itb_pickup_frac = 1.0
+    cfg.itb_purple_buff_dur_s = 8.0
+    cfg.itb_purple_per_stack = 0.105
+    cfg.remnant_delay_s = 5.0
+    cfg.remnant_inc_effect_pct = 40.0
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_decay_per_hit = 108.0
+    cfg.heralds.hoc_boss_cast_as = 1.0
+
+    // Unit check: remnant collected at t=0.0 is inactive at t=4.9, active in [5.0, 13.0), expired at t=13.0.
+    let st = TimelineState.new(cfg.clone())
+    record_remnant_collected(mut st, 0.0)
+    assert count_active_remnants(st, cfg, 4.9) == 0i32
+    assert compute_remnant_bonus_inc_eff_pct(st, cfg, 4.9) == 0.0
+    assert count_active_remnants(st, cfg, 5.0) == 1i32
+    assert std.f64.abs(compute_remnant_bonus_inc_eff_pct(st, cfg, 5.0) - 40.0) < 1e-9
+    assert std.f64.abs(compute_remnant_effect_mult(st, cfg, 5.0) - 1.4) < 1e-9
+    assert count_active_remnants(st, cfg, 12.9) == 1i32
+    assert count_active_remnants(st, cfg, 13.0) == 0i32
+    assert compute_remnant_bonus_inc_eff_pct(st, cfg, 13.0) == 0.0
+
+    // Simulation check: for t < 5.0s with 5s delay, Purple Flames contribute ZERO HoC bonus!
+    let cfg_no_itb = cfg.clone()
+    cfg_no_itb.has_into_the_breach = false
+    cfg_no_itb.dur_s = 4.9
+    cfg_no_itb.session_cfg.dur_s = 4.9
+    cfg_no_itb.session_cfg.ail_cfg.t_end = 4.9
+    let cfg_del_short = cfg.clone()
+    cfg_del_short.dur_s = 4.9
+    cfg_del_short.session_cfg.dur_s = 4.9
+    cfg_del_short.session_cfg.ail_cfg.t_end = 4.9
+    let rep_no_short = simulate_timeline(cfg_no_itb, hit_boss_basic)
+    let rep_del_short = simulate_timeline(cfg_del_short, hit_boss_basic)
+    assert std.f64.abs(rep_del_short.herald_dps - rep_no_short.herald_dps) < 1e-9
+
+    // After t > 6.0s, collected flames pass the 5s delay and boost HoC boss decay bonus.
+    let cfg_no_long = cfg.clone()
+    cfg_no_long.has_into_the_breach = false
+    cfg_no_long.dur_s = 8.0
+    cfg_no_long.session_cfg.dur_s = 8.0
+    cfg_no_long.session_cfg.ail_cfg.t_end = 8.0
+    let cfg_del_long = cfg.clone()
+    cfg_del_long.dur_s = 8.0
+    cfg_del_long.session_cfg.dur_s = 8.0
+    cfg_del_long.session_cfg.ail_cfg.t_end = 8.0
+    let rep_no_long = simulate_timeline(cfg_no_long, hit_boss_basic)
+    let rep_del_long = simulate_timeline(cfg_del_long, hit_boss_basic)
+    assert rep_del_long.herald_dps > rep_no_long.herald_dps
+}
+
+test "W18A-08 Wither accumulation scales by hit_chance" {
+    let cfg = make_base_cfg(.Boss, 4.0)
+    cfg.has_wither = true
+    let st = TimelineState.new(cfg.clone())
+    let h_miss = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h_miss.wither_on_hit_chance = 1.0
+    h_miss.hit_chance = 0.0
+    step_attack_triggered_effects(mut st, cfg, h_miss, 100.0, 100.0, 100.0, 0.0, 1i32, 0.5, 1.0, TriggerStepFlags { is_ambush: false, archon_on: false })
+    assert st.withers_len == 0i32
+    assert st.wither_hit_acc == 0.0
+
+    let h_half = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h_half.wither_on_hit_chance = 1.0
+    h_half.hit_chance = 0.5
+    step_attack_triggered_effects(mut st, cfg, h_half, 100.0, 100.0, 100.0, 0.0, 1i32, 0.5, 1.0, TriggerStepFlags { is_ambush: false, archon_on: false })
+    assert st.withers_len == 0i32
+    assert std.f64.abs(st.wither_hit_acc - 0.5) < 1e-9
+    step_attack_triggered_effects(mut st, cfg, h_half, 100.0, 100.0, 100.0, 0.0, 1i32, 0.5, 1.0, TriggerStepFlags { is_ambush: false, archon_on: false })
+    assert st.withers_len == 1i32
+    assert st.wither_hit_acc == 0.0
+}
+
+test "W18A-08 Eviscerate standard quality adds strike while Gemling alt quality preserves FC" {
+    let per_strike_dt: f64 = 0.5 / 5.8
+    // Standard quality (gemling_alt_quality = false, q = 20):
+    // 3 FC -> 3 * (3 + 1) = 12 strikes, 0 FC kept!
+    let dur_std: f64 = 0.5 + (0.5 + 11.0 * per_strike_dt)
+    let cfg_std = make_eviscerate_cfg(.Boss, dur_std)
+    cfg_std.eviscerate_quality = 20.0
+    cfg_std.gemling_alt_quality = false
+    let rep_std = simulate_timeline(cfg_std, hit_eviscerate)
+    // 12 strikes, dmg_mult = 1.0 + 0.025*11 = 1.275, total = 200 * 12 * 1.275 = 3060.0.
+    assert std.f64.abs(rep_std.direct_dps * dur_std - 3060.0) < 1e-6
+
+    // Gemling alternate quality (gemling_alt_quality = true, q = 20, 10 FC):
+    // 10 FC -> 3 * 10 = 30 strikes, 10 * 0.10 = 1 FC kept -> can execute a 2nd cast of 3 strikes!
+    let cfg_alt = make_base_cfg(.Boss, 10.0)
+    cfg_alt.max_fc = 10i32
+    cfg_alt.eviscerate_charge_strikes = true
+    cfg_alt.eviscerate_quality = 20.0
+    cfg_alt.gemling_alt_quality = true
+    cfg_alt.init_utilities.enabled = false
+    let st_alt = TimelineState.new(cfg_alt.clone())
+    assert st_alt.frenzy == 0i32
+    // Verify via a 2-step timeline where step 1 consumes 3 FC with q=20 (0.3 keep acc) and wait:
+    // use dur_alt = 1st cast only (3 FC * 3 strikes = 9 strikes -> 2160.0, NOT 3060.0!).
+    let dur_alt: f64 = 0.5 + (0.5 + 8.0 * per_strike_dt)
+    let cfg_alt_sim = make_eviscerate_cfg(.Boss, dur_alt)
+    cfg_alt_sim.eviscerate_quality = 20.0
+    cfg_alt_sim.gemling_alt_quality = true
+    let rep_alt = simulate_timeline(cfg_alt_sim, hit_eviscerate)
+    assert std.f64.abs(rep_alt.direct_dps * dur_alt - 2160.0) < 1e-6
+}
+
+test "W18A-08 Rending Dash culls against real target life and spends rd_own_life_cost" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.pack_hp = 500.0
+    cfg.monster_base_life = 1000.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_rd_sword = true
+    cfg.init_utilities.primary_req_fc = 1i32
+    cfg.init_utilities.rd_own_hit_dmg = 50.0
+    cfg.init_utilities.rd_own_attack_time_s = 0.4
+    cfg.init_utilities.rd_own_mana_cost = 10.0
+    cfg.init_utilities.rd_own_life_cost = 60.0
+
+    // 300 HP is 60% of real 500 HP target (even though < 35% of 1000 nominal) -> must NOT cull!
+    let st_no = TimelineState.new(cfg.clone())
+    st_no.mob_hp = 300.0
+    let s_no = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let did_no: bool = step_utility_casts_session(mut st_no, cfg, mut s_no)
+    assert did_no
+    assert st_no.packs_killed == 0i32
+    assert st_no.frenzy == 0i32
+    assert std.f64.abs(st_no.mob_hp - 250.0) < 1e-9
+    let fin_no = s_no.finish(cfg.dur_s)
+    assert std.f64.abs(fin_no.life.total_spent - 60.0) < 1e-6
+
+    // 175 HP is exact 35% of real 500 HP target -> MUST cull and reset mob_hp to 500!
+    let st_yes = TimelineState.new(cfg.clone())
+    st_yes.mob_hp = 175.0
+    let s_yes = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let did_yes: bool = step_utility_casts_session(mut st_yes, cfg, mut s_yes)
+    assert did_yes
+    assert st_yes.packs_killed == 1i32
+    assert st_yes.frenzy == 1i32
+    assert std.f64.abs(st_yes.mob_hp - 500.0) < 1e-9
+
+    // Unified clear_target_life initializes mob_hp, target_max_life, and cur_target_max_life identically.
+    let cfg_u = make_base_cfg(.Clear, 5.0)
+    cfg_u.pack_hp = 500.0
+    cfg_u.monster_base_life = 1000.0
+    cfg_u.clear_target_life = 800.0
+    let st_u = TimelineState.new(cfg_u)
+    assert std.f64.abs(st_u.mob_hp - 800.0) < 1e-9
+    assert std.f64.abs(st_u.target_max_life - 800.0) < 1e-9
+    assert std.f64.abs(st_u.cur_target_max_life - 800.0) < 1e-9
+}
+
+test "W18A-08 Skewer real cast, 8pct Weakness multiplier, costs, and Stoicism reset" {
+    let u_def = UtilitySkillState.empty()
+    assert std.f64.abs(u_def.skewer_weakness_pct - 8.0) < 1e-9
+
+    let cfg = make_base_cfg(.Boss, 5.0)
+    cfg.monster_base_life = 10000.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_skewer = true
+    cfg.init_utilities.skewer_own_hit_dmg = 150.0
+    cfg.init_utilities.skewer_own_mana_cost = 40.0
+    cfg.init_utilities.skewer_own_life_cost = 25.0
+    cfg.init_utilities.skewer_atk_time_s = 0.5
+    cfg.init_utilities.skewer_cd_s = 15.0
+
+    let st = TimelineState.new(cfg.clone())
+    st.stoicism_s = 3.7
+    assert std.f64.abs(stoicism_completed_seconds(st) - 3.0) < 1e-9
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let did_sk: bool = step_utility_casts_session(mut st, cfg, mut s)
+    assert did_sk
+    assert (st.activated_mask & ACT_SKEWER) != 0u64
+    assert std.f64.abs(st.total_direct_dmg - 150.0) < 1e-9
+    assert st.stoicism_s == 0.0
+    assert std.f64.abs(stoicism_completed_seconds(st) - 0.0) < 1e-9
+    assert std.f64.abs(st.util.weakness_rem - 800.0) < 1e-6
+    let fin = s.finish(cfg.dur_s)
+    assert std.f64.abs(fin.mana.total_spent - 40.0) < 1e-6
+    assert std.f64.abs(fin.life.total_spent - 25.0) < 1e-6
+
+    // Full sim check: 0.0..0.5s Skewer (150 dmg, sets 800 weakness pool), 0.5..1.0s boss hit (500 * 1.08 = 540 dmg).
+    let cfg_sim = make_base_cfg(.Boss, 1.0)
+    cfg_sim.monster_base_life = 10000.0
+    cfg_sim.init_utilities.enabled = true
+    cfg_sim.init_utilities.has_skewer = true
+    cfg_sim.init_utilities.skewer_own_hit_dmg = 150.0
+    cfg_sim.init_utilities.skewer_atk_time_s = 0.5
+    let rep_sim = simulate_timeline(cfg_sim, hit_boss_basic)
+    assert std.f64.abs(rep_sim.direct_dps - 690.0) < 1e-6
+}
+
+priv fn hit_smark_crit_allow_fc(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 200.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY
+    h.crit_chance = 1.0
+    h.crit_mult = 2.0
+    h.hit_chance = 1.0
+    h
+}
+
+test "W18A-08 Charge Profusion I/II boosts Snipers Mark and Combat Frenzy charges" {
+    // Sniper's Mark on Boss grants 3 base FC; Charge Profusion II adds 30% + 15%/3 = 35% -> 3*0.35 = 1.05 -> +1 bonus (4 total!).
+    let cfg_sm = make_base_cfg(.Boss, 1.0)
+    cfg_sm.max_fc = 6i32
+    cfg_sm.init_utilities.enabled = false
+    cfg_sm.init_utilities.has_smark = true
+    cfg_sm.init_utilities.smark_target_until = 5.0
+    cfg_sm.init_utilities.smark_uses_left = 1i32
+    cfg_sm.init_utilities.mark_extra_charge_pct = 30.0
+    cfg_sm.init_utilities.mark_random_charge_pct = 15.0
+    let st_sm = TimelineState.new(cfg_sm.clone())
+    assert st_sm.util.mark_extra_charge_pct == 30.0
+    assert st_sm.util.mark_random_charge_pct == 15.0
+    let rep_sm = simulate_timeline(cfg_sm, hit_smark_crit_allow_fc)
+    assert rep_sm.frenzy_uptime > 0.99
+
+    // Verify exact gain arithmetic on Sniper's Mark (3 base -> 4 FC) and Combat Frenzy (3 triggers -> 4 FC).
+    let st_acc = TimelineState.new(cfg_sm.clone())
+    let sm_extra: f64 = st_acc.util.mark_extra_charge_pct + st_acc.util.mark_random_charge_pct / 3.0
+    let sm_fc: i32 = gain_frenzy(mut st_acc, 3i32, 6i32, sm_extra)
+    assert sm_fc == 4i32
+
+    let cfg_cf = make_base_cfg(.Boss, 3.0)
+    cfg_cf.max_fc = 6i32
+    cfg_cf.init_utilities.has_cfrenzy = true
+    cfg_cf.init_utilities.cf_extra_charge_pct = 30.0
+    cfg_cf.init_utilities.cf_random_charge_pct = 15.0
+    let st_cf = TimelineState.new(cfg_cf)
+    let cf_extra: f64 = st_cf.util.cf_extra_charge_pct + st_cf.util.cf_random_charge_pct / 3.0
+    let _ = gain_frenzy(mut st_cf, 1i32, 6i32, cf_extra)
+    assert st_cf.frenzy == 1i32
+    let _ = gain_frenzy(mut st_cf, 1i32, 6i32, cf_extra)
+    assert st_cf.frenzy == 2i32
+    let _ = gain_frenzy(mut st_cf, 1i32, 6i32, cf_extra)
+    assert st_cf.frenzy == 4i32
+}
+
+test "W18A-08 Stoicism completed seconds floors fractional timer cleanly" {
+    let cfg = make_base_cfg(.Boss, 2.0)
+    let st = TimelineState.new(cfg)
+    assert stoicism_completed_seconds(st) == 0.0
+    st.stoicism_s = 0.99
+    assert stoicism_completed_seconds(st) == 0.0
+    st.stoicism_s = 1.0
+    assert stoicism_completed_seconds(st) == 1.0
+    st.stoicism_s = 3.99
+    assert stoicism_completed_seconds(st) == 3.0
 }

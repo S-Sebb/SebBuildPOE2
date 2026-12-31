@@ -531,7 +531,7 @@ pub struct UtilitySkillState {
     pub bw_ev_uptime_s: f64,
     pub next_bw_t: f64,
 
-    // Skewer (boss only)
+    // Skewer (boss only; Travel skill; Priority-1 Skewer.txt:44-52)
     pub has_skewer: bool,
     pub skewer_dmg: f64,
     pub skewer_atk_time_s: f64,
@@ -545,6 +545,9 @@ pub struct UtilitySkillState {
     pub skewer_rf_free_ch: f64,
     pub weakness_rem: f64,
     pub next_skewer_t: f64,
+    pub skewer_own_hit_dmg: f64 = 0.0,
+    pub skewer_own_mana_cost: f64 = 0.0,
+    pub skewer_own_life_cost: f64 = 0.0,
 
     // Archon of Chayula
     pub has_archon: bool,
@@ -577,6 +580,7 @@ pub struct UtilitySkillState {
     pub drb_dur_s: f64,
     pub drb_until: f64,
     pub glory_drb: f64,
+    pub max_active_banners: i32 = 1i32,
 
     // Sandblast
     pub has_sb: bool,
@@ -652,11 +656,16 @@ pub struct UtilitySkillState {
     pub rd_own_hit_dmg: f64 = 0.0,
     pub rd_own_attack_time_s: f64 = 0.0,
     pub rd_own_mana_cost: f64 = 0.0,
+    pub rd_own_life_cost: f64 = 0.0,
     pub rd_atziri_loss_pct: f64 = 0.0,
     pub has_cfrenzy: bool,
     pub cf_cd_s: f64,
     pub cf_extra_fc_pct: f64,
     pub cf_extra_charge_chance: f64 = 0.0,
+    pub cf_extra_charge_pct: f64 = 0.0,
+    pub cf_random_charge_pct: f64 = 0.0,
+    pub mark_extra_charge_pct: f64 = 0.0,
+    pub mark_random_charge_pct: f64 = 0.0,
     pub last_cf_t: f64,
     pub base_extra_fc_pct: f64,
 }
@@ -830,7 +839,7 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         skewer_mana: 0.0,
         skewer_life_cost: 0.0,
         skewer_cd_s: 15.0,
-        skewer_weakness_pct: 0.20,
+        skewer_weakness_pct: 8.0,
         skewer_meg_req: 0.0,
         skewer_meg_glory: 0.0,
         skewer_rf_cost: 0.0,
@@ -1158,6 +1167,9 @@ pub struct TimelineConfig {
     pub remnant_delay_s: f64 = 0.0,
     pub remnant_inc_effect_pct: f64 = 0.0,
     pub primary_ms_penalty_while_using: f64 = 0.0,
+    // Wave-18A parity fields (defaulted for backward compatibility)
+    pub gemling_alt_quality: bool = false,
+    pub clear_target_life: f64 = 0.0,
 }
 
 pub struct TimelineState {
@@ -1283,15 +1295,31 @@ pub struct TimelineState {
     pub remnant_effect_mult: f64 = 1.0,
     pub je_shards_len: i32 = 0i32,
     pub je_shards_exp: [f64; 21] = [-1.0; 21],
+    // Wave-18A runtime state (defaulted for backward compatibility)
+    pub last_war_banner_glory_t: f64 = -10.0,
+    pub last_def_banner_glory_t: f64 = -10.0,
+    pub last_dread_banner_glory_t: f64 = -10.0,
+    pub target_max_life: f64 = 0.0,
+    pub cur_target_max_life: f64 = 0.0,
+    pub remnant_bonus_inc_eff_pct: f64 = 0.0,
+    pub itb_remnant_acc: f64 = 0.0,
+    pub itb_purple_last_t: f64 = 0.0,
 }
 
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
     let pack_hp = std.f64.max(1.0, cfg.pack_hp)
+    let init_target_life = if cfg.clear_target_life > 0.0 {
+        cfg.clear_target_life
+    } else {
+        pack_hp
+    }
     TimelineState {
         t: 0.0,
         scenario: cfg.scenario,
         steps_run: 0i32,
-        mob_hp: pack_hp,
+        mob_hp: init_target_life,
+        target_max_life: init_target_life,
+        cur_target_max_life: init_target_life,
         mob_bl: 0.0,
         mob_decay: 0.0,
         boss_dmg_acc: 0.0,
