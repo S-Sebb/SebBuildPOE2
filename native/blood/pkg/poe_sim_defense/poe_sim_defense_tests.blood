@@ -154,6 +154,24 @@ test "eldritch battery and mind over matter pool ES into mana" {
     assert std.f64.abs(ds.fire_max_hit - 18000.0) < 2.0
 }
 
+test "chaos inoculation with mind over matter keeps mana buffer for non-chaos hits" {
+    let ws_ci_mom = make_test_ws_stats(
+        1.0, 0.0, 3000.0, 0.0, 0.0, 75.0, 75.0, 75.0, -60.0,
+        sebbuild.poe_types.KF_CI | sebbuild.poe_types.KF_MOM,
+    )
+    let ds = compute_defense_for_ws(ws_ci_mom, 82i32, true)
+    // CI keeps Life = 1 and Chaos immune; MoM still takes non-Chaos damage from 3000 Mana before Life -> pool = 3001.
+    assert std.f64.is_infinite(ds.chaos_max_hit)
+    assert std.f64.is_infinite(ds.chaos_ehp)
+    assert std.f64.abs(ds.effective_pool - 3001.0) < 1e-6
+    assert std.f64.abs(ds.phys_max_hit - 3001.0) < 1.0
+    // 75% ele res => 3001 / 0.25 = 12004
+    assert std.f64.abs(ds.fire_max_hit - 12004.0) < 2.0
+    assert std.f64.abs(ds.cold_max_hit - 12004.0) < 2.0
+    assert std.f64.abs(ds.light_max_hit - 12004.0) < 2.0
+    assert std.f64.abs(ds.ele_max_hit - 12004.0) < 2.0
+}
+
 test "goregirdle 50 pct max PDR cap limits high armour phys max hit" {
     let ws = make_test_ws_stats(2000.0, 0.0, 0.0, 500000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
     let uncapped = compute_defense_for_ws(ws, 82i32, true)

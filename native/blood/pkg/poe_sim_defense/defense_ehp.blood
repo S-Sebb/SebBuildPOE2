@@ -569,7 +569,7 @@ pub fn compute_defense_for_ws_with(
     let can_mflask: bool = ex.has_mana_flask_equipped && !is_bm
     let raw_mom_pct: f64 = ex.mom_pct + stat_mom + (if can_mflask { ff_mom } else { 0.0 })
     let mom_eff_pct: f64 = if is_mom { 100.0 } else { std.f64.clamp(raw_mom_pct, 0.0, 100.0) }
-    let mom_life: f64 = if is_ci { eff_life } else { compute_mom_pool(eff_life, avail_mana, mom_eff_pct / 100.0) }
+    let mom_life: f64 = compute_mom_pool(eff_life, avail_mana, mom_eff_pct / 100.0)
 
     let base_ev: f64 = std.f64.max(0.0, ws_stats.evasion) * (if bare { 1.0 } else { ex.self_blinded_ev_mult })
     let eff_ev: f64 = base_ev * (if ex.protect_me_from_harm { PROTECT_ME_FROM_HARM_EV_MULT } else { 1.0 })
@@ -1024,7 +1024,7 @@ priv fn estimate_pob2_total_ehp_core(
         0.0
     }
     let mom_frac_eff: f64 = std.f64.clamp(uncond_mom_frac + ff_mom / 100.0, 0.0, 1.0)
-    let mom_life: f64 = if is_ci { eff_life } else { compute_mom_pool(eff_life, avail_mana, mom_frac_eff) }
+    let mom_life: f64 = compute_mom_pool(eff_life, avail_mana, mom_frac_eff)
 
     let base_ev: f64 = std.f64.max(0.0, evasion_ov) * (if include_combat_mods { ex.self_blinded_ev_mult } else { 1.0 })
     let eff_ev: f64 = base_ev * (if ex.protect_me_from_harm { PROTECT_ME_FROM_HARM_EV_MULT } else { 1.0 })
