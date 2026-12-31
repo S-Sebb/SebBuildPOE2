@@ -444,7 +444,7 @@ priv fn make_rare_weapon_shell(
     stage: sebbuild.poe_types.StageSpec,
     name: str,
 ) -> sebbuild.poe_types.LiteralItem {
-    let _ = cat
+    let sock_cnt = if is_bejewelled_base_in_catalog(cat, base) { 0i32 } else { 2i32 }
     sebbuild.poe_types.LiteralItem {
         slot: slot,
         rarity: .Rare,
@@ -454,7 +454,7 @@ priv fn make_rare_weapon_shell(
         unique_id: -1i32,
         ilvl: stage.ilvl_cap,
         quality: if stage.tier == .Campaign { 0i32 } else { 20i32 },
-        socket_count: 2i32,
+        socket_count: sock_cnt,
         local: sebbuild.poe_types.LocalItemStats {
             phys_min: base.phys_min,
             phys_max: base.phys_max,

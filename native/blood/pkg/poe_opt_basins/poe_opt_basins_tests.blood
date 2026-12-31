@@ -1183,3 +1183,183 @@ test "mixed unique pool routes Temporalis to FlatCdBody and Constricting Command
     assert saw_surrounded_helm
     assert saw_flat_cd_body
 }
+
+test "W25A-07: make_seed_state preserves Manifold Master free Weapon Masteries, asc passive bonuses, and trims only excess leaves" {
+    let cat = make_synthetic_catalog()
+    let spec = sebbuild.poe_specs.maa_sword_spec()
+    let late = spec.stages[8u64]
+    let cfg = sebbuild.poe_types.OptimizerConfig.fast()
+    let .Some(s0) = make_seed_state(cat, spec, late, .None, cfg) else {
+        assert false
+        return
+    }
+    let stage = late.clone()
+    stage.asc_pts = 8i32
+    stage.passive_budget = 100i32
+
+    // Build 94 shared nodes (1000..1093) + 6 paid WS1 + free WM 13437 + 6 paid WS2 + free WM 32805.
+    // Total paid = 94 + 6 = 100 == passive_budget (raw len is 101 > 100 without free WM deduction).
+    let shared_94 = Vec.with_capacity<i32>(94u64)
+    for i in 0i32..94i32 {
+        shared_94.push(1000i32 + i)
+    }
+    s0.state.ascendancy = "Duelist1"
+    s0.state.asc_nodes = [62386i32, sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER]
+    s0.state.shared_nodes = shared_94.clone()
+    s0.state.ws1_nodes = [2001i32, 2002i32, 2003i32, 2004i32, 2005i32, 2006i32, 13437i32]
+    s0.state.ws2_nodes = [3001i32, 3002i32, 3003i32, 3004i32, 3005i32, 3006i32, 32805i32]
+    s0.state.travel_attrs = [(2006i32, .Str), (3006i32, .Dex)]
+    s0.state.jewels = [
+        sebbuild.poe_types.JewelRecord {
+            kind: .Megalomaniac, socket_nid: 2005i32, name: "WS1 Jewel", base_name: "Diamond",
+        },
+        sebbuild.poe_types.JewelRecord {
+            kind: .Megalomaniac, socket_nid: 3005i32, name: "WS2 Jewel", base_name: "Diamond",
+        },
+    ]
+
+    let prev = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: late.stage_num,
+        stage_name: late.name.clone(),
+        tier: late.tier,
+        state: s0.state.clone(),
+        sim: make_sim(true, [], 2.0, 1000.0, 16000.0, 5i32, 40.0, 100.0, 80.0, 10.0),
+        elapsed_s: 1.0,
+        respec_from_prev: 0i32,
+        passive_audit_complete: true,
+    }
+    let .Some(carried) = make_seed_state(cat, spec, stage, .Some(prev), cfg) else {
+        assert false
+        return
+    }
+    assert carried.state.shared_nodes.len() == 94u64
+    assert carried.state.ws1_nodes.len() == 7u64
+    assert carried.state.ws2_nodes.len() == 7u64
+    assert state_has_node(carried.state.ws1_nodes.view_of(), 13437i32)
+    assert state_has_node(carried.state.ws2_nodes.view_of(), 32805i32)
+    assert carried.state.travel_attrs.len() == 2u64
+    assert carried.state.jewels.len() == 2u64
+
+    // Genuine 1-node excess on WS1 trims only trailing paid leaf 2007 while preserving 2001..2006,
+    // free WM 13437, all of WS2, travel attrs, and jewels.
+    let s_excess = s0.state.clone()
+    s_excess.ws1_nodes = [2001i32, 2002i32, 2003i32, 2004i32, 2005i32, 2006i32, 2007i32, 13437i32]
+    let prev_excess = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: late.stage_num,
+        stage_name: late.name.clone(),
+        tier: late.tier,
+        state: s_excess,
+        sim: make_sim(true, [], 2.0, 1000.0, 16000.0, 5i32, 40.0, 100.0, 80.0, 10.0),
+        elapsed_s: 1.0,
+        respec_from_prev: 0i32,
+        passive_audit_complete: true,
+    }
+    let .Some(trimmed) = make_seed_state(cat, spec, stage, .Some(prev_excess), cfg) else {
+        assert false
+        return
+    }
+    assert trimmed.state.ws1_nodes.len() == 7u64
+    assert state_has_node(trimmed.state.ws1_nodes.view_of(), 2006i32)
+    assert !state_has_node(trimmed.state.ws1_nodes.view_of(), 2007i32)
+    assert state_has_node(trimmed.state.ws1_nodes.view_of(), 13437i32)
+    assert trimmed.state.ws2_nodes.len() == 7u64
+    assert trimmed.state.travel_attrs.len() == 2u64
+    assert trimmed.state.jewels.len() == 2u64
+
+    // A Weapon Mastery already allocated in `asc_nodes` consumes the single free WM slot,
+    // so a second WM inside `ws1_nodes` counts as paid and is trimmed when over budget.
+    let s_shared_wm = s0.state.clone()
+    s_shared_wm.asc_nodes = [62386i32, sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER, 46444i32]
+    let prev_shared_wm = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: late.stage_num,
+        stage_name: late.name.clone(),
+        tier: late.tier,
+        state: s_shared_wm,
+        sim: make_sim(true, [], 2.0, 1000.0, 16000.0, 5i32, 40.0, 100.0, 80.0, 10.0),
+        elapsed_s: 1.0,
+        respec_from_prev: 0i32,
+        passive_audit_complete: true,
+    }
+    let .Some(shared_wm_out) = make_seed_state(cat, spec, stage, .Some(prev_shared_wm), cfg) else {
+        assert false
+        return
+    }
+    assert shared_wm_out.state.ws1_nodes.len() == 6u64
+    assert !state_has_node(shared_wm_out.state.ws1_nodes.view_of(), 13437i32)
+    assert state_has_node(shared_wm_out.state.ws1_nodes.view_of(), 2006i32)
+
+    // Bonus passive points from Path of the Warrior (57253, +4) expand eff_budget 100 -> 104.
+    let shared_98 = Vec.with_capacity<i32>(98u64)
+    for i in 0i32..98i32 {
+        shared_98.push(1000i32 + i)
+    }
+    let s_bonus = s0.state.clone()
+    s_bonus.asc_nodes = [16433i32, 57253i32, sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER]
+    s_bonus.shared_nodes = shared_98
+    s_bonus.ws1_nodes = [2001i32, 2002i32, 2003i32, 2004i32, 2005i32, 2006i32, 13437i32]
+    let prev_bonus = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: late.stage_num,
+        stage_name: late.name.clone(),
+        tier: late.tier,
+        state: s_bonus,
+        sim: make_sim(true, [], 2.0, 1000.0, 16000.0, 5i32, 40.0, 100.0, 80.0, 10.0),
+        elapsed_s: 1.0,
+        respec_from_prev: 0i32,
+        passive_audit_complete: true,
+    }
+    let .Some(bonus_out) = make_seed_state(cat, spec, stage, .Some(prev_bonus), cfg) else {
+        assert false
+        return
+    }
+    assert bonus_out.state.shared_nodes.len() == 98u64
+    assert bonus_out.state.ws1_nodes.len() == 7u64
+    assert state_has_node(bonus_out.state.ws1_nodes.view_of(), 13437i32)
+}
+
+test "W25A-07: Bejewelled weapon probe and rare shell set socket_count to 0 with empty augments" {
+    let cat = make_synthetic_catalog()
+    let specs = default_basin_probe_specs()
+    let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+    let maa_late = maa_spec.stages[8u64]
+
+    // `make_synthetic_catalog()` has Twilight Longsword (Bejewelled Two Hand Sword).
+    let st_maa = make_base_state("maa_sword", "Duelist1", "Worldcutter", "Eviscerate")
+    st_maa.skills.push(sebbuild.poe_types.EquippedSkill { name: "Infernal Step", enabled: true, role: "clear" })
+
+    let oro_fwd = build_basin_seeds(specs[1u64], st_maa, maa_spec, maa_late, cat, [], false)
+    assert oro_fwd.len() == 2u64
+    let .Some(w2) = find_item_in_slot(oro_fwd[0u64].state, .Weapon2) else {
+        assert false
+        return
+    }
+    assert w2.base_name == "Twilight Longsword"
+    assert w2.socket_count == 0i32
+    assert w2.augments.len() == 0u64
+
+    let st_oro = set_or_replace_item(st_maa, sebbuild.poe_catalog.make_oros_sacrifice(cat, .Late, .Weapon1))
+    let oro_exit = build_basin_seeds(specs[1u64], st_oro, maa_spec, maa_late, cat, [], false)
+    assert oro_exit.len() == 1u64
+    let .Some(w1_exit) = find_item_in_slot(oro_exit[0u64].state, .Weapon1) else {
+        assert false
+        return
+    }
+    assert w1_exit.base_name == "Twilight Longsword"
+    assert w1_exit.socket_count == 0i32
+    assert w1_exit.augments.len() == 0u64
+
+    // Also verify implicit-line detection on an arbitrary base name vs non-Bejewelled control.
+    let synth_bej = make_base(99u16, "Custom Jewelled Claymore", "Two Hand Swords", 60i32, 120.0, 1.2, 0.0)
+    synth_bej.implicit_lines = ["Bejewelled"]
+    let bej_shell = make_rare_weapon_shell(cat, .Weapon1, synth_bej, maa_late, "Bejewelled Shell")
+    assert bej_shell.socket_count == 0i32
+    assert bej_shell.augments.len() == 0u64
+
+    let plain_2h = make_base(100u16, "Khanda", "Two Hand Swords", 58i32, 133.0, 1.2, 0.0)
+    let plain_shell = make_rare_weapon_shell(cat, .Weapon1, plain_2h, maa_late, "Plain Shell")
+    assert plain_shell.socket_count == 2i32
+
+    // Seed shell also enforces 0 sockets on Bejewelled bases.
+    let seed_bej = make_base_item_shell(.Weapon1, synth_bej, maa_late, "Seed Bejewelled")
+    assert seed_bej.socket_count == 0i32
+    assert seed_bej.augments.len() == 0u64
+}

@@ -141,6 +141,59 @@ pub struct SeedStateResult {
     pub dual_wield: bool,
 }
 
+priv fn is_bejewelled_base_name(base_name: str) -> bool {
+    // Priority-1 PoE2 1.0 (`data/poe2db_1.0/Bejewelled.txt:38`,
+    // `data/poe2db_1.0/Two_Hand_Swords.txt:227-351`): Bejewelled items have 0 augment sockets.
+    let k = sebbuild.poe_types.norm_key(base_name)
+    k == "twilight longsword"
+        || k == "montante"
+        || k == "ornate longsword"
+        || k == "primordial blade"
+}
+
+priv fn is_bejewelled_base_def(b: sebbuild.poe_types.BaseItemDef) -> bool {
+    if is_bejewelled_base_name(b.base_name) {
+        return true
+    }
+    for ln in b.implicit_lines.view_of() {
+        if std.text.contains(sebbuild.poe_types.norm_key(ln), "bejewelled") {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_bejewelled_base_in_catalog(
+    cat: sebbuild.poe_catalog.Catalog,
+    base: sebbuild.poe_types.BaseItemDef,
+) -> bool {
+    if is_bejewelled_base_def(base) {
+        return true
+    }
+    if cat.base_id_by_name.lookup(base.base_name) is .Some(idx) {
+        let i = idx.to_u64()
+        if i < cat.bases.len() && is_bejewelled_base_def(cat.bases[i]) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn default_socket_count_for_base(
+    slot: sebbuild.poe_types.ItemSlot,
+    b: sebbuild.poe_types.BaseItemDef,
+) -> i32 {
+    if is_bejewelled_base_def(b) {
+        return 0i32
+    }
+    match slot {
+        .Body => 2i32,
+        .Weapon1 | .Weapon2 => 2i32,
+        .Helmet | .Gloves | .Boots => 1i32,
+        _ => 0i32,
+    }
+}
+
 priv fn make_base_item_shell(
     slot: sebbuild.poe_types.ItemSlot,
     b: sebbuild.poe_types.BaseItemDef,
@@ -157,12 +210,7 @@ priv fn make_base_item_shell(
         unique_id: -1i32,
         ilvl: stage.ilvl_cap,
         quality: q,
-        socket_count: match slot {
-            .Body => 2i32,
-            .Weapon1 | .Weapon2 => 2i32,
-            .Helmet | .Gloves | .Boots => 1i32,
-            _ => 0i32,
-        },
+        socket_count: default_socket_count_for_base(slot, b),
         local: sebbuild.poe_types.LocalItemStats {
             phys_min: b.phys_min,
             phys_max: b.phys_max,
@@ -268,8 +316,75 @@ priv fn paid_asc_count_approx(asc_nodes: [i32]) -> i32 {
     paid
 }
 
-priv fn max_u64_s(a: u64, b: u64) -> u64 {
-    if a >= b { a } else { b }
+priv fn is_weapon_mastery_node_id(nid: i32) -> bool {
+    // Verified against `data/reference/tree-1.0.0.json`: the 7 `isFree: true`
+    // Weapon Mastery children of `Manifold Master` (50042).
+    match nid {
+        8478i32 | 13437i32 | 18262i32 | 18378i32 | 32805i32 | 46444i32 | 49122i32 => true,
+        _ => false,
+    }
+}
+
+priv fn slice_has_weapon_mastery(xs: [i32]) -> bool {
+    for nid in xs {
+        if is_weapon_mastery_node_id(nid) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn asc_bonus_passive_points(asc_nodes: [i32]) -> i32 {
+    // Verified against `data/reference/tree-1.0.0.json` `grantedPassivePoints` across unique
+    // allocated ascendancy nodes (mirrors `poe_opt_tree_rules.eff_passive_budget_raw`).
+    let seen = Vec.new<i32>()
+    let bonus = 0i32
+    for nid in asc_nodes {
+        if vec_has_i32_s(seen.view_of(), nid) {
+            continue
+        }
+        seen.push(nid)
+        let grant = match nid {
+            57253i32 | 12795i32 => 4i32,
+            11335i32 | 47190i32 | 34463i32 | 12183i32 | 36676i32 => 1i32,
+            _ => 0i32,
+        }
+        bonus = bonus + grant
+    }
+    bonus
+}
+
+priv fn trim_ws_nodes_to_budget(
+    base_nodes: [i32],
+    ws_nodes: [i32],
+    avail_paid: u64,
+    allow_free_wm: bool,
+) -> Vec<i32> {
+    // Keeps at most 1 free Weapon Mastery (when Manifold Master 50042 is allocated and no WM
+    // already occupies that free slot in `asc_nodes`) plus up to `avail_paid` unique paid nodes,
+    // trimming only excess trailing/leaf paid nodes instead of wiping the whole weapon-set slice.
+    let kept = Vec.with_capacity<i32>(ws_nodes.len())
+    let paid_used = 0u64
+    let free_wm_used = false
+    for nid in ws_nodes {
+        if vec_has_i32_s(kept.view_of(), nid) {
+            continue
+        }
+        if vec_has_i32_s(base_nodes, nid) {
+            kept.push(nid)
+            continue
+        }
+        if allow_free_wm && !free_wm_used && is_weapon_mastery_node_id(nid) {
+            free_wm_used = true
+            kept.push(nid)
+            continue
+        }
+        if paid_used < avail_paid {
+            paid_used = paid_used + 1u64
+            kept.push(nid)
+        }
+    }
+    kept
 }
 
 priv fn state_has_any_passive_node(state: sebbuild.poe_types.BuildState, nid: i32) -> bool {
@@ -465,8 +580,17 @@ pub fn make_seed_state(
                 carried.asc_nodes = []
                 carried.asc_choices = []
             }
-            // Prune over-budget passive allocations (avoid poisoning with over-budget trees)
-            let eff_budget = if stage.passive_budget > 0i32 { stage.passive_budget.to_u64() } else { 0u64 }
+            // Prune over-budget passive allocations while honoring ascendancy bonus passive points
+            // and free `Manifold Master` (50042) Weapon Masteries (at most 1 free WM per WS across
+            // `asc_nodes` + `ws_k_nodes`). Trim only excess trailing paid leaf nodes on a WS instead
+            // of wiping the entire weapon-set slice.
+            let base_budget_i32 = if stage.passive_budget > 0i32 { stage.passive_budget } else { 0i32 }
+            let bonus_pts_i32 = if base_budget_i32 > 0i32 {
+                asc_bonus_passive_points(carried.asc_nodes.view_of())
+            } else {
+                0i32
+            }
+            let eff_budget = (base_budget_i32 + bonus_pts_i32).to_u64()
             if carried.shared_nodes.len() > eff_budget {
                 carried.shared_nodes = []
                 carried.ws1_nodes = []
@@ -477,15 +601,45 @@ pub fn make_seed_state(
                 if carried.shared_nodes.len() + carried.disconnected_nodes.len() > eff_budget {
                     carried.disconnected_nodes = []
                 }
-                let base_len = carried.shared_nodes.len() + carried.disconnected_nodes.len()
-                let ws_max = max_u64_s(carried.ws1_nodes.len(), carried.ws2_nodes.len())
-                if base_len + ws_max > eff_budget {
-                    carried.ws1_nodes = []
-                    carried.ws2_nodes = []
+                let base_nodes = Vec.with_capacity<i32>(
+                    carried.shared_nodes.len() + carried.disconnected_nodes.len(),
+                )
+                for nid in carried.shared_nodes.view_of() {
+                    if !vec_has_i32_s(base_nodes.view_of(), nid) {
+                        base_nodes.push(nid)
+                    }
                 }
-                if base_len + carried.ws3_nodes.len() > eff_budget {
-                    carried.ws3_nodes = []
+                for nid in carried.disconnected_nodes.view_of() {
+                    if !vec_has_i32_s(base_nodes.view_of(), nid) {
+                        base_nodes.push(nid)
+                    }
                 }
+                let base_len = base_nodes.len()
+                let avail_for_ws = if eff_budget > base_len { eff_budget - base_len } else { 0u64 }
+                let has_mm = vec_has_i32_s(
+                    carried.asc_nodes.view_of(),
+                    sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER,
+                )
+                let shared_has_wm = has_mm && slice_has_weapon_mastery(carried.asc_nodes.view_of())
+                let allow_ws_free_wm = has_mm && !shared_has_wm
+                carried.ws1_nodes = trim_ws_nodes_to_budget(
+                    base_nodes.view_of(),
+                    carried.ws1_nodes.view_of(),
+                    avail_for_ws,
+                    allow_ws_free_wm,
+                )
+                carried.ws2_nodes = trim_ws_nodes_to_budget(
+                    base_nodes.view_of(),
+                    carried.ws2_nodes.view_of(),
+                    avail_for_ws,
+                    allow_ws_free_wm,
+                )
+                carried.ws3_nodes = trim_ws_nodes_to_budget(
+                    base_nodes.view_of(),
+                    carried.ws3_nodes.view_of(),
+                    avail_for_ws,
+                    allow_ws_free_wm,
+                )
             }
             // Keep travel_attrs and jewels belonging to ANY kept passive node across
             // shared/ws1/ws2/ws3/disconnected.
