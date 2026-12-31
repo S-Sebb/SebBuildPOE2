@@ -1324,3 +1324,297 @@ test "W12-16: clone_build_state_with preserves asc_choices and optimize_ascendan
     assert(cleared_out.asc_choices.len() == 0u64)
 }
 
+priv fn mk_skill_with_levels(
+    id: u16,
+    name: str,
+    is_attack: bool,
+    is_spirit: bool,
+    is_herald: bool,
+    base_spirit: f64,
+    levels: Vec<sebbuild.poe_types.SkillLevelRow>,
+) -> sebbuild.poe_types.SkillSpec {
+    sebbuild.poe_types.SkillSpec {
+        id,
+        name: name.clone(),
+        name_zh_tw: "",
+        metadata_id: name.clone(),
+        gem_class: "",
+        is_attack,
+        is_spell: false,
+        is_melee: is_attack,
+        is_projectile: false,
+        is_aoe: true,
+        is_spirit,
+        is_triggered: false,
+        is_warcry: false,
+        is_curse: false,
+        is_mark: false,
+        is_herald,
+        is_channelled: false,
+        is_travel: false,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: false,
+        attack_speed_mult: 1.0,
+        base_cast_time_s: 0.7,
+        cooldown_s: 0.0,
+        base_spirit,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: 0u32,
+        levels: levels.clone(),
+    }
+}
+
+priv fn mk_lv_row(gem_lv: i32, req_lv: i32, req_str: i32, req_dex: i32, req_int: i32, spirit_cost: f64) -> sebbuild.poe_types.SkillLevelRow {
+    sebbuild.poe_types.SkillLevelRow {
+        gem_lv,
+        req_lv,
+        req_str,
+        req_dex,
+        req_int,
+        attack_dmg_pct: 100.0,
+        flat_min: 10.0,
+        flat_max: 20.0,
+        mana_cost: 10.0,
+        spirit_cost,
+        crit_chance_pct: 5.0,
+        extra_val: 0.0,
+    }
+}
+
+priv fn mk_item(name: str, base_name: str, slot: sebbuild.poe_types.ItemSlot, unique_lines: Vec<str>) -> sebbuild.poe_types.LiteralItem {
+    sebbuild.poe_types.LiteralItem {
+        slot,
+        rarity: .Unique,
+        name: name.clone(),
+        base_name: base_name.clone(),
+        unique_lines: unique_lines.clone(),
+    }
+}
+
+test "W16A-05: Herald of Chayula and asc-exclusive skills gated by exact node/variant" {
+    let sk_hc = mk_skill(0u16, "Herald of Chayula", false, false, true, true, true, false, 0.0, 0.0)
+    let sk_itb = mk_skill(1u16, "Into the Breach", false, false, false, true, false, false, 0.0, 0.0)
+    let sk_arch = mk_skill(2u16, "Archon of Chayula", false, false, false, true, false, false, 0.0, 0.0)
+    let sk_botb = mk_skill(3u16, "Blades of the Blackguard", true, false, true, false, false, false, 0.0, 0.5)
+    let sk_hoi = mk_skill(4u16, "Herald of Ice", false, false, true, true, true, false, 30.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db(
+        [sk_hc, sk_itb, sk_arch, sk_botb, sk_hoi],
+        [c0.clone(), c0.clone(), c0.clone(), c0.clone(), c0],
+        [], [], [],
+    )
+    let stg = mk_stage(.Chase, 6i32, true, 8i32)
+    stg.allow_corrupt_gem_21 = true
+    let sp_ctx = SpiritOptContext {
+        spirit_total_ws1: 100i32,
+        spirit_total_ws2: 100i32,
+        pool_skill_ids: [0u16, 1u16, 2u16, 4u16],
+    }
+
+    // Without node 34817 (Herald of the Dreamer), 50098 (Waking Dream), or 34567 (Archon of Chayula),
+    // none of those skills may be selected or retained from an incoming bad state.
+    let st_no_asc = mk_state([
+        mk_eq(0u16, "Herald of Chayula", "herald", 3u8, [], []),
+    ])
+    st_no_asc.asc_nodes = []
+    let (out_no_asc, _) = optimize_spirit_and_persistent_supports(st_no_asc, stg, db, sp_ctx, { st =>
+        let obj: f64 = 1.0
+        if has_skill_named(st.skills.view_of(), "Herald of Chayula") { obj = obj + 100.0 }
+        if has_skill_named(st.skills.view_of(), "Into the Breach") { obj = obj + 50.0 }
+        if has_skill_named(st.skills.view_of(), "Archon of Chayula") { obj = obj + 40.0 }
+        if has_skill_named(st.skills.view_of(), "Herald of Ice") { obj = obj + 5.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!has_skill_named(out_no_asc.skills.view_of(), "Herald of Chayula"))
+    assert(!has_skill_named(out_no_asc.skills.view_of(), "Into the Breach"))
+    assert(!has_skill_named(out_no_asc.skills.view_of(), "Archon of Chayula"))
+    assert(has_skill_named(out_no_asc.skills.view_of(), "Herald of Ice"))
+
+    // Blades of the Blackguard requires BOTH node 30726 AND variant 19496.
+    let sk_ctx = SkillOptContext {}
+    let st_wrong_var = mk_state([])
+    st_wrong_var.asc_nodes = [30726i32]
+    st_wrong_var.asc_choices = [(30726i32, 49529i32)]
+    assert(try_make_equipped_for_state(st_wrong_var, db.skills[3], stg, "utility", 3u8, sk_ctx) is .None)
+    let st_ok_var = mk_state([])
+    st_ok_var.asc_nodes = [30726i32]
+    st_ok_var.asc_choices = [(30726i32, 19496i32)]
+    let botb_opt = try_make_equipped_for_state(st_ok_var, db.skills[3], stg, "utility", 3u8, sk_ctx)
+    assert(botb_opt is .Some(_))
+    if botb_opt is .Some(botb_eq) {
+        assert(botb_eq.granted_by_asc == true)
+        assert(botb_eq.quality == 0i32)
+        assert(botb_eq.gem_lv <= 20i32)
+    }
+
+    // With node 34817 allocated, Herald of Chayula is allowed and locked to granted_by_asc=true, Q=0, Lv<=20.
+    let st_with_34817 = mk_state([])
+    st_with_34817.asc_nodes = [34817i32]
+    let (out_with, _) = optimize_spirit_and_persistent_supports(st_with_34817, stg, db, sp_ctx, { st =>
+        let obj: f64 = 1.0
+        if has_skill_named(st.skills.view_of(), "Herald of Chayula") { obj = obj + 100.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(has_skill_named(out_with.skills.view_of(), "Herald of Chayula"))
+    let hc_eq = out_with.skills[0]
+    assert(hc_eq.name == "Herald of Chayula")
+    assert(hc_eq.granted_by_asc == true)
+    assert(hc_eq.quality == 0i32)
+    assert(hc_eq.gem_lv <= 20i32)
+}
+
+test "W16A-05: never fabricate nonexistent Lv-1 War Banner, Attrition, Defiance Banner, or Jagged Edge" {
+    let sk_wb = mk_skill_with_levels(0u16, "War Banner", false, true, false, 30.0, [
+        mk_lv_row(4i32, 10i32, 13i32, 13i32, 0i32, 30.0),
+        mk_lv_row(20i32, 90i32, 86i32, 86i32, 0i32, 30.0),
+    ])
+    sk_wb.is_banner = true
+    let sk_att = mk_skill_with_levels(1u16, "Attrition", false, true, false, 30.0, [
+        mk_lv_row(4i32, 10i32, 13i32, 13i32, 0i32, 30.0),
+    ])
+    let sk_db = mk_skill_with_levels(2u16, "Defiance Banner", false, true, false, 30.0, [
+        mk_lv_row(8i32, 26i32, 28i32, 28i32, 0i32, 30.0),
+    ])
+    sk_db.is_banner = true
+    let sk_je = mk_skill_with_levels(3u16, "Jagged Edge", false, true, false, 30.0, [
+        mk_lv_row(4i32, 10i32, 0i32, 13i32, 13i32, 30.0),
+    ])
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db(
+        [sk_wb, sk_att, sk_db, sk_je],
+        [c0.clone(), c0.clone(), c0.clone(), c0],
+        [], [], [],
+    )
+    let stg_low = mk_stage(.Campaign, 3i32, false, 0i32)
+    stg_low.char_lv = 8i32
+
+    // Below minimum char level (Lv 8 < 10 / 26): all four must return 0 (unavailable), never 1.
+    for i in 0u64..4u64 {
+        assert(max_attr_fitting_gem_lv(db.skills[i], stg_low, 100i32, 100i32, 100i32, false, false) == 0i32)
+    }
+
+    // Above char level (Lv 30) but below minimum attribute requirements (STR=10, DEX=10, INT=10):
+    // all four must still return 0 (unavailable), never 1, and never be added to Spirit bar.
+    let stg_mid = mk_stage(.Campaign, 3i32, false, 0i32)
+    stg_mid.char_lv = 30i32
+    let sp_low_attr = SpiritOptContext {
+        avs: 10i32,
+        avd: 10i32,
+        avi: 10i32,
+        spirit_total_ws1: 100i32,
+        spirit_total_ws2: 100i32,
+        pool_skill_ids: [0u16, 1u16, 2u16, 3u16],
+    }
+    let st0 = mk_state([])
+    for i in 0u64..4u64 {
+        assert(max_attr_fitting_gem_lv(db.skills[i], stg_mid, 10i32, 10i32, 10i32, false, false) == 0i32)
+        assert(try_make_spirit_eq_for_state(st0, db.skills[i], stg_mid, 3u8, sp_low_attr) is .None)
+    }
+    let (out_none, _) = optimize_spirit_and_persistent_supports(st0, stg_mid, db, sp_low_attr, { st =>
+        mk_sim(true, 0i32, 1.0 + st.skills.len().to_f64() * 10.0, 0i32)
+    })
+    assert(out_none.skills.len() == 0u64)
+
+    // When attributes meet minimum real rows (STR=30, DEX=30, INT=15, char_lv=30), exact min rows fit!
+    assert(max_attr_fitting_gem_lv(db.skills[0], stg_mid, 30i32, 30i32, 15i32, false, false) == 4i32)
+    assert(max_attr_fitting_gem_lv(db.skills[1], stg_mid, 30i32, 30i32, 15i32, false, false) == 4i32)
+    assert(max_attr_fitting_gem_lv(db.skills[2], stg_mid, 30i32, 30i32, 15i32, false, false) == 8i32)
+    assert(max_attr_fitting_gem_lv(db.skills[3], stg_mid, 30i32, 30i32, 15i32, false, false) == 4i32)
+}
+
+test "W16A-05: Fangs of Agnar and Infernal Step require Agnar / Oro's Sacrifice at exact level and 0%Q" {
+    let sk_fangs = mk_skill(0u16, "Fangs of Agnar", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_inf = mk_skill(1u16, "Infernal Step", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_cyc = mk_skill(2u16, "Cyclone", true, false, true, false, false, false, 0.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_fangs, sk_inf, sk_cyc], [c0.clone(), c0.clone(), c0], [], [], [])
+
+    let stg = mk_stage(.Chase, 6i32, true, 8i32)
+    stg.allow_corrupt_gem_21 = true
+    let ctx = SkillOptContext {
+        skill_slots_max: 4i32,
+        eligible_skill_ids: [0u16, 1u16, 2u16],
+        is_fast: true,
+    }
+
+    // Without Agnar or Oro's Sacrifice, neither skill may be selected even with huge eval bonus.
+    let st_bare = mk_state([])
+    let (out_bare, _) = optimize_active_skills(st_bare, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        if has_skill_named(st.skills.view_of(), "Fangs of Agnar") { obj = obj + 500.0 }
+        if has_skill_named(st.skills.view_of(), "Infernal Step") { obj = obj + 400.0 }
+        if has_skill_named(st.skills.view_of(), "Cyclone") { obj = obj + 10.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!has_skill_named(out_bare.skills.view_of(), "Fangs of Agnar"))
+    assert(!has_skill_named(out_bare.skills.view_of(), "Infernal Step"))
+    assert(has_skill_named(out_bare.skills.view_of(), "Cyclone"))
+
+    // With Agnar on Weapon1 -> Fangs of Agnar granted at exact Lv 3, Q=0, granted_by_item=true (WS1 only).
+    let st_agnar = mk_state([])
+    st_agnar.items = [mk_item("Agnar", "Vampiric Longsword", .Weapon1, ["Grants Skill: Level 3 Fangs of Agnar"])]
+    assert(try_make_equipped_for_state(st_agnar, db.skills[0], stg, "both", 2u8, ctx) is .None)
+    assert(try_make_equipped_for_state(st_agnar, db.skills[0], stg, "both", 3u8, ctx) is .None)
+    let foa_opt = try_make_equipped_for_state(st_agnar, db.skills[0], stg, "both", 1u8, ctx)
+    assert(foa_opt is .Some(_))
+    if foa_opt is .Some(foa_eq) {
+        assert(foa_eq.granted_by_item == true)
+        assert(foa_eq.gem_lv == 3i32)
+        assert(foa_eq.quality == 0i32)
+    }
+
+    // With Oro's Sacrifice on Weapon2 -> Infernal Step granted at exact Lv 13, Q=0, granted_by_item=true (WS2 only).
+    let st_oro = mk_state([])
+    st_oro.items = [mk_item("Oro's Sacrifice", "Twilight Longsword", .Weapon2, ["Grants Skill: Level 13 Infernal Step"])]
+    assert(try_make_equipped_for_state(st_oro, db.skills[1], stg, "both", 1u8, ctx) is .None)
+    let inf_opt = try_make_equipped_for_state(st_oro, db.skills[1], stg, "both", 2u8, ctx)
+    assert(inf_opt is .Some(_))
+    if inf_opt is .Some(inf_eq) {
+        assert(inf_eq.granted_by_item == true)
+        assert(inf_eq.gem_lv == 13i32)
+        assert(inf_eq.quality == 0i32)
+    }
+}
+
+test "W16A-05: Formative Years breaks objective ties away from dead Slam-only Blades of the Blackguard on Strike builds" {
+    let sk_wc = mk_skill(0u16, "Worldcutter", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_bb = mk_skill(1u16, "Blades of the Blackguard", true, false, false, false, false, false, 0.0, 0.5)
+    let sk_ba = mk_skill(2u16, "Blood of the Arena", false, false, false, false, false, false, 0.0, 0.0)
+    let sk_sd = mk_skill(3u16, "Sand of the Dunes", true, false, false, false, false, false, 0.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_wc, sk_bb, sk_ba, sk_sd], [c0.clone(), c0.clone(), c0.clone(), c0], [], [], [])
+
+    let st = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st.class_name = "Duelist"
+    st.ascendancy = "Duelist1"
+    st.asc_nodes = [62386i32, 45394i32, 30726i32]
+    st.asc_choices = [(30726i32, 19496i32)]
+    st.primary_boss_skill = "Worldcutter"
+    st.primary_clear_skill = "Worldcutter"
+
+    let sub = AscSubtree {
+        ascendancy: "Duelist1",
+        nodes: [62386i32, 45394i32, 30726i32],
+        granted_skills: ["Blades of the Blackguard", "Blood of the Arena", "Sand of the Dunes"],
+        required_skill_by_node: [
+            (62386i32, "Blades of the Blackguard"),
+            (62386i32, "Blood of the Arena"),
+            (62386i32, "Sand of the Dunes"),
+        ],
+    }
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+    let ctx = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        max_subtrees_fast: 8i32,
+    }
+    let (out_st, _) = optimize_ascendancy(st, stg, db, [sub], ctx, { _st =>
+        mk_sim(true, 0i32, 10.0, 0i32)
+    })
+    assert(out_st.asc_choices.len() == 1u64)
+    assert(out_st.asc_choices[0].0 == 30726i32)
+    assert(out_st.asc_choices[0].1 != 19496i32)
+    assert(!has_skill_named(out_st.skills.view_of(), "Blades of the Blackguard"))
+}
+

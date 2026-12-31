@@ -495,23 +495,23 @@ pub fn max_attr_fitting_gem_lv(
     } else {
         20i32
     }
-    let best: i32 = 1i32
-    for row in sk.levels.view_of() {
-        if row.gem_lv > lv_cap { continue }
-        if row.req_lv > stage.char_lv { continue }
-        if row.req_str > avs || row.req_dex > avd || row.req_int > avi { continue }
-        if row.gem_lv > best {
-            best = row.gem_lv
-        }
-    }
     if sk.levels.len() == 0u64 {
-        let fb: i32 = 1i32
+        let fb: i32 = 0i32
         for lv in 1i32..(lv_cap + 1i32) {
             if sebbuild.poe_gems.gem_req_lv(lv) <= stage.char_lv {
                 fb = lv
             }
         }
         return fb
+    }
+    let best: i32 = 0i32
+    for row in sk.levels.view_of() {
+        if row.gem_lv <= 0i32 || row.gem_lv > lv_cap { continue }
+        if row.req_lv > stage.char_lv { continue }
+        if row.req_str > avs || row.req_dex > avd || row.req_int > avi { continue }
+        if row.gem_lv > best {
+            best = row.gem_lv
+        }
     }
     best
 }
@@ -659,6 +659,279 @@ priv fn asc_non_variant_granted_skill(nid: i32) -> str {
         65518i32 => "Dominate", // Witch2 Dominion of Blood
         _ => "",
     }
+}
+
+// Datamined PoE2 1.0.0 ascendancy-exclusive granted skills -> `(node_id, variant_effect_id)`.
+// `variant_effect_id == 0`: non-variant node; `-1`: any variant of that node; `> 0`: exact variant.
+// Verified 90/90 against `data/reference/tree-1.0.0.json` (0 obtainable via Uncut Gems).
+priv fn asc_exclusive_granting_spec(name: str) -> (i32, i32) {
+    match name {
+        "Acidic Concoction" => (57141i32, 58379i32),
+        "Align Fate" => (37782i32, 0i32),
+        "Ancestral Spirits" => (39411i32, 0i32),
+        "Apocalypse" => (28745i32, 0i32),
+        "Archon of Chayula" => (34567i32, 0i32),
+        "Assassin's Mark" => (20159i32, 0i32),
+        "Blades of the Blackguard" => (30726i32, 19496i32),
+        "Bleeding Concoction" => (57141i32, 9710i32),
+        "Blood Boil" => (37046i32, 0i32),
+        "Blood Reservoir" => (52703i32, 0i32),
+        "Blood of the Arena" => (30726i32, 49529i32),
+        "Bloodstalker" => (19530i32, 0i32),
+        "Cadigan's Masterwork" => (42151i32, 54955i32),
+        "Called Shots" => (59913i32, 0i32),
+        "Conductive Runes" => (15622i32, 9043i32),
+        "Conduit of the Stormy Seas" => (635i32, 20051i32),
+        "Covenant of Beidat" => (18158i32, 60556i32),
+        "Covenant of Ghorr" => (18158i32, 14424i32),
+        "Covenant of K'Tash" => (18158i32, 10155i32),
+        "Dart Traps" => (38263i32, 0i32),
+        "Demon Form" => (25239i32, 0i32),
+        "Demon Magus" => (13174i32, 0i32),
+        "Dominate" => (65518i32, 0i32),
+        "Dreamer's Path" => (41076i32, 0i32),
+        "Elemental Expression" => (52448i32, 0i32),
+        "Elemental Storm" => (12882i32, 0i32),
+        "Elemental Surge" => (7979i32, 0i32),
+        "Encase in Jade" => (6127i32, 0i32),
+        "Explosive Concoction" => (57141i32, 38004i32),
+        "Exsanguinate" => (26282i32, 0i32),
+        "Ezomyte Standard" => (36189i32, 55212i32),
+        "Fire Spell on Hit" => (22541i32, 0i32),
+        "Forge of the Molten One" => (635i32, 19007i32),
+        "Fragments Of The Past" => (15622i32, 53928i32),
+        "Fulminating Concoction" => (57141i32, 56618i32),
+        "Herald of Chayula" => (34817i32, 0i32),
+        "Hollow Focus" => (19370i32, 0i32),
+        "Hollow Form" => (1739i32, 0i32),
+        "Hollow Resonance" => (17356i32, 0i32),
+        "Honourbound Blade" => (39210i32, 0i32),
+        "Inevitable Agony" => (42035i32, 0i32),
+        "Into The Shadows" => (11312i32, -1i32),
+        "Into the Breach" => (50098i32, 0i32),
+        "Izaro's Prototype" => (42151i32, 42117i32),
+        "Kalguuran Standard" => (36189i32, 4106i32),
+        "Karui Standard" => (36189i32, 21650i32),
+        "Keeper of the Flame" => (18826i32, 0i32),
+        "Kelari's Deception" => (23265i32, 0i32),
+        "Kelari's Judgement" => (25653i32, 0i32),
+        "Kelari's Malediction" => (36109i32, 0i32),
+        "Kelari, the Tainted Sands" => (13289i32, 0i32),
+        "Leylines" => (15622i32, 53147i32),
+        "Liberator's Chariot" => (7040i32, 0i32),
+        "Life Remnants" => (8415i32, 0i32),
+        "Manifest Weapon" => (47184i32, 0i32),
+        "Maraketh Standard" => (36189i32, 20710i32),
+        "Meditate" => (12876i32, 0i32),
+        "Mirage Deadeye" => (5817i32, 0i32),
+        "Moment of Vulnerability" => (4197i32, 0i32),
+        "Navira's Fracturing" => (10561i32, 0i32),
+        "Navira's Oasis" => (45602i32, 0i32),
+        "Navira's Well" => (43426i32, 0i32),
+        "Navira, the Last Mirage" => (32705i32, 0i32),
+        "Primal Bounty" => (46070i32, 0i32),
+        "Pyromantic Pact" => (34419i32, 0i32),
+        "Queen's Procession" => (38813i32, 0i32),
+        "Remnants of Kalguur" => (15622i32, 51605i32),
+        "Ritual Sacrifice" => (30233i32, 0i32),
+        "Ruzhan's Fury" => (14131i32, 0i32),
+        "Ruzhan's Gambit" => (64591i32, 0i32),
+        "Ruzhan's Reckoning" => (25683i32, 0i32),
+        "Ruzhan, the Blazing Sword" => (34207i32, 0i32),
+        "Sand of the Dunes" => (30726i32, 52303i32),
+        "Scapegoat" => (1226i32, 0i32),
+        "Shattering Concoction" => (57141i32, 18940i32),
+        "Sorcery Ward" => (38601i32, 0i32),
+        "Summon Infernal Hound" => (17754i32, 0i32),
+        "Summon Squire" => (52006i32, 0i32),
+        "Supporting Fire" => (1988i32, 0i32),
+        "Temper Weapon" => (60298i32, 0i32),
+        "Tempest of the Snowy Peaks" => (635i32, 19993i32),
+        "Temporal Rift" => (26638i32, 0i32),
+        "Time Freeze" => (58747i32, 0i32),
+        "Time Snap" => (3605i32, 0i32),
+        "Unbound Avatar" => (64031i32, 0i32),
+        "Vaal Standard" => (36189i32, 44073i32),
+        "Virtuous Barrier" => (11641i32, 0i32),
+        "Vivid Stampede" => (41401i32, 0i32),
+        "Void Illusion" => (31116i32, 0i32),
+        "Wild Protector" => (62743i32, 0i32),
+        _ => (0i32, 0i32),
+    }
+}
+
+pub fn is_asc_exclusive_skill(name: str) -> bool {
+    asc_exclusive_granting_spec(name).0 != 0i32
+}
+
+pub fn is_asc_skill_granted(state: sebbuild.poe_types.BuildState, name: str) -> bool {
+    let (nid, eid) = asc_exclusive_granting_spec(name)
+    if nid == 0i32 { return false }
+    if !contains_i32(state.asc_nodes.view_of(), nid) { return false }
+    if eid > 0i32 {
+        return contains_i32_pair(state.asc_choices.view_of(), nid, eid)
+    }
+    true
+}
+
+// Datamined PoE2 1.0+ item-exclusive skills from `data/poe2db_1.0/` (`Agnar.txt:25-27`,
+// `Oros_Sacrifice.txt:25-27`, `uniques_1.0.json`).
+pub fn is_item_exclusive_skill(name: str) -> bool {
+    match name {
+        "Batwing Brume"
+        | "Curtain Call"
+        | "Fangs of Agnar"
+        | "Flamewalker"
+        | "Idle Hands"
+        | "Infernal Step"
+        | "Lightning Bolt" => true,
+        _ => false,
+    }
+}
+
+priv fn known_item_grant_level(item_name: str, skill_name: str) -> i32 {
+    match skill_name {
+        "Fangs of Agnar" => if item_name == "Agnar" { 3i32 } else { 0i32 },
+        "Infernal Step" => if item_name == "Oro's Sacrifice" { 13i32 } else { 0i32 },
+        "Batwing Brume" => if item_name == "Belmund's Bane" { 14i32 } else { 0i32 },
+        "Curtain Call" => if item_name == "Fidelio" { 13i32 } else { 0i32 },
+        "Flamewalker" => if item_name == "Birth of Fury" { 9i32 } else { 0i32 },
+        "Idle Hands" => if item_name == "Idle Hands" { 8i32 } else { 0i32 },
+        "Lightning Bolt" => if item_name == "Choir of the Storm" || item_name == "Earthbound" { 13i32 } else { 0i32 },
+        _ => 0i32,
+    }
+}
+
+priv fn item_slot_ws_mask(slot: sebbuild.poe_types.ItemSlot) -> u8 {
+    match slot {
+        .Weapon1 | .Offhand1 => 1u8,
+        .Weapon2 | .Offhand2 => 2u8,
+        .Weapon3 | .Offhand3 => 4u8,
+        _ => 3u8,
+    }
+}
+
+priv fn slice_str_range(s: str, start: u64, end: u64) -> str {
+    if end <= start || start >= s.len() { return "" }
+    let hi: u64 = if end < s.len() { end } else { s.len() }
+    let b = std.bytes.Bytes.with_capacity(hi - start)
+    for i in start..hi {
+        b.push_byte(s.byte(i))
+    }
+    b.to_str() ?? ""
+}
+
+priv fn parse_grants_skill_line(line: str, target_norm: str) -> i32 {
+    let prefix = "grants skill: level "
+    let nl = sebbuild.poe_types.norm_key(line)
+    if nl.len() <= prefix.len() { return 0i32 }
+    for i in 0u64..prefix.len() {
+        if nl.byte(i) != prefix.byte(i) { return 0i32 }
+    }
+    let pos: u64 = prefix.len()
+    let lv: i32 = 0i32
+    let saw_digit: bool = false
+    while pos < nl.len() {
+        let ch = nl.byte(pos)
+        if ch >= 48u8 && ch <= 57u8 {
+            saw_digit = true
+            lv = lv * 10i32 + (ch - 48u8).to_i32()
+            pos = pos + 1u64
+        } else {
+            break
+        }
+    }
+    if !saw_digit || lv <= 0i32 || pos >= nl.len() || nl.byte(pos) != 32u8 {
+        return 0i32
+    }
+    let sk_name = slice_str_range(nl, pos + 1u64, nl.len()).trim()
+    if sk_name == target_norm { lv } else { 0i32 }
+}
+
+/// Return exact granted level (> 0) if equipped items cover every weapon-set bit in `ws_mask`
+/// and grant `skill_name`; otherwise return `0i32`.
+pub fn find_item_grant_for_skill(
+    state: sebbuild.poe_types.BuildState,
+    skill_name: str,
+    ws_mask: u8,
+) -> i32 {
+    let target_norm = sebbuild.poe_types.norm_key(skill_name)
+    let covered: u8 = 0u8
+    let best_lv: i32 = 0i32
+    for it in state.items.view_of() {
+        let smask = item_slot_ws_mask(it.slot)
+        if (smask & ws_mask) == 0u8 { continue }
+        let lv: i32 = 0i32
+        for line in it.unique_lines.view_of() {
+            let parsed = parse_grants_skill_line(line, target_norm)
+            if parsed > lv { lv = parsed }
+        }
+        if lv <= 0i32 {
+            lv = known_item_grant_level(it.name, skill_name)
+        }
+        if lv > 0i32 {
+            covered = covered | smask
+            if lv > best_lv { best_lv = lv }
+        }
+    }
+    if ws_mask != 0u8 && (covered & ws_mask) == ws_mask {
+        best_lv
+    } else {
+        0i32
+    }
+}
+
+/// Check skill provenance on `ws_mask`.
+/// Returns `(allowed, granted_by_item, granted_by_asc, fixed_lv)`.
+pub fn resolve_skill_provenance(
+    state: sebbuild.poe_types.BuildState,
+    skill_name: str,
+    ws_mask: u8,
+) -> (bool, bool, bool, i32) {
+    let item_lv = find_item_grant_for_skill(state, skill_name, ws_mask)
+    if is_item_exclusive_skill(skill_name) {
+        if item_lv > 0i32 {
+            return (true, true, false, item_lv)
+        }
+        return (false, false, false, 0i32)
+    }
+    if is_asc_exclusive_skill(skill_name) {
+        if is_asc_skill_granted(state, skill_name) {
+            return (true, false, true, 0i32)
+        }
+        if item_lv > 0i32 {
+            return (true, true, false, item_lv)
+        }
+        return (false, false, false, 0i32)
+    }
+    (true, false, false, 0i32)
+}
+
+priv fn state_has_slam_skill(
+    state: sebbuild.poe_types.BuildState,
+    db: sebbuild.poe_gems.GemDB,
+) -> bool {
+    let slam_opt = db.skill_types.lookup("Slam")
+    if slam_opt is .None { return false }
+    let slam_bit = slam_opt.unwrap_or(0u8)
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        if resolve_skill_id(db, eq) is .Some(sid) {
+            let si = sid.to_u64()
+            if si < db.skills.len() && db.skills[si].skill_types.has(slam_bit) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn is_dead_blackguard_choice(
+    state: sebbuild.poe_types.BuildState,
+    db: sebbuild.poe_gems.GemDB,
+) -> bool {
+    contains_i32_pair(state.asc_choices.view_of(), 30726i32, 19496i32)
+        && !state_has_slam_skill(state, db)
 }
 
 priv fn push_unique_str_local(mut xs: Vec<str>, s: str) {
@@ -958,16 +1231,27 @@ pub fn optimize_ascendancy(
             // add free 0-Spirit granted skills for the selected variant only.
             let cand_skills: Vec<sebbuild.poe_types.EquippedSkill> = []
             for eq in state.skills.view_of() {
-                if eq.granted_by_asc && !contains_str(eff_granted.view_of(), eq.name) {
+                let in_eff = contains_str(eff_granted.view_of(), eq.name)
+                if (eq.granted_by_asc || is_asc_exclusive_skill(eq.name)) && !in_eff && !eq.granted_by_item {
                     continue
                 }
-                cand_skills.push(clone_equipped_skill(eq))
+                let ceq = clone_equipped_skill(eq)
+                if in_eff && !ceq.granted_by_item {
+                    ceq.granted_by_asc = true
+                    ceq.quality = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_QUALITY
+                    if ceq.gem_lv > sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL {
+                        ceq.gem_lv = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL
+                    }
+                }
+                cand_skills.push(ceq)
             }
             for gn in eff_granted.view_of() {
                 if has_skill_named(cand_skills.view_of(), gn) { continue }
                 if sebbuild.poe_gems.get_skill_by_name(db, gn) is .Some(sid) {
                     let sk = db.skills[sid.to_u64()]
                     if skill_base_spirit(sk) <= 0.0 && skill_min_req_lv(sk) <= stage.char_lv {
+                        let glv = max_attr_fitting_gem_lv(sk, stage, 999i32, 999i32, 999i32, true, false)
+                        if glv <= 0i32 { continue }
                         let role: str = if sk.is_herald {
                             "herald"
                         } else if is_persistent_skill(sk) {
@@ -975,7 +1259,6 @@ pub fn optimize_ascendancy(
                         } else {
                             "utility"
                         }
-                        let glv = max_attr_fitting_gem_lv(sk, stage, 999i32, 999i32, 999i32, true, false)
                         cand_skills.push(sebbuild.poe_types.EquippedSkill {
                             name: gn.clone(),
                             skill_id: sid,
@@ -1000,7 +1283,14 @@ pub fn optimize_ascendancy(
                 state.primary_boss_skill, state.primary_clear_skill,
             )
             let c_res = eval_fn(clone_build_state(cand))
-            if !has_valid_best || is_better_asc_cand(c_res, c_pts, best_res, best_pts, max_pts, min_fun) {
+            let tie_breaks_dead_botb: bool = c_res.legal == best_res.legal
+                && (c_res.legal || c_res.legality_errors.len() == best_res.legality_errors.len())
+                && (!min_fun_active(min_fun) || (fun_gate_ok(c_res, min_fun) == fun_gate_ok(best_res, min_fun) && (fun_gate_ok(c_res, min_fun) || c_res.fun_criteria_met == best_res.fun_criteria_met)))
+                && (if c_pts > max_pts { max_pts } else { c_pts }) == (if best_pts > max_pts { max_pts } else { best_pts })
+                && std.f64.abs(c_res.objective - best_res.objective) <= 1e-7
+                && is_dead_blackguard_choice(best_st, db)
+                && !is_dead_blackguard_choice(cand, db)
+            if !has_valid_best || is_better_asc_cand(c_res, c_pts, best_res, best_pts, max_pts, min_fun) || tie_breaks_dead_botb {
                 best_st = cand
                 best_res = c_res.clone()
                 best_pts = c_pts
@@ -1233,29 +1523,19 @@ priv fn is_primary_candidate(
     }
 }
 
-priv fn make_equipped_from_spec(
-    sk: sebbuild.poe_types.SkillSpec,
-    stage: sebbuild.poe_types.StageSpec,
-    role: str,
-    ws_mask: u8,
-    ctx: SkillOptContext,
-    is_asc_granted: bool,
-) -> sebbuild.poe_types.EquippedSkill {
-    let lv = max_attr_fitting_gem_lv(
-        sk, stage, ctx.avs, ctx.avd, ctx.avi, is_asc_granted, is_primary_role(role),
-    )
+priv fn empty_equipped_skill() -> sebbuild.poe_types.EquippedSkill {
     sebbuild.poe_types.EquippedSkill {
-        name: sk.name.clone(),
-        skill_id: sk.id,
-        gem_lv: lv,
-        quality: skill_quality_for_stage(stage, is_asc_granted),
+        name: "",
+        skill_id: 0u16,
+        gem_lv: 0i32,
+        quality: 0i32,
         supports: [],
         support_ids: [],
-        enabled: true,
-        weapon_sets_mask: ws_mask,
-        role: role.clone(),
+        enabled: false,
+        weapon_sets_mask: 0u8,
+        role: "",
         granted_by_item: false,
-        granted_by_asc: is_asc_granted,
+        granted_by_asc: false,
     }
 }
 
@@ -1294,6 +1574,48 @@ priv fn role_for_utility(sk: sebbuild.poe_types.SkillSpec) -> str {
     }
 }
 
+priv fn min_fun_active(min_fun: i32) -> bool {
+    min_fun > 0i32
+}
+
+pub fn try_make_equipped_for_state(
+    state: sebbuild.poe_types.BuildState,
+    sk: sebbuild.poe_types.SkillSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    role: str,
+    ws_mask: u8,
+    ctx: SkillOptContext,
+) -> Option<sebbuild.poe_types.EquippedSkill> {
+    let (allowed, g_item, g_asc, fixed_lv) = resolve_skill_provenance(state, sk.name, ws_mask)
+    if !allowed { return .None }
+    let lv: i32 = if g_item {
+        fixed_lv
+    } else {
+        max_attr_fitting_gem_lv(
+            sk, stage, ctx.avs, ctx.avd, ctx.avi, g_asc, !g_asc && is_primary_role(role),
+        )
+    }
+    if lv <= 0i32 { return .None }
+    let q: i32 = if g_item || g_asc {
+        0i32
+    } else {
+        skill_quality_for_stage(stage, false)
+    }
+    .Some(sebbuild.poe_types.EquippedSkill {
+        name: sk.name.clone(),
+        skill_id: sk.id,
+        gem_lv: lv,
+        quality: q,
+        supports: [],
+        support_ids: [],
+        enabled: true,
+        weapon_sets_mask: ws_mask,
+        role: role.clone(),
+        granted_by_item: g_item,
+        granted_by_asc: g_asc,
+    })
+}
+
 priv fn state_primary_skills_allowed(
     st: sebbuild.poe_types.BuildState,
     stage: sebbuild.poe_types.StageSpec,
@@ -1312,7 +1634,17 @@ priv fn state_primary_skills_allowed(
             stage.allowed_clear_skills.view_of(),
             stage.banned_clear_skills.view_of(),
         )
-    boss_ok && clear_ok
+    if !(boss_ok && clear_ok) {
+        return false
+    }
+    for eq in st.skills.view_of() {
+        if !eq.enabled { continue }
+        if eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill {
+            let (allowed, _, _, _) = resolve_skill_provenance(st, eq.name, eq.weapon_sets_mask)
+            if !allowed { return false }
+        }
+    }
+    true
 }
 
 /// Ensure primary boss/clear skill names and `"both"` role stay populated when skills exist.
@@ -1421,14 +1753,22 @@ pub fn optimize_active_skills(
         }
     }
 
-    // Evaluate each primary candidate solo (both WS1+WS2, role="both").
+    // Evaluate each primary candidate solo (prefer WS1+WS2, fallback WS1/WS2 for single-set item grants).
     let boss_ids: Vec<u16> = []
     let boss_scores: Vec<f64> = []
     let clear_ids: Vec<u16> = []
     let clear_scores: Vec<f64> = []
     for sid in atk_cands.view_of() {
         let sk = db.skills[sid.to_u64()]
-        let eq = make_equipped_from_spec(sk, stage, "both", 3u8, ctx, false)
+        let eq_opt: Option<sebbuild.poe_types.EquippedSkill> = try_make_equipped_for_state(state, sk, stage, "both", 3u8, ctx)
+        if eq_opt is .None {
+            eq_opt = try_make_equipped_for_state(state, sk, stage, "both", 1u8, ctx)
+        }
+        if eq_opt is .None {
+            eq_opt = try_make_equipped_for_state(state, sk, stage, "both", 2u8, ctx)
+        }
+        if eq_opt is .None { continue }
+        let eq = eq_opt.unwrap_or(empty_equipped_skill())
         let bar: Vec<sebbuild.poe_types.EquippedSkill> = []
         bar.push(clone_equipped_skill(eq))
         let max_u: i32 = ctx.skill_slots_max - 1i32 - keep_sp.len().to_i32()
@@ -1502,9 +1842,12 @@ pub fn optimize_active_skills(
                 let ws_opts: [u8; 2] = [1u8, 3u8]
                 for w_i in 0u64..2u64 {
                     let c_ws: u8 = ws_opts[w_i]
+                    let b_eq_opt = try_make_equipped_for_state(state, b_sk, stage, "boss", 2u8, ctx)
+                    let c_eq_opt = try_make_equipped_for_state(state, c_sk, stage, "clear", c_ws, ctx)
+                    if b_eq_opt is .None || c_eq_opt is .None { continue }
                     let bar: Vec<sebbuild.poe_types.EquippedSkill> = []
-                    bar.push(make_equipped_from_spec(b_sk, stage, "boss", 2u8, ctx, false))
-                    bar.push(make_equipped_from_spec(c_sk, stage, "clear", c_ws, ctx, false))
+                    bar.push(b_eq_opt.unwrap_or(empty_equipped_skill()))
+                    bar.push(c_eq_opt.unwrap_or(empty_equipped_skill()))
                     let max_sp_take: i32 = if keep_sp.len().to_i32() <= sp_cap_for_pair {
                         keep_sp.len().to_i32()
                     } else {
@@ -1554,7 +1897,9 @@ pub fn optimize_active_skills(
                     continue
                 }
                 let role = role_for_utility(sk)
-                let eq_base = make_equipped_from_spec(sk, stage, role, 3u8, ctx, false)
+                let eq_base_opt = try_make_equipped_for_state(best_st, sk, stage, role, 3u8, ctx)
+                if eq_base_opt is .None { continue }
+                let eq_base = eq_base_opt.unwrap_or(empty_equipped_skill())
                 let eq_opts: Vec<sebbuild.poe_types.EquippedSkill> = []
                 eq_opts.push(clone_equipped_skill(eq_base))
                 if max_sups > 0i32 {
@@ -1670,7 +2015,9 @@ pub fn post_spirit_util_competition(
         )
 
         for ws_mask in ws_opts.view_of() {
-            let eq_bare = make_equipped_from_spec(sk, stage, role, ws_mask, ctx, false)
+            let eq_bare_opt = try_make_equipped_for_state(state, sk, stage, role, ws_mask, ctx)
+            if eq_bare_opt is .None { continue }
+            let eq_bare = eq_bare_opt.unwrap_or(empty_equipped_skill())
             let eq_opts: Vec<sebbuild.poe_types.EquippedSkill> = []
             eq_opts.push(clone_equipped_skill(eq_bare))
             if seeded_ids.len() > 0u64 {

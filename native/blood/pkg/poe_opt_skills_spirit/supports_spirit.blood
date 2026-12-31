@@ -814,6 +814,42 @@ priv fn make_spirit_eq(
     }
 }
 
+pub fn try_make_spirit_eq_for_state(
+    state: sebbuild.poe_types.BuildState,
+    sk: sebbuild.poe_types.SkillSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    ws_mask: u8,
+    ctx: SpiritOptContext,
+) -> Option<sebbuild.poe_types.EquippedSkill> {
+    let (allowed, g_item, g_asc, fixed_lv) = resolve_skill_provenance(state, sk.name, ws_mask)
+    if !allowed { return .None }
+    let lv: i32 = if g_item {
+        fixed_lv
+    } else {
+        max_attr_fitting_gem_lv(sk, stage, ctx.avs, ctx.avd, ctx.avi, g_asc, false)
+    }
+    if lv <= 0i32 { return .None }
+    let q: i32 = if g_item || g_asc {
+        0i32
+    } else {
+        skill_quality_for_stage(stage, false)
+    }
+    let role: str = if sk.is_herald { "herald" } else if sk.is_banner { "banner" } else { "spirit" }
+    .Some(sebbuild.poe_types.EquippedSkill {
+        name: sk.name.clone(),
+        skill_id: sk.id,
+        gem_lv: lv,
+        quality: q,
+        supports: [],
+        support_ids: [],
+        enabled: true,
+        weapon_sets_mask: ws_mask,
+        role,
+        granted_by_item: g_item,
+        granted_by_asc: g_asc,
+    })
+}
+
 priv fn combine_bar(
     non_sp: [sebbuild.poe_types.EquippedSkill],
     sp_l: [sebbuild.poe_types.EquippedSkill],
@@ -1060,7 +1096,22 @@ pub fn optimize_spirit_and_persistent_supports(
             is_sp = is_persistent_skill(db.skills[sid.to_u64()])
         }
         if is_sp {
+            let (allowed, g_item, g_asc, fixed_lv) = resolve_skill_provenance(state, eq.name, eq.weapon_sets_mask)
+            if !allowed { continue }
             let cleaned = clone_equipped_skill(eq)
+            if g_item {
+                cleaned.granted_by_item = true
+                cleaned.granted_by_asc = false
+                cleaned.gem_lv = fixed_lv
+                cleaned.quality = 0i32
+            } else if g_asc {
+                cleaned.granted_by_asc = true
+                cleaned.granted_by_item = false
+                cleaned.quality = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_QUALITY
+                if cleaned.gem_lv > sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL {
+                    cleaned.gem_lv = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL
+                }
+            }
             if ctx.has_chaos_inoculation {
                 let sids = resolve_support_ids(db, cleaned)
                 let new_sups: Vec<str> = []
@@ -1158,26 +1209,42 @@ pub fn optimize_spirit_and_persistent_supports(
         let rem_max = if rem1 > rem2 { rem1 } else { rem2 }
         let rem_min = if rem1 < rem2 { rem1 } else { rem2 }
         let has_a: bool = false
-        let a_eq = make_spirit_eq(db.skills[pool[0].to_u64()], stage, 3u8, ctx)
+        let a_eq = empty_equipped_skill()
         let a_st = clone_build_state(best_st)
         let a_res = best_res.clone()
         for sid in pool.view_of() {
             let sk = db.skills[sid.to_u64()]
             if has_skill_named(cur.view_of(), sk.name) { continue }
-            let eff_cost = skill_effective_spirit_cost(
-                db, make_spirit_eq(sk, stage, 3u8, ctx),
-                ctx.base_res_eff_pct, ctx.global_inc_res_eff_pct, ctx.less_spirit_res_eff_pct,
-            )
+            let probe_opt = try_make_spirit_eq_for_state(state, sk, stage, 3u8, ctx)
+            let eff_cost: i32 = if probe_opt is .Some(probe_eq) {
+                skill_effective_spirit_cost(
+                    db, probe_eq,
+                    ctx.base_res_eff_pct, ctx.global_inc_res_eff_pct, ctx.less_spirit_res_eff_pct,
+                )
+            } else {
+                // Allow single-WS item-granted persistent skills to be tried on WS1/WS2 below.
+                let p1 = try_make_spirit_eq_for_state(state, sk, stage, 1u8, ctx)
+                let p2 = try_make_spirit_eq_for_state(state, sk, stage, 2u8, ctx)
+                match p1 {
+                    .Some(e1) => skill_effective_spirit_cost(db, e1, ctx.base_res_eff_pct, ctx.global_inc_res_eff_pct, ctx.less_spirit_res_eff_pct),
+                    .None => match p2 {
+                        .Some(e2) => skill_effective_spirit_cost(db, e2, ctx.base_res_eff_pct, ctx.global_inc_res_eff_pct, ctx.less_spirit_res_eff_pct),
+                        .None => { continue },
+                    },
+                }
+            }
             if eff_cost > rem_max { continue }
             let ws_opts: Vec<u8> = []
-            if eff_cost <= rem_min {
+            if probe_opt is .Some(_) && eff_cost <= rem_min {
                 ws_opts.push(3u8)
             } else if !sk.must_be_both_weapon_sets {
                 if eff_cost <= rem1 { ws_opts.push(1u8) }
                 if eff_cost <= rem2 && !sk.is_herald { ws_opts.push(2u8) }
             }
             for wsm in ws_opts.view_of() {
-                let eq_c = make_spirit_eq(sk, stage, wsm, ctx)
+                let eq_c_opt = try_make_spirit_eq_for_state(state, sk, stage, wsm, ctx)
+                if eq_c_opt is .None { continue }
+                let eq_c = eq_c_opt.unwrap_or(empty_equipped_skill())
                 let tri = clone_skills_vec(cur.view_of())
                 tri.push(clone_equipped_skill(eq_c))
                 let bar = combine_bar(non_sp.view_of(), tri.view_of())
@@ -1235,7 +1302,9 @@ pub fn optimize_spirit_and_persistent_supports(
             }
             for ai in 0u64..avail.len() {
                 let ska = db.skills[avail[ai].to_u64()]
-                let eqa = make_spirit_eq(ska, stage, 3u8, ctx)
+                let eqa_opt = try_make_spirit_eq_for_state(state, ska, stage, 3u8, ctx)
+                if eqa_opt is .None { continue }
+                let eqa = eqa_opt.unwrap_or(empty_equipped_skill())
                 let ra = skill_effective_spirit_cost(
                     db, eqa, ctx.base_res_eff_pct, ctx.global_inc_res_eff_pct, ctx.less_spirit_res_eff_pct,
                 )
@@ -1262,7 +1331,9 @@ pub fn optimize_spirit_and_persistent_supports(
                 // 1-for-2
                 for bi in (ai + 1u64)..avail.len() {
                     let skb = db.skills[avail[bi].to_u64()]
-                    let eqb = make_spirit_eq(skb, stage, 3u8, ctx)
+                    let eqb_opt = try_make_spirit_eq_for_state(state, skb, stage, 3u8, ctx)
+                    if eqb_opt is .None { continue }
+                    let eqb = eqb_opt.unwrap_or(empty_equipped_skill())
                     let rb = skill_effective_spirit_cost(
                         db, eqb, ctx.base_res_eff_pct, ctx.global_inc_res_eff_pct, ctx.less_spirit_res_eff_pct,
                     )
@@ -1310,7 +1381,9 @@ pub fn optimize_spirit_and_persistent_supports(
                 }
                 for ai in 0u64..avail.len() {
                     let ska = db.skills[avail[ai].to_u64()]
-                    let eqa = make_spirit_eq(ska, stage, 3u8, ctx)
+                    let eqa_opt = try_make_spirit_eq_for_state(state, ska, stage, 3u8, ctx)
+                    if eqa_opt is .None { continue }
+                    let eqa = eqa_opt.unwrap_or(empty_equipped_skill())
                     let ra = skill_effective_spirit_cost(
                         db, eqa, ctx.base_res_eff_pct, ctx.global_inc_res_eff_pct, ctx.less_spirit_res_eff_pct,
                     )
@@ -1370,13 +1443,18 @@ pub fn optimize_spirit_and_persistent_supports(
             let ws_pairs: [(u8, u8); 2] = [(1u8, 2u8), (2u8, 1u8)]
             for pi in 0u64..2u64 {
                 let (p_ws, a_ws) = ws_pairs[pi]
+                if eq.granted_by_item && find_item_grant_for_skill(state, eq.name, p_ws) <= 0i32 {
+                    continue
+                }
                 let avail_a: i32 = (if a_ws == 2u8 { rem2 } else { rem1 }) + freed_eff
                 for alt_id in pool.view_of() {
                     let alt = db.skills[alt_id.to_u64()]
                     if has_skill_named(cur.view_of(), alt.name) { continue }
                     if alt.must_be_both_weapon_sets { continue }
                     if a_ws == 2u8 && alt.is_herald { continue }
-                    let alt_eq = make_spirit_eq(alt, stage, a_ws, ctx)
+                    let alt_eq_opt = try_make_spirit_eq_for_state(state, alt, stage, a_ws, ctx)
+                    if alt_eq_opt is .None { continue }
+                    let alt_eq = alt_eq_opt.unwrap_or(empty_equipped_skill())
                     let alt_eff = skill_effective_spirit_cost(
                         db, alt_eq, ctx.base_res_eff_pct, ctx.global_inc_res_eff_pct, ctx.less_spirit_res_eff_pct,
                     )
