@@ -302,6 +302,11 @@ pub struct Pob2EhpInputC {
     pub has_sacrifice_of_flesh: i32
     pub lead_the_crusade_boss: i32
     pub _pad_ehp: i32
+    pub armour_to_cold_pct: f64 = 0.0
+    pub armour_to_light_pct: f64 = 0.0
+    pub armour_to_chaos_pct: f64 = 0.0
+    pub phys_life_recoup_pct: f64 = 0.0
+    pub ele_life_recoup_pct: f64 = 0.0
 }
 
 priv fn round_half_even_pos(x: f64) -> f64 {
@@ -354,12 +359,15 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
     let nf_to_f = std.f64.clamp(inp.non_fire_taken_as_fire_pct / 100.0, 0.0, 1.0)
     let ele_arm = inp.armour * std.f64.max(0.0, inp.armour_applies_to_ele_pct) / 100.0
     let fire_arm = ele_arm + inp.armour * std.f64.max(0.0, inp.armour_to_fire_pct) / 100.0
+    let cold_arm = ele_arm + inp.armour * std.f64.max(0.0, inp.armour_to_cold_pct) / 100.0
+    let light_spec_arm = inp.armour * std.f64.max(0.0, inp.armour_to_light_pct) / 100.0
+    let chaos_arm = inp.armour * std.f64.max(0.0, inp.armour_to_chaos_pct) / 100.0
     let doryani_on = inp.has_doryanis_prototype != 0i32
     let f_m = ehp_ele_res_mult(inp.net_fire_res_pct, ele_pen)
     let c_m = ehp_ele_res_mult(inp.net_cold_res_pct, ele_pen)
     let l_m = if doryani_on { 1.0 } else { ehp_ele_res_mult(inp.net_light_res_pct, ele_pen) }
     let ch_m = if is_ci { 0.0 } else { std.f64.max(0.0, 1.0 - inp.net_chaos_res_pct / 100.0) }
-    let t_light_arm = if doryani_on { inp.armour + ele_arm } else { ele_arm }
+    let t_light_arm = if doryani_on { inp.armour + ele_arm + light_spec_arm } else { ele_arm + light_spec_arm }
 
     let flat_pdr = std.f64.clamp(inp.flat_pdr_pct / 100.0, 0.0, 0.90)
     let pdr_cap = std.f64.clamp(inp.max_phys_dr_cap_pct / 100.0, 0.10, 0.90)
@@ -381,6 +389,8 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
         base_d * crit_eff,
         d_chaos * crit_eff,
     ]
+    let t_phys = 0.0
+    let t_ele = 0.0
     let non_ch_raw = 0.0
     let t_chaos = 0.0
     for st in 0u64..5u64 {
@@ -413,18 +423,27 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
             if dt == 0u64 {
                 let ar_p = armour_reduction_signed(inp.effective_armour_for_phys, std.f64.max(0.0, amt), pdr_cap)
                 let p_mit = std.f64.max(1.0 - pdr_cap, 1.0 - std.f64.min(pdr_cap, ar_p + flat_pdr))
-                non_ch_raw = non_ch_raw + amt * p_mit * phys_ti_m * self_bleed_m * eff_vuln_m * unlk_phys_m * unlk_all_m
+                let taken_p = amt * p_mit * phys_ti_m * self_bleed_m * eff_vuln_m * unlk_phys_m * unlk_all_m
+                t_phys = t_phys + taken_p
+                non_ch_raw = non_ch_raw + taken_p
             } else if dt == 1u64 {
                 let ar_f = armour_reduction_signed(fire_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
-                non_ch_raw = non_ch_raw + amt * (1.0 - ar_f) * f_m * ele_ti_m * molten_tenet_fire_m * unlk_all_m
+                let taken_f = amt * (1.0 - ar_f) * f_m * ele_ti_m * molten_tenet_fire_m * unlk_all_m
+                t_ele = t_ele + taken_f
+                non_ch_raw = non_ch_raw + taken_f
             } else if dt == 2u64 {
-                let ar_c = armour_reduction_signed(ele_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
-                non_ch_raw = non_ch_raw + amt * (1.0 - ar_c) * c_m * ele_ti_m * unlk_all_m
+                let ar_c = armour_reduction_signed(cold_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
+                let taken_c = amt * (1.0 - ar_c) * c_m * ele_ti_m * unlk_all_m
+                t_ele = t_ele + taken_c
+                non_ch_raw = non_ch_raw + taken_c
             } else if dt == 3u64 {
                 let ar_l = armour_reduction_signed(t_light_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
-                non_ch_raw = non_ch_raw + amt * (1.0 - ar_l) * l_m * ele_ti_m * unlk_light_m * unlk_all_m
+                let taken_l = amt * (1.0 - ar_l) * l_m * ele_ti_m * unlk_light_m * unlk_all_m
+                t_ele = t_ele + taken_l
+                non_ch_raw = non_ch_raw + taken_l
             } else {
-                t_chaos = t_chaos + amt * ch_m * chaos_ti_m * unlk_all_m
+                let ar_ch = armour_reduction_signed(chaos_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
+                t_chaos = t_chaos + amt * (1.0 - ar_ch) * ch_m * chaos_ti_m * unlk_all_m
             }
         }
     }
@@ -461,8 +480,17 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
         if inp.runic_ward_max > 0.0 || inp.guard_amount > 0.0 {
             life_pool = life_pool + std.f64.max(0.0, inp.runic_ward_max + inp.guard_amount)
         }
-        if inp.recoup_speed_inc > 0.0 && inp.life_recoup_pct > 0.0 && !is_ci {
-            life_pool = life_pool * (1.0 + std.f64.min(0.15, (inp.life_recoup_pct / 100.0) * (inp.recoup_speed_inc / 100.0) * 0.25))
+        let total_taken = non_ch_raw + t_chaos
+        let base_r = std.f64.max(0.0, inp.life_recoup_pct)
+        let eff_recoup_pct = if total_taken > 1e-9 && (inp.phys_life_recoup_pct > 0.0 || inp.ele_life_recoup_pct > 0.0) {
+            let phys_r = base_r + std.f64.max(0.0, inp.phys_life_recoup_pct)
+            let ele_r = base_r + std.f64.max(0.0, inp.ele_life_recoup_pct)
+            (t_phys * phys_r + t_ele * ele_r + t_chaos * base_r) / total_taken
+        } else {
+            base_r
+        }
+        if inp.recoup_speed_inc > 0.0 && eff_recoup_pct > 0.0 && !is_ci {
+            life_pool = life_pool * (1.0 + std.f64.min(0.15, (eff_recoup_pct / 100.0) * (inp.recoup_speed_inc / 100.0) * 0.25))
         }
         if inp.chaos_dmg_pct_current_mana_on_flask_end > 0.0 && !is_ci {
             let mm_ehp_dmg = inp.max_mana * (inp.chaos_dmg_pct_current_mana_on_flask_end / 100.0) * ch_m

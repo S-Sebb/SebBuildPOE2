@@ -4822,3 +4822,249 @@ test "R23 Code 2 #5 ignite tracks independent per-hit probability across expiry"
     }
     assert combat_session_drop(h)
 }
+
+test "w28a r24 code2 #5 push_ignite registers ignite status on s.ail" {
+    let a_cfg = AilmentConfigC {
+        ailment_threshold: 1000.0, poise_threshold: 1000.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.2, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 5.0, shock_dur: 8.0, t_start: 0.0, t_end: 6.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let m_cfg = LedgerConfigC {
+        pool_max: 1000.0, regen_pool_max: 1000.0, start_pool: 1000.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0, instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let l_cfg = LedgerConfigC {
+        pool_max: 1000.0, regen_pool_max: 1000.0, start_pool: 1000.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0, instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let sl_cfg = LedgerConfigC {
+        pool_max: 1000.0, regen_pool_max: 1000.0, start_pool: 1000.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0, drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0, instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let cs_cfg = CombatSessionConfigC {
+        ail_cfg: a_cfg, mana_cfg: m_cfg, life_cfg: l_cfg, self_life_cfg: sl_cfg,
+        dur_s: 6.0, base_life_flat_regen_s: 0.0, caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0, self_life_degen_s: 0.0, max_life: 1000.0,
+        same_life: 1i32, blood_magic: 0i32, has_life_drain: 0i32,
+        has_sac_blood: 0i32, has_berserk: 0i32, _pad: 0i32,
+    }
+
+    // 1. Direct CombatSession.push_ignite repro (Herald of Ash 98 DPS on [0.0, 5.0))
+    let cs = CombatSession.new(cs_cfg)
+    cs.push_ignite(0.0, 5.0, 98.0)
+    let q1 = cs.query(1.0)
+    assert std.f64.abs(q1.active_ignite_dps - 98.0) < 1e-12
+    assert q1.ail.has_ignite_events == 1i32
+    assert std.f64.abs(q1.ail.ignite_prob - 1.0) < 1e-12
+    let q5 = cs.query(5.0)
+    assert std.f64.abs(q5.active_ignite_dps) < 1e-12
+    assert std.f64.abs(q5.ail.ignite_prob) < 1e-12
+    let fin = cs.finish(6.0)
+    assert std.f64.abs(fin.total_ignite_dmg - 490.0) < 1e-9
+    assert std.f64.abs(fin.ail.ignite_uptime - 5.0 / 6.0) < 1e-9
+    assert std.f64.abs(fin.ail.vile_wounds - 5.0) < 1e-9
+
+    // 2. push_ignite_with_prob merges independent probabilities on s.ail
+    let cs_p = CombatSession.new(cs_cfg)
+    cs_p.push_ignite_with_prob(0.0, 5.0, 50.0, 0.20)
+    cs_p.push_ignite_with_prob(1.0, 6.0, 50.0, 0.40)
+    assert std.f64.abs(cs_p.query(0.5).ail.ignite_prob - 0.20) < 1e-12
+    assert std.f64.abs(cs_p.query(2.0).ail.ignite_prob - 0.52) < 1e-12
+    assert std.f64.abs(cs_p.query(5.5).ail.ignite_prob - 0.40) < 1e-12
+    assert std.f64.abs(cs_p.query(6.0).ail.ignite_prob) < 1e-12
+
+    // Empty / zero-dps / zero-prob pushes must not register Ignite status
+    let cs_z = CombatSession.new(cs_cfg)
+    cs_z.push_ignite(1.0, 1.0, 98.0)
+    cs_z.push_ignite(2.0, 1.0, 98.0)
+    cs_z.push_ignite(0.0, 5.0, 0.0)
+    cs_z.push_ignite_with_prob(0.0, 5.0, 98.0, 0.0)
+    let qz = cs_z.query(1.0)
+    assert qz.ail.has_ignite_events == 0i32
+    assert std.f64.abs(qz.ail.ignite_prob) < 1e-12
+
+    // 3. Handle API combat_session_push_ignite and combat_session_push_ignite_with_prob
+    let h = combat_session_new(cs_cfg)
+    assert h != 0u64
+    assert combat_session_push_ignite(h, 0.0, 5.0, 98.0)
+    match combat_session_query(h, 1.0) {
+        .Some(q) => {
+            assert std.f64.abs(q.active_ignite_dps - 98.0) < 1e-12
+            assert q.ail.has_ignite_events == 1i32
+            assert std.f64.abs(q.ail.ignite_prob - 1.0) < 1e-12
+        },
+        .None => assert false,
+    }
+    match combat_session_query(h, 5.0) {
+        .Some(q) => {
+            assert std.f64.abs(q.active_ignite_dps) < 1e-12
+            assert std.f64.abs(q.ail.ignite_prob) < 1e-12
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h)
+
+    // 4. step_herald_sustain (method & handle API) with do_push_ign registers Ignite status
+    let hs = CombatHeraldSustainInC {
+        sus: CombatSustainStepInC {
+            t: 0.0, t_next: 1.0, rage: 0.0, base_kill_degen_s: 0.0,
+            mana_spend: 0.0, life_spend: 0.0, waive_mana_shortfall: 0i32, n_hits: 1i32,
+            extra_self_life_spend: 0.0, mana_on_hit_flat: 0.0, life_on_hit_flat: 0.0,
+            mana_leech_total_hit: 0.0, mana_leech_elig: 0.0, mana_leech_pct: 0.0,
+            do_mana_leech: 0i32, do_life_leech: 0i32,
+            life_leech_total_hit: 0.0, life_leech_elig: 0.0, life_leech_pct: 0.0,
+        },
+        do_h1: 0i32, h1_flags: 0i32, h1_total_dmg: 0.0, h1_cold_dmg: 0.0, h1_fire_dmg: 0.0, h1_light_dmg: 0.0, h1_phys_pre_mit: 0.0,
+        do_h2: 0i32, h2_flags: 0i32, h2_total_dmg: 0.0, h2_cold_dmg: 0.0, h2_fire_dmg: 0.0, h2_light_dmg: 0.0, h2_phys_pre_mit: 0.0,
+        do_h3: 0i32, h3_flags: 0i32, h3_total_dmg: 0.0, h3_cold_dmg: 0.0, h3_fire_dmg: 0.0, h3_light_dmg: 0.0, h3_phys_pre_mit: 0.0,
+        do_h4: 0i32, h4_flags: 0i32, h4_total_dmg: 0.0, h4_cold_dmg: 0.0, h4_fire_dmg: 0.0, h4_light_dmg: 0.0, h4_phys_pre_mit: 0.0,
+        do_push_ign: 1i32, _pad_hs: 0i32, push_ign_a: 0.0, push_ign_b: 5.0, push_ign_dps: 98.0,
+        kill_life_flat: 0.0, kill_self_life_spend: 0.0, kill_mana_flat: 0.0, mrem_kill_globe: 0.0,
+    }
+    let cs_hs = CombatSession.new(cs_cfg)
+    let q_hs_m = cs_hs.step_herald_sustain(hs)
+    assert std.f64.abs(q_hs_m.active_ignite_dps - 98.0) < 1e-12
+    assert q_hs_m.ail.has_ignite_events == 1i32
+    assert std.f64.abs(q_hs_m.ail.ignite_prob - 1.0) < 1e-12
+    assert std.f64.abs(cs_hs.query(5.0).ail.ignite_prob) < 1e-12
+
+    let h_hs = combat_session_new(cs_cfg)
+    assert h_hs != 0u64
+    match combat_session_step_herald_sustain(h_hs, hs) {
+        .Some(q) => {
+            assert std.f64.abs(q.active_ignite_dps - 98.0) < 1e-12
+            assert q.ail.has_ignite_events == 1i32
+            assert std.f64.abs(q.ail.ignite_prob - 1.0) < 1e-12
+        },
+        .None => assert false,
+    }
+    assert combat_session_drop(h_hs)
+}
+
+test "w28a r24 code1 #1 damage-specific armour for cold, lightning, and chaos" {
+    let base = base_pob2_ehp_input()
+    base.has_brass_dome = 1i32
+    base.armour = 10000.0
+    base.effective_armour_for_phys = 10000.0
+
+    let ar_p = enemy_armour_reduction(10000.0, 965.0, false)
+    let ar_15 = enemy_armour_reduction(1500.0, 965.0, false)
+    let ar_20_ch = enemy_armour_reduction(2000.0, 386.0, false)
+    let exp_base = (3000.0 / (965.0 * (1.0 - ar_p) + 3.0 * 965.0 * 0.28 + 386.0)) * 4246.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(base) - exp_base) < 1e-10
+
+    // Cold: 15% of 10,000 = 1,500 effective armour (tree 33939)
+    let e_cold = base
+    e_cold.armour_to_cold_pct = 15.0
+    let exp_cold = (3000.0 / (965.0 * (1.0 - ar_p) + 965.0 * (1.0 - ar_15) * 0.28 + 2.0 * 965.0 * 0.28 + 386.0)) * 4246.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_cold) - exp_cold) < 1e-10
+
+    // Lightning: 15% of 10,000 = 1,500 effective armour (tree 4442)
+    let e_light = base
+    e_light.armour_to_light_pct = 15.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_light) - exp_cold) < 1e-10
+
+    // Chaos: 20% of 10,000 = 2,000 effective armour (tree 51850)
+    let e_chaos = base
+    e_chaos.armour_to_chaos_pct = 20.0
+    let exp_chaos = (3000.0 / (965.0 * (1.0 - ar_p) + 3.0 * 965.0 * 0.28 + 386.0 * (1.0 - ar_20_ch))) * 4246.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_chaos) - exp_chaos) < 1e-10
+
+    // Combined ele + per-type armour stacks additively
+    let e_all = base
+    e_all.armour_applies_to_ele_pct = 10.0
+    e_all.armour_to_fire_pct = 10.0
+    e_all.armour_to_cold_pct = 15.0
+    e_all.armour_to_light_pct = 15.0
+    e_all.armour_to_chaos_pct = 20.0
+    let ar_2000 = enemy_armour_reduction(2000.0, 965.0, false)
+    let ar_2500 = enemy_armour_reduction(2500.0, 965.0, false)
+    let exp_all = (3000.0 / (965.0 * (1.0 - ar_p) + 965.0 * (1.0 - ar_2000) * 0.28 + 2.0 * 965.0 * (1.0 - ar_2500) * 0.28 + 386.0 * (1.0 - ar_20_ch))) * 4246.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_all) - exp_all) < 1e-10
+
+    // Doryani's Prototype combines full armour + ele_arm + armour_to_light_pct
+    let e_dor = base
+    e_dor.has_doryanis_prototype = 1i32
+    e_dor.armour_applies_to_ele_pct = 10.0
+    e_dor.armour_to_light_pct = 15.0
+    let ar_1000 = enemy_armour_reduction(1000.0, 965.0, false)
+    let ar_12500 = enemy_armour_reduction(12500.0, 965.0, false)
+    let exp_dor = (3000.0 / (965.0 * (1.0 - ar_p) + 2.0 * 965.0 * (1.0 - ar_1000) * 0.28 + 965.0 * (1.0 - ar_12500) * 1.0 + 386.0)) * 4246.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_dor) - exp_dor) < 1e-10
+
+    // Negative values clamp to 0.0
+    let e_neg = base
+    e_neg.armour_to_cold_pct = -10.0
+    e_neg.armour_to_light_pct = -10.0
+    e_neg.armour_to_chaos_pct = -10.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_neg) - exp_base) < 1e-10
+}
+
+test "w28a r24 code1 #6 typed physical and elemental life recoup" {
+    let base = base_pob2_ehp_input()
+    base.has_brass_dome = 1i32
+    base.include_combat_mods = 1i32
+    base.recoup_speed_inc = 100.0
+
+    let t_phys = 965.0
+    let t_ele = 3.0 * 965.0 * 0.28
+    let t_chaos = 386.0
+    let total_t = t_phys + t_ele + t_chaos
+    let ehp_no_recoup = run_pob2_ehp_zero_alloc(base)
+
+    // Physical-only recoup: Taut Flesh (48774) 20%
+    let e_p = base
+    e_p.phys_life_recoup_pct = 20.0
+    let eff_r_p = (t_phys * 20.0) / total_t
+    let exp_p = ehp_no_recoup * (1.0 + std.f64.min(0.15, (eff_r_p / 100.0) * 1.0 * 0.25))
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_p) - exp_p) < 1e-10
+
+    // Elemental-only recoup: Loose Flesh (13542) 20%
+    let e_e = base
+    e_e.ele_life_recoup_pct = 20.0
+    let eff_r_e = (t_ele * 20.0) / total_t
+    let exp_e = ehp_no_recoup * (1.0 + std.f64.min(0.15, (eff_r_e / 100.0) * 1.0 * 0.25))
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_e) - exp_e) < 1e-10
+
+    // Generic + Physical + Elemental: Phys=30%, Ele=25%, Chaos=10%
+    let e_all = base
+    e_all.life_recoup_pct = 10.0
+    e_all.phys_life_recoup_pct = 20.0
+    e_all.ele_life_recoup_pct = 15.0
+    let eff_r_all = (t_phys * 30.0 + t_ele * 25.0 + t_chaos * 10.0) / total_t
+    let exp_all = ehp_no_recoup * (1.0 + std.f64.min(0.15, (eff_r_all / 100.0) * 1.0 * 0.25))
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_all) - exp_all) < 1e-10
+
+    // Layer A ignores typed recoup just like generic recoup
+    let e_la = e_all
+    e_la.include_combat_mods = 0i32
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_la) - ehp_no_recoup) < 1e-10
+
+    // Chaos Inoculation ignores typed recoup just like generic recoup
+    let e_ci_base = base
+    e_ci_base.chaos_inoculation = 1i32
+    e_ci_base.energy_shield = 5000.0
+    e_ci_base.effective_life = 1.0
+    e_ci_base.mom_effective_life = 1.0
+    let e_ci_rec = e_ci_base
+    e_ci_rec.phys_life_recoup_pct = 20.0
+    e_ci_rec.ele_life_recoup_pct = 20.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_ci_rec) - run_pob2_ehp_zero_alloc(e_ci_base)) < 1e-10
+}

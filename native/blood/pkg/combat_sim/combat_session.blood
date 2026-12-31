@@ -845,17 +845,20 @@ pub fn CombatSession.ledger_hit(
     }
 }
 
-pub fn CombatSession.push_ignite(mut s: CombatSession, a: f64, b: f64, dps: f64) {
-    if dps > 0.0 {
-        s.ignite_instances.push(TimedDot { a, b, dps, prob: 1.0 })
+priv fn do_push_ignite(mut s: CombatSession, a: f64, b: f64, dps: f64, prob: f64) {
+    let p = std.f64.clamp(prob, 0.0, 1.0)
+    if b > a && dps > 0.0 && p > 0.0 {
+        s.ignite_instances.push(TimedDot { a, b, dps, prob: p })
+        push_qev(mut s.ail.ignite_events, a, b, 1.0 - p, true)
     }
 }
 
+pub fn CombatSession.push_ignite(mut s: CombatSession, a: f64, b: f64, dps: f64) {
+    do_push_ignite(mut s, a, b, dps, 1.0)
+}
+
 pub fn CombatSession.push_ignite_with_prob(mut s: CombatSession, a: f64, b: f64, dps: f64, prob: f64) {
-    let p = std.f64.clamp(prob, 0.0, 1.0)
-    if dps > 0.0 && p > 0.0 {
-        s.ignite_instances.push(TimedDot { a, b, dps, prob: p })
-    }
+    do_push_ignite(mut s, a, b, dps, prob)
 }
 
 pub fn CombatSession.push_poison_with_prob(
@@ -925,7 +928,7 @@ pub fn CombatSession.step_herald_sustain(
         apply_herald_ail(mut s, t, inp.h4_flags, inp.h4_total_dmg, inp.h4_cold_dmg, inp.h4_fire_dmg, inp.h4_light_dmg, inp.h4_phys_pre_mit)
     }
     if inp.do_push_ign != 0i32 && inp.push_ign_dps > 0.0 {
-        s.ignite_instances.push(TimedDot { a: inp.push_ign_a, b: inp.push_ign_b, dps: inp.push_ign_dps, prob: 1.0 })
+        do_push_ignite(mut s, inp.push_ign_a, inp.push_ign_b, inp.push_ign_dps, 1.0)
     }
     do_step_sustain(mut s, inp.sus)
     let aq = query_ail_state(s.ail, inp.sus.t_next)
@@ -1115,7 +1118,7 @@ pub fn combat_session_step_herald_sustain(
             apply_herald_ail(mut s, t, inp.h4_flags, inp.h4_total_dmg, inp.h4_cold_dmg, inp.h4_fire_dmg, inp.h4_light_dmg, inp.h4_phys_pre_mit)
         }
         if inp.do_push_ign != 0i32 && inp.push_ign_dps > 0.0 {
-            s.ignite_instances.push(TimedDot { a: inp.push_ign_a, b: inp.push_ign_b, dps: inp.push_ign_dps, prob: 1.0 })
+            do_push_ignite(mut s, inp.push_ign_a, inp.push_ign_b, inp.push_ign_dps, 1.0)
         }
         do_step_sustain(mut s, inp.sus)
         let aq = query_ail_state(s.ail, inp.sus.t_next)
@@ -1210,9 +1213,7 @@ pub fn combat_session_ledger_hit(
 
 pub fn combat_session_push_ignite(handle: u64, a: f64, b: f64, dps: f64) -> bool {
     let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
-        if dps > 0.0 {
-            s.ignite_instances.push(TimedDot { a, b, dps, prob: 1.0 })
-        }
+        do_push_ignite(mut s, a, b, dps, 1.0)
         true
     }
     opt is .Some(_)
@@ -1220,10 +1221,7 @@ pub fn combat_session_push_ignite(handle: u64, a: f64, b: f64, dps: f64) -> bool
 
 pub fn combat_session_push_ignite_with_prob(handle: u64, a: f64, b: f64, dps: f64, prob: f64) -> bool {
     let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
-        let p = std.f64.clamp(prob, 0.0, 1.0)
-        if dps > 0.0 && p > 0.0 {
-            s.ignite_instances.push(TimedDot { a, b, dps, prob: p })
-        }
+        do_push_ignite(mut s, a, b, dps, prob)
         true
     }
     opt is .Some(_)
