@@ -1,0 +1,5 @@
+Package {
+    name: "sebbuild.poe_types"
+    version: "0.1.0"
+    caps: []
+}

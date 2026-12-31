@@ -1,0 +1,57 @@
+// Unit tests for sebbuild.poe_types.
+namespace sebbuild.poe_types
+
+test "bitset88 basic ops" {
+    let a = BitSet88.empty()
+    a.set(0u64)
+    a.set(63u64)
+    a.set(64u64)
+    a.set(5630u64)
+    assert a.has(0u64)
+    assert a.has(63u64)
+    assert a.has(64u64)
+    assert a.has(5630u64)
+    assert !a.has(1u64)
+    assert a.count() == 4u64
+    let idxs = a.to_indices()
+    assert idxs.len() == 4u64
+    assert idxs[0] == 0i32
+    assert idxs[3] == 5630i32
+    a.clear(63u64)
+    assert a.count() == 3u64
+}
+
+test "stat_block and stat_keys lookup" {
+    let s = StatBlock.new()
+    let id_opt = stat_id_from_name("all_ele_res")
+    assert id_opt is .Some(_)
+    let id = id_opt ?? 0u16
+    s.add(id, 42.5)
+    assert s.get(id) == 42.5
+    assert stat_name_from_id(id) == "all_ele_res"
+    let alias_id = resolve_gear_stat_id("all_ele_res") ?? 65535u16
+    assert alias_id == id
+}
+
+test "lua_round and norm_key and xml_escape" {
+    assert lua_round(2.5) == 3i64
+    assert lua_round(-2.5) == -2i64
+    assert lua_round_dec(1.235, 2i32) == 1.24
+    assert quality_stat_trunc(0.25, 20i32) == 5i64
+    assert norm_key("  Ailith’s Chimes ") == "ailith's chimes"
+    assert xml_escape("<a & \"b\">") == "&lt;a &amp; &quot;b&quot;&gt;"
+}
+
+test "pob_code_encode and decode roundtrip" {
+    let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PathOfBuilding2><Build level=\"98\"/></PathOfBuilding2>\n"
+    let code = pob_code_encode(xml)
+    assert code.len() > 10u64
+    let decoded = pob_code_decode(code)?
+    assert decoded == xml
+}
+
+test "sha256_hex empty" {
+    let empty = Vec.new<u8>()
+    let h = sha256_hex(empty.view_of())
+    assert h == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

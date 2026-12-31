@@ -1,0 +1,205 @@
+// Pure shared math, string normalization, XML escaping, hashing, and PoB2 share-code utilities.
+namespace sebbuild.poe_types
+
+pub struct RepoPaths {
+    pub root: str,
+    pub data_dir: str,
+    pub poe2db_dir: str,
+    pub reference_dir: str,
+    pub builds_dir: str,
+    pub tree_json: str,
+    pub version_file: str,
+}
+
+pub fn repo_paths(root: str) -> RepoPaths {
+    let data_dir = std.path.join(root, "data")
+    RepoPaths {
+        root: root.clone(),
+        data_dir: data_dir.clone(),
+        poe2db_dir: std.path.join(data_dir, "poe2db_1.0"),
+        reference_dir: std.path.join(data_dir, "reference"),
+        builds_dir: std.path.join(root, "builds"),
+        tree_json: std.path.join(std.path.join(data_dir, "reference"), "tree-1.0.0.json"),
+        version_file: std.path.join(root, "VERSION"),
+    }
+}
+
+// Exact PoB2 Lua rounding semantics (`math.floor(x + 0.5)`).
+pub fn floor_f64(x: f64) -> f64 {
+    let i = x.to_i64()
+    let f = i.to_f64()
+    if x < f { f - 1.0 } else { f }
+}
+
+pub fn trunc_f64(x: f64) -> f64 {
+    x.to_i64().to_f64()
+}
+
+pub fn lua_round(x: f64) -> i64 {
+    floor_f64(x + 0.5).to_i64()
+}
+
+pub fn pow10_f64(dec: i32) -> f64 {
+    let acc: f64 = 1.0
+    let n = if dec > 0i32 { dec } else { 0i32 }
+    for _ in 0i32..n {
+        acc = acc * 10.0
+    }
+    acc
+}
+
+pub fn lua_round_dec(x: f64, dec: i32) -> f64 {
+    let scale = pow10_f64(dec)
+    floor_f64(x * scale + 0.5) / scale
+}
+
+pub fn lua_floor_dec(x: f64, dec: i32) -> f64 {
+    let scale = pow10_f64(dec)
+    floor_f64(x * scale + 0.0001) / scale
+}
+
+pub fn quality_stat_trunc(per_q: f64, quality: i32) -> i64 {
+    trunc_f64(per_q * quality.to_f64()).to_i64()
+}
+
+// ASCII lowercase + UTF-8 common PoE2 Latin diacritic folding + trim.
+pub fn norm_key(s: str) -> str {
+    let trimmed = s.trim()
+    let out = std.bytes.Bytes.with_capacity(trimmed.len())
+    let n = trimmed.len()
+    let i = 0u64
+    while i < n {
+        let b = trimmed.byte(i)
+        if b >= 65u8 && b <= 90u8 {
+            out.push_byte(b + 32u8)
+            i = i + 1u64
+        } else if b == 0xC3u8 && i + 1u64 < n {
+            // Common UTF-8 Latin-1 Supplement diacritics (U+00C0..U+00FF)
+            let b2 = trimmed.byte(i + 1u64)
+            let folded: u8 = match b2 {
+                0x80u8 | 0x81u8 | 0x82u8 | 0x83u8 | 0x84u8 | 0x85u8 |
+                0xA0u8 | 0xA1u8 | 0xA2u8 | 0xA3u8 | 0xA4u8 | 0xA5u8 => 97u8, // a
+                0x87u8 | 0xA7u8 => 99u8, // c
+                0x88u8 | 0x89u8 | 0x8Au8 | 0x8Bu8 |
+                0xA8u8 | 0xA9u8 | 0xAAu8 | 0xABu8 => 101u8, // e
+                0x8Cu8 | 0x8Du8 | 0x8Eu8 | 0x8Fu8 |
+                0xACu8 | 0xADu8 | 0xAEu8 | 0xAFu8 => 105u8, // i
+                0x91u8 | 0xB1u8 => 110u8, // n
+                0x92u8 | 0x93u8 | 0x94u8 | 0x95u8 | 0x96u8 | 0x98u8 |
+                0xB2u8 | 0xB3u8 | 0xB4u8 | 0xB5u8 | 0xB6u8 | 0xB8u8 => 111u8, // o
+                0x99u8 | 0x9Au8 | 0x9Bu8 | 0x9Cu8 |
+                0xB9u8 | 0xBAu8 | 0xBBu8 | 0xBCu8 => 117u8, // u
+                0x9Du8 | 0xBDu8 | 0xBFu8 => 121u8, // y
+                _ => 0u8,
+            }
+            if folded != 0u8 {
+                out.push_byte(folded)
+            } else {
+                out.push_byte(b)
+                out.push_byte(b2)
+            }
+            i = i + 2u64
+        } else if b == 0xE2u8 && i + 2u64 < n && trimmed.byte(i + 1u64) == 0x80u8 && trimmed.byte(i + 2u64) == 0x99u8 {
+            // Curly right single quote U+2019 -> ASCII apostrophe
+            out.push_byte(39u8)
+            i = i + 3u64
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? trimmed.clone()
+}
+
+pub fn xml_escape(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let n = s.len()
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b == 38u8 {
+            out.push_str("&amp;")
+        } else if b == 60u8 {
+            out.push_str("&lt;")
+        } else if b == 62u8 {
+            out.push_str("&gt;")
+        } else if b == 34u8 {
+            out.push_str("&quot;")
+        } else if b == 39u8 {
+            out.push_str("&apos;")
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+pub fn sha256_hex(data: [u8]) -> str {
+    let digest = std.crypto.sha256(data)
+    std.enc.hex_32(digest)
+}
+
+pub fn pob_code_encode(xml: str) -> str {
+    let raw = std.bytes.of_str(xml)
+    let compressed = std.compress.deflate.deflate_zlib_level(raw.view_of(), 9u8)
+    let b64 = std.enc.base64_str(compressed.view_of(), std.enc.Base64.Url)
+    // Ensure standard URL-safe '=' padding to multiple of 4 (matching Python base64.urlsafe_b64encode)
+    let rem = b64.len() % 4u64
+    if rem == 0u64 {
+        b64
+    } else {
+        let pad = 4u64 - rem
+        let out = std.bytes.Bytes.with_capacity(b64.len() + pad)
+        out.push_str(b64)
+        for _ in 0u64..pad {
+            out.push_byte(61u8)
+        }
+        out.to_str() ?? b64
+    }
+}
+
+pub fn pob_code_decode(code: str) -> str fails { std.Malformed } {
+    let trimmed = code.trim()
+    let rem = trimmed.len() % 4u64
+    let padded = if rem == 0u64 {
+        trimmed.clone()
+    } else {
+        let pad = 4u64 - rem
+        let buf = std.bytes.Bytes.with_capacity(trimmed.len() + pad)
+        buf.push_str(trimmed)
+        for _ in 0u64..pad {
+            buf.push_byte(61u8)
+        }
+        buf.to_str()?
+    }
+    let raw_in = std.bytes.of_str(padded)
+    let zbytes = std.enc.base64_decode_vec(raw_in.view_of(), std.enc.Base64.Url)?
+    if zbytes.len() < 6u64 {
+        fail std.Malformed { at: 0u64 }
+    }
+    let cmf = zbytes[0]
+    let flg = zbytes[1]
+    if (cmf & 0x0Fu8) != 8u8 || (((cmf.to_u64() << 8u64) + flg.to_u64()) % 31u64) != 0u64 {
+        fail std.Malformed { at: 0u64 }
+    }
+    let hdr_len = if (flg & 0x20u8) != 0u8 { 6u64 } else { 2u64 }
+    if zbytes.len() < hdr_len + 4u64 {
+        fail std.Malformed { at: hdr_len }
+    }
+    let payload_end = zbytes.len() - 4u64
+    let deflate_slice = zbytes.view_of()[hdr_len..payload_end]
+    let plain = try {
+        std.compress.deflate.inflate_raw(deflate_slice, 64u64 * 1024u64 * 1024u64)?
+    } catch {
+        _ => fail std.Malformed { at: hdr_len }
+    }
+    let expected_adler: u32 =
+        (zbytes[payload_end].to_u32() << 24u32) |
+        (zbytes[payload_end + 1u64].to_u32() << 16u32) |
+        (zbytes[payload_end + 2u64].to_u32() << 8u32) |
+        zbytes[payload_end + 3u64].to_u32()
+    let got_adler = std.compress.deflate.adler32(plain.view_of())
+    if got_adler != expected_adler {
+        fail std.Malformed { at: payload_end }
+    }
+    std.text.from_utf8(plain)?
+}

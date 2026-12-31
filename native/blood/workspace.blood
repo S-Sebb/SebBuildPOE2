@@ -1,3 +1,11 @@
 Workspace {
-    members: ["pkg/tree_engine", "pkg/combat_sim", "pkg/timeless_engine", "pkg/mmkp_engine", "pkg/gear_engine", "pkg/cabi"]
+    members: [
+        "pkg/poe_types",
+        "pkg/tree_engine",
+        "pkg/combat_sim",
+        "pkg/timeless_engine",
+        "pkg/mmkp_engine",
+        "pkg/gear_engine",
+        "pkg/cabi",
+    ]
 }
