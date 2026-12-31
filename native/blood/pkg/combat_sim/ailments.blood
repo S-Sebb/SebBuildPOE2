@@ -183,6 +183,15 @@ priv struct AilState {
     player_ignite_rec_events: Vec<QEv>
     crit_8s_events: Vec<QEv>
     blind_events: Vec<QEv>
+    archived_chill_windows: Vec<Win>
+    archived_chilled_ground_windows: Vec<Win>
+    archived_freeze_windows: Vec<Win>
+    archived_player_freeze_windows: Vec<Win>
+    archived_shroud_blind_windows: Vec<Win>
+    archived_shock_events: Vec<QEv>
+    archived_ignite_events: Vec<QEv>
+    archived_bleed_events: Vec<BleedEv>
+    archived_blind_events: Vec<QEv>
 }
 
 priv fn clone_ail_config(cfg: AilmentConfigC) -> AilmentConfigC {
@@ -254,6 +263,15 @@ priv fn new_ail_state() -> AilState {
         player_ignite_rec_events: Vec.new<QEv>(),
         crit_8s_events: Vec.new<QEv>(),
         blind_events: Vec.new<QEv>(),
+        archived_chill_windows: Vec.new<Win>(),
+        archived_chilled_ground_windows: Vec.new<Win>(),
+        archived_freeze_windows: Vec.new<Win>(),
+        archived_player_freeze_windows: Vec.new<Win>(),
+        archived_shroud_blind_windows: Vec.new<Win>(),
+        archived_shock_events: Vec.new<QEv>(),
+        archived_ignite_events: Vec.new<QEv>(),
+        archived_bleed_events: Vec.new<BleedEv>(),
+        archived_blind_events: Vec.new<QEv>(),
     }
 }
 
@@ -952,6 +970,101 @@ priv fn apply_hit_group_state(
     }
 }
 
+priv fn archive_and_clear_win(mut dst: Vec<Win>, mut src: Vec<Win>, t: f64) {
+    for i in 0u64..src.len() {
+        let w = src[i]
+        if w.st < t {
+            let ex = if w.ex < t { w.ex } else { t }
+            if ex > w.st {
+                dst.push(Win { st: w.st, ex })
+            }
+        }
+    }
+    src.clear()
+}
+
+priv fn archive_and_clear_qev(mut dst: Vec<QEv>, mut src: Vec<QEv>, t: f64) {
+    for i in 0u64..src.len() {
+        let ev = src[i]
+        if ev.st < t {
+            let ex = if ev.ex < t { ev.ex } else { t }
+            if ex > ev.st {
+                dst.push(QEv { st: ev.st, ex, q: ev.q })
+            }
+        }
+    }
+    src.clear()
+}
+
+priv fn archive_and_clear_bleed(mut dst: Vec<BleedEv>, mut src: Vec<BleedEv>, t: f64) {
+    for i in 0u64..src.len() {
+        let ev = src[i]
+        if ev.st < t {
+            let ex = if ev.ex < t { ev.ex } else { t }
+            if ex > ev.st {
+                dst.push(BleedEv { st: ev.st, ex, q: ev.q, dps: ev.dps })
+            }
+        }
+    }
+    src.clear()
+}
+
+priv fn clear_target_ailments_state(mut st: AilState, t: f64) {
+    archive_and_clear_win(mut st.archived_chill_windows, mut st.chill_windows, t)
+    archive_and_clear_win(mut st.archived_chilled_ground_windows, mut st.chilled_ground_windows, t)
+    archive_and_clear_win(mut st.archived_freeze_windows, mut st.freeze_windows, t)
+    archive_and_clear_win(mut st.archived_player_freeze_windows, mut st.player_freeze_windows, t)
+    archive_and_clear_win(mut st.archived_shroud_blind_windows, mut st.shroud_blind_windows, t)
+    archive_and_clear_qev(mut st.archived_shock_events, mut st.shock_events, t)
+    archive_and_clear_qev(mut st.archived_ignite_events, mut st.ignite_events, t)
+    archive_and_clear_bleed(mut st.archived_bleed_events, mut st.bleed_events, t)
+    archive_and_clear_qev(mut st.archived_blind_events, mut st.blind_events, t)
+    st.flam_events.clear()
+    st.freeze_buildup = 0.0
+    st.freeze_count = 0i32
+    st.last_freeze_t = -100.0
+    st.freeze_start_t = -100.0
+    st.frozen_by_player = false
+    st.chill_until_t = -1.0
+    st.chilled_ground_until_t = -1.0
+    st.freeze_until_t = -1.0
+    st.shroud_blind_start_t = -1e9
+    st.shroud_blind_until_t = -1.0
+}
+
+priv fn combine_win(arch: [Win], active: [Win]) -> Vec<Win> {
+    let out = Vec.with_capacity<Win>(arch.len() + active.len())
+    for i in 0u64..arch.len() {
+        out.push(arch[i])
+    }
+    for i in 0u64..active.len() {
+        out.push(active[i])
+    }
+    out
+}
+
+priv fn combine_qev(arch: [QEv], active: [QEv]) -> Vec<QEv> {
+    let out = Vec.with_capacity<QEv>(arch.len() + active.len())
+    for i in 0u64..arch.len() {
+        out.push(arch[i])
+    }
+    for i in 0u64..active.len() {
+        out.push(active[i])
+    }
+    out
+}
+
+priv fn combine_bleed(arch: [BleedEv], active: [BleedEv]) -> Vec<BleedEv> {
+    let out = Vec.with_capacity<BleedEv>(arch.len() + active.len())
+    for i in 0u64..arch.len() {
+        out.push(arch[i])
+    }
+    for i in 0u64..active.len() {
+        out.push(active[i])
+    }
+    out
+}
+
 priv fn query_ail_state(st: AilState, now_t: f64) -> AilQueryC {
     let sh_n = st.shock_events.len()
     let ig_n = st.ignite_events.len()
@@ -992,8 +1105,18 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
         }
     }
 
-    let biting_frost = if st.player_freeze_windows.len() > 0u64 {
-        integrate_windows_union(st.player_freeze_windows, t_s, t_e)
+    let all_chill_w = combine_win(st.archived_chill_windows, st.chill_windows)
+    let all_cg_w = combine_win(st.archived_chilled_ground_windows, st.chilled_ground_windows)
+    let all_frz_w = combine_win(st.archived_freeze_windows, st.freeze_windows)
+    let all_pfrz_w = combine_win(st.archived_player_freeze_windows, st.player_freeze_windows)
+    let all_shroud_w = combine_win(st.archived_shroud_blind_windows, st.shroud_blind_windows)
+    let all_shock = combine_qev(st.archived_shock_events, st.shock_events)
+    let all_ignite = combine_qev(st.archived_ignite_events, st.ignite_events)
+    let all_bleed = combine_bleed(st.archived_bleed_events, st.bleed_events)
+    let all_blind = combine_qev(st.archived_blind_events, st.blind_events)
+
+    let biting_frost = if all_pfrz_w.len() > 0u64 {
+        integrate_windows_union(all_pfrz_w, t_s, t_e)
     } else if st.frozen_by_player {
         window_strict(st.freeze_start_t, st.freeze_until_t, t_s, t_e)
     } else {
@@ -1013,35 +1136,35 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
     let echoing_thunder = integrate_qev(st.player_shock_rec_events, t_s, t_e)
     let echoing_flames = integrate_qev(st.player_ignite_rec_events, t_s, t_e)
 
-    let bleed_qev = Vec.with_capacity<QEv>(st.bleed_events.len())
-    for b in st.bleed_events {
+    let bleed_qev = Vec.with_capacity<QEv>(all_bleed.len())
+    for b in all_bleed {
         bleed_qev.push(QEv { st: b.st, ex: b.ex, q: b.q })
     }
     let bleed_u = integrate_qev(bleed_qev, t_s, t_e)
     let vile_wounds = integrate_joint_union(
-        st.chill_windows,
-        st.chilled_ground_windows,
-        st.freeze_windows,
-        st.shock_events,
-        st.ignite_events,
-        st.bleed_events,
+        all_chill_w,
+        all_cg_w,
+        all_frz_w,
+        all_shock,
+        all_ignite,
+        all_bleed,
         t_s,
         t_e,
     )
 
-    let blind_shroud = if st.shroud_blind_windows.len() > 0u64 {
-        integrate_windows_union(st.shroud_blind_windows, t_s, t_e)
+    let blind_shroud = if all_shroud_w.len() > 0u64 {
+        integrate_windows_union(all_shroud_w, t_s, t_e)
     } else if st.shroud_blind_start_t > -1e8 && st.shroud_blind_until_t > st.shroud_blind_start_t {
         window_strict(st.shroud_blind_start_t, st.shroud_blind_until_t, t_s, t_e)
     } else {
         0.0
     }
-    let blind_on_hit = integrate_qev(st.blind_events, t_s, t_e)
-    let blind_total = if st.blind_events.len() == 0u64 {
+    let blind_on_hit = integrate_qev(all_blind, t_s, t_e)
+    let blind_total = if all_blind.len() == 0u64 {
         blind_shroud
-    } else if st.shroud_blind_windows.len() > 0u64 {
-        let clipped_sh = Vec.with_capacity<Win>(st.shroud_blind_windows.len())
-        for w in st.shroud_blind_windows {
+    } else if all_shroud_w.len() > 0u64 {
+        let clipped_sh = Vec.with_capacity<Win>(all_shroud_w.len())
+        for w in all_shroud_w {
             if w.ex > t_s + 1e-12 && w.st < t_e - 1e-12 {
                 clipped_sh.push(Win {
                     st: std.f64.max(t_s, w.st),
@@ -1076,7 +1199,7 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
                     cur_b = std.f64.max(cur_b, b)
                 } else {
                     if cur_a > cursor + 1e-12 {
-                        bt = bt + integrate_qev(st.blind_events, cursor, cur_a)
+                        bt = bt + integrate_qev(all_blind, cursor, cur_a)
                     }
                     bt = bt + std.f64.max(0.0, cur_b - cur_a)
                     cursor = cur_b
@@ -1085,11 +1208,11 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
                 }
             }
             if cur_a > cursor + 1e-12 {
-                bt = bt + integrate_qev(st.blind_events, cursor, cur_a)
+                bt = bt + integrate_qev(all_blind, cursor, cur_a)
             }
             bt = bt + std.f64.max(0.0, cur_b - cur_a)
             if t_e > cur_b + 1e-12 {
-                bt = bt + integrate_qev(st.blind_events, cur_b, t_e)
+                bt = bt + integrate_qev(all_blind, cur_b, t_e)
             }
             bt
         }
@@ -1109,11 +1232,11 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
         blind_on_hit,
         blind_shroud,
         bleed: bleed_u,
-        freeze_uptime: integrate_windows_union(st.freeze_windows, t_s, t_e) / dt,
-        chill_uptime: integrate_windows_union(st.chill_windows, t_s, t_e) / dt,
-        chilled_ground_uptime: integrate_windows_union(st.chilled_ground_windows, t_s, t_e) / dt,
-        shock_uptime: integrate_qev(st.shock_events, t_s, t_e) / dt,
-        ignite_uptime: integrate_qev(st.ignite_events, t_s, t_e) / dt,
+        freeze_uptime: integrate_windows_union(all_frz_w, t_s, t_e) / dt,
+        chill_uptime: integrate_windows_union(all_chill_w, t_s, t_e) / dt,
+        chilled_ground_uptime: integrate_windows_union(all_cg_w, t_s, t_e) / dt,
+        shock_uptime: integrate_qev(all_shock, t_s, t_e) / dt,
+        ignite_uptime: integrate_qev(all_ignite, t_s, t_e) / dt,
         ice_bite_uptime: integrate_windows_union(st.ice_bite_windows, t_s, t_e) / dt,
         flam_sum_end,
         bleed_dps_end,

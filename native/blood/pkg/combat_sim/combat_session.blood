@@ -775,6 +775,27 @@ pub fn CombatSession.step_herald_sustain(
     make_combat_query(s, move aq, inp.sus.t_next, s.ail.freeze_count)
 }
 
+priv fn clip_dots_at(mut insts: Vec<TimedDot>, t: f64) {
+    let w = 0u64
+    for i in 0u64..insts.len() {
+        let it = insts[i]
+        if it.a < t {
+            let b = if it.b < t { it.b } else { t }
+            if b > it.a {
+                insts[w] = TimedDot { a: it.a, b, dps: it.dps }
+                w = w + 1u64
+            }
+        }
+    }
+    insts.truncate(w)
+}
+
+pub fn CombatSession.clear_target_ailments(mut s: CombatSession, t: f64) {
+    clear_target_ailments_state(mut s.ail, t)
+    clip_dots_at(mut s.ignite_instances, t)
+    clip_dots_at(mut s.poison_instances, t)
+}
+
 pub fn CombatSession.finish(mut s: CombatSession, dur_s: f64) -> CombatFinishC {
     if s.blood_magic {
         ledger_advance_to(mut s.mana, dur_s)

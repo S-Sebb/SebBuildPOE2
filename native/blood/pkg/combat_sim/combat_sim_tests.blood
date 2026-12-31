@@ -3177,3 +3177,287 @@ test "defense.blood compute_mom_pool_pure and compute_defense_summary match Pyth
     assert std.f64.abs(ds.armour_applies_to_ele_pct - 25.0) < 1e-12
     assert std.f64.abs(ds.faster_es_recharge_start_pct - 12.0) < 1e-12
 }
+
+test "clear_target_ailments clears active target ailments while preserving history and player state" {
+    let ail_cfg = AilmentConfigC {
+        ailment_threshold: 100.0,
+        poise_threshold: 100.0,
+        boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0,
+        freeze_dur_mult: 1.0,
+        chill_dur_mult: 1.0,
+        chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0,
+        shock_val: 0.2,
+        ignite_chance_mult: 1.0,
+        bleed_chance: 1.0,
+        bleed_mag_mult: 1.0,
+        bleed_dur_mult: 1.0,
+        bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0,
+        blind_chance_on_hit: 1.0,
+        blind_effect_mult: 1.0,
+        blind_dur: 4.0,
+        ignite_dur: 4.0,
+        shock_dur: 4.0,
+        t_start: 0.0,
+        t_end: 10.0,
+        bleed_aggravated: 0i32,
+        use_unbound: 1i32,
+        has_ice_bite2: 0i32,
+        ice_bite_source_skill_id: -1i32,
+        track_echoing: 1i32,
+        track_crit_8s: 1i32,
+    }
+    let f_all = FLAG_CAN_CHILL | FLAG_CAN_FREEZE | FLAG_CAN_SHOCK | FLAG_CAN_IGNITE | FLAG_CAN_BLEED | FLAG_CAN_BLIND | FLAG_CAN_UNBOUND_FURY | FLAG_IS_PLAYER | FLAG_IN_STEADY
+    let hit_ev = AilmentEventC {
+        kind: AIL_EV_HIT_GROUP,
+        n_hits: 1i32,
+        flags: f_all,
+        source_skill_id: 0i32,
+        t: 0.0,
+        total_dmg: 5000.0,
+        cold_dmg: 5000.0,
+        fire_dmg: 5000.0,
+        light_dmg: 5000.0,
+        phys_pre_mit_dmg: 1000.0,
+        p_hit_crit: 1.0,
+        bleed_chance_override: 0.0,
+        ignite_dur_override: 0.0,
+    }
+
+    // 1. AilSession
+    let a_sess = AilSession.new(ail_cfg)
+    let q_before = a_sess.hit_group(hit_ev, 1.0, 1.0)
+    assert q_before.shock_prob > 0.99
+    assert q_before.ignite_prob > 0.99
+    assert q_before.freeze_until_t > 1.0
+    assert q_before.chill_until_t > 1.0
+    assert q_before.freeze_count == 1i32
+
+    a_sess.clear_target_ailments(1.0)
+    let q_after = a_sess.query(1.0)
+    assert q_after.shock_prob == 0.0
+    assert q_after.has_shock_events == 0i32
+    assert q_after.shock_event_count == 0i32
+    assert q_after.ignite_prob == 0.0
+    assert q_after.has_ignite_events == 0i32
+    assert q_after.bleed_prob == 0.0
+    assert q_after.bleed_dps == 0.0
+    assert q_after.has_bleed_events == 0i32
+    assert q_after.freeze_until_t == -1.0
+    assert q_after.chill_until_t == -1.0
+    assert q_after.freeze_count == 0i32
+
+    // Subsequent hit triggers prune(), must NOT wipe archived history for [0.0, 1.0]
+    let follow_ev = AilmentEventC {
+        kind: AIL_EV_HIT_GROUP,
+        n_hits: 1i32,
+        flags: FLAG_IS_PLAYER,
+        source_skill_id: 0i32,
+        t: 2.0,
+        total_dmg: 10.0,
+        cold_dmg: 0.0,
+        fire_dmg: 0.0,
+        light_dmg: 0.0,
+        phys_pre_mit_dmg: 0.0,
+        p_hit_crit: 0.0,
+        bleed_chance_override: 0.0,
+        ignite_dur_override: 0.0,
+    }
+    a_sess.hit_group(follow_ev, 1.0, 1.0)
+    let a_rep = a_sess.finish(0.0, 10.0)
+    assert std.f64.abs(a_rep.shock_uptime - 0.1) < 1e-9
+    assert std.f64.abs(a_rep.ignite_uptime - 0.1) < 1e-9
+    assert std.f64.abs(a_rep.freeze_uptime - 0.1) < 1e-9
+    assert std.f64.abs(a_rep.chill_uptime - 0.1) < 1e-9
+    assert std.f64.abs(a_rep.bleed - 1.0) < 1e-9
+    assert a_rep.ss_freezes == 1i32
+    assert a_rep.unb_fury_end > 0.0
+    assert std.f64.abs(a_rep.agile_rec - 6.0) < 1e-9
+    assert std.f64.abs(a_rep.crashing_wave - 8.0) < 1e-9
+
+    // 2. CombatSession
+    let lcfg1 = base_ledger_config()
+    lcfg1.pool_max = 1000.0
+    lcfg1.regen_pool_max = 1000.0
+    lcfg1.start_pool = 800.0
+    let lcfg2 = base_ledger_config()
+    lcfg2.pool_max = 1000.0
+    lcfg2.regen_pool_max = 1000.0
+    lcfg2.start_pool = 800.0
+    let lcfg3 = base_ledger_config()
+    lcfg3.pool_max = 1000.0
+    lcfg3.regen_pool_max = 1000.0
+    lcfg3.start_pool = 800.0
+    let c_cfg = CombatSessionConfigC {
+        ail_cfg,
+        mana_cfg: lcfg1,
+        life_cfg: lcfg2,
+        self_life_cfg: lcfg3,
+        dur_s: 10.0,
+        base_life_flat_regen_s: 0.0,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: 1000.0,
+        same_life: 1i32,
+        blood_magic: 0i32,
+        has_life_drain: 0i32,
+        has_sac_blood: 0i32,
+        has_berserk: 0i32,
+        _pad: 0i32,
+    }
+    let cs = CombatSession.new(c_cfg)
+    let cs_in = CombatAilStepInC {
+        t: 0.0,
+        do_ail_hit: 1i32,
+        n_ail_hits: 1i32,
+        ail_flags: f_all,
+        ail_source_skill_id: 0i32,
+        ail_total_dmg: 5000.0,
+        ail_cold_dmg: 5000.0,
+        ail_fire_dmg: 5000.0,
+        ail_light_dmg: 5000.0,
+        ail_phys_pre_mit_dmg: 1000.0,
+        ail_p_hit_crit: 1.0,
+        ail_ign_dur_ov: 0.0,
+        ail_fbm_scale: 1.0,
+        ail_shm_scale: 1.0,
+        do_ignite: 1i32,
+        do_poison: 1i32,
+        ign_dur: 4.0,
+        ign_coeff: 100.0,
+        poison_n_hits: 1i32,
+        poison_max_stacks: 2i32,
+        poison_dur: 4.0,
+        poison_dps_1: 50.0,
+    }
+    let cq_pre = cs.step_ail(cs_in)
+    assert cq_pre.active_ignite_dps > 99.0
+    assert cq_pre.active_poison_dps > 49.0
+    assert cq_pre.has_active_poison == 1i32
+
+    cs.clear_target_ailments(1.0)
+    let cq_post = cs.query(1.0)
+    assert cq_post.ail.shock_prob == 0.0
+    assert cq_post.ail.ignite_prob == 0.0
+    assert cq_post.ail.freeze_until_t == -1.0
+    assert cq_post.ail.chill_until_t == -1.0
+    assert cq_post.active_ignite_dps == 0.0
+    assert cq_post.active_poison_dps == 0.0
+    assert cq_post.has_active_poison == 0i32
+    assert std.f64.abs(cq_post.mana_cur - 800.0) < 1e-9
+    assert std.f64.abs(cq_post.life_cur - 800.0) < 1e-9
+
+    let c_rep = cs.finish(10.0)
+    assert std.f64.abs(c_rep.ail.shock_uptime - 0.1) < 1e-9
+    assert std.f64.abs(c_rep.ail.ignite_uptime - 0.1) < 1e-9
+    assert std.f64.abs(c_rep.ail.freeze_uptime - 0.1) < 1e-9
+    assert std.f64.abs(c_rep.total_ignite_dmg - 100.0) < 1e-9
+    assert std.f64.abs(c_rep.total_poison_dmg - 50.0) < 1e-9
+    assert c_rep.ail.unb_fury_end > 0.0
+    assert std.f64.abs(c_rep.ail.crashing_wave - 8.0) < 1e-9
+}
+
+test "Vaal Pact blocks all non-leech life recovery while allowing leech" {
+    let vp_cfg = base_ledger_config()
+    vp_cfg.pool_max = 1000.0
+    vp_cfg.regen_pool_max = 1000.0
+    vp_cfg.start_pool = 400.0
+    vp_cfg.flat_regen_s = 100.0
+    vp_cfg.pct_regen_per_s = 5.0
+    vp_cfg.non_regen_recovery_s = 25.0
+    vp_cfg.flask_rate_s = 50.0
+    vp_cfg.leech_pct = 0.20
+    vp_cfg.instant_leech_frac = 0.10
+    vp_cfg.vaal_pact = 1i32
+
+    let vp_evs = [
+        LedgerEventC { kind: LEDGER_EV_ADD_ON_HIT_INSTANT, has_leech_pct_override: 0i32, t: 0.0, a: 150.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADD_RECOUP, has_leech_pct_override: 0i32, t: 0.0, a: 1000.0, b: 20.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ON_HIT, has_leech_pct_override: 0i32, t: 0.0, a: 1000.0, b: 1000.0, c: 200.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.0, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let r = simulate_ledger_events(vp_cfg, vp_evs)
+    assert r.total_regen_effective == 0.0
+    assert r.total_flask_effective == 0.0
+    assert r.total_on_hit_effective == 0.0
+    assert r.total_recoup_effective == 0.0
+    assert r.total_instant_leech > 0.0
+    assert r.total_leech_effective > r.total_instant_leech
+    assert r.end_pool > 400.0
+    assert std.f64.abs(r.energy_residual) < 1e-9
+
+    // CombatSession: Vaal Pact life ledger blocks ledger_hit flat & kill_life_flat while mana recovers
+    let mana_cfg = base_ledger_config()
+    mana_cfg.pool_max = 1000.0
+    mana_cfg.regen_pool_max = 1000.0
+    mana_cfg.start_pool = 400.0
+    mana_cfg.flat_regen_s = 50.0
+    let ail_cfg = AilmentConfigC {
+        ailment_threshold: 100.0, poise_threshold: 100.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0,
+        chill_mag_mult: 1.0, shock_chance_mult: 1.0, shock_val: 0.2,
+        ignite_chance_mult: 1.0, bleed_chance: 0.0, bleed_mag_mult: 1.0,
+        bleed_dur_mult: 1.0, bleed_faster_mult: 1.0, frozen_cold_taken_add: 0.0,
+        blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 4.0, shock_dur: 4.0, t_start: 0.0, t_end: 1.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32,
+        ice_bite_source_skill_id: -1i32, track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let vp_cfg2 = base_ledger_config()
+    vp_cfg2.pool_max = 1000.0
+    vp_cfg2.regen_pool_max = 1000.0
+    vp_cfg2.start_pool = 400.0
+    vp_cfg2.flat_regen_s = 100.0
+    vp_cfg2.pct_regen_per_s = 5.0
+    vp_cfg2.non_regen_recovery_s = 25.0
+    vp_cfg2.flask_rate_s = 50.0
+    vp_cfg2.leech_pct = 0.20
+    vp_cfg2.instant_leech_frac = 0.10
+    vp_cfg2.vaal_pact = 1i32
+    let cs = CombatSession.new(CombatSessionConfigC {
+        ail_cfg,
+        mana_cfg,
+        life_cfg: vp_cfg,
+        self_life_cfg: vp_cfg2,
+        dur_s: 1.0,
+        base_life_flat_regen_s: 100.0,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: 1000.0,
+        same_life: 1i32,
+        blood_magic: 0i32,
+        has_life_drain: 0i32,
+        has_sac_blood: 0i32,
+        has_berserk: 0i32,
+        _pad: 0i32,
+    })
+    cs.ledger_hit(3i32, 0.0, 1000.0, 1000.0, 100.0, false, 0.0)
+    let hs = CombatHeraldSustainInC {
+        sus: CombatSustainStepInC {
+            t: 0.0, t_next: 1.0, rage: 0.0, base_kill_degen_s: 0.0,
+            mana_spend: 0.0, life_spend: 0.0, waive_mana_shortfall: 0i32, n_hits: 1i32,
+            extra_self_life_spend: 0.0, mana_on_hit_flat: 0.0, life_on_hit_flat: 75.0,
+            mana_leech_total_hit: 0.0, mana_leech_elig: 0.0, mana_leech_pct: 0.0,
+            do_mana_leech: 0i32, do_life_leech: 0i32,
+            life_leech_total_hit: 0.0, life_leech_elig: 0.0, life_leech_pct: 0.0,
+        },
+        do_h1: 0i32, h1_flags: 0i32, h1_total_dmg: 0.0, h1_cold_dmg: 0.0, h1_fire_dmg: 0.0, h1_light_dmg: 0.0, h1_phys_pre_mit: 0.0,
+        do_h2: 0i32, h2_flags: 0i32, h2_total_dmg: 0.0, h2_cold_dmg: 0.0, h2_fire_dmg: 0.0, h2_light_dmg: 0.0, h2_phys_pre_mit: 0.0,
+        do_h3: 0i32, h3_flags: 0i32, h3_total_dmg: 0.0, h3_cold_dmg: 0.0, h3_fire_dmg: 0.0, h3_light_dmg: 0.0, h3_phys_pre_mit: 0.0,
+        do_h4: 0i32, h4_flags: 0i32, h4_total_dmg: 0.0, h4_cold_dmg: 0.0, h4_fire_dmg: 0.0, h4_light_dmg: 0.0, h4_phys_pre_mit: 0.0,
+        do_push_ign: 0i32, _pad_hs: 0i32, push_ign_a: 0.0, push_ign_b: 0.0, push_ign_dps: 0.0,
+        kill_life_flat: 120.0, kill_self_life_spend: 0.0, kill_mana_flat: 30.0, mrem_kill_globe: 0.0,
+    }
+    cs.step_herald_sustain(hs)
+    let rep = cs.finish(1.0)
+    assert rep.life.total_on_hit_effective == 0.0
+    assert rep.life.total_regen_effective == 0.0
+    assert rep.life.total_flask_effective == 0.0
+    assert rep.life.total_leech_effective > 0.0
+    assert std.f64.abs(rep.mana.total_on_hit_effective - 130.0) < 1e-9
+    assert std.f64.abs(rep.mana.total_regen_effective - 50.0) < 1e-9
+}

@@ -34,6 +34,10 @@ pub fn AilSession.shroud_cast(mut s: AilSession, ev: AilmentEventC) -> AilQueryC
     query_ail_state(s.st, ev.t)
 }
 
+pub fn AilSession.clear_target_ailments(mut s: AilSession, t: f64) {
+    clear_target_ailments_state(mut s.st, t)
+}
+
 pub fn AilSession.finish(s: AilSession, t_start: f64, t_end: f64) -> AilmentReportC {
     finish_ail_report(s.st, t_start, t_end)
 }

@@ -105,6 +105,9 @@ priv struct LedgerState {
 }
 
 priv fn LedgerState.regen_per_s(st: LedgerState) -> f64 {
+    if st.vaal_pact {
+        return 0.0
+    }
     let base_combined = st.flat_regen_s + st.regen_pool_max * (st.pct_regen_per_s / 100.0)
     let eff_m = if st.has_regen_eff_mult {
         st.regen_eff_mult
@@ -149,7 +152,7 @@ priv fn LedgerState.advance_to(mut st: LedgerState, target_t: f64) {
     let drain_s = st.drain_s
     let vaal_pact = st.vaal_pact
     let reg_s = st.regen_per_s()
-    let flk_s = st.flask_rate_s
+    let flk_s = if vaal_pact { 0.0 } else { st.flask_rate_s }
 
     // Fast path: no active leeches and no active recoups -> single segment.
     if st.leeches.len() == 0u64 && st.recoups.len() == 0u64 {
@@ -247,8 +250,10 @@ priv fn LedgerState.advance_to(mut st: LedgerState, target_t: f64) {
             }
         }
         let recoup_s: f64 = 0.0
-        for i in 0u64..st.recoups.len() {
-            recoup_s = recoup_s + st.recoups[i].rate
+        if !vaal_pact {
+            for i in 0u64..st.recoups.len() {
+                recoup_s = recoup_s + st.recoups[i].rate
+            }
         }
         let inflow_s = reg_s + flk_s + leech_s + recoup_s
         let net_s = inflow_s - drain_s
@@ -404,15 +409,13 @@ priv fn ledger_on_hit(
         let leechable = std.f64.min(LEECH_HIT_DAMAGE_CAP, total_hit) * share
         leechable * lp * st.leech_amount_mult * st.leech_res_mod
     }
-    if on_hit_flat > 0.0 && st.cur < st.pool_max - 1e-9 {
+    if !st.vaal_pact && on_hit_flat > 0.0 && st.cur < st.pool_max - 1e-9 {
         let gain_oh = std.f64.min(st.pool_max - st.cur, on_hit_flat)
         st.cur = st.cur + gain_oh
         st.total_on_hit_effective = st.total_on_hit_effective + gain_oh
         if st.cur >= st.pool_max - 1e-9 {
             st.cur = st.pool_max
-            if !st.vaal_pact {
-                st.leeches.clear()
-            }
+            st.leeches.clear()
         }
     }
     if raw_leech > 0.0 && st.instant_leech_frac > 0.0 && st.cur < st.pool_max - 1e-9 {
@@ -445,7 +448,7 @@ priv fn ledger_on_hit(
 }
 
 priv fn ledger_add_recoup(mut st: LedgerState, t: f64, raw_dmg: f64, recoup_pct: f64) {
-    if t < st.now_t - 1e-12 {
+    if st.vaal_pact || t < st.now_t - 1e-12 {
         return
     }
     st.advance_to(t)
@@ -465,7 +468,7 @@ priv fn ledger_set_flat_regen(mut st: LedgerState, new_flat_regen_s: f64) {
 }
 
 priv fn ledger_add_on_hit_instant(mut st: LedgerState, t: f64, amt: f64) {
-    if t < st.now_t - 1e-12 {
+    if st.vaal_pact || t < st.now_t - 1e-12 {
         return
     }
     st.advance_to(t)
