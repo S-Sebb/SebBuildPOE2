@@ -619,12 +619,13 @@ pub fn build_pob2_xml_with_weapon_sets(
         out.push_str(">\n")
         for sk_i in 0u64..ordered.len() {
             let sk = ordered[sk_i].clone()
-            let eff_mask = if st.force_ws == 1i32 && sk_i == 0u64 {
+            let orig_mask = sk.weapon_sets_mask & 3u8
+            let eff_mask = if st.force_ws == 1i32 && sk_i == 0u64 && sk.is_primary_eligible && (orig_mask & 1u8) != 0u8 {
                 1u8
-            } else if st.force_ws == 2i32 && sk_i == 0u64 {
+            } else if st.force_ws == 2i32 && sk_i == 0u64 && sk.is_primary_eligible && (orig_mask & 2u8) != 0u8 {
                 2u8
             } else {
-                sk.weapon_sets_mask & 3u8
+                orig_mask
             }
             out.push_str("      <Skill")
             push_attr_bool(mut out, "enabled", sk.enabled)

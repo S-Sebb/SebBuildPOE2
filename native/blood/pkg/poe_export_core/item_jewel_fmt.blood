@@ -188,6 +188,44 @@ fn emit_explicit_line(
     lines.push(final_ln)
 }
 
+fn is_bejewelled_line(raw_ln: str) -> bool {
+    let clean = raw_ln.trim()
+    let stripped = if clean.starts_with("{desecrated}") {
+        clean[12u64..clean.len()].trim()
+    } else {
+        clean
+    }
+    let low = ascii_lower_str(stripped)
+    low == "bejewelled" || low.starts_with("bejewelled (")
+}
+
+// Priority-1 datamine (data/poe2db_1.0/Bejewelled.txt:38, Two_Hand_Swords.txt:227-351):
+// Bejewelled items have Jewel Sockets and cannot gain Augment Sockets.
+fn is_bejewelled_item(item: sebbuild.poe_types.LiteralItem, base_implicits: [str]) -> bool {
+    let bk = sebbuild.poe_types.norm_key(item.base_name)
+    if bk == "twilight longsword" || bk == "montante" || bk == "ornate longsword" || bk == "primordial blade" {
+        return true
+    }
+    for ln in base_implicits {
+        if is_bejewelled_line(ln) { return true }
+    }
+    for ln in item.implicit_lines_override {
+        if is_bejewelled_line(ln) { return true }
+    }
+    for ln in item.corrupted_implicit_lines {
+        if is_bejewelled_line(ln) { return true }
+    }
+    for affix in item.affixes {
+        for ln in affix.text.lines() {
+            if is_bejewelled_line(ln) { return true }
+        }
+    }
+    for ln in item.unique_lines {
+        if is_bejewelled_line(ln) { return true }
+    }
+    false
+}
+
 pub fn format_unified_pob_item_with_effs(
     item: sebbuild.poe_types.LiteralItem,
     base_implicits: [str],
@@ -205,7 +243,13 @@ pub fn format_unified_pob_item_with_effs(
         lines.push(qbuf.to_str() ?? "Quality: 0")
     }
     let aug_len = item.augments.len().to_i32()
-    let sock_count = if aug_len > item.socket_count { aug_len } else { item.socket_count }
+    let sock_count = if aug_len == 0i32 && is_bejewelled_item(item, base_implicits) {
+        0i32
+    } else if aug_len > item.socket_count {
+        aug_len
+    } else {
+        item.socket_count
+    }
     if sock_count > 0i32 {
         let sbuf = std.bytes.Bytes.with_capacity(32u64)
         sbuf.push_str("Sockets: ")
@@ -699,6 +743,89 @@ pub fn format_pob2_jewel_with_ilvl(jewel: sebbuild.poe_types.JewelRecord, ilvl: 
     format_pob2_jewel_inner(jewel, "Rare", ilvl)
 }
 
+// Priority-1 datamine: data/poe2db_1.0/Heart_of_the_Well.txt (all 35 prefixes + 38 suffixes)
+// and poe_jewels/pools.blood (hotw_prefix_spec, hotw_suffix_spec, hotw_output_stat_key).
+pub fn format_heart_of_the_well_mod_line(key: str, val: f64) -> str {
+    let v = fmt_num_compact(val)
+    let k = sebbuild.poe_types.norm_key(key)
+    match k {
+        // Prefixes (35)
+        "aggravate_bleeding_chance" => "${v}% chance to Aggravate Bleeding on targets you Hit with Attacks",
+        "all_max_ele_res" => "+${v}% to all Maximum Elemental Resistances",
+        "armour_body_armour" => "${v}% increased Armour from Equipped Body Armour",
+        "attack_speed_presence" => "${v}% increased Attack Speed while a Rare or Unique Enemy is in your Presence",
+        "charm_effect" => "Charms applied to you have ${v}% increased Effect",
+        "charm_free_trigger_chance" => "${v}% chance when a Charm is used to use another Charm without consuming Charges",
+        "charm_recover_mana" => "Recover ${v}% of maximum Mana when a Charm is used",
+        "cooldown_recovery" | "cooldown_recovery_suffix" => "${v}% increased Cooldown Recovery Rate",
+        "culling_strike_threshold" | "culling_strike_threshold_inc" => "${v}% increased Culling Strike Threshold",
+        "damage_companion_presence" => "${v}% increased Damage while your Companion is in your Presence",
+        "es_body_armour" => "${v}% increased Energy Shield from Equipped Body Armour",
+        "evasion_body_armour" => "${v}% increased Evasion Rating from Equipped Body Armour",
+        "exposure_effect" => "${v}% increased Exposure Effect",
+        "extra_chaos" => "Gain ${v}% of Damage as Extra Chaos Damage",
+        "extra_cold" => "Gain ${v}% of Damage as Extra Cold Damage",
+        "extra_fire" => "Gain ${v}% of Damage as Extra Fire Damage",
+        "extra_lightning" | "extra_light" => "Gain ${v}% of Damage as Extra Lightning Damage",
+        "ice_crystal_life" => "${v}% increased Ice Crystal Life",
+        "instant_leech" => "${v}% of Leech is Instant",
+        "life_regen_after_flask" => "Regenerate ${v}% of maximum Life per Second if you've used a Life Flask in the past 10 seconds",
+        "lightning_lucky" => "${v}% chance for Lightning Damage with Hits to be Lucky",
+        "mana_cost_efficiency" => "${v}% increased Mana Cost Efficiency",
+        "mana_regen_moving" => "${v}% increased Mana Regeneration Rate while moving",
+        "minions_life_as_extra_es" => "Minions gain ${v}% of their maximum Life as Extra maximum Energy Shield",
+        "minions_life_regen" => "Minions Regenerate ${v}% of maximum Life per second",
+        "minions_revive_speed" => "Minions Revive ${v}% faster",
+        "phys_prevented_recouped_life" => "${v}% of Physical Damage prevented Recouped as Life",
+        "phys_thorns_from_body_armour" => "Gain Physical Thorns damage equal to ${v}% of Item Armour on Equipped Body Armour",
+        "recoup_speed" | "recoup_speed_inc" => "${v}% increased speed of Recoup Effects",
+        "recover_life_on_poisoned_kill" => "Recover ${v}% of maximum Life on Killing a Poisoned Enemy",
+        "skill_effect_duration" | "skill_effect_duration_suffix" => "${v}% increased Skill Effect Duration",
+        "skill_speed" => "${v}% increased Skill Speed",
+        "surpassing_pierce_chance" => "+${v}% Surpassing chance to Pierce a target",
+        "thorns_crit_chance" => "+${v}% to Thorns Critical Hit Chance",
+        "trigger_refund_half_energy" => "${v}% chance for Trigger skills to refund half of Energy Spent",
+        // Suffixes (38, excluding cooldown_recovery_suffix & skill_effect_duration_suffix grouped above)
+        "ailment_chance" | "ailment_chance_inc" => "${v}% increased chance to inflict Ailments",
+        "attack_speed" => "${v}% increased Attack Speed",
+        "bleed_chance" => "${v}% chance to inflict Bleeding",
+        "cast_speed" => "${v}% increased Cast Speed",
+        "crit_chance" => "${v}% increased Critical Hit Chance",
+        "crit_damage_bonus" => "${v}% increased Critical Damage Bonus",
+        "damage_recouped_as_life" | "recoup_life_pct" => "${v}% of Damage taken Recouped as Life",
+        "damage_taken_from_mana" => "${v}% of Damage is taken from Mana before Life",
+        "damaging_ailments_faster" => "Damaging Ailments deal damage ${v}% faster",
+        "debuffs_expire_faster" | "faster_debuff_expiry_pct" => "Debuffs on you expire ${v}% faster",
+        "ele_ailment_threshold" | "ele_ailment_threshold_inc" => "${v}% increased Elemental Ailment Threshold",
+        "es_to_ailment_threshold" => "Add ${v}% of maximum Energy Shield to your Ailment Threshold",
+        "es_to_stun_threshold" => "Add ${v}% of maximum Energy Shield to your Stun Threshold",
+        "flask_charges_gained" => "${v}% increased Flask Charges gained",
+        "flask_duration" => "${v}% increased Flask Effect Duration",
+        "life_regen_rate" => "${v}% increased Life Regeneration rate",
+        "mana_cost_converted_to_life" => "${v}% of Skill Mana Costs Converted to Life Costs",
+        "mana_regen_rate" => "${v}% increased Mana Regeneration Rate",
+        "max_cold_res" => "+${v}% to Maximum Cold Resistance",
+        "max_fire_res" => "+${v}% to Maximum Fire Resistance",
+        "max_lightning_res" => "+${v}% to Maximum Lightning Resistance",
+        "minions_all_ele_res" | "minion_all_ele_res" => "Minions have +${v}% to all Elemental Resistances",
+        "minions_attack_cast_speed" | "minion_attack_speed" => "Minions have ${v}% increased Attack and Cast Speed",
+        "minions_crit_chance" => "Minions have ${v}% increased Critical Hit Chance",
+        "minions_pdr" | "minion_pdr_pct" => "Minions have ${v}% additional Physical Damage Reduction",
+        "movement_speed" => "${v}% increased Movement Speed",
+        "poison_chance" | "poison_chance_pct" => "${v}% chance to Poison on Hit",
+        "rage_on_melee_hit" => "Gain ${v} Rage on Melee Hit",
+        "rage_when_hit" => "Gain ${v} Rage when Hit by an Enemy",
+        "recover_life_on_kill" => "Recover ${v}% of maximum Life on Kill",
+        "recover_mana_on_kill" | "mana_on_kill_pct" => "Recover ${v}% of maximum Mana on Kill",
+        "reduced_slow_potency" | "reduced_slow_potency_pct" => "${v}% reduced Slowing Potency of Debuffs on You",
+        "spell_crit_chance" | "spell_crit_chance_inc" => "${v}% increased Critical Hit Chance for Spells",
+        "spell_crit_damage_bonus" | "spell_crit_dmg_bonus" => "${v}% increased Critical Spell Damage Bonus",
+        "stun_buildup" | "stun_buildup_inc" => "${v}% increased Stun Buildup",
+        "stun_threshold" | "stun_threshold_inc" => "${v}% increased Stun Threshold",
+        _ => format_rare_mod_line(key, val),
+    }
+}
+
 fn format_against_the_darkness_mod_line(key: str, val: f64) -> str {
     let v = fmt_num_compact(val)
     match key {
@@ -1055,7 +1182,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             for i in 0u64..mcount {
                 let k = jewel.mod_keys[i].clone()
                 let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
-                lines.push(format_rare_mod_line(k, v))
+                lines.push(format_heart_of_the_well_mod_line(k, v))
             }
             lines.push("Limited to: 1")
             if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
@@ -1247,6 +1374,112 @@ fn ring_size_zh(ring: str) -> str {
     }
 }
 
+// Priority-1 datamine: all 97 Pale Sovereign's Demand affinities verified against
+// data/poe2db_1.0/Pale_Sovereigns_Demand.txt and https://poe2db.tw/tw/Pale_Sovereigns_Demand.
+fn loc_pale_sovereign_affinity_zh(name: str) -> Option<str> {
+    let low = ascii_lower_str(name.trim())
+    match low {
+        "lesser molten affinity" => .Some("低階熔火親和"),
+        "lesser glacial affinity" => .Some("低階冰川親和"),
+        "lesser fulmination affinity" => .Some("低階雷鳴親和"),
+        "lesser entropy affinity" => .Some("低階熵滅親和"),
+        "lesser impact affinity" => .Some("低階衝擊親和"),
+        "lesser leadership affinity" => .Some("低階領導親和"),
+        "lesser vitae affinity" => .Some("低階生命親和"),
+        "lesser anima affinity" => .Some("低階靈魂親和"),
+        "lesser resilience affinity" => .Some("低階韌性親和"),
+        "lesser elusion affinity" => .Some("低階閃避親和"),
+        "lesser aegis affinity" => .Some("低階神盾親和"),
+        "lesser menace affinity" => .Some("低階威脅親和"),
+        "lesser agility affinity" => .Some("低階敏捷親和"),
+        "lesser influence affinity" => .Some("低階影響親和"),
+        "lesser assault affinity" => .Some("低階突襲親和"),
+        "lesser arcana affinity" => .Some("低階奧術親和"),
+        "lesser defiance affinity" => .Some("低階不屈親和"),
+        "lesser wasting affinity" => .Some("低階凋零親和"),
+        "lesser bewitchment affinity" => .Some("低階巫幻親和"),
+        "moderate molten affinity" => .Some("中階熔火親和"),
+        "moderate scorching affinity" => .Some("中階灼熱親和"),
+        "moderate infernal affinity" => .Some("中階煉獄親和"),
+        "moderate glacial affinity" => .Some("中階冰川親和"),
+        "moderate arctic affinity" => .Some("中階極地親和"),
+        "moderate gelid affinity" => .Some("中階冰冷親和"),
+        "moderate fulmination affinity" => .Some("中階雷鳴親和"),
+        "moderate static affinity" => .Some("中階靜電親和"),
+        "moderate charged affinity" => .Some("中階充能親和"),
+        "moderate entropy affinity" => .Some("中階熵滅親和"),
+        "moderate viscera affinity" => .Some("中階內臟親和"),
+        "moderate lancing affinity" => .Some("中階貫穿親和"),
+        "moderate subdual affinity" => .Some("中階制服親和"),
+        "moderate crushing affinity" => .Some("中階粉碎親和"),
+        "moderate osteomancy affinity" => .Some("中階骨術親和"),
+        "moderate root affinity" => .Some("中階根源親和"),
+        "moderate leadership affinity" => .Some("中階領導親和"),
+        "moderate horde affinity" => .Some("中階群體親和"),
+        "moderate bond affinity" => .Some("中階羈絆親和"),
+        "moderate adjuration affinity" => .Some("中階懇求親和"),
+        "moderate vitae affinity" => .Some("中階生命親和"),
+        "moderate thirst affinity" => .Some("中階渴望親和"),
+        "moderate hunger affinity" => .Some("中階飢餓親和"),
+        "moderate sanguimancy affinity" => .Some("中階血術親和"),
+        "moderate anima affinity" => .Some("中階靈魂親和"),
+        "moderate welling affinity" => .Some("中階湧動親和"),
+        "moderate satiety affinity" => .Some("中階飽足親和"),
+        "moderate resilience affinity" => .Some("中階韌性親和"),
+        "moderate elusion affinity" => .Some("中階閃避親和"),
+        "moderate aegis affinity" => .Some("中階神盾親和"),
+        "moderate initiative affinity" => .Some("中階先手親和"),
+        "moderate marksman affinity" => .Some("中階射手親和"),
+        "moderate reaper affinity" => .Some("中階收割親和"),
+        "moderate skulking affinity" => .Some("中階潛行親和"),
+        "moderate agility affinity" => .Some("中階敏捷親和"),
+        "moderate tumble affinity" => .Some("中階翻滾親和"),
+        "moderate alacrity affinity" => .Some("中階迅捷親和"),
+        "moderate influence affinity" => .Some("中階影響親和"),
+        "moderate vigour affinity" => .Some("中階活力親和"),
+        "moderate morale affinity" => .Some("中階士氣親和"),
+        "moderate enhancement affinity" => .Some("中階強化親和"),
+        "moderate bastion affinity" => .Some("中階堡壘親和"),
+        "moderate berserk affinity" => .Some("中階狂暴親和"),
+        "moderate flow affinity" => .Some("中階流動親和"),
+        "moderate boast affinity" => .Some("中階誇耀親和"),
+        "moderate monument affinity" => .Some("中階豐碑親和"),
+        "moderate siege affinity" => .Some("中階攻城親和"),
+        "moderate slinger affinity" => .Some("中階投擲親和"),
+        "moderate idolatry affinity" => .Some("中階偶像親和"),
+        "moderate principle affinity" => .Some("中階原則親和"),
+        "moderate dispersion affinity" => .Some("中階消散親和"),
+        "moderate insulation affinity" => .Some("中階絕緣親和"),
+        "moderate conduction affinity" => .Some("中階傳導親和"),
+        "moderate order affinity" => .Some("中階秩序親和"),
+        "moderate virulence affinity" => .Some("中階劇毒親和"),
+        "moderate anemia affinity" => .Some("中階貧血親和"),
+        "moderate bewitchment affinity" => .Some("中階巫幻親和"),
+        "moderate ruination affinity" => .Some("中階毀滅親和"),
+        "moderate liturgy affinity" => .Some("中階禮儀親和"),
+        "greater molten affinity" => .Some("高階熔火親和"),
+        "greater glacial affinity" => .Some("高階冰川親和"),
+        "greater fulmination affinity" => .Some("高階雷鳴親和"),
+        "greater entropy affinity" => .Some("高階熵滅親和"),
+        "greater impact affinity" => .Some("高階衝擊親和"),
+        "greater leadership affinity" => .Some("高階領導親和"),
+        "greater vitae affinity" => .Some("高階生命親和"),
+        "greater anima affinity" => .Some("高階靈魂親和"),
+        "greater resilience affinity" => .Some("高階韌性親和"),
+        "greater elusion affinity" => .Some("高階閃避親和"),
+        "greater aegis affinity" => .Some("高階神盾親和"),
+        "greater menace affinity" => .Some("高階威脅親和"),
+        "greater agility affinity" => .Some("高階敏捷親和"),
+        "greater influence affinity" => .Some("高階影響親和"),
+        "greater assault affinity" => .Some("高階突襲親和"),
+        "greater arcana affinity" => .Some("高階奧術親和"),
+        "greater defiance affinity" => .Some("高階不屈親和"),
+        "greater wasting affinity" => .Some("高階凋零親和"),
+        "greater bewitchment affinity" => .Some("高階巫幻親和"),
+        _ => .None,
+    }
+}
+
 fn translate_jewel_note_line(line: str, locale: sebbuild.poe_types.ExportLocale, dict: ZhTwDict) -> str {
     if locale != .ZhTw {
         return line.clone()
@@ -1289,6 +1522,9 @@ fn translate_jewel_note_line(line: str, locale: sebbuild.poe_types.ExportLocale,
     }
     if s.starts_with("Grants ") {
         let nm = s[7u64..s.len()].trim()
+        if loc_pale_sovereign_affinity_zh(nm) is .Some(tw_aff) {
+            return "賦予 ${tw_aff}"
+        }
         let loc_sk = dict.loc_skill(nm, locale)
         let final_nm = if loc_sk == nm { dict.loc_anoint(nm, locale) } else { loc_sk }
         return "賦予 ${final_nm}"

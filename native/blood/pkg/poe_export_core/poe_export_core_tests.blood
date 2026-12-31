@@ -1731,3 +1731,486 @@ test "W24A-11 R20 Code 4 #2: all Time-Lost desecrated keys and aliases format wi
     assert !xml_legacy.contains("mana_pct")
     assert !xml_legacy.contains("minion_crit_chance")
 }
+
+test "W25A-05 R21 Code 4 #1: Heart of the Well formats all 73 mods and aliases with canonical PoE2 1.0+ wording" {
+    let prefix_cases: [(str, f64, str); 35] = [
+        ("aggravate_bleeding_chance", 8.0, "8% chance to Aggravate Bleeding on targets you Hit with Attacks"),
+        ("all_max_ele_res", 1.0, "+1% to all Maximum Elemental Resistances"),
+        ("armour_body_armour", 50.0, "50% increased Armour from Equipped Body Armour"),
+        ("attack_speed_presence", 7.0, "7% increased Attack Speed while a Rare or Unique Enemy is in your Presence"),
+        ("charm_effect", 20.0, "Charms applied to you have 20% increased Effect"),
+        ("charm_free_trigger_chance", 12.0, "12% chance when a Charm is used to use another Charm without consuming Charges"),
+        ("charm_recover_mana", 8.0, "Recover 8% of maximum Mana when a Charm is used"),
+        ("cooldown_recovery", 14.0, "14% increased Cooldown Recovery Rate"),
+        ("culling_strike_threshold", 20.0, "20% increased Culling Strike Threshold"),
+        ("damage_companion_presence", 18.0, "18% increased Damage while your Companion is in your Presence"),
+        ("es_body_armour", 55.0, "55% increased Energy Shield from Equipped Body Armour"),
+        ("evasion_body_armour", 45.0, "45% increased Evasion Rating from Equipped Body Armour"),
+        ("exposure_effect", 22.0, "22% increased Exposure Effect"),
+        ("extra_chaos", 10.0, "Gain 10% of Damage as Extra Chaos Damage"),
+        ("extra_cold", 11.0, "Gain 11% of Damage as Extra Cold Damage"),
+        ("extra_fire", 12.0, "Gain 12% of Damage as Extra Fire Damage"),
+        ("extra_lightning", 13.0, "Gain 13% of Damage as Extra Lightning Damage"),
+        ("ice_crystal_life", 50.0, "50% increased Ice Crystal Life"),
+        ("instant_leech", 12.0, "12% of Leech is Instant"),
+        ("life_regen_after_flask", 1.5, "Regenerate 1.5% of maximum Life per Second if you've used a Life Flask in the past 10 seconds"),
+        ("lightning_lucky", 20.0, "20% chance for Lightning Damage with Hits to be Lucky"),
+        ("mana_cost_efficiency", 12.0, "12% increased Mana Cost Efficiency"),
+        ("mana_regen_moving", 25.0, "25% increased Mana Regeneration Rate while moving"),
+        ("minions_life_as_extra_es", 12.0, "Minions gain 12% of their maximum Life as Extra maximum Energy Shield"),
+        ("minions_life_regen", 2.0, "Minions Regenerate 2% of maximum Life per second"),
+        ("minions_revive_speed", 8.0, "Minions Revive 8% faster"),
+        ("phys_prevented_recouped_life", 7.0, "7% of Physical Damage prevented Recouped as Life"),
+        ("phys_thorns_from_body_armour", 5.0, "Gain Physical Thorns damage equal to 5% of Item Armour on Equipped Body Armour"),
+        ("recoup_speed", 10.0, "10% increased speed of Recoup Effects"),
+        ("recover_life_on_poisoned_kill", 3.0, "Recover 3% of maximum Life on Killing a Poisoned Enemy"),
+        ("skill_effect_duration", 12.0, "12% increased Skill Effect Duration"),
+        ("skill_speed", 6.0, "6% increased Skill Speed"),
+        ("surpassing_pierce_chance", 40.0, "+40% Surpassing chance to Pierce a target"),
+        ("thorns_crit_chance", 3.0, "+3% to Thorns Critical Hit Chance"),
+        ("trigger_refund_half_energy", 9.0, "9% chance for Trigger skills to refund half of Energy Spent"),
+    ]
+    for c in prefix_cases {
+        let got = format_heart_of_the_well_mod_line(c.0, c.1)
+        assert got == c.2
+        assert !got.contains("${c.0} +")
+        assert !got.contains(c.0)
+    }
+
+    let suffix_cases: [(str, f64, str); 38] = [
+        ("ailment_chance", 6.0, "6% increased chance to inflict Ailments"),
+        ("attack_speed", 3.0, "3% increased Attack Speed"),
+        ("bleed_chance", 8.0, "8% chance to inflict Bleeding"),
+        ("cast_speed", 2.0, "2% increased Cast Speed"),
+        ("cooldown_recovery_suffix", 3.0, "3% increased Cooldown Recovery Rate"),
+        ("crit_chance", 6.0, "6% increased Critical Hit Chance"),
+        ("crit_damage_bonus", 9.0, "9% increased Critical Damage Bonus"),
+        ("damage_recouped_as_life", 3.0, "3% of Damage taken Recouped as Life"),
+        ("damage_taken_from_mana", 2.0, "2% of Damage is taken from Mana before Life"),
+        ("damaging_ailments_faster", 3.0, "Damaging Ailments deal damage 3% faster"),
+        ("debuffs_expire_faster", 6.0, "Debuffs on you expire 6% faster"),
+        ("ele_ailment_threshold", 9.0, "9% increased Elemental Ailment Threshold"),
+        ("es_to_ailment_threshold", 7.0, "Add 7% of maximum Energy Shield to your Ailment Threshold"),
+        ("es_to_stun_threshold", 8.0, "Add 8% of maximum Energy Shield to your Stun Threshold"),
+        ("flask_charges_gained", 6.0, "6% increased Flask Charges gained"),
+        ("flask_duration", 7.0, "7% increased Flask Effect Duration"),
+        ("life_regen_rate", 9.0, "9% increased Life Regeneration rate"),
+        ("mana_cost_converted_to_life", 2.0, "2% of Skill Mana Costs Converted to Life Costs"),
+        ("mana_regen_rate", 6.0, "6% increased Mana Regeneration Rate"),
+        ("max_cold_res", 1.0, "+1% to Maximum Cold Resistance"),
+        ("max_fire_res", 1.0, "+1% to Maximum Fire Resistance"),
+        ("max_lightning_res", 1.0, "+1% to Maximum Lightning Resistance"),
+        ("minions_all_ele_res", 4.0, "Minions have +4% to all Elemental Resistances"),
+        ("minions_attack_cast_speed", 3.0, "Minions have 3% increased Attack and Cast Speed"),
+        ("minions_crit_chance", 9.0, "Minions have 9% increased Critical Hit Chance"),
+        ("minions_pdr", 8.0, "Minions have 8% additional Physical Damage Reduction"),
+        ("movement_speed", 2.0, "2% increased Movement Speed"),
+        ("poison_chance", 7.0, "7% chance to Poison on Hit"),
+        ("rage_on_melee_hit", 1.0, "Gain 1 Rage on Melee Hit"),
+        ("rage_when_hit", 2.0, "Gain 2 Rage when Hit by an Enemy"),
+        ("recover_life_on_kill", 2.0, "Recover 2% of maximum Life on Kill"),
+        ("recover_mana_on_kill", 2.0, "Recover 2% of maximum Mana on Kill"),
+        ("reduced_slow_potency", 8.0, "8% reduced Slowing Potency of Debuffs on You"),
+        ("skill_effect_duration_suffix", 5.0, "5% increased Skill Effect Duration"),
+        ("spell_crit_chance", 6.0, "6% increased Critical Hit Chance for Spells"),
+        ("spell_crit_damage_bonus", 10.0, "10% increased Critical Spell Damage Bonus"),
+        ("stun_buildup", 9.0, "9% increased Stun Buildup"),
+        ("stun_threshold", 8.0, "8% increased Stun Threshold"),
+    ]
+    for c in suffix_cases {
+        let got = format_heart_of_the_well_mod_line(c.0, c.1)
+        assert got == c.2
+        assert !got.contains("${c.0} +")
+        assert !got.contains(c.0)
+    }
+
+    let alias_cases: [(str, f64, str); 17] = [
+        ("extra_light", 12.0, "Gain 12% of Damage as Extra Lightning Damage"),
+        ("ailment_chance_inc", 6.0, "6% increased chance to inflict Ailments"),
+        ("culling_strike_threshold_inc", 20.0, "20% increased Culling Strike Threshold"),
+        ("recoup_life_pct", 3.0, "3% of Damage taken Recouped as Life"),
+        ("faster_debuff_expiry_pct", 6.0, "Debuffs on you expire 6% faster"),
+        ("ele_ailment_threshold_inc", 9.0, "9% increased Elemental Ailment Threshold"),
+        ("minion_all_ele_res", 4.0, "Minions have +4% to all Elemental Resistances"),
+        ("minion_attack_speed", 3.0, "Minions have 3% increased Attack and Cast Speed"),
+        ("minion_pdr_pct", 8.0, "Minions have 8% additional Physical Damage Reduction"),
+        ("poison_chance_pct", 7.0, "7% chance to Poison on Hit"),
+        ("recoup_speed_inc", 10.0, "10% increased speed of Recoup Effects"),
+        ("mana_on_kill_pct", 2.0, "Recover 2% of maximum Mana on Kill"),
+        ("reduced_slow_potency_pct", 8.0, "8% reduced Slowing Potency of Debuffs on You"),
+        ("spell_crit_chance_inc", 6.0, "6% increased Critical Hit Chance for Spells"),
+        ("spell_crit_dmg_bonus", 10.0, "10% increased Critical Spell Damage Bonus"),
+        ("stun_buildup_inc", 9.0, "9% increased Stun Buildup"),
+        ("stun_threshold_inc", 8.0, "8% increased Stun Threshold"),
+    ]
+    for c in alias_cases {
+        let got = format_heart_of_the_well_mod_line(c.0, c.1)
+        assert got == c.2
+        assert !got.contains(c.0)
+    }
+
+    let hotw = sebbuild.poe_types.JewelRecord {
+        kind: .HeartOfTheWell,
+        socket_nid: 2491i32,
+        name: "Heart of the Well",
+        base_name: "Diamond",
+        mod_keys: ["extra_fire", "all_max_ele_res", "crit_damage_bonus", "extra_light"],
+        mod_vals: [12.0, 1.0, 9.0, 11.0],
+    }
+    let xml = format_pob2_jewel(hotw, "Rare")
+    assert count_exact_line(xml, "Gain 12% of Damage as Extra Fire Damage") == 1u64
+    assert count_exact_line(xml, "+1% to all Maximum Elemental Resistances") == 1u64
+    assert count_exact_line(xml, "9% increased Critical Damage Bonus") == 1u64
+    assert count_exact_line(xml, "Gain 11% of Damage as Extra Lightning Damage") == 1u64
+    assert !xml.contains("extra_fire")
+    assert !xml.contains("all_max_ele_res")
+    assert !xml.contains("crit_damage_bonus")
+    assert !xml.contains("extra_light")
+}
+
+test "W25A-05 R21 Code 4 #4: forced WS XML preserves original skill masks when no compatible primary exists" {
+    let opts = PobXmlOptions {
+        class_name: "Duelist",
+        ascend_class_name: "Slayer",
+        num_weapon_sets: 2i32,
+    }
+
+    // Only primary skill is WS1-only (Skewer with Sword on WS1, Dagger on WS2), force WS2
+    let st_ws1_only = PobStageSpec {
+        title: "WS2 Forced",
+        char_level: 85i32,
+        class_id: 4i32,
+        ascend_class_id: 1i32,
+        force_ws: 2i32,
+        use_second_weapon_set: true,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Skewer",
+                gem_id: "Meta/Skewer",
+                weapon_sets_mask: 1u8,
+                is_primary_eligible: true,
+                enabled: true,
+            },
+        ],
+    }
+    let xml1 = match build_pob2_xml_with_weapon_sets([st_ws1_only], opts) {
+        .Ok(x) => x,
+        .Err(_) => "",
+    }
+    assert !xml1.is_empty()
+    assert xml1.contains("label=\"Skewer\" set1=\"true\" set2=\"false\"")
+    assert !xml1.contains("label=\"Skewer\" set1=\"false\" set2=\"true\"")
+
+    // Non-primary WS1+WS2 buff before WS1-only primary with force WS2: both keep original masks
+    let st_buff_first = PobStageSpec {
+        title: "Buff First",
+        char_level: 85i32,
+        class_id: 4i32,
+        ascend_class_id: 1i32,
+        force_ws: 2i32,
+        use_second_weapon_set: true,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Herald of Ice",
+                gem_id: "Meta/HeraldOfIce",
+                weapon_sets_mask: 3u8,
+                is_primary_eligible: false,
+                enabled: true,
+            },
+            PobSkillSpec {
+                name: "Skewer",
+                gem_id: "Meta/Skewer",
+                weapon_sets_mask: 1u8,
+                is_primary_eligible: true,
+                enabled: true,
+            },
+        ],
+    }
+    let xml2 = match build_pob2_xml_with_weapon_sets([st_buff_first], opts) {
+        .Ok(x) => x,
+        .Err(_) => "",
+    }
+    assert !xml2.is_empty()
+    assert xml2.contains("label=\"Herald of Ice\" set1=\"true\" set2=\"true\"")
+    assert xml2.contains("label=\"Skewer\" set1=\"true\" set2=\"false\"")
+
+    // Symmetric: WS2-only primary with force WS1 preserves set1="false" set2="true"
+    let st_ws2_only = PobStageSpec {
+        title: "WS1 Forced",
+        char_level: 85i32,
+        class_id: 4i32,
+        ascend_class_id: 1i32,
+        force_ws: 1i32,
+        use_second_weapon_set: false,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Dagger Strike",
+                gem_id: "Meta/DaggerStrike",
+                weapon_sets_mask: 2u8,
+                is_primary_eligible: true,
+                enabled: true,
+            },
+        ],
+    }
+    let xml3 = match build_pob2_xml_with_weapon_sets([st_ws2_only], opts) {
+        .Ok(x) => x,
+        .Err(_) => "",
+    }
+    assert !xml3.is_empty()
+    assert xml3.contains("label=\"Dagger Strike\" set1=\"false\" set2=\"true\"")
+
+    // Compatible WS2 primary still gets forced exclusively onto set2
+    let st_compat = PobStageSpec {
+        title: "Compat WS2",
+        char_level: 85i32,
+        class_id: 4i32,
+        ascend_class_id: 1i32,
+        force_ws: 2i32,
+        use_second_weapon_set: true,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Dual Strike",
+                gem_id: "Meta/DualStrike",
+                weapon_sets_mask: 3u8,
+                is_primary_eligible: true,
+                enabled: true,
+            },
+        ],
+    }
+    let xml4 = match build_pob2_xml_with_weapon_sets([st_compat], opts) {
+        .Ok(x) => x,
+        .Err(_) => "",
+    }
+    assert !xml4.is_empty()
+    assert xml4.contains("label=\"Dual Strike\" set1=\"false\" set2=\"true\"")
+}
+
+test "W25A-05 R21 Code 4 #6: Pale Sovereign's Demand translates all 97 affinity names to official zh_TW" {
+    let zh_sample = "{\"uniques\":{\"Pale Sovereign's Demand\":\"蒼白君主的號令\"},\"bases\":{\"Diamond\":\"鑽石\"},\"granted_skills\":{\"Purity of Fire\":\"火焰淨化\"}}"
+    let zh_dict = ZhTwDict.load_from_json(zh_sample)?
+    let cases: [(str, str); 97] = [
+        ("lesser molten affinity", "低階熔火親和"),
+        ("lesser glacial affinity", "低階冰川親和"),
+        ("lesser fulmination affinity", "低階雷鳴親和"),
+        ("lesser entropy affinity", "低階熵滅親和"),
+        ("lesser impact affinity", "低階衝擊親和"),
+        ("lesser leadership affinity", "低階領導親和"),
+        ("lesser vitae affinity", "低階生命親和"),
+        ("lesser anima affinity", "低階靈魂親和"),
+        ("lesser resilience affinity", "低階韌性親和"),
+        ("lesser elusion affinity", "低階閃避親和"),
+        ("lesser aegis affinity", "低階神盾親和"),
+        ("lesser menace affinity", "低階威脅親和"),
+        ("lesser agility affinity", "低階敏捷親和"),
+        ("lesser influence affinity", "低階影響親和"),
+        ("lesser assault affinity", "低階突襲親和"),
+        ("lesser arcana affinity", "低階奧術親和"),
+        ("lesser defiance affinity", "低階不屈親和"),
+        ("lesser wasting affinity", "低階凋零親和"),
+        ("lesser bewitchment affinity", "低階巫幻親和"),
+        ("moderate molten affinity", "中階熔火親和"),
+        ("moderate scorching affinity", "中階灼熱親和"),
+        ("moderate infernal affinity", "中階煉獄親和"),
+        ("moderate glacial affinity", "中階冰川親和"),
+        ("moderate arctic affinity", "中階極地親和"),
+        ("moderate gelid affinity", "中階冰冷親和"),
+        ("moderate fulmination affinity", "中階雷鳴親和"),
+        ("moderate static affinity", "中階靜電親和"),
+        ("moderate charged affinity", "中階充能親和"),
+        ("moderate entropy affinity", "中階熵滅親和"),
+        ("moderate viscera affinity", "中階內臟親和"),
+        ("moderate lancing affinity", "中階貫穿親和"),
+        ("moderate subdual affinity", "中階制服親和"),
+        ("moderate crushing affinity", "中階粉碎親和"),
+        ("moderate osteomancy affinity", "中階骨術親和"),
+        ("moderate root affinity", "中階根源親和"),
+        ("moderate leadership affinity", "中階領導親和"),
+        ("moderate horde affinity", "中階群體親和"),
+        ("moderate bond affinity", "中階羈絆親和"),
+        ("moderate adjuration affinity", "中階懇求親和"),
+        ("moderate vitae affinity", "中階生命親和"),
+        ("moderate thirst affinity", "中階渴望親和"),
+        ("moderate hunger affinity", "中階飢餓親和"),
+        ("moderate sanguimancy affinity", "中階血術親和"),
+        ("moderate anima affinity", "中階靈魂親和"),
+        ("moderate welling affinity", "中階湧動親和"),
+        ("moderate satiety affinity", "中階飽足親和"),
+        ("moderate resilience affinity", "中階韌性親和"),
+        ("moderate elusion affinity", "中階閃避親和"),
+        ("moderate aegis affinity", "中階神盾親和"),
+        ("moderate initiative affinity", "中階先手親和"),
+        ("moderate marksman affinity", "中階射手親和"),
+        ("moderate reaper affinity", "中階收割親和"),
+        ("moderate skulking affinity", "中階潛行親和"),
+        ("moderate agility affinity", "中階敏捷親和"),
+        ("moderate tumble affinity", "中階翻滾親和"),
+        ("moderate alacrity affinity", "中階迅捷親和"),
+        ("moderate influence affinity", "中階影響親和"),
+        ("moderate vigour affinity", "中階活力親和"),
+        ("moderate morale affinity", "中階士氣親和"),
+        ("moderate enhancement affinity", "中階強化親和"),
+        ("moderate bastion affinity", "中階堡壘親和"),
+        ("moderate berserk affinity", "中階狂暴親和"),
+        ("moderate flow affinity", "中階流動親和"),
+        ("moderate boast affinity", "中階誇耀親和"),
+        ("moderate monument affinity", "中階豐碑親和"),
+        ("moderate siege affinity", "中階攻城親和"),
+        ("moderate slinger affinity", "中階投擲親和"),
+        ("moderate idolatry affinity", "中階偶像親和"),
+        ("moderate principle affinity", "中階原則親和"),
+        ("moderate dispersion affinity", "中階消散親和"),
+        ("moderate insulation affinity", "中階絕緣親和"),
+        ("moderate conduction affinity", "中階傳導親和"),
+        ("moderate order affinity", "中階秩序親和"),
+        ("moderate virulence affinity", "中階劇毒親和"),
+        ("moderate anemia affinity", "中階貧血親和"),
+        ("moderate bewitchment affinity", "中階巫幻親和"),
+        ("moderate ruination affinity", "中階毀滅親和"),
+        ("moderate liturgy affinity", "中階禮儀親和"),
+        ("greater molten affinity", "高階熔火親和"),
+        ("greater glacial affinity", "高階冰川親和"),
+        ("greater fulmination affinity", "高階雷鳴親和"),
+        ("greater entropy affinity", "高階熵滅親和"),
+        ("greater impact affinity", "高階衝擊親和"),
+        ("greater leadership affinity", "高階領導親和"),
+        ("greater vitae affinity", "高階生命親和"),
+        ("greater anima affinity", "高階靈魂親和"),
+        ("greater resilience affinity", "高階韌性親和"),
+        ("greater elusion affinity", "高階閃避親和"),
+        ("greater aegis affinity", "高階神盾親和"),
+        ("greater menace affinity", "高階威脅親和"),
+        ("greater agility affinity", "高階敏捷親和"),
+        ("greater influence affinity", "高階影響親和"),
+        ("greater assault affinity", "高階突襲親和"),
+        ("greater arcana affinity", "高階奧術親和"),
+        ("greater defiance affinity", "高階不屈親和"),
+        ("greater wasting affinity", "高階凋零親和"),
+        ("greater bewitchment affinity", "高階巫幻親和"),
+    ]
+    for c in cases {
+        let jw = sebbuild.poe_types.JewelRecord {
+            kind: .PaleSovereignsDemand,
+            socket_nid: 2491i32,
+            name: "Pale Sovereign's Demand",
+            base_name: "Diamond",
+            notables: [c.0.clone()],
+        }
+        let (_, zh_note) = format_build_jewel_note(jw, "Rare", .ZhTw, zh_dict)
+        assert count_exact_line(zh_note, "賦予 ${c.1}") == 1u64
+        assert !ascii_lower_str(zh_note).contains("affinity")
+    }
+
+    // Title-case affinity input also translates cleanly
+    let jw_tc = sebbuild.poe_types.JewelRecord {
+        kind: .PaleSovereignsDemand,
+        socket_nid: 2491i32,
+        name: "Pale Sovereign's Demand",
+        base_name: "Diamond",
+        notables: ["Lesser Anima Affinity", "Moderate Bond Affinity", "Greater Molten Affinity"],
+    }
+    let (_, zh_tc) = format_build_jewel_note(jw_tc, "Rare", .ZhTw, zh_dict)
+    assert count_exact_line(zh_tc, "賦予 低階靈魂親和") == 1u64
+    assert count_exact_line(zh_tc, "賦予 中階羈絆親和") == 1u64
+    assert count_exact_line(zh_tc, "賦予 高階熔火親和") == 1u64
+    assert !ascii_lower_str(zh_tc).contains("affinity")
+}
+
+test "W25A-05 R21 MAA 2/3 #3: Bejewelled items suppress stale Sockets line when augments are empty" {
+    let empty_augs: [str] = []
+    let empty_imps: [str] = []
+
+    // 1. Bejewelled in base_implicits
+    let it_base_imp = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Blade",
+        base_name: "Claymore",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        augments: [],
+    }
+    let out1 = format_unified_pob_item(it_base_imp, ["Bejewelled"], empty_augs, 1.0)
+    assert !out1.contains("Sockets:")
+
+    // 2. Bejewelled in implicit_lines_override
+    let it_override = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Blade",
+        base_name: "Claymore",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        implicit_lines_override: ["Bejewelled"],
+        augments: [],
+    }
+    let out2 = format_unified_pob_item(it_override, empty_imps, empty_augs, 1.0)
+    assert !out2.contains("Sockets:")
+
+    // 3. Bejewelled in affixes
+    let it_aff = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Blade",
+        base_name: "Claymore",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        affixes: [
+            sebbuild.poe_types.ValidatedAffix {
+                table: "explicit",
+                mod_name: "Bej",
+                is_prefix: true,
+                level: 54i32,
+                families: [],
+                values: [],
+                text: "Bejewelled",
+            },
+        ],
+        augments: [],
+    }
+    let out3 = format_unified_pob_item(it_aff, empty_imps, empty_augs, 1.0)
+    assert !out3.contains("Sockets:")
+
+    // 4. Bejewelled in unique_lines
+    let it_uniq = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Unique,
+        name: "Test Unique",
+        base_name: "Claymore",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        unique_lines: ["Bejewelled"],
+        augments: [],
+    }
+    let out4 = format_unified_pob_item(it_uniq, empty_imps, empty_augs, 1.0)
+    assert !out4.contains("Sockets:")
+
+    // 5. Known Bejewelled base name with empty implicits
+    let it_base_name = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Twilight",
+        base_name: "Twilight Longsword",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        augments: [],
+    }
+    let out5 = format_unified_pob_item(it_base_name, empty_imps, empty_augs, 1.0)
+    assert !out5.contains("Sockets:")
+
+    // 6. Non-Bejewelled item keeps its Sockets: S S line
+    let it_normal = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Normal Blade",
+        base_name: "Bastard Sword",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        augments: [],
+    }
+    let out6 = format_unified_pob_item(it_normal, empty_imps, empty_augs, 1.0)
+    assert out6.contains("Sockets: S S")
+}
