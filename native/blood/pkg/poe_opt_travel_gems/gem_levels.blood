@@ -163,19 +163,78 @@ priv fn next_lower_skill_level(
     }
 }
 
-priv fn is_granted_skill(eq: sebbuild.poe_types.EquippedSkill) -> bool {
-    eq.granted_by_item || eq.granted_by_asc
+priv fn is_default_weapon_attack(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "dagger stab"
+        | "sword slash"
+        | "mace strike"
+        | "quarterstaff strike"
+        | "spear stab"
+        | "bow shot"
+        | "crossbow shot"
+        | "flail strike"
+        | "staff strike"
+        | "wand shot"
+        | "sceptre strike" => true,
+        _ => false,
+    }
 }
 
-priv fn clone_skill_with_lv(
+priv fn is_asc_granted_skill(eq: sebbuild.poe_types.EquippedSkill) -> bool {
+    !eq.granted_by_item && (eq.granted_by_asc || sebbuild.poe_gems.skill_is_ascendancy_exclusive(eq.name))
+}
+
+priv fn is_granted_skill(eq: sebbuild.poe_types.EquippedSkill) -> bool {
+    eq.granted_by_item || is_asc_granted_skill(eq) || is_default_weapon_attack(eq.name)
+}
+
+priv fn auto_granted_skill_lv(
+    gem_db: sebbuild.poe_gems.GemDB,
+    eq: sebbuild.poe_types.EquippedSkill,
+    char_lv: i32,
+) -> i32 {
+    match resolve_skill_spec_opt(gem_db, eq) {
+        .Some(sk) => {
+            if sk.levels.len() == 0u64 {
+                gl_min_i32(20i32, gl_max_i32(1i32, eq.gem_lv))
+            } else {
+                let best = skill_min_level(sk)
+                for r in sk.levels {
+                    if r.gem_lv <= 20i32 && r.req_lv <= char_lv && r.gem_lv > best {
+                        best = r.gem_lv
+                    }
+                }
+                gl_min_i32(20i32, best)
+            }
+        }
+        .None => gl_min_i32(20i32, gl_max_i32(1i32, eq.gem_lv)),
+    }
+}
+
+priv fn resolved_granted_or_default_lv(
+    gem_db: sebbuild.poe_gems.GemDB,
+    eq: sebbuild.poe_types.EquippedSkill,
+    char_lv: i32,
+) -> Option<i32> {
+    if eq.granted_by_item {
+        return .Some(eq.gem_lv)
+    }
+    if is_asc_granted_skill(eq) || is_default_weapon_attack(eq.name) {
+        return .Some(auto_granted_skill_lv(gem_db, eq, char_lv))
+    }
+    .None
+}
+
+priv fn clone_skill_with_lv_quality(
     eq: sebbuild.poe_types.EquippedSkill,
     new_lv: i32,
+    new_quality: i32,
 ) -> sebbuild.poe_types.EquippedSkill {
     sebbuild.poe_types.EquippedSkill {
         name: eq.name.clone(),
         skill_id: eq.skill_id,
         gem_lv: new_lv,
-        quality: eq.quality,
+        quality: new_quality,
         supports: eq.supports.clone(),
         support_ids: eq.support_ids.clone(),
         enabled: eq.enabled,
@@ -184,6 +243,34 @@ priv fn clone_skill_with_lv(
         granted_by_item: eq.granted_by_item,
         granted_by_asc: eq.granted_by_asc,
     }
+}
+
+priv fn normalize_granted_or_default_skill(
+    gem_db: sebbuild.poe_gems.GemDB,
+    eq: sebbuild.poe_types.EquippedSkill,
+    char_lv: i32,
+) -> (sebbuild.poe_types.EquippedSkill, bool) {
+    if eq.granted_by_item {
+        if eq.quality != 0i32 {
+            return (clone_skill_with_lv_quality(eq, eq.gem_lv, 0i32), true)
+        }
+        return (eq.clone(), false)
+    }
+    if is_asc_granted_skill(eq) || is_default_weapon_attack(eq.name) {
+        let target_lv = auto_granted_skill_lv(gem_db, eq, char_lv)
+        if eq.gem_lv != target_lv || eq.quality != 0i32 {
+            return (clone_skill_with_lv_quality(eq, target_lv, 0i32), true)
+        }
+        return (eq.clone(), false)
+    }
+    (eq.clone(), false)
+}
+
+priv fn clone_skill_with_lv(
+    eq: sebbuild.poe_types.EquippedSkill,
+    new_lv: i32,
+) -> sebbuild.poe_types.EquippedSkill {
+    clone_skill_with_lv_quality(eq, new_lv, eq.quality)
 }
 
 priv fn clone_state_with_skills(
@@ -413,8 +500,8 @@ pub fn max_attr_fitting_gem_lv(
     allow_corrupt_21: bool,
     joint_budget: Option<(i32, i32, i32, i32)>,
 ) -> i32 {
-    if is_granted_skill(eq) {
-        return eq.gem_lv
+    if resolved_granted_or_default_lv(gem_db, eq, stage.char_lv) is .Some(fixed_lv) {
+        return fixed_lv
     }
     let sk = match resolve_skill_spec_opt(gem_db, eq) {
         .Some(s) => s,
@@ -469,8 +556,8 @@ pub fn max_attr_fitting_gem_lv_for_ws(
     allow_corrupt_21: bool,
     margin: i32,
 ) -> i32 {
-    if is_granted_skill(eq) {
-        return eq.gem_lv
+    if resolved_granted_or_default_lv(gem_db, eq, stage.char_lv) is .Some(fixed_lv) {
+        return fixed_lv
     }
     let sk = match resolve_skill_spec_opt(gem_db, eq) {
         .Some(s) => s,
@@ -561,7 +648,9 @@ pub fn fit_gem_levels_to_attrs(
     let new_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
     for eq in state.skills {
         if is_granted_skill(eq) {
-            new_skills.push(eq.clone())
+            let (norm_eq, norm_chg) = normalize_granted_or_default_skill(gem_db, eq, state.char_lv)
+            if norm_chg { changed = true }
+            new_skills.push(norm_eq)
             continue
         }
         let sk_opt = resolve_skill_spec_opt(gem_db, eq)
@@ -1895,6 +1984,20 @@ pub fn restore_gem_levels(
     let cur_st = state.clone()
     let cur_ev = initial_eval.clone()
     let buf = attr_margin_buffer(stage)
+
+    // Normalize ascendancy-granted skills, default weapon attacks, and item-granted skills
+    // before restoring normal skill gems.
+    let norm_skills = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(cur_st.skills.len())
+    let norm_any = false
+    for eq in cur_st.skills {
+        let (norm_eq, norm_chg) = normalize_granted_or_default_skill(gem_db, eq, stage.char_lv)
+        if norm_chg { norm_any = true }
+        norm_skills.push(norm_eq)
+    }
+    if norm_any {
+        cur_st = clone_state_with_skills(cur_st, norm_skills)
+        cur_ev = eval_fn(cur_st.clone())
+    }
 
     // Order primary skills (boss/clear) before utility/spirit skills.
     let n_sk = cur_st.skills.len()
