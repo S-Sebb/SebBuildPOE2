@@ -2157,7 +2157,7 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
     assert has_err_substr(e_hoc_no.view_of(), "34817")
 
     let st_hoc_ok = st_hoc_no.clone()
-    st_hoc_ok.asc_nodes = [34817i32]
+    st_hoc_ok.asc_nodes = [74i32, 32771i32, 34817i32]
     st_hoc_ok.items = [sebbuild.poe_types.LiteralItem {
         slot: .Weapon1, rarity: .Rare, name: "Test Dagger", base_name: "Glass Shank",
         ilvl: 82i32, req_lv: 1i32,
@@ -4277,5 +4277,328 @@ test "W21B-01: all 12 Round-17 legality, connectivity, leech, Seething Metal, Sl
         let u_sk_no = build_utility_state(rf_sk_no, true, 100.0, 0.5, 1.0)
         assert rf_sk_no.skewer_requires_move_m == 0.0
         assert u_sk_no.skewer_requires_move_m == 0.0
+    }
+}
+
+test "W22B-01: all 8 Round-18 ascendancy connectivity, leech, Sanguimancy, Lucid Dreaming, Wind Blades & Engage fixes" {
+    provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let stage = mk_test_stage_w14b(90i32, true)
+    let empty_tf = TreeExtraFlags.empty()
+    let empty_sd: [sebbuild.poe_types.StatDelta; 0] = []
+    let ws0 = mk_test_ws_stats_w14b()
+    let ok_sp = sebbuild.poe_sim_defense.SpiritLedger {
+        campaign_spirit: 100i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+        passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+        less_spirit_mult: 1.0, total_capacity: 200i32,
+        entries: Vec.new<sebbuild.poe_sim_defense.SpiritReservationEntry>(),
+        total_reserved: 0i32, unreserved_spirit: 200i32, life_reserved_pct: 0.0, is_legal: true,
+    }
+    let ok_tl = to_types_timeline_report(1000.0, 500.0, 2.0, 10000.0, 10.0, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let ok_bd = sebbuild.poe_economy.BuildCostBreakdown {
+        rares_div: 0.0, uniques_div: 0.0, special_mods_div: 0.0, socketables_div: 0.0,
+        lineage_div: 0.0, jewels_div: 0.0, anoint_div: 0.0, total_div: 0.0,
+        budget_cap_div: .None, per_slot_cap_div: .None,
+        per_slot_div: Vec.new<sebbuild.poe_economy.SlotCost>(),
+        itemized_notes: Vec.new<str>(), violations: Vec.new<str>(), unknown_price_count: 0i32,
+    }
+    let witch_bundle = world.tree_bundle_for_class("Witch")
+    let (boss_enemy, _) = build_boss_enemy_profile(stage)
+
+    // 1. Ascendancy tree connectivity BFS: Blood Mage 50192 alone fails legality & is stripped from stats.
+    let (_, _, _, errs_bm_disc) = validate_and_dedup_asc_nodes(world, "Blood Mage", [50192i32])
+    assert has_err_substr(errs_bm_disc.view_of(), "not connected to ascendancy start node 59822")
+    let st_bm_disc = mk_test_state_w14b(90i32)
+    st_bm_disc.class_name = "Witch"
+    st_bm_disc.ascendancy = "Blood Mage"
+    st_bm_disc.asc_nodes = [50192i32]
+    let errs_leg_disc = collect_legality_errors_full(
+        world, st_bm_disc, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        ok_sp, ok_sp, ok_tl, ok_tl, ok_tl, stage, 0.0, ok_bd,
+    )
+    assert has_err_substr(errs_leg_disc.view_of(), "Ascendancy node 50192")
+    let st_bm_stripped = strip_unreachable_asc_nodes(world, st_bm_disc)
+    assert st_bm_stripped.asc_nodes.is_empty()
+    let (sb_bm_stripped, _, _) = aggregate_ws_tree_stats(witch_bundle, st_bm_stripped, 1u8)
+    assert sb_bm_stripped.get(sebbuild.poe_types.STAT_LIFE_PCT) == 0.0
+    // Full connected path 59822 -> 8415 -> 3165 -> 56162 -> 50192 passes connectivity.
+    let (_, _, _, errs_bm_ok) = validate_and_dedup_asc_nodes(world, "Blood Mage", [59822i32, 8415i32, 3165i32, 56162i32, 50192i32])
+    assert errs_bm_ok.is_empty()
+    // Master at Arms 62386 -> 34463 -> 50042 -> Weapon Mastery 13437 passes connectivity.
+    let (_, _, _, errs_mm_ok) = validate_and_dedup_asc_nodes(world, "Master at Arms", [62386i32, 34463i32, 50042i32, 13437i32])
+    assert errs_mm_ok.is_empty()
+
+    // 2. Sanguine Tides (52703) persists life leech at full life WITHOUT Vaal Pact (33369) lockout.
+    let raw_st = sebbuild.poe_types.StatBlock.new()
+    raw_st.set(sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE, 1.0)
+    raw_st.set(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 5.0)
+    let (d_st, f_st) = remap_tree_stat_block(raw_st)
+    assert f_st.life_leech_persist_full_life
+    assert !f_st.vaal_pact
+    let ws_st = ws0.clone()
+    ws_st.stats.apply_deltas(d_st.view_of(), 1.0)
+    let sess_st = make_session_config_ex(10.0, ws_st, boss_enemy, SupportFoldMeta.empty(), 1.0, false, false, false, 0.0, true)
+    assert sess_st.life_cfg.life_leech_persist_at_full_life
+    assert sess_st.life_cfg.vaal_pact == 0i32
+    assert std.f64.abs(sess_st.life_cfg.leech_amount_mult - 1.0) < 1e-6
+    assert std.f64.abs(sess_st.life_cfg.leech_rate_mult - 1.0) < 1e-6
+    assert sess_st.has_life_drain == 1i32
+    // Vaal Pact (33369) still applies 1.5x amount, 0.33x speed, vaal_pact = 1, persist = true.
+    let raw_vp = sebbuild.poe_types.StatBlock.new()
+    raw_vp.set(sebbuild.poe_tree_data.TREE_STAT_VAAL_PACT, 1.0)
+    raw_vp.set(sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE, 1.0)
+    raw_vp.set(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 5.0)
+    let (d_vp, f_vp) = remap_tree_stat_block(raw_vp)
+    assert f_vp.vaal_pact
+    let ws_vp = ws0.clone()
+    ws_vp.stats.apply_deltas(d_vp.view_of(), 1.0)
+    let sess_vp = make_session_config_ex(10.0, ws_vp, boss_enemy, SupportFoldMeta.empty(), 1.0, false, false, false, 0.0, true)
+    assert sess_vp.life_cfg.vaal_pact == 1i32
+    assert sess_vp.life_cfg.life_leech_persist_at_full_life
+    assert std.f64.abs(sess_vp.life_cfg.leech_amount_mult - 1.5) < 1e-6
+    assert std.f64.abs(sess_vp.life_cfg.leech_rate_mult - 0.33) < 1e-6
+
+    // 3. Sanguimancy (8415): 20 base Mana cost -> 20 Mana AND 20 Life cost.
+    let raw_sang = sebbuild.poe_types.StatBlock.new()
+    raw_sang.set(sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST, 1.0)
+    let (d_sang, f_sang) = remap_tree_stat_block(raw_sang)
+    assert f_sang.has_sanguimancy
+    let ws_sang = ws0.clone()
+    ws_sang.stats.apply_deltas(d_sang.view_of(), 1.0)
+    let sk_cost20 = sebbuild.poe_types.SkillSpec {
+        id: 9001u16, name: "Test Sang Spell", name_zh_tw: "", metadata_id: "TestSangSpell",
+        gem_class: "Skill Gems", is_attack: false, is_spell: true, is_melee: false,
+        is_projectile: false, is_aoe: false, is_spirit: false, is_triggered: false,
+        is_warcry: false, is_curse: false, is_mark: false, is_herald: false,
+        is_channelled: false, is_travel: false, requires_dual_wield: false,
+        must_be_both_weapon_sets: false, attack_speed_mult: 1.0, base_cast_time_s: 0.5,
+        cooldown_s: 0.0, base_spirit: 0.0, tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(), weapon_class_mask: 0u32,
+        levels: [sebbuild.poe_types.SkillLevelRow {
+            gem_lv: 1i32, req_lv: 1i32, req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+            attack_dmg_pct: 100.0, flat_min: 10.0, flat_max: 10.0, mana_cost: 20.0,
+            spirit_cost: 0.0, crit_chance_pct: 5.0, extra_val: 0.0,
+        }],
+    }
+    let eq_cost20 = sebbuild.poe_types.EquippedSkill {
+        name: "Test Sang Spell", gem_lv: 1i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 1u8, role: "boss",
+    }
+    let opts_sang = build_template_opts(
+        world, st_bm_disc, sk_cost20, 1u8, true, false, f_sang,
+        sebbuild.poe_uniques.HitModAccum.new(), ws_sang, SupportFoldMeta.empty(),
+    )
+    assert opts_sang.has_sanguimancy
+    let tpl_sang = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sang, sk_cost20, eq_cost20, [], boss_enemy, opts_sang)
+    let hb_sang = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_sang, sebbuild.poe_sim_hit.HitDynState.default())
+    assert std.f64.abs(hb_sang.mana_cost - 20.0) < 1e-6
+    assert std.f64.abs(hb_sang.life_cost - 20.0) < 1e-6
+
+    // 4. Vitality Siphon (23416), Mystic Harvest (3065), Vaal Artefacts (1718) & Sap of Nightmares (25781).
+    let raw_l4 = sebbuild.poe_types.StatBlock.new()
+    raw_l4.set(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT, 20.0)
+    raw_l4.set(sebbuild.poe_types.STAT_LEECH_ELE_FLAG, 1.0)
+    raw_l4.set(sebbuild.poe_types.STAT_LEECH_FIRE_FLAG, 1.0)
+    raw_l4.set(sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG, 1.0)
+    let (d_l4, f_l4) = remap_tree_stat_block(raw_l4)
+    assert std.f64.abs(f_l4.spell_life_leech_pct - 20.0) < 1e-6
+    assert f_l4.leech_ele_allowed
+    assert f_l4.leech_fire_allowed
+    assert f_l4.leech_chaos_allowed
+    let ws_l4 = ws0.clone()
+    ws_l4.stats.apply_deltas(d_l4.view_of(), 1.0)
+    // Boss recovery credits Vitality Siphon on a damaging Spell, NOT on an Attack.
+    let st_rec_empty = mk_test_state_w14b(90i32)
+    let ws_vs_only = ws0.clone()
+    ws_vs_only.stats.set(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S, 0.0)
+    ws_vs_only.stats.set(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT, 20.0)
+    let tf_vs = TreeExtraFlags.empty()
+    tf_vs.spell_life_leech_pct = 20.0
+    assert ws_has_continuous_boss_recovery_with_boss_leech(st_rec_empty, 1u8, ws_vs_only, tf_vs, false, false, false, 100.0)
+    assert !ws_has_continuous_boss_recovery_with_boss_leech(st_rec_empty, 1u8, ws_vs_only, tf_vs, false, true, false, 100.0)
+    assert !ws_has_continuous_boss_recovery_with_boss_leech(st_rec_empty, 1u8, ws_vs_only, tf_vs, false, false, false, 0.0)
+    // Verify eval_step_with_ctx ele/fire/chaos leech without double-counting Fire.
+    let en_zero = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+    let sk_mix_atk = sebbuild.poe_types.SkillSpec {
+        id: 9002u16, name: "Mix Attack", name_zh_tw: "", metadata_id: "MixAttack",
+        gem_class: "Skill Gems", is_attack: true, is_spell: false, is_melee: true,
+        is_projectile: false, is_aoe: false, is_spirit: false, is_triggered: false,
+        is_warcry: false, is_curse: false, is_mark: false, is_herald: false,
+        is_channelled: false, is_travel: false, requires_dual_wield: false,
+        must_be_both_weapon_sets: false, attack_speed_mult: 1.0, base_cast_time_s: 0.5,
+        cooldown_s: 0.0, base_spirit: 0.0, tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(), weapon_class_mask: 0u32,
+        levels: [sebbuild.poe_types.SkillLevelRow {
+            gem_lv: 1i32, req_lv: 1i32, req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+            attack_dmg_pct: 100.0, flat_min: 0.0, flat_max: 0.0, mana_cost: 0.0,
+            spirit_cost: 0.0, crit_chance_pct: 0.0, extra_val: 0.0,
+        }],
+    }
+    let eq_mix = sebbuild.poe_types.EquippedSkill {
+        name: "Mix Attack", gem_lv: 1i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 1u8, role: "boss",
+    }
+    let ws_mix = ws0.clone()
+    ws_mix.weapon_min = [100.0, 100.0, 100.0, 0.0, 100.0]
+    ws_mix.weapon_max = [100.0, 100.0, 100.0, 0.0, 100.0]
+    ws_mix.weapon_aps = 2.0
+    let tpl_mix = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+        ws_mix, sk_mix_atk, eq_mix, [], en_zero, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+    )
+    let hb_mix = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_mix, sebbuild.poe_sim_hit.HitDynState.default())
+    let p_m = hb_mix.post_mit[0u64]
+    let f_m = hb_mix.post_mit[1u64]
+    let c_m = hb_mix.post_mit[2u64]
+    let l_m = hb_mix.post_mit[3u64]
+    let ch_m = hb_mix.post_mit[4u64]
+    assert p_m > 0.0 && f_m > 0.0 && c_m > 0.0 && ch_m > 0.0
+    let tl_cfg_l = sebbuild.poe_sim_timeline.TimelineConfig {
+        scenario: .Boss, dur_s: 10.0, is_campaign: false,
+        monster_base_life: 1000.0, pack_hp: 1000.0, boss_max_hp: 100000.0,
+        monster_armour: 0.0, monster_poise: 1000.0, monster_light_res: 0.0, monster_power: 20.0,
+        max_life: 1000.0, max_mana: 500.0, max_es: 0.0, max_ward: 0.0,
+        max_rage: 30.0, max_fc: 3i32, max_darkness: 0.0,
+        chaos_inoculation: false, blood_magic: false, non_regen_mana_lock: false,
+        has_life_drain: true, primary_mana_waived: false, es_drain_ok: true,
+        es_regen_s: 0.0, base_kill_degen_s: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+        life_on_kill_net: 0.0, mana_on_kill: 0.0, mana_on_kill_pct: 0.0, mrem_per_globe: 0.0, has_mrem: false,
+        blood_price_pct: 0.0, boss_life_reserved_pct: 0.0, skill_dur_mult: 1.0,
+        wither_mag_inc: 0.0, has_wither: false, yoke_dur_mult: 1.0,
+        wc_blood_dps: 0.0, blood_ground_until: -1.0, primary_shade_limit: 0i32,
+        shade_exp_hit_dmg: 0.0, max_steps: 100i32,
+        session_cfg: make_session_config_full(10.0, ws0, boss_enemy, SupportFoldMeta.empty(), 1.0, false, false, false, 0.0),
+        heralds: sebbuild.poe_sim_timeline.HeraldConfig.empty(),
+        init_utilities: sebbuild.poe_sim_timeline.UtilitySkillState.empty(),
+    }
+    let tl_st_l = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_l)
+    let ctx_l = StepCtx {
+        tpl: tpl_mix.clone(),
+        hit_flags: sebbuild.poe_sim_timeline.HIT_FLAG_ATTACK,
+        is_boss: true, is_exp: false, dur_s: 10.0,
+        base_pack_mult: 1.0, aoe_cov: 1.0, chain_splash_mult: 1.0, grasp_exp_mult: 0.0,
+        eff_gem_lv: 1i32, gem_min_lv: 1i32, extra_projectiles: 0i32, extra_chains: 0i32,
+        eff_shock_val: 0.2, shock_chance_mult: 1.0, more_freeze_buildup: 1.0,
+        more_ignite_mag: 1.0, more_ailment_mag: 1.0, ignite_faster_pct: 0.0,
+        poison_chance: 0.0, poison_mag_mult: 1.0, moh_flat: 0.0, loh_flat: 0.0,
+        eff_ml_pct: 0.0, eff_ll_pct: 0.10, rage_on_hit: 0.0,
+        has_attrition: false, attrition_gem_lv: 20i32,
+        has_into_the_breach: false, has_volatility: false, has_shadow_assault: false,
+        sa_shade_rat: 1.0, sa_shade_limit: 3i32, sa_double_final: false,
+        has_worldcutter: false, has_sand_enhanced: false, has_berserk: false,
+        berserk_rage_eff_mult: 1.0, has_jagged_edge: false, jagged_edge_gem_lv: 20i32,
+        has_impale_source: false, has_charge_reg: false, base_rage_eff_mult: 1.0,
+        ele_mask: 0u8, has_curse_skill: false, fmark_cold_gain: 0.0, fmark_freeze_buildup_more: 0.0,
+        amark_cw_mag_mult: 1.0, ic_extra_fire_frac: 0.0, is_herald_primary: false,
+        itb_purple_per_stack: 0.0, is_channelled: false, moves_while_using: false,
+        assume_surrounded: false, ab_flat_per_ail_hit: 0.0, ab_frz_pct: 0.0,
+        ab_elec_pct: 0.0, ab_chaos_pct: 0.0, cannot_break_armour: false,
+        can_electrocute: false, shock_on_electrocute: false, base_ail_flags: 0i32,
+        poison_res_mult: 1.0, poison_dur_base: 2.0, poison_max_stacks: 1i32,
+        bleed_faster_mult: 1.0, wither_on_hit_chance: 0.0, blighted_wither_chance: 0.0,
+    }
+    // Vaal Artefacts only: Phys + Fire.
+    let ctx_va = ctx_l.clone()
+    ctx_va.leech_fire_allowed = true
+    let out_va = eval_step_with_ctx(ctx_va, tl_st_l, 0.0, false)
+    assert std.f64.abs(p_m * out_va.eff_ll_pct - (p_m + f_m) * 0.10) < 1e-6
+    // Mystic Harvest only: Phys + Fire + Cold + Light.
+    let ctx_mh = ctx_l.clone()
+    ctx_mh.leech_ele_allowed = true
+    let out_mh = eval_step_with_ctx(ctx_mh, tl_st_l, 0.0, false)
+    assert std.f64.abs(p_m * out_mh.eff_ll_pct - (p_m + f_m + c_m + l_m) * 0.10) < 1e-6
+    // Both Mystic Harvest + Vaal Artefacts: Fire is NOT double-counted!
+    let ctx_both = ctx_l.clone()
+    ctx_both.leech_ele_allowed = true
+    ctx_both.leech_fire_allowed = true
+    let out_both = eval_step_with_ctx(ctx_both, tl_st_l, 0.0, false)
+    assert std.f64.abs(out_both.eff_ll_pct - out_mh.eff_ll_pct) < 1e-9
+    // Sap of Nightmares: Phys + Chaos (with base_elig = p_m + ch_m).
+    let ctx_sap = ctx_l.clone()
+    ctx_sap.leech_chaos_allowed = true
+    ctx_sap.hit_flags = sebbuild.poe_sim_timeline.HIT_FLAG_ATTACK | sebbuild.poe_sim_timeline.HIT_FLAG_SAP_NIGHTMARES
+    let out_sap = eval_step_with_ctx(ctx_sap, tl_st_l, 0.0, false)
+    assert (out_sap.flags & sebbuild.poe_sim_timeline.HIT_FLAG_SAP_NIGHTMARES) != 0u32
+    assert std.f64.abs((p_m + ch_m) * out_sap.eff_ll_pct - (p_m + ch_m) * 0.10) < 1e-6
+    // Vitality Siphon (20%) on non-attack Spell vs Attack.
+    let ctx_vs_atk = ctx_l.clone()
+    ctx_vs_atk.eff_ll_pct = 0.0
+    ctx_vs_atk.spell_life_leech_pct = 20.0
+    let out_vs_atk = eval_step_with_ctx(ctx_vs_atk, tl_st_l, 0.0, false)
+    assert out_vs_atk.eff_ll_pct == 0.0
+    let tpl_vs_sp = tpl_mix.clone()
+    tpl_vs_sp.is_attack = false
+    let ctx_vs_sp = ctx_vs_atk.clone()
+    ctx_vs_sp.tpl = tpl_vs_sp
+    let out_vs_sp = eval_step_with_ctx(ctx_vs_sp, tl_st_l, 0.0, false)
+    let tot_m = p_m + f_m + c_m + l_m + ch_m
+    assert std.f64.abs(p_m * out_vs_sp.eff_ll_pct - tot_m * 0.20) < 1e-6
+
+    // 5. Bloodthirsty (10772) and Voracious (46060) react dynamically to st.is_leeching_active.
+    let tpl_wl = tpl_mix.clone()
+    tpl_wl.inc_dmg_while_leeching = 15.0
+    tpl_wl.inc_as_while_leeching = 15.0
+    let ctx_wl = ctx_l.clone()
+    ctx_wl.tpl = tpl_wl
+    let tl_st_off = tl_st_l.clone()
+    tl_st_off.is_leeching_active = false
+    let tl_st_on = tl_st_l.clone()
+    tl_st_on.is_leeching_active = true
+    let out_wl_off = eval_step_with_ctx(ctx_wl, tl_st_off, 0.0, false)
+    let out_wl_on = eval_step_with_ctx(ctx_wl, tl_st_on, 0.0, false)
+    assert out_wl_on.post_phys > out_wl_off.post_phys
+    assert out_wl_on.attack_time_s < out_wl_off.attack_time_s
+
+    // 6. Lucid Dreaming Red (56331) vs Blue (26283) vs Purple (664) + Lv 20 Q0 Flame effect = 1.50x (30%).
+    let (p0, r0, b0) = resolve_lucid_dreaming_fracs(false, "", [])
+    assert std.f64.abs(p0 - 1.0 / 3.0) < 1e-9 && std.f64.abs(r0 - 1.0 / 3.0) < 1e-9 && std.f64.abs(b0 - 1.0 / 3.0) < 1e-9
+    let (pr, rr, br) = resolve_lucid_dreaming_fracs(true, "", [(52395i32, 56331i32)])
+    assert pr == 0.0 && rr == 1.0 && br == 0.0
+    let (pb, rb, bb) = resolve_lucid_dreaming_fracs(true, "", [(52395i32, 26283i32)])
+    assert pb == 0.0 && rb == 0.0 && bb == 1.0
+    let (pp, rp, bp) = resolve_lucid_dreaming_fracs(true, "", [(52395i32, 664i32)])
+    assert pp == 1.0 && rp == 0.0 && bp == 0.0
+    let itb_eff_lv20 = 1.0 + into_the_breach_effect_inc_frac(20i32)
+    assert std.f64.abs(itb_eff_lv20 - 1.50) < 1e-9
+    assert std.f64.abs(0.20 * itb_eff_lv20 - 0.30) < 1e-9
+
+    // 7. Wind Blades support exposes wind_blade_stacks_on_hit == 1 without Slicing Winds.
+    let wb_id_opt = sebbuild.poe_gems.get_support_by_name(world.gems, "Wind Blades")
+    let wb_sups = Vec.new<sebbuild.poe_types.SupportEffect>()
+    match wb_id_opt {
+        .Some(wid) => wb_sups.push(world.gems.supports[wid.to_u64()].clone()),
+        .None => assert false,
+    }
+    let tpl_wb = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+        ws_mix, sk_mix_atk, eq_mix, wb_sups.view_of(), en_zero, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+    )
+    assert tpl_wb.wind_blade_stacks_on_hit == 1i32
+
+    // 8. Independent utility Engage damage, attack time & 2.0x Stun buildup unchanged by primary skill.
+    let st_eng = mk_test_state_w14b(90i32)
+    st_eng.class_name = "Duelist"
+    st_eng.ascendancy = "Master at Arms"
+    st_eng.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Engage", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 1u8, role: "utility",
+    }]
+    let ws_eng = ws_mix.clone()
+    ws_eng.stats.set(sebbuild.poe_types.STAT_STUN_BUILDUP_INC, 50.0)
+    let rf_eng_pre = scan_timeline_run_flags_for_ws(world, st_eng, stage, 1u8, ws_eng, std.Map.new<str, i32>())
+    let rf_eng = populate_utility_own_hits(
+        world, st_eng, 1u8, en_zero, true, sk_mix_atk, SupportFoldMeta.empty(),
+        ws_eng, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(), rf_eng_pre,
+    )
+    assert rf_eng.engage_own_avg_hit > 0.0
+    assert rf_eng.engage_own_atk_time_s > 0.0
+    assert rf_eng.engage_own_stun_buildup > 0.0
+    let u_eng_a = build_utility_state(rf_eng, true, 100.0, 0.25, 1.0)
+    let u_eng_b = build_utility_state(rf_eng, true, 9999.0, 2.50, 1.0)
+    assert std.f64.abs(u_eng_a.engage_own_avg_hit - u_eng_b.engage_own_avg_hit) < 1e-9
+    assert std.f64.abs(u_eng_a.engage_hit_dmg - u_eng_b.engage_hit_dmg) < 1e-9
+    assert std.f64.abs(u_eng_a.engage_own_atk_time_s - u_eng_b.engage_own_atk_time_s) < 1e-9
+    assert std.f64.abs(u_eng_a.engage_atk_time_s - u_eng_b.engage_atk_time_s) < 1e-9
+    assert std.f64.abs(u_eng_a.engage_own_stun_buildup - u_eng_b.engage_own_stun_buildup) < 1e-9
+    assert u_eng_a.engage_own_stun_buildup > u_eng_a.engage_own_avg_hit * 2.0
     }
 }

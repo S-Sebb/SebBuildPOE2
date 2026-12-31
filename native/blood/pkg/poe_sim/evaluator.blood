@@ -55,6 +55,12 @@ pub struct TreeExtraFlags {
     pub str_life_halved: bool = false,
     pub totem_spirit_res_cost: f64 = 0.0,
     pub ignore_ele_res_if_frozen: bool = false,
+    pub life_leech_persist_full_life: bool = false,
+    pub has_sanguimancy: bool = false,
+    pub spell_life_leech_pct: f64 = 0.0,
+    pub leech_ele_allowed: bool = false,
+    pub leech_fire_allowed: bool = false,
+    pub leech_chaos_allowed: bool = false,
 }
 
 pub fn TreeExtraFlags.empty() -> TreeExtraFlags {
@@ -122,6 +128,14 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_TOTEM_SPIRIT_RESERVATION_COST, sebbuild.poe_tree_data.TREE_STAT_TOTEM_SPIRIT_RESERVATION_COST)
     // Heavy Frost (4959): frozen-only non-negative elemental res ignore (never unconditional STAT_IGNORE_ENEMY_RES).
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_tree_data.TREE_STAT_IGNORE_ELE_RES_FROZEN, sebbuild.poe_tree_data.TREE_STAT_IGNORE_ELE_RES_FROZEN)
+    // Wave 22B: Forward Sanguine Tides (52703), Sanguimancy (8415), Vitality Siphon (23416),
+    // Mystic Harvest (3065), Vaal Artefacts (1718), and Sap of Nightmares (25781).
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE, sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST, sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT, sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LEECH_ELE_FLAG, sebbuild.poe_types.STAT_LEECH_ELE_FLAG)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LEECH_FIRE_FLAG, sebbuild.poe_types.STAT_LEECH_FIRE_FLAG)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG, sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG)
     // Subtract Vaal Pact 33369's leaked `67% less quickly` so `make_session_config_ex`'s 0.33x never double-counts.
     let raw_less_ll_spd: f64 = raw_block.get(sebbuild.poe_tree_data.TREE_STAT_LESS_LIFE_LEECH_SPEED_PCT)
     let eff_less_ll_spd: f64 = if raw_has_vp && raw_less_ll_spd >= 67.0 {
@@ -167,6 +181,12 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     flags.str_life_halved = raw_block.get(sebbuild.poe_tree_data.TREE_STAT_STR_LIFE_HALVED) > 0.0
     flags.totem_spirit_res_cost = raw_block.get(sebbuild.poe_tree_data.TREE_STAT_TOTEM_SPIRIT_RESERVATION_COST)
     flags.ignore_ele_res_if_frozen = raw_block.get(sebbuild.poe_tree_data.TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
+    flags.life_leech_persist_full_life = raw_block.get(sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE) > 0.0
+    flags.has_sanguimancy = raw_block.get(sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST) > 0.0
+    flags.spell_life_leech_pct = raw_block.get(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT)
+    flags.leech_ele_allowed = raw_block.get(sebbuild.poe_types.STAT_LEECH_ELE_FLAG) > 0.0
+    flags.leech_fire_allowed = raw_block.get(sebbuild.poe_types.STAT_LEECH_FIRE_FLAG) > 0.0
+    flags.leech_chaos_allowed = raw_block.get(sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG) > 0.0
 
     (deltas, flags)
 }
@@ -2272,6 +2292,8 @@ priv fn build_template_opts(
     // Heavy Frost (4959): ignore non-negative ele res ONLY when enemy is Frozen.
     opts.ignore_ele_res_if_frozen = tree_flags.ignore_ele_res_if_frozen
         || ws_stats.stats.get(sebbuild.poe_tree_data.TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
+    opts.has_sanguimancy = tree_flags.has_sanguimancy
+        || ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST) > 0.0
     opts.gemling_alt_quality = has_allocated_node_for_ws(state, ws, 14429i32)
     // Wire Unleash support mechanics from `SupportFoldMeta` into `TemplateBuildOptions`.
     // Note: Do NOT multiply `opts.echo_hit_mult` by `(1 + sup_meta.spell_echo_cascades)` here,
@@ -2541,12 +2563,17 @@ priv fn make_session_config_ex(
         0.0,
         (ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) + atk_ll_pct) / 100.0,
     )
-    // Audit A #10: Enable life drain tracking whenever the build spends life.
+    let spell_ll_pct: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT)
+    let has_sanguimancy_cost: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST) > 0.0
+    let has_any_life_leech: bool = life_leech_frac > 0.0 || (!is_attack && spell_ll_pct > 0.0)
+    // Audit A #10: Enable life drain tracking whenever the build spends life or tracks active life leech.
     let life_drain_on: bool = self_degen_s > 0.0
         || bm
         || has_life_cost_skill
+        || has_sanguimancy_cost
         || has_blood_price
         || has_berserk
+        || has_any_life_leech
         || ws_stats.stats.get(sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT) > 0.0
     // R17 Code 1 #5: Passive Life & Mana leech amount & speed multipliers (Fuel the Fight 14383,
     // Savoured Blood 18397), combining multiplicatively with Vaal Pact (node 33369: 1.5x amt,
@@ -2559,9 +2586,12 @@ priv fn make_session_config_ex(
     let less_ll_spd_mult: f64 = std.f64.max(0.01, 1.0 - less_ll_spd_pct / 100.0)
     // Audit A #12: Vaal Pact (node 33369): 50% more amount (1.5x), 67% less speed (0.33x),
     // blocks regen/flasks/recoup/on-hit/on-kill via `vaal_pact = 1i32`.
+    // Sanguine Tides (node 52703) sets `STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE` WITHOUT Vaal Pact.
     let vp_amt_mult: f64 = (if vp { 1.5 } else { 1.0 }) * inc_life_leech_amt
     let vp_rate_mult: f64 = (if vp { 0.33 } else { 1.0 }) * inc_life_leech_spd * less_ll_spd_mult
-    let ll_persist_full: bool = is_attack && sup_meta.life_leech_persist_at_full_life
+    let ll_persist_full: bool = (is_attack && sup_meta.life_leech_persist_at_full_life)
+        || vp
+        || ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE) > 0.0
 
     let a_cfg = sebbuild.combat_sim.AilmentConfigC {
         ailment_threshold: std.f64.max(100.0, enemy.ele_threshold),
@@ -3212,6 +3242,11 @@ pub struct TimelineRunFlags {
     pub engage_dual_wield: bool = false,
     pub engage_eff_gem_lv: i32 = 1i32,
     pub engage_mana_cost: f64 = 0.0,
+    pub engage_own_avg_hit: f64 = 0.0,
+    pub engage_own_atk_time_s: f64 = 0.0,
+    pub engage_own_stun_buildup: f64 = 0.0,
+    pub engage_own_mana_cost: f64 = 0.0,
+    pub engage_own_life_cost: f64 = 0.0,
     pub engage_cd_s: f64 = 0.0,
     pub engage_extra_fc_pct: f64 = 0.0,
     pub parried_extra_s: f64 = 0.0,
@@ -4090,6 +4125,10 @@ pub struct StepCtx {
     pub has_life_recovery: bool = false,
     pub monster_poise: f64 = 0.0,
     pub stun_buildup_mult: f64 = 1.0,
+    pub spell_life_leech_pct: f64 = 0.0,
+    pub leech_ele_allowed: bool = false,
+    pub leech_fire_allowed: bool = false,
+    pub leech_chaos_allowed: bool = false,
 }
 
 priv fn eval_step_with_ctx(
@@ -4110,6 +4149,7 @@ priv fn eval_step_with_ctx(
     let dyn_st = sebbuild.poe_sim_hit.HitDynState.default()
     dyn_st.stationary_s = st.stationary_s
     dyn_st.is_moving = ctx.moves_while_using
+    dyn_st.is_leeching = st.is_leeching_active
     dyn_st.surrounded = ctx.assume_surrounded
     dyn_st.channel_s = if ctx.is_channelled { std.f64.min(4.0, t) } else { 0.0 }
     dyn_st.rage = st.rage
@@ -4285,7 +4325,26 @@ priv fn eval_step_with_ctx(
     out.moh_flat_per_hit = ctx.moh_flat
     out.loh_flat_per_hit = ctx.loh_flat
     out.eff_ml_pct = ctx.eff_ml_pct
-    out.eff_ll_pct = ctx.eff_ll_pct
+    // Wave 22B: Mystic Harvest (3065), Vaal Artefacts (1718), Sap of Nightmares (25781),
+    // and Vitality Siphon (23416) Life Leech eligibility & scaling.
+    let ll_fire_ext: f64 = if ctx.leech_ele_allowed || ctx.leech_fire_allowed { post_f } else { 0.0 }
+    let ll_cold_light_ext: f64 = if ctx.leech_ele_allowed { post_c + post_l } else { 0.0 }
+    let ll_chaos_ext: f64 = if ctx.leech_chaos_allowed { post_ch } else { 0.0 }
+    let ll_elig_ext: f64 = post_p + ll_fire_ext + ll_cold_light_ext + ll_chaos_ext
+    let ll_base_elig: f64 = post_p + (if ctx.leech_chaos_allowed { post_ch } else { 0.0 })
+    let spell_ll_frac: f64 = if !ctx.tpl.is_attack && ctx.spell_life_leech_pct > 0.0 {
+        ctx.spell_life_leech_pct / 100.0
+    } else {
+        0.0
+    }
+    let true_ll_amt: f64 = ll_elig_ext * ctx.eff_ll_pct + (post_p + post_f + post_c + post_l + post_ch) * spell_ll_frac
+    out.eff_ll_pct = if ll_base_elig > 0.0 {
+        true_ll_amt / ll_base_elig
+    } else if true_ll_amt > 0.0 {
+        ctx.eff_ll_pct + spell_ll_frac
+    } else {
+        0.0
+    }
     out.rage_on_hit = ctx.rage_on_hit
     out.ele_mask = ctx.ele_mask
     out.ail_flags = ctx.base_ail_flags
@@ -4459,9 +4518,21 @@ priv fn build_utility_state(
         u.engage_keeps_parried = rf.engage_keeps_parried
         u.engage_dual_wield = rf.engage_dual_wield
         u.engage_eff_gem_lv = rf.engage_eff_gem_lv
-        u.engage_hit_dmg = primary_avg_hit * 0.65
-        u.engage_atk_time_s = std.f64.max(0.25, primary_atk_time)
-        u.engage_mana_cost = rf.engage_mana_cost
+        u.engage_own_avg_hit = rf.engage_own_avg_hit
+        u.engage_own_atk_time_s = rf.engage_own_atk_time_s
+        u.engage_own_stun_buildup = rf.engage_own_stun_buildup
+        u.engage_hit_dmg = rf.engage_own_avg_hit
+        u.engage_atk_time_s = if rf.engage_own_atk_time_s > 0.0 {
+            rf.engage_own_atk_time_s
+        } else {
+            0.5
+        }
+        u.engage_mana_cost = if rf.engage_own_mana_cost > 0.0 {
+            rf.engage_own_mana_cost
+        } else {
+            rf.engage_mana_cost
+        }
+        u.engage_life_cost = rf.engage_own_life_cost
         u.engage_cd_s = rf.engage_cd_s
         u.engage_extra_fc_pct = rf.engage_extra_fc_pct
         u.parried_extra_s = rf.parried_extra_s
@@ -4971,6 +5042,7 @@ priv fn run_template_timeline_impl(
     let bm_base: bool = sess_cfg.blood_magic != 0i32
     let has_life_rec_base: bool = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S) > 0.0
         || sess_cfg.life_cfg.leech_pct > 0.0
+        || (!tpl.is_attack && ws_stats.stats.get(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT) > 0.0)
     let base_dyn = sebbuild.poe_sim_hit.HitDynState.default()
     base_dyn.stationary_s = 0.0
     base_dyn.is_moving = moves_while_using
@@ -5018,12 +5090,15 @@ priv fn run_template_timeline_impl(
     }
     let itb_pickup_frac: f64 = std.f64.min(1.0, (4.0 * (1.0 + rem_pickup_tree + rflags.itb_pickup_inc)) / 8.5)
     let has_lucid: bool = (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_LUCID_DREAMING) != 0u64
-    let ld_color = sebbuild.poe_types.norm_key(lucid_dreaming_color)
-    let itb_purple_frac: f64 = if has_lucid {
-        if ld_color == "red" || ld_color == "blue" { 0.0 } else { 1.0 }
-    } else {
-        1.0 / 3.0
-    }
+    let (itb_purple_frac, itb_red_frac, itb_blue_frac): (f64, f64, f64) = resolve_lucid_dreaming_fracs(
+        has_lucid,
+        lucid_dreaming_color,
+        rflags.asc_choices.view_of(),
+    )
+    let spell_ll_pct_tl: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT)
+    let leech_ele_tl: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_LEECH_ELE_FLAG) > 0.0
+    let leech_fire_tl: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_LEECH_FIRE_FLAG) > 0.0
+    let leech_chaos_tl: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG) > 0.0
     let toc_ele: u8 = if (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_THREADS_OF_CHAOS) != 0u64 {
         resolve_threads_of_chaos_ele(threads_of_chaos_ele, rflags.asc_choices.view_of())
     } else {
@@ -5064,6 +5139,7 @@ priv fn run_template_timeline_impl(
         | (if tpl.has_open_wound { sebbuild.poe_sim_timeline.HIT_FLAG_OPEN_WOUND } else { 0u32 })
         | (if rflags.has_sword_equipped { sebbuild.poe_sim_timeline.HIT_FLAG_SWORD_EQUIPPED } else { 0u32 })
         | (if rflags.has_dagger_equipped { sebbuild.poe_sim_timeline.HIT_FLAG_DAGGER_EQUIPPED } else { 0u32 })
+        | (if leech_chaos_tl { sebbuild.poe_sim_timeline.HIT_FLAG_SAP_NIGHTMARES } else { 0u32 })
 
     let ele_mask: u8 = (if base_hb.post_mit[1u64] > 0.0 { sebbuild.poe_sim_timeline.ELE_BIT_FIRE } else { 0u8 })
         | (if base_hb.post_mit[2u64] > 0.0 { sebbuild.poe_sim_timeline.ELE_BIT_COLD } else { 0u8 })
@@ -5274,10 +5350,16 @@ priv fn run_template_timeline_impl(
         stoicism_cap_pct: sup_meta.stoicism_cap_pct,
         ci: ci,
         bm: bm,
-        has_life_recovery: ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S) > 0.0 || sess_cfg.life_cfg.leech_pct > 0.0,
+        has_life_recovery: ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S) > 0.0
+            || sess_cfg.life_cfg.leech_pct > 0.0
+            || (!tpl.is_attack && spell_ll_pct_tl > 0.0),
         monster_poise: std.f64.max(0.0, enemy.poise_threshold),
         stun_buildup_mult: std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_STUN_BUILDUP_INC) / 100.0)
             * std.f64.max(0.0, tpl_eff.stun_buildup_more_mult),
+        spell_life_leech_pct: spell_ll_pct_tl,
+        leech_ele_allowed: leech_ele_tl,
+        leech_fire_allowed: leech_fire_tl,
+        leech_chaos_allowed: leech_chaos_tl,
     }
 
     let (hoi_ind_c, hoi_ind_t): (f64, f64) = if rflags.has_hoi && !is_boss {
@@ -5379,8 +5461,12 @@ priv fn run_template_timeline_impl(
         itb_spawn_rate_s: itb_spawn_rate_s,
         itb_pickup_frac: itb_pickup_frac,
         itb_purple_frac: itb_purple_frac,
+        itb_red_frac: itb_red_frac,
+        itb_blue_frac: itb_blue_frac,
+        itb_flame_effect_mult: itb_eff_mult,
         itb_purple_buff_dur_s: itb_purple_buff_dur_s,
         itb_purple_per_stack: itb_purple_per_stack,
+        wind_blade_stacks_on_hit: tpl_eff.wind_blade_stacks_on_hit,
         ele_to_chaos_100: tpl.ele_to_chaos_100,
         threads_of_chaos_ele: toc_ele,
         eviscerate_charge_strikes: sk_low == "eviscerate",
@@ -5725,6 +5811,125 @@ priv fn find_enabled_skill_on_ws(
     .None
 }
 
+priv fn find_enabled_engage_on_ws(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+) -> Option<(sebbuild.poe_types.EquippedSkill, u8)> {
+    let ws_bit: u8 = if ws == 1u8 { 1u8 } else if ws == 2u8 { 2u8 } else { 4u8 }
+    let has_mm: bool = has_allocated_node_for_ws(state, ws, 50042i32)
+    for sk in state.skills.view_of() {
+        if !sk.enabled || sebbuild.poe_types.norm_key(sk.name) != "engage" { continue }
+        if (sk.weapon_sets_mask & ws_bit) != 0u8 {
+            return .Some((sk.clone(), ws))
+        }
+        if has_mm && (sk.weapon_sets_mask & 4u8) != 0u8 {
+            return .Some((sk.clone(), 3u8))
+        }
+    }
+    .None
+}
+
+priv fn build_engage_own_metrics(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    eng_ws: u8,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    is_boss: bool,
+    eng_eq_in: sebbuild.poe_types.EquippedSkill,
+    eng_ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    eng_flags: TreeExtraFlags,
+    eng_prim_hit: sebbuild.poe_uniques.HitModAccum,
+    prism_bonuses: std.Map<str, i32>,
+) -> (f64, f64, f64, f64, f64) {
+    let eng_eq = eng_eq_in.clone()
+    let p_lv: i32 = prism_bonus_for_skill(prism_bonuses, eng_eq.name)
+    if p_lv != 0i32 {
+        eng_eq.gem_lv = eng_eq.gem_lv + p_lv
+    }
+    let (sk_spec_raw, sups, sup_meta) = resolve_skill_and_supports(world, eng_eq, is_boss)
+    let sk_spec = sk_spec_raw.clone()
+    let opts = build_template_opts(world, state, sk_spec, eng_ws, is_boss, false, eng_flags, eng_prim_hit, eng_ws_stats, sup_meta)
+    let ws_sk = apply_support_meta_to_ws_stats(eng_ws_stats, sup_meta)
+    let eng_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sk, sk_spec, eng_eq, sups.view_of(), enemy, opts)
+    let hb = sebbuild.poe_sim_hit.evaluate_template_hit(eng_tpl, sebbuild.poe_sim_hit.HitDynState.default())
+    // Priority-1 `Engage.txt:52` (100% more Stun buildup = 2.0x, already in `eng_tpl.stun_buildup_more_mult`),
+    // `Engage.txt:76` quality (0-40% more Stun buildup), and `Keywords.txt:678-683` (1.5x Physical, 1.5x Melee).
+    let eng_melee_m: f64 = if eng_tpl.is_melee { 1.5 } else { 1.0 }
+    let eng_stun_inc_m: f64 = std.f64.max(0.1, 1.0 + ws_sk.stats.get(sebbuild.poe_types.STAT_STUN_BUILDUP_INC) / 100.0)
+    let eng_q_stun_more: f64 = 1.0 + 0.02 * std.f64.clamp(eng_eq.quality.to_f64(), 0.0, 20.0)
+    let eng_stun_buildup: f64 = (hb.post_mit[0u64] * 1.5 + hb.post_mit[1u64] + hb.post_mit[2u64] + hb.post_mit[3u64] + hb.post_mit[4u64])
+        * eng_melee_m
+        * eng_stun_inc_m
+        * std.f64.max(0.0, eng_tpl.stun_buildup_more_mult)
+        * eng_q_stun_more
+    (
+        std.f64.max(0.0, hb.total_post_mit),
+        std.f64.max(0.10, hb.attack_time_s),
+        eng_stun_buildup,
+        std.f64.max(0.0, hb.mana_cost),
+        std.f64.max(0.0, hb.life_cost),
+    )
+}
+
+priv fn populate_engage_ws3_override(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    is_boss: bool,
+    ws3_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    ws3_flags: TreeExtraFlags,
+    ws3_prim_hit: sebbuild.poe_uniques.HitModAccum,
+    ws3_prism_bonuses: std.Map<str, i32>,
+    mut rf: TimelineRunFlags,
+) {
+    if !rf.has_engage_ws3 || rf.engage_own_avg_hit > 0.0 {
+        return
+    }
+    match find_enabled_engage_on_ws(state, ws) {
+        .Some((eng_eq, eng_ws)) => {
+            if eng_ws == 3u8 {
+                let (d, t_s, stun_b, m, l) = build_engage_own_metrics(
+                    world, state, 3u8, enemy, is_boss, eng_eq, ws3_stats, ws3_flags, ws3_prim_hit, ws3_prism_bonuses,
+                )
+                rf.engage_own_avg_hit = d
+                rf.engage_own_atk_time_s = t_s
+                rf.engage_own_stun_buildup = stun_b
+                rf.engage_own_mana_cost = m
+                rf.engage_own_life_cost = l
+            }
+        },
+        .None => {},
+    }
+}
+
+priv fn resolve_lucid_dreaming_fracs(
+    has_lucid: bool,
+    lucid_dreaming_color: str,
+    asc_choices: [(i32, i32)],
+) -> (f64, f64, f64) {
+    if !has_lucid {
+        return (1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0)
+    }
+    // Priority-1 numeric variant IDs for Lucid Dreaming (node 52395, `data/reference/tree-1.0.0.json`):
+    // 56331 -> Red, 26283 -> Blue, 664 -> Purple.
+    for ch in asc_choices {
+        if ch.0 == 52395i32 {
+            if ch.1 == 56331i32 { return (0.0, 1.0, 0.0) }
+            else if ch.1 == 26283i32 { return (0.0, 0.0, 1.0) }
+            else if ch.1 == 664i32 { return (1.0, 0.0, 0.0) }
+        }
+    }
+    let ld_color = sebbuild.poe_types.norm_key(lucid_dreaming_color)
+    if ld_color == "red" {
+        (0.0, 1.0, 0.0)
+    } else if ld_color == "blue" {
+        (0.0, 0.0, 1.0)
+    } else {
+        (1.0, 0.0, 0.0)
+    }
+}
+
 priv fn populate_utility_own_hits(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -5740,6 +5945,23 @@ priv fn populate_utility_own_hits(
     rflags_in: TimelineRunFlags,
 ) -> TimelineRunFlags {
     let rf = rflags_in.clone()
+    if rf.has_engage_ws3 {
+        match find_enabled_engage_on_ws(state, ws) {
+            .Some((eng_eq, eng_ws)) => {
+                if eng_ws == ws {
+                    let (d, t_s, stun_b, m, l) = build_engage_own_metrics(
+                        world, state, eng_ws, enemy, is_boss, eng_eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
+                    )
+                    rf.engage_own_avg_hit = d
+                    rf.engage_own_atk_time_s = t_s
+                    rf.engage_own_stun_buildup = stun_b
+                    rf.engage_own_mana_cost = m
+                    rf.engage_own_life_cost = l
+                }
+            },
+            .None => {},
+        }
+    }
     if rf.has_rending_dash {
         match find_enabled_skill_on_ws(state, ws, "rending dash") {
             .Some(rd_eq) => {
@@ -6343,6 +6565,155 @@ priv fn resolve_expected_asc_id(world: WorldContext, asc_name: str) -> str {
     ""
 }
 
+priv fn resolve_asc_start_node_id(world: WorldContext, asc_id: str) -> i32 {
+    if asc_id.is_empty() {
+        return 0i32
+    }
+    for rn in world.raw_tree.nodes.view_of() {
+        if rn.is_ascendancy_start && rn.ascendancy_id == asc_id {
+            return rn.raw_id
+        }
+    }
+    0i32
+}
+
+priv fn compute_unreachable_asc_nodes(
+    world: WorldContext,
+    asc_name: str,
+    asc_nodes: [i32],
+) -> (Vec<i32>, i32) {
+    let unreach = Vec.new<i32>()
+    if asc_nodes.is_empty() {
+        return (unreach, 0i32)
+    }
+    let expected_asc_id = resolve_expected_asc_id(world, asc_name)
+    let eff_asc_id = if !expected_asc_id.is_empty() {
+        expected_asc_id
+    } else {
+        let inferred: str = ""
+        for rid in asc_nodes {
+            match world.raw_tree.id_to_raw_idx.lookup(rid) {
+                .Some(ri) => {
+                    let aid = world.raw_tree.nodes[ri.to_u64()].ascendancy_id
+                    if !aid.is_empty() {
+                        inferred = aid.clone()
+                        break
+                    }
+                },
+                .None => {},
+            }
+        }
+        inferred
+    }
+    if eff_asc_id.is_empty() {
+        return (unreach, 0i32)
+    }
+    let start_id: i32 = resolve_asc_start_node_id(world, eff_asc_id)
+    if start_id <= 0i32 {
+        return (unreach, 0i32)
+    }
+    let alloc_set = std.Set.new<i32>()
+    let dedup = Vec.new<i32>()
+    for rid in asc_nodes {
+        if rid > 0i32 && alloc_set.insert(rid) {
+            dedup.push(rid)
+        }
+    }
+    // BFS from the ascendancy start node strictly through allocated nodes belonging to `eff_asc_id`
+    // (including `multipleChoiceParent` links and Manifold Master 50042 -> Weapon Mastery adjacencies).
+    let visited = std.Set.new<i32>()
+    let queue = Vec.new<i32>()
+    visited.insert(start_id)
+    queue.push(start_id)
+    let head: u64 = 0u64
+    while head < queue.len() {
+        let cur: i32 = queue[head]
+        head = head + 1u64
+        match world.raw_tree.id_to_raw_idx.lookup(cur) {
+            .Some(ri) => {
+                let rn = world.raw_tree.nodes[ri.to_u64()]
+                for nb in rn.out_ids.view_of() {
+                    if alloc_set.contains(nb) && !visited.contains(nb) {
+                        let nb_ok: bool = match world.raw_tree.id_to_raw_idx.lookup(nb) {
+                            .Some(nb_ri) => world.raw_tree.nodes[nb_ri.to_u64()].ascendancy_id == eff_asc_id,
+                            .None => false,
+                        }
+                        if nb_ok {
+                            visited.insert(nb)
+                            queue.push(nb)
+                        }
+                    }
+                }
+                for nb in rn.in_ids.view_of() {
+                    if alloc_set.contains(nb) && !visited.contains(nb) {
+                        let nb_ok: bool = match world.raw_tree.id_to_raw_idx.lookup(nb) {
+                            .Some(nb_ri) => world.raw_tree.nodes[nb_ri.to_u64()].ascendancy_id == eff_asc_id,
+                            .None => false,
+                        }
+                        if nb_ok {
+                            visited.insert(nb)
+                            queue.push(nb)
+                        }
+                    }
+                }
+            },
+            .None => {},
+        }
+        // Also unlock any allocated `isMultipleChoiceOption` node whose parent is reached.
+        for rid in dedup.view_of() {
+            if !visited.contains(rid) {
+                let pid = multi_choice_parent_for_node(rid)
+                if pid > 0i32 && pid == cur {
+                    let nb_ok: bool = match world.raw_tree.id_to_raw_idx.lookup(rid) {
+                        .Some(nb_ri) => world.raw_tree.nodes[nb_ri.to_u64()].ascendancy_id == eff_asc_id,
+                        .None => false,
+                    }
+                    if nb_ok {
+                        visited.insert(rid)
+                        queue.push(rid)
+                    }
+                }
+            }
+        }
+    }
+    for rid in dedup.view_of() {
+        let same_asc: bool = match world.raw_tree.id_to_raw_idx.lookup(rid) {
+            .Some(ri) => world.raw_tree.nodes[ri.to_u64()].ascendancy_id == eff_asc_id,
+            .None => false,
+        }
+        if same_asc && !visited.contains(rid) {
+            unreach.push(rid)
+        }
+    }
+    (unreach, start_id)
+}
+
+priv fn strip_unreachable_asc_nodes(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_types.BuildState {
+    if state.asc_nodes.is_empty() {
+        return state.clone()
+    }
+    let (unreach, _) = compute_unreachable_asc_nodes(world, state.ascendancy, state.asc_nodes.view_of())
+    if unreach.is_empty() {
+        return state.clone()
+    }
+    let bad = std.Set.new<i32>()
+    for uid in unreach.view_of() {
+        bad.insert(uid)
+    }
+    let out = state.clone()
+    let kept = Vec.new<i32>()
+    for aid in state.asc_nodes.view_of() {
+        if !bad.contains(aid) {
+            kept.push(aid)
+        }
+    }
+    out.asc_nodes = kept
+    out
+}
+
 priv fn validate_and_dedup_asc_nodes(
     world: WorldContext,
     asc_name: str,
@@ -6414,6 +6785,14 @@ priv fn validate_and_dedup_asc_nodes(
     }
     if cnt_34566 > 1i32 {
         errs.push("Multiple mutually-exclusive ascendancy choices allocated under parent node 34566")
+    }
+    let (unreach_asc, asc_start_id) = compute_unreachable_asc_nodes(world, asc_name, dedup.view_of())
+    for uid in unreach_asc.view_of() {
+        let u_name: str = match world.raw_tree.id_to_raw_idx.lookup(uid) {
+            .Some(ri) => world.raw_tree.nodes[ri.to_u64()].name.clone(),
+            .None => "",
+        }
+        errs.push("Ascendancy node ${uid} (${u_name}) is not connected to ascendancy start node ${asc_start_id}")
     }
     (dedup, spent_asc, bonus_passives, errs)
 }
@@ -6710,14 +7089,15 @@ priv fn is_ineligible_primary_skill(
     }
 }
 
-priv fn ws_has_continuous_boss_recovery_with_boss_info(
+priv fn ws_has_continuous_boss_recovery_with_boss_leech(
     state: sebbuild.poe_types.BuildState,
     ws: u8,
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     tree_flags: TreeExtraFlags,
-    boss_phys_hit_ok: bool,
+    boss_elig_ll_hit_ok: bool,
     boss_is_attack: bool,
     boss_has_life_leech_sup: bool,
+    boss_total_hit_dmg: f64,
 ) -> bool {
     let ci: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     let zo: bool = (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_ZEALOTS_OATH) != 0u64
@@ -6760,7 +7140,15 @@ priv fn ws_has_continuous_boss_recovery_with_boss_info(
     if !vp && ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S) > 0.0 {
         return true
     }
-    if boss_phys_hit_ok {
+    // Vitality Siphon (23416): Spell Damage Leeched as Life on damaging Spells.
+    let spell_ll_pct: f64 = std.f64.max(
+        ws_stats.stats.get(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT),
+        tree_flags.spell_life_leech_pct,
+    )
+    if !boss_is_attack && boss_total_hit_dmg > 0.0 && spell_ll_pct > 0.0 {
+        return true
+    }
+    if boss_elig_ll_hit_ok {
         if ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) > 0.0 {
             return true
         }
@@ -6772,6 +7160,27 @@ priv fn ws_has_continuous_boss_recovery_with_boss_info(
         }
     }
     has_life_skill_rec
+}
+
+priv fn ws_has_continuous_boss_recovery_with_boss_info(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    tree_flags: TreeExtraFlags,
+    boss_phys_hit_ok: bool,
+    boss_is_attack: bool,
+    boss_has_life_leech_sup: bool,
+) -> bool {
+    ws_has_continuous_boss_recovery_with_boss_leech(
+        state,
+        ws,
+        ws_stats,
+        tree_flags,
+        boss_phys_hit_ok,
+        boss_is_attack,
+        boss_has_life_leech_sup,
+        if boss_phys_hit_ok { 1.0 } else { 0.0 },
+    )
 }
 
 priv fn skill_has_life_leech_support(eq: sebbuild.poe_types.EquippedSkill) -> bool {
@@ -6808,7 +7217,7 @@ priv fn ws_has_continuous_boss_recovery_with_flags(
     ws_has_continuous_boss_recovery_with_flags_and_phys(state, ws, ws_stats, tree_flags, true)
 }
 
-priv fn boss_skill_leech_info(
+priv fn boss_skill_leech_info_full(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
     boss_ws: u8,
@@ -6816,12 +7225,12 @@ priv fn boss_skill_leech_info(
     boss_ws_flags: TreeExtraFlags,
     prism_bonuses: std.Map<str, i32>,
     stage: sebbuild.poe_types.StageSpec,
-) -> (bool, bool, bool) {
+) -> (bool, bool, bool, f64) {
     match find_primary_skill(state, "boss", state.primary_boss_skill) {
-        .None => (false, false, false),
+        .None => (false, false, false, 0.0),
         .Some(eq_b_raw) => {
             if is_ineligible_primary_skill(world, eq_b_raw) {
-                return (false, false, false)
+                return (false, false, false, 0.0)
             }
             let eq_b = eq_b_raw.clone()
             let b_prism_lv: i32 = prism_bonus_for_skill(prism_bonuses, eq_b.name)
@@ -6836,9 +7245,31 @@ priv fn boss_skill_leech_info(
             let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_b_sk, b_spec, eq_b, b_sups.view_of(), boss_enemy, b_opts)
             let hb = sebbuild.poe_sim_hit.evaluate_template_hit(b_tpl, sebbuild.poe_sim_hit.HitDynState.default())
             let has_ll_sup: bool = b_meta.phys_life_leech_pct > 0.0 || skill_has_life_leech_support(eq_b)
-            (hb.post_mit[0u64] > 0.0, b_tpl.is_attack, has_ll_sup)
+            let ele_ok: bool = boss_ws_flags.leech_ele_allowed || boss_ws_stats.stats.get(sebbuild.poe_types.STAT_LEECH_ELE_FLAG) > 0.0
+            let fire_ok: bool = boss_ws_flags.leech_fire_allowed || boss_ws_stats.stats.get(sebbuild.poe_types.STAT_LEECH_FIRE_FLAG) > 0.0
+            let chaos_ok: bool = boss_ws_flags.leech_chaos_allowed || boss_ws_stats.stats.get(sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG) > 0.0
+            let elig_ll_hit_ok: bool = hb.post_mit[0u64] > 0.0
+                || (ele_ok && (hb.post_mit[1u64] + hb.post_mit[2u64] + hb.post_mit[3u64]) > 0.0)
+                || (fire_ok && hb.post_mit[1u64] > 0.0)
+                || (chaos_ok && hb.post_mit[4u64] > 0.0)
+            (elig_ll_hit_ok, b_tpl.is_attack, has_ll_sup, hb.total_post_mit)
         },
     }
+}
+
+priv fn boss_skill_leech_info(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    boss_ws: u8,
+    boss_ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    boss_ws_flags: TreeExtraFlags,
+    prism_bonuses: std.Map<str, i32>,
+    stage: sebbuild.poe_types.StageSpec,
+) -> (bool, bool, bool) {
+    let (elig_ok, is_atk, has_ll_sup, _) = boss_skill_leech_info_full(
+        world, state, boss_ws, boss_ws_stats, boss_ws_flags, prism_bonuses, stage,
+    )
+    (elig_ok, is_atk, has_ll_sup)
 }
 
 priv fn boss_skill_deals_phys_hit(
@@ -8131,11 +8562,11 @@ priv fn collect_legality_errors_full_with_root(
         } else {
             flags_ws2
         }
-        let (boss_phys_ok, boss_is_atk, boss_has_ll_sup) = boss_skill_leech_info(
+        let (boss_elig_ll_ok, boss_is_atk, boss_has_ll_sup, boss_total_hit_dmg) = boss_skill_leech_info_full(
             world, state, boss_ws, boss_ws_stats, boss_ws_flags, prism_bonuses, stage,
         )
-        if !ws_has_continuous_boss_recovery_with_boss_info(
-            state, boss_ws, boss_ws_stats, boss_ws_flags, boss_phys_ok, boss_is_atk, boss_has_ll_sup,
+        if !ws_has_continuous_boss_recovery_with_boss_leech(
+            state, boss_ws, boss_ws_stats, boss_ws_flags, boss_elig_ll_ok, boss_is_atk, boss_has_ll_sup, boss_total_hit_dmg,
         ) {
             errors.push("Missing continuous boss recovery on WS${boss_ws} (CI+ES, life regen, life leech, Time of Need, Ghost Dance, or Vitality)")
         }
@@ -8333,8 +8764,9 @@ pub fn evaluate_build_state(
     //    48121 -> 52348 -> 10474). Only suppress conquered nodes' original stats and inject
     //    Flesh Crucible / Timeless granted keystones AFTER reachability is computed (never mutating
     //    `state` so passive-point budgets and legality checks see the raw allocation).
-    let eff_state_ws1_conn = strip_unreachable_ordinary_nodes_for_ws(world, state, 1u8, spec.tree_root)
-    let eff_state_ws2_conn = strip_unreachable_ordinary_nodes_for_ws(world, state, 2u8, spec.tree_root)
+    let eff_state_asc_conn = strip_unreachable_asc_nodes(world, state)
+    let eff_state_ws1_conn = strip_unreachable_ordinary_nodes_for_ws(world, eff_state_asc_conn, 1u8, spec.tree_root)
+    let eff_state_ws2_conn = strip_unreachable_ordinary_nodes_for_ws(world, eff_state_asc_conn, 2u8, spec.tree_root)
     let eff_state_ws1 = suppress_and_inject_keystones_for_ws(
         world, eff_state_ws1_conn, 1u8,
         jewel_eval_ws1.suppressed_node_ids.view_of(),
@@ -8394,7 +8826,7 @@ pub fn evaluate_build_state(
 
     // 6b. Resolve WS3 only when active (Manifold Master 50042 unlocked & WS3 nodes/gear/skills present)
     //     or when a primary skill is WS3-only (`weapon_sets_mask == 4u8`).
-    let has_ws3_unlock_ev: bool = for an in state.asc_nodes.view_of() {
+    let has_ws3_unlock_ev: bool = for an in eff_state_asc_conn.asc_nodes.view_of() {
         if an == 50042i32 { break true }
     } else {
         false
@@ -8404,7 +8836,7 @@ pub fn evaluate_build_state(
         || (match find_primary_skill(state, "clear", state.primary_clear_skill) { .Some(ec) => active_ws_for_skill(ec, 1u8) == 3u8, .None => false })
     let jewel_eval_ws3 = if need_ws3_ev { collect_jewel_eval(world, state, 3u8) } else { jewel_eval_ws1.clone() }
     let eff_state_ws3 = if need_ws3_ev {
-        let eff_conn3 = strip_unreachable_ordinary_nodes_for_ws(world, state, 3u8, spec.tree_root)
+        let eff_conn3 = strip_unreachable_ordinary_nodes_for_ws(world, eff_state_asc_conn, 3u8, spec.tree_root)
         suppress_and_inject_keystones_for_ws(
             world, eff_conn3, 3u8,
             jewel_eval_ws3.suppressed_node_ids.view_of(),
@@ -8501,6 +8933,12 @@ pub fn evaluate_build_state(
                 world, b_eff_state, b_ws, boss_enemy, true, b_spec, b_meta, b_stats, b_flags, b_prim,
                 b_jwl.prism_skill_bonuses, b_tl_flags_pre,
             )
+            if need_ws3_ev {
+                populate_engage_ws3_override(
+                    world, eff_state_ws3, b_ws, boss_enemy, true, ws3_stats, flags_ws3, prims_ws3.hit_mods,
+                    jewel_eval_ws3.prism_skill_bonuses, mut b_tl_flags,
+                )
+            }
             b_tl_flags.no_dot = b_flags.no_dot || b_tl_flags.has_withering_disintegration
             b_tl_flags.no_rage_effect = b_flags.no_rage_effect
             let (b_hoi_sups, b_hoi_meta) = if b_tl_flags.has_hoi {
@@ -8575,6 +9013,12 @@ pub fn evaluate_build_state(
                 world, c_eff_state, c_ws, clear_enemy, false, c_spec, c_meta, c_stats, c_flags, c_prim,
                 c_jwl.prism_skill_bonuses, c_tl_flags_pre,
             )
+            if need_ws3_ev {
+                populate_engage_ws3_override(
+                    world, eff_state_ws3, c_ws, clear_enemy, false, ws3_stats, flags_ws3, prims_ws3.hit_mods,
+                    jewel_eval_ws3.prism_skill_bonuses, mut c_tl_flags,
+                )
+            }
             c_tl_flags.no_dot = c_flags.no_dot || c_tl_flags.has_withering_disintegration
             c_tl_flags.no_rage_effect = c_flags.no_rage_effect
             let (c_hoi_sups, c_hoi_meta) = if c_tl_flags.has_hoi {
@@ -8617,6 +9061,12 @@ pub fn evaluate_build_state(
                 world, c_eff_state, c_ws, exp_enemy, false, c_spec, c_meta, c_stats, c_flags, c_prim,
                 c_jwl.prism_skill_bonuses, c_tl_flags_pre,
             )
+            if need_ws3_ev {
+                populate_engage_ws3_override(
+                    world, eff_state_ws3, c_ws, exp_enemy, false, ws3_stats, flags_ws3, prims_ws3.hit_mods,
+                    jewel_eval_ws3.prism_skill_bonuses, mut e_tl_flags,
+                )
+            }
             e_tl_flags.no_dot = c_flags.no_dot || e_tl_flags.has_withering_disintegration
             e_tl_flags.no_rage_effect = c_flags.no_rage_effect
             let (rep_e, m_e, sc_e, db_e, drb_e) = run_template_timeline_impl(
