@@ -6,6 +6,28 @@ namespace sebbuild.poe_jewels
 // Per-Jewel Mechanics Validation
 // ---------------------------------------------------------------------------
 
+priv fn is_integer_bounded(lo: f64, hi: f64) -> bool {
+    std.f64.is_finite(lo) && std.f64.is_finite(hi)
+        && std.f64.floor(lo) == lo && std.f64.floor(hi) == hi
+}
+
+priv fn is_integer_roll(val: f64) -> bool {
+    std.f64.is_finite(val) && std.f64.abs(val - std.f64.round(val)) <= 1e-6
+}
+
+// Priority-1 `data/poe2db_1.0/special_mods_1.0.json`:
+// All 194 non-desecrated `is_radius_jewel` mods have integer bounds; only 4 of the 12
+// desecrated `AbyssModRadiusJewel*` mods roll fractional values (`0.1-0.15` or `0.1`).
+priv fn is_fractional_time_lost_desecrated_key(stat_key: str) -> bool {
+    match stat_key {
+        "regenerate_life" | "life_regen_pct"
+        | "mana_flask_charges_per_s" | "mana_flask_charges_per_second"
+        | "life_flask_charges_per_s" | "life_flask_charges_per_second"
+        | "charm_charges_per_s" | "charm_charges_per_second" => true,
+        _ => false,
+    }
+}
+
 pub fn validate_jewel_mechanics(
     jw: Jewel,
     geom: PassiveTreeGeometry,
@@ -41,7 +63,7 @@ pub fn validate_jewel_mechanics(
                             errors.push("Corrupted implicit must be a finite real number: ${ci.key}")
                         } else if ci.value < b.0 || ci.value > b.1 {
                             errors.push("Corrupted implicit outside PoE2 1.0 range: ${ci.key}")
-                        } else if is_integer_f64(b.0) && is_integer_f64(b.1) && !is_integer_f64(ci.value) {
+                        } else if is_integer_bounded(b.0, b.1) && !is_integer_roll(ci.value) {
                             errors.push("Corrupted implicit must be an integer: ${ci.key}")
                         }
                     }
@@ -113,7 +135,11 @@ pub fn validate_jewel_mechanics(
             for g in x.small_grants {
                 if g.target != "small" { errors.push("Time-Lost small_grants target must be 'small'") }
                 if g.affix_type != "prefix" && g.affix_type != "suffix" { errors.push("Time-Lost grant invalid affix_type") }
-                if is_bad_real(g.value) { errors.push("Time-Lost grant non-finite value") }
+                if is_bad_real(g.value) {
+                    errors.push("Time-Lost grant non-finite value")
+                } else if !(g.is_desecrated && is_fractional_time_lost_desecrated_key(g.stat_key)) && !is_integer_roll(g.value) {
+                    errors.push("Time-Lost grant must be an integer: ${g.stat_key}")
+                }
                 if g.mod_family != "" {
                     if !seen_fams.insert(g.mod_family.clone()) {
                         errors.push("Duplicate Time-Lost mod family: ${g.mod_family}")
@@ -123,7 +149,11 @@ pub fn validate_jewel_mechanics(
             for g in x.notable_grants {
                 if g.target != "notable" { errors.push("Time-Lost notable_grants target must be 'notable'") }
                 if g.affix_type != "prefix" && g.affix_type != "suffix" { errors.push("Time-Lost grant invalid affix_type") }
-                if is_bad_real(g.value) { errors.push("Time-Lost grant non-finite value") }
+                if is_bad_real(g.value) {
+                    errors.push("Time-Lost grant non-finite value")
+                } else if !(g.is_desecrated && is_fractional_time_lost_desecrated_key(g.stat_key)) && !is_integer_roll(g.value) {
+                    errors.push("Time-Lost grant must be an integer: ${g.stat_key}")
+                }
                 if g.mod_family != "" {
                     if !seen_fams.insert(g.mod_family.clone()) {
                         errors.push("Duplicate Time-Lost mod family: ${g.mod_family}")
@@ -138,7 +168,11 @@ pub fn validate_jewel_mechanics(
                     if dm.affix_type != "prefix" && dm.affix_type != "suffix" {
                         errors.push("Time-Lost desecrated_mod invalid affix_type")
                     }
-                    if is_bad_real(dm.value) { errors.push("Time-Lost desecrated_mod non-finite value") }
+                    if is_bad_real(dm.value) {
+                        errors.push("Time-Lost desecrated_mod non-finite value")
+                    } else if !is_fractional_time_lost_desecrated_key(dm.stat_key) && !is_integer_roll(dm.value) {
+                        errors.push("Time-Lost desecrated_mod must be an integer: ${dm.stat_key}")
+                    }
                     if dm.mod_family != "" {
                         if !seen_fams.insert(dm.mod_family.clone()) {
                             errors.push("Duplicate Time-Lost mod family: ${dm.mod_family}")
@@ -211,7 +245,7 @@ pub fn validate_jewel_mechanics(
                     .Some(spec) => {
                         if is_bad_real(r.value) || r.value < spec.min_val || r.value > spec.max_val {
                             errors.push("Against the Darkness mod outside PoE2 1.0 range: ${r.mod_key}")
-                        } else if is_integer_f64(spec.min_val) && is_integer_f64(spec.max_val) && !is_integer_f64(r.value) {
+                        } else if is_integer_bounded(spec.min_val, spec.max_val) && !is_integer_roll(r.value) {
                             errors.push("Against the Darkness mod must be an integer: ${r.mod_key}")
                         }
                     }
@@ -240,7 +274,7 @@ pub fn validate_jewel_mechanics(
                     .Some(spec) => {
                         if is_bad_real(r.value) || r.value < spec.min_val || r.value > spec.max_val {
                             errors.push("Heart of the Well prefix outside range: ${r.mod_key}")
-                        } else if is_integer_f64(spec.min_val) && is_integer_f64(spec.max_val) && !is_integer_f64(r.value) {
+                        } else if is_integer_bounded(spec.min_val, spec.max_val) && !is_integer_roll(r.value) {
                             errors.push("Heart of the Well prefix must be an integer: ${r.mod_key}")
                         }
                     }
@@ -260,7 +294,7 @@ pub fn validate_jewel_mechanics(
                     .Some(spec) => {
                         if is_bad_real(r.value) || r.value < spec.min_val || r.value > spec.max_val {
                             errors.push("Heart of the Well suffix outside range: ${r.mod_key}")
-                        } else if is_integer_f64(spec.min_val) && is_integer_f64(spec.max_val) && !is_integer_f64(r.value) {
+                        } else if is_integer_bounded(spec.min_val, spec.max_val) && !is_integer_roll(r.value) {
                             errors.push("Heart of the Well suffix must be an integer: ${r.mod_key}")
                         }
                     }
@@ -331,7 +365,7 @@ pub fn validate_jewel_mechanics(
                     .Some(spec) => {
                         if is_bad_real(r.value) || r.value < spec.min_val || r.value > spec.max_val {
                             errors.push("Undying Hate desecrated mod outside range: ${r.mod_key}")
-                        } else if is_integer_f64(spec.min_val) && is_integer_f64(spec.max_val) && !is_integer_f64(r.value) {
+                        } else if is_integer_bounded(spec.min_val, spec.max_val) && !is_integer_roll(r.value) {
                             errors.push("Undying Hate desecrated mod must be an integer: ${r.mod_key}")
                         }
                     }
@@ -444,7 +478,7 @@ pub fn validate_jewel_mechanics(
                             }
                             if m.value < pspec.min_val || m.value > pspec.max_val {
                                 errors.push("StandardRareJewel mod outside PoE2DB range: ${m.stat_key}")
-                            } else if is_integer_f64(pspec.min_val) && is_integer_f64(pspec.max_val) && !is_integer_f64(m.value) {
+                            } else if is_integer_bounded(pspec.min_val, pspec.max_val) && !is_integer_roll(m.value) {
                                 errors.push("StandardRareJewel mod must be an integer: ${m.stat_key}")
                             }
                         }

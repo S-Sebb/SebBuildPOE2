@@ -750,3 +750,124 @@ test "W12-08: Prism of Belief extracts normalized skill bonuses and populates Je
     assert approx_eq(out.stats.lookup_str("prism_skill_lv_spark") ?? 0.0, 2.0)
     assert out.stats.lookup_str("prism_skill_lv_solar orb") is .None
 } }
+
+test "W17A-09: integer-bounded jewel grants reject fractional rolls like 1.65 and 2.65" { provide { std.sys.SystemFs } {
+    let g = PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+
+    // Time-Lost small grant on [1, 2] pool: 1.65 rejected, 1.0 and 2.0 pass
+    let tl_small_frac = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_fire", value: 1.65 }],
+    })
+    assert validate_jewel_mechanics(tl_small_frac, g, .None, .None).len() > 0u64
+
+    let tl_small_1 = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_fire", value: 1.0 }],
+    })
+    assert validate_jewel_mechanics(tl_small_1, g, .None, .None).len() == 0u64
+
+    let tl_small_2 = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_fire", value: 2.0 }],
+    })
+    assert validate_jewel_mechanics(tl_small_2, g, .None, .None).len() == 0u64
+
+    // Time-Lost small/notable grant on [2, 3] pool: 2.65 rejected, 2.0 and 3.0 pass
+    let tl_small_265 = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "suffix", stat_key: "ele_ailment_threshold_inc", value: 2.65 }],
+    })
+    assert validate_jewel_mechanics(tl_small_265, g, .None, .None).len() > 0u64
+
+    let tl_small_3 = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "suffix", stat_key: "ele_ailment_threshold_inc", value: 3.0 }],
+    })
+    assert validate_jewel_mechanics(tl_small_3, g, .None, .None).len() == 0u64
+
+    let tl_notable_frac = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        notable_grants: [TimeLostGrant { target: "notable", affix_type: "prefix", stat_key: "proj_speed_inc", value: 2.65 }],
+    })
+    assert validate_jewel_mechanics(tl_notable_frac, g, .None, .None).len() > 0u64
+
+    let tl_notable_int = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        notable_grants: [TimeLostGrant { target: "notable", affix_type: "prefix", stat_key: "proj_speed_inc", value: 3.0 }],
+    })
+    assert validate_jewel_mechanics(tl_notable_int, g, .None, .None).len() == 0u64
+
+    // Time-Lost desecrated mod: integer-bounded rejects 2.65 and accepts 2.0/3.0;
+    // truly fractional desecrated mod (0.1-0.15) continues to pass.
+    let tl_des_frac = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        desecrated_mod: .Some(TimeLostGrant { target: "notable", affix_type: "suffix", stat_key: "mana_cost_efficiency", value: 2.65, is_desecrated: true }),
+    })
+    assert validate_jewel_mechanics(tl_des_frac, g, .None, .None).len() > 0u64
+
+    let tl_des_int = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        desecrated_mod: .Some(TimeLostGrant { target: "notable", affix_type: "suffix", stat_key: "mana_cost_efficiency", value: 2.0, is_desecrated: true }),
+    })
+    assert validate_jewel_mechanics(tl_des_int, g, .None, .None).len() == 0u64
+
+    let tl_des_regen = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        desecrated_mod: .Some(TimeLostGrant { target: "notable", affix_type: "suffix", stat_key: "regenerate_life", value: 0.13, is_desecrated: true }),
+    })
+    assert validate_jewel_mechanics(tl_des_regen, g, .None, .None).len() == 0u64
+
+    // Non-desecrated grant cannot claim fractional desecrated key
+    let tl_nondes_regen = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "regenerate_life", value: 0.13, is_desecrated: false }],
+    })
+    assert validate_jewel_mechanics(tl_nondes_regen, g, .None, .None).len() > 0u64
+
+    // StandardRare integer-bounded pool rejects fractional rolls, allows integer rolls
+    let sr_frac = Jewel.StandardRare(StandardRareJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        mods: [RareJewelMod { affix_type: "suffix", stat_key: "cdr", value: 3.65 }],
+    })
+    assert validate_jewel_mechanics(sr_frac, g, .None, .None).len() > 0u64
+
+    let sr_int = Jewel.StandardRare(StandardRareJewel {
+        base_type: "Emerald",
+        socket_nid: 26725i32,
+        mods: [RareJewelMod { affix_type: "suffix", stat_key: "cdr", value: 3.0 }],
+    })
+    assert validate_jewel_mechanics(sr_int, g, .None, .None).len() == 0u64
+
+    // Within 1e-6 float epsilon of integer passes on integer-bounded pool
+    let tl_eps = Jewel.TimeLost(TimeLostJewel {
+        base_type: "Ruby",
+        socket_nid: 26725i32,
+        radius_tier: "small",
+        small_grants: [TimeLostGrant { target: "small", affix_type: "prefix", stat_key: "inc_fire", value: 2.0 + 1e-7 }],
+    })
+    assert validate_jewel_mechanics(tl_eps, g, .None, .None).len() == 0u64
+} }
