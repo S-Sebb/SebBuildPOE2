@@ -9,5 +9,6 @@ Package {
         Dep { name: "sebbuild.poe_tree_data" }
         Dep { name: "sebbuild.poe_economy" }
         Dep { name: "sebbuild.timeless_engine" }
+        Dep { name: "sebbuild.poe_opt_tree_rules" }
     ]
 }

@@ -1799,3 +1799,144 @@ test "R21 W25A-08: Reject empty-stat and Fragment-only anoints while keeping mod
         }
     }
 } }
+
+test "apply_from_nothing_allocation does not charge free Manifold Master Weapon Mastery" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Duelist")
+
+    // Build exactly 99 unique connected shared nodes containing socket 26725.
+    let path = bfs_path_to_node(bundle.csr, bundle.raw_id_to_idx, root_raw, 26725i32)
+    assert path.len() >= 3u64 && path.len() < 99u64
+    let shared = Vec.new<i32>()
+    let sh_set = std.Set.new<i32>()
+    let q = Vec.new<i32>()
+    for n in path {
+        if sh_set.insert(n) {
+            shared.push(n)
+            q.push(n)
+        }
+    }
+    let head: u64 = 0u64
+    while shared.len() < 99u64 && head < q.len() {
+        let cur = q[head]
+        head = head + 1u64
+        match bundle.raw_id_to_idx.lookup(cur) {
+            .Some(idx) => {
+                let sb = bundle.csr.adj_off[idx.to_u64()].to_u64()
+                let se = bundle.csr.adj_off[idx.to_u64() + 1u64].to_u64()
+                for p in sb..se {
+                    if shared.len() >= 99u64 { break }
+                    let nb_idx = bundle.csr.adj_dst[p]
+                    let nb_raw = bundle.csr.raw_ids[nb_idx.to_u64()]
+                    let fl = bundle.csr.flags[nb_idx.to_u64()]
+                    if (fl & sebbuild.poe_types.NODE_FLAG_SOCKET) != 0u8 { continue }
+                    if (fl & sebbuild.poe_types.NODE_FLAG_KEYSTONE) != 0u8 { continue }
+                    if sh_set.insert(nb_raw) {
+                        shared.push(nb_raw)
+                        q.push(nb_raw)
+                    }
+                }
+            }
+            .None => {}
+        }
+    }
+    assert shared.len() == 99u64
+
+    // Manifold Master (50042) + 99 shared paid nodes + 1 free WS1 Weapon Mastery (13437).
+    let st = make_base_state(shared, .None)
+    st.asc_nodes = [sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER]
+    st.ws1_nodes = [13437i32] // Weapon Mastery: Conviction (isFree: true)
+
+    let w = std.Map.new<i32, f64>()
+    for n in shared { w.insert(n, 1.0) }
+    let eb = sebbuild.poe_types.BitSet88.empty()
+    let ev = std.Map.new<str, sebbuild.poe_jewels.ExactRollMarketEvidence>()
+
+    // 1. From Nothing: 1 new disconnected notable + 100-pt budget + zero respec -> 100 spent, 0 trimmed.
+    let fn_pick = 0i32
+    match g.from_nothing_allocatable_mask("Chaos Inoculation", "", eb, false, eb) {
+        .Some(m) => {
+            for nid in g.mask_to_raw_ids(m) {
+                if g.is_notable_passive(nid) && !sh_set.contains(nid) {
+                    fn_pick = nid
+                    break
+                }
+            }
+        }
+        .None => assert false,
+    }
+    assert fn_pick > 0i32
+    let fnj: sebbuild.poe_jewels.Jewel = .FromNothing(sebbuild.poe_jewels.FromNothingJewel {
+        keystone_name: "Chaos Inoculation",
+        socket_nid: 26725i32,
+    })
+    match apply_from_nothing_allocation(
+        st, fnj, 26725i32, [fn_pick], g, bundle.csr, bundle.raw_id_to_idx, root_raw,
+        w, 100i32, .Chase, .Some(0i32), .None, .None, ev,
+    ) {
+        .Some(tr) => {
+            assert tr.shared_nodes.len() == 99u64
+            assert tr.disconnected_nodes.len() == 1u64
+            assert tr.disconnected_nodes[0] == fn_pick
+            assert sebbuild.poe_opt_tree_rules.paid_passive_spent_count(tr) == 100u64
+        }
+        .None => assert false,
+    }
+
+    // 2. Controlled Metamorphosis: same 100-pt budget + zero respec -> 100 spent, 0 trimmed.
+    let cm_pick = 0i32
+    match g.controlled_metamorphosis_allocatable_mask(26725i32, "medium_large", "", eb, false, eb) {
+        .Some(m) => {
+            for nid in g.mask_to_raw_ids(m) {
+                if g.is_notable_passive(nid) && !sh_set.contains(nid) {
+                    cm_pick = nid
+                    break
+                }
+            }
+        }
+        .None => assert false,
+    }
+    assert cm_pick > 0i32
+    let cmj: sebbuild.poe_jewels.Jewel = .ControlledMetamorphosis(sebbuild.poe_jewels.ControlledMetamorphosisJewel {
+        ring_name: "medium_large",
+        all_ele_res_penalty: -10.0,
+        socket_nid: 26725i32,
+        chaos_res_penalty: 0.0,
+    })
+    match apply_from_nothing_allocation(
+        st, cmj, 26725i32, [cm_pick], g, bundle.csr, bundle.raw_id_to_idx, root_raw,
+        w, 100i32, .Chase, .Some(0i32), .None, .None, ev,
+    ) {
+        .Some(tr) => {
+            assert tr.shared_nodes.len() == 99u64
+            assert tr.disconnected_nodes.len() == 1u64
+            assert tr.disconnected_nodes[0] == cm_pick
+            assert sebbuild.poe_opt_tree_rules.paid_passive_spent_count(tr) == 100u64
+        }
+        .None => assert false,
+    }
+
+    // 3. When budget IS 99 (need_trim == 1) with Manifold Master + free WM, trimming succeeds cleanly.
+    match apply_from_nothing_allocation(
+        st, fnj, 26725i32, [fn_pick], g, bundle.csr, bundle.raw_id_to_idx, root_raw,
+        w, 99i32, .Chase, .Some(1i32), .None, .None, ev,
+    ) {
+        .Some(tr) => {
+            assert tr.shared_nodes.len() == 98u64
+            assert tr.disconnected_nodes.len() == 1u64
+            assert sebbuild.poe_opt_tree_rules.paid_passive_spent_count(tr) == 99u64
+        }
+        .None => assert false,
+    }
+
+    // 4. Negative control: without Manifold Master (50042), 13437 counts as paid so zero respec rejects.
+    let st_no_mm = clone_build_state(st)
+    st_no_mm.asc_nodes = Vec.new<i32>()
+    let rejected = apply_from_nothing_allocation(
+        st_no_mm, fnj, 26725i32, [fn_pick], g, bundle.csr, bundle.raw_id_to_idx, root_raw,
+        w, 100i32, .Chase, .Some(0i32), .None, .None, ev,
+    )
+    assert rejected.is_none()
+} }

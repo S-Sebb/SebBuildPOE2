@@ -1756,6 +1756,16 @@ priv fn vec_to_set_i32(xs: [i32]) -> std.Set<i32> {
     out
 }
 
+priv fn vec_to_csr_map_set_i32(xs: [i32]) -> std.Map<i32, bool> {
+    let out = std.Map.new<i32, bool>()
+    for x in xs {
+        if !sebbuild.poe_opt_tree_rules.is_weapon_mastery_raw_id(x) {
+            out.insert(x, true)
+        }
+    }
+    out
+}
+
 pub fn trim_weakest_connected_leaves(
     shared_nodes: [i32],
     ws1_nodes: [i32],
@@ -1772,9 +1782,9 @@ pub fn trim_weakest_connected_leaves(
     if need_trim <= 0i32 {
         return .Some(map_set_to_sorted_vec_i32(cur_sh))
     }
-    let w1 = vec_to_map_set_i32(ws1_nodes)
-    let w2 = vec_to_map_set_i32(ws2_nodes)
-    let w3 = vec_to_map_set_i32(ws3_nodes)
+    let w1 = vec_to_csr_map_set_i32(ws1_nodes)
+    let w2 = vec_to_csr_map_set_i32(ws2_nodes)
+    let w3 = vec_to_csr_map_set_i32(ws3_nodes)
     let req = vec_to_set_i32(required_nodes)
     req.insert(root_raw)
 
@@ -1985,11 +1995,11 @@ pub fn apply_from_nothing_allocation(
         }
     }
 
-    let ws_max = base_state.ws1_nodes.len().to_i32()
-    if base_state.ws2_nodes.len().to_i32() > ws_max { ws_max = base_state.ws2_nodes.len().to_i32() }
-    if base_state.ws3_nodes.len().to_i32() > ws_max { ws_max = base_state.ws3_nodes.len().to_i32() }
+    let tr = clone_build_state(base_state)
+    tr.disconnected_nodes = new_disc
 
-    let need_trim = base_state.shared_nodes.len().to_i32() + new_disc.len().to_i32() + ws_max - eff_passive_budget
+    // Charge only paid passive nodes via shared helper (free Manifold Master 50042 Weapon Masteries cost 0).
+    let need_trim = sebbuild.poe_opt_tree_rules.paid_passive_spent_count(tr).to_i32() - eff_passive_budget
     let trimmed_sh = if need_trim > 0i32 {
         match max_respec_opt {
             .Some(mr) => {
@@ -2027,9 +2037,7 @@ pub fn apply_from_nothing_allocation(
         map_set_to_sorted_vec_i32(s)
     }
 
-    let tr = clone_build_state(base_state)
     tr.shared_nodes = trimmed_sh
-    tr.disconnected_nodes = new_disc
 
     // Replace or append jewel at socket_nid in both JewelRecord list and Jewel list.
     let new_recs = Vec.new<sebbuild.poe_types.JewelRecord>()
