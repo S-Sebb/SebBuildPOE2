@@ -433,8 +433,22 @@ fn act_num_for_stage(stage_spec: sebbuild.poe_types.StageSpec) -> Option<i32> {
 // Skill classification & localization helpers
 // ---------------------------------------------------------------------------
 
+fn is_triggered_only_skill_eq(eq: sebbuild.poe_types.EquippedSkill, gem_db: sebbuild.poe_gems.GemDB) -> bool {
+    if !eq.triggered_by.trim().is_empty() {
+        return true
+    }
+    if eq.name == "Blades of the Blackguard" {
+        return true
+    }
+    match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
+        .Some(sid) => gem_db.skills[sid.to_u64()].is_triggered,
+        .None => false,
+    }
+}
+
 fn is_primary_active_skill_eq(eq: sebbuild.poe_types.EquippedSkill, gem_db: sebbuild.poe_gems.GemDB) -> bool {
     if !eq.enabled { return false }
+    if is_triggered_only_skill_eq(eq, gem_db) { return false }
     if eq.role == "spirit" || eq.role == "banner" || eq.role == "herald" || eq.role == "warcry" || eq.role == "mark" {
         return false
     }
@@ -684,6 +698,7 @@ fn state_derived_description(
     let boss_names = Vec.new<str>()
     let non_glory_utils = Vec.new<str>()
     let glory_payoffs = Vec.new<str>()
+    let triggered_names = Vec.new<str>()
     let ws1_only = Vec.new<str>()
     let ws2_only = Vec.new<str>()
     let ws3_only = Vec.new<str>()
@@ -695,20 +710,25 @@ fn state_derived_description(
         let in2 = (m & 2u8) != 0u8
         let in3 = (m & 4u8) != 0u8
         let is_spirit = eq.role == "spirit"
+        let is_trig = is_triggered_only_skill_eq(eq, gem_db)
         let nm = loc_skill_name(eq.name, locale, gem_db, zh_dict)
 
-        if (eq.role == "clear" || eq.role == "both") && in1 {
-            push_unique_str(mut clear_names, nm)
-        }
-        if (eq.role == "boss" || eq.role == "both") && in2 {
-            push_unique_str(mut boss_names, nm)
-        }
-        if (eq.role == "warcry" || eq.role == "mark" || eq.role == "utility") && in2 {
-            push_unique_str(mut non_glory_utils, nm)
-        }
-        if eq.role == "banner" && in2 {
-            let lbl = if is_zh { "${nm}（滿 100 榮耀）" } else { "${nm} (at 100 Glory)" }
-            push_unique_str(mut glory_payoffs, lbl)
+        if is_trig {
+            push_unique_str(mut triggered_names, nm)
+        } else {
+            if (eq.role == "clear" || eq.role == "both") && in1 {
+                push_unique_str(mut clear_names, nm)
+            }
+            if (eq.role == "boss" || eq.role == "both") && in2 {
+                push_unique_str(mut boss_names, nm)
+            }
+            if (eq.role == "warcry" || eq.role == "mark" || eq.role == "utility") && in2 {
+                push_unique_str(mut non_glory_utils, nm)
+            }
+            if eq.role == "banner" && in2 {
+                let lbl = if is_zh { "${nm}（滿 100 榮耀）" } else { "${nm} (at 100 Glory)" }
+                push_unique_str(mut glory_payoffs, lbl)
+            }
         }
         if in1 && !in2 {
             push_unique_str(mut ws1_only, nm)
@@ -795,6 +815,9 @@ fn state_derived_description(
         for nm in glory_payoffs { push_unique_str(mut boss_seq, nm) }
         let boss_str = if boss_seq.len() > 0u64 { std.text.join(boss_seq, " → ") } else { "主攻" }
         lines.push("<rgb(105, 220, 135)>{打王：}${boss_str}")
+        if triggered_names.len() > 0u64 {
+            lines.push("<rgb(170, 205, 235)>{觸發（非手動）：}${std.text.join(triggered_names, sep)}")
+        }
 
         if sets_differ {
             let ws_bits = Vec.new<str>()
@@ -831,6 +854,9 @@ fn state_derived_description(
         for nm in glory_payoffs { push_unique_str(mut boss_seq, nm) }
         let boss_str = if boss_seq.len() > 0u64 { std.text.join(boss_seq, " -> ") } else { "Primary" }
         lines.push("<orange>{Boss:} ${boss_str}")
+        if triggered_names.len() > 0u64 {
+            lines.push("<rgb(170, 205, 235)>{Triggered (passive):} ${std.text.join(triggered_names, sep)}")
+        }
 
         if sets_differ {
             let ws_bits = Vec.new<str>()
@@ -1020,6 +1046,16 @@ fn split_concatenated_mod_line(line: str) -> Vec<str> {
     out
 }
 
+fn sync_item_socket_count(it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_types.LiteralItem {
+    let aug_len = it.augments.len().to_i32()
+    if aug_len > it.socket_count {
+        let out = it.clone()
+        out.socket_count = aug_len
+        return out
+    }
+    it.clone()
+}
+
 fn normalize_item_affixes(it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_types.LiteralItem {
     let any_changed = false
     let new_affixes = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(it.affixes.len())
@@ -1037,11 +1073,18 @@ fn normalize_item_affixes(it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_ty
         cloned.text = std.text.join(parts, "\n")
         new_affixes.push(cloned)
     }
-    if !any_changed {
+    let aug_len = it.augments.len().to_i32()
+    let need_sock_sync = aug_len > it.socket_count
+    if !any_changed && !need_sock_sync {
         return it.clone()
     }
     let out = it.clone()
-    out.affixes = new_affixes
+    if any_changed {
+        out.affixes = new_affixes
+    }
+    if need_sock_sync {
+        out.socket_count = aug_len
+    }
     out
 }
 
@@ -1703,8 +1746,33 @@ fn localize_zh_tw_tooltip(tip: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) 
     std.text.join(out, "\n")
 }
 
+fn clamp_level_bound(v: i32) -> i32 {
+    if v < 1i32 { 1i32 } else if v > 100i32 { 100i32 } else { v }
+}
+
+fn item_level_interval(it: sebbuild.poe_types.LiteralItem, stage_spec: sebbuild.poe_types.StageSpec) -> (i32, i32) {
+    let hi_raw = if stage_spec.ilvl_cap > 0i32 {
+        stage_spec.ilvl_cap
+    } else if stage_spec.char_lv > 0i32 {
+        stage_spec.char_lv
+    } else {
+        100i32
+    }
+    let hi = clamp_level_bound(hi_raw)
+    let lo_raw = if it.req_lv > 0i32 {
+        it.req_lv
+    } else if it.ilvl > 0i32 {
+        it.ilvl
+    } else {
+        1i32
+    }
+    let lo = clamp_level_bound(lo_raw)
+    if lo > hi { (hi, hi) } else { (lo, hi) }
+}
+
 fn build_stage_inventory_slots_with_items(
     items: [sebbuild.poe_types.LiteralItem],
+    stage_spec: sebbuild.poe_types.StageSpec,
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
     locale: sebbuild.poe_types.ExportLocale,
     zh_dict: sebbuild.poe_export_core.ZhTwDict,
@@ -1712,7 +1780,7 @@ fn build_stage_inventory_slots_with_items(
     let ws3_blocks = Vec.new<str>()
     for it in items {
         if it.slot == .Weapon3 || it.slot == .Offhand3 {
-            let norm_it = normalize_item_affixes(it)
+            let norm_it = sync_item_socket_count(normalize_item_affixes(it))
             let hdr = if locale == .ZhTw {
                 let side = if norm_it.slot == .Weapon3 { "主手" } else { "副手" }
                 "<rgb(255, 220, 110)>{套裝 III（${side}）：}"
@@ -1731,13 +1799,20 @@ fn build_stage_inventory_slots_with_items(
     let has_life = false
     let has_mana = false
     let has_charm = false
+    let stage_hi = clamp_level_bound(if stage_spec.ilvl_cap > 0i32 {
+        stage_spec.ilvl_cap
+    } else if stage_spec.char_lv > 0i32 {
+        stage_spec.char_lv
+    } else {
+        100i32
+    })
 
     for it in items {
         if it.slot == .LifeFlask1 { has_life = true }
         if it.slot == .ManaFlask1 { has_mana = true }
         if it.slot == .Charm1 { has_charm = true }
         if sebbuild.poe_export_core.slot_to_inventory_id(it.slot) is .Some((inv_id, sx, sy)) {
-            let norm_it = normalize_item_affixes(it)
+            let norm_it = sync_item_socket_count(normalize_item_affixes(it))
             let imps = lookup_base_implicits(norm_it, item_db_opt)
             let raw_tip = sebbuild.poe_export_core.item_slot_tooltip(norm_it, imps.view_of(), locale, zh_dict)
             let tip = if locale == .ZhTw { localize_zh_tw_tooltip(raw_tip, zh_dict) } else { raw_tip }
@@ -1747,18 +1822,19 @@ fn build_stage_inventory_slots_with_items(
                 tip
             }
             let uname = if norm_it.rarity == .Unique { norm_it.name.clone() } else { "" }
-            out.push(sebbuild.poe_export_core.make_inventory_slot(inv_id, final_tip, sx, sy, 1i32, 100i32, uname))
+            let (iv_lo, iv_hi) = item_level_interval(norm_it, stage_spec)
+            out.push(sebbuild.poe_export_core.make_inventory_slot(inv_id, final_tip, sx, sy, iv_lo, iv_hi, uname))
         }
     }
 
     if !has_life {
-        out.push(sebbuild.poe_export_core.make_inventory_slot("Flask1", baseline_inv_text_local(.LifeFlask1, locale), 0i32, 0i32, 1i32, 100i32, ""))
+        out.push(sebbuild.poe_export_core.make_inventory_slot("Flask1", baseline_inv_text_local(.LifeFlask1, locale), 0i32, 0i32, 1i32, stage_hi, ""))
     }
     if !has_mana {
-        out.push(sebbuild.poe_export_core.make_inventory_slot("Flask1", baseline_inv_text_local(.ManaFlask1, locale), 1i32, 0i32, 1i32, 100i32, ""))
+        out.push(sebbuild.poe_export_core.make_inventory_slot("Flask1", baseline_inv_text_local(.ManaFlask1, locale), 1i32, 0i32, 1i32, stage_hi, ""))
     }
     if !has_charm {
-        out.push(sebbuild.poe_export_core.make_inventory_slot("Charm1", baseline_inv_text_local(.Charm1, locale), 0i32, 0i32, 1i32, 100i32, ""))
+        out.push(sebbuild.poe_export_core.make_inventory_slot("Charm1", baseline_inv_text_local(.Charm1, locale), 0i32, 0i32, 1i32, stage_hi, ""))
     }
     out
 }
@@ -2074,7 +2150,7 @@ fn build_stage_build_doc_full(
     }
 
     // Build inventory slots (all 17 slots + base implicits + WS3 tooltips + baseline flask/charm)
-    let inv_slots = build_stage_inventory_slots_with_items(st.items.view_of(), item_db_opt, loc, zh_dict)
+    let inv_slots = build_stage_inventory_slots_with_items(st.items.view_of(), stage_spec, item_db_opt, loc, zh_dict)
     let desc = state_derived_description(spec, stage_res, loc, gem_db, zh_dict)
 
     let doc = sebbuild.poe_export_core.BuildStageDoc {
@@ -2187,15 +2263,29 @@ fn normalize_implicit_range(raw: str) -> str {
 }
 
 fn lookup_base_implicits(item: sebbuild.poe_types.LiteralItem, item_db_opt: Option<sebbuild.poe_items.ItemDatabase>) -> Vec<str> {
+    if item.implicit_lines_override.len() > 0u64 {
+        let out = Vec.with_capacity<str>(item.implicit_lines_override.len())
+        for ln in item.implicit_lines_override {
+            out.push(ln.clone())
+        }
+        return out
+    }
     let out = Vec.new<str>()
-    let .Some(idb) = item_db_opt else { return out }
-    if idb.find_base(item.base_name) is .Some(bid) {
-        let bi = bid.to_u64()
-        if bi < idb.bases.len() {
-            for ln in idb.bases[bi].implicit_lines {
-                out.push(normalize_implicit_range(ln))
+    if item_db_opt is .Some(idb) {
+        if idb.find_base(item.base_name) is .Some(bid) {
+            let bi = bid.to_u64()
+            if bi < idb.bases.len() {
+                for ln in idb.bases[bi].implicit_lines {
+                    out.push(sebbuild.poe_items.resolve_implicit_midpoint_line(ln))
+                }
+                return out
             }
         }
+    }
+    // Priority-1 verified fallback for Golden Hoop (data/poe2db_1.0/Rings.txt:1470-1477;
+    // matches poe_items/data_loader.blood:214-218) when absent from legacy DB/snapshot.
+    if sebbuild.poe_export_core.ascii_lower_str(item.base_name.trim()) == "golden hoop" {
+        out.push(sebbuild.poe_items.resolve_implicit_midpoint_line("+(8-12) to all Attributes"))
     }
     out
 }
@@ -2475,6 +2565,19 @@ fn build_pob_stage_spec_full(
     }
 
     let title = "Stage ${i32_to_str_2d(stage_spec.stage_num)} ${stage_spec.name} Lv${i32_to_str(stage_spec.char_lv)}"
+    let is_camp = stage_spec.tier == .Campaign
+    let stage_res_pen = if is_camp {
+        sebbuild.poe_mechanics.act_ele_res_penalty_pct(.Some(stage_spec.stage_num))
+    } else {
+        -60i32
+    }
+    let stage_act_cap = if stage_spec.stage_num < 1i32 {
+        1i32
+    } else if stage_spec.stage_num <= 6i32 {
+        stage_spec.stage_num
+    } else {
+        6i32
+    }
     sebbuild.poe_export_core.PobStageSpec {
         title: title,
         char_level: stage_spec.char_lv,
@@ -2496,6 +2599,10 @@ fn build_pob_stage_spec_full(
         point_budget: -1i32,
         force_ws: force_ws_i32,
         campaign_choices: .Some(st.campaign_choices),
+        stage_num: stage_spec.stage_num,
+        is_campaign: is_camp,
+        resistance_penalty: stage_res_pen,
+        campaign_act_cap: stage_act_cap,
     }
 }
 

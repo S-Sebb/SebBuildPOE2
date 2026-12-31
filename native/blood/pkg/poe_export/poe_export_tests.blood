@@ -149,8 +149,9 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
         assert (ch_act1_cur.opt_str("ascendancy")? ?? "") == ""
         assert (ch_act1_cur.opt_str("name")? ?? "") == "Act 1 - Monk (Chayula Dagger)"
 
-        // Verify base implicits are emitted on .build inventory_slots (normalized from Priority-1 bases_1.0.json)
-        assert ch_act1_raw.contains("+12.5 to Strength")
+        // Verify base implicits are emitted on .build inventory_slots (integer-quantized from Priority-1 bases_1.0.json)
+        assert ch_act1_raw.contains("+12 to Strength")
+        assert !ch_act1_raw.contains("+12.5 to Strength")
         assert !ch_act1_raw.contains("+(10-15) to Strength")
         assert ch_act1_raw.contains("Adds 1 to 4 Physical Damage to Attacks")
         assert ch_act1_raw.contains("Has 2 Charm Slot")
@@ -548,13 +549,15 @@ test "W9-04: full XML verification path includes implicits and support gemIds" {
 
         let full_res = build_unified_pob2_xml_full_checked(ch_spec, ch_loaded.results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .Some(1u8))
         let .Ok(full_xml) = full_res else { assert false; return () }
-        assert full_xml.contains("+12.5 to Strength")
+        assert full_xml.contains("+12 to Strength")
+        assert !full_xml.contains("+12.5 to Strength")
         assert full_xml.contains("Has 2 Charm Slot")
         assert full_xml.contains("gemId=\"Metadata/Items/Gems/SupportGemCrescendo\"")
         assert full_xml.contains("gemId=\"Metadata/Items/Gems/SupportGemConcentratedEffect\"")
 
         let stripped_xml = build_unified_pob2_xml(ch_spec, ch_loaded.results, raw_tree, gem_db, .Some(1u8))
-        assert !stripped_xml.contains("+12.5 to Strength")
+        assert !stripped_xml.contains("+12 to Strength\n")
+        assert !stripped_xml.contains("Has 2 Charm Slot\n")
         assert full_xml.contains("{crafted}")
         assert !stripped_xml.contains("{crafted}")
     }
@@ -1641,5 +1644,196 @@ test "W15B-02 Astra 5 #2: partial export manifest emits partial=true and sorted 
         assert !full_manifest.contains("\"partial\"")
         assert !full_manifest.contains("\"exported_stage_nums\"")
         assert full_manifest.contains("\"stage_count\": 10,")
+    }
+}
+
+test "W16B-02: campaign Act 1-6 ConfigSet emits resistancePenalty 0..-50 and Endgame -60" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+
+        let s1 = make_stub_stage_result(1i32, "Act 1", .Campaign)
+        let s2 = make_stub_stage_result(2i32, "Act 2", .Campaign)
+        let s3 = make_stub_stage_result(3i32, "Act 3", .Campaign)
+        let s4 = make_stub_stage_result(4i32, "Act 4", .Campaign)
+        let s5 = make_stub_stage_result(5i32, "Act 5", .Campaign)
+        let s6 = make_stub_stage_result(6i32, "Act 6", .Campaign)
+        let s7 = make_stub_stage_result(7i32, "Early", .Early)
+        let s8 = make_stub_stage_result(8i32, "Mid", .Mid)
+        let s9 = make_stub_stage_result(9i32, "Late", .Late)
+        let s10 = make_stub_stage_result(10i32, "Chase", .Chase)
+        let stages: Vec<sebbuild.poe_types.UnifiedStageResult> = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10]
+        for idx in 0u64..stages.len() {
+            let st_spec = find_stage_spec_for_res(spec, stages[idx])
+            stages[idx].state.skills = [sebbuild.poe_types.EquippedSkill {
+                name: "Basic Attack",
+                gem_lv: 1i32,
+                quality: 0i32,
+                supports: [],
+                enabled: true,
+                weapon_sets_mask: 3u8,
+                role: "both",
+            }]
+            stages[idx].state.char_lv = st_spec.char_lv
+        }
+        let results = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: stages,
+        }
+        let .Ok(xml) = build_unified_pob2_xml_full_checked(spec, results, raw_tree, gem_db, .None, Map.new<str, str>(), .None) else { assert false; return () }
+        let expected_pens = [
+            "0", "-10", "-20", "-30", "-40", "-50", "-60", "-60", "-60", "-60",
+        ]
+        for idx in 0u64..10u64 {
+            let cs_id = i32_to_str((idx + 1u64).to_i32())
+            let marker = "<ConfigSet id=\"${cs_id}\""
+            let .Some(start) = find_substr(xml, marker, 0u64) else { assert false; return () }
+            let .Some(end) = find_substr(xml, "</ConfigSet>", start) else { assert false; return () }
+            let block = xml[start..end]
+            let exp_input = "<Input name=\"resistancePenalty\" number=\"${expected_pens[idx]}\" />"
+            assert block.contains(exp_input)
+        }
+
+        // Also validate full real 10-stage chayula_dagger XML with parse_and_validate_xml
+        let ch_path = std.path.join(root, "builds/chayula_dagger_en/chayula_dagger_unified_results.json")
+        let ch_loaded = sebbuild.poe_opt_io.load_results_file_raw(ch_path)?
+        let .Ok(real_xml) = build_unified_pob2_xml_full_checked(spec, ch_loaded.results, raw_tree, gem_db, .None, Map.new<str, str>(), .None) else { assert false; return () }
+        let _real_plan = sebbuild.poe_pob_runner.parse_and_validate_xml(real_xml, false, true)?
+        for idx in 0u64..10u64 {
+            let cs_id = i32_to_str((idx + 1u64).to_i32())
+            let marker = "<ConfigSet id=\"${cs_id}\""
+            let .Some(start) = find_substr(real_xml, marker, 0u64) else { assert false; return () }
+            let .Some(end) = find_substr(real_xml, "</ConfigSet>", start) else { assert false; return () }
+            let block = real_xml[start..end]
+            let exp_input = "<Input name=\"resistancePenalty\" number=\"${expected_pens[idx]}\" />"
+            assert block.contains(exp_input)
+        }
+    }
+}
+
+test "W16B-02: persisted implicit_lines_override, Golden Hoop fallback, and socket_count sync" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let item_db = sebbuild.poe_items.load_item_database(rpaths.poe2db_dir)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+
+        let ring_override = sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, rarity: .Rare, name: "Quantized Ring", base_name: "Gold Ring",
+            ilvl: 82i32, req_lv: 40i32, socket_count: 0i32,
+            implicit_lines_override: ["10% increased Rarity of Items found"],
+        }
+        let imps_ov = lookup_base_implicits(ring_override, .Some(item_db))
+        assert imps_ov.len() == 1u64
+        assert imps_ov[0] == "10% increased Rarity of Items found"
+
+        // Golden Hoop fallback when absent from legacy DB/snapshot (Rings.txt:1470-1477)
+        let gh_legacy = sebbuild.poe_types.LiteralItem {
+            slot: .Ring2, rarity: .Rare, name: "Legacy Hoop", base_name: "Golden Hoop",
+            ilvl: 60i32, req_lv: 12i32, socket_count: 0i32,
+            implicit_lines_override: [],
+        }
+        let imps_gh = lookup_base_implicits(gh_legacy, .None)
+        assert imps_gh.len() == 1u64
+        assert imps_gh[0] == "+10 to all Attributes"
+
+        // socket_count synced when augments.len() > socket_count
+        let under_sock = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Rare, name: "Two Rune Chest", base_name: "Waxed Jacket",
+            ilvl: 82i32, req_lv: 70i32, socket_count: 1i32,
+            augments: ["Iron Rune", "Storm Rune"],
+            implicit_lines_override: [],
+        }
+        let synced = sync_item_socket_count(normalize_item_affixes(under_sock))
+        assert synced.socket_count == 2i32
+
+        let late_sr = make_stub_stage_result(9i32, "Late", .Late)
+        late_sr.state.items = [ring_override, gh_legacy, under_sock]
+        let results = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [late_sr.clone()],
+        }
+        let .Ok(xml) = build_unified_pob2_xml_full_checked(spec, results, raw_tree, gem_db, .None, Map.new<str, str>(), .None) else { assert false; return () }
+        assert xml.contains("10% increased Rarity of Items found")
+        assert !xml.contains("(6-15)")
+        assert xml.contains("+10 to all Attributes")
+        assert xml.contains("Sockets: S S")
+
+        let bdoc = build_stage_build_doc_full(spec, late_sr, gem_db, zh_dict, Map.new<i32, str>(), .None, Map.new<str, str>(), "")
+        let verrs = sebbuild.poe_export_core.validate_build_doc_json(bdoc)
+        assert verrs.len() == 0u64
+        assert bdoc.contains("10% increased Rarity of Items found")
+        assert bdoc.contains("+10 to all Attributes")
+        assert !bdoc.contains("[\n        1,\n        100\n      ]")
+        assert bdoc.contains("[\n        70,\n        82\n      ]")
+        assert bdoc.contains("[\n        12,\n        82\n      ]")
+        assert bdoc.contains("[\n        40,\n        82\n      ]")
+    }
+}
+
+test "W16B-02: triggered-only skills excluded from manual rotation opener text" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let spec_en = sebbuild.poe_specs.chayula_dagger_spec()
+        let spec_zh = sebbuild.poe_specs.maa_sword_spec()
+
+        let sk_main = sebbuild.poe_types.EquippedSkill {
+            name: "Worldcutter", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+        }
+        let sk_bb = sebbuild.poe_types.EquippedSkill {
+            name: "Blades of the Blackguard", gem_lv: 20i32, quality: 0i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "utility",
+            granted_by_asc: true,
+        }
+        let sk_meta = sebbuild.poe_types.EquippedSkill {
+            name: "Blade Conduit", gem_lv: 20i32, quality: 0i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "utility",
+            triggered_by: "Cast on Critical",
+        }
+        assert !is_primary_active_skill_eq(sk_bb, gem_db)
+        assert !is_primary_active_skill_eq(sk_meta, gem_db)
+
+        let sr = make_stub_stage_result(9i32, "Late", .Late)
+        sr.state.skills = [sk_main, sk_bb, sk_meta]
+
+        let desc_en = state_derived_description(spec_en, sr, .En, gem_db, zh_dict)
+        let .Some(boss_en_start) = find_substr(desc_en, "{Boss:}", 0u64) else { assert false; return () }
+        let boss_en_end = find_substr(desc_en, "\n", boss_en_start) ?? desc_en.len()
+        let boss_en_line = desc_en[boss_en_start..boss_en_end]
+        assert boss_en_line.contains("Worldcutter")
+        assert !boss_en_line.contains("Blades of the Blackguard")
+        assert !boss_en_line.contains("Blade Conduit")
+        assert desc_en.contains("{Triggered (passive):}")
+        assert desc_en.contains("Blades of the Blackguard")
+        assert desc_en.contains("Blade Conduit")
+        assert count_lines(desc_en) <= 8u64
+
+        let desc_zh = state_derived_description(spec_zh, sr, .ZhTw, gem_db, zh_dict)
+        let .Some(boss_zh_start) = find_substr(desc_zh, "{打王：}", 0u64) else { assert false; return () }
+        let boss_zh_end = find_substr(desc_zh, "\n", boss_zh_start) ?? desc_zh.len()
+        let boss_zh_line = desc_zh[boss_zh_start..boss_zh_end]
+        assert !boss_zh_line.contains("烏旗守衛之刃")
+        assert desc_zh.contains("{觸發（非手動）：}")
+        assert count_lines(desc_zh) <= 8u64
     }
 }
