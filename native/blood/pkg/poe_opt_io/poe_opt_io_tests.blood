@@ -1689,3 +1689,23 @@ test "w21a-05 primary_boss_skill and primary_clear_skill roundtrip" {
     assert rt_leg.primary_boss_skill == "Engage"
     assert rt_leg.primary_clear_skill == "Perforate"
 }
+
+test "w22a-07 legacy reload role priority prefers primary_boss and primary_clear over boss and clear" {
+    // 1. Boss role before primary_boss, clear role before primary_clear, with empty top-level hints
+    let js_prio = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"primary_boss_skill\":\"\",\"primary_clear_skill\":\"\",\"skills\":[{\"name\":\"Cyclone\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"boss\",\"enabled\":true},{\"name\":\"Perforate\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"primary_boss\",\"enabled\":true},{\"name\":\"Spark\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"clear\",\"enabled\":true},{\"name\":\"Arc\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"primary_clear\",\"enabled\":true}]}"
+    let rt_prio = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_prio).view_of()), "b", "Monk", 1i32)?
+    assert rt_prio.primary_boss_skill == "Perforate"
+    assert rt_prio.primary_clear_skill == "Arc"
+
+    // 2. Fallback order: both before boss/clear still picks boss/clear; disabled primary_boss is skipped
+    let js_fb = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"primary_boss_skill\":\"\",\"primary_clear_skill\":\"\",\"skills\":[{\"name\":\"Disabled Primary\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"primary_boss\",\"enabled\":false},{\"name\":\"Shared Skill\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"both\",\"enabled\":true},{\"name\":\"Cyclone\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"boss\",\"enabled\":true},{\"name\":\"Spark\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"clear\",\"enabled\":true}]}"
+    let rt_fb = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_fb).view_of()), "b", "Monk", 1i32)?
+    assert rt_fb.primary_boss_skill == "Cyclone"
+    assert rt_fb.primary_clear_skill == "Spark"
+
+    // 3. Whitespace-only hints and mixed-case role labels follow norm_key matching
+    let js_ws = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"primary_boss_skill\":\"   \",\"primary_clear_skill\":\"  \",\"skills\":[{\"name\":\"Cyclone\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"BOSS\",\"enabled\":true},{\"name\":\"Perforate\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\" PRIMARY_BOSS \",\"enabled\":true},{\"name\":\"Spark\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"Clear\",\"enabled\":true},{\"name\":\"Arc\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"primary_clear\",\"enabled\":true}]}"
+    let rt_ws = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_ws).view_of()), "b", "Monk", 1i32)?
+    assert rt_ws.primary_boss_skill == "Perforate"
+    assert rt_ws.primary_clear_skill == "Arc"
+}

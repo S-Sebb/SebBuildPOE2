@@ -1435,6 +1435,33 @@ pub fn serialize_build_state_json(st: sebbuild.poe_types.BuildState) -> str {
     out.to_str() ?? "{}"
 }
 
+fn resolve_primary_skill_name(
+    skills: [sebbuild.poe_types.EquippedSkill],
+    hint: str,
+    primary_role: str,
+    fallback_role: str,
+) -> str {
+    if !sebbuild.poe_types.norm_key(hint).is_empty() {
+        return hint.clone()
+    }
+    for sk in skills {
+        if sk.enabled && sebbuild.poe_types.norm_key(sk.role) == primary_role {
+            return sk.name.clone()
+        }
+    }
+    for sk in skills {
+        if sk.enabled && sebbuild.poe_types.norm_key(sk.role) == fallback_role {
+            return sk.name.clone()
+        }
+    }
+    for sk in skills {
+        if sk.enabled && sebbuild.poe_types.norm_key(sk.role) == "both" {
+            return sk.name.clone()
+        }
+    }
+    ""
+}
+
 pub fn parse_build_state_json(
     c: std.json.Cursor,
     build_id: str,
@@ -1481,8 +1508,8 @@ pub fn parse_build_state_json(
         .None => {},
     }
     let skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
-    let primary_boss = opt_str_or(c, "primary_boss_skill", "")?
-    let primary_clear = opt_str_or(c, "primary_clear_skill", "")?
+    let primary_boss_hint = opt_str_or(c, "primary_boss_skill", "")?
+    let primary_clear_hint = opt_str_or(c, "primary_clear_skill", "")?
     match c.opt_field("skills")? {
         .Some(sk_arr) => {
             if sk_arr.kind()? == .Array {
@@ -1491,16 +1518,7 @@ pub fn parse_build_state_json(
                     match iter.next_elem()? {
                         .Some(el) => {
                             if el.kind()? == .Object {
-                                let sk = parse_skill(el)?
-                                if sk.enabled {
-                                    if (sk.role == "boss" || sk.role == "primary_boss") && primary_boss.is_empty() {
-                                        primary_boss = sk.name.clone()
-                                    }
-                                    if (sk.role == "clear" || sk.role == "primary_clear") && primary_clear.is_empty() {
-                                        primary_clear = sk.name.clone()
-                                    }
-                                }
-                                skills.push(sk)
+                                skills.push(parse_skill(el)?)
                             }
                         },
                         .None => break,
@@ -1510,18 +1528,8 @@ pub fn parse_build_state_json(
         },
         .None => {},
     }
-    if primary_boss.is_empty() || primary_clear.is_empty() {
-        for sk in skills {
-            if sk.enabled && sk.role == "both" {
-                if primary_boss.is_empty() {
-                    primary_boss = sk.name.clone()
-                }
-                if primary_clear.is_empty() {
-                    primary_clear = sk.name.clone()
-                }
-            }
-        }
-    }
+    let primary_boss = resolve_primary_skill_name(skills.view_of(), primary_boss_hint, "primary_boss", "boss")
+    let primary_clear = resolve_primary_skill_name(skills.view_of(), primary_clear_hint, "primary_clear", "clear")
     let jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
     match c.opt_field("jewels")? {
         .Some(jm) => {
