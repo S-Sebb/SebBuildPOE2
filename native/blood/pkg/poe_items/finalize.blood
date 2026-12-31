@@ -103,7 +103,26 @@ fn is_non_derived_sentinel_stat(id: u16) -> bool {
     id == sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES ||
     id == sebbuild.poe_types.STAT_GREENTUSK_PARRY_ENGAGE ||
     id == sebbuild.poe_types.STAT_UNMODIFIABLE ||
-    id == sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ
+    id == sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ ||
+    id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ
+}
+
+fn is_flask_intrinsic_stat(id: u16) -> bool {
+    id == sebbuild.poe_types.STAT_FLASK_DURATION_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_MANA_REC_RATE_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_LIFE_REC_RATE_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_MANA_REC_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_INC_AMOUNT_PCT ||
+    id == sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT ||
+    id == sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED ||
+    id == sebbuild.poe_types.STAT_FLASK_MAX_CHARGES_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND ||
+    id == sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S ||
+    id == sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S ||
+    id == sebbuild.poe_types.STAT_INSTANT_LIFE_FLASK
 }
 
 fn clamp_non_neg(x: f64) -> f64 {
@@ -481,12 +500,16 @@ pub fn finalize_item(
     let loc = LocalAccum {}
     let flags = detect_unique_flags_from_name(item.name)
 
-    // Keep only explicit unique-only non-derived sentinel stats that mod_parser cannot derive from lines.
+    // Keep only explicit unique-only non-derived sentinel stats that mod_parser cannot derive from lines,
+    // plus magic-flask intrinsic modifiers on flasks whose affixes are encoded in the item name (`affixes == []`).
     // Never carry over removed resistances, attributes, rarity, life, ES, or damage stats.
     let preserved_sentinels = Vec.new<sebbuild.poe_types.StatDelta>()
-    if item.rarity == .Unique {
+    let is_unparsed_flask = (item.slot == .LifeFlask1 || item.slot == .ManaFlask1) && item.affixes.is_empty()
+    if item.rarity == .Unique || is_unparsed_flask {
         for pd in item.global_stats {
-            if is_non_derived_sentinel_stat(pd.id) && pd.val != 0.0 && std.f64.is_finite(pd.val) {
+            let keep = (item.rarity == .Unique && is_non_derived_sentinel_stat(pd.id))
+                || (is_unparsed_flask && is_flask_intrinsic_stat(pd.id))
+            if keep && pd.val != 0.0 && std.f64.is_finite(pd.val) {
                 preserved_sentinels.push(pd)
             }
         }

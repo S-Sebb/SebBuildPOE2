@@ -991,6 +991,10 @@ pub fn parse_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Vec<ModOp>
         ops.push(ModOp.global(sebbuild.poe_types.STAT_SPIRIT, v0))
         return ops
     }
+    if is_inc_or_red && std.text.contains(s, "spirit reservation efficiency") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_SPIRIT_RES_EFF, signed_pct_val(s, v0)))
+        return ops
+    }
     if is_inc_or_red && std.text.contains(s, "spirit") && !std.text.contains(s, "reservation") {
         ops.push(ModOp.global(sebbuild.poe_types.STAT_SPIRIT_PCT, signed_pct_val(s, v0)))
         return ops
@@ -1044,6 +1048,19 @@ pub fn parse_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Vec<ModOp>
     }
 
     // 10. Resistances (including maximum & dual resistances)
+    if std.text.contains(s, "to all maximum elemental resistances") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_MAX_FIRE_RES, v0))
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_MAX_COLD_RES, v0))
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_MAX_LIGHT_RES, v0))
+        return ops
+    }
+    if std.text.contains(s, "to all maximum resistances") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_MAX_FIRE_RES, v0))
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_MAX_COLD_RES, v0))
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_MAX_LIGHT_RES, v0))
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_MAX_CHAOS_RES, v0))
+        return ops
+    }
     if std.text.contains(s, "to all elemental resistances") {
         ops.push(ModOp.global(sebbuild.poe_types.STAT_FIRE_RES, v0))
         ops.push(ModOp.global(sebbuild.poe_types.STAT_COLD_RES, v0))
@@ -1142,11 +1159,13 @@ pub fn parse_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Vec<ModOp>
         ops.push(ModOp.global(sebbuild.poe_types.STAT_MOM_PCT, v0))
         return ops
     }
-    if std.text.contains(s, "leeches") && std.text.contains(s, "physical damage as life") {
+    if (std.text.contains(s, "leeches") || std.text.contains(s, "leech "))
+        && (std.text.contains(s, "physical damage as life") || std.text.contains(s, "physical attack damage as life")) {
         ops.push(ModOp.global(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, v0))
         return ops
     }
-    if std.text.contains(s, "leeches") && std.text.contains(s, "physical damage as mana") {
+    if (std.text.contains(s, "leeches") || std.text.contains(s, "leech "))
+        && (std.text.contains(s, "physical damage as mana") || std.text.contains(s, "physical attack damage as mana")) {
         ops.push(ModOp.global(sebbuild.poe_types.STAT_PHYS_MANA_LEECH, v0))
         return ops
     }
