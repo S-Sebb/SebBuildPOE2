@@ -2352,3 +2352,196 @@ test "R24 Code 3 #1/#2 & MAA 1 #1: Frenzied Riposte, Resonance charge conversion
     }
     assert saw_fervour_res_ci
 } }
+
+test "R25 Code 3 #3/#4: Ferocity blocks Frenzy gen and numeric gain N charge detection" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
+    let stage = make_stage(.Mid, .None)
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(1i32)
+    let ctx = make_test_ctx(stage, cfg, g, bundle.csr, bundle.raw_id_to_idx, root_raw, .None, 90i32)
+    let empty_alloc = std.Set.new<i32>()
+
+    // --- R25 Code 3 #3: Ferocity (supports_1.0.1.json:17069-17073) ---
+    // "Supported Skills cannot generate Frenzy Charges".
+    // 1. Rending Dash + Ferocity as sole generation source -> false.
+    let st_rd_fer = make_weapon_state(make_amulet(63255i32, "Savagery", []), "Skinning Knife")
+    st_rd_fer.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Rending Dash",
+        supports: ["Ferocity"],
+        enabled: true,
+    })
+    assert !state_has_frenzy_charge_generator(st_rd_fer, empty_alloc)
+    for c in collect_anoint_candidates(st_rd_fer, ctx) {
+        assert c.raw_id != 34543i32
+        assert c.raw_id != 63255i32
+        assert c.raw_id != 21537i32
+        assert c.raw_id != 24753i32
+    }
+
+    // 2. Normalized matching (case + whitespace) on Rending Dash + " ferocity ".
+    let st_rd_fer_ws = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_rd_fer_ws.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Rending Dash",
+        supports: ["  ferocity  "],
+        enabled: true,
+    })
+    assert !state_has_frenzy_charge_generator(st_rd_fer_ws, empty_alloc)
+
+    // 3. Positive control: Rending Dash WITHOUT Ferocity -> true.
+    let st_rd_ok = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_rd_ok.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Rending Dash",
+        enabled: true,
+    })
+    assert state_has_frenzy_charge_generator(st_rd_ok, empty_alloc)
+
+    // 4. Other generator skills / supports with Ferocity -> false.
+    let st_eng_fer = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_eng_fer.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Engage",
+        supports: ["Ferocity"],
+        enabled: true,
+    })
+    assert !state_has_frenzy_charge_generator(st_eng_fer, empty_alloc)
+
+    let st_fs_fer = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_fs_fer.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Sweep",
+        supports: ["Frenzied Slicing", "Ferocity"],
+        enabled: true,
+    })
+    assert !state_has_frenzy_charge_generator(st_fs_fer, empty_alloc)
+
+    let st_fr_fer = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_fr_fer.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Parry",
+        enabled: true,
+    })
+    st_fr_fer.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Sweep",
+        supports: ["Frenzied Riposte", "Ferocity"],
+        enabled: true,
+    })
+    assert !state_has_frenzy_charge_generator(st_fr_fer, empty_alloc)
+
+    // 5. Rending Dash + Ferocity PLUS a separate unblocked generator (Engage) -> true,
+    //    and Ferocity still counts as a Frenzy payoff so Fervour (21537) unlocks.
+    let st_rd_fer_plus_eng = clone_build_state(st_rd_fer)
+    st_rd_fer_plus_eng.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Engage",
+        enabled: true,
+    })
+    assert state_has_frenzy_charge_generator(st_rd_fer_plus_eng, empty_alloc)
+    let saw_fervour_combo = false
+    for c in collect_anoint_candidates(st_rd_fer_plus_eng, ctx) {
+        if c.raw_id == 21537i32 { saw_fervour_combo = true }
+    }
+    assert saw_fervour_combo
+
+    // --- R25 Code 3 #4: Oro's Sacrifice and numeric "gain <N> <charge> charge" ---
+    // Priority-1 Oros_Sacrifice.txt:63-68 & factories.blood:962.
+    let st_oro = make_weapon_state(make_amulet(0i32, "", []), "Twilight Longsword")
+    st_oro.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon2,
+        rarity: .Unique,
+        name: "Oro's Sacrifice",
+        base_name: "Twilight Longsword",
+        unique_lines: [
+            "Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame",
+            "Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame",
+        ],
+    })
+    assert state_has_frenzy_charge_generator(st_oro, empty_alloc)
+    let saw_bear_oro = false
+    let saw_fervour_oro = false
+    for c in collect_anoint_candidates(st_oro, ctx) {
+        if c.raw_id == 34543i32 { saw_bear_oro = true }
+        if c.raw_id == 21537i32 { saw_fervour_oro = true }
+    }
+    assert saw_bear_oro
+    assert !saw_fervour_oro
+
+    // Numeric > 1 frenzy charges.
+    let st_gain2_fc = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_gain2_fc.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Unique,
+        name: "Test Ring",
+        base_name: "Ruby Ring",
+        unique_lines: ["Gain 2 Frenzy Charges when you Ignite an Enemy"],
+    })
+    assert state_has_frenzy_charge_generator(st_gain2_fc, empty_alloc)
+
+    let st_gain10_fc = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_gain10_fc.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Unique,
+        name: "Test Ring",
+        base_name: "Ruby Ring",
+        unique_lines: ["Grants 10 Frenzy Charges on Kill"],
+    })
+    assert state_has_frenzy_charge_generator(st_gain10_fc, empty_alloc)
+
+    // Negative controls: zero count, non-charge gain, exclusions, regain word boundary.
+    let st_neg_fc = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_neg_fc.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Unique,
+        name: "Test Ring",
+        base_name: "Ruby Ring",
+        unique_lines: [
+            "Gain 0 Frenzy Charge on Hit",
+            "Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame",
+            "+1 to Maximum Frenzy Charges",
+            "20% chance when you gain 1 Frenzy Charge to gain an additional Frenzy Charge",
+            "If you would gain 1 Frenzy Charge instead gain nothing",
+            "Regain 1 Frenzy Charge",
+        ],
+    })
+    assert !state_has_frenzy_charge_generator(st_neg_fc, empty_alloc)
+
+    // Under Resonance (25520), Oro's Sacrifice generates Power Charges, NOT Frenzy Charges.
+    let st_oro_res = clone_build_state(st_oro)
+    st_oro_res.shared_nodes = [25520i32]
+    let alloc_oro_res = collect_all_alloc_with_disc_set(st_oro_res)
+    assert !state_has_frenzy_charge_generator(st_oro_res, alloc_oro_res)
+
+    // Resonance (25520) + numeric Endurance unique lines -> HAS Frenzy generation.
+    let st_res_end1 = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_res_end1.shared_nodes = [25520i32]
+    st_res_end1.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Unique,
+        name: "Test Endurance Ring",
+        base_name: "Iron Ring",
+        unique_lines: ["Gain 1 Endurance Charge when you Heavy Stun an Enemy"],
+    })
+    let alloc_res_end1 = collect_all_alloc_with_disc_set(st_res_end1)
+    assert state_has_frenzy_charge_generator(st_res_end1, alloc_res_end1)
+
+    let st_res_end2 = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_res_end2.shared_nodes = [25520i32]
+    st_res_end2.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Unique,
+        name: "Test Endurance Ring 2",
+        base_name: "Iron Ring",
+        unique_lines: ["Gain 2 Endurance Charges every 4 seconds"],
+    })
+    let alloc_res_end2 = collect_all_alloc_with_disc_set(st_res_end2)
+    assert state_has_frenzy_charge_generator(st_res_end2, alloc_res_end2)
+
+    let st_res_end0 = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_res_end0.shared_nodes = [25520i32]
+    st_res_end0.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Unique,
+        name: "Test Endurance Ring 0",
+        base_name: "Iron Ring",
+        unique_lines: ["Gain 0 Endurance Charge on Hit"],
+    })
+    let alloc_res_end0 = collect_all_alloc_with_disc_set(st_res_end0)
+    assert !state_has_frenzy_charge_generator(st_res_end0, alloc_res_end0)
+} }

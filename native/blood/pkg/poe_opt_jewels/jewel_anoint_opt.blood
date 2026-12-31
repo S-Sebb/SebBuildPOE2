@@ -1794,6 +1794,57 @@ priv fn state_has_resonance(
     false
 }
 
+priv fn unique_line_grants_numeric_charge(ulow: str, suffix: str) -> bool {
+    // Matches "gain/gains/grant/grants <N> <suffix>" for positive decimal integer <N>
+    // (e.g. "gain 1 frenzy charge", "gain 2 frenzy charges", "gain 1 endurance charge").
+    let prefixes: [str; 4] = ["gain ", "gains ", "grant ", "grants "]
+    let hn = ulow.len()
+    let sn = suffix.len()
+    for p in prefixes {
+        let pn = p.len()
+        let pos: u64 = 0u64
+        while sebbuild.poe_tree_data.find_sub(ulow, p, pos) is .Some(idx) {
+            if idx > 0u64 {
+                let prev = ulow.byte(idx - 1u64)
+                if prev >= 97u8 && prev <= 122u8 {
+                    pos = idx + 1u64
+                    continue
+                }
+            }
+            let num_start = idx + pn
+            let j = num_start
+            let saw_nonzero = false
+            while j < hn {
+                let b = ulow.byte(j)
+                if b >= 48u8 && b <= 57u8 {
+                    if b > 48u8 {
+                        saw_nonzero = true
+                    }
+                    j = j + 1u64
+                } else {
+                    break
+                }
+            }
+            if j > num_start && saw_nonzero && j + sn <= hn {
+                let ok = true
+                let k: u64 = 0u64
+                while k < sn {
+                    if ulow.byte(j + k) != suffix.byte(k) {
+                        ok = false
+                        break
+                    }
+                    k = k + 1u64
+                }
+                if ok {
+                    return true
+                }
+            }
+            pos = idx + 1u64
+        }
+    }
+    false
+}
+
 priv fn state_has_raw_frenzy_charge_generator(
     state: sebbuild.poe_types.BuildState,
     alloc: std.Set<i32>,
@@ -1801,6 +1852,11 @@ priv fn state_has_raw_frenzy_charge_generator(
     let has_parry = state_has_parry_source(state)
     for eq in state.skills {
         if !eq.enabled { continue }
+        // Priority-1 data/poe2db_1.0/supports_1.0.1.json:17069-17073 (Ferocity):
+        // "Supported Skills cannot generate Frenzy Charges" (skill_cannot_generate_frenzy_charges).
+        if skill_has_support_lower(eq.supports.view_of(), "ferocity") {
+            continue
+        }
         if is_frenzy_generator_skill_name(eq.name) {
             return true
         }
@@ -1848,10 +1904,10 @@ priv fn state_has_raw_frenzy_charge_generator(
             }
             if sebbuild.poe_tree_data.contains_sub(ulow, "grants a frenzy charge")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "grant a frenzy charge")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "gain 1 frenzy charge")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "gain a frenzy charge")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "gain frenzy charges")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "gains a frenzy charge")
+                || unique_line_grants_numeric_charge(ulow, " frenzy charge")
             {
                 return true
             }
@@ -1900,10 +1956,10 @@ priv fn state_has_raw_endurance_charge_generator(
             }
             if sebbuild.poe_tree_data.contains_sub(ulow, "grants an endurance charge")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "grant an endurance charge")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "gain 1 endurance charge")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "gain an endurance charge")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "gain endurance charges")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "gains an endurance charge")
+                || unique_line_grants_numeric_charge(ulow, " endurance charge")
             {
                 return true
             }
