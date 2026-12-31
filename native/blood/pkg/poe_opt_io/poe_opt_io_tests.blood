@@ -1397,3 +1397,87 @@ test "w12-11 sim EHP separated from live PoB EHP and timeline sustain flags pres
     assert !rsr.sim.boss_timeline.es_cost_ok
     assert !rsr.sim.clear_timeline.es_cost_ok
 }
+
+test "w14-08 jewel mod_targets and skill triggered_by round-trip" {
+    let st = make_sample_state()
+    st.jewels.push(sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 12345i32,
+        name: "Time-Lost Sapphire",
+        base_name: "Time-Lost Sapphire",
+        mod_keys: ["inc_spell_dmg", "inc_cast_speed"],
+        mod_vals: [6.0, 4.0],
+        mod_targets: ["small", "notable"],
+    })
+    st.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Temporal Chains",
+        gem_lv: 18i32,
+        quality: 10i32,
+        supports: ["Heightened Curse"],
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        role: "curse",
+        triggered_by: "Blasphemy",
+    })
+    let js = serialize_build_state_json(st)
+    assert js.contains("\"mod_targets\":[\"small\",\"notable\"]")
+    assert js.contains("\"triggered_by\":\"Blasphemy\"")
+
+    let rt = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js).view_of()), st.build_id, st.class_name, st.char_lv)?
+    assert rt.jewels.len() == st.jewels.len()
+    let rjw = rt.jewels[rt.jewels.len() - 1u64]
+    assert rjw.mod_targets.len() == 2u64
+    assert rjw.mod_targets[0u64] == "small"
+    assert rjw.mod_targets[1u64] == "notable"
+
+    assert rt.skills.len() == st.skills.len()
+    let rsk = rt.skills[rt.skills.len() - 1u64]
+    assert rsk.triggered_by == "Blasphemy"
+    // Earlier skill without triggered_by stays empty
+    assert rt.skills[0u64].triggered_by == ""
+}
+
+test "w14-08 is_provably_local_optimum honesty round-trip" {
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 3000.0, clear_dps: 2500.0, exp_clear_dps: 2200.0, objective: 10.0,
+        effective_pool: 14000.0, sim_ehp_ws1: 14000.0, sim_ehp_ws2: 13500.0, sim_ehp_min: 13500.0,
+        move_speed_pct: 15.0, item_rarity_pct: 0.0, spirit_total: 100.0, spirit_reserved: 70.0,
+        total_cost_div: 3.0, fun_score: 70.0, fun_criteria_met: 2i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    // Bounded/incomplete: all four audit_complete flags true, but is_provably_local_optimum is false.
+    // Serialization must NOT synthesize true.
+    let sr_false = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 1i32, stage_name: "Act 1", tier: .Campaign,
+        state: st.clone(), sim: sim.clone(), elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, support_audit_complete: true,
+        discrete_audit_complete: true, support_2swap_audit_complete: true,
+        is_provably_local_optimum: false,
+    }
+    // Explicitly proved true.
+    let sr_true = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 2i32, stage_name: "Act 2", tier: .Campaign,
+        state: st.clone(), sim: sim.clone(), elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, support_audit_complete: true,
+        discrete_audit_complete: true, support_2swap_audit_complete: true,
+        is_provably_local_optimum: true,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "opt_honesty_t", display_name: "OptHonesty", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr_false, sr_true],
+    }
+    let js = serialize_unified_results(res)
+    let rt = load_results_raw(js)?
+    assert rt.results.stages.len() == 2u64
+    assert !rt.results.stages[0u64].is_provably_local_optimum
+    assert rt.results.stages[1u64].is_provably_local_optimum
+}

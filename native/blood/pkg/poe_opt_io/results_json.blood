@@ -981,6 +981,9 @@ fn write_skill_into(mut out: std.bytes.Bytes, sk: sebbuild.poe_types.EquippedSki
     write_json_kv_sep(mut out, "enabled", false); write_json_bool(mut out, sk.enabled)
     write_json_kv_sep(mut out, "granted_by_item", false); write_json_bool(mut out, sk.granted_by_item)
     write_json_kv_sep(mut out, "is_ascendancy_granted", false); write_json_bool(mut out, sk.granted_by_asc)
+    if !sk.triggered_by.is_empty() {
+        write_json_kv_sep(mut out, "triggered_by", false); write_json_str(mut out, sk.triggered_by)
+    }
     out.push_byte(125u8)
 }
 
@@ -1019,6 +1022,7 @@ fn parse_skill(c: std.json.Cursor) -> sebbuild.poe_types.EquippedSkill fails { s
         role: opt_str_or(c, "role", "")?,
         granted_by_item: opt_bool_or(c, "granted_by_item", false)?,
         granted_by_asc: opt_bool_or(c, "is_ascendancy_granted", false)?,
+        triggered_by: opt_str_or(c, "triggered_by", "")?,
     }
 }
 
@@ -1061,6 +1065,9 @@ pub fn write_jewel_into(mut out: std.bytes.Bytes, jw: sebbuild.poe_types.JewelRe
     }
     if !jw.notables.is_empty() {
         write_json_kv_sep(mut out, "notables", false); write_json_str_array(mut out, jw.notables.view_of())
+    }
+    if !jw.mod_targets.is_empty() {
+        write_json_kv_sep(mut out, "mod_targets", false); write_json_str_array(mut out, jw.mod_targets.view_of())
     }
     write_json_kv_sep(mut out, "mods", false)
     out.push_byte(91u8)
@@ -1180,6 +1187,7 @@ pub fn parse_jewel_json(sock_key: str, c: std.json.Cursor) -> sebbuild.poe_types
         notables: parse_opt_str_vec(c, "notables")?,
         mod_keys: mod_keys,
         mod_vals: mod_vals,
+        mod_targets: parse_opt_str_vec(c, "mod_targets")?,
         corrupt_implicit_key: ci_key,
         corrupt_implicit_val: ci_val,
         stats: Vec.new<sebbuild.poe_types.StatDelta>(),
@@ -2217,6 +2225,7 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
                             let sup_complete = match oa_opt { .Some(oa) => oa.support_audit_complete, .None => false }
                             let disc_complete = match oa_opt { .Some(oa) => oa.discrete_audit_complete, .None => false }
                             let sup2_complete = match oa_opt { .Some(oa) => oa.support_2swap_audit_complete, .None => false }
+                            let is_local_opt = match oa_opt { .Some(oa) => oa.is_provably_local_optimum, .None => false }
                             let chk_pas = match oa_opt { .Some(oa) => oa.checked_passive_1for1, .None => 0i32 }
                             let chk_sup1 = match oa_opt { .Some(oa) => oa.checked_support_1swap, .None => 0i32 }
                             let chk_sup2 = match oa_opt { .Some(oa) => oa.checked_support_2swap, .None => 0i32 }
@@ -2254,6 +2263,7 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
                                 checked_discrete: chk_disc,
                                 discrete_audit_complete: disc_complete,
                                 support_2swap_audit_complete: sup2_complete,
+                                is_provably_local_optimum: is_local_opt,
                                 selected_armour_archetype: smeta.selected_armour_archetype.clone(),
                                 ws_point_cap: smeta.ws_point_cap,
                                 pob_ehp_status: pob_ehp_status,
@@ -2410,6 +2420,7 @@ pub fn serialize_results_json(loaded: LoadedResults) -> str {
             || sr.support_audit_complete
             || sr.discrete_audit_complete
             || sr.support_2swap_audit_complete
+            || sr.is_provably_local_optimum
             || sr.checked_passive_1for1 > 0i32
             || sr.checked_support_1swap > 0i32
             || sr.checked_support_2swap > 0i32
@@ -2432,10 +2443,7 @@ pub fn serialize_results_json(loaded: LoadedResults) -> str {
                         support_2swap_audit_complete: sr.support_2swap_audit_complete,
                         locked_node_count: 0i32,
                         ws3_node_count: sr.state.ws3_nodes.len().to_i32(),
-                        is_provably_local_optimum: sr.passive_audit_complete
-                            && sr.support_audit_complete
-                            && sr.discrete_audit_complete
-                            && sr.support_2swap_audit_complete,
+                        is_provably_local_optimum: sr.is_provably_local_optimum,
                         fast_mode: r.config.is_fast || ex.search_metadata.mode == "fast",
                     })
                 } else {
