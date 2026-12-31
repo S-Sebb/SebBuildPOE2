@@ -670,6 +670,8 @@ pub struct JewelEvalOutput {
     pub stats: std.Map<str, f64>,
     pub deltas: Vec<sebbuild.poe_types.StatDelta>,
     pub unmapped_stats: Vec<(str, f64)>,
+    pub granted_keystones: Vec<str> = [],
+    pub skill_level_bonuses: Vec<(str, i32)> = [],
 }
 
 pub struct JewelLoadoutValidation {

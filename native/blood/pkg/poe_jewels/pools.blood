@@ -1034,6 +1034,14 @@ pub fn is_prism_of_belief_valid_skill(skill_name: str) -> bool {
 
 // Map jewel stat keys to canonical `sebbuild.poe_types` StatId (with jewel-specific aliases).
 pub fn resolve_jewel_stat_id(stat_key: str) -> Option<u16> {
+    match stat_key {
+        "flesh_crucible_less_life" => return .Some(sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_LIFE),
+        "flesh_crucible_less_mana" => return .Some(sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MANA),
+        "flesh_crucible_less_defences" => return .Some(sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_DEF),
+        "flesh_crucible_less_ms" => return .Some(sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MS),
+        "less_spirit" => return .Some(sebbuild.poe_types.STAT_TREE_STAT_LESS_SPIRIT),
+        _ => {},
+    }
     match sebbuild.poe_types.stat_id_from_name(stat_key) {
         .Some(id) => return .Some(id),
         .None => {},

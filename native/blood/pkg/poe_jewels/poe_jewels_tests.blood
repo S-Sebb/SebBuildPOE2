@@ -531,3 +531,222 @@ test "RareJewelMod roll_quality defaults to 0.65 and timeless leaders map accura
     assert (undying_hate_keystone("Ulaman") ?? "") == "Sacrifice of Sight"
     assert undying_hate_keystone("Unknown") is .None
 }
+
+priv fn find_delta_val(deltas: [sebbuild.poe_types.StatDelta], target_id: u16) -> Option<f64> {
+    for d in deltas {
+        if d.id == target_id { return .Some(d.val) }
+    }
+    .None
+}
+
+priv fn approx_eq(a: f64, b: f64) -> bool {
+    let diff = a - b
+    let abs_d = if diff < 0.0 { -diff } else { diff }
+    abs_d < 1e-9
+}
+
+test "W12-08: Flesh Crucible emits granted keystone and positive penalty multipliers / stat deltas" { provide { std.sys.SystemFs } {
+    let g = PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let eb = empty_bs()
+
+    // 1. aggregate_jewel_loadout_stats emits canonical granted keystone + positive multiplier StatDelta
+    let fc_life = Jewel.FleshCrucible(FleshCrucibleJewel {
+        keystone_name: "  chaos inoculation ",
+        penalty_type: "less_life",
+        penalty_pct: 15.0,
+        socket_nid: 26725i32,
+    })
+    let out_life = aggregate_jewel_loadout_stats(
+        [fc_life], eb, g, .None, empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        "", false, "", eb, false, eb,
+    )
+    assert out_life.granted_keystones.len() == 1u64
+    assert out_life.granted_keystones[0u64] == "Chaos Inoculation"
+    assert approx_eq(out_life.stats.lookup_str("flesh_crucible_less_life") ?? 0.0, 0.85)
+    assert approx_eq(find_delta_val(out_life.deltas.view_of(), sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_LIFE) ?? 0.0, 0.85)
+    assert out_life.unmapped_stats.len() == 0u64
+
+    // 2. Remaining 5 Flesh Crucible penalties from Flesh_Crucible.txt:47-89
+    let fc_mana = Jewel.FleshCrucible(FleshCrucibleJewel {
+        keystone_name: "Blood Magic", penalty_type: "less_mana", penalty_pct: 20.0, socket_nid: 26725i32,
+    })
+    let out_mana = aggregate_jewel_loadout_stats(
+        [fc_mana], eb, g, .None, empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        "", false, "", eb, false, eb,
+    )
+    assert out_mana.granted_keystones.len() == 1u64
+    assert out_mana.granted_keystones[0u64] == "Blood Magic"
+    assert approx_eq(find_delta_val(out_mana.deltas.view_of(), sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MANA) ?? 0.0, 0.80)
+
+    let fc_def = Jewel.FleshCrucible(FleshCrucibleJewel {
+        keystone_name: "Iron Reflexes", penalty_type: "less_defences", penalty_pct: 12.0, socket_nid: 26725i32,
+    })
+    let out_def = aggregate_jewel_loadout_stats(
+        [fc_def], eb, g, .None, empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        "", false, "", eb, false, eb,
+    )
+    assert approx_eq(find_delta_val(out_def.deltas.view_of(), sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_DEF) ?? 0.0, 0.88)
+
+    let fc_ms = Jewel.FleshCrucible(FleshCrucibleJewel {
+        keystone_name: "Iron Reflexes", penalty_type: "less_ms", penalty_pct: 10.0, socket_nid: 26725i32,
+    })
+    let out_ms = aggregate_jewel_loadout_stats(
+        [fc_ms], eb, g, .None, empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        "", false, "", eb, false, eb,
+    )
+    assert approx_eq(find_delta_val(out_ms.deltas.view_of(), sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MS) ?? 0.0, 0.90)
+
+    let fc_spirit = Jewel.FleshCrucible(FleshCrucibleJewel {
+        keystone_name: "Embrace the Night", penalty_type: "less_spirit", penalty_pct: 18.0, socket_nid: 26725i32,
+    })
+    let out_spirit = aggregate_jewel_loadout_stats(
+        [fc_spirit], eb, g, .None, empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        "", false, "", eb, false, eb,
+    )
+    assert approx_eq(find_delta_val(out_spirit.deltas.view_of(), sebbuild.poe_types.STAT_TREE_STAT_LESS_SPIRIT) ?? 0.0, 18.0)
+
+    let fc_dmg = Jewel.FleshCrucible(FleshCrucibleJewel {
+        keystone_name: "Giant's Blood", penalty_type: "less_damage", penalty_pct: 15.0, socket_nid: 26725i32,
+    })
+    let out_dmg = aggregate_jewel_loadout_stats(
+        [fc_dmg], eb, g, .None, empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        "", false, "", eb, false, eb,
+    )
+    // Positive multiplier stored (never negative dynamic stat key!)
+    assert approx_eq(out_dmg.stats.lookup_str("flesh_crucible_less_damage") ?? 0.0, 0.85)
+    assert out_dmg.deltas.len() == 0u64
+
+    // 3. flesh_crucible_stat_deltas direct helper on JewelRecord
+    let jr_life = sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Chaos Inoculation", penalty_type: "less_life", penalty_pct: 15i32,
+    }
+    let d_life = flesh_crucible_stat_deltas(jr_life)
+    assert d_life.len() == 1u64
+    assert d_life[0u64].id == sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_LIFE
+    assert approx_eq(d_life[0u64].val, 0.85)
+
+    let jr_mana = sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Blood Magic", penalty_type: "LESS_MANA", penalty_pct: 20i32,
+    }
+    let d_mana = flesh_crucible_stat_deltas(jr_mana)
+    assert d_mana.len() == 1u64
+    assert d_mana[0u64].id == sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MANA
+    assert approx_eq(d_mana[0u64].val, 0.80)
+
+    let jr_def = sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Iron Reflexes", penalty_type: "less_defences", penalty_pct: 14i32,
+    }
+    let d_def = flesh_crucible_stat_deltas(jr_def)
+    assert d_def.len() == 1u64
+    assert d_def[0u64].id == sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_DEF
+    assert approx_eq(d_def[0u64].val, 0.86)
+
+    let jr_ms = sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Iron Reflexes", penalty_type: "less_ms", penalty_pct: 10i32,
+    }
+    let d_ms = flesh_crucible_stat_deltas(jr_ms)
+    assert d_ms.len() == 1u64
+    assert d_ms[0u64].id == sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MS
+    assert approx_eq(d_ms[0u64].val, 0.90)
+
+    let jr_spirit = sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Embrace the Night", penalty_type: "less_spirit", penalty_pct: 16i32,
+    }
+    let d_spirit = flesh_crucible_stat_deltas(jr_spirit)
+    assert d_spirit.len() == 1u64
+    assert d_spirit[0u64].id == sebbuild.poe_types.STAT_TREE_STAT_LESS_SPIRIT
+    assert approx_eq(d_spirit[0u64].val, 16.0)
+
+    let jr_dmg = sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Giant's Blood", penalty_type: "less_damage", penalty_pct: 15i32,
+    }
+    assert flesh_crucible_stat_deltas(jr_dmg).len() == 0u64
+
+    let jr_non_fc = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare, socket_nid: 26725i32, name: "Rare", base_name: "Ruby",
+        penalty_type: "less_life", penalty_pct: 15i32,
+    }
+    assert flesh_crucible_stat_deltas(jr_non_fc).len() == 0u64
+
+    let jr_zero = sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+        penalty_type: "less_life", penalty_pct: 0i32,
+    }
+    assert flesh_crucible_stat_deltas(jr_zero).len() == 0u64
+
+    // 4. Timeless jewel converted keystone reuses the same granted_keystones field
+    let td = TimelessData.from_file("../../data/poe2db_1.0/timeless_passives_1.0.json")?
+    let ht_mask = g.conquered_very_large_mask(26725i32, "", eb, false, eb)
+    let ht_ks = ht_mask.and_with(g.keystone_mask)
+    if ht_ks.count() > 0u64 {
+        let ht = Jewel.HeroicTragedy(HeroicTragedyJewel { leader: "Vorana", seed: 1234i32, socket_nid: 26725i32 })
+        let ht_out = aggregate_jewel_loadout_stats(
+            [ht], ht_ks, g, .Some(td), empty_aff_items(), empty_aff_map(), empty_node_stats(),
+            "", false, "", eb, false, eb,
+        )
+        assert ht_out.granted_keystones.len() == 1u64
+        assert ht_out.granted_keystones[0u64] == "Black Scythe Training"
+    }
+} }
+
+test "W12-08: Prism of Belief extracts normalized skill bonuses and populates JewelEvalOutput.skill_level_bonuses" { provide { std.sys.SystemFs } {
+    let g = PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let eb = empty_bs()
+
+    // 1. extract_prism_skill_bonuses over JewelRecord list
+    let jrs = [
+        sebbuild.poe_types.JewelRecord {
+            kind: .PrismOfBelief, socket_nid: 26725i32, name: "Prism of Belief", base_name: "Diamond",
+            skill_name: "  Spark ", level_bonus: 2i32,
+        },
+        sebbuild.poe_types.JewelRecord {
+            kind: .PrismOfBelief, socket_nid: 36634i32, name: "Prism of Belief", base_name: "Diamond",
+            skill_name: "spark", level_bonus: 1i32,
+        },
+        sebbuild.poe_types.JewelRecord {
+            kind: .PrismOfBelief, socket_nid: 33989i32, name: "Prism of Belief", base_name: "Diamond",
+            skill_name: "Lightning Rod", level_bonus: 3i32,
+        },
+        // Excluded by Prism_of_Belief.txt 0.5.0
+        sebbuild.poe_types.JewelRecord {
+            kind: .PrismOfBelief, socket_nid: 41263i32, name: "Prism of Belief", base_name: "Diamond",
+            skill_name: "Solar Orb", level_bonus: 3i32,
+        },
+        // Ignored: non-Prism jewel
+        sebbuild.poe_types.JewelRecord {
+            kind: .FleshCrucible, socket_nid: 60735i32, name: "Flesh Crucible", base_name: "Diamond",
+            skill_name: "Arc", level_bonus: 2i32,
+        },
+        // Ignored: zero bonus
+        sebbuild.poe_types.JewelRecord {
+            kind: .PrismOfBelief, socket_nid: 60735i32, name: "Prism of Belief", base_name: "Diamond",
+            skill_name: "Arc", level_bonus: 0i32,
+        },
+    ]
+    let bonuses = extract_prism_skill_bonuses(jrs)
+    assert bonuses.len() == 2u64
+    assert (bonuses.lookup_str("spark") ?? 0i32) == 3i32
+    assert (bonuses.lookup_str("lightning rod") ?? 0i32) == 3i32
+    assert bonuses.lookup_str("solar orb") is .None
+    assert bonuses.lookup_str("arc") is .None
+
+    // 2. aggregate_jewel_loadout_stats populates JewelEvalOutput.skill_level_bonuses
+    let pob1 = Jewel.PrismOfBelief(PrismOfBeliefJewel { skill_name: " Spark ", level_bonus: 2i32, socket_nid: 26725i32 })
+    let pob2 = Jewel.PrismOfBelief(PrismOfBeliefJewel { skill_name: "Solar Orb", level_bonus: 3i32, socket_nid: 36634i32 })
+    let pob3 = Jewel.PrismOfBelief(PrismOfBeliefJewel { skill_name: "Lightning Rod", level_bonus: 1i32, socket_nid: 33989i32 })
+    let out = aggregate_jewel_loadout_stats(
+        [pob1, pob2, pob3], eb, g, .None, empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        "", false, "", eb, false, eb,
+    )
+    assert out.skill_level_bonuses.len() == 2u64
+    assert out.skill_level_bonuses[0u64].0 == "spark" && out.skill_level_bonuses[0u64].1 == 2i32
+    assert out.skill_level_bonuses[1u64].0 == "lightning rod" && out.skill_level_bonuses[1u64].1 == 1i32
+    assert approx_eq(out.stats.lookup_str("prism_skill_lv_spark") ?? 0.0, 2.0)
+    assert out.stats.lookup_str("prism_skill_lv_solar orb") is .None
+} }

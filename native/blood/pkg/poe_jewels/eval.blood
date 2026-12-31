@@ -658,6 +658,106 @@ pub fn evaluate_pale_sovereigns_demand(
 }
 
 // ---------------------------------------------------------------------------
+// Flesh Crucible & Prism of Belief Direct Helpers
+// ---------------------------------------------------------------------------
+
+// Clamped multiplicative factor `1.0 - penalty_pct / 100.0` in `[0.0, 1.0]`.
+pub fn flesh_crucible_less_multiplier(penalty_pct: f64) -> f64 {
+    let m: f64 = 1.0 - penalty_pct / 100.0
+    if m < 0.0 {
+        0.0
+    } else if m > 1.0 {
+        1.0
+    } else {
+        m
+    }
+}
+
+priv fn mul_stat(mut m: std.Map<str, f64>, key: str, factor: f64) {
+    let prev: f64 = m.lookup_str(key) ?? 1.0
+    m.insert(key.clone(), prev * factor)
+}
+
+priv fn push_unique_str(mut out: Vec<str>, val: str) {
+    if val == "" { return }
+    for existing in out.view_of() {
+        if existing == val { return }
+    }
+    out.push(val.clone())
+}
+
+priv fn add_skill_bonus(mut bonuses: Vec<(str, i32)>, skill: str, delta: i32) {
+    if skill == "" || delta == 0i32 { return }
+    for i in 0u64..bonuses.len() {
+        if bonuses[i].0 == skill {
+            let prev = bonuses[i].1
+            bonuses[i] = (bonuses[i].0.clone(), prev + delta)
+            return
+        }
+    }
+    bonuses.push((skill.clone(), delta))
+}
+
+priv fn apply_flesh_crucible_penalty(mut totals: std.Map<str, f64>, penalty_type: str, penalty_pct: f64) {
+    let pt = sebbuild.poe_types.norm_key(penalty_type)
+    if pt == "" || penalty_pct == 0.0 { return }
+    let mult: f64 = flesh_crucible_less_multiplier(penalty_pct)
+    match pt {
+        "less_life" => mul_stat(mut totals, "flesh_crucible_less_life", mult),
+        "less_mana" => mul_stat(mut totals, "flesh_crucible_less_mana", mult),
+        "less_defences" => mul_stat(mut totals, "flesh_crucible_less_defences", mult),
+        "less_ms" => mul_stat(mut totals, "flesh_crucible_less_ms", mult),
+        "less_spirit" => {
+            if penalty_pct > 0.0 {
+                add_stat(mut totals, "less_spirit", penalty_pct)
+            }
+        }
+        "less_damage" => mul_stat(mut totals, "flesh_crucible_less_damage", mult),
+        _ => {}
+    }
+}
+
+// Map a Flesh Crucible `JewelRecord` penalty into the exact `StatDelta` IDs & value
+// conventions consumed by `poe_sim_stats` (`EX_FLESH_CRUCIBLE_LESS_*` positive multipliers
+// and `STAT_TREE_STAT_LESS_SPIRIT` positive percentage). `less_damage` has no canonical
+// global damage-multiplier StatId in `poe_types` yet and is returned empty here (while
+// `aggregate_jewel_loadout_stats` records positive `flesh_crucible_less_damage` in `stats`).
+pub fn flesh_crucible_stat_deltas(jr: sebbuild.poe_types.JewelRecord) -> Vec<sebbuild.poe_types.StatDelta> {
+    let out = Vec.new<sebbuild.poe_types.StatDelta>()
+    if jr.kind != .FleshCrucible || jr.penalty_pct == 0i32 { return out }
+    let pct: f64 = jr.penalty_pct.to_f64()
+    let mult: f64 = flesh_crucible_less_multiplier(pct)
+    match sebbuild.poe_types.norm_key(jr.penalty_type) {
+        "less_life" => out.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_LIFE, val: mult }),
+        "less_mana" => out.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MANA, val: mult }),
+        "less_defences" => out.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_DEF, val: mult }),
+        "less_ms" => out.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MS, val: mult }),
+        "less_spirit" => {
+            if pct > 0.0 {
+                out.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_LESS_SPIRIT, val: pct })
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+// Extract normalized skill name -> total `+level` bonus from valid `.PrismOfBelief` jewels.
+// Excludes `"solar orb"` and unknown skill names per `Prism_of_Belief.txt` 0.5.0.
+pub fn extract_prism_skill_bonuses(jewels: [sebbuild.poe_types.JewelRecord]) -> std.Map<str, i32> {
+    let out = std.Map.new<str, i32>()
+    for jr in jewels {
+        if jr.kind != .PrismOfBelief { continue }
+        if !is_prism_of_belief_valid_skill(jr.skill_name) { continue }
+        if jr.level_bonus == 0i32 { continue }
+        let sk = sebbuild.poe_types.norm_key(jr.skill_name)
+        let prev: i32 = out.lookup_str(sk) ?? 0i32
+        out.insert(sk, prev + jr.level_bonus)
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
 // Unified Loadout Evaluator (All 16 Jewel Kinds -> StatDelta / StatBlock)
 // ---------------------------------------------------------------------------
 
@@ -677,6 +777,8 @@ pub fn aggregate_jewel_loadout_stats(
     eligible_mask: sebbuild.poe_types.BitSet88,
 ) -> JewelEvalOutput {
     let totals = std.Map.new<str, f64>()
+    let granted_keystones = Vec.new<str>()
+    let skill_bonuses = Vec.new<(str, i32)>()
     let adorned_mult = evaluate_the_adorned_multiplier(jewels)
     let adorned_rare_mult = evaluate_the_adorned_rare_multiplier(jewels)
 
@@ -696,15 +798,19 @@ pub fn aggregate_jewel_loadout_stats(
             }
             .PrismOfBelief(x) => {
                 if is_prism_of_belief_valid_skill(x.skill_name) {
-                    let sk = "prism_skill_lv_${sebbuild.poe_types.norm_key(x.skill_name)}"
+                    let norm_sk = sebbuild.poe_types.norm_key(x.skill_name)
+                    let sk = "prism_skill_lv_${norm_sk}"
                     add_stat(mut totals, sk, x.level_bonus.to_f64())
+                    add_skill_bonus(mut skill_bonuses, norm_sk, x.level_bonus)
                 }
                 apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
             }
             .FleshCrucible(x) => {
-                if x.penalty_pct != 0.0 && x.penalty_type != "" {
-                    add_stat(mut totals, "flesh_crucible_${x.penalty_type}", -x.penalty_pct)
+                let ks_name = x.keystone_name.trim()
+                if ks_name != "" {
+                    push_unique_str(mut granted_keystones, geom.canonical_keystone_name(ks_name))
                 }
+                apply_flesh_crucible_penalty(mut totals, x.penalty_type, x.penalty_pct)
                 apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
             }
             .Megalomaniac(x) => {
@@ -736,6 +842,9 @@ pub fn aggregate_jewel_loadout_stats(
                     .Some(td) => {
                         let ev = evaluate_heroic_tragedy(x, allocated_mask, geom, td, asc_id, unlocked_req_mask, has_eligible, eligible_mask)
                         for e in ev.stats.entries() { add_stat(mut totals, e.0, e.1) }
+                        if ev.converted_keystone != "" {
+                            push_unique_str(mut granted_keystones, ev.converted_keystone)
+                        }
                     }
                     .None => {}
                 }
@@ -746,6 +855,9 @@ pub fn aggregate_jewel_loadout_stats(
                     .Some(td) => {
                         let ev = evaluate_undying_hate(x, allocated_mask, geom, td, asc_id, unlocked_req_mask, has_eligible, eligible_mask)
                         for e in ev.stats.entries() { add_stat(mut totals, e.0, e.1) }
+                        if ev.converted_keystone != "" {
+                            push_unique_str(mut granted_keystones, ev.converted_keystone)
+                        }
                     }
                     .None => {}
                 }
@@ -803,5 +915,12 @@ pub fn aggregate_jewel_loadout_stats(
         }
     }
 
-    stat_map_to_eval_output(totals)
+    let eval_out = stat_map_to_eval_output(totals)
+    JewelEvalOutput {
+        stats: eval_out.stats,
+        deltas: eval_out.deltas,
+        unmapped_stats: eval_out.unmapped_stats,
+        granted_keystones: granted_keystones,
+        skill_level_bonuses: skill_bonuses,
+    }
 }
