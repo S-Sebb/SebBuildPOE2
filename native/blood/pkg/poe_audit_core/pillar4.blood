@@ -147,6 +147,54 @@ fn count_non_empty_lines(s: str) -> i32 {
     count
 }
 
+fn is_valid_host_byte(b: u8) -> bool {
+    is_ascii_alnum_or_underscore(b) || b == 45u8 || b == 46u8 || b == 58u8
+}
+
+fn is_valid_http_url(u: str) -> bool {
+    let prefix_len = if u.starts_with("https://") {
+        8u64
+    } else if u.starts_with("http://") {
+        7u64
+    } else {
+        return false
+    }
+    let n = u.len()
+    if n <= prefix_len { return false }
+
+    // Reject any ASCII whitespace or control characters anywhere in the URL.
+    for i in prefix_len..n {
+        let b = u.byte(i)
+        if b <= 32u8 || b == 127u8 { return false }
+    }
+
+    // Parse authority up to '/', '?', or '#'.
+    let host_len = 0u64
+    let has_dot = false
+    let prev_dot = true
+    let has_alnum = false
+    for i in prefix_len..n {
+        let b = u.byte(i)
+        if b == 47u8 || b == 63u8 || b == 35u8 { // '/', '?', '#'
+            break
+        }
+        if !is_valid_host_byte(b) { return false }
+        if b == 46u8 { // '.'
+            if prev_dot { return false }
+            has_dot = true
+            prev_dot = true
+        } else {
+            prev_dot = false
+            if is_ascii_alpha(b) || (b >= 48u8 && b <= 57u8) {
+                has_alnum = true
+            }
+        }
+        host_len = host_len + 1u64
+    }
+    if host_len == 0u64 || !has_dot || !has_alnum || prev_dot { return false }
+    true
+}
+
 pub fn audit_pillar_4_doc(
     sr: sebbuild.poe_types.UnifiedStageResult,
     doc: Pillar4BuildDoc,
@@ -176,7 +224,7 @@ pub fn audit_pillar_4_doc(
         if !doc.allow_empty_pob_link {
             push_finding(mut findings, 4i32, .High, sname, "MISSING_POB_LINK", ".build link is missing")
         }
-    } else if !trimmed_link.starts_with("http://") && !trimmed_link.starts_with("https://") {
+    } else if !is_valid_http_url(trimmed_link) {
         push_finding(mut findings, 4i32, .High, sname, "INVALID_POB_LINK", ".build link is malformed or non-URL")
     }
 

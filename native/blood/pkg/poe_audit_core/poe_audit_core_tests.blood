@@ -1235,3 +1235,30 @@ test "w12-12 pillar 4 xml matches duplicate skill names occurrence-aware across 
     assert !has_code(f_dup.view_of(), "XML_SKILLS_MISMATCH")
     assert has_code(f_dup.view_of(), "XML_WEAPON_SET_MISMATCH")
 }
+
+fn check_pob_link_status(link: str, expect_invalid: bool) {
+    let sr = make_clean_stage(1i32, "Act 1", .Campaign)
+    let doc = Pillar4BuildDoc {
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        description: "{Boss:} Shadow Assault",
+        link: link.clone(),
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+    }
+    let f = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc, .En, mut f)
+    assert has_code(f.view_of(), "INVALID_POB_LINK") == expect_invalid
+    assert !has_code(f.view_of(), "MISSING_POB_LINK")
+}
+
+test "w14-11 pillar 4 rejects bare or malformed http url authorities" {
+    check_pob_link_status("https://", true)
+    check_pob_link_status("http://", true)
+    check_pob_link_status("https:///path", true)
+    check_pob_link_status("https://poe.ninja /bad", true)
+    check_pob_link_status("https://poe.ninja/poe2/pob/360af", false)
+}
