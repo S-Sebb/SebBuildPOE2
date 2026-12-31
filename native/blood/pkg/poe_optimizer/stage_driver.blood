@@ -1980,6 +1980,190 @@ fn run_final_passive_refill(
     }
 }
 
+priv fn find_removable_non_articulation_shared_nodes(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    sh_idxs: [i32],
+    ws1_idxs: [i32],
+    ws2_idxs: [i32],
+) -> Vec<i32> {
+    let n = csr.n.to_u64()
+    if n == 0u64 || sh_idxs.is_empty() {
+        return []
+    }
+    let nid_key = if csr.raw_ids.len() == n {
+        csr.raw_ids.clone()
+    } else {
+        let ks = Vec.with_capacity<i32>(n)
+        for i in 0u64..n {
+            ks.push(i.to_i32())
+        }
+        ks
+    }
+    let alloc_ws1 = Vec.with_capacity<i32>(sh_idxs.len() + ws1_idxs.len())
+    for idx in sh_idxs { alloc_ws1.push(idx) }
+    for idx in ws1_idxs { alloc_ws1.push(idx) }
+    let na1 = sebbuild.poe_tree_solver.csr_non_articulation_nodes(csr, alloc_ws1.view_of(), nid_key.view_of())
+    let na1_mask = Vec.filled<u8>(n, 0u8)
+    for idx in na1.view_of() {
+        if idx >= 0i32 && idx.to_u64() < n { na1_mask[idx.to_u64()] = 1u8 }
+    }
+
+    let check_ws2 = !ws2_idxs.is_empty() || !ws1_idxs.is_empty()
+    let na2_mask = if check_ws2 {
+        let alloc_ws2 = Vec.with_capacity<i32>(sh_idxs.len() + ws2_idxs.len())
+        for idx in sh_idxs { alloc_ws2.push(idx) }
+        for idx in ws2_idxs { alloc_ws2.push(idx) }
+        let na2 = sebbuild.poe_tree_solver.csr_non_articulation_nodes(csr, alloc_ws2.view_of(), nid_key.view_of())
+        let m2 = Vec.filled<u8>(n, 0u8)
+        for idx in na2.view_of() {
+            if idx >= 0i32 && idx.to_u64() < n { m2[idx.to_u64()] = 1u8 }
+        }
+        m2
+    } else {
+        []
+    }
+
+    let sh_seen = Vec.filled<u8>(n, 0u8)
+    let out = Vec.new<i32>()
+    for idx in sh_idxs {
+        if idx < 0i32 || idx.to_u64() >= n || idx == csr.root_idx { continue }
+        let u = idx.to_u64()
+        if sh_seen[u] != 0u8 { continue }
+        sh_seen[u] = 1u8
+        if na1_mask[u] != 0u8 && (!check_ws2 || na2_mask[u] != 0u8) {
+            out.push(idx)
+        }
+    }
+    out
+}
+
+priv fn is_passive_audit_sweep_complete(
+    improved: bool,
+    timed_out: bool,
+    any_skipped: bool,
+    evals_this_pass: i32,
+) -> bool {
+    !improved && !timed_out && !any_skipped && evals_this_pass > 0i32
+}
+
+priv fn has_alloc_neighbor_other_than(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc_mask: [u8],
+    add_idx: i32,
+    excluded_idx: i32,
+) -> bool {
+    let n = csr.n.to_u64()
+    if add_idx < 0i32 || add_idx.to_u64() >= n {
+        return false
+    }
+    let u = add_idx.to_u64()
+    let ab = csr.adj_off[u].to_u64()
+    let ae = csr.adj_off[u + 1u64].to_u64()
+    for ei in ab..ae {
+        let nb = csr.adj_dst[ei]
+        if nb != excluded_idx && nb >= 0i32 && nb.to_u64() < n && alloc_mask[nb.to_u64()] != 0u8 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn local_stats_differ(
+    a: sebbuild.poe_types.LocalItemStats,
+    b: sebbuild.poe_types.LocalItemStats,
+) -> bool {
+    let eps = 1e-6
+    std.f64.abs(a.phys_min - b.phys_min) > eps
+        || std.f64.abs(a.phys_max - b.phys_max) > eps
+        || std.f64.abs(a.fire_min - b.fire_min) > eps
+        || std.f64.abs(a.fire_max - b.fire_max) > eps
+        || std.f64.abs(a.cold_min - b.cold_min) > eps
+        || std.f64.abs(a.cold_max - b.cold_max) > eps
+        || std.f64.abs(a.light_min - b.light_min) > eps
+        || std.f64.abs(a.light_max - b.light_max) > eps
+        || std.f64.abs(a.chaos_min - b.chaos_min) > eps
+        || std.f64.abs(a.chaos_max - b.chaos_max) > eps
+        || std.f64.abs(a.aps - b.aps) > eps
+        || std.f64.abs(a.crit_pct - b.crit_pct) > eps
+        || std.f64.abs(a.armour - b.armour) > eps
+        || std.f64.abs(a.evasion - b.evasion) > eps
+        || std.f64.abs(a.es - b.es) > eps
+        || std.f64.abs(a.block_pct - b.block_pct) > eps
+        || std.f64.abs(a.ms_pen - b.ms_pen) > eps
+        || std.f64.abs(a.spirit - b.spirit) > eps
+}
+
+priv fn item_stats_or_reqs_changed(
+    a: sebbuild.poe_types.LiteralItem,
+    b: sebbuild.poe_types.LiteralItem,
+) -> bool {
+    if a.req_lv != b.req_lv || a.req_str != b.req_str || a.req_dex != b.req_dex || a.req_int != b.req_int {
+        return true
+    }
+    if local_stats_differ(a.local, b.local) {
+        return true
+    }
+    if a.global_stats.len() != b.global_stats.len() {
+        return true
+    }
+    for i in 0u64..a.global_stats.len() {
+        if a.global_stats[i].id != b.global_stats[i].id
+            || std.f64.abs(a.global_stats[i].val - b.global_stats[i].val) > 1e-6
+        {
+            return true
+        }
+    }
+    false
+}
+
+priv fn finalize_published_items(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    stage: sebbuild.poe_types.StageSpec,
+    in_st: sebbuild.poe_types.BuildState,
+) -> (sebbuild.poe_types.BuildState, bool, Vec<str>) {
+    let out_st = clone_build_state(in_st)
+    let stats_changed = false
+    let warns = Vec.new<str>()
+    let floor = stale_ilvl_floor(stage)
+    for ii in 0u64..out_st.items.len() {
+        let orig = out_st.items[ii]
+        if orig.slot == .LifeFlask1 || orig.slot == .ManaFlask1 {
+            continue
+        }
+        // Preserve each item's intended drop `ilvl`; only recover `stage.ilvl_cap`
+        // if an earlier sub-package `finalize_item` reset a stage-appropriate rare
+        // below `stale_ilvl_floor(stage)` (never overwrite e.g. 81 -> 82, and never
+        // mask genuinely stale Act 1/2 rares).
+        let target_ilvl = if orig.ilvl < floor && should_stamp_rare_stage_ilvl(orig, stage) {
+            stage.ilvl_cap
+        } else {
+            orig.ilvl
+        }
+        let attempt = sebbuild.poe_gear_synth.clone_literal_item(orig)
+        let fin_res: std.Result<sebbuild.poe_types.LiteralItem, str> = try {
+            .Ok(sebbuild.poe_items.finalize_item(item_db, mut attempt, 0i32, false)?)
+        } catch {
+            sebbuild.poe_items.ItemError { msg } => .Err(msg),
+        }
+        match fin_res {
+            .Ok(fin) => {
+                let adj = fin
+                if target_ilvl > 0i32 {
+                    adj.ilvl = target_ilvl
+                }
+                if item_stats_or_reqs_changed(orig, adj) {
+                    stats_changed = true
+                }
+                out_st.items[ii] = adj
+            },
+            .Err(msg) => {
+                warns.push("finalize_item failed for ${orig.slot.as_str()} (${orig.name}): ${msg}")
+            },
+        }
+    }
+    (out_st, stats_changed, warns)
+}
+
 fn run_full_passive_swap_sweep(
     world: sebbuild.poe_sim.WorldContext,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
@@ -2019,27 +2203,23 @@ fn run_full_passive_swap_sweep(
                 alloc_mask[idx.to_u64()] = 1u8
             }
         }
-        for nid in cur_st.ws1_nodes.view_of() {
-            match bundle.raw_id_to_idx.lookup(nid) {
-                .Some(idx) => { if idx >= 0i32 && idx.to_u64() < n { alloc_mask[idx.to_u64()] = 1u8 } },
-                .None => (),
+        let ws1_idxs = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
+        for idx in ws1_idxs.view_of() {
+            if idx >= 0i32 && idx.to_u64() < n {
+                alloc_mask[idx.to_u64()] = 1u8
             }
         }
-        for nid in cur_st.ws2_nodes.view_of() {
-            match bundle.raw_id_to_idx.lookup(nid) {
-                .Some(idx) => { if idx >= 0i32 && idx.to_u64() < n { alloc_mask[idx.to_u64()] = 1u8 } },
-                .None => (),
+        let ws2_idxs = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
+        for idx in ws2_idxs.view_of() {
+            if idx >= 0i32 && idx.to_u64() < n {
+                alloc_mask[idx.to_u64()] = 1u8
             }
         }
 
-        // Removable leaf nodes in shared_nodes (degree 1 in allocated tree keeps connectivity).
-        let leaves = Vec.new<i32>()
-        for idx in sh_idxs.view_of() {
-            if idx == csr.root_idx { continue }
-            if csr_degree_in_allocated(csr, alloc_mask.view_of(), idx) == 1i32 {
-                leaves.push(idx)
-            }
-        }
+        // All individually removable non-articulation nodes in shared_nodes (including non-leaf cycle nodes).
+        let removable = find_removable_non_articulation_shared_nodes(
+            csr, sh_idxs.view_of(), ws1_idxs.view_of(), ws2_idxs.view_of(),
+        )
 
         // Frontier unallocated nodes adjacent to any allocated node, excluding dead archetype nodes.
         let front_seen = Vec.filled<u8>(n, 0u8)
@@ -2064,13 +2244,18 @@ fn run_full_passive_swap_sweep(
         let best_st = clone_build_state(cur_st)
         let best_res = clone_sim_result(cur_res)
         let improved = false
+        let any_skipped = false
+        let evals_this_pass = 0i32
 
-        for rem_idx in leaves.view_of() {
+        for rem_idx in removable.view_of() {
             if remaining_stage_s(t0, deadline_ms) <= 0.25 {
                 timed_out = true
                 break
             }
-            if rem_idx < 0i32 || rem_idx.to_u64() >= csr.raw_ids.len() { continue }
+            if rem_idx < 0i32 || rem_idx.to_u64() >= csr.raw_ids.len() {
+                any_skipped = true
+                continue
+            }
             let rem_raw = csr.raw_ids[rem_idx.to_u64()]
             // Never unallocate a socket that currently holds a jewel.
             let holds_jewel = for jw in cur_st.jewels.view_of() {
@@ -2084,7 +2269,13 @@ fn run_full_passive_swap_sweep(
                     timed_out = true
                     break
                 }
-                if add_idx < 0i32 || add_idx.to_u64() >= csr.raw_ids.len() { continue }
+                if add_idx < 0i32 || add_idx.to_u64() >= csr.raw_ids.len() {
+                    any_skipped = true
+                    continue
+                }
+                if !has_alloc_neighbor_other_than(csr, alloc_mask.view_of(), add_idx, rem_idx) {
+                    continue
+                }
                 let add_raw = csr_raw_id_safe(csr, add_idx)
                 if add_raw == rem_raw { continue }
                 let cand = clone_build_state(cur_st)
@@ -2102,6 +2293,7 @@ fn run_full_passive_swap_sweep(
                 )
                 evals = evals + 1u64
                 checked = checked + 1i32
+                evals_this_pass = evals_this_pass + 1i32
                 let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(next_sim.sim_ehp_min)
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_rec, next_sim, stage)
@@ -2131,7 +2323,7 @@ fn run_full_passive_swap_sweep(
             cur_st = rec_st
             cur_res = best_res
         } else {
-            complete = true
+            complete = is_passive_audit_sweep_complete(improved, timed_out, any_skipped, evals_this_pass)
             break
         }
     }
@@ -2889,17 +3081,21 @@ pub fn optimize_stage_with_meta(
         discrete_audit_ok = false
     }
 
-    // Ensure synthesized/repaired non-unique items carry their stage drop area ilvl
-    // (some sub-package repair passes call `finalize_item`, which resets `ilvl` to
-    // max(base.req_lv, max_affix.level), e.g. 68-71 on Late/Chase Boots), without masking
-    // genuinely stale carried-forward rares (e.g. Act 1/2 ilvl=15).
-    for ii in 0u64..cur_st.items.len() {
-        let it = cur_st.items[ii]
-        if should_stamp_rare_stage_ilvl(it, stage) {
-            let upd_it = sebbuild.poe_gear_synth.clone_literal_item(it)
-            upd_it.ilvl = stage.ilvl_cap
-            cur_st.items[ii] = upd_it
-        }
+    // Finalize every non-flask item in the published winning state while preserving
+    // each item's intended drop `ilvl` (and never overwriting `req_lv` with `char_lv`),
+    // then re-evaluate once so published `sim` metrics match the finalized items 100%.
+    let (pub_st, fin_stats_changed, fin_warns) = finalize_published_items(world.items, stage, cur_st)
+    for fw in fin_warns.view_of() {
+        warnings.push(fw.clone())
+    }
+    cur_st = pub_st
+    cur_res = eval_state(world, spec, stage, cur_st)
+    total_evals = total_evals + 1u64
+    if fin_stats_changed {
+        passive_audit_ok = false
+        support_audit_ok = false
+        support_2swap_audit_ok = false
+        discrete_audit_ok = false
     }
 
     let final_arch = derive_armour_archetype(world.items, cur_st, arch)

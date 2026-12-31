@@ -877,3 +877,197 @@ test "W14B-04: is_strictly_better_for_stage protects mandatory IIR floor alongsi
     assert is_strictly_better_for_stage(hi_iir.state, hi_iir.sim, lo_iir.state, lo_iir.sim, chase_spec, 1e-7)
     assert !is_strictly_better_for_stage(lo_iir.state, lo_iir.sim, hi_iir.state, hi_iir.sim, chase_spec, 1e-7)
 }
+
+test "W15B-04: roll_row_values quantizes integers/decimals and preserves br line breaks" {
+    let int_row = sebbuild.poe_items.AffixRow {
+        table_id: 0u16, mod_name: "TestInt", is_prefix: true, level: 60i32, affix_tier: 1i32,
+        drop_chance: 1.0,
+        raw_html: "+(100-119) to maximum Life<br>+(16-19)% to Chaos Resistance<br/>+(25-33) to Strength",
+        clean_template: "", family_ids: [], family_names: [], tag_mask: 0u64,
+        range_lo: [100.0, 16.0, 25.0],
+        range_hi: [119.0, 19.0, 33.0],
+    }
+    let vals_int = roll_row_values(int_row, 0.5)
+    assert vals_int.len() == 3u64
+    assert vals_int[0u64] == 109.0
+    assert vals_int[1u64] == 17.0
+    assert vals_int[2u64] == 29.0
+    let rendered = render_row_affix_text(int_row, vals_int.view_of())
+    assert rendered == "+109 to maximum Life\n+17% to Chaos Resistance\n+29 to Strength"
+
+    let dec_row = sebbuild.poe_items.AffixRow {
+        table_id: 0u16, mod_name: "TestDec", is_prefix: true, level: 50i32, affix_tier: 2i32,
+        drop_chance: 1.0,
+        raw_html: "(0.5-1.5)% increased Mana Regeneration Rate",
+        clean_template: "", family_ids: [], family_names: [], tag_mask: 0u64,
+        range_lo: [0.5],
+        range_hi: [1.5],
+    }
+    let vals_dec = roll_row_values(dec_row, 0.55)
+    assert vals_dec.len() == 1u64
+    assert std.f64.abs(vals_dec[0u64] - 1.05) < 1e-6
+    let rendered_dec = render_row_affix_text(dec_row, vals_dec.view_of())
+    assert rendered_dec == "1.05% increased Mana Regeneration Rate"
+}
+
+test "W15B-04: Phase 7 passive audit finds non-leaf non-articulation nodes and reports honesty" {
+    // Graph: root(0) - bridge(1) - cycle(2,3,4,5) where 2-3-4-5-2 is a 4-cycle and 1 connects to 2,
+    // plus a leaf(6) hanging off 5.
+    // Articulation points: 1 (separates 0 from cycle), 2 (separates 1 from 3,4,5), 5 (separates 6).
+    // Non-articulation non-root nodes: 3, 4 (degree 2!) and 6 (degree 1 leaf!).
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n: 7i32,
+        root_idx: 0i32,
+        adj_off: [0i32, 1i32, 3i32, 6i32, 8i32, 10i32, 13i32, 14i32],
+        adj_dst: [
+            1i32,
+            0i32, 2i32,
+            1i32, 3i32, 5i32,
+            2i32, 4i32,
+            3i32, 5i32,
+            2i32, 4i32, 6i32,
+            5i32,
+        ],
+        raw_ids: [100i32, 101i32, 14254i32, 2455i32, 59915i32, 48588i32, 106i32],
+        flags: [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8],
+        xs: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        ys: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        unlock_node: [], unlock_off: [], unlock_req: [],
+        stat_off: [0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32],
+        stat_ids: [], stat_vals: [],
+        names: ["root", "bridge", "c2", "c3", "c4", "c5", "leaf6"],
+    }
+    let sh_idxs = [1i32, 2i32, 3i32, 4i32, 5i32, 6i32]
+    let removable = find_removable_non_articulation_shared_nodes(csr, sh_idxs, [], [])
+    let has1 = false
+    let has2 = false
+    let has3 = false
+    let has4 = false
+    let has5 = false
+    let has6 = false
+    for r in removable.view_of() {
+        if r == 1i32 { has1 = true }
+        if r == 2i32 { has2 = true }
+        if r == 3i32 { has3 = true }
+        if r == 4i32 { has4 = true }
+        if r == 5i32 { has5 = true }
+        if r == 6i32 { has6 = true }
+    }
+    assert !has1
+    assert !has2
+    assert has3
+    assert has4
+    assert !has5
+    assert has6
+
+    // Honesty invariant: complete only when !improved && !timed_out && !any_skipped && evals_this_pass > 0.
+    assert is_passive_audit_sweep_complete(false, false, false, 1i32)
+    assert !is_passive_audit_sweep_complete(false, false, false, 0i32)
+    assert !is_passive_audit_sweep_complete(false, true, false, 10i32)
+    assert !is_passive_audit_sweep_complete(false, false, true, 10i32)
+    assert !is_passive_audit_sweep_complete(true, false, false, 10i32)
+}
+
+test "W15B-04: finalize_published_items computes weapon/armour locals, affix req_lv, preserves ilvl" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let late = spec.stages[8u64]
+
+        let w_bid_i = -1i32
+        for bi in 0u64..world.items.bases.len() {
+            let b = world.items.bases[bi]
+            if b.item_class == "Daggers" && b.phys_max > 0.0 && b.req_lv <= 52i32 {
+                w_bid_i = bi.to_i32()
+                break
+            }
+        }
+        assert w_bid_i >= 0i32
+        let w_bid = w_bid_i.to_u16()
+        let w_base = world.items.bases[w_bid.to_u64()]
+        let .Some(a_bid) = world.items.find_base("Vile Robe") else { assert false; return }
+        let a_base = world.items.bases[a_bid.to_u64()]
+
+        let w_it = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Rare, name: "Test Weapon", base_name: w_base.base_name.clone(),
+            base_id: w_bid, ilvl: 81i32, quality: 20i32,
+            affixes: [sebbuild.poe_types.ValidatedAffix {
+                table: mod_table_name_for_base(w_base),
+                mod_name: "Cruel", is_prefix: true, level: 65i32, affix_tier: 2i32,
+                families: ["LocalPhysicalDamagePercent"],
+                text: "100% increased Physical Damage",
+                values: [100.0],
+            }],
+            req_lv: 1i32,
+        }
+        let a_it = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Rare, name: "Test Armour", base_name: a_base.base_name.clone(),
+            base_id: a_bid, ilvl: 80i32, quality: 20i32,
+            affixes: [sebbuild.poe_types.ValidatedAffix {
+                table: mod_table_name_for_base(a_base),
+                mod_name: "Resplendent", is_prefix: true, level: 70i32, affix_tier: 2i32,
+                families: ["LocalEnergyShieldPercent"],
+                text: "100% increased Energy Shield",
+                values: [100.0],
+            }],
+            req_lv: 1i32,
+        }
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "chayula_dagger", stage_num: late.stage_num, stage_name: late.name.clone(),
+            char_lv: 92i32, class_name: "Monk", ascendancy: "Monk3",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [w_it, a_it], skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+
+        let (pub_st, stats_changed, warns) = finalize_published_items(world.items, late, st)
+        assert stats_changed
+        assert warns.is_empty()
+        let fw = pub_st.items[0u64]
+        let fa = pub_st.items[1u64]
+        assert fw.local.phys_max > w_base.phys_max
+        assert fw.ilvl == 81i32
+        assert fw.req_lv == 52i32
+        assert fw.req_lv != st.char_lv
+        assert fa.local.es > a_base.base_es
+        assert fa.ilvl == 80i32
+        assert fa.req_lv >= 56i32
+        assert fa.req_lv != st.char_lv
+    }
+}
+
+test "W15B-04: validate_warm_start_results rejects mismatched build_id and class_name" {
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let s1 = make_test_stage_result(1i32, "Act 1", 10.0)
+
+    let good = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2", build_id: "chayula_dagger", display_name: "CD",
+        class_name: "Monk", tree_root: 0i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [s1.clone()],
+    }
+    assert validate_warm_start_results(good, spec).len() == 1u64
+
+    let wrong_id = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2", build_id: "maa_sword", display_name: "MS",
+        class_name: "Monk", tree_root: 0i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [s1.clone()],
+    }
+    assert validate_warm_start_results(wrong_id, spec).is_empty()
+
+    let empty_id = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2", build_id: "", display_name: "Empty",
+        class_name: "Monk", tree_root: 0i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [s1.clone()],
+    }
+    assert validate_warm_start_results(empty_id, spec).is_empty()
+
+    let wrong_cls = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2", build_id: "chayula_dagger", display_name: "CD",
+        class_name: "Warrior", tree_root: 0i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [s1],
+    }
+    assert validate_warm_start_results(wrong_cls, spec).is_empty()
+}

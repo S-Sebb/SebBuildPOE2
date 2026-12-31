@@ -109,9 +109,41 @@ fn roll_row_values(row: sebbuild.poe_items.AffixRow, roll_frac: f64) -> Vec<f64>
     for i in 0u64..row.range_lo.len() {
         let lo = row.range_lo[i]
         let hi = if i < row.range_hi.len() { row.range_hi[i] } else { lo }
-        vals.push(lo + (hi - lo) * frac)
+        vals.push(sebbuild.poe_items.quantize_mod_roll(lo, hi, frac))
     }
     vals
+}
+
+fn render_row_affix_text(row: sebbuild.poe_items.AffixRow, values: [f64]) -> str {
+    let norm = sebbuild.poe_items.normalize_mod_line_breaks(row.raw_html)
+    sebbuild.poe_items.render_affix_text(norm, values)
+}
+
+fn attr_fits_with_margin(avail: i32, req: i32, margin: i32) -> bool {
+    req <= 0i32 || avail >= req + margin
+}
+
+fn finalize_item_preserving_ilvl(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    it: sebbuild.poe_types.LiteralItem,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    let saved_ilvl = it.ilvl
+    let attempt = sebbuild.poe_gear_synth.clone_literal_item(it)
+    let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
+        .Some(sebbuild.poe_items.finalize_item(item_db, mut attempt, 0i32, false)?)
+    } catch {
+        sebbuild.poe_items.ItemError { .. } => .None,
+    }
+    match fin_opt {
+        .Some(fin) => {
+            let out_fin = fin
+            if saved_ilvl > 0i32 {
+                out_fin.ilvl = saved_ilvl
+            }
+            .Some(out_fin)
+        },
+        .None => .None,
+    }
 }
 
 fn stage_roll_frac(stage: sebbuild.poe_types.StageSpec) -> f64 {
@@ -209,7 +241,7 @@ priv fn build_affix_cand_raw(
     let is_weap = is_weapon_item_class(base_def.item_class)
     let is_arm = is_armour_item_class(base_def.item_class)
     let values = roll_row_values(row, roll_frac)
-    let text = sebbuild.poe_items.render_affix_text(row.raw_html, values.view_of())
+    let text = render_row_affix_text(row, values.view_of())
     let ops = sebbuild.poe_items.parse_mod_line(text, is_weap, is_arm)
 
     let stats = Vec.new<sebbuild.poe_types.StatDelta>()
@@ -574,7 +606,7 @@ pub fn build_flux_res_suffix_pool_for_base(
     for row in tbl.rows.view_of() {
         if row.is_prefix || row.level > stage.ilvl_cap { continue }
         let vals = roll_row_values(row, roll_frac)
-        let text = sebbuild.poe_items.render_affix_text(row.raw_html, vals.view_of())
+        let text = render_row_affix_text(row, vals.view_of())
         let ok_ele = is_single_ele_res_text(text)
         let ok_ch = include_chaos && is_single_chaos_res_text(text)
         if !ok_ele && !ok_ch { continue }
@@ -746,14 +778,9 @@ pub fn run_chaos_res_repair_pass(
             let .Some(sw_raw) = sebbuild.poe_gear_synth.synthesize_flux_res_swap(
                 it, bdef.implicit_effects.view_of(), stage, .Chaos, .None, base_pool.view_of(), false, true,
             ) else { continue }
-            let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
-                .Some(sebbuild.poe_items.finalize_item(world.items, mut sw_raw, 0i32, false)?)
-            } catch {
-                sebbuild.poe_items.ItemError { .. } => .None,
-            }
-            let .Some(fin_it) = fin_opt else { continue }
-            let adj_it = fin_it
-            if adj_it.ilvl < it.ilvl { adj_it.ilvl = it.ilvl }
+            let sw_src = sw_raw
+            if it.ilvl > 0i32 { sw_src.ilvl = it.ilvl }
+            let .Some(adj_it) = finalize_item_preserving_ilvl(world.items, sw_src) else { continue }
             let trial = restore_asc_choices(cur_st, sebbuild.poe_opt_repairs.with_item_replaced(cur_st, sl, adj_it))
             let r_tr = eval_state(world, spec, stage, trial)
             evals = evals + 1u64
@@ -820,7 +847,8 @@ pub fn run_chaos_res_repair_pass(
                         let cand_it = sebbuild.poe_gear_synth.clone_literal_item(it0)
                         cand_it.augments[ai] = want_rune.clone()
                         cand_it.augment_ids = []
-                        let trial = restore_asc_choices(cur_st, sebbuild.poe_opt_repairs.with_item_replaced(cur_st, asl, cand_it))
+                        let .Some(fin_cand) = finalize_item_preserving_ilvl(world.items, cand_it) else { continue }
+                        let trial = restore_asc_choices(cur_st, sebbuild.poe_opt_repairs.with_item_replaced(cur_st, asl, fin_cand))
                         let r_tr = eval_state(world, spec, stage, trial)
                         evals = evals + 1u64
                         let (ok_acc, acc_st, acc_res) = accept_chaos_trial_cand(world, stage, trial, r_tr, best_st, best_res)
@@ -911,7 +939,7 @@ pub fn build_flat_cd_body_candidates(
         for row in tbl.rows.view_of() {
             if row.level > stage.ilvl_cap { continue }
             let vals = roll_row_values(row, stage_roll_frac(stage))
-            let txt = sebbuild.poe_items.render_affix_text(row.raw_html, vals.view_of())
+            let txt = render_row_affix_text(row, vals.view_of())
             let ops = sebbuild.poe_items.parse_mod_line(txt, false, true)
             for op in ops {
                 if !op.is_local && op.stat_id == sebbuild.poe_types.STAT_FLAT_CD_S && op.val <= -1.0 {
@@ -1032,12 +1060,7 @@ priv fn synth_rare_on_base(
     // Retry finalize_item popping excess trailing augments if `cur_it` held more
     // augments than a fresh uncorrupted item's ordinary socket cap (e.g. 4 on Body, 3 on Helm).
     for _try in 0i32..6i32 {
-        let attempt = sebbuild.poe_gear_synth.clone_literal_item(out)
-        let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
-            .Some(sebbuild.poe_items.finalize_item(item_db, mut attempt, 0i32, false)?)
-        } catch {
-            sebbuild.poe_items.ItemError { .. } => .None,
-        }
+        let fin_opt = finalize_item_preserving_ilvl(item_db, out)
         match fin_opt {
             .Some(fin) => {
                 let out_fin = fin
@@ -1307,14 +1330,7 @@ pub fn run_iir_fallback_upgrade_pass(
                 let trial_it = sebbuild.poe_gear_synth.clone_literal_item(cur_it)
                 trial_it.augments[ai] = aug_name.clone()
                 trial_it.augment_ids = []
-                let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
-                    .Some(sebbuild.poe_items.finalize_item(world.items, mut trial_it, 0i32, false)?)
-                } catch {
-                    sebbuild.poe_items.ItemError { .. } => .None,
-                }
-                let .Some(fin_it) = fin_opt else { continue }
-                let adj_it = fin_it
-                if adj_it.ilvl < cur_it.ilvl { adj_it.ilvl = cur_it.ilvl }
+                let .Some(adj_it) = finalize_item_preserving_ilvl(world.items, trial_it) else { continue }
                 let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, sl, adj_it)
                 let (ok_b, _tb, _bdb) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial, stage)
                 if !ok_b { continue }
@@ -1440,7 +1456,10 @@ pub fn fit_item_bases_to_attrs(
         let av_s = raw_av_s - (if own_s_f > 0.0 { std.f64.ceil(own_s_f).to_i32() } else { 0i32 })
         let av_d = raw_av_d - (if own_d_f > 0.0 { std.f64.ceil(own_d_f).to_i32() } else { 0i32 })
         let av_i = raw_av_i - (if own_i_f > 0.0 { std.f64.ceil(own_i_f).to_i32() } else { 0i32 })
-        if it.req_str <= av_s && it.req_dex <= av_d && it.req_int <= av_i {
+        let cur_had_margin1 = attr_fits_with_margin(av_s, it.req_str, 1i32)
+            && attr_fits_with_margin(av_d, it.req_dex, 1i32)
+            && attr_fits_with_margin(av_i, it.req_int, 1i32)
+        if cur_had_margin1 {
             continue
         }
         let .Some(cur_bid) = world.items.find_base(it.base_name) else { continue }
@@ -1454,23 +1473,32 @@ pub fn fit_item_bases_to_attrs(
         let best_bid = -1i32
         let best_lv = -1i32
         let best_sc = -1.0
-        for bi in 0u64..world.items.bases.len() {
-            let b = world.items.bases[bi]
-            if b.item_class != want_cls { continue }
-            if want_dtag.len() > 0u64 && sebbuild.poe_items.armour_defence_tag(b) != want_dtag { continue }
-            if b.req_lv > stage.char_lv { continue }
-            if b.req_str > av_s || b.req_dex > av_d || b.req_int > av_i { continue }
-            if ci_on && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
-            let sc = if is_weapon_item_class(want_cls) {
-                (b.phys_min + b.phys_max) * 0.5 * (if b.base_aps > 0.0 { b.base_aps } else { 1.0 })
-            } else {
-                b.base_es * 3.0 + b.base_armour * 1.2 + b.base_evasion * 1.0
+        for margin_pass in 0i32..2i32 {
+            let req_margin = if margin_pass == 0i32 { 1i32 } else { 0i32 }
+            for bi in 0u64..world.items.bases.len() {
+                let b = world.items.bases[bi]
+                if b.item_class != want_cls { continue }
+                if want_dtag.len() > 0u64 && sebbuild.poe_items.armour_defence_tag(b) != want_dtag { continue }
+                if b.req_lv > stage.char_lv { continue }
+                if !attr_fits_with_margin(av_s, b.req_str, req_margin)
+                    || !attr_fits_with_margin(av_d, b.req_dex, req_margin)
+                    || !attr_fits_with_margin(av_i, b.req_int, req_margin)
+                {
+                    continue
+                }
+                if ci_on && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
+                let sc = if is_weapon_item_class(want_cls) {
+                    (b.phys_min + b.phys_max) * 0.5 * (if b.base_aps > 0.0 { b.base_aps } else { 1.0 })
+                } else {
+                    b.base_es * 3.0 + b.base_armour * 1.2 + b.base_evasion * 1.0
+                }
+                if b.req_lv > best_lv || (b.req_lv == best_lv && sc > best_sc) {
+                    best_lv = b.req_lv
+                    best_sc = sc
+                    best_bid = bi.to_i32()
+                }
             }
-            if b.req_lv > best_lv || (b.req_lv == best_lv && sc > best_sc) {
-                best_lv = b.req_lv
-                best_sc = sc
-                best_bid = bi.to_i32()
-            }
+            if best_bid >= 0i32 { break }
         }
         if best_bid < 0i32 { continue }
         let nb = world.items.bases[best_bid.to_u64()]
@@ -1506,21 +1534,18 @@ pub fn fit_item_bases_to_attrs(
             },
             .None => (),
         }
-        let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
-            .Some(sebbuild.poe_items.finalize_item(world.items, mut trial_it, 0i32, false)?)
-        } catch {
-            sebbuild.poe_items.ItemError { .. } => .None,
-        }
-        let .Some(fin_it) = fin_opt else { continue }
-        let adj_it = fin_it
-        if adj_it.ilvl < it.ilvl {
-            adj_it.ilvl = it.ilvl
-        }
+        let .Some(adj_it) = finalize_item_preserving_ilvl(world.items, trial_it) else { continue }
         let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, it.slot, adj_it)
         let r_tr = eval_state(world, spec, stage, trial)
         evals = evals + 1u64
+        let fixed_zero_margin = attr_fits_with_margin(av_s, adj_it.req_str, 1i32)
+            && attr_fits_with_margin(av_d, adj_it.req_dex, 1i32)
+            && attr_fits_with_margin(av_i, adj_it.req_int, 1i32)
+            && r_tr.legal
+            && (stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r_tr.sim_ehp_min))
         if (r_tr.legal && !cur_res.legal)
             || r_tr.legality_errors.len() < cur_res.legality_errors.len()
+            || fixed_zero_margin
         {
             cur_st = trial
             cur_res = r_tr
@@ -1545,23 +1570,27 @@ fn best_ehp_armour_base_id_for_attrs(
     let best_idx = -1i32
     let best_sc: f64 = -1.0
     let max_lv = if stage.ilvl_cap < stage.char_lv { stage.ilvl_cap } else { stage.char_lv }
-    for i in 0u64..item_db.bases.len() {
-        let b = item_db.bases[i]
-        if b.item_class != want_cls { continue }
-        if b.req_lv > max_lv { continue }
-        if max_str >= 0i32 && b.req_str > max_str { continue }
-        if max_dex >= 0i32 && b.req_dex > max_dex { continue }
-        if max_int >= 0i32 && b.req_int > max_int { continue }
-        if ci_active && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
-        let sc = if ci_active {
-            b.base_es * 10.0 + b.base_evasion * 0.5 + b.base_armour * 0.5 + b.req_lv.to_f64() * 0.2
-        } else {
-            b.base_es * 3.0 + b.base_armour * 1.2 + b.base_evasion * 1.0 + b.req_lv.to_f64() * 0.5
+    for margin_pass in 0i32..2i32 {
+        let req_margin = if margin_pass == 0i32 { 1i32 } else { 0i32 }
+        for i in 0u64..item_db.bases.len() {
+            let b = item_db.bases[i]
+            if b.item_class != want_cls { continue }
+            if b.req_lv > max_lv { continue }
+            if max_str >= 0i32 && !attr_fits_with_margin(max_str, b.req_str, req_margin) { continue }
+            if max_dex >= 0i32 && !attr_fits_with_margin(max_dex, b.req_dex, req_margin) { continue }
+            if max_int >= 0i32 && !attr_fits_with_margin(max_int, b.req_int, req_margin) { continue }
+            if ci_active && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
+            let sc = if ci_active {
+                b.base_es * 10.0 + b.base_evasion * 0.5 + b.base_armour * 0.5 + b.req_lv.to_f64() * 0.2
+            } else {
+                b.base_es * 3.0 + b.base_armour * 1.2 + b.base_evasion * 1.0 + b.req_lv.to_f64() * 0.5
+            }
+            if sc > best_sc {
+                best_sc = sc
+                best_idx = i.to_i32()
+            }
         }
-        if sc > best_sc {
-            best_sc = sc
-            best_idx = i.to_i32()
-        }
+        if best_idx >= 0i32 { break }
     }
     if best_idx >= 0i32 {
         .Some(best_idx.to_u16())
@@ -1774,17 +1803,26 @@ pub fn run_defensive_ehp_upgrade_pass(
             let max_lv0 = if stage.ilvl_cap < stage.char_lv { stage.ilvl_cap } else { stage.char_lv }
             let best_sh: i32 = -1i32
             let best_sh_sc: f64 = -1.0
-            for bi in 0u64..world.items.bases.len() {
-                let b = world.items.bases[bi]
-                if !sebbuild.poe_items.is_shield_class(b.item_class) { continue }
-                if b.req_lv > max_lv0 { continue }
-                if b.req_str > av_str0 || b.req_dex > av_dex0 || b.req_int > av_int0 { continue }
-                if ci_on && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
-                let sc = b.base_es * 3.0 + b.base_armour * 1.2 + b.base_evasion * 1.0 + b.req_lv.to_f64() * 2.0
-                if sc > best_sh_sc {
-                    best_sh_sc = sc
-                    best_sh = bi.to_i32()
+            for margin_pass in 0i32..2i32 {
+                let req_margin = if margin_pass == 0i32 { 1i32 } else { 0i32 }
+                for bi in 0u64..world.items.bases.len() {
+                    let b = world.items.bases[bi]
+                    if !sebbuild.poe_items.is_shield_class(b.item_class) { continue }
+                    if b.req_lv > max_lv0 { continue }
+                    if !attr_fits_with_margin(av_str0, b.req_str, req_margin)
+                        || !attr_fits_with_margin(av_dex0, b.req_dex, req_margin)
+                        || !attr_fits_with_margin(av_int0, b.req_int, req_margin)
+                    {
+                        continue
+                    }
+                    if ci_on && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
+                    let sc = b.base_es * 3.0 + b.base_armour * 1.2 + b.base_evasion * 1.0 + b.req_lv.to_f64() * 2.0
+                    if sc > best_sh_sc {
+                        best_sh_sc = sc
+                        best_sh = bi.to_i32()
+                    }
                 }
+                if best_sh >= 0i32 { break }
             }
             if best_sh >= 0i32 {
                 let sh_def = world.items.bases[best_sh.to_u64()]
@@ -1807,13 +1845,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                             trimmed_affs.push(sh_it.affixes[ti].clone())
                         }
                         sh_it.affixes = trimmed_affs
-                        let attempt_sh = sebbuild.poe_gear_synth.clone_literal_item(sh_it)
-                        let fin_sh: Option<sebbuild.poe_types.LiteralItem> = try {
-                            .Some(sebbuild.poe_items.finalize_item(world.items, mut attempt_sh, 0i32, false)?)
-                        } catch {
-                            sebbuild.poe_items.ItemError { .. } => .None,
-                        }
-                        if fin_sh is .Some(f) {
+                        if finalize_item_preserving_ilvl(world.items, sh_it) is .Some(f) {
                             sh_it = f
                             if sh_it.ilvl < stage.ilvl_cap { sh_it.ilvl = stage.ilvl_cap }
                         }
@@ -1861,21 +1893,30 @@ pub fn run_defensive_ehp_upgrade_pass(
             let best_1h_lv: i32 = -1i32
             let best_sh2: i32 = -1i32
             let best_sh2_sc: f64 = -1.0
-            for bi in 0u64..world.items.bases.len() {
-                let b = world.items.bases[bi]
-                if b.req_lv > max_lv2 { continue }
-                if b.req_str > av_s2 || b.req_dex > av_d2 || b.req_int > av_i2 { continue }
-                if b.item_class == allow_1h_cls && b.req_lv >= best_1h_lv {
-                    best_1h_lv = b.req_lv
-                    best_1h = bi.to_i32()
-                } else if sebbuild.poe_items.is_shield_class(b.item_class) {
-                    if ci_on && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
-                    let sc = b.base_es * 3.0 + b.base_armour * 1.2 + b.base_evasion * 1.0 + b.req_lv.to_f64() * 2.0
-                    if sc > best_sh2_sc {
-                        best_sh2_sc = sc
-                        best_sh2 = bi.to_i32()
+            for margin_pass in 0i32..2i32 {
+                let req_margin = if margin_pass == 0i32 { 1i32 } else { 0i32 }
+                for bi in 0u64..world.items.bases.len() {
+                    let b = world.items.bases[bi]
+                    if b.req_lv > max_lv2 { continue }
+                    if !attr_fits_with_margin(av_s2, b.req_str, req_margin)
+                        || !attr_fits_with_margin(av_d2, b.req_dex, req_margin)
+                        || !attr_fits_with_margin(av_i2, b.req_int, req_margin)
+                    {
+                        continue
+                    }
+                    if b.item_class == allow_1h_cls && b.req_lv >= best_1h_lv {
+                        best_1h_lv = b.req_lv
+                        best_1h = bi.to_i32()
+                    } else if sebbuild.poe_items.is_shield_class(b.item_class) {
+                        if ci_on && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
+                        let sc = b.base_es * 3.0 + b.base_armour * 1.2 + b.base_evasion * 1.0 + b.req_lv.to_f64() * 2.0
+                        if sc > best_sh2_sc {
+                            best_sh2_sc = sc
+                            best_sh2 = bi.to_i32()
+                        }
                     }
                 }
+                if best_1h >= 0i32 && best_sh2 >= 0i32 { break }
             }
             if best_1h >= 0i32 && best_sh2 >= 0i32 {
                 let w1_def = world.items.bases[best_1h.to_u64()]
@@ -1907,13 +1948,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                                     trimmed.push(sh_it.affixes[ti].clone())
                                 }
                                 sh_it.affixes = trimmed
-                                let att = sebbuild.poe_gear_synth.clone_literal_item(sh_it)
-                                let fin: Option<sebbuild.poe_types.LiteralItem> = try {
-                                    .Some(sebbuild.poe_items.finalize_item(world.items, mut att, 0i32, false)?)
-                                } catch {
-                                    sebbuild.poe_items.ItemError { .. } => .None,
-                                }
-                                if fin is .Some(f) {
+                                if finalize_item_preserving_ilvl(world.items, sh_it) is .Some(f) {
                                     sh_it = f
                                     if sh_it.ilvl < stage.ilvl_cap { sh_it.ilvl = stage.ilvl_cap }
                                 }
@@ -1923,13 +1958,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                                     trimmed.push(w1_it.affixes[ti].clone())
                                 }
                                 w1_it.affixes = trimmed
-                                let att = sebbuild.poe_gear_synth.clone_literal_item(w1_it)
-                                let fin: Option<sebbuild.poe_types.LiteralItem> = try {
-                                    .Some(sebbuild.poe_items.finalize_item(world.items, mut att, 0i32, false)?)
-                                } catch {
-                                    sebbuild.poe_items.ItemError { .. } => .None,
-                                }
-                                if fin is .Some(f) {
+                                if finalize_item_preserving_ilvl(world.items, w1_it) is .Some(f) {
                                     w1_it = f
                                     if w1_it.ilvl < stage.ilvl_cap { w1_it.ilvl = stage.ilvl_cap }
                                 }
@@ -1947,9 +1976,12 @@ pub fn run_defensive_ehp_upgrade_pass(
                             let r2 = eval_state(world, spec, stage, trial2)
                             evals = evals + 1u64
                             let sp_ok2 = !(cur_res.spirit_reserved <= cur_res.spirit_total + 1e-3 && r2.spirit_reserved > r2.spirit_total + 1e-3)
+                            let dps_ok2 = r2.boss_dps > 0.0 && r2.clear_dps > 0.0
+                                && (cur_res.boss_dps <= 0.0 || r2.boss_dps >= cur_res.boss_dps * 0.25)
+                                && (cur_res.clear_dps <= 0.0 || r2.clear_dps >= cur_res.clear_dps * 0.25)
                             let keep_ch2 = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(trial2, r2, stage)
                             let keep_fun2 = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r2.fun_criteria_met >= stage.min_fun_criteria
-                            if sp_ok2 && keep_ch2 && keep_fun2 && ((r2.sim_ehp_min > cur_res.sim_ehp_min + 1.0 && r2.legality_errors.len() <= cur_res.legality_errors.len()) || (r2.legal && !cur_res.legal)) {
+                            if sp_ok2 && dps_ok2 && keep_ch2 && keep_fun2 && ((r2.sim_ehp_min > cur_res.sim_ehp_min + 1.0 && r2.legality_errors.len() <= cur_res.legality_errors.len()) || (r2.legal && !cur_res.legal)) {
                                 cur_st = trial2
                                 cur_res = r2
                                 changed = true
@@ -2115,7 +2147,8 @@ pub fn run_defensive_ehp_upgrade_pass(
                         let cand_it = sebbuild.poe_gear_synth.clone_literal_item(it0)
                         cand_it.augments[ai] = want_rune.clone()
                         cand_it.augment_ids = []
-                        let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, asl, cand_it)
+                        let .Some(fin_cand) = finalize_item_preserving_ilvl(world.items, cand_it) else { continue }
+                        let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, asl, fin_cand)
                         let (ok_b, _tb, _bdb) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial, stage)
                         if !ok_b { continue }
                         let r_c = eval_state(world, spec, stage, trial)
