@@ -709,6 +709,185 @@ fn format_against_the_darkness_mod_line(key: str, val: f64) -> str {
     }
 }
 
+// Priority-1 datamine: data/poe2db_1.0/mods_json/{Emerald,Ruby,Sapphire}.json,
+// Time-Lost_{Emerald,Ruby,Sapphire,Diamond}.json, Time-Lost_*_desecrated.json.
+// Mirrors poe_jewels/pools.blood:307-351 & eval.blood:58-89 without adding a package dep.
+fn canonical_jewel_affix_key(raw_key: str) -> str {
+    let k = sebbuild.poe_types.norm_key(raw_key)
+    match k {
+        "area_of_effect" => "inc_aoe",
+        "armour_pct" => "inc_armour",
+        "attack_speed" => "inc_as",
+        "blind_effect" => "blind_effect_inc",
+        "crit_multi" => "inc_crit_dmg",
+        "critical_damage" => "inc_crit_dmg",
+        "curse_aoe" => "curse_aoe_inc",
+        "curse_mag" => "curse_mag_inc",
+        "damage_dagger" => "inc_dagger",
+        "elemental_damage" => "inc_ele",
+        "energy_shield" => "inc_es",
+        "es_pct" => "inc_es",
+        "evasion" => "inc_evasion",
+        "evasion_pct" => "inc_evasion",
+        "faster_curse_activation" => "faster_curse_activation_pct",
+        "faster_debuff_expiry" => "faster_debuff_expiry_pct",
+        "faster_es_start" => "faster_es_recharge_start",
+        "flask_life_recovery" => "flask_life_rec_inc",
+        "flask_mana_rec_inc" => "flask_mana_recovery",
+        "freeze_buildup" => "freeze_buildup_inc",
+        "ignite_mag" => "ignite_mag_inc",
+        "impale_mag" => "impale_mag_inc",
+        "inc_armour_break" => "armour_break_inc",
+        "inc_bleed_dur" => "bleed_duration_inc",
+        "inc_cast_speed" => "cast_speed",
+        "inc_ele_ailment_threshold" => "ele_ailment_threshold_inc",
+        "inc_herald_dmg" => "herald_dmg_inc",
+        "inc_minion_dmg" => "minion_inc_dmg",
+        "inc_presence_aoe" => "presence_aoe_inc",
+        "inc_proj_speed" => "proj_speed_inc",
+        "inc_stun_threshold" => "stun_threshold_inc",
+        "life_on_kill_pct" => "recover_life_on_kill",
+        "life_recoup" => "recoup_life_pct",
+        "mark_effect" => "mark_effect_inc",
+        "meta_energy_gain" => "meta_energy_gain_inc",
+        "minion_pdr" => "minion_pdr_pct",
+        "minion_speed" => "minion_attack_speed",
+        "pin_buildup" => "pin_buildup_inc",
+        "poison_mag" => "poison_mag_inc",
+        "reduced_slow_potency" => "reduced_slow_potency_pct",
+        "sand_disk_aoe" => "sand_disk_aoe_inc",
+        "sand_disk_travel_dist" => "sand_disk_travel_distance_inc",
+        "shade_duration" => "shade_dur_inc",
+        "shock_mag" => "shock_mag_inc",
+        "skill_duration" => "skill_dur_inc",
+        "stun_buildup" => "stun_buildup_inc",
+        "withered_mag" => "wither_mag_inc",
+        _ => k,
+    }
+}
+
+fn jewel_mod_affix_type(raw_key: str, is_time_lost: bool) -> str {
+    let trimmed = ascii_lower_str(raw_key.trim())
+    let stripped = if is_time_lost && trimmed.starts_with("notable:") {
+        trimmed[8u64..trimmed.len()].clone()
+    } else if is_time_lost && trimmed.starts_with("small:") {
+        trimmed[6u64..trimmed.len()].clone()
+    } else {
+        trimmed.clone()
+    }
+    let ck = canonical_jewel_affix_key(stripped)
+    if is_time_lost {
+        match ck {
+            "radius_medium" | "radius_large" => return "prefix",
+            "small_effect_pct" | "notable_effect_pct" => return "suffix",
+            // Time-Lost_Emerald.json: ModGenerationTypeID=2 (vs Emerald.json: ModGenerationTypeID=1)
+            "surpassing_chance_impale_extract" => return "suffix",
+            // Time-Lost_*_desecrated.json (8 active keys from poe_opt_jewels)
+            "armour_evasion_energy_shield" | "damage_recoup_mana" | "damage_recoup_life"
+            | "mana_pct" | "life" => return "prefix",
+            "mana_cost_efficiency" | "hit_critical" | "regenerate_life" => return "suffix",
+            _ => {}
+        }
+    }
+    match ck {
+        // 75 canonical Standard Rare prefixes (Emerald/Ruby/Sapphire; 0 cross-base conflicts)
+        "ailment_mag" | "armour_break_inc" | "blind_effect_inc" | "bow_acc_inc"
+        | "crit_ailment_mag" | "curse_aoe_inc" | "curse_mag_inc" | "faster_es_recharge_start"
+        | "herald_dmg_inc" | "ignite_mag_inc" | "impale_mag_inc" | "inc_acc"
+        | "inc_ambush" | "inc_aoe" | "inc_armour" | "inc_attack"
+        | "inc_banner_aoe" | "inc_bleed_mag" | "inc_block" | "inc_bow"
+        | "inc_chaos" | "inc_cold" | "inc_companion_dmg" | "inc_companion_life"
+        | "inc_crossbow" | "inc_dagger" | "inc_dmg_active_charm" | "inc_dmg_recent_corpse"
+        | "inc_dmg_shapeshifted" | "inc_dmg_vs_armour_broken" | "inc_dmg_vs_rare_unique" | "inc_ele"
+        | "inc_empowered" | "inc_es" | "inc_evasion" | "inc_fire"
+        | "inc_focus_es" | "inc_fragment_dmg" | "inc_hazard_dmg" | "inc_light"
+        | "inc_mace" | "inc_melee" | "inc_melee_dmg_recent_proj" | "inc_parry_dmg"
+        | "inc_phys" | "inc_plant_dmg" | "inc_proj" | "inc_proj_dmg_recent_melee"
+        | "inc_quarterstaff" | "inc_quiver_bonuses" | "inc_shield_defences" | "inc_spear"
+        | "inc_spell" | "inc_sword" | "inc_thorns_dmg" | "inc_totem_dmg"
+        | "inc_totem_life" | "inc_trap_dmg" | "inc_triggered_spell_dmg" | "inc_warcry_dmg"
+        | "mark_effect_inc" | "max_rage" | "minion_aoe" | "minion_inc_dmg"
+        | "minion_life" | "offering_life" | "pen_cold" | "pen_fire"
+        | "pen_light" | "poison_mag_inc" | "presence_aoe_inc" | "proj_speed_inc"
+        | "shock_mag_inc" | "surpassing_chance_impale_extract" | "wither_mag_inc" => "prefix",
+        // 83 canonical Standard Rare suffixes (Emerald/Ruby/Sapphire; 0 cross-base conflicts)
+        "ailment_chance_inc" | "bleed_duration_inc" | "cast_speed" | "cdr"
+        | "chain_from_terrain_chance" | "charm_charges_gained" | "charm_duration" | "chill_duration"
+        | "crossbow_reload_speed" | "curse_duration" | "damaging_ailment_duration" | "ele_ailment_duration"
+        | "ele_ailment_threshold_inc" | "es_to_ailment_threshold" | "es_to_stun_threshold" | "faster_ailment_dmg"
+        | "faster_curse_activation_pct" | "faster_debuff_expiry_pct" | "flask_charges_gained" | "flask_duration"
+        | "flask_life_rec_inc" | "flask_mana_recovery" | "fork_extra_proj_chance" | "freeze_buildup_inc"
+        | "freeze_threshold" | "hazard_rearm_chance" | "inc_armour_break_dur" | "inc_as"
+        | "inc_banner_duration" | "inc_banner_glory" | "inc_crit_dmg" | "inc_flammability_mag"
+        | "inc_knockback_dist" | "inc_life_leeched" | "inc_life_regen_rate" | "inc_mana_leeched"
+        | "inc_ms" | "inc_totem_placement_speed" | "life_flask_charges_gained" | "mace_stun_buildup"
+        | "mana_cost_to_life_pct" | "mana_flask_charges_gained" | "mana_on_kill_pct" | "mana_regen_pct"
+        | "mark_duration" | "mark_use_speed" | "max_cold_res" | "max_fire_res"
+        | "max_impales" | "max_light_res" | "meta_energy_gain_inc" | "minion_attack_speed"
+        | "minion_chaos_res" | "minion_crit_dmg" | "minion_ele_res" | "minion_pdr_pct"
+        | "mom_pct" | "offering_duration" | "parried_debuff_duration" | "pin_buildup_inc"
+        | "poison_duration" | "quarterstaff_freeze_buildup" | "rage_on_melee_hit" | "rage_when_hit"
+        | "recoup_life_pct" | "recover_life_on_kill" | "reduced_slow_potency_pct" | "sand_disk_aoe_inc"
+        | "sand_disk_travel_distance_inc" | "shade_dur_inc" | "shade_life" | "shock_chance_inc"
+        | "shock_duration" | "skill_dur_inc" | "stun_buildup_inc" | "stun_threshold_during_parry"
+        | "stun_threshold_inc" | "stun_threshold_no_recent_stun" | "surpassing_chance_fissure" | "surpassing_chance_pierce"
+        | "trap_cdr" | "warcry_cdr" | "warcry_speed" => "suffix",
+        _ => "",
+    }
+}
+
+fn classify_standard_rare_is_magic(jewel: sebbuild.poe_types.JewelRecord, is_corrupted_eff: bool) -> bool {
+    if !is_corrupted_eff { return false }
+    let n = jewel.mod_keys.len()
+    if n < 1u64 || n > 2u64 { return false }
+    let p = 0i32
+    let s = 0i32
+    for k in jewel.mod_keys {
+        let af = jewel_mod_affix_type(k, false)
+        if af == "prefix" {
+            p = p + 1i32
+        } else if af == "suffix" {
+            s = s + 1i32
+        } else {
+            return false
+        }
+    }
+    p <= 1i32 && s <= 1i32
+}
+
+fn classify_time_lost_is_magic(jewel: sebbuild.poe_types.JewelRecord, is_corrupted_eff: bool) -> bool {
+    if !is_corrupted_eff { return false }
+    let rl = ascii_lower_str(jewel.ring_name.trim())
+    let has_radius_mod = rl == "medium" || rl == "greater" || rl == "large" || rl == "grand"
+    let p = 0i32
+    let s = 0i32
+    let mcount = jewel.mod_keys.len()
+    for i in 0u64..mcount {
+        let k = jewel.mod_keys[i]
+        if k == "radius_medium" || k == "radius_large" {
+            has_radius_mod = true
+            continue
+        }
+        let raw_tgt = if i < jewel.mod_targets.len() { ascii_lower_str(jewel.mod_targets[i].trim()) } else { "" }
+        if raw_tgt == "desecrated" {
+            return false
+        }
+        let af = jewel_mod_affix_type(k, true)
+        if af == "prefix" {
+            p = p + 1i32
+        } else if af == "suffix" {
+            s = s + 1i32
+        } else {
+            return false
+        }
+    }
+    if has_radius_mod {
+        p = p + 1i32
+    }
+    let total = p + s
+    total >= 1i32 && total <= 2i32 && p <= 1i32 && s <= 1i32
+}
+
 fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix: str, ilvl: i32) -> str {
     let imps = Vec.new<str>()
     if !jewel.corrupt_implicit_key.is_empty() {
@@ -746,7 +925,9 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
         .TimeLost => {
             let base_name = normalize_time_lost_base_name(jewel.base_name)
             let title = if jewel.name.is_empty() { base_name.clone() } else { jewel.name.clone() }
-            lines.push("Rarity: RARE")
+            let is_corrupted_eff = has_imp || jewel.is_corrupted
+            let is_magic = classify_time_lost_is_magic(jewel, is_corrupted_eff)
+            lines.push(if is_magic { "Rarity: MAGIC" } else { "Rarity: RARE" })
             lines.push(title)
             lines.push(base_name)
             lines.push(format_jewel_ilvl_line(ilvl))
@@ -784,7 +965,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
                     lines.push("Small Passive Skills in Radius also grant ${format_rare_mod_line(k, v)}")
                 }
             }
-            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+            if is_corrupted_eff { lines.push("Corrupted") }
         }
         .PrismOfBelief => {
             lines.push("Rarity: UNIQUE")
@@ -1015,7 +1196,8 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
         .StandardRare => {
             let base = if jewel.base_name.is_empty() { "Emerald" } else { jewel.base_name.clone() }
             let mcount = jewel.mod_keys.len()
-            let is_magic = jewel.is_corrupted && mcount <= 2u64
+            let is_corrupted_eff = has_imp || jewel.is_corrupted
+            let is_magic = classify_standard_rare_is_magic(jewel, is_corrupted_eff)
             lines.push(if is_magic { "Rarity: MAGIC" } else { "Rarity: RARE" })
             lines.push("${rare_name_prefix} ${base}")
             lines.push(base)
@@ -1026,7 +1208,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
                 let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
                 lines.push(format_rare_mod_line(k, v))
             }
-            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+            if is_corrupted_eff { lines.push("Corrupted") }
         }
     }
 

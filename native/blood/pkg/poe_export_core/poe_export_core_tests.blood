@@ -1477,3 +1477,156 @@ test "W19A-11: Split Personality reads keystone_name before skill_name and never
     assert !sp_empty_txt.contains("Duelist")
     assert !sp_empty_txt.contains("starting point")
 }
+
+test "W20A-11: affix-aware rarity for corrupted standard and Time-Lost jewels" {
+    // 1. Standard corrupted jewel with 2 prefixes -> Rarity: RARE (NOT MAGIC)
+    let std_2p = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 2491i32,
+        name: "Emerald",
+        base_name: "Emerald",
+        is_corrupted: true,
+        mod_keys: ["inc_attack", "inc_ele"],
+        mod_vals: [10.0, 12.0],
+    }
+    let std_2p_txt = format_pob2_jewel(std_2p, "Rare")
+    assert std_2p_txt.starts_with("Rarity: RARE\n")
+    assert !std_2p_txt.starts_with("Rarity: MAGIC\n")
+
+    // Standard corrupted jewel with 2 suffixes -> Rarity: RARE (NOT MAGIC)
+    let std_2s = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 2491i32,
+        name: "Emerald",
+        base_name: "Emerald",
+        is_corrupted: true,
+        mod_keys: ["attack_speed", "crit_multi"],
+        mod_vals: [4.0, 15.0],
+    }
+    let std_2s_txt = format_pob2_jewel(std_2s, "Rare")
+    assert std_2s_txt.starts_with("Rarity: RARE\n")
+
+    // 2. Standard corrupted jewel with 1 prefix + 1 suffix -> Rarity: MAGIC
+    let std_1p1s = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 2491i32,
+        name: "Emerald",
+        base_name: "Emerald",
+        is_corrupted: true,
+        mod_keys: ["inc_attack", "attack_speed"],
+        mod_vals: [10.0, 4.0],
+    }
+    let std_1p1s_txt = format_pob2_jewel(std_1p1s, "Rare")
+    assert std_1p1s_txt.starts_with("Rarity: MAGIC\n")
+
+    // 3. Time-Lost corrupted jewel with 1 prefix (small) + 1 suffix (notable) -> Rarity: MAGIC
+    let tl_1p1s = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Ruby",
+        base_name: "Ruby",
+        is_corrupted: true,
+        mod_keys: ["inc_fire", "inc_crit_dmg"],
+        mod_vals: [2.0, 8.0],
+        mod_targets: ["small", "notable"],
+    }
+    let tl_1p1s_txt = format_pob2_jewel(tl_1p1s, "Rare")
+    assert tl_1p1s_txt.starts_with("Rarity: MAGIC\n")
+
+    // Time-Lost corrupted jewel with 2 prefixes -> Rarity: RARE
+    let tl_2p = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Ruby",
+        base_name: "Ruby",
+        is_corrupted: true,
+        mod_keys: ["inc_fire", "inc_aoe"],
+        mod_vals: [2.0, 3.0],
+        mod_targets: ["small", "notable"],
+    }
+    let tl_2p_txt = format_pob2_jewel(tl_2p, "Rare")
+    assert tl_2p_txt.starts_with("Rarity: RARE\n")
+
+    // Time-Lost corrupted jewel with 3 mods (medium radius prefix + small prefix + Potency suffix) -> Rarity: RARE
+    let tl_3m = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Ruby",
+        base_name: "Ruby",
+        ring_name: "medium",
+        is_corrupted: true,
+        mod_keys: ["inc_cold", "small_effect_pct"],
+        mod_vals: [5.0, 20.0],
+        mod_targets: ["small", "small"],
+    }
+    let tl_3m_txt = format_pob2_jewel(tl_3m, "Rare")
+    assert tl_3m_txt.starts_with("Rarity: RARE\n")
+
+    // Time-Lost corrupted jewel with 1 prefix + Potency suffix (small radius) -> Rarity: MAGIC
+    let tl_pot = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Ruby",
+        base_name: "Ruby",
+        ring_name: "small",
+        is_corrupted: true,
+        mod_keys: ["inc_fire", "small_effect_pct"],
+        mod_vals: [2.0, 20.0],
+        mod_targets: ["small", "small"],
+    }
+    let tl_pot_txt = format_pob2_jewel(tl_pot, "Rare")
+    assert tl_pot_txt.starts_with("Rarity: MAGIC\n")
+
+    // Time-Lost corrupted jewel with desecrated target -> Rarity: RARE
+    let tl_des = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Ruby",
+        base_name: "Ruby",
+        is_corrupted: true,
+        mod_keys: ["inc_fire", "mana_cost_efficiency"],
+        mod_vals: [2.0, 3.0],
+        mod_targets: ["small", "desecrated"],
+    }
+    let tl_des_txt = format_pob2_jewel(tl_des, "Rare")
+    assert tl_des_txt.starts_with("Rarity: RARE\n")
+
+    // Time-Lost uncorrupted jewel with 1 prefix + 1 suffix -> Rarity: RARE (matches eval.blood)
+    let tl_uncorr = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Ruby",
+        base_name: "Ruby",
+        is_corrupted: false,
+        mod_keys: ["inc_fire", "inc_crit_dmg"],
+        mod_vals: [2.0, 8.0],
+        mod_targets: ["small", "notable"],
+    }
+    let tl_uncorr_txt = format_pob2_jewel(tl_uncorr, "Rare")
+    assert tl_uncorr_txt.starts_with("Rarity: RARE\n")
+
+    // Time-Lost vs StandardRare divergence: surpassing_chance_impale_extract
+    // Emerald.json: gen=1 (prefix); Time-Lost_Emerald.json: gen=2 (suffix)
+    let sr_impale_p = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 2491i32,
+        name: "Emerald",
+        base_name: "Emerald",
+        is_corrupted: true,
+        mod_keys: ["surpassing_chance_impale_extract", "inc_attack"],
+        mod_vals: [8.0, 10.0],
+    }
+    assert format_pob2_jewel(sr_impale_p, "Rare").starts_with("Rarity: RARE\n")
+
+    let tl_impale_s = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Emerald",
+        base_name: "Emerald",
+        is_corrupted: true,
+        mod_keys: ["surpassing_chance_impale_extract", "inc_attack"],
+        mod_vals: [3.0, 2.0],
+        mod_targets: ["notable", "small"],
+    }
+    assert format_pob2_jewel(tl_impale_s, "Rare").starts_with("Rarity: MAGIC\n")
+}
