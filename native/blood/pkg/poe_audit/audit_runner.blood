@@ -1872,6 +1872,10 @@ fn parse_single_build_doc(
     let link = c.opt_str("link")? ?? ""
 
     let passive_ids = Vec.new<i32>()
+    let shared_passive_ids = Vec.new<i32>()
+    let ws1_passive_ids = Vec.new<i32>()
+    let ws2_passive_ids = Vec.new<i32>()
+    let ws3_passive_ids = Vec.new<i32>()
     let tooltip_blobs = Vec.new<str>()
     match c.opt_field("passives")? {
         .Some(pa) => {
@@ -1880,16 +1884,36 @@ fn parse_single_build_doc(
                 match it.next_elem()? {
                     .Some(pe) => {
                         let pid_s = pe.opt_str("id")? ?? ""
-                        if !pid_s.is_empty() {
+                        let rid_opt: Option<i32> = if !pid_s.is_empty() {
                             match res.node_str_to_raw_id.lookup(pid_s) {
-                                .Some(rid) => passive_ids.push(rid),
-                                .None => {
-                                    match parse_i32_ascii(pid_s) {
-                                        .Some(rid) => passive_ids.push(rid),
-                                        .None => {},
-                                    }
-                                },
+                                .Some(rid) => .Some(rid),
+                                .None => parse_i32_ascii(pid_s),
                             }
+                        } else {
+                            .None
+                        }
+                        let ws_val: i32 = match pe.opt_field("weapon_set")? {
+                            .Some(wc) => match wc.kind()? {
+                                .Number => wc.as_i64()?.to_i32(),
+                                .Str => parse_i32_ascii(wc.as_str()?) ?? 0i32,
+                                _ => 0i32,
+                            },
+                            .None => 0i32,
+                        }
+                        match rid_opt {
+                            .Some(rid) => {
+                                passive_ids.push(rid)
+                                if ws_val == 1i32 {
+                                    ws1_passive_ids.push(rid)
+                                } else if ws_val == 2i32 {
+                                    ws2_passive_ids.push(rid)
+                                } else if ws_val == 3i32 {
+                                    ws3_passive_ids.push(rid)
+                                } else {
+                                    shared_passive_ids.push(rid)
+                                }
+                            },
+                            .None => {},
                         }
                         let at = pe.opt_str("additional_text")? ?? ""
                         if !at.is_empty() { tooltip_blobs.push(at) }
@@ -1980,6 +2004,11 @@ fn parse_single_build_doc(
             tooltip_blobs: tooltip_blobs,
             known_unequipped_skills: [],
             allow_empty_pob_link: allow_empty_pob_link,
+            has_ws_passive_split: true,
+            shared_passive_ids: shared_passive_ids,
+            ws1_passive_ids: ws1_passive_ids,
+            ws2_passive_ids: ws2_passive_ids,
+            ws3_passive_ids: ws3_passive_ids,
         },
         skill_supports,
     )
@@ -2417,6 +2446,17 @@ fn load_pillar4_xml_stages_with_root_and_text(
     for i in 0u64..n {
         let sp = specs[i]
         let title = sebbuild.poe_pob_runner.elem_get_attr(sp, "title") ?? ""
+        let class_id_opt = parse_i32_ascii((sebbuild.poe_pob_runner.elem_get_attr(sp, "classId") ?? "").trim())
+        let asc_id_opt = parse_i32_ascii((sebbuild.poe_pob_runner.elem_get_attr(sp, "ascendClassId") ?? "").trim())
+        let asc_int_id = sebbuild.poe_pob_runner.elem_get_attr(sp, "ascendancyInternalId") ?? ""
+        let has_cls_id = match (class_id_opt, asc_id_opt) {
+            (.Some(_), .Some(_)) => true,
+            (.Some(_), .None) => true,
+            (.None, .Some(_)) => true,
+            (.None, .None) => !asc_int_id.is_empty(),
+        }
+        let parsed_class_id = class_id_opt ?? -1i32
+        let parsed_asc_id = asc_id_opt ?? -1i32
         let pids = Vec.new<i32>()
         let nodes_s = sebbuild.poe_pob_runner.elem_get_attr(sp, "nodes") ?? ""
         parse_csv_i32s(nodes_s, mut pids)
@@ -2534,6 +2574,10 @@ fn load_pillar4_xml_stages_with_root_and_text(
             int_override_nodes: int_ov_nodes,
             mastery_node_effects: me_pairs,
             variant_override_effects: vo_pairs,
+            has_class_identity: has_cls_id,
+            class_id: parsed_class_id,
+            ascend_class_id: parsed_asc_id,
+            ascendancy_internal_id: asc_int_id,
         })
     }
     (out, .Some(root), xml_text)
@@ -3521,6 +3565,7 @@ priv fn is_dead_arch_line(
     has_spell: bool,
     has_shapeshift: bool,
     has_bow: bool,
+    has_quiver: bool,
     has_xbow: bool,
     has_mace: bool,
     has_axe: bool,
@@ -3542,6 +3587,7 @@ priv fn is_dead_arch_line(
     if (low.contains("trap") || low.contains("mine")) && !low.contains("determine") && !has_trap_mine { return true }
     if low.contains("grenade") && !has_grenade { return true }
     if (low.contains("crossbow") || low.contains("bolt") || low.contains("ammunition")) && !has_xbow { return true }
+    if low.contains("quiver") && !has_quiver { return true }
     if low.contains("projectile") && !(has_proj || has_bow || has_xbow) { return true }
     if low.contains("with bows") && !has_bow { return true }
     if (low.contains("with maces") || low.contains("mace slam")) && !has_mace { return true }
@@ -3570,6 +3616,7 @@ fn compute_dead_archetype_passives(
     // Collect active weapon classes (equipped take priority over spec.allowed_weapon_classes)
     let eq_classes = Vec.new<str>()
     let has_dw = false
+    let has_eq_quiver = false
     for ws in 1i32..4i32 {
         let mh_cls = ""
         let oh_cls = ""
@@ -3588,6 +3635,9 @@ fn compute_dead_archetype_passives(
                 let c = lookup_base_class_for_item(res, it)
                 if !c.is_empty() {
                     oh_cls = c.clone()
+                    if sebbuild.poe_export_core.ascii_lower_str(c).contains("quiver") {
+                        has_eq_quiver = true
+                    }
                     if is_any_weapon_class(c) && !sebbuild.poe_audit_core.str_vec_contains(eq_classes.view_of(), c) {
                         eq_classes.push(c)
                     }
@@ -3631,7 +3681,16 @@ fn compute_dead_archetype_passives(
     if eq_classes.is_empty() {
         has_dw = spec.dual_wield_allowed && !has_2h
     }
-    // Skill tags
+    // Skill tags (Ready Stance check mirrors poe_sim/evaluator.blood:3717-3726, 5703-5706)
+    let has_ready_stance_source = false
+    for sk in st.skills {
+        if !sk.enabled { continue }
+        let sn_norm = sebbuild.poe_types.norm_key(sk.name)
+        if sn_norm == "gladiator's prowess" || sn_norm == "bloodied blade" || sn_norm == "sand scour" {
+            has_ready_stance_source = true
+        }
+    }
+    let has_quiver = has_bow || has_eq_quiver
     let has_parry = false
     let has_warcry = false
     let has_minion = false
@@ -3643,6 +3702,7 @@ fn compute_dead_archetype_passives(
     let has_shapeshift = false
     for sk in st.skills {
         if !sk.enabled { continue }
+        let sn_norm = sebbuild.poe_types.norm_key(sk.name)
         let snl = sebbuild.poe_export_core.ascii_lower_str(sk.name)
         if snl.contains("parry") { has_parry = true }
         if snl.contains("cry") { has_warcry = true }
@@ -3657,7 +3717,12 @@ fn compute_dead_archetype_passives(
                     if si < res.gem_db.skills.len() {
                         let sp = res.gem_db.skills[si]
                         if sp.is_warcry { has_warcry = true }
-                        if sp.is_projectile { has_proj = true }
+                        if sp.is_projectile {
+                            // Priority-1 Charged_Slash.txt: projectiles only fire from Ready Stance.
+                            if sn_norm != "charged slash" || has_ready_stance_source {
+                                has_proj = true
+                            }
+                        }
                         if sp.is_spell { has_spell = true }
                         let gc = sebbuild.poe_export_core.ascii_lower_str(sp.gem_class)
                         if gc.contains("minion") { has_minion = true }
@@ -3688,7 +3753,7 @@ fn compute_dead_archetype_passives(
                         has_parry, has_warcry, has_dw, has_1h, has_2h,
                         has_minion, has_totem, has_trap_mine, has_grenade,
                         has_proj, has_spell, has_shapeshift,
-                        has_bow, has_xbow, has_mace, has_axe, has_spear,
+                        has_bow, has_quiver, has_xbow, has_mace, has_axe, has_spear,
                         has_qstaff, has_claw, has_flail, has_wand, has_dagger, has_sword,
                     ) {
                         break false
@@ -4932,6 +4997,27 @@ fn collect_stage_expected_passives(st: sebbuild.poe_types.BuildState) -> Set<i32
     exp
 }
 
+fn filter_doc_passive_ids(
+    pids: [i32],
+    exp_nids: Set<i32>,
+    st: sebbuild.poe_types.BuildState,
+    tree_root: i32,
+    res: AuditResources,
+    jm_opt: Option<JsonStageSimMeta>,
+) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(pids.len())
+    for pid in pids {
+        if !exp_nids.contains(pid)
+            && (is_allowed_implicit_passive(pid, tree_root, res)
+                || is_selected_mc_option(pid, exp_nids, st, res)
+                || is_selected_legacy_wm_any(pid, st, jm_opt)) {
+            continue
+        }
+        out.push(pid)
+    }
+    out
+}
+
 fn normalize_doc_for_core_audit_with_meta(
     doc: sebbuild.poe_audit_core.Pillar4BuildDoc,
     sr: sebbuild.poe_types.UnifiedStageResult,
@@ -4941,16 +5027,11 @@ fn normalize_doc_for_core_audit_with_meta(
     jm_opt: Option<JsonStageSimMeta>,
 ) -> sebbuild.poe_audit_core.Pillar4BuildDoc {
     let exp_nids = collect_stage_expected_passives(sr.state)
-    let filtered_pids = Vec.with_capacity<i32>(doc.passive_ids.len())
-    for pid in doc.passive_ids {
-        if !exp_nids.contains(pid)
-            && (is_allowed_implicit_passive(pid, tree_root, res)
-                || is_selected_mc_option(pid, exp_nids, sr.state, res)
-                || is_selected_legacy_wm_any(pid, sr.state, jm_opt)) {
-            continue
-        }
-        filtered_pids.push(pid)
-    }
+    let filtered_pids = filter_doc_passive_ids(doc.passive_ids.view_of(), exp_nids, sr.state, tree_root, res, jm_opt)
+    let filt_shared = filter_doc_passive_ids(doc.shared_passive_ids.view_of(), exp_nids, sr.state, tree_root, res, jm_opt)
+    let filt_ws1 = filter_doc_passive_ids(doc.ws1_passive_ids.view_of(), exp_nids, sr.state, tree_root, res, jm_opt)
+    let filt_ws2 = filter_doc_passive_ids(doc.ws2_passive_ids.view_of(), exp_nids, sr.state, tree_root, res, jm_opt)
+    let filt_ws3 = filter_doc_passive_ids(doc.ws3_passive_ids.view_of(), exp_nids, sr.state, tree_root, res, jm_opt)
 
     let norm_items = if !is_zh_tw {
         doc.item_names.clone()
@@ -5015,6 +5096,11 @@ fn normalize_doc_for_core_audit_with_meta(
         tooltip_blobs: doc.tooltip_blobs.clone(),
         known_unequipped_skills: doc.known_unequipped_skills.clone(),
         allow_empty_pob_link: doc.allow_empty_pob_link,
+        has_ws_passive_split: doc.has_ws_passive_split,
+        shared_passive_ids: filt_shared,
+        ws1_passive_ids: filt_ws1,
+        ws2_passive_ids: filt_ws2,
+        ws3_passive_ids: filt_ws3,
     }
 }
 
@@ -5219,6 +5305,10 @@ fn filter_xml_stage_implicit_passives_with_meta(
         int_override_nodes: xs.int_override_nodes.clone(),
         mastery_node_effects: xs.mastery_node_effects.clone(),
         variant_override_effects: norm_vo_pairs,
+        has_class_identity: xs.has_class_identity,
+        class_id: xs.class_id,
+        ascend_class_id: xs.ascend_class_id,
+        ascendancy_internal_id: xs.ascendancy_internal_id.clone(),
     }
 }
 
@@ -5398,6 +5488,134 @@ fn xml_gem_is_enabled(g_el: sebbuild.poe_pob_runner.XmlElem) -> bool {
     raw != "false" && raw != "0"
 }
 
+fn normalize_xml_mod_line(raw_ln: str) -> str {
+    let cur = raw_ln.trim()
+    while true {
+        if cur.starts_with("{crafted}") {
+            cur = cur[9u64..cur.len()].trim()
+        } else if cur.starts_with("{desecrated}") {
+            cur = cur[12u64..cur.len()].trim()
+        } else if cur.starts_with("{fractured}") {
+            cur = cur[11u64..cur.len()].trim()
+        } else {
+            break
+        }
+    }
+    if cur.starts_with("Mageblood Legacy (") {
+        let sep_opt: Option<u64> = try { .Some(cur.find("): ")?) } catch { std.NotFound { .. } => .None }
+        if sep_opt is .Some(idx) {
+            cur = cur[(idx + 3u64)..cur.len()].trim()
+        }
+    }
+    sebbuild.poe_export_core.ascii_lower_str(cur)
+}
+
+fn check_xml_item_mods_parity(
+    sname: str,
+    item_set_num: u64,
+    pob_sl: str,
+    it: sebbuild.poe_types.LiteralItem,
+    item_txt: str,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let xml_lines = Set.new<str>()
+    let crafted_count = 0u64
+    for raw_ln in item_txt.lines() {
+        let trimmed = raw_ln.trim()
+        if trimmed.is_empty() { continue }
+        if trimmed.starts_with("{crafted}") {
+            crafted_count = crafted_count + 1u64
+        }
+        let norm = normalize_xml_mod_line(trimmed)
+        if !norm.is_empty() {
+            xml_lines.insert(norm)
+        }
+    }
+
+    let missing = Vec.new<str>()
+    let seen_miss = Set.new<str>()
+    let expected_raw = Vec.new<str>()
+    for aff in it.affixes {
+        for ln in aff.text.lines() {
+            expected_raw.push(ln.clone())
+        }
+    }
+    for uln in it.unique_lines {
+        for ln in uln.lines() {
+            expected_raw.push(ln.clone())
+        }
+    }
+    for iln in it.implicit_lines_override {
+        expected_raw.push(iln.clone())
+    }
+    for cln in it.corrupted_implicit_lines {
+        expected_raw.push(cln.clone())
+    }
+    if !it.anoint_name.trim().is_empty() {
+        expected_raw.push("Allocates ${it.anoint_name.trim()}")
+    }
+    for raw in expected_raw {
+        let clean = raw.trim()
+        if clean.is_empty() || sebbuild.poe_export_core.is_hidden_datamine_line(clean) { continue }
+        if clean == "Corrupted" || clean == "Sanctified" { continue }
+        let norm = normalize_xml_mod_line(clean)
+        if !norm.is_empty() && !xml_lines.contains(norm) && seen_miss.insert(norm) {
+            missing.push(clean)
+        }
+    }
+    if !missing.is_empty() {
+        let sample = Vec.new<str>()
+        let lim = if missing.len() < 4u64 { missing.len() } else { 4u64 }
+        for i in 0u64..lim { sample.push(missing[i].clone()) }
+        let joined = std.text.join(sample, "; ")
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, sname, "XML_ITEM_MODS_MISMATCH",
+            "PoB2 XML ItemSet[$item_set_num] slot '$pob_sl' ('${it.name}') missing ${missing.len()} modifier line(s): [$joined]",
+        )
+    }
+    if !it.augments.is_empty() && crafted_count < it.augments.len() {
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, sname, "XML_ITEM_MODS_MISMATCH",
+            "PoB2 XML ItemSet[$item_set_num] slot '$pob_sl' ('${it.name}') has $crafted_count crafted augment line(s), expected >= ${it.augments.len()}",
+        )
+    }
+}
+
+fn parse_ws3_note_passives_for_stage(
+    notes_text: str,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    let sname_low = sebbuild.poe_export_core.ascii_lower_str(sr.stage_name.trim())
+    if sname_low.is_empty() || notes_text.is_empty() {
+        return out
+    }
+    let pfx_paren = "- $sname_low ("
+    let pfx_colon = "- $sname_low:"
+    for raw_ln in notes_text.lines() {
+        let trimmed = raw_ln.trim()
+        let low = sebbuild.poe_export_core.ascii_lower_str(trimmed)
+        if !low.starts_with(pfx_paren) && !low.starts_with(pfx_colon) {
+            continue
+        }
+        let idx_opt: Option<u64> = try { .Some(trimmed.find("WS3 Passives:")?) } catch { std.NotFound { .. } => .None }
+        match idx_opt {
+            .Some(pos) => {
+                let after = trimmed[(pos + 13u64)..trimmed.len()]
+                let end_opt: Option<u64> = try { .Some(after.find("|")?) } catch { std.NotFound { .. } => .None }
+                let csv = match end_opt {
+                    .Some(ep) => after[0u64..ep].trim(),
+                    .None => after.trim(),
+                }
+                parse_csv_i32s(csv, mut out)
+                return out
+            },
+            .None => {},
+        }
+    }
+    out
+}
+
 fn audit_pillar_4_xml_parity_with_meta(
     stages: [sebbuild.poe_types.UnifiedStageResult],
     full_stages: [sebbuild.poe_types.UnifiedStageResult],
@@ -5407,6 +5625,10 @@ fn audit_pillar_4_xml_parity_with_meta(
     res: AuditResources,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
+    let xml_notes_text = match sebbuild.poe_pob_runner.elem_find_child(root, "Notes") {
+        .Some(ne) => ne.text.clone(),
+        .None => "",
+    }
     let items_el_opt = sebbuild.poe_pob_runner.elem_find_child(root, "Items")
     let xml_items_by_id = Map.new<str, str>()
     let item_sets = Vec.new<sebbuild.poe_pob_runner.XmlElem>()
@@ -5478,6 +5700,8 @@ fn audit_pillar_4_xml_parity_with_meta(
                                         mut findings, 4i32, .Critical, sname, "XML_ITEM_MISMATCH",
                                         "PoB2 XML ItemSet[${idx + 1u64}] slot '$pob_sl' item text does not match '${it.name}' ('${it.base_name}')",
                                     )
+                                } else {
+                                    check_xml_item_mods_parity(sname, idx + 1u64, pob_sl, it, item_txt, mut findings)
                                 }
                             },
                             .None => {
@@ -5619,6 +5843,23 @@ fn audit_pillar_4_xml_parity_with_meta(
                     missing_asc_disc.push(nid)
                 }
             }
+            if has_mm {
+                match jm_opt {
+                    .Some(jm) => {
+                        if jm.ws1_mastery_node > 0i32
+                            && !sebbuild.poe_audit_core.i32_vec_contains(xml_spec_nodes.view_of(), jm.ws1_mastery_node)
+                            && seen_miss_ad.insert(jm.ws1_mastery_node) {
+                            missing_asc_disc.push(jm.ws1_mastery_node)
+                        }
+                        if jm.ws2_mastery_node > 0i32
+                            && !sebbuild.poe_audit_core.i32_vec_contains(xml_spec_nodes.view_of(), jm.ws2_mastery_node)
+                            && seen_miss_ad.insert(jm.ws2_mastery_node) {
+                            missing_asc_disc.push(jm.ws2_mastery_node)
+                        }
+                    },
+                    .None => {},
+                }
+            }
             if !missing_asc_disc.is_empty() {
                 let sample = Vec.new<str>()
                 let lim_ad = if missing_asc_disc.len() < 5u64 { missing_asc_disc.len() } else { 5u64 }
@@ -5630,10 +5871,46 @@ fn audit_pillar_4_xml_parity_with_meta(
                 )
             }
             // Independent per-weapon-set XML passive parity (catches swapped WS1/WS2 allocations).
-            check_xml_ws_passive_parity_with_meta(sname, idx + 1u64, "WeaponSet1", 1i32, st.ws1_nodes.view_of(), xml_ws1_nodes.view_of(), st, tree_root, res, jm_opt, mut findings)
-            check_xml_ws_passive_parity_with_meta(sname, idx + 1u64, "WeaponSet2", 2i32, st.ws2_nodes.view_of(), xml_ws2_nodes.view_of(), st, tree_root, res, jm_opt, mut findings)
-            if !xml_ws3_nodes.is_empty() || !st.ws3_nodes.is_empty() {
+            let eff_exp_ws1 = st.ws1_nodes.clone()
+            let eff_exp_ws2 = st.ws2_nodes.clone()
+            if has_mm {
+                match jm_opt {
+                    .Some(jm) => {
+                        if jm.ws1_mastery_node != jm.ws2_mastery_node {
+                            if jm.ws1_mastery_node > 0i32 && !sebbuild.poe_audit_core.i32_vec_contains(eff_exp_ws1.view_of(), jm.ws1_mastery_node) {
+                                eff_exp_ws1.push(jm.ws1_mastery_node)
+                            }
+                            if jm.ws2_mastery_node > 0i32 && !sebbuild.poe_audit_core.i32_vec_contains(eff_exp_ws2.view_of(), jm.ws2_mastery_node) {
+                                eff_exp_ws2.push(jm.ws2_mastery_node)
+                            }
+                        }
+                    },
+                    .None => {},
+                }
+            }
+            check_xml_ws_passive_parity_with_meta(sname, idx + 1u64, "WeaponSet1", 1i32, eff_exp_ws1.view_of(), xml_ws1_nodes.view_of(), st, tree_root, res, jm_opt, mut findings)
+            check_xml_ws_passive_parity_with_meta(sname, idx + 1u64, "WeaponSet2", 2i32, eff_exp_ws2.view_of(), xml_ws2_nodes.view_of(), st, tree_root, res, jm_opt, mut findings)
+            if !xml_ws3_nodes.is_empty() {
                 check_xml_ws_passive_parity_with_meta(sname, idx + 1u64, "WeaponSet3", 3i32, st.ws3_nodes.view_of(), xml_ws3_nodes.view_of(), st, tree_root, res, jm_opt, mut findings)
+            } else if !st.ws3_nodes.is_empty() {
+                let notes_ws3 = parse_ws3_note_passives_for_stage(xml_notes_text, sr)
+                let missing_ws3 = Vec.new<i32>()
+                let seen_m3 = Set.new<i32>()
+                for nid in st.ws3_nodes {
+                    if !sebbuild.poe_audit_core.i32_vec_contains(notes_ws3.view_of(), nid) && seen_m3.insert(nid) {
+                        missing_ws3.push(nid)
+                    }
+                }
+                if !missing_ws3.is_empty() {
+                    let sample = Vec.new<str>()
+                    let lim_3 = if missing_ws3.len() < 5u64 { missing_ws3.len() } else { 5u64 }
+                    for mi in 0u64..lim_3 { sample.push("${missing_ws3[mi]}") }
+                    let s_joined = std.text.join(sample, ", ")
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, sname, "XML_WS_PASSIVES_MISMATCH",
+                        "PoB2 XML Spec[${idx + 1u64}] WeaponSet3 missing ${missing_ws3.len()} passive node(s) from both <WeaponSet3> and <Notes>: [$s_joined]",
+                    )
+                }
             }
 
             // Jewel sockets
@@ -6453,6 +6730,87 @@ fn paid_ws_node_count_with_tree(
     if raw > free { raw - free } else { 0i32 }
 }
 
+fn resolve_audit_ascendancy_id(raw_asc: str) -> str {
+    let s = raw_asc.trim()
+    match s {
+        "Master at Arms" => "Duelist1",
+        "Knight" => "Duelist2",
+        "Martial Artist" => "Monk1",
+        "Invoker" => "Monk2",
+        "Acolyte of Chayula" => "Monk3",
+        "Deadeye" => "Ranger1",
+        "Pathfinder" => "Ranger3",
+        "Titan" => "Warrior1",
+        "Warbringer" => "Warrior2",
+        "Tactician" => "Mercenary1",
+        "Amazon" => "Huntress1",
+        _ => s,
+    }
+}
+
+fn expected_xml_class_identity(
+    res: AuditResources,
+    spec: sebbuild.poe_types.BuildSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> (i32, i32, str) {
+    let c_id = -1i32
+    let a_id = 0i32
+    let a_name = ""
+    let raw_asc = st.ascendancy.trim()
+    let norm_asc = if !raw_asc.is_empty() {
+        resolve_audit_ascendancy_id(raw_asc)
+    } else if !st.asc_nodes.is_empty() && !spec.allowed_ascendancies.is_empty() {
+        resolve_audit_ascendancy_id(spec.allowed_ascendancies[0])
+    } else {
+        ""
+    }
+    let found_cls = false
+    if res.has_tree {
+        for ci in 0u64..res.raw_tree.classes.len() {
+            let cls = res.raw_tree.classes[ci]
+            if cls.name == spec.class_name {
+                c_id = ci.to_i32()
+                found_cls = true
+                if !norm_asc.is_empty() {
+                    for ai in 0u64..cls.ascendancies.len() {
+                        let asc = cls.ascendancies[ai]
+                        if asc.id == norm_asc || asc.name == norm_asc {
+                            a_id = (ai + 1u64).to_i32()
+                            a_name = asc.name.clone()
+                            break
+                        }
+                    }
+                }
+                break
+            }
+        }
+    }
+    if !found_cls {
+        c_id = sebbuild.poe_export_core.pob2_class_internal_id(spec.class_name, -1i32)
+    }
+    if norm_asc.is_empty() {
+        return (c_id, 0i32, "")
+    }
+    if a_name.is_empty() {
+        a_name = sebbuild.poe_export_core.loc_ascendancy(norm_asc, .En)
+        if a_id == 0i32 {
+            a_id = match norm_asc {
+                "Duelist1" | "Monk1" | "Ranger1" | "Warrior1" | "Mercenary1" | "Huntress1" => 1i32,
+                "Duelist2" | "Monk2" | "Warrior2" => 2i32,
+                "Monk3" | "Ranger3" => 3i32,
+                _ => 1i32,
+            }
+        }
+    }
+    let asc_int = sebbuild.poe_export_core.pob2_ascendancy_internal_id(
+        spec.class_name,
+        a_name,
+        a_id,
+        norm_asc,
+    )
+    (c_id, a_id, asc_int)
+}
+
 fn build_stage_contexts_with_opts(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
@@ -6769,6 +7127,8 @@ fn build_stage_contexts_with_opts(
             }
         }
 
+        let (exp_class_id, exp_asc_class_id, exp_asc_int_id) = expected_xml_class_identity(res, spec, st)
+
         ctxs.push(sebbuild.poe_audit_core.StageAuditContext {
             stage_spec: sp_opt,
             is_fast_mode: results.config.is_fast,
@@ -6828,6 +7188,9 @@ fn build_stage_contexts_with_opts(
             unverified_item_skills: unverified_item_skills,
             prev_stage: prev_sr_opt.clone(),
             earlier_stages: earlier_stages,
+            expected_class_id: exp_class_id,
+            expected_ascend_class_id: exp_asc_class_id,
+            expected_ascendancy_internal_id: exp_asc_int_id,
         })
     }
     ctxs

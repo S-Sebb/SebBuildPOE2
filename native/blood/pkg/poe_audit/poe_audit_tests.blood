@@ -3888,3 +3888,266 @@ test "W23B-03 reject unselected isFree Weapon Mastery and synthesize isMultipleC
         std.sys.Fs.remove(tmp_dir)?
     }
 }
+
+test "w24b03 r20 legacy wm parity, ws3 notes, build ws split, item mods, class identity, quiver & charged slash dead nodes" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let ch_xml_text = std.sys.Fs.read_text(std.path.join(ch_dir, "pob2/chayula_dagger_1.0.xml"))?
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+        let ma_dir = "../../builds/maa_sword_zh_tw"
+        let ma_loaded = load_results_from_dir(ma_dir, ma_spec.pob_stem)?
+        let ma_xml_text = std.sys.Fs.read_text(std.path.join(ma_dir, "pob2/maa_sword_1.0.xml"))?
+        let ma_metas = load_json_stage_sim_metas(std.path.join(ma_dir, "${ma_spec.build_id}_unified_results.json"))
+
+        // 0. Both committed packs MUST keep exact CI baseline findings.
+        let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
+        let ch_sum = format_audit_summary_json("chayula_dagger", 10i32, ch_rep)
+        assert ch_rep.critical_count == 0i32
+        assert ch_rep.high_count == 1i32
+        assert ch_sum.contains("\"4\":0")
+        let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
+        let ma_sum = format_audit_summary_json("maa_sword", 10i32, ma_rep)
+        assert ma_rep.critical_count == 0i32
+        assert ma_rep.high_count == 2i32
+        assert ma_sum.contains("\"2\":0")
+        assert ma_sum.contains("\"4\":0")
+
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild-w24b03-test")
+        std.sys.Fs.make_dir_all(tmp_dir)?
+        let tmp_ch_xml = std.path.join(tmp_dir, "chayula_dagger_1.0.xml")
+
+        // 1. R20 Code 5 #1: Removing legacy Weapon Mastery 46444 from MAA Stage 6 Spec.nodes AND WeaponSet1
+        //    MUST fail XML_PASSIVES_MISMATCH and XML_WS_PASSIVES_MISMATCH.
+        let s6_ws1_orig = "5920,9737,24813,31419,35787,36522,45488,46444,52442,57774,59767"
+        let s6_ws1_drop = "5920,9737,24813,31419,35787,36522,45488,52442,57774,59767"
+        let s6_spec_drop = replace_first_substr(ma_xml_text, ",46444,", ",")
+        assert s6_spec_drop != ma_xml_text
+        let ma_wm_dropped = replace_first_substr(s6_spec_drop, s6_ws1_orig, s6_ws1_drop)
+        assert ma_wm_dropped != s6_spec_drop
+        let ma_wm_drop_root = sebbuild.poe_pob_runner.parse_xml(ma_wm_dropped)?
+        let f_wm_drop = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity_with_meta(
+            ma_loaded.results.stages.view_of(),
+            ma_loaded.results.stages.view_of(),
+            ma_metas.view_of(),
+            ma_wm_drop_root,
+            ma_loaded.results.tree_root,
+            res,
+            mut f_wm_drop,
+        )
+        assert has_finding_code_sev(f_wm_drop.view_of(), "XML_PASSIVES_MISMATCH", .Critical)
+        assert find_finding_msg(f_wm_drop.view_of(), "XML_PASSIVES_MISMATCH").contains("46444")
+        assert has_finding_code_sev(f_wm_drop.view_of(), "XML_WS_PASSIVES_MISMATCH", .Critical)
+        assert find_finding_msg(f_wm_drop.view_of(), "XML_WS_PASSIVES_MISMATCH").contains("46444")
+
+        // 1b. Shared mastery (Stage 2: WS1 == WS2 == 13437) removed from Spec.nodes MUST fail XML_PASSIVES_MISMATCH.
+        let s2_drop = replace_first_substr(ma_xml_text, ",13437,", ",")
+        assert s2_drop != ma_xml_text
+        let s2_drop_root = sebbuild.poe_pob_runner.parse_xml(s2_drop)?
+        let f_s2_drop = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity_with_meta(
+            [ma_loaded.results.stages[1u64].clone()],
+            ma_loaded.results.stages.view_of(),
+            ma_metas.view_of(),
+            s2_drop_root,
+            ma_loaded.results.tree_root,
+            res,
+            mut f_s2_drop,
+        )
+        assert has_finding_code_sev(f_s2_drop.view_of(), "XML_PASSIVES_MISMATCH", .Critical)
+        assert find_finding_msg(f_s2_drop.view_of(), "XML_PASSIVES_MISMATCH").contains("13437")
+
+        // 2. R20 Code 5 #2: WS3 passives exported into <Notes> (no <WeaponSet3> element).
+        let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
+        let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
+        let sr_ws3 = make_synth_stage(6i32, "Act 6", .Campaign, "Master at Arms", [], empty_items, empty_skills, 100.0)
+        sr_ws3.state.ws3_nodes.push(991i32)
+        sr_ws3.state.ws3_nodes.push(992i32)
+        let ws3_notes_ok = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Tree><Spec title=\"Stage 06 Act 6 Lv65\" nodes=\"\"><WeaponSet1 nodes=\"\"/><WeaponSet2 nodes=\"\"/></Spec></Tree><Notes>- Act 6 (Lv65): Boss 1 DPS | WS3 Passives: 991,992 | IIR 0%</Notes></PathOfBuilding2>",
+        )?
+        let f_ws3_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_ws3.clone()], ws3_notes_ok, ma_loaded.results.tree_root, res, mut f_ws3_ok)
+        assert !has_finding_code(f_ws3_ok.view_of(), "XML_WS_PASSIVES_MISMATCH")
+
+        let ws3_notes_miss = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Tree><Spec title=\"Stage 06 Act 6 Lv65\" nodes=\"\"><WeaponSet1 nodes=\"\"/><WeaponSet2 nodes=\"\"/></Spec></Tree><Notes>- Act 6 (Lv65): Boss 1 DPS | WS3 Passives: 991 | IIR 0%</Notes></PathOfBuilding2>",
+        )?
+        let f_ws3_miss = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_ws3.clone()], ws3_notes_miss, ma_loaded.results.tree_root, res, mut f_ws3_miss)
+        assert has_finding_code_sev(f_ws3_miss.view_of(), "XML_WS_PASSIVES_MISMATCH", .Critical)
+        assert find_finding_msg(f_ws3_miss.view_of(), "XML_WS_PASSIVES_MISMATCH").contains("992")
+
+        let ws3_elem_miss = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Tree><Spec title=\"Stage 06 Act 6 Lv65\" nodes=\"991\"><WeaponSet1 nodes=\"\"/><WeaponSet2 nodes=\"\"/><WeaponSet3 nodes=\"991\"/></Spec></Tree><Notes>- Act 6 (Lv65): Boss 1 DPS | WS3 Passives: 991,992</Notes></PathOfBuilding2>",
+        )?
+        let f_ws3_elem = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_ws3], ws3_elem_miss, ma_loaded.results.tree_root, res, mut f_ws3_elem)
+        assert has_finding_code_sev(f_ws3_elem.view_of(), "XML_WS_PASSIVES_MISMATCH", .Critical)
+        assert find_finding_msg(f_ws3_elem.view_of(), "XML_WS_PASSIVES_MISMATCH").contains("992")
+
+        // 3. R20 Code 5 #3: Pillar4BuildDoc weapon_set passive split + Chayula Act 1 area_attacks58 mutation.
+        let ch_act1_path = std.path.join(ch_dir, "stages/Chayula_Dagger_Act_1.build")
+        let ch_act1_text = std.sys.Fs.read_text(ch_act1_path)?
+        let ch_s1 = ch_loaded.results.stages[0u64]
+        let (doc_ok, _) = parse_single_build_doc(1i32, "Act 1", ch_act1_text, ch_s1.state.skills.view_of(), res, false)?
+        assert doc_ok.has_ws_passive_split
+        assert !doc_ok.ws1_passive_ids.is_empty()
+        let norm_ok = normalize_doc_for_core_audit(doc_ok, ch_s1, ch_loaded.results.tree_root, false, res)
+        let f_bws_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_doc(ch_s1, norm_ok, .En, mut f_bws_ok)
+        assert !has_finding_code(f_bws_ok.view_of(), "BUILD_WS_PASSIVE_MISMATCH")
+
+        let ch_act1_mut2 = replace_first_substr(
+            ch_act1_text,
+            "\"weapon_set\": 1",
+            "\"weapon_set\": 2",
+        )
+        assert ch_act1_mut2 != ch_act1_text
+        let (doc_bad, _) = parse_single_build_doc(1i32, "Act 1", ch_act1_mut2, ch_s1.state.skills.view_of(), res, false)?
+        assert doc_bad.has_ws_passive_split
+        let norm_bad = normalize_doc_for_core_audit(doc_bad, ch_s1, ch_loaded.results.tree_root, false, res)
+        let f_bws_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_doc(ch_s1, norm_bad, .En, mut f_bws_bad)
+        assert has_finding_code_sev(f_bws_bad.view_of(), "BUILD_WS_PASSIVE_MISMATCH", .Critical)
+
+        // 4. R20 Code 5 #4: Deleting "57% increased Physical Damage" from Chayula XML item 1 triggers XML_ITEM_MODS_MISMATCH.
+        let ch_mod_drop = replace_first_substr(ch_xml_text, "57% increased Physical Damage\n", "")
+        assert ch_mod_drop != ch_xml_text
+        let ch_mod_drop_root = sebbuild.poe_pob_runner.parse_xml(ch_mod_drop)?
+        let f_imod_drop = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(
+            [ch_s1.clone()],
+            ch_mod_drop_root,
+            ch_loaded.results.tree_root,
+            res,
+            mut f_imod_drop,
+        )
+        assert has_finding_code_sev(f_imod_drop.view_of(), "XML_ITEM_MODS_MISMATCH", .Critical)
+        assert find_finding_msg(f_imod_drop.view_of(), "XML_ITEM_MODS_MISMATCH").contains("57% increased Physical Damage")
+
+        // 4b. Deleting a {crafted} augment line from Chayula Stage 10 Weapon 1 triggers XML_ITEM_MODS_MISMATCH.
+        let ch_aug_drop = replace_first_substr(
+            ch_xml_text,
+            "{crafted}50% increased Attack Damage against Rare or Unique Enemies\n",
+            "",
+        )
+        assert ch_aug_drop != ch_xml_text
+        let ch_aug_drop_root = sebbuild.poe_pob_runner.parse_xml(ch_aug_drop)?
+        let f_aug_drop = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity_with_meta(
+            [ch_loaded.results.stages[9u64].clone()],
+            ch_loaded.results.stages.view_of(),
+            [],
+            ch_aug_drop_root,
+            ch_loaded.results.tree_root,
+            res,
+            mut f_aug_drop,
+        )
+        assert has_finding_code_sev(f_aug_drop.view_of(), "XML_ITEM_MODS_MISMATCH", .Critical)
+
+        // 5. R20 Code 5 #5: XML <Spec> classId, ascendClassId, ascendancyInternalId parity.
+        let ch_xml_mut_cls = replace_first_substr(
+            ch_xml_text,
+            "ascendClassId=\"3\" ascendancyInternalId=\"Monk3\"",
+            "ascendClassId=\"0\" ascendancyInternalId=\"\"",
+        )
+        assert ch_xml_mut_cls != ch_xml_text
+        std.sys.Fs.write(tmp_ch_xml, std.bytes.of_str(ch_xml_mut_cls))?
+        let f_cls_load = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let (ch_cls_xs, _, _) = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_cls_load)
+        assert ch_cls_xs.len() == 10u64
+        assert ch_cls_xs[1u64].has_class_identity
+        assert ch_cls_xs[1u64].class_id == 10i32
+        assert ch_cls_xs[1u64].ascend_class_id == 0i32
+        assert ch_cls_xs[1u64].ascendancy_internal_id == ""
+        let (exp_cid, exp_aid, exp_aint) = expected_xml_class_identity(res, ch_spec, ch_loaded.results.stages[1u64].state)
+        assert exp_cid == 10i32
+        assert exp_aid == 3i32
+        assert exp_aint == "Monk3"
+        let s2_cls_filt = filter_xml_stage_implicit_passives(
+            ch_cls_xs[1u64], ch_loaded.results.stages[1u64], ch_loaded.results.tree_root, res,
+        )
+        assert s2_cls_filt.has_class_identity
+        assert s2_cls_filt.class_id == 10i32
+        assert s2_cls_filt.ascend_class_id == 0i32
+        let f_cls = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_xml_with_contexts(
+            [ch_loaded.results.stages[1u64].clone()],
+            [sebbuild.poe_audit_core.StageAuditContext {
+                expected_class_id: exp_cid,
+                expected_ascend_class_id: exp_aid,
+                expected_ascendancy_internal_id: exp_aint,
+            }],
+            [s2_cls_filt],
+            mut f_cls,
+        )
+        assert has_finding_code_sev(f_cls.view_of(), "XML_CLASS_IDENTITY_MISMATCH", .Critical)
+
+        // 6. R20 MAA 1 #1 & #2: Dead-node quiver filtering & Charged Slash Ready Stance gate.
+        let q_line = "increased bonuses gained from equipped quiver"
+        assert is_dead_arch_line(
+            q_line,
+            false, false, false, true, false,
+            false, false, false, false,
+            false, false, false,
+            false, false, false, false, false, false,
+            false, false, false, false, false, true,
+        )
+        assert !is_dead_arch_line(
+            q_line,
+            false, false, false, true, false,
+            false, false, false, false,
+            false, false, false,
+            true, true, false, false, false, false,
+            false, false, false, false, false, false,
+        )
+        let empty_ov_kind = Map.new<i32, bool>()
+        let empty_ov_tgt = Map.new<i32, i32>()
+        let cs_sk = sebbuild.poe_types.EquippedSkill {
+            name: "Charged Slash",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        }
+        let rs_sk = sebbuild.poe_types.EquippedSkill {
+            name: "Gladiator's Prowess",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        }
+        let proj_nid = 0i32
+        for ri in 0u64..res.raw_tree.nodes.len() {
+            let nd = res.raw_tree.nodes[ri]
+            if !nd.ascendancy_id.is_empty() || nd.class_start_index >= 0i32 || nd.is_generic_attribute || nd.is_jewel_socket || nd.stats.is_empty() { continue }
+            let all_proj = for sline in nd.stats {
+                let low = sebbuild.poe_export_core.ascii_lower_str(sebbuild.poe_tree_data.clean_stat_text(sline))
+                if low.trim().is_empty() { continue }
+                if !low.contains("projectile") { break false }
+            } else {
+                true
+            }
+            if all_proj && nd.raw_id > 0i32 {
+                proj_nid = nd.raw_id
+                break
+            }
+        }
+        assert proj_nid > 0i32
+        // 61356 is Master Fletching (quiver notable)
+        let sr_no_rs = make_synth_stage(1i32, "Act 1", .Campaign, "", [], empty_items, [cs_sk.clone()], 10.0)
+        sr_no_rs.state.shared_nodes.push(61356i32)
+        sr_no_rs.state.shared_nodes.push(proj_nid)
+        let dead_no_rs = compute_dead_archetype_passives(sr_no_rs.state, ma_spec, res, empty_ov_kind, empty_ov_tgt)
+        assert dead_no_rs >= 2i32
+
+        let sr_with_rs = make_synth_stage(1i32, "Act 1", .Campaign, "", [], empty_items, [cs_sk, rs_sk], 10.0)
+        sr_with_rs.state.shared_nodes.push(proj_nid)
+        let dead_with_rs = compute_dead_archetype_passives(sr_with_rs.state, ma_spec, res, empty_ov_kind, empty_ov_tgt)
+        assert dead_with_rs == 0i32
+
+        std.sys.Fs.remove(tmp_ch_xml)?
+        std.sys.Fs.remove(tmp_dir)?
+    }
+}
