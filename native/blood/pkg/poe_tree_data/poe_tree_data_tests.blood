@@ -1708,3 +1708,125 @@ test "W28B-01 R24 Favourable Odds, Molten Carapace, Recoup Speed, Remorseless, a
     // Verify Vile Wounds exact parsed output (currently unparsed/0 deltas — no spurious leak into generic damage)
     assert p30695.deltas.len() == 0u64
 }
+
+test "W29B-02 R25 Beidat, Sacred Flow, Cadigan's Forge, Ruinic Helm, Insulating Hide, Thickened Arteries, Distilled Power" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all_arch = ArchetypeMask.all()
+
+    // 1. R25 Code 1 #1: Beidat's ascendancies (36564 Gaze, 24039 Hand, 46644 Will)
+    let n36564 = raw.nodes[find_raw_node_idx(raw, 36564i32)]
+    assert n36564.name == "Beidat's Gaze"
+    let p36564 = parse_node_stats(.Notable, n36564.name, n36564.stats.view_of(), all_arch)
+    assert p36564.missed_count == 0i32
+    assert p36564.unparsed_lines.len() == 0u64
+    assert lookup_delta(p36564.deltas.view_of(), sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT) == 33.0
+    assert lookup_delta(p36564.deltas.view_of(), sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM) == 6.0
+    assert lookup_delta(p36564.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLAT) == 0.0
+    assert lookup_delta(p36564.deltas.view_of(), sebbuild.poe_types.STAT_MANA_FLAT) == 0.0
+
+    let n24039 = raw.nodes[find_raw_node_idx(raw, 24039i32)]
+    assert n24039.name == "Beidat's Hand"
+    let p24039 = parse_node_stats(.Notable, n24039.name, n24039.stats.view_of(), all_arch)
+    assert p24039.missed_count == 0i32
+    assert p24039.unparsed_lines.len() == 0u64
+    assert lookup_delta(p24039.deltas.view_of(), sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT) == 33.0
+    assert lookup_delta(p24039.deltas.view_of(), sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM) == 8.0
+    assert lookup_delta(p24039.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLAT) == 0.0
+    assert lookup_delta(p24039.deltas.view_of(), sebbuild.poe_types.STAT_ES_FLAT) == 0.0
+
+    let n46644 = raw.nodes[find_raw_node_idx(raw, 46644i32)]
+    assert n46644.name == "Beidat's Will"
+    let p46644 = parse_node_stats(.Notable, n46644.name, n46644.stats.view_of(), all_arch)
+    assert p46644.missed_count == 0i32
+    assert p46644.unparsed_lines.len() == 0u64
+    assert lookup_delta(p46644.deltas.view_of(), sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT) == 33.0
+    assert lookup_delta(p46644.deltas.view_of(), sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM) == 25.0
+    assert lookup_delta(p46644.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLAT) == 0.0
+    assert lookup_delta(p46644.deltas.view_of(), sebbuild.poe_types.STAT_SPIRIT) == 0.0
+
+    // Additive life reservation across multiple Beidat nodes
+    let beidat_sum = sebbuild.poe_types.StatBlock.new()
+    for d in p36564.deltas.view_of() { beidat_sum.add(d.id, d.val) }
+    for d in p24039.deltas.view_of() { beidat_sum.add(d.id, d.val) }
+    for d in p46644.deltas.view_of() { beidat_sum.add(d.id, d.val) }
+    assert beidat_sum.get(sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT) == 99.0
+    assert beidat_sum.get(sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM) == 6.0
+    assert beidat_sum.get(sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM) == 8.0
+    assert beidat_sum.get(sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM) == 25.0
+    assert beidat_sum.get(sebbuild.poe_types.STAT_LIFE_FLAT) == 0.0
+
+    // 2. R25 Code 1 #2: Sacred Flow (16204) -> STAT_SPIRIT_PER_EMPTY_CHARM_SLOT = 40.0, STAT_SPIRIT = 0.0
+    let n16204 = raw.nodes[find_raw_node_idx(raw, 16204i32)]
+    assert n16204.name == "Sacred Flow"
+    let p16204 = parse_node_stats(.Notable, n16204.name, n16204.stats.view_of(), all_arch)
+    assert p16204.missed_count == 0i32
+    assert p16204.unparsed_lines.len() == 0u64
+    assert lookup_delta(p16204.deltas.view_of(), sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT) == 40.0
+    assert lookup_delta(p16204.deltas.view_of(), sebbuild.poe_types.STAT_SPIRIT) == 0.0
+
+    // 3. R25 Code 1 #4: Target: Cadigan's Forge (15622) -> STAT_CADIGANS_FORGE_FLAG = 1.0, no Cost Efficiency leak
+    let n15622 = raw.nodes[find_raw_node_idx(raw, 15622i32)]
+    assert n15622.name == "Target: Cadigan's Forge"
+    let p15622 = parse_node_stats(.Notable, n15622.name, n15622.stats.view_of(), all_arch)
+    assert lookup_delta(p15622.deltas.view_of(), sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG) == 1.0
+    assert lookup_delta(p15622.deltas.view_of(), sebbuild.poe_types.STAT_COST_EFFICIENCY) == 0.0
+    assert lookup_delta(p15622.deltas.view_of(), sebbuild.poe_types.STAT_MANA_COST_EFF) == 0.0
+
+    // 4. R25 Code 1 #5: Ruinic Helm (18959) -> STAT_RUINIC_HELM_AR_TO_ES_DENOM = 8.0, STAT_ES_FLAT = 0.0
+    let n18959 = raw.nodes[find_raw_node_idx(raw, 18959i32)]
+    assert n18959.name == "Ruinic Helm"
+    let p18959 = parse_node_stats(.Notable, n18959.name, n18959.stats.view_of(), all_arch)
+    assert p18959.missed_count == 0i32
+    assert p18959.unparsed_lines.len() == 0u64
+    assert lookup_delta(p18959.deltas.view_of(), sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM) == 8.0
+    assert lookup_delta(p18959.deltas.view_of(), sebbuild.poe_types.STAT_ES_FLAT) == 0.0
+
+    // 5. R25 Code 1 #6: Insulating Hide (48649) & shapeshift siblings must not leak in human form
+    let n48649 = raw.nodes[find_raw_node_idx(raw, 48649i32)]
+    assert n48649.name == "Insulating Hide"
+    let p48649 = parse_node_stats(.Notable, n48649.name, n48649.stats.view_of(), all_arch)
+    assert lookup_delta(p48649.deltas.view_of(), sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START) == 0.0
+    assert lookup_delta(p48649.deltas.view_of(), sebbuild.poe_types.STAT_ES_RECHARGE_RATE) == 0.0
+    assert lookup_delta(p48649.deltas.view_of(), sebbuild.poe_types.STAT_ARMOUR_TO_ELE) == 0.0
+
+    let ss_ids: [i32; 4] = [27216i32, 60619i32, 41338i32, 43460i32]
+    for nid in ss_ids {
+        let nd = raw.nodes[find_raw_node_idx(raw, nid)]
+        let parsed = parse_node_stats(.Notable, nd.name, nd.stats.view_of(), all_arch)
+        assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START) == 0.0
+        assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_ES_RECHARGE_RATE) == 0.0
+        assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_ARMOUR_TO_ELE) == 0.0
+    }
+
+    // 6. R25 Code 1 #7: Thickened Arteries (35849) verbatim tree-1.0.0.json wording is:
+    //    "Regenerate 0.5% of maximum Life per second" + "40% increased Life Regeneration Rate while stationary".
+    //    Stand Ground (6304) verbatim line is "Regenerate 1% of maximum Life per second while stationary".
+    let n35849 = raw.nodes[find_raw_node_idx(raw, 35849i32)]
+    assert n35849.name == "Thickened Arteries"
+    let p35849 = parse_node_stats(.Notable, n35849.name, n35849.stats.view_of(), all_arch)
+    assert lookup_delta(p35849.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_REGEN_PCT) == 0.5
+    assert lookup_delta(p35849.deltas.view_of(), sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE) == 0.0
+    assert lookup_delta(p35849.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY) == 0.0
+
+    let n6304 = raw.nodes[find_raw_node_idx(raw, 6304i32)]
+    assert n6304.name == "Stand Ground"
+    let p6304 = parse_node_stats(.Notable, n6304.name, n6304.stats.view_of(), all_arch)
+    assert lookup_delta(p6304.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY) == 1.0
+    assert lookup_delta(p6304.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_REGEN_PCT) == 0.0
+
+    // 7. R25 Chayula 3 #3: Distilled Power (4544) & Lavianga's Brew (8607) conditional mana-flask cost efficiency
+    let n4544 = raw.nodes[find_raw_node_idx(raw, 4544i32)]
+    assert n4544.name == "Distilled Power"
+    let p4544 = parse_node_stats(.Notable, n4544.name, n4544.stats.view_of(), all_arch)
+    assert lookup_delta(p4544.deltas.view_of(), sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY) == 0.0
+    assert lookup_delta(p4544.deltas.view_of(), sebbuild.poe_types.STAT_MANA_COST_EFF) == 0.0
+    assert lookup_delta(p4544.deltas.view_of(), sebbuild.poe_types.STAT_COST_EFFICIENCY) == 0.0
+    assert lookup_delta(p4544.deltas.view_of(), sebbuild.poe_types.STAT_INT) == 10.0
+
+    let n8607 = raw.nodes[find_raw_node_idx(raw, 8607i32)]
+    assert n8607.name == "Lavianga's Brew"
+    let p8607 = parse_node_stats(.Notable, n8607.name, n8607.stats.view_of(), all_arch)
+    assert lookup_delta(p8607.deltas.view_of(), sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY) == 0.0
+    assert lookup_delta(p8607.deltas.view_of(), sebbuild.poe_types.STAT_MANA_COST_EFF) == 0.0
+    assert lookup_delta(p8607.deltas.view_of(), sebbuild.poe_types.STAT_COST_EFFICIENCY) == 0.0
+}

@@ -1634,6 +1634,49 @@ fn parse_clause(
             .None => {}
         }
     }
+    // W29B-02: R25 Code 1 #1 Beidat's ascendancies (36564 Gaze, 24039 Hand, 46644 Will)
+    if starts_with_sub(sl, "reserves ") && contains_sub(sl, "% of life") {
+        match extract_first_num(sl) {
+            .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT, v); return 0i32 }
+            .None => {}
+        }
+    }
+    if contains_sub(sl, "per ") && contains_sub(sl, "maximum life") {
+        if contains_sub(sl, "to maximum mana per ") {
+            match extract_num_after(sl, "per ") {
+                .Some(d) => { add_delta(mut out, sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM, d); return 0i32 }
+                .None => {}
+            }
+        }
+        if contains_sub(sl, "to maximum energy shield per ") {
+            match extract_num_after(sl, "per ") {
+                .Some(d) => { add_delta(mut out, sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM, d); return 0i32 }
+                .None => {}
+            }
+        }
+        if contains_sub(sl, "to maximum spirit per ") {
+            match extract_num_after(sl, "per ") {
+                .Some(d) => { add_delta(mut out, sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM, d); return 0i32 }
+                .None => {}
+            }
+        }
+    }
+    // W29B-02: R25 Code 1 #4 Target: Cadigan's Forge (15622) body-armour Runic Ward
+    if contains_sub(sl, "to maximum runic ward per ") && contains_sub(sl, "on equipped body armour") {
+        set_flag(mut out, sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG, 1.0)
+        return 0i32
+    }
+    if contains_sub(sl, "runic ward cost efficiency") && contains_sub(sl, "no base reservation") {
+        set_flag(mut out, sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG, 1.0)
+        return 0i32
+    }
+    // W29B-02: R25 Code 1 #5 Ruinic Helm (18959) helmet Armour to Energy Shield
+    if contains_sub(sl, "to maximum energy shield per ") && contains_sub(sl, "armour on equipped helmet") {
+        match extract_num_after(sl, "per ") {
+            .Some(d) => { add_delta(mut out, sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM, d); return 0i32 }
+            .None => {}
+        }
+    }
 
     // 4. Boss-only stats (single canonical bucket)
     if contains_sub(sl, "increased critical damage bonus against unique enemies") {
@@ -2318,6 +2361,11 @@ fn parse_clause(
         }
     }
     if contains_sub(sl, "cost efficiency") || contains_sub(sl, "reduced mana cost") || contains_sub(sl, "reduced life cost") {
+        // W29B-02: R25 Chayula 3 #3 Distilled Power (4544) & Lavianga's Brew (8607) conditional mana-flask efficiency,
+        // and Target: Cadigan's Forge (15622) Runic Ward cost efficiency.
+        if contains_sub(sl, "if you've used a mana flask") || contains_sub(sl, "past 8 seconds") || contains_sub(sl, "recently") || contains_sub(sl, "runic ward") {
+            return 0i32
+        }
         match extract_first_num(sl) {
             .Some(v) => {
                 if !contains_word(sl, "totem") && !contains_sub(sl, "on low mana") {
@@ -2350,6 +2398,13 @@ fn parse_clause(
     if contains_sub(sl, "skills gain a base life cost equal to base mana cost") {
         set_flag(mut out, sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST, 1.0)
         return 0i32
+    }
+    // W29B-02: R25 Code 1 #2 Sacred Flow (16204) Spirit per empty Charm slot
+    if contains_word(sl, "spirit") && (contains_sub(sl, "empty charm slot") || contains_sub(sl, "empty charm slots")) {
+        match extract_first_num(sl) {
+            .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT, v); return 0i32 }
+            .None => {}
+        }
     }
     if (contains_sub(sl, "reservation efficiency") || contains_word(sl, "spirit")) && !contains_sub(sl, "per ") {
         match extract_first_num(sl) {
@@ -2472,11 +2527,19 @@ fn parse_clause(
         } else {
             match extract_first_num(sl) {
                 .Some(v) => {
-                    if contains_sub(sl, "faster start") && !contains_sub(sl, "stunned recently") && !contains_sub(sl, "not on full life") {
-                        add_delta(mut out, sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START, v); return 0i32
+                    if contains_sub(sl, "faster start") {
+                        // W29B-02: R25 Code 1 #6 Insulating Hide (48649) & shapeshift siblings must not leak in human form
+                        // or fall through to STAT_ES_RECHARGE_RATE.
+                        if !contains_sub(sl, "stunned recently") && !contains_sub(sl, "not on full life") && !contains_sub(sl, "while shapeshifted") {
+                            add_delta(mut out, sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START, v)
+                        }
+                        return 0i32
                     }
                     if !contains_sub(sl, "more") && !contains_sub(sl, "low energy shield") {
-                        add_delta(mut out, sebbuild.poe_types.STAT_ES_RECHARGE_RATE, v); return 0i32
+                        if !contains_sub(sl, "while shapeshifted") {
+                            add_delta(mut out, sebbuild.poe_types.STAT_ES_RECHARGE_RATE, v)
+                        }
+                        return 0i32
                     }
                 }
                 .None => {}
@@ -2530,6 +2593,7 @@ fn parse_clause(
                     }
                 } else if contains_sub(sl, "of maximum life per second") {
                     if contains_sub(sl, "while surrounded") { add_delta(mut out, sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_SURROUNDED, v); return 0i32 }
+                    if contains_sub(sl, "while stationary") { add_delta(mut out, sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY, v); return 0i32 }
                     if !contains_sub(sl, "while ") && !contains_sub(sl, "if you") && !contains_sub(sl, "when ") && !contains_sub(sl, "remnant") && !is_totem_or_companion_cond(sl) {
                         add_delta(mut out, sebbuild.poe_types.STAT_LIFE_REGEN_PCT, v); return 0i32
                     }
@@ -2601,6 +2665,8 @@ fn parse_clause(
         }
     }
     if contains_sub(sl, "armour also applies to") && !is_totem_or_companion_cond(sl) {
+        // W29B-02: R25 Code 1 #6 Insulating Hide (48649) & shapeshift siblings must not leak in human form.
+        if contains_sub(sl, "while shapeshifted") { return 0i32 }
         match extract_first_num(sl) {
             .Some(v) => {
                 if contains_sub(sl, "elemental") { add_delta(mut out, sebbuild.poe_types.STAT_ARMOUR_TO_ELE, v); return 0i32 }
@@ -2653,7 +2719,7 @@ fn parse_clause(
             .None => {}
         }
     }
-    if contains_sub(sl, "maximum life") && !is_non_player_recipient(sl) && !contains_sub(sl, "thorns") && !is_non_max_pool_mod(sl) {
+    if contains_sub(sl, "maximum life") && !is_non_player_recipient(sl) && !contains_sub(sl, "thorns") && !contains_sub(sl, "per ") && !is_non_max_pool_mod(sl) {
         match extract_first_num(sl) {
             .Some(v) => {
                 if contains_sub(sl, "support gems socketed") {
