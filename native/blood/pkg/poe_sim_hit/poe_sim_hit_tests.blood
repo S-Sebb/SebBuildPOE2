@@ -3424,3 +3424,86 @@ test "W22A-04 Wind Blades support exposes wind_blade_stacks_on_hit" {
     let tpl_spell = build_skill_hit_template(ws, sk_spell, make_eq("Test Nova"), [wb_name], EnemyDefenseProfile.zero())
     assert tpl_spell.wind_blade_stacks_on_hit == 0i32
 }
+
+test "W24A-05 STAT_INC_AOE does not scale AoE hit damage while STAT_INC_AREA does" {
+    let sk_aoe = make_attack_skill(100.0, 10.0)
+    sk_aoe.is_aoe = true
+    let eq = make_eq("AoE Strike")
+
+    let sb_base = sebbuild.poe_types.StatBlock.new()
+    let ws_base = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb_base)
+    let tpl_base = build_skill_hit_template(ws_base, sk_aoe, eq, [], EnemyDefenseProfile.zero())
+    let bh_base = evaluate_template_hit(tpl_base, HitDynState.default())
+    assert approx_eq(bh_base.post_mit[DT_PHYS], 100.0, 1e-9)
+
+    let sb_aoe = sebbuild.poe_types.StatBlock.new()
+    sb_aoe.add(sebbuild.poe_types.STAT_INC_AOE, 30.0)
+    let ws_aoe = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb_aoe)
+    let tpl_aoe = build_skill_hit_template(ws_aoe, sk_aoe, eq, [], EnemyDefenseProfile.zero())
+    let bh_aoe = evaluate_template_hit(tpl_aoe, HitDynState.default())
+    assert approx_eq(bh_aoe.post_mit[DT_PHYS], 100.0, 1e-9)
+
+    let sb_area = sebbuild.poe_types.StatBlock.new()
+    sb_area.add(sebbuild.poe_types.STAT_INC_AREA, 30.0)
+    let ws_area = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb_area)
+    let tpl_area = build_skill_hit_template(ws_area, sk_aoe, eq, [], EnemyDefenseProfile.zero())
+    let bh_area = evaluate_template_hit(tpl_area, HitDynState.default())
+    assert approx_eq(bh_area.post_mit[DT_PHYS], 130.0, 1e-9)
+}
+
+test "W24A-05 SkillHitTemplate exposes inevitable_crit_dmg_mult matching effective_crit_expectation" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 50.0, 100000.0, 0u64, sb)
+    let sk = make_attack_skill(100.0, 0.0)
+    let eq = make_eq("Inevitable Probe")
+
+    let opts_off = TemplateBuildOptions.default()
+    let tpl_off = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts_off)
+    assert approx_eq(tpl_off.inevitable_crit_dmg_mult, 1.0, 1e-12)
+
+    let opts_on = TemplateBuildOptions.default()
+    opts_on.inevitable_attack_crits = true
+    let tpl_on = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts_on)
+    let exp = effective_crit_expectation(
+        tpl_on.base_crit_raw,
+        tpl_on.base_hit_chance,
+        tpl_on.base_crit_dmg_bonus,
+        CritRollFlags {
+            lucky_crit: false,
+            bifurcate: false,
+            inevitable: true,
+            accuracy_check: true,
+        },
+        0.0,
+    )
+    assert approx_eq(tpl_on.inevitable_crit_dmg_mult, exp.crit_bonus_multiplier, 1e-12)
+    assert tpl_on.inevitable_crit_dmg_mult < 1.0
+
+    // With Maligaro's Virtuosity (cannot reroll), inevitable_crit_dmg_mult remains 1.0.
+    let opts_mal = TemplateBuildOptions.default()
+    opts_mal.inevitable_attack_crits = true
+    opts_mal.has_maligaros_virtuosity = true
+    let tpl_mal = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts_mal)
+    assert approx_eq(tpl_mal.inevitable_crit_dmg_mult, 1.0, 1e-12)
+}
+
+test "W24A-05 HitEvalResult exposes pre_mit_phys_post_crit for Wind Blades" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 100.0, 100000.0, 0u64, sb)
+    let sk = make_attack_skill(100.0, 0.0)
+    let enemy = EnemyDefenseProfile {
+        armour: 5000.0,
+        evasion: 0.0,
+        res: [0.0; 5],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+    let tpl = build_skill_hit_template(ws, sk, make_eq("Crit Phys Hit"), [], enemy)
+    let res = evaluate_template_hit_detailed(tpl, HitDynState.default())
+    assert approx_eq(res.pre_mit_phys, 100.0, 1e-9)
+    assert approx_eq(res.breakdown.crit_chance, 1.0, 1e-9)
+    assert approx_eq(res.breakdown.crit_mult, 2.0, 1e-9)
+    assert approx_eq(res.pre_mit_phys_post_crit, 200.0, 1e-9)
+}

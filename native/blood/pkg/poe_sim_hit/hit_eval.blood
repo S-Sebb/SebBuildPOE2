@@ -101,6 +101,7 @@ pub struct HitEvalResult {
     pub pre_mit_cold: f64 = 0.0,
     pub pre_mit_light: f64 = 0.0,
     pub pre_mit_chaos: f64 = 0.0,
+    pub pre_mit_phys_post_crit: f64 = 0.0,
 }
 
 pub fn HitDynState.default() -> HitDynState {
@@ -827,13 +828,15 @@ pub fn evaluate_template_hit_detailed(
     dyn_state: HitDynState,
 ) -> HitEvalResult {
     let hb = evaluate_template_hit(tpl, dyn_state)
+    let pre_phys: f64 = hb.pre_mit[DT_PHYS]
     HitEvalResult {
         breakdown: hb.clone(),
-        pre_mit_phys: hb.pre_mit[DT_PHYS],
+        pre_mit_phys: pre_phys,
         pre_mit_fire: hb.pre_mit[DT_FIRE],
         pre_mit_cold: hb.pre_mit[DT_COLD],
         pre_mit_light: hb.pre_mit[DT_LIGHT],
         pre_mit_chaos: hb.pre_mit[DT_CHAOS],
+        pre_mit_phys_post_crit: pre_phys * hb.crit_mult,
     }
 }
 

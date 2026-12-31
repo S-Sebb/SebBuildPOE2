@@ -574,6 +574,7 @@ pub struct SkillHitTemplate {
     pub has_hit_and_run: bool = false,
     pub hit_and_run_move_dist_m: f64 = 0.0,
     pub inevitable_crits: bool,
+    pub inevitable_crit_dmg_mult: f64 = 1.0,
     pub cannot_reroll_crit: bool,
     pub lucky_hits_while_surrounded: bool,
     pub armour_break_applies_to_cold: bool,
@@ -1727,7 +1728,7 @@ pub fn build_skill_hit_template_with_opts(
         g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_PROJ) + sb.get(sebbuild.poe_types.STAT_INC_PROJECTILE)
     }
     if skill.is_aoe {
-        g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_AREA) + sb.get(sebbuild.poe_types.STAT_INC_AOE)
+        g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_AREA)
     }
     if skill.is_herald {
         g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_HERALD_DMG_INC)
@@ -2302,6 +2303,7 @@ pub fn build_skill_hit_template_with_opts(
         has_hit_and_run: sup_has_hit_and_run,
         hit_and_run_move_dist_m: if sup_has_hit_and_run { 10.0 } else { 0.0 },
         inevitable_crits: inev_crits,
+        inevitable_crit_dmg_mult: base_crit_exp.crit_bonus_multiplier,
         cannot_reroll_crit: cannot_reroll,
         lucky_hits_while_surrounded: opts.lucky_hits_while_surrounded,
         armour_break_applies_to_cold: opts.armour_break_applies_to_cold,
