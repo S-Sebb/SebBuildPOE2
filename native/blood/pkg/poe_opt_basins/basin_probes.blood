@@ -854,6 +854,15 @@ pub struct BasinProbeOutcome {
     pub valid_elites: Vec<EliteEntry>,
 }
 
+priv fn elapsed_since_s(start_ns: u64) -> f64 {
+    let now_ns = std.perf.now_ns()
+    if now_ns <= start_ns {
+        0.0
+    } else {
+        (now_ns - start_ns).to_f64() / 1000000000.0
+    }
+}
+
 pub fn probe_budget_used_s(out: BasinProbeOutcome) -> f64 {
     if out.elapsed_s > 0.0 { out.elapsed_s } else { out.budget_allocated_s }
 }
@@ -900,6 +909,7 @@ pub fn run_basin_probe(
             valid_elites: [],
         }
     }
+    let start_ns = std.perf.now_ns()
     let alloc_s: f64 = compute_probe_budget_s(probe, remaining_budget_s, stage.tier)
     let seeds = build_basin_seeds(
         probe,
@@ -938,14 +948,24 @@ pub fn run_basin_probe(
     let per_seed_s: f64 = alloc_s / seeds.len().to_f64()
 
     for i in 0u64..seeds.len() {
+        if elapsed_since_s(start_ns) >= alloc_s {
+            break
+        }
         let seed = seeds[i]
         seeds_tried = seeds_tried + 1i32
         let cur_st = seed.state.clone()
         let cur_res = baseline_res.clone()
         let rounds = if probe.adaptation_rounds > 0i32 { probe.adaptation_rounds } else { 1i32 }
         let per_round_s: f64 = per_seed_s / rounds.to_f64()
+        let timed_out = false
         let aborted = for rd in 0i32..rounds {
-            cur_st = adapt_fn(cur_st, seed, rd, per_round_s)
+            let remaining_s: f64 = std.f64.max(0.0, alloc_s - elapsed_since_s(start_ns))
+            if remaining_s <= 0.0 {
+                timed_out = true
+                break true
+            }
+            let per_round_budget: f64 = std.f64.min(per_round_s, remaining_s)
+            cur_st = adapt_fn(cur_st, seed, rd, per_round_budget)
             cur_res = eval_fn(cur_st)
             if rd + 1i32 < rounds && probe.early_exit_margin > 0.0 && baseline_res.legal {
                 if cur_res.legal && cur_res.objective < baseline_res.objective - probe.early_exit_margin {
@@ -955,6 +975,9 @@ pub fn run_basin_probe(
             }
         } else {
             false
+        }
+        if timed_out {
+            break
         }
         if aborted {
             continue
@@ -1031,6 +1054,7 @@ pub fn run_all_basin_probes(
     respec_exceeded_fn: |sebbuild.poe_types.BuildState| -> bool from {},
     budget_ok_fn: |sebbuild.poe_types.BuildState, sebbuild.poe_types.StageSpec| -> bool from {},
 ) -> MultiBasinOutcome {
+    let all_start_ns = std.perf.now_ns()
     let cur_st = state.clone()
     let cur_res = baseline_res.clone()
     let rem_s: f64 = total_budget_s
@@ -1039,6 +1063,9 @@ pub fn run_all_basin_probes(
     let outcomes = Vec.new<BasinProbeOutcome>()
 
     for p in probes {
+        if rem_s <= 0.0 || elapsed_since_s(all_start_ns) >= total_budget_s {
+            break
+        }
         let out = run_basin_probe(
             p,
             cur_st,
@@ -1058,7 +1085,8 @@ pub fn run_all_basin_probes(
         )
         if out.ran {
             probes_run = probes_run + 1i32
-            rem_s = rem_s - probe_budget_used_s(out)
+            let wall_rem_s = std.f64.max(0.0, total_budget_s - elapsed_since_s(all_start_ns))
+            rem_s = std.f64.min(rem_s - probe_budget_used_s(out), wall_rem_s)
             if rem_s < 0.0 {
                 rem_s = 0.0
             }

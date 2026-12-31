@@ -957,3 +957,95 @@ test "make_seed_state carries forward ws3, disconnected, WS travel/jewels, asc_c
     assert pruned_asc.state.threads_of_chaos_ele == "cold"
     assert pruned_asc.state.assume_surrounded
 }
+
+test "run_basin_probe stops cleanly between rounds and seeds when elapsed wall-clock budget is reached" {
+    let cat = make_synthetic_catalog()
+    let specs = default_basin_probe_specs()
+    let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let ch_chase = ch_spec.stages[9u64]
+    let st_base = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")
+    let base_res = make_sim(true, [], 2.0, 1000.0, 21000.0, 5i32, 110.0, 120.0, 100.0, 30.0)
+
+    // ChaosInoculation produces 2 seeds; set a 5 ms budget with 2 adaptation rounds.
+    let tight_probe = specs[0u64].clone()
+    tight_probe.max_budget_share_s = 0.005
+    tight_probe.max_budget_share_chase_s = 0.005
+    tight_probe.reserve_tail_s = 0.0
+    tight_probe.min_remaining_s = 0.0
+    tight_probe.adaptation_rounds = 2i32
+
+    let ci_seeds = build_basin_seeds(tight_probe, st_base, ch_spec, ch_chase, cat, [], false)
+    assert ci_seeds.len() == 2u64
+
+    let adapt_calls = 0i32
+    let last_round_budget = -1.0
+    let out = run_basin_probe(
+        tight_probe,
+        st_base,
+        base_res,
+        ch_spec,
+        ch_chase,
+        cat,
+        [],
+        0.005,
+        .Some(18i32),
+        false,
+        false,
+        |_s: sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult {
+            make_sim(true, [], 2.0, 1000.0, 21000.0, 5i32, 110.0, 120.0, 100.0, 30.0)
+        },
+        |s: sebbuild.poe_types.BuildState, _seed: BasinSeed, _rd: i32, b: f64| -> sebbuild.poe_types.BuildState {
+            adapt_calls = adapt_calls + 1i32
+            last_round_budget = b
+            // Busy-wait ~15 ms to exceed the 5 ms probe budget deterministically.
+            let t_start = std.perf.now_ns()
+            while std.perf.now_ns() - t_start < 15000000u64 {
+            }
+            s.clone()
+        },
+        |_s: sebbuild.poe_types.BuildState| -> bool { false },
+        |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
+    )
+    assert out.ran
+    assert !out.improved
+    assert out.seeds_tried == 1i32
+    assert adapt_calls == 1i32
+    assert last_round_budget >= 0.0 && last_round_budget <= 0.005
+    assert out.best_sim.legal
+    assert out.best_sim.objective == base_res.objective
+    assert out.best_state.build_id == st_base.build_id
+
+    // Exhausted/tiny budget (1 ns) stops before running any seeds and returns baseline.
+    let tiny_probe = tight_probe.clone()
+    tiny_probe.max_budget_share_s = 0.000000001
+    tiny_probe.max_budget_share_chase_s = 0.000000001
+    let tiny_calls = 0i32
+    let out_tiny = run_basin_probe(
+        tiny_probe,
+        st_base,
+        base_res,
+        ch_spec,
+        ch_chase,
+        cat,
+        [],
+        0.000000001,
+        .Some(18i32),
+        false,
+        false,
+        |_s: sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult {
+            make_sim(true, [], 3.0, 2000.0, 22000.0, 5i32, 110.0, 120.0, 100.0, 30.0)
+        },
+        |s: sebbuild.poe_types.BuildState, _seed: BasinSeed, _rd: i32, _b: f64| -> sebbuild.poe_types.BuildState {
+            tiny_calls = tiny_calls + 1i32
+            s.clone()
+        },
+        |_s: sebbuild.poe_types.BuildState| -> bool { false },
+        |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
+    )
+    assert out_tiny.ran
+    assert !out_tiny.improved
+    assert out_tiny.seeds_tried == 0i32
+    assert tiny_calls == 0i32
+    assert out_tiny.best_sim.legal
+    assert out_tiny.best_sim.objective == base_res.objective
+}
