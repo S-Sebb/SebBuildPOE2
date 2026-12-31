@@ -2646,3 +2646,238 @@ test "W21B-04: Phase 7 certifies passives, supports, and discrete sweeps cleanly
         assert keeps_positive_attr_margin(world, spec, late, 0i32, base_st)
     }
 }
+
+test "W22B-04: build_dead_arch_flags_for_state detects Surprise Attack (Blind) and Crystalline Shards (Impale)" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let ds_id = match sebbuild.poe_gems.get_skill_by_name(world.gems, "Dagger Stab") {
+            .Some(id) => id,
+            .None => 0u16,
+        }
+        // Baseline without Blind/Impale supports stays false.
+        let st_base = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: 92i32, class_name: "Monk", ascendancy: "Acolyte of Chayula",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [],
+            skills: [sebbuild.poe_types.EquippedSkill {
+                name: "Dagger Stab", skill_id: ds_id, role: "clear",
+                gem_lv: 18i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+                supports: [], support_ids: [],
+            }],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Dagger Stab", primary_clear_skill: "Dagger Stab", asc_choices: [],
+        }
+        let flags_base = build_dead_arch_flags_for_state(world, spec, st_base)
+        assert !flags_base.has_blind
+        assert !flags_base.has_impale
+
+        // Surprise Attack -> has_blind = true; Crystalline Shards -> has_impale = true.
+        let st_sa = st_base.clone()
+        st_sa.skills[0u64].supports = ["Surprise Attack"]
+        let flags_sa = build_dead_arch_flags_for_state(world, spec, st_sa)
+        assert flags_sa.has_blind
+        assert !flags_sa.has_impale
+
+        let st_cs = st_base.clone()
+        st_cs.skills[0u64].supports = ["Crystalline Shards"]
+        let flags_cs = build_dead_arch_flags_for_state(world, spec, st_cs)
+        assert !flags_cs.has_blind
+        assert flags_cs.has_impale
+
+        let st_both = st_base.clone()
+        st_both.skills[0u64].supports = ["Surprise Attack", "Crystalline Shards"]
+        let flags_both = build_dead_arch_flags_for_state(world, spec, st_both)
+        assert flags_both.has_blind
+        assert flags_both.has_impale
+    }
+}
+
+test "W22B-04: finalize_and_reconcile_state_with_prev normalizes banned Shadow Assault clear on Chayula Act 1" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let act1 = match sebbuild.poe_specs.find_stage_by_num(spec, 1i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let bundle = world.tree_bundle_for_class("Monk")
+        let sa_id = match sebbuild.poe_gems.get_skill_by_name(world.gems, "Shadow Assault") {
+            .Some(id) => id,
+            .None => 0u16,
+        }
+        let ds_id = match sebbuild.poe_gems.get_skill_by_name(world.gems, "Dagger Stab") {
+            .Some(id) => id,
+            .None => 0u16,
+        }
+        let dagger = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Rare, name: "Starter Dagger", base_name: "Glass Shank",
+        }
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "chayula_dagger", stage_num: 1i32, stage_name: "Act 1",
+            char_lv: act1.char_lv, class_name: "Monk", ascendancy: "Acolyte of Chayula",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [dagger],
+            skills: [
+                sebbuild.poe_types.EquippedSkill {
+                    name: "Shadow Assault", skill_id: sa_id, role: "boss",
+                    gem_lv: 1i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+                    supports: [], support_ids: [],
+                },
+                sebbuild.poe_types.EquippedSkill {
+                    name: "Dagger Stab", skill_id: ds_id, role: "clear",
+                    gem_lv: 1i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+                    supports: [], support_ids: [],
+                },
+            ],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Shadow Assault", primary_clear_skill: "Shadow Assault", asc_choices: [],
+        }
+        let r0 = eval_state(world, spec, act1, st)
+        let (out_st, _out_res, chg, _ev, _warns) = finalize_and_reconcile_state_with_prev(
+            world, bundle, spec, act1, .None, st, r0,
+        )
+        assert chg
+        assert out_st.primary_boss_skill == "Shadow Assault"
+        assert out_st.primary_clear_skill == "Dagger Stab"
+        assert stage_primary_skills_allowed_opt(out_st, act1)
+    }
+}
+
+test "W22B-04: canonicalize oscillation guard and discrete-before-sweeps Phase 7 certification" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let asc_meta = sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let late = match sebbuild.poe_specs.find_stage_by_num(spec, 9i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let st_min = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: late.char_lv, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [], skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let res_cur = make_test_stage_result(9i32, "Late", 10.0).sim
+        res_cur.sim_ehp_min = 20000.0
+        res_cur.fun_criteria_met = 4i32
+        let res_same = clone_sim_result(res_cur)
+        assert std.f64.abs(res_same.def_ws1.net_chaos_res_pct - 60.0) < 1e-9
+        assert std.f64.abs(res_same.def_ws2.net_chaos_res_pct - 60.0) < 1e-9
+        let res_tiny = clone_sim_result(res_cur)
+        res_tiny.objective = 10.0 + 1e-7
+        let res_worse = clone_sim_result(res_cur)
+        res_worse.objective = 9.99
+        let res_illegal = clone_sim_result(res_cur)
+        res_illegal.legal = false
+        res_illegal.objective = 12.0
+        let res_better = clone_sim_result(res_cur)
+        res_better.objective = 10.001
+        let eps: f64 = 1e-5
+        assert !post_canon_strictly_improves(st_min, res_same, st_min, res_cur, late, eps)
+        assert !post_canon_strictly_improves(st_min, res_tiny, st_min, res_cur, late, eps)
+        assert !post_canon_strictly_improves(st_min, res_worse, st_min, res_cur, late, eps)
+        assert !post_canon_strictly_improves(st_min, res_illegal, st_min, res_cur, late, eps)
+        assert post_canon_strictly_improves(st_min, res_better, st_min, res_cur, late, eps)
+
+        // End-to-end discrete-before-sweeps certification trio on a small legal spec.
+        let bundle = world.tree_bundle_for_class("Duelist")
+        let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, "Duelist")
+        let ci_incompat = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx)
+        let ci_idx = match bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+            .Some(i) => i,
+            .None => -1i32,
+        }
+        let tiny_spec = spec.clone()
+        tiny_spec.allowed_ascendancies = ["Master at Arms"]
+        let tiny_stage = late.clone()
+        tiny_stage.asc_pts = 0i32
+        tiny_stage.allowed_boss_skills = ["Engage"]
+        tiny_stage.allowed_clear_skills = ["Engage"]
+        tiny_stage.banned_boss_skills = []
+        tiny_stage.banned_clear_skills = []
+        let eng_id = match sebbuild.poe_gems.get_skill_by_name(world.gems, "Engage") {
+            .Some(id) => id,
+            .None => 0u16,
+        }
+        let st_cert = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+            char_lv: tiny_stage.char_lv, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [50986i32, 59779i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [],
+            skills: [sebbuild.poe_types.EquippedSkill {
+                name: "Engage", skill_id: eng_id, role: "both",
+                gem_lv: 18i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+                supports: [], support_ids: [],
+            }],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Engage", primary_clear_skill: "Engage", asc_choices: [],
+        }
+        let dead_arch = sebbuild.poe_types.BitSet88.or_with(
+            sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, build_dead_arch_flags_for_state(world, tiny_spec, st_cert)),
+            sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
+        )
+        let r0 = eval_state(world, tiny_spec, tiny_stage, st_cert)
+        let t0 = std.time.Timer.start()
+        let (dp_st, dp_res, dp_done, _dp_ev, _dp_chk, dp_imp) = run_discrete_polish_sweep(
+            world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, tiny_spec, tiny_stage, .None, t0, 15000u64, st_cert, r0,
+        )
+        let (c_st, c_res, c_dp_done) = if dp_imp > 0i32 {
+            let (fn_st, fn_res, _fn_ev, _fn_w) = canonicalize_phase7_state(
+                world, bundle, tiny_spec, tiny_stage, sebbuild.poe_types.OptimizerConfig {}, .None, dp_st, dp_res,
+            )
+            if post_canon_strictly_improves(fn_st, fn_res, st_cert, r0, tiny_stage, eps) {
+                let (_d2, _r2, d2_done, _e2, _k2, _i2) = run_discrete_polish_sweep(
+                    world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, tiny_spec, tiny_stage, .None, t0, 30000u64, fn_st, fn_res,
+                )
+                (fn_st, fn_res, d2_done)
+            } else {
+                (st_cert, r0, true)
+            }
+        } else {
+            (st_cert, r0, dp_done)
+        }
+        assert c_dp_done
+        let (pw_st, pw_res, pw_done, _pw_ev, _pw_chk) = run_full_passive_swap_sweep_ex(
+            world, bundle, dead_arch, tiny_spec, tiny_stage, .None, t0, 45000u64, 1i32, eps, true, c_st, c_res,
+        )
+        assert pw_done
+        let (sw_st, sw_res, sw_done, _sw_ev, _sw_chk) = run_full_support_swap_sweep(
+            world, tiny_spec, tiny_stage, t0, 60000u64, 1i32, pw_st, pw_res,
+        )
+        let sw_cert = if sw_done {
+            true
+        } else {
+            let (_s2, _r2, s2_done, _e2, _k2) = run_full_support_swap_sweep(
+                world, tiny_spec, tiny_stage, t0, 75000u64, 1i32, sw_st, sw_res,
+            )
+            s2_done
+        }
+        assert sw_cert
+        assert !compute_is_provably_local_optimum(pw_done, sw_cert, c_dp_done, false, false)
+        assert compute_is_provably_local_optimum(pw_done, sw_cert, c_dp_done, true, false)
+    }
+}

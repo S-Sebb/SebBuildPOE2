@@ -303,6 +303,7 @@ fn build_initial_seed_and_carry(
     base_st = ensure_default_weapon_skill(world, spec, stage, base_st)
     let (base_reval, _br_chg) = revalidate_skills_for_equipped_weapons(world, spec, stage, base_st)
     base_st = restore_asc_choices(base_st, base_reval)
+    base_st = sebbuild.poe_opt_skills_spirit.normalize_primary_skills_for_stage(base_st, stage, world.gems)
 
     // Evaluate seed + carry-forward candidates in a single parallel batch when threads > 1.
     let cands = Vec.new<sebbuild.poe_types.BuildState>()
@@ -355,6 +356,7 @@ fn build_initial_seed_and_carry(
                 }
             }
             let cf_raw_s = ensure_default_weapon_skill(world, spec, stage, cf_raw)
+            cf_raw_s = sebbuild.poe_opt_skills_spirit.normalize_primary_skills_for_stage(cf_raw_s, stage, world.gems)
             cands.push(clone_build_state(cf_raw_s))
 
             // Candidate 2: same carried state with stage runes explicitly applied.
@@ -409,6 +411,17 @@ priv fn skill_in_allowed_list_opt(name: str, allowed: [str]) -> bool {
     false
 }
 
+priv fn skill_allowed_and_not_banned_opt(name: str, allowed: [str], banned: [str]) -> bool {
+    if !skill_in_allowed_list_opt(name, allowed) {
+        return false
+    }
+    let nk = sebbuild.poe_types.norm_key(name)
+    for b in banned {
+        if sebbuild.poe_types.norm_key(b) == nk { return false }
+    }
+    true
+}
+
 priv fn stage_primary_skills_allowed_opt(
     st: sebbuild.poe_types.BuildState,
     stage: sebbuild.poe_types.StageSpec,
@@ -416,8 +429,8 @@ priv fn stage_primary_skills_allowed_opt(
     if st.primary_boss_skill.is_empty() || st.primary_clear_skill.is_empty() {
         return false
     }
-    skill_in_allowed_list_opt(st.primary_boss_skill, stage.allowed_boss_skills.view_of())
-        && skill_in_allowed_list_opt(st.primary_clear_skill, stage.allowed_clear_skills.view_of())
+    skill_allowed_and_not_banned_opt(st.primary_boss_skill, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
+        && skill_allowed_and_not_banned_opt(st.primary_clear_skill, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
 }
 
 fn run_skills_and_spirit_phase(
@@ -499,8 +512,8 @@ fn run_skills_and_spirit_phase(
             let c_clear_k = sebbuild.poe_types.norm_key(cur_st.primary_clear_skill)
             let p_allowed = !p_boss_k.is_empty()
                 && !p_clear_k.is_empty()
-                && skill_in_allowed_list_opt(p_boss, stage.allowed_boss_skills.view_of())
-                && skill_in_allowed_list_opt(p_clear, stage.allowed_clear_skills.view_of())
+                && skill_allowed_and_not_banned_opt(p_boss, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
+                && skill_allowed_and_not_banned_opt(p_clear, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
             if p_allowed && (p_boss_k != c_boss_k || p_clear_k != c_clear_k) {
                 let (w1c, w1d) = sebbuild.poe_catalog.equipped_ws_weapon_profile(world.catalog, cur_st.items.view_of(), 1u8)
                 let (w2c, w2d) = sebbuild.poe_catalog.equipped_ws_weapon_profile(world.catalog, cur_st.items.view_of(), 2u8)
@@ -2160,7 +2173,11 @@ fn run_final_repairs_phase(
             dead_arch, empty_bs, empty_bs, ci_idx, ci_incompat, is_act1, true, .None,
         )
         if rep.repaired {
-            let cand_raw = apply_tree_split_state(bundle, cur_st, rep.state)
+            let fill_after = sebbuild.poe_opt_tree_rules.fill_unspent_passives(
+                bundle.csr, rep.state, eff_bud, wts.view_of(),
+                dead_arch, empty_bs, ci_idx, ci_incompat, is_act1,
+            )
+            let cand_raw = apply_tree_split_state(bundle, cur_st, fill_after.state)
             let (cand, _) = reconcile_travel_attrs(cand_raw)
             let r = eval_state(world, spec, stage, cand)
             evals = evals + 1u64
@@ -3636,13 +3653,15 @@ fn run_final_passive_refill(
         let w1_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
         let w2_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
         let rem_leaves = find_removable_non_articulation_shared_nodes(csr, sh_i.view_of(), w1_i.view_of(), w2_i.view_of())
-        let rem_cap = if rem_leaves.len() > 6u64 { 6u64 } else { rem_leaves.len() }
         let base_spent = passive_spent_count(cur_st)
         let best_rel_st = clone_build_state(cur_st)
         let best_rel_res = clone_sim_result(cur_res)
         let best_rel_spent = base_spent
         let found_rel = false
-        for li in 0u64..rem_cap {
+        let rel_tried = 0u64
+        let rel_cap = 8u64
+        for li in 0u64..rem_leaves.len() {
+            if rel_tried >= rel_cap { break }
             let l_raw = csr_raw_id_safe(csr, rem_leaves[li])
             if l_raw < 0i32 { continue }
             let holds_jw = for jw in cur_st.jewels.view_of() {
@@ -3654,8 +3673,10 @@ fn run_final_passive_refill(
             let rel_st = clone_build_state(cur_st)
             rel_st.shared_nodes = remove_i32_once(rel_st.shared_nodes.view_of(), l_raw)
             let (rel_rec, _) = reconcile_travel_attrs(rel_st)
+            if respec_exceeded_with_csr(prev_opt, stage, rel_rec, csr) { continue }
             let rem_after = eff_bud - passive_spent_count(rel_rec).to_i32()
             if rem_after < 2i32 { continue }
+            rel_tried = rel_tried + 1u64
             let max_d = if rem_after > 6i32 { 6i32 } else { rem_after }
             let paths = bfs_multinode_paths_from_shared(csr, dead_arch, ci_incompat, ci_idx, rel_rec, max_d, 8u64)
             for path in paths.view_of() {
@@ -5410,6 +5431,7 @@ fn run_full_support_swap_sweep(
     let timed_out = false
     let max_sup_tier = stage.max_support_tier.to_u8()
     let max_sups = if stage.max_links > 1i32 { stage.max_links - 1i32 } else { 0i32 }
+    let sup_imp_eps: f64 = 1e-5
     let passes = if max_passes > 0i32 { max_passes } else { 1i32 }
     let boss_k = sebbuild.poe_types.norm_key(cur_st.primary_boss_skill)
     let clear_k = sebbuild.poe_types.norm_key(cur_st.primary_clear_skill)
@@ -5538,8 +5560,8 @@ fn run_full_support_swap_sweep(
                         let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                         let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_st_a, next_sim, stage)
                         let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
-                        if next_sim.legal && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > 1e-6
-                            && is_strictly_better_for_stage(cand_st_a, next_sim, cur_st, best_res, stage, 1e-6)
+                        if next_sim.legal && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > sup_imp_eps
+                            && is_strictly_better_for_stage(cand_st_a, next_sim, cur_st, best_res, stage, sup_imp_eps)
                         {
                             best_add_name = cand_sup.name.clone()
                             best_add_id = cand_sup.id
@@ -5609,7 +5631,7 @@ fn run_full_support_swap_sweep(
                         let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                         let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cur_st, next_sim, stage)
                         let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
-                        if next_sim.legal && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > 1e-6 && is_strictly_better_for_stage(cur_st, next_sim, cur_st, best_res, stage, 1e-6) {
+                        if next_sim.legal && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > sup_imp_eps && is_strictly_better_for_stage(cur_st, next_sim, cur_st, best_res, stage, sup_imp_eps) {
                             let cand_st_b = clone_build_state(cur_st)
                             cand_st_b.skills[sk_i] = sebbuild.poe_opt_skills_spirit.eq_with_replaced_support(eq, sup_pos, cand_sup.id, cand_sup.name)
                             if stage_budget_ok(world.economy, cand_st_b, stage) {
@@ -6109,6 +6131,17 @@ fn finalize_and_reconcile_state_with_prev(
         cur_st = restore_asc_choices(cur_st, asc_gr_st)
         changed = true
     }
+    // Enforce stage allowed/banned primary boss & clear skill rules (e.g. Chayula Acts 1-6).
+    if !stage_primary_skills_allowed_opt(cur_st, stage) {
+        let norm_st = sebbuild.poe_opt_skills_spirit.normalize_primary_skills_for_stage(cur_st, stage, world.gems)
+        if norm_st.primary_boss_skill != cur_st.primary_boss_skill
+            || norm_st.primary_clear_skill != cur_st.primary_clear_skill
+            || !skills_vec_eq(cur_st.skills.view_of(), norm_st.skills.view_of())
+        {
+            cur_st = restore_asc_choices(cur_st, norm_st)
+            changed = true
+        }
+    }
     // Sync charms for Oasis (25100), Act 2 quest +1, and Mageblood (3 slots).
     let ch_st = sebbuild.poe_opt_gear_assembly.sync_stage_charms_for_state(
         cur_st, stage, world.catalog, world.items,
@@ -6232,7 +6265,7 @@ priv fn fill_primary_supports_quick(
             if !stage_budget_ok(world.economy, cand, stage) { continue }
             let r = eval_state(world, spec, stage, cand)
             evals = evals + 1u64
-            if r.legal && r.objective > best_obj + 1e-7 {
+            if r.legal && r.objective > best_obj + 1e-5 {
                 best_obj = r.objective
                 best_id = s.id
                 best_name = s.name.clone()
@@ -6283,6 +6316,7 @@ fn run_discrete_polish_sweep(
     let best_st = clone_build_state(cur_st)
     let best_res = clone_sim_result(cur_res)
     let improved = false
+    let dp_imp_eps: f64 = 1e-5
 
     // 1. Check alternate ascendancy subtrees, recomputing effective passive budget &
     //    refilling/pruning passives whenever granted_passive_points changes (e.g. 57253/12795 +4).
@@ -6346,7 +6380,7 @@ fn run_discrete_polish_sweep(
                 }
             }
             checked = checked + 1i32
-            if discrete_keep_gates(stage, cur_st, cur_res, cand_p, r) && is_strictly_better_for_stage(cand_p, r, best_st, best_res, stage, 1e-7) {
+            if discrete_keep_gates(stage, cur_st, cur_res, cand_p, r) && is_strictly_better_for_stage(cand_p, r, best_st, best_res, stage, dp_imp_eps) {
                 best_st = cand_p
                 best_res = r
                 improved = true
@@ -6402,8 +6436,8 @@ fn run_discrete_polish_sweep(
         let ok1 = (g_mask & 1u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws1_cls.view_of(), ws1_dw)
         let ok2 = (g_mask & 2u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws2_cls.view_of(), ws2_dw)
         if !ok1 && !ok2 { continue }
-        let try_boss = sk_k != cur_boss_k && skill_in_allowed_list_opt(sk.name, stage.allowed_boss_skills.view_of())
-        let try_clear = sk_k != cur_clear_k && skill_in_allowed_list_opt(sk.name, stage.allowed_clear_skills.view_of())
+        let try_boss = sk_k != cur_boss_k && skill_allowed_and_not_banned_opt(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
+        let try_clear = sk_k != cur_clear_k && skill_allowed_and_not_banned_opt(sk.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
         if !try_boss && !try_clear { continue }
 
         let is_def_atk = sebbuild.poe_gems.skill_is_default_weapon_attack(sk.name)
@@ -6483,7 +6517,7 @@ fn run_discrete_polish_sweep(
             evals = evals + 1u64
             checked = checked + 1i32
             sk_probes = sk_probes + 1i32
-            if discrete_keep_gates(stage, cur_st, cur_res, cand, r) && is_strictly_better_for_stage(cand, r, best_st, best_res, stage, 1e-7) {
+            if discrete_keep_gates(stage, cur_st, cur_res, cand, r) && is_strictly_better_for_stage(cand, r, best_st, best_res, stage, dp_imp_eps) {
                 best_st = cand
                 best_res = r
                 improved = true
@@ -6540,7 +6574,7 @@ fn run_discrete_polish_sweep(
             let r = eval_state(world, spec, stage, cand)
             evals = evals + 1u64
             checked = checked + 1i32
-            if discrete_keep_gates(stage, cur_st, cur_res, cand, r) && is_strictly_better_for_stage(cand, r, best_st, best_res, stage, 1e-7) {
+            if discrete_keep_gates(stage, cur_st, cur_res, cand, r) && is_strictly_better_for_stage(cand, r, best_st, best_res, stage, dp_imp_eps) {
                 best_st = cand
                 best_res = r
                 improved = true
@@ -6811,6 +6845,18 @@ priv fn select_manifold_master_weapon_masteries(
         }
     }
     (out, out_res, changed, evals)
+}
+
+priv fn post_canon_strictly_improves(
+    fn_st: sebbuild.poe_types.BuildState,
+    fn_res: sebbuild.poe_types.SimResult,
+    cur_st: sebbuild.poe_types.BuildState,
+    cur_res: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+    imp_eps: f64,
+) -> bool {
+    (!cur_res.legal || fn_res.legal)
+        && is_strictly_better_for_stage(fn_st, fn_res, cur_st, cur_res, stage, imp_eps)
 }
 
 /// Canonicalize an accepted Phase 7 move (finalize items, reconcile travel attrs,
@@ -7209,24 +7255,30 @@ pub fn optimize_stage_with_meta(
     total_evals = total_evals + mm_ev
     cur_st = mm_st
     cur_res = mm_res
+    let eff_bud_pre_p7 = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, cur_st.asc_nodes.view_of())
+    if passive_min_allocated_count(cur_st).to_i32() < eff_bud_pre_p7 {
+        let (ref2_st, ref2_res, ref2_chg, ref2_ev) = run_final_passive_refill(
+            world, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, cur_st, cur_res,
+        )
+        total_evals = total_evals + ref2_ev
+        if ref2_chg {
+            cur_st = ref2_st
+            cur_res = ref2_res
+        }
+    }
     if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
         best_legal_st = .Some(clone_build_state(cur_st))
         best_legal_res = .Some(clone_sim_result(cur_res))
     }
 
-    // Phase 7: Two-Tier exact local optimality optimization & certification.
-    // Tier 1: Fast coordinate descent (passive 1-drop x 1-add top-K + priority support descent)
-    //         capped at 30% of remaining Phase 7 budget, converging quickly before exhaustive sweeps.
-    // Tier 2: Single exact exhaustive certification pass for BOTH passive 1-swaps (all removable
-    //         non-articulation nodes + full component-bridge articulation swaps x all frontier)
-    //         AND support 1-add/1-swaps across all skills. Any improving move found triggers a
-    //         quick Tier 1 re-convergence and a fresh exact certification pass.
-    // Micro-improvement epsilon prevents floating-point noise from oscillating indefinitely.
-    let p7_imp_eps: f64 = 1e-6
+    // Phase 7: Cheapest-First Pre-Convergence + Exact Local Optimality Certification.
+    // Unified epsilon prevents 1e-7 noise oscillation between discrete polish and sweeps.
+    let p7_imp_eps: f64 = 1e-5
     let passive_audit_ok = false
     let support_audit_ok = false
     let support_2swap_audit_ok = false
     let support_2swap_attempted = false
+    let discrete_settled = false
     let checked_passive_1for1 = 0i32
     let checked_support_1swap = 0i32
     let checked_support_2swap = 0i32
@@ -7235,51 +7287,79 @@ pub fn optimize_stage_with_meta(
     let improving_discrete = 0i32
     let zm_post_chg = false
     let post_changed = false
-    let need_fast_descent = true
     let p7_reverify_max = if cfg.is_fast { 0i32 } else { 2i32 }
     for _p7_outer in 0i32..(p7_reverify_max + 1i32) {
         if cfg.is_fast { break }
         if _p7_outer > 0i32 && (!zm_post_chg && !post_changed) { break }
         if _p7_outer > 0i32 && remaining_stage_s(t0, deadline_ms) <= 1.0 { break }
-        if _p7_outer > 0i32 { need_fast_descent = true }
-        for _conv in 0i32..16i32 {
-            let rem_round_s = remaining_stage_s(t0, deadline_ms)
-            if rem_round_s <= 0.25 { break }
-            let dead_flags_p7 = build_dead_arch_flags_for_state(world, spec, cur_st)
-            let dead_arch_p7 = sebbuild.poe_types.BitSet88.or_with(
-                sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags_p7),
-                sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
+
+        // Stage 0: Fast Pre-Convergence BEFORE Certification (cheapest first!).
+        // 0a. Discrete polish loop (up to 6 iterations, ~0.5s total) until 0 improvements.
+        for _dp0 in 0i32..6i32 {
+            let rem_dp0 = remaining_stage_s(t0, deadline_ms)
+            if rem_dp0 <= 1.0 { break }
+            let (st_dp0, res_dp0, _dp0_done, dp0_ev, dp0_chk, dp0_imp_cnt) = run_discrete_polish_sweep(
+                world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, deadline_ms, cur_st, cur_res,
             )
-            // Tier 1: Fast passive coordinate descent only (~350 evals, < 1s).
-            // Do NOT run the full-catalog support scan inside Tier 1.
-            if need_fast_descent && rem_round_s > 2.0 {
-                need_fast_descent = false
-                let fast_cap_s = std.f64.min(rem_round_s * 0.25, if _conv == 0i32 { 8.0 } else { 4.0 })
-                let fast_dl_ms = timer_elapsed_ms(t0) + (fast_cap_s * 1000.0).to_u64()
-                let eff_fast_dl_ms = if fast_dl_ms < deadline_ms { fast_dl_ms } else { deadline_ms }
-                for _fd in 0i32..4i32 {
-                    if remaining_stage_s(t0, eff_fast_dl_ms) <= 0.25 { break }
-                    let (fp_st, fp_res, fp_chg, fp_ev, fp_chk) = run_fast_passive_coordinate_descent(
-                        world, bundle, dead_arch_p7, spec, stage, prev_opt, t0, eff_fast_dl_ms, p7_imp_eps, cur_st, cur_res,
+            total_evals = total_evals + dp0_ev
+            checked_discrete = checked_discrete + dp0_chk
+            if dp0_imp_cnt > 0i32
+                && !respec_exceeded_with_csr(prev_opt, stage, st_dp0, bundle.csr)
+                && post_canon_strictly_improves(st_dp0, res_dp0, cur_st, cur_res, stage, p7_imp_eps)
+            {
+                let (fn_st, fn_res, fn_ev, fn_warns) = canonicalize_phase7_state(
+                    world, bundle, spec, stage, cfg, prev_opt, st_dp0, res_dp0,
+                )
+                total_evals = total_evals + fn_ev
+                for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
+                if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
+                    && post_canon_strictly_improves(fn_st, fn_res, cur_st, cur_res, stage, p7_imp_eps)
+                {
+                    cur_st = fn_st
+                    cur_res = fn_res
+                    if cur_res.legal {
+                        best_legal_st = .Some(clone_build_state(cur_st))
+                        best_legal_res = .Some(clone_sim_result(cur_res))
+                    }
+                } else {
+                    break
+                }
+            } else {
+                break
+            }
+        }
+        // 0b. Fast passive coordinate descent loop (up to 4 iterations) until 0 improvements.
+        let rem_fp0 = remaining_stage_s(t0, deadline_ms)
+        if rem_fp0 > 2.0 {
+            let fast_cap_s = std.f64.min(rem_fp0 * 0.25, 8.0)
+            let fast_dl_ms = timer_elapsed_ms(t0) + (fast_cap_s * 1000.0).to_u64()
+            let eff_fast_dl_ms = if fast_dl_ms < deadline_ms { fast_dl_ms } else { deadline_ms }
+            for _fd in 0i32..4i32 {
+                if remaining_stage_s(t0, eff_fast_dl_ms) <= 0.25 { break }
+                let dead_flags_0 = build_dead_arch_flags_for_state(world, spec, cur_st)
+                let dead_arch_0 = sebbuild.poe_types.BitSet88.or_with(
+                    sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags_0),
+                    sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
+                )
+                let (fp_st, fp_res, fp_chg, fp_ev, fp_chk) = run_fast_passive_coordinate_descent(
+                    world, bundle, dead_arch_0, spec, stage, prev_opt, t0, eff_fast_dl_ms, p7_imp_eps, cur_st, cur_res,
+                )
+                total_evals = total_evals + fp_ev
+                checked_passive_1for1 = checked_passive_1for1 + fp_chk
+                if fp_chg
+                    && !respec_exceeded_with_csr(prev_opt, stage, fp_st, bundle.csr)
+                    && post_canon_strictly_improves(fp_st, fp_res, cur_st, cur_res, stage, p7_imp_eps)
+                {
+                    let (fn_st, fn_res, fn_ev, fn_warns) = canonicalize_phase7_state(
+                        world, bundle, spec, stage, cfg, prev_opt, fp_st, fp_res,
                     )
-                    total_evals = total_evals + fp_ev
-                    checked_passive_1for1 = checked_passive_1for1 + fp_chk
-                    if fp_chg && !respec_exceeded_with_csr(prev_opt, stage, fp_st, bundle.csr)
-                        && (!cur_res.legal || fp_res.legal)
-                        && is_strictly_better_for_stage(fp_st, fp_res, cur_st, cur_res, stage, p7_imp_eps)
+                    total_evals = total_evals + fn_ev
+                    for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
+                    if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
+                        && post_canon_strictly_improves(fn_st, fn_res, cur_st, cur_res, stage, p7_imp_eps)
                     {
-                        let (fn_st, fn_res, fn_ev, fn_warns) = canonicalize_phase7_state(
-                            world, bundle, spec, stage, cfg, prev_opt, fp_st, fp_res,
-                        )
-                        total_evals = total_evals + fn_ev
-                        for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
                         cur_st = fn_st
                         cur_res = fn_res
-                        passive_audit_ok = false
-                        support_audit_ok = false
-                        support_2swap_audit_ok = false
-                        support_2swap_attempted = false
-                        discrete_audit_ok = false
                         if cur_res.legal {
                             best_legal_st = .Some(clone_build_state(cur_st))
                             best_legal_res = .Some(clone_sim_result(cur_res))
@@ -7287,44 +7367,198 @@ pub fn optimize_stage_with_meta(
                     } else {
                         break
                     }
-                    dead_flags_p7 = build_dead_arch_flags_for_state(world, spec, cur_st)
-                    dead_arch_p7 = sebbuild.poe_types.BitSet88.or_with(
-                        sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags_p7),
-                        sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
-                    )
+                } else {
+                    break
                 }
             }
+        }
+        // 0c. One greedy converging support sweep across ALL skills before exact certification.
+        let rem_sw0 = remaining_stage_s(t0, deadline_ms)
+        if rem_sw0 > 4.0 {
+            let sw0_cap_s = std.f64.min(rem_sw0 * 0.35, 16.0)
+            let sw0_dl_ms = timer_elapsed_ms(t0) + (sw0_cap_s * 1000.0).to_u64()
+            let eff_sw0_dl_ms = if sw0_dl_ms < deadline_ms { sw0_dl_ms } else { deadline_ms }
+            let (st_sw0, res_sw0, sw0_done, sw0_ev, sw0_chk) = run_full_support_swap_sweep(
+                world, spec, stage, t0, eff_sw0_dl_ms, 2i32, cur_st, cur_res,
+            )
+            total_evals = total_evals + sw0_ev
+            checked_support_1swap = checked_support_1swap + sw0_chk
+            if post_canon_strictly_improves(st_sw0, res_sw0, cur_st, cur_res, stage, p7_imp_eps) {
+                let (fn_st, fn_res, fn_ev, fn_warns) = canonicalize_phase7_state(
+                    world, bundle, spec, stage, cfg, prev_opt, st_sw0, res_sw0,
+                )
+                total_evals = total_evals + fn_ev
+                for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
+                if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
+                    && post_canon_strictly_improves(fn_st, fn_res, cur_st, cur_res, stage, p7_imp_eps)
+                {
+                    cur_st = fn_st
+                    cur_res = fn_res
+                    if cur_res.legal {
+                        best_legal_st = .Some(clone_build_state(cur_st))
+                        best_legal_res = .Some(clone_sim_result(cur_res))
+                    }
+                }
+            }
+        }
+
+        // Stage 1: Exact Exhaustive Certification Trio — Cheapest First!
+        // Step A: discrete -> Step B: passive -> Step C: support.
+        discrete_settled = false
+        for _conv in 0i32..16i32 {
+            let rem_round_s = remaining_stage_s(t0, deadline_ms)
+            if rem_round_s <= 0.25 { break }
             let any_changed = false
             let sweep_timed_out = false
-            // Tier 2.1: Exact exhaustive passive 1-for-1 certification with FULL remaining deadline.
-            if !passive_audit_ok {
+
+            // Step A: Discrete polish FIRST (~0.08s). Never pay passive/support sweeps before discrete settles!
+            if !discrete_settled && remaining_stage_s(t0, deadline_ms) > 0.25 {
+                let (st_dp, res_dp, dp_done, dp_ev, dp_chk, dp_imp_cnt) = run_discrete_polish_sweep(
+                    world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, deadline_ms, cur_st, cur_res,
+                )
+                total_evals = total_evals + dp_ev
+                checked_discrete = checked_discrete + dp_chk
+                let dp_imp = dp_imp_cnt > 0i32
+                    && !respec_exceeded_with_csr(prev_opt, stage, st_dp, bundle.csr)
+                    && post_canon_strictly_improves(st_dp, res_dp, cur_st, cur_res, stage, p7_imp_eps)
+                if dp_imp {
+                    let (fn_st, fn_res, fn_ev, fn_warns) = canonicalize_phase7_state(
+                        world, bundle, spec, stage, cfg, prev_opt, st_dp, res_dp,
+                    )
+                    total_evals = total_evals + fn_ev
+                    for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
+                    if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
+                        && post_canon_strictly_improves(fn_st, fn_res, cur_st, cur_res, stage, p7_imp_eps)
+                    {
+                        cur_st = fn_st
+                        cur_res = fn_res
+                        discrete_settled = false
+                        discrete_audit_ok = false
+                        passive_audit_ok = false
+                        support_audit_ok = false
+                        support_2swap_audit_ok = false
+                        support_2swap_attempted = false
+                        improving_discrete = 1i32
+                        any_changed = true
+                        if cur_res.legal {
+                            best_legal_st = .Some(clone_build_state(cur_st))
+                            best_legal_res = .Some(clone_sim_result(cur_res))
+                        }
+                    } else {
+                        // Canonicalization reverted or erased the gain; stop oscillating without resetting audits.
+                        discrete_settled = true
+                        discrete_audit_ok = true
+                        improving_discrete = 0i32
+                    }
+                } else if dp_done {
+                    discrete_settled = true
+                    discrete_audit_ok = true
+                    improving_discrete = 0i32
+                } else if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                    sweep_timed_out = true
+                } else {
+                    // Sweep truncated (e.g. >16 legal skills) without timing out: proceed to passive/support audits
+                    // while keeping discrete_audit_ok = false.
+                    discrete_settled = true
+                    discrete_audit_ok = false
+                    improving_discrete = 0i32
+                }
+            }
+
+            // Step B: Exact exhaustive passive 1-for-1 certification ONLY once discrete has settled.
+            if !any_changed && !sweep_timed_out && discrete_settled && !passive_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.25 {
+                let dead_flags_p7 = build_dead_arch_flags_for_state(world, spec, cur_st)
+                let dead_arch_p7 = sebbuild.poe_types.BitSet88.or_with(
+                    sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags_p7),
+                    sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
+                )
                 let (st_pw, res_pw, pw_done, pw_ev, pw_chk) = run_full_passive_swap_sweep_ex(
                     world, bundle, dead_arch_p7, spec, stage, prev_opt, t0, deadline_ms, 1i32, p7_imp_eps, true, cur_st, cur_res,
                 )
                 total_evals = total_evals + pw_ev
                 checked_passive_1for1 = checked_passive_1for1 + pw_chk
                 let pw_imp = !respec_exceeded_with_csr(prev_opt, stage, st_pw, bundle.csr)
-                    && (!cur_res.legal || res_pw.legal)
-                    && is_strictly_better_for_stage(st_pw, res_pw, cur_st, cur_res, stage, p7_imp_eps)
+                    && post_canon_strictly_improves(st_pw, res_pw, cur_st, cur_res, stage, p7_imp_eps)
                 if pw_imp {
                     let (fn_st, fn_res, fn_ev, fn_warns) = canonicalize_phase7_state(
                         world, bundle, spec, stage, cfg, prev_opt, st_pw, res_pw,
                     )
                     total_evals = total_evals + fn_ev
                     for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
-                    cur_st = fn_st
-                    cur_res = fn_res
-                    passive_audit_ok = false
-                    support_audit_ok = false
-                    support_2swap_audit_ok = false
-                    support_2swap_attempted = false
-                    discrete_audit_ok = false
-                    need_fast_descent = true
-                    improving_passives = 1i32
-                    any_changed = true
-                    if cur_res.legal {
-                        best_legal_st = .Some(clone_build_state(cur_st))
-                        best_legal_res = .Some(clone_sim_result(cur_res))
+                    if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
+                        && post_canon_strictly_improves(fn_st, fn_res, cur_st, cur_res, stage, p7_imp_eps)
+                    {
+                        cur_st = fn_st
+                        cur_res = fn_res
+                        // Quick fast passive descent + quick discrete polish after accepting a passive swap.
+                        let rem_q = remaining_stage_s(t0, deadline_ms)
+                        if rem_q > 1.5 {
+                            let q_cap_s = std.f64.min(rem_q * 0.2, 4.0)
+                            let q_dl_ms = timer_elapsed_ms(t0) + (q_cap_s * 1000.0).to_u64()
+                            let eff_q_dl_ms = if q_dl_ms < deadline_ms { q_dl_ms } else { deadline_ms }
+                            let dead_flags_q = build_dead_arch_flags_for_state(world, spec, cur_st)
+                            let dead_arch_q = sebbuild.poe_types.BitSet88.or_with(
+                                sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags_q),
+                                sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
+                            )
+                            let (qp_st, qp_res, qp_chg, qp_ev, qp_chk) = run_fast_passive_coordinate_descent(
+                                world, bundle, dead_arch_q, spec, stage, prev_opt, t0, eff_q_dl_ms, p7_imp_eps, cur_st, cur_res,
+                            )
+                            total_evals = total_evals + qp_ev
+                            checked_passive_1for1 = checked_passive_1for1 + qp_chk
+                            if qp_chg && !respec_exceeded_with_csr(prev_opt, stage, qp_st, bundle.csr)
+                                && post_canon_strictly_improves(qp_st, qp_res, cur_st, cur_res, stage, p7_imp_eps)
+                            {
+                                let (qfn_st, qfn_res, qfn_ev, qfn_warns) = canonicalize_phase7_state(
+                                    world, bundle, spec, stage, cfg, prev_opt, qp_st, qp_res,
+                                )
+                                total_evals = total_evals + qfn_ev
+                                for fw in qfn_warns.view_of() { warnings.push(fw.clone()) }
+                                if !respec_exceeded_with_csr(prev_opt, stage, qfn_st, bundle.csr)
+                                    && post_canon_strictly_improves(qfn_st, qfn_res, cur_st, cur_res, stage, p7_imp_eps)
+                                {
+                                    cur_st = qfn_st
+                                    cur_res = qfn_res
+                                }
+                            }
+                        }
+                        if remaining_stage_s(t0, deadline_ms) > 0.5 {
+                            let (qd_st, qd_res, _qd_done, qd_ev, qd_chk, qd_imp_cnt) = run_discrete_polish_sweep(
+                                world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, deadline_ms, cur_st, cur_res,
+                            )
+                            total_evals = total_evals + qd_ev
+                            checked_discrete = checked_discrete + qd_chk
+                            if qd_imp_cnt > 0i32 && !respec_exceeded_with_csr(prev_opt, stage, qd_st, bundle.csr)
+                                && post_canon_strictly_improves(qd_st, qd_res, cur_st, cur_res, stage, p7_imp_eps)
+                            {
+                                let (qdfn_st, qdfn_res, qdfn_ev, qdfn_warns) = canonicalize_phase7_state(
+                                    world, bundle, spec, stage, cfg, prev_opt, qd_st, qd_res,
+                                )
+                                total_evals = total_evals + qdfn_ev
+                                for fw in qdfn_warns.view_of() { warnings.push(fw.clone()) }
+                                if !respec_exceeded_with_csr(prev_opt, stage, qdfn_st, bundle.csr)
+                                    && post_canon_strictly_improves(qdfn_st, qdfn_res, cur_st, cur_res, stage, p7_imp_eps)
+                                {
+                                    cur_st = qdfn_st
+                                    cur_res = qdfn_res
+                                }
+                            }
+                        }
+                        discrete_settled = false
+                        discrete_audit_ok = false
+                        passive_audit_ok = false
+                        support_audit_ok = false
+                        support_2swap_audit_ok = false
+                        support_2swap_attempted = false
+                        improving_passives = 1i32
+                        any_changed = true
+                        if cur_res.legal {
+                            best_legal_st = .Some(clone_build_state(cur_st))
+                            best_legal_res = .Some(clone_sim_result(cur_res))
+                        }
+                    } else {
+                        passive_audit_ok = true
+                        improving_passives = 0i32
                     }
                 } else if pw_done {
                     passive_audit_ok = true
@@ -7333,35 +7567,42 @@ pub fn optimize_stage_with_meta(
                     sweep_timed_out = true
                 }
             }
-            // Tier 2.2: Exact exhaustive support 1-add/1-swap certification across all skills.
-            // ONLY run once passive_audit_ok == true, with FULL remaining deadline!
-            if !any_changed && !sweep_timed_out && passive_audit_ok && !support_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.25 {
+
+            // Step C: Exact exhaustive support 1-add/1-swap certification across all skills.
+            // ONLY run once discrete_settled && passive_audit_ok!
+            if !any_changed && !sweep_timed_out && discrete_settled && passive_audit_ok && !support_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.25 {
                 let (st_sw, res_sw, sw_done, sw_ev, sw_chk) = run_full_support_swap_sweep(
                     world, spec, stage, t0, deadline_ms, 1i32, cur_st, cur_res,
                 )
                 total_evals = total_evals + sw_ev
                 checked_support_1swap = checked_support_1swap + sw_chk
-                let sw_imp = (!cur_res.legal || res_sw.legal)
-                    && is_strictly_better_for_stage(st_sw, res_sw, cur_st, cur_res, stage, p7_imp_eps)
+                let sw_imp = post_canon_strictly_improves(st_sw, res_sw, cur_st, cur_res, stage, p7_imp_eps)
                 if sw_imp {
                     let (fn_st, fn_res, fn_ev, fn_warns) = canonicalize_phase7_state(
                         world, bundle, spec, stage, cfg, prev_opt, st_sw, res_sw,
                     )
                     total_evals = total_evals + fn_ev
                     for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
-                    cur_st = fn_st
-                    cur_res = fn_res
-                    passive_audit_ok = false
-                    support_audit_ok = false
-                    support_2swap_audit_ok = false
-                    support_2swap_attempted = false
-                    discrete_audit_ok = false
-                    need_fast_descent = true
-                    improving_supports = 1i32
-                    any_changed = true
-                    if cur_res.legal {
-                        best_legal_st = .Some(clone_build_state(cur_st))
-                        best_legal_res = .Some(clone_sim_result(cur_res))
+                    if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
+                        && post_canon_strictly_improves(fn_st, fn_res, cur_st, cur_res, stage, p7_imp_eps)
+                    {
+                        cur_st = fn_st
+                        cur_res = fn_res
+                        discrete_settled = false
+                        discrete_audit_ok = false
+                        passive_audit_ok = false
+                        support_audit_ok = false
+                        support_2swap_audit_ok = false
+                        support_2swap_attempted = false
+                        improving_supports = 1i32
+                        any_changed = true
+                        if cur_res.legal {
+                            best_legal_st = .Some(clone_build_state(cur_st))
+                            best_legal_res = .Some(clone_sim_result(cur_res))
+                        }
+                    } else {
+                        support_audit_ok = true
+                        improving_supports = 0i32
                     }
                 } else if sw_done {
                     support_audit_ok = true
@@ -7370,52 +7611,14 @@ pub fn optimize_stage_with_meta(
                     sweep_timed_out = true
                 }
             }
-            // Tier 2.3: Discrete polish audit (ascendancy, role-separate skills, WS masks).
-            // ONLY run once BOTH passive_audit_ok && support_audit_ok, with FULL remaining deadline!
-            if !any_changed && !sweep_timed_out && passive_audit_ok && support_audit_ok && !discrete_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.25 {
-                let (st_dp, res_dp, dp_done, dp_ev, dp_chk, dp_imp_cnt) = run_discrete_polish_sweep(
-                    world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, deadline_ms, cur_st, cur_res,
-                )
-                total_evals = total_evals + dp_ev
-                checked_discrete = checked_discrete + dp_chk
-                let dp_imp = dp_imp_cnt > 0i32
-                    && !respec_exceeded_with_csr(prev_opt, stage, st_dp, bundle.csr)
-                    && (!cur_res.legal || res_dp.legal)
-                    && is_strictly_better_for_stage(st_dp, res_dp, cur_st, cur_res, stage, p7_imp_eps)
-                if dp_imp {
-                    let (fn_st, fn_res, fn_ev, fn_warns) = canonicalize_phase7_state(
-                        world, bundle, spec, stage, cfg, prev_opt, st_dp, res_dp,
-                    )
-                    total_evals = total_evals + fn_ev
-                    for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
-                    cur_st = fn_st
-                    cur_res = fn_res
-                    passive_audit_ok = false
-                    support_audit_ok = false
-                    support_2swap_audit_ok = false
-                    support_2swap_attempted = false
-                    discrete_audit_ok = false
-                    need_fast_descent = true
-                    improving_discrete = 1i32
-                    any_changed = true
-                    if cur_res.legal {
-                        best_legal_st = .Some(clone_build_state(cur_st))
-                        best_legal_res = .Some(clone_sim_result(cur_res))
-                    }
-                } else if dp_done {
-                    discrete_audit_ok = true
-                    improving_discrete = 0i32
-                } else {
-                    sweep_timed_out = true
-                }
-            }
-            // 4. Optional support 2-swap search ONLY after mandatory 1-swap & discrete audits
-            //    are complete on the current unchanged state (and at most once per state).
+
+            // Step D: Optional support 2-swap search ONLY after mandatory discrete/passive/support audits
+            // settle on the current unchanged state (and at most once per state).
             if !any_changed
                 && !sweep_timed_out
+                && discrete_settled
                 && passive_audit_ok
                 && support_audit_ok
-                && discrete_audit_ok
                 && cfg.enable_2swap_supports
                 && !support_2swap_attempted
                 && remaining_stage_s(t0, deadline_ms) > 0.5
@@ -7426,31 +7629,37 @@ pub fn optimize_stage_with_meta(
                 )
                 total_evals = total_evals + s2_ev
                 checked_support_2swap = checked_support_2swap + s2_chk
-                let s2_imp = (!cur_res.legal || res_s2.legal)
-                    && is_strictly_better_for_stage(st_s2, res_s2, cur_st, cur_res, stage, p7_imp_eps)
+                let s2_imp = post_canon_strictly_improves(st_s2, res_s2, cur_st, cur_res, stage, p7_imp_eps)
                 if s2_imp {
                     let (fn_st, fn_res, fn_ev, fn_warns) = canonicalize_phase7_state(
                         world, bundle, spec, stage, cfg, prev_opt, st_s2, res_s2,
                     )
                     total_evals = total_evals + fn_ev
                     for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
-                    cur_st = fn_st
-                    cur_res = fn_res
-                    passive_audit_ok = false
-                    support_audit_ok = false
-                    support_2swap_audit_ok = false
-                    support_2swap_attempted = false
-                    discrete_audit_ok = false
-                    any_changed = true
-                    if cur_res.legal {
-                        best_legal_st = .Some(clone_build_state(cur_st))
-                        best_legal_res = .Some(clone_sim_result(cur_res))
+                    if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
+                        && post_canon_strictly_improves(fn_st, fn_res, cur_st, cur_res, stage, p7_imp_eps)
+                    {
+                        cur_st = fn_st
+                        cur_res = fn_res
+                        discrete_settled = false
+                        discrete_audit_ok = false
+                        passive_audit_ok = false
+                        support_audit_ok = false
+                        support_2swap_audit_ok = false
+                        support_2swap_attempted = false
+                        any_changed = true
+                        if cur_res.legal {
+                            best_legal_st = .Some(clone_build_state(cur_st))
+                            best_legal_res = .Some(clone_sim_result(cur_res))
+                        }
+                    } else {
+                        support_2swap_audit_ok = true
                     }
                 } else if s2_done {
                     support_2swap_audit_ok = true
                 }
             }
-            let mandatory_done = passive_audit_ok && support_audit_ok && discrete_audit_ok
+            let mandatory_done = discrete_settled && passive_audit_ok && support_audit_ok
             let s2_attempted_or_off = !cfg.enable_2swap_supports || support_2swap_attempted
             if sweep_timed_out || (!any_changed && (!mandatory_done || s2_attempted_or_off)) {
                 break

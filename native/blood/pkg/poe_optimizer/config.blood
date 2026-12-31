@@ -128,7 +128,16 @@ pub fn restore_asc_choices(
 }
 
 pub fn clone_sim_result(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.SimResult {
-    sebbuild.poe_opt_repairs.clone_sim_result(r)
+    let out = sebbuild.poe_opt_repairs.clone_sim_result(r)
+    out.def_ws1.net_fire_res_pct = r.def_ws1.net_fire_res_pct
+    out.def_ws1.net_cold_res_pct = r.def_ws1.net_cold_res_pct
+    out.def_ws1.net_light_res_pct = r.def_ws1.net_light_res_pct
+    out.def_ws1.net_chaos_res_pct = r.def_ws1.net_chaos_res_pct
+    out.def_ws2.net_fire_res_pct = r.def_ws2.net_fire_res_pct
+    out.def_ws2.net_cold_res_pct = r.def_ws2.net_cold_res_pct
+    out.def_ws2.net_light_res_pct = r.def_ws2.net_light_res_pct
+    out.def_ws2.net_chaos_res_pct = r.def_ws2.net_chaos_res_pct
+    out
 }
 
 pub fn timer_elapsed_ms(t: std.time.Timer) -> u64 needs { std.sys.Clock } {
@@ -1734,11 +1743,13 @@ pub fn build_dead_arch_flags_for_state(
             let supk = sebbuild.poe_types.norm_key(sup_name)
             if supk == "blade eruption" || supk == "impale"
                 || supk == "impaling blade i" || supk == "impaling blade ii" || supk == "impaling blade iii"
-                || supk == "excision"
+                || supk == "excision" || supk == "crystalline shards"
             {
                 flags.has_impale = true
             }
-            if supk == "blind" || supk == "blind i" || supk == "blind ii" {
+            if supk == "blind" || supk == "blind i" || supk == "blind ii"
+                || supk == "surprise attack"
+            {
                 flags.has_blind = true
             }
             match sebbuild.poe_gems.get_support_by_name(world.gems, sup_name) {
