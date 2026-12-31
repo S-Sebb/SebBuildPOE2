@@ -1114,3 +1114,136 @@ test "W14-10: finalize_item_safe preserves item req_lv instead of overwriting wi
     let fin_zero = finalize_item_safe(item_db, body_zero, 95i32)
     assert(fin_zero.req_lv == 60i32)
 }
+
+test "W20A-10: item_socket_cap returns authoritative capacity for Ornate Ringmail and respects Limit-1/Bejewelled/Unique" {
+    let item_db = make_test_item_db()
+    // Match real data/poe2db_1.0/bases_1.0.json hard GGPK socket_limit values:
+    // Ornate Ringmail (Body Armours) socket_limit=4 -> ordinary=2, corrupted=3.
+    // Ornate Longsword (Bejewelled) socket_limit=4 -> 0.
+    add_test_base(mut item_db, "Ornate Ringmail", "Body Armours", 4i32)
+    add_test_base(mut item_db, "Ornate Longsword", "Two Hand Swords", 4i32)
+
+    // Rare Ornate Ringmail synthesized with socket_count=1 and 1 Rabbit Idol MUST report cap 2, not 1 or 4.
+    let body = make_rare_item(.Body, "Chase Ringmail", "Ornate Ringmail", 1i32, [])
+    body.augments.push("Rabbit Idol (Body Armour)")
+    assert(item_socket_cap(item_db, body, false) == 2i32)
+    assert(item_socket_cap(item_db, body, true) == 2i32)
+
+    // Magic non-unique with socket_count=1 also reports authoritative ordinary cap 2.
+    let magic_body = make_rare_item(.Body, "Magic Ringmail", "Ornate Ringmail", 1i32, [])
+    magic_body.rarity = .Magic
+    assert(item_socket_cap(item_db, magic_body, false) == 2i32)
+
+    // Uncorrupted Body Armour with stale socket_count=3 clamps to ordinary cap 2.
+    let stale_body = make_rare_item(.Body, "Stale Ringmail", "Ornate Ringmail", 3i32, [])
+    assert(item_socket_cap(item_db, stale_body, false) == 2i32)
+    assert(item_socket_cap(item_db, stale_body, true) == 2i32)
+
+    // Corrupted Ornate Ringmail: socket_count=0 with corrupted_bonus=true -> 3 (never 5);
+    // socket_count=3 with corrupted_bonus=false -> 3; socket_count=1 with corrupted_bonus=false -> 2.
+    let corr_0 = make_rare_item(.Body, "Corr Ringmail 0", "Ornate Ringmail", 0i32, [])
+    corr_0.corrupted = true
+    assert(item_socket_cap(item_db, corr_0, true) == 3i32)
+    assert(item_socket_cap(item_db, corr_0, false) == 2i32)
+    let corr_3 = make_rare_item(.Body, "Corr Ringmail 3", "Ornate Ringmail", 3i32, [])
+    corr_3.corrupted = true
+    assert(item_socket_cap(item_db, corr_3, false) == 3i32)
+    let corr_1 = make_rare_item(.Body, "Corr Ringmail 1", "Ornate Ringmail", 1i32, [])
+    corr_1.corrupted = true
+    assert(item_socket_cap(item_db, corr_1, false) == 2i32)
+
+    // Bejewelled base and jewellery always return 0 even with corrupted or bogus socket_count.
+    let bej = make_rare_item(.Weapon1, "Bejewelled Blade", "Ornate Longsword", 2i32, [])
+    bej.corrupted = true
+    assert(item_socket_cap(item_db, bej, true) == 0i32)
+    let ring = make_rare_item(.Ring1, "Bogus Ring", "Gold Ring", 1i32, [])
+    assert(item_socket_cap(item_db, ring, true) == 0i32)
+
+    // Unique retains its explicit innate socket_count.
+    let uniq_1 = make_unique_item(.Body, "Custom Unique", "Ornate Ringmail", 1i32, [], [], 2.0)
+    assert(item_socket_cap(item_db, uniq_1, false) == 1i32)
+}
+
+test "W20A-10: fill_empty_item_sockets fills 2nd socket on rare Ornate Ringmail without duplicating Rabbit Idol" {
+    let item_db = sebbuild.poe_items.ItemDatabase.empty()
+    let econ_db = make_test_econ_db()
+    add_test_base(mut item_db, "Ornate Ringmail", "Body Armours", 4i32)
+    // Push >256 dummy augments so Rabbit Idol has id >= MAX_LIMIT_BITS (256), matching real augments_1.0.json.
+    for di in 0i32..265i32 {
+        add_test_aug(mut item_db, "Dummy Ring Aug ${di}", "ring", "rune", 0i32, 0u16, "", 1i32, [])
+    }
+    // Rabbit Idol in real augments_1.0.json:10115-10127 has slot_type="body armour", limit=1, limit_id=null (0u16).
+    add_test_aug(mut item_db, "Rabbit Idol", "body armour", "idol", 1i32, 0u16, "", 0i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_ITEM_RARITY, 12.0)])
+    add_test_aug(mut item_db, "Desert Rune (Armour)", "armour", "rune", 0i32, 0u16, "", 15i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_FIRE_RES, 18.0)])
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Rabbit Idol"), 0.01)
+
+    let stage = make_stage(.Chase, 12i32, false, 0.0, 0.0, .Some(500.0))
+    let body = make_rare_item(.Body, "Chase Ringmail", "Ornate Ringmail", 1i32, [])
+    body.augments.push("Rabbit Idol")
+    let st = make_base_state([body])
+    let sr0 = make_sim_res(true, 10.0, 10000.0, 12.0, [])
+
+    let out = fill_empty_item_sockets(
+        item_db, econ_db, st, sr0, stage, 0u32,
+        |s| {
+            let bonus: f64 = 0.0
+            for it in s.items {
+                for a in it.augments {
+                    if str_eq_ci(a, "Desert Rune (Armour)") { bonus = bonus + 1.0 }
+                    if str_eq_ci(a, "Rabbit Idol") { bonus = bonus + 5.0 }
+                }
+            }
+            make_sim_res(true, 10.0 + bonus, 10000.0, 12.0, [])
+        },
+        |_s| { true },
+    )
+    assert(out.changed)
+    match get_item_clone(out.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 2u64)
+            assert(b_after.augment_ids.len() == 2u64)
+            assert(b_after.socket_count == 2i32)
+            assert(b_after.augments[0u64] == "Rabbit Idol")
+            assert(b_after.augments[1u64] == "Desert Rune (Armour)")
+            let rabbit_cnt = 0i32
+            for a in b_after.augments {
+                if str_eq_ci(a, "Rabbit Idol") { rabbit_cnt = rabbit_cnt + 1i32 }
+            }
+            assert(rabbit_cnt == 1i32)
+        }
+        .None => assert(false),
+    }
+
+    // Also test mixed greedy fill path when socket_count=0 and augments=[] with Rabbit Idol (id >= 256) cheapest:
+    // Rabbit Idol must appear AT MOST once across the 2 filled sockets.
+    let body_empty = make_rare_item(.Body, "Empty Ringmail", "Ornate Ringmail", 0i32, [])
+    let st_empty = make_base_state([body_empty])
+    let out_empty = fill_empty_item_sockets(
+        item_db, econ_db, st_empty, sr0, stage, 0u32,
+        |s| {
+            let bonus: f64 = 0.0
+            for it in s.items {
+                for a in it.augments {
+                    if str_eq_ci(a, "Desert Rune (Armour)") { bonus = bonus + 1.0 }
+                    if str_eq_ci(a, "Rabbit Idol") { bonus = bonus + 5.0 }
+                }
+            }
+            make_sim_res(true, 10.0 + bonus, 10000.0, 12.0, [])
+        },
+        |_s| { true },
+    )
+    assert(out_empty.changed)
+    match get_item_clone(out_empty.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 2u64)
+            let rabbit_cnt = 0i32
+            for a in b_after.augments {
+                if str_eq_ci(a, "Rabbit Idol") { rabbit_cnt = rabbit_cnt + 1i32 }
+            }
+            assert(rabbit_cnt <= 1i32)
+        }
+        .None => assert(false),
+    }
+}

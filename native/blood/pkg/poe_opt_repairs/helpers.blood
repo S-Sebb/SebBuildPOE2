@@ -489,11 +489,33 @@ pub fn item_socket_restrictions(it: sebbuild.poe_types.LiteralItem) -> (bool, bo
     (only_sc, only_ru)
 }
 
+fn is_bejewelled_item(
+    it: sebbuild.poe_types.LiteralItem,
+    base_name: str,
+    base_implicits: [str],
+) -> bool {
+    let bk = sebbuild.poe_types.norm_key(base_name)
+    if bk == "twilight longsword" || bk == "montante" || bk == "ornate longsword" || bk == "primordial blade" {
+        return true
+    }
+    for ln in base_implicits {
+        if sebbuild.poe_types.norm_key(ln) == "bejewelled" {
+            return true
+        }
+    }
+    for ln in it.implicit_lines_override {
+        if sebbuild.poe_types.norm_key(ln) == "bejewelled" {
+            return true
+        }
+    }
+    false
+}
+
 pub fn base_default_socket_cap(item_class: str, slot: sebbuild.poe_types.ItemSlot, corrupted: bool) -> i32 {
     if is_flask_or_charm_slot(slot) { return 0i32 }
     if slot == .Amulet || slot == .Ring1 || slot == .Ring2 || slot == .Belt { return 0i32 }
     let ic = sebbuild.poe_types.norm_key(item_class)
-    if ic == "body armours" || ic == "body_armour" ||
+    if ic == "body armours" || ic == "body armour" || ic == "body_armour" ||
        sebbuild.poe_items.is_two_hand_weapon_class(item_class) {
         return if corrupted { 3i32 } else { 2i32 }
     }
@@ -511,22 +533,61 @@ pub fn item_socket_cap(
     corrupted_bonus: bool,
 ) -> i32 {
     if is_flask_or_charm_slot(it.slot) { return 0i32 }
-    let is_corr = corrupted_bonus && (it.corrupted || it.corrupted_implicit_lines.len() > 0u64)
-    if it.socket_count > 0i32 {
+    let item_is_corr = it.corrupted || it.corrupted_implicit_lines.len() > 0u64
+    let is_corr = corrupted_bonus && item_is_corr
+    if it.rarity == .Unique && it.socket_count > 0i32 {
         return it.socket_count
     }
-    match item_db.find_base(it.base_name) {
+    let (base_cap, hard_lim): (i32, i32) = match item_db.find_base(it.base_name) {
         .Some(bid) => {
             let meta = item_db.base_meta[bid.to_u64()]
             let bdef = item_db.bases[bid.to_u64()]
-            let base_lim: i32 = if meta.socket_limit > 0i32 {
-                meta.socket_limit
+            if is_bejewelled_item(it, bdef.base_name, bdef.implicit_lines.view_of()) {
+                (0i32, 0i32)
             } else {
-                base_default_socket_cap(bdef.item_class, it.slot, false)
+                // `bases_1.0.json` stores the hard GGPK socket_limit (4 Body/2H, 3 1H/small armour, 0 jewellery).
+                // Ordinary Artificer cap is hard_lim - 2 (2 Body/2H, 1 1H/small armour); corrupted normal cap is +1.
+                let cls_ord = base_default_socket_cap(bdef.item_class, it.slot, false)
+                let cls_corr = base_default_socket_cap(bdef.item_class, it.slot, true)
+                if cls_ord > 0i32 {
+                    let hlim = if meta.socket_limit >= 3i32 { meta.socket_limit } else { cls_ord + 2i32 }
+                    let target = if is_corr {
+                        if cls_corr < hlim { cls_corr } else { hlim }
+                    } else {
+                        cls_ord
+                    }
+                    (target, hlim)
+                } else if meta.socket_limit >= 3i32 {
+                    let ord = meta.socket_limit - 2i32
+                    let target = if is_corr {
+                        if ord + 1i32 < meta.socket_limit { ord + 1i32 } else { meta.socket_limit }
+                    } else {
+                        ord
+                    }
+                    (target, meta.socket_limit)
+                } else {
+                    (0i32, 0i32)
+                }
             }
-            if is_corr && base_lim > 0i32 { base_lim + 1i32 } else { base_lim }
         }
-        .None => base_default_socket_cap(sebbuild.poe_economy.item_class_from_slot(it.slot), it.slot, is_corr),
+        .None => {
+            if is_bejewelled_item(it, it.base_name, []) {
+                (0i32, 0i32)
+            } else {
+                let ic = sebbuild.poe_economy.item_class_from_slot_and_base(it.slot, it.base_name)
+                let ord = base_default_socket_cap(ic, it.slot, false)
+                let target = base_default_socket_cap(ic, it.slot, is_corr)
+                let hlim = if ord > 0i32 { ord + 2i32 } else { 0i32 }
+                (target, hlim)
+            }
+        }
+    }
+    if base_cap <= 0i32 { return 0i32 }
+    let eff_max = if item_is_corr { hard_lim } else { base_cap }
+    if it.socket_count > base_cap {
+        if eff_max > 0i32 && it.socket_count > eff_max { eff_max } else { it.socket_count }
+    } else {
+        base_cap
     }
 }
 

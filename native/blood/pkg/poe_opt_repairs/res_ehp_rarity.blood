@@ -432,6 +432,9 @@ pub fn repair_late_resistances(
                 let orig_ilvl = it_sw.ilvl
                 if rep_idx < 0i32 {
                     it_sw.augments.push(aug_name)
+                    if it_sw.augments.len().to_i32() > it_sw.socket_count {
+                        it_sw.socket_count = it_sw.augments.len().to_i32()
+                    }
                 } else {
                     it_sw.augments[rep_idx.to_u64()] = aug_name
                 }
@@ -862,6 +865,9 @@ pub fn repair_item_rarity(
                 let c_it = sebbuild.poe_gear_synth.clone_literal_item(it)
                 if ridx < 0i32 {
                     c_it.augments.push(aug_name.clone())
+                    if c_it.augments.len().to_i32() > c_it.socket_count {
+                        c_it.socket_count = c_it.augments.len().to_i32()
+                    }
                 } else {
                     c_it.augments[ridx.to_u64()] = aug_name.clone()
                 }
@@ -1247,8 +1253,12 @@ pub fn fill_empty_item_sockets(
             cand_fills.push(full)
         }
 
-        // Mixed greedy fill respecting Limit-1 bits and `spent = base_u_div + prefix_sock_cost`!
+        // Mixed greedy fill respecting Limit-1 bits (plus exact id/name checks when id >= MAX_LIMIT_BITS)
+        // and `spent = base_u_div + prefix_sock_cost`!
         let mix_added = Vec.new<str>()
+        let mix_added_ids = Vec.new<u16>()
+        let mix_added_lids = Vec.new<u16>()
+        let mix_added_names = Vec.new<str>()
         let spent: f64 = existing_item_cost
         let used_bits = used_limit_bits_for_ws(item_db, cur_st.items.view_of(), slot_ws_mask(it.slot), .None, -1i32)
         for li in 0u64..la_n {
@@ -1256,9 +1266,28 @@ pub fn fill_empty_item_sockets(
             let (uc, an) = legal_augs[li]
             let .Some(aid) = item_db.find_augment_for_key(an) else { continue }
             let ad = item_db.augments[aid.to_u64()]
-            let lid: u16 = if ad.limit_id > 0u16 { ad.limit_id } else { ad.id }
-            if ad.limit == 1i32 && lid.to_u64() < MAX_LIMIT_BITS && used_bits.has(lid) {
-                continue
+            if ad.limit == 1i32 {
+                let lid: u16 = if ad.limit_id > 0u16 { ad.limit_id } else { ad.id }
+                if lid.to_u64() < MAX_LIMIT_BITS && used_bits.has(lid) {
+                    continue
+                }
+                if aug_conflicts_limit(item_db, cur_st.items.view_of(), aid, it.slot, -1i32) {
+                    continue
+                }
+                let an_norm = sebbuild.poe_types.norm_key(ad.name)
+                let dup_in_mix = false
+                for mid in mix_added_ids {
+                    if mid == aid { dup_in_mix = true }
+                }
+                if ad.limit_id > 0u16 {
+                    for mlid in mix_added_lids {
+                        if mlid == ad.limit_id { dup_in_mix = true }
+                    }
+                }
+                for mnm in mix_added_names {
+                    if mnm == an_norm { dup_in_mix = true }
+                }
+                if dup_in_mix { continue }
             }
             match slot_cap_opt {
                 .Some(scap) => {
@@ -1268,8 +1297,16 @@ pub fn fill_empty_item_sockets(
             }
             spent = spent + uc
             mix_added.push(an.clone())
-            if ad.limit == 1i32 && lid.to_u64() < MAX_LIMIT_BITS {
-                used_bits.set(lid)
+            if ad.limit == 1i32 {
+                let lid: u16 = if ad.limit_id > 0u16 { ad.limit_id } else { ad.id }
+                if lid.to_u64() < MAX_LIMIT_BITS {
+                    used_bits.set(lid)
+                }
+                mix_added_ids.push(aid)
+                if ad.limit_id > 0u16 {
+                    mix_added_lids.push(ad.limit_id)
+                }
+                mix_added_names.push(sebbuild.poe_types.norm_key(ad.name))
             }
         }
         if mix_added.len() == needed {
@@ -1284,6 +1321,9 @@ pub fn fill_empty_item_sockets(
         for cand_augs in cand_fills {
             let c_it = sebbuild.poe_gear_synth.clone_literal_item(it)
             c_it.augments = clone_strs(cand_augs.view_of())
+            if c_it.augments.len().to_i32() > c_it.socket_count {
+                c_it.socket_count = c_it.augments.len().to_i32()
+            }
             c_it.augment_ids = []
             let fin_it = finalize_item_safe(item_db, c_it, stage.char_lv)
             let trial = with_item_replaced(cur_st, it.slot, fin_it)
