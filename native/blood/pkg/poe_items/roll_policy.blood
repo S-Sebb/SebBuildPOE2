@@ -1,4 +1,4 @@
-// Pure Blood port of src/sebbuild_poe2/core/roll_policy.py (PoE2 1.0+ publishing roll realism).
+// PoE2 1.0+ publishing roll realism policy.
 namespace sebbuild.poe_items
 
 pub const ROLL_EPS: f64 = 1e-9
@@ -183,6 +183,18 @@ pub fn infer_roll_step(min_val: f64, max_val: f64, value: f64) -> f64 {
         1.0
     } else {
         1.0 / sebbuild.poe_types.pow10_f64(max_d)
+    }
+}
+
+// Quantize a roll within [lo, hi] at fraction `roll_cap` (integer floor when both bounds are integers, 2-decimal round otherwise).
+pub fn quantize_mod_roll(lo: f64, hi: f64, roll_cap: f64) -> f64 {
+    let is_int_range = std.f64.abs(lo - sebbuild.poe_types.lua_round(lo).to_f64()) <= ROLL_EPS
+        && std.f64.abs(hi - sebbuild.poe_types.lua_round(hi).to_f64()) <= ROLL_EPS
+    let raw_v: f64 = lo + (hi - lo) * roll_cap
+    if is_int_range {
+        sebbuild.poe_types.floor_f64(raw_v + ROLL_EPS)
+    } else {
+        sebbuild.poe_types.lua_round_dec(raw_v, 2i32)
     }
 }
 
@@ -603,7 +615,7 @@ pub struct UniqueRollSpec {
     pub higher_is_better: bool,
 }
 
-// PoE2DB 1.0 verified unique roll ranges (exact port of roll_policy.py:UNIQUE_ROLL_RANGES).
+// PoE2DB 1.0 verified unique roll ranges.
 pub fn lookup_unique_roll_ranges(item_name: str) -> Vec<UniqueRollSpec> {
     let out = Vec.new<UniqueRollSpec>()
     match item_name {

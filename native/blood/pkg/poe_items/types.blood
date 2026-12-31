@@ -14,7 +14,7 @@ pub fn item_err(msg: str) -> ItemError {
 }
 
 // ---------------------------------------------------------------------------
-// Explicit stat merge mode (replaces brittle Python _MAX_MERGE_KEYS)
+// Explicit stat merge mode
 // ---------------------------------------------------------------------------
 @derive(Copy, Eq, Show)
 pub enum StatMergeMode {
@@ -119,6 +119,7 @@ pub const LOCAL_STAT_LIFE_REGEN_PER_SOCKET: u16 = 37u16
 pub const LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET: u16 = 38u16
 pub const LOCAL_STAT_SPIRIT_PER_SOCKET: u16 = 39u16
 pub const LOCAL_STAT_STUN_THRESH_PER_SOCKET: u16 = 40u16
+pub const LOCAL_STAT_NO_ATTR_REQ: u16 = 41u16
 
 // Item-internal flag / non-StatBlock meta IDs (stored in ItemMetaFlags during finalize)
 pub const FLAG_BLOOD_MAGIC: u64 = 1u64 << 0u64
@@ -205,7 +206,7 @@ pub fn ModOp.global_mode(stat_id: u16, mode: StatMergeMode, val: f64) -> ModOp {
 }
 
 // ---------------------------------------------------------------------------
-// Item class predicates (exact match to item_model.py)
+// Item class predicates
 // ---------------------------------------------------------------------------
 pub fn is_weapon_class(cls: str) -> bool {
     match cls {

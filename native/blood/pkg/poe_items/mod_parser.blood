@@ -30,12 +30,103 @@ pub fn str_slice_ascii(s: str, start: u64, end_excl: u64) -> str {
     out.to_str() ?? ""
 }
 
-// Strip HTML tags, convert UTF-8 en-dash (U+2013) / em-dash (U+2014) to ASCII '-', collapse whitespace.
+// Match HTML line-break tags `<br>`, `<br/>`, `<br />` (case-insensitive) starting at `<`.
+priv fn br_tag_end(raw: str, lt_pos: u64) -> Option<u64> {
+    let n = raw.len()
+    let j = lt_pos + 1u64
+    while j < n && is_ascii_space(raw.byte(j)) {
+        j = j + 1u64
+    }
+    if j + 1u64 >= n {
+        return .None
+    }
+    let b1 = raw.byte(j)
+    let b2 = raw.byte(j + 1u64)
+    if (b1 != 98u8 && b1 != 66u8) || (b2 != 114u8 && b2 != 82u8) {
+        return .None
+    }
+    let k = j + 2u64
+    while k < n && is_ascii_space(raw.byte(k)) {
+        k = k + 1u64
+    }
+    if k < n && raw.byte(k) == 47u8 {
+        k = k + 1u64
+    }
+    while k < n && is_ascii_space(raw.byte(k)) {
+        k = k + 1u64
+    }
+    if k < n && raw.byte(k) == 62u8 {
+        .Some(k + 1u64)
+    } else {
+        .None
+    }
+}
+
+// Convert HTML `<br>`, `<br/>`, `<br />` (case-insensitive) and CR/CRLF to `\n`.
+pub fn normalize_mod_line_breaks(raw: str) -> str {
+    let n = raw.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        let b = raw.byte(i)
+        if b == 60u8 {
+            match br_tag_end(raw, i) {
+                .Some(after_br) => {
+                    out.push_byte(10u8)
+                    i = after_br
+                    continue
+                }
+                .None => {}
+            }
+        }
+        if b == 13u8 {
+            out.push_byte(10u8)
+            if i + 1u64 < n && raw.byte(i + 1u64) == 10u8 {
+                i = i + 2u64
+            } else {
+                i = i + 1u64
+            }
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? raw
+}
+
+// Split a mod string into trimmed non-empty lines after converting `<br>` variants to `\n`.
+pub fn split_mod_lines(raw: str) -> Vec<str> {
+    let norm = normalize_mod_line_breaks(raw)
+    let out = Vec.new<str>()
+    let n = norm.len()
+    let start = 0u64
+    for i in 0u64..n {
+        if norm.byte(i) == 10u8 {
+            let part = str_slice_ascii(norm, start, i).trim()
+            if part.len() > 0u64 {
+                out.push(part)
+            }
+            start = i + 1u64
+        }
+    }
+    if start < n {
+        let part = str_slice_ascii(norm, start, n).trim()
+        if part.len() > 0u64 {
+            out.push(part)
+        }
+    }
+    out
+}
+
+// Strip HTML tags (converting `<br>` variants to `\n`), convert UTF-8 en-dash (U+2013) /
+// em-dash (U+2014) to ASCII '-', and collapse intra-line whitespace while preserving `\n`.
 pub fn clean_mod_html(raw: str) -> str {
     let n = raw.len()
     let out = std.bytes.Bytes.with_capacity(n)
     let in_tag = false
-    let prev_space = true
+    let line_started = false
+    let pending_space = false
+    let prev_newline = true
     let i = 0u64
     while i < n {
         let b = raw.byte(i)
@@ -45,26 +136,65 @@ pub fn clean_mod_html(raw: str) -> str {
             }
             i = i + 1u64
         } else if b == 60u8 {
-            in_tag = true
-            i = i + 1u64
+            match br_tag_end(raw, i) {
+                .Some(after_br) => {
+                    if !prev_newline {
+                        out.push_byte(10u8)
+                        prev_newline = true
+                    }
+                    line_started = false
+                    pending_space = false
+                    i = after_br
+                }
+                .None => {
+                    in_tag = true
+                    i = i + 1u64
+                }
+            }
+        } else if b == 10u8 || b == 13u8 {
+            if !prev_newline {
+                out.push_byte(10u8)
+                prev_newline = true
+            }
+            line_started = false
+            pending_space = false
+            if b == 13u8 && i + 1u64 < n && raw.byte(i + 1u64) == 10u8 {
+                i = i + 2u64
+            } else {
+                i = i + 1u64
+            }
         } else if b == 0xE2u8 && i + 2u64 < n && raw.byte(i + 1u64) == 0x80u8 &&
                   (raw.byte(i + 2u64) == 0x93u8 || raw.byte(i + 2u64) == 0x94u8) {
+            if pending_space {
+                out.push_byte(32u8)
+                pending_space = false
+            }
             out.push_byte(45u8)
-            prev_space = false
+            line_started = true
+            prev_newline = false
             i = i + 3u64
         } else if b == 0xE2u8 && i + 2u64 < n && raw.byte(i + 1u64) == 0x80u8 && raw.byte(i + 2u64) == 0x99u8 {
-            out.push_byte(39u8)
-            prev_space = false
-            i = i + 3u64
-        } else if is_ascii_space(b) {
-            if !prev_space {
+            if pending_space {
                 out.push_byte(32u8)
-                prev_space = true
+                pending_space = false
+            }
+            out.push_byte(39u8)
+            line_started = true
+            prev_newline = false
+            i = i + 3u64
+        } else if b == 32u8 || b == 9u8 {
+            if line_started {
+                pending_space = true
             }
             i = i + 1u64
         } else {
+            if pending_space {
+                out.push_byte(32u8)
+                pending_space = false
+            }
             out.push_byte(b)
-            prev_space = false
+            line_started = true
+            prev_newline = false
             i = i + 1u64
         }
     }
@@ -282,7 +412,7 @@ pub fn render_affix_text(raw_html: str, values: [f64]) -> str {
     out.to_str() ?? clean
 }
 
-// Numeric-stripped lowercase signature for duplicate-mod defense (matches item_model.py:1211).
+// Numeric-stripped lowercase signature for duplicate-mod defense.
 pub fn normalize_mod_stat_signature(text: str) -> str {
     let clean = sebbuild.poe_types.norm_key(clean_mod_html(text))
     let n = clean.len()
@@ -506,42 +636,46 @@ pub fn parse_additional_augment_slot_mask(lines: [str]) -> u16 {
 }
 
 pub fn detect_item_flags_from_line(raw: str) -> u64 {
-    let s = sebbuild.poe_types.norm_key(clean_mod_html(raw))
     let f = 0u64
-    if s == "blood magic" || std.text.contains(s, "remove all mana. spend life instead") {
-        f = f | FLAG_BLOOD_MAGIC
-    }
-    if std.text.contains(s, "cannot be blinded") {
-        f = f | FLAG_CANNOT_BE_BLINDED
-    }
-    if std.text.contains(s, "inevitable attack critical hits") ||
-       std.text.contains(s, "your attack hits are lucky") && std.text.contains(s, "critical") {
-        f = f | FLAG_INEVITABLE_ATTACK_CRITS
-    }
-    if std.text.contains(s, "only soul cores can be socketed") {
-        f = f | FLAG_ONLY_SOUL_CORES
-    }
-    if std.text.contains(s, "socketed idols use bonded modifiers") ||
-       std.text.contains(s, "use bonded modifiers") {
-        f = f | FLAG_USE_BONDED_MODS
-    }
-    if std.text.contains(s, "no attribute requirements") {
-        f = f | FLAG_NO_ATTR_REQS
-    }
-    if std.text.contains(s, "deals no physical damage") {
-        f = f | FLAG_NO_PHYS_DMG
-    }
-    if std.text.contains(s, "bejewelled") {
-        f = f | FLAG_BEJEWELLED
-    }
-    if std.text.contains(s, "reflects your other ring") {
-        f = f | FLAG_KALANDRAS_TOUCH
-    }
-    if std.text.contains(s, "lavianga") {
-        f = f | FLAG_LAVIANGAS_SPIRITS
-    }
-    if std.text.contains(s, "critical hits ignore enemy") && std.text.contains(s, "elemental resistance") {
-        f = f | FLAG_CRIT_IGNORES_ELE_RES
+    for sub in split_mod_lines(clean_mod_html(raw)) {
+        let s = sebbuild.poe_types.norm_key(sub)
+        if s == "blood magic" || std.text.contains(s, "remove all mana. spend life instead") {
+            f = f | FLAG_BLOOD_MAGIC
+        }
+        if std.text.contains(s, "cannot be blinded") {
+            f = f | FLAG_CANNOT_BE_BLINDED
+        }
+        if std.text.contains(s, "inevitable attack critical hits") ||
+           std.text.contains(s, "your attack hits are lucky") && std.text.contains(s, "critical") {
+            f = f | FLAG_INEVITABLE_ATTACK_CRITS
+        }
+        if std.text.contains(s, "only soul cores can be socketed") {
+            f = f | FLAG_ONLY_SOUL_CORES
+        }
+        if std.text.contains(s, "socketed idols use bonded modifiers") ||
+           std.text.contains(s, "use bonded modifiers") {
+            f = f | FLAG_USE_BONDED_MODS
+        }
+        if std.text.contains(s, "has no attribute requirements") &&
+           !std.text.contains(s, "equipment has no attribute requirements") &&
+           !std.text.contains(s, "skill gems have no attribute requirements") {
+            f = f | FLAG_NO_ATTR_REQS
+        }
+        if std.text.contains(s, "deals no physical damage") {
+            f = f | FLAG_NO_PHYS_DMG
+        }
+        if std.text.contains(s, "bejewelled") {
+            f = f | FLAG_BEJEWELLED
+        }
+        if std.text.contains(s, "reflects your other ring") {
+            f = f | FLAG_KALANDRAS_TOUCH
+        }
+        if std.text.contains(s, "lavianga") {
+            f = f | FLAG_LAVIANGAS_SPIRITS
+        }
+        if std.text.contains(s, "critical hits ignore enemy") && std.text.contains(s, "elemental resistance") {
+            f = f | FLAG_CRIT_IGNORES_ELE_RES
+        }
     }
     f
 }
@@ -559,7 +693,7 @@ fn signed_pct_val(s: str, v: f64) -> f64 {
     }
 }
 
-pub fn parse_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Vec<ModOp> {
+priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Vec<ModOp> {
     let ops = Vec.new<ModOp>()
     let clean = clean_mod_html(line)
     if clean.len() == 0u64 {
@@ -585,8 +719,16 @@ pub fn parse_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Vec<ModOp>
         ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES, .FlagOr, 1.0))
         return ops
     }
-    if std.text.contains(s, "no attribute requirements") {
+    if std.text.contains(s, "equipment has no attribute requirements") {
         ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ, .FlagOr, 1.0))
+        return ops
+    }
+    if std.text.contains(s, "skill gems have no attribute requirements") {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ, .FlagOr, 1.0))
+        return ops
+    }
+    if std.text.contains(s, "has no attribute requirements") {
+        ops.push(ModOp.local(LOCAL_STAT_NO_ATTR_REQ, 1.0))
         return ops
     }
     if std.text.contains(s, "deals no physical damage") {
@@ -1279,7 +1421,18 @@ pub fn parse_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Vec<ModOp>
     ops
 }
 
-// Tuple-returning convenience wrapper matching `Vec<(bool /*is_local*/, u16 /*stat_id*/, f64 /*val*/)>`.
+pub fn parse_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Vec<ModOp> {
+    let out = Vec.new<ModOp>()
+    let clean = clean_mod_html(line)
+    for sub in split_mod_lines(clean) {
+        for op in parse_single_mod_line(sub, is_weapon, is_armour) {
+            out.push(op)
+        }
+    }
+    out
+}
+
+// Tuple-returning convenience wrapper matching `Vec<(bool, u16, f64)>` (is_local, stat_id, val).
 pub fn parse_mod_line_tuples(line: str, is_weapon: bool, is_armour: bool) -> Vec<(bool, u16, f64)> {
     let ops = parse_mod_line(line, is_weapon, is_armour)
     let out = Vec.new<(bool, u16, f64)>()

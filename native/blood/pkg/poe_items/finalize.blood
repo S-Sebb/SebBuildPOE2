@@ -32,6 +32,7 @@ struct LocalAccum {
     block_pct: f64 = 0.0,
     spirit_flat: f64 = 0.0,
     no_phys_dmg: bool = false,
+    no_attr_req: bool = false,
     quality_bonus: f64 = 0.0,
     max_quality_bonus: f64 = 0.0,
     augment_socket_override: i32 = 0i32,
@@ -75,6 +76,7 @@ fn LocalAccum.apply(mut a: LocalAccum, stat_id: u16, v: f64) {
     else if stat_id == LOCAL_STAT_BLOCK_PCT { a.block_pct = a.block_pct + v }
     else if stat_id == LOCAL_STAT_SPIRIT_FLAT { a.spirit_flat = a.spirit_flat + v }
     else if stat_id == LOCAL_STAT_NO_PHYS_DMG { if v > 0.0 { a.no_phys_dmg = true } }
+    else if stat_id == LOCAL_STAT_NO_ATTR_REQ { if v > 0.0 { a.no_attr_req = true } }
     else if stat_id == LOCAL_STAT_QUALITY_BONUS { a.quality_bonus = a.quality_bonus + v }
     else if stat_id == LOCAL_STAT_MAX_QUALITY_BONUS { a.max_quality_bonus = a.max_quality_bonus + v }
     else if stat_id == LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE {
@@ -136,21 +138,14 @@ fn pob_round_ep(val: f64) -> f64 {
 fn item_all_explicit_lines(item: sebbuild.poe_types.LiteralItem) -> Vec<str> {
     let out = Vec.new<str>()
     for a in item.affixes {
-        let s = a.text
-        let start = 0u64
-        let n = s.len()
-        for i in 0u64..n {
-            if s.byte(i) == 10u8 {
-                out.push(str_slice_ascii(s, start, i))
-                start = i + 1u64
-            }
-        }
-        if start < n {
-            out.push(str_slice_ascii(s, start, n))
+        for sub in split_mod_lines(a.text) {
+            out.push(sub.clone())
         }
     }
     for ln in item.unique_lines {
-        out.push(ln.clone())
+        for sub in split_mod_lines(ln) {
+            out.push(sub.clone())
+        }
     }
     out
 }
@@ -218,7 +213,7 @@ fn detect_unique_flags_from_name(name: str) -> u64 {
 }
 
 // ---------------------------------------------------------------------------
-// PoE2 1.0+ augment socket cap helpers (mirrors validators.py get_augment_socket_caps)
+// PoE2 1.0+ augment socket cap helpers
 // ---------------------------------------------------------------------------
 fn is_bejewelled_base_name(base_name: str) -> bool {
     let bk = sebbuild.poe_types.norm_key(base_name)
@@ -552,7 +547,7 @@ pub fn finalize_item(
     }
 
     // Attribute requirements
-    if (flags & FLAG_NO_ATTR_REQS) != 0u64 || glob[sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ.to_u64()] > 0.0 {
+    if loc.no_attr_req || (flags & FLAG_NO_ATTR_REQS) != 0u64 || glob[sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ.to_u64()] > 0.0 {
         item.req_str = 0i32
         item.req_dex = 0i32
         item.req_int = 0i32
@@ -589,7 +584,7 @@ pub fn finalize_item(
         }
     }
 
-    // Enforce hard / ordinary / Bejewelled augment socket caps (item_model.py:4136-4172)
+    // Enforce hard / ordinary / Bejewelled augment socket caps
     let max_sock_override = if loc.augment_socket_override > item.socket_count {
         loc.augment_socket_override
     } else {
@@ -698,7 +693,7 @@ pub fn finalize_item(
     item.augment_ids = resolved_ids
     item.bonded_applied = any_bonded_applied
 
-    // Per-socket scaling (all 11 targets matching item_model.py:4246-4266)
+    // Per-socket scaling (all 11 PoE2 1.0+ targets)
     let n_sock: f64 = item.augments.len().to_f64()
     if n_sock > 0.0 {
         if glob[sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET.to_u64()] != 0.0 {

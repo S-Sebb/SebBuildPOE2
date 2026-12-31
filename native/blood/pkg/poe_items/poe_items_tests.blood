@@ -715,3 +715,158 @@ test "W14-01 finalize_item computes req_lv from base, affixes, and augments inst
     let fin_bastard = finalize_item(db, mut bastard, 75i32, false)?
     assert fin_bastard.req_lv == 15i32
 }
+
+test "W15A-01 Vertex 3-way attribute requirement parsing and finalize_item" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+    let tm_id = db.find_base("Tribal Mask") ?? 65535u16
+    assert tm_id != 65535u16
+    let tm_base = db.bases[tm_id.to_u64()]
+    assert tm_base.req_dex > 0i32 || tm_base.req_int > 0i32
+
+    // Direct 3-way parse_mod_line checks
+    let op_local = parse_mod_line("Has no Attribute Requirements", false, true)
+    assert op_local.len() == 1u64
+    assert op_local[0].is_local && op_local[0].stat_id == LOCAL_STAT_NO_ATTR_REQ
+
+    let op_equip = parse_mod_line("Equipment has no Attribute Requirements", false, true)
+    assert op_equip.len() == 1u64
+    assert !op_equip[0].is_local && op_equip[0].stat_id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ
+    assert op_equip[0].mode == .FlagOr
+
+    let op_gems = parse_mod_line("Skill Gems have no Attribute Requirements", false, true)
+    assert op_gems.len() == 1u64
+    assert !op_gems[0].is_local && op_gems[0].stat_id == sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ
+    assert op_gems[0].mode == .FlagOr
+
+    // Local line alone zeroes only this item's own reqs (no global waiver)
+    let local_only = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Local Zero Mask", base_name: "Tribal Mask",
+        ilvl: 82i32, quality: 20i32, unique_lines: ["Has no Attribute Requirements"],
+    }
+    let fin_local = finalize_item(db, mut local_only, 0i32, false)?
+    assert fin_local.req_str == 0i32 && fin_local.req_dex == 0i32 && fin_local.req_int == 0i32
+    assert find_stat_val(fin_local.global_stats.view_of(), sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) == 0.0
+    assert find_stat_val(fin_local.global_stats.view_of(), sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ) == 0.0
+
+    // Variant A: local + Equipment has no Attribute Requirements
+    let var_a = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "The Vertex", base_name: "Tribal Mask",
+        ilvl: 82i32, quality: 20i32,
+        unique_lines: [
+            "Has no Attribute Requirements",
+            "Equipment has no Attribute Requirements",
+        ],
+    }
+    let fin_a = finalize_item(db, mut var_a, 0i32, false)?
+    assert fin_a.req_str == 0i32 && fin_a.req_dex == 0i32 && fin_a.req_int == 0i32
+    assert find_stat_val(fin_a.global_stats.view_of(), sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) == 1.0
+    assert find_stat_val(fin_a.global_stats.view_of(), sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ) == 0.0
+
+    // Variant B: local + Skill Gems have no Attribute Requirements
+    let var_b = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "The Vertex", base_name: "Tribal Mask",
+        ilvl: 82i32, quality: 20i32,
+        unique_lines: [
+            "Has no Attribute Requirements",
+            "Skill Gems have no Attribute Requirements",
+        ],
+    }
+    let fin_b = finalize_item(db, mut var_b, 0i32, false)?
+    assert fin_b.req_str == 0i32 && fin_b.req_dex == 0i32 && fin_b.req_int == 0i32
+    assert find_stat_val(fin_b.global_stats.view_of(), sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ) == 1.0
+    assert find_stat_val(fin_b.global_stats.view_of(), sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) == 0.0
+
+    // Isolated gem waiver (without local line) must NOT zero helmet's own base reqs
+    let gems_only = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Gems Only Mask", base_name: "Tribal Mask",
+        ilvl: 82i32, quality: 20i32,
+        unique_lines: ["Skill Gems have no Attribute Requirements"],
+    }
+    let fin_gems_only = finalize_item(db, mut gems_only, 0i32, false)?
+    assert fin_gems_only.req_dex == tm_base.req_dex
+    assert fin_gems_only.req_int == tm_base.req_int
+    assert find_stat_val(fin_gems_only.global_stats.view_of(), sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ) == 1.0
+    assert find_stat_val(fin_gems_only.global_stats.view_of(), sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) == 0.0
+
+    // Multi-line `<br>` Vertex text preserves both local waiver and gem waiver
+    let var_b_br = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "The Vertex", base_name: "Tribal Mask",
+        ilvl: 82i32, quality: 20i32,
+        unique_lines: ["Has no Attribute Requirements<br>Skill Gems have no Attribute Requirements"],
+    }
+    let fin_b_br = finalize_item(db, mut var_b_br, 0i32, false)?
+    assert fin_b_br.req_str == 0i32 && fin_b_br.req_dex == 0i32 && fin_b_br.req_int == 0i32
+    assert find_stat_val(fin_b_br.global_stats.view_of(), sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ) == 1.0
+    assert find_stat_val(fin_b_br.global_stats.view_of(), sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) == 0.0
+}
+
+test "W15A-01 hybrid affix <br> line boundary preservation and Abalone parsing" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    // clean_mod_html preserves newline boundaries for `<br>`, `<br/>`, `<br />`, `<BR />`
+    assert clean_mod_html("+7 to Armour<br>9% increased Armour") == "+7 to Armour\n9% increased Armour"
+    assert clean_mod_html("+7 to Armour<br/>9% increased Armour") == "+7 to Armour\n9% increased Armour"
+    assert clean_mod_html("+7 to Armour <BR /> 9% increased Armour") == "+7 to Armour\n9% increased Armour"
+
+    // parse_mod_line parses BOTH lines for `<br>`, `<BR />`, and `\n` forms
+    let inputs: Vec<str> = [
+        "+7 to Armour<br>9% increased Armour",
+        "+7 to Armour\n9% increased Armour",
+        "+7 to Armour <BR /> 9% increased Armour",
+    ]
+    for txt in inputs {
+        let ops = parse_mod_line(txt, false, true)
+        assert ops.len() == 2u64
+        let got_flat: f64 = 0.0
+        let got_pct: f64 = 0.0
+        for op in ops {
+            assert op.is_local
+            if op.stat_id == LOCAL_STAT_AR_FLAT { got_flat = op.val }
+            if op.stat_id == LOCAL_STAT_AR_PCT { got_pct = op.val }
+        }
+        assert std.f64.abs(got_flat - 7.0) < 1e-6
+        assert std.f64.abs(got_pct - 9.0) < 1e-6
+    }
+
+    // Real loaded Body_Armours_str Abalone's affix preserves newline and finalizes both modifiers
+    let ab_tbl_id = db.mod_table_by_name.lookup_str("Body_Armours_str") ?? 65535u16
+    assert ab_tbl_id != 65535u16
+    let ab_tbl = db.mod_tables[ab_tbl_id.to_u64()]
+    let abalone_idx = ab_tbl.by_name.lookup_str("Abalone's") ?? 999999u32
+    assert abalone_idx != 999999u32
+    let abalone_row = ab_tbl.rows[abalone_idx.to_u64()]
+    assert std.text.contains(abalone_row.clean_template, "\n")
+
+    let aff = resolve_affix(db, "Body_Armours_str", "Abalone's", [7.0, 9.0])?
+    assert aff.text == "+7 to Armour\n9% increased Armour"
+
+    let chest_id = db.find_base("Abyssal Cuirass") ?? 0u16
+    let chest_base = db.bases[chest_id.to_u64()]
+    let chest = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Abalone Plate", base_name: "Abyssal Cuirass",
+        ilvl: 82i32, quality: 0i32, affixes: [aff],
+    }
+    let fin = finalize_item(db, mut chest, 0i32, false)?
+    let exp_ar = sebbuild.poe_types.lua_round_dec((chest_base.base_armour + 7.0) * 1.09, 1i32)
+    assert std.f64.abs(fin.local.armour - exp_ar) < 0.2
+
+    // Defensive finalize_item path with raw `<br>` inside affix.text
+    let chest_br = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Abalone BR Plate", base_name: "Abyssal Cuirass",
+        ilvl: 82i32, quality: 0i32,
+        affixes: [sebbuild.poe_types.ValidatedAffix {
+            table: "Body_Armours_str", mod_name: "Abalone's", is_prefix: true, level: 8i32,
+            families: ["BaseLocalDefencesAndDefencePercent"], values: [7.0, 9.0],
+            text: "+7 to Armour<br>9% increased Armour",
+        }],
+    }
+    let fin_br = finalize_item(db, mut chest_br, 0i32, false)?
+    assert std.f64.abs(fin_br.local.armour - exp_ar) < 0.2
+}
+
+test "W15A-01 quantize_mod_roll integer and decimal bounds" {
+    assert std.f64.abs(quantize_mod_roll(10.0, 20.0, 0.55) - 15.0) < 1e-9
+    assert std.f64.abs(quantize_mod_roll(5.0, 9.0, 0.5) - 7.0) < 1e-9
+    assert std.f64.abs(quantize_mod_roll(0.3, 0.35, 0.55) - 0.33) < 1e-9
+    assert std.f64.abs(quantize_mod_roll(0.3, 0.35, 0.0) - 0.3) < 1e-9
+}

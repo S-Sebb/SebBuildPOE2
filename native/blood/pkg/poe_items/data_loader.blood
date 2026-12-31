@@ -31,6 +31,15 @@ fn read_str_vec(c: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
     out
 }
 
+fn read_mod_str_vec(c: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
+    let raw = read_str_vec(c)?
+    let out = Vec.new<str>()
+    for ln in raw {
+        out.push(normalize_mod_line_breaks(ln))
+    }
+    out
+}
+
 fn read_f64_or_str(c: std.json.Cursor, fallback: f64) -> f64 fails { std.json.Bad } {
     match c.kind()? {
         .Number => c.as_f64()?,
@@ -117,7 +126,7 @@ pub fn load_bases_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fai
                     let socket_limit = obj.i64_or("socket_limit", 0i64)?.to_i32()
 
                     let implicit_lines = match obj.opt_field("implicit_lines")? {
-                        .Some(arr) => read_str_vec(arr)?,
+                        .Some(arr) => read_mod_str_vec(arr)?,
                         .None => Vec.new<str>(),
                     }
                     let tags = match obj.opt_field("tags")? {
@@ -233,11 +242,11 @@ pub fn load_augments_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } 
                                         let level_req = sd.i64_or("level_req", 0i64)?.to_i32()
                                         let can_unique = sd.bool_or("can_socket_in_unique", true)?
                                         let lines = match sd.opt_field("lines")? {
-                                            .Some(arr) => read_str_vec(arr)?,
+                                            .Some(arr) => read_mod_str_vec(arr)?,
                                             .None => Vec.new<str>(),
                                         }
                                         let bonded_lines = match sd.opt_field("bonded_lines")? {
-                                            .Some(arr) => read_str_vec(arr)?,
+                                            .Some(arr) => read_mod_str_vec(arr)?,
                                             .None => Vec.new<str>(),
                                         }
                                         let is_w = is_weapon_subslot(slot_type)
@@ -350,7 +359,7 @@ pub fn load_mod_table_into(mut db: ItemDatabase, table_name: str, path: str) nee
                         .Some(dc_c) => read_f64_or_str(dc_c, 0.0)?,
                         .None => 0.0,
                     }
-                    let raw_html = obj.str_or("str", "")?
+                    let raw_html = normalize_mod_line_breaks(obj.str_or("str", "")?)
                     let clean_tpl = clean_mod_html(raw_html)
                     let raw_fams = match obj.opt_field("ModFamilyList")? {
                         .Some(arr) => read_str_vec(arr)?,
@@ -496,7 +505,7 @@ fn read_special_mod_list(mut db: ItemDatabase, arr: std.json.Cursor) -> Vec<Spec
                 let mod_type = obj.str_or("type", "")?
                 let spawnable = obj.bool_or("spawnable", true)?
                 let lines = match obj.opt_field("lines")? {
-                    .Some(la) => read_str_vec(la)?,
+                    .Some(la) => read_mod_str_vec(la)?,
                     .None => Vec.new<str>(),
                 }
                 let tmask = 0u64
@@ -545,7 +554,7 @@ fn read_essence_list(mut db: ItemDatabase, arr: std.json.Cursor) -> Vec<EssenceD
                                     let grp = sm.str_or("group", "")?
                                     let fid = db.intern_family(grp)
                                     let lines = match sm.opt_field("lines")? {
-                                        .Some(la) => read_str_vec(la)?,
+                                        .Some(la) => read_mod_str_vec(la)?,
                                         .None => Vec.new<str>(),
                                     }
                                     slot_mods.push(EssenceSlotMod {
