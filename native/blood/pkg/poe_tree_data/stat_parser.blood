@@ -1307,6 +1307,7 @@ fn is_restricted_aoe_clause(sl: str) -> bool {
     contains_sub(sl, "ground surface") ||
     contains_sub(sl, "sand disk") ||
     contains_sub(sl, "presence") ||
+    contains_sub(sl, "ancestrally boosted") ||
     is_warcry_clause(sl)
 }
 
@@ -1472,6 +1473,24 @@ fn parse_clause(
     }
     if contains_sub(sl, "inherent life granted by strength is halved") {
         add_delta(mut out, TREE_STAT_STR_LIFE_HALVED, 50.0)
+        return 0i32
+    }
+    if contains_sub(sl, "equipment and skill gems have") && contains_sub(sl, "reduced attribute requirements") {
+        match extract_first_num(sl) {
+            .Some(v) => {
+                add_delta(mut out, sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT, v)
+                return 0i32
+            }
+            .None => {}
+        }
+    }
+    if contains_sub(sl, "attribute requirements of gems can be") &&
+       (contains_sub(sl, "satisified by your highest attribute") || contains_sub(sl, "satisfied by your highest attribute")) {
+        set_flag(mut out, sebbuild.poe_types.STAT_ADAPTIVE_CAPABILITY_FLAG, 1.0)
+        return 0i32
+    }
+    if contains_sub(sl, "inherent bonuses gained from attributes are doubled") {
+        set_flag(mut out, sebbuild.poe_types.STAT_INHERENT_ATTR_BONUS_DOUBLE_FLAG, 1.0)
         return 0i32
     }
     if sl == "chance to evade is unlucky" {
@@ -1987,7 +2006,7 @@ fn parse_clause(
                 }
                 if contains_sub(sl, "evasion rating") {
                     if contains_sub(sl, "if you haven't been hit recently") {
-                        add_delta(mut out, sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC, -v)
+                        add_delta(mut out, sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT, -v)
                     } else if contains_sub(sl, "if you have been hit recently") {
                         add_delta(mut out, sebbuild.poe_types.STAT_EV_HIT_RECENTLY, -v)
                     } else if is_less {
@@ -2004,6 +2023,7 @@ fn parse_clause(
                 if contains_sub(sl, "presence area of effect") { add_delta(mut out, sebbuild.poe_types.STAT_PRESENCE_AOE_INC, -v); return 0i32 }
                 if contains_sub(sl, "sand disk") && contains_sub(sl, "area of effect") { add_delta(mut out, sebbuild.poe_types.STAT_SAND_DISK_AOE_INC, -v); return 0i32 }
                 if contains_sub(sl, "sand disk") && contains_sub(sl, "travel distance") { add_delta(mut out, sebbuild.poe_types.STAT_SAND_DISK_TRAVEL_DISTANCE_INC, -v); return 0i32 }
+                if contains_sub(sl, "ancestrally boosted") && contains_sub(sl, "area of effect") { add_delta(mut out, sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT, -v); return 0i32 }
                 if contains_sub(sl, "area of effect") && !is_restricted_aoe_clause(sl) { add_delta(mut out, sebbuild.poe_types.STAT_INC_AOE, -v); return 0i32 }
                 if contains_sub(sl, "skill effect duration") && !is_restricted_dur_clause(sl) { add_delta(mut out, sebbuild.poe_types.STAT_SKILL_DUR_INC, -v); return 0i32 }
                 if contains_word(sl, "attributes") {
@@ -2151,6 +2171,18 @@ fn parse_clause(
                     if contains_sub(sl, "fire") { add_delta(mut out, sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_SUPPORTS, v); return 0i32 }
                     if contains_sub(sl, "cold") { add_delta(mut out, sebbuild.poe_types.STAT_MAX_COLD_RES_IF_SUPPORTS, v); return 0i32 }
                     if contains_sub(sl, "lightning") { add_delta(mut out, sebbuild.poe_types.STAT_MAX_LIGHT_RES_IF_SUPPORTS, v); return 0i32 }
+                }
+                if contains_sub(sl, "per 3 red support gems socketed") && contains_sub(sl, "fire") {
+                    add_delta(mut out, sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP, v)
+                    return 0i32
+                }
+                if contains_sub(sl, "per 3 blue support gems socketed") && contains_sub(sl, "cold") {
+                    add_delta(mut out, sebbuild.poe_types.STAT_MAX_COLD_RES_PER_3_BLUE_SUPP, v)
+                    return 0i32
+                }
+                if contains_sub(sl, "per 3 green support gems socketed") && contains_sub(sl, "lightning") {
+                    add_delta(mut out, sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP, v)
+                    return 0i32
                 }
                 if !contains_sub(sl, "per ") && !contains_sub(sl, "elemental damage type") {
                     if contains_sub(sl, "all") && contains_sub(sl, "elemental") {
@@ -2613,7 +2645,7 @@ fn parse_clause(
     if contains_word(sl, "evasion") && (contains_sub(sl, "have been hit recently") || contains_sub(sl, "haven't been hit recently")) {
         match extract_first_num(sl) {
             .Some(v) => {
-                if contains_sub(sl, "haven't been hit") { add_delta(mut out, sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC, v) } else { add_delta(mut out, sebbuild.poe_types.STAT_EV_HIT_RECENTLY, v) }
+                if contains_sub(sl, "haven't been hit") { add_delta(mut out, sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT, v) } else { add_delta(mut out, sebbuild.poe_types.STAT_EV_HIT_RECENTLY, v) }
                 return 0i32
             }
             .None => {}
@@ -3081,6 +3113,7 @@ fn parse_clause(
                 if contains_sub(sl, "stunned an enemy") { add_delta(mut out, sebbuild.poe_types.STAT_AOE_IF_STUNNED_RECENTLY, v); return 0i32 }
                 if is_warcry_clause(sl) { add_delta(mut out, sebbuild.poe_types.STAT_WARCRY_AOE_INC, v); return 0i32 }
                 if contains_sub(sl, "sand disk") { add_delta(mut out, sebbuild.poe_types.STAT_SAND_DISK_AOE_INC, v); return 0i32 }
+                if contains_sub(sl, "ancestrally boosted") { add_delta(mut out, sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT, v); return 0i32 }
                 if !is_restricted_aoe_clause(sl) && !contains_word(sl, "more") {
                     add_delta(mut out, sebbuild.poe_types.STAT_INC_AOE, v); return 0i32
                 }

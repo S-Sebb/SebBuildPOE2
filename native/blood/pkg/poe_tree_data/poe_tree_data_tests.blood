@@ -1244,3 +1244,105 @@ test "W22A-01 Vaal Pact, Sanguine Tides, Sanguimancy, Vitality Siphon, and eleme
     assert lookup_delta(p25781.deltas.view_of(), sebbuild.poe_types.STAT_LEECH_ELE_FLAG) == 0.0
     assert lookup_delta(p25781.deltas.view_of(), sebbuild.poe_types.STAT_LEECH_FIRE_FLAG) == 0.0
 }
+
+test "W24A-01 R20 unlockConstraint, Gemling req/capability/double/infusion, Shimmering, and Channelled Heritage" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all_arch = ArchetypeMask.all()
+
+    // 1. R20 Code 1 #2: Sacred Unity (28254) populates unlock_constraint_nodes.
+    let n28254 = raw.nodes[find_raw_node_idx(raw, 28254i32)]
+    assert n28254.name == "Sacred Unity"
+    assert n28254.has_unlock
+    assert n28254.unlock_constraint_nodes.len() == 3u64
+    assert n28254.unlock_constraint_nodes[0] == 41401i32
+    assert n28254.unlock_constraint_nodes[1] == 62743i32
+    assert n28254.unlock_constraint_nodes[2] == 46070i32
+    assert n28254.unlock.nodes.len() == 3u64
+
+    // Unconstrained node keeps empty unlock_constraint_nodes.
+    let n53941_chk = raw.nodes[find_raw_node_idx(raw, 53941i32)]
+    assert !n53941_chk.has_unlock
+    assert n53941_chk.unlock_constraint_nodes.len() == 0u64
+
+    // 2. R20 Code 1 #6: Equipment and Skill Gems reduced Attribute Requirements.
+    let req_ids: [i32; 5] = [3084i32, 18146i32, 53762i32, 35688i32, 45278i32]
+    for nid in req_ids {
+        let nd = raw.nodes[find_raw_node_idx(raw, nid)]
+        let parsed = parse_node_stats(.Small, nd.name, nd.stats.view_of(), all_arch)
+        assert parsed.missed_count == 0i32
+        assert parsed.unparsed_lines.len() == 0u64
+        assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT) == 4.0
+    }
+    // Martial-weapon-only reduction (1718 Vaal Artefacts) must NOT emit equip+gem reduction.
+    let n1718 = raw.nodes[find_raw_node_idx(raw, 1718i32)]
+    let p1718 = parse_node_stats(.Notable, n1718.name, n1718.stats.view_of(), all_arch)
+    assert lookup_delta(p1718.deltas.view_of(), sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT) == 0.0
+
+    // 3. R20 Code 1 #5 & #9: Adaptive Capability (53108) & Enhanced Effectiveness (58591).
+    let n53108 = raw.nodes[find_raw_node_idx(raw, 53108i32)]
+    assert n53108.name == "Adaptive Capability"
+    let p53108 = parse_node_stats(.Notable, n53108.name, n53108.stats.view_of(), all_arch)
+    assert p53108.missed_count == 0i32
+    assert p53108.unparsed_lines.len() == 0u64
+    assert lookup_delta(p53108.deltas.view_of(), sebbuild.poe_types.STAT_ADAPTIVE_CAPABILITY_FLAG) == 1.0
+
+    let n58591 = raw.nodes[find_raw_node_idx(raw, 58591i32)]
+    assert n58591.name == "Enhanced Effectiveness"
+    let p58591 = parse_node_stats(.Notable, n58591.name, n58591.stats.view_of(), all_arch)
+    assert p58591.missed_count == 0i32
+    assert p58591.unparsed_lines.len() == 0u64
+    assert lookup_delta(p58591.deltas.view_of(), sebbuild.poe_types.STAT_INHERENT_ATTR_BONUS_DOUBLE_FLAG) == 1.0
+    assert lookup_delta(p58591.deltas.view_of(), TREE_STAT_LESS_ATTR_PCT) == 20.0
+
+    // 4. R20 Code 1 #10: Thaumaturgical Infusion (36728) per-3-support max res (never unconditional res).
+    let n36728 = raw.nodes[find_raw_node_idx(raw, 36728i32)]
+    assert n36728.name == "Thaumaturgical Infusion"
+    let p36728 = parse_node_stats(.Notable, n36728.name, n36728.stats.view_of(), all_arch)
+    assert p36728.missed_count == 0i32
+    assert p36728.unparsed_lines.len() == 0u64
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP) == 1.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_MAX_COLD_RES_PER_3_BLUE_SUPP) == 1.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP) == 1.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_FIRE_RES) == 0.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_COLD_RES) == 0.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_LIGHT_RES) == 0.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_MAX_FIRE_RES) == 0.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_MAX_COLD_RES) == 0.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_MAX_LIGHT_RES) == 0.0
+
+    // 5. R20 Chayula 3 #3: Shimmering (53941) & no-hit-recently EV -> STAT_EV_NOT_HIT_RECENTLY_PCT.
+    let n53941 = raw.nodes[find_raw_node_idx(raw, 53941i32)]
+    assert n53941.name == "Shimmering"
+    let p53941 = parse_node_stats(.Notable, n53941.name, n53941.stats.view_of(), all_arch)
+    assert p53941.missed_count == 0i32
+    assert lookup_delta(p53941.deltas.view_of(), sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT) == 20.0
+    assert lookup_delta(p53941.deltas.view_of(), sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC) == 0.0
+    assert lookup_delta(p53941.deltas.view_of(), sebbuild.poe_types.STAT_EVASION_PCT) == 0.0
+
+    let n17955 = raw.nodes[find_raw_node_idx(raw, 17955i32)]
+    let p17955 = parse_node_stats(.Notable, n17955.name, n17955.stats.view_of(), all_arch)
+    assert lookup_delta(p17955.deltas.view_of(), sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT) == 100.0
+    assert lookup_delta(p17955.deltas.view_of(), sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC) == 0.0
+
+    let n5227 = raw.nodes[find_raw_node_idx(raw, 5227i32)]
+    let p5227 = parse_node_stats(.Notable, n5227.name, n5227.stats.view_of(), all_arch)
+    assert lookup_delta(p5227.deltas.view_of(), sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT) == -30.0
+    assert lookup_delta(p5227.deltas.view_of(), sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC) == 0.0
+
+    // 6. R20 Chayula 1 #1 & 2 #3: Channelled Heritage (5410) & Ancestrally Boosted AoE -> STAT_ANCESTRAL_BOOST_AOE_PCT.
+    let n5410 = raw.nodes[find_raw_node_idx(raw, 5410i32)]
+    assert n5410.name == "Channelled Heritage"
+    let p5410 = parse_node_stats(.Notable, n5410.name, n5410.stats.view_of(), all_arch)
+    assert p5410.missed_count == 0i32
+    assert p5410.unparsed_lines.len() == 0u64
+    assert lookup_delta(p5410.deltas.view_of(), sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT) == 30.0
+    assert lookup_delta(p5410.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
+
+    let ab_small_ids: [i32; 3] = [30780i32, 53261i32, 18207i32]
+    for nid in ab_small_ids {
+        let nd = raw.nodes[find_raw_node_idx(raw, nid)]
+        let parsed = parse_node_stats(.Small, nd.name, nd.stats.view_of(), all_arch)
+        assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT) == 4.0
+        assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
+    }
+}

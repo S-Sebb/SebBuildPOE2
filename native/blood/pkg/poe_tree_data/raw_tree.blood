@@ -53,6 +53,7 @@ pub struct RawTreeNode {
     pub weapon_passive_points_granted: i32,
     pub has_unlock: bool,
     pub unlock: UnlockConstraint,
+    pub unlock_constraint_nodes: Vec<i32> = [],
 }
 
 pub struct SkillOverrideNode {
@@ -207,6 +208,7 @@ fn parse_raw_node(raw_id: i32, c: std.json.Cursor) -> RawTreeNode fails { std.js
     let weapon_passive_points_granted = 0i32
     let has_unlock = false
     let unlock = empty_unlock()
+    let unlock_constraint_nodes = Vec.new<i32>()
 
     let it = c
     while it.next_field()? is .Some(f) {
@@ -267,6 +269,7 @@ fn parse_raw_node(raw_id: i32, c: std.json.Cursor) -> RawTreeNode fails { std.js
             if f.value.kind()? == .Object {
                 has_unlock = true
                 unlock = parse_unlock_constraint(f.value)?
+                unlock_constraint_nodes = unlock.nodes.clone()
             }
         }
     }
@@ -297,6 +300,7 @@ fn parse_raw_node(raw_id: i32, c: std.json.Cursor) -> RawTreeNode fails { std.js
         weapon_passive_points_granted,
         has_unlock,
         unlock,
+        unlock_constraint_nodes,
     }
 }
 
