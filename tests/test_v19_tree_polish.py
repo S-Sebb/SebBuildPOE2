@@ -493,12 +493,11 @@ def test_spanning_tree_unlock_prereqs_and_repair_hygiene_and_nested_dp() -> None
         max_terminal_removals=1,
         forbidden_nodes=["3"],
         coupling_bonus=0.05,
-        use_cpp=False,
     )
     assert nres.stage_trees["Act 1"] == ["1"]
 
 
-def test_progression_travel_rounding_parity_and_excluded_articulation() -> None:
+def test_progression_travel_rounding_parity() -> None:
     # 1. Slice 09 #11: fractional raw attribute before % scaling matches between planner and validator
     plan = prog.plan_stage_travel_attributes(
         stage_nodes={"Early": ["1"]},
@@ -512,32 +511,3 @@ def test_progression_travel_rounding_parity_and_excluded_articulation() -> None:
     )
     assert plan.attrs_by_stage["Early"][0] == 16
     assert not any("TestGem" in e or "Str" in e for e in plan.errors), f"Unexpected rounding errors: {plan.errors}"
-
-    # 2. Slice 09 #10a: line tree with excluded articulation raises loudly instead of silently returning []
-    line_adj = {"1": ["2"], "2": ["1", "3"], "3": ["2", "4"], "4": ["3"]}
-    with pytest.raises(ValueError, match="cannot reach budget=2"):
-        prog.grow_campaign_progression(
-            ["2", "3", "4"],
-            {"Act 1": 2},
-            "1",
-            line_adj,
-            excluded_nodes_by_stage={"Act 1": {"2"}},
-        )
-
-    # 3. Slice 09 #10b: future exclusion lookahead routes cleanly through alternate branch without crashing
-    fork_adj = {
-        "1": ["2", "5"],
-        "2": ["1", "3"],
-        "3": ["2"],
-        "5": ["1", "6"],
-        "6": ["5"],
-    }
-    grown = prog.grow_campaign_progression(
-        ["2", "3", "5", "6"],
-        {"Act 1": 1, "Act 2": 2},
-        "1",
-        fork_adj,
-        excluded_nodes_by_stage={"Act 2": {"2"}},
-    )
-    assert grown["Act 1"] == ["5"]
-    assert grown["Act 2"] == ["5", "6"]

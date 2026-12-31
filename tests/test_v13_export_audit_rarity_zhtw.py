@@ -11,7 +11,7 @@ import pytest
 
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.unified import audit, export, sim
-from sebbuild_poe2.unified.specs import StageSpec
+from sebbuild_poe2.unified.specs import MAA_SWORD_SPEC, StageSpec
 
 _EN_WORD_RE = re.compile(r"[A-Za-z]{2,}")
 
@@ -112,12 +112,19 @@ def _make_stub_stage_result(
         max_respec_from_prev=15,
         min_item_rarity=min_item_rarity,
     )
-    st = SimpleNamespace(
+    st = sim.BuildState(
+        spec=MAA_SWORD_SPEC,
         stage=stage,
+        ascendancy_id="Duelist1",
+        asc_nodes=(),
+        asc_choices={},
+        shared_nodes=(),
+        ws1_nodes=(),
+        ws2_nodes=(),
+        travel_map={},
         items=items,
         skills=skills,
-        asc_choices={},
-        ws3_nodes=(),
+        jewels={},
     )
     ws_stats = SimpleNamespace(
         strength=120,
@@ -127,6 +134,9 @@ def _make_stub_stage_result(
         life_regen_s=50.0,
         life_leech_pct=2.0,
         ghost_dance_es_regen_s=0.0,
+        max_life=2500.0,
+        max_es=500.0,
+        max_mana=500.0,
     )
     defense = SimpleNamespace(
         net_fire_res_pct=75.0,
@@ -158,7 +168,7 @@ def _make_stub_stage_result(
         pob_ehp_est=18000.0,
         equip_item_rarity_pct=equip_iir,
     )
-    return SimpleNamespace(state=st, sim=sim_res, stage_name=stage_name)
+    return SimpleNamespace(state=st, sim=sim_res, stage_num=stage.stage_num, stage_name=stage_name)
 
 
 def _make_item(
@@ -209,12 +219,18 @@ def test_description_shows_iir_late_and_chase_within_8_lines() -> None:
     desc_zh = export._state_derived_description(sr_late, "zh_TW")
     desc_en = export._state_derived_description(sr_late, "en")
 
-    assert "稀有度 42%" in desc_zh
-    assert "IIR 42%" in desc_en
+    # .build overlays stay clean player-focused guides (no Stats & Res / cost / IIR dumps).
+    assert "Stats & Res" not in desc_en
+    assert "Estimated Build Cost" not in desc_en
+    assert "預估總造價" not in desc_zh
+    assert "屬性與抗性" not in desc_zh
     assert len([ln for ln in desc_zh.splitlines() if ln.strip()]) <= 8
     assert len([ln for ln in desc_en.splitlines() if ln.strip()]) <= 8
     _assert_balanced_braces(desc_zh)
     _assert_balanced_braces(desc_en)
+    pk = export.UnifiedBuildResults(sr_late.state.spec, {sr_late.stage_num: sr_late})
+    xml_txt = export.build_unified_pob2_xml(pk, validate=False)
+    assert "IIR 42%" in xml_txt
 
 
 def test_format_unified_pob_item_multisocket_and_corrupted() -> None:

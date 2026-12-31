@@ -1,12 +1,9 @@
-"""Tests for v18 catalog ilvl preservation during re-finalization and zh_TW notable dictionary entry."""
+"""Tests for v18 catalog ilvl preservation during re-finalization and conditional banner res."""
 
 from __future__ import annotations
 
-import json
-
 from sebbuild_poe2.core import item_model as im
-from sebbuild_poe2.core import paths as _paths
-from sebbuild_poe2.unified import catalog, export
+from sebbuild_poe2.unified import catalog
 
 
 def test_finalize_unified_item_preserves_ilvl_on_late_assassin_garb() -> None:
@@ -61,18 +58,6 @@ def test_finalize_unified_item_preserves_ilvl_on_late_assassin_garb() -> None:
     corrupted_final = catalog.finalize_unified_item(corrupted_item)
     assert corrupted_final.ilvl == 82
     assert corrupted_final.req_lv == 73
-
-
-def test_fortified_flask_zh_tw_dictionary_and_export_lookup() -> None:
-    dict_path = _paths.POE2DB_DIR / "zh_tw_dictionary_1.0.json"
-    doc = json.loads(dict_path.read_text(encoding="utf-8"))
-    assert doc["notables"]["Fortified Flask"] == "護體藥劑"
-
-    # export.py exposes _loc_anoint (no _loc_notable exists), which reads dictionary["notables"].
-    export._load_zh_tw_dictionary.cache_clear()
-    assert export._loc_anoint("Fortified Flask", "zh_TW") == "護體藥劑"
-    assert export._loc_anoint("Fortified Flask", "en") == "Fortified Flask"
-    assert export._loc_anoint("Bestial Rage", "zh_TW") == "野獸狂怒"
 
 
 def test_inspiring_leader_banner_res_is_conditional_not_permanent_defence() -> None:

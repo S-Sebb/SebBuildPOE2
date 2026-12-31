@@ -308,41 +308,7 @@ def test_evaluate_build_state_enforces_desecrated_and_corruption_policy_on_rares
 
 
 # ---------------------------------------------------------------------------
-# 4. _item_cache_sig includes affix text/level/gen/families & anoint_name
-# ---------------------------------------------------------------------------
-
-
-def test_item_cache_sig_includes_affix_metadata_and_anoint_name() -> None:
-    weap = _make_weapon()
-    base_aff = im.ValidatedAffix(
-        table="Base",
-        mod_name="TestMod",
-        gen="P",
-        level=10,
-        families=("FamA",),
-        values=(5.0,),
-        text="+5 Test",
-        affix_tier=2,
-    )
-    it0 = im.LiteralItem(**{**weap.__dict__, "affixes": [base_aff], "anoint_name": "Alpha"})
-    sig0 = sim._item_cache_sig(it0)
-
-    for diff in (
-        {"text": "+6 Test"},
-        {"level": 20},
-        {"gen": "S"},
-        {"families": ("FamB",)},
-    ):
-        aff_x = replace(base_aff, **diff)
-        it_x = im.LiteralItem(**{**weap.__dict__, "affixes": [aff_x], "anoint_name": "Alpha"})
-        assert sim._item_cache_sig(it_x) != sig0, f"sig collided on {diff}"
-
-    it_anoint = im.LiteralItem(**{**weap.__dict__, "affixes": [base_aff], "anoint_name": "Beta"})
-    assert sim._item_cache_sig(it_anoint) != sig0
-
-
-# ---------------------------------------------------------------------------
-# 5. mag_pen gradient raised from 0.02 to 0.12 (ehp_term untouched)
+# 4. mag_pen gradient raised from 0.02 to 0.12 (ehp_term untouched)
 # ---------------------------------------------------------------------------
 
 

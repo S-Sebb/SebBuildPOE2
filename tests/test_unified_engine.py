@@ -16,6 +16,7 @@ from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core import scoring
 from sebbuild_poe2.unified import (
+    CHAYULA_DAGGER_SPEC,
     GEAR_STAT_KEY_MAP,
     KS_AVATAR_OF_FIRE,
     KS_BLOOD_MAGIC,
@@ -25,7 +26,6 @@ from sebbuild_poe2.unified import (
     KS_MIND_OVER_MATTER,
     KS_RESOLUTE_TECHNIQUE,
     MAA_SWORD_SPEC,
-    MONK_DAGGER_SPEC,
     BuildState,
     EquippedSkill,
     all_base_items,
@@ -62,7 +62,7 @@ NODE_CRIT_DMG = "59039"
 
 
 def _monk_endgame_items(*, include_original_sin: bool = False, big_ele: bool = False) -> dict[str, im.LiteralItem]:
-    stage = MONK_DAGGER_SPEC.stage("Late")
+    stage = CHAYULA_DAGGER_SPEC.stage("Late")
     weap_lines = (
         (
             "160% increased Physical Damage",
@@ -163,11 +163,11 @@ def test_gear_stat_map_covers_all_parse_mod_line_keys_and_applies_exact_stats():
     unmapped = sorted(emitted - set(GEAR_STAT_KEY_MAP.keys()))
     assert unmapped == [], f"Unmapped parse_mod_line glob keys: {unmapped}"
 
-    stage = MONK_DAGGER_SPEC.stage("Late")
+    stage = CHAYULA_DAGGER_SPEC.stage("Late")
     monster = scoring.endgame_boss_profile()
     base_items = _monk_endgame_items()
     st_base = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=stage,
         items=base_items,
         skills=(EquippedSkill("Blade of Night", gem_lv=20, role="boss"),),
@@ -188,7 +188,7 @@ def test_gear_stat_map_covers_all_parse_mod_line_keys_and_applies_exact_stats():
             "10% increased Movement Speed",
         ),
     )
-    st_boost = BuildState(spec=MONK_DAGGER_SPEC, stage=stage, items=boost_items, skills=st_base.skills)
+    st_boost = BuildState(spec=CHAYULA_DAGGER_SPEC, stage=stage, items=boost_items, skills=st_base.skills)
     ws1 = resolve_character_stats(st_boost, 2)
     h1 = evaluate_skill_hit(ws1, st_boost.skills[0], monster)
     assert ws1.max_life == pytest.approx(ws0.max_life + 105.0, abs=0.5)  # +100 flat * 1.05 campaign inc_life
@@ -200,7 +200,7 @@ def test_gear_stat_map_covers_all_parse_mod_line_keys_and_applies_exact_stats():
 
     # Tree `crit_multi` node (59039: +20% Critical Damage Bonus) strictly increases crit_mult!
     st_cm = BuildState(
-        spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(NODE_CRIT_DMG,), items=base_items, skills=st_base.skills
+        spec=CHAYULA_DAGGER_SPEC, stage=stage, shared_nodes=(NODE_CRIT_DMG,), items=base_items, skills=st_base.skills
     )
     h_cm = evaluate_skill_hit(resolve_character_stats(st_cm, 2), st_cm.skills[0], monster)
     assert h_cm.crit_mult > h0.crit_mult
@@ -218,13 +218,13 @@ def test_gear_stat_map_covers_all_parse_mod_line_keys_and_applies_exact_stats():
 
     # `...and Protect me from Harm (65173)`: 0.75x EV ONCE (not 0.5625x!) AND adds eff_ev to effective_armour_for_phys!
     st_no_pm = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=stage,
         items=base_items,
         skills=(EquippedSkill("Blade of Night", gem_lv=20, role="boss"),),
     )
     st_pm = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=stage,
         ascendancy_id="Monk2",
         asc_nodes=(NODE_PROTECT_ME_FROM_HARM,),
@@ -277,9 +277,9 @@ def test_hand_verified_15pct_increased_damage_and_real_simulated_5pct_leech():
 
 
 def test_positive_ailment_uptimes_and_ignite_dps_vs_original_sin():
-    stage = MONK_DAGGER_SPEC.stage("Chase")
+    stage = CHAYULA_DAGGER_SPEC.stage("Chase")
     st_ele = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=stage,
         ascendancy_id="Monk2",
         items=_monk_endgame_items(include_original_sin=False, big_ele=True),
@@ -299,7 +299,7 @@ def test_positive_ailment_uptimes_and_ignite_dps_vs_original_sin():
 
     for sname in ("Whirling Blades", "Blade of Night"):
         st_osin = BuildState(
-            spec=MONK_DAGGER_SPEC,
+            spec=CHAYULA_DAGGER_SPEC,
             stage=stage,
             ascendancy_id="Monk3",
             items=_monk_endgame_items(include_original_sin=True, big_ele=True),
@@ -403,13 +403,13 @@ def test_round2_combat_mechanics_exact_invariants():
         "Offhand1", "Off Dagger", "Honed Dagger", 82, items_1h_cyc["Weapon1"].unique_lines
     )
     st_cyc_1h = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=stage,
         items=items_1h_cyc,
         skills=(EquippedSkill("Cyclone", supports=("Lifetap",), gem_lv=20, role="boss"),),
     )
     st_cyc_dw = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=stage,
         items=items_dw_cyc,
         skills=(EquippedSkill("Cyclone", supports=("Lifetap",), gem_lv=20, role="boss"),),
@@ -461,8 +461,8 @@ def test_round2_combat_mechanics_exact_invariants():
     items_dw["Offhand1"] = im.build_unique(
         "Offhand1", "Off Dagger", "Honed Dagger", 82, ("160% increased Physical Damage",)
     )
-    ws_1h = resolve_character_stats(BuildState(spec=MONK_DAGGER_SPEC, stage=stage, items=_monk_endgame_items()), 1)
-    ws_dw = resolve_character_stats(BuildState(spec=MONK_DAGGER_SPEC, stage=stage, items=items_dw), 1)
+    ws_1h = resolve_character_stats(BuildState(spec=CHAYULA_DAGGER_SPEC, stage=stage, items=_monk_endgame_items()), 1)
+    ws_dw = resolve_character_stats(BuildState(spec=CHAYULA_DAGGER_SPEC, stage=stage, items=items_dw), 1)
     h_bn_0q = evaluate_skill_hit(ws_1h, EquippedSkill("Blade of Night", gem_lv=20, quality=0), monster)
     h_bn_20q = evaluate_skill_hit(ws_1h, EquippedSkill("Blade of Night", gem_lv=20, quality=20), monster)
     h_bn_dw = evaluate_skill_hit(ws_dw, EquippedSkill("Blade of Night", gem_lv=20, quality=20), monster)
@@ -500,8 +500,8 @@ def test_round2_combat_mechanics_exact_invariants():
 
     # 10) Lucid Dreaming amplifies Into the Breach Purple Flame bonus!
     st_itb_0 = BuildState(
-        spec=MONK_DAGGER_SPEC,
-        stage=MONK_DAGGER_SPEC.stage("Late"),
+        spec=CHAYULA_DAGGER_SPEC,
+        stage=CHAYULA_DAGGER_SPEC.stage("Late"),
         ascendancy_id="Monk3",
         items=_monk_endgame_items(),
         skills=(
@@ -510,8 +510,8 @@ def test_round2_combat_mechanics_exact_invariants():
         ),
     )
     st_itb_ld = BuildState(
-        spec=MONK_DAGGER_SPEC,
-        stage=MONK_DAGGER_SPEC.stage("Late"),
+        spec=CHAYULA_DAGGER_SPEC,
+        stage=CHAYULA_DAGGER_SPEC.stage("Late"),
         ascendancy_id="Monk3",
         asc_nodes=(NODE_LUCID_DREAMING,),
         items=_monk_endgame_items(),
@@ -530,12 +530,12 @@ def test_round2_combat_mechanics_exact_invariants():
 
 
 def test_impale_isolation_heralds_keystones_ws3_and_core_audit_invariants():
-    stage = MONK_DAGGER_SPEC.stage("Late")
+    stage = CHAYULA_DAGGER_SPEC.stage("Late")
     monster = scoring.endgame_boss_profile()
 
     # Whirling Blades never self-extracts; pairing with Blade Vortex extracts & generates Jagged Edge shards
     st_wb = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=stage,
         ascendancy_id="Monk2",
         items=_monk_endgame_items(),
@@ -548,7 +548,7 @@ def test_impale_isolation_heralds_keystones_ws3_and_core_audit_invariants():
     assert rep_wb.impales_inflicted > 0 and rep_wb.impales_extracted == 0 and rep_wb.avg_jagged_shards == 0.0
 
     st_wb_bv = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=stage,
         ascendancy_id="Monk2",
         items=_monk_endgame_items(),
@@ -565,8 +565,8 @@ def test_impale_isolation_heralds_keystones_ws3_and_core_audit_invariants():
     items_bb = _monk_endgame_items()
     items_bb["Weapon2"] = make_belmunds_bane(slot="Weapon2")
     st_ws = BuildState(
-        spec=MONK_DAGGER_SPEC,
-        stage=MONK_DAGGER_SPEC.stage("Chase"),
+        spec=CHAYULA_DAGGER_SPEC,
+        stage=CHAYULA_DAGGER_SPEC.stage("Chase"),
         ascendancy_id="Monk2",
         ws1_nodes=(NODE_RAW_POWER,),
         ws2_nodes=(NODE_MASTERY_CONVICTION,),
@@ -619,8 +619,9 @@ def test_impale_isolation_heralds_keystones_ws3_and_core_audit_invariants():
     rep_hs = simulate_timeline(st_hob_sup, resolve_character_stats(st_hob_sup, 1), "clear")[0]
     assert rep_hs.herald_dps > rep_h1.herald_dps > 0.0
 
-    # WS3 Engage with Greentusk applies Parried!
+    # WS3 Engage with dual Greentusk applies Parried!
     items_ws3 = _maa_endgame_items()
+    items_ws3["Weapon3"] = make_greentusk(slot="Weapon3")
     items_ws3["Offhand3"] = make_greentusk(slot="Offhand3")
     st_ws3 = BuildState(
         spec=MAA_SWORD_SPEC,
@@ -639,41 +640,41 @@ def test_impale_isolation_heralds_keystones_ws3_and_core_audit_invariants():
 
     # Keystones: CI, Blood Magic, EB, MoM, RT, AoF, Iron Reflexes
     base_items = _monk_endgame_items()
-    ws_p = resolve_character_stats(BuildState(spec=MONK_DAGGER_SPEC, stage=stage, items=base_items), 1)
+    ws_p = resolve_character_stats(BuildState(spec=CHAYULA_DAGGER_SPEC, stage=stage, items=base_items), 1)
     assert (
         resolve_character_stats(
-            BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_CHAOS_INOCULATION,), items=base_items), 1
+            BuildState(spec=CHAYULA_DAGGER_SPEC, stage=stage, shared_nodes=(KS_CHAOS_INOCULATION,), items=base_items), 1
         ).max_life
         == 1.0
     )
     ws_bm = resolve_character_stats(
-        BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_BLOOD_MAGIC,), items=base_items), 2
+        BuildState(spec=CHAYULA_DAGGER_SPEC, stage=stage, shared_nodes=(KS_BLOOD_MAGIC,), items=base_items), 2
     )
     assert (
         ws_bm.max_mana == 0.0
         and evaluate_skill_hit(ws_bm, EquippedSkill("Blade of Night", gem_lv=20), monster).life_cost > 0.0
     )
     ws_eb = resolve_character_stats(
-        BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_ELDRITCH_BATTERY,), items=base_items), 1
+        BuildState(spec=CHAYULA_DAGGER_SPEC, stage=stage, shared_nodes=(KS_ELDRITCH_BATTERY,), items=base_items), 1
     )
     assert ws_eb.max_es == 0.0 and ws_eb.max_mana == pytest.approx(ws_p.max_mana + ws_p.max_es, rel=1e-6)
     assert resolve_character_stats(
-        BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_MIND_OVER_MATTER,), items=base_items), 1
+        BuildState(spec=CHAYULA_DAGGER_SPEC, stage=stage, shared_nodes=(KS_MIND_OVER_MATTER,), items=base_items), 1
     ).mana_regen_s == pytest.approx(0.5 * ws_p.mana_regen_s, rel=1e-6)
     ws_rt = resolve_character_stats(
-        BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_RESOLUTE_TECHNIQUE,), items=base_items), 1
+        BuildState(spec=CHAYULA_DAGGER_SPEC, stage=stage, shared_nodes=(KS_RESOLUTE_TECHNIQUE,), items=base_items), 1
     )
     assert evaluate_skill_hit(ws_rt, EquippedSkill("Blade of Night", gem_lv=20), monster).crit_chance == 0.0
     h_aof = evaluate_skill_hit(
         resolve_character_stats(
-            BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_AVATAR_OF_FIRE,), items=base_items), 1
+            BuildState(spec=CHAYULA_DAGGER_SPEC, stage=stage, shared_nodes=(KS_AVATAR_OF_FIRE,), items=base_items), 1
         ),
         EquippedSkill("Blade of Night", gem_lv=20),
         monster,
     )
     assert h_aof.pre_phys == 0.0 and h_aof.pre_fire > 0.0
     ws_ir = resolve_character_stats(
-        BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_IRON_REFLEXES,), items=base_items), 1
+        BuildState(spec=CHAYULA_DAGGER_SPEC, stage=stage, shared_nodes=(KS_IRON_REFLEXES,), items=base_items), 1
     )
     assert ws_ir.evasion_effective == 0.0 and ws_ir.armour == pytest.approx(
         ws_p.armour + ws_p.evasion_effective, rel=1e-6
@@ -743,8 +744,8 @@ def test_impale_isolation_heralds_keystones_ws3_and_core_audit_invariants():
 def test_all_illegal_build_cases_return_legal_false_cleanly_and_custom_bow_evaluates():
     # 1) Invalid gem levels (Lv1 Blade of Night, Lv3 Whirling Blades) -> legal=False, NO ValueError!
     st_bad_lv = BuildState(
-        spec=MONK_DAGGER_SPEC,
-        stage=MONK_DAGGER_SPEC.stage("Late"),
+        spec=CHAYULA_DAGGER_SPEC,
+        stage=CHAYULA_DAGGER_SPEC.stage("Late"),
         ascendancy_id="Monk2",
         items=_monk_endgame_items(),
         skills=(
@@ -865,7 +866,7 @@ def test_all_illegal_build_cases_return_legal_false_cleanly_and_custom_bow_evalu
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("spec", [MONK_DAGGER_SPEC, MAA_SWORD_SPEC])
+@pytest.mark.parametrize("spec", [CHAYULA_DAGGER_SPEC, MAA_SWORD_SPEC])
 def test_campaign_and_chase_rares_pass_roll_policy_and_never_mutate_global_bases(spec):
     bases_before = set(im.BASES.keys())
     all_base_items()
@@ -923,7 +924,7 @@ def test_wave3_post_audit_parsers_and_mechanics():
 
     # 3) Scalar Movement Speed boots roll real MS on Act 1 -> Chase
     for st_key, exp_ms in (("Act 1", 10.0), ("Act 4", 25.0), ("Late", 30.0), ("Chase", 35.0)):
-        st = MONK_DAGGER_SPEC.stage(st_key)
+        st = CHAYULA_DAGGER_SPEC.stage(st_key)
         b_base = legal_armour_bases("Boots1", "ev", min(st.ilvl_cap, st.char_lv))[0].base_name
         b_item = build_stage_rare_item("Boots1", b_base, st, "ev")
         assert b_item.computed_global.get("inc_ms", 0.0) >= exp_ms
@@ -941,9 +942,9 @@ def test_wave3_post_audit_parsers_and_mechanics():
     assert sa.row_at(20).extra_fields.get("shade_dash_ad_pct") == pytest.approx(281.0)
 
     # 6) Blade Vortex Impale-gated: 0 Impale sources => 0 DPS!
-    st_late = MONK_DAGGER_SPEC.stage("Late")
+    st_late = CHAYULA_DAGGER_SPEC.stage("Late")
     st_bv0 = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=st_late,
         items=_monk_endgame_items(),
         skills=(EquippedSkill("Blade Vortex", gem_lv=20, role="boss"),),
@@ -993,11 +994,14 @@ def test_wave3_post_audit_parsers_and_mechanics():
 
     # 9) AgainstTheDarknessJewel & PrismOfBeliefJewel strictly increase hit DPS in sim.py
     geom = je.get_default_geometry()
-    sock = min(geom.regular_jewel_sockets)
-    notable_in_rad = next(nid for nid in geom.nodes_in_circle(sock, "large") if geom.is_notable_passive(nid))
+    sock = min(
+        (sid for sid in geom.regular_jewel_sockets if sid not in je.ALL_SINISTER_JEWEL_SOCKET_IDS),
+        key=int,
+    )
+    notable_in_rad = next(nid for nid in geom.nodes_in_circle(sock, "small") if geom.is_notable_passive(nid))
     m_boss = scoring.endgame_boss_profile()
     base_st = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=st_late,
         shared_nodes=(sock, notable_in_rad),
         items=_monk_endgame_items(),
@@ -1005,7 +1009,7 @@ def test_wave3_post_audit_parsers_and_mechanics():
     )
     h_base = evaluate_skill_hit(resolve_character_stats(base_st, 2), base_st.skills[0], m_boss)
     atd_st = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=st_late,
         shared_nodes=(sock, notable_in_rad),
         jewels={
@@ -1020,7 +1024,7 @@ def test_wave3_post_audit_parsers_and_mechanics():
     h_atd = evaluate_skill_hit(resolve_character_stats(atd_st, 2), atd_st.skills[0], m_boss)
     assert h_atd.total_post_mit > h_base.total_post_mit
     pob_st = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=st_late,
         shared_nodes=(sock, notable_in_rad),
         jewels={sock: je.PrismOfBeliefJewel(skill_name="Blade of Night", level_bonus=3, socket_nid=sock)},
@@ -1049,7 +1053,7 @@ def test_wave3_post_audit_parsers_and_mechanics():
     items_st = _monk_endgame_items()
     items_st["Belt1"] = im.make_soul_tether()
     st_tether = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=st_late,
         items=items_st,
         skills=(EquippedSkill("Blade of Night", gem_lv=20, role="boss"),),
@@ -1088,8 +1092,8 @@ def test_wave3_round2_audit_mechanics_and_fail_closed_regressions():
     # 2) Withered is DoT-only (5% increased DoT taken/stack; does NOT boost Chaos Hit damage!)
     m_boss = scoring.endgame_boss_profile()
     st_ch = BuildState(
-        spec=MONK_DAGGER_SPEC,
-        stage=MONK_DAGGER_SPEC.stage("Late"),
+        spec=CHAYULA_DAGGER_SPEC,
+        stage=CHAYULA_DAGGER_SPEC.stage("Late"),
         items={**_monk_endgame_items(), "Ring1": cat.make_original_sin()},
         skills=(EquippedSkill("Blade of Night", gem_lv=20, role="boss"),),
     )
@@ -1205,7 +1209,7 @@ def test_wave3_endgame_power_parity_lv40_mageblood_and_rare_profiles():
     assert sa_sp.row_at(34).ad_pct > sa_sp.row_at(20).ad_pct * 1.8
     assert 34 in wc_sp.levels and wc_sp.row_at(34).ad_pct > wc_sp.row_at(20).ad_pct * 1.5
 
-    st_ch_m = MONK_DAGGER_SPEC.stage("Chase")
+    st_ch_m = CHAYULA_DAGGER_SPEC.stage("Chase")
     d_base = legal_weapon_bases(("Daggers",), st_ch_m.ilvl_cap)[0].base_name
     w1_tri = build_stage_rare_item("Weapon1", d_base, st_ch_m, "ev_es", weapon_style="tri_ele_crit")
     w2_tri = build_stage_rare_item("Offhand1", d_base, st_ch_m, "ev_es", weapon_style="tri_ele_crit")
@@ -1237,7 +1241,7 @@ def test_wave3_endgame_power_parity_lv40_mageblood_and_rare_profiles():
     assert w1_tri.computed_local.get("crit_chance", 0.0) > cat.get_base_def(d_base).base_crit
 
     st_lv34 = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=st_ch_m,
         items={
             "Weapon1": w1_tri,
@@ -1284,13 +1288,13 @@ def test_wave3_endgame_power_parity_lv40_mageblood_and_rare_profiles():
     assert get_support_effect("Harmonic Remnants II").remnant_pickup_inc == pytest.approx(0.60)
     assert get_support_effect("Remnant Potency").remnant_effect_inc == pytest.approx(0.25)
     st_sa0 = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=st_ch_m,
         items=_monk_endgame_items(),
         skills=(EquippedSkill("Shadow Assault", gem_lv=20, role="boss"),),
     )
     st_sa1 = BuildState(
-        spec=MONK_DAGGER_SPEC,
+        spec=CHAYULA_DAGGER_SPEC,
         stage=st_ch_m,
         items=_monk_endgame_items(),
         skills=(EquippedSkill("Shadow Assault", supports=("Overabundance II",), gem_lv=20, role="boss"),),

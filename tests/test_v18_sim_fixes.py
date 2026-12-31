@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pickle
 from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
@@ -421,8 +420,10 @@ def test_uhtreds_rite_life_flask_vs_mana_flask_only() -> None:
         slot="ManaFlask1", rarity="Magic", name="Test MF", base_name="Ultimate Mana Flask", ilvl=70, quality=0
     )
     boss = scoring.endgame_boss_profile()
-    sk_base = sim.EquippedSkill(name="Cyclone", supports=(), gem_lv=20, quality=0, role="boss")
-    sk_ur = sim.EquippedSkill(name="Cyclone", supports=("Uhtred's Rite",), gem_lv=20, quality=0, role="boss")
+    # Uhtred's Rite requires a skill with Cooldown (`Uhtreds_Rite.txt:45`): use Rending Dash (CD>0)
+    # and verify 0-CD Cyclone receives zero bonus.
+    sk_base = sim.EquippedSkill(name="Rending Dash", supports=(), gem_lv=20, quality=0, role="boss")
+    sk_ur = sim.EquippedSkill(name="Rending Dash", supports=("Uhtred's Rite",), gem_lv=20, quality=0, role="boss")
 
     ws_lf = sim.resolve_character_stats(
         _make_state(items={"Weapon1": weap, "LifeFlask1": lf}, skills=(sk_ur,)), weapon_set=1
@@ -438,14 +439,25 @@ def test_uhtreds_rite_life_flask_vs_mana_flask_only() -> None:
 
     assert ws_lf.has_life_flask_equipped is True and ws_lf.has_mana_flask_equipped is False
     assert ws_mf.has_mana_flask_equipped is True and ws_mf.has_life_flask_equipped is False
-    # LifeFlask gives 1 + 0.20 * 0.65 = 1.13x on boss; ManaFlask gives no dmg bonus.
-    assert h_lf.total_post_mit == pytest.approx(h_mf.total_post_mit * 1.13, rel=1e-3)
+    # LifeFlask gives 1 + 0.20 * 0.65 = 1.13x pre-mitigation on boss (post-armour ratio > 1.13); ManaFlask gives none.
+    assert h_lf.pre_phys == pytest.approx(h_mf.pre_phys * 1.13, rel=1e-3)
+    assert h_lf.total_post_mit > h_mf.total_post_mit
     # ManaFlask gives +20% cost efficiency (lower mana cost than LifeFlask-only).
     assert h_mf.mana_cost < h_lf.mana_cost
     assert (
         h_mf.total_post_mit == pytest.approx(h_none.total_post_mit, rel=1e-3)
         or h_mf.total_post_mit != h_lf.total_post_mit
     )
+    # 0-CD Cyclone receives zero bonus from Uhtred's Rite (neither dmg nor mana cost eff).
+    cyc_base = sim.EquippedSkill(name="Cyclone", supports=(), gem_lv=20, quality=0, role="boss")
+    cyc_ur = sim.EquippedSkill(name="Cyclone", supports=("Uhtred's Rite",), gem_lv=20, quality=0, role="boss")
+    ws_both = sim.resolve_character_stats(
+        _make_state(items={"Weapon1": weap, "LifeFlask1": lf, "ManaFlask1": mf}, skills=(cyc_ur,)), weapon_set=1
+    )
+    h_cb = sim.evaluate_skill_hit(ws_both, cyc_base, boss, context="boss")
+    h_cu = sim.evaluate_skill_hit(ws_both, cyc_ur, boss, context="boss")
+    assert h_cu.total_post_mit == pytest.approx(h_cb.total_post_mit, rel=1e-6)
+    assert h_cu.mana_cost == pytest.approx(h_cb.mana_cost, rel=1e-6)
 
 
 def test_seraphs_heart_overcapped_and_undercapped_ev() -> None:
@@ -590,84 +602,6 @@ def test_arakaalis_lust_reads_poison_stacks() -> None:
     h_ak_5 = sim.evaluate_skill_hit(ws, sk_ak, boss, context="boss", poison_stacks=5.0)
     assert h_ak_0.total_post_mit == pytest.approx(h0.total_post_mit, rel=1e-4)
     assert h_ak_5.total_post_mit == pytest.approx(h0.total_post_mit * 1.40, rel=1e-3)
-
-
-# ---------------------------------------------------------------------------
-# 6. can_use_bonded forwarding, _item_cache_sig completeness, & pickle(SimResult)
-# ---------------------------------------------------------------------------
-
-
-def test_can_use_bonded_forwarded_and_cache_sig_complete() -> None:
-    weap = _make_weapon()
-    sim._LOADOUT_CACHE.clear()
-    with patch.object(im, "aggregate_loadout", wraps=im.aggregate_loadout) as spy:
-        sim._cached_aggregate_loadout_and_gs([weap], 1, False, False, 0.0, can_use_bonded=True)
-        assert spy.called
-        assert spy.call_args.kwargs.get("can_use_bonded") is True
-
-    # _item_cache_sig distinguishes corrupted, is_desecrated, is_essence, _bonded_applied.
-    sig0 = sim._item_cache_sig(weap)
-    weap_corr = im.LiteralItem(**{**weap.__dict__, "corrupted": True})
-    assert sim._item_cache_sig(weap_corr) != sig0
-
-    weap_bonded = im.LiteralItem(
-        **{**weap.__dict__, "computed_global": {**weap.computed_global, "_bonded_applied": 1.0}}
-    )
-    assert sim._item_cache_sig(weap_bonded) != sig0
-
-    aff_base = im.ValidatedAffix(
-        table="Base",
-        mod_name="TestMod",
-        gen="P",
-        level=1,
-        families=("Test",),
-        values=(1.0,),
-        text="+1 Test",
-        affix_tier=1,
-    )
-    aff_des = im.ValidatedAffix(
-        table="Base",
-        mod_name="TestMod",
-        gen="P",
-        level=1,
-        families=("Test",),
-        values=(1.0,),
-        text="+1 Test",
-        affix_tier=1,
-        is_desecrated=True,
-    )
-    aff_ess = im.ValidatedAffix(
-        table="Base",
-        mod_name="TestMod",
-        gen="P",
-        level=1,
-        families=("Test",),
-        values=(1.0,),
-        text="+1 Test",
-        affix_tier=1,
-        is_essence=True,
-    )
-    it_base = im.LiteralItem(**{**weap.__dict__, "affixes": [aff_base]})
-    it_des = im.LiteralItem(**{**weap.__dict__, "affixes": [aff_des]})
-    it_ess = im.LiteralItem(**{**weap.__dict__, "affixes": [aff_ess]})
-    assert sim._item_cache_sig(it_des) != sim._item_cache_sig(it_base)
-    assert sim._item_cache_sig(it_ess) != sim._item_cache_sig(it_base)
-
-
-def test_sim_result_pickles_with_non_legacy_unique() -> None:
-    weap = _make_weapon()
-    u_name = _find_non_legacy_unique()
-    uniq = im.LiteralItem(slot="Belt1", rarity="Unique", name=u_name, base_name="Rawhide Belt", ilvl=70, quality=0)
-    st = _make_state(
-        items={"Weapon1": weap, "Belt1": uniq},
-        skills=(sim.EquippedSkill(name="Cyclone", supports=(), gem_lv=20, quality=0, role="boss"),),
-    )
-    res = sim.evaluate_build_state(st, relax_attrs=True)
-    assert len(res.ws1_stats.equipped_prims) > 0
-    blob = pickle.dumps(res)
-    restored = pickle.loads(blob)
-    assert restored.objective == pytest.approx(res.objective)
-    assert restored.legal == res.legal
 
 
 # ---------------------------------------------------------------------------

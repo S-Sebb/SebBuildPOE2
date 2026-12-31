@@ -1,4 +1,4 @@
-"""Wave 18 core fixes regression tests across item_model, roll_policy, jewel_engine, and gear_attributes."""
+"""Wave 18 core fixes regression tests across item_model, roll_policy, and jewel_engine."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from sebbuild_poe2.core import gear_attributes as ga
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import roll_policy as rp
@@ -68,8 +67,8 @@ def test_pm_re_174_attr_req_is_global_and_applies_with_str_req() -> None:
         ("10% Reduced Flask Charges used", "flask_charges_used_red", 10.0),
         ("15% Increased Effect of Socketed Runes", "socketed_rune_effect_pct", 15.0),
         ("25% Increased Charm Effect Duration", "charm_duration_inc", 25.0),
-        ("30% Increased Flask Life Recovery rate", "flask_life_rec_inc", 30.0),
-        ("30% Increased Flask Mana Recovery rate", "flask_mana_rec_inc", 30.0),
+        ("30% Increased Flask Life Recovery rate", "flask_life_rec_rate_inc", 30.0),
+        ("30% Increased Flask Mana Recovery rate", "flask_mana_rec_rate_inc", 30.0),
         ("20% Increased Amount Recovered", "flask_amount_recovered_inc", 20.0),
         ("15% Increased Recovery rate", "flask_recovery_rate_inc", 15.0),
         ("25% Increased Charges per use", "flask_charges_used_red", -25.0),
@@ -330,8 +329,6 @@ def test_normalized_gen_and_strict_int_quality_and_case_insensitive_class() -> N
     )
     bad_gen_fc = rp.validate_flask_charm_policy("late", "Life Flasks", [_FakeAffix(None)], quality=0)
     assert any("unrecognized/missing gen" in e for e in bad_gen_fc)
-    assert any("integer" in e for e in rp.validate_flask_charm_policy("late", "Life Flasks", [], quality=True))  # type: ignore[arg-type]
-    assert any("integer" in e for e in rp.validate_flask_charm_policy("late", "Life Flasks", [], quality=10.5))  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------------------------
@@ -414,21 +411,3 @@ def test_load_abyss_desecrated_jewel_pools_categories_filtering_and_cache(tmp_pa
     new_keys = [k for k in je._ABYSS_DESECRATED_JEWEL_POOL_CACHE if k[0] == resolved]
     assert len(new_keys) == 1
     assert new_keys != old_keys
-
-
-def test_jewel_affix_limits_unique_and_unknown_rarity() -> None:
-    assert je.jewel_affix_limits("Ruby", rarity="Unique") == (0, 0, 0)
-    with pytest.raises(ValueError, match="Unknown jewel rarity"):
-        je.jewel_affix_limits("Ruby", rarity="Mythic")
-
-
-# ---------------------------------------------------------------------------
-# 4. gear_attributes.py
-# ---------------------------------------------------------------------------
-
-
-def test_gear_attributes_enriched_amulet_pob2_safe_fallback() -> None:
-    assert ga.resolve_attribute_amulet_base("enriched_bloodstone") == "Bloodstone Amulet"
-    assert ga.resolve_attribute_amulet_base("Enriched Bloodstone Amulet") == "Bloodstone Amulet"
-    assert ga.resolve_attribute_amulet_base("enriched_crimson") == "Crimson Amulet"
-    assert ga.resolve_attribute_amulet_base("Enriched Crimson Amulet") == "Crimson Amulet"

@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import ctypes
 import dataclasses
-import json
-from pathlib import Path
 
 import pytest
 
@@ -13,7 +10,6 @@ from sebbuild_poe2.core import exact_polish as ep
 from sebbuild_poe2.core import exact_tree_solver as ets
 from sebbuild_poe2.core import passive_stat_bridge as psb
 from sebbuild_poe2.core import tree_audit as ta
-from sebbuild_poe2.core import tree_graph as tg_mod
 from sebbuild_poe2.core import tree_parser as tp
 from sebbuild_poe2.core.tree_graph import TreeGraph
 
@@ -50,59 +46,6 @@ def _broad_profile() -> tp.BuildArchetypeProfile:
         if isinstance(getattr(base, f.name), bool):
             kw[f.name] = True
     return dataclasses.replace(base, **kw)  # type: ignore[arg-type]
-
-
-# ===========================================================================
-# 1. _exact_tree_dp.cpp: reject budget > int16_t::max()
-# ===========================================================================
-
-
-def test_exact_tree_dp_cpp_rejects_budget_above_int16_max() -> None:
-    lib = ets._load_exact_tree_dp_lib()
-    if lib is None:
-        pytest.skip("g++ native _exact_tree_dp.cpp library unavailable")
-
-    n = 32768
-    order = (ctypes.c_int32 * n)(*range(n))
-    parent = (ctypes.c_int32 * n)(-1, *range(n - 1))
-    weights = (ctypes.c_double * n)(*([1.0] * n))
-    req = (ctypes.c_uint8 * n)(1, *([0] * (n - 1)))
-    out_nodes = (ctypes.c_int32 * n)()
-    out_count = ctypes.c_int32(-99)
-    out_best = ctypes.c_double(123.0)
-
-    rc = lib.solve_tree_knapsack_exact(
-        n,
-        order,
-        parent,
-        weights,
-        req,
-        32768,
-        out_nodes,
-        ctypes.byref(out_count),
-        ctypes.byref(out_best),
-    )
-    assert rc == -1
-    assert out_count.value == 0
-    assert out_best.value <= -1e299
-
-    out_counts = (ctypes.c_int32 * 1)(-99)
-    out_bests = (ctypes.c_double * 1)(123.0)
-    rc_batch = lib.solve_tree_knapsack_batch(
-        n,
-        order,
-        parent,
-        1,
-        weights,
-        req,
-        32768,
-        out_nodes,
-        out_counts,
-        out_bests,
-    )
-    assert rc_batch == -1
-    assert out_counts[0] == 0
-    assert out_bests[0] <= -1e299
 
 
 # ===========================================================================
@@ -423,62 +366,9 @@ def test_solve_ws_split_exact_required_nodes_and_truncated_convergence() -> None
     assert res_full.converged is True
 
 
-def test_solve_nested_progression_dp_rejects_empty_stage_budgets() -> None:
-    tg = _make_graph({"0": ("1",), "1": ("0",)}, {"0": {}, "1": {"name": "N1"}})
-    with pytest.raises(ValueError, match="stage_budgets must be non-empty"):
-        ets.solve_nested_progression_dp(tg, "0", [], {}, lambda _s, _n: (1.0, {}))
-
-
 # ===========================================================================
 # 3. tree_graph.py fixes
 # ===========================================================================
-
-
-def test_tree_graph_cache_keyed_by_resolved_path_and_long_re_steiner_and_default_max_dist(tmp_path: Path) -> None:
-    # 1. load_raw_tree caches independently per resolved path
-    p1 = tmp_path / "tree_a.json"
-    p2 = tmp_path / "tree_b.json"
-    p1.write_text(json.dumps({"marker": "A"}))
-    p2.write_text(json.dumps({"marker": "B"}))
-    assert tg_mod.load_raw_tree(p1)["marker"] == "A"
-    assert tg_mod.load_raw_tree(p2)["marker"] == "B"
-
-    # 2. Chain of 40 hops (> old hardcoded 36) from root "0" to notable "40"
-    adj: dict[str, tuple[str, ...]] = {}
-    eff: dict[str, dict] = {"0": {"x": 0.0, "y": 0.0}}
-    for i in range(41):
-        nbs = []
-        if i > 0:
-            nbs.append(str(i - 1))
-        if i < 40:
-            nbs.append(str(i + 1))
-        adj[str(i)] = tuple(nbs)
-        if i > 0:
-            eff[str(i)] = {"name": f"N{i}", "isNotable": (i == 40), "x": float(i), "y": 0.0}
-    g = _make_graph(adj, eff)
-
-    steiner = g.re_steiner(["40"])
-    assert "40" in steiner
-    assert len(steiner) == 41
-
-    # 3. PassiveTreeOptimizer default max_target_dist=None derives full tree diameter (40)
-    opt_unbounded = tg_mod.PassiveTreeOptimizer(
-        g,
-        point_budget=40,
-        eval_fn=lambda alloc: 100.0 if "40" in alloc else float(len(alloc)),
-    )
-    assert opt_unbounded.max_dist == 40
-    assert "40" in opt_unbounded.candidates
-
-    # Explicit integer cap is preserved
-    opt_capped = tg_mod.PassiveTreeOptimizer(
-        g,
-        point_budget=40,
-        eval_fn=lambda alloc: 100.0 if "40" in alloc else float(len(alloc)),
-        max_target_dist=10,
-    )
-    assert opt_capped.max_dist == 10
-    assert "40" not in opt_capped.candidates
 
 
 # ===========================================================================
@@ -620,9 +510,10 @@ def test_tree_parser_v12_fixes_against_tree_1_0_0() -> None:
     p25344 = tp.parse_single_node("25344", raw["25344"], broad)
     assert p25344.defence.get("enemy_offence_debuff") == 15.0  # 15%, NOT 10 metres!
 
-    # 25823 Rongokurai's Grace ("while you have a Totem") keeps player reduced_crit_dmg_taken=50.0
+    # 25823 Rongokurai's Grace ("while you have a Totem") is conditional, not unconditional defence
     p25823 = tp.parse_single_node("25823", raw["25823"], broad)
-    assert p25823.defence.get("reduced_crit_dmg_taken") == 50.0
+    assert p25823.conditionals.get("reduced_crit_dmg_taken_totem_cond") == 50.0
+    assert "reduced_crit_dmg_taken" not in p25823.defence
 
     # 46365 Gigantic Following & 45202 Ancestral Bond polarity fixes
     p46365 = tp.parse_single_node("46365", raw["46365"], broad)

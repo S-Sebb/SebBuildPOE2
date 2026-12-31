@@ -140,7 +140,7 @@ def test_four_mod_standard_rare_jewel_tier_gating():
 
 def test_grand_spectrum_priority1_stats_limit_pricing_and_serde():
     geom = je.get_default_geometry()
-    sockets = sorted(geom.regular_jewel_sockets)[:4]
+    sockets = sorted(geom.regular_jewel_sockets - je.ALL_SINISTER_JEWEL_SOCKET_IDS)[:4]
 
     gs_r = je.GrandSpectrumJewel("ruby", sockets[0])
     gs_e = je.GrandSpectrumJewel("emerald", sockets[1])
@@ -185,7 +185,7 @@ def test_grand_spectrum_priority1_stats_limit_pricing_and_serde():
 
 def test_the_adorned_priority1_roll_policy_and_corrupted_magic_boost():
     geom = je.get_default_geometry()
-    sockets = sorted(geom.regular_jewel_sockets)[:4]
+    sockets = sorted(geom.regular_jewel_sockets - je.ALL_SINISTER_JEWEL_SOCKET_IDS)[:4]
 
     # Bounds [13, 127] and drops Corrupted
     assert je.validate_jewel_mechanics(je.TheAdornedJewel(12.0, sockets[0]))
@@ -334,7 +334,6 @@ def test_seed_ws_split_from_dual_dp_connected_and_disjoint():
         bw,
         total_budget=3,
         max_ws_points=2,
-        use_cpp=False,
     )
     sh, w1, w2 = set(shared), set(ws1), set(ws2)
     assert sh == {"1"}

@@ -123,7 +123,7 @@ def test_parse_spirit_rarity_and_flask_lines() -> None:
     assert g_rar_sc["item_rarity_per_socket"] == 10.0
 
     _, g_fl = _parse("25% increased Flask Life Recovery rate")
-    assert g_fl["flask_life_rec_inc"] == 25.0
+    assert g_fl["flask_life_rec_rate_inc"] == 25.0
 
     _, g_fc = _parse("Life Flasks gain 0.4 charges per Second")
     assert g_fc["life_flask_charges_per_s"] == pytest.approx(0.4)

@@ -64,8 +64,8 @@ def _load_poe2db_maps() -> tuple[dict[str, str], dict[str, Path]]:
 @pytest.mark.parametrize(
     ("stem", "guides", "xml"),
     [
-        ("Invoker_Dagger", P.INVOKER_STAGES_DIR, P.INVOKER_POB_DIR / "invoker.xml"),
-        ("Master_at_Arms_Sword", P.MAA_STAGES_DIR, P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"),
+        ("Chayula_Dagger", P.CHAYULA_STAGES_DIR, P.CHAYULA_POB_DIR / "chayula_dagger_1.0.xml"),
+        ("Master_at_Arms_Sword", P.MAA_STAGES_DIR, P.MAA_POB_DIR / "maa_sword_1.0.xml"),
     ],
 )
 def test_gemcutting_recommendations_match_enabled_pob_links(stem: str, guides: Path, xml: Path):
@@ -84,50 +84,9 @@ def test_gemcutting_recommendations_match_enabled_pob_links(stem: str, guides: P
         for group in guide["skills"]:
             for gem in [group, *group["support_skills"]]:
                 assert gem["level_interval"] == [1, 100], (path, gem["id"])
-        if stem == "Invoker_Dagger":
-            tier_map = {"Early_Endgame": "early", "Mid_Endgame": "mid", "Late_Endgame": "late", "Chase": "chase"}
-            inv_doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
-            if suffix in tier_map:
-                c_rec = inv_doc[tier_map[suffix]]
-            else:
-                c_rec = inv_doc["campaign_stage_meta"][suffix.removeprefix("Act_")]
-            c_mode = str(c_rec.get("clear_skill_mode") or "blade_of_night").strip().lower()
-            if c_mode == "blade_of_night":
-                assert actual["Metadata/Items/Gems/SkillGemBladeOfNight"], path
-                assert "Blade of Night" in guide["description"], path
-            assert actual["Metadata/Items/Gem/SkillGemShadowAssault"], path
-            if suffix == "Chase":
-                wh_mode = str((c_rec.get("utility_supports") or {}).get("whispers_cast_mode", "eclipse_only")).lower()
-                if wh_mode == "never":
-                    assert "Metadata/Items/Gems/SkillGemWhispersOfTheDamned" not in actual, path
-                else:
-                    whispers = actual["Metadata/Items/Gems/SkillGemWhispersOfTheDamned"]
-                    tireless = bool((c_rec.get("utility_supports") or {}).get("whispers_tireless"))
-                    assert ("Metadata/Items/Gem/SupportGemTireless" in whispers) == tireless, path
-        elif suffix != "Act_1":
-            has_cyc = "Metadata/Items/Gem/SkillGemCyclone" in actual
-            has_cs = (
-                "Metadata/Items/Gems/SkillGemChargedSlash" in actual
-                or "Metadata/Items/Gem/SkillGemChargedSlash" in actual
-            )
-            if suffix == "Act_2":
-                assert has_cyc or has_cs, path
-            else:
-                assert has_cyc, path
-            mark_id = "Metadata/Items/Gems/SkillGemSnipersMark"
-            has_mark = mark_id in actual
-            if suffix.startswith("Act_") and has_mark:
-                level = next(g[0].attrib["level"] for g in groups if g[0].get("gemId") == mark_id)
-                mark = next(g for g in guide["skills"] if g["id"] == mark_id)
-                assert f"上限 {level} 級" in mark["additional_text"], path
-            if suffix == "Chase":
-                belt = next(g for g in guide["inventory_slots"] if g["inventory_id"] == "Belt1")
-                assert "雙鑽石" in belt["additional_text"], path
 
 
 def test_maa_pack_schema_zh_clean_and_legality():
-    import unicodedata
-
     from sebbuild_poe2.core import gem_meta as GM
     from sebbuild_poe2.core import validators as val
 
@@ -151,15 +110,8 @@ def test_maa_pack_schema_zh_clean_and_legality():
         "Metadata/Items/Gem/SupportGemAncestralCallTwo": "Ancestral Call II",
     }
 
-    def _vis_cols(ln: str) -> int:
-        plain_ln = re.sub(r"<[^>]+>", "", ln).replace("{", "").replace("}", "")
-        return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F", "A") else 1 for ch in plain_ln)
-
-    def _wrapped_lines(txt: str, width: int = 50) -> int:
-        return sum(1 if _vis_cols(ln) == 0 else ((_vis_cols(ln) + width - 1) // width) for ln in txt.splitlines())
-
     # Hard PoE2 1.0 <= 9 (+ equipped Unset Ring) Skill Gem Slots gate across ALL 10 exported PoB2 SkillSets!
-    maa_xml_path = P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"
+    maa_xml_path = P.MAA_POB_DIR / "maa_sword_1.0.xml"
     assert maa_xml_path.is_file(), f"Missing {maa_xml_path}"
     import xml.etree.ElementTree as _ET
 
@@ -304,7 +256,7 @@ def test_every_exported_attribute_connects_a_target_on_each_active_weapon_set():
     nodes = NODES
     labels = [*(f"Act_{i}" for i in range(1, 7)), "Early_Endgame", "Mid_Endgame", "Late_Endgame", "Chase"]
     for folder, prefix, root in (
-        (P.INVOKER_STAGES_DIR, "Invoker_Dagger", "44683"),
+        (P.CHAYULA_STAGES_DIR, "Chayula_Dagger", "44683"),
         (P.MAA_STAGES_DIR, "Master_at_Arms_Sword", "50986"),
     ):
         specs = ET.parse(next((folder.parent / "pob2").glob("*.xml"))).findall("Tree/Spec")
@@ -351,8 +303,8 @@ def test_all_20_xml_stages_ascendancy_graph_connected():
     labels = [*(f"Act_{i}" for i in range(1, 7)), "Early_Endgame", "Mid_Endgame", "Late_Endgame", "Chase"]
     total_checked = 0
     for xml_path in (
-        P.INVOKER_POB_DIR / "invoker.xml",
-        P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml",
+        P.CHAYULA_POB_DIR / "chayula_dagger_1.0.xml",
+        P.MAA_POB_DIR / "maa_sword_1.0.xml",
     ):
         specs = ET.parse(xml_path).findall("Tree/Spec")
         assert len(specs) == 10, f"Expected 10 Tree/Spec stages in {xml_path}, got {len(specs)}"
@@ -381,10 +333,139 @@ def test_all_20_xml_stages_ascendancy_graph_connected():
     assert total_checked == 20
 
 
+def _audit_open_attribute_bridges(
+    nodes,
+    start_nid,
+    adj,
+    attribute_nodes,
+    *,
+    max_k: int = 4,
+    dual_sets=None,
+) -> list[tuple[tuple[str, ...], tuple[str, ...], int]]:
+    """Return every strictly-shorter open Attribute bridge ``(drop, add, points_saved)`` on ``nodes``."""
+    import heapq
+
+    from sebbuild_poe2.core import progression as prog
+    from sebbuild_poe2.core.progression import _neighbors, _norm_roots, _sort_nids
+
+    roots = _norm_roots(start_nid)
+    attr_set = {str(a) for a in attribute_nodes}
+    alloc = {str(n) for n in nodes} - roots
+    conn = prog.connected_component(alloc, roots, adj) - roots
+    V = conn | roots
+    attr_in = _sort_nids(n for n in conn if n in attr_set and n not in roots)
+    if not attr_in:
+        return []
+    attr_in_set = set(attr_in)
+    clusters: set[frozenset[str]] = {frozenset((a,)) for a in attr_in}
+    frontier: list[frozenset[str]] = list(clusters)
+    for _ in range(2, max(1, int(max_k)) + 1):
+        nxt: set[frozenset[str]] = set()
+        for cl in frontier:
+            for u in cl:
+                for nb in _neighbors(adj, u):
+                    if nb in attr_in_set and nb not in cl:
+                        c2 = cl | {nb}
+                        if c2 not in clusters:
+                            clusters.add(c2)
+                            nxt.add(c2)
+        if not nxt:
+            break
+        frontier = list(nxt)
+    dual_pair = (
+        (({str(x) for x in dual_sets[0]} - roots), ({str(x) for x in dual_sets[1]} - roots)) if dual_sets else None
+    )
+    out: list[tuple[tuple[str, ...], tuple[str, ...], int]] = []
+    seen_moves: set[tuple[tuple[str, ...], tuple[str, ...]]] = set()
+    for cl in sorted(clusters, key=lambda c: (len(c), _sort_nids(c))):
+        V_no = V - cl
+        vis: set[str] = set()
+        comps: list[set[str]] = []
+        for u in _sort_nids(V_no):
+            if u in vis:
+                continue
+            comp = {u}
+            vis.add(u)
+            q: deque[str] = deque([u])
+            while q:
+                x = q.popleft()
+                for y in _neighbors(adj, x):
+                    if y in V_no and y not in vis:
+                        vis.add(y)
+                        comp.add(y)
+                        q.append(y)
+            comps.append(comp)
+        drop_t = tuple(_sort_nids(cl))
+        if len(comps) == 1:
+            if dual_pair and not (
+                prog.verify_connected(dual_pair[0] - cl, roots, adj)
+                and prog.verify_connected(dual_pair[1] - cl, roots, adj)
+            ):
+                continue
+            mv = (drop_t, ())
+            if mv not in seen_moves:
+                seen_moves.add(mv)
+                out.append((drop_t, (), len(cl)))
+            continue
+        if len(comps) != 2:
+            continue
+        c0, c1 = comps[0], comps[1]
+        max_cost = len(cl) - 1
+        if max_cost < 0:
+            continue
+        pq: list[tuple[int, int, str]] = [(0, 0, u) for u in _sort_nids(c0)]
+        heapq.heapify(pq)
+        best_d: dict[str, tuple[int, int]] = {u: (0, 0) for u in c0}
+        par: dict[str, str | None] = {u: None for u in c0}
+        hit: tuple[int, int, str] | None = None
+        while pq:
+            cost, ac, u = heapq.heappop(pq)
+            if cost > max_cost:
+                break
+            if (cost, ac) > best_d[u]:
+                continue
+            if u in c1:
+                hit = (cost, ac, u)
+                break
+            for v in _neighbors(adj, u):
+                if v in cl or v in c0:
+                    continue
+                nc = cost + (0 if v in c1 else 1)
+                na = ac + (1 if (v not in c1 and v in attr_set) else 0)
+                if nc <= max_cost:
+                    prev = best_d.get(v)
+                    if prev is None or (nc, na) < prev:
+                        best_d[v] = (nc, na)
+                        par[v] = u
+                        heapq.heappush(pq, (nc, na, v))
+        if hit is None:
+            continue
+        nc, _na, u_end = hit
+        if nc >= len(cl):
+            continue
+        alt_nodes: list[str] = []
+        cur_p = par[u_end]
+        while cur_p is not None and cur_p not in c0:
+            alt_nodes.append(cur_p)
+            cur_p = par[cur_p]
+        alt_t = tuple(_sort_nids(alt_nodes))
+        if dual_pair:
+            add_s = set(alt_t)
+            if not (
+                prog.verify_connected((dual_pair[0] - cl) | add_s, roots, adj)
+                and prog.verify_connected((dual_pair[1] - cl) | add_s, roots, adj)
+            ):
+                continue
+        mv = (drop_t, alt_t)
+        if mv not in seen_moves:
+            seen_moves.add(mv)
+            out.append((drop_t, alt_t, len(cl) - nc))
+    return out
+
+
 def test_all_20_stages_zero_shorter_open_attribute_bridges():
     """No shipped stage may contain a strictly-shorter open 1..4-node Attribute bridge (dual-WS safe)."""
     from sebbuild_poe2.core import export_helpers as EH
-    from sebbuild_poe2.core import tree_opt_helpers as toh
 
     id_to_hash = {v: str(k) for k, v in EH.HASH_TO_ID.items()}
     attr_nodes = {
@@ -403,7 +484,7 @@ def test_all_20_stages_zero_shorter_open_attribute_bridges():
     labels = [*(f"Act_{i}" for i in range(1, 7)), "Early_Endgame", "Mid_Endgame", "Late_Endgame", "Chase"]
 
     for stage_dir, prefix, root in (
-        (P.INVOKER_STAGES_DIR, "Invoker_Dagger", "44683"),
+        (P.CHAYULA_STAGES_DIR, "Chayula_Dagger", "44683"),
         (P.MAA_STAGES_DIR, "Master_at_Arms_Sword", "50986"),
     ):
         for label in labels:
@@ -417,33 +498,33 @@ def test_all_20_stages_zero_shorter_open_attribute_bridges():
             w1_only = {h for h, w in ws.items() if w == 1}
             w2_only = {h for h, w in ws.items() if w == 2}
             if w1_only or w2_only:
-                violations = toh.audit_open_attribute_bridges(
+                violations = _audit_open_attribute_bridges(
                     shared, root, non_asc_adj, attr_nodes, max_k=4, dual_sets=(shared | w1_only, shared | w2_only)
                 )
             else:
-                violations = toh.audit_open_attribute_bridges(shared, root, non_asc_adj, attr_nodes, max_k=4)
+                violations = _audit_open_attribute_bridges(shared, root, non_asc_adj, attr_nodes, max_k=4)
             assert not violations, f"{prefix}_{label}: strictly shorter open Attribute bridge(s): {violations[:3]}"
 
 
 def test_audit_regression_invariants_across_all_20_stages():
     """Targeted regression tests for the multi-model audit findings across both 10-stage packs."""
+    from sebbuild_poe2.unified import optimizer as opt
+
     # 1. Zero dead Parry cluster nodes (41770, 9441, 5077, 33400) on MAA stages without Parry/Greentusk
     parry_dead = {"41770", "9441", "5077", "33400"}
-    maa_doc = json.loads(P.MAA_RESULTS_JSON.read_text())
-    for act_i in range(1, 7):
-        an = {str(n) for n in maa_doc["campaign_stages"]["acts"][f"act_{act_i}"]["alloc_nodes"]}
-        assert not (an & parry_dead), f"MAA Act {act_i} allocated dead Parry nodes: {sorted(an & parry_dead)}"
-    for tk in ("early", "mid", "late", "chase"):
-        an = {str(n) for n in maa_doc[tk]["alloc_nodes"]}
-        use_gt = bool((maa_doc[tk].get("gear_spec") or {}).get("use_ws3_greentusk"))
-        if not use_gt:
-            assert not (an & parry_dead), f"MAA {tk} allocated dead Parry nodes: {sorted(an & parry_dead)}"
+    maa_ubr = opt.UnifiedBuildResults.load_json(P.MAA_RESULTS_JSON)
+    for sr in maa_ubr.ordered_stages():
+        st = sr.state
+        an = {str(n) for n in (*st.shared_nodes, *st.ws1_nodes, *st.ws2_nodes, *st.ws3_nodes, *st.disconnected_nodes)}
+        has_gt = any(it.name == "Greentusk" for it in st.items.values())
+        if not has_gt:
+            assert not (an & parry_dead), f"MAA {sr.stage_name} allocated dead Parry nodes: {sorted(an & parry_dead)}"
 
-    # 2. Monk XML: tree-granted ascendancy skills emit source="Tree:...", Despair campaign level matches cap,
+    # 2. Chayula XML: tree-granted ascendancy skills emit source="Tree:...", Despair campaign level matches cap,
     #    and every exported Ornate Knife has Item Level >= 77 (base req_lv).
-    inv_root = ET.parse(P.INVOKER_POB_DIR / "invoker.xml").getroot()
+    chayula_root = ET.parse(P.CHAYULA_POB_DIR / "chayula_dagger_1.0.xml").getroot()
     despair_caps = {3: 9, 4: 11, 5: 12, 6: 13}
-    skill_sets = inv_root.findall("./Skills/SkillSet")
+    skill_sets = chayula_root.findall("./Skills/SkillSet")
     assert len(skill_sets) == 10
     for idx, sks in enumerate(skill_sets, start=1):
         for sk in sks.findall("Skill"):
@@ -461,7 +542,7 @@ def test_audit_regression_invariants_across_all_20_stages():
                     assert int(g.attrib["level"]) <= despair_caps[idx], (
                         f"Stage {idx} Despair Lv{g.attrib['level']} exceeds cap {despair_caps[idx]}"
                     )
-    for it in inv_root.findall("./Items/Item"):
+    for it in chayula_root.findall("./Items/Item"):
         txt = it.text or ""
         if "Ornate Knife" in txt:
             ilvl_lines = [ln.strip() for ln in txt.splitlines() if ln.strip().startswith("Item Level:")]
@@ -578,7 +659,7 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
 
     # 1. Campaign Acts 1-6: every modeled weapon, armour, jewelry, and flask base from unified.catalog
     #    MUST satisfy req_lv <= CAMPAIGN_ACT_MAX_AREA_LEVEL[act], ilvl <= act_cap, and mods_json Level/<=0.50 roll legality!
-    for spec, arch in ((uspecs.MONK_DAGGER_SPEC, "ev_es"), (uspecs.MAA_SWORD_SPEC, "ar")):
+    for spec, arch in ((uspecs.CHAYULA_DAGGER_SPEC, "ev_es"), (uspecs.MAA_SWORD_SPEC, "ar")):
         for act in range(1, 7):
             cap = rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[act]
             stage = spec.stage(act)
@@ -587,7 +668,7 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
                 assert fl_it.req_lv <= cap, (
                     f"{spec.build_id} Act {act} {fl_slot} ({fl_it.base_name}) req_lv={fl_it.req_lv} > Act cap {cap}"
                 )
-            weap_slot = "Weapon1" if spec.build_id == "monk_dagger" else "Weapon2"
+            weap_slot = "Weapon1" if spec.build_id == "chayula_dagger" else "Weapon2"
             weap_bases = ucat.legal_weapon_bases(spec.allowed_weapon_classes, cap)
             assert weap_bases, f"{spec.build_id} Act {act}: no legal weapon bases for cap {cap}"
             for wb in weap_bases[:2]:
@@ -609,8 +690,8 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
     # 1b. Exported PoB2 XML campaign items (Acts 1-6 ItemSets — including ALL jewels, flasks, charms, and rares!)
     #     MUST satisfy ilvl <= act_cap, and every exported campaign rare MUST satisfy mods_json Level & roll <= 0.50!
     for build_lbl, xml_path in (
-        ("Monk XML", P.INVOKER_POB_DIR / "invoker.xml"),
-        ("MAA XML", P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"),
+        ("Monk XML", P.CHAYULA_POB_DIR / "chayula_dagger_1.0.xml"),
+        ("MAA XML", P.MAA_POB_DIR / "maa_sword_1.0.xml"),
     ):
         root_xml = ET.parse(xml_path).getroot()
         item_map = {el.attrib["id"]: (el.text or "") for el in root_xml.findall("./Items/Item")}
@@ -655,8 +736,8 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
                     )
 
     # 2. Early, Mid & Late Endgame rares from unified.catalog obey core.roll_policy identically for Monk and MAA
-    for spec, arch in ((uspecs.MONK_DAGGER_SPEC, "ev_es"), (uspecs.MAA_SWORD_SPEC, "ar")):
-        weap_slot = "Weapon1" if spec.build_id == "monk_dagger" else "Weapon2"
+    for spec, arch in ((uspecs.CHAYULA_DAGGER_SPEC, "ev_es"), (uspecs.MAA_SWORD_SPEC, "ar")):
+        weap_slot = "Weapon1" if spec.build_id == "chayula_dagger" else "Weapon2"
         for tier in ("early", "mid", "late"):
             stage = spec.stage(tier)
             wb = ucat.legal_weapon_bases(spec.allowed_weapon_classes, stage.ilvl_cap)[-1]

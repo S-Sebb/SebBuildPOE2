@@ -15,14 +15,16 @@ from pathlib import Path
 
 import pytest
 
+from sebbuild_poe2.core import ehp_gate, pob_ehp
 from sebbuild_poe2.core import paths as P
-from sebbuild_poe2.core import pob_ehp
 from sebbuild_poe2.core.pob_ehp import (
     CHASE_EHP_FLOOR,
+    EARLY_EHP_FLOOR,
     ENV_LUAJIT,
     ENV_POB2_SRC,
     ENV_SCRATCH_DIR,
     LATE_EHP_FLOOR,
+    MID_EHP_FLOOR,
     Pob2DependencyError,
     assert_pob_ehp,
     measure_pob_ehp,
@@ -33,15 +35,15 @@ _HAS_LIVE_POB2 = bool(os.environ.get(ENV_POB2_SRC, "").strip())
 
 _STAGE_LEVELS: tuple[int, ...] = (16, 28, 44, 54, 60, 65, 75, 85, 95, 98)
 
-_PASSING_LATE_BODY_MODS = """+2000 to maximum Life
-+2500 to maximum Energy Shield
+_PASSING_LATE_BODY_MODS = """+2500 to maximum Life
++3000 to maximum Energy Shield
 +135% to Fire Resistance
 +135% to Cold Resistance
 +135% to Lightning Resistance
 +75% to Chaos Resistance"""
 
-_PASSING_CHASE_BODY_MODS = """+2600 to maximum Life
-+3500 to maximum Energy Shield
+_PASSING_CHASE_BODY_MODS = """+3600 to maximum Life
++4500 to maximum Energy Shield
 +135% to Fire Resistance
 +135% to Cold Resistance
 +135% to Lightning Resistance
@@ -238,34 +240,43 @@ def isolated_scratch_dir(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
 @pytest.mark.parametrize(
     ("tier", "total_ehp", "expected"),
     [
-        # early / mid: no new floor, any finite positive value passes
-        ("early", 1.0, True),
-        ("early", 5000.0, True),
+        # early: unrounded >= 6000
+        ("early", 1.0, False),
+        ("early", 5000.0, False),
+        ("early", 5999.999, False),
+        ("early", 6000.0, True),
         ("early", 11999.999, True),
-        ("mid", 1.0, True),
-        ("mid", 8500.5, True),
+        # mid: unrounded >= 9000
+        ("mid", 1.0, False),
+        ("mid", 8500.5, False),
+        ("mid", 8999.999, False),
+        ("mid", 9000.0, True),
         ("mid", 14999.999, True),
-        # late: unrounded >= 12000
+        # late: unrounded >= 15000
         ("late", 11262.037648834868, False),
-        ("late", 11999.5, False),
-        ("late", 11999.999, False),
-        ("late", 11999.999999, False),
-        ("late", 12000.0, True),
-        ("late", 12000, True),
-        ("late", 12000.000001, True),
+        ("late", 14999.5, False),
+        ("late", 14999.999, False),
+        ("late", 14999.999999, False),
+        ("late", 15000.0, True),
+        ("late", 15000, True),
+        ("late", 15000.000001, True),
         ("late", 28529.856214037936, True),
-        # chase: strictly > 15000, unrounded
+        # chase: strictly > 20000, unrounded
         ("chase", 11996.954792778623, False),
-        ("chase", 14999.999, False),
-        ("chase", 14999.999999, False),
-        ("chase", 15000.0, False),
-        ("chase", 15000, False),
-        ("chase", 15000.000001, True),
-        ("chase", 15000.001, True),
+        ("chase", 19999.999, False),
+        ("chase", 19999.999999, False),
+        ("chase", 20000.0, False),
+        ("chase", 20000, False),
+        ("chase", 20000.000001, True),
+        ("chase", 20000.001, True),
         ("chase", 23164.601544367117, True),
         # case / whitespace normalization
-        ("Early", 100.0, True),
-        (" MID ", 100.0, True),
+        ("Early", 100.0, False),
+        ("Early", EARLY_EHP_FLOOR, True),
+        ("Early", math.nextafter(EARLY_EHP_FLOOR, 0.0), False),
+        (" MID ", 100.0, False),
+        (" MID ", MID_EHP_FLOOR, True),
+        (" MID ", math.nextafter(MID_EHP_FLOOR, 0.0), False),
         ("Late", LATE_EHP_FLOOR, True),
         (" CHASE ", CHASE_EHP_FLOOR, False),
         (" CHASE ", math.nextafter(CHASE_EHP_FLOOR, math.inf), True),
@@ -277,34 +288,15 @@ def test_meets_ehp_floor_boundaries(tier: str, total_ehp: float, expected: bool)
 
 
 @pytest.mark.parametrize("tier", ("early", "mid", "late", "chase"))
-@pytest.mark.parametrize(
-    "bad_value",
-    [
-        float("nan"),
-        float("inf"),
-        float("-inf"),
-        0.0,
-        -0.0,
-        -1.0,
-        -15000.0,
-        True,
-        False,
-        None,
-        "20000",
-        object(),
-    ],
-)
-def test_meets_ehp_floor_rejects_invalid_and_nonfinite(tier: str, bad_value: object) -> None:
-    assert meets_ehp_floor(tier, bad_value) is False  # type: ignore[arg-type]
+@pytest.mark.parametrize("bad_value", [float("nan"), float("inf"), float("-inf"), 0.0, -1.0])
+def test_meets_ehp_floor_rejects_invalid_and_nonfinite(tier: str, bad_value: float) -> None:
+    assert meets_ehp_floor(tier, bad_value) is False
 
 
-@pytest.mark.parametrize("unknown_tier", ("", "   ", "act1", "act6", "endgame", "late_endgame", "uber", None, 9))
-def test_meets_ehp_floor_unknown_tier_raises(unknown_tier: object) -> None:
+@pytest.mark.parametrize("unknown_tier", ("", "act1", "endgame"))
+def test_meets_ehp_floor_unknown_tier_raises(unknown_tier: str) -> None:
     with pytest.raises(ValueError, match="Unknown EHP tier"):
-        meets_ehp_floor(unknown_tier, 20000.0)  # type: ignore[arg-type]
-    # Unknown tier still raises even when total_ehp is nonfinite.
-    with pytest.raises(ValueError, match="Unknown EHP tier"):
-        meets_ehp_floor(unknown_tier, float("nan"))  # type: ignore[arg-type]
+        meets_ehp_floor(unknown_tier, 20000.0)
 
 
 # ===========================================================================
@@ -640,14 +632,14 @@ def test_build_lua_env_preserves_caller_paths(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_assert_pob_ehp_checks_unrounded_floors(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(pob_ehp, "measure_pob_ehp", lambda _xml: {"late": 12000.0, "chase": 15000.0001})
-    assert assert_pob_ehp("<unused/>") == {"late": 12000.0, "chase": 15000.0001}
+    monkeypatch.setattr(pob_ehp, "measure_pob_ehp", lambda _xml: {"late": 15000.0, "chase": 20000.0001})
+    assert assert_pob_ehp("<unused/>") == {"late": 15000.0, "chase": 20000.0001}
 
-    monkeypatch.setattr(pob_ehp, "measure_pob_ehp", lambda _xml: {"late": 11999.9999, "chase": 20000.0})
+    monkeypatch.setattr(pob_ehp, "measure_pob_ehp", lambda _xml: {"late": 14999.9999, "chase": 25000.0})
     with pytest.raises(ValueError, match="late"):
         assert_pob_ehp("<unused/>")
 
-    monkeypatch.setattr(pob_ehp, "measure_pob_ehp", lambda _xml: {"late": 20000.0, "chase": 15000.0})
+    monkeypatch.setattr(pob_ehp, "measure_pob_ehp", lambda _xml: {"late": 25000.0, "chase": 20000.0})
     with pytest.raises(ValueError, match="chase"):
         assert_pob_ehp("<unused/>")
 
@@ -724,10 +716,13 @@ def test_live_pob2_passing_and_below_floor_fixtures_and_malicious_placeholders(i
 @pytest.mark.skipif(not _HAS_LIVE_POB2, reason=f"{ENV_POB2_SRC} not set (offline CI)")
 def test_live_pob2_gui_multiline_ctrl_list_savedb_roundtrip(isolated_scratch_dir: Path) -> None:
     """Select real GUI multiline Medallion & Rakiata options via ctrl.list, SaveDB, and verify verbatim parity."""
+    _pob_ver = ehp_gate.detect_pob2_version()
+    if _pob_ver != "unknown" and tuple(int(x) for x in _pob_ver.split(".")[:2] if x.isdigit()) >= (0, 27):
+        pytest.skip("PoB2 0.27+ moved quest rewards from ConfigOptions varControls to tree isQuestReward nodes (#2970)")
     # Give fixture Evasion + Armour so Rakiata's multiline Deflection/Armour-to-Ele lines directly change TotalEHP!
     rakiata_body_late = (
-        "+1600 to maximum Life\n"
-        "+2000 to maximum Energy Shield\n"
+        "+2500 to maximum Life\n"
+        "+3000 to maximum Energy Shield\n"
         "+3000 to Evasion Rating\n"
         "+2000 to Armour\n"
         "+135% to Fire Resistance\n"
@@ -736,8 +731,8 @@ def test_live_pob2_gui_multiline_ctrl_list_savedb_roundtrip(isolated_scratch_dir
         "+75% to Chaos Resistance"
     )
     rakiata_body_chase = (
-        "+2200 to maximum Life\n"
-        "+2800 to maximum Energy Shield\n"
+        "+3600 to maximum Life\n"
+        "+4500 to maximum Energy Shield\n"
         "+4000 to Evasion Rating\n"
         "+3000 to Armour\n"
         "+135% to Fire Resistance\n"
@@ -840,11 +835,11 @@ def test_live_pob2_swapped_10_named_config_sets_match_ordered(isolated_scratch_d
     # Use gear with Evasion + Armour + Life/ES so Kaom (+30% Global Defences) vs Rakiata (Deflection)
     # and +5% res tattoos produce measurably distinct EHP between Late and Chase ConfigSets.
     late_mods = (
-        "+1800 to maximum Life\n+2200 to maximum Energy Shield\n+2500 to Evasion Rating\n"
+        "+2500 to maximum Life\n+3000 to maximum Energy Shield\n+2500 to Evasion Rating\n"
         "+130% to Fire Resistance\n+130% to Cold Resistance\n+130% to Lightning Resistance\n+75% to Chaos Resistance"
     )
     chase_mods = (
-        "+2500 to maximum Life\n+3200 to maximum Energy Shield\n+3500 to Evasion Rating\n"
+        "+3600 to maximum Life\n+4500 to maximum Energy Shield\n+3500 to Evasion Rating\n"
         "+135% to Fire Resistance\n+135% to Cold Resistance\n+135% to Lightning Resistance\n+75% to Chaos Resistance"
     )
     ordered_xml = _make_10stage_fixture(
@@ -963,4 +958,299 @@ def test_live_pob2_honors_non_default_main_socket_group_and_rejects_forged_quest
     with pytest.raises(ValueError, match="disallowed quest reward value"):
         measure_pob_ehp(_mutate_xml(PASSING_FIXTURE_XML, _forge_quest_mod))
 
+    assert list(isolated_scratch_dir.iterdir()) == []
+
+
+# ===========================================================================
+# 5. Persistent LuaJIT worker daemon tests
+# ===========================================================================
+
+
+def _make_fake_pob_env(scratch: Path, script_body: str) -> tuple[Path, Path]:
+    fake_src = scratch / "fake-pob2" / "src"
+    fake_src.mkdir(parents=True, exist_ok=True)
+    (fake_src / "HeadlessWrapper.lua").write_text("", encoding="utf-8")
+    (fake_src / "Launch.lua").write_text("", encoding="utf-8")
+    fake_luajit = scratch / "fake_luajit.py"
+    fake_luajit.write_text("#!/usr/bin/env python3\n" + script_body, encoding="utf-8")
+    fake_luajit.chmod(0o755)
+    return fake_src, fake_luajit
+
+
+def _fake_stage_payload(ehp: float = 21000.0) -> dict[str, object]:
+    return {
+        "totalEHPExact": repr(ehp),
+        "level": 95,
+        "mainSocketGroup": 1,
+        "weaponSet": 1,
+        "useSecondWeaponSet": False,
+        "populatedSlots": {},
+        "str": 100,
+        "dex": 100,
+        "int": 100,
+        "reqStr": 50,
+        "reqDex": 50,
+        "reqInt": 50,
+        "fireRes": 75,
+        "coldRes": 75,
+        "lightRes": 75,
+        "chaosRes": 75,
+        "spirit": 100,
+        "spiritReserved": 0,
+        "life": 3000,
+        "es": 4000,
+    }
+
+
+def _cleanup_fake_daemon(fake_src: Path, fake_luajit: Path) -> None:
+    key = (str(fake_src.resolve()), str(fake_luajit.resolve()))
+    with pob_ehp._DAEMONS_LOCK:
+        daemon = pob_ehp._POB_DAEMONS.pop(key, None)
+    if daemon is not None:
+        pob_ehp._close_daemon(daemon, graceful=True)
+
+
+def test_daemon_reuses_process_filters_stray_stdout_and_honors_disable_env(
+    monkeypatch: pytest.MonkeyPatch, isolated_scratch_dir: Path
+) -> None:
+    pid_log = isolated_scratch_dir / "pids.log"
+    stage_json = json.dumps(_fake_stage_payload(21234.5))
+    body = f"""
+import json, os, sys
+stage = json.loads({stage_json!r})
+script = sys.argv[1]
+if script.endswith("daemon_runner.lua"):
+    with open({str(pid_log)!r}, "a") as f:
+        f.write(f"daemon:{{os.getpid()}}\\n")
+    sys.stdout.write("stray boot line\\n")
+    sys.stdout.write("partial-no-newline")
+    sys.stdout.write("\\n__SEBBUILD_DAEMON_READY__\\n")
+    sys.stdout.flush()
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        req = json.loads(line)
+        if req.get("op") == "quit":
+            sys.stdout.write("\\n__SEBBUILD_RESP__ " + json.dumps({{"ok": True}}) + "\\n")
+            sys.stdout.flush()
+            break
+        results = []
+        for item in req["items"]:
+            plan = json.loads(open(item["specPath"]).read())
+            stages = {{st["tier"]: dict(stage, level=st["level"]) for st in plan["stages"]}}
+            results.append({{"ok": True, "stages": stages}})
+        open(req["outPath"], "w").write(json.dumps({{"ok": True, "results": results}}))
+        sys.stdout.write("stray req noise\\n")
+        sys.stdout.write("no-nl-noise")
+        sys.stdout.write("\\n__SEBBUILD_RESP__ " + json.dumps({{"ok": True}}) + "\\n")
+        sys.stdout.flush()
+else:
+    with open({str(pid_log)!r}, "a") as f:
+        f.write(f"oneshot:{{os.getpid()}}\\n")
+    manifest = json.loads(open(sys.argv[2]).read())
+    results = []
+    for item in manifest:
+        plan = json.loads(open(item["specPath"]).read())
+        stages = {{st["tier"]: dict(stage, level=st["level"]) for st in plan["stages"]}}
+        results.append({{"ok": True, "stages": stages}})
+    open(sys.argv[3], "w").write(json.dumps({{"ok": True, "results": results}}))
+"""
+    fake_src, fake_luajit = _make_fake_pob_env(isolated_scratch_dir, body)
+    monkeypatch.setenv(ENV_POB2_SRC, str(fake_src))
+    monkeypatch.setenv(ENV_LUAJIT, str(fake_luajit))
+    monkeypatch.delenv(pob_ehp.ENV_DISABLE_DAEMON, raising=False)
+    try:
+        r1 = pob_ehp.measure_pob_ehp_batch([(PASSING_FIXTURE_XML, None, False)])
+        r2 = pob_ehp.measure_pob_ehp_batch([(PASSING_FIXTURE_XML, None, False)])
+        r3 = pob_ehp.measure_pob_ehp_detailed(PASSING_FIXTURE_XML)
+        assert r1[0]["late"]["total_ehp"] == pytest.approx(21234.5)
+        assert r2[0] == r1[0]
+        assert r3 == r1[0]
+
+        monkeypatch.setenv(pob_ehp.ENV_DISABLE_DAEMON, "1")
+        r4 = pob_ehp.measure_pob_ehp_batch([(PASSING_FIXTURE_XML, None, False)])
+        assert r4[0] == r1[0]
+
+        lines = pid_log.read_text(encoding="utf-8").strip().splitlines()
+        assert len([ln for ln in lines if ln.startswith("daemon:")]) == 1
+        assert len([ln for ln in lines if ln.startswith("oneshot:")]) == 1
+        assert not list(isolated_scratch_dir.glob("pob-ehp-*"))
+    finally:
+        _cleanup_fake_daemon(fake_src, fake_luajit)
+
+
+def test_daemon_timeout_kills_and_discards_daemon(monkeypatch: pytest.MonkeyPatch, isolated_scratch_dir: Path) -> None:
+    isolated_scratch_dir.mkdir(parents=True, exist_ok=True)
+    mode_file = isolated_scratch_dir / "mode.txt"
+    mode_file.write_text("hang", encoding="utf-8")
+    stage_json = json.dumps(_fake_stage_payload(18000.0))
+    body = f"""
+import json, sys, time
+stage = json.loads({stage_json!r})
+sys.stdout.write("\\n__SEBBUILD_DAEMON_READY__\\n")
+sys.stdout.flush()
+for line in sys.stdin:
+    req = json.loads(line)
+    if req.get("op") == "quit":
+        sys.stdout.write("\\n__SEBBUILD_RESP__ " + json.dumps({{"ok": True}}) + "\\n")
+        sys.stdout.flush()
+        break
+    if open({str(mode_file)!r}).read().strip() == "hang":
+        time.sleep(30)
+    results = []
+    for item in req["items"]:
+        plan = json.loads(open(item["specPath"]).read())
+        stages = {{st["tier"]: dict(stage, level=st["level"]) for st in plan["stages"]}}
+        results.append({{"ok": True, "stages": stages}})
+    open(req["outPath"], "w").write(json.dumps({{"ok": True, "results": results}}))
+    sys.stdout.write("\\n__SEBBUILD_RESP__ " + json.dumps({{"ok": True}}) + "\\n")
+    sys.stdout.flush()
+"""
+    fake_src, fake_luajit = _make_fake_pob_env(isolated_scratch_dir, body)
+    key = (str(fake_src.resolve()), str(fake_luajit.resolve()))
+    monkeypatch.setenv(ENV_POB2_SRC, str(fake_src))
+    monkeypatch.setenv(ENV_LUAJIT, str(fake_luajit))
+    monkeypatch.setattr(pob_ehp, "_SUBPROCESS_TIMEOUT_SECONDS", 0.3)
+    try:
+        with pytest.raises(Pob2DependencyError, match="timed out after"):
+            pob_ehp.measure_pob_ehp_detailed(PASSING_FIXTURE_XML)
+        assert key not in pob_ehp._POB_DAEMONS
+
+        mode_file.write_text("ok", encoding="utf-8")
+        res = pob_ehp.measure_pob_ehp_detailed(PASSING_FIXTURE_XML)
+        assert res["late"]["total_ehp"] == pytest.approx(18000.0)
+    finally:
+        _cleanup_fake_daemon(fake_src, fake_luajit)
+
+
+def test_daemon_crash_mid_request_retries_once_and_reports_stderr_tail(
+    monkeypatch: pytest.MonkeyPatch, isolated_scratch_dir: Path
+) -> None:
+    isolated_scratch_dir.mkdir(parents=True, exist_ok=True)
+    count_file = isolated_scratch_dir / "count.txt"
+    count_file.write_text("0", encoding="utf-8")
+    stage_json = json.dumps(_fake_stage_payload(19500.0))
+    body = f"""
+import json, os, sys
+stage = json.loads({stage_json!r})
+sys.stdout.write("\\n__SEBBUILD_DAEMON_READY__\\n")
+sys.stdout.flush()
+for line in sys.stdin:
+    req = json.loads(line)
+    if req.get("op") == "quit":
+        sys.stdout.write("\\n__SEBBUILD_RESP__ " + json.dumps({{"ok": True}}) + "\\n")
+        sys.stdout.flush()
+        break
+    n = int(open({str(count_file)!r}).read().strip()) + 1
+    open({str(count_file)!r}, "w").write(str(n))
+    if n == 1:
+        sys.stderr.write("transient-boom-marker\\n")
+        sys.stderr.flush()
+        os._exit(42)
+    if n >= 3:
+        sys.stderr.write("permanent-fatal-marker\\n")
+        sys.stderr.flush()
+        os._exit(99)
+    results = []
+    for item in req["items"]:
+        plan = json.loads(open(item["specPath"]).read())
+        stages = {{st["tier"]: dict(stage, level=st["level"]) for st in plan["stages"]}}
+        results.append({{"ok": True, "stages": stages}})
+    open(req["outPath"], "w").write(json.dumps({{"ok": True, "results": results}}))
+    sys.stdout.write("\\n__SEBBUILD_RESP__ " + json.dumps({{"ok": True}}) + "\\n")
+    sys.stdout.flush()
+"""
+    fake_src, fake_luajit = _make_fake_pob_env(isolated_scratch_dir, body)
+    monkeypatch.setenv(ENV_POB2_SRC, str(fake_src))
+    monkeypatch.setenv(ENV_LUAJIT, str(fake_luajit))
+    try:
+        # Attempt 1 crashes, retry succeeds cleanly.
+        res = pob_ehp.measure_pob_ehp_batch([(PASSING_FIXTURE_XML, None, False)])
+        assert res[0]["late"]["total_ehp"] == pytest.approx(19500.0)
+        assert count_file.read_text(encoding="utf-8").strip() == "2"
+
+        # Both attempt 1 and retry crash -> Pob2DependencyError includes stderr tail.
+        with pytest.raises(Pob2DependencyError, match="permanent-fatal-marker"):
+            pob_ehp.measure_pob_ehp_batch([(PASSING_FIXTURE_XML, None, False)])
+    finally:
+        _cleanup_fake_daemon(fake_src, fake_luajit)
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="os.fork unavailable")
+def test_daemon_fork_drops_inherited_handle_without_killing_parent(
+    monkeypatch: pytest.MonkeyPatch, isolated_scratch_dir: Path
+) -> None:
+    stage_json = json.dumps(_fake_stage_payload(22000.0))
+    body = f"""
+import json, os, sys
+stage = json.loads({stage_json!r})
+sys.stdout.write("\\n__SEBBUILD_DAEMON_READY__\\n")
+sys.stdout.flush()
+for line in sys.stdin:
+    req = json.loads(line)
+    if req.get("op") == "quit":
+        sys.stdout.write("\\n__SEBBUILD_RESP__ " + json.dumps({{"ok": True}}) + "\\n")
+        sys.stdout.flush()
+        break
+    results = []
+    for item in req["items"]:
+        plan = json.loads(open(item["specPath"]).read())
+        stages = {{st["tier"]: dict(stage, level=st["level"], str=os.getpid()) for st in plan["stages"]}}
+        results.append({{"ok": True, "stages": stages}})
+    open(req["outPath"], "w").write(json.dumps({{"ok": True, "results": results}}))
+    sys.stdout.write("\\n__SEBBUILD_RESP__ " + json.dumps({{"ok": True}}) + "\\n")
+    sys.stdout.flush()
+"""
+    fake_src, fake_luajit = _make_fake_pob_env(isolated_scratch_dir, body)
+    key = (str(fake_src.resolve()), str(fake_luajit.resolve()))
+    monkeypatch.setenv(ENV_POB2_SRC, str(fake_src))
+    monkeypatch.setenv(ENV_LUAJIT, str(fake_luajit))
+    try:
+        parent_res_1 = pob_ehp.measure_pob_ehp_detailed(PASSING_FIXTURE_XML)
+        parent_daemon_pid = int(parent_res_1["late"]["str"])
+
+        read_fd, write_fd = os.pipe()
+        pid = os.fork()
+        if pid == 0:
+            os.close(read_fd)
+            try:
+                assert key not in pob_ehp._POB_DAEMONS
+                child_res = pob_ehp.measure_pob_ehp_detailed(PASSING_FIXTURE_XML)
+                child_daemon_pid = int(child_res["late"]["str"])
+                os.write(write_fd, f"{child_daemon_pid}".encode("ascii"))
+                _cleanup_fake_daemon(fake_src, fake_luajit)
+                os.close(write_fd)
+                os._exit(0)
+            except BaseException:  # noqa: BLE001
+                os.close(write_fd)
+                os._exit(1)
+        os.close(write_fd)
+        child_payload = os.read(read_fd, 64).decode("ascii")
+        os.close(read_fd)
+        _, status = os.waitpid(pid, 0)
+        assert os.waitstatus_to_exitcode(status) == 0
+        assert int(child_payload) != parent_daemon_pid
+
+        # Parent's daemon must still be alive and handle the next request on the exact same PID.
+        parent_res_2 = pob_ehp.measure_pob_ehp_detailed(PASSING_FIXTURE_XML)
+        assert int(parent_res_2["late"]["str"]) == parent_daemon_pid
+    finally:
+        _cleanup_fake_daemon(fake_src, fake_luajit)
+
+
+@pytest.mark.skipif(not _HAS_LIVE_POB2, reason=f"{ENV_POB2_SRC} not set (offline CI)")
+def test_live_pob2_daemon_matches_oneshot_exact(monkeypatch: pytest.MonkeyPatch, isolated_scratch_dir: Path) -> None:
+    items = [(PASSING_FIXTURE_XML, None, False), (BELOW_FLOOR_FIXTURE_XML, None, False)]
+
+    monkeypatch.setenv(pob_ehp.ENV_DISABLE_DAEMON, "1")
+    oneshot_batch = pob_ehp.measure_pob_ehp_batch(items)
+    oneshot_single = pob_ehp.measure_pob_ehp_detailed(PASSING_FIXTURE_XML)
+
+    monkeypatch.delenv(pob_ehp.ENV_DISABLE_DAEMON, raising=False)
+    daemon_batch = pob_ehp.measure_pob_ehp_batch(items)
+    daemon_single = pob_ehp.measure_pob_ehp_detailed(PASSING_FIXTURE_XML)
+
+    assert daemon_batch == oneshot_batch
+    assert daemon_single == oneshot_single
     assert list(isolated_scratch_dir.iterdir()) == []

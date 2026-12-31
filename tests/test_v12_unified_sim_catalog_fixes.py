@@ -7,7 +7,6 @@ from dataclasses import replace
 
 import pytest
 
-from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import scoring
 from sebbuild_poe2.unified import catalog as cat
@@ -16,7 +15,7 @@ from sebbuild_poe2.unified import sim, specs
 
 
 def _make_monk_late_state() -> sim.BuildState:
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     stage = spec.stage("Late")
     st, graph, _, _ = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
     nbs = list(graph.adj[spec.tree_root])
@@ -40,27 +39,6 @@ def _make_monk_late_state() -> sim.BuildState:
         sim.EquippedSkill("Wind Dancer", (), 16, 20, frozenset({1, 2}), "spirit", True),
     )
     return st
-
-
-def test_item_cache_sig_includes_implicit_effects_override() -> None:
-    base_kwargs = {
-        "slot": "Amulet1",
-        "rarity": "Rare",
-        "name": "Test Amulet",
-        "base_name": "Stellar Amulet",
-        "ilvl": 80,
-        "quality": 0,
-        "req_lv": 20,
-    }
-    it_a = im.LiteralItem(**base_kwargs, implicit_effects_override={"str": 10.0, "dex": 10.0, "int": 10.0})
-    it_b = im.LiteralItem(**base_kwargs, implicit_effects_override={"str": 45.0, "dex": 45.0, "int": 45.0})
-    cat.finalize_unified_item(it_a)
-    cat.finalize_unified_item(it_b)
-
-    assert sim._item_cache_sig(it_a) != sim._item_cache_sig(it_b)
-    ld_a = sim._cached_aggregate_loadout([it_a], 1, False, False, 0.0)
-    ld_b = sim._cached_aggregate_loadout([it_b], 1, False, False, 0.0)
-    assert ld_b.global_stats.get("str", 0.0) - ld_a.global_stats.get("str", 0.0) == pytest.approx(35.0)
 
 
 def test_flask_recovery_rates_merge_gear_stats() -> None:
@@ -118,10 +96,13 @@ def test_mind_over_matter_scales_recovery_rate_without_double_scaling_regen() ->
     assert ws_mom.mana_regen_s == pytest.approx(0.5 * ws_base.mana_regen_s, rel=1e-6)
     assert ws_mom.mana_flask_rate_clear_s == pytest.approx(0.5 * ws_base.mana_flask_rate_clear_s, rel=1e-6)
 
-    # +40% increased Mana Recovery Rate with MoM's 50% less must multiply: 1.40 * 0.50 = 0.70 (not 0.90).
+    # PoB2 CalcDefence.lua:1740-1741: ManaRegen and ManaRecoveryRate INC sum in ONE bucket,
+    # then MoM's multiplicative 50% less applies once (0.50 * (1 + (tot_mreg + 40)/100) / (1 + tot_mreg/100)).
     ws_mom_inc = sim.resolve_character_stats(st_mom, 1, extra_tree_stats={"mana_recovery_inc": 40.0})
     assert ws_mom_inc.mana_recovery_rate_mult == pytest.approx(0.70, rel=1e-6)
-    assert ws_mom_inc.mana_regen_s == pytest.approx(0.70 * ws_base.mana_regen_s, rel=1e-6)
+    tot_mreg = ws_base.tree_stats.get("mana_regen_pct", 0.0) + ws_base.gear_stats.get("mana_regen_pct", 0.0)
+    expected_mom_inc_m = 0.5 * (1.0 + (tot_mreg + 40.0) / 100.0) / (1.0 + tot_mreg / 100.0)
+    assert ws_mom_inc.mana_regen_s == pytest.approx(expected_mom_inc_m * ws_base.mana_regen_s, rel=1e-6)
 
     # LeechSustainLedger must NOT double-scale mana_regen_s while still scaling leech & Blue Flames by 0.5!
     monster = scoring.endgame_boss_profile()
@@ -349,8 +330,15 @@ def test_ws2_only_self_curse_not_skipped_and_penalizes_pob_ehp_and_doubles_limit
     # WS1 is unaffected; WS2 self-curse is NOT skipped by _ws_same!
     assert r_curse.defense_ws1.phys_ehp == pytest.approx(r_clean.defense_ws1.phys_ehp, rel=1e-6)
     assert r_curse.defense_ws2.phys_ehp == pytest.approx(r_clean.defense_ws2.phys_ehp / 1.10, rel=1e-6)
-    # _estimate_pob2_total_ehp applies 1/1.10 even when resistances remain overcapped!
-    assert r_curse.pob_ehp_est == pytest.approx(r_clean.pob_ehp_est / 1.10, rel=1e-6)
+    # Bare PoB2 Layer A stays pure; Layer B combat EHP applies 1.10 to Physical taken only (strictly between cbt_clean/1.10 and cbt_clean).
+    assert r_curse.pob_ehp_est == pytest.approx(r_clean.pob_ehp_est, rel=1e-6)
+    cbt_clean = sim._estimate_combat_ehp_for_ws(
+        st_clean, r_clean.defense_ws2, r_clean.ws2_stats, r_clean.pob_ehp_est, is_campaign=False, is_boss_ws=True
+    )
+    cbt_curse = sim._estimate_combat_ehp_for_ws(
+        st_ws2_curse, r_curse.defense_ws2, r_curse.ws2_stats, r_curse.pob_ehp_est, is_campaign=False, is_boss_ws=True
+    )
+    assert cbt_clean / 1.10 < cbt_curse < cbt_clean
 
     # Overabundance III doubles Shade Limit (3 -> 6; 4 -> 8 with +1 shade_limit_bonus)
     sa_o3 = st_ws2_curse.skills[1]
@@ -416,7 +404,7 @@ def test_catalog_runemastered_bases_no_vaal_orb_leak() -> None:
 
 
 def test_catalog_low_level_flasks_and_charms_legal_at_low_char_lv() -> None:
-    act1 = specs.MONK_DAGGER_SPEC.stage("Act 1")
+    act1 = specs.CHAYULA_DAGGER_SPEC.stage("Act 1")
 
     fc_lv1 = cat.build_stage_flasks_and_charms(act1, char_lv=1, charm_slots=2)
     assert fc_lv1["LifeFlask1"].base_name == "Lesser Life Flask"
@@ -451,7 +439,7 @@ def test_catalog_low_level_flasks_and_charms_legal_at_low_char_lv() -> None:
 
 
 def test_catalog_legal_uniques_ring_slot_and_support_reconciliation() -> None:
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     chase = spec.stage("Chase")
 
     for ring_slot in ("Ring1", "Ring2"):

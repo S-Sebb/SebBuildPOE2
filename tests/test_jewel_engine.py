@@ -9,6 +9,7 @@ import pytest
 from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.core.jewel_engine import (
     AGAINST_THE_DARKNESS_MODS,
+    ALL_SINISTER_JEWEL_SOCKET_IDS,
     ASCENDANCY_SOCKET_IDS,
     CIRCLE_BASE_RADII,
     CIRCLE_EFFECTIVE_RADII,
@@ -64,42 +65,10 @@ def geom() -> PassiveTreeGeometry:
 # ---------------------------------------------------------------------------
 
 
-def test_poe2db_jewel_dumps_exist_and_parse_cleanly():
-    expected_txt = [
-        "From_Nothing.txt",
-        "Controlled_Metamorphosis.txt",
-        "Prism_of_Belief.txt",
-        "Flesh_Crucible.txt",
-        "Megalomaniac.txt",
-        "Against_the_Darkness.txt",
-        "Heart_of_the_Well.txt",
-        "Jewels.txt",
-        "Time-Lost_Emerald.txt",
-        "Time-Lost_Ruby.txt",
-        "Time-Lost_Sapphire.txt",
-        "Time-Lost_Diamond.txt",
-    ]
-    for fn in expected_txt:
-        fp = P.POE2DB_DIR / fn
-        assert fp.exists(), f"Missing PoE2DB 1.0 dump: {fp}"
-        txt = fp.read_text(encoding="utf-8")
-        assert len(txt) > 1000, f"Unexpectedly small dump: {fn}"
-
-    atd_txt = (P.POE2DB_DIR / "Against_the_Darkness.txt").read_text(encoding="utf-8")
-    assert "6\n—\n8" in atd_txt or "+6-8 to Spirit" in atd_txt
-    cm_txt = (P.POE2DB_DIR / "Controlled_Metamorphosis.txt").read_text(encoding="utf-8")
-    assert "Controlled Metamorphosis no longer has" in cm_txt
-    hotw_txt = (P.POE2DB_DIR / "Heart_of_the_Well.txt").read_text(encoding="utf-8")
-    assert "Heart of the Well Modifiers /73" in hotw_txt
-
+def test_time_lost_mod_pools_parse_cleanly():
     for base in ("Emerald", "Ruby", "Sapphire", "Diamond"):
-        main_fp = P.MODS_DIR / f"Time-Lost_{base}.json"
-        desc_fp = P.MODS_DIR / f"Time-Lost_{base}_desecrated.json"
-        assert main_fp.exists(), f"Missing {main_fp}"
-        assert desc_fp.exists(), f"Missing {desc_fp}"
-
-        main_mods = json.loads(main_fp.read_text(encoding="utf-8"))
-        desc_mods = json.loads(desc_fp.read_text(encoding="utf-8"))
+        main_mods = json.loads((P.MODS_DIR / f"Time-Lost_{base}.json").read_text(encoding="utf-8"))
+        desc_mods = json.loads((P.MODS_DIR / f"Time-Lost_{base}_desecrated.json").read_text(encoding="utf-8"))
         assert isinstance(main_mods, list) and len(main_mods) >= 50
         assert isinstance(desc_mods, list) and len(desc_mods) == 12
 
@@ -992,7 +961,7 @@ def test_flesh_crucible_dump_stat_arbitrage_pricing(geom: PassiveTreeGeometry):
 
 
 def test_price_evaluated_tier_gating_early_mid_vs_late_chase(geom: PassiveTreeGeometry):
-    sockets = sorted(geom.regular_jewel_sockets, key=int)
+    sockets = sorted(geom.regular_jewel_sockets - ALL_SINISTER_JEWEL_SOCKET_IDS, key=int)
     s0, s1, s2, s3 = sockets[:4]
 
     assert TIER_JEWEL_BUDGETS["early"].max_single_div == 2.0
@@ -1076,7 +1045,7 @@ def test_price_evaluated_tier_gating_early_mid_vs_late_chase(geom: PassiveTreeGe
 
 
 def test_validate_jewel_loadout_limit_1_sockets_total_cap_generators_and_no_crashes(geom: PassiveTreeGeometry):
-    sockets = sorted(geom.regular_jewel_sockets, key=int)
+    sockets = sorted(geom.regular_jewel_sockets - ALL_SINISTER_JEWEL_SOCKET_IDS, key=int)
     s0, s1, s2 = sockets[:3]
     allocated = {s0, s1, s2}
 
@@ -1087,7 +1056,7 @@ def test_validate_jewel_loadout_limit_1_sockets_total_cap_generators_and_no_cras
         base_type="Emerald",
         socket_nid=s2,
         mods=(
-            RareJewelMod("attack_speed", 5.0, "suffix", 0.5),
+            RareJewelMod("attack_speed", 3.0, "suffix", 0.5),
             RareJewelMod("crit_chance", 12.0, "suffix", 0.5),
             RareJewelMod("inc_damage", 14.0, "prefix", 0.5),
         ),

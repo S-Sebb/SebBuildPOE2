@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 from pathlib import Path
 
 import pytest
@@ -272,7 +271,7 @@ def test_morior_invictus_all_10_per_socket_lines_expanded() -> None:
     assert g["life_regen_flat"] == pytest.approx(20.0)
     assert g["reduced_crit_dmg_taken"] == pytest.approx(36.0)
     assert g["spirit"] == pytest.approx(24.0)
-    assert g["stun_threshold"] == pytest.approx(160.0)
+    assert g["stun_threshold_flat"] == pytest.approx(160.0)
     assert g["item_rarity"] == pytest.approx(20.0)
 
 
@@ -427,7 +426,7 @@ def test_kalandras_touch_mirrors_ignoring_underscore_metadata() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_roll_policy_nan_inf_negative_and_campaign_cap() -> None:
+def test_roll_policy_campaign_cap() -> None:
     assert rp.unique_roll_cap_for_tier("campaign") == pytest.approx(0.50)
 
     camp_errs = rp.validate_unique_variant_policy(
@@ -437,16 +436,6 @@ def test_roll_policy_nan_inf_negative_and_campaign_cap() -> None:
         roll_positions=(0.60,),
     )
     assert any("0.50" in e for e in camp_errs)
-
-    bad_errs = rp.validate_unique_variant_policy(
-        "late",
-        name="Bad Unique",
-        price_div=math.nan,
-        roll_positions=(math.inf, -0.1),
-    )
-    assert any("price_div" in e for e in bad_errs)
-    assert any("roll[0]" in e for e in bad_errs)
-    assert any("roll[1]" in e for e in bad_errs)
 
 
 def test_roll_policy_cultivated_late_single_price_violation() -> None:

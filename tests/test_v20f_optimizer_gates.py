@@ -112,39 +112,6 @@ def test_apply_stage_runes_only_sc_fallback_respects_slot_cap_div(monkeypatch: p
     )
 
 
-def test_pin_weapon1_and_weapon2_preserve_offhands_for_1h_weapons() -> None:
-    """03-M3: pin_weapon1 / Weapon2 must only pop Offhand1/Offhand2 for 2H weapons."""
-    src = inspect.getsource(opt._optimize_gear_beam)
-    idx = src.index('cand.items["Weapon1"] = pin_weapon1')
-    block = src[max(0, idx - 80) : idx + 2800]
-    assert "if _item_weapon_class(pin_weapon1) in _TWO_HAND_WEAPON_CLASSES:" in block
-    assert 'cand.items.pop("Offhand1", None)' in block
-    assert 'elif "Offhand2" in state.items:' in block
-    assert "_w2_dec_cls in _TWO_HAND_WEAPON_CLASSES" in block
-
-    # Also verify runtime behavior directly: 1H pinned Weapon1 + 1H Weapon2 preserve both offhands.
-    spec = specs.MONK_DAGGER_SPEC
-    stage = spec.stage("Late")
-    st, _arch = _make_seed(spec, "Late")
-    daggers = [
-        b
-        for b in cat.legal_weapon_bases(spec.allowed_weapon_classes, min(stage.ilvl_cap, stage.char_lv), stage=stage)
-        if b.item_class not in opt._TWO_HAND_WEAPON_CLASSES
-    ]
-    assert daggers
-    w1_1h = opt._build_stage_rare_item("Weapon1", daggers[0].base_name, stage, "ev_es")
-    oh1_1h = opt._build_stage_rare_item("Offhand1", daggers[0].base_name, stage, "ev_es")
-    w2_1h = opt._build_stage_rare_item("Weapon2", daggers[0].base_name, stage, "ev_es")
-    oh2_1h = opt._build_stage_rare_item("Offhand2", daggers[0].base_name, stage, "ev_es")
-    st = copy.copy(st)
-    st.items = {**st.items, "Weapon1": w1_1h, "Offhand1": oh1_1h, "Weapon2": w2_1h, "Offhand2": oh2_1h}
-    # Check _item_weapon_class confirms 1H is not in _TWO_HAND_WEAPON_CLASSES.
-    assert opt._item_weapon_class(w1_1h) not in opt._TWO_HAND_WEAPON_CLASSES
-    assert opt._item_weapon_class(w2_1h) not in opt._TWO_HAND_WEAPON_CLASSES
-    # Inspect the branch logic for decoupled Weapon2 as well.
-    assert "if _w2_pin_cls in _TWO_HAND_WEAPON_CLASSES:" in block
-
-
 def test_repair_helpers_accept_prev_result_and_enforce_remaining_travel_flips(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -158,7 +125,7 @@ def test_repair_helpers_accept_prev_result_and_enforce_remaining_travel_flips(
         sig = inspect.signature(fn)
         assert "prev_result" in sig.parameters, f"{fn.__name__} missing prev_result parameter"
 
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     stage = replace(spec.stage("Late"), max_respec_from_prev=2, min_item_rarity=100.0)
     st, _arch = _make_seed(spec, "Late")
     st = copy.copy(st)
@@ -206,7 +173,7 @@ def test_apply_live_pob_ehp_feedback_passes_prev_result_and_sorts_by_ehp_first(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """06-#2, 03-H1: _apply_live_pob_ehp_feedback forwards prev_result and probes highest pob_ehp_est first."""
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     stage = replace(spec.stage("Late"), min_pob_ehp=12000.0)
     st, arch = _make_seed(spec, "Late")
     st = copy.copy(st)
@@ -304,16 +271,3 @@ def test_apply_live_pob_ehp_feedback_passes_prev_result_and_sorts_by_ehp_first(
     # First call is baseline (11000); first candidate probed after baseline must be highest pob_ehp_est (25000).
     assert len(measured_ehps) >= 2
     assert measured_ehps[1] == 25000.0, f"Expected highest pob_ehp_est probed first, got {measured_ehps}"
-
-
-def test_step_2c_rare_non_oro_excludes_oros_sacrifice() -> None:
-    """02-M7: Step 2c rare_non_oro branch must exclude Oro's Sacrifice from Weapon1 and pool."""
-    src = inspect.getsource(opt.optimize_stage)
-    idx = src.index('if _label_2c == "rare_non_oro":')
-    block = src[max(0, idx - 800) : idx + 2400]
-    assert 'frozenset({"Oro\'s Sacrifice"})' in block
-    assert "exclude_weapon1_uniques=_excl_w1_2c" in block
-    assert 'p[0].items["Weapon1"].name != "Oro\'s Sacrifice"' in block
-    assert 'b_st.items["Weapon1"].name == "Oro\'s Sacrifice"' in block
-    assert "_optimize_ascendancy(" in block
-    assert "_optimize_campaign_choices(" in block

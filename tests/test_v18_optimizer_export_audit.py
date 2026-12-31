@@ -8,7 +8,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from sebbuild_poe2.core import economy as econ
 from sebbuild_poe2.core import exact_polish as ep
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import progression as prog
@@ -148,30 +147,6 @@ def test_item_content_key_tracks_corruption_and_affix_flags() -> None:
     )
 
 
-def test_whole_build_cost_fast_paths_uncapped_chase(monkeypatch: Any) -> None:
-    def _boom(*_a: Any, **_kw: Any) -> None:
-        raise AssertionError("estimate_build_total_cost_div must not be called for uncapped Chase")
-
-    monkeypatch.setattr(econ, "estimate_build_total_cost_div", _boom)
-    st = SimpleNamespace(stage=_mk_stage(name="Chase", tier="chase", stage_num=10, budget_cap_div=None))
-    ok, tot, bd = opt._whole_build_cost_within_budget(st)  # type: ignore[arg-type]
-    assert (ok, tot, bd) == (True, 0.0, None)
-
-
-def test_lineage_price_within_budget_fail_closed_and_remaining_cap(monkeypatch: Any) -> None:
-    st = _mk_stage(tier="late", budget_cap_div=40.0)
-
-    def _raise(*_a: Any, **_kw: Any) -> float:
-        raise ValueError("bad lineage price")
-
-    monkeypatch.setattr(econ, "estimate_lineage_supports_cost_div", _raise)
-    assert opt._lineage_price_within_budget("Fake Lineage", st) is False
-
-    monkeypatch.setattr(econ, "estimate_lineage_supports_cost_div", lambda *_a, **_kw: 10.0)
-    assert opt._lineage_price_within_budget("Mid Lineage", st, remaining_budget_div=15.0) is True
-    assert opt._lineage_price_within_budget("Mid Lineage", st, remaining_budget_div=5.0) is False
-
-
 def test_is_illegal_pair_items_slot_restrictions_and_bow_quiver() -> None:
     # 1) The Bringer of Rain + BodyArmour1
     bor = _mk_item("Helm1", "The Bringer of Rain", "Imperial Greathelm", unique_lines=("Can't use Body Armour",))
@@ -214,7 +189,7 @@ def test_fork_batch_restores_global_eval_fn() -> None:
 
 
 def test_full_mode_universal_free_gear_search_no_nameerror_and_parallel() -> None:
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     stage = spec.stage("late")
     cfg = opt.OptimizerConfig(mode="full", max_workers=2, stage_time_budget_s=15.0)
     st, _graph, _ns, _arch = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
@@ -226,7 +201,7 @@ def test_full_mode_universal_free_gear_search_no_nameerror_and_parallel() -> Non
 
 
 def test_optimize_jewels_and_anoint_do_not_worsen_over_budget(monkeypatch: Any) -> None:
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     stage = spec.stage("late")
     st, _graph, ns, _arch = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
 
@@ -386,7 +361,7 @@ def test_export_negative_roll_templates_and_tooltip_dedup() -> None:
     tip_zh = exp._item_slot_tooltip(it, "zh_TW")
     assert tip_zh.count("已汙染") == 1
     assert tip_zh.count("已聖化") == 1
-    assert "{瀆神}" in tip_zh
+    assert "{褻瀆}" in tip_zh
     assert "{desecrated}" not in tip_zh
     assert "技能寶石" in tip_zh or "+1" in tip_zh
 
@@ -398,7 +373,7 @@ def test_export_negative_roll_templates_and_tooltip_dedup() -> None:
 
 
 def test_secondary_skill_supports_blocks_diallas_desire_on_late_40_div(monkeypatch: Any) -> None:
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     stage = spec.stage("late")
     assert stage.budget_cap_div == 40.0
     st, _graph, _ns, _arch = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
@@ -435,7 +410,7 @@ def test_secondary_skill_supports_blocks_diallas_desire_on_late_40_div(monkeypat
 
 
 def test_repair_whole_build_budget_strips_diallas_desire_past_deadline() -> None:
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     stage = spec.stage("late")
     assert stage.budget_cap_div == 40.0
     st, _graph, _ns, _arch = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
@@ -460,7 +435,7 @@ def test_repair_whole_build_budget_strips_diallas_desire_past_deadline() -> None
 
 def test_shortest_path_hops_duelist_and_monk_to_ci() -> None:
     maa_spec = get_build_spec("maa_sword")
-    monk_spec = get_build_spec("monk_dagger")
+    monk_spec = get_build_spec("chayula_dagger")
     _, maa_graph, _, _ = opt._make_seed_state(maa_spec, maa_spec.stage("late"), None, opt.OptimizerConfig.fast())
     _, monk_graph, _, _ = opt._make_seed_state(monk_spec, monk_spec.stage("late"), None, opt.OptimizerConfig.fast())
 
@@ -470,7 +445,7 @@ def test_shortest_path_hops_duelist_and_monk_to_ci() -> None:
 
 
 def test_fill_unspent_passives_fills_budget_minus_one_cleanly() -> None:
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     stage = spec.stage("late")
     st, graph, ns, _arch = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
     eff_budget = max(0, opt._eff_passive_budget(stage, st.asc_nodes, graph))
@@ -524,22 +499,26 @@ def test_fill_unspent_passives_fills_budget_minus_one_cleanly() -> None:
 
 def test_repair_item_rarity_reaches_chase_100_pct_floor() -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    res_path = repo_root / "builds" / "unified_maa_sword_zh_tw" / "maa_sword_unified_results.json"
+    res_path = repo_root / "builds" / "maa_sword_zh_tw" / "maa_sword_unified_results.json"
     ubr = opt.UnifiedBuildResults.load_json(res_path)
     st = copy.deepcopy(ubr.stage("chase").state)
     r0 = sim.evaluate_build_state(st)
     # If a later rebuild already pushed Chase >= 100% IIR, strip excess rarity affixes/augs down below 100%
     # so this remains a genuine low-IIR -> >=100% repair regression test.
     if r0.equip_item_rarity_pct >= 100.0:
-        for slot in ("Amulet1", "Ring1", "Ring2", "Helm1", "Gloves1"):
+        for slot in ("Amulet1", "Ring1", "Ring2", "BodyArmour1", "Helm1", "Gloves1", "Boots1"):
             it = st.items.get(slot)
             if it is None or it.rarity != "Rare":
                 continue
             c_it = copy.copy(it)
             c_it.affixes = [a for a in it.affixes if "rarity" not in a.text.lower()]
+            if c_it.augments:
+                c_it.augments = tuple(a for a in c_it.augments if "rabbit idol" not in a.lower())
             cat.finalize_unified_item(c_it)
             st.items[slot] = c_it
-        r0 = sim.evaluate_build_state(st)
+            r0 = sim.evaluate_build_state(st)
+            if r0.equip_item_rarity_pct < 100.0:
+                break
     assert r0.equip_item_rarity_pct < 100.0
     assert all("item rarity" in v.lower() for v in r0.violations)
 
@@ -552,7 +531,7 @@ def test_repair_item_rarity_reaches_chase_100_pct_floor() -> None:
 
 def test_campaign_act1_full_mode_certifies_audit_complete() -> None:
     spec = get_build_spec("maa_sword")
-    cfg = opt.OptimizerConfig.full(max_workers=2, stage_time_budget_s=90.0, use_live_pob_feedback=False)
+    cfg = opt.OptimizerConfig.full(max_workers=4, stage_time_budget_s=90.0, use_live_pob_feedback=False)
     sr = opt.optimize_stage(spec, spec.stage(1), config=cfg)
     assert sr.optimality_audit is not None
     assert sr.optimality_audit.passive_audit_complete is True
@@ -560,7 +539,7 @@ def test_campaign_act1_full_mode_certifies_audit_complete() -> None:
 
 
 def test_polish_and_certify_blocks_zero_notable_attr_with_empty_ws(monkeypatch: Any) -> None:
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     stage = spec.stage("late")
     st, graph, ns, _ = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
     root = spec.tree_root

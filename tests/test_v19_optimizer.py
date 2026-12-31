@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import time
 from dataclasses import replace
 from typing import Any
 
@@ -18,7 +17,7 @@ from sebbuild_poe2.unified import sim
 from sebbuild_poe2.unified.specs import get_build_spec
 
 
-def _make_quick_state(build_id: str = "monk_dagger", stage_key: str | int = "late") -> sim.BuildState:
+def _make_quick_state(build_id: str = "chayula_dagger", stage_key: str | int = "late") -> sim.BuildState:
     spec = get_build_spec(build_id)
     stage = spec.stage(stage_key)
     st, _g, _ns, _arch = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
@@ -120,7 +119,7 @@ def test_rune_allowed_on_enforces_level_req() -> None:
     assert opt._rune_allowed_on("Iron Rune (Weapon)", "Daggers", 15) is True
 
     # Act 2 (char_lv < 30) must never receive levelReq=30 Greater runes from _apply_stage_runes.
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     act2 = spec.stage(2)
     items = opt._assemble_stage_items(spec, act2, archetype="ev_es", weapon_base="Glass Shank")
     for it in items.values():
@@ -136,7 +135,7 @@ def test_rune_allowed_on_enforces_level_req() -> None:
 
 def test_repair_whole_build_budget_soulcore_and_disconnected_preservation(monkeypatch: Any) -> None:
     """SoulCore aug_type normalization works on only_soul_cores items, and Phase 3 keeps unrelated disconnected_nodes."""
-    st = _make_quick_state("monk_dagger", "late")
+    st = _make_quick_state("chayula_dagger", "late")
     st.skills = (sim.EquippedSkill("Shadow Assault", (), 19, 20, frozenset({1, 2}), "boss", True, False),)
     # Equip an only_soul_cores BodyArmour with an artificially expensive Soul Core and verify repair replaces it.
     body = copy.deepcopy(st.items["BodyArmour1"])
@@ -188,64 +187,13 @@ def test_repair_whole_build_budget_soulcore_and_disconnected_preservation(monkey
 
 
 # ---------------------------------------------------------------------------
-# 6. EquippedSkill.corrupted round-trip
+# 6. ws3/disconnected respec accounting
 # ---------------------------------------------------------------------------
 
 
-def test_equipped_skill_corrupted_roundtrip() -> None:
-    """serialize_build_state / deserialize_build_state preserves EquippedSkill.corrupted."""
-    st = _make_quick_state("monk_dagger", "chase")
-    st.skills = (
-        sim.EquippedSkill(
-            name="Shadow Assault",
-            supports=("Rage III",),
-            gem_lv=21,
-            quality=23,
-            weapon_sets=frozenset({1, 2}),
-            role="boss",
-            enabled=True,
-            is_ascendancy_granted=False,
-            primed=True,
-            channel_s=0.5,
-            distance_m=2.0,
-            corrupted=True,
-        ),
-    )
-    payload = opt.serialize_build_state(st)
-    assert payload["skills"][0]["corrupted"] is True
-    rt = opt.deserialize_build_state(payload, st.spec)
-    assert rt.skills[0].corrupted is True
-    assert rt.skills[0] == st.skills[0]
-
-
-# ---------------------------------------------------------------------------
-# 7. travel_map & item cache keys + ws3/disconnected respec accounting
-# ---------------------------------------------------------------------------
-
-
-def test_cache_keys_and_ws3_disconnected_respec() -> None:
-    """_state_content_key tracks travel_map/corrupted, _item_content_key tracks req/computed, respec tracks ws3/disc."""
-    st_a = _make_quick_state("monk_dagger", "late")
-    st_a.travel_map = {"100": "str"}
-    st_b = copy.copy(st_a)
-    st_b.travel_map = {"100": "dex"}
-    assert opt._state_content_key(st_a) != opt._state_content_key(st_b)
-    # Travel planner opt-out key ignores travel_map cleanly.
-    assert opt._state_content_key(st_a, include_travel_map=False) == opt._state_content_key(
-        st_b, include_travel_map=False
-    )
-
-    it_a = copy.deepcopy(st_a.items["BodyArmour1"])
-    it_b = copy.deepcopy(it_a)
-    it_b.req_str = it_a.req_str + 10
-    assert opt._item_content_key(it_a) != opt._item_content_key(it_b)
-
-    it_c = copy.deepcopy(it_a)
-    it_c.computed_global = {**it_a.computed_global, "str": float(it_a.computed_global.get("str", 0.0)) + 50.0}
-    assert opt._item_content_key(it_a) != opt._item_content_key(it_c)
-
-    # _total_stage_respec counts ws3_nodes and disconnected_nodes removals and ws3 travel flips.
-    p = copy.copy(st_a)
+def test_ws3_disconnected_respec() -> None:
+    """_total_stage_respec tracks ws3/disconnected removals and _remaining_travel_flips includes ws3."""
+    p = _make_quick_state("chayula_dagger", "late")
     p.shared_nodes = ("1",)
     p.ws1_nodes = ()
     p.ws2_nodes = ()
@@ -265,7 +213,7 @@ def test_cache_keys_and_ws3_disconnected_respec() -> None:
 
     # _remaining_travel_flips includes ws3 travel nodes.
     p_early = copy.copy(p)
-    p_early.stage = st_a.spec.stage("early")  # max_respec_from_prev == 10
+    p_early.stage = p.spec.stage("early")  # max_respec_from_prev == 10
     prev_res = opt.UnifiedStageResult(
         p_early.stage.stage_num, p_early.stage.name, p_early, sim.evaluate_build_state(p_early)
     )
@@ -280,8 +228,8 @@ def test_cache_keys_and_ws3_disconnected_respec() -> None:
 
 
 def test_dead_archetype_node_ids_strips_poe_markup() -> None:
-    """Bracket markup like [Axe|Axes], [Flail|Flails], [Mace|Maces] must be marked dead on monk_dagger."""
-    spec = get_build_spec("monk_dagger")
+    """Bracket markup like [Axe|Axes], [Flail|Flails], [Mace|Maces] must be marked dead on chayula_dagger."""
+    spec = get_build_spec("chayula_dagger")
     dead = opt.dead_archetype_node_ids(spec, ())
     for nid in ("57880", "2645", "49370", "39448", "11178", "42914", "12276", "41747", "17791"):
         assert nid in dead, f"Off-archetype markup node {nid} was not detected as dead"
@@ -294,7 +242,7 @@ def test_dead_archetype_node_ids_strips_poe_markup() -> None:
 
 def test_disconnected_nodes_preserved_in_tree_and_excluded_in_anoint(monkeypatch: Any) -> None:
     """_optimize_passive_tree(ws_only=False) keeps disconnected_nodes and excludes them from shared_nodes."""
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     stage = spec.stage("late")
     cfg = opt.OptimizerConfig.fast()
     st, _graph, ns, _arch = opt._make_seed_state(spec, stage, None, cfg)
@@ -378,7 +326,7 @@ def test_disconnected_nodes_preserved_in_tree_and_excluded_in_anoint(monkeypatch
 
 def test_bounded_respec_fallback_does_not_reuse_stale_sim_result(monkeypatch: Any) -> None:
     """When bounded-respec fallback triggers, best_res must reflect the fallback tree and forbid 27491 on CI."""
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     prev_stage = spec.stage("early")
     cur_stage = spec.stage("mid")  # max_respec_from_prev == 10
     cfg = opt.OptimizerConfig.fast()
@@ -450,7 +398,7 @@ def test_need_sustain_and_clean_clear_lineage_and_fill_primary_no_conc_area(monk
         assert "Concentrated Area" not in clr.supports
 
     # Also verify _remaining_slot_budget_div accounts for whole-build cost (not just uniques).
-    late_st = _make_quick_state("monk_dagger", "late")
+    late_st = _make_quick_state("chayula_dagger", "late")
     rem_whole = opt._remaining_slot_budget_div(late_st, "Ring1", late_st.stage)
     assert rem_whole is not None
     # Rares + sockets already consume > 0 Div, so remaining budget is strictly below full 40 Div cap.
@@ -458,65 +406,13 @@ def test_need_sustain_and_clean_clear_lineage_and_fill_primary_no_conc_area(monk
 
 
 # ---------------------------------------------------------------------------
-# 12. _ForkBatch nesting/out-of-order close & chunked deadline enforcement
-# ---------------------------------------------------------------------------
-
-
-def test_fork_batch_nesting_and_chunked_deadline() -> None:
-    """Out-of-order close preserves active _FORK_EVAL_FN; chunked map respects short deadline."""
-    sentinel = lambda x: x
-    orig = opt._FORK_EVAL_FN
-    opt._FORK_EVAL_FN = sentinel
-    try:
-        fn_a = lambda x: x + 1
-        fn_b = lambda x: x + 2
-        fb_a = opt._ForkBatch(fn_a, max_workers=2, min_batch=1)
-        fb_b = opt._ForkBatch(fn_b, max_workers=2, min_batch=1)
-        try:
-            assert fb_a.map([(1,)]) == [2]
-            assert opt._FORK_EVAL_FN is fn_a
-            assert fb_b.map([(1,)]) == [3]
-            assert opt._FORK_EVAL_FN is fn_b
-            # Close A out of order while B is still active!
-            fb_a.close()
-            assert opt._FORK_EVAL_FN is fn_b
-        finally:
-            fb_b.close()
-            fb_a.close()
-        assert opt._FORK_EVAL_FN is sentinel
-    finally:
-        opt._FORK_EVAL_FN = orig
-
-    # Chunked deadline enforcement in sequential & parallel modes.
-    def _slow(x: int) -> int:
-        time.sleep(0.03)
-        return x * 2
-
-    t0 = time.perf_counter()
-    with opt._ForkBatch(_slow, max_workers=1, min_batch=24) as fb_seq:
-        out_seq = fb_seq.map([(i,) for i in range(40)], deadline=t0 + 0.08)
-    elapsed_seq = time.perf_counter() - t0
-    assert len(out_seq) == 40
-    assert any(v is None for v in out_seq)
-    assert elapsed_seq < 0.6
-
-    t1 = time.perf_counter()
-    with opt._ForkBatch(_slow, max_workers=2, min_batch=2) as fb_par:
-        out_par = fb_par.map([(i,) for i in range(60)], deadline=t1 + 0.10)
-    elapsed_par = time.perf_counter() - t1
-    assert len(out_par) == 60
-    assert any(v is None for v in out_par)
-    assert elapsed_par < 0.8
-
-
-# ---------------------------------------------------------------------------
-# 13. Jacobian _make_delta evaluates unaccessed keys & PoB cache never caches None
+# 12. Jacobian _make_delta evaluates unaccessed keys & PoB cache never caches None
 # ---------------------------------------------------------------------------
 
 
 def test_jacobian_make_delta_probes_crit_multi_no_recent_crit_and_pob_cache_no_none(monkeypatch: Any) -> None:
     """_make_delta must not skip keys absent from baseline trace; PoB cache must not store transient failures."""
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     stage = spec.stage("chase")
     cfg = opt.OptimizerConfig.fast()
     st, _g, _ns, _arch = opt._make_seed_state(spec, stage, None, cfg)

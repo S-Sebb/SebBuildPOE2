@@ -1,4 +1,4 @@
-"""Tests for Wave 21 Batch 1: Eclipse, Curses, Meta triggers, Engage, Assassin's Mark, Eye of Winter, 28 supports, and eHP targets."""
+"""Tests for Wave 21 Batch 1: Eclipse, Curses, Meta triggers, Engage, Assassin's Mark, Eye of Winter, and 28 supports."""
 
 from __future__ import annotations
 
@@ -6,15 +6,6 @@ import pytest
 
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.unified import catalog as cat
-from sebbuild_poe2.unified import specs
-
-
-def test_calibrated_target_pob_ehp() -> None:
-    by_name = {st.name: st for st in specs.DEFAULT_STAGES}
-    assert by_name["Late"].target_pob_ehp == 14000.0
-    assert by_name["Chase"].target_pob_ehp == 17500.0
-    assert by_name["Late"].min_pob_ehp == 12000.0
-    assert by_name["Chase"].min_pob_ehp == 15000.0
 
 
 def test_new_skills_priority1_fields() -> None:
@@ -154,7 +145,11 @@ def test_28_regular_supports_registered_with_ggpk_stats() -> None:
     assert sup_cat["Armour Break"].armour_break_pct == pytest.approx(0.0)
     assert sup_cat["Armour Break II"].armour_break_pct == pytest.approx(0.0)
     assert sup_cat["Armour Break III"].armour_break_pct == pytest.approx(0.0)
-    assert (sup_cat["Upheaval"].more_damage, sup_cat["Upheaval"].more_as) == (0.80, 0.80)
+    assert (
+        sup_cat["Upheaval"].more_damage,
+        sup_cat["Upheaval"].more_hit_dmg,
+        sup_cat["Upheaval"].more_skill_speed,
+    ) == (1.0, 0.80, 0.80)
     assert sup_cat["Charge Profusion II"].extra_charge_chance == pytest.approx(0.30)
     assert sup_cat["Biting Frost I"].biting_frost_consume_more == pytest.approx(1.40)
     assert sup_cat["Biting Frost I"].cannot_freeze is True
@@ -165,7 +160,9 @@ def test_supported_by_fail_closed_legality() -> None:
     meta = gm.load_all_gem_meta()
     eow = meta["Eye of Winter"]
     assert gm.is_triggerable_spell_gem(eow) is True
-    assert gm.is_support_compatible_with_host(eow, meta["Pinpoint Critical"])[0] is True
+    # Priority-1 Pinpoint_Critical.txt:86-88 (1.0.0): "Can no longer be obtained."
+    _pc_ok, _pc_reason = gm.is_support_compatible_with_host(eow, meta["Pinpoint Critical"])
+    assert _pc_ok is False and _pc_reason is not None and "unobtainable" in _pc_reason.lower()
     assert gm.is_support_compatible_with_host(eow, meta["Elemental Focus"])[0] is True
     assert gm.is_support_compatible_with_host(eow, meta["Rapid Casting II"])[0] is True
     assert gm.is_support_compatible_with_host(eow, meta["Close Combat II"])[0] is False

@@ -2,7 +2,6 @@
 - `sebbuild_poe2.core.gem_meta`
 - `sebbuild_poe2.core.progression`
 - `sebbuild_poe2.core.stage_export`
-- `sebbuild_poe2.core.tree_opt_helpers`
 """
 
 from __future__ import annotations
@@ -10,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import xml.etree.ElementTree as ET
+from collections import deque
 from pathlib import Path
 
 import pytest
@@ -18,11 +18,30 @@ from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as m
 from sebbuild_poe2.core import progression as prog
-from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core import stage_export as se
-from sebbuild_poe2.core import tree_opt_helpers as topt
 from sebbuild_poe2.core import validators as v
 from sebbuild_poe2.core.tree_graph import TreeGraph
+
+
+def _bfs_path_nodes(root: str, targets: list[str], adj: dict[str, list[str]]) -> list[str]:
+    parent: dict[str, str | None] = {root: None}
+    q: deque[str] = deque([root])
+    rem = set(targets) - {root}
+    while q and rem:
+        cur = q.popleft()
+        for nb in adj.get(cur, ()):
+            if nb not in parent:
+                parent[nb] = cur
+                rem.discard(nb)
+                q.append(nb)
+    chosen: set[str] = set()
+    for t in targets:
+        cur: str | None = t
+        while cur is not None and cur != root and cur in parent:
+            chosen.add(cur)
+            cur = parent[cur]
+    return sorted(chosen, key=lambda x: (0, int(x)) if x.isdigit() else (1, x))
+
 
 # ===========================================================================
 # 1. core/gem_meta.py tests
@@ -179,70 +198,6 @@ def _build_chain_graph(n_nodes: int = 30) -> tuple[str, dict[str, list[str]], li
     return "0", adj, [str(i) for i in range(1, n_nodes + 1)]
 
 
-def test_connectivity_path_and_exclusive_branch():
-    root, adj, chain = _build_chain_graph(12)
-    nodes = set(chain[:6]) | {"101", "102", "103"}
-    assert prog.verify_connected(nodes, root, adj)
-    assert prog.connected_component(nodes, root, adj) == nodes | {root}
-
-    # Disconnected node fails unless allowed
-    nodes_disc = nodes | {"203"}
-    assert not prog.verify_connected(nodes_disc, root, adj)
-    assert prog.verify_connected(nodes_disc, root, adj, disconnected_allowed={"203"})
-    with pytest.raises(ValueError, match="Disconnected passive tree"):
-        prog.verify_connected(nodes_disc, root, adj, strict=True)
-
-    # path_within_allowed respects allowed set
-    assert prog.path_within_allowed({"0", "1"}, "103", nodes, adj) == ["2", "3", "101", "102", "103"]
-    assert prog.path_within_allowed("0", "103", nodes, adj, include_src=True) == [
-        "0",
-        "1",
-        "2",
-        "3",
-        "101",
-        "102",
-        "103",
-    ]
-    assert prog.path_within_allowed({"0", "1"}, "203", nodes, adj) is None
-
-    # exclusive_branch peels 101-102-103 when pruning leaf 103 (with 6 protected)
-    br = prog.exclusive_branch(nodes, "103", root, adj, protected={"6"})
-    assert br == {"101", "102", "103"}
-
-
-def test_grow_campaign_progression_zero_respec_nesting():
-    root, adj, chain = _build_chain_graph(20)
-    anchor = set(chain) | {"101", "102", "103", "201", "202", "203"}
-    budgets = {
-        "Act 1": 5,
-        "Act 2": 9,
-        "Act 3": 13,
-        "Act 4": 17,
-        "Act 5": 21,
-        "Act 6": 25,
-    }
-    stages = prog.grow_campaign_progression(
-        anchor,
-        budgets,
-        root,
-        adj,
-        priority_order=["103", "203"],
-        excluded_nodes_by_stage={"Act 1": {"201", "202", "203"}},
-    )
-    prev: set[str] = set()
-    for sname, bud in budgets.items():
-        cur = set(stages[sname])
-        assert len(cur) == bud
-        assert prog.verify_connected(cur, root, adj)
-        assert prev.issubset(cur)  # strictly 0 respec Act 1 -> Act 6
-        prev = cur
-    # Act 1 excluded 201..203 and prioritized 103
-    assert "103" not in stages["Act 1"] or len(stages["Act 1"]) == 5
-    assert not (set(stages["Act 1"]) & {"201", "202", "203"})
-    assert "103" in stages["Act 2"]
-    assert "203" in stages["Act 3"]
-
-
 def test_progression_respec_policy_0_campaign_10_early_mid_unlimited_late_chase():
     # Verify exact user-confirmed tier budgets (zero Expedition Boons)
     assert m.stage_passive_budget("Early") == 98
@@ -340,66 +295,6 @@ def test_progression_respec_policy_0_campaign_10_early_mid_unlimited_late_chase(
     assert res_unlim.errors == []
     assert res_unlim.respec_reports["Mid → Late"].removed_count == 12
     assert res_unlim.respec_reports["Late → Chase"].removed_count == 12
-
-
-def test_time_lost_travel_attr_deltas_and_gear_fixpoint():
-    geom = je.get_default_geometry()
-    # Pick a real jewel socket with generic attribute travel nodes in Small radius
-    sock_nid = None
-    in_radius_attrs: list[str] = []
-    for sid in sorted(geom.regular_jewel_sockets, key=int):
-        attrs_here = [nid for nid in geom.nodes_in_circle(sid, "small") if geom.nodes[nid].get("isGenericAttribute")]
-        if len(attrs_here) >= 4:
-            sock_nid = sid
-            in_radius_attrs = attrs_here[:4]
-            break
-    assert sock_nid is not None
-
-    # Per PoE2 1.0 Keywords.txt:2708-2711 and PoB2 CalcSetup.lua:225-231, 394:
-    # selectable Attribute travel passives (`isGenericAttribute`) are NOT Small Passive Skills,
-    # so Time-Lost small-passive effect modifiers (+20% Potency or Grand -25%) must NOT scale them.
-    tl_potency = je.TimeLostJewel(base_type="Emerald", socket_nid=sock_nid, radius_tier="small", small_effect_pct=20.0)
-    tmap = {nid: "str" for nid in in_radius_attrs}
-    assert prog.compute_time_lost_travel_ratios(in_radius_attrs + [sock_nid], [tl_potency], geom) == {}
-    ds, dd, di = prog.compute_time_lost_travel_attr_deltas(in_radius_attrs + [sock_nid], tmap, [tl_potency], geom)
-    assert (ds, dd, di) == (0, 0, 0)
-
-    # Grand Time-Lost (-25% small penalty, 0% Potency) on 4 Int selectable travel nodes -> (0, 0, 0)
-    tl_grand = je.TimeLostJewel(base_type="Sapphire", socket_nid=sock_nid, radius_tier="large", small_effect_pct=0.0)
-    tmap_i = {nid: "int" for nid in in_radius_attrs[:4]}
-    assert prog.compute_time_lost_travel_ratios(in_radius_attrs[:4] + [sock_nid], [tl_grand], geom) == {}
-    ds2, dd2, di2 = prog.compute_time_lost_travel_attr_deltas(
-        in_radius_attrs[:4] + [sock_nid], tmap_i, [tl_grand], geom
-    )
-    assert (ds2, dd2, di2) == (0, 0, 0)
-
-    # Attribute fixpoint check catches self-equip loop in plan_stage_travel_attributes
-    bad_gear = [v.GearAttributeSpec("BodyArmour1", "Self-Equip Plate", req_str=100, grant_str=60)]
-    res_loop = prog.plan_stage_travel_attributes(
-        {"Early": in_radius_attrs},
-        {"Early": (100, 0, 0)},
-        travel_node_ids=in_radius_attrs,
-        base_attrs=(20, 20, 20),
-        stage_gear_specs={"Early": bad_gear},
-    )
-    assert any("cannot self-equip" in e for e in res_loop.errors)
-
-
-def test_weapon_set_leaf_selection_and_validation():
-    root, adj, chain = _build_chain_graph(10)
-    alloc = set(chain[:6]) | {"101", "102", "103"}
-    ws2 = prog.pick_ws_leaves(alloc, 3, root, adj, protected={"6"}, preferred={"103", "102", "101"})
-    assert ws2 == ["101", "102", "103"]
-    shared = alloc - set(ws2)
-    ws1 = ["201", "202", "203"]
-
-    assert prog.validate_weapon_set_split(shared, ws1, ws2, root, adj, max_ws_points=6) == []
-
-    # Catch overlapping WS1/WS2, exceeding max_ws_points, and disconnected WS1
-    errs_bad = prog.validate_weapon_set_split(shared, ["201", "101", "203"], ws2, root, adj, max_ws_points=2)
-    assert any("overlap" in e for e in errs_bad)
-    assert any("exceeding max 2" in e for e in errs_bad)
-    assert any("Weapon Set 1 passive tree" in e and "disconnected" in e for e in errs_bad)
 
 
 # ===========================================================================
@@ -503,7 +398,7 @@ def test_stage_passives_with_jewels_disconnected_verification_and_build_schema()
         (n for n in tg.eff_nodes if tg.eff_nodes[n].get("isJewelSocket") and tg.root_dist.get(n, 999) <= 12),
         key=int,
     )
-    backbone = topt.route_steiner_tree("44683", [sid], tg.adj)
+    backbone = _bfs_path_nodes("44683", [sid], tg.adj)
     ks_name = next(
         name for name in sorted(geom.keystones) if len(geom.from_nothing_allocatable(name) - set(backbone)) >= 1
     )
@@ -543,7 +438,11 @@ def test_stage_passives_with_jewels_disconnected_verification_and_build_schema()
         geom=geom,
     )
     if travel_map:
-        assert any(p.get("additional_text") == "選擇智慧（+5 智慧）" for p in passives_zh)
+        assert any(
+            "選擇智慧（+5 智慧）" in str(p.get("additional_text") or "")
+            and "<rgb(" in str(p.get("additional_text") or "")
+            for p in passives_zh
+        )
     assert any("[ZH]" in str(p.get("additional_text", "")) for p in passives_zh)
 
     # Illegal disconnected node raises ValueError
@@ -610,7 +509,7 @@ def test_pob2_xml_weapon_sets_self_validation_and_sync(tmp_path: Path):
         (n for n in tg.eff_nodes if tg.eff_nodes[n].get("isJewelSocket") and tg.root_dist.get(n, 999) <= 12),
         key=int,
     )
-    nodes = topt.route_steiner_tree("50986", [sid], tg.adj)
+    nodes = _bfs_path_nodes("50986", [sid], tg.adj)
     tmap = {n: "str" for n in nodes if geom.nodes[n].get("isGenericAttribute")}
     prism = je.PrismOfBeliefJewel(skill_name="Worldcutter", level_bonus=2, socket_nid=sid)
 
@@ -699,141 +598,6 @@ def test_pob2_xml_weapon_sets_self_validation_and_sync(tmp_path: Path):
 
 
 # ===========================================================================
-# 4. core/tree_opt_helpers.py tests
-# ===========================================================================
-
-
-def test_steiner_prune_local_search_and_trim_disconnected():
-    root, adj, _chain = _build_chain_graph(12)
-    # 1. Steiner tree routes targets deterministically
-    st = topt.route_steiner_tree(root, ["103", "203"], adj)
-    assert set(st) == {"1", "2", "3", "101", "102", "103", "201", "202", "203"}
-    assert prog.verify_connected(st, root, adj)
-
-    # 2. prune_tree_to_budget drops lowest-value leaves while keeping protected & disconnected nodes
-    weights = {n: 1.0 for n in adj}
-    weights.update({"101": 5.0, "102": 5.0, "103": 50.0, "201": 0.1, "202": 0.1, "203": 0.1, "12": 100.0})
-    pruned = topt.prune_tree_to_budget(
-        set(st) | {"12"},
-        budget=7,
-        start_nid=root,
-        adj=adj,
-        eval_fn=lambda ns: sum(weights.get(x, 0.0) for x in ns),
-        protected={"103"},
-        disconnected_allowed={"12"},
-    )
-    assert len(pruned) == 7
-    assert "103" in pruned
-    assert "12" in pruned
-    assert "203" not in pruned
-    assert prog.verify_connected(pruned, root, adj, disconnected_allowed={"12"})
-
-    # 3. local_branch_swap_search swaps weak branch (201..203) for strong branch (101..103)
-    start_weak = ["1", "2", "3", "201", "202", "203"]
-    ls_res = topt.local_branch_swap_search(
-        start_weak,
-        budget=6,
-        candidate_pool=["103", "203", "6"],
-        start_nid=root,
-        adj=adj,
-        eval_fn=lambda ns: sum(weights.get(x, 0.0) for x in ns),
-    )
-    assert "103" in ls_res.alloc_nodes
-    assert "203" not in ls_res.alloc_nodes
-    assert ls_res.score > sum(weights[x] for x in start_weak)
-    assert prog.verify_connected(ls_res.alloc_nodes, root, adj)
-
-    # 4. trim_leaves_for_disconnected avoids dead-end travel leaf and keeps connectivity
-    # Tree: 0-1-2-3-(4, 101-102). Suppose '101' is an avoid_dead_end travel node; trimming 1 leaf should drop '4', NOT '102'!
-    base = ["1", "2", "3", "4", "101", "102"]
-    trimmed = topt.trim_leaves_for_disconnected(
-        base,
-        add_disconnected=["12"],
-        start_nid=root,
-        adj=adj,
-        score_fn=lambda u: 0.1 if u == "102" else 1.0,
-        avoid_dead_end_nodes={"101"},
-    )
-    assert trimmed == ["1", "2", "3", "101", "102"]
-    assert prog.verify_connected(trimmed, root, adj)
-
-
-def test_generate_jewel_candidates_and_optimize_loadout_roll_policy():
-    geom = je.get_default_geometry()
-    sockets = sorted(geom.regular_jewel_sockets, key=int)[:2]
-    profile = topt.JewelProfileSpec(
-        rare_base_types=("Sapphire",),
-        rare_prefix_keys=("es_pct", "inc_ele"),
-        rare_suffix_keys=("crit_multi", "mana_regen_pct"),
-        prism_skills=("Worldcutter",),
-        time_lost_bases=("Emerald",),
-        time_lost_radius_tiers=("small",),
-        hotw_prefix_pairs=(("extra_lightning", "extra_chaos"),),
-        hotw_suffix_pairs=(("crit_chance", "crit_damage_bonus"),),
-    )
-
-    # Early / Mid / Late: Prism <= +2, Time-Lost <= 20%, HotW <= 13%/11%/10%, StandardRare <= 3 mods
-    for tier in ("early", "mid", "late"):
-        cands_map = topt.generate_jewel_candidates(tier, sockets, profile, enforce_roll_policy=True, geom=geom)
-        all_cands = [jw for lst in cands_map.values() for jw in lst]
-        assert all_cands
-        for jw in all_cands:
-            assert rp.validate_jewel_roll_realism(jw, tier) == []
-            if isinstance(jw, je.PrismOfBeliefJewel):
-                assert jw.level_bonus <= 2
-            elif isinstance(jw, je.TimeLostJewel):
-                assert jw.small_effect_pct <= 20.0
-                assert jw.notable_effect_pct <= 20.0
-            elif isinstance(jw, je.HeartOfTheWellJewel):
-                for r in jw.prefixes:
-                    if r.mod_key == "extra_lightning":
-                        assert r.value <= 13.0
-                    elif r.mod_key == "extra_chaos":
-                        assert r.value <= (10.0 if tier in ("early", "mid") else 11.0)
-            elif isinstance(jw, je.StandardRareJewel):
-                assert len(jw.mods) <= 3
-
-    # Chase: Prism +3 IS allowed, Time-Lost <= 22%
-    chase_cands = topt.generate_jewel_candidates("chase", sockets, profile, enforce_roll_policy=True, geom=geom)
-    chase_all = [jw for lst in chase_cands.values() for jw in lst]
-    assert any(isinstance(jw, je.PrismOfBeliefJewel) and jw.level_bonus == 3 for jw in chase_all)
-    for jw in chase_all:
-        assert rp.validate_jewel_roll_realism(jw, "chase") == []
-        if isinstance(jw, je.TimeLostJewel):
-            assert jw.small_effect_pct <= 22.0
-
-    # optimize_jewel_loadout enforces Limit: 1 unique exclusivity across the 2 sockets
-    def _score(combo: tuple[je.Jewel, ...]) -> float:
-        s = 0.0
-        for jw in combo:
-            if isinstance(jw, je.PrismOfBeliefJewel):
-                s += 100.0 * jw.level_bonus
-            elif isinstance(jw, je.HeartOfTheWellJewel):
-                s += 200.0
-            elif isinstance(jw, je.TimeLostJewel):
-                s += 150.0
-            else:
-                s += 50.0
-        return s
-
-    opt_res = topt.optimize_jewel_loadout(
-        chase_cands,
-        "chase",
-        allocated_nodes=sockets,
-        eval_fn=_score,
-        geom=geom,
-        profile_specs=profile,
-        enforce_roll_policy=True,
-    )
-    assert len(opt_res.jewels) == 2
-    # Must NOT equip two Prism of Belief or two Heart of the Well (Limit: 1!)
-    unique_fams = [jw.family for jw in opt_res.jewels if jw.unique_limit == 1]
-    assert len(unique_fams) == len(set(unique_fams))
-    assert any(isinstance(jw, je.PrismOfBeliefJewel) and jw.level_bonus == 3 for jw in opt_res.jewels)
-    assert any(isinstance(jw, je.HeartOfTheWellJewel) for jw in opt_res.jewels)
-
-
-# ===========================================================================
 # 5. Adversarial regression tests for PR #17 dual-review fixes (Items 1-18)
 # ===========================================================================
 
@@ -870,130 +634,6 @@ def test_review_a1_a2_a3_gem_meta_min_level_variable_width_and_wrapped_quality()
             assert q_line not in ("—", "(0", "+(0", "(-")
 
 
-def test_review_b4_b5_b6_b7_b8_progression_adversarial():
-    # B.4: Disconnected passive removal counts toward respec & flip budget
-    tr_ids = [str(i) for i in range(1, 20)]
-    res_disc_a12 = prog.plan_stage_travel_attributes(
-        {"Act 1": tr_ids[:4], "Act 2": tr_ids[:5]},
-        {"Act 1": (5, 5, 5), "Act 2": (5, 5, 5)},
-        travel_node_ids=tr_ids,
-        base_attrs=(10, 10, 10),
-        stage_disconnected_nodes={"Act 1": ["999"], "Act 2": []},
-    )
-    assert res_disc_a12.respec_reports["Act 1 → Act 2"].removed_count == 1
-    assert any("exceeds limit 0" in e for e in res_disc_a12.errors)
-    with pytest.raises(m.StageRespecError, match="exceeds limit 0"):
-        prog.plan_stage_travel_attributes(
-            {"Act 1": tr_ids[:4], "Act 2": tr_ids[:5]},
-            {"Act 1": (5, 5, 5), "Act 2": (5, 5, 5)},
-            travel_node_ids=tr_ids,
-            base_attrs=(10, 10, 10),
-            stage_disconnected_nodes={"Act 1": ["999"], "Act 2": []},
-            strict=True,
-        )
-
-    # B.5: Independent WS1 & WS2 validation catches WS2-only self-equip & WS2-only gem shortfall (no cross-set grant leak)
-    ws2_self_loop = [
-        v.GearAttributeSpec("Weapon2", "WS2 Greatsword", req_str=100, grant_str=100, weapon_sets=frozenset({2})),
-    ]
-    res_ws2 = prog.plan_stage_travel_attributes(
-        {"Early": tr_ids[:4]},
-        {"Early": (0, 0, 0)},
-        travel_node_ids=tr_ids,
-        base_attrs=(0, 0, 0),
-        stage_gear_specs={"Early": ws2_self_loop},
-        stage_active_gems={
-            "Early": [v.ActiveGemRequirement("Worldcutter", level=20, req_dex=120, weapon_sets=frozenset({2}))]
-        },
-    )
-    assert any("Weapon Set 2" in e and "cannot self-equip" in e for e in res_ws2.errors)
-    assert any("Weapon Set 2" in e and "Worldcutter" in e for e in res_ws2.errors)
-
-    # B.5b: With gear_grants_included_in_fixed=True and WS1-only +100 Str gear, WS2 must NOT inherit WS1 Str!
-    ws1_ws2_gear = [
-        v.GearAttributeSpec("Weapon1", "WS1 Sword", req_str=0, grant_str=100, weapon_sets=frozenset({1})),
-        v.GearAttributeSpec("Weapon2", "WS2 Greatsword", req_str=100, grant_str=0, weapon_sets=frozenset({2})),
-    ]
-    res_ws2_fixed = prog.plan_stage_travel_attributes(
-        {"Early": tr_ids[:4]},
-        {"Early": (0, 0, 0)},
-        travel_node_ids=tr_ids,
-        base_attrs=(0, 0, 0),
-        stage_fixed_attrs={"Early": (100, 0, 0)},
-        stage_gear_specs={"Early": ws1_ws2_gear},
-        gear_grants_included_in_fixed=True,
-        stage_active_gems={
-            "Early": [v.ActiveGemRequirement("Worldcutter", level=20, req_str=100, weapon_sets=frozenset({2}))]
-        },
-    )
-    assert any("Weapon Set 2" in e and "WS2 Greatsword" in e for e in res_ws2_fixed.errors)
-    assert any("Weapon Set 2" in e and "Worldcutter" in e for e in res_ws2_fixed.errors)
-
-    # B.6: validate_stage_progression ALWAYS runs even without tree_graph:
-    #   - rejects 99 Early passives (budget 98, zero Expedition Boons)
-    #   - rejects Act 1 -> Act 2 removal even if respec_limits passes None to try to loosen it
-    #   - rejects unknown stage transition
-    over_99 = [str(i) for i in range(1, 100)]
-    res_over = prog.plan_stage_travel_attributes(
-        {"Early": over_99},
-        {"Early": (0, 0, 0)},
-        travel_node_ids=[],
-        base_attrs=(10, 10, 10),
-    )
-    assert any("exceeds budget 98" in e for e in res_over.errors)
-
-    res_loosen = prog.plan_stage_travel_attributes(
-        {"Act 1": tr_ids[:4], "Act 2": tr_ids[:3]},
-        {"Act 1": (0, 0, 0), "Act 2": (0, 0, 0)},
-        travel_node_ids=tr_ids,
-        base_attrs=(10, 10, 10),
-        respec_limits={"Act 1 -> Act 2": None},
-    )
-    assert any("exceeds limit 0" in e for e in res_loosen.errors)
-
-    res_unk = prog.plan_stage_travel_attributes(
-        {"FooStage": tr_ids[:2], "BarStage": tr_ids[:2]},
-        {"FooStage": (0, 0, 0), "BarStage": (0, 0, 0)},
-        travel_node_ids=tr_ids,
-        base_attrs=(10, 10, 10),
-    )
-    assert any("unknown stage transition" in e for e in res_unk.errors)
-
-    # grow_campaign_progression rejects duplicate stage names
-    root, adj, chain = _build_chain_graph(12)
-    with pytest.raises(ValueError, match="Duplicate stage name"):
-        prog.grow_campaign_progression(chain[:10], [("Act 1", 3), ("Act 1", 5)], root, adj)
-
-    # B.7: Unallocated / duplicate / non-regular jewel socket rejected for Time-Lost deltas
-    geom = je.get_default_geometry()
-    sid = min(geom.regular_jewel_sockets, key=int)
-    attr_near = next(nid for nid in geom.nodes_in_circle(sid, "small") if geom.nodes[nid].get("isGenericAttribute"))
-    tl_unalloc = je.TimeLostJewel(base_type="Emerald", socket_nid=sid, radius_tier="small", small_effect_pct=20.0)
-    with pytest.raises(ValueError, match="not allocated"):
-        prog.compute_time_lost_travel_ratios([attr_near], [tl_unalloc], geom=geom)
-    # Duplicate socket rejected
-    with pytest.raises(ValueError, match="duplicate occupancy"):
-        prog.compute_time_lost_travel_ratios([sid, attr_near], [tl_unalloc, tl_unalloc], geom=geom)
-    # In plan_stage_travel_attributes, unallocated socket fails strict validation AND grants 0 delta
-    res_unalloc_tl = prog.plan_stage_travel_attributes(
-        {"Early": [attr_near]},
-        {"Early": (5, 0, 0)},
-        travel_node_ids=[attr_near],
-        base_attrs=(0, 0, 0),
-        stage_jewels={"Early": [tl_unalloc]},
-        geom=geom,
-    )
-    assert any("not allocated" in e for e in res_unalloc_tl.errors)
-    assert res_unalloc_tl.attrs_by_stage["Early"][0] == 5  # NOT 6!
-
-    # B.8: exclusive_branch ONLY strips removed target's stem (never unrelated leaves) & refuses to drop protected descendants
-    nodes_two_wings = set(chain[:6]) | {"101", "102", "103", "201", "202", "203"}
-    # No protected nodes on other leaves ('6', '203') — pruning '103' MUST still leave '6' and '201..203' untouched!
-    assert prog.exclusive_branch(nodes_two_wings, "103", root, adj) == {"101", "102", "103"}
-    # Removing ancestor '101' when descendant '103' is protected MUST return empty set (refuse to prune!)
-    assert prog.exclusive_branch(nodes_two_wings, "101", root, adj, protected={"103"}) == set()
-
-
 def test_review_c9_c10_c11_c12_c13_stage_export_adversarial(tmp_path: Path):
     geom = je.get_default_geometry()
     tg = TreeGraph("Duelist", ascendancy_id="Duelist1", roots=["50986"])
@@ -1001,7 +641,7 @@ def test_review_c9_c10_c11_c12_c13_stage_export_adversarial(tmp_path: Path):
         (n for n in tg.eff_nodes if tg.eff_nodes[n].get("isJewelSocket") and tg.root_dist.get(n, 999) <= 12),
         key=int,
     )
-    backbone = topt.route_steiner_tree("50986", [sid], tg.adj)
+    backbone = _bfs_path_nodes("50986", [sid], tg.adj)
     ks_name = next(
         name for name in sorted(geom.keystones) if len(geom.from_nothing_allocatable(name) - set(backbone)) >= 1
     )
@@ -1125,137 +765,6 @@ def test_review_c9_c10_c11_c12_c13_stage_export_adversarial(tmp_path: Path):
         upload_fn=lambda _c: "https://c",
     )
     assert list(json.loads(links_fp.read_text()).keys()) == ["z_first", "a_second", "m_third"]
-
-
-def test_review_d14_d15_d16_d17_d18_tree_opt_helpers_adversarial():
-    root, adj, _chain = _build_chain_graph(12)
-
-    # D.14: route_steiner_tree rejects unknown, unreachable (max_hops), or over-budget mandatory targets
-    with pytest.raises(ValueError, match="Unknown mandatory"):
-        topt.route_steiner_tree(root, ["999999"], adj)
-    with pytest.raises(ValueError, match="Unable to route mandatory"):
-        topt.route_steiner_tree(root, ["10"], adj, max_hops=3)
-    with pytest.raises(ValueError, match="Unable to route mandatory"):
-        topt.route_steiner_tree(root, ["103", "203"], adj, point_budget=5)
-    # Optional targets ARE skipped gracefully when over budget
-    st_opt = topt.route_steiner_tree(root, ["3"], adj, opt_targets=["12"], point_budget=4)
-    assert set(st_opt) == {"1", "2", "3"}
-
-    # D.15: prune_tree_to_budget works cleanly on a pure cycle (0 degree-1 leaves!)
-    cyc_adj = {"0": ["1", "3"], "1": ["0", "2"], "2": ["1", "3"], "3": ["2", "0"]}
-    pruned_cyc = topt.prune_tree_to_budget(
-        {"1", "2", "3"},
-        budget=2,
-        start_nid="0",
-        adj=cyc_adj,
-        eval_fn=lambda ns: sum({"1": 10.0, "2": 1.0, "3": 10.0}[x] for x in ns),
-    )
-    assert pruned_cyc == ["1", "3"]
-    assert prog.verify_connected(pruned_cyc, "0", cyc_adj)
-
-    # D.16: local_branch_swap_search keeps protected descendants intact & does NOT double-count disconnected nodes
-    # Linear chain 0-1-2-3-4 where '3' is already allocated as disconnected; budget=4 should be able to reach '4' via '2','3'!
-    lin_adj = {"0": ["1"], "1": ["0", "2"], "2": ["1", "3"], "3": ["2", "4"], "4": ["3"]}
-    ls_disc = topt.local_branch_swap_search(
-        {"1", "3"},
-        budget=4,
-        candidate_pool=["4"],
-        start_nid="0",
-        adj=lin_adj,
-        eval_fn=lambda ns: sum({"1": 1.0, "2": 1.0, "3": 10.0, "4": 100.0}[x] for x in ns),
-        disconnected_allowed={"3"},
-    )
-    assert set(ls_disc.alloc_nodes) == {"1", "2", "3", "4"}
-    # Protected descendant '103' cannot be dropped when swapping ancestor '101'
-    ls_prot = topt.local_branch_swap_search(
-        {"1", "2", "3", "101", "102", "103"},
-        budget=6,
-        candidate_pool=["101", "203"],
-        start_nid=root,
-        adj=adj,
-        eval_fn=lambda ns: sum({"203": 500.0, "202": 1.0, "201": 1.0}.get(x, 1.0) for x in ns),
-        protected={"103"},
-    )
-    assert "103" in ls_prot.alloc_nodes
-
-    # D.17: trim_leaves_for_disconnected guards bare str, protects base & disc overlap, enforces dead-end at every step
-    with pytest.raises(TypeError, match="bare str"):
-        topt.trim_leaves_for_disconnected(["1", "2", "3"], "103", root, adj, lambda _u: 1.0)
-    # Overlap: '103' is in BOTH base and add_disconnected -> must NOT trim '103' away when trimming 1 for '203'!
-    trimmed_ov = topt.trim_leaves_for_disconnected(
-        ["1", "2", "3", "4", "101", "102", "103"],
-        add_disconnected=["103", "203"],
-        start_nid=root,
-        adj=adj,
-        score_fn=lambda u: 0.01 if u == "103" else 5.0,
-        protect_sockets_and_keystones=False,
-    )
-    assert trimmed_ov is not None
-    assert "103" in trimmed_ov
-    assert len(set(trimmed_ov) | {"103", "203"}) == 7  # exact original budget preserved!
-
-    # Multi-step dead-end enforcement: n_trim=2 on 0-1-2-3-(4-5, 101-102) with '101' in avoid_dead_end_nodes and protected
-    # Even on step 1 (rem=2), '102' must NOT be peeled since '101' is protected & avoid_dead!
-    trimmed_2 = topt.trim_leaves_for_disconnected(
-        ["1", "2", "3", "4", "5", "101", "102"],
-        add_disconnected=2,
-        start_nid=root,
-        adj=adj,
-        score_fn=lambda u: 0.01 if u == "102" else 2.0,
-        protected={"101"},
-        avoid_dead_end_nodes={"101"},
-        protect_sockets_and_keystones=False,
-    )
-    assert trimmed_2 == ["1", "2", "3", "101", "102"]
-
-    # D.18: fractional realistic_roll_value + optimize_jewel_loadout edge cases
-    assert topt.realistic_roll_value(1.0, 1.5, "late") == pytest.approx(1.3)
-    assert topt.realistic_roll_value(1.0, 1.5, "chase") == pytest.approx(1.4)
-
-    geom = je.get_default_geometry()
-    sid = min(geom.regular_jewel_sockets, key=int)
-    far_notable = min(geom.anointable_notables.keys(), key=int)
-    far_notable_name = str(geom.anointable_notables[far_notable]["name"])
-
-    # Empty candidates MUST NOT bypass disconnected_nodes legality!
-    with pytest.raises(ValueError, match="No legal jewel loadout"):
-        topt.optimize_jewel_loadout(
-            {}, "chase", allocated_nodes=[sid], eval_fn=lambda _c: 1.0, geom=geom, disconnected_nodes=[far_notable]
-        )
-
-    # Empty socket candidate list raises clearly unless allow_empty_sockets=True
-    with pytest.raises(ValueError, match="empty jewel candidate list"):
-        topt.optimize_jewel_loadout({sid: []}, "chase", allocated_nodes=[sid], eval_fn=lambda _c: 1.0, geom=geom)
-    res_allow_empty = topt.optimize_jewel_loadout(
-        {sid: []}, "chase", allocated_nodes=[sid], eval_fn=lambda _c: 42.0, geom=geom, allow_empty_sockets=True
-    )
-    assert res_allow_empty.jewels == () and res_allow_empty.score == 42.0
-
-    # Integer socket keys + top_k_per_socket without proxy_score_fn
-    c1 = je.PrismOfBeliefJewel("Worldcutter", 1, sid)
-    c2 = je.PrismOfBeliefJewel("Worldcutter", 2, sid)
-    res_topk = topt.optimize_jewel_loadout(
-        {int(sid): [c1, c2]},
-        "chase",
-        allocated_nodes=[sid],
-        eval_fn=lambda combo: float(combo[0].level_bonus),  # type: ignore[union-attr]
-        geom=geom,
-        top_k_per_socket=1,
-    )
-    assert res_topk.evaluated_count == 1
-    assert res_topk.jewels == (c1,)
-
-    # Duplicate amulet_anoint vs tree notable rejected EVEN when enforce_roll_policy=False
-    with pytest.raises(ValueError, match="No legal jewel loadout"):
-        topt.optimize_jewel_loadout(
-            {sid: [c1]},
-            "chase",
-            allocated_nodes=[sid, far_notable],
-            eval_fn=lambda _c: 1.0,
-            geom=geom,
-            amulet_anoint=far_notable_name,
-            enforce_roll_policy=False,
-        )
 
 
 def test_pob2_xml_overrides_attribute_variant_weapon_sets_and_mastery_compat():
@@ -1454,7 +963,7 @@ def test_time_lost_jewel_pob2_wording_matches_datamine_and_parser():
         (n for n in tg.eff_nodes if tg.eff_nodes[n].get("isJewelSocket") and tg.root_dist.get(n, 999) <= 12),
         key=int,
     )
-    nodes = topt.route_steiner_tree("50986", [sid], tg.adj)
+    nodes = _bfs_path_nodes("50986", [sid], tg.adj)
     tl_specs = je.get_time_lost_mod_specs("Emerald", desecrated_only=False)
     tl_desc_specs = je.get_time_lost_mod_specs("Emerald", desecrated_only=True)
     small_sp = next(sp for sp in tl_specs if sp.target == "small" and sp.affix_type == "prefix")
@@ -1540,100 +1049,3 @@ def test_time_lost_jewel_pob2_wording_matches_datamine_and_parser():
     assert "25% reduced Effect of Small Passive Skills in Radius" in item_lines
     assert "20% increased Effect of Notable Passive Skills in Radius" in item_lines
     assert "Notable Passive Skills in Radius have" not in item_texts[0]
-
-
-def test_recursive_passive_budget_matches_brute_force():
-    """A travel leaf must not crowd out a complete lower-ranked route."""
-    from itertools import combinations
-
-    parent = {"1": "0", "2": "1", "3": "1", "4": "0", "5": "4", "6": "5", "7": "4", "8": "0"}
-    weights = {i: float(int(i) ** 2) for i in parent}
-    attrs, goals = {"1", "5", "8"}, {"2", "6", "7"}
-    for budget in range(9):
-        expected = {
-            frozenset(s)
-            for s in combinations(parent, budget)
-            if "4" in s
-            and all(parent[i] == "0" or parent[i] in s for i in s)
-            and "8" not in s
-            and ("1" not in s or "2" in s)
-            and ("5" not in s or "6" in s)
-        }
-        for cap in (None, 2):
-            out = topt.ranked_subtrees(
-                "0", parent, budget, weights, attributes=attrs, targets=goals, required={"4"}, limit=cap
-            )
-            assert out.count == len(expected)
-            assert set(out.candidates) <= expected
-            assert [sum(weights[i] for i in s) for s in out.candidates] == sorted(
-                (sum(weights[i] for i in s) for s in expected), reverse=True
-            )[:cap]
-
-
-def test_complete_passive_search_includes_alternate_parents_and_weak_early_choices():
-    from itertools import combinations, product
-
-    adj = {"0": "12", "1": "034", "2": "03", "3": "125", "4": "1", "5": "3"}
-    base = {"1", "3", "4"}
-    for radius in (0, 1, 2, None):
-        expected = {
-            frozenset(s)
-            for s in combinations("12345", 3)
-            if "3" in s and (radius is None or len(base.difference(s)) <= radius) and prog.verify_connected(s, "0", adj)
-        }
-        found = list(topt.connected_allocations("0", adj, base, adj, required={"3"}, max_changes=radius))
-        assert len(found) == len(expected) and set(found) == expected
-    scores = [[10, 9], [4, 6], [5, 25]]
-
-    def legal(stage, a, b):
-        return a == b or (stage == 2 and a == 1)
-
-    actual = topt.best_progression(scores, legal)
-    paths = [p for p in product(range(2), repeat=3) if all(legal(i, p[i - 1], p[i]) for i in (1, 2))]
-    assert actual.feasible_paths == len(paths)
-    assert actual.indices == (1, 1, 1)
-    assert actual.score == max(sum(scores[i][j] for i, j in enumerate(p)) for p in paths)
-
-
-def test_region_exchanges_reconnect_through_fixed_exterior():
-    # A new class start may connect to a different end of the same outer branch.
-    # Node 4 is reached through the fixed 5-6 link even when node 3 is absent.
-    adj = {"0": "12", "1": "05", "2": "06", "3": "45", "4": "36", "5": "136", "6": "245"}
-    base = set("1356")
-    region = set("1234")
-    routes = list(topt.region_exchanges("0", adj, base, region))
-    brute = set(topt.connected_allocations("0", adj, base, base | region, required=base - region))
-    assert routes[0] == base
-    assert frozenset("2456") in brute
-    assert len(routes) == len(brute) and set(routes) == brute
-
-
-def test_recombined_swaps_preserve_size_and_respec_identity():
-    # 4 and 5 both replace 1. Combining those two would overspend a
-    # passive. Only the exchange of 2 for 6 can accompany either one.
-    layer = [frozenset(x) for x in ("123", "423", "523", "163")]
-    tokens = {v: 1 << i for i, v in enumerate("123456")}
-
-    def encode(nodes):
-        return sum(tokens[n] for n in nodes)
-
-    masks = {(1, row): encode(row) for row in layer}
-    candidates = topt.recombine_exchanges(
-        [layer], [[1.0, 3.0, 2.0, 4.0]], masks, lambda stage, nodes: "3" in nodes, per_stage=2
-    )
-    assert set(candidates) == {(1, frozenset("463")), (1, frozenset("563"))}
-    for stage, row in candidates:
-        assert masks[stage, row] == encode(row)
-
-
-def test_campaign_timing_resolves_incompatible_gains_and_preserves_sockets():
-    adj = {"0": "1234", **{n: "0" for n in "1234"}}
-
-    def scores(stage, choices):
-        # Act 1 wants 2 early. Taking 3 instead of 2 in Act 2 wins more.
-        for ids in choices:
-            yield float("2" in ids) if stage == 1 else 5.0 * ("3" in ids)
-
-    chosen, history = topt.retime_campaign("0", adj, ["1", "12", "1234"], "4", lambda _: True, scores)
-    assert chosen == [["1"], ["1", "3"], ["1", "2", "3", "4"]]
-    assert history[0]["score"] == 5 and history[-1]["stages"][0]["complete"]

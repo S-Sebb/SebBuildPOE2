@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 from sebbuild_poe2.core import item_model as im
@@ -16,15 +17,20 @@ from sebbuild_poe2.unified import gear_synth as gs
 from sebbuild_poe2.unified import optimizer as opt
 
 _WT_ROOT = Path(__file__).resolve().parent.parent
-_MAA_RESULTS = _WT_ROOT / "builds" / "unified_maa_sword_zh_tw" / "maa_sword_unified_results.json"
+_MAA_RESULTS = _WT_ROOT / "builds" / "maa_sword_zh_tw" / "maa_sword_unified_results.json"
+
+
+@lru_cache(maxsize=1)
+def _load_maa_results() -> opt.UnifiedBuildResults:
+    return opt.UnifiedBuildResults.load_json(_MAA_RESULTS)
 
 
 def _load_maa_s10() -> sim.BuildState:
-    return opt.UnifiedBuildResults.load_json(_MAA_RESULTS).stages[10].state
+    return copy.deepcopy(_load_maa_results().stages[10].state)
 
 
 def test_ws3_only_skill_omitted_from_pob2_xml_and_noted() -> None:
-    ubr = opt.UnifiedBuildResults.load_json(_MAA_RESULTS)
+    ubr = _load_maa_results()
     sr10 = ubr.stages[10]
     st = copy.copy(sr10.state)
     # Ensure Engage is strictly WS3-only (and verify XML validation passes with num_weapon_sets=2).
@@ -54,12 +60,12 @@ def test_desecrated_and_essence_affixes_validated_and_unknown_still_fail_closed(
     r0 = sim.evaluate_build_state(st10)
     sw, sh = opt._compute_gear_stat_weights_and_shadows(st10, r0, stage, attr_safety_margin=10)
 
-    for slot in ("Weapon2", "Amulet1", "Gloves1"):
+    for slot in ("Weapon2" if "Weapon2" in st10.items else "Weapon1", "Amulet1", "Gloves1"):
         it = st10.items[slot]
-        bdef = cat.get_base_def(it.base_name)
+        bdef = cat.get_base_def("Secured Wraps" if (slot == "Gloves1" and it.rarity != "Rare") else it.base_name)
         src = (
             gs.synthesize_optimal_rare(slot, bdef, stage, sw, constraint_shadows=sh, quality=20)
-            if it.is_corrupted
+            if (it.rarity != "Rare" or it.is_corrupted)
             else it
         )
         des_cands = gs.synthesize_desecrated_upgrade(slot, src, stage, sw, constraint_shadows=sh, top_k=2)
@@ -197,7 +203,7 @@ def test_banned_clear_skill_excluded_from_clear_and_expedition_feeders() -> None
         assert any(eq.name == "Rending Dash" for eq in s_exp["feeders_pool"])
 
     # Also verify Monk banned_clear_skills=("Shadow Assault",) excludes Shadow Assault in Clear/Expedition.
-    monk_spec = specs.get_build_spec("monk_dagger")
+    monk_spec = specs.get_build_spec("chayula_dagger")
     monk_stage = next(s for s in monk_spec.stages if s.tier == "chase")
     assert "Shadow Assault" in monk_stage.banned_clear_skills
     monk_st = sim.BuildState(
@@ -284,7 +290,7 @@ def test_zh_tw_desecrated_tag_and_maraketh_standard_localized() -> None:
         ),
     ]
     zh_txt = export._item_slot_tooltip(des_it, "zh_TW")
-    assert "{瀆神}" in zh_txt
+    assert "{褻瀆}" in zh_txt
     assert "desecrated" not in zh_txt.lower()
     pob_txt = export.format_unified_pob_item(des_it)
     assert "{desecrated}" in pob_txt

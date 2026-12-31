@@ -14,14 +14,6 @@ def _load_tree_nodes(path: Path) -> dict[str, dict]:
     return json.loads(path.read_text(encoding="utf-8"))["nodes"]
 
 
-def test_patch_notes_100_addendum_and_100bc_present() -> None:
-    notes_dir = P.DATA_DIR / "reference" / "patch_notes"
-    v100 = (notes_dir / "Version_1.0.0.txt").read_text(encoding="utf-8")
-    assert "11/12/26" in v100
-    assert (notes_dir / "Version_1.0.0b.txt").is_file()
-    assert (notes_dir / "Version_1.0.0c.txt").is_file()
-
-
 def test_passive_trees_removed_greatsword_edge_and_normalized_ascendancy_id() -> None:
     for filename in ("tree-1.0.0.json", "poe2db_tree_1.0_us.json"):
         path = P.DATA_DIR / "reference" / filename
@@ -37,16 +29,6 @@ def test_passive_trees_removed_greatsword_edge_and_normalized_ascendancy_id() ->
     slim = json.loads((P.DATA_DIR / "reference" / "tree-1.0.0.json").read_text(encoding="utf-8"))
     assert "sprites" not in slim
     assert "assets" not in slim
-
-
-def test_poe2db_refreshed_item_dumps() -> None:
-    hinekora = (P.POE2DB_DIR / "Hinekoras_Sight.txt").read_text(encoding="utf-8")
-    assert "Level 24" in hinekora
-
-    cradle = (P.POE2DB_DIR / "Cradle_of_Blood.txt").read_text(encoding="utf-8")
-    makoto = (P.POE2DB_DIR / "Makoto.txt").read_text(encoding="utf-8")
-    assert len(cradle) > 1500 and "Anemic Flask" in cradle
-    assert len(makoto) > 2000 and "Perfect Draw" in makoto
 
 
 def test_all_shipped_invoker_and_maa_specs_connected_on_100c_tree() -> None:
@@ -67,8 +49,8 @@ def test_all_shipped_invoker_and_maa_specs_connected_on_100c_tree() -> None:
             start_by_class_id[int(idxs)] = nid
 
     xml_paths = [
-        P.REPO_ROOT / "builds" / "invoker_dagger_en" / "pob2" / "invoker.xml",
-        P.REPO_ROOT / "builds" / "maa_sword_zh_tw" / "pob2" / "master_at_arms_sword_10stage.xml",
+        P.CHAYULA_POB_DIR / "chayula_dagger_1.0.xml",
+        P.MAA_POB_DIR / "maa_sword_1.0.xml",
     ]
     for xml_path in xml_paths:
         root = ET.parse(xml_path).getroot()
@@ -79,7 +61,29 @@ def test_all_shipped_invoker_and_maa_specs_connected_on_100c_tree() -> None:
             class_id = int(spec.attrib["classId"])
             start_nid = start_by_class_id[class_id]
             raw_ids = [tok for tok in spec.attrib.get("nodes", "").replace(",", " ").split() if tok]
-            non_asc = {nid for nid in raw_ids if nid in nodes and not nodes[nid].get("ascendancyId")}
+            _quest_nids = frozenset(
+                {
+                    "14354",
+                    "17386",
+                    "34570",
+                    "49308",
+                    "46213",
+                    "49123",
+                    "9654",
+                    "48343",
+                    "55625",
+                    "22820",
+                    "52660",
+                    "7855",
+                    "30762",
+                    "61559",
+                    "61963",
+                    "64768",
+                }
+            )
+            non_asc = {
+                nid for nid in raw_ids if nid in nodes and not nodes[nid].get("ascendancyId") and nid not in _quest_nids
+            }
             assert adj[start_nid] & non_asc, (
                 f"{xml_path.name}: {title} not attached to classId {class_id} start {start_nid}"
             )

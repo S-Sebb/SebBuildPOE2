@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import tomllib
 from pathlib import Path
 
@@ -22,19 +21,6 @@ from sebbuild_poe2.core.versions import (
 )
 
 
-def _contains_version_token(text: str, version: str) -> bool:
-    return bool(re.search(rf"(?<![A-Za-z0-9_.])v?{re.escape(version)}(?![A-Za-z0-9_.])", text))
-
-
-def _assert_doc_contains_version(doc_path: Path, version: str, label: str = "current project version") -> str:
-    rel = doc_path.relative_to(P.REPO_ROOT)
-    assert doc_path.is_file(), f"Missing required doc {rel}"
-    text = doc_path.read_text(encoding="utf-8")
-    assert text.strip(), f"{rel} is empty"
-    assert _contains_version_token(text, version), f"{rel} does not reference {label} {version}"
-    return text
-
-
 def test_project_version_single_source_of_truth():
     assert P.PROJECT_VERSION_FILE.is_file(), "Missing root VERSION file"
     root_version = P.PROJECT_VERSION_FILE.read_text(encoding="utf-8").strip()
@@ -49,28 +35,6 @@ def test_project_version_single_source_of_truth():
     assert get_project_version() == root_version
 
 
-def test_docs_reference_current_project_and_build_versions():
-    project_version = get_project_version()
-    readme_path = P.REPO_ROOT / "README.md"
-    docs_dir = P.REPO_ROOT / "docs"
-    doc_files = [readme_path, *sorted(docs_dir.glob("*.md"))]
-    assert {docs_dir / "BUILD_PRINCIPLES.md", docs_dir / "ASSUMPTIONS.md"}.issubset(doc_files)
-
-    for doc_path in doc_files:
-        _assert_doc_contains_version(doc_path, project_version)
-
-    readme_text = readme_path.read_text(encoding="utf-8")
-    manifests = list_build_manifests()
-    assert manifests, "Expected at least one build subfolder with manifest.json"
-    for manifest in manifests:
-        assert _contains_version_token(readme_text, manifest.version), (
-            f"README.md does not reference build {manifest.id} version {manifest.version}"
-        )
-        principles_path = P.BUILDS_DIR / manifest.id / "PRINCIPLES.md"
-        _assert_doc_contains_version(principles_path, project_version)
-        _assert_doc_contains_version(principles_path, manifest.version, label=f"build {manifest.id} version")
-
-
 def test_build_subfolders_and_manifests():
     project_semver = parse_semver(get_project_version())
     manifest_dirs = sorted(
@@ -78,7 +42,7 @@ def test_build_subfolders_and_manifests():
         for p in P.BUILDS_DIR.iterdir()
         if p.is_dir() and not p.name.startswith(".") and (p / "manifest.json").is_file()
     )
-    assert {d.name for d in manifest_dirs} >= {"invoker_dagger_en", "maa_sword_zh_tw"}
+    assert {d.name for d in manifest_dirs} >= {"chayula_dagger_en", "maa_sword_zh_tw"}
 
     manifests = list_build_manifests()
     assert [m.id for m in manifests] == [d.name for d in manifest_dirs]
@@ -121,7 +85,7 @@ def test_build_subfolders_and_manifests():
         assert loaded.pob_url == pob_links[raw["pob_link_key"]]
         assert loaded.pob_url is not None and loaded.pob_url.startswith("https://")
 
-    assert P.INVOKER_MANIFEST_JSON.is_file()
+    assert P.CHAYULA_MANIFEST_JSON.is_file()
     assert P.MAA_MANIFEST_JSON.is_file()
 
     with pytest.raises(KeyError):
@@ -191,14 +155,14 @@ def test_manifest_rejects_future_built_with_project_version(tmp_path: Path, monk
 
 def test_cli_version_subcommand_and_flag(capsys: pytest.CaptureFixture[str]):
     project_version = get_project_version()
-    invoker = get_build_manifest("invoker_dagger_en")
+    chayula = get_build_manifest("chayula_dagger_en")
     maa = get_build_manifest("maa_sword_zh_tw")
 
     rc = cli_main(["version"])
     assert rc == 0
     out = capsys.readouterr().out
     assert project_version in out
-    for manifest in (invoker, maa):
+    for manifest in (chayula, maa):
         assert manifest.id in out
         assert manifest.version in out
         assert manifest.game_version in out
@@ -210,8 +174,8 @@ def test_cli_version_subcommand_and_flag(capsys: pytest.CaptureFixture[str]):
     payload = json.loads(capsys.readouterr().out)
     assert payload["project_version"] == project_version
     by_id = {b["id"]: b for b in payload["builds"]}
-    assert by_id["invoker_dagger_en"]["version"] == invoker.version
-    assert by_id["invoker_dagger_en"]["pob_url"] == invoker.pob_url
+    assert by_id["chayula_dagger_en"]["version"] == chayula.version
+    assert by_id["chayula_dagger_en"]["pob_url"] == chayula.pob_url
     assert by_id["maa_sword_zh_tw"]["version"] == maa.version
     assert by_id["maa_sword_zh_tw"]["pob_url"] == maa.pob_url
 

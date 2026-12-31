@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from sebbuild_poe2.core import item_model as im
+from sebbuild_poe2.core import validators as val
 from sebbuild_poe2.unified import catalog as cat
 from sebbuild_poe2.unified import optimizer as opt
 from sebbuild_poe2.unified import sim, specs
@@ -41,26 +42,9 @@ def _make_seed(spec: specs.BuildSpec, stage_name: str) -> tuple[sim.BuildState, 
     return opt._make_seed_state(spec, stage, None, cfg)
 
 
-def test_ci_incompatible_nodes_constant() -> None:
-    """CI blocks ES bypass, Blood Magic, Eldritch Battery, Event Horizon, and mana-cost-to-life nodes."""
-    expected_core = {
-        "27491",  # Heavy Buffer
-        "33570",  # Soulless Form
-        "51749",  # Blood Magic
-        "57513",  # Eldritch Battery
-        "52191",  # Event Horizon
-        "54297",  # Life Costs and Chaos Damage
-        "24993",  # Life Costs and Chaos Damage
-        "9908",  # Price of Freedom
-        "39083",  # Blood Rush
-        "48524",  # Blood Transfusion
-    }
-    assert expected_core.issubset(opt._CI_INCOMPATIBLE_NODES)
-
-
 def test_enforce_clean_hygiene_blocks_unrequested_keystones_and_keeps_required_ci() -> None:
     """Filler points must never grab Embrace the Night (14793) or Eldritch Battery (57513), while keeping CI (56349)."""
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     _st, graph, _ns, _arch = _make_seed(spec, "Late")
     root = str(spec.tree_root)
     ci_nid = sim.KS_CHAOS_INOCULATION
@@ -97,7 +81,7 @@ def test_optimize_ascendancy_preserves_legal_incumbent_and_interleaves_round_rob
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Legal Monk3 incumbent must not be replaced by illegal Monk2 candidate, and cand_aids must interleave."""
-    spec = specs.MONK_DAGGER_SPEC
+    spec = replace(specs.CHAYULA_DAGGER_SPEC, allowed_ascendancies=("Monk1", "Monk2", "Monk3"))
     st, _g, _ns, _arch = _make_seed(spec, "Late")
     st = copy.copy(st)
     st.ascendancy_id = "Monk3"
@@ -167,7 +151,7 @@ def test_run_universal_free_gear_search_pins_excludes_and_fills_rare_augments(
                 return [(oro, 100.0, {})]
             return []
 
-    seen_aug_counts: dict[str, list[int]] = {}
+    seen_aug_counts: dict[str, list[tuple[str, bool, int]]] = {}
     orig_gs = opt._load_gear_synth()
     assert orig_gs is not None
 
@@ -181,9 +165,11 @@ def test_run_universal_free_gear_search_pins_excludes_and_fills_rare_augments(
         augs_cb = kw.get("augments_for_base")
         if callable(augs_cb):
             for bd in bases:
-                seen_aug_counts.setdefault(slot, []).append(len(augs_cb(bd)))
+                seen_aug_counts.setdefault(slot, []).append(
+                    (bd.base_name, val.is_bejewelled_base(bd.base_name, bd.implicit_lines), len(augs_cb(bd)))
+                )
         else:
-            seen_aug_counts.setdefault(slot, []).append(len(kw.get("augments") or ()))
+            seen_aug_counts.setdefault(slot, []).append(("", False, len(kw.get("augments") or ())))
         return []
 
     class _FakeGS:
@@ -239,8 +225,13 @@ def test_run_universal_free_gear_search_pins_excludes_and_fills_rare_augments(
         exclude_weapon1_uniques=frozenset({"Oro's Sacrifice"}),
     )
     assert "Weapon1" in seen_aug_counts
-    assert all(cnt > 0 for cnt in seen_aug_counts["Weapon1"]), (
-        f"Expected full runes on synthesized Weapon1 rares when cur_it is Unique, got counts={seen_aug_counts['Weapon1']}"
+    w1_seen = seen_aug_counts["Weapon1"]
+    assert any(not is_bj for _, is_bj, _ in w1_seen)
+    assert all(cnt > 0 for _, is_bj, cnt in w1_seen if not is_bj), (
+        f"Expected full runes on non-Bejewelled synthesized Weapon1 rares when cur_it is Unique, got={w1_seen}"
+    )
+    assert all(cnt == 0 for _, is_bj, cnt in w1_seen if is_bj), (
+        f"Expected 0 runes on Bejewelled Weapon1 bases (Bejewelled.txt:38), got={w1_seen}"
     )
     # Verify _FakeUE offering Oro's Sacrifice never lets fast path switch a rare Weapon1 into Oro's Sacrifice.
     st_alt = copy.copy(st)
@@ -295,7 +286,7 @@ def test_fill_empty_item_sockets_fills_corrupted_2sock_weapon_without_touching_o
 
 def test_sim_enforces_ws1_movement_speed_floor_when_boots_equipped() -> None:
     """Late/Chase states with Boots1 equipped fail legality below +20% WS1 MS and pass at >= +20%."""
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     st, _g, _ns, arch = _make_seed(spec, "Chase")
     st = copy.copy(st)
     # Build a clean Dagger + Boots1 state using a real low-MS boot (no MS affix) vs normal 35% MS boot.

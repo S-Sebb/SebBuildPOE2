@@ -135,7 +135,7 @@ def test_score_finalized_item_drops_when_weapon_dps_affixes_removed() -> None:
 
 def test_pob2_unsupported_bases_excluded_from_all_legal_bases_for_slot() -> None:
     chase = _stage(stage_num=10, name="Chase", tier="chase", char_lv=100, ilvl_cap=85, budget_cap_div=None)
-    unsupported = set(getattr(cat, "POB2_UNSUPPORTED_BASES", frozenset())) | gs._EXTRA_POB2_UNSUPPORTED_BASES
+    unsupported = set(cat.POB2_UNSUPPORTED_BASES)
     assert len(unsupported) >= 12
     for slot in ("BodyArmour", "Amulet", "Weapon1", "OffHand"):
         names = {b.base_name for b in gs.all_legal_bases_for_slot(slot, chase)}
@@ -285,18 +285,6 @@ def test_corrupted_implicit_upgrade_skips_already_corrupted() -> None:
     ):
         already = dataclasses.replace(body, **kwargs)
         assert gs.synthesize_corrupted_implicit_upgrade("BodyArmour", already, late, weights) == []
-
-
-def test_finalize_socketed_item_returns_none_on_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    late = _stage(stage_num=9, name="Late Endgame", tier="late", char_lv=95, ilvl_cap=82, budget_cap_div=40.0)
-    bases = gs.all_legal_bases_for_slot("BodyArmour", late, archetype="ar")
-    body = gs.synthesize_optimal_rare("BodyArmour", bases[0], late, {"life": 1.0, "armour": 1.0})
-
-    def _boom(_item: im.LiteralItem) -> im.LiteralItem:
-        raise ValueError("socket incompatibility")
-
-    monkeypatch.setattr(cat, "finalize_unified_item", _boom)
-    assert gs._finalize_socketed_item(body, ["Iron Rune"]) is None
 
 
 def test_load_special_mods_defensive_copy_and_spawnable_filter(monkeypatch: pytest.MonkeyPatch) -> None:

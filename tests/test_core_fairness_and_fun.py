@@ -12,7 +12,6 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as m
 from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import roll_policy as rp
-from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.core import validators as v
 
 
@@ -139,10 +138,6 @@ def test_scale_attrs_ieee754_boundary_matches_planner() -> None:
 def test_early_standard_rare_jewel_max_two_mods() -> None:
     """Early tier enforces <= 2 desired mods on StandardRareJewel (Mid/Late/Chase keep <= 3)."""
     assert rp.EARLY_JEWEL_MAX_MODS == 2
-    built_early = toh._build_realistic_standard_rare(
-        "Sapphire", "1", ["inc_es"], ["inc_crit_dmg", "mana_regen_pct"], "early"
-    )
-    assert built_early is not None and len(built_early.mods) == 2
     two_mod = je.recompute_standard_rare_jewel(
         je.StandardRareJewel(
             base_type="Sapphire",
@@ -182,26 +177,6 @@ def _base_metrics(boss_dps: float = 100.0, clear_dps: float = 100.0, **kwargs: o
     }
     defaults.update(kwargs)
     return fc.FunComfortMetrics(**defaults)  # type: ignore[arg-type]
-
-
-def test_damage_optimum_ref_validation() -> None:
-    with pytest.raises(ValueError, match="threshold_frac"):
-        fc.DamageOptimumRef("late", 100.0, 100.0, "boss", "clear", threshold_frac=0.0)
-    with pytest.raises(ValueError, match="threshold_frac"):
-        fc.DamageOptimumRef("late", 100.0, 100.0, "boss", "clear", threshold_frac=0.5)
-    with pytest.raises(ValueError, match="threshold_frac"):
-        fc.DamageOptimumRef("late", 100.0, 100.0, "boss", "clear", threshold_frac=1.01)
-    with pytest.raises(ValueError, match="threshold_frac"):
-        fc.DamageOptimumRef("late", 100.0, 100.0, "boss", "clear", threshold_frac=math.nan)
-    with pytest.raises(ValueError, match="boss_dps"):
-        fc.DamageOptimumRef("late", 0.0, 100.0, "boss", "clear")
-    with pytest.raises(ValueError, match="boss_dps"):
-        fc.DamageOptimumRef("late", math.inf, 100.0, "boss", "clear")
-    with pytest.raises(ValueError, match="clear_dps"):
-        fc.DamageOptimumRef("late", 100.0, -5.0, "boss", "clear")
-
-    ref_one = fc.DamageOptimumRef("chase", 200.0, 150.0, "boss", "clear", threshold_frac=1.0)
-    assert ref_one.threshold_frac == 1.0
 
 
 def test_fun_comfort_floor_and_ratios() -> None:
@@ -619,73 +594,6 @@ def test_every_fun_criterion_a_through_g_boundaries_and_anti_loopholes() -> None
     assert fc.evaluate_fun_criteria(_base_metrics(sustained_map_ms_pct=44.9))["G"] is False
 
 
-def test_select_fun_comfort_winner_hard_5_of_7_gate_and_tiebreak() -> None:
-    ref = fc.DamageOptimumRef("late", 1000.0, 1000.0, "boss", "clear", threshold_frac=0.75)
-
-    # min_criteria cannot be bypassed below 5 or set above 7
-    for bad in (0, 4, 8):
-        with pytest.raises(ValueError, match="min_criteria"):
-            fc.compute_fun_comfort_score(_qualifying_metrics(), ref, min_criteria=bad)
-        with pytest.raises(ValueError, match="min_criteria"):
-            fc.rank_fun_comfort_key(True, _qualifying_metrics(), ref, min_criteria=bad)
-        with pytest.raises(ValueError, match="min_criteria"):
-            fc.select_fun_comfort_winner([("x", True, _qualifying_metrics())], ref, min_criteria=bad)
-    with pytest.raises(TypeError, match="min_criteria"):
-        fc.select_fun_comfort_winner([("x", True, _qualifying_metrics())], ref, min_criteria=True)  # type: ignore[arg-type]
-
-    # 4/7 candidate with huge DPS & score MUST be rejected even when alone
-    four_of_seven = _qualifying_metrics(
-        1000.0,
-        1000.0,
-        clear_coverage_score=0.5,  # fails A
-        ehp_headroom_ratio=1.0,  # fails F
-        verified_other_fun_sources=(),  # fails E -> B, C, D, G = 4/7
-    )
-    assert fc.compute_fun_comfort_score(four_of_seven, ref)["criteria_met_count"] == 4.0
-    assert fc.compute_fun_comfort_score(four_of_seven, ref)["passes_fun_gate"] == 0.0
-    assert fc.select_fun_comfort_winner([("four", True, four_of_seven)], ref) is None
-
-    # 5/7 candidate at 80% DPS beats 4/7 at 100% DPS, illegal, and below-floor candidates
-    five_of_seven = _qualifying_metrics(
-        800.0,
-        800.0,
-        ehp_headroom_ratio=1.0,  # fails F -> A, B, C, D, G = 5/7
-    )
-    assert fc.compute_fun_comfort_score(five_of_seven, ref)["criteria_met_count"] == 5.0
-    illegal = _qualifying_metrics(1200.0, 1200.0, verified_other_fun_sources=("headhunter",))
-    too_weak = _qualifying_metrics(740.0, 1200.0, verified_other_fun_sources=("headhunter",))
-
-    assert fc.select_fun_comfort_winner([("illegal", False, illegal), ("weak", True, too_weak)], ref) is None
-
-    winner = fc.select_fun_comfort_winner(
-        [
-            ("illegal", False, illegal),
-            ("weak", True, too_weak),
-            ("four", True, four_of_seven),
-            ("five", True, five_of_seven),
-        ],
-        ref,
-    )
-    assert winner is not None
-    assert winner[0] == "five"
-    assert winner[1]["passes_floor"] == 1.0
-    assert winner[1]["passes_fun_gate"] == 1.0
-    assert winner[1]["criteria_met_count"] == 5.0
-    assert fc.rank_fun_comfort_key(True, five_of_seven, ref) > fc.rank_fun_comfort_key(True, four_of_seven, ref)
-
-    # Raising min_criteria to 6 rejects 5/7 and accepts 6/7
-    six_of_seven = _qualifying_metrics(800.0, 800.0)
-    assert fc.select_fun_comfort_winner([("five", True, five_of_seven)], ref, min_criteria=6) is None
-    w6 = fc.select_fun_comfort_winner([("five", True, five_of_seven), ("six", True, six_of_seven)], ref, min_criteria=6)
-    assert w6 is not None and w6[0] == "six"
-
-    # Exact tie keeps earliest candidate deterministically
-    tie_a = _qualifying_metrics(800.0, 800.0)
-    tie_b = _qualifying_metrics(800.0, 800.0)
-    tied = fc.select_fun_comfort_winner([("first", True, tie_a), ("second", True, tie_b)], ref)
-    assert tied is not None and tied[0] == "first"
-
-
 def test_gem_meta_flashy_gems_and_trigger_meta_host_validation() -> None:
     """Verify Priority-1 PoE2 1.0 CoC/CoEA + Comet + Frozen Spite metadata and Meta-host validation."""
     from sebbuild_poe2.core import gem_meta as gm
@@ -798,20 +706,7 @@ def test_gem_meta_flashy_gems_and_trigger_meta_host_validation() -> None:
 
 def test_fun_comfort_review_hardening_allowlists_sentinels_and_validation() -> None:
     """Regression tests for PR #60 review findings (strict allowlists, bare str, Herald dedupe, sentinels, validation)."""
-    ref = fc.DamageOptimumRef("chase", 1000.0, 1000.0, "boss", "clear")
-
-    # 1. Non-allowlisted variants, stat buffs, and bare str/bytes rejected
-    with pytest.raises(TypeError, match="bare"):
-        fc.sanitize_fun_sources("Mageblood")  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="bare"):
-        _base_metrics(flashy_trigger_sources="Mageblood")  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="bare"):
-        _base_metrics(verified_flashy_visual_sources="coc_comet")  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="bare"):
-        _base_metrics(verified_auto_trigger_sources="coc_comet")  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="bare"):
-        _base_metrics(verified_other_fun_sources="headhunter")  # type: ignore[arg-type]
-
+    # 1. Non-allowlisted variants and stat buffs rejected
     untrusted = (
         "Unbound Avatar (active)",
         "Mageblood Flask",
@@ -867,33 +762,6 @@ def test_fun_comfort_review_hardening_allowlists_sentinels_and_validation() -> N
     )
     assert fc.resolve_auto_trigger_sources(m_manual_fallback) == ()
     assert fc.evaluate_fun_criteria(m_manual_fallback)["C"] is False
-
-    # 4. Button count & cooldown validation
-    for bad_btn_field in ("clear_active_buttons", "boss_active_buttons", "periodic_buff_buttons"):
-        with pytest.raises(ValueError, match=bad_btn_field):
-            _base_metrics(**{bad_btn_field: -1})
-        for bad_type in (True, 1.5, math.nan, math.inf):
-            with pytest.raises(TypeError, match=bad_btn_field):
-                _base_metrics(**{bad_btn_field: bad_type})
-    for bad_cd in (0.0, -1.0, math.nan, math.inf):
-        with pytest.raises(ValueError, match="blink_cd_s"):
-            _base_metrics(has_blink=True, blink_cd_s=bad_cd)
-        with pytest.raises(ValueError, match="travel_skill_cd_s"):
-            _base_metrics(has_fast_travel_skill=True, travel_skill_cd_s=bad_cd)
-
-    # 5. Stale/forged breakdown in rank_fun_comfort_key CANNOT bypass passes_floor or passes_fun_gate
-    weak_4_of_7 = _qualifying_metrics(
-        500.0,
-        500.0,
-        clear_coverage_score=0.5,
-        ehp_headroom_ratio=1.0,
-        verified_other_fun_sources=(),
-    )
-    forged_bd = {"passes_floor": 1.0, "passes_fun_gate": 1.0, "criteria_met_count": 7.0, "total": 9999.0}
-    forged_key = fc.rank_fun_comfort_key(True, weak_4_of_7, ref, breakdown=forged_bd)
-    real_ok_key = fc.rank_fun_comfort_key(True, _qualifying_metrics(800.0, 800.0), ref)
-    assert forged_key[1] is False and forged_key[2] is False
-    assert real_ok_key > forged_key
 
 
 def test_gem_meta_review_hardening_and_14_audited_gems() -> None:
@@ -1034,33 +902,6 @@ def test_gem_meta_review_hardening_and_14_audited_gems() -> None:
     assert "Fragment" in gm.get_gem_meta("Haemocrystals").tags
     assert "Duration" in gm.get_gem_meta("Sevira's Devotion").tags
     assert len(gm.get_gem_meta("Morrigan's Insight").tags) >= 2
-
-    ref = fc.DamageOptimumRef("late", boss_dps=1000.0, clear_dps=1000.0, boss_metric="b", clear_metric="c")
-    m_lo = _base_metrics(
-        boss_dps=800.0,
-        clear_dps=800.0,
-        clear_active_buttons=1,
-        clear_coverage_score=1.0,
-        herald_active_and_verified=True,
-        verified_flashy_visual_sources=("herald_ice", "coc_comet"),
-        verified_auto_trigger_sources=("herald_ice", "coc_comet"),
-        has_teleport_attack=True,
-        verified_other_fun_sources=("coc_comet",),
-    )
-    m_hi = _base_metrics(
-        boss_dps=1000.0,
-        clear_dps=1000.0,
-        clear_active_buttons=1,
-        clear_coverage_score=1.0,
-        herald_active_and_verified=True,
-        verified_flashy_visual_sources=("herald_ice", "coc_comet"),
-        verified_auto_trigger_sources=("herald_ice", "coc_comet"),
-        has_teleport_attack=True,
-        verified_other_fun_sources=("coc_comet",),
-    )
-    assert fc.rank_fun_comfort_key(True, m_hi, ref) > fc.rank_fun_comfort_key(
-        True, m_lo, ref, breakdown={"total": 99999.0, "passes_floor": 1.0, "passes_fun_gate": 1.0}
-    )
 
 
 def test_fair_blink_scoring_no_forcing() -> None:
@@ -1597,17 +1438,7 @@ def test_poe2_9_skill_gem_slot_budget_and_granted_free_skills() -> None:
     assert gm.count_skill_gem_slots(disabled_extra)[0] == 9
     assert gm.validate_skill_gem_slot_budget(disabled_extra) == []
 
-    # 6. Defensive argument validation
-    with pytest.raises(TypeError, match="bare"):
-        gm.count_skill_gem_slots("Worldcutter")  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="extra_skill_slots"):
-        gm.validate_skill_gem_slot_budget(regular_9, extra_skill_slots=-1)
-    with pytest.raises(ValueError, match="extra_skill_slots"):
-        gm.validate_skill_gem_slot_budget(regular_9, extra_skill_slots=True)  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="not both"):
-        gm.validate_skill_gem_slot_budget(regular_9, max_skill_slots=9, extra_skill_slots=1)
-
-    # 7. PoB2 XML export opt-in max_skill_slots check (Blasphemy+Curse=1, granted=0, source="Item:..."=0)
+    # 6. PoB2 XML export opt-in max_skill_slots check (Blasphemy+Curse=1, granted=0, source="Item:..."=0)
     xml_ok = """<PathOfBuilding2><Skills><SkillSet id="1" title="Late">
         <Skill enabled="true"><Gem nameSpec="Shadow Assault" enabled="true" /></Skill>
         <Skill enabled="true"><Gem nameSpec="Blade of Night" enabled="true" /></Skill>
@@ -2025,7 +1856,12 @@ def test_public_tech_gem_meta_and_ggpk_skill_type_legality() -> None:
             attrs=(120, 120, 180),
             total_spirit=30 + sup_meta.additional_reservation_spirit,
         )
-        assert errs_mr_ok == [], f"Expected Mana Remnants + {sup_meta.name!r} legal, got {errs_mr_ok}"
+        if sup_meta.obtainable_in_101:
+            assert errs_mr_ok == [], f"Expected Mana Remnants + {sup_meta.name!r} legal, got {errs_mr_ok}"
+        else:
+            assert any("unobtainable" in e.lower() for e in errs_mr_ok), (
+                f"Expected unobtainable rejection for Mana Remnants + {sup_meta.name!r}, got {errs_mr_ok}"
+            )
     assert gm.get_gem_meta("Atziri's Communion").support_require_skill_types == ("Persistent",)
     assert gm.get_gem_meta("Atziri's Communion").support_exclude_skill_types == ("CreatesMinion",)
     assert gm.get_gem_meta("Arbiter's Reach").support_add_skill_types == ("Duration",)

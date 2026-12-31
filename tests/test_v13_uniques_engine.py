@@ -49,7 +49,7 @@ def test_resolve_roll_ranges_directionality() -> None:
 
     txt_inv, vals_inv = ue.resolve_roll_ranges("(25—-25)% reduced Rarity of Items found", 1.0)
     assert vals_inv == [-25.0]
-    assert "-25% reduced Rarity of Items found" == txt_inv
+    assert "25% increased Rarity of Items found" == txt_inv
 
     txt_less, vals_less = ue.resolve_roll_ranges("(50—0)% less Damage", 1.0)
     assert vals_less == [0.0]

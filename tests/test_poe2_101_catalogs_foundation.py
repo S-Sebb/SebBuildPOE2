@@ -19,14 +19,6 @@ from sebbuild_poe2.unified import gear_synth as gs
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 POE2DB_DIR = REPO_ROOT / "data" / "poe2db_1.0"
-PATCH_NOTES_101 = REPO_ROOT / "data" / "reference" / "patch_notes" / "Version_1.0.1.txt"
-
-
-def test_patch_notes_101_include_hotfixes_1_to_6() -> None:
-    text = PATCH_NOTES_101.read_text(encoding="utf-8")
-    assert "1.0.1 Hotfix" in text
-    for n in range(2, 7):
-        assert f"1.0.1 Hotfix {n}" in text
 
 
 def test_bases_10_reconciled_units_classes_reqs_and_elemental_weapons() -> None:

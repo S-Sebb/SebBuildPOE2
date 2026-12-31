@@ -23,16 +23,14 @@ from dataclasses import replace
 
 import pytest
 
-from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import mechanics as mech
-from sebbuild_poe2.core import skill_search as sks
-from sebbuild_poe2.unified import audit, sim, specs
 from sebbuild_poe2.unified import catalog as cat
 from sebbuild_poe2.unified import optimizer as opt
+from sebbuild_poe2.unified import sim, specs
 
 
 def _make_monk_late_state() -> sim.BuildState:
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     stage = spec.stage("Late")
     st, graph, _, _ = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
     root = spec.tree_root
@@ -130,7 +128,7 @@ def test_shock_m_smooth_non_quantized_gradient() -> None:
 def test_zero_margin_weight_and_smooth_attr_deficit_gradient() -> None:
     # Act 1 has zero EHP nudge (`act_num < 2`), and INT does not affect non-ES DPS once mana is sustainable,
     # so varying INT around a real INT requirement isolates the exact zero_margin & deficit penalties!
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     stg = spec.stage("Act 1")
     st_c, graph, _, _ = opt._make_seed_state(spec, stg, None, opt.OptimizerConfig.fast())
     st_c = copy.copy(st_c)
@@ -173,92 +171,6 @@ def test_zero_margin_weight_and_smooth_attr_deficit_gradient() -> None:
     assert not r_def1.legal and not r_def15.legal
     assert r_zero.objective > r_def1.objective + 1.5
     assert r_def1.objective > r_def15.objective + 0.02
-
-
-def test_enforce_clean_hygiene_uses_real_socket_count_not_999(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Attribute bridge contraction must allow a shorter path through a Jewel Socket when max_sockets=1."""
-
-    class _FakeGraph:
-        def __init__(self) -> None:
-            # root("0") -> "1"(notable) -> "2"(attr) -> "3"(attr) -> "4"(notable) -> "6"(dead-end attr leaf)
-            # Shorter path between "1" and "4": "1" -> "5"(JewelSocket) -> "4" (length 1 < 2!)
-            self.adj = {
-                "0": ["1"],
-                "1": ["0", "2", "5"],
-                "2": ["1", "3"],
-                "3": ["2", "4"],
-                "4": ["3", "5", "6"],
-                "5": ["1", "4"],
-                "6": ["4"],
-            }
-            self.eff_nodes = {
-                "0": {"name": "Start"},
-                "1": {"name": "Notable A", "isNotable": True, "stats": ["+10 to Maximum Life"]},
-                "2": {"name": "Attribute", "isAttribute": True, "stats": ["+5 to Dexterity"]},
-                "3": {"name": "Attribute", "isAttribute": True, "stats": ["+5 to Dexterity"]},
-                "4": {"name": "Notable B", "isNotable": True, "stats": ["+10 to Maximum Life"]},
-                "5": {"name": "Jewel Socket", "isJewelSocket": True, "stats": []},
-                "6": {"name": "Attribute", "isAttribute": True, "stats": ["+5 to Dexterity"]},
-            }
-
-    g = _FakeGraph()
-    weights = {"1": 1.0, "2": 0.0, "3": 0.0, "4": 1.0, "5": 0.5, "6": 0.0}
-    # Bypass `ets.repair_tree_hygiene` so `_enforce_clean_hygiene` peels dead-end "6" and enters the contraction loop.
-    monkeypatch.setattr(opt.ets, "repair_tree_hygiene", lambda *a, **kw: None)
-
-    # With max_sockets=1 and 0 sockets in (cur - comp), contraction through "5" MUST be allowed!
-    # Previously `_sock_ok(nb, 999)` evaluated `999 < 1` -> False and refused to contract.
-    res_allow = opt._enforce_clean_hygiene(
-        ["1", "2", "3", "4", "6"],
-        g,  # type: ignore[arg-type]
-        "0",
-        budget=4,
-        weights=weights,
-        required_nodes=("1", "4"),
-        max_sockets=1,
-    )
-    assert set(res_allow) == {"1", "4", "5"}
-
-    # With max_sockets=0 (e.g. Act 1), jewel socket "5" MUST stay forbidden!
-    res_block = opt._enforce_clean_hygiene(
-        ["1", "2", "3", "4", "6"],
-        g,  # type: ignore[arg-type]
-        "0",
-        budget=4,
-        weights=weights,
-        required_nodes=("1", "4"),
-        max_sockets=0,
-    )
-    assert "5" not in res_block
-
-
-def test_optimize_secondary_skill_supports_passes_other_skills_supports(monkeypatch: pytest.MonkeyPatch) -> None:
-    st = _make_monk_late_state()
-    # Equip a Limit-1 Lineage support on primary skill 0 and ensure secondary skill optimization
-    # passes `other_skills_supports` containing primary skill 0's supports.
-    st = copy.copy(st)
-    st.skills = (
-        replace(st.skills[0], supports=("Close Combat II", "Atalui's Bloodletting")),
-        *st.skills[1:],
-    )
-
-    seen_other_sups: list[tuple[str, list[tuple[str, ...]]]] = []
-    orig_fn = sks.datamined_legal_supports
-
-    def _spy_legal_supports(skill_name: str, *args, **kwargs):
-        seen_other_sups.append((skill_name, list(kwargs.get("other_skills_supports") or ())))
-        return orig_fn(skill_name, *args, **kwargs)
-
-    monkeypatch.setattr(sks, "datamined_legal_supports", _spy_legal_supports)
-    out_st, _ = opt._optimize_secondary_skill_supports(st, opt.OptimizerConfig.fast())
-
-    assert seen_other_sups, "Expected datamined_legal_supports to be called for secondary skills"
-    for sk_name, others in seen_other_sups:
-        assert any("Atalui's Bloodletting" in sups for sups in others), (
-            f"Secondary skill {sk_name!r} did not receive primary skill's supports in other_skills_supports"
-        )
-    for eq in out_st.skills[1:]:
-        assert "Atalui's Bloodletting" not in eq.supports
 
 
 def test_inc_dmg_recent_crit_8s_uses_expected_uptime() -> None:
@@ -322,47 +234,3 @@ def test_life_rec_mult_and_shield_block_propagation() -> None:
     ehp_shield = sim._estimate_pob2_total_ehp(dsum, shield_stats, is_campaign=False)
     # 26% * 1.5 = 39% block -> 1 / (1 - 0.39) = ~1.639x EHP boost
     assert ehp_shield == pytest.approx(ehp_no_blk / (1.0 - 0.39), rel=1e-3)
-
-
-def test_audit_kalandras_touch_exempt_when_bdef_none_and_unique_roll_policy(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    st = _make_monk_late_state()
-    kt = im.make_kalandras_touch(slot="Ring2")
-    # Build an illegally maxed Cloak of Flame (50/50/50 all-max on Late, exceeding 0.70 cap)
-    bad_cof = im.LiteralItem(
-        slot="BodyArmour1",
-        rarity="Unique",
-        name="Cloak of Flame",
-        base_name="Silk Robe",
-        ilvl=22,
-        quality=20,
-        unique_lines=[
-            "+50 to maximum Energy Shield",
-            "+50% to Fire Resistance",
-            "50% reduced Ignite Duration on you",
-            "50% of Physical Damage taken as Fire Damage",
-        ],
-        req_lv=22,
-    )
-    cat.finalize_unified_item(bad_cof, req_lv_override=22)
-
-    st_test = copy.copy(st)
-    st_test.items = {**st.items, "Ring2": kt, "BodyArmour1": bad_cof}
-    fresh_sim = sim.evaluate_build_state(st_test)
-    sr = opt.UnifiedStageResult(st_test.stage.stage_num, st_test.stage.name, st_test, fresh_sim)
-
-    orig_get_base = cat.get_base_def
-
-    def _missing_ring_base(name: str):
-        if name == "Ring":
-            raise KeyError("Ring")
-        return orig_get_base(name)
-
-    monkeypatch.setattr(cat, "get_base_def", _missing_ring_base)
-
-    findings: list[audit.AuditFinding] = []
-    audit._audit_pillar_1_legality(sr, fresh_sim, findings)
-
-    assert not any(f.code == "BASE_ITEM_CORRUPTION" and "Kalandra's Touch" in f.message for f in findings)
-    assert any(f.code == "ROLL_POLICY_UNIQUE" and "Cloak of Flame" in f.message for f in findings)

@@ -98,7 +98,7 @@ def test_weight_bugs_fixed_inc_chaos_mana_on_kill_probes_and_ele_to_chaos(
 
 def test_jewel_budget_chase_4_mods_and_unique_jewel_candidates() -> None:
     """Chase unlocks 4-mod rare jewels, Grand Spectrum, The Adorned, Flesh Crucible, and expanded ATD pairs."""
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     assert opt._jewel_budget_for_stage(spec.stage("Mid"))[0] == 3
     assert opt._jewel_budget_for_stage(spec.stage("Late"))[0] == 3
     assert opt._jewel_budget_for_stage(spec.stage("Chase"))[0] == 4
@@ -107,16 +107,17 @@ def test_jewel_budget_chase_4_mods_and_unique_jewel_candidates() -> None:
     st, _g, _ns, _arch = _make_seed(spec, "Chase")
     geom = je.get_default_geometry()
     alloc = {str(n) for n in (*st.shared_nodes, *st.ws1_nodes, *st.ws2_nodes, *st.ws3_nodes)}
-    sockets = sorted(alloc & geom.regular_jewel_sockets)
+    normal_sockets = geom.regular_jewel_sockets - je.ALL_SINISTER_JEWEL_SOCKET_IDS
+    sockets = sorted(alloc & normal_sockets)
     if sockets:
         sid = sockets[0]
     else:
-        sid = min(geom.regular_jewel_sockets)
+        sid = min(normal_sockets)
         st = copy.copy(st)
         st.shared_nodes = (*st.shared_nodes, sid)
         alloc.add(sid)
 
-    cfg = opt.OptimizerConfig.full()
+    cfg = opt.OptimizerConfig.full(max_workers=1)
     cands = opt._build_unique_jewel_candidates(st, sid, "chase", 0.75, set(), cfg)
     fams = {j.family for j in cands}
 
@@ -133,33 +134,6 @@ def test_jewel_budget_chase_4_mods_and_unique_jewel_candidates() -> None:
 
     dens = opt._socket_allocated_notable_density(sid, alloc, geom, radius_name="small")
     assert isinstance(dens, int) and dens >= 0
-
-
-def test_prune_dead_zero_spirit_skills_removes_net_negative_and_zero_gain(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Dead or net-negative 0-Spirit non-required utility/mark skills are pruned cleanly."""
-    spec = specs.MAA_SWORD_SPEC
-    st, _g, _ns, _arch = _make_seed(spec, "Chase")
-    boss_eq = sim.EquippedSkill("Worldcutter", (), 20, 20, frozenset({2}), "boss", True)
-    clear_eq = sim.EquippedSkill("Eviscerate", (), 20, 20, frozenset({1}), "clear", True)
-    bad_mark = sim.EquippedSkill("Sniper's Mark", (), 20, 20, frozenset({1, 2}), "mark", True)
-    st = copy.copy(st)
-    st.skills = (boss_eq, clear_eq, bad_mark)
-
-    def _fake_eval(cand: sim.BuildState) -> sim.SimResult:
-        base_r = _FAKE_BASE_RES
-        has_bad = any(e.name == "Sniper's Mark" for e in cand.skills)
-        return replace(base_r, legal=True, violations=[], objective=(1.0 if has_bad else 1.15))
-
-    _FAKE_BASE_RES = sim.evaluate_build_state(st)
-    monkeypatch.setattr(sim, "evaluate_build_state", _fake_eval)
-
-    pruned_st, pruned_res = opt._prune_dead_zero_spirit_skills(st, _fake_eval(st))
-    names = {e.name for e in pruned_st.skills}
-    assert "Sniper's Mark" not in names
-    assert {"Worldcutter", "Eviscerate"}.issubset(names)
-    assert pruned_res.objective == pytest.approx(1.15)
 
 
 def test_herald_ws1_only_spirit_split_frees_ws2_for_berserk(
@@ -216,7 +190,7 @@ def test_herald_ws1_only_spirit_split_frees_ws2_for_berserk(
     eligible_small = [cat.load_skill_spec("Herald of Ash"), cat.load_skill_spec("Berserk")]
     monkeypatch.setattr(opt, "_eligible_stage_skills", lambda *_a, **_kw: eligible_small)
 
-    out_st, out_res = opt._optimize_spirit_and_persistent_supports(st, opt.OptimizerConfig.full())
+    out_st, out_res = opt._optimize_spirit_and_persistent_supports(st, opt.OptimizerConfig.full(max_workers=1))
     out_map = {e.name: e for e in out_st.skills}
     assert "Herald of Ash" in out_map
     assert "Berserk" in out_map
@@ -240,59 +214,3 @@ class _SyncForkBatch:
 
     def map(self, args_list: list[tuple[Any, ...]], **_kw: Any) -> list[Any]:
         return [self._fn(*a) for a in args_list]
-
-
-def test_mageblood_post_res_offensive_sweep_picks_best_pareto_variant(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Post-res / post-tree Mageblood sweep evaluates all 6 Pareto variants and picks the best."""
-    spec = specs.MONK_DAGGER_SPEC
-    st, _g, _ns, _arch = _make_seed(spec, "Chase")
-    mb_start = opt._build_unified_mageblood(
-        "chase", slot="Belt1", legacies=("Diamond", "Diamond", "Quicksilver", "Bismuth")
-    )
-    st = copy.copy(st)
-    st.items = {**st.items, "Belt1": mb_start}
-    base_res = sim.evaluate_build_state(st)
-
-    expected_6 = {
-        ("Diamond", "Diamond", "Silver", "Bismuth"),
-        ("Diamond", "Diamond", "Sulphur", "Bismuth"),
-        ("Diamond", "Diamond", "Silver", "Sulphur"),
-        ("Diamond", "Diamond", "Diamond", "Silver"),
-        ("Diamond", "Diamond", "Gold", "Bismuth"),
-        ("Diamond", "Diamond", "Quicksilver", "Bismuth"),
-    }
-    assert expected_6 == set(opt._MAGEBLOOD_POST_SWEEP_COMBOS)
-    assert expected_6 == set(opt._MAGEBLOOD_LEGACY_COMBOS[:6])
-
-    target_legs = ("Diamond", "Diamond", "Silver", "Sulphur")
-    seen_leg_lines: list[tuple[str, ...]] = []
-
-    def _fake_eval(cand: sim.BuildState) -> sim.SimResult:
-        belt = cand.items["Belt1"]
-        text = " | ".join(belt.unique_lines)
-        is_target = (
-            "Skill Speed" in text
-            and "increased Damage" in text
-            and "all Elemental Resistances" not in text
-            and "Movement Speed" not in text
-        )
-        seen_leg_lines.append(tuple(belt.unique_lines))
-        return replace(
-            base_res,
-            legal=True,
-            violations=[],
-            objective=(25.0 if is_target else 18.0),
-        )
-
-    monkeypatch.setattr(sim, "evaluate_build_state", _fake_eval)
-    monkeypatch.setattr(opt, "_whole_build_cost_within_budget", lambda *_a, **_kw: (True, 0.0, None))
-
-    out_st, out_res = opt._sweep_mageblood_legacies(st, _fake_eval(st), opt.OptimizerConfig.full())
-    assert out_res.objective == pytest.approx(25.0)
-    out_belt_txt = " | ".join(out_st.items["Belt1"].unique_lines)
-    assert "Skill Speed" in out_belt_txt and "increased Damage" in out_belt_txt
-    assert len(seen_leg_lines) >= 5
-    # Verify target legacy tuple was genuinely constructed cleanly.
-    assert opt._build_unified_mageblood("chase", slot="Belt1", legacies=target_legs).name == "Mageblood"

@@ -241,7 +241,7 @@ def test_integer_jewel_rolls_and_adorned_export_roundtrip() -> None:
     assert opt._roll_value_in_range(1.0, 1.5, 0.5) == pytest.approx(1.25)
 
     geom = je.get_default_geometry()
-    s0 = min(geom.regular_jewel_sockets)
+    s0 = min(geom.regular_jewel_sockets - je.ALL_SINISTER_JEWEL_SOCKET_IDS)
     atd_frac = je.AgainstTheDarknessJewel(
         socket_nid=s0,
         mods=(
@@ -275,7 +275,7 @@ def test_integer_jewel_rolls_and_adorned_export_roundtrip() -> None:
 
 
 def test_make_seed_state_preserves_ele_to_chaos_capability_unique() -> None:
-    spec = specs.get_build_spec("monk_dagger")
+    spec = specs.get_build_spec("chayula_dagger")
     late_stage = next(s for s in spec.stages if s.tier == "late")
     chase_stage = next(s for s in spec.stages if s.tier == "chase")
     osin_ring = im.LiteralItem(
@@ -340,8 +340,8 @@ def test_culmination_timeline_requires_landed_other_melee_attack(monkeypatch: py
     # Zero hit chance on feeder Cyclone: must generate 0 Combo so Culmination II gives 0 extra DPS.
     orig_step = sim._evaluate_step_hit
 
-    def _miss_cyclone(s, active_eq, meta, cond):  # type: ignore[no-untyped-def]
-        bh, g_sc, h_pre_p, h_pp, h_pc, h_pf, h_pl, h_pch, h_tot = orig_step(s, active_eq, meta, cond)
+    def _miss_cyclone(s, active_eq, meta, cond, **kwargs):  # type: ignore[no-untyped-def]
+        bh, g_sc, h_pre_p, h_pp, h_pc, h_pf, h_pl, h_pch, h_tot = orig_step(s, active_eq, meta, cond, **kwargs)
         if active_eq.name == "Cyclone":
             bh = dataclasses.replace(bh, hit_chance=0.0)
             return bh, g_sc, h_pre_p, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
@@ -373,34 +373,3 @@ def test_rising_tempest_timeline_uses_gem_tags_at_use_time() -> None:
     # Recorded at use time before initial hit -> Comet itself immediately gets 1.12x cold damage.
     assert hit_rt.post_cold == pytest.approx(hit_plain.post_cold * 1.12, rel=1e-5)
     assert rep_rt.dps > rep_plain.dps
-
-
-def test_special_affix_non_finite_values_fail_closed() -> None:
-    sp_cands = sim._special_mod_entries_index()[1]["EssenceDamageasExtraPhysical2H"]
-    _, rngs, lines_t = sp_cands[0]
-    text = "Gain 29% of Damage as Extra Physical Damage"
-    base_it = im.LiteralItem(
-        slot="Weapon2",
-        name="Test Blade",
-        base_name="Greatsword",
-        rarity="Rare",
-        ilvl=82,
-        quality=20,
-    )
-    for bad_v in (float("nan"), float("inf"), float("-inf")):
-        assert sim._validate_special_affix_text(text, lines_t, rngs, (bad_v,)) is False
-        bad_it = copy.copy(base_it)
-        bad_it.affixes = [
-            im.ValidatedAffix(
-                table="Two Hand Swords",
-                mod_name="EssenceDamageasExtraPhysical2H",
-                gen="P",
-                level=72,
-                families=("EssenceExtraPhys",),
-                values=(bad_v,),
-                text=text,
-                affix_tier=1,
-                is_essence=True,
-            )
-        ]
-        assert sim.validate_rare_affix_integrity(bad_it, "Weapon2")

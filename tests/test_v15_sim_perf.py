@@ -6,7 +6,6 @@ import copy
 
 import pytest
 
-from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import sustain_combat as sc
 from sebbuild_poe2.unified import optimizer as opt
@@ -14,7 +13,7 @@ from sebbuild_poe2.unified import sim, specs
 
 
 def _make_monk_late_state() -> sim.BuildState:
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     stage = spec.stage("Late")
     st, graph, _, _ = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
     nbs = list(graph.adj[spec.tree_root])
@@ -242,32 +241,6 @@ def test_leech_sustain_ledger_coalesce_and_vaal_pact() -> None:
     assert tr.active_bleed_dps(1.0) == pytest.approx(130.0)
 
 
-def test_item_cache_sig_differentiation() -> None:
-    base_kwargs = {
-        "slot": "Amulet1",
-        "rarity": "Unique",
-        "name": "Xoph's Blood",
-        "base_name": "Amber Amulet",
-        "ilvl": 82,
-        "quality": 0,
-        "req_lv": 64,
-    }
-    it_a = im.LiteralItem(**base_kwargs, req_str=10, computed_local={"a": 1.0}, computed_global={"fire_res": 20.0})
-    it_req = im.LiteralItem(**base_kwargs, req_str=50, computed_local={"a": 1.0}, computed_global={"fire_res": 20.0})
-    it_loc = im.LiteralItem(**base_kwargs, req_str=10, computed_local={"a": 2.0}, computed_global={"fire_res": 20.0})
-    it_glob = im.LiteralItem(**base_kwargs, req_str=10, computed_local={"a": 1.0}, computed_global={"fire_res": 35.0})
-
-    sig_a = sim._item_cache_sig(it_a)
-    assert sig_a != sim._item_cache_sig(it_req)
-    assert sig_a != sim._item_cache_sig(it_loc)
-    assert sig_a != sim._item_cache_sig(it_glob)
-
-    # Order-independence for dicts using frozenset
-    it_order1 = im.LiteralItem(**base_kwargs, computed_global={"fire_res": 20.0, "cold_res": 15.0})
-    it_order2 = im.LiteralItem(**base_kwargs, computed_global={"cold_res": 15.0, "fire_res": 20.0})
-    assert sim._item_cache_sig(it_order1) == sim._item_cache_sig(it_order2)
-
-
 def test_full_evaluate_build_state_monk_and_maa_ws_split_self_curse() -> None:
     monk = _make_monk_late_state()
     r_monk = sim.evaluate_build_state(monk, relax_attrs=True)
@@ -296,4 +269,12 @@ def test_full_evaluate_build_state_monk_and_maa_ws_split_self_curse() -> None:
     r_curse = sim.evaluate_build_state(maa_curse, extra_tree_stats=overcap, relax_attrs=True)
     assert r_curse.defense_ws1.phys_max_hit == pytest.approx(r_clean.defense_ws1.phys_max_hit, rel=1e-6)
     assert r_curse.defense_ws2.phys_max_hit == pytest.approx(r_clean.defense_ws2.phys_max_hit / 1.10, rel=1e-6)
-    assert r_curse.pob_ehp_est == pytest.approx(r_clean.pob_ehp_est / 1.10, rel=1e-6)
+    # Bare PoB2 Layer A stays uncursed; Layer B combat EHP applies 1.10 to Physical taken only.
+    assert r_curse.pob_ehp_est == pytest.approx(r_clean.pob_ehp_est, rel=1e-6)
+    cbt_clean = sim._estimate_combat_ehp_for_ws(
+        maa_ws, r_clean.defense_ws2, r_clean.ws2_stats, r_clean.pob_ehp_est, is_campaign=False, is_boss_ws=True
+    )
+    cbt_curse = sim._estimate_combat_ehp_for_ws(
+        maa_curse, r_curse.defense_ws2, r_curse.ws2_stats, r_curse.pob_ehp_est, is_campaign=False, is_boss_ws=True
+    )
+    assert cbt_clean / 1.10 < cbt_curse < cbt_clean

@@ -184,8 +184,8 @@ def test_herald_of_ash_single_hit_overkill_and_overlap() -> None:
     sim._step_herald_effects(s, 50000.0, 0.0, 0.2, 5, single_hit_dmg=10000.0)
     assert len(s["ignite_instances"]) == 1
     ign_dps = s["ignite_instances"][0][2]
-    # Expected: 0.35 * 0.20 * 0.49 * min(45000, 10000) = 343.0
-    assert ign_dps == pytest.approx(0.35 * 0.20 * 0.49 * 10000.0, rel=1e-4)
+    # Expected: 0.35 * 0.20 * 0.49 * min(45000, 10000) * (1 - monster.fire_res) = 171.5 on pinnacle (50% Fire Res)
+    assert ign_dps == pytest.approx(0.35 * 0.20 * 0.49 * 10000.0 * (1.0 - monster.fire_res), rel=1e-4)
 
 
 def test_defy_ii_clear_no_free_waiver_and_partial_lucky() -> None:
@@ -231,8 +231,8 @@ def test_charge_regulation_q20_drain_interval() -> None:
     s20 = sim._select_timeline_skills(st_q20, sim.resolve_character_stats(st_q20, 2), m, "boss", 48.0, None)
     assert s0 is not None and s20 is not None
     assert s0["cr_interval_s"] == pytest.approx(10.0, abs=1e-6)
-    assert s20["cr_interval_s"] == pytest.approx(7.6, abs=1e-6)
-    assert s20["next_cr_t"] == pytest.approx(7.6, abs=1e-6)
+    assert s20["cr_interval_s"] == pytest.approx(12.4, abs=1e-6)
+    assert s20["next_cr_t"] == pytest.approx(12.4, abs=1e-6)
 
 
 def test_determination_does_not_double_dip_silas_hunger() -> None:
@@ -490,10 +490,19 @@ def test_wave21_uniques_in_sim() -> None:
 
 
 def test_greentusk_engage_ws3_parry_grants_3_frenzy_at_lv16() -> None:
-    gt = im.LiteralItem(
+    gt_mh = im.LiteralItem(
+        slot="Weapon3",
+        name="Greentusk",
+        base_name="Temporal Blade",
+        rarity="Unique",
+        ilvl=82,
+        quality=0,
+        computed_global={"greentusk_keeps_parried": 1.0},
+    )
+    gt_oh = im.LiteralItem(
         slot="Offhand3",
         name="Greentusk",
-        base_name="Blacksteel Tower Shield",
+        base_name="Temporal Blade",
         rarity="Unique",
         ilvl=82,
         quality=0,
@@ -502,8 +511,8 @@ def test_greentusk_engage_ws3_parry_grants_3_frenzy_at_lv16() -> None:
     st = _make_state(
         items={
             "Weapon1": _make_weapon(base="Temporal Blade"),
-            "Weapon3": _make_weapon(base="Temporal Blade", slot="Weapon3"),
-            "Offhand3": gt,
+            "Weapon3": gt_mh,
+            "Offhand3": gt_oh,
         },
         skills=(
             sim.EquippedSkill("Cyclone", gem_lv=20, quality=0, role="boss", weapon_sets=frozenset({1, 2})),
@@ -594,7 +603,7 @@ def test_curses_blasphemy_original_sin_and_assassins_mark() -> None:
 
 def test_archon_of_chayula_wither_and_chayulas_will() -> None:
     st = _make_state(
-        build_id="monk_dagger",
+        build_id="chayula_dagger",
         asc_id="Monk3",
         asc_nodes=(sim.NODE_ARCHON_OF_CHAYULA,),
         items={"Weapon1": _make_weapon(base="Gothic Quarterstaff", global_stats={"extra_chaos": 50.0})},

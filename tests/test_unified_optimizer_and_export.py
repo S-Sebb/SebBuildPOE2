@@ -1,13 +1,13 @@
 """Fast, deterministic end-to-end tests for the unified Wave 2 optimizer, exporter, 4-pillar auditor, and CLI.
 
 Covers:
-  1. Unified optimizer (`fast` mode) on MONK_DAGGER_SPEC, MAA_SWORD_SPEC, AND a custom Ranger BuildSpec
+  1. Unified optimizer (`fast` mode) on CHAYULA_DAGGER_SPEC, MAA_SWORD_SPEC, AND a custom Ranger BuildSpec
      (zero hardcoded Monk/MAA assumptions) across representative Campaign + Endgame stages, verifying
      legality, roll_policy, positive DPS, mana/life/self-drain sustain, Late >=75% Ele Res & >=12k EHP,
      0-respec campaign progression, lossless JSON round-trip, and 4-pillar audit pass.
   2. Adversarial auditor tests injecting 7 concrete bugs and asserting every single one fails with
      CRITICAL or HIGH findings.
-  3. Unified EN (`monk_dagger`) and `zh_TW` (`maa_sword`) exporter tests (schema, balanced braces,
+  3. Unified EN (`chayula_dagger`) and `zh_TW` (`maa_sword`) exporter tests (schema, balanced braces,
      valid PoB2 XML weapon-set attributes, dual-set EHP verification wiring, zero global `BASES` mutation).
   4. CLI smoke test (`sebbuild unified ... --fast --no-upload --skip-pob-ehp --stages act1,early` + `--audit-only`).
   5. Minimal `core/` regression tests (`Weapon3`/`Offhand3` in `roll_policy` + `skill_search` kwargs).
@@ -32,8 +32,8 @@ from sebbuild_poe2.core import skill_search as sks
 from sebbuild_poe2.core import stage_export as se
 from sebbuild_poe2.core import tree_graph as tg
 from sebbuild_poe2.unified import (
+    CHAYULA_DAGGER_SPEC,
     MAA_SWORD_SPEC,
-    MONK_DAGGER_SPEC,
     EquippedSkill,
     OptimizerConfig,
     StageSpec,
@@ -163,20 +163,20 @@ def _assert_build_results_healthy(results: UnifiedBuildResults, *, expect_late: 
         assert late.sim.defense_ws1.net_fire_res_pct >= 75.0
         assert late.sim.defense_ws1.net_cold_res_pct >= 75.0
         assert late.sim.defense_ws1.net_light_res_pct >= 75.0
-        assert late.sim.pob_ehp_est >= 12000.0
+        assert late.sim.pob_ehp_est >= 15000.0
 
     # 4-pillar audit must pass cleanly
     report = audit_unified_results(results)
     assert report.passed is True, f"Audit failed: {[f for f in report.findings if f.severity in ('CRITICAL', 'HIGH')]}"
 
 
-def test_unified_optimizer_monk_dagger_and_roundtrip(monk_results: UnifiedBuildResults, tmp_path: Path) -> None:
+def test_unified_optimizer_chayula_dagger_and_roundtrip(monk_results: UnifiedBuildResults, tmp_path: Path) -> None:
     _assert_build_results_healthy(monk_results, expect_late=True)
 
     # Lossless JSON round-trip (`to_dict`/`from_dict` & `save_json`/`load_json`)
     jpath = tmp_path / "monk_unified.json"
     monk_results.save_json(jpath)
-    reloaded = UnifiedBuildResults.load_json(jpath, spec=MONK_DAGGER_SPEC)
+    reloaded = UnifiedBuildResults.load_json(jpath, spec=CHAYULA_DAGGER_SPEC)
     assert set(reloaded.stages.keys()) == set(monk_results.stages.keys())
     for k, orig in monk_results.stages.items():
         got = reloaded.stages[k]
@@ -326,7 +326,7 @@ def test_auditor_adversarial_all_seven_injected_bugs(monk_results: UnifiedBuildR
     for sl in ("BodyArmour1", "Helm1", "Gloves1", "Boots1", "Amulet1", "Ring1", "Ring2", "Belt1"):
         if sl in sr_late.state.items and sr_late.state.items[sl].rarity == "Rare":
             base_nm = sr_late.state.items[sl].base_name
-            sr_late.state.items[sl] = build_stage_rare_item(sl, base_nm, MONK_DAGGER_SPEC.stage("Mid"), "ev_es")
+            sr_late.state.items[sl] = build_stage_rare_item(sl, base_nm, CHAYULA_DAGGER_SPEC.stage("Mid"), "ev_es")
     sr_late.sim = evaluate_build_state(sr_late.state)
     assert (
         min(
@@ -404,7 +404,7 @@ def test_exporter_en_monk_dual_ehp_and_zero_global_mutation(
 
     def _mock_measure(xml_str: str) -> dict[str, float]:
         seen_xmls.append(xml_str)
-        return {"late": 14500.0, "chase": 18200.0}
+        return {"late": 16500.0, "chase": 22200.0}
 
     dual_res = verify_dual_weapon_set_pob_ehp(monk_results, measure_fn=_mock_measure)
     assert set(dual_res.keys()) == {"ws1", "ws2"}
@@ -435,12 +435,12 @@ def test_cli_unified_smoke_and_audit_only(tmp_path: Path) -> None:
     rc = cli.main(
         [
             "unified",
-            "monk_dagger",
+            "chayula_dagger",
             "--fast",
             "--no-upload",
             "--skip-pob-ehp",
             "--stages",
-            "act1,early",
+            "act1,act2",
             "--output-dir",
             str(out_dir),
             "--results-json",
@@ -449,14 +449,14 @@ def test_cli_unified_smoke_and_audit_only(tmp_path: Path) -> None:
     )
     assert rc == 0
     assert res_json.is_file()
-    assert (out_dir / "pob2" / "monk_dagger_1.0.xml").is_file()
+    assert (out_dir / "pob2" / "chayula_dagger_1.0.xml").is_file()
     assert len(list((out_dir / "stages").glob("*.build"))) == 2
 
     # Re-run with --audit-only against the saved results JSON & exported files
     rc_audit = cli.main(
         [
             "unified",
-            "monk_dagger",
+            "chayula_dagger",
             "--audit-only",
             "--output-dir",
             str(out_dir),
@@ -540,11 +540,12 @@ def test_auditor_adversarial_wave2_review_regressions(
     assert rep_xml.passed is False
     assert any(f.code == "XML_ITEMS_MISSING" and f.severity == "CRITICAL" for f in rep_xml.findings)
 
-    # (4) Act 1 with WS point > 0 -> CRITICAL WS_CAP_EXCEEDED
+    # (4) Act 1 with WS points > campaign cap (4) -> CRITICAL WS_CAP_EXCEEDED
     sub_ws = _clone_single_stage(monk_results, "Act 1")
     sr_ws = sub_ws.stage("Act 1")
-    sr_ws.state.ws1_nodes = (sr_ws.state.shared_nodes[-1],)
-    sr_ws.state.shared_nodes = sr_ws.state.shared_nodes[:-1]
+    need_n = max(1, 5 - len(sr_ws.state.ws1_nodes))
+    sr_ws.state.ws1_nodes = (*sr_ws.state.ws1_nodes, *sr_ws.state.shared_nodes[-need_n:])
+    sr_ws.state.shared_nodes = sr_ws.state.shared_nodes[:-need_n]
     rep_ws = audit_unified_results(sub_ws, recheck_optimality=False)
     assert rep_ws.passed is False
     assert any(f.code == "WS_CAP_EXCEEDED" and f.severity == "CRITICAL" for f in rep_ws.findings)
@@ -680,8 +681,8 @@ def test_dual_set_ehp_per_stage_primary_skill_validation_and_cli_safety(
     assert verify_dual_weapon_set_pob_ehp(sub_camp, measure_fn=lambda _: {}) == {}
 
     # (3) CLI safety: --fast without --output-dir or without --no-upload must abort with exit code 2
-    assert cli.main(["unified", "monk_dagger", "--fast", "--no-upload", "--stages", "act1"]) == 2
-    assert cli.main(["unified", "monk_dagger", "--fast", "--output-dir", str(tmp_path), "--stages", "act1"]) == 2
+    assert cli.main(["unified", "chayula_dagger", "--fast", "--no-upload", "--stages", "act1"]) == 2
+    assert cli.main(["unified", "chayula_dagger", "--fast", "--output-dir", str(tmp_path), "--stages", "act1"]) == 2
 
     # (4) CLI audit-before-upload: if audit fails, export_unified_build(upload=True) is NEVER called!
     upload_calls: list[bool] = []
@@ -709,7 +710,7 @@ def test_dual_set_ehp_per_stage_primary_skill_validation_and_cli_safety(
     rc_abort = cli.main(
         [
             "unified",
-            "monk_dagger",
+            "chayula_dagger",
             "--skip-pob-ehp",
             "--stages",
             "act1",
@@ -741,12 +742,12 @@ def test_wave2_round2_blockers_regressions(
         OptimizerConfig.full(stage_time_budget_s=3.0, use_live_pob_feedback=False),
         max_workers=1,
     )
-    sr_b = optimize_stage(MONK_DAGGER_SPEC, MONK_DAGGER_SPEC.stage("Act 1"), config=cfg_short)
+    sr_b = optimize_stage(CHAYULA_DAGGER_SPEC, CHAYULA_DAGGER_SPEC.stage("Act 1"), config=cfg_short)
     assert sr_b.sim.legal is True
     assert sr_b.optimality_audit is not None
     # With a 0.01s expired deadline inside _polish_and_certify_stage, audit MUST be marked incomplete (never fake pass!)
     cfg_tiny = replace(OptimizerConfig.full(stage_time_budget_s=0.01, use_live_pob_feedback=False), max_workers=1)
-    sr_tiny = optimize_stage(MONK_DAGGER_SPEC, MONK_DAGGER_SPEC.stage("Act 1"), config=cfg_tiny)
+    sr_tiny = optimize_stage(CHAYULA_DAGGER_SPEC, CHAYULA_DAGGER_SPEC.stage("Act 1"), config=cfg_tiny)
     assert sr_tiny.optimality_audit is not None
     assert sr_tiny.optimality_audit.is_provably_local_optimum is False
 
@@ -844,7 +845,7 @@ def test_wave2_round2_blockers_regressions(
     rc_missing_exp = cli.main(
         [
             "unified",
-            "monk_dagger",
+            "chayula_dagger",
             "--audit-only",
             "--output-dir",
             str(tmp_path / "empty_export_dir"),
@@ -904,7 +905,7 @@ def test_wave3_post_audit_optimizer_and_auditor_regressions(
     from sebbuild_poe2.unified import sim
 
     # 1) Ascendancy-granted skills ALWAYS get quality=0 (unblocking Into the Breach & Archon of Chayula!)
-    st_chase = MONK_DAGGER_SPEC.stage("Chase")
+    st_chase = CHAYULA_DAGGER_SPEC.stage("Chase")
     assert uopt._skill_quality(cat.load_skill_spec("Into the Breach"), st_chase) == 0
     assert uopt._skill_quality(cat.load_skill_spec("Archon of Chayula"), st_chase) == 0
     assert uopt._skill_quality(cat.load_skill_spec("Blade of Night"), st_chase) == 20
@@ -913,8 +914,8 @@ def test_wave3_post_audit_optimizer_and_auditor_regressions(
     geom = je.get_default_geometry()
     sock = min(geom.regular_jewel_sockets)
     for st_name in ("Act 2", "Early", "Mid", "Late", "Chase"):
-        st_obj = MONK_DAGGER_SPEC.stage(st_name)
-        ph = uopt._placeholder_jewel_for_stage(st_obj, sock, MONK_DAGGER_SPEC)
+        st_obj = CHAYULA_DAGGER_SPEC.stage(st_name)
+        ph = uopt._placeholder_jewel_for_stage(st_obj, sock, CHAYULA_DAGGER_SPEC)
         assert ph is not None
         tkey = f"act{st_obj.act_num}" if st_obj.act_num is not None else st_obj.tier
         assert rp.validate_jewel_roll_realism(ph, tkey) == []
@@ -980,6 +981,12 @@ def test_wave3_post_audit_optimizer_and_auditor_regressions(
     sub_2h = _clone_single_stage(maa_results, stage_2h)
     sr_2h = sub_2h.stage(stage_2h)
     assert not sr_2h.sim.ws1_stats.loadout.is_dual_wield
+    for _oh_sl in ("Offhand1", "Offhand2", "Offhand3"):
+        if _oh_sl in sr_2h.state.items and (
+            _oh_sl != "Offhand1"
+            or ucat.get_base_def(sr_2h.state.items[_oh_sl].base_name).item_class in im.WEAPON_CLASSES
+        ):
+            sr_2h.state.items.pop(_oh_sl, None)
     sr_2h.state.shared_nodes = (*sr_2h.state.shared_nodes, "3131")  # Dual Wielding Speed
     rep_2h = audit_unified_results(sub_2h, recheck_optimality=False)
     assert any(f.code == "DEAD_ARCHETYPE_PASSIVE" and f.severity == "HIGH" for f in rep_2h.findings)

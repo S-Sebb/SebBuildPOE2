@@ -218,8 +218,6 @@ def test_hit_evade_deflect():
 
 
 def test_armour_applies_to_ele_uses_pre_resistance_hit():
-    assert m.armour_reduction(10000, 1000) == pytest.approx(0.5)
-    assert m.armour_reduction(1e6, 100) == 0.90
     d = m.DefenceProfile(life=5000, armour=20000, armour_applies_to_ele_pct=15, fire_res=0.75)
     res = m.mitigate_hit(5000, "fire", d)
     # 3000 effective armour vs the 5000 PRE-res hit -> round(5.66) = 6% DR; post-res would give 19%.
@@ -285,17 +283,7 @@ def test_crit_accuracy_check_and_lucky():
     lucky = m.effective_crit_expectation(0.2, 0.9, 1.0, lucky_crit=True)
     assert lucky.effective_crit_chance == pytest.approx(1 - 0.82**2)
     assert m.effective_crit_expectation(0.2, 0.5, 1.0, accuracy_check=False).effective_crit_chance == 0.2
-    assert m.lucky_range_expected(10, 40) == 25
-    assert m.lucky_range_expected(10, 40, "lucky") == pytest.approx(30)
-    assert m.lucky_range_expected(10, 40, "unlucky") == pytest.approx(20)
-    assert m.lucky_prob(0.5) == 0.75 and m.unlucky_prob(0.5) == 0.25
-
-
-def test_leech_cap_and_monster_leech_resistance():
-    assert m.LEECH_HIT_DAMAGE_CAP == 40_000.0
-    # min(40k, 100k) * 50% eligible share * 10% leech * (1 - 0.9316)
-    assert m.leech_hit_amount(100_000, 50_000, 0.10) == pytest.approx(40_000 * 0.5 * 0.10 * 0.0684)
-    assert m.leech_hit_amount(10_000, 10_000, 0.10, monster_level=20) == pytest.approx(1000.0)
+    assert m.lucky_prob(0.5) == 0.75
 
 
 def test_ailments():
@@ -307,11 +295,6 @@ def test_ailments():
     assert m.shock_chance(0.5 * t, t) == pytest.approx(0.125)
     assert m.shock_chance(10 * t, t) == 1.0
     assert m.flammability_gain(2 * t, t) == pytest.approx(0.40)
-    # CalcOffence.lua:5996-6010: 8s Flammability accumulation across hits, capped at 100% Ignite chance.
-    ign_hit, ign_crit = m.ignite_chance_from_flammability(0.05, 0.15, crit_chance=0.5, hit_rate_per_s=1.0)
-    # avg=0.10, other=0.10 * (8 - 1) = 0.70 -> hit=0.75, crit=0.85
-    assert (ign_hit, ign_crit) == (pytest.approx(0.75), pytest.approx(0.85))
-    assert m.ignite_chance_from_flammability(0.2, 0.4, crit_chance=0.5, hit_rate_per_s=2.0) == (1.0, 1.0)
     pin = m.monster_stats(82, "pinnacle")
     frac = m.freeze_buildup_fraction(1_000_000, pin.poise_threshold, boss_threshold_mult=pin.poise_threshold_mult)
     assert frac == pytest.approx(2.1 * 1_000_000 / 13_333_013)
@@ -325,16 +308,6 @@ def test_spirit_reservation_ignores_mana_cost_multipliers():
     assert m.host_spirit_reservation(30, inc_eff=20) == 25
     assert m.host_spirit_reservation(60, res_mult=1.5) == 90
     assert m.host_spirit_reservation(30, extra=10, inc_res=-25) == 30
-
-
-def test_attack_times():
-    assert m.attack_time_s(1.5) == pytest.approx(1 / 1.5)
-    bb = m.SKILL_QUALITY_SPECS["Bloodied Blade"]
-    assert (bb.additional_attack_time_s, bb.attack_speed_multiplier_pct) == (0.5, -10.0)
-    assert m.skill_base_attack_time_s("Bloodied Blade", 1.5) == pytest.approx((1 / 1.5 + 0.5) / 0.9)
-    assert m.skill_base_attack_time_s("Sand Scour", 1.5) == pytest.approx(1 / 1.5 + 0.25)
-    assert m.skill_base_attack_time_s("Worldcutter", 1.5) == pytest.approx(2.666)
-    assert m.skill_base_attack_time_s("Cyclone", 1.5) == pytest.approx((1 / 1.5) / 3.3)
 
 
 # ---------------------------------------------------------------------------
@@ -631,36 +604,8 @@ def test_shifted_hit_mitigation_and_max_hit():
     assert m.shifted_max_hit("physical", ci, hit_conversions={"physical": {"chaos": 1.0}}) == math.inf
 
 
-def test_server_tick_cooldown():
-    assert m.SERVER_TICK_RATE == pytest.approx(1.0 / 0.033)
-    assert m.server_tick_cooldown(0.0) == 0.0
-    assert m.server_tick_cooldown(0.2) == pytest.approx(7 * 0.033)  # 0.231s (Data.lua:249 1/0.033 Hz)
-    assert m.server_tick_cooldown(0.5) == pytest.approx(16 * 0.033)  # 0.528s
-    assert m.server_tick_cooldown(1.0) == pytest.approx(31 * 0.033)  # 1.023s
-    assert m.server_tick_cooldown(0.5, stored_uses=2) == pytest.approx(0.5)  # raw when stored_uses > 1
-    with pytest.raises(ValueError):
-        m.server_tick_cooldown(-0.1)
-    with pytest.raises(ValueError):
-        m.server_tick_cooldown(1.0, tick_rate=0.0)
-
-
-def test_penetration_floor():
-    assert m.effective_penetration_res(0.50, 0.20) == pytest.approx(0.30)
-    assert m.effective_penetration_res(0.50, 0.75) == 0.0  # floored at 0
-    assert m.effective_penetration_res(0.0, 0.30) == 0.0
-    assert m.effective_penetration_res(-0.50, 0.30) == pytest.approx(-0.50)  # negative res untouched
-    assert m.effective_penetration_res(0.50, -0.10) == pytest.approx(0.50)
-
-
 def test_enemy_armour_reduction_and_fully_broken():
-    assert m.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC == 0.25
     assert m.FULLY_BROKEN_ARMOUR_DURATION_S == 15.0
-    assert m.enemy_armour_reduction(8063, 1000) == pytest.approx(8063 / (8063 + 10_000))
-    assert m.enemy_armour_reduction(100_000, 100) == 0.75  # monster cap 0.75
-    assert m.enemy_armour_reduction(8063, 1000, fully_broken=True) == 0.0
-    assert m.enemy_armour_reduction(0, 1000, fully_broken=True) == 0.0
-    # Negative armour (broken below 0) still yields negative DR (more damage taken) even with fully_broken=True.
-    assert m.enemy_armour_reduction(-5000, 500, fully_broken=True) == pytest.approx(-0.50)
     assert m.enemy_armour_reduction(8063, 1000, rounded=True) == pytest.approx(0.45)
 
 

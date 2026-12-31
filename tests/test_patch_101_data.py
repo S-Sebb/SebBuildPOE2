@@ -11,14 +11,8 @@ from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.core import tree_parser as tp
 
 
-def test_patch_101_reference_files_and_tree_truth() -> None:
-    """Priority-1 Version 1.0.1 patch notes and 5,631-node GGPK passive tree are present and parsed cleanly."""
-    pn = P.DATA_DIR / "reference" / "patch_notes" / "Version_1.0.1.txt"
-    assert pn.exists(), "Missing data/reference/patch_notes/Version_1.0.1.txt"
-    txt = pn.read_text(encoding="utf-8")
-    for tok in ("Cyclone", "Worldcutter", "Blade Vortex", "Shadow Extraction", "Enriched Bloodstone Amulet"):
-        assert tok in txt
-
+def test_patch_101_tree_truth() -> None:
+    """Priority-1 5,631-node GGPK passive tree truth and conditional/element-scoped parser isolation."""
     tree = json.loads((P.DATA_DIR / "reference" / "tree-1.0.0.json").read_text(encoding="utf-8"))
     nodes = tree["nodes"]
     assert len(nodes) == 5631
@@ -69,7 +63,10 @@ def test_unified_three_axis_expedition_criteria() -> None:
     assert fc.passes_damage_floor(8_000_000.0, 800_000.0, ref, expedition_clear_dps=1_600_000.0) is True
     assert fc.passes_damage_floor(8_000_000.0, 800_000.0, ref, expedition_clear_dps=1_400_000.0) is False
 
-    inv_res = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    from sebbuild_poe2.unified import optimizer as opt
+
+    chayula_res = opt.UnifiedBuildResults.load_json(P.CHAYULA_RESULTS_JSON)
     for st in ("early", "mid", "late", "chase"):
-        assert inv_res[st]["clearing"]["expedition_clear_dps"] > 0
-        assert inv_res[st].get("ascendancy") == "acolyte_of_chayula"
+        sr = chayula_res.stage(st)
+        assert sr.sim.expedition.dps > 0
+        assert sr.state.ascendancy_id == "Monk3"

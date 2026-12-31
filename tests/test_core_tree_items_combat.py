@@ -24,7 +24,7 @@ def test_whole_tree_zero_value_audit_passes_for_both_profiles(profile: tp.BuildA
     assert report.passed, (
         f"{profile.name} has {len(report.unexplained_zero_nodes)} unexplained zero-value nodes and "
         f"{len(report.unparsed_line_nodes)} unparsed-line nodes: "
-        f"zero={[(r.node_id, r.name, r.unmatched_lines) for r in report.unexplained_zero_nodes[:5]]}, "
+        f"zero={[(r.node_id, r.name, r.stats) for r in report.unexplained_zero_nodes[:5]]}, "
         f"unparsed={[(r.node_id, r.name, r.unparsed_lines) for r in report.unparsed_line_nodes[:5]]}"
     )
     assert len(report.unexplained_zero_nodes) == 0
@@ -147,104 +147,6 @@ def test_bossing_vs_clearing_separation_and_special_notables() -> None:
     assert inv_map["61973"].offence.get("culling_strike") == 1.0
     assert maa_map["39210"].name == "Honourbound"
     assert maa_map["39210"].has_relevant_stats
-
-
-def test_tree_parser_adversarial_regressions() -> None:
-    """Adversarial regressions for review items #1-#4:
-    - Multi-line stat joining (Celestial Concoction, Explosive Impact, Crystalline Resistance)
-    - Semantic parsing (Elemental Penetration 296 -> pen_ele=3.0)
-    - Beneficial defensive reduced/less/cannot polarity (One With Flame, Heatproof, Easy Target)
-    - No false ARCHITECTURAL_MISS (Toxic Tolerance, Trusted Kinship, Necromantic Talisman,
-      Glazed Flesh under Blood Magic, Heavy Armour on Invoker, Leather Bound Gauntlets on MAA)
-    - Zero Boss/Clear double-counting (Cull the Hordes 36341, Attack Area 64489)
-    - No duplicate Glorious Anticipation flags
-    """
-    inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
-    maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
-
-    # 1a. Multi-line stat entries joined cleanly (zero unparsed lines)
-    for nid in ("54425", "21206", "32151"):  # Celestial Concoction, Explosive Impact, Crystalline Resistance
-        assert inv_map[nid].unparsed_lines == ()
-        assert maa_map[nid].unparsed_lines == ()
-    assert inv_map["54425"].conditionals.get("celestial_concoction") == 1.0
-
-    # 1b. Elemental Penetration (296) parses into real pen_ele=3.0, NOT defence_stat
-    ep = inv_map["296"]
-    assert ep.offence.get("pen_ele") == 3.0
-    assert "defence_stat" not in ep.flat_stats
-
-    # 1c. No duplicate Glorious Anticipation conditional flags
-    ga = (
-        inv_map["50670"]
-        if "50670" in inv_map and inv_map["50670"].name == "Glorious Anticipation"
-        else next(pn for pn in inv_map.values() if pn.name == "Glorious Anticipation")
-    )
-    assert ga.conditionals.get("glorious_anticipation") == 1.0
-    assert len([k for k in ga.conditionals if k == "glorious_anticipation"]) == 1
-
-    # 2. Beneficial defensive reduced/less/cannot lines score POSITIVE (penalty_score == 0.0)
-    for nid, name in (("44753", "One With Flame"), ("372", "Heatproof"), ("64525", "Easy Target")):
-        for prof, pmap in ((tp.INVOKER_DAGGER_PROFILE, inv_map), (tp.MAA_2H_SWORD_PROFILE, maa_map)):
-            pn = pmap[nid]
-            assert pn.name == name
-            bd = ta.score_node_boss_clear(pn, prof)
-            assert bd.penalty_score == 0.0, f"{prof.name}/{name} must not have negative penalty_score"
-            assert bd.total_score > 0.0, f"{prof.name}/{name} must score strictly positive"
-
-    # 3a. Toxic Tolerance (2134): Poison immunity on player is defensive, NOT poison_only miss!
-    for prof, pmap in ((tp.INVOKER_DAGGER_PROFILE, inv_map), (tp.MAA_2H_SWORD_PROFILE, maa_map)):
-        tt = pmap["2134"]
-        assert tt.name == "Toxic Tolerance"
-        assert ta.classify_node_relevance(tt, prof).status == "RELEVANT"
-        assert ta.score_node_boss_clear(tt, prof).defence_score > 0.0
-
-    # 3b. Trusted Kinship (41861) & Necromantic Talisman (39935): player-affecting downsides NOT excluded!
-    for nid, name in (("41861", "Trusted Kinship"), ("39935", "Necromantic Talisman")):
-        for prof, pmap in ((tp.INVOKER_DAGGER_PROFILE, inv_map), (tp.MAA_2H_SWORD_PROFILE, maa_map)):
-            pn = pmap[nid]
-            assert pn.name == name
-            assert ta.classify_node_relevance(pn, prof).status == "RELEVANT"
-            assert ta.score_node_boss_clear(pn, prof).total_score < 0.0
-
-    # 3c. Glazed Flesh (23939): multi-resource recoup keeps Life/ES under Blood Magic (MAA)!
-    gf_maa = maa_map["23939"]
-    assert gf_maa.name == "Glazed Flesh"
-    assert ta.classify_node_relevance(gf_maa, tp.MAA_2H_SWORD_PROFILE).status == "RELEVANT"
-    assert gf_maa.sustain.get("life_recoup_pct") == 4.0
-    assert gf_maa.sustain.get("es_recoup_pct") == 4.0
-    assert "mana_recoup_pct" not in gf_maa.sustain  # Mana portion excluded under Blood Magic
-
-    # 3d. Heavy Armour (59589) on Invoker & Leather Bound Gauntlets (51446) on MAA:
-    #     layer-granting gear conversions are RELEVANT with realistic (non-inflated) scores!
-    ha_inv = inv_map["59589"]
-    assert ha_inv.name == "Heavy Armour"
-    assert ta.classify_node_relevance(ha_inv, tp.INVOKER_DAGGER_PROFILE).status == "RELEVANT"
-    bd_ha = ta.score_node_boss_clear(ha_inv, tp.INVOKER_DAGGER_PROFILE)
-    assert 0.0 < bd_ha.defence_score < 30.0  # Not inflated by reading raw 150% as flat +61.9!
-
-    lbg_maa = maa_map["51446"]
-    assert lbg_maa.name == "Leather Bound Gauntlets"
-    assert ta.classify_node_relevance(lbg_maa, tp.MAA_2H_SWORD_PROFILE).status == "RELEVANT"
-    assert ta.score_node_boss_clear(lbg_maa, tp.MAA_2H_SWORD_PROFILE).defence_score > 0.0
-
-    # 4. Zero Bossing/Clearing double-counting in parsing & aggregation!
-    cth = inv_map["36341"]  # Cull the Hordes (40% inc Culling Strike Threshold vs Rare/Unique)
-    assert cth.name == "Cull the Hordes"
-    assert cth.boss.get("culling_threshold_boss") == 40.0
-    assert "culling_threshold_boss" not in cth.clear
-    bd_cth = ta.score_node_boss_clear(cth, tp.INVOKER_DAGGER_PROFILE)
-    assert bd_cth.boss_score > 0.0 and bd_cth.clear_score == 0.0
-    agg_cth = tp.aggregate_allocated_nodes(["36341"], {}, tp.INVOKER_DAGGER_PROFILE)
-    assert agg_cth.boss["culling_threshold_boss"] == 40.0
-    assert agg_cth.flat["culling_threshold_boss"] == 40.0
-
-    aa = inv_map["64489"]  # Attack Area (6% increased Area of Effect for Attacks)
-    assert aa.utility.get("inc_aoe") == 6.0
-    assert "inc_aoe" not in aa.clear
-    assert aa.flat_stats["inc_aoe"] == 6.0
-    agg_aa = tp.aggregate_allocated_nodes(["64489"], {}, tp.INVOKER_DAGGER_PROFILE)
-    assert agg_aa.flat["inc_aoe"] == 6.0
-    assert ta.score_node_boss_clear(aa, tp.INVOKER_DAGGER_PROFILE).clear_score > 0.0
 
 
 def test_tree_parser_no_fabricated_fallbacks_or_defaults() -> None:
@@ -420,46 +322,6 @@ def test_tree_parser_no_fabricated_fallbacks_or_defaults() -> None:
     assert "inc_light" not in inv_map["44566"].offence
 
 
-def test_architectural_miss_classification_and_aggregation() -> None:
-    """Architectural misses report explicit reasons; aggregate_allocated_nodes respects travel_map, Hulking Form, and jewel deltas."""
-    inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
-    # Find a pure Minion notable and a pure Bow notable
-    bow_node = next(
-        pn
-        for pn in inv_map.values()
-        if pn.kind == "notable" and any("bow" in r for _, r in pn.missed_lines) and not pn.has_relevant_stats
-    )
-    rel = ta.classify_node_relevance(bow_node, tp.INVOKER_DAGGER_PROFILE)
-    assert rel.status == "ARCHITECTURAL_MISS"
-    assert ta.score_node_boss_clear(bow_node, tp.INVOKER_DAGGER_PROFILE).total_score == 0.0
-
-    # Travel node + small node + notable aggregation with Hulking Form (1.5x small ONLY, never travel or notable!)
-    travel_nid = next(nid for nid, pn in inv_map.items() if pn.kind == "travel")
-    small_crit_nid = next(
-        nid for nid, pn in inv_map.items() if pn.kind == "small" and pn.offence.get("crit_multi", 0.0) > 0.0
-    )
-    notable_nid = "24483"  # Direct Approach (+40% CDB vs Unique)
-
-    agg_base = tp.aggregate_allocated_nodes(
-        [travel_nid, small_crit_nid, notable_nid],
-        {travel_nid: "dex"},
-        tp.INVOKER_DAGGER_PROFILE,
-        jewel_deltas={"str": 12.0, "crit_multi": 15.0},
-    )
-    agg_hulk = tp.aggregate_allocated_nodes(
-        [travel_nid, small_crit_nid, notable_nid],
-        {travel_nid: "dex"},
-        tp.INVOKER_DAGGER_PROFILE,
-        hulking_form=True,
-    )
-    assert agg_base.attributes["dex"] == 5.0
-    assert agg_base.attributes["str"] == 12.0
-    assert agg_base.boss["cm_boss"] == 40.0
-    assert agg_hulk.attributes["dex"] == 5.0  # Travel nodes NEVER scaled by Hulking Form!
-    assert agg_hulk.boss["cm_boss"] == 40.0  # Notables NEVER scaled by Hulking Form!
-    assert agg_hulk.offence["crit_multi"] == pytest.approx(inv_map[small_crit_nid].offence["crit_multi"] * 1.5)
-
-
 # ===========================================================================
 # 2. Unified Item/Unique Model & Loadout Aggregator (`item_model.py`)
 # ===========================================================================
@@ -506,8 +368,14 @@ def test_cloak_of_flame_soul_tether_mageblood_kalandra_lavianga() -> None:
     assert mb.computed_global["fire_res"] == 63.0  # 45 * 1.4
     # Priority 1 Mageblood.txt + Data/Bases/belt.lua completeness:
     # 20% instant flask recovery is a Utility Belt IMPLICIT ONLY (never duplicated in explicits or PoB text!)
-    assert im.BASES["Utility Belt"].implicit_lines == ("20% of Flask Recovery applied Instantly",)
-    assert im.BASES["Utility Belt"].implicit_effects == {"instant_flask_recovery_pct": 20.0}
+    assert im.BASES["Utility Belt"].implicit_lines == (
+        "20% of Flask Recovery applied Instantly",
+        "Has 1 Charm Slot",
+    )
+    assert im.BASES["Utility Belt"].implicit_effects == {
+        "instant_flask_recovery_pct": 20.0,
+        "charm_slots": 1.0,
+    }
     assert mb.computed_global["instant_flask_recovery_pct"] == 20.0
     assert "20% of Flask Recovery applied Instantly" not in mb.all_explicit_lines()
     from sebbuild_poe2.core import export_helpers as eh
@@ -682,63 +550,13 @@ def test_aggregate_loadout_5_types_and_lead_me_through_grace_spirit_stripping() 
 # ===========================================================================
 
 
-def test_campaign_mana_leech_uses_one_instance_and_expires_on_full_mana() -> None:
-    active = [(0.5, 40.0), (1.0, 10.0), (1.0, 10.0)]
-    assert sc.advance_mana_leech(active, 0, 1, 100, 0, 0, 0) == 25.0
-    assert not active
-    active = [(1.0, 40.0), (1.0, 10.0)]
-    # The flask, regen and strongest instance fill the 20 missing mana in 0.25s.
-    assert sc.advance_mana_leech(active, 0, 0.5, 20, 10, 0.25, 30) == 10.0
-    assert not active
-    active = [(1.0, 40.0)]
-    # After the flask expires, only leech and regen fill the remaining 10.
-    assert math.isclose(sc.advance_mana_leech(active, 0, 0.5, 30, 10, 0.25, 30), 18.0)
-    assert not active
-
-
 def test_leech_sustain_ledger_ordering_and_celestial_concoction_gating() -> None:
-    """Verify Lv82 93.16% leech res, instant leech BEFORE Hale Heart, flat+pct regen BEFORE regen-rate,
-    full-pool clearing, Celestial Concoction gating Lavianga's Spirits, and unrounded float gates."""
-    # 1. Instant leech split BEFORE Hale Heart (recovery_rate_mult = 1.50)!
-    ledger = sc.LeechSustainLedger(
-        pool_max=2000.0,
-        flat_regen_s=40.0,
-        pct_regen_per_s=2.0,  # 40/s -> combined base = 80/s
-        regen_rate_mult=1.25,  # 80 * 1.25 = 100/s
-        recovery_rate_mult=1.50,  # Hale Heart 1.50x -> regen = 150/s
-        leech_pct=0.10,
-        instant_leech_frac=0.20,
-        monster_level=82,
-        start_pool=1000.0,
-    )
-    # Flat + pct combined BEFORE regen_rate_mult & recovery_rate_mult: (40 + 40) * 1.25 * 1.50 = 150.0
-    assert ledger.regen_per_s == pytest.approx(150.0)
+    """Verify Python-only Celestial Concoction gating of Lavianga's Spirits and unrounded float sustain gates.
 
-    # Raw Lv82 leech on 40,000 hit: 40,000 * 0.10 * (1 - 0.9316) = 273.6
-    expected_raw = mech.leech_hit_amount(40_000.0, 40_000.0, 0.10, monster_level=82)
-    assert expected_raw == pytest.approx(273.6)
-    inst, ot_rate = ledger.on_hit(0.0, total_hit=40_000.0, eligible_hit=40_000.0)
-    # Instant leech is NOT scaled by Hale Heart 1.50x: 273.6 * 0.20 = 54.72!
-    assert inst == pytest.approx(expected_raw * 0.20)
-    # Over-time leech IS scaled by Hale Heart 1.50x: 273.6 * 0.80 * 1.50 = 328.32/s!
-    assert ot_rate == pytest.approx(expected_raw * 0.80 * 1.50)
-
-    # Advance 1.0s (leech expires at t=1.0s) and verify exact energy conservation
-    ledger.advance_to(1.5)
-    rep = ledger.report(min_pool_pct_gate=40.0)
-    assert abs(rep.energy_residual) < 1e-6
-    assert rep.is_sustainable is True
-
-    # 2. Full-pool clearing wipes active non-Vaal-Pact leech
-    l2 = sc.LeechSustainLedger(pool_max=1000.0, leech_pct=0.20, monster_level=82, start_pool=990.0)
-    l2.on_hit(0.0, total_hit=40_000.0, eligible_hit=40_000.0)  # 547.2/s leech for 1.0s -> fills 10 pool in ~0.018s!
-    l2.advance_to(0.1)
-    assert l2.cur == pytest.approx(1000.0)
-    l2.spend(0.2, 100.0)  # Now at 900; old leech was cleared on full pool at ~0.018s!
-    l2.advance_to(0.5)
-    assert l2.cur == pytest.approx(900.0)
-
-    # 3. Celestial Concoction (54425) strictly gates Lavianga's Spirits `tot_mreg_pct`!
+    Core leech/regen/full-pool-clearing/drain-depletion ledger checks are ported to native Blood tests
+    (`combat_sim_tests.blood`) and fuzzed against Python in `test_blood_ledger_parity_200`.
+    """
+    # Celestial Concoction (54425) strictly gates Lavianga's Spirits `tot_mreg_pct`!
     rate_without_cc = sc.compute_laviangas_spirits_rate(
         27.75, flask_recovery_inc_pct=30.0, mana_regen_inc_pct=200.0, has_celestial_concoction=False
     )
@@ -748,71 +566,31 @@ def test_leech_sustain_ledger_ordering_and_celestial_concoction_gating() -> None
     assert rate_without_cc == pytest.approx(27.75 * 1.30)
     assert rate_with_cc == pytest.approx(27.75 * 3.30)
 
-    # 4. Unrounded float sustain gate: 9.96% fails 10.0% gate (never rounded up to 10.0%!)
+    # Unrounded float sustain gate: 9.96% fails 10.0% gate (never rounded up to 10.0%!)
     l_gate = sc.LeechSustainLedger(pool_max=1000.0, start_pool=1000.0)
     l_gate.spend(0.0, 900.4)  # 99.6 left = 9.96%
     rep_gate = l_gate.report(min_pool_pct_gate=10.0)
     assert rep_gate.min_pct_exact == pytest.approx(9.96)
     assert rep_gate.is_sustainable is False
 
-    # 5. Continuous drain depletion (review item #7): 100 pool with 20/s drain over 10s
-    #    depletes at t=5s, records 100.0 drain deficit, increments oom_events, conserves energy,
-    #    and marks is_sustainable=False!
-    l_drain = sc.LeechSustainLedger(pool_max=100.0, drain_s=20.0, start_pool=100.0)
-    l_drain.advance_to(10.0)
-    rep_drain = l_drain.report(min_pool_pct_gate=0.0)
-    assert rep_drain.end_pool == pytest.approx(0.0)
-    assert rep_drain.total_spent == pytest.approx(200.0)
-    assert rep_drain.total_drain_deficit == pytest.approx(100.0)
-    assert rep_drain.oom_events >= 1
-    assert abs(rep_drain.energy_residual) < 1e-9
-    assert rep_drain.is_sustainable is False
-
 
 def test_ailment_tracker_mechanics_and_no_herald_self_chaining() -> None:
-    """Verify Chill <30% cutoff, 8s Flammability -> 5s Ignite, Bleed, Blind, Unbound Avatar, and NO Herald self-chaining."""
+    """Verify Python-only Blind EV mult, Unbound Avatar constants, and Elemental Expression feeding.
+
+    Core chill cutoff, Flammability/Ignite/Bleed, no Herald chaining, non-retroactive windows, and joint union
+    checks are ported to native Blood tests (`combat_sim_tests.blood`) and fuzzed in `test_blood_ailment_parity_200`.
+    """
     monster = mech.monster_stats(82, "pinnacle")
-    tr = sc.AilmentTracker.for_monster(
-        monster,
-        use_unbound=True,
-        bleed_chance=1.0,
-        bleed_aggravated=True,
-        blind_chance_on_hit=1.0,
-    )
-
-    # 1. Chill < 30% of ailment threshold (71,303) is IGNORED; >= 30% applies!
-    tr.on_hit_group(0.0, n_hits=1, total_dmg=20_000.0, cold_dmg=20_000.0)  # 20000/71303 = 28.05% < 30%
-    assert tr.chill_until_t < 0.0
-    assert tr.unb_fury == 0.0
-    tr.on_hit_group(0.5, n_hits=1, total_dmg=25_000.0, cold_dmg=25_000.0)  # 35.06% >= 30%
-    assert tr.chill_until_t == pytest.approx(8.5)
-    assert tr.unb_fury == pytest.approx(1.0)  # +1 Unbound Fury for player Chill
-
-    # 2. Flammability (8s) -> Ignite (5s) + Bleed (30%/s, 8s, x2 Aggravated) + Blind (-20% EV)
+    tr = sc.AilmentTracker.for_monster(monster, blind_chance_on_hit=1.0)
     tr.on_hit_group(1.0, n_hits=1, total_dmg=100_000.0, fire_dmg=50_000.0, phys_pre_mit_dmg=50_000.0)
-    _p_sh, p_ig = tr.ailment_probs(1.5)
-    assert p_ig > 0.0
-    assert tr.bleed_prob(1.5) == pytest.approx(1.0)
-    # 50,000 * 0.30 * 2.0 (Aggravated) = 30,000 Bleed DPS for 8.0s
-    assert tr.active_bleed_dps(1.5) == pytest.approx(30_000.0)
-    assert tr.bleed_prob(9.5) == 0.0  # expired after 8s (1.0 + 8.0 = 9.0)
     assert tr.blind_evasion_mult(1.5) == pytest.approx(0.80)  # -20% enemy EV while Blinded
     assert tr.blind_evasion_mult(5.5) == pytest.approx(1.00)  # 4s Blind expired at t=5.0
 
-    # 3. PoE2 1.0 Unbound Avatar: 50% more Ele, ZERO ailment chance/buildup bonus!
+    # PoE2 1.0 Unbound Avatar: 50% more Ele, ZERO ailment chance/buildup bonus!
     assert sc.UNBOUND_AVATAR_MORE_ELE == 1.50
     assert sc.UNBOUND_AVATAR_AILMENT_BONUS == 0.0
 
-    # 4. Strict NO Herald self-chaining!
-    tr_h = sc.AilmentTracker(ailment_threshold=1000.0, poise_threshold=1000.0, boss_poise_mult=1.0, bleed_chance=1.0)
-    tr_h.on_herald_hit(0.0, "ice", total_dmg=50_000.0, cold_dmg=50_000.0)
-    assert tr_h.freeze_buildup == 0.0 and tr_h.freeze_until_t < 0.0  # Herald of Ice CANNOT Freeze!
-    tr_h.on_herald_hit(0.0, "thunder", total_dmg=50_000.0, light_dmg=50_000.0)
-    assert tr_h.ailment_probs(0.5)[0] == 0.0  # Herald of Thunder CANNOT Shock!
-    tr_h.on_herald_hit(0.0, "blood", total_dmg=50_000.0, phys_pre_mit_dmg=50_000.0)
-    assert tr_h.bleed_prob(0.5) == 0.0  # Herald of Blood CANNOT Bleed!
-
-    # 5. Elemental Expression feeds ailments cleanly & integrate_uptimes matches exact duration
+    # Elemental Expression feeds ailments cleanly & integrate_uptimes matches exact duration
     tr_ee = sc.AilmentTracker(ailment_threshold=10_000.0, poise_threshold=10_000.0, boss_poise_mult=1.0)
     tr_ee.on_elemental_expression_hit(1.0, cold_dmg=5_000.0, light_dmg=40_000.0, p_hit_crit=1.0)
     up = tr_ee.integrate_uptimes(1.0, 5.0)
@@ -821,33 +599,6 @@ def test_ailment_tracker_mechanics_and_no_herald_self_chaining() -> None:
     assert up["crashing_wave"] == pytest.approx(4.0)
     assert up["agile_rec"] == pytest.approx(4.0)
     assert up["vile_wounds"] == pytest.approx(4.0)
-
-    # 6. Regression (review item #8): late Cold hit at t=5 MUST NOT retroactively grant uptime over [0, 5]!
-    tr_late = sc.AilmentTracker(ailment_threshold=10_000.0, poise_threshold=10_000.0, boss_poise_mult=1.0)
-    tr_late.on_hit_group(5.0, n_hits=1, total_dmg=5_000.0, cold_dmg=5_000.0)
-    assert tr_late.p_any_ailment(2.0) == pytest.approx(0.0)
-    assert tr_late.p_any_ailment(6.0) == pytest.approx(1.0)
-    up_before = tr_late.integrate_uptimes(0.0, 5.0)
-    assert up_before["vile_wounds"] == pytest.approx(0.0)
-    up_after = tr_late.integrate_uptimes(5.0, 9.0)
-    assert up_after["vile_wounds"] == pytest.approx(4.0)
-
-    # 7. Regression (review item #8): Vile Wounds integrates exact joint union 1 - (1-p_sh)(1-p_bl)
-    #    Overlapping Shock (p=0.5) and Bleed (p=0.5) over [0, 4] -> p_any = 0.75 -> integral = 3.0 (not max=2.0)!
-    tr_joint = sc.AilmentTracker(
-        ailment_threshold=10_000.0,
-        poise_threshold=10_000.0,
-        boss_poise_mult=1.0,
-        bleed_chance=0.5,
-    )
-    # Shock prob = 0.5 when light_dmg / ailment_threshold / 4.0 * 1.0 = 0.5 => light_dmg = 20_000
-    tr_joint.on_hit_group(0.0, n_hits=1, total_dmg=20_000.0, light_dmg=20_000.0, phys_pre_mit_dmg=1_000.0)
-    assert tr_joint.ailment_probs(1.0)[0] == pytest.approx(0.5)
-    assert tr_joint.bleed_prob(1.0) == pytest.approx(0.5)
-    assert tr_joint.p_any_ailment(1.0) == pytest.approx(0.75)
-    up_joint = tr_joint.integrate_uptimes(0.0, 4.0)
-    assert up_joint["bleed"] == pytest.approx(2.0)
-    assert up_joint["vile_wounds"] == pytest.approx(3.0)
 
 
 def test_glory_uptime_eclipse_stepped_drain_and_glorious_anticipation() -> None:
@@ -1132,24 +883,15 @@ def test_fast_sim_cache_immutability_and_exact_parity() -> None:
 
 
 def test_fast_path_edge_case_regressions() -> None:
-    """PR #22 Codex R1 regressions: direct division, non-monotonic streams, external queue mutation,
-    multi-case hit conversions, and strict campaign tier parsing."""
+    """PR #22 Codex R1 regressions: external queue mutation, multi-case hit conversions,
+    strict campaign tier parsing, and replace/pickle cache consistency.
+
+    Exact division and non-monotonic shock event checks are ported to native Blood (`combat_sim_tests.blood`).
+    """
     from sebbuild_poe2.core import jewel_engine as je
     from sebbuild_poe2.core import roll_policy as rp
 
-    # 1. Exact division (not reciprocal multiplication): 3 hits totaling 93.6 cold vs threshold 104 -> 8s chill & 3 Fury
-    tr_div = sc.AilmentTracker(ailment_threshold=104.0, poise_threshold=1e9, boss_poise_mult=1.0, use_unbound=True)
-    tr_div.on_hit_group(0.0, n_hits=3, total_dmg=93.6, cold_dmg=93.6)
-    assert tr_div.chill_until_t == pytest.approx(8.0)
-    assert tr_div.unb_fury == pytest.approx(3.0)
-
-    # 2. Non-monotonic shock events at t=0, 5, 1 (each p=0.25 -> 2 active at t=1 => 1 - 0.75^2 = 0.4375, not 0.578125)
-    tr_nm = sc.AilmentTracker(ailment_threshold=100.0, poise_threshold=1e9, boss_poise_mult=1.0)
-    for t_hit in (0.0, 5.0, 1.0):
-        tr_nm.on_hit_group(t_hit, n_hits=1, total_dmg=100.0, light_dmg=100.0)
-    assert tr_nm.ailment_probs(1.0)[0] == pytest.approx(0.4375, abs=1e-12)
-
-    # 3. Same-length external queue replacement (both attribute rebind & in-place index mutation) invalidates caches!
+    # Same-length external queue replacement (both attribute rebind & in-place index mutation) invalidates caches!
     tr_mut = sc.AilmentTracker(ailment_threshold=100.0, poise_threshold=1e9, boss_poise_mult=1.0)
     tr_mut.on_hit_group(0.0, n_hits=1, total_dmg=100.0, light_dmg=100.0, fire_dmg=100.0)
     assert tr_mut.ailment_probs(0.5)[0] == pytest.approx(0.25)

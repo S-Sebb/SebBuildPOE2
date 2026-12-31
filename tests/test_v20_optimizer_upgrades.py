@@ -19,7 +19,14 @@ from sebbuild_poe2.unified import optimizer as opt
 from sebbuild_poe2.unified.specs import get_build_spec
 
 
-def _make_state(build_id: str = "monk_dagger", stage_key: str | int = "late") -> tuple[sim.BuildState, Any, Any, str]:
+def _clone_late_bundle(bundle: tuple[sim.BuildState, Any, Any, str]) -> tuple[sim.BuildState, Any, Any, str]:
+    st, g, ns, arch = bundle
+    return copy.deepcopy(st), g, ns, arch
+
+
+def _make_state(
+    build_id: str = "chayula_dagger", stage_key: str | int = "late"
+) -> tuple[sim.BuildState, Any, Any, str]:
     spec = get_build_spec(build_id)
     stage = spec.stage(stage_key)
     cfg = replace(
@@ -100,9 +107,12 @@ def _attach_two_sockets(state: sim.BuildState, graph: Any) -> sim.BuildState:
 # ---------------------------------------------------------------------------
 
 
-def test_mmkp_phase_c3_coupled_reallocation_and_kalandra_ring_pair(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_mmkp_phase_c3_coupled_reallocation_and_kalandra_ring_pair(
+    monkeypatch: pytest.MonkeyPatch,
+    v20_monk_late_bundle: tuple[sim.BuildState, Any, Any, str],
+) -> None:
     """Phase C3 solves multi-slot 1-up-2-down budget reallocation and couples Kalandra's Touch via build_ring_pair_group."""
-    st, _g, _ns, _arch = _make_state("monk_dagger", "late")
+    st, _g, _ns, _arch = _clone_late_bundle(v20_monk_late_bundle)
     # Ensure baseline has a legal rare Ring1/Ring2, Gloves1, Boots1 and tighten budget cap tightly around current cost.
     base_res = sim.evaluate_build_state(st)
     _, cur_tot, _ = opt._whole_build_cost_within_budget(st, st.stage)
@@ -273,9 +283,12 @@ def test_mmkp_phase_c3_coupled_reallocation_and_kalandra_ring_pair(monkeypatch: 
     assert opt._free_search_score(out_res, out_st.stage) > base_sc + 1e-6
 
 
-def test_mmkp_budget_repair_stays_under_cap_with_better_objective(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_mmkp_budget_repair_stays_under_cap_with_better_objective(
+    monkeypatch: pytest.MonkeyPatch,
+    v20_monk_late_bundle: tuple[sim.BuildState, Any, Any, str],
+) -> None:
     """_repair_whole_build_budget runs MMKP budget-optimal downgrade pass and beats greedy primary-weapon stripping."""
-    st, _g, _ns, _arch = _make_state("monk_dagger", "late")
+    st, _g, _ns, _arch = _clone_late_bundle(v20_monk_late_bundle)
     # Put an expensive rare weapon + expensive boots/helm, then set cap so downgrading boots+helm keeps weapon intact.
     _ok0, tot0, bd0 = opt._whole_build_cost_within_budget(st, st.stage)
     assert bd0 is not None
@@ -309,9 +322,12 @@ def test_mmkp_budget_repair_stays_under_cap_with_better_objective(monkeypatch: p
 # ---------------------------------------------------------------------------
 
 
-def test_joint_multisocket_jewel_assignment_respects_limit1_and_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_joint_multisocket_jewel_assignment_respects_limit1_and_budget(
+    monkeypatch: pytest.MonkeyPatch,
+    v20_monk_late_bundle: tuple[sim.BuildState, Any, Any, str],
+) -> None:
     """Joint multi-socket jewel assignment uses mmkp.solve_mmkp_topk, respects Limit: 1, loadout validity, and budget."""
-    st, g, _ns, _arch = _make_state("monk_dagger", "late")
+    st, g, _ns, _arch = _clone_late_bundle(v20_monk_late_bundle)
     st2 = _attach_two_sockets(st, g)
     geom = je.get_default_geometry()
     alloc_socks = set(st2.shared_nodes) & geom.regular_jewel_sockets
@@ -351,9 +367,11 @@ def test_joint_multisocket_jewel_assignment_respects_limit1_and_budget(monkeypat
     assert isinstance(out_res, sim.SimResult)
 
 
-def test_real_jacobian_ranks_from_nothing_and_controlled_metamorphosis() -> None:
+def test_real_jacobian_ranks_from_nothing_and_controlled_metamorphosis(
+    v20_monk_late_bundle: tuple[sim.BuildState, Any, Any, str],
+) -> None:
     """_compute_live_jewel_node_weights produces non-zero Jacobian weights and drives From Nothing / CM ranking."""
-    st, g, ns, _arch = _make_state("monk_dagger", "late")
+    st, g, ns, _arch = _clone_late_bundle(v20_monk_late_bundle)
     st2 = _attach_two_sockets(st, g)
     geom = je.get_default_geometry()
     sid = opt._sorted_nodes(set(st2.shared_nodes) & geom.regular_jewel_sockets)[0]
@@ -402,9 +420,62 @@ def test_real_jacobian_ranks_from_nothing_and_controlled_metamorphosis() -> None
     assert fn_a and fn_a[0] == ks_a, f"Expected Jacobian weights to rank {ks_a} first, got {fn_a}"
     assert fn_b and fn_b[0] == ks_b, f"Expected Jacobian weights to rank {ks_b} first, got {fn_b}"
 
-    # Verify Controlled Metamorphosis candidates are also generated using node_weights.
-    cm_cands = [j for j in cands_a if isinstance(j, je.ControlledMetamorphosisJewel)]
-    assert cm_cands, "Expected ControlledMetamorphosisJewel candidates to be generated"
+    # Verify Controlled Metamorphosis rejects 0-weight notables and selects positive-weight CM-ring notables.
+    cm_cands_zero = [j for j in cands_a if isinstance(j, je.ControlledMetamorphosisJewel)]
+    assert not cm_cands_zero or all(any(w_prefer_a.get(n, 0.0) > 1e-9 for n in g.nodes) for _ in cm_cands_zero)
+    from sebbuild_poe2.core import scoring as _scoring
+
+    cm_dead = opt.dead_archetype_node_ids(st2.spec, st2.skills, items=st2.items)
+    cm_alloc_t = {
+        str(n)
+        for n in (
+            *st2.shared_nodes,
+            *st2.ws1_nodes,
+            *st2.ws2_nodes,
+            *st2.ws3_nodes,
+            *st2.disconnected_nodes,
+        )
+    }
+    if st2.anoint_node:
+        cm_alloc_t.add(str(st2.anoint_node))
+    import math as _math
+
+    geom_cm = je.get_default_geometry()
+    ele_lo, ele_hi = je.CONTROLLED_METAMORPHOSIS_ELE_RES_RANGE
+    cm_ele_pen = float(
+        max(
+            int(ele_lo),
+            min(int(ele_hi), _math.floor(float(ele_lo) + (float(ele_hi) - float(ele_lo)) * float(rq) + 1e-9)),
+        )
+    )
+    late_cap = float(je.TIER_JEWEL_BUDGETS["late"].max_single_div)
+    cm_ring_nids: list[str] = []
+    for rn in sorted(je.CONTROLLED_METAMORPHOSIS_BASE_RINGS.keys()):
+        if (
+            je.estimate_jewel_price_div(je.ControlledMetamorphosisJewel(rn, sid, cm_ele_pen, 0.0), geom=geom_cm)
+            > late_cap + 1e-9
+        ):
+            continue
+        try:
+            ul = geom_cm.controlled_metamorphosis_allocatable(sid, rn, ascendancy_id=st2.ascendancy_id)
+        except (KeyError, ValueError):
+            continue
+        cm_ring_nids.extend(
+            str(n)
+            for n in sorted(ul, key=str)
+            if geom_cm.nodes.get(str(n), {}).get("isNotable")
+            and str(n) not in cm_alloc_t
+            and str(n) not in cm_dead
+            and str(n) not in _scoring.BANNED_PLAYFEEL_KEYSTONES
+        )
+        if cm_ring_nids:
+            break
+    assert cm_ring_nids
+    w_cm = {n: 0.0 for n in g.eff_nodes}
+    w_cm[cm_ring_nids[0]] = 50.0
+    cands_cm = opt._build_unique_jewel_candidates(st2, sid, "late", rq, set(), cfg, node_weights=w_cm)
+    cm_cands = [j for j in cands_cm if isinstance(j, je.ControlledMetamorphosisJewel)]
+    assert cm_cands, "Expected ControlledMetamorphosisJewel candidates when a CM-ring notable has positive weight"
 
 
 # ---------------------------------------------------------------------------
@@ -412,9 +483,11 @@ def test_real_jacobian_ranks_from_nothing_and_controlled_metamorphosis() -> None
 # ---------------------------------------------------------------------------
 
 
-def test_map_elites_niche_key_classification_and_diversity_retention() -> None:
+def test_map_elites_niche_key_classification_and_diversity_retention(
+    v20_monk_late_bundle: tuple[sim.BuildState, Any, Any, str],
+) -> None:
     """_classify_gear_niche distinguishes defence/weapon/ascendancy/unique niches and _optimize_gear_beam preserves them."""
-    st, _g, _ns, _arch = _make_state("monk_dagger", "late")
+    st, _g, _ns, _arch = _clone_late_bundle(v20_monk_late_bundle)
     st_rare = copy.copy(st)
     st_rare.items = {sl: (replace(it, rarity="Rare") if it.rarity == "Unique" else it) for sl, it in st.items.items()}
     nk_base = opt._classify_gear_niche(st_rare, "ev_es", "phys_crit")
@@ -438,16 +511,19 @@ def test_map_elites_niche_key_classification_and_diversity_retention() -> None:
     assert nk_osin != nk_base
 
     # Run lightweight gear beam with return_pool=True and confirm distinct NicheKeys survive in pool_out.
-    cfg = replace(opt.OptimizerConfig.fast(), max_workers=1, beam_rounds=1)
+    cfg = replace(opt.OptimizerConfig.fast(), max_workers=2, beam_rounds=1, stage_time_budget_s=15.0)
     _bst, _bres, _barch, pool_out = opt._optimize_gear_beam(st, cfg, return_pool=True)
     assert pool_out
     niches_in_pool = {opt._classify_gear_niche(s_p, a_p) for s_p, _r_p, a_p in pool_out}
     assert len(niches_in_pool) >= 2, f"Expected multiple NicheKeys retained in pool_out, got {niches_in_pool}"
 
 
-def test_fi2pop_infeasible_bridge_rescues_near_legal_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fi2pop_infeasible_bridge_rescues_near_legal_candidate(
+    monkeypatch: pytest.MonkeyPatch,
+    v20_monk_late_bundle: tuple[sim.BuildState, Any, Any, str],
+) -> None:
     """FI-2Pop infeasible_bridge rescues a high-DPS near-legal candidate via coupled rune/travel repair before eps=0 selection."""
-    st, _g, _ns, arch = _make_state("monk_dagger", "late")
+    st, _g, _ns, arch = _clone_late_bundle(v20_monk_late_bundle)
     # Make a clean legal baseline (incumbent) with slightly lower DPS.
     st_legal = copy.copy(st)
     res_legal = sim.evaluate_build_state(st_legal)
@@ -560,7 +636,7 @@ def test_fi2pop_infeasible_bridge_rescues_near_legal_candidate(monkeypatch: pyte
 
 def test_campaign_target_spine_incorporates_act6_and_early(monkeypatch: pytest.MonkeyPatch) -> None:
     """_compute_campaign_target_spine solves both Act 6 and Early when early_stage is provided."""
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     act6 = spec.stage(6)
     early = spec.stage("early")
     cfg = replace(opt.OptimizerConfig.fast(), max_workers=1, stage_time_budget_s=30.0)
@@ -596,7 +672,7 @@ def test_campaign_target_spine_incorporates_act6_and_early(monkeypatch: pytest.M
 
 def test_polish_and_certify_uses_delta_eval_with_exact_parity_and_refresh(monkeypatch: pytest.MonkeyPatch) -> None:
     """_polish_and_certify_stage screens passive swaps via EvalBaseContext, refreshes on commit, and matches full sim."""
-    st, g, ns, _arch = _make_state("monk_dagger", 1)  # Act 1: small fast tree for rapid certification
+    st, g, ns, _arch = _make_state("chayula_dagger", 1)  # Act 1: small fast tree for rapid certification
     cfg = replace(
         opt.OptimizerConfig.fast(),
         max_workers=1,
@@ -640,10 +716,13 @@ def test_polish_and_certify_uses_delta_eval_with_exact_parity_and_refresh(monkey
 # ---------------------------------------------------------------------------
 
 
-def test_optimize_passive_tree_threads_wave20a_flags_and_socket_bonuses(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_optimize_passive_tree_threads_wave20a_flags_and_socket_bonuses(
+    monkeypatch: pytest.MonkeyPatch,
+    v20_monk_late_bundle: tuple[sim.BuildState, Any, Any, str],
+) -> None:
     """_optimize_passive_tree passes socket_radius_bonuses and enables TR/PR/LNS in full mode only."""
-    st_late, g_late, ns_late, _arch = _make_state("monk_dagger", "late")
-    st_act1, g_act1, ns_act1, _ = _make_state("monk_dagger", 1)
+    st_late, g_late, ns_late, _arch = _clone_late_bundle(v20_monk_late_bundle)
+    st_act1, g_act1, ns_act1, _ = _make_state("chayula_dagger", 1)
 
     # Socket radius bonuses active in Late, empty in Act 1.
     bonuses_late = opt._compute_socket_radius_bonuses(st_late, g_late, ns_late)

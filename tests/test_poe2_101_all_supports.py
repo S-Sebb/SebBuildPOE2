@@ -706,7 +706,7 @@ def test_round1_normalizer_skill_search_zh_tw_and_shortlist_recall() -> None:
     assert zh["Shock Conduction II"] == "感電傳導 II"
     assert zh["Thrill of the Kill II"] == "殺戮渴望 II"
 
-    # 4. `_shortlist_supports` 100% top-5 real-sim recall across monk_dagger, maa_sword, Cyclone, Lightning Arrow, Comet!
+    # 4. `_shortlist_supports` 100% top-5 real-sim recall across chayula_dagger, maa_sword, Cyclone, Lightning Arrow, Comet!
     all_sups = tuple(sup_cat.keys())
     stg_rich = replace(_stage("chase"), budget_cap_div=5000.0)
     monster = mech.monster_stats(82, "standard_boss")
@@ -728,7 +728,14 @@ def test_round1_normalizer_skill_search_zh_tw_and_shortlist_recall() -> None:
             if not sup_cat[s].sim_modeled:
                 continue
             h = sim.evaluate_skill_hit(ws, sim.EquippedSkill(sk, (s,), 20, 0, frozenset({1, 2}), "boss", True), monster)
-            ranked.append(((h.total_post_mit / max(h.attack_time_s, 0.01)) / bd if bd else 0.0, s))
+            ranked.append(
+                (
+                    (h.total_post_mit / max(h.attack_time_s, float(sup_cat[s].cooldown_s or 0.0), 0.01)) / bd
+                    if bd
+                    else 0.0,
+                    s,
+                )
+            )
         ranked.sort(reverse=True)
         top5 = [s for _, s in ranked[:5]]
         missed = [s for s in top5 if s not in sh]
@@ -929,11 +936,12 @@ def test_round2_fluke_and_ixchel_per_meta_scoping_no_cross_meta_leak() -> None:
         h_both_linked = sim.evaluate_skill_hit(ws_both, eq_child_linked, monster, triggered_by_meta=True)
         h_both_unlinked = sim.evaluate_skill_hit(ws_both, eq_child_unlinked, monster, triggered_by_meta=True)
 
-        # Two meta skills both with Fluke / Ixchel's Torment MUST stay at 1.10x dmg & 0.90x cost (NOT 1.21x / 0.81x)!
+        # Two meta skills both with Fluke / Ixchel's Torment MUST stay at 1.10x dmg & 0.90x cost when linked;
+        # an unlinked child with ambiguous multiple meta hosts fails closed to 1.00x (R19 fix).
         assert h_both_linked.post_cold == pytest.approx(h_0.post_cold * 1.10, rel=1e-5)
         assert h_both_linked.mana_cost == pytest.approx(h_0.mana_cost * 0.90, rel=1e-5)
-        assert h_both_unlinked.post_cold == pytest.approx(h_0.post_cold * 1.10, rel=1e-5)
-        assert h_both_unlinked.mana_cost == pytest.approx(h_0.mana_cost * 0.90, rel=1e-5)
+        assert h_both_unlinked.post_cold == pytest.approx(h_0.post_cold, rel=1e-5)
+        assert h_both_unlinked.mana_cost == pytest.approx(h_0.mana_cost, rel=1e-5)
 
         # Child explicitly hosted by an UNSUPPORTED 2nd meta skill MUST get 1.00x (zero leak from Cast on Critical!).
         ws_only_coc = sim.resolve_character_stats(_make_state((eq_coc_s, eq_coea_0, eq_child_other)), weapon_set=1)

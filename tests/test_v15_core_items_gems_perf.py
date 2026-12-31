@@ -2,43 +2,11 @@
 
 from __future__ import annotations
 
-import unicodedata
-
 import pytest
 
-from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import roll_policy as rp
-from sebbuild_poe2.core import skill_search as sks
 from sebbuild_poe2.core import validators as val
-
-
-def _ref_norm_key(text: str) -> str:
-    folded = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode("ascii")
-    return " ".join(folded.strip().lower().split())
-
-
-@pytest.mark.parametrize(
-    "raw",
-    [
-        "Iron Rune",
-        "  Iron Rune  ",
-        "Mjölner",
-        "Oisín's Oath",
-        "Atalui's\tBloodletting",
-        "Cast  on\nCritical\r\nStrike",
-        "Foo\vBar\fBaz",
-        "",
-        "   \t\n  ",
-        "Brutality II",
-        "Ailith's Chimes (Weapon)",
-        "Catha's Brilliance",
-    ],
-)
-def test_norm_key_parity(raw: str) -> None:
-    expected = _ref_norm_key(raw)
-    assert gm._norm_key(raw) == expected
-    assert val._norm_key(raw) == expected
 
 
 def test_parse_mod_line_additive_overwrite_max_error_and_mutability() -> None:
@@ -152,83 +120,6 @@ def test_aggregate_loadout_kalandra_morior_atziri_and_limited_augments() -> None
     assert agg_lmg.stripped_equipment_spirit == pytest.approx(20.0)
 
 
-def test_gem_meta_derived_fields_and_get_gem_meta_fast_path() -> None:
-    cat = gm.load_all_gem_meta()
-    assert len(cat) > 300
-    for name, meta in cat.items():
-        assert meta.norm_name == _ref_norm_key(meta.name)
-        assert meta.lower_skill_types == frozenset(t.strip().lower() for t in meta.skill_types)
-        # Verify fast path when passing `meta=cat`
-        if name.isascii():
-            assert gm.get_gem_meta(name.upper(), meta=cat) is meta
-    # Diacritic lookup via cached index
-    with pytest.raises(KeyError):
-        gm.get_gem_meta("Definitely Not A Real Gem 12345", meta=cat)
-
-
-def test_is_support_compatible_with_host_full_cartesian_product() -> None:
-    cat = gm.load_all_gem_meta()
-    actives = [m for m in cat.values() if not m.is_support]
-    supports = [m for m in cat.values() if m.is_support]
-    assert actives and supports
-
-    # Check every active x support pair with default args AND with added skill types
-    for host in actives:
-        explicit_base = frozenset(t.strip().lower() for t in host.skill_types)
-        expanded = frozenset(explicit_base | {"duration", "canganglory"})
-        for sup in supports:
-            # Default (uses gm.lower_skill_types & sm.norm_name & single-eval path)
-            r_fast = gm.is_support_compatible_with_host(host, sup)
-            r_explicit = gm.is_support_compatible_with_host(
-                host,
-                sup,
-                base_host_types=explicit_base,
-                effective_host_types=set(explicit_base),
-            )
-            assert r_fast == r_explicit, (host.name, sup.name, r_fast, r_explicit)
-
-            # With added skill types (tests len(eff_types) > len(base_types) branch)
-            r_added = gm.is_support_compatible_with_host(
-                host,
-                sup,
-                base_host_types=explicit_base,
-                effective_host_types=expanded,
-            )
-            assert isinstance(r_added[0], bool)
-
-
-def test_datamined_legal_supports_parity_and_fresh_list() -> None:
-    cat = gm.load_all_gem_meta()
-    sample_skills = [m.name for m in cat.values() if not m.is_support and m.supported_by][:5]
-    assert sample_skills
-
-    for sk in sample_skills:
-        p1 = sks.datamined_legal_supports(sk, char_lv=95, max_support_tier=5, allow_lineage=True)
-        # Mutating returned list must not affect cached state
-        p1_copy = list(p1)
-        p1.append("__MUTATION_TEST__")
-        p2 = sks.datamined_legal_supports(sk, char_lv=95, max_support_tier=5, allow_lineage=True)
-        assert p2 == p1_copy
-
-        # With tier gate, forbidden supports, and other_skills_supports
-        p_mid = sks.datamined_legal_supports(sk, char_lv=85, max_support_tier=3, allow_lineage=True, tier="mid")
-        assert set(p_mid).issubset(set(p2))
-
-        if p2:
-            forb = [p2[0]]
-            p_forb = sks.datamined_legal_supports(
-                sk, char_lv=95, max_support_tier=5, allow_lineage=True, forbidden_supports=forb
-            )
-            assert p2[0] not in p_forb
-
-        # With candidate_pool
-        sub_pool = p2[:10]
-        p_sub = sks.datamined_legal_supports(
-            sk, char_lv=95, max_support_tier=5, allow_lineage=True, candidate_pool=sub_pool
-        )
-        assert set(p_sub).issubset(set(sub_pool))
-
-
 def test_validators_and_roll_policy_parity() -> None:
     # get_augment_socket_caps
     assert val.get_augment_socket_caps("Body Armours") == (2, 3, 4)
@@ -264,8 +155,18 @@ def test_validators_and_roll_policy_parity() -> None:
     )
     assert (s, d, i, tot) == (25, 22, 22, 69)
 
-    # validate_rare_item_policy forbidden pre-check preserves multi-tag order
-    policy_errs = rp.validate_rare_item_policy(
+    # validate_rare_item_policy: campaign forbids Elemental Res; early allows Elemental Res but forbids Chaos Res
+    camp_errs = rp.validate_rare_item_policy(
+        "campaign",
+        slot="Helm1",
+        item_name="Test Helm",
+        explicit_lines=["+30% to Fire Resistance\n+50 to maximum Life"],
+        affix_tiers=[3, 3],
+        affix_mod_count=2,
+        stage_num=4,
+    )
+    assert any("forbidden build-specific rare mod (resistance)" in e for e in camp_errs)
+    early_ele_errs = rp.validate_rare_item_policy(
         "early",
         slot="Helm1",
         item_name="Test Helm",
@@ -274,7 +175,17 @@ def test_validators_and_roll_policy_parity() -> None:
         affix_mod_count=2,
         stage_num=7,
     )
-    assert any("forbidden build-specific rare mod (resistance)" in e for e in policy_errs)
+    assert not any("resistance" in e for e in early_ele_errs)
+    early_chaos_errs = rp.validate_rare_item_policy(
+        "early",
+        slot="Helm1",
+        item_name="Test Helm",
+        explicit_lines=["+15% to Chaos Resistance\n+50 to maximum Life"],
+        affix_tiers=[3, 3],
+        affix_mod_count=2,
+        stage_num=7,
+    )
+    assert any("forbidden build-specific rare mod (resistance)" in e for e in early_chaos_errs)
 
     # validate_unique_variant_policy
     uv_errs = rp.validate_unique_variant_policy(

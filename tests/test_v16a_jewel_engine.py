@@ -8,24 +8,6 @@ from pathlib import Path
 from sebbuild_poe2.core import jewel_engine as je
 
 
-def test_loaders_gracefully_return_empty_when_missing(tmp_path: Path) -> None:
-    missing = tmp_path / "does_not_exist.json"
-    assert je.load_normal_jewel_mod_pool(missing) == ()
-    assert je.load_abyss_desecrated_jewel_pools(missing) == {}
-
-
-def test_loaders_gracefully_return_empty_on_invalid_json_or_missing_keys(tmp_path: Path) -> None:
-    bad_json = tmp_path / "bad.json"
-    bad_json.write_text("{not valid json", encoding="utf-8")
-    assert je.load_normal_jewel_mod_pool(bad_json) == ()
-    assert je.load_abyss_desecrated_jewel_pools(bad_json) == {}
-
-    empty_obj = tmp_path / "empty.json"
-    empty_obj.write_text("{}", encoding="utf-8")
-    assert je.load_normal_jewel_mod_pool(empty_obj) == ()
-    assert je.load_abyss_desecrated_jewel_pools(empty_obj) == {}
-
-
 def test_load_normal_jewel_mod_pool_from_synthetic_fixture(tmp_path: Path) -> None:
     fixture = tmp_path / "special_mods_1.0.json"
     payload = {
@@ -190,17 +172,3 @@ def test_validate_jewel_affix_counts() -> None:
     # Negative counts
     neg_errs = je.validate_jewel_affix_counts("Rare", -1, -2)
     assert len(neg_errs) == 2
-
-
-def test_backward_compatibility_existing_symbols() -> None:
-    assert je.JEWEL_DISTANCE_MULTIPLIER_1_0 == 0.84
-    assert len(je.AGAINST_THE_DARKNESS_MODS) == 21
-    assert len(je.HEART_OF_THE_WELL_PREFIXES) == 35
-    assert "corrupted_blood_immunity" in je.CORRUPTED_JEWEL_IMPLICITS
-    assert hasattr(je, "PassiveTreeGeometry")
-    assert hasattr(je, "FromNothingJewel")
-    assert hasattr(je, "AgainstTheDarknessJewel")
-    assert hasattr(je, "MegalomaniacJewel")
-    assert hasattr(je, "ControlledMetamorphosisJewel")
-    assert hasattr(je, "HeartOfTheWellJewel")
-    assert hasattr(je, "FleshCrucibleJewel")

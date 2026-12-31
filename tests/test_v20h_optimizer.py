@@ -23,33 +23,10 @@ def _make_seed(spec: specs.BuildSpec, stage_name: str) -> tuple[sim.BuildState, 
     return opt._make_seed_state(spec, stage, None, cfg)
 
 
-def test_stat_probe_deltas_include_mana_cost_leech_flask_and_spirit_keys() -> None:
-    keys = {k for k, _ in opt._STAT_PROBE_DELTAS}
-    required = {
-        "mana_cost_eff",
-        "cost_efficiency",
-        "life_cost_eff",
-        "attack_cost_efficiency",
-        "phys_mana_leech",
-        "inc_mana_leeched",
-        "mana_on_kill_pct",
-        "mana_cost_to_life_pct",
-        "flask_mana_rec_inc",
-        "flask_charges_gained_inc",
-        "spirit_pct",
-        "spirit_res_eff",
-    }
-    missing = required - keys
-    assert not missing, f"Missing _STAT_PROBE_DELTAS keys: {sorted(missing)}"
-    for k, d in opt._STAT_PROBE_DELTAS:
-        if k in required:
-            assert d > 0.0
-
-
 def test_constraint_shadows_move_speed_smooth_between_25_and_35_and_monotonic(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     st, _g, _ns, arch = _make_seed(spec, "Chase")
     boots_base = cat.get_base_def("Daggerfoot Shoes")
     fast_boots = opt._build_stage_rare_item("Boots1", boots_base.base_name, st.stage, arch)
@@ -135,7 +112,7 @@ def test_constraint_shadows_mana_sustain_propagates_when_tight_and_absent_when_c
 
 
 def test_time_lost_spec_rank_penalizes_minions_and_boosts_mana_when_tight() -> None:
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     st, _g, _ns, _arch = _make_seed(spec, "Chase")
 
     minion_sp = je.HEART_OF_THE_WELL_SUFFIXES["minions_attack_cast_speed"]
@@ -252,7 +229,7 @@ def test_make_delta_includes_expedition_mana_and_move_speed_sensitivity(
 def test_optimize_anoint_retains_celestial_concoction_with_mana_flask_in_fast_mode(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     st, _g, ns, _arch = _make_seed(spec, "Chase")
     assert st.items.get("ManaFlask1") is not None
     assert "54425" in je.get_default_geometry().anointable_notables

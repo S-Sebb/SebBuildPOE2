@@ -80,10 +80,10 @@ def test_ehp_shadow_unit_normalization_and_dps_attenuation() -> None:
     assert 25.0 * rar_w["item_rarity"] > 100.0 * rar_w["flat_life"]
 
 
-def test_pareto_rares_with_special_mods_monk_dagger_chase_speed() -> None:
+def test_pareto_rares_with_special_mods_chayula_dagger_chase_speed() -> None:
     """synthesize_pareto_rares_for_slot(..., include_special_mods=True) on 10 Amulet bases is fast and valid."""
     repo_root = Path(__file__).resolve().parents[1]
-    res_path = repo_root / "builds" / "unified_monk_dagger_en" / "monk_dagger_unified_results.json"
+    res_path = repo_root / "builds" / "chayula_dagger_en" / "chayula_dagger_unified_results.json"
     ubr = opt.UnifiedBuildResults.load_json(res_path)
     st = ubr.stage("chase").state
     res = sim.evaluate_build_state(st)

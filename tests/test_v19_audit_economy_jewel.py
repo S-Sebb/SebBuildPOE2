@@ -16,7 +16,7 @@ from sebbuild_poe2.unified import optimizer as opt
 
 
 def _make_minimal_state(tier: str = "mid"):
-    spec = specs.get_build_spec("monk_dagger")
+    spec = specs.get_build_spec("chayula_dagger")
     stage = spec.stage(tier)
     st, graph, _ns, _arch = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
     if not graph:

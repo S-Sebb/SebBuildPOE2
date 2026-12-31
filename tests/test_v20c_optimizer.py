@@ -15,7 +15,7 @@ from sebbuild_poe2.unified import optimizer as opt
 from sebbuild_poe2.unified import sim
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
-_MAA_JSON = _REPO_ROOT / "builds" / "unified_maa_sword_zh_tw" / "maa_sword_unified_results.json"
+_MAA_JSON = _REPO_ROOT / "builds" / "maa_sword_zh_tw" / "maa_sword_unified_results.json"
 
 
 def _load_chase_state() -> sim.BuildState:
@@ -173,8 +173,19 @@ def test_build_carry_forward_state_recovers_spirit_overreservation() -> None:
 
     # Add an extra persistent Spirit reservation skill so prev_res overflows Spirit capacity on carry-forward.
     over_st = copy.deepcopy(prev_res.state)
-    extra_name = "Ghost Dance"
-    assert all(eq.name != extra_name for eq in over_st.skills)
+    extra_name = next(
+        nm
+        for nm in (
+            "Ghost Dance",
+            "Wind Dancer",
+            "Herald of Ash",
+            "Herald of Ice",
+            "Herald of Thunder",
+            "Scavenged Plating",
+            "Attrition",
+        )
+        if all(eq.name != nm for eq in over_st.skills)
+    )
     over_st.skills = (
         *over_st.skills,
         sim.EquippedSkill(extra_name, (), 14, 0, frozenset({1, 2}), "spirit", True),

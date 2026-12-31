@@ -432,8 +432,10 @@ def _build_swap_cases(
                 break
 
     # 4. General stat-changing leaf-to-frontier swaps (up to 10).
-    for i in range(min(10, len(leaves), len(frontier))):
-        cases.append((f"stat_swap_{i}", (frontier[i],), (leaves[i],)))
+    swap_pool = leaves if leaves else [n for n in shared if n not in non_shared and n not in ctx.sensitive_nodes]
+    if swap_pool:
+        for i in range(min(10, len(frontier))):
+            cases.append((f"stat_swap_{i}", (frontier[i],), (swap_pool[i % len(swap_pool)],)))
 
     # 5. Attribute-threshold / travel-node drop-and-replace (3 swaps changing str/dex/int).
     for u in tr_leaves[:3]:
@@ -497,10 +499,10 @@ def _build_swap_cases(
 @pytest.mark.parametrize(
     ("build_dir", "results_file", "stage_key"),
     [
-        ("unified_maa_sword_zh_tw", "maa_sword_unified_results.json", "late"),
-        ("unified_maa_sword_zh_tw", "maa_sword_unified_results.json", "chase"),
-        ("unified_monk_dagger_en", "monk_dagger_unified_results.json", "late"),
-        ("unified_monk_dagger_en", "monk_dagger_unified_results.json", "chase"),
+        ("maa_sword_zh_tw", "maa_sword_unified_results.json", "late"),
+        ("maa_sword_zh_tw", "maa_sword_unified_results.json", "chase"),
+        ("chayula_dagger_en", "chayula_dagger_unified_results.json", "late"),
+        ("chayula_dagger_en", "chayula_dagger_unified_results.json", "chase"),
     ],
 )
 def test_evaluate_passive_swap_delta_exact_parity_real_builds(
@@ -534,7 +536,7 @@ def test_evaluate_passive_swap_delta_exact_parity_real_builds(
 
 
 def test_evaluate_passive_swap_delta_relax_attrs_and_speedup() -> None:
-    state = _load_real_state("unified_maa_sword_zh_tw", "maa_sword_unified_results.json", "chase")
+    state = _load_real_state("maa_sword_zh_tw", "maa_sword_unified_results.json", "chase")
     ctx_relax = sim.prepare_passive_eval_context(state, relax_attrs=True)
 
     # Verify relax_attrs parity on an attribute-removing swap.

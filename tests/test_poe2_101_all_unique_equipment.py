@@ -55,7 +55,7 @@ def _make_state(
     skill_name: str = "Cyclone",
     class_name: str = "Duelist",
 ) -> sim.BuildState:
-    spec_key = "monk_dagger" if class_name == "Monk" else "maa_sword"
+    spec_key = "chayula_dagger" if class_name == "Monk" else "maa_sword"
     spec = specs.get_build_spec(spec_key)
     chase = next(s for s in spec.stages if s.tier == "chase")
     return sim.BuildState(
@@ -284,12 +284,30 @@ def test_formerly_excluded_downside_uniques_enforce_exact_downsides_in_sim() -> 
     st_ctrl = _make_state({"Weapon1": wep, "BodyArmour1": gg_ctrl})
     ws_gg = sim.resolve_character_stats(st_gg, 1)
     ws_ctrl = sim.resolve_character_stats(st_ctrl, 1)
-    assert ws_gg.es_recharge_delay_s == pytest.approx(10.0)
-    ehp_gg = sim._estimate_pob2_total_ehp(sim._compute_defense_for_ws(st_gg, ws_gg), ws_gg, is_campaign=False)
-    ehp_ctrl = sim._estimate_pob2_total_ehp(sim._compute_defense_for_ws(st_ctrl, ws_ctrl), ws_ctrl, is_campaign=False)
-    assert ehp_gg < ehp_ctrl
+    from dataclasses import replace as _dc_replace
 
-    # 3. Coat of Red: 25% chance to be inflicted with Bleeding when Hit lowers EHP vs identical chest
+    ws_ctrl_iso = _dc_replace(ws_gg, es_recharge_delay_s=4.0)
+    assert ws_gg.es_recharge_delay_s == pytest.approx(10.0)
+    ehp_gg_bare = sim._estimate_pob2_total_ehp(
+        sim._compute_defense_for_ws(st_gg, ws_gg, bare_pob=True), ws_gg, is_campaign=False
+    )
+    ehp_ctrl_bare = sim._estimate_pob2_total_ehp(
+        sim._compute_defense_for_ws(st_gg, ws_ctrl_iso, bare_pob=True), ws_ctrl_iso, is_campaign=False
+    )
+    ehp_gg_cbt = sim._estimate_pob2_total_ehp(
+        sim._compute_defense_for_ws(st_gg, ws_gg, bare_pob=False), ws_gg, is_campaign=False, include_combat_mods=True
+    )
+    ehp_ctrl_cbt = sim._estimate_pob2_total_ehp(
+        sim._compute_defense_for_ws(st_ctrl, ws_ctrl, bare_pob=False),
+        ws_ctrl,
+        is_campaign=False,
+        include_combat_mods=True,
+    )
+    assert ehp_gg_bare == pytest.approx(ehp_ctrl_bare, rel=1e-9)
+    assert ehp_gg_cbt < ehp_ctrl_cbt
+    assert ehp_gg_cbt < ehp_gg_bare
+
+    # 3. Coat of Red: 25% chance to be inflicted with Bleeding when Hit lowers Layer B combat EHP while bare PoB stays pure
     cor = ue.synthesize_unique_item("Coat of Red")
     cor_ctrl = _plain_armour(
         cor.base_name,
@@ -301,8 +319,20 @@ def test_formerly_excluded_downside_uniques_enforce_exact_downsides_in_sim() -> 
     ws_cor = sim.resolve_character_stats(st_cor, 1)
     ws_cor_c = sim.resolve_character_stats(st_cor_c, 1)
     assert ws_cor.self_bleed_on_hit_chance == pytest.approx(25.0)
-    assert sim._estimate_pob2_total_ehp(sim._compute_defense_for_ws(st_cor, ws_cor), ws_cor, is_campaign=False) < (
-        sim._estimate_pob2_total_ehp(sim._compute_defense_for_ws(st_cor_c, ws_cor_c), ws_cor_c, is_campaign=False)
+    assert sim._estimate_pob2_total_ehp(
+        sim._compute_defense_for_ws(st_cor, ws_cor, bare_pob=False), ws_cor, is_campaign=False, include_combat_mods=True
+    ) < (
+        sim._estimate_pob2_total_ehp(
+            sim._compute_defense_for_ws(st_cor_c, ws_cor_c, bare_pob=False),
+            ws_cor_c,
+            is_campaign=False,
+            include_combat_mods=True,
+        )
+    )
+    assert sim._estimate_pob2_total_ehp(
+        sim._compute_defense_for_ws(st_cor, ws_cor, bare_pob=False), ws_cor, is_campaign=False, include_combat_mods=True
+    ) < sim._estimate_pob2_total_ehp(
+        sim._compute_defense_for_ws(st_cor, ws_cor, bare_pob=True), ws_cor, is_campaign=False, include_combat_mods=False
     )
 
     # 4. Aurseize: Lose 2% of maximum Life on Kill
@@ -376,7 +406,7 @@ def test_rathpith_lazhwar_indigon_abyssus_cradle_and_rite_of_passage() -> None:
     sl_it = ue.synthesize_unique_item("Stone of Lazhwar")
     ws_sl_noshield = sim.resolve_character_stats(_make_state({"Weapon1": wep, "Amulet1": sl_it}), 1)
     assert ws_sl_noshield.mana_loss_pct_on_block == pytest.approx(10.0)
-    assert ws_sl_noshield.gear_stats.get("block_pct", 0.0) == 0.0  # shieldless build NEVER gets free +50% block!
+    assert ws_sl_noshield.stone_of_lazhwar_block_pct == 0.0  # shieldless build NEVER gets free +50% block!
     sh_plain = cat.finalize_unified_item(
         im.LiteralItem(
             slot="Offhand1",
@@ -390,8 +420,15 @@ def test_rathpith_lazhwar_indigon_abyssus_cradle_and_rite_of_passage() -> None:
     ws_sl_shield = sim.resolve_character_stats(
         _make_state({"Weapon1": _plain_weapon("Shortsword"), "Offhand1": sh_plain, "Amulet1": sl_it}), 1
     )
-    assert ws_sl_shield.gear_stats.get("block_pct", 0.0) > 0.0
-    assert ws_sl_shield.gear_stats.get("block_pct", 0.0) <= 50.0
+    assert ws_sl_shield.stone_of_lazhwar_block_pct > 0.0
+    assert ws_sl_shield.stone_of_lazhwar_block_pct <= 50.0
+    # Layer A (bare PoB2 parity) excludes conditional Lazhwar mana-block; Layer B includes it.
+    assert sim._effective_block_frac(ws_sl_shield, ws_sl_shield.loadout, include_combat_mods=False) == pytest.approx(
+        ws_sl_shield.loadout.shield_block / 100.0
+    )
+    assert sim._effective_block_frac(ws_sl_shield, ws_sl_shield.loadout, include_combat_mods=True) > (
+        sim._effective_block_frac(ws_sl_shield, ws_sl_shield.loadout, include_combat_mods=False)
+    )
 
     # Indigon: blocks non-regen Mana recovery (mana flask = 0) & applies steady-state Spell scaling
     ind = ue.synthesize_unique_item("Indigon")
@@ -863,7 +900,7 @@ def test_round1_category_b_downsides_and_conditional_gates() -> None:
     assert any("Ab Aeterno" in w for w in ws_aa.warnings)
 
     ff = ue.synthesize_unique_item("Fireflower")
-    ws_ff = sim.resolve_character_stats(_make_state({"Weapon1": wep, "Amulet1": ff}), 1)
+    ws_ff = sim.resolve_character_stats(_make_state({"Weapon1": wep, "Amulet1": ff}, skill_name="Herald of Ash"), 1)
     assert ws_ff.self_life_degen_pct_s > 0.0 and any("Fireflower" in w for w in ws_ff.warnings)
 
     mm = ue.synthesize_unique_item("Melting Maelstrom")
@@ -1041,6 +1078,7 @@ def test_catalog_wide_invariant_zero_unhandled_downside_primitives() -> None:
             "cannot_dual_wield",
             "cannot_use_other_ring",
             "disable_body_armour",
+            "socket_or_equipment_override",
             # skill_cost_and_spirit
             "indigon_cost_per_200_mana_recent",
             # leech_and_recoup (Hiltless self-dmg on attack)
@@ -1125,6 +1163,10 @@ def test_catalog_wide_invariant_zero_unhandled_downside_primitives() -> None:
                 mode = str((par.get("params") or {}).get("mode", "")).strip().lower()
                 if mode not in {"fire_dmg_on_ignite", "chaos_dmg_pct_current_mana_on_flask_end"}:
                     unhandled.append((name, ptype, f"{kind}:{mode}"))
+            if kind == "socket_or_equipment_override":
+                action = str((par.get("params") or {}).get("action", "")).strip().lower()
+                if action != "attr_requirements_mult" or not up.collect_primitive_warnings([(name, pr)]):
+                    unhandled.append((name, ptype, f"{kind}:{action}"))
     assert unhandled == [], f"Unhandled downside primitives found: {unhandled}"
 
 
@@ -1216,5 +1258,5 @@ def test_stone_of_lazhwar_preserves_regen_sustain_with_indigon() -> None:
     assert ws_sl_ind.non_regen_mana_lock is True
     assert ws_sl_ind.mana_regen_s > 0.0
     assert ws_sl_ind.mana_regen_s >= ws_sl.mana_regen_s
-    assert ws_sl_ind.gear_stats.get("block_pct", 0.0) > 0.0
-    assert ws_sl_ind.gear_stats.get("block_pct", 0.0) >= ws_sl.gear_stats.get("block_pct", 0.0)
+    assert ws_sl_ind.stone_of_lazhwar_block_pct > 0.0
+    assert ws_sl_ind.stone_of_lazhwar_block_pct >= ws_sl.stone_of_lazhwar_block_pct
