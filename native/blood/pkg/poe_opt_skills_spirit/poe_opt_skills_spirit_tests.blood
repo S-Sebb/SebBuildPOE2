@@ -2597,3 +2597,267 @@ test "W24B-04: Act 3 selects and retains Wind Dancer (30 Spirit) within 20/60 ->
     assert(ws_total_spirit_reserved(db, out4.skills.view_of(), 2u8, 0.0, 0.0, 0.0) == 20i32)
     assert(std.f64.abs(res4.objective - 8.424) < 1e-6)
 }
+
+test "W25A-09: Manifold Master + Weapon3 evaluates and picks WS3-only Lightning Arrow (mask 4u8) in solo and paired search" {
+    let sk_dag = mk_skill(0u16, "DaggerSlash", true, false, false, false, false, false, 0.0, 0.0)
+    sk_dag.weapon_class_mask = sebbuild.poe_catalog.WC_DAGGERS
+    let sk_la = mk_skill(1u16, "Lightning Arrow", true, false, true, false, false, false, 0.0, 0.0)
+    sk_la.weapon_class_mask = sebbuild.poe_catalog.WC_BOWS
+    let sc = mk_skill_compat(sebbuild.poe_gems.SupportBitSet704.empty())
+    let db = mk_db([sk_dag, sk_la], [sc.clone(), sc], [], [], [])
+
+    let w1 = sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "D1", base_name: "Glass Shank" }
+    let w2 = sebbuild.poe_types.LiteralItem { slot: .Weapon2, rarity: .Rare, name: "D2", base_name: "Glass Shank" }
+    let w3 = sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Rare, name: "B3", base_name: "Shortbow" }
+
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    let st = mk_state([mk_eq(0u16, "DaggerSlash", "both", 3u8, [], [])])
+    st.ascendancy = "Master at Arms"
+    st.asc_nodes = [50042i32]
+    st.items = [w1, w2, w3]
+
+    // Fast mode with ws1_weapon_mask = WC_DAGGERS: Lightning Arrow only legal on WS3 (4u8).
+    let ctx_fast = SkillOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        skill_slots_max: 9i32,
+        is_fast: true,
+        ws1_weapon_mask: sebbuild.poe_catalog.WC_DAGGERS,
+        eligible_skill_ids: [0u16, 1u16],
+    }
+
+    // 1. Solo search picks WS3-only Lightning Arrow (mask == 4u8) when it out-damages DaggerSlash.
+    let (out_solo, res_solo) = optimize_active_skills(st, stg, db, ctx_fast, { s =>
+        let legal: bool = true
+        let b_dps: f64 = 0.0
+        let c_dps: f64 = 0.0
+        for eq in s.skills.view_of() {
+            if !eq.enabled { continue }
+            if eq.name == "DaggerSlash" {
+                if (eq.weapon_sets_mask & 4u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 1000.0 > b_dps { b_dps = 1000.0 }
+                if is_clear_role(eq.role) && 1000.0 > c_dps { c_dps = 1000.0 }
+            } else if eq.name == "Lightning Arrow" {
+                if (eq.weapon_sets_mask & 3u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 5000.0 > b_dps { b_dps = 5000.0 }
+                if is_clear_role(eq.role) && 8000.0 > c_dps { c_dps = 8000.0 }
+            }
+        }
+        let obj: f64 = if legal { b_dps + c_dps } else { 0.0 }
+        let r = mk_sim(legal, 0i32, obj, 0i32)
+        r.boss_dps = if legal { b_dps } else { 0.0 }
+        r.clear_dps = if legal { c_dps } else { 0.0 }
+        r
+    })
+    assert(res_solo.legal)
+    assert(out_solo.primary_boss_skill == "Lightning Arrow")
+    assert(out_solo.primary_clear_skill == "Lightning Arrow")
+    let la_solo_mask: u8 = 0u8
+    for eq in out_solo.skills.view_of() {
+        if eq.name == "Lightning Arrow" { la_solo_mask = eq.weapon_sets_mask }
+    }
+    assert(la_solo_mask == 4u8)
+
+    // 2. Paired search in fast mode pairs DaggerSlash (boss, WS1/WS2) with Lightning Arrow (clear, WS3 4u8).
+    let (out_pair, res_pair) = optimize_active_skills(st, stg, db, ctx_fast, { s =>
+        let legal: bool = true
+        let b_dps: f64 = 0.0
+        let c_dps: f64 = 0.0
+        for eq in s.skills.view_of() {
+            if !eq.enabled { continue }
+            if eq.name == "DaggerSlash" {
+                if (eq.weapon_sets_mask & 4u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 6000.0 > b_dps { b_dps = 6000.0 }
+                if is_clear_role(eq.role) && 800.0 > c_dps { c_dps = 800.0 }
+            } else if eq.name == "Lightning Arrow" {
+                if (eq.weapon_sets_mask & 3u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 1500.0 > b_dps { b_dps = 1500.0 }
+                if is_clear_role(eq.role) && 9000.0 > c_dps { c_dps = 9000.0 }
+            }
+        }
+        let obj: f64 = if legal { b_dps + c_dps } else { 0.0 }
+        let r = mk_sim(legal, 0i32, obj, 0i32)
+        r.boss_dps = if legal { b_dps } else { 0.0 }
+        r.clear_dps = if legal { c_dps } else { 0.0 }
+        r
+    })
+    assert(res_pair.legal)
+    assert(out_pair.primary_boss_skill == "DaggerSlash")
+    assert(out_pair.primary_clear_skill == "Lightning Arrow")
+    let la_pair_mask: u8 = 0u8
+    let dag_pair_mask: u8 = 0u8
+    for eq in out_pair.skills.view_of() {
+        if eq.name == "Lightning Arrow" { la_pair_mask = eq.weapon_sets_mask }
+        if eq.name == "DaggerSlash" { dag_pair_mask = eq.weapon_sets_mask }
+    }
+    assert(la_pair_mask == 4u8)
+    assert(dag_pair_mask != 0u8 && (dag_pair_mask & 4u8) == 0u8)
+
+    // 3. Even when ctx.ws1_weapon_mask == 0u32, probing discovers WS3-only mask 4u8.
+    let ctx_no_hint = SkillOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        skill_slots_max: 9i32,
+        is_fast: true,
+        ws1_weapon_mask: 0u32,
+        eligible_skill_ids: [0u16, 1u16],
+    }
+    let (out_probe, res_probe) = optimize_active_skills(st, stg, db, ctx_no_hint, { s =>
+        let legal: bool = true
+        let b_dps: f64 = 0.0
+        let c_dps: f64 = 0.0
+        for eq in s.skills.view_of() {
+            if !eq.enabled { continue }
+            if eq.name == "DaggerSlash" {
+                if (eq.weapon_sets_mask & 4u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 1000.0 > b_dps { b_dps = 1000.0 }
+                if is_clear_role(eq.role) && 1000.0 > c_dps { c_dps = 1000.0 }
+            } else if eq.name == "Lightning Arrow" {
+                if (eq.weapon_sets_mask & 3u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 5000.0 > b_dps { b_dps = 5000.0 }
+                if is_clear_role(eq.role) && 8000.0 > c_dps { c_dps = 8000.0 }
+            }
+        }
+        let r = mk_sim(legal, 0i32, if legal { b_dps + c_dps } else { 0.0 }, 0i32)
+        r.boss_dps = if legal { b_dps } else { 0.0 }
+        r.clear_dps = if legal { c_dps } else { 0.0 }
+        r
+    })
+    assert(res_probe.legal)
+    assert(out_probe.primary_boss_skill == "Lightning Arrow")
+    let la_probe_mask: u8 = 0u8
+    for eq in out_probe.skills.view_of() {
+        if eq.name == "Lightning Arrow" { la_probe_mask = eq.weapon_sets_mask }
+    }
+    assert(la_probe_mask == 4u8)
+
+    // 4. Without Manifold Master (50042), mask 4u8 is not selected.
+    let st_no_mm = mk_state([mk_eq(0u16, "DaggerSlash", "both", 3u8, [], [])])
+    st_no_mm.items = [
+        sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "D1", base_name: "Glass Shank" },
+        sebbuild.poe_types.LiteralItem { slot: .Weapon2, rarity: .Rare, name: "D2", base_name: "Glass Shank" },
+        sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Rare, name: "B3", base_name: "Shortbow" },
+    ]
+    let (out_no_mm, _) = optimize_active_skills(st_no_mm, stg, db, ctx_fast, { s =>
+        let legal: bool = true
+        let dps: f64 = 0.0
+        for eq in s.skills.view_of() {
+            if eq.name == "DaggerSlash" { dps = dps + 1000.0 }
+            if eq.name == "Lightning Arrow" {
+                if (eq.weapon_sets_mask & 3u8) != 0u8 { legal = false }
+                dps = dps + 9000.0
+            }
+        }
+        let r = mk_sim(legal, 0i32, if legal { dps } else { 0.0 }, 0i32)
+        r.boss_dps = if legal { dps } else { 0.0 }
+        r.clear_dps = if legal { dps } else { 0.0 }
+        r
+    })
+    assert(out_no_mm.primary_boss_skill == "DaggerSlash")
+}
+
+test "W25A-09: Zerphi's Infamy excluded without Life-spending mechanism, allowed with Blood Magic or Lifetap" {
+    let sk_main = mk_skill(0u16, "Perforate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_util = mk_skill(1u16, "DaggerSlash", true, false, false, false, false, false, 0.0, 0.0)
+    let sup_zi = mk_sup(0u16, "Zerphi's Infamy", 1u8, true, true, 10u16, 1.50, 1.0, 1.0, 0u16, 100u16, 5u8, 0u8, 0u8)
+    let sup_dmg = mk_sup(1u16, "HeavyStrikeSup", 1u8, false, true, 1u16, 1.25, 1.0, 1.0, 0u16, 100u16, 5u8, 0u8, 0u8)
+    let sup_lt = mk_sup(2u16, "Lifetap", 1u8, false, true, 2u16, 1.0, 1.0, 1.0, 0u16, 100u16, 5u8, 0u8, 0u8)
+    let mp_zi = sebbuild.poe_gems.SupportMechParams { zerphi_glory_req: 50.0 }
+    let mp_empty = sebbuild.poe_gems.SupportMechParams {}
+    let bits = mk_all_bits(3u64)
+    let sc = mk_skill_compat(bits)
+    let uc = mk_sup_compat()
+    let db = mk_db(
+        [sk_main, sk_util],
+        [sc.clone(), sc],
+        [sup_zi, sup_dmg, sup_lt],
+        [mp_zi, mp_empty.clone(), mp_empty],
+        [uc.clone(), uc.clone(), uc],
+    )
+    let stg = mk_stage(.Late, 3i32, true, 8i32)
+    let ctx = SkillOptContext { avs: 200i32, avd: 200i32, avi: 200i32, is_fast: false }
+
+    // 1. Pure-Mana build: Zerphi's Infamy MUST be excluded in fill_primary_supports,
+    //    optimize_secondary_skill_supports, and rebalance_lineage_supports.
+    let st_mana = mk_state([
+        mk_eq(0u16, "Perforate", "both", 3u8, [], []),
+        mk_eq(1u16, "DaggerSlash", "utility", 3u8, [], []),
+    ])
+    st_mana.primary_boss_skill = "Perforate"
+    st_mana.primary_clear_skill = "Perforate"
+    let (out_mana_p, _) = fill_primary_supports(st_mana, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for sup_nm in s.skills[0].supports.view_of() {
+            if sup_nm == "Zerphi's Infamy" { obj = obj + 500.0 }
+            if sup_nm == "HeavyStrikeSup" { obj = obj + 25.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_mana_p.skills[0].supports.view_of(), "Zerphi's Infamy"))
+    assert(contains_str(out_mana_p.skills[0].supports.view_of(), "HeavyStrikeSup"))
+
+    let (out_mana_s, _) = optimize_secondary_skill_supports(st_mana, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for sup_nm in s.skills[1].supports.view_of() {
+            if sup_nm == "Zerphi's Infamy" { obj = obj + 500.0 }
+            if sup_nm == "HeavyStrikeSup" { obj = obj + 25.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_mana_s.skills[1].supports.view_of(), "Zerphi's Infamy"))
+
+    let st_reb = mk_state([
+        mk_eq(0u16, "Perforate", "both", 3u8, ["Zerphi's Infamy"], [0u16]),
+        mk_eq(1u16, "DaggerSlash", "utility", 3u8, [], []),
+    ])
+    let (out_reb, _) = rebalance_lineage_supports(st_reb, stg, db, ctx, { s =>
+        let obj: f64 = if contains_str(s.skills[1].supports.view_of(), "Zerphi's Infamy") { 999.0 } else { 100.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_reb.skills[1].supports.view_of(), "Zerphi's Infamy"))
+
+    // 2. Blood Magic (51749) present: Zerphi's Infamy IS allowed.
+    let st_bm = mk_state([mk_eq(0u16, "Perforate", "both", 3u8, [], [])])
+    st_bm.shared_nodes = [sebbuild.poe_types.KS_BLOOD_MAGIC]
+    st_bm.primary_boss_skill = "Perforate"
+    st_bm.primary_clear_skill = "Perforate"
+    let (out_bm, _) = fill_primary_supports(st_bm, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for sup_nm in s.skills[0].supports.view_of() {
+            if sup_nm == "Zerphi's Infamy" { obj = obj + 500.0 }
+            if sup_nm == "HeavyStrikeSup" { obj = obj + 25.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_bm.skills[0].supports.view_of(), "Zerphi's Infamy"))
+
+    // 3. Lifetap on ANOTHER skill: allowed on Perforate, still excluded on the Lifetap skill itself.
+    let st_lt = mk_state([
+        mk_eq(0u16, "Perforate", "both", 3u8, [], []),
+        mk_eq(1u16, "DaggerSlash", "utility", 3u8, ["Lifetap"], [2u16]),
+    ])
+    st_lt.primary_boss_skill = "Perforate"
+    st_lt.primary_clear_skill = "Perforate"
+    assert(state_has_life_spend_for_skill(st_lt, db, 0i64))
+    assert(!state_has_life_spend_for_skill(st_lt, db, 1i64))
+    let (out_lt, _) = fill_primary_supports(st_lt, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for sup_nm in s.skills[0].supports.view_of() {
+            if sup_nm == "Zerphi's Infamy" { obj = obj + 500.0 }
+            if sup_nm == "HeavyStrikeSup" { obj = obj + 25.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_lt.skills[0].supports.view_of(), "Zerphi's Infamy"))
+    let (out_lt_sec, _) = optimize_secondary_skill_supports(st_lt, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for sup_nm in s.skills[1].supports.view_of() {
+            if sup_nm == "Zerphi's Infamy" { obj = obj + 500.0 }
+            if sup_nm == "HeavyStrikeSup" { obj = obj + 25.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_lt_sec.skills[1].supports.view_of(), "Zerphi's Infamy"))
+}

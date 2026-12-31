@@ -581,6 +581,122 @@ pub fn is_support_excluded_for_banner(skill_name: str, support_name: str) -> boo
     }
 }
 
+priv fn is_zerphis_infamy_entry(db: sebbuild.poe_gems.GemDB, sup_id: u16) -> bool {
+    let si = sup_id.to_u64()
+    if si >= db.supports.len() {
+        return false
+    }
+    if sebbuild.poe_types.norm_key(db.supports[si].name) == "zerphi's infamy" {
+        return true
+    }
+    si < db.support_mech.len() && db.support_mech[si].zerphi_glory_req > 0.0
+}
+
+priv fn is_life_spend_support_name(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "lifetap" | "blood magic" | "atalui's bloodletting" => true,
+        _ => false,
+    }
+}
+
+priv fn is_life_spend_stat_id(id: u16) -> bool {
+    id == sebbuild.poe_types.STAT_MANA_COST_CONVERTED_TO_LIFE
+        || id == sebbuild.poe_types.STAT_MANA_COST_TO_LIFE_PCT
+        || id == sebbuild.poe_types.STAT_MANA_COST_TO_LIFE_CORRUPTED
+        || id == sebbuild.poe_types.STAT_SPELL_MANA_COST_TO_LIFE_PCT
+        || id == sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG
+        || id == sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST
+}
+
+priv fn nodes_have_life_spend(nodes: [i32]) -> bool {
+    for nid in nodes {
+        if nid == sebbuild.poe_types.KS_BLOOD_MAGIC || nid == 8415i32 {
+            return true
+        }
+    }
+    false
+}
+
+/// True when `state` has a genuine Life-spending mechanism capable of generating Glory
+/// for `Zerphi's Infamy` on the skill at `target_skill_idx` (Priority-1
+/// `lineage_supports_1.0.json:5851-5856`, `Keywords.txt:4440-4446`).
+pub fn state_has_life_spend_for_skill(
+    state: sebbuild.poe_types.BuildState,
+    db: sebbuild.poe_gems.GemDB,
+    target_skill_idx: i64,
+) -> bool {
+    if nodes_have_life_spend(state.shared_nodes.view_of())
+        || nodes_have_life_spend(state.ws1_nodes.view_of())
+        || nodes_have_life_spend(state.ws2_nodes.view_of())
+        || nodes_have_life_spend(state.ws3_nodes.view_of())
+        || nodes_have_life_spend(state.asc_nodes.view_of())
+    {
+        return true
+    }
+    for it in state.items.view_of() {
+        for sd in it.global_stats.view_of() {
+            if is_life_spend_stat_id(sd.id) && sd.val > 0.0 {
+                return true
+            }
+        }
+    }
+    for j in state.jewels.view_of() {
+        if sebbuild.poe_types.norm_key(j.keystone_name) == "blood magic" {
+            return true
+        }
+        for sd in j.stats.view_of() {
+            if is_life_spend_stat_id(sd.id) && sd.val > 0.0 {
+                return true
+            }
+        }
+    }
+    for i in 0u64..state.skills.len() {
+        if target_skill_idx >= 0i64 && i == target_skill_idx.to_u64() {
+            continue
+        }
+        let eq = state.skills[i]
+        if !eq.enabled { continue }
+        for sname in eq.supports.view_of() {
+            if is_life_spend_support_name(sname) {
+                return true
+            }
+        }
+        for sid in eq.support_ids.view_of() {
+            let si = sid.to_u64()
+            if si < db.supports.len() && is_life_spend_support_name(db.supports[si].name) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn is_support_excluded_for_skill_state(
+    state: sebbuild.poe_types.BuildState,
+    db: sebbuild.poe_gems.GemDB,
+    target_skill_idx: i64,
+    sup_id: u16,
+) -> bool {
+    is_zerphis_infamy_entry(db, sup_id) && !state_has_life_spend_for_skill(state, db, target_skill_idx)
+}
+
+priv fn filter_candidate_ids_for_skill_state(
+    state: sebbuild.poe_types.BuildState,
+    db: sebbuild.poe_gems.GemDB,
+    target_skill_idx: i64,
+    candidate_ids: [u16],
+) -> Vec<u16> {
+    let has_life_spend: bool = state_has_life_spend_for_skill(state, db, target_skill_idx)
+    let out: Vec<u16> = []
+    for sid in candidate_ids {
+        if !has_life_spend && is_zerphis_infamy_entry(db, sid) {
+            continue
+        }
+        out.push(sid)
+    }
+    out
+}
+
 priv fn is_better_beam_rank(
     cand: sebbuild.poe_types.SimResult,
     base: sebbuild.poe_types.SimResult,
@@ -671,10 +787,13 @@ pub fn fill_primary_supports(
         let is_primary_clear: bool = is_clear_role(eq0.role)
             || (cur_st.primary_clear_skill.len() > 0u64 && eq0.name == cur_st.primary_clear_skill)
         let cur_sids = resolve_support_ids(db, eq0)
+        let skill_cand_ids = filter_candidate_ids_for_skill_state(
+            cur_st, db, i.to_i64(), all_ids.view_of(),
+        )
         let shortlist = shortlist_supports(
             db,
             host_id,
-            all_ids.view_of(),
+            skill_cand_ids.view_of(),
             cur_sids.view_of(),
             stage,
             !is_clear,
@@ -702,6 +821,7 @@ pub fn fill_primary_supports(
                 let sup = db.supports[sid.to_u64()]
                 if is_support_excluded_for_clear_role(sup.name, is_primary_clear) { continue }
                 if is_support_excluded_for_banner(eq.name, sup.name) { continue }
+                if is_support_excluded_for_skill_state(cur_st, db, i.to_i64(), sid) { continue }
                 if is_persistent_spirit_sup_id(sid, ctx) || sup.add_spirit > 0u16 { continue }
                 if sebbuild.poe_gems.has_family_conflict(used_fams, sup) { continue }
                 if sup.is_lineage && used_lin.has(sid) { continue }
@@ -877,6 +997,7 @@ pub fn rebalance_lineage_supports(
                 if dst_host_opt is .None { continue }
                 let dst_host_id = dst_host_opt.unwrap_or(0u16)
                 if is_support_excluded_for_banner(dst_eq.name, lin_sup.name) { continue }
+                if is_support_excluded_for_skill_state(cur_st, db, dst_i.to_i64(), lin_id) { continue }
                 if !sebbuild.poe_gems.is_support_compatible(db, dst_host_id, lin_id) { continue }
                 if lin_sup.tier.to_i32() > stage.max_support_tier || lin_sup.req_level.to_i32() > stage.char_lv {
                     continue
@@ -1194,6 +1315,7 @@ pub fn fill_persistent_spirit_supports(
                 let sup = db.supports[ps_id.to_u64()]
                 if !sup.obtainable_in_101 { continue }
                 if is_support_excluded_for_banner(heq.name, sup.name) { continue }
+                if is_support_excluded_for_skill_state(best_st, db, idx.to_i64(), ps_id) { continue }
                 if sup.tier.to_i32() > stage.max_support_tier || sup.req_level.to_i32() > stage.char_lv { continue }
                 if is_ci_dead_sup(ps_id, sup.name, ctx) { continue }
                 if sup.is_lineage && (!stage.allow_lineage || used_lin.has(ps_id) || !lineage_price_within_budget(sup, sk_ctx)) {
@@ -1893,6 +2015,9 @@ pub fn optimize_secondary_skill_supports(
         let cur_sids0 = resolve_support_ids(db, eq0)
         let is_herald_host: bool = eq0.role == "herald"
             || (host_id.to_u64() < db.skills.len() && db.skills[host_id.to_u64()].is_herald)
+        let skill_non_sp_ids = filter_candidate_ids_for_skill_state(
+            cur_st, db, idx.to_i64(), non_sp_ids.view_of(),
+        )
         let ls: Vec<u16> = []
         if is_herald_host {
             for cid in cur_sids0.view_of() {
@@ -1903,7 +2028,7 @@ pub fn optimize_secondary_skill_supports(
                 }
                 let _ = push_unique_u16(mut ls, cid)
             }
-            for sid in non_sp_ids.view_of() {
+            for sid in skill_non_sp_ids.view_of() {
                 let si = sid.to_u64()
                 if si >= db.supports.len() { continue }
                 let sup = db.supports[si]
@@ -1926,7 +2051,7 @@ pub fn optimize_secondary_skill_supports(
             ls = shortlist_supports(
                 db,
                 host_id,
-                non_sp_ids.view_of(),
+                skill_non_sp_ids.view_of(),
                 safe_cur_sids.view_of(),
                 stage,
                 eq0.role != "clear",
@@ -1937,7 +2062,7 @@ pub fn optimize_secondary_skill_supports(
                 false,
                 ctx,
             )
-            for sid in non_sp_ids.view_of() {
+            for sid in skill_non_sp_ids.view_of() {
                 let si = sid.to_u64()
                 if si >= db.supports.len() { continue }
                 let sup = db.supports[si]
@@ -1964,6 +2089,7 @@ pub fn optimize_secondary_skill_supports(
                 if contains_u16(eq_sids.view_of(), sid) { continue }
                 let sup = db.supports[sid.to_u64()]
                 if is_support_excluded_for_banner(eq.name, sup.name) { continue }
+                if is_support_excluded_for_skill_state(cur_st, db, idx.to_i64(), sid) { continue }
                 if sebbuild.poe_gems.has_family_conflict(used_fams, sup) { continue }
                 if sup.is_lineage && used_lin.has(sid) { continue }
                 if sup.req_str.to_i32() > ctx.avs || sup.req_dex.to_i32() > ctx.avd || sup.req_int.to_i32() > ctx.avi {
@@ -2010,6 +2136,7 @@ pub fn optimize_secondary_skill_supports(
                     if sid == old_id || contains_u16(eq_sids.view_of(), sid) { continue }
                     let sup = db.supports[sid.to_u64()]
                     if is_support_excluded_for_banner(eq.name, sup.name) { continue }
+                    if is_support_excluded_for_skill_state(cur_st, db, idx.to_i64(), sid) { continue }
                     if sebbuild.poe_gems.has_family_conflict(rem_fams, sup) { continue }
                     if sup.is_lineage && (used_lin_other.has(sid) || used_lin_here.has(sid)) { continue }
                     if sup.req_str.to_i32() > ctx.avs || sup.req_dex.to_i32() > ctx.avd || sup.req_int.to_i32() > ctx.avi {

@@ -2123,6 +2123,102 @@ pub fn normalize_primary_skills_for_stage(
     ensure_primary_skill_names_and_roles(st, stage, db)
 }
 
+priv fn contains_u8(xs: [u8], needle: u8) -> bool {
+    for x in xs {
+        if x == needle { return true }
+    }
+    false
+}
+
+priv fn push_unique_u8(mut dst: Vec<u8>, val: u8) {
+    if val != 0u8 && !contains_u8(dst.view_of(), val) {
+        dst.push(val)
+    }
+}
+
+priv fn has_manifold_master_and_ws3(state: sebbuild.poe_types.BuildState) -> bool {
+    if !contains_i32(state.asc_nodes.view_of(), 50042i32) {
+        return false
+    }
+    for it in state.items.view_of() {
+        if it.slot == .Weapon3 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn build_solo_bar(
+    state: sebbuild.poe_types.BuildState,
+    sk_name: str,
+    eq: sebbuild.poe_types.EquippedSkill,
+    keep_util: [sebbuild.poe_types.EquippedSkill],
+    keep_sp: [sebbuild.poe_types.EquippedSkill],
+    keep_free_asc: [sebbuild.poe_types.EquippedSkill],
+    skill_slots_max: i32,
+) -> sebbuild.poe_types.BuildState {
+    let bar: Vec<sebbuild.poe_types.EquippedSkill> = []
+    bar.push(clone_equipped_skill(eq))
+    let max_u: i32 = skill_slots_max - 1i32 - keep_sp.len().to_i32()
+    for ui in 0u64..keep_util.len() {
+        if ui.to_i32() >= max_u { break }
+        if keep_util[ui].name != eq.name {
+            bar.push(clone_equipped_skill(keep_util[ui]))
+        }
+    }
+    for sp_eq in keep_sp {
+        bar.push(clone_equipped_skill(sp_eq))
+    }
+    for fa_eq in keep_free_asc {
+        if !has_skill_named(bar.view_of(), fa_eq.name) {
+            bar.push(clone_equipped_skill(fa_eq))
+        }
+    }
+    clone_build_state_with(
+        state, state.ascendancy, state.asc_nodes.view_of(), bar.view_of(),
+        sk_name, sk_name,
+    )
+}
+
+priv fn ws_score_better(cand_legal: bool, cand_sc: f64, best_legal: bool, best_sc: f64) -> bool {
+    if cand_legal != best_legal {
+        cand_legal
+    } else {
+        cand_sc > best_sc
+    }
+}
+
+priv fn paired_boss_ws_opts(b_compat: u8, b_best: u8) -> Vec<u8> {
+    let out: Vec<u8> = []
+    if b_compat == 0u8 {
+        out.push(2u8)
+        out.push(4u8)
+        return out
+    }
+    if (b_compat & 2u8) == 2u8 { push_unique_u8(mut out, 2u8) }
+    if (b_compat & 4u8) == 4u8 { push_unique_u8(mut out, 4u8) }
+    if b_best != 0u8 && (b_compat & b_best) == b_best { push_unique_u8(mut out, b_best) }
+    push_unique_u8(mut out, b_compat)
+    out
+}
+
+priv fn paired_clear_ws_opts(c_compat: u8, c_best: u8, b_ws: u8) -> Vec<u8> {
+    let out: Vec<u8> = []
+    if c_compat == 0u8 {
+        out.push(1u8)
+        out.push(3u8)
+        out.push(4u8)
+        return out
+    }
+    if (c_compat & 1u8) == 1u8 { push_unique_u8(mut out, 1u8) }
+    if (c_compat & 3u8) == 3u8 { push_unique_u8(mut out, 3u8) }
+    if (c_compat & 4u8) == 4u8 { push_unique_u8(mut out, 4u8) }
+    if c_best != 0u8 && (c_compat & c_best) == c_best { push_unique_u8(mut out, c_best) }
+    let disjoint: u8 = c_compat & (7u8 ^ b_ws)
+    if disjoint != 0u8 { push_unique_u8(mut out, disjoint) }
+    out
+}
+
 /// Discover optimal Boss/Clear primary skills, dual-skill pairings, utility additions/swaps,
 /// and prune dead 0-Spirit skills.
 pub fn optimize_active_skills(
@@ -2203,77 +2299,186 @@ pub fn optimize_active_skills(
         }
     }
 
-    // Evaluate each primary candidate solo (prefer WS1+WS2, fallback WS1/WS2 for single-set item grants).
+    // Evaluate each primary candidate solo.
+    // Prefer WS1+WS2 (fallback WS1/WS2 for single-set item grants) when WS3 is inactive;
+    // when Manifold Master (50042) + Weapon3 are active, also probe WS3-only (4u8) and
+    // weapon-compatible combinations across WS1/WS2/WS3.
+    let ws3_active: bool = has_manifold_master_and_ws3(state)
     let boss_ids: Vec<u16> = []
     let boss_scores: Vec<f64> = []
+    let boss_legals: Vec<bool> = []
+    let boss_compat: Vec<u8> = []
+    let boss_best_ws: Vec<u8> = []
     let clear_ids: Vec<u16> = []
     let clear_scores: Vec<f64> = []
+    let clear_legals: Vec<bool> = []
+    let clear_compat: Vec<u8> = []
+    let clear_best_ws: Vec<u8> = []
     for sid in atk_cands.view_of() {
         let sk = db.skills[sid.to_u64()]
-        let eq_opt: Option<sebbuild.poe_types.EquippedSkill> = try_make_equipped_for_state(state, sk, stage, "both", 3u8, ctx)
-        if eq_opt is .None {
-            eq_opt = try_make_equipped_for_state(state, sk, stage, "both", 1u8, ctx)
-        }
-        if eq_opt is .None {
-            eq_opt = try_make_equipped_for_state(state, sk, stage, "both", 2u8, ctx)
-        }
-        if eq_opt is .None { continue }
-        let eq = eq_opt.unwrap_or(empty_equipped_skill())
-        let bar: Vec<sebbuild.poe_types.EquippedSkill> = []
-        bar.push(clone_equipped_skill(eq))
-        let max_u: i32 = ctx.skill_slots_max - 1i32 - keep_sp.len().to_i32()
-        for ui in 0u64..keep_util.len() {
-            if ui.to_i32() >= max_u { break }
-            if keep_util[ui].name != eq.name {
-                bar.push(clone_equipped_skill(keep_util[ui]))
-            }
-        }
-        for sp_eq in keep_sp.view_of() {
-            bar.push(clone_equipped_skill(sp_eq))
-        }
-        for fa_eq in keep_free_asc.view_of() {
-            if !has_skill_named(bar.view_of(), fa_eq.name) {
-                bar.push(clone_equipped_skill(fa_eq))
-            }
-        }
-        let cand = clone_build_state_with(
-            state, state.ascendancy, state.asc_nodes.view_of(), bar.view_of(),
-            sk.name, sk.name,
-        )
-        let r = eval_fn(clone_build_state(cand))
-        let b_sc: f64 = r.boss_dps + (if r.boss_oom_events == 0i32 { 1e9 } else { 0.0 })
-        let c_sc: f64 = r.clear_dps + 0.5 * r.exp_clear_dps + (if r.clear_oom_events == 0i32 { 1e9 } else { 0.0 })
         let b_ok: bool = is_skill_allowed_by_lists(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
         let c_ok: bool = is_skill_allowed_by_lists(sk.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
-        if b_ok {
-            boss_ids.push(sid)
-            boss_scores.push(b_sc)
-        }
-        if c_ok {
-            clear_ids.push(sid)
-            clear_scores.push(c_sc)
-        }
-        if b_ok && c_ok && (!has_valid_best || bar_better(cand, r, best_st, best_res, ctx, min_fun)) {
-            best_st = cand
-            best_res = r
-            has_valid_best = true
+        if !ws3_active {
+            let eq_opt: Option<sebbuild.poe_types.EquippedSkill> = try_make_equipped_for_state(state, sk, stage, "both", 3u8, ctx)
+            if eq_opt is .None {
+                eq_opt = try_make_equipped_for_state(state, sk, stage, "both", 1u8, ctx)
+            }
+            if eq_opt is .None {
+                eq_opt = try_make_equipped_for_state(state, sk, stage, "both", 2u8, ctx)
+            }
+            if eq_opt is .None { continue }
+            let eq = eq_opt.unwrap_or(empty_equipped_skill())
+            let cand = build_solo_bar(
+                state, sk.name, eq,
+                keep_util.view_of(), keep_sp.view_of(), keep_free_asc.view_of(),
+                ctx.skill_slots_max,
+            )
+            let r = eval_fn(clone_build_state(cand))
+            let b_sc: f64 = r.boss_dps + (if r.boss_oom_events == 0i32 { 1e9 } else { 0.0 })
+            let c_sc: f64 = r.clear_dps + 0.5 * r.exp_clear_dps + (if r.clear_oom_events == 0i32 { 1e9 } else { 0.0 })
+            if b_ok {
+                boss_ids.push(sid)
+                boss_scores.push(b_sc)
+                boss_legals.push(r.legal)
+                boss_compat.push(eq.weapon_sets_mask)
+                boss_best_ws.push(eq.weapon_sets_mask)
+            }
+            if c_ok {
+                clear_ids.push(sid)
+                clear_scores.push(c_sc)
+                clear_legals.push(r.legal)
+                clear_compat.push(eq.weapon_sets_mask)
+                clear_best_ws.push(eq.weapon_sets_mask)
+            }
+            if b_ok && c_ok && (!has_valid_best || bar_better(cand, r, best_st, best_res, ctx, min_fun)) {
+                best_st = cand
+                best_res = r
+                has_valid_best = true
+            }
+        } else {
+            let ws1_known_bad: bool = (sk.weapon_class_mask != 0u32
+                && ctx.ws1_weapon_mask != 0u32
+                && (sk.weapon_class_mask & ctx.ws1_weapon_mask) == 0u32)
+                || (sk.requires_dual_wield && !ctx.ws1_is_dw)
+            let tried_mask: u8 = 0u8
+            let probe_queue: Vec<u8> = []
+            if ws1_known_bad {
+                probe_queue.push(4u8)
+                probe_queue.push(2u8)
+            } else {
+                probe_queue.push(3u8)
+                probe_queue.push(4u8)
+            }
+            let compat_mask: u8 = 0u8
+            let has_any_solo: bool = false
+            let best_b_sc: f64 = 0.0
+            let best_b_legal: bool = false
+            let best_b_m: u8 = 0u8
+            let best_c_sc: f64 = 0.0
+            let best_c_legal: bool = false
+            let best_c_m: u8 = 0u8
+            let expanded_ws12: bool = ws1_known_bad
+            let tried_compat: bool = false
+
+            let qi: u64 = 0u64
+            while qi < probe_queue.len() {
+                let m: u8 = probe_queue[qi]
+                qi = qi + 1u64
+                if m == 0u8 { continue }
+                let m_bit: u8 = 1u8 << (m - 1u8)
+                if (tried_mask & m_bit) != 0u8 { continue }
+                tried_mask = tried_mask | m_bit
+                let eq_opt = try_make_equipped_for_state(state, sk, stage, "both", m, ctx)
+                if eq_opt is .Some(eq) {
+                    let cand = build_solo_bar(
+                        state, sk.name, eq,
+                        keep_util.view_of(), keep_sp.view_of(), keep_free_asc.view_of(),
+                        ctx.skill_slots_max,
+                    )
+                    let r = eval_fn(clone_build_state(cand))
+                    let b_sc: f64 = r.boss_dps + (if r.boss_oom_events == 0i32 { 1e9 } else { 0.0 })
+                    let c_sc: f64 = r.clear_dps + 0.5 * r.exp_clear_dps + (if r.clear_oom_events == 0i32 { 1e9 } else { 0.0 })
+                    if r.legal {
+                        compat_mask = compat_mask | m
+                    }
+                    if !has_any_solo || ws_score_better(r.legal, b_sc, best_b_legal, best_b_sc) {
+                        best_b_legal = r.legal
+                        best_b_sc = b_sc
+                        best_b_m = m
+                    }
+                    if !has_any_solo || ws_score_better(r.legal, c_sc, best_c_legal, best_c_sc) {
+                        best_c_legal = r.legal
+                        best_c_sc = c_sc
+                        best_c_m = m
+                    }
+                    has_any_solo = true
+                    if b_ok && c_ok && (!has_valid_best || bar_better(cand, r, best_st, best_res, ctx, min_fun)) {
+                        best_st = cand
+                        best_res = r
+                        has_valid_best = true
+                    }
+                }
+                if qi == probe_queue.len() && !expanded_ws12 && (compat_mask & 3u8) != 3u8 {
+                    expanded_ws12 = true
+                    probe_queue.push(1u8)
+                    probe_queue.push(2u8)
+                }
+                if qi == probe_queue.len() && !tried_compat && compat_mask != 0u8 {
+                    tried_compat = true
+                    let c_bit: u8 = 1u8 << (compat_mask - 1u8)
+                    if (tried_mask & c_bit) == 0u8 {
+                        probe_queue.push(compat_mask)
+                    }
+                }
+            }
+            if !has_any_solo { continue }
+            if b_ok {
+                boss_ids.push(sid)
+                boss_scores.push(best_b_sc)
+                boss_legals.push(best_b_legal)
+                boss_compat.push(compat_mask)
+                boss_best_ws.push(best_b_m)
+            }
+            if c_ok {
+                clear_ids.push(sid)
+                clear_scores.push(best_c_sc)
+                clear_legals.push(best_c_legal)
+                clear_compat.push(compat_mask)
+                clear_best_ws.push(best_c_m)
+            }
         }
     }
 
-    // Sort top boss & clear candidates descending.
+    // Sort top boss & clear candidates descending (legal candidates first when WS3 is active).
     for i in 0u64..boss_ids.len() {
         for j in (i + 1u64)..boss_ids.len() {
-            if boss_scores[j] > boss_scores[i] {
+            let better_j: bool = if ws3_active {
+                ws_score_better(boss_legals[j], boss_scores[j], boss_legals[i], boss_scores[i])
+            } else {
+                boss_scores[j] > boss_scores[i]
+            }
+            if better_j {
                 let ts = boss_scores[i]; boss_scores[i] = boss_scores[j]; boss_scores[j] = ts
                 let ti = boss_ids[i]; boss_ids[i] = boss_ids[j]; boss_ids[j] = ti
+                let tl = boss_legals[i]; boss_legals[i] = boss_legals[j]; boss_legals[j] = tl
+                let tc = boss_compat[i]; boss_compat[i] = boss_compat[j]; boss_compat[j] = tc
+                let tw = boss_best_ws[i]; boss_best_ws[i] = boss_best_ws[j]; boss_best_ws[j] = tw
             }
         }
     }
     for i in 0u64..clear_ids.len() {
         for j in (i + 1u64)..clear_ids.len() {
-            if clear_scores[j] > clear_scores[i] {
+            let better_j: bool = if ws3_active {
+                ws_score_better(clear_legals[j], clear_scores[j], clear_legals[i], clear_scores[i])
+            } else {
+                clear_scores[j] > clear_scores[i]
+            }
+            if better_j {
                 let ts = clear_scores[i]; clear_scores[i] = clear_scores[j]; clear_scores[j] = ts
                 let ti = clear_ids[i]; clear_ids[i] = clear_ids[j]; clear_ids[j] = ti
+                let tl = clear_legals[i]; clear_legals[i] = clear_legals[j]; clear_legals[j] = tl
+                let tc = clear_compat[i]; clear_compat[i] = clear_compat[j]; clear_compat[j] = tc
+                let tw = clear_best_ws[i]; clear_best_ws[i] = clear_best_ws[j]; clear_best_ws[j] = tw
             }
         }
     }
@@ -2282,7 +2487,8 @@ pub fn optimize_active_skills(
     let nb: u64 = if boss_ids.len() < top_k { boss_ids.len() } else { top_k }
     let nc: u64 = if clear_ids.len() < top_k { clear_ids.len() } else { top_k }
 
-    // Pair top boss + clear skills (WS2 boss + WS1 or WS1+WS2 clear).
+    // Pair top boss + clear skills (WS2 boss + WS1 or WS1+WS2 clear; with Manifold Master + WS3,
+    // also include WS3-only 4u8 and compatible combinations across WS1/WS2/WS3).
     // If no valid solo/incumbent exists yet and Spirit gems fill the bar, trim Spirit gems
     // down to `skill_slots_max - 2` so a legal boss+clear pair can still be constructed.
     let can_pair: bool = 2i32 + keep_sp.len().to_i32() <= ctx.skill_slots_max
@@ -2294,48 +2500,60 @@ pub fn optimize_active_skills(
             for ci in 0u64..nc {
                 let c_sk = db.skills[clear_ids[ci].to_u64()]
                 if b_sk.name == c_sk.name { continue }
-                let ws_opts: [u8; 2] = [1u8, 3u8]
-                for w_i in 0u64..2u64 {
-                    let c_ws: u8 = ws_opts[w_i]
-                    let b_eq_opt = try_make_equipped_for_state(state, b_sk, stage, "boss", 2u8, ctx)
-                    let c_eq_opt = try_make_equipped_for_state(state, c_sk, stage, "clear", c_ws, ctx)
-                    if b_eq_opt is .None || c_eq_opt is .None { continue }
-                    let bar: Vec<sebbuild.poe_types.EquippedSkill> = []
-                    bar.push(b_eq_opt.unwrap_or(empty_equipped_skill()))
-                    bar.push(c_eq_opt.unwrap_or(empty_equipped_skill()))
-                    let max_sp_take: i32 = if keep_sp.len().to_i32() <= sp_cap_for_pair {
-                        keep_sp.len().to_i32()
+                let b_ws_opts: Vec<u8> = if ws3_active {
+                    paired_boss_ws_opts(boss_compat[bi], boss_best_ws[bi])
+                } else {
+                    [2u8]
+                }
+                for b_ws in b_ws_opts.view_of() {
+                    let b_eq_opt = try_make_equipped_for_state(state, b_sk, stage, "boss", b_ws, ctx)
+                    if b_eq_opt is .None { continue }
+                    let b_eq = b_eq_opt.unwrap_or(empty_equipped_skill())
+                    let c_ws_opts: Vec<u8> = if ws3_active {
+                        paired_clear_ws_opts(clear_compat[ci], clear_best_ws[ci], b_ws)
                     } else {
-                        sp_cap_for_pair
+                        [1u8, 3u8]
                     }
-                    let max_u: i32 = ctx.skill_slots_max - 2i32 - max_sp_take
-                    let added_u: i32 = 0i32
-                    for u_eq in keep_util.view_of() {
-                        if added_u >= max_u { break }
-                        if u_eq.name != b_sk.name && u_eq.name != c_sk.name {
-                            bar.push(clone_equipped_skill(u_eq))
-                            added_u = added_u + 1i32
+                    for c_ws in c_ws_opts.view_of() {
+                        let c_eq_opt = try_make_equipped_for_state(state, c_sk, stage, "clear", c_ws, ctx)
+                        if c_eq_opt is .None { continue }
+                        let bar: Vec<sebbuild.poe_types.EquippedSkill> = []
+                        bar.push(clone_equipped_skill(b_eq))
+                        bar.push(c_eq_opt.unwrap_or(empty_equipped_skill()))
+                        let max_sp_take: i32 = if keep_sp.len().to_i32() <= sp_cap_for_pair {
+                            keep_sp.len().to_i32()
+                        } else {
+                            sp_cap_for_pair
                         }
-                    }
-                    for si in 0u64..keep_sp.len() {
-                        if si.to_i32() >= max_sp_take { break }
-                        bar.push(clone_equipped_skill(keep_sp[si]))
-                    }
-                    for fa_eq in keep_free_asc.view_of() {
-                        if !has_skill_named(bar.view_of(), fa_eq.name) {
-                            bar.push(clone_equipped_skill(fa_eq))
+                        let max_u: i32 = ctx.skill_slots_max - 2i32 - max_sp_take
+                        let added_u: i32 = 0i32
+                        for u_eq in keep_util.view_of() {
+                            if added_u >= max_u { break }
+                            if u_eq.name != b_sk.name && u_eq.name != c_sk.name {
+                                bar.push(clone_equipped_skill(u_eq))
+                                added_u = added_u + 1i32
+                            }
                         }
-                    }
-                    let cand = clone_build_state_with(
-                        state, state.ascendancy, state.asc_nodes.view_of(), bar.view_of(),
-                        b_sk.name, c_sk.name,
-                    )
-                    let r = eval_fn(clone_build_state(cand))
-                    if skill_slots_used(cand.skills.view_of()) > ctx.skill_slots_max { continue }
-                    if !has_valid_best || bar_better(cand, r, best_st, best_res, ctx, min_fun) {
-                        best_st = cand
-                        best_res = r
-                        has_valid_best = true
+                        for si in 0u64..keep_sp.len() {
+                            if si.to_i32() >= max_sp_take { break }
+                            bar.push(clone_equipped_skill(keep_sp[si]))
+                        }
+                        for fa_eq in keep_free_asc.view_of() {
+                            if !has_skill_named(bar.view_of(), fa_eq.name) {
+                                bar.push(clone_equipped_skill(fa_eq))
+                            }
+                        }
+                        let cand = clone_build_state_with(
+                            state, state.ascendancy, state.asc_nodes.view_of(), bar.view_of(),
+                            b_sk.name, c_sk.name,
+                        )
+                        let r = eval_fn(clone_build_state(cand))
+                        if skill_slots_used(cand.skills.view_of()) > ctx.skill_slots_max { continue }
+                        if !has_valid_best || bar_better(cand, r, best_st, best_res, ctx, min_fun) {
+                            best_st = cand
+                            best_res = r
+                            has_valid_best = true
+                        }
                     }
                 }
             }
