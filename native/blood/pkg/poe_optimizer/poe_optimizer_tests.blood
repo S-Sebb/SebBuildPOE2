@@ -2881,3 +2881,202 @@ test "W22B-04: canonicalize oscillation guard and discrete-before-sweeps Phase 7
         assert compute_is_provably_local_optimum(pw_done, sw_cert, c_dp_done, true, false)
     }
 }
+
+test "W23B-04: compute_ele_res_extra_target avoids double-counting resistance deficit" {
+    // Case A: nr=60, sim=60, tgt=75 -> extra=1.0 (target 76, need +16, NOT +31).
+    let ea = compute_ele_res_extra_target(75.0, 60.0, 60.0)
+    assert std.f64.abs(ea - 1.0) < 1e-9
+    // Case B: nr=78, sim=68, tgt=75 -> extra=11.0 (target 86 vs nr=78 -> need +8 -> sim 76).
+    let eb = compute_ele_res_extra_target(75.0, 78.0, 68.0)
+    assert std.f64.abs(eb - 11.0) < 1e-9
+    // Case C: nr=74, sim=68, tgt=75 -> extra=7.0 (target 82 vs nr=74 -> need +8 -> sim 76).
+    let ec = compute_ele_res_extra_target(75.0, 74.0, 68.0)
+    assert std.f64.abs(ec - 7.0) < 1e-9
+    // Case D: already at cap -> extra=0.0.
+    let ed = compute_ele_res_extra_target(75.0, 75.0, 75.0)
+    assert std.f64.abs(ed - 0.0) < 1e-9
+    // Case E: sim above estimate but below cap -> extra=1.0 (no double count).
+    let ee = compute_ele_res_extra_target(75.0, 50.0, 60.0)
+    assert std.f64.abs(ee - 1.0) < 1e-9
+    // Case F: within 1e-4 tolerance of cap -> extra=0.0.
+    let ef = compute_ele_res_extra_target(75.0, 70.0, 74.99995)
+    assert std.f64.abs(ef - 0.0) < 1e-9
+}
+
+test "W23B-04: bfs_multinode_paths_from_shared skips socket, keystone, and attr endpoints" {
+    // Graph:
+    //   0 (root, raw 100) -- 1 (attr travel, raw 101)
+    //   1 -- 2 (socket, raw 102)
+    //   1 -- 3 (keystone, raw 103)
+    //   1 -- 4 (attr leaf, raw 104)
+    //   1 -- 5 (small, raw 105)
+    //   1 -- 6 (notable, raw 106)
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n: 7i32,
+        root_idx: 0i32,
+        adj_off: [0i32, 1i32, 7i32, 8i32, 9i32, 10i32, 11i32, 12i32],
+        adj_dst: [
+            1i32,
+            0i32, 2i32, 3i32, 4i32, 5i32, 6i32,
+            1i32,
+            1i32,
+            1i32,
+            1i32,
+            1i32,
+        ],
+        raw_ids: [100i32, 101i32, 102i32, 103i32, 104i32, 105i32, 106i32],
+        flags: [
+            0u8,
+            sebbuild.poe_types.NODE_FLAG_ATTR,
+            sebbuild.poe_types.NODE_FLAG_SOCKET,
+            sebbuild.poe_types.NODE_FLAG_KEYSTONE,
+            sebbuild.poe_types.NODE_FLAG_ATTR,
+            sebbuild.poe_types.NODE_FLAG_SMALL,
+            sebbuild.poe_types.NODE_FLAG_NOTABLE,
+        ],
+        xs: [0.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+        ys: [0.0, 0.0, -2.0, -1.0, 0.0, 1.0, 2.0],
+        unlock_node: [],
+        unlock_off: [],
+        unlock_req: [],
+        stat_off: [0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32],
+        stat_ids: [],
+        stat_vals: [],
+        names: ["Root", "AttrTravel", "Socket", "Keystone", "AttrLeaf", "Small", "Notable"],
+    }
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "test", stage_num: 6i32, stage_name: "Act 6",
+        char_lv: 50i32, class_name: "Monk", ascendancy: "",
+        shared_nodes: [100i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+        asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: [], jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+    }
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    let paths = bfs_multinode_paths_from_shared(csr, empty_bs, empty_bs, -1i32, st, 2i32, 24u64)
+    assert paths.len() == 2u64
+    // Notable (106) ranked ahead of small (105); attr node 101 traversed as intermediate step.
+    assert paths[0u64].len() == 2u64
+    assert paths[0u64][0u64] == 101i32
+    assert paths[0u64][1u64] == 106i32
+    assert paths[1u64].len() == 2u64
+    assert paths[1u64][0u64] == 101i32
+    assert paths[1u64][1u64] == 105i32
+}
+
+test "W23B-04: restore_prev_skills_for_locked_dead_passives restores Infernal Cry on zero-respec stage" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let act6 = match sebbuild.poe_specs.find_stage_by_num(spec, 6i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+        let eng_id = match sebbuild.poe_gems.get_skill_by_name(world.gems, "Engage") {
+            .Some(id) => id,
+            .None => 0u16,
+        }
+        let ic_id = match sebbuild.poe_gems.get_skill_by_name(world.gems, "Infernal Cry") {
+            .Some(id) => id,
+            .None => 0u16,
+        }
+        assert ic_id > 0u16
+        let stage_zero = act6.clone()
+        stage_zero.max_respec_from_prev = .Some(0i32)
+        stage_zero.min_pob_ehp = 0.0
+        stage_zero.min_fun_criteria = 0i32
+        stage_zero.min_chaos_res_pct = -100.0
+        stage_zero.min_item_rarity = 0.0
+        stage_zero.banned_clear_skills = []
+        stage_zero.banned_boss_skills = []
+        let prev_st = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 5i32, stage_name: "Act 5",
+            char_lv: 45i32, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [4846i32, 46092i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [],
+            skills: [
+                sebbuild.poe_types.EquippedSkill {
+                    name: "Engage", skill_id: eng_id, role: "both",
+                    gem_lv: 12i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+                    supports: [], support_ids: [],
+                },
+                sebbuild.poe_types.EquippedSkill {
+                    name: "Infernal Cry", skill_id: ic_id, role: "warcry",
+                    gem_lv: 12i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+                    supports: [], support_ids: [],
+                },
+            ],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Engage", primary_clear_skill: "Engage", asc_choices: [],
+        }
+        let prev_sim = eval_state(world, spec, stage_zero, prev_st)
+        let prev_res = sebbuild.poe_types.UnifiedStageResult {
+            stage_num: 5i32,
+            stage_name: "Act 5",
+            tier: .Campaign,
+            state: prev_st,
+            sim: prev_sim,
+            elapsed_s: 0.0,
+            respec_from_prev: 0i32,
+            passive_audit_complete: true,
+        }
+        // Current Act 6 dropped Infernal Cry while keeping locked Warcry passives 4846 and 46092.
+        let cur_st = clone_build_state(prev_res.state)
+        cur_st.stage_num = 6i32
+        cur_st.stage_name = "Act 6"
+        cur_st.char_lv = stage_zero.char_lv
+        cur_st.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Engage", skill_id: eng_id, role: "both",
+                gem_lv: 12i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+                supports: [], support_ids: [],
+            },
+        ]
+        let cur_sim = eval_state(world, spec, stage_zero, cur_st)
+        let dead_before = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(
+            kw_table, build_dead_arch_flags_for_state(world, spec, cur_st),
+        )
+        assert count_locked_dead_passives(bundle, dead_before, cur_st, prev_res.state) == 2u64
+
+        // Non-zero respec stage must NOT trigger recovery.
+        let stage_respec = stage_zero.clone()
+        stage_respec.max_respec_from_prev = .Some(2i32)
+        let (_st_nr, _sim_nr, chg_nr, _ev_nr) = restore_prev_skills_for_locked_dead_passives(
+            world, bundle, kw_table, spec, stage_respec, .Some(prev_res.clone()), cur_st, cur_sim,
+        )
+        assert !chg_nr
+
+        // Banned skill must NOT be restored.
+        let stage_ban = stage_zero.clone()
+        stage_ban.banned_clear_skills = ["Infernal Cry"]
+        let (_st_ban, _sim_ban, chg_ban, _ev_ban) = restore_prev_skills_for_locked_dead_passives(
+            world, bundle, kw_table, spec, stage_ban, .Some(prev_res.clone()), cur_st, cur_sim,
+        )
+        assert !chg_ban
+
+        // Zero-respec stage restores Infernal Cry and eliminates both locked dead passives.
+        let (out_st, _out_sim, chg_ok, _ev_ok) = restore_prev_skills_for_locked_dead_passives(
+            world, bundle, kw_table, spec, stage_zero, .Some(prev_res.clone()), cur_st, cur_sim,
+        )
+        assert chg_ok
+        let has_ic = for eq in out_st.skills.view_of() {
+            if eq.enabled && sebbuild.poe_types.norm_key(eq.name) == "infernal cry" { break true }
+        } else {
+            false
+        }
+        assert has_ic
+        let dead_after = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(
+            kw_table, build_dead_arch_flags_for_state(world, spec, out_st),
+        )
+        assert count_locked_dead_passives(bundle, dead_after, out_st, prev_res.state) == 0u64
+    }
+}

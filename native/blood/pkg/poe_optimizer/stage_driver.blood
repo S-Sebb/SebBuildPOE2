@@ -1514,6 +1514,14 @@ priv fn run_restore_gem_levels_step(
     (rest_pair.0, ev)
 }
 
+fn compute_ele_res_extra_target(ele_tgt: f64, nr_res: f64, sim_res: f64) -> f64 {
+    if sim_res < ele_tgt - 1e-4 {
+        (if nr_res > sim_res { nr_res - sim_res } else { 0.0 }) + 1.0
+    } else {
+        0.0
+    }
+}
+
 priv fn run_ele_res_deficit_repair_pass(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -1551,21 +1559,11 @@ priv fn run_ele_res_deficit_repair_pass(
             break
         }
         let nr_post = sebbuild.poe_opt_repairs.compute_uncapped_net_ele_res(cur_st, act_res_opt)
-        let ef = if sf < ele_tgt - 1e-4 {
-            (ele_tgt - sf) + (if nr_post.fire > ele_tgt { nr_post.fire - ele_tgt } else { 0.0 }) + 1.0
-        } else {
-            0.0
-        }
-        let ec = if sc < ele_tgt - 1e-4 {
-            (ele_tgt - sc) + (if nr_post.cold > ele_tgt { nr_post.cold - ele_tgt } else { 0.0 }) + 1.0
-        } else {
-            0.0
-        }
-        let el = if sl < ele_tgt - 1e-4 {
-            (ele_tgt - sl) + (if nr_post.light > ele_tgt { nr_post.light - ele_tgt } else { 0.0 }) + 1.0
-        } else {
-            0.0
-        }
+        // `repair_late_resistances` already computes `base_target_res + extra - nr_post`,
+        // so `extra` compensates only for the estimate-vs-sim gap (plus 1.0 safety margin).
+        let ef = compute_ele_res_extra_target(ele_tgt, nr_post.fire, sf)
+        let ec = compute_ele_res_extra_target(ele_tgt, nr_post.cold, sc)
+        let el = compute_ele_res_extra_target(ele_tgt, nr_post.light, sl)
         let rcfg_post = sebbuild.poe_opt_repairs.ResRepairConfig {
             base_target_res: ele_tgt,
             extra_fire: ef,
@@ -3102,6 +3100,312 @@ priv fn remove_i32_once(xs: [i32], target: i32) -> Vec<i32> {
     out
 }
 
+priv fn is_node_in_state_any_slice(st: sebbuild.poe_types.BuildState, nid: i32) -> bool {
+    is_node_in_slice(st.shared_nodes.view_of(), nid)
+        || is_node_in_slice(st.ws1_nodes.view_of(), nid)
+        || is_node_in_slice(st.ws2_nodes.view_of(), nid)
+        || is_node_in_slice(st.ws3_nodes.view_of(), nid)
+}
+
+priv fn count_enabled_skill_slots_sd(st: sebbuild.poe_types.BuildState) -> (i32, i32) {
+    let unset_rings = 0i32
+    for it in st.items.view_of() {
+        if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
+            unset_rings = unset_rings + 1i32
+        }
+    }
+    let enabled = 0i32
+    for eq in st.skills.view_of() {
+        if eq.enabled {
+            enabled = enabled + 1i32
+        }
+    }
+    (enabled, 9i32 + unset_rings)
+}
+
+priv fn skill_in_name_list_sd(name_key: str, names: [str]) -> bool {
+    for nm in names {
+        if sebbuild.poe_types.norm_key(nm) == name_key { return true }
+    }
+    false
+}
+
+fn count_locked_dead_passives(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    dead_arch: sebbuild.poe_types.BitSet88,
+    cur_st: sebbuild.poe_types.BuildState,
+    prev_st: sebbuild.poe_types.BuildState,
+) -> u64 {
+    let n = bundle.csr.n.to_u64()
+    if n == 0u64 { return 0u64 }
+    let seen = Vec.filled<u8>(n, 0u8)
+    let cnt = 0u64
+    let slices: [[i32]; 4] = [
+        cur_st.shared_nodes.view_of(),
+        cur_st.ws1_nodes.view_of(),
+        cur_st.ws2_nodes.view_of(),
+        cur_st.ws3_nodes.view_of(),
+    ]
+    for sl in slices {
+        for nid in sl {
+            let .Some(idx) = bundle.raw_id_to_idx.lookup(nid) else { continue }
+            if idx < 0i32 || idx.to_u64() >= n { continue }
+            let iu = idx.to_u64()
+            if seen[iu] != 0u8 { continue }
+            seen[iu] = 1u8
+            if is_dead_idx(dead_arch, idx) && is_node_in_state_any_slice(prev_st, nid) {
+                cnt = cnt + 1u64
+            }
+        }
+    }
+    cnt
+}
+
+priv fn clamp_prev_skill_supports(
+    world: sebbuild.poe_sim.WorldContext,
+    stage: sebbuild.poe_types.StageSpec,
+    host_id: u16,
+    prev_supports: [str],
+) -> (Vec<str>, Vec<u16>) {
+    let max_sup: u64 = if stage.max_links > 1i32 { (stage.max_links - 1i32).to_u64() } else { 0u64 }
+    let out_names = Vec.new<str>()
+    let out_ids = Vec.new<u16>()
+    if max_sup == 0u64 {
+        return (out_names, out_ids)
+    }
+    for sn in prev_supports {
+        if out_ids.len() >= max_sup { break }
+        let .Some(sid) = sebbuild.poe_gems.get_support_by_name(world.gems, sn) else { continue }
+        let dup = for oid in out_ids.view_of() {
+            if oid == sid { break true }
+        } else {
+            false
+        }
+        if dup { continue }
+        let sdef = world.gems.supports[sid.to_u64()]
+        if !sdef.obtainable_in_101 { continue }
+        if sdef.req_level.to_i32() > stage.char_lv { continue }
+        if stage.max_support_tier > 0i32 && sdef.tier.to_i32() > stage.max_support_tier { continue }
+        if sdef.is_lineage && !stage.allow_lineage { continue }
+        let trial_ids = out_ids.clone()
+        trial_ids.push(sid)
+        if sebbuild.poe_gems.validate_support_group(world.gems, host_id, trial_ids.view_of()).ok {
+            out_names.push(sn.clone())
+            out_ids.push(sid)
+        }
+    }
+    (out_names, out_ids)
+}
+
+// On zero-respec stages (`max_respec_from_prev == .Some(0)`), locked passives from the
+// previous stage cannot be pruned. If the current stage dropped a previous utility skill
+// that kept those locked passives live (e.g. a Warcry, Banner, Curse, Mark, Totem, or Minion),
+// test re-adding/enabling legal previous skills that strictly reduce locked dead passives.
+fn restore_prev_skills_for_locked_dead_passives(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
+    let .Some(prev) = prev_opt else {
+        return (clone_build_state(in_st), clone_sim_result(in_res), false, 0u64)
+    }
+    if stage.max_respec_from_prev != .Some(0i32) || bundle.csr.n <= 0i32 {
+        return (clone_build_state(in_st), clone_sim_result(in_res), false, 0u64)
+    }
+    let cur_st = clone_build_state(in_st)
+    let cur_res = clone_sim_result(in_res)
+    let evals = 0u64
+    let changed = false
+
+    let dead_flags0 = build_dead_arch_flags_for_state(world, spec, cur_st)
+    let dead_arch0 = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags0)
+    let cur_locked_dead = count_locked_dead_passives(bundle, dead_arch0, cur_st, prev.state)
+    if cur_locked_dead == 0u64 {
+        return (cur_st, cur_res, false, 0u64)
+    }
+
+    let legal_sks_raw = sebbuild.poe_catalog.legal_skills_for_spec(
+        world.catalog, spec, stage, cur_st.ascendancy, world.gems.skills.view_of(),
+    )
+    let legal_sks = Vec.new<sebbuild.poe_types.SkillSpec>()
+    for lsk in legal_sks_raw.view_of() {
+        if sebbuild.poe_gems.skill_is_obtainable_in_poe2_1_0(world.gems, lsk.name) {
+            legal_sks.push(lsk.clone())
+        }
+    }
+    let (ws1_cls, ws1_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
+        world.catalog, cur_st.items.view_of(), 1u8,
+    )
+    let (ws2_cls, ws2_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
+        world.catalog, cur_st.items.view_of(), 2u8,
+    )
+    let has3 = stage_has_ws3(cur_st)
+    let (ws3_cls, ws3_dw) = if has3 {
+        sebbuild.poe_catalog.equipped_ws_weapon_profile(
+            world.catalog, cur_st.items.view_of(), 3u8,
+        )
+    } else {
+        (Vec.new<str>(), false)
+    }
+    let max_gem_cap = if stage.allow_corrupt_gem_21 { 21i32 } else { 20i32 }
+    let max_rounds = prev.state.skills.len()
+
+    for _round in 0u64..max_rounds {
+        if cur_locked_dead == 0u64 { break }
+        let (enabled_cnt, slots_max) = count_enabled_skill_slots_sd(cur_st)
+        if enabled_cnt >= slots_max { break }
+
+        let found_best = false
+        let best_st = clone_build_state(cur_st)
+        let best_res = clone_sim_result(cur_res)
+        let best_dead = cur_locked_dead
+
+        for psk in prev.state.skills.view_of() {
+            if !psk.enabled || psk.name.is_empty() { continue }
+            let pk = sebbuild.poe_types.norm_key(psk.name)
+            if skill_in_name_list_sd(pk, stage.banned_clear_skills.view_of())
+                || skill_in_name_list_sd(pk, stage.banned_boss_skills.view_of())
+            {
+                continue
+            }
+            let existing_idx: Option<u64> = for si in 0u64..cur_st.skills.len() {
+                if sebbuild.poe_types.norm_key(cur_st.skills[si].name) == pk {
+                    break .Some(si)
+                }
+            } else {
+                .None
+            }
+            match existing_idx {
+                .Some(ei) => {
+                    if cur_st.skills[ei].enabled { continue }
+                },
+                .None => (),
+            }
+            let sk_opt: Option<sebbuild.poe_types.SkillSpec> = for sk in legal_sks.view_of() {
+                if sebbuild.poe_types.norm_key(sk.name) == pk {
+                    break .Some(sk.clone())
+                }
+            } else {
+                .None
+            }
+            let .Some(sdef) = sk_opt else { continue }
+            let (prov_ok, g_item, g_asc, g_lv, g_mask) = skill_provenance_ok_for_state(cur_st, sdef.name)
+            if !prov_ok { continue }
+            let ok1 = (g_mask & 1u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws1_cls.view_of(), ws1_dw)
+            let ok2 = (g_mask & 2u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws2_cls.view_of(), ws2_dw)
+            let ok3 = has3 && (g_mask & 4u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws3_cls.view_of(), ws3_dw)
+            if !ok1 && !ok2 && !ok3 { continue }
+            let eff_mask: u8 = (if ok1 { 1u8 } else { 0u8 })
+                | (if ok2 { 2u8 } else { 0u8 })
+                | (if ok3 { 4u8 } else { 0u8 })
+            let sk_gem_lv = if g_item && g_lv > 0i32 {
+                g_lv
+            } else {
+                let desired_raw = if psk.gem_lv > 0i32 { psk.gem_lv } else { 1i32 }
+                let desired = if !sdef.levels.is_empty() {
+                    let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sdef)
+                    if desired_raw < min_lv { min_lv } else { desired_raw }
+                } else {
+                    desired_raw
+                }
+                let lv_cap = if g_asc && max_gem_cap > 20i32 { 20i32 } else { max_gem_cap }
+                let capped = if desired > lv_cap { lv_cap } else { desired }
+                resolve_obtainable_skill_level(sdef, stage, capped, -1i32, -1i32, -1i32)
+            }
+            if sk_gem_lv <= 0i32 { continue }
+            let sk_qual = if g_item || g_asc {
+                0i32
+            } else if psk.quality < 0i32 {
+                0i32
+            } else if psk.quality > 20i32 {
+                20i32
+            } else {
+                psk.quality
+            }
+            let (clamped_sups, clamped_sup_ids) = clamp_prev_skill_supports(
+                world, stage, sdef.id, psk.supports.view_of(),
+            )
+            // Try with clamped previous supports first; fall back to bare skill if supports
+            // break Spirit/attr legality or floors.
+            let try_bare_also = !clamped_sup_ids.is_empty()
+            let attempts: i32 = if try_bare_also { 2i32 } else { 1i32 }
+            for att in 0i32..attempts {
+                let use_names = if att == 0i32 { clamped_sups.clone() } else { Vec.new<str>() }
+                let use_ids = if att == 0i32 { clamped_sup_ids.clone() } else { Vec.new<u16>() }
+                let cand = clone_build_state(cur_st)
+                match existing_idx {
+                    .Some(ei) => {
+                        cand.skills[ei].enabled = true
+                        cand.skills[ei].weapon_sets_mask = eff_mask
+                        cand.skills[ei].gem_lv = sk_gem_lv
+                        cand.skills[ei].quality = sk_qual
+                        cand.skills[ei].supports = use_names
+                        cand.skills[ei].support_ids = use_ids
+                        cand.skills[ei].granted_by_item = g_item
+                        cand.skills[ei].granted_by_asc = g_asc
+                    },
+                    .None => {
+                        let role_val = if psk.role.is_empty() || psk.role == "primary_boss" || psk.role == "primary_clear" || psk.role == "both" {
+                            "utility"
+                        } else {
+                            psk.role.clone()
+                        }
+                        cand.skills.push(sebbuild.poe_types.EquippedSkill {
+                            name: sdef.name.clone(),
+                            skill_id: sdef.id,
+                            gem_lv: sk_gem_lv,
+                            quality: sk_qual,
+                            supports: use_names,
+                            support_ids: use_ids,
+                            enabled: true,
+                            weapon_sets_mask: eff_mask,
+                            role: role_val,
+                            granted_by_item: g_item,
+                            granted_by_asc: g_asc,
+                        })
+                    },
+                }
+                let dead_flags_c = build_dead_arch_flags_for_state(world, spec, cand)
+                let dead_arch_c = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags_c)
+                let cand_dead = count_locked_dead_passives(bundle, dead_arch_c, cand, prev.state)
+                if cand_dead >= cur_locked_dead { break }
+                if !stage_budget_ok(world.economy, cand, stage) { continue }
+                let r = eval_state(world, spec, stage, cand)
+                evals = evals + 1u64
+                let keep_leg = !cur_res.legal || r.legal
+                let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
+                let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
+                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
+                let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
+                let keep_spirit = cur_res.spirit_reserved > cur_res.spirit_total + 1e-3 || r.spirit_reserved <= r.spirit_total + 1e-3
+                if keep_leg && keep_ch && keep_fun && keep_ehp && keep_iir && keep_spirit {
+                    if !found_best || cand_dead < best_dead || (cand_dead == best_dead && r.objective > best_res.objective + 1e-7) {
+                        found_best = true
+                        best_st = cand
+                        best_res = r
+                        best_dead = cand_dead
+                    }
+                    break
+                }
+            }
+        }
+        if found_best {
+            cur_st = best_st
+            cur_res = best_res
+            cur_locked_dead = best_dead
+            changed = true
+        } else {
+            break
+        }
+    }
+    (cur_st, cur_res, changed, evals)
+}
+
 fn prune_dead_archetype_leaves(
     world: sebbuild.poe_sim.WorldContext,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
@@ -3215,7 +3519,7 @@ pub fn passive_min_allocated_count(st: sebbuild.poe_types.BuildState) -> u64 {
     st.shared_nodes.len() + st.disconnected_nodes.len() + min_ws
 }
 
-priv fn bfs_multinode_paths_from_shared(
+fn bfs_multinode_paths_from_shared(
     csr: sebbuild.poe_types.TreeGraphCSR,
     dead_arch: sebbuild.poe_types.BitSet88,
     ci_incompat: sebbuild.poe_types.BitSet88,
@@ -3291,7 +3595,10 @@ priv fn bfs_multinode_paths_from_shared(
                 let is_socket = (fl & sebbuild.poe_types.NODE_FLAG_SOCKET) != 0u8
                 let is_ks = (fl & sebbuild.poe_types.NODE_FLAG_KEYSTONE) != 0u8
                 let is_attr = (fl & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8
-                let prio = (if is_notable || is_socket { 100i32 } else if is_ks { 60i32 } else if !is_attr { 20i32 } else { 1i32 }) - nd
+                // Never end a fill path on empty sockets, blind keystones, or dead-end attr nodes
+                // (attr nodes remain queued above so they can serve as intermediate travel steps).
+                if is_socket || is_ks || is_attr { continue }
+                let prio = (if is_notable { 100i32 } else { 20i32 }) - nd
                 targets.push(nb)
                 target_prios.push(prio)
                 let k = targets.len() - 1u64
@@ -3352,7 +3659,7 @@ pub fn fill_unspent_multinode_paths_with_eval(
         let rem = eff_bud - passive_spent_count(cur_st).to_i32()
         if rem < 2i32 { break }
         let max_d = if rem > 6i32 { 6i32 } else { rem }
-        let paths = bfs_multinode_paths_from_shared(csr, dead_arch, ci_incompat, ci_idx, cur_st, max_d, 16u64)
+        let paths = bfs_multinode_paths_from_shared(csr, dead_arch, ci_incompat, ci_idx, cur_st, max_d, 24u64)
         if paths.is_empty() { break }
         let has_pos = false
         let best_pos_st = clone_build_state(cur_st)
@@ -3652,14 +3959,36 @@ fn run_final_passive_refill(
         let sh_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
         let w1_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
         let w2_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
-        let rem_leaves = find_removable_non_articulation_shared_nodes(csr, sh_i.view_of(), w1_i.view_of(), w2_i.view_of())
+        let rem_leaves_raw = find_removable_non_articulation_shared_nodes(csr, sh_i.view_of(), w1_i.view_of(), w2_i.view_of())
+        let rem_leaves = Vec.with_capacity<i32>(rem_leaves_raw.len())
+        match prev_opt {
+            .Some(prev) => {
+                let prev_leaves = Vec.new<i32>()
+                for l_idx in rem_leaves_raw.view_of() {
+                    let l_raw = csr_raw_id_safe(csr, l_idx)
+                    if l_raw >= 0i32 && is_node_in_state_any_slice(prev.state, l_raw) {
+                        prev_leaves.push(l_idx)
+                    } else {
+                        rem_leaves.push(l_idx)
+                    }
+                }
+                for l_idx in prev_leaves.view_of() {
+                    rem_leaves.push(l_idx)
+                }
+            },
+            .None => {
+                for l_idx in rem_leaves_raw.view_of() {
+                    rem_leaves.push(l_idx)
+                }
+            },
+        }
         let base_spent = passive_spent_count(cur_st)
         let best_rel_st = clone_build_state(cur_st)
         let best_rel_res = clone_sim_result(cur_res)
         let best_rel_spent = base_spent
         let found_rel = false
         let rel_tried = 0u64
-        let rel_cap = 8u64
+        let rel_cap = 16u64
         for li in 0u64..rem_leaves.len() {
             if rel_tried >= rel_cap { break }
             let l_raw = csr_raw_id_safe(csr, rem_leaves[li])
@@ -3678,7 +4007,7 @@ fn run_final_passive_refill(
             if rem_after < 2i32 { continue }
             rel_tried = rel_tried + 1u64
             let max_d = if rem_after > 6i32 { 6i32 } else { rem_after }
-            let paths = bfs_multinode_paths_from_shared(csr, dead_arch, ci_incompat, ci_idx, rel_rec, max_d, 8u64)
+            let paths = bfs_multinode_paths_from_shared(csr, dead_arch, ci_incompat, ci_idx, rel_rec, max_d, 24u64)
             for path in paths.view_of() {
                 if path.len().to_i32() > rem_after { continue }
                 let cand_raw = clone_build_state(rel_rec)
@@ -7198,7 +7527,15 @@ pub fn optimize_stage_with_meta(
         _ => (),
     }
 
-    // Post-restore dead archetype leaf pruning & final passive refill (Audit B #7 & #8).
+    // Post-restore zero-respec locked dead passive skill recovery, dead archetype leaf pruning & final passive refill (Audit B #7 & #8).
+    let (rsk_st, rsk_res, rsk_chg, rsk_ev) = restore_prev_skills_for_locked_dead_passives(
+        world, bundle, kw_table, spec, stage, prev_opt, cur_st, cur_res,
+    )
+    total_evals = total_evals + rsk_ev
+    if rsk_chg {
+        cur_st = rsk_st
+        cur_res = rsk_res
+    }
     let (pruned_st, pruned_res, pr_chg, pr_ev) = prune_dead_archetype_leaves(
         world, bundle, kw_table, spec, stage, prev_opt, cur_st, cur_res,
     )
