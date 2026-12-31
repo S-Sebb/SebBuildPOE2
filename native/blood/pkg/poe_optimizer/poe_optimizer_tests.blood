@@ -1071,3 +1071,220 @@ test "W15B-04: validate_warm_start_results rejects mismatched build_id and class
     }
     assert validate_warm_start_results(wrong_cls, spec).is_empty()
 }
+
+test "W16B-04: reconcile_travel_attrs_for_world populates allocated generic attribute node 61196" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let early = spec.stages[6u64]
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "chayula_dagger", stage_num: early.stage_num, stage_name: early.name.clone(),
+            char_lv: early.char_lv, class_name: spec.class_name.clone(), ascendancy: "Acolyte of Chayula",
+            shared_nodes: [61196i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [],
+            travel_attrs: [(99999i32, .Dex)],
+            items: [], skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+
+        assert travel_attrs_missing_any(bundle.csr, st)
+        let (rec_st, rec_chg) = reconcile_travel_attrs_for_world(world, bundle.csr, spec, early, st)
+        assert rec_chg
+        assert !travel_attrs_missing_any(bundle.csr, rec_st)
+        let has_61196 = for pair in rec_st.travel_attrs.view_of() {
+            if pair.0 == 61196i32 { break true }
+        } else {
+            false
+        }
+        let has_99999 = for pair in rec_st.travel_attrs.view_of() {
+            if pair.0 == 99999i32 { break true }
+        } else {
+            false
+        }
+        assert has_61196
+        assert !has_99999
+    }
+}
+
+test "W16B-04: skill provenance strips ungranted Fangs of Agnar and Herald of Chayula and rejects Lv-1 War Banner" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let act1 = spec.stages[0u64]
+        let late = spec.stages[8u64]
+
+        // 1. Ungranted unique-exclusive (Fangs of Agnar) and asc-exclusive (Herald of Chayula) must be stripped.
+        let st_ungranted = sebbuild.poe_types.BuildState {
+            build_id: "chayula_dagger", stage_num: late.stage_num, stage_name: late.name.clone(),
+            char_lv: late.char_lv, class_name: spec.class_name.clone(), ascendancy: "Acolyte of Chayula",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [],
+            skills: [
+                sebbuild.poe_types.EquippedSkill {
+                    name: "Fangs of Agnar", role: "primary_boss", gem_lv: 20i32, quality: 20i32,
+                    enabled: true, weapon_sets_mask: 3u8, supports: [],
+                },
+                sebbuild.poe_types.EquippedSkill {
+                    name: "Herald of Chayula", role: "spirit", gem_lv: 20i32, quality: 20i32,
+                    enabled: true, weapon_sets_mask: 3u8, supports: [],
+                },
+            ],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Fangs of Agnar", primary_clear_skill: "Herald of Chayula", asc_choices: [],
+        }
+        let (f_st, f_chg) = filter_skills_provenance_and_levels(world, spec, late, st_ungranted)
+        assert f_chg
+        assert f_st.skills.is_empty()
+        assert f_st.primary_boss_skill.is_empty()
+        assert f_st.primary_clear_skill.is_empty()
+
+        // 2. Lv-1 War Banner below its minimum obtainable level / char_lv must be rejected cleanly.
+        let wb_opt = sebbuild.poe_gems.get_skill_by_name(world.gems, "War Banner")
+        match wb_opt {
+            .Some(wb_id) => {
+                let wb_spec = world.gems.skills[wb_id.to_u64()]
+                let min_wb = sebbuild.poe_gems.skill_min_obtainable_level(wb_spec)
+                let low_stage = act1.clone()
+                low_stage.char_lv = 1i32
+                if min_wb > 1i32 {
+                    assert resolve_obtainable_skill_level(wb_spec, low_stage, 1i32, -1i32, -1i32, -1i32) == 0i32
+                    let st_wb = sebbuild.poe_types.BuildState {
+                        build_id: "chayula_dagger", stage_num: low_stage.stage_num, stage_name: low_stage.name.clone(),
+                        char_lv: low_stage.char_lv, class_name: spec.class_name.clone(), ascendancy: "",
+                        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+                        asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+                        items: [],
+                        skills: [
+                            sebbuild.poe_types.EquippedSkill {
+                                name: "War Banner", skill_id: wb_id, role: "utility", gem_lv: 1i32, quality: 0i32,
+                                enabled: true, weapon_sets_mask: 3u8, supports: [],
+                            },
+                        ],
+                        jewels: [],
+                        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+                        primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+                    }
+                    let (wb_f, wb_chg) = filter_skills_provenance_and_levels(world, spec, low_stage, st_wb)
+                    assert wb_chg
+                    assert wb_f.skills.is_empty()
+                }
+            },
+            .None => (),
+        }
+    }
+}
+
+test "W16B-04: compute_ws_split_node_weights differentiates WS1 clear vs WS2 boss weights" {
+    let f_sm = sebbuild.poe_types.NODE_FLAG_SMALL
+    // 3 nodes: 0 = root, 1 = clear-only stat (sid 0), 2 = boss-only stat (sid 1).
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n: 3i32,
+        root_idx: 0i32,
+        adj_off: [0i32, 2i32, 3i32, 4i32],
+        adj_dst: [1i32, 2i32, 0i32, 0i32],
+        raw_ids: [100i32, 101i32, 102i32],
+        flags: [f_sm, f_sm, f_sm],
+        xs: [0.0, 1.0, 2.0],
+        ys: [0.0, 0.0, 0.0],
+        unlock_node: [],
+        unlock_off: [0i32],
+        unlock_req: [],
+        stat_off: [0i32, 0i32, 1i32, 2i32],
+        stat_ids: [0u16, 1u16],
+        stat_vals: [1.0, 1.0],
+        names: ["root", "clear_node", "boss_node"],
+    }
+    let masks = sebbuild.poe_tree_solver.build_flag_masks(csr)
+    let r_clear = sebbuild.poe_tree_solver.StatJacobianRow {
+        boss: 0.0,
+        clear: 1.0,
+        exp_clear: 0.5,
+        pool: 0.0,
+        ehp: 0.0,
+        mana: 0.0,
+    }
+    let r_boss = sebbuild.poe_tree_solver.StatJacobianRow {
+        boss: 1.0,
+        clear: 0.0,
+        exp_clear: 0.0,
+        pool: 0.0,
+        ehp: 0.0,
+        mana: 0.0,
+    }
+    let jac = sebbuild.poe_tree_solver.StatJacobian {
+        rows: [r_clear, r_boss],
+        active_keys: [0u16, 1u16],
+        base_summary: sebbuild.poe_tree_solver.EvalMetrics {},
+        timeout_count: 0i32,
+    }
+    let (ws1_w, ws2_w) = compute_ws_split_node_weights(csr, masks, .Some(jac), [0.0, 1.0, 1.0])
+    assert ws1_w.len() == 3u64
+    assert ws2_w.len() == 3u64
+    // Clear node (idx 1) dominates WS1; boss node (idx 2) dominates WS2.
+    assert ws1_w[1u64] > ws1_w[2u64]
+    assert ws2_w[2u64] > ws2_w[1u64]
+    assert std.f64.abs(ws1_w[1u64] - ws2_w[1u64]) > 0.1
+    assert std.f64.abs(ws1_w[2u64] - ws2_w[2u64]) > 0.1
+}
+
+test "W16B-04: fill_unspent_frontier_passives_with_eval skips failing node and fills alternate legal nodes" {
+    let f_sm = sebbuild.poe_types.NODE_FLAG_SMALL
+    // Root 0 connected to nodes 1 (blocked), 2 (legal +0.5), 3 (legal -0.1 least-regressive).
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n: 4i32,
+        root_idx: 0i32,
+        adj_off: [0i32, 3i32, 4i32, 5i32, 6i32],
+        adj_dst: [1i32, 2i32, 3i32, 0i32, 0i32, 0i32],
+        raw_ids: [10i32, 11i32, 12i32, 13i32],
+        flags: [f_sm, f_sm, f_sm, f_sm],
+        xs: [0.0, 1.0, 2.0, 3.0],
+        ys: [0.0, 0.0, 0.0, 0.0],
+        unlock_node: [],
+        unlock_off: [0i32],
+        unlock_req: [],
+        stat_off: [0i32, 0i32, 0i32, 0i32, 0i32],
+        stat_ids: [],
+        stat_vals: [],
+        names: ["root", "blocked", "pos", "least_reg"],
+    }
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "t", stage_num: 8i32, stage_name: "Mid", char_lv: 80i32,
+        class_name: "Monk", ascendancy: "",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+        asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: [], jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+    }
+    let base_res = make_test_stage_result(8i32, "Mid", 10.0).sim
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    let (out_st, out_res, chg) = fill_unspent_frontier_passives_with_eval(
+        csr, empty_bs, empty_bs, -1i32, 2i32, st, base_res,
+        { cand, add_raw =>
+            if add_raw == 11i32 {
+                // Simulate first candidate failing legality/respec/constraint check.
+                .None
+            } else if add_raw == 12i32 {
+                let r = make_test_stage_result(8i32, "Mid", 10.5).sim
+                .Some((cand.clone(), r))
+            } else {
+                // Simulate least-regressive legal addition.
+                let r = make_test_stage_result(8i32, "Mid", 10.4).sim
+                .Some((cand.clone(), r))
+            }
+        },
+    )
+    assert chg
+    assert out_st.shared_nodes.len() == 2u64
+    assert is_node_in_slice(out_st.shared_nodes.view_of(), 12i32)
+    assert is_node_in_slice(out_st.shared_nodes.view_of(), 13i32)
+    assert !is_node_in_slice(out_st.shared_nodes.view_of(), 11i32)
+    assert std.f64.abs(out_res.objective - 10.4) < 1e-6
+}

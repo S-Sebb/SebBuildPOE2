@@ -1055,6 +1055,9 @@ priv fn synth_rare_on_base(
     let out = sebbuild.poe_gear_synth.clone_literal_item(built)
     out.augments = sebbuild.poe_opt_repairs.clone_strs(kept_augs)
     out.augment_ids = []
+    if out.augments.len().to_i32() > out.socket_count {
+        out.socket_count = out.augments.len().to_i32()
+    }
     if slot == .Amulet {
         out.anoint_node = anoint_node
         out.anoint_name = anoint_name.clone()
@@ -1066,6 +1069,9 @@ priv fn synth_rare_on_base(
         match fin_opt {
             .Some(fin) => {
                 let out_fin = fin
+                if out_fin.augments.len().to_i32() > out_fin.socket_count {
+                    out_fin.socket_count = out_fin.augments.len().to_i32()
+                }
                 // Preserve drop area ilvl (stage.ilvl_cap): `finalize_item` sets ilvl to
                 // max(base.req_lv, max_affix.level), which can be 71 for Late/Chase rares.
                 if out_fin.ilvl < stage.ilvl_cap {
@@ -1083,6 +1089,9 @@ priv fn synth_rare_on_base(
                 }
                 out.augments = trimmed
                 out.augment_ids = []
+                if out.augments.len().to_i32() > out.socket_count {
+                    out.socket_count = out.augments.len().to_i32()
+                }
             },
         }
     }
@@ -2650,16 +2659,36 @@ pub fn run_fun_criteria_upgrade_pass(
                 .None
             }
             let .Some(sdef) = sk_opt else { continue }
-            let ok1 = sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws1_cls.view_of(), ws1_dw)
-            let ok2 = sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws2_cls.view_of(), ws2_dw)
+            let (prov_ok, g_item, g_asc, g_lv, g_mask) = skill_provenance_ok_for_state(cur_st, sdef.name)
+            if !prov_ok { continue }
+            let ok1 = (g_mask & 1u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws1_cls.view_of(), ws1_dw)
+            let ok2 = (g_mask & 2u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws2_cls.view_of(), ws2_dw)
             if !ok1 && !ok2 { continue }
             let eff_mask: u8 = (if ok1 { 1u8 } else { 0u8 }) | (if ok2 { 2u8 } else { 0u8 })
+            let sk_gem_lv = if g_item && g_lv > 0i32 {
+                g_lv
+            } else {
+                let desired = if !sdef.levels.is_empty() {
+                    let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sdef)
+                    if gem_lv < min_lv { min_lv } else { gem_lv }
+                } else {
+                    gem_lv
+                }
+                let capped = if g_asc && desired > 20i32 { 20i32 } else { desired }
+                resolve_obtainable_skill_level(sdef, stage, capped, -1i32, -1i32, -1i32)
+            }
+            if sk_gem_lv <= 0i32 { continue }
+            let sk_qual = if g_item || g_asc { 0i32 } else { qual }
 
             let trial = clone_build_state(cur_st)
             let target_idx: u64 = match existing_idx {
                 .Some(ei) => {
                     trial.skills[ei].enabled = true
                     trial.skills[ei].weapon_sets_mask = eff_mask
+                    trial.skills[ei].gem_lv = sk_gem_lv
+                    trial.skills[ei].quality = sk_qual
+                    trial.skills[ei].granted_by_item = g_item
+                    trial.skills[ei].granted_by_asc = g_asc
                     ei
                 },
                 .None => {
@@ -2668,12 +2697,14 @@ pub fn run_fun_criteria_upgrade_pass(
                         name: sdef.name.clone(),
                         skill_id: sdef.id,
                         role: "utility",
-                        gem_lv: gem_lv,
-                        quality: qual,
+                        gem_lv: sk_gem_lv,
+                        quality: sk_qual,
                         enabled: true,
                         weapon_sets_mask: eff_mask,
                         supports: [],
                         support_ids: [],
+                        granted_by_item: g_item,
+                        granted_by_asc: g_asc,
                     })
                     idx_new
                 },

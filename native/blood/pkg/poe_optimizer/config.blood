@@ -348,6 +348,97 @@ pub fn reconcile_travel_attrs(st: sebbuild.poe_types.BuildState) -> (sebbuild.po
     }
 }
 
+pub fn travel_attrs_missing_any(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    st: sebbuild.poe_types.BuildState,
+) -> bool {
+    let tnodes = sebbuild.poe_opt_travel_gems.collect_travel_nodes_from_state(
+        csr, st, stage_has_ws3(st),
+    )
+    for tn in tnodes.view_of() {
+        let found = for pair in st.travel_attrs.view_of() {
+            if pair.0 == tn.nid { break true }
+        } else {
+            false
+        }
+        if !found {
+            return true
+        }
+    }
+    false
+}
+
+pub fn reconcile_travel_attrs_for_world(
+    world: sebbuild.poe_sim.WorldContext,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> (sebbuild.poe_types.BuildState, bool) {
+    let (pruned, pruned_chg) = reconcile_travel_attrs(st)
+    let has3 = stage_has_ws3(pruned)
+    let tnodes = sebbuild.poe_opt_travel_gems.collect_travel_nodes_from_state(
+        csr, pruned, has3,
+    )
+    if tnodes.is_empty() {
+        return (pruned, pruned_chg)
+    }
+    let missing_any = for tn in tnodes.view_of() {
+        let found = for pair in pruned.travel_attrs.view_of() {
+            if pair.0 == tn.nid { break true }
+        } else {
+            false
+        }
+        if !found { break true }
+    } else {
+        false
+    }
+    if !missing_any {
+        return (pruned, pruned_chg)
+    }
+    let affs = compute_ws_attr_affines_from_state(world, spec, stage, pruned)
+    let buf = sebbuild.poe_opt_travel_gems.attr_margin_buffer(stage)
+    let tm_in = sebbuild.poe_opt_travel_gems.TravelPlanInput {
+        stage: stage.clone(),
+        allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+        travel_nodes: tnodes.clone(),
+        ws_affines: affs,
+        skills: pruned.skills.clone(),
+        prev_travel_map: pruned.travel_attrs.clone(),
+        lock_prev_travel: false,
+        max_travel_flips: .None,
+        attr_safety_margin: buf,
+        use_progression_planner: true,
+        has_ws3: has3,
+    }
+    let planned = sebbuild.poe_opt_travel_gems.plan_travel_map_compute(world.gems, tm_in)
+    let filled = Vec.with_capacity<(i32, sebbuild.poe_types.TravelAttr)>(tnodes.len())
+    for tn in tnodes.view_of() {
+        let from_plan: Option<sebbuild.poe_types.TravelAttr> = for pair in planned.view_of() {
+            if pair.0 == tn.nid { break .Some(pair.1) }
+        } else {
+            .None
+        }
+        match from_plan {
+            .Some(attr) => filled.push((tn.nid, attr)),
+            .None => {
+                let from_prev: Option<sebbuild.poe_types.TravelAttr> = for pair in pruned.travel_attrs.view_of() {
+                    if pair.0 == tn.nid { break .Some(pair.1) }
+                } else {
+                    .None
+                }
+                match from_prev {
+                    .Some(attr) => filled.push((tn.nid, attr)),
+                    .None => filled.push((tn.nid, .Str)),
+                }
+            },
+        }
+    }
+    let out = clone_build_state(pruned)
+    out.travel_attrs = filled
+    (out, true)
+}
+
 pub fn derive_armour_archetype(
     item_db: sebbuild.poe_items.ItemDatabase,
     st: sebbuild.poe_types.BuildState,
@@ -835,10 +926,226 @@ pub fn build_spirit_opt_ctx(
     }
 }
 
+pub fn resolve_obtainable_skill_level(
+    sk: sebbuild.poe_types.SkillSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    desired_lv: i32,
+    avs: i32,
+    avd: i32,
+    avi: i32,
+) -> i32 {
+    if sk.levels.is_empty() {
+        return if desired_lv > 0i32 { desired_lv } else { 0i32 }
+    }
+    let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sk)
+    if desired_lv < min_lv {
+        return 0i32
+    }
+    let best_lv = 0i32
+    for row in sk.levels.view_of() {
+        if row.gem_lv < min_lv || row.gem_lv > desired_lv { continue }
+        if row.req_lv > stage.char_lv { continue }
+        if avs >= 0i32 && row.req_str > avs { continue }
+        if avd >= 0i32 && row.req_dex > avd { continue }
+        if avi >= 0i32 && row.req_int > avi { continue }
+        if row.gem_lv > best_lv {
+            best_lv = row.gem_lv
+        }
+    }
+    best_lv
+}
+
+priv fn skill_granting_unique_ws_info(
+    st: sebbuild.poe_types.BuildState,
+    skill_name: str,
+    granting_unique: str,
+) -> (u8, i32) {
+    let target_k = sebbuild.poe_types.norm_key(granting_unique)
+    let fixed_lv = sebbuild.poe_gems.skill_item_granted_level(skill_name)
+    let mask: u8 = 0u8
+    let best_lv: i32 = 0i32
+    for ws_bit_i in 0u8..2u8 {
+        let wb: u8 = if ws_bit_i == 0u8 { 1u8 } else { 2u8 }
+        let g_lv = sebbuild.poe_opt_skills_spirit.find_item_grant_for_skill(st, skill_name, wb)
+        if g_lv > 0i32 {
+            mask = mask | wb
+            if g_lv > best_lv { best_lv = g_lv }
+        }
+    }
+    for it in st.items.view_of() {
+        let nm_match = it.rarity == .Unique && sebbuild.poe_types.norm_key(it.name) == target_k
+        let base_match = sebbuild.poe_types.norm_key(it.base_name) == target_k
+        if !nm_match && !base_match { continue }
+        let smask: u8 = match it.slot {
+            .Weapon1 | .Offhand1 => 1u8,
+            .Weapon2 | .Offhand3 => 2u8,
+            _ => 3u8,
+        }
+        mask = mask | smask
+        if fixed_lv > best_lv { best_lv = fixed_lv }
+    }
+    if best_lv <= 0i32 && fixed_lv > 0i32 {
+        best_lv = fixed_lv
+    }
+    (mask, best_lv)
+}
+
+pub fn filter_skills_provenance_and_levels(
+    world: sebbuild.poe_sim.WorldContext,
+    _spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> (sebbuild.poe_types.BuildState, bool) {
+    let out = clone_build_state(st)
+    let kept = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(out.skills.len())
+    let changed = false
+    let boss_k = sebbuild.poe_types.norm_key(out.primary_boss_skill)
+    let clear_k = sebbuild.poe_types.norm_key(out.primary_clear_skill)
+    let boss_kept = false
+    let clear_kept = false
+
+    for eq in out.skills.view_of() {
+        let sk_k = sebbuild.poe_types.norm_key(eq.name)
+        let orig_mask: u8 = if eq.weapon_sets_mask == 0u8 { 3u8 } else { eq.weapon_sets_mask }
+        let g_uniq = sebbuild.poe_gems.skill_granting_unique_name(eq.name)
+        if !g_uniq.is_empty() {
+            let (g_mask, g_lv) = skill_granting_unique_ws_info(out, eq.name, g_uniq)
+            let eff_mask: u8 = orig_mask & g_mask
+            if g_mask == 0u8 || eff_mask == 0u8 {
+                changed = true
+                continue
+            }
+            let upd = eq.clone()
+            let target_lv = if g_lv > 0i32 { g_lv } else { upd.gem_lv }
+            if !upd.granted_by_item || upd.granted_by_asc || upd.quality != 0i32 || upd.gem_lv != target_lv || upd.weapon_sets_mask != eff_mask {
+                changed = true
+            }
+            upd.granted_by_item = true
+            upd.granted_by_asc = false
+            upd.quality = 0i32
+            upd.gem_lv = target_lv
+            upd.weapon_sets_mask = eff_mask
+            if upd.enabled {
+                if sk_k == boss_k { boss_kept = true }
+                if sk_k == clear_k { clear_kept = true }
+            }
+            kept.push(upd)
+            continue
+        }
+
+        if sebbuild.poe_gems.skill_is_ascendancy_exclusive(eq.name) {
+            let asc_nid = sebbuild.poe_gems.skill_granting_asc_node(eq.name)
+            let asc_ok = asc_nid != 0i32 && is_node_in_slice(out.asc_nodes.view_of(), asc_nid)
+            if !asc_ok {
+                changed = true
+                continue
+            }
+            let upd = eq.clone()
+            let target_lv = if upd.gem_lv > 20i32 { 20i32 } else { upd.gem_lv }
+            match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
+                .Some(sid) => {
+                    if sid.to_u64() < world.gems.skills.len() {
+                        let sdef = world.gems.skills[sid.to_u64()]
+                        if !sdef.levels.is_empty() {
+                            let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sdef)
+                            if target_lv < min_lv || !sebbuild.poe_gems.skill_has_level_row(sdef, target_lv) {
+                                let rep = resolve_obtainable_skill_level(sdef, stage, if target_lv < min_lv { min_lv } else { target_lv }, -1i32, -1i32, -1i32)
+                                if rep <= 0i32 {
+                                    changed = true
+                                    continue
+                                }
+                                target_lv = rep
+                            }
+                        }
+                    }
+                },
+                .None => (),
+            }
+            if !upd.granted_by_asc || upd.granted_by_item || upd.quality != 0i32 || upd.gem_lv != target_lv {
+                changed = true
+            }
+            upd.granted_by_asc = true
+            upd.granted_by_item = false
+            upd.quality = 0i32
+            upd.gem_lv = target_lv
+            if upd.enabled {
+                if sk_k == boss_k { boss_kept = true }
+                if sk_k == clear_k { clear_kept = true }
+            }
+            kept.push(upd)
+            continue
+        }
+
+        let upd = eq.clone()
+        let drop_sk = false
+        match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
+            .Some(sid) => {
+                if sid.to_u64() < world.gems.skills.len() {
+                    let sdef = world.gems.skills[sid.to_u64()]
+                    if !sdef.levels.is_empty() {
+                        let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sdef)
+                        if upd.gem_lv < min_lv || !sebbuild.poe_gems.skill_has_level_row(sdef, upd.gem_lv) {
+                            let desired = if upd.gem_lv < min_lv { min_lv } else { upd.gem_lv }
+                            let rep = resolve_obtainable_skill_level(sdef, stage, desired, -1i32, -1i32, -1i32)
+                            if rep <= 0i32 || (upd.gem_lv < min_lv && stage.char_lv < min_lv) {
+                                drop_sk = true
+                            } else {
+                                upd.gem_lv = rep
+                                changed = true
+                            }
+                        }
+                    }
+                }
+            },
+            .None => (),
+        }
+        if drop_sk {
+            changed = true
+            continue
+        }
+        if upd.enabled {
+            if sk_k == boss_k { boss_kept = true }
+            if sk_k == clear_k { clear_kept = true }
+        }
+        kept.push(upd)
+    }
+
+    if !boss_k.is_empty() && !boss_kept {
+        out.primary_boss_skill = ""
+        changed = true
+    }
+    if !clear_k.is_empty() && !clear_kept {
+        out.primary_clear_skill = ""
+        changed = true
+    }
+    if changed {
+        out.skills = kept
+    }
+    (out, changed)
+}
+
+pub fn skill_provenance_ok_for_state(
+    st: sebbuild.poe_types.BuildState,
+    skill_name: str,
+) -> (bool, bool, bool, i32, u8) {
+    let g_uniq = sebbuild.poe_gems.skill_granting_unique_name(skill_name)
+    if !g_uniq.is_empty() {
+        let (gm, glv) = skill_granting_unique_ws_info(st, skill_name, g_uniq)
+        return (gm != 0u8, true, false, glv, gm)
+    }
+    if sebbuild.poe_gems.skill_is_ascendancy_exclusive(skill_name) {
+        let asc_nid = sebbuild.poe_gems.skill_granting_asc_node(skill_name)
+        let ok = asc_nid != 0i32 && is_node_in_slice(st.asc_nodes.view_of(), asc_nid)
+        return (ok, false, true, 0i32, 3u8)
+    }
+    (true, false, false, 0i32, 3u8)
+}
+
 priv fn find_compatible_weapon_skill(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
     ascendancy: str,
     ws1_cls: [str],
     ws1_dw: bool,
@@ -849,11 +1156,21 @@ priv fn find_compatible_weapon_skill(
     let legal = sebbuild.poe_catalog.legal_skills_for_spec(
         world.catalog, spec, stage, ascendancy, world.gems.skills.view_of(),
     )
+    let target_lv = if stage.char_lv >= 65i32 { 20i32 } else if stage.char_lv >= 45i32 { 15i32 } else if stage.char_lv >= 20i32 { 7i32 } else { 1i32 }
     for sk in legal.view_of() {
         if !sk.is_attack && !sk.is_spell { continue }
-        let ok1 = sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws1_cls, ws1_dw)
-        let ok2 = sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws2_cls, ws2_dw)
+        let (prov_ok, g_item, _g_asc, _glv, g_mask) = skill_provenance_ok_for_state(st, sk.name)
+        if !prov_ok { continue }
+        let ok1 = (g_mask & 1u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws1_cls, ws1_dw)
+        let ok2 = (g_mask & 2u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws2_cls, ws2_dw)
         if !ok1 && !ok2 { continue }
+        if !g_item && !sk.levels.is_empty() {
+            let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sk)
+            let desired = if target_lv < min_lv { min_lv } else { target_lv }
+            if resolve_obtainable_skill_level(sk, stage, desired, -1i32, -1i32, -1i32) <= 0i32 {
+                continue
+            }
+        }
         if !want_list.is_empty() {
             let in_w = for wn in want_list {
                 if sebbuild.poe_types.norm_key(wn) == sebbuild.poe_types.norm_key(sk.name) {
@@ -871,6 +1188,7 @@ priv fn find_compatible_weapon_skill(
 
 priv fn add_or_enable_compat_skill(
     mut kept_skills: Vec<sebbuild.poe_types.EquippedSkill>,
+    st: sebbuild.poe_types.BuildState,
     stage: sebbuild.poe_types.StageSpec,
     ws1_cls: [str],
     ws1_dw: bool,
@@ -878,31 +1196,60 @@ priv fn add_or_enable_compat_skill(
     ws2_dw: bool,
     sk: sebbuild.poe_types.SkillSpec,
     role: str,
-) {
-    let ok1 = sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws1_cls, ws1_dw)
-    let ok2 = sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws2_cls, ws2_dw)
+) -> bool {
+    let (prov_ok, g_item, g_asc, g_lv, g_mask) = skill_provenance_ok_for_state(st, sk.name)
+    if !prov_ok {
+        return false
+    }
+    let ok1 = (g_mask & 1u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws1_cls, ws1_dw)
+    let ok2 = (g_mask & 2u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws2_cls, ws2_dw)
     let mask: u8 = (if ok1 { 1u8 } else { 0u8 }) | (if ok2 { 2u8 } else { 0u8 })
-    let eff_mask: u8 = if mask == 0u8 { 3u8 } else { mask }
+    if mask == 0u8 {
+        return false
+    }
+    let target_lv = if g_item && g_lv > 0i32 {
+        g_lv
+    } else {
+        let base_lv = if stage.char_lv >= 65i32 { 20i32 } else if stage.char_lv >= 45i32 { 15i32 } else if stage.char_lv >= 20i32 { 7i32 } else { 1i32 }
+        let desired = if !sk.levels.is_empty() {
+            let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sk)
+            if base_lv < min_lv { min_lv } else { base_lv }
+        } else {
+            base_lv
+        }
+        let capped = if g_asc && desired > 20i32 { 20i32 } else { desired }
+        let rep = resolve_obtainable_skill_level(sk, stage, capped, -1i32, -1i32, -1i32)
+        if rep <= 0i32 {
+            return false
+        }
+        rep
+    }
+    let qual = if g_item || g_asc || stage.is_campaign() { 0i32 } else { 20i32 }
     let sk_k = sebbuild.poe_types.norm_key(sk.name)
     for ki in 0u64..kept_skills.len() {
         if sebbuild.poe_types.norm_key(kept_skills[ki].name) == sk_k {
             kept_skills[ki].enabled = true
-            kept_skills[ki].weapon_sets_mask = eff_mask
-            return
+            kept_skills[ki].weapon_sets_mask = mask
+            kept_skills[ki].granted_by_item = g_item
+            kept_skills[ki].granted_by_asc = g_asc
+            kept_skills[ki].gem_lv = target_lv
+            kept_skills[ki].quality = qual
+            return true
         }
     }
-    let gem_lv = if stage.char_lv >= 65i32 { 20i32 } else if stage.char_lv >= 45i32 { 15i32 } else if stage.char_lv >= 20i32 { 7i32 } else { 1i32 }
-    let qual = if stage.is_campaign() { 0i32 } else { 20i32 }
     kept_skills.push(sebbuild.poe_types.EquippedSkill {
         name: sk.name.clone(),
         skill_id: sk.id,
         role: role.clone(),
-        gem_lv: gem_lv,
+        gem_lv: target_lv,
         quality: qual,
         enabled: true,
-        weapon_sets_mask: eff_mask,
+        weapon_sets_mask: mask,
         supports: [],
+        granted_by_item: g_item,
+        granted_by_asc: g_asc,
     })
+    true
 }
 
 pub fn revalidate_skills_for_equipped_weapons(
@@ -911,17 +1258,18 @@ pub fn revalidate_skills_for_equipped_weapons(
     stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState,
 ) -> (sebbuild.poe_types.BuildState, bool) {
+    let (prov_st, prov_chg) = filter_skills_provenance_and_levels(world, spec, stage, st)
     let (ws1_cls, ws1_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
-        world.catalog, st.items.view_of(), 1u8,
+        world.catalog, prov_st.items.view_of(), 1u8,
     )
     let (ws2_cls, ws2_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
-        world.catalog, st.items.view_of(), 2u8,
+        world.catalog, prov_st.items.view_of(), 2u8,
     )
     if ws1_cls.is_empty() && ws2_cls.is_empty() {
-        return (clone_build_state(st), false)
+        return (prov_st, prov_chg)
     }
-    let out = clone_build_state(st)
-    let changed = false
+    let out = clone_build_state(prov_st)
+    let changed = prov_chg
     let boss_ok = false
     let clear_ok = false
     let kept_skills = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(out.skills.len())
@@ -976,21 +1324,22 @@ pub fn revalidate_skills_for_equipped_weapons(
 
     if !boss_ok {
         let rep_opt: Option<sebbuild.poe_types.SkillSpec> = match find_compatible_weapon_skill(
-            world, spec, stage, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, stage.allowed_boss_skills.view_of(),
+            world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, stage.allowed_boss_skills.view_of(),
         ) {
             .Some(s) => .Some(s),
             .None => find_compatible_weapon_skill(
-                world, spec, stage, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, [],
+                world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, [],
             ),
         }
         match rep_opt {
             .Some(rs) => {
-                add_or_enable_compat_skill(mut kept_skills, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, rs, "primary_boss")
-                out.primary_boss_skill = rs.name.clone()
-                boss_ok = true
-                if !clear_ok {
-                    clear_ok = true
-                    out.primary_clear_skill = rs.name.clone()
+                if add_or_enable_compat_skill(mut kept_skills, out, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, rs, "primary_boss") {
+                    out.primary_boss_skill = rs.name.clone()
+                    boss_ok = true
+                    if !clear_ok {
+                        clear_ok = true
+                        out.primary_clear_skill = rs.name.clone()
+                    }
                 }
             },
             .None => (),
@@ -998,17 +1347,18 @@ pub fn revalidate_skills_for_equipped_weapons(
     }
     if !clear_ok {
         let rep_opt: Option<sebbuild.poe_types.SkillSpec> = match find_compatible_weapon_skill(
-            world, spec, stage, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, stage.allowed_clear_skills.view_of(),
+            world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, stage.allowed_clear_skills.view_of(),
         ) {
             .Some(s) => .Some(s),
             .None => find_compatible_weapon_skill(
-                world, spec, stage, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, [],
+                world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, [],
             ),
         }
         match rep_opt {
             .Some(rs) => {
-                add_or_enable_compat_skill(mut kept_skills, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, rs, "primary_clear")
-                out.primary_clear_skill = rs.name.clone()
+                if add_or_enable_compat_skill(mut kept_skills, out, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, rs, "primary_clear") {
+                    out.primary_clear_skill = rs.name.clone()
+                }
             },
             .None => (),
         }
