@@ -654,7 +654,7 @@ fn loc_asc_choice_note(
                     return .Some("選擇：${gnm}")
                 }
                 if !v.stat_text.is_empty() {
-                    return .Some("選擇：${localize_zh_tw_stat_line(v.stat_text, zh_dict)}")
+                    return .Some("選擇：${localize_zh_tw_stat_line_with_gems(v.stat_text, zh_dict, gem_db)}")
                 }
                 return .Some("選擇：${i32_to_str(eff_id)}")
             } else {
@@ -1614,11 +1614,11 @@ fn state_derived_description_with_items_and_tree(
 
     // Cautions derived purely from actual state
     let cautions = Vec.new<str>()
-    let min_res_pct = compute_stage_min_ele_res_pct(sr, stage_spec)
+    let (ws1_res, ws2_res) = compute_stage_ele_res_pair_pct(sr, stage_spec)
     let (ws1_caps, ws2_caps) = compute_stage_ele_res_caps_pair_pct(
-        sr, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
+        sr, gem_db, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
     )
-    if format_stage_ele_res_caution(stage_spec.stage_num, is_campaign, sr, min_res_pct, ws1_caps, ws2_caps, locale) is .Some(res_caut) {
+    if format_stage_ele_res_caution(stage_spec.stage_num, is_campaign, ws1_res, ws2_res, ws1_caps, ws2_caps, locale) is .Some(res_caut) {
         cautions.push(res_caut)
     }
     let has_berserk = false
@@ -1923,6 +1923,7 @@ fn push_passive_entry(
     asc_choice_notes: Map<i32, str>,
     rare_prefix: str,
     loc: sebbuild.poe_types.ExportLocale,
+    gem_db: sebbuild.poe_gems.GemDB,
     zh_dict: sebbuild.poe_export_core.ZhTwDict,
     mut seen_pids: Set<str>,
     mut passives: Vec<sebbuild.poe_export_core.BuildPassiveEntry>,
@@ -1937,7 +1938,7 @@ fn push_passive_entry(
         let norm_jw = normalize_timeless_jewel(jw)
         let (uname_opt, jtxt) = sebbuild.poe_export_core.format_build_jewel_note(norm_jw, rare_prefix, loc, zh_dict)
         if uname_opt is .Some(un) { unique_name = un }
-        add_txt = if loc == .ZhTw { localize_zh_tw_tooltip(jtxt, zh_dict) } else { jtxt }
+        add_txt = if loc == .ZhTw { localize_zh_tw_tooltip_with_gems(jtxt, zh_dict, gem_db) } else { jtxt }
     } else if travel_map.lookup(nid) is .Some(tattr) {
         add_txt = sebbuild.poe_export_core.default_travel_label(tattr, loc)
     }
@@ -2455,6 +2456,59 @@ fn extract_single_num_template(s: str) -> Option<(str, str)> {
     .Some((tpl_str, num))
 }
 
+fn localize_zh_tw_prism_skill_line(
+    s: str,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
+    gem_db_zh: str,
+) -> Option<str> {
+    if parse_leading_number_tok(s) is .Some((num, rest)) {
+        let signed_num = if num.starts_with("+") || num.starts_with("-") { num.clone() } else { "+${num}" }
+        if rest == " to Level of all Skills" {
+            return .Some("全部技能${signed_num}等級")
+        }
+        if rest.starts_with(" to Level of all ") && rest.ends_with(" Skills") {
+            let pfx_len = " to Level of all ".len()
+            let sfx_len = " Skills".len()
+            if rest.len() > pfx_len + sfx_len {
+                let skill_nm = rest[pfx_len..(rest.len() - sfx_len)].trim()
+                if skill_nm.is_empty() {
+                    return .Some("全部技能${signed_num}等級")
+                }
+                let loc_sk = if !gem_db_zh.is_empty() { gem_db_zh.clone() } else { zh_dict.loc_skill(skill_nm, .ZhTw) }
+                return .Some("所有${loc_sk}技能的等級${signed_num}")
+            }
+            return .Some("全部技能${signed_num}等級")
+        }
+    }
+    .None
+}
+
+fn localize_zh_tw_stat_line_with_gems(
+    line: str,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
+    gem_db: sebbuild.poe_gems.GemDB,
+) -> str {
+    let s = line.trim()
+    if !s.is_empty() && zh_dict.loc_via_mod_templates(s) is .None {
+        if parse_leading_number_tok(s) is .Some((_, rest)) {
+            if rest.starts_with(" to Level of all ") && rest.ends_with(" Skills") {
+                let pfx_len = " to Level of all ".len()
+                let sfx_len = " Skills".len()
+                let gdb_zh = if rest.len() > pfx_len + sfx_len {
+                    let skill_nm = rest[pfx_len..(rest.len() - sfx_len)].trim()
+                    if !skill_nm.is_empty() { sebbuild.poe_gems.get_skill_zh_tw(gem_db, skill_nm) } else { "" }
+                } else {
+                    ""
+                }
+                if localize_zh_tw_prism_skill_line(s, zh_dict, gdb_zh) is .Some(loc_line) {
+                    return loc_line
+                }
+            }
+        }
+    }
+    localize_zh_tw_stat_line(line, zh_dict)
+}
+
 fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) -> str {
     let s = line.trim()
     if s.is_empty() { return "" }
@@ -2600,6 +2654,10 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
         }
     }
     // Priority-1 verified patterns from poe2db.tw/tw/ (Biostatic_Ring, Oneiric_Ring) & zh_tw_dictionary_1.0.json
+    // Prism of Belief: "+<N> to Level of all <SkillName> Skills" (and "+<N> to Level of all Skills" fallback)
+    if localize_zh_tw_prism_skill_line(s, zh_dict, "") is .Some(prism_loc) {
+        return prism_loc
+    }
     if parse_leading_number_tok(s) is .Some((num, rest)) {
         if rest == "% to all Elemental Resistances per socketed Grand Spectrum" {
             return "每鑲嵌一顆巨光譜，${num}%全部元素抗性"
@@ -2781,6 +2839,48 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
         _ => (),
     }
     s
+}
+
+fn localize_zh_tw_tooltip_with_gems(
+    tip: str,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
+    gem_db: sebbuild.poe_gems.GemDB,
+) -> str {
+    let raw_lines = tip.lines()
+    let out = Vec.new<str>()
+    for ln in raw_lines {
+        if ln.starts_with("<green>{基底：}") || ln.starts_with("<green>{珠寶：} ") || ln.starts_with("<") {
+            out.push(localize_zh_tw_tooltip(ln, zh_dict))
+        } else if ln.starts_with("範圍內核心天賦額外賦予：") {
+            let pfx = "範圍內核心天賦額外賦予："
+            let rest = ln[pfx.len()..ln.len()].trim()
+            let translated = localize_zh_tw_stat_line_with_gems(rest, zh_dict, gem_db)
+            if translated.starts_with("範圍內核心天賦額外賦予：") || translated.starts_with("範圍內小型天賦額外賦予：") {
+                out.push(translated)
+            } else {
+                out.push("${pfx}${translated}")
+            }
+        } else if ln.starts_with("範圍內小型天賦額外賦予：") {
+            let pfx = "範圍內小型天賦額外賦予："
+            let rest = ln[pfx.len()..ln.len()].trim()
+            let translated = localize_zh_tw_stat_line_with_gems(rest, zh_dict, gem_db)
+            if translated.starts_with("範圍內核心天賦額外賦予：") || translated.starts_with("範圍內小型天賦額外賦予：") {
+                out.push(translated)
+            } else {
+                out.push("${pfx}${translated}")
+            }
+        } else if ln.starts_with("{褻瀆}") {
+            let stripped = ln["{褻瀆}".len()..ln.len()]
+            for part in split_concatenated_mod_line(stripped) {
+                out.push("{褻瀆}${localize_zh_tw_stat_line_with_gems(part, zh_dict, gem_db)}")
+            }
+        } else {
+            for part in split_concatenated_mod_line(ln) {
+                out.push(localize_zh_tw_stat_line_with_gems(part, zh_dict, gem_db))
+            }
+        }
+    }
+    std.text.join(out, "\n")
 }
 
 fn localize_zh_tw_tooltip(tip: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) -> str {
@@ -3024,10 +3124,10 @@ fn max_f64(a: f64, b: f64) -> f64 {
     if a > b { a } else { b }
 }
 
-fn compute_stage_min_ele_res_pct(
+fn compute_stage_ele_res_pair_pct(
     stage_res: sebbuild.poe_types.UnifiedStageResult,
     stage_spec: sebbuild.poe_types.StageSpec,
-) -> f64 {
+) -> (Option<(f64, f64, f64)>, Option<(f64, f64, f64)>) {
     let d1 = stage_res.sim.def_ws1
     let d2 = stage_res.sim.def_ws2
     let ws1_pop = d1.net_fire_res_pct != 0.0
@@ -3038,19 +3138,22 @@ fn compute_stage_min_ele_res_pct(
         || d2.net_cold_res_pct != 0.0
         || d2.net_light_res_pct != 0.0
         || d2.net_chaos_res_pct != 0.0
-    if ws1_pop && ws2_pop {
-        let m1 = min_f64(d1.net_fire_res_pct, min_f64(d1.net_cold_res_pct, d1.net_light_res_pct))
-        let m2 = min_f64(d2.net_fire_res_pct, min_f64(d2.net_cold_res_pct, d2.net_light_res_pct))
-        return min_f64(m1, m2)
-    }
-    if ws1_pop {
-        return min_f64(d1.net_fire_res_pct, min_f64(d1.net_cold_res_pct, d1.net_light_res_pct))
-    }
-    if ws2_pop {
-        return min_f64(d2.net_fire_res_pct, min_f64(d2.net_cold_res_pct, d2.net_light_res_pct))
+    if ws1_pop || ws2_pop {
+        let r1: Option<(f64, f64, f64)> = if ws1_pop {
+            .Some((d1.net_fire_res_pct, d1.net_cold_res_pct, d1.net_light_res_pct))
+        } else {
+            .None
+        }
+        let r2: Option<(f64, f64, f64)> = if ws2_pop {
+            .Some((d2.net_fire_res_pct, d2.net_cold_res_pct, d2.net_light_res_pct))
+        } else {
+            .None
+        }
+        return (r1, r2)
     }
 
-    // Fallback when DefenseSummary.net_*_res_pct fields were not populated (e.g. JSON load)
+    // Fallback when DefenseSummary.net_*_res_pct fields were not populated (e.g. JSON load):
+    // reconstruct per-WS (fire, cold, light) tuples using the same WS1/WS2 mirroring rule as caps.
     let st = stage_res.state
     let camp = sebbuild.poe_mechanics.resolve_campaign_rewards(
         st.campaign_choices,
@@ -3063,10 +3166,11 @@ fn compute_stage_min_ele_res_pct(
     let f2: f64 = f1
     let c2: f64 = c1
     let l2: f64 = l1
-    let has_ws2_gear = false
 
     for it in st.items {
-        if it.slot == .Weapon3 || it.slot == .Offhand3 { continue }
+        let on_ws1 = is_item_active_for_ws_in_export(st.items.view_of(), it.slot, 1u8)
+        let on_ws2 = is_item_active_for_ws_in_export(st.items.view_of(), it.slot, 2u8)
+        if !on_ws1 && !on_ws2 { continue }
         let df: f64 = 0.0
         let dc: f64 = 0.0
         let dl: f64 = 0.0
@@ -3080,29 +3184,34 @@ fn compute_stage_min_ele_res_pct(
                 dl = dl + sd.val
             }
         }
-        if it.slot == .Weapon1 || it.slot == .Offhand1 {
+        if on_ws1 {
             f1 = f1 + df
             c1 = c1 + dc
             l1 = l1 + dl
-        } else if it.slot == .Weapon2 || it.slot == .Offhand2 {
-            has_ws2_gear = true
-            f2 = f2 + df
-            c2 = c2 + dc
-            l2 = l2 + dl
-        } else {
-            f1 = f1 + df
-            c1 = c1 + dc
-            l1 = l1 + dl
+        }
+        if on_ws2 {
             f2 = f2 + df
             c2 = c2 + dc
             l2 = l2 + dl
         }
     }
-    let m1 = min_f64(f1, min_f64(c1, l1))
-    if has_ws2_gear {
-        min_f64(m1, min_f64(f2, min_f64(c2, l2)))
-    } else {
-        m1
+    (.Some((f1, c1, l1)), .Some((f2, c2, l2)))
+}
+
+fn compute_stage_min_ele_res_pct(
+    stage_res: sebbuild.poe_types.UnifiedStageResult,
+    stage_spec: sebbuild.poe_types.StageSpec,
+) -> f64 {
+    let (r1, r2) = compute_stage_ele_res_pair_pct(stage_res, stage_spec)
+    match (r1, r2) {
+        (.Some((f1, c1, l1)), .Some((f2, c2, l2))) => {
+            let m1 = min_f64(f1, min_f64(c1, l1))
+            let m2 = min_f64(f2, min_f64(c2, l2))
+            min_f64(m1, m2)
+        }
+        (.Some((f1, c1, l1)), .None) => min_f64(f1, min_f64(c1, l1)),
+        (.None, .Some((f2, c2, l2))) => min_f64(f2, min_f64(c2, l2)),
+        (.None, .None) => 0.0,
     }
 }
 
@@ -3181,9 +3290,44 @@ fn parse_max_res_bonus_from_line(line: str) -> (f64, f64, f64) {
     }
 }
 
+fn count_ws_socketed_support_colors(
+    st: sebbuild.poe_types.BuildState,
+    ws: u8,
+    gem_db: sebbuild.poe_gems.GemDB,
+) -> (i32, i32, i32) {
+    let ws_bit: u8 = if ws == 2u8 { 2u8 } else { 1u8 }
+    let red = 0i32
+    let green = 0i32
+    let blue = 0i32
+    // Matches poe_sim/evaluator.blood:7735-7761 & poe_opt_travel_gems/travel_plan.blood:386:
+    // count every socketed occurrence on enabled skills active on `ws`, mapped via support req_str/req_dex/req_int
+    // (1:1 with supports_1.0.1.json color 1=Red, 2=Green, 3=Blue, 4=Colorless).
+    for sk in st.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & ws_bit) == 0u8 { continue }
+        let n_sup = if sk.support_ids.len() > sk.supports.len() { sk.support_ids.len() } else { sk.supports.len() }
+        for si in 0u64..n_sup {
+            let sid_opt: Option<u16> = if si < sk.support_ids.len() && sk.support_ids[si].to_u64() < gem_db.supports.len() {
+                .Some(sk.support_ids[si])
+            } else if si < sk.supports.len() {
+                sebbuild.poe_gems.get_support_by_name(gem_db, sk.supports[si])
+            } else {
+                .None
+            }
+            if sid_opt is .Some(sup_id) {
+                let sdef = gem_db.supports[sup_id.to_u64()]
+                if sdef.req_str > 0u8 { red = red + 1i32 }
+                if sdef.req_dex > 0u8 { green = green + 1i32 }
+                if sdef.req_int > 0u8 { blue = blue + 1i32 }
+            }
+        }
+    }
+    (red, green, blue)
+}
+
 fn compute_stage_ele_res_caps_for_ws_pct(
     stage_res: sebbuild.poe_types.UnifiedStageResult,
     eff_ws: u8,
+    gem_db: sebbuild.poe_gems.GemDB,
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
     geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
@@ -3194,6 +3338,9 @@ fn compute_stage_ele_res_caps_for_ws_pct(
     let cap_f: f64 = base_cap
     let cap_c: f64 = base_cap
     let cap_l: f64 = base_cap
+    let cond_cap_f: f64 = 0.0
+    let cond_cap_c: f64 = 0.0
+    let cond_cap_l: f64 = 0.0
     let lw_raw: f64 = 0.0
     let ws: u8 = if eff_ws == 2u8 { 2u8 } else { 1u8 }
     let st = stage_res.state
@@ -3272,6 +3419,9 @@ fn compute_stage_ele_res_caps_for_ws_pct(
         if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { cap_f = cap_f + sd.val }
         else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES { cap_c = cap_c + sd.val }
         else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES { cap_l = cap_l + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_SUPPORTS { cond_cap_f = cond_cap_f + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES_IF_SUPPORTS { cond_cap_c = cond_cap_c + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES_IF_SUPPORTS { cond_cap_l = cond_cap_l + sd.val }
         else if sd.id == sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES && sd.val > 0.0 {
             lw_raw = sd.val
         }
@@ -3289,10 +3439,24 @@ fn compute_stage_ele_res_caps_for_ws_pct(
             if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { cap_f = cap_f + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES { cap_c = cap_c + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES { cap_l = cap_l + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_SUPPORTS { cond_cap_f = cond_cap_f + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES_IF_SUPPORTS { cond_cap_c = cond_cap_c + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES_IF_SUPPORTS { cond_cap_l = cond_cap_l + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES && sd.val > 0.0 {
                 lw_raw = sd.val
             }
         }
+    }
+
+    // Priority-1 (data/reference/tree-1.0.0.json & data/poe2db_1.0/Support_Gems.txt:8470-8481):
+    // 4547 Unnatural Resilience: +2% Max Fire Res if >= 5 Red Support Gems Socketed
+    // 4579 Unbothering Cold: +2% Max Cold Res if >= 5 Blue Support Gems Socketed
+    // 52257 Conductive Embrace: +2% Max Lightning Res if >= 5 Green Support Gems Socketed
+    if cond_cap_f != 0.0 || cond_cap_c != 0.0 || cond_cap_l != 0.0 {
+        let (red_cnt, green_cnt, blue_cnt) = count_ws_socketed_support_colors(st, ws, gem_db)
+        if red_cnt >= 5i32 { cap_f = cap_f + cond_cap_f }
+        if blue_cnt >= 5i32 { cap_c = cap_c + cond_cap_c }
+        if green_cnt >= 5i32 { cap_l = cap_l + cond_cap_l }
     }
 
     if lw_raw > 0.0 {
@@ -3304,6 +3468,7 @@ fn compute_stage_ele_res_caps_for_ws_pct(
 
 fn compute_stage_ele_res_caps_pair_pct(
     stage_res: sebbuild.poe_types.UnifiedStageResult,
+    gem_db: sebbuild.poe_gems.GemDB,
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
     geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
@@ -3311,10 +3476,10 @@ fn compute_stage_ele_res_caps_pair_pct(
     pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
 ) -> ((f64, f64, f64), (f64, f64, f64)) {
     let ws1_caps = compute_stage_ele_res_caps_for_ws_pct(
-        stage_res, 1u8, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
+        stage_res, 1u8, gem_db, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
     )
     let ws2_caps = compute_stage_ele_res_caps_for_ws_pct(
-        stage_res, 2u8, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
+        stage_res, 2u8, gem_db, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
     )
     (ws1_caps, ws2_caps)
 }
@@ -3335,54 +3500,20 @@ fn ele_res_shortfall(
 }
 
 fn select_deficient_ele_res_caps(
-    stage_res: sebbuild.poe_types.UnifiedStageResult,
-    min_res_pct: f64,
+    ws1_res: Option<(f64, f64, f64)>,
+    ws2_res: Option<(f64, f64, f64)>,
     ws1_caps: (f64, f64, f64),
     ws2_caps: (f64, f64, f64),
 ) -> Option<(f64, f64, f64)> {
     let eps = 0.000001
-    let d1 = stage_res.sim.def_ws1
-    let d2 = stage_res.sim.def_ws2
-    let ws1_pop = d1.net_fire_res_pct != 0.0
-        || d1.net_cold_res_pct != 0.0
-        || d1.net_light_res_pct != 0.0
-        || d1.net_chaos_res_pct != 0.0
-    let ws2_pop = d2.net_fire_res_pct != 0.0
-        || d2.net_cold_res_pct != 0.0
-        || d2.net_light_res_pct != 0.0
-        || d2.net_chaos_res_pct != 0.0
-    if ws1_pop || ws2_pop {
-        let gap1 = if ws1_pop {
-            ele_res_shortfall(
-                d1.net_fire_res_pct, d1.net_cold_res_pct, d1.net_light_res_pct,
-                ws1_caps.0, ws1_caps.1, ws1_caps.2,
-            )
-        } else {
-            0.0
-        }
-        let gap2 = if ws2_pop {
-            ele_res_shortfall(
-                d2.net_fire_res_pct, d2.net_cold_res_pct, d2.net_light_res_pct,
-                ws2_caps.0, ws2_caps.1, ws2_caps.2,
-            )
-        } else {
-            0.0
-        }
-        if gap1 > 0.0 && gap2 > 0.0 {
-            return .Some(if gap2 > gap1 + eps { ws2_caps } else { ws1_caps })
-        }
-        if gap1 > 0.0 {
-            return .Some(ws1_caps)
-        }
-        if gap2 > 0.0 {
-            return .Some(ws2_caps)
-        }
-        return .None
+    let gap1 = match ws1_res {
+        .Some((f1, c1, l1)) => ele_res_shortfall(f1, c1, l1, ws1_caps.0, ws1_caps.1, ws1_caps.2),
+        .None => 0.0,
     }
-    let min_cap1 = min_f64(ws1_caps.0, min_f64(ws1_caps.1, ws1_caps.2))
-    let min_cap2 = min_f64(ws2_caps.0, min_f64(ws2_caps.1, ws2_caps.2))
-    let gap1 = if min_res_pct < min_cap1 - eps { min_cap1 - min_res_pct } else { 0.0 }
-    let gap2 = if min_res_pct < min_cap2 - eps { min_cap2 - min_res_pct } else { 0.0 }
+    let gap2 = match ws2_res {
+        .Some((f2, c2, l2)) => ele_res_shortfall(f2, c2, l2, ws2_caps.0, ws2_caps.1, ws2_caps.2),
+        .None => 0.0,
+    }
     if gap1 > 0.0 && gap2 > 0.0 {
         return .Some(if gap2 > gap1 + eps { ws2_caps } else { ws1_caps })
     }
@@ -3394,8 +3525,8 @@ fn select_deficient_ele_res_caps(
 fn format_stage_ele_res_caution(
     stage_num: i32,
     is_campaign: bool,
-    stage_res: sebbuild.poe_types.UnifiedStageResult,
-    min_res_pct: f64,
+    ws1_res: Option<(f64, f64, f64)>,
+    ws2_res: Option<(f64, f64, f64)>,
     ws1_caps: (f64, f64, f64),
     ws2_caps: (f64, f64, f64),
     locale: sebbuild.poe_types.ExportLocale,
@@ -3408,7 +3539,7 @@ fn format_stage_ele_res_caution(
         })
     }
     if !is_campaign {
-        if select_deficient_ele_res_caps(stage_res, min_res_pct, ws1_caps, ws2_caps) is .Some((max_fire, max_cold, max_light)) {
+        if select_deficient_ele_res_caps(ws1_res, ws2_res, ws1_caps, ws2_caps) is .Some((max_fire, max_cold, max_light)) {
             let eps = 0.000001
             let all_same = (max_fire - max_cold).abs() < eps && (max_cold - max_light).abs() < eps
             let cap_txt = if all_same {
@@ -4326,21 +4457,21 @@ fn build_stage_build_doc_full_with_variants_and_tree(
     let rare_prefix = if loc == .ZhTw { "稀有" } else { "Rare" }
 
     for nid in st.shared_nodes {
-        push_passive_entry(nid, 0i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
+        push_passive_entry(nid, 0i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, gem_db, zh_dict, mut seen_pids, mut passives)
     }
     for nid in st.asc_nodes {
         if !should_strip_mastery_node(nid, has_mm) {
-            push_passive_entry(nid, 0i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
+            push_passive_entry(nid, 0i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, gem_db, zh_dict, mut seen_pids, mut passives)
         }
     }
     for nid in st.disconnected_nodes {
-        push_passive_entry(nid, 0i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
+        push_passive_entry(nid, 0i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, gem_db, zh_dict, mut seen_pids, mut passives)
     }
     for nid in st.ws1_nodes {
-        push_passive_entry(nid, 1i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
+        push_passive_entry(nid, 1i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, gem_db, zh_dict, mut seen_pids, mut passives)
     }
     for nid in st.ws2_nodes {
-        push_passive_entry(nid, 2i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
+        push_passive_entry(nid, 2i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, gem_db, zh_dict, mut seen_pids, mut passives)
     }
 
     // Build skills array
