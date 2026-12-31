@@ -4423,3 +4423,275 @@ test "w25b03 r21 dagger stab coalescing, bidirectional item mods, full cert meta
         std.sys.Fs.remove(tmp_dir)?
     }
 }
+
+test "W26B-07 R22 audit integrity fixes and exact committed pack CI baselines" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ma_dir = "../../builds/maa_sword_zh_tw"
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+        let res = load_audit_resources(repo_root)
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let ma_loaded = load_results_from_dir(ma_dir, ma_spec.pob_stem)?
+
+        // 0. Exact CI baseline assertions for BOTH committed frozen packs.
+        let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
+        assert ch_loaded.results.stages.len() == 10u64
+        assert ch_rep.critical_count == 0i32
+        assert ch_rep.high_count == 1i32
+        assert count_finding_code(ch_rep.findings.view_of(), "UNUSED_GEM_LINK") == 1i32
+        let ch_p3 = 0i32
+        let ch_p4 = 0i32
+        for f in ch_rep.findings {
+            if f.code == "UNUSED_GEM_LINK" { assert f.stage == "Chase" }
+            if f.pillar == 3i32 && sebbuild.poe_audit_core.is_fail_severity(f.severity) { ch_p3 = ch_p3 + 1i32 }
+            if f.pillar == 4i32 && sebbuild.poe_audit_core.is_fail_severity(f.severity) { ch_p4 = ch_p4 + 1i32 }
+        }
+        assert ch_p3 == 0i32
+        assert ch_p4 == 0i32
+
+        let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
+        assert ma_loaded.results.stages.len() == 10u64
+        assert ma_rep.critical_count == 0i32
+        assert ma_rep.high_count == 2i32
+        assert count_finding_code(ma_rep.findings.view_of(), "LOW_CHAOS_RES") == 2i32
+        let ma_p2 = 0i32
+        let ma_p4 = 0i32
+        for f in ma_rep.findings {
+            if f.code == "LOW_CHAOS_RES" { assert f.stage == "Late" }
+            if f.pillar == 2i32 && sebbuild.poe_audit_core.is_fail_severity(f.severity) { ma_p2 = ma_p2 + 1i32 }
+            if f.pillar == 4i32 && sebbuild.poe_audit_core.is_fail_severity(f.severity) { ma_p4 = ma_p4 + 1i32 }
+        }
+        assert ma_p2 == 0i32
+        assert ma_p4 == 0i32
+
+        // 1. R22 Code 5 #2: known_unequipped_skills populated -> stale prose fires STALE_PROSE_SKILL.
+        let ch_act1_skills = ch_loaded.results.stages[0u64].state.skills.view_of()
+        let un_en = build_known_unequipped_skills(ch_act1_skills, res, false)
+        assert sebbuild.poe_audit_core.str_vec_contains(un_en.view_of(), "Herald of Chayula")
+        assert !sebbuild.poe_audit_core.str_vec_contains(un_en.view_of(), "Blade of Night")
+        let ma_act2_skills = ma_loaded.results.stages[1u64].state.skills.view_of()
+        let un_zh = build_known_unequipped_skills(ma_act2_skills, res, true)
+        let cyc_zh = res.zh_dict.loc_skill("Cyclone", .ZhTw)
+        if !cyc_zh.is_empty() {
+            assert !sebbuild.poe_audit_core.str_vec_contains(un_zh.view_of(), cyc_zh)
+        }
+        let f_stale_doc = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let ch_act1_path = std.path.join(std.path.join(ch_dir, "stages"), "Chayula_Dagger_Act_1.build")
+        let ch_act1_txt = std.sys.Fs.read_text(ch_act1_path)?
+        let stale_act1_txt = replace_first_substr(ch_act1_txt, "Blade of Night", "Herald of Chayula")
+        assert stale_act1_txt != ch_act1_txt
+        let (stale_doc, _ds) = parse_single_build_doc(
+            1i32, "Act 1", stale_act1_txt, ch_act1_skills, res, true,
+        )?
+        assert sebbuild.poe_audit_core.str_vec_contains(stale_doc.known_unequipped_skills.view_of(), "Herald of Chayula")
+        let ch_act1_sr = ch_loaded.results.stages[0u64]
+        sebbuild.poe_audit_core.audit_pillar_4_doc(
+            ch_act1_sr, stale_doc, .En, mut f_stale_doc,
+        )
+        assert has_finding_code_sev(f_stale_doc.view_of(), "STALE_PROSE_SKILL", .Critical)
+        assert find_finding_msg(f_stale_doc.view_of(), "STALE_PROSE_SKILL").contains("Herald of Chayula")
+
+        // 2. R22 Code 5 #3: Stage certificate identity check (CERT_STAGE_MISMATCH & STALE_OPTIMALITY_CERT).
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild_w26b07_test")
+        std.sys.Fs.make_dir_all(tmp_dir)?
+        let ch_res_path = std.path.join(ch_dir, ch_spec.pob_stem)
+        let ch_res_txt = std.sys.Fs.read_text(ch_res_path)?
+        // Only alter the certificate's stage_name, leaving the outer stage_name alone.
+        let s1_oa_target = "\"optimality_audit\": {\n        \"stage_name\": \"Act 1\""
+        let s1_oa_bad_name = "\"optimality_audit\": {\n        \"stage_name\": \"Act 2\""
+        let cert_swap_txt = if ch_res_txt.contains(s1_oa_target) {
+            replace_first_substr(ch_res_txt, s1_oa_target, s1_oa_bad_name)
+        } else {
+            replace_first_substr(ch_res_txt, "\"stage_name\":\"Act 1\",\"baseline_score\"", "\"stage_name\":\"Act 2\",\"baseline_score\"")
+        }
+        assert cert_swap_txt != ch_res_txt
+        let tmp_cert_json = std.path.join(tmp_dir, "bad_cert_name.json")
+        std.sys.Fs.write(tmp_cert_json, std.bytes.of_str(cert_swap_txt))?
+        let cert_name_rep = audit_unified_results_with_options(
+            res, ch_spec, ch_loaded.results, ch_dir,
+            AuditOptions {
+                results_json_path: tmp_cert_json.clone(),
+                stage_filter: 0i32,
+                allow_empty_pob_link: false,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert has_finding_code_sev(cert_name_rep.findings.view_of(), "CERT_STAGE_MISMATCH", .High)
+        let bad_name_p2 = false
+        for f in cert_name_rep.findings {
+            if f.code == "CERT_STAGE_MISMATCH" && f.pillar == 2i32 && f.stage == "Act 1" { bad_name_p2 = true }
+        }
+        assert bad_name_p2
+
+        // Also test baseline_score mismatch with matching stage_name -> STALE_OPTIMALITY_CERT.
+        let s1_bs_target = "\"baseline_score\": 7.226135196729565"
+        let s1_bs_bad = "\"baseline_score\": 8.736644740960681"
+        let cert_bs_txt = if ch_res_txt.contains(s1_bs_target) {
+            replace_first_substr(ch_res_txt, s1_bs_target, s1_bs_bad)
+        } else {
+            replace_first_substr(ch_res_txt, "\"baseline_score\":7.226135196729565", "\"baseline_score\":8.736644740960681")
+        }
+        assert cert_bs_txt != ch_res_txt
+        let tmp_bs_json = std.path.join(tmp_dir, "bad_cert_score.json")
+        std.sys.Fs.write(tmp_bs_json, std.bytes.of_str(cert_bs_txt))?
+        let cert_bs_rep = audit_unified_results_with_options(
+            res, ch_spec, ch_loaded.results, ch_dir,
+            AuditOptions {
+                results_json_path: tmp_bs_json.clone(),
+                stage_filter: 0i32,
+                allow_empty_pob_link: false,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert has_finding_code_sev(cert_bs_rep.findings.view_of(), "STALE_OPTIMALITY_CERT", .High)
+        let bad_bs_p2 = false
+        for f in cert_bs_rep.findings {
+            if f.code == "STALE_OPTIMALITY_CERT" && f.pillar == 2i32 && f.stage == "Act 1" { bad_bs_p2 = true }
+        }
+        assert bad_bs_p2
+
+        // 3. R22 Code 5 #4: XML active-stage selectors (activeSpec, activeItemSet, activeSkillSet).
+        let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
+        let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
+        let sr_sel = make_synth_stage(1i32, "Act 1", .Campaign, "", [], empty_items, empty_skills, 10.0)
+        let xml_sel_ok = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Tree activeSpec=\"2\"><Spec title=\"Stage 1\" nodes=\"\"/><Spec title=\"Stage 2\" nodes=\"\"/></Tree><Items activeItemSet=\"2\"><ItemSet id=\"1\"/><ItemSet id=\"2\"/></Items><Skills activeSkillSet=\"2\"><SkillSet id=\"1\"/><SkillSet id=\"2\"/></Skills></PathOfBuilding2>",
+        )?
+        let f_sel_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_sel.clone()], xml_sel_ok, ch_loaded.results.tree_root, res, mut f_sel_ok)
+        assert !has_finding_code(f_sel_ok.view_of(), "XML_ACTIVE_SET_MISMATCH")
+
+        let xml_sel_mismatch = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Tree activeSpec=\"2\"><Spec title=\"Stage 1\" nodes=\"\"/><Spec title=\"Stage 2\" nodes=\"\"/></Tree><Items activeItemSet=\"2\"><ItemSet id=\"1\"/><ItemSet id=\"2\"/></Items><Skills activeSkillSet=\"1\"><SkillSet id=\"1\"/><SkillSet id=\"2\"/></Skills></PathOfBuilding2>",
+        )?
+        let f_sel_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_sel.clone()], xml_sel_mismatch, ch_loaded.results.tree_root, res, mut f_sel_bad)
+        assert has_finding_code_sev(f_sel_bad.view_of(), "XML_ACTIVE_SET_MISMATCH", .Critical)
+
+        let xml_sel_oob = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Tree activeSpec=\"3\"><Spec title=\"Stage 1\" nodes=\"\"/><Spec title=\"Stage 2\" nodes=\"\"/></Tree><Items activeItemSet=\"3\"><ItemSet id=\"1\"/><ItemSet id=\"2\"/></Items><Skills activeSkillSet=\"3\"><SkillSet id=\"1\"/><SkillSet id=\"2\"/></Skills></PathOfBuilding2>",
+        )?
+        let f_sel_oob = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_sel.clone()], xml_sel_oob, ch_loaded.results.tree_root, res, mut f_sel_oob)
+        assert has_finding_code_sev(f_sel_oob.view_of(), "XML_ACTIVE_SET_MISMATCH", .Critical)
+
+        let xml_sel_missing = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Tree activeSpec=\"2\"><Spec title=\"Stage 1\" nodes=\"\"/><Spec title=\"Stage 2\" nodes=\"\"/></Tree><Items activeItemSet=\"2\"><ItemSet id=\"1\"/><ItemSet id=\"2\"/></Items><Skills><SkillSet id=\"1\"/><SkillSet id=\"2\"/></Skills></PathOfBuilding2>",
+        )?
+        let f_sel_miss = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_sel.clone()], xml_sel_missing, ch_loaded.results.tree_root, res, mut f_sel_miss)
+        assert has_finding_code_sev(f_sel_miss.view_of(), "XML_ACTIVE_SET_MISMATCH", .Critical)
+
+        // 4. R22 Code 5 #5: Cross-document PoB URL consistency even when pob_links.json is empty/missing.
+        let empty_links = Map.new<str, str>()
+        let d_url_a = sebbuild.poe_audit_core.Pillar4BuildDoc {
+            stage_num: 1i32, stage_name: "Act 1", description: "",
+            link: "https://poe.ninja/poe2/pob/aaa",
+            passive_ids: [], skill_names: [], item_names: [], tooltip_blobs: [], known_unequipped_skills: [],
+        }
+        let d_url_b = sebbuild.poe_audit_core.Pillar4BuildDoc {
+            stage_num: 2i32, stage_name: "Act 2", description: "",
+            link: "https://poe.ninja/poe2/pob/bbb",
+            passive_ids: [], skill_names: [], item_names: [], tooltip_blobs: [], known_unequipped_skills: [],
+        }
+        let d_url_a2 = sebbuild.poe_audit_core.Pillar4BuildDoc {
+            stage_num: 2i32, stage_name: "Act 2", description: "",
+            link: "https://poe.ninja/poe2/pob/aaa",
+            passive_ids: [], skill_names: [], item_names: [], tooltip_blobs: [], known_unequipped_skills: [],
+        }
+        let f_url_diff = Vec.new<sebbuild.poe_types.AuditFinding>()
+        validate_pob_links_map_with_xml_hash(empty_links, "chayula_dagger", [d_url_a.clone(), d_url_b], true, "", mut f_url_diff)
+        assert has_finding_code_sev(f_url_diff.view_of(), "POB_URL_MISMATCH", .High)
+        let f_url_same = Vec.new<sebbuild.poe_types.AuditFinding>()
+        validate_pob_links_map_with_xml_hash(empty_links, "chayula_dagger", [d_url_a.clone(), d_url_a2.clone()], true, "", mut f_url_same)
+        assert !has_finding_code(f_url_same.view_of(), "POB_URL_MISMATCH")
+        let f_url_man = Vec.new<sebbuild.poe_types.AuditFinding>()
+        validate_pob_links_map_with_xml_hash_and_manifest(
+            empty_links, "chayula_dagger", [d_url_a, d_url_a2], true, "", "https://poe.ninja/poe2/pob/ccc", mut f_url_man,
+        )
+        assert count_finding_code(f_url_man.view_of(), "POB_URL_MISMATCH") == 2i32
+
+        // 5. R22 MAA 2 #1: Timeless Jewel (Heroic Tragedy seed 2730 @ 60735) attribute resolution.
+        let req_item = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Rare, name: "Heavy Plate", base_name: "Iron Cuirass",
+            ilvl: 80i32, req_str: 50i32, req_dex: 0i32, req_int: 0i32,
+        }
+        let sr_tj_base = make_synth_stage(9i32, "Late", .Late, "", [], [req_item.clone()], empty_skills, 14.0)
+        sr_tj_base.state.shared_nodes = [60735i32, 11578i32, 46182i32, 36630i32]
+        sr_tj_base.state.class_name = "Duelist"
+        sr_tj_base.state.ascendancy = "Master at Arms"
+        let (ov_k, ov_t) = build_class_override_maps(res.raw_tree, "Duelist")
+        let (m_without, _, _, _, _, _, _) = compute_single_ws_metrics(sr_tj_base.state, .Late, 9i32, res, ov_k, ov_t, 1u8)
+        let sr_tj_with = sr_tj_base.clone()
+        sr_tj_with.state.jewels.push(sebbuild.poe_types.JewelRecord {
+            socket_nid: 60735i32,
+            kind: .HeroicTragedy,
+            name: "Heroic Tragedy",
+            base_name: "Timeless Jewel",
+            leader: "Vorana",
+            seed: 2730i32,
+        })
+        let (m_with, _, _, _, _, _, _) = compute_single_ws_metrics(sr_tj_with.state, .Late, 9i32, res, ov_k, ov_t, 1u8)
+        assert m_with > m_without
+
+        // Unallocated socket must NOT apply timeless jewel attribute bonuses.
+        let sr_tj_unalloc = make_synth_stage(9i32, "Late", .Late, "", [], [req_item], empty_skills, 14.0)
+        sr_tj_unalloc.state.shared_nodes = [11578i32, 46182i32, 36630i32]
+        sr_tj_unalloc.state.class_name = "Duelist"
+        sr_tj_unalloc.state.ascendancy = "Master at Arms"
+        sr_tj_unalloc.state.jewels.push(sebbuild.poe_types.JewelRecord {
+            socket_nid: 60735i32,
+            kind: .HeroicTragedy,
+            name: "Heroic Tragedy",
+            base_name: "Timeless Jewel",
+            leader: "Vorana",
+            seed: 2730i32,
+        })
+        let (m_unalloc, _, _, _, _, _, _) = compute_single_ws_metrics(sr_tj_unalloc.state, .Late, 9i32, res, ov_k, ov_t, 1u8)
+        assert m_unalloc == m_without
+
+        // 6. R22 Chayula 1 #2: Hazard dead passives (49652, 39167, 28637, 55114, 29474).
+        assert is_dead_arch_line(
+            "6% increased hazard area of effect",
+            false, false, false, true, false,
+            false, false, false, false,
+            false, false, false,
+            false, false, false, false, false, false,
+            false, false, false, false, true, false,
+        )
+        assert !is_dead_arch_line(
+            "6% increased hazard area of effect",
+            false, false, false, true, false,
+            false, false, true, false,
+            false, false, false,
+            false, false, false, false, false, false,
+            false, false, false, false, true, false,
+        )
+        assert !contains_word_prefix("haphazard timing", "hazard")
+        let (ch_ov_k, ch_ov_t) = build_class_override_maps(res.raw_tree, "Monk")
+        let sr_haz = make_synth_stage(1i32, "Act 1", .Campaign, "", [], empty_items, empty_skills, 10.0)
+        sr_haz.state.shared_nodes = [49652i32, 39167i32, 28637i32, 55114i32, 29474i32]
+        assert compute_dead_archetype_passives(sr_haz.state, ch_spec, res, ch_ov_k, ch_ov_t) == 5i32
+
+        // 7. W26A-11 follow-up: has_prev_dps / prev_boss_dps / prev_clear_dps wired & canonical_build_slot_key.
+        let ch_ctxs = build_stage_contexts(
+            ch_spec, ch_loaded.results, [], res, [], ch_ov_k, ch_ov_t,
+        )
+        assert ch_ctxs.len() == 10u64
+        assert !ch_ctxs[0u64].has_prev_dps
+        assert ch_ctxs[1u64].has_prev_dps
+        assert std.f64.abs(ch_ctxs[1u64].prev_boss_dps - ch_loaded.results.stages[0u64].sim.boss_dps) < 1e-6
+        assert std.f64.abs(ch_ctxs[1u64].prev_clear_dps - ch_loaded.results.stages[0u64].sim.clear_dps) < 1e-6
+        assert canonical_build_slot_key("Weapon1", 0i32) == "Weapon1"
+        assert canonical_build_slot_key("Weapon1", 1i32) == "Offhand1"
+        assert canonical_build_slot_key("Weapon2", 0i32) == "Weapon2"
+        assert canonical_build_slot_key("Weapon2", 1i32) == "Offhand2"
+
+        std.sys.Fs.remove(tmp_cert_json)?
+        std.sys.Fs.remove(tmp_bs_json)?
+        std.sys.Fs.remove(tmp_dir)?
+    }
+}
