@@ -550,10 +550,63 @@ pub fn is_support_excluded_for_clear_role(sup_name: str, is_primary_clear: bool)
     is_primary_clear && sebbuild.poe_types.norm_key(sup_name) == "concentrated area"
 }
 
+priv fn is_better_beam_rank(
+    cand: sebbuild.poe_types.SimResult,
+    base: sebbuild.poe_types.SimResult,
+    incoming_legal: bool,
+    min_fun: i32,
+) -> bool {
+    if cand.legal != base.legal {
+        return cand.legal
+    }
+    if !incoming_legal && !cand.legal {
+        let cv = cand.legality_errors.len()
+        let bv = base.legality_errors.len()
+        if cv != bv {
+            return cv < bv
+        }
+    }
+    if min_fun > 0i32 && cand.fun_criteria_met != base.fun_criteria_met {
+        return cand.fun_criteria_met > base.fun_criteria_met
+    }
+    cand.objective > base.objective + 1e-9
+}
+
+priv fn top_beam_indices(
+    scores: [sebbuild.poe_types.SimResult],
+    incoming_legal: bool,
+    min_fun: i32,
+    cap: u64,
+) -> Vec<u64> {
+    let idxs: Vec<u64> = []
+    for i in 0u64..scores.len() {
+        idxs.push(i)
+    }
+    let n = idxs.len()
+    for i in 0u64..n {
+        for j in (i + 1u64)..n {
+            if is_better_beam_rank(scores[idxs[j]], scores[idxs[i]], incoming_legal, min_fun) {
+                let tmp = idxs[i]
+                idxs[i] = idxs[j]
+                idxs[j] = tmp
+            }
+        }
+    }
+    let out: Vec<u64> = []
+    let limit = if n < cap { n } else { cap }
+    for i in 0u64..limit {
+        out.push(idxs[i])
+    }
+    out
+}
+
 /// Greedily add legal, objective-improving supports to primary boss/clear skills.
 /// Mirrors W21 #12 (`optimize_secondary_skill_supports`): when the incoming state is
 /// illegal, still fills supports by accepting candidates that become legal, reduce
 /// legality error count, or strictly improve objective without worsening violations.
+/// When greedy 1-at-a-time addition stalls on an underfilled skill, evaluates a bounded
+/// pair/beam fallback (top 6 fast / 8 full compatible supports) so synergistic
+/// multi-support combinations are not missed.
 pub fn fill_primary_supports(
     state: sebbuild.poe_types.BuildState,
     stage: sebbuild.poe_types.StageSpec,
@@ -610,6 +663,8 @@ pub fn fill_primary_supports(
             let has_best: bool = false
             let best_st = clone_build_state(cur_st)
             let best_res = cur_res.clone()
+            let beam_ids: Vec<u16> = []
+            let beam_res: Vec<sebbuild.poe_types.SimResult> = []
 
             for sid in shortlist.view_of() {
                 if contains_u16(eq_sids.view_of(), sid) { continue }
@@ -626,11 +681,92 @@ pub fn fill_primary_supports(
                 next_skills[i] = next_eq
                 let cand = clone_build_state_skills(cur_st, next_skills.view_of())
                 let r_c = eval_fn(clone_build_state(cand))
+                beam_ids.push(sid)
+                beam_res.push(r_c.clone())
                 let cmp_res = if has_best { best_res } else { cur_res }
                 if accept_secondary_cand(r_c, cmp_res, incoming_legal, min_fun) {
                     best_st = cand
                     best_res = r_c
                     has_best = true
+                }
+            }
+            if !has_best {
+                let rem_slots: i32 = max_sups - eq.supports.len().to_i32()
+                if rem_slots >= 2i32 && beam_ids.len() >= 2u64 {
+                    let top_k: u64 = if ctx.is_fast { 6u64 } else { 8u64 }
+                    let top_idx = top_beam_indices(beam_res.view_of(), incoming_legal, min_fun, top_k)
+                    let top_ids: Vec<u16> = []
+                    for ti in top_idx.view_of() {
+                        top_ids.push(beam_ids[ti])
+                    }
+                    let pair_a: Vec<u16> = []
+                    let pair_b: Vec<u16> = []
+                    let pair_res: Vec<sebbuild.poe_types.SimResult> = []
+                    let tk = top_ids.len()
+                    for ai in 0u64..tk {
+                        let sid_a = top_ids[ai]
+                        let sup_a = db.supports[sid_a.to_u64()]
+                        let fams_a = used_fams
+                        sebbuild.poe_gems.record_families(mut fams_a, sup_a)
+                        for bi in (ai + 1u64)..tk {
+                            let sid_b = top_ids[bi]
+                            let sup_b = db.supports[sid_b.to_u64()]
+                            if sebbuild.poe_gems.has_family_conflict(fams_a, sup_b) { continue }
+                            let next_eq = eq_with_added_support(
+                                eq_with_added_support(eq, sid_a, sup_a.name),
+                                sid_b, sup_b.name,
+                            )
+                            let next_skills = clone_skills_vec(cur_st.skills.view_of())
+                            next_skills[i] = next_eq
+                            let cand = clone_build_state_skills(cur_st, next_skills.view_of())
+                            let r_c = eval_fn(clone_build_state(cand))
+                            pair_a.push(sid_a)
+                            pair_b.push(sid_b)
+                            pair_res.push(r_c.clone())
+                            let cmp_res = if has_best { best_res } else { cur_res }
+                            if accept_secondary_cand(r_c, cmp_res, incoming_legal, min_fun) {
+                                best_st = cand
+                                best_res = r_c
+                                has_best = true
+                            }
+                        }
+                    }
+                    if !has_best && rem_slots >= 3i32 && !ctx.is_fast && pair_res.len() > 0u64 {
+                        let beam_w: u64 = 3u64
+                        let best_pairs = top_beam_indices(pair_res.view_of(), incoming_legal, min_fun, beam_w)
+                        for pi in best_pairs.view_of() {
+                            let sa = pair_a[pi]
+                            let sb = pair_b[pi]
+                            let sup_a = db.supports[sa.to_u64()]
+                            let sup_b = db.supports[sb.to_u64()]
+                            let fams_ab = used_fams
+                            sebbuild.poe_gems.record_families(mut fams_ab, sup_a)
+                            sebbuild.poe_gems.record_families(mut fams_ab, sup_b)
+                            for ci in 0u64..tk {
+                                let sc = top_ids[ci]
+                                if sc == sa || sc == sb { continue }
+                                let sup_c = db.supports[sc.to_u64()]
+                                if sebbuild.poe_gems.has_family_conflict(fams_ab, sup_c) { continue }
+                                let next_eq = eq_with_added_support(
+                                    eq_with_added_support(
+                                        eq_with_added_support(eq, sa, sup_a.name),
+                                        sb, sup_b.name,
+                                    ),
+                                    sc, sup_c.name,
+                                )
+                                let next_skills = clone_skills_vec(cur_st.skills.view_of())
+                                next_skills[i] = next_eq
+                                let cand = clone_build_state_skills(cur_st, next_skills.view_of())
+                                let r_c = eval_fn(clone_build_state(cand))
+                                let cmp_res = if has_best { best_res } else { cur_res }
+                                if accept_secondary_cand(r_c, cmp_res, incoming_legal, min_fun) {
+                                    best_st = cand
+                                    best_res = r_c
+                                    has_best = true
+                                }
+                            }
+                        }
+                    }
                 }
             }
             if !has_best { break }
@@ -1081,32 +1217,36 @@ pub fn optimize_spirit_and_persistent_supports(
     let pool: Vec<u16> = []
     if ctx.pool_skill_ids.len() > 0u64 {
         for sid in ctx.pool_skill_ids.view_of() {
-            if sid.to_u64() < db.skills.len() {
+            if sid.to_u64() < db.skills.len() && !is_obsolete_skill_1_0(db.skills[sid.to_u64()].name) {
                 pool.push(sid)
             }
         }
     } else {
         for si in 0u64..db.skills.len() {
             let sk = db.skills[si]
-            if (is_persistent_skill(sk) || sk.is_meta) && skill_min_req_lv(sk) <= stage.char_lv {
+            if !is_obsolete_skill_1_0(sk.name)
+                && (is_persistent_skill(sk) || sk.is_meta)
+                && skill_min_req_lv(sk) <= stage.char_lv
+            {
                 pool.push(sk.id)
             }
         }
     }
+    let rec_state = reconcile_asc_granted_skills(state, stage, db)
     if pool.len() == 0u64 {
-        let r0 = eval_fn(clone_build_state(state))
-        return (clone_build_state(state), r0)
+        let r0 = eval_fn(clone_build_state(rec_state))
+        return (rec_state, r0)
     }
 
     let non_sp: Vec<sebbuild.poe_types.EquippedSkill> = []
     let cur: Vec<sebbuild.poe_types.EquippedSkill> = []
-    for eq in state.skills.view_of() {
+    for eq in rec_state.skills.view_of() {
         let is_sp: bool = false
         if resolve_skill_id(db, eq) is .Some(sid) {
             is_sp = is_persistent_skill(db.skills[sid.to_u64()])
         }
         if is_sp {
-            let (allowed, g_item, g_asc, fixed_lv) = resolve_skill_provenance(state, eq.name, eq.weapon_sets_mask)
+            let (allowed, g_item, g_asc, fixed_lv) = resolve_skill_provenance(rec_state, eq.name, eq.weapon_sets_mask)
             if !allowed { continue }
             let cleaned = clone_equipped_skill(eq)
             if g_item {

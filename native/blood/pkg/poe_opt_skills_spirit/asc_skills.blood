@@ -925,6 +925,58 @@ pub fn find_item_grant_for_skill(
     }
 }
 
+// Datamined PoE2 1.0+ obsolete/removed gems (`data/poe2db_1.0/Elemental_Weakness.txt:455`,
+// `Flammability.txt:455`): Flammability, Conductivity, and Hypothermia were combined
+// into Elemental Weakness in 0.3.0 (min gem Lv 7, req Lv 22, req Int 41).
+pub fn is_obsolete_skill_1_0(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "flammability" | "hypothermia" | "conductivity" => true,
+        _ => false,
+    }
+}
+
+pub fn obsolete_skill_replacement_1_0(name: str) -> str {
+    match sebbuild.poe_types.norm_key(name) {
+        "flammability" | "hypothermia" | "conductivity" => "Elemental Weakness",
+        _ => "",
+    }
+}
+
+/// Sanitize a utility/curse candidate ID list by removing obsolete PoE2 0.x gems
+/// (`Flammability`, `Hypothermia`, `Conductivity`) and substituting their PoE2 1.0
+/// replacement (`Elemental Weakness`) when present in `db` and meeting `char_lv`.
+pub fn sanitize_utility_skill_ids(
+    db: sebbuild.poe_gems.GemDB,
+    raw_ids: [u16],
+    char_lv: i32,
+) -> Vec<u16> {
+    let out: Vec<u16> = []
+    for rid in raw_ids {
+        let ri = rid.to_u64()
+        if ri >= db.skills.len() { continue }
+        let sk = db.skills[ri]
+        if is_obsolete_skill_1_0(sk.name) {
+            let repl = obsolete_skill_replacement_1_0(sk.name)
+            if repl.len() > 0u64 {
+                if sebbuild.poe_gems.get_skill_by_name(db, repl) is .Some(rep_id) {
+                    let rep_i = rep_id.to_u64()
+                    if rep_i < db.skills.len()
+                        && skill_min_req_lv(db.skills[rep_i]) <= char_lv
+                        && !contains_u16(out.view_of(), rep_id)
+                    {
+                        out.push(rep_id)
+                    }
+                }
+            }
+            continue
+        }
+        if !contains_u16(out.view_of(), rid) {
+            out.push(rid)
+        }
+    }
+    out
+}
+
 /// Check skill provenance on `ws_mask`.
 /// Returns `(allowed, granted_by_item, granted_by_asc, fixed_lv)`.
 pub fn resolve_skill_provenance(
@@ -932,6 +984,9 @@ pub fn resolve_skill_provenance(
     skill_name: str,
     ws_mask: u8,
 ) -> (bool, bool, bool, i32) {
+    if is_obsolete_skill_1_0(skill_name) {
+        return (false, false, false, 0i32)
+    }
     let item_lv = find_item_grant_for_skill(state, skill_name, ws_mask)
     if is_item_exclusive_skill(skill_name) {
         if item_lv > 0i32 {
@@ -949,6 +1004,101 @@ pub fn resolve_skill_provenance(
         return (false, false, false, 0i32)
     }
     (true, false, false, 0i32)
+}
+
+/// Collect free 0-Spirit ascendancy-granted skills implied by allocated `asc_nodes` + `asc_choices`.
+priv fn expected_free_asc_granted_skills(
+    state: sebbuild.poe_types.BuildState,
+) -> Vec<str> {
+    let out: Vec<str> = []
+    for pair in state.asc_choices.view_of() {
+        if contains_i32(state.asc_nodes.view_of(), pair.0) {
+            let gsk = lookup_variant_skill(pair.0, pair.1)
+            if gsk.len() > 0u64 {
+                push_unique_str_local(mut out, gsk)
+            }
+        }
+    }
+    for nid in state.asc_nodes.view_of() {
+        let gsk = asc_non_variant_granted_skill(nid)
+        if gsk.len() > 0u64 {
+            push_unique_str_local(mut out, gsk)
+        }
+    }
+    out
+}
+
+/// Idempotently reconcile free zero-reservation ascendancy-granted skills (e.g.
+/// `Blood of the Arena` from `Formative Years 30726 -> 49529`) against `state.asc_nodes`
+/// and `state.asc_choices`. Safe to invoke after skill/spirit optimization.
+pub fn reconcile_asc_granted_skills(
+    state: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+    db: sebbuild.poe_gems.GemDB,
+) -> sebbuild.poe_types.BuildState {
+    if state.asc_nodes.len() == 0u64 {
+        return clone_build_state(state)
+    }
+    let expected = expected_free_asc_granted_skills(state)
+    let next_skills: Vec<sebbuild.poe_types.EquippedSkill> = []
+    for eq in state.skills.view_of() {
+        let in_exp = contains_str(expected.view_of(), eq.name)
+        if (eq.granted_by_asc || is_asc_exclusive_skill(eq.name)) && !eq.granted_by_item && !in_exp {
+            continue
+        }
+        let ceq = clone_equipped_skill(eq)
+        if in_exp && !ceq.granted_by_item {
+            let base_sp: f64 = 0.0
+            let alv: i32 = 0i32
+            if resolve_skill_id(db, ceq) is .Some(sid) {
+                let sk = db.skills[sid.to_u64()]
+                base_sp = skill_base_spirit(sk)
+                alv = auto_granted_level_for_char_lv(sk, stage.char_lv)
+            }
+            if base_sp <= 0.0 {
+                ceq.enabled = true
+                ceq.granted_by_asc = true
+                ceq.quality = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_QUALITY
+                if alv > 0i32 {
+                    ceq.gem_lv = alv
+                } else if ceq.gem_lv > sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL {
+                    ceq.gem_lv = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL
+                }
+            }
+        }
+        next_skills.push(ceq)
+    }
+    for gn in expected.view_of() {
+        if has_skill_named(next_skills.view_of(), gn) { continue }
+        if sebbuild.poe_gems.get_skill_by_name(db, gn) is .Some(sid) {
+            let sk = db.skills[sid.to_u64()]
+            if skill_base_spirit(sk) <= 0.0 && skill_min_req_lv(sk) <= stage.char_lv {
+                let glv = auto_granted_level_for_char_lv(sk, stage.char_lv)
+                if glv <= 0i32 { continue }
+                let role: str = if sk.is_herald {
+                    "herald"
+                } else if is_persistent_skill(sk) {
+                    "spirit"
+                } else {
+                    "utility"
+                }
+                next_skills.push(sebbuild.poe_types.EquippedSkill {
+                    name: gn.clone(),
+                    skill_id: sid,
+                    gem_lv: glv,
+                    quality: sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_QUALITY,
+                    supports: [],
+                    support_ids: [],
+                    enabled: true,
+                    weapon_sets_mask: 3u8,
+                    role,
+                    granted_by_item: false,
+                    granted_by_asc: true,
+                })
+            }
+        }
+    }
+    clone_build_state_skills(state, next_skills.view_of())
 }
 
 priv fn state_has_slam_skill(
@@ -1281,6 +1431,7 @@ pub fn optimize_ascendancy(
                 }
                 let ceq = clone_equipped_skill(eq)
                 if in_eff && !ceq.granted_by_item {
+                    ceq.enabled = true
                     ceq.granted_by_asc = true
                     ceq.quality = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_QUALITY
                     if resolve_skill_id(db, ceq) is .Some(sid) {
@@ -1510,7 +1661,7 @@ pub fn prune_dead_zero_spirit_skills(
         let best_drop_res = cur_res.clone()
         for idx in 0u64..cur_st.skills.len() {
             let eq = cur_st.skills[idx]
-            if contains_str(locked_skills, eq.name) || is_primary_role(eq.role) || eq.role == "travel" || eq.granted_by_asc {
+            if contains_str(locked_skills, eq.name) || is_primary_role(eq.role) || eq.role == "travel" || eq.granted_by_asc || is_asc_skill_granted(cur_st, eq.name) {
                 continue
             }
             let skip_sp: bool = false
@@ -1668,6 +1819,9 @@ pub fn try_make_equipped_for_state(
         )
     }
     if lv <= 0i32 { return .None }
+    if sebbuild.poe_types.norm_key(sk.name) == "elemental weakness" && lv < 7i32 {
+        return .None
+    }
     let q: i32 = if g_item || g_asc || is_default_atk {
         0i32
     } else {
@@ -1774,21 +1928,24 @@ pub fn optimize_active_skills(
     let min_fun: i32 = stage.min_fun_criteria
     let max_sups: i32 = if stage.max_links > 1i32 { stage.max_links - 1i32 } else { 0i32 }
 
-    // Gather eligible SkillSpecs (from ctx.eligible_skill_ids or all db.skills meeting req_lv).
+    // Gather eligible SkillSpecs (from ctx.eligible_skill_ids or all db.skills meeting req_lv),
+    // excluding obsolete PoE2 0.x gems lacking 1.0 acquisition provenance.
     let elig_ids: Vec<u16> = []
     if ctx.eligible_skill_ids.len() > 0u64 {
         for sid in ctx.eligible_skill_ids.view_of() {
-            if sid.to_u64() < db.skills.len() {
+            if sid.to_u64() < db.skills.len() && !is_obsolete_skill_1_0(db.skills[sid.to_u64()].name) {
                 elig_ids.push(sid)
             }
         }
     } else {
         for si in 0u64..db.skills.len() {
-            if skill_min_req_lv(db.skills[si]) <= stage.char_lv {
-                elig_ids.push(db.skills[si].id)
+            let sk = db.skills[si]
+            if !is_obsolete_skill_1_0(sk.name) && skill_min_req_lv(sk) <= stage.char_lv {
+                elig_ids.push(sk.id)
             }
         }
     }
+    let eff_util_ids = sanitize_utility_skill_ids(db, ctx.utility_skill_ids.view_of(), stage.char_lv)
 
     let atk_cands: Vec<u16> = []
     for sid in elig_ids.view_of() {
@@ -1809,16 +1966,27 @@ pub fn optimize_active_skills(
         return (fb_st, fb_res)
     }
 
-    // Separate persistent Spirit skills & existing utility skills.
+    // Separate free ascendancy-granted skills (0 skill slots), persistent Spirit skills, & utility skills.
+    let keep_free_asc: Vec<sebbuild.poe_types.EquippedSkill> = []
     let keep_sp: Vec<sebbuild.poe_types.EquippedSkill> = []
     let keep_util: Vec<sebbuild.poe_types.EquippedSkill> = []
-    for eq in state.skills.view_of() {
+    let rec_state = reconcile_asc_granted_skills(state, stage, db)
+    for eq in rec_state.skills.view_of() {
         if !eq.enabled { continue }
+        if is_obsolete_skill_1_0(eq.name) { continue }
         let is_sp: bool = false
+        let base_sp: f64 = 0.0
         if resolve_skill_id(db, eq) is .Some(sid) {
-            is_sp = is_persistent_skill(db.skills[sid.to_u64()])
+            let sk = db.skills[sid.to_u64()]
+            is_sp = is_persistent_skill(sk)
+            base_sp = skill_base_spirit(sk)
         }
-        if is_sp {
+        let is_free_asc: bool = (eq.granted_by_asc || is_asc_skill_granted(rec_state, eq.name)) && base_sp <= 0.0
+        if is_free_asc && !is_primary_role(eq.role) {
+            let ceq = clone_equipped_skill(eq)
+            ceq.granted_by_asc = true
+            keep_free_asc.push(ceq)
+        } else if is_sp {
             keep_sp.push(clone_equipped_skill(eq))
         } else if !is_primary_role(eq.role) {
             keep_util.push(clone_equipped_skill(eq))
@@ -1852,6 +2020,11 @@ pub fn optimize_active_skills(
         }
         for sp_eq in keep_sp.view_of() {
             bar.push(clone_equipped_skill(sp_eq))
+        }
+        for fa_eq in keep_free_asc.view_of() {
+            if !has_skill_named(bar.view_of(), fa_eq.name) {
+                bar.push(clone_equipped_skill(fa_eq))
+            }
         }
         let cand = clone_build_state_with(
             state, state.ascendancy, state.asc_nodes.view_of(), bar.view_of(),
@@ -1938,6 +2111,11 @@ pub fn optimize_active_skills(
                         if si.to_i32() >= max_sp_take { break }
                         bar.push(clone_equipped_skill(keep_sp[si]))
                     }
+                    for fa_eq in keep_free_asc.view_of() {
+                        if !has_skill_named(bar.view_of(), fa_eq.name) {
+                            bar.push(clone_equipped_skill(fa_eq))
+                        }
+                    }
                     let cand = clone_build_state_with(
                         state, state.ascendancy, state.asc_nodes.view_of(), bar.view_of(),
                         b_sk.name, c_sk.name,
@@ -1955,17 +2133,17 @@ pub fn optimize_active_skills(
     }
 
     // Utility skill additions and 1-for-1 slot swaps when bar is full.
-    if ctx.utility_skill_ids.len() > 0u64 {
-        let max_ut_rounds = ctx.utility_skill_ids.len()
+    if eff_util_ids.len() > 0u64 {
+        let max_ut_rounds = eff_util_ids.len()
         for _ in 0u64..max_ut_rounds {
             let bar_full: bool = skill_slots_used(best_st.skills.view_of()) >= ctx.skill_slots_max
             let found_u: bool = false
             let best_u_st = clone_build_state(best_st)
             let best_u_res = best_res.clone()
-            for uid in ctx.utility_skill_ids.view_of() {
+            for uid in eff_util_ids.view_of() {
                 if uid.to_u64() >= db.skills.len() { continue }
                 let sk = db.skills[uid.to_u64()]
-                if is_persistent_skill(sk) || has_skill_named(best_st.skills.view_of(), sk.name) {
+                if is_obsolete_skill_1_0(sk.name) || is_persistent_skill(sk) || has_skill_named(best_st.skills.view_of(), sk.name) {
                     continue
                 }
                 let role = role_for_utility(sk)
@@ -2040,7 +2218,13 @@ pub fn optimize_active_skills(
         eval_fn,
     )
     let fixed_st = ensure_primary_skill_names_and_roles(pruned_st, stage)
-    (fixed_st, pruned_res)
+    let reconciled_st = reconcile_asc_granted_skills(fixed_st, stage, db)
+    let out_res = if reconciled_st.skills.len() != fixed_st.skills.len() {
+        eval_fn(clone_build_state(reconciled_st))
+    } else {
+        pruned_res
+    }
+    (reconciled_st, out_res)
 }
 
 // ---------------------------------------------------------------------------
@@ -2067,10 +2251,11 @@ pub fn post_spirit_util_competition(
     let best_st = clone_build_state(state)
     let best_res = init_res.clone()
 
-    for uid in ctx.utility_skill_ids.view_of() {
+    let eff_util_ids = sanitize_utility_skill_ids(db, ctx.utility_skill_ids.view_of(), stage.char_lv)
+    for uid in eff_util_ids.view_of() {
         if uid.to_u64() >= db.skills.len() { continue }
         let sk = db.skills[uid.to_u64()]
-        if is_persistent_skill(sk) || has_skill_named(state.skills.view_of(), sk.name) {
+        if is_obsolete_skill_1_0(sk.name) || is_persistent_skill(sk) || has_skill_named(state.skills.view_of(), sk.name) {
             continue
         }
         let role = role_for_utility(sk)
@@ -2116,7 +2301,7 @@ pub fn post_spirit_util_competition(
                 } else {
                     for idx_sw in 0u64..state.skills.len() {
                         let old_eq = state.skills[idx_sw]
-                        if !old_eq.enabled || old_eq.granted_by_asc || is_primary_role(old_eq.role) {
+                        if !old_eq.enabled || old_eq.granted_by_asc || is_asc_skill_granted(state, old_eq.name) || is_primary_role(old_eq.role) {
                             continue
                         }
                         let next_sks: Vec<sebbuild.poe_types.EquippedSkill> = []

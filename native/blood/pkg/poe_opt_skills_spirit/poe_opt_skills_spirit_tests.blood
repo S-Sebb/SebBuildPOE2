@@ -1845,3 +1845,293 @@ test "W17A-12: Formative Years never picks dead Slam-only Blades of the Blackgua
     assert(!has_skill_named(out_st.skills.view_of(), "Blades of the Blackguard"))
     assert(has_skill_named(out_st.skills.view_of(), "Sand of the Dunes"))
 }
+
+// ---------------------------------------------------------------------------
+// W19A-13 regression tests
+// ---------------------------------------------------------------------------
+
+test "W19A-13: obsolete PoE2 0.x curses are excluded and replaced by Elemental Weakness" {
+    assert(is_obsolete_skill_1_0("Flammability"))
+    assert(is_obsolete_skill_1_0("Hypothermia"))
+    assert(is_obsolete_skill_1_0("Conductivity"))
+    assert(!is_obsolete_skill_1_0("Elemental Weakness"))
+    assert(obsolete_skill_replacement_1_0("Flammability") == "Elemental Weakness")
+    assert(obsolete_skill_replacement_1_0("Hypothermia") == "Elemental Weakness")
+    assert(obsolete_skill_replacement_1_0("Conductivity") == "Elemental Weakness")
+    assert(obsolete_skill_replacement_1_0("Elemental Weakness") == "")
+
+    let sk_ev = mk_skill(0u16, "Eviscerate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_fl = mk_skill(1u16, "Flammability", false, true, true, false, false, false, 0.0, 0.0)
+    sk_fl.is_curse = true
+    let sk_hy = mk_skill(2u16, "Hypothermia", false, true, true, false, false, false, 0.0, 0.0)
+    sk_hy.is_curse = true
+    let sk_co = mk_skill(3u16, "Conductivity", false, true, true, false, false, false, 0.0, 0.0)
+    sk_co.is_curse = true
+    let sk_ew = mk_skill(4u16, "Elemental Weakness", false, true, true, false, false, false, 0.0, 0.0)
+    sk_ew.is_curse = true
+    sk_ew.levels = [sebbuild.poe_types.SkillLevelRow {
+        gem_lv: 7i32,
+        req_lv: 22i32,
+        req_str: 0i32,
+        req_dex: 0i32,
+        req_int: 41i32,
+        attack_dmg_pct: 0.0,
+        flat_min: 0.0,
+        flat_max: 0.0,
+        mana_cost: 76.0,
+        spirit_cost: 0.0,
+        crit_chance_pct: 0.0,
+        extra_val: 0.0,
+    }]
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db(
+        [sk_ev, sk_fl, sk_hy, sk_co, sk_ew],
+        [c0.clone(), c0.clone(), c0.clone(), c0.clone(), c0],
+        [], [], [],
+    )
+
+    let st = mk_state([mk_eq(0u16, "Eviscerate", "both", 3u8, [], [])])
+    st.primary_boss_skill = "Eviscerate"
+    st.primary_clear_skill = "Eviscerate"
+    assert(!resolve_skill_provenance(st, "Flammability", 3u8).0)
+    assert(!resolve_skill_provenance(st, "Hypothermia", 3u8).0)
+    assert(!resolve_skill_provenance(st, "Conductivity", 3u8).0)
+    assert(resolve_skill_provenance(st, "Elemental Weakness", 3u8).0)
+
+    // At char_lv 95, all 3 obsolete curses sanitize to a single Elemental Weakness ID (4).
+    let san_hi = sanitize_utility_skill_ids(db, [1u16, 2u16, 3u16], 95i32)
+    assert(san_hi.len() == 1u64 && san_hi[0] == 4u16)
+    // Below Elemental Weakness min req_lv 22, nothing is emitted.
+    let san_lo = sanitize_utility_skill_ids(db, [1u16, 2u16, 3u16], 20i32)
+    assert(san_lo.len() == 0u64)
+
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+    let ctx = SkillOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        skill_slots_max: 9i32,
+        is_fast: false,
+        eligible_skill_ids: [0u16, 1u16, 2u16, 3u16, 4u16],
+        utility_skill_ids: [1u16, 2u16, 3u16],
+    }
+    let (act_st, _) = optimize_active_skills(st, stg, db, ctx.clone(), { s =>
+        let obj: f64 = 100.0
+        if has_skill_named(s.skills.view_of(), "Flammability") { obj = 500.0 }
+        else if has_skill_named(s.skills.view_of(), "Hypothermia") { obj = 500.0 }
+        else if has_skill_named(s.skills.view_of(), "Conductivity") { obj = 500.0 }
+        else if has_skill_named(s.skills.view_of(), "Elemental Weakness") { obj = 120.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!has_skill_named(act_st.skills.view_of(), "Flammability"))
+    assert(!has_skill_named(act_st.skills.view_of(), "Hypothermia"))
+    assert(!has_skill_named(act_st.skills.view_of(), "Conductivity"))
+    assert(has_skill_named(act_st.skills.view_of(), "Elemental Weakness"))
+
+    let (post_st, _) = post_spirit_util_competition(st, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        if has_skill_named(s.skills.view_of(), "Flammability") { obj = 500.0 }
+        else if has_skill_named(s.skills.view_of(), "Hypothermia") { obj = 500.0 }
+        else if has_skill_named(s.skills.view_of(), "Conductivity") { obj = 500.0 }
+        else if has_skill_named(s.skills.view_of(), "Elemental Weakness") { obj = 120.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!has_skill_named(post_st.skills.view_of(), "Flammability"))
+    assert(!has_skill_named(post_st.skills.view_of(), "Hypothermia"))
+    assert(!has_skill_named(post_st.skills.view_of(), "Conductivity"))
+    assert(has_skill_named(post_st.skills.view_of(), "Elemental Weakness"))
+}
+
+test "W19A-13: Formative Years 30726 -> 49529 preserves Blood of the Arena through active and spirit optimization" {
+    let sk_ev = mk_skill(0u16, "Eviscerate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_ba = mk_skill(1u16, "Blood of the Arena", false, false, false, true, false, false, 0.0, 0.0)
+    let sk_bb = mk_skill(2u16, "Blades of the Blackguard", true, false, false, false, false, false, 0.0, 0.5)
+    let sk_hoa = mk_skill(3u16, "Herald of Ash", false, false, true, true, true, false, 30.0, 0.0)
+    let sk_wd = mk_skill(4u16, "Wind Dancer", false, false, true, true, false, false, 30.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db(
+        [sk_ev, sk_ba, sk_bb, sk_hoa, sk_wd],
+        [c0.clone(), c0.clone(), c0.clone(), c0.clone(), c0],
+        [], [], [],
+    )
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+
+    // 1. Reconcile restores missing Blood of the Arena and drops stale Blades of the Blackguard.
+    let stale_bb = mk_eq(2u16, "Blades of the Blackguard", "utility", 3u8, [], [])
+    stale_bb.granted_by_asc = true
+    let st_miss = mk_state([
+        mk_eq(0u16, "Eviscerate", "both", 3u8, [], []),
+        stale_bb,
+    ])
+    st_miss.class_name = "Duelist"
+    st_miss.ascendancy = "Duelist1"
+    st_miss.asc_nodes = [62386i32, 45394i32, 30726i32]
+    st_miss.asc_choices = [(30726i32, 49529i32)]
+    st_miss.primary_boss_skill = "Eviscerate"
+    st_miss.primary_clear_skill = "Eviscerate"
+
+    let rec1 = reconcile_asc_granted_skills(st_miss, stg, db)
+    assert(has_skill_named(rec1.skills.view_of(), "Blood of the Arena"))
+    assert(!has_skill_named(rec1.skills.view_of(), "Blades of the Blackguard"))
+    let ba_idx: u64 = 0u64
+    let found_ba = false
+    for i in 0u64..rec1.skills.len() {
+        if rec1.skills[i].name == "Blood of the Arena" {
+            ba_idx = i
+            found_ba = true
+        }
+    }
+    assert(found_ba)
+    assert(rec1.skills[ba_idx].granted_by_asc == true)
+    assert(rec1.skills[ba_idx].enabled == true)
+    assert(rec1.skills[ba_idx].quality == 0i32)
+
+    // Idempotent second call.
+    let rec2 = reconcile_asc_granted_skills(rec1, stg, db)
+    assert(rec2.skills.len() == rec1.skills.len())
+    assert(has_skill_named(rec2.skills.view_of(), "Blood of the Arena"))
+
+    // 2. optimize_active_skills preserves Blood of the Arena even when paid skill slots are tight.
+    let st_tight = mk_state([
+        mk_eq(0u16, "Eviscerate", "both", 3u8, [], []),
+        mk_eq(3u16, "Herald of Ash", "herald", 3u8, [], []),
+        mk_eq(1u16, "Blood of the Arena", "spirit", 3u8, [], []),
+    ])
+    st_tight.class_name = "Duelist"
+    st_tight.ascendancy = "Duelist1"
+    st_tight.asc_nodes = [62386i32, 45394i32, 30726i32]
+    st_tight.asc_choices = [(30726i32, 49529i32)]
+    st_tight.primary_boss_skill = "Eviscerate"
+    st_tight.primary_clear_skill = "Eviscerate"
+
+    let sk_ctx = SkillOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        skill_slots_max: 2i32,
+        is_fast: false,
+        eligible_skill_ids: [0u16],
+        utility_skill_ids: [],
+    }
+    let (act_st, _) = optimize_active_skills(st_tight, stg, db, sk_ctx, { _s =>
+        mk_sim(true, 0i32, 100.0, 0i32)
+    })
+    assert(has_skill_named(act_st.skills.view_of(), "Blood of the Arena"))
+    assert(skill_slots_used(act_st.skills.view_of()) <= 2i32)
+
+    // 3. optimize_spirit_and_persistent_supports preserves Blood of the Arena even if initially missing.
+    let st_sp_in = mk_state([
+        mk_eq(0u16, "Eviscerate", "both", 3u8, [], []),
+        mk_eq(3u16, "Herald of Ash", "herald", 3u8, [], []),
+    ])
+    st_sp_in.class_name = "Duelist"
+    st_sp_in.ascendancy = "Duelist1"
+    st_sp_in.asc_nodes = [62386i32, 45394i32, 30726i32]
+    st_sp_in.asc_choices = [(30726i32, 49529i32)]
+    st_sp_in.primary_boss_skill = "Eviscerate"
+    st_sp_in.primary_clear_skill = "Eviscerate"
+    let sp_ctx = SpiritOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        skill_slots_max: 3i32,
+        is_fast: false,
+        spirit_total_ws1: 60i32,
+        spirit_total_ws2: 60i32,
+        pool_skill_ids: [3u16, 4u16],
+    }
+    let (sp_st, _) = optimize_spirit_and_persistent_supports(st_sp_in, stg, db, sp_ctx, { s =>
+        let obj: f64 = 100.0
+        if has_skill_named(s.skills.view_of(), "Wind Dancer") { obj = obj + 20.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(has_skill_named(sp_st.skills.view_of(), "Blood of the Arena"))
+    assert(has_skill_named(sp_st.skills.view_of(), "Wind Dancer"))
+}
+
+test "W19A-13: fill_primary_supports uses bounded pair and beam-triple additions when greedy stalls" {
+    let sk_ev = mk_skill(0u16, "Eviscerate", true, false, true, false, false, false, 0.0, 0.0)
+    let s_pm = mk_sup(0u16, "Physical Mastery", 1u8, false, true, 10u16, 1.15, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_ma = mk_sup(1u16, "Magnified Area II", 2u8, false, true, 11u16, 1.0, 1.35, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_hs = mk_sup(2u16, "Heavy Swing", 1u8, false, true, 12u16, 1.35, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_pb = mk_sup(3u16, "Pure Brutality", 1u8, false, true, 13u16, 1.35, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_cc = mk_sup(4u16, "Close Combat II", 2u8, false, true, 14u16, 1.30, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_f1 = mk_sup(5u16, "Filler One", 1u8, false, true, 15u16, 1.05, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_f2 = mk_sup(6u16, "Filler Two", 1u8, false, true, 16u16, 1.04, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_f3 = mk_sup(7u16, "Heavy Swing Alt", 1u8, false, true, 12u16, 1.34, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+
+    let sc = mk_skill_compat(mk_all_bits(8u64))
+    let mp = sebbuild.poe_gems.SupportMechParams {}
+    let cp = mk_sup_compat()
+    let db = mk_db(
+        [sk_ev],
+        [sc],
+        [s_pm, s_ma, s_hs, s_pb, s_cc, s_f1, s_f2, s_f3],
+        [mp.clone(), mp.clone(), mp.clone(), mp.clone(), mp.clone(), mp.clone(), mp.clone(), mp],
+        [cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp],
+    )
+    let stg = mk_stage(.Late, 6i32, false, 4i32)
+    let ctx = SkillOptContext { avs: 200i32, avd: 200i32, avi: 200i32, is_fast: false }
+
+    // Case A: pair synergy (any 1 dips below 100.0; pair HS+PB hits 140.0; then CC hits 173.2).
+    let st_a = mk_state([mk_eq(0u16, "Eviscerate", "both", 3u8, ["Physical Mastery", "Magnified Area II"], [0u16, 1u16])])
+    st_a.primary_boss_skill = "Eviscerate"
+    st_a.primary_clear_skill = "Eviscerate"
+    let (out_a, res_a) = fill_primary_supports(st_a, stg, db, ctx.clone(), { s =>
+        let sups = s.skills[0].supports.view_of()
+        let has_hs = contains_str(sups, "Heavy Swing")
+        let has_pb = contains_str(sups, "Pure Brutality")
+        let has_cc = contains_str(sups, "Close Combat II")
+        let obj: f64 = if has_hs && has_pb && has_cc {
+            173.2
+        } else if has_hs && has_pb {
+            140.0
+        } else if sups.len() == 2u64 {
+            100.0
+        } else if has_hs || has_pb || has_cc {
+            99.0
+        } else {
+            95.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_a.skills[0].supports.len() == 5u64)
+    assert(contains_str(out_a.skills[0].supports.view_of(), "Heavy Swing"))
+    assert(contains_str(out_a.skills[0].supports.view_of(), "Pure Brutality"))
+    assert(contains_str(out_a.skills[0].supports.view_of(), "Close Combat II"))
+    // Family 12 conflict: Heavy Swing Alt must never be co-socketed with Heavy Swing.
+    assert(!contains_str(out_a.skills[0].supports.view_of(), "Heavy Swing Alt"))
+    assert(res_a.objective > 173.0)
+
+    // Case B: triple-only synergy (any 1 dips to 99.0, any 2 dip to 99.5, only all 3 jump to 173.2).
+    let st_b = mk_state([mk_eq(0u16, "Eviscerate", "both", 3u8, ["Physical Mastery", "Magnified Area II"], [0u16, 1u16])])
+    st_b.primary_boss_skill = "Eviscerate"
+    st_b.primary_clear_skill = "Eviscerate"
+    let (out_b, res_b) = fill_primary_supports(st_b, stg, db, ctx, { s =>
+        let sups = s.skills[0].supports.view_of()
+        let has_hs = contains_str(sups, "Heavy Swing")
+        let has_pb = contains_str(sups, "Pure Brutality")
+        let has_cc = contains_str(sups, "Close Combat II")
+        let cnt: i32 = (if has_hs { 1i32 } else { 0i32 })
+            + (if has_pb { 1i32 } else { 0i32 })
+            + (if has_cc { 1i32 } else { 0i32 })
+        let obj: f64 = if has_hs && has_pb && has_cc {
+            173.2
+        } else if sups.len() == 2u64 {
+            100.0
+        } else if cnt == 2i32 {
+            99.5
+        } else if cnt == 1i32 {
+            99.0
+        } else {
+            94.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_b.skills[0].supports.len() == 5u64)
+    assert(contains_str(out_b.skills[0].supports.view_of(), "Heavy Swing"))
+    assert(contains_str(out_b.skills[0].supports.view_of(), "Pure Brutality"))
+    assert(contains_str(out_b.skills[0].supports.view_of(), "Close Combat II"))
+    assert(!contains_str(out_b.skills[0].supports.view_of(), "Heavy Swing Alt"))
+    assert(res_b.objective > 173.0)
+}
