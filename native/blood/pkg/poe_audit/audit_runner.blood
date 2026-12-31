@@ -1721,31 +1721,78 @@ fn resolve_skill_name_from_meta_id(
     stripped
 }
 
+fn has_stage_suffix(stem_low: str, tok: str) -> bool {
+    stem_low == tok || stem_low.ends_with("_${tok}")
+}
+
 fn match_stage_for_build_file(
     filename: str,
     stages: [sebbuild.poe_types.UnifiedStageResult],
 ) -> Option<sebbuild.poe_types.UnifiedStageResult> {
     let low = sebbuild.poe_export_core.ascii_lower_str(filename)
-    if low.contains("act_1") {
-        for sr in stages { if sr.stage_num == 1i32 { return .Some(sr.clone()) } }
-    } else if low.contains("act_2") {
-        for sr in stages { if sr.stage_num == 2i32 { return .Some(sr.clone()) } }
-    } else if low.contains("act_3") {
-        for sr in stages { if sr.stage_num == 3i32 { return .Some(sr.clone()) } }
-    } else if low.contains("act_4") {
-        for sr in stages { if sr.stage_num == 4i32 { return .Some(sr.clone()) } }
-    } else if low.contains("act_5") {
-        for sr in stages { if sr.stage_num == 5i32 { return .Some(sr.clone()) } }
-    } else if low.contains("act_6") {
-        for sr in stages { if sr.stage_num == 6i32 { return .Some(sr.clone()) } }
-    } else if low.contains("early") {
-        for sr in stages { if sr.stage_num == 7i32 { return .Some(sr.clone()) } }
-    } else if low.contains("mid") {
-        for sr in stages { if sr.stage_num == 8i32 { return .Some(sr.clone()) } }
-    } else if low.contains("late") {
-        for sr in stages { if sr.stage_num == 9i32 { return .Some(sr.clone()) } }
-    } else if low.contains("chase") {
-        for sr in stages { if sr.stage_num == 10i32 { return .Some(sr.clone()) } }
+    let slash_idx = 0u64
+    let has_slash = false
+    for i in 0u64..low.len() {
+        let b = low.byte(i)
+        if b == 47u8 || b == 92u8 {
+            slash_idx = i
+            has_slash = true
+        }
+    }
+    let base = if has_slash { str_slice(low, slash_idx + 1u64, low.len()) } else { low }
+    if !base.ends_with(".build") {
+        return .None
+    }
+    let stem = str_slice(base, 0u64, base.len() - 6u64)
+    let best_len = 0u64
+    let best_idx = -1i32
+    for i in 0u64..stages.len() {
+        let sr = stages[i]
+        let st_slug = sebbuild.poe_export_core.ascii_lower_str(sr.stage_name.replace(" ", "_"))
+        if !st_slug.is_empty() && has_stage_suffix(stem, st_slug) && st_slug.len() > best_len {
+            best_len = st_slug.len()
+            best_idx = i.to_i32()
+        }
+        if sr.tier != .Campaign && (st_slug == "early" || st_slug == "mid" || st_slug == "late") {
+            let eff_slug = "${st_slug}_endgame"
+            if has_stage_suffix(stem, eff_slug) && eff_slug.len() > best_len {
+                best_len = eff_slug.len()
+                best_idx = i.to_i32()
+            }
+        }
+    }
+    if best_idx >= 0i32 {
+        return .Some(stages[best_idx.to_u64()].clone())
+    }
+    let target_num = if has_stage_suffix(stem, "act_1") {
+        1i32
+    } else if has_stage_suffix(stem, "act_2") {
+        2i32
+    } else if has_stage_suffix(stem, "act_3") {
+        3i32
+    } else if has_stage_suffix(stem, "act_4") {
+        4i32
+    } else if has_stage_suffix(stem, "act_5") {
+        5i32
+    } else if has_stage_suffix(stem, "act_6") {
+        6i32
+    } else if has_stage_suffix(stem, "early_endgame") || has_stage_suffix(stem, "early") {
+        7i32
+    } else if has_stage_suffix(stem, "mid_endgame") || has_stage_suffix(stem, "mid") {
+        8i32
+    } else if has_stage_suffix(stem, "late_endgame") || has_stage_suffix(stem, "late") {
+        9i32
+    } else if has_stage_suffix(stem, "chase") {
+        10i32
+    } else {
+        0i32
+    }
+    if target_num > 0i32 {
+        for sr in stages {
+            if sr.stage_num == target_num {
+                return .Some(sr.clone())
+            }
+        }
     }
     .None
 }
@@ -2317,6 +2364,7 @@ fn load_pillar4_xml_stages_with_root_and_text(
 
         let sk_names = Vec.new<str>()
         let sk_masks = Vec.new<u8>()
+        let sk_supports = Vec.new<Vec<str>>()
         if i < skill_sets.len() {
             let sk_list = sebbuild.poe_pob_runner.elem_findall(skill_sets[i], "Skill")
             for sk_el in sk_list {
@@ -2324,10 +2372,23 @@ fn load_pillar4_xml_stages_with_root_and_text(
                 if en == "false" { continue }
                 let label = sebbuild.poe_pob_runner.elem_get_attr(sk_el, "label") ?? ""
                 let gems = sebbuild.poe_pob_runner.elem_findall(sk_el, "Gem")
-                let gname = if !gems.is_empty() {
-                    sebbuild.poe_pob_runner.elem_get_attr(gems[0u64], "nameSpec") ?? label
+                let valid_gems = Vec.new<sebbuild.poe_pob_runner.XmlElem>()
+                for g_el in gems {
+                    let ns = sebbuild.poe_pob_runner.elem_get_attr(g_el, "nameSpec") ?? ""
+                    if !ns.is_empty() {
+                        valid_gems.push(g_el.clone())
+                    }
+                }
+                let gname = if !valid_gems.is_empty() {
+                    sebbuild.poe_pob_runner.elem_get_attr(valid_gems[0u64], "nameSpec") ?? label
                 } else {
                     label
+                }
+                let sups = Vec.new<str>()
+                if valid_gems.len() > 1u64 {
+                    for gi in 1u64..valid_gems.len() {
+                        sups.push(sebbuild.poe_pob_runner.elem_get_attr(valid_gems[gi], "nameSpec") ?? "")
+                    }
                 }
                 let s1 = sebbuild.poe_pob_runner.elem_get_attr(sk_el, "set1") ?? "true"
                 let s2 = sebbuild.poe_pob_runner.elem_get_attr(sk_el, "set2") ?? "true"
@@ -2337,6 +2398,7 @@ fn load_pillar4_xml_stages_with_root_and_text(
                 if !gname.is_empty() {
                     sk_names.push(gname)
                     sk_masks.push(mask)
+                    sk_supports.push(sups)
                 }
             }
         }
@@ -2361,6 +2423,7 @@ fn load_pillar4_xml_stages_with_root_and_text(
             skill_ws_masks: sk_masks,
             item_count: item_count,
             xml_valid: true,
+            skill_supports: sk_supports,
         })
     }
     (out, .Some(root), xml_text)
@@ -4824,6 +4887,7 @@ fn filter_xml_stage_implicit_passives(
         skill_ws_masks: xs.skill_ws_masks.clone(),
         item_count: xs.item_count,
         xml_valid: xs.xml_valid,
+        skill_supports: xs.skill_supports.clone(),
     }
 }
 
@@ -4988,16 +5052,50 @@ fn audit_pillar_4_xml_parity_with_full(
                     },
                 }
             }
-            // Match exporter.blood:3275-3281 weapon-set mirroring when Weapon2 is absent.
+            // Match exporter.blood:3793-3800 weapon-set mirroring when Weapon2 is absent.
             let has_w1 = expected_pob_slots.contains("Weapon 1")
             let has_o1 = expected_pob_slots.contains("Weapon 2")
             let has_w2 = expected_pob_slots.contains("Weapon 1 Swap")
             let has_o2 = expected_pob_slots.contains("Weapon 2 Swap")
+            let allowed_mirror_slots = Set.new<str>()
+            if !has_w2 {
+                if has_w1 {
+                    allowed_mirror_slots.insert("Weapon 1 Swap")
+                }
+                if !has_o2 && has_o1 {
+                    allowed_mirror_slots.insert("Weapon 2 Swap")
+                }
+            }
+            for (mirror_sn, primary_sn) in [("Weapon 1 Swap", "Weapon 1"), ("Weapon 2 Swap", "Weapon 2")] {
+                if !allowed_mirror_slots.contains(mirror_sn) { continue }
+                match slot_map.lookup(mirror_sn) {
+                    .None => {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, sname, "XML_ITEM_MISMATCH",
+                            "PoB2 XML ItemSet[${idx + 1u64}] is missing mirrored swap slot '$mirror_sn' for '$primary_sn'",
+                        )
+                    },
+                    .Some(swap_iid) => {
+                        match slot_map.lookup(primary_sn) {
+                            .Some(prim_iid) => {
+                                if swap_iid != prim_iid {
+                                    let prim_txt = (xml_items_by_id.lookup(prim_iid) ?? "").trim()
+                                    let swap_txt = (xml_items_by_id.lookup(swap_iid) ?? "").trim()
+                                    if prim_txt.is_empty() || swap_txt.is_empty() || swap_txt != prim_txt {
+                                        sebbuild.poe_audit_core.push_finding(
+                                            mut findings, 4i32, .Critical, sname, "XML_ITEM_MISMATCH",
+                                            "PoB2 XML ItemSet[${idx + 1u64}] mirrored swap slot '$mirror_sn' itemId='$swap_iid' does not match '$primary_sn' itemId='$prim_iid'",
+                                        )
+                                    }
+                                }
+                            },
+                            .None => {},
+                        }
+                    },
+                }
+            }
             for (sn, _iid) in slot_map.entries() {
-                let allowed_mirror = !has_w2
-                    && ((sn == "Weapon 1 Swap" && has_w1)
-                        || (!has_o2 && sn == "Weapon 2 Swap" && has_o1))
-                if !expected_pob_slots.contains(sn) && !allowed_mirror {
+                if !expected_pob_slots.contains(sn) && !allowed_mirror_slots.contains(sn) {
                     sebbuild.poe_audit_core.push_finding(
                         mut findings, 4i32, .Critical, sname, "XML_ITEM_MISMATCH",
                         "PoB2 XML ItemSet[${idx + 1u64}] has unexpected extra equipped slot '$sn' not present in BuildState",
@@ -5144,47 +5242,57 @@ fn audit_pillar_4_xml_parity_with_full(
                 xml_gids.push(g0_gid)
                 xml_skill_ids.push(g0_sid)
             }
-            let used = Vec.filled<bool>(xml_names.len(), false)
+            let exp_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
             for sk in st.skills {
                 if !sk.enabled { continue }
                 let exp_mask = sk.weapon_sets_mask & 3u8
                 if exp_mask == 0u8 { continue }
-                // Priority 1: exact name + supports + weapon_sets
-                let p1_idx = for j in 0u64..xml_names.len() {
-                    if !used[j] && xml_names[j] == sk.name && str_vecs_equal_exact(xml_sups[j].view_of(), sk.supports.view_of()) && xml_sets[j] == exp_mask {
-                        break j.to_i32()
-                    }
-                } else {
-                    -1i32
-                }
-                let exact_sups = p1_idx >= 0i32
-                let match_idx = p1_idx
-                // Priority 2: exact name + supports
-                if match_idx < 0i32 {
-                    let p2_idx = for j in 0u64..xml_names.len() {
-                        if !used[j] && xml_names[j] == sk.name && str_vecs_equal_exact(xml_sups[j].view_of(), sk.supports.view_of()) {
-                            break j.to_i32()
-                        }
-                    } else {
-                        -1i32
-                    }
-                    if p2_idx >= 0i32 {
-                        match_idx = p2_idx
-                        exact_sups = true
-                    }
-                }
-                // Priority 3: exact name only
-                if match_idx < 0i32 {
+                exp_skills.push(sk.clone())
+            }
+            let used = Vec.filled<bool>(xml_names.len(), false)
+            let matched_xml = Vec.filled<i32>(exp_skills.len(), -1i32)
+            let matched_exact_sups = Vec.filled<bool>(exp_skills.len(), false)
+            // Multi-pass occurrence matching that NEVER ignores weapon-set mask for support pairing:
+            //   Pass 0: exact name + exact supports (exact/multiset) + weapon_sets mask
+            //   Pass 1: exact name + weapon_sets mask
+            //   Pass 2: exact name only (reports XML_WEAPON_SET_MISMATCH + any support mismatch)
+            for pass in 0i32..3i32 {
+                for ei in 0u64..exp_skills.len() {
+                    if matched_xml[ei] >= 0i32 { continue }
+                    let sk = exp_skills[ei]
+                    let exp_mask = sk.weapon_sets_mask & 3u8
                     for j in 0u64..xml_names.len() {
-                        if !used[j] && xml_names[j] == sk.name {
-                            match_idx = j.to_i32()
+                        if used[j] || xml_names[j] != sk.name { continue }
+                        let mask_ok = xml_sets[j] == exp_mask
+                        let tier_ok = if pass == 0i32 {
+                            mask_ok && str_vecs_equal_exact(xml_sups[j].view_of(), sk.supports.view_of())
+                        } else if pass == 1i32 {
+                            mask_ok
+                        } else {
+                            true
+                        }
+                        if tier_ok {
+                            matched_xml[ei] = j.to_i32()
+                            matched_exact_sups[ei] = pass == 0i32
+                            used[j] = true
                             break
                         }
                     }
                 }
+            }
+            for ei in 0u64..exp_skills.len() {
+                let sk = exp_skills[ei]
+                let exp_mask = sk.weapon_sets_mask & 3u8
+                let match_idx = matched_xml[ei]
                 if match_idx < 0i32 { continue }
                 let mi = match_idx.to_u64()
-                used[mi] = true
+                let exact_sups = matched_exact_sups[ei]
+                if xml_sets[mi] != exp_mask {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, sname, "XML_WEAPON_SET_MISMATCH",
+                        "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' set mask ${xml_sets[mi]} != expected $exp_mask",
+                    )
+                }
                 if !exact_sups {
                     let (miss_s, extra_s) = str_multiset_diff(sk.supports.view_of(), xml_sups[mi].view_of())
                     if !miss_s.is_empty() || !extra_s.is_empty() {
@@ -5777,6 +5885,55 @@ fn find_prev_stage_in_full(
     prev_opt
 }
 
+fn count_free_ws_weapon_masteries_with_tree(
+    st: sebbuild.poe_types.BuildState,
+    ws_nodes: [i32],
+    res: AuditResources,
+) -> i32 {
+    let has_mm = sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), sebbuild.poe_audit_core.NODE_MANIFOLD_MASTER_AUDIT)
+        || sebbuild.poe_audit_core.i32_vec_contains(st.shared_nodes.view_of(), sebbuild.poe_audit_core.NODE_MANIFOLD_MASTER_AUDIT)
+    if !has_mm {
+        return 0i32
+    }
+    if !res.has_tree {
+        return sebbuild.poe_audit_core.count_free_ws_weapon_masteries(st, ws_nodes)
+    }
+    let found = 0i32
+    let seen = Set.new<i32>()
+    for nid in ws_nodes {
+        if !seen.insert(nid) { continue }
+        let is_wm = sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid)
+        if !is_wm {
+            match res.raw_tree.id_to_raw_idx.lookup(nid) {
+                .Some(ri) => {
+                    let ri_u = ri.to_u64()
+                    if ri_u < res.raw_tree.nodes.len() {
+                        let rn = res.raw_tree.nodes[ri_u]
+                        if !rn.ascendancy_id.is_empty() && rn.name.starts_with("Weapon Mastery:") {
+                            is_wm = true
+                        }
+                    }
+                },
+                .None => {},
+            }
+        }
+        if is_wm {
+            found = found + 1i32
+        }
+    }
+    if found > 1i32 { 1i32 } else { found }
+}
+
+fn paid_ws_node_count_with_tree(
+    st: sebbuild.poe_types.BuildState,
+    ws_nodes: [i32],
+    res: AuditResources,
+) -> i32 {
+    let free = count_free_ws_weapon_masteries_with_tree(st, ws_nodes, res)
+    let raw = ws_nodes.len().to_i32()
+    if raw > free { raw - free } else { 0i32 }
+}
+
 fn build_stage_contexts_with_opts(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
@@ -5897,7 +6054,7 @@ fn build_stage_contexts_with_opts(
         let spent_asc_pts = 0i32
         let bonus_asc_passives = 0i32
         let seen_asc = Set.new<i32>()
-        let has_manifold_master = sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), 50042i32)
+        let has_manifold_master = sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), sebbuild.poe_audit_core.NODE_MANIFOLD_MASTER_AUDIT)
         for nid in st.asc_nodes {
             if seen_asc.contains(nid) { continue }
             seen_asc.insert(nid)
@@ -5924,6 +6081,16 @@ fn build_stage_contexts_with_opts(
                 spent_asc_pts = spent_asc_pts + 1i32
             }
         }
+
+        let paid_ws1_count = sebbuild.poe_audit_core.paid_ws_node_count(
+            st, st.ws1_nodes.view_of(), paid_ws_node_count_with_tree(st, st.ws1_nodes.view_of(), res),
+        )
+        let paid_ws2_count = sebbuild.poe_audit_core.paid_ws_node_count(
+            st, st.ws2_nodes.view_of(), paid_ws_node_count_with_tree(st, st.ws2_nodes.view_of(), res),
+        )
+        let paid_ws3_count = sebbuild.poe_audit_core.paid_ws_node_count(
+            st, st.ws3_nodes.view_of(), paid_ws_node_count_with_tree(st, st.ws3_nodes.view_of(), res),
+        )
 
         let eff_passive_budget = match sp_opt {
             .Some(sp) => sp.passive_budget,
@@ -6094,6 +6261,9 @@ fn build_stage_contexts_with_opts(
             dead_archetype_passives: dead_arch,
             unused_gem_links: unused_links,
             ws_point_cap: ws_cap,
+            paid_ws1_count: paid_ws1_count,
+            paid_ws2_count: paid_ws2_count,
+            paid_ws3_count: paid_ws3_count,
             spent_asc_pts: spent_asc_pts,
             effective_passive_budget: eff_passive_budget,
             spirit_ws1_unreserved: sp_rem1,

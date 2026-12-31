@@ -3076,3 +3076,206 @@ test "W19B-03 unverified asc/item grants, Formative Years variant, XML parity, f
         assert mm_ctxs[0u64].spent_asc_pts == 2i32
     }
 }
+
+fn make_w20b03_stage(
+    num: i32,
+    name: str,
+    tier: sebbuild.poe_types.StageTier,
+) -> sebbuild.poe_types.UnifiedStageResult {
+    let sr = make_r12_stage(empty_r12_state())
+    sr.stage_num = num
+    sr.stage_name = name.clone()
+    sr.tier = tier
+    sr
+}
+
+test "W20B-03 paid_ws counts with Manifold Master, XML skill_supports parity, mirrored swap validation, strict duplicate skill matching, and stage filename boundaries" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let res = load_audit_resources(repo_root)
+        let (ov_kind, ov_target) = build_class_override_maps(res.raw_tree, "Duelist")
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+
+        // 1a. Manifold Master (50042) deducts at most 1 free Weapon Mastery per Weapon Set (WS1/WS2/WS3)
+        //     and wires paid_ws1_count/paid_ws2_count/paid_ws3_count into StageAuditContext.
+        let st_mm_cap = empty_r12_state()
+        st_mm_cap.asc_nodes = [50042i32]
+        st_mm_cap.ws1_nodes = [101i32, 102i32, 13437i32]
+        st_mm_cap.ws2_nodes = [201i32, 202i32, 32805i32]
+        st_mm_cap.ws3_nodes = [301i32, 302i32, 46444i32]
+        let mm_meta = JsonStageSimMeta {
+            stage_num: 9i32,
+            ws1_fire_res: 75.0, ws1_cold_res: 75.0, ws1_light_res: 75.0, ws1_chaos_res: 0.0,
+            ws2_fire_res: 75.0, ws2_cold_res: 75.0, ws2_light_res: 75.0, ws2_chaos_res: 0.0,
+            boss_mana_ok: true, boss_life_ok: true, clear_mana_ok: true, clear_life_ok: true,
+            self_drain_ok: true,
+            spirit_ws1_used: 0.0, spirit_ws1_cap: 100.0, spirit_ws2_used: 0.0, spirit_ws2_cap: 100.0,
+            has_optimality_audit: false, passive_audit_complete: false, support_audit_complete: false,
+            improving_passive_swaps: 0i32, improving_support_swaps: 0i32,
+            ws_point_cap: 2i32,
+            boots_ms_pct: 0.0, equip_item_rarity_pct: 0.0, primary_clear_skill: "",
+            asc_assume_surrounded: false,
+        }
+        let mm_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "w20b03_mm_ws",
+            display_name: "W20B-03 MM WS",
+            class_name: "Duelist",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [make_r12_stage(st_mm_cap)],
+        }
+        let mm_ctxs = build_stage_contexts_with_opts(
+            ma_spec, mm_res, mm_res.stages.view_of(), [mm_meta.clone()], res, [], ov_kind, ov_target, true,
+        )
+        assert mm_ctxs[0u64].ws_point_cap == 2i32
+        assert mm_ctxs[0u64].paid_ws1_count == 2i32
+        assert mm_ctxs[0u64].paid_ws2_count == 2i32
+        assert mm_ctxs[0u64].paid_ws3_count == 2i32
+        let f_cap_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_1_legality(make_r12_stage(st_mm_cap), mm_ctxs[0u64].clone(), mut f_cap_ok)
+        assert !has_finding_code(f_cap_ok.view_of(), "WS_CAP_EXCEEDED")
+
+        // 1b. Two distinct Weapon Masteries in WS1 only get 1 free deduction -> paid_ws1_count == 3 > cap 2.
+        let st_two_wm = st_mm_cap.clone()
+        st_two_wm.ws1_nodes = [101i32, 102i32, 13437i32, 8478i32]
+        let two_res = mm_res.clone()
+        two_res.stages = [make_r12_stage(st_two_wm)]
+        let two_ctxs = build_stage_contexts_with_opts(
+            ma_spec, two_res, two_res.stages.view_of(), [mm_meta.clone()], res, [], ov_kind, ov_target, true,
+        )
+        assert two_ctxs[0u64].paid_ws1_count == 3i32
+        let f_two_wm = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_1_legality(make_r12_stage(st_two_wm), two_ctxs[0u64].clone(), mut f_two_wm)
+        assert has_finding_code_sev(f_two_wm.view_of(), "WS_CAP_EXCEEDED", .Critical)
+
+        // 1c. Without Manifold Master (50042), Weapon Mastery node in WS1 counts as paid (3 > cap 2).
+        let st_no_mm = st_mm_cap.clone()
+        st_no_mm.asc_nodes = []
+        let no_mm_res = mm_res.clone()
+        no_mm_res.stages = [make_r12_stage(st_no_mm)]
+        let no_mm_ctxs = build_stage_contexts_with_opts(
+            ma_spec, no_mm_res, no_mm_res.stages.view_of(), [mm_meta], res, [], ov_kind, ov_target, true,
+        )
+        assert no_mm_ctxs[0u64].paid_ws1_count == 3i32
+        assert no_mm_ctxs[0u64].paid_ws2_count == 3i32
+        assert no_mm_ctxs[0u64].paid_ws3_count == 3i32
+        let f_no_mm = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_1_legality(make_r12_stage(st_no_mm), no_mm_ctxs[0u64].clone(), mut f_no_mm)
+        assert has_finding_code_sev(f_no_mm.view_of(), "WS_CAP_EXCEEDED", .Critical)
+
+        // 2. Mirrored swap weapon slot parity: when Weapon2/Offhand2 are absent in BuildState,
+        //    Weapon 1 Swap / Weapon 2 Swap MUST exist and match primary item ID or text content.
+        let st_mir = empty_r12_state()
+        st_mir.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Iron Edge", base_name: "Shortsword" },
+            sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "Oak Guard", base_name: "Round Shield" },
+        ]
+        let sr_mir = make_r12_stage(st_mir)
+
+        // 2a. Missing Weapon 1 Swap emits XML_ITEM_MISMATCH.
+        let xml_miss_swap = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Items><Item id=\"1\">Rarity: RARE\nIron Edge\nShortsword\n+10% increased Attack Speed</Item><Item id=\"2\">Rarity: RARE\nOak Guard\nRound Shield\n+20 to maximum Life</Item><ItemSet id=\"1\"><Slot name=\"Weapon 1\" itemId=\"1\"/><Slot name=\"Weapon 2\" itemId=\"2\"/><Slot name=\"Weapon 2 Swap\" itemId=\"2\"/></ItemSet></Items><Tree><Spec title=\"Stage 1\" nodes=\"\"/></Tree><Skills><SkillSet id=\"1\"/></Skills></PathOfBuilding2>"
+        )?
+        let f_miss_swap = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_mir.clone()], xml_miss_swap, 50986i32, res, mut f_miss_swap)
+        assert has_finding_code_sev(f_miss_swap.view_of(), "XML_ITEM_MISMATCH", .Critical)
+        assert find_finding_msg(f_miss_swap.view_of(), "XML_ITEM_MISMATCH").contains("missing mirrored swap slot 'Weapon 1 Swap'")
+
+        // 2b. Weapon 1 Swap pointing to mismatched item content emits XML_ITEM_MISMATCH.
+        let xml_bad_swap = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Items><Item id=\"1\">Rarity: RARE\nIron Edge\nShortsword\n+10% increased Attack Speed</Item><Item id=\"2\">Rarity: RARE\nOak Guard\nRound Shield\n+20 to maximum Life</Item><Item id=\"3\">Rarity: RARE\nWrong Blade\nLongsword\n+50% increased Damage</Item><ItemSet id=\"1\"><Slot name=\"Weapon 1\" itemId=\"1\"/><Slot name=\"Weapon 2\" itemId=\"2\"/><Slot name=\"Weapon 1 Swap\" itemId=\"3\"/><Slot name=\"Weapon 2 Swap\" itemId=\"2\"/></ItemSet></Items><Tree><Spec title=\"Stage 1\" nodes=\"\"/></Tree><Skills><SkillSet id=\"1\"/></Skills></PathOfBuilding2>"
+        )?
+        let f_bad_swap = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_mir.clone()], xml_bad_swap, 50986i32, res, mut f_bad_swap)
+        assert has_finding_code_sev(f_bad_swap.view_of(), "XML_ITEM_MISMATCH", .Critical)
+        assert find_finding_msg(f_bad_swap.view_of(), "XML_ITEM_MISMATCH").contains("does not match 'Weapon 1'")
+
+        // 2c. Identical itemId for Weapon 1 Swap and distinct itemId with matching content for Weapon 2 Swap pass cleanly.
+        let xml_ok_swap = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Items><Item id=\"1\">Rarity: RARE\nIron Edge\nShortsword\n+10% increased Attack Speed</Item><Item id=\"2\">Rarity: RARE\nOak Guard\nRound Shield\n+20 to maximum Life</Item><Item id=\"4\">\nRarity: RARE\nOak Guard\nRound Shield\n+20 to maximum Life\n</Item><ItemSet id=\"1\"><Slot name=\"Weapon 1\" itemId=\"1\"/><Slot name=\"Weapon 2\" itemId=\"2\"/><Slot name=\"Weapon 1 Swap\" itemId=\"1\"/><Slot name=\"Weapon 2 Swap\" itemId=\"4\"/></ItemSet></Items><Tree><Spec title=\"Stage 1\" nodes=\"\"/></Tree><Skills><SkillSet id=\"1\"/></Skills></PathOfBuilding2>"
+        )?
+        let f_ok_swap = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_mir], xml_ok_swap, 50986i32, res, mut f_ok_swap)
+        assert count_finding_code(f_ok_swap.view_of(), "XML_ITEM_MISMATCH") == 0i32
+
+        // 3a. Duplicate skills with swapped supports across WS1/WS2 must fail strictly in audit_pillar_4_xml_parity
+        //     (no WS-mask-ignoring fallback).
+        let st_dup = empty_r12_state()
+        st_dup.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Shadow Assault", gem_lv: 20i32, quality: 0i32, weapon_sets_mask: 1u8,
+                supports: ["Brutality I"],
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Shadow Assault", gem_lv: 20i32, quality: 0i32, weapon_sets_mask: 2u8,
+                supports: ["Close Combat I"],
+            },
+        ]
+        let sr_dup = make_r12_stage(st_dup)
+        let swapped_xml_text = "<PathOfBuilding2><Items><ItemSet id=\"1\"/></Items><Tree><Spec title=\"Stage 1\" nodes=\"\"/></Tree><Skills><SkillSet id=\"1\"><Skill set1=\"true\" set2=\"false\"><Gem nameSpec=\"Shadow Assault\" level=\"20\" quality=\"0\"/><Gem nameSpec=\"Close Combat I\" level=\"1\" quality=\"0\"/></Skill><Skill set1=\"false\" set2=\"true\"><Gem nameSpec=\"Shadow Assault\" level=\"20\" quality=\"0\"/><Gem nameSpec=\"Brutality I\" level=\"1\" quality=\"0\"/></Skill></SkillSet></Skills></PathOfBuilding2>"
+        let swapped_xml = sebbuild.poe_pob_runner.parse_xml(swapped_xml_text)?
+        let f_dup = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_dup.clone()], swapped_xml, 50986i32, res, mut f_dup)
+        assert count_finding_code(f_dup.view_of(), "XML_SUPPORTS_MISMATCH") == 2i32
+
+        // 3b. Single-occurrence wrong WS mask emits XML_WEAPON_SET_MISMATCH.
+        let st_mask = empty_r12_state()
+        st_mask.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Shadow Assault", gem_lv: 20i32, quality: 0i32, weapon_sets_mask: 1u8,
+                supports: ["Brutality I"],
+            },
+        ]
+        let wrong_mask_xml = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Items><ItemSet id=\"1\"/></Items><Tree><Spec title=\"Stage 1\" nodes=\"\"/></Tree><Skills><SkillSet id=\"1\"><Skill set1=\"false\" set2=\"true\"><Gem nameSpec=\"Shadow Assault\" level=\"20\" quality=\"0\"/><Gem nameSpec=\"Brutality I\" level=\"1\" quality=\"0\"/></Skill></SkillSet></Skills></PathOfBuilding2>"
+        )?
+        let f_mask = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([make_r12_stage(st_mask)], wrong_mask_xml, 50986i32, res, mut f_mask)
+        assert has_finding_code_sev(f_mask.view_of(), "XML_WEAPON_SET_MISMATCH", .Critical)
+
+        // 3c. load_pillar4_xml_stages_with_root_and_text populates Pillar4XmlStage.skill_supports
+        //     and filter_xml_stage_implicit_passives preserves it so audit_pillar_4_xml catches swapped supports.
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild-w20b03-xml-test")
+        std.sys.Fs.make_dir_all(tmp_dir)?
+        let xml_path = std.path.join(tmp_dir, "w20b03.xml")
+        std.sys.Fs.write(xml_path, std.bytes.of_str(swapped_xml_text))?
+        let f_load = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let (loaded_xs, _root_opt, _txt) = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "w20b03.xml", mut f_load)
+        std.sys.Fs.remove(xml_path)?
+        std.sys.Fs.remove(tmp_dir)?
+        assert loaded_xs.len() == 1u64
+        assert loaded_xs[0u64].skill_supports.len() == 2u64
+        assert loaded_xs[0u64].skill_supports[0u64].len() == 1u64
+        assert loaded_xs[0u64].skill_supports[0u64][0u64] == "Close Combat I"
+        assert loaded_xs[0u64].skill_supports[1u64][0u64] == "Brutality I"
+        let filtered_xs = filter_xml_stage_implicit_passives(loaded_xs[0u64], sr_dup, 50986i32, res)
+        assert filtered_xs.skill_supports.len() == 2u64
+        let f_core_xml = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_xml([sr_dup], [filtered_xs], mut f_core_xml)
+        assert count_finding_code(f_core_xml.view_of(), "XML_SUPPORTS_MISMATCH") == 2i32
+
+        // 4. Tight stage filename boundary matching rejects substring/prefix/suffix collisions.
+        let all_stages = [
+            make_w20b03_stage(1i32, "Act 1", .Campaign),
+            make_w20b03_stage(2i32, "Act 2", .Campaign),
+            make_w20b03_stage(7i32, "Early", .Early),
+            make_w20b03_stage(8i32, "Mid", .Mid),
+            make_w20b03_stage(9i32, "Late", .Late),
+            make_w20b03_stage(10i32, "Chase", .Chase),
+        ]
+        assert match match_stage_for_build_file("Chayula_Dagger_Act_1.build", all_stages) { .Some(s) => s.stage_num == 1i32, .None => false }
+        assert match match_stage_for_build_file("Chayula_Dagger_Early_Endgame.build", all_stages) { .Some(s) => s.stage_num == 7i32, .None => false }
+        assert match match_stage_for_build_file("Chayula_Dagger_Mid_Endgame.build", all_stages) { .Some(s) => s.stage_num == 8i32, .None => false }
+        assert match match_stage_for_build_file("Chayula_Dagger_Late_Endgame.build", all_stages) { .Some(s) => s.stage_num == 9i32, .None => false }
+        assert match match_stage_for_build_file("Chayula_Dagger_Chase.build", all_stages) { .Some(s) => s.stage_num == 10i32, .None => false }
+        assert match match_stage_for_build_file("Chayula_Dagger_Act_10.build", all_stages) { .None => true, .Some(_) => false }
+        assert match match_stage_for_build_file("Chayula_Dagger_Act_1_copy.build", all_stages) { .None => true, .Some(_) => false }
+        assert match match_stage_for_build_file("Chayula_Dagger_Nearly.build", all_stages) { .None => true, .Some(_) => false }
+        assert match match_stage_for_build_file("Chayula_Dagger_Pyramid.build", all_stages) { .None => true, .Some(_) => false }
+        assert match match_stage_for_build_file("Chayula_Dagger_Slate.build", all_stages) { .None => true, .Some(_) => false }
+        assert match match_stage_for_build_file("Chayula_Dagger_Purchase.build", all_stages) { .None => true, .Some(_) => false }
+        assert match match_stage_for_build_file("Chayula_Dagger_Early_Endgame.txt", all_stages) { .None => true, .Some(_) => false }
+    }
+}
