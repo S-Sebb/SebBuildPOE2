@@ -470,3 +470,111 @@ test "special variant market, lineage fallback table, and base-aware item class"
     }
     assert item_class_for_item(db, dagger_item) == "Daggers"
 }
+
+test "canonical live unique prices override stale embedded Table prices (W20A-03)" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+
+    // Generation-time Mageblood with stale uniques_1.0.json .Table cost (250.0)
+    // must match JSON replay (cost_div = 0.0, price_source = .Unknown) -> 500.0 Live.
+    let mb_gen = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: "Utility Belt",
+        cost_div: 250.0,
+        price_source: .Table,
+    }
+    let mb_replay = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: "Utility Belt",
+        cost_div: 0.0,
+        price_source: .Unknown,
+    }
+    let (mb_gc, mb_gcorr) = estimate_unique_item_cost_div(db, mb_gen, .Chase)
+    let (mb_rc, mb_rcorr) = estimate_unique_item_cost_div(db, mb_replay, .Chase)
+    assert mb_gc.source == .Live && mb_rc.source == .Live
+    assert mb_gc.div == mb_rc.div
+    assert mb_gcorr == mb_rcorr && mb_gcorr == 0.0
+    assert approx_eq(mb_gc.div, 500.0, 0.0001)
+
+    // Generation-time Hinekora's Sight with stale uniques_1.0.json .Table cost (0.1132)
+    // must match JSON replay -> round4(0.01606) Live.
+    let hs_gen = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        rarity: .Unique,
+        name: "Hinekora's Sight",
+        base_name: "Stellar Amulet",
+        cost_div: 0.1132,
+        price_source: .Table,
+    }
+    let hs_replay = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        rarity: .Unique,
+        name: "Hinekora's Sight",
+        base_name: "Stellar Amulet",
+        cost_div: 0.0,
+        price_source: .Unknown,
+    }
+    let (hs_gc, hs_gcorr) = estimate_unique_item_cost_div(db, hs_gen, .Late)
+    let (hs_rc, hs_rcorr) = estimate_unique_item_cost_div(db, hs_replay, .Late)
+    assert hs_gc.source == .Live && hs_rc.source == .Live
+    assert hs_gc.div == hs_rc.div
+    assert hs_gcorr == hs_rcorr && hs_gcorr == 0.0
+    assert approx_eq(hs_gc.div, 0.01606, 0.0001)
+
+    // Explicit .Live override is still preserved.
+    let mb_live_ov = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: "Utility Belt",
+        cost_div: 420.0,
+        price_source: .Live,
+    }
+    let (ov_c, _) = estimate_unique_item_cost_div(db, mb_live_ov, .Chase)
+    assert ov_c.source == .Live && approx_eq(ov_c.div, 420.0, 0.0001)
+
+    // Special cultivated variant .Table override is preserved.
+    let mb_cult = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: "Utility Belt",
+        notes: "Cultivated variant",
+        cost_div: 333.0,
+        price_source: .Table,
+    }
+    let (cult_c, _) = estimate_unique_item_cost_div(db, mb_cult, .Chase)
+    assert cult_c.source == .Table && approx_eq(cult_c.div, 333.0, 0.0001)
+
+    // Special corrupted variant .Table override (with corrupted implicit lines) is preserved.
+    let corr_lines = Vec.new<str>()
+    corr_lines.push("+1% to maximum Fire Resistance")
+    let hs_corr = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        rarity: .Unique,
+        name: "Hinekora's Sight",
+        base_name: "Stellar Amulet",
+        corrupted: true,
+        corrupted_implicit_lines: corr_lines,
+        cost_div: 0.5793,
+        price_source: .Table,
+    }
+    let (corr_c, _) = estimate_unique_item_cost_div(db, hs_corr, .Late)
+    assert corr_c.source == .Table && corr_c.div >= 0.5793
+
+    // Embedded .Table cost still serves as fallback when absent from unique_prices_live.
+    let syn = EconomyDb.empty()
+    let missing_live = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Fallback Only Unique",
+        base_name: "Greathelm",
+        cost_div: 7.5,
+        price_source: .Table,
+    }
+    let (fb_c, _) = estimate_unique_item_cost_div(syn, missing_live, .Late)
+    assert fb_c.source == .Table && approx_eq(fb_c.div, 7.5, 0.0001)
+}

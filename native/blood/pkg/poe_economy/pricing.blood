@@ -799,15 +799,27 @@ pub fn estimate_unique_item_cost_div(
     }
 
     let fk = sebbuild.poe_types.norm_key(item.name)
+    let is_cultivated_variant = fk.contains("cultivated") || sebbuild.poe_types.norm_key(item.notes).contains("cultivated")
+    let is_corrupted_variant = item.corrupted && item.corrupted_implicit_lines.len() > 0u64
+    let has_explicit_cost = is_valid_pos_price(item.cost_div) && item.price_source != .Unknown
+    let has_variant_override = has_explicit_cost && (
+        item.price_source == .Live || is_cultivated_variant || is_corrupted_variant
+    )
     let base: f64 = 0.0
     let src: sebbuild.poe_types.PriceSource = .Unknown
 
-    if is_valid_pos_price(item.cost_div) && item.price_source != .Unknown {
+    // Prefer canonical live market_snapshot_1.0.json pricing over stale embedded .Table
+    // prices so generation matches JSON replay (cost_div = 0.0, price_source = .Unknown).
+    // Preserve explicit .Live overrides and special cultivated/corrupted variant prices.
+    if has_variant_override {
         base = item.cost_div
         src = item.price_source
     } else if db.unique_prices_live.lookup(fk) is .Some(live_p) {
         base = live_p
         src = .Live
+    } else if has_explicit_cost {
+        base = item.cost_div
+        src = item.price_source
     } else if db.unique_prices_table.lookup(fk) is .Some(tbl_p) {
         base = tbl_p
         src = .Table
