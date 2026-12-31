@@ -147,6 +147,9 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP, sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT, sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT, sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT)
+    // Wave 26C: Forward R22 tree stat keys (855, 856) for Polish That Gear (44371) and Rage on Ignite (14205, 7720).
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT, sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_RAGE_ON_IGNITE, sebbuild.poe_types.STAT_RAGE_ON_IGNITE)
     // Subtract Vaal Pact 33369's leaked `67% less quickly` so `make_session_config_ex`'s 0.33x never double-counts.
     let raw_less_ll_spd: f64 = raw_block.get(sebbuild.poe_tree_data.TREE_STAT_LESS_LIFE_LEECH_SPEED_PCT)
     let eff_less_ll_spd: f64 = if raw_has_vp && raw_less_ll_spd >= 67.0 {
@@ -1514,14 +1517,20 @@ priv fn strip_paren_suffix(s: str) -> str {
 }
 
 pub fn hydrate_state_for_eval(world: WorldContext, state: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
+    let (hydrated, _) = hydrate_state_for_eval_with_errors(world, state)
+    hydrated
+}
+
+priv fn hydrate_state_for_eval_with_errors(world: WorldContext, state: sebbuild.poe_types.BuildState) -> (sebbuild.poe_types.BuildState, Vec<str>) {
     let items_out = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(state.items.len())
+    let hydrate_errors = Vec.new<str>()
     for it in state.items.view_of() {
         let mut_it = it.clone()
         // Repair misclassified slots loaded by `poe_opt_io`.
         mut_it.slot = infer_slot_from_base(world, mut_it.base_name, mut_it.slot)
         let saved_local = mut_it.local
         let saved_augments = mut_it.augments.clone()
-        let saved_globals = mut_it.global_stats.clone()
+        let fin_failed = false
         let has_item_mods: bool = !mut_it.affixes.is_empty()
             || !mut_it.unique_lines.is_empty()
             || !mut_it.augments.is_empty()
@@ -1536,13 +1545,17 @@ pub fn hydrate_state_for_eval(world: WorldContext, state: sebbuild.poe_types.Bui
             || (is_weapon_slot(mut_it.slot) && mut_it.local.crit_pct <= 0.0)
         if needs_finalize {
             let fin_ok = false
+            let fin_err = ""
             let fin_it = try {
                 let tmp_it = mut_it.clone()
                 let res = sebbuild.poe_items.finalize_item(world.items, mut tmp_it, 0i32, mut_it.bonded_applied)?
                 fin_ok = true
                 res
             } catch {
-                sebbuild.poe_items.ItemError => mut_it.clone(),
+                sebbuild.poe_items.ItemError { msg } => {
+                    fin_err = msg.clone()
+                    mut_it.clone()
+                },
             }
             // Retry with parenthetical augment suffixes stripped (e.g. `(EV/ES)`, `(Body Armour)`).
             if !fin_ok && !mut_it.augments.is_empty() {
@@ -1563,7 +1576,10 @@ pub fn hydrate_state_for_eval(world: WorldContext, state: sebbuild.poe_types.Bui
                         fin_ok = true
                         res2
                     } catch {
-                        sebbuild.poe_items.ItemError => mut_it.clone(),
+                        sebbuild.poe_items.ItemError { msg } => {
+                            fin_err = msg.clone()
+                            mut_it.clone()
+                        },
                     }
                     if fin_ok {
                         retry_res.augments = saved_augments
@@ -1571,22 +1587,29 @@ pub fn hydrate_state_for_eval(world: WorldContext, state: sebbuild.poe_types.Bui
                     }
                 }
             }
-            // Preserve already-computed local stats when finalization failed or returned zero weapon APS.
-            if is_weapon_slot(fin_it.slot) && fin_it.local.aps <= 0.0 && saved_local.aps > 0.0 {
-                fin_it.local = saved_local
-            } else if !is_weapon_slot(fin_it.slot) && !has_local_armour_def(fin_it.local) && has_local_armour_def(saved_local) {
-                fin_it.local = saved_local
+            if fin_ok {
+                // Preserve already-computed local stats when finalization succeeded with zero weapon APS / armour def.
+                if is_weapon_slot(fin_it.slot) && fin_it.local.aps <= 0.0 && saved_local.aps > 0.0 {
+                    fin_it.local = saved_local
+                } else if !is_weapon_slot(fin_it.slot) && !has_local_armour_def(fin_it.local) && has_local_armour_def(saved_local) {
+                    fin_it.local = saved_local
+                }
+                mut_it = fin_it
+            } else {
+                // R22 Code 1 #1: Never silently keep cached stats from failed `finalize_item` items.
+                fin_failed = true
+                hydrate_errors.push("Item ${mut_it.slot.as_str()}: ${fin_err}")
+                mut_it.global_stats = Vec.new<sebbuild.poe_types.StatDelta>()
+                mut_it.local = sebbuild.poe_types.LocalItemStats {}
             }
-            if !fin_ok && fin_it.global_stats.is_empty() && !saved_globals.is_empty() {
-                fin_it.global_stats = saved_globals
-            }
-            mut_it = fin_it
         }
-        repair_weapon_crit_fallback(world, mut mut_it)
+        if !fin_failed {
+            repair_weapon_crit_fallback(world, mut mut_it)
+        }
         items_out.push(mut_it)
     }
 
-    sebbuild.poe_types.BuildState {
+    (sebbuild.poe_types.BuildState {
         build_id: state.build_id.clone(),
         stage_num: state.stage_num,
         stage_name: state.stage_name.clone(),
@@ -1610,7 +1633,7 @@ pub fn hydrate_state_for_eval(world: WorldContext, state: sebbuild.poe_types.Bui
         threads_of_chaos_ele: state.threads_of_chaos_ele.clone(),
         assume_surrounded: state.assume_surrounded,
         asc_choices: state.asc_choices.clone(),
-    }
+    }, hydrate_errors)
 }
 
 // ---------------------------------------------------------------------------
@@ -1836,6 +1859,12 @@ pub struct SupportFoldMeta {
     pub unleash_repeats_per_seal: i32 = 0i32,
     pub unleash_seal_interval_cast_mult: f64 = 0.0,
     pub unleash_repeat_dmg_mult: f64 = 1.0,
+    pub open_wound_phys_taken_pct: f64 = 0.0,
+    pub bleed_dur_inc_pct: f64 = 0.0,
+    pub more_damaging_ailment_mag_mult: f64 = 1.0,
+    pub more_damaging_ailment_dur_mult: f64 = 1.0,
+    pub more_shock_chance_mult: f64 = 1.0,
+    pub more_flammability_mag_mult: f64 = 1.0,
 }
 
 pub fn SupportFoldMeta.empty() -> SupportFoldMeta {
@@ -2163,6 +2192,22 @@ priv fn resolve_skill_and_supports_with_proj(
                     if mp.more_ignite_mag > 0.0 { meta.more_ignite_mag = meta.more_ignite_mag * mp.more_ignite_mag }
                     if mp.more_poison_mag > 0.0 { meta.more_poison_mag = meta.more_poison_mag * mp.more_poison_mag }
                     if mp.more_shock_mag > 0.0 { meta.more_shock_mag = meta.more_shock_mag * mp.more_shock_mag }
+                    if mp.open_wound_phys_taken_pct > 0.0 {
+                        meta.open_wound_phys_taken_pct = std.f64.max(meta.open_wound_phys_taken_pct, mp.open_wound_phys_taken_pct)
+                    }
+                    meta.bleed_dur_inc_pct = meta.bleed_dur_inc_pct + mp.bleed_dur_inc_pct
+                    if mp.more_damaging_ailment_mag_mult > 0.0 {
+                        meta.more_damaging_ailment_mag_mult = meta.more_damaging_ailment_mag_mult * mp.more_damaging_ailment_mag_mult
+                    }
+                    if mp.more_damaging_ailment_dur_mult > 0.0 {
+                        meta.more_damaging_ailment_dur_mult = meta.more_damaging_ailment_dur_mult * mp.more_damaging_ailment_dur_mult
+                    }
+                    if mp.more_shock_chance_mult > 0.0 {
+                        meta.more_shock_chance_mult = meta.more_shock_chance_mult * mp.more_shock_chance_mult
+                    }
+                    if mp.more_flammability_mag_mult > 0.0 {
+                        meta.more_flammability_mag_mult = meta.more_flammability_mag_mult * mp.more_flammability_mag_mult
+                    }
                     meta.inc_duration = meta.inc_duration + mp.inc_duration
                     meta.inc_cdr = meta.inc_cdr + mp.inc_cdr
                     if mp.more_cdr > 0.0 { meta.more_cdr = meta.more_cdr * mp.more_cdr }
@@ -2338,15 +2383,19 @@ priv fn build_template_opts(
     opts.extra_more_damage_mult = std.f64.max(0.01, prim_hit.dmg_more_mult * sup_meta.extra_more_dmg_mult * stage_mult * dw_dmg_mult)
     opts.extra_more_ele_dmg_mult = std.f64.max(0.01, opts.extra_more_ele_dmg_mult * sup_meta.extra_more_ele_dmg_mult)
     opts.extra_more_attack_speed_mult = std.f64.max(0.10, prim_hit.speed_more_mult * sup_meta.extra_more_speed_mult * more_as_mult)
-    // Audit A #9: Karui Artefacts (`49874`: 15%) / Blood Price (`25-33%`).
+    // Audit A #9 & R22 MAA 3 #1: Karui Artefacts (`49874`: 15%) / Blood Price (`STAT_BLOOD_PRICE_PCT`, 15-20%).
     let kp_raw: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ADDED_PHYS_PCT_OF_LIFE_COST)
-    opts.karui_pct = if kp_raw > 0.0 {
+    let bp_raw: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_BLOOD_PRICE_PCT)
+    let kp_base: f64 = if kp_raw > 0.0 {
         kp_raw
     } else if (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_KARUI_ARTEFACTS) != 0u64 {
         15.0
     } else {
         0.0
     }
+    opts.karui_pct = kp_base + std.f64.max(0.0, bp_raw)
+    // R22 Code 2 #4: Forward Open Wound / Open Wound II phys dmg taken while bleeding.
+    opts.open_wound_phys_taken_pct = sup_meta.open_wound_phys_taken_pct
     opts.extra_more_cdr_mult = if sup_meta.more_cdr > 0.0 { sup_meta.more_cdr } else { 1.0 }
     if sup_meta.added_cooldown_s > 0.0 {
         opts.extra_added_cooldown_s = opts.extra_added_cooldown_s + sup_meta.added_cooldown_s
@@ -2784,13 +2833,21 @@ priv fn make_session_config_ex(
         0.0,
         1.0,
     )
-    // Audit A #20: Forward Deep Cuts template bleed magnitude + resolved passive bleed mods.
+    // Audit A #20 & R22 Code 2 #4/#5: Forward Deep Cuts template bleed magnitude + Swift Affliction II
+    // damaging ailment magnitude (avoiding double-count with `more_ailment_mag`) + Open Wound II bleed duration.
+    let eff_dam_ail_mag: f64 = if sup_meta.more_damaging_ailment_mag_mult != 1.0 && sup_meta.more_ailment_mag == 1.0 {
+        sup_meta.more_damaging_ailment_mag_mult
+    } else {
+        sup_meta.more_ailment_mag
+    }
     let eff_bleed_mag: f64 = std.f64.max(0.0, tpl_bleed_mag_mult)
+        * std.f64.max(0.0, eff_dam_ail_mag)
         * std.f64.max(0.0, 1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_BLEED_MAG) + hob_bleed_mag_inc) / 100.0)
     let eff_bleed_dur: f64 = std.f64.max(
         0.1,
         1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_DURATION_INC)
             + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_BLEED_DUR)
+            + sup_meta.bleed_dur_inc_pct
             - ws_stats.stats.get(sebbuild.poe_types.STAT_REDUCED_BLEED_DUR_PCT)) / 100.0,
     )
     let eff_bleed_faster: f64 = std.f64.max(
@@ -2857,9 +2914,10 @@ priv fn make_session_config_ex(
         freeze_dur_mult: 1.0,
         chill_dur_mult: 1.0,
         chill_mag_mult: 1.0,
-        shock_chance_mult: 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_CHANCE_INC) / 100.0,
+        shock_chance_mult: (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_CHANCE_INC) / 100.0)
+            * std.f64.max(0.0, sup_meta.more_shock_chance_mult),
         shock_val: 0.20 * (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_INC) / 100.0) * sup_meta.more_shock_mag,
-        ignite_chance_mult: 1.0,
+        ignite_chance_mult: std.f64.max(0.0, sup_meta.more_flammability_mag_mult),
         bleed_chance: bleed_ch,
         bleed_mag_mult: eff_bleed_mag,
         bleed_dur_mult: eff_bleed_dur,
@@ -3701,6 +3759,11 @@ pub struct TimelineRunFlags {
     pub cf_random_charge_pct: f64 = 0.0,
     pub mark_extra_charge_pct: f64 = 0.0,
     pub mark_random_charge_pct: f64 = 0.0,
+    pub rage_on_ignite: f64 = 0.0,
+    pub has_soul_tether: bool = false,
+    pub hoa_more_ignite_mag: f64 = 1.0,
+    pub hob_sup_more_phys_scale: f64 = 1.0,
+    pub hob_base_phys_scale: f64 = 1.0,
     pub asc_choices: Vec<(i32, i32)> = [],
 }
 
@@ -3733,6 +3796,7 @@ priv fn scan_timeline_run_flags_for_ws(
         max_fc_raw = max_fc_raw + 1i32
     }
     let has_bp: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT) > 0.0
+    let has_soul_tether: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_SOUL_TETHER) > 0.0
     let has_oro: bool = false
     let has_imp_src: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES) > 0.0
     let has_sword_eq: bool = false
@@ -3741,6 +3805,9 @@ priv fn scan_timeline_run_flags_for_ws(
     for it in active_rf_its.view_of() {
         if it.name == "Blood Price" {
             has_bp = true
+        }
+        if it.rarity == .Unique && it.name == "Soul Tether" {
+            has_soul_tether = true
         }
         if is_weapon_slot(it.slot) {
             if sebbuild.poe_types.norm_key(it.name) == "oro's sacrifice" {
@@ -3764,6 +3831,8 @@ priv fn scan_timeline_run_flags_for_ws(
     let rf = TimelineRunFlags {
         is_campaign: stage.is_campaign(),
         rage_on_hit: ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_ON_HIT),
+        rage_on_ignite: ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_ON_IGNITE),
+        has_soul_tether: has_soul_tether,
         has_glancing_blows: has_allocated_node_for_ws(state, ws, 19288i32),
         has_wither_away: has_allocated_node_for_ws(state, ws, 44373i32),
         has_blighted_blade: has_allocated_node_for_ws(state, ws, 4423i32),
@@ -3822,6 +3891,8 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_hoc_crit_flat_pct: f64 = 0.0
         let sup_hoc_crit_dmg_more_mult: f64 = 1.0
         let sup_hoc_more_dmg_mult: f64 = 1.0
+        let sup_hoa_more_ignite_mag: f64 = 1.0
+        let sup_hob_more_phys_scale: f64 = 1.0
         let sup_banner_glory_m: f64 = 1.0
         let sup_rem_pickup: f64 = 0.0
         let sup_rem_eff: f64 = 0.0
@@ -3858,6 +3929,19 @@ priv fn scan_timeline_run_flags_for_ws(
                     }
                     if se.more_damage > 0.0 && se.more_damage != 1.0 {
                         sup_hoc_more_dmg_mult = sup_hoc_more_dmg_mult * se.more_damage
+                        sup_hob_more_phys_scale = sup_hob_more_phys_scale * se.more_damage
+                    }
+                    if se.more_hit_damage > 0.0 && se.more_hit_damage != 1.0 {
+                        sup_hob_more_phys_scale = sup_hob_more_phys_scale * se.more_hit_damage
+                    }
+                    if se.more_phys_dmg > 0.0 && se.more_phys_dmg != 1.0 {
+                        sup_hob_more_phys_scale = sup_hob_more_phys_scale * se.more_phys_dmg
+                    }
+                    if se.more_area_dmg > 0.0 && se.more_area_dmg != 1.0 {
+                        sup_hob_more_phys_scale = sup_hob_more_phys_scale * se.more_area_dmg
+                    }
+                    if se.more_ignite_mag > 0.0 && se.more_ignite_mag != 1.0 {
+                        sup_hoa_more_ignite_mag = sup_hoa_more_ignite_mag * se.more_ignite_mag
                     }
                     if se.flat_crit_chance != 0.0 {
                         sup_hoc_crit_flat_pct = sup_hoc_crit_flat_pct + se.flat_crit_chance
@@ -4024,12 +4108,14 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.hoa_quality = eff_q
             rf.hoa_supports = sk.supports.clone()
             rf.hoa_no_ele_dmg = sup_has_brutality_no_ele
+            rf.hoa_more_ignite_mag = sup_hoa_more_ignite_mag
         } else if sn == "herald of blood" {
             rf.has_hob = true
             rf.hob_gem_lv = eff_lv
             rf.hob_quality = eff_q
             rf.hob_supports = sk.supports.clone()
             rf.hob_no_ele_dmg = sup_has_brutality_no_ele
+            rf.hob_sup_more_phys_scale = sup_hob_more_phys_scale
             // Priority-1 `Herald_of_Blood.txt`: exact table for Buff increased Magnitude of Bleeding.
             rf.hob_bleed_mag_inc = herald_of_blood_bleed_mag_inc(eff_lv)
         } else if sn == "herald of chayula" {
@@ -4675,7 +4761,22 @@ priv fn eval_step_with_ctx(
         }
     }
     // Target-side DoT damage taken multiplier (excluding Wither, which `driver.blood` adds separately).
-    let shock_inc_dot: f64 = if st.active_shock_val > 0.0 { st.active_shock_val } else { 0.0 }
+    // Apply the same `sup_inc_shock_mag_pct` scaling as `hit_eval.blood:scale_shock_inc` (zero double-counting).
+    let shock_inc_dot: f64 = if st.active_shock_val > 0.0 {
+        if ctx.tpl.sup_inc_shock_mag_pct != 0.0 {
+            let tree_denom: f64 = std.f64.max(0.0, 1.0 + (ctx.tpl.inc_shock_mag_pct - ctx.tpl.sup_inc_shock_mag_pct) / 100.0)
+            let tot_num: f64 = std.f64.max(0.0, 1.0 + ctx.tpl.inc_shock_mag_pct / 100.0)
+            if tree_denom > 1e-6 {
+                st.active_shock_val * (tot_num / tree_denom)
+            } else {
+                st.active_shock_val * std.f64.max(0.0, 1.0 + ctx.tpl.sup_inc_shock_mag_pct / 100.0)
+            }
+        } else {
+            st.active_shock_val
+        }
+    } else {
+        0.0
+    }
     out.enemy_dot_taken_mult = std.f64.max(0.0, 1.0 + ctx.tpl.enemy_dmg_taken_inc_pct / 100.0 + shock_inc_dot)
     out
 }
@@ -4963,9 +5064,10 @@ priv fn build_herald_config_with_tpl_dmg(
     }
     hc.has_hoa = rf.has_hoa
     if rf.has_hoa {
-        // Exact table from `Herald_of_Ash.txt` (Lv 4..30) + quality.
+        // Exact table from `Herald_of_Ash.txt` (Lv 4..30) + quality + support Ignite magnitude (e.g. Searing Flame I = 1.50).
         hc.hoa_overkill_pct = herald_of_ash_overkill_pct(rf.hoa_gem_lv)
         hc.hoa_quality = rf.hoa_quality
+        hc.hoa_more_ignite_mag = if rf.hoa_more_ignite_mag > 0.0 { rf.hoa_more_ignite_mag } else { 1.0 }
     }
     hc.hoa_fire_res = enemy.res[1u64]
     // Pure Brutality only affects its own supported skill (`Pure_Brutality.txt:54-69`),
@@ -5188,6 +5290,26 @@ priv fn populate_hot_scaling_config(
     hc.hot_chaos_scale = hot_num / hot_den
 }
 
+priv fn populate_hob_scaling_config(
+    mut hc: sebbuild.poe_sim_timeline.HeraldConfig,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    rf: TimelineRunFlags,
+) {
+    if !hc.has_hob {
+        return
+    }
+    // `Herald_of_Blood.txt:81-92,108-132`: scalable Physical Attack + Area component
+    // ("attack is not melee override [1]", "is area damage [1]").
+    let hob_inc_pct: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ATTACK)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_PHYS)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AREA)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_HERALD_DMG_INC)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
+    let sup_m: f64 = if rf.hob_sup_more_phys_scale > 0.0 { rf.hob_sup_more_phys_scale } else { 1.0 }
+    let base_override: f64 = if rf.hob_base_phys_scale > 0.0 { rf.hob_base_phys_scale } else { 1.0 }
+    hc.hob_base_phys_scale = std.f64.max(0.0, 1.0 + hob_inc_pct / 100.0) * sup_m * base_override
+}
+
 priv fn build_herald_config(
     rf: TimelineRunFlags,
     tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
@@ -5255,7 +5377,7 @@ priv fn build_independent_herald_hit(
         is_spell: false,
         is_melee: false,
         is_projectile: false,
-        is_aoe: is_cold,
+        is_aoe: true,
         is_spirit: true,
         is_triggered: true,
         is_warcry: false,
@@ -5679,7 +5801,11 @@ priv fn run_template_timeline_impl(
         shock_chance_mult: 1.0,
         more_freeze_buildup: 1.0,
         more_ignite_mag: tpl_eff.extra_more_ignite_mag,
-        more_ailment_mag: sup_meta.more_ailment_mag,
+        more_ailment_mag: if sup_meta.more_damaging_ailment_mag_mult != 1.0 && sup_meta.more_ailment_mag == 1.0 {
+            sup_meta.more_damaging_ailment_mag_mult
+        } else {
+            sup_meta.more_ailment_mag
+        },
         ignite_faster_pct: sup_meta.ignite_faster_pct,
         poison_chance: poison_ch,
         poison_mag_mult: eff_poison_mag,
@@ -5779,6 +5905,22 @@ priv fn run_template_timeline_impl(
     }
     if hc.has_hot {
         populate_hot_scaling_config(mut hc, ws_stats, enemy, tpl)
+        if !tpl.ele_to_chaos_100 {
+            let hot_ele_m: f64 = if hot_meta.extra_more_ele_dmg_mult > 0.0 {
+                hot_meta.extra_more_ele_dmg_mult
+            } else {
+                1.0
+            }
+            for se_h in hot_sups {
+                if se_h.more_ele_dmg > 0.0 && se_h.more_ele_dmg != 1.0 {
+                    hot_ele_m = hot_ele_m * se_h.more_ele_dmg
+                }
+            }
+            hc.hot_ele_only_more_mult = std.f64.max(0.01, hot_ele_m)
+        }
+    }
+    if hc.has_hob {
+        populate_hob_scaling_config(mut hc, ws_stats, rflags)
     }
     let util = build_utility_state(rflags, is_boss, base_hb.total_post_mit, base_hb.attack_time_s, skill_dur_mult)
     if sk_low == "eviscerate" {
@@ -5904,6 +6046,15 @@ priv fn run_template_timeline_impl(
         is_attack: tpl.is_attack,
         inevitable_crit_dmg_mult: tpl.inevitable_crit_dmg_mult,
         hit_life_leech_persist_at_full_life: tpl.is_attack && sup_meta.life_leech_persist_at_full_life,
+        open_wound_phys_taken_pct: sup_meta.open_wound_phys_taken_pct,
+        damaging_ailment_dur_mult: if sup_meta.more_damaging_ailment_dur_mult > 0.0 {
+            sup_meta.more_damaging_ailment_dur_mult
+        } else {
+            1.0
+        },
+        soul_tether_active: rflags.has_soul_tether,
+        es_drain_per_sec: if rflags.has_soul_tether { 0.05 * std.f64.max(0.0, ws_stats.max_es) } else { 0.0 },
+        rage_on_ignite: if rflags.no_rage_effect { 0.0 } else { rflags.rage_on_ignite },
     }
 
     let trep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(
@@ -6810,8 +6961,23 @@ priv fn build_defense_extras_for_ws(
         ex.dmg_taken_inc_pct = ex.dmg_taken_inc_pct + prim_def.dmg_taken_inc_pct
     }
     let nt_active_def: bool = is_necromantic_talisman_active(state, ws) || tree_flags.amulet_disabled
+    let bm_def: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
+        || ws_stats.stats.get(sebbuild.poe_sim_stats.EX_BLOOD_MAGIC_FLAG) > 0.0
+    // R22 Code 1 #2: Passive ES bypass (e.g. Heavy Buffer 27491 = 5%, Soulless Form 33570 = 10%).
+    let passive_bypass_pct: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_DAMAGE_BYPASSES_ES_PCT)
+    if passive_bypass_pct > 0.0 {
+        ex.damage_bypasses_es_frac = std.f64.clamp(
+            ex.damage_bypasses_es_frac + passive_bypass_pct / 100.0,
+            0.0,
+            1.0,
+        )
+    }
+    let has_mf_eq: bool = false
     let active_def_its = sebbuild.poe_sim_stats.active_items_for_ws(state.items.view_of(), ws)
     for it in active_def_its.view_of() {
+        if it.slot == .ManaFlask1 && !it.base_name.is_empty() {
+            has_mf_eq = true
+        }
         if nt_active_def && it.slot == .Amulet {
             continue
         }
@@ -6823,12 +6989,12 @@ priv fn build_defense_extras_for_ws(
                 ex.non_fire_taken_as_fire_pct = 50.0
             },
             // `Atziris_Disdain.txt:62-70`: 10% (or rolled value) of damage taken bypasses ES
-            // in BOTH bare PoB EHP and combat EHP.
+            // in BOTH bare PoB EHP and combat EHP (additive with passive ES bypass).
             "Atziri's Disdain" => {
                 let bp_pct: f64 = parse_pct_bypasses_es(it)
                 if bp_pct > 0.0 {
                     ex.damage_bypasses_es_frac = std.f64.clamp(
-                        std.f64.max(ex.damage_bypasses_es_frac, bp_pct / 100.0),
+                        ex.damage_bypasses_es_frac + bp_pct / 100.0,
                         0.0,
                         1.0,
                     )
@@ -6855,6 +7021,8 @@ priv fn build_defense_extras_for_ws(
             _ => {},
         }
     }
+    // R22 Code 1 #9: Fortified Flask (29875) requires an equipped non-empty Mana Flask and not Blood Magic.
+    ex.has_mana_flask_equipped = has_mf_eq && !bm_def
     ex
 }
 
@@ -6896,6 +7064,7 @@ priv fn compute_build_spirit(
         0.0
     }
 
+    let herald_res_eff: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_HERALD_RES_EFF)
     let inputs = Vec.new<sebbuild.poe_sim_defense.SpiritSkillResInput>()
     for sk in state.skills.view_of() {
         if !sk.enabled || (sk.weapon_sets_mask & ws_bit) == 0u8 {
@@ -6906,6 +7075,7 @@ priv fn compute_build_spirit(
         let is_blasphemy: bool = sk_low == "blasphemy"
         let is_meta_trig: bool = sk_low == "cast on critical" || sk_low == "cast on elemental ailment"
         let is_curse: bool = role == "curse"
+        let is_herald_sk: bool = role == "herald" || sk_low.starts_with("herald of ")
         let is_spirit_sk: bool = role == "spirit" || role == "herald" || role == "banner" || is_blasphemy || is_meta_trig
         let is_totem_sk: bool = role == "totem" || sk_low.contains("totem") || sk_low.contains("ballista")
         let base_sp: f64 = 0.0
@@ -6920,6 +7090,7 @@ priv fn compute_build_spirit(
                 let sdef = world.gems.skills[sid.to_u64()]
                 sdef_opt = .Some(sdef.clone())
                 if sdef.is_curse { is_curse = true }
+                if sdef.is_herald { is_herald_sk = true }
                 match totem_type_idx {
                     .Some(ti) => { if sdef.skill_types.has(ti) { is_totem_sk = true } },
                     .None => {},
@@ -7015,6 +7186,7 @@ priv fn compute_build_spirit(
             base_spirit: if is_curse && !is_spirit_sk { 0.0 } else { base_sp },
             extra_spirit: extra_sp,
             res_mult: res_mult,
+            inc_eff: if is_herald_sk { herald_res_eff } else { 0.0 },
             quality: sk.quality.to_f64(),
             quality_res_eff_per_q: q_res_eff,
             is_persistent: is_spirit_sk,
@@ -9154,7 +9326,36 @@ priv fn collect_legality_errors_full_with_root(
         }
     }
 
-    for e in sebbuild.poe_validators.validate_skill_gem_slot_budget(slot_entries.view_of(), unset_slots, 0i32) {
+    let has_aug_flesh_anoint: bool = false
+    let nt_af_ws1: bool = is_necromantic_talisman_active(eff_o1, 1u8) || flags_ws1.amulet_disabled
+    let nt_af_ws2: bool = is_necromantic_talisman_active(eff_o2, 2u8) || flags_ws2.amulet_disabled
+    for it in state.items.view_of() {
+        if it.slot == .Amulet && it.anoint_node == 17696i32 && (!nt_af_ws1 || !nt_af_ws2) {
+            has_aug_flesh_anoint = true
+        }
+    }
+    let has_aug_flesh_ws3: bool = if ws3_active {
+        let je_af3 = collect_jewel_eval(world, state, 3u8)
+        let eff_af3 = suppress_and_inject_keystones_for_ws(
+            world, state, 3u8,
+            je_af3.suppressed_node_ids.view_of(),
+            je_af3.conquered_keystone_ids.view_of(),
+            je_af3.granted_keystones.view_of(),
+        )
+        has_allocated_node_for_ws(eff_af3, 3u8, 17696i32)
+    } else {
+        false
+    }
+    let aug_flesh_bonus: i32 = if has_allocated_node_for_ws(eff_o1, 1u8, 17696i32)
+        || has_allocated_node_for_ws(eff_o2, 2u8, 17696i32)
+        || has_aug_flesh_ws3
+        || has_aug_flesh_anoint
+    {
+        2i32
+    } else {
+        0i32
+    }
+    for e in sebbuild.poe_validators.validate_skill_gem_slot_budget(slot_entries.view_of(), unset_slots, aug_flesh_bonus) {
         errors.push(e.clone())
     }
     let max_supports: i32 = if stage.max_links > 0i32 {
@@ -9807,7 +10008,7 @@ pub fn evaluate_build_state(
     stage: sebbuild.poe_types.StageSpec,
     raw_state: sebbuild.poe_types.BuildState,
 ) -> sebbuild.poe_types.SimResult {
-    let state = hydrate_state_for_eval(world, raw_state)
+    let (state, hydrate_errors) = hydrate_state_for_eval_with_errors(world, raw_state)
     let bundle = world.tree_bundle_for_class(if !state.class_name.is_empty() { state.class_name } else { spec.class_name })
 
     // 1. Jewel evaluation & campaign reward deltas (Audit A #38-#40).
@@ -10239,6 +10440,9 @@ pub fn evaluate_build_state(
         boss_tl, clear_tl, exp_tl,
         stage, ehp_min, cost_bd, spec.tree_root,
     )
+    for he in hydrate_errors.view_of() {
+        errors.push(he.clone())
+    }
     let legal: bool = errors.is_empty()
 
     // 11. Fun / comfort criteria (`evaluate_fun_and_flashy_with`) with explicit ACT_* -> FUN_* mask translation (Audit A #41).
