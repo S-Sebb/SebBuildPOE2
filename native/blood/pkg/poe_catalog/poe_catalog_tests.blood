@@ -1044,3 +1044,244 @@ test "Blood Price emits STAT_EX_BLOOD_MAGIC_FLAG across all tiers and other name
     assert !has_any_keystone_stat_flag(make_valakos_roar(cat, .Charm1))
     assert !has_any_keystone_stat_flag(make_oros_sacrifice(cat, .Chase, .Weapon1))
 }}
+
+test "R22 Code 3 #1: mixed dual-wield rejected for matched-pair Dual skills while valid pairs, 2H, and Dagger+Parrying Shield pass" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+
+    // Find a real Two Hand Sword base from the loaded catalog
+    let two_hand_name = ""
+    for b in cat.bases {
+        if b.item_class == "Two Hand Swords" && two_hand_name.is_empty() {
+            two_hand_name = b.base_name.clone()
+        }
+    }
+    assert !two_hand_name.is_empty()
+
+    // Test both `poe_gems`-loaded shapes and fallback (mask=0, requires_dw=false) shapes
+    let glad_loaded = make_dummy_skill("Gladiator's Prowess", 31i32, WC_ONE_HAND_SWORDS, true)
+    let glad_fallback = make_dummy_skill("Gladiator's Prowess", 31i32, 0u32, false)
+    let cyc_loaded = make_dummy_skill("Cyclone", 22i32, WC_ONE_HAND_SWORDS | WC_TWO_HAND_SWORDS, false)
+    let cyc_fallback = make_dummy_skill("Cyclone", 22i32, 0u32, false)
+    let dup_loaded = make_dummy_skill("Duplicity", 31i32, WC_DAGGERS, true)
+    let dup_fallback = make_dummy_skill("Duplicity", 31i32, 0u32, false)
+    let sw_slash = make_dummy_skill("Sword Slash", 1i32, WC_ONE_HAND_SWORDS, false)
+    let viper = make_dummy_skill("Viper Strike", 1i32, WC_DAGGERS, false)
+    let dual_claw = make_dummy_skill("Dual Claw Strike", 10i32, WC_CLAWS, true)
+
+    // 1. Mixed Sword (MH) + Dagger (OH) -> REJECTED by Gladiator's Prowess, Cyclone, and Duplicity
+    let sword_dag: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Molten Shortsword"),
+        make_test_item(.Offhand1, "Winged Dagger"),
+    ]
+    let p_sd = equipped_weapon_profile(cat, sword_dag, 1u8)
+    assert p_sd.is_dual_wield
+    assert !p_sd.is_matched_dual_wield
+    assert !p_sd.dual_swords
+    assert !p_sd.dual_daggers
+    assert p_sd.has_dagger
+    assert !p_sd.has_parrying_shield
+    assert !skill_matches_weapon_profile(glad_loaded, p_sd)
+    assert !skill_matches_weapon_profile(glad_fallback, p_sd)
+    assert !skill_matches_weapon_profile(cyc_loaded, p_sd)
+    assert !skill_matches_weapon_profile(cyc_fallback, p_sd)
+    assert !skill_matches_weapon_profile(dup_loaded, p_sd)
+    assert !skill_matches_weapon_profile(dup_fallback, p_sd)
+    assert skill_matches_weapon_profile(sw_slash, p_sd)
+    assert skill_matches_weapon_profile(viper, p_sd)
+
+    let (cls_sd, dw_sd) = equipped_ws_weapon_profile(cat, sword_dag, 1u8)
+    assert dw_sd
+    assert weapon_class_mask(cls_sd.view_of()) == (WC_ONE_HAND_SWORDS | WC_DAGGERS)
+    assert !skill_weapon_requirements_ok(glad_loaded, cls_sd.view_of(), dw_sd)
+    assert !skill_weapon_requirements_ok(glad_fallback, cls_sd.view_of(), dw_sd)
+    assert !skill_weapon_requirements_ok(cyc_loaded, cls_sd.view_of(), dw_sd)
+    assert !skill_weapon_requirements_ok(cyc_fallback, cls_sd.view_of(), dw_sd)
+    assert !skill_weapon_requirements_ok(dup_loaded, cls_sd.view_of(), dw_sd)
+    assert !skill_weapon_requirements_ok(dup_fallback, cls_sd.view_of(), dw_sd)
+    assert skill_weapon_requirements_ok(sw_slash, cls_sd.view_of(), dw_sd)
+    assert skill_weapon_requirements_ok(viper, cls_sd.view_of(), dw_sd)
+
+    // 2. Mixed Dagger (MH) + Sword (OH) -> REJECTED by all three as well
+    let dag_sword: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Winged Dagger"),
+        make_test_item(.Offhand1, "Molten Shortsword"),
+    ]
+    let p_ds = equipped_weapon_profile(cat, dag_sword, 1u8)
+    assert p_ds.is_dual_wield
+    assert !p_ds.is_matched_dual_wield
+    assert !p_ds.dual_swords
+    assert !p_ds.dual_daggers
+    assert !skill_matches_weapon_profile(glad_loaded, p_ds)
+    assert !skill_matches_weapon_profile(cyc_loaded, p_ds)
+    assert !skill_matches_weapon_profile(dup_loaded, p_ds)
+    let (cls_ds, dw_ds) = equipped_ws_weapon_profile(cat, dag_sword, 1u8)
+    assert dw_ds
+    assert !skill_weapon_requirements_ok(glad_loaded, cls_ds.view_of(), dw_ds)
+    assert !skill_weapon_requirements_ok(glad_fallback, cls_ds.view_of(), dw_ds)
+    assert !skill_weapon_requirements_ok(cyc_loaded, cls_ds.view_of(), dw_ds)
+    assert !skill_weapon_requirements_ok(cyc_fallback, cls_ds.view_of(), dw_ds)
+    assert !skill_weapon_requirements_ok(dup_loaded, cls_ds.view_of(), dw_ds)
+    assert !skill_weapon_requirements_ok(dup_fallback, cls_ds.view_of(), dw_ds)
+
+    // 3. Direct `skill_weapon_requirements_ok` with mixed classes (no sentinel) -> REJECTED
+    let mixed_sd_cls: [str; 2] = ["One Hand Swords", "Daggers"]
+    assert !skill_weapon_requirements_ok(glad_loaded, mixed_sd_cls, true)
+    assert !skill_weapon_requirements_ok(glad_fallback, mixed_sd_cls, true)
+    assert !skill_weapon_requirements_ok(cyc_loaded, mixed_sd_cls, true)
+    assert !skill_weapon_requirements_ok(cyc_fallback, mixed_sd_cls, true)
+    assert !skill_weapon_requirements_ok(dup_loaded, mixed_sd_cls, true)
+    assert !skill_weapon_requirements_ok(dup_fallback, mixed_sd_cls, true)
+    let mixed_cd_cls: [str; 2] = ["Claws", "Daggers"]
+    assert !skill_weapon_requirements_ok(dual_claw, mixed_cd_cls, true)
+    let single_claw: [str; 1] = ["Claws"]
+    assert skill_weapon_requirements_ok(dual_claw, single_claw, true)
+
+    // 4. Matched `Dual <Class>` requirements in `weapon_reqs_compatible`
+    let req_dual_swords: [str; 1] = ["Dual Swords"]
+    let req_dual_daggers: [str; 1] = ["Dual Daggers"]
+    let req_dual_claws: [str; 1] = ["Dual Claws"]
+    let no_dw_cls: [str; 0] = []
+    let sw_only: [str; 1] = ["One Hand Swords"]
+    let dag_only_cls: [str; 1] = ["Daggers"]
+    assert !weapon_reqs_compatible(req_dual_swords, mixed_sd_cls, true, no_dw_cls)
+    assert !weapon_reqs_compatible(req_dual_swords, cls_sd.view_of(), dw_sd, no_dw_cls)
+    assert !weapon_reqs_compatible(req_dual_daggers, mixed_sd_cls, true, no_dw_cls)
+    assert !weapon_reqs_compatible(req_dual_daggers, cls_ds.view_of(), dw_ds, no_dw_cls)
+    assert !weapon_reqs_compatible(req_dual_claws, mixed_cd_cls, true, no_dw_cls)
+    assert !weapon_reqs_compatible(req_dual_swords, sw_only, false, no_dw_cls)
+    assert weapon_reqs_compatible(req_dual_swords, sw_only, true, no_dw_cls)
+    assert weapon_reqs_compatible(req_dual_daggers, dag_only_cls, true, no_dw_cls)
+    assert weapon_reqs_compatible(req_dual_claws, single_claw, true, no_dw_cls)
+    // `dual_wield_classes` masking also rejects mixed DW for Cyclone-style reqs
+    let req_cyc: [str; 2] = ["One Hand Swords", "Two Hand Swords"]
+    let dw_cyc: [str; 1] = ["One Hand Swords"]
+    assert !weapon_reqs_compatible(req_cyc, mixed_sd_cls, true, dw_cyc)
+    assert weapon_reqs_compatible(req_cyc, sw_only, true, dw_cyc)
+
+    // 5. Valid Dual 1H Swords (two distinct 1H Sword bases) -> ACCEPTED for Gladiator's Prowess & Cyclone, REJECTED for Duplicity
+    let dual_swords: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Molten Shortsword"),
+        make_test_item(.Offhand1, "Sanctuary Sword"),
+    ]
+    let p_sw2 = equipped_weapon_profile(cat, dual_swords, 1u8)
+    assert p_sw2.is_dual_wield
+    assert p_sw2.is_matched_dual_wield
+    assert p_sw2.dual_swords
+    assert !p_sw2.dual_daggers
+    assert skill_matches_weapon_profile(glad_loaded, p_sw2)
+    assert skill_matches_weapon_profile(glad_fallback, p_sw2)
+    assert skill_matches_weapon_profile(cyc_loaded, p_sw2)
+    assert skill_matches_weapon_profile(cyc_fallback, p_sw2)
+    assert !skill_matches_weapon_profile(dup_loaded, p_sw2)
+    let (cls_sw2, dw_sw2) = equipped_ws_weapon_profile(cat, dual_swords, 1u8)
+    assert dw_sw2
+    assert cls_sw2.len() == 1u64
+    assert cls_sw2[0] == "One Hand Swords"
+    assert skill_weapon_requirements_ok(glad_loaded, cls_sw2.view_of(), dw_sw2)
+    assert skill_weapon_requirements_ok(cyc_loaded, cls_sw2.view_of(), dw_sw2)
+    assert !skill_weapon_requirements_ok(dup_loaded, cls_sw2.view_of(), dw_sw2)
+
+    // 6. Valid Dual Daggers (Winged + Parrying Dagger) -> ACCEPTED for Duplicity, REJECTED for Gladiator's Prowess & Cyclone
+    let dual_dags: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Winged Dagger"),
+        make_test_item(.Offhand1, "Parrying Dagger"),
+    ]
+    let p_dd = equipped_weapon_profile(cat, dual_dags, 1u8)
+    assert p_dd.is_dual_wield
+    assert p_dd.is_matched_dual_wield
+    assert p_dd.dual_daggers
+    assert !p_dd.dual_swords
+    assert skill_matches_weapon_profile(dup_loaded, p_dd)
+    assert !skill_matches_weapon_profile(glad_loaded, p_dd)
+    assert !skill_matches_weapon_profile(cyc_loaded, p_dd)
+    let (cls_dd, dw_dd) = equipped_ws_weapon_profile(cat, dual_dags, 1u8)
+    assert dw_dd
+    assert cls_dd.len() == 1u64
+    assert cls_dd[0] == "Daggers"
+    assert skill_weapon_requirements_ok(dup_loaded, cls_dd.view_of(), dw_dd)
+    assert !skill_weapon_requirements_ok(glad_loaded, cls_dd.view_of(), dw_dd)
+    assert !skill_weapon_requirements_ok(cyc_loaded, cls_dd.view_of(), dw_dd)
+
+    // 7. Valid Two-Handed Sword -> ACCEPTED for Cyclone, REJECTED for Gladiator's Prowess & Duplicity
+    let ths: [sebbuild.poe_types.LiteralItem; 1] = [
+        make_test_item(.Weapon1, two_hand_name),
+    ]
+    let p_2h = equipped_weapon_profile(cat, ths, 1u8)
+    assert !p_2h.is_dual_wield
+    assert !p_2h.is_matched_dual_wield
+    assert skill_matches_weapon_profile(cyc_loaded, p_2h)
+    assert skill_matches_weapon_profile(cyc_fallback, p_2h)
+    assert !skill_matches_weapon_profile(glad_loaded, p_2h)
+    assert !skill_matches_weapon_profile(dup_loaded, p_2h)
+    let (cls_2h, dw_2h) = equipped_ws_weapon_profile(cat, ths, 1u8)
+    assert !dw_2h
+    assert skill_weapon_requirements_ok(cyc_loaded, cls_2h.view_of(), dw_2h)
+    assert !skill_weapon_requirements_ok(glad_loaded, cls_2h.view_of(), dw_2h)
+    assert !skill_weapon_requirements_ok(dup_loaded, cls_2h.view_of(), dw_2h)
+
+    // 8. Valid Dagger + Parrying Shield (Aegis Buckler) -> ACCEPTED for Duplicity, REJECTED for Gladiator's Prowess & Cyclone
+    let dag_bk: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Winged Dagger"),
+        make_test_item(.Offhand1, "Aegis Buckler"),
+    ]
+    let p_db = equipped_weapon_profile(cat, dag_bk, 1u8)
+    assert !p_db.is_dual_wield
+    assert p_db.has_dagger
+    assert p_db.has_parrying_shield
+    assert skill_matches_weapon_profile(dup_loaded, p_db)
+    assert !skill_matches_weapon_profile(glad_loaded, p_db)
+    assert !skill_matches_weapon_profile(cyc_loaded, p_db)
+    let (cls_db, dw_db) = equipped_ws_weapon_profile(cat, dag_bk, 1u8)
+    assert !dw_db
+    assert skill_weapon_requirements_ok(dup_loaded, cls_db.view_of(), dw_db)
+    assert !skill_weapon_requirements_ok(glad_loaded, cls_db.view_of(), dw_db)
+    assert !skill_weapon_requirements_ok(cyc_loaded, cls_db.view_of(), dw_db)
+
+    // 9. Sword + Buckler -> REJECTED for Duplicity, Gladiator's Prowess, and Cyclone
+    let sw_bk: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Molten Shortsword"),
+        make_test_item(.Offhand1, "Aegis Buckler"),
+    ]
+    let p_sb = equipped_weapon_profile(cat, sw_bk, 1u8)
+    assert !p_sb.has_dagger
+    assert p_sb.has_parrying_shield
+    assert !skill_matches_weapon_profile(dup_loaded, p_sb)
+    assert !skill_matches_weapon_profile(glad_loaded, p_sb)
+    assert !skill_matches_weapon_profile(cyc_loaded, p_sb)
+    let (cls_sb, dw_sb) = equipped_ws_weapon_profile(cat, sw_bk, 1u8)
+    assert !skill_weapon_requirements_ok(dup_loaded, cls_sb.view_of(), dw_sb)
+    assert !skill_weapon_requirements_ok(glad_loaded, cls_sb.view_of(), dw_sb)
+    assert !skill_weapon_requirements_ok(cyc_loaded, cls_sb.view_of(), dw_sb)
+
+    // 10. Multi-class BuildSpec (2H + 1H Sword, dual_wield_allowed = true) in `legal_skills_for_spec`
+    //     MUST still allow Gladiator's Prowess and Cyclone (spec lists permissible classes, not a single MH+OH pair)
+    let chase = make_test_stage(10i32, "Chase", .Chase, 98i32, 82i32, .None)
+    let maa_dw = make_maa_sword_spec(true)
+    let spec_pool: [sebbuild.poe_types.SkillSpec; 3] = [glad_loaded.clone(), cyc_loaded.clone(), dup_loaded.clone()]
+    let legal_maa = legal_skills_for_spec(cat, maa_dw, chase, "Duelist1", spec_pool)
+    assert legal_maa.len() == 2u64
+    let found_glad_spec = false
+    let found_cyc_spec = false
+    for s in legal_maa {
+        if s.name == "Gladiator's Prowess" { found_glad_spec = true }
+        if s.name == "Cyclone" { found_cyc_spec = true }
+        assert s.name != "Duplicity"
+    }
+    assert found_glad_spec
+    assert found_cyc_spec
+
+    // 11. Mixed dual-wield WS2 does NOT leak into WS1, and WS2 fallback preserves mixed rejection
+    let ws_mixed_2: [sebbuild.poe_types.LiteralItem; 4] = [
+        make_test_item(.Weapon1, "Molten Shortsword"),
+        make_test_item(.Offhand1, "Sanctuary Sword"),
+        make_test_item(.Weapon2, "Molten Shortsword"),
+        make_test_item(.Offhand2, "Winged Dagger"),
+    ]
+    let (cls_w1, dw_w1) = equipped_ws_weapon_profile(cat, ws_mixed_2, 1u8)
+    let (cls_w2, dw_w2) = equipped_ws_weapon_profile(cat, ws_mixed_2, 2u8)
+    assert skill_weapon_requirements_ok(glad_loaded, cls_w1.view_of(), dw_w1)
+    assert skill_weapon_requirements_ok(cyc_loaded, cls_w1.view_of(), dw_w1)
+    assert !skill_weapon_requirements_ok(glad_loaded, cls_w2.view_of(), dw_w2)
+    assert !skill_weapon_requirements_ok(cyc_loaded, cls_w2.view_of(), dw_w2)
+    assert !skill_weapon_requirements_ok(dup_loaded, cls_w2.view_of(), dw_w2)
+}}

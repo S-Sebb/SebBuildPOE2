@@ -71,12 +71,23 @@ pub fn weapon_class_mask(classes: [str]) -> u32 {
 /// public function signatures. `weapon_class_bit(PARRYING_SHIELD_CLASS) == 0u32`.
 pub const PARRYING_SHIELD_CLASS: str = "Parrying Shields"
 
+/// Marker emitted in `equipped_ws_weapon_profile`'s class list when dual-wielding
+/// two different weapon classes (e.g. One Hand Sword + Dagger), allowing
+/// `skill_weapon_requirements_ok` to reject matched-pair `"Dual <Class>"` skills
+/// without altering existing public function signatures or breaking
+/// `legal_skills_for_spec` (where `spec.allowed_weapon_classes` lists permissible
+/// classes rather than a single MH+OH loadout).
+/// `weapon_class_bit(MIXED_DUAL_WIELD_CLASS) == 0u32`.
+pub const MIXED_DUAL_WIELD_CLASS: str = "Mixed Dual Wield"
+
 pub struct WeaponProfile {
     pub weapon_classes: Vec<str> = [],
     pub is_dual_wield: bool = false,
     pub has_dagger: bool = false,
     pub has_parrying_shield: bool = false,
     pub dual_daggers: bool = false,
+    pub dual_swords: bool = false,
+    pub is_matched_dual_wield: bool = false,
 }
 
 priv fn item_base_index(cat: Catalog, it: sebbuild.poe_types.LiteralItem) -> Option<u64> {
@@ -212,12 +223,15 @@ pub fn equipped_weapon_profile(
         classes.push(oh_cls)
     }
     let is_dw = mh_bit != 0u32 && oh_bit != 0u32
+    let is_matched_dw = is_dw && mh_bit == oh_bit
     WeaponProfile {
         weapon_classes: move classes,
         is_dual_wield: is_dw,
         has_dagger: mh_bit == WC_DAGGERS || oh_bit == WC_DAGGERS,
         has_parrying_shield: oh_parry,
-        dual_daggers: mh_bit == WC_DAGGERS && oh_bit == WC_DAGGERS,
+        dual_daggers: is_dw && mh_bit == WC_DAGGERS && oh_bit == WC_DAGGERS,
+        dual_swords: is_dw && mh_bit == WC_ONE_HAND_SWORDS && oh_bit == WC_ONE_HAND_SWORDS,
+        is_matched_dual_wield: is_matched_dw,
     }
 }
 
@@ -228,6 +242,10 @@ pub fn equipped_weapon_profile(
 /// When a Dagger is paired with a Parrying Shield (Buckler or Parry-granting Targe),
 /// `PARRYING_SHIELD_CLASS` (bitmask `0u32`) is appended so `skill_weapon_requirements_ok`
 /// accepts `Duplicity` without breaking existing public signatures.
+/// When two different weapon classes are dual-wielded, `MIXED_DUAL_WIELD_CLASS`
+/// (bitmask `0u32`) is appended so `skill_weapon_requirements_ok` rejects matched-pair
+/// `"Dual <Class>"` requirements (Gladiator's Prowess, Cyclone's Dual Swords option,
+/// Duplicity's Dual Daggers option).
 pub fn equipped_ws_weapon_profile(
     cat: Catalog,
     items: [sebbuild.poe_types.LiteralItem],
@@ -238,7 +256,50 @@ pub fn equipped_ws_weapon_profile(
     if prof.has_dagger && prof.has_parrying_shield {
         classes.push(PARRYING_SHIELD_CLASS.clone())
     }
+    if prof.is_dual_wield && !prof.is_matched_dual_wield {
+        classes.push(MIXED_DUAL_WIELD_CLASS.clone())
+    }
     (classes, prof.is_dual_wield)
+}
+
+priv fn dual_weapon_req_mask(req: str) -> u32 {
+    match req {
+        "Dual Swords" | "Dual Sword" => WC_ONE_HAND_SWORDS,
+        "Dual Daggers" | "Dual Dagger" => WC_DAGGERS,
+        "Dual Claws" | "Dual Claw" => WC_CLAWS,
+        "Dual Axes" | "Dual Axe" => WC_ONE_HAND_AXES,
+        "Dual Maces" | "Dual Mace" => WC_ONE_HAND_MACES,
+        "Dual Spears" | "Dual Spear" => WC_SPEARS,
+        "Dual Flails" | "Dual Flail" => WC_FLAILS,
+        "Dual Wands" | "Dual Wand" => WC_WANDS,
+        "Dual Sceptres" | "Dual Sceptre" => WC_SCEPTRES,
+        _ => 0u32,
+    }
+}
+
+priv fn is_single_weapon_class(mask: u32) -> bool {
+    mask != 0u32 && (mask & (mask - 1u32)) == 0u32
+}
+
+priv fn allowed_is_mixed_dual_wield(allowed: [str]) -> bool {
+    for c in allowed {
+        if c == MIXED_DUAL_WIELD_CLASS {
+            return true
+        }
+    }
+    false
+}
+
+priv fn has_matched_dual_wield(
+    allowed: [str],
+    allowed_mask: u32,
+    is_dual_wield: bool,
+    allow_multi_class_spec: bool,
+) -> bool {
+    if !is_dual_wield || allowed_is_mixed_dual_wield(allowed) {
+        return false
+    }
+    allow_multi_class_spec || is_single_weapon_class(allowed_mask)
 }
 
 pub fn weapon_reqs_compatible(
@@ -250,8 +311,10 @@ pub fn weapon_reqs_compatible(
     if reqs.len() == 0u64 {
         return true
     }
-    let allowed_mask = weapon_class_mask(allowed)
-    if !is_dual_wield && dual_wield_classes.len() > 0u64 {
+    let orig_allowed_mask = weapon_class_mask(allowed)
+    let matched_dw = has_matched_dual_wield(allowed, orig_allowed_mask, is_dual_wield, false)
+    let allowed_mask = orig_allowed_mask
+    if !matched_dw && dual_wield_classes.len() > 0u64 {
         let dw_mask = weapon_class_mask(dual_wield_classes)
         allowed_mask = allowed_mask & (dw_mask ^ std.u32.MAX)
     }
@@ -261,6 +324,13 @@ pub fn weapon_reqs_compatible(
         }
         if req == "Any Melee Martial Weapon" && (allowed_mask & WC_MELEE_MASK) != 0u32 {
             return true
+        }
+        let dual_bit = dual_weapon_req_mask(req)
+        if dual_bit != 0u32 {
+            if matched_dw && (orig_allowed_mask & dual_bit) != 0u32 {
+                return true
+            }
+            continue
         }
         let bit = weapon_class_bit(req)
         if bit != 0u32 && (allowed_mask & bit) != 0u32 {
@@ -363,20 +433,25 @@ pub fn skill_matches_weapon_profile(
     skill_weapon_requirements_ok(skill, profile.weapon_classes.view_of(), profile.is_dual_wield)
 }
 
-pub fn skill_weapon_requirements_ok(
+priv fn skill_weapon_requirements_ok_inner(
     skill: sebbuild.poe_types.SkillSpec,
     allowed: [str],
     is_dual_wield: bool,
+    allow_multi_class_spec: bool,
 ) -> bool {
+    let allowed_mask = weapon_class_mask(allowed)
+    let matched_dw = has_matched_dual_wield(allowed, allowed_mask, is_dual_wield, allow_multi_class_spec)
     if skill.name == "Duplicity" {
         // Priority-1 `data/poe2db_1.0/Duplicity.txt:12-14`: Dagger & Parrying Shield , Dual Daggers.
         // Must run before `skill.requires_dual_wield` so `poe_gems`-loaded `Duplicity` accepts
         // Dagger + Parrying Shield (`PARRYING_SHIELD_CLASS` / Buckler / Targe).
-        let has_dagger = (weapon_class_mask(allowed) & WC_DAGGERS) != 0u32
-        return has_dagger && (is_dual_wield || allowed_has_parrying_shield(allowed))
+        // Mixed dual-wield (e.g. Sword + Dagger) does NOT satisfy Dual Daggers.
+        let has_dagger = (allowed_mask & WC_DAGGERS) != 0u32
+        return has_dagger && (matched_dw || allowed_has_parrying_shield(allowed))
     }
     // FIX W15 Bug #9: honor `requires_dual_wield` directly (and known DW-only skills when loader leaves it false).
-    if (skill.requires_dual_wield || known_skill_requires_dual_wield(skill.name)) && !is_dual_wield {
+    let needs_dw = skill.requires_dual_wield || known_skill_requires_dual_wield(skill.name)
+    if needs_dw && !is_dual_wield {
         return false
     }
     let eff_mask = if skill.weapon_class_mask != 0u32 {
@@ -387,12 +462,24 @@ pub fn skill_weapon_requirements_ok(
     if eff_mask == 0u32 {
         return true
     }
-    let allowed_mask = weapon_class_mask(allowed)
+    // FIX R22 Code 3 #1: class-restricted dual-wield-only skills (e.g. Gladiator's Prowess
+    // `Requires: Dual Swords`) require BOTH mainhand and offhand weapons to match that class.
+    if needs_dw && !matched_dw {
+        return false
+    }
     let dw_only = known_skill_dual_wield_only_mask(skill.name)
-    if !is_dual_wield && dw_only != 0u32 {
+    if !matched_dw && dw_only != 0u32 {
         allowed_mask = allowed_mask & (dw_only ^ std.u32.MAX)
     }
     (eff_mask & allowed_mask) != 0u32
+}
+
+pub fn skill_weapon_requirements_ok(
+    skill: sebbuild.poe_types.SkillSpec,
+    allowed: [str],
+    is_dual_wield: bool,
+) -> bool {
+    skill_weapon_requirements_ok_inner(skill, allowed, is_dual_wield, false)
 }
 
 pub fn skill_min_req_lv(skill: sebbuild.poe_types.SkillSpec) -> i32 {
@@ -437,7 +524,7 @@ pub fn legal_skills_for_spec(
         if skill_min_req_lv(sk) > stage.char_lv {
             continue
         }
-        if !skill_weapon_requirements_ok(sk, spec.allowed_weapon_classes.view_of(), spec.dual_wield_allowed) {
+        if !skill_weapon_requirements_ok_inner(sk, spec.allowed_weapon_classes.view_of(), spec.dual_wield_allowed, true) {
             continue
         }
         out.push(sk.clone())
