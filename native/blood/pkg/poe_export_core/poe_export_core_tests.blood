@@ -1141,3 +1141,194 @@ test "W17A-14: stage jewel ilvl and granted skill source/slot attributes" {
     assert xml_esc.contains("source=\"Item:A&amp;&quot;B&quot;\"")
     assert xml_esc.contains("slot=\"Weapon &lt;1&gt;\"")
 }
+
+test "W18A-13: Against the Darkness mod formatting emits PoE2 1.0 lines without raw keys" {
+    let atd = sebbuild.poe_types.JewelRecord {
+        kind: .AgainstTheDarkness,
+        socket_nid: 26725i32,
+        name: "Against the Darkness",
+        base_name: "Time-Lost Diamond",
+        mod_keys: ["notable_extra_lightning", "notable_extra_chaos"],
+        mod_vals: [4.0, 4.0],
+    }
+    let txt = format_pob2_jewel_with_ilvl(atd, 75i32)
+    assert txt.contains("Rarity: UNIQUE\nAgainst the Darkness\nTime-Lost Diamond\nItem Level: 75\n")
+    assert !txt.contains("Item Level: 80")
+    assert count_exact_line(txt, "Notable Passive Skills in Radius also grant Gain 4% of Damage as Extra Lightning Damage") == 1u64
+    assert count_exact_line(txt, "Notable Passive Skills in Radius also grant Gain 4% of Damage as Extra Chaos Damage") == 1u64
+    assert !txt.contains("notable_extra_")
+
+    // Cover every remaining key in poe_jewels/pools.blood against_the_darkness_spec
+    let all_atd = sebbuild.poe_types.JewelRecord {
+        kind: .AgainstTheDarkness,
+        socket_nid: 26725i32,
+        name: "Against the Darkness",
+        base_name: "Time-Lost Diamond",
+        mod_keys: [
+            "notable_extra_fire",
+            "notable_extra_cold",
+            "notable_max_chaos_res",
+            "notable_max_cold_res",
+            "notable_max_fire_res",
+            "notable_max_lightning_res",
+            "notable_pct_dex",
+            "notable_pct_int",
+            "notable_pct_str",
+            "notable_spirit",
+            "small_chaos_res",
+            "small_cold_res",
+            "small_fire_res",
+            "small_flat_life",
+            "small_flat_mana",
+            "small_lightning_res",
+            "small_reduced_freeze_dur",
+            "small_reduced_ignite_dur",
+            "small_reduced_shock_dur",
+        ],
+        mod_vals: [3.0, 2.0, 1.0, 1.0, 1.0, 1.0, 3.0, 2.0, 3.0, 8.0, 3.0, 4.0, 2.0, 8.0, 8.0, 4.0, 5.0, 6.0, 4.0],
+    }
+    let all_txt = format_pob2_jewel_with_ilvl(all_atd, 80i32)
+    assert !all_txt.contains("notable_")
+    assert !all_txt.contains("small_")
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant Gain 3% of Damage as Extra Fire Damage") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant Gain 2% of Damage as Extra Cold Damage") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant +1% to Maximum Chaos Resistance") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant +1% to Maximum Cold Resistance") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant +1% to Maximum Fire Resistance") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant +1% to Maximum Lightning Resistance") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant 3% increased Dexterity") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant 2% increased Intelligence") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant 3% increased Strength") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant +8 to Spirit") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant +3% to Chaos Resistance") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant +4% to Cold Resistance") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant +2% to Fire Resistance") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant +8 to maximum Life") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant +8 to maximum Mana") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant +4% to Lightning Resistance") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant 5% reduced Freeze Duration on you") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant 6% reduced Ignite Duration on you") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant 4% reduced Shock duration on you") == 1u64
+}
+
+test "W18A-13: all jewel families honor stage ilvl" {
+    let fn_jw = sebbuild.poe_types.JewelRecord {
+        kind: .FromNothing,
+        socket_nid: 2491i32,
+        name: "From Nothing",
+        base_name: "Diamond",
+        keystone_name: "Chaos Inoculation",
+    }
+    let fn_txt = format_pob2_jewel_with_ilvl(fn_jw, 75i32)
+    assert count_exact_line(fn_txt, "Item Level: 75") == 1u64
+    assert count_exact_line(fn_txt, "Item Level: 80") == 0u64
+
+    let tl_jw = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Emerald",
+        base_name: "Emerald",
+        ring_name: "large",
+        mod_keys: ["small_effect_pct"],
+        mod_vals: [10.0],
+    }
+    let tl_txt = format_pob2_jewel_with_ilvl(tl_jw, 75i32)
+    assert count_exact_line(tl_txt, "Item Level: 75") == 1u64
+    assert count_exact_line(tl_txt, "Item Level: 80") == 0u64
+
+    let all_kinds: [sebbuild.poe_types.JewelKind] = [
+        .FromNothing, .ControlledMetamorphosis, .TimeLost, .PrismOfBelief,
+        .FleshCrucible, .Megalomaniac, .AgainstTheDarkness, .HeartOfTheWell,
+        .GrandSpectrum, .TheAdorned, .HeroicTragedy, .UndyingHate,
+        .Voices, .SplitPersonality, .PaleSovereignsDemand, .StandardRare,
+    ]
+    for kind in all_kinds {
+        let jw = sebbuild.poe_types.JewelRecord {
+            kind: kind,
+            socket_nid: 2491i32,
+            name: "Test Jewel",
+            base_name: "Ruby",
+        }
+        let jtxt = format_pob2_jewel_with_ilvl(jw, 75i32)
+        assert count_exact_line(jtxt, "Item Level: 75") == 1u64
+        assert count_exact_line(jtxt, "Item Level: 80") == 0u64
+    }
+}
+
+test "W18A-13: PobSkillSpec resolves Item:<xmlItemId>:<name> per stage ItemSet" {
+    let st1 = PobStageSpec {
+        title: "Stage 1",
+        char_level: 50i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        items: [
+            PobItemEntry { slot_name: "Body Armour", text: "Rarity: RARE\nTest Vest\nPlate Vest" },
+        ],
+    }
+    let st2 = PobStageSpec {
+        title: "Stage 2",
+        char_level: 80i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        items: [
+            PobItemEntry { slot_name: "Helmet", text: "Rarity: RARE\nTest Helm\nIron Helm" },
+            PobItemEntry { slot_name: "Weapon 1", text: "Rarity: UNIQUE\nAgnar\nQuarterstaff" },
+        ],
+        skills: [
+            PobSkillSpec {
+                name: "Agnar Strike",
+                gem_id: "Meta/AgnarStrike",
+                source: "Item:Agnar",
+                slot: "Weapon 1",
+            },
+            PobSkillSpec {
+                name: "Already Resolved",
+                gem_id: "Meta/Already",
+                source: "Item:99:Agnar",
+                slot: "Weapon 1",
+            },
+            PobSkillSpec {
+                name: "Default",
+                gem_id: "Meta/Default",
+                source: "Default Attack",
+                slot: "Weapon 1",
+            },
+            PobSkillSpec {
+                name: "From Tree",
+                gem_id: "Meta/Tree",
+                source: "Tree:50098",
+                slot: "Weapon 1",
+            },
+            PobSkillSpec {
+                name: "Missing Slot",
+                gem_id: "Meta/Miss",
+                source: "Item:Ghost",
+                slot: "Weapon 2",
+            },
+            PobSkillSpec {
+                name: "No Slot",
+                gem_id: "Meta/NoSlot",
+                source: "Item:Agnar",
+                slot: "",
+            },
+        ],
+    }
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+    }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st1, st2], opts) else {
+        assert false
+        return ()
+    }
+    assert xml.contains("<Item id=\"3\">\nRarity: UNIQUE\nAgnar\nQuarterstaff\n</Item>")
+    assert xml.contains("<Slot name=\"Weapon 1\" itemId=\"3\" />")
+    assert xml.contains("label=\"Agnar Strike\" source=\"Item:3:Agnar\" slot=\"Weapon 1\"")
+    assert xml.contains("label=\"Already Resolved\" source=\"Item:99:Agnar\" slot=\"Weapon 1\"")
+    assert xml.contains("label=\"Default\" source=\"Default Attack\" slot=\"Weapon 1\"")
+    assert xml.contains("label=\"From Tree\" source=\"Tree:50098\" slot=\"Weapon 1\"")
+    assert xml.contains("label=\"Missing Slot\" source=\"Item:Ghost\" slot=\"Weapon 2\"")
+    assert xml.contains("label=\"No Slot\" source=\"Item:Agnar\" set1=\"true\"")
+}

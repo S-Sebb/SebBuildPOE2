@@ -464,6 +464,43 @@ pub fn compute_effective_passive_pts(
 // Streaming PoB2 XML builder (exact 2-space indent, zero DOM overhead)
 // ---------------------------------------------------------------------------
 
+fn has_numeric_item_id_segment(rest: str) -> bool {
+    let colon_opt: Option<u64> = try { .Some(rest.find(":")?) } catch { std.NotFound { .. } => .None }
+    match colon_opt {
+        .None => false,
+        .Some(cidx) => {
+            if cidx == 0u64 { return false }
+            for i in 0u64..cidx {
+                if !is_ascii_digit(rest.byte(i)) {
+                    return false
+                }
+            }
+            true
+        }
+    }
+}
+
+fn resolve_pob_skill_source(source: str, item_id_opt: Option<i32>) -> str {
+    if !source.starts_with("Item:") {
+        return source.clone()
+    }
+    let rest = source[5u64..source.len()]
+    if rest.is_empty() || has_numeric_item_id_segment(rest) {
+        return source.clone()
+    }
+    match item_id_opt {
+        .Some(iid) => {
+            let sbuf = std.bytes.Bytes.with_capacity(source.len() + 16u64)
+            sbuf.push_str("Item:")
+            sbuf.push_i64(iid.to_i64())
+            sbuf.push_byte(58u8)
+            sbuf.push_str(rest)
+            sbuf.to_str() ?? source.clone()
+        }
+        .None => source.clone(),
+    }
+}
+
 pub fn build_pob2_xml_with_weapon_sets(
     stages: [PobStageSpec],
     opts: PobXmlOptions,
@@ -504,12 +541,77 @@ pub fn build_pob2_xml_with_weapon_sets(
         out.push_str("  </Build>\n")
     }
 
+    // Build <Items> first so assigned XML item IDs resolve Item:<itemId>:<name>
+    // skill sources in <Skills>, then emit <Items> in its standard position after <Skills>.
+    let socket_maps = Vec.new<Vec<(i32, i32)>>()
+    let slot_item_maps = Vec.new<Map<str, i32>>()
+    let items_buf = std.bytes.Bytes.with_capacity(4096u64)
+    items_buf.push_str("  <Items")
+    push_attr_i64(mut items_buf, "activeItemSet", active_idx.to_i64())
+    push_attr_bool(mut items_buf, "useSecondWeaponSet", active_stage.use_second_weapon_set)
+    items_buf.push_str(">\n")
+    let item_id = 1i32
+    let itemset_buf = std.bytes.Bytes.with_capacity(2048u64)
+
+    for sidx in 0u64..scount {
+        let st = stages[sidx].clone()
+        itemset_buf.push_str("    <ItemSet")
+        push_attr_i64(mut itemset_buf, "id", (sidx + 1u64).to_i64())
+        push_attr(mut itemset_buf, "title", st.title)
+        push_attr_bool(mut itemset_buf, "useSecondWeaponSet", st.use_second_weapon_set)
+        itemset_buf.push_str(">\n")
+
+        let slot_map = Map.new<str, i32>()
+        for it in st.items {
+            items_buf.push_str("    <Item")
+            push_attr_i64(mut items_buf, "id", item_id.to_i64())
+            items_buf.push_str(">\n")
+            items_buf.push_str(sebbuild.poe_types.xml_escape(it.text.trim()))
+            items_buf.push_str("\n</Item>\n")
+
+            itemset_buf.push_str("      <Slot")
+            push_attr(mut itemset_buf, "name", it.slot_name)
+            push_attr_i64(mut itemset_buf, "itemId", item_id.to_i64())
+            itemset_buf.push_str(" />\n")
+            slot_map.insert(it.slot_name.clone(), item_id)
+            item_id = item_id + 1i32
+        }
+
+        let smap = Vec.new<(i32, i32)>()
+        for jw in st.jewels {
+            let jtext = format_pob2_jewel_with_ilvl(jw, st.stage_ilvl_cap)
+            items_buf.push_str("    <Item")
+            push_attr_i64(mut items_buf, "id", item_id.to_i64())
+            items_buf.push_str(">\n")
+            items_buf.push_str(sebbuild.poe_types.xml_escape(jtext.trim()))
+            items_buf.push_str("\n</Item>\n")
+
+            let jslot = std.bytes.Bytes.with_capacity(20u64)
+            jslot.push_str("Jewel ")
+            jslot.push_i64(jw.socket_nid.to_i64())
+            let jslot_str = jslot.to_str() ?? "Jewel 0"
+            itemset_buf.push_str("      <Slot")
+            push_attr(mut itemset_buf, "name", jslot_str)
+            push_attr_i64(mut itemset_buf, "itemId", item_id.to_i64())
+            itemset_buf.push_str(" />\n")
+            slot_map.insert(jslot_str, item_id)
+            smap.push((jw.socket_nid, item_id))
+            item_id = item_id + 1i32
+        }
+        slot_item_maps.push(slot_map)
+        socket_maps.push(smap)
+        itemset_buf.push_str("    </ItemSet>\n")
+    }
+    items_buf.push_bytes(itemset_buf.view_of())
+    items_buf.push_str("  </Items>\n")
+
     // <Skills>
     out.push_str("  <Skills")
     push_attr_i64(mut out, "activeSkillSet", active_idx.to_i64())
     out.push_str(">\n")
     for sidx in 0u64..scount {
         let st = stages[sidx].clone()
+        let stage_slot_map = slot_item_maps[sidx].clone()
         let ordered = select_ordered_pob_skills(st.skills.view_of(), st.force_ws)
         out.push_str("    <SkillSet")
         push_attr_i64(mut out, "id", (sidx + 1u64).to_i64())
@@ -529,7 +631,12 @@ pub fn build_pob2_xml_with_weapon_sets(
             push_attr(mut out, "mainActiveSkill", "1")
             push_attr(mut out, "label", if sk.label.is_empty() { sk.name } else { sk.label })
             if !sk.source.is_empty() {
-                push_attr(mut out, "source", sk.source)
+                let resolved_src = if !sk.slot.is_empty() {
+                    resolve_pob_skill_source(sk.source, stage_slot_map.lookup(sk.slot))
+                } else {
+                    sk.source.clone()
+                }
+                push_attr(mut out, "source", resolved_src)
             }
             if !sk.slot.is_empty() {
                 push_attr(mut out, "slot", sk.slot)
@@ -565,61 +672,8 @@ pub fn build_pob2_xml_with_weapon_sets(
     }
     out.push_str("  </Skills>\n")
 
-    // <Items> (build items first, then item sets, recording jewel socket maps per stage)
-    let socket_maps = Vec.new<Vec<(i32, i32)>>()
-    out.push_str("  <Items")
-    push_attr_i64(mut out, "activeItemSet", active_idx.to_i64())
-    push_attr_bool(mut out, "useSecondWeaponSet", active_stage.use_second_weapon_set)
-    out.push_str(">\n")
-    let item_id = 1i32
-    let itemset_buf = std.bytes.Bytes.with_capacity(2048u64)
-
-    for sidx in 0u64..scount {
-        let st = stages[sidx].clone()
-        itemset_buf.push_str("    <ItemSet")
-        push_attr_i64(mut itemset_buf, "id", (sidx + 1u64).to_i64())
-        push_attr(mut itemset_buf, "title", st.title)
-        push_attr_bool(mut itemset_buf, "useSecondWeaponSet", st.use_second_weapon_set)
-        itemset_buf.push_str(">\n")
-
-        for it in st.items {
-            out.push_str("    <Item")
-            push_attr_i64(mut out, "id", item_id.to_i64())
-            out.push_str(">\n")
-            out.push_str(sebbuild.poe_types.xml_escape(it.text.trim()))
-            out.push_str("\n</Item>\n")
-
-            itemset_buf.push_str("      <Slot")
-            push_attr(mut itemset_buf, "name", it.slot_name)
-            push_attr_i64(mut itemset_buf, "itemId", item_id.to_i64())
-            itemset_buf.push_str(" />\n")
-            item_id = item_id + 1i32
-        }
-
-        let smap = Vec.new<(i32, i32)>()
-        for jw in st.jewels {
-            let jtext = format_pob2_jewel_with_ilvl(jw, st.stage_ilvl_cap)
-            out.push_str("    <Item")
-            push_attr_i64(mut out, "id", item_id.to_i64())
-            out.push_str(">\n")
-            out.push_str(sebbuild.poe_types.xml_escape(jtext.trim()))
-            out.push_str("\n</Item>\n")
-
-            let jslot = std.bytes.Bytes.with_capacity(20u64)
-            jslot.push_str("Jewel ")
-            jslot.push_i64(jw.socket_nid.to_i64())
-            itemset_buf.push_str("      <Slot")
-            push_attr(mut itemset_buf, "name", jslot.to_str() ?? "Jewel 0")
-            push_attr_i64(mut itemset_buf, "itemId", item_id.to_i64())
-            itemset_buf.push_str(" />\n")
-            smap.push((jw.socket_nid, item_id))
-            item_id = item_id + 1i32
-        }
-        socket_maps.push(smap)
-        itemset_buf.push_str("    </ItemSet>\n")
-    }
-    out.push_bytes(itemset_buf.view_of())
-    out.push_str("  </Items>\n")
+    // <Items>
+    out.push_bytes(items_buf.view_of())
 
     // <Tree>
     out.push_str("  <Tree")

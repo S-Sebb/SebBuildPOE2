@@ -659,6 +659,34 @@ pub fn format_pob2_jewel_with_ilvl(jewel: sebbuild.poe_types.JewelRecord, ilvl: 
     format_pob2_jewel_inner(jewel, "Rare", ilvl)
 }
 
+fn format_against_the_darkness_mod_line(key: str, val: f64) -> str {
+    let v = fmt_num_compact(val)
+    match key {
+        "notable_extra_chaos" => "Notable Passive Skills in Radius also grant Gain ${v}% of Damage as Extra Chaos Damage",
+        "notable_extra_cold" => "Notable Passive Skills in Radius also grant Gain ${v}% of Damage as Extra Cold Damage",
+        "notable_extra_fire" => "Notable Passive Skills in Radius also grant Gain ${v}% of Damage as Extra Fire Damage",
+        "notable_extra_lightning" => "Notable Passive Skills in Radius also grant Gain ${v}% of Damage as Extra Lightning Damage",
+        "notable_max_chaos_res" => "Notable Passive Skills in Radius also grant +${v}% to Maximum Chaos Resistance",
+        "notable_max_cold_res" => "Notable Passive Skills in Radius also grant +${v}% to Maximum Cold Resistance",
+        "notable_max_fire_res" => "Notable Passive Skills in Radius also grant +${v}% to Maximum Fire Resistance",
+        "notable_max_lightning_res" => "Notable Passive Skills in Radius also grant +${v}% to Maximum Lightning Resistance",
+        "notable_pct_dex" => "Notable Passive Skills in Radius also grant ${v}% increased Dexterity",
+        "notable_pct_int" => "Notable Passive Skills in Radius also grant ${v}% increased Intelligence",
+        "notable_pct_str" => "Notable Passive Skills in Radius also grant ${v}% increased Strength",
+        "notable_spirit" => "Notable Passive Skills in Radius also grant +${v} to Spirit",
+        "small_chaos_res" => "Small Passive Skills in Radius also grant +${v}% to Chaos Resistance",
+        "small_cold_res" => "Small Passive Skills in Radius also grant +${v}% to Cold Resistance",
+        "small_fire_res" => "Small Passive Skills in Radius also grant +${v}% to Fire Resistance",
+        "small_flat_life" => "Small Passive Skills in Radius also grant +${v} to maximum Life",
+        "small_flat_mana" => "Small Passive Skills in Radius also grant +${v} to maximum Mana",
+        "small_lightning_res" => "Small Passive Skills in Radius also grant +${v}% to Lightning Resistance",
+        "small_reduced_freeze_dur" => "Small Passive Skills in Radius also grant ${v}% reduced Freeze Duration on you",
+        "small_reduced_ignite_dur" => "Small Passive Skills in Radius also grant ${v}% reduced Ignite Duration on you",
+        "small_reduced_shock_dur" => "Small Passive Skills in Radius also grant ${v}% reduced Shock duration on you",
+        _ => format_rare_mod_line(key, val),
+    }
+}
+
 fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix: str, ilvl: i32) -> str {
     let imps = Vec.new<str>()
     if !jewel.corrupt_implicit_key.is_empty() {
@@ -672,7 +700,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("From Nothing")
             lines.push("Diamond")
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             lines.push("Radius: Small")
             push_imps_section(mut lines, imps.view_of())
             lines.push("Passives in Radius of ${jewel.keystone_name} can be Allocated without being connected to your tree")
@@ -684,7 +712,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("Controlled Metamorphosis")
             lines.push("Diamond")
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             lines.push("Radius: Variable")
             push_imps_section(mut lines, imps.view_of())
             lines.push("Only affects Passives in ${rlbl} Ring")
@@ -699,7 +727,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: RARE")
             lines.push(title)
             lines.push(base_name)
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             lines.push("Radius: Small")
             push_imps_section(mut lines, imps.view_of())
             let radius_lines = time_lost_radius_lines(jewel.ring_name, jewel.mod_keys.view_of())
@@ -740,7 +768,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("Prism of Belief")
             lines.push("Diamond")
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             push_imps_section(mut lines, imps.view_of())
             let bbuf = std.bytes.Bytes.with_capacity(64u64)
             bbuf.push_byte(43u8)
@@ -757,7 +785,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("Flesh Crucible")
             lines.push("Diamond")
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             push_imps_section(mut lines, imps.view_of())
             lines.push("Allocates ${jewel.keystone_name}")
             let pbuf = std.bytes.Bytes.with_capacity(32u64)
@@ -772,7 +800,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("Megalomaniac")
             lines.push("Diamond")
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             push_imps_section(mut lines, imps.view_of())
             for nt in jewel.notables {
                 lines.push("Allocates ${nt}")
@@ -784,14 +812,14 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("Against the Darkness")
             lines.push("Time-Lost Diamond")
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             lines.push("Radius: Small")
             push_imps_section(mut lines, imps.view_of())
             let mcount = jewel.mod_keys.len()
             for i in 0u64..mcount {
                 let k = jewel.mod_keys[i].clone()
                 let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
-                lines.push(format_rare_mod_line(k, v))
+                lines.push(format_against_the_darkness_mod_line(k, v))
             }
             lines.push("Limited to: 1")
             if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
@@ -800,7 +828,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("Heart of the Well")
             lines.push("Diamond")
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             push_imps_section(mut lines, imps.view_of())
             let mcount = jewel.mod_keys.len()
             for i in 0u64..mcount {
@@ -825,7 +853,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("Grand Spectrum")
             lines.push(gs_base)
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             push_imps_section(mut lines, imps.view_of())
             lines.push(gs_line)
             lines.push("Limited to: 3")
@@ -835,7 +863,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("The Adorned")
             lines.push("Diamond")
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             push_imps_section(mut lines, imps.view_of())
             if jewel.penalty_type == "cultivated" {
                 let v = if jewel.mod_vals.len() > 0u64 { fmt_num_compact(jewel.mod_vals[0]) } else { "50" }
@@ -851,7 +879,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("Heroic Tragedy")
             lines.push("Timeless Jewel")
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             lines.push("Radius: Very Large")
             push_imps_section(mut lines, imps.view_of())
             let leader = if !jewel.leader.is_empty() {
@@ -875,7 +903,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("Undying Hate")
             lines.push("Timeless Jewel")
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             lines.push("Radius: Very Large")
             push_imps_section(mut lines, imps.view_of())
             let leader = if !jewel.leader.is_empty() {
@@ -906,7 +934,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("Voices")
             lines.push("Sapphire")
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             push_imps_section(mut lines, imps.view_of())
             let scount = if jewel.level_bonus > 0i32 { jewel.level_bonus } else { 3i32 }
             let vbuf = std.bytes.Bytes.with_capacity(48u64)
@@ -921,7 +949,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("Split Personality")
             lines.push("Ruby")
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             push_imps_section(mut lines, imps.view_of())
             let cls = if jewel.skill_name.is_empty() { "Duelist" } else { jewel.skill_name.clone() }
             lines.push("Can Allocate Passive Skills from the ${cls}'s starting point")
@@ -932,7 +960,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Rarity: UNIQUE")
             lines.push("Pale Sovereign's Demand")
             lines.push("Diamond")
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             push_imps_section(mut lines, imps.view_of())
             for aff in jewel.notables {
                 lines.push("Grants ${aff}")
