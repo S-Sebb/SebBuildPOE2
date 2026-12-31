@@ -288,8 +288,229 @@ test "pob2 xml builder fixes W23#2, W13#5, W13#6, W13#8 and roundtrips" {
     assert xml.contains("<Input name=\"resistancePenalty\" number=\"-60\" />")
 
     // W13 Bug #8: trailing newline in .pob2.txt & lossless roundtrip
+    assert xml.ends_with("</PathOfBuilding2>")
+    assert !xml.ends_with("\n")
     let code_file = encode_pob_file(xml)
     assert code_file.ends_with("\n")
     let decoded = decode_pob_file(code_file)?
     assert decoded == xml
+}
+
+test "W6-16 fix 1: PoB2 XML PlayerStat Life, EnergyShield, Mana, TotalEHP ordering" {
+    let st = PobStageSpec {
+        title: "Stage 10 Chase Lv98",
+        char_level: 98i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        items: [],
+    }
+
+    // Defaulted life/energy_shield/mana fields merged with existing TotalEHP in golden order
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+        player_stats: [PobStatEntry { name: "TotalEHP", value: "27219" }],
+        life: 1.0,
+        energy_shield: 4956.0,
+        mana: 640.0,
+    }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st.clone()], opts) else {
+        assert false
+        return ()
+    }
+    let expected_stats = "    <PlayerStat stat=\"Life\" value=\"1\" />\n    <PlayerStat stat=\"EnergyShield\" value=\"4956\" />\n    <PlayerStat stat=\"Mana\" value=\"640\" />\n    <PlayerStat stat=\"TotalEHP\" value=\"27219\" />\n"
+    assert xml.contains(expected_stats)
+
+    // Values <= 0.0 are omitted; format_pob_player_stats helper matches
+    let opts_zero = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+        life: 0.0,
+        energy_shield: 1200.4,
+        mana: 0.0,
+        total_ehp: 15000.6,
+    }
+    let .Ok(xml_zero) = build_pob2_xml_with_weapon_sets([st], opts_zero) else {
+        assert false
+        return ()
+    }
+    assert !xml_zero.contains("stat=\"Life\"")
+    assert !xml_zero.contains("stat=\"Mana\"")
+    assert xml_zero.contains("<PlayerStat stat=\"EnergyShield\" value=\"1200\" />")
+    assert xml_zero.contains("<PlayerStat stat=\"TotalEHP\" value=\"15001\" />")
+
+    let built = format_pob_player_stats(2421.0, 714.0, 995.0, 21133.0)
+    assert built.len() == 4u64
+    assert built[0].name == "Life" && built[0].value == "2421"
+    assert built[1].name == "EnergyShield" && built[1].value == "714"
+    assert built[2].name == "Mana" && built[2].value == "995"
+    assert built[3].name == "TotalEHP" && built[3].value == "21133"
+}
+
+test "W6-16 fix 2: PoB2 XML has no trailing newline" {
+    let st = PobStageSpec {
+        title: "Stage 01 Act 1 Lv16",
+        char_level: 16i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        items: [],
+    }
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "",
+    }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st], opts) else {
+        assert false
+        return ()
+    }
+    assert xml.ends_with("  </Config>\n</PathOfBuilding2>")
+    assert !xml.ends_with("</PathOfBuilding2>\n")
+    // Share code file still carries trailing newline and decodes back cleanly
+    let code = encode_pob_file(xml)
+    assert code.ends_with("\n")
+    assert decode_pob_file(code)? == xml
+}
+
+test "W6-16 fix 3: stage .build Caution line for elemental res below 75% (EN and zh_TW)" {
+    let en_doc = BuildStageDoc {
+        name: "Early Endgame - Acolyte of Chayula",
+        description: "<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault",
+        locale: .En,
+        stage_num: 7i32,
+        is_campaign: false,
+        min_ele_res_pct: 62.5,
+    }
+    let .Ok(en_json) = assemble_build_stage_doc_json(en_doc) else {
+        assert false
+        return ()
+    }
+    assert en_json.contains("\\n<orange>{Caution:} Elemental Resistances below 75% cap (cap via gear or runes)")
+
+    // Already capped (>= 75%) emits no caution line
+    let capped_doc = BuildStageDoc {
+        name: "Late Endgame",
+        description: "<rgb(110, 195, 255)>{Clear:} Blade of Night",
+        locale: .En,
+        stage_num: 9i32,
+        is_campaign: false,
+        min_ele_res_pct: 75.0,
+    }
+    assert !effective_build_description(capped_doc).contains("Caution")
+
+    // Campaign Acts 1-5 do not emit endgame 75% cap caution; Act 6 emits pre-maps caution
+    let act1_doc = BuildStageDoc {
+        name: "Act 1",
+        description: "<rgb(110, 195, 255)>{Clear:} Blade of Night",
+        locale: .En,
+        stage_num: 1i32,
+        is_campaign: true,
+        min_ele_res_pct: 10.0,
+    }
+    assert !effective_build_description(act1_doc).contains("Caution")
+
+    let act6_doc = BuildStageDoc {
+        name: "Act 6",
+        description: "<rgb(110, 195, 255)>{Clear:} Blade of Night",
+        locale: .En,
+        stage_num: 6i32,
+        is_campaign: true,
+        min_ele_res_pct: 30.0,
+    }
+    assert effective_build_description(act6_doc).contains("\n<orange>{Caution:} Cap Elemental Resistances before maps")
+
+    // zh_TW localization and deduplication + appending to existing caution line
+    let zh_doc = BuildStageDoc {
+        name: "終局前期",
+        description: "<rgb(255, 105, 105)>{清怪：}旋風斬\n<orange>{注意：}狂戰盛怒未流失時會持續扣血",
+        locale: .ZhTw,
+        stage_num: 7i32,
+        is_campaign: false,
+        min_ele_res_pct: 55.0,
+    }
+    let zh_desc = effective_build_description(zh_doc)
+    assert zh_desc.contains("<orange>{注意：}狂戰盛怒未流失時會持續扣血；元素抗性未達 75% 上限（優先透過裝備或符文補齊）")
+
+    let zh_dup = BuildStageDoc {
+        name: "終局前期",
+        description: zh_desc.clone(),
+        locale: .ZhTw,
+        stage_num: 7i32,
+        is_campaign: false,
+        min_ele_res_pct: 55.0,
+    }
+    assert effective_build_description(zh_dup) == zh_desc
+
+    // Appending when description already has EN caution line
+    let en_existing = BuildStageDoc {
+        name: "Chase",
+        description: "<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Caution:} Allocate Chaos Inoculation only after equipping ES gear",
+        locale: .En,
+        stage_num: 10i32,
+        is_campaign: false,
+        min_ele_res_pct: 70.0,
+    }
+    let en_existing_desc = effective_build_description(en_existing)
+    assert en_existing_desc.contains("; Elemental Resistances below 75% cap (cap via gear or runes)")
+}
+
+test "W6-16 fix 4: support gemId normalization and level=1 quality=0 parity" {
+    // Supports with Priority 1 .txt ItemType map from SkillGem*Support -> SupportGem*
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemCrescendoSupport") == "Metadata/Items/Gems/SupportGemCrescendo"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemCrescendoSupportTwo") == "Metadata/Items/Gems/SupportGemCrescendoTwo"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemConcentratedAreaSupport") == "Metadata/Items/Gems/SupportGemConcentratedEffect"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemAddedLightningDamageSupport") == "Metadata/Items/Gems/SupportGemLightningInfusion"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemBrutalitySupportTwo") == "Metadata/Items/Gems/SupportGemBrutalityTwo"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemAncestralCallSupport") == "Metadata/Items/Gem/SupportGemAncestralCall"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemFleetingRemnantsSupportTwo") == "Metadata/Items/Gem/SupportGemDissipateTwo"
+
+    // Supports without a .txt dump keep their supports_1.0.1.json SkillGem*Support ID
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDauntlessSupport") == "Metadata/Items/Gems/SkillGemDauntlessSupport"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDeliberationSupport") == "Metadata/Items/Gems/SkillGemDeliberationSupport"
+
+    // PobGemSpec defaults to level=1, quality=0
+    let default_sup = PobGemSpec { name: "Crescendo I", gem_id: "Metadata/Items/Gems/SkillGemCrescendoSupport" }
+    assert default_sup.level == 1i32
+    assert default_sup.quality == 0i32
+
+    // XML builder normalizes support gemIds and enforces level="1" quality="0" even if caller passed active level/quality
+    let st = PobStageSpec {
+        title: "Stage 01 Act 1 Lv16",
+        char_level: 16i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Shadow Assault",
+                gem_id: "Metadata/Items/Gem/SkillGemShadowAssault",
+                level: 5i32,
+                quality: 20i32,
+                supports: [
+                    PobGemSpec { name: "Crescendo I", gem_id: "Metadata/Items/Gems/SkillGemCrescendoSupport", level: 5i32, quality: 20i32 },
+                    PobGemSpec { name: "Concentrated Area", gem_id: "Metadata/Items/Gems/SkillGemConcentratedAreaSupport", level: 8i32, quality: 20i32 },
+                    PobGemSpec { name: "Lightning Attunement", gem_id: "Metadata/Items/Gems/SkillGemAddedLightningDamageSupport", level: 5i32, quality: 20i32 },
+                    PobGemSpec { name: "Brutality II", gem_id: "Metadata/Items/Gems/SkillGemBrutalitySupportTwo", level: 8i32, quality: 20i32 },
+                    PobGemSpec { name: "Dauntless", gem_id: "Metadata/Items/Gems/SkillGemDauntlessSupport", level: 5i32, quality: 0i32 },
+                ],
+            },
+        ],
+    }
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+    }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st], opts) else {
+        assert false
+        return ()
+    }
+    // Active gem keeps its own level & quality
+    assert xml.contains("<Gem nameSpec=\"Shadow Assault\" gemId=\"Metadata/Items/Gem/SkillGemShadowAssault\" level=\"5\" quality=\"20\" enabled=\"true\" />")
+    // Supports match golden XML gemId, level="1", quality="0"
+    assert xml.contains("<Gem nameSpec=\"Crescendo I\" gemId=\"Metadata/Items/Gems/SupportGemCrescendo\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+    assert xml.contains("<Gem nameSpec=\"Concentrated Area\" gemId=\"Metadata/Items/Gems/SupportGemConcentratedEffect\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+    assert xml.contains("<Gem nameSpec=\"Lightning Attunement\" gemId=\"Metadata/Items/Gems/SupportGemLightningInfusion\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+    assert xml.contains("<Gem nameSpec=\"Brutality II\" gemId=\"Metadata/Items/Gems/SupportGemBrutalityTwo\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+    assert xml.contains("<Gem nameSpec=\"Dauntless\" gemId=\"Metadata/Items/Gems/SkillGemDauntlessSupport\" level=\"1\" quality=\"0\" enabled=\"true\" />")
 }

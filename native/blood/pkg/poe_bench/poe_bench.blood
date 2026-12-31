@@ -13,6 +13,7 @@
 // 11. `evaluate_build_state` 20-stage eval (`poe_sim`)
 // 12. `audit_unified_results_dir` 2-pack audit (`poe_audit`)
 // 13. `format_versions_json` (`poe_versions`)
+// 14. Unified PoB2 XML + `.build` export formatting (`poe_export_core`)
 namespace sebbuild.poe_bench
 
 const REPO_ROOT: str = "../.."
@@ -977,6 +978,191 @@ pub fn bench_13_format_versions_json(mut b: std.perf.Bencher) -> u64 {
     while b.step() {
         let js = sebbuild.poe_versions.format_versions_json("0.1.0", manifests.view_of())
         acc = acc.wrapping_add(js.len())
+    }
+    acc.black_box()
+}
+
+// ---------------------------------------------------------------------------
+// 14. Unified PoB2 XML + `.build` export formatting (`poe_export_core`)
+// ---------------------------------------------------------------------------
+
+priv fn make_sample_pob_stage() -> sebbuild.poe_export_core.PobStageSpec {
+    sebbuild.poe_export_core.PobStageSpec {
+        title: "Stage 10 Chase Lv98",
+        char_level: 98i32,
+        class_id: 6i32,
+        ascend_class_id: 2i32,
+        nodes: [100i32, 101i32, 102i32, 200i32, 201i32, 202i32, 300i32],
+        ws1_nodes: [101i32, 102i32, 201i32],
+        ws2_nodes: [101i32, 103i32, 202i32],
+        asc_nodes: [300i32],
+        class_start_nodes: [100i32],
+        travel_map: [(200i32, .Int), (201i32, .Dex), (202i32, .Str)],
+        extra_mastery_effects: [
+            sebbuild.poe_export_core.PobMasteryEffect {
+                node_id: 300i32, effect_id: 49529i32, is_variant: true, is_generic_attr: false,
+            },
+        ],
+        skills: [
+            sebbuild.poe_export_core.PobSkillSpec {
+                name: "Shadow Assault",
+                gem_id: "Metadata/Items/Gems/SkillGemShadowAssault",
+                weapon_sets_mask: 3u8,
+                is_primary_eligible: true,
+                rank_role: 0i32,
+                rank_dps: 4500000.0,
+                supports: [
+                    sebbuild.poe_export_core.PobGemSpec {
+                        name: "Crescendo I", gem_id: "Metadata/Items/Gems/SupportGemCrescendo",
+                        level: 1i32, quality: 20i32,
+                    },
+                    sebbuild.poe_export_core.PobGemSpec {
+                        name: "Concentrated Area", gem_id: "Metadata/Items/Gems/SupportGemConcArea",
+                        level: 1i32, quality: 20i32,
+                    },
+                ],
+            },
+            sebbuild.poe_export_core.PobSkillSpec {
+                name: "Herald of Ice",
+                gem_id: "Metadata/Items/Gems/SkillGemHeraldOfIce",
+                weapon_sets_mask: 3u8,
+                is_primary_eligible: false,
+                rank_role: 1i32,
+                rank_dps: 120000.0,
+                supports: [],
+            },
+        ],
+        items: [
+            sebbuild.poe_export_core.PobItemEntry {
+                slot_name: "Weapon 1",
+                text: "Rarity: RARE\nShadow Dagger\nCrone Knife\nItem Level: 82\nImplicits: 0\n179% increased Physical Damage\n27% increased Attack Speed",
+            },
+            sebbuild.poe_export_core.PobItemEntry {
+                slot_name: "Body Armour",
+                text: "Rarity: RARE\nChayula Regalia\nVaal Regalia\nItem Level: 82\nImplicits: 0\n+42% to Fire Resistance\n+41% to Cold Resistance\n+40% to Lightning Resistance",
+            },
+        ],
+        use_second_weapon_set: true,
+        point_budget: 7i32,
+    }
+}
+
+priv fn make_sample_build_stage_doc() -> sebbuild.poe_export_core.BuildStageDoc {
+    let dict = sebbuild.poe_export_core.ZhTwDict.empty()
+    let items = [
+        sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Shadow Dagger", base_name: "Crone Knife", ilvl: 82i32 },
+        sebbuild.poe_types.LiteralItem { slot: .Body, rarity: .Rare, name: "Chayula Regalia", base_name: "Vaal Regalia", ilvl: 82i32 },
+        sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Rare, name: "Chaos Band", base_name: "Amethyst Ring", ilvl: 82i32 },
+    ]
+    let inv = sebbuild.poe_export_core.build_stage_inventory_slots(items, .En, dict)
+    sebbuild.poe_export_core.BuildStageDoc {
+        name: "Chase - Acolyte of Chayula",
+        author: "SebBuildPOE2",
+        link: "https://poe.ninja/poe2/pob/357e6",
+        description: "<orange>{Primary:} Shadow Assault",
+        ascendancy: "Monk2",
+        passives: [
+            sebbuild.poe_export_core.BuildPassiveEntry { id: "node_100", weapon_set: 0i32, additional_text: "<green>{Shared:} Start" },
+            sebbuild.poe_export_core.BuildPassiveEntry { id: "node_101", weapon_set: 1i32, additional_text: "<green>{Set I:} Dagger" },
+            sebbuild.poe_export_core.BuildPassiveEntry { id: "node_102", weapon_set: 2i32, additional_text: "<green>{Set II:} Swap" },
+        ],
+        skills: [
+            sebbuild.poe_export_core.BuildSkillEntry {
+                id: "Metadata/Items/Gems/SkillGemShadowAssault",
+                additional_text: "<orange>{Boss:} Shadow Assault",
+                support_skills: [
+                    sebbuild.poe_export_core.BuildSupportSkillEntry { id: "Metadata/Items/Gems/SupportGemCrescendo" },
+                    sebbuild.poe_export_core.BuildSupportSkillEntry { id: "Metadata/Items/Gems/SupportGemConcArea" },
+                ],
+            },
+        ],
+        inventory_slots: inv,
+    }
+}
+
+priv fn make_sample_export_item() -> sebbuild.poe_types.LiteralItem {
+    let it = make_sample_item(.Body, .Rare, "Chayula Regalia", "Vaal Regalia")
+    it.ilvl = 82i32
+    it.quality = 20i32
+    it.socket_count = 2i32
+    it.affixes = [
+        sebbuild.poe_types.ValidatedAffix {
+            table: "Body", mod_name: "Resplendent", is_prefix: true, level: 82i32,
+            families: ["LocalEnergyShield"], values: [110.0],
+            text: "+110 to maximum Energy Shield", affix_tier: 1i32,
+        },
+        sebbuild.poe_types.ValidatedAffix {
+            table: "Body", mod_name: "Magma", is_prefix: false, level: 78i32,
+            families: ["FireResistance"], values: [42.0],
+            text: "+42% to Fire Resistance", affix_tier: 1i32,
+        },
+    ]
+    it.augments = ["Iron Rune (Armour)"]
+    it
+}
+
+priv fn make_sample_export_jewel() -> sebbuild.poe_types.JewelRecord {
+    sebbuild.poe_types.JewelRecord {
+        kind: .FromNothing,
+        socket_nid: 19598i32,
+        name: "From Nothing",
+        base_name: "Diamond",
+        keystone_name: "Chaos Inoculation",
+        corrupt_implicit_key: "fire_res",
+        corrupt_implicit_val: 5.0,
+        is_corrupted: true,
+    }
+}
+
+pub fn bench_14a_export_pob2_xml(mut b: std.perf.Bencher) -> u64 {
+    let st = make_sample_pob_stage()
+    let opts = sebbuild.poe_export_core.PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+        player_stats: [
+            sebbuild.poe_export_core.PobStatEntry { name: "Life", value: "1" },
+            sebbuild.poe_export_core.PobStatEntry { name: "EnergyShield", value: "4200" },
+        ],
+        notes: "Benchmark PoB2 export",
+    }
+    let acc: u64 = 0u64
+    while b.step() {
+        let .Ok(xml) = sebbuild.poe_export_core.build_pob2_xml_with_weapon_sets([st.clone()], opts) else {
+            return 0u64
+        }
+        acc = acc.wrapping_add(xml.len())
+    }
+    acc.black_box()
+}
+
+pub fn bench_14b_export_build_doc_json(mut b: std.perf.Bencher) -> u64 {
+    let doc = make_sample_build_stage_doc()
+    let acc: u64 = 0u64
+    while b.step() {
+        let .Ok(js) = sebbuild.poe_export_core.assemble_build_stage_doc_json(doc) else {
+            return 0u64
+        }
+        let errs = sebbuild.poe_export_core.validate_build_doc_json(js)
+        acc = acc.wrapping_add(js.len()).wrapping_add(errs.len())
+    }
+    acc.black_box()
+}
+
+pub fn bench_14c_export_item_and_jewel_fmt(mut b: std.perf.Bencher) -> u64 {
+    let it = make_sample_export_item()
+    let jw = make_sample_export_jewel()
+    let dict = sebbuild.poe_export_core.ZhTwDict.empty()
+    let acc: u64 = 0u64
+    while b.step() {
+        let item_txt = sebbuild.poe_export_core.format_unified_pob_item(
+            it, ["+12% to all Elemental Resistances"], ["20% increased Armour, Evasion and Energy Shield"], 1.0,
+        )
+        let jw_txt = sebbuild.poe_export_core.format_pob2_jewel(jw, "Unique")
+        let (_, jw_note) = sebbuild.poe_export_core.format_build_jewel_note(jw, "Unique", .En, dict)
+        acc = acc
+            .wrapping_add(item_txt.len())
+            .wrapping_add(jw_txt.len())
+            .wrapping_add(jw_note.len())
     }
     acc.black_box()
 }

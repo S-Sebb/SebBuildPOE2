@@ -1,6 +1,10 @@
 // Unit and live integration tests for sebbuild.sebbuild_cli.
 namespace sebbuild.sebbuild_cli
 
+fn dispatch_cli(args: [str]) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks, std.sys.Stdio } {
+    dispatch_cli_streaming(args, false)
+}
+
 fn make_args(items: [str]) -> Vec<str> {
     let v = Vec.new<str>()
     for i in 0u64..items.len() {
@@ -64,7 +68,7 @@ test "parse_cli handles unified flags, aliases, and --fast safety guard" {
         _ => assert false,
     }
 
-    // --fast without --out-dir must fail unless --force-overwrite-builds is passed
+    // --fast without --out-dir must fail even when --force-overwrite-builds is passed
     let fast_no_out = try {
         let _ = parse_cli(make_args(["unified", "chayula_dagger", "--fast", "--no-upload"]).view_of())?
         true
@@ -72,6 +76,15 @@ test "parse_cli handles unified flags, aliases, and --fast safety guard" {
         CliParseError { .. } => false,
     }
     assert !fast_no_out
+
+    // --fast with empty --out-dir must also fail
+    let fast_empty_out = try {
+        let _ = parse_cli(make_args(["unified", "chayula_dagger", "--fast", "--no-upload", "--out-dir", "   "]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !fast_empty_out
 
     // --fast without --no-upload must fail even with --out-dir
     let fast_upload = try {
@@ -82,15 +95,25 @@ test "parse_cli handles unified flags, aliases, and --fast safety guard" {
     }
     assert !fast_upload
 
-    // --fast with --force-overwrite-builds and --no-upload is explicitly permitted
-    let p_force = parse_cli(make_args([
-        "unified", "chayula_dagger", "--fast", "--no-upload", "--force-overwrite-builds",
+    // --fast with --force-overwrite-builds and no --out-dir is STILL refused (cli.py safety contract)
+    let fast_force_no_out = try {
+        let _ = parse_cli(make_args([
+            "unified", "chayula_dagger", "--fast", "--no-upload", "--force-overwrite-builds",
+        ]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !fast_force_no_out
+
+    // --fast with --audit-only does not require --out-dir
+    let p_fast_audit = parse_cli(make_args([
+        "unified", "chayula_dagger", "--fast", "--audit-only",
     ]).view_of())?
-    match p_force.command {
+    match p_fast_audit.command {
         .Unified { args: ua } => {
             assert ua.fast
-            assert ua.no_upload
-            assert ua.force_overwrite_builds
+            assert ua.audit_only
         },
         _ => assert false,
     }
@@ -146,10 +169,19 @@ test "dispatch_cli returns exit code 2 on invalid args and --fast safety guard" 
         let r_fast_guard = dispatch_cli(make_args(["unified", "chayula_dagger", "--fast", "--no-upload"]).view_of())
         assert r_fast_guard.exit_code == 2u8
         assert r_fast_guard.stderr.contains("--fast requires")
+        assert !r_fast_guard.stderr.contains("error: Error:")
+
+        let r_fast_force_guard = dispatch_cli(make_args([
+            "unified", "chayula_dagger", "--fast", "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_fast_force_guard.exit_code == 2u8
+        assert r_fast_force_guard.stderr.contains("--fast requires")
+        assert !r_fast_force_guard.stderr.contains("error: Error:")
 
         let r_fast_upload = dispatch_cli(make_args(["unified", "chayula_dagger", "--fast", "--out-dir", "/tmp/x"]).view_of())
         assert r_fast_upload.exit_code == 2u8
         assert r_fast_upload.stderr.contains("--no-upload")
+        assert !r_fast_upload.stderr.contains("error: Error:")
 
         let r_missing_json = dispatch_cli(make_args([
             "unified", "chayula_dagger", "--audit-only", "--results-json", "/tmp/definitely_missing_sebbuild_results.json",
@@ -181,6 +213,185 @@ test "dispatch_cli live -V, version --json, and unified --audit-only" {
         let r_aud_j = dispatch_cli(make_args(["--repo-root", root.clone(), "unified", "maa_sword", "--audit-only", "--json"]).view_of())
         assert r_aud_j.stdout.contains("\"build_id\":\"maa_sword\"")
         assert r_aud_j.stdout.contains("\"stages_audited\":10")
+        assert r_aud_j.stdout.contains("\"passed\":")
+        assert r_aud_j.stdout.contains("\"severity_counts\":{\"CRITICAL\":")
+        assert r_aud_j.stdout.contains("\"pillar_counts\":{\"1\":")
+        assert r_aud_j.stdout.contains("\"findings\":[")
         assert r_aud_j.exit_code == 0u8 || r_aud_j.exit_code == 1u8
+
+        // Multi-stage --stages filtering on --audit-only
+        let r_aud_multi = dispatch_cli(make_args(["--repo-root", root.clone(), "unified", "chayula_dagger", "--audit-only", "--stages", "9,1", "--json"]).view_of())
+        assert r_aud_multi.stdout.contains("\"build_id\":\"chayula_dagger\"")
+        assert r_aud_multi.stdout.contains("\"stages_audited\":2")
+        assert r_aud_multi.stdout.contains("\"severity_counts\":{")
+        assert r_aud_multi.stdout.contains("\"findings\":[")
+        assert r_aud_multi.exit_code == 0u8 || r_aud_multi.exit_code == 1u8
+
+        // `all --audit-only --json` emits a single JSON array document
+        let r_aud_all = dispatch_cli(make_args(["--repo-root", root.clone(), "unified", "all", "--audit-only", "--json"]).view_of())
+        assert r_aud_all.stdout.starts_with("[{")
+        assert r_aud_all.stdout.ends_with("}]\n")
+        assert r_aud_all.exit_code == 0u8 || r_aud_all.exit_code == 1u8
     }
+}
+
+test "help_text_for_args only matches the first non-flag token" {
+    assert help_text_for_args(make_args(["-h"]).view_of()) == top_level_help_text()
+    assert help_text_for_args(make_args(["--help", "sim"]).view_of()) == top_level_help_text()
+    assert help_text_for_args(make_args(["--repo-root", "sim", "--help"]).view_of()) == top_level_help_text()
+    assert help_text_for_args(make_args(["--repo-root=version", "-h"]).view_of()) == top_level_help_text()
+    assert help_text_for_args(make_args(["unknown", "sim", "-h"]).view_of()) == top_level_help_text()
+
+    assert help_text_for_args(make_args(["version", "--help"]).view_of()) == version_help_text()
+    assert help_text_for_args(make_args(["--repo-root", "/tmp/r", "compare", "--help"]).view_of()) == compare_help_text()
+    assert help_text_for_args(make_args(["--repo-root=/tmp/r", "unified", "--results-json", "sim", "-h"]).view_of()) == unified_help_text()
+    assert help_text_for_args(make_args(["sim", "--help"]).view_of()) == sim_help_text()
+}
+
+test "compare arg edge cases and compare --json formatting" {
+    // Trailing tier after --refs when --stage is omitted
+    let p_refs_tier = parse_cli(make_args(["compare", "Cyclone", "--refs", "a.xml", "late"]).view_of())?
+    match p_refs_tier.command {
+        .Compare { args: ca } => {
+            assert ca.skill == "Cyclone"
+            assert ca.tier == "late"
+            assert ca.xml_paths.len() == 1u64 && ca.xml_paths[0] == "a.xml"
+        },
+        _ => assert false,
+    }
+
+    // Matching positional tier + --stage consumes tier instead of treating it as an XML path
+    let p_stage_tier = parse_cli(make_args(["compare", "Cyclone", "late", "--stage", "9", "a.xml"]).view_of())?
+    match p_stage_tier.command {
+        .Compare { args: ca } => {
+            assert ca.tier == "late"
+            assert ca.xml_paths.len() == 1u64 && ca.xml_paths[0] == "a.xml"
+        },
+        _ => assert false,
+    }
+
+    // Conflicting positional tier + --stage must fail
+    let conflict_ok = try {
+        let _ = parse_cli(make_args(["compare", "Cyclone", "late", "--stage", "10", "a.xml"]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !conflict_ok
+
+    // Dangling --refs with zero paths must fail
+    let dangling_refs = try {
+        let _ = parse_cli(make_args(["compare", "Cyclone", "late", "a.xml", "--refs"]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !dangling_refs
+
+    // Empty --refs= must fail
+    let empty_refs_eq = try {
+        let _ = parse_cli(make_args(["compare", "Cyclone", "late", "--refs="]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !empty_refs_eq
+
+    // compare --json emits compact JSON; default emits 2-space pretty JSON matching cli.py
+    let raw = "{\"skill\":\"Cyclone\",\"tier\":\"late\",\"empty\":{},\"arr\":[],\"msg\":\"a: b, {c}\"}"
+    let compact = format_compare_output(raw, true)
+    assert compact == "${raw}\n"
+    let pretty = format_compare_output(raw, false)
+    assert pretty.contains("{\n  \"skill\": \"Cyclone\",\n")
+    assert pretty.contains("  \"empty\": {},\n")
+    assert pretty.contains("  \"arr\": [],\n")
+    assert pretty.contains("  \"msg\": \"a: b, {c}\"\n}")
+    assert pretty.ends_with("\n")
+}
+
+test "resolve_stage_numbers supports multi-stage CSV, dedup, sorting, and errors" {
+    let empty_res = resolve_stage_numbers("chayula_dagger", make_args([]).view_of())
+    match empty_res {
+        .Ok(nums) => assert nums.is_empty(),
+        .Err(_) => assert false,
+    }
+
+    let multi_res = resolve_stage_numbers("chayula_dagger", make_args(["10", "9", "1", "9", "act2"]).view_of())
+    match multi_res {
+        .Ok(nums) => {
+            assert nums.len() == 4u64
+            assert nums[0] == 1i32
+            assert nums[1] == 2i32
+            assert nums[2] == 9i32
+            assert nums[3] == 10i32
+        },
+        .Err(_) => assert false,
+    }
+
+    let bad_num = resolve_stage_numbers("chayula_dagger", make_args(["11"]).view_of())
+    assert bad_num is .Err(_)
+
+    let bad_name = resolve_stage_numbers("chayula_dagger", make_args(["not_a_stage"]).view_of())
+    assert bad_name is .Err(_)
+}
+
+test "consistent JSON schema helpers for audit and optimize outcomes" {
+    let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    findings.push(sebbuild.poe_types.AuditFinding {
+        pillar: 1i32,
+        severity: .High,
+        stage: "late",
+        code: "TEST_HIGH",
+        message: "example \"msg\"",
+    })
+    let report = sebbuild.poe_types.UnifiedAuditReport {
+        passed: false,
+        findings: findings,
+        critical_count: 0i32,
+        high_count: 1i32,
+        medium_count: 0i32,
+        low_count: 0i32,
+        info_count: 0i32,
+    }
+    let j = format_audit_report_json_consistent("chayula_dagger", 3i32, report)
+    assert j.contains("\"build_id\":\"chayula_dagger\"")
+    assert j.contains("\"stages_audited\":3")
+    assert j.contains("\"passed\":false")
+    assert j.contains("\"severity_counts\":{\"CRITICAL\":0,\"HIGH\":1,\"MEDIUM\":0,\"LOW\":0,\"INFO\":0}")
+    assert j.contains("\"pillar_counts\":{\"1\":1,\"2\":0,\"3\":0,\"4\":0}")
+    assert j.contains("\"findings\":[{\"pillar\":1,\"severity\":\"HIGH\",\"stage\":\"late\",\"code\":\"TEST_HIGH\",\"message\":\"example \\\"msg\\\"\"}]")
+
+    let dummy_res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "chayula_dagger",
+        display_name: "Chayula Dagger",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: Vec.new<sebbuild.poe_types.UnifiedStageResult>(),
+    }
+    let outcome = sebbuild.poe_optimizer.BuildOptOutcome {
+        build_id: "chayula_dagger",
+        results: dummy_res,
+        stage_outcomes: Vec.new<sebbuild.poe_optimizer.StageOptOutcome>(),
+        results_json_path: "/tmp/custom_res.json",
+        export_dir: "/tmp/out",
+        export_summary: .None,
+        audit_report: .Some(report),
+        pob_ehp_passed: true,
+        total_elapsed_ms: 42u64,
+    }
+    let oj = format_opt_outcome_json(outcome)
+    assert oj.contains("\"build_id\":\"chayula_dagger\"")
+    assert oj.contains("\"stages_audited\":0")
+    assert oj.contains("\"passed\":false")
+    assert oj.contains("\"results_json_path\":\"/tmp/custom_res.json\"")
+    assert oj.contains("\"severity_counts\":{\"CRITICAL\":0,\"HIGH\":1,\"MEDIUM\":0,\"LOW\":0,\"INFO\":0}")
+    assert oj.contains("\"pillar_counts\":{\"1\":1,\"2\":0,\"3\":0,\"4\":0}")
+    assert oj.contains("\"findings\":[{\"pillar\":1,\"severity\":\"HIGH\"")
+
+    // resolve_target_results_path preserves single path and prefixes multi-target filename
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+    assert resolve_target_results_path(spec, "/tmp/out", .Some("/tmp/r/out.json"), false) == "/tmp/r/out.json"
+    assert resolve_target_results_path(spec, "/tmp/out", .Some("/tmp/r/out.json"), true) == "/tmp/r/chayula_dagger_out.json"
 }

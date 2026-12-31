@@ -289,8 +289,10 @@ test "live tree-1.0.0.json ascendancy meta, MC options, variant states, subtrees
     ctx_chaos.has_chaos_dmg = true
     let d2 = dead_ascendancy_node_ids(raw, [NODE_THREADS_OF_CHAOS], ctx_chaos, empty_unm)
     assert d2.len() == 0u64
-    let d3 = dead_ascendancy_node_ids(raw, [NODE_THREADS_OF_CHAOS, NODE_CHAYULAS_GIFT], ctx_no_chaos, empty_unm)
+    let d3 = dead_ascendancy_node_ids(raw, [NODE_THREADS_OF_CHAOS, NODE_WAKING_DREAM], ctx_no_chaos, empty_unm)
     assert !contains_i32(d3.view_of(), NODE_THREADS_OF_CHAOS)
+    let d4 = dead_ascendancy_node_ids(raw, [NODE_THREADS_OF_CHAOS, NODE_CHAYULAS_GIFT], ctx_no_chaos, empty_unm)
+    assert contains_i32(d4.view_of(), NODE_THREADS_OF_CHAOS)
 
     // ascendancy_subtrees for Duelist1 (includes MC variants, <=1 sibling per parent, <= max_pts)
     let subs_d1 = ascendancy_subtrees(raw, meta, "Duelist1", 4i32, empty_unm)
@@ -477,4 +479,37 @@ test "tree_hygiene, shortest_path_hops, socket radius bonuses, fill, and repair 
         }
         .None => {}
     }
+}
+
+priv fn assert_raw_node_name(raw: sebbuild.poe_tree_data.RawTreeData, nid: i32, expected: str) {
+    let ri = match raw.id_to_raw_idx.lookup(nid) {
+        .Some(v) => v,
+        .None => {
+            assert false
+            0i32
+        }
+    }
+    let nd = raw.nodes[ri.to_u64()]
+    assert nd.name == expected
+}
+
+test "ascendancy node ID constants match tree-1.0.0.json names" {
+    let path = "../../data/reference/tree-1.0.0.json"
+    let raw = provide { std.sys.SystemFs } { sebbuild.poe_tree_data.load_raw_tree(path)? }
+
+    assert NODE_MANIFOLD_MASTER == 50042i32
+    assert NODE_THREADS_OF_CHAOS == 3781i32
+    assert NODE_CHAYULAS_GIFT == 59759i32
+    assert NODE_WAKING_DREAM == 50098i32
+    assert NODE_LUCID_DREAMING == 52395i32
+    assert NODE_BLADE_OF_NIGHT_ASC == 34567i32
+    assert NODE_KEEPER_OF_THE_FLAME == 18826i32
+
+    assert_raw_node_name(raw, NODE_MANIFOLD_MASTER, "Manifold Master")
+    assert_raw_node_name(raw, NODE_THREADS_OF_CHAOS, "Threads of Chaos")
+    assert_raw_node_name(raw, NODE_CHAYULAS_GIFT, "Chayula's Gift")
+    assert_raw_node_name(raw, NODE_WAKING_DREAM, "Waking Dream")
+    assert_raw_node_name(raw, NODE_LUCID_DREAMING, "Lucid Dreaming")
+    assert_raw_node_name(raw, NODE_BLADE_OF_NIGHT_ASC, "Archon of Chayula")
+    assert_raw_node_name(raw, NODE_KEEPER_OF_THE_FLAME, "Order of the Keepers")
 }

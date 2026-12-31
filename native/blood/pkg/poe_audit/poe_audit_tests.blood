@@ -65,6 +65,15 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         assert !has_finding_code(ch_rep.findings.view_of(), "LOW_MOVE_SPEED")
         // W23 Bug #5: explicit En locale must NEVER trigger UNLOCALIZED_ZH_TW.
         assert !has_finding_code(ch_rep.findings.view_of(), "UNLOCALIZED_ZH_TW")
+        // W7-03: real EXPOSURE_OVERCAP_LOW & THIN_ATTR_MARGIN fire on Chayula; P4 stays 0.
+        assert has_finding_code(ch_rep.findings.view_of(), "EXPOSURE_OVERCAP_LOW")
+        assert count_finding_code(ch_rep.findings.view_of(), "EXPOSURE_OVERCAP_LOW") == 10i32
+        assert has_finding_code(ch_rep.findings.view_of(), "THIN_ATTR_MARGIN")
+        assert !has_finding_code(ch_rep.findings.view_of(), "INVALID_POB_LINK")
+        assert !has_finding_code(ch_rep.findings.view_of(), "BANNED_UNIQUE_EQUIPPED")
+        assert !has_finding_code(ch_rep.findings.view_of(), "DEAD_ARCHETYPE_PASSIVE")
+        assert !has_finding_code(ch_rep.findings.view_of(), "OFFHAND_WITHOUT_MAINHAND")
+        assert !has_finding_code(ch_rep.findings.view_of(), "TWO_HAND_WITH_OFFHAND")
 
         // Verify expected pre-regen findings on Master at Arms Sword zh_TW pack.
         assert !ma_rep.passed
@@ -77,6 +86,16 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         assert has_finding_code(ma_rep.findings.view_of(), "POB_EHP_BELOW_FLOOR")
         assert has_finding_code(ma_rep.findings.view_of(), "BUILD_PASSIVES_MISMATCH")
         assert has_finding_code(ma_rep.findings.view_of(), "XML_PASSIVES_MISMATCH")
+        // W7-03: per-slot XML parity checks match Python audit.py on maa_sword_zh_tw.
+        assert count_finding_code(ma_rep.findings.view_of(), "XML_ITEM_MISMATCH") == 62i32
+        assert count_finding_code(ma_rep.findings.view_of(), "XML_EXTRA_PASSIVE") == 10i32
+        assert count_finding_code(ma_rep.findings.view_of(), "XML_SUPPORTS_MISMATCH") == 24i32
+        assert count_finding_code(ma_rep.findings.view_of(), "XML_EXTRA_SKILL") == 37i32
+        // Duelist class overrides prevent false DEAD_ARCHETYPE_PASSIVE findings; Weapon1 mirrors into WS2.
+        assert !has_finding_code(ma_rep.findings.view_of(), "DEAD_ARCHETYPE_PASSIVE")
+        assert !has_finding_code(ma_rep.findings.view_of(), "ZERO_BOSS_LIFE_RECOVERY")
+        assert has_finding_code(ma_rep.findings.view_of(), "EXPOSURE_OVERCAP_LOW")
+        assert !has_finding_code(ma_rep.findings.view_of(), "INVALID_POB_LINK")
         assert !has_finding_code(ma_rep.findings.view_of(), "DISALLOWED_CLEAR_SKILL")
         assert !has_finding_code(ma_rep.findings.view_of(), "ITEM_RARITY_BELOW_FLOOR")
         assert !has_finding_code(ma_rep.findings.view_of(), "BOOTS_MS_BELOW_FLOOR")
@@ -209,4 +228,228 @@ test "W23 Bug #5 explicit spec.export_locale drives zh_TW leak check without sni
     // Explicit .ZhTw locale MUST flag UNLOCALIZED_ZH_TW.
     let rep_zh = sebbuild.poe_audit_core.audit_unified_results(res, [], [doc], [], .ZhTw)
     assert has_finding_code(rep_zh.findings.view_of(), "UNLOCALIZED_ZH_TW")
+}
+
+fn make_synth_stage(
+    snum: i32,
+    sname: str,
+    tier: sebbuild.poe_types.StageTier,
+    asc: str,
+    asc_nodes: [i32],
+    items: [sebbuild.poe_types.LiteralItem],
+    skills: [sebbuild.poe_types.EquippedSkill],
+    exp_dps: f64,
+) -> sebbuild.poe_types.UnifiedStageResult {
+    let asc_v = Vec.new<i32>()
+    for n in asc_nodes { asc_v.push(n) }
+    let it_v = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for it in items { it_v.push(it.clone()) }
+    let sk_v = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    for sk in skills { sk_v.push(sk.clone()) }
+    sebbuild.poe_types.UnifiedStageResult {
+        stage_num: snum,
+        stage_name: sname.clone(),
+        tier: tier,
+        state: sebbuild.poe_types.BuildState {
+            build_id: "synth",
+            stage_num: snum,
+            stage_name: sname.clone(),
+            char_lv: 95i32,
+            class_name: "Monk",
+            ascendancy: asc.clone(),
+            shared_nodes: [],
+            ws1_nodes: [],
+            ws2_nodes: [],
+            ws3_nodes: [],
+            asc_nodes: asc_v,
+            disconnected_nodes: [],
+            travel_attrs: [],
+            items: it_v,
+            skills: sk_v,
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "",
+            primary_clear_skill: "",
+        },
+        sim: sebbuild.poe_types.SimResult {
+            legal: true, legality_errors: [],
+            boss_dps: 1000.0, clear_dps: 1000.0, exp_clear_dps: exp_dps, objective: 1.0,
+            effective_pool: 20000.0, sim_ehp_ws1: 20000.0, sim_ehp_ws2: 20000.0, sim_ehp_min: 20000.0,
+            move_speed_pct: 25.0, item_rarity_pct: 50.0, spirit_total: 100.0, spirit_reserved: 60.0,
+            total_cost_div: 0.0, fun_score: 100.0, fun_criteria_met: 6i32,
+            boss_oom_events: 0i32, clear_oom_events: 0i32,
+            boss_timeline: sebbuild.poe_types.TimelineReport {
+                dps: 1000.0, avg_hit: 500.0, hits_per_s: 2.0, total_damage: 10000.0, duration_s: 10.0,
+                oom_events: 0i32, min_mana_pct: 80.0, min_life_pct: 90.0,
+                freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+            },
+            clear_timeline: sebbuild.poe_types.TimelineReport {
+                dps: 1000.0, avg_hit: 500.0, hits_per_s: 2.0, total_damage: 10000.0, duration_s: 10.0,
+                oom_events: 0i32, min_mana_pct: 80.0, min_life_pct: 90.0,
+                freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+            },
+            exp_timeline: sebbuild.poe_types.TimelineReport {
+                dps: exp_dps, avg_hit: 500.0, hits_per_s: 2.0, total_damage: 10000.0, duration_s: 10.0,
+                oom_events: 0i32, min_mana_pct: 80.0, min_life_pct: 90.0,
+                freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+            },
+            def_ws1: sebbuild.poe_types.DefenseSummary {
+                phys_max_hit: 5000.0, fire_max_hit: 5000.0, cold_max_hit: 5000.0, light_max_hit: 5000.0,
+                ele_max_hit: 5000.0, chaos_max_hit: 5000.0, phys_ehp: 20000.0, ele_ehp: 20000.0,
+                chaos_ehp: 20000.0, total_ehp: 20000.0, effective_pool: 20000.0,
+            },
+            def_ws2: sebbuild.poe_types.DefenseSummary {
+                phys_max_hit: 5000.0, fire_max_hit: 5000.0, cold_max_hit: 5000.0, light_max_hit: 5000.0,
+                ele_max_hit: 5000.0, chaos_max_hit: 5000.0, phys_ehp: 20000.0, ele_ehp: 20000.0,
+                chaos_ehp: 20000.0, total_ehp: 20000.0, effective_pool: 20000.0,
+            },
+        },
+        elapsed_s: 0.0,
+        respec_from_prev: 0i32,
+        passive_audit_complete: true,
+    }
+}
+
+test "W7-03 un-stubbed context checks fire on violations" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
+        let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
+        let empty_nids: [i32; 0] = []
+        let (ov_k, ov_t) = build_class_override_maps(res.raw_tree, "Monk")
+
+        // 1. ATTR_DEFICIT, ZERO_ATTR_MARGIN, THIN_ATTR_MARGIN via real attr_margin_min
+        let bad_req_item = sebbuild.poe_types.LiteralItem {
+            slot: .Body,
+            rarity: .Rare,
+            name: "Heavy Plate",
+            base_name: "Ornate Ringmail",
+            req_str: 50i32,
+            cost_div: 500.0,
+            anoint_node: 12345i32,
+        }
+        let sr_def = make_synth_stage(9i32, "Late", .Late, "Acolyte of Chayula", empty_nids, [bad_req_item], empty_skills, 0.0)
+        let res_def = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2", build_id: "synth", display_name: "Synth",
+            class_name: "Monk", tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [sr_def.clone()],
+        }
+        let wm_def = compute_stage_ws_metrics(sr_def.state, .Late, 9i32, res, ov_k, ov_t)
+        assert wm_def.attr_margin_min < 0i32
+        assert !wm_def.has_boss_life_recovery
+        assert !wm_def.has_boss_es_recovery
+
+        let extras = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_extra_items(sr_def, sebbuild.poe_specs.find_stage_by_num(spec, 9i32), wm_def, true, res, mut extras)
+        assert has_finding_code(extras.view_of(), "NON_AMULET_ANOINT_LEAK")
+        assert has_finding_code(extras.view_of(), "EMPTY_RUNE_SOCKETS")
+        assert has_finding_code(extras.view_of(), "EXPOSURE_OVERCAP_LOW")
+        assert has_finding_code(extras.view_of(), "UNBACKED_CONFIG_FLAG")
+
+        let ctxs = build_stage_contexts(spec, res_def, [], res, [wm_def], ov_k, ov_t)
+        let rep_def = sebbuild.poe_audit_core.audit_unified_results(res_def, ctxs.view_of(), [], [], .En)
+        assert has_finding_code(rep_def.findings.view_of(), "ATTR_DEFICIT")
+        assert has_finding_code(rep_def.findings.view_of(), "ZERO_BOSS_LIFE_RECOVERY")
+        assert has_finding_code(rep_def.findings.view_of(), "LOW_EXP_CLEAR_DPS")
+
+        // 2. ZERO_ATTR_MARGIN when Monk base STR (7) == req_str (7), and THIN_ATTR_MARGIN when req_str (4) -> +3
+        let zero_req_item = sebbuild.poe_types.LiteralItem {
+            slot: .Gloves, rarity: .Rare, name: "Exact Gloves", base_name: "War Wraps", req_str: 7i32,
+        }
+        let wm_zero = compute_stage_ws_metrics(
+            make_synth_stage(9i32, "Late", .Late, "", empty_nids, [zero_req_item], empty_skills, 500.0).state,
+            .Late, 9i32, res, ov_k, ov_t,
+        )
+        assert wm_zero.attr_margin_min == 0i32
+        let thin_req_item = sebbuild.poe_types.LiteralItem {
+            slot: .Gloves, rarity: .Rare, name: "Thin Gloves", base_name: "War Wraps", req_str: 4i32,
+        }
+        let wm_thin = compute_stage_ws_metrics(
+            make_synth_stage(9i32, "Late", .Late, "", empty_nids, [thin_req_item], empty_skills, 500.0).state,
+            .Late, 9i32, res, ov_k, ov_t,
+        )
+        assert wm_thin.attr_margin_min == 3i32
+
+        // 3. OFFHAND_WITHOUT_MAINHAND, TWO_HAND_WITH_OFFHAND, BANNED_UNIQUE_EQUIPPED
+        let oh_dag = sebbuild.poe_types.LiteralItem {
+            slot: .Offhand1, rarity: .Rare, name: "Stray Dagger", base_name: "Simple Dagger",
+        }
+        let loreweave = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Loreweave", base_name: "Elegant Ringmail",
+        }
+        let sr_oh = make_synth_stage(8i32, "Mid", .Mid, "", empty_nids, [oh_dag, loreweave], empty_skills, 500.0)
+        let extras_oh = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_extra_items(sr_oh, .None, wm_zero, false, res, mut extras_oh)
+        assert has_finding_code(extras_oh.view_of(), "OFFHAND_WITHOUT_MAINHAND")
+        assert has_finding_code(extras_oh.view_of(), "BANNED_UNIQUE_EQUIPPED")
+
+        let mh_2h = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Rare, name: "Big Sword", base_name: "Greatsword",
+        }
+        let oh_sw = sebbuild.poe_types.LiteralItem {
+            slot: .Offhand1, rarity: .Rare, name: "Side Dagger", base_name: "Simple Dagger",
+        }
+        let sr_2h = make_synth_stage(8i32, "Mid", .Mid, "", empty_nids, [mh_2h, oh_sw], empty_skills, 500.0)
+        let extras_2h = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_extra_items(sr_2h, .None, wm_zero, false, res, mut extras_2h)
+        assert has_finding_code(extras_2h.view_of(), "TWO_HAND_WITH_OFFHAND")
+
+        // 4. CAMPAIGN_ASC_REGRESSION on Act 2 -> Act 3 (0 respec cap)
+        let st2 = make_synth_stage(2i32, "Act 2", .Campaign, "Acolyte of Chayula", [100i32], empty_items, empty_skills, 100.0).state
+        let st3 = make_synth_stage(3i32, "Act 3", .Campaign, "Invoker", [200i32], empty_items, empty_skills, 100.0).state
+        assert check_campaign_asc_regression(st2, st3, sebbuild.poe_specs.find_stage_by_num(spec, 3i32))
+
+        // 5. PER_SLOT_BUDGET_EXCEEDED via synthetic high cost item on Early (per_slot_cap > 0)
+        let exp_item = sebbuild.poe_types.LiteralItem {
+            slot: .Boots, rarity: .Rare, name: "Expensive Boots", base_name: "Drakeskin Boots", cost_div: 500.0,
+        }
+        let sr_bud = make_synth_stage(7i32, "Early", .Early, "", empty_nids, [exp_item], empty_skills, 100.0)
+        let res_bud = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2", build_id: "synth", display_name: "Synth",
+            class_name: "Monk", tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [sr_bud],
+        }
+        let res_no_econ = AuditResources {
+            repo_root: res.repo_root.clone(),
+            raw_tree: res.raw_tree.clone(),
+            topology: empty_topology(),
+            node_str_to_raw_id: Map.new<str, i32>(),
+            gem_db: empty_gem_db(),
+            econ_db: sebbuild.poe_economy.EconomyDb.empty(),
+            zh_rev_bases: Map.new<str, str>(),
+            zh_rev_uniques: Map.new<str, str>(),
+            zh_rev_skills: Map.new<str, str>(),
+            base_item_classes: Map.new<str, str>(),
+            base_socket_limits: Map.new<str, i32>(),
+            base_bejewelled: Set.new<str>(),
+            aug_iir_map: Map.new<str, f64>(),
+            has_tree: false,
+            has_gems: false,
+            has_econ: false,
+        }
+        let ctxs_bud = build_stage_contexts(spec, res_bud, [], res_no_econ, [], Map.new<i32, bool>(), Map.new<i32, i32>())
+        assert ctxs_bud[0u64].per_slot_cap_div > 0.0
+        assert ctxs_bud[0u64].max_item_cost_div == 500.0
+        let rep_bud = sebbuild.poe_audit_core.audit_unified_results(res_bud, ctxs_bud.view_of(), [], [], .En)
+        assert has_finding_code(rep_bud.findings.view_of(), "PER_SLOT_BUDGET_EXCEEDED")
+
+        // 6. INVALID_POB_LINK via validate_pob_links_map
+        let bad_links = Map.new<str, str>()
+        bad_links.insert("chayula_dagger", "not-a-url")
+        let link_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+        validate_pob_links_map(bad_links, "chayula_dagger", [], mut link_findings)
+        assert has_finding_code(link_findings.view_of(), "INVALID_POB_LINK")
+
+        let good_links = Map.new<str, str>()
+        good_links.insert("chayula_dagger", "https://poe.ninja/poe2/pob/357e6")
+        let mismatch_doc = sebbuild.poe_audit_core.Pillar4BuildDoc {
+            stage_num: 1i32, stage_name: "Act 1", description: "",
+            link: "https://poe.ninja/poe2/pob/WRONG",
+            passive_ids: [], skill_names: [], item_names: [], tooltip_blobs: [], known_unequipped_skills: [],
+        }
+        let link_findings2 = Vec.new<sebbuild.poe_types.AuditFinding>()
+        validate_pob_links_map(good_links, "chayula_dagger", [mismatch_doc], mut link_findings2)
+        assert has_finding_code(link_findings2.view_of(), "INVALID_POB_LINK")
+    }
 }

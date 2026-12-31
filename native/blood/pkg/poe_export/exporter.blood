@@ -402,19 +402,142 @@ fn lookup_skill_meta(name: str, gem_lv: i32, gem_db: sebbuild.poe_gems.GemDB) ->
     }
 }
 
-fn lookup_support_meta(name: str, gem_db: sebbuild.poe_gems.GemDB) -> (str, i32) {
+fn lookup_support_meta_with_ids(
+    name: str,
+    gem_db: sebbuild.poe_gems.GemDB,
+    sup_gem_ids: Map<str, str>,
+) -> (str, i32) {
     match sebbuild.poe_gems.get_support_by_name(gem_db, name) {
         .Some(sid) => {
             let sup = gem_db.supports[sid.to_u64()]
-            let mid = if !sup.metadata_id.is_empty() { sup.metadata_id.clone() } else { name.clone() }
+            let pob_id = sup_gem_ids.lookup(name) ?? ""
+            let mid = if !pob_id.is_empty() {
+                pob_id
+            } else if !sup.metadata_id.is_empty() {
+                sup.metadata_id.clone()
+            } else {
+                name.clone()
+            }
             let tier = sup.tier.to_i32()
             let req_lv = sebbuild.poe_mechanics.support_tier_min_level(if tier > 0i32 { tier } else { 1i32 })
             if req_lv < 1i32 { req_lv = 1i32 }
             if req_lv > 100i32 { req_lv = 100i32 }
             (mid, req_lv)
         }
-        .None => (name.clone(), 1i32),
+        .None => {
+            let pob_id = sup_gem_ids.lookup(name) ?? name.clone()
+            (pob_id, 1i32)
+        }
     }
+}
+
+fn lookup_support_meta(name: str, gem_db: sebbuild.poe_gems.GemDB) -> (str, i32) {
+    let empty_ids = Map.new<str, str>()
+    lookup_support_meta_with_ids(name, gem_db, empty_ids)
+}
+
+fn is_gem_ident_byte(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) ||
+    (b >= 97u8 && b <= 122u8) ||
+    (b >= 48u8 && b <= 57u8) ||
+    b == 95u8
+}
+
+fn is_ascii_ws_byte(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+// Extract `ItemType\s*\n?\s*(Metadata/Items/Gems?/[A-Za-z0-9_]+)` matching core/gem_meta.py:103.
+fn extract_item_type_metadata_id(txt: str) -> Option<str> {
+    let label = "ItemType"
+    let n = txt.len()
+    let search_from = 0u64
+    while search_from < n {
+        let idx = find_substr(txt, label, search_from)
+        let .Some(pos) = idx else { return .None }
+        let p = pos + label.len()
+        let prev_ok = pos == 0u64 || !is_gem_ident_byte(txt.byte(pos - 1u64))
+        if prev_ok && p < n && is_ascii_ws_byte(txt.byte(p)) {
+            while p < n && is_ascii_ws_byte(txt.byte(p)) {
+                p = p + 1u64
+            }
+            let pref = if p + 20u64 <= n && txt[p..(p + 20u64)] == "Metadata/Items/Gems/" {
+                "Metadata/Items/Gems/"
+            } else if p + 19u64 <= n && txt[p..(p + 19u64)] == "Metadata/Items/Gem/" {
+                "Metadata/Items/Gem/"
+            } else {
+                ""
+            }
+            if !pref.is_empty() {
+                let start = p
+                let end = p + pref.len()
+                while end < n && is_gem_ident_byte(txt.byte(end)) {
+                    end = end + 1u64
+                }
+                if end > start + pref.len() {
+                    return .Some(txt[start..end].clone())
+                }
+            }
+        }
+        search_from = pos + label.len()
+    }
+    .None
+}
+
+// Load PoB2/game support gemId overrides from Priority-1 `data/poe2db_1.0/` dumps:
+// matches `supports_1.0.1.json` slugs against `<slug>.txt` `ItemType` headers.
+fn load_support_pob_gem_ids(poe2db_dir: str) -> Map<str, str> needs { std.sys.Fs } {
+    let out = Map.new<str, str>()
+    let txt_files = Set.new<str>()
+    let entries_opt: Option<Vec<std.sys.DirEntry>> = try {
+        .Some(std.sys.Fs.list(poe2db_dir)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+    let .Some(entries) = entries_opt else { return out }
+    for e in entries {
+        if e.name.ends_with(".txt") {
+            let _ = txt_files.insert(e.name.clone())
+        }
+    }
+
+    let json_path = std.path.join(poe2db_dir, "supports_1.0.1.json")
+    let raw_opt: Option<Vec<u8>> = try {
+        .Some(std.sys.Fs.read(json_path)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+    let .Some(raw) = raw_opt else { return out }
+
+    let _ok = try {
+        let root = std.json.Cursor.new(raw.view_of())
+        match root.opt_field("supports")? {
+            .Some(arr) => {
+                if arr.kind()? == .Array {
+                    let it = arr
+                    while it.next_elem()? is .Some(elem) {
+                        if elem.kind()? != .Object { continue }
+                        let nm = elem.str_or("name", "")?
+                        let slug = elem.str_or("slug", "")?
+                        if nm.is_empty() || slug.is_empty() { continue }
+                        let fname = "${slug}.txt"
+                        if txt_files.contains(fname) {
+                            if read_text_opt(std.path.join(poe2db_dir, fname)) is .Some(txt) {
+                                if extract_item_type_metadata_id(txt) is .Some(mid) {
+                                    out.insert(nm, mid)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .None => {}
+        }
+        true
+    } catch {
+        std.json.Bad { .. } => false,
+    }
+    out
 }
 
 fn skill_tooltip(
@@ -694,13 +817,86 @@ fn push_passive_entry(
     })
 }
 
-pub fn build_stage_build_doc_with_ids(
+fn baseline_inv_text_local(slot: sebbuild.poe_types.ItemSlot, locale: sebbuild.poe_types.ExportLocale) -> str {
+    if locale == .ZhTw {
+        match slot {
+            .LifeFlask1 => "<green>{基準藥劑：}生命藥劑（依階段掉落替換為瞬回生命藥劑）",
+            .ManaFlask1 => "<green>{基準藥劑：}魔力藥劑（依階段掉落替換為瞬回魔力藥劑）",
+            _ => "<green>{基準護符：}護符（依階段掉落替換為解控護符）",
+        }
+    } else {
+        match slot {
+            .LifeFlask1 => "<green>{Baseline Flask:} Life Flask (upgrade from drops to an instant Life Flask)",
+            .ManaFlask1 => "<green>{Baseline Flask:} Mana Flask (upgrade from drops to an instant Mana Flask)",
+            _ => "<green>{Baseline Charm:} Charm (upgrade from drops to a Freeze/Bleed-clearing Charm)",
+        }
+    }
+}
+
+fn build_stage_inventory_slots_with_items(
+    items: [sebbuild.poe_types.LiteralItem],
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    locale: sebbuild.poe_types.ExportLocale,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
+) -> Vec<sebbuild.poe_export_core.BuildInventorySlot> {
+    let ws3_blocks = Vec.new<str>()
+    for it in items {
+        if it.slot == .Weapon3 || it.slot == .Offhand3 {
+            let hdr = if locale == .ZhTw {
+                let side = if it.slot == .Weapon3 { "主手" } else { "副手" }
+                "<rgb(255, 220, 110)>{套裝 III（${side}）：}"
+            } else {
+                let side = if it.slot == .Weapon3 { "Main Hand" } else { "Off Hand" }
+                "<rgb(255, 220, 110)>{Weapon Set III (${side}):}"
+            }
+            let ws3_imps = lookup_base_implicits(it, item_db_opt)
+            ws3_blocks.push("${hdr}\n${sebbuild.poe_export_core.item_slot_tooltip(it, ws3_imps.view_of(), locale, zh_dict)}")
+        }
+    }
+
+    let out = Vec.new<sebbuild.poe_export_core.BuildInventorySlot>()
+    let has_life = false
+    let has_mana = false
+    let has_charm = false
+
+    for it in items {
+        if it.slot == .LifeFlask1 { has_life = true }
+        if it.slot == .ManaFlask1 { has_mana = true }
+        if it.slot == .Charm1 { has_charm = true }
+        if sebbuild.poe_export_core.slot_to_inventory_id(it.slot) is .Some((inv_id, sx, sy)) {
+            let imps = lookup_base_implicits(it, item_db_opt)
+            let tip = sebbuild.poe_export_core.item_slot_tooltip(it, imps.view_of(), locale, zh_dict)
+            let final_tip = if it.slot == .Weapon1 && ws3_blocks.len() > 0u64 {
+                "${tip}\n${std.text.join(ws3_blocks, "\n")}"
+            } else {
+                tip
+            }
+            let uname = if it.rarity == .Unique { it.name.clone() } else { "" }
+            out.push(sebbuild.poe_export_core.make_inventory_slot(inv_id, final_tip, sx, sy, 1i32, 100i32, uname))
+        }
+    }
+
+    if !has_life {
+        out.push(sebbuild.poe_export_core.make_inventory_slot("Flask1", baseline_inv_text_local(.LifeFlask1, locale), 0i32, 0i32, 1i32, 100i32, ""))
+    }
+    if !has_mana {
+        out.push(sebbuild.poe_export_core.make_inventory_slot("Flask1", baseline_inv_text_local(.ManaFlask1, locale), 1i32, 0i32, 1i32, 100i32, ""))
+    }
+    if !has_charm {
+        out.push(sebbuild.poe_export_core.make_inventory_slot("Charm1", baseline_inv_text_local(.Charm1, locale), 0i32, 0i32, 1i32, 100i32, ""))
+    }
+    out
+}
+
+fn build_stage_build_doc_full(
     spec: sebbuild.poe_types.BuildSpec,
     stage_res: sebbuild.poe_types.UnifiedStageResult,
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
     gem_db: sebbuild.poe_gems.GemDB,
     zh_dict: sebbuild.poe_export_core.ZhTwDict,
     node_str_ids: Map<i32, str>,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    sup_gem_ids: Map<str, str>,
     pob_link: str,
 ) -> str {
     let st = stage_res.state
@@ -773,7 +969,7 @@ pub fn build_stage_build_doc_with_ids(
         let (sk_id, sk_req_lv) = lookup_skill_meta(eq.name, eq.gem_lv, gem_db)
         let sup_entries = Vec.new<sebbuild.poe_export_core.BuildSupportSkillEntry>()
         for sn in eq.supports {
-            let (sup_id, sup_req_lv) = lookup_support_meta(sn, gem_db)
+            let (sup_id, sup_req_lv) = lookup_support_meta_with_ids(sn, gem_db, sup_gem_ids)
             sup_entries.push(sebbuild.poe_export_core.BuildSupportSkillEntry {
                 id: sup_id,
                 level_interval_lo: sup_req_lv,
@@ -790,8 +986,8 @@ pub fn build_stage_build_doc_with_ids(
         })
     }
 
-    // Build inventory slots (all 17 slots + WS3 tooltips + baseline flask/charm)
-    let inv_slots = sebbuild.poe_export_core.build_stage_inventory_slots(st.items.view_of(), loc, zh_dict)
+    // Build inventory slots (all 17 slots + base implicits + WS3 tooltips + baseline flask/charm)
+    let inv_slots = build_stage_inventory_slots_with_items(st.items.view_of(), item_db_opt, loc, zh_dict)
     let desc = state_derived_description(spec, stage_res, loc, gem_db, zh_dict)
 
     let doc = sebbuild.poe_export_core.BuildStageDoc {
@@ -810,6 +1006,19 @@ pub fn build_stage_build_doc_with_ids(
     }
 }
 
+pub fn build_stage_build_doc_with_ids(
+    spec: sebbuild.poe_types.BuildSpec,
+    stage_res: sebbuild.poe_types.UnifiedStageResult,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    gem_db: sebbuild.poe_gems.GemDB,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
+    node_str_ids: Map<i32, str>,
+    pob_link: str,
+) -> str {
+    let empty_sup_ids = Map.new<str, str>()
+    build_stage_build_doc_full(spec, stage_res, raw_tree, gem_db, zh_dict, node_str_ids, .None, empty_sup_ids, pob_link)
+}
+
 pub fn build_stage_build_doc(
     spec: sebbuild.poe_types.BuildSpec,
     stage_res: sebbuild.poe_types.UnifiedStageResult,
@@ -826,14 +1035,73 @@ pub fn build_stage_build_doc(
 // 2. PoB2 Multi-Stage XML Builder (with campaign quest <Input> injection)
 // ---------------------------------------------------------------------------
 
+fn is_ascii_digit_byte(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+fn range_dash_len(s: str, pos: u64) -> u64 {
+    let n = s.len()
+    if pos < n && s.byte(pos) == 45u8 {
+        return 1u64
+    }
+    // UTF-8 en-dash (E2 80 93) or em-dash (E2 80 94)
+    if pos + 2u64 < n && s.byte(pos) == 0xE2u8 && s.byte(pos + 1u64) == 0x80u8 {
+        let b2 = s.byte(pos + 2u64)
+        if b2 == 0x93u8 || b2 == 0x94u8 {
+            return 3u64
+        }
+    }
+    0u64
+}
+
+// Normalize PoE2DB `(lo-hi)` / `(lo—hi)` implicit roll ranges to their midpoint (matching catalog.py:4459).
+fn normalize_implicit_range(raw: str) -> str {
+    let n = raw.len()
+    let out = std.bytes.Bytes.with_capacity(n + 8u64)
+    let i = 0u64
+    while i < n {
+        if raw.byte(i) == 40u8 {
+            let p = i + 1u64
+            let lo_start = p
+            while p < n && (is_ascii_digit_byte(raw.byte(p)) || raw.byte(p) == 46u8) {
+                p = p + 1u64
+            }
+            let lo_end = p
+            if lo_end > lo_start {
+                let dlen = range_dash_len(raw, p)
+                if dlen > 0u64 {
+                    let hi_start = p + dlen
+                    let q = hi_start
+                    while q < n && (is_ascii_digit_byte(raw.byte(q)) || raw.byte(q) == 46u8) {
+                        q = q + 1u64
+                    }
+                    if q > hi_start && q < n && raw.byte(q) == 41u8 {
+                        let lo_opt: Option<f64> = try { .Some(std.num.parse_f64(raw[lo_start..lo_end])?) } catch { std.Malformed { .. } => .None }
+                        let hi_opt: Option<f64> = try { .Some(std.num.parse_f64(raw[hi_start..q])?) } catch { std.Malformed { .. } => .None }
+                        if lo_opt is .Some(lo) && hi_opt is .Some(hi) {
+                            let mid = (lo + hi) * 0.5
+                            out.push_str(sebbuild.poe_export_core.fmt_num_compact(mid))
+                            i = q + 1u64
+                            continue
+                        }
+                    }
+                }
+            }
+        }
+        out.push_byte(raw.byte(i))
+        i = i + 1u64
+    }
+    out.to_str() ?? raw.clone()
+}
+
 fn lookup_base_implicits(item: sebbuild.poe_types.LiteralItem, item_db_opt: Option<sebbuild.poe_items.ItemDatabase>) -> Vec<str> {
     let out = Vec.new<str>()
     let .Some(idb) = item_db_opt else { return out }
-    if idb.base_by_name.lookup_str(item.base_name) is .Some(bid) {
+    if idb.find_base(item.base_name) is .Some(bid) {
         let bi = bid.to_u64()
         if bi < idb.bases.len() {
             for ln in idb.bases[bi].implicit_lines {
-                out.push(ln.clone())
+                out.push(normalize_implicit_range(ln))
             }
         }
     }
@@ -964,12 +1232,13 @@ fn inject_campaign_config_xml(xml_raw: str, cc: sebbuild.poe_types.CampaignChoic
     out.to_str() ?? xml_raw
 }
 
-fn build_pob_stage_spec(
+fn build_pob_stage_spec_full(
     spec: sebbuild.poe_types.BuildSpec,
     sr: sebbuild.poe_types.UnifiedStageResult,
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
     gem_db: sebbuild.poe_gems.GemDB,
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    sup_gem_ids: Map<str, str>,
     force_ws: Option<u8>,
 ) -> sebbuild.poe_export_core.PobStageSpec {
     let st = sr.state
@@ -1000,12 +1269,13 @@ fn build_pob_stage_spec(
         }
         let sups = Vec.new<sebbuild.poe_export_core.PobGemSpec>()
         for sn in eq.supports {
-            let (sup_id, _) = lookup_support_meta(sn, gem_db)
+            let (sup_id, _) = lookup_support_meta_with_ids(sn, gem_db, sup_gem_ids)
+            // PoB2 support gems default to level="1", quality="0" (core/stage_export.py:903-904).
             sups.push(sebbuild.poe_export_core.PobGemSpec {
                 name: sn.clone(),
                 gem_id: sup_id,
-                level: if eq.gem_lv > 20i32 { 20i32 } else { eq.gem_lv },
-                quality: eq.quality,
+                level: 1i32,
+                quality: 0i32,
                 enabled: true,
             })
         }
@@ -1118,12 +1388,13 @@ fn build_pob_stage_spec(
     }
 }
 
-pub fn build_unified_pob2_xml_with_items(
+fn build_unified_pob2_xml_full(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
     gem_db: sebbuild.poe_gems.GemDB,
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    sup_gem_ids: Map<str, str>,
     force_ws: Option<u8>,
 ) -> str {
     let nstages = results.stages.len()
@@ -1136,7 +1407,7 @@ pub fn build_unified_pob2_xml_with_items(
     for i in 0u64..nstages {
         let sr = results.stages[i]
         let stage_spec = find_stage_spec_for_res(spec, sr)
-        pob_stages.push(build_pob_stage_spec(spec, sr, raw_tree, gem_db, item_db_opt, force_ws))
+        pob_stages.push(build_pob_stage_spec_full(spec, sr, raw_tree, gem_db, item_db_opt, sup_gem_ids, force_ws))
 
         let eq_names = Vec.new<str>()
         let ws3_skills = Vec.new<str>()
@@ -1199,6 +1470,18 @@ pub fn build_unified_pob2_xml_with_items(
         .Err(_) => return "",
     }
     inject_campaign_config_xml(xml_raw, last_sr.state.campaign_choices)
+}
+
+pub fn build_unified_pob2_xml_with_items(
+    spec: sebbuild.poe_types.BuildSpec,
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    gem_db: sebbuild.poe_gems.GemDB,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    force_ws: Option<u8>,
+) -> str {
+    let empty_sup_ids = Map.new<str, str>()
+    build_unified_pob2_xml_full(spec, results, raw_tree, gem_db, item_db_opt, empty_sup_ids, force_ws)
 }
 
 pub fn build_unified_pob2_xml(
@@ -1615,6 +1898,24 @@ fn serialize_manifest_json(
     out.to_str() ?? "{}\n"
 }
 
+fn resolve_manifest_id(spec: sebbuild.poe_types.BuildSpec, output_dir: str) -> str {
+    let flavor = std.path.host_flavor()
+    let fallback = try {
+        std.path.file_name_in(flavor, output_dir)?
+    } catch {
+        std.NotFound { .. } => spec.build_id.clone(),
+    }
+    let canonical = spec.build_dir.trim()
+    if !canonical.is_empty() {
+        return try {
+            std.path.file_name_in(flavor, canonical)?
+        } catch {
+            std.NotFound { .. } => fallback,
+        }
+    }
+    fallback
+}
+
 pub fn export_unified_build(
     repo_root: str,
     spec: sebbuild.poe_types.BuildSpec,
@@ -1627,6 +1928,7 @@ pub fn export_unified_build(
     let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
     let node_str_ids = load_node_str_ids(rpaths.tree_json)
     let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+    let sup_gem_ids = load_support_pob_gem_ids(rpaths.poe2db_dir)
     let zh_path = std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json")
     let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(zh_path)
     let item_db_opt: Option<sebbuild.poe_items.ItemDatabase> = try {
@@ -1641,7 +1943,7 @@ pub fn export_unified_build(
     std.sys.Fs.make_dir_all(pob_dir)?
 
     // 1. Build & write PoB2 XML + .pob2.txt share code (with trailing '\n')
-    let xml_text = build_unified_pob2_xml_with_items(spec, results, raw_tree, gem_db, item_db_opt, .None)
+    let xml_text = build_unified_pob2_xml_full(spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .None)
     let stem = "${spec.build_id}_1.0"
     let xml_path = std.path.join(pob_dir, "${stem}.xml")
     let code_path = std.path.join(pob_dir, "${stem}.pob2.txt")
@@ -1682,7 +1984,7 @@ pub fn export_unified_build(
     let build_files = Vec.new<str>()
     for sr in results.stages {
         let st_spec = find_stage_spec_for_res(spec, sr)
-        let doc_json = build_stage_build_doc_with_ids(spec, sr, raw_tree, gem_db, zh_dict, node_str_ids, pob_link)
+        let doc_json = build_stage_build_doc_full(spec, sr, raw_tree, gem_db, zh_dict, node_str_ids, item_db_opt, sup_gem_ids, pob_link)
         let fpath = std.path.join(stages_dir, stage_filename(spec, st_spec))
         write_file_atomic(fpath, "${doc_json}\n")?
         build_files.push(fpath)
@@ -1698,11 +2000,7 @@ pub fn export_unified_build(
             std.sys.IoError { .. } => "0.1.0",
             std.Malformed { .. } => "0.1.0",
         }
-        let out_id = try {
-            std.path.file_name_in(std.path.host_flavor(), output_dir)?
-        } catch {
-            std.NotFound { .. } => spec.build_id.clone(),
-        }
+        let out_id = resolve_manifest_id(spec, output_dir)
         let asc_id = if spec.allowed_ascendancies.len() > 0u64 { spec.allowed_ascendancies[0] } else { "" }
         let asc_disp = sebbuild.poe_export_core.loc_ascendancy(asc_id, .En)
         let manifest_json = serialize_manifest_json(out_id, spec, m_ver, proj_ver, asc_disp, build_files.len())

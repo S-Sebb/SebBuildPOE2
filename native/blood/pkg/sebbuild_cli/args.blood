@@ -75,7 +75,7 @@ pub fn compare_help_text() -> str {
 }
 
 pub fn unified_help_text() -> str {
-    "usage: sebbuild unified [-h] [--stages STAGES | --stage N] [--out-dir DIR | --output-dir DIR]\n                        [--results-json FILE] [--fast] [--workers N] [--no-upload]\n                        [--skip-pob-ehp] [--audit-only] [--export-only]\n                        [--seed-from-results] [--json] [--force-overwrite-builds]\n                        [--repo-root PATH]\n                        {chayula_dagger,maa_sword,all}\n\nRun the unified PoE2 1.0+ optimizer, exporter, and 4-pillar auditor.\n"
+    "usage: sebbuild unified [-h] [--stages STAGES | --stage N] [--out-dir DIR | --output-dir DIR]\n                        [--results-json FILE] [--fast] [--workers N] [--no-upload]\n                        [--skip-pob-ehp] [--audit-only] [--export-only]\n                        [--seed-from-results] [--json] [--force-overwrite-builds]\n                        [--repo-root PATH]\n                        {chayula_dagger,maa_sword,all}\n\nRun the unified PoE2 1.0+ optimizer, exporter, and 4-pillar auditor.\n\nNote: --fast without --audit-only always requires an explicit --out-dir/--output-dir\nand --no-upload so committed builds/ are never overwritten or uploaded.\n"
 }
 
 pub fn sim_help_text() -> str {
@@ -215,21 +215,39 @@ priv fn parse_compare_args(args: [str], start: u64, init_repo_root: Option<str>)
     let stage_opt: Option<i32> = .None
     let as_json = false
     let in_refs = false
+    let refs_pending = false
+    let end_of_flags = false
     let i = start
     while i < args.len() {
         let a = args[i]
-        if a == "-h" || a == "--help" {
+        if !end_of_flags && a == "--" {
+            if refs_pending {
+                fail parse_err("argument --refs: expected at least one path")
+            }
+            end_of_flags = true
+            in_refs = false
+            i = i + 1u64
+        } else if !end_of_flags && (a == "-h" || a == "--help") {
             return ParsedCli { repo_root: repo_root, command: .Help }
-        } else if a == "--json" {
+        } else if !end_of_flags && a == "--json" {
+            if refs_pending {
+                fail parse_err("argument --refs: expected at least one path")
+            }
             as_json = true
             in_refs = false
             i = i + 1u64
-        } else if a == "--repo-root" || a.starts_with("--repo-root=") {
+        } else if !end_of_flags && (a == "--repo-root" || a.starts_with("--repo-root=")) {
+            if refs_pending {
+                fail parse_err("argument --refs: expected at least one path")
+            }
             let (v, next_i) = take_flag_value(args, i, "--repo-root")?
             repo_root = .Some(v)
             in_refs = false
             i = next_i
-        } else if a == "--stage" || a.starts_with("--stage=") {
+        } else if !end_of_flags && (a == "--stage" || a.starts_with("--stage=")) {
+            if refs_pending {
+                fail parse_err("argument --refs: expected at least one path")
+            }
             let (v, next_i) = take_flag_value(args, i, "--stage")?
             let st = parse_positive_i32(v, "--stage")?
             if st != 9i32 && st != 10i32 {
@@ -238,24 +256,45 @@ priv fn parse_compare_args(args: [str], start: u64, init_repo_root: Option<str>)
             stage_opt = .Some(st)
             in_refs = false
             i = next_i
-        } else if a.starts_with("--refs=") {
+        } else if !end_of_flags && a.starts_with("--refs=") {
+            if refs_pending {
+                fail parse_err("argument --refs: expected at least one path")
+            }
             let v = str_slice(a, 7u64, a.len())
             let parts = std.text.split(v, ",")
+            let added = 0u64
             for j in 0u64..parts.len() {
                 let p = parts[j].trim()
                 if !p.is_empty() {
                     refs.push(p.clone())
+                    added = added + 1u64
                 }
+            }
+            if added == 0u64 {
+                fail parse_err("argument --refs: expected at least one path")
             }
             in_refs = false
             i = i + 1u64
-        } else if a == "--refs" {
+        } else if !end_of_flags && a == "--refs" {
+            if refs_pending {
+                fail parse_err("argument --refs: expected at least one path")
+            }
             in_refs = true
+            refs_pending = true
             i = i + 1u64
-        } else if a.starts_with("-") && a != "-" {
+        } else if !end_of_flags && a.starts_with("-") && a != "-" {
             fail parse_err("unrecognized arguments: ${a}")
         } else if in_refs {
-            refs.push(a.clone())
+            if stage_opt is .None && positionals.len() == 1u64 && is_valid_compare_tier(a) {
+                if refs_pending {
+                    fail parse_err("argument --refs: expected at least one path")
+                }
+                positionals.push(a.clone())
+                in_refs = false
+            } else {
+                refs.push(a.clone())
+                refs_pending = false
+            }
             i = i + 1u64
         } else {
             positionals.push(a.clone())
@@ -263,6 +302,9 @@ priv fn parse_compare_args(args: [str], start: u64, init_repo_root: Option<str>)
         }
     }
 
+    if refs_pending {
+        fail parse_err("argument --refs: expected at least one path")
+    }
     if positionals.is_empty() {
         fail parse_err("compare: the following arguments are required: skill")
     }
@@ -276,7 +318,14 @@ priv fn parse_compare_args(args: [str], start: u64, init_repo_root: Option<str>)
     match stage_opt {
         .Some(st) => {
             tier = if st == 9i32 { "late" } else { "chase" }
-            for j in 1u64..positionals.len() {
+            let xml_start = 1u64
+            if positionals.len() >= 2u64 && is_valid_compare_tier(positionals[1]) {
+                if positionals[1] != tier {
+                    fail parse_err("compare: conflicting tier '${positionals[1]}' and --stage ${st}")
+                }
+                xml_start = 2u64
+            }
+            for j in xml_start..positionals.len() {
                 xml_paths.push(positionals[j].clone())
             }
         },
@@ -414,17 +463,25 @@ priv fn parse_unified_args(args: [str], start: u64, init_repo_root: Option<str>)
 
     // Exact --fast safety guard matching src/sebbuild_poe2/cli.py:
     // NEVER overwrite committed builds/ or upload to poe.ninja when --fast is passed!
+    // --force-overwrite-builds is NOT allowed to bypass this safety contract.
     if fast && !audit_only {
-        if out_dir is .None && !force_overwrite_builds {
-            fail parse_err("Error: --fast requires an explicit --out-dir (or --output-dir) so live builds/ are never overwritten.")
+        let has_non_empty_out = match out_dir {
+            .Some(d) => !d.trim().is_empty(),
+            .None => false,
+        }
+        if !has_non_empty_out {
+            if force_overwrite_builds {
+                fail parse_err("--fast requires an explicit --out-dir (or --output-dir) so live builds/ are never overwritten (--force-overwrite-builds cannot bypass this guard).")
+            }
+            fail parse_err("--fast requires an explicit --out-dir (or --output-dir) so live builds/ are never overwritten.")
         }
         if !no_upload {
-            fail parse_err("Error: --fast builds cannot be uploaded to poe.ninja (pass --no-upload).")
+            fail parse_err("--fast builds cannot be uploaded to poe.ninja (pass --no-upload).")
         }
     }
 
     if audit_only && export_only {
-        fail parse_err("Error: --audit-only and --export-only are mutually exclusive.")
+        fail parse_err("--audit-only and --export-only are mutually exclusive.")
     }
 
     ParsedCli {
@@ -559,13 +616,28 @@ pub fn parse_cli(args: [str]) -> ParsedCli fails { CliParseError } {
 }
 
 // Helper to detect which subcommand help to show when -h/--help was passed.
+// Only inspects the first non-flag token (skipping top-level flag values like --repo-root PATH).
 pub fn help_text_for_args(args: [str]) -> str {
-    for i in 0u64..args.len() {
+    let i = 0u64
+    while i < args.len() {
         let a = args[i]
-        if a == "version" { return version_help_text() }
-        if a == "compare" { return compare_help_text() }
-        if a == "unified" { return unified_help_text() }
-        if a == "sim" { return sim_help_text() }
+        if a == "-h" || a == "--help" {
+            return top_level_help_text()
+        } else if a == "--repo-root" {
+            i = i + 2u64
+        } else if a.starts_with("--repo-root=") {
+            i = i + 1u64
+        } else if a.starts_with("-") {
+            i = i + 1u64
+        } else {
+            return match a {
+                "version" => version_help_text(),
+                "compare" => compare_help_text(),
+                "unified" => unified_help_text(),
+                "sim" => sim_help_text(),
+                _ => top_level_help_text(),
+            }
+        }
     }
     top_level_help_text()
 }

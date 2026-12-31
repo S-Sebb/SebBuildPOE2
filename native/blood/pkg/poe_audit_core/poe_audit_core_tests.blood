@@ -405,3 +405,259 @@ test "format_audit_summary_json emits exact baseline envelope" {
     assert js.contains("\"stages\":[\"Act 1\",\"Act 2\",\"Chase\"]")
     assert js.contains("\"locked_node_counts\":{\"Act 1\":0,\"Act 2\":15,\"Chase\":6}")
 }
+
+test "pillar 4 short English leak detection and whitelist" {
+    let leaks = find_english_leaks_zh_tw("傷害 for 目標, +50 dmg, the end! <span class=\"ignored\">body</span> PoE2 PoB2 WS1 1a foo_the")
+    assert str_vec_contains(leaks.view_of(), "for")
+    assert str_vec_contains(leaks.view_of(), "dmg")
+    assert str_vec_contains(leaks.view_of(), "the")
+    assert str_vec_contains(leaks.view_of(), "end")
+    assert str_vec_contains(leaks.view_of(), "body")
+    assert !str_vec_contains(leaks.view_of(), "span")
+    assert !str_vec_contains(leaks.view_of(), "class")
+    assert !str_vec_contains(leaks.view_of(), "ignored")
+    assert !str_vec_contains(leaks.view_of(), "PoE")
+    assert !str_vec_contains(leaks.view_of(), "PoB")
+    assert !str_vec_contains(leaks.view_of(), "a")
+
+    // Long English words from prompt are also detected.
+    let long_leaks = find_english_leaks_zh_tw("with from into that this when while your gain more less")
+    assert str_vec_contains(long_leaks.view_of(), "with")
+    assert str_vec_contains(long_leaks.view_of(), "from")
+    assert str_vec_contains(long_leaks.view_of(), "into")
+    assert str_vec_contains(long_leaks.view_of(), "that")
+    assert str_vec_contains(long_leaks.view_of(), "this")
+    assert str_vec_contains(long_leaks.view_of(), "when")
+    assert str_vec_contains(long_leaks.view_of(), "while")
+    assert str_vec_contains(long_leaks.view_of(), "your")
+
+    // Clean zh_TW text with only allowed tokens and markup tags has 0 leaks.
+    let clean = find_english_leaks_zh_tw("使用 PoB2 與 PoE2 匯出連結 http://ninja <b>ok</b>")
+    assert clean.is_empty()
+}
+
+test "pillar 4 XML parity, build tooltips, and export structure helpers" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Morior Invictus", base_name: "Grand Regalia", ilvl: 82i32,
+    })
+
+    // XML items parity: Body wrong unique name -> XML_ITEM_MISMATCH; Boots missing -> XML_ITEMS_MISSING.
+    let xml_items: Vec<XmlItemEntry> = [
+        XmlItemEntry { slot: "Weapon 1", item_text: "Rarity: RARE\nFast Dagger\nSimple Dagger" },
+        XmlItemEntry { slot: "Body Armour", item_text: "Rarity: UNIQUE\nWrong Chest\nGrand Regalia" },
+    ]
+    let f_items = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_items_parity("Chase", sr.state.items.view_of(), xml_items.view_of(), mut f_items)
+    assert has_code(f_items.view_of(), "XML_ITEM_MISMATCH")
+    assert has_code(f_items.view_of(), "XML_ITEMS_MISSING")
+
+    // XML extra passives: node 999 not allocated and not a quest reward -> XML_EXTRA_PASSIVE.
+    let f_pass = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_extra_passives(sr.state, "Chase", [1i32, 2i32, 3i32, 777i32, 999i32], [777i32], mut f_pass)
+    assert has_code(f_pass.view_of(), "XML_EXTRA_PASSIVE")
+
+    // Clean passives with quest reward node -> no finding.
+    let f_pass_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_extra_passives(sr.state, "Chase", [1i32, 2i32, 3i32, 777i32], [777i32], mut f_pass_ok)
+    assert !has_code(f_pass_ok.view_of(), "XML_EXTRA_PASSIVE")
+
+    // XML skills & supports parity: wrong support + extra skill.
+    let xml_skills: Vec<XmlSkillEntry> = [
+        XmlSkillEntry { name: "Shadow Assault", supports: ["Wrong Support"], ws_mask: 2u8 },
+        XmlSkillEntry { name: "Flicker Strike", supports: ["Ancestral Call"], ws_mask: 1u8 },
+        XmlSkillEntry { name: "Ghost Extra", supports: [], ws_mask: 1u8 },
+    ]
+    let f_sk = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_skills_and_supports_parity(sr.state, "Chase", xml_skills.view_of(), mut f_sk)
+    assert has_code(f_sk.view_of(), "XML_SUPPORTS_MISMATCH")
+    assert has_code(f_sk.view_of(), "XML_EXTRA_SKILL")
+
+    // Build item tooltips: localized name passes, mismatched tooltip fails.
+    let doc_slots: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "基底：簡易匕首", loc_name: "簡易匕首" },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "Wrong tooltip blob", loc_name: "綁帶長靴" },
+        BuildDocSlotTooltip { slot_key: "BodyArmour1", tooltip: "傳奇：Morior Invictus" },
+    ]
+    let f_tt = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Chase", sr.state.items.view_of(), doc_slots.view_of(), mut f_tt)
+    assert has_code(f_tt.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH")
+    assert f_tt.len() == 1u64
+
+    // Export structure: missing export dir emits only EXPORT_DIR_MISSING.
+    let f_exp1 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_export_structure(ExportStructureSnapshot { export_dir_exists: false }, mut f_exp1)
+    assert has_code(f_exp1.view_of(), "EXPORT_DIR_MISSING")
+    assert f_exp1.len() == 1u64
+
+    // Export structure: missing stages dir, pob dir.
+    let f_exp2 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_export_structure(ExportStructureSnapshot {
+        export_dir_exists: true,
+        stages_dir_exists: false,
+        pob_dir_exists: false,
+        has_pob_xml: false,
+    }, mut f_exp2)
+    assert has_code(f_exp2.view_of(), "MISSING_STAGES_DIR")
+    assert has_code(f_exp2.view_of(), "MISSING_POB_DIR")
+
+    // Export structure: missing build file, missing pob xml, itemset/skillset count mismatch.
+    let f_exp3 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_export_structure(ExportStructureSnapshot {
+        export_dir_exists: true,
+        stages_dir_exists: true,
+        missing_build_files: [("Act 1", "stages/01_act1.build")],
+        pob_dir_exists: true,
+        has_pob_xml: false,
+    }, mut f_exp3)
+    assert has_code(f_exp3.view_of(), "MISSING_BUILD_FILE")
+    assert has_code(f_exp3.view_of(), "MISSING_POB_XML")
+
+    let f_exp4 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_export_structure(ExportStructureSnapshot {
+        export_dir_exists: true,
+        stages_dir_exists: true,
+        pob_dir_exists: true,
+        has_pob_xml: true,
+        expected_stage_count: 10i32,
+        xml_itemset_count: 8i32,
+        xml_skillset_count: 9i32,
+    }, mut f_exp4)
+    assert has_code(f_exp4.view_of(), "XML_ITEMSET_COUNT_MISMATCH")
+    assert has_code(f_exp4.view_of(), "XML_SKILLSET_COUNT_MISMATCH")
+}
+
+test "pillar 1 offhand and two-hand handedness rules incl Giants Blood" {
+    let classes: Vec<ItemClassEntry> = [
+        ItemClassEntry { base_name: "Simple Dagger", item_class: "Daggers" },
+        ItemClassEntry { base_name: "Great Axe", item_class: "Two Hand Axes" },
+        ItemClassEntry { base_name: "Crude Bow", item_class: "Bows" },
+        ItemClassEntry { base_name: "Broadhead Quiver", item_class: "Quivers" },
+        ItemClassEntry { base_name: "Tower Shield", item_class: "Shields" },
+    ]
+    // Offhand1 Dagger without Weapon1 -> OFFHAND_WITHOUT_MAINHAND
+    let sr1 = make_clean_stage(5i32, "Early", .Early)
+    sr1.state.items = [
+        sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "OH", base_name: "Simple Dagger" },
+    ]
+    let f1 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_offhand_and_twohand_rules(sr1.state, "Early", classes.view_of(), mut f1)
+    assert has_code(f1.view_of(), "OFFHAND_WITHOUT_MAINHAND")
+
+    // Two-hand in offhand & two-hand with shield without Giant's Blood.
+    let sr2 = make_clean_stage(5i32, "Early", .Early)
+    sr2.state.items = [
+        sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "MH", base_name: "Great Axe" },
+        sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "OH", base_name: "Great Axe" },
+    ]
+    let f2 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_offhand_and_twohand_rules(sr2.state, "Early", classes.view_of(), mut f2)
+    assert has_code(f2.view_of(), "TWO_HAND_IN_OFFHAND")
+    assert has_code(f2.view_of(), "TWO_HAND_WITH_OFFHAND")
+
+    // With Giant's Blood allocated on WS1, Two Hand Axe dual wield is legal.
+    sr2.state.ws1_nodes.push(sebbuild.poe_types.KS_GIANTS_BLOOD)
+    let f2_gb = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_offhand_and_twohand_rules(sr2.state, "Early", classes.view_of(), mut f2_gb)
+    assert f2_gb.is_empty()
+
+    // Bow + Quiver is legal.
+    let sr3 = make_clean_stage(5i32, "Early", .Early)
+    sr3.state.items = [
+        sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Bow", base_name: "Crude Bow" },
+        sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "Quiv", base_name: "Broadhead Quiver" },
+    ]
+    let f3 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_offhand_and_twohand_rules(sr3.state, "Early", classes.view_of(), mut f3)
+    assert f3.is_empty()
+}
+
+test "pillar 1 banned uniques, budget, jewels, affix families, lineage, exposure, sockets, boots ms, anoint leak" {
+    let sr = make_clean_stage(9i32, "Late", .Late)
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Loreweave", base_name: "Elegant Ringmail", ilvl: 82i32,
+    })
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Unique, name: "Astramentis", base_name: "Stellar Amulet", ilvl: 82i32, cost_div: 50.0,
+    })
+    // Banned & budget uniques
+    let f_u = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_banned_and_budget_uniques(sr.state, "Late", .Late, [], [], mut f_u)
+    assert has_code(f_u.view_of(), "BANNED_UNIQUE_EQUIPPED")
+    assert has_code(f_u.view_of(), "UNIQUE_BUDGET_EXCEEDED")
+
+    // Jewel loadout rules: unallocated socket, duplicate socket, Heroic+Undying mutual exclusion, >3 GrandSpectrum.
+    sr.state.jewels = [
+        sebbuild.poe_types.JewelRecord { kind: .HeroicTragedy, socket_nid: 1i32, name: "Heroic", base_name: "Timeless Jewel" },
+        sebbuild.poe_types.JewelRecord { kind: .UndyingHate, socket_nid: 1i32, name: "Undying", base_name: "Timeless Jewel" },
+        sebbuild.poe_types.JewelRecord { kind: .GrandSpectrum, socket_nid: 999i32, name: "GS1", base_name: "Ruby" },
+        sebbuild.poe_types.JewelRecord { kind: .GrandSpectrum, socket_nid: 2i32, name: "GS2", base_name: "Emerald" },
+        sebbuild.poe_types.JewelRecord { kind: .GrandSpectrum, socket_nid: 3i32, name: "GS3", base_name: "Sapphire" },
+        sebbuild.poe_types.JewelRecord { kind: .GrandSpectrum, socket_nid: 4i32, name: "GS4", base_name: "Ruby" },
+    ]
+    let f_j = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_jewel_loadout_rules(sr.state, "Late", 4i32, mut f_j)
+    assert has_code(f_j.view_of(), "JEWEL_LOADOUT_ILLEGAL")
+    assert f_j.len() >= 4u64
+
+    // Affix family collision
+    sr.state.items[0u64].affixes = [
+        sebbuild.poe_types.ValidatedAffix { table: "w", mod_name: "NaturalIAS", is_prefix: false, level: 50i32, families: ["AttackSpeed"], values: [20.0], text: "20% increased Attack Speed" },
+        sebbuild.poe_types.ValidatedAffix { table: "e", mod_name: "EssenceIAS", is_prefix: false, level: 50i32, families: ["attackspeed"], values: [15.0], text: "15% increased Attack Speed" },
+    ]
+    let f_af = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_affix_family_collisions(sr.state, "Late", mut f_af)
+    assert has_code(f_af.view_of(), "AFFIX_FAMILY_COLLISION")
+
+    // Unobtainable lineage support
+    sr.state.skills[0u64].supports.push("Brutus' Brain")
+    let f_lin = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_unobtainable_lineage_supports(sr.state, "Late", [], mut f_lin)
+    assert has_code(f_lin.view_of(), "UNOBTAINABLE_LINEAGE")
+
+    // Exposure overcap LOW & unbacked assume_surrounded MEDIUM
+    let f_ex = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_exposure_overcap_and_config(
+        sr.state,
+        "Late",
+        .Late,
+        ExposureConfigInput { ws1_fire_raw: 90.0, assume_surrounded: true },
+        mut f_ex,
+    )
+    assert has_code(f_ex.view_of(), "EXPOSURE_OVERCAP_LOW")
+    assert has_code(f_ex.view_of(), "UNBACKED_CONFIG_FLAG")
+    assert f_ex[0u64].severity == .Low
+    assert f_ex[1u64].severity == .Medium
+
+    // Empty rune sockets
+    sr.state.items[0u64].socket_count = 2i32
+    sr.state.items[0u64].augments = []
+    let f_sock = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_empty_rune_sockets(sr.state, "Late", .Late, mut f_sock)
+    assert has_code(f_sock.view_of(), "EMPTY_RUNE_SOCKETS")
+
+    // Boots missing MS
+    let f_ms = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_boots_missing_ms(sr.state, "Late", 0.0, mut f_ms)
+    assert has_code(f_ms.view_of(), "BOOTS_MISSING_MS")
+
+    // Boots with STAT_MOVE_SPEED delta pass
+    sr.state.items[1u64].global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MOVE_SPEED, val: 30.0 }]
+    let f_ms_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_boots_missing_ms(sr.state, "Late", 0.0, mut f_ms_ok)
+    assert f_ms_ok.is_empty()
+
+    // Non-amulet anoint leak (Weapon1 fails, Raven-Touched Helmet exempt, Amulet allowed)
+    sr.state.items[0u64].anoint_node = 12345i32
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Raven Helm", base_name: "Greathelm",
+        anoint_node: 555i32, notes: "raven-touched",
+    })
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Am", base_name: "Jade Amulet", anoint_node: 999i32,
+    })
+    let f_an = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_non_amulet_anoint_leak(sr.state, "Late", mut f_an)
+    assert has_code(f_an.view_of(), "NON_AMULET_ANOINT_LEAK")
+    assert f_an.len() == 1u64
+}

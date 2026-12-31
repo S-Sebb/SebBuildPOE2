@@ -625,3 +625,91 @@ test "W6-05 SupportEffect carries all 11 typed multiplier and mechanic fields" {
     assert approx_eq(ah.hit_and_run_more_speed, 0.0, 0.0001)
     assert approx_eq(ah.crescendo_non_final_inc_as, 0.0, 0.0001)
 } }
+
+test "SkillSpec weapon_class_mask and requires_dual_wield populated from Priority-1 datamine (W7-09)" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+    let wc_daggers = 1u32 << 0u32
+    let wc_1hs = 1u32 << 2u32
+    let wc_2hs = 1u32 << 3u32
+    let wc_qstaff = 1u32 << 8u32
+    let wc_bows = 1u32 << 11u32
+    let wc_xbows = 1u32 << 12u32
+    let wc_talismans = 1u32 << 16u32
+    let wc_melee = (1u32 << 11u32) - 1u32
+    let wc_martial = wc_melee | wc_bows | wc_xbows
+
+    // Swords (1H or 2H)
+    for name in ["Eviscerate", "Slicing Winds", "Cyclone", "Bloodied Blade", "Rain of Steel", "Rending Dash", "Sand Scour", "Sandblast", "Seething Metal"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.weapon_class_mask == (wc_1hs | wc_2hs)
+        assert !sk.requires_dual_wield
+    }
+
+    // Two Hand Swords only
+    for name in ["Infernal Step", "Blade Plunge", "Fangs of Agnar", "Worldcutter"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.weapon_class_mask == wc_2hs
+        assert !sk.requires_dual_wield
+    }
+
+    // One Hand Swords: Sword Slash (not DW) vs Gladiator's Prowess (DW required)
+    let sw_slash = db.skills[(get_skill_by_name(db, "Sword Slash") ?? 65535u16).to_u64()]
+    assert sw_slash.weapon_class_mask == wc_1hs
+    assert !sw_slash.requires_dual_wield
+
+    let glad = db.skills[(get_skill_by_name(db, "Gladiator's Prowess") ?? 65535u16).to_u64()]
+    assert glad.weapon_class_mask == wc_1hs
+    assert glad.requires_dual_wield
+
+    // Daggers: non-DW vs Duplicity (DW required)
+    for name in ["Shadow Assault", "Whirling Blades", "Blade of Night", "Dagger Stab", "Shroud", "Viper Strike"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.weapon_class_mask == wc_daggers
+        assert !sk.requires_dual_wield
+    }
+    let dup = db.skills[(get_skill_by_name(db, "Duplicity") ?? 65535u16).to_u64()]
+    assert dup.weapon_class_mask == wc_daggers
+    assert dup.requires_dual_wield
+
+    // Bows
+    let la = db.skills[(get_skill_by_name(db, "Lightning Arrow") ?? 65535u16).to_u64()]
+    assert la.weapon_class_mask == wc_bows
+    assert !la.requires_dual_wield
+
+    // Quarterstaves (multi-line Requires:)
+    for name in ["Hand of Chayula", "Mantra of Destruction"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.weapon_class_mask == wc_qstaff
+        assert !sk.requires_dual_wield
+    }
+
+    // Any non-Talisman Melee Martial Weapon (must match WC_MELEE_MASK, NOT WC_TALISMANS)
+    for name in ["Conduit of the Stormy Seas", "Forge of the Molten One", "Hollow Resonance", "Tempest of the Snowy Peaks"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.weapon_class_mask == wc_melee
+        assert (sk.weapon_class_mask & wc_talismans) == 0u32
+        assert !sk.requires_dual_wield
+    }
+
+    // Any Martial Weapon (including multi-line Requires:)
+    for name in ["Herald of Ash", "Herald of Blood", "Herald of Chayula", "Herald of Ice", "Herald of Thunder", "Wind Dancer", "Void Illusion"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.weapon_class_mask == wc_martial
+        assert !sk.requires_dual_wield
+    }
+
+    // Aggregate sanity counts across loaded SkillSpecs
+    let restricted_count = 0u64
+    let dw_count = 0u64
+    for sk in db.skills {
+        if sk.weapon_class_mask != 0u32 {
+            restricted_count = restricted_count + 1u64
+        }
+        if sk.requires_dual_wield {
+            dw_count = dw_count + 1u64
+        }
+    }
+    assert restricted_count == 60u64
+    assert dw_count == 2u64
+} }

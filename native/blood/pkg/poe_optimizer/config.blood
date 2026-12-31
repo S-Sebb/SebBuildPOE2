@@ -12,6 +12,8 @@ pub struct OptimizeOptions {
     pub progress_verbose: bool = false,
     pub threads: u64 = 1u64,
     pub out_dir: Option<str> = .None,
+    pub stage_filters: Vec<i32> = Vec.new(),
+    pub results_json_override: str = "",
 }
 
 pub fn OptimizeOptions.default() -> OptimizeOptions {
@@ -24,6 +26,8 @@ pub fn OptimizeOptions.default() -> OptimizeOptions {
         progress_verbose: false,
         threads: 4u64,
         out_dir: .None,
+        stage_filters: Vec.new<i32>(),
+        results_json_override: "",
     }
 }
 
@@ -37,6 +41,8 @@ pub fn OptimizeOptions.fast_opts() -> OptimizeOptions {
         progress_verbose: false,
         threads: 1u64,
         out_dir: .None,
+        stage_filters: Vec.new<i32>(),
+        results_json_override: "",
     }
 }
 
@@ -50,6 +56,8 @@ pub fn OptimizeOptions.full_opts(threads: u64) -> OptimizeOptions {
         progress_verbose: true,
         threads: if threads > 0u64 { threads } else { 4u64 },
         out_dir: .None,
+        stage_filters: Vec.new<i32>(),
+        results_json_override: "",
     }
 }
 

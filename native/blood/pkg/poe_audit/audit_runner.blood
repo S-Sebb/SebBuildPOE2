@@ -39,6 +39,10 @@ pub struct AuditResources {
     pub zh_rev_bases: Map<str, str>,
     pub zh_rev_uniques: Map<str, str>,
     pub zh_rev_skills: Map<str, str>,
+    pub base_item_classes: Map<str, str>,
+    pub base_socket_limits: Map<str, i32>,
+    pub base_bejewelled: Set<str>,
+    pub aug_iir_map: Map<str, f64>,
     pub has_tree: bool,
     pub has_gems: bool,
     pub has_econ: bool,
@@ -74,6 +78,7 @@ pub struct JsonStageSimMeta {
     pub boots_ms_pct: f64,
     pub equip_item_rarity_pct: f64,
     pub primary_clear_skill: str,
+    pub asc_assume_surrounded: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -448,6 +453,85 @@ fn build_audit_topology(raw: sebbuild.poe_tree_data.RawTreeData) -> AuditTopolog
     }
 }
 
+fn load_bases_audit_maps(repo_root: str) -> (Map<str, str>, Map<str, i32>, Set<str>) needs { std.sys.Fs } {
+    let classes = Map.new<str, str>()
+    let sock_lims = Map.new<str, i32>()
+    let bejewelled = Set.new<str>()
+    let path = std.path.join(repo_root, "data/poe2db_1.0/bases_1.0.json")
+    if !fs_exists_safe(path) {
+        return (classes, sock_lims, bejewelled)
+    }
+    let raw_opt: Option<std.Vec<u8>> = try {
+        Option.Some(std.sys.Fs.read(path)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+    let raw = match raw_opt {
+        .Some(r) => r,
+        .None => return (classes, sock_lims, bejewelled),
+    }
+    let root = std.json.Cursor.new(raw.view_of())
+    let bases_opt = try { root.opt_field("bases")? } catch { std.json.Bad { .. } => .None }
+    let bases_cur = match bases_opt {
+        .Some(b) => b,
+        .None => return (classes, sock_lims, bejewelled),
+    }
+    let iter = bases_cur
+    while true {
+        let fld_opt = try { iter.next_field()? } catch { std.json.Bad { .. } => .None }
+        match fld_opt {
+            .Some(fld) => {
+                let obj = fld.value
+                let bname = (try { obj.opt_str("name")? } catch { std.json.Bad { .. } => .None }) ?? ""
+                if bname.is_empty() {
+                    let kopt: Option<str> = try {
+                        Option.Some(std.text.from_utf8_slice(fld.key_raw)?)
+                    } catch {
+                        std.Malformed { .. } => .None,
+                    }
+                    bname = kopt ?? ""
+                }
+                if bname.is_empty() { continue }
+                let bk = sebbuild.poe_types.norm_key(bname)
+                let ic = (try { obj.opt_str("item_class")? } catch { std.json.Bad { .. } => .None }) ?? ""
+                if !ic.is_empty() {
+                    classes.insert(bk.clone(), ic)
+                }
+                let sl = (try { obj.opt_i64("socket_limit")? } catch { std.json.Bad { .. } => .None }) ?? 0i64
+                if sl > 0i64 {
+                    sock_lims.insert(bk.clone(), sl.to_i32())
+                }
+                let imps = Vec.new<str>()
+                let imp_opt = try { obj.opt_field("implicit_lines")? } catch { std.json.Bad { .. } => .None }
+                match imp_opt {
+                    .Some(ic_arr) => {
+                        let iit = ic_arr
+                        while true {
+                            let el = try { iit.next_elem()? } catch { std.json.Bad { .. } => .None }
+                            match el {
+                                .Some(ec) => {
+                                    let sopt: Option<str> = try { Option.Some(ec.as_str()?) } catch { std.json.Bad { .. } => .None }
+                                    match sopt {
+                                        .Some(s) => imps.push(s),
+                                        .None => {},
+                                    }
+                                },
+                                .None => break,
+                            }
+                        }
+                    },
+                    .None => {},
+                }
+                if sebbuild.poe_validators.is_bejewelled_base(bname, imps.view_of()) {
+                    bejewelled.insert(bk)
+                }
+            },
+            .None => break,
+        }
+    }
+    (classes, sock_lims, bejewelled)
+}
+
 pub fn load_audit_resources(repo_root: str) -> AuditResources needs { std.sys.Fs } {
     let poe2db_dir = std.path.join(repo_root, "data/poe2db_1.0")
     let tree_path = std.path.join(repo_root, "data/reference/tree-1.0.0.json")
@@ -516,6 +600,9 @@ pub fn load_audit_resources(repo_root: str) -> AuditResources needs { std.sys.Fs
         }
     }
 
+    let (base_item_classes, base_socket_limits, base_bejewelled) = load_bases_audit_maps(repo_root)
+    let aug_iir_map = load_augment_iir_map(repo_root)
+
     AuditResources {
         repo_root: repo_root.clone(),
         raw_tree: raw_tree,
@@ -526,6 +613,10 @@ pub fn load_audit_resources(repo_root: str) -> AuditResources needs { std.sys.Fs
         zh_rev_bases: zh_rev_bases,
         zh_rev_uniques: zh_rev_uniques,
         zh_rev_skills: zh_rev_skills,
+        base_item_classes: base_item_classes,
+        base_socket_limits: base_socket_limits,
+        base_bejewelled: base_bejewelled,
+        aug_iir_map: aug_iir_map,
         has_tree: has_tree,
         has_gems: has_gems,
         has_econ: has_econ,
@@ -576,6 +667,9 @@ pub fn load_fast_audit_resources(repo_root: str) -> AuditResources needs { std.s
         }
     }
 
+    let (base_item_classes, base_socket_limits, base_bejewelled) = load_bases_audit_maps(repo_root)
+    let aug_iir_map = load_augment_iir_map(repo_root)
+
     AuditResources {
         repo_root: repo_root.clone(),
         raw_tree: raw_tree,
@@ -586,6 +680,10 @@ pub fn load_fast_audit_resources(repo_root: str) -> AuditResources needs { std.s
         zh_rev_bases: zh_rev_bases,
         zh_rev_uniques: zh_rev_uniques,
         zh_rev_skills: zh_rev_skills,
+        base_item_classes: base_item_classes,
+        base_socket_limits: base_socket_limits,
+        base_bejewelled: base_bejewelled,
+        aug_iir_map: aug_iir_map,
         has_tree: has_tree,
         has_gems: false,
         has_econ: false,
@@ -1032,9 +1130,17 @@ fn load_json_stage_sim_metas_with_augs(
                         let iir_w2: f64 = 0.0
                         let primary_clear = ""
                         let primary_boss_ws1 = ""
+                        let asc_assume_surrounded = false
                         let st_opt = try { sc.opt_field("state")? } catch { std.json.Bad { .. } => .None }
                         match st_opt {
                             .Some(stc) => {
+                                let ac_opt = try { stc.opt_field("asc_choices")? } catch { std.json.Bad { .. } => .None }
+                                match ac_opt {
+                                    .Some(acc) => {
+                                        asc_assume_surrounded = try { acc.opt_bool("assume_surrounded")? ?? false } catch { std.json.Bad { .. } => false }
+                                    },
+                                    .None => {},
+                                }
                                 let items_opt = try { stc.opt_field("items")? } catch { std.json.Bad { .. } => .None }
                                 match items_opt {
                                     .Some(itmc) => {
@@ -1118,6 +1224,7 @@ fn load_json_stage_sim_metas_with_augs(
                             boots_ms_pct: boots_ms,
                             equip_item_rarity_pct: iir_shared + iir_min,
                             primary_clear_skill: primary_clear,
+                            asc_assume_surrounded: asc_assume_surrounded,
                         })
                     },
                     .None => break,
@@ -1469,16 +1576,16 @@ fn parse_csv_i32s(raw: str, mut out: Vec<i32>) {
     }
 }
 
-pub fn load_pillar4_xml_stages(
+fn load_pillar4_xml_stages_with_root(
     pob2_dir: str,
     mut extra_findings: Vec<sebbuild.poe_types.AuditFinding>,
-) -> Vec<sebbuild.poe_audit_core.Pillar4XmlStage> needs { std.sys.Fs } {
+) -> (Vec<sebbuild.poe_audit_core.Pillar4XmlStage>, Option<sebbuild.poe_pob_runner.XmlElem>) needs { std.sys.Fs } {
     let out = Vec.new<sebbuild.poe_audit_core.Pillar4XmlStage>()
-    if !fs_exists_safe(pob2_dir) { return out }
+    if !fs_exists_safe(pob2_dir) { return (out, .None) }
     let entries = try {
         std.sys.Fs.list(pob2_dir)?
     } catch {
-        std.sys.IoError { .. } => return out,
+        std.sys.IoError { .. } => return (out, .None),
     }
     let xml_name = ""
     for e in entries {
@@ -1487,7 +1594,7 @@ pub fn load_pillar4_xml_stages(
             break
         }
     }
-    if xml_name.is_empty() { return out }
+    if xml_name.is_empty() { return (out, .None) }
     let full = std.path.join(pob2_dir, xml_name)
     let xml_text = try {
         std.sys.Fs.read_text(full)?
@@ -1497,14 +1604,14 @@ pub fn load_pillar4_xml_stages(
                 mut extra_findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
                 "Failed to read PoB2 XML file $xml_name",
             )
-            return out
+            return (out, .None)
         },
         std.Malformed { .. } => {
             sebbuild.poe_audit_core.push_finding(
                 mut extra_findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
                 "Invalid UTF-8 in PoB2 XML file $xml_name",
             )
-            return out
+            return (out, .None)
         },
     }
     let root_opt: Option<sebbuild.poe_pob_runner.XmlElem> = try {
@@ -1515,19 +1622,19 @@ pub fn load_pillar4_xml_stages(
                 mut extra_findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
                 "PoB2 XML parse error: $message",
             )
-            return out
+            return (out, .None)
         },
     }
     let root = match root_opt {
         .Some(r) => r,
-        .None => return out,
+        .None => return (out, .None),
     }
     if root.tag != "PathOfBuilding2" {
         sebbuild.poe_audit_core.push_finding(
             mut extra_findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
             "Unexpected XML root tag <${root.tag}>",
         )
-        return out
+        return (out, .None)
     }
 
     let specs = match sebbuild.poe_pob_runner.elem_find_child(root, "Tree") {
@@ -1603,7 +1710,15 @@ pub fn load_pillar4_xml_stages(
             xml_valid: true,
         })
     }
-    out
+    (out, .Some(root))
+}
+
+pub fn load_pillar4_xml_stages(
+    pob2_dir: str,
+    mut extra_findings: Vec<sebbuild.poe_types.AuditFinding>,
+) -> Vec<sebbuild.poe_audit_core.Pillar4XmlStage> needs { std.sys.Fs } {
+    let (stages, _root) = load_pillar4_xml_stages_with_root(pob2_dir, mut extra_findings)
+    stages
 }
 
 // ---------------------------------------------------------------------------
@@ -1663,11 +1778,1577 @@ fn raw_ids_to_bitset_topo(
     sebbuild.poe_validators.bitset_from_indices(idxs.view_of())
 }
 
+// ---------------------------------------------------------------------------
+// Real attribute, resistance, recovery, archetype & item legality helpers
+// ---------------------------------------------------------------------------
+struct StageWsAuditMetrics {
+    pub attr_margin_min: i32,
+    pub has_boss_es_recovery: bool,
+    pub has_boss_life_recovery: bool,
+    pub ws1_overcap_f: f64,
+    pub ws1_overcap_c: f64,
+    pub ws1_overcap_l: f64,
+    pub ws2_overcap_f: f64,
+    pub ws2_overcap_c: f64,
+    pub ws2_overcap_l: f64,
+    pub ws3_overcap_f: f64,
+    pub ws3_overcap_c: f64,
+    pub ws3_overcap_l: f64,
+    pub has_ws3: bool,
+}
+
+fn is_valid_http_url(url: str) -> bool {
+    let t = url.trim()
+    if t.is_empty() { return false }
+    if !t.starts_with("http://") && !t.starts_with("https://") { return false }
+    for i in 0u64..t.len() {
+        let b = t.byte(i)
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 { return false }
+    }
+    let after = if t.starts_with("https://") { 8u64 } else { 7u64 }
+    t.len() > after + 2u64
+}
+
+fn is_item_active_for_ws(slot: sebbuild.poe_types.ItemSlot, ws: u8) -> bool {
+    match slot {
+        .Weapon1 | .Offhand1 => ws == 1u8,
+        .Weapon2 | .Offhand2 => ws == 2u8,
+        .Weapon3 | .Offhand3 => ws == 3u8,
+        _ => true,
+    }
+}
+
+fn is_one_hand_weapon_class(cls: str) -> bool {
+    match cls {
+        "Claws" | "Daggers" | "Flails" | "One Hand Axes" | "One Hand Maces" |
+        "One Hand Swords" | "Sceptres" | "Spears" | "Wands" => true,
+        _ => false,
+    }
+}
+
+fn is_two_hand_weapon_class(cls: str) -> bool {
+    match cls {
+        "Bows" | "Crossbows" | "Quarterstaves" | "Staves" | "Talismans" |
+        "Two Hand Axes" | "Two Hand Maces" | "Two Hand Swords" | "Warstaves" => true,
+        _ => false,
+    }
+}
+
+fn is_gb_allowed_2h_class(cls: str) -> bool {
+    cls == "Two Hand Axes" || cls == "Two Hand Maces" || cls == "Two Hand Swords"
+}
+
+fn is_martial_weapon_class(cls: str) -> bool {
+    match cls {
+        "Bows" | "Claws" | "Crossbows" | "Daggers" | "Flails" |
+        "One Hand Axes" | "One Hand Maces" | "One Hand Swords" |
+        "Quarterstaves" | "Spears" | "Talismans" |
+        "Two Hand Axes" | "Two Hand Maces" | "Two Hand Swords" => true,
+        _ => false,
+    }
+}
+
+fn is_any_weapon_class(cls: str) -> bool {
+    is_one_hand_weapon_class(cls) || is_two_hand_weapon_class(cls)
+}
+
+fn is_banned_unique_name(name: str) -> bool {
+    name == "Loreweave"
+}
+
+fn is_innate_socket_unique(name: str) -> bool {
+    name == "Morior Invictus" || name == "Atziri's Splendour" || name == "Darkness Enthroned"
+}
+
+fn is_quest_reward_node_id(nid: i32) -> bool {
+    nid == 14354i32 || nid == 17386i32 || nid == 34570i32 || nid == 49308i32 ||
+    nid == 46213i32 || nid == 49123i32 || nid == 9654i32 || nid == 48343i32 ||
+    nid == 55625i32 || nid == 22820i32 || nid == 52660i32 || nid == 7855i32 ||
+    nid == 30762i32 || nid == 61559i32 || nid == 61963i32 || nid == 64768i32
+}
+
+fn slot_to_pob_name(slot: sebbuild.poe_types.ItemSlot) -> str {
+    match slot {
+        .Weapon1 => "Weapon 1",
+        .Offhand1 => "Weapon 2",
+        .Weapon2 => "Weapon 1 Swap",
+        .Offhand2 => "Weapon 2 Swap",
+        .Body => "Body Armour",
+        .Helmet => "Helmet",
+        .Gloves => "Gloves",
+        .Boots => "Boots",
+        .Amulet => "Amulet",
+        .Ring1 => "Ring 1",
+        .Ring2 => "Ring 2",
+        .Belt => "Belt",
+        .LifeFlask1 => "Flask 1",
+        .ManaFlask1 => "Flask 2",
+        .Charm1 => "Charm 1",
+        .Charm2 => "Charm 2",
+        .Charm3 => "Charm 3",
+        _ => "",
+    }
+}
+
+fn lookup_base_class_for_item(res: AuditResources, it: sebbuild.poe_types.LiteralItem) -> str {
+    let bk = sebbuild.poe_types.norm_key(it.base_name)
+    res.base_item_classes.lookup(bk) ?? ""
+}
+
+fn lookup_travel_attr_for_node(travel_attrs: [(i32, sebbuild.poe_types.TravelAttr)], nid: i32) -> Option<sebbuild.poe_types.TravelAttr> {
+    for pair in travel_attrs {
+        let (tid, ta) = pair
+        if tid == nid { return .Some(ta) }
+    }
+    .None
+}
+
+fn extract_leading_signed_num(s: str) -> Option<f64> {
+    let n = s.len()
+    let i = 0u64
+    while i < n {
+        let b = s.byte(i)
+        if b == 43u8 || b == 45u8 || (b >= 48u8 && b <= 57u8) {
+            break
+        }
+        i = i + 1u64
+    }
+    if i >= n { return .None }
+    let neg = false
+    if s.byte(i) == 45u8 {
+        neg = true
+        i = i + 1u64
+    } else if s.byte(i) == 43u8 {
+        i = i + 1u64
+    }
+    let start_d = i
+    let int_part: i64 = 0i64
+    let frac_part: f64 = 0.0
+    let frac_scale: f64 = 1.0
+    let seen_dot = false
+    while i < n {
+        let b = s.byte(i)
+        if b == 46u8 && !seen_dot {
+            seen_dot = true
+        } else if b >= 48u8 && b <= 57u8 {
+            let d = (b - 48u8).to_i64()
+            if !seen_dot {
+                int_part = int_part * 10i64 + d
+            } else {
+                frac_scale = frac_scale * 0.1
+                frac_part = frac_part + d.to_f64() * frac_scale
+            }
+        } else {
+            break
+        }
+        i = i + 1u64
+    }
+    if i == start_d { return .None }
+    let v = int_part.to_f64() + frac_part
+    .Some(if neg { 0.0 - v } else { v })
+}
+
+fn build_class_override_maps(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    class_name: str,
+) -> (Map<i32, bool>, Map<i32, i32>) {
+    let ov_kind = Map.new<i32, bool>()
+    let ov_target = Map.new<i32, i32>()
+    match sebbuild.poe_tree_data.find_class_idx(raw, class_name) {
+        .Some(ci) => {
+            let pairs = raw.classes[ci.to_u64()].override_pairs
+            for pi in 0u64..pairs.len() {
+                let s_id = pairs[pi].from_id
+                let d_id = pairs[pi].to_id
+                match raw.override_to_idx.lookup(d_id) {
+                    .Some(oi) => {
+                        ov_kind.insert(s_id, true)
+                        ov_target.insert(s_id, oi)
+                    },
+                    .None => {
+                        match raw.id_to_raw_idx.lookup(d_id) {
+                            .Some(ri) => {
+                                ov_kind.insert(s_id, false)
+                                ov_target.insert(s_id, ri)
+                            },
+                            .None => {},
+                        }
+                    },
+                }
+            }
+        },
+        .None => {},
+    }
+    (ov_kind, ov_target)
+}
+
+fn effective_node_audit_info(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    ov_kind: Map<i32, bool>,
+    ov_target: Map<i32, i32>,
+    nid: i32,
+) -> Option<(Vec<str>, bool, bool, bool, i32)> {
+    // Returns (stats, is_generic_attribute, is_jewel_socket, is_ascendancy, class_start_index)
+    match (ov_kind.lookup(nid), ov_target.lookup(nid)) {
+        (.Some(is_ov), .Some(tidx)) => {
+            let tiu = tidx.to_u64()
+            if is_ov && tiu < raw.skill_overrides.len() {
+                let ov = raw.skill_overrides[tiu]
+                return .Some((ov.stats.clone(), ov.is_generic_attribute, ov.is_jewel_socket, false, -1i32))
+            } else if !is_ov && tiu < raw.nodes.len() {
+                let nd = raw.nodes[tiu]
+                return .Some((nd.stats.clone(), nd.is_generic_attribute, nd.is_jewel_socket, !nd.ascendancy_id.is_empty(), nd.class_start_index))
+            }
+        },
+        _ => {},
+    }
+    match raw.id_to_raw_idx.lookup(nid) {
+        .Some(ri) => {
+            let riu = ri.to_u64()
+            if riu < raw.nodes.len() {
+                let nd = raw.nodes[riu]
+                return .Some((nd.stats.clone(), nd.is_generic_attribute, nd.is_jewel_socket, !nd.ascendancy_id.is_empty(), nd.class_start_index))
+            }
+        },
+        .None => {},
+    }
+    .None
+}
+
+priv fn item_active_for_ws_with_mirror(
+    slot: sebbuild.poe_types.ItemSlot,
+    ws: u8,
+    has_explicit_w2: bool,
+    has_explicit_o2: bool,
+) -> bool {
+    match slot {
+        .Weapon1 => ws == 1u8 || (ws == 2u8 && !has_explicit_w2),
+        .Offhand1 => ws == 1u8 || (ws == 2u8 && !has_explicit_w2 && !has_explicit_o2),
+        .Weapon2 | .Offhand2 => ws == 2u8,
+        .Weapon3 | .Offhand3 => ws == 3u8,
+        _ => true,
+    }
+}
+
+priv fn accum_passive_line_stats(
+    low: str,
+    mut f_str: f64,
+    mut f_dex: f64,
+    mut f_int: f64,
+    mut i_str: f64,
+    mut i_dex: f64,
+    mut i_int: f64,
+    mut r_fire: f64,
+    mut r_cold: f64,
+    mut r_light: f64,
+    mut max_f: f64,
+    mut max_c: f64,
+    mut max_l: f64,
+    mut has_life_rec: bool,
+    mut has_es_rec: bool,
+) {
+    // Recovery keywords (ignore minion/totem/ally/enemy/rage lines)
+    let is_other_entity = low.contains("minion") || low.contains("totem") || low.contains("allies")
+        || low.contains("enemies") || low.contains("enemy") || low.contains("while ")
+    if !is_other_entity {
+        if (low.contains("regenerate") && low.contains("maximum life"))
+            || low.contains("life leech")
+            || (low.contains("leeches") && low.contains("as life")) {
+            has_life_rec = true
+        }
+        if (low.contains("regenerate") && low.contains("energy shield"))
+            || low.contains("energy shield leech")
+            || (low.contains("leeches") && low.contains("as energy shield")) {
+            has_es_rec = true
+        }
+    }
+
+    // Skip conditional/scaling lines for flat/inc attributes and resistances
+    if is_other_entity || low.contains(" per ") || low.contains("penetrates") || low.contains("body armour grants") {
+        return
+    }
+    let val = match extract_leading_signed_num(low) {
+        .Some(v) => v,
+        .None => return,
+    }
+    if low.contains("to all attributes") {
+        f_str = f_str + val
+        f_dex = f_dex + val
+        f_int = f_int + val
+    } else if low.starts_with("+") || low.starts_with("-") {
+        if !low.contains("%") {
+            if low.contains("to strength") || low.contains("strength and") || low.contains("and strength") {
+                f_str = f_str + val
+            }
+            if low.contains("to dexterity") || low.contains("dexterity and") || low.contains("and dexterity") {
+                f_dex = f_dex + val
+            }
+            if low.contains("to intelligence") || low.contains("intelligence and") || low.contains("and intelligence") {
+                f_int = f_int + val
+            }
+        } else if low.contains("maximum elemental resistance") {
+            max_f = max_f + val
+            max_c = max_c + val
+            max_l = max_l + val
+        } else if low.contains("maximum fire resistance") {
+            max_f = max_f + val
+        } else if low.contains("maximum cold resistance") {
+            max_c = max_c + val
+        } else if low.contains("maximum lightning resistance") {
+            max_l = max_l + val
+        } else if low.contains("all elemental resistance") {
+            r_fire = r_fire + val
+            r_cold = r_cold + val
+            r_light = r_light + val
+        } else if low.contains("fire resistance") {
+            r_fire = r_fire + val
+        } else if low.contains("cold resistance") {
+            r_cold = r_cold + val
+        } else if low.contains("lightning resistance") {
+            r_light = r_light + val
+        }
+    }
+    if low.contains("% increased ") {
+        if low.contains("attributes") {
+            i_str = i_str + val
+            i_dex = i_dex + val
+            i_int = i_int + val
+        } else {
+            if low.contains("strength") { i_str = i_str + val }
+            if low.contains("dexterity") { i_dex = i_dex + val }
+            if low.contains("intelligence") { i_int = i_int + val }
+        }
+    }
+}
+
+fn line_has_life_recovery(low: str) -> bool {
+    if low.contains("minion") || low.contains("totem") || low.contains("enemies") || low.contains("cannot regenerate") {
+        return false
+    }
+    (low.contains("regenerate") && low.contains("life per second"))
+        || (low.contains("life per second") && !low.contains("cost"))
+        || (low.contains("leeches") && low.contains("as life"))
+        || low.contains("time of need")
+}
+
+fn line_has_es_recovery(low: str) -> bool {
+    if low.contains("minion") || low.contains("totem") || low.contains("enemies") {
+        return false
+    }
+    (low.contains("regenerate") && low.contains("energy shield"))
+        || (low.contains("energy shield per second"))
+        || (low.contains("leeches") && low.contains("as energy shield"))
+}
+
+fn compute_item_has_recovery_text(it: sebbuild.poe_types.LiteralItem) -> (bool, bool) {
+    let life_r = false
+    let es_r = false
+    for a in it.affixes {
+        let low = sebbuild.poe_export_core.ascii_lower_str(a.text)
+        if line_has_life_recovery(low) { life_r = true }
+        if line_has_es_recovery(low) { es_r = true }
+    }
+    for ul in it.unique_lines {
+        let low = sebbuild.poe_export_core.ascii_lower_str(ul)
+        if line_has_life_recovery(low) { life_r = true }
+        if line_has_es_recovery(low) { es_r = true }
+    }
+    for il in it.implicit_lines_override {
+        let low = sebbuild.poe_export_core.ascii_lower_str(il)
+        if line_has_life_recovery(low) { life_r = true }
+        if line_has_es_recovery(low) { es_r = true }
+    }
+    for cl in it.corrupted_implicit_lines {
+        let low = sebbuild.poe_export_core.ascii_lower_str(cl)
+        if line_has_life_recovery(low) { life_r = true }
+        if line_has_es_recovery(low) { es_r = true }
+    }
+    (life_r, es_r)
+}
+
+fn collect_ws_raw_nodes(st: sebbuild.poe_types.BuildState, ws: u8) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    for n in st.shared_nodes {
+        if !sebbuild.poe_audit_core.i32_vec_contains(out.view_of(), n) { out.push(n) }
+    }
+    for n in st.disconnected_nodes {
+        if !sebbuild.poe_audit_core.i32_vec_contains(out.view_of(), n) { out.push(n) }
+    }
+    for n in st.asc_nodes {
+        if !sebbuild.poe_audit_core.i32_vec_contains(out.view_of(), n) { out.push(n) }
+    }
+    if ws == 1u8 {
+        for n in st.ws1_nodes {
+            if !sebbuild.poe_audit_core.i32_vec_contains(out.view_of(), n) { out.push(n) }
+        }
+    } else if ws == 2u8 {
+        for n in st.ws2_nodes {
+            if !sebbuild.poe_audit_core.i32_vec_contains(out.view_of(), n) { out.push(n) }
+        }
+    } else {
+        for n in st.ws3_nodes {
+            if !sebbuild.poe_audit_core.i32_vec_contains(out.view_of(), n) { out.push(n) }
+        }
+    }
+    for it in st.items {
+        if it.anoint_node > 0i32 && (it.slot == .Amulet || it.slot == .Helmet) {
+            if !sebbuild.poe_audit_core.i32_vec_contains(out.view_of(), it.anoint_node) {
+                out.push(it.anoint_node)
+            }
+        }
+    }
+    out
+}
+
+fn compute_single_ws_metrics(
+    st: sebbuild.poe_types.BuildState,
+    tier: sebbuild.poe_types.StageTier,
+    stage_num: i32,
+    res: AuditResources,
+    ov_kind: Map<i32, bool>,
+    ov_target: Map<i32, i32>,
+    ws: u8,
+) -> (i32, bool, bool, f64, f64, f64) {
+    let (bs_i, bd_i, bi_i) = if res.has_tree {
+        sebbuild.poe_tree_data.class_base_attrs(res.raw_tree, st.class_name)
+    } else {
+        (0i32, 0i32, 0i32)
+    }
+    let f_str: f64 = bs_i.to_f64()
+    let f_dex: f64 = bd_i.to_f64()
+    let f_int: f64 = bi_i.to_f64()
+    let i_str: f64 = 0.0
+    let i_dex: f64 = 0.0
+    let i_int: f64 = 0.0
+
+    // Campaign quest rewards (matches poe_mechanics/campaign_choices.blood:112-125)
+    let is_camp = tier == .Campaign
+    let pen: f64 = if !is_camp {
+        -60.0
+    } else if stage_num <= 1i32 {
+        0.0
+    } else if stage_num == 2i32 {
+        -10.0
+    } else if stage_num == 3i32 {
+        -20.0
+    } else if stage_num == 4i32 {
+        -30.0
+    } else if stage_num == 5i32 {
+        -40.0
+    } else {
+        -50.0
+    }
+    let r_fire: f64 = pen + (if !is_camp || stage_num >= 3i32 { 10.0 } else { 0.0 })
+    let r_cold: f64 = pen + (if !is_camp || stage_num >= 1i32 { 10.0 } else { 0.0 })
+    let r_light: f64 = pen + (if !is_camp || stage_num >= 2i32 { 10.0 } else { 0.0 })
+    let has_act4 = !is_camp || stage_num >= 4i32
+    if has_act4 {
+        match st.campaign_choices.tattoo_ngamahu {
+            .Res => r_fire = r_fire + 5.0,
+            .Attr => f_str = f_str + 5.0,
+        }
+        match st.campaign_choices.tattoo_tasalio {
+            .Res => r_cold = r_cold + 5.0,
+            .Attr => f_int = f_int + 5.0,
+        }
+        match st.campaign_choices.tattoo_hinekora {
+            .Res => r_light = r_light + 5.0,
+            .Attr => f_dex = f_dex + 5.0,
+        }
+    }
+    let max_f: f64 = 75.0
+    let max_c: f64 = 75.0
+    let max_l: f64 = 75.0
+    let has_life_rec = false
+    let has_es_rec = false
+    let has_zealots_oath = false
+
+    // Passive nodes (respecting class skillOverrides, e.g. Duelist -> Melee/Attack!)
+    let ws_nodes = collect_ws_raw_nodes(st, ws)
+    if res.has_tree {
+        for nid in ws_nodes {
+            match effective_node_audit_info(res.raw_tree, ov_kind, ov_target, nid) {
+                .Some((stats, is_gen_attr, _is_sock, _is_asc, _csi)) => {
+                    if is_gen_attr {
+                        match lookup_travel_attr_for_node(st.travel_attrs.view_of(), nid) {
+                            .Some(.Str) => f_str = f_str + 5.0,
+                            .Some(.Dex) => f_dex = f_dex + 5.0,
+                            .Some(.Int) => f_int = f_int + 5.0,
+                            _ => {
+                                for sline in stats {
+                                    let cleaned = sebbuild.poe_tree_data.clean_stat_text(sline)
+                                    let low = sebbuild.poe_export_core.ascii_lower_str(cleaned)
+                                    accum_passive_line_stats(
+                                        low,
+                                        mut f_str, mut f_dex, mut f_int,
+                                        mut i_str, mut i_dex, mut i_int,
+                                        mut r_fire, mut r_cold, mut r_light,
+                                        mut max_f, mut max_c, mut max_l,
+                                        mut has_life_rec, mut has_es_rec,
+                                    )
+                                }
+                            },
+                        }
+                    } else {
+                        for sline in stats {
+                            let cleaned = sebbuild.poe_tree_data.clean_stat_text(sline)
+                            let low = sebbuild.poe_export_core.ascii_lower_str(cleaned)
+                            accum_passive_line_stats(
+                                low,
+                                mut f_str, mut f_dex, mut f_int,
+                                mut i_str, mut i_dex, mut i_int,
+                                mut r_fire, mut r_cold, mut r_light,
+                                mut max_f, mut max_c, mut max_l,
+                                mut has_life_rec, mut has_es_rec,
+                            )
+                        }
+                    }
+                },
+                .None => {},
+            }
+        }
+    }
+
+    // Active equipped items (mirror Weapon1/Offhand1 into WS2 when explicit Weapon2 is absent)
+    let has_explicit_w2 = for it in st.items { if it.slot == .Weapon2 { break true } } else { false }
+    let has_explicit_o2 = for it in st.items { if it.slot == .Offhand2 { break true } } else { false }
+    let req_s = 0i32
+    let req_d = 0i32
+    let req_i = 0i32
+    let vertex_equip_waived = false
+    let vertex_gems_waived = false
+    let no_life_regen = false
+    let life_regen_to_es = false
+    let inc_ele_res_pct: f64 = 0.0
+    for it in st.items {
+        if !item_active_for_ws_with_mirror(it.slot, ws, has_explicit_w2, has_explicit_o2) { continue }
+        if it.req_str > req_s { req_s = it.req_str }
+        if it.req_dex > req_d { req_d = it.req_dex }
+        if it.req_int > req_i { req_i = it.req_int }
+        for sd in it.global_stats {
+            if sd.id == sebbuild.poe_types.STAT_STR { f_str = f_str + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_DEX { f_dex = f_dex + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_INT { f_int = f_int + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
+                f_str = f_str + sd.val
+                f_dex = f_dex + sd.val
+                f_int = f_int + sd.val
+            } else if sd.id == sebbuild.poe_types.STAT_PCT_STR { i_str = i_str + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_PCT_DEX { i_dex = i_dex + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_PCT_INT { i_int = i_int + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_PCT_ATTR || sd.id == sebbuild.poe_types.STAT_EX_PCT_ALL_ATTR {
+                i_str = i_str + sd.val
+                i_dex = i_dex + sd.val
+                i_int = i_int + sd.val
+            } else if sd.id == sebbuild.poe_types.STAT_FIRE_RES { r_fire = r_fire + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_COLD_RES { r_cold = r_cold + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_LIGHT_RES { r_light = r_light + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_ALL_ELE_RES {
+                r_fire = r_fire + sd.val
+                r_cold = r_cold + sd.val
+                r_light = r_light + sd.val
+            } else if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { max_f = max_f + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES { max_c = max_c + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES { max_l = max_l + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_INC_ELE_RES_PCT { inc_ele_res_pct = inc_ele_res_pct + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_LIFE_REGEN_FLAT && sd.val > 0.0 { has_life_rec = true }
+            else if sd.id == sebbuild.poe_types.STAT_LIFE_REGEN_PCT && sd.val > 0.0 { has_life_rec = true }
+            else if sd.id == sebbuild.poe_types.STAT_PHYS_LIFE_LEECH && sd.val > 0.0 { has_life_rec = true }
+            else if sd.id == sebbuild.poe_types.STAT_LIFE_REGEN_TO_ES && sd.val > 0.0 { life_regen_to_es = true }
+            else if sd.id == sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN && sd.val > 0.0 { has_zealots_oath = true }
+            else if sd.id == sebbuild.poe_types.STAT_EX_NO_LIFE_REGEN_FLAG && sd.val > 0.0 { no_life_regen = true }
+            else if sd.id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ && sd.val > 0.0 { vertex_equip_waived = true }
+            else if sd.id == sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ && sd.val > 0.0 { vertex_gems_waived = true }
+        }
+        let (il_rec, ies_rec) = compute_item_has_recovery_text(it)
+        if il_rec { has_life_rec = true }
+        if ies_rec { has_es_rec = true }
+    }
+    if vertex_equip_waived {
+        req_s = 0i32
+        req_d = 0i32
+        req_i = 0i32
+    }
+    if life_regen_to_es && has_life_rec { has_es_rec = true }
+    if has_zealots_oath && has_life_rec { has_es_rec = true }
+    if no_life_regen { has_life_rec = false }
+
+    // Jewels
+    for jw in st.jewels {
+        for sd in jw.stats {
+            if sd.id == sebbuild.poe_types.STAT_STR { f_str = f_str + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_DEX { f_dex = f_dex + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_INT { f_int = f_int + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
+                f_str = f_str + sd.val
+                f_dex = f_dex + sd.val
+                f_int = f_int + sd.val
+            } else if sd.id == sebbuild.poe_types.STAT_FIRE_RES { r_fire = r_fire + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_COLD_RES { r_cold = r_cold + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_LIGHT_RES { r_light = r_light + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_ALL_ELE_RES {
+                r_fire = r_fire + sd.val
+                r_cold = r_cold + sd.val
+                r_light = r_light + sd.val
+            } else if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { max_f = max_f + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES { max_c = max_c + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES { max_l = max_l + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_PHYS_LIFE_LEECH && sd.val > 0.0 { has_life_rec = true }
+            else if sd.id == sebbuild.poe_types.STAT_LIFE_REGEN_PCT && sd.val > 0.0 { has_life_rec = true }
+        }
+    }
+
+    // Enabled skill & support recovery / attribute requirements
+    let sup_ids = Vec.new<u16>()
+    let gem_req_s = 0i32
+    let gem_req_d = 0i32
+    let gem_req_i = 0i32
+    for sk in st.skills {
+        if !sk.enabled { continue }
+        let sk_ws_ok = (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) != 0u8
+        if sk_ws_ok {
+            let sk_low = sebbuild.poe_export_core.ascii_lower_str(sk.name)
+            if sk_low == "ghost dance" { has_es_rec = true }
+            if sk_low == "time of need" { has_life_rec = true }
+        }
+        if res.has_gems && !vertex_gems_waived {
+            match sebbuild.poe_gems.get_skill_by_name(res.gem_db, sk.name) {
+                .Some(sk_id) => {
+                    let ski = sk_id.to_u64()
+                    if ski < res.gem_db.skills.len() {
+                        match sebbuild.poe_gems.get_skill_level_row(res.gem_db.skills[ski], sk.gem_lv) {
+                            .Some(lr) => {
+                                if lr.req_str > gem_req_s { gem_req_s = lr.req_str }
+                                if lr.req_dex > gem_req_d { gem_req_d = lr.req_dex }
+                                if lr.req_int > gem_req_i { gem_req_i = lr.req_int }
+                            },
+                            .None => {},
+                        }
+                    }
+                },
+                .None => {},
+            }
+            for sn in sk.supports {
+                match sebbuild.poe_gems.get_support_by_name(res.gem_db, sn) {
+                    .Some(sid) => sup_ids.push(sid),
+                    .None => {},
+                }
+            }
+        }
+    }
+    if res.has_gems && !vertex_gems_waived && !sup_ids.is_empty() {
+        let (gs, gd, gi) = sebbuild.poe_gems.calc_global_support_reqs(res.gem_db, sup_ids.view_of())
+        if gs.to_i32() > gem_req_s { gem_req_s = gs.to_i32() }
+        if gd.to_i32() > gem_req_d { gem_req_d = gd.to_i32() }
+        if gi.to_i32() > gem_req_i { gem_req_i = gi.to_i32() }
+    }
+    if gem_req_s > req_s { req_s = gem_req_s }
+    if gem_req_d > req_d { req_d = gem_req_d }
+    if gem_req_i > req_i { req_i = gem_req_i }
+
+    let eff = sebbuild.poe_validators.scale_attrs(
+        sebbuild.poe_validators.AttributeTriple {
+            strength: f_str,
+            dexterity: f_dex,
+            intelligence: f_int,
+        },
+        i_str, i_dex, i_int,
+    )
+    let min_margin = 9999i32
+    if req_s > 0i32 {
+        let m = eff.strength.to_i32() - req_s
+        if m < min_margin { min_margin = m }
+    }
+    if req_d > 0i32 {
+        let m = eff.dexterity.to_i32() - req_d
+        if m < min_margin { min_margin = m }
+    }
+    if req_i > 0i32 {
+        let m = eff.intelligence.to_i32() - req_i
+        if m < min_margin { min_margin = m }
+    }
+    if min_margin == 9999i32 {
+        min_margin = 12i32
+    }
+
+    if inc_ele_res_pct != 0.0 {
+        let rm = 1.0 + inc_ele_res_pct / 100.0
+        r_fire = r_fire * rm
+        r_cold = r_cold * rm
+        r_light = r_light * rm
+    }
+    if max_f > 90.0 { max_f = 90.0 }
+    if max_c > 90.0 { max_c = 90.0 }
+    if max_l > 90.0 { max_l = 90.0 }
+
+    (min_margin, has_es_rec, has_life_rec || has_es_rec, r_fire - max_f, r_cold - max_c, r_light - max_l)
+}
+
+fn compute_stage_ws_metrics(
+    st: sebbuild.poe_types.BuildState,
+    tier: sebbuild.poe_types.StageTier,
+    stage_num: i32,
+    res: AuditResources,
+    ov_kind: Map<i32, bool>,
+    ov_target: Map<i32, i32>,
+) -> StageWsAuditMetrics {
+    let has_ws3 = !st.ws3_nodes.is_empty()
+    let (m1, _es1, _lr1, of1, oc1, ol1) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 1u8)
+    let (m2, es2, lr2, of2, oc2, ol2) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 2u8)
+    let min_m = if m1 < m2 { m1 } else { m2 }
+    let of3: f64 = 0.0
+    let oc3: f64 = 0.0
+    let ol3: f64 = 0.0
+    if has_ws3 {
+        let (m3, _es3, _lr3, aof3, aoc3, aol3) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 3u8)
+        if m3 < min_m { min_m = m3 }
+        of3 = aof3; oc3 = aoc3; ol3 = aol3
+    }
+    StageWsAuditMetrics {
+        attr_margin_min: min_m,
+        has_boss_es_recovery: es2,
+        has_boss_life_recovery: lr2,
+        ws1_overcap_f: of1,
+        ws1_overcap_c: oc1,
+        ws1_overcap_l: ol1,
+        ws2_overcap_f: of2,
+        ws2_overcap_c: oc2,
+        ws2_overcap_l: ol2,
+        ws3_overcap_f: of3,
+        ws3_overcap_c: oc3,
+        ws3_overcap_l: ol3,
+        has_ws3: has_ws3,
+    }
+}
+
+priv fn is_dead_arch_line(
+    low: str,
+    has_parry: bool,
+    has_warcry: bool,
+    has_dw: bool,
+    has_1h: bool,
+    has_2h: bool,
+    has_minion: bool,
+    has_totem: bool,
+    has_trap_mine: bool,
+    has_grenade: bool,
+    has_proj: bool,
+    has_spell: bool,
+    has_shapeshift: bool,
+    has_bow: bool,
+    has_xbow: bool,
+    has_mace: bool,
+    has_axe: bool,
+    has_spear: bool,
+    has_qstaff: bool,
+    has_claw: bool,
+    has_flail: bool,
+    has_wand: bool,
+    has_dagger: bool,
+    has_sword: bool,
+) -> bool {
+    if (low.contains("parry") || low.contains("parried") || low.contains("buckler")) && !has_parry { return true }
+    if (low.contains("warcry") || low.contains("warcries") || low.contains("exerted")) && !has_warcry { return true }
+    if (low.contains("dual wield") || low.contains("off hand") || low.contains("off-hand")) && !has_dw { return true }
+    if (low.contains("one handed") || low.contains("one-handed")) && !has_1h { return true }
+    if (low.contains("two handed") || low.contains("two-handed")) && !has_2h { return true }
+    if low.contains("minion") && !has_minion { return true }
+    if low.contains("totem") && !has_totem { return true }
+    if (low.contains("trap") || low.contains("mine")) && !low.contains("determine") && !has_trap_mine { return true }
+    if low.contains("grenade") && !has_grenade { return true }
+    if (low.contains("crossbow") || low.contains("bolt") || low.contains("ammunition")) && !has_xbow { return true }
+    if low.contains("projectile") && !(has_proj || has_bow || has_xbow) { return true }
+    if low.contains("with bows") && !has_bow { return true }
+    if (low.contains("with maces") || low.contains("mace slam")) && !has_mace { return true }
+    if low.contains("with axes") && !has_axe { return true }
+    if low.contains("with spears") && !has_spear { return true }
+    if low.contains("with quarterstaves") && !has_qstaff { return true }
+    if low.contains("with claws") && !has_claw { return true }
+    if low.contains("with flails") && !has_flail { return true }
+    if low.contains("with wands") && !has_wand { return true }
+    if low.contains("with daggers") && !has_dagger { return true }
+    if low.contains("with swords") && !has_sword { return true }
+    if low.contains("spell damage") && !has_spell { return true }
+    if (low.contains("shapeshift") || low.contains("bear form") || low.contains("wolf form") || low.contains("wyvern form")) && !has_shapeshift { return true }
+    if low.contains("cast speed") && !low.contains("attack") && !has_spell { return true }
+    false
+}
+
+fn compute_dead_archetype_passives(
+    st: sebbuild.poe_types.BuildState,
+    spec: sebbuild.poe_types.BuildSpec,
+    res: AuditResources,
+    ov_kind: Map<i32, bool>,
+    ov_target: Map<i32, i32>,
+) -> i32 {
+    if !res.has_tree { return 0i32 }
+    // Collect active weapon classes (equipped take priority over spec.allowed_weapon_classes)
+    let eq_classes = Vec.new<str>()
+    let has_dw = false
+    for ws in 1i32..4i32 {
+        let mh_cls = ""
+        let oh_cls = ""
+        for it in st.items {
+            let is_mh = (ws == 1i32 && it.slot == .Weapon1) || (ws == 2i32 && it.slot == .Weapon2) || (ws == 3i32 && it.slot == .Weapon3)
+            let is_oh = (ws == 1i32 && it.slot == .Offhand1) || (ws == 2i32 && it.slot == .Offhand2) || (ws == 3i32 && it.slot == .Offhand3)
+            if is_mh {
+                let c = lookup_base_class_for_item(res, it)
+                if !c.is_empty() {
+                    mh_cls = c.clone()
+                    if is_any_weapon_class(c) && !sebbuild.poe_audit_core.str_vec_contains(eq_classes.view_of(), c) {
+                        eq_classes.push(c)
+                    }
+                }
+            } else if is_oh {
+                let c = lookup_base_class_for_item(res, it)
+                if !c.is_empty() {
+                    oh_cls = c.clone()
+                    if is_any_weapon_class(c) && !sebbuild.poe_audit_core.str_vec_contains(eq_classes.view_of(), c) {
+                        eq_classes.push(c)
+                    }
+                }
+            }
+        }
+        if !mh_cls.is_empty() && !oh_cls.is_empty() && is_martial_weapon_class(mh_cls) && is_martial_weapon_class(oh_cls) {
+            has_dw = true
+        }
+    }
+    let wc_src = if !eq_classes.is_empty() { eq_classes } else { spec.allowed_weapon_classes.clone() }
+    let has_bow = false
+    let has_xbow = false
+    let has_mace = false
+    let has_axe = false
+    let has_spear = false
+    let has_qstaff = false
+    let has_claw = false
+    let has_flail = false
+    let has_wand = false
+    let has_dagger = false
+    let has_sword = false
+    let has_2h = false
+    let has_1h = false
+    for wc in wc_src {
+        let l = sebbuild.poe_export_core.ascii_lower_str(wc)
+        if l.contains("crossbow") { has_xbow = true }
+        else if l.contains("bow") { has_bow = true }
+        if l.contains("mace") { has_mace = true }
+        if l.contains("axe") { has_axe = true }
+        if l.contains("spear") { has_spear = true }
+        if l.contains("quartersta") { has_qstaff = true }
+        if l.contains("claw") { has_claw = true }
+        if l.contains("flail") { has_flail = true }
+        if l.contains("wand") { has_wand = true }
+        if l.contains("dagger") { has_dagger = true }
+        if l.contains("sword") { has_sword = true }
+        if is_two_hand_weapon_class(wc) { has_2h = true }
+        if is_one_hand_weapon_class(wc) { has_1h = true }
+    }
+    if eq_classes.is_empty() {
+        has_dw = spec.dual_wield_allowed && !has_2h
+    }
+    // Skill tags
+    let has_parry = false
+    let has_warcry = false
+    let has_minion = false
+    let has_totem = false
+    let has_trap_mine = false
+    let has_grenade = false
+    let has_proj = false
+    let has_spell = false
+    let has_shapeshift = false
+    for sk in st.skills {
+        if !sk.enabled { continue }
+        let snl = sebbuild.poe_export_core.ascii_lower_str(sk.name)
+        if snl.contains("parry") { has_parry = true }
+        if snl.contains("cry") { has_warcry = true }
+        if snl.contains("totem") { has_totem = true }
+        if snl.contains("trap") || snl.contains("mine") { has_trap_mine = true }
+        if snl.contains("grenade") { has_grenade = true }
+        if snl.contains("raise") || snl.contains("skeletal") || snl.contains("minion") { has_minion = true }
+        if res.has_gems {
+            match sebbuild.poe_gems.get_skill_by_name(res.gem_db, sk.name) {
+                .Some(sid) => {
+                    let si = sid.to_u64()
+                    if si < res.gem_db.skills.len() {
+                        let sp = res.gem_db.skills[si]
+                        if sp.is_warcry { has_warcry = true }
+                        if sp.is_projectile { has_proj = true }
+                        if sp.is_spell { has_spell = true }
+                        let gc = sebbuild.poe_export_core.ascii_lower_str(sp.gem_class)
+                        if gc.contains("minion") { has_minion = true }
+                        if gc.contains("shapeshift") { has_shapeshift = true }
+                    }
+                },
+                .None => {},
+            }
+        }
+    }
+    // Collect unique regular passive node IDs
+    let alloc = Vec.new<i32>()
+    for n in st.shared_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(alloc.view_of(), n) { alloc.push(n) } }
+    for n in st.ws1_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(alloc.view_of(), n) { alloc.push(n) } }
+    for n in st.ws2_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(alloc.view_of(), n) { alloc.push(n) } }
+    for n in st.ws3_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(alloc.view_of(), n) { alloc.push(n) } }
+    let dead_count = 0i32
+    for nid in alloc {
+        match effective_node_audit_info(res.raw_tree, ov_kind, ov_target, nid) {
+            .Some((stats, is_gen_attr, is_sock, is_asc, csi)) => {
+                if is_asc || csi >= 0i32 || is_gen_attr || is_sock || stats.is_empty() { continue }
+                let all_dead = for sline in stats {
+                    let cleaned = sebbuild.poe_tree_data.clean_stat_text(sline)
+                    let low = sebbuild.poe_export_core.ascii_lower_str(cleaned)
+                    if low.trim().is_empty() { continue }
+                    if !is_dead_arch_line(
+                        low,
+                        has_parry, has_warcry, has_dw, has_1h, has_2h,
+                        has_minion, has_totem, has_trap_mine, has_grenade,
+                        has_proj, has_spell, has_shapeshift,
+                        has_bow, has_xbow, has_mace, has_axe, has_spear,
+                        has_qstaff, has_claw, has_flail, has_wand, has_dagger, has_sword,
+                    ) {
+                        break false
+                    }
+                } else {
+                    true
+                }
+                if all_dead {
+                    dead_count = dead_count + 1i32
+                }
+            },
+            .None => {},
+        }
+    }
+    dead_count
+}
+
+fn compute_unused_gem_links(
+    st: sebbuild.poe_types.BuildState,
+    sp_opt: Option<sebbuild.poe_types.StageSpec>,
+    res: AuditResources,
+) -> i32 {
+    if !res.has_gems { return 0i32 }
+    let sp = match sp_opt {
+        .Some(s) => s,
+        .None => return 0i32,
+    }
+    let max_sups = if sp.max_links > 1i32 { sp.max_links - 1i32 } else { 0i32 }
+    if max_sups <= 0i32 { return 0i32 }
+    let unused = 0i32
+    for sk in st.skills {
+        if !sk.enabled { continue }
+        let is_core_role = sk.role == "boss" || sk.role == "clear"
+            || sk.role == "primary_boss" || sk.role == "primary_clear" || sk.role == "herald"
+        if !is_core_role { continue }
+        if sk.supports.len().to_i32() >= max_sups { continue }
+        match sebbuild.poe_gems.get_skill_by_name(res.gem_db, sk.name) {
+            .Some(host_id) => {
+                // Only count if at least one legal, non-conflicting, offensive support can be added
+                let fam_bits = sebbuild.poe_gems.FamilyBitSet448.empty()
+                for cur_sn in sk.supports {
+                    match sebbuild.poe_gems.get_support_by_name(res.gem_db, cur_sn) {
+                        .Some(csid) => {
+                            let csi = csid.to_u64()
+                            if csi < res.gem_db.supports.len() {
+                                sebbuild.poe_gems.record_families(mut fam_bits, res.gem_db.supports[csi])
+                            }
+                        },
+                        .None => {},
+                    }
+                }
+                let found_legal = for sup in res.gem_db.supports {
+                    if !sup.obtainable_in_101 || !sup.sim_modeled { continue }
+                    if sup.is_lineage && !sp.allow_lineage { continue }
+                    if sup.tier.to_i32() > sp.max_support_tier { continue }
+                    if sup.req_level.to_i32() > sp.char_lv { continue }
+                    if sebbuild.poe_audit_core.str_vec_contains(sk.supports.view_of(), sup.name) { continue }
+                    if sebbuild.poe_gems.has_family_conflict(fam_bits, sup) { continue }
+                    let is_offensive = sup.more_damage > 1.0 || sup.more_hit_damage > 1.0
+                        || sup.more_attack_speed > 1.0 || sup.more_cast_speed > 1.0
+                        || sup.more_crit_chance > 1.0 || sup.more_crit_damage > 1.0
+                        || sup.inc_damage > 0.0 || sup.inc_attack_speed > 0.0
+                        || sup.more_melee_dmg > 1.0 || sup.more_area_dmg > 1.0
+                        || sup.more_ele_dmg > 1.0 || sup.more_phys_dmg > 1.0 || sup.more_chaos_dmg > 1.0
+                    if !is_offensive { continue }
+                    if sebbuild.poe_gems.is_support_compatible(res.gem_db, host_id, sup.id) {
+                        break true
+                    }
+                } else {
+                    false
+                }
+                if found_legal {
+                    unused = unused + 1i32
+                }
+            },
+            .None => {},
+        }
+    }
+    unused
+}
+
+fn check_must_be_both_ws(
+    st: sebbuild.poe_types.BuildState,
+    res: AuditResources,
+) -> (bool, str) {
+    if !res.has_gems { return (false, "") }
+    let req_mask = if !st.ws3_nodes.is_empty() { 7u8 } else { 3u8 }
+    for sk in st.skills {
+        if !sk.enabled { continue }
+        match sebbuild.poe_gems.get_skill_by_name(res.gem_db, sk.name) {
+            .Some(sid) => {
+                let si = sid.to_u64()
+                if si < res.gem_db.skills.len() {
+                    let sp = res.gem_db.skills[si]
+                    if sp.must_be_both_weapon_sets && (sk.weapon_sets_mask & req_mask) != req_mask {
+                        return (true, sk.name.clone())
+                    }
+                }
+            },
+            .None => {},
+        }
+    }
+    (false, "")
+}
+
+fn check_campaign_asc_regression(
+    prev_st: sebbuild.poe_types.BuildState,
+    cur_st: sebbuild.poe_types.BuildState,
+    sp_opt: Option<sebbuild.poe_types.StageSpec>,
+) -> bool {
+    let sp = match sp_opt {
+        .Some(s) => s,
+        .None => return false,
+    }
+    match sp.max_respec_from_prev {
+        .Some(max_r) => {
+            if max_r != 0i32 || prev_st.ascendancy.is_empty() {
+                return false
+            }
+            if cur_st.ascendancy != prev_st.ascendancy {
+                return true
+            }
+            for nid in prev_st.asc_nodes {
+                if !sebbuild.poe_audit_core.i32_vec_contains(cur_st.asc_nodes.view_of(), nid) {
+                    return true
+                }
+            }
+            false
+        },
+        .None => false,
+    }
+}
+
+fn stage_exp_clear_dps_floor(sp_opt: Option<sebbuild.poe_types.StageSpec>) -> f64 {
+    match sp_opt {
+        .Some(sp) => if sp.is_campaign() { 0.0 } else { 1.0 },
+        .None => 0.0,
+    }
+}
+
+fn compute_required_slots_count(st: sebbuild.poe_types.BuildState) -> i32 {
+    // Canonical 12-slot core loadout (Weapon1, Body, Helmet, Gloves, Boots,
+    // Amulet, Ring1, Ring2, Belt, LifeFlask1, ManaFlask1, Charm1) plus Offhand1 if equipped.
+    let has_oh1 = for it in st.items {
+        if it.slot == .Offhand1 {
+            break true
+        }
+    } else {
+        false
+    }
+    if has_oh1 { 13i32 } else { 12i32 }
+}
+
+// ---------------------------------------------------------------------------
+// Direct Pillar 1 extra checks & Pillar 4 XML / pob_links parity checks
+// ---------------------------------------------------------------------------
+fn has_giants_blood_on_ws(st: sebbuild.poe_types.BuildState, ws: i32) -> bool {
+    for it in st.items {
+        if it.name == "The Bringer of Rain" { return true }
+    }
+    for jw in st.jewels {
+        if jw.kind == .FleshCrucible && sebbuild.poe_export_core.ascii_lower_str(jw.keystone_name) == "giant's blood" {
+            return true
+        }
+    }
+    if sebbuild.poe_audit_core.i32_vec_contains(st.shared_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD) { return true }
+    if sebbuild.poe_audit_core.i32_vec_contains(st.disconnected_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD) { return true }
+    if ws == 1i32 {
+        sebbuild.poe_audit_core.i32_vec_contains(st.ws1_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD)
+    } else if ws == 2i32 {
+        sebbuild.poe_audit_core.i32_vec_contains(st.ws2_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD)
+    } else {
+        sebbuild.poe_audit_core.i32_vec_contains(st.ws3_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD)
+    }
+}
+
+fn find_item_in_slot(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe_types.ItemSlot) -> Option<sebbuild.poe_types.LiteralItem> {
+    for it in items {
+        if it.slot == slot { return .Some(it.clone()) }
+    }
+    .None
+}
+
+fn audit_pillar_1_extra_items(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    sp_opt: Option<sebbuild.poe_types.StageSpec>,
+    ws_metrics: StageWsAuditMetrics,
+    assume_surrounded: bool,
+    res: AuditResources,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let st = sr.state
+    let sname = sr.stage_name
+
+    // 1. Handedness legality: OFFHAND_WITHOUT_MAINHAND, TWO_HAND_IN_OFFHAND, TWO_HAND_WITH_OFFHAND
+    for ws in 1i32..4i32 {
+        let w_slot: sebbuild.poe_types.ItemSlot = if ws == 1i32 { .Weapon1 } else if ws == 2i32 { .Weapon2 } else { .Weapon3 }
+        let o_slot: sebbuild.poe_types.ItemSlot = if ws == 1i32 { .Offhand1 } else if ws == 2i32 { .Offhand2 } else { .Offhand3 }
+        let w_opt = find_item_in_slot(st.items.view_of(), w_slot)
+        let o_opt = find_item_in_slot(st.items.view_of(), o_slot)
+        let o_it = match o_opt {
+            .Some(it) => it,
+            .None => continue,
+        }
+        let o_cls = lookup_base_class_for_item(res, o_it)
+        let allow_gb = has_giants_blood_on_ws(st, ws)
+        match w_opt {
+            .None => {
+                if is_one_hand_weapon_class(o_cls) || o_cls == "Quivers" {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 1i32, .Critical, sname, "OFFHAND_WITHOUT_MAINHAND",
+                        "${o_slot.as_str()} (${o_it.name}, $o_cls) cannot be equipped while ${w_slot.as_str()} is empty",
+                    )
+                }
+            },
+            .Some(w_it) => {
+                let w_cls = lookup_base_class_for_item(res, w_it)
+                if is_two_hand_weapon_class(w_cls)
+                    && !(w_cls == "Bows" && o_cls == "Quivers")
+                    && !(allow_gb && is_gb_allowed_2h_class(w_cls)) {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 1i32, .Critical, sname, "TWO_HAND_WITH_OFFHAND",
+                        "${w_slot.as_str()} (${w_it.name}, $w_cls) cannot be paired with ${o_slot.as_str()} (${o_it.name}, $o_cls)",
+                    )
+                }
+            },
+        }
+        if is_two_hand_weapon_class(o_cls) && !(allow_gb && is_gb_allowed_2h_class(o_cls)) {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Critical, sname, "TWO_HAND_IN_OFFHAND",
+                "${o_slot.as_str()} (${o_it.name}, $o_cls) cannot hold a Two-Handed weapon",
+            )
+        }
+    }
+
+    // 2. Per-item checks: BANNED_UNIQUE_EQUIPPED, NON_AMULET_ANOINT_LEAK, EMPTY_RUNE_SOCKETS
+    let require_full_runes = match sp_opt {
+        .Some(sp) => sp.require_full_runes,
+        .None => sr.tier == .Late || sr.tier == .Chase,
+    }
+    for it in st.items {
+        if it.rarity == .Unique && is_banned_unique_name(it.name) {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Critical, sname, "BANNED_UNIQUE_EQUIPPED",
+                "${it.slot.as_str()}: ${it.name} is banned from optimizer selection",
+            )
+        }
+        let has_raven_touched = for sd in it.global_stats {
+            if sd.id == sebbuild.poe_types.STAT_RAVEN_TOUCHED && sd.val > 0.0 {
+                break true
+            }
+        } else {
+            false
+        }
+        if it.slot != .Amulet && it.anoint_node > 0i32 && !(it.slot == .Helmet && has_raven_touched) {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .High, sname, "NON_AMULET_ANOINT_LEAK",
+                "${it.slot.as_str()} (${it.name}) carries unexpected anoint_node=${it.anoint_node}",
+            )
+        }
+        if it.rarity == .Rare {
+            let ic = lookup_base_class_for_item(res, it)
+            let bk = sebbuild.poe_types.norm_key(it.base_name)
+            let is_bej = res.base_bejewelled.contains(bk)
+            match sebbuild.poe_validators.get_augment_socket_caps(ic, it.slot.as_str(), 0i32, it.base_name, is_bej) {
+                .Some((art_cap, _corr_cap, _hard_cap)) => {
+                    if art_cap > 0i32 {
+                        let check_req = if require_full_runes {
+                            true
+                        } else {
+                            sr.tier != .Campaign && (it.slot == .Weapon1 || it.slot == .Body)
+                        }
+                        let min_sock = if require_full_runes { art_cap } else { 1i32 }
+                        if check_req && it.augments.len().to_i32() < min_sock {
+                            let fcode = if it.augments.is_empty() { "EMPTY_RUNE_SOCKETS" } else { "UNDERFILLED_RUNE_SOCKETS" }
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 1i32, .High, sname, fcode,
+                                "${it.slot.as_str()} (${it.base_name}) has ${it.augments.len()}/$min_sock socketed Runes/Soul Cores in $sname (requires $min_sock)",
+                            )
+                        }
+                    }
+                },
+                .None => {},
+            }
+        } else if it.rarity == .Unique && is_innate_socket_unique(it.name) {
+            if it.socket_count > 0i32 && it.augments.len().to_i32() < it.socket_count {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .High, sname, "EMPTY_RUNE_SOCKETS",
+                    "${it.slot.as_str()} (${it.name}) has ${it.augments.len()}/${it.socket_count} innate sockets filled",
+                )
+            }
+        }
+    }
+
+    // 3. EXPOSURE_OVERCAP_LOW (LOW, <30% ele res overcap on Late/Chase)
+    if sr.tier == .Late || sr.tier == .Chase {
+        if ws_metrics.ws1_overcap_f < 30.0 {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Low, sname, "EXPOSURE_OVERCAP_LOW",
+                "WS1 Fire Resistance overcap is ${ws_metrics.ws1_overcap_f}% (<30% Exposure buffer)",
+            )
+        }
+        if ws_metrics.ws1_overcap_c < 30.0 {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Low, sname, "EXPOSURE_OVERCAP_LOW",
+                "WS1 Cold Resistance overcap is ${ws_metrics.ws1_overcap_c}% (<30% Exposure buffer)",
+            )
+        }
+        if ws_metrics.ws1_overcap_l < 30.0 {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Low, sname, "EXPOSURE_OVERCAP_LOW",
+                "WS1 Lightning Resistance overcap is ${ws_metrics.ws1_overcap_l}% (<30% Exposure buffer)",
+            )
+        }
+        if ws_metrics.ws2_overcap_f < 30.0 {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Low, sname, "EXPOSURE_OVERCAP_LOW",
+                "WS2 Fire Resistance overcap is ${ws_metrics.ws2_overcap_f}% (<30% Exposure buffer)",
+            )
+        }
+        if ws_metrics.ws2_overcap_c < 30.0 {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Low, sname, "EXPOSURE_OVERCAP_LOW",
+                "WS2 Cold Resistance overcap is ${ws_metrics.ws2_overcap_c}% (<30% Exposure buffer)",
+            )
+        }
+        if ws_metrics.ws2_overcap_l < 30.0 {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Low, sname, "EXPOSURE_OVERCAP_LOW",
+                "WS2 Lightning Resistance overcap is ${ws_metrics.ws2_overcap_l}% (<30% Exposure buffer)",
+            )
+        }
+        if ws_metrics.has_ws3 {
+            if ws_metrics.ws3_overcap_f < 30.0 {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .Low, sname, "EXPOSURE_OVERCAP_LOW",
+                    "WS3 Fire Resistance overcap is ${ws_metrics.ws3_overcap_f}% (<30% Exposure buffer)",
+                )
+            }
+            if ws_metrics.ws3_overcap_c < 30.0 {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .Low, sname, "EXPOSURE_OVERCAP_LOW",
+                    "WS3 Cold Resistance overcap is ${ws_metrics.ws3_overcap_c}% (<30% Exposure buffer)",
+                )
+            }
+            if ws_metrics.ws3_overcap_l < 30.0 {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .Low, sname, "EXPOSURE_OVERCAP_LOW",
+                    "WS3 Lightning Resistance overcap is ${ws_metrics.ws3_overcap_l}% (<30% Exposure buffer)",
+                )
+            }
+        }
+    }
+
+    // 4. UNBACKED_CONFIG_FLAG (MEDIUM) matching audit.py:3409-3420
+    if assume_surrounded {
+        let has_surr = for it in st.items {
+            if it.name == "Constricting Command" || it.name == "Surrounded" {
+                break true
+            }
+        } else {
+            false
+        }
+        if !has_surr {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Medium, sname, "UNBACKED_CONFIG_FLAG",
+                "asc_choices sets assume_surrounded without a backing surrounded-enabling item",
+            )
+        }
+    }
+}
+
+fn str_vecs_equal_exact(a: [str], b: [str]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0u64..a.len() {
+        if a[i] != b[i] { return false }
+    }
+    true
+}
+
+fn str_multiset_diff(a: [str], b: [str]) -> (Vec<str>, Vec<str>) {
+    let used_b = Vec.filled<bool>(b.len(), false)
+    let missing = Vec.new<str>()
+    for x in a {
+        let found = for j in 0u64..b.len() {
+            if !used_b[j] && b[j] == x {
+                used_b[j] = true
+                break true
+            }
+        } else {
+            false
+        }
+        if !found { missing.push(x.clone()) }
+    }
+    let extra = Vec.new<str>()
+    for j in 0u64..b.len() {
+        if !used_b[j] { extra.push(b[j].clone()) }
+    }
+    (missing, extra)
+}
+
+fn audit_pillar_4_xml_parity(
+    stages: [sebbuild.poe_types.UnifiedStageResult],
+    root: sebbuild.poe_pob_runner.XmlElem,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let items_el_opt = sebbuild.poe_pob_runner.elem_find_child(root, "Items")
+    let xml_items_by_id = Map.new<str, str>()
+    let item_sets = Vec.new<sebbuild.poe_pob_runner.XmlElem>()
+    match items_el_opt {
+        .Some(it_el) => {
+            for ie in sebbuild.poe_pob_runner.elem_findall(it_el, "Item") {
+                let iid = sebbuild.poe_pob_runner.elem_get_attr(ie, "id") ?? ""
+                if !iid.is_empty() {
+                    xml_items_by_id.insert(iid, ie.text.clone())
+                }
+            }
+            item_sets = sebbuild.poe_pob_runner.elem_findall(it_el, "ItemSet")
+        },
+        .None => {},
+    }
+    let specs = match sebbuild.poe_pob_runner.elem_find_child(root, "Tree") {
+        .Some(tree_el) => sebbuild.poe_pob_runner.elem_findall(tree_el, "Spec"),
+        .None => [],
+    }
+    let skill_sets = match sebbuild.poe_pob_runner.elem_find_child(root, "Skills") {
+        .Some(sk_el) => sebbuild.poe_pob_runner.elem_findall(sk_el, "SkillSet"),
+        .None => [],
+    }
+
+    for idx in 0u64..stages.len() {
+        let sr = stages[idx]
+        let st = sr.state
+        let sname = sr.stage_name
+
+        // 1. Per-slot XML item parity (XML_ITEM_MISMATCH)
+        if idx < item_sets.len() {
+            let slot_map = Map.new<str, str>()
+            for sl_el in sebbuild.poe_pob_runner.elem_findall(item_sets[idx], "Slot") {
+                let sn = sebbuild.poe_pob_runner.elem_get_attr(sl_el, "name") ?? ""
+                let iid = sebbuild.poe_pob_runner.elem_get_attr(sl_el, "itemId") ?? ""
+                if !sn.is_empty() && !iid.is_empty() && iid != "0" {
+                    slot_map.insert(sn, iid)
+                }
+            }
+            for it in st.items {
+                let pob_sl = slot_to_pob_name(it.slot)
+                if pob_sl.is_empty() { continue }
+                match slot_map.lookup(pob_sl) {
+                    .Some(iid) => {
+                        match xml_items_by_id.lookup(iid) {
+                            .Some(item_txt) => {
+                                let base_ok = item_txt.contains(it.base_name)
+                                let uniq_ok = it.rarity != .Unique || item_txt.contains(it.name)
+                                if !base_ok || !uniq_ok {
+                                    sebbuild.poe_audit_core.push_finding(
+                                        mut findings, 4i32, .Critical, sname, "XML_ITEM_MISMATCH",
+                                        "PoB2 XML ItemSet[${idx + 1u64}] slot '$pob_sl' item text does not match '${it.name}' ('${it.base_name}')",
+                                    )
+                                }
+                            },
+                            .None => {},
+                        }
+                    },
+                    .None => {},
+                }
+            }
+        }
+
+        // 2. Extra XML passives (XML_EXTRA_PASSIVE)
+        if idx < specs.len() {
+            let sp_el = specs[idx]
+            let xml_nodes = Vec.new<i32>()
+            parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(sp_el, "nodes") ?? "", mut xml_nodes)
+            for ws_el in sebbuild.poe_pob_runner.elem_findall(sp_el, "WeaponSet1") {
+                parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ws_el, "nodes") ?? "", mut xml_nodes)
+            }
+            for ws_el in sebbuild.poe_pob_runner.elem_findall(sp_el, "WeaponSet2") {
+                parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ws_el, "nodes") ?? "", mut xml_nodes)
+            }
+            let exp_nodes = Vec.new<i32>()
+            for n in st.shared_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(exp_nodes.view_of(), n) { exp_nodes.push(n) } }
+            for n in st.ws1_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(exp_nodes.view_of(), n) { exp_nodes.push(n) } }
+            for n in st.ws2_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(exp_nodes.view_of(), n) { exp_nodes.push(n) } }
+            for n in st.disconnected_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(exp_nodes.view_of(), n) { exp_nodes.push(n) } }
+            for n in st.asc_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(exp_nodes.view_of(), n) { exp_nodes.push(n) } }
+            let extra_xn = 0i32
+            for xn in xml_nodes {
+                if !is_quest_reward_node_id(xn) && !sebbuild.poe_audit_core.i32_vec_contains(exp_nodes.view_of(), xn) {
+                    extra_xn = extra_xn + 1i32
+                }
+            }
+            if extra_xn > 0i32 {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, sname, "XML_EXTRA_PASSIVE",
+                    "PoB2 XML Spec[${idx + 1u64}] contains $extra_xn extra unallocated node(s)",
+                )
+            }
+        }
+
+        // 3. Per-skill support parity & extra skills (XML_SUPPORTS_MISMATCH, XML_EXTRA_SKILL)
+        if idx < skill_sets.len() {
+            let xml_names = Vec.new<str>()
+            let xml_sups = Vec.new<Vec<str>>()
+            let xml_sets = Vec.new<u8>()
+            for sk_el in sebbuild.poe_pob_runner.elem_findall(skill_sets[idx], "Skill") {
+                let gems = Vec.new<str>()
+                for g_el in sebbuild.poe_pob_runner.elem_findall(sk_el, "Gem") {
+                    let ns = sebbuild.poe_pob_runner.elem_get_attr(g_el, "nameSpec") ?? ""
+                    if !ns.is_empty() { gems.push(ns) }
+                }
+                if gems.is_empty() { continue }
+                let s1 = sebbuild.poe_export_core.ascii_lower_str((sebbuild.poe_pob_runner.elem_get_attr(sk_el, "set1") ?? "").trim())
+                let s2 = sebbuild.poe_export_core.ascii_lower_str((sebbuild.poe_pob_runner.elem_get_attr(sk_el, "set2") ?? "").trim())
+                let smask = 0u8
+                if s1 == "true" { smask = smask | 1u8 }
+                if s2 == "true" { smask = smask | 2u8 }
+                let sups = Vec.new<str>()
+                for gi in 1u64..gems.len() { sups.push(gems[gi].clone()) }
+                xml_names.push(gems[0u64].clone())
+                xml_sups.push(sups)
+                xml_sets.push(smask)
+            }
+            let used = Vec.filled<bool>(xml_names.len(), false)
+            for sk in st.skills {
+                if !sk.enabled { continue }
+                let exp_mask = sk.weapon_sets_mask & 3u8
+                if exp_mask == 0u8 { continue }
+                // Priority 1: exact name + supports + weapon_sets
+                let p1_idx = for j in 0u64..xml_names.len() {
+                    if !used[j] && xml_names[j] == sk.name && str_vecs_equal_exact(xml_sups[j].view_of(), sk.supports.view_of()) && xml_sets[j] == exp_mask {
+                        break j.to_i32()
+                    }
+                } else {
+                    -1i32
+                }
+                let exact_sups = p1_idx >= 0i32
+                let match_idx = p1_idx
+                // Priority 2: exact name + supports
+                if match_idx < 0i32 {
+                    let p2_idx = for j in 0u64..xml_names.len() {
+                        if !used[j] && xml_names[j] == sk.name && str_vecs_equal_exact(xml_sups[j].view_of(), sk.supports.view_of()) {
+                            break j.to_i32()
+                        }
+                    } else {
+                        -1i32
+                    }
+                    if p2_idx >= 0i32 {
+                        match_idx = p2_idx
+                        exact_sups = true
+                    }
+                }
+                // Priority 3: exact name only
+                if match_idx < 0i32 {
+                    for j in 0u64..xml_names.len() {
+                        if !used[j] && xml_names[j] == sk.name {
+                            match_idx = j.to_i32()
+                            break
+                        }
+                    }
+                }
+                if match_idx < 0i32 { continue }
+                let mi = match_idx.to_u64()
+                used[mi] = true
+                if !exact_sups {
+                    let (miss_s, extra_s) = str_multiset_diff(sk.supports.view_of(), xml_sups[mi].view_of())
+                    if !miss_s.is_empty() || !extra_s.is_empty() {
+                        let miss_j = std.text.join(miss_s, ", ")
+                        let extra_j = std.text.join(extra_s, ", ")
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, sname, "XML_SUPPORTS_MISMATCH",
+                            "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' support mismatch: missing=[$miss_j], extra=[$extra_j]",
+                        )
+                    }
+                }
+            }
+            for j in 0u64..xml_names.len() {
+                if !used[j] {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, sname, "XML_EXTRA_SKILL",
+                        "PoB2 XML SkillSet[${idx + 1u64}] contains extra skill occurrence '${xml_names[j]}'",
+                    )
+                }
+            }
+        }
+    }
+}
+
+fn validate_pob_links_map(
+    pob_links: Map<str, str>,
+    pob_link_key: str,
+    docs: [sebbuild.poe_audit_core.Pillar4BuildDoc],
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    if pob_links.len() == 0u64 { return }
+    let expected_url = ""
+    let has_valid_expected = false
+    match pob_links.lookup(pob_link_key) {
+        .Some(u) => {
+            if !is_valid_http_url(u) {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .High, "Pack", "INVALID_POB_LINK",
+                    "pob_links.json entry '$pob_link_key' is missing or invalid URL: '$u'",
+                )
+            } else {
+                expected_url = u.trim().clone()
+                has_valid_expected = true
+            }
+        },
+        .None => {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 4i32, .High, "Pack", "INVALID_POB_LINK",
+                "pob_links.json is missing entry for key '$pob_link_key'",
+            )
+        },
+    }
+    for (k, v) in pob_links.entries() {
+        if k != pob_link_key && !is_valid_http_url(v) {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 4i32, .High, "Pack", "INVALID_POB_LINK",
+                "pob_links.json entry '$k' is invalid URL: '$v'",
+            )
+        }
+    }
+    if has_valid_expected {
+        for d in docs {
+            let dl = d.link.trim()
+            if !dl.is_empty() && dl != expected_url {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .High, d.stage_name, "INVALID_POB_LINK",
+                    ".build link '$dl' does not match pob_links.json '$expected_url'",
+                )
+            }
+        }
+    }
+}
+
 fn build_stage_contexts(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
     metas: [JsonStageSimMeta],
     res: AuditResources,
+    ws_metrics_list: [StageWsAuditMetrics],
+    ov_kind: Map<i32, bool>,
+    ov_target: Map<i32, i32>,
 ) -> Vec<sebbuild.poe_audit_core.StageAuditContext> {
     let ctxs = Vec.with_capacity<sebbuild.poe_audit_core.StageAuditContext>(results.stages.len())
 
@@ -1838,12 +3519,52 @@ fn build_stage_contexts(
         }
         let missing_fc = !st.items.is_empty() && (!has_flask || !has_charm)
 
-        // Optional economy total cost estimate when EconomyDb is loaded.
+        // Real economy whole-build & per-slot cost calculation
         let whole_cost: f64 = sr.sim.total_cost_div
-        if res.has_econ && whole_cost <= 0.0 && !st.items.is_empty() {
-            let bcb = sebbuild.poe_economy.estimate_build_total_cost_div(res.econ_db, st, sr.tier)
-            whole_cost = bcb.total_div
+        let per_slot_cap: f64 = 0.0
+        let max_item_cost: f64 = 0.0
+        match sebbuild.poe_economy.tier_per_slot_cap_div(sr.tier) {
+            .Some(sc) => per_slot_cap = sc,
+            .None => {},
         }
+        if res.has_econ && !st.items.is_empty() {
+            let bcb = sebbuild.poe_economy.estimate_build_total_cost_div(res.econ_db, st, sr.tier)
+            if whole_cost <= 0.0 {
+                whole_cost = bcb.total_div
+            }
+            match bcb.per_slot_cap_div {
+                .Some(sc2) => per_slot_cap = sc2,
+                .None => {},
+            }
+            for sc_entry in bcb.per_slot_div {
+                if sc_entry.div > max_item_cost {
+                    max_item_cost = sc_entry.div
+                }
+            }
+        }
+        if max_item_cost <= 0.0 {
+            for it in st.items {
+                if it.cost_div > max_item_cost {
+                    max_item_cost = it.cost_div
+                }
+            }
+        }
+
+        let wm = if i < ws_metrics_list.len() {
+            ws_metrics_list[i].clone()
+        } else {
+            compute_stage_ws_metrics(st, sr.tier, sr.stage_num, res, ov_kind, ov_target)
+        }
+        let (must_both_viol, must_both_sk) = check_must_be_both_ws(st, res)
+        let camp_asc_reg = if i > 0u64 {
+            check_campaign_asc_regression(results.stages[i - 1u64].state, st, sp_opt)
+        } else {
+            false
+        }
+        let dead_arch = compute_dead_archetype_passives(st, spec, res, ov_kind, ov_target)
+        let unused_links = compute_unused_gem_links(st, sp_opt, res)
+        let req_slots = compute_required_slots_count(st)
+        let exp_floor = stage_exp_clear_dps_floor(sp_opt)
 
         let sup_meta = build_support_audit_meta(st, res)
 
@@ -1855,8 +3576,8 @@ fn build_stage_contexts(
             improving_support_swaps: imp_s,
             has_optimality_audit: has_opt,
             dead_attr_leaves: dead_leaves,
-            dead_archetype_passives: 0i32,
-            unused_gem_links: 0i32,
+            dead_archetype_passives: dead_arch,
+            unused_gem_links: unused_links,
             ws_point_cap: ws_cap,
             spent_asc_pts: st.asc_nodes.len().to_i32(),
             effective_passive_budget: eff_passive_budget,
@@ -1867,8 +3588,8 @@ fn build_stage_contexts(
             has_ci_ws2: has_ci_2,
             max_es_ws1: if sr.pob_ehp_ws1 > 0.0 { sr.pob_ehp_ws1 } else { 1.0 },
             max_es_ws2: if sr.pob_ehp_ws2 > 0.0 { sr.pob_ehp_ws2 } else { 1.0 },
-            has_boss_es_recovery: true,
-            has_boss_life_recovery: true,
+            has_boss_es_recovery: wm.has_boss_es_recovery,
+            has_boss_life_recovery: wm.has_boss_life_recovery,
             self_drain_ok: self_drain_ok,
             ws1_fire_res: ws1_f,
             ws1_cold_res: ws1_c,
@@ -1878,7 +3599,7 @@ fn build_stage_contexts(
             ws2_light_res: ws2_l,
             ws1_chaos_res: ws1_ch,
             ws2_chaos_res: ws2_ch,
-            attr_margin_min: 12i32,
+            attr_margin_min: wm.attr_margin_min,
             boss_mana_ok: boss_mana_ok,
             boss_life_ok: boss_life_ok,
             clear_mana_ok: clear_mana_ok,
@@ -1887,17 +3608,17 @@ fn build_stage_contexts(
             boots_ms_pct: boots_ms,
             equip_item_rarity_pct: equip_iir,
             whole_build_cost_div: whole_cost,
-            per_slot_cap_div: 0.0,
-            max_item_cost_div: 0.0,
-            has_must_be_both_ws_violation: false,
-            must_be_both_ws_skill: "",
+            per_slot_cap_div: per_slot_cap,
+            max_item_cost_div: max_item_cost,
+            has_must_be_both_ws_violation: must_both_viol,
+            must_be_both_ws_skill: must_both_sk,
             support_meta: sup_meta,
             respec_points_from_prev: respec_from_prev,
-            has_campaign_asc_regression: false,
+            has_campaign_asc_regression: camp_asc_reg,
             clear_uses_concentrated_area: clear_conc,
             missing_flasks_or_charms: missing_fc,
-            required_slots_count: 0i32,
-            exp_clear_dps_floor: 0.0,
+            required_slots_count: req_slots,
+            exp_clear_dps_floor: exp_floor,
         })
     }
     ctxs
@@ -1917,10 +3638,14 @@ pub fn audit_unified_results_dir_with_resources(
     // 1. Validate manifest.json & pob2/pob_links.json
     let stages_subdir = "stages"
     let pob2_subdir = "pob2"
+    let pob_link_key = spec.build_id.clone()
     match load_manifest(export_dir) {
         .Some(mi) => {
             stages_subdir = mi.stages_dir
             pob2_subdir = mi.pob2_dir
+            if !mi.pob_link_key.is_empty() {
+                pob_link_key = mi.pob_link_key
+            }
             if mi.stage_count > 0i32 && mi.stage_count != results.stages.len().to_i32() {
                 sebbuild.poe_audit_core.push_finding(
                     mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_STAGE_COUNT_MISMATCH",
@@ -1937,15 +3662,14 @@ pub fn audit_unified_results_dir_with_resources(
     }
     let stages_dir = std.path.join(export_dir, stages_subdir)
     let pob2_dir = std.path.join(export_dir, pob2_subdir)
-    let _pob_links = load_pob_links(pob2_dir)
+    let pob_links = load_pob_links(pob2_dir)
 
     // 2. Load per-stage sim_summary & optimality_audit JSON metadata if present in export_dir
     let res_json_path = std.path.join(export_dir, spec.pob_stem)
     if !fs_exists_safe(res_json_path) {
         res_json_path = std.path.join(export_dir, "${spec.build_id}_unified_results.json")
     }
-    let aug_iir = load_augment_iir_map(res.repo_root)
-    let json_metas = load_json_stage_sim_metas_with_augs(res_json_path, aug_iir)
+    let json_metas = load_json_stage_sim_metas_with_augs(res_json_path, res.aug_iir_map)
 
     // Apply optimality_audit.passive_audit_complete & primary_clear_skill fallback from JSON if present
     let effective_results = results.clone()
@@ -1964,12 +3688,38 @@ pub fn audit_unified_results_dir_with_resources(
         }
     }
 
-    // 3. Load Pillar 4 .build JSON docs & PoB2 XML
+    // 3. Load Pillar 4 .build JSON docs, validate pob_links.json & PoB2 XML
     let docs = load_pillar4_build_docs(stages_dir, effective_results.stages.view_of(), res, mut extra_findings)
-    let xml_stages = load_pillar4_xml_stages(pob2_dir, mut extra_findings)
+    validate_pob_links_map(pob_links, pob_link_key, docs.view_of(), mut extra_findings)
+    let (xml_stages, xml_root_opt) = load_pillar4_xml_stages_with_root(pob2_dir, mut extra_findings)
+    match xml_root_opt {
+        .Some(xml_root) => {
+            audit_pillar_4_xml_parity(effective_results.stages.view_of(), xml_root, mut extra_findings)
+        },
+        .None => {},
+    }
 
-    // 4. Build StageAuditContext for all stages
-    let ctxs = build_stage_contexts(spec, effective_results, json_metas.view_of(), res)
+    // 4. Compute per-stage WS metrics & direct Pillar 1 extra checks (with class tree overrides)
+    let (ov_kind, ov_target) = if res.has_tree {
+        build_class_override_maps(res.raw_tree, spec.class_name)
+    } else {
+        (Map.new<i32, bool>(), Map.new<i32, i32>())
+    }
+    let ws_metrics_list = Vec.with_capacity<StageWsAuditMetrics>(effective_results.stages.len())
+    for i in 0u64..effective_results.stages.len() {
+        let sr = effective_results.stages[i]
+        let wm = compute_stage_ws_metrics(sr.state, sr.tier, sr.stage_num, res, ov_kind, ov_target)
+        let sp_opt = sebbuild.poe_specs.find_stage_by_num(spec, sr.stage_num)
+        let assume_surr = match find_json_meta(json_metas.view_of(), sr.stage_num) {
+            .Some(jm) => jm.asc_assume_surrounded,
+            .None => false,
+        }
+        audit_pillar_1_extra_items(sr, sp_opt, wm, assume_surr, res, mut extra_findings)
+        ws_metrics_list.push(wm)
+    }
+
+    // 5. Build StageAuditContext for all stages
+    let ctxs = build_stage_contexts(spec, effective_results, json_metas.view_of(), res, ws_metrics_list.view_of(), ov_kind, ov_target)
 
     // 5. Run poe_audit_core with EXPLICIT spec.export_locale (W23 Bug #5 FIX)
     let core_report = sebbuild.poe_audit_core.audit_unified_results(

@@ -12,10 +12,11 @@ namespace sebbuild.poe_opt_tree_rules
 
 pub const NODE_MANIFOLD_MASTER: i32 = 50042i32
 pub const NODE_THREADS_OF_CHAOS: i32 = 3781i32
-pub const NODE_CHAYULAS_GIFT: i32 = 50098i32
+pub const NODE_CHAYULAS_GIFT: i32 = 59759i32
+pub const NODE_WAKING_DREAM: i32 = 50098i32 // Grants Skill: Into the Breach
 pub const NODE_LUCID_DREAMING: i32 = 52395i32
-pub const NODE_BLADE_OF_NIGHT_ASC: i32 = 34567i32
-pub const NODE_KEEPER_OF_THE_FLAME: i32 = 18826i32
+pub const NODE_BLADE_OF_NIGHT_ASC: i32 = 34567i32 // Archon of Chayula in tree-1.0.0.json
+pub const NODE_KEEPER_OF_THE_FLAME: i32 = 18826i32 // Order of the Keepers (Grants Skill: Keeper of the Flame)
 
 // Priority-1 PoE2 1.0+ campaign Weapon Set specialisation book caps (Acts 1..6) and endgame cap.
 pub const CAMPAIGN_WS_BOOK_CAPS: [i32; 6] = [4i32, 8i32, 12i32, 16i32, 20i32, 24i32]
@@ -959,7 +960,7 @@ pub fn dead_ascendancy_node_ids(
 ) -> Vec<i32> {
     let has_keeper = contains_i32(asc_nodes, NODE_KEEPER_OF_THE_FLAME)
     let has_chaos_asc = ctx.has_chaos_dmg
-        || contains_i32(asc_nodes, NODE_CHAYULAS_GIFT)
+        || contains_i32(asc_nodes, NODE_WAKING_DREAM)
         || contains_i32(asc_nodes, NODE_BLADE_OF_NIGHT_ASC)
     let dead = Vec.new<i32>()
     for nid in asc_nodes {

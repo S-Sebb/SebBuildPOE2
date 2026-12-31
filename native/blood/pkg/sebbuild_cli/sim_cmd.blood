@@ -19,10 +19,12 @@ priv fn stage_matches_filter(
     }
     let snum_s = "${sr.stage_num}"
     let name_k = sebbuild.poe_types.norm_key(sr.stage_name)
+    let name_slug = stage_slug(sr.stage_name)
     let tier_k = sebbuild.poe_types.StageTier.as_str(sr.tier)
     for i in 0u64..tokens.len() {
         let tk = sebbuild.poe_types.norm_key(tokens[i])
-        if tk == snum_s || tk == name_k || tk == tier_k {
+        let tslug = stage_slug(tokens[i])
+        if tk == snum_s || tk == name_k || tslug == name_slug || tk == tier_k {
             return true
         }
     }
@@ -54,17 +56,18 @@ priv fn push_f64_or_zero(mut w: std.json.Writer, key: str, v: f64) {
     }
 }
 
-pub fn run_sim_command(
+pub fn run_sim_command_ex(
     repo_root: str,
     sargs: SimArgs,
-) -> CmdOutput needs { std.sys.Fs, std.sys.Env } {
+    stream_progress: bool,
+) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let targets = resolve_targets(sargs.target)
     let multi = targets.len() > 1u64
     let show_prog = show_progress_enabled()
     let stderr_buf = std.bytes.Bytes.with_capacity(512u64)
 
     if show_prog {
-        stderr_buf.push_str("[sim] Loading PoE2 1.0+ WorldContext from ${repo_root}...\n")
+        emit_progress("[sim] Loading PoE2 1.0+ WorldContext from ${repo_root}...\n", mut stderr_buf, stream_progress)
     }
     let t_load0 = std.perf.now_ns()
     let world = try {
@@ -141,7 +144,7 @@ pub fn run_sim_command(
             }
             let st_spec = find_stage_spec(spec, sr)
             if show_prog {
-                stderr_buf.push_str("[${bid}] Evaluating stage ${sr.stage_num} (${sr.stage_name})...\n")
+                emit_progress("[${bid}] Evaluating stage ${sr.stage_num} (${sr.stage_name})...\n", mut stderr_buf, stream_progress)
             }
             let t0 = std.perf.now_ns()
             let sim = sebbuild.poe_sim.evaluate_build_state(world, spec, st_spec, sr.state)
@@ -206,4 +209,11 @@ pub fn run_sim_command(
         stdout: out_json,
         stderr: stderr_buf.to_str() ?? "",
     }
+}
+
+pub fn run_sim_command(
+    repo_root: str,
+    sargs: SimArgs,
+) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    run_sim_command_ex(repo_root, sargs, false)
 }

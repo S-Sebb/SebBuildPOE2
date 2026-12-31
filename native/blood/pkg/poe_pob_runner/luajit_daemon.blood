@@ -301,18 +301,8 @@ pub fn resolve_scratch_root() -> str needs { std.sys.Env, std.sys.Fs } fails { P
     let chosen = match std.sys.Env.var_non_empty(ENV_SCRATCH_DIR) {
         .Some(v) => v,
         .None => {
-            let ssd2 = "/media/ssd2/tony"
-            let ssd2_exists = try {
-                std.sys.Fs.exists(ssd2)?
-            } catch {
-                std.sys.IoError { .. } => false,
-            }
-            if ssd2_exists {
-                "/media/ssd2/tony/scratch/SebBuildPOE2/pob-ehp"
-            } else {
-                let home = std.sys.Env.var_non_empty("HOME") ?? "."
-                std.path.join_in(std.path.host_flavor(), home, "scratch/SebBuildPOE2/pob-ehp")
-            }
+            let home = std.sys.Env.var_non_empty("HOME") ?? "."
+            std.path.join_in(std.path.host_flavor(), home, "scratch/SebBuildPOE2/pob-ehp")
         },
     }
     let valid = validate_scratch_dir_path(chosen)?

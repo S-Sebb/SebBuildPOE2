@@ -256,6 +256,20 @@ pub struct SkillSpec {
     pub skill_types: SkillTypeSet,
     pub weapon_class_mask: u32,
     pub levels: Vec<SkillLevelRow>,
+    pub dw_hits_per_swing: f64 = 1.0,
+    pub dw_as_mult: f64 = 1.0,
+    pub dw_combo_hits: i32 = 1i32,
+    pub attack_time_override_s: f64 = 0.0,
+    pub additional_attack_time_s: f64 = 0.0,
+    pub max_stages: i32 = 0i32,
+    pub more_per_stage: f64 = 0.0,
+    pub is_cost_per_second: bool = false,
+    pub is_banner: bool = false,
+    pub is_meta: bool = false,
+    pub moves_while_using: bool = false,
+    pub clear_delivery: str = "",
+    pub chain_splash_mult: f64 = 1.0,
+    pub base_pack_mult: f64 = 0.0,
 }
 
 pub struct SupportEffect {
@@ -302,6 +316,9 @@ pub struct SupportEffect {
     pub close_combat_max_more: f64 = 0.0,
     pub hit_and_run_more_speed: f64 = 0.0,
     pub crescendo_non_final_inc_as: f64 = 0.0,
+    pub banner_glory_mult: f64 = 1.0,
+    pub remnant_extra_chance: f64 = 0.0,
+    pub invert_enemy_ele_res: bool = false,
 }
 
 pub struct EquippedSkill {
@@ -398,6 +415,9 @@ pub struct BuildState {
     pub campaign_choices: CampaignChoices,
     pub primary_boss_skill: str,
     pub primary_clear_skill: str,
+    pub lucid_dreaming_color: str = "",
+    pub threads_of_chaos_ele: str = "",
+    pub assume_surrounded: bool = false,
 }
 
 pub struct ResolvedWeaponSetStats {
@@ -476,6 +496,10 @@ pub struct DefenseSummary {
     pub chaos_ehp: f64,
     pub total_ehp: f64,
     pub effective_pool: f64,
+    pub net_fire_res_pct: f64 = 0.0,
+    pub net_cold_res_pct: f64 = 0.0,
+    pub net_light_res_pct: f64 = 0.0,
+    pub net_chaos_res_pct: f64 = 0.0,
 }
 
 pub struct SimResult {

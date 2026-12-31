@@ -67,6 +67,34 @@ test "bench fixtures produce sane non-zero outputs" {
     assert ver_js.contains("\"project_version\": \"0.1.0\"")
     assert ver_js.contains("\"chayula_dagger_en\"")
     assert ver_js.contains("\"maa_sword_zh_tw\"")
+
+    let pob_st = make_sample_pob_stage()
+    let pob_opts = sebbuild.poe_export_core.PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+        player_stats: [sebbuild.poe_export_core.PobStatEntry { name: "Life", value: "1" }],
+        notes: "Smoke test",
+    }
+    let .Ok(xml) = sebbuild.poe_export_core.build_pob2_xml_with_weapon_sets([pob_st], pob_opts) else {
+        assert false
+        return ()
+    }
+    assert xml.starts_with("<PathOfBuilding2>\n")
+
+    let doc = make_sample_build_stage_doc()
+    let .Ok(doc_js) = sebbuild.poe_export_core.assemble_build_stage_doc_json(doc) else {
+        assert false
+        return ()
+    }
+    assert doc_js.contains("\"Chase - Acolyte of Chayula\"")
+    assert sebbuild.poe_export_core.validate_build_doc_json(doc_js).len() == 0u64
+
+    let item_txt = sebbuild.poe_export_core.format_unified_pob_item(
+        make_sample_export_item(), [], ["20% increased Energy Shield"], 1.0,
+    )
+    assert item_txt.contains("Chayula Regalia")
+    let jw_txt = sebbuild.poe_export_core.format_pob2_jewel(make_sample_export_jewel(), "Unique")
+    assert jw_txt.contains("Chaos Inoculation")
 }
 
 test "host_fs_benchmarks report exact release timings" {

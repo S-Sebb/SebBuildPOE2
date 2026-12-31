@@ -75,10 +75,12 @@ fn verify_exported_pack(
     let decoded_xml = sebbuild.poe_export_core.decode_pob_file(code_text)?
     assert decoded_xml == xml_text
 
-    // 4. Verify manifest.json preserved semver and metadata
+    // 4. Verify manifest.json preserved semver, canonical build-folder id, and metadata
     let mpath = std.path.join(summary.output_dir, "manifest.json")
     let mraw = std.sys.Fs.read_text(mpath)?
     let mcur = std.json.Cursor.new(std.bytes.of_str(mraw).view_of())
+    let expected_manifest_id = if expected_lang == "zh-TW" { "${expected_build_id}_zh_tw" } else { "${expected_build_id}_en" }
+    assert (mcur.opt_str("id")? ?? "") == expected_manifest_id
     assert (mcur.opt_str("version")? ?? "") == expected_semver
     assert (mcur.opt_str("language")? ?? "") == expected_lang
     assert (mcur.opt_str("pob_link_key")? ?? "") == expected_build_id
@@ -117,6 +119,25 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
         assert (ch_act1_cur.opt_str("ascendancy")? ?? "") == ""
         assert (ch_act1_cur.opt_str("name")? ?? "") == "Act 1 - Monk (Chayula Dagger)"
 
+        // Verify base implicits are emitted on .build inventory_slots (normalized from Priority-1 bases_1.0.json)
+        assert ch_act1_raw.contains("+12.5 to Strength")
+        assert !ch_act1_raw.contains("+(10-15) to Strength")
+        assert ch_act1_raw.contains("Adds 1 to 4 Physical Damage to Attacks")
+        assert ch_act1_raw.contains("Has 2 Charm Slot")
+        assert ch_act1_raw.contains("25% increased Flask Charges gained")
+        assert ch_act1_raw.contains("Used when you become Frozen")
+        assert ch_act1_raw.contains("Used when you become Stunned")
+
+        // Verify PoB2 support gemId uses poe2db ItemType and level="1" quality="0"
+        assert ch_act1_raw.contains("Metadata/Items/Gems/SupportGemCrescendo")
+        assert ch_act1_raw.contains("Metadata/Items/Gems/SupportGemConcentratedEffect")
+        assert ch_act1_raw.contains("Metadata/Items/Gems/SupportGemLightningInfusion")
+        let ch_xml_raw = std.sys.Fs.read_text(ch_summary.pob_xml_path)?
+        assert ch_xml_raw.contains("<Gem nameSpec=\"Crescendo I\" gemId=\"Metadata/Items/Gems/SupportGemCrescendo\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+        assert ch_xml_raw.contains("<Gem nameSpec=\"Concentrated Area\" gemId=\"Metadata/Items/Gems/SupportGemConcentratedEffect\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+        assert ch_xml_raw.contains("<Gem nameSpec=\"Lightning Attunement\" gemId=\"Metadata/Items/Gems/SupportGemLightningInfusion\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+        assert ch_xml_raw.contains("<Gem nameSpec=\"Brutality II\" gemId=\"Metadata/Items/Gems/SupportGemBrutalityTwo\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+
         // Verify unrelated link key in pob_links.json was preserved
         let ch_links_raw = std.sys.Fs.read_text(std.path.join(std.path.join(ch_out, "pob2"), "pob_links.json"))?
         assert ch_links_raw.contains("keep_other")
@@ -131,7 +152,36 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
 
         let ma_summary = export_unified_build(root, ma_spec, ma_loaded.results, ma_out, false, false)?
         verify_exported_pack(ma_summary, "maa_sword", "zh-TW", "1.0.0", "")?
+
+        // Verify maa_sword .build parity with maa_sword_unified_results.json (Act 1, Late, Chase)
+        let ma_act1_raw = std.sys.Fs.read_text(ma_summary.build_files[0u64])?
+        assert ma_act1_raw.contains("\"slot_x\": 1")
+        assert ma_act1_raw.contains("\"weapon_set\": 1")
+        assert ma_act1_raw.contains("\"weapon_set\": 2")
+        assert ma_act1_raw.contains("攻擊附加1至4物理傷害")
+
+        let ma_late_raw = std.sys.Fs.read_text(ma_summary.build_files[8u64])?
+        assert !ma_late_raw.contains("Berek's Grip")
+
+        let ma_chase_raw = std.sys.Fs.read_text(ma_summary.build_files[9u64])?
+        assert !ma_chase_raw.contains("\"weapon_set\":")
+        assert ma_chase_raw.contains("\"unique_name\": \"Sable Edge\"")
+        assert ma_chase_raw.contains("\"unique_name\": \"Mageblood\"")
+        assert ma_chase_raw.contains("\"unique_name\": \"Valako's Roar\"")
+        assert ma_chase_raw.contains("\"unique_name\": \"The Fall of the Axe\"")
     }
+}
+
+test "normalize_implicit_range and extract_item_type_metadata_id helpers" {
+    assert normalize_implicit_range("+(10-15) to Strength") == "+12.5 to Strength"
+    assert normalize_implicit_range("+(8—12) to all Attributes") == "+10 to all Attributes"
+    assert normalize_implicit_range("+(20–30)% to Fire Resistance") == "+25% to Fire Resistance"
+    assert normalize_implicit_range("Has (1-3) Charm Slot") == "Has 2 Charm Slot"
+    assert normalize_implicit_range("Adds 1 to 4 Physical Damage to Attacks") == "Adds 1 to 4 Physical Damage to Attacks"
+
+    let sample = "Header\nItemType\nMetadata/Items/Gems/SupportGemCrescendo\nOther\nMetadata/Items/Gems/SkillGemCrescendoSupport"
+    assert (extract_item_type_metadata_id(sample) ?? "") == "Metadata/Items/Gems/SupportGemCrescendo"
+    assert extract_item_type_metadata_id("No header here Metadata/Items/Gems/Foo") is .None
 }
 
 test "W23 Bug #1: The Vertex Variant 1 still checks gem attribute requirements" {

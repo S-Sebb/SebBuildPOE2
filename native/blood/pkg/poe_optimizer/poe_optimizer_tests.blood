@@ -210,6 +210,18 @@ fn verify_full_10_stage_fast(build_id: str) needs { std.sys.Fs, std.sys.Env, std
                     },
                     .None => (),
                 }
+                if !sim.legal {
+                    let floor_ehp = match spec_opt {
+                        .Some(sp) => sp.stages[i].min_pob_ehp,
+                        .None => 0.0,
+                    }
+                    let _ = std.sys.Stdio.write_out(
+                        "  FAIL s${sr.stage_num} (${sr.stage_name}): ehp=${sim.sim_ehp_min} (floor=${floor_ehp}) cost=${sim.total_cost_div} errs=${sim.legality_errors.len()}\n"
+                    )?
+                    for e in sim.legality_errors.view_of() {
+                        let _ = std.sys.Stdio.write_out("    ERR: ${e}\n")?
+                    }
+                }
                 assert sim.legal
                 let _ = std.sys.Stdio.write_out(
                     "  s${sr.stage_num} (${sr.stage_name}): ${so.elapsed_ms}ms evals=${so.evals} cf=${so.carried_forward} pts=${n_pts} respec=${sr.respec_from_prev} boss=${sim.boss_dps} clear=${sim.clear_dps} ehp=${sim.sim_ehp_min} cost=${sim.total_cost_div} legal=${sim.legal} errs=${sim.legality_errors.len()}\n"
@@ -249,6 +261,90 @@ test "total_stage_respec_raw counts ws3 and disconnected changes" {
     next.ws3_nodes = []
     next.disconnected_nodes = []
     assert total_stage_respec_raw(base, next) == 2i32
+}
+
+test "filter_stages supports none, single, multi, and combined filters" {
+    let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+        .Some(s) => s,
+        .None => {
+            assert false
+            return
+        },
+    }
+    let all = filter_stages(spec, .None, [])
+    assert all.len() == 10u64
+
+    let single = filter_stages(spec, .Some(7i32), [])
+    assert single.len() == 1u64
+    assert single[0].stage_num == 7i32
+
+    let multi = filter_stages(spec, .None, [9i32, 1i32, 7i32])
+    assert multi.len() == 3u64
+    assert multi[0].stage_num == 1i32
+    assert multi[1].stage_num == 7i32
+    assert multi[2].stage_num == 9i32
+
+    let both = filter_stages(spec, .Some(2i32), [7i32, 2i32])
+    assert both.len() == 2u64
+    assert both[0].stage_num == 2i32
+    assert both[1].stage_num == 7i32
+}
+
+test "results_json_override and audit-before-upload gate helpers" {
+    let def_path = resolve_results_json_path("/tmp/out", "chayula_dagger", "")
+    assert def_path == std.path.join("/tmp/out", "chayula_dagger_unified_results.json")
+
+    let custom_path = resolve_results_json_path("/tmp/out", "chayula_dagger", "  /tmp/custom/res.json  ")
+    assert custom_path == "/tmp/custom/res.json"
+
+    let prefixed = prefix_override_path("/tmp/custom/res.json", "maa_sword")
+    assert prefixed == std.path.join("/tmp/custom", "maa_sword_res.json")
+
+    assert !should_upload_after_audit(false, true, false)
+    assert !should_upload_after_audit(true, false, false)
+    assert !should_upload_after_audit(true, true, true)
+    assert should_upload_after_audit(true, true, false)
+}
+
+test "optimize_build fast stage_filters and results_json_override write exact path" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Clock.Live } {
+        let root = find_repo_root()
+        let tmp = std.r#test.TempDir.with_prefix("poe_opt_override_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+
+        let custom_json = std.path.join(tmp.path(), "nested/custom_results.json")
+        let opts = OptimizeOptions {
+            fast: true,
+            seed_from_results: false,
+            skip_pob_ehp: true,
+            no_upload: true,
+            stage_filter: .None,
+            progress_verbose: false,
+            threads: 1u64,
+            out_dir: .Some(tmp.path()),
+            stage_filters: [1i32, 7i32],
+            results_json_override: custom_json.clone(),
+        }
+        let res = provide { std.tasks.PoolTasks } {
+            optimize_build(root, "chayula_dagger", opts)
+        }
+        match res {
+            .Ok(bo) => {
+                assert bo.stage_outcomes.len() == 2u64
+                assert bo.results.stages.len() == 2u64
+                assert bo.results.stages[0].stage_num == 1i32
+                assert bo.results.stages[1].stage_num == 7i32
+                assert bo.results_json_path == custom_json
+                assert (std.sys.Fs.exists(custom_json) ?? false)
+                assert bo.audit_report is .Some(_)
+                assert bo.pob_ehp_passed
+            },
+            .Err(msg) => {
+                let _ = msg
+                assert false
+            },
+        }
+    }
 }
 
 test "full 10-stage fast optimize_build chayula_dagger" {

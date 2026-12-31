@@ -119,6 +119,125 @@ priv fn run_version_cmd(root: str, vargs: VersionArgs) -> CmdOutput needs { std.
     }
 }
 
+priv fn push_indent(mut out: std.bytes.Bytes, depth: u64) {
+    for _ in 0u64..depth {
+        out.push_str("  ")
+    }
+}
+
+priv fn is_json_ws(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+// Pure string/escape-aware JSON compactor (single-line valid JSON).
+pub fn compact_json(raw: str) -> str {
+    let trimmed = raw.trim()
+    let out = std.bytes.Bytes.with_capacity(trimmed.len())
+    let in_str = false
+    let escape = false
+    for i in 0u64..trimmed.len() {
+        let b = trimmed.byte(i)
+        if in_str {
+            out.push_byte(b)
+            if escape {
+                escape = false
+            } else if b == 92u8 {
+                escape = true
+            } else if b == 34u8 {
+                in_str = false
+            }
+        } else if is_json_ws(b) {
+            continue
+        } else {
+            out.push_byte(b)
+            if b == 34u8 {
+                in_str = true
+            }
+        }
+    }
+    out.to_str() ?? trimmed.clone()
+}
+
+// Pure string/escape-aware 2-space JSON pretty printer matching Python json.dumps(..., indent=2).
+pub fn pretty_print_json(raw: str) -> str {
+    let trimmed = raw.trim()
+    let out = std.bytes.Bytes.with_capacity(trimmed.len() * 2u64 + 16u64)
+    let in_str = false
+    let escape = false
+    let depth = 0u64
+    let n = trimmed.len()
+    let i = 0u64
+    while i < n {
+        let b = trimmed.byte(i)
+        if in_str {
+            out.push_byte(b)
+            if escape {
+                escape = false
+            } else if b == 92u8 {
+                escape = true
+            } else if b == 34u8 {
+                in_str = false
+            }
+            i = i + 1u64
+        } else if is_json_ws(b) {
+            i = i + 1u64
+        } else if b == 34u8 {
+            in_str = true
+            out.push_byte(b)
+            i = i + 1u64
+        } else if b == 123u8 || b == 91u8 {
+            let close_b = if b == 123u8 { 125u8 } else { 93u8 }
+            let j = i + 1u64
+            while j < n && is_json_ws(trimmed.byte(j)) {
+                j = j + 1u64
+            }
+            if j < n && trimmed.byte(j) == close_b {
+                out.push_byte(b)
+                out.push_byte(close_b)
+                i = j + 1u64
+            } else {
+                out.push_byte(b)
+                out.push_byte(10u8)
+                depth = depth + 1u64
+                push_indent(mut out, depth)
+                i = i + 1u64
+            }
+        } else if b == 125u8 || b == 93u8 {
+            out.push_byte(10u8)
+            if depth > 0u64 {
+                depth = depth - 1u64
+            }
+            push_indent(mut out, depth)
+            out.push_byte(b)
+            i = i + 1u64
+        } else if b == 44u8 {
+            out.push_byte(44u8)
+            out.push_byte(10u8)
+            push_indent(mut out, depth)
+            i = i + 1u64
+        } else if b == 58u8 {
+            out.push_str(": ")
+            i = i + 1u64
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? trimmed.clone()
+}
+
+// Formats `poe_pob_runner.compare` output:
+// - `--json`: compact single-line valid JSON
+// - default: 2-space indented JSON matching src/sebbuild_poe2/cli.py `json.dumps(..., indent=2)`
+pub fn format_compare_output(raw_json: str, as_json: bool) -> str {
+    let body = if as_json {
+        compact_json(raw_json)
+    } else {
+        pretty_print_json(raw_json)
+    }
+    "${body}\n"
+}
+
 priv fn run_compare_cmd(cargs: CompareArgs) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     let res = try {
         sebbuild.poe_pob_runner.compare(cargs.skill, cargs.tier, cargs.xml_paths)?
@@ -133,12 +252,12 @@ priv fn run_compare_cmd(cargs: CompareArgs) -> CmdOutput needs { std.sys.Fs, std
     }
     CmdOutput {
         exit_code: 0u8,
-        stdout: "${res}\n",
+        stdout: format_compare_output(res, cargs.as_json),
         stderr: "",
     }
 }
 
-pub fn dispatch_cli(args: [str]) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+pub fn dispatch_cli_streaming(args: [str], stream_progress: bool) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks, std.sys.Stdio } {
     let parsed = try {
         parse_cli(args)?
     } catch {
@@ -160,8 +279,8 @@ pub fn dispatch_cli(args: [str]) -> CmdOutput needs { std.sys.Fs, std.sys.Env, s
         .PrintVersion => run_print_version(root),
         .Version { args: vargs } => run_version_cmd(root, vargs),
         .Compare { args: cargs } => run_compare_cmd(cargs),
-        .Unified { args: uargs } => run_unified_optimize(root, uargs),
-        .Sim { args: sargs } => run_sim_command(root, sargs),
+        .Unified { args: uargs } => run_unified_optimize_ex(root, uargs, stream_progress),
+        .Sim { args: sargs } => run_sim_command_ex(root, sargs, stream_progress),
     }
 }
 
@@ -176,7 +295,7 @@ priv fn write_stdout(s: str) needs { std.sys.Stdio } {
     }
 }
 
-priv fn write_stderr(s: str) needs { std.sys.Stdio } {
+pub fn write_stderr_live(s: str) needs { std.sys.Stdio } {
     if s.is_empty() { return }
     let b = std.bytes.of_str(s)
     let _ = try {
@@ -190,9 +309,9 @@ priv fn write_stderr(s: str) needs { std.sys.Stdio } {
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let args = std.os.args()
-        let out = dispatch_cli(args.view_of())
+        let out = dispatch_cli_streaming(args.view_of(), true)
         write_stdout(out.stdout)
-        write_stderr(out.stderr)
+        write_stderr_live(out.stderr)
         out.exit_code
     }
 }

@@ -1151,6 +1151,140 @@ fn parse_supported_by_names(txt: str) -> Vec<str> {
     out
 }
 
+// ---------------------------------------------------------------------------
+// Weapon class bitmask constants (matches `sebbuild.poe_catalog.WC_*`)
+// ---------------------------------------------------------------------------
+const WC_DAGGERS: u32 = 1u32 << 0u32
+const WC_CLAWS: u32 = 1u32 << 1u32
+const WC_ONE_HAND_SWORDS: u32 = 1u32 << 2u32
+const WC_TWO_HAND_SWORDS: u32 = 1u32 << 3u32
+const WC_ONE_HAND_AXES: u32 = 1u32 << 4u32
+const WC_TWO_HAND_AXES: u32 = 1u32 << 5u32
+const WC_ONE_HAND_MACES: u32 = 1u32 << 6u32
+const WC_TWO_HAND_MACES: u32 = 1u32 << 7u32
+const WC_QUARTERSTAVES: u32 = 1u32 << 8u32
+const WC_SPEARS: u32 = 1u32 << 9u32
+const WC_FLAILS: u32 = 1u32 << 10u32
+const WC_BOWS: u32 = 1u32 << 11u32
+const WC_CROSSBOWS: u32 = 1u32 << 12u32
+const WC_WANDS: u32 = 1u32 << 13u32
+const WC_STAVES: u32 = 1u32 << 14u32
+const WC_SCEPTRES: u32 = 1u32 << 15u32
+const WC_TALISMANS: u32 = 1u32 << 16u32
+
+const WC_MELEE_MASK: u32 = WC_DAGGERS | WC_CLAWS
+    | WC_ONE_HAND_SWORDS | WC_TWO_HAND_SWORDS
+    | WC_ONE_HAND_AXES | WC_TWO_HAND_AXES
+    | WC_ONE_HAND_MACES | WC_TWO_HAND_MACES
+    | WC_QUARTERSTAVES | WC_SPEARS | WC_FLAILS
+
+const WC_MARTIAL_MASK: u32 = WC_MELEE_MASK | WC_BOWS | WC_CROSSBOWS
+
+fn is_req_stop_line(s: str) -> bool {
+    if s.is_empty() { return true }
+    if s.starts_with("Requires:") || s.starts_with("Attack ") || s.starts_with("Cooldown")
+        || s.starts_with("Cast ") || s.starts_with("Reservation") || s.starts_with("Cost:") {
+        return true
+    }
+    if s.len() > 35u64 && std.text.contains(s, ".") {
+        return true
+    }
+    match s {
+        "Level" | "Quality" | "Gems" | "Category" | "Description" | "Supports"
+        | "Skill" | "Base" | "Type" | "Metadata" | "Class" | "Gem" => true,
+        _ => false,
+    }
+}
+
+fn parse_weapon_reqs_from_txt(txt: str) -> (u32, bool) {
+    let limit = if txt.len() < 6000u64 { txt.len() } else { 6000u64 }
+    let head = txt[0u64..limit].clone()
+    let lines = std.text.split(head, "\n")
+    let n = lines.len()
+    for i in 0u64..n {
+        let s = lines[i].trim()
+        if !s.starts_with("Requires:") {
+            continue
+        }
+        let rest = s[9u64..s.len()].trim()
+        let chunk = rest
+        if chunk.is_empty() {
+            let acc = ""
+            let stop = if i + 7u64 < n { i + 7u64 } else { n }
+            for j in (i + 1u64)..stop {
+                let ns = lines[j].trim()
+                if is_req_stop_line(ns) {
+                    break
+                }
+                acc = if acc.is_empty() { ns } else { std.text.concat(acc, std.text.concat(" ", ns)) }
+            }
+            chunk = acc
+        }
+        let low = sebbuild.poe_types.norm_key(chunk)
+        if low.is_empty() || low.starts_with("level") {
+            continue
+        }
+        let cap_len = if low.len() > 96u64 { 96u64 } else { low.len() }
+        let capped = low[0u64..cap_len]
+        let mask = 0u32
+        if std.text.contains(capped, "any non- talisman melee martial")
+            || std.text.contains(capped, "any non-talisman melee martial")
+            || std.text.contains(capped, "any melee martial") {
+            mask = WC_MELEE_MASK
+        } else if std.text.contains(capped, "any martial") {
+            mask = WC_MARTIAL_MASK
+        } else {
+            if std.text.contains(capped, "dagger") { mask = mask | WC_DAGGERS }
+            if std.text.contains(capped, "two hand sword") || std.text.contains(capped, "two-hand sword") {
+                mask = mask | WC_TWO_HAND_SWORDS
+            }
+            if std.text.contains(capped, "one hand sword") || std.text.contains(capped, "one-hand sword")
+                || std.text.contains(capped, "dual sword") {
+                mask = mask | WC_ONE_HAND_SWORDS
+            }
+            if std.text.contains(capped, "quartersta") { mask = mask | WC_QUARTERSTAVES }
+            if std.text.contains(capped, "spear") { mask = mask | WC_SPEARS }
+            if std.text.contains(capped, "crossbow") { mask = mask | WC_CROSSBOWS }
+            if std.text.contains(capped, "two hand mace") || std.text.contains(capped, "two-hand mace") {
+                mask = mask | WC_TWO_HAND_MACES
+            }
+            if std.text.contains(capped, "one hand mace") || std.text.contains(capped, "one-hand mace") {
+                mask = mask | WC_ONE_HAND_MACES
+            }
+            if std.text.contains(capped, "two hand axe") || std.text.contains(capped, "two-hand axe") {
+                mask = mask | WC_TWO_HAND_AXES
+            }
+            if std.text.contains(capped, "one hand axe") || std.text.contains(capped, "one-hand axe") {
+                mask = mask | WC_ONE_HAND_AXES
+            }
+            if std.text.contains(capped, "claw") { mask = mask | WC_CLAWS }
+            if std.text.contains(capped, "flail") { mask = mask | WC_FLAILS }
+            if std.text.contains(capped, "wand") { mask = mask | WC_WANDS }
+            if std.text.contains(capped, "sceptre") { mask = mask | WC_SCEPTRES }
+            if std.text.contains(capped, "talisman")
+                && !std.text.contains(capped, "non-talisman")
+                && !std.text.contains(capped, "non- talisman") {
+                mask = mask | WC_TALISMANS
+            }
+            if std.text.contains(capped, "bow") && !std.text.contains(capped, "crossbow") {
+                mask = mask | WC_BOWS
+            }
+            if (std.text.contains(capped, "staff") || std.text.contains(capped, "staves"))
+                && !std.text.contains(capped, "quartersta") {
+                mask = mask | WC_STAVES
+            }
+        }
+        if mask != 0u32 {
+            let has_dual = std.text.contains(capped, "dual dagger") || std.text.contains(capped, "dual sword")
+            let has_non_dual = std.text.contains(capped, "two hand") || std.text.contains(capped, "two-hand")
+                || std.text.contains(capped, "one hand") || std.text.contains(capped, "one-hand")
+            let requires_dw = has_dual && !has_non_dual
+            return (mask, requires_dw)
+        }
+    }
+    (0u32, false)
+}
+
 fn has_type_norm(types: [str], target: str) -> bool {
     for t in types {
         if sebbuild.poe_types.norm_key(t) == target {
@@ -1356,6 +1490,7 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
     }
 
     let levels = parse_level_table_rows(name, txt, dmg_lo, dmg_hi, mana_lo, mana_hi, base_spirit, base_crit)
+    let (weapon_class_mask, requires_dual_wield) = parse_weapon_reqs_from_txt(txt)
     let is_attack = has_type_norm(raw_types.view_of(), "attack")
     let is_spell = has_type_norm(raw_types.view_of(), "spell")
     let is_melee = has_type_norm(raw_types.view_of(), "melee")
@@ -1389,7 +1524,7 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
         is_herald: is_herald,
         is_channelled: is_channelled,
         is_travel: is_travel,
-        requires_dual_wield: false,
+        requires_dual_wield: requires_dual_wield,
         must_be_both_weapon_sets: has_type_norm(raw_types.view_of(), "reserveinallsets"),
         attack_speed_mult: attack_speed_mult,
         base_cast_time_s: base_cast_time_s,
@@ -1397,7 +1532,7 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
         base_spirit: base_spirit,
         tags_mask: 0u64,
         skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
-        weapon_class_mask: 0u32,
+        weapon_class_mask: weapon_class_mask,
         levels: levels,
     }
     .Some(ParsedSkillFile { spec: spec, raw_skill_types: raw_types, raw_supported_by: sb })

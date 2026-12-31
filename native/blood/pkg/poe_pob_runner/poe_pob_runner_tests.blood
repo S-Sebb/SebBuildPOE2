@@ -123,6 +123,20 @@ test "extracts PackPlan from real chayula_dagger_1.0.xml if present" {
     }
 }
 
+test "extracts PackPlan from real maa_sword_1.0.xml" {
+    provide { std.sys.SystemFs } {
+        let path = "../../builds/maa_sword_zh_tw/pob2/maa_sword_1.0.xml"
+        let exists = std.sys.Fs.exists(path)?
+        assert exists
+        let xml_text = std.sys.Fs.read_text(path)?
+        let plan = parse_and_validate_xml(xml_text, false, false)?
+        assert plan.expected_stage_count == 10i32
+        assert plan.stages.len() == 2u64
+        assert plan.stages[0].tier == "late"
+        assert plan.stages[1].tier == "chase"
+    }
+}
+
 test "attribute-scoped newline and tab preservation leaves body text untouched" {
     let xml = "<PathOfBuilding2>\n\t<Config>\n\t\t<Input name=\"questAct 2Valley of the TitansMedallion\" string=\"30% increased Charm Effect Duration\n\t+1 Charm Slot\"/>\n\t</Config>\n</PathOfBuilding2>"
     let escaped = escape_attr_multiline_entities(xml)
@@ -200,8 +214,8 @@ test "luajit_daemon env checks, cache, GetLoadoutByName, and ack.ok=false evicti
     } catch { e => e.kind }
     assert k2 == "dependency"
 
-    let ok_dir = validate_scratch_dir_path("/media/ssd2/tony/scratch/SebBuildPOE2/pob-ehp")?
-    assert ok_dir == "/media/ssd2/tony/scratch/SebBuildPOE2/pob-ehp"
+    let ok_dir = validate_scratch_dir_path("/var/lib/sebbuild/scratch/pob-ehp")?
+    assert ok_dir == "/var/lib/sebbuild/scratch/pob-ehp"
 
     assert is_daemon_disabled_value("1")
     assert is_daemon_disabled_value("TRUE")

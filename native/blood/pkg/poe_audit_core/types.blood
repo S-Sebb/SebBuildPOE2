@@ -134,6 +134,71 @@ pub struct Pillar4XmlStage {
     pub xml_valid: bool = true,
 }
 
+// Additive Pillar 4 parity structs (keep existing structs 100% backward-compatible).
+pub struct XmlItemEntry {
+    pub slot: str,
+    pub item_text: str,
+}
+
+pub struct XmlSkillEntry {
+    pub name: str,
+    pub supports: Vec<str>,
+    pub ws_mask: u8,
+}
+
+pub struct BuildDocSlotTooltip {
+    pub slot_key: str,
+    pub tooltip: str,
+    pub loc_name: str = "",
+}
+
+pub struct ExportStructureSnapshot {
+    pub export_dir_exists: bool = true,
+    pub stages_dir_exists: bool = true,
+    pub missing_build_files: Vec<(str, str)> = [],
+    pub pob_dir_exists: bool = true,
+    pub has_pob_xml: bool = true,
+    pub expected_stage_count: i32 = 0i32,
+    pub xml_itemset_count: i32 = 0i32,
+    pub xml_skillset_count: i32 = 0i32,
+}
+
+// Additive Pillar 1 metadata structs for equipment, unique budget, and exposure checks.
+pub struct ItemClassEntry {
+    pub base_name: str,
+    pub item_class: str,
+}
+
+pub struct UniquePriceEntry {
+    pub name: str,
+    pub price_div: f64,
+    pub has_vaal_extra_socket: bool = false,
+    pub is_cultivated: bool = false,
+}
+
+pub struct ExposureConfigInput {
+    pub ws1_fire_raw: f64 = 105.0,
+    pub ws1_cold_raw: f64 = 105.0,
+    pub ws1_light_raw: f64 = 105.0,
+    pub ws2_fire_raw: f64 = 105.0,
+    pub ws2_cold_raw: f64 = 105.0,
+    pub ws2_light_raw: f64 = 105.0,
+    pub ws1_max_fire: f64 = 75.0,
+    pub ws1_max_cold: f64 = 75.0,
+    pub ws1_max_light: f64 = 75.0,
+    pub ws2_max_fire: f64 = 75.0,
+    pub ws2_max_cold: f64 = 75.0,
+    pub ws2_max_light: f64 = 75.0,
+    pub has_ws3: bool = false,
+    pub ws3_fire_raw: f64 = 105.0,
+    pub ws3_cold_raw: f64 = 105.0,
+    pub ws3_light_raw: f64 = 105.0,
+    pub ws3_max_fire: f64 = 75.0,
+    pub ws3_max_cold: f64 = 75.0,
+    pub ws3_max_light: f64 = 75.0,
+    pub assume_surrounded: bool = false,
+}
+
 pub fn str_vec_contains(xs: [str], target: str) -> bool {
     for x in xs {
         if x == target { return true }

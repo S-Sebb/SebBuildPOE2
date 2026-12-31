@@ -48,6 +48,86 @@ pub struct BuildStageDoc {
     pub passives: Vec<BuildPassiveEntry> = [],
     pub skills: Vec<BuildSkillEntry> = [],
     pub inventory_slots: Vec<BuildInventorySlot> = [],
+    pub locale: sebbuild.poe_types.ExportLocale = .En,
+    pub stage_num: i32 = 0i32,
+    pub is_campaign: bool = false,
+    pub min_ele_res_pct: f64 = 75.0,
+}
+
+pub fn ele_res_caution_text(
+    stage_num: i32,
+    is_campaign: bool,
+    min_ele_res_pct: f64,
+    locale: sebbuild.poe_types.ExportLocale,
+) -> Option<str> {
+    if stage_num == 6i32 {
+        return .Some(if locale == .ZhTw {
+            "進終局前補齊三抗"
+        } else {
+            "Cap Elemental Resistances before maps"
+        })
+    }
+    if !is_campaign && min_ele_res_pct < 75.0 - 0.000001 {
+        return .Some(if locale == .ZhTw {
+            "元素抗性未達 75% 上限（優先透過裝備或符文補齊）"
+        } else {
+            "Elemental Resistances below 75% cap (cap via gear or runes)"
+        })
+    }
+    .None
+}
+
+fn count_caution_items(body: str, sep: str) -> u64 {
+    if body.trim().is_empty() { return 0u64 }
+    let parts = body.split(sep)
+    let cnt = 0u64
+    for p in parts {
+        if !p.trim().is_empty() {
+            cnt = cnt + 1u64
+        }
+    }
+    cnt
+}
+
+pub fn append_caution_to_description(
+    description: str,
+    caution_msg: str,
+    locale: sebbuild.poe_types.ExportLocale,
+) -> str {
+    if caution_msg.is_empty() || description.contains(caution_msg) {
+        return description.clone()
+    }
+    let prefix = if locale == .ZhTw { "<orange>{注意：}" } else { "<orange>{Caution:} " }
+    let sep = if locale == .ZhTw { "；" } else { "; " }
+    if description.is_empty() {
+        return "${prefix}${caution_msg}"
+    }
+    if !description.contains(prefix) {
+        return "${description}\n${prefix}${caution_msg}"
+    }
+    let out_lines = Vec.new<str>()
+    let appended = false
+    for ln in description.lines() {
+        if !appended && ln.starts_with(prefix) {
+            let body = ln[prefix.len()..ln.len()]
+            if count_caution_items(body, sep) < 3u64 {
+                out_lines.push("${ln}${sep}${caution_msg}")
+            } else {
+                out_lines.push(ln.clone())
+            }
+            appended = true
+        } else {
+            out_lines.push(ln.clone())
+        }
+    }
+    std.text.join(out_lines, "\n")
+}
+
+pub fn effective_build_description(doc: BuildStageDoc) -> str {
+    match ele_res_caution_text(doc.stage_num, doc.is_campaign, doc.min_ele_res_pct, doc.locale) {
+        .Some(msg) => append_caution_to_description(doc.description, msg, doc.locale),
+        .None => doc.description.clone(),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -281,8 +361,9 @@ pub fn build_stage_inventory_slots(
 
 pub fn check_doc_braces(doc: BuildStageDoc) -> Vec<str> {
     let errs = Vec.new<str>()
-    if !doc.description.is_empty() {
-        if check_balanced_braces(doc.description, "${doc.name}.description") is .Some(e) {
+    let eff_desc = effective_build_description(doc)
+    if !eff_desc.is_empty() {
+        if check_balanced_braces(eff_desc, "${doc.name}.description") is .Some(e) {
             errs.push(e)
         }
     }
@@ -355,9 +436,10 @@ pub fn serialize_build_stage_doc_json(doc: BuildStageDoc) -> str {
         out.push_str(",\n  \"link\": ")
         push_json_str(mut out, doc.link)
     }
-    if !doc.description.is_empty() {
+    let eff_desc = effective_build_description(doc)
+    if !eff_desc.is_empty() {
         out.push_str(",\n  \"description\": ")
-        push_json_str(mut out, doc.description)
+        push_json_str(mut out, eff_desc)
     }
     if !doc.ascendancy.is_empty() {
         out.push_str(",\n  \"ascendancy\": ")

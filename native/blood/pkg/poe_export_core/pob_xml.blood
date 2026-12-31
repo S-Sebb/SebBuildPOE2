@@ -8,8 +8,8 @@ namespace sebbuild.poe_export_core
 pub struct PobGemSpec {
     pub name: str,
     pub gem_id: str,
-    pub level: i32 = 20i32,
-    pub quality: i32 = 20i32,
+    pub level: i32 = 1i32,
+    pub quality: i32 = 0i32,
     pub enabled: bool = true,
 }
 
@@ -76,6 +76,78 @@ pub struct PobXmlOptions {
     pub active_stage_index: i32 = 0i32, // 0 => last stage
     pub resistance_penalty: i32 = -60i32,
     pub num_weapon_sets: i32 = 2i32,
+    pub life: f64 = 0.0,
+    pub energy_shield: f64 = 0.0,
+    pub mana: f64 = 0.0,
+    pub total_ehp: f64 = 0.0,
+}
+
+fn fmt_rounded_stat(val: f64) -> str {
+    let out = std.bytes.Bytes.with_capacity(24u64)
+    out.push_i64(sebbuild.poe_types.lua_round(val))
+    out.to_str() ?? "0"
+}
+
+fn find_player_stat(stats: [PobStatEntry], name: str) -> Option<str> {
+    for ps in stats {
+        if ps.name == name {
+            return .Some(ps.value.clone())
+        }
+    }
+    .None
+}
+
+pub fn format_pob_player_stats(life: f64, energy_shield: f64, mana: f64, total_ehp: f64) -> Vec<PobStatEntry> {
+    let out = Vec.new<PobStatEntry>()
+    if life > 0.0 {
+        out.push(PobStatEntry { name: "Life", value: fmt_rounded_stat(life) })
+    }
+    if energy_shield > 0.0 {
+        out.push(PobStatEntry { name: "EnergyShield", value: fmt_rounded_stat(energy_shield) })
+    }
+    if mana > 0.0 {
+        out.push(PobStatEntry { name: "Mana", value: fmt_rounded_stat(mana) })
+    }
+    if total_ehp > 0.0 {
+        out.push(PobStatEntry { name: "TotalEHP", value: fmt_rounded_stat(total_ehp) })
+    }
+    out
+}
+
+fn resolve_pob_player_stats(opts: PobXmlOptions) -> Vec<PobStatEntry> {
+    let out = Vec.new<PobStatEntry>()
+    let stats_view = opts.player_stats.view_of()
+
+    if find_player_stat(stats_view, "Life") is .Some(v) {
+        out.push(PobStatEntry { name: "Life", value: v })
+    } else if opts.life > 0.0 {
+        out.push(PobStatEntry { name: "Life", value: fmt_rounded_stat(opts.life) })
+    }
+
+    if find_player_stat(stats_view, "EnergyShield") is .Some(v) {
+        out.push(PobStatEntry { name: "EnergyShield", value: v })
+    } else if opts.energy_shield > 0.0 {
+        out.push(PobStatEntry { name: "EnergyShield", value: fmt_rounded_stat(opts.energy_shield) })
+    }
+
+    if find_player_stat(stats_view, "Mana") is .Some(v) {
+        out.push(PobStatEntry { name: "Mana", value: v })
+    } else if opts.mana > 0.0 {
+        out.push(PobStatEntry { name: "Mana", value: fmt_rounded_stat(opts.mana) })
+    }
+
+    if find_player_stat(stats_view, "TotalEHP") is .Some(v) {
+        out.push(PobStatEntry { name: "TotalEHP", value: v })
+    } else if opts.total_ehp > 0.0 {
+        out.push(PobStatEntry { name: "TotalEHP", value: fmt_rounded_stat(opts.total_ehp) })
+    }
+
+    for ps in opts.player_stats {
+        if ps.name != "Life" && ps.name != "EnergyShield" && ps.name != "Mana" && ps.name != "TotalEHP" {
+            out.push(ps.clone())
+        }
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -329,11 +401,12 @@ pub fn build_pob2_xml_with_weapon_sets(
     push_attr(mut out, "ascendClassName", opts.ascend_class_name)
     push_attr(mut out, "mainSocketGroup", "1")
     push_attr(mut out, "viewMode", "TREE")
-    if opts.player_stats.len() == 0u64 {
+    let eff_stats = resolve_pob_player_stats(opts)
+    if eff_stats.len() == 0u64 {
         out.push_str(" />\n")
     } else {
         out.push_str(">\n")
-        for ps in opts.player_stats {
+        for ps in eff_stats {
             out.push_str("    <PlayerStat")
             push_attr(mut out, "stat", ps.name)
             push_attr(mut out, "value", ps.value)
@@ -385,9 +458,9 @@ pub fn build_pob2_xml_with_weapon_sets(
             for sup in sk.supports {
                 out.push_str("        <Gem")
                 push_attr(mut out, "nameSpec", sup.name)
-                push_attr(mut out, "gemId", sup.gem_id)
-                push_attr_i64(mut out, "level", sup.level.to_i64())
-                push_attr_i64(mut out, "quality", sup.quality.to_i64())
+                push_attr(mut out, "gemId", normalize_support_gem_id(sup.gem_id))
+                push_attr_i64(mut out, "level", 1i64)
+                push_attr_i64(mut out, "quality", 0i64)
                 push_attr_bool(mut out, "enabled", sup.enabled && sk.enabled)
                 out.push_str(" />\n")
             }
@@ -663,7 +736,7 @@ pub fn build_pob2_xml_with_weapon_sets(
     out.push_str("\" />\n")
     out.push_str("    </ConfigSet>\n")
     out.push_str("  </Config>\n")
-    out.push_str("</PathOfBuilding2>\n")
+    out.push_str("</PathOfBuilding2>")
 
     .Ok(out.to_str() ?? "")
 }
