@@ -1562,6 +1562,19 @@ fn run_final_repairs_phase(
         }
     }
 
+    // 5h-fun. Targeted Fun-criteria pass when mandatory stage criterion floor is still unmet.
+    if stage.min_fun_criteria > 0i32 && cur_res.fun_criteria_met < stage.min_fun_criteria {
+        let (st_fun, res_fun, fun_chg, fun_ev) = run_fun_criteria_upgrade_pass(
+            world, spec, stage, cur_st, cur_res,
+        )
+        evals = evals + fun_ev
+        if fun_chg {
+            cur_st = restore_asc_choices(cur_st, st_fun)
+            cur_res = res_fun
+            passes_changed = passes_changed + 1i32
+        }
+    }
+
     // 5h-reval. Ensure equipped skills remain compatible after all gear/weapon repairs.
     let (rv_st, rv_chg) = revalidate_skills_for_equipped_weapons(world, spec, stage, cur_st)
     if rv_chg {
@@ -2259,6 +2272,20 @@ fn run_full_support_swap_sweep(
     (cur_st, cur_res, complete && !timed_out, evals, checked)
 }
 
+priv fn compute_is_provably_local_optimum(
+    passive_audit_complete: bool,
+    support_audit_complete: bool,
+    discrete_audit_complete: bool,
+    support_2swap_audit_complete: bool,
+    is_fast: bool,
+) -> bool {
+    passive_audit_complete
+        && support_audit_complete
+        && discrete_audit_complete
+        && support_2swap_audit_complete
+        && !is_fast
+}
+
 fn run_full_support_2swap_sweep(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -2303,6 +2330,7 @@ fn run_full_support_2swap_sweep(
     }
 
     let all_converged = true
+    let all_exhaustive = true
     let timed_out = for sk_i in 0u64..cur_st.skills.len() {
         if remaining_stage_s(t0, deadline_ms) <= 0.5 {
             all_converged = false
@@ -2360,6 +2388,11 @@ fn run_full_support_2swap_sweep(
             tol: 1e-7,
             allow_drop: false,
             allow_unobtainable: false,
+        }
+        // Track honestly whether 2-swap was actually exhaustive over the full legal pool
+        // (top-10 bounded pools are NOT provably exhaustive).
+        if pool.len() > s_cfg.two_swap_top_m.to_u64() {
+            all_exhaustive = false
         }
         let empty_lock: [u16; 0] = []
         let sr_opt = sebbuild.poe_tree_solver.optimize_skill_supports_2swap(
@@ -2433,7 +2466,7 @@ fn run_full_support_2swap_sweep(
     } else {
         false
     }
-    (cur_st, cur_res, all_converged && !timed_out, evals, checked)
+    (cur_st, cur_res, all_converged && all_exhaustive && !timed_out, evals, checked)
 }
 
 fn prune_orphaned_jewels(st: sebbuild.poe_types.BuildState) -> (sebbuild.poe_types.BuildState, bool) {
@@ -2480,6 +2513,7 @@ pub fn optimize_stage_with_meta(
     let deadline_ms = stage_deadline_ms(stage, cfg)
     let warnings = Vec.new<str>()
     let total_evals = 0u64
+    let opt_discrete_evals = 0u64
     let checked_discrete = 0i32
     let discrete_audit_ok = false
 
@@ -2590,7 +2624,7 @@ pub fn optimize_stage_with_meta(
             world, spec, stage, arch, cfg, cur_st, cur_res, opts.threads,
         )
         total_evals = total_evals + e3
-        checked_discrete = checked_discrete + e3.to_i32()
+        opt_discrete_evals = opt_discrete_evals + e3
         cur_st = s3
         cur_res = r3
         if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
@@ -2609,10 +2643,8 @@ pub fn optimize_stage_with_meta(
             world, bundle, kw_table, spec, stage, cfg, cur_st, cur_res,
         )
         total_evals = total_evals + e4
-        checked_discrete = checked_discrete + e4.to_i32()
-        if !cfg.is_fast && e3 + e4 > 0u64 {
-            discrete_audit_ok = true
-        }
+        opt_discrete_evals = opt_discrete_evals + e4
+        let _ = opt_discrete_evals
         cur_st = s4
         cur_res = r4
         if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
@@ -2780,6 +2812,7 @@ pub fn optimize_stage_with_meta(
                     cur_res = res_pw
                     support_audit_ok = false
                     support_2swap_audit_ok = false
+                    discrete_audit_ok = false
                     any_changed = true
                     if cur_res.legal {
                         best_legal_st = .Some(clone_build_state(cur_st))
@@ -2803,6 +2836,7 @@ pub fn optimize_stage_with_meta(
                     cur_res = res_sw
                     passive_audit_ok = false
                     support_2swap_audit_ok = false
+                    discrete_audit_ok = false
                     any_changed = true
                     if cur_res.legal {
                         best_legal_st = .Some(clone_build_state(cur_st))
@@ -2826,6 +2860,7 @@ pub fn optimize_stage_with_meta(
                     cur_res = res_s2
                     passive_audit_ok = false
                     support_audit_ok = false
+                    discrete_audit_ok = false
                     any_changed = true
                     if cur_res.legal {
                         best_legal_st = .Some(clone_build_state(cur_st))
@@ -2847,6 +2882,11 @@ pub fn optimize_stage_with_meta(
         cur_st = final_st
         cur_res = eval_state(world, spec, stage, cur_st)
         total_evals = total_evals + 1u64
+        // Any post-sweep state mutation invalidates all audit completeness flags.
+        passive_audit_ok = false
+        support_audit_ok = false
+        support_2swap_audit_ok = false
+        discrete_audit_ok = false
     }
 
     // Ensure synthesized/repaired non-unique items carry their stage drop area ilvl
@@ -2870,6 +2910,9 @@ pub fn optimize_stage_with_meta(
     }
     let elapsed_ms = timer_elapsed_ms(t0)
     let elapsed_s = elapsed_ms.to_f64() / 1000.0
+    let is_provably_local_opt = compute_is_provably_local_optimum(
+        passive_audit_ok, support_audit_ok, discrete_audit_ok, support_2swap_audit_ok, cfg.is_fast,
+    )
     let sr = sebbuild.poe_types.UnifiedStageResult {
         stage_num: stage.stage_num,
         stage_name: stage.name.clone(),
@@ -2888,6 +2931,7 @@ pub fn optimize_stage_with_meta(
         checked_discrete: checked_discrete,
         discrete_audit_complete: discrete_audit_ok,
         support_2swap_audit_complete: support_2swap_audit_ok,
+        is_provably_local_optimum: is_provably_local_opt,
         selected_armour_archetype: final_arch.clone(),
         ws_point_cap: final_ws_cap,
         pob_ehp_status: "",

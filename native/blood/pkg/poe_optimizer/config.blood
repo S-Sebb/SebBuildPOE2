@@ -241,6 +241,18 @@ pub fn is_strictly_better_opt(
             return false
         }
     }
+    let min_iir = stage.min_item_rarity
+    if min_iir > 0.0 {
+        let iir_floor = std.f64.max(0.0, min_iir - 0.5)
+        let c_iir = std.f64.min(iir_floor, cand.item_rarity_pct)
+        let b_iir = std.f64.min(iir_floor, best.item_rarity_pct)
+        if c_iir > b_iir + 1e-4 {
+            return true
+        }
+        if b_iir > c_iir + 1e-4 {
+            return false
+        }
+    }
     if !cand.legal && !best.legal {
         let ce = cand.legality_errors.len()
         let be = best.legality_errors.len()
@@ -283,6 +295,18 @@ pub fn is_strictly_better_for_stage(
             return true
         }
         if b_ch > c_ch + 1e-4 {
+            return false
+        }
+    }
+    let min_iir = stage.min_item_rarity
+    if min_iir > 0.0 {
+        let iir_floor = std.f64.max(0.0, min_iir - 0.5)
+        let c_iir = std.f64.min(iir_floor, cand.item_rarity_pct)
+        let b_iir = std.f64.min(iir_floor, best.item_rarity_pct)
+        if c_iir > b_iir + 1e-4 {
+            return true
+        }
+        if b_iir > c_iir + 1e-4 {
             return false
         }
     }

@@ -135,6 +135,16 @@ priv fn resolve_predecessor_stage(
     }
 }
 
+priv fn format_pob_ehp_report_status(skip_pob_ehp: bool, pob_ehp_passed: bool) -> str {
+    if skip_pob_ehp {
+        "SKIPPED"
+    } else if pob_ehp_passed {
+        "PASS"
+    } else {
+        "FAIL"
+    }
+}
+
 priv fn apply_export_pob_ehp_by_stage_num(
     mut results: sebbuild.poe_types.UnifiedBuildResults,
     es: sebbuild.poe_export.ExportSummary,
@@ -143,28 +153,92 @@ priv fn apply_export_pob_ehp_by_stage_num(
     let updated = false
     for i in 0u64..results.stages.len() {
         let snum = results.stages[i].stage_num
-        if skip_pob_ehp {
-            if results.stages[i].pob_ehp_status.is_empty() {
-                results.stages[i].pob_ehp_status = "skipped"
-                updated = true
+        let has_prior_live = results.stages[i].pob_ehp_status == "verified"
+            && std.f64.is_finite(results.stages[i].pob_ehp_ws1)
+            && std.f64.is_finite(results.stages[i].pob_ehp_ws2)
+            && results.stages[i].pob_ehp_ws1 > 0.0
+            && results.stages[i].pob_ehp_ws2 > 0.0
+        if skip_pob_ehp || es.pob_ehp_status == "skipped" {
+            if !has_prior_live {
+                if results.stages[i].pob_ehp_ws1 != 0.0 {
+                    results.stages[i].pob_ehp_ws1 = 0.0
+                    updated = true
+                }
+                if results.stages[i].pob_ehp_ws2 != 0.0 {
+                    results.stages[i].pob_ehp_ws2 = 0.0
+                    updated = true
+                }
+                if results.stages[i].pob_ehp_status != "skipped" {
+                    results.stages[i].pob_ehp_status = "skipped"
+                    updated = true
+                }
             }
             continue
         }
-        if !es.pob_ehp_status.is_empty() && results.stages[i].pob_ehp_status != es.pob_ehp_status {
-            results.stages[i].pob_ehp_status = es.pob_ehp_status.clone()
-            updated = true
-        }
+        let matched = false
         for j in 0u64..es.stage_nums.len() {
             if es.stage_nums[j] == snum {
-                if j < es.pob_ehp_ws1.len() {
-                    results.stages[i].pob_ehp_ws1 = es.pob_ehp_ws1[j]
-                    updated = true
+                matched = true
+                let w1 = if j < es.pob_ehp_ws1.len() { es.pob_ehp_ws1[j] } else { 0.0 }
+                let w2 = if j < es.pob_ehp_ws2.len() { es.pob_ehp_ws2[j] } else { 0.0 }
+                let is_ver = if !es.stage_statuses.is_empty() {
+                    j < es.stage_statuses.len() && es.stage_statuses[j] == "verified"
+                } else {
+                    es.pob_ehp_status == "verified"
                 }
-                if j < es.pob_ehp_ws2.len() {
-                    results.stages[i].pob_ehp_ws2 = es.pob_ehp_ws2[j]
-                    updated = true
+                let is_skip = if !es.stage_statuses.is_empty() {
+                    j < es.stage_statuses.len() && es.stage_statuses[j] == "skipped"
+                } else {
+                    es.pob_ehp_status == "skipped"
+                }
+                let both_pos = std.f64.is_finite(w1) && std.f64.is_finite(w2) && w1 > 0.0 && w2 > 0.0
+                if is_ver && both_pos {
+                    if results.stages[i].pob_ehp_ws1 != w1
+                        || results.stages[i].pob_ehp_ws2 != w2
+                        || results.stages[i].pob_ehp_status != "verified"
+                    {
+                        results.stages[i].pob_ehp_ws1 = w1
+                        results.stages[i].pob_ehp_ws2 = w2
+                        results.stages[i].pob_ehp_status = "verified"
+                        updated = true
+                    }
+                } else if is_skip {
+                    if !has_prior_live {
+                        if results.stages[i].pob_ehp_ws1 != 0.0
+                            || results.stages[i].pob_ehp_ws2 != 0.0
+                            || results.stages[i].pob_ehp_status != "skipped"
+                        {
+                            results.stages[i].pob_ehp_ws1 = 0.0
+                            results.stages[i].pob_ehp_ws2 = 0.0
+                            results.stages[i].pob_ehp_status = "skipped"
+                            updated = true
+                        }
+                    }
+                } else {
+                    // Failed or partial (missing/zero WS1 or WS2): invalidate both to 0.0 and mark "failed".
+                    if results.stages[i].pob_ehp_ws1 != 0.0
+                        || results.stages[i].pob_ehp_ws2 != 0.0
+                        || results.stages[i].pob_ehp_status != "failed"
+                    {
+                        results.stages[i].pob_ehp_ws1 = 0.0
+                        results.stages[i].pob_ehp_ws2 = 0.0
+                        results.stages[i].pob_ehp_status = "failed"
+                        updated = true
+                    }
                 }
                 break
+            }
+        }
+        if !matched && !has_prior_live {
+            // Never stamp "verified" onto unmeasured stages (e.g. campaign stages).
+            if results.stages[i].pob_ehp_status == "verified" {
+                results.stages[i].pob_ehp_ws1 = 0.0
+                results.stages[i].pob_ehp_ws2 = 0.0
+                results.stages[i].pob_ehp_status = "skipped"
+                updated = true
+            } else if results.stages[i].pob_ehp_status.is_empty() {
+                results.stages[i].pob_ehp_status = "skipped"
+                updated = true
             }
         }
     }
@@ -400,6 +474,10 @@ pub fn optimize_build(
     match exp_res {
         .Ok(es) => {
             pob_ehp_passed = if opts.skip_pob_ehp { true } else { es.pob_ehp_passed }
+            if show_prog {
+                let ehp_rpt = format_pob_ehp_report_status(opts.skip_pob_ehp, es.pob_ehp_passed)
+                emit_progress_stderr("[${build_id}] pob_ehp: ${ehp_rpt}")
+            }
             // Persist live PoB2 verified dual-set EHP keyed by `stage_num` (never positional index).
             if apply_export_pob_ehp_by_stage_num(mut results, es, opts.skip_pob_ehp) {
                 match write_results_json_atomic(json_path, results, spec) {
@@ -457,6 +535,7 @@ pub fn optimize_build(
                         pob_ehp_ws1: prev_es.pob_ehp_ws1,
                         pob_ehp_ws2: prev_es.pob_ehp_ws2,
                         stage_nums: prev_es.stage_nums,
+                        stage_statuses: prev_es.stage_statuses,
                         pob_ehp_status: prev_es.pob_ehp_status,
                     },
                     .None => ues,

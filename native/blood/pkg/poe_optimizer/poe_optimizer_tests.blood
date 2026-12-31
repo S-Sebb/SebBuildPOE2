@@ -197,6 +197,7 @@ fn verify_full_10_stage_fast(build_id: str) needs { std.sys.Fs, std.sys.Env, std
                 let so = bo.stage_outcomes[i]
                 let sim = sr.sim
                 assert !sr.passive_audit_complete
+                assert !sr.is_provably_local_optimum
                 assert std.f64.is_finite(sim.boss_dps) && sim.boss_dps > 0.0
                 assert std.f64.is_finite(sim.clear_dps) && sim.clear_dps > 0.0
                 assert std.f64.is_finite(sim.exp_clear_dps) && sim.exp_clear_dps > 0.0
@@ -794,4 +795,85 @@ test "full 10-stage fast optimize_build maa_sword" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemProcess, std.sys.Clock.Live, std.tasks.PoolTasks } {
         verify_full_10_stage_fast("maa_sword")?
     }
+}
+
+test "W14B-04: apply_export_pob_ehp_by_stage_num isolates unmeasured stages and invalidates partial pairs" {
+    let s1 = make_test_stage_result(1i32, "Act 1", 10.0)
+    let s7 = make_test_stage_result(7i32, "Early", 70.0)
+    let s9 = make_test_stage_result(9i32, "Late", 90.0)
+    let s10 = make_test_stage_result(10i32, "Chase", 100.0)
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2", build_id: "chayula_dagger", display_name: "CD",
+        class_name: "Monk", tree_root: 0i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [s1, s7, s9, s10],
+    }
+
+    // Export only measures endgame stages [7, 9, 10]:
+    // - stage 1 is unmeasured -> MUST NOT be stamped "verified"
+    // - stage 7 is verified with both WS1 & WS2 > 0 -> "verified"
+    // - stage 9 has partial pair (WS1 > 0, WS2 == 0) -> invalidated to 0.0 / 0.0 and "failed"
+    // - stage 10 has stage_statuses = "failed" -> invalidated to 0.0 / 0.0 and "failed"
+    let es = sebbuild.poe_export.ExportSummary {
+        output_dir: "", build_files: [], pob_xml_path: "", pob_code_path: "", pob_link: "",
+        pob_ehp_passed: false,
+        pob_ehp_ws1: [7100.0, 9100.0, 10100.0],
+        pob_ehp_ws2: [7200.0, 0.0, 10200.0],
+        stage_nums: [7i32, 9i32, 10i32],
+        stage_statuses: ["verified", "verified", "failed"],
+        pob_ehp_status: "verified",
+    }
+    let upd = apply_export_pob_ehp_by_stage_num(mut res, es, false)
+    assert upd
+    assert res.stages[0u64].pob_ehp_status != "verified"
+    assert res.stages[0u64].pob_ehp_ws1 == 0.0
+    assert res.stages[0u64].pob_ehp_ws2 == 0.0
+    assert res.stages[1u64].pob_ehp_status == "verified"
+    assert res.stages[1u64].pob_ehp_ws1 == 7100.0
+    assert res.stages[1u64].pob_ehp_ws2 == 7200.0
+    assert res.stages[2u64].pob_ehp_status == "failed"
+    assert res.stages[2u64].pob_ehp_ws1 == 0.0
+    assert res.stages[2u64].pob_ehp_ws2 == 0.0
+    assert res.stages[3u64].pob_ehp_status == "failed"
+    assert res.stages[3u64].pob_ehp_ws1 == 0.0
+    assert res.stages[3u64].pob_ehp_ws2 == 0.0
+
+    // Skipped run preserves prior live measurement on stage 7 and sets "skipped" on unmeasured stages.
+    let es_skip = sebbuild.poe_export.ExportSummary {
+        output_dir: "", build_files: [], pob_xml_path: "", pob_code_path: "", pob_link: "",
+        pob_ehp_passed: true, pob_ehp_ws1: [], pob_ehp_ws2: [],
+        stage_nums: [], stage_statuses: [], pob_ehp_status: "skipped",
+    }
+    let _ = apply_export_pob_ehp_by_stage_num(mut res, es_skip, true)
+    assert res.stages[0u64].pob_ehp_status == "skipped"
+    assert res.stages[1u64].pob_ehp_status == "verified"
+    assert res.stages[1u64].pob_ehp_ws1 == 7100.0
+    assert res.stages[1u64].pob_ehp_ws2 == 7200.0
+    assert res.stages[2u64].pob_ehp_status == "skipped"
+    assert format_pob_ehp_report_status(true, true) == "SKIPPED"
+    assert format_pob_ehp_report_status(false, true) == "PASS"
+    assert format_pob_ehp_report_status(false, false) == "FAIL"
+}
+
+test "W14B-04: is_provably_local_optimum requires all four full audits and non-fast mode" {
+    assert compute_is_provably_local_optimum(true, true, true, true, false)
+    assert !compute_is_provably_local_optimum(true, true, true, true, true)
+    assert !compute_is_provably_local_optimum(true, true, false, true, false)
+    assert !compute_is_provably_local_optimum(true, true, true, false, false)
+    assert !compute_is_provably_local_optimum(false, true, true, true, false)
+    assert !compute_is_provably_local_optimum(true, false, true, true, false)
+}
+
+test "W14B-04: is_strictly_better_for_stage protects mandatory IIR floor alongside Chaos Res" {
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let chase_spec = spec.stages[9u64]
+    let hi_iir = make_test_stage_result(10i32, "Chase", 100.0)
+    hi_iir.sim.def_ws1.net_chaos_res_pct = 75.0
+    hi_iir.sim.def_ws2.net_chaos_res_pct = 75.0
+    hi_iir.sim.item_rarity_pct = 100.0
+    let lo_iir = make_test_stage_result(10i32, "Chase", 9999.0)
+    lo_iir.sim.def_ws1.net_chaos_res_pct = 75.0
+    lo_iir.sim.def_ws2.net_chaos_res_pct = 75.0
+    lo_iir.sim.item_rarity_pct = 40.0
+    assert is_strictly_better_for_stage(hi_iir.state, hi_iir.sim, lo_iir.state, lo_iir.sim, chase_spec, 1e-7)
+    assert !is_strictly_better_for_stage(lo_iir.state, lo_iir.sim, hi_iir.state, hi_iir.sim, chase_spec, 1e-7)
 }
