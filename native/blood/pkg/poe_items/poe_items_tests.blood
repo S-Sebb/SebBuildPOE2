@@ -166,7 +166,7 @@ test "finalize_item weapon/armour math, negative clamp, and bonded preservation"
     let fin_neg_a = finalize_item(db, mut neg_a, 0i32, false)?
     assert fin_neg_a.local.armour == 0.0
 
-    // W07 FIX: bonded augment preserves non-derived global stats!
+    // Bonded augment applies while affix-derived rarity is kept (sourceless stale rarity is dropped).
     let bonded_w = sebbuild.poe_types.LiteralItem {
         slot: .Weapon1,
         rarity: .Rare,
@@ -174,8 +174,16 @@ test "finalize_item weapon/armour math, negative clamp, and bonded preservation"
         base_name: "Greatsword",
         ilvl: 82i32,
         quality: 20i32,
+        affixes: [sebbuild.poe_types.ValidatedAffix {
+            table: "Two_Hand_Swords",
+            mod_name: "of Excavation",
+            is_prefix: false,
+            level: 50i32,
+            families: [],
+            values: [42.0],
+            text: "42% increased Rarity of Items found",
+        }],
         augments: ["Desert Rune"],
-        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 42.0 }],
     }
     let fin_b = finalize_item(db, mut bonded_w, 0i32, true)?
     assert fin_b.bonded_applied
@@ -599,4 +607,111 @@ test "W4-03 finalize_item uses rolled flask_reduced_amount_pct for Lavianga's Sp
     }
     let fin_def = finalize_item(db, mut lav_def, 0i32, false)?
     assert std.f64.abs(find_stat_val(fin_def.global_stats.view_of(), sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS) - 27.75) < 1e-4
+}
+
+test "W14-01 finalize_item resolves stale augment_ids against current augment name and slot" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    let chest_storm = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Res Plate", base_name: "Abyssal Cuirass",
+        ilvl: 82i32, quality: 20i32, augments: ["Storm Rune"],
+    }
+    let fin_storm = finalize_item(db, mut chest_storm, 0i32, false)?
+    assert fin_storm.augment_ids.len() == 1u64
+    let storm_id = fin_storm.augment_ids[0]
+    assert std.f64.abs(find_stat_val(fin_storm.global_stats.view_of(), sebbuild.poe_types.STAT_LIGHT_RES) - 14.0) < 1e-6
+    assert std.f64.abs(find_stat_val(fin_storm.global_stats.view_of(), sebbuild.poe_types.STAT_CHAOS_RES)) < 1e-6
+
+    // Swap augment name to Soul Core of Tacati while leaving stale Storm Rune augment_ids cached.
+    // Priority-1 Soul_Core.txt:660-674: Armour grants +13% to Chaos Resistance.
+    let chest_tacati = fin_storm.clone()
+    chest_tacati.augments = ["Soul Core of Tacati"]
+    let fin_tacati = finalize_item(db, mut chest_tacati, 0i32, false)?
+    assert fin_tacati.augment_ids.len() == 1u64
+    assert fin_tacati.augment_ids[0] != storm_id
+    let resolved_def = db.augments[fin_tacati.augment_ids[0].to_u64()]
+    assert resolved_def.name == "Soul Core of Tacati"
+    assert resolved_def.slot_type == "armour"
+    assert std.f64.abs(find_stat_val(fin_tacati.global_stats.view_of(), sebbuild.poe_types.STAT_CHAOS_RES) - 13.0) < 1e-6
+    assert std.f64.abs(find_stat_val(fin_tacati.global_stats.view_of(), sebbuild.poe_types.STAT_LIGHT_RES)) < 1e-6
+}
+
+test "W14-01 finalize_item does not resurrect removed resistance, attribute, or rarity stats" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    let chest_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Strip Plate", base_name: "Abyssal Cuirass",
+        ilvl: 82i32, quality: 20i32,
+        affixes: [sebbuild.poe_types.ValidatedAffix {
+            table: "Body_Armours_str", mod_name: "of the Furnace", is_prefix: false, level: 50i32,
+            families: [], values: [30.0], text: "+30% to Fire Resistance",
+        }],
+        augments: ["Storm Rune"],
+    }
+    let fin1 = finalize_item(db, mut chest_raw, 0i32, false)?
+    assert std.f64.abs(find_stat_val(fin1.global_stats.view_of(), sebbuild.poe_types.STAT_FIRE_RES) - 30.0) < 1e-6
+    assert std.f64.abs(find_stat_val(fin1.global_stats.view_of(), sebbuild.poe_types.STAT_LIGHT_RES) - 14.0) < 1e-6
+
+    // Remove the sole resistance affix & augment while keeping stale global_stats (plus stale rarity & attr).
+    let stripped = fin1.clone()
+    stripped.affixes = []
+    stripped.augments = []
+    stripped.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 25.0 })
+    stripped.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 18.0 })
+    let fin2 = finalize_item(db, mut stripped, 0i32, false)?
+    assert fin2.augment_ids.len() == 0u64
+    assert std.f64.abs(find_stat_val(fin2.global_stats.view_of(), sebbuild.poe_types.STAT_FIRE_RES)) < 1e-6
+    assert std.f64.abs(find_stat_val(fin2.global_stats.view_of(), sebbuild.poe_types.STAT_LIGHT_RES)) < 1e-6
+    assert std.f64.abs(find_stat_val(fin2.global_stats.view_of(), sebbuild.poe_types.STAT_ITEM_RARITY)) < 1e-6
+    assert std.f64.abs(find_stat_val(fin2.global_stats.view_of(), sebbuild.poe_types.STAT_STR)) < 1e-6
+}
+
+test "W14-01 finalize_item computes req_lv from base, affixes, and augments instead of char_lv" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    // Priority-1 Two_Hand_Swords.txt:173-192: Rippled Longsword=16, Ritual Sword=23, Arced Blade=27.
+    let rippled = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Low Rippled", base_name: "Rippled Longsword",
+        ilvl: 28i32, quality: 0i32,
+    }
+    let fin_rippled = finalize_item(db, mut rippled, 28i32, false)?
+    assert fin_rippled.req_lv == 16i32
+
+    let ritual = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Low Ritual", base_name: "Ritual Sword",
+        ilvl: 44i32, quality: 0i32,
+    }
+    let fin_ritual = finalize_item(db, mut ritual, 44i32, false)?
+    assert fin_ritual.req_lv == 23i32
+
+    let arced = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Low Arced", base_name: "Arced Blade",
+        ilvl: 75i32, quality: 0i32,
+        affixes: [sebbuild.poe_types.ValidatedAffix {
+            table: "Two_Hand_Swords", mod_name: "Heavy", is_prefix: true, level: 20i32,
+            families: [], values: [40.0], text: "40% increased Physical Damage",
+        }],
+    }
+    let fin_arced = finalize_item(db, mut arced, 75i32, false)?
+    assert fin_arced.req_lv == 27i32
+
+    // High-level affix raises req_lv to floor(affix.level * 0.8) = floor(50 * 0.8) = 40 (still not char_lv=75).
+    let arced_hi = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Mid Arced", base_name: "Arced Blade",
+        ilvl: 75i32, quality: 0i32,
+        affixes: [sebbuild.poe_types.ValidatedAffix {
+            table: "Two_Hand_Swords", mod_name: "Cruel", is_prefix: true, level: 50i32,
+            families: [], values: [80.0], text: "80% increased Physical Damage",
+        }],
+    }
+    let fin_arced_hi = finalize_item(db, mut arced_hi, 75i32, false)?
+    assert fin_arced_hi.req_lv == 40i32
+
+    // Augment level_req raises req_lv (Bastard Sword base=5, Storm Rune level_req=15 -> 15, not 75).
+    let bastard = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Rune Bastard", base_name: "Bastard Sword",
+        ilvl: 75i32, quality: 0i32, augments: ["Storm Rune"],
+    }
+    let fin_bastard = finalize_item(db, mut bastard, 75i32, false)?
+    assert fin_bastard.req_lv == 15i32
 }

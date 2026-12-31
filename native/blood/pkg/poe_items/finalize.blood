@@ -96,6 +96,16 @@ fn LocalAccum.apply(mut a: LocalAccum, stat_id: u16, v: f64) {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+fn is_non_derived_sentinel_stat(id: u16) -> bool {
+    id == sebbuild.poe_types.STAT_BLOOD_PRICE_PCT ||
+    id == sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT ||
+    id == sebbuild.poe_types.STAT_ELE_TO_CHAOS_100 ||
+    id == sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES ||
+    id == sebbuild.poe_types.STAT_GREENTUSK_PARRY_ENGAGE ||
+    id == sebbuild.poe_types.STAT_UNMODIFIABLE ||
+    id == sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ
+}
+
 fn clamp_non_neg(x: f64) -> f64 {
     if x < 0.0 { 0.0 } else { x }
 }
@@ -384,8 +394,9 @@ fn find_compatible_augment_id(db: ItemDatabase, key: str, item_class: str, add_m
 // ---------------------------------------------------------------------------
 // Public: finalize_item
 // Computes exact PoE2 1.0+ local weapon/armour/shield stats, quality,
-// two-pass order-independent augment & bonded scaling (preserving non-derived
-// global stats!), and merges global StatDeltas using explicit StatMergeMode.
+// req_lv from base/affixes/augments/uniques (never overwriting with char_lv),
+// two-pass order-independent augment & bonded scaling, and merges global
+// StatDeltas using explicit StatMergeMode.
 // ---------------------------------------------------------------------------
 pub fn finalize_item(
     db: ItemDatabase,
@@ -393,6 +404,7 @@ pub fn finalize_item(
     req_lv_override: i32,
     can_use_bonded: bool,
 ) -> sebbuild.poe_types.LiteralItem fails { ItemError } {
+    let _ = req_lv_override
     let base_id = if item.base_id.to_u64() < db.bases.len() &&
                      db.bases[item.base_id.to_u64()].base_name == item.base_name {
         item.base_id
@@ -406,6 +418,7 @@ pub fn finalize_item(
     let base = db.bases[base_id.to_u64()]
     let is_weapon = is_weapon_class(base.item_class)
     let is_armour = is_armour_class(base.item_class)
+    let computed_req_lv = base.req_lv
 
     // 1. Validate rare/magic affix counts, table compatibility, family & signature exclusivity
     if item.rarity == .Rare || item.rarity == .Magic {
@@ -420,6 +433,11 @@ pub fn finalize_item(
             }
             if a.is_prefix { p_cnt = p_cnt + 1i32 } else { s_cnt = s_cnt + 1i32 }
             if a.level > max_lv { max_lv = a.level }
+            if a.level > 0i32 {
+                // PoE2 item req_lv from affix level: floor(affix.level * 0.8)
+                let aff_req = (a.level * 4i32) / 5i32
+                if aff_req > computed_req_lv { computed_req_lv = aff_req }
+            }
             for rf in a.families {
                 let cf = canonicalize_mod_family(rf)
                 if cf.len() > 0u64 {
@@ -448,9 +466,12 @@ pub fn finalize_item(
             fail item_err("${item.name}: rare jewel must have <= 3 mods")
         }
         item.ilvl = max_lv
+    } else if item.rarity == .Unique && item.req_lv > computed_req_lv {
+        // Preserve unique-item level requirement when higher than the base's req_lv.
+        computed_req_lv = item.req_lv
     }
 
-    item.req_lv = if req_lv_override > 0i32 { req_lv_override } else { base.req_lv }
+    item.req_lv = computed_req_lv
     item.req_str = base.req_str
     item.req_dex = base.req_dex
     item.req_int = base.req_int
@@ -460,11 +481,15 @@ pub fn finalize_item(
     let loc = LocalAccum {}
     let flags = detect_unique_flags_from_name(item.name)
 
-    // W07 FIX: preserve any pre-seeded non-derived global stats (e.g., from unique overrides or external metadata)
-    // that are NOT overwritten by re-parsing lines (we track parsed stats below cleanly).
-    let preserved_globals = Vec.new<sebbuild.poe_types.StatDelta>()
-    for pd in item.global_stats {
-        preserved_globals.push(pd)
+    // Keep only explicit unique-only non-derived sentinel stats that mod_parser cannot derive from lines.
+    // Never carry over removed resistances, attributes, rarity, life, ES, or damage stats.
+    let preserved_sentinels = Vec.new<sebbuild.poe_types.StatDelta>()
+    if item.rarity == .Unique {
+        for pd in item.global_stats {
+            if is_non_derived_sentinel_stat(pd.id) && pd.val != 0.0 && std.f64.is_finite(pd.val) {
+                preserved_sentinels.push(pd)
+            }
+        }
     }
 
     // Implicits (override or base)
@@ -585,15 +610,14 @@ pub fn finalize_item(
         if is_unobtainable_augment(aug_key) {
             fail item_err("${item.name}: augment '${aug_key}' is unobtainable in PoE2 1.0+")
         }
-        let aid = if i < item.augment_ids.len() && item.augment_ids[i].to_u64() < db.augments.len() {
-            item.augment_ids[i]
-        } else {
-            match find_compatible_augment_id(db, aug_key, base.item_class, add_slot_mask) {
-                .Some(found) => found,
-                .None => fail item_err("${item.name}: augment '${aug_key}' not compatible with ${base.item_class}"),
-            }
+        let aid = match find_compatible_augment_id(db, aug_key, base.item_class, add_slot_mask) {
+            .Some(found) => found,
+            .None => fail item_err("${item.name}: augment '${aug_key}' not compatible with ${base.item_class}"),
         }
         let ad = db.augments[aid.to_u64()]
+        if ad.level_req > item.req_lv {
+            item.req_lv = ad.level_req
+        }
         if is_unobtainable_augment(ad.name) {
             fail item_err("${item.name}: augment '${ad.name}' is unobtainable in PoE2 1.0+")
         }
@@ -793,11 +817,10 @@ pub fn finalize_item(
         apply_stat_merge(mut glob, sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS, sebbuild.poe_types.lua_round_dec(mps, 4i32), .Max)
     }
 
-    // W07 FIX: preserve non-derived global stats (any stat ID that was non-zero before finalize
-    // and is still zero after parsing lines/implicits/augments) so bonded/re-finalize NEVER drops them!
-    for pd in preserved_globals {
+    // Restore only explicit unique-only non-derived sentinel stats that are not produced by mod parsing.
+    for pd in preserved_sentinels {
         let idx = pd.id.to_u64()
-        if idx < glob.len() && glob[idx] == 0.0 && pd.val != 0.0 && std.f64.is_finite(pd.val) {
+        if idx < glob.len() && glob[idx] == 0.0 {
             glob[idx] = pd.val
         }
     }
@@ -867,11 +890,7 @@ pub fn aggregate_loadout(
                 if is_unobtainable_augment(ak) {
                     fail item_err("${it.name}: augment '${ak}' is unobtainable in PoE2 1.0+")
                 }
-                let aid_opt: Option<u16> = if i < it.augment_ids.len() && it.augment_ids[i].to_u64() < db.augments.len() {
-                    .Some(it.augment_ids[i])
-                } else {
-                    db.find_augment_for_key(ak)
-                }
+                let aid_opt: Option<u16> = db.find_augment_for_key(ak)
                 match aid_opt {
                     .Some(aid) => {
                         let ad = db.augments[aid.to_u64()]
