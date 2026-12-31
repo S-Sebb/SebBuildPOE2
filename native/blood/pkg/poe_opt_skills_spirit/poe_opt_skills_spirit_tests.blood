@@ -1,0 +1,807 @@
+// Comprehensive unit & regression tests for `sebbuild.poe_opt_skills_spirit`.
+// Covers:
+//   - sup_static_rank (unmodeled=-1, boss AoE, attack/spell gating, Defy, Zarokh)
+//   - shortlist_supports (bitset compat, Lineage gating, mastery preservation, mana/Defy, attr diversity)
+//   - fill_primary_supports (family exclusion, Lineage Limit-1, no Concentrated Area on clear)
+//   - rebalance_lineage_supports (moves & swaps Limit-1 Lineage support across skills)
+//   - optimize_spirit_and_persistent_supports (FIX W21: attached persistent-support Spirit + res_eff in Step B4 & Step C!)
+//   - fill_persistent_spirit_supports (FIX W21: res_eff discount & reservation_mult_pct inflation)
+//   - optimize_secondary_skill_supports (FIX W21 #12: illegal-incumbent acceptance & 1-for-1 swaps on full secondary skills)
+//   - optimize_ascendancy, optimize_active_skills, prune_dead_zero_spirit_skills, post_spirit_util_competition, seed_utility_supports
+namespace sebbuild.poe_opt_skills_spirit
+
+priv fn mk_stage(tier: sebbuild.poe_types.StageTier, max_links: i32, allow_lineage: bool, asc_pts: i32) -> sebbuild.poe_types.StageSpec {
+    sebbuild.poe_types.StageSpec {
+        stage_num: 8i32,
+        name: "endgame",
+        tier,
+        char_lv: 95i32,
+        passive_budget: 100i32,
+        asc_pts,
+        ilvl_cap: 82i32,
+        max_support_tier: 3i32,
+        allow_lineage,
+        max_links,
+        budget_cap_div: .None,
+        require_ele_res_cap: true,
+        min_pob_ehp: 0.0,
+        max_respec_from_prev: .None,
+        target_pob_ehp: .None,
+        min_fun_criteria: 0i32,
+        require_full_runes: false,
+        min_item_rarity: 0.0,
+        allowed_clear_skills: [],
+        banned_clear_skills: [],
+        allowed_boss_skills: [],
+        banned_boss_skills: [],
+        strict_ehp_floor: false,
+        min_boots_ms: 0.0,
+        comfort_boots_ms: 0.0,
+        allow_corrupt_gem_21: false,
+        min_chaos_res_pct: 0.0,
+        require_boss_recovery: false,
+        stage_budget_floor_s: 0.0,
+    }
+}
+
+priv fn mk_empty_timeline(dps: f64) -> sebbuild.poe_types.TimelineReport {
+    sebbuild.poe_types.TimelineReport {
+        dps,
+        avg_hit: dps,
+        hits_per_s: 1.0,
+        total_damage: dps * 10.0,
+        duration_s: 10.0,
+        oom_events: 0i32,
+        min_mana_pct: 50.0,
+        min_life_pct: 100.0,
+        freeze_uptime: 0.0,
+        shock_uptime: 0.0,
+        ignite_uptime: 0.0,
+        bleed_uptime: 0.0,
+        blind_uptime: 0.0,
+    }
+}
+
+priv fn mk_empty_def() -> sebbuild.poe_types.DefenseSummary {
+    sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 5000.0,
+        fire_max_hit: 5000.0,
+        cold_max_hit: 5000.0,
+        light_max_hit: 5000.0,
+        ele_max_hit: 5000.0,
+        chaos_max_hit: 5000.0,
+        phys_ehp: 10000.0,
+        ele_ehp: 10000.0,
+        chaos_ehp: 10000.0,
+        total_ehp: 10000.0,
+        effective_pool: 4000.0,
+    }
+}
+
+priv fn mk_sim(legal: bool, err_count: i32, objective: f64, fun_met: i32) -> sebbuild.poe_types.SimResult {
+    let errs: Vec<str> = []
+    for _ in 0i32..err_count {
+        errs.push("legality error")
+    }
+    sebbuild.poe_types.SimResult {
+        legal,
+        legality_errors: errs,
+        boss_dps: std.f64.max(1.0, 100.0 + objective * 10.0),
+        clear_dps: std.f64.max(1.0, 100.0 + objective * 10.0),
+        exp_clear_dps: std.f64.max(1.0, 100.0 + objective * 10.0),
+        objective,
+        effective_pool: 4000.0,
+        sim_ehp_ws1: 10000.0,
+        sim_ehp_ws2: 10000.0,
+        sim_ehp_min: 10000.0,
+        move_speed_pct: 30.0,
+        item_rarity_pct: 0.0,
+        spirit_total: 100.0,
+        spirit_reserved: 0.0,
+        total_cost_div: 0.0,
+        fun_score: fun_met.to_f64(),
+        fun_criteria_met: fun_met,
+        boss_oom_events: 0i32,
+        clear_oom_events: 0i32,
+        boss_timeline: mk_empty_timeline(100.0),
+        clear_timeline: mk_empty_timeline(100.0),
+        exp_timeline: mk_empty_timeline(100.0),
+        def_ws1: mk_empty_def(),
+        def_ws2: mk_empty_def(),
+    }
+}
+
+priv fn mk_skill(
+    id: u16,
+    name: str,
+    is_attack: bool,
+    is_spell: bool,
+    is_aoe: bool,
+    is_spirit: bool,
+    is_herald: bool,
+    is_warcry: bool,
+    base_spirit: f64,
+    cooldown_s: f64,
+) -> sebbuild.poe_types.SkillSpec {
+    let lv_row = sebbuild.poe_types.SkillLevelRow {
+        gem_lv: 20i32,
+        req_lv: 10i32,
+        req_str: 0i32,
+        req_dex: 0i32,
+        req_int: 0i32,
+        attack_dmg_pct: 100.0,
+        flat_min: 10.0,
+        flat_max: 20.0,
+        mana_cost: 10.0,
+        spirit_cost: base_spirit,
+        crit_chance_pct: 5.0,
+        extra_val: 0.0,
+    }
+    sebbuild.poe_types.SkillSpec {
+        id,
+        name: name.clone(),
+        name_zh_tw: "",
+        metadata_id: name.clone(),
+        gem_class: "",
+        is_attack,
+        is_spell,
+        is_melee: is_attack,
+        is_projectile: false,
+        is_aoe,
+        is_spirit,
+        is_triggered: false,
+        is_warcry,
+        is_curse: false,
+        is_mark: false,
+        is_herald,
+        is_channelled: false,
+        is_travel: false,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: false,
+        attack_speed_mult: 1.0,
+        base_cast_time_s: 0.7,
+        cooldown_s,
+        base_spirit,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: 0u32,
+        levels: [lv_row],
+    }
+}
+
+priv fn mk_sup(
+    id: u16,
+    name: str,
+    tier: u8,
+    is_lineage: bool,
+    sim_modeled: bool,
+    fam0: u16,
+    more_damage: f64,
+    more_aoe: f64,
+    more_duration: f64,
+    add_spirit: u16,
+    res_mult_pct: u16,
+    req_str: u8,
+    req_dex: u8,
+    req_int: u8,
+) -> sebbuild.poe_types.SupportEffect {
+    let fcount: u8 = if fam0 != 0xFFFFu16 { 1u8 } else { 0u8 }
+    sebbuild.poe_types.SupportEffect {
+        id,
+        name: name.clone(),
+        name_zh_tw: "",
+        metadata_id: name.clone(),
+        tier,
+        req_level: 1u8,
+        cost_mult_pct: 100u16,
+        reservation_mult_pct: res_mult_pct,
+        add_spirit,
+        req_str,
+        req_dex,
+        req_int,
+        is_lineage,
+        obtainable_in_101: true,
+        sim_modeled,
+        family_ids: [fam0, 0xFFFFu16],
+        family_count: fcount,
+        more_damage,
+        more_hit_damage: 1.0,
+        more_ailment_damage: 1.0,
+        more_attack_speed: 1.0,
+        more_cast_speed: 1.0,
+        more_crit_chance: 1.0,
+        more_crit_damage: 1.0,
+        more_aoe,
+        more_duration,
+        inc_damage: 0.0,
+        inc_attack_speed: 0.0,
+        inc_aoe: 0.0,
+        flat_crit_chance: 0.0,
+        extra_phys_as: [0.0, 0.0, 0.0, 0.0, 0.0],
+        stat_deltas: [],
+    }
+}
+
+priv fn mk_sup_compat() -> sebbuild.poe_gems.SupportCompatMeta {
+    sebbuild.poe_gems.SupportCompatMeta {
+        require_rpn: [],
+        exclude_rpn: [],
+        add_skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        has_supported_hosts: false,
+        supported_host_ids: [],
+        ignore_minion_types: false,
+        is_unrestricted: true,
+        is_diallas: false,
+        is_breachlords_rift: false,
+        is_magnetic_remnants: false,
+        is_triggered_excluded: false,
+        has_host_level_req: false,
+    }
+}
+
+priv fn mk_skill_compat(all_sups: sebbuild.poe_gems.SupportBitSet704) -> sebbuild.poe_gems.SkillCompatMeta {
+    sebbuild.poe_gems.SkillCompatMeta {
+        supported_by: all_sups.clone(),
+        has_supported_by: true,
+        level_row_count: 1u16,
+        is_trigger_spell_meta_host: false,
+        is_blasphemy_curse: false,
+        brittle_armour_sup_id: 0xFFFFu16,
+        remnant_potency_sup_id: 0xFFFFu16,
+    }
+}
+
+priv fn mk_db(
+    skills: Vec<sebbuild.poe_types.SkillSpec>,
+    skill_compat: Vec<sebbuild.poe_gems.SkillCompatMeta>,
+    supports: Vec<sebbuild.poe_types.SupportEffect>,
+    support_mech: Vec<sebbuild.poe_gems.SupportMechParams>,
+    support_compat: Vec<sebbuild.poe_gems.SupportCompatMeta>,
+) -> sebbuild.poe_gems.GemDB {
+    let sk_map: Map<str, u16> = Map.new<str, u16>()
+    for i in 0u64..skills.len() {
+        sk_map.insert(sebbuild.poe_types.norm_key(skills[i].name), skills[i].id)
+    }
+    let su_map: Map<str, u16> = Map.new<str, u16>()
+    let su_meta: Map<str, u16> = Map.new<str, u16>()
+    for i in 0u64..supports.len() {
+        su_map.insert(sebbuild.poe_types.norm_key(supports[i].name), supports[i].id)
+        su_meta.insert(supports[i].metadata_id.clone(), supports[i].id)
+    }
+    sebbuild.poe_gems.GemDB {
+        skills: skills.clone(),
+        skill_compat: skill_compat.clone(),
+        skill_by_norm: sk_map,
+        supports: supports.clone(),
+        support_mech: support_mech.clone(),
+        support_compat: support_compat.clone(),
+        support_by_norm: su_map,
+        support_by_meta_id: su_meta,
+        lineage_count: 0u64,
+        obtainable_lineage_count: 0u64,
+        lineage_json_count: 0u64,
+        dnt_excluded_count: 0u64,
+        skill_types: sebbuild.poe_gems.SkillTypeRegistry.new(),
+        families: sebbuild.poe_gems.FamilyRegistry.build_sorted([]),
+        zh_tw_supports: Map.new<str, str>(),
+        zh_tw_lineage: Map.new<str, str>(),
+        zh_tw_granted_skills: Map.new<str, str>(),
+    }
+}
+
+priv fn mk_all_bits(n: u64) -> sebbuild.poe_gems.SupportBitSet704 {
+    let b = sebbuild.poe_gems.SupportBitSet704.empty()
+    for i in 0u64..n {
+        b.set(i.to_u16())
+    }
+    b
+}
+
+priv fn mk_state(skills: Vec<sebbuild.poe_types.EquippedSkill>) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: "test",
+        stage_num: 8i32,
+        stage_name: "endgame",
+        char_lv: 95i32,
+        class_name: "Monk",
+        ascendancy: "Invoker",
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: [],
+        skills: skills.clone(),
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "BossStrike",
+        primary_clear_skill: "ClearStrike",
+    }
+}
+
+priv fn mk_eq(
+    id: u16,
+    name: str,
+    role: str,
+    ws_mask: u8,
+    sups: Vec<str>,
+    sids: Vec<u16>,
+) -> sebbuild.poe_types.EquippedSkill {
+    sebbuild.poe_types.EquippedSkill {
+        name: name.clone(),
+        skill_id: id,
+        gem_lv: 20i32,
+        quality: 20i32,
+        supports: sups.clone(),
+        support_ids: sids.clone(),
+        enabled: true,
+        weapon_sets_mask: ws_mask,
+        role: role.clone(),
+        granted_by_item: false,
+        granted_by_asc: false,
+    }
+}
+
+priv fn build_fixture_db() -> sebbuild.poe_gems.GemDB {
+    let sk0 = mk_skill(0u16, "BossStrike", true, false, true, false, false, false, 0.0, 0.0)
+    let sk1 = mk_skill(1u16, "ClearStrike", true, false, true, false, false, false, 0.0, 0.0)
+    let sk2 = mk_skill(2u16, "WeakStrike", true, false, false, false, false, false, 0.0, 0.0)
+    let sk3 = mk_skill(3u16, "Herald of Ice", false, false, true, true, true, false, 30.0, 0.0)
+    let sk4 = mk_skill(4u16, "Berserk", false, false, false, true, false, false, 60.0, 0.0)
+    let sk5 = mk_skill(5u16, "Ghost Dance", false, false, false, true, false, false, 30.0, 0.0)
+    let sk6 = mk_skill(6u16, "ShockCry", true, false, true, false, false, true, 0.0, 4.0)
+    let sk7 = mk_skill(7u16, "AscBuff", false, false, false, false, false, false, 0.0, 0.0)
+
+    // Supports:
+    // 0: Concentrated Area (fam 0, more_dmg 1.40, more_aoe 0.50)
+    // 1: Melee Physical Damage (fam 1, more_dmg 1.30)
+    // 2: Melee Physical Damage II (fam 1 - conflicts with #1!, more_dmg 1.45)
+    // 3: Zarokh's Refrain (lineage, fam 2, more_dmg 1.50)
+    // 4: Unmodeled Support (sim_modeled=false, fam 3)
+    // 5: Efficiency I (fam 4, more_dmg 1.0, cost_mult 70)
+    // 6: Defy II (fam 5, more_dmg 1.10)
+    // 7: Mastery +1 Lv (fam 6, gem_lv_bonus=1)
+    // 8: Persistency (fam 7, more_duration 1.40)
+    // 9: ShockAmp (fam 8, inc_shock_mag 0.35)
+    // 10: ReflectShock (fam 8, inc_shock_mag 0.90, SMFLAG_REFLECT_SHOCK_SELF)
+    // 11: CooldownSup (fam 9, inc_cdr 0.30)
+    // 12: Vitality PS (persistent +20 spirit, fam 10)
+    // 13: Heavy PS (persistent +20 spirit, res_mult 125%, fam 11)
+    // 14: FillerWeak (fam 12, more_dmg 1.02)
+    // 15: DexReqSup (fam 13, req_dex=10, more_dmg 1.05)
+    // 16: StrReqSup (fam 14, req_str=10, more_dmg 1.05)
+    // 17: IntReqSup (fam 15, req_int=10, more_dmg 1.05)
+    let sups: Vec<sebbuild.poe_types.SupportEffect> = []
+    let mechs: Vec<sebbuild.poe_gems.SupportMechParams> = []
+    let scomps: Vec<sebbuild.poe_gems.SupportCompatMeta> = []
+
+    sups.push(mk_sup(0u16, "Concentrated Area", 1u8, false, true, 0u16, 1.40, 0.50, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(1u16, "Melee Phys I", 1u8, false, true, 1u16, 1.30, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(2u16, "Melee Phys II", 2u8, false, true, 1u16, 1.45, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(3u16, "Zarokh's Refrain", 3u8, true, true, 2u16, 1.50, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams { cooldown_s: 6.0 })
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(4u16, "UnmodeledSup", 3u8, false, false, 3u16, 9.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    let eff_sup = mk_sup(5u16, "Efficiency I", 1u8, false, true, 4u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    eff_sup.cost_mult_pct = 70u16
+    sups.push(eff_sup)
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(6u16, "Defy II", 2u8, false, true, 5u16, 1.10, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(7u16, "Spell Mastery", 2u8, false, true, 6u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams { gem_lv_bonus: 1i32 })
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(8u16, "Persistency", 1u8, false, true, 7u16, 1.0, 1.0, 1.40, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(9u16, "ShockAmp", 1u8, false, true, 8u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams { inc_shock_mag: 0.35 })
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(10u16, "ReflectShock", 1u8, false, true, 8u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams { flags: sebbuild.poe_gems.SMFLAG_REFLECT_SHOCK_SELF, inc_shock_mag: 0.90 })
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(11u16, "CooldownSup", 1u8, false, true, 9u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams { inc_cdr: 0.30 })
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(12u16, "Clarity PS", 1u8, false, true, 10u16, 1.0, 1.0, 1.0, 20u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(13u16, "Heavy PS", 1u8, false, true, 11u16, 1.0, 1.0, 1.0, 20u16, 125u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(14u16, "FillerWeak", 1u8, false, true, 12u16, 1.02, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(15u16, "DexReqSup", 1u8, false, true, 13u16, 1.05, 1.0, 1.0, 0u16, 100u16, 0u8, 10u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(16u16, "StrReqSup", 1u8, false, true, 14u16, 1.05, 1.0, 1.0, 0u16, 100u16, 10u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(17u16, "IntReqSup", 1u8, false, true, 15u16, 1.05, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 10u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    // Make support #4 (Unmodeled) still in bitset; make support #1 incompatible with sk6 (ShockCry) via bitset!
+    let all18 = mk_all_bits(18u64)
+    let cry_bits = mk_all_bits(18u64)
+    // Remove bit 1 (Melee Phys I) from ShockCry's supported_by bitset to test bitset gating.
+    cry_bits.words[0] = cry_bits.words[0] & ((1u64 << 1u64) ^ std.u64.MAX)
+
+    let skills: Vec<sebbuild.poe_types.SkillSpec> = [sk0, sk1, sk2, sk3, sk4, sk5, sk6, sk7]
+    let sk_compats: Vec<sebbuild.poe_gems.SkillCompatMeta> = [
+        mk_skill_compat(all18.clone()),
+        mk_skill_compat(all18.clone()),
+        mk_skill_compat(all18.clone()),
+        mk_skill_compat(all18.clone()),
+        mk_skill_compat(all18.clone()),
+        mk_skill_compat(all18.clone()),
+        mk_skill_compat(cry_bits),
+        mk_skill_compat(all18),
+    ]
+    mk_db(skills, sk_compats, sups, mechs, scomps)
+}
+
+test "sup_static_rank gates unmodeled, boss AoE, Defy, and Zarokh" {
+    let db = build_fixture_db()
+    let boss_sk = db.skills[0]
+    // Unmodeled must always return -1.0
+    assert(sup_static_rank(db.supports[4], db.support_mech[4], .Some(boss_sk.clone()), true, false, false) == -1.0)
+    // Concentrated Area must not lose score for -50% AoE on boss
+    let conc_boss = sup_static_rank(db.supports[0], db.support_mech[0], .Some(boss_sk.clone()), true, false, false)
+    let conc_clr = sup_static_rank(db.supports[0], db.support_mech[0], .Some(boss_sk.clone()), false, false, false)
+    assert(conc_boss > conc_clr)
+    // Defy II jumps when surrounded + mana tight
+    let defy_idle = sup_static_rank(db.supports[6], db.support_mech[6], .Some(boss_sk.clone()), true, false, false)
+    let defy_surr = sup_static_rank(db.supports[6], db.support_mech[6], .Some(boss_sk.clone()), true, true, true)
+    assert(defy_surr > defy_idle + 0.5)
+    // Zarokh's Refrain is NOT hit by the -0.20 cooldown penalty
+    let zar = sup_static_rank(db.supports[3], db.support_mech[3], .Some(boss_sk.clone()), true, false, false)
+    assert(zar > 0.5)
+}
+
+test "shortlist_supports uses bitset compat, filters unmodeled, keeps mastery and Defy" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 6i32, true, 8i32)
+    let ctx = SkillOptContext {}
+    let all_ids: Vec<u16> = []
+    for i in 0u64..db.supports.len() { all_ids.push(i.to_u16()) }
+
+    // On ShockCry (id=6), support #1 is masked OUT by SupportedBy bitset!
+    let sl = shortlist_supports(db, 6u16, all_ids.view_of(), [], stg, true, true, true, 3i32, 1i32, true, ctx)
+    assert(!contains_u16(sl.view_of(), 1u16))  // bitset excluded
+    assert(!contains_u16(sl.view_of(), 4u16))  // unmodeled excluded
+    assert(contains_u16(sl.view_of(), 7u16))   // +1 gem level mastery preserved
+    assert(contains_u16(sl.view_of(), 3u16))   // 1 lineage included
+    assert(contains_u16(sl.view_of(), 5u16))   // efficiency fallback kept
+    assert(contains_u16(sl.view_of(), 6u16))   // Defy II kept when surrounded+tight
+    assert(contains_u16(sl.view_of(), 15u16))  // DEX diversity kept
+    assert(contains_u16(sl.view_of(), 16u16))  // STR diversity kept
+    assert(contains_u16(sl.view_of(), 17u16))  // INT diversity kept
+}
+
+test "fill_primary_supports enforces family exclusion and forbids Concentrated Area on clear" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32) // max_sups = 3, no lineage
+    let ctx = SkillOptContext {}
+    let skills: Vec<sebbuild.poe_types.EquippedSkill> = [
+        mk_eq(0u16, "BossStrike", "boss", 2u8, [], []),
+        mk_eq(1u16, "ClearStrike", "clear", 1u8, [], []),
+    ]
+    let st0 = mk_state(skills)
+    let (out_st, _) = fill_primary_supports(st0, stg, db, ctx, { st =>
+        let obj: f64 = 0.0
+        for eq in st.skills.view_of() {
+            for sn in eq.supports.view_of() {
+                if sn == "Concentrated Area" { obj = obj + 10.0 }
+                else if sn == "Melee Phys II" { obj = obj + 8.0 }
+                else if sn == "Melee Phys I" { obj = obj + 5.0 }
+                else if sn == "Defy II" { obj = obj + 2.0 }
+                else { obj = obj + 0.5 }
+            }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    // BossStrike should pick Concentrated Area + Melee Phys II (NOT Melee Phys I — same family 1!).
+    assert(contains_str(out_st.skills[0].supports.view_of(), "Concentrated Area"))
+    assert(contains_str(out_st.skills[0].supports.view_of(), "Melee Phys II"))
+    assert(!contains_str(out_st.skills[0].supports.view_of(), "Melee Phys I"))
+    // ClearStrike must NEVER receive Concentrated Area!
+    assert(!contains_str(out_st.skills[1].supports.view_of(), "Concentrated Area"))
+    assert(contains_str(out_st.skills[1].supports.view_of(), "Melee Phys II"))
+}
+
+test "rebalance_lineage_supports moves Limit-1 lineage gem to higher-value skill" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 3i32, true, 8i32)
+    let ctx = SkillOptContext {}
+    let skills: Vec<sebbuild.poe_types.EquippedSkill> = [
+        mk_eq(0u16, "BossStrike", "boss", 2u8, ["Melee Phys II"], [2u16]),
+        mk_eq(1u16, "ClearStrike", "clear", 1u8, ["Zarokh's Refrain"], [3u16]),
+    ]
+    let st0 = mk_state(skills)
+    let (out_st, out_res) = rebalance_lineage_supports(st0, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        if contains_str(st.skills[0].supports.view_of(), "Zarokh's Refrain") {
+            obj = obj + 20.0
+        }
+        if contains_str(st.skills[1].supports.view_of(), "Melee Phys II") {
+            obj = obj + 5.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_st.skills[0].supports.view_of(), "Zarokh's Refrain"))
+    assert(!contains_str(out_st.skills[1].supports.view_of(), "Zarokh's Refrain"))
+    assert(contains_str(out_st.skills[1].supports.view_of(), "Melee Phys II"))
+    assert(out_res.objective > 25.0)
+}
+
+test "FIX W21: persistent support Spirit delta accounts for spirit_res_eff and res_mult" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    // Herald of Ice (base 30 Spirit) with +100% spirit_res_eff -> reserves 15 Spirit.
+    // Clarity PS adds +20 raw Spirit -> at +100% res_eff, effective delta is ONLY +10 (30+20)/2 - 30/2 = 25-15 = 10!
+    let herald = mk_eq(3u16, "Herald of Ice", "herald", 3u8, [], [])
+    let d_eff100 = persistent_support_spirit_delta(db, herald, 12u16, 100.0, 0.0, 0.0)
+    assert(d_eff100 == 10i32)
+    // Heavy PS adds +20 raw Spirit AND 125% res_mult -> (30+20)*1.25 = 63 vs base 30 -> delta is +33 (NOT +20!).
+    let d_heavy = persistent_support_spirit_delta(db, herald, 13u16, 0.0, 0.0, 0.0)
+    assert(d_heavy == 33i32)
+
+    // Case 1: Only 12 Spirit remaining (total=27, herald=15), +100% res_eff.
+    // Clarity PS (raw 20, effective 10 <= 12) MUST be attached!
+    let st1 = mk_state([mk_eq(3u16, "Herald of Ice", "herald", 3u8, [], [])])
+    let ctx1 = SpiritOptContext {
+        spirit_total_ws1: 27i32,
+        spirit_total_ws2: 27i32,
+        base_res_eff_pct: 100.0,
+        pool_skill_ids: [3u16],
+        persistent_sup_ids: [12u16],
+    }
+    let (out1, _) = fill_persistent_spirit_supports(st1, stg, db, ctx1, { st =>
+        let obj: f64 = 1.0
+        for eq in st.skills.view_of() {
+            if contains_str(eq.supports.view_of(), "Clarity PS") { obj = obj + 5.0 }
+            if contains_str(eq.supports.view_of(), "Heavy PS") { obj = obj + 9.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out1.skills[0].supports.view_of(), "Clarity PS"))
+
+    // Case 2: 22 Spirit remaining (total=52, herald=30), 0% res_eff.
+    // Heavy PS (raw 20, but effective delta 33 > 22 due to 125% res_mult!) MUST be rejected!
+    let ctx2 = SpiritOptContext {
+        spirit_total_ws1: 52i32,
+        spirit_total_ws2: 52i32,
+        base_res_eff_pct: 0.0,
+        pool_skill_ids: [3u16],
+        persistent_sup_ids: [13u16],
+    }
+    let (out2, _) = fill_persistent_spirit_supports(st1, stg, db, ctx2, { st =>
+        let obj: f64 = 1.0
+        for eq in st.skills.view_of() {
+            if contains_str(eq.supports.view_of(), "Clarity PS") { obj = obj + 5.0 }
+            if contains_str(eq.supports.view_of(), "Heavy PS") { obj = obj + 9.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out2.skills[0].supports.view_of(), "Heavy PS"))
+}
+
+test "FIX W21: Step B4 frees exact attached persistent-support Spirit when splitting WS1/WS2" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    // Herald of Ice (30) + Clarity PS (+20) = 50 Spirit on WS1+WS2.
+    // Berserk costs 60 Spirit. Total Spirit = 60 -> rem = 10.
+    // Without W21 fix, raw base freed = 30 -> 10 + 30 = 40 < 60 (misses Berserk!).
+    // WITH W21 fix, exact freed = 50 -> 10 + 50 = 60 >= 60 (discovers WS1 Herald / WS2 Berserk split!).
+    let st0 = mk_state([
+        mk_eq(0u16, "BossStrike", "boss", 2u8, [], []),
+        mk_eq(3u16, "Herald of Ice", "herald", 3u8, ["Clarity PS"], [12u16]),
+    ])
+    let ctx = SpiritOptContext {
+        spirit_total_ws1: 60i32,
+        spirit_total_ws2: 60i32,
+        pool_skill_ids: [3u16, 4u16],
+        persistent_sup_ids: [12u16],
+        is_fast: false,
+    }
+    let (out_st, out_res) = optimize_spirit_and_persistent_supports(st0, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        for eq in st.skills.view_of() {
+            if eq.name == "Herald of Ice" && (eq.weapon_sets_mask & 1u8) != 0u8 {
+                obj = obj + 2.0
+            }
+            if eq.name == "Berserk" && (eq.weapon_sets_mask & 2u8) != 0u8 {
+                obj = obj + 10.0
+            }
+            if contains_str(eq.supports.view_of(), "Clarity PS") {
+                obj = obj + 1.0
+            }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(has_skill_named(out_st.skills.view_of(), "Berserk"))
+    assert(spirit_legal_for_ctx(db, out_st.skills.view_of(), ctx))
+    assert(out_res.objective >= 11.0)
+}
+
+test "FIX W21 #12: secondary supports improve illegal incumbent and 1-for-1 swap when full" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 3i32, false, 8i32) // max_sups = 2
+    let ctx = SkillOptContext {}
+
+    // Subcase A: incoming state is illegal (2 errors), adding ShockAmp reduces errors to 1.
+    let st_ill = mk_state([mk_eq(6u16, "ShockCry", "warcry", 3u8, [], [])])
+    let (out_ill, res_ill) = optimize_secondary_skill_supports(st_ill, stg, db, ctx, { st =>
+        if contains_str(st.skills[0].supports.view_of(), "ShockAmp") {
+            return mk_sim(false, 1i32, 3.0, 0i32)
+        }
+        mk_sim(false, 2i32, 1.0, 0i32)
+    })
+    assert(contains_str(out_ill.skills[0].supports.view_of(), "ShockAmp"))
+    assert(res_ill.legality_errors.len() == 1u64)
+
+    // Subcase B: already-full secondary skill (2/2 supports) swaps FillerWeak -> Defy II.
+    let st_full = mk_state([
+        mk_eq(6u16, "ShockCry", "warcry", 3u8, ["FillerWeak", "Efficiency I"], [14u16, 5u16]),
+    ])
+    let (out_full, res_full) = optimize_secondary_skill_supports(st_full, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        for sn in st.skills[0].supports.view_of() {
+            if sn == "Defy II" { obj = obj + 15.0 }
+            else if sn == "Efficiency I" { obj = obj + 6.0 }
+            else if sn == "FillerWeak" { obj = obj + 1.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_full.skills[0].supports.len() == 2u64)
+    assert(contains_str(out_full.skills[0].supports.view_of(), "Defy II"))
+    assert(!contains_str(out_full.skills[0].supports.view_of(), "FillerWeak"))
+    assert(res_full.objective > 20.0)
+}
+
+test "optimize_ascendancy, seed_utility_supports, prune_dead, and post_spirit_util_competition" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    let sk_ctx = SkillOptContext {
+        skill_slots_max: 2i32,
+        utility_skill_ids: [6u16],
+        duration_skill_ids: [6u16],
+        shock_ground_skill_ids: [6u16],
+        cdr_utility_skill_ids: [6u16],
+    }
+
+    // 1. seed_utility_supports picks Persistency, ShockAmp (skipping ReflectShock!), and CooldownSup.
+    let (u_ids, u_names) = seed_utility_supports(db, db.skills[6], stg, 200i32, 200i32, 200i32, 3i32, sk_ctx)
+    assert(u_ids.len() == 3u64)
+    assert(contains_str(u_names.view_of(), "Persistency"))
+    assert(contains_str(u_names.view_of(), "ShockAmp"))
+    assert(!contains_str(u_names.view_of(), "ReflectShock"))
+    assert(contains_str(u_names.view_of(), "CooldownSup"))
+
+    // 2. optimize_ascendancy selects stronger subtree and adds granted 0-Spirit skill at Lv<=20 / 0%Q.
+    let st_asc = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
+    let sub1 = AscSubtree { ascendancy: "Invoker", nodes: [100i32, 101i32], granted_skills: [], required_skill_by_node: [] }
+    let sub2 = AscSubtree { ascendancy: "Acolyte", nodes: [200i32, 201i32], granted_skills: ["AscBuff"], required_skill_by_node: [] }
+    let asc_ctx = AscOptContext { allowed_ascendancies: ["Invoker", "Acolyte"], start_node_ids: [100i32, 200i32] }
+    let (asc_out, _) = optimize_ascendancy(st_asc, stg, db, [sub1, sub2], asc_ctx, { st =>
+        if st.ascendancy == "Acolyte" { return mk_sim(true, 0i32, 12.0, 0i32) }
+        mk_sim(true, 0i32, 4.0, 0i32)
+    })
+    assert(asc_out.ascendancy == "Acolyte")
+    assert(has_skill_named(asc_out.skills.view_of(), "AscBuff"))
+    assert(asc_out.skills[1].quality == 0i32)
+    assert(asc_out.skills[1].gem_lv <= 20i32)
+
+    // 3. prune_dead_zero_spirit_skills drops dead WeakStrike without dropping BossStrike.
+    let st_pr = mk_state([
+        mk_eq(0u16, "BossStrike", "boss", 3u8, [], []),
+        mk_eq(2u16, "WeakStrike", "utility", 3u8, [], []),
+    ])
+    let (pr_out, _) = prune_dead_zero_spirit_skills(st_pr, db, [], [], 0i32, { _st =>
+        mk_sim(true, 0i32, 5.0, 0i32)
+    })
+    assert(pr_out.skills.len() == 1u64)
+    assert(pr_out.skills[0].name == "BossStrike")
+
+    // 4. Wave 22l post_spirit_util_competition displaces weaker Spirit gem (Herald) with ShockCry.
+    let st_pu = mk_state([
+        mk_eq(0u16, "BossStrike", "boss", 3u8, [], []),
+        mk_eq(3u16, "Herald of Ice", "herald", 3u8, [], []),
+    ])
+    let (pu_out, pu_res) = post_spirit_util_competition(st_pu, stg, db, sk_ctx, { st =>
+        if has_skill_named(st.skills.view_of(), "ShockCry") {
+            return mk_sim(true, 0i32, 10.0, 0i32)
+        }
+        mk_sim(true, 0i32, 5.0, 0i32)
+    })
+    assert(has_skill_named(pu_out.skills.view_of(), "ShockCry"))
+    assert(!has_skill_named(pu_out.skills.view_of(), "Herald of Ice"))
+    assert(pu_res.objective > 9.0)
+}
+
+test "optimize_active_skills pairs distinct boss and clear skills and honors bans" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    stg.banned_clear_skills = ["WeakStrike"]
+    let ctx = SkillOptContext {
+        skill_slots_max: 4i32,
+        eligible_skill_ids: [0u16, 1u16, 2u16],
+        utility_skill_ids: [6u16],
+        duration_skill_ids: [6u16],
+    }
+    let st0 = mk_state([mk_eq(2u16, "WeakStrike", "boss", 3u8, [], [])])
+    let (out_st, out_res) = optimize_active_skills(st0, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        for eq in st.skills.view_of() {
+            if eq.name == "BossStrike" && (eq.weapon_sets_mask & 2u8) != 0u8 { obj = obj + 12.0 }
+            if eq.name == "ClearStrike" && (eq.weapon_sets_mask & 1u8) != 0u8 { obj = obj + 9.0 }
+            if eq.name == "ShockCry" { obj = obj + 3.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_st.primary_boss_skill == "BossStrike")
+    assert(out_st.primary_clear_skill == "ClearStrike")
+    assert(has_skill_named(out_st.skills.view_of(), "ShockCry"))
+    assert(out_res.objective >= 24.0)
+}
+
+test "optimize_spirit repairs over-reservation (Step 0) and drops zero-gain skills (Step D)" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    // Incoming state over-reserves: Herald (30) + Clarity PS (20) + Berserk (60) = 110 > 60.
+    // Step 0 must strip Clarity PS or drop Herald so Spirit becomes legal!
+    let st_over = mk_state([
+        mk_eq(3u16, "Herald of Ice", "herald", 3u8, ["Clarity PS"], [12u16]),
+        mk_eq(4u16, "Berserk", "spirit", 3u8, [], []),
+        mk_eq(5u16, "Ghost Dance", "spirit", 3u8, [], []),
+    ])
+    let ctx = SpiritOptContext {
+        spirit_total_ws1: 60i32,
+        spirit_total_ws2: 60i32,
+        pool_skill_ids: [3u16, 4u16, 5u16],
+        persistent_sup_ids: [12u16],
+    }
+    let (out_st, _) = optimize_spirit_and_persistent_supports(st_over, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        for eq in st.skills.view_of() {
+            if eq.name == "Berserk" { obj = obj + 10.0 }
+        }
+        mk_sim(spirit_legal_for_ctx(db, st.skills.view_of(), SpiritOptContext { spirit_total_ws1: 60i32, spirit_total_ws2: 60i32 }), 0i32, obj, 0i32)
+    })
+    assert(spirit_legal_for_ctx(db, out_st.skills.view_of(), ctx))
+    assert(has_skill_named(out_st.skills.view_of(), "Berserk"))
+    // Ghost Dance adds 0 objective and isn't CI-protected, so Step D drops it.
+    assert(!has_skill_named(out_st.skills.view_of(), "Ghost Dance"))
+}
+

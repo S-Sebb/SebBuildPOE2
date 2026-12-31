@@ -1,0 +1,104 @@
+// Loaded-once PoE2 1.0+ world context combining all reference databases and pre-built
+// Monk and Duelist passive tree CSR bundles (with on-demand builder for any custom class).
+// Zero `std.Unsafe`, zero C-ABI, zero Python.
+namespace sebbuild.poe_sim
+
+pub struct WorldContext {
+    pub repo_root: str,
+    pub poe2db_dir: str,
+    pub tree_path: str,
+    pub raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    pub gems: sebbuild.poe_gems.GemDB,
+    pub items: sebbuild.poe_items.ItemDatabase,
+    pub economy: sebbuild.poe_economy.EconomyDb,
+    pub uniques: sebbuild.poe_uniques.UniqueDb,
+    pub catalog: sebbuild.poe_catalog.Catalog,
+    pub jewel_geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+    pub timeless: sebbuild.poe_jewels.TimelessData,
+    pub monk_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    pub duelist_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+}
+
+pub fn load_world_context(
+    repo_root: str,
+) -> WorldContext needs { std.sys.Fs } fails {
+    std.sys.IoError,
+    std.Malformed,
+    std.json.Bad,
+    sebbuild.poe_items.ItemError,
+} {
+    let poe2db_dir = std.path.join(repo_root, "data/poe2db_1.0")
+    let tree_path = std.path.join(repo_root, "data/reference/tree-1.0.0.json")
+    let timeless_path = std.path.join(poe2db_dir, "timeless_passives_1.0.json")
+
+    let raw_tree = sebbuild.poe_tree_data.load_raw_tree(tree_path)?
+    let gems = sebbuild.poe_gems.load_gem_db(poe2db_dir)?
+    let items = sebbuild.poe_items.load_item_database(poe2db_dir)?
+    let economy = sebbuild.poe_economy.load_economy_db(poe2db_dir)?
+    let uniques = sebbuild.poe_uniques.load_unique_db(poe2db_dir)?
+    let catalog = sebbuild.poe_catalog.load_catalog(repo_root)
+    let jewel_geom = sebbuild.poe_jewels.PassiveTreeGeometry.from_file(tree_path)?
+    let timeless = sebbuild.poe_jewels.TimelessData.from_file(timeless_path)?
+
+    let all_arch = sebbuild.poe_tree_data.ArchetypeMask.all()
+    let monk_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw_tree, "Monk", all_arch)
+    let duelist_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw_tree, "Duelist", all_arch)
+
+    WorldContext {
+        repo_root: repo_root.clone(),
+        poe2db_dir: poe2db_dir,
+        tree_path: tree_path,
+        raw_tree: raw_tree,
+        gems: gems,
+        items: items,
+        economy: economy,
+        uniques: uniques,
+        catalog: catalog,
+        jewel_geom: jewel_geom,
+        timeless: timeless,
+        monk_bundle: monk_bundle,
+        duelist_bundle: duelist_bundle,
+    }
+}
+
+pub fn WorldContext.is_monk_class(class_name: str) -> bool {
+    let k = sebbuild.poe_types.norm_key(class_name)
+    k == "monk" || k == "shadow"
+}
+
+pub fn WorldContext.is_duelist_class(class_name: str) -> bool {
+    let k = sebbuild.poe_types.norm_key(class_name)
+    k == "duelist" || k == "mercenary"
+}
+
+/// Return the pre-built CSR bundle for Monk/Duelist, or build on demand for any other class.
+pub fn WorldContext.tree_bundle_for_class(
+    w: WorldContext,
+    class_name: str,
+) -> sebbuild.poe_tree_data.TreeGraphBundle {
+    if WorldContext.is_monk_class(class_name) {
+        w.monk_bundle
+    } else if WorldContext.is_duelist_class(class_name) {
+        w.duelist_bundle
+    } else {
+        sebbuild.poe_tree_data.build_tree_bundle_default(
+            w.raw_tree,
+            class_name,
+            sebbuild.poe_tree_data.ArchetypeMask.all(),
+        )
+    }
+}
+
+/// Return a CSR bundle tailored with a custom ArchetypeMask (or reuse cached Monk/Duelist when `all`).
+pub fn WorldContext.build_tree_bundle_for_arch(
+    w: WorldContext,
+    class_name: str,
+    arch: sebbuild.poe_tree_data.ArchetypeMask,
+) -> sebbuild.poe_tree_data.TreeGraphBundle {
+    let all_arch = sebbuild.poe_tree_data.ArchetypeMask.all()
+    if arch.lo == all_arch.lo && arch.hi == all_arch.hi {
+        WorldContext.tree_bundle_for_class(w, class_name)
+    } else {
+        sebbuild.poe_tree_data.build_tree_bundle_default(w.raw_tree, class_name, arch)
+    }
+}

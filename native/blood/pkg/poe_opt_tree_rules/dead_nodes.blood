@@ -1,0 +1,1019 @@
+// Priority-1 weapon-set caps, CI-incompatible passives, precomputed per-node keyword bitmasks
+// for dead archetype pruning, dead ascendancy notable detection, locked-passive diff caching,
+// and exact minimum-respec lower bound.
+// Mirrors `src/sebbuild_poe2/unified/optimizer.py` (ws_point_cap_for_stage, _CI_INCOMPATIBLE_NODES,
+// dead_archetype_node_ids, _new_dead_locked_passives, _min_respec_to_clear_dead, dead_ascendancy_node_ids).
+// Zero `std.Unsafe`, zero globals, pure Blood.
+namespace sebbuild.poe_opt_tree_rules
+
+// ---------------------------------------------------------------------------
+// 1. Canonical Ascendancy Node IDs & Weapon Set Point Caps
+// ---------------------------------------------------------------------------
+
+pub const NODE_MANIFOLD_MASTER: i32 = 50042i32
+pub const NODE_THREADS_OF_CHAOS: i32 = 3781i32
+pub const NODE_CHAYULAS_GIFT: i32 = 50098i32
+pub const NODE_LUCID_DREAMING: i32 = 52395i32
+pub const NODE_BLADE_OF_NIGHT_ASC: i32 = 34567i32
+pub const NODE_KEEPER_OF_THE_FLAME: i32 = 18826i32
+
+// Priority-1 PoE2 1.0+ campaign Weapon Set specialisation book caps (Acts 1..6) and endgame cap.
+pub const CAMPAIGN_WS_BOOK_CAPS: [i32; 6] = [4i32, 8i32, 12i32, 16i32, 20i32, 24i32]
+pub const ENDGAME_WS_BOOK_CAP: i32 = 24i32
+pub const MANIFOLD_MASTER_WS_BONUS: i32 = 6i32
+
+// Exact 23 Chaos Inoculation incompatible passive node IDs from `optimizer.py:_CI_INCOMPATIBLE_NODES`.
+pub const CI_INCOMPATIBLE_NODES: [i32; 23] = [
+    // ES bypass / 0 ES / Blood Magic
+    27491i32, // Heavy Buffer (5% bypasses ES)
+    33570i32, // Soulless Form (10% bypasses ES)
+    51749i32, // Blood Magic (no mana; mana costs converted to life)
+    57513i32, // Eldritch Battery (converts all ES to mana)
+    // Self-life loss on Chaos skill (fatal 1-Life drain on CI)
+    52191i32, // Event Horizon (Lose 3% max Life & ES on Chaos skill)
+    // Skill / Spell Mana Costs converted to Life Costs (fatal skill life_cost > 1 on CI)
+    54297i32,
+    24993i32,
+    43721i32,
+    9554i32,
+    49258i32,
+    25678i32, // Life Costs and Chaos Damage (3%)
+    9908i32,  // Price of Freedom (18%)
+    53131i32, // Tukohama's Brew (50% after Life Flask)
+    39083i32, // Blood Rush (6%)
+    63470i32,
+    50302i32,
+    16090i32,
+    43324i32,
+    57596i32, // Life Costs (6%-8%)
+    51618i32, // Life Costs and Regeneration (6%)
+    48530i32,
+    4623i32,
+    48524i32, // Spell Mana Cost converted to Life Cost (8%-25%)
+]
+
+pub fn contains_i32(xs: [i32], target: i32) -> bool {
+    for x in xs {
+        if x == target {
+            return true
+        }
+    }
+    false
+}
+
+pub fn is_ci_incompatible_raw_id(raw_id: i32) -> bool {
+    contains_i32(CI_INCOMPATIBLE_NODES, raw_id)
+}
+
+pub fn ci_incompatible_mask(raw_id_to_idx: std.Map<i32, i32>) -> sebbuild.poe_types.BitSet88 {
+    let out = sebbuild.poe_types.BitSet88.empty()
+    for nid in CI_INCOMPATIBLE_NODES {
+        match raw_id_to_idx.lookup(nid) {
+            .Some(idx) => {
+                if idx >= 0i32 && idx.to_u64() < sebbuild.poe_types.MAX_NODES {
+                    sebbuild.poe_types.BitSet88.set(mut out, idx.to_u64())
+                }
+            }
+            .None => {}
+        }
+    }
+    out
+}
+
+/// Priority-1 PoE2 1.0 Weapon Set specialisation point cap for `act_num` (None = endgame 24)
+/// plus +6 when `Manifold Master` (`50042`) is allocated.
+pub fn ws_point_cap_for_act(act_num: Option<i32>, asc_nodes: [i32]) -> i32 {
+    let base: i32 = match act_num {
+        .Some(act) => {
+            if act >= 1i32 && act <= 6i32 {
+                CAMPAIGN_WS_BOOK_CAPS[(act - 1i32).to_u64()]
+            } else {
+                ENDGAME_WS_BOOK_CAP
+            }
+        }
+        .None => ENDGAME_WS_BOOK_CAP,
+    }
+    let bonus: i32 = if contains_i32(asc_nodes, NODE_MANIFOLD_MASTER) {
+        MANIFOLD_MASTER_WS_BONUS
+    } else {
+        0i32
+    }
+    base + bonus
+}
+
+/// Derive campaign act number (1..6) for a `StageSpec` when `is_campaign()` is true.
+/// Stages 1..6 map to Acts 1..6; non-campaign stages return `None` (endgame cap 24).
+pub fn ws_point_cap_for_stage(stage: sebbuild.poe_types.StageSpec, asc_nodes: [i32]) -> i32 {
+    let act: Option<i32> = if stage.is_campaign() && stage.stage_num >= 1i32 && stage.stage_num <= 6i32 {
+        .Some(stage.stage_num)
+    } else {
+        .None
+    }
+    ws_point_cap_for_act(act, asc_nodes)
+}
+
+// ---------------------------------------------------------------------------
+// 2. Shared Byte-Level String Helpers (pure Blood, zero regex)
+// ---------------------------------------------------------------------------
+
+pub fn str_contains(hay: str, needle: str) -> bool {
+    let hn = hay.len()
+    let nn = needle.len()
+    if nn == 0u64 {
+        return true
+    }
+    if nn > hn {
+        return false
+    }
+    let first = needle.byte(0u64)
+    let limit = hn - nn + 1u64
+    for i in 0u64..limit {
+        if hay.byte(i) == first {
+            let matched = for j in 1u64..nn {
+                if hay.byte(i + j) != needle.byte(j) {
+                    break false
+                }
+            } else {
+                true
+            }
+            if matched {
+                return true
+            }
+        }
+    }
+    false
+}
+
+pub fn str_starts_with(hay: str, prefix: str) -> bool {
+    let hn = hay.len()
+    let pn = prefix.len()
+    if pn > hn {
+        return false
+    }
+    for i in 0u64..pn {
+        if hay.byte(i) != prefix.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+pub fn str_eq_ascii_lower(a: str, b: str) -> bool {
+    let an = a.len()
+    if an != b.len() {
+        return false
+    }
+    for i in 0u64..an {
+        let ba = a.byte(i)
+        let bb = b.byte(i)
+        let la = if ba >= 65u8 && ba <= 90u8 { ba + 32u8 } else { ba }
+        let lb = if bb >= 65u8 && bb <= 90u8 { bb + 32u8 } else { bb }
+        if la != lb {
+            return false
+        }
+    }
+    true
+}
+
+pub fn to_ascii_lower(s: str) -> str {
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b >= 65u8 && b <= 90u8 {
+            out.push_byte(b + 32u8)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+pub fn str_is_blank(s: str) -> bool {
+    let n = s.len()
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b != 32u8 && b != 9u8 && b != 10u8 && b != 13u8 {
+            return false
+        }
+    }
+    true
+}
+
+/// Exact equivalent of `re.sub(r"\[(?:[^|\]]*\|)?([^\]]+)\]", r"\1", line).lower().replace("-", " ")`.
+pub fn normalize_stat_line_for_keywords(line: str) -> str {
+    let n = line.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        let b = line.byte(i)
+        if b == 91u8 { // '['
+            let close = n
+            let pipe = n
+            let j = i + 1u64
+            while j < n {
+                let c = line.byte(j)
+                if c == 124u8 && pipe == n { // '|'
+                    pipe = j
+                } else if c == 93u8 { // ']'
+                    close = j
+                    break
+                }
+                j = j + 1u64
+            }
+            if close < n {
+                let start_inner = if pipe < close { pipe + 1u64 } else { i + 1u64 }
+                for k in start_inner..close {
+                    let ch = line.byte(k)
+                    if ch >= 65u8 && ch <= 90u8 {
+                        out.push_byte(ch + 32u8)
+                    } else if ch == 45u8 { // '-'
+                        out.push_byte(32u8)
+                    } else {
+                        out.push_byte(ch)
+                    }
+                }
+                i = close + 1u64
+            } else {
+                out.push_byte(b)
+                i = i + 1u64
+            }
+        } else if b >= 65u8 && b <= 90u8 {
+            out.push_byte(b + 32u8)
+            i = i + 1u64
+        } else if b == 45u8 { // '-'
+            out.push_byte(32u8)
+            i = i + 1u64
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? to_ascii_lower(line)
+}
+
+pub fn strip_html_tags(s: str) -> str {
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let in_tag = false
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b == 60u8 { // '<'
+            in_tag = true
+        } else if b == 62u8 { // '>'
+            in_tag = false
+        } else if !in_tag {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+pub fn slice_str_bytes(s: str, start: u64, end: u64) -> str {
+    let n = s.len()
+    let a = if start < n { start } else { n }
+    let b = if end < n { end } else { n }
+    if b <= a {
+        return ""
+    }
+    let out = std.bytes.Bytes.with_capacity(b - a)
+    for i in a..b {
+        out.push_byte(s.byte(i))
+    }
+    out.to_str() ?? ""
+}
+
+pub fn extract_granted_skill_from_stat_line(line: str) -> Option<str> {
+    let marker = "Grants Skill:"
+    let hn = line.len()
+    let mn = marker.len()
+    if mn > hn {
+        return .None
+    }
+    let found = hn
+    let limit = hn - mn + 1u64
+    for i in 0u64..limit {
+        let ok = for j in 0u64..mn {
+            if line.byte(i + j) != marker.byte(j) {
+                break false
+            }
+        } else {
+            true
+        }
+        if ok {
+            found = i + mn
+            break
+        }
+    }
+    if found >= hn {
+        return .None
+    }
+    let tail = slice_str_bytes(line, found, hn)
+    let trimmed = tail.trim()
+    let cleaned = strip_html_tags(trimmed)
+    // Extract text inside `{...}` if present.
+    let cn = cleaned.len()
+    let lb = cn
+    let rb = cn
+    for i in 0u64..cn {
+        let b = cleaned.byte(i)
+        if b == 123u8 && lb == cn { // '{'
+            lb = i
+        } else if b == 125u8 && lb < cn { // '}'
+            rb = i
+            break
+        }
+    }
+    let raw_nm = if lb < rb && rb < cn {
+        slice_str_bytes(cleaned, lb + 1u64, rb)
+    } else {
+        cleaned
+    }
+    let nm = raw_nm.trim()
+    if nm.len() == 0u64 { .None } else { .Some(nm.clone()) }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Precomputed Per-Node Keyword Bitmasks (`dead_archetype_node_ids`)
+// ---------------------------------------------------------------------------
+
+// 28 distinct keyword bits fit cleanly in one `u32` per stat line.
+pub const KW_PARRY: u32 = 1u32 << 0u32
+pub const KW_WARCRY: u32 = 1u32 << 1u32
+pub const KW_DUAL_WIELD: u32 = 1u32 << 2u32
+pub const KW_ONE_HANDED: u32 = 1u32 << 3u32
+pub const KW_TWO_HANDED: u32 = 1u32 << 4u32
+pub const KW_MINION_PLAIN: u32 = 1u32 << 5u32
+pub const KW_MINION_DMG_ONLY: u32 = 1u32 << 6u32
+pub const KW_MINION_AS_ONLY: u32 = 1u32 << 7u32
+pub const KW_MINION_DMG_AND_AS: u32 = 1u32 << 8u32
+pub const KW_TOTEM: u32 = 1u32 << 9u32
+pub const KW_TRAP_MINE: u32 = 1u32 << 10u32
+pub const KW_GRENADE: u32 = 1u32 << 11u32
+pub const KW_CROSSBOW: u32 = 1u32 << 12u32
+pub const KW_PROJECTILE: u32 = 1u32 << 13u32
+pub const KW_WITH_BOWS: u32 = 1u32 << 14u32
+pub const KW_WITH_MACES: u32 = 1u32 << 15u32
+pub const KW_WITH_AXES: u32 = 1u32 << 16u32
+pub const KW_WITH_SPEARS: u32 = 1u32 << 17u32
+pub const KW_WITH_QUARTERSTAVES: u32 = 1u32 << 18u32
+pub const KW_WITH_CLAWS: u32 = 1u32 << 19u32
+pub const KW_WITH_FLAILS: u32 = 1u32 << 20u32
+pub const KW_WITH_WANDS: u32 = 1u32 << 21u32
+pub const KW_WITH_DAGGERS: u32 = 1u32 << 22u32
+pub const KW_WITH_SWORDS: u32 = 1u32 << 23u32
+pub const KW_MACE_SLAM: u32 = 1u32 << 24u32
+pub const KW_SPELL_DAMAGE: u32 = 1u32 << 25u32
+pub const KW_SHAPESHIFT: u32 = 1u32 << 26u32
+pub const KW_CAST_SPEED_ONLY: u32 = 1u32 << 27u32
+
+/// Precompute the exact 28-bit keyword mask for one stat line (matches `_dead_line` in `optimizer.py`).
+pub fn compute_stat_line_keyword_mask(line: str) -> u32 {
+    let low = normalize_stat_line_for_keywords(line)
+    let m = 0u32
+    if str_contains(low, "parry") || str_contains(low, "parried") || str_contains(low, "buckler") {
+        m = m | KW_PARRY
+    }
+    if str_contains(low, "warcry") || str_contains(low, "warcries") || str_contains(low, "exerted") {
+        m = m | KW_WARCRY
+    }
+    if str_contains(low, "dual wield") || str_contains(low, "off hand") {
+        m = m | KW_DUAL_WIELD
+    }
+    if str_contains(low, "one handed") {
+        m = m | KW_ONE_HANDED
+    }
+    if str_contains(low, "two handed") {
+        m = m | KW_TWO_HANDED
+    }
+    if str_contains(low, "minion") {
+        let is_dmg_live = str_contains(low, "damage") && !str_contains(low, "presence")
+        let is_as_live = str_contains(low, "attack speed")
+        if is_dmg_live && is_as_live {
+            m = m | KW_MINION_DMG_AND_AS
+        } else if is_dmg_live {
+            m = m | KW_MINION_DMG_ONLY
+        } else if is_as_live {
+            m = m | KW_MINION_AS_ONLY
+        } else {
+            m = m | KW_MINION_PLAIN
+        }
+    }
+    if str_contains(low, "totem") {
+        m = m | KW_TOTEM
+    }
+    if (str_contains(low, "trap") || str_contains(low, "mine")) && !str_contains(low, "determine") {
+        m = m | KW_TRAP_MINE
+    }
+    if str_contains(low, "grenade") {
+        m = m | KW_GRENADE
+    }
+    if str_contains(low, "crossbow") || str_contains(low, "bolt") || str_contains(low, "ammunition") {
+        m = m | KW_CROSSBOW
+    }
+    if str_contains(low, "projectile") {
+        m = m | KW_PROJECTILE
+    }
+    if str_contains(low, "with bows") {
+        m = m | KW_WITH_BOWS
+    }
+    if str_contains(low, "with maces") {
+        m = m | KW_WITH_MACES
+    }
+    if str_contains(low, "with axes") {
+        m = m | KW_WITH_AXES
+    }
+    if str_contains(low, "with spears") {
+        m = m | KW_WITH_SPEARS
+    }
+    if str_contains(low, "with quarterstaves") {
+        m = m | KW_WITH_QUARTERSTAVES
+    }
+    if str_contains(low, "with claws") {
+        m = m | KW_WITH_CLAWS
+    }
+    if str_contains(low, "with flails") {
+        m = m | KW_WITH_FLAILS
+    }
+    if str_contains(low, "with wands") {
+        m = m | KW_WITH_WANDS
+    }
+    if str_contains(low, "with daggers") {
+        m = m | KW_WITH_DAGGERS
+    }
+    if str_contains(low, "with swords") {
+        m = m | KW_WITH_SWORDS
+    }
+    if str_contains(low, "mace slam") {
+        m = m | KW_MACE_SLAM
+    }
+    if str_contains(low, "spell damage") {
+        m = m | KW_SPELL_DAMAGE
+    }
+    if str_contains(low, "shapeshift")
+        || str_contains(low, "bear form")
+        || str_contains(low, "wolf form")
+        || str_contains(low, "wyvern form")
+    {
+        m = m | KW_SHAPESHIFT
+    }
+    if str_contains(low, "cast speed") && !str_contains(low, "attack") {
+        m = m | KW_CAST_SPEED_ONLY
+    }
+    m
+}
+
+/// CSR-packed per-node precomputed keyword bitmask table indexed by `TreeGraphCSR` node index.
+pub struct NodeKeywordTable {
+    pub n: i32,
+    pub raw_ids: Vec<i32>,
+    pub eligible: Vec<u8>,
+    pub line_off: Vec<i32>,
+    pub line_mask: Vec<u32>,
+}
+
+/// Build the precomputed keyword table for a `TreeGraphBundle` from `RawTreeData`.
+/// Respects class `override_pairs` (matching `sim._cached_tree_graph(...).eff_nodes`).
+pub fn build_node_keyword_table(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    class_name: str,
+) -> NodeKeywordTable {
+    let n_u = bundle.csr.n.to_u64()
+    let raw_ids = bundle.csr.raw_ids.clone()
+    let eligible = Vec.filled<u8>(n_u, 0u8)
+    let line_off = Vec.with_capacity<i32>(n_u + 1u64)
+    let line_mask = Vec.with_capacity<u32>(n_u * 2u64)
+    line_off.push(0i32)
+
+    let ov_kind = std.Map.new<i32, bool>()
+    let ov_target = std.Map.new<i32, i32>()
+    match sebbuild.poe_tree_data.find_class_idx(raw, class_name) {
+        .Some(ci) => {
+            let cls = raw.classes[ci.to_u64()]
+            for pair in cls.override_pairs.view_of() {
+                match raw.override_to_idx.lookup(pair.to_id) {
+                    .Some(oi) => {
+                        ov_kind.insert(pair.from_id, true)
+                        ov_target.insert(pair.from_id, oi)
+                    }
+                    .None => {
+                        match raw.id_to_raw_idx.lookup(pair.to_id) {
+                            .Some(ri) => {
+                                ov_kind.insert(pair.from_id, false)
+                                ov_target.insert(pair.from_id, ri)
+                            }
+                            .None => {}
+                        }
+                    }
+                }
+            }
+        }
+        .None => {}
+    }
+
+    for i in 0u64..n_u {
+        let nid = raw_ids[i]
+        let skip = false
+        let stat_count = 0u64
+        let is_skill_ov = ov_kind.lookup(nid)
+        match is_skill_ov {
+            .Some(true) => {
+                let ti = (ov_target.lookup(nid) ?? 0i32).to_u64()
+                let sn = raw.skill_overrides[ti]
+                if sn.is_generic_attribute || sn.is_jewel_socket {
+                    skip = true
+                } else {
+                    for s in sn.stats.view_of() {
+                        if !str_is_blank(s) {
+                            line_mask.push(compute_stat_line_keyword_mask(s))
+                            stat_count = stat_count + 1u64
+                        }
+                    }
+                }
+            }
+            .Some(false) => {
+                let ti = (ov_target.lookup(nid) ?? 0i32).to_u64()
+                let nd = raw.nodes[ti]
+                if nd.ascendancy_id.len() > 0u64
+                    || nd.class_start_index >= 0i32
+                    || nd.is_generic_attribute
+                    || nd.is_jewel_socket
+                {
+                    skip = true
+                } else {
+                    for s in nd.stats.view_of() {
+                        if !str_is_blank(s) {
+                            line_mask.push(compute_stat_line_keyword_mask(s))
+                            stat_count = stat_count + 1u64
+                        }
+                    }
+                }
+            }
+            .None => {
+                match raw.id_to_raw_idx.lookup(nid) {
+                    .Some(ri) => {
+                        let nd = raw.nodes[ri.to_u64()]
+                        if nd.ascendancy_id.len() > 0u64
+                            || nd.class_start_index >= 0i32
+                            || nd.is_generic_attribute
+                            || nd.is_jewel_socket
+                        {
+                            skip = true
+                        } else {
+                            for s in nd.stats.view_of() {
+                                if !str_is_blank(s) {
+                                    line_mask.push(compute_stat_line_keyword_mask(s))
+                                    stat_count = stat_count + 1u64
+                                }
+                            }
+                        }
+                    }
+                    .None => {
+                        skip = true
+                    }
+                }
+            }
+        }
+        if !skip && stat_count > 0u64 {
+            eligible[i] = 1u8
+        }
+        line_off.push(line_mask.len().to_i32())
+    }
+
+    NodeKeywordTable {
+        n: bundle.csr.n,
+        raw_ids,
+        eligible,
+        line_off,
+        line_mask,
+    }
+}
+
+/// Complete live skill/weapon/unique flags consumed by `dead_archetype_node_ids`.
+@derive(Copy, Eq)
+pub struct ArchetypeDeadFlags {
+    pub has_parry: bool,
+    pub has_warcry: bool,
+    pub has_dual_wield: bool,
+    pub has_one_handed: bool,
+    pub has_two_handed: bool,
+    pub has_minion: bool,
+    pub minion_dmg_to_player: bool,
+    pub minion_as_to_player: bool,
+    pub has_totem: bool,
+    pub has_trap_mine: bool,
+    pub has_grenade: bool,
+    pub has_crossbow: bool,
+    pub has_projectile: bool,
+    pub has_bow: bool,
+    pub has_mace: bool,
+    pub has_axe: bool,
+    pub has_spear: bool,
+    pub has_quarterstaff: bool,
+    pub has_claw: bool,
+    pub has_flail: bool,
+    pub has_wand: bool,
+    pub has_dagger: bool,
+    pub has_sword: bool,
+    pub has_spell: bool,
+    pub spell_to_atk: bool,
+    pub has_shapeshift: bool,
+}
+
+pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
+    ArchetypeDeadFlags {
+        has_parry: false,
+        has_warcry: false,
+        has_dual_wield: false,
+        has_one_handed: false,
+        has_two_handed: false,
+        has_minion: false,
+        minion_dmg_to_player: false,
+        minion_as_to_player: false,
+        has_totem: false,
+        has_trap_mine: false,
+        has_grenade: false,
+        has_crossbow: false,
+        has_projectile: false,
+        has_bow: false,
+        has_mace: false,
+        has_axe: false,
+        has_spear: false,
+        has_quarterstaff: false,
+        has_claw: false,
+        has_flail: false,
+        has_wand: false,
+        has_dagger: false,
+        has_sword: false,
+        has_spell: false,
+        spell_to_atk: false,
+        has_shapeshift: false,
+    }
+}
+
+/// Compile live flags into the exact `dead_bits: u32` mask.
+/// A stat line is dead iff `(line_mask & dead_bits) != 0u32`.
+pub fn ArchetypeDeadFlags.to_dead_bits(f: ArchetypeDeadFlags) -> u32 {
+    let d = 0u32
+    if !f.has_parry { d = d | KW_PARRY }
+    if !f.has_warcry { d = d | KW_WARCRY }
+    if !f.has_dual_wield { d = d | KW_DUAL_WIELD }
+    if !f.has_one_handed { d = d | KW_ONE_HANDED }
+    if !f.has_two_handed { d = d | KW_TWO_HANDED }
+    if !f.has_minion {
+        d = d | KW_MINION_PLAIN
+        if !f.minion_dmg_to_player {
+            d = d | KW_MINION_DMG_ONLY
+        }
+        if !f.minion_as_to_player {
+            d = d | KW_MINION_AS_ONLY
+        }
+        if !f.minion_dmg_to_player && !f.minion_as_to_player {
+            d = d | KW_MINION_DMG_AND_AS
+        }
+    }
+    if !f.has_totem { d = d | KW_TOTEM }
+    if !f.has_trap_mine { d = d | KW_TRAP_MINE }
+    if !f.has_grenade { d = d | KW_GRENADE }
+    if !f.has_crossbow { d = d | KW_CROSSBOW }
+    if !(f.has_projectile || f.has_bow || f.has_crossbow) { d = d | KW_PROJECTILE }
+    if !f.has_bow { d = d | KW_WITH_BOWS }
+    if !f.has_mace {
+        d = d | KW_WITH_MACES | KW_MACE_SLAM
+    }
+    if !f.has_axe { d = d | KW_WITH_AXES }
+    if !f.has_spear { d = d | KW_WITH_SPEARS }
+    if !f.has_quarterstaff { d = d | KW_WITH_QUARTERSTAVES }
+    if !f.has_claw { d = d | KW_WITH_CLAWS }
+    if !f.has_flail { d = d | KW_WITH_FLAILS }
+    if !f.has_wand { d = d | KW_WITH_WANDS }
+    if !f.has_dagger { d = d | KW_WITH_DAGGERS }
+    if !f.has_sword { d = d | KW_WITH_SWORDS }
+    if !f.has_spell && !f.spell_to_atk { d = d | KW_SPELL_DAMAGE }
+    if !f.has_shapeshift { d = d | KW_SHAPESHIFT }
+    if !f.has_spell { d = d | KW_CAST_SPEED_ONLY }
+    d
+}
+
+/// Populate weapon flags on `ArchetypeDeadFlags` from a list of PoE2 item classes.
+pub fn is_two_hand_weapon_class(cls: str) -> bool {
+    let low = to_ascii_lower(cls)
+    str_contains(low, "two hand")
+        || str_contains(low, "bow")
+        || str_contains(low, "quartersta")
+        || str_contains(low, "staff")
+        || str_contains(low, "warstaff")
+        || str_contains(low, "staves")
+}
+
+pub fn is_martial_weapon_class(cls: str) -> bool {
+    let low = to_ascii_lower(cls)
+    str_contains(low, "bow")
+        || str_contains(low, "mace")
+        || str_contains(low, "axe")
+        || str_contains(low, "spear")
+        || str_contains(low, "quartersta")
+        || str_contains(low, "warstaff")
+        || str_contains(low, "claw")
+        || str_contains(low, "flail")
+        || str_contains(low, "dagger")
+        || str_contains(low, "sword")
+}
+
+pub fn is_weapon_class_name(cls: str) -> bool {
+    is_martial_weapon_class(cls) || str_contains(to_ascii_lower(cls), "wand") || str_contains(to_ascii_lower(cls), "staff") || str_contains(to_ascii_lower(cls), "sceptre")
+}
+
+pub fn is_shield_class_name(cls: str) -> bool {
+    let low = to_ascii_lower(cls)
+    str_contains(low, "shield") || str_contains(low, "buckler")
+}
+
+pub fn apply_weapon_classes_to_flags(
+    mut flags: ArchetypeDeadFlags,
+    weapon_classes: [str],
+    spec_dual_wield_allowed: bool,
+    from_equipped_items: bool,
+    equipped_dw_pair: bool,
+) {
+    let has_2h = false
+    let has_1h = false
+    for wc in weapon_classes {
+        let low = to_ascii_lower(wc)
+        if str_contains(low, "crossbow") {
+            flags.has_crossbow = true
+        } else if str_contains(low, "bow") {
+            flags.has_bow = true
+        }
+        if str_contains(low, "mace") { flags.has_mace = true }
+        if str_contains(low, "axe") { flags.has_axe = true }
+        if str_contains(low, "spear") { flags.has_spear = true }
+        if str_contains(low, "quartersta") || str_contains(low, "warstaff") { flags.has_quarterstaff = true }
+        if str_contains(low, "claw") { flags.has_claw = true }
+        if str_contains(low, "flail") { flags.has_flail = true }
+        if str_contains(low, "wand") { flags.has_wand = true }
+        if str_contains(low, "dagger") { flags.has_dagger = true }
+        if str_contains(low, "sword") { flags.has_sword = true }
+        if is_two_hand_weapon_class(wc) {
+            has_2h = true
+        } else if is_weapon_class_name(wc) {
+            has_1h = true
+        }
+    }
+    flags.has_two_handed = has_2h
+    flags.has_one_handed = has_1h
+    if from_equipped_items {
+        flags.has_dual_wield = equipped_dw_pair
+    } else {
+        flags.has_dual_wield = spec_dual_wield_allowed && !has_2h
+    }
+}
+
+/// Fast O(lines) bitmask computation returning CSR-indexed `BitSet88` of 100% dead regular passive nodes.
+pub fn dead_archetype_node_ids_mask(
+    table: NodeKeywordTable,
+    flags: ArchetypeDeadFlags,
+) -> sebbuild.poe_types.BitSet88 {
+    let dead_bits = flags.to_dead_bits()
+    let out = sebbuild.poe_types.BitSet88.empty()
+    let n_u = table.n.to_u64()
+    for i in 0u64..n_u {
+        if table.eligible[i] == 0u8 {
+            continue
+        }
+        let b = table.line_off[i].to_u64()
+        let e = table.line_off[i + 1u64].to_u64()
+        if b >= e {
+            continue
+        }
+        let all_dead = for k in b..e {
+            if (table.line_mask[k] & dead_bits) == 0u32 {
+                break false
+            }
+        } else {
+            true
+        }
+        if all_dead && i < sebbuild.poe_types.MAX_NODES {
+            sebbuild.poe_types.BitSet88.set(mut out, i)
+        }
+    }
+    out
+}
+
+/// Raw-ID vector variant of `dead_archetype_node_ids_mask`.
+pub fn dead_archetype_node_ids(
+    table: NodeKeywordTable,
+    flags: ArchetypeDeadFlags,
+) -> Vec<i32> {
+    let bs = dead_archetype_node_ids_mask(table, flags)
+    let idxs = sebbuild.poe_types.BitSet88.to_indices(bs)
+    let out = Vec.with_capacity<i32>(idxs.len())
+    for idx in idxs.view_of() {
+        out.push(table.raw_ids[idx.to_u64()])
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// 4. Locked-Passive Dead Diff Cache (`_new_dead_locked_passives`)
+// ---------------------------------------------------------------------------
+
+pub struct DeadLockedCache {
+    pub entries: std.Map<u64, sebbuild.poe_types.BitSet88>,
+}
+
+pub fn DeadLockedCache.new() -> DeadLockedCache {
+    DeadLockedCache { entries: std.Map.new<u64, sebbuild.poe_types.BitSet88>() }
+}
+
+pub fn dead_locked_sig_hash(flags: ArchetypeDeadFlags) -> u64 {
+    let d = flags.to_dead_bits().to_u64()
+    let extra = if flags.has_dual_wield { 1u64 << 32u64 } else { 0u64 }
+    d | extra
+}
+
+/// Return locked passives that become dead under `flags` relative to `base_dead_locked`.
+/// Cached by the exact 33-bit dead-keyword/DW signature.
+pub fn new_dead_locked_passives(
+    table: NodeKeywordTable,
+    flags: ArchetypeDeadFlags,
+    locked_nodes: sebbuild.poe_types.BitSet88,
+    base_dead_locked: sebbuild.poe_types.BitSet88,
+    mut cache: DeadLockedCache,
+) -> sebbuild.poe_types.BitSet88 {
+    if sebbuild.poe_types.BitSet88.count(locked_nodes) == 0u64 {
+        return sebbuild.poe_types.BitSet88.empty()
+    }
+    let key = dead_locked_sig_hash(flags)
+    let dead_locked = match cache.entries.lookup(key) {
+        .Some(hit) => hit.clone(),
+        .None => {
+            let full = dead_archetype_node_ids_mask(table, flags)
+            let dl = sebbuild.poe_types.BitSet88.and_with(locked_nodes, full)
+            cache.entries.insert(key, dl.clone())
+            dl
+        }
+    }
+    sebbuild.poe_types.BitSet88.and_not(dead_locked, base_dead_locked)
+}
+
+// ---------------------------------------------------------------------------
+// 5. Minimum Respec Lower Bound (`_min_respec_to_clear_dead`)
+// ---------------------------------------------------------------------------
+
+/// Lower bound on respec points required to drop `new_dead` (plus disconnected shared dependents).
+/// Mirrors `optimizer.py:_min_respec_to_clear_dead`.
+pub fn min_respec_to_clear_dead(
+    prev_shared: sebbuild.poe_types.BitSet88,
+    prev_ws_union: sebbuild.poe_types.BitSet88,
+    new_dead: sebbuild.poe_types.BitSet88,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    root_idx: i32,
+) -> i32 {
+    let dead_cnt = sebbuild.poe_types.BitSet88.count(new_dead)
+    if dead_cnt == 0u64 {
+        return 0i32
+    }
+    if csr.n <= 0i32 || root_idx < 0i32 || root_idx >= csr.n {
+        return dead_cnt.to_i32()
+    }
+    let alive = sebbuild.poe_types.BitSet88.and_not(prev_shared, new_dead)
+    let root_u = root_idx.to_u64()
+    let cc = sebbuild.poe_types.BitSet88.empty()
+    if sebbuild.poe_types.BitSet88.has(alive, root_u) {
+        sebbuild.poe_types.BitSet88.set(mut cc, root_u)
+        let q = Vec.with_capacity<u64>(sebbuild.poe_types.BitSet88.count(alive))
+        q.push(root_u)
+        let head = 0u64
+        while head < q.len() {
+            let u = q[head]
+            head = head + 1u64
+            if u + 1u64 >= csr.adj_off.len() {
+                continue
+            }
+            let b = csr.adj_off[u].to_u64()
+            let e = csr.adj_off[u + 1u64].to_u64()
+            for ei in b..e {
+                let v_i = csr.adj_dst[ei]
+                if v_i < 0i32 {
+                    continue
+                }
+                let v = v_i.to_u64()
+                if sebbuild.poe_types.BitSet88.has(alive, v) && !sebbuild.poe_types.BitSet88.has(cc, v) {
+                    sebbuild.poe_types.BitSet88.set(mut cc, v)
+                    q.push(v)
+                }
+            }
+        }
+    }
+    let dropped_shared = sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_not(prev_shared, cc))
+    let dropped_ws = sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_with(prev_ws_union, new_dead))
+    (dropped_shared + dropped_ws).to_i32()
+}
+
+// ---------------------------------------------------------------------------
+// 6. Dead Ascendancy Notables (`dead_ascendancy_node_ids`)
+// ---------------------------------------------------------------------------
+
+pub fn is_static_dead_asc_blob(low_blob: str) -> bool {
+    str_contains(low_blob, "thrown weapon")
+        || str_contains(low_blob, "redblade-forged")
+        || str_contains(low_blob, "molten eruptions")
+        || str_contains(low_blob, "brinerot arc")
+        || str_contains(low_blob, "conduit of the stormy seas")
+        || str_contains(low_blob, "tempests")
+        || str_contains(low_blob, "select a warband")
+        || str_contains(low_blob, "time with a warband")
+}
+
+@derive(Copy, Eq)
+pub struct AscDeadContext {
+    pub has_meta: bool,
+    pub has_glory: bool,
+    pub has_remnant: bool,
+    pub has_shield: bool,
+    pub has_freeze_consume: bool,
+    pub has_chaos_dmg: bool,
+}
+
+pub fn AscDeadContext.empty() -> AscDeadContext {
+    AscDeadContext {
+        has_meta: false,
+        has_glory: false,
+        has_remnant: false,
+        has_shield: false,
+        has_freeze_consume: false,
+        has_chaos_dmg: false,
+    }
+}
+
+/// Return allocated ascendancy notables whose prerequisite mechanic is absent.
+/// Mirrors `optimizer.py:dead_ascendancy_node_ids`.
+/// `only_unmodeled_skill_ids` lists raw node IDs whose granted skills are all unmodeled.
+pub fn dead_ascendancy_node_ids(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    asc_nodes: [i32],
+    ctx: AscDeadContext,
+    only_unmodeled_skill_ids: [i32],
+) -> Vec<i32> {
+    let has_keeper = contains_i32(asc_nodes, NODE_KEEPER_OF_THE_FLAME)
+    let has_chaos_asc = ctx.has_chaos_dmg
+        || contains_i32(asc_nodes, NODE_CHAYULAS_GIFT)
+        || contains_i32(asc_nodes, NODE_BLADE_OF_NIGHT_ASC)
+    let dead = Vec.new<i32>()
+    for nid in asc_nodes {
+        if contains_i32(dead.view_of(), nid) {
+            continue
+        }
+        let ri_opt = raw.id_to_raw_idx.lookup(nid)
+        let ri = match ri_opt {
+            .Some(v) => v,
+            .None => continue,
+        }
+        let nd = raw.nodes[ri.to_u64()]
+        if !nd.is_notable {
+            continue
+        }
+        if str_starts_with(nd.name, "Weapon Mastery:") {
+            continue
+        }
+        if contains_i32(only_unmodeled_skill_ids, nid) {
+            dead.push(nid)
+            continue
+        }
+        if nid == NODE_THREADS_OF_CHAOS {
+            if !has_chaos_asc {
+                dead.push(nid)
+            }
+            continue
+        }
+        if nd.stats.len() == 0u64 {
+            continue
+        }
+        let buf = std.bytes.Bytes.new()
+        let first = true
+        for s in nd.stats.view_of() {
+            if !first {
+                buf.push_byte(32u8)
+            }
+            buf.push_str(s)
+            first = false
+        }
+        let blob = to_ascii_lower(buf.to_str() ?? "")
+        if blob.len() == 0u64 {
+            continue
+        }
+        let is_dead_asc = is_static_dead_asc_blob(blob)
+            || (str_contains(blob, "[meta] skills") && !ctx.has_meta)
+            || (str_contains(blob, "damage [block|blocked]") && !ctx.has_shield)
+            || (str_contains(blob, "require [glory]") && !ctx.has_glory)
+            || (str_contains(blob, "[remnant|remnants]") && !ctx.has_remnant)
+            || (str_contains(blob, "keeper of the flame") && !has_keeper)
+            || (str_contains(blob, "[freeze]") && str_contains(blob, "[consume|consumed]") && !ctx.has_freeze_consume)
+        if is_dead_asc {
+            dead.push(nid)
+        }
+    }
+    dead
+}

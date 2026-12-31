@@ -1,0 +1,402 @@
+// Carry-forward stage transition builder (fixing W20 bug: trigger travel-map replan
+// when a slot upgrade reduces attribute grants!), plus scoring/comparison helpers
+// `is_strictly_better`, `free_search_score`, and `soft_target_ehp_bonus`.
+// Ports src/sebbuild_poe2/unified/optimizer.py (lines 4754-4787, 6423-6938, 7766-7787).
+namespace sebbuild.poe_opt_gear_assembly
+
+// ---------------------------------------------------------------------------
+// Objective Comparison & Scoring Helpers
+// ---------------------------------------------------------------------------
+pub fn soft_target_ehp_bonus(res: sebbuild.poe_types.SimResult, stage: sebbuild.poe_types.StageSpec) -> f64 {
+    match stage.target_pob_ehp {
+        .None => 0.0,
+        .Some(tgt) => {
+            if tgt <= 0.0 { return 0.0 }
+            let eff_ehp: f64 = if res.sim_ehp_min > 500.0 { res.sim_ehp_min } else { 500.0 }
+            let ratio: f64 = eff_ehp / tgt
+            let lg: f64 = std.f64.ln(ratio)
+            if lg < 0.0 { 0.12 * lg } else { 0.0 }
+        }
+    }
+}
+
+pub fn is_strictly_better(
+    cand: sebbuild.poe_types.SimResult,
+    best: sebbuild.poe_types.SimResult,
+    tol: f64,
+    min_fun: i32,
+) -> bool {
+    if cand.legal != best.legal {
+        return cand.legal
+    }
+    if !cand.legal && cand.legality_errors.len() != best.legality_errors.len() {
+        return cand.legality_errors.len() < best.legality_errors.len()
+    }
+    if min_fun > 0i32 && cand.legal && best.legal {
+        let cg = cand.fun_criteria_met >= min_fun
+        let bg = best.fun_criteria_met >= min_fun
+        if cg != bg {
+            return cg
+        }
+        if !(cg && bg) && cand.fun_criteria_met != best.fun_criteria_met {
+            return cand.fun_criteria_met > best.fun_criteria_met
+        }
+        let diff: f64 = cand.objective - best.objective
+        let adiff: f64 = if diff < 0.0 { -diff } else { diff }
+        let tie_tol: f64 = if tol > 0.00005 { tol } else { 0.00005 }
+        if cand.fun_score != best.fun_score && adiff <= tie_tol {
+            return cand.fun_score > best.fun_score
+        }
+    }
+    cand.objective > best.objective + tol
+}
+
+pub fn free_search_score(
+    res: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+    ehp_bonus_weight: f64,
+    rarity_weight: f64,
+) -> f64 {
+    let ehp_floor: f64 = if res.sim_ehp_min > 500.0 { res.sim_ehp_min } else { 500.0 }
+    let ehp_b: f64 = if ehp_bonus_weight > 0.0 { ehp_bonus_weight * std.f64.ln(ehp_floor) } else { 0.0 }
+    let soft_ehp: f64 = soft_target_ehp_bonus(res, stage)
+    let missing_fun: i32 = if stage.min_fun_criteria > res.fun_criteria_met {
+        stage.min_fun_criteria - res.fun_criteria_met
+    } else {
+        0i32
+    }
+    let fun_pen: f64 = 10000.0 * missing_fun.to_f64()
+    let viol_cnt: i32 = if res.legal {
+        0i32
+    } else if res.legality_errors.len() > 0u64 {
+        res.legality_errors.len().to_i32()
+    } else {
+        1i32
+    }
+    let viol_pen: f64 = 1000000.0 * viol_cnt.to_f64()
+    let iir_pen: f64 = 0.0
+    if stage.min_item_rarity > 0.0 && res.item_rarity_pct < stage.min_item_rarity {
+        let w: f64 = if rarity_weight > 2.5 { rarity_weight } else { 2.5 }
+        iir_pen = w * ((stage.min_item_rarity - res.item_rarity_pct) / stage.min_item_rarity)
+    }
+    res.objective + ehp_b + soft_ehp - fun_pen - viol_pen - iir_pen
+}
+
+// ---------------------------------------------------------------------------
+// Attribute Grant Delta Detection (for W20 travel-map replan fix)
+// ---------------------------------------------------------------------------
+pub fn item_attr_grants(it: sebbuild.poe_types.LiteralItem) -> (f64, f64, f64) {
+    let s: f64 = 0.0
+    let d: f64 = 0.0
+    let i: f64 = 0.0
+    for sd in it.global_stats {
+        if sd.id == sebbuild.poe_types.STAT_STR {
+            s = s + sd.val
+        } else if sd.id == sebbuild.poe_types.STAT_DEX {
+            d = d + sd.val
+        } else if sd.id == sebbuild.poe_types.STAT_INT {
+            i = i + sd.val
+        } else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
+            s = s + sd.val
+            d = d + sd.val
+            i = i + sd.val
+        }
+    }
+    (s, d, i)
+}
+
+pub fn slot_upgrade_reduced_attrs(
+    old_it: sebbuild.poe_types.LiteralItem,
+    new_it: sebbuild.poe_types.LiteralItem,
+) -> bool {
+    let (os, od, oi) = item_attr_grants(old_it)
+    let (ns, nd, ni) = item_attr_grants(new_it)
+    ns < os - 1e-6 || nd < od - 1e-6 || ni < oi - 1e-6
+}
+
+// ---------------------------------------------------------------------------
+// Carry-Forward Stage Transition Builder
+// ---------------------------------------------------------------------------
+@derive(Copy)
+pub struct CarryForwardHooks {
+    pub eval_fn: fn(sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    pub replan_travel_fn: fn(
+        sebbuild.poe_types.BuildState,
+        [(i32, sebbuild.poe_types.TravelAttr)],
+        bool,
+    ) -> Vec<(i32, sebbuild.poe_types.TravelAttr)>,
+}
+
+fn clone_sim_result(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.SimResult {
+    sebbuild.poe_types.SimResult {
+        legal: r.legal,
+        legality_errors: r.legality_errors.clone(),
+        boss_dps: r.boss_dps,
+        clear_dps: r.clear_dps,
+        exp_clear_dps: r.exp_clear_dps,
+        objective: r.objective,
+        effective_pool: r.effective_pool,
+        sim_ehp_ws1: r.sim_ehp_ws1,
+        sim_ehp_ws2: r.sim_ehp_ws2,
+        sim_ehp_min: r.sim_ehp_min,
+        move_speed_pct: r.move_speed_pct,
+        item_rarity_pct: r.item_rarity_pct,
+        spirit_total: r.spirit_total,
+        spirit_reserved: r.spirit_reserved,
+        total_cost_div: r.total_cost_div,
+        fun_score: r.fun_score,
+        fun_criteria_met: r.fun_criteria_met,
+        boss_oom_events: r.boss_oom_events,
+        clear_oom_events: r.clear_oom_events,
+        boss_timeline: r.boss_timeline.clone(),
+        clear_timeline: r.clear_timeline.clone(),
+        exp_timeline: r.exp_timeline.clone(),
+        def_ws1: r.def_ws1.clone(),
+        def_ws2: r.def_ws2.clone(),
+    }
+}
+
+fn clone_travel_attrs(xs: [(i32, sebbuild.poe_types.TravelAttr)]) -> Vec<(i32, sebbuild.poe_types.TravelAttr)> {
+    let out = Vec.with_capacity<(i32, sebbuild.poe_types.TravelAttr)>(xs.len())
+    for (nid, ta) in xs {
+        out.push((nid, ta))
+    }
+    out
+}
+
+pub struct CarryForwardOutcome {
+    pub state: sebbuild.poe_types.BuildState,
+    pub sim: sebbuild.poe_types.SimResult,
+    pub upgraded_slots: i32,
+    pub travel_replans_triggered: i32,
+    pub accepted: bool,
+}
+
+fn infer_es_hybrid_mode(state: sebbuild.poe_types.BuildState, ci_es_mode: bool) -> bool {
+    if ci_es_mode { return false }
+    let check_slots: [sebbuild.poe_types.ItemSlot; 5] = [.Body, .Helmet, .Gloves, .Boots, .Amulet]
+    for sl in check_slots {
+        if get_item_by_slot(state.items.view_of(), sl) is .Some(it) {
+            if it.rarity != .Rare { continue }
+            let has_es = false
+            let has_life = false
+            for a in it.affixes {
+                if std.text.contains(a.text, "Energy Shield") { has_es = true }
+                if std.text.contains(a.text, "maximum Life") { has_life = true }
+            }
+            if has_es && has_life { return true }
+        }
+    }
+    false
+}
+
+fn is_dw_equipped(items: [sebbuild.poe_types.LiteralItem]) -> bool {
+    let w1 = get_item_by_slot(items, .Weapon1)
+    let o1 = get_item_by_slot(items, .Offhand1)
+    w1 is .Some(_) && o1 is .Some(_)
+}
+
+fn infer_weapon_style(items: [sebbuild.poe_types.LiteralItem]) -> str {
+    if get_item_by_slot(items, .Weapon1) is .Some(w1) {
+        if weapon_is_ele_dominated(w1) {
+            return "tri_ele_crit"
+        }
+    }
+    "phys_crit"
+}
+
+fn should_try_upgrade(
+    oi: sebbuild.poe_types.LiteralItem,
+    ni: sebbuild.poe_types.LiteralItem,
+    tier_changed: bool,
+) -> bool {
+    if oi.rarity != .Rare { return false }
+    if !tier_changed && ni.base_name == oi.base_name && ni.ilvl <= oi.ilvl && ni.augments.len() <= oi.augments.len() {
+        return false
+    }
+    true
+}
+
+fn replace_item_for_slot(
+    items: [sebbuild.poe_types.LiteralItem],
+    slot: sebbuild.poe_types.ItemSlot,
+    new_it: sebbuild.poe_types.LiteralItem,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(items.len() + 1u64)
+    let found = false
+    for it in items {
+        if it.slot == slot {
+            out.push(sebbuild.poe_gear_synth.clone_literal_item(new_it))
+            found = true
+        } else {
+            out.push(sebbuild.poe_gear_synth.clone_literal_item(it))
+        }
+    }
+    if !found {
+        out.push(sebbuild.poe_gear_synth.clone_literal_item(new_it))
+    }
+    out
+}
+
+// Build a legal upgraded carry-forward candidate from `prev_result` for `stage`.
+// Accepts pre-built template items (`tmpl_items`) or assembles them from `cat`/`db`/`udb`/`econ`.
+// FIX W20 BUG #2: Whenever a slot upgrade is accepted and reduces attribute grants
+// (`str`, `dex`, or `int`), immediately trigger `hooks.replan_travel_fn`!
+pub fn build_carry_forward_state_with_templates(
+    prev_result: sebbuild.poe_types.UnifiedStageResult,
+    stage: sebbuild.poe_types.StageSpec,
+    db: sebbuild.poe_items.ItemDatabase,
+    cat: sebbuild.poe_catalog.Catalog,
+    udb: sebbuild.poe_uniques.UniqueDb,
+    tmpl_items: [sebbuild.poe_types.LiteralItem],
+    hooks: CarryForwardHooks,
+) -> CarryForwardOutcome {
+    let cand = clone_build_state(prev_result.state)
+    let prev_travel = prev_result.state.travel_attrs.clone()
+    cand.stage_num = stage.stage_num
+    cand.stage_name = stage.name.clone()
+    cand.char_lv = stage.char_lv
+
+    // Strip any globally banned unique before evaluating the carried stage.
+    for i in 0u64..cand.items.len() {
+        let it = cand.items[i]
+        if it.rarity == .Unique && cat.banned_uniques.contains_str(it.name) {
+            if get_item_by_slot(tmpl_items, it.slot) is .Some(rep) {
+                cand.items[i] = sebbuild.poe_gear_synth.clone_literal_item(rep)
+            }
+        }
+    }
+
+    let ci_cf = has_ci_with_uniques(cand, .Some(udb))
+    let wstyle_cf = infer_weapon_style(cand.items.view_of())
+    let tri_cf = wstyle_cf == "tri_ele_crit"
+    let tier_changed = stage.tier != prev_result.tier
+    let lock_prev_travel = match stage.max_respec_from_prev {
+        .Some(lim) => lim == 0i32,
+        .None => false,
+    }
+
+    let res = clone_sim_result((hooks.eval_fn)(cand))
+    let upgraded_slots = 0i32
+    let travel_replans = 0i32
+
+    let rare_slots: [sebbuild.poe_types.ItemSlot; 10] = [
+        .Weapon1, .Offhand1, .Body, .Helmet, .Gloves, .Boots, .Amulet, .Ring1, .Ring2, .Belt,
+    ]
+    let oh_upgraded_with_w1 = false
+
+    for sl in rare_slots {
+        if sl == .Offhand1 && oh_upgraded_with_w1 { continue }
+        let oi_opt = get_item_by_slot(cand.items.view_of(), sl)
+        let ni_opt = get_item_by_slot(tmpl_items, sl)
+        if oi_opt is .None || ni_opt is .None { continue }
+        let oi = match oi_opt { .Some(v) => sebbuild.poe_gear_synth.clone_literal_item(v), .None => continue }
+        let ni = match ni_opt { .Some(v) => sebbuild.poe_gear_synth.clone_literal_item(v), .None => continue }
+        if !should_try_upgrade(oi, ni, tier_changed) { continue }
+
+        let tr = clone_build_state(cand)
+        let ni_sync = sync_amulet_anoint_for_swap(cand.items.view_of(), sl, ni)
+        tr.items = replace_item_for_slot(cand.items.view_of(), sl, ni_sync)
+        let synced_oh = false
+        let reduced_attrs = slot_upgrade_reduced_attrs(oi, ni_sync)
+
+        if sl == .Weapon1 {
+            if get_item_by_slot(tr.items.view_of(), .Offhand1) is .Some(old_oh) {
+                if old_oh.rarity == .Rare {
+                    if get_item_by_slot(tmpl_items, .Offhand1) is .Some(new_oh) {
+                        if slot_upgrade_reduced_attrs(old_oh, new_oh) {
+                            reduced_attrs = true
+                        }
+                        tr.items = replace_item_for_slot(tr.items.view_of(), .Offhand1, new_oh)
+                        synced_oh = true
+                    }
+                }
+            }
+        }
+
+        dedup_limited_augments(mut tr.items, db, cat, stage, .Some(sl), ci_cf, tri_cf)
+
+        // W20 FIX: When a slot upgrade reduces attribute grants (str/dex/int),
+        // immediately replan the travel attribute map BEFORE evaluating the candidate
+        // so valid upgrades are not falsely rejected for attribute deficits!
+        if reduced_attrs {
+            let next_travel = clone_travel_attrs((hooks.replan_travel_fn)(tr, prev_travel.view_of(), lock_prev_travel).view_of())
+            tr.travel_attrs = next_travel
+            travel_replans = travel_replans + 1i32
+        }
+
+        let rt = clone_sim_result((hooks.eval_fn)(tr))
+        let need_up = !stage.is_campaign() && (tier_changed || ni.ilvl > oi.ilvl || ni.augments.len() > oi.augments.len())
+        let accept_legal = rt.legal && (
+            is_strictly_better(rt, res, 0.0, stage.min_fun_criteria) ||
+            (need_up && rt.objective >= res.objective - 0.02)
+        )
+        let accept_illegal = tier_changed && !res.legal &&
+            rt.legality_errors.len() <= res.legality_errors.len() &&
+            rt.objective >= res.objective - 0.02
+        if accept_legal || accept_illegal {
+            cand = tr
+            res = rt
+            upgraded_slots = upgraded_slots + 1i32
+            if synced_oh {
+                oh_upgraded_with_w1 = true
+            }
+        }
+    }
+
+    let accepted = res.legal
+    CarryForwardOutcome {
+        state: cand,
+        sim: res,
+        upgraded_slots: upgraded_slots,
+        travel_replans_triggered: travel_replans,
+        accepted: accepted,
+    }
+}
+
+pub fn build_carry_forward_state(
+    prev_result: sebbuild.poe_types.UnifiedStageResult,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    db: sebbuild.poe_items.ItemDatabase,
+    cat: sebbuild.poe_catalog.Catalog,
+    udb: sebbuild.poe_uniques.UniqueDb,
+    econ: sebbuild.poe_economy.EconomyDb,
+    archetype: str,
+    hooks: CarryForwardHooks,
+) -> CarryForwardOutcome needs { std.sys.Fs } {
+    let ci_cf = has_ci_with_uniques(prev_result.state, .Some(udb))
+    let es_hyb_cf = infer_es_hybrid_mode(prev_result.state, ci_cf)
+    let wstyle_cf = infer_weapon_style(prev_result.state.items.view_of())
+    let wbs = sebbuild.poe_catalog.legal_weapon_bases(cat, spec, stage)
+    let wp = if get_item_by_slot(prev_result.state.items.view_of(), .Weapon1) is .Some(w1) {
+        if w1.rarity == .Rare && !wbs.is_empty() {
+            wbs[0u64].base_name.clone()
+        } else {
+            w1.base_name.clone()
+        }
+    } else if !wbs.is_empty() {
+        wbs[0u64].base_name.clone()
+    } else {
+        ""
+    }
+    let anoint_node = 0i32
+    let anoint_name = ""
+    if get_item_by_slot(prev_result.state.items.view_of(), .Amulet) is .Some(am) {
+        anoint_node = am.anoint_node
+        anoint_name = am.anoint_name.clone()
+    }
+    let tmpl = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
+        archetype: archetype.clone(),
+        weapon_base: wp,
+        dual_wield: is_dw_equipped(prev_result.state.items.view_of()),
+        anoint_node: anoint_node,
+        anoint_name: anoint_name,
+        ci_es_mode: ci_cf,
+        es_hybrid_mode: es_hyb_cf,
+        weapon_style: wstyle_cf,
+    })
+    build_carry_forward_state_with_templates(
+        prev_result, stage, db, cat, udb, tmpl.view_of(), hooks,
+    )
+}

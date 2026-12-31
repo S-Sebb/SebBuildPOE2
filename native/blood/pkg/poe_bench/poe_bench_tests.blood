@@ -1,0 +1,100 @@
+// Smoke tests verifying every benchmark fixture in `sebbuild.poe_bench` loads real PoE2 1.0 data.
+namespace sebbuild.poe_bench
+
+test "bench fixtures produce sane non-zero outputs" {
+    provide { std.sys.SystemFs } {
+        let raw = sebbuild.poe_tree_data.load_raw_tree(TREE_JSON_PATH)?
+        assert raw.nodes.len() == 5631u64
+        let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+        let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", inv)
+        assert bundle.csr.n == 4341i32
+
+        let gem_db = sebbuild.poe_gems.load_gem_db(POE2DB_DIR)?
+        assert gem_db.supports.len() == 662u64
+        assert gem_db.skills.len() == 129u64
+
+        let item_db = sebbuild.poe_items.load_item_database(POE2DB_DIR)?
+        assert item_db.bases.len() == 1823u64
+        assert item_db.mod_tables.len() == 61u64
+
+        let cat = sebbuild.poe_catalog.load_catalog(REPO_ROOT)
+        assert sebbuild.poe_catalog.base_count(cat) >= 1750u64
+
+        let udb = sebbuild.poe_uniques.load_unique_db(POE2DB_DIR)?
+        assert udb.entries.len() == 501u64
+
+        let geom = sebbuild.poe_jewels.PassiveTreeGeometry.from_file(TREE_JSON_PATH)?
+        let eb = sebbuild.poe_types.BitSet88.empty()
+        assert geom.nodes_in_circle_mask(26725i32, .Small, true, true, true, false, false, false, "", eb, false, eb).count() == 11u64
+    }
+
+    let state = make_chayula_state()
+    let tree_d = make_tree_deltas()
+    let out = sebbuild.poe_sim_stats.resolve_ws_stats(state, 1u8, tree_d, [], [], [])
+    assert out.max_es > 0.0
+
+    let ws = make_bench_ws_stats()
+    let sk = make_bench_attack_skill()
+    let eq = sebbuild.poe_types.EquippedSkill {
+        name: "Shadow Assault", skill_id: 1u16, gem_lv: 20i32, quality: 20i32,
+        supports: ["Concentrated Area", "Crescendo I"], support_ids: [1u16, 2u16],
+        enabled: true, weapon_sets_mask: 3u8, role: "primary_boss",
+        granted_by_item: false, granted_by_asc: false,
+    }
+    let sups = make_bench_supports()
+    let enemy = sebbuild.poe_sim_hit.EnemyDefenseProfile.default_boss(82i32)
+    let tpl = sebbuild.poe_sim_hit.build_skill_hit_template(ws, sk, eq, sups, enemy)
+    let hb = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default())
+    assert hb.total_post_mit > 0.0
+    let hb2 = sebbuild.poe_sim_hit.evaluate_step_hit(tpl, sebbuild.poe_sim_hit.StepHitMods.default(hb))
+    assert hb2.total_post_mit > 0.0
+
+    let rep = sebbuild.poe_sim_timeline.simulate_timeline(make_bench_timeline_cfg(), bench_timeline_hit_cb)
+    assert rep.steps_run > 0i32
+    assert rep.direct_dps > 0.0
+
+    let ds = sebbuild.poe_sim_defense.compute_defense_for_ws(ws, 82i32, true)
+    assert ds.total_ehp > 0.0
+    let ehp = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws(ws, 82i32, true)
+    assert ehp > 0.0
+
+    assert sebbuild.poe_opt_io.state_fingerprint(state) != 0u64
+    let loaded = sebbuild.poe_opt_io.load_results_raw(make_sample_results_json())?
+    assert loaded.results.stages.len() == 1u64
+}
+
+test "host_fs_benchmarks report exact release timings" {
+    provide { std.sys.SystemFs, std.sys.SystemStdio } {
+        let (ns1a, a1a) = bench_1a_tree_load_and_csr_iters(3u64)
+        assert a1a > 0u64
+        std.sys.Stdio.write_out("bench_1a_tree_load_and_csr (3 iters): ${ns1a / 3u64} ns/op\n")?
+
+        let (ns1b, a1b) = bench_1b_tree_csr_build_iters(5u64)
+        assert a1b > 0u64
+        std.sys.Stdio.write_out("bench_1b_tree_csr_build (5 iters): ${ns1b / 5u64} ns/op\n")?
+
+        let (ns2, a2) = bench_2_gem_db_load_iters(3u64)
+        assert a2 > 0u64
+        std.sys.Stdio.write_out("bench_2_gem_db_load (3 iters): ${ns2 / 3u64} ns/op\n")?
+
+        let (ns3a, a3a) = bench_3a_item_db_load_iters(3u64)
+        assert a3a > 0u64
+        std.sys.Stdio.write_out("bench_3a_item_db_load (3 iters): ${ns3a / 3u64} ns/op\n")?
+
+        let (ns3b, a3b) = bench_3b_catalog_load_iters(3u64)
+        assert a3b > 0u64
+        std.sys.Stdio.write_out("bench_3b_catalog_load (3 iters): ${ns3b / 3u64} ns/op\n")?
+
+        let (ns4a, a4a) = bench_4a_unique_db_load_iters(3u64)
+        assert a4a > 0u64
+        std.sys.Stdio.write_out("bench_4a_unique_db_load (3 iters): ${ns4a / 3u64} ns/op\n")?
+
+        let (ns4b, a4b) = bench_4b_unique_prescreen_iters(200u64)
+        assert a4b > 0u64
+        std.sys.Stdio.write_out("bench_4b_unique_prescreen (200 iters, 3 slots/op): ${ns4b / 200u64} ns/op\n")?
+
+        let (ns5, a5) = bench_5_jewel_radius_bitset_iters(5000u64)
+        assert a5 > 0u64
+        std.sys.Stdio.write_out("bench_5_jewel_radius_bitset (5000 iters, 4 queries/op): ${ns5 / 5000u64} ns/op\n")?
+    }
+}

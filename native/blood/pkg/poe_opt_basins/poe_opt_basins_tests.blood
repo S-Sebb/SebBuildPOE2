@@ -1,0 +1,653 @@
+// Comprehensive unit tests for `sebbuild.poe_opt_basins`.
+// Covers NicheKey classification, NicheArchive structural dedup (state_fingerprint),
+// FI-2Pop InfeasibleBridge deficit scoring & rescue, all 5 BasinProbeSpec probes
+// (including W22 §4.3/§4.4 post-invariant & symmetric exit fixes), stage selection CSV
+// parsing, make_seed_state continuity, and Act 6 + Early target spine lookahead.
+namespace sebbuild.poe_opt_basins
+
+priv fn make_empty_timeline(dps: f64) -> sebbuild.poe_types.TimelineReport {
+    sebbuild.poe_types.TimelineReport {
+        dps: dps, avg_hit: dps * 0.5, hits_per_s: 2.0, total_damage: dps * 10.0, duration_s: 10.0,
+        oom_events: 0i32, min_mana_pct: 60.0, min_life_pct: 90.0,
+        freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+    }
+}
+
+priv fn make_empty_def(ehp: f64) -> sebbuild.poe_types.DefenseSummary {
+    sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: ehp * 0.5, fire_max_hit: ehp, cold_max_hit: ehp, light_max_hit: ehp,
+        ele_max_hit: ehp, chaos_max_hit: ehp * 0.4, phys_ehp: ehp, ele_ehp: ehp,
+        chaos_ehp: ehp * 0.6, total_ehp: ehp, effective_pool: ehp,
+    }
+}
+
+priv fn make_sim(
+    legal: bool,
+    errors: Vec<str>,
+    obj: f64,
+    boss_dps: f64,
+    ehp: f64,
+    fun_met: i32,
+    iir: f64,
+    spirit_total: f64,
+    spirit_reserved: f64,
+    cost_div: f64,
+) -> sebbuild.poe_types.SimResult {
+    sebbuild.poe_types.SimResult {
+        legal: legal,
+        legality_errors: errors.clone(),
+        boss_dps: boss_dps,
+        clear_dps: boss_dps * 0.8,
+        exp_clear_dps: boss_dps * 0.8,
+        objective: obj,
+        effective_pool: ehp,
+        sim_ehp_ws1: ehp,
+        sim_ehp_ws2: ehp,
+        sim_ehp_min: ehp,
+        move_speed_pct: 30.0,
+        item_rarity_pct: iir,
+        spirit_total: spirit_total,
+        spirit_reserved: spirit_reserved,
+        total_cost_div: cost_div,
+        fun_score: fun_met.to_f64(),
+        fun_criteria_met: fun_met,
+        boss_oom_events: 0i32,
+        clear_oom_events: 0i32,
+        boss_timeline: make_empty_timeline(boss_dps),
+        clear_timeline: make_empty_timeline(boss_dps * 0.8),
+        exp_timeline: make_empty_timeline(boss_dps * 0.8),
+        def_ws1: make_empty_def(ehp),
+        def_ws2: make_empty_def(ehp),
+    }
+}
+
+priv fn make_base(
+    id: u16,
+    name: str,
+    item_class: str,
+    req_lv: i32,
+    phys_max: f64,
+    aps: f64,
+    es: f64,
+) -> sebbuild.poe_types.BaseItemDef {
+    sebbuild.poe_types.BaseItemDef {
+        id: id,
+        base_name: name.clone(),
+        item_class: item_class.clone(),
+        req_lv: req_lv,
+        req_str: 0i32,
+        req_dex: 0i32,
+        req_int: 0i32,
+        base_armour: if es == 0.0 && aps == 0.0 { 100.0 } else { 0.0 },
+        base_evasion: if es > 0.0 { 100.0 } else { 0.0 },
+        base_es: es,
+        base_block: 0.0,
+        base_ms_pen: 0.0,
+        phys_min: phys_max * 0.5,
+        phys_max: phys_max,
+        fire_min: 0.0,
+        fire_max: 0.0,
+        cold_min: 0.0,
+        cold_max: 0.0,
+        light_min: 0.0,
+        light_max: 0.0,
+        chaos_min: 0.0,
+        chaos_max: 0.0,
+        base_crit: 6.5,
+        base_aps: aps,
+        implicit_lines: [],
+        implicit_effects: [],
+    }
+}
+
+priv fn make_synthetic_catalog() -> sebbuild.poe_catalog.Catalog {
+    let bases = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    let by_name = std.Map.new<str, u16>()
+    let weap_map = std.Map.new<str, Vec<u16>>()
+    let arm_map = std.Map.new<str, Vec<u16>>()
+
+    let dag = make_base(1u16, "Winged Dagger", "Daggers", 61i32, 80.0, 1.5, 0.0)
+    let sw2 = make_base(2u16, "Twilight Longsword", "Two Hand Swords", 54i32, 140.0, 1.25, 0.0)
+    let sw1 = make_base(3u16, "Sanctuary Sword", "One Hand Swords", 10i32, 40.0, 1.4, 0.0)
+    let body = make_base(4u16, "Silk Robe", "Body Armours", 55i32, 0.0, 0.0, 220.0)
+    let helm = make_base(5u16, "Hunter Hood", "Helmets", 55i32, 0.0, 0.0, 80.0)
+    let gloves = make_base(6u16, "Silk Gloves", "Gloves", 55i32, 0.0, 0.0, 60.0)
+    let boots = make_base(7u16, "Silk Slippers", "Boots", 55i32, 0.0, 0.0, 60.0)
+    let amu = make_base(8u16, "Jade Amulet", "Amulets", 10i32, 0.0, 0.0, 0.0)
+    let ring = make_base(9u16, "Amethyst Ring", "Rings", 20i32, 0.0, 0.0, 0.0)
+    let belt = make_base(10u16, "Heavy Belt", "Belts", 10i32, 0.0, 0.0, 0.0)
+    let shield = make_base(11u16, "Tower Shield", "Shields", 40i32, 0.0, 0.0, 0.0)
+
+    let all_b = [dag, sw2, sw1, body, helm, gloves, boots, amu, ring, belt, shield]
+    for b in all_b {
+        let idx = bases.len().to_u16()
+        by_name.insert(b.base_name.clone(), idx)
+        bases.push(b.clone())
+    }
+
+    let dag_ids = Vec.new<u16>()
+    dag_ids.push(0u16)
+    weap_map.insert("Daggers", dag_ids)
+    let sw2_ids = Vec.new<u16>()
+    sw2_ids.push(1u16)
+    weap_map.insert("Two Hand Swords", sw2_ids)
+    let sw1_ids = Vec.new<u16>()
+    sw1_ids.push(2u16)
+    weap_map.insert("One Hand Swords", sw1_ids)
+
+    let body_ids = Vec.new<u16>()
+    body_ids.push(3u16)
+    arm_map.insert("Body Armours|ev_es", body_ids.clone())
+    arm_map.insert("Body Armours|ar", body_ids)
+    let helm_ids = Vec.new<u16>()
+    helm_ids.push(4u16)
+    arm_map.insert("Helmets|ev_es", helm_ids.clone())
+    arm_map.insert("Helmets|ar", helm_ids)
+    let glove_ids = Vec.new<u16>()
+    glove_ids.push(5u16)
+    arm_map.insert("Gloves|ev_es", glove_ids.clone())
+    arm_map.insert("Gloves|ar", glove_ids)
+    let boot_ids = Vec.new<u16>()
+    boot_ids.push(6u16)
+    arm_map.insert("Boots|ev_es", boot_ids.clone())
+    arm_map.insert("Boots|ar", boot_ids)
+    let amu_ids = Vec.new<u16>()
+    amu_ids.push(7u16)
+    arm_map.insert("Amulets|any", amu_ids)
+    let ring_ids = Vec.new<u16>()
+    ring_ids.push(8u16)
+    arm_map.insert("Rings|any", ring_ids)
+    let belt_ids = Vec.new<u16>()
+    belt_ids.push(9u16)
+    arm_map.insert("Belts|any", belt_ids)
+
+    let prices = std.Map.new<str, f64>()
+    prices.insert("Original Sin", 1.5)
+    prices.insert("Oro's Sacrifice", 0.25)
+    prices.insert("Mageblood", 250.0)
+
+    sebbuild.poe_catalog.Catalog {
+        bases: bases,
+        base_id_by_name: by_name,
+        weapon_bases_by_class: weap_map,
+        armour_bases_by_slot_arch: arm_map,
+        ascendancy_skill_owners: std.Map.new<str, str>(),
+        unique_market_prices: prices,
+        mod_tables: std.Set.new<str>(),
+        unsupported_bases: std.Set.new<str>(),
+        ephemeral_bases: std.Set.new<str>(),
+        banned_uniques: std.Set.new<str>(),
+        poe2db_dir: "",
+    }
+}
+
+priv fn make_base_state(
+    build_id: str,
+    asc: str,
+    boss_sk: str,
+    clear_sk: str,
+) -> sebbuild.poe_types.BuildState {
+    let w1 = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Main Dagger", base_name: "Winged Dagger",
+        ilvl: 82i32, quality: 20i32,
+        local: sebbuild.poe_types.LocalItemStats { phys_min: 40.0, phys_max: 80.0, aps: 1.5, crit_pct: 6.5 },
+    }
+    let body = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Main Body", base_name: "Silk Robe",
+        ilvl: 82i32, quality: 20i32,
+        local: sebbuild.poe_types.LocalItemStats { es: 220.0 },
+    }
+    let sk_boss = sebbuild.poe_types.EquippedSkill {
+        name: boss_sk.clone(), gem_lv: 20i32, quality: 20i32, enabled: true, role: "primary_boss",
+    }
+    let sk_clr = sebbuild.poe_types.EquippedSkill {
+        name: clear_sk.clone(), gem_lv: 20i32, quality: 20i32, enabled: true, role: "primary_clear",
+    }
+    sebbuild.poe_types.BuildState {
+        build_id: build_id.clone(),
+        stage_num: 9i32,
+        stage_name: "Late",
+        char_lv: 95i32,
+        class_name: "Monk",
+        ascendancy: asc.clone(),
+        shared_nodes: [44683i32, 100i32],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [10i32, 20i32],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: [w1, body],
+        skills: [sk_boss, sk_clr],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: boss_sk.clone(),
+        primary_clear_skill: clear_sk.clone(),
+    }
+}
+
+test "NicheKey classifies CI, handedness, herald mode, skills, and flagship uniques" {
+    let cat = make_synthetic_catalog()
+    let st = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")
+    let k_life = classify_gear_niche(cat, st, "ev_es", "phys_crit")
+    assert !k_life.is_ci
+    assert k_life.defence_archetype == "ev_es"
+    assert k_life.weapon_style == "1h:phys_crit"
+    assert k_life.herald_mode == "none"
+    assert k_life.unique_cluster == "rare"
+    assert k_life.primary_boss_skill == "shadow assault"
+    assert k_life.primary_clear_skill == "flicker strike"
+
+    // Add CI, dual-wield offhand dagger, Original Sin, Mageblood, and two heralds.
+    st.shared_nodes.push(sebbuild.poe_types.KS_CHAOS_INOCULATION)
+    st.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Offhand1, rarity: .Rare, name: "OH Dagger", base_name: "Winged Dagger",
+    })
+    st.items.push(sebbuild.poe_catalog.make_original_sin(cat, .Ring2, 20i32))
+    st.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "Mageblood", base_name: "Heavy Belt",
+    })
+    st.skills.push(sebbuild.poe_types.EquippedSkill { name: "Herald of Ice", enabled: true })
+    st.skills.push(sebbuild.poe_types.EquippedSkill { name: "Herald of Ash", enabled: true })
+    let k_ci = classify_gear_niche(cat, st, "ev_es", "tri_ele_crit")
+    assert k_ci.is_ci
+    assert k_ci.defence_archetype == "ci"
+    assert k_ci.weapon_style == "dw:tri_ele_crit"
+    assert k_ci.herald_mode == "ash+ice"
+    assert k_ci.unique_cluster == "mageblood+osin"
+    assert NicheKey.fingerprint(k_life) != NicheKey.fingerprint(k_ci)
+    assert !NicheKey.eq(k_life, k_ci)
+}
+
+test "NicheArchive retains diversity and deduplicates structurally via state_fingerprint" {
+    let cat = make_synthetic_catalog()
+    let arch = NicheArchive.new()
+    let st_a = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")
+    let st_a_dup = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")
+    let st_b = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")
+    st_b.shared_nodes.push(sebbuild.poe_types.KS_CHAOS_INOCULATION)
+
+    let k_a = classify_gear_niche(cat, st_a, "ev_es", "phys_crit")
+    let k_b = classify_gear_niche(cat, st_b, "ev_es", "phys_crit")
+
+    // Illegal or over-budget entries must be rejected.
+    let illegal_sim = make_sim(false, ["attributes (str)"], 10.0, 5000.0, 20000.0, 5i32, 40.0, 100.0, 80.0, 10.0)
+    assert !NicheArchive.try_insert(mut arch, k_a, st_a, illegal_sim, "ev_es", 10.0, true, true)
+    let legal_lo = make_sim(true, [], 2.0, 1000.0, 16000.0, 5i32, 40.0, 100.0, 80.0, 10.0)
+    assert !NicheArchive.try_insert(mut arch, k_a, st_a, legal_lo, "ev_es", 2.0, true, false)
+    assert NicheArchive.len(arch) == 0u64
+
+    // Insert elite A, weaker A (ignored), stronger A (replaces), and CI elite B (preserved!).
+    assert NicheArchive.try_insert(mut arch, k_a, st_a, legal_lo, "ev_es", 2.0, true, true)
+    let legal_weaker = make_sim(true, [], 1.5, 900.0, 16000.0, 5i32, 40.0, 100.0, 80.0, 10.0)
+    assert !NicheArchive.try_insert(mut arch, k_a, st_a_dup, legal_weaker, "ev_es", 1.5, true, true)
+    let legal_hi = make_sim(true, [], 3.5, 1800.0, 18000.0, 5i32, 40.0, 100.0, 80.0, 10.0)
+    assert NicheArchive.try_insert(mut arch, k_a, st_a_dup, legal_hi, "ev_es", 3.5, true, true)
+    let legal_ci = make_sim(true, [], 3.0, 1600.0, 25000.0, 5i32, 40.0, 100.0, 80.0, 10.0)
+    assert NicheArchive.try_insert(mut arch, k_b, st_b, legal_ci, "ev_es", 3.0, true, true)
+    assert NicheArchive.len(arch) == 2u64
+
+    // Exporting diverse pool with an identical incumbent clone must collapse via state_fingerprint!
+    let inc = EliteEntry {
+        niche: k_a.clone(),
+        state: make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike"),
+        sim: legal_hi.clone(),
+        arch: "ev_es",
+        objective: 3.5,
+        passes_fun_gate: true,
+        fingerprint: sebbuild.poe_opt_io.state_fingerprint(st_a),
+    }
+    let pool = NicheArchive.export_diverse_pool(arch, .Some(inc), 10u64)
+    assert pool.len() == 2u64
+}
+
+test "InfeasibleBridge gates hard violations, scores phi, and rescues elites into NicheArchive" {
+    let cat = make_synthetic_catalog()
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let late = spec.stages[8u64]
+    let mid = spec.stages[7u64]
+
+    assert phi_max_for_stage(late) == 6.0
+    assert phi_max_for_stage(mid) == 3.5
+
+    // Hard violation must be rejected.
+    let hard_sim = make_sim(false, ["Illegal weapon class for skill"], 5.0, 3000.0, 16000.0, 5i32, 30.0, 100.0, 80.0, 20.0)
+    let hard_def = repairable_bridge_deficit_from_sim(hard_sim, late, 75.0, 75.0, 75.0, 0i32, false)
+    assert !hard_def.repairable_only
+
+    // Illegal pair flag must be rejected even with soft-only messages.
+    let soft_sim = make_sim(
+        false,
+        ["Insufficient attributes (dex)", "Fire resistance below 75%"],
+        5.0,
+        3000.0,
+        16000.0,
+        5i32,
+        20.0,
+        100.0,
+        105.0,
+        42.0,
+    )
+    let pair_def = repairable_bridge_deficit_from_sim(soft_sim, late, 50.0, 75.0, 75.0, 20i32, true)
+    assert !pair_def.repairable_only
+
+    // Soft-only deficit computes exact positive phi.
+    let soft_def = repairable_bridge_deficit_from_sim(soft_sim, late, 50.0, 75.0, 75.0, 20i32, false)
+    assert soft_def.repairable_only
+    // res: 25/25 = 1.0, attr: 20/20 = 1.0, spirit: 5/15 = 0.3333, iir: 10/15 = 0.6667, budget: max(0.5, 2/6) = 0.5 => 3.5
+    assert soft_def.phi > 3.49 && soft_def.phi < 3.51
+
+    let bridge = InfeasibleBridge.new(late)
+    let st_good = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")
+    let st_low = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")
+    st_low.shared_nodes.push(999i32)
+    let nk_good = classify_gear_niche(cat, st_good, "ev_es", "phys_crit")
+    st_low.items.push(sebbuild.poe_catalog.make_original_sin(cat, .Ring2, 20i32))
+    let nk_low2 = classify_gear_niche(cat, st_low, "ev_es", "phys_crit")
+    assert InfeasibleBridge.try_insert(mut bridge, nk_good, st_good, soft_sim, "ev_es", 4.5, soft_def)
+    assert InfeasibleBridge.try_insert(mut bridge, nk_low2, st_low, soft_sim, "ev_es", 2.0, soft_def)
+    assert InfeasibleBridge.len(bridge) == 2u64
+
+    // Rescue with incumbent_obj = 3.5: st_good (relaxed 4.5) runs & rescues, st_low (relaxed 2.0 < 3.35) is pruned!
+    let archive = NicheArchive.new()
+    let rescued = rescue_bridges_into_archive(
+        bridge,
+        mut archive,
+        cat,
+        late,
+        3.5,
+        true,
+        "phys_crit",
+        3u64,
+        |s: sebbuild.poe_types.BuildState, _r: sebbuild.poe_types.SimResult, _a: str| -> sebbuild.poe_types.BuildState {
+            let fixed = s.clone()
+            fixed.char_lv = 96i32 // marker that repair ran
+            fixed
+        },
+        |s: sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult {
+            if s.char_lv == 96i32 {
+                make_sim(true, [], 4.2, 2400.0, 19000.0, 5i32, 40.0, 120.0, 100.0, 35.0)
+            } else {
+                make_sim(false, ["attributes (dex)"], 4.5, 2400.0, 19000.0, 5i32, 40.0, 120.0, 100.0, 35.0)
+            }
+        },
+        |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
+    )
+    assert rescued.len() == 1u64
+    assert NicheArchive.len(archive) == 1u64
+    assert rescued[0u64].objective == 4.2
+}
+
+test "all 5 BasinProbeSpec probes gate, seed, enforce post-invariants, and partition budget" {
+    let cat = make_synthetic_catalog()
+    let specs = default_basin_probe_specs()
+    assert specs.len() == 5u64
+    assert specs[0u64].kind == .ChaosInoculation
+    assert specs[1u64].kind == .ItemGrantedClearSkill
+    assert specs[2u64].kind == .Surrounded
+    assert specs[3u64].kind == .EleToChaos
+    assert specs[4u64].kind == .FlatCdBody
+
+    let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let ch_chase = ch_spec.stages[9u64]
+    let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+    let maa_late = maa_spec.stages[8u64]
+    let ch_mid = ch_spec.stages[7u64]
+
+    let st_base = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")
+    let base_res = make_sim(true, [], 2.0, 1000.0, 21000.0, 5i32, 110.0, 120.0, 100.0, 30.0)
+
+    // (a) CI basin eligibility + locked venom_draught preservation
+    assert should_run_basin_probe(specs[0u64], st_base, ch_spec, ch_chase, cat, 100.0, .Some(30i32), false)
+    assert !should_run_basin_probe(specs[0u64], st_base, ch_spec, ch_mid, cat, 100.0, .Some(10i32), false)
+    let st_locked = st_base.clone()
+    st_locked.campaign_choices.venom_draught = .StunThreshold
+    let ci_seeds = build_basin_seeds(specs[0u64], st_locked, ch_spec, ch_chase, cat, [], true)
+    assert ci_seeds.len() == 2u64
+    assert ci_seeds[0u64].ci_es_mode
+    assert ci_seeds[0u64].state.campaign_choices.goddess_of_justice == .FlaskMana
+    assert ci_seeds[0u64].state.campaign_choices.venom_draught == .StunThreshold
+    let ci_seeds_unlocked = build_basin_seeds(specs[0u64], st_locked, ch_spec, ch_chase, cat, [], false)
+    assert ci_seeds_unlocked[0u64].state.campaign_choices.venom_draught == .ManaRegen
+
+    // (b) Oro's Sacrifice / Infernal Step basin: forward + symmetric exit invariant!
+    let st_maa = make_base_state("maa_sword", "Duelist1", "Worldcutter", "Eviscerate")
+    st_maa.skills.push(sebbuild.poe_types.EquippedSkill { name: "Infernal Step", enabled: true, role: "clear" })
+    assert should_run_basin_probe(specs[1u64], st_maa, maa_spec, maa_late, cat, 100.0, .None, false)
+    let oro_fwd = build_basin_seeds(specs[1u64], st_maa, maa_spec, maa_late, cat, [], false)
+    assert oro_fwd.len() == 2u64
+    assert oro_fwd[0u64].label == "oro_hybrid"
+    assert oro_fwd[1u64].label == "oro_shared"
+
+    let st_oro = set_or_replace_item(st_maa, sebbuild.poe_catalog.make_oros_sacrifice(cat, .Late, .Weapon1))
+    let oro_exit = build_basin_seeds(specs[1u64], st_oro, maa_spec, maa_late, cat, [], false)
+    assert oro_exit.len() == 1u64
+    assert oro_exit[0u64].label == "rare_non_oro"
+    assert oro_exit[0u64].is_symmetric_exit
+    // W22 fix: if post-adaptation somehow re-equips Oro's Sacrifice on exit seed, reject it!
+    assert !satisfies_post_invariant(specs[1u64], oro_exit[0u64], st_oro)
+    assert satisfies_post_invariant(specs[1u64], oro_exit[0u64], oro_exit[0u64].state)
+
+    // (c) Surrounded basin: prefers cultivated / higher inc_atk_while_surrounded in Chase & checks post-invariant
+    let helm_plain = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Constricting Command", base_name: "Hunter Hood",
+        cost_div: 2.0,
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES, val: 4.0 }],
+    }
+    let helm_cult = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Constricting Command (Cultivated)", base_name: "Hunter Hood",
+        cost_div: 8.0, notes: "cultivated",
+        global_stats: [
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES, val: 4.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED, val: 35.0 },
+        ],
+    }
+    let surr_seeds = build_basin_seeds(specs[2u64], st_base, ch_spec, ch_chase, cat, [helm_plain, helm_cult.clone()], false)
+    assert surr_seeds.len() == 1u64
+    let .Some(picked_h) = find_item_in_slot(surr_seeds[0u64].state, .Helmet) else {
+        assert false
+        return
+    }
+    assert item_stat_val(picked_h, sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED) == 35.0
+    // Post-invariant rejects a state that dropped the surrounded helm!
+    assert !satisfies_post_invariant(specs[2u64], surr_seeds[0u64], st_base)
+    assert satisfies_post_invariant(specs[2u64], surr_seeds[0u64], surr_seeds[0u64].state)
+
+    // (d) Ele-to-Chaos basin: eligible in Mid, pins Ring2, early-exits dead round 0
+    assert should_run_basin_probe(specs[3u64], st_base, ch_spec, ch_mid, cat, 100.0, .None, false)
+    let e2c_out = run_basin_probe(
+        specs[3u64],
+        st_base,
+        base_res,
+        ch_spec,
+        ch_chase,
+        cat,
+        [],
+        100.0,
+        .None,
+        false,
+        false,
+        |s: sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult {
+            let _ = s
+            make_sim(true, [], 1.0, 400.0, 22000.0, 5i32, 110.0, 120.0, 100.0, 30.0)
+        },
+        |s: sebbuild.poe_types.BuildState, _seed: BasinSeed, _rd: i32, _b: f64| -> sebbuild.poe_types.BuildState { s.clone() },
+        |_s: sebbuild.poe_types.BuildState| -> bool { false },
+        |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
+    )
+    assert e2c_out.ran
+    assert !e2c_out.improved
+    assert e2c_out.early_exits >= 1i32
+
+    // (e) Flat-CD Body basin: Chase-only, checks flat_cd_s <= -1.0 invariant & run_all_basin_probes
+    assert !should_run_basin_probe(specs[4u64], st_base, ch_spec, ch_mid, cat, 100.0, .None, false)
+    assert should_run_basin_probe(specs[4u64], st_base, ch_spec, ch_chase, cat, 100.0, .None, false)
+    let fcd_body = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Temporalis", base_name: "Silk Robe",
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLAT_CD_S, val: -2.0 }],
+    }
+    // Verify negative-threshold max check rejects -0.5 for FlatCdBody (requires <= -1.0).
+    let fcd_weak = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Weak CD Body", base_name: "Silk Robe",
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLAT_CD_S, val: -0.5 }],
+    }
+    assert !item_satisfies_basin_stat(fcd_weak, specs[4u64])
+    assert item_satisfies_basin_stat(fcd_body, specs[4u64])
+    let archive = NicheArchive.new()
+    let multi = run_all_basin_probes(
+        specs.view_of(),
+        st_base,
+        base_res,
+        ch_spec,
+        ch_chase,
+        cat,
+        [helm_cult, fcd_weak, fcd_body],
+        300.0,
+        .Some(18i32),
+        false,
+        false,
+        mut archive,
+        |s: sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult {
+            if state_has_basin_property(s, specs[4u64]) {
+                make_sim(true, [], 5.0, 3500.0, 24000.0, 5i32, 120.0, 120.0, 100.0, 40.0)
+            } else {
+                make_sim(true, [], 2.5, 1200.0, 22000.0, 5i32, 110.0, 120.0, 100.0, 30.0)
+            }
+        },
+        |s: sebbuild.poe_types.BuildState, _seed: BasinSeed, _rd: i32, _b: f64| -> sebbuild.poe_types.BuildState { s.clone() },
+        |_s: sebbuild.poe_types.BuildState| -> bool { false },
+        |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
+    )
+    // CI adopts Original Sin (improving 2.0 -> 2.5), so EleToChaos skips redundantly;
+    // Surrounded and FlatCdBody both run, and FlatCdBody wins (5.0).
+    assert multi.probes_run == 3i32
+    assert multi.outcomes[0u64].ran
+    assert !multi.outcomes[1u64].ran
+    assert multi.outcomes[2u64].ran
+    assert !multi.outcomes[3u64].ran
+    assert multi.outcomes[4u64].ran
+    assert multi.outcomes[4u64].improved
+    assert multi.probes_improved == 2i32
+    assert multi.best_sim.objective == 5.0
+    assert NicheArchive.len(archive) >= 1u64
+}
+
+test "resolve_stage_selection handles CSV numbers, act labels, tiers, dedup, and sorting" {
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let all = resolve_stage_selection(spec, "")
+    assert all.len() == 10u64
+    let all_kw = resolve_stage_selection(spec, " ALL ")
+    assert all_kw.len() == 10u64
+
+    let picked = resolve_stage_selection(spec, "Chase, act3, 1, Act_3, early, bogus")
+    assert picked.len() == 4u64
+    assert picked[0u64].stage_num == 1i32
+    assert picked[1u64].stage_num == 3i32
+    assert picked[2u64].stage_num == 7i32
+    assert picked[3u64].stage_num == 10i32
+}
+
+test "make_seed_state builds legal initial state and carries forward CI and unique rings" {
+    let cat = make_synthetic_catalog()
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let late = spec.stages[8u64]
+    let chase = spec.stages[9u64]
+    let cfg = sebbuild.poe_types.OptimizerConfig.fast()
+
+    let s0_opt = make_seed_state(cat, spec, late, .None, cfg)
+    assert s0_opt is .Some(_)
+    let .Some(s0) = s0_opt else { return }
+    assert s0.state.ascendancy == "Monk3"
+    assert s0.state.stage_num == 9i32
+    assert !s0.ci_es_mode
+    assert find_item_in_slot(s0.state, .Weapon1) is .Some(_)
+
+    // Carry forward CI + Original Sin + socketed jewel (and prune unallocated socket jewel).
+    s0.state.shared_nodes.push(sebbuild.poe_types.KS_CHAOS_INOCULATION)
+    s0.state.shared_nodes.push(19598i32)
+    s0.state.jewels.push(sebbuild.poe_types.JewelRecord {
+        kind: .HeartOfTheWell, socket_nid: 19598i32, name: "Heart of the Well", base_name: "Time-Lost Diamond",
+    })
+    s0.state.jewels.push(sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare, socket_nid: 77777i32, name: "Orphan Jewel", base_name: "Sapphire",
+    })
+    s0.state.items = set_or_replace_item(
+        s0.state,
+        sebbuild.poe_catalog.make_original_sin(cat, .Ring2, 20i32),
+    ).items
+    let prev = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: late.stage_num,
+        stage_name: late.name.clone(),
+        tier: late.tier,
+        state: s0.state.clone(),
+        sim: make_sim(true, [], 3.0, 1500.0, 20000.0, 5i32, 40.0, 100.0, 80.0, 10.0),
+        elapsed_s: 1.0,
+        respec_from_prev: 0i32,
+        passive_audit_complete: true,
+    }
+    let s1_opt = make_seed_state(cat, spec, chase, .Some(prev), cfg)
+    assert s1_opt is .Some(_)
+    let .Some(s1) = s1_opt else { return }
+    assert s1.ci_es_mode
+    assert s1.state.jewels.len() == 1u64
+    assert s1.state.jewels[0u64].socket_nid == 19598i32
+    let .Some(r2) = find_item_in_slot(s1.state, .Ring2) else {
+        assert false
+        return
+    }
+    assert r2.name == "Original Sin"
+}
+
+test "compute_campaign_target_spine merges Act 6 and Early lookahead weights and BFS bridges" {
+    // Tree graph: root(0) -> attr(1) -> notable(2) -> small(3), root(0) -> attr(4) -> early_notable(5)
+    let a6_snap = SpineSolveSnapshot {
+        allocated_nodes: [1i32, 2i32, 3i32],
+        node_weights: [
+            SpineNodeWeight { node_id: 1i32, weight: 0.0 },
+            SpineNodeWeight { node_id: 2i32, weight: 10.0 },
+            SpineNodeWeight { node_id: 3i32, weight: 2.0 },
+        ],
+    }
+    let early_snap = SpineSolveSnapshot {
+        allocated_nodes: [1i32, 2i32, 4i32, 5i32],
+        node_weights: [
+            SpineNodeWeight { node_id: 1i32, weight: 0.0 },
+            SpineNodeWeight { node_id: 2i32, weight: 8.0 },
+            SpineNodeWeight { node_id: 4i32, weight: 0.0 },
+            SpineNodeWeight { node_id: 5i32, weight: 12.0 },
+        ],
+    }
+    let spine = compute_campaign_target_spine(
+        0i32,
+        a6_snap,
+        .Some(early_snap),
+        |n: i32| -> bool { n == 1i32 || n == 4i32 },
+        |n: i32| -> bool { n == 2i32 || n == 5i32 },
+        |n: i32| -> Vec<i32> {
+            match n {
+                0i32 => [1i32, 4i32],
+                1i32 => [0i32, 2i32],
+                2i32 => [1i32, 3i32],
+                3i32 => [2i32],
+                4i32 => [0i32, 5i32],
+                5i32 => [4i32],
+                _ => [],
+            }
+        },
+    )
+    // Positive spine nodes: 2 (shared), 3 (Act 6), 5 (Early lookahead).
+    assert spine.spine_nodes.len() == 3u64
+    assert spine.spine_nodes[0u64] == 2i32
+    assert spine.spine_nodes[1u64] == 3i32
+    assert spine.spine_nodes[2u64] == 5i32
+    // Bridge attributes from BFS: 1 (to reach 2) and 4 (to reach 5).
+    assert spine.bridge_attrs.len() == 2u64
+    assert spine.bridge_attrs[0u64] == 1i32
+    assert spine.bridge_attrs[1u64] == 4i32
+    // Shared node 2 gets Act 6 (10.0) + 0.5 * Early (4.0) = 14.0, highest priority!
+    assert spine.lookahead_weights[0u64].node_id == 2i32
+    assert spine.lookahead_weights[0u64].weight > 13.9 && spine.lookahead_weights[0u64].weight < 14.1
+    // Early-only node 5 gets 0.6 * 12.0 = 7.2.
+    assert spine.lookahead_weights[1u64].node_id == 5i32
+    assert spine.lookahead_weights[1u64].weight > 7.1 && spine.lookahead_weights[1u64].weight < 7.3
+}

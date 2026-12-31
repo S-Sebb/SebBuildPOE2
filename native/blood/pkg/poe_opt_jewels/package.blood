@@ -1,0 +1,13 @@
+Package {
+    name: "sebbuild.poe_opt_jewels"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.poe_jewels" }
+        Dep { name: "sebbuild.poe_tree_data" }
+        Dep { name: "sebbuild.poe_economy" }
+        Dep { name: "sebbuild.timeless_engine" }
+    ]
+}

@@ -1,0 +1,716 @@
+// Stage selection parsing, initial legal seed state creation, and Act 6 + Early
+// campaign target spine lookahead weights.
+// Pure Blood port of `_make_seed_state`, `_resolve_stage_selection`, and
+// `_compute_campaign_target_spine` from `src/sebbuild_poe2/unified/optimizer.py`.
+namespace sebbuild.poe_opt_basins
+
+// ---------------------------------------------------------------------------
+// Stage selection CSV parser (`--stages`)
+// ---------------------------------------------------------------------------
+priv fn is_ascii_digits(s: str) -> bool {
+    if s.len() == 0u64 {
+        return false
+    }
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        if b < 48u8 || b > 57u8 {
+            return false
+        }
+    }
+    true
+}
+
+priv fn parse_i32_digits(s: str) -> i32 {
+    let acc = 0i32
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        acc = acc * 10i32 + (b - 48u8).to_i32()
+    }
+    acc
+}
+
+priv fn slice_str_s(s: str, start: u64, end: u64) -> str {
+    let n = s.len()
+    let lo = if start < n { start } else { n }
+    let hi = if end < n { end } else { n }
+    if hi <= lo {
+        return ""
+    }
+    let out = std.bytes.Bytes.with_capacity(hi - lo)
+    for i in lo..hi {
+        out.push_byte(s.byte(i))
+    }
+    out.to_str() ?? ""
+}
+
+priv fn normalize_stage_token(raw: str) -> str {
+    let lower = sebbuild.poe_types.norm_key(raw)
+    let out = std.bytes.Bytes.with_capacity(lower.len())
+    for i in 0u64..lower.len() {
+        let b = lower.byte(i)
+        if b == 95u8 { // '_' -> ' '
+            out.push_byte(32u8)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? lower
+}
+
+priv fn resolve_single_stage_key(
+    spec: sebbuild.poe_types.BuildSpec,
+    raw_key: str,
+) -> Option<sebbuild.poe_types.StageSpec> {
+    let norm = normalize_stage_token(raw_key)
+    if norm.len() == 0u64 {
+        return .None
+    }
+    if is_ascii_digits(norm) {
+        return sebbuild.poe_specs.find_stage_by_num(spec, parse_i32_digits(norm))
+    }
+    if std.text.starts_with(norm, "act") && norm.len() >= 4u64 {
+        let tail = slice_str_s(norm, 3u64, norm.len()).trim()
+        if is_ascii_digits(tail) {
+            return sebbuild.poe_specs.find_stage_by_num(spec, parse_i32_digits(tail))
+        }
+    }
+    sebbuild.poe_specs.find_stage_by_name(spec, norm)
+}
+
+priv fn vec_has_i32_s(xs: [i32], v: i32) -> bool {
+    for x in xs {
+        if x == v {
+            return true
+        }
+    }
+    false
+}
+
+/// Resolve a slice of stage keys (numbers, `"act3"`, `"Act_6"`, tier names) into
+/// a deduplicated, ascending-by-`stage_num` list of `StageSpec`s.
+pub fn resolve_stage_keys(
+    spec: sebbuild.poe_types.BuildSpec,
+    keys: [str],
+) -> Vec<sebbuild.poe_types.StageSpec> {
+    let out = Vec.new<sebbuild.poe_types.StageSpec>()
+    let seen = Vec.new<i32>()
+    for k in keys {
+        if resolve_single_stage_key(spec, k) is .Some(st) {
+            if !vec_has_i32_s(seen.view_of(), st.stage_num) {
+                seen.push(st.stage_num)
+                out.push(st)
+            }
+        }
+    }
+    out.sort_by({ (a: sebbuild.poe_types.StageSpec, b: sebbuild.poe_types.StageSpec) -> std.Ordering =>
+        if a.stage_num < b.stage_num { .Less }
+        else if a.stage_num > b.stage_num { .Greater }
+        else { .Equal }
+    })
+    out
+}
+
+/// Parse a `--stages` CSV string (e.g. `"1,act3,early,Chase"`). Empty/`"all"` returns all stages.
+pub fn resolve_stage_selection(
+    spec: sebbuild.poe_types.BuildSpec,
+    stages_csv: str,
+) -> Vec<sebbuild.poe_types.StageSpec> {
+    let trimmed = sebbuild.poe_types.norm_key(stages_csv)
+    if trimmed.len() == 0u64 || trimmed == "all" {
+        let all = Vec.with_capacity<sebbuild.poe_types.StageSpec>(spec.stages.len())
+        for i in 0u64..spec.stages.len() {
+            all.push(spec.stages[i].clone())
+        }
+        all.sort_by({ (a: sebbuild.poe_types.StageSpec, b: sebbuild.poe_types.StageSpec) -> std.Ordering =>
+            if a.stage_num < b.stage_num { .Less }
+            else if a.stage_num > b.stage_num { .Greater }
+            else { .Equal }
+        })
+        return all
+    }
+    let parts = std.text.split(stages_csv, ",")
+    resolve_stage_keys(spec, parts.view_of())
+}
+
+// ---------------------------------------------------------------------------
+// Initial legal seed state creation (`make_seed_state`)
+// ---------------------------------------------------------------------------
+pub struct SeedStateResult {
+    pub state: sebbuild.poe_types.BuildState,
+    pub selected_archetype: str,
+    pub weapon_style: str,
+    pub ci_es_mode: bool,
+    pub dual_wield: bool,
+}
+
+priv fn make_base_item_shell(
+    slot: sebbuild.poe_types.ItemSlot,
+    b: sebbuild.poe_types.BaseItemDef,
+    stage: sebbuild.poe_types.StageSpec,
+    label: str,
+) -> sebbuild.poe_types.LiteralItem {
+    let q = if stage.tier == .Campaign { 0i32 } else { 20i32 }
+    sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Rare,
+        name: label.clone(),
+        base_name: b.base_name.clone(),
+        base_id: b.id,
+        unique_id: -1i32,
+        ilvl: stage.ilvl_cap,
+        quality: q,
+        socket_count: match slot {
+            .Body => 2i32,
+            .Weapon1 | .Weapon2 => 2i32,
+            .Helmet | .Gloves | .Boots => 1i32,
+            _ => 0i32,
+        },
+        local: sebbuild.poe_types.LocalItemStats {
+            phys_min: b.phys_min,
+            phys_max: b.phys_max,
+            fire_min: b.fire_min,
+            fire_max: b.fire_max,
+            cold_min: b.cold_min,
+            cold_max: b.cold_max,
+            light_min: b.light_min,
+            light_max: b.light_max,
+            chaos_min: b.chaos_min,
+            chaos_max: b.chaos_max,
+            aps: b.base_aps,
+            crit_pct: b.base_crit,
+            armour: b.base_armour,
+            evasion: b.base_evasion,
+            es: b.base_es,
+            block_pct: b.base_block,
+            ms_pen: b.base_ms_pen,
+        },
+        req_lv: b.req_lv,
+        req_str: b.req_str,
+        req_dex: b.req_dex,
+        req_int: b.req_int,
+    }
+}
+
+priv fn make_armour_shell_for_slot(
+    cat: sebbuild.poe_catalog.Catalog,
+    slot: sebbuild.poe_types.ItemSlot,
+    slot_key: str,
+    arch: str,
+    stage: sebbuild.poe_types.StageSpec,
+    label: str,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    let bases = sebbuild.poe_catalog.legal_armour_bases(cat, slot_key, arch, stage.ilvl_cap)
+    if bases.len() == 0u64 {
+        return .None
+    }
+    .Some(make_base_item_shell(slot, bases[0u64], stage, label))
+}
+
+priv fn infer_prev_weapon_style(
+    prev_w1: Option<sebbuild.poe_types.LiteralItem>,
+    stage: sebbuild.poe_types.StageSpec,
+) -> str {
+    let is_high = stage.tier == .Late || stage.tier == .Chase
+    if !is_high {
+        return "phys_crit"
+    }
+    let .Some(w) = prev_w1 else {
+        return "phys_crit"
+    }
+    let pdps: f64 = (w.local.phys_min + w.local.phys_max) * 0.5 * w.local.aps
+    let edps: f64 = (
+        w.local.fire_min + w.local.fire_max
+        + w.local.cold_min + w.local.cold_max
+        + w.local.light_min + w.local.light_max
+    ) * 0.5 * w.local.aps
+    if edps > pdps { "tri_ele_crit" } else { "phys_crit" }
+}
+
+priv fn is_dw_equipped(cat: sebbuild.poe_catalog.Catalog, state: sebbuild.poe_types.BuildState) -> bool {
+    let .Some(w1) = find_item_in_slot(state, .Weapon1) else { return false }
+    let .Some(oh1) = find_item_in_slot(state, .Offhand1) else { return false }
+    let w1_cls = item_weapon_class(cat, w1)
+    let oh1_cls = item_weapon_class(cat, oh1)
+    is_one_hand_weapon_class(w1_cls) && is_one_hand_weapon_class(oh1_cls)
+}
+
+priv fn paid_asc_count_approx(asc_nodes: [i32]) -> i32 {
+    // Non-root ascendancy nodes count against `stage.asc_pts`
+    asc_nodes.len().to_i32()
+}
+
+priv fn max_u64_s(a: u64, b: u64) -> u64 {
+    if a >= b { a } else { b }
+}
+
+/// Construct an initial legal `BuildState` seed for `stage`, carrying forward valid
+/// archetype, CI mode, flagship unique rings/helms, ascendancy, passives, jewels,
+/// and campaign choices from `prev_result` without violating stage caps.
+pub fn make_seed_state(
+    cat: sebbuild.poe_catalog.Catalog,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_result: Option<sebbuild.poe_types.UnifiedStageResult>,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+) -> Option<SeedStateResult> {
+    let _ = cfg
+    let weaps = sebbuild.poe_catalog.legal_weapon_bases(cat, spec, stage)
+    if weaps.len() == 0u64 {
+        return .None
+    }
+
+    let arch = if spec.default_armour_archetype.len() > 0u64 {
+        spec.default_armour_archetype.clone()
+    } else {
+        "ev_es"
+    }
+    let prev_w1: Option<sebbuild.poe_types.LiteralItem> = .None
+    let seed_dw = false
+    let seed_ci = false
+    let seed_wbase = weaps[0u64].clone()
+    let seed_asc = ""
+    let seed_asc_nodes = Vec.new<i32>()
+    let seed_shared = Vec.new<i32>()
+    let seed_ws1 = Vec.new<i32>()
+    let seed_ws2 = Vec.new<i32>()
+    let seed_travel = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+    let seed_jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
+    let seed_cc = sebbuild.poe_types.CampaignChoices {}
+    let seed_boss_sk = ""
+    let seed_clear_sk = ""
+    let carry_ring2: Option<sebbuild.poe_types.LiteralItem> = .None
+    let carry_helm: Option<sebbuild.poe_types.LiteralItem> = .None
+    let anoint_node = 0i32
+    let anoint_name = ""
+
+    if prev_result is .Some(prev) {
+        let ps = prev.state
+        prev_w1 = find_item_in_slot(ps, .Weapon1)
+        seed_dw = spec.dual_wield_allowed && is_dw_equipped(cat, ps) && !is_two_hand_weapon_class(seed_wbase.item_class)
+        seed_ci = state_is_ci(ps)
+        seed_cc = ps.campaign_choices
+        seed_boss_sk = ps.primary_boss_skill.clone()
+        seed_clear_sk = ps.primary_clear_skill.clone()
+
+        // Respec-locked weapon class continuity from previous stage
+        if stage.max_respec_from_prev is .Some(_) {
+            if prev_w1 is .Some(pw1) {
+                let prev_cls = item_weapon_class(cat, pw1)
+                if prev_cls.len() > 0u64 && prev_cls != seed_wbase.item_class {
+                    for i in 0u64..weaps.len() {
+                        if weaps[i].item_class == prev_cls {
+                            seed_wbase = weaps[i].clone()
+                            seed_dw = spec.dual_wield_allowed
+                                && is_dw_equipped(cat, ps)
+                                && !is_two_hand_weapon_class(seed_wbase.item_class)
+                            break
+                        }
+                    }
+                }
+            }
+        }
+
+        // Carry forward legal ele-to-chaos Ring2 and surrounded Helmet
+        if find_item_in_slot(ps, .Ring2) is .Some(r2) {
+            if r2.rarity == .Unique
+                && item_stat_val(r2, sebbuild.poe_types.STAT_ELE_TO_CHAOS_100) >= 1.0
+                && stage_allows_unique_name(cat, .Ring2, spec, stage, r2.name)
+            {
+                carry_ring2 = .Some(r2.clone())
+            }
+        }
+        if find_item_in_slot(ps, .Helmet) is .Some(h1) {
+            if h1.rarity == .Unique
+                && item_stat_val(h1, sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES) >= 4.0
+                && stage_allows_unique_name(cat, .Helmet, spec, stage, h1.name)
+            {
+                carry_helm = .Some(h1.clone())
+            }
+        }
+        if find_item_in_slot(ps, .Amulet) is .Some(am) {
+            anoint_node = am.anoint_node
+            anoint_name = am.anoint_name.clone()
+        }
+
+        // Carry forward ascendancy if stage grants ascendancy points
+        if stage.asc_pts > 0i32 && ps.ascendancy.len() > 0u64 {
+            seed_asc = ps.ascendancy.clone()
+            if paid_asc_count_approx(ps.asc_nodes.view_of()) <= stage.asc_pts {
+                for i in 0u64..ps.asc_nodes.len() {
+                    seed_asc_nodes.push(ps.asc_nodes[i])
+                }
+            }
+        }
+
+        // Carry forward passives only if within budget (avoid poisoning with over-budget trees)
+        let eff_budget = if stage.passive_budget > 0i32 { stage.passive_budget.to_u64() } else { 0u64 }
+        if ps.shared_nodes.len() <= eff_budget {
+            for i in 0u64..ps.shared_nodes.len() {
+                seed_shared.push(ps.shared_nodes[i])
+            }
+            let ws_max = max_u64_s(ps.ws1_nodes.len(), ps.ws2_nodes.len())
+            if seed_shared.len() + ws_max <= eff_budget {
+                for i in 0u64..ps.ws1_nodes.len() {
+                    seed_ws1.push(ps.ws1_nodes[i])
+                }
+                for i in 0u64..ps.ws2_nodes.len() {
+                    seed_ws2.push(ps.ws2_nodes[i])
+                }
+            }
+            // Carry travel_attrs & jewels only for nodes remaining in shared_nodes
+            for i in 0u64..ps.travel_attrs.len() {
+                let ta = ps.travel_attrs[i]
+                if state_has_node(seed_shared.view_of(), ta.0) {
+                    seed_travel.push(ta)
+                }
+            }
+            for i in 0u64..ps.jewels.len() {
+                let jw = ps.jewels[i]
+                if state_has_node(seed_shared.view_of(), jw.socket_nid) {
+                    seed_jewels.push(jw.clone())
+                }
+            }
+        }
+    }
+
+    if seed_asc.len() == 0u64 && stage.asc_pts > 0i32 && spec.allowed_ascendancies.len() > 0u64 {
+        seed_asc = spec.allowed_ascendancies[0u64].clone()
+    }
+
+    let seed_wstyle = infer_prev_weapon_style(prev_w1, stage)
+    let item_arch = if seed_ci { "ev_es" } else { arch.clone() }
+    let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    items.push(make_base_item_shell(.Weapon1, seed_wbase, stage, "Seed Weapon 1"))
+    if seed_dw {
+        items.push(make_base_item_shell(.Offhand1, seed_wbase, stage, "Seed Offhand 1"))
+    }
+    if make_armour_shell_for_slot(cat, .Body, "Body", item_arch, stage, "Seed Body Armour") is .Some(it) {
+        items.push(it)
+    }
+    if carry_helm is .Some(ch) {
+        items.push(ch)
+    } else if make_armour_shell_for_slot(cat, .Helmet, "Helmet", item_arch, stage, "Seed Helmet") is .Some(it) {
+        items.push(it)
+    }
+    if make_armour_shell_for_slot(cat, .Gloves, "Gloves", item_arch, stage, "Seed Gloves") is .Some(it) {
+        items.push(it)
+    }
+    if make_armour_shell_for_slot(cat, .Boots, "Boots", item_arch, stage, "Seed Boots") is .Some(it) {
+        items.push(it)
+    }
+    if make_armour_shell_for_slot(cat, .Amulet, "Amulet", "any", stage, "Seed Amulet") is .Some(it) {
+        it.anoint_node = anoint_node
+        it.anoint_name = anoint_name
+        items.push(it)
+    }
+    if make_armour_shell_for_slot(cat, .Ring1, "Ring1", "any", stage, "Seed Ring 1") is .Some(it) {
+        items.push(it)
+    }
+    if carry_ring2 is .Some(cr2) {
+        items.push(cr2)
+    } else if make_armour_shell_for_slot(cat, .Ring2, "Ring2", "any", stage, "Seed Ring 2") is .Some(it) {
+        items.push(it)
+    }
+    if make_armour_shell_for_slot(cat, .Belt, "Belt", "any", stage, "Seed Belt") is .Some(it) {
+        items.push(it)
+    }
+
+    let state = sebbuild.poe_types.BuildState {
+        build_id: spec.build_id.clone(),
+        stage_num: stage.stage_num,
+        stage_name: stage.name.clone(),
+        char_lv: stage.char_lv,
+        class_name: spec.class_name.clone(),
+        ascendancy: seed_asc,
+        shared_nodes: seed_shared,
+        ws1_nodes: seed_ws1,
+        ws2_nodes: seed_ws2,
+        ws3_nodes: [],
+        asc_nodes: seed_asc_nodes,
+        disconnected_nodes: [],
+        travel_attrs: seed_travel,
+        items: items,
+        skills: [],
+        jewels: seed_jewels,
+        campaign_choices: seed_cc,
+        primary_boss_skill: seed_boss_sk,
+        primary_clear_skill: seed_clear_sk,
+    }
+    .Some(SeedStateResult {
+        state: state,
+        selected_archetype: item_arch,
+        weapon_style: seed_wstyle,
+        ci_es_mode: seed_ci,
+        dual_wield: seed_dw,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Campaign Target Spine Lookahead (Act 6 + Early)
+// ---------------------------------------------------------------------------
+@derive(Copy)
+pub struct SpineNodeWeight {
+    pub node_id: i32,
+    pub weight: f64,
+}
+
+pub struct SpineSolveSnapshot {
+    pub allocated_nodes: Vec<i32>,
+    pub node_weights: Vec<SpineNodeWeight>,
+}
+
+pub struct TargetSpine {
+    pub spine_nodes: Vec<i32>,
+    pub bridge_attrs: Vec<i32>,
+    pub lookahead_weights: Vec<SpineNodeWeight>,
+}
+
+priv fn lookup_spine_weight(weights: [SpineNodeWeight], nid: i32) -> f64 {
+    for w in weights {
+        if w.node_id == nid {
+            return w.weight
+        }
+    }
+    0.0
+}
+
+priv fn collect_positive_nodes(snap: SpineSolveSnapshot) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    for i in 0u64..snap.allocated_nodes.len() {
+        let nid = snap.allocated_nodes[i]
+        if lookup_spine_weight(snap.node_weights.view_of(), nid) > 0.000001 {
+            if !vec_has_i32_s(out.view_of(), nid) {
+                out.push(nid)
+            }
+        }
+    }
+    out
+}
+
+priv fn find_parent_i32(pairs: [(i32, i32)], child: i32) -> Option<i32> {
+    for p in pairs {
+        if p.0 == child {
+            return .Some(p.1)
+        }
+    }
+    .None
+}
+
+/// BFS parent tree over `allocated_nodes ∪ {root_node}` collecting attribute bridge nodes
+/// on shortest paths from `root_node` to every `target_node` that is a notable/keystone/socket.
+priv fn collect_bridge_attrs_bfs(
+    root_node: i32,
+    allocated_nodes: [i32],
+    target_notables: [i32],
+    is_attr_node_fn: |i32| -> bool from {},
+    neighbors_fn: |i32| -> Vec<i32> from {},
+) -> Vec<i32> {
+    let bridges = Vec.new<i32>()
+    if target_notables.len() == 0u64 || allocated_nodes.len() == 0u64 {
+        return bridges
+    }
+    let visited = Vec.new<i32>()
+    let parents = Vec.new<(i32, i32)>()
+    let queue = Vec.new<i32>()
+    visited.push(root_node)
+    queue.push(root_node)
+    let head = 0u64
+    while head < queue.len() {
+        let u = queue[head]
+        head = head + 1u64
+        let nbs = neighbors_fn(u)
+        for i in 0u64..nbs.len() {
+            let nb = nbs[i]
+            if (nb == root_node || vec_has_i32_s(allocated_nodes, nb)) && !vec_has_i32_s(visited.view_of(), nb) {
+                visited.push(nb)
+                parents.push((nb, u))
+                queue.push(nb)
+            }
+        }
+    }
+    for t in target_notables {
+        let cur_opt = find_parent_i32(parents.view_of(), t)
+        let steps = 0i32
+        while cur_opt is .Some(cur_n) && steps < 512i32 {
+            steps = steps + 1i32
+            if cur_n == root_node {
+                break
+            }
+            if vec_has_i32_s(allocated_nodes, cur_n) && is_attr_node_fn(cur_n) {
+                if !vec_has_i32_s(bridges.view_of(), cur_n) {
+                    bridges.push(cur_n)
+                }
+            }
+            cur_opt = find_parent_i32(parents.view_of(), cur_n)
+        }
+    }
+    bridges
+}
+
+/// Compute Act 6 + optional Early lookahead target spine nodes, bridge attributes,
+/// and merged lookahead weights so Acts 1–5 steer smoothly toward <=10-respec Act 6 -> Early transitions.
+pub fn compute_campaign_target_spine(
+    root_node: i32,
+    act6_snap: SpineSolveSnapshot,
+    early_snap_opt: Option<SpineSolveSnapshot>,
+    is_attr_node_fn: |i32| -> bool from {},
+    is_notable_or_key_fn: |i32| -> bool from {},
+    neighbors_fn: |i32| -> Vec<i32> from {},
+) -> TargetSpine {
+    let a6_pos = collect_positive_nodes(act6_snap)
+    let a6_notables = Vec.new<i32>()
+    for i in 0u64..a6_pos.len() {
+        let n = a6_pos[i]
+        if is_notable_or_key_fn(n) {
+            a6_notables.push(n)
+        }
+    }
+    let bridge_attrs = collect_bridge_attrs_bfs(
+        root_node,
+        act6_snap.allocated_nodes.view_of(),
+        a6_notables.view_of(),
+        is_attr_node_fn,
+        neighbors_fn,
+    )
+    let spine_nodes = Vec.with_capacity<i32>(a6_pos.len())
+    for i in 0u64..a6_pos.len() {
+        spine_nodes.push(a6_pos[i])
+    }
+
+    let lookahead_weights = Vec.new<SpineNodeWeight>()
+    for i in 0u64..a6_pos.len() {
+        let n = a6_pos[i]
+        let w: f64 = lookup_spine_weight(act6_snap.node_weights.view_of(), n)
+        lookahead_weights.push(SpineNodeWeight { node_id: n, weight: w })
+    }
+
+    if early_snap_opt is .Some(early_snap) {
+        let e_pos = collect_positive_nodes(early_snap)
+        // Rank Early-only non-attribute positive nodes by (-weight, node_id).
+        let e_only = Vec.new<SpineNodeWeight>()
+        let e_shared = Vec.new<i32>()
+        for i in 0u64..e_pos.len() {
+            let n = e_pos[i]
+            let ew: f64 = lookup_spine_weight(early_snap.node_weights.view_of(), n)
+            if vec_has_i32_s(act6_snap.allocated_nodes.view_of(), n) {
+                if !vec_has_i32_s(e_shared.view_of(), n) {
+                    e_shared.push(n)
+                }
+            }
+            if !vec_has_i32_s(a6_pos.view_of(), n) && !is_attr_node_fn(n) {
+                e_only.push(SpineNodeWeight { node_id: n, weight: ew })
+            }
+        }
+        e_only.sort_by({ (a: SpineNodeWeight, b: SpineNodeWeight) -> std.Ordering =>
+            if a.weight > b.weight { .Less }
+            else if a.weight < b.weight { .Greater }
+            else if a.node_id < b.node_id { .Less }
+            else if a.node_id > b.node_id { .Greater }
+            else { .Equal }
+        })
+        let half_a6 = act6_snap.allocated_nodes.len() / 2u64
+        let max_early_extra = if half_a6 > 8u64 { half_a6 } else { 8u64 }
+        let take_e = if e_only.len() < max_early_extra { e_only.len() } else { max_early_extra }
+
+        let kept_early = Vec.new<i32>()
+        for i in 0u64..take_e {
+            kept_early.push(e_only[i].node_id)
+        }
+        for i in 0u64..e_shared.len() {
+            let n = e_shared[i]
+            if !vec_has_i32_s(kept_early.view_of(), n) {
+                kept_early.push(n)
+            }
+        }
+
+        // Merge Early nodes into spine_nodes and compute lookahead weights.
+        for i in 0u64..kept_early.len() {
+            let n = kept_early[i]
+            let ew: f64 = lookup_spine_weight(early_snap.node_weights.view_of(), n)
+            if vec_has_i32_s(spine_nodes.view_of(), n) {
+                // Agreement bonus (+0.5x Early weight) for Act 6 ∩ Early targets
+                for j in 0u64..lookahead_weights.len() {
+                    if lookahead_weights[j].node_id == n {
+                        lookahead_weights[j].weight = lookahead_weights[j].weight + 0.5 * ew
+                        break
+                    }
+                }
+            } else {
+                spine_nodes.push(n)
+                lookahead_weights.push(SpineNodeWeight { node_id: n, weight: 0.6 * ew })
+            }
+        }
+
+        // Add Early bridge attributes needed to reach kept Early notables.
+        let kept_e_notables = Vec.new<i32>()
+        for i in 0u64..kept_early.len() {
+            let n = kept_early[i]
+            if is_notable_or_key_fn(n) {
+                kept_e_notables.push(n)
+            }
+        }
+        let e_bridges = collect_bridge_attrs_bfs(
+            root_node,
+            early_snap.allocated_nodes.view_of(),
+            kept_e_notables.view_of(),
+            is_attr_node_fn,
+            neighbors_fn,
+        )
+        for i in 0u64..e_bridges.len() {
+            let b = e_bridges[i]
+            if !vec_has_i32_s(bridge_attrs.view_of(), b) {
+                bridge_attrs.push(b)
+            }
+        }
+    }
+
+    spine_nodes.sort_by({ (a: i32, b: i32) -> std.Ordering =>
+        if a < b { .Less } else if a > b { .Greater } else { .Equal }
+    })
+    bridge_attrs.sort_by({ (a: i32, b: i32) -> std.Ordering =>
+        if a < b { .Less } else if a > b { .Greater } else { .Equal }
+    })
+    lookahead_weights.sort_by({ (a: SpineNodeWeight, b: SpineNodeWeight) -> std.Ordering =>
+        if a.weight > b.weight { .Less }
+        else if a.weight < b.weight { .Greater }
+        else if a.node_id < b.node_id { .Less }
+        else if a.node_id > b.node_id { .Greater }
+        else { .Equal }
+    })
+
+    TargetSpine {
+        spine_nodes: spine_nodes,
+        bridge_attrs: bridge_attrs,
+        lookahead_weights: lookahead_weights,
+    }
+}
+
+/// Callback-driven variant matching `optimizer.py`'s Act 6 + optional Early reference solves.
+pub fn compute_campaign_target_spine_with_solver(
+    root_node: i32,
+    act6_stage: sebbuild.poe_types.StageSpec,
+    early_stage_opt: Option<sebbuild.poe_types.StageSpec>,
+    stage_budget_s: f64,
+    solve_ref_fn: |sebbuild.poe_types.StageSpec, f64| -> SpineSolveSnapshot from {},
+    is_attr_node_fn: |i32| -> bool from {},
+    is_notable_or_key_fn: |i32| -> bool from {},
+    neighbors_fn: |i32| -> Vec<i32> from {},
+) -> TargetSpine {
+    let a6_budget: f64 = if stage_budget_s > 0.0 && stage_budget_s < 30.0 { stage_budget_s } else { 30.0 }
+    let a6_snap = solve_ref_fn(act6_stage, a6_budget)
+    let early_snap_opt: Option<SpineSolveSnapshot> = match early_stage_opt {
+        .Some(e_stg) => {
+            let e_budget: f64 = if a6_budget < 20.0 { a6_budget } else { 20.0 }
+            .Some(solve_ref_fn(e_stg, e_budget))
+        },
+        .None => .None,
+    }
+    compute_campaign_target_spine(
+        root_node,
+        a6_snap,
+        early_snap_opt,
+        is_attr_node_fn,
+        is_notable_or_key_fn,
+        neighbors_fn,
+    )
+}

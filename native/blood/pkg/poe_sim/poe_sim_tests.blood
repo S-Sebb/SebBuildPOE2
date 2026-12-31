@@ -1,0 +1,171 @@
+// End-to-end tests for `sebbuild.poe_sim` against real PoE2 1.0+ datamine tables
+// and all 20 committed stages (10 Chayula Dagger + 10 MAA 2H Sword).
+namespace sebbuild.poe_sim
+
+priv fn make_build_spec(loaded: sebbuild.poe_opt_io.LoadedResults) -> sebbuild.poe_types.BuildSpec {
+    sebbuild.poe_types.BuildSpec {
+        build_id: loaded.results.build_id.clone(),
+        display_name: loaded.results.display_name.clone(),
+        class_name: loaded.results.class_name.clone(),
+        tree_root: loaded.results.tree_root,
+        allowed_ascendancies: loaded.allowed_ascendancies.clone(),
+        allowed_weapon_classes: loaded.allowed_weapon_classes.clone(),
+        dual_wield_allowed: loaded.dual_wield_allowed,
+        default_armour_archetype: if loaded.default_armour_archetypes.len() > 0u64 {
+            loaded.default_armour_archetypes[0u64].clone()
+        } else {
+            ""
+        },
+        export_locale: if loaded.export_locale == "zh_TW" { .ZhTw } else { .En },
+        build_dir: loaded.build_dir.clone(),
+        pob_stem: loaded.results.build_id.clone(),
+        stage_file_prefix: loaded.results.build_id.clone(),
+        stages: loaded.stage_specs.clone(),
+    }
+}
+
+priv fn assert_valid_sim(label: str, sim: sebbuild.poe_types.SimResult, saved: sebbuild.poe_types.SimResult) needs { std.sys.Stdio } {
+    assert std.f64.is_finite(sim.boss_dps)
+    assert std.f64.is_finite(sim.clear_dps)
+    assert std.f64.is_finite(sim.exp_clear_dps)
+    assert std.f64.is_finite(sim.sim_ehp_ws1)
+    assert std.f64.is_finite(sim.sim_ehp_ws2)
+    assert std.f64.is_finite(sim.sim_ehp_min)
+    assert std.f64.is_finite(sim.spirit_total)
+    assert std.f64.is_finite(sim.spirit_reserved)
+    assert std.f64.is_finite(sim.total_cost_div)
+    assert std.f64.is_finite(sim.objective)
+
+    assert sim.boss_dps > 0.0
+    assert sim.clear_dps > 0.0
+    assert sim.exp_clear_dps > 0.0
+    assert sim.sim_ehp_min > 0.0
+    assert sim.spirit_total > 0.0
+    assert sim.total_cost_div >= 0.0
+
+    std.sys.Stdio.eprintln(
+        "${label} boss=${sim.boss_dps} (saved ${saved.boss_dps}) clr=${sim.clear_dps} (saved ${saved.clear_dps}) exp=${sim.exp_clear_dps} (saved ${saved.exp_clear_dps}) ehp=${sim.sim_ehp_min} (saved ${saved.sim_ehp_min}) sp=${sim.spirit_reserved}/${sim.spirit_total} cost=${sim.total_cost_div} obj=${sim.objective} legal=${sim.legal}",
+    )
+}
+
+test "remap_tree_stat_block separates colliding TREE_STAT and EX IDs" {
+    let raw = sebbuild.poe_types.StatBlock.new()
+    // Canonical ID passes straight through
+    raw.set(sebbuild.poe_types.STAT_LIFE_FLAT, 42.0)
+    // Colliding IDs that map to EX_*
+    raw.set(sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_LIFE_PCT, 10.0)
+    raw.set(sebbuild.poe_tree_data.TREE_STAT_LESS_ES_PCT, 15.0)
+    raw.set(sebbuild.poe_tree_data.TREE_STAT_BLOOD_MAGIC, 1.0)
+    raw.set(sebbuild.poe_tree_data.TREE_STAT_SLOWER_ES_RECHARGE_START, 25.0)
+    // Colliding IDs that must NEVER enter EX_* slots (must route to sidecar flags)
+    raw.set(sebbuild.poe_tree_data.TREE_STAT_DELAYED_HIT_DAMAGE_TAKEN_PCT, 30.0)
+    raw.set(sebbuild.poe_tree_data.TREE_STAT_INCREASED_DAMAGE_TAKEN, 12.0)
+    raw.set(sebbuild.poe_tree_data.TREE_STAT_PHYS_DR_PCT, 5.0)
+    raw.set(sebbuild.poe_tree_data.TREE_STAT_LESS_SPIRIT, 20.0)
+    raw.set(sebbuild.poe_tree_data.TREE_STAT_NO_SPIRIT_FROM_EQUIPMENT, 1.0)
+
+    let (deltas, flags) = remap_tree_stat_block(raw)
+    let out = sebbuild.poe_types.StatBlock.new()
+    out.apply_deltas(deltas.view_of(), 1.0)
+
+    assert out.get(sebbuild.poe_types.STAT_LIFE_FLAT) == 42.0
+    assert out.get(sebbuild.poe_sim_stats.EX_LESS_MAX_LIFE_PCT) == 10.0
+    assert out.get(sebbuild.poe_sim_stats.EX_LESS_ES_PCT) == 15.0
+    assert out.get(sebbuild.poe_sim_stats.EX_BLOOD_MAGIC_FLAG) == 1.0
+    assert out.get(sebbuild.poe_sim_stats.EX_SLOWER_ES_RECHARGE_START) == 25.0
+
+    // Ensure TREE_STAT_DELAYED_HIT_DAMAGE_TAKEN_PCT (669) did NOT corrupt EX_BLOOD_MAGIC_FLAG (669)
+    // (EX_BLOOD_MAGIC_FLAG must be 1.0 from TREE_STAT_BLOOD_MAGIC, NOT 31.0!)
+    assert out.get(sebbuild.poe_sim_stats.EX_RAW_LIGHT_RES) == 0.0
+    assert out.get(sebbuild.poe_sim_stats.EX_RAW_CHAOS_RES) == 0.0
+    assert out.get(sebbuild.poe_sim_stats.EX_RES_OVERRIDE_COLD) == 0.0
+
+    assert flags.delayed_hit_damage_taken_pct == 30.0
+    assert flags.increased_damage_taken == 12.0
+    assert flags.phys_dr_pct == 5.0
+    assert flags.less_spirit == 20.0
+    assert flags.no_spirit_from_equipment
+}
+
+test "load WorldContext and evaluate all 20 committed stages + par batch + swap deltas" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        assert world.monk_bundle.csr.n > 1000i32
+        assert world.duelist_bundle.csr.n > 1000i32
+        assert world.gems.skills.len() > 100u64
+        assert world.items.bases.len() > 100u64
+
+        // Custom class on-demand builder
+        let witch_bundle = world.tree_bundle_for_class("Witch")
+        assert witch_bundle.csr.n > 1000i32
+
+        let ch = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let ma = sebbuild.poe_opt_io.load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        assert ch.results.stages.len() == 10u64
+        assert ma.results.stages.len() == 10u64
+
+        let ch_spec = make_build_spec(ch)
+        let ma_spec = make_build_spec(ma)
+
+        let seq_ch10_opt: Option<sebbuild.poe_types.SimResult> = .None
+        for i in 0u64..10u64 {
+            let stg = ch.results.stages[i]
+            let sspec = ch.stage_specs[i]
+            let sim = evaluate_build_state(world, ch_spec, sspec, stg.state)
+            assert_valid_sim("CH_S${stg.stage_num}", sim, stg.sim)
+            if i == 9u64 {
+                seq_ch10_opt = .Some(sim)
+            }
+        }
+
+        for i in 0u64..10u64 {
+            let stg = ma.results.stages[i]
+            let sspec = ma.stage_specs[i]
+            let sim = evaluate_build_state(world, ma_spec, sspec, stg.state)
+            assert_valid_sim("MA_S${stg.stage_num}", sim, stg.sim)
+        }
+
+        // Fast-path passive swap & support swap deltas on Chayula S10
+        let ch10_stg = ch.results.stages[9u64]
+        let ch10_spec = ch.stage_specs[9u64]
+        let ma10_stg = ma.results.stages[9u64]
+        let ma10_spec = ma.stage_specs[9u64]
+        let ma10_sim = evaluate_build_state(world, ma_spec, ma10_spec, ma10_stg.state)
+        assert ma10_sim.spirit_total >= 140.0
+        match seq_ch10_opt {
+            .Some(ch10_sim) => {
+                assert std.f64.abs(ch10_sim.spirit_total - 149.0) < 1e-6
+                let (p_sim, p_dobj, _, _) = evaluate_passive_swap_delta(
+                    world, ch_spec, ch10_spec, ch10_stg.state, ch10_sim, 1u8, 0i32, 0i32,
+                )
+                assert std.f64.is_finite(p_sim.objective)
+                assert std.f64.is_finite(p_dobj)
+
+                let (s_sim, s_dobj, _, _) = evaluate_support_swap_delta(
+                    world, ch_spec, ch10_spec, ch10_stg.state, ch10_sim,
+                    "Shadow Assault", "Dauntless", "Close Combat II",
+                )
+                assert std.f64.is_finite(s_sim.objective)
+                assert std.f64.is_finite(s_dobj)
+            },
+            .None => assert false,
+        }
+
+        // Parallel batch evaluation under PoolTasks matching sequential results
+        let batch = Vec.new<sebbuild.poe_types.BuildState>()
+        for _ in 0u64..4u64 {
+            batch.push(ch10_stg.state.clone())
+        }
+        let seq_ref = evaluate_build_state(world, ch_spec, ch10_spec, ch10_stg.state)
+        let par_res = provide { std.tasks.PoolTasks } {
+            evaluate_build_batch_par(world, ch_spec, ch10_spec, batch.view_of())
+        }
+        assert par_res.len() == 4u64
+        for r in par_res.view_of() {
+            assert std.f64.abs(r.boss_dps - seq_ref.boss_dps) < 1e-6
+            assert std.f64.abs(r.clear_dps - seq_ref.clear_dps) < 1e-6
+            assert std.f64.abs(r.sim_ehp_min - seq_ref.sim_ehp_min) < 1e-6
+            assert std.f64.abs(r.objective - seq_ref.objective) < 1e-6
+        }
+    }
+}

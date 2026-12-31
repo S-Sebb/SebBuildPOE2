@@ -27,6 +27,16 @@ Workspace {
         "pkg/poe_sim_defense",
         "pkg/poe_opt_io",
         "pkg/poe_audit_core",
+        "pkg/poe_sim",
+        "pkg/poe_export",
+        "pkg/poe_audit",
+        "pkg/poe_bench",
+        "pkg/poe_opt_tree_rules",
+        "pkg/poe_opt_travel_gems",
+        "pkg/poe_opt_gear_assembly",
+        "pkg/poe_opt_skills_spirit",
+        "pkg/poe_opt_jewels",
+        "pkg/poe_opt_basins",
         "pkg/cabi",
     ]
 }

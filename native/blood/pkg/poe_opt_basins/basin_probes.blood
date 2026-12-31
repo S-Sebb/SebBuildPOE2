@@ -1,0 +1,1077 @@
+// Unified data-driven BasinProbeSpec runner covering all 5 optimizer.py Steps 2b–2f:
+//   (a) Chaos Inoculation (CI) basin (Step 2b)
+//   (b) Item-granted clear skill / Oro's Sacrifice basin + symmetric exit (Step 2c)
+//   (c) Surrounded basin (Constricting Command / surrounded_fewer_enemies >= 4) (Step 2d)
+//   (d) Elemental-to-Chaos conversion basin (Original Sin / ele_to_chaos_100 >= 1) (Step 2e)
+//   (e) Flat cooldown-reduction body basin (flat_cd_s <= -1.0) (Step 2f)
+//
+// Fixes W22 §4.3 & §4.4 cleanly by replacing 5 duplicated ad-hoc loops with a single
+// data-driven spec table that uniformly enforces:
+//   - tier/level/budget-reserve eligibility gating
+//   - post-adaptation invariant retention (target node/stat still present, or excluded unique absent on exit)
+//   - respec + whole-build budget + fun-gate legality before replacing or recording
+//   - symmetric non-unique exit probes for item-granted clear skill basins
+//   - deterministic per-probe budget partitioning so early probes never starve later ones
+namespace sebbuild.poe_opt_basins
+
+@derive(Copy, Eq, Show)
+pub enum BasinKind {
+    ChaosInoculation,
+    ItemGrantedClearSkill,
+    Surrounded,
+    EleToChaos,
+    FlatCdBody,
+}
+
+pub fn BasinKind.as_str(k: BasinKind) -> str {
+    match k {
+        .ChaosInoculation => "chaos_inoculation",
+        .ItemGrantedClearSkill => "item_granted_clear_skill",
+        .Surrounded => "surrounded",
+        .EleToChaos => "ele_to_chaos",
+        .FlatCdBody => "flat_cd_body",
+    }
+}
+
+pub struct BasinProbeSpec {
+    pub kind: BasinKind,
+    pub name: str,
+    pub min_tier: sebbuild.poe_types.StageTier,
+    pub max_tier: sebbuild.poe_types.StageTier,
+    pub min_char_lv: i32,
+    pub target_slot: Option<sebbuild.poe_types.ItemSlot>,
+    pub required_stat_id: Option<u16>,
+    pub required_stat_threshold: f64,
+    pub required_stat_is_max: bool,
+    pub required_node_id: Option<i32>,
+    pub pin_target_slot: bool,
+    pub max_budget_share_s: f64,
+    pub max_budget_share_chase_s: f64,
+    pub reserve_tail_s: f64,
+    pub min_remaining_s: f64,
+    pub early_exit_margin: f64,
+    pub adaptation_rounds: i32,
+    pub max_ci_hops: i32,
+    pub require_post_invariant: bool,
+    pub allow_symmetric_exit: bool,
+    pub flagship_unique_name: str,
+    pub granted_clear_skill_name: str,
+    pub prefer_cultivated_in_chase: bool,
+}
+
+pub fn tier_rank(t: sebbuild.poe_types.StageTier) -> i32 {
+    match t {
+        .Campaign => 0i32,
+        .Early => 1i32,
+        .Mid => 2i32,
+        .Late => 3i32,
+        .Chase => 4i32,
+    }
+}
+
+/// Canonical 5-probe table mirroring `optimizer.py` Steps 2b–2f in execution order.
+pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
+    let specs = Vec.with_capacity<BasinProbeSpec>(5u64)
+    // Step 2b: Chaos Inoculation (pure-ES)
+    specs.push(BasinProbeSpec {
+        kind: .ChaosInoculation,
+        name: "Chaos Inoculation Basin",
+        min_tier: .Late,
+        max_tier: .Chase,
+        min_char_lv: 65i32,
+        target_slot: .None,
+        required_stat_id: .None,
+        required_stat_threshold: 0.0,
+        required_stat_is_max: false,
+        required_node_id: .Some(sebbuild.poe_types.KS_CHAOS_INOCULATION),
+        pin_target_slot: false,
+        max_budget_share_s: 40.0,
+        max_budget_share_chase_s: 55.0,
+        reserve_tail_s: 18.0,
+        min_remaining_s: 8.0,
+        early_exit_margin: 0.0,
+        adaptation_rounds: 1i32,
+        max_ci_hops: 24i32,
+        require_post_invariant: true,
+        allow_symmetric_exit: false,
+        flagship_unique_name: "",
+        granted_clear_skill_name: "",
+        prefer_cultivated_in_chase: false,
+    })
+    // Step 2c: Item-granted clear skill / Oro's Sacrifice basin (+ symmetric rare 2H exit)
+    specs.push(BasinProbeSpec {
+        kind: .ItemGrantedClearSkill,
+        name: "Oro's Sacrifice / Infernal Step Basin",
+        min_tier: .Campaign,
+        max_tier: .Chase,
+        min_char_lv: 54i32,
+        target_slot: .Some(.Weapon1),
+        required_stat_id: .None,
+        required_stat_threshold: 0.0,
+        required_stat_is_max: false,
+        required_node_id: .None,
+        pin_target_slot: true,
+        max_budget_share_s: 45.0,
+        max_budget_share_chase_s: 45.0,
+        reserve_tail_s: 18.0,
+        min_remaining_s: 2.0,
+        early_exit_margin: 0.45,
+        adaptation_rounds: 1i32,
+        max_ci_hops: 0i32,
+        require_post_invariant: true,
+        allow_symmetric_exit: true,
+        flagship_unique_name: "Oro's Sacrifice",
+        granted_clear_skill_name: "Infernal Step",
+        prefer_cultivated_in_chase: false,
+    })
+    // Step 2d: Surrounded basin (Constricting Command / surrounded_fewer_enemies >= 4)
+    specs.push(BasinProbeSpec {
+        kind: .Surrounded,
+        name: "Surrounded Basin",
+        min_tier: .Late,
+        max_tier: .Chase,
+        min_char_lv: 65i32,
+        target_slot: .Some(.Helmet),
+        required_stat_id: .Some(sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES),
+        required_stat_threshold: 4.0,
+        required_stat_is_max: false,
+        required_node_id: .None,
+        pin_target_slot: true,
+        max_budget_share_s: 45.0,
+        max_budget_share_chase_s: 75.0,
+        reserve_tail_s: 8.0,
+        min_remaining_s: 2.0,
+        early_exit_margin: 0.0,
+        adaptation_rounds: 2i32,
+        max_ci_hops: 0i32,
+        require_post_invariant: true,
+        allow_symmetric_exit: false,
+        flagship_unique_name: "Constricting Command",
+        granted_clear_skill_name: "",
+        prefer_cultivated_in_chase: true,
+    })
+    // Step 2e: Elemental-to-Chaos conversion basin (Original Sin / ele_to_chaos_100 >= 1.0)
+    specs.push(BasinProbeSpec {
+        kind: .EleToChaos,
+        name: "Elemental-to-Chaos Conversion Basin",
+        min_tier: .Mid,
+        max_tier: .Chase,
+        min_char_lv: 20i32,
+        target_slot: .Some(.Ring2),
+        required_stat_id: .Some(sebbuild.poe_types.STAT_ELE_TO_CHAOS_100),
+        required_stat_threshold: 1.0,
+        required_stat_is_max: false,
+        required_node_id: .None,
+        pin_target_slot: true,
+        max_budget_share_s: 45.0,
+        max_budget_share_chase_s: 90.0,
+        reserve_tail_s: 20.0,
+        min_remaining_s: 2.0,
+        early_exit_margin: 0.45,
+        adaptation_rounds: 2i32,
+        max_ci_hops: 0i32,
+        require_post_invariant: true,
+        allow_symmetric_exit: false,
+        flagship_unique_name: "Original Sin",
+        granted_clear_skill_name: "",
+        prefer_cultivated_in_chase: false,
+    })
+    // Step 2f: Flat cooldown-reduction body armour basin (flat_cd_s <= -1.0)
+    specs.push(BasinProbeSpec {
+        kind: .FlatCdBody,
+        name: "Flat Cooldown Body Basin",
+        min_tier: .Chase,
+        max_tier: .Chase,
+        min_char_lv: 65i32,
+        target_slot: .Some(.Body),
+        required_stat_id: .Some(sebbuild.poe_types.STAT_FLAT_CD_S),
+        required_stat_threshold: -1.0,
+        required_stat_is_max: true,
+        required_node_id: .None,
+        pin_target_slot: true,
+        max_budget_share_s: 90.0,
+        max_budget_share_chase_s: 90.0,
+        reserve_tail_s: 25.0,
+        min_remaining_s: 2.0,
+        early_exit_margin: 0.35,
+        adaptation_rounds: 2i32,
+        max_ci_hops: 0i32,
+        require_post_invariant: true,
+        allow_symmetric_exit: false,
+        flagship_unique_name: "",
+        granted_clear_skill_name: "",
+        prefer_cultivated_in_chase: false,
+    })
+    specs
+}
+
+// ---------------------------------------------------------------------------
+// Stat & basin-property inspection helpers
+// ---------------------------------------------------------------------------
+pub fn item_stat_val(item: sebbuild.poe_types.LiteralItem, stat_id: u16) -> f64 {
+    let total: f64 = 0.0
+    for i in 0u64..item.global_stats.len() {
+        let d = item.global_stats[i]
+        if d.id == stat_id {
+            total = total + d.val
+        }
+    }
+    total
+}
+
+pub fn item_satisfies_basin_stat(item: sebbuild.poe_types.LiteralItem, probe: BasinProbeSpec) -> bool {
+    let .Some(sid) = probe.required_stat_id else {
+        return false
+    }
+    let v: f64 = item_stat_val(item, sid)
+    if probe.required_stat_is_max {
+        v <= probe.required_stat_threshold
+    } else {
+        v >= probe.required_stat_threshold
+    }
+}
+
+pub fn state_has_basin_property(state: sebbuild.poe_types.BuildState, probe: BasinProbeSpec) -> bool {
+    if probe.required_node_id is .Some(nid) {
+        if state_has_node(state.shared_nodes.view_of(), nid) {
+            return true
+        }
+    }
+    if probe.required_stat_id is .Some(_) {
+        for i in 0u64..state.items.len() {
+            if item_satisfies_basin_stat(state.items[i], probe) {
+                return true
+            }
+        }
+    }
+    if probe.kind == .ItemGrantedClearSkill && probe.flagship_unique_name.len() > 0u64 {
+        if find_item_in_slot(state, .Weapon1) is .Some(w1) {
+            if w1.name == probe.flagship_unique_name {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn vec_contains_str_b(xs: [str], target: str) -> bool {
+    for x in xs {
+        if x == target {
+            return true
+        }
+    }
+    false
+}
+
+priv fn stage_allows_unique_name(
+    cat: sebbuild.poe_catalog.Catalog,
+    slot: sebbuild.poe_types.ItemSlot,
+    build_spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    unique_name: str,
+) -> bool {
+    let leg = sebbuild.poe_catalog.legal_uniques_for_stage(cat, slot, build_spec, stage)
+    for i in 0u64..leg.len() {
+        if leg[i].name == unique_name {
+            return true
+        }
+    }
+    false
+}
+
+pub fn set_or_replace_item(
+    state: sebbuild.poe_types.BuildState,
+    item: sebbuild.poe_types.LiteralItem,
+) -> sebbuild.poe_types.BuildState {
+    let next = state.clone()
+    let items = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(state.items.len() + 1u64)
+    let replaced = false
+    for i in 0u64..state.items.len() {
+        if state.items[i].slot == item.slot {
+            items.push(item.clone())
+            replaced = true
+        } else {
+            items.push(state.items[i].clone())
+        }
+    }
+    if !replaced {
+        items.push(item.clone())
+    }
+    next.items = move items
+    next
+}
+
+pub fn remove_item_slot(
+    state: sebbuild.poe_types.BuildState,
+    slot: sebbuild.poe_types.ItemSlot,
+) -> sebbuild.poe_types.BuildState {
+    let next = state.clone()
+    let items = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(state.items.len())
+    for i in 0u64..state.items.len() {
+        if state.items[i].slot != slot {
+            items.push(state.items[i].clone())
+        }
+    }
+    next.items = move items
+    next
+}
+
+priv fn remove_skill_by_name(
+    state: sebbuild.poe_types.BuildState,
+    skill_name: str,
+) -> sebbuild.poe_types.BuildState {
+    let next = state.clone()
+    let skills = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(state.skills.len())
+    for i in 0u64..state.skills.len() {
+        if state.skills[i].name != skill_name {
+            skills.push(state.skills[i].clone())
+        }
+    }
+    next.skills = move skills
+    next
+}
+
+priv fn make_rare_weapon_shell(
+    cat: sebbuild.poe_catalog.Catalog,
+    slot: sebbuild.poe_types.ItemSlot,
+    base: sebbuild.poe_types.BaseItemDef,
+    stage: sebbuild.poe_types.StageSpec,
+    name: str,
+) -> sebbuild.poe_types.LiteralItem {
+    let _ = cat
+    sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Rare,
+        name: name.clone(),
+        base_name: base.base_name.clone(),
+        base_id: base.id,
+        unique_id: -1i32,
+        ilvl: stage.ilvl_cap,
+        quality: if stage.tier == .Campaign { 0i32 } else { 20i32 },
+        socket_count: 2i32,
+        local: sebbuild.poe_types.LocalItemStats {
+            phys_min: base.phys_min,
+            phys_max: base.phys_max,
+            fire_min: base.fire_min,
+            fire_max: base.fire_max,
+            cold_min: base.cold_min,
+            cold_max: base.cold_max,
+            light_min: base.light_min,
+            light_max: base.light_max,
+            chaos_min: base.chaos_min,
+            chaos_max: base.chaos_max,
+            aps: base.base_aps,
+            crit_pct: base.base_crit,
+        },
+        req_lv: base.req_lv,
+        req_str: base.req_str,
+        req_dex: base.req_dex,
+        req_int: base.req_int,
+    }
+}
+
+priv fn is_es_archetype_name(arch: str) -> bool {
+    let k = sebbuild.poe_types.norm_key(arch)
+    k == "es" || k == "ev_es" || k == "ar_es"
+}
+
+// ---------------------------------------------------------------------------
+// Unified eligibility & budget partitioning (fixes W22 §4.3 & §4.4)
+// ---------------------------------------------------------------------------
+pub fn should_run_basin_probe(
+    probe: BasinProbeSpec,
+    state: sebbuild.poe_types.BuildState,
+    build_spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    cat: sebbuild.poe_catalog.Catalog,
+    remaining_budget_s: f64,
+    ci_hops_opt: Option<i32>,
+    prev_had_ci: bool,
+) -> bool {
+    let tr = tier_rank(stage.tier)
+    if tr < tier_rank(probe.min_tier) || tr > tier_rank(probe.max_tier) {
+        return false
+    }
+    if stage.char_lv < probe.min_char_lv {
+        return false
+    }
+    if remaining_budget_s <= probe.reserve_tail_s + probe.min_remaining_s {
+        return false
+    }
+    match probe.kind {
+        .ChaosInoculation => {
+            if state_has_basin_property(state, probe) {
+                return false
+            }
+            let hops_ok = match ci_hops_opt {
+                .Some(h) => h <= probe.max_ci_hops,
+                .None => false,
+            }
+            hops_ok || is_es_archetype_name(build_spec.default_armour_archetype) || prev_had_ci
+        },
+        .ItemGrantedClearSkill => {
+            let has_granted = probe.granted_clear_skill_name.len() > 0u64
+                && vec_contains_str_b(stage.allowed_clear_skills.view_of(), probe.granted_clear_skill_name)
+                && stage.allowed_clear_skills.len() >= 2u64
+            if !has_granted {
+                return false
+            }
+            let currently_using = state_has_basin_property(state, probe)
+            if currently_using {
+                probe.allow_symmetric_exit
+            } else {
+                stage_allows_unique_name(cat, .Weapon1, build_spec, stage, probe.flagship_unique_name)
+            }
+        },
+        .Surrounded | .EleToChaos | .FlatCdBody => !state_has_basin_property(state, probe),
+    }
+}
+
+pub fn compute_probe_budget_s(
+    probe: BasinProbeSpec,
+    remaining_budget_s: f64,
+    tier: sebbuild.poe_types.StageTier,
+) -> f64 {
+    let cap: f64 = if tier == .Chase {
+        probe.max_budget_share_chase_s
+    } else {
+        probe.max_budget_share_s
+    }
+    let avail: f64 = remaining_budget_s - probe.reserve_tail_s
+    if avail <= 0.0 {
+        return 0.0
+    }
+    if avail < cap { avail } else { cap }
+}
+
+// ---------------------------------------------------------------------------
+// Basin seed construction
+// ---------------------------------------------------------------------------
+pub struct BasinSeed {
+    pub label: str,
+    pub state: sebbuild.poe_types.BuildState,
+    pub pinned_slot: Option<sebbuild.poe_types.ItemSlot>,
+    pub exclude_unique_name: str,
+    pub extra_required_node: Option<i32>,
+    pub weapon_style: str,
+    pub ci_es_mode: bool,
+    pub is_symmetric_exit: bool,
+}
+
+priv fn rank_surrounded_candidates(
+    items: [sebbuild.poe_types.LiteralItem],
+    probe: BasinProbeSpec,
+    stage: sebbuild.poe_types.StageSpec,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for it in items {
+        if it.slot == .Helmet && item_satisfies_basin_stat(it, probe) {
+            out.push(it.clone())
+        }
+    }
+    let prefer_cult = probe.prefer_cultivated_in_chase && stage.tier == .Chase
+    out.sort_by({ (a: sebbuild.poe_types.LiteralItem, b: sebbuild.poe_types.LiteralItem) -> std.Ordering =>
+        let a_atk: f64 = item_stat_val(a, sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED)
+        let b_atk: f64 = item_stat_val(b, sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED)
+        let a_cult = prefer_cult && (a_atk > 0.0 || std.text.contains(sebbuild.poe_types.norm_key(a.notes), "cult"))
+        let b_cult = prefer_cult && (b_atk > 0.0 || std.text.contains(sebbuild.poe_types.norm_key(b.notes), "cult"))
+        if a_cult != b_cult {
+            if a_cult { .Less } else { .Greater }
+        } else if a_atk > b_atk {
+            .Less
+        } else if a_atk < b_atk {
+            .Greater
+        } else if a.cost_div < b.cost_div {
+            .Less
+        } else if a.cost_div > b.cost_div {
+            .Greater
+        } else {
+            .Equal
+        }
+    })
+    out
+}
+
+priv fn rank_ele_to_chaos_candidates(
+    items: [sebbuild.poe_types.LiteralItem],
+    probe: BasinProbeSpec,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for it in items {
+        if (it.slot == .Ring2 || it.slot == .Ring1) && item_satisfies_basin_stat(it, probe) {
+            let copy = it.clone()
+            copy.slot = .Ring2
+            out.push(copy)
+        }
+    }
+    out.sort_by({ (a: sebbuild.poe_types.LiteralItem, b: sebbuild.poe_types.LiteralItem) -> std.Ordering =>
+        if a.cost_div < b.cost_div { .Less }
+        else if a.cost_div > b.cost_div { .Greater }
+        else { .Equal }
+    })
+    out
+}
+
+priv fn rank_flat_cd_body_candidates(
+    items: [sebbuild.poe_types.LiteralItem],
+    probe: BasinProbeSpec,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for it in items {
+        if it.slot == .Body && item_satisfies_basin_stat(it, probe) {
+            out.push(it.clone())
+        }
+    }
+    out.sort_by({ (a: sebbuild.poe_types.LiteralItem, b: sebbuild.poe_types.LiteralItem) -> std.Ordering =>
+        let acd: f64 = item_stat_val(a, sebbuild.poe_types.STAT_FLAT_CD_S)
+        let bcd: f64 = item_stat_val(b, sebbuild.poe_types.STAT_FLAT_CD_S)
+        if acd < bcd {
+            .Less
+        } else if acd > bcd {
+            .Greater
+        } else {
+            let aes: f64 = item_stat_val(a, sebbuild.poe_types.STAT_ES_FLAT) + a.local.es
+            let bes: f64 = item_stat_val(b, sebbuild.poe_types.STAT_ES_FLAT) + b.local.es
+            if aes > bes { .Less }
+            else if aes < bes { .Greater }
+            else { .Equal }
+        }
+    })
+    out
+}
+
+priv fn find_first_2h_base(
+    cat: sebbuild.poe_catalog.Catalog,
+    build_spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+) -> Option<sebbuild.poe_types.BaseItemDef> {
+    let weaps = sebbuild.poe_catalog.legal_weapon_bases(cat, build_spec, stage)
+    for i in 0u64..weaps.len() {
+        if is_two_hand_weapon_class(weaps[i].item_class) {
+            return .Some(weaps[i].clone())
+        }
+    }
+    if weaps.len() > 0u64 {
+        .Some(weaps[0u64].clone())
+    } else {
+        .None
+    }
+}
+
+/// Construct typed seed states for any of the 5 basin probes.
+pub fn build_basin_seeds(
+    probe: BasinProbeSpec,
+    state: sebbuild.poe_types.BuildState,
+    build_spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    cat: sebbuild.poe_catalog.Catalog,
+    candidate_items: [sebbuild.poe_types.LiteralItem],
+    venom_draught_locked: bool,
+) -> Vec<BasinSeed> {
+    let seeds = Vec.new<BasinSeed>()
+    match probe.kind {
+        .ChaosInoculation => {
+            let has_osin = stage_allows_unique_name(cat, .Ring2, build_spec, stage, "Original Sin")
+            let styles = if has_osin { ["tri_ele_crit", "phys_crit"] } else { ["phys_crit", "tri_ele_crit"] }
+            for st_name in styles {
+                let s = state.clone()
+                s.disconnected_nodes = []
+                s.ws1_nodes = []
+                s.ws2_nodes = []
+                s.ws3_nodes = []
+                s.jewels = []
+                s.campaign_choices.goddess_of_justice = .FlaskMana
+                if !venom_draught_locked {
+                    s.campaign_choices.venom_draught = .ManaRegen
+                }
+                if !state_has_node(s.shared_nodes.view_of(), sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+                    s.shared_nodes.push(sebbuild.poe_types.KS_CHAOS_INOCULATION)
+                }
+                if st_name == "tri_ele_crit" && has_osin {
+                    s = set_or_replace_item(s, sebbuild.poe_catalog.make_original_sin(cat, .Ring2, 20i32))
+                }
+                let pin_slot: Option<sebbuild.poe_types.ItemSlot> = if st_name == "tri_ele_crit" && has_osin {
+                    .Some(.Ring2)
+                } else {
+                    .None
+                }
+                seeds.push(BasinSeed {
+                    label: if st_name == "tri_ele_crit" { "ci_tri_ele" } else { "ci_phys" },
+                    state: s,
+                    pinned_slot: pin_slot,
+                    exclude_unique_name: "",
+                    extra_required_node: .Some(sebbuild.poe_types.KS_CHAOS_INOCULATION),
+                    weapon_style: st_name.clone(),
+                    ci_es_mode: true,
+                    is_symmetric_exit: false,
+                })
+            }
+        },
+        .ItemGrantedClearSkill => {
+            let currently_using = state_has_basin_property(state, probe)
+            let alt_2h = find_first_2h_base(cat, build_spec, stage)
+            if !currently_using {
+                let oro_w1 = sebbuild.poe_catalog.make_oros_sacrifice(cat, stage.tier, .Weapon1)
+                if alt_2h is .Some(b2h) {
+                    let s_hyb = set_or_replace_item(state, oro_w1)
+                    s_hyb = remove_item_slot(s_hyb, .Offhand1)
+                    s_hyb = set_or_replace_item(
+                        s_hyb,
+                        make_rare_weapon_shell(cat, .Weapon2, b2h, stage, "Basin 2H Boss Sword"),
+                    )
+                    s_hyb = remove_item_slot(s_hyb, .Offhand2)
+                    seeds.push(BasinSeed {
+                        label: "oro_hybrid",
+                        state: s_hyb,
+                        pinned_slot: .Some(.Weapon1),
+                        exclude_unique_name: "",
+                        extra_required_node: .None,
+                        weapon_style: "phys_crit",
+                        ci_es_mode: state_is_ci(state),
+                        is_symmetric_exit: false,
+                    })
+                }
+                let s_sh = set_or_replace_item(state, oro_w1)
+                s_sh = remove_item_slot(s_sh, .Offhand1)
+                s_sh = remove_item_slot(s_sh, .Weapon2)
+                s_sh = remove_item_slot(s_sh, .Offhand2)
+                seeds.push(BasinSeed {
+                    label: "oro_shared",
+                    state: s_sh,
+                    pinned_slot: .Some(.Weapon1),
+                    exclude_unique_name: "",
+                    extra_required_node: .None,
+                    weapon_style: "fire_crit",
+                    ci_es_mode: state_is_ci(state),
+                    is_symmetric_exit: false,
+                })
+            } else if probe.allow_symmetric_exit {
+                if alt_2h is .Some(b2h) {
+                    let s_rare = set_or_replace_item(
+                        state,
+                        make_rare_weapon_shell(cat, .Weapon1, b2h, stage, "Rare Non-Oro 2H Sword"),
+                    )
+                    s_rare = remove_item_slot(s_rare, .Offhand1)
+                    s_rare = remove_item_slot(s_rare, .Weapon2)
+                    s_rare = remove_item_slot(s_rare, .Offhand2)
+                    if probe.granted_clear_skill_name.len() > 0u64 {
+                        s_rare = remove_skill_by_name(s_rare, probe.granted_clear_skill_name)
+                    }
+                    seeds.push(BasinSeed {
+                        label: "rare_non_oro",
+                        state: s_rare,
+                        pinned_slot: .None,
+                        exclude_unique_name: probe.flagship_unique_name.clone(),
+                        extra_required_node: .None,
+                        weapon_style: "phys_crit",
+                        ci_es_mode: state_is_ci(state),
+                        is_symmetric_exit: true,
+                    })
+                }
+            }
+        },
+        .Surrounded => {
+            let cands = rank_surrounded_candidates(candidate_items, probe, stage)
+            if cands.len() > 0u64 {
+                let s = set_or_replace_item(state, cands[0u64].clone())
+                seeds.push(BasinSeed {
+                    label: "surrounded_helm",
+                    state: s,
+                    pinned_slot: probe.target_slot,
+                    exclude_unique_name: "",
+                    extra_required_node: .None,
+                    weapon_style: "phys_crit",
+                    ci_es_mode: state_is_ci(state),
+                    is_symmetric_exit: false,
+                })
+            }
+        },
+        .EleToChaos => {
+            let cands = rank_ele_to_chaos_candidates(candidate_items, probe)
+            let chosen_ring: Option<sebbuild.poe_types.LiteralItem> = if cands.len() > 0u64 {
+                Option.Some(cands[0u64].clone())
+            } else if stage_allows_unique_name(cat, .Ring2, build_spec, stage, "Original Sin") {
+                Option.Some(sebbuild.poe_catalog.make_original_sin(cat, .Ring2, 20i32))
+            } else {
+                Option.None
+            }
+            if chosen_ring is .Some(ring) {
+                let base_st = remove_item_slot(remove_item_slot(state, .Weapon2), .Offhand2)
+                if stage.max_respec_from_prev is .None {
+                    base_st.ws1_nodes = []
+                    base_st.ws2_nodes = []
+                    base_st.ws3_nodes = []
+                    base_st.disconnected_nodes = []
+                    base_st.jewels = []
+                }
+                base_st = set_or_replace_item(base_st, ring)
+                let w1_opt = find_item_in_slot(state, .Weapon1)
+                let oh1_opt = find_item_in_slot(state, .Offhand1)
+                let oh1_is_non_wep = match oh1_opt {
+                    .Some(oh) => !is_one_hand_weapon_class(item_weapon_class(cat, oh)),
+                    .None => false,
+                }
+                let w1_is_2h = match w1_opt {
+                    .Some(w1) => is_two_hand_weapon_class(item_weapon_class(cat, w1)),
+                    .None => false,
+                }
+                if oh1_is_non_wep && (stage.tier == .Late || stage.tier == .Chase) {
+                    seeds.push(BasinSeed {
+                        label: "e2c_1h_oh",
+                        state: base_st.clone(),
+                        pinned_slot: .Some(.Ring2),
+                        exclude_unique_name: "",
+                        extra_required_node: .None,
+                        weapon_style: "tri_ele_crit",
+                        ci_es_mode: state_is_ci(state),
+                        is_symmetric_exit: false,
+                    })
+                }
+                if build_spec.dual_wield_allowed && !w1_is_2h {
+                    seeds.push(BasinSeed {
+                        label: "e2c_dw",
+                        state: base_st,
+                        pinned_slot: .Some(.Ring2),
+                        exclude_unique_name: "",
+                        extra_required_node: .None,
+                        weapon_style: "tri_ele_crit",
+                        ci_es_mode: state_is_ci(state),
+                        is_symmetric_exit: false,
+                    })
+                } else if seeds.len() == 0u64 {
+                    seeds.push(BasinSeed {
+                        label: "e2c_base",
+                        state: base_st,
+                        pinned_slot: .Some(.Ring2),
+                        exclude_unique_name: "",
+                        extra_required_node: .None,
+                        weapon_style: "tri_ele_crit",
+                        ci_es_mode: state_is_ci(state),
+                        is_symmetric_exit: false,
+                    })
+                }
+            }
+        },
+        .FlatCdBody => {
+            let cands = rank_flat_cd_body_candidates(candidate_items, probe)
+            if cands.len() > 0u64 {
+                let s = set_or_replace_item(state, cands[0u64].clone())
+                if stage.max_respec_from_prev is .None {
+                    s.ws1_nodes = []
+                    s.ws2_nodes = []
+                    s.ws3_nodes = []
+                    s.disconnected_nodes = []
+                    s.jewels = []
+                }
+                seeds.push(BasinSeed {
+                    label: "flat_cd_body",
+                    state: s,
+                    pinned_slot: probe.target_slot,
+                    exclude_unique_name: "",
+                    extra_required_node: .None,
+                    weapon_style: "phys_crit",
+                    ci_es_mode: state_is_ci(state),
+                    is_symmetric_exit: false,
+                })
+            }
+        },
+    }
+    seeds
+}
+
+/// Verify post-adaptation invariant retention (W22 §4.3 & §4.4 fix).
+/// Ensures a basin candidate still carries the defining keystone/stat/item after gear+tree sweeps,
+/// or for a symmetric exit seed, confirms the excluded unique is no longer equipped.
+pub fn satisfies_post_invariant(
+    probe: BasinProbeSpec,
+    seed: BasinSeed,
+    cand_state: sebbuild.poe_types.BuildState,
+) -> bool {
+    if !probe.require_post_invariant {
+        return true
+    }
+    if seed.is_symmetric_exit {
+        if seed.exclude_unique_name.len() > 0u64 {
+            for i in 0u64..cand_state.items.len() {
+                if cand_state.items[i].name == seed.exclude_unique_name {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+    if probe.required_node_id is .Some(nid) {
+        if !state_has_node(cand_state.shared_nodes.view_of(), nid) {
+            return false
+        }
+    }
+    if probe.required_stat_id is .Some(_) {
+        if probe.target_slot is .Some(slot) {
+            let .Some(it) = find_item_in_slot(cand_state, slot) else {
+                return false
+            }
+            return item_satisfies_basin_stat(it, probe)
+        }
+        return state_has_basin_property(cand_state, probe)
+    }
+    if probe.kind == .ItemGrantedClearSkill && probe.flagship_unique_name.len() > 0u64 {
+        let .Some(w1) = find_item_in_slot(cand_state, .Weapon1) else {
+            return false
+        }
+        return w1.name == probe.flagship_unique_name
+    }
+    true
+}
+
+// ---------------------------------------------------------------------------
+// Unified BasinProbe runner
+// ---------------------------------------------------------------------------
+pub struct BasinProbeOutcome {
+    pub kind: BasinKind,
+    pub ran: bool,
+    pub improved: bool,
+    pub budget_allocated_s: f64,
+    pub seeds_tried: i32,
+    pub early_exits: i32,
+    pub invariant_rejections: i32,
+    pub winner_label: str,
+    pub best_state: sebbuild.poe_types.BuildState,
+    pub best_sim: sebbuild.poe_types.SimResult,
+    pub valid_elites: Vec<EliteEntry>,
+}
+
+pub fn run_basin_probe(
+    probe: BasinProbeSpec,
+    state: sebbuild.poe_types.BuildState,
+    baseline_res: sebbuild.poe_types.SimResult,
+    build_spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    cat: sebbuild.poe_catalog.Catalog,
+    candidate_items: [sebbuild.poe_types.LiteralItem],
+    remaining_budget_s: f64,
+    ci_hops_opt: Option<i32>,
+    prev_had_ci: bool,
+    venom_draught_locked: bool,
+    eval_fn: |sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult from {},
+    adapt_fn: |sebbuild.poe_types.BuildState, BasinSeed, i32, f64| -> sebbuild.poe_types.BuildState from {},
+    respec_exceeded_fn: |sebbuild.poe_types.BuildState| -> bool from {},
+    budget_ok_fn: |sebbuild.poe_types.BuildState, sebbuild.poe_types.StageSpec| -> bool from {},
+) -> BasinProbeOutcome {
+    let eligible = should_run_basin_probe(
+        probe,
+        state,
+        build_spec,
+        stage,
+        cat,
+        remaining_budget_s,
+        ci_hops_opt,
+        prev_had_ci,
+    )
+    if !eligible {
+        return BasinProbeOutcome {
+            kind: probe.kind,
+            ran: false,
+            improved: false,
+            budget_allocated_s: 0.0,
+            seeds_tried: 0i32,
+            early_exits: 0i32,
+            invariant_rejections: 0i32,
+            winner_label: "",
+            best_state: state.clone(),
+            best_sim: baseline_res.clone(),
+            valid_elites: [],
+        }
+    }
+    let alloc_s: f64 = compute_probe_budget_s(probe, remaining_budget_s, stage.tier)
+    let seeds = build_basin_seeds(
+        probe,
+        state,
+        build_spec,
+        stage,
+        cat,
+        candidate_items,
+        venom_draught_locked,
+    )
+    if seeds.len() == 0u64 || alloc_s <= 0.0 {
+        return BasinProbeOutcome {
+            kind: probe.kind,
+            ran: false,
+            improved: false,
+            budget_allocated_s: 0.0,
+            seeds_tried: 0i32,
+            early_exits: 0i32,
+            invariant_rejections: 0i32,
+            winner_label: "",
+            best_state: state.clone(),
+            best_sim: baseline_res.clone(),
+            valid_elites: [],
+        }
+    }
+
+    let min_fun = stage.min_fun_criteria
+    let best_st = state.clone()
+    let best_res = baseline_res.clone()
+    let improved = false
+    let winner_label = ""
+    let seeds_tried = 0i32
+    let early_exits = 0i32
+    let invariant_rejections = 0i32
+    let valid_elites = Vec.new<EliteEntry>()
+    let per_seed_s: f64 = alloc_s / seeds.len().to_f64()
+
+    for i in 0u64..seeds.len() {
+        let seed = seeds[i]
+        seeds_tried = seeds_tried + 1i32
+        let cur_st = seed.state.clone()
+        let cur_res = baseline_res.clone()
+        let rounds = if probe.adaptation_rounds > 0i32 { probe.adaptation_rounds } else { 1i32 }
+        let per_round_s: f64 = per_seed_s / rounds.to_f64()
+        let aborted = for rd in 0i32..rounds {
+            cur_st = adapt_fn(cur_st, seed, rd, per_round_s)
+            cur_res = eval_fn(cur_st)
+            if rd + 1i32 < rounds && probe.early_exit_margin > 0.0 && baseline_res.legal {
+                if cur_res.legal && cur_res.objective < baseline_res.objective - probe.early_exit_margin {
+                    early_exits = early_exits + 1i32
+                    break true
+                }
+            }
+        } else {
+            false
+        }
+        if aborted {
+            continue
+        }
+        if !satisfies_post_invariant(probe, seed, cur_st) {
+            invariant_rejections = invariant_rejections + 1i32
+            continue
+        }
+        if respec_exceeded_fn(cur_st) || !budget_ok_fn(cur_st, stage) {
+            continue
+        }
+        if cur_res.legal {
+            let nk = classify_gear_niche(cat, cur_st, build_spec.default_armour_archetype, seed.weapon_style)
+            let fun_ok = min_fun <= 0i32 || cur_res.fun_criteria_met >= min_fun
+            valid_elites.push(EliteEntry {
+                niche: nk,
+                state: cur_st.clone(),
+                sim: cur_res.clone(),
+                arch: build_spec.default_armour_archetype.clone(),
+                objective: cur_res.objective,
+                passes_fun_gate: fun_ok,
+                fingerprint: sebbuild.poe_opt_io.state_fingerprint(cur_st),
+            })
+        }
+        if is_strictly_better_sim(cur_res, best_res, 0.0, min_fun) {
+            best_st = cur_st
+            best_res = cur_res
+            improved = true
+            winner_label = seed.label.clone()
+        }
+    }
+
+    BasinProbeOutcome {
+        kind: probe.kind,
+        ran: true,
+        improved: improved,
+        budget_allocated_s: alloc_s,
+        seeds_tried: seeds_tried,
+        early_exits: early_exits,
+        invariant_rejections: invariant_rejections,
+        winner_label: winner_label,
+        best_state: best_st,
+        best_sim: best_res,
+        valid_elites: valid_elites,
+    }
+}
+
+pub struct MultiBasinOutcome {
+    pub best_state: sebbuild.poe_types.BuildState,
+    pub best_sim: sebbuild.poe_types.SimResult,
+    pub probes_run: i32,
+    pub probes_improved: i32,
+    pub remaining_budget_s: f64,
+    pub outcomes: Vec<BasinProbeOutcome>,
+}
+
+/// Run all probes in order, updating `archive` with every valid elite and partitioning
+/// `remaining_budget_s` cleanly so early probes cannot starve later ones.
+pub fn run_all_basin_probes(
+    probes: [BasinProbeSpec],
+    state: sebbuild.poe_types.BuildState,
+    baseline_res: sebbuild.poe_types.SimResult,
+    build_spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    cat: sebbuild.poe_catalog.Catalog,
+    candidate_items: [sebbuild.poe_types.LiteralItem],
+    total_budget_s: f64,
+    ci_hops_opt: Option<i32>,
+    prev_had_ci: bool,
+    venom_draught_locked: bool,
+    mut archive: NicheArchive,
+    eval_fn: |sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult from {},
+    adapt_fn: |sebbuild.poe_types.BuildState, BasinSeed, i32, f64| -> sebbuild.poe_types.BuildState from {},
+    respec_exceeded_fn: |sebbuild.poe_types.BuildState| -> bool from {},
+    budget_ok_fn: |sebbuild.poe_types.BuildState, sebbuild.poe_types.StageSpec| -> bool from {},
+) -> MultiBasinOutcome {
+    let cur_st = state.clone()
+    let cur_res = baseline_res.clone()
+    let rem_s: f64 = total_budget_s
+    let probes_run = 0i32
+    let probes_improved = 0i32
+    let outcomes = Vec.new<BasinProbeOutcome>()
+
+    for p in probes {
+        let out = run_basin_probe(
+            p,
+            cur_st,
+            cur_res,
+            build_spec,
+            stage,
+            cat,
+            candidate_items,
+            rem_s,
+            ci_hops_opt,
+            prev_had_ci,
+            venom_draught_locked,
+            eval_fn,
+            adapt_fn,
+            respec_exceeded_fn,
+            budget_ok_fn,
+        )
+        if out.ran {
+            probes_run = probes_run + 1i32
+            rem_s = rem_s - out.budget_allocated_s
+            if rem_s < 0.0 {
+                rem_s = 0.0
+            }
+            for j in 0u64..out.valid_elites.len() {
+                let e = out.valid_elites[j]
+                NicheArchive.try_insert(
+                    mut archive,
+                    e.niche,
+                    e.state,
+                    e.sim,
+                    e.arch,
+                    e.objective,
+                    e.passes_fun_gate,
+                    true,
+                )
+            }
+            if out.improved {
+                probes_improved = probes_improved + 1i32
+                cur_st = out.best_state.clone()
+                cur_res = out.best_sim.clone()
+            }
+        }
+        outcomes.push(out)
+    }
+
+    MultiBasinOutcome {
+        best_state: cur_st,
+        best_sim: cur_res,
+        probes_run: probes_run,
+        probes_improved: probes_improved,
+        remaining_budget_s: rem_s,
+        outcomes: outcomes,
+    }
+}

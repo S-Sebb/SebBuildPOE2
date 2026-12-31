@@ -1,0 +1,1540 @@
+// Per-weapon-set affine travel-attribute planner, required-attribute computation
+// (equipment + active gems + cumulative +5 support attr reqs per WS), margin checks,
+// and stage attribute repair orchestration for sebbuild.poe_opt_travel_gems.
+// Ports src/sebbuild_poe2/unified/optimizer.py lines 3157-3685, 4798-4829, 24165-24425.
+// Zero std.Unsafe, zero globals, pure deterministic Blood.
+namespace sebbuild.poe_opt_travel_gems
+
+// ---------------------------------------------------------------------------
+// Public data structures
+// ---------------------------------------------------------------------------
+
+/// Affine model for one weapon set's attribute calculation:
+///   attr(ws, a, cnt) = floor((raw_fixed[a] + 5.0 * cnt) * mult[a]) + delta[a]
+/// Matches optimizer.py:3547-3548 exactly.
+pub struct WsAttrAffine {
+    pub ws: u8,
+    pub raw_fixed_str: f64,
+    pub raw_fixed_dex: f64,
+    pub raw_fixed_int: f64,
+    pub mult_str: f64 = 1.0,
+    pub mult_dex: f64 = 1.0,
+    pub mult_int: f64 = 1.0,
+    pub delta_str: i32 = 0i32,
+    pub delta_dex: i32 = 0i32,
+    pub delta_int: i32 = 0i32,
+    pub eq_req_str: i32 = 0i32,
+    pub eq_req_dex: i32 = 0i32,
+    pub eq_req_int: i32 = 0i32,
+    pub vertex_equipment_no_attr_req: bool = false,
+    pub vertex_gems_no_attr_req: bool = false,
+}
+
+/// Travel attribute node paired with its owning weapon-set bitmask
+/// (bit0 = WS1, bit1 = WS2, bit2 = WS3).
+@derive(Copy, Eq, Show)
+pub struct TravelNodeOwner {
+    pub nid: i32,
+    pub ws_mask: u8,
+}
+
+/// Input to `plan_travel_map_compute`.
+pub struct TravelPlanInput {
+    pub stage: sebbuild.poe_types.StageSpec,
+    pub allowed_weapon_classes: Vec<str>,
+    pub travel_nodes: Vec<TravelNodeOwner>,
+    pub ws_affines: Vec<WsAttrAffine>,
+    pub skills: Vec<sebbuild.poe_types.EquippedSkill>,
+    pub prev_travel_map: Vec<(i32, sebbuild.poe_types.TravelAttr)>,
+    pub lock_prev_travel: bool = false,
+    pub max_travel_flips: Option<i32> = .None,
+    pub attr_safety_margin: i32 = 10i32,
+    pub use_progression_planner: bool = false,
+    pub has_ws3: bool = false,
+}
+
+/// Snapshot of attribute safety margins across active weapon sets.
+@derive(Copy, Eq, Show)
+pub struct AttrMarginSummary {
+    pub req_str: i32,
+    pub req_dex: i32,
+    pub req_int: i32,
+    pub min_str: i32,
+    pub min_dex: i32,
+    pub min_int: i32,
+    pub buffer: i32,
+    pub has_zero_margin: bool,
+    pub hard_deficit: i32,
+    pub margin_deficit: i32,
+    pub ok: bool,
+}
+
+/// Lightweight evaluation summary consumed by attribute repair & gem-level restoration.
+/// Decouples this package from `poe_sim` while keeping full objective/legality fidelity.
+pub struct EvalSnapshot {
+    pub legal: bool,
+    pub objective: f64,
+    pub fun_met: i32,
+    pub has_attr_violation: bool,
+    pub has_mana_violation: bool,
+    pub violation_count: i32,
+    pub ws_stats: Vec<sebbuild.poe_types.ResolvedWeaponSetStats>,
+}
+
+/// Outcome of `repair_stage_attributes`.
+pub struct RepairAttrResult {
+    pub state: sebbuild.poe_types.BuildState,
+    pub eval: EvalSnapshot,
+    pub travel_replanned: bool,
+    pub tattoo_updated: bool,
+    pub rare_suffix_repaired: bool,
+    pub changed: bool,
+}
+
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
+priv fn ws_bit(ws: u8) -> u8 {
+    match ws {
+        1u8 => 1u8,
+        2u8 => 2u8,
+        3u8 => 4u8,
+        _ => 0u8,
+    }
+}
+
+priv fn skill_active_on_ws(eq: sebbuild.poe_types.EquippedSkill, ws: u8) -> bool {
+    let bit = ws_bit(ws)
+    if bit == 0u8 { return false }
+    (eq.weapon_sets_mask & bit) != 0u8
+}
+
+priv fn max_i32(a: i32, b: i32) -> i32 {
+    if a >= b { a } else { b }
+}
+
+priv fn min_i32(a: i32, b: i32) -> i32 {
+    if a <= b { a } else { b }
+}
+
+priv fn attr_axis_idx(a: sebbuild.poe_types.TravelAttr) -> u64 {
+    match a {
+        .Str => 0u64,
+        .Dex => 1u64,
+        .Int => 2u64,
+        .Dmg => 3u64,
+    }
+}
+
+priv fn attr_from_idx(idx: u64) -> sebbuild.poe_types.TravelAttr {
+    match idx {
+        0u64 => .Str,
+        1u64 => .Dex,
+        _ => .Int,
+    }
+}
+
+priv fn lookup_prev_attr(
+    prev_map: [(i32, sebbuild.poe_types.TravelAttr)],
+    nid: i32,
+) -> Option<sebbuild.poe_types.TravelAttr> {
+    for pair in prev_map {
+        if pair.0 == nid {
+            return .Some(pair.1)
+        }
+    }
+    .None
+}
+
+priv fn contains_i32(xs: [i32], target: i32) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}
+
+priv fn contains_str_substr_ci(haystack: str, needle_lower: str) -> bool {
+    std.text.contains(sebbuild.poe_types.norm_key(haystack), needle_lower)
+}
+
+priv fn ws_affine_for(affines: [WsAttrAffine], ws: u8) -> Option<WsAttrAffine> {
+    for af in affines {
+        if af.ws == ws {
+            return .Some(af)
+        }
+    }
+    .None
+}
+
+priv fn ws_index_in(active_ws: [u8], ws: u8) -> Option<u64> {
+    for i in 0u64..active_ws.len() {
+        if active_ws[i] == ws {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn active_role_is_primary(role: str) -> bool {
+    role == "boss" || role == "clear" || role == "primary_boss" || role == "primary_clear"
+}
+
+priv fn resolve_skill_level_req(
+    sk: sebbuild.poe_types.SkillSpec,
+    gem_lv: i32,
+) -> (i32, i32, i32) {
+    let n = sk.levels.len()
+    if n == 0u64 {
+        return (0i32, 0i32, 0i32)
+    }
+    let best_idx = 0u64
+    let min_lv = sk.levels[0u64].gem_lv
+    let max_lv = sk.levels[n - 1u64].gem_lv
+    let target = if gem_lv < min_lv { min_lv } else if gem_lv > max_lv { max_lv } else { gem_lv }
+    for i in 0u64..n {
+        let r = sk.levels[i]
+        if r.gem_lv == target {
+            return (r.req_str, r.req_dex, r.req_int)
+        }
+        if r.gem_lv < target && r.gem_lv >= sk.levels[best_idx].gem_lv {
+            best_idx = i
+        }
+    }
+    let chosen = sk.levels[best_idx]
+    (chosen.req_str, chosen.req_dex, chosen.req_int)
+}
+
+priv fn resolve_support_id(
+    gem_db: sebbuild.poe_gems.GemDB,
+    eq: sebbuild.poe_types.EquippedSkill,
+    sup_idx: u64,
+) -> Option<u16> {
+    if sup_idx < eq.support_ids.len() {
+        let raw_id = eq.support_ids[sup_idx]
+        if raw_id.to_u64() < gem_db.supports.len() {
+            return .Some(raw_id)
+        }
+    }
+    if sup_idx < eq.supports.len() {
+        return sebbuild.poe_gems.get_support_by_name(gem_db, eq.supports[sup_idx])
+    }
+    .None
+}
+
+priv fn resolve_skill_id(
+    gem_db: sebbuild.poe_gems.GemDB,
+    eq: sebbuild.poe_types.EquippedSkill,
+) -> Option<u16> {
+    if eq.skill_id.to_u64() < gem_db.skills.len() && eq.skill_id != 0u16 {
+        return .Some(eq.skill_id)
+    }
+    if eq.name.len() > 0u64 {
+        if sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) is .Some(sid) {
+            return .Some(sid)
+        }
+    }
+    if eq.skill_id.to_u64() < gem_db.skills.len() {
+        return .Some(eq.skill_id)
+    }
+    .None
+}
+
+priv fn eq_item_applies_to_ws(slot: sebbuild.poe_types.ItemSlot, ws: u8) -> bool {
+    match slot {
+        .Weapon1 | .Offhand1 => ws == 1u8,
+        .Weapon2 | .Offhand2 => ws == 2u8,
+        .Weapon3 | .Offhand3 => ws == 3u8,
+        _ => true,
+    }
+}
+
+priv fn i32_to_str_vec(xs: [i32]) -> Vec<str> {
+    let out = Vec.new<str>()
+    for x in xs {
+        out.push("${x}")
+    }
+    out
+}
+
+priv fn travel_pairs_to_str_pairs(
+    tm: [(i32, sebbuild.poe_types.TravelAttr)],
+) -> Vec<(str, str)> {
+    let out = Vec.new<(str, str)>()
+    for p in tm {
+        out.push(("${p.0}", sebbuild.poe_types.TravelAttr.as_str(p.1)))
+    }
+    out
+}
+
+priv fn count_unique_transfers(
+    prev_a: [i32],
+    prev_b: [i32],
+    cur_a: [i32],
+    cur_b: [i32],
+    kept: [i32],
+) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    for nid in kept {
+        let in_pa = contains_i32(prev_a, nid)
+        let in_ca = contains_i32(cur_a, nid)
+        let in_pb = contains_i32(prev_b, nid)
+        let in_cb = contains_i32(cur_b, nid)
+        if in_pa != in_ca || in_pb != in_cb {
+            out.push(nid)
+        }
+    }
+    out
+}
+
+priv fn node_has_travel_flag(csr: sebbuild.poe_types.TreeGraphCSR, raw_nid: i32) -> bool {
+    for i in 0u64..csr.raw_ids.len() {
+        if csr.raw_ids[i] == raw_nid {
+            if i < csr.flags.len() {
+                return (csr.flags[i] & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8
+            }
+            return false
+        }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// 1. Affine math & support/gem/equipment required attributes
+// ---------------------------------------------------------------------------
+
+/// Compute a weapon set's integer attribute value under the affine scaling model:
+///   floor((raw_fixed + 5.0 * cnt) * mult + 1e-9) + delta
+pub fn calc_ws_attr_val(raw_fixed: f64, cnt: i32, mult: f64, delta: i32) -> i32 {
+    let base_val: f64 = (raw_fixed + 5.0 * cnt.to_f64()) * mult
+    sebbuild.poe_types.floor_f64(base_val + 1e-9).to_i32() + delta
+}
+
+pub fn calc_ws_attr_axis(af: WsAttrAffine, axis: u64, cnt: i32) -> i32 {
+    match axis {
+        0u64 => calc_ws_attr_val(af.raw_fixed_str, cnt, af.mult_str, af.delta_str),
+        1u64 => calc_ws_attr_val(af.raw_fixed_dex, cnt, af.mult_dex, af.delta_dex),
+        _ => calc_ws_attr_val(af.raw_fixed_int, cnt, af.mult_int, af.delta_int),
+    }
+}
+
+/// Global deduplicated sum of support attribute requirements across enabled skills
+/// active on `ws` (pass `ws = 0` to check all enabled skills regardless of weapon set).
+pub fn calc_global_support_reqs_for_ws(
+    gem_db: sebbuild.poe_gems.GemDB,
+    skills: [sebbuild.poe_types.EquippedSkill],
+    ws: u8,
+) -> (i32, i32, i32) {
+    let sup_ids = Vec.new<u16>()
+    for eq in skills {
+        if !eq.enabled { continue }
+        if ws != 0u8 && !skill_active_on_ws(eq, ws) { continue }
+        let n_sup = if eq.support_ids.len() > eq.supports.len() { eq.support_ids.len() } else { eq.supports.len() }
+        for si in 0u64..n_sup {
+            if resolve_support_id(gem_db, eq, si) is .Some(sid) {
+                sup_ids.push(sid)
+            }
+        }
+    }
+    let (rs, rd, ri) = sebbuild.poe_gems.calc_global_support_reqs(gem_db, sup_ids.view_of())
+    (rs.to_i32(), rd.to_i32(), ri.to_i32())
+}
+
+/// Stricter per-skill additive requirement (gem_meta.py:4940-5003):
+///   max_skill(skill_req(lv) + sum(socketed_support_reqs))
+/// Pass `ws = 0` to evaluate all enabled skills across weapon sets.
+pub fn calc_per_skill_support_reqs(
+    gem_db: sebbuild.poe_gems.GemDB,
+    skills: [sebbuild.poe_types.EquippedSkill],
+    char_lv: i32,
+    ws: u8,
+) -> (i32, i32, i32) {
+    let ms = 0i32
+    let md = 0i32
+    let mi = 0i32
+    for eq in skills {
+        if !eq.enabled { continue }
+        if ws != 0u8 && !skill_active_on_ws(eq, ws) { continue }
+
+        let gs = 0i32
+        let gd = 0i32
+        let gi = 0i32
+
+        // Pass 1: active skill intrinsic requirement at clamped level (<= char_lv cap when unset)
+        if resolve_skill_id(gem_db, eq) is .Some(sk_id) {
+            let sk = gem_db.skills[sk_id.to_u64()]
+            let eff_lv = if eq.gem_lv > 0i32 {
+                eq.gem_lv
+            } else {
+                sebbuild.poe_gems.max_legal_gem_lv(sk, char_lv)
+            }
+            let (rs, rd, ri) = resolve_skill_level_req(sk, eff_lv)
+            gs = max_i32(gs, rs)
+            gd = max_i32(gd, rd)
+            gi = max_i32(gi, ri)
+        }
+
+        // Pass 2: cumulative +5 support gem attribute requirements for supports socketed on this skill
+        let n_sup = if eq.support_ids.len() > eq.supports.len() { eq.support_ids.len() } else { eq.supports.len() }
+        for si in 0u64..n_sup {
+            if resolve_support_id(gem_db, eq, si) is .Some(sup_id) {
+                let sup = gem_db.supports[sup_id.to_u64()]
+                gs = gs + sup.req_str.to_i32()
+                gd = gd + sup.req_dex.to_i32()
+                gi = gi + sup.req_int.to_i32()
+            }
+        }
+
+        ms = max_i32(ms, gs)
+        md = max_i32(md, gd)
+        mi = max_i32(mi, gi)
+    }
+    (ms, md, mi)
+}
+
+/// Compute maximum (req_str, req_dex, req_int) across all active weapon sets of `state`.
+/// Combines equipment requirements, active gem requirements, and cumulative +5 support reqs
+/// per WS, respecting `STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ` and `STAT_VERTEX_GEMS_NO_ATTR_REQ`.
+/// Matches optimizer.py:3157-3179.
+pub fn calc_required_attrs(
+    gem_db: sebbuild.poe_gems.GemDB,
+    state: sebbuild.poe_types.BuildState,
+    ws_stats: [sebbuild.poe_types.ResolvedWeaponSetStats],
+    eq_reqs_by_ws: [(u8, i32, i32, i32)],
+) -> (i32, i32, i32) {
+    let g_all = calc_global_support_reqs_for_ws(gem_db, state.skills.view_of(), 0u8)
+    let p_all = calc_per_skill_support_reqs(gem_db, state.skills.view_of(), state.char_lv, 0u8)
+    let all_gem_s = max_i32(g_all.0, p_all.0)
+    let all_gem_d = max_i32(g_all.1, p_all.1)
+    let all_gem_i = max_i32(g_all.2, p_all.2)
+
+    let req_s = 0i32
+    let req_d = 0i32
+    let req_i = 0i32
+
+    for wst in ws_stats {
+        let wn = wst.weapon_set
+        let gems_waived = wst.stats.get(sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ) > 0.0
+        let eq_waived = wst.stats.get(sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) > 0.0
+
+        let gs_s = if gems_waived { 0i32 } else {
+            let p_ws = calc_per_skill_support_reqs(gem_db, state.skills.view_of(), state.char_lv, wn)
+            let g_ws = calc_global_support_reqs_for_ws(gem_db, state.skills.view_of(), wn)
+            max_i32(all_gem_s, max_i32(p_ws.0, g_ws.0))
+        }
+        let gs_d = if gems_waived { 0i32 } else {
+            let p_ws = calc_per_skill_support_reqs(gem_db, state.skills.view_of(), state.char_lv, wn)
+            let g_ws = calc_global_support_reqs_for_ws(gem_db, state.skills.view_of(), wn)
+            max_i32(all_gem_d, max_i32(p_ws.1, g_ws.1))
+        }
+        let gs_i = if gems_waived { 0i32 } else {
+            let p_ws = calc_per_skill_support_reqs(gem_db, state.skills.view_of(), state.char_lv, wn)
+            let g_ws = calc_global_support_reqs_for_ws(gem_db, state.skills.view_of(), wn)
+            max_i32(all_gem_i, max_i32(p_ws.2, g_ws.2))
+        }
+
+        let eq_s = 0i32
+        let eq_d = 0i32
+        let eq_i = 0i32
+        if !eq_waived {
+            for er in eq_reqs_by_ws {
+                if er.0 == wn {
+                    eq_s = max_i32(eq_s, er.1)
+                    eq_d = max_i32(eq_d, er.2)
+                    eq_i = max_i32(eq_i, er.3)
+                }
+            }
+        }
+        req_s = max_i32(req_s, max_i32(gs_s, eq_s))
+        req_d = max_i32(req_d, max_i32(gs_d, eq_d))
+        req_i = max_i32(req_i, max_i32(gs_i, eq_i))
+    }
+    (req_s, req_d, req_i)
+}
+
+/// Extract per-weapon-set equipment attribute requirements directly from `state.items`.
+pub fn calc_eq_reqs_by_ws(
+    items: [sebbuild.poe_types.LiteralItem],
+    has_ws3: bool,
+) -> Vec<(u8, i32, i32, i32)> {
+    let ws_count: u8 = if has_ws3 { 3u8 } else { 2u8 }
+    let out = Vec.new<(u8, i32, i32, i32)>()
+    let wn: u8 = 1u8
+    while wn <= ws_count {
+        let es = 0i32
+        let ed = 0i32
+        let ei = 0i32
+        for it in items {
+            if eq_item_applies_to_ws(it.slot, wn) {
+                es = max_i32(es, it.req_str)
+                ed = max_i32(ed, it.req_dex)
+                ei = max_i32(ei, it.req_int)
+            }
+        }
+        out.push((wn, es, ed, ei))
+        wn = wn + 1u8
+    }
+    out
+}
+
+/// Convenience wrapper for `calc_required_attrs` that reads equipment reqs from `state.items`.
+pub fn calc_required_attrs_from_items(
+    gem_db: sebbuild.poe_gems.GemDB,
+    state: sebbuild.poe_types.BuildState,
+    ws_stats: [sebbuild.poe_types.ResolvedWeaponSetStats],
+) -> (i32, i32, i32) {
+    let has3 = state.ws3_nodes.len() > 0u64
+    for wst in ws_stats {
+        if wst.weapon_set == 3u8 { has3 = true }
+    }
+    let eq_reqs = calc_eq_reqs_by_ws(state.items.view_of(), has3)
+    calc_required_attrs(gem_db, state, ws_stats, eq_reqs.view_of())
+}
+
+// ---------------------------------------------------------------------------
+// 2. Attribute margin helpers (optimizer.py:24165-24209)
+// ---------------------------------------------------------------------------
+
+pub fn attr_margin_buffer(stage: sebbuild.poe_types.StageSpec) -> i32 {
+    if stage.is_campaign() { 5i32 } else { 10i32 }
+}
+
+pub fn min_ws_attrs(ws_stats: [sebbuild.poe_types.ResolvedWeaponSetStats]) -> (i32, i32, i32) {
+    if ws_stats.len() == 0u64 {
+        return (0i32, 0i32, 0i32)
+    }
+    let ms = sebbuild.poe_types.floor_f64(ws_stats[0u64].str_val + 1e-9).to_i32()
+    let md = sebbuild.poe_types.floor_f64(ws_stats[0u64].dex_val + 1e-9).to_i32()
+    let mi = sebbuild.poe_types.floor_f64(ws_stats[0u64].int_val + 1e-9).to_i32()
+    for i in 1u64..ws_stats.len() {
+        let w = ws_stats[i]
+        let ws_s = sebbuild.poe_types.floor_f64(w.str_val + 1e-9).to_i32()
+        let ws_d = sebbuild.poe_types.floor_f64(w.dex_val + 1e-9).to_i32()
+        let ws_i = sebbuild.poe_types.floor_f64(w.int_val + 1e-9).to_i32()
+        ms = min_i32(ms, ws_s)
+        md = min_i32(md, ws_d)
+        mi = min_i32(mi, ws_i)
+    }
+    (ms, md, mi)
+}
+
+pub fn attr_margin_for_state(
+    gem_db: sebbuild.poe_gems.GemDB,
+    state: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+    ws_stats: [sebbuild.poe_types.ResolvedWeaponSetStats],
+    eq_reqs_by_ws: [(u8, i32, i32, i32)],
+    has_attr_violation: bool,
+) -> AttrMarginSummary {
+    let (rs, rd, ri) = calc_required_attrs(gem_db, state, ws_stats, eq_reqs_by_ws)
+    let buf = attr_margin_buffer(stage)
+    let has_zm = false
+    let hard_def = 0i32
+    let margin_def = 0i32
+
+    for w in ws_stats {
+        let ws_s = sebbuild.poe_types.floor_f64(w.str_val + 1e-9).to_i32()
+        let ws_d = sebbuild.poe_types.floor_f64(w.dex_val + 1e-9).to_i32()
+        let ws_i = sebbuild.poe_types.floor_f64(w.int_val + 1e-9).to_i32()
+
+        if (rs > 0i32 && ws_s == rs) || (rd > 0i32 && ws_d == rd) || (ri > 0i32 && ws_i == ri) {
+            has_zm = true
+        }
+        if rs > 0i32 {
+            hard_def = hard_def + max_i32(0i32, rs - ws_s)
+            margin_def = margin_def + max_i32(0i32, rs + buf - ws_s)
+        }
+        if rd > 0i32 {
+            hard_def = hard_def + max_i32(0i32, rd - ws_d)
+            margin_def = margin_def + max_i32(0i32, rd + buf - ws_d)
+        }
+        if ri > 0i32 {
+            hard_def = hard_def + max_i32(0i32, ri - ws_i)
+            margin_def = margin_def + max_i32(0i32, ri + buf - ws_i)
+        }
+    }
+
+    let (ms, md, mi) = min_ws_attrs(ws_stats)
+    AttrMarginSummary {
+        req_str: rs,
+        req_dex: rd,
+        req_int: ri,
+        min_str: ms,
+        min_dex: md,
+        min_int: mi,
+        buffer: buf,
+        has_zero_margin: has_zm,
+        hard_deficit: hard_def,
+        margin_deficit: margin_def,
+        ok: margin_def == 0i32 && !has_attr_violation,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Stage respec & remaining travel-flip budget (optimizer.py:3181, 4798)
+// ---------------------------------------------------------------------------
+
+pub fn total_stage_respec(
+    prev_st: sebbuild.poe_types.BuildState,
+    cur_st: sebbuild.poe_types.BuildState,
+) -> i32 {
+    let p_all = Vec.new<i32>()
+    for n in prev_st.shared_nodes { if !contains_i32(p_all.view_of(), n) { p_all.push(n) } }
+    for n in prev_st.ws1_nodes { if !contains_i32(p_all.view_of(), n) { p_all.push(n) } }
+    for n in prev_st.ws2_nodes { if !contains_i32(p_all.view_of(), n) { p_all.push(n) } }
+    for n in prev_st.ws3_nodes { if !contains_i32(p_all.view_of(), n) { p_all.push(n) } }
+    for n in prev_st.disconnected_nodes { if !contains_i32(p_all.view_of(), n) { p_all.push(n) } }
+
+    let c_all = Vec.new<i32>()
+    for n in cur_st.shared_nodes { if !contains_i32(c_all.view_of(), n) { c_all.push(n) } }
+    for n in cur_st.ws1_nodes { if !contains_i32(c_all.view_of(), n) { c_all.push(n) } }
+    for n in cur_st.ws2_nodes { if !contains_i32(c_all.view_of(), n) { c_all.push(n) } }
+    for n in cur_st.ws3_nodes { if !contains_i32(c_all.view_of(), n) { c_all.push(n) } }
+    for n in cur_st.disconnected_nodes { if !contains_i32(c_all.view_of(), n) { c_all.push(n) } }
+
+    let rep = sebbuild.poe_mechanics.measure_stage_respec_with_ws(
+        i32_to_str_vec(p_all.view_of()).view_of(),
+        i32_to_str_vec(c_all.view_of()).view_of(),
+        travel_pairs_to_str_pairs(prev_st.travel_attrs.view_of()).view_of(),
+        travel_pairs_to_str_pairs(cur_st.travel_attrs.view_of()).view_of(),
+        i32_to_str_vec(prev_st.asc_nodes.view_of()).view_of(),
+        i32_to_str_vec(cur_st.asc_nodes.view_of()).view_of(),
+        i32_to_str_vec(prev_st.ws1_nodes.view_of()).view_of(),
+        i32_to_str_vec(prev_st.ws2_nodes.view_of()).view_of(),
+        i32_to_str_vec(prev_st.ws3_nodes.view_of()).view_of(),
+        i32_to_str_vec(cur_st.ws1_nodes.view_of()).view_of(),
+        i32_to_str_vec(cur_st.ws2_nodes.view_of()).view_of(),
+        i32_to_str_vec(cur_st.ws3_nodes.view_of()).view_of(),
+    )
+
+    let kept = Vec.new<i32>()
+    for n in p_all.view_of() {
+        if contains_i32(c_all.view_of(), n) {
+            kept.push(n)
+        }
+    }
+    let transfers = count_unique_transfers(
+        prev_st.ws3_nodes.view_of(),
+        prev_st.disconnected_nodes.view_of(),
+        cur_st.ws3_nodes.view_of(),
+        cur_st.disconnected_nodes.view_of(),
+        kept.view_of(),
+    )
+    let combined = rep.combined_changed_nodes()
+    let extra = 0i32
+    for tn in transfers {
+        let key = "${tn}"
+        let seen = false
+        for cn in combined {
+            if cn == key { seen = true }
+        }
+        if !seen { extra = extra + 1i32 }
+    }
+    combined.len().to_i32() + extra
+}
+
+pub fn remaining_travel_flips(
+    prev_state: Option<sebbuild.poe_types.BuildState>,
+    cur_state: sebbuild.poe_types.BuildState,
+    max_respec_from_prev: Option<i32>,
+) -> Option<i32> {
+    let cap = match max_respec_from_prev {
+        .Some(c) => c,
+        .None => return .None,
+    }
+    let prev = match prev_state {
+        .Some(p) => p,
+        .None => return .None,
+    }
+    if cap <= 0i32 {
+        return .Some(0i32)
+    }
+
+    let all_cur = Vec.new<i32>()
+    for n in cur_state.shared_nodes { if !contains_i32(all_cur.view_of(), n) { all_cur.push(n) } }
+    for n in cur_state.ws1_nodes { if !contains_i32(all_cur.view_of(), n) { all_cur.push(n) } }
+    for n in cur_state.ws2_nodes { if !contains_i32(all_cur.view_of(), n) { all_cur.push(n) } }
+    for n in cur_state.ws3_nodes { if !contains_i32(all_cur.view_of(), n) { all_cur.push(n) } }
+    for n in cur_state.disconnected_nodes { if !contains_i32(all_cur.view_of(), n) { all_cur.push(n) } }
+
+    let kept_tm = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+    for pair in prev.travel_attrs {
+        if contains_i32(all_cur.view_of(), pair.0) {
+            kept_tm.push(pair)
+        }
+    }
+    let base = sebbuild.poe_types.BuildState {
+        build_id: cur_state.build_id.clone(),
+        stage_num: cur_state.stage_num,
+        stage_name: cur_state.stage_name.clone(),
+        char_lv: cur_state.char_lv,
+        class_name: cur_state.class_name.clone(),
+        ascendancy: cur_state.ascendancy.clone(),
+        shared_nodes: cur_state.shared_nodes.clone(),
+        ws1_nodes: cur_state.ws1_nodes.clone(),
+        ws2_nodes: cur_state.ws2_nodes.clone(),
+        ws3_nodes: cur_state.ws3_nodes.clone(),
+        asc_nodes: cur_state.asc_nodes.clone(),
+        disconnected_nodes: cur_state.disconnected_nodes.clone(),
+        travel_attrs: kept_tm,
+        items: cur_state.items.clone(),
+        skills: cur_state.skills.clone(),
+        jewels: cur_state.jewels.clone(),
+        campaign_choices: cur_state.campaign_choices,
+        primary_boss_skill: cur_state.primary_boss_skill.clone(),
+        primary_clear_skill: cur_state.primary_clear_skill.clone(),
+    }
+    let used = total_stage_respec(prev, base)
+    .Some(max_i32(0i32, cap - used))
+}
+
+/// Collect travel attribute nodes and their WS ownership bitmasks from a `BuildState`
+/// using the pre-built `TreeGraphCSR` (`NODE_FLAG_ATTR`).
+pub fn collect_travel_nodes_from_state(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    state: sebbuild.poe_types.BuildState,
+    has_ws3: bool,
+) -> Vec<TravelNodeOwner> {
+    let all_mask: u8 = if has_ws3 { 7u8 } else { 3u8 }
+    let all_nids = Vec.new<i32>()
+    for n in state.shared_nodes { if !contains_i32(all_nids.view_of(), n) { all_nids.push(n) } }
+    for n in state.ws1_nodes { if !contains_i32(all_nids.view_of(), n) { all_nids.push(n) } }
+    for n in state.ws2_nodes { if !contains_i32(all_nids.view_of(), n) { all_nids.push(n) } }
+    if has_ws3 {
+        for n in state.ws3_nodes { if !contains_i32(all_nids.view_of(), n) { all_nids.push(n) } }
+    }
+
+    // Insertion sort by node id for deterministic assignment order (mirrors _sorted_nodes).
+    let sorted = all_nids
+    let len = sorted.len()
+    for i in 1u64..len {
+        let key = sorted[i]
+        let j = i
+        while j > 0u64 && sorted[j - 1u64] > key {
+            sorted[j] = sorted[j - 1u64]
+            j = j - 1u64
+        }
+        sorted[j] = key
+    }
+
+    let out = Vec.new<TravelNodeOwner>()
+    for nid in sorted {
+        if !node_has_travel_flag(csr, nid) { continue }
+        let mask: u8 = if contains_i32(state.shared_nodes.view_of(), nid) {
+            all_mask
+        } else {
+            let m: u8 = 0u8
+            if contains_i32(state.ws1_nodes.view_of(), nid) { m = m | 1u8 }
+            if contains_i32(state.ws2_nodes.view_of(), nid) { m = m | 2u8 }
+            if has_ws3 && contains_i32(state.ws3_nodes.view_of(), nid) { m = m | 4u8 }
+            if m == 0u8 { all_mask } else { m }
+        }
+        out.push(TravelNodeOwner { nid: nid, ws_mask: mask })
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// 4. Affine per-WS travel planner + greedy/donor flips + progression fallback
+// ---------------------------------------------------------------------------
+
+/// Plan optimal travel STR/DEX/INT node choices.
+/// Ports `_plan_travel_map_compute` (optimizer.py:3384-3685):
+///   - Computes per-WS hard equipment + gem (+ cumulative support) requirements
+///   - Applies Early/Mid (lv 17 / 19) soft target leveling boost for primary skills
+///   - Uses exact affine per-WS solver + greedy/donor flips respecting `lock_prev_travel`
+///     and `max_travel_flips` when prev map, WS-specific travel, non-unit scaling, or
+///     fast inner mode is active
+///   - Falls back to `sebbuild.poe_validators.plan_stage_travel_attributes` in clean
+///     single-scale progression-planner mode
+pub fn plan_travel_map_compute(
+    gem_db: sebbuild.poe_gems.GemDB,
+    input: TravelPlanInput,
+) -> Vec<(i32, sebbuild.poe_types.TravelAttr)> {
+    let n_tr = input.travel_nodes.len()
+    if n_tr == 0u64 {
+        return Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+    }
+
+    let active_ws = Vec.new<u8>()
+    active_ws.push(1u8)
+    active_ws.push(2u8)
+    if input.has_ws3 { active_ws.push(3u8) }
+    let all_mask: u8 = if input.has_ws3 { 7u8 } else { 3u8 }
+    let n_ws = active_ws.len()
+
+    // Ensure an affine record exists for every active WS.
+    let affs = Vec.new<WsAttrAffine>()
+    for ws in active_ws.view_of() {
+        match ws_affine_for(input.ws_affines.view_of(), ws) {
+            .Some(af) => affs.push(af),
+            .None => affs.push(WsAttrAffine {
+                ws: ws,
+                raw_fixed_str: 0.0,
+                raw_fixed_dex: 0.0,
+                raw_fixed_int: 0.0,
+            }),
+        }
+    }
+
+    // Hard equipment requirements across non-Vertex-equipment WS.
+    let eq_hard_s = 0i32
+    let eq_hard_d = 0i32
+    let eq_hard_i = 0i32
+    let vertex_gems_mask: u8 = 0u8
+    for af in affs.view_of() {
+        if !af.vertex_equipment_no_attr_req {
+            eq_hard_s = max_i32(eq_hard_s, af.eq_req_str)
+            eq_hard_d = max_i32(eq_hard_d, af.eq_req_dex)
+            eq_hard_i = max_i32(eq_hard_i, af.eq_req_int)
+        }
+        if af.vertex_gems_no_attr_req {
+            vertex_gems_mask = vertex_gems_mask | ws_bit(af.ws)
+        }
+    }
+
+    // Hard gem requirements across non-Vertex-gems WS.
+    let gem_s = 0i32
+    let gem_d = 0i32
+    let gem_i = 0i32
+    if input.skills.len() > 0u64 {
+        for ws in active_ws.view_of() {
+            if (vertex_gems_mask & ws_bit(ws)) != 0u8 { continue }
+            let (ps, pd, pi) = calc_per_skill_support_reqs(gem_db, input.skills.view_of(), input.stage.char_lv, ws)
+            let (gs, gd, gi) = calc_global_support_reqs_for_ws(gem_db, input.skills.view_of(), ws)
+            gem_s = max_i32(gem_s, max_i32(ps, gs))
+            gem_d = max_i32(gem_d, max_i32(pd, gd))
+            gem_i = max_i32(gem_i, max_i32(pi, gi))
+        }
+    }
+
+    let hard_reqs: [i32; 3] = [
+        max_i32(eq_hard_s, gem_s),
+        max_i32(eq_hard_d, gem_d),
+        max_i32(eq_hard_i, gem_i),
+    ]
+    let reqs: [i32; 3] = [hard_reqs[0], hard_reqs[1], hard_reqs[2]]
+
+    // Soft Early/Mid gem-level lookahead (lv 17 early / lv 19 mid) for enabled primary skills.
+    if (input.stage.tier == .Early || input.stage.tier == .Mid) && input.skills.len() > 0u64 {
+        let t_lv = if input.stage.tier == .Early { 17i32 } else { 19i32 }
+        let boosted = Vec.new<sebbuild.poe_types.EquippedSkill>()
+        for eq in input.skills {
+            if eq.enabled && active_role_is_primary(eq.role) {
+                let target_lv = eq.gem_lv
+                if resolve_skill_id(gem_db, eq) is .Some(sk_id) {
+                    let sk = gem_db.skills[sk_id.to_u64()]
+                    let cap_lv = sebbuild.poe_gems.max_legal_gem_lv(sk, input.stage.char_lv)
+                    let min_t = min_i32(t_lv, cap_lv)
+                    target_lv = max_i32(eq.gem_lv, min_t)
+                }
+                boosted.push(sebbuild.poe_types.EquippedSkill {
+                    name: eq.name.clone(),
+                    skill_id: eq.skill_id,
+                    gem_lv: target_lv,
+                    quality: eq.quality,
+                    supports: eq.supports.clone(),
+                    support_ids: eq.support_ids.clone(),
+                    enabled: true,
+                    weapon_sets_mask: eq.weapon_sets_mask,
+                    role: eq.role.clone(),
+                    granted_by_item: eq.granted_by_item,
+                    granted_by_asc: eq.granted_by_asc,
+                })
+            }
+        }
+        if boosted.len() > 0u64 {
+            for ws in active_ws.view_of() {
+                if (vertex_gems_mask & ws_bit(ws)) != 0u8 { continue }
+                let (ts, td, ti) = calc_per_skill_support_reqs(gem_db, boosted.view_of(), input.stage.char_lv, ws)
+                reqs[0] = max_i32(reqs[0], ts)
+                reqs[1] = max_i32(reqs[1], td)
+                reqs[2] = max_i32(reqs[2], ti)
+            }
+        }
+    }
+
+    let min_buf = attr_margin_buffer(input.stage)
+    let eff_m = max_i32(min_buf, input.attr_safety_margin)
+
+    let def_attr: sebbuild.poe_types.TravelAttr = if reqs[0] >= reqs[1] && reqs[0] >= reqs[2] {
+        .Str
+    } else if reqs[2] >= reqs[1] {
+        .Int
+    } else {
+        .Dex
+    }
+
+    let has_sword_mace_axe = false
+    let has_sword_dagger_bow = false
+    let has_dagger = false
+    for wc in input.allowed_weapon_classes {
+        if contains_str_substr_ci(wc, "sword") || contains_str_substr_ci(wc, "mace") || contains_str_substr_ci(wc, "axe") {
+            has_sword_mace_axe = true
+        }
+        if contains_str_substr_ci(wc, "sword") || contains_str_substr_ci(wc, "dagger") || contains_str_substr_ci(wc, "bow") {
+            has_sword_dagger_bow = true
+        }
+        if contains_str_substr_ci(wc, "dagger") {
+            has_dagger = true
+        }
+    }
+    let floors: [i32; 3] = [
+        reqs[0] + eff_m + (if has_sword_mace_axe { 10i32 } else { 0i32 }),
+        reqs[1] + eff_m + (if has_sword_dagger_bow { 15i32 } else { 0i32 }),
+        reqs[2] + eff_m + (if has_dagger { 15i32 } else { 0i32 }),
+    ]
+
+    let has_ws_specific = false
+    for tn in input.travel_nodes {
+        let eff_mask = tn.ws_mask & all_mask
+        if eff_mask != 0u8 && eff_mask != all_mask {
+            has_ws_specific = true
+        }
+    }
+
+    let has_nonunit_scale = false
+    for af in affs.view_of() {
+        if std.f64.abs(af.mult_str - 1.0) > 1e-9 || af.delta_str != 0i32 ||
+           std.f64.abs(af.mult_dex - 1.0) > 1e-9 || af.delta_dex != 0i32 ||
+           std.f64.abs(af.mult_int - 1.0) > 1e-9 || af.delta_int != 0i32 {
+            has_nonunit_scale = true
+        }
+    }
+
+    let has_prev = input.prev_travel_map.len() > 0u64 && (input.lock_prev_travel || input.max_travel_flips is .Some(_))
+
+    // Clean progression-planner fallback (mirrors optimizer.py:3672-3683).
+    if !has_prev && input.use_progression_planner && !has_ws_specific && !has_nonunit_scale {
+        let fixed_s = calc_ws_attr_axis(affs[0u64], 0u64, 0i32)
+        let fixed_d = calc_ws_attr_axis(affs[0u64], 1u64, 0i32)
+        let fixed_i = calc_ws_attr_axis(affs[0u64], 2u64, 0i32)
+        for wi in 1u64..n_ws {
+            fixed_s = min_i32(fixed_s, calc_ws_attr_axis(affs[wi], 0u64, 0i32))
+            fixed_d = min_i32(fixed_d, calc_ws_attr_axis(affs[wi], 1u64, 0i32))
+            fixed_i = min_i32(fixed_i, calc_ws_attr_axis(affs[wi], 2u64, 0i32))
+        }
+        let nids = Vec.new<i32>()
+        for tn in input.travel_nodes { nids.push(tn.nid) }
+        let st_in = sebbuild.poe_validators.StageTravelInput {
+            stage: input.stage.name.clone(),
+            tier: input.stage.tier,
+            travel_nodes: nids,
+            req_str: reqs[0] + eff_m,
+            req_dex: reqs[1] + eff_m,
+            req_int: reqs[2] + eff_m,
+            base_attrs: sebbuild.poe_validators.AttributeTriple.zero(),
+            fixed_attrs: sebbuild.poe_validators.AttributeTriple.from_ints(fixed_s, fixed_d, fixed_i),
+        }
+        let plan = sebbuild.poe_validators.plan_stage_travel_attributes([st_in], def_attr)
+        if plan.stages.len() > 0u64 {
+            return plan.stages[0u64].assignments.clone()
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Affine per-WS solver + greedy / donor flips
+    // -----------------------------------------------------------------------
+    let tmap = Vec.filled<sebbuild.poe_types.TravelAttr>(n_tr, .Dmg)
+    let is_new = Vec.filled<bool>(n_tr, true)
+    let owner_masks = Vec.filled<u8>(n_tr, all_mask)
+
+    for i in 0u64..n_tr {
+        let tn = input.travel_nodes[i]
+        let em = tn.ws_mask & all_mask
+        owner_masks[i] = if em == 0u8 { all_mask } else { em }
+        if has_prev {
+            if lookup_prev_attr(input.prev_travel_map.view_of(), tn.nid) is .Some(pa) {
+                tmap[i] = pa
+                is_new[i] = false
+            }
+        }
+    }
+
+    // cnt[wi * 3 + axis], cur[wi * 3 + axis]
+    let cnt = Vec.filled<i32>(n_ws * 3u64, 0i32)
+    for i in 0u64..n_tr {
+        if is_new[i] { continue }
+        let ax = attr_axis_idx(tmap[i])
+        if ax >= 3u64 { continue }
+        let om = owner_masks[i]
+        for wi in 0u64..n_ws {
+            if (om & ws_bit(active_ws[wi])) != 0u8 {
+                let ci = wi * 3u64 + ax
+                cnt[ci] = cnt[ci] + 1i32
+            }
+        }
+    }
+
+    let cur = Vec.filled<i32>(n_ws * 3u64, 0i32)
+    for wi in 0u64..n_ws {
+        for ax in 0u64..3u64 {
+            cur[wi * 3u64 + ax] = calc_ws_attr_axis(affs[wi], ax, cnt[wi * 3u64 + ax])
+        }
+    }
+
+    // Assign new travel nodes using the 3-tier priority: hard req > soft buffer > weapon floor > default.
+    for i in 0u64..n_tr {
+        if !is_new[i] { continue }
+        let om = owner_masks[i]
+
+        let ph_ax = 0u64
+        let ph_gap = -2147483647i32
+        let ps_ax = 0u64
+        let ps_gap = -2147483647i32
+        let pb_ax = 0u64
+        let pb_gap = -2147483647i32
+        let pb_is_def = false
+
+        for ax in 0u64..3u64 {
+            let max_h = -2147483647i32
+            let max_s = -2147483647i32
+            let max_b = -2147483647i32
+            for wi in 0u64..n_ws {
+                if (om & ws_bit(active_ws[wi])) == 0u8 { continue }
+                let cv = cur[wi * 3u64 + ax]
+                let hg = reqs[ax] - cv
+                if hg > max_h { max_h = hg }
+                let sg = if reqs[ax] > 0i32 { reqs[ax] + min_buf - cv } else { -999i32 }
+                if sg > max_s { max_s = sg }
+                let bg = floors[ax] - cv
+                if bg > max_b { max_b = bg }
+            }
+            if max_h > ph_gap {
+                ph_gap = max_h
+                ph_ax = ax
+            }
+            if max_s > ps_gap {
+                ps_gap = max_s
+                ps_ax = ax
+            }
+            let ax_is_def = attr_from_idx(ax) == def_attr
+            if max_b > pb_gap || (max_b == pb_gap && ax_is_def && !pb_is_def) {
+                pb_gap = max_b
+                pb_ax = ax
+                pb_is_def = ax_is_def
+            }
+        }
+
+        let pick: sebbuild.poe_types.TravelAttr = if ph_gap > 0i32 {
+            attr_from_idx(ph_ax)
+        } else if reqs[ps_ax] > 0i32 && ps_gap > 0i32 {
+            attr_from_idx(ps_ax)
+        } else if pb_gap > 0i32 {
+            attr_from_idx(pb_ax)
+        } else {
+            def_attr
+        }
+        tmap[i] = pick
+        let pax = attr_axis_idx(pick)
+        for wi in 0u64..n_ws {
+            if (om & ws_bit(active_ws[wi])) != 0u8 {
+                let ci = wi * 3u64 + pax
+                cnt[ci] = cnt[ci] + 1i32
+                cur[ci] = calc_ws_attr_axis(affs[wi], pax, cnt[ci])
+            }
+        }
+    }
+
+    // Target margins for donor flip passes.
+    let tgt_m: [i32; 3] = [
+        if hard_reqs[0] > 0i32 { hard_reqs[0] + min_buf } else { 0i32 },
+        if hard_reqs[1] > 0i32 { hard_reqs[1] + min_buf } else { 0i32 },
+        if hard_reqs[2] > 0i32 { hard_reqs[2] + min_buf } else { 0i32 },
+    ]
+
+    // Pass A: Unbounded greedy donor flips when there is no previous travel map lock/cap.
+    if !input.lock_prev_travel && !has_prev {
+        let max_iters = n_tr * n_ws
+        for _iter in 0u64..max_iters {
+            // Collect & sort needy (wi, ax) pairs descending by (hard_gap, soft_gap).
+            let needy_wi = Vec.new<u64>()
+            let needy_ax = Vec.new<u64>()
+            let needy_hg = Vec.new<i32>()
+            let needy_sg = Vec.new<i32>()
+            for wi in 0u64..n_ws {
+                for ax in 0u64..3u64 {
+                    let cv = cur[wi * 3u64 + ax]
+                    if tgt_m[ax] > cv {
+                        needy_wi.push(wi)
+                        needy_ax.push(ax)
+                        needy_hg.push(hard_reqs[ax] - cv)
+                        needy_sg.push(tgt_m[ax] - cv)
+                    }
+                }
+            }
+            if needy_wi.len() == 0u64 { break }
+            // Insertion sort descending by (hard_gap, soft_gap).
+            for i in 1u64..needy_wi.len() {
+                let tw = needy_wi[i]
+                let ta = needy_ax[i]
+                let th = needy_hg[i]
+                let ts = needy_sg[i]
+                let j = i
+                while j > 0u64 && (needy_hg[j - 1u64] < th || (needy_hg[j - 1u64] == th && needy_sg[j - 1u64] < ts)) {
+                    needy_wi[j] = needy_wi[j - 1u64]
+                    needy_ax[j] = needy_ax[j - 1u64]
+                    needy_hg[j] = needy_hg[j - 1u64]
+                    needy_sg[j] = needy_sg[j - 1u64]
+                    j = j - 1u64
+                }
+                needy_wi[j] = tw
+                needy_ax[j] = ta
+                needy_hg[j] = th
+                needy_sg[j] = ts
+            }
+
+            let flipped = false
+            for ni in 0u64..needy_wi.len() {
+                if flipped { break }
+                let wn_i = needy_wi[ni]
+                let na = needy_ax[ni]
+                let next_gain = calc_ws_attr_axis(affs[wn_i], na, cnt[wn_i * 3u64 + na] + 1i32)
+                if next_gain <= cur[wn_i * 3u64 + na] { continue }
+                let need_hard = hard_reqs[na] > cur[wn_i * 3u64 + na]
+                let need_bit = ws_bit(active_ws[wn_i])
+
+                for di in 0u64..n_tr {
+                    if (owner_masks[di] & need_bit) == 0u8 { continue }
+                    let oa = attr_axis_idx(tmap[di])
+                    if oa == na || oa >= 3u64 { continue }
+
+                    let donor_ok = true
+                    for dwi in 0u64..n_ws {
+                        if (owner_masks[di] & ws_bit(active_ws[dwi])) == 0u8 { continue }
+                        let floor_oa = if need_hard {
+                            hard_reqs[oa]
+                        } else {
+                            hard_reqs[oa] + (if hard_reqs[oa] > 0i32 { 1i32 } else { 0i32 })
+                        }
+                        let after_oa = calc_ws_attr_axis(affs[dwi], oa, cnt[dwi * 3u64 + oa] - 1i32)
+                        if after_oa < floor_oa {
+                            donor_ok = false
+                        }
+                    }
+                    if !donor_ok { continue }
+
+                    tmap[di] = attr_from_idx(na)
+                    for dwi in 0u64..n_ws {
+                        if (owner_masks[di] & ws_bit(active_ws[dwi])) == 0u8 { continue }
+                        let oi = dwi * 3u64 + oa
+                        let ni_idx = dwi * 3u64 + na
+                        cnt[oi] = cnt[oi] - 1i32
+                        cnt[ni_idx] = cnt[ni_idx] + 1i32
+                        cur[oi] = calc_ws_attr_axis(affs[dwi], oa, cnt[oi])
+                        cur[ni_idx] = calc_ws_attr_axis(affs[dwi], na, cnt[ni_idx])
+                    }
+                    flipped = true
+                    break
+                }
+            }
+            if !flipped { break }
+        }
+    }
+
+    // Pass B: Bounded donor flips on carried-over previous travel nodes up to `max_travel_flips`.
+    let flip_cap = match input.max_travel_flips {
+        .Some(c) => c,
+        .None => 0i32,
+    }
+    if !input.lock_prev_travel && flip_cap > 0i32 && input.prev_travel_map.len() > 0u64 {
+        let flips = 0i32
+        while flips < flip_cap {
+            let needy_wi = Vec.new<u64>()
+            let needy_ax = Vec.new<u64>()
+            let needy_hg = Vec.new<i32>()
+            let needy_sg = Vec.new<i32>()
+            for wi in 0u64..n_ws {
+                for ax in 0u64..3u64 {
+                    let cv = cur[wi * 3u64 + ax]
+                    if tgt_m[ax] > cv {
+                        needy_wi.push(wi)
+                        needy_ax.push(ax)
+                        needy_hg.push(hard_reqs[ax] - cv)
+                        needy_sg.push(tgt_m[ax] - cv)
+                    }
+                }
+            }
+            if needy_wi.len() == 0u64 { break }
+            for i in 1u64..needy_wi.len() {
+                let tw = needy_wi[i]
+                let ta = needy_ax[i]
+                let th = needy_hg[i]
+                let ts = needy_sg[i]
+                let j = i
+                while j > 0u64 && (needy_hg[j - 1u64] < th || (needy_hg[j - 1u64] == th && needy_sg[j - 1u64] < ts)) {
+                    needy_wi[j] = needy_wi[j - 1u64]
+                    needy_ax[j] = needy_ax[j - 1u64]
+                    needy_hg[j] = needy_hg[j - 1u64]
+                    needy_sg[j] = needy_sg[j - 1u64]
+                    j = j - 1u64
+                }
+                needy_wi[j] = tw
+                needy_ax[j] = ta
+                needy_hg[j] = th
+                needy_sg[j] = ts
+            }
+
+            let flipped = false
+            for ni in 0u64..needy_wi.len() {
+                if flipped { break }
+                let wn_i = needy_wi[ni]
+                let na = needy_ax[ni]
+                let next_gain = calc_ws_attr_axis(affs[wn_i], na, cnt[wn_i * 3u64 + na] + 1i32)
+                if next_gain <= cur[wn_i * 3u64 + na] { continue }
+                let need_hard = hard_reqs[na] > cur[wn_i * 3u64 + na]
+                let need_bit = ws_bit(active_ws[wn_i])
+
+                for di in 0u64..n_tr {
+                    let nid = input.travel_nodes[di].nid
+                    let prev_a = match lookup_prev_attr(input.prev_travel_map.view_of(), nid) {
+                        .Some(pa) => pa,
+                        .None => continue,
+                    }
+                    if (owner_masks[di] & need_bit) == 0u8 { continue }
+                    let oa_attr = tmap[di]
+                    let oa = attr_axis_idx(oa_attr)
+                    if oa == na || oa >= 3u64 || oa_attr != prev_a { continue }
+
+                    let donor_ok = true
+                    for dwi in 0u64..n_ws {
+                        if (owner_masks[di] & ws_bit(active_ws[dwi])) == 0u8 { continue }
+                        let floor_oa = if need_hard {
+                            hard_reqs[oa]
+                        } else {
+                            hard_reqs[oa] + (if hard_reqs[oa] > 0i32 { 1i32 } else { 0i32 })
+                        }
+                        let after_oa = calc_ws_attr_axis(affs[dwi], oa, cnt[dwi * 3u64 + oa] - 1i32)
+                        if after_oa < floor_oa {
+                            donor_ok = false
+                        }
+                    }
+                    if !donor_ok { continue }
+
+                    tmap[di] = attr_from_idx(na)
+                    for dwi in 0u64..n_ws {
+                        if (owner_masks[di] & ws_bit(active_ws[dwi])) == 0u8 { continue }
+                        let oi = dwi * 3u64 + oa
+                        let ni_idx = dwi * 3u64 + na
+                        cnt[oi] = cnt[oi] - 1i32
+                        cnt[ni_idx] = cnt[ni_idx] + 1i32
+                        cur[oi] = calc_ws_attr_axis(affs[dwi], oa, cnt[oi])
+                        cur[ni_idx] = calc_ws_attr_axis(affs[dwi], na, cnt[ni_idx])
+                    }
+                    flips = flips + 1i32
+                    flipped = true
+                    break
+                }
+            }
+            if !flipped { break }
+        }
+    }
+
+    let out = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+    for i in 0u64..n_tr {
+        out.push((input.travel_nodes[i].nid, tmap[i]))
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// 5. Attribute repair decision ordering & orchestrator (optimizer.py:24211)
+// ---------------------------------------------------------------------------
+
+pub fn is_strictly_better_eval(
+    cand: EvalSnapshot,
+    base: EvalSnapshot,
+    tol: f64,
+    min_fun: i32,
+) -> bool {
+    if cand.legal && !base.legal { return true }
+    if !cand.legal && base.legal { return false }
+    if min_fun > 0i32 {
+        let c_ok = cand.fun_met >= min_fun
+        let b_ok = base.fun_met >= min_fun
+        if c_ok && !b_ok { return true }
+        if !c_ok && b_ok { return false }
+    }
+    cand.objective > base.objective + tol
+}
+
+pub fn is_better_attr_repair(
+    cand_margin: AttrMarginSummary,
+    cand_eval: EvalSnapshot,
+    base_margin: AttrMarginSummary,
+    base_eval: EvalSnapshot,
+    min_fun: i32,
+) -> bool {
+    if cand_eval.legal && !base_eval.legal { return true }
+    if !cand_eval.legal && base_eval.legal { return false }
+    if cand_eval.legal && base_eval.legal {
+        if cand_margin.margin_deficit != base_margin.margin_deficit {
+            return cand_margin.margin_deficit < base_margin.margin_deficit
+        }
+        if min_fun > 0i32 && cand_eval.fun_met != base_eval.fun_met {
+            return cand_eval.fun_met > base_eval.fun_met
+        }
+        return is_strictly_better_eval(cand_eval, base_eval, 0.0, min_fun)
+    }
+    if cand_eval.violation_count != base_eval.violation_count {
+        return cand_eval.violation_count < base_eval.violation_count
+    }
+    if cand_margin.hard_deficit != base_margin.hard_deficit {
+        return cand_margin.hard_deficit < base_margin.hard_deficit
+    }
+    cand_margin.margin_deficit < base_margin.margin_deficit
+}
+
+priv fn clone_state_with_travel(
+    st: sebbuild.poe_types.BuildState,
+    tm: Vec<(i32, sebbuild.poe_types.TravelAttr)>,
+) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: st.build_id.clone(),
+        stage_num: st.stage_num,
+        stage_name: st.stage_name.clone(),
+        char_lv: st.char_lv,
+        class_name: st.class_name.clone(),
+        ascendancy: st.ascendancy.clone(),
+        shared_nodes: st.shared_nodes.clone(),
+        ws1_nodes: st.ws1_nodes.clone(),
+        ws2_nodes: st.ws2_nodes.clone(),
+        ws3_nodes: st.ws3_nodes.clone(),
+        asc_nodes: st.asc_nodes.clone(),
+        disconnected_nodes: st.disconnected_nodes.clone(),
+        travel_attrs: tm.clone(),
+        items: st.items.clone(),
+        skills: st.skills.clone(),
+        jewels: st.jewels.clone(),
+        campaign_choices: st.campaign_choices,
+        primary_boss_skill: st.primary_boss_skill.clone(),
+        primary_clear_skill: st.primary_clear_skill.clone(),
+    }
+}
+
+priv fn clone_state_with_cc(
+    st: sebbuild.poe_types.BuildState,
+    cc: sebbuild.poe_types.CampaignChoices,
+) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: st.build_id.clone(),
+        stage_num: st.stage_num,
+        stage_name: st.stage_name.clone(),
+        char_lv: st.char_lv,
+        class_name: st.class_name.clone(),
+        ascendancy: st.ascendancy.clone(),
+        shared_nodes: st.shared_nodes.clone(),
+        ws1_nodes: st.ws1_nodes.clone(),
+        ws2_nodes: st.ws2_nodes.clone(),
+        ws3_nodes: st.ws3_nodes.clone(),
+        asc_nodes: st.asc_nodes.clone(),
+        disconnected_nodes: st.disconnected_nodes.clone(),
+        travel_attrs: st.travel_attrs.clone(),
+        items: st.items.clone(),
+        skills: st.skills.clone(),
+        jewels: st.jewels.clone(),
+        campaign_choices: cc,
+        primary_boss_skill: st.primary_boss_skill.clone(),
+        primary_clear_skill: st.primary_clear_skill.clone(),
+    }
+}
+
+/// Repair attribute deficits on a stage via:
+///   0) Free travel replanning respecting `max_respec_from_prev` / `remaining_travel_flips`
+///   1) Act 4 tattoo swap (when tattoos are unlocked and stage_num == 4)
+///   2) Generic rare attribute suffix allocation on Act 3..Mid (stages 3..8, within 15..65 pt cap)
+///      preserving pure-ES prefixes across ALL rare slots (W20 Bugfix #2).
+///
+/// Thin soft margins alone (legal + no zero margin) stop after Step 0 so we never trade
+/// objective or gem links just to pad a safety buffer.
+pub fn repair_stage_attributes(
+    gem_db: sebbuild.poe_gems.GemDB,
+    initial_state: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    prev_state: Option<sebbuild.poe_types.BuildState>,
+    travel_nodes: [TravelNodeOwner],
+    allowed_weapon_classes: [str],
+    tattoos_locked: bool,
+    eval_fn: sebbuild.poe_types.BuildState -> EvalSnapshot,
+    affine_fn: sebbuild.poe_types.BuildState -> Vec<WsAttrAffine>,
+    rare_suffix_fn: (sebbuild.poe_types.BuildState, (i32, i32, i32), (i32, i32, i32)) -> Option<sebbuild.poe_types.BuildState>,
+) -> RepairAttrResult {
+    let min_fun = stage.min_fun_criteria
+    let buf = attr_margin_buffer(stage)
+    let cur_st = initial_state.clone()
+    let cur_ev = eval_fn(cur_st.clone())
+    let has3 = cur_st.ws3_nodes.len() > 0u64
+    let eq_reqs = calc_eq_reqs_by_ws(cur_st.items.view_of(), has3)
+    let cur_m = attr_margin_for_state(
+        gem_db, cur_st, stage, cur_ev.ws_stats.view_of(), eq_reqs.view_of(), cur_ev.has_attr_violation,
+    )
+
+    if !cur_ev.has_attr_violation && cur_m.ok {
+        return RepairAttrResult {
+            state: cur_st.clone(),
+            eval: cur_ev.clone(),
+            travel_replanned: false,
+            tattoo_updated: false,
+            rare_suffix_repaired: false,
+            changed: false,
+        }
+    }
+
+    let lock_prev = match (prev_state.clone(), stage.max_respec_from_prev) {
+        (.Some(_), .Some(c)) => c == 0i32,
+        _ => false,
+    }
+    let rem_flips = remaining_travel_flips(prev_state, cur_st, stage.max_respec_from_prev)
+    let eff_lock = lock_prev || (match rem_flips { .Some(f) => f == 0i32, .None => false })
+    let prev_tm = match prev_state {
+        .Some(p) => p.travel_attrs.clone(),
+        .None => Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
+    }
+
+    let travel_replanned = false
+    let tattoo_updated = false
+    let rare_repaired = false
+    let any_changed = false
+
+    // Step 0: Free travel replanning respecting respec/flip cap.
+    if travel_nodes.len() > 0u64 {
+        let affs = affine_fn(cur_st.clone())
+        let tm_in = TravelPlanInput {
+            stage: stage.clone(),
+            allowed_weapon_classes: allowed_weapon_classes.to_vec(),
+            travel_nodes: travel_nodes.to_vec(),
+            ws_affines: affs,
+            skills: cur_st.skills.clone(),
+            prev_travel_map: prev_tm.clone(),
+            lock_prev_travel: eff_lock,
+            max_travel_flips: rem_flips,
+            attr_safety_margin: max_i32(buf, cfg.attr_safety_margin),
+            use_progression_planner: rem_flips is .None,
+            has_ws3: has3,
+        }
+        let new_tm = plan_travel_map_compute(gem_db, tm_in)
+        let plan_st = clone_state_with_travel(cur_st, new_tm)
+        let plan_ev = eval_fn(plan_st.clone())
+        let plan_m = attr_margin_for_state(
+            gem_db, plan_st, stage, plan_ev.ws_stats.view_of(), eq_reqs.view_of(), plan_ev.has_attr_violation,
+        )
+        if is_better_attr_repair(plan_m, plan_ev.clone(), cur_m, cur_ev.clone(), min_fun) {
+            cur_st = plan_st.clone()
+            cur_ev = plan_ev.clone()
+            cur_m = plan_m
+            travel_replanned = true
+            any_changed = true
+        }
+    }
+
+    let hard_needs = cur_ev.has_attr_violation || !cur_ev.legal || cur_m.has_zero_margin
+    if !hard_needs {
+        return RepairAttrResult {
+            state: cur_st.clone(),
+            eval: cur_ev.clone(),
+            travel_replanned: travel_replanned,
+            tattoo_updated: false,
+            rare_suffix_repaired: false,
+            changed: any_changed,
+        }
+    }
+
+    // Step 1: Act 4 tattoo swap when tattoos are unlocked.
+    if stage.stage_num == 4i32 && !tattoos_locked && !cur_m.ok {
+        let c0 = cur_st.campaign_choices
+        let next_cc = sebbuild.poe_types.CampaignChoices {
+            clan_relic: c0.clan_relic,
+            venom_draught: c0.venom_draught,
+            tattoo_ngamahu: if cur_m.req_str > 0i32 && cur_m.min_str < cur_m.req_str + buf { .Attr } else { c0.tattoo_ngamahu },
+            tattoo_hinekora: if cur_m.req_dex > 0i32 && cur_m.min_dex < cur_m.req_dex + buf { .Attr } else { c0.tattoo_hinekora },
+            tattoo_tasalio: if cur_m.req_int > 0i32 && cur_m.min_int < cur_m.req_int + buf { .Attr } else { c0.tattoo_tasalio },
+            goddess_of_justice: c0.goddess_of_justice,
+            karui_lesson: c0.karui_lesson,
+        }
+        if next_cc != c0 {
+            let tat_st = clone_state_with_cc(cur_st, next_cc)
+            let tat_ev = eval_fn(tat_st.clone())
+            let tat_m = attr_margin_for_state(
+                gem_db, tat_st, stage, tat_ev.ws_stats.view_of(), eq_reqs.view_of(), tat_ev.has_attr_violation,
+            )
+            if is_better_attr_repair(tat_m, tat_ev.clone(), cur_m, cur_ev.clone(), min_fun) {
+                cur_st = tat_st.clone()
+                cur_ev = tat_ev.clone()
+                cur_m = tat_m
+                tattoo_updated = true
+                any_changed = true
+            }
+        }
+    }
+
+    // Step 2: Generic rare attribute suffix repair on Act 3..Mid (within 15..65 pt cap).
+    let bud_opt = sebbuild.poe_items.stage_generic_rare_attr_budget(stage.stage_num, stage.tier)
+    let has_gen_bud = match bud_opt { .Some(b) => b > 0i32, .None => false }
+    let still_hard = cur_ev.has_attr_violation || !cur_ev.legal || cur_m.has_zero_margin
+    if still_hard && has_gen_bud {
+        let targets: [(i32, i32, i32); 2] = [
+            (cur_m.req_str + buf, cur_m.req_dex + buf, cur_m.req_int + buf),
+            (cur_m.req_str + 1i32, cur_m.req_dex + 1i32, cur_m.req_int + 1i32),
+        ]
+        for ti in 0u64..2u64 {
+            let tgt = targets[ti]
+            if rare_suffix_fn(cur_st.clone(), tgt, (cur_m.min_str, cur_m.min_dex, cur_m.min_int)) is .Some(tr_st) {
+                let tr_eq = calc_eq_reqs_by_ws(tr_st.items.view_of(), has3)
+                let tr_ev = eval_fn(tr_st.clone())
+                let tr_m = attr_margin_for_state(
+                    gem_db, tr_st.clone(), stage, tr_ev.ws_stats.view_of(), tr_eq.view_of(), tr_ev.has_attr_violation,
+                )
+                if is_better_attr_repair(tr_m, tr_ev.clone(), cur_m, cur_ev.clone(), min_fun) {
+                    cur_st = tr_st.clone()
+                    cur_ev = tr_ev.clone()
+                    cur_m = tr_m
+                    rare_repaired = true
+                    any_changed = true
+                }
+                if travel_nodes.len() > 0u64 {
+                    let tr_affs = affine_fn(tr_st.clone())
+                    let tr_tm_in = TravelPlanInput {
+                        stage: stage.clone(),
+                        allowed_weapon_classes: allowed_weapon_classes.to_vec(),
+                        travel_nodes: travel_nodes.to_vec(),
+                        ws_affines: tr_affs,
+                        skills: tr_st.skills.clone(),
+                        prev_travel_map: prev_tm.clone(),
+                        lock_prev_travel: eff_lock,
+                        max_travel_flips: rem_flips,
+                        attr_safety_margin: max_i32(buf, cfg.attr_safety_margin),
+                        use_progression_planner: rem_flips is .None,
+                        has_ws3: has3,
+                    }
+                    let tr_tm = plan_travel_map_compute(gem_db, tr_tm_in)
+                    let tr_tm_st = clone_state_with_travel(tr_st.clone(), tr_tm)
+                    let tr_tm_ev = eval_fn(tr_tm_st.clone())
+                    let tr_tm_m = attr_margin_for_state(
+                        gem_db, tr_tm_st, stage, tr_tm_ev.ws_stats.view_of(), tr_eq.view_of(), tr_tm_ev.has_attr_violation,
+                    )
+                    if is_better_attr_repair(tr_tm_m, tr_tm_ev.clone(), cur_m, cur_ev.clone(), min_fun) {
+                        cur_st = tr_tm_st.clone()
+                        cur_ev = tr_tm_ev.clone()
+                        cur_m = tr_tm_m
+                        travel_replanned = true
+                        rare_repaired = true
+                        any_changed = true
+                    }
+                }
+                if !(cur_ev.has_attr_violation || !cur_ev.legal || cur_m.has_zero_margin) {
+                    break
+                }
+            }
+        }
+    }
+
+    RepairAttrResult {
+        state: cur_st.clone(),
+        eval: cur_ev.clone(),
+        travel_replanned: travel_replanned,
+        tattoo_updated: tattoo_updated,
+        rare_suffix_repaired: rare_repaired,
+        changed: any_changed,
+    }
+}

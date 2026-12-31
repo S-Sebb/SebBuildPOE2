@@ -1,0 +1,14 @@
+Package {
+    name: "sebbuild.poe_opt_tree_rules"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "sebbuild.poe_types" },
+        Dep { name: "sebbuild.tree_engine" },
+        Dep { name: "sebbuild.poe_tree_data" },
+        Dep { name: "sebbuild.poe_mechanics" },
+        Dep { name: "sebbuild.poe_validators" },
+        Dep { name: "sebbuild.poe_jewels" },
+    ]
+}

@@ -1,0 +1,1994 @@
+// Rune presets, stage augment filling (fixing W20 stale-augments pricing bug),
+// O(1) u16 limit_id bitmask Limited-to-N deduplication, Mageblood assembly,
+// full stage gear assembly, weapon base ranking, and rare augment carry/fill.
+// Ports src/sebbuild_poe2/unified/optimizer.py (lines 4835-6938, 9264-9294).
+namespace sebbuild.poe_opt_gear_assembly
+
+// ---------------------------------------------------------------------------
+// Canonical PoE2 1.0+ Rune / Soul Core / Idol Name Constants
+// ---------------------------------------------------------------------------
+pub const RUNE_LRW: str = "Lesser Iron Rune (Weapon)"
+pub const RUNE_LGB: str = "Lesser Body Rune (Armour)"
+pub const RUNE_LRE: str = "Lesser Iron Rune (Armour)"
+pub const RUNE_LRD: str = "Lesser Desert Rune (Armour)"
+pub const RUNE_LRC: str = "Lesser Glacial Rune (Armour)"
+pub const RUNE_LRS: str = "Lesser Storm Rune (Armour)"
+pub const RUNE_BR: str = "Body Rune (Armour)"
+pub const RUNE_IRA: str = "Iron Rune (Armour)"
+pub const RUNE_DR: str = "Desert Rune (Armour)"
+pub const RUNE_CR: str = "Glacial Rune (Armour)"
+pub const RUNE_SR: str = "Storm Rune (Armour)"
+pub const RUNE_RW: str = "Iron Rune (Weapon)"
+pub const RUNE_RG: str = "Greater Iron Rune (Weapon)"
+pub const RUNE_RP: str = "Perfect Iron Rune (Weapon)"
+pub const RUNE_RE: str = "Greater Iron Rune (EV/ES)"
+pub const RUNE_RA: str = "Perfect Iron Rune (Armour)"
+pub const RUNE_GB: str = "Greater Body Rune"
+pub const RUNE_PB: str = "Perfect Body Rune"
+pub const RUNE_GA: str = "Greater Iron Rune (Armour)"
+pub const RUNE_GD: str = "Greater Desert Rune (Armour)"
+pub const RUNE_GC: str = "Greater Glacial Rune (Armour)"
+pub const RUNE_GS: str = "Greater Storm Rune (Armour)"
+pub const RUNE_RD: str = "Perfect Desert Rune"
+pub const RUNE_RC: str = "Perfect Glacial Rune"
+pub const RUNE_RS: str = "Perfect Storm Rune"
+pub const RUNE_ST: str = "Soul Core of Tacati"
+pub const RUNE_IS: str = "Idol of Sirrius"
+pub const RUNE_FC: str = "Farrul's Rune of the Chase"
+pub const RUNE_PES: str = "Perfect Iron Rune (EV/ES)"
+pub const RUNE_SAQ: str = "Saqawal's Rune of the Sky"
+pub const RUNE_FEN: str = "Fenumus' Rune of Agony"
+pub const RUNE_GG: str = "Greater Glacial Rune (Weapon)"
+
+pub const MAGIC_MB_PREFIX: str = "Mageblood ["
+
+// Slot order: (Weapon, Body, Helmet, Gloves, Boots).
+pub struct RunePreset {
+    pub weapon: Vec<str>,
+    pub body: Vec<str>,
+    pub helmet: Vec<str>,
+    pub gloves: Vec<str>,
+    pub boots: Vec<str>,
+}
+
+pub struct RunePresetEntry {
+    pub tier: sebbuild.poe_types.StageTier,
+    pub profile: str,
+    pub weapon: [str; 2],
+    pub body: [str; 2],
+    pub helmet: str,
+    pub gloves: str,
+    pub boots: str,
+}
+
+// Mirror of Python `_RUNE_PRESETS` (14 entries; empty string denotes unused second slot).
+pub const RUNE_PRESETS: [RunePresetEntry; 14] = [
+    RunePresetEntry { tier: .Early, profile: "balanced",    weapon: [RUNE_RW, RUNE_RW], body: [RUNE_RE, ""],      helmet: RUNE_RE, gloves: RUNE_RE, boots: RUNE_RE },
+    RunePresetEntry { tier: .Early, profile: "res_focus",   weapon: [RUNE_RW, RUNE_RW], body: [RUNE_GD, ""],      helmet: RUNE_GD, gloves: RUNE_GC, boots: RUNE_GS },
+    RunePresetEntry { tier: .Early, profile: "life_focus",  weapon: [RUNE_RW, RUNE_RW], body: [RUNE_GB, ""],      helmet: RUNE_GB, gloves: RUNE_GB, boots: RUNE_GB },
+    RunePresetEntry { tier: .Mid,   profile: "balanced",    weapon: [RUNE_RG, RUNE_RG], body: [RUNE_RE, RUNE_GB], helmet: RUNE_GB, gloves: RUNE_RE, boots: RUNE_GB },
+    RunePresetEntry { tier: .Mid,   profile: "res_focus",   weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GD, RUNE_GC], helmet: RUNE_GD, gloves: RUNE_GC, boots: RUNE_GS },
+    RunePresetEntry { tier: .Mid,   profile: "life_focus",  weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GB, RUNE_GB], helmet: RUNE_GB, gloves: RUNE_GB, boots: RUNE_GB },
+    RunePresetEntry { tier: .Late,  profile: "balanced",    weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GA, RUNE_GB], helmet: RUNE_GD, gloves: RUNE_GC, boots: RUNE_GS },
+    RunePresetEntry { tier: .Late,  profile: "life_focus",  weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GB, RUNE_GB], helmet: RUNE_GB, gloves: RUNE_GB, boots: RUNE_GS },
+    RunePresetEntry { tier: .Late,  profile: "chaos_focus", weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GA, RUNE_ST], helmet: RUNE_GD, gloves: RUNE_GC, boots: RUNE_GS },
+    RunePresetEntry { tier: .Late,  profile: "crit_focus",  weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GA, RUNE_GB], helmet: RUNE_GD, gloves: RUNE_IS, boots: RUNE_FC },
+    RunePresetEntry { tier: .Chase, profile: "balanced",    weapon: [RUNE_RP, RUNE_RP], body: [RUNE_RA, RUNE_PES], helmet: RUNE_RD, gloves: RUNE_IS, boots: RUNE_RS },
+    RunePresetEntry { tier: .Chase, profile: "life_focus",  weapon: [RUNE_RP, RUNE_RP], body: [RUNE_PB, RUNE_PB], helmet: RUNE_PB, gloves: RUNE_PB, boots: RUNE_RS },
+    RunePresetEntry { tier: .Chase, profile: "chaos_focus", weapon: [RUNE_RP, RUNE_RP], body: [RUNE_RA, RUNE_ST], helmet: RUNE_RD, gloves: RUNE_IS, boots: RUNE_RS },
+    RunePresetEntry { tier: .Chase, profile: "crit_focus",  weapon: [RUNE_RP, RUNE_RP], body: [RUNE_RA, RUNE_PES], helmet: RUNE_RD, gloves: RUNE_IS, boots: RUNE_FC },
+]
+
+fn preset_from_entry(e: RunePresetEntry) -> RunePreset {
+    let w = Vec.new<str>()
+    if e.weapon[0].len() > 0u64 { w.push(e.weapon[0].clone()) }
+    if e.weapon[1].len() > 0u64 { w.push(e.weapon[1].clone()) }
+    let b = Vec.new<str>()
+    if e.body[0].len() > 0u64 { b.push(e.body[0].clone()) }
+    if e.body[1].len() > 0u64 { b.push(e.body[1].clone()) }
+    let h = Vec.new<str>()
+    if e.helmet.len() > 0u64 { h.push(e.helmet.clone()) }
+    let g = Vec.new<str>()
+    if e.gloves.len() > 0u64 { g.push(e.gloves.clone()) }
+    let bo = Vec.new<str>()
+    if e.boots.len() > 0u64 { bo.push(e.boots.clone()) }
+    RunePreset { weapon: w, body: b, helmet: h, gloves: g, boots: bo }
+}
+
+pub fn lookup_rune_preset(tier: sebbuild.poe_types.StageTier, rune_profile: str) -> RunePreset {
+    let prof = sebbuild.poe_types.norm_key(rune_profile)
+    for i in 0u64..14u64 {
+        let e = RUNE_PRESETS[i]
+        if e.tier == tier && e.profile == prof {
+            return preset_from_entry(e)
+        }
+    }
+    for i in 0u64..14u64 {
+        let e = RUNE_PRESETS[i]
+        if e.tier == tier && e.profile == "balanced" {
+            return preset_from_entry(e)
+        }
+    }
+    RunePreset { weapon: [], body: [], helmet: [], gloves: [], boots: [] }
+}
+
+// ---------------------------------------------------------------------------
+// Augment Slot & Level Compatibility Helpers
+// ---------------------------------------------------------------------------
+pub fn res_rune_for_level(elem: str, char_lv: i32) -> str {
+    let e = sebbuild.poe_types.norm_key(elem)
+    if e == "fire" {
+        if char_lv >= 50i32 { RUNE_RD }
+        else if char_lv >= 30i32 { RUNE_GD }
+        else if char_lv >= 15i32 { RUNE_DR }
+        else { RUNE_LRD }
+    } else if e == "cold" {
+        if char_lv >= 50i32 { RUNE_RC }
+        else if char_lv >= 30i32 { RUNE_GC }
+        else if char_lv >= 15i32 { RUNE_CR }
+        else { RUNE_LRC }
+    } else {
+        if char_lv >= 50i32 { RUNE_RS }
+        else if char_lv >= 30i32 { RUNE_GS }
+        else if char_lv >= 15i32 { RUNE_SR }
+        else { RUNE_LRS }
+    }
+}
+
+fn is_armour_subslot_ga(st: str) -> bool {
+    st == "armour" || st == "body" || st == "body armour" || st == "helmet" ||
+    st == "gloves" || st == "boots" || st == "focus" || st == "shield" ||
+    st == "tower shield" || st == "buckler" || st == "targe" || st == "crest shield"
+}
+
+fn is_shield_class_ga(cls: str) -> bool {
+    cls == "Shields" || cls == "Bucklers" || cls == "Tower Shields" || cls == "Crest Shields" || cls == "Targes"
+}
+
+fn is_caster_weapon_ga(cls: str) -> bool {
+    cls == "Wands" || cls == "Staves" || cls == "Sceptres"
+}
+
+fn is_martial_weapon_ga(cls: str) -> bool {
+    sebbuild.poe_items.is_weapon_class(cls) && !is_caster_weapon_ga(cls)
+}
+
+pub fn augment_slot_compatible(aug_slot: str, item_class: str, add_mask: u16) -> bool {
+    let st = sebbuild.poe_types.norm_key(aug_slot)
+    if st == "trap" {
+        return false
+    }
+    if is_armour_subslot_ga(st) {
+        if st == "armour" && sebbuild.poe_items.is_armour_class(item_class) { return true }
+        if (st == "body" || st == "body armour") && (item_class == "Body Armours" || (add_mask & sebbuild.poe_items.ADD_SLOT_BODY) != 0u16) { return true }
+        if st == "helmet" && (item_class == "Helmets" || (add_mask & sebbuild.poe_items.ADD_SLOT_HELMET) != 0u16) { return true }
+        if st == "gloves" && (item_class == "Gloves" || (add_mask & sebbuild.poe_items.ADD_SLOT_GLOVES) != 0u16) { return true }
+        if st == "boots" && (item_class == "Boots" || (add_mask & sebbuild.poe_items.ADD_SLOT_BOOTS) != 0u16) { return true }
+        if st == "focus" && (item_class == "Foci" || (add_mask & sebbuild.poe_items.ADD_SLOT_FOCUS) != 0u16) { return true }
+        if (st == "shield" || st == "tower shield" || st == "buckler" || st == "targe" || st == "crest shield") &&
+           (is_shield_class_ga(item_class) || (add_mask & sebbuild.poe_items.ADD_SLOT_SHIELD) != 0u16) {
+            return true
+        }
+        return false
+    }
+    if st == "weapon" { return is_martial_weapon_ga(item_class) || (add_mask & sebbuild.poe_items.ADD_SLOT_WEAPON) != 0u16 }
+    if st == "caster" { return is_caster_weapon_ga(item_class) }
+    if st == "bow" { return item_class == "Bows" }
+    if st == "crossbow" { return item_class == "Crossbows" }
+    if st == "dagger" { return item_class == "Daggers" }
+    if st == "claw" { return item_class == "Claws" }
+    if st == "flail" { return item_class == "Flails" }
+    if st == "one hand mace" { return item_class == "One Hand Maces" }
+    if st == "one hand sword" { return item_class == "One Hand Swords" }
+    if st == "one hand axe" { return item_class == "One Hand Axes" }
+    if st == "two hand mace" { return item_class == "Two Hand Maces" }
+    if st == "two hand sword" { return item_class == "Two Hand Swords" }
+    if st == "two hand axe" { return item_class == "Two Hand Axes" }
+    if st == "sword" { return item_class == "One Hand Swords" || item_class == "Two Hand Swords" }
+    if st == "quarterstaff" { return item_class == "Quarterstaves" }
+    if st == "spear" { return item_class == "Spears" }
+    if st == "talisman" { return item_class == "Talismans" }
+    if st == "wand" { return item_class == "Wands" }
+    if st == "staff" { return item_class == "Staves" }
+    if st == "sceptre" { return item_class == "Sceptres" }
+    false
+}
+
+pub fn find_augment_for_item(
+    db: sebbuild.poe_items.ItemDatabase,
+    aug_name: str,
+    item_class: str,
+    add_mask: u16,
+) -> Option<u16> {
+    let norm = sebbuild.poe_types.norm_key(aug_name)
+    if db.augment_by_key.lookup_str(norm) is .Some(id) {
+        if id.to_u64() < db.augments.len() && augment_slot_compatible(db.augments[id.to_u64()].slot_type, item_class, add_mask) {
+            return .Some(id)
+        }
+    }
+    let pref = if item_class == "Body Armours" { "body" }
+               else if item_class == "Helmets" { "helmet" }
+               else if item_class == "Gloves" { "gloves" }
+               else if item_class == "Boots" { "boots" }
+               else if item_class == "Foci" { "focus" }
+               else if is_shield_class_ga(item_class) { "shield" }
+               else if is_martial_weapon_ga(item_class) { "weapon" }
+               else if is_caster_weapon_ga(item_class) { "caster" }
+               else { "" }
+    if pref.len() > 0u64 {
+        if db.augment_by_name_slot.lookup_str("${norm}\t${pref}") is .Some(id) {
+            if id.to_u64() < db.augments.len() {
+                return .Some(id)
+            }
+        }
+    }
+    if db.augment_by_name.lookup_str(norm) is .Some(id) {
+        if id.to_u64() < db.augments.len() && augment_slot_compatible(db.augments[id.to_u64()].slot_type, item_class, add_mask) {
+            return .Some(id)
+        }
+    }
+    for i in 0u64..db.augments.len() {
+        let a = db.augments[i]
+        if sebbuild.poe_types.norm_key(a.name) == norm && augment_slot_compatible(a.slot_type, item_class, add_mask) {
+            return .Some(i.to_u16())
+        }
+    }
+    .None
+}
+
+fn find_any_augment_id(db: sebbuild.poe_items.ItemDatabase, aug_name: str) -> Option<u16> {
+    let norm = sebbuild.poe_types.norm_key(aug_name)
+    if db.augment_by_key.lookup_str(norm) is .Some(id) {
+        return .Some(id)
+    }
+    db.augment_by_name.lookup_str(norm)
+}
+
+pub fn augment_level_req(db: sebbuild.poe_items.ItemDatabase, aug_name: str, item_class: str) -> i32 {
+    match find_augment_for_item(db, aug_name, item_class, 0u16) {
+        .Some(id) => db.augments[id.to_u64()].level_req,
+        .None => match find_any_augment_id(db, aug_name) {
+            .Some(id2) => db.augments[id2.to_u64()].level_req,
+            .None => 999i32,
+        },
+    }
+}
+
+pub fn rune_allowed_on(
+    db: sebbuild.poe_items.ItemDatabase,
+    aug_name: str,
+    item_class: str,
+    char_lv: i32,
+    add_mask: u16,
+) -> bool {
+    match find_augment_for_item(db, aug_name, item_class, add_mask) {
+        .Some(id) => db.augments[id.to_u64()].level_req <= char_lv,
+        .None => false,
+    }
+}
+
+pub fn is_limited_augment(db: sebbuild.poe_items.ItemDatabase, aug_name: str) -> bool {
+    match find_any_augment_id(db, aug_name) {
+        .Some(id) => db.augments[id.to_u64()].limit > 0i32 && db.augments[id.to_u64()].limit < 99i32,
+        .None => false,
+    }
+}
+
+pub fn rune_fallback_candidates(
+    db: sebbuild.poe_items.ItemDatabase,
+    item_class: str,
+    tier: sebbuild.poe_types.StageTier,
+    char_lv: i32,
+    is_campaign: bool,
+    ci_es_mode: bool,
+    tri_ele: bool,
+    has_armour: bool,
+) -> Vec<str> {
+    let out = Vec.new<str>()
+    if item_class == "Wands" || item_class == "Sceptres" || item_class == "Staves" {
+        let prefixes = Vec.new<str>()
+        if char_lv < 15i32 {
+            prefixes.push("Lesser ")
+        } else if char_lv < 30i32 {
+            prefixes.push("")
+            prefixes.push("Lesser ")
+        } else if is_campaign || tier == .Early || tier == .Mid || tier == .Late {
+            prefixes.push("Greater ")
+            prefixes.push("")
+            prefixes.push("Lesser ")
+        } else {
+            prefixes.push("Perfect ")
+            prefixes.push("Greater ")
+            prefixes.push("")
+            prefixes.push("Lesser ")
+        }
+        let bases = Vec.new<str>()
+        let sfx = if item_class == "Sceptres" {
+            bases.push("Robust Rune")
+            bases.push("Adept Rune")
+            bases.push("Resolve Rune")
+            "(Caster)"
+        } else {
+            if tri_ele {
+                bases.push("Desert Rune")
+                bases.push("Glacial Rune")
+                bases.push("Storm Rune")
+                bases.push("Iron Rune")
+            } else {
+                bases.push("Iron Rune")
+                bases.push("Desert Rune")
+                bases.push("Glacial Rune")
+                bases.push("Storm Rune")
+            }
+            if item_class == "Wands" { "(Wand)" } else { "(Staff)" }
+        }
+        for pfx in prefixes {
+            for b in bases {
+                let cand = "${pfx}${b} ${sfx}"
+                if !is_limited_augment(db, cand) && rune_allowed_on(db, cand, item_class, char_lv, 0u16) && !out.contains(cand) {
+                    out.push(cand)
+                }
+            }
+        }
+        if out.is_empty() {
+            for a in db.augments {
+                if a.aug_type == "Rune" && a.limit <= 0i32 && a.level_req <= char_lv &&
+                   augment_slot_compatible(a.slot_type, item_class, 0u16) && !out.contains(a.name) {
+                    out.push(a.name.clone())
+                }
+            }
+        }
+        return out
+    }
+
+    let is_weapon = sebbuild.poe_items.is_weapon_class(item_class)
+    if char_lv < 15i32 {
+        if is_weapon {
+            out.push(RUNE_LRW.clone())
+            out.push(RUNE_LRW.clone())
+            out.push(RUNE_LRW.clone())
+        } else {
+            out.push(RUNE_LGB.clone())
+            out.push(RUNE_LRE.clone())
+            out.push(RUNE_LRD.clone())
+            out.push(RUNE_LRC.clone())
+            out.push(RUNE_LRS.clone())
+        }
+        return out
+    }
+    if char_lv < 30i32 {
+        if is_weapon {
+            out.push(RUNE_RW.clone())
+            out.push(RUNE_RW.clone())
+            out.push(RUNE_LRW.clone())
+        } else {
+            out.push(RUNE_BR.clone())
+            out.push(RUNE_IRA.clone())
+            out.push(RUNE_DR.clone())
+            out.push(RUNE_CR.clone())
+            out.push(RUNE_SR.clone())
+            out.push(RUNE_LGB.clone())
+            out.push(RUNE_LRE.clone())
+        }
+        return out
+    }
+    if is_campaign && char_lv < 50i32 {
+        if is_weapon {
+            out.push(RUNE_RG.clone())
+            out.push(RUNE_RG.clone())
+            out.push(RUNE_RW.clone())
+            out.push(RUNE_GG.clone())
+        } else {
+            out.push(RUNE_GB.clone())
+            out.push(RUNE_RE.clone())
+            out.push(RUNE_GD.clone())
+            out.push(RUNE_GC.clone())
+            out.push(RUNE_GS.clone())
+            out.push(RUNE_BR.clone())
+            out.push(RUNE_IRA.clone())
+        }
+        return out
+    }
+    if is_campaign || tier == .Early || tier == .Mid {
+        if is_weapon {
+            out.push(RUNE_RG.clone())
+            out.push(RUNE_RG.clone())
+            out.push(RUNE_RW.clone())
+            out.push(RUNE_GG.clone())
+        } else {
+            out.push(RUNE_RE.clone())
+            out.push(RUNE_GB.clone())
+            out.push(RUNE_GD.clone())
+            out.push(RUNE_GC.clone())
+            out.push(RUNE_GS.clone())
+            out.push(RUNE_RE.clone())
+        }
+        return out
+    }
+    if !is_campaign && tier == .Late {
+        if is_weapon {
+            if tri_ele {
+                out.push(RUNE_SAQ.clone())
+                out.push(RUNE_FEN.clone())
+                out.push(RUNE_GG.clone())
+            }
+            out.push(RUNE_RG.clone())
+            out.push(RUNE_RW.clone())
+            out.push(RUNE_RP.clone())
+            out.push(RUNE_GG.clone())
+            return out
+        }
+        if ci_es_mode {
+            out.push(RUNE_RE.clone())
+            out.push(RUNE_GB.clone())
+            out.push(RUNE_GA.clone())
+            out.push(RUNE_PES.clone())
+            out.push(RUNE_RA.clone())
+            out.push(RUNE_PB.clone())
+            out.push(RUNE_GD.clone())
+            out.push(RUNE_GC.clone())
+            out.push(RUNE_GS.clone())
+            return out
+        }
+        if item_class == "Gloves" { out.push(RUNE_IS.clone()) }
+        if item_class == "Boots" { out.push(RUNE_FC.clone()) }
+        if has_armour { out.push(RUNE_GA.clone()) }
+        out.push(RUNE_RE.clone())
+        out.push(RUNE_GB.clone())
+        out.push(RUNE_GD.clone())
+        out.push(RUNE_GC.clone())
+        out.push(RUNE_GS.clone())
+        if !has_armour { out.push(RUNE_PES.clone()) }
+        out.push(RUNE_RA.clone())
+        out.push(RUNE_PB.clone())
+        return out
+    }
+    if is_weapon {
+        if tri_ele {
+            out.push(RUNE_SAQ.clone())
+            out.push(RUNE_FEN.clone())
+            out.push(RUNE_GG.clone())
+        }
+        out.push(RUNE_RP.clone())
+        out.push(RUNE_RG.clone())
+        out.push(RUNE_RW.clone())
+        return out
+    }
+    if ci_es_mode {
+        out.push(RUNE_PES.clone())
+        if has_armour { out.push(RUNE_RA.clone()) }
+        out.push(RUNE_RE.clone())
+        out.push(RUNE_PB.clone())
+        out.push(RUNE_GB.clone())
+        out.push(RUNE_RD.clone())
+        out.push(RUNE_RC.clone())
+        out.push(RUNE_RS.clone())
+        return out
+    }
+    if item_class == "Gloves" { out.push(RUNE_IS.clone()) }
+    if item_class == "Boots" { out.push(RUNE_FC.clone()) }
+    if has_armour { out.push(RUNE_RA.clone()) } else { out.push(RUNE_PES.clone()) }
+    out.push(RUNE_PB.clone())
+    out.push(RUNE_RE.clone())
+    out.push(RUNE_GB.clone())
+    out.push(RUNE_RD.clone())
+    out.push(RUNE_RC.clone())
+    out.push(RUNE_RS.clone())
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Per-Weapon-Set O(1) u16 limit_id Bitmask Tracker (for Limited-to-N Augments)
+// ---------------------------------------------------------------------------
+pub struct WsLimitTracker {
+    pub ws_bits: [sebbuild.poe_gear_synth.LimitBitSet256; 3],
+    pub ws_counts: [std.Map<u16, i32>; 3],
+}
+
+pub fn WsLimitTracker.new() -> WsLimitTracker {
+    WsLimitTracker {
+        ws_bits: [
+            sebbuild.poe_gear_synth.LimitBitSet256.empty(),
+            sebbuild.poe_gear_synth.LimitBitSet256.empty(),
+            sebbuild.poe_gear_synth.LimitBitSet256.empty(),
+        ],
+        ws_counts: [
+            std.Map.new<u16, i32>(),
+            std.Map.new<u16, i32>(),
+            std.Map.new<u16, i32>(),
+        ],
+    }
+}
+
+pub fn slot_ws_mask(slot: sebbuild.poe_types.ItemSlot) -> u8 {
+    match slot {
+        .Weapon1 | .Offhand1 => 1u8,
+        .Weapon2 | .Offhand2 => 2u8,
+        .Weapon3 | .Offhand3 => 4u8,
+        _ => 7u8,
+    }
+}
+
+pub fn WsLimitTracker.can_fit(t: WsLimitTracker, ws_mask: u8, limit_id: u16, limit: i32) -> bool {
+    if limit <= 0i32 || limit >= 99i32 {
+        return true
+    }
+    for ws in 0u64..3u64 {
+        if ((ws_mask >> ws.to_u8()) & 1u8) == 0u8 { continue }
+        if limit == 1i32 && limit_id.to_u64() < sebbuild.poe_gear_synth.MAX_LIMIT_IDS {
+            if t.ws_bits[ws].has(limit_id) {
+                return false
+            }
+        } else {
+            let cur = t.ws_counts[ws].get_view(limit_id) ?? 0i32
+            if cur >= limit {
+                return false
+            }
+        }
+    }
+    true
+}
+
+pub fn WsLimitTracker.record(mut t: WsLimitTracker, ws_mask: u8, limit_id: u16, limit: i32) {
+    if limit <= 0i32 || limit >= 99i32 {
+        return
+    }
+    for ws in 0u64..3u64 {
+        if ((ws_mask >> ws.to_u8()) & 1u8) == 0u8 { continue }
+        if limit_id.to_u64() < sebbuild.poe_gear_synth.MAX_LIMIT_IDS {
+            t.ws_bits[ws].set(limit_id)
+        }
+        let cur = t.ws_counts[ws].get_view(limit_id) ?? 0i32
+        t.ws_counts[ws].insert(limit_id, cur + 1i32)
+    }
+}
+
+fn can_fit_with_delta(
+    t: WsLimitTracker,
+    delta_bits: sebbuild.poe_gear_synth.LimitBitSet256,
+    delta_counts: std.Map<u16, i32>,
+    ws_mask: u8,
+    limit_id: u16,
+    limit: i32,
+) -> bool {
+    if limit <= 0i32 || limit >= 99i32 {
+        return true
+    }
+    if limit == 1i32 && limit_id.to_u64() < sebbuild.poe_gear_synth.MAX_LIMIT_IDS {
+        if delta_bits.has(limit_id) {
+            return false
+        }
+        return t.can_fit(ws_mask, limit_id, 1i32)
+    }
+    let dc = delta_counts.get_view(limit_id) ?? 0i32
+    for ws in 0u64..3u64 {
+        if ((ws_mask >> ws.to_u8()) & 1u8) == 0u8 { continue }
+        let cur = t.ws_counts[ws].get_view(limit_id) ?? 0i32
+        if cur + dc >= limit {
+            return false
+        }
+    }
+    true
+}
+
+// Price a list of augment names directly using `poe_economy.estimate_socketable_cost_div`.
+pub fn estimate_augments_cost_div(econ: sebbuild.poe_economy.EconomyDb, augs: [str]) -> f64 {
+    let total: f64 = 0.0
+    for an in augs {
+        let ic = sebbuild.poe_economy.estimate_socketable_cost_div(econ, an)
+        total = total + ic.div
+    }
+    total
+}
+
+fn item_is_only_soul_cores(it: sebbuild.poe_types.LiteralItem) -> bool {
+    let nm = sebbuild.poe_types.norm_key(it.name)
+    if std.text.contains(nm, "atziri's splendour") {
+        return true
+    }
+    for ln in it.unique_lines {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if std.text.contains(low, "can only socket soul cores") {
+            return true
+        }
+    }
+    false
+}
+
+fn item_explicit_lines(it: sebbuild.poe_types.LiteralItem) -> Vec<str> {
+    let out = Vec.new<str>()
+    for a in it.affixes {
+        out.push(a.text.clone())
+    }
+    for ln in it.unique_lines {
+        out.push(ln.clone())
+    }
+    out
+}
+
+fn item_has_bejewelled(it: sebbuild.poe_types.LiteralItem, bdef: sebbuild.poe_types.BaseItemDef) -> bool {
+    sebbuild.poe_validators.is_bejewelled_base(bdef.base_name, bdef.implicit_lines.view_of()) ||
+    sebbuild.poe_validators.is_bejewelled_base(it.base_name, it.implicit_lines_override.view_of())
+}
+
+fn slot_apply_order_rank(slot: sebbuild.poe_types.ItemSlot) -> i32 {
+    match slot {
+        .Weapon1 => 0i32,
+        .Offhand1 => 1i32,
+        .Weapon2 => 2i32,
+        .Offhand2 => 3i32,
+        .Weapon3 => 4i32,
+        .Offhand3 => 5i32,
+        .Body => 6i32,
+        .Helmet => 7i32,
+        .Gloves => 8i32,
+        .Boots => 9i32,
+        .Amulet => 10i32,
+        .Ring1 => 11i32,
+        .Ring2 => 12i32,
+        .Belt => 13i32,
+        _ => 14i32,
+    }
+}
+
+pub struct ApplyRunesConfig {
+    pub archetype: str = "ev_es",
+    pub rune_profile: str = "balanced",
+    pub weapon_style: str = "phys_crit",
+    pub ci_es_mode: bool = false,
+    pub es_hybrid_mode: bool = false,
+    pub fill_all_unique_sockets: bool = false,
+}
+
+fn build_slot_desired_runes(
+    slot: sebbuild.poe_types.ItemSlot,
+    bdef: sebbuild.poe_types.BaseItemDef,
+    stage: sebbuild.poe_types.StageSpec,
+    preset: RunePreset,
+    cfg: ApplyRunesConfig,
+    only_sc: bool,
+    db: sebbuild.poe_items.ItemDatabase,
+) -> Vec<str> {
+    let desired = Vec.new<str>()
+    let is_campaign = stage.is_campaign()
+    let tier = stage.tier
+    let is_ele_wstyle = cfg.weapon_style == "tri_ele_crit" || cfg.weapon_style == "ele_as_crit"
+    let tri_ele = !is_campaign && (tier == .Late || tier == .Chase) && is_ele_wstyle
+
+    if only_sc {
+        let sc_pref: [str; 15] = [
+            "Soul Core of Citaqualotl (Armour)",
+            "Soul Core of Tacati (Armour)",
+            "Soul Core of Cholotl (Armour)",
+            "Soul Core of Atmohua (Armour)",
+            "Soul Core of Zantipi (Armour)",
+            "Soul Core of Topotante (Armour)",
+            "Soul Core of Opiloti (Armour)",
+            "Soul Core of Tzamoto (Armour)",
+            "Soul Core of Puhuarte (Armour)",
+            "Soul Core of Ticaba (Armour)",
+            "Soul Core of Xopec (Armour)",
+            "Soul Core of Opiloti (Helmet)",
+            "Soul Core of Tzamoto (Helmet)",
+            "Soul Core of Ticaba (Body Armour)",
+            "Soul Core of Tacati",
+        ]
+        for s in sc_pref {
+            if find_any_augment_id(db, s) is .Some(_) {
+                desired.push(s.clone())
+            }
+        }
+        for a in db.augments {
+            if a.aug_type == "SoulCore" || std.text.contains(sebbuild.poe_types.norm_key(a.name), "soul core") {
+                if !desired.contains(a.name) {
+                    desired.push(a.name.clone())
+                }
+            }
+        }
+        return desired
+    }
+
+    match slot {
+        .Weapon1 | .Offhand1 | .Weapon2 | .Offhand2 | .Weapon3 | .Offhand3 => {
+            for r in preset.weapon { desired.push(r.clone()) }
+            let fbs = rune_fallback_candidates(db, bdef.item_class, tier, stage.char_lv, is_campaign, false, tri_ele, true)
+            for r in fbs { desired.push(r.clone()) }
+        }
+        _ => {
+            let no_base_ar = bdef.base_armour == 0.0 && (bdef.base_evasion > 0.0 || bdef.base_es > 0.0)
+            let is_eves_body = slot == .Body && !is_campaign && (tier == .Late || tier == .Chase) &&
+                               (cfg.archetype == "ev_es" || cfg.archetype == "es" || no_base_ar)
+            let slot_pref = match slot {
+                .Body => preset.body.clone(),
+                .Helmet => preset.helmet.clone(),
+                .Gloves => preset.gloves.clone(),
+                .Boots => preset.boots.clone(),
+                _ => Vec.new<str>(),
+            }
+            if is_eves_body {
+                slot_pref = Vec.new<str>()
+                if cfg.rune_profile == "life_focus" && !(cfg.ci_es_mode || cfg.es_hybrid_mode) {
+                    slot_pref.push(RUNE_PB.clone())
+                    slot_pref.push(RUNE_PB.clone())
+                } else if cfg.rune_profile == "chaos_focus" && !cfg.ci_es_mode {
+                    slot_pref.push(RUNE_PES.clone())
+                    slot_pref.push(RUNE_ST.clone())
+                } else {
+                    slot_pref.push(RUNE_PES.clone())
+                    slot_pref.push(RUNE_PES.clone())
+                }
+            } else if no_base_ar {
+                let repl_r = if !is_campaign && (tier == .Late || tier == .Chase) { RUNE_PES } else { RUNE_RE }
+                for i in 0u64..slot_pref.len() {
+                    if slot_pref[i] == RUNE_RA { slot_pref[i] = repl_r.clone() }
+                }
+            }
+            for r in slot_pref { desired.push(r.clone()) }
+            let fbs = rune_fallback_candidates(
+                db, bdef.item_class, tier, stage.char_lv, is_campaign,
+                cfg.ci_es_mode || cfg.es_hybrid_mode, false, !no_base_ar,
+            )
+            for r in fbs {
+                if no_base_ar && r == RUNE_RA { continue }
+                desired.push(r.clone())
+            }
+        }
+    }
+    desired
+}
+
+// Fill ordinary Artificer sockets (and eligible innate unique sockets) with level-legal,
+// non-duplicate Runes/Soul Cores.
+// FIX W20 BUG #1: When filling remaining Soul Cores on `only_sc` uniques, price `chosen`
+// (the sliced/retained augment list actually kept) instead of stale `it.augments`!
+pub fn apply_stage_runes(
+    mut items: Vec<sebbuild.poe_types.LiteralItem>,
+    db: sebbuild.poe_items.ItemDatabase,
+    cat: sebbuild.poe_catalog.Catalog,
+    econ: sebbuild.poe_economy.EconomyDb,
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: ApplyRunesConfig,
+) {
+    // Campaign Act 1 (char_lv <= 15) has no Artificer rune sockets.
+    if stage.is_campaign() && stage.char_lv <= 15i32 {
+        return
+    }
+    let tier = stage.tier
+    let is_campaign = stage.is_campaign()
+    let is_ele_wstyle = cfg.weapon_style == "tri_ele_crit" || cfg.weapon_style == "ele_as_crit"
+
+    let preset = if is_campaign {
+        if stage.char_lv >= 45i32 {
+            RunePreset { weapon: [RUNE_RG, RUNE_RG], body: [RUNE_RE, RUNE_GB], helmet: [RUNE_GB], gloves: [RUNE_RE], boots: [RUNE_GB] }
+        } else if stage.char_lv >= 30i32 {
+            RunePreset { weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GB, RUNE_RE], helmet: [RUNE_GB], gloves: [RUNE_RE], boots: [RUNE_GB] }
+        } else if stage.char_lv >= 15i32 {
+            RunePreset { weapon: [RUNE_RW, RUNE_RW], body: [RUNE_BR, RUNE_IRA], helmet: [RUNE_BR], gloves: [RUNE_IRA], boots: [RUNE_BR] }
+        } else {
+            RunePreset { weapon: [RUNE_LRW, RUNE_LRW], body: [RUNE_LGB, RUNE_LRE], helmet: [RUNE_LGB], gloves: [RUNE_LRE], boots: [RUNE_LGB] }
+        }
+    } else {
+        let p = lookup_rune_preset(tier, cfg.rune_profile)
+        if (tier == .Late || tier == .Chase) && is_ele_wstyle {
+            p.weapon = [RUNE_SAQ, RUNE_FEN, RUNE_GG]
+        } else if (tier == .Late || tier == .Chase) && cfg.rune_profile == "crit_focus" {
+            p.weapon = [RUNE_RP, RUNE_RP]
+        }
+        if cfg.ci_es_mode || cfg.es_hybrid_mode {
+            if tier == .Late || tier == .Chase {
+                let bp = Vec.new<str>()
+                if cfg.ci_es_mode || cfg.archetype == "ev_es" || cfg.archetype == "es" || cfg.archetype == "ev" {
+                    bp.push(RUNE_PES.clone())
+                    bp.push(RUNE_PES.clone())
+                } else {
+                    bp.push(RUNE_RA.clone())
+                    bp.push(RUNE_PES.clone())
+                }
+                p.body = bp
+                if cfg.ci_es_mode { p.helmet = [RUNE_PES] }
+                if tier == .Chase { p.gloves = [RUNE_IS] }
+            }
+        }
+        p
+    }
+
+    // Reserve Limited-to-N augments already on non-Rare items first.
+    let tracker = WsLimitTracker.new()
+    for it in items {
+        if it.rarity == .Rare || it.augments.is_empty() { continue }
+        let ws_mask = slot_ws_mask(it.slot)
+        for aug in it.augments {
+            if find_any_augment_id(db, aug) is .Some(aid) {
+                let ad = db.augments[aid.to_u64()]
+                if ad.limit > 0i32 && ad.limit < 99i32 {
+                    tracker.record(ws_mask, ad.limit_id, ad.limit)
+                }
+            }
+        }
+    }
+
+    // Sort slot indices in deterministic weapon-first order.
+    let order = Vec.with_capacity<u64>(items.len())
+    for i in 0u64..items.len() { order.push(i) }
+    for i in 1u64..order.len() {
+        let key_idx = order[i]
+        let key_rank = slot_apply_order_rank(items[key_idx].slot)
+        let j = i
+        while j > 0u64 && slot_apply_order_rank(items[order[j - 1u64]].slot) > key_rank {
+            order[j] = order[j - 1u64]
+            j = j - 1u64
+        }
+        order[j] = key_idx
+    }
+
+    let slot_cap_opt = sebbuild.poe_economy.tier_per_slot_cap_div(tier)
+
+    for idx in order {
+        let it = sebbuild.poe_gear_synth.clone_literal_item(items[idx])
+        if it.rarity != .Rare && it.rarity != .Unique { continue }
+        let .Some(bdef) = sebbuild.poe_catalog.get_base_def(cat, it.base_name) else { continue }
+        let is_rare = it.rarity == .Rare
+        let only_sc = item_is_only_soul_cores(it)
+        let innate_cap = if !is_rare { it.socket_count } else { 0i32 }
+        if !is_rare && only_sc && innate_cap <= 0i32 && std.text.contains(sebbuild.poe_types.norm_key(it.name), "atziri's splendour") {
+            innate_cap = 6i32
+        }
+        if !is_rare && !cfg.fill_all_unique_sockets && (innate_cap <= 0i32 || it.augments.len().to_i32() >= innate_cap) {
+            continue
+        }
+        let is_bj = item_has_bejewelled(it, bdef)
+        let .Some(caps) = sebbuild.poe_validators.get_augment_socket_caps(
+            bdef.item_class, it.slot.as_str(), innate_cap, bdef.base_name, is_bj,
+        ) else { continue }
+
+        let cap = if is_rare {
+            let base_cap = if it.corrupted { caps.1 } else { caps.0 }
+            let cur_len = it.augments.len().to_i32()
+            if cur_len > base_cap { cur_len } else { base_cap }
+        } else if innate_cap > 0i32 {
+            if innate_cap < caps.2 { innate_cap } else { caps.2 }
+        } else {
+            let cur_len = it.augments.len().to_i32()
+            if cur_len > caps.0 { cur_len } else { caps.0 }
+        }
+        if cap <= 0i32 || (!is_rare && it.augments.len().to_i32() >= cap) { continue }
+
+        let ws_mask = slot_ws_mask(it.slot)
+        let exp_lines = if !is_rare { item_explicit_lines(it) } else { Vec.new<str>() }
+        let add_mask = if !is_rare { sebbuild.poe_items.parse_additional_augment_slot_mask(exp_lines.view_of()) } else { 0u16 }
+        let desired = build_slot_desired_runes(it.slot, bdef, stage, preset, cfg, only_sc, db)
+
+        let chosen = Vec.new<str>()
+        if !is_rare {
+            let keep_n = if it.augments.len().to_i32() < cap { it.augments.len() } else { cap.to_u64() }
+            for k in 0u64..keep_n {
+                chosen.push(it.augments[k].clone())
+            }
+        }
+        let delta_bits = sebbuild.poe_gear_synth.LimitBitSet256.empty()
+        let delta_counts = std.Map.new<u16, i32>()
+
+        if only_sc {
+            let base_u_div: f64 = if it.cost_div > 0.0 { it.cost_div } else { 0.0 }
+            let sc_needed = cap - chosen.len().to_i32()
+            let compat_unlim_name = Vec.new<str>()
+            let compat_unlim_cost = Vec.new<f64>()
+            let compat_lim_name = Vec.new<str>()
+            let compat_lim_cost = Vec.new<f64>()
+            let compat_lim_id = Vec.new<u16>()
+
+            for sc_name in desired {
+                if !rune_allowed_on(db, sc_name, bdef.item_class, stage.char_lv, add_mask) { continue }
+                let .Some(aid) = find_augment_for_item(db, sc_name, bdef.item_class, add_mask) else { continue }
+                let ad = db.augments[aid.to_u64()]
+                if ad.level_req > stage.char_lv { continue }
+                if !is_rare && !ad.can_socket_in_unique { continue }
+                let unit_div: f64 = sebbuild.poe_economy.estimate_socketable_cost_div(econ, sc_name).div
+                if ad.limit > 0i32 && ad.limit < 99i32 {
+                    if can_fit_with_delta(tracker, delta_bits, delta_counts, ws_mask, ad.limit_id, ad.limit) {
+                        compat_lim_name.push(sc_name.clone())
+                        compat_lim_cost.push(unit_div)
+                        compat_lim_id.push(ad.limit_id)
+                    }
+                } else {
+                    compat_unlim_name.push(sc_name.clone())
+                    compat_unlim_cost.push(unit_div)
+                }
+            }
+
+            // Try filling all remaining sockets with one affordable unlimited Soul Core.
+            let picked_unlim = ""
+            if sc_needed > 0i32 {
+                // W20 FIX: base cost is ALWAYS priced from `chosen` (the actually retained augments)!
+                let chosen_cost: f64 = estimate_augments_cost_div(econ, chosen.view_of())
+                for ui in 0u64..compat_unlim_name.len() {
+                    let cand_name = compat_unlim_name[ui]
+                    let unit_c: f64 = compat_unlim_cost[ui]
+                    let total_soc: f64 = chosen_cost + unit_c * sc_needed.to_f64()
+                    let fits = match slot_cap_opt {
+                        .Some(sc_cap) => base_u_div + total_soc <= sc_cap + 1e-6,
+                        .None => true,
+                    }
+                    if fits {
+                        picked_unlim = cand_name.clone()
+                        break
+                    }
+                }
+            }
+
+            if picked_unlim.len() > 0u64 {
+                for _k in 0i32..sc_needed {
+                    chosen.push(picked_unlim.clone())
+                }
+            } else if sc_needed > 0i32 {
+                // W20 FIX: price `chosen` accurately (NOT stale `it.augments`!) before mixing Limit-1 Soul Cores.
+                let cur_cost_est: f64 = if !chosen.is_empty() {
+                    estimate_augments_cost_div(econ, chosen.view_of())
+                } else {
+                    0.0
+                }
+                // Sort limited Soul Cores by ascending unit price.
+                let lim_ord = Vec.with_capacity<u64>(compat_lim_name.len())
+                for li in 0u64..compat_lim_name.len() { lim_ord.push(li) }
+                for li in 1u64..lim_ord.len() {
+                    let key_i = lim_ord[li]
+                    let key_c: f64 = compat_lim_cost[key_i]
+                    let j = li
+                    while j > 0u64 && compat_lim_cost[lim_ord[j - 1u64]] > key_c {
+                        lim_ord[j] = lim_ord[j - 1u64]
+                        j = j - 1u64
+                    }
+                    lim_ord[j] = key_i
+                }
+                for li in lim_ord {
+                    if chosen.len().to_i32() >= cap { break }
+                    let sc_nm = compat_lim_name[li]
+                    let u_div: f64 = compat_lim_cost[li]
+                    let lid = compat_lim_id[li]
+                    if !can_fit_with_delta(tracker, delta_bits, delta_counts, ws_mask, lid, 1i32) { continue }
+                    let fits = match slot_cap_opt {
+                        .Some(sc_cap) => base_u_div + cur_cost_est + u_div <= sc_cap + 1e-6,
+                        .None => true,
+                    }
+                    if !fits { continue }
+                    chosen.push(sc_nm.clone())
+                    if lid.to_u64() < sebbuild.poe_gear_synth.MAX_LIMIT_IDS {
+                        delta_bits.set(lid)
+                    }
+                    let dc = delta_counts.get_view(lid) ?? 0i32
+                    delta_counts.insert(lid, dc + 1i32)
+                    cur_cost_est = cur_cost_est + u_div
+                }
+                // Fill remaining with cheapest affordable unlimited Soul Core.
+                let rem_sc = cap - chosen.len().to_i32()
+                if rem_sc > 0i32 && !compat_unlim_name.is_empty() {
+                    let best_ui = 0u64
+                    let best_uc: f64 = compat_unlim_cost[0u64]
+                    for ui in 1u64..compat_unlim_name.len() {
+                        if compat_unlim_cost[ui] < best_uc {
+                            best_uc = compat_unlim_cost[ui]
+                            best_ui = ui
+                        }
+                    }
+                    let cheap_sc = compat_unlim_name[best_ui]
+                    for _k in 0i32..rem_sc {
+                        let fits = match slot_cap_opt {
+                            .Some(sc_cap) => base_u_div + cur_cost_est + best_uc <= sc_cap + 1e-6,
+                            .None => true,
+                        }
+                        if !fits { break }
+                        chosen.push(cheap_sc.clone())
+                        cur_cost_est = cur_cost_est + best_uc
+                    }
+                }
+            }
+        } else {
+            let base_u_div: f64 = if !is_rare && it.cost_div > 0.0 { it.cost_div } else { 0.0 }
+            let cur_cost_est: f64 = if !is_rare && !chosen.is_empty() {
+                estimate_augments_cost_div(econ, chosen.view_of())
+            } else {
+                0.0
+            }
+            for rune_name in desired {
+                if chosen.len().to_i32() >= cap { break }
+                let .Some(aid) = find_augment_for_item(db, rune_name, bdef.item_class, add_mask) else { continue }
+                let ad = db.augments[aid.to_u64()]
+                if ad.level_req > stage.char_lv { continue }
+                if !is_rare {
+                    if !ad.can_socket_in_unique { continue }
+                    let u_div: f64 = sebbuild.poe_economy.estimate_socketable_cost_div(econ, rune_name).div
+                    let fits = match slot_cap_opt {
+                        .Some(sc_cap) => base_u_div + cur_cost_est + u_div <= sc_cap + 1e-6,
+                        .None => true,
+                    }
+                    if !fits { continue }
+                }
+                if ad.limit > 0i32 && ad.limit < 99i32 {
+                    if !can_fit_with_delta(tracker, delta_bits, delta_counts, ws_mask, ad.limit_id, ad.limit) {
+                        continue
+                    }
+                    if ad.limit_id.to_u64() < sebbuild.poe_gear_synth.MAX_LIMIT_IDS {
+                        delta_bits.set(ad.limit_id)
+                    }
+                    let dc = delta_counts.get_view(ad.limit_id) ?? 0i32
+                    delta_counts.insert(ad.limit_id, dc + 1i32)
+                }
+                if !is_rare {
+                    cur_cost_est = cur_cost_est + sebbuild.poe_economy.estimate_socketable_cost_div(econ, rune_name).div
+                }
+                chosen.push(rune_name.clone())
+            }
+        }
+
+        // Check if augments actually changed.
+        let same = it.augments.len() == chosen.len()
+        if same {
+            for k in 0u64..chosen.len() {
+                if it.augments[k] != chosen[k] {
+                    same = false
+                    break
+                }
+            }
+        }
+        if same {
+            if is_rare {
+                for an in chosen {
+                    if find_any_augment_id(db, an) is .Some(aid) {
+                        let ad = db.augments[aid.to_u64()]
+                        if ad.limit > 0i32 && ad.limit < 99i32 {
+                            tracker.record(ws_mask, ad.limit_id, ad.limit)
+                        }
+                    }
+                }
+            }
+            continue
+        }
+
+        let orig_ilvl = it.ilvl
+        let orig_req_lv = it.req_lv
+        it.augments = chosen
+        it.augment_ids = []
+        let finalized_opt: Option<sebbuild.poe_types.LiteralItem> = try {
+            let f = sebbuild.poe_items.finalize_item(db, mut it, orig_req_lv, false)?
+            .Some(f)
+        } catch {
+            sebbuild.poe_items.ItemError { .. } => .None,
+        }
+        if finalized_opt is .Some(fin) {
+            if !is_campaign {
+                fin.ilvl = orig_ilvl
+            }
+            for an in fin.augments {
+                if find_any_augment_id(db, an) is .Some(aid) {
+                    let ad = db.augments[aid.to_u64()]
+                    if ad.limit > 0i32 && ad.limit < 99i32 {
+                        tracker.record(ws_mask, ad.limit_id, ad.limit)
+                    }
+                }
+            }
+            items[idx] = fin
+        } else if is_rare {
+            for an in items[idx].augments {
+                if find_any_augment_id(db, an) is .Some(aid) {
+                    let ad = db.augments[aid.to_u64()]
+                    if ad.limit > 0i32 && ad.limit < 99i32 {
+                        tracker.record(ws_mask, ad.limit_id, ad.limit)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Deduplicate Limited-to-N Augments using u16 limit_id Bitmask
+// ---------------------------------------------------------------------------
+pub fn dedup_limited_augments(
+    mut items: Vec<sebbuild.poe_types.LiteralItem>,
+    db: sebbuild.poe_items.ItemDatabase,
+    cat: sebbuild.poe_catalog.Catalog,
+    stage: sebbuild.poe_types.StageSpec,
+    priority_slot: Option<sebbuild.poe_types.ItemSlot>,
+    ci_es_mode: bool,
+    tri_ele: bool,
+) -> i32 {
+    // Build deterministic order: non-Rare items first, then priority_slot, then remaining slots.
+    let order = Vec.with_capacity<u64>(items.len())
+    for i in 0u64..items.len() {
+        if items[i].rarity != .Rare {
+            order.push(i)
+        }
+    }
+    if priority_slot is .Some(ps) {
+        for i in 0u64..items.len() {
+            if items[i].slot == ps && !order.contains(i) {
+                order.push(i)
+            }
+        }
+    }
+    for i in 0u64..items.len() {
+        if !order.contains(i) {
+            order.push(i)
+        }
+    }
+
+    let tracker = WsLimitTracker.new()
+    let replaced_count = 0i32
+
+    for idx in order {
+        if items[idx].augments.is_empty() { continue }
+        let ws_mask = slot_ws_mask(items[idx].slot)
+        let bdef_opt = sebbuild.poe_catalog.get_base_def(cat, items[idx].base_name)
+        let only_sc = item_is_only_soul_cores(items[idx])
+        let is_uniq = items[idx].rarity == .Unique
+        let new_augs = Vec.new<str>()
+        let changed = false
+
+        for rn in items[idx].augments {
+            let aid_opt = find_any_augment_id(db, rn)
+            match aid_opt {
+                .None => {
+                    new_augs.push(rn.clone())
+                }
+                .Some(aid) => {
+                    let ad = db.augments[aid.to_u64()]
+                    if ad.limit <= 0i32 || ad.limit >= 99i32 {
+                        new_augs.push(rn.clone())
+                    } else if tracker.can_fit(ws_mask, ad.limit_id, ad.limit) {
+                        new_augs.push(rn.clone())
+                        tracker.record(ws_mask, ad.limit_id, ad.limit)
+                    } else {
+                        changed = true
+                        replaced_count = replaced_count + 1i32
+                        if bdef_opt is .Some(bdef) {
+                            if only_sc {
+                                for a in db.augments {
+                                    if a.aug_type == "SoulCore" && (a.limit <= 0i32 || a.limit >= 99i32) &&
+                                       a.level_req <= stage.char_lv &&
+                                       augment_slot_compatible(a.slot_type, bdef.item_class, 0u16) &&
+                                       (!is_uniq || a.can_socket_in_unique) {
+                                        new_augs.push(a.name.clone())
+                                        break
+                                    }
+                                }
+                            } else {
+                                let has_ar = !(bdef.base_armour == 0.0 && (bdef.base_evasion > 0.0 || bdef.base_es > 0.0))
+                                let fbs = rune_fallback_candidates(
+                                    db, bdef.item_class, stage.tier, stage.char_lv,
+                                    stage.is_campaign(), ci_es_mode, tri_ele, has_ar,
+                                )
+                                for fb in fbs {
+                                    if find_augment_for_item(db, fb, bdef.item_class, 0u16) is .Some(fb_id) {
+                                        let fa = db.augments[fb_id.to_u64()]
+                                        if (fa.limit <= 0i32 || fa.limit >= 99i32) &&
+                                           fa.level_req <= stage.char_lv &&
+                                           (!is_uniq || fa.can_socket_in_unique) {
+                                            new_augs.push(fb.clone())
+                                            break
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if changed {
+            let it_copy = sebbuild.poe_gear_synth.clone_literal_item(items[idx])
+            let orig_ilvl = it_copy.ilvl
+            let orig_req_lv = it_copy.req_lv
+            it_copy.augments = new_augs.clone()
+            it_copy.augment_ids = []
+            let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
+                let f = sebbuild.poe_items.finalize_item(db, mut it_copy, orig_req_lv, false)?
+                .Some(f)
+            } catch {
+                sebbuild.poe_items.ItemError { .. } => .None,
+            }
+            if fin_opt is .Some(fin) {
+                if !stage.is_campaign() { fin.ilvl = orig_ilvl }
+                items[idx] = fin
+            } else {
+                let raw = sebbuild.poe_gear_synth.clone_literal_item(items[idx])
+                raw.augments = new_augs
+                items[idx] = raw
+            }
+        }
+    }
+    replaced_count
+}
+
+// ---------------------------------------------------------------------------
+// Mageblood Legacy Encoding & Assembly
+// ---------------------------------------------------------------------------
+pub fn mageblood_legacy_key(legacies: [str]) -> str {
+    let b = std.bytes.Bytes.with_capacity(64u64)
+    b.push_str(MAGIC_MB_PREFIX)
+    for i in 0u64..legacies.len() {
+        if i > 0u64 { b.push_str(",") }
+        b.push_str(legacies[i])
+    }
+    b.push_str("]")
+    b.to_str() ?? "Mageblood"
+}
+
+pub fn parse_mageblood_legacy_key(name: str) -> Option<Vec<str>> {
+    if !name.starts_with(MAGIC_MB_PREFIX) || !name.ends_with("]") {
+        return .None
+    }
+    let inner = name[MAGIC_MB_PREFIX.len()..(name.len() - 1u64)].clone()
+    let parts = std.text.split(inner, ",")
+    let out = Vec.new<str>()
+    for p in parts {
+        let t = p.trim()
+        if t.len() > 0u64 {
+            out.push(t.clone())
+        }
+    }
+    if out.len() != 4u64 {
+        return .None
+    }
+    .Some(out)
+}
+
+pub fn build_unified_mageblood(
+    udb: sebbuild.poe_uniques.UniqueDb,
+    tier: sebbuild.poe_types.StageTier,
+    slot: sebbuild.poe_types.ItemSlot,
+    legacies: [str],
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    if tier != .Chase && legacies.len() != 4u64 {
+        return .None
+    }
+    let .Some(mb_id) = udb.get_id("Mageblood") else { return .None }
+    let .Some(mb_e) = udb.get_entry_view(mb_id) else { return .None }
+    let chosen_legs = if legacies.len() == 4u64 {
+        let v = Vec.with_capacity<str>(4u64)
+        for l in legacies { v.push(l.clone()) }
+        v
+    } else {
+        let v = Vec.new<str>()
+        v.push("Diamond")
+        v.push("Diamond")
+        v.push("Silver")
+        v.push("Bismuth")
+        v
+    }
+
+    let distinct = Vec.new<str>()
+    for l in chosen_legs {
+        if !distinct.contains(l) {
+            distinct.push(l.clone())
+        }
+    }
+    let n_dups = 4i32 - distinct.len().to_i32()
+    let dup_eff: f64 = sebbuild.poe_uniques.MAGEBLOOD_DUPLICATE_EFFECT_CAP
+    let mult: f64 = 1.0 + n_dups.to_f64() * (dup_eff / 100.0)
+    let lines = Vec.new<str>()
+    let gstats = Vec.new<sebbuild.poe_types.StatDelta>()
+    for dnm in distinct {
+        for ld in udb.mageblood_legacies {
+            if ld.short_name == dnm {
+                lines.push(ld.effect.clone())
+                for sk in ld.stat_keys {
+                    if sebbuild.poe_types.stat_id_from_name(sk.key) is .Some(sid) {
+                        gstats.push(sebbuild.poe_types.StatDelta { id: sid, val: sk.value * mult })
+                    }
+                }
+                break
+            }
+        }
+    }
+    lines.push("All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have")
+
+    let imp_ov = Vec.new<str>()
+    imp_ov.push("Has 3 Charm Slots")
+    imp_ov.push("20% of Flask Recovery applied Instantly")
+
+    let price_div: f64 = if n_dups >= 2i32 {
+        if mb_e.market_price_div > 450.0 { mb_e.market_price_div } else { 450.0 }
+    } else {
+        if mb_e.market_price_div > 250.0 { mb_e.market_price_div } else { 250.0 }
+    }
+
+    .Some(sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: mb_e.base_name.clone(),
+        unique_id: mb_id.to_i32(),
+        ilvl: 82i32,
+        quality: 0i32,
+        socket_count: 0i32,
+        unique_lines: lines,
+        global_stats: gstats,
+        req_lv: mb_e.req_lv,
+        implicit_lines_override: imp_ov,
+        notes: "Mageblood (${n_dups} dup, +${dup_eff}%/dup, 3 charm slots)",
+        cost_div: price_div,
+        price_source: .Table,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Weapon Base Ranking (class-agnostic phys+ele DPS * crit * speed blend)
+// ---------------------------------------------------------------------------
+pub fn attrs_jointly_satisfiable(
+    req_s: i32, req_d: i32, req_i: i32,
+    fixed_s: i32, fixed_d: i32, fixed_i: i32,
+    travel_pts: i32,
+) -> bool {
+    let need_s = if req_s > fixed_s { req_s - fixed_s } else { 0i32 }
+    let need_d = if req_d > fixed_d { req_d - fixed_d } else { 0i32 }
+    let need_i = if req_i > fixed_i { req_i - fixed_i } else { 0i32 }
+    need_s + need_d + need_i <= travel_pts
+}
+
+fn weapon_rank_score(b: sebbuild.poe_types.BaseItemDef) -> f64 {
+    let phys_dps: f64 = 0.5 * (b.phys_min + b.phys_max) * b.base_aps
+    let ele_dps: f64 = 0.5 * (
+        b.cold_min + b.cold_max +
+        b.fire_min + b.fire_max +
+        b.light_min + b.light_max +
+        b.chaos_min + b.chaos_max
+    ) * b.base_aps
+    let c_pos: f64 = if b.base_crit > 0.0 { b.base_crit } else { 0.0 }
+    let crit_factor: f64 = 1.0 + c_pos / 100.0 * 1.35
+    let aps_c: f64 = if b.base_aps > 0.3 { b.base_aps } else { 0.3 }
+    let speed_factor: f64 = std.f64.pow(aps_c, 0.35)
+    (phys_dps + ele_dps) * crit_factor * speed_factor
+}
+
+fn sort_bases_desc_by_score(mut bases: Vec<sebbuild.poe_types.BaseItemDef>) {
+    for i in 1u64..bases.len() {
+        let cur = bases[i].clone()
+        let cs: f64 = weapon_rank_score(cur)
+        let j = i
+        while j > 0u64 && weapon_rank_score(bases[j - 1u64]) < cs {
+            bases[j] = bases[j - 1u64].clone()
+            j = j - 1u64
+        }
+        bases[j] = cur
+    }
+}
+
+fn str_in_ga(xs: [str], target: str) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}
+
+pub fn rank_weapon_bases(
+    bases: [sebbuild.poe_types.BaseItemDef],
+    fit_attrs: Option<(i32, i32, i32)>,
+    joint_budget: Option<(i32, i32, i32, i32)>,
+    limit: i32,
+    required_bases: [str],
+) -> Vec<sebbuild.poe_types.BaseItemDef> {
+    if bases.is_empty() {
+        return []
+    }
+    let pool = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    let seen_pool = std.Set.new<str>()
+    for b in bases {
+        if seen_pool.contains_str(b.base_name) { continue }
+        let ok = true
+        if fit_attrs is .Some((ms, md, mi)) {
+            if b.req_str > ms || b.req_dex > md || b.req_int > mi {
+                ok = false
+            }
+        }
+        if ok && joint_budget is .Some((fs, fd, fi, tp)) {
+            if !attrs_jointly_satisfiable(b.req_str, b.req_dex, b.req_int, fs, fd, fi, tp) {
+                ok = false
+            }
+        }
+        if ok {
+            seen_pool.insert(b.base_name.clone())
+            pool.push(b.clone())
+        }
+    }
+    if pool.is_empty() {
+        for b in bases {
+            if !seen_pool.contains_str(b.base_name) {
+                seen_pool.insert(b.base_name.clone())
+                pool.push(b.clone())
+            }
+        }
+    }
+    sort_bases_desc_by_score(mut pool)
+
+    let out = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    let seen_out = std.Set.new<str>()
+    for b in pool {
+        if str_in_ga(required_bases, b.base_name) && !seen_out.contains_str(b.base_name) {
+            seen_out.insert(b.base_name.clone())
+            out.push(b.clone())
+        }
+    }
+    let eff_lim = if limit < 1i32 { 1i32 } else { limit }
+    let lim_u = eff_lim.to_u64()
+    for b in pool {
+        if out.len() >= lim_u { break }
+        if !seen_out.contains_str(b.base_name) {
+            seen_out.insert(b.base_name.clone())
+            out.push(b.clone())
+        }
+    }
+    // Breadth pass: top crit outliers, top APS outliers, and distinct weapon classes.
+    if eff_lim >= 4i32 {
+        let cap_u = (eff_lim + 2i32).to_u64()
+        let by_crit = pool.clone()
+        for i in 1u64..by_crit.len() {
+            let cur = by_crit[i].clone()
+            let j = i
+            while j > 0u64 && (by_crit[j - 1u64].base_crit < cur.base_crit ||
+                (by_crit[j - 1u64].base_crit == cur.base_crit && weapon_rank_score(by_crit[j - 1u64]) < weapon_rank_score(cur))) {
+                by_crit[j] = by_crit[j - 1u64].clone()
+                j = j - 1u64
+            }
+            by_crit[j] = cur
+        }
+        let added_c = 0i32
+        for b in by_crit {
+            if added_c >= 2i32 || out.len() >= cap_u { break }
+            if !seen_out.contains_str(b.base_name) {
+                seen_out.insert(b.base_name.clone())
+                out.push(b.clone())
+            }
+            added_c = added_c + 1i32
+        }
+        let by_aps = pool.clone()
+        for i in 1u64..by_aps.len() {
+            let cur = by_aps[i].clone()
+            let j = i
+            while j > 0u64 && (by_aps[j - 1u64].base_aps < cur.base_aps ||
+                (by_aps[j - 1u64].base_aps == cur.base_aps && weapon_rank_score(by_aps[j - 1u64]) < weapon_rank_score(cur))) {
+                by_aps[j] = by_aps[j - 1u64].clone()
+                j = j - 1u64
+            }
+            by_aps[j] = cur
+        }
+        let added_a = 0i32
+        for b in by_aps {
+            if added_a >= 2i32 || out.len() >= cap_u { break }
+            if !seen_out.contains_str(b.base_name) {
+                seen_out.insert(b.base_name.clone())
+                out.push(b.clone())
+            }
+            added_a = added_a + 1i32
+        }
+        let seen_cls = std.Set.new<str>()
+        for b in pool {
+            if out.len() >= cap_u { break }
+            if !seen_cls.contains_str(b.item_class) {
+                seen_cls.insert(b.item_class.clone())
+                if !seen_out.contains_str(b.base_name) {
+                    seen_out.insert(b.base_name.clone())
+                    out.push(b.clone())
+                }
+            }
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Carry or Fill Rare Augments
+// ---------------------------------------------------------------------------
+pub fn carry_or_fill_rare_augments(
+    db: sebbuild.poe_items.ItemDatabase,
+    slot: sebbuild.poe_types.ItemSlot,
+    bdef: sebbuild.poe_types.BaseItemDef,
+    cur_it: Option<view sebbuild.poe_types.LiteralItem>,
+    stage: sebbuild.poe_types.StageSpec,
+) -> Vec<str> {
+    let is_bj = sebbuild.poe_validators.is_bejewelled_base(bdef.base_name, bdef.implicit_lines.view_of())
+    let .Some(caps) = sebbuild.poe_validators.get_augment_socket_caps(
+        bdef.item_class, slot.as_str(), 0i32, bdef.base_name, is_bj,
+    ) else { return [] }
+    let cap = caps.0
+    if cap <= 0i32 { return [] }
+    let kept = Vec.new<str>()
+    let cur_len = 0i32
+    if cur_it is .Some(it) {
+        cur_len = it.augments.len().to_i32()
+        for an in it.augments {
+            if kept.len().to_i32() >= cap { break }
+            if rune_allowed_on(db, an, bdef.item_class, stage.char_lv, 0u16) {
+                kept.push(an.clone())
+            }
+        }
+    }
+    if kept.len().to_i32() < cap && (stage.require_full_runes || cur_len > kept.len().to_i32()) {
+        let fbs = rune_fallback_candidates(
+            db, bdef.item_class, stage.tier, stage.char_lv,
+            stage.is_campaign(), false, false, true,
+        )
+        for rn in fbs {
+            if kept.len().to_i32() >= cap { break }
+            if rune_allowed_on(db, rn, bdef.item_class, stage.char_lv, 0u16) {
+                kept.push(rn.clone())
+            }
+        }
+    }
+    kept
+}
+
+// ---------------------------------------------------------------------------
+// Full Stage Item Assembly
+// ---------------------------------------------------------------------------
+pub struct AssembleParams {
+    pub archetype: str = "ev_es",
+    pub weapon_base: str = "",
+    pub dual_wield: bool = false,
+    pub offhand_weapon_base: str = "",
+    pub unique_overrides: Vec<(sebbuild.poe_types.ItemSlot, str)> = [],
+    pub amulet_base: str = "",
+    pub ring1_base: str = "",
+    pub ring2_base: str = "",
+    pub belt_base: str = "",
+    pub need_mana_leech: bool = true,
+    pub need_life_leech: bool = false,
+    pub anoint_node: i32 = 0i32,
+    pub anoint_name: str = "",
+    pub rune_profile: str = "balanced",
+    pub max_attrs: Option<(i32, i32, i32)> = .None,
+    pub weapon_style: str = "phys_crit",
+    pub ci_es_mode: bool = false,
+    pub es_hybrid_mode: bool = false,
+    pub chaos_mana_leech_active: bool = false,
+}
+
+fn find_override(ov: [(sebbuild.poe_types.ItemSlot, str)], slot: sebbuild.poe_types.ItemSlot) -> str {
+    for (sl, nm) in ov {
+        if sl == slot { return nm.clone() }
+    }
+    ""
+}
+
+fn has_override(ov: [(sebbuild.poe_types.ItemSlot, str)], name: str) -> bool {
+    for (_sl, nm) in ov {
+        if nm == name { return true }
+    }
+    false
+}
+
+fn legal_jewellery_bases_sorted(
+    cat: sebbuild.poe_catalog.Catalog,
+    item_class: str,
+    max_lv: i32,
+    ci_es_mode: bool,
+) -> Vec<str> {
+    let out = Vec.new<str>()
+    let bases = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    for b in cat.bases {
+        if b.item_class != item_class || b.req_lv > max_lv { continue }
+        if cat.unsupported_bases.contains_str(b.base_name) || cat.ephemeral_bases.contains_str(b.base_name) { continue }
+        if ci_es_mode && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
+        bases.push(b.clone())
+    }
+    for i in 1u64..bases.len() {
+        let cur = bases[i].clone()
+        let j = i
+        while j > 0u64 && bases[j - 1u64].req_lv < cur.req_lv {
+            bases[j] = bases[j - 1u64].clone()
+            j = j - 1u64
+        }
+        bases[j] = cur
+    }
+    for b in bases { out.push(b.base_name.clone()) }
+    out
+}
+
+fn pick_jewellery_base(
+    cat: sebbuild.poe_catalog.Catalog,
+    req: str,
+    pool: [str],
+    idx: u64,
+    fallback: str,
+    max_lv: i32,
+    ci_es_mode: bool,
+) -> str {
+    if req.len() > 0u64 && !(ci_es_mode && sebbuild.poe_uniques.is_ci_fatal_base(req)) {
+        if sebbuild.poe_catalog.get_base_def(cat, req) is .Some(b) {
+            if b.req_lv <= max_lv { return req.clone() }
+        }
+    }
+    if idx < pool.len() { return pool[idx].clone() }
+    if !pool.is_empty() { return pool[0u64].clone() }
+    fallback.clone()
+}
+
+fn build_override_unique(
+    cat: sebbuild.poe_catalog.Catalog,
+    udb: sebbuild.poe_uniques.UniqueDb,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot,
+    name: str,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    if name.is_empty() { return .None }
+    if slot == .Belt && name.starts_with("Mageblood") {
+        let legs = match parse_mageblood_legacy_key(name) {
+            .Some(l) => l,
+            .None => Vec.new<str>(),
+        }
+        return build_unified_mageblood(udb, stage.tier, slot, legs.view_of())
+    }
+    let legal = sebbuild.poe_catalog.legal_uniques_for_stage(cat, slot, spec, stage)
+    let found = for u in legal {
+        if u.name == name {
+            break true
+        }
+    } else {
+        false
+    }
+    if !found { return .None }
+    if name == "Original Sin" { return .Some(sebbuild.poe_catalog.make_original_sin(cat, slot, 20i32)) }
+    if name == "Cradle of Blood" { return .Some(sebbuild.poe_catalog.make_cradle_of_blood(cat, slot)) }
+    if name == "Belmund's Bane" { return .Some(sebbuild.poe_catalog.make_belmunds_bane(cat, slot)) }
+    if name == "Greentusk" { return .Some(sebbuild.poe_catalog.make_greentusk(cat, slot)) }
+    if name == "Valako's Roar" { return .Some(sebbuild.poe_catalog.make_valakos_roar(cat, slot)) }
+    if name == "Blood Price" { return .Some(sebbuild.poe_catalog.make_blood_price(cat, stage.tier, slot)) }
+    if name == "Oro's Sacrifice" { return .Some(sebbuild.poe_catalog.make_oros_sacrifice(cat, stage.tier, slot)) }
+    let .Some(uid) = udb.get_id(name) else { return .None }
+    let .Some(ue) = udb.get_entry_view(uid) else { return .None }
+    .Some(sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Unique,
+        name: ue.name_en.clone(),
+        base_name: ue.base_name.clone(),
+        unique_id: uid.to_i32(),
+        ilvl: stage.ilvl_cap,
+        quality: 0i32,
+        socket_count: ue.innate_sockets,
+        unique_lines: ue.explicit_lines.clone(),
+        req_lv: ue.req_lv,
+        implicit_lines_override: ue.implicit_lines.clone(),
+        cost_div: ue.market_price_div,
+        price_source: .Table,
+    })
+}
+
+fn weapon_is_two_hand(cls: str) -> bool {
+    sebbuild.poe_uniques.is_two_hand_weapon_class(cls)
+}
+
+fn weapon_is_ele_dominated(w1: sebbuild.poe_types.LiteralItem) -> bool {
+    let edps: f64 = 0.5 * (
+        w1.local.fire_min + w1.local.fire_max +
+        w1.local.cold_min + w1.local.cold_max +
+        w1.local.light_min + w1.local.light_max
+    ) * w1.local.aps
+    let pdps: f64 = 0.5 * (w1.local.phys_min + w1.local.phys_max) * w1.local.aps
+    edps > pdps
+}
+
+fn make_rare_slot_item(
+    cat: sebbuild.poe_catalog.Catalog,
+    slot: sebbuild.poe_types.ItemSlot,
+    base_name: str,
+    stage: sebbuild.poe_types.StageSpec,
+    archetype: str,
+    anoint_node: i32,
+    anoint_name: str,
+    suffs: [str],
+) -> Option<sebbuild.poe_types.LiteralItem> needs { std.sys.Fs } {
+    sebbuild.poe_catalog.build_stage_rare_item(
+        cat, slot, base_name, stage, archetype, "", anoint_node, anoint_name, suffs,
+    )
+}
+
+fn push_armour_suffixes(mut out: Vec<str>, tier: sebbuild.poe_types.StageTier, slot: sebbuild.poe_types.ItemSlot, ci_es_mode: bool) {
+    if tier == .Early || tier == .Mid {
+        match slot {
+            .Body => out.push("fire_res"),
+            .Helmet => out.push("cold_res"),
+            .Boots => out.push("light_res"),
+            _ => {}
+        }
+    } else if tier == .Late || tier == .Chase {
+        match slot {
+            .Body => { out.push("fire_res"); out.push("cold_res"); out.push("light_res") }
+            .Helmet => {
+                out.push("cold_res")
+                if ci_es_mode { out.push("int") } else { out.push("light_res") }
+            }
+            .Gloves => { out.push("attack_speed"); out.push("crit_chance") }
+            .Boots => { out.push("light_res"); out.push("fire_res"); out.push("cold_res") }
+            _ => {}
+        }
+    }
+}
+
+pub fn assemble_stage_items(
+    cat: sebbuild.poe_catalog.Catalog,
+    db: sebbuild.poe_items.ItemDatabase,
+    udb: sebbuild.poe_uniques.UniqueDb,
+    econ: sebbuild.poe_economy.EconomyDb,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    params: AssembleParams,
+) -> Vec<sebbuild.poe_types.LiteralItem> needs { std.sys.Fs } {
+    let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let tier = stage.tier
+    let max_lv = if stage.ilvl_cap < stage.char_lv { stage.ilvl_cap } else { stage.char_lv }
+
+    // Deduplicate identical Ring1/Ring2 unique overrides & push Original Sin to Ring2.
+    let eff_ov = Vec.new<(sebbuild.poe_types.ItemSlot, str)>()
+    let r1_ov = find_override(params.unique_overrides.view_of(), .Ring1)
+    let r2_ov = find_override(params.unique_overrides.view_of(), .Ring2)
+    if r1_ov.len() > 0u64 && r1_ov == r2_ov { r2_ov = "" }
+    if r1_ov == "Original Sin" && r2_ov.is_empty() {
+        r2_ov = r1_ov
+        r1_ov = ""
+    }
+    for (sl, nm) in params.unique_overrides {
+        if sl == .Ring1 || sl == .Ring2 { continue }
+        eff_ov.push((sl, nm.clone()))
+    }
+    if r1_ov.len() > 0u64 { eff_ov.push((.Ring1, r1_ov)) }
+    if r2_ov.len() > 0u64 { eff_ov.push((.Ring2, r2_ov)) }
+
+    // 1. Weapon1 (and optional dual-wield Offhand1)
+    let w1_name = find_override(eff_ov.view_of(), .Weapon1)
+    let w1_opt: Option<sebbuild.poe_types.LiteralItem> = if w1_name.len() > 0u64 {
+        build_override_unique(cat, udb, spec, stage, .Weapon1, w1_name)
+    } else {
+        .None
+    }
+    let eff_wbase = params.weapon_base.clone()
+    if eff_wbase.is_empty() {
+        let wbs = sebbuild.poe_catalog.legal_weapon_bases(cat, spec, stage)
+        if !wbs.is_empty() { eff_wbase = wbs[0u64].base_name.clone() }
+    }
+    let empty_suffs: [str; 0] = []
+    if w1_opt is .None && eff_wbase.len() > 0u64 {
+        w1_opt = make_rare_slot_item(cat, .Weapon1, eff_wbase, stage, params.archetype, 0i32, "", empty_suffs)
+    }
+    let w1_cls = ""
+    let w1_ele_dom = params.weapon_style == "tri_ele_crit" || params.weapon_style == "ele_as_crit"
+    if w1_opt is .Some(w1_it) {
+        if sebbuild.poe_catalog.get_base_def(cat, w1_it.base_name) is .Some(wb) {
+            w1_cls = wb.item_class.clone()
+        }
+        if weapon_is_ele_dominated(w1_it) { w1_ele_dom = true }
+        items.push(w1_it)
+    }
+
+    if params.dual_wield && spec.dual_wield_allowed && !weapon_is_two_hand(w1_cls) {
+        let oh1_name = find_override(eff_ov.view_of(), .Offhand1)
+        let oh1_opt: Option<sebbuild.poe_types.LiteralItem> = if oh1_name.len() > 0u64 {
+            build_override_unique(cat, udb, spec, stage, .Offhand1, oh1_name)
+        } else {
+            .None
+        }
+        if oh1_opt is .None {
+            let oh_base = if params.offhand_weapon_base.len() > 0u64 { params.offhand_weapon_base.clone() } else { eff_wbase.clone() }
+            if sebbuild.poe_catalog.get_base_def(cat, oh_base) is .Some(ob) {
+                if !sebbuild.poe_items.is_weapon_class(ob.item_class) || weapon_is_two_hand(ob.item_class) {
+                    oh_base = eff_wbase.clone()
+                }
+            } else {
+                oh_base = eff_wbase.clone()
+            }
+            if oh_base.len() > 0u64 {
+                oh1_opt = make_rare_slot_item(cat, .Offhand1, oh_base, stage, params.archetype, 0i32, "", empty_suffs)
+            }
+        }
+        if oh1_opt is .Some(oh1_it) { items.push(oh1_it) }
+    }
+
+    let chaos_leech_ok = params.chaos_mana_leech_active || has_override(eff_ov.view_of(), "Original Sin")
+    let eff_mana_leech = params.need_mana_leech && (!w1_ele_dom || chaos_leech_ok)
+
+    // 2. Armour slots (Body, Helmet, Gloves, Boots)
+    let all_archs: [str; 6] = ["ar", "ev", "es", "ar_ev", "ar_es", "ev_es"]
+    let armour_slots: [sebbuild.poe_types.ItemSlot; 4] = [.Body, .Helmet, .Gloves, .Boots]
+    for sl in armour_slots {
+        let u_nm = find_override(eff_ov.view_of(), sl)
+        if u_nm.len() > 0u64 {
+            if build_override_unique(cat, udb, spec, stage, sl, u_nm) is .Some(u_it) {
+                items.push(u_it)
+                continue
+            }
+        }
+        let bases = sebbuild.poe_catalog.legal_armour_bases(cat, sl.as_str(), params.archetype, max_lv)
+        if bases.is_empty() {
+            bases = sebbuild.poe_catalog.legal_armour_bases(cat, sl.as_str(), "ar", max_lv)
+        }
+        if !bases.is_empty() && params.max_attrs is .Some((ms, md, mi)) {
+            let fit = Vec.new<sebbuild.poe_types.BaseItemDef>()
+            for b in bases {
+                if b.req_str <= ms && b.req_dex <= md && b.req_int <= mi { fit.push(b.clone()) }
+            }
+            let min_good_lv = if max_lv / 2i32 > 1i32 { max_lv / 2i32 } else { 1i32 }
+            if fit.is_empty() || fit[0u64].req_lv < min_good_lv {
+                let alt_fit = Vec.new<sebbuild.poe_types.BaseItemDef>()
+                for a in all_archs {
+                    for b in sebbuild.poe_catalog.legal_armour_bases(cat, sl.as_str(), a, max_lv) {
+                        if b.req_str <= ms && b.req_dex <= md && b.req_int <= mi { alt_fit.push(b.clone()) }
+                    }
+                }
+                for i in 1u64..alt_fit.len() {
+                    let cur = alt_fit[i].clone()
+                    let cdef: f64 = cur.base_armour + cur.base_evasion + cur.base_es
+                    let j = i
+                    while j > 0u64 && (alt_fit[j - 1u64].req_lv < cur.req_lv ||
+                        (alt_fit[j - 1u64].req_lv == cur.req_lv &&
+                         (alt_fit[j - 1u64].base_armour + alt_fit[j - 1u64].base_evasion + alt_fit[j - 1u64].base_es) < cdef)) {
+                        alt_fit[j] = alt_fit[j - 1u64].clone()
+                        j = j - 1u64
+                    }
+                    alt_fit[j] = cur
+                }
+                if !alt_fit.is_empty() && (fit.is_empty() || alt_fit[0u64].req_lv > fit[0u64].req_lv) {
+                    fit = alt_fit
+                }
+            }
+            if !fit.is_empty() {
+                bases = fit
+            }
+        }
+        if !bases.is_empty() {
+            let suffs = Vec.new<str>()
+            push_armour_suffixes(mut suffs, tier, sl, params.ci_es_mode)
+            if make_rare_slot_item(cat, sl, bases[0u64].base_name, stage, params.archetype, 0i32, "", suffs.view_of()) is .Some(it) {
+                items.push(it)
+            }
+        }
+    }
+
+    // 3. Jewellery (Amulet, Ring1, Ring2, Belt) with CI-fatal base filter
+    let am_p = legal_jewellery_bases_sorted(cat, "Amulets", max_lv, params.ci_es_mode)
+    let rg_p = legal_jewellery_bases_sorted(cat, "Rings", max_lv, params.ci_es_mode)
+    let bl_p = legal_jewellery_bases_sorted(cat, "Belts", max_lv, params.ci_es_mode)
+    let am_b = pick_jewellery_base(cat, params.amulet_base, am_p.view_of(), 0u64, "Amber Amulet", max_lv, params.ci_es_mode)
+    let r1_b = pick_jewellery_base(cat, params.ring1_base, rg_p.view_of(), 0u64, "Iron Ring", max_lv, params.ci_es_mode)
+    let r2_b = pick_jewellery_base(cat, params.ring2_base, rg_p.view_of(), 1u64, r1_b, max_lv, params.ci_es_mode)
+    let bl_b = pick_jewellery_base(cat, params.belt_base, bl_p.view_of(), 0u64, "Rawhide Belt", max_lv, params.ci_es_mode)
+
+    let has_r1_ov = find_override(eff_ov.view_of(), .Ring1).len() > 0u64
+    let j_slots: [sebbuild.poe_types.ItemSlot; 4] = [.Amulet, .Ring1, .Ring2, .Belt]
+    let j_bases: [str; 4] = [am_b, r1_b, r2_b, bl_b]
+    let belt_idx = -1i32
+
+    for ji in 0u64..4u64 {
+        let sl = j_slots[ji]
+        let jb = j_bases[ji]
+        let an_n = if sl == .Amulet && !stage.is_campaign() { params.anoint_node } else { 0i32 }
+        let an_nm = if an_n > 0i32 { params.anoint_name.clone() } else { "" }
+        let u_nm = find_override(eff_ov.view_of(), sl)
+        if u_nm.len() > 0u64 {
+            if build_override_unique(cat, udb, spec, stage, sl, u_nm) is .Some(u_it) {
+                if an_n > 0i32 {
+                    u_it.anoint_node = an_n
+                    u_it.anoint_name = an_nm
+                }
+                if sl == .Belt { belt_idx = items.len().to_i32() }
+                items.push(u_it)
+                continue
+            }
+        }
+        let suffs = Vec.new<str>()
+        if tier == .Early || tier == .Mid {
+            match sl {
+                .Ring1 => suffs.push("all_ele_res"),
+                .Ring2 => suffs.push("cold_res"),
+                .Belt => suffs.push("fire_res"),
+                _ => {}
+            }
+        } else if tier == .Late || tier == .Chase {
+            match sl {
+                .Amulet => suffs.push("all_ele_res"),
+                .Ring1 => {
+                    suffs.push("all_ele_res")
+                    if eff_mana_leech {
+                        suffs.push("mana_leech")
+                        suffs.push("fire_res")
+                    } else {
+                        suffs.push("mana_regen")
+                        if params.ci_es_mode { suffs.push("int") } else { suffs.push("fire_res") }
+                    }
+                }
+                .Ring2 => {
+                    suffs.push("all_ele_res")
+                    if params.ci_es_mode {
+                        if eff_mana_leech && has_r1_ov {
+                            suffs.push("mana_leech")
+                            suffs.push("int")
+                        } else {
+                            suffs.push("int")
+                            suffs.push("mana_regen")
+                        }
+                    } else if eff_mana_leech && has_r1_ov {
+                        suffs.push("mana_leech")
+                        if params.need_life_leech { suffs.push("life_leech") } else { suffs.push("chaos_res") }
+                    } else {
+                        suffs.push("chaos_res")
+                        if params.need_life_leech { suffs.push("life_leech") } else { suffs.push("life_regen") }
+                    }
+                }
+                .Belt => {
+                    suffs.push("fire_res")
+                    suffs.push("cold_res")
+                    if params.ci_es_mode { suffs.push("light_res") } else { suffs.push("life_regen") }
+                }
+                _ => {}
+            }
+        }
+        if make_rare_slot_item(cat, sl, jb, stage, params.archetype, an_n, an_nm, suffs.view_of()) is .Some(it) {
+            if sl == .Belt { belt_idx = items.len().to_i32() }
+            items.push(it)
+        }
+    }
+
+    // 4. Stage flasks & charms (omit LifeFlask1 under CI).
+    let belt_cslots = if belt_idx >= 0i32 {
+        sebbuild.poe_catalog.belt_charm_slots(cat, items[belt_idx.to_u64()])
+    } else {
+        1i32
+    }
+    let lf_ov = find_override(eff_ov.view_of(), .LifeFlask1)
+    let mf_ov = find_override(eff_ov.view_of(), .ManaFlask1)
+    let ch1_ov = find_override(eff_ov.view_of(), .Charm1)
+    if !params.ci_es_mode {
+        if lf_ov.len() > 0u64 {
+            if build_override_unique(cat, udb, spec, stage, .LifeFlask1, lf_ov) is .Some(it) {
+                items.push(it)
+            }
+        } else {
+            let lfb = sebbuild.poe_gear_synth.ultimate_life_flask_base()
+            items.push(sebbuild.poe_types.LiteralItem {
+                slot: .LifeFlask1, rarity: .Magic, name: lfb.base_name.clone(), base_name: lfb.base_name.clone(),
+                ilvl: stage.ilvl_cap, quality: 20i32, req_lv: if lfb.req_lv <= stage.char_lv { lfb.req_lv } else { 1i32 },
+            })
+        }
+    }
+    if mf_ov.len() > 0u64 {
+        if build_override_unique(cat, udb, spec, stage, .ManaFlask1, mf_ov) is .Some(it) {
+            items.push(it)
+        }
+    } else {
+        let mfb = sebbuild.poe_gear_synth.ultimate_mana_flask_base()
+        items.push(sebbuild.poe_types.LiteralItem {
+            slot: .ManaFlask1, rarity: .Magic, name: mfb.base_name.clone(), base_name: mfb.base_name.clone(),
+            ilvl: stage.ilvl_cap, quality: 20i32, req_lv: if mfb.req_lv <= stage.char_lv { mfb.req_lv } else { 1i32 },
+        })
+    }
+    let charm_bases = sebbuild.poe_gear_synth.canonical_charm_bases()
+    if ch1_ov.len() > 0u64 {
+        if build_override_unique(cat, udb, spec, stage, .Charm1, ch1_ov) is .Some(it) {
+            items.push(it)
+        }
+    } else if !charm_bases.is_empty() {
+        let cb = charm_bases[0u64]
+        items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Charm1, rarity: .Magic, name: cb.base_name.clone(), base_name: cb.base_name.clone(),
+            ilvl: stage.ilvl_cap, quality: 0i32, req_lv: if cb.req_lv <= stage.char_lv { cb.req_lv } else { 1i32 },
+        })
+    }
+    if belt_cslots >= 2i32 && !charm_bases.is_empty() {
+        let cb2 = charm_bases[0u64]
+        items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Charm2, rarity: .Magic, name: cb2.base_name.clone(), base_name: cb2.base_name.clone(),
+            ilvl: stage.ilvl_cap, quality: 0i32, req_lv: if cb2.req_lv <= stage.char_lv { cb2.req_lv } else { 1i32 },
+        })
+    }
+
+    // 5. Fill stage-legal runes & soul cores.
+    apply_stage_runes(mut items, db, cat, econ, stage, ApplyRunesConfig {
+        archetype: params.archetype.clone(),
+        rune_profile: params.rune_profile.clone(),
+        weapon_style: params.weapon_style.clone(),
+        ci_es_mode: params.ci_es_mode,
+        es_hybrid_mode: params.es_hybrid_mode,
+        fill_all_unique_sockets: false,
+    })
+
+    items
+}

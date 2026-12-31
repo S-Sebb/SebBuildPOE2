@@ -1,0 +1,480 @@
+// Comprehensive tests for sebbuild.poe_opt_tree_rules against real `../../data/reference/tree-1.0.0.json`.
+namespace sebbuild.poe_opt_tree_rules
+
+priv fn make_stage(stage_num: i32, tier: sebbuild.poe_types.StageTier, passive_budget: i32) -> sebbuild.poe_types.StageSpec {
+    sebbuild.poe_types.StageSpec {
+        stage_num,
+        name: "test",
+        tier,
+        char_lv: 80i32,
+        passive_budget,
+        asc_pts: 8i32,
+        ilvl_cap: 82i32,
+        max_support_tier: 3i32,
+        allow_lineage: true,
+        max_links: 6i32,
+        budget_cap_div: .None,
+        require_ele_res_cap: true,
+        min_pob_ehp: 0.0,
+        max_respec_from_prev: .None,
+    }
+}
+
+priv fn load_tree_and_meta() -> (sebbuild.poe_tree_data.RawTreeData, AscTreeMeta) needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let path = "../../data/reference/tree-1.0.0.json"
+    let raw = sebbuild.poe_tree_data.load_raw_tree(path)?
+    let meta = load_asc_tree_meta(path, raw)?
+    (raw, meta)
+}
+
+priv fn uniform_weights(csr: sebbuild.poe_types.TreeGraphCSR) -> Vec<f64> {
+    let n_u = csr.n.to_u64()
+    let w = Vec.with_capacity<f64>(n_u)
+    for i in 0u64..n_u {
+        let f = csr.flags[i]
+        let v: f64 = if (f & sebbuild.poe_types.NODE_FLAG_NOTABLE) != 0u8 {
+            5.0
+        } else if (f & sebbuild.poe_types.NODE_FLAG_SOCKET) != 0u8 {
+            2.0
+        } else if (f & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8 {
+            0.1
+        } else {
+            1.0
+        }
+        w.push(v)
+    }
+    w
+}
+
+priv fn grow_connected_subset(csr: sebbuild.poe_types.TreeGraphCSR, count: u64, skip_mask: sebbuild.poe_types.BitSet88) -> sebbuild.poe_types.BitSet88 {
+    let out = sebbuild.poe_types.BitSet88.empty()
+    let vis = sebbuild.poe_types.BitSet88.empty()
+    let root_u = csr.root_idx.to_u64()
+    sebbuild.poe_types.BitSet88.set(mut vis, root_u)
+    let q = Vec.new<u64>()
+    q.push(root_u)
+    let head = 0u64
+    while head < q.len() && sebbuild.poe_types.BitSet88.count(out) < count {
+        let u = q[head]
+        head = head + 1u64
+        if u + 1u64 >= csr.adj_off.len() { continue }
+        let b = csr.adj_off[u].to_u64()
+        let e = csr.adj_off[u + 1u64].to_u64()
+        for ei in b..e {
+            let nb = csr.adj_dst[ei]
+            if nb < 0i32 || nb == csr.root_idx { continue }
+            let nb_u = nb.to_u64()
+            if sebbuild.poe_types.BitSet88.has(vis, nb_u) || sebbuild.poe_types.BitSet88.has(skip_mask, nb_u) {
+                continue
+            }
+            let f = csr.flags[nb_u]
+            if (f & (sebbuild.poe_types.NODE_FLAG_KEYSTONE | sebbuild.poe_types.NODE_FLAG_ASCENDANCY | sebbuild.poe_types.NODE_FLAG_SOCKET)) != 0u8 {
+                continue
+            }
+            sebbuild.poe_types.BitSet88.set(mut vis, nb_u)
+            sebbuild.poe_types.BitSet88.set(mut out, nb_u)
+            q.push(nb_u)
+            if sebbuild.poe_types.BitSet88.count(out) >= count {
+                break
+            }
+        }
+    }
+    out
+}
+
+priv fn find_neighbor_idx(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    from_bs: sebbuild.poe_types.BitSet88,
+    exclude_bs: sebbuild.poe_types.BitSet88,
+    want_attr: bool,
+) -> Option<i32> {
+    let from_idxs = sebbuild.poe_types.BitSet88.to_indices(from_bs)
+    for ui in from_idxs.view_of() {
+        let u = ui.to_u64()
+        if u + 1u64 >= csr.adj_off.len() { continue }
+        let b = csr.adj_off[u].to_u64()
+        let e = csr.adj_off[u + 1u64].to_u64()
+        for ei in b..e {
+            let nb = csr.adj_dst[ei]
+            if nb < 0i32 || nb == csr.root_idx { continue }
+            let nb_u = nb.to_u64()
+            if sebbuild.poe_types.BitSet88.has(exclude_bs, nb_u) { continue }
+            let f = csr.flags[nb_u]
+            if (f & (sebbuild.poe_types.NODE_FLAG_KEYSTONE | sebbuild.poe_types.NODE_FLAG_ASCENDANCY | sebbuild.poe_types.NODE_FLAG_SOCKET)) != 0u8 {
+                continue
+            }
+            let is_a = (f & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8
+            if is_a == want_attr {
+                return .Some(nb)
+            }
+        }
+    }
+    .None
+}
+
+// ---------------------------------------------------------------------------
+// 1. Weapon-Set Caps & CI-Incompatible Constants
+// ---------------------------------------------------------------------------
+
+test "ws_point_cap_for_stage matches campaign books, endgame 24, and Manifold Master +6" {
+    let no_asc: [i32; 0] = []
+    let with_mm: [i32; 1] = [NODE_MANIFOLD_MASTER]
+    let expected = [4i32, 8i32, 12i32, 16i32, 20i32, 24i32]
+    for act in 1i32..7i32 {
+        let st = make_stage(act, .Campaign, 10i32 * act)
+        assert ws_point_cap_for_stage(st, no_asc) == expected[(act - 1i32).to_u64()]
+        assert ws_point_cap_for_stage(st, with_mm) == expected[(act - 1i32).to_u64()] + 6i32
+    }
+    let end_st = make_stage(10i32, .Late, 120i32)
+    assert ws_point_cap_for_stage(end_st, no_asc) == 24i32
+    assert ws_point_cap_for_stage(end_st, with_mm) == 30i32
+    assert CI_INCOMPATIBLE_NODES.len() == 23u64
+    assert is_ci_incompatible_raw_id(51749i32)
+    assert is_ci_incompatible_raw_id(57513i32)
+    assert is_ci_incompatible_raw_id(52191i32)
+    assert !is_ci_incompatible_raw_id(56349i32)
+}
+
+// ---------------------------------------------------------------------------
+// 2. Keyword Bitmask Exactness & Live Tree Dead Archetype Pruning
+// ---------------------------------------------------------------------------
+
+test "stat line keyword mask matches markup stripping, minion rules, trap/mine, and cast speed" {
+    assert normalize_stat_line_for_keywords("20% increased [Bow|Bow-Damage]") == "20% increased bow damage"
+    let m_parry = compute_stat_line_keyword_mask("15% increased [Parry|Parried] Debuff Magnitude")
+    assert (m_parry & KW_PARRY) != 0u32
+    let m_trap_det = compute_stat_line_keyword_mask("Used to determine Trap placement")
+    assert (m_trap_det & KW_TRAP_MINE) == 0u32
+    let m_trap = compute_stat_line_keyword_mask("10% increased Trap Damage")
+    assert (m_trap & KW_TRAP_MINE) != 0u32
+    let m_cs_atk = compute_stat_line_keyword_mask("Increases to Cast Speed also apply to Attack Speed")
+    assert (m_cs_atk & KW_CAST_SPEED_ONLY) == 0u32
+    let m_cs_only = compute_stat_line_keyword_mask("8% increased Cast Speed")
+    assert (m_cs_only & KW_CAST_SPEED_ONLY) != 0u32
+
+    // Minion combined damage + attack speed edge case
+    let m_both = compute_stat_line_keyword_mask("Minions deal 10% increased Damage and have 5% increased Attack Speed")
+    assert (m_both & KW_MINION_DMG_AND_AS) != 0u32
+    let f_none = ArchetypeDeadFlags.empty()
+    let f_dmg = ArchetypeDeadFlags.empty()
+    f_dmg.minion_dmg_to_player = true
+    let f_as = ArchetypeDeadFlags.empty()
+    f_as.minion_as_to_player = true
+    assert (m_both & f_none.to_dead_bits()) != 0u32
+    assert (m_both & f_dmg.to_dead_bits()) == 0u32
+    assert (m_both & f_as.to_dead_bits()) == 0u32
+
+    // Presence cancels minion_dmg_to_player exemption
+    let m_pres = compute_stat_line_keyword_mask("Minions in your Presence deal 20% increased Damage")
+    assert (m_pres & KW_MINION_PLAIN) != 0u32
+    assert (m_pres & f_dmg.to_dead_bits()) != 0u32
+}
+
+test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live tree-1.0.0.json" {
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", inv)
+    let kw_table = build_node_keyword_table(raw, bundle, "Monk")
+
+    // Exact 23 CI-incompatible nodes exist in raw tree-1.0.0.json; exact 13 unconstrained regular
+    // nodes appear in Monk's CSR (9 require Druid1 unlockConstraint node 5571, 1 is Witch3 Soulless Form).
+    for cid in CI_INCOMPATIBLE_NODES {
+        assert raw.id_to_raw_idx.contains(cid)
+    }
+    let ci_mask = ci_incompatible_mask(bundle.raw_id_to_idx)
+    assert sebbuild.poe_types.BitSet88.count(ci_mask) == 13u64
+    let bm_idx = bundle.raw_id_to_idx.lookup(51749i32) ?? -1i32
+    let eb_idx = bundle.raw_id_to_idx.lookup(57513i32) ?? -1i32
+    assert bm_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, bm_idx.to_u64())
+    assert eb_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, eb_idx.to_u64())
+
+    // Dagger attack build (no spells, no minion, no bow, no crossbow) — exact parity with Python
+    let f_dagger = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_dagger, ["Dagger"], true, false, false)
+    let dead_dagger = dead_archetype_node_ids_mask(kw_table, f_dagger)
+    let dead_dagger_cnt = sebbuild.poe_types.BitSet88.count(dead_dagger)
+    assert dead_dagger_cnt == 661u64
+
+    // Bow + projectile build — exact parity with Python (570 dead nodes)
+    let f_bow = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_bow, ["Bow"], false, false, false)
+    f_bow.has_projectile = true
+    let dead_bow = dead_archetype_node_ids_mask(kw_table, f_bow)
+    assert sebbuild.poe_types.BitSet88.count(dead_bow) == 570u64
+
+    // Never marks ascendancy nodes, jewel sockets, generic attributes, or root as dead
+    let dead_idxs = sebbuild.poe_types.BitSet88.to_indices(dead_dagger)
+    for di in dead_idxs.view_of() {
+        let f = bundle.csr.flags[di.to_u64()]
+        assert (f & sebbuild.poe_types.NODE_FLAG_ASCENDANCY) == 0u8
+        assert (f & sebbuild.poe_types.NODE_FLAG_SOCKET) == 0u8
+        assert (f & sebbuild.poe_types.NODE_FLAG_ATTR) == 0u8
+        assert di != bundle.csr.root_idx
+    }
+
+    // new_dead_locked_passives caches cleanly and reports newly dead nodes when swapping weapons
+    let cache = DeadLockedCache.new()
+    let some_dead_bow = sebbuild.poe_types.BitSet88.and_not(dead_dagger, dead_bow)
+    assert sebbuild.poe_types.BitSet88.count(some_dead_bow) > 0u64
+    let base_dl = sebbuild.poe_types.BitSet88.and_with(some_dead_bow, dead_bow)
+    let newly_dead = new_dead_locked_passives(kw_table, f_dagger, some_dead_bow, base_dl, mut cache)
+    assert sebbuild.poe_types.BitSet88.count(newly_dead) == sebbuild.poe_types.BitSet88.count(some_dead_bow)
+    let newly_dead_2 = new_dead_locked_passives(kw_table, f_dagger, some_dead_bow, base_dl, mut cache)
+    assert newly_dead == newly_dead_2
+
+    // min_respec_to_clear_dead counts dead nodes on shared + disconnected dependents + dead WS nodes
+    let sh = grow_connected_subset(bundle.csr, 6u64, sebbuild.poe_types.BitSet88.empty())
+    let sh_idxs = sebbuild.poe_types.BitSet88.to_indices(sh)
+    let kill = sebbuild.poe_types.BitSet88.empty()
+    sebbuild.poe_types.BitSet88.set(mut kill, sh_idxs[0u64].to_u64())
+    let ws_u = sebbuild.poe_types.BitSet88.empty()
+    sebbuild.poe_types.BitSet88.set(mut ws_u, sh_idxs[1u64].to_u64())
+    let min_r = min_respec_to_clear_dead(sh, ws_u, kill, bundle.csr, bundle.csr.root_idx)
+    assert min_r >= 1i32
+    assert min_respec_to_clear_dead(sh, ws_u, sebbuild.poe_types.BitSet88.empty(), bundle.csr, bundle.csr.root_idx) == 0i32
+}
+
+// ---------------------------------------------------------------------------
+// 3. Dead Ascendancy Notables & Ascendancy Tree Metadata / Subtrees
+// ---------------------------------------------------------------------------
+
+test "live tree-1.0.0.json ascendancy meta, MC options, variant states, subtrees, and dead notables" {
+    let (raw, meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+
+    // Exact MC parent/option adjacency from tree-1.0.0.json
+    let opts_34566 = asc_mc_options(meta, 34566i32)
+    assert opts_34566.len() == 3u64
+    assert contains_i32(opts_34566.view_of(), 49874i32)
+    assert contains_i32(opts_34566.view_of(), 1718i32)
+    assert contains_i32(opts_34566.view_of(), 37i32)
+
+    let opts_16433 = asc_mc_options(meta, 16433i32)
+    assert opts_16433.len() == 2u64
+    assert contains_i32(opts_16433.view_of(), 57253i32)
+    assert contains_i32(opts_16433.view_of(), 12795i32)
+
+    assert meta.variant_node_ids.len() == 14u64
+    assert meta.free_nodes.contains(9988i32)
+
+    // paid_ascendancy_point_count skips start, isFree, and MC options
+    let asc_sample = [34566i32, 49874i32, 9988i32]
+    assert paid_ascendancy_point_count(raw, meta, asc_sample) == 1i32
+
+    // eff_passive_budget_raw adds grantedPassivePoints (+4 for Path of the Warrior 57253)
+    assert eff_passive_budget_raw(100i32, raw, [57253i32]) == 104i32
+    assert eff_passive_budget_raw(100i32, raw, [57253i32, 57253i32]) == 104i32
+
+    // Build choice map rejects 2 mutually exclusive MC options under parent 34566
+    let bad_mc = [34566i32, 49874i32, 1718i32]
+    let bad_res = build_asc_variant_choice_map(raw, meta, bad_mc, [])
+    assert match bad_res { .Err(_) => true, .Ok(_) => false }
+
+    // Variant states for Threads of Chaos (3781) = 4 effects
+    let vs = asc_variant_states(raw, meta, [NODE_THREADS_OF_CHAOS], 12i32)
+    assert vs.len() == 4u64
+    let vs_cap = asc_variant_states(raw, meta, [NODE_THREADS_OF_CHAOS], 2i32)
+    assert vs_cap.len() == 2u64
+
+    // Granted skills extraction from Grants Skill: stat line
+    let gskills = asc_node_granted_skills(raw, meta, [22541i32], [])
+    assert gskills.len() == 1u64
+    assert gskills[0u64] == "Fire Spell on Hit"
+
+    // dead_ascendancy_node_ids on Threads of Chaos (3781)
+    let empty_unm: [i32; 0] = []
+    let ctx_no_chaos = AscDeadContext.empty()
+    let d1 = dead_ascendancy_node_ids(raw, [NODE_THREADS_OF_CHAOS], ctx_no_chaos, empty_unm)
+    assert d1.len() == 1u64 && d1[0u64] == NODE_THREADS_OF_CHAOS
+    let ctx_chaos = AscDeadContext.empty()
+    ctx_chaos.has_chaos_dmg = true
+    let d2 = dead_ascendancy_node_ids(raw, [NODE_THREADS_OF_CHAOS], ctx_chaos, empty_unm)
+    assert d2.len() == 0u64
+    let d3 = dead_ascendancy_node_ids(raw, [NODE_THREADS_OF_CHAOS, NODE_CHAYULAS_GIFT], ctx_no_chaos, empty_unm)
+    assert !contains_i32(d3.view_of(), NODE_THREADS_OF_CHAOS)
+
+    // ascendancy_subtrees for Duelist1 (includes MC variants, <=1 sibling per parent, <= max_pts)
+    let subs_d1 = ascendancy_subtrees(raw, meta, "Duelist1", 4i32, empty_unm)
+    assert subs_d1.len() > 0u64
+    assert subs_d1.len() <= 128u64
+    for sub in subs_d1.view_of() {
+        assert paid_ascendancy_point_count(raw, meta, sub.view_of()) <= 4i32
+        let mc_hits = 0i32
+        for oid in opts_34566.view_of() {
+            if contains_i32(sub.view_of(), oid) {
+                mc_hits = mc_hits + 1i32
+            }
+        }
+        assert mc_hits <= 1i32
+    }
+
+    // ascendancy_subtrees for Monk1 (Invoker)
+    let subs_m1 = ascendancy_subtrees(raw, meta, "Monk1", 4i32, empty_unm)
+    assert subs_m1.len() > 1u64
+    assert paid_ascendancy_point_count(raw, meta, subs_m1[0u64].view_of()) == 4i32
+}
+
+// ---------------------------------------------------------------------------
+// 4. Respec Accounting, Remaining Travel Flips & Tree Hygiene on Live Tree
+// ---------------------------------------------------------------------------
+
+test "total_stage_respec and remaining_travel_flips account for removals, WS transfers, and travel flips" {
+    let empty = sebbuild.poe_types.BitSet88.empty()
+    let p_sh = empty.clone()
+    sebbuild.poe_types.BitSet88.set(mut p_sh, 1u64)
+    sebbuild.poe_types.BitSet88.set(mut p_sh, 2u64)
+    sebbuild.poe_types.BitSet88.set(mut p_sh, 3u64)
+    let p_w1 = empty.clone()
+    sebbuild.poe_types.BitSet88.set(mut p_w1, 4u64)
+    let p_tr = [(1i32, sebbuild.poe_types.TravelAttr.Dex), (2i32, sebbuild.poe_types.TravelAttr.Str)]
+
+    let c_sh = empty.clone()
+    sebbuild.poe_types.BitSet88.set(mut c_sh, 1u64)
+    sebbuild.poe_types.BitSet88.set(mut c_sh, 2u64)
+    sebbuild.poe_types.BitSet88.set(mut c_sh, 4u64) // moved ws1 -> shared (+1 transfer)
+    let c_tr = [(1i32, sebbuild.poe_types.TravelAttr.Int), (2i32, sebbuild.poe_types.TravelAttr.Str)] // 1 flipped (+1)
+    // Node 3 removed (+1) => total = 3
+    let r = total_stage_respec(p_sh, p_w1, empty, empty, empty, empty, p_tr, c_sh, empty, empty, empty, empty, empty, c_tr)
+    assert r == 3i32
+
+    let rem = remaining_travel_flips(.Some(5i32), p_sh, p_w1, empty, empty, empty, empty, p_tr, c_sh, empty, empty, empty, empty, empty)
+    assert rem == .Some(3i32)
+    let rem_zero = remaining_travel_flips(.Some(0i32), p_sh, p_w1, empty, empty, empty, empty, p_tr, c_sh, empty, empty, empty, empty, empty)
+    assert rem_zero == .Some(0i32)
+    let rem_none = remaining_travel_flips(.None, p_sh, p_w1, empty, empty, empty, empty, p_tr, c_sh, empty, empty, empty, empty, empty)
+    assert rem_none == .None
+}
+
+test "tree_hygiene, shortest_path_hops, socket radius bonuses, fill, and repair on live Monk tree" {
+    let path = "../../data/reference/tree-1.0.0.json"
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let geom = provide { std.sys.SystemFs } { sebbuild.poe_jewels.PassiveTreeGeometry.from_file(path)? }
+    let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", inv)
+    let csr = bundle.csr
+    let weights = uniform_weights(csr)
+    let empty = sebbuild.poe_types.BitSet88.empty()
+
+    // 1. shortest_path_hops + cache
+    let h_cache = ShortestPathHopsCache.new()
+    assert shortest_path_hops(csr, csr.root_idx, csr.root_idx) == .Some(0i32)
+    let sh0 = grow_connected_subset(csr, 4u64, empty)
+    let sh0_idxs = sebbuild.poe_types.BitSet88.to_indices(sh0)
+    let dst = sh0_idxs[sh0_idxs.len() - 1u64]
+    let d_ab = shortest_path_hops_cached(csr, csr.root_idx, dst, mut h_cache)
+    let d_ba = shortest_path_hops(csr, dst, csr.root_idx)
+    assert d_ab == d_ba
+    assert match d_ab { .Some(v) => v >= 1i32, .None => false }
+
+    // 2. compute_socket_radius_bonuses: empty in Act 1, empty in mid w/o jewel, max 0.04 in late, +0.015 equipped
+    let no_eq: [i32; 0] = []
+    let b_act1 = compute_socket_radius_bonuses(csr, geom, weights.view_of(), empty, "Monk1", true, true, no_eq)
+    assert b_act1.len() == 0u64
+    let b_mid = compute_socket_radius_bonuses(csr, geom, weights.view_of(), empty, "Monk1", false, false, no_eq)
+    assert b_mid.len() == 0u64
+    let b_late = compute_socket_radius_bonuses(csr, geom, weights.view_of(), empty, "Monk1", false, true, no_eq)
+    assert b_late.len() > 0u64
+    let max_b: f64 = 0.0
+    let pick_sock_raw = b_late[0u64].0
+    let base_for_pick: f64 = b_late[0u64].1
+    for pair in b_late.view_of() {
+        if pair.1 > max_b {
+            max_b = pair.1
+        }
+    }
+    assert std.f64.abs(max_b - 0.04) < 1.0e-5
+    let b_eq = compute_socket_radius_bonuses(csr, geom, weights.view_of(), empty, "Monk1", false, false, [pick_sock_raw])
+    let found_eq = false
+    for pair in b_eq.view_of() {
+        if pair.0 == pick_sock_raw {
+            assert std.f64.abs(pair.1 - (base_for_pick + 0.015)) < 1.0e-5
+            found_eq = true
+        }
+    }
+    assert found_eq
+
+    // 3. enforce_clean_hygiene produces an exact-budget, connected, hygiene-clean tree
+    let empty_ws: [sebbuild.poe_types.BitSet88; 0] = []
+    let clean_sh = enforce_clean_hygiene(csr, sh0, 12i32, weights.view_of(), empty, empty, .Some(0i32), empty_ws)
+    assert sebbuild.poe_types.BitSet88.count(clean_sh) == 12u64
+    assert sebbuild.poe_validators.is_connected_csr(csr, clean_sh, csr.root_idx)
+    assert sebbuild.poe_validators.is_attribute_node_hygiene_clean(csr, clean_sh)
+
+    // 4. is_tree_split_hygiene_valid accepts clean state and rejects over-budget
+    let ts_ok = TreeSplitState {
+        shared: clean_sh.clone(),
+        ws1: empty.clone(),
+        ws2: empty.clone(),
+        ws3: empty.clone(),
+        disconnected: empty.clone(),
+        has_ws3: false,
+    }
+    assert is_tree_split_hygiene_valid(csr, ts_ok, 12i32, 24i32)
+    assert !is_tree_split_hygiene_valid(csr, ts_ok, 11i32, 24i32)
+
+    // 5. fill_unspent_passives spends unspent shared passives cleanly
+    let fill_res = fill_unspent_passives(csr, ts_ok, 16i32, weights.view_of(), empty, empty, -1i32, empty, false)
+    assert fill_res.changed
+    assert sebbuild.poe_types.BitSet88.count(fill_res.state.shared) == 16u64
+    assert is_tree_split_hygiene_valid(csr, fill_res.state, 16i32, 24i32)
+
+    // 6. repair_tree_hygiene_if_needed returns repaired=false when clean, repaired=true on dirty attr leaf
+    let no_rep = repair_tree_hygiene_if_needed(
+        csr, ts_ok, 12i32, 24i32, weights.view_of(), empty, empty, empty, -1i32, empty, false, false, .None,
+    )
+    assert !no_rep.repaired
+    match find_neighbor_idx(csr, clean_sh, clean_sh, true) {
+        .Some(attr_leaf) => {
+            let dirty = clean_sh.clone()
+            sebbuild.poe_types.BitSet88.set(mut dirty, attr_leaf.to_u64())
+            let ts_dirty = TreeSplitState {
+                shared: dirty,
+                ws1: empty.clone(),
+                ws2: empty.clone(),
+                ws3: empty.clone(),
+                disconnected: empty.clone(),
+                has_ws3: false,
+            }
+            let rep_res = repair_tree_hygiene_if_needed(
+                csr, ts_dirty, 12i32, 24i32, weights.view_of(), empty, empty, empty, -1i32, empty, false, false, .None,
+            )
+            assert rep_res.repaired
+            assert is_tree_split_hygiene_valid(csr, rep_res.state, 12i32, 24i32)
+        }
+        .None => {}
+    }
+
+    // 7. repair_ws_split_hygiene (W22 §4.7 O(n) leaf selection) returns a clean valid WS split
+    match find_neighbor_idx(csr, clean_sh, clean_sh, true) {
+        .Some(a1) => {
+            let excl1 = clean_sh.clone()
+            sebbuild.poe_types.BitSet88.set(mut excl1, a1.to_u64())
+            match find_neighbor_idx(csr, clean_sh, excl1, false) {
+                .Some(n2) => {
+                    let w1 = empty.clone()
+                    sebbuild.poe_types.BitSet88.set(mut w1, a1.to_u64())
+                    let w2 = empty.clone()
+                    sebbuild.poe_types.BitSet88.set(mut w2, n2.to_u64())
+                    let rep_ws = repair_ws_split_hygiene(
+                        csr, clean_sh, w1, w2, empty, 13i32, 24i32, weights.view_of(), empty, empty, .Some(0i32), false, false, .None,
+                    )
+                    match rep_ws {
+                        .Some((rsh, rw1, rw2)) => {
+                            let ts_r = TreeSplitState {
+                                shared: rsh,
+                                ws1: rw1,
+                                ws2: rw2,
+                                ws3: empty.clone(),
+                                disconnected: empty.clone(),
+                                has_ws3: false,
+                            }
+                            assert is_tree_split_hygiene_valid(csr, ts_r, 13i32, 24i32)
+                        }
+                        .None => assert false,
+                    }
+                }
+                .None => {}
+            }
+        }
+        .None => {}
+    }
+}

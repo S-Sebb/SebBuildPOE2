@@ -1,0 +1,205 @@
+// End-to-end tests for sebbuild.poe_audit against both real committed build packs:
+//   - ../../builds/chayula_dagger_en
+//   - ../../builds/maa_sword_zh_tw
+namespace sebbuild.poe_audit
+
+fn has_finding_code(findings: [sebbuild.poe_types.AuditFinding], code: str) -> bool {
+    for f in findings {
+        if f.code == code { return true }
+    }
+    false
+}
+
+fn count_finding_code(findings: [sebbuild.poe_types.AuditFinding], code: str) -> i32 {
+    let c = 0i32
+    for f in findings {
+        if f.code == code { c = c + 1i32 }
+    }
+    c
+}
+
+fn load_results_from_dir(export_dir: str, stem: str) -> sebbuild.poe_opt_io.LoadedResults needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let p = std.path.join(export_dir, stem)
+    sebbuild.poe_opt_io.load_results_file_raw(p)?
+}
+
+test "audit_unified_results_dir on both real committed packs matches expected findings and runs in < 100ms" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ma_dir = "../../builds/maa_sword_zh_tw"
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+
+        // Preload read-only PoE2 1.0 reference data once.
+        let res = load_audit_resources(repo_root)
+        assert res.has_tree
+        assert res.has_gems
+        assert res.has_econ
+        assert res.node_str_to_raw_id.len() > 1000u64
+
+        // Load real unified_results.json files via poe_opt_io.
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let ma_loaded = load_results_from_dir(ma_dir, ma_spec.pob_stem)?
+        assert ch_loaded.results.stages.len() == 10u64
+        assert ma_loaded.results.stages.len() == 10u64
+
+        // Time end-to-end 4-pillar audit across BOTH packs (target < 100ms).
+        let t0 = std.perf.now_ns()
+        let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
+        let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
+        let t1 = std.perf.now_ns()
+        let elapsed_ms: f64 = (t1 - t0).to_f64() / 1000000.0
+        assert elapsed_ms < 100.0
+
+        // Verify expected pre-regen findings on Chayula Dagger EN pack.
+        assert !ch_rep.passed
+        assert has_finding_code(ch_rep.findings.view_of(), "PERMANENT_CAMPAIGN_CHOICE_DRIFT")
+        assert has_finding_code(ch_rep.findings.view_of(), "INCOMPLETE_PASSIVE_AUDIT")
+        assert has_finding_code(ch_rep.findings.view_of(), "INCOMPLETE_SUPPORT_AUDIT")
+        assert count_finding_code(ch_rep.findings.view_of(), "INCOMPLETE_PASSIVE_AUDIT") == 4i32
+        assert count_finding_code(ch_rep.findings.view_of(), "INCOMPLETE_SUPPORT_AUDIT") == 5i32
+        assert has_finding_code(ch_rep.findings.view_of(), "PIANO_CLEAR_BAR")
+        // W23 Bug #5: explicit En locale must NEVER trigger UNLOCALIZED_ZH_TW.
+        assert !has_finding_code(ch_rep.findings.view_of(), "UNLOCALIZED_ZH_TW")
+
+        // Verify expected pre-regen findings on Master at Arms Sword zh_TW pack.
+        assert !ma_rep.passed
+        assert has_finding_code(ma_rep.findings.view_of(), "PERMANENT_CAMPAIGN_CHOICE_DRIFT")
+        assert has_finding_code(ma_rep.findings.view_of(), "INCOMPLETE_PASSIVE_AUDIT")
+        assert has_finding_code(ma_rep.findings.view_of(), "INCOMPLETE_SUPPORT_AUDIT")
+        assert count_finding_code(ma_rep.findings.view_of(), "INCOMPLETE_PASSIVE_AUDIT") == 4i32
+        assert count_finding_code(ma_rep.findings.view_of(), "INCOMPLETE_SUPPORT_AUDIT") == 7i32
+        assert has_finding_code(ma_rep.findings.view_of(), "LOW_CHAOS_RES")
+        assert has_finding_code(ma_rep.findings.view_of(), "POB_EHP_BELOW_FLOOR")
+        assert has_finding_code(ma_rep.findings.view_of(), "BUILD_PASSIVES_MISMATCH")
+        assert has_finding_code(ma_rep.findings.view_of(), "XML_PASSIVES_MISMATCH")
+
+        // Verify CLI-compatible JSON & stderr formatters.
+        let ch_json = format_audit_summary_json("chayula_dagger", 10i32, ch_rep)
+        assert ch_json.contains("\"build_id\":\"chayula_dagger\"")
+        assert ch_json.contains("\"stages_audited\":10")
+        assert ch_json.contains("\"passed\":false")
+        assert ch_json.contains("\"pillar_counts\":")
+        assert ch_json.contains("INCOMPLETE_PASSIVE_AUDIT")
+
+        let ch_err = format_critical_high_stderr(ch_rep)
+        assert ch_err.contains("[HIGH] P2 ")
+        assert ch_err.contains("INCOMPLETE_PASSIVE_AUDIT")
+        assert ch_err.contains("INCOMPLETE_SUPPORT_AUDIT")
+    }
+}
+
+test "format_audit_summary_json and format_critical_high_stderr match cli.py format" {
+    let f1 = sebbuild.poe_audit_core.make_finding(1i32, .Critical, "Late", "ELE_RES_BELOW_75", "cold 60 < 75")
+    let f2 = sebbuild.poe_audit_core.make_finding(2i32, .High, "Mid", "INCOMPLETE_SUPPORT_AUDIT", "incomplete")
+    let f3 = sebbuild.poe_audit_core.make_finding(3i32, .Info, "Act 1", "NOTE", "info only")
+    let rep = sebbuild.poe_audit_core.build_audit_report([f1, f2, f3])
+    assert !rep.passed
+    assert rep.critical_count == 1i32
+    assert rep.high_count == 1i32
+    assert rep.info_count == 1i32
+
+    let js = format_audit_summary_json("demo", 10i32, rep)
+    assert js.contains("\"build_id\":\"demo\"")
+    assert js.contains("\"stages_audited\":10")
+    assert js.contains("\"critical\":1")
+    assert js.contains("\"high\":1")
+    assert js.contains("\"info\":1")
+
+    let err = format_critical_high_stderr(rep)
+    assert err.contains("[CRITICAL] P1 Late ELE_RES_BELOW_75: cold 60 < 75\n")
+    assert err.contains("[HIGH] P2 Mid INCOMPLETE_SUPPORT_AUDIT: incomplete\n")
+    assert !err.contains("info only")
+}
+
+test "W23 Bug #5 explicit spec.export_locale drives zh_TW leak check without sniffing" {
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        tier: .Campaign,
+        state: sebbuild.poe_types.BuildState {
+            build_id: "loc_test",
+            stage_num: 1i32,
+            stage_name: "Act 1",
+            char_lv: 16i32,
+            class_name: "Monk",
+            ascendancy: "",
+            shared_nodes: [1i32],
+            ws1_nodes: [],
+            ws2_nodes: [],
+            ws3_nodes: [],
+            asc_nodes: [],
+            disconnected_nodes: [],
+            travel_attrs: [],
+            items: [],
+            skills: [],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "",
+            primary_clear_skill: "",
+        },
+        sim: sebbuild.poe_types.SimResult {
+            legal: true, legality_errors: [],
+            boss_dps: 100.0, clear_dps: 100.0, exp_clear_dps: 100.0, objective: 1.0,
+            effective_pool: 500.0, sim_ehp_ws1: 500.0, sim_ehp_ws2: 500.0, sim_ehp_min: 500.0,
+            move_speed_pct: 10.0, item_rarity_pct: 0.0, spirit_total: 30.0, spirit_reserved: 30.0,
+            total_cost_div: 0.0, fun_score: 0.0, fun_criteria_met: 0i32,
+            boss_oom_events: 0i32, clear_oom_events: 0i32,
+            boss_timeline: sebbuild.poe_types.TimelineReport {
+                dps: 100.0, avg_hit: 50.0, hits_per_s: 2.0, total_damage: 1000.0, duration_s: 10.0,
+                oom_events: 0i32, min_mana_pct: 80.0, min_life_pct: 90.0,
+                freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+            },
+            clear_timeline: sebbuild.poe_types.TimelineReport {
+                dps: 100.0, avg_hit: 50.0, hits_per_s: 2.0, total_damage: 1000.0, duration_s: 10.0,
+                oom_events: 0i32, min_mana_pct: 80.0, min_life_pct: 90.0,
+                freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+            },
+            exp_timeline: sebbuild.poe_types.TimelineReport {
+                dps: 100.0, avg_hit: 50.0, hits_per_s: 2.0, total_damage: 1000.0, duration_s: 10.0,
+                oom_events: 0i32, min_mana_pct: 80.0, min_life_pct: 90.0,
+                freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+            },
+            def_ws1: sebbuild.poe_types.DefenseSummary {
+                phys_max_hit: 500.0, fire_max_hit: 500.0, cold_max_hit: 500.0, light_max_hit: 500.0,
+                ele_max_hit: 500.0, chaos_max_hit: 500.0, phys_ehp: 500.0, ele_ehp: 500.0,
+                chaos_ehp: 500.0, total_ehp: 500.0, effective_pool: 500.0,
+            },
+            def_ws2: sebbuild.poe_types.DefenseSummary {
+                phys_max_hit: 500.0, fire_max_hit: 500.0, cold_max_hit: 500.0, light_max_hit: 500.0,
+                ele_max_hit: 500.0, chaos_max_hit: 500.0, phys_ehp: 500.0, ele_ehp: 500.0,
+                chaos_ehp: 500.0, total_ehp: 500.0, effective_pool: 500.0,
+            },
+        },
+        elapsed_s: 0.0,
+        respec_from_prev: 0i32,
+        passive_audit_complete: true,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "loc_test",
+        display_name: "中文標題",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [sr],
+    }
+    let doc = sebbuild.poe_audit_core.Pillar4BuildDoc {
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        description: "{打王：}使用 Shadow Assault 搭配 Crescendo",
+        link: "https://poe.ninja/poe2/pob/357e6",
+        passive_ids: [1i32],
+        skill_names: [],
+        item_names: [],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+    }
+    // Even with a Chinese title, explicit .En locale MUST NOT flag UNLOCALIZED_ZH_TW.
+    let rep_en = sebbuild.poe_audit_core.audit_unified_results(res, [], [doc.clone()], [], .En)
+    assert !has_finding_code(rep_en.findings.view_of(), "UNLOCALIZED_ZH_TW")
+    // Explicit .ZhTw locale MUST flag UNLOCALIZED_ZH_TW.
+    let rep_zh = sebbuild.poe_audit_core.audit_unified_results(res, [], [doc], [], .ZhTw)
+    assert has_finding_code(rep_zh.findings.view_of(), "UNLOCALIZED_ZH_TW")
+}

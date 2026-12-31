@@ -1,0 +1,13 @@
+Package {
+    name: "sebbuild.poe_opt_travel_gems"
+    version: "0.1.0"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "sebbuild.poe_types" },
+        Dep { name: "sebbuild.poe_gems", caps: [.Fs] },
+        Dep { name: "sebbuild.poe_items", caps: [.Fs] },
+        Dep { name: "sebbuild.poe_validators" },
+        Dep { name: "sebbuild.poe_mechanics" },
+        Dep { name: "sebbuild.poe_tree_data" },
+    ]
+}
