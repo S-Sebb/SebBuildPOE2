@@ -661,7 +661,7 @@ pub fn detect_item_flags_from_line(raw: str) -> u64 {
            !std.text.contains(s, "skill gems have no attribute requirements") {
             f = f | FLAG_NO_ATTR_REQS
         }
-        if std.text.contains(s, "deals no physical damage") {
+        if s == "no physical damage" || std.text.contains(s, "deals no physical damage") {
             f = f | FLAG_NO_PHYS_DMG
         }
         if std.text.contains(s, "bejewelled") {
@@ -731,7 +731,7 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         ops.push(ModOp.local(LOCAL_STAT_NO_ATTR_REQ, 1.0))
         return ops
     }
-    if std.text.contains(s, "deals no physical damage") {
+    if s == "no physical damage" || std.text.contains(s, "deals no physical damage") {
         ops.push(ModOp.local(LOCAL_STAT_NO_PHYS_DMG, 1.0))
         return ops
     }
@@ -895,6 +895,9 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
             return ops
         }
         if std.text.contains(s, "extra fire damage") {
+            if std.text.contains(s, "per sacrificial flame") || std.text.contains(s, " per ") {
+                return ops
+            }
             let sid = if is_phys_src { sebbuild.poe_types.STAT_EXTRA_PHYS_FIRE } else { sebbuild.poe_types.STAT_EXTRA_FIRE }
             ops.push(ModOp.global(sid, v0))
             return ops

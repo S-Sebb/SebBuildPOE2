@@ -510,7 +510,10 @@ pub fn finalize_item(
         }
     }
 
-    // Implicits (override or base)
+    // Implicits (override or base; persist integer-quantized midpoint lines when override is empty)
+    if item.implicit_lines_override.len() == 0u64 && base.implicit_lines.len() > 0u64 {
+        item.implicit_lines_override = resolve_implicit_midpoint_lines(base.implicit_lines.view_of())
+    }
     if item.implicit_lines_override.len() > 0u64 {
         for ln in item.implicit_lines_override {
             flags = flags | detect_item_flags_from_line(ln)
@@ -692,6 +695,10 @@ pub fn finalize_item(
     }
     item.augment_ids = resolved_ids
     item.bonded_applied = any_bonded_applied
+    let n_aug_final = item.augments.len().to_i32()
+    if n_aug_final > item.socket_count {
+        item.socket_count = n_aug_final
+    }
 
     // Per-socket scaling (all 11 PoE2 1.0+ targets)
     let n_sock: f64 = item.augments.len().to_f64()
@@ -787,9 +794,10 @@ pub fn finalize_item(
         let eff_fmax: f64 = base.fire_max + base.phys_max * base_fire_frac
 
         // Quality applies STRICTLY to Physical weapon damage (NOT innate elemental/chaos).
+        let no_phys = loc.no_phys_dmg || (flags & FLAG_NO_PHYS_DMG) != 0u64
         let phys_mult: f64 = clamp_non_neg(1.0 + loc.phys_pct / 100.0)
-        let pmin: f64 = if loc.no_phys_dmg { 0.0 } else { (eff_pmin + loc.phys_min) * phys_mult * q_mult }
-        let pmax: f64 = if loc.no_phys_dmg { 0.0 } else { (eff_pmax + loc.phys_max) * phys_mult * q_mult }
+        let pmin: f64 = if no_phys { 0.0 } else { (eff_pmin + loc.phys_min) * phys_mult * q_mult }
+        let pmax: f64 = if no_phys { 0.0 } else { (eff_pmax + loc.phys_max) * phys_mult * q_mult }
 
         let c_mult: f64 = clamp_non_neg(1.0 + (loc.ele_pct + loc.cold_pct) / 100.0)
         let f_mult: f64 = clamp_non_neg(1.0 + (loc.ele_pct + loc.fire_pct) / 100.0)

@@ -81,8 +81,33 @@ fn compute_base_tags_mask(tags: [str]) -> u64 {
     m
 }
 
+// Resolve parenthesized numeric roll ranges in a single implicit line to their quantized midpoint (0.5).
+pub fn resolve_implicit_midpoint_line(raw_ln: str) -> str {
+    let ln = normalize_mod_line_breaks(raw_ln)
+    let pairs = parse_range_pairs(ln)
+    if pairs.len() == 0u64 {
+        ln
+    } else {
+        let vals = Vec.new<f64>()
+        for pr in pairs {
+            let (lo, hi) = pr
+            vals.push(quantize_mod_roll(lo, hi, 0.5))
+        }
+        render_affix_text(ln, vals.view_of())
+    }
+}
+
+// Resolve all implicit lines to their integer-quantized midpoint text (decimal bounds rounded to 2 places).
+pub fn resolve_implicit_midpoint_lines(lines: [str]) -> Vec<str> {
+    let out = Vec.new<str>()
+    for raw_ln in lines {
+        out.push(resolve_implicit_midpoint_line(raw_ln))
+    }
+    out
+}
+
 // ---------------------------------------------------------------------------
-// 1. bases_1.0.json (1,823 bases)
+// 1. bases_1.0.json (1,823 bases + Golden Hoop fallback when absent)
 // ---------------------------------------------------------------------------
 pub fn load_bases_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
     let raw = try {
@@ -136,8 +161,9 @@ pub fn load_bases_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fai
 
                     let is_w = is_weapon_class(item_class)
                     let is_a = is_armour_class(item_class)
+                    let resolved_imps = resolve_implicit_midpoint_lines(implicit_lines.view_of())
                     let imp_eff = Vec.new<sebbuild.poe_types.StatDelta>()
-                    for ln in implicit_lines {
+                    for ln in resolved_imps {
                         let ops = parse_mod_line(ln, is_w, is_a)
                         for op in ops {
                             if !op.is_local {
@@ -184,6 +210,55 @@ pub fn load_bases_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fai
                 }
                 .None => { break }
             }
+        }
+        // Fallback for Golden Hoop (data/poe2db_1.0/Rings.txt:1470-1477) when absent from bases_1.0.json.
+        if !db.base_by_norm.contains_str("golden hoop") {
+            let gh_name = "Golden Hoop"
+            let gh_class = "Rings"
+            let gh_imps: Vec<str> = [resolve_implicit_midpoint_line("+(8-12) to all Attributes")]
+            let gh_eff = Vec.new<sebbuild.poe_types.StatDelta>()
+            for ln in gh_imps {
+                for op in parse_mod_line(ln, false, false) {
+                    if !op.is_local {
+                        gh_eff.push(sebbuild.poe_types.StatDelta { id: op.stat_id, val: op.val })
+                    }
+                }
+            }
+            let gh_id = db.bases.len().to_u16()
+            db.base_by_name.insert(gh_name.clone(), gh_id)
+            db.base_by_norm.insert(sebbuild.poe_types.norm_key(gh_name), gh_id)
+            db.base_meta.push(BaseMeta {
+                socket_limit: 0i32,
+                tags_mask: TAG_ATTR | TAG_RES,
+            })
+            db.bases.push(sebbuild.poe_types.BaseItemDef {
+                id: gh_id,
+                base_name: gh_name,
+                item_class: gh_class,
+                req_lv: 12i32,
+                req_str: 0i32,
+                req_dex: 0i32,
+                req_int: 0i32,
+                base_armour: 0.0,
+                base_evasion: 0.0,
+                base_es: 0.0,
+                base_block: 0.0,
+                base_ms_pen: 0.0,
+                phys_min: 0.0,
+                phys_max: 0.0,
+                fire_min: 0.0,
+                fire_max: 0.0,
+                cold_min: 0.0,
+                cold_max: 0.0,
+                light_min: 0.0,
+                light_max: 0.0,
+                chaos_min: 0.0,
+                chaos_max: 0.0,
+                base_crit: 0.0,
+                base_aps: 0.0,
+                implicit_lines: gh_imps,
+                implicit_effects: gh_eff,
+            })
         }
     } catch {
         e => fail json_err("bases_1.0.json", e)

@@ -6,8 +6,8 @@ const TEST_POE2DB_DIR: str = "../../data/poe2db_1.0"
 test "data_loader loads real bases, augments, 61 mod tables, and special mods" {
     let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
 
-    // 1. bases_1.0.json exact count = 1,823
-    assert db.bases.len() == 1823u64
+    // 1. bases_1.0.json (1,823) + Golden Hoop fallback (1) = 1,824
+    assert db.bases.len() == 1824u64
     let gs_id = db.find_base("Greatsword") ?? 65535u16
     assert gs_id != 65535u16
     let gs = db.bases[gs_id.to_u64()]
@@ -869,4 +869,114 @@ test "W15A-01 quantize_mod_roll integer and decimal bounds" {
     assert std.f64.abs(quantize_mod_roll(5.0, 9.0, 0.5) - 7.0) < 1e-9
     assert std.f64.abs(quantize_mod_roll(0.3, 0.35, 0.55) - 0.33) < 1e-9
     assert std.f64.abs(quantize_mod_roll(0.3, 0.35, 0.0) - 0.3) < 1e-9
+}
+
+test "W16A-01 Oro's Sacrifice No Physical Damage and conditional Extra Fire guard" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    // Direct parse_mod_line checks for Priority-1 Oros_Sacrifice.txt wordings
+    let no_phys_ops = parse_mod_line("No Physical Damage", true, false)
+    assert no_phys_ops.len() == 1u64
+    assert no_phys_ops[0].is_local && no_phys_ops[0].stat_id == LOCAL_STAT_NO_PHYS_DMG
+
+    let cond_fire_ops = parse_mod_line("Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame", true, false)
+    assert cond_fire_ops.len() == 0u64
+
+    // Unconditional Extra Fire Damage still parses normally
+    let uncond_fire_ops = parse_mod_line("Gain 12% of Damage as Extra Fire Damage", true, false)
+    assert uncond_fire_ops.len() == 1u64
+    assert !uncond_fire_ops[0].is_local && uncond_fire_ops[0].stat_id == sebbuild.poe_types.STAT_EXTRA_FIRE
+    assert std.f64.abs(uncond_fire_ops[0].val - 12.0) < 1e-9
+
+    let oro_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Unique,
+        name: "Oro's Sacrifice",
+        base_name: "Twilight Longsword",
+        ilvl: 82i32,
+        req_lv: 54i32,
+        quality: 20i32,
+        unique_lines: [
+            "Grants Skill: Level 13 Infernal Step",
+            "No Physical Damage",
+            "Adds 250 to 370 Fire Damage",
+            "18% increased Attack Speed",
+            "Hits with this Weapon always Ignite targets that are on Full Life",
+            "Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame",
+            "Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame",
+        ],
+    }
+    let fin1 = finalize_item(db, mut oro_raw, 0i32, false)?
+    assert fin1.local.phys_min == 0.0
+    assert fin1.local.phys_max == 0.0
+    assert std.f64.abs(fin1.local.fire_min - 250.0) < 1e-6
+    assert std.f64.abs(fin1.local.fire_max - 370.0) < 1e-6
+    assert find_stat_val(fin1.global_stats.view_of(), sebbuild.poe_types.STAT_EXTRA_FIRE) == 0.0
+
+    // Repeated finalize_item preserves zero physical damage and no unconditional extra fire
+    let oro_again = fin1.clone()
+    let fin2 = finalize_item(db, mut oro_again, 0i32, false)?
+    assert fin2.local.phys_min == 0.0
+    assert fin2.local.phys_max == 0.0
+    assert find_stat_val(fin2.global_stats.view_of(), sebbuild.poe_types.STAT_EXTRA_FIRE) == 0.0
+}
+
+test "W16A-01 Golden Hoop fallback, integer-quantized base implicits, and socket_count sync" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    // Golden Hoop fallback (data/poe2db_1.0/Rings.txt:1470-1477)
+    let gh_id = db.find_base("Golden Hoop") ?? 65535u16
+    assert gh_id != 65535u16
+    let gh_base = db.bases[gh_id.to_u64()]
+    assert gh_base.item_class == "Rings"
+    assert gh_base.req_lv == 12i32
+    assert gh_base.implicit_lines.len() == 1u64
+    assert gh_base.implicit_lines[0] == "+10 to all Attributes"
+
+    let gh_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Rare, name: "Hoop Test", base_name: "Golden Hoop", ilvl: 60i32,
+    }
+    let gh_fin = finalize_item(db, mut gh_raw, 0i32, false)?
+    assert gh_fin.implicit_lines_override.len() == 1u64
+    assert gh_fin.implicit_lines_override[0] == "+10 to all Attributes"
+    // Note: mod_parser expands "to all Attributes" into STAT_STR/STAT_DEX/STAT_INT (no double-counted STAT_ALL_ATTR)
+    assert std.f64.abs(find_stat_val(gh_fin.global_stats.view_of(), sebbuild.poe_types.STAT_STR) - 10.0) < 1e-6
+    assert std.f64.abs(find_stat_val(gh_fin.global_stats.view_of(), sebbuild.poe_types.STAT_DEX) - 10.0) < 1e-6
+    assert std.f64.abs(find_stat_val(gh_fin.global_stats.view_of(), sebbuild.poe_types.STAT_INT) - 10.0) < 1e-6
+
+    // Gold Ring: (6-15)% -> floor(10.5) = 10% (no .5 fraction)
+    let gold_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Rare, name: "Gold Test", base_name: "Gold Ring", ilvl: 60i32,
+    }
+    let gold_fin = finalize_item(db, mut gold_raw, 0i32, false)?
+    assert gold_fin.implicit_lines_override.len() == 1u64
+    assert gold_fin.implicit_lines_override[0] == "10% increased Rarity of Items found"
+    assert std.f64.abs(find_stat_val(gold_fin.global_stats.view_of(), sebbuild.poe_types.STAT_ITEM_RARITY) - 10.0) < 1e-6
+
+    // Ritual Sword: Breaks (10-15) Armour on Hit -> Breaks 12 Armour on Hit
+    let rit_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Ritual Test", base_name: "Ritual Sword", ilvl: 60i32,
+    }
+    let rit_fin = finalize_item(db, mut rit_raw, 0i32, false)?
+    assert rit_fin.implicit_lines_override.len() == 1u64
+    assert rit_fin.implicit_lines_override[0] == "Breaks 12 Armour on Hit"
+
+    // Vampiric Longsword: Leeches (8-12)% of Physical Damage as Life -> 10%
+    let vamp_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Vamp Test", base_name: "Vampiric Longsword", ilvl: 60i32,
+    }
+    let vamp_fin = finalize_item(db, mut vamp_raw, 0i32, false)?
+    assert vamp_fin.implicit_lines_override.len() == 1u64
+    assert vamp_fin.implicit_lines_override[0] == "Leeches 10% of Physical Damage as Life"
+    assert std.f64.abs(find_stat_val(vamp_fin.global_stats.view_of(), sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) - 10.0) < 1e-6
+
+    // socket_count synced when augments.len() > socket_count
+    let sock_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Sock Sync Sword", base_name: "Greatsword",
+        ilvl: 82i32, quality: 20i32, socket_count: 0i32,
+        augments: ["Desert Rune", "Desert Rune"],
+    }
+    let sock_fin = finalize_item(db, mut sock_raw, 0i32, false)?
+    assert sock_fin.socket_count >= 2i32
+    assert sock_fin.augment_ids.len() == 2u64
 }
