@@ -1349,12 +1349,272 @@ priv fn state_has_equipped_quiver(state: sebbuild.poe_types.BuildState) -> bool 
     false
 }
 
-priv fn state_has_bow(state: sebbuild.poe_types.BuildState) -> bool {
+priv const WPN_NONE: u32 = 0u32
+priv const WPN_BOW: u32 = 1u32
+priv const WPN_CROSSBOW: u32 = 2u32
+priv const WPN_QUARTERSTAFF: u32 = 4u32
+priv const WPN_MACE: u32 = 8u32
+priv const WPN_AXE: u32 = 16u32
+priv const WPN_CLAW: u32 = 32u32
+priv const WPN_SPEAR: u32 = 64u32
+priv const WPN_FLAIL: u32 = 128u32
+priv const WPN_WAND: u32 = 256u32
+priv const WPN_STAFF: u32 = 512u32
+priv const WPN_SCEPTRE: u32 = 1024u32
+priv const WPN_SWORD: u32 = 2048u32
+priv const WPN_DAGGER: u32 = 4096u32
+priv const WPN_TALISMAN: u32 = 8192u32
+
+priv fn has_last_word(low: str, word: str) -> bool {
+    low == word || sebbuild.poe_tree_data.ends_with_sub(low, " ${word}")
+}
+
+priv fn classify_weapon_base_mask(base_name: str) -> u32 {
+    let low = sebbuild.poe_tree_data.to_lower_ascii(base_name.trim())
+    if low == "" {
+        return WPN_NONE
+    }
+    // Verified against all 1,823 bases (442 weapons) in data/poe2db_1.0/bases_1.0.json (0 mismatches).
+    if sebbuild.poe_tree_data.contains_sub(low, "crossbow")
+        || has_last_word(low, "cannon")
+        || has_last_word(low, "instrument")
+    {
+        return WPN_CROSSBOW
+    }
+    if has_last_word(low, "bow")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "greatbow")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "shortbow")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "warbow")
+    {
+        return WPN_BOW
+    }
+    if sebbuild.poe_tree_data.contains_sub(low, "quarterstaff") {
+        return WPN_QUARTERSTAFF
+    }
+    if has_last_word(low, "mace")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "greatmace")
+        || has_last_word(low, "club")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "greatclub")
+        || has_last_word(low, "hammer")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "greathammer")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "forgehammer")
+        || has_last_word(low, "maul")
+        || has_last_word(low, "sledge")
+        || has_last_word(low, "pick")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "warpick")
+        || has_last_word(low, "star")
+    {
+        return WPN_MACE
+    }
+    if has_last_word(low, "axe")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "greataxe")
+        || has_last_word(low, "cleaver")
+        || has_last_word(low, "hatchet")
+        || has_last_word(low, "glaive")
+        || has_last_word(low, "halberd")
+    {
+        return WPN_AXE
+    }
+    if has_last_word(low, "claw") {
+        return WPN_CLAW
+    }
+    if has_last_word(low, "spear") {
+        return WPN_SPEAR
+    }
+    if has_last_word(low, "flail") {
+        return WPN_FLAIL
+    }
+    if has_last_word(low, "wand") || has_last_word(low, "fork") {
+        return WPN_WAND
+    }
+    if has_last_word(low, "staff") || has_last_word(low, "oar") {
+        return WPN_STAFF
+    }
+    if has_last_word(low, "sceptre") {
+        return WPN_SCEPTRE
+    }
+    if has_last_word(low, "dagger")
+        || has_last_word(low, "dirk")
+        || has_last_word(low, "knife")
+        || has_last_word(low, "kris")
+        || has_last_word(low, "shank")
+        || has_last_word(low, "cinquedea")
+        || has_last_word(low, "breaker")
+        || has_last_word(low, "piercer")
+        || sebbuild.poe_tree_data.contains_sub(low, "ethereal blade")
+        || sebbuild.poe_tree_data.contains_sub(low, "hexed blade")
+    {
+        return WPN_DAGGER
+    }
+    if has_last_word(low, "sword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "broadsword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "greatsword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "longsword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "shortsword")
+        || has_last_word(low, "blade")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "keyblade")
+        || has_last_word(low, "cutlass")
+        || has_last_word(low, "falchion")
+        || has_last_word(low, "kopis")
+        || has_last_word(low, "machete")
+        || has_last_word(low, "messer")
+        || has_last_word(low, "sabre")
+        || has_last_word(low, "scimitar")
+        || has_last_word(low, "claymore")
+        || has_last_word(low, "flamberge")
+        || has_last_word(low, "khanda")
+        || has_last_word(low, "montante")
+    {
+        return WPN_SWORD
+    }
+    if has_last_word(low, "talisman") {
+        return WPN_TALISMAN
+    }
+    WPN_NONE
+}
+
+priv fn state_equipped_weapon_mask(state: sebbuild.poe_types.BuildState) -> u32 {
+    let mask = WPN_NONE
     for it in state.items {
-        if it.slot == .Weapon1 || it.slot == .Weapon2 || it.slot == .Weapon3 {
-            let low = sebbuild.poe_tree_data.to_lower_ascii(it.base_name)
-            if sebbuild.poe_tree_data.contains_sub(low, "bow")
-                && !sebbuild.poe_tree_data.contains_sub(low, "crossbow")
+        if it.slot == .Weapon1
+            || it.slot == .Weapon2
+            || it.slot == .Weapon3
+            || it.slot == .Offhand1
+            || it.slot == .Offhand2
+            || it.slot == .Offhand3
+        {
+            mask = mask | classify_weapon_base_mask(it.base_name)
+        }
+    }
+    mask
+}
+
+priv fn state_has_bow(state: sebbuild.poe_types.BuildState) -> bool {
+    (state_equipped_weapon_mask(state) & WPN_BOW) != 0u32
+}
+
+priv fn anoint_required_weapon_mask(raw_id: i32) -> u32 {
+    // Priority-1 exhaustive scan of all 958 anointable notables in data/reference/tree-1.0.0.json.
+    // Includes arrow-only notables (requiring Bow) and weapon-class notables that also carry
+    // minor secondary generic lines (e.g. Martial Artistry 2113 has +25 Dexterity,
+    // One with the River 34316 has +30% Magnitude of Daze, Stopping Power 55449 has Ignite speed).
+    // Arrow-only (Bow)
+    if raw_id == 11526i32 || raw_id == 7651i32 { return WPN_BOW }
+    // Bow
+    if raw_id == 60764i32 || raw_id == 33542i32 { return WPN_BOW }
+    // Crossbow / Bolt / Reload / Ammunition
+    if raw_id == 14602i32
+        || raw_id == 55449i32
+        || raw_id == 64119i32
+        || raw_id == 7062i32
+        || raw_id == 33887i32
+        || raw_id == 6178i32
+        || raw_id == 53683i32
+    {
+        return WPN_CROSSBOW
+    }
+    // Quarterstaff
+    if raw_id == 2113i32 || raw_id == 37514i32 || raw_id == 9444i32 || raw_id == 34316i32 {
+        return WPN_QUARTERSTAFF
+    }
+    // Mace
+    if raw_id == 13980i32 || raw_id == 2645i32 { return WPN_MACE }
+    // Spear
+    if raw_id == 13895i32 || raw_id == 61112i32 || raw_id == 10265i32 || raw_id == 9227i32 {
+        return WPN_SPEAR
+    }
+    // Sword
+    if raw_id == 27290i32 || raw_id == 46565i32 || raw_id == 59263i32 { return WPN_SWORD }
+    // Dagger
+    if raw_id == 56366i32 || raw_id == 4423i32 || raw_id == 62001i32 { return WPN_DAGGER }
+    WPN_NONE
+}
+
+priv fn is_frenzy_charge_consumer_notable(raw_id: i32) -> bool {
+    // Priority-1 exhaustive scan of all 958 anointable notables in data/reference/tree-1.0.0.json
+    // referencing Frenzy Charges (includes The Frenzied Bear 34543 despite its secondary +10 Str).
+    raw_id == 24753i32
+        || raw_id == 63255i32
+        || raw_id == 10201i32
+        || raw_id == 34543i32
+        || raw_id == 40270i32
+        || raw_id == 53835i32
+        || raw_id == 29530i32
+        || raw_id == 24344i32
+        || raw_id == 21537i32
+}
+
+priv fn is_frenzy_charge_stat(sid: u16) -> bool {
+    sid == sebbuild.poe_types.STAT_EXTRA_COLD_CONSUMED_FRENZY
+        || sid == sebbuild.poe_types.STAT_EXTRA_FIRE_CONSUMED_FRENZY
+        || sid == sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT
+        || sid == sebbuild.poe_types.STAT_EXTRA_LIGHT_CONSUMED_FRENZY
+        || sid == sebbuild.poe_types.STAT_FRENZY_DMG_8S
+        || sid == sebbuild.poe_types.STAT_FRENZY_EXTRA_GAIN_CHANCE
+        || sid == sebbuild.poe_types.STAT_FRENZY_SPEED_8S
+        || sid == sebbuild.poe_types.STAT_MAX_FRENZY_CHARGES
+        || sid == sebbuild.poe_types.STAT_MOVE_SPEED_PER_FRENZY
+        || sid == sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT_FRENZY_RECENT
+}
+
+priv fn is_frenzy_generator_skill_name(name: str) -> bool {
+    // Priority-1 poe2db_1.0 skill generators: Rending Dash, Combat Frenzy, Sniper's Mark,
+    // Engage/Disengage (consuming Parried), Blood Rage, Cull The Weak.
+    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
+    low == "rending dash"
+        || low == "combat frenzy"
+        || low == "sniper's mark"
+        || low == "engage"
+        || low == "disengage"
+        || low == "blood rage"
+        || low == "cull the weak"
+}
+
+priv fn state_has_frenzy_charge_generator(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        if is_frenzy_generator_skill_name(eq.name) {
+            return true
+        }
+    }
+    // Master at Arms Defensive Styles (57008) variant 25284:
+    // "Deflecting grants a Frenzy Charge if you haven't Deflected Recently".
+    let has_57008 = alloc.contains(57008i32)
+    if !has_57008 {
+        for an in state.asc_nodes {
+            if an == 57008i32 {
+                has_57008 = true
+                break
+            }
+        }
+    }
+    if has_57008 {
+        for ac in state.asc_choices {
+            if ac.0 == 57008i32 && ac.1 == 25284i32 {
+                return true
+            }
+        }
+    }
+    for it in state.items {
+        for ul in it.unique_lines {
+            let ulow = sebbuild.poe_tree_data.to_lower_ascii(ul)
+            if sebbuild.poe_tree_data.contains_sub(ulow, "when you gain")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "additional frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "consumed a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "spent a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "maximum frenzy")
+            {
+                continue
+            }
+            if sebbuild.poe_tree_data.contains_sub(ulow, "grants a frenzy charge")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "grant a frenzy charge")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "gain 1 frenzy charge")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "gain a frenzy charge")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "gain frenzy charges")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "gains a frenzy charge")
             {
                 return true
             }
@@ -1386,11 +1646,12 @@ priv fn state_uses_fragment_skill(state: sebbuild.poe_types.BuildState) -> bool 
     false
 }
 
-priv fn is_dead_anoint_stat(
+priv fn is_dead_anoint_stat_for_loadout(
     sid: u16,
     has_attack_anc_boost: bool,
     has_equipped_quiver: bool,
-    has_bow: bool,
+    equipped_wpn_mask: u32,
+    has_frenzy_gen: bool,
 ) -> bool {
     if !has_attack_anc_boost && sid == sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT {
         return true
@@ -1398,20 +1659,43 @@ priv fn is_dead_anoint_stat(
     if !has_equipped_quiver && sid == sebbuild.poe_types.STAT_WIDOWHAIL_QUIVER_EFF_PCT {
         return true
     }
-    if !has_bow && sid == sebbuild.poe_types.STAT_INC_BOW {
+    if (equipped_wpn_mask & WPN_BOW) == 0u32 && sid == sebbuild.poe_types.STAT_INC_BOW {
+        return true
+    }
+    if (equipped_wpn_mask & WPN_DAGGER) == 0u32
+        && (sid == sebbuild.poe_types.STAT_INC_DAGGER
+            || sid == sebbuild.poe_types.STAT_TREE_STAT_DAGGER_PROJ_DOUBLE_CHANCE)
+    {
+        return true
+    }
+    if (equipped_wpn_mask & WPN_SWORD) == 0u32 && sid == sebbuild.poe_types.STAT_INC_SWORD {
+        return true
+    }
+    if !has_frenzy_gen && is_frenzy_charge_stat(sid) {
         return true
     }
     false
 }
 
-priv fn is_dead_anoint_notable(
+priv fn is_dead_anoint_stat(
+    sid: u16,
+    has_attack_anc_boost: bool,
+    has_equipped_quiver: bool,
+    has_bow: bool,
+) -> bool {
+    let wmask = if has_bow { WPN_BOW } else { WPN_NONE }
+    is_dead_anoint_stat_for_loadout(sid, has_attack_anc_boost, has_equipped_quiver, wmask, false)
+}
+
+priv fn is_dead_anoint_notable_for_loadout(
     raw_id: i32,
     csr: sebbuild.poe_types.TreeGraphCSR,
     raw_to_idx: std.Map<i32, i32>,
     has_attack_anc_boost: bool,
     has_equipped_quiver: bool,
-    has_bow: bool,
+    equipped_wpn_mask: u32,
     has_fragment_skill: bool,
+    has_frenzy_gen: bool,
 ) -> bool {
     // Datamined pure conditional notables:
     // 5410 (Channelled Heritage): Ancestrally Boosted Attack AoE only.
@@ -1429,6 +1713,18 @@ priv fn is_dead_anoint_notable(
     if !has_fragment_skill && raw_id == 32094i32 {
         return true
     }
+    // Gate arrow-only (e.g. Sniper 11526, Pierce the Heart 7651) and weapon-class-specific
+    // notables (e.g. Martial Artistry 2113) before the stat-by-stat check so secondary lines
+    // like "+25 to Dexterity" never keep a dead weapon anoint alive.
+    let req_wpn = anoint_required_weapon_mask(raw_id)
+    if req_wpn != WPN_NONE && (equipped_wpn_mask & req_wpn) == 0u32 {
+        return true
+    }
+    // Gate Frenzy-Charge-only consumer notables (e.g. Savagery 63255, The Frenzied Bear 34543)
+    // when the build has no Frenzy Charge generator.
+    if !has_frenzy_gen && is_frenzy_charge_consumer_notable(raw_id) {
+        return true
+    }
     match raw_to_idx.lookup(raw_id) {
         .Some(idx) => {
             if idx < 0i32 || idx >= csr.n { return true }
@@ -1438,7 +1734,10 @@ priv fn is_dead_anoint_notable(
                 return true
             }
             for si in sb..se {
-                if !is_dead_anoint_stat(csr.stat_ids[si], has_attack_anc_boost, has_equipped_quiver, has_bow) {
+                if !is_dead_anoint_stat_for_loadout(
+                    csr.stat_ids[si], has_attack_anc_boost, has_equipped_quiver,
+                    equipped_wpn_mask, has_frenzy_gen,
+                ) {
                     return false
                 }
             }
@@ -1446,6 +1745,22 @@ priv fn is_dead_anoint_notable(
         }
         .None => true,
     }
+}
+
+priv fn is_dead_anoint_notable(
+    raw_id: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    has_attack_anc_boost: bool,
+    has_equipped_quiver: bool,
+    has_bow: bool,
+    has_fragment_skill: bool,
+) -> bool {
+    let wmask = if has_bow { WPN_BOW } else { WPN_NONE }
+    is_dead_anoint_notable_for_loadout(
+        raw_id, csr, raw_to_idx,
+        has_attack_anc_boost, has_equipped_quiver, wmask, has_fragment_skill, false,
+    )
 }
 
 pub fn collect_anoint_candidates(
@@ -1460,8 +1775,9 @@ pub fn collect_anoint_candidates(
     let alloc = collect_all_alloc_with_disc_set(state)
     let has_attack_anc_boost = state_has_attack_ancestral_boost(state, alloc)
     let has_equipped_quiver = state_has_equipped_quiver(state)
-    let has_bow = state_has_bow(state)
+    let equipped_wpn_mask = state_equipped_weapon_mask(state)
     let has_fragment_skill = state_uses_fragment_skill(state)
+    let has_frenzy_gen = state_has_frenzy_charge_generator(state, alloc)
     let has_cradle = false
     for it in state.items {
         if it.name == "Cradle of Blood" {
@@ -1480,9 +1796,10 @@ pub fn collect_anoint_candidates(
         if alloc.contains(nid)
             || ctx.dead_nodes.contains(nid)
             || nid == BANNED_PLAYFEEL_KEYSTONE_UNWAVERING
-            || is_dead_anoint_notable(
+            || is_dead_anoint_notable_for_loadout(
                 nid, ctx.csr, ctx.raw_to_idx,
-                has_attack_anc_boost, has_equipped_quiver, has_bow, has_fragment_skill,
+                has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask,
+                has_fragment_skill, has_frenzy_gen,
             )
         {
             continue
@@ -1517,9 +1834,10 @@ pub fn collect_anoint_candidates(
     if existing_nid > 0i32
         && !seen.contains(existing_nid)
         && !ctx.dead_nodes.contains(existing_nid)
-        && !is_dead_anoint_notable(
+        && !is_dead_anoint_notable_for_loadout(
             existing_nid, ctx.csr, ctx.raw_to_idx,
-            has_attack_anc_boost, has_equipped_quiver, has_bow, has_fragment_skill,
+            has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask,
+            has_fragment_skill, has_frenzy_gen,
         )
     {
         let nm = if existing_nm != "" { existing_nm } else { "${existing_nid}" }

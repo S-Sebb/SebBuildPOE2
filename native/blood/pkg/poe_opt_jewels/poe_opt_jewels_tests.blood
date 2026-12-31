@@ -1940,3 +1940,224 @@ test "apply_from_nothing_allocation does not charge free Manifold Master Weapon 
     )
     assert rejected.is_none()
 } }
+
+priv fn make_weapon_state(
+    amulet: sebbuild.poe_types.LiteralItem,
+    weapon_base: str,
+) -> sebbuild.poe_types.BuildState {
+    let st = make_base_state([], .Some(amulet.clone()))
+    let kept = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for it in st.items {
+        if it.slot != .Weapon1 {
+            kept.push(it.clone())
+        }
+    }
+    kept.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Weapon",
+        base_name: weapon_base.clone(),
+    })
+    st.items = kept
+    st
+}
+
+test "R23 W27A-11: Reject arrow-only Sniper (11526) on non-Bow and Martial Artistry (2113) on non-Quarterstaff" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.all())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Duelist")
+    let stage = make_stage(.Mid, .None)
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(1i32)
+    let ctx = make_test_ctx(stage, cfg, g, bundle.csr, bundle.raw_id_to_idx, root_raw, .None, 90i32)
+
+    // 1. Sword build (Saw Blade): Sniper (11526) and Pierce the Heart (7651) excluded even if previously equipped.
+    let st_sword = make_weapon_state(make_amulet(11526i32, "Sniper", []), "Saw Blade")
+    let saw_heavy_blade_sword = false
+    for c in collect_anoint_candidates(st_sword, ctx) {
+        assert c.raw_id != 11526i32
+        assert c.raw_id != 7651i32
+        assert c.raw_id != 2113i32
+        assert c.raw_id != 34316i32
+        assert c.raw_id != 56366i32
+        assert c.raw_id != 13895i32
+        assert c.raw_id != 6178i32
+        if c.raw_id == 27290i32 { saw_heavy_blade_sword = true }
+    }
+    assert saw_heavy_blade_sword
+
+    // 2. Bow build: Sniper (11526) allowed; Quarterstaff/Crossbow excluded.
+    //    Pierce the Heart (7651) is also explicitly gated on Bow even though stat_parser emits 0 stats for it.
+    let st_bow = make_weapon_state(make_amulet(0i32, "", []), "Dualstring Bow")
+    let saw_sniper_bow = false
+    for c in collect_anoint_candidates(st_bow, ctx) {
+        if c.raw_id == 11526i32 { saw_sniper_bow = true }
+        assert c.raw_id != 2113i32
+        assert c.raw_id != 6178i32
+        assert c.raw_id != 64119i32
+        assert c.raw_id != 55449i32
+        assert c.raw_id != 27290i32
+    }
+    assert saw_sniper_bow
+    assert anoint_required_weapon_mask(7651i32) == WPN_BOW
+    assert anoint_required_weapon_mask(11526i32) == WPN_BOW
+    assert anoint_required_weapon_mask(64119i32) == WPN_CROSSBOW
+    assert anoint_required_weapon_mask(55449i32) == WPN_CROSSBOW
+    assert anoint_required_weapon_mask(13980i32) == WPN_MACE
+    assert anoint_required_weapon_mask(2645i32) == WPN_MACE
+
+    // 3. Crossbow fires Bolts, NOT Arrows: Sniper (11526) excluded, Power Shots (6178) allowed.
+    let st_xbow = make_weapon_state(make_amulet(0i32, "", []), "Bombard Crossbow")
+    let saw_power_shots = false
+    for c in collect_anoint_candidates(st_xbow, ctx) {
+        assert c.raw_id != 11526i32
+        assert c.raw_id != 7651i32
+        assert c.raw_id != 27290i32
+        if c.raw_id == 6178i32 { saw_power_shots = true }
+    }
+    assert saw_power_shots
+
+    // 4. Dagger build (Skinning Knife): Martial Artistry (2113) excluded even with +25 Dex and baseline anoint.
+    let st_dagger = make_weapon_state(make_amulet(2113i32, "Martial Artistry", []), "Skinning Knife")
+    st_dagger.class_name = "Monk"
+    st_dagger.ascendancy = "Acolyte of Chayula"
+    let saw_perandus_dagger = false
+    for c in collect_anoint_candidates(st_dagger, ctx) {
+        assert c.raw_id != 2113i32
+        assert c.raw_id != 34316i32
+        assert c.raw_id != 37514i32
+        assert c.raw_id != 11526i32
+        assert c.raw_id != 13980i32
+        assert c.raw_id != 27290i32
+        if c.raw_id == 56366i32 { saw_perandus_dagger = true }
+    }
+    assert saw_perandus_dagger
+
+    // 5. Quarterstaff build: Martial Artistry (2113), One with the River (34316), and Whirling Assault (37514) allowed.
+    let st_qstaff = make_weapon_state(make_amulet(0i32, "", []), "Gothic Quarterstaff")
+    let saw_ma_qstaff = false
+    let saw_river_qstaff = false
+    let saw_whirling_qstaff = false
+    for c in collect_anoint_candidates(st_qstaff, ctx) {
+        if c.raw_id == 2113i32 { saw_ma_qstaff = true }
+        if c.raw_id == 34316i32 { saw_river_qstaff = true }
+        if c.raw_id == 37514i32 { saw_whirling_qstaff = true }
+        assert c.raw_id != 11526i32
+        assert c.raw_id != 56366i32
+        assert c.raw_id != 27290i32
+    }
+    assert saw_ma_qstaff
+    assert saw_river_qstaff
+    assert saw_whirling_qstaff
+
+    // 6. Disambiguate "blade": Ethereal Blade is a Dagger (not a Sword).
+    let st_eth_blade = make_weapon_state(make_amulet(0i32, "", []), "Ethereal Blade")
+    let saw_perandus_eth = false
+    for c in collect_anoint_candidates(st_eth_blade, ctx) {
+        if c.raw_id == 56366i32 { saw_perandus_eth = true }
+        assert c.raw_id != 27290i32
+    }
+    assert saw_perandus_eth
+
+    // 7. Spear weapon-class gating (Precise Point 13895, Javelin 10265).
+    let st_spear = make_weapon_state(make_amulet(0i32, "", []), "Winged Spear")
+    let saw_precise_spear = false
+    let saw_javelin_spear = false
+    for c in collect_anoint_candidates(st_spear, ctx) {
+        if c.raw_id == 13895i32 { saw_precise_spear = true }
+        if c.raw_id == 10265i32 { saw_javelin_spear = true }
+        assert c.raw_id != 27290i32
+    }
+    assert saw_precise_spear
+    assert saw_javelin_spear
+} }
+
+test "R23 W27A-11: Reject Frenzy-Charge-only consumer notables without a Frenzy Charge generator" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
+    let stage = make_stage(.Mid, .None)
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(1i32)
+    let ctx = make_test_ctx(stage, cfg, g, bundle.csr, bundle.raw_id_to_idx, root_raw, .None, 90i32)
+
+    // 1. No generator: Savagery (63255), The Frenzied Bear (34543, even with +10 Str),
+    //    Frenetic (40270), Fervour (21537), and Combat Prowess (24753) are all excluded even if baseline-equipped.
+    let st_no_fc = make_weapon_state(make_amulet(63255i32, "Savagery", []), "Skinning Knife")
+    for c in collect_anoint_candidates(st_no_fc, ctx) {
+        assert c.raw_id != 63255i32
+        assert c.raw_id != 34543i32
+        assert c.raw_id != 40270i32
+        assert c.raw_id != 21537i32
+        assert c.raw_id != 24753i32
+        assert c.raw_id != 53835i32
+    }
+
+    // 2. Disabled Combat Frenzy does NOT enable Frenzy Charge notables.
+    let st_fc_off = clone_build_state(st_no_fc)
+    st_fc_off.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Combat Frenzy",
+        enabled: false,
+    })
+    for c in collect_anoint_candidates(st_fc_off, ctx) {
+        assert c.raw_id != 63255i32
+        assert c.raw_id != 34543i32
+        assert c.raw_id != 21537i32
+        assert c.raw_id != 24753i32
+    }
+
+    // 3. Enabled Combat Frenzy enables modeled Frenzy Charge notables (The Frenzied Bear 34543,
+    //    Fervour 21537, Combat Prowess 24753). Savagery (63255) is also explicitly gated on a generator.
+    assert is_frenzy_charge_consumer_notable(63255i32)
+    assert is_frenzy_charge_consumer_notable(40270i32)
+    assert is_dead_anoint_notable_for_loadout(
+        63255i32, bundle.csr, bundle.raw_id_to_idx, false, false, WPN_DAGGER, false, false,
+    )
+    let st_fc_on = clone_build_state(st_no_fc)
+    st_fc_on.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Combat Frenzy",
+        enabled: true,
+    })
+    let saw_bear_skill = false
+    let saw_fervour_skill = false
+    let saw_prowess_skill = false
+    for c in collect_anoint_candidates(st_fc_on, ctx) {
+        if c.raw_id == 34543i32 { saw_bear_skill = true }
+        if c.raw_id == 21537i32 { saw_fervour_skill = true }
+        if c.raw_id == 24753i32 { saw_prowess_skill = true }
+    }
+    assert saw_bear_skill
+    assert saw_fervour_skill
+    assert saw_prowess_skill
+
+    // 4. Unique granting Frenzy Charges (Valako's Roar line) enables The Frenzied Bear (34543) & Fervour (21537).
+    let st_fc_item = clone_build_state(st_no_fc)
+    st_fc_item.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Charm1,
+        rarity: .Unique,
+        name: "Valako's Roar",
+        base_name: "Topaz Charm",
+        unique_lines: ["Grants a Frenzy Charge on use"],
+    })
+    let saw_bear_item = false
+    let saw_fervour_item = false
+    for c in collect_anoint_candidates(st_fc_item, ctx) {
+        if c.raw_id == 34543i32 { saw_bear_item = true }
+        if c.raw_id == 21537i32 { saw_fervour_item = true }
+    }
+    assert saw_bear_item
+    assert saw_fervour_item
+
+    // 5. Master at Arms Defensive Styles (57008) variant 25284 enables The Frenzied Bear (34543) & Fervour (21537).
+    let st_fc_asc = clone_build_state(st_no_fc)
+    st_fc_asc.asc_nodes = [57008i32]
+    st_fc_asc.asc_choices = [(57008i32, 25284i32)]
+    let saw_bear_asc = false
+    let saw_fervour_asc = false
+    for c in collect_anoint_candidates(st_fc_asc, ctx) {
+        if c.raw_id == 34543i32 { saw_bear_asc = true }
+        if c.raw_id == 21537i32 { saw_fervour_asc = true }
+    }
+    assert saw_bear_asc
+    assert saw_fervour_asc
+} }
