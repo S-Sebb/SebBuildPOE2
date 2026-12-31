@@ -65,6 +65,7 @@ pub struct HitCoreOutputC {
     pub post: [f64; 5]
     pub atk_time_out: f64
     pub phys_lucky_out: i32
+    pub pre_mit_phys_post_crit: f64 = 0.0
 }
 
 priv fn clamp_min0(x: f64) -> f64 {
@@ -322,6 +323,11 @@ pub fn eval_hit_core(inp: HitCoreInputC) -> HitCoreOutputC {
 
     let ch_tm = clamp_min0(inp.enemy_taken_mult + (inp.wither_hit_mult - 1.0))
     let pch = pre[4u64] * clamp_min0(1.0 - inp.chaos_res_eff) * inp.crit_dmg_mult * inp.hit_chance * ch_tm
+    let pre_mit_phys_post_crit = if inp.molten_gold != 0i32 {
+        0.50 * pre[0u64] * inp.crit_dmg_mult
+    } else {
+        pre[0u64] * inp.crit_dmg_mult
+    }
     if inp.eff_echo_mult != 1.0 {
         let em = inp.eff_echo_mult
         pp = pp * em
@@ -336,5 +342,6 @@ pub fn eval_hit_core(inp: HitCoreInputC) -> HitCoreOutputC {
         post: [pp, pf, pc, pl, pch],
         atk_time_out,
         phys_lucky_out,
+        pre_mit_phys_post_crit,
     }
 }

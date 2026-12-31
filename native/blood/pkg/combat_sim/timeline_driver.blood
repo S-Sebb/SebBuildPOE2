@@ -1552,6 +1552,7 @@ pub fn combat_session_run_burst(
                 life_leech_elig: eff_ll_elig,
                 life_leech_pct: eff_ll_pct,
                 life_leech_persist_at_full_life: cfg.life_leech_persist_at_full_life,
+                hit_echo_div: cfg.echo_div,
             }
             do_step_sustain(mut s, sus_in)
             st.t = t_next

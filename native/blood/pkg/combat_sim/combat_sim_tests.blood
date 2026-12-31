@@ -4283,3 +4283,333 @@ test "W22A-02: CombatSession is_leeching_life and is_leeching_any active vs expi
     assert !combat_session_is_leeching_any(h, 1.0)
     assert combat_session_drop(h)
 }
+
+test "W24A-04: non-hit Flame leech bypasses monster leech res and 40k cap, honors amount/rate/full-life rules" {
+    // 1. Lv 80 monster (92.04% leech res): 1 unmodified Red Flame (200 Life at 1000 max Life)
+    //    recovers full 200.0 Life, NOT ~15.92 Life.
+    let cfg = base_ledger_config()
+    cfg.monster_level = 80i32
+    cfg.pool_max = 1000.0
+    cfg.regen_pool_max = 1000.0
+    cfg.start_pool = 500.0
+    let evs = [
+        LedgerEventC { kind: LEDGER_EV_NON_HIT_LEECH, has_leech_pct_override: 0i32, t: 0.0, a: 200.0, b: 0.0, c: 0.0, d: 0.0, persist_at_full_life: false },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.5, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let rep = simulate_ledger_events(cfg, evs)
+    assert std.f64.abs(rep.total_leech_effective - 200.0) < 1e-6
+    assert std.f64.abs(rep.end_pool - 700.0) < 1e-6
+
+    // Sanity contrast: a hit leech of 200.0 raw against Lv 80 monster is reduced by 92.04% (~15.92).
+    let hit_evs = [
+        LedgerEventC { kind: LEDGER_EV_ON_HIT, has_leech_pct_override: 1i32, t: 0.0, a: 1000.0, b: 1000.0, c: 0.0, d: 0.20, persist_at_full_life: false },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.5, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let hit_rep = simulate_ledger_events(cfg, hit_evs)
+    assert hit_rep.total_leech_effective < 17.0
+    assert std.f64.abs(hit_rep.total_leech_effective - 15.92) < 1e-6
+
+    // 2. Bypasses 40,000 hit-damage cap against Lv 80 monster.
+    let big_cfg = cfg
+    big_cfg.pool_max = 200000.0
+    big_cfg.regen_pool_max = 200000.0
+    big_cfg.start_pool = 0.0
+    let big_evs = [
+        LedgerEventC { kind: LEDGER_EV_NON_HIT_LEECH, has_leech_pct_override: 0i32, t: 0.0, a: 100000.0, b: 0.0, c: 0.0, d: 0.0, persist_at_full_life: false },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.5, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let big_rep = simulate_ledger_events(big_cfg, big_evs)
+    assert std.f64.abs(big_rep.total_leech_effective - 100000.0) < 1e-6
+
+    // 3. Preserves global leech_amount_mult (1.5x -> 300), leech_rate_mult (0.5x -> 2.0s dur -> 150/s),
+    //    and strongest-instance overlap (200*1.5 vs 50*1.5 -> 150/s, NOT 187.5/s).
+    let mod_cfg = cfg
+    mod_cfg.leech_amount_mult = 1.5
+    mod_cfg.leech_rate_mult = 0.5
+    let mod_evs_mid = [
+        LedgerEventC { kind: LEDGER_EV_NON_HIT_LEECH, has_leech_pct_override: 0i32, t: 0.0, a: 200.0, b: 0.0, c: 0.0, d: 0.0, persist_at_full_life: false },
+        LedgerEventC { kind: LEDGER_EV_NON_HIT_LEECH, has_leech_pct_override: 0i32, t: 0.0, a: 50.0, b: 0.0, c: 0.0, d: 0.0, persist_at_full_life: false },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.0, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let mod_evs = [
+        LedgerEventC { kind: LEDGER_EV_NON_HIT_LEECH, has_leech_pct_override: 0i32, t: 0.0, a: 200.0, b: 0.0, c: 0.0, d: 0.0, persist_at_full_life: false },
+        LedgerEventC { kind: LEDGER_EV_NON_HIT_LEECH, has_leech_pct_override: 0i32, t: 0.0, a: 50.0, b: 0.0, c: 0.0, d: 0.0, persist_at_full_life: false },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.0, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 2.5, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let mod_rep_mid = simulate_ledger_events(mod_cfg, mod_evs_mid)
+    assert std.f64.abs(mod_rep_mid.total_leech_effective - 150.0) < 1e-6
+    let mod_rep_full = simulate_ledger_events(mod_cfg, mod_evs)
+    assert std.f64.abs(mod_rep_full.total_leech_effective - 300.0) < 1e-6
+
+    // 4. Collecting at full Life with persist_at_full=false removes/drops instance immediately.
+    let full_cfg = cfg
+    full_cfg.start_pool = 1000.0
+    full_cfg.life_leech_persist_at_full_life = false
+    let full_evs = [
+        LedgerEventC { kind: LEDGER_EV_NON_HIT_LEECH, has_leech_pct_override: 0i32, t: 0.0, a: 200.0, b: 0.0, c: 0.0, d: 0.0, persist_at_full_life: false },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 0.1, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_SPEND, has_leech_pct_override: 0i32, t: 0.2, a: 200.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.0, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let full_rep = simulate_ledger_events(full_cfg, full_evs)
+    assert std.f64.abs(full_rep.total_leech_effective) < 1e-9
+    assert std.f64.abs(full_rep.end_pool - 800.0) < 1e-6
+
+    // 5. Partial fill removes non-persistent Flame instance immediately on reaching full Life.
+    let pfill_cfg = cfg
+    pfill_cfg.start_pool = 950.0
+    let pfill_evs = [
+        LedgerEventC { kind: LEDGER_EV_NON_HIT_LEECH, has_leech_pct_override: 0i32, t: 0.0, a: 200.0, b: 0.0, c: 0.0, d: 0.0, persist_at_full_life: false },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 0.3, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_SPEND, has_leech_pct_override: 0i32, t: 0.4, a: 200.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.2, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let pfill_rep = simulate_ledger_events(pfill_cfg, pfill_evs)
+    assert std.f64.abs(pfill_rep.total_leech_effective - 50.0) < 1e-6
+    assert std.f64.abs(pfill_rep.end_pool - 800.0) < 1e-6
+
+    // 6. Global persistence (Sanguine Tides / life_leech_persist_at_full_life=true on config) DOES persist.
+    let gp_cfg = full_cfg
+    gp_cfg.life_leech_persist_at_full_life = true
+    let gp_rep = simulate_ledger_events(gp_cfg, full_evs)
+    // Remaining [0.2, 1.0] = 0.8s * 200/s = 160.0 Life.
+    assert std.f64.abs(gp_rep.total_leech_effective - 160.0) < 1e-6
+    assert std.f64.abs(gp_rep.end_pool - 960.0) < 1e-6
+}
+
+test "W24A-04: CombatSession non-hit Flame helpers and step_sustain never inherit Life Leech III persistence" {
+    let m_cfg = base_ledger_config()
+    m_cfg.monster_level = 80i32
+    m_cfg.pool_max = 1000.0
+    m_cfg.regen_pool_max = 1000.0
+    m_cfg.start_pool = 500.0
+    let l_cfg = base_ledger_config()
+    l_cfg.monster_level = 80i32
+    l_cfg.pool_max = 1000.0
+    l_cfg.regen_pool_max = 1000.0
+    l_cfg.start_pool = 500.0
+    let s_cfg = CombatSessionConfigC {
+        ail_cfg: base_ail_config(0.0, 0.0),
+        mana_cfg: m_cfg,
+        life_cfg: l_cfg.clone(),
+        self_life_cfg: l_cfg,
+        dur_s: 2.0,
+        base_life_flat_regen_s: 0.0,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: 1000.0,
+        same_life: 0i32,
+        blood_magic: 0i32,
+        has_life_drain: 1i32,
+        has_sac_blood: 0i32,
+        has_berserk: 0i32,
+        _pad: 0i32,
+    }
+
+    // 1. Direct CombatSession methods (same_life=0 mirrors to self_life).
+    let cs = CombatSession.new(s_cfg)
+    cs.admit_non_hit_life_leech(0.0, 200.0, false)
+    cs.admit_non_hit_mana_leech(0.0, 200.0, false)
+    assert cs.is_leeching_life(0.5)
+    cs.advance(2.0, 0.0, 0.0)
+    let fin = cs.finish(2.0)
+    assert std.f64.abs(fin.life.total_leech_effective - 200.0) < 1e-6
+    assert std.f64.abs(fin.self_life.total_leech_effective - 200.0) < 1e-6
+    assert std.f64.abs(fin.mana.total_leech_effective - 200.0) < 1e-6
+
+    // 2. step_sustain with non-hit Flame fields at full Life: per-skill life_leech_persist_at_full_life=true
+    //    (Life Leech III) MUST NOT persist non-hit Flames!
+    let full_s_cfg = s_cfg
+    full_s_cfg.life_cfg.start_pool = 1000.0
+    full_s_cfg.self_life_cfg.start_pool = 1000.0
+    full_s_cfg.mana_cfg.start_pool = 1000.0
+    let cs_ll3 = CombatSession.new(full_s_cfg)
+    let sus_flame_full = CombatSustainStepInC {
+        t: 0.0, t_next: 0.1, rage: 0.0, base_kill_degen_s: 0.0,
+        mana_spend: 0.0, life_spend: 0.0, waive_mana_shortfall: 0i32,
+        n_hits: 1i32, extra_self_life_spend: 0.0,
+        mana_on_hit_flat: 0.0, life_on_hit_flat: 0.0,
+        mana_leech_total_hit: 0.0, mana_leech_elig: 0.0, mana_leech_pct: 0.0,
+        do_mana_leech: 0i32, do_life_leech: 0i32,
+        life_leech_total_hit: 0.0, life_leech_elig: 0.0, life_leech_pct: 0.0,
+        life_leech_persist_at_full_life: true,
+        non_hit_life_leech_amount: 200.0,
+        non_hit_mana_leech_amount: 200.0,
+        non_hit_life_leech_count: 1i32,
+        non_hit_mana_leech_count: 1i32,
+    }
+    let _ = cs_ll3.step_sustain(sus_flame_full)
+    assert !cs_ll3.is_leeching_life(0.1)
+    assert !cs_ll3.is_leeching_any(0.1)
+    cs_ll3.spend_self_dmg(0.2, 200.0)
+    cs_ll3.advance(1.5, 0.0, 0.0)
+    let fin_ll3 = cs_ll3.finish(1.5)
+    assert std.f64.abs(fin_ll3.life.total_leech_effective) < 1e-9
+    assert std.f64.abs(fin_ll3.life.end_pool - 800.0) < 1e-6
+
+    // 3. Handle wrapper API + invalid handle check.
+    assert !combat_session_admit_non_hit_life_leech(0u64, 0.0, 200.0, false)
+    assert !combat_session_admit_non_hit_mana_leech(0u64, 0.0, 200.0, false)
+    let h = combat_session_new(s_cfg)
+    assert h != 0u64
+    assert combat_session_admit_non_hit_life_leech(h, 0.0, 200.0, false)
+    assert combat_session_admit_non_hit_mana_leech(h, 0.0, 200.0, false)
+    assert combat_session_advance(h, 2.0, 0.0, 0.0)
+    let fin_h = match combat_session_finish(h, 2.0) {
+        .Some(f) => f,
+        .None => {
+            assert false
+            let tmp_cs = CombatSession.new(s_cfg)
+            tmp_cs.finish(0.0)
+        },
+    }
+    assert std.f64.abs(fin_h.life.total_leech_effective - 200.0) < 1e-6
+    assert std.f64.abs(fin_h.mana.total_leech_effective - 200.0) < 1e-6
+    assert combat_session_drop(h)
+}
+
+test "W24A-04: Spell Echo hit_echo_div splits hit leech into per-echo instances" {
+    let m_cfg = base_ledger_config()
+    m_cfg.monster_level = 1i32
+    m_cfg.pool_max = 1000.0
+    m_cfg.regen_pool_max = 1000.0
+    m_cfg.start_pool = 500.0
+    let l_cfg = base_ledger_config()
+    l_cfg.monster_level = 1i32
+    l_cfg.pool_max = 1000.0
+    l_cfg.regen_pool_max = 1000.0
+    l_cfg.start_pool = 500.0
+    let s_cfg = CombatSessionConfigC {
+        ail_cfg: base_ail_config(0.0, 0.0),
+        mana_cfg: m_cfg,
+        life_cfg: l_cfg.clone(),
+        self_life_cfg: l_cfg,
+        dur_s: 2.0,
+        base_life_flat_regen_s: 0.0,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: 1000.0,
+        same_life: 1i32,
+        blood_magic: 0i32,
+        has_life_drain: 1i32,
+        has_sac_blood: 0i32,
+        has_berserk: 0i32,
+        _pad: 0i32,
+    }
+
+    // Combined 2000 dmg from 2 echoes of 1000 dmg each, 20% leech:
+    // strongest overlap MUST be 200 Life/s (and 200 Mana/s), NOT 400!
+    let cs = CombatSession.new(s_cfg)
+    let sus = CombatSustainStepInC {
+        t: 0.0, t_next: 1.5, rage: 0.0, base_kill_degen_s: 0.0,
+        mana_spend: 0.0, life_spend: 0.0, waive_mana_shortfall: 0i32,
+        n_hits: 1i32, extra_self_life_spend: 0.0,
+        mana_on_hit_flat: 0.0, life_on_hit_flat: 0.0,
+        mana_leech_total_hit: 2000.0, mana_leech_elig: 2000.0, mana_leech_pct: 0.20,
+        do_mana_leech: 1i32, do_life_leech: 1i32,
+        life_leech_total_hit: 2000.0, life_leech_elig: 2000.0, life_leech_pct: 0.20,
+        hit_echo_div: 2.0,
+    }
+    let _ = cs.step_sustain(sus)
+    let fin = cs.finish(2.0)
+    assert std.f64.abs(fin.life.total_leech_effective - 200.0) < 1e-6
+    assert std.f64.abs(fin.mana.total_leech_effective - 200.0) < 1e-6
+
+    // Instant leech + 40k cap: two 30,000-dmg echo hits (combined 60,000) with 10% instant, 1% leech.
+    // Per echo: 30,000 * 0.01 = 300 raw leech -> 30 instant each (60 total instant, NOT capped at 40!).
+    // Over-time strongest overlap: 270 (NOT 540, NOT 360!).
+    let inst_cfg = s_cfg
+    inst_cfg.life_cfg.pool_max = 2000.0
+    inst_cfg.life_cfg.regen_pool_max = 2000.0
+    inst_cfg.life_cfg.start_pool = 0.0
+    inst_cfg.life_cfg.instant_leech_frac = 0.10
+    inst_cfg.self_life_cfg = inst_cfg.life_cfg.clone()
+    let cs_i = CombatSession.new(inst_cfg)
+    let sus_i = CombatSustainStepInC {
+        t: 0.0, t_next: 1.5, rage: 0.0, base_kill_degen_s: 0.0,
+        mana_spend: 0.0, life_spend: 0.0, waive_mana_shortfall: 0i32,
+        n_hits: 1i32, extra_self_life_spend: 0.0,
+        mana_on_hit_flat: 0.0, life_on_hit_flat: 0.0,
+        mana_leech_total_hit: 0.0, mana_leech_elig: 0.0, mana_leech_pct: 0.0,
+        do_mana_leech: 0i32, do_life_leech: 1i32,
+        life_leech_total_hit: 60000.0, life_leech_elig: 60000.0, life_leech_pct: 0.01,
+        hit_echo_div: 2.0,
+    }
+    let _ = cs_i.step_sustain(sus_i)
+    let fin_i = cs_i.finish(2.0)
+    assert std.f64.abs(fin_i.life.total_instant_leech - 60.0) < 1e-6
+    assert std.f64.abs(fin_i.life.total_leech_effective - 330.0) < 1e-6
+}
+
+test "W24A-04: eval_hit_core exposes pre_mit_phys_post_crit before armour/taken/echo" {
+    let inp = HitCoreInputC {
+        b_min: [100.0, 0.0, 0.0, 0.0, 0.0],
+        b_max: [100.0, 0.0, 0.0, 0.0, 0.0],
+        conv_rows: [0.0; 25],
+        retained: [1.0, 1.0, 1.0, 1.0, 1.0],
+        gain_from_type: [0.0; 25],
+        ga: [0.0; 5],
+        inc_t: [0.0; 5],
+        more_t: [1.0, 1.0, 1.0, 1.0, 1.0],
+        g_inc_tot: 0.0,
+        global_more: 1.0,
+        max_m_phys: 1.0,
+        atk_time: 1.0,
+        inc_spd: 0.0,
+        trinity_more_per_30: 0.0,
+        trinity_q_speed_inc: 0.0,
+        defy_lk_w: 0.0,
+        amb_lk_w: 0.0,
+        lucky_crit_spell_w: 0.0,
+        crit_dmg_mult: 2.0,
+        eff_crit_chance: 1.0,
+        hit_chance: 0.8,
+        extracted_impale_phys: 50.0,
+        eff_mon_armour: 50000.0,
+        pdr_delta: 0.20,
+        enemy_taken_mult: 1.5,
+        phys_t_inc: 0.25,
+        ele_res_eff: [0.0; 3],
+        ele_pen: [0.0; 3],
+        ele_taken_add: [0.0; 3],
+        pen_floor: 0.0,
+        chaos_res_eff: 0.0,
+        wither_hit_mult: 1.0,
+        eff_echo_mult: 2.0,
+        has_conv: 0i32,
+        has_gft: 0i32,
+        has_any_ga: 0i32,
+        allow_trinity: 0i32,
+        has_eshs_prowess: 0i32,
+        phys_hits_lucky: 0i32,
+        lk_idxs_mask: 0i32,
+        uk_idxs_mask: 0i32,
+        lucky_all_mode: 0i32,
+        is_bimodal: 0i32,
+        avatar_of_fire: 0i32,
+        no_ele_dmg: 0i32,
+        no_chaos_dmg: 0i32,
+        enemy_armour_broken: 0i32,
+        invert_ele_res: 0i32,
+        crit_ignores_ele_res: 0i32,
+        ele_ignore_mask: 0i32,
+        molten_gold: 0i32,
+        crit_ignore_ele_mask: 0i32,
+    }
+    let out = eval_hit_core(inp)
+    // Guaranteed crit 100 base Phys * 2.0 crit mult = 200.0 (before armour, PDR, impale, taken, hit chance, echo).
+    assert std.f64.abs(out.pre_mit_phys_post_crit - 200.0) < 1e-9
+    // Molten Gold converts 50% of Phys taken as Fire BEFORE mitigation.
+    let inp_mg = inp
+    inp_mg.molten_gold = 1i32
+    let out_mg = eval_hit_core(inp_mg)
+    assert std.f64.abs(out_mg.pre_mit_phys_post_crit - 100.0) < 1e-9
+    // Avatar of Fire zeroes Physical damage entirely.
+    let inp_aof = inp
+    inp_aof.avatar_of_fire = 1i32
+    let out_aof = eval_hit_core(inp_aof)
+    assert std.f64.abs(out_aof.pre_mit_phys_post_crit) < 1e-9
+}

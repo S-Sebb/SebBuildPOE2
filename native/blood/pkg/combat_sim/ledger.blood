@@ -8,6 +8,7 @@ pub const LEDGER_EV_ON_HIT: i32 = 2i32
 pub const LEDGER_EV_ADD_RECOUP: i32 = 3i32
 pub const LEDGER_EV_SET_DRAIN: i32 = 4i32
 pub const LEDGER_EV_ADD_ON_HIT_INSTANT: i32 = 5i32
+pub const LEDGER_EV_NON_HIT_LEECH: i32 = 6i32
 
 @repr(C)
 pub struct LedgerConfigC {
@@ -430,38 +431,13 @@ priv fn ledger_spend(mut st: LedgerState, t: f64, cost: f64) {
     st.min_pool = std.f64.min(st.min_pool, st.cur)
 }
 
-priv fn ledger_on_hit_ex(
+priv fn ledger_admit_leech_instance(
     mut st: LedgerState,
     t: f64,
-    total_hit: f64,
-    eligible_hit: f64,
-    on_hit_flat: f64,
-    has_lp_ov: bool,
-    lp_ov: f64,
+    raw_leech: f64,
     persist_at_full_life: bool,
 ) {
-    if t < st.now_t - 1e-12 {
-        return
-    }
-    st.advance_to(t)
     let persist = persist_at_full_life || st.life_leech_persist_at_full_life
-    let lp = if has_lp_ov { lp_ov } else { st.leech_pct }
-    let raw_leech = if total_hit <= 0.0 || eligible_hit <= 0.0 || lp <= 0.0 {
-        0.0
-    } else {
-        let share = std.f64.min(1.0, eligible_hit / total_hit)
-        let leechable = std.f64.min(LEECH_HIT_DAMAGE_CAP, total_hit) * share
-        leechable * lp * st.leech_amount_mult * st.leech_res_mod
-    }
-    if !st.vaal_pact && on_hit_flat > 0.0 && st.cur < st.pool_max - 1e-9 {
-        let gain_oh = std.f64.min(st.pool_max - st.cur, on_hit_flat)
-        st.cur = st.cur + gain_oh
-        st.total_on_hit_effective = st.total_on_hit_effective + gain_oh
-        if st.cur >= st.pool_max - 1e-9 {
-            st.cur = st.pool_max
-            clear_non_persistent_leeches(mut st.leeches)
-        }
-    }
     if raw_leech > 0.0 && st.instant_leech_frac > 0.0 && st.cur < st.pool_max - 1e-9 {
         let inst_raw = raw_leech * st.instant_leech_frac
         let inst_applied = std.f64.min(st.pool_max - st.cur, inst_raw)
@@ -491,6 +467,56 @@ priv fn ledger_on_hit_ex(
             st.leeches.push(TimedRate { ex, rate: rem_rate, persist_at_full_life: persist })
         }
     }
+}
+
+priv fn ledger_admit_non_hit_leech(
+    mut st: LedgerState,
+    t: f64,
+    raw_amount: f64,
+    persist_at_full_life: bool,
+) {
+    if t < st.now_t - 1e-12 || raw_amount <= 0.0 {
+        return
+    }
+    st.advance_to(t)
+    // Priority-1 (Keywords.txt:419-422, 463-466, 2675-2689): monster Leech Resistance
+    // and the 40k hit-damage cap apply only to leech from Hits against monsters.
+    let raw_leech = raw_amount * st.leech_amount_mult
+    ledger_admit_leech_instance(mut st, t, raw_leech, persist_at_full_life)
+}
+
+priv fn ledger_on_hit_ex(
+    mut st: LedgerState,
+    t: f64,
+    total_hit: f64,
+    eligible_hit: f64,
+    on_hit_flat: f64,
+    has_lp_ov: bool,
+    lp_ov: f64,
+    persist_at_full_life: bool,
+) {
+    if t < st.now_t - 1e-12 {
+        return
+    }
+    st.advance_to(t)
+    let lp = if has_lp_ov { lp_ov } else { st.leech_pct }
+    let raw_leech = if total_hit <= 0.0 || eligible_hit <= 0.0 || lp <= 0.0 {
+        0.0
+    } else {
+        let share = std.f64.min(1.0, eligible_hit / total_hit)
+        let leechable = std.f64.min(LEECH_HIT_DAMAGE_CAP, total_hit) * share
+        leechable * lp * st.leech_amount_mult * st.leech_res_mod
+    }
+    if !st.vaal_pact && on_hit_flat > 0.0 && st.cur < st.pool_max - 1e-9 {
+        let gain_oh = std.f64.min(st.pool_max - st.cur, on_hit_flat)
+        st.cur = st.cur + gain_oh
+        st.total_on_hit_effective = st.total_on_hit_effective + gain_oh
+        if st.cur >= st.pool_max - 1e-9 {
+            st.cur = st.pool_max
+            clear_non_persistent_leeches(mut st.leeches)
+        }
+    }
+    ledger_admit_leech_instance(mut st, t, raw_leech, persist_at_full_life)
 }
 
 priv fn ledger_on_hit(
@@ -583,6 +609,8 @@ pub fn simulate_ledger_events(cfg: LedgerConfigC, events: [LedgerEventC]) -> Led
             ledger_set_drain(mut st, ev.t, ev.a)
         } else if ev.kind == LEDGER_EV_ADD_ON_HIT_INSTANT {
             ledger_add_on_hit_instant(mut st, ev.t, ev.a)
+        } else if ev.kind == LEDGER_EV_NON_HIT_LEECH {
+            ledger_admit_non_hit_leech(mut st, ev.t, ev.a, ev.persist_at_full_life)
         }
     }
     ledger_finish(st)

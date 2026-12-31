@@ -71,6 +71,11 @@ pub struct CombatSustainStepInC {
     pub life_leech_elig: f64
     pub life_leech_pct: f64
     pub life_leech_persist_at_full_life: bool = false
+    pub non_hit_life_leech_amount: f64 = 0.0
+    pub non_hit_mana_leech_amount: f64 = 0.0
+    pub hit_echo_div: f64 = 1.0
+    pub non_hit_life_leech_count: i32 = 0i32
+    pub non_hit_mana_leech_count: i32 = 0i32
 }
 
 @repr(C)
@@ -591,31 +596,59 @@ priv fn do_step_sustain(mut s: CombatSession, inp: CombatSustainStepInC) {
         }
     }
     let n_reps = std.num.max(1i32, inp.n_hits)
+    let echo_div = std.f64.max(1.0, inp.hit_echo_div)
+    let echo_reps = std.num.max(1i32, std.f64.floor(echo_div + 0.5).to_i32())
+    let leech_reps = n_reps * echo_reps
+    let ml_tot = inp.mana_leech_total_hit / echo_div
+    let ml_elig = inp.mana_leech_elig / echo_div
+    let ll_tot = inp.life_leech_total_hit / echo_div
+    let ll_elig = inp.life_leech_elig / echo_div
     if inp.do_mana_leech != 0i32 {
         if s.mana.instant_leech_frac == 0.0 {
-            ledger_on_hit(mut s.mana, inp.t, inp.mana_leech_total_hit, inp.mana_leech_elig, 0.0, true, inp.mana_leech_pct)
+            for _ in 0i32..echo_reps {
+                ledger_on_hit(mut s.mana, inp.t, ml_tot, ml_elig, 0.0, true, inp.mana_leech_pct)
+            }
         } else {
-            for _ in 0i32..n_reps {
-                ledger_on_hit(mut s.mana, inp.t, inp.mana_leech_total_hit, inp.mana_leech_elig, 0.0, true, inp.mana_leech_pct)
+            for _ in 0i32..leech_reps {
+                ledger_on_hit(mut s.mana, inp.t, ml_tot, ml_elig, 0.0, true, inp.mana_leech_pct)
             }
         }
     }
     if inp.do_life_leech != 0i32 {
         let ll_persist = inp.life_leech_persist_at_full_life
         if s.life.instant_leech_frac == 0.0 {
-            ledger_on_hit_ex(mut s.life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct, ll_persist)
+            for _ in 0i32..echo_reps {
+                ledger_on_hit_ex(mut s.life, inp.t, ll_tot, ll_elig, 0.0, true, inp.life_leech_pct, ll_persist)
+            }
         } else {
-            for _ in 0i32..n_reps {
-                ledger_on_hit_ex(mut s.life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct, ll_persist)
+            for _ in 0i32..leech_reps {
+                ledger_on_hit_ex(mut s.life, inp.t, ll_tot, ll_elig, 0.0, true, inp.life_leech_pct, ll_persist)
             }
         }
         if !s.same_life {
             if s.self_life.instant_leech_frac == 0.0 {
-                ledger_on_hit_ex(mut s.self_life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct, ll_persist)
-            } else {
-                for _ in 0i32..n_reps {
-                    ledger_on_hit_ex(mut s.self_life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct, ll_persist)
+                for _ in 0i32..echo_reps {
+                    ledger_on_hit_ex(mut s.self_life, inp.t, ll_tot, ll_elig, 0.0, true, inp.life_leech_pct, ll_persist)
                 }
+            } else {
+                for _ in 0i32..leech_reps {
+                    ledger_on_hit_ex(mut s.self_life, inp.t, ll_tot, ll_elig, 0.0, true, inp.life_leech_pct, ll_persist)
+                }
+            }
+        }
+    }
+    // Non-hit Flame leech bypasses monster Leech Resistance & hit-damage cap,
+    // and never inherits per-skill Life Leech III persistence (`persist_at_full=false`).
+    if inp.non_hit_mana_leech_count > 0i32 && inp.non_hit_mana_leech_amount > 0.0 {
+        for _ in 0i32..inp.non_hit_mana_leech_count {
+            ledger_admit_non_hit_leech(mut s.mana, inp.t, inp.non_hit_mana_leech_amount, false)
+        }
+    }
+    if inp.non_hit_life_leech_count > 0i32 && inp.non_hit_life_leech_amount > 0.0 {
+        for _ in 0i32..inp.non_hit_life_leech_count {
+            ledger_admit_non_hit_leech(mut s.life, inp.t, inp.non_hit_life_leech_amount, false)
+            if !s.same_life {
+                ledger_admit_non_hit_leech(mut s.self_life, inp.t, inp.non_hit_life_leech_amount, false)
             }
         }
     }
@@ -703,6 +736,27 @@ pub fn CombatSession.spend_self_dmg(mut s: CombatSession, t: f64, amt: f64) {
 
 pub fn CombatSession.advance(mut s: CombatSession, t_next: f64, rage: f64, base_kill_degen_s: f64) {
     do_advance(mut s, t_next, rage, base_kill_degen_s)
+}
+
+pub fn CombatSession.admit_non_hit_life_leech(
+    mut s: CombatSession,
+    now_s: f64,
+    raw_amount: f64,
+    persist_at_full: bool,
+) {
+    ledger_admit_non_hit_leech(mut s.life, now_s, raw_amount, persist_at_full)
+    if !s.same_life {
+        ledger_admit_non_hit_leech(mut s.self_life, now_s, raw_amount, persist_at_full)
+    }
+}
+
+pub fn CombatSession.admit_non_hit_mana_leech(
+    mut s: CombatSession,
+    now_s: f64,
+    raw_amount: f64,
+    persist_at_full: bool,
+) {
+    ledger_admit_non_hit_leech(mut s.mana, now_s, raw_amount, persist_at_full)
 }
 
 pub fn CombatSession.ledger_hit(
@@ -1006,6 +1060,35 @@ pub fn combat_session_spend_self_dmg(handle: u64, t: f64, amt: f64) -> bool {
 pub fn combat_session_advance(handle: u64, t_next: f64, rage: f64, base_kill_degen_s: f64) -> bool {
     let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
         do_advance(mut s, t_next, rage, base_kill_degen_s)
+        true
+    }
+    opt is .Some(_)
+}
+
+pub fn combat_session_admit_non_hit_life_leech(
+    handle: u64,
+    now_s: f64,
+    raw_amount: f64,
+    persist_at_full: bool,
+) -> bool {
+    let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
+        ledger_admit_non_hit_leech(mut s.life, now_s, raw_amount, persist_at_full)
+        if !s.same_life {
+            ledger_admit_non_hit_leech(mut s.self_life, now_s, raw_amount, persist_at_full)
+        }
+        true
+    }
+    opt is .Some(_)
+}
+
+pub fn combat_session_admit_non_hit_mana_leech(
+    handle: u64,
+    now_s: f64,
+    raw_amount: f64,
+    persist_at_full: bool,
+) -> bool {
+    let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
+        ledger_admit_non_hit_leech(mut s.mana, now_s, raw_amount, persist_at_full)
         true
     }
     opt is .Some(_)
