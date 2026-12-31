@@ -770,7 +770,7 @@ priv fn asc_variant_effects_for_node(nid: i32) -> Vec<(i32, str)> {
         42416i32 => [(59542i32, ""), (41875i32, "")], // Ranger1 Projectile Proximity Specialisation
         52121i32 => [(48839i32, ""), (996i32, "")], // Duelist2 Lead the Crusade
         52395i32 => [(664i32, ""), (26283i32, ""), (56331i32, "")], // Monk3 Lucid Dreaming
-        57008i32 => [(60964i32, ""), (14514i32, ""), (25284i32, "")], // Duelist1 Defensive Styles
+        57008i32 => [(25284i32, ""), (14514i32, ""), (60964i32, "")], // Duelist1 Defensive Styles (25284 Deflect -> 14514 Overleech -> 60964 Restraint)
         57141i32 => [(38004i32, "Explosive Concoction"), (18940i32, "Shattering Concoction"), (56618i32, "Fulminating Concoction"), (58379i32, "Acidic Concoction"), (9710i32, "Bleeding Concoction")], // Ranger3 Brew Concoction
         60287i32 => [(32952i32, ""), (63259i32, ""), (37397i32, "")], // Mercenary3 Implanted Gems
         _ => [],
@@ -1271,6 +1271,156 @@ priv fn is_dead_blackguard_choice(
         && !state_has_slam_skill(state, db)
 }
 
+priv fn is_rage_gen_stat_id(sid: u16) -> bool {
+    sid == sebbuild.poe_types.STAT_RAGE_ON_HIT
+        || sid == sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT
+        || sid == sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT_FRENZY_RECENT
+        || sid == sebbuild.poe_types.STAT_RAGE_ON_IGNITE
+        || sid == sebbuild.poe_types.STAT_RAGE_ON_LIFE_FLASK
+}
+
+priv fn has_rage_gen_stat_delta(deltas: [sebbuild.poe_types.StatDelta]) -> bool {
+    for d in deltas {
+        if is_rage_gen_stat_id(d.id) && d.val > 0.0 {
+            return true
+        }
+    }
+    false
+}
+
+// Verified PoE2 1.0.0 standalone Rage-generating passive node IDs from `data/reference/tree-1.0.0.json`.
+// Excludes conditional-only upgrades (29372 Sudden Infuriation), spend-only regen (37484 Primal Hunger),
+// and allies-only regen (53187 Warlord Berserker).
+priv fn is_rage_gen_node(nid: i32) -> bool {
+    match nid {
+        589i32 | 4624i32 | 5524i32 | 7341i32 | 7720i32
+        | 9106i32 | 10201i32 | 10873i32 | 11306i32 | 11656i32
+        | 14205i32 | 14509i32 | 16194i32 | 17625i32 | 27740i32
+        | 27980i32 | 28981i32 | 33882i32 | 34871i32 | 35762i32
+        | 35792i32 | 36389i32 | 46399i32 | 47790i32 | 52300i32
+        | 52348i32 | 53440i32 | 53822i32 | 53989i32 | 54937i32
+        | 55746i32 | 56342i32 | 60034i32 | 60068i32 | 61935i32 => true,
+        _ => false,
+    }
+}
+
+priv fn nodes_have_rage_gen(nodes: [i32]) -> bool {
+    for nid in nodes {
+        if is_rage_gen_node(nid) {
+            return true
+        }
+    }
+    false
+}
+
+// Verified PoE2 1.0.0 standalone Rage-generating supports from `data/poe2db_1.0/supports_1.0.1.json`.
+// Excludes Rage spenders/scalers (Rageforged, Enraged Warcry, Prototype Seventeen, Relentless Rage).
+priv fn is_rage_gen_support_name(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "rage i" | "rage ii" | "rage iii"
+        | "bloodthirst" | "medved's felling" | "raging cry"
+        | "inner rage" | "helbrym's hide" => true,
+        _ => false,
+    }
+}
+
+priv fn is_rage_gen_unique_line(line: str) -> bool {
+    let nl = sebbuild.poe_types.norm_key(line)
+    nl.contains("rage on hit")
+        || nl.contains("rage on melee hit")
+        || nl.contains("rage on ignite")
+        || nl.contains("rage when hit")
+        || nl.contains("rage per second")
+        || nl.contains("rage when you use a life flask")
+        || nl.contains("rage when you summon")
+        || nl.contains("rage on kill")
+        || nl.contains("rage on hitting")
+        || nl.contains("rage on crit")
+        || nl.contains("regenerate rage")
+        || nl.contains("maximum rage on hit")
+        || nl.contains("maximum rage on melee hit")
+}
+
+priv fn state_has_rage_generation(
+    state: sebbuild.poe_types.BuildState,
+    db: sebbuild.poe_gems.GemDB,
+) -> bool {
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        if sebbuild.poe_types.norm_key(eq.name) == "eternal rage" {
+            return true
+        }
+        for sn in eq.supports.view_of() {
+            if is_rage_gen_support_name(sn) {
+                return true
+            }
+        }
+        for sid in eq.support_ids.view_of() {
+            let si = sid.to_u64()
+            if si < db.support_mech.len() && db.support_mech[si].rage_on_melee_hit > 0.0 {
+                return true
+            }
+        }
+    }
+    if nodes_have_rage_gen(state.shared_nodes.view_of())
+        || nodes_have_rage_gen(state.ws1_nodes.view_of())
+        || nodes_have_rage_gen(state.ws2_nodes.view_of())
+        || nodes_have_rage_gen(state.ws3_nodes.view_of())
+        || nodes_have_rage_gen(state.asc_nodes.view_of())
+    {
+        return true
+    }
+    for it in state.items.view_of() {
+        if has_rage_gen_stat_delta(it.global_stats.view_of()) {
+            return true
+        }
+        for af in it.affixes.view_of() {
+            if has_rage_gen_stat_delta(af.stats.view_of()) {
+                return true
+            }
+        }
+        for ul in it.unique_lines.view_of() {
+            if is_rage_gen_unique_line(ul) {
+                return true
+            }
+        }
+    }
+    for jw in state.jewels.view_of() {
+        if has_rage_gen_stat_delta(jw.stats.view_of()) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_dead_restraint_choice(
+    state: sebbuild.poe_types.BuildState,
+    db: sebbuild.poe_gems.GemDB,
+) -> bool {
+    contains_i32_pair(state.asc_choices.view_of(), 57008i32, 60964i32)
+        && !state_has_rage_generation(state, db)
+}
+
+priv fn has_choice_for_node(choices: [(i32, i32)], nid: i32) -> bool {
+    for p in choices {
+        if p.0 == nid { return true }
+    }
+    false
+}
+
+priv fn fills_unset_asc_choice(
+    cand_choices: [(i32, i32)],
+    best_nodes: [i32],
+    best_choices: [(i32, i32)],
+) -> bool {
+    for p in cand_choices {
+        if contains_i32(best_nodes, p.0) && !has_choice_for_node(best_choices, p.0) {
+            return true
+        }
+    }
+    false
+}
+
 priv fn push_unique_str_local(mut xs: Vec<str>, s: str) {
     if !contains_str(xs.view_of(), s) {
         xs.push(s.clone())
@@ -1642,14 +1792,24 @@ pub fn optimize_ascendancy(
             let c_res = eval_fn(clone_build_state(cand))
             let c_dead_botb: bool = is_dead_blackguard_choice(cand, db)
             let b_dead_botb: bool = is_dead_blackguard_choice(best_st, db)
-            let same_rank_for_botb: bool = c_res.legal == best_res.legal
+            let c_dead_rst: bool = is_dead_restraint_choice(cand, db)
+            let b_dead_rst: bool = is_dead_restraint_choice(best_st, db)
+            let same_rank_for_choice: bool = c_res.legal == best_res.legal
                 && (c_res.legal || c_res.legality_errors.len() == best_res.legality_errors.len())
                 && (!min_fun_active(min_fun) || (fun_gate_ok(c_res, min_fun) == fun_gate_ok(best_res, min_fun) && (fun_gate_ok(c_res, min_fun) || c_res.fun_criteria_met == best_res.fun_criteria_met)))
                 && (if c_pts > max_pts { max_pts } else { c_pts }) == (if best_pts > max_pts { max_pts } else { best_pts })
+            let obj_tied: bool = std.f64.abs(c_res.objective - best_res.objective) <= 1e-7
+            let c_fills_unset: bool = !c_dead_rst
+                && !c_dead_botb
+                && fills_unset_asc_choice(cand.asc_choices.view_of(), best_st.asc_nodes.view_of(), best_st.asc_choices.view_of())
             let prefer_cand: bool = if !has_valid_best {
                 true
-            } else if same_rank_for_botb && c_dead_botb != b_dead_botb {
+            } else if same_rank_for_choice && c_dead_botb != b_dead_botb {
                 !c_dead_botb
+            } else if same_rank_for_choice && obj_tied && c_dead_rst != b_dead_rst {
+                !c_dead_rst
+            } else if same_rank_for_choice && obj_tied && c_fills_unset {
+                true
             } else {
                 is_better_asc_cand(c_res, c_pts, best_res, best_pts, max_pts, min_fun)
             }

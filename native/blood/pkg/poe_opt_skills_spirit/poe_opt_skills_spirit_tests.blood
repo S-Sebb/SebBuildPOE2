@@ -3130,3 +3130,163 @@ test "R22 Chayula 1 #3 & 2 #1: Acute Affliction excluded & stripped on Herald of
     assert(!contains_str(out_sp.skills[0].supports.view_of(), "Acute Affliction"))
     assert(!contains_str(out_sp.skills[0].supports.view_of(), "ZeroGainFiller"))
 }
+
+// ---------------------------------------------------------------------------
+// W27B-04 regression tests (R23 MAA 1 #4: Defensive Styles 57008)
+// ---------------------------------------------------------------------------
+
+test "W27B-04: Defensive Styles 57008 enumerates all 3 variants and avoids Restraint without Rage gen" {
+    let sk_wc = mk_skill(0u16, "Worldcutter", true, false, true, false, false, false, 0.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_wc], [c0], [], [], [])
+
+    // 1. enumerate_asc_variant_combos returns all 3 variants with 25284 first and 60964 last.
+    let combos = enumerate_asc_variant_combos([62386i32, 1276i32, 57008i32], 27u64)
+    assert(combos.len() == 3u64)
+    assert(combos[0].len() == 1u64 && combos[0][0].0 == 57008i32 && combos[0][0].1 == 25284i32)
+    assert(combos[1].len() == 1u64 && combos[1][0].0 == 57008i32 && combos[1][0].1 == 14514i32)
+    assert(combos[2].len() == 1u64 && combos[2][0].0 == 57008i32 && combos[2][0].1 == 60964i32)
+
+    let sub = AscSubtree {
+        ascendancy: "Duelist1",
+        nodes: [62386i32, 1276i32, 57008i32],
+        granted_skills: [],
+        required_skill_by_node: [],
+    }
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+    let ctx = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        max_subtrees_fast: 8i32,
+    }
+
+    // 2. Without Rage gen and tied scores, all 3 variants are evaluated and 25284 wins (even from stale 60964).
+    let st_stale = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_stale.class_name = "Duelist"
+    st_stale.ascendancy = "Duelist1"
+    st_stale.asc_nodes = [62386i32, 1276i32, 57008i32]
+    st_stale.asc_choices = [(57008i32, 60964i32)]
+    let seen: Vec<i32> = []
+    let eval_idx: i32 = 0i32
+    let (out_tie, _) = optimize_ascendancy(st_stale, stg, db, [sub.clone()], ctx, { s =>
+        if eval_idx > 0i32 && s.asc_choices.len() == 1u64 && s.asc_choices[0].0 == 57008i32 {
+            seen.push(s.asc_choices[0].1)
+        }
+        eval_idx = eval_idx + 1i32
+        mk_sim(true, 0i32, 100.0, 0i32)
+    })
+    assert(contains_i32(seen.view_of(), 25284i32))
+    assert(contains_i32(seen.view_of(), 14514i32))
+    assert(contains_i32(seen.view_of(), 60964i32))
+    assert(out_tie.asc_choices.len() == 1u64)
+    assert(out_tie.asc_choices[0].0 == 57008i32 && out_tie.asc_choices[0].1 == 25284i32)
+
+    // 3. Without Rage gen, if Overleech (14514) scores higher than Deflect (25284), 14514 wins cleanly.
+    let st_ol = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_ol.class_name = "Duelist"
+    st_ol.ascendancy = "Duelist1"
+    st_ol.asc_nodes = [62386i32, 1276i32, 57008i32]
+    let (out_ol, _) = optimize_ascendancy(st_ol, stg, db, [sub], ctx, { s =>
+        let obj: f64 = if s.asc_choices.len() == 1u64 && s.asc_choices[0].1 == 14514i32 {
+            110.0
+        } else {
+            100.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_ol.asc_choices.len() == 1u64)
+    assert(out_ol.asc_choices[0].0 == 57008i32 && out_ol.asc_choices[0].1 == 14514i32)
+
+    // 4. With Rage generation excluded by Rageforged II (spender only), 60964 still loses ties.
+    let st_rf = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, ["Rageforged II"], [])])
+    st_rf.class_name = "Duelist"
+    st_rf.ascendancy = "Duelist1"
+    st_rf.asc_nodes = [62386i32, 1276i32, 57008i32]
+    st_rf.asc_choices = [(57008i32, 60964i32)]
+    let (out_rf, _) = optimize_ascendancy(st_rf, stg, db, [AscSubtree {
+        ascendancy: "Duelist1",
+        nodes: [62386i32, 1276i32, 57008i32],
+        granted_skills: [],
+        required_skill_by_node: [],
+    }], ctx, { _s =>
+        mk_sim(true, 0i32, 100.0, 0i32)
+    })
+    assert(out_rf.asc_choices.len() == 1u64)
+    assert(out_rf.asc_choices[0].1 == 25284i32)
+}
+
+test "W27B-04: Defensive Styles 57008 allows Restraint 60964 when Rage generation is present and scores higher" {
+    let sk_wc = mk_skill(0u16, "Worldcutter", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_er = mk_skill(1u16, "Eternal Rage", false, true, false, false, false, false, 100.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_wc, sk_er], [c0.clone(), c0], [], [], [])
+    let sub = AscSubtree {
+        ascendancy: "Duelist1",
+        nodes: [62386i32, 1276i32, 57008i32],
+        granted_skills: [],
+        required_skill_by_node: [],
+    }
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+    let ctx = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        max_subtrees_fast: 8i32,
+    }
+
+    // 1. Rage generation via Rage I support -> 60964 can be selected when it scores higher.
+    let st_sup = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, ["Rage I"], [])])
+    st_sup.class_name = "Duelist"
+    st_sup.ascendancy = "Duelist1"
+    st_sup.asc_nodes = [62386i32, 1276i32, 57008i32]
+    assert(state_has_rage_generation(st_sup, db))
+    let (out_sup, _) = optimize_ascendancy(st_sup, stg, db, [sub.clone()], ctx, { s =>
+        let obj: f64 = if s.asc_choices.len() == 1u64 && s.asc_choices[0].1 == 60964i32 {
+            125.0
+        } else {
+            100.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_sup.asc_choices.len() == 1u64)
+    assert(out_sup.asc_choices[0].0 == 57008i32 && out_sup.asc_choices[0].1 == 60964i32)
+
+    // 2. Rage generation via Eternal Rage spirit skill.
+    let st_er = mk_state([
+        mk_eq(0u16, "Worldcutter", "both", 3u8, [], []),
+        mk_eq(1u16, "Eternal Rage", "spirit", 3u8, [], []),
+    ])
+    assert(state_has_rage_generation(st_er, db))
+
+    // 3. Rage generation via passive node (589: Rage on Melee Hit) and item global_stats.
+    let st_node = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    assert(!state_has_rage_generation(st_node, db))
+    st_node.shared_nodes = [589i32]
+    assert(state_has_rage_generation(st_node, db))
+
+    let st_item = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_item.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Gloves,
+        rarity: .Rare,
+        name: "Rage Gloves",
+        base_name: "Gauntlets",
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_RAGE_ON_HIT, val: 2.0 }],
+    }]
+    assert(state_has_rage_generation(st_item, db))
+
+    let st_uniq = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_uniq.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Rage Helm",
+        base_name: "Greathelm",
+        unique_lines: ["Gain 3 Rage when Hit by an Enemy"],
+    }]
+    assert(state_has_rage_generation(st_uniq, db))
+
+    // 4. Even with Rage gen, a tie on scores still prefers unconditional 25284 over Restraint 60964.
+    let (out_rage_tie, _) = optimize_ascendancy(st_sup, stg, db, [sub], ctx, { _s =>
+        mk_sim(true, 0i32, 100.0, 0i32)
+    })
+    assert(out_rage_tie.asc_choices.len() == 1u64)
+    assert(out_rage_tie.asc_choices[0].1 == 25284i32)
+}
