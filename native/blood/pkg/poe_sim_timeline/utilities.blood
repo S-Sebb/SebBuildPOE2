@@ -713,7 +713,7 @@ priv fn finish_utility_cast_session_ex(
     st.stoicism_t = st.stoicism_s
     advance_darkness_and_shades(mut st, cfg, step)
     st.t = t0 + step
-    process_expired_wind_blades(mut st, cfg.monster_armour, st.t)
+    process_expired_wind_blades_session(mut st, cfg, mut session, st.t)
     session.advance(st.t, st.rage, cfg.base_kill_degen_s)
     if reset_ch {
         st.continuous_channel_s = 0.0
@@ -739,6 +739,45 @@ priv fn max_mark_until(u: UtilitySkillState) -> f64 {
         std.f64.max(u.am_marked_until, u.fmark_target_until),
         u.smark_target_until,
     )
+}
+
+priv fn credit_attack_banner_glory_and_hoc_decay(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    t: f64,
+    is_boss: bool,
+    hit_dmg: f64,
+    dual_wield: bool,
+) {
+    if hit_dmg <= 0.0 {
+        return
+    }
+    let glory: f64 = cfg.monster_power * (if is_boss { 0.5 } else { 1.0 })
+    if glory > 0.0 {
+        if st.util.has_wb && t - st.last_war_banner_glory_t >= 0.5 - 1e-9 {
+            let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
+            st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + glory)
+            st.last_war_banner_glory_t = t
+        }
+        if (st.util.has_db || cfg.has_defiance_banner) && t - st.last_def_banner_glory_t >= 0.5 - 1e-9 {
+            let db_cap: f64 = std.f64.max(100.0, st.util.db_glory_req)
+            st.util.glory_db = std.f64.min(db_cap, st.util.glory_db + glory)
+            st.last_def_banner_glory_t = t
+        }
+        if st.util.has_drb && t - st.last_dread_banner_glory_t >= 0.5 - 1e-9 {
+            let drb_cap: f64 = std.f64.max(100.0, st.util.drb_glory_req)
+            st.util.glory_drb = std.f64.min(drb_cap, st.util.glory_drb + glory)
+            st.last_dread_banner_glory_t = t
+        }
+    }
+    if cfg.heralds.has_hoc {
+        let hits: f64 = if dual_wield { 2.0 } else { 1.0 }
+        if is_boss {
+            st.boss_decay = st.boss_decay + cfg.heralds.hoc_decay_per_hit * hits
+        } else {
+            st.mob_decay = st.mob_decay + cfg.heralds.hoc_decay_per_hit * hits
+        }
+    }
 }
 
 /// Execute one ready opener/utility cast directly on an owned `CombatSession`.
@@ -777,6 +816,7 @@ pub fn step_utility_casts_session(
             }
             st.total_direct_dmg = st.total_direct_dmg + eff_eng_dmg
             deplete_weakness(mut st, eff_eng_dmg)
+            credit_attack_banner_glory_and_hoc_decay(mut st, cfg, t, is_boss, eff_eng_dmg, st.util.engage_dual_wield)
             if st.util.engage_own_stun_buildup > 0.0 && t >= st.enemy_heavy_stun_until - 1e-9 {
                 st.enemy_stun_buildup = st.enemy_stun_buildup + st.util.engage_own_stun_buildup
                 if cfg.monster_poise > 0.0 && st.enemy_stun_buildup >= cfg.monster_poise - 1e-9 {
@@ -859,6 +899,8 @@ pub fn step_utility_casts_session(
             st.cur_target_max_life = respawn_hp
             st.mob_bl = 0.0
             st.mob_decay = 0.0
+            st.util.wind_blades_len = 0i32
+            st.util.wind_blades_flush_t = 1e9
             st.last_war_banner_glory_t = -10.0
             st.last_def_banner_glory_t = -10.0
             st.last_dread_banner_glory_t = -10.0
@@ -1317,34 +1359,7 @@ pub fn step_utility_casts_session(
             let eff_sk_mana: f64 = if st.util.skewer_own_mana_cost > 0.0 { st.util.skewer_own_mana_cost } else { st.util.skewer_mana }
             let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }
             st.total_direct_dmg = st.total_direct_dmg + eff_sk_dmg
-            if eff_sk_dmg > 0.0 {
-                let sk_glory: f64 = cfg.monster_power * (if is_boss { 0.5 } else { 1.0 })
-                if sk_glory > 0.0 {
-                    if st.util.has_wb && t - st.last_war_banner_glory_t >= 0.5 - 1e-9 {
-                        let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
-                        st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + sk_glory)
-                        st.last_war_banner_glory_t = t
-                    }
-                    if (st.util.has_db || cfg.has_defiance_banner) && t - st.last_def_banner_glory_t >= 0.5 - 1e-9 {
-                        let db_cap: f64 = std.f64.max(100.0, st.util.db_glory_req)
-                        st.util.glory_db = std.f64.min(db_cap, st.util.glory_db + sk_glory)
-                        st.last_def_banner_glory_t = t
-                    }
-                    if st.util.has_drb && t - st.last_dread_banner_glory_t >= 0.5 - 1e-9 {
-                        let drb_cap: f64 = std.f64.max(100.0, st.util.drb_glory_req)
-                        st.util.glory_drb = std.f64.min(drb_cap, st.util.glory_drb + sk_glory)
-                        st.last_dread_banner_glory_t = t
-                    }
-                }
-                if cfg.heralds.has_hoc {
-                    let sk_hits: f64 = if st.util.skewer_dual_wield { 2.0 } else { 1.0 }
-                    if is_boss {
-                        st.boss_decay = st.boss_decay + cfg.heralds.hoc_decay_per_hit * sk_hits
-                    } else {
-                        st.mob_decay = st.mob_decay + cfg.heralds.hoc_decay_per_hit * sk_hits
-                    }
-                }
-            }
+            credit_attack_banner_glory_and_hoc_decay(mut st, cfg, t, is_boss, eff_sk_dmg, st.util.skewer_dual_wield)
             let sk_dt: f64 = std.f64.max(0.20, st.util.skewer_atk_time_s)
             let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, sk_dt, eff_sk_mana, eff_sk_life, true, false, true)
             // Skewer is a Travel skill: resets Stoicism & Dauntless stationary timers.
@@ -1471,10 +1486,10 @@ pub fn active_slicing_winds_added_phys(st: TimelineState, u: UtilitySkillState, 
     (std.f64.max(0.0, lo) * fc_f, std.f64.max(0.0, hi) * fc_f)
 }
 
-priv fn flush_wind_blades(mut st: TimelineState, monster_armour: f64) {
+priv fn flush_wind_blades(mut st: TimelineState, monster_armour: f64) -> f64 {
     let n: i32 = st.util.wind_blades_len
     if n <= 0i32 {
-        return
+        return 0.0
     }
     let wb_tot: f64 = 0.0
     for i in 0i32..n {
@@ -1482,16 +1497,73 @@ priv fn flush_wind_blades(mut st: TimelineState, monster_armour: f64) {
     }
     let avg_hit: f64 = wb_tot / n.to_f64()
     let wb_pdr: f64 = sebbuild.combat_sim.enemy_armour_reduction(monster_armour, avg_hit, false)
-    st.total_direct_dmg = st.total_direct_dmg + wb_tot * (1.0 - wb_pdr)
+    let dealt: f64 = wb_tot * (1.0 - wb_pdr)
+    st.total_direct_dmg = st.total_direct_dmg + dealt
     st.util.wind_blades_len = 0i32
     st.util.wind_blades_flush_t = 1e9
+    dealt
+}
+
+priv fn flush_wind_blades_no_weakness(mut st: TimelineState, monster_armour: f64, now_t: f64) {
+    if st.util.wind_blades_len > 0i32 && now_t >= st.util.wind_blades_flush_t - 1e-9 {
+        let dealt: f64 = flush_wind_blades(mut st, monster_armour)
+        if !st.scenario.is_boss() && dealt > 0.0 {
+            st.mob_hp = st.mob_hp - dealt
+        }
+    }
 }
 
 /// Chronologically detonate Wind Blades if `now_t >= wind_blades_flush_t`.
 pub fn process_expired_wind_blades(mut st: TimelineState, monster_armour: f64, now_t: f64) {
     if st.util.wind_blades_len > 0i32 && now_t >= st.util.wind_blades_flush_t - 1e-9 {
-        flush_wind_blades(mut st, monster_armour)
+        let dealt: f64 = flush_wind_blades(mut st, monster_armour)
+        deplete_weakness(mut st, dealt)
+        if !st.scenario.is_boss() && dealt > 0.0 {
+            st.mob_hp = st.mob_hp - dealt
+        }
     }
+}
+
+/// Chronologically detonate Wind Blades with full target HP subtraction, Weakness depletion,
+/// and Clear/Expedition lethal death handling (kills, on-kill hooks, Heralds, and target reset).
+pub fn process_expired_wind_blades_session(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    now_t: f64,
+) {
+    if st.util.wind_blades_len <= 0i32 || now_t < st.util.wind_blades_flush_t - 1e-9 {
+        return
+    }
+    let dealt: f64 = flush_wind_blades(mut st, cfg.monster_armour)
+    deplete_weakness(mut st, dealt)
+    if st.scenario.is_boss() || dealt <= 0.0 {
+        return
+    }
+    let prev_t: f64 = st.t
+    st.t = std.f64.min(cfg.dur_s, now_t)
+    step_herald_effects_session(
+        mut st,
+        cfg,
+        mut session,
+        dealt,
+        dealt,
+        0.0,
+        0.0,
+        1i32,
+        0.0,
+        HeraldStepFlags {
+            can_gain_frenzy: false,
+            can_inflict_decay: false,
+            can_trigger_hoa: false,
+            no_dot: false,
+            strike_esc_step: 0.0,
+            strike_count: 0i32,
+            hit_chance: 1.0,
+            phys_hit_dmg: dealt,
+        },
+    )
+    st.t = prev_t
 }
 
 /// Push a Wind Blade (20% of pre-mitigation Physical hit damage), enforcing the 10-stack cap
@@ -1651,7 +1723,7 @@ pub fn step_attack_triggered_effects(
         }
 
         // Expire any Wind Blades whose 2.0s timer elapsed at or before t BEFORE adding new blades.
-        process_expired_wind_blades(mut st, cfg.monster_armour, t)
+        flush_wind_blades_no_weakness(mut st, cfg.monster_armour, t)
 
         // Slicing Winds wave & Wind Blades accumulator (10-stack cap, 2.0s delay reset on add).
         // Shockwave also inflicts its own Wind Blade from `sw_shockwave_pre_mit_phys` (`Slicing_Winds.txt:51,64-69`).
@@ -1727,7 +1799,7 @@ pub fn step_attack_triggered_effects(
     }
 
     // Time-based Wind Blades expiration flush (chronological at t or end of step t + dt)
-    process_expired_wind_blades(mut st, cfg.monster_armour, t + dt)
+    flush_wind_blades_no_weakness(mut st, cfg.monster_armour, t + dt)
 
     // Nightmare Demon Shades tick
     if st.util.nm_whip_dmg > 0.0 && st.util.demon_shades > 0i32 {
@@ -1922,5 +1994,9 @@ pub fn extract_impale_phys(mut st: TimelineState) -> f64 {
 
 /// Finalize any remaining Wind Blades at timeline end.
 pub fn flush_remaining_wind_blades(mut st: TimelineState, monster_armour: f64) {
-    flush_wind_blades(mut st, monster_armour)
+    let dealt: f64 = flush_wind_blades(mut st, monster_armour)
+    deplete_weakness(mut st, dealt)
+    if !st.scenario.is_boss() && dealt > 0.0 {
+        st.mob_hp = st.mob_hp - dealt
+    }
 }

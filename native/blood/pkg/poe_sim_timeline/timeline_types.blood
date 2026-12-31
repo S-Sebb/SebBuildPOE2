@@ -1391,6 +1391,11 @@ pub struct TimelineState {
     pub life_leech_until: f64 = -1.0,
     pub life_leech_persist_until: f64 = -1.0,
     pub mana_leech_until: f64 = -1.0,
+    // Wave-23A runtime state (defaulted for backward compatibility)
+    pub itb_rb_delay_head: i32 = 0i32,
+    pub itb_rb_delay_len: i32 = 0i32,
+    pub itb_rb_delay_t: [f64; 128] = [-100.0; 128],
+    pub itb_rb_delay_rb: [f64; 128] = [0.0; 128],
 }
 
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {

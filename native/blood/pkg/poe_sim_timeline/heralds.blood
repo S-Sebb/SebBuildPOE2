@@ -692,6 +692,8 @@ pub fn step_herald_effects_session(
     st.util.smark_crit_acc = 0.0
     st.util.smark_uses_left = 0i32
     st.util.ic_destabilised_until = -1.0
+    st.util.wind_blades_len = 0i32
+    st.util.wind_blades_flush_t = 1e9
     let next_pack_hp: f64 = if cfg.clear_target_life > 0.0 {
         cfg.clear_target_life
     } else {

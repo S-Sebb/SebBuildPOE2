@@ -4368,3 +4368,245 @@ test "W22A-06-6 TimelineState is_leeching_active tracks active leech, expiry, an
     refresh_is_leeching_active(mut st, cfg.clone(), 1000.0, 500.0, 1.0)
     assert !st.is_leeching_active
 }
+
+priv fn hit_w23a_ll_override(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    h.life_leech_elig_override = 100.0
+    h.eff_ll_pct = 0.10
+    h
+}
+
+test "W23A-02-1 hit.life_leech_elig_override scales by final hit dmg_scale" {
+    let cfg = make_base_cfg(.Boss, 1.0)
+    cfg.has_life_drain = true
+    cfg.is_infernal_step = true
+    cfg.infernal_step_more_per_flame = 0.15
+    cfg.infernal_step_self_fire_per_flame = 0.0
+    cfg.infernal_step_max_flames = 3i32
+    cfg.max_life = 1000.0
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.life_cfg.start_pool = 100.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.self_life_cfg.pool_max = 1000.0
+    cfg.session_cfg.self_life_cfg.start_pool = 100.0
+    cfg.session_cfg.self_life_cfg.flat_regen_s = 0.0
+    let mr: f64 = 1.0 - sebbuild.combat_sim.monster_leech_resistance(82i32)
+
+    // 100 Phys hit with 1 Sacrificial Flame (1.15x) and 10% leech -> 11.5 raw leech (not 10.0).
+    let rep = simulate_timeline(cfg.clone(), hit_w23a_ll_override)
+    assert std.f64.abs(rep.life_report.total_leech_effective - (11.5 * mr)) < 1e-3
+
+    // Without Infernal Step (1.0x) -> 10.0 raw leech.
+    let cfg_base = cfg.clone()
+    cfg_base.is_infernal_step = false
+    let rep_base = simulate_timeline(cfg_base, hit_w23a_ll_override)
+    assert std.f64.abs(rep_base.life_report.total_leech_effective - (10.0 * mr)) < 1e-3
+}
+
+test "W23A-02-2 Remnant Resonance delays Red/Blue Flames 5s and adds +40pct effect" {
+    let cfg = make_base_cfg(.Boss, 5.0)
+    cfg.has_into_the_breach = true
+    cfg.itb_spawn_rate_s = 1.0
+    cfg.itb_pickup_frac = 1.0
+    cfg.itb_purple_frac = 0.0
+    cfg.itb_red_frac = 1.0
+    cfg.itb_blue_frac = 1.0
+    cfg.itb_flame_effect_mult = 1.50
+    cfg.remnant_delay_s = 5.0
+    cfg.remnant_inc_effect_pct = 40.0
+    cfg.max_life = 1000.0
+    cfg.max_mana = 500.0
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.life_cfg.start_pool = 100.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.self_life_cfg.pool_max = 1000.0
+    cfg.session_cfg.self_life_cfg.start_pool = 100.0
+    cfg.session_cfg.self_life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.mana_cfg.pool_max = 500.0
+    cfg.session_cfg.mana_cfg.start_pool = 50.0
+    cfg.session_cfg.mana_cfg.flat_regen_s = 0.0
+    let mr: f64 = 1.0 - sebbuild.combat_sim.monster_leech_resistance(82i32)
+
+    // First 5s (steps at t = 0..4): zero Red/Blue Flame recovery!
+    let rep_early = simulate_timeline(cfg.clone(), hit_r17_noop)
+    assert rep_early.life_report.total_leech_effective == 0.0
+    assert rep_early.mana_report.total_leech_effective == 0.0
+
+    // By dur_s = 7.0 (steps at t = 0..6): the batch collected at t = 1.0 matures at t = 6.0
+    // with additive effect mult 1.50 + 0.40 = 1.90 (38% max Life/Mana leech per Flame).
+    let cfg_late = cfg.clone()
+    cfg_late.dur_s = 7.0
+    cfg_late.session_cfg.dur_s = 7.0
+    cfg_late.session_cfg.ail_cfg.t_end = 7.0
+    let rep_late = simulate_timeline(cfg_late, hit_r17_noop)
+    assert std.f64.abs(rep_late.life_report.total_leech_effective - (0.20 * 1000.0 * 1.90 * mr)) < 1e-2
+    assert std.f64.abs(rep_late.mana_report.total_leech_effective - (0.20 * 500.0 * 1.90 * mr)) < 1e-2
+
+    // Default itb_flame_effect_mult = 1.0 with Remnant Resonance -> 1.40x after 5s delay.
+    let cfg_def_rr = cfg.clone()
+    cfg_def_rr.dur_s = 7.0
+    cfg_def_rr.session_cfg.dur_s = 7.0
+    cfg_def_rr.session_cfg.ail_cfg.t_end = 7.0
+    cfg_def_rr.itb_flame_effect_mult = 1.0
+    let rep_def_rr = simulate_timeline(cfg_def_rr, hit_r17_noop)
+    assert std.f64.abs(rep_def_rr.life_report.total_leech_effective - (0.20 * 1000.0 * 1.40 * mr)) < 1e-2
+    assert std.f64.abs(rep_def_rr.mana_report.total_leech_effective - (0.20 * 500.0 * 1.40 * mr)) < 1e-2
+
+    // Default itb_flame_effect_mult = 1.0 with delay but 0 bonus -> 1.00x after 5s delay.
+    let cfg_def_no_bonus = cfg.clone()
+    cfg_def_no_bonus.dur_s = 7.0
+    cfg_def_no_bonus.session_cfg.dur_s = 7.0
+    cfg_def_no_bonus.session_cfg.ail_cfg.t_end = 7.0
+    cfg_def_no_bonus.itb_flame_effect_mult = 1.0
+    cfg_def_no_bonus.remnant_inc_effect_pct = 0.0
+    let rep_def_nb = simulate_timeline(cfg_def_no_bonus, hit_r17_noop)
+    assert std.f64.abs(rep_def_nb.life_report.total_leech_effective - (0.20 * 1000.0 * mr)) < 1e-2
+    assert std.f64.abs(rep_def_nb.mana_report.total_leech_effective - (0.20 * 500.0 * mr)) < 1e-2
+}
+
+test "W23A-02-3 Utility Engage credits Banner Glory (with CD & boss penalty) and HoC Decay" {
+    // Dual-wield Boss Engage: 50% Unique boss penalty (20.0 Glory), 2 hits -> 216.0 boss_decay.
+    let cfg = make_base_cfg(.Boss, 15.0)
+    cfg.monster_power = 40.0
+    cfg.has_defiance_banner = true
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_decay_per_hit = 108.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_engage_ws3 = true
+    cfg.init_utilities.engage_dual_wield = true
+    cfg.init_utilities.engage_hit_dmg = 200.0
+    cfg.init_utilities.engage_atk_time_s = 0.4
+    cfg.init_utilities.engage_cd_s = 0.0
+    cfg.init_utilities.has_wb = true
+    cfg.init_utilities.wb_glory_req = 100.0
+    cfg.init_utilities.has_db = true
+    cfg.init_utilities.db_glory_req = 100.0
+    cfg.init_utilities.has_drb = true
+    cfg.init_utilities.drb_glory_req = 100.0
+
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert std.f64.abs(st.util.glory_wb - 20.0) < 1e-6
+    assert std.f64.abs(st.util.glory_db - 20.0) < 1e-6
+    assert std.f64.abs(st.util.glory_drb - 20.0) < 1e-6
+    assert std.f64.abs(st.boss_decay - 216.0) < 1e-6
+
+    // Second Engage inside 0.5s Glory CD does NOT grant Banner Glory again, but still inflicts HoC Decay.
+    st.util.ws3_engage_done = false
+    st.util.next_engage_t = 0.0
+    st.t = 0.2
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert std.f64.abs(st.util.glory_wb - 20.0) < 1e-6
+    assert std.f64.abs(st.util.glory_db - 20.0) < 1e-6
+    assert std.f64.abs(st.util.glory_drb - 20.0) < 1e-6
+    assert std.f64.abs(st.boss_decay - 432.0) < 1e-6
+
+    // Single-wield Clear Engage: full 100% monster_power (40.0 Glory), 1 hit -> 108.0 mob_decay.
+    let cfg_c = make_base_cfg(.Clear, 15.0)
+    cfg_c.monster_power = 40.0
+    cfg_c.has_defiance_banner = true
+    cfg_c.heralds.has_hoc = true
+    cfg_c.heralds.hoc_decay_per_hit = 108.0
+    cfg_c.init_utilities.enabled = true
+    cfg_c.init_utilities.has_engage_ws3 = true
+    cfg_c.init_utilities.engage_dual_wield = false
+    cfg_c.init_utilities.engage_hit_dmg = 200.0
+    cfg_c.init_utilities.engage_atk_time_s = 0.4
+    cfg_c.init_utilities.has_wb = true
+    cfg_c.init_utilities.wb_glory_req = 100.0
+    cfg_c.init_utilities.has_db = true
+    cfg_c.init_utilities.db_glory_req = 100.0
+    cfg_c.init_utilities.has_drb = true
+    cfg_c.init_utilities.drb_glory_req = 100.0
+    let st_c = TimelineState.new(cfg_c.clone())
+    let s_c = sebbuild.combat_sim.CombatSession.new(cfg_c.session_cfg)
+    assert step_utility_casts_session(mut st_c, cfg_c.clone(), mut s_c)
+    assert std.f64.abs(st_c.util.glory_wb - 40.0) < 1e-6
+    assert std.f64.abs(st_c.util.glory_db - 40.0) < 1e-6
+    assert std.f64.abs(st_c.util.glory_drb - 40.0) < 1e-6
+    assert std.f64.abs(st_c.mob_decay - 108.0) < 1e-6
+}
+
+test "W23A-02-4 Wind Blades damage target HP, process lethal kills, and clear on target death" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.monster_armour = 0.0
+    cfg.clear_target_life = 500.0
+    cfg.pack_hp = 500.0
+    cfg.life_on_kill_net = 50.0
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.life_cfg.start_pool = 500.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.self_life_cfg.pool_max = 1000.0
+    cfg.session_cfg.self_life_cfg.start_pool = 500.0
+    cfg.session_cfg.self_life_cfg.flat_regen_s = 0.0
+
+    // 1. Target death via step_herald_effects_session clears stored Wind Blades so they never detonate later.
+    let st1 = TimelineState.new(cfg.clone())
+    let s1 = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    st1.util.wind_blades[0u64] = 200.0
+    st1.util.wind_blades_len = 1i32
+    st1.util.wind_blades_flush_t = 2.0
+    step_herald_effects_session(
+        mut st1,
+        cfg.clone(),
+        mut s1,
+        600.0,
+        600.0,
+        0.0,
+        0.5,
+        1i32,
+        0.0,
+        HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false },
+    )
+    assert st1.packs_killed == 1i32
+    assert st1.util.wind_blades_len == 0i32
+    assert st1.util.wind_blades_flush_t > 1e8
+    let dmg_after_kill: f64 = st1.total_direct_dmg
+    process_expired_wind_blades_session(mut st1, cfg.clone(), mut s1, 5.0)
+    assert st1.total_direct_dmg == dmg_after_kill
+    assert std.f64.abs(st1.mob_hp - 500.0) < 1e-6
+
+    // 2. Non-lethal Wind Blades detonation reduces target HP and depletes Weakness.
+    let st2 = TimelineState.new(cfg.clone())
+    let s2 = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    st2.util.weakness_rem = 300.0
+    st2.util.wind_blades[0u64] = 150.0
+    st2.util.wind_blades_len = 1i32
+    st2.util.wind_blades_flush_t = 2.0
+    process_expired_wind_blades_session(mut st2, cfg.clone(), mut s2, 2.0)
+    assert st2.packs_killed == 0i32
+    assert st2.util.wind_blades_len == 0i32
+    assert std.f64.abs(st2.mob_hp - 350.0) < 1e-6
+    assert std.f64.abs(st2.util.weakness_rem - 150.0) < 1e-6
+    assert std.f64.abs(st2.total_direct_dmg - 150.0) < 1e-6
+
+    // 3. Lethal Wind Blades detonation kills target, credits on-kill recovery, resets HP, clears blades.
+    st2.util.wind_blades[0u64] = 400.0
+    st2.util.wind_blades_len = 1i32
+    st2.util.wind_blades_flush_t = 4.0
+    process_expired_wind_blades_session(mut st2, cfg.clone(), mut s2, 4.0)
+    assert st2.packs_killed == 1i32
+    assert st2.util.wind_blades_len == 0i32
+    assert st2.util.wind_blades_flush_t > 1e8
+    assert std.f64.abs(st2.mob_hp - 500.0) < 1e-6
+    let fin2 = s2.finish(cfg.dur_s)
+    assert std.f64.abs(fin2.life.total_on_hit_effective - 50.0) < 1e-6
+
+    // 4. Target death via Rending Dash also clears stored Wind Blades.
+    let cfg_rd = cfg.clone()
+    cfg_rd.init_utilities.enabled = true
+    cfg_rd.init_utilities.has_rd_sword = true
+    cfg_rd.init_utilities.rd_hit_dmg = 600.0
+    cfg_rd.init_utilities.rd_atk_time_s = 0.3
+    cfg_rd.init_utilities.primary_req_fc = 1i32
+    let st3 = TimelineState.new(cfg_rd.clone())
+    let s3 = sebbuild.combat_sim.CombatSession.new(cfg_rd.session_cfg)
+    st3.util.wind_blades[0u64] = 120.0
+    st3.util.wind_blades_len = 1i32
+    st3.util.wind_blades_flush_t = 2.0
+    assert step_utility_casts_session(mut st3, cfg_rd.clone(), mut s3)
+    assert st3.packs_killed == 1i32
+    assert st3.util.wind_blades_len == 0i32
+    assert st3.util.wind_blades_flush_t > 1e8
+}

@@ -307,7 +307,7 @@ priv fn advance_idle_step(
     if st.util.has_shade_sys || (cfg.sa_enabled && st.shades_len > 0i32) {
         advance_darkness_and_shades(mut st, cfg, idle_dt)
     }
-    process_expired_wind_blades(mut st, cfg.monster_armour, t_next)
+    process_expired_wind_blades_session(mut st, cfg, mut session, t_next)
     st.t = t_next
     st.steps_run = st.steps_run + 1i32
 }
@@ -423,29 +423,67 @@ pub fn simulate_timeline_with_ctx<C>(
             } else {
                 0.5 * (1.0 - p_frac)
             }
-            if (red_frac > 0.0 || blue_frac > 0.0) && step_dt_itb > 0.0 && cfg.itb_spawn_rate_s > 0.0 && cfg.itb_pickup_frac > 0.0 {
-                let rb_rate: f64 = cfg.itb_spawn_rate_s * cfg.itb_pickup_frac * step_dt_itb
-                // `itb_flame_effect_mult != 1.0` already includes base + gem + quality + remnant effect.
-                // When left at default `1.0`, preserve legacy `st.remnant_effect_mult` behavior.
-                let rem_eff_m: f64 = if cfg.itb_flame_effect_mult != 1.0 {
-                    std.f64.max(0.0, cfg.itb_flame_effect_mult)
-                } else if st.remnant_effect_mult > 0.0 {
-                    st.remnant_effect_mult
+            if (red_frac > 0.0 || blue_frac > 0.0) && cfg.itb_spawn_rate_s > 0.0 && cfg.itb_pickup_frac > 0.0 {
+                let rb_rate_now: f64 = if step_dt_itb > 0.0 {
+                    cfg.itb_spawn_rate_s * cfg.itb_pickup_frac * step_dt_itb
                 } else {
-                    1.0
+                    0.0
                 }
-                if !cfg.chaos_inoculation && cfg.max_life > 0.0 {
-                    let red_leech: f64 = 0.20 * cfg.max_life * red_frac * rb_rate * rem_eff_m
-                    if red_leech > 0.0 {
-                        record_life_leech_instance(mut st, cfg, q_step_start.life_cur, t, false)
-                        session.ledger_hit(2i32, t, red_leech, red_leech, 0.0, true, 1.0)
+                let matured_rb: f64 = 0.0
+                let rem_eff_m: f64 = 1.0
+                if cfg.remnant_delay_s > 0.0 {
+                    if rb_rate_now > 0.0 {
+                        if st.itb_rb_delay_len < 128i32 {
+                            let tail_idx: i32 = (st.itb_rb_delay_head + st.itb_rb_delay_len) % 128i32
+                            st.itb_rb_delay_t[tail_idx.to_u64()] = t
+                            st.itb_rb_delay_rb[tail_idx.to_u64()] = rb_rate_now
+                            st.itb_rb_delay_len = st.itb_rb_delay_len + 1i32
+                        } else {
+                            let last_idx: i32 = (st.itb_rb_delay_head + 127i32) % 128i32
+                            st.itb_rb_delay_rb[last_idx.to_u64()] = st.itb_rb_delay_rb[last_idx.to_u64()] + rb_rate_now
+                        }
+                    }
+                    while st.itb_rb_delay_len > 0i32 {
+                        let hd_u: u64 = st.itb_rb_delay_head.to_u64()
+                        if t >= st.itb_rb_delay_t[hd_u] + cfg.remnant_delay_s - 1e-9 {
+                            matured_rb = matured_rb + st.itb_rb_delay_rb[hd_u]
+                            st.itb_rb_delay_rb[hd_u] = 0.0
+                            st.itb_rb_delay_head = (st.itb_rb_delay_head + 1i32) % 128i32
+                            st.itb_rb_delay_len = st.itb_rb_delay_len - 1i32
+                        } else {
+                            break
+                        }
+                    }
+                    // Remnant Resonance / delayed remnant supports additively combine with
+                    // `cfg.itb_flame_effect_mult` (e.g. Lv 20 ItB 1.50 + 0.40 = 1.90).
+                    let delayed_bonus: f64 = std.f64.max(0.0, cfg.remnant_inc_effect_pct) / 100.0
+                    rem_eff_m = std.f64.max(0.0, cfg.itb_flame_effect_mult + delayed_bonus)
+                } else {
+                    matured_rb = rb_rate_now
+                    // `itb_flame_effect_mult != 1.0` already includes base + gem + quality + remnant effect.
+                    // When left at default `1.0`, preserve legacy `st.remnant_effect_mult` behavior.
+                    rem_eff_m = if cfg.itb_flame_effect_mult != 1.0 {
+                        std.f64.max(0.0, cfg.itb_flame_effect_mult)
+                    } else if st.remnant_effect_mult > 0.0 {
+                        st.remnant_effect_mult
+                    } else {
+                        1.0
                     }
                 }
-                if !cfg.blood_magic && !cfg.non_regen_mana_lock && cfg.max_mana > 0.0 {
-                    let blue_leech: f64 = 0.20 * cfg.max_mana * blue_frac * rb_rate * rem_eff_m
-                    if blue_leech > 0.0 {
-                        record_mana_leech_instance(mut st, cfg, q_step_start.mana_cur, t)
-                        session.ledger_hit(1i32, t, blue_leech, blue_leech, 0.0, true, 1.0)
+                if matured_rb > 0.0 {
+                    if !cfg.chaos_inoculation && cfg.max_life > 0.0 {
+                        let red_leech: f64 = 0.20 * cfg.max_life * red_frac * matured_rb * rem_eff_m
+                        if red_leech > 0.0 {
+                            record_life_leech_instance(mut st, cfg, q_step_start.life_cur, t, false)
+                            session.ledger_hit(2i32, t, red_leech, red_leech, 0.0, true, 1.0)
+                        }
+                    }
+                    if !cfg.blood_magic && !cfg.non_regen_mana_lock && cfg.max_mana > 0.0 {
+                        let blue_leech: f64 = 0.20 * cfg.max_mana * blue_frac * matured_rb * rem_eff_m
+                        if blue_leech > 0.0 {
+                            record_mana_leech_instance(mut st, cfg, q_step_start.mana_cur, t)
+                            session.ledger_hit(1i32, t, blue_leech, blue_leech, 0.0, true, 1.0)
+                        }
                     }
                 }
             }
@@ -853,6 +891,8 @@ pub fn simulate_timeline_with_ctx<C>(
             cycle_dmg = cycle_dmg * weakness_mult
         }
 
+        process_expired_wind_blades_session(mut st, cfg, mut session, t)
+
         let prev_total_dmg: f64 = st.total_direct_dmg + st.total_bleed_dmg + st.total_non_ailment_dot_dmg
         let wk_prev_direct: f64 = st.total_direct_dmg
         let wk_prev_herald: f64 = st.total_herald_dmg
@@ -1085,7 +1125,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let ml_elig: f64 = (if has_u32(fl, HIT_FLAG_OISINS_OATH) { h_pc + h_pf + h_pl } else { h_pp })
             + (if has_u32(fl, HIT_FLAG_SAP_NIGHTMARES) { h_pch } else { 0.0 })
         let ll_elig: f64 = if hit.life_leech_elig_override >= 0.0 {
-            hit.life_leech_elig_override
+            hit.life_leech_elig_override * dmg_scale
         } else {
             h_pp + (if has_u32(fl, HIT_FLAG_SAP_NIGHTMARES) { h_pch } else { 0.0 })
         }
@@ -1601,6 +1641,7 @@ pub fn simulate_timeline_with_ctx<C>(
         st.steps_run = st.steps_run + 1i32
     }
 
+    process_expired_wind_blades_session(mut st, cfg, mut session, cfg.dur_s)
     let fin = session.finish(cfg.dur_s)
     build_report(mut st, cfg, fin)
 }
