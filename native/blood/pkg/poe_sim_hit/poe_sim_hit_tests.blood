@@ -2881,3 +2881,194 @@ test "W18A-07 Charged Slash inactive projectile gate clears is_projectile and Ch
     assert tpl_off.extra_projectiles == 0i32
     assert approx_eq(evaluate_template_hit(tpl_off, HitDynState.default()).pre_mit[DT_PHYS], 100.0, 1e-9)
 }
+
+test "W19A-07 Charged Slash 75% Phys-to-Light with Pure Brutality retains 25% phys" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    sk.name = "Charged Slash"
+    let eq = make_eq("Charged Slash")
+    let pure_brut = sebbuild.poe_types.SupportEffect {
+        id: 505u16, name: "Pure Brutality", name_zh_tw: "", metadata_id: "SupportGemBrutalityThree",
+        tier: 1u8, req_level: 1u8, cost_mult_pct: 120u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 5u8, req_dex: 0u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_phys_dmg: 1.30,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+    }
+
+    // Fallback Charged Slash skill conversion (opts left at 0.0): 25% phys retained, 75% light zeroed by Pure Brutality.
+    let tpl_fb = build_skill_hit_template(ws, sk, eq, [pure_brut.clone()], EnemyDefenseProfile.zero())
+    assert approx_eq(tpl_fb.retained[DT_PHYS], 0.25, 1e-9)
+    assert approx_eq(tpl_fb.conv_rows[DT_PHYS * 5u64 + DT_LIGHT], 0.75, 1e-9)
+    let bh_fb = evaluate_template_hit(tpl_fb, HitDynState.default())
+    assert approx_eq(bh_fb.pre_mit[DT_PHYS], 25.0 * 1.30, 1e-9)
+    assert approx_eq(bh_fb.pre_mit[DT_LIGHT], 0.0, 1e-9)
+    assert approx_eq(bh_fb.total_post_mit, 25.0 * 1.30, 1e-9)
+
+    // Explicit TemplateBuildOptions.skill_conv_phys_light also applies before prohibitions.
+    let sk_gen = make_attack_skill(100.0, 10.0)
+    let opts = TemplateBuildOptions.default()
+    opts.skill_conv_phys_light = 0.75
+    let tpl_opt = build_skill_hit_template_with_opts(ws, sk_gen, make_eq("Generic"), [pure_brut], EnemyDefenseProfile.zero(), opts)
+    let bh_opt = evaluate_template_hit(tpl_opt, HitDynState.default())
+    assert approx_eq(bh_opt.pre_mit[DT_PHYS], 25.0 * 1.30, 1e-9)
+    assert approx_eq(bh_opt.pre_mit[DT_LIGHT], 0.0, 1e-9)
+}
+
+test "W19A-07 War Banner 50% increased Accuracy is additive with existing increased Accuracy" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_ACC_PCT, 20.0)
+    // Base accuracy = 1000.0; with +20% inc acc => ws.accuracy = 1200.0.
+    // With War Banner (+50% inc acc additive): 1000 * (1 + (20 + 50)/100) = 1700.0 (NOT 1200 * 1.50 = 1800.0).
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        1200.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 3000.0,
+        res: [0.0; 5],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+    let tpl = build_skill_hit_template(ws, sk, make_eq("WB Acc"), [], enemy)
+    assert approx_eq(tpl.base_acc_rating, 1000.0, 1e-9)
+    assert approx_eq(tpl.acc_inc_pct, 20.0, 1e-9)
+
+    let ds_wb = HitDynState.default()
+    ds_wb.war_banner_active = true
+    let bh_wb = evaluate_template_hit(tpl, ds_wb)
+    // 1.25 * 1700 / (1700 + 900) * 100 = 81.73 => 82% (whereas 1800 => 83.33 => 83%).
+    assert approx_eq(bh_wb.hit_chance, player_hit_chance(1700.0, 3000.0), 1e-9)
+    assert approx_eq(bh_wb.hit_chance, 0.82, 1e-9)
+}
+
+test "W19A-07 explicit empty crit history at t=0 grants 0% of 34168 and 100% of 14958/17548" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_INC_DMG_RECENT_CRIT_8S, 50.0)
+    sb.add(sebbuild.poe_types.STAT_CRIT_MULTI_NO_RECENT_CRIT, 100.0)
+    let ws = make_test_ws(
+        [0.0, 100.0, 0.0, 0.0, 0.0],
+        [0.0, 100.0, 0.0, 0.0, 0.0],
+        2.0,
+        50.0,
+        10000.0,
+        0u64,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    let tpl = build_skill_hit_template(ws, sk, make_eq("Crit Hist"), [], EnemyDefenseProfile.zero())
+
+    // Explicit empty history at t = 0: 0% of 34168 (+50% inc dmg) and 100% of 14958/17548 (+100% cdb).
+    let ds_t0 = HitDynState.default()
+    ds_t0.use_explicit_crit_history = true
+    ds_t0.crit_in_4s_prob = 0.0
+    ds_t0.crit_in_8s_prob = 0.0
+    let bh_t0 = evaluate_template_hit(tpl, ds_t0)
+    assert approx_eq(bh_t0.pre_mit[DT_FIRE], 100.0, 1e-9)
+    // base cdb = 1.0 + 1.0 (no recent crit) = 2.0 => crit_mult = 1 + 0.50 * 2.0 = 2.0.
+    assert approx_eq(bh_t0.crit_mult, 2.0, 1e-9)
+    assert approx_eq(bh_t0.post_mit[DT_FIRE], 200.0, 1e-9)
+
+    // Explicit history with crit guaranteed in 4s and 8s: 100% of 34168, 0% of 14958/17548.
+    let ds_full = HitDynState.default()
+    ds_full.use_explicit_crit_history = true
+    ds_full.crit_in_4s_prob = 1.0
+    ds_full.crit_in_8s_prob = 1.0
+    let bh_full = evaluate_template_hit(tpl, ds_full)
+    assert approx_eq(bh_full.pre_mit[DT_FIRE], 150.0, 1e-9)
+    assert approx_eq(bh_full.crit_mult, 1.5, 1e-9)
+    assert approx_eq(bh_full.post_mit[DT_FIRE], 225.0, 1e-9)
+}
+
+test "W19A-07 HitEvalResult exposes pre-mitigation Fire and Chaos before resistance mitigation" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [0.0, 100.0, 0.0, 0.0, 80.0],
+        [0.0, 100.0, 0.0, 0.0, 80.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 0.0,
+        res: [0.0, 0.50, 0.0, 0.0, 0.25],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+    let tpl = build_skill_hit_template(ws, sk, make_eq("Weaving Fire Hit"), [], enemy)
+    let res = evaluate_template_hit_detailed(tpl, HitDynState.default())
+    assert approx_eq(res.pre_mit_phys, 0.0, 1e-9)
+    assert approx_eq(res.pre_mit_fire, 100.0, 1e-9)
+    assert approx_eq(res.pre_mit_cold, 0.0, 1e-9)
+    assert approx_eq(res.pre_mit_light, 0.0, 1e-9)
+    assert approx_eq(res.pre_mit_chaos, 80.0, 1e-9)
+    assert approx_eq(res.breakdown.post_mit[DT_FIRE], 50.0, 1e-9)
+    assert approx_eq(res.breakdown.post_mit[DT_CHAOS], 60.0, 1e-9)
+}
+
+test "W19A-07 compute_effective_crit_mult matches Hinekoras Sight reroll expectation" {
+    let expected = effective_crit_expectation(
+        0.50,
+        1.0,
+        2.0,
+        CritRollFlags {
+            lucky_crit: false,
+            bifurcate: false,
+            inevitable: true,
+            accuracy_check: false,
+        },
+        0.0,
+    )
+    let (eff_cc, eff_cm) = compute_effective_crit_mult(0.50, 200.0, true, false, 0.70)
+    assert approx_eq(eff_cc, expected.effective_crit_chance, 1e-12)
+    assert approx_eq(eff_cm, expected.damage_multiplier, 1e-12)
+    assert approx_eq(eff_cc, 1.0, 1e-12)
+
+    // With evadable = true and hit_chance = 0.70, accuracy check lowers crit chance and reroll mult.
+    let (_, eff_cm_ev) = compute_effective_crit_mult(0.50, 200.0, true, true, 0.70)
+    assert eff_cm_ev < eff_cm
+
+    // Non-inevitable helper matches normal expectation (1 + 0.50 * 2.0 = 2.0).
+    let (cc_std, cm_std) = compute_effective_crit_mult(0.50, 200.0, false, false, 0.70)
+    assert approx_eq(cc_std, 0.50, 1e-12)
+    assert approx_eq(cm_std, 2.0, 1e-12)
+
+    // Herald of Chayula reuses inevitable-crit expectation with evadable = false.
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_CRIT_DMG_BONUS, 100.0)
+    let ws_h = make_test_ws([0.0; 5], [0.0; 5], 1.0, 5.0, 1.0, 0u64, sb)
+    let sk_h = make_attack_skill(100.0, 0.0)
+    let opts_h = TemplateBuildOptions.default()
+    opts_h.inevitable_attack_crits = true
+    let tpl_h = build_skill_hit_template_with_opts(ws_h, sk_h, make_eq("Herald of Chayula"), [], EnemyDefenseProfile.zero(), opts_h)
+    let (_, h_cm) = compute_effective_crit_mult(0.14, 200.0, true, false, 1.0)
+    let d_h = eval_herald_of_chayula_explosion(tpl_h, ws_h, 100.0)
+    assert approx_eq(d_h, 100.0 * h_cm, 1e-9)
+}

@@ -80,6 +80,19 @@ pub struct HitDynState {
     pub extra_fire_pct: f64 = 0.0,
     pub is_empowered: bool = false,
     pub stoicism_more_pct: f64 = 0.0,
+    // Timestamped recent-crit history (4s `crit_recently` nodes 14958/17548; 8s node 34168).
+    pub use_explicit_crit_history: bool = false,
+    pub crit_in_4s_prob: f64 = 0.0,
+    pub crit_in_8s_prob: f64 = 0.0,
+}
+
+pub struct HitEvalResult {
+    pub breakdown: sebbuild.poe_types.HitBreakdown,
+    pub pre_mit_phys: f64 = 0.0,
+    pub pre_mit_fire: f64 = 0.0,
+    pub pre_mit_cold: f64 = 0.0,
+    pub pre_mit_light: f64 = 0.0,
+    pub pre_mit_chaos: f64 = 0.0,
 }
 
 pub fn HitDynState.default() -> HitDynState {
@@ -154,6 +167,9 @@ pub fn HitDynState.default() -> HitDynState {
         extra_fire_pct: 0.0,
         is_empowered: false,
         stoicism_more_pct: 0.0,
+        use_explicit_crit_history: false,
+        crit_in_4s_prob: 0.0,
+        crit_in_8s_prob: 0.0,
     }
 }
 
@@ -413,7 +429,21 @@ pub fn evaluate_template_hit(
     ]
 
     // Accuracy & hit chance.
-    let acc_eff: f64 = tpl.accuracy * (if dyn_state.war_banner_active && tpl.is_attack { 1.50 } else { 1.0 })
+    // Priority-1 `data/poe2db_1.0/War_Banner.txt:137-150`: 50% increased Accuracy Rating (additive bucket).
+    let acc_eff: f64 = if dyn_state.war_banner_active && tpl.is_attack {
+        if tpl.base_acc_rating > 0.0 {
+            tpl.base_acc_rating * std.f64.max(0.0, 1.0 + (tpl.acc_inc_pct + 50.0) / 100.0)
+        } else {
+            let cur_m: f64 = 1.0 + tpl.acc_inc_pct / 100.0
+            if cur_m > 1e-6 {
+                (tpl.accuracy / cur_m) * std.f64.max(0.0, 1.0 + (tpl.acc_inc_pct + 50.0) / 100.0)
+            } else {
+                tpl.accuracy
+            }
+        }
+    } else {
+        tpl.accuracy
+    }
     let hit_ch: f64 = if dyn_state.cannot_be_evaded || !tpl.is_attack {
         1.0
     } else {
@@ -450,20 +480,24 @@ pub fn evaluate_template_hit(
                 cdb = cdb + (tpl.crit_multi_ambushing / 100.0) * tpl.base_cdb_mult
             }
             if dyn_state.apply_no_recent_crit && tpl.crit_multi_no_recent_crit != 0.0 {
-                let p_c: f64 = effective_crit_expectation(
-                    raw_cr,
-                    hit_ch,
-                    cdb,
-                    CritRollFlags {
-                        lucky_crit: false,
-                        bifurcate: tpl.has_garukhan && allow_reroll,
-                        inevitable: tpl.inevitable_crits && allow_reroll,
-                        accuracy_check: acc_c,
-                    },
-                    0.0,
-                ).effective_crit_chance
-                let hits_rec: f64 = std.f64.max(0.0, (std.f64.clamp(dyn_state.recent_window_s, 0.0, 4.0) / std.f64.max(0.05, atk_time)) * (if tpl.is_dual_wield { tpl.dw_hits_per_swing } else { 1.0 }))
-                let no_rec_p: f64 = std.f64.clamp(std.f64.pow(1.0 - std.f64.clamp(p_c, 0.0, 1.0), hits_rec), 0.0, 1.0)
+                let no_rec_p: f64 = if dyn_state.use_explicit_crit_history {
+                    1.0 - std.f64.clamp(dyn_state.crit_in_4s_prob, 0.0, 1.0)
+                } else {
+                    let p_c: f64 = effective_crit_expectation(
+                        raw_cr,
+                        hit_ch,
+                        cdb,
+                        CritRollFlags {
+                            lucky_crit: false,
+                            bifurcate: tpl.has_garukhan && allow_reroll,
+                            inevitable: tpl.inevitable_crits && allow_reroll,
+                            accuracy_check: acc_c,
+                        },
+                        0.0,
+                    ).effective_crit_chance
+                    let hits_rec: f64 = std.f64.max(0.0, (std.f64.clamp(dyn_state.recent_window_s, 0.0, 4.0) / std.f64.max(0.05, atk_time)) * (if tpl.is_dual_wield { tpl.dw_hits_per_swing } else { 1.0 }))
+                    std.f64.clamp(std.f64.pow(1.0 - std.f64.clamp(p_c, 0.0, 1.0), hits_rec), 0.0, 1.0)
+                }
                 cdb = cdb + (tpl.crit_multi_no_recent_crit * no_rec_p / 100.0) * tpl.base_cdb_mult
             }
             cdb
@@ -486,7 +520,9 @@ pub fn evaluate_template_hit(
     let eff_crit_8s: f64 = std.f64.clamp(crit_exp.effective_crit_chance, 0.0, 1.0)
     let hps_8s: f64 = if tpl.is_dual_wield { tpl.dw_hits_per_swing } else { 1.0 }
     let hits_in_8s: f64 = std.f64.max(0.0, (8.0 / std.f64.max(0.05, atk_time)) * hps_8s)
-    let crit_8s_uptime: f64 = if tpl.resolute_technique || eff_crit_8s <= 0.0 || hits_in_8s <= 0.0 {
+    let crit_8s_uptime: f64 = if dyn_state.use_explicit_crit_history {
+        std.f64.clamp(dyn_state.crit_in_8s_prob, 0.0, 1.0)
+    } else if tpl.resolute_technique || eff_crit_8s <= 0.0 || hits_in_8s <= 0.0 {
         0.0
     } else {
         std.f64.clamp(1.0 - std.f64.pow(1.0 - eff_crit_8s, hits_in_8s), 0.0, 1.0)
@@ -726,6 +762,23 @@ pub fn evaluate_template_hit(
         is_cost_per_second: tpl.is_cost_per_second,
         lucky_phys_applied: out.phys_lucky_out != 0i32,
         ele_to_chaos_converted: tpl.ele_to_chaos_100,
+    }
+}
+
+// Detailed wrapper exposing explicit pre-mitigation per-element damage fields
+// (e.g. for Weaving Fire Ignite magnitude from pre-mitigation Fire + Chaos).
+pub fn evaluate_template_hit_detailed(
+    tpl: SkillHitTemplate,
+    dyn_state: HitDynState,
+) -> HitEvalResult {
+    let hb = evaluate_template_hit(tpl, dyn_state)
+    HitEvalResult {
+        breakdown: hb.clone(),
+        pre_mit_phys: hb.pre_mit[DT_PHYS],
+        pre_mit_fire: hb.pre_mit[DT_FIRE],
+        pre_mit_cold: hb.pre_mit[DT_COLD],
+        pre_mit_light: hb.pre_mit[DT_LIGHT],
+        pre_mit_chaos: hb.pre_mit[DT_CHAOS],
     }
 }
 
@@ -1148,7 +1201,14 @@ pub fn eval_herald_of_chayula_explosion_detailed(
     } else {
         std.f64.max(0.0, (1.0 + cdb_inc_pct / 100.0) * tpl.base_less_crit_dmg_mult * tpl.base_more_crit_dmg_mult)
     }
-    let crit_avg: f64 = 1.0 + hcr * eff_cdb
+    let allow_reroll: bool = !tpl.has_maligaros_virtuosity && !tpl.cannot_reroll_crit
+    let (eff_hcr, crit_avg) = compute_effective_crit_mult(
+        hcr,
+        eff_cdb * 100.0,
+        tpl.inevitable_crits && allow_reroll,
+        false,
+        1.0,
+    )
 
     let hm: f64 = tpl.base_global_more
     if !aof && st.eff_purple > 0.0 {
@@ -1177,8 +1237,8 @@ pub fn eval_herald_of_chayula_explosion_detailed(
         }
         let base_fm: f64 = std.f64.max(0.0, 1.0 - eff_f)
         let crit_ign_fire: bool = tpl.crit_ignores_ele_res || (((tpl.crit_ignore_ele_mask | tpl.crit_ignore_ele_res_mask) & 1i32) != 0i32)
-        let mit_crit: f64 = if crit_ign_fire && !invert_fire && hcr > 0.0 && raw_f > 0.0 {
-            (1.0 - hcr) * base_fm + hcr * (1.0 + eff_cdb) * std.f64.max(0.0, 1.0 - std.f64.min(0.0, raw_f))
+        let mit_crit: f64 = if crit_ign_fire && !invert_fire && eff_hcr > 0.0 && raw_f > 0.0 {
+            (1.0 - eff_hcr) * base_fm + (crit_avg - (1.0 - eff_hcr)) * std.f64.max(0.0, 1.0 - std.f64.min(0.0, raw_f))
         } else {
             base_fm * crit_avg
         }

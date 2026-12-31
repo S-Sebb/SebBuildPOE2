@@ -98,6 +98,10 @@ pub struct TemplateBuildOptions {
     pub is_expedition_ctx: bool,
     pub has_skill_conv: bool,
     pub skill_conv: [f64; 25], // row-major src*5 + dst fractions
+    pub skill_conv_phys_fire: f64 = 0.0,
+    pub skill_conv_phys_cold: f64 = 0.0,
+    pub skill_conv_phys_light: f64 = 0.0,
+    pub skill_conv_phys_chaos: f64 = 0.0,
     pub has_extra_global_conv: bool,
     pub extra_global_conv: [f64; 25],
     pub has_extra_gft: bool,
@@ -254,6 +258,10 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         is_expedition_ctx: false,
         has_skill_conv: false,
         skill_conv: [0.0; 25],
+        skill_conv_phys_fire: 0.0,
+        skill_conv_phys_cold: 0.0,
+        skill_conv_phys_light: 0.0,
+        skill_conv_phys_chaos: 0.0,
         has_extra_global_conv: false,
         extra_global_conv: [0.0; 25],
         has_extra_gft: false,
@@ -486,6 +494,8 @@ pub struct SkillHitTemplate {
     pub base_crit_dmg_bonus: f64,
     pub base_cdb_mult: f64,
     pub accuracy: f64,
+    pub base_acc_rating: f64 = 0.0,
+    pub acc_inc_pct: f64 = 0.0,
     pub base_hit_chance: f64,
     pub converts_to_life: bool,
     pub hybrid_life_cost_frac: f64,
@@ -717,6 +727,31 @@ pub fn effective_crit_expectation(
         crit_bonus_multiplier: 1.0,
         less_crit_bonus_pct: 0i64,
     }
+}
+
+// Common helper wrapping `effective_crit_expectation` for Inevitable Critical Hits
+// (Hinekora's Sight / Oracle reroll math; `crit_bonus_pct` in percentage points,
+// e.g. 100.0 for +100% Critical Damage Bonus). Returns `(eff_crit_chance, eff_crit_mult)`.
+pub fn compute_effective_crit_mult(
+    raw_crit_chance: f64,
+    crit_bonus_pct: f64,
+    inevitable_crits: bool,
+    evadable: bool,
+    hit_chance: f64,
+) -> (f64, f64) {
+    let exp = effective_crit_expectation(
+        raw_crit_chance,
+        hit_chance,
+        std.f64.max(0.0, crit_bonus_pct) / 100.0,
+        CritRollFlags {
+            lucky_crit: false,
+            bifurcate: false,
+            inevitable: inevitable_crits,
+            accuracy_check: evadable,
+        },
+        0.0,
+    )
+    (exp.effective_crit_chance, exp.damage_multiplier)
 }
 
 // `CalcOffence.lua:3040-3053`: `(1/aps + added) / (skill_as_mult * total_speed_mult)`.
@@ -1500,6 +1535,19 @@ pub fn build_skill_hit_template_with_opts(
     }
 
     let skill_conv_in: [f64; 25] = if opts.has_skill_conv { opts.skill_conv } else { [0.0; 25] }
+    let has_opt_phys_conv: bool = opts.skill_conv_phys_fire > 0.0
+        || opts.skill_conv_phys_cold > 0.0
+        || opts.skill_conv_phys_light > 0.0
+        || opts.skill_conv_phys_chaos > 0.0
+    if has_opt_phys_conv {
+        skill_conv_in[DT_PHYS * 5u64 + DT_FIRE] = skill_conv_in[DT_PHYS * 5u64 + DT_FIRE] + opts.skill_conv_phys_fire
+        skill_conv_in[DT_PHYS * 5u64 + DT_COLD] = skill_conv_in[DT_PHYS * 5u64 + DT_COLD] + opts.skill_conv_phys_cold
+        skill_conv_in[DT_PHYS * 5u64 + DT_LIGHT] = skill_conv_in[DT_PHYS * 5u64 + DT_LIGHT] + opts.skill_conv_phys_light
+        skill_conv_in[DT_PHYS * 5u64 + DT_CHAOS] = skill_conv_in[DT_PHYS * 5u64 + DT_CHAOS] + opts.skill_conv_phys_chaos
+    } else if !opts.has_skill_conv && sebbuild.poe_types.norm_key(skill.name) == "charged slash" {
+        // Priority-1 `data/poe2db_1.0/Charged_Slash.txt:55`: Converts 75% of Physical damage to Lightning damage.
+        skill_conv_in[DT_PHYS * 5u64 + DT_LIGHT] = 0.75
+    }
     let (conv_rows, retained, has_conv) = compile_damage_conversion_matrix(skill_conv_in, global_conv)
 
     // Gain-as-extra matrix `dst*5 + src` from supports + stats + options.
@@ -1750,6 +1798,13 @@ pub fn build_skill_hit_template_with_opts(
         2.50
     } else {
         std.f64.max(0.0, (cdb_inc_pct / 100.0) * sup_more_crit_dmg)
+    }
+    let acc_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_ACC_PCT)
+    let acc_inc_mult: f64 = 1.0 + acc_inc_pct / 100.0
+    let base_acc_rating: f64 = if acc_inc_mult > 1e-6 {
+        ws_stats.accuracy / acc_inc_mult
+    } else {
+        0.0
     }
     let base_hit_chance: f64 = if !skill.is_attack {
         1.0
@@ -2078,6 +2133,8 @@ pub fn build_skill_hit_template_with_opts(
         base_crit_dmg_bonus,
         base_cdb_mult: sup_more_crit_dmg,
         accuracy: ws_stats.accuracy,
+        base_acc_rating,
+        acc_inc_pct,
         base_hit_chance,
         converts_to_life,
         hybrid_life_cost_frac,
