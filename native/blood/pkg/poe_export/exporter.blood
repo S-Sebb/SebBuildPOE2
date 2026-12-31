@@ -948,6 +948,312 @@ fn localize_zh_tw_base_fallback(base_name: str, zh_dict: sebbuild.poe_export_cor
     }
 }
 
+fn is_raw_mod_key_byte(b: u8) -> bool {
+    is_ascii_lower_byte(b) || is_ascii_digit_byte(b) || b == 95u8
+}
+
+fn is_plain_num_str(s: str) -> bool {
+    let n = s.len()
+    if n == 0u64 { return false }
+    let p = 0u64
+    if s.byte(p) == 45u8 {
+        p = p + 1u64
+    }
+    let ds = p
+    while p < n && is_ascii_digit_byte(s.byte(p)) {
+        p = p + 1u64
+    }
+    if p == ds { return false }
+    if p < n {
+        if s.byte(p) != 46u8 { return false }
+        p = p + 1u64
+        let fs = p
+        while p < n && is_ascii_digit_byte(s.byte(p)) {
+            p = p + 1u64
+        }
+        if p == fs { return false }
+    }
+    p == n
+}
+
+fn parse_raw_jewel_mod_key(s: str) -> Option<(str, str)> {
+    let .Some(sp) = find_substr(s, " +", 0u64) else { return .None }
+    if sp == 0u64 { return .None }
+    let key = s[0u64..sp]
+    let val = s[(sp + 2u64)..s.len()]
+    if !is_ascii_lower_byte(key.byte(0u64)) { return .None }
+    for i in 0u64..key.len() {
+        if !is_raw_mod_key_byte(key.byte(i)) {
+            return .None
+        }
+    }
+    if !is_plain_num_str(val) { return .None }
+    .Some((key.clone(), val.clone()))
+}
+
+// Localize raw jewel mod_keys emitted by poe_export_core.format_rare_mod_line fallback
+// (covering Against the Darkness, Time-Lost, Heart of the Well, Undying Hate, and Standard Rare pools).
+fn localize_zh_tw_jewel_mod_key(key: str, v: str) -> Option<str> {
+    let res = match key {
+        // Against the Darkness (Time-Lost Diamond) — PoE2 1.0 TW phrasing from zh_tw_dictionary_1.0.json
+        "notable_extra_chaos" => "範圍內核心天賦額外賦予：獲得等同於傷害${v}%的額外混沌傷害",
+        "notable_extra_cold" => "範圍內核心天賦額外賦予：獲得等同於傷害${v}%的額外冰冷傷害",
+        "notable_extra_fire" => "範圍內核心天賦額外賦予：獲得等同於傷害${v}%的額外火焰傷害",
+        "notable_extra_lightning" => "範圍內核心天賦額外賦予：獲得等同於傷害${v}%的額外閃電傷害",
+        "notable_extra_phys" => "範圍內核心天賦額外賦予：獲得等同於傷害${v}%的額外物理傷害",
+        "notable_max_chaos_res" => "範圍內核心天賦額外賦予：+${v}%最大混沌抗性",
+        "notable_max_cold_res" => "範圍內核心天賦額外賦予：+${v}%最大冰冷抗性",
+        "notable_max_fire_res" => "範圍內核心天賦額外賦予：+${v}%最大火焰抗性",
+        "notable_max_lightning_res" | "notable_max_light_res" => "範圍內核心天賦額外賦予：+${v}%最大閃電抗性",
+        "notable_pct_dex" => "範圍內核心天賦額外賦予：增加${v}%敏捷",
+        "notable_pct_int" => "範圍內核心天賦額外賦予：增加${v}%智慧",
+        "notable_pct_str" => "範圍內核心天賦額外賦予：增加${v}%力量",
+        "notable_spirit" => "範圍內核心天賦額外賦予：+${v}精魂",
+        "notable_inc_life" => "範圍內核心天賦額外賦予：增加${v}%最大生命",
+        "notable_inc_es" => "範圍內核心天賦額外賦予：增加${v}%能量護盾",
+        "notable_inc_as" => "範圍內核心天賦額外賦予：增加${v}%攻擊速度",
+        "notable_crit_chance" => "範圍內核心天賦額外賦予：增加${v}%暴擊率",
+        "notable_crit_dmg" => "範圍內核心天賦額外賦予：增加${v}%暴擊傷害加成",
+        "small_chaos_res" => "範圍內小型天賦額外賦予：+${v}%混沌抗性",
+        "small_cold_res" => "範圍內小型天賦額外賦予：+${v}%冰冷抗性",
+        "small_fire_res" => "範圍內小型天賦額外賦予：+${v}%火焰抗性",
+        "small_lightning_res" | "small_light_res" => "範圍內小型天賦額外賦予：+${v}%閃電抗性",
+        "small_flat_life" => "範圍內小型天賦額外賦予：+${v}最大生命",
+        "small_flat_mana" => "範圍內小型天賦額外賦予：+${v}最大魔力",
+        "small_reduced_freeze_dur" => "範圍內小型天賦額外賦予：減少${v}%你身上的冰凍持續時間",
+        "small_reduced_ignite_dur" => "範圍內小型天賦額外賦予：減少${v}%你身上的點燃持續時間",
+        "small_reduced_shock_dur" => "範圍內小型天賦額外賦予：減少${v}%你身上的感電持續時間",
+
+        // Undying Hate desecrated modifiers
+        "attr_all_attributes" => "+${v}全部能力值",
+        "attr_dexterity" => "+${v}敏捷",
+        "attr_intelligence" => "+${v}智慧",
+        "attr_strength" => "+${v}力量",
+        "attr_tribute" => "+${v}貢禮",
+        "small_armour" => "範圍內小型天賦額外賦予：增加${v}%護甲值",
+        "small_attack_damage" => "範圍內小型天賦額外賦予：增加${v}%攻擊傷害",
+        "small_chaos_damage" => "範圍內小型天賦額外賦予：增加${v}%混沌傷害",
+        "small_ele_ailment_threshold" => "範圍內小型天賦額外賦予：增加${v}%元素異常狀態門檻",
+        "small_elemental_damage" => "範圍內小型天賦額外賦予：增加${v}%元素傷害",
+        "small_energy_shield" => "範圍內小型天賦額外賦予：增加${v}%能量護盾",
+        "small_evasion" => "範圍內小型天賦額外賦予：增加${v}%閃避值",
+        "small_life_regen_rate" => "範圍內小型天賦額外賦予：增加${v}%生命回復率",
+        "small_mana_regen_rate" => "範圍內小型天賦額外賦予：增加${v}%魔力回復率",
+        "small_minion_damage" => "範圍內小型天賦額外賦予：增加${v}%召喚物傷害",
+        "small_physical_damage" => "範圍內小型天賦額外賦予：增加${v}%物理傷害",
+        "small_spell_damage" => "範圍內小型天賦額外賦予：增加${v}%法術傷害",
+        "small_stun_threshold" => "範圍內小型天賦額外賦予：增加${v}%暈眩門檻",
+
+        // Time-Lost, Heart of the Well, and Standard Rare jewel stat keys
+        "inc_as" | "attack_speed" => "增加${v}%攻擊速度",
+        "attack_speed_presence" => "存在範圍內增加${v}%攻擊速度",
+        "cast_speed" | "inc_cast_speed" => "增加${v}%施法速度",
+        "skill_speed" => "增加${v}%技能速度",
+        "inc_ms" | "movement_speed" => "增加${v}%移動速度",
+        "inc_crit_dmg" | "crit_multi" | "crit_damage_bonus" | "critical_damage" => "增加${v}%暴擊傷害加成",
+        "inc_crit_chance" | "crit_chance" | "crit_chance_inc" | "hit_critical" => "增加${v}%暴擊率",
+        "spell_crit_chance" | "spell_crit_chance_inc" => "增加${v}%法術暴擊率",
+        "spell_crit_damage_bonus" | "spell_crit_dmg_bonus" => "增加${v}%法術暴擊傷害加成",
+        "inc_attack" => "增加${v}%攻擊傷害",
+        "inc_melee" => "增加${v}%近戰傷害",
+        "inc_spell" => "增加${v}%法術傷害",
+        "inc_proj" => "增加${v}%投射物傷害",
+        "proj_speed_inc" | "inc_proj_speed" => "增加${v}%投射物速度",
+        "inc_ele" | "elemental_damage" => "增加${v}%元素傷害",
+        "inc_fire" => "增加${v}%火焰傷害",
+        "inc_cold" => "增加${v}%冰冷傷害",
+        "inc_light" => "增加${v}%閃電傷害",
+        "inc_chaos" => "增加${v}%混沌傷害",
+        "inc_phys" => "增加${v}%物理傷害",
+        "inc_aoe" => "增加${v}%範圍效果",
+        "presence_aoe_inc" | "inc_presence_aoe" => "增加${v}%存在範圍的範圍效果",
+        "inc_dagger" | "damage_dagger" => "增加${v}%匕首傷害",
+        "inc_sword" => "增加${v}%劍類傷害",
+        "inc_mace" => "增加${v}%錘類傷害",
+        "inc_bow" => "增加${v}%弓傷害",
+        "inc_crossbow" => "增加${v}%十字弓傷害",
+        "inc_spear" => "增加${v}%長矛傷害",
+        "inc_quarterstaff" => "增加${v}%細杖傷害",
+        "inc_two_hand" => "增加${v}%雙手武器傷害",
+        "inc_dmg_vs_rare_unique" => "對稀有與傳奇敵人增加${v}%傷害",
+        "inc_dmg_vs_armour_broken" => "對護甲破壞敵人增加${v}%傷害",
+        "inc_dmg_active_charm" => "使用護符時增加${v}%傷害",
+        "inc_dmg_recent_corpse" => "近期消耗屍體時增加${v}%傷害",
+        "inc_dmg_shapeshifted" => "變形時增加${v}%傷害",
+        "inc_melee_dmg_recent_proj" => "近期投射物擊中時增加${v}%近戰傷害",
+        "inc_proj_dmg_recent_melee" => "近期近戰擊中時增加${v}%投射物傷害",
+        "inc_empowered" => "增加${v}%強化攻擊傷害",
+        "inc_ambush" => "增加${v}%伏擊技能的傷害",
+        "inc_parry_dmg" => "增加${v}%招架傷害",
+        "inc_plant_dmg" => "增加${v}%植物傷害",
+        "inc_fragment_dmg" => "增加${v}%破片傷害",
+        "inc_hazard_dmg" => "增加${v}%陷阱區域傷害",
+        "inc_thorns_dmg" => "增加${v}%荊棘傷害",
+        "inc_totem_dmg" => "增加${v}%圖騰傷害",
+        "inc_totem_life" => "增加${v}%圖騰生命",
+        "inc_totem_placement_speed" => "增加${v}%圖騰放置速度",
+        "inc_trap_dmg" => "增加${v}%陷阱傷害",
+        "inc_triggered_spell_dmg" => "增加${v}%觸發法術傷害",
+        "inc_warcry_dmg" => "增加${v}%戰吼傷害",
+        "herald_dmg_inc" | "inc_herald_dmg" => "增加${v}%捷光環技能傷害",
+        "inc_quiver_bonuses" => "增加${v}%箭袋加成效果",
+        "inc_acc" => "增加${v}%命中值",
+        "bow_acc_inc" => "增加${v}%弓命中值",
+        "extra_chaos" => "獲得等同於傷害${v}%的額外混沌傷害",
+        "extra_cold" => "獲得等同於傷害${v}%的額外冰冷傷害",
+        "extra_fire" => "獲得等同於傷害${v}%的額外火焰傷害",
+        "extra_lightning" => "獲得等同於傷害${v}%的額外閃電傷害",
+        "pen_fire" => "火焰抗性穿透${v}%",
+        "pen_cold" => "冰冷抗性穿透${v}%",
+        "pen_light" => "閃電抗性穿透${v}%",
+        "inc_armour" | "armour_pct" => "增加${v}%護甲值",
+        "inc_evasion" | "evasion_pct" | "evasion" => "增加${v}%閃避值",
+        "inc_es" | "es_pct" | "energy_shield" => "增加${v}%能量護盾",
+        "armour_evasion_energy_shield" => "增加${v}%護甲值、閃避值與能量護盾",
+        "armour_body_armour" => "增加${v}%已裝備胸甲的護甲值",
+        "evasion_body_armour" => "增加${v}%已裝備胸甲的閃避值",
+        "es_body_armour" => "增加${v}%已裝備胸甲的能量護盾",
+        "inc_shield_defences" => "增加${v}%已裝備盾牌防禦",
+        "inc_focus_es" => "增加${v}%已裝備法器的能量護盾",
+        "faster_es_recharge_start" | "faster_es_start" => "能量護盾開始充能速度加快${v}%",
+        "inc_block" => "增加${v}%格擋率",
+        "all_max_ele_res" => "+${v}%最大全部元素抗性",
+        "max_fire_res" => "+${v}%最大火焰抗性",
+        "max_cold_res" => "+${v}%最大冰冷抗性",
+        "max_lightning_res" | "max_light_res" => "+${v}%最大閃電抗性",
+        "max_chaos_res" => "+${v}%最大混沌抗性",
+        "life" | "flat_life" => "+${v}最大生命",
+        "inc_life" => "增加${v}%最大生命",
+        "mana_pct" => "增加${v}%最大魔力",
+        "regenerate_life" => "每秒回復${v}%最大生命",
+        "inc_life_regen_rate" | "life_regen_rate" | "life_regen_rate_inc" => "增加${v}%生命回復率",
+        "mana_regen_pct" | "mana_regen_rate" => "增加${v}%魔力回復率",
+        "mana_regen_moving" => "移動時增加${v}%魔力回復率",
+        "mana_cost_efficiency" => "增加${v}%魔力消耗效用",
+        "mana_cost_to_life_pct" | "mana_cost_converted_to_life" => "${v}%魔力消耗轉為生命消耗",
+        "mom_pct" | "damage_taken_from_mana" => "生命值所受的${v}%傷害由魔力扣除",
+        "damage_recoup_life" | "damage_recouped_as_life" | "recoup_life_pct" | "life_recoup" => "承受的${v}%傷害補償為生命",
+        "damage_recoup_mana" => "承受的${v}%傷害補償為魔力",
+        "recoup_speed" | "recoup_speed_inc" => "增加${v}%補償速度",
+        "phys_prevented_recouped_life" => "防止的${v}%物理傷害補償為生命",
+        "inc_life_leeched" => "增加${v}%生命偷取量",
+        "inc_mana_leeched" => "增加${v}%魔力偷取量",
+        "instant_leech" => "${v}%偷取立即生效",
+        "recover_life_on_kill" | "life_on_kill_pct" => "擊殺時恢復${v}%最大生命",
+        "recover_life_on_poisoned_kill" => "擊殺中毒敵人時恢復${v}%最大生命",
+        "recover_mana_on_kill" | "mana_on_kill_pct" => "擊殺時恢復${v}%最大魔力",
+        "life_regen_after_flask" => "藥劑效果結束後每秒回復${v}%最大生命",
+        "cdr" | "cooldown_recovery" | "cooldown_recovery_suffix" => "增加${v}%冷卻時間恢復率",
+        "warcry_cdr" => "增加${v}%戰吼冷卻時間恢復率",
+        "warcry_speed" => "增加${v}%戰吼速度",
+        "trap_cdr" => "增加${v}%陷阱冷卻時間恢復率",
+        "skill_dur_inc" | "skill_effect_duration" | "skill_effect_duration_suffix" | "skill_duration" => "增加${v}%技能效果持續時間",
+        "max_rage" => "+${v}層最大盛怒",
+        "rage_on_melee_hit" => "近戰擊中時，獲得${v}層盛怒",
+        "rage_when_hit" => "遭敵人擊中時，獲得${v}層盛怒",
+        "stun_threshold_inc" | "stun_threshold" | "inc_stun_threshold" => "增加${v}%暈眩門檻",
+        "stun_threshold_during_parry" => "招架期間增加${v}%暈眩門檻",
+        "stun_threshold_no_recent_stun" => "近期未被暈眩時增加${v}%暈眩門檻",
+        "stun_buildup_inc" | "stun_buildup" => "增加${v}%暈眩累積",
+        "mace_stun_buildup" => "錘類增加${v}%暈眩累積",
+        "ele_ailment_threshold_inc" | "ele_ailment_threshold" | "inc_ele_ailment_threshold" => "增加${v}%元素異常狀態門檻",
+        "es_to_ailment_threshold" => "能量護盾的${v}%套用至異常狀態門檻",
+        "es_to_stun_threshold" => "能量護盾的${v}%套用至暈眩門檻",
+        "freeze_threshold" => "增加${v}%冰凍門檻",
+        "freeze_buildup_inc" | "freeze_buildup" => "增加${v}%冰凍累積",
+        "quarterstaff_freeze_buildup" => "細杖增加${v}%冰凍累積",
+        "pin_buildup_inc" | "pin_buildup" => "增加${v}%釘身累積",
+        "ailment_mag" => "增加${v}%異常狀態幅度",
+        "crit_ailment_mag" => "暴擊時增加${v}%異常狀態幅度",
+        "ailment_chance_inc" | "ailment_chance" => "增加${v}%異常狀態機率",
+        "faster_ailment_dmg" | "damaging_ailments_faster" => "造成傷害的異常狀態速度加快${v}%",
+        "damaging_ailment_duration" => "增加${v}%造成傷害的異常狀態持續時間",
+        "ele_ailment_duration" => "增加${v}%元素異常狀態持續時間",
+        "ignite_mag_inc" | "ignite_mag" => "增加${v}%點燃幅度",
+        "inc_flammability_mag" => "增加${v}%點燃機率",
+        "shock_mag_inc" | "shock_mag" => "增加${v}%感電幅度",
+        "shock_chance_inc" => "增加${v}%感電機率",
+        "shock_duration" => "增加${v}%感電持續時間",
+        "chill_duration" => "增加${v}%冰緩持續時間",
+        "bleed_duration_inc" | "inc_bleed_dur" => "增加${v}%流血持續時間",
+        "inc_bleed_mag" => "增加${v}%流血幅度",
+        "bleed_chance" => "增加${v}%流血機率",
+        "aggravate_bleeding_chance" => "${v}%機率加劇流血",
+        "poison_chance" => "增加${v}%中毒機率",
+        "poison_duration" => "增加${v}%中毒持續時間",
+        "poison_mag_inc" | "poison_mag" => "增加${v}%中毒幅度",
+        "wither_mag_inc" | "withered_mag" => "增加${v}%凋零幅度",
+        "blind_effect_inc" | "blind_effect" => "增加${v}%致盲效果",
+        "impale_mag_inc" | "impale_mag" => "增加${v}%穿刺幅度",
+        "max_impales" => "+${v}最大穿刺層數",
+        "armour_break_inc" | "inc_armour_break" => "增加${v}%護甲破壞效果",
+        "inc_armour_break_dur" => "增加${v}%護甲破壞持續時間",
+        "exposure_effect" => "增加${v}%曝曬效果",
+        "culling_strike_threshold" => "增加${v}%撲殺門檻",
+        "lightning_lucky" => "閃電傷害幸運機率${v}%",
+        "faster_debuff_expiry_pct" | "debuffs_expire_faster" | "faster_debuff_expiry" => "負面狀態消散速度加快${v}%",
+        "reduced_slow_potency_pct" | "reduced_slow_potency" => "減少${v}%減速效果",
+        "flask_charges_gained" => "增加${v}%藥劑充能獲取",
+        "life_flask_charges_gained" => "增加${v}%生命藥劑充能獲取",
+        "mana_flask_charges_gained" => "增加${v}%魔力藥劑充能獲取",
+        "flask_duration" => "增加${v}%藥劑效果持續時間",
+        "flask_life_rec_inc" | "flask_life_recovery" => "增加${v}%藥劑生命恢復",
+        "flask_mana_recovery" | "flask_mana_rec_inc" => "增加${v}%藥劑魔力恢復",
+        "charm_effect" => "增加${v}%護符效果",
+        "charm_duration" => "增加${v}%護符持續時間",
+        "charm_charges_gained" => "增加${v}%護符充能獲取",
+        "charm_free_trigger_chance" => "護符觸發時有${v}%機率不消耗充能",
+        "charm_recover_mana" => "使用護符時恢復${v}%魔力",
+        "curse_aoe_inc" | "curse_aoe" => "增加${v}%詛咒範圍",
+        "curse_duration" => "增加${v}%詛咒持續時間",
+        "curse_mag_inc" | "curse_mag" => "增加${v}%詛咒效果",
+        "faster_curse_activation_pct" | "faster_curse_activation" => "詛咒生效速度加快${v}%",
+        "mark_duration" => "增加${v}%印記持續時間",
+        "mark_effect_inc" | "mark_effect" => "增加${v}%印記效果",
+        "mark_use_speed" => "增加${v}%印記施放速度",
+        "minion_inc_dmg" | "inc_minion_dmg" => "增加${v}%召喚物傷害",
+        "minion_life" => "增加${v}%召喚物最大生命",
+        "minion_aoe" => "增加${v}%召喚物範圍效果",
+        "minion_attack_speed" | "minions_attack_cast_speed" | "minion_speed" => "增加${v}%召喚物攻擊與施法速度",
+        "minions_crit_chance" => "增加${v}%召喚物暴擊率",
+        "minion_crit_dmg" => "增加${v}%召喚物暴擊傷害加成",
+        "minion_ele_res" | "minions_all_ele_res" => "召喚物+${v}%全部元素抗性",
+        "minion_chaos_res" => "召喚物+${v}%混沌抗性",
+        "minion_pdr_pct" | "minion_pdr" | "minions_pdr" => "召喚物增加${v}%物理傷害減免",
+        "minions_life_as_extra_es" => "召喚物獲得等同於最大生命${v}%的額外能量護盾",
+        "minions_life_regen" => "召喚物每秒回復${v}%最大生命",
+        "minions_revive_speed" => "增加${v}%召喚物復甦速度",
+        "inc_companion_dmg" => "增加${v}%夥伴傷害",
+        "inc_companion_life" => "增加${v}%夥伴生命",
+        "damage_companion_presence" => "夥伴在存在範圍內時增加${v}%傷害",
+        "offering_duration" => "增加${v}%奉獻持續時間",
+        "offering_life" => "增加${v}%奉獻生命",
+        "shade_dur_inc" | "shade_duration" => "增加${v}%暗影持續時間",
+        "shade_life" => "增加${v}%暗影生命",
+        "inc_banner_aoe" => "增加${v}%戰旗範圍效果",
+        "inc_banner_duration" => "增加${v}%戰旗持續時間",
+        "inc_banner_glory" => "增加${v}%戰旗榮耀獲取",
+        "crossbow_reload_speed" => "增加${v}%十字弓裝填速度",
+        "chain_from_terrain_chance" => "投射物從地形連鎖機率${v}%",
+        "fork_extra_proj_chance" => "分裂時額外發射投射物機率${v}%",
+        "surpassing_chance_pierce" | "surpassing_pierce_chance" => "增加${v}%穿透機率",
+        "surpassing_chance_fissure" => "增加${v}%裂隙機率",
+        "surpassing_chance_impale_extract" => "增加${v}%穿刺萃取機率",
+        "hazard_rearm_chance" => "陷阱區域重新觸發機率${v}%",
+        "ice_crystal_life" => "增加${v}%冰晶生命",
+        "inc_knockback_dist" => "增加${v}%擊退距離",
+        "meta_energy_gain_inc" | "meta_energy_gain" => "增加${v}%元能獲取",
+        "parried_debuff_duration" => "增加${v}%受招架減益持續時間",
+        "phys_thorns_from_body_armour" => "從已裝備胸甲護甲值獲得${v}%物理荊棘傷害",
+        "thorns_crit_chance" => "增加${v}%荊棘暴擊率",
+        "trigger_refund_half_energy" => "觸發時有${v}%機率返還一半能量",
+        "sand_disk_aoe_inc" | "sand_disk_aoe" => "增加${v}%沙盤範圍效果",
+        "sand_disk_travel_distance_inc" | "sand_disk_travel_dist" => "增加${v}%沙盤移動距離",
+        _ => return .None,
+    }
+    .Some(res)
+}
+
 fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) -> str {
     let s = line.trim()
     if s.is_empty() { return "" }
@@ -964,29 +1270,73 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
     // Priority-1 verified from https://poe2db.tw/tw/Two_Hand_Swords
     if s == "Culling Strike against Unique Enemies" { return "撲殺傳奇敵人" }
     if s == "Purifies on Killing Blow" { return "致命一擊時淨化" }
+    // Undying Hate timeless jewel flavor line ("Glorifying the defilement of <N> souls in tribute to <Leader>")
+    if s.starts_with("Glorifying the defilement of ") {
+        let pfx_len = "Glorifying the defilement of ".len()
+        let rest = s[pfx_len..s.len()]
+        if find_substr(rest, " souls in tribute to ", 0u64) is .Some(mid) {
+            let souls = rest[0u64..mid].trim()
+            let leader = rest[(mid + " souls in tribute to ".len())..rest.len()].trim()
+            let leader_zh = match leader {
+                "Amanamu" => "阿瑪納姆",
+                "Tecrod" => "泰克羅德",
+                "Kurgal" => "庫爾加爾",
+                "Ulaman" => "烏拉曼",
+                "Kulemak" => "庫勒馬克",
+                "Undying Hate" => "不朽恨意",
+                _ => zh_dict.loc_unique(leader, .ZhTw),
+            }
+            return "歌頌褻瀆${souls}個靈魂以獻祭予${leader_zh}"
+        }
+    }
+    // Sword implicit: "Hits have N% chance to refresh Bleeding Duration"
+    if s.starts_with("Hits have ") && s.ends_with("% chance to refresh Bleeding Duration") {
+        let num = s["Hits have ".len()..(s.len() - "% chance to refresh Bleeding Duration".len())].trim()
+        return "擊中時有${num}%機率刷新流血持續時間"
+    }
     // Raw jewel mod_key fallbacks from poe_export_core.format_rare_mod_line
-    if s.starts_with("inc_as +") { return "增加${s[8u64..s.len()]}%攻擊速度" }
-    if s.starts_with("inc_crit_dmg +") { return "增加${s[14u64..s.len()]}%暴擊傷害加成" }
-    if s.starts_with("inc_crit_chance +") { return "增加${s[17u64..s.len()]}%暴擊率" }
-    if s.starts_with("inc_attack +") { return "增加${s[12u64..s.len()]}%攻擊傷害" }
-    if s.starts_with("inc_ele +") { return "增加${s[9u64..s.len()]}%元素傷害" }
-    if s.starts_with("inc_fire +") { return "增加${s[10u64..s.len()]}%火焰傷害" }
-    if s.starts_with("inc_cold +") { return "增加${s[10u64..s.len()]}%冰冷傷害" }
-    if s.starts_with("inc_light +") { return "增加${s[11u64..s.len()]}%閃電傷害" }
-    if s.starts_with("inc_chaos +") { return "增加${s[11u64..s.len()]}%混沌傷害" }
-    if s.starts_with("inc_phys +") { return "增加${s[10u64..s.len()]}%物理傷害" }
+    if parse_raw_jewel_mod_key(s) is .Some((mk, mv)) {
+        if localize_zh_tw_jewel_mod_key(mk, mv) is .Some(loc_j) {
+            return loc_j
+        }
+    }
     // Priority-1 verified patterns from poe2db.tw/tw/ (Biostatic_Ring, Oneiric_Ring) & zh_tw_dictionary_1.0.json
     if parse_leading_number_tok(s) is .Some((num, rest)) {
+        if rest == "% to all Elemental Resistances per socketed Grand Spectrum" {
+            return "每鑲嵌一顆巨光譜，${num}%全部元素抗性"
+        }
+        if rest == "% increased Maximum Life per socketed Grand Spectrum"
+            || rest == "% increased maximum Life per socketed Grand Spectrum" {
+            return "每鑲嵌一顆巨光譜，增加${num}%最大生命"
+        }
+        if rest == "% increased Spirit per socketed Grand Spectrum" {
+            return "每鑲嵌一顆巨光譜，增加${num}%精魂"
+        }
         if rest == "% to all maximum Resistances" {
             return "${num}%最大全部抗性"
         }
         if rest == "% increased Chaos Damage" { return "增加${num}%混沌傷害" }
         if rest == "% increased Attack Damage" { return "增加${num}%攻擊傷害" }
+        if rest == "% increased Melee Damage" { return "增加${num}%近戰傷害" }
         if rest == "% increased Elemental Damage" { return "增加${num}%元素傷害" }
         if rest == "% increased Lightning Damage" { return "增加${num}%閃電傷害" }
+        if rest == "% increased Damage with Daggers" { return "增加${num}%匕首傷害" }
+        if rest == "% increased Damage with Swords" { return "增加${num}%劍類傷害" }
+        if rest == "% increased Damage with Two Handed Weapons" { return "增加${num}%雙手武器傷害" }
         if rest == "% increased Attack Speed" { return "增加${num}%攻擊速度" }
         if rest == "% increased Critical Damage Bonus" { return "增加${num}%暴擊傷害加成" }
         if rest == "% increased Critical Hit Chance" { return "增加${num}%暴擊率" }
+        if rest == "% increased Recovery rate" { return "增加${num}%回復率" }
+        if rest == "% increased Shade Duration" { return "增加${num}%暗影持續時間" }
+        if rest == "% increased Effect of Small Passive Skills in Radius" { return "增加${num}%範圍內小型天賦效果" }
+        if rest == "% increased Effect of Notable Passive Skills in Radius" { return "增加${num}%範圍內核心天賦效果" }
+        if rest == "% reduced Effect of Small Passive Skills in Radius" { return "減少${num}%範圍內小型天賦效果" }
+        if rest == "% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels" {
+            return "增加${num}%含有已汙染稀有珠寶的珠寶插槽天賦效果"
+        }
+        if rest == "% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels" {
+            return "增加${num}%含有已汙染魔法珠寶的珠寶插槽天賦效果"
+        }
     }
     s
 }
@@ -1014,6 +1364,24 @@ fn localize_zh_tw_tooltip(tip: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) 
                 out.push("<green>{珠寶：} 稀有${loc_base}${rest[sp_pos..rest.len()]}")
             } else {
                 out.push("<green>{珠寶：} 稀有${localize_zh_tw_base_fallback(rest.trim(), zh_dict)}")
+            }
+        } else if ln.starts_with("範圍內核心天賦額外賦予：") {
+            let pfx = "範圍內核心天賦額外賦予："
+            let rest = ln[pfx.len()..ln.len()].trim()
+            let translated = localize_zh_tw_stat_line(rest, zh_dict)
+            if translated.starts_with("範圍內核心天賦額外賦予：") || translated.starts_with("範圍內小型天賦額外賦予：") {
+                out.push(translated)
+            } else {
+                out.push("${pfx}${translated}")
+            }
+        } else if ln.starts_with("範圍內小型天賦額外賦予：") {
+            let pfx = "範圍內小型天賦額外賦予："
+            let rest = ln[pfx.len()..ln.len()].trim()
+            let translated = localize_zh_tw_stat_line(rest, zh_dict)
+            if translated.starts_with("範圍內核心天賦額外賦予：") || translated.starts_with("範圍內小型天賦額外賦予：") {
+                out.push(translated)
+            } else {
+                out.push("${pfx}${translated}")
             }
         } else if ln.starts_with("{褻瀆}") {
             let stripped = ln["{褻瀆}".len()..ln.len()]

@@ -53,6 +53,8 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         assert elapsed_ms < 100.0
 
         // Verify certified Chayula Dagger EN pack audit invariants.
+        assert count_finding_code(ch_rep.findings.view_of(), "XML_EXTRA_PASSIVE") == 0i32
+        assert count_finding_code(ch_rep.findings.view_of(), "BUILD_EXTRA_PASSIVE") == 0i32
         assert !has_finding_code(ch_rep.findings.view_of(), "INCOMPLETE_PASSIVE_AUDIT")
         assert !has_finding_code(ch_rep.findings.view_of(), "INCOMPLETE_SUPPORT_AUDIT")
         assert !has_finding_code(ch_rep.findings.view_of(), "PIANO_CLEAR_BAR")
@@ -71,6 +73,8 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         assert !has_finding_code(ch_rep.findings.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH")
 
         // Verify certified Master at Arms Sword zh_TW pack audit invariants.
+        assert count_finding_code(ma_rep.findings.view_of(), "XML_EXTRA_PASSIVE") == 0i32
+        assert count_finding_code(ma_rep.findings.view_of(), "BUILD_EXTRA_PASSIVE") == 0i32
         assert !has_finding_code(ma_rep.findings.view_of(), "INCOMPLETE_PASSIVE_AUDIT")
         assert !has_finding_code(ma_rep.findings.view_of(), "INCOMPLETE_SUPPORT_AUDIT")
         assert !has_finding_code(ma_rep.findings.view_of(), "DEAD_ARCHETYPE_PASSIVE")
@@ -393,8 +397,10 @@ test "W7-03 un-stubbed context checks fire on violations" {
             raw_tree: res.raw_tree.clone(),
             topology: empty_topology(),
             node_str_to_raw_id: Map.new<str, i32>(),
+            free_or_start_node_ids: Set.new<i32>(),
             gem_db: empty_gem_db(),
             econ_db: sebbuild.poe_economy.EconomyDb.empty(),
+            zh_dict: sebbuild.poe_export_core.ZhTwDict.empty(),
             zh_rev_bases: Map.new<str, str>(),
             zh_rev_uniques: Map.new<str, str>(),
             zh_rev_skills: Map.new<str, str>(),
@@ -734,8 +740,10 @@ test "W9-06 CI zero-ES detection uses real weapon-set ES, not pob_ehp" {
         raw_tree: empty_raw_tree(),
         topology: empty_topology(),
         node_str_to_raw_id: Map.new<str, i32>(),
+        free_or_start_node_ids: Set.new<i32>(),
         gem_db: empty_gem_db(),
         econ_db: sebbuild.poe_economy.EconomyDb.empty(),
+        zh_dict: sebbuild.poe_export_core.ZhTwDict.empty(),
         zh_rev_bases: Map.new<str, str>(),
         zh_rev_uniques: Map.new<str, str>(),
         zh_rev_skills: Map.new<str, str>(),
@@ -820,4 +828,169 @@ test "W9-06 audit_passed_for_upload waives only empty pre-upload INVALID_POB_LIN
 
     let f_crit = sebbuild.poe_audit_core.make_finding(1i32, .Critical, "Late", "CI_NO_ES", "zero es")
     assert !audit_passed_for_upload(sebbuild.poe_audit_core.build_audit_report([f_crit]))
+}
+
+test "W10-02 implicit start/free/multiple-choice passives allowed; real extras still flagged" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        assert res.has_tree
+        // tree-1.0.0.json class start (44683 SIX), asc start (74 Chayula, 62386 MaA),
+        // isFree (13437 Weapon Mastery: Conviction), isMultipleChoiceOption (49874 Karui Artefacts).
+        assert res.free_or_start_node_ids.contains(44683i32)
+        assert res.free_or_start_node_ids.contains(74i32)
+        assert res.free_or_start_node_ids.contains(62386i32)
+        assert res.free_or_start_node_ids.contains(13437i32)
+        assert res.free_or_start_node_ids.contains(49874i32)
+        assert !res.free_or_start_node_ids.contains(99999i32)
+
+        let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
+        let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
+        let sr = make_synth_stage(2i32, "Act 2", .Campaign, "Master at Arms", [], empty_items, empty_skills, 100.0)
+        sr.state.shared_nodes.push(4157i32)
+
+        let doc_ok = sebbuild.poe_audit_core.Pillar4BuildDoc {
+            stage_num: 2i32, stage_name: "Act 2", description: "", link: "https://poe.ninja/poe2/pob/ok",
+            passive_ids: [4157i32, 44683i32, 62386i32, 13437i32, 49874i32],
+            skill_names: [], item_names: [], tooltip_blobs: [], known_unequipped_skills: [],
+        }
+        let norm_ok = normalize_doc_for_core_audit(doc_ok, sr, 44683i32, false, res)
+        let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_doc(sr, norm_ok, .En, mut f_ok)
+        assert count_finding_code(f_ok.view_of(), "BUILD_EXTRA_PASSIVE") == 0i32
+        assert count_finding_code(f_ok.view_of(), "BUILD_PASSIVES_MISMATCH") == 0i32
+
+        let doc_bad = sebbuild.poe_audit_core.Pillar4BuildDoc {
+            stage_num: 2i32, stage_name: "Act 2", description: "", link: "https://poe.ninja/poe2/pob/bad",
+            passive_ids: [4157i32, 44683i32, 62386i32, 99999i32],
+            skill_names: [], item_names: [], tooltip_blobs: [], known_unequipped_skills: [],
+        }
+        let norm_bad = normalize_doc_for_core_audit(doc_bad, sr, 44683i32, false, res)
+        let f_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_doc(sr, norm_bad, .En, mut f_bad)
+        assert count_finding_code(f_bad.view_of(), "BUILD_EXTRA_PASSIVE") == 1i32
+
+        let xml_ok_root = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Tree><Spec nodes=\"4157,44683,62386,13437,49874\"/></Tree></PathOfBuilding2>",
+        )?
+        let f_xml_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr.clone()], xml_ok_root, 44683i32, res, mut f_xml_ok)
+        assert count_finding_code(f_xml_ok.view_of(), "XML_EXTRA_PASSIVE") == 0i32
+
+        let xml_bad_root = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Tree><Spec nodes=\"4157,44683,62386,99999\"/></Tree></PathOfBuilding2>",
+        )?
+        let f_xml_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr.clone()], xml_bad_root, 44683i32, res, mut f_xml_bad)
+        assert count_finding_code(f_xml_bad.view_of(), "XML_EXTRA_PASSIVE") == 1i32
+
+        // Also check filter_xml_stage_implicit_passives preserves real extra node while dropping implicit ones.
+        let xml_ok = sebbuild.poe_audit_core.Pillar4XmlStage {
+            stage_num: 2i32,
+            stage_name: "Act 2",
+            passive_ids: [4157i32, 44683i32, 62386i32, 13437i32, 49874i32],
+            skill_names: [],
+            skill_ws_masks: [],
+            item_count: 0i32,
+        }
+        let filt_xml_ok = filter_xml_stage_implicit_passives(xml_ok, sr, 44683i32, res)
+        assert filt_xml_ok.passive_ids.len() == 1u64
+        assert filt_xml_ok.passive_ids[0u64] == 4157i32
+
+        let xml_bad = sebbuild.poe_audit_core.Pillar4XmlStage {
+            stage_num: 2i32,
+            stage_name: "Act 2",
+            passive_ids: [4157i32, 44683i32, 62386i32, 99999i32],
+            skill_names: [],
+            skill_ws_masks: [],
+            item_count: 0i32,
+        }
+        let filt_xml_bad = filter_xml_stage_implicit_passives(xml_bad, sr, 44683i32, res)
+        assert filt_xml_bad.passive_ids.len() == 2u64
+        assert sebbuild.poe_audit_core.i32_vec_contains(filt_xml_bad.passive_ids.view_of(), 99999i32)
+    }
+}
+
+test "W10-02 zh_TW localized Golden Hoop and Runemastered/Runeforged items match cleanly" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        assert res.zh_dict.bases.len() > 1000u64
+
+        let it_hoop = sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, rarity: .Rare, name: "Storm Band", base_name: "Golden Hoop",
+        }
+        let it_mitts = sebbuild.poe_types.LiteralItem {
+            slot: .Gloves, rarity: .Rare, name: "Doom Grip", base_name: "Runemastered Destroyer Mitts",
+        }
+        let it_sword = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Rare, name: "Edge", base_name: "Runeforged Bastard Sword",
+        }
+        let it_coll = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon2, rarity: .Rare, name: "Hex", base_name: "Cursed Blade",
+        }
+        let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
+        let empty_nids: [i32; 0] = []
+        let sr = make_synth_stage(
+            9i32, "Late", .Late, "Master at Arms", empty_nids,
+            [it_hoop, it_mitts, it_sword, it_coll], empty_skills, 500.0,
+        )
+
+        // Reverse extraction from localized .build tooltips
+        let extracted = Vec.new<str>()
+        let tip_hoop = "<green>{基底：}金環（物品等級 15）"
+        let tip_mitts = "<green>{基底：}符煉殘毀手套（物品等級 84）"
+        let tip_sword = "<green>{基底：}符鍛半手劍（物品等級 80）"
+        let tip_coll = "<green>{基底：}詛咒之刃（物品等級 75）"
+        extract_item_name_from_text(tip_hoop, res, mut extracted)
+        extract_item_name_from_text(tip_mitts, res, mut extracted)
+        extract_item_name_from_text(tip_sword, res, mut extracted)
+        extract_item_name_from_text(tip_coll, res, mut extracted)
+        assert extracted[0u64] == "Golden Hoop"
+        assert extracted[1u64] == "Runemastered Destroyer Mitts"
+        assert extracted[2u64] == "Runeforged Bastard Sword"
+
+        // Doc-level item check including dictionary collision (Cursed Blade / Hexed Blade -> 詛咒之刃)
+        let doc_ok = sebbuild.poe_audit_core.Pillar4BuildDoc {
+            stage_num: 9i32, stage_name: "Late", description: "", link: "https://poe.ninja/poe2/pob/ok",
+            passive_ids: [], skill_names: [], item_names: extracted,
+            tooltip_blobs: [tip_hoop.clone(), tip_mitts.clone(), tip_sword.clone(), tip_coll.clone()],
+            known_unequipped_skills: [],
+        }
+        let norm_ok = normalize_doc_for_core_audit(doc_ok, sr, 44683i32, true, res)
+        let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_doc(sr, norm_ok, .ZhTw, mut f_ok)
+        assert count_finding_code(f_ok.view_of(), "BUILD_ITEMS_MISMATCH") == 0i32
+        assert count_finding_code(f_ok.view_of(), "BUILD_EXTRA_ITEM") == 0i32
+
+        // Tooltip check with forward localization (Golden Hoop -> 金環, Runemastered -> 符煉, Runeforged -> 符鍛)
+        let raw_slots = [
+            ("Ring1", tip_hoop),
+            ("Gloves", tip_mitts),
+            ("Weapon1", tip_sword),
+            ("Weapon2", tip_coll),
+        ]
+        let dslots = build_doc_slot_tooltips_for_stage(sr.state, raw_slots, res.zh_dict, true)
+        let f_tt_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.check_build_item_tooltips("Late", sr.state.items.view_of(), dslots.view_of(), mut f_tt_ok)
+        assert count_finding_code(f_tt_ok.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH") == 0i32
+
+        // Negative test: genuinely wrong zh_TW item MUST still fail all three checks.
+        let wrong_extracted = Vec.new<str>()
+        let tip_wrong = "<green>{基底：}紅寶石戒指（物品等級 15）"
+        extract_item_name_from_text(tip_wrong, res, mut wrong_extracted)
+        let doc_bad = sebbuild.poe_audit_core.Pillar4BuildDoc {
+            stage_num: 9i32, stage_name: "Late", description: "", link: "https://poe.ninja/poe2/pob/bad",
+            passive_ids: [], skill_names: [], item_names: wrong_extracted,
+            tooltip_blobs: [tip_wrong.clone()], known_unequipped_skills: [],
+        }
+        let norm_bad = normalize_doc_for_core_audit(doc_bad, sr, 44683i32, true, res)
+        let f_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_doc(sr, norm_bad, .ZhTw, mut f_bad)
+        assert has_finding_code(f_bad.view_of(), "BUILD_ITEMS_MISMATCH")
+        assert has_finding_code(f_bad.view_of(), "BUILD_EXTRA_ITEM")
+
+        let dslots_bad = build_doc_slot_tooltips_for_stage(sr.state, [("Ring1", tip_wrong)], res.zh_dict, true)
+        let f_tt_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.check_build_item_tooltips("Late", sr.state.items.view_of(), dslots_bad.view_of(), mut f_tt_bad)
+        assert has_finding_code(f_tt_bad.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH")
+    }
 }

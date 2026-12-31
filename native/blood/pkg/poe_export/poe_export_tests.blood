@@ -640,3 +640,191 @@ test "W9-04: zh_TW tooltip localizer fixes all live maa_sword leaks and unalloca
         assert !doc_json.contains("42961")
     }
 }
+
+fn has_ascii_letter(s: str) -> bool {
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        if (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) {
+            return true
+        }
+    }
+    false
+}
+
+test "W10-04: zh_TW localizer translates all Time-Lost Diamond, Time-Lost, Heart of the Well, Undying Hate & rare jewel mod keys" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+
+        // Exact reported Against the Darkness (力抗黑暗 / 時迭鑽石) leak in Master_at_Arms_Sword_Chase.build
+        let atd_tip = "<orange>{傳奇珠寶：} 力抗黑暗 (時迭鑽石)\nnotable_extra_cold +4\nnotable_extra_lightning +4\nnotable_extra_fire +4\nnotable_extra_chaos +4\nnotable_spirit +12"
+        let atd_loc = localize_zh_tw_tooltip(atd_tip, zh_dict)
+        assert atd_loc.contains("範圍內核心天賦額外賦予：獲得等同於傷害4%的額外冰冷傷害")
+        assert atd_loc.contains("範圍內核心天賦額外賦予：獲得等同於傷害4%的額外閃電傷害")
+        assert atd_loc.contains("範圍內核心天賦額外賦予：獲得等同於傷害4%的額外火焰傷害")
+        assert atd_loc.contains("範圍內核心天賦額外賦予：獲得等同於傷害4%的額外混沌傷害")
+        assert atd_loc.contains("範圍內核心天賦額外賦予：+12精魂")
+        for ln in atd_loc.lines() {
+            if !ln.starts_with("<") {
+                assert !has_ascii_letter(ln)
+            }
+        }
+
+        // All remaining Against the Darkness notable_* & small_* keys + aliases
+        let all_keys = [
+            "notable_extra_chaos +4",
+            "notable_extra_cold +4",
+            "notable_extra_fire +4",
+            "notable_extra_lightning +4",
+            "notable_extra_phys +4",
+            "notable_max_chaos_res +1",
+            "notable_max_cold_res +1",
+            "notable_max_fire_res +1",
+            "notable_max_lightning_res +1",
+            "notable_pct_dex +3",
+            "notable_pct_int +3",
+            "notable_pct_str +3",
+            "notable_spirit +12",
+            "notable_inc_life +4",
+            "notable_inc_es +4",
+            "notable_inc_as +2",
+            "notable_crit_chance +5",
+            "notable_crit_dmg +8",
+            "small_chaos_res +3",
+            "small_cold_res +4",
+            "small_fire_res +4",
+            "small_lightning_res +4",
+            "small_flat_life +8",
+            "small_flat_mana +8",
+            "small_reduced_freeze_dur +6",
+            "small_reduced_ignite_dur +6",
+            "small_reduced_shock_dur +6",
+            // Undying Hate desecrated keys
+            "attr_all_attributes +3",
+            "attr_dexterity +6",
+            "attr_intelligence +6",
+            "attr_strength +6",
+            "attr_tribute +4",
+            "small_armour +3",
+            "small_attack_damage +4",
+            "small_chaos_damage +4",
+            "small_ele_ailment_threshold +5",
+            "small_elemental_damage +4",
+            "small_energy_shield +3",
+            "small_evasion +3",
+            "small_life_regen_rate +3",
+            "small_mana_regen_rate +3",
+            "small_minion_damage +4",
+            "small_physical_damage +4",
+            "small_spell_damage +4",
+            "small_stun_threshold +5",
+            // Time-Lost & desecrated keys
+            "mana_cost_efficiency +3",
+            "hit_critical +5",
+            "armour_evasion_energy_shield +3",
+            "damage_recoup_mana +1",
+            "damage_recoup_life +1",
+            "mana_pct +1",
+            "life +1",
+            "regenerate_life +0.15",
+            "inc_as +2",
+            "inc_crit_dmg +9",
+            "inc_ms +1",
+            "cdr +3",
+            "ailment_mag +6",
+            "proj_speed_inc +3",
+            "crit_ailment_mag +9",
+            "inc_attack +2",
+            "inc_ele +2",
+            "inc_light +2",
+            "inc_evasion +3",
+            "inc_proj +2",
+            "inc_dmg_vs_rare_unique +3",
+            "inc_mana_leeched +2",
+            "flask_mana_recovery +2",
+            "ele_ailment_threshold_inc +3",
+            "inc_aoe +3",
+            "max_rage +1",
+            "inc_block +3",
+            "ignite_mag_inc +6",
+            "rage_on_melee_hit +1",
+            "inc_life_regen_rate +5",
+            "skill_dur_inc +5",
+            "inc_melee +2",
+            "inc_phys +2",
+            "inc_fire +2",
+            "inc_armour +3",
+            "inc_life_leeched +3",
+            "stun_threshold_inc +2",
+            "faster_es_recharge_start +7",
+            "inc_focus_es +24",
+            "cast_speed +2",
+            "mana_on_kill_pct +1",
+            "recover_life_on_kill +1",
+            "inc_chaos +2",
+            "inc_cold +2",
+            "inc_es +3",
+            "inc_spell +2",
+            "inc_dagger +2",
+            "mana_regen_pct +2",
+            "minion_ele_res +2",
+            // Heart of the Well keys emitted by poe_opt_jewels
+            "extra_chaos +12",
+            "extra_cold +14",
+            "extra_fire +14",
+            "extra_lightning +14",
+            "skill_speed +7",
+            "attack_speed_presence +8",
+            "all_max_ele_res +1",
+            "instant_leech +12",
+            "es_body_armour +55",
+            "crit_damage_bonus +10",
+            "attack_speed +3",
+            "crit_chance +7",
+            "spell_crit_damage_bonus +10",
+            "movement_speed +2",
+            "mana_regen_rate +7",
+            "recover_mana_on_kill +2",
+            // Time-Lost prefixed lines from format_build_jewel_note (no double prefix)
+            "範圍內核心天賦額外賦予：notable_extra_cold +4",
+            "範圍內小型天賦額外賦予：inc_attack +2",
+            // Previously missed format_rare_mod_line English outputs & Time-Lost/Adorned effect lines
+            "10% increased Damage with Swords",
+            "10% increased Damage with Daggers",
+            "12% increased Damage with Two Handed Weapons",
+            "10% increased Melee Damage",
+            "20% increased Effect of Small Passive Skills in Radius",
+            "22% increased Effect of Notable Passive Skills in Radius",
+            "25% reduced Effect of Small Passive Skills in Radius",
+            "80% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels",
+            "80% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels",
+        ]
+        for line in all_keys {
+            let loc = localize_zh_tw_tooltip(line, zh_dict)
+            assert !has_ascii_letter(loc)
+            assert !loc.contains("範圍內核心天賦額外賦予：範圍內")
+            assert !loc.contains("範圍內小型天賦額外賦予：範圍內")
+        }
+
+        // End-to-end via format_build_jewel_note -> localize_zh_tw_tooltip for AgainstTheDarkness
+        let jw = sebbuild.poe_types.JewelRecord {
+            kind: .AgainstTheDarkness,
+            socket_nid: 26725i32,
+            name: "Against the Darkness",
+            base_name: "Time-Lost Diamond",
+            mod_keys: ["notable_extra_cold", "notable_extra_lightning"],
+            mod_vals: [4.0, 4.0],
+        }
+        let (_, raw_note) = sebbuild.poe_export_core.format_build_jewel_note(jw, "稀有", .ZhTw, zh_dict)
+        let loc_note = localize_zh_tw_tooltip(raw_note, zh_dict)
+        assert loc_note.contains("<orange>{傳奇珠寶：} 力抗黑暗 (時迭鑽石)")
+        assert loc_note.contains("範圍內核心天賦額外賦予：獲得等同於傷害4%的額外冰冷傷害")
+        assert loc_note.contains("範圍內核心天賦額外賦予：獲得等同於傷害4%的額外閃電傷害")
+        for ln in loc_note.lines() {
+            if !ln.starts_with("<") {
+                assert !has_ascii_letter(ln)
+            }
+        }
+    }
+}

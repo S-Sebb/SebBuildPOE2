@@ -771,3 +771,143 @@ test "pillar 4 allow_empty_pob_link distinguishes pre-upload empty link from mal
     audit_pillar_4_doc(sr, doc_malformed, .En, mut f_malformed)
     assert has_code(f_malformed.view_of(), "INVALID_POB_LINK")
 }
+
+fn stage_with_choices(
+    stage_num: i32,
+    name: str,
+    tier: sebbuild.poe_types.StageTier,
+    cc: sebbuild.poe_types.CampaignChoices,
+) -> sebbuild.poe_types.UnifiedStageResult {
+    let sr = make_clean_stage(stage_num, name, tier)
+    sr.state.campaign_choices = cc
+    sr
+}
+
+fn has_drift_for_field(findings: [sebbuild.poe_types.AuditFinding], field: str) -> bool {
+    for f in findings {
+        if f.code == "PERMANENT_CAMPAIGN_CHOICE_DRIFT" && f.message.contains(field) {
+            return true
+        }
+    }
+    false
+}
+
+test "pillar 1 campaign choice drift ignores pre-unlock placeholders and swappable shrines" {
+    let act1_2_default = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .StunThreshold,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Kaom,
+    }
+    let act3_locked = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Kaom,
+    }
+    let act4_locked = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Attr,
+        tattoo_tasalio: .Attr,
+        tattoo_ngamahu: .Attr,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Rakiata,
+    }
+    let endgame_swapped = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .PresenceAoe,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Attr,
+        tattoo_tasalio: .Attr,
+        tattoo_ngamahu: .Attr,
+        goddess_of_justice: .FlaskMana,
+        karui_lesson: .Rakiata,
+    }
+    let stages: Vec<sebbuild.poe_types.UnifiedStageResult> = [
+        stage_with_choices(1i32, "Act 1", .Campaign, act1_2_default),
+        stage_with_choices(2i32, "Act 2", .Campaign, act1_2_default),
+        stage_with_choices(3i32, "Act 3", .Campaign, act3_locked),
+        stage_with_choices(4i32, "Act 4", .Campaign, act4_locked),
+        stage_with_choices(9i32, "Late", .Late, endgame_swapped),
+        stage_with_choices(10i32, "Chase", .Chase, endgame_swapped),
+    ]
+    let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_pack_invariants(stages.view_of(), mut findings)
+    assert !has_code(findings.view_of(), "PERMANENT_CAMPAIGN_CHOICE_DRIFT")
+}
+
+test "pillar 1 campaign choice drift flags mutations after Act 3 and Act 4 lock" {
+    let base = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Kaom,
+    }
+
+    // Mutating venom_draught between Act 3 and Act 5 triggers drift.
+    let vd_mut = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .EleAilmentThreshold,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Kaom,
+    }
+    let s_vd: Vec<sebbuild.poe_types.UnifiedStageResult> = [
+        stage_with_choices(3i32, "Act 3", .Campaign, base),
+        stage_with_choices(5i32, "Act 5", .Campaign, vd_mut),
+    ]
+    let f_vd = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_pack_invariants(s_vd.view_of(), mut f_vd)
+    assert has_code(f_vd.view_of(), "PERMANENT_CAMPAIGN_CHOICE_DRIFT")
+    assert has_drift_for_field(f_vd.view_of(), "venom_draught")
+
+    // Mutating tattoo_hinekora between Act 4 and Late triggers drift.
+    let hi_mut = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Attr,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Kaom,
+    }
+    let s_hi: Vec<sebbuild.poe_types.UnifiedStageResult> = [
+        stage_with_choices(4i32, "Act 4", .Campaign, base),
+        stage_with_choices(9i32, "Late", .Late, hi_mut),
+    ]
+    let f_hi = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_pack_invariants(s_hi.view_of(), mut f_hi)
+    assert has_code(f_hi.view_of(), "PERMANENT_CAMPAIGN_CHOICE_DRIFT")
+    assert has_drift_for_field(f_hi.view_of(), "tattoo_hinekora")
+
+    // Mutating tattoo_tasalio, tattoo_ngamahu, and karui_lesson between Act 4 and Late triggers drift.
+    let a4_mut = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Attr,
+        tattoo_ngamahu: .Attr,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Rakiata,
+    }
+    let s_a4: Vec<sebbuild.poe_types.UnifiedStageResult> = [
+        stage_with_choices(4i32, "Act 4", .Campaign, base),
+        stage_with_choices(9i32, "Late", .Late, a4_mut),
+    ]
+    let f_a4 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_pack_invariants(s_a4.view_of(), mut f_a4)
+    assert has_drift_for_field(f_a4.view_of(), "tattoo_tasalio")
+    assert has_drift_for_field(f_a4.view_of(), "tattoo_ngamahu")
+    assert has_drift_for_field(f_a4.view_of(), "karui_lesson")
+}

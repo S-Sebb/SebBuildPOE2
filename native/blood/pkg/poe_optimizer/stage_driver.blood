@@ -44,6 +44,78 @@ fn item_slot_present(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe
     false
 }
 
+fn stale_ilvl_floor(stage: sebbuild.poe_types.StageSpec) -> i32 {
+    if stage.is_campaign() {
+        if stage.stage_num <= 1i32 {
+            1i32
+        } else {
+            let f = stage.ilvl_cap - 10i32
+            if f > 1i32 { f } else { 1i32 }
+        }
+    } else {
+        match stage.tier {
+            .Late | .Chase => 75i32,
+            .Mid | .Early => 65i32,
+            .Campaign => 1i32,
+        }
+    }
+}
+
+fn is_rune_eligible_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
+    match slot {
+        .Weapon1 | .Weapon2 | .Offhand1 | .Body | .Helmet | .Gloves | .Boots => true,
+        _ => false,
+    }
+}
+
+fn is_upgradeable_gear_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
+    match slot {
+        .Weapon1 | .Weapon2 | .Offhand1 | .Body | .Helmet | .Gloves | .Boots
+        | .Ring1 | .Ring2 | .Amulet | .Belt | .LifeFlask1 | .ManaFlask1 => true,
+        _ => false,
+    }
+}
+
+fn count_empty_rare_rune_sockets(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    items: [sebbuild.poe_types.LiteralItem],
+    stage: sebbuild.poe_types.StageSpec,
+) -> i32 {
+    if stage.stage_num < 2i32 { return 0i32 }
+    let missing = 0i32
+    for it in items {
+        if it.rarity == .Unique && it.socket_count > 0i32 {
+            let filled = it.augments.len().to_i32()
+            if it.socket_count > filled {
+                missing = missing + (it.socket_count - filled)
+            }
+            continue
+        }
+        if it.rarity != .Rare || !is_rune_eligible_slot(it.slot) { continue }
+        let .Some(bid) = item_db.find_base(it.base_name) else { continue }
+        let bdef = item_db.bases[bid.to_u64()]
+        let is_bj = sebbuild.poe_validators.is_bejewelled_base(bdef.base_name, bdef.implicit_lines.view_of())
+            || sebbuild.poe_validators.is_bejewelled_base(it.base_name, it.implicit_lines_override.view_of())
+        let .Some(caps) = sebbuild.poe_validators.get_augment_socket_caps(
+            bdef.item_class, it.slot.as_str(), 0i32, bdef.base_name, is_bj,
+        ) else { continue }
+        let max_s = if it.corrupted { caps.1 } else { caps.0 }
+        let filled = it.augments.len().to_i32()
+        if max_s > filled {
+            missing = missing + (max_s - filled)
+        }
+    }
+    missing
+}
+
+fn count_total_augments(items: [sebbuild.poe_types.LiteralItem]) -> i32 {
+    let n = 0i32
+    for it in items {
+        n = n + it.augments.len().to_i32()
+    }
+    n
+}
+
 fn ensure_default_weapon_skill(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -94,7 +166,7 @@ fn build_initial_seed_and_carry(
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
     cfg: sebbuild.poe_types.OptimizerConfig,
     opts: OptimizeOptions,
-) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, str, bool, u64) needs { std.sys.Fs, std.tasks.Tasks } {
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, str, str, bool, u64) needs { std.sys.Fs, std.tasks.Tasks } {
     let evals = 0u64
     let arch = if spec.default_armour_archetype.len() > 0u64 {
         spec.default_armour_archetype.clone()
@@ -140,6 +212,12 @@ fn build_initial_seed_and_carry(
         },
         .None => (),
     }
+    match prev_opt {
+        .Some(prev) => {
+            base_st.campaign_choices = prev.state.campaign_choices
+        },
+        .None => (),
+    }
 
     // Upgrade seed item shells into full legal rare/unique/flask/charm loadouts.
     let params = sebbuild.poe_opt_gear_assembly.AssembleParams {
@@ -158,7 +236,7 @@ fn build_initial_seed_and_carry(
         anoint_name: "",
         rune_profile: "balanced",
         max_attrs: .None,
-        weapon_style: wstyle,
+        weapon_style: wstyle.clone(),
         ci_es_mode: ci_mode,
         es_hybrid_mode: arch == "ev_es" && !ci_mode,
         chaos_mana_leech_active: false,
@@ -175,20 +253,47 @@ fn build_initial_seed_and_carry(
     let cands = Vec.new<sebbuild.poe_types.BuildState>()
     cands.push(clone_build_state(base_st))
 
+    let ilvl_floor = stale_ilvl_floor(stage)
+    let rune_cfg = sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
+        archetype: arch.clone(),
+        rune_profile: "balanced",
+        weapon_style: wstyle.clone(),
+        ci_es_mode: ci_mode,
+        es_hybrid_mode: arch == "ev_es" && !ci_mode,
+        fill_all_unique_sockets: false,
+    }
+
     let carried = false
     match prev_opt {
         .Some(prev) => {
-            // Candidate 1: carry previous state forward verbatim (updated stage metadata, banned uniques stripped).
+            // Candidate 1: carry previous state forward (preserving legal uniques, tree, asc,
+            // skills, jewels), upgrading banned uniques AND any stale non-unique item whose
+            // ilvl < stale_ilvl_floor(stage) or whose rune sockets are empty when stage >= 2.
             let cf_raw = clone_build_state(prev.state)
             cf_raw.stage_num = stage.stage_num
             cf_raw.stage_name = stage.name.clone()
             cf_raw.char_lv = stage.char_lv
             for i in 0u64..cf_raw.items.len() {
                 let it = cf_raw.items[i]
-                if it.rarity == .Unique && world.catalog.banned_uniques.contains_str(it.name) {
+                let banned_u = it.rarity == .Unique && world.catalog.banned_uniques.contains_str(it.name)
+                if banned_u {
                     for rep in base_st.items.view_of() {
                         if rep.slot == it.slot {
                             cf_raw.items[i] = sebbuild.poe_gear_synth.clone_literal_item(rep)
+                            break
+                        }
+                    }
+                } else if it.rarity != .Unique && is_upgradeable_gear_slot(it.slot) {
+                    for rep in base_st.items.view_of() {
+                        if rep.slot == it.slot {
+                            let stale_ilvl = it.ilvl < ilvl_floor && rep.ilvl > it.ilvl
+                            let empty_runes = stage.stage_num >= 2i32
+                                && is_rune_eligible_slot(it.slot)
+                                && it.augments.is_empty()
+                                && !rep.augments.is_empty()
+                            if stale_ilvl || empty_runes {
+                                cf_raw.items[i] = sebbuild.poe_gear_synth.clone_literal_item(rep)
+                            }
                             break
                         }
                     }
@@ -197,7 +302,16 @@ fn build_initial_seed_and_carry(
             let cf_raw_s = ensure_default_weapon_skill(world, spec, stage, cf_raw)
             cands.push(clone_build_state(cf_raw_s))
 
-            // Candidate 2: carry previous tree/asc/skills/jewels with freshly assembled stage-tier gear.
+            // Candidate 2: same carried state with stage runes explicitly applied.
+            if stage.stage_num >= 2i32 {
+                let cf_runes = clone_build_state(cf_raw_s)
+                sebbuild.poe_opt_gear_assembly.apply_stage_runes(
+                    mut cf_runes.items, world.items, world.catalog, world.economy, stage, rune_cfg,
+                )
+                cands.push(cf_runes)
+            }
+
+            // Candidate 3: carry previous tree/asc/skills/jewels with freshly assembled stage-tier gear.
             let cf_upg = clone_build_state(cf_raw_s)
             if !base_st.items.is_empty() {
                 cf_upg.items = base_st.items.clone()
@@ -223,7 +337,7 @@ fn build_initial_seed_and_carry(
             carried = true
         }
     }
-    (best_st, best_res, arch, carried, evals)
+    (best_st, best_res, arch, wstyle, carried, evals)
 }
 
 // ---------------------------------------------------------------------------
@@ -844,6 +958,8 @@ fn run_final_repairs_phase(
     ci_idx: i32,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
+    archetype: str,
+    weapon_style: str,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
     cfg: sebbuild.poe_types.OptimizerConfig,
     in_st: sebbuild.poe_types.BuildState,
@@ -855,10 +971,19 @@ fn run_final_repairs_phase(
     let evals = 0u64
 
     // 5a. Campaign choices optimization (Acts 2+ / Endgame).
+    // Respect PoE2 1.0 permanent quest locks: Venom Draught locks at Act 3 (`prev >= 3`),
+    // Karui Lesson & Act 4 Tattoos lock at Act 4 (`prev >= 4`).
     if stage.stage_num >= 2i32 && !cfg.is_fast {
         let act_opt: Option<i32> = if stage.is_campaign() { .Some(stage.stage_num) } else { .None }
+        let prev_snum: i32 = match prev_opt {
+            .Some(pr) => pr.stage_num,
+            .None => 0i32,
+        }
+        let lock_venom = prev_snum >= 3i32
+        let lock_karui = prev_snum >= 4i32
+        let lock_tattoos = prev_snum >= 4i32
         let cc_out = sebbuild.poe_opt_repairs.optimize_campaign_choices(
-            cur_st, cur_res, act_opt, false, false, false, stage.min_fun_criteria,
+            cur_st, cur_res, act_opt, lock_venom, lock_karui, lock_tattoos, stage.min_fun_criteria,
             { s => eval_state(world, spec, stage, s) },
             { s => clone_build_state(s) },
         )
@@ -958,12 +1083,12 @@ fn run_final_repairs_phase(
         }
     }
 
-    // 5d. Item rarity repair.
+    // 5d. Item rarity repair with real rare-IIR synthesis (+ fallback pass if still below floor).
     let ci_iir = is_ci_active(cur_st)
     let r_iir = sebbuild.poe_opt_repairs.repair_item_rarity(
         world.items, world.economy, cur_st, cur_res, stage, 0u32, res_cfg, flux_pool.view_of(),
         { s => eval_state(world, spec, stage, s) },
-        { _sl, _it => [] },
+        { sl, it => build_iir_rare_cands(world.items, stage, ci_iir, sl, it) },
         { sl, it, stat, tags => rebuild_rare_for_res(world.items, stage, ci_iir, sl, it, stat, tags) },
         { _s => [] },
     )
@@ -973,18 +1098,88 @@ fn run_final_repairs_phase(
         cur_res = r_iir.sim
         passes_changed = passes_changed + 1i32
     }
+    if stage.min_item_rarity > 0.0 && cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 {
+        let (st_iir_fb, res_iir_fb, iir_fb_chg, iir_fb_ev) = run_iir_fallback_upgrade_pass(
+            world, spec, stage, cur_st, cur_res,
+        )
+        evals = evals + iir_fb_ev
+        if iir_fb_chg {
+            cur_st = st_iir_fb
+            cur_res = res_iir_fb
+            passes_changed = passes_changed + 1i32
+        }
+    }
 
-    // 5e. Empty item sockets repair.
-    let r_sock = sebbuild.poe_opt_repairs.fill_empty_item_sockets(
-        world.items, world.economy, cur_st, cur_res, stage, 0u32,
-        { s => eval_state(world, spec, stage, s) },
-        { s => !respec_exceeded(prev_opt, stage, s) },
-    )
-    evals = evals + r_sock.evals.to_u64()
-    if r_sock.changed {
-        cur_st = r_sock.state
-        cur_res = r_sock.sim
-        passes_changed = passes_changed + 1i32
+    // 5e. Empty item sockets repair using `apply_stage_runes` (respects PoE2 1.0+ ordinary
+    // socket caps `caps.0` and innate unique sockets; avoids over-filling uncorrupted items
+    // past `caps.0` via `poe_opt_repairs.fill_empty_item_sockets` which uses `meta.socket_limit`).
+    if stage.stage_num >= 2i32 && count_empty_rare_rune_sockets(world.items, cur_st.items.view_of(), stage) > 0i32 {
+        let ci_rn = is_ci_active(cur_st)
+        let rune_cfg = sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
+            archetype: archetype.clone(),
+            rune_profile: "balanced",
+            weapon_style: weapon_style.clone(),
+            ci_es_mode: ci_rn,
+            es_hybrid_mode: archetype == "ev_es" && !ci_rn,
+            fill_all_unique_sockets: false,
+        }
+        let rune_full = clone_build_state(cur_st)
+        sebbuild.poe_opt_gear_assembly.apply_stage_runes(
+            mut rune_full.items, world.items, world.catalog, world.economy, stage, rune_cfg,
+        )
+        let rune_empty_only = clone_build_state(rune_full)
+        for ii in 0u64..rune_empty_only.items.len() {
+            if ii >= cur_st.items.len() { break }
+            let orig = cur_st.items[ii]
+            let filled = rune_empty_only.items[ii]
+            if orig.slot == filled.slot && orig.rarity == .Rare && orig.augments.len() >= filled.augments.len() && !orig.augments.is_empty() {
+                rune_empty_only.items[ii] = sebbuild.poe_gear_synth.clone_literal_item(orig)
+            }
+        }
+        let cur_miss = count_empty_rare_rune_sockets(world.items, cur_st.items.view_of(), stage)
+        let cur_augs = count_total_augments(cur_st.items.view_of())
+        let try_cands = [rune_empty_only, rune_full]
+        for rc_st in try_cands {
+            let rc_miss = count_empty_rare_rune_sockets(world.items, rc_st.items.view_of(), stage)
+            let rc_augs = count_total_augments(rc_st.items.view_of())
+            if rc_miss >= cur_miss && rc_augs <= cur_augs { continue }
+            let (ok_b, _tb, _bdb) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, rc_st, stage)
+            let (cur_ok_b, _cb, _cbd) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, cur_st, stage)
+            if cur_ok_b && !ok_b { continue }
+            let rc_res = eval_state(world, spec, stage, rc_st)
+            evals = evals + 1u64
+            let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || rc_res.item_rarity_pct >= stage.min_item_rarity - 0.5
+            let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(rc_res.sim_ehp_min)
+            let accepted = if rc_res.legal && !cur_res.legal {
+                true
+            } else if rc_res.legal && cur_res.legal && keep_iir && keep_ehp {
+                rc_miss < cur_miss || rc_res.objective > cur_res.objective + 1e-7
+            } else if !cur_res.legal && !rc_res.legal && rc_res.legality_errors.len() <= cur_res.legality_errors.len() && keep_iir && keep_ehp {
+                rc_miss < cur_miss
+            } else {
+                false
+            }
+            if accepted {
+                cur_st = clone_build_state(rc_st)
+                cur_res = clone_sim_result(rc_res)
+                cur_miss = rc_miss
+                cur_augs = rc_augs
+                passes_changed = passes_changed + 1i32
+            }
+        }
+    }
+    if stage.stage_num >= 2i32 && count_empty_rare_rune_sockets(world.items, cur_st.items.view_of(), stage) > 0i32 {
+        let r_sock = sebbuild.poe_opt_repairs.fill_empty_item_sockets(
+            world.items, world.economy, cur_st, cur_res, stage, 0u32,
+            { s => eval_state(world, spec, stage, s) },
+            { s => !respec_exceeded(prev_opt, stage, s) },
+        )
+        evals = evals + r_sock.evals.to_u64()
+        if r_sock.changed {
+            cur_st = r_sock.state
+            cur_res = r_sock.sim
+            passes_changed = passes_changed + 1i32
+        }
     }
 
     // 5f. Whole-build budget repair.
@@ -1062,6 +1257,20 @@ fn run_final_repairs_phase(
         }
     }
 
+    // 5f-bis. If budget repair or resistance recapping dropped item rarity below floor,
+    // re-run the fallback IIR upgrade pass once (it preserves legality, res cap, and EHP floor).
+    if stage.min_item_rarity > 0.0 && cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 {
+        let (st_iir_p, res_iir_p, iir_p_chg, iir_p_ev) = run_iir_fallback_upgrade_pass(
+            world, spec, stage, cur_st, cur_res,
+        )
+        evals = evals + iir_p_ev
+        if iir_p_chg {
+            cur_st = st_iir_p
+            cur_res = res_iir_p
+            passes_changed = passes_changed + 1i32
+        }
+    }
+
     // 5g. Attribute & travel repair.
     let prev_st_opt: Option<sebbuild.poe_types.BuildState> = match prev_opt {
         .Some(pr) => .Some(pr.state.clone()),
@@ -1079,7 +1288,7 @@ fn run_final_repairs_phase(
             build_eval_snapshot(world, spec, stage, s, r)
         },
         { s => compute_ws_attr_affines_from_state(world, spec, stage, s) },
-        { s, cur, req => build_rare_attr_suffix_state(stage, s, cur, req) },
+        { s, req, cur => build_rare_attr_suffix_state(stage, s, cur, req) },
     )
     if r_attr.changed {
         let cand_res = eval_state(world, spec, stage, r_attr.state)
@@ -1087,6 +1296,17 @@ fn run_final_repairs_phase(
         if !respec_exceeded(prev_opt, stage, r_attr.state) {
             cur_st = r_attr.state
             cur_res = cand_res
+            passes_changed = passes_changed + 1i32
+        }
+    }
+    if !cur_res.legal {
+        let (bf_st, bf_res, bf_chg, bf_ev) = fit_item_bases_to_attrs(
+            world, spec, stage, cur_st, cur_res,
+        )
+        evals = evals + bf_ev
+        if bf_chg {
+            cur_st = bf_st
+            cur_res = bf_res
             passes_changed = passes_changed + 1i32
         }
     }
@@ -1364,7 +1584,9 @@ fn run_full_passive_swap_sweep(
                     world, spec, stage, cur_st, cur_res, 0u8, rem_raw, add_raw,
                 )
                 evals = evals + 1u64
-                if next_sim.legal && d_obj > 1e-7 && is_strictly_better_opt(next_sim, best_res, stage, 1e-7) {
+                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(next_sim.sim_ehp_min)
+                let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
+                if next_sim.legal && keep_ehp && keep_iir && d_obj > 1e-7 && is_strictly_better_opt(next_sim, best_res, stage, 1e-7) {
                     best_rem = rem_raw
                     best_add = add_raw
                     best_res = next_sim
@@ -1467,7 +1689,9 @@ fn run_full_support_swap_sweep(
                         world, spec, stage, cur_st, cur_res, eq.name, rem_name, cand_sup.name,
                     )
                     evals = evals + 1u64
-                    if next_sim.legal && d_obj > 1e-7 && is_strictly_better_opt(next_sim, best_res, stage, 1e-7) {
+                    let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(next_sim.sim_ehp_min)
+                    let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
+                    if next_sim.legal && keep_ehp && keep_iir && d_obj > 1e-7 && is_strictly_better_opt(next_sim, best_res, stage, 1e-7) {
                         let cand_st_b = clone_build_state(cur_st)
                         cand_st_b.skills[sk_i] = sebbuild.poe_opt_skills_spirit.eq_with_replaced_support(eq, sup_pos, cand_sup.id, cand_sup.name)
                         let (bud_ok, _, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, cand_st_b, stage)
@@ -1552,13 +1776,49 @@ pub fn optimize_stage_with_meta(
     }
 
     // Phase 0: Seed + full item assembly + optional carry-forward.
-    let (seed_st, seed_res, arch, carried, e0) = build_initial_seed_and_carry(
+    let (seed_st, seed_res, arch, wstyle, carried, e0) = build_initial_seed_and_carry(
         world, spec, stage, prev_opt, cfg, opts,
     )
     total_evals = total_evals + e0
 
     let cur_st = seed_st
     let cur_res = seed_res
+
+    // Pre-solve attribute fit: if carried-forward stage-tier gear starts with unmet item
+    // attribute requirements, replan allowed travel nodes and fit item bases BEFORE Phase 2
+    // so the global passive tree solver doesn't reject every expansion candidate as `.Illegal`
+    // (e.g. Acts 3-6 freezing at Act 2's 35 passive points).
+    if !cur_res.legal {
+        let prev_st_pre: Option<sebbuild.poe_types.BuildState> = match prev_opt {
+            .Some(pr) => .Some(pr.state.clone()),
+            .None => .None,
+        }
+        match replan_travel_for_state(world, bundle.csr, spec, stage, cfg, prev_st_pre, cur_st) {
+            .Some((tr_st, _tr_snap)) => {
+                if !respec_exceeded(prev_opt, stage, tr_st) {
+                    let tr_res = eval_state(world, spec, stage, tr_st)
+                    total_evals = total_evals + 1u64
+                    if (tr_res.legal && !cur_res.legal)
+                        || tr_res.legality_errors.len() < cur_res.legality_errors.len()
+                    {
+                        cur_st = tr_st
+                        cur_res = tr_res
+                    }
+                }
+            },
+            .None => (),
+        }
+        if !cur_res.legal {
+            let (bf_st, bf_res, bf_chg, bf_ev) = fit_item_bases_to_attrs(
+                world, spec, stage, cur_st, cur_res,
+            )
+            total_evals = total_evals + bf_ev
+            if bf_chg {
+                cur_st = bf_st
+                cur_res = bf_res
+            }
+        }
+    }
     let best_legal_st: Option<sebbuild.poe_types.BuildState> = .None
     let best_legal_res: Option<sebbuild.poe_types.SimResult> = .None
     if cur_res.legal && !respec_exceeded(prev_opt, stage, cur_st) {
@@ -1644,7 +1904,7 @@ pub fn optimize_stage_with_meta(
 
     // Phase 5: Final repair pipeline.
     let (s5, r5, repair_changed, e5) = run_final_repairs_phase(
-        world, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, cfg, cur_st, cur_res,
+        world, bundle, kw_table, ci_incompat, ci_idx, spec, stage, arch, wstyle, prev_opt, cfg, cur_st, cur_res,
     )
     total_evals = total_evals + e5
     cur_st = s5
@@ -1714,7 +1974,15 @@ pub fn optimize_stage_with_meta(
         total_evals = total_evals + basin_eval_cnt + basin_adapt_cnt
         probes_run = mb.probes_run
         probes_improved = mb.probes_improved
-        if mb.probes_improved > 0i32 && mb.best_sim.legal && is_strictly_better_opt(mb.best_sim, cur_res, stage, 1e-7) {
+        let keep_iir_mb = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || mb.best_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
+        let keep_ehp_mb = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(mb.best_sim.sim_ehp_min)
+        if mb.probes_improved > 0i32
+            && mb.best_sim.legal
+            && keep_iir_mb
+            && keep_ehp_mb
+            && !respec_exceeded(prev_opt, stage, mb.best_state)
+            && is_strictly_better_opt(mb.best_sim, cur_res, stage, 1e-7)
+        {
             cur_st = mb.best_state
             cur_res = mb.best_sim
             best_legal_st = .Some(clone_build_state(cur_st))
@@ -1745,9 +2013,16 @@ pub fn optimize_stage_with_meta(
         if pw_done {
             passive_audit_ok = true
         }
-        if !respec_exceeded(prev_opt, stage, st_pw) && is_strictly_better_opt(res_pw, cur_res, stage, 1e-7) {
+        if !respec_exceeded(prev_opt, stage, st_pw)
+            && (!cur_res.legal || res_pw.legal)
+            && is_strictly_better_opt(res_pw, cur_res, stage, 1e-7)
+        {
             cur_st = st_pw
             cur_res = res_pw
+            if cur_res.legal {
+                best_legal_st = .Some(clone_build_state(cur_st))
+                best_legal_res = .Some(clone_sim_result(cur_res))
+            }
         }
         let (st_sw, res_sw, sw_done, sw_ev) = run_full_support_swap_sweep(
             world, spec, stage, cur_st, cur_res,
@@ -1756,9 +2031,15 @@ pub fn optimize_stage_with_meta(
         if sw_done {
             support_audit_ok = true
         }
-        if is_strictly_better_opt(res_sw, cur_res, stage, 1e-7) {
+        if (!cur_res.legal || res_sw.legal)
+            && is_strictly_better_opt(res_sw, cur_res, stage, 1e-7)
+        {
             cur_st = st_sw
             cur_res = res_sw
+            if cur_res.legal {
+                best_legal_st = .Some(clone_build_state(cur_st))
+                best_legal_res = .Some(clone_sim_result(cur_res))
+            }
         }
     }
 
@@ -1768,6 +2049,19 @@ pub fn optimize_stage_with_meta(
         cur_st = final_st
         cur_res = eval_state(world, spec, stage, cur_st)
         total_evals = total_evals + 1u64
+    }
+
+    // Ensure synthesized/repaired non-unique items carry their stage drop area ilvl
+    // (some sub-package repair passes call `finalize_item`, which resets `ilvl` to
+    // max(base.req_lv, max_affix.level), e.g. 68-71 on Late/Chase Boots).
+    let final_ilvl_floor = stale_ilvl_floor(stage)
+    for ii in 0u64..cur_st.items.len() {
+        let it = cur_st.items[ii]
+        if it.rarity == .Rare && is_upgradeable_gear_slot(it.slot) && it.ilvl < final_ilvl_floor && it.ilvl < stage.ilvl_cap {
+            let upd_it = sebbuild.poe_gear_synth.clone_literal_item(it)
+            upd_it.ilvl = stage.ilvl_cap
+            cur_st.items[ii] = upd_it
+        }
     }
 
     let respec_from_prev = match prev_opt {

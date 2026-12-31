@@ -107,19 +107,89 @@ fn check_campaign_choice_drift(
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
     if stages.len() < 2u64 { return }
-    let first = stages[0u64].state.campaign_choices
-    for i in 1u64..stages.len() {
-        let cur = stages[i].state.campaign_choices
-        if cur != first {
-            push_finding(
-                mut findings,
-                1i32,
-                .Critical,
-                "Pack",
-                "PERMANENT_CAMPAIGN_CHOICE_DRIFT",
-                "Stage ${stages[i].stage_name} mutated permanent campaign_choices relative to ${stages[0u64].stage_name}",
-            )
-            return
+    let seen_vd = false
+    let vd0: sebbuild.poe_types.VenomDraughtChoice = .StunThreshold
+    let vd_stage: str = ""
+    let seen_a4 = false
+    let kl0: sebbuild.poe_types.KaruiLessonChoice = .Kaom
+    let ng0: sebbuild.poe_types.TattooChoice = .Res
+    let ta0: sebbuild.poe_types.TattooChoice = .Res
+    let hi0: sebbuild.poe_types.TattooChoice = .Res
+    let a4_stage: str = ""
+
+    for i in 0u64..stages.len() {
+        let snum = stages[i].stage_num
+        let sname = stages[i].stage_name
+        let cc = stages[i].state.campaign_choices
+        // Venom Draught (Act 3 Venom Crypts) is permanent once earned in stage_num >= 3.
+        if snum >= 3i32 {
+            if !seen_vd {
+                seen_vd = true
+                vd0 = cc.venom_draught
+                vd_stage = sname.clone()
+            } else if cc.venom_draught != vd0 {
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .Critical,
+                    "Pack",
+                    "PERMANENT_CAMPAIGN_CHOICE_DRIFT",
+                    "Stage $sname mutated permanent campaign choice 'venom_draught' relative to $vd_stage",
+                )
+            }
+        }
+        // Karui Lesson and Halls of the Dead tattoos are permanent once earned in stage_num >= 4.
+        // Swappable shrine choices (clan_relic, goddess_of_justice) are intentionally ignored.
+        if snum >= 4i32 {
+            if !seen_a4 {
+                seen_a4 = true
+                kl0 = cc.karui_lesson
+                ng0 = cc.tattoo_ngamahu
+                ta0 = cc.tattoo_tasalio
+                hi0 = cc.tattoo_hinekora
+                a4_stage = sname.clone()
+            } else {
+                if cc.karui_lesson != kl0 {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        "Pack",
+                        "PERMANENT_CAMPAIGN_CHOICE_DRIFT",
+                        "Stage $sname mutated permanent campaign choice 'karui_lesson' relative to $a4_stage",
+                    )
+                }
+                if cc.tattoo_ngamahu != ng0 {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        "Pack",
+                        "PERMANENT_CAMPAIGN_CHOICE_DRIFT",
+                        "Stage $sname mutated permanent campaign choice 'tattoo_ngamahu' relative to $a4_stage",
+                    )
+                }
+                if cc.tattoo_tasalio != ta0 {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        "Pack",
+                        "PERMANENT_CAMPAIGN_CHOICE_DRIFT",
+                        "Stage $sname mutated permanent campaign choice 'tattoo_tasalio' relative to $a4_stage",
+                    )
+                }
+                if cc.tattoo_hinekora != hi0 {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        "Pack",
+                        "PERMANENT_CAMPAIGN_CHOICE_DRIFT",
+                        "Stage $sname mutated permanent campaign choice 'tattoo_hinekora' relative to $a4_stage",
+                    )
+                }
+            }
         }
     }
 }

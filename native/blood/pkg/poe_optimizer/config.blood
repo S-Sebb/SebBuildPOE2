@@ -744,7 +744,17 @@ pub fn inject_stat_delta_on_state(
 ) -> sebbuild.poe_types.BuildState {
     let cand = clone_build_state(st)
     let sd = sebbuild.poe_types.StatDelta { id: sid, val: dv }
-    match pick_jacobian_inject_item_idx(cand.items.view_of()) {
+    // `hydrate_state_for_eval` re-finalizes any item with affixes/unique_lines/augments,
+    // which wipes injected `global_stats` on real items. Append to an existing
+    // `_jacobian_probe` synthetic item (or push a fresh one) so perturbations survive.
+    let probe_idx: Option<u64> = for i in 0u64..cand.items.len() {
+        if cand.items[i].name == "_jacobian_probe" {
+            break .Some(i)
+        }
+    } else {
+        .None
+    }
+    match probe_idx {
         .Some(idx) => {
             let it = sebbuild.poe_gear_synth.clone_literal_item(cand.items[idx])
             it.global_stats.push(sd)

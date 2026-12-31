@@ -553,3 +553,14 @@ test "W9-03: zh_TW fallback translations for common PoE2 1.0+ implicit and jewel
     let slot_dict = ZhTwDict.load_from_json("{\"mod_templates\":{\"has # charm slots\":\"有{0}個護符欄位\"}}")?
     assert (slot_dict.loc_via_mod_templates("Has 1 Charm Slot") ?? "") == "有1個護符欄位"
 }
+
+test "W10-03: zh_TW fallback translations for melee damage, max ES, and missing common jewel/amulet lines" {
+    let empty_dict = ZhTwDict.empty()
+    assert (empty_dict.loc_via_mod_templates("10% increased Melee Damage") ?? "") == "增加10%近戰傷害"
+    assert (empty_dict.loc_via_mod_templates("48.75% increased maximum Energy Shield") ?? "") == "增加48.75%最大能量護盾"
+    assert (empty_dict.loc_via_mod_templates("12% increased Lightning Damage") ?? "") == "增加12%閃電傷害"
+    assert (empty_dict.loc_via_mod_templates("10% increased Projectile Damage") ?? "") == "增加10%投射物傷害"
+    assert (empty_dict.loc_via_mod_templates("10% increased Area Damage") ?? "") == "增加10%範圍傷害"
+    assert (empty_dict.loc_via_mod_templates("15% increased Damage with Swords") ?? "") == "增加15%劍的傷害"
+    assert (empty_dict.loc_via_mod_templates("12% increased Damage with Daggers") ?? "") == "增加12%匕首傷害"
+}

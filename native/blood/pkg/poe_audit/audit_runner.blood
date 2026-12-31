@@ -34,8 +34,10 @@ pub struct AuditResources {
     pub raw_tree: sebbuild.poe_tree_data.RawTreeData,
     pub topology: AuditTopology,
     pub node_str_to_raw_id: Map<str, i32>,
+    pub free_or_start_node_ids: Set<i32>,
     pub gem_db: sebbuild.poe_gems.GemDB,
     pub econ_db: sebbuild.poe_economy.EconomyDb,
+    pub zh_dict: sebbuild.poe_export_core.ZhTwDict,
     pub zh_rev_bases: Map<str, str>,
     pub zh_rev_uniques: Map<str, str>,
     pub zh_rev_skills: Map<str, str>,
@@ -198,8 +200,9 @@ fn fs_exists_safe(path: str) -> bool needs { std.sys.Fs } {
 // ---------------------------------------------------------------------------
 // Fast JSON loaders for tree string-id map & reversed zh_TW dictionary
 // ---------------------------------------------------------------------------
-pub fn load_node_str_id_map(tree_json_path: str) -> Map<str, i32> needs { std.sys.Fs } fails { AuditError } {
+fn load_node_str_id_map_and_implicit(tree_json_path: str) -> (Map<str, i32>, Set<i32>) needs { std.sys.Fs } fails { AuditError } {
     let out = Map.new<str, i32>()
+    let implicit_ids = Set.new<i32>()
     let raw = try {
         std.sys.Fs.read(tree_json_path)?
     } catch {
@@ -231,18 +234,81 @@ pub fn load_node_str_id_map(tree_json_path: str) -> Map<str, i32> needs { std.sy
                             .Some(key_s) => {
                                 match parse_i32_ascii(key_s) {
                                     .Some(raw_id) => {
-                                        let id_s_opt = try {
-                                            fld.value.opt_str("id")?
-                                        } catch {
-                                            std.json.Bad { .. } => .None,
+                                        let node_it = fld.value
+                                        let is_imp = false
+                                        while true {
+                                            let nf_opt = try {
+                                                node_it.next_field()?
+                                            } catch {
+                                                std.json.Bad { .. } => break,
+                                            }
+                                            match nf_opt {
+                                                .Some(nf) => {
+                                                    if nf.key_eq("id") {
+                                                        let sid_opt: Option<str> = try {
+                                                            if nf.value.kind()? == .Str {
+                                                                Option.Some(nf.value.as_str()?)
+                                                            } else {
+                                                                .None
+                                                            }
+                                                        } catch {
+                                                            std.json.Bad { .. } => .None,
+                                                        }
+                                                        match sid_opt {
+                                                            .Some(sid) => {
+                                                                if !sid.is_empty() {
+                                                                    out.insert(sid, raw_id)
+                                                                }
+                                                            },
+                                                            .None => {},
+                                                        }
+                                                    } else if nf.key_eq("isAscendancyStart") || nf.key_eq("isFree") || nf.key_eq("isMultipleChoiceOption") {
+                                                        let bv = try {
+                                                            if nf.value.kind()? == .Bool {
+                                                                nf.value.as_bool()?
+                                                            } else {
+                                                                false
+                                                            }
+                                                        } catch {
+                                                            std.json.Bad { .. } => false,
+                                                        }
+                                                        if bv { is_imp = true }
+                                                    } else if nf.key_eq("classStartIndex") {
+                                                        let k_opt: Option<std.json.Kind> = try {
+                                                            Option.Some(nf.value.kind()?)
+                                                        } catch {
+                                                            std.json.Bad { .. } => .None,
+                                                        }
+                                                        match k_opt {
+                                                            .Some(.Number) => {
+                                                                let cv = try {
+                                                                    nf.value.as_i64()?
+                                                                } catch {
+                                                                    std.json.Bad { .. } => -1i64,
+                                                                }
+                                                                if cv >= 0i64 { is_imp = true }
+                                                            },
+                                                            .Some(.Array) => {
+                                                                let ai = nf.value
+                                                                let first_el = try {
+                                                                    ai.next_elem()?
+                                                                } catch {
+                                                                    std.json.Bad { .. } => .None,
+                                                                }
+                                                                match first_el {
+                                                                    .Some(_) => is_imp = true,
+                                                                    .None => {},
+                                                                }
+                                                            },
+                                                            _ => {},
+                                                        }
+                                                    }
+                                                },
+                                                .None => break,
+                                            }
                                         }
-                                        match id_s_opt {
-                                            .Some(sid) => {
-                                                if !sid.is_empty() {
-                                                    out.insert(sid, raw_id)
-                                                }
-                                            },
-                                            .None => {},
+                                        if is_imp {
+                                            implicit_ids.insert(raw_id)
                                         }
                                     },
                                     .None => {},
@@ -257,6 +323,11 @@ pub fn load_node_str_id_map(tree_json_path: str) -> Map<str, i32> needs { std.sy
         },
         .None => {},
     }
+    (out, implicit_ids)
+}
+
+pub fn load_node_str_id_map(tree_json_path: str) -> Map<str, i32> needs { std.sys.Fs } fails { AuditError } {
+    let (out, _imp) = load_node_str_id_map_and_implicit(tree_json_path)?
     out
 }
 
@@ -541,11 +612,14 @@ pub fn load_audit_resources(repo_root: str) -> AuditResources needs { std.sys.Fs
     let raw_tree = empty_raw_tree()
     let topology = empty_topology()
     let str_map = Map.new<str, i32>()
+    let free_or_start_node_ids = Set.new<i32>()
     if fs_exists_safe(tree_path) {
         try {
             raw_tree = sebbuild.poe_tree_data.load_raw_tree(tree_path)?
             topology = build_audit_topology(raw_tree)
-            str_map = load_node_str_id_map(tree_path)?
+            let (smap, imp_ids) = load_node_str_id_map_and_implicit(tree_path)?
+            str_map = smap
+            free_or_start_node_ids = imp_ids
             has_tree = true
         } catch {
             std.sys.IoError { .. } => has_tree = false,
@@ -580,6 +654,7 @@ pub fn load_audit_resources(repo_root: str) -> AuditResources needs { std.sys.Fs
         }
     }
 
+    let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(zh_path)
     let zh_rev_bases = Map.new<str, str>()
     let zh_rev_uniques = Map.new<str, str>()
     let zh_rev_skills = Map.new<str, str>()
@@ -608,8 +683,10 @@ pub fn load_audit_resources(repo_root: str) -> AuditResources needs { std.sys.Fs
         raw_tree: raw_tree,
         topology: topology,
         node_str_to_raw_id: str_map,
+        free_or_start_node_ids: free_or_start_node_ids,
         gem_db: gem_db,
         econ_db: econ_db,
+        zh_dict: zh_dict,
         zh_rev_bases: zh_rev_bases,
         zh_rev_uniques: zh_rev_uniques,
         zh_rev_skills: zh_rev_skills,
@@ -634,9 +711,12 @@ pub fn load_fast_audit_resources(repo_root: str) -> AuditResources needs { std.s
     let raw_tree = empty_raw_tree()
     let topology = empty_topology()
     let str_map = Map.new<str, i32>()
+    let free_or_start_node_ids = Set.new<i32>()
     if fs_exists_safe(tree_path) {
         try {
-            str_map = load_node_str_id_map(tree_path)?
+            let (smap, imp_ids) = load_node_str_id_map_and_implicit(tree_path)?
+            str_map = smap
+            free_or_start_node_ids = imp_ids
             raw_tree = sebbuild.poe_tree_data.load_raw_tree(tree_path)?
             topology = build_audit_topology(raw_tree)
             has_tree = true
@@ -647,6 +727,7 @@ pub fn load_fast_audit_resources(repo_root: str) -> AuditResources needs { std.s
         }
     }
 
+    let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(zh_path)
     let zh_rev_bases = Map.new<str, str>()
     let zh_rev_uniques = Map.new<str, str>()
     let zh_rev_skills = Map.new<str, str>()
@@ -675,8 +756,10 @@ pub fn load_fast_audit_resources(repo_root: str) -> AuditResources needs { std.s
         raw_tree: raw_tree,
         topology: topology,
         node_str_to_raw_id: str_map,
+        free_or_start_node_ids: free_or_start_node_ids,
         gem_db: empty_gem_db(),
         econ_db: sebbuild.poe_economy.EconomyDb.empty(),
+        zh_dict: zh_dict,
         zh_rev_bases: zh_rev_bases,
         zh_rev_uniques: zh_rev_uniques,
         zh_rev_skills: zh_rev_skills,
@@ -1255,6 +1338,63 @@ fn find_json_meta(metas: [JsonStageSimMeta], stage_num: i32) -> Option<JsonStage
 // ---------------------------------------------------------------------------
 // Pillar 4 `.build` JSON parser
 // ---------------------------------------------------------------------------
+fn reverse_zh_tw_base(zh: str, zh_rev_bases: Map<str, str>) -> str {
+    let t = zh.trim()
+    match zh_rev_bases.lookup(t) {
+        .Some(en) => return en,
+        .None => {},
+    }
+    // Priority-1 verified fallback matching poe_export/exporter.blood:946 (poe2db.tw/tw/Golden_Hoop)
+    if t == "金環" { return "Golden Hoop" }
+    // Dynamic Runeforged/Runemastered prefixes matching poe_export_core/locale.blood:421-428
+    if t.starts_with("符鍛") {
+        let stem = str_slice(t, 6u64, t.len()).trim()
+        match zh_rev_bases.lookup(stem) {
+            .Some(en_stem) => return "Runeforged ${en_stem}",
+            .None => {
+                if stem == "金環" { return "Runeforged Golden Hoop" }
+            },
+        }
+    }
+    if t.starts_with("符煉") {
+        let stem = str_slice(t, 6u64, t.len()).trim()
+        match zh_rev_bases.lookup(stem) {
+            .Some(en_stem) => return "Runemastered ${en_stem}",
+            .None => {
+                if stem == "金環" { return "Runemastered Golden Hoop" }
+            },
+        }
+    }
+    t
+}
+
+fn reverse_zh_tw_unique(zh: str, zh_rev_uniques: Map<str, str>) -> str {
+    let t = zh.trim()
+    zh_rev_uniques.lookup(t) ?? t
+}
+
+fn forward_zh_tw_base(en: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) -> str {
+    let from_dict = zh_dict.loc_base(en, .ZhTw)
+    if from_dict != en { return from_dict }
+    // Priority-1 verified fallback matching poe_export/exporter.blood:946 (poe2db.tw/tw/Golden_Hoop)
+    if en == "Golden Hoop" { return "金環" }
+    if en.starts_with("Runeforged ") {
+        let stem = str_slice(en, 11u64, en.len())
+        if stem == "Golden Hoop" { return "符鍛金環" }
+    }
+    if en.starts_with("Runemastered ") {
+        let stem = str_slice(en, 13u64, en.len())
+        if stem == "Golden Hoop" { return "符煉金環" }
+    }
+    ""
+}
+
+fn forward_zh_tw_unique(en: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) -> str {
+    let from_dict = zh_dict.loc_unique(en, .ZhTw)
+    if from_dict != en { return from_dict }
+    ""
+}
+
 fn extract_item_name_from_text(
     text: str,
     res: AuditResources,
@@ -1288,7 +1428,7 @@ fn extract_item_name_from_text(
             .Some(pos) => {
                 let rest = str_slice(t, pos + 11u64, t.len()).trim()
                 let zh = strip_trailing_paren_zh(rest)
-                let en = res.zh_rev_bases.lookup(zh) ?? zh
+                let en = reverse_zh_tw_base(zh, res.zh_rev_bases)
                 if !en.is_empty() { out_names.push(en) }
                 continue
             },
@@ -1299,7 +1439,7 @@ fn extract_item_name_from_text(
             .Some(pos) => {
                 let rest = str_slice(t, pos + 11u64, t.len()).trim()
                 let zh = strip_trailing_paren_zh(rest)
-                let en = res.zh_rev_uniques.lookup(zh) ?? zh
+                let en = reverse_zh_tw_unique(zh, res.zh_rev_uniques)
                 if !en.is_empty() { out_names.push(en) }
                 continue
             },
@@ -1471,16 +1611,6 @@ fn canonical_build_slot_key(inv_id: str, slot_x: i32) -> str {
     } else {
         t.clone()
     }
-}
-
-fn invert_str_map(m: Map<str, str>) -> Map<str, str> {
-    let out = Map.new<str, str>()
-    for (k, v) in m.entries() {
-        if !v.is_empty() && !out.contains(v) {
-            out.insert(v.clone(), k.clone())
-        }
-    }
-    out
 }
 
 fn parse_single_build_doc_slots(
@@ -3236,9 +3366,144 @@ fn str_multiset_diff(a: [str], b: [str]) -> (Vec<str>, Vec<str>) {
     (missing, extra)
 }
 
+fn is_allowed_implicit_passive(nid: i32, tree_root: i32, res: AuditResources) -> bool {
+    if tree_root > 0i32 && nid == tree_root { return true }
+    if res.free_or_start_node_ids.contains(nid) { return true }
+    match res.raw_tree.id_to_raw_idx.lookup(nid) {
+        .Some(idx) => {
+            if idx >= 0i32 && idx.to_u64() < res.raw_tree.nodes.len() {
+                let nd = res.raw_tree.nodes[idx.to_u64()]
+                return nd.is_ascendancy_start || nd.class_start_index >= 0i32
+            }
+            false
+        },
+        .None => false,
+    }
+}
+
+fn collect_stage_expected_passives(st: sebbuild.poe_types.BuildState) -> Set<i32> {
+    let exp = Set.new<i32>()
+    for n in st.shared_nodes { exp.insert(n) }
+    for n in st.ws1_nodes { exp.insert(n) }
+    for n in st.ws2_nodes { exp.insert(n) }
+    for n in st.ws3_nodes { exp.insert(n) }
+    for n in st.disconnected_nodes { exp.insert(n) }
+    for n in st.asc_nodes { exp.insert(n) }
+    exp
+}
+
+fn normalize_doc_for_core_audit(
+    doc: sebbuild.poe_audit_core.Pillar4BuildDoc,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    tree_root: i32,
+    is_zh_tw: bool,
+    res: AuditResources,
+) -> sebbuild.poe_audit_core.Pillar4BuildDoc {
+    let exp_nids = collect_stage_expected_passives(sr.state)
+    let filtered_pids = Vec.with_capacity<i32>(doc.passive_ids.len())
+    for pid in doc.passive_ids {
+        if !exp_nids.contains(pid) && is_allowed_implicit_passive(pid, tree_root, res) {
+            continue
+        }
+        filtered_pids.push(pid)
+    }
+
+    let norm_items = if !is_zh_tw {
+        doc.item_names.clone()
+    } else {
+        let out_items = Vec.with_capacity<str>(doc.item_names.len())
+        let expected_tokens = Vec.with_capacity<str>(sr.state.items.len())
+        let expected_zh = Vec.with_capacity<str>(sr.state.items.len())
+        for it in sr.state.items {
+            let tok = if it.rarity == .Unique { it.name.clone() } else { it.base_name.clone() }
+            let zh_tok = if it.rarity == .Unique {
+                forward_zh_tw_unique(tok, res.zh_dict)
+            } else {
+                forward_zh_tw_base(tok, res.zh_dict)
+            }
+            expected_tokens.push(tok)
+            expected_zh.push(zh_tok)
+        }
+        for din in doc.item_names {
+            if sebbuild.poe_audit_core.str_vec_contains(expected_tokens.view_of(), din) {
+                out_items.push(din.clone())
+                continue
+            }
+            let rev_b = reverse_zh_tw_base(din, res.zh_rev_bases)
+            if rev_b != din && sebbuild.poe_audit_core.str_vec_contains(expected_tokens.view_of(), rev_b) {
+                out_items.push(rev_b)
+                continue
+            }
+            let rev_u = reverse_zh_tw_unique(din, res.zh_rev_uniques)
+            if rev_u != din && sebbuild.poe_audit_core.str_vec_contains(expected_tokens.view_of(), rev_u) {
+                out_items.push(rev_u)
+                continue
+            }
+            // Handle official zh_TW dictionary collisions (e.g. two EN bases sharing one zh_TW string).
+            let din_zh_b = forward_zh_tw_base(din, res.zh_dict)
+            let din_zh_u = forward_zh_tw_unique(din, res.zh_dict)
+            let matched = ""
+            for j in 0u64..expected_tokens.len() {
+                let ezh = expected_zh[j]
+                if ezh.is_empty() { continue }
+                if ezh == din || (!din_zh_b.is_empty() && ezh == din_zh_b) || (!din_zh_u.is_empty() && ezh == din_zh_u) {
+                    matched = expected_tokens[j].clone()
+                    break
+                }
+            }
+            if !matched.is_empty() {
+                out_items.push(matched)
+            } else {
+                out_items.push(din.clone())
+            }
+        }
+        out_items
+    }
+
+    sebbuild.poe_audit_core.Pillar4BuildDoc {
+        stage_num: doc.stage_num,
+        stage_name: doc.stage_name.clone(),
+        description: doc.description.clone(),
+        link: doc.link.clone(),
+        passive_ids: filtered_pids,
+        skill_names: doc.skill_names.clone(),
+        item_names: norm_items,
+        tooltip_blobs: doc.tooltip_blobs.clone(),
+        known_unequipped_skills: doc.known_unequipped_skills.clone(),
+        allow_empty_pob_link: doc.allow_empty_pob_link,
+    }
+}
+
+fn filter_xml_stage_implicit_passives(
+    xs: sebbuild.poe_audit_core.Pillar4XmlStage,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    tree_root: i32,
+    res: AuditResources,
+) -> sebbuild.poe_audit_core.Pillar4XmlStage {
+    let exp_nids = collect_stage_expected_passives(sr.state)
+    let filtered_pids = Vec.with_capacity<i32>(xs.passive_ids.len())
+    for pid in xs.passive_ids {
+        if !exp_nids.contains(pid) && is_allowed_implicit_passive(pid, tree_root, res) {
+            continue
+        }
+        filtered_pids.push(pid)
+    }
+    sebbuild.poe_audit_core.Pillar4XmlStage {
+        stage_num: xs.stage_num,
+        stage_name: xs.stage_name.clone(),
+        passive_ids: filtered_pids,
+        skill_names: xs.skill_names.clone(),
+        skill_ws_masks: xs.skill_ws_masks.clone(),
+        item_count: xs.item_count,
+        xml_valid: xs.xml_valid,
+    }
+}
+
 fn audit_pillar_4_xml_parity(
     stages: [sebbuild.poe_types.UnifiedStageResult],
     root: sebbuild.poe_pob_runner.XmlElem,
+    tree_root: i32,
+    res: AuditResources,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
     let items_el_opt = sebbuild.poe_pob_runner.elem_find_child(root, "Items")
@@ -3315,15 +3580,10 @@ fn audit_pillar_4_xml_parity(
             for ws_el in sebbuild.poe_pob_runner.elem_findall(sp_el, "WeaponSet2") {
                 parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ws_el, "nodes") ?? "", mut xml_nodes)
             }
-            let exp_nodes = Vec.new<i32>()
-            for n in st.shared_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(exp_nodes.view_of(), n) { exp_nodes.push(n) } }
-            for n in st.ws1_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(exp_nodes.view_of(), n) { exp_nodes.push(n) } }
-            for n in st.ws2_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(exp_nodes.view_of(), n) { exp_nodes.push(n) } }
-            for n in st.disconnected_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(exp_nodes.view_of(), n) { exp_nodes.push(n) } }
-            for n in st.asc_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(exp_nodes.view_of(), n) { exp_nodes.push(n) } }
+            let exp_nodes = collect_stage_expected_passives(st)
             let extra_xn = 0i32
             for xn in xml_nodes {
-                if !is_quest_reward_node_id(xn) && !sebbuild.poe_audit_core.i32_vec_contains(exp_nodes.view_of(), xn) {
+                if !is_quest_reward_node_id(xn) && !is_allowed_implicit_passive(xn, tree_root, res) && !exp_nodes.contains(xn) {
                     extra_xn = extra_xn + 1i32
                 }
             }
@@ -3798,8 +4058,7 @@ fn canon_audit_slot_key(raw: str) -> str {
 fn build_doc_slot_tooltips_for_stage(
     st: sebbuild.poe_types.BuildState,
     raw_slots: [(str, str)],
-    en_to_zh_bases: Map<str, str>,
-    en_to_zh_uniques: Map<str, str>,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
     is_zh_tw: bool,
 ) -> Vec<sebbuild.poe_audit_core.BuildDocSlotTooltip> {
     let out = Vec.with_capacity<sebbuild.poe_audit_core.BuildDocSlotTooltip>(raw_slots.len())
@@ -3812,9 +4071,9 @@ fn build_doc_slot_tooltips_for_stage(
                 if it.slot.as_str() == canon_key {
                     let exp_tok = if it.rarity == .Unique { it.name } else { it.base_name }
                     loc_name = if it.rarity == .Unique {
-                        en_to_zh_uniques.lookup(exp_tok) ?? ""
+                        forward_zh_tw_unique(exp_tok, zh_dict)
                     } else {
-                        en_to_zh_bases.lookup(exp_tok) ?? ""
+                        forward_zh_tw_base(exp_tok, zh_dict)
                     }
                     break
                 }
@@ -3931,7 +4190,7 @@ pub fn audit_unified_results_with_path(
                 .Some(sk_el) => sebbuild.poe_pob_runner.elem_findall(sk_el, "SkillSet").len().to_i32(),
                 .None => 0i32,
             }
-            audit_pillar_4_xml_parity(effective_results.stages.view_of(), xml_root, mut extra_findings)
+            audit_pillar_4_xml_parity(effective_results.stages.view_of(), xml_root, effective_results.tree_root, res, mut extra_findings)
         },
         .None => {},
     }
@@ -3963,16 +4222,11 @@ pub fn audit_unified_results_with_path(
     )
 
     let is_zh_tw = spec.export_locale == .ZhTw
-    let (en_to_zh_bases, en_to_zh_uniques) = if is_zh_tw {
-        (invert_str_map(res.zh_rev_bases), invert_str_map(res.zh_rev_uniques))
-    } else {
-        (Map.new<str, str>(), Map.new<str, str>())
-    }
     for sr in effective_results.stages {
         match doc_slots_by_stage.lookup(sr.stage_num) {
             .Some(raw_slots) => {
                 let dslots = build_doc_slot_tooltips_for_stage(
-                    sr.state, raw_slots.view_of(), en_to_zh_bases, en_to_zh_uniques, is_zh_tw,
+                    sr.state, raw_slots.view_of(), res.zh_dict, is_zh_tw,
                 )
                 sebbuild.poe_audit_core.check_build_item_tooltips(
                     sr.stage_name, sr.state.items.view_of(), dslots.view_of(), mut extra_findings,
@@ -4005,12 +4259,36 @@ pub fn audit_unified_results_with_path(
     // 5. Build StageAuditContext for all stages
     let ctxs = build_stage_contexts(spec, effective_results, json_metas.view_of(), res, ws_metrics_list.view_of(), ov_kind, ov_target)
 
-    // 5. Run poe_audit_core with EXPLICIT spec.export_locale (W23 Bug #5 FIX)
+    // 5. Run poe_audit_core with EXPLICIT spec.export_locale (W23 Bug #5 FIX),
+    // filtering allowed implicit tree_root / ascendancy start / free / multiple-choice nodes
+    // and normalizing zh_TW item names (incl. fallback/Runeforged/Runemastered & collisions).
+    let core_docs = Vec.with_capacity<sebbuild.poe_audit_core.Pillar4BuildDoc>(docs.len())
+    for doc in docs {
+        let norm_doc = doc.clone()
+        for sr in effective_results.stages {
+            if sr.stage_num == doc.stage_num {
+                norm_doc = normalize_doc_for_core_audit(doc, sr, effective_results.tree_root, is_zh_tw, res)
+                break
+            }
+        }
+        core_docs.push(norm_doc)
+    }
+    let core_xml_stages = Vec.with_capacity<sebbuild.poe_audit_core.Pillar4XmlStage>(xml_stages.len())
+    for xi in 0u64..xml_stages.len() {
+        let xs = xml_stages[xi]
+        if xi < effective_results.stages.len() {
+            core_xml_stages.push(filter_xml_stage_implicit_passives(
+                xs, effective_results.stages[xi], effective_results.tree_root, res,
+            ))
+        } else {
+            core_xml_stages.push(xs.clone())
+        }
+    }
     let core_report = sebbuild.poe_audit_core.audit_unified_results(
         effective_results,
         ctxs.view_of(),
-        docs.view_of(),
-        xml_stages.view_of(),
+        core_docs.view_of(),
+        core_xml_stages.view_of(),
         spec.export_locale,
     )
 

@@ -639,6 +639,49 @@ pub fn apply_attr_suffix_preserving_prefixes(
         if roll <= 0i32 { continue }
         let (line, stat_id, stat_val) = format_attr_suffix_line(tag, roll)
         let fam_name = if tag == "all_attr" { "AllAttributes" } else if tag == "dex" { "Dexterity" } else if tag == "int" { "Intelligence" } else { "Strength" }
+        // Enforce PoE2 rare 3-suffix / 6-affix cap: if already at 3 suffixes, evict the last
+        // non-attribute suffix before adding the attribute suffix.
+        let suf_cnt = 0i32
+        let evict_idx: i64 = -1i64
+        for ki in 0u64..kept_affixes.len() {
+            if !kept_affixes[ki].is_prefix {
+                suf_cnt = suf_cnt + 1i32
+                if !is_attr_suffix_family(kept_affixes[ki]) {
+                    evict_idx = ki.to_i64()
+                }
+            }
+        }
+        if suf_cnt >= 3i32 {
+            if evict_idx < 0i64 { break }
+            let next_aff = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(kept_affixes.len())
+            for ki in 0u64..kept_affixes.len() {
+                if ki.to_i64() == evict_idx {
+                    for dsd in kept_affixes[ki].stats {
+                        let rem = dsd.val
+                        let ns = Vec.new<sebbuild.poe_types.StatDelta>()
+                        for sd in kept_stats.view_of() {
+                            if sd.id == dsd.id && std.f64.abs(rem) > 1e-12 {
+                                let nv = sd.val - rem
+                                if nv < -1e-12 && rem > 0.0 && sd.val > 0.0 {
+                                    rem = rem - sd.val
+                                } else {
+                                    rem = 0.0
+                                    if std.f64.abs(nv) > 1e-12 {
+                                        ns.push(sebbuild.poe_types.StatDelta { id: sd.id, val: nv })
+                                    }
+                                }
+                            } else {
+                                ns.push(sd)
+                            }
+                        }
+                        kept_stats = ns
+                    }
+                } else {
+                    next_aff.push(kept_affixes[ki].clone())
+                }
+            }
+            kept_affixes = next_aff
+        }
         kept_affixes.push(sebbuild.poe_types.ValidatedAffix {
             table: "GenericAttrRepair",
             mod_name: fam_name.clone(),
