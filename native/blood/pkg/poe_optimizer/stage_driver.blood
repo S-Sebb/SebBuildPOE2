@@ -5422,9 +5422,10 @@ priv fn apply_post_cert_flag_invalidation(
 /// `Weapon Mastery:` nodes returned by `manifold_master_weapon_mastery_ids`
 /// and record the highest-scoring legal mastery in `asc_choices` as `(50042, wm_id)`.
 /// Note: we use a temporary `eval_stage` with `asc_pts + 1` during scoring so
-/// `poe_sim`'s `validate_and_dedup_asc_nodes` does not reject `isFree` nodes,
-/// and store the chosen mastery in `asc_choices` (not `asc_nodes`) so the
-/// published state stays strictly legal under `stage.asc_pts`.
+/// Select up to 1 free Weapon Mastery node per active weapon set when
+/// `Manifold Master` (`50042`) is allocated (Priority-1 `Master_at_Arms.txt:49-55`).
+/// `poe_sim` and `poe_audit` both exempt 1 free `Weapon Mastery:` node per WS from
+/// paid ascendancy/passive budgets, and `poe_export` exports them cleanly in XML & guides.
 priv fn select_manifold_master_weapon_masteries(
     world: sebbuild.poe_sim.WorldContext,
     asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
@@ -5439,43 +5440,97 @@ priv fn select_manifold_master_weapon_masteries(
     if free_wm_ids.is_empty() {
         return (clone_build_state(in_st), false, 0u64)
     }
-    let eval_stage = stage.clone()
-    if eval_stage.asc_pts >= 0i32 {
-        eval_stage.asc_pts = eval_stage.asc_pts + 1i32
+    let _ = in_res
+    // Strip any stale Weapon Mastery nodes and any stale (50042, *) asc_choices entry before re-selecting.
+    let base_st = clone_build_state(in_st)
+    let clean_asc = Vec.with_capacity<i32>(base_st.asc_nodes.len())
+    for nid in base_st.asc_nodes.view_of() {
+        if !is_node_in_slice(free_wm_ids.view_of(), nid) { clean_asc.push(nid) }
     }
-    let base_res = eval_state(world, spec, eval_stage, in_st)
+    base_st.asc_nodes = clean_asc
+    let clean_ws1 = Vec.with_capacity<i32>(base_st.ws1_nodes.len())
+    for nid in base_st.ws1_nodes.view_of() {
+        if !is_node_in_slice(free_wm_ids.view_of(), nid) { clean_ws1.push(nid) }
+    }
+    base_st.ws1_nodes = clean_ws1
+    let clean_ws2 = Vec.with_capacity<i32>(base_st.ws2_nodes.len())
+    for nid in base_st.ws2_nodes.view_of() {
+        if !is_node_in_slice(free_wm_ids.view_of(), nid) { clean_ws2.push(nid) }
+    }
+    base_st.ws2_nodes = clean_ws2
+    let clean_ch = Vec.with_capacity<(i32, i32)>(base_st.asc_choices.len())
+    for ch in base_st.asc_choices.view_of() {
+        if ch.0 != sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER {
+            clean_ch.push(ch)
+        }
+    }
+    base_st.asc_choices = clean_ch
+
+    let base_res = eval_state(world, spec, stage, base_st)
     let evals = 1u64
-    let best_wm = -1i32
-    let best_obj = if base_res.legal { base_res.objective } else { -1e18 }
+    // Pick best Weapon Mastery for WS1 (Clear) and WS2 (Boss) independently.
+    let best_ws1 = -1i32
+    let best_ws1_obj = if base_res.legal { base_res.objective } else { -1e18 }
     for wmid in free_wm_ids.view_of() {
-        let trial = clone_build_state(in_st)
-        let already = is_node_in_slice(trial.asc_nodes.view_of(), wmid)
-        if !already {
-            trial.asc_nodes.push(wmid)
-        }
-        let r = eval_state(world, spec, eval_stage, trial)
+        let trial = clone_build_state(base_st)
+        trial.ws1_nodes.push(wmid)
+        let r = eval_state(world, spec, stage, trial)
         evals = evals + 1u64
-        if r.legal && r.objective > best_obj + 1e-9 {
-            best_obj = r.objective
-            best_wm = wmid
+        if r.legal && r.objective > best_ws1_obj + 1e-9 {
+            best_ws1_obj = r.objective
+            best_ws1 = wmid
         }
     }
-    if best_wm < 0i32 {
-        best_wm = free_wm_ids[0u64]
+    if best_ws1 < 0i32 {
+        best_ws1 = free_wm_ids[0u64]
     }
-    let out = clone_build_state(in_st)
-    let already_same = false
-    let next_choices = Vec.with_capacity<(i32, i32)>(out.asc_choices.len() + 1u64)
-    for ch in out.asc_choices.view_of() {
-        if ch.0 == sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER {
-            if ch.1 == best_wm { already_same = true }
-        } else {
-            next_choices.push(ch)
+    let after_ws1 = clone_build_state(base_st)
+    after_ws1.ws1_nodes.push(best_ws1)
+    let r_ws1 = eval_state(world, spec, stage, after_ws1)
+    evals = evals + 1u64
+    let best_ws2 = -1i32
+    let best_ws2_obj = if r_ws1.legal { r_ws1.objective } else { -1e18 }
+    for wmid in free_wm_ids.view_of() {
+        let trial = clone_build_state(after_ws1)
+        trial.ws2_nodes.push(wmid)
+        let r = eval_state(world, spec, stage, trial)
+        evals = evals + 1u64
+        if r.legal && r.objective > best_ws2_obj + 1e-9 {
+            best_ws2_obj = r.objective
+            best_ws2 = wmid
         }
     }
-    next_choices.push((sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER, best_wm))
-    out.asc_choices = next_choices
-    (out, !already_same, evals)
+    if best_ws2 < 0i32 {
+        best_ws2 = best_ws1
+    }
+    let out = clone_build_state(base_st)
+    if best_ws1 == best_ws2 {
+        out.asc_nodes.push(best_ws1)
+    } else {
+        out.ws1_nodes.push(best_ws1)
+        out.ws2_nodes.push(best_ws2)
+    }
+    let out_res = eval_state(world, spec, stage, out)
+    evals = evals + 1u64
+    if !out_res.legal && base_res.legal {
+        return (clone_build_state(in_st), false, evals)
+    }
+    let changed = out.asc_nodes.len() != in_st.asc_nodes.len()
+        || out.ws1_nodes.len() != in_st.ws1_nodes.len()
+        || out.ws2_nodes.len() != in_st.ws2_nodes.len()
+        || out.asc_choices.len() != in_st.asc_choices.len()
+    if !changed {
+        for i in 0u64..out.asc_nodes.len() {
+            if out.asc_nodes[i] != in_st.asc_nodes[i] { changed = true; break }
+        }
+        for i in 0u64..out.ws1_nodes.len() {
+            if out.ws1_nodes[i] != in_st.ws1_nodes[i] { changed = true; break }
+        }
+        for i in 0u64..out.ws2_nodes.len() {
+            if out.ws2_nodes[i] != in_st.ws2_nodes[i] { changed = true; break }
+        }
+    }
+    (out, changed, evals)
 }
 
 /// Canonicalize an accepted Phase 7 move (finalize items, reconcile travel attrs,

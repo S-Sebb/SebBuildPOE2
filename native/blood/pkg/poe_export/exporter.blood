@@ -2262,9 +2262,49 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
         let plural = s.replace(" slot", " slots")
         if zh_dict.loc_via_mod_templates(plural) is .Some(v) { return v }
     }
-    // Priority-1 verified from https://poe2db.tw/tw/Two_Hand_Swords
+    // Priority-1 verified from https://poe2db.tw/tw/Two_Hand_Swords & data/poe2db_1.0/bases_1.0.json
     if s == "Culling Strike against Unique Enemies" { return "撲殺傳奇敵人" }
+    if s == "Culling Strike" { return "撲殺" }
     if s == "Purifies on Killing Blow" { return "致命一擊時淨化" }
+    if s == "Ignore all Movement Penalties from Armour" { return "無視所有護甲移動速度懲罰" }
+    if s == "Extracts an additional Impale on Hit" { return "擊中時額外抽取 1 次穿刺" }
+    if s == "Impales inflicted with this Weapon are Electrified" { return "此武器施加的穿刺附帶感電效果" }
+    if s == "Ambushing Strikes are Lunaris Boosted" { return "伏擊打擊獲得月影強化" }
+    if s == "Damage of Ambushing Hits with this weapon is Lucky" { return "此武器伏擊擊中的傷害為幸運" }
+    if s == "Ambushing Hits with this weapon inflict Bleeding" { return "此武器伏擊擊中造成流血" }
+    if s == "You are Immune to Bleeding" { return "你免疫流血" }
+    if s.starts_with("Skills used while Readied have ") && s.ends_with("% increased Area of Effect") {
+        let num = s["Skills used while Readied have ".len()..(s.len() - "% increased Area of Effect".len())].trim()
+        return "備戰狀態下使用的技能增加${num}%效果區域"
+    }
+    if s.starts_with("Breaks ") && s.ends_with(" Armour on Hit") {
+        let num = s["Breaks ".len()..(s.len() - " Armour on Hit".len())].trim()
+        return "擊中時破壞${num}點護甲"
+    }
+    if s.starts_with("Ambushing Hits with this weapon Break ") && s.ends_with(" Armour") {
+        let num = s["Ambushing Hits with this weapon Break ".len()..(s.len() - " Armour".len())].trim()
+        return "此武器伏擊擊中時破壞${num}點護甲"
+    }
+    if s.starts_with("Gain ") && s.ends_with("% of Evasion Rating as extra Armour") {
+        let num = s["Gain ".len()..(s.len() - "% of Evasion Rating as extra Armour".len())].trim()
+        return "獲得等同${num}%閃避值的額外護甲"
+    }
+    if s.starts_with("Grants ") && s.ends_with("% of this item's Armour to Allies in your Presence") {
+        let num = s["Grants ".len()..(s.len() - "% of this item's Armour to Allies in your Presence".len())].trim()
+        return "賦予你周圍友軍此物品${num}%的護甲"
+    }
+    if s.ends_with("% chance to Sunder Fully Broken Armour on hit") {
+        let num = s[0u64..(s.len() - "% chance to Sunder Fully Broken Armour on hit".len())].trim()
+        return "擊中時有${num}%機率擊碎完全破甲的敵人"
+    }
+    if s.ends_with("% chance to inflict Bleeding on Hit") {
+        let num = s[0u64..(s.len() - "% chance to inflict Bleeding on Hit".len())].trim()
+        return "擊中時有${num}%機率造成流血"
+    }
+    if s.ends_with("% increased Magnitude of Bleeding you inflict") {
+        let num = s[0u64..(s.len() - "% increased Magnitude of Bleeding you inflict".len())].trim()
+        return "你施加的流血幅度增加${num}%"
+    }
     // Jewel corrupt implicit & Time-Lost radius upgrade exact lines
     if s == "You cannot be Maimed" { return "你無法被癱瘓" }
     if s == "You cannot be Hindered" { return "你無法被阻礙" }

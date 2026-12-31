@@ -2744,6 +2744,186 @@ pub fn run_defensive_ehp_upgrade_pass(
         }
     }
 
+    // 4. If still below EHP floor on endgame stages, try hybrid defensive Body/Helm bases
+    // (AR+EV / AR+ES / EV+ES) and defensive Spirit auras (Wind Dancer / Ghost Dance / Defiance Banner)
+    // so 2H builds that cannot equip an offhand shield still clear the hard EHP floor cleanly.
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) && !stage.is_campaign() {
+        let def_base_slots: [sebbuild.poe_types.ItemSlot; 2] = [.Body, .Helmet]
+        let (av_s4, av_d4, av_i4) = min_ws_attrs_from_snap(build_eval_snapshot(world, spec, stage, cur_st, cur_res))
+        let max_lv4 = if stage.ilvl_cap < stage.char_lv { stage.ilvl_cap } else { stage.char_lv }
+        let qual4 = 20i32
+        let empty_a4: [str; 0] = []
+        for bsl in def_base_slots {
+            if stage.meets_ehp_floor(cur_res.sim_ehp_min) { break }
+            let .Some(cur_bi_it) = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), bsl) else { continue }
+            if cur_bi_it.rarity == .Unique && sebbuild.poe_opt_repairs.is_protected_flagship_unique(cur_bi_it.name) {
+                continue
+            }
+            let want_cls = if bsl == .Body { "Body Armours" } else { "Helmets" }
+            let best_ev_ar: i32 = -1i32
+            let best_ev_ar_sc: f64 = -1.0
+            let best_es_ar: i32 = -1i32
+            let best_es_ar_sc: f64 = -1.0
+            for bi in 0u64..world.items.bases.len() {
+                let b = world.items.bases[bi]
+                if b.item_class != want_cls || b.req_lv > max_lv4 { continue }
+                if b.base_name == cur_bi_it.base_name { continue }
+                if !attr_fits_with_margin(av_s4, b.req_str, 1i32)
+                    || !attr_fits_with_margin(av_d4, b.req_dex, 1i32)
+                    || !attr_fits_with_margin(av_i4, b.req_int, 1i32)
+                {
+                    continue
+                }
+                if ci_on && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
+                if b.base_evasion > 0.0 {
+                    let sc_ev = b.base_evasion * 1.4 + b.base_armour * 1.0 + b.base_es * 2.5
+                    if sc_ev > best_ev_ar_sc {
+                        best_ev_ar_sc = sc_ev
+                        best_ev_ar = bi.to_i32()
+                    }
+                }
+                if b.base_es > 0.0 {
+                    let sc_es = b.base_es * 3.0 + b.base_armour * 1.0 + b.base_evasion * 1.2
+                    if sc_es > best_es_ar_sc {
+                        best_es_ar_sc = sc_es
+                        best_es_ar = bi.to_i32()
+                    }
+                }
+            }
+            let cand_bidxs: [i32; 2] = [best_ev_ar, best_es_ar]
+            let nr4 = sebbuild.poe_opt_repairs.compute_uncapped_net_ele_res(cur_st, act_opt)
+            let cr4 = state_chaos_res_est(cur_st, stage)
+            let keep_iir4 = stage.min_item_rarity > 0.0 && sebbuild.poe_opt_repairs.item_iir_pct(cur_bi_it) > 0.0
+            let cur_sp4 = sebbuild.poe_opt_repairs.item_global_stat(cur_bi_it, sebbuild.poe_types.STAT_SPIRIT)
+            let keep_sp4 = cur_sp4 > 0.0 && (cur_res.spirit_total - cur_res.spirit_reserved) < cur_sp4 + 0.5
+            for cbi in cand_bidxs {
+                if cbi < 0i32 || stage.meets_ehp_floor(cur_res.sim_ehp_min) { continue }
+                let bdef = world.items.bases[cbi.to_u64()]
+                let .Some(new_it) = synth_rare_on_base(
+                    world.items, stage, bsl, bdef, qual4, empty_a4,
+                    0i32, "", 1i32, 0u16, keep_iir4, keep_sp4, ci_on,
+                    !ci_on && cr4 < 75.0, nr4.fire < 85.0, nr4.cold < 85.0, nr4.light < 85.0,
+                ) else { continue }
+                let trial4 = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, bsl, new_it)
+                let (ok_b4, _, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial4, stage)
+                if !ok_b4 { continue }
+                let r4 = eval_state(world, spec, stage, trial4)
+                evals = evals + 1u64
+                if stage.require_ele_res_cap {
+                    let rcfg4 = sebbuild.poe_opt_repairs.ResRepairConfig {
+                        base_target_res: 75.0, extra_fire: 0.0, extra_cold: 0.0, extra_light: 0.0,
+                        allow_uncapped: false, max_rounds: 6i32,
+                    }
+                    let rr4 = sebbuild.poe_opt_repairs.repair_late_resistances(
+                        world.items, world.economy, trial4, r4, stage, rcfg4, 0u32, flux_pool.view_of(),
+                        { s => eval_state(world, spec, stage, s) },
+                        { rs, rit, rstat, rtags => rebuild_rare_for_res(world.items, stage, is_ci_active(trial4), rs, rit, rstat, rtags) },
+                    )
+                    evals = evals + rr4.evals.to_u64()
+                    if rr4.changed { trial4 = rr4.state; r4 = rr4.sim }
+                }
+                if cur_res.spirit_reserved <= cur_res.spirit_total + 1e-3 && r4.spirit_reserved > r4.spirit_total + 1e-3 { continue }
+                if state_meets_chaos_res_floor(cur_st, cur_res, stage) && !state_meets_chaos_res_floor(trial4, r4, stage) { continue }
+                if r4.legality_errors.len() > cur_res.legality_errors.len() { continue }
+                if r4.sim_ehp_min > cur_res.sim_ehp_min + 1.0 || (r4.legal && !cur_res.legal) {
+                    cur_st = restore_asc_choices(cur_st, trial4)
+                    cur_res = r4
+                    changed = true
+                }
+            }
+        }
+    }
+
+    // 5. If still below EHP floor on endgame stages, try enabling a defensive Spirit buff
+    // (Wind Dancer / Ghost Dance / Defiance Banner), swapping out a non-essential offensive
+    // Spirit skill if Spirit capacity is tight.
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) && !stage.is_campaign() {
+        let def_spirit_names: [str; 3] = ["Wind Dancer", "Ghost Dance", "Defiance Banner"]
+        let (av_s5, av_d5, av_i5) = min_ws_attrs_from_snap(build_eval_snapshot(world, spec, stage, cur_st, cur_res))
+        for dnm in def_spirit_names {
+            if stage.meets_ehp_floor(cur_res.sim_ehp_min) { break }
+            let .Some(did) = sebbuild.poe_gems.get_skill_by_name(world.gems, dnm) else { continue }
+            let dsk = world.gems.skills[did.to_u64()]
+            let already_on = false
+            for eq in cur_st.skills.view_of() {
+                if eq.enabled && sebbuild.poe_types.norm_key(eq.name) == sebbuild.poe_types.norm_key(dnm) {
+                    already_on = true
+                    break
+                }
+            }
+            if already_on { continue }
+            let max_glv5 = if stage.allow_corrupt_gem_21 { 21i32 } else { 20i32 }
+            let best_lv = 0i32
+            for row in dsk.levels.view_of() {
+                if row.req_lv <= stage.char_lv
+                    && row.gem_lv <= max_glv5
+                    && row.req_str <= av_s5 - 1i32
+                    && row.req_dex <= av_d5 - 1i32
+                    && row.req_int <= av_i5 - 1i32
+                    && row.gem_lv > best_lv
+                {
+                    best_lv = row.gem_lv
+                }
+            }
+            if best_lv <= 0i32 { continue }
+            let def_eq = sebbuild.poe_types.EquippedSkill {
+                name: dsk.name.clone(),
+                gem_lv: best_lv,
+                quality: if stage.is_campaign() { 0i32 } else { 20i32 },
+                supports: [],
+                enabled: true,
+                weapon_sets_mask: 3u8,
+                role: if dsk.is_banner { "banner" } else { "spirit" },
+                granted_by_asc: false,
+                granted_by_item: false,
+            }
+            // Try adding directly first, then swapping out one non-essential offensive Spirit skill.
+            let best_sp_st = clone_build_state(cur_st)
+            let best_sp_res = clone_sim_result(cur_res)
+            let found_sp = false
+            let init_b5 = cur_res.boss_dps
+            let init_c5 = cur_res.clear_dps
+            for drop_idx_i in -1i32..cur_st.skills.len().to_i32() {
+                if drop_idx_i >= 0i32 {
+                    let deq = cur_st.skills[drop_idx_i.to_u64()]
+                    if !deq.enabled || deq.granted_by_asc || deq.granted_by_item { continue }
+                    if deq.role == "boss" || deq.role == "clear" || deq.role == "both" { continue }
+                    let dk = sebbuild.poe_types.norm_key(deq.name)
+                    if dk == "wind dancer" || dk == "ghost dance" || dk == "defiance banner" || dk == "dread banner" { continue }
+                    let is_sp_cand = match sebbuild.poe_gems.get_skill_by_name(world.gems, deq.name) {
+                        .Some(skid) => sebbuild.poe_opt_skills_spirit.is_persistent_skill(world.gems.skills[skid.to_u64()]),
+                        .None => false,
+                    }
+                    if !is_sp_cand { continue }
+                }
+                let trial5 = clone_build_state(cur_st)
+                if drop_idx_i >= 0i32 {
+                    let kept = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(trial5.skills.len())
+                    for si in 0u64..trial5.skills.len() {
+                        if si.to_i32() != drop_idx_i { kept.push(trial5.skills[si].clone()) }
+                    }
+                    trial5.skills = kept
+                }
+                trial5.skills.push(def_eq.clone())
+                let r5 = eval_state(world, spec, stage, trial5)
+                evals = evals + 1u64
+                if r5.spirit_reserved > r5.spirit_total + 1e-3 { continue }
+                if r5.legality_errors.len() > cur_res.legality_errors.len() { continue }
+                if (init_b5 > 0.0 && r5.boss_dps < init_b5 * 0.35) || (init_c5 > 0.0 && r5.clear_dps < init_c5 * 0.35) { continue }
+                if r5.sim_ehp_min > best_sp_res.sim_ehp_min + 1.0 || (r5.legal && !best_sp_res.legal) {
+                    best_sp_st = trial5
+                    best_sp_res = r5
+                    found_sp = true
+                }
+            }
+            if found_sp {
+                cur_st = best_sp_st
+                cur_res = best_sp_res
+                changed = true
+            }
+        }
+    }
+
     (cur_st, cur_res, changed, evals)
 }
 
