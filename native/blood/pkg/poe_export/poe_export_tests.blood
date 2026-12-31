@@ -40,6 +40,8 @@ fn verify_exported_pack(
     assert summary.build_files.len() == 10u64
     assert !summary.pob_ehp_passed
     assert summary.pob_ehp_status == "skipped"
+    assert summary.stage_nums.len() == 0u64
+    assert summary.stage_statuses.len() == 0u64
     assert summary.pob_link == expected_link
 
     // 1. Validate all 10 .build JSON files against Draft 2020-12 structural validator & 8-line description cap
@@ -1140,5 +1142,156 @@ test "W13-02 Audit C #8: partial export refuses to clobber existing 10-stage man
         let fresh_sum = export_unified_build(root, ch_spec, partial, fresh_tmp.path(), false, false)?
         assert fresh_sum.build_files.len() == 1u64
         assert fresh_sum.pob_ehp_status == "skipped"
+        assert !fresh_sum.pob_ehp_passed
+        assert fresh_sum.stage_nums.len() == 0u64
+        assert fresh_sum.stage_statuses.len() == 0u64
+    }
+}
+
+test "W14B-02 Astra 4 #2: paired WS1/WS2 reconciliation invalidates incomplete or failing pairs and sorts ascending" {
+    let planned = [10i32, 7i32, 9i32, 8i32]
+    let tiers = Map.new<i32, str>()
+    tiers.insert(7i32, "early")
+    tiers.insert(8i32, "mid")
+    tiers.insert(9i32, "late")
+    tiers.insert(10i32, "chase")
+
+    let ws1 = Map.new<i32, f64>()
+    let ws2 = Map.new<i32, f64>()
+    // Stage 7: both valid & passing (early floor = 6000.0)
+    ws1.insert(7i32, 7500.0)
+    ws2.insert(7i32, 8200.0)
+    // Stage 8: WS1 present, WS2 missing -> invalidated (0.0, 0.0, "failed")
+    ws1.insert(8i32, 12000.0)
+    // Stage 9: WS1 missing, WS2 present -> invalidated (0.0, 0.0, "failed")
+    ws2.insert(9i32, 18000.0)
+    // Stage 10: both valid & passing (chase floor > 20000.0)
+    ws1.insert(10i32, 24000.0)
+    ws2.insert(10i32, 26500.0)
+
+    let invalid = Set.new<i32>()
+    let paired = reconcile_paired_ws_ehp(planned, tiers, ws1, ws2, invalid)
+    assert !paired.passed
+    assert paired.stage_nums.len() == 4u64
+    assert paired.stage_statuses.len() == 4u64
+    assert paired.ws1_ehp.len() == 4u64
+    assert paired.ws2_ehp.len() == 4u64
+
+    // Sorted ascending: 7, 8, 9, 10 (unmeasured campaign stages 1..6 never present)
+    assert paired.stage_nums[0u64] == 7i32
+    assert paired.stage_statuses[0u64] == "verified"
+    assert paired.ws1_ehp[0u64] == 7500.0
+    assert paired.ws2_ehp[0u64] == 8200.0
+
+    assert paired.stage_nums[1u64] == 8i32
+    assert paired.stage_statuses[1u64] == "failed"
+    assert paired.ws1_ehp[1u64] == 0.0
+    assert paired.ws2_ehp[1u64] == 0.0
+
+    assert paired.stage_nums[2u64] == 9i32
+    assert paired.stage_statuses[2u64] == "failed"
+    assert paired.ws1_ehp[2u64] == 0.0
+    assert paired.ws2_ehp[2u64] == 0.0
+
+    assert paired.stage_nums[3u64] == 10i32
+    assert paired.stage_statuses[3u64] == "verified"
+    assert paired.ws1_ehp[3u64] == 24000.0
+    assert paired.ws2_ehp[3u64] == 26500.0
+
+    // All pairs valid & passing -> passed == true
+    ws2.insert(8i32, 11000.0)
+    ws1.insert(9i32, 16000.0)
+    let all_ok = reconcile_paired_ws_ehp(planned, tiers, ws1, ws2, Set.new<i32>())
+    assert all_ok.passed
+    for i in 0u64..4u64 {
+        assert all_ok.stage_statuses[i] == "verified"
+    }
+
+    // Non-finite (NaN), non-positive (<= 0.0), or below-floor values fail the pair
+    let ws2_bad = Map.new<i32, f64>()
+    ws2_bad.insert(7i32, 0.0 / 0.0)
+    ws2_bad.insert(8i32, -5.0)
+    ws2_bad.insert(9i32, 14999.0)
+    ws2_bad.insert(10i32, 20000.0)
+    let bad_res = reconcile_paired_ws_ehp(planned, tiers, ws1, ws2_bad, Set.new<i32>())
+    assert !bad_res.passed
+    for i in 0u64..4u64 {
+        assert bad_res.stage_statuses[i] == "failed"
+        assert bad_res.ws1_ehp[i] == 0.0
+        assert bad_res.ws2_ehp[i] == 0.0
+    }
+    // Invalidated flag marks an otherwise-passing stage failed
+    let inv_set = Set.new<i32>()
+    inv_set.insert(7i32)
+    let inv_res = reconcile_paired_ws_ehp([7i32], tiers, ws1, ws2, inv_set)
+    assert !inv_res.passed
+    assert inv_res.stage_statuses[0u64] == "failed"
+    assert inv_res.ws1_ehp[0u64] == 0.0
+    assert inv_res.ws2_ehp[0u64] == 0.0
+}
+
+test "W14B-02 Astra 4 Optional #2: stale link invalidation is persisted on disk before upload" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("poe_export_stale_link_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let links_path = std.path.join(tmp.path(), "pob_links.json")
+        let old_hash = xml_content_hash("<xml>old</xml>")
+        let new_hash = xml_content_hash("<xml>new</xml>")
+
+        let seeded = Vec.new<(str, str)>()
+        seeded.push(("chayula_dagger", "https://poe.ninja/poe2/pob/stale123"))
+        seeded.push(("chayula_dagger_xml_hash", old_hash.clone()))
+        seeded.push(("maa_sword", "https://poe.ninja/poe2/pob/keep456"))
+        write_file_atomic(links_path, serialize_links_json(seeded.view_of()))?
+
+        // Unchanged XML preserves link without invalidating
+        let (_, kept_link, kept_inv) = reconcile_and_persist_pob_links(
+            links_path, "chayula_dagger", .Some("<xml>old</xml>"), "<xml>old</xml>", old_hash,
+        )?
+        assert kept_link == "https://poe.ninja/poe2/pob/stale123"
+        assert !kept_inv
+
+        // Changed XML immediately clears stale URL and hash on disk (before any upload call)
+        let (_, cleared_link, was_inv) = reconcile_and_persist_pob_links(
+            links_path, "chayula_dagger", .Some("<xml>old</xml>"), "<xml>new</xml>", new_hash,
+        )?
+        assert cleared_link == ""
+        assert was_inv
+        let on_disk = load_links_map(links_path)
+        assert lookup_link(on_disk.view_of(), "chayula_dagger") == ""
+        assert lookup_link(on_disk.view_of(), "chayula_dagger_xml_hash") == ""
+        assert lookup_link(on_disk.view_of(), "maa_sword") == "https://poe.ninja/poe2/pob/keep456"
+
+        // End-to-end export with upload=false also persists cleared stale link and leaves unverified statuses skipped
+        let root = find_repo_root()?
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let out_tmp = std.r#test.TempDir.with_prefix("poe_export_stale_e2e_")?
+        defer std.r#test.TempDir.close_quiet(move out_tmp)
+        let pob_dir = std.path.join(out_tmp.path(), "pob2")
+        std.sys.Fs.make_dir_all(pob_dir)?
+        let e2e_links_path = std.path.join(pob_dir, "pob_links.json")
+        let e2e_xml_path = std.path.join(pob_dir, "chayula_dagger_1.0.xml")
+        write_file_atomic(e2e_xml_path, "<xml>stale-prev</xml>")?
+        write_file_atomic(e2e_links_path, serialize_links_json(seeded.view_of()))?
+
+        let partial = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [make_stub_stage_result(9i32, "Late", .Late)],
+        }
+        let sum = export_unified_build(root, ch_spec, partial, out_tmp.path(), false, false)?
+        assert sum.pob_link == ""
+        assert !sum.pob_ehp_passed
+        assert sum.pob_ehp_status == "skipped"
+        assert sum.stage_nums.len() == 0u64
+        assert sum.stage_statuses.len() == 0u64
+        let e2e_on_disk = load_links_map(e2e_links_path)
+        assert lookup_link(e2e_on_disk.view_of(), "chayula_dagger") == ""
+        assert lookup_link(e2e_on_disk.view_of(), "chayula_dagger_xml_hash") == ""
+        assert lookup_link(e2e_on_disk.view_of(), "maa_sword") == "https://poe.ninja/poe2/pob/keep456"
     }
 }

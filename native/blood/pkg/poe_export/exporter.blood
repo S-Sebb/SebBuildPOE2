@@ -2664,6 +2664,181 @@ fn find_plan_stage_for_metric(
     .None
 }
 
+struct PairedStageEhp {
+    passed: bool,
+    ws1_ehp: Vec<f64>,
+    ws2_ehp: Vec<f64>,
+    stage_nums: Vec<i32>,
+    stage_statuses: Vec<str>,
+    errors: Vec<str>,
+}
+
+fn sort_i32_asc(vals: [i32]) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(vals.len())
+    for v in vals {
+        out.push(v)
+    }
+    let n = out.len()
+    let i = 1u64
+    while i < n {
+        let key = out[i]
+        let j = i
+        while j > 0u64 && out[j - 1u64] > key {
+            out[j] = out[j - 1u64]
+            j = j - 1u64
+        }
+        out[j] = key
+        i = i + 1u64
+    }
+    out
+}
+
+fn map_get_str_opt(m: Map<i32, str>, k: i32) -> Option<str> {
+    try {
+        .Some(m.get(k)?)
+    } catch {
+        std.NotFound { .. } => .None,
+    }
+}
+
+fn map_get_f64_opt(m: Map<i32, f64>, k: i32) -> Option<f64> {
+    try {
+        .Some(m.get(k)?)
+    } catch {
+        std.NotFound { .. } => .None,
+    }
+}
+
+fn collect_planned_stage_tiers(
+    plan1: sebbuild.poe_pob_runner.PackPlan,
+    plan2: sebbuild.poe_pob_runner.PackPlan,
+    mut invalid_stages: Set<i32>,
+    mut errs: Vec<str>,
+) -> (Vec<i32>, Map<i32, str>) {
+    let seen = Set.new<i32>()
+    let snums = Vec.new<i32>()
+    let stage_tiers = Map.new<i32, str>()
+    for ws_num in 1i32..3i32 {
+        let plan = if ws_num == 1i32 { plan1 } else { plan2 }
+        for ps in plan.stages {
+            let snum = resolve_plan_stage_num(ps)
+            if snum <= 0i32 {
+                errs.push("WS${i32_to_str(ws_num)} ${ps.tier}: planned stage has invalid stage_num ${i32_to_str(snum)}")
+                continue
+            }
+            if !seen.contains(snum) {
+                seen.insert(snum)
+                snums.push(snum)
+                stage_tiers.insert(snum, ps.tier.clone())
+            } else {
+                match map_get_str_opt(stage_tiers, snum) {
+                    .Some(prev_tier) => {
+                        if prev_tier != ps.tier {
+                            invalid_stages.insert(snum)
+                            errs.push("Stage ${i32_to_str(snum)}: tier mismatch between plans ('${prev_tier}' vs '${ps.tier}')")
+                        }
+                    }
+                    .None => {
+                        stage_tiers.insert(snum, ps.tier.clone())
+                    }
+                }
+            }
+        }
+    }
+    (sort_i32_asc(snums.view_of()), stage_tiers)
+}
+
+fn check_ws_ehp_valid_and_floor(tier: str, val_opt: Option<f64>) -> bool {
+    let .Some(val) = val_opt else { return false }
+    if !sebbuild.poe_pob_runner.is_finite_f64(val) || val <= 0.0 {
+        return false
+    }
+    let floor_res: Result<bool, str> = try {
+        .Ok(sebbuild.poe_pob_runner.meets_ehp_floor(tier, val)?)
+    } catch {
+        _ => .Err("floor error"),
+    }
+    match floor_res {
+        .Ok(true) => true,
+        _ => false,
+    }
+}
+
+fn reconcile_paired_ws_ehp(
+    planned_stage_nums: [i32],
+    stage_tiers: Map<i32, str>,
+    ws1_by_stage: Map<i32, f64>,
+    ws2_by_stage: Map<i32, f64>,
+    invalid_stages: Set<i32>,
+) -> PairedStageEhp {
+    let sorted_nums = sort_i32_asc(planned_stage_nums)
+    let ws1_out = Vec.new<f64>()
+    let ws2_out = Vec.new<f64>()
+    let stage_nums_out = Vec.new<i32>()
+    let stage_statuses_out = Vec.new<str>()
+    let errs = Vec.new<str>()
+    let passed = true
+    let seen = Set.new<i32>()
+
+    for snum in sorted_nums {
+        if snum <= 0i32 || seen.contains(snum) {
+            continue
+        }
+        seen.insert(snum)
+        let tier_opt = map_get_str_opt(stage_tiers, snum)
+        let w1_opt = map_get_f64_opt(ws1_by_stage, snum)
+        let w2_opt = map_get_f64_opt(ws2_by_stage, snum)
+        let is_invalid = invalid_stages.contains(snum)
+        let tier_ok = match tier_opt {
+            .Some(tier) => {
+                !is_invalid
+                    && check_ws_ehp_valid_and_floor(tier, w1_opt)
+                    && check_ws_ehp_valid_and_floor(tier, w2_opt)
+            }
+            .None => false,
+        }
+        if tier_ok {
+            let w1 = w1_opt ?? 0.0
+            let w2 = w2_opt ?? 0.0
+            stage_nums_out.push(snum)
+            ws1_out.push(w1)
+            ws2_out.push(w2)
+            stage_statuses_out.push("verified")
+        } else {
+            passed = false
+            stage_nums_out.push(snum)
+            ws1_out.push(0.0)
+            ws2_out.push(0.0)
+            stage_statuses_out.push("failed")
+            if is_invalid {
+                errs.push("Stage ${i32_to_str(snum)}: paired WS1/WS2 verification invalidated")
+            } else if tier_opt is .None {
+                errs.push("Stage ${i32_to_str(snum)}: missing tier for paired WS1/WS2 verification")
+            } else if w1_opt is .None {
+                errs.push("Stage ${i32_to_str(snum)}: missing WS1 TotalEHP measurement")
+            } else if w2_opt is .None {
+                errs.push("Stage ${i32_to_str(snum)}: missing WS2 TotalEHP measurement")
+            } else {
+                errs.push("Stage ${i32_to_str(snum)}: WS1/WS2 TotalEHP invalid or below floor")
+            }
+        }
+    }
+
+    if stage_nums_out.is_empty() {
+        passed = false
+        errs.push("No planned stages with valid stage_num for dual-set EHP verification")
+    }
+
+    PairedStageEhp {
+        passed: passed,
+        ws1_ehp: ws1_out,
+        ws2_ehp: ws2_out,
+        stage_nums: stage_nums_out,
+        stage_statuses: stage_statuses_out,
+        errors: errs,
+    }
+}
+
 pub fn verify_dual_weapon_set_pob_ehp_full(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
@@ -2677,15 +2852,16 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
     let ws1_out = Vec.new<f64>()
     let ws2_out = Vec.new<f64>()
     let stage_nums_out = Vec.new<i32>()
+    let stage_statuses_out = Vec.new<str>()
     let allow_partial = sorted_results.stages.len() != 10u64
 
     let xml_ws1 = match build_unified_pob2_xml_full_checked(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .Some(1u8)) {
         .Ok(x) => x,
-        .Err(m) => { errs.push("WS1 XML build failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
+        .Err(m) => { errs.push("WS1 XML build failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out, stage_statuses: stage_statuses_out } },
     }
     let xml_ws2 = match build_unified_pob2_xml_full_checked(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .Some(2u8)) {
         .Ok(x) => x,
-        .Err(m) => { errs.push("WS2 XML build failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
+        .Err(m) => { errs.push("WS2 XML build failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out, stage_statuses: stage_statuses_out } },
     }
 
     let plan1_res: Result<sebbuild.poe_pob_runner.PackPlan, str> = try {
@@ -2700,11 +2876,11 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
     }
     let plan1 = match plan1_res {
         .Ok(p) => p,
-        .Err(m) => { errs.push("WS1 XML validation failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
+        .Err(m) => { errs.push("WS1 XML validation failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out, stage_statuses: stage_statuses_out } },
     }
     let plan2 = match plan2_res {
         .Ok(p) => p,
-        .Err(m) => { errs.push("WS2 XML validation failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
+        .Err(m) => { errs.push("WS2 XML validation failed: ${m}"); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out, stage_statuses: stage_statuses_out } },
     }
 
     let rt_res: Result<sebbuild.poe_pob_runner.Pob2Runtime, str> = try {
@@ -2714,7 +2890,7 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
     }
     let runtime = match rt_res {
         .Ok(r) => r,
-        .Err(m) => { errs.push(m); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
+        .Err(m) => { errs.push(m); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out, stage_statuses: stage_statuses_out } },
     }
     let scratch_res: Result<str, str> = try {
         .Ok(sebbuild.poe_pob_runner.resolve_scratch_root()?)
@@ -2723,7 +2899,7 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
     }
     let scratch_root = match scratch_res {
         .Ok(sr) => sr,
-        .Err(m) => { errs.push(m); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
+        .Err(m) => { errs.push(m); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out, stage_statuses: stage_statuses_out } },
     }
 
     let verify_dir_res: Result<str, str> = try {
@@ -2733,7 +2909,7 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
     }
     let verify_dir = match verify_dir_res {
         .Ok(d) => d,
-        .Err(m) => { errs.push(m); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out } },
+        .Err(m) => { errs.push(m); return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out, stage_statuses: stage_statuses_out } },
     }
     defer sebbuild.poe_pob_runner.cleanup_scratch_subdir(verify_dir)
 
@@ -2747,8 +2923,13 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
     }
     if write_script_res is .Err(m) {
         errs.push(m)
-        return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out }
+        return DualSetEhpResult { passed: false, ws1_ehp: ws1_out, ws2_ehp: ws2_out, errors: errs, stage_nums: stage_nums_out, stage_statuses: stage_statuses_out }
     }
+
+    let invalid_stages = Set.new<i32>()
+    let (planned_stage_nums, stage_tiers) = collect_planned_stage_tiers(plan1, plan2, mut invalid_stages, mut errs)
+    let ws1_by_stage = Map.new<i32, f64>()
+    let ws2_by_stage = Map.new<i32, f64>()
 
     for ws_num in 1i32..3i32 {
         let xml_ws = if ws_num == 1i32 { xml_ws1 } else { xml_ws2 }
@@ -2809,7 +2990,6 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
         }
         for mi in 0u64..metrics.len() {
             let m = metrics[mi]
-            if ws_num == 1i32 { ws1_out.push(m.total_ehp) } else { ws2_out.push(m.total_ehp) }
             let floor_res: Result<bool, str> = try {
                 .Ok(sebbuild.poe_pob_runner.meets_ehp_floor(m.tier, m.total_ehp)?)
             } catch {
@@ -2825,8 +3005,30 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
                 continue
             }
             let resolved_snum = resolve_plan_stage_num(plan_stage)
+            if resolved_snum <= 0i32 {
+                errs.push("WS${i32_to_str(ws_num)} ${m.tier}: resolved invalid stage_num ${i32_to_str(resolved_snum)}")
+                continue
+            }
+            if map_get_str_opt(stage_tiers, resolved_snum) is .Some(ptier) {
+                if ptier != m.tier {
+                    invalid_stages.insert(resolved_snum)
+                    errs.push("WS${i32_to_str(ws_num)} ${m.tier}: tier mismatch with planned tier '${ptier}' for stage_num ${i32_to_str(resolved_snum)}")
+                }
+            }
             if ws_num == 1i32 {
-                stage_nums_out.push(resolved_snum)
+                if ws1_by_stage.contains(resolved_snum) {
+                    invalid_stages.insert(resolved_snum)
+                    errs.push("WS1 ${m.tier}: duplicate metric for stage_num ${i32_to_str(resolved_snum)}")
+                } else {
+                    ws1_by_stage.insert(resolved_snum, m.total_ehp)
+                }
+            } else {
+                if ws2_by_stage.contains(resolved_snum) {
+                    invalid_stages.insert(resolved_snum)
+                    errs.push("WS2 ${m.tier}: duplicate metric for stage_num ${i32_to_str(resolved_snum)}")
+                } else {
+                    ws2_by_stage.insert(resolved_snum, m.total_ehp)
+                }
             }
             // Match exact stage strictly by stage_num (never positional index)!
             match find_stage_result_for_plan(sorted_results, plan_stage) {
@@ -2856,12 +3058,24 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
         }
     }
 
+    let paired = reconcile_paired_ws_ehp(
+        planned_stage_nums.view_of(),
+        stage_tiers,
+        ws1_by_stage,
+        ws2_by_stage,
+        invalid_stages,
+    )
+    for perr in paired.errors {
+        errs.push(perr.clone())
+    }
+
     DualSetEhpResult {
-        passed: errs.len() == 0u64,
-        ws1_ehp: ws1_out,
-        ws2_ehp: ws2_out,
+        passed: errs.len() == 0u64 && paired.passed,
+        ws1_ehp: paired.ws1_ehp,
+        ws2_ehp: paired.ws2_ehp,
         errors: errs,
-        stage_nums: stage_nums_out,
+        stage_nums: paired.stage_nums,
+        stage_statuses: paired.stage_statuses,
     }
 }
 
@@ -3105,6 +3319,23 @@ fn resolve_manifest_id(spec: sebbuild.poe_types.BuildSpec, output_dir: str) -> s
     fallback
 }
 
+fn reconcile_and_persist_pob_links(
+    links_path: str,
+    build_id: str,
+    prev_xml_opt: Option<str>,
+    new_xml: str,
+    new_xml_hash: str,
+) -> (Vec<(str, str)>, str, bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let links = load_links_map(links_path)
+    let had_existing_link = !lookup_link(links.view_of(), build_id).is_empty()
+    let pob_link = reconcile_pob_links_offline(mut links, build_id, prev_xml_opt, new_xml, new_xml_hash)
+    let invalidated = had_existing_link && pob_link.is_empty()
+    if invalidated {
+        write_file_atomic(links_path, serialize_links_json(links.view_of()))?
+    }
+    (links, pob_link, invalidated)
+}
+
 pub fn export_unified_build(
     repo_root: str,
     spec: sebbuild.poe_types.BuildSpec,
@@ -3145,11 +3376,17 @@ pub fn export_unified_build(
     let code_text = sebbuild.poe_export_core.encode_pob_file(xml_text)
     write_file_atomic(code_path, code_text)?
 
-    // 2. Optional dual weapon set live PoB2 EHP verification (full XML with implicits, augments, support gem IDs)
+    // 2. Reconcile pob2/pob_links.json and persist stale link invalidation BEFORE
+    // verifying PoB2 EHP, attempting upload, or writing `.build` files.
+    let links_path = std.path.join(pob_dir, "pob_links.json")
+    let (links, pob_link, _) = reconcile_and_persist_pob_links(links_path, spec.build_id, prev_xml_opt, xml_text, new_xml_hash)?
+
+    // 3. Optional dual weapon set live PoB2 EHP verification (full XML with implicits, augments, support gem IDs)
     let pob_ehp_passed = false
     let pob_ehp_ws1 = Vec.new<f64>()
     let pob_ehp_ws2 = Vec.new<f64>()
     let pob_stage_nums = Vec.new<i32>()
+    let pob_stage_statuses = Vec.new<str>()
     let pob_ehp_status = "skipped"
     if verify_pob_ehp {
         let ehp_res = verify_dual_weapon_set_pob_ehp_full(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids)
@@ -3157,13 +3394,11 @@ pub fn export_unified_build(
         pob_ehp_ws1 = ehp_res.ws1_ehp
         pob_ehp_ws2 = ehp_res.ws2_ehp
         pob_stage_nums = ehp_res.stage_nums
+        pob_stage_statuses = ehp_res.stage_statuses
         pob_ehp_status = if ehp_res.passed { "verified" } else { "failed" }
     }
 
-    // 3. Preserve/update pob2/pob_links.json (invalidate stale URL when XML changes; only upload when upload == true!)
-    let links_path = std.path.join(pob_dir, "pob_links.json")
-    let links = load_links_map(links_path)
-    let pob_link = reconcile_pob_links_offline(mut links, spec.build_id, prev_xml_opt, xml_text, new_xml_hash)
+    // 4. Optional upload to poe.ninja and final pob2/pob_links.json write
     if upload {
         let uploaded_url = try {
             sebbuild.poe_export_core.upload_poe_ninja(code_text.trim())?
@@ -3179,7 +3414,7 @@ pub fn export_unified_build(
     }
     write_file_atomic(links_path, serialize_links_json(links.view_of()))?
 
-    // 4. Write stage `.build` JSON files in ascending stage_num order
+    // 5. Write stage `.build` JSON files in ascending stage_num order
     let build_files = Vec.new<str>()
     for sr in sorted_results.stages {
         let st_spec = find_stage_spec_for_res(spec, sr)
@@ -3189,7 +3424,7 @@ pub fn export_unified_build(
         build_files.push(fpath)
     }
 
-    // 5. Write manifest.json preserving existing valid semver
+    // 6. Write manifest.json preserving existing valid semver
     if build_files.len() > 0u64 {
         let manifest_path = std.path.join(output_dir, "manifest.json")
         let m_ver = read_existing_manifest_version(manifest_path)
@@ -3216,6 +3451,7 @@ pub fn export_unified_build(
         pob_ehp_ws1: pob_ehp_ws1,
         pob_ehp_ws2: pob_ehp_ws2,
         stage_nums: pob_stage_nums,
+        stage_statuses: pob_stage_statuses,
         pob_ehp_status: pob_ehp_status,
     }
 }
