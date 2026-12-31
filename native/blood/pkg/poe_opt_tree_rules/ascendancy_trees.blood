@@ -317,6 +317,98 @@ pub fn paid_ascendancy_point_count(
 /// "Gain an additional Weapon Set / Select 1 free Weapon Mastery for each Weapon Set".
 pub const MANIFOLD_MASTER_FREE_MASTERIES_PER_WS: i32 = 1i32
 
+/// Exact 7 datamined free `Weapon Mastery:` child node IDs of `Manifold Master` (`50042`)
+/// from `data/reference/tree-1.0.0.json` (`Duelist1`).
+pub const MANIFOLD_MASTER_WEAPON_MASTERY_IDS: [i32; 7] = [
+    8478i32,  // Weapon Mastery: Malice
+    13437i32, // Weapon Mastery: Conviction
+    18262i32, // Weapon Mastery: Consideration
+    18378i32, // Weapon Mastery: Bombardment
+    32805i32, // Weapon Mastery: Ruin
+    46444i32, // Weapon Mastery: Determination
+    49122i32, // Weapon Mastery: Pinpoint
+]
+
+/// True iff `nid` is one of the 7 free `Manifold Master` (`50042`) Weapon Mastery raw node IDs.
+pub fn is_weapon_mastery_raw_id(nid: i32) -> bool {
+    contains_i32(MANIFOLD_MASTER_WEAPON_MASTERY_IDS, nid)
+}
+
+/// Count free Weapon Mastery nodes in `ws_nodes` (at most 1 free Weapon Mastery per WS total
+/// across `asc_nodes` + `ws_k_nodes` when `Manifold Master` `50042` is allocated).
+pub fn count_free_wm_for_ws_nodes(asc_nodes: [i32], ws_nodes: [i32]) -> u64 {
+    if !contains_i32(asc_nodes, NODE_MANIFOLD_MASTER) {
+        return 0u64
+    }
+    for an in asc_nodes {
+        if is_weapon_mastery_raw_id(an) {
+            return 0u64
+        }
+    }
+    for nid in ws_nodes {
+        if is_weapon_mastery_raw_id(nid) {
+            return 1u64
+        }
+    }
+    0u64
+}
+
+/// Count unique paid nodes in `ws_nodes`, deducting the free `Manifold Master` (`50042`)
+/// Weapon Mastery allowance for that weapon set.
+pub fn paid_ws_node_count(asc_nodes: [i32], ws_nodes: [i32]) -> u64 {
+    let seen = std.Map.new<i32, bool>()
+    for nid in ws_nodes {
+        seen.insert(nid, true)
+    }
+    let raw_cnt = seen.len()
+    let free_wm = count_free_wm_for_ws_nodes(asc_nodes, ws_nodes)
+    if raw_cnt > free_wm { raw_cnt - free_wm } else { 0u64 }
+}
+
+priv fn paid_ws_total_count(
+    asc_nodes: [i32],
+    shared_nodes: [i32],
+    ws_nodes: [i32],
+    disconnected_nodes: [i32],
+) -> u64 {
+    let seen = std.Map.new<i32, bool>()
+    for nid in shared_nodes { seen.insert(nid, true) }
+    for nid in ws_nodes { seen.insert(nid, true) }
+    for nid in disconnected_nodes { seen.insert(nid, true) }
+    let raw_cnt = seen.len()
+    let free_wm = count_free_wm_for_ws_nodes(asc_nodes, ws_nodes)
+    if raw_cnt > free_wm { raw_cnt - free_wm } else { 0u64 }
+}
+
+/// Count total paid passive skill points spent across active weapon sets on `st`
+/// (`max` over WS1, WS2, and WS3 when present), deducting free `Manifold Master` (`50042`)
+/// Weapon Masteries (1 free per WS total across `asc_nodes` + `ws_k_nodes`).
+pub fn paid_passive_spent_count(st: sebbuild.poe_types.BuildState) -> u64 {
+    let p1 = paid_ws_total_count(
+        st.asc_nodes.view_of(),
+        st.shared_nodes.view_of(),
+        st.ws1_nodes.view_of(),
+        st.disconnected_nodes.view_of(),
+    )
+    let p2 = paid_ws_total_count(
+        st.asc_nodes.view_of(),
+        st.shared_nodes.view_of(),
+        st.ws2_nodes.view_of(),
+        st.disconnected_nodes.view_of(),
+    )
+    let mx = if p1 > p2 { p1 } else { p2 }
+    if st.ws3_nodes.len() > 0u64 {
+        let p3 = paid_ws_total_count(
+            st.asc_nodes.view_of(),
+            st.shared_nodes.view_of(),
+            st.ws3_nodes.view_of(),
+            st.disconnected_nodes.view_of(),
+        )
+        if p3 > mx { mx = p3 }
+    }
+    mx
+}
+
 /// True iff `nd` is an ascendancy `Weapon Mastery:` node (free, unlocked by `Manifold Master` `50042`).
 pub fn is_weapon_mastery_raw_node(nd: sebbuild.poe_tree_data.RawTreeNode) -> bool {
     nd.ascendancy_id.len() > 0u64 && str_starts_with(nd.name, "Weapon Mastery:")

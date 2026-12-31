@@ -188,19 +188,25 @@ test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live 
     assert bm_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, bm_idx.to_u64())
     assert eb_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, eb_idx.to_u64())
 
-    // Dagger attack build (no spells, no minion, no bow, no crossbow; +6 quiver nodes under KW_WITH_BOWS)
+    // Dagger attack build (no spells, no minion, no bow, no crossbow, no projectile; +6 quiver nodes under KW_QUIVER; +7 pierce nodes under KW_PROJECTILE)
     let f_dagger = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_dagger, ["Dagger"], true, false, false)
     let dead_dagger = dead_archetype_node_ids_mask(kw_table, f_dagger)
     let dead_dagger_cnt = sebbuild.poe_types.BitSet88.count(dead_dagger)
-    assert dead_dagger_cnt == 672u64
+    assert dead_dagger_cnt == 679u64
 
-    // Bow + projectile build (575 dead nodes: +Hollow Palm, +3 spell-only keystones, +Giant's Blood)
+    // Bow + projectile + quiver build (575 dead nodes: +Hollow Palm, +3 spell-only keystones, +Giant's Blood)
     let f_bow = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_bow, ["Bow"], false, false, false)
     f_bow.has_projectile = true
+    f_bow.has_quiver = true
     let dead_bow = dead_archetype_node_ids_mask(kw_table, f_bow)
     assert sebbuild.poe_types.BitSet88.count(dead_bow) == 575u64
+    // Without equipped quiver, all 6 quiver nodes are dead (575 + 6 = 581).
+    let f_bow_no_quiver = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_bow_no_quiver, ["Bow"], false, false, false)
+    f_bow_no_quiver.has_projectile = true
+    assert sebbuild.poe_types.BitSet88.count(dead_archetype_node_ids_mask(kw_table, f_bow_no_quiver)) == 581u64
 
     // Never marks ascendancy nodes, jewel sockets, generic attributes, or root as dead
     let dead_idxs = sebbuild.poe_types.BitSet88.to_indices(dead_dagger)
@@ -1128,13 +1134,15 @@ test "dead Blind, Ambush, and Impale keyword masks and live tree-1.0.0.json prun
 }
 
 // ---------------------------------------------------------------------------
-// 7. Quiver (KW_WITH_BOWS) and Ancestral Boost Dead-Node Filtering (R20 MAA Audit 1/3 #2)
+// 7. Quiver (KW_QUIVER) and Ancestral Boost Dead-Node Filtering (R20 MAA Audit 1/3 #2, R21 Code 3 #6)
 // ---------------------------------------------------------------------------
 
-test "quiver passives require bow and ancestral boost consumers respect KW_ANCESTRAL_BOOST" {
+test "quiver passives require quiver and ancestral boost consumers respect KW_ANCESTRAL_BOOST" {
     // 1. Stat-line keyword masks for quiver lines and ancestral boost consumer vs granter lines.
-    assert (compute_stat_line_keyword_mask("20% increased bonuses gained from Equipped [Quiver]") & KW_WITH_BOWS) != 0u64
-    assert (compute_stat_line_keyword_mask("6% increased bonuses gained from Equipped [Quiver]") & KW_WITH_BOWS) != 0u64
+    assert (compute_stat_line_keyword_mask("20% increased bonuses gained from Equipped [Quiver]") & KW_QUIVER) != 0u64
+    assert (compute_stat_line_keyword_mask("20% increased bonuses gained from Equipped [Quiver]") & KW_WITH_BOWS) == 0u64
+    assert (compute_stat_line_keyword_mask("6% increased bonuses gained from Equipped [Quiver]") & KW_QUIVER) != 0u64
+    assert (compute_stat_line_keyword_mask("6% increased bonuses gained from Equipped [Quiver]") & KW_WITH_BOWS) == 0u64
     assert (compute_stat_line_keyword_mask("30% increased Area of Effect of [AncestralBoost|Ancestrally Boosted] [Attack|Attacks]") & KW_ANCESTRAL_BOOST) != 0u64
     assert (compute_stat_line_keyword_mask("[AncestralBoost|Ancestrally Boosted] [Attack|Attacks] deal 8% increased Damage") & KW_ANCESTRAL_BOOST) != 0u64
     assert (compute_stat_line_keyword_mask("Every second [Slam] Skill you use yourself is [AncestralBoost|Ancestrally Boosted]") & KW_ANCESTRAL_BOOST) == 0u64
@@ -1185,9 +1193,21 @@ test "quiver passives require bow and ancestral boost consumers respect KW_ANCES
         assert mask_has_raw(monk_bundle, dead_monk_dagger, nid)
     }
 
-    // Bow build: all 6 quiver nodes remain alive on both Duelist and Monk trees.
+    // Bow build WITHOUT quiver (has_quiver defaults to false): all 6 quiver nodes are dead on both trees.
+    let f_bow_no_quiver = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_bow_no_quiver, ["Bow"], false, false, false)
+    assert !f_bow_no_quiver.has_quiver
+    let dead_duelist_bow_nq = dead_archetype_node_ids_mask(duelist_kw, f_bow_no_quiver)
+    let dead_monk_bow_nq = dead_archetype_node_ids_mask(monk_kw, f_bow_no_quiver)
+    for nid in quiver_nodes {
+        assert mask_has_raw(duelist_bundle, dead_duelist_bow_nq, nid)
+        assert mask_has_raw(monk_bundle, dead_monk_bow_nq, nid)
+    }
+
+    // Bow build WITH equipped quiver: all 6 quiver nodes remain alive on both Duelist and Monk trees.
     let f_bow = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_bow, ["Bow"], false, false, false)
+    f_bow.has_quiver = true
     let dead_duelist_bow = dead_archetype_node_ids_mask(duelist_kw, f_bow)
     let dead_monk_bow = dead_archetype_node_ids_mask(monk_kw, f_bow)
     for nid in quiver_nodes {
@@ -1209,5 +1229,262 @@ test "quiver passives require bow and ancestral boost consumers respect KW_ANCES
     }
     for nid in anc_alive_nodes {
         assert !mask_has_raw(duelist_bundle, dead_duelist_anc_off, nid)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 8. Round-21 Tree Rules: Shared Paid WM Helpers, Pierce, Pin, Poison, Duelist Shield/Parry, Fragment
+// ---------------------------------------------------------------------------
+
+priv fn vec_from_i32_slice(xs: [i32]) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(xs.len())
+    for x in xs {
+        out.push(x)
+    }
+    out
+}
+
+priv fn make_dummy_build_state(
+    asc_nodes: [i32],
+    shared_nodes: [i32],
+    ws1_nodes: [i32],
+    ws2_nodes: [i32],
+    ws3_nodes: [i32],
+    disconnected_nodes: [i32],
+) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: "w25a-03",
+        stage_num: 10i32,
+        stage_name: "test",
+        char_lv: 90i32,
+        class_name: "Duelist",
+        ascendancy: "Master at Arms",
+        shared_nodes: vec_from_i32_slice(shared_nodes),
+        ws1_nodes: vec_from_i32_slice(ws1_nodes),
+        ws2_nodes: vec_from_i32_slice(ws2_nodes),
+        ws3_nodes: vec_from_i32_slice(ws3_nodes),
+        asc_nodes: vec_from_i32_slice(asc_nodes),
+        disconnected_nodes: vec_from_i32_slice(disconnected_nodes),
+        travel_attrs: Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
+        items: Vec.new<sebbuild.poe_types.LiteralItem>(),
+        skills: Vec.new<sebbuild.poe_types.EquippedSkill>(),
+        jewels: Vec.new<sebbuild.poe_types.JewelRecord>(),
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+}
+
+test "W25A-03: shared Manifold Master paid-passive-count helpers match tree-1.0.0.json" {
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    assert_raw_node_name(raw, NODE_MANIFOLD_MASTER, "Manifold Master")
+
+    // Exact 7 Weapon Mastery raw IDs match live Duelist1 metadata in tree-1.0.0.json.
+    let live_wm = weapon_mastery_node_ids_for_asc(raw, "Duelist1")
+    assert live_wm.len() == 7u64
+    for nid in live_wm.view_of() {
+        assert is_weapon_mastery_raw_id(nid)
+    }
+    assert !is_weapon_mastery_raw_id(NODE_MANIFOLD_MASTER)
+    assert !is_weapon_mastery_raw_id(6789i32)
+
+    let asc_mm: [i32; 1] = [50042i32]
+    let asc_none: [i32; 0] = []
+    let asc_mm_wm: [i32; 2] = [50042i32, 13437i32]
+
+    // With Manifold Master (50042): at most 1 free WM per WS.
+    assert count_free_wm_for_ws_nodes(asc_mm, [13437i32]) == 1u64
+    assert paid_ws_node_count(asc_mm, [13437i32]) == 0u64
+    assert paid_ws_node_count(asc_mm, [13437i32, 13437i32]) == 0u64
+    assert paid_ws_node_count(asc_mm, [13437i32, 32805i32]) == 1u64
+    assert paid_ws_node_count(asc_mm, [13437i32, 100i32, 101i32]) == 2u64
+
+    // Without Manifold Master (50042): no free WM deduction.
+    assert count_free_wm_for_ws_nodes(asc_none, [13437i32]) == 0u64
+    assert paid_ws_node_count(asc_none, [13437i32]) == 1u64
+
+    // When asc_nodes already allocates a WM node, WS free WM allowance is 0.
+    assert count_free_wm_for_ws_nodes(asc_mm_wm, [32805i32]) == 0u64
+    assert paid_ws_node_count(asc_mm_wm, [32805i32]) == 1u64
+
+    // paid_passive_spent_count takes max over WS1/WS2/WS3 with union of shared+ws+disconnected.
+    let st_mm = make_dummy_build_state(
+        [50042i32],
+        [1i32, 2i32],
+        [13437i32, 10i32],
+        [32805i32, 20i32, 21i32],
+        [46444i32, 30i32],
+        [99i32],
+    )
+    // p1 = |{1,2,99,13437,10}| - 1 = 4, p2 = |{1,2,99,32805,20,21}| - 1 = 5, p3 = |{1,2,99,46444,30}| - 1 = 4
+    assert paid_passive_spent_count(st_mm) == 5u64
+
+    let st_no_mm = make_dummy_build_state(
+        [],
+        [1i32, 2i32],
+        [13437i32, 10i32],
+        [32805i32, 20i32, 21i32],
+        [],
+        [99i32],
+    )
+    // No 50042 -> p2 = 6 paid nodes.
+    assert paid_passive_spent_count(st_no_mm) == 6u64
+
+    let st_asc_wm = make_dummy_build_state(
+        [50042i32, 13437i32],
+        [1i32, 2i32],
+        [32805i32, 10i32],
+        [46444i32, 20i32],
+        [],
+        [],
+    )
+    // WM already consumed in asc_nodes -> p1 = 4, p2 = 4.
+    assert paid_passive_spent_count(st_asc_wm) == 4u64
+}
+
+test "W25A-03: pierce, pin, poison, duelist shield/parry overrides, and fragment dead-node rules" {
+    // 1. Stat-line keyword masks for all new rules (consumer vs granter/defensive).
+    assert (compute_stat_line_keyword_mask("+15% [Surpassing] chance to [Pierce|Pierce] a target") & KW_PROJECTILE) != 0u64
+    assert (compute_stat_line_keyword_mask("Arrows [Pierce] an additional Target") & KW_PROJECTILE) != 0u64
+    assert (compute_stat_line_keyword_mask("Projectiles piercing enemies deal 10% more Damage") & KW_PROJECTILE) != 0u64
+
+    assert (compute_stat_line_keyword_mask("15% increased [Pinned|Pin] Buildup") & KW_PIN) != 0u64
+    assert (compute_stat_line_keyword_mask("5% increased Movement Speed if you've [Pinned] an Enemy [Recently]") & KW_PIN) != 0u64
+    assert (compute_stat_line_keyword_mask("15% increased Damage with [Hit|Hits] against [Pinned] Enemies") & KW_PIN) != 0u64
+    assert (compute_stat_line_keyword_mask("[Projectile] Damage builds [Pinned|Pin]") & KW_PIN) == 0u64
+    assert (compute_stat_line_keyword_mask("Physical Hits can Pin enemies") & KW_PIN) == 0u64
+
+    assert (compute_stat_line_keyword_mask("8% increased [Poison] Duration") & KW_POISON) != 0u64
+    assert (compute_stat_line_keyword_mask("12% increased [BuffMagnitude|Magnitude] of [Poison] you inflict") & KW_POISON) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased Damage with [Poison]") & KW_POISON) != 0u64
+    assert (compute_stat_line_keyword_mask("Targets can be affected by +1 of your [Poison|Poisons] at the same time") & KW_POISON) != 0u64
+    assert (compute_stat_line_keyword_mask("25% chance for [Attack|Attacks] to [Maim|Maim] on [Hit] against [Poison|Poisoned] Enemies") & KW_POISON) != 0u64
+    assert (compute_stat_line_keyword_mask("50% chance to [Poison] on [Hit] against Enemies that are not Poisoned") & KW_POISON) == 0u64
+    assert (compute_stat_line_keyword_mask("Immune to [Poison]") & KW_POISON) == 0u64
+    assert (compute_stat_line_keyword_mask("Remove [Poison] on you when you use a Life [Flask]") & KW_POISON) == 0u64
+    assert (compute_stat_line_keyword_mask("15% reduced Poison duration on you") & KW_POISON) == 0u64
+    assert (compute_stat_line_keyword_mask("+20% to Poison Resistance") & KW_POISON) == 0u64
+
+    assert (compute_stat_line_keyword_mask("[Fragment] Skills deal 50% increased Damage") & KW_FRAGMENT) != 0u64
+    assert (compute_stat_line_keyword_mask("[Fragment] Skills have 30% increased [DetonationTime|Detonation Time]") & KW_FRAGMENT) != 0u64
+    assert (compute_stat_line_keyword_mask("[Fragment|Fragments] have a 20% chance to [DetonationTime|Detonate] a second time") & KW_FRAGMENT) != 0u64
+    assert (compute_stat_line_keyword_mask("Grants Skill: <underline>{Fragments Of The Past}") & KW_FRAGMENT) == 0u64
+
+    assert (compute_stat_line_keyword_mask("3% increased [Block] chance") & KW_SHIELD) != 0u64
+    assert (compute_stat_line_keyword_mask("[Attack|Attack] Skills deal 20% increased Damage while holding a [Shield|Shield]") & KW_SHIELD) != 0u64
+    assert (compute_stat_line_keyword_mask("50% increased [Armour], [Evasion] and [EnergyShield|Energy Shield] from Equipped [Shield]") & KW_SHIELD) != 0u64
+    assert (compute_stat_line_keyword_mask("5% increased [ParriedDebuff|Parried Debuff] [BuffMagnitude|Magnitude]") & KW_PARRY) != 0u64
+    assert (compute_stat_line_keyword_mask("15% increased [ParriedDebuff|Parried Debuff] Duration") & KW_PARRY) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased maximum [EnergyShield|Energy Shield]") & KW_SHIELD) == 0u64
+
+    // 2. Default ArchetypeDeadFlags preserves backward compatibility for has_pin, has_poison, has_fragment, has_shield.
+    let f_def = ArchetypeDeadFlags.empty()
+    assert !f_def.has_quiver
+    assert f_def.has_pin
+    assert f_def.has_poison
+    assert f_def.has_fragment
+    assert f_def.has_shield
+    assert (f_def.to_dead_bits() & KW_QUIVER) != 0u64
+    assert (f_def.to_dead_bits() & (KW_PIN | KW_POISON | KW_FRAGMENT | KW_SHIELD)) == 0u64
+
+    // 3. Verify live tree-1.0.0.json nodes (Monk & Duelist).
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+    let monk_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", inv)
+    let monk_kw = build_node_keyword_table(raw, monk_bundle, "Monk")
+    let duelist_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", inv)
+    let duelist_kw = build_node_keyword_table(raw, duelist_bundle, "Duelist")
+
+    assert_raw_node_name(raw, 6789i32, "Projectile Damage")
+    assert_raw_node_name(raw, 42781i32, "Clean Shot")
+    assert_raw_node_name(raw, 44239i32, "Pin Buildup")
+    assert_raw_node_name(raw, 55270i32, "Pin Buildup")
+    assert_raw_node_name(raw, 60083i32, "Pin and Run")
+    assert_raw_node_name(raw, 26565i32, "Poison Duration")
+    assert_raw_node_name(raw, 40024i32, "Poison Duration")
+    assert_raw_node_name(raw, 2091i32, "Poison Duration")
+    assert_raw_node_name(raw, 32094i32, "Congelation")
+
+    // Verify Duelist override IDs exist in skill_overrides map.
+    assert raw.override_to_idx.contains(38496i32)
+    assert raw.override_to_idx.contains(64346i32)
+    assert raw.override_to_idx.contains(10850i32)
+
+    // 3a. Pierce & Projectile: dead when has_projectile == false, alive when true.
+    let f_no_proj = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_no_proj, ["Two Hand Sword"], false, false, false)
+    let dead_no_proj = dead_archetype_node_ids_mask(monk_kw, f_no_proj)
+    assert mask_has_raw(monk_bundle, dead_no_proj, 6789i32)
+    assert mask_has_raw(monk_bundle, dead_no_proj, 42781i32)
+    assert mask_has_raw(monk_bundle, dead_no_proj, 55060i32)
+    assert mask_has_raw(monk_bundle, dead_no_proj, 4534i32)
+    assert mask_has_raw(monk_bundle, dead_no_proj, 7651i32)
+
+    let f_proj = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_proj, ["Two Hand Sword"], false, false, false)
+    f_proj.has_projectile = true
+    let dead_proj = dead_archetype_node_ids_mask(monk_kw, f_proj)
+    assert !mask_has_raw(monk_bundle, dead_proj, 6789i32)
+    assert !mask_has_raw(monk_bundle, dead_proj, 42781i32)
+
+    // 3b. Pin consumers (44239, 55270, 60083) dead only when has_pin == false; granter 7782 stays alive.
+    let f_no_pin = ArchetypeDeadFlags.empty()
+    f_no_pin.has_pin = false
+    let dead_no_pin = dead_archetype_node_ids_mask(monk_kw, f_no_pin)
+    let pin_nodes: [i32; 3] = [44239i32, 55270i32, 60083i32]
+    for nid in pin_nodes {
+        assert !mask_has_raw(monk_bundle, dead_archetype_node_ids_mask(monk_kw, f_def), nid)
+        assert mask_has_raw(monk_bundle, dead_no_pin, nid)
+    }
+    assert !mask_has_raw(monk_bundle, dead_no_pin, 7782i32)
+
+    // 3c. Poison consumers (26565, 40024, 2091) dead only when has_poison == false; defensive 2134 & granter 6088 alive.
+    let f_no_poison = ArchetypeDeadFlags.empty()
+    f_no_poison.has_poison = false
+    let dead_no_poison = dead_archetype_node_ids_mask(monk_kw, f_no_poison)
+    let poison_nodes: [i32; 3] = [26565i32, 40024i32, 2091i32]
+    for nid in poison_nodes {
+        assert !mask_has_raw(monk_bundle, dead_archetype_node_ids_mask(monk_kw, f_def), nid)
+        assert mask_has_raw(monk_bundle, dead_no_poison, nid)
+    }
+    assert !mask_has_raw(monk_bundle, dead_no_poison, 2134i32)
+    assert !mask_has_raw(monk_bundle, dead_no_poison, 6088i32)
+
+    // 3d. Fragment skill passive Congelation (32094) dead only when has_fragment == false.
+    let f_no_frag = ArchetypeDeadFlags.empty()
+    f_no_frag.has_fragment = false
+    let dead_no_frag = dead_archetype_node_ids_mask(monk_kw, f_no_frag)
+    assert !mask_has_raw(monk_bundle, dead_archetype_node_ids_mask(monk_kw, f_def), 32094i32)
+    assert mask_has_raw(monk_bundle, dead_no_frag, 32094i32)
+
+    // 3e. Duelist class-override branch 57039 -> 11037 -> 14572 (overrides 38496, 64346, 10850).
+    let duelist_shield_branch: [i32; 3] = [57039i32, 11037i32, 14572i32]
+    let f_d_2h_no_shield = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_d_2h_no_shield, ["Two Hand Sword"], false, false, false)
+    f_d_2h_no_shield.has_shield = false
+    f_d_2h_no_shield.has_parry = false
+    let dead_d_2h = dead_archetype_node_ids_mask(duelist_kw, f_d_2h_no_shield)
+    for nid in duelist_shield_branch {
+        assert mask_has_raw(duelist_bundle, dead_d_2h, nid)
+    }
+
+    // With shield equipped (even without parry), branch stays alive.
+    let f_d_shield = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_d_shield, ["Sword"], false, false, false)
+    f_d_shield.has_shield = true
+    f_d_shield.has_parry = false
+    let dead_d_shield = dead_archetype_node_ids_mask(duelist_kw, f_d_shield)
+    for nid in duelist_shield_branch {
+        assert !mask_has_raw(duelist_bundle, dead_d_shield, nid)
+    }
+
+    // With parry active (even without shield), branch stays alive.
+    let f_d_parry = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_d_parry, ["Sword"], false, false, false)
+    f_d_parry.has_shield = false
+    f_d_parry.has_parry = true
+    let dead_d_parry = dead_archetype_node_ids_mask(duelist_kw, f_d_parry)
+    for nid in duelist_shield_branch {
+        assert !mask_has_raw(duelist_bundle, dead_d_parry, nid)
     }
 }
