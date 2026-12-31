@@ -3827,9 +3827,22 @@ def _resolve_mastery_export_sets(
 
     extra_me: list[tuple[int, int]] = []
     asc_id = str(getattr(state, "ascendancy_id", "") or "")
+    raw_nodes = tg.load_raw_tree().get("nodes", {})
+    if clean_asc and asc_id:
+        asc_start_nid = next(
+            (
+                str(nid)
+                for nid, nd in raw_nodes.items()
+                if isinstance(nd, Mapping)
+                and bool(nd.get("isAscendancyStart"))
+                and str(nd.get("ascendancyId") or "") == asc_id
+            ),
+            None,
+        )
+        if asc_start_nid and asc_start_nid not in clean_asc:
+            clean_asc = [asc_start_nid, *clean_asc]
     asc_set = set(clean_asc)
     seen_anids: set[int] = set()
-    raw_nodes = tg.load_raw_tree().get("nodes", {})
     for k_raw, v_raw in sorted(asc_choices.items(), key=lambda kv: str(kv[0])):
         k_str = str(k_raw)
         if not (k_str.isdigit() and k_str in asc_set):
@@ -4108,6 +4121,19 @@ def _build_pob_stage_spec(sr: UnifiedStageResult, *, force_ws: int | None = None
             first_primary = primaries[0]
             ordered_eq = [first_primary, *[e for e in ordered_eq if e is not first_primary]]
 
+    ws1_m, ws2_m, _, clean_asc, extra_me = _resolve_mastery_export_sets(st)
+    raw_nodes = tg.load_raw_tree().get("nodes", {})
+    tree_skill_sources: dict[str, str] = {}
+    for nid in (*st.shared_nodes, *clean_asc, *st.disconnected_nodes):
+        nd = raw_nodes.get(str(nid))
+        if not isinstance(nd, Mapping):
+            continue
+        gs = nd.get("grantedSkill")
+        if isinstance(gs, Mapping):
+            gs_nm = str(gs.get("baseType") or gs.get("typeLine") or gs.get("name") or "").strip()
+            if gs_nm:
+                tree_skill_sources.setdefault(gs_nm, f"Tree:{nid}")
+
     pob_skills: list[se.PobSkillSpec] = []
     for idx_sk, eq in enumerate(ordered_eq):
         # When forcing a specific Weapon Set for EHP verification, pin skill #1 exclusively to `force_ws`
@@ -4128,6 +4154,7 @@ def _build_pob_stage_spec(sr: UnifiedStageResult, *, force_ws: int | None = None
                 enabled=eq.enabled,
                 label=eq.name,
                 weapon_sets=sk_ws,
+                source=tree_skill_sources.get(eq.name),
             )
         )
 
@@ -4147,12 +4174,12 @@ def _build_pob_stage_spec(sr: UnifiedStageResult, *, force_ws: int | None = None
         if "Weapon 2 Swap" not in items_pob and "Weapon 2" in items_pob:
             items_pob["Weapon 2 Swap"] = items_pob["Weapon 2"]
 
-    ws1_m, ws2_m, _, clean_asc, extra_me = _resolve_mastery_export_sets(st)
-    ws1_full = list(dict.fromkeys([*st.ws1_nodes, *([ws1_m] if ws1_m else [])]))
-    ws2_full = list(dict.fromkeys([*st.ws2_nodes, *([ws2_m] if ws2_m else [])]))
+    shared_m = [ws1_m] if (ws1_m and ws1_m == ws2_m) else []
+    ws1_full = list(dict.fromkeys([*st.ws1_nodes, *([ws1_m] if (ws1_m and ws1_m != ws2_m) else [])]))
+    ws2_full = list(dict.fromkeys([*st.ws2_nodes, *([ws2_m] if (ws2_m and ws2_m != ws1_m) else [])]))
     # PoB2 v0.27+/0.28.1 reads campaign quest rewards from `isQuestReward=true` tree nodes + <VariantOverride>.
     q_nodes, q_vars = cc.pob2_quest_reward_nodes_and_overrides(st.stage.act_num, st.campaign_choices)
-    all_base_nodes = list(dict.fromkeys([*st.shared_nodes, *clean_asc, *st.disconnected_nodes, *q_nodes]))
+    all_base_nodes = list(dict.fromkeys([*st.shared_nodes, *clean_asc, *shared_m, *st.disconnected_nodes, *q_nodes]))
 
     # Guarantee ordinary XML NEVER emits `useSecondWeaponSet="false"` with a Set-II-only main skill (or vice versa!)
     if force_ws is not None:
@@ -4184,6 +4211,7 @@ def _build_pob_stage_spec(sr: UnifiedStageResult, *, force_ws: int | None = None
         use_second_weapon_set=use_ws2,
         point_budget=sim.effective_passive_budget(st.stage, st.asc_nodes),
         variant_overrides=q_vars,
+        jewel_item_level=min(80, int(st.stage.ilvl_cap)),
     )
 
 

@@ -303,6 +303,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "AscendancyMonk3Start",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "AscendancyMonk3Small9",
       "level_interval": [
         1,

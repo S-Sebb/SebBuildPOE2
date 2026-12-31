@@ -44,6 +44,11 @@ def _swap_skill_supports(
     return tuple(lst)
 
 
+def _replace_ordinary_support(supports: tuple[str, ...], replacement: str) -> tuple[str, ...]:
+    idx = next((i for i, sn in enumerate(supports) if not sim._support_affects_ws_resolution(sn)), len(supports) - 1)
+    return (*supports[:idx], replacement, *supports[idx + 1 :])
+
+
 def _pick_support_pool(max_count: int = 80) -> list[str]:
     all_sups = cat._support_catalog()
     ordinary = [
@@ -91,7 +96,7 @@ def test_support_affects_ws_resolution_and_sig() -> None:
     wc_idx = next(i for i, eq in enumerate(st.skills) if eq.name == "Worldcutter")
     for ord_sn in ("Heavy Swing", "Brutality II", "Heft", "Martial Tempo"):
         if ord_sn in cat._support_catalog() and not sim._support_affects_ws_resolution(ord_sn):
-            new_sups = (*st.skills[wc_idx].supports[:-1], ord_sn)
+            new_sups = _replace_ordinary_support(st.skills[wc_idx].supports, ord_sn)
             assert sim.skills_ws_resolution_sig(_swap_skill_supports(st.skills, wc_idx, new_sups)) == base_sig
 
     # Adding a sensitive support on an active skill changes signature.
@@ -115,8 +120,12 @@ def test_support_swap_delta_fast_path_skips_unaffected_work() -> None:
     wc_idx = next(i for i, eq in enumerate(st.skills) if eq.name == "Worldcutter")
     ev_idx = next(i for i, eq in enumerate(st.skills) if eq.name == "Eviscerate")
 
-    ws2_swap = _swap_skill_supports(st.skills, wc_idx, (*st.skills[wc_idx].supports[:-1], "Heavy Swing"))
-    ws1_swap = _swap_skill_supports(st.skills, ev_idx, (*st.skills[ev_idx].supports[:-1], "Execute II"))
+    ws2_swap = _swap_skill_supports(
+        st.skills, wc_idx, _replace_ordinary_support(st.skills[wc_idx].supports, "Heavy Swing")
+    )
+    ws1_swap = _swap_skill_supports(
+        st.skills, ev_idx, _replace_ordinary_support(st.skills[ev_idx].supports, "Execute II")
+    )
 
     orig_tl = sim.simulate_timeline
     orig_rws = sim.resolve_character_stats
@@ -267,7 +276,7 @@ def test_support_swap_delta_parity_150_plus_and_speedup() -> None:
     sa_idx = next(i for i, eq in enumerate(chay_st_raw.skills) if eq.name == "Shadow Assault")
     bn_idx = next(i for i, eq in enumerate(chay_st_raw.skills) if eq.name == "Blade of Night")
     je_ord_swap = _swap_skill_supports(
-        chay_st_raw.skills, sa_idx, (*chay_st_raw.skills[sa_idx].supports[:-1], "Heavy Swing")
+        chay_st_raw.skills, sa_idx, _replace_ordinary_support(chay_st_raw.skills[sa_idx].supports, "Heavy Swing")
     )
     with patch.object(sim, "resolve_character_stats", wraps=sim.resolve_character_stats) as rws_spy:
         r_je_d = sim.evaluate_support_swap_delta(chay_ctx_raw, je_ord_swap)
@@ -305,14 +314,18 @@ def test_support_swap_delta_parity_150_plus_and_speedup() -> None:
     for k, sn in enumerate(sup_pool[:25] + high_attr_sups[:4] + lineage_sups[:4] + fallback_sups[:6]):
         _check(
             chay_ctx,
-            _swap_skill_supports(chay_st_no_je.skills, sa_idx, (*chay_st_no_je.skills[sa_idx].supports[:-1], sn)),
+            _swap_skill_supports(
+                chay_st_no_je.skills, sa_idx, _replace_ordinary_support(chay_st_no_je.skills[sa_idx].supports, sn)
+            ),
             f"chay_fast_sa_{sn}",
             timed=(k < 15),
         )
     for k, sn in enumerate(sup_pool[15:35] + high_attr_sups[:4]):
         _check(
             chay_ctx,
-            _swap_skill_supports(chay_st_no_je.skills, bn_idx, (*chay_st_no_je.skills[bn_idx].supports[:-1], sn)),
+            _swap_skill_supports(
+                chay_st_no_je.skills, bn_idx, _replace_ordinary_support(chay_st_no_je.skills[bn_idx].supports, sn)
+            ),
             f"chay_fast_bn_{sn}",
             timed=(k < 10),
         )

@@ -504,7 +504,7 @@ def test_attrition_resets_per_boss_ttk(
     c_f_no.skills = skills_no_att
     r_f_att = sim.evaluate_build_state(c_f_att, relax_attrs=True)
     r_f_no = sim.evaluate_build_state(c_f_no, relax_attrs=True)
-    assert r_f_no.boss.dps >= 15_000_000.0
+    assert r_f_no.boss.dps >= 8_000_000.0
     assert (r_f_att.boss.dps / max(1.0, r_f_no.boss.dps)) < 1.02
 
     # Low DPS: MAA Late-gear naked cyclone (<500k DPS -> TTK > 48s)

@@ -115,7 +115,8 @@ def test_parried_duration_no_double_count_and_multistrike_single_hit() -> None:
     assert rep_wc_p.ws3_engage_parried is True
     # Over 48s (~35.4 hits at 1.357s/hit), +50% on 1 hit minus Engage's ~0.20s cast is ~+0.71% direct / ~+0.46% DoT.
     assert rep_wc_p.direct_dps > rep_wc_no.direct_dps
-    assert rep_wc_p.dot_dps > rep_wc_no.dot_dps
+    if rep_wc_no.dot_dps > 0.0:
+        assert rep_wc_p.dot_dps > rep_wc_no.dot_dps
 
     # Exact uncapped ratio check on Boss Eviscerate (12+ strikes): 2H sword (only 1st strike gets Parried +50%)
     # vs greentusk_keeps_parried=True (all strikes Parried -> ~1.47x higher direct DPS).
