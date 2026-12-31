@@ -317,7 +317,8 @@ priv fn fmt_num_compact(v: f64) -> str {
     out.to_str() ?? "0"
 }
 
-// Replace PoE2DB `(lo—hi)` / `(lo–hi)` / `(lo-hi)` roll ranges with their midpoint.
+// Replace PoE2DB `(lo—hi)` / `(lo–hi)` / `(lo-hi)` roll ranges with their quantized midpoint
+// (integer floor when both bounds are integers, 2-decimal round otherwise, matching poe_items policy).
 priv fn replace_paren_ranges(raw: str) -> str {
     let n = raw.len()
     let out = std.bytes.Bytes.with_capacity(n)
@@ -364,7 +365,8 @@ priv fn replace_paren_ranges(raw: str) -> str {
                     let hi_o = parse_f64_simple(slice_str(raw, hi_start, hi_end))
                     match (lo_o, hi_o) {
                         (.Some(lo), .Some(hi)) => {
-                            out.push_str(fmt_num_compact((lo + hi) * 0.5))
+                            let val = sebbuild.poe_items.quantize_mod_roll(lo, hi, 0.5)
+                            out.push_str(fmt_num_compact(val))
                             i = j + 1u64
                             continue
                         }

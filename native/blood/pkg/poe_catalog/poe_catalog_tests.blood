@@ -1285,3 +1285,80 @@ test "R22 Code 3 #1: mixed dual-wield rejected for matched-pair Dual skills whil
     assert !skill_weapon_requirements_ok(cyc_loaded, cls_w2.view_of(), dw_w2)
     assert !skill_weapon_requirements_ok(dup_loaded, cls_w2.view_of(), dw_w2)
 }}
+
+priv fn base_implicit_stat_sum(b: sebbuild.poe_types.BaseItemDef, id: u16) -> f64 {
+    let total = 0.0
+    for d in b.implicit_effects {
+        if d.id == id {
+            total = total + d.val
+        }
+    }
+    total
+}
+
+test "R24 MAA 2 #2: integer-bounded base implicits quantize midpoint to integer and decimal bounds preserve decimals" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+
+    // Pearlescent Amulet: +(7-10)% to all Elemental Resistances -> floor(8.5) = 8 (never +8.5%)
+    let pearl_opt = get_base_def(cat, "Pearlescent Amulet")
+    assert pearl_opt is .Some(_)
+    let pearl = pearl_opt ?? default_base_def("", "", 0i32)
+    assert pearl.implicit_lines.len() == 1u64
+    assert pearl.implicit_lines[0] == "+8% to all Elemental Resistances"
+    assert base_implicit_stat_sum(pearl, sebbuild.poe_types.STAT_FIRE_RES) == 8.0
+    assert base_implicit_stat_sum(pearl, sebbuild.poe_types.STAT_COLD_RES) == 8.0
+    assert base_implicit_stat_sum(pearl, sebbuild.poe_types.STAT_LIGHT_RES) == 8.0
+
+    // Other odd-sum integer-bounded implicits also floor cleanly (matches poe_items.quantize_mod_roll)
+    assert replace_paren_ranges("(6-15)% increased Rarity of Items found") == "10% increased Rarity of Items found"
+    assert replace_paren_ranges("+(10-15) to Strength") == "+12 to Strength"
+    assert replace_paren_ranges("+(7-10) to Maximum Rage") == "+8 to Maximum Rage"
+    assert replace_paren_ranges("Adds (6-9) to (11-15) Physical Damage to Attacks") == "Adds 7 to 13 Physical Damage to Attacks"
+
+    // Genuine decimal bounds in bases_1.0.json preserve decimal precision
+    assert replace_paren_ranges("Regenerate (1.5-3)% of maximum Life per second") == "Regenerate 2.25% of maximum Life per second"
+    assert replace_paren_ranges("Flasks gain (0.25-0.33) charges per Second") == "Flasks gain 0.29 charges per Second"
+    assert replace_paren_ranges("Regenerate (1.5-2.5)% of maximum Life per second") == "Regenerate 2% of maximum Life per second"
+
+    let gold_opt = get_base_def(cat, "Gold Ring")
+    assert gold_opt is .Some(_)
+    let gold = gold_opt ?? default_base_def("", "", 0i32)
+    assert gold.implicit_lines.len() == 1u64
+    assert gold.implicit_lines[0] == "10% increased Rarity of Items found"
+
+    let amber_opt = get_base_def(cat, "Amber Amulet")
+    assert amber_opt is .Some(_)
+    let amber = amber_opt ?? default_base_def("", "", 0i32)
+    assert amber.implicit_lines.len() == 1u64
+    assert amber.implicit_lines[0] == "+12 to Strength"
+    assert base_implicit_stat_sum(amber, sebbuild.poe_types.STAT_STR) == 12.0
+
+    let fine_opt = get_base_def(cat, "Fine Belt")
+    assert fine_opt is .Some(_)
+    let fine = fine_opt ?? default_base_def("", "", 0i32)
+    let found_fine_dec = false
+    for ln in fine.implicit_lines {
+        if ln == "Flasks gain 0.29 charges per Second" {
+            found_fine_dec = true
+        }
+    }
+    assert found_fine_dec
+
+    let ornate_opt = get_base_def(cat, "Ornate Plate")
+    assert ornate_opt is .Some(_)
+    let ornate = ornate_opt ?? default_base_def("", "", 0i32)
+    let found_ornate = false
+    for ln in ornate.implicit_lines {
+        if ln == "Regenerate 2% of maximum Life per second" {
+            found_ornate = true
+        }
+    }
+    assert found_ornate
+
+    // Zero `.5` fractional integer implicits across all loaded bases
+    for b in cat.bases {
+        for ln in b.implicit_lines {
+            assert !std.text.contains(ln, ".5")
+        }
+    }
+}}
