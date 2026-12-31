@@ -28,6 +28,7 @@ pub struct PobSkillSpec {
     pub is_attack: bool = true,
     pub source: str = "",
     pub slot: str = "",
+    pub triggered_by: str = "",
 }
 
 pub struct PobItemEntry {
@@ -407,6 +408,33 @@ pub fn select_ordered_pob_skills(skills: [PobSkillSpec], force_ws: i32) -> Vec<P
     }
 }
 
+fn find_meta_host_index(ordered: [PobSkillSpec], child_idx: u64) -> Option<u64> {
+    let child = ordered[child_idx].clone()
+    let trig_key = sebbuild.poe_types.norm_key(child.triggered_by)
+    if trig_key.is_empty() || !child.enabled {
+        return .None
+    }
+    let child_ws = child.weapon_sets_mask & 3u8
+    let n = ordered.len()
+    for hi in 0u64..n {
+        if hi == child_idx { continue }
+        let host = ordered[hi].clone()
+        if !host.enabled { continue }
+        // Prevent chained/cyclic absorption.
+        if !sebbuild.poe_types.norm_key(host.triggered_by).is_empty() { continue }
+        if sebbuild.poe_types.norm_key(host.name) != trig_key { continue }
+        let host_ws = host.weapon_sets_mask & 3u8
+        if (host_ws & child_ws) == 0u8 { continue }
+        return .Some(hi)
+    }
+    .None
+}
+
+fn gem_dedup_key(name: str, gem_id: str) -> str {
+    let id_k = sebbuild.poe_types.norm_key(gem_id)
+    if !id_k.is_empty() { id_k } else { sebbuild.poe_types.norm_key(name) }
+}
+
 // ---------------------------------------------------------------------------
 // FIX W13 Bug #6: move (ws1_reg & ws2_reg) into shared_reg before effective_pts
 // ---------------------------------------------------------------------------
@@ -613,11 +641,26 @@ pub fn build_pob2_xml_with_weapon_sets(
         let st = stages[sidx].clone()
         let stage_slot_map = slot_item_maps[sidx].clone()
         let ordered = select_ordered_pob_skills(st.skills.view_of(), st.force_ws)
+        let ord_len = ordered.len()
+        // Resolve triggered skills (e.g. Despair with triggered_by="Blasphemy") into their
+        // matching enabled Meta gem's <Skill> group within the same SkillSet & weapon set.
+        let parent_of = Vec.new<Option<u64>>()
+        let absorbed = Set.new<u64>()
+        let has_children = Set.new<u64>()
+        for sk_i in 0u64..ord_len {
+            let p_opt = find_meta_host_index(ordered.view_of(), sk_i)
+            parent_of.push(p_opt)
+            if p_opt is .Some(hi) {
+                let _ = absorbed.insert(sk_i)
+                let _ = has_children.insert(hi)
+            }
+        }
         out.push_str("    <SkillSet")
         push_attr_i64(mut out, "id", (sidx + 1u64).to_i64())
         push_attr(mut out, "title", st.title)
         out.push_str(">\n")
-        for sk_i in 0u64..ordered.len() {
+        for sk_i in 0u64..ord_len {
+            if absorbed.contains(sk_i) { continue }
             let sk = ordered[sk_i].clone()
             let orig_mask = sk.weapon_sets_mask & 3u8
             let eff_mask = if st.force_ws == 1i32 && sk_i == 0u64 && sk.is_primary_eligible && (orig_mask & 1u8) != 0u8 {
@@ -658,14 +701,63 @@ pub fn build_pob2_xml_with_weapon_sets(
             push_attr_i64(mut out, "quality", sk.quality.to_i64())
             push_attr_bool(mut out, "enabled", sk.enabled)
             out.push_str(" />\n")
-            for sup in sk.supports {
-                out.push_str("        <Gem")
-                push_attr(mut out, "nameSpec", sup.name)
-                push_attr(mut out, "gemId", normalize_support_gem_id(sup.gem_id))
-                push_attr_i64(mut out, "level", 1i64)
-                push_attr_i64(mut out, "quality", 0i64)
-                push_attr_bool(mut out, "enabled", sup.enabled && sk.enabled)
-                out.push_str(" />\n")
+            if has_children.contains(sk_i) {
+                let emitted_gems = Set.new<str>()
+                let _ = emitted_gems.insert(gem_dedup_key(sk.name, sk.gem_id))
+                for sup in sk.supports {
+                    let norm_id = normalize_support_gem_id(sup.gem_id)
+                    let gkey = gem_dedup_key(sup.name, norm_id)
+                    if emitted_gems.insert(gkey) {
+                        out.push_str("        <Gem")
+                        push_attr(mut out, "nameSpec", sup.name)
+                        push_attr(mut out, "gemId", norm_id)
+                        push_attr_i64(mut out, "level", 1i64)
+                        push_attr_i64(mut out, "quality", 0i64)
+                        push_attr_bool(mut out, "enabled", sup.enabled && sk.enabled)
+                        out.push_str(" />\n")
+                    }
+                }
+                for ci in 0u64..ord_len {
+                    let is_child = match parent_of[ci] {
+                        .Some(hi) => hi == sk_i,
+                        .None => false,
+                    }
+                    if !is_child { continue }
+                    let child = ordered[ci].clone()
+                    let ckey = gem_dedup_key(child.name, child.gem_id)
+                    if emitted_gems.insert(ckey) {
+                        out.push_str("        <Gem")
+                        push_attr(mut out, "nameSpec", child.name)
+                        push_attr(mut out, "gemId", child.gem_id)
+                        push_attr_i64(mut out, "level", child.level.to_i64())
+                        push_attr_i64(mut out, "quality", child.quality.to_i64())
+                        push_attr_bool(mut out, "enabled", child.enabled && sk.enabled)
+                        out.push_str(" />\n")
+                    }
+                    for csup in child.supports {
+                        let norm_cid = normalize_support_gem_id(csup.gem_id)
+                        let cskey = gem_dedup_key(csup.name, norm_cid)
+                        if emitted_gems.insert(cskey) {
+                            out.push_str("        <Gem")
+                            push_attr(mut out, "nameSpec", csup.name)
+                            push_attr(mut out, "gemId", norm_cid)
+                            push_attr_i64(mut out, "level", 1i64)
+                            push_attr_i64(mut out, "quality", 0i64)
+                            push_attr_bool(mut out, "enabled", csup.enabled && child.enabled && sk.enabled)
+                            out.push_str(" />\n")
+                        }
+                    }
+                }
+            } else {
+                for sup in sk.supports {
+                    out.push_str("        <Gem")
+                    push_attr(mut out, "nameSpec", sup.name)
+                    push_attr(mut out, "gemId", normalize_support_gem_id(sup.gem_id))
+                    push_attr_i64(mut out, "level", 1i64)
+                    push_attr_i64(mut out, "quality", 0i64)
+                    push_attr_bool(mut out, "enabled", sup.enabled && sk.enabled)
+                    out.push_str(" />\n")
+                }
             }
             out.push_str("      </Skill>\n")
         }

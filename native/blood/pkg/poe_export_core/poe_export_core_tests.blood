@@ -2351,3 +2351,211 @@ test "W26A-07 R22 Code 4 #1: Undying Hate formats all 18 desecrated mods canonic
     assert !xml_4.contains("small_minion_damage")
     assert !xml_4.contains("small_ele_ailment_threshold")
 }
+
+fn count_substr(haystack: str, needle: str) -> i32 {
+    if needle.is_empty() { return 0i32 }
+    let hb = std.bytes.of_str(haystack)
+    let nb = std.bytes.of_str(needle)
+    let hl = hb.len()
+    let nl = nb.len()
+    if nl > hl { return 0i32 }
+    let count: i32 = 0i32
+    let i: u64 = 0u64
+    while i + nl <= hl {
+        let matched = true
+        for j in 0u64..nl {
+            if hb[i + j] != nb[j] {
+                matched = false
+                break
+            }
+        }
+        if matched {
+            count = count + 1i32
+            i = i + nl
+        } else {
+            i = i + 1u64
+        }
+    }
+    count
+}
+
+test "W27A-07: lineage support gemIds match supports_1.0.1.json all_metadata_ids" {
+    // R23 MAA 2 #1: Uul-Netol's Embrace uses singular Gem path (supports_1.0.1.json:42446)
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemUulNetolsEmbraceSupport") == "Metadata/Items/Gem/SupportGemUulNetolsEmbrace"
+    // All 25 other fixed lineage support gemIds (20 Gem/ path + 6 renamed basenames)
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemAmanamusTitheSupport") == "Metadata/Items/Gem/SupportGemAmanamusTithe"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemAmmoConservationSupportFour") == "Metadata/Items/Gem/SupportGemAmmoConservationFour"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemArakaalisLustSupport") == "Metadata/Items/Gem/SupportGemArakaalisLust"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemBreachlordsAmalgamSupport") == "Metadata/Items/Gem/SupportGemBreachlordsAmalgam"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemCathasBrillianceSupport") == "Metadata/Items/Gem/SupportGemCathasBrilliance"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemCirelsCultivationSupport") == "Metadata/Items/Gem/SupportGemGreatwood"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemCombatReloadSupport") == "Metadata/Items/Gem/SupportGemCombatReload"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDoedresUndoingSupport") == "Metadata/Items/Gem/SupportGemDoedresUndoing"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemEshsRadianceSupport") == "Metadata/Items/Gem/SupportGemEshsRadiance"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemFlukeSupportTwo") == "Metadata/Items/Gem/SupportGemFlukeTwo"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemHardyTotemsSupportThree") == "Metadata/Items/Gem/SupportGemHardyTotemsThree"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemHayoxisFulminationSupport") == "Metadata/Items/Gem/SupportGemHayoxisFulmination"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemHelbrymsHideSupport") == "Metadata/Items/Gem/SupportGemHelbrymsHide"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemKulemaksDominionSupport") == "Metadata/Items/Gem/SupportGemKulemaksDominion"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemKurgalsLeashSupport") == "Metadata/Items/Gem/SupportGemKurgalsLeash"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemLundarasGaleSupport") == "Metadata/Items/Gem/SupportGemLundarasGale"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemMorganasTempestSupport") == "Metadata/Items/Gem/SupportGemMorganasTempest"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemPrototypeSeventeenSupport") == "Metadata/Items/Gem/SupportGemPrototypeSeventeen"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemRomirasRequitalSupport") == "Metadata/Items/Gem/SupportGemRomirasRequital"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemTacatisIreSupport") == "Metadata/Items/Gem/SupportGemTacatisIre"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemTangmazusThuribleSupport") == "Metadata/Items/Gem/SupportGemTangmazusThurible"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemTecrodsRevengeSupport") == "Metadata/Items/Gem/SupportGemTecrodsRevenge"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemTrickstersShardSupport") == "Metadata/Items/Gem/SupportGemTrickstersShard"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemVarashtasBlessingSupport") == "Metadata/Items/Gem/SupportGemVarashtasBlessing"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemViridisLeadSupport") == "Metadata/Items/Gems/SupportGemLineageViridisLead"
+}
+
+test "W27A-07: Meta-gem socket grouping folds triggered curse inside Blasphemy Skill group" {
+    // 1. Triggered Despair (triggered_by="Blasphemy") folds inside Blasphemy's single <Skill> group
+    //    and deduplicates shared supports (Clarity I appears once even when listed on both).
+    let st_grouped = PobStageSpec {
+        title: "Endgame Grouped",
+        char_level: 90i32,
+        class_id: 1i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Blasphemy",
+                gem_id: "Metadata/Items/Gems/SkillGemBlasphemy",
+                level: 20i32,
+                quality: 20i32,
+                supports: [
+                    PobGemSpec { name: "Clarity I", gem_id: "Metadata/Items/Gems/SkillGemClaritySupport" },
+                ],
+                weapon_sets_mask: 3u8,
+            },
+            PobSkillSpec {
+                name: "Despair",
+                gem_id: "Metadata/Items/Gems/SkillGemDespair",
+                level: 19i32,
+                quality: 10i32,
+                supports: [
+                    PobGemSpec { name: "Clarity I", gem_id: "Metadata/Items/Gems/SupportGemClarity" },
+                    PobGemSpec { name: "Heightened Curse", gem_id: "Metadata/Items/Gems/SkillGemCurseEffectSupport" },
+                ],
+                weapon_sets_mask: 3u8,
+                triggered_by: "Blasphemy",
+            },
+        ],
+    }
+    let opts = PobXmlOptions {
+        class_name: "Witch",
+        ascend_class_name: "",
+    }
+    let .Ok(xml_grouped) = build_pob2_xml_with_weapon_sets([st_grouped], opts) else {
+        assert false
+        return ()
+    }
+    assert count_substr(xml_grouped, "<Skill ") == 1i32
+    assert count_substr(xml_grouped, "</Skill>") == 1i32
+    assert xml_grouped.contains("label=\"Blasphemy\"")
+    assert !xml_grouped.contains("label=\"Despair\"")
+    assert xml_grouped.contains("<Gem nameSpec=\"Blasphemy\" gemId=\"Metadata/Items/Gems/SkillGemBlasphemy\" level=\"20\" quality=\"20\" enabled=\"true\" />")
+    assert xml_grouped.contains("<Gem nameSpec=\"Despair\" gemId=\"Metadata/Items/Gems/SkillGemDespair\" level=\"19\" quality=\"10\" enabled=\"true\" />")
+    assert count_substr(xml_grouped, "gemId=\"Metadata/Items/Gems/SupportGemClarity\"") == 1i32
+    assert xml_grouped.contains("<Gem nameSpec=\"Heightened Curse\" gemId=\"Metadata/Items/Gems/SupportGemHeightenedCurse\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+
+    // 2. Untriggered Despair (default triggered_by="") remains in its own separate <Skill> group.
+    let st_separate = PobStageSpec {
+        title: "Endgame Separate",
+        char_level: 90i32,
+        class_id: 1i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Blasphemy",
+                gem_id: "Metadata/Items/Gems/SkillGemBlasphemy",
+                level: 20i32,
+                quality: 20i32,
+                weapon_sets_mask: 3u8,
+            },
+            PobSkillSpec {
+                name: "Despair",
+                gem_id: "Metadata/Items/Gems/SkillGemDespair",
+                level: 19i32,
+                quality: 10i32,
+                weapon_sets_mask: 3u8,
+            },
+        ],
+    }
+    let .Ok(xml_separate) = build_pob2_xml_with_weapon_sets([st_separate], opts) else {
+        assert false
+        return ()
+    }
+    assert count_substr(xml_separate, "<Skill ") == 2i32
+    assert xml_separate.contains("label=\"Blasphemy\"")
+    assert xml_separate.contains("label=\"Despair\"")
+
+    // 3. Unmatched triggered_by (host disabled or absent) and non-overlapping weapon set keep separate <Skill> groups.
+    let st_unmatched = PobStageSpec {
+        title: "Endgame Unmatched",
+        char_level: 90i32,
+        class_id: 1i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Blasphemy",
+                gem_id: "Metadata/Items/Gems/SkillGemBlasphemy",
+                level: 20i32,
+                quality: 20i32,
+                enabled: false,
+                weapon_sets_mask: 3u8,
+            },
+            PobSkillSpec {
+                name: "Despair",
+                gem_id: "Metadata/Items/Gems/SkillGemDespair",
+                level: 19i32,
+                quality: 10i32,
+                weapon_sets_mask: 3u8,
+                triggered_by: "Blasphemy",
+            },
+        ],
+    }
+    let .Ok(xml_unmatched) = build_pob2_xml_with_weapon_sets([st_unmatched], opts) else {
+        assert false
+        return ()
+    }
+    assert count_substr(xml_unmatched, "<Skill ") == 1i32
+    assert xml_unmatched.contains("label=\"Despair\"")
+
+    // 4. Non-overlapping weapon sets (Blasphemy WS1-only vs Despair WS2-only) remain separate.
+    let st_ws_split = PobStageSpec {
+        title: "Endgame WS Split",
+        char_level: 90i32,
+        class_id: 1i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Blasphemy",
+                gem_id: "Metadata/Items/Gems/SkillGemBlasphemy",
+                level: 20i32,
+                quality: 20i32,
+                weapon_sets_mask: 1u8,
+            },
+            PobSkillSpec {
+                name: "Despair",
+                gem_id: "Metadata/Items/Gems/SkillGemDespair",
+                level: 19i32,
+                quality: 10i32,
+                weapon_sets_mask: 2u8,
+                triggered_by: "Blasphemy",
+            },
+        ],
+    }
+    let .Ok(xml_ws_split) = build_pob2_xml_with_weapon_sets([st_ws_split], opts) else {
+        assert false
+        return ()
+    }
+    assert count_substr(xml_ws_split, "<Skill ") == 2i32
+    assert xml_ws_split.contains("label=\"Blasphemy\"")
+    assert xml_ws_split.contains("label=\"Despair\"")
+}
