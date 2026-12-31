@@ -1165,3 +1165,165 @@ test "W16A-07 socket_count synced on augmented items and Oro's Sacrifice preserv
         assert !oro.implicit_lines_override.is_empty()
     }
 }}
+
+test "W17A-10 dynamic flasks, Oasis no-charms, Act 2 quest +1 charm, Mageblood 3-charm & amplified lines" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+
+    // 1. Dynamic datamined Flask base selection: Lv 16 -> Grand, Lv 30 -> Colossal, Lv 60+ -> Ultimate.
+    let (lf16, r_lf16) = select_stage_flask_base(db, .LifeFlask1, 16i32)
+    let (mf16, r_mf16) = select_stage_flask_base(db, .ManaFlask1, 16i32)
+    assert lf16 == "Grand Life Flask"
+    assert r_lf16 == 16i32
+    assert mf16 == "Grand Mana Flask"
+    assert r_mf16 == 16i32
+
+    let (lf30, r_lf30) = select_stage_flask_base(db, .LifeFlask1, 30i32)
+    let (mf30, r_mf30) = select_stage_flask_base(db, .ManaFlask1, 30i32)
+    assert lf30 == "Colossal Life Flask"
+    assert r_lf30 == 30i32
+    assert mf30 == "Colossal Mana Flask"
+    assert r_mf30 == 30i32
+
+    let (lf60, r_lf60) = select_stage_flask_base(db, .LifeFlask1, 60i32)
+    let (mf60, r_mf60) = select_stage_flask_base(db, .ManaFlask1, 60i32)
+    assert lf60 == "Ultimate Life Flask"
+    assert r_lf60 == 60i32
+    assert mf60 == "Ultimate Mana Flask"
+    assert r_mf60 == 60i32
+
+    let st16 = make_stage(2i32, "Act 2", .Campaign, 16i32, 16i32, .None)
+    let items16 = assemble_stage_items(cat, db, udb, econ, spec, st16, AssembleParams { archetype: "ev_es" })
+    if get_item_by_slot(items16.view_of(), .LifeFlask1) is .Some(lf) {
+        assert lf.base_name == "Grand Life Flask"
+    } else {
+        assert false
+    }
+    if get_item_by_slot(items16.view_of(), .ManaFlask1) is .Some(mf) {
+        assert mf.base_name == "Grand Mana Flask"
+    } else {
+        assert false
+    }
+
+    let st30 = make_stage(3i32, "Act 3", .Campaign, 30i32, 30i32, .None)
+    let items30 = assemble_stage_items(cat, db, udb, econ, spec, st30, AssembleParams { archetype: "ev_es" })
+    if get_item_by_slot(items30.view_of(), .LifeFlask1) is .Some(lf) {
+        assert lf.base_name == "Colossal Life Flask"
+    } else {
+        assert false
+    }
+    if get_item_by_slot(items30.view_of(), .ManaFlask1) is .Some(mf) {
+        assert mf.base_name == "Colossal Mana Flask"
+    } else {
+        assert false
+    }
+
+    // 2. Act 2 quest +1 charm slot and Oasis (25100: Cannot use Charms).
+    let belt_1 = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Rare, name: "SingleSlot", base_name: "Invoking Belt",
+        implicit_lines_override: ["Has 1 Charm Slot"],
+    }
+    let st_act1 = make_stage(1i32, "Act 1", .Campaign, 10i32, 12i32, .None)
+    let st_act2 = make_stage(2i32, "Act 2", .Campaign, 25i32, 25i32, .None)
+    let base_st = empty_state(move [sebbuild.poe_gear_synth.clone_literal_item(belt_1)])
+    assert effective_charm_slot_capacity(cat, belt_1, st_act1, base_st) == 1i32
+    assert effective_charm_slot_capacity(cat, belt_1, st_act2, base_st) == 2i32
+
+    let st_act2_synced = sync_stage_charms_for_state(base_st, st_act2, cat, db)
+    assert get_item_by_slot(st_act2_synced.items.view_of(), .Charm1) is .Some(_)
+    assert get_item_by_slot(st_act2_synced.items.view_of(), .Charm2) is .Some(_)
+    assert get_item_by_slot(st_act2_synced.items.view_of(), .Charm3) is .None
+
+    // Oasis in any of shared_nodes / ws1_nodes / ws2_nodes / ws3_nodes strips all charms (0).
+    let oasis_shared = clone_build_state(st_act2_synced)
+    oasis_shared.shared_nodes.push(KEYSTONE_OASIS_NODE_ID)
+    assert effective_charm_slot_capacity(cat, belt_1, st_act2, oasis_shared) == 0i32
+    let oasis_stripped = sync_stage_charms_for_state(oasis_shared, st_act2, cat, db)
+    assert get_item_by_slot(oasis_stripped.items.view_of(), .Charm1) is .None
+    assert get_item_by_slot(oasis_stripped.items.view_of(), .Charm2) is .None
+    assert get_item_by_slot(oasis_stripped.items.view_of(), .Charm3) is .None
+
+    let oasis_ws1 = clone_build_state(st_act2_synced)
+    oasis_ws1.ws1_nodes.push(KEYSTONE_OASIS_NODE_ID)
+    assert effective_charm_slot_capacity(cat, belt_1, st_act2, oasis_ws1) == 0i32
+
+    let oasis_ws2 = clone_build_state(st_act2_synced)
+    oasis_ws2.ws2_nodes.push(KEYSTONE_OASIS_NODE_ID)
+    assert effective_charm_slot_capacity(cat, belt_1, st_act2, oasis_ws2) == 0i32
+
+    let oasis_ws3 = clone_build_state(st_act2_synced)
+    oasis_ws3.ws3_nodes.push(KEYSTONE_OASIS_NODE_ID)
+    assert effective_charm_slot_capacity(cat, belt_1, st_act2, oasis_ws3) == 0i32
+
+    // 3. Mageblood 3-charm refill via sync_stage_charms_for_state and amplified unique_lines surviving finalize_item.
+    let chase = make_stage(10i32, "Chase", .Chase, 95i32, 82i32, .None)
+    let mb_legs: [str; 4] = ["Diamond", "Diamond", "Silver", "Bismuth"]
+    let mb_opt = build_unified_mageblood(udb, .Chase, .Belt, mb_legs)
+    assert mb_opt is .Some(_)
+    if mb_opt is .Some(mb) {
+        let has_crit = false
+        let has_spd = false
+        let has_res = false
+        for ln in mb.unique_lines {
+            if ln == "105% increased Critical Hit Chance" { has_crit = true }
+            if ln == "42% increased Skill Speed" { has_spd = true }
+            if ln == "+63% to all Elemental Resistances" { has_res = true }
+        }
+        assert has_crit
+        assert has_spd
+        assert has_res
+
+        let mb_for_fin = sebbuild.poe_gear_synth.clone_literal_item(mb)
+        let mb_fin = sebbuild.poe_items.finalize_item(db, mut mb_for_fin, mb.req_lv, false)?
+        let fin_crit = 0.0
+        let fin_spd = 0.0
+        let fin_fire = 0.0
+        let fin_cold = 0.0
+        let fin_light = 0.0
+        for sd in mb_fin.global_stats {
+            if sd.id == sebbuild.poe_types.STAT_CRIT_CHANCE_INC { fin_crit = sd.val }
+            if sd.id == sebbuild.poe_types.STAT_SKILL_SPEED { fin_spd = sd.val }
+            if sd.id == sebbuild.poe_types.STAT_FIRE_RES { fin_fire = sd.val }
+            if sd.id == sebbuild.poe_types.STAT_COLD_RES { fin_cold = sd.val }
+            if sd.id == sebbuild.poe_types.STAT_LIGHT_RES { fin_light = sd.val }
+        }
+        assert std.f64.abs(fin_crit - 105.0) < 1e-6
+        assert std.f64.abs(fin_spd - 42.0) < 1e-6
+        assert std.f64.abs(fin_fire - 63.0) < 1e-6
+        assert std.f64.abs(fin_cold - 63.0) < 1e-6
+        assert std.f64.abs(fin_light - 63.0) < 1e-6
+
+        // Swapping to Mageblood refills all 3 charm slots with distinct charms.
+        let mb_st = empty_state(move [sebbuild.poe_gear_synth.clone_literal_item(mb)])
+        assert effective_charm_slot_capacity(cat, mb, chase, mb_st) == 3i32
+        let mb_synced = sync_stage_charms_for_state(mb_st, chase, cat, db)
+        let mc1 = get_item_by_slot(mb_synced.items.view_of(), .Charm1)
+        let mc2 = get_item_by_slot(mb_synced.items.view_of(), .Charm2)
+        let mc3 = get_item_by_slot(mb_synced.items.view_of(), .Charm3)
+        assert mc1 is .Some(_)
+        assert mc2 is .Some(_)
+        assert mc3 is .Some(_)
+        if mc1 is .Some(a) && mc2 is .Some(b) && mc3 is .Some(c) {
+            assert a.base_name != b.base_name
+            assert a.base_name != c.base_name
+            assert b.base_name != c.base_name
+        }
+    }
+
+    // 4. Verify Sulphur legacy scales Damage (60% -> 84%) while keeping "2.5 metres" unscaled.
+    let sulph_legs: [str; 4] = ["Sulphur", "Sulphur", "Diamond", "Silver"]
+    if build_unified_mageblood(udb, .Chase, .Belt, sulph_legs) is .Some(sm) {
+        let saw_sulph = false
+        for ln in sm.unique_lines {
+            if std.text.contains(ln, "84% increased Damage") && std.text.contains(ln, "2.5 metres") {
+                saw_sulph = true
+            }
+        }
+        assert saw_sulph
+    } else {
+        assert false
+    }
+}}
