@@ -1530,6 +1530,11 @@ priv fn anoint_required_weapon_mask(raw_id: i32) -> u32 {
     WPN_NONE
 }
 
+priv const KS_RESONANCE: i32 = 25520i32
+priv const NODE_CRANIAL_IMPACT: i32 = 63451i32
+priv const NODE_DEFENSIVE_STYLES: i32 = 57008i32
+priv const CHOICE_DEFENSIVE_STYLES_FRENZY: i32 = 25284i32
+
 priv fn is_frenzy_charge_consumer_notable(raw_id: i32) -> bool {
     // Priority-1 exhaustive scan of all 958 anointable notables in data/reference/tree-1.0.0.json
     // referencing Frenzy Charges (includes The Frenzied Bear 34543 despite its secondary +10 Str).
@@ -1542,6 +1547,56 @@ priv fn is_frenzy_charge_consumer_notable(raw_id: i32) -> bool {
         || raw_id == 29530i32
         || raw_id == 24344i32
         || raw_id == 21537i32
+}
+
+priv fn is_frenzy_charge_count_or_duration_notable(raw_id: i32) -> bool {
+    // Priority-1 data/reference/tree-1.0.0.json + data/poe2db_1.0/Keywords.txt:1714:
+    // Charges grant no inherent benefits, so pure Frenzy duration, +max Frenzy, and
+    // extra-charge-on-gain passives require BOTH Frenzy generation AND a Frenzy payoff.
+    raw_id == 63255i32 // Savagery: 20% chance when you gain a Frenzy Charge to gain an additional
+        || raw_id == 21537i32 // Fervour: +1 to Maximum Frenzy Charges
+        || raw_id == 26228i32 // Prize of the Hunt: 10% chance to gain up to max Frenzy Charges
+        || raw_id == 37336i32 // Avidity: 50% chance when you gain a Frenzy Charge to gain an additional
+        || raw_id == 13341i32 // Frenzy Charge Duration (20%)
+        || raw_id == 18451i32 // Frenzy Charge Duration (20%)
+        || raw_id == 56841i32 // Frenzy Charge Duration (20%)
+        || raw_id == 34747i32 // Frenzy Charge Duration (20%)
+        || raw_id == 151i32 // Frenzy Charge Duration (20%)
+        || raw_id == 6274i32 // Frenzy Charge Duration (20%)
+        || raw_id == 24210i32 // Frenzy Charge Duration (20%)
+        || raw_id == 26932i32 // Frenzy Charge Duration (20%)
+        || raw_id == 41873i32 // Frenzy Charge Duration (20%)
+        || raw_id == 55995i32 // Frenzy Charge Duration (20%)
+        || raw_id == 57970i32 // Frenzy Charge Duration (20%)
+        || raw_id == 24295i32 // Frenzy Charge Duration (25%)
+        || raw_id == 35801i32 // Frenzy Charge Duration (25%)
+        || raw_id == 4681i32 // Gain Maximum Frenzy Charges on Gaining Frenzy Charge (2%)
+        || raw_id == 25058i32 // Gain Maximum Frenzy Charges on Gaining Frenzy Charge (2%)
+        || raw_id == 48828i32 // Gain Maximum Frenzy Charges on Gaining Frenzy Charge (2%)
+}
+
+priv fn is_frenzy_payoff_passive_node(raw_id: i32) -> bool {
+    // Priority-1 data/reference/tree-1.0.0.json nodes that grant a payoff from consuming,
+    // spending, or holding Frenzy Charges.
+    raw_id == 24753i32 // Combat Prowess
+        || raw_id == 10201i32 // Short Temper
+        || raw_id == 34543i32 // The Frenzied Bear
+        || raw_id == 40270i32 // Frenetic
+        || raw_id == 53835i32 // Lunaris' Despair
+        || raw_id == 29530i32 // Solaris' Wrath
+        || raw_id == 24344i32 // Viridi's Will
+        || raw_id == 23508i32 // Thrilling Chase
+        || raw_id == 27078i32 // Damage if Consumed Frenzy Charge
+        || raw_id == 35604i32 // Damage if Consumed Frenzy Charge
+        || raw_id == 11472i32 // Damage if Consumed Frenzy Charge
+        || raw_id == 19880i32 // Damage if Consumed Frenzy Charge
+        || raw_id == 59390i32 // Damage if Consumed Frenzy Charge
+}
+
+priv fn is_frenzy_count_or_duration_stat(sid: u16) -> bool {
+    sid == sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT
+        || sid == sebbuild.poe_types.STAT_FRENZY_EXTRA_GAIN_CHANCE
+        || sid == sebbuild.poe_types.STAT_MAX_FRENZY_CHARGES
 }
 
 priv fn is_frenzy_charge_stat(sid: u16) -> bool {
@@ -1559,7 +1614,7 @@ priv fn is_frenzy_charge_stat(sid: u16) -> bool {
 
 priv fn is_frenzy_generator_skill_name(name: str) -> bool {
     // Priority-1 poe2db_1.0 skill generators: Rending Dash, Combat Frenzy, Sniper's Mark,
-    // Engage/Disengage (consuming Parried), Blood Rage, Cull The Weak.
+    // Engage/Disengage (consuming Parried), Blood Rage, Cull The Weak, Mist Raven.
     let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
     low == "rending dash"
         || low == "combat frenzy"
@@ -1568,24 +1623,204 @@ priv fn is_frenzy_generator_skill_name(name: str) -> bool {
         || low == "disengage"
         || low == "blood rage"
         || low == "cull the weak"
+        || low == "mist raven"
 }
 
-priv fn state_has_frenzy_charge_generator(
+priv fn is_endurance_generator_skill_name(name: str) -> bool {
+    // Priority-1 data/poe2db_1.0/: Boneshatter (Garukhans_Resolve.txt:89),
+    // Magma Barrier (Chaos_Attunement.txt:75).
+    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
+    low == "boneshatter" || low == "magma barrier"
+}
+
+priv fn is_endurance_generator_support_name(name: str) -> bool {
+    // Priority-1 data/poe2db_1.0/supports_1.0.1.json GeneratesCharges Endurance supports.
+    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
+    low == "enduring impact i"
+        || low == "enduring impact ii"
+        || low == "perfected endurance"
+        || low == "armour break"
+        || low == "armour break ii"
+        || low == "armour break iii"
+        || low == "break endurance"
+}
+
+priv fn is_frenzy_payoff_skill_name(name: str) -> bool {
+    // Priority-1 data/poe2db_1.0/ skills that consume Frenzy Charges or grant a benefit while
+    // holding Frenzy Charges (Charge Regulation).
+    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
+    low == "barrage"
+        || low == "bloodied blade"
+        || low == "charge regulation"
+        || low == "echoing strikes"
+        || low == "eviscerate"
+        || low == "explosive spear"
+        || low == "glacial lance"
+        || low == "gladiator's prowess"
+        || low == "lightning spear"
+        || low == "rain of arrows"
+        || low == "sand scour"
+        || low == "slicing winds"
+        || low == "spear throw"
+        || low == "spiral volley"
+        || low == "storm lance"
+        || low == "whirlwind lance"
+        || low == "wind serpent's fury"
+}
+
+priv fn is_frenzy_payoff_support_name(name: str) -> bool {
+    // Priority-1 data/poe2db_1.0/supports_1.0.1.json supports that consume or trigger on Frenzy Charges.
+    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
+    low == "ferocity" || low == "quench" || low == "lunar bombardment"
+}
+
+priv fn skill_has_support_lower(supports: [str], target_low: str) -> bool {
+    for sup in supports {
+        if sebbuild.poe_tree_data.to_lower_ascii(sup.trim()) == target_low {
+            return true
+        }
+    }
+    false
+}
+
+priv fn base_grants_parry_implicit(base_name: str) -> bool {
+    // Verified against all 1,823 bases in data/poe2db_1.0/bases_1.0.json.
+    let low = sebbuild.poe_tree_data.to_lower_ascii(base_name.trim())
+    if low == "" { return false }
+    if sebbuild.poe_tree_data.contains_sub(low, "buckler")
+        || has_last_word(low, "targe")
+        || low == "venerable defender"
+        || sebbuild.poe_tree_data.contains_sub(low, "parrying dagger")
+        || sebbuild.poe_tree_data.contains_sub(low, "balanced longsword")
+        || sebbuild.poe_tree_data.contains_sub(low, "flourished longsword")
+    {
+        return true
+    }
+    if sebbuild.poe_tree_data.ends_with_sub(low, "golden blade")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "temporal blade")
+    {
+        return false
+    }
+    has_last_word(low, "broadsword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "charred shortsword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "commander sword")
+        || has_last_word(low, "cutlass")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "dark blade")
+        || has_last_word(low, "falchion")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "gothic sword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "imperial sword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "kalguuran shortsword")
+        || has_last_word(low, "kopis")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "mortuary sword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "runic shortsword")
+        || has_last_word(low, "sabre")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "sanctuary sword")
+        || has_last_word(low, "scimitar")
+        || has_last_word(low, "shortsword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "sickle sword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "slaughter blade")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "treasured blade")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "vampiric sword")
+        || has_last_word(low, "machete")
+        || has_last_word(low, "messer")
+}
+
+priv fn state_has_parry_source(state: sebbuild.poe_types.BuildState) -> bool {
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        let low = sebbuild.poe_tree_data.to_lower_ascii(eq.name.trim())
+        // Frenzied Riposte 1.0.0: "Supported Skills cannot apply Parried".
+        if (low == "parry" || low == "arcane parry")
+            && !skill_has_support_lower(eq.supports.view_of(), "frenzied riposte")
+        {
+            return true
+        }
+    }
+    for it in state.items {
+        let is_wpn_or_oh = it.slot == .Weapon1
+            || it.slot == .Weapon2
+            || it.slot == .Weapon3
+            || it.slot == .Offhand1
+            || it.slot == .Offhand2
+            || it.slot == .Offhand3
+        if is_wpn_or_oh {
+            if base_grants_parry_implicit(it.base_name) {
+                return true
+            }
+            for imp in it.implicit_lines_override {
+                let ilow = sebbuild.poe_tree_data.to_lower_ascii(imp)
+                if sebbuild.poe_tree_data.contains_sub(ilow, "grants skill: parry")
+                    || sebbuild.poe_tree_data.contains_sub(ilow, "applies parried")
+                    || sebbuild.poe_tree_data.contains_sub(ilow, "inflict parried")
+                {
+                    return true
+                }
+            }
+        }
+        for ul in it.unique_lines {
+            let ulow = sebbuild.poe_tree_data.to_lower_ascii(ul)
+            if sebbuild.poe_tree_data.contains_sub(ulow, "grants skill: parry")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "applies parried")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "inflict parried")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn state_has_resonance(
     state: sebbuild.poe_types.BuildState,
     alloc: std.Set<i32>,
 ) -> bool {
+    // Priority-1 data/reference/tree-1.0.0.json node 25520 (Resonance):
+    //   Gain Power Charges instead of Frenzy Charges
+    //   Gain Frenzy Charges instead of Endurance Charges
+    //   Gain Endurance Charges instead of Power Charges
+    if alloc.contains(KS_RESONANCE) {
+        return true
+    }
+    for jw in state.jewels {
+        if jw.kind == .FleshCrucible && jw.keystone_name == "Resonance" {
+            return true
+        }
+    }
+    for it in state.items {
+        if it.anoint_node == KS_RESONANCE {
+            return true
+        }
+    }
+    false
+}
+
+priv fn state_has_raw_frenzy_charge_generator(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    let has_parry = state_has_parry_source(state)
     for eq in state.skills {
         if !eq.enabled { continue }
         if is_frenzy_generator_skill_name(eq.name) {
             return true
         }
+        // Priority-1 supports_1.0.1.json:
+        // - Frenzied Riposte (lines 18657-18683): Consumes Parried Debuff on Hit to grant
+        //   1 Frenzy Charge, and in 1.0.0 cannot apply Parried itself (requires a Parry source).
+        // - Frenzied Slicing (line 18685+): Grants 1 Frenzy Charge on Dismembering.
+        if has_parry && skill_has_support_lower(eq.supports.view_of(), "frenzied riposte") {
+            return true
+        }
+        if skill_has_support_lower(eq.supports.view_of(), "frenzied slicing") {
+            return true
+        }
     }
     // Master at Arms Defensive Styles (57008) variant 25284:
     // "Deflecting grants a Frenzy Charge if you haven't Deflected Recently".
-    let has_57008 = alloc.contains(57008i32)
+    let has_57008 = alloc.contains(NODE_DEFENSIVE_STYLES)
     if !has_57008 {
         for an in state.asc_nodes {
-            if an == 57008i32 {
+            if an == NODE_DEFENSIVE_STYLES {
                 has_57008 = true
                 break
             }
@@ -1593,7 +1828,7 @@ priv fn state_has_frenzy_charge_generator(
     }
     if has_57008 {
         for ac in state.asc_choices {
-            if ac.0 == 57008i32 && ac.1 == 25284i32 {
+            if ac.0 == NODE_DEFENSIVE_STYLES && ac.1 == CHOICE_DEFENSIVE_STYLES_FRENZY {
                 return true
             }
         }
@@ -1602,10 +1837,12 @@ priv fn state_has_frenzy_charge_generator(
         for ul in it.unique_lines {
             let ulow = sebbuild.poe_tree_data.to_lower_ascii(ul)
             if sebbuild.poe_tree_data.contains_sub(ulow, "when you gain")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "if you would gain")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "additional frenzy")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "consumed a frenzy")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "spent a frenzy")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "maximum frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "per frenzy charge")
             {
                 continue
             }
@@ -1615,6 +1852,114 @@ priv fn state_has_frenzy_charge_generator(
                 || sebbuild.poe_tree_data.contains_sub(ulow, "gain a frenzy charge")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "gain frenzy charges")
                 || sebbuild.poe_tree_data.contains_sub(ulow, "gains a frenzy charge")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn state_has_raw_endurance_charge_generator(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    // Priority-1 tree-1.0.0.json node 63451 (Cranial Impact):
+    // "Gain an Endurance Charge when you Heavy Stun a Rare or Unique Enemy".
+    if alloc.contains(NODE_CRANIAL_IMPACT) {
+        return true
+    }
+    for it in state.items {
+        if it.anoint_node == NODE_CRANIAL_IMPACT {
+            return true
+        }
+    }
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        if is_endurance_generator_skill_name(eq.name) {
+            return true
+        }
+        for sup in eq.supports {
+            if is_endurance_generator_support_name(sup) {
+                return true
+            }
+        }
+    }
+    for it in state.items {
+        for ul in it.unique_lines {
+            let ulow = sebbuild.poe_tree_data.to_lower_ascii(ul)
+            if sebbuild.poe_tree_data.contains_sub(ulow, "when you gain")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "if you would gain")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "additional endurance")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "consumed an endurance")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "spent an endurance")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "maximum endurance")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "per endurance charge")
+            {
+                continue
+            }
+            if sebbuild.poe_tree_data.contains_sub(ulow, "grants an endurance charge")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "grant an endurance charge")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "gain 1 endurance charge")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "gain an endurance charge")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "gain endurance charges")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "gains an endurance charge")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn state_has_frenzy_charge_generator(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    // Under Resonance (25520), Frenzy gains become Power Charges and Endurance gains become
+    // Frenzy Charges.
+    if state_has_resonance(state, alloc) {
+        state_has_raw_endurance_charge_generator(state, alloc)
+    } else {
+        state_has_raw_frenzy_charge_generator(state, alloc)
+    }
+}
+
+priv fn state_has_frenzy_payoff(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        if is_frenzy_payoff_skill_name(eq.name) {
+            return true
+        }
+        for sup in eq.supports {
+            if is_frenzy_payoff_support_name(sup) {
+                return true
+            }
+        }
+    }
+    for nid in alloc.items_view() {
+        if is_frenzy_payoff_passive_node(nid) {
+            return true
+        }
+    }
+    for it in state.items {
+        for ul in it.unique_lines {
+            let ulow = sebbuild.poe_tree_data.to_lower_ascii(ul)
+            if !sebbuild.poe_tree_data.contains_sub(ulow, "frenzy charge") {
+                continue
+            }
+            if sebbuild.poe_tree_data.contains_sub(ulow, "per frenzy charge")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "consumed a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "consume a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "consume all frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "spent a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "spend a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "while you have a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "if you have a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "when you consume a frenzy")
             {
                 return true
             }
@@ -1646,12 +1991,13 @@ priv fn state_uses_fragment_skill(state: sebbuild.poe_types.BuildState) -> bool 
     false
 }
 
-priv fn is_dead_anoint_stat_for_loadout(
+priv fn is_dead_anoint_stat_for_loadout_with_payoff(
     sid: u16,
     has_attack_anc_boost: bool,
     has_equipped_quiver: bool,
     equipped_wpn_mask: u32,
     has_frenzy_gen: bool,
+    has_frenzy_payoff: bool,
 ) -> bool {
     if !has_attack_anc_boost && sid == sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT {
         return true
@@ -1674,7 +2020,22 @@ priv fn is_dead_anoint_stat_for_loadout(
     if !has_frenzy_gen && is_frenzy_charge_stat(sid) {
         return true
     }
+    if !(has_frenzy_gen && has_frenzy_payoff) && is_frenzy_count_or_duration_stat(sid) {
+        return true
+    }
     false
+}
+
+priv fn is_dead_anoint_stat_for_loadout(
+    sid: u16,
+    has_attack_anc_boost: bool,
+    has_equipped_quiver: bool,
+    equipped_wpn_mask: u32,
+    has_frenzy_gen: bool,
+) -> bool {
+    is_dead_anoint_stat_for_loadout_with_payoff(
+        sid, has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask, has_frenzy_gen, false,
+    )
 }
 
 priv fn is_dead_anoint_stat(
@@ -1684,10 +2045,10 @@ priv fn is_dead_anoint_stat(
     has_bow: bool,
 ) -> bool {
     let wmask = if has_bow { WPN_BOW } else { WPN_NONE }
-    is_dead_anoint_stat_for_loadout(sid, has_attack_anc_boost, has_equipped_quiver, wmask, false)
+    is_dead_anoint_stat_for_loadout_with_payoff(sid, has_attack_anc_boost, has_equipped_quiver, wmask, false, false)
 }
 
-priv fn is_dead_anoint_notable_for_loadout(
+priv fn is_dead_anoint_notable_for_loadout_with_payoff(
     raw_id: i32,
     csr: sebbuild.poe_types.TreeGraphCSR,
     raw_to_idx: std.Map<i32, i32>,
@@ -1696,6 +2057,7 @@ priv fn is_dead_anoint_notable_for_loadout(
     equipped_wpn_mask: u32,
     has_fragment_skill: bool,
     has_frenzy_gen: bool,
+    has_frenzy_payoff: bool,
 ) -> bool {
     // Datamined pure conditional notables:
     // 5410 (Channelled Heritage): Ancestrally Boosted Attack AoE only.
@@ -1725,6 +2087,11 @@ priv fn is_dead_anoint_notable_for_loadout(
     if !has_frenzy_gen && is_frenzy_charge_consumer_notable(raw_id) {
         return true
     }
+    // Gate pure Frenzy count/duration/extra-gain notables (e.g. Savagery 63255, Fervour 21537,
+    // Frenzy Charge Duration 13341/18451/56841) unless the build also has a Frenzy payoff.
+    if !(has_frenzy_gen && has_frenzy_payoff) && is_frenzy_charge_count_or_duration_notable(raw_id) {
+        return true
+    }
     match raw_to_idx.lookup(raw_id) {
         .Some(idx) => {
             if idx < 0i32 || idx >= csr.n { return true }
@@ -1734,9 +2101,9 @@ priv fn is_dead_anoint_notable_for_loadout(
                 return true
             }
             for si in sb..se {
-                if !is_dead_anoint_stat_for_loadout(
+                if !is_dead_anoint_stat_for_loadout_with_payoff(
                     csr.stat_ids[si], has_attack_anc_boost, has_equipped_quiver,
-                    equipped_wpn_mask, has_frenzy_gen,
+                    equipped_wpn_mask, has_frenzy_gen, has_frenzy_payoff,
                 ) {
                     return false
                 }
@@ -1745,6 +2112,23 @@ priv fn is_dead_anoint_notable_for_loadout(
         }
         .None => true,
     }
+}
+
+priv fn is_dead_anoint_notable_for_loadout(
+    raw_id: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    has_attack_anc_boost: bool,
+    has_equipped_quiver: bool,
+    equipped_wpn_mask: u32,
+    has_fragment_skill: bool,
+    has_frenzy_gen: bool,
+) -> bool {
+    is_dead_anoint_notable_for_loadout_with_payoff(
+        raw_id, csr, raw_to_idx,
+        has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask,
+        has_fragment_skill, has_frenzy_gen, false,
+    )
 }
 
 priv fn is_dead_anoint_notable(
@@ -1757,9 +2141,9 @@ priv fn is_dead_anoint_notable(
     has_fragment_skill: bool,
 ) -> bool {
     let wmask = if has_bow { WPN_BOW } else { WPN_NONE }
-    is_dead_anoint_notable_for_loadout(
+    is_dead_anoint_notable_for_loadout_with_payoff(
         raw_id, csr, raw_to_idx,
-        has_attack_anc_boost, has_equipped_quiver, wmask, has_fragment_skill, false,
+        has_attack_anc_boost, has_equipped_quiver, wmask, has_fragment_skill, false, false,
     )
 }
 
@@ -1778,6 +2162,7 @@ pub fn collect_anoint_candidates(
     let equipped_wpn_mask = state_equipped_weapon_mask(state)
     let has_fragment_skill = state_uses_fragment_skill(state)
     let has_frenzy_gen = state_has_frenzy_charge_generator(state, alloc)
+    let has_frenzy_payoff = has_frenzy_gen && state_has_frenzy_payoff(state, alloc)
     let has_cradle = false
     for it in state.items {
         if it.name == "Cradle of Blood" {
@@ -1796,10 +2181,10 @@ pub fn collect_anoint_candidates(
         if alloc.contains(nid)
             || ctx.dead_nodes.contains(nid)
             || nid == BANNED_PLAYFEEL_KEYSTONE_UNWAVERING
-            || is_dead_anoint_notable_for_loadout(
+            || is_dead_anoint_notable_for_loadout_with_payoff(
                 nid, ctx.csr, ctx.raw_to_idx,
                 has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask,
-                has_fragment_skill, has_frenzy_gen,
+                has_fragment_skill, has_frenzy_gen, has_frenzy_payoff,
             )
         {
             continue
@@ -1834,10 +2219,10 @@ pub fn collect_anoint_candidates(
     if existing_nid > 0i32
         && !seen.contains(existing_nid)
         && !ctx.dead_nodes.contains(existing_nid)
-        && !is_dead_anoint_notable_for_loadout(
+        && !is_dead_anoint_notable_for_loadout_with_payoff(
             existing_nid, ctx.csr, ctx.raw_to_idx,
             has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask,
-            has_fragment_skill, has_frenzy_gen,
+            has_fragment_skill, has_frenzy_gen, has_frenzy_payoff,
         )
     {
         let nm = if existing_nm != "" { existing_nm } else { "${existing_nid}" }

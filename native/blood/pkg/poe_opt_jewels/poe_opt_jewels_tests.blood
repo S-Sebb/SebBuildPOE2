@@ -2104,8 +2104,9 @@ test "R23 W27A-11: Reject Frenzy-Charge-only consumer notables without a Frenzy 
         assert c.raw_id != 24753i32
     }
 
-    // 3. Enabled Combat Frenzy enables modeled Frenzy Charge notables (The Frenzied Bear 34543,
-    //    Fervour 21537, Combat Prowess 24753). Savagery (63255) is also explicitly gated on a generator.
+    // 3. Enabled Combat Frenzy enables modeled Frenzy payoff notables (The Frenzied Bear 34543,
+    //    Combat Prowess 24753), while pure count/duration notables (Savagery 63255, Fervour 21537)
+    //    still require a Frenzy payoff (R24 MAA 1 #1, Keywords.txt:1714).
     assert is_frenzy_charge_consumer_notable(63255i32)
     assert is_frenzy_charge_consumer_notable(40270i32)
     assert is_dead_anoint_notable_for_loadout(
@@ -2118,17 +2119,21 @@ test "R23 W27A-11: Reject Frenzy-Charge-only consumer notables without a Frenzy 
     })
     let saw_bear_skill = false
     let saw_fervour_skill = false
+    let saw_savagery_skill = false
     let saw_prowess_skill = false
     for c in collect_anoint_candidates(st_fc_on, ctx) {
         if c.raw_id == 34543i32 { saw_bear_skill = true }
         if c.raw_id == 21537i32 { saw_fervour_skill = true }
+        if c.raw_id == 63255i32 { saw_savagery_skill = true }
         if c.raw_id == 24753i32 { saw_prowess_skill = true }
     }
     assert saw_bear_skill
-    assert saw_fervour_skill
     assert saw_prowess_skill
+    assert !saw_fervour_skill
+    assert !saw_savagery_skill
 
-    // 4. Unique granting Frenzy Charges (Valako's Roar line) enables The Frenzied Bear (34543) & Fervour (21537).
+    // 4. Unique granting Frenzy Charges (Valako's Roar line) enables The Frenzied Bear (34543).
+    //    Without a Frenzy payoff, pure count notable Fervour (21537) remains gated.
     let st_fc_item = clone_build_state(st_no_fc)
     st_fc_item.items.push(sebbuild.poe_types.LiteralItem {
         slot: .Charm1,
@@ -2144,9 +2149,10 @@ test "R23 W27A-11: Reject Frenzy-Charge-only consumer notables without a Frenzy 
         if c.raw_id == 21537i32 { saw_fervour_item = true }
     }
     assert saw_bear_item
-    assert saw_fervour_item
+    assert !saw_fervour_item
 
-    // 5. Master at Arms Defensive Styles (57008) variant 25284 enables The Frenzied Bear (34543) & Fervour (21537).
+    // 5. Master at Arms Defensive Styles (57008) variant 25284 enables The Frenzied Bear (34543);
+    //    adding a Frenzy payoff (Ferocity support) also unlocks Fervour (21537) & Savagery (63255).
     let st_fc_asc = clone_build_state(st_no_fc)
     st_fc_asc.asc_nodes = [57008i32]
     st_fc_asc.asc_choices = [(57008i32, 25284i32)]
@@ -2157,5 +2163,192 @@ test "R23 W27A-11: Reject Frenzy-Charge-only consumer notables without a Frenzy 
         if c.raw_id == 21537i32 { saw_fervour_asc = true }
     }
     assert saw_bear_asc
-    assert saw_fervour_asc
+    assert !saw_fervour_asc
+
+    let st_fc_asc_payoff = clone_build_state(st_fc_asc)
+    st_fc_asc_payoff.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Sweep",
+        supports: ["Ferocity"],
+        enabled: true,
+    })
+    let saw_fervour_payoff = false
+    for c in collect_anoint_candidates(st_fc_asc_payoff, ctx) {
+        if c.raw_id == 21537i32 { saw_fervour_payoff = true }
+    }
+    assert saw_fervour_payoff
+} }
+
+test "R24 Code 3 #1/#2 & MAA 1 #1: Frenzied Riposte, Resonance charge conversion, and Frenzy payoff gating" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
+    let stage = make_stage(.Mid, .None)
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(1i32)
+    let ctx = make_test_ctx(stage, cfg, g, bundle.csr, bundle.raw_id_to_idx, root_raw, .None, 90i32)
+
+    let empty_alloc = std.Set.new<i32>()
+
+    // --- R24 Code 3 #1: Frenzied Riposte support (supports_1.0.1.json:18657-18683) ---
+    // 1a. Frenzied Riposte without any Parry source does NOT generate Frenzy Charges.
+    let st_fr_no_parry = make_weapon_state(make_amulet(63255i32, "Savagery", []), "Skinning Knife")
+    st_fr_no_parry.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Sweep",
+        supports: ["Frenzied Riposte"],
+        enabled: true,
+    })
+    assert !state_has_frenzy_charge_generator(st_fr_no_parry, empty_alloc)
+    for c in collect_anoint_candidates(st_fr_no_parry, ctx) {
+        assert c.raw_id != 34543i32
+        assert c.raw_id != 63255i32
+        assert c.raw_id != 21537i32
+    }
+
+    // 1b. Frenzied Riposte socketed on Parry itself cannot apply Parried (1.0.0 rework).
+    let st_fr_self_parry = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_fr_self_parry.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Parry",
+        supports: ["Frenzied Riposte"],
+        enabled: true,
+    })
+    assert !state_has_frenzy_charge_generator(st_fr_self_parry, empty_alloc)
+
+    // 1c. Frenzied Riposte on a disabled skill with a Parry source does NOT generate Frenzy Charges.
+    let st_fr_disabled = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_fr_disabled.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Parry",
+        enabled: true,
+    })
+    st_fr_disabled.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Sweep",
+        supports: ["Frenzied Riposte"],
+        enabled: false,
+    })
+    assert !state_has_frenzy_charge_generator(st_fr_disabled, empty_alloc)
+
+    // 1d. Frenzied Riposte on an enabled attack WITH enabled Parry skill generates Frenzy Charges.
+    let st_fr_parry = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_fr_parry.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Parry",
+        enabled: true,
+    })
+    st_fr_parry.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Sweep",
+        supports: ["Frenzied Riposte"],
+        enabled: true,
+    })
+    assert state_has_frenzy_charge_generator(st_fr_parry, empty_alloc)
+    let saw_bear_fr = false
+    for c in collect_anoint_candidates(st_fr_parry, ctx) {
+        if c.raw_id == 34543i32 { saw_bear_fr = true }
+    }
+    assert saw_bear_fr
+
+    // 1e. Frenzied Riposte on an enabled attack WITH an equipped Buckler (Grants Skill: Parry).
+    let st_fr_buckler = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_fr_buckler.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Offhand1,
+        rarity: .Rare,
+        name: "Test Buckler",
+        base_name: "Iron Buckler",
+    })
+    st_fr_buckler.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Sweep",
+        supports: ["Frenzied Riposte"],
+        enabled: true,
+    })
+    assert state_has_frenzy_charge_generator(st_fr_buckler, empty_alloc)
+
+    // --- R24 Code 3 #2: Resonance (25520) charge conversion ---
+    // tree-1.0.0.json: Frenzy -> Power, Endurance -> Frenzy, Power -> Endurance.
+    // 2a. Resonance (25520) + Cranial Impact (63451) -> HAS Frenzy generation (true).
+    let st_res_ci = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_res_ci.shared_nodes = [25520i32, 63451i32]
+    let alloc_res_ci = collect_all_alloc_with_disc_set(st_res_ci)
+    assert state_has_frenzy_charge_generator(st_res_ci, alloc_res_ci)
+    let saw_bear_res_ci = false
+    let saw_savagery_res_ci_no_payoff = false
+    for c in collect_anoint_candidates(st_res_ci, ctx) {
+        if c.raw_id == 34543i32 { saw_bear_res_ci = true }
+        if c.raw_id == 63255i32 { saw_savagery_res_ci_no_payoff = true }
+    }
+    assert saw_bear_res_ci
+    assert !saw_savagery_res_ci_no_payoff
+
+    // 2b. Resonance (25520) + ONLY Defensive Styles (57008 -> 25284) -> NO Frenzy generation (false).
+    let st_res_ds = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_res_ds.shared_nodes = [25520i32]
+    st_res_ds.asc_nodes = [57008i32]
+    st_res_ds.asc_choices = [(57008i32, 25284i32)]
+    let alloc_res_ds = collect_all_alloc_with_disc_set(st_res_ds)
+    assert !state_has_frenzy_charge_generator(st_res_ds, alloc_res_ds)
+    for c in collect_anoint_candidates(st_res_ds, ctx) {
+        assert c.raw_id != 34543i32
+        assert c.raw_id != 63255i32
+        assert c.raw_id != 21537i32
+        assert c.raw_id != 24753i32
+    }
+
+    // 2c. Resonance (25520) + ONLY Combat Frenzy -> NO Frenzy generation (converts to Power).
+    let st_res_cf = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_res_cf.shared_nodes = [25520i32]
+    st_res_cf.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Combat Frenzy",
+        enabled: true,
+    })
+    let alloc_res_cf = collect_all_alloc_with_disc_set(st_res_cf)
+    assert !state_has_frenzy_charge_generator(st_res_cf, alloc_res_cf)
+
+    // 2d. Resonance via Flesh Crucible jewel + Enduring Impact I support -> HAS Frenzy generation.
+    let st_res_jewel = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_res_jewel.jewels.push(sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible,
+        socket_nid: 1i32,
+        name: "Flesh Crucible",
+        base_name: "Diamond",
+        keystone_name: "Resonance",
+    })
+    st_res_jewel.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Heavy Strike",
+        supports: ["Enduring Impact I"],
+        enabled: true,
+    })
+    assert state_has_frenzy_charge_generator(st_res_jewel, empty_alloc)
+
+    // --- R24 MAA 1 #1: Pure Frenzy duration/max/extra-gain notables require a Frenzy payoff ---
+    assert is_dead_anoint_notable_for_loadout_with_payoff(
+        13341i32, bundle.csr, bundle.raw_id_to_idx, false, false, WPN_DAGGER, false, true, false,
+    )
+    assert is_dead_anoint_notable_for_loadout_with_payoff(
+        18451i32, bundle.csr, bundle.raw_id_to_idx, false, false, WPN_DAGGER, false, true, false,
+    )
+    assert is_dead_anoint_notable_for_loadout_with_payoff(
+        56841i32, bundle.csr, bundle.raw_id_to_idx, false, false, WPN_DAGGER, false, true, false,
+    )
+    assert is_dead_anoint_notable_for_loadout_with_payoff(
+        21537i32, bundle.csr, bundle.raw_id_to_idx, false, false, WPN_DAGGER, false, true, false,
+    )
+    assert is_dead_anoint_notable_for_loadout_with_payoff(
+        63255i32, bundle.csr, bundle.raw_id_to_idx, false, false, WPN_DAGGER, false, true, false,
+    )
+    assert is_frenzy_charge_count_or_duration_notable(63255i32)
+    assert is_frenzy_charge_count_or_duration_notable(21537i32)
+    assert is_frenzy_charge_count_or_duration_notable(13341i32)
+    assert is_frenzy_charge_count_or_duration_notable(18451i32)
+    assert is_frenzy_charge_count_or_duration_notable(56841i32)
+    assert !is_dead_anoint_notable_for_loadout_with_payoff(
+        21537i32, bundle.csr, bundle.raw_id_to_idx, false, false, WPN_DAGGER, false, true, true,
+    )
+    // Resonance + Cranial Impact + Ferocity payoff -> unlocks Fervour (21537).
+    let st_res_ci_payoff = clone_build_state(st_res_ci)
+    st_res_ci_payoff.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Sweep",
+        supports: ["Ferocity"],
+        enabled: true,
+    })
+    let saw_fervour_res_ci = false
+    for c in collect_anoint_candidates(st_res_ci_payoff, ctx) {
+        if c.raw_id == 21537i32 { saw_fervour_res_ci = true }
+    }
+    assert saw_fervour_res_ci
 } }
