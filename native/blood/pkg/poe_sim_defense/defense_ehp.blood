@@ -53,6 +53,7 @@ pub struct DefenseExtras {
     pub campaign_light_res_pct: f64 = 0.0,
     pub campaign_chaos_res_pct: f64 = 0.0,
     pub self_cursed: bool = false,
+    pub self_curse_uptime: f64 = 0.0,
     pub has_seraphs_heart: bool = false,
     pub has_brass_dome: bool = false,
     pub has_doryanis_prototype: bool = false,
@@ -264,6 +265,11 @@ priv fn normalized_row(mat: [f64; 25], src: u64) -> [f64; 5] {
 priv fn seraph_eff_res(capped_res: f64) -> f64 {
     let eff_taken: f64 = 0.80 * (1.0 - capped_res / 100.0) + 0.20 * 0.10
     100.0 * (1.0 - eff_taken)
+}
+
+priv fn self_curse_ehp_factor(uptime: f64) -> f64 {
+    let u: f64 = if std.f64.is_finite(uptime) { std.f64.clamp(uptime, 0.0, 1.0) } else { 0.0 }
+    1.0 - 0.12 * u
 }
 
 priv fn effective_abyssus_inc_taken_pct(
@@ -680,6 +686,9 @@ pub fn compute_defense_for_ws_with(
     let phys_curse_m: f64 = if eff_self_cursed { 1.10 } else { 1.0 }
     if phys_curse_m != 1.0 {
         ps = ps / phys_curse_m
+    }
+    if !bare && ex.self_curse_uptime > 0.0 {
+        ehp_only_s = ehp_only_s * self_curse_ehp_factor(ex.self_curse_uptime)
     }
 
     // Track `(cur_es, cur_life)` across Sacrifice of Flesh and Melting Maelstrom before ES bypass.
@@ -1112,6 +1121,9 @@ priv fn estimate_pob2_total_ehp_core(
         }
         if ex.has_keeper_of_the_arc {
             ehp = ehp * (1.0 / 0.75)
+        }
+        if ex.self_curse_uptime > 0.0 {
+            ehp = ehp * self_curse_ehp_factor(ex.self_curse_uptime)
         }
     }
     ehp
