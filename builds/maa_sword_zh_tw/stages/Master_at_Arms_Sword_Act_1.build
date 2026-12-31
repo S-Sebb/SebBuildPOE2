@@ -16,10 +16,18 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "projectiles7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "one_handed22",
       "level_interval": [
         1,
         100
@@ -40,28 +48,30 @@
       ]
     },
     {
-      "id": "melee23_",
+      "id": "one_handed21",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "attack23_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
+    },
+    {
+      "id": "dexterity13",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
     },
     {
       "id": "projectiles28_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "melee37_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "melee24_",
       "level_interval": [
         1,
         100
@@ -75,6 +85,13 @@
       ]
     },
     {
+      "id": "one_handed26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "duelist_mercenary_notable2",
       "level_interval": [
         1,
@@ -82,11 +99,12 @@
       ]
     },
     {
-      "id": "projectiles20",
+      "id": "attributes30_",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
     },
     {
       "id": "dexterity30_",
@@ -101,32 +119,19 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 1
     },
     {
-      "id": "melee21",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dexterity69",
+      "id": "dual_wielding7",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
+      "weapon_set": 1
     },
     {
       "id": "projectiles6__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "armour_and_evasion2",
       "level_interval": [
         1,
         100
@@ -138,6 +143,21 @@
         1,
         100
       ]
+    },
+    {
+      "id": "one_handed23",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength37",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
     }
   ],
   "skills": [
@@ -240,7 +260,17 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}吸血長劍（物品等級 9）\n偷取 10% 物理傷害為生命\n物理傷害提高 57%\n附加 6 至 11 物理傷害"
+      "additional_text": "<green>{基底：}聖域之劍（物品等級 10）\n招架減益效果持續時間延長 1 秒\n物理傷害提高 57%\n附加 5 至 9 物理傷害"
+    },
+    {
+      "inventory_id": "Weapon1",
+      "slot_x": 1,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{基底：}聖域之劍（物品等級 10）\n招架減益效果持續時間延長 1 秒\n物理傷害提高 57%\n附加 5 至 9 物理傷害"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -280,7 +310,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}鐵製護脛（物品等級 11）\n移動速度提高 10%\n+24 最大生命\n護甲值提高 20%"
+      "additional_text": "<green>{基底：}鐵鍛脛甲（物品等級 11）\n移動速度提高 10%\n+24 最大生命\n護甲值提高 20%"
     },
     {
       "inventory_id": "Amulet1",

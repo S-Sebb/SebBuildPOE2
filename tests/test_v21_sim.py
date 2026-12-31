@@ -182,8 +182,9 @@ def test_herald_of_ash_single_hit_overkill_and_overlap() -> None:
     # Simulate a multi-hit combo where total dmg = 50000, single hit = 10000, mob_hp = 5000 -> overkill=45000
     s["mob_hp"] = 5000.0
     sim._step_herald_effects(s, 50000.0, 0.0, 0.2, 5, single_hit_dmg=10000.0)
-    assert len(s["ignite_instances"]) == 1
-    ign_dps = s["ignite_instances"][0][2]
+    cs = s["combat_sess"]
+    cs.query_at(s["t"])
+    ign_dps = cs.active_ignite_dps
     # Expected: 0.35 * 0.20 * 0.49 * min(45000, 10000) * (1 - monster.fire_res) = 171.5 on pinnacle (50% Fire Res)
     assert ign_dps == pytest.approx(0.35 * 0.20 * 0.49 * 10000.0 * (1.0 - monster.fire_res), rel=1e-4)
 

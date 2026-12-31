@@ -56,11 +56,30 @@ def test_all_shipped_invoker_and_maa_specs_connected_on_100c_tree() -> None:
         root = ET.parse(xml_path).getroot()
         specs = root.findall("./Tree/Spec")
         assert len(specs) == 10, xml_path.name
-        for spec in specs:
+        import re as _re
+
+        from sebbuild_poe2.core import jewel_engine as je
+
+        geom = je.get_default_geometry()
+        item_by_id = {el.attrib.get("id", ""): (el.text or "") for el in root.findall("./Items/Item")}
+        isets_by_id = {el.attrib.get("id", ""): el for el in root.findall("./Items/ItemSet")}
+        for idx, spec in enumerate(specs, start=1):
             title = spec.attrib.get("title", "")
             class_id = int(spec.attrib["classId"])
             start_nid = start_by_class_id[class_id]
             raw_ids = [tok for tok in spec.attrib.get("nodes", "").replace(",", " ").split() if tok]
+            fn_allowed: set[str] = set()
+            iset = isets_by_id.get(str(idx))
+            if iset is not None:
+                for sl in iset.findall("Slot"):
+                    if sl.attrib.get("name", "").startswith("Jewel "):
+                        it_txt = item_by_id.get(sl.attrib.get("itemId", ""), "")
+                        m = _re.search(
+                            r"Passives in Radius of (.+?) can be Allocated without being connected to your tree",
+                            it_txt,
+                        )
+                        if m:
+                            fn_allowed.update(geom.from_nothing_allocatable(m.group(1).strip()))
             _quest_nids = frozenset(
                 {
                     "14354",
@@ -95,5 +114,5 @@ def test_all_shipped_invoker_and_maa_specs_connected_on_100c_tree() -> None:
                     if nxt in non_asc and nxt not in seen:
                         seen.add(nxt)
                         queue.append(nxt)
-            orphans = sorted(non_asc - seen)
+            orphans = sorted(non_asc - seen - fn_allowed)
             assert not orphans, f"{xml_path.name}: {title} disconnected nodes: {orphans}"

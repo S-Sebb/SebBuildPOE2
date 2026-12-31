@@ -1117,6 +1117,7 @@ for line in sys.stdin:
             pob_ehp.measure_pob_ehp_detailed(PASSING_FIXTURE_XML)
         assert key not in pob_ehp._POB_DAEMONS
 
+        monkeypatch.setattr(pob_ehp, "_SUBPROCESS_TIMEOUT_SECONDS", 5.0)
         mode_file.write_text("ok", encoding="utf-8")
         res = pob_ehp.measure_pob_ehp_detailed(PASSING_FIXTURE_XML)
         assert res["late"]["total_ehp"] == pytest.approx(18000.0)

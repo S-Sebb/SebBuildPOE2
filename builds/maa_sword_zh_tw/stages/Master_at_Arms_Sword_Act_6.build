@@ -2,17 +2,9 @@
   "name": "萬兵之主劍士 第六章（萬兵之主）",
   "author": "流亡黯道 2 1.0 萬兵之主劍士 統一引擎流派包",
   "link": "https://poe.ninja/poe2/pob/348f4",
-  "description": "<rgb(255, 105, 105)>{清怪：}旋風斬\n<rgb(105, 220, 135)>{打王：}雷刃聚導 → 滅世天切 → 雷霆震懾（滿 50 榮耀） → 反抗之旗（滿 100 榮耀）\n<rgb(255, 105, 105)>{套裝 I：}旋風斬、戰爭之旗、壓倒性的存在｜<rgb(105, 220, 135)>{套裝 II：}滅世天切、雷刃聚導、凋零光環、鮮血之捷\n<rgb(170, 205, 235)>{套裝 I+II：}雷霆震懾、反抗之旗\n<orange>{注意：}進終局前補齊三抗",
+  "description": "<rgb(255, 105, 105)>{清怪：}旋風斬\n<rgb(105, 220, 135)>{打王：}雷刃聚導 → 裂地刺穿 → 雷霆震懾（滿 50 榮耀） → 戰爭之旗（滿 100 榮耀）\n<rgb(255, 105, 105)>{套裝 I：}旋風斬、反抗之旗｜<rgb(105, 220, 135)>{套裝 II：}裂地刺穿、雷刃聚導、緊急時刻\n<rgb(170, 205, 235)>{套裝 I+II：}雷霆震懾、戰爭之旗、閃電之捷\n<orange>{注意：}進終局前補齊三抗",
   "ascendancy": "Duelist1",
   "passives": [
-    {
-      "id": "ailments38",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
     {
       "id": "attack_speed2_",
       "level_interval": [
@@ -21,22 +13,7 @@
       ]
     },
     {
-      "id": "armour_and_evasion32",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
-    {
-      "id": "mercenary4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "azmerianimals28",
+      "id": "dual_wielding8",
       "level_interval": [
         1,
         100
@@ -47,29 +24,52 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
-      "id": "slow_mitigation11",
+      "id": "dual_wielding9",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "companions54",
+      "id": "area_attacks10",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "strength38",
+      "id": "dual_wielding3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks17",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "marauder_brute_notable1",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(162, 207, 251)>{選擇智慧（+5 智慧）}"
+      "weapon_set": 2
+    },
+    {
+      "id": "area_attacks20",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
     },
     {
       "id": "projectiles7",
@@ -79,15 +79,21 @@
       ]
     },
     {
-      "id": "ailments25",
+      "id": "one_handed22",
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 2
+      ]
     },
     {
-      "id": "elemental_attacks2",
+      "id": "attack_speed54",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks11",
       "level_interval": [
         1,
         100
@@ -95,49 +101,25 @@
       "weapon_set": 1
     },
     {
-      "id": "two_handed17",
+      "id": "being_surrounded6",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "ranged36",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1
-    },
-    {
-      "id": "ranged20",
+      "id": "attack_speed32_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "azmerianimals11",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1
-    },
-    {
-      "id": "ranged21",
+      "id": "being_surrounded5",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "ailments22",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
     },
     {
       "id": "projectiles21_",
@@ -147,7 +129,15 @@
       ]
     },
     {
-      "id": "ranged12",
+      "id": "AscendancyDuelist1Style3Choice3Notable3",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
+    },
+    {
+      "id": "one_handed17",
       "level_interval": [
         1,
         100
@@ -161,7 +151,7 @@
       ]
     },
     {
-      "id": "dexterity70",
+      "id": "attributes45",
       "level_interval": [
         1,
         100
@@ -169,34 +159,34 @@
       "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
     },
     {
-      "id": "two_handed7",
+      "id": "one_handed18",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "vampire4",
+      "id": "strength27",
       "level_interval": [
         1,
         100
       ],
-      "weapon_set": 2
+      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
     },
     {
-      "id": "strength87",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
-    },
-    {
-      "id": "slow_mitigation9",
+      "id": "one_handed21",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "strength21",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
     },
     {
       "id": "melee23_",
@@ -206,45 +196,14 @@
       ]
     },
     {
-      "id": "evasion7_",
+      "id": "melee56",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity68",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
-    },
-    {
-      "id": "dexterity64",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
-    },
-    {
-      "id": "attack11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attributes37",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
-    },
-    {
-      "id": "deflect36",
+      "id": "attack23_",
       "level_interval": [
         1,
         100
@@ -252,21 +211,21 @@
       "weapon_set": 2
     },
     {
-      "id": "slow_mitigation13",
+      "id": "area_attacks30",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "slow_mitigation15",
+      "id": "area_attacks25_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attributes19",
+      "id": "dexterity13",
       "level_interval": [
         1,
         100
@@ -274,28 +233,60 @@
       "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
     },
     {
-      "id": "attack10",
+      "id": "area_attacks19",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
+    },
+    {
+      "id": "attack_speed6",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "two_handed18",
+      "id": "strength86",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(162, 207, 251)>{選擇智慧（+5 智慧）}"
+    },
+    {
+      "id": "being_surrounded10",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals81_",
+      "id": "fire55",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
+    },
+    {
+      "id": "attack_speed53",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity66",
+      "id": "strength19",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(162, 207, 251)>{選擇智慧（+5 智慧）}"
+    },
+    {
+      "id": "strength32",
       "level_interval": [
         1,
         100
@@ -303,29 +294,14 @@
       "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
     },
     {
-      "id": "companions58",
+      "id": "attack33_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "bleed38",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "strength36",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(162, 207, 251)>{選擇智慧（+5 智慧）}"
-    },
-    {
-      "id": "azmerianimals10",
+      "id": "duration2",
       "level_interval": [
         1,
         100
@@ -333,29 +309,28 @@
       "weapon_set": 1
     },
     {
-      "id": "bleed36",
+      "id": "duelist10",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity67_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(162, 207, 251)>{選擇智慧（+5 智慧）}"
-    },
-    {
-      "id": "attack7",
+      "id": "attack32_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "elemental_attacks3",
+      "id": "area_attacks31",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "duration4",
       "level_interval": [
         1,
         100
@@ -363,15 +338,7 @@
       "weapon_set": 1
     },
     {
-      "id": "criticals82",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
-    {
-      "id": "ranged14",
+      "id": "area_attacks15",
       "level_interval": [
         1,
         100
@@ -379,109 +346,26 @@
       "weapon_set": 1
     },
     {
-      "id": "two_handed6",
+      "id": "strength22",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
+    },
+    {
+      "id": "area_attacks16_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "deflect39",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
-    {
-      "id": "attributes20-",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
-    },
-    {
-      "id": "azmerianimals30",
+      "id": "attack_speed55",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "vampire2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "azmerianimals29",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "armour_and_evasion34",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
-    {
-      "id": "ranged16",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1
-    },
-    {
-      "id": "slow_mitigation12",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "armour_and_evasion4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "ailments23",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
-    {
-      "id": "bleed30",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
-    {
-      "id": "evasion10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dexterity80",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
     },
     {
       "id": "projectiles28_",
@@ -498,12 +382,28 @@
       ]
     },
     {
-      "id": "dexterity65_",
+      "id": "strength34",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
+    },
+    {
+      "id": "melee46",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
+    },
+    {
+      "id": "fire56",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
     },
     {
       "id": "melee24_",
@@ -520,12 +420,11 @@
       ]
     },
     {
-      "id": "lightning12",
+      "id": "one_handed26",
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 1
+      ]
     },
     {
       "id": "duelist_mercenary_notable2",
@@ -535,35 +434,22 @@
       ]
     },
     {
-      "id": "ranged19_",
+      "id": "strength23",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
+    },
+    {
+      "id": "melee55",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "evasion8",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyDuelist1Style3Choice2Notable2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "companions59",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "two_handed14",
+      "id": "dual_wielding4",
       "level_interval": [
         1,
         100
@@ -571,7 +457,37 @@
       "weapon_set": 1
     },
     {
-      "id": "two_handed5_",
+      "id": "strength31",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(162, 207, 251)>{選擇智慧（+5 智慧）}"
+    },
+    {
+      "id": "AscendancyDuelist1Style3Choice2Notable2",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
+    },
+    {
+      "id": "one_handed20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dual_wielding6_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks28",
       "level_interval": [
         1,
         100
@@ -582,38 +498,24 @@
       "level_interval": [
         1,
         100
-      ]
-    },
-    {
-      "id": "mercenary5",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning13",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1
-    },
-    {
-      "id": "vampire1",
-      "level_interval": [
-        1,
-        100
       ],
       "weapon_set": 2
     },
     {
-      "id": "bleed42",
+      "id": "attributes30_",
       "level_interval": [
         1,
         100
       ],
-      "weapon_set": 2
+      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
+    },
+    {
+      "id": "strength40_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
     },
     {
       "id": "dexterity30_",
@@ -624,22 +526,22 @@
       "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
     },
     {
-      "id": "elemental_attacks5",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1
-    },
-    {
-      "id": "slow_mitigation10_",
+      "id": "dual_wielding5",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "two_handed20",
+      "id": "strength50",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
+    },
+    {
+      "id": "attack31",
       "level_interval": [
         1,
         100
@@ -650,37 +552,108 @@
       "level_interval": [
         1,
         100
-      ]
-    },
-    {
-      "id": "slow_mitigation16",
-      "level_interval": [
-        1,
-        100
       ],
       "weapon_set": 1
     },
     {
-      "id": "armour_and_evasion13",
+      "id": "area_attacks21",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "strength58",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
+    },
+    {
+      "id": "area_attacks24",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
+    },
+    {
+      "id": "attributes64",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
     },
     {
       "id": "melee21",
       "level_interval": [
         1,
         100
+      ],
+      "weapon_set": 2
+    },
+    {
+      "id": "strength24_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(162, 207, 251)>{選擇智慧（+5 智慧）}"
+    },
+    {
+      "id": "strength80",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
+    },
+    {
+      "id": "area_attacks22",
+      "level_interval": [
+        1,
+        100
       ]
     },
     {
-      "id": "elemental_attacks7",
+      "id": "attributes42",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
+    },
+    {
+      "id": "dexterity73",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
+    },
+    {
+      "id": "one_handed19",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dual_wielding7",
       "level_interval": [
         1,
         100
       ],
       "weapon_set": 1
+    },
+    {
+      "id": "being_surrounded7",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "dexterity69",
@@ -691,6 +664,14 @@
       "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
     },
     {
+      "id": "melee54",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
+    },
+    {
       "id": "projectiles6__",
       "level_interval": [
         1,
@@ -698,12 +679,19 @@
       ]
     },
     {
-      "id": "armour_and_evasion30_",
+      "id": "area_attacks14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks32",
       "level_interval": [
         1,
         100
       ],
-      "weapon_set": 2
+      "weapon_set": 1
     },
     {
       "id": "armour_and_evasion2",
@@ -720,50 +708,26 @@
       ]
     },
     {
-      "id": "mercenary11",
+      "id": "one_handed23",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "jewel_slot1960",
+      "id": "strength33_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{珠寶：} 稀有紅寶石 (紅寶石)\n近戰擊中時，獲得1層盛怒"
+      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
     },
     {
-      "id": "bleed34",
+      "id": "dual_wielding1",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "attributes43",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(162, 207, 251)>{選擇智慧（+5 智慧）}"
-    },
-    {
-      "id": "armour_and_evasion29",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
-    {
-      "id": "elemental_attacks1",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1
     },
     {
       "id": "strength37",
@@ -774,22 +738,35 @@
       "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
     },
     {
-      "id": "elemental_attacks4",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1
-    },
-    {
-      "id": "lightning11",
+      "id": "melee19",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "ranged15",
+      "id": "attack34",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dual_wielding2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "AscendancyDuelist1Start",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "AscendancyDuelist1Style3Choice2Notable1",
       "level_interval": [
         1,
         100
@@ -831,34 +808,34 @@
       ]
     },
     {
-      "id": "AscendancyDuelist1Style3Choice3Notable1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "AscendancyDuelist1ThreeWeaponSetsNode_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{武器專精：}套裝 I：堅定｜套裝 II：堅定｜套裝 III：毀滅"
+      "additional_text": "<orange>{武器專精：}套裝 I：堅定｜套裝 II：信念｜套裝 III：毀滅"
     }
   ],
   "skills": [
     {
-      "id": "Metadata/Items/Gems/SkillGemWorldcutter",
+      "id": "Metadata/Items/Gems/SkillGemPerforate",
       "level_interval": [
         64,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 II：}滅世天切（等級 15）\n輔助：萌發 II、野性殘暴 II、集中範圍、近身戰 II",
+      "additional_text": "<rgb(170, 205, 235)>{套裝 II：}裂地刺穿（等級 15）\n輔助：無畏、近身戰 II、野性殘暴 II、集中範圍",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
+          "id": "Metadata/Items/Gems/SkillGemDauntlessSupport",
           "level_interval": [
-            45,
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "level_interval": [
+            55,
             100
           ]
         },
@@ -875,13 +852,6 @@
             1,
             100
           ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
-          "level_interval": [
-            55,
-            100
-          ]
         }
       ]
     },
@@ -891,8 +861,22 @@
         64,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I：}旋風斬（等級 15）\n輔助：先祖怒嚎 II、氣勢、閃電同調、萌發 II",
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I：}旋風斬（等級 15）\n輔助：萌發 II、近身戰 II、先祖怒嚎 II、閃電同調",
       "support_skills": [
+        {
+          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
+          "level_interval": [
+            45,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "level_interval": [
+            55,
+            100
+          ]
+        },
         {
           "id": "Metadata/Items/Gem/SupportGemAncestralCallTwo",
           "level_interval": [
@@ -901,23 +885,9 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMomentum",
-          "level_interval": [
-            22,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
           "level_interval": [
             1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
-          "level_interval": [
-            45,
             100
           ]
         }
@@ -929,7 +899,7 @@
         64,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 II：}雷刃聚導（等級 15）\n輔助：延長持續時間 II、放大增幅、疾速攻擊 I、元素穿透",
+      "additional_text": "<rgb(170, 205, 235)>{套裝 II：}雷刃聚導（等級 15）\n輔助：延長持續時間 II、放大增幅、疾速攻擊 II、元素穿透",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
@@ -946,9 +916,9 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
-            1,
+            45,
             100
           ]
         },
@@ -967,19 +937,26 @@
         64,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}雷霆震懾（等級 15）\n輔助：細思施法、元素武裝 II、閃電同調、沉重投射物 II",
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}雷霆震懾（等級 15）\n輔助：延長持續時間 II、元素穿透、元素專注、閃電同調",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SkillGemConsideredCastingSupport",
+          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
+          "level_interval": [
+            41,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemElementalPenetrationSupport",
           "level_interval": [
             22,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
           "level_interval": [
-            22,
+            41,
             100
           ]
         },
@@ -989,15 +966,16 @@
             1,
             100
           ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SkillGemProjectileDecelerationSupportTwo",
-          "level_interval": [
-            41,
-            100
-          ]
         }
       ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemTimeOfNeed",
+      "level_interval": [
+        58,
+        100
+      ],
+      "additional_text": "<rgb(170, 205, 235)>{套裝 II：}緊急時刻（等級 14）"
     },
     {
       "id": "Metadata/Items/Gem/SkillGemWarBanner",
@@ -1005,31 +983,7 @@
         64,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I：}戰爭之旗（等級 15）\n輔助：延長持續時間 I、清晰 I",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemPersistence",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemClarity",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gem/SkillGemWitheringPresence",
-      "level_interval": [
-        18,
-        100
-      ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 II：}凋零光環（等級 6）\n輔助：精準 I",
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}戰爭之旗（等級 15）\n輔助：精準 I",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPrecision",
@@ -1041,37 +995,50 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemHeraldOfBlood",
-      "level_interval": [
-        64,
-        100
-      ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 II：}鮮血之捷（等級 15）\n輔助：物理專精",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SkillGemPhysicalMasterySupport",
-          "level_interval": [
-            55,
-            100
-          ]
-        }
-      ]
-    },
-    {
       "id": "Metadata/Items/Gem/SkillGemDefianceBanner",
       "level_interval": [
         64,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}反抗之旗（等級 15）"
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I：}反抗之旗（等級 15）"
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemOverwhelmingPresence",
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfThunder",
       "level_interval": [
-        36,
+        64,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I：}壓倒性的存在（等級 10）"
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}閃電之捷（等級 15）\n輔助：近身戰 II、集中範圍、元素武裝 II、元素專注",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "level_interval": [
+            55,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "level_interval": [
+            22,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "level_interval": [
+            41,
+            100
+          ]
+        }
+      ]
     }
   ],
   "inventory_slots": [
@@ -1083,7 +1050,17 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}王權長劍（物品等級 60）\n致命一擊時淨化\n物理傷害提高 144%\n附加 26 至 45 物理傷害\n符文：高階鍛鐵符文（武器）、高階鍛鐵符文（武器）"
+      "additional_text": "<green>{基底：}黑暗劍（物品等級 63）\n擊中時獲得 2.5 點盛怒；每 1 盛怒獲得 1 至 2 附加混沌傷害\n物理傷害提高 144%\n附加 20 至 35 物理傷害\n符文：高階鍛鐵符文（武器）"
+    },
+    {
+      "inventory_id": "Weapon1",
+      "slot_x": 1,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{基底：}黑暗劍（物品等級 63）\n擊中時獲得 2.5 點盛怒；每 1 盛怒獲得 1 至 2 附加混沌傷害\n物理傷害提高 144%\n附加 20 至 35 物理傷害\n符文：高階鍛鐵符文（武器）"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1093,7 +1070,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}開拓者護甲（物品等級 60）\n+149 最大生命\n護甲與閃避提高 85%\n+115 護甲值\n+107 閃避值\n符文：高階鍛鐵符文（閃避／護盾）、高階肉體符文"
+      "additional_text": "<green>{基底：}蜥蜴鱗外套（物品等級 62）\n+149 最大生命\n閃避值提高 85%\n+192 閃避值\n符文：高階鍛鐵符文（閃避／護盾）、高階肉體符文"
     },
     {
       "inventory_id": "Helm1",
@@ -1103,7 +1080,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}符煉警惕之盔（物品等級 60）\n護甲與閃避提高 85%\n+149 最大生命\n+94 護甲值\n+86 閃避值\n符文：高階肉體符文"
+      "additional_text": "<green>{基底：}羽毛便帽（物品等級 61）\n+149 最大生命\n閃避值提高 85%\n+192 閃避值\n符文：高階肉體符文"
     },
     {
       "inventory_id": "Gloves1",
@@ -1113,7 +1090,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}狂熱護手（物品等級 60）\n+149 最大生命\n護甲與閃避提高 85%\n+78 護甲值\n+71 閃避值\n符文：高階鍛鐵符文（閃避／護盾）"
+      "additional_text": "<green>{基底：}紋刻護腕（物品等級 61）\n+149 最大生命\n閃避值提高 85%\n+161 閃避值\n符文：高階鍛鐵符文（閃避／護盾）"
     },
     {
       "inventory_id": "Boots1",
@@ -1123,7 +1100,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}醒目鎧靴（物品等級 61）\n移動速度提高 25%\n+149 最大生命\n護甲與閃避提高 85%\n符文：高階肉體符文"
+      "additional_text": "<green>{基底：}符煉疊層鎧靴（物品等級 60）\n移動速度提高 10%\n移動速度提高 25%\n+149 最大生命\n護甲與閃避提高 85%\n符文：高階肉體符文"
     },
     {
       "inventory_id": "Amulet1",
@@ -1133,7 +1110,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}緋紅吊墜（物品等級 60）\n20% 技能魔力消耗轉換為生命消耗\n+149 最大生命\n護甲值提高 35%\n+56 最大能量護盾"
+      "additional_text": "<green>{基底：}珠光項鍊（物品等級 60）\n+8.5% 全部元素抗性\n+149 最大生命\n護甲值提高 35%\n+56 最大能量護盾"
     },
     {
       "inventory_id": "Ring1",
@@ -1143,7 +1120,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}恆生之戒（物品等級 60）\n+1% 所有最大抗性\n+129 最大生命\n+158 閃避值\n+114 最大魔力"
+      "additional_text": "<green>{基底：}動力之戒（物品等級 54）\n攻擊附加 7.5 至 13 物理傷害\n+129 最大生命\n+6 敏捷\n+158 閃避值"
     },
     {
       "inventory_id": "Ring2",
@@ -1153,7 +1130,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}恆生之戒（物品等級 54）\n+1% 所有最大抗性\n+129 最大生命\n+11 全部能力值\n+158 閃避值"
+      "additional_text": "<green>{基底：}動力之戒（物品等級 54）\n攻擊附加 7.5 至 13 物理傷害\n+12 全部能力值\n+129 最大生命\n+158 閃避值"
     },
     {
       "inventory_id": "Belt1",
@@ -1163,7 +1140,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}實用腰帶（物品等級 60）\n藥劑回復的 20% 立即生效\n+149 最大生命\n+206 護甲值\n+114 最大魔力"
+      "additional_text": "<green>{基底：}歧路腰帶（物品等級 60）\n攻擊附加 1 至 25 閃電傷害\n有 1 個護符欄位\n+149 最大生命\n+206 護甲值"
     },
     {
       "inventory_id": "Flask1",
@@ -1173,7 +1150,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}終極生命藥劑（物品等級 60）\n減少 50% 恢復量\n立即回復"
+      "additional_text": "<green>{基底：}終極生命藥劑（物品等級 64）\n減少 50% 恢復量\n立即回復"
     },
     {
       "inventory_id": "Flask1",
@@ -1183,7 +1160,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}終極魔力藥劑（物品等級 60）\n增加 60% 恢復量\n每秒獲得 0.25 次充能"
+      "additional_text": "<green>{基底：}終極魔力藥劑（物品等級 64）\n增加 60% 恢復量\n每秒獲得 0.25 次充能"
     },
     {
       "inventory_id": "Charm1",
@@ -1193,7 +1170,17 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}解凍護符（物品等級 60）\n當你被冰凍時使用"
+      "additional_text": "<green>{基底：}解凍護符（物品等級 64）\n當你被冰凍時使用"
+    },
+    {
+      "inventory_id": "Charm1",
+      "slot_x": 1,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{基底：}止血護符（物品等級 64）\n當你開始流血時使用"
     }
   ]
 }

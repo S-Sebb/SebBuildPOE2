@@ -275,9 +275,27 @@ def test_r22_optimizer_ehp_pin_jewel_rank_and_guards() -> None:
         for bt in ("Ruby", "Emerald", "Sapphire"):
             keys = sorted(pool[bt].keys(), key=rank_fn)[:20]
             kset = set(keys)
-            for k in expect_in[bt]:
+            exp_in = set(expect_in[bt])
+            exp_out = set(expect_out[bt])
+            if bname == "maa_sword" and bt == "Ruby":
+                has_warcry = any(eq.enabled and cat.load_skill_spec(eq.name).is_warcry for eq in base_st_s.skills)
+                has_banner = any(eq.enabled and cat.load_skill_spec(eq.name).is_banner for eq in base_st_s.skills)
+                banner_keys = {"inc_banner_aoe", "inc_banner_duration", "inc_banner_glory"}
+                if has_warcry:
+                    exp_in.add("inc_warcry_dmg")
+                    exp_out.discard("inc_warcry_dmg")
+                else:
+                    exp_in.discard("inc_warcry_dmg")
+                    exp_out.add("inc_warcry_dmg")
+                if has_banner:
+                    exp_in.update(banner_keys)
+                    exp_out -= banner_keys
+                else:
+                    exp_in -= banner_keys
+                    exp_out.update(banner_keys)
+            for k in exp_in:
                 assert k in kset, f"{bname} {bt} missing {k}: {keys}"
-            for k in expect_out[bt]:
+            for k in exp_out:
                 assert k not in kset, f"{bname} {bt} should exclude {k}: {keys}"
 
 

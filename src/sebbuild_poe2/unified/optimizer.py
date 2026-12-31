@@ -15516,6 +15516,16 @@ def _optimize_active_skills(
         for eq in state.skills
         if cat.load_skill_spec(eq.name).is_persistent or cat.load_skill_spec(eq.name).reservation_spirit > 0
     )
+
+    def _paid_slot_count(eqs: Sequence[sim.EquippedSkill]) -> int:
+        return sum(
+            1
+            for eq_x in eqs
+            if eq_x.enabled
+            and not gm.is_granted_free_skill(eq_x.name, is_ascendancy_granted=eq_x.is_ascendancy_granted)
+        )
+
+    _paid_keep_sp = _paid_slot_count(keep_sp)
     sat_fs, sat_fd, sat_fi, sat_tpts = _satisfiable_attr_budget_detail(state)
     avs, avd, avi = sat_fs + sat_tpts, sat_fd + sat_tpts, sat_fi + sat_tpts
     sat_joint = (sat_fs, sat_fd, sat_fi, sat_tpts)
@@ -15682,9 +15692,34 @@ def _optimize_active_skills(
                 auto_fg.append(_mk_fg_eq(frenzy_gen_skills[0]))
         ex_all = (*extra_utils, *auto_fg)
         used_names = p_names | ex_names | {u.name for u in auto_fg}
-        max_u = max(0, best_res.skill_slots_max - len(prims) - len(ex_all) - len(keep_sp))
-        u_keep = tuple(u for u in keep_util if u.name not in used_names)[:max_u]
-        return (*prims, *ex_all, *u_keep, *keep_sp)
+        rem_for_sp_and_u = max(0, best_res.skill_slots_max - _paid_slot_count(prims) - _paid_slot_count(ex_all))
+        if _paid_keep_sp <= rem_for_sp_and_u:
+            sp_keep = keep_sp
+            rem_u = rem_for_sp_and_u - _paid_keep_sp
+        else:
+            sp_keep_list: list[sim.EquippedSkill] = []
+            paid_used = 0
+            for eq_sp in keep_sp:
+                if not eq_sp.enabled or gm.is_granted_free_skill(
+                    eq_sp.name, is_ascendancy_granted=eq_sp.is_ascendancy_granted
+                ):
+                    sp_keep_list.append(eq_sp)
+                elif paid_used < rem_for_sp_and_u:
+                    sp_keep_list.append(eq_sp)
+                    paid_used += 1
+            sp_keep = tuple(sp_keep_list)
+            rem_u = 0
+        u_keep_list: list[sim.EquippedSkill] = []
+        u_paid = 0
+        for u in keep_util:
+            if u.name in used_names:
+                continue
+            if not u.enabled or gm.is_granted_free_skill(u.name, is_ascendancy_granted=u.is_ascendancy_granted):
+                u_keep_list.append(u)
+            elif u_paid < rem_u:
+                u_keep_list.append(u)
+                u_paid += 1
+        return (*prims, *ex_all, *u_keep_list, *sp_keep)
 
     # Evaluate every legal primary skill (plus sustain support variants) in parallel.
     sustain_pool = tuple(
@@ -16247,7 +16282,7 @@ def _optimize_active_skills(
                     and not any(eq.name in _frenzy_gen_names_all for eq in keep_sp)
                 ):
                     _active_fg_vars = [(_mk_fg_eq(fg_sk),) for fg_sk in frenzy_gen_skills]
-                    if len(frenzy_gen_skills) >= 2 and 4 + len(keep_sp) <= best_res.skill_slots_max:
+                    if len(frenzy_gen_skills) >= 2 and 4 + _paid_keep_sp <= best_res.skill_slots_max:
                         _active_fg_vars.append((_mk_fg_eq(frenzy_gen_skills[0]), _mk_fg_eq(frenzy_gen_skills[1])))
                     if _intrinsic_frenzy_gen:
                         # Keep empty option first under passive generators (e.g. Valako's Roar / Defensive Styles 25284)
@@ -16291,7 +16326,7 @@ def _optimize_active_skills(
                                 _mk(c_sk, "clear", c_ws, c_s_rev),
                                 fg_ex,
                             )
-        if pair_jobs and (2 + len(keep_sp) <= best_res.skill_slots_max):
+        if pair_jobs:
             pair_outs = fb.map([(_bar_with((b, c), ex_u),) for b, c, ex_u in pair_jobs])
             cur_p_ok, cur_p_tot, _ = _whole_build_cost_within_budget(best_st, stg)
             for out in pair_outs:
@@ -29939,6 +29974,7 @@ def _optimize_stage_impl_body(
         if sec_res_h.legal and _is_strictly_better(sec_res_h, final_res, tol=1e-6, min_fun=min_fun_stage):
             state, final_res, opt_audit = sec_st_h, sec_res_h, None
 
+    _cert_budget_s = 35.0 if stage.is_campaign else (140.0 if stage.tier == "chase" else 85.0)
     if opt_audit is None and cfg.mode == "fast":
         p_st, p_res, p_aud = _polish_and_certify_stage(
             state, graph, node_stats, cfg, prev_result=prev_result, deadline=deadline
@@ -29980,7 +30016,7 @@ def _optimize_stage_impl_body(
 
         if need_rc:
             pre_st, pre_res, pre_live, pre_aud = state, final_res, (pob_w1, pob_w2), opt_audit
-            _cert_dl = _post_dl(35.0 if stage.is_campaign else 65.0)
+            _cert_dl = _post_dl(_cert_budget_s)
             # Pass 1: always polish & certify under the true stage (zero stage.min_pob_ehp distortion).
             p_st, p_res, p_aud = _polish_with_live_ehp_guard(state, _cert_dl)
             if p_res.legal or not pre_res.legal:
@@ -30026,7 +30062,7 @@ def _optimize_stage_impl_body(
                             )
                             if _cal_pol_ehp > float(stage.min_pob_ehp):
                                 gp_st, gp_res, gp_aud = _polish_with_live_ehp_guard(
-                                    pre_st, _post_dl(45.0), ehp_floor=_cal_pol_ehp
+                                    pre_st, _post_dl(_cert_budget_s), ehp_floor=_cal_pol_ehp
                                 )
                                 if gp_res.legal or not pre_res.legal:
                                     g_dual = _ux.verify_dual_weapon_set_pob_ehp(
@@ -30242,7 +30278,7 @@ def _optimize_stage_impl_body(
             or (cfg.mode == "full" and (cfg.stage_time_budget_s is None or cfg.stage_time_budget_s >= 60.0))
         )
     ):
-        _recert_dl = _post_dl(18.0 if stage.is_campaign else 35.0) if cfg.mode == "full" else deadline
+        _recert_dl = _post_dl(_cert_budget_s) if cfg.mode == "full" else deadline
         re_st, re_res, re_aud = _polish_and_certify_stage(
             state, graph, node_stats, cfg, prev_result=prev_result, deadline=_recert_dl
         )
@@ -30267,7 +30303,7 @@ def _optimize_stage_impl_body(
                 cfg.mode == "fast"
                 or (cfg.mode == "full" and (cfg.stage_time_budget_s is None or cfg.stage_time_budget_s >= 60.0))
             ):
-                _recert_dl_b = _post_dl(18.0 if stage.is_campaign else 35.0) if cfg.mode == "full" else deadline
+                _recert_dl_b = _post_dl(_cert_budget_s) if cfg.mode == "full" else deadline
                 re_st_b, re_res_b, re_aud_b = _polish_and_certify_stage(
                     state, graph, node_stats, cfg, prev_result=prev_result, deadline=_recert_dl_b
                 )
@@ -30287,7 +30323,7 @@ def _optimize_stage_impl_body(
                     cfg.mode == "fast"
                     or (cfg.mode == "full" and (cfg.stage_time_budget_s is None or cfg.stage_time_budget_s >= 60.0))
                 ):
-                    _recert_dl_z = _post_dl(45.0) if cfg.mode == "full" else deadline
+                    _recert_dl_z = _post_dl(_cert_budget_s) if cfg.mode == "full" else deadline
                     re_st_z, re_res_z, re_aud_z = _polish_and_certify_stage(
                         state, graph, node_stats, cfg, prev_result=prev_result, deadline=_recert_dl_z
                     )
@@ -30318,7 +30354,7 @@ def _optimize_stage_impl_body(
             if cfg.run_optimality_audit and (
                 cfg.mode == "full" and (cfg.stage_time_budget_s is None or cfg.stage_time_budget_s >= 60.0)
             ):
-                _re2_cert_dl = _post_dl(30.0)
+                _re2_cert_dl = _post_dl(_cert_budget_s)
                 if (
                     pob_w1 is not None
                     and pob_w2 is not None
@@ -30404,6 +30440,56 @@ def _optimize_stage_impl_body(
                 _live_pob_state_key = _state_content_key(state)
             elif not live_ch2 and pob_ver_2 is None:
                 pob_w1, pob_w2, pob_ver = None, None, None
+
+    if (
+        cfg.run_optimality_audit
+        and cfg.mode == "full"
+        and (cfg.stage_time_budget_s is None or cfg.stage_time_budget_s >= 60.0)
+        and (opt_audit is None or not (opt_audit.passive_audit_complete and opt_audit.support_audit_complete))
+    ):
+        _fin_ehp_floor = (
+            float(final_res.pob_ehp_est)
+            if (stage.min_pob_ehp > 0.0 and final_res.pob_ehp_est >= stage.min_pob_ehp)
+            else None
+        )
+        _fb_st, _fb_res, _fb_aud = _polish_and_certify_stage(
+            state,
+            graph,
+            node_stats,
+            cfg,
+            prev_result=prev_result,
+            deadline=_post_dl(_cert_budget_s),
+            min_ehp_est_floor=_fin_ehp_floor,
+        )
+        if _fb_aud is not None and (_fb_res.legal or not final_res.legal):
+            if _state_content_key(_fb_st) == _state_content_key(state):
+                opt_audit = _fb_aud
+            elif stage.min_pob_ehp > 0.0 and cfg.use_live_pob_feedback:
+                _lo_fb: list[bool] = []
+                _, _, _, _fw1, _fw2, _fv, _fch = _apply_live_pob_ehp_feedback(
+                    _fb_st,
+                    _fb_res,
+                    chosen_arch,
+                    (),
+                    cfg,
+                    prev_result,
+                    deadline=_post_dl(20.0),
+                    stage_probe_cache=_stage_probe_cache,
+                    live_ok_out=_lo_fb,
+                    verify_only=True,
+                )
+                if (
+                    _fv is not None
+                    and not _fch
+                    and _fw1 is not None
+                    and _fw2 is not None
+                    and bool(_lo_fb and _lo_fb[-1])
+                    and stage.meets_ehp_floor(min(_fw1, _fw2))
+                ):
+                    state, final_res, opt_audit = _fb_st, _fb_res, _fb_aud
+                    pob_w1, pob_w2, pob_ver = _fw1, _fw2, _fv
+            else:
+                state, final_res, opt_audit = _fb_st, _fb_res, _fb_aud
 
     if opt_audit is None and cfg.run_optimality_audit:
         lk_fb = len(

@@ -106,12 +106,13 @@ def test_restore_gem_levels_equips_laviangas_spirits_on_mana_unsustainable() -> 
     items["Amulet1"] = am_base
     st_base = copy.copy(st)
     st_base.items = items
-    # Keep clear skill at its legal min level so boss mana is the sole constraint; strip mana-bypass supports from boss.
+    # Keep only primary boss/clear (+ persistent/herald/banner) so extra utility mana sinks don't swamp mana_flat.
     st_base.skills = tuple(
         replace(e, supports=tuple(s for s in e.supports if s not in ("Atalui's Bloodletting", "Lifetap", "Defy II")))
         if e.role == "boss"
         else (replace(e, gem_lv=gm.get_gem_meta(e.name).min_level) if e.role == "clear" else e)
         for e in st_base.skills
+        if e.role in ("boss", "clear", "spirit", "herald", "banner")
     )
     st_base.campaign_choices = replace(
         st_base.campaign_choices, goddess_of_justice="mana_flask", venom_draught="clarity"
@@ -123,9 +124,9 @@ def test_restore_gem_levels_equips_laviangas_spirits_on_mana_unsustainable() -> 
     )
 
     # Locate the exact mana_flat operating point where Magic flask fails lv21 boss mana while Lavianga's Spirits passes.
-    lo_fm, hi_fm = 0.0, 4000.0
+    lo_fm, hi_fm = 0.0, 12000.0
     st_hi_magic: sim.BuildState | None = None
-    for _ in range(18):
+    for _ in range(20):
         mid = 0.5 * (lo_fm + hi_fm)
         am = copy.copy(st_base.items["Amulet1"])
         am.computed_global = {**am.computed_global, "mana_flat": mid}

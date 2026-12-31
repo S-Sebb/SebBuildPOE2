@@ -221,6 +221,7 @@ def format_pob2_jewel(
     geom: je.PassiveTreeGeometry | None = None,
     *,
     rare_name_prefix: str = "Rare",
+    item_level: int = 80,
 ) -> str:
     """Format any ``core.jewel_engine.Jewel`` as exact PoB2 item text (including ``Radius: Small`` headers)."""
     g = geom if geom is not None else je.get_default_geometry()
@@ -535,7 +536,7 @@ def format_pob2_jewel(
             "Rarity: MAGIC" if is_corr_magic else "Rarity: RARE",
             f"{rare_name_prefix} {jewel.base_type}",
             jewel.base_type,
-            "Item Level: 80",
+            f"Item Level: {int(item_level)}",
             f"Implicits: {len(imps)}",
             *imps,
             *mod_lines,
@@ -904,6 +905,7 @@ class PobSkillSpec:
     support_quality: int = 0
     support_level_overrides: Mapping[str, int] | None = None
     support_quality_overrides: Mapping[str, int] | None = None
+    source: str | None = None
 
 
 @dataclass(frozen=True)
@@ -925,6 +927,7 @@ class PobStageSpec:
     use_second_weapon_set: bool = False
     point_budget: int | None = None
     variant_overrides: Mapping[str | int, int] | Sequence[tuple[str | int, int]] = ()
+    jewel_item_level: int = 80
 
     def __post_init__(self) -> None:
         if self.travel_map is None:
@@ -1017,6 +1020,8 @@ def build_pob2_xml_with_weapon_sets(
                 "label": sk.label if sk.label is not None else sk.name,
                 **ws_attrs,
             }
+            if sk.source:
+                sk_attrs["source"] = str(sk.source)
             sk_el = ET.SubElement(ss_el, "Skill", **sk_attrs)
             gid = sk.gem_id_override or gm.get_gem_meta(sk.name, meta=gem_meta_map).metadata_id
             ET.SubElement(
@@ -1087,7 +1092,7 @@ def build_pob2_xml_with_weapon_sets(
             st.jewels, key=lambda x: (0, int(x.socket_nid), "") if x.socket_nid.isdigit() else (1, 0, x.socket_nid)
         ):
             iel = ET.SubElement(items_el, "Item", id=str(item_id))
-            iel.text = "\n" + format_pob2_jewel(jw, geom=g) + "\n"
+            iel.text = "\n" + format_pob2_jewel(jw, geom=g, item_level=st.jewel_item_level) + "\n"
             ET.SubElement(iset_el, "Slot", name=f"Jewel {jw.socket_nid}", itemId=str(item_id))
             smap[jw.socket_nid] = item_id
             item_id += 1
