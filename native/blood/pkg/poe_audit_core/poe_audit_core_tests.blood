@@ -2742,3 +2742,222 @@ test "w24a-12 xml class and ascendancy identity validation" {
     check_xml_class_identity("Chase", xs_invalid, 10i32, 2i32, "Monk2", mut f_inv)
     assert f_inv.is_empty()
 }
+
+test "w25a-10 pillar2 full-mode discrete and support 2-swap certificate checks" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+
+    // 1. Default has_full_cert_meta = false preserves legacy callers even with incomplete/improving flags.
+    let f_legacy = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr,
+        StageAuditContext {
+            discrete_audit_complete: false,
+            support_2swap_required: true,
+            support_2swap_audit_complete: false,
+            improving_discrete_swaps: 2i32,
+        },
+        mut f_legacy,
+    )
+    assert !has_code(f_legacy.view_of(), "INCOMPLETE_DISCRETE_AUDIT")
+    assert !has_code(f_legacy.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
+    assert !has_code(f_legacy.view_of(), "SUBOPTIMAL_DISCRETE_CHOICE")
+
+    // 2. Fast mode skips the full-cert checks even when has_full_cert_meta = true.
+    let f_fast = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr,
+        StageAuditContext {
+            is_fast_mode: true,
+            has_full_cert_meta: true,
+            discrete_audit_complete: false,
+            support_2swap_required: true,
+            support_2swap_audit_complete: false,
+            improving_discrete_swaps: 1i32,
+        },
+        mut f_fast,
+    )
+    assert !has_code(f_fast.view_of(), "INCOMPLETE_DISCRETE_AUDIT")
+    assert !has_code(f_fast.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
+    assert !has_code(f_fast.view_of(), "SUBOPTIMAL_DISCRETE_CHOICE")
+
+    // 3. Full mode with has_full_cert_meta = true passes when complete and zero improving swaps.
+    let f_clean = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr,
+        StageAuditContext {
+            has_full_cert_meta: true,
+            discrete_audit_complete: true,
+            support_2swap_required: true,
+            support_2swap_audit_complete: true,
+            improving_discrete_swaps: 0i32,
+        },
+        mut f_clean,
+    )
+    assert !has_code(f_clean.view_of(), "INCOMPLETE_DISCRETE_AUDIT")
+    assert !has_code(f_clean.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
+    assert !has_code(f_clean.view_of(), "SUBOPTIMAL_DISCRETE_CHOICE")
+
+    // 4. Incomplete support 2-swap is allowed when support_2swap_required = false.
+    let f_not_req = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr,
+        StageAuditContext {
+            has_full_cert_meta: true,
+            discrete_audit_complete: true,
+            support_2swap_required: false,
+            support_2swap_audit_complete: false,
+            improving_discrete_swaps: 0i32,
+        },
+        mut f_not_req,
+    )
+    assert !has_code(f_not_req.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
+
+    // 5. Full mode with has_full_cert_meta = true catches all three defects at High severity.
+    let f_fail = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr,
+        StageAuditContext {
+            has_full_cert_meta: true,
+            discrete_audit_complete: false,
+            support_2swap_required: true,
+            support_2swap_audit_complete: false,
+            improving_discrete_swaps: 3i32,
+        },
+        mut f_fail,
+    )
+    assert has_code(f_fail.view_of(), "INCOMPLETE_DISCRETE_AUDIT")
+    assert has_code(f_fail.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
+    assert has_code_and_substr(f_fail.view_of(), "SUBOPTIMAL_DISCRETE_CHOICE", "3")
+    for f in f_fail {
+        if f.code == "INCOMPLETE_DISCRETE_AUDIT"
+            || f.code == "INCOMPLETE_SUPPORT_2SWAP_AUDIT"
+            || f.code == "SUBOPTIMAL_DISCRETE_CHOICE"
+        {
+            assert f.severity == .High
+        }
+    }
+
+    // 6. Missing optimality audit emits MISSING_OPTIMALITY_AUDIT rather than individual sub-findings.
+    let f_miss = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr,
+        StageAuditContext {
+            has_optimality_audit: false,
+            has_full_cert_meta: true,
+            discrete_audit_complete: false,
+            support_2swap_required: true,
+            support_2swap_audit_complete: false,
+            improving_discrete_swaps: 1i32,
+        },
+        mut f_miss,
+    )
+    assert has_code(f_miss.view_of(), "MISSING_OPTIMALITY_AUDIT")
+    assert !has_code(f_miss.view_of(), "INCOMPLETE_DISCRETE_AUDIT")
+    assert !has_code(f_miss.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
+    assert !has_code(f_miss.view_of(), "SUBOPTIMAL_DISCRETE_CHOICE")
+}
+
+test "w25a-10 enforce xml class identity and validate class_internal_id" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    let ctx = StageAuditContext {
+        expected_class_id: 10i32,
+        expected_class_internal_id: "10",
+        expected_ascend_class_id: 2i32,
+        expected_ascendancy_internal_id: "Monk2",
+    }
+
+    // 1. Deleted class attributes with enforce_class_identity = true MUST fail Critical XML_CLASS_IDENTITY_MISMATCH.
+    let xs_stripped = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_class_identity: false,
+        enforce_class_identity: true,
+    }
+    let f_strip = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_stripped], mut f_strip)
+    assert f_strip.len() == 4u64
+    assert has_code_and_substr(f_strip.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "classId")
+    assert has_code_and_substr(f_strip.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "classInternalId")
+    assert has_code_and_substr(f_strip.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "ascendClassId")
+    assert has_code_and_substr(f_strip.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "ascendancyInternalId")
+    for f in f_strip {
+        assert f.severity == .Critical
+    }
+
+    // 2. Exact match including class_internal_id passes cleanly.
+    let xs_ok = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_class_identity: true,
+        enforce_class_identity: true,
+        class_id: 10i32,
+        class_internal_id: "10",
+        ascend_class_id: 2i32,
+        ascendancy_internal_id: "Monk2",
+    }
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_ok.clone()], mut f_ok)
+    assert !has_code(f_ok.view_of(), "XML_CLASS_IDENTITY_MISMATCH")
+
+    // 3. Mismatched class_internal_id emits Critical XML_CLASS_IDENTITY_MISMATCH even when class_id matches.
+    let xs_bad_int = xs_ok.clone()
+    xs_bad_int.class_internal_id = "3"
+    let f_bi = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_bad_int], mut f_bi)
+    assert f_bi.len() == 1u64
+    assert has_code_and_substr(f_bi.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "classInternalId")
+    assert f_bi[0].severity == .Critical
+
+    // 4. Missing class_internal_id fails when enforce_class_identity = true.
+    let xs_empty_int = xs_ok.clone()
+    xs_empty_int.class_internal_id = ""
+    let f_ei = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_empty_int.clone()], mut f_ei)
+    assert f_ei.len() == 1u64
+    assert has_code_and_substr(f_ei.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "classInternalId")
+
+    // 5. Missing class_internal_id does NOT fail when enforce_class_identity = false (legacy caller compatibility).
+    let xs_empty_int_leg = xs_empty_int.clone()
+    xs_empty_int_leg.enforce_class_identity = false
+    let f_eil = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_empty_int_leg], mut f_eil)
+    assert f_eil.is_empty()
+
+    // 6. Mismatched class_internal_id fails even when enforce_class_identity = false and has_class_identity = true.
+    let xs_bad_int_leg = xs_ok.clone()
+    xs_bad_int_leg.enforce_class_identity = false
+    xs_bad_int_leg.class_internal_id = "3"
+    let f_bil = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_bad_int_leg], mut f_bil)
+    assert f_bil.len() == 1u64
+    assert has_code_and_substr(f_bil.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "classInternalId")
+
+    // 7. Synthetic unit-test struct with neither has_class_identity nor enforce_class_identity is skipped.
+    let xs_synth = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_syn = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx], [xs_synth], mut f_syn)
+    assert f_syn.is_empty()
+
+    // 8. Unpopulated expected class identity skips validation even when enforce_class_identity = true.
+    let f_unpop = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr], [StageAuditContext {}], [xs_empty_int], mut f_unpop)
+    assert !has_code(f_unpop.view_of(), "XML_CLASS_IDENTITY_MISMATCH")
+}

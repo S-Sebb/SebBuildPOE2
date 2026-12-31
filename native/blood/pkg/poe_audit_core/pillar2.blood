@@ -139,6 +139,38 @@ pub fn audit_pillar_2_optimality(
                 "Found ${ctx.improving_support_swaps} strictly improving legal support swap(s)",
             )
         }
+        if !ctx.is_fast_mode && ctx.has_full_cert_meta {
+            if !ctx.discrete_audit_complete {
+                push_finding(
+                    mut findings,
+                    2i32,
+                    .High,
+                    sname,
+                    "INCOMPLETE_DISCRETE_AUDIT",
+                    "Discrete local-optimality audit is incomplete",
+                )
+            }
+            if ctx.support_2swap_required && !ctx.support_2swap_audit_complete {
+                push_finding(
+                    mut findings,
+                    2i32,
+                    .High,
+                    sname,
+                    "INCOMPLETE_SUPPORT_2SWAP_AUDIT",
+                    "Support 2-swap local-optimality audit is incomplete",
+                )
+            }
+            if ctx.improving_discrete_swaps > 0i32 {
+                push_finding(
+                    mut findings,
+                    2i32,
+                    .High,
+                    sname,
+                    "SUBOPTIMAL_DISCRETE_CHOICE",
+                    "Found ${ctx.improving_discrete_swaps} strictly improving legal discrete choice swap(s)",
+                )
+            }
+        }
     }
 
     // 2.3 Dead attribute leaves & dead archetype passives

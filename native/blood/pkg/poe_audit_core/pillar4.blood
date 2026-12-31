@@ -752,15 +752,19 @@ fn check_build_doc_ws_passive_split(
     }
 }
 
-pub fn check_xml_class_identity(
+pub fn check_xml_class_identity_with_internal(
     sname: str,
     xs: Pillar4XmlStage,
     expected_class_id: i32,
+    expected_class_internal_id: str,
     expected_ascend_class_id: i32,
     expected_ascendancy_internal_id: str,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
-    if !xs.xml_valid || !xs.has_class_identity { return }
+    if !xs.xml_valid || (!xs.has_class_identity && !xs.enforce_class_identity) { return }
+    let has_expected_class = expected_class_id >= 0i32 || !expected_class_internal_id.is_empty()
+    let has_expected_asc = expected_ascend_class_id >= 0i32 || !expected_ascendancy_internal_id.is_empty()
+    if !has_expected_class && !has_expected_asc { return }
     if expected_class_id >= 0i32 && xs.class_id != expected_class_id {
         push_finding(
             mut findings,
@@ -791,6 +795,44 @@ pub fn check_xml_class_identity(
             "PoB2 XML ascendancyInternalId '${xs.ascendancy_internal_id}' != expected '$expected_ascendancy_internal_id'",
         )
     }
+    if !expected_class_internal_id.is_empty() && !xs.class_internal_id.is_empty() && xs.class_internal_id != expected_class_internal_id {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_CLASS_IDENTITY_MISMATCH",
+            "PoB2 XML classInternalId '${xs.class_internal_id}' != expected '$expected_class_internal_id'",
+        )
+    } else if !expected_class_internal_id.is_empty() && xs.enforce_class_identity && xs.class_internal_id.is_empty() {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_CLASS_IDENTITY_MISMATCH",
+            "PoB2 XML classInternalId '${xs.class_internal_id}' != expected '$expected_class_internal_id'",
+        )
+    }
+}
+
+pub fn check_xml_class_identity(
+    sname: str,
+    xs: Pillar4XmlStage,
+    expected_class_id: i32,
+    expected_ascend_class_id: i32,
+    expected_ascendancy_internal_id: str,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    check_xml_class_identity_with_internal(
+        sname,
+        xs,
+        expected_class_id,
+        "",
+        expected_ascend_class_id,
+        expected_ascendancy_internal_id,
+        mut findings,
+    )
 }
 
 pub fn audit_pillar_4_xml_with_contexts(
@@ -804,10 +846,11 @@ pub fn audit_pillar_4_xml_with_contexts(
     for i in 0u64..lim {
         if i >= stage_contexts.len() { break }
         let ctx = stage_contexts[i]
-        check_xml_class_identity(
+        check_xml_class_identity_with_internal(
             stages[i].stage_name,
             xml_stages[i],
             ctx.expected_class_id,
+            ctx.expected_class_internal_id,
             ctx.expected_ascend_class_id,
             ctx.expected_ascendancy_internal_id,
             mut findings,

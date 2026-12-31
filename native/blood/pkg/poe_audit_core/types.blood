@@ -120,8 +120,14 @@ pub struct StageAuditContext {
     pub prev_stage: Option<sebbuild.poe_types.UnifiedStageResult> = .None,
     pub earlier_stages: Vec<sebbuild.poe_types.UnifiedStageResult> = [],
     pub expected_class_id: i32 = -1i32,
+    pub expected_class_internal_id: str = "",
     pub expected_ascend_class_id: i32 = -1i32,
     pub expected_ascendancy_internal_id: str = "",
+    pub has_full_cert_meta: bool = false,
+    pub discrete_audit_complete: bool = true,
+    pub support_2swap_audit_complete: bool = true,
+    pub support_2swap_required: bool = false,
+    pub improving_discrete_swaps: i32 = 0i32,
 }
 
 // Pillar 4 exported `.build` JSON document snapshot for cross-checking against BuildState.
@@ -164,7 +170,9 @@ pub struct Pillar4XmlStage {
     pub mastery_node_effects: Vec<(i32, i32)> = [],
     pub variant_override_effects: Vec<(i32, i32)> = [],
     pub has_class_identity: bool = false,
+    pub enforce_class_identity: bool = false,
     pub class_id: i32 = -1i32,
+    pub class_internal_id: str = "",
     pub ascend_class_id: i32 = -1i32,
     pub ascendancy_internal_id: str = "",
 }
