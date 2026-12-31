@@ -1986,19 +1986,17 @@ test "R23 W27A-11: Reject arrow-only Sniper (11526) on non-Bow and Martial Artis
     }
     assert saw_heavy_blade_sword
 
-    // 2. Bow build: Sniper (11526) allowed; Quarterstaff/Crossbow excluded.
-    //    Pierce the Heart (7651) is also explicitly gated on Bow even though stat_parser emits 0 stats for it.
+    // 2. Bow build: Quarterstaff/Crossbow/Sword excluded; Sniper (11526) & Pierce the Heart (7651)
+    //    are both explicitly gated on WPN_BOW (and emit 0 generic crit stats after W27B-01).
     let st_bow = make_weapon_state(make_amulet(0i32, "", []), "Dualstring Bow")
-    let saw_sniper_bow = false
+    assert (state_equipped_weapon_mask(st_bow) & WPN_BOW) != 0u32
     for c in collect_anoint_candidates(st_bow, ctx) {
-        if c.raw_id == 11526i32 { saw_sniper_bow = true }
         assert c.raw_id != 2113i32
         assert c.raw_id != 6178i32
         assert c.raw_id != 64119i32
         assert c.raw_id != 55449i32
         assert c.raw_id != 27290i32
     }
-    assert saw_sniper_bow
     assert anoint_required_weapon_mask(7651i32) == WPN_BOW
     assert anoint_required_weapon_mask(11526i32) == WPN_BOW
     assert anoint_required_weapon_mask(64119i32) == WPN_CROSSBOW
