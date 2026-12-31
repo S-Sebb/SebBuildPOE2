@@ -1,0 +1,205 @@
+// Full 10-stage build optimizer driver porting `optimize_build` from
+// `src/sebbuild_poe2/unified/optimizer.py`.
+// Zero `std.Unsafe`, zero `let mut`, zero `as` casts, zero block comments.
+namespace sebbuild.poe_optimizer
+
+fn resolve_out_dir(repo_root: str, spec: sebbuild.poe_types.BuildSpec, opts: OptimizeOptions) -> str {
+    match opts.out_dir {
+        .Some(d) => {
+            if !d.is_empty() { d.clone() } else { std.path.join(repo_root, spec.build_dir) }
+        },
+        .None => std.path.join(repo_root, spec.build_dir),
+    }
+}
+
+fn load_warm_start_stages(
+    repo_root: str,
+    spec: sebbuild.poe_types.BuildSpec,
+) -> Vec<sebbuild.poe_types.UnifiedStageResult> needs { std.sys.Fs } {
+    let default_dir = std.path.join(repo_root, spec.build_dir)
+    let json_path = std.path.join(default_dir, "${spec.build_id}_unified_results.json")
+    try {
+        let loaded = sebbuild.poe_opt_io.load_results_file_raw(json_path)?
+        loaded.results.stages
+    } catch {
+        std.sys.IoError { .. } => [],
+        std.Malformed { .. } => [],
+        std.json.Bad { .. } => [],
+    }
+}
+
+fn find_warm_stage(
+    warm: [sebbuild.poe_types.UnifiedStageResult],
+    stage_num: i32,
+) -> Option<sebbuild.poe_types.UnifiedStageResult> {
+    for sr in warm {
+        if sr.stage_num == stage_num {
+            return .Some(sr.clone())
+        }
+    }
+    .None
+}
+
+fn filter_stages(
+    spec: sebbuild.poe_types.BuildSpec,
+    stage_filter: Option<i32>,
+) -> Vec<sebbuild.poe_types.StageSpec> {
+    match stage_filter {
+        .None => spec.stages.clone(),
+        .Some(want) => {
+            let out = Vec.new<sebbuild.poe_types.StageSpec>()
+            for st in spec.stages.view_of() {
+                if st.stage_num == want {
+                    out.push(st.clone())
+                }
+            }
+            out
+        },
+    }
+}
+
+pub fn optimize_build(
+    repo_root: str,
+    build_id: str,
+    opts: OptimizeOptions,
+) -> std.Result<BuildOptOutcome, str> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+    let t_build = std.time.Timer.start()
+    let spec = match sebbuild.poe_specs.get_build_spec(build_id) {
+        .Some(s) => s,
+        .None => return .Err("unknown build_id: ${build_id}"),
+    }
+
+    let world = try {
+        sebbuild.poe_sim.load_world_context(repo_root)?
+    } catch {
+        std.sys.IoError { path, .. } => return .Err("load_world_context IoError: ${path}"),
+        std.Malformed { .. } => return .Err("load_world_context Malformed"),
+        std.json.Bad { .. } => return .Err("load_world_context JsonBad"),
+        sebbuild.poe_items.ItemError { .. } => return .Err("load_world_context ItemError"),
+    }
+
+    let asc_meta = try {
+        sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
+    } catch {
+        std.sys.IoError { .. } => sebbuild.poe_opt_tree_rules.AscTreeMeta.empty(),
+        std.json.Bad { .. } => sebbuild.poe_opt_tree_rules.AscTreeMeta.empty(),
+    }
+
+    let warm_stages = if opts.seed_from_results {
+        load_warm_start_stages(repo_root, spec)
+    } else {
+        []
+    }
+
+    let selected = filter_stages(spec, opts.stage_filter)
+    if selected.is_empty() {
+        return .Err("no matching stages selected for build_id=${build_id}")
+    }
+
+    let stage_results = Vec.with_capacity<sebbuild.poe_types.UnifiedStageResult>(selected.len())
+    let stage_outcomes = Vec.with_capacity<StageOptOutcome>(selected.len())
+    let prev_opt: Option<sebbuild.poe_types.UnifiedStageResult> = .None
+
+    for idx in 0u64..selected.len() {
+        let st = selected[idx]
+        let seed_prev: Option<sebbuild.poe_types.UnifiedStageResult> = if prev_opt is .Some(_) {
+            prev_opt.clone()
+        } else if opts.seed_from_results {
+            find_warm_stage(warm_stages.view_of(), st.stage_num)
+        } else {
+            Option.None<sebbuild.poe_types.UnifiedStageResult>
+        }
+
+        let outcome = optimize_stage_with_meta(world, asc_meta, spec, st, seed_prev, opts)
+
+        if opts.progress_verbose {
+            let _msg = format_stage_progress(
+                build_id, idx + 1u64, selected.len(), st, outcome.stage_result.sim, outcome.elapsed_ms,
+            )
+            // Keep silent unless host wires logging; progress string is available for diagnostics.
+        }
+
+        prev_opt = .Some(outcome.stage_result.clone())
+        stage_results.push(outcome.stage_result.clone())
+        stage_outcomes.push(outcome)
+    }
+
+    let cfg = opts.to_optimizer_config()
+    let results = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: spec.build_id.clone(),
+        display_name: spec.display_name.clone(),
+        class_name: spec.class_name.clone(),
+        tree_root: spec.tree_root,
+        config: cfg,
+        stages: stage_results,
+    }
+
+    let export_dir = resolve_out_dir(repo_root, spec, opts)
+    try {
+        std.sys.Fs.make_dir_all(export_dir)?
+    } catch {
+        std.sys.IoError { path, .. } => return .Err("make_dir_all failed for ${export_dir}: ${path}"),
+    }
+
+    let json_path = std.path.join(export_dir, "${spec.build_id}_unified_results.json")
+    let json_tmp = "${json_path}.tmp"
+    let json_text = sebbuild.poe_opt_io.serialize_unified_results(results)
+    try {
+        std.sys.Fs.write(json_tmp, std.bytes.of_str(json_text))?
+        std.sys.Fs.rename(json_tmp, json_path)?
+    } catch {
+        std.sys.IoError { path, .. } => return .Err("write failed for ${json_path}: ${path}"),
+    }
+
+    let export_summary_opt: Option<sebbuild.poe_export.ExportSummary> = .None
+    let pob_ehp_passed = false
+    let exp_res: std.Result<sebbuild.poe_export.ExportSummary, str> = try {
+        let es = sebbuild.poe_export.export_unified_build(
+            repo_root, spec, results, export_dir, !opts.no_upload, !opts.skip_pob_ehp,
+        )?
+        .Ok(es)
+    } catch {
+        std.sys.IoError { path, .. } => .Err("export IoError: ${path}"),
+        std.Malformed { .. } => .Err("export Malformed"),
+        std.json.Bad { .. } => .Err("export JsonBad"),
+    }
+    match exp_res {
+        .Ok(es) => {
+            pob_ehp_passed = if opts.skip_pob_ehp { true } else { es.pob_ehp_passed }
+            export_summary_opt = .Some(es)
+        },
+        .Err(err_msg) => {
+            return .Err(err_msg)
+        },
+    }
+
+    let audit_report = sebbuild.poe_audit.audit_unified_results_dir(
+        repo_root, spec, results, export_dir,
+    )
+    let total_ms = timer_elapsed_ms(t_build)
+
+    .Ok(BuildOptOutcome {
+        build_id: spec.build_id.clone(),
+        results: results,
+        stage_outcomes: stage_outcomes,
+        results_json_path: json_path,
+        export_dir: export_dir,
+        export_summary: export_summary_opt,
+        audit_report: .Some(audit_report),
+        pob_ehp_passed: pob_ehp_passed,
+        total_elapsed_ms: total_ms,
+    })
+}
+
+pub fn optimize_all_builds(
+    repo_root: str,
+    opts: OptimizeOptions,
+) -> Vec<std.Result<BuildOptOutcome, str>> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+    let ids = ["chayula_dagger", "maa_sword"]
+    let out = Vec.with_capacity<std.Result<BuildOptOutcome, str>>(2u64)
+    for id in ids {
+        out.push(optimize_build(repo_root, id, opts))
+    }
+    out
+}

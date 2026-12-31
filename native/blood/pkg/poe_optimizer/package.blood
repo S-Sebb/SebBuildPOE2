@@ -1,0 +1,33 @@
+Package {
+    name: "sebbuild.poe_optimizer"
+    version: "0.1.0"
+    caps: [.Fs, .Env, .Process, .Clock, .Scheduler]
+    test_caps: [.Fs, .Env, .Stdio, .Process, .Clock, .Scheduler]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.poe_specs" }
+        Dep { name: "sebbuild.poe_tree_data" }
+        Dep { name: "sebbuild.poe_gems", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_items", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_economy" }
+        Dep { name: "sebbuild.poe_uniques" }
+        Dep { name: "sebbuild.poe_catalog", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_jewels" }
+        Dep { name: "sebbuild.poe_validators" }
+        Dep { name: "sebbuild.poe_sim", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_sim_stats" }
+        Dep { name: "sebbuild.poe_opt_io" }
+        Dep { name: "sebbuild.poe_opt_tree_rules" }
+        Dep { name: "sebbuild.poe_opt_travel_gems", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_opt_gear_assembly", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_opt_repairs", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_opt_skills_spirit", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_opt_jewels" }
+        Dep { name: "sebbuild.poe_opt_basins", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_tree_solver" }
+        Dep { name: "sebbuild.poe_gear_synth" }
+        Dep { name: "sebbuild.poe_export", caps: [.Fs, .Env, .Process] }
+        Dep { name: "sebbuild.poe_audit", caps: [.Fs, .Env, .Process] }
+        Dep { name: "sebbuild.poe_pob_runner", caps: [.Fs, .Env, .Process] }
+    ]
+}

@@ -1,0 +1,142 @@
+// Integration & smoke tests for `sebbuild.poe_optimizer` running real fast-mode
+// optimization on `chayula_dagger` (Act 1 + Early) and `maa_sword` (Early) plus
+// end-to-end `optimize_build` writing results JSON, export pack, and audit into TempDir.
+// Zero `std.Unsafe`, zero `let mut`, zero `as` casts, zero block comments.
+namespace sebbuild.poe_optimizer
+
+fn find_repo_root() -> str needs { std.sys.Fs } {
+    let candidates = [
+        "/media/ssd2/tony/worktrees/SebBuildPOE2/t3-b8d5ef4e-d861d36c6a604e9c",
+        "/media/NAS_R03/USER_PATH/tony/.worktrees/SebBuildPOE2/t3-b8d5ef4e-d861d36c6a604e9c",
+        "../..",
+        "../../..",
+    ]
+    for c in candidates {
+        let p = std.path.join(c, "data/reference/tree-1.0.0.json")
+        if (std.sys.Fs.exists(p) ?? false) {
+            return c.clone()
+        }
+    }
+    "."
+}
+
+fn assert_sane_outcome(out: StageOptOutcome, stage: sebbuild.poe_types.StageSpec) {
+    let sim = out.stage_result.sim
+    assert std.f64.is_finite(sim.boss_dps)
+    assert std.f64.is_finite(sim.clear_dps)
+    assert std.f64.is_finite(sim.exp_clear_dps)
+    assert std.f64.is_finite(sim.sim_ehp_min)
+    assert std.f64.is_finite(sim.objective)
+    assert std.f64.is_finite(sim.spirit_total)
+    assert std.f64.is_finite(sim.spirit_reserved)
+    assert std.f64.is_finite(sim.total_cost_div)
+    assert sim.spirit_reserved <= sim.spirit_total + 1e-3 || !sim.legal
+    assert out.stage_result.stage_num == stage.stage_num
+    assert out.stage_result.stage_name == stage.name
+    assert !out.stage_result.state.items.is_empty()
+}
+
+test "chayula_dagger optimize_stage Act 1 and Early in fast mode" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let root = find_repo_root()
+    let world = sebbuild.poe_sim.load_world_context(root)?
+    let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+        .Some(s) => s,
+        .None => {
+            assert false
+            return
+        },
+    }
+    let act1 = match sebbuild.poe_specs.find_stage_by_num(spec, 1i32) {
+        .Some(s) => s,
+        .None => {
+            assert false
+            return
+        },
+    }
+    let early = match sebbuild.poe_specs.find_stage_by_num(spec, 7i32) {
+        .Some(s) => s,
+        .None => {
+            assert false
+            return
+        },
+    }
+
+    let opts = OptimizeOptions.fast_opts()
+    let out1 = provide { std.tasks.PoolTasks } {
+        optimize_stage(world, spec, act1, .None, opts)
+    }
+    assert_sane_outcome(out1, act1)
+    assert out1.elapsed_ms < 60000u64
+
+    let out7 = provide { std.tasks.PoolTasks } {
+        optimize_stage(world, spec, early, .Some(out1.stage_result.clone()), opts)
+    }
+    assert_sane_outcome(out7, early)
+    assert out7.elapsed_ms < 60000u64
+    }
+}
+
+test "maa_sword optimize_stage Early in fast mode" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let root = find_repo_root()
+    let world = sebbuild.poe_sim.load_world_context(root)?
+    let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+        .Some(s) => s,
+        .None => {
+            assert false
+            return
+        },
+    }
+    let early = match sebbuild.poe_specs.find_stage_by_num(spec, 7i32) {
+        .Some(s) => s,
+        .None => {
+            assert false
+            return
+        },
+    }
+
+    let opts = OptimizeOptions.fast_opts()
+    let out7 = provide { std.tasks.PoolTasks } {
+        optimize_stage(world, spec, early, .None, opts)
+    }
+    assert_sane_outcome(out7, early)
+    assert out7.elapsed_ms < 60000u64
+    }
+}
+
+test "optimize_build fast stage 7 writes JSON export and audit into TempDir" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Clock.Live } {
+        let root = find_repo_root()
+    let tmp = std.r#test.TempDir.with_prefix("poe_opt_ch_")?
+    defer std.r#test.TempDir.close_quiet(move tmp)
+
+    let opts = OptimizeOptions {
+        fast: true,
+        seed_from_results: false,
+        skip_pob_ehp: true,
+        no_upload: true,
+        stage_filter: .Some(7i32),
+        progress_verbose: false,
+        threads: 1u64,
+        out_dir: .Some(tmp.path()),
+    }
+    let res = provide { std.tasks.PoolTasks } {
+        optimize_build(root, "chayula_dagger", opts)
+    }
+    match res {
+        .Ok(bo) => {
+            assert bo.build_id == "chayula_dagger"
+            assert bo.stage_outcomes.len() == 1u64
+            assert (std.sys.Fs.exists(bo.results_json_path) ?? false)
+            assert bo.export_summary is .Some(_)
+            assert bo.audit_report is .Some(_)
+            assert bo.pob_ehp_passed
+        },
+        .Err(msg) => {
+            let _ = msg
+            assert false
+        },
+    }
+    }
+}

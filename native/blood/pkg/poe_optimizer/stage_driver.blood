@@ -1,0 +1,1140 @@
+// Single-stage global optimizer driver wiring all Wave 1-3 Blood packages:
+// seed/carry-forward -> ascendancy/skills/supports/Spirit -> global passive tree & polish ->
+// rare synth / unique prescreen / coupled 2-slot & MMKP sweep -> jewels & anoint ->
+// final repairs (res, EHP, rarity, sockets, campaign, budget, attrs, gem levels, hygiene) ->
+// basin probes & MAP-Elites exploration in full mode.
+// Zero `std.Unsafe`, zero `let mut`, zero `as` casts, zero block comments.
+namespace sebbuild.poe_optimizer
+
+// ---------------------------------------------------------------------------
+// Internal: Eval helper & monotonic best-legal tracker
+// ---------------------------------------------------------------------------
+
+fn eval_state(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_types.SimResult {
+    sebbuild.poe_sim.evaluate_build_state(world, spec, stage, st)
+}
+
+fn eval_states_maybe_par(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    states: [sebbuild.poe_types.BuildState],
+    threads: u64,
+) -> Vec<sebbuild.poe_types.SimResult> needs { std.tasks.Tasks } {
+    if threads > 1u64 && states.len() >= 2u64 {
+        sebbuild.poe_sim.evaluate_build_batch_par(world, spec, stage, states)
+    } else {
+        let out = Vec.with_capacity<sebbuild.poe_types.SimResult>(states.len())
+        for st in states {
+            out.push(eval_state(world, spec, stage, st))
+        }
+        out
+    }
+}
+
+fn item_slot_present(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe_types.ItemSlot) -> bool {
+    for it in items {
+        if it.slot == slot { return true }
+    }
+    false
+}
+
+fn ensure_default_weapon_skill(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_types.BuildState {
+    if !state.skills.is_empty() {
+        return clone_build_state(state)
+    }
+    let legal = sebbuild.poe_catalog.legal_skills_for_spec(
+        world.catalog, spec, stage, state.ascendancy, world.gems.skills.view_of(),
+    )
+    if legal.is_empty() {
+        return clone_build_state(state)
+    }
+    let picked = legal[0u64]
+    for sk in legal.view_of() {
+        if sk.is_attack || sk.is_spell {
+            picked = sk
+            break
+        }
+    }
+    let gem_lv = if stage.char_lv >= 65i32 { 20i32 } else if stage.char_lv >= 45i32 { 15i32 } else if stage.char_lv >= 20i32 { 7i32 } else { 1i32 }
+    let qual = if stage.is_campaign() { 0i32 } else { 20i32 }
+    let eq = sebbuild.poe_types.EquippedSkill {
+        name: picked.name.clone(),
+        role: "boss",
+        gem_lv: gem_lv,
+        quality: qual,
+        enabled: true,
+        supports: [],
+    }
+    let out = clone_build_state(state)
+    out.skills.push(eq)
+    out.primary_boss_skill = picked.name.clone()
+    out.primary_clear_skill = picked.name.clone()
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Phase 0: Seed + full rare/unique/flask/charm assembly + carry-forward
+// ---------------------------------------------------------------------------
+
+fn build_initial_seed_and_carry(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    opts: OptimizeOptions,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, str, bool, u64) needs { std.sys.Fs, std.tasks.Tasks } {
+    let evals = 0u64
+    let arch = if spec.default_armour_archetype.len() > 0u64 {
+        spec.default_armour_archetype.clone()
+    } else {
+        "ev_es"
+    }
+    let wbase = ""
+    let dw = false
+    let ci_mode = false
+    let wstyle = "phys_crit"
+    let base_st = sebbuild.poe_types.BuildState {
+        build_id: spec.build_id.clone(),
+        stage_num: stage.stage_num,
+        stage_name: stage.name.clone(),
+        char_lv: stage.char_lv,
+        class_name: spec.class_name.clone(),
+        ascendancy: if spec.allowed_ascendancies.len() > 0u64 { spec.allowed_ascendancies[0u64].clone() } else { "" },
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: [],
+        skills: [],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+
+    match sebbuild.poe_opt_basins.make_seed_state(world.catalog, spec, stage, prev_opt, cfg) {
+        .Some(sr) => {
+            base_st = sr.state
+            arch = sr.selected_archetype
+            dw = sr.dual_wield
+            ci_mode = sr.ci_es_mode
+            wstyle = sr.weapon_style
+            for it in base_st.items.view_of() {
+                if it.slot == .Weapon1 { wbase = it.base_name.clone() }
+            }
+        },
+        .None => (),
+    }
+
+    // Upgrade seed item shells into full legal rare/unique/flask/charm loadouts.
+    let params = sebbuild.poe_opt_gear_assembly.AssembleParams {
+        archetype: arch.clone(),
+        weapon_base: wbase,
+        dual_wield: dw,
+        offhand_weapon_base: "",
+        unique_overrides: [],
+        amulet_base: "",
+        ring1_base: "",
+        ring2_base: "",
+        belt_base: "",
+        need_mana_leech: !ci_mode,
+        need_life_leech: false,
+        anoint_node: 0i32,
+        anoint_name: "",
+        rune_profile: "balanced",
+        max_attrs: .None,
+        weapon_style: wstyle,
+        ci_es_mode: ci_mode,
+        es_hybrid_mode: arch == "ev_es" && !ci_mode,
+        chaos_mana_leech_active: false,
+    }
+    let assembled = sebbuild.poe_opt_gear_assembly.assemble_stage_items(
+        world.catalog, world.items, world.uniques, world.economy, spec, stage, params,
+    )
+    if !assembled.is_empty() {
+        base_st.items = assembled
+    }
+    base_st = ensure_default_weapon_skill(world, spec, stage, base_st)
+
+    // Evaluate seed + carry-forward candidates in a single parallel batch when threads > 1.
+    let cands = Vec.new<sebbuild.poe_types.BuildState>()
+    cands.push(clone_build_state(base_st))
+
+    let carried = false
+    match prev_opt {
+        .Some(prev) => {
+            // Candidate 1: carry previous state forward verbatim (updated stage metadata, banned uniques stripped).
+            let cf_raw = clone_build_state(prev.state)
+            cf_raw.stage_num = stage.stage_num
+            cf_raw.stage_name = stage.name.clone()
+            cf_raw.char_lv = stage.char_lv
+            for i in 0u64..cf_raw.items.len() {
+                let it = cf_raw.items[i]
+                if it.rarity == .Unique && world.catalog.banned_uniques.contains_str(it.name) {
+                    for rep in base_st.items.view_of() {
+                        if rep.slot == it.slot {
+                            cf_raw.items[i] = sebbuild.poe_gear_synth.clone_literal_item(rep)
+                            break
+                        }
+                    }
+                }
+            }
+            let cf_raw_s = ensure_default_weapon_skill(world, spec, stage, cf_raw)
+            cands.push(clone_build_state(cf_raw_s))
+
+            // Candidate 2: carry previous tree/asc/skills/jewels with freshly assembled stage-tier gear.
+            let cf_upg = clone_build_state(cf_raw_s)
+            if !base_st.items.is_empty() {
+                cf_upg.items = base_st.items.clone()
+            }
+            cands.push(clone_build_state(cf_upg))
+        },
+        .None => (),
+    }
+
+    let results = eval_states_maybe_par(world, spec, stage, cands.view_of(), opts.threads)
+    evals = evals + results.len()
+
+    let best_st = clone_build_state(cands[0u64])
+    let best_res = results[0u64].clone()
+    for ci in 1u64..results.len() {
+        let cf_res = results[ci].clone()
+        if !respec_exceeded(prev_opt, stage, cands[ci])
+            && is_strictly_better_opt(cf_res, best_res, stage, 1e-7)
+        {
+            best_st = clone_build_state(cands[ci])
+            best_res = cf_res
+            carried = true
+        }
+    }
+    (best_st, best_res, arch, carried, evals)
+}
+
+// ---------------------------------------------------------------------------
+// Phase 1: Ascendancy -> Active skills -> Supports -> Spirit -> Utility
+// ---------------------------------------------------------------------------
+
+fn run_skills_and_spirit_phase(
+    world: sebbuild.poe_sim.WorldContext,
+    asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+    is_fast: bool,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
+    let cur_st = clone_build_state(in_st)
+    let cur_res = clone_sim_result(in_res)
+    let evals = 0u64
+
+    // 1a. Ascendancy subtree selection.
+    if stage.asc_pts > 0i32 && !spec.allowed_ascendancies.is_empty() {
+        let max_per_asc = if is_fast { 4u64 } else { 24u64 }
+        let subtrees = build_asc_subtrees(world.raw_tree, asc_meta, spec, stage, max_per_asc)
+        if !subtrees.is_empty() {
+            let asc_ctx = build_asc_opt_ctx(world.raw_tree, spec, prev_opt, is_fast)
+            let (st_a, res_a) = sebbuild.poe_opt_skills_spirit.optimize_ascendancy(
+                cur_st, stage, world.gems, subtrees.view_of(), asc_ctx,
+                { s => eval_state(world, spec, stage, s) },
+            )
+            evals = evals + subtrees.len()
+            if !respec_exceeded(prev_opt, stage, st_a)
+                && is_strictly_better_opt(res_a, cur_res, stage, 1e-7)
+            {
+                cur_st = st_a
+                cur_res = res_a
+            }
+        }
+    }
+
+    // 1b. Active skills.
+    let snap = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
+    let sk_ctx = build_skill_opt_ctx(world, spec, stage, cur_st, snap, is_fast)
+    let (st_sk, res_sk) = sebbuild.poe_opt_skills_spirit.optimize_active_skills(
+        cur_st, stage, world.gems, sk_ctx.clone(),
+        { s => eval_state(world, spec, stage, s) },
+    )
+    evals = evals + 16u64
+    if is_strictly_better_opt(res_sk, cur_res, stage, 1e-7) {
+        cur_st = st_sk
+        cur_res = res_sk
+    }
+
+    // 1c. Primary supports.
+    let (st_ps, res_ps) = sebbuild.poe_opt_skills_spirit.fill_primary_supports(
+        cur_st, stage, world.gems, sk_ctx.clone(),
+        { s => eval_state(world, spec, stage, s) },
+    )
+    evals = evals + 12u64
+    if is_strictly_better_opt(res_ps, cur_res, stage, 1e-7) {
+        cur_st = st_ps
+        cur_res = res_ps
+    }
+
+    // 1d. Spirit reservation & persistent supports (skip heavy sweeps in fast Act 1).
+    if !(is_fast && stage.is_campaign() && stage.stage_num == 1i32) {
+        let sp_snap = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
+        let sp_ctx = build_spirit_opt_ctx(world, spec, stage, cur_st, sp_snap, cur_res, is_fast)
+        let (st_sp, res_sp) = sebbuild.poe_opt_skills_spirit.optimize_spirit_and_persistent_supports(
+            cur_st, stage, world.gems, sp_ctx,
+            { s => eval_state(world, spec, stage, s) },
+        )
+        evals = evals + 16u64
+        if is_strictly_better_opt(res_sp, cur_res, stage, 1e-7) {
+            cur_st = st_sp
+            cur_res = res_sp
+        }
+    }
+
+    // 1e. Full-mode secondary supports, lineage rebalance & utility competition.
+    if !is_fast {
+        let (st_sec, res_sec) = sebbuild.poe_opt_skills_spirit.optimize_secondary_skill_supports(
+            cur_st, stage, world.gems, sk_ctx.clone(),
+            { s => eval_state(world, spec, stage, s) },
+        )
+        evals = evals + 12u64
+        if is_strictly_better_opt(res_sec, cur_res, stage, 1e-7) {
+            cur_st = st_sec
+            cur_res = res_sec
+        }
+        if stage.allow_lineage {
+            let (st_lin, res_lin) = sebbuild.poe_opt_skills_spirit.rebalance_lineage_supports(
+                cur_st, stage, world.gems, sk_ctx.clone(),
+                { s => eval_state(world, spec, stage, s) },
+            )
+            evals = evals + 8u64
+            if is_strictly_better_opt(res_lin, cur_res, stage, 1e-7) {
+                cur_st = st_lin
+                cur_res = res_lin
+            }
+        }
+        let (st_ut, res_ut) = sebbuild.poe_opt_skills_spirit.post_spirit_util_competition(
+            cur_st, stage, world.gems, sk_ctx,
+            { s => eval_state(world, spec, stage, s) },
+        )
+        evals = evals + 8u64
+        if is_strictly_better_opt(res_ut, cur_res, stage, 1e-7) {
+            cur_st = st_ut
+            cur_res = res_ut
+        }
+    }
+
+    (cur_st, cur_res, evals)
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: Global passive tree solve + local polish + hygiene & fill unspent
+// ---------------------------------------------------------------------------
+
+fn run_tree_phase(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
+    let cur_st = clone_build_state(in_st)
+    let cur_res = clone_sim_result(in_res)
+    let evals = 0u64
+
+    let csr = bundle.csr
+    let masks = sebbuild.poe_tree_solver.build_flag_masks(csr)
+    let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+    let dead_flags = build_dead_arch_flags(spec, cur_st)
+    let dead_arch = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags)
+    let ci_incompat = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx)
+    let ci_idx = match bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+        .Some(i) => i,
+        .None => -1i32,
+    }
+    let eff_bud = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, cur_st.asc_nodes.view_of())
+    let ws_cap = sebbuild.poe_opt_tree_rules.ws_point_cap_for_stage(stage, cur_st.asc_nodes.view_of())
+    let is_act1 = stage.is_campaign() && stage.stage_num == 1i32
+
+    let forb_idx = sebbuild.poe_types.BitSet88.to_indices(dead_arch)
+    let req_idx = Vec.new<i32>()
+    match prev_opt {
+        .Some(prev) => {
+            if stage.max_respec_from_prev == .Some(0i32) {
+                req_idx = raw_ids_to_idxs(bundle.raw_id_to_idx, prev.state.shared_nodes.view_of())
+            }
+        },
+        .None => (),
+    }
+
+    let init_idxs = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
+    let socket_bonuses = Vec.filled<f64>(csr.n.to_u64(), 0.0)
+
+    let solve_cfg = sebbuild.poe_tree_solver.GlobalSolveConfig {
+        budget: eff_bud,
+        max_sockets: -1i32,
+        min_sockets: -1i32,
+        w_boss: sebbuild.poe_tree_solver.UNIFIED_BOSS_WEIGHT,
+        w_clear: sebbuild.poe_tree_solver.UNIFIED_CLEAR_WEIGHT,
+        w_exp_clear: sebbuild.poe_tree_solver.UNIFIED_EXPEDITION_CLEAR_WEIGHT,
+        max_iters: if cfg.is_fast { 1i32 } else { cfg.dp_iters },
+        ema_alpha: 0.5,
+        pareto_profile: if cfg.is_fast { .Fast } else { .Standard },
+        max_real_evals_per_iter: if cfg.is_fast { 2i32 } else { cfg.dp_max_real_evals },
+        socket_value_mult: 1.0,
+        enable_trust_region: true,
+        enable_path_relinking: !cfg.is_fast,
+        enable_lns: !cfg.is_fast,
+        lns_max_rounds: if cfg.is_fast { 0i32 } else { 2i32 },
+        relink_max_guides: if cfg.is_fast { 0i32 } else { 4i32 },
+        do_local_polish: true,
+        polish_max_rounds: if cfg.is_fast { 2i32 } else { 12i32 },
+        seed: cfg.seed,
+        tol: 1e-7,
+    }
+
+    let node_weights = Vec.filled<f64>(csr.n.to_u64(), 1.0)
+    match sebbuild.poe_tree_solver.solve_global_passive_tree(
+        csr, masks, init_idxs.view_of(), req_idx.view_of(), forb_idx.view_of(),
+        socket_bonuses.view_of(), solve_cfg,
+        { idxs =>
+            let cand = clone_build_state(cur_st)
+            cand.shared_nodes = idxs_to_raw_ids(csr, idxs)
+            cand.ws1_nodes = []
+            cand.ws2_nodes = []
+            let r = eval_state(world, spec, stage, cand)
+            if r.legal { .Ok(r.objective) } else { .Illegal }
+        },
+        { _base, _sid, _dv, _is_boss =>
+            let m = sebbuild.poe_tree_solver.EvalMetrics {
+                boss: if cur_res.boss_dps > 1.0 { cur_res.boss_dps } else { 1.0 },
+                clear: if cur_res.clear_dps > 1.0 { cur_res.clear_dps } else { 1.0 },
+                exp_clear: if cur_res.exp_clear_dps > 1.0 { cur_res.exp_clear_dps } else { 1.0 },
+                pool: if cur_res.effective_pool > 1.0 { cur_res.effective_pool } else { 1.0 },
+                ehp: if cur_res.sim_ehp_min > 1.0 { cur_res.sim_ehp_min } else { 1.0 },
+                mana: 0.0,
+            }
+            .Ok(m)
+        },
+    ) {
+        .Some(gres) => {
+            evals = evals + gres.stats.real_evals.to_u64()
+            if gres.node_weights.len() == csr.n.to_u64() {
+                node_weights = gres.node_weights
+            }
+            let cand = clone_build_state(cur_st)
+            cand.shared_nodes = idxs_to_raw_ids(csr, gres.nodes.view_of())
+            cand.ws1_nodes = []
+            cand.ws2_nodes = []
+            let r = eval_state(world, spec, stage, cand)
+            evals = evals + 1u64
+            if !respec_exceeded(prev_opt, stage, cand)
+                && is_strictly_better_opt(r, cur_res, stage, 1e-7)
+            {
+                cur_st = cand
+                cur_res = r
+            }
+        },
+        .None => (),
+    }
+
+    // Local polish (with optional weapon-set split in full mode).
+    if cfg.enable_ws_split || !cfg.is_fast {
+        let p_cfg = sebbuild.poe_tree_solver.StagePolishConfig {
+            max_cycles: if cfg.is_fast { 1i32 } else { cfg.polish_max_cycles },
+            max_sockets: -1i32,
+            min_sockets: -1i32,
+            enable_ws_split: cfg.enable_ws_split && !stage.is_campaign(),
+            tol: 1e-7,
+            max_swap_buf: if cfg.is_fast { 1024u64 } else { 8192u64 },
+        }
+        let hasher = sebbuild.poe_tree_solver.ZobristTreeHasher.for_graph(csr.n.to_u64(), csr.raw_ids.view_of())
+        let cache = sebbuild.poe_tree_solver.SplitEvalCache.new()
+        let sh_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
+        let w1_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
+        let w2_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
+        let w3_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws3_nodes.view_of())
+        match sebbuild.poe_tree_solver.polish_stage_to_fixed_point(
+            csr, masks, sh_i.view_of(), w1_i.view_of(), w2_i.view_of(), w3_i.view_of(),
+            node_weights.view_of(), req_idx.view_of(), forb_idx.view_of(),
+            p_cfg, hasher, mut cache,
+            { sh, w1, w2 =>
+                let cand = clone_build_state(cur_st)
+                cand.shared_nodes = idxs_to_raw_ids(csr, sh)
+                cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
+                cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
+                let r = eval_state(world, spec, stage, cand)
+                if r.legal { .Ok(r.objective) } else { .Illegal }
+            },
+        ) {
+            .Some(pres) => {
+                evals = evals + pres.evals.to_u64()
+                let cand = clone_build_state(cur_st)
+                cand.shared_nodes = idxs_to_raw_ids(csr, pres.shared_nodes.view_of())
+                cand.ws1_nodes = idxs_to_raw_ids(csr, pres.ws1_nodes.view_of())
+                cand.ws2_nodes = idxs_to_raw_ids(csr, pres.ws2_nodes.view_of())
+                let r = eval_state(world, spec, stage, cand)
+                evals = evals + 1u64
+                if !respec_exceeded(prev_opt, stage, cand)
+                    && is_strictly_better_opt(r, cur_res, stage, 1e-7)
+                {
+                    cur_st = cand
+                    cur_res = r
+                }
+            },
+            .None => (),
+        }
+    }
+
+    // Hygiene repair + fill unspent passives.
+    let ts = build_tree_split_state(bundle, cur_st)
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    let rep = sebbuild.poe_opt_tree_rules.repair_tree_hygiene_if_needed(
+        csr, ts, eff_bud, ws_cap, node_weights.view_of(),
+        dead_arch, empty_bs, empty_bs, ci_idx, ci_incompat, is_act1, true, .None,
+    )
+    let fill = sebbuild.poe_opt_tree_rules.fill_unspent_passives(
+        csr, rep.state, eff_bud, node_weights.view_of(),
+        dead_arch, empty_bs, ci_idx, ci_incompat, is_act1,
+    )
+    if rep.repaired || fill.changed {
+        let cand = apply_tree_split_state(bundle, cur_st, fill.state)
+        let r = eval_state(world, spec, stage, cand)
+        evals = evals + 1u64
+        if !respec_exceeded(prev_opt, stage, cand)
+            && (is_strictly_better_opt(r, cur_res, stage, -1e-6) || !cur_res.legal)
+        {
+            cur_st = cand
+            cur_res = r
+        }
+    }
+
+    (cur_st, cur_res, evals)
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3: Rare synthesis, unique prescreen & coupled 2-slot / MMKP sweep
+// ---------------------------------------------------------------------------
+
+fn run_gear_and_unique_phase(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    archetype: str,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+    threads: u64,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) needs { std.sys.Fs, std.tasks.Tasks } {
+    let cur_st = clone_build_state(in_st)
+    let cur_res = clone_sim_result(in_res)
+    let evals = 0u64
+
+    if stage.is_campaign() && cfg.is_fast {
+        return (cur_st, cur_res, evals)
+    }
+
+    // Prescreen legal uniques per slot using parallel batch evaluation.
+    let pareto = Vec.new<sebbuild.poe_opt_repairs.SlotCandEntry>()
+    let cheap = Vec.new<sebbuild.poe_opt_repairs.SlotCandEntry>()
+    let probe_slots: [sebbuild.poe_types.ItemSlot; 5] = [.Amulet, .Body, .Helmet, .Belt, .Ring1]
+    let batch_states = Vec.new<sebbuild.poe_types.BuildState>()
+    let batch_slots = Vec.new<sebbuild.poe_types.ItemSlot>()
+    let batch_items = Vec.new<sebbuild.poe_types.LiteralItem>()
+
+    for sl in probe_slots {
+        let entries = sebbuild.poe_catalog.legal_uniques_for_stage(world.catalog, sl, spec, stage)
+        let take = if cfg.is_fast && entries.len() > 2u64 { 2u64 } else { entries.len() }
+        for ei in 0u64..take {
+            let ue = entries[ei]
+            let params = sebbuild.poe_opt_gear_assembly.AssembleParams {
+                archetype: archetype.clone(),
+                weapon_base: "",
+                dual_wield: false,
+                offhand_weapon_base: "",
+                unique_overrides: [(sl, ue.name.clone())],
+                amulet_base: "",
+                ring1_base: "",
+                ring2_base: "",
+                belt_base: "",
+                need_mana_leech: !is_ci_active(cur_st),
+                need_life_leech: false,
+                anoint_node: 0i32,
+                anoint_name: "",
+                rune_profile: "balanced",
+                max_attrs: .None,
+                weapon_style: "phys_crit",
+                ci_es_mode: is_ci_active(cur_st),
+                es_hybrid_mode: archetype == "ev_es",
+                chaos_mana_leech_active: false,
+            }
+            let cand_items = sebbuild.poe_opt_gear_assembly.assemble_stage_items(
+                world.catalog, world.items, world.uniques, world.economy, spec, stage, params,
+            )
+            let picked_opt: Option<sebbuild.poe_types.LiteralItem> = .None
+            for ci in cand_items.view_of() {
+                if ci.slot == sl {
+                    picked_opt = .Some(ci.clone())
+                    break
+                }
+            }
+            match picked_opt {
+                .Some(pit) => {
+                    let cand_st = clone_build_state(cur_st)
+                    let replaced = for ii in 0u64..cand_st.items.len() {
+                        if cand_st.items[ii].slot == sl {
+                            cand_st.items[ii] = pit.clone()
+                            break true
+                        }
+                    } else {
+                        false
+                    }
+                    if !replaced {
+                        cand_st.items.push(pit.clone())
+                    }
+                    batch_states.push(cand_st)
+                    batch_slots.push(sl)
+                    batch_items.push(pit)
+                },
+                .None => (),
+            }
+        }
+    }
+
+    if !batch_states.is_empty() {
+        let b_res = eval_states_maybe_par(world, spec, stage, batch_states.view_of(), threads)
+        evals = evals + b_res.len()
+        for bi in 0u64..b_res.len() {
+            let r = b_res[bi]
+            let cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, batch_items[bi], stage.tier)
+            let entry = sebbuild.poe_opt_repairs.SlotCandEntry {
+                slot: batch_slots[bi],
+                item: batch_items[bi].clone(),
+                score: r.objective,
+                has_score: r.legal,
+                cost_div: cost,
+            }
+            pareto.push(entry.clone())
+            if cost <= 2.0 {
+                cheap.push(entry)
+            }
+            if is_strictly_better_opt(r, cur_res, stage, 1e-7) {
+                cur_st = clone_build_state(batch_states[bi])
+                cur_res = r.clone()
+            }
+        }
+    }
+
+    // Coupled 2-slot & MMKP knapsack sweep (full mode or endgame early+).
+    if !cfg.is_fast && !pareto.is_empty() {
+        let pools = sebbuild.poe_opt_repairs.KnapSweepPools {
+            pareto: pareto,
+            over_budget_hi: [],
+            cheap: cheap,
+        }
+        let sw_cfg = sebbuild.poe_opt_repairs.CoupledSweepConfig {
+            pair_cap: 4u64,
+            max_knap_jobs: 64u64,
+            mmkp_top_k: 8i32,
+            mmkp_node_limit: 20000i32,
+            ehp_bonus_weight: 0.0,
+            slack_margin: 8.0,
+        }
+        let sw = sebbuild.poe_opt_repairs.run_coupled_2slot_and_knapsack_sweep(
+            world.items, world.economy, cur_st, cur_res, stage, pools, sw_cfg, 0u32,
+            { s => eval_state(world, spec, stage, s) },
+        )
+        evals = evals + sw.evals.to_u64()
+        if sw.changed && is_strictly_better_opt(sw.sim, cur_res, stage, 1e-7) {
+            cur_st = sw.state
+            cur_res = sw.sim
+        }
+    }
+
+    (cur_st, cur_res, evals)
+}
+
+// ---------------------------------------------------------------------------
+// Phase 4: Jewels & Amulet Anoint optimization
+// ---------------------------------------------------------------------------
+
+fn run_jewels_and_anoint_phase(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
+    let cur_st = clone_build_state(in_st)
+    let cur_res = clone_sim_result(in_res)
+    let evals = 0u64
+
+    if stage.is_campaign() && cfg.is_fast {
+        return (cur_st, cur_res, evals)
+    }
+
+    let jctx = build_jewel_opt_ctx(world, bundle, spec, stage, cur_st, cfg)
+    let (st_j, res_j, jstats) = sebbuild.poe_opt_jewels.optimize_jewels(
+        cur_st, jctx.clone(), { s => eval_state(world, spec, stage, s) },
+    )
+    evals = evals + jstats.eval_count
+    if is_strictly_better_opt(res_j, cur_res, stage, 1e-7) {
+        cur_st = st_j
+        cur_res = res_j
+    }
+
+    if !stage.is_campaign() {
+        let (st_a, res_a, a_evals) = sebbuild.poe_opt_jewels.optimize_anoint(
+            cur_st, jctx, { s => eval_state(world, spec, stage, s) },
+        )
+        evals = evals + a_evals
+        if is_strictly_better_opt(res_a, cur_res, stage, 1e-7) {
+            cur_st = st_a
+            cur_res = res_a
+        }
+    }
+
+    (cur_st, cur_res, evals)
+}
+
+// ---------------------------------------------------------------------------
+// Phase 5: Final repair pipeline
+// ---------------------------------------------------------------------------
+
+fn run_final_repairs_phase(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, i32, u64) {
+    let cur_st = clone_build_state(in_st)
+    let cur_res = clone_sim_result(in_res)
+    let passes_changed = 0i32
+    let evals = 0u64
+
+    // 5a. Campaign choices optimization (Acts 2+ / Endgame).
+    if stage.stage_num >= 2i32 && !cfg.is_fast {
+        let act_opt: Option<i32> = if stage.is_campaign() { .Some(stage.stage_num) } else { .None }
+        let cc_out = sebbuild.poe_opt_repairs.optimize_campaign_choices(
+            cur_st, cur_res, act_opt, false, false, false, stage.min_fun_criteria,
+            { s => eval_state(world, spec, stage, s) },
+            { s => clone_build_state(s) },
+        )
+        evals = evals + cc_out.evals.to_u64()
+        if cc_out.changed {
+            cur_st = cc_out.state
+            cur_res = cc_out.sim
+            passes_changed = passes_changed + 1i32
+        }
+    }
+
+    // 5b. Elemental resistance cap repair.
+    let res_cfg = sebbuild.poe_opt_repairs.ResRepairConfig.default()
+    let r_res = sebbuild.poe_opt_repairs.repair_late_resistances(
+        world.items, world.economy, cur_st, cur_res, stage, res_cfg, 0u32, [],
+        { s => eval_state(world, spec, stage, s) },
+        { _sl, _it, _stat, _tags => .None },
+    )
+    evals = evals + r_res.evals.to_u64()
+    if r_res.changed {
+        cur_st = r_res.state
+        cur_res = r_res.sim
+        passes_changed = passes_changed + 1i32
+    }
+
+    // 5c. EHP floor repair.
+    let r_ehp = sebbuild.poe_opt_repairs.repair_ehp_floor(
+        world.items, world.economy, cur_st, cur_res, stage, 0u32, [],
+        { s => eval_state(world, spec, stage, s) },
+        { _sl, _it, _stat, _tags => .None },
+        { _sl, _it, _ci => .None },
+    )
+    evals = evals + r_ehp.evals.to_u64()
+    if r_ehp.changed {
+        cur_st = r_ehp.state
+        cur_res = r_ehp.sim
+        passes_changed = passes_changed + 1i32
+    }
+
+    // 5d. Item rarity repair.
+    let r_iir = sebbuild.poe_opt_repairs.repair_item_rarity(
+        world.items, world.economy, cur_st, cur_res, stage, 0u32, res_cfg, [],
+        { s => eval_state(world, spec, stage, s) },
+        { _sl, _it => [] },
+        { _sl, _it, _stat, _tags => .None },
+        { _s => [] },
+    )
+    evals = evals + r_iir.evals.to_u64()
+    if r_iir.changed {
+        cur_st = r_iir.state
+        cur_res = r_iir.sim
+        passes_changed = passes_changed + 1i32
+    }
+
+    // 5e. Empty item sockets repair.
+    let r_sock = sebbuild.poe_opt_repairs.fill_empty_item_sockets(
+        world.items, world.economy, cur_st, cur_res, stage, 0u32,
+        { s => eval_state(world, spec, stage, s) },
+        { s => !respec_exceeded(prev_opt, stage, s) },
+    )
+    evals = evals + r_sock.evals.to_u64()
+    if r_sock.changed {
+        cur_st = r_sock.state
+        cur_res = r_sock.sim
+        passes_changed = passes_changed + 1i32
+    }
+
+    // 5f. Whole-build budget repair.
+    let r_bud = sebbuild.poe_opt_repairs.repair_whole_build_budget(
+        world.items, world.economy, cur_st, cur_res, stage, [], 0u32, 0u32,
+        { s => eval_state(world, spec, stage, s) },
+    )
+    evals = evals + r_bud.evals.to_u64()
+    if r_bud.changed {
+        cur_st = r_bud.state
+        cur_res = r_bud.sim
+        passes_changed = passes_changed + 1i32
+    }
+
+    // 5g. Attribute & travel repair.
+    let prev_st_opt: Option<sebbuild.poe_types.BuildState> = match prev_opt {
+        .Some(pr) => .Some(pr.state.clone()),
+        .None => .None,
+    }
+    let r_attr = sebbuild.poe_opt_travel_gems.repair_stage_attributes(
+        world.gems, cur_st, stage, cfg, prev_st_opt, [],
+        spec.allowed_weapon_classes.view_of(), false,
+        { s =>
+            let r = eval_state(world, spec, stage, s)
+            build_eval_snapshot(world, spec, stage, s, r)
+        },
+        { _s => [] },
+        { _s, _cur, _req => .None },
+    )
+    evals = evals + 2u64
+    if r_attr.changed {
+        let cand_res = eval_state(world, spec, stage, r_attr.state)
+        evals = evals + 1u64
+        if !respec_exceeded(prev_opt, stage, r_attr.state) {
+            cur_st = r_attr.state
+            cur_res = cand_res
+            passes_changed = passes_changed + 1i32
+        }
+    }
+
+    // 5h. Fit & restore gem levels to final attributes.
+    let gsnap = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
+    let (gs, gd, gi) = min_ws_attrs_from_snap(gsnap)
+    let (fit_st, fit_changed) = sebbuild.poe_opt_travel_gems.fit_gem_levels_to_attrs(
+        world.gems, cur_st, gs, gd, gi, 0i32, [],
+    )
+    if fit_changed {
+        let fit_res = eval_state(world, spec, stage, fit_st)
+        evals = evals + 1u64
+        cur_st = fit_st
+        cur_res = fit_res
+        passes_changed = passes_changed + 1i32
+    }
+    if !cfg.is_fast {
+        let rsnap = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
+        let (rest_st, _rest_ev) = sebbuild.poe_opt_travel_gems.restore_gem_levels(
+            world.gems, cur_st, rsnap, stage, stage.min_fun_criteria,
+            { s =>
+                let r = eval_state(world, spec, stage, s)
+                build_eval_snapshot(world, spec, stage, s, r)
+            },
+            { _s => .None },
+            { _req => .None },
+        )
+        let rest_res = eval_state(world, spec, stage, rest_st)
+        evals = evals + 2u64
+        if is_strictly_better_opt(rest_res, cur_res, stage, 1e-7) {
+            cur_st = rest_st
+            cur_res = rest_res
+            passes_changed = passes_changed + 1i32
+        }
+    }
+
+    // 5i. Final tree hygiene verification & repair.
+    let ts = build_tree_split_state(bundle, cur_st)
+    let eff_bud = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, cur_st.asc_nodes.view_of())
+    let ws_cap = sebbuild.poe_opt_tree_rules.ws_point_cap_for_stage(stage, cur_st.asc_nodes.view_of())
+    if !sebbuild.poe_opt_tree_rules.is_tree_split_hygiene_valid(bundle.csr, ts, eff_bud, ws_cap) {
+        let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+        let dead_arch = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(
+            kw_table, build_dead_arch_flags(spec, cur_st),
+        )
+        let ci_incompat = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx)
+        let ci_idx = match bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+            .Some(i) => i,
+            .None => -1i32,
+        }
+        let empty_bs = sebbuild.poe_types.BitSet88.empty()
+        let wts = Vec.filled<f64>(bundle.csr.n.to_u64(), 1.0)
+        let is_act1 = stage.is_campaign() && stage.stage_num == 1i32
+        let rep = sebbuild.poe_opt_tree_rules.repair_tree_hygiene_if_needed(
+            bundle.csr, ts, eff_bud, ws_cap, wts.view_of(),
+            dead_arch, empty_bs, empty_bs, ci_idx, ci_incompat, is_act1, true, .None,
+        )
+        if rep.repaired {
+            let cand = apply_tree_split_state(bundle, cur_st, rep.state)
+            let r = eval_state(world, spec, stage, cand)
+            evals = evals + 1u64
+            if !respec_exceeded(prev_opt, stage, cand) {
+                cur_st = cand
+                cur_res = r
+                passes_changed = passes_changed + 1i32
+            }
+        }
+    }
+
+    (cur_st, cur_res, passes_changed, evals)
+}
+
+// ---------------------------------------------------------------------------
+// Public entry points
+// ---------------------------------------------------------------------------
+
+pub fn optimize_stage_with_meta(
+    world: sebbuild.poe_sim.WorldContext,
+    asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    opts: OptimizeOptions,
+) -> StageOptOutcome needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    let t0 = std.time.Timer.start()
+    let cfg = opts.to_optimizer_config()
+    let warnings = Vec.new<str>()
+    let total_evals = 0u64
+
+    let bundle = world.tree_bundle_for_class(spec.class_name)
+
+    // Phase 0: Seed + full item assembly + optional carry-forward.
+    let (seed_st, seed_res, arch, carried, e0) = build_initial_seed_and_carry(
+        world, spec, stage, prev_opt, cfg, opts,
+    )
+    total_evals = total_evals + e0
+
+    let cur_st = seed_st
+    let cur_res = seed_res
+    let best_legal_st: Option<sebbuild.poe_types.BuildState> = .None
+    let best_legal_res: Option<sebbuild.poe_types.SimResult> = .None
+    if cur_res.legal && !respec_exceeded(prev_opt, stage, cur_st) {
+        best_legal_st = .Some(clone_build_state(cur_st))
+        best_legal_res = .Some(clone_sim_result(cur_res))
+    }
+
+    // Outer coordinate ascent rounds (1 in fast mode, cfg.outer_rounds in full mode).
+    let rounds = if cfg.is_fast { 1i32 } else { cfg.outer_rounds }
+    for _r in 0i32..rounds {
+        // Phase 1: Ascendancy, active skills, supports & Spirit.
+        let (s1, r1, e1) = run_skills_and_spirit_phase(
+            world, asc_meta, spec, stage, prev_opt, cur_st, cur_res, cfg.is_fast,
+        )
+        total_evals = total_evals + e1
+        cur_st = s1
+        cur_res = r1
+        if cur_res.legal && !respec_exceeded(prev_opt, stage, cur_st) {
+            let take = match best_legal_res {
+                .None => true,
+                .Some(br) => is_strictly_better_opt(cur_res, br, stage, 1e-7),
+            }
+            if take {
+                best_legal_st = .Some(clone_build_state(cur_st))
+                best_legal_res = .Some(clone_sim_result(cur_res))
+            }
+        }
+
+        // Phase 2: Global passive tree solve + polish + hygiene.
+        let (s2, r2, e2) = run_tree_phase(
+            world, bundle, spec, stage, prev_opt, cfg, cur_st, cur_res,
+        )
+        total_evals = total_evals + e2
+        cur_st = s2
+        cur_res = r2
+        if cur_res.legal && !respec_exceeded(prev_opt, stage, cur_st) {
+            let take = match best_legal_res {
+                .None => true,
+                .Some(br) => is_strictly_better_opt(cur_res, br, stage, 1e-7),
+            }
+            if take {
+                best_legal_st = .Some(clone_build_state(cur_st))
+                best_legal_res = .Some(clone_sim_result(cur_res))
+            }
+        }
+
+        // Phase 3: Rare synth / unique prescreen / coupled 2-slot & MMKP sweep.
+        let (s3, r3, e3) = run_gear_and_unique_phase(
+            world, spec, stage, arch, cfg, cur_st, cur_res, opts.threads,
+        )
+        total_evals = total_evals + e3
+        cur_st = s3
+        cur_res = r3
+        if cur_res.legal && !respec_exceeded(prev_opt, stage, cur_st) {
+            let take = match best_legal_res {
+                .None => true,
+                .Some(br) => is_strictly_better_opt(cur_res, br, stage, 1e-7),
+            }
+            if take {
+                best_legal_st = .Some(clone_build_state(cur_st))
+                best_legal_res = .Some(clone_sim_result(cur_res))
+            }
+        }
+
+        // Phase 4: Jewels & Amulet Anoint.
+        let (s4, r4, e4) = run_jewels_and_anoint_phase(
+            world, bundle, spec, stage, cfg, cur_st, cur_res,
+        )
+        total_evals = total_evals + e4
+        cur_st = s4
+        cur_res = r4
+        if cur_res.legal && !respec_exceeded(prev_opt, stage, cur_st) {
+            let take = match best_legal_res {
+                .None => true,
+                .Some(br) => is_strictly_better_opt(cur_res, br, stage, 1e-7),
+            }
+            if take {
+                best_legal_st = .Some(clone_build_state(cur_st))
+                best_legal_res = .Some(clone_sim_result(cur_res))
+            }
+        }
+    }
+
+    // Phase 5: Final repair pipeline.
+    let (s5, r5, repair_changed, e5) = run_final_repairs_phase(
+        world, bundle, spec, stage, prev_opt, cfg, cur_st, cur_res,
+    )
+    total_evals = total_evals + e5
+    cur_st = s5
+    cur_res = r5
+    if cur_res.legal && !respec_exceeded(prev_opt, stage, cur_st) {
+        let take = match best_legal_res {
+            .None => true,
+            .Some(br) => is_strictly_better_opt(cur_res, br, stage, 1e-7),
+        }
+        if take {
+            best_legal_st = .Some(clone_build_state(cur_st))
+            best_legal_res = .Some(clone_sim_result(cur_res))
+        }
+    }
+
+    // Phase 6: Basin probes & MAP-Elites exploration in full mode only.
+    let probes_run = 0i32
+    let probes_improved = 0i32
+    if !cfg.is_fast {
+        let probes = sebbuild.poe_opt_basins.default_basin_probe_specs()
+        let archive = sebbuild.poe_opt_basins.NicheArchive.new()
+        let prev_had_ci = match prev_opt {
+            .Some(pr) => is_ci_active(pr.state),
+            .None => false,
+        }
+        let budget_s = if cfg.stage_time_budget_s > 0.0 { cfg.stage_time_budget_s * 0.25 } else { 20.0 }
+        let mb = sebbuild.poe_opt_basins.run_all_basin_probes(
+            probes.view_of(), cur_st, cur_res, spec, stage, world.catalog, [],
+            budget_s, .None, prev_had_ci, false, mut archive,
+            { s => eval_state(world, spec, stage, s) },
+            { s, _seed, _iters, _b => clone_build_state(s) },
+            { s => respec_exceeded(prev_opt, stage, s) },
+            { s, stg =>
+                let (ok, _, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, s, stg)
+                ok
+            },
+        )
+        probes_run = mb.probes_run
+        probes_improved = mb.probes_improved
+        if mb.probes_improved > 0i32 && mb.best_sim.legal && is_strictly_better_opt(mb.best_sim, cur_res, stage, 1e-7) {
+            cur_st = mb.best_state
+            cur_res = mb.best_sim
+            best_legal_st = .Some(clone_build_state(cur_st))
+            best_legal_res = .Some(clone_sim_result(cur_res))
+        }
+    }
+
+    // Restore best legal state if later passes regressed legality.
+    match (best_legal_st, best_legal_res) {
+        (.Some(bs), .Some(br)) => {
+            if !cur_res.legal || is_strictly_better_opt(br, cur_res, stage, 1e-7) {
+                cur_st = bs
+                cur_res = br
+            }
+        },
+        _ => (),
+    }
+
+    let respec_from_prev = match prev_opt {
+        .Some(pr) => total_stage_respec_raw(pr.state, cur_st),
+        .None => 0i32,
+    }
+    let elapsed_ms = timer_elapsed_ms(t0)
+    let elapsed_s = elapsed_ms.to_f64() / 1000.0
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: stage.stage_num,
+        stage_name: stage.name.clone(),
+        tier: stage.tier,
+        state: cur_st,
+        sim: cur_res,
+        elapsed_s: elapsed_s,
+        respec_from_prev: respec_from_prev,
+        passive_audit_complete: !cfg.is_fast,
+        pob_ehp_ws1: 0.0,
+        pob_ehp_ws2: 0.0,
+    }
+    StageOptOutcome {
+        stage_result: sr,
+        archetype: arch,
+        elapsed_ms: elapsed_ms,
+        evals: total_evals,
+        carried_forward: carried,
+        basin_probes_run: probes_run,
+        basin_probes_improved: probes_improved,
+        repair_passes_changed: repair_changed,
+        warnings: warnings,
+    }
+}
+
+pub fn optimize_stage(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_state: Option<sebbuild.poe_types.UnifiedStageResult>,
+    opts: OptimizeOptions,
+) -> StageOptOutcome needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    let asc_meta = try {
+        sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
+    } catch {
+        std.sys.IoError { .. } => sebbuild.poe_opt_tree_rules.AscTreeMeta.empty(),
+        std.json.Bad { .. } => sebbuild.poe_opt_tree_rules.AscTreeMeta.empty(),
+    }
+    optimize_stage_with_meta(world, asc_meta, spec, stage, prev_state, opts)
+}
+
+pub fn optimize_stage_par(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_state: Option<sebbuild.poe_types.UnifiedStageResult>,
+    opts: OptimizeOptions,
+) -> StageOptOutcome needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    optimize_stage(world, spec, stage, prev_state, opts)
+}
