@@ -251,6 +251,8 @@ pub struct TemplateBuildOptions {
     // Negative `melee_engagement_dist_m` auto-selects 1.5m for strikes / 2.0m for wider non-strike AoE melee.
     pub melee_engagement_dist_m: f64 = -1.0,
     pub projectile_component_active: bool = true,
+    // Wave 22A options (defaulted for backward compatibility).
+    pub has_sanguimancy: bool = false,
 }
 
 pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
@@ -402,6 +404,7 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         mana_cost_doubled: false,
         melee_engagement_dist_m: -1.0,
         projectile_component_active: true,
+        has_sanguimancy: false,
     }
 }
 
@@ -501,6 +504,7 @@ pub struct SkillHitTemplate {
     pub acc_inc_pct: f64 = 0.0,
     pub base_hit_chance: f64,
     pub converts_to_life: bool,
+    pub has_sanguimancy: bool = false,
     pub hybrid_life_cost_frac: f64,
     pub mana_cost_inc_mult: f64,
     pub life_cost_inc_mult: f64,
@@ -605,6 +609,8 @@ pub struct SkillHitTemplate {
     pub inc_atk_low_life: f64,
     pub inc_dmg_vs_immobilised: f64,
     pub inc_dmg_recent_crit_8s_sum: f64,
+    pub inc_dmg_while_leeching: f64 = 0.0,
+    pub inc_as_while_leeching: f64 = 0.0,
     pub crit_multi_no_recent_crit: f64,
     pub crit_multi_ambushing: f64,
 
@@ -622,6 +628,7 @@ pub struct SkillHitTemplate {
     pub spell_echo_repeats: i32 = 0i32,
     pub extra_chains: i32 = 0i32,
     pub extra_projectiles: i32 = 0i32,
+    pub wind_blade_stacks_on_hit: i32 = 0i32,
 
     // Secondary procs (Lundara's Gale, Bone Spire, Sevira's Devotion)
     pub has_lundaras_gale: bool,
@@ -1211,6 +1218,18 @@ priv fn is_unleash_support(sup_nk: str, metadata_id: str) -> bool {
         || metadata_id.contains("Unleash")
 }
 
+// Wind Blades (data/poe2db_1.0/Wind_Blades.txt:55,69,99,1865-1866; supports_1.0.1.json:43927-43981):
+// Supports Melee Attacks that Hit and are made with Bladed weapons; Hits inflict 1 Wind Blades stack
+// (apply_x_wind_blade_stacks_on_hit = 1, 120% Cost Multiplier).
+priv fn is_wind_blades_support(sup_nk: str, metadata_id: str) -> bool {
+    sup_nk == "wind blades"
+        || metadata_id == "SupportGemWindBlades"
+        || metadata_id == "SkillGemWindBladesSupport"
+        || metadata_id == "Metadata/Items/Gems/SupportGemWindBlades"
+        || metadata_id == "Metadata/Items/Gems/SkillGemWindBladesSupport"
+        || metadata_id.contains("WindBlades")
+}
+
 // Unconditional hit stun buildup multiplier from Priority-1 `data/poe2db_1.0/supports_1.0.1.json`:
 // - Stun I (`SkillGemStunSupport` / `SupportGemOverpower`): 50% more Stun buildup
 // - Stun II (`SkillGemStunSupportTwo` / `SupportGemOverpowerTwo`): 70% more Stun buildup
@@ -1344,6 +1363,7 @@ pub fn build_skill_hit_template_with_opts(
     let sup_spell_echo_repeats: i32 = 0i32
     let sup_extra_chains: i32 = 0i32
     let sup_extra_projectiles: i32 = 0i32
+    let sup_wind_blade_stacks_on_hit: i32 = 0i32
     let eff_unleash_max_seals: i32 = opts.unleash_max_seals
     let eff_unleash_repeats_per_seal: i32 = opts.unleash_repeats_per_seal
     let eff_unleash_repeat_dmg_mult: f64 = opts.unleash_repeat_dmg_mult
@@ -1368,6 +1388,9 @@ pub fn build_skill_hit_template_with_opts(
         let is_unleash: bool = is_unleash_support(sup_nk, se.metadata_id)
         if opts.projectile_component_active {
             sup_extra_chains = sup_extra_chains + chain_support_extra_chains(sup_nk, se.metadata_id)
+        }
+        if skill.is_attack && skill.is_melee && is_wind_blades_support(sup_nk, se.metadata_id) {
+            sup_wind_blade_stacks_on_hit = sup_wind_blade_stacks_on_hit + 1i32
         }
         sup_stun_buildup_more_mult = sup_stun_buildup_more_mult
             * support_more_stun_buildup_mult(sup_nk, se.metadata_id, skill.is_attack && skill.is_melee)
@@ -1899,6 +1922,8 @@ pub fn build_skill_hit_template_with_opts(
 
     // Costs & cooldown.
     let converts_to_life: bool = opts.converts_to_life || has_bm
+    // Sanguimancy (tree-1.0.0.json node 8415): "Skills gain a Base Life Cost equal to Base Mana Cost".
+    let has_sanguimancy: bool = opts.has_sanguimancy || (sb.get(sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST) > 0.0)
     let atk_ce: f64 = if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY) } else { 0.0 }
     let spl_ce: f64 = if skill.is_spell { sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) } else { 0.0 }
     let mana_ce_pct: f64 = sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY) + atk_ce + spl_ce
@@ -1920,13 +1945,18 @@ pub fn build_skill_hit_template_with_opts(
     } else {
         common_cost * mana_cost_inc_mult / mana_cost_eff_denom * eb_mult * no_es_m
     }
-    let base_life_cost: f64 = if converts_to_life {
+    let sanguimancy_life_cost: f64 = if has_sanguimancy {
+        common_cost * life_cost_inc_mult / life_cost_eff_denom
+    } else {
+        0.0
+    }
+    let base_life_cost: f64 = (if converts_to_life {
         common_cost * life_cost_inc_mult / life_cost_eff_denom
     } else if hybrid_life_cost_frac > 0.0 {
         common_cost * hybrid_life_cost_frac * life_cost_inc_mult / life_cost_eff_denom
     } else {
         0.0
-    }
+    }) + sanguimancy_life_cost
     let base_es_cost: f64 = if opts.extra_es_cost_pct_of_mana > 0.0 && gross_mana > 0.0 {
         gross_mana * opts.extra_es_cost_pct_of_mana
     } else {
@@ -2206,6 +2236,7 @@ pub fn build_skill_hit_template_with_opts(
         acc_inc_pct,
         base_hit_chance,
         converts_to_life,
+        has_sanguimancy,
         hybrid_life_cost_frac,
         mana_cost_inc_mult,
         life_cost_inc_mult,
@@ -2304,6 +2335,8 @@ pub fn build_skill_hit_template_with_opts(
         inc_atk_low_life: opts.inc_atk_low_life + sb.get(sebbuild.poe_types.STAT_INC_ATK_LOW_LIFE),
         inc_dmg_vs_immobilised: opts.inc_dmg_vs_immobilised + sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_IMMOBILISED),
         inc_dmg_recent_crit_8s_sum: opts.inc_dmg_recent_crit_8s_sum + sb.get(sebbuild.poe_types.STAT_INC_DMG_RECENT_CRIT_8S),
+        inc_dmg_while_leeching: sb.get(sebbuild.poe_types.STAT_INC_DMG_WHILE_LEECHING),
+        inc_as_while_leeching: sb.get(sebbuild.poe_types.STAT_ATTACK_SPEED_WHILE_LEECHING) + sb.get(sebbuild.poe_types.STAT_INC_AS_WHILE_LEECHING),
         crit_multi_no_recent_crit: opts.crit_multi_no_recent_crit + sb.get(sebbuild.poe_types.STAT_CRIT_MULTI_NO_RECENT_CRIT),
         crit_multi_ambushing: opts.crit_multi_ambushing + sb.get(sebbuild.poe_types.STAT_CRIT_MULTI_AMBUSHING),
         purple_flame_extra_chaos_per_stack: opts.purple_flame_extra_chaos_per_stack,
@@ -2315,6 +2348,7 @@ pub fn build_skill_hit_template_with_opts(
         spell_echo_repeats: sup_spell_echo_repeats,
         extra_chains: eff_extra_chains,
         extra_projectiles: eff_extra_projectiles,
+        wind_blade_stacks_on_hit: sup_wind_blade_stacks_on_hit,
         has_lundaras_gale: opts.has_lundaras_gale,
         lundara_avg_phys,
         lundara_base_inc,

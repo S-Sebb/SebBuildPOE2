@@ -3303,3 +3303,124 @@ test "W21A-03 Engage exposes stun_buildup_more_mult 2.0 and folds stun supports"
     let tpl_engage_brink2 = build_skill_hit_template(ws, sk_engage, eq_engage, [brink_ii], EnemyDefenseProfile.zero())
     assert approx_eq(tpl_engage_brink2.stun_buildup_more_mult, 3.0, 1e-9)
 }
+
+test "W22A-04 Sanguimancy adds base Life cost equal to base Mana cost without removing Mana cost" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([50.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.5, 5.0, 10000.0, 0u64, sb)
+    let sk = make_spell_skill(100.0, 100.0, 5.0, 1.0, 20.0)
+    let eq = make_eq("Test Nova")
+
+    // Baseline: 20 Mana, 0 Life.
+    let tpl_base = build_skill_hit_template(ws, sk, eq, [], EnemyDefenseProfile.zero())
+    assert !tpl_base.has_sanguimancy
+    assert approx_eq(tpl_base.base_mana_cost, 20.0, 1e-9)
+    assert approx_eq(tpl_base.base_life_cost, 0.0, 1e-9)
+    let bh_base = evaluate_template_hit(tpl_base, HitDynState.default())
+    assert approx_eq(bh_base.mana_cost, 20.0, 1e-9)
+    assert approx_eq(bh_base.life_cost, 0.0, 1e-9)
+
+    // Via STAT_TREE_STAT_SANGUIMANCY_LIFE_COST: 20 Mana AND 20 Life.
+    let sb_sang = sebbuild.poe_types.StatBlock.new()
+    sb_sang.add(sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST, 1.0)
+    let ws_sang = make_test_ws([50.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.5, 5.0, 10000.0, 0u64, sb_sang)
+    let tpl_sang = build_skill_hit_template(ws_sang, sk, eq, [], EnemyDefenseProfile.zero())
+    assert tpl_sang.has_sanguimancy
+    assert approx_eq(tpl_sang.base_mana_cost, 20.0, 1e-9)
+    assert approx_eq(tpl_sang.base_life_cost, 20.0, 1e-9)
+    let bh_sang = evaluate_template_hit(tpl_sang, HitDynState.default())
+    assert approx_eq(bh_sang.mana_cost, 20.0, 1e-9)
+    assert approx_eq(bh_sang.life_cost, 20.0, 1e-9)
+
+    // Via TemplateBuildOptions.has_sanguimancy + 120% support cost multiplier + cost efficiency.
+    let sb_eff = sebbuild.poe_types.StatBlock.new()
+    sb_eff.add(sebbuild.poe_types.STAT_LIFE_COST_EFF, 100.0)
+    let ws_eff = make_test_ws([50.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.5, 5.0, 10000.0, 0u64, sb_eff)
+    let sup = make_support(1.0, 120u16, 0.0, [0.0; 5])
+    let opts = TemplateBuildOptions.default()
+    opts.has_sanguimancy = true
+    let tpl_eff = build_skill_hit_template_with_opts(ws_eff, sk, eq, [sup], EnemyDefenseProfile.zero(), opts)
+    assert tpl_eff.has_sanguimancy
+    assert approx_eq(tpl_eff.base_mana_cost, 24.0, 1e-9)
+    assert approx_eq(tpl_eff.base_life_cost, 12.0, 1e-9)
+    let bh_eff = evaluate_template_hit(tpl_eff, HitDynState.default())
+    assert approx_eq(bh_eff.mana_cost, 24.0, 1e-9)
+    assert approx_eq(bh_eff.life_cost, 12.0, 1e-9)
+}
+
+test "W22A-04 Sanguimancy composes with Blood Magic (converts_to_life)" {
+    let sb_sang = sebbuild.poe_types.StatBlock.new()
+    sb_sang.add(sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST, 1.0)
+    let ws_bm = make_test_ws([50.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.5, 5.0, 10000.0, sebbuild.poe_types.KF_BLOOD_MAGIC, sb_sang)
+    let sk = make_spell_skill(100.0, 100.0, 5.0, 1.0, 20.0)
+    let tpl = build_skill_hit_template(ws_bm, sk, make_eq("Test Nova"), [], EnemyDefenseProfile.zero())
+    assert approx_eq(tpl.base_mana_cost, 0.0, 1e-9)
+    assert approx_eq(tpl.base_life_cost, 40.0, 1e-9)
+    let bh = evaluate_template_hit(tpl, HitDynState.default())
+    assert approx_eq(bh.mana_cost, 0.0, 1e-9)
+    assert approx_eq(bh.life_cost, 40.0, 1e-9)
+}
+
+test "W22A-04 Bloodthirsty and Voracious activate only when is_leeching is true" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_INC_DMG_WHILE_LEECHING, 15.0)
+    sb.add(sebbuild.poe_types.STAT_ATTACK_SPEED_WHILE_LEECHING, 15.0)
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let sk_atk = make_attack_skill(100.0, 10.0)
+    let tpl = build_skill_hit_template(ws, sk_atk, make_eq("Test Strike"), [], EnemyDefenseProfile.zero())
+    assert approx_eq(tpl.inc_dmg_while_leeching, 15.0, 1e-9)
+    assert approx_eq(tpl.inc_as_while_leeching, 15.0, 1e-9)
+
+    let ds_off = HitDynState.default()
+    assert !ds_off.is_leeching
+    let bh_off = evaluate_template_hit(tpl, ds_off)
+    assert approx_eq(bh_off.pre_mit[DT_PHYS], 100.0, 1e-9)
+    assert approx_eq(bh_off.attack_time_s, 1.0, 1e-9)
+
+    let ds_on = HitDynState.default()
+    ds_on.is_leeching = true
+    let bh_on = evaluate_template_hit(tpl, ds_on)
+    assert approx_eq(bh_on.pre_mit[DT_PHYS], 115.0, 1e-9)
+    assert approx_eq(bh_on.attack_time_s, 1.0 / 1.15, 1e-9)
+
+    // STAT_INC_AS_WHILE_LEECHING also sums cleanly, and spells ignore Attack Speed while leeching.
+    let sb_alt = sebbuild.poe_types.StatBlock.new()
+    sb_alt.add(sebbuild.poe_types.STAT_INC_DMG_WHILE_LEECHING, 15.0)
+    sb_alt.add(sebbuild.poe_types.STAT_INC_AS_WHILE_LEECHING, 10.0)
+    let ws_alt = make_test_ws([0.0; 5], [0.0; 5], 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb_alt)
+    let sk_sp = make_spell_skill(100.0, 100.0, 0.0, 1.0, 10.0)
+    let tpl_sp = build_skill_hit_template(ws_alt, sk_sp, make_eq("Test Nova"), [], EnemyDefenseProfile.zero())
+    assert approx_eq(tpl_sp.inc_as_while_leeching, 10.0, 1e-9)
+    let bh_sp_off = evaluate_template_hit(tpl_sp, ds_off)
+    let bh_sp_on = evaluate_template_hit(tpl_sp, ds_on)
+    assert approx_eq(bh_sp_off.pre_mit[DT_PHYS], 100.0, 1e-9)
+    assert approx_eq(bh_sp_on.pre_mit[DT_PHYS], 115.0, 1e-9)
+    assert approx_eq(bh_sp_off.attack_time_s, 1.0, 1e-9)
+    assert approx_eq(bh_sp_on.attack_time_s, 1.0, 1e-9)
+}
+
+test "W22A-04 Wind Blades support exposes wind_blade_stacks_on_hit" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 5.0, 10000.0, 0u64, sb)
+    let sk_melee = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("Test Strike")
+
+    let tpl_base = build_skill_hit_template(ws, sk_melee, eq, [], EnemyDefenseProfile.zero())
+    assert tpl_base.wind_blade_stacks_on_hit == 0i32
+
+    // By normalized name (matches SupportEffect with Wind Blades name even without metadata_id).
+    let wb_name = make_support(1.0, 120u16, 0.0, [0.0; 5])
+    wb_name.name = "Wind Blades"
+    let tpl_wb_name = build_skill_hit_template(ws, sk_melee, eq, [wb_name.clone()], EnemyDefenseProfile.zero())
+    assert tpl_wb_name.wind_blade_stacks_on_hit == 1i32
+
+    // By metadata_id (SkillGemWindBladesSupport / SupportGemWindBlades).
+    let wb_meta = make_support(1.0, 120u16, 0.0, [0.0; 5])
+    wb_meta.metadata_id = "Metadata/Items/Gems/SupportGemWindBlades"
+    let tpl_wb_meta = build_skill_hit_template(ws, sk_melee, eq, [wb_meta], EnemyDefenseProfile.zero())
+    assert tpl_wb_meta.wind_blade_stacks_on_hit == 1i32
+
+    // Non-melee spell does not gain Wind Blades stacks on hit.
+    let sk_spell = make_spell_skill(100.0, 100.0, 5.0, 1.0, 10.0)
+    let tpl_spell = build_skill_hit_template(ws, sk_spell, make_eq("Test Nova"), [wb_name], EnemyDefenseProfile.zero())
+    assert tpl_spell.wind_blade_stacks_on_hit == 0i32
+}

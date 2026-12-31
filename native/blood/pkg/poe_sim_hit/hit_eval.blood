@@ -90,6 +90,8 @@ pub struct HitDynState {
     pub use_explicit_crit_history: bool = false,
     pub crit_in_4s_prob: f64 = 0.0,
     pub crit_in_8s_prob: f64 = 0.0,
+    // Active leeching flag for Bloodthirsty (10772) & Voracious (46060).
+    pub is_leeching: bool = false,
 }
 
 pub struct HitEvalResult {
@@ -181,6 +183,7 @@ pub fn HitDynState.default() -> HitDynState {
         use_explicit_crit_history: false,
         crit_in_4s_prob: 0.0,
         crit_in_8s_prob: 0.0,
+        is_leeching: false,
     }
 }
 
@@ -261,6 +264,7 @@ pub fn evaluate_template_hit(
         + 0.05 * med_stacks
         + (if dyn_state.war_banner_active && tpl.is_attack { 0.25 } else { 0.0 })
         + (if dyn_state.frenzy_charges >= 1i32 { dyn_state.charge_reg_speed_inc } else { 0.0 })
+        + (if dyn_state.is_leeching && tpl.is_attack { tpl.inc_as_while_leeching / 100.0 } else { 0.0 })
     let total_spd: f64 = std.f64.max(0.25, (1.0 + inc_spd) * tpl.base_more_as)
     let eff_spd: f64 = total_spd * (if tpl.is_dual_wield { tpl.dw_as_mult } else { 1.0 })
     let atk_time: f64 = if tpl.attack_time_override_s > 0.0 {
@@ -288,6 +292,9 @@ pub fn evaluate_template_hit(
     } else {
         gross_mana = common_cost * tpl.mana_cost_inc_mult / tpl.mana_cost_eff_denom * tpl.eb_mult * no_es_m
         life_cost = 0.0
+    }
+    if tpl.has_sanguimancy {
+        life_cost = life_cost + common_cost * tpl.life_cost_inc_mult / tpl.life_cost_eff_denom
     }
     if med_stacks > 0.0 {
         life_cost = life_cost + tpl.max_life * 0.01 * med_stacks
@@ -585,6 +592,7 @@ pub fn evaluate_template_hit(
         + tpl.inc_dmg_recent_crit_8s_sum * crit_8s_uptime
         + (if tpl.inc_dmg_vs_immobilised > 0.0 && dyn_state.enemy_frozen { tpl.inc_dmg_vs_immobilised } else { 0.0 })
         + (if dyn_state.enemy_low_life && tpl.has_myris_uxor { 100.0 } else { 0.0 })
+        + (if dyn_state.is_leeching { tpl.inc_dmg_while_leeching } else { 0.0 })
     ) / 100.0
     let g_inc_tot: f64 = tpl.base_g_inc + dyn_g_inc
     let inc_t: [f64; 5] = [
@@ -722,6 +730,7 @@ pub fn evaluate_template_hit(
             + tpl.inc_dmg_recent_crit_8s_sum * crit_8s_uptime
             + (if tpl.inc_dmg_vs_immobilised > 0.0 && dyn_state.enemy_frozen { tpl.inc_dmg_vs_immobilised } else { 0.0 })
             + (if dyn_state.enemy_low_life && tpl.has_myris_uxor { 100.0 } else { 0.0 })
+            + (if dyn_state.is_leeching { tpl.inc_dmg_while_leeching } else { 0.0 })
         ) / 100.0
         let gale_more: f64 = tpl.lundara_base_more * dyn_state.attrition_more * archon_m
         let gale_pre: f64 = tpl.lundara_avg_phys * std.f64.max(0.0, 1.0 + tpl.lundara_base_inc + gale_dyn_inc) * std.f64.max(0.0, gale_more)
