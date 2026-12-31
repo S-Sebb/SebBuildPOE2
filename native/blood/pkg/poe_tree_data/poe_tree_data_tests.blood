@@ -611,3 +611,23 @@ test "W8-18 max-charge nodes (21537, 5663, 65204) and Chayula ascendancy (59759,
         assert res.unparsed_lines.len() == 0u64
     }
 }
+
+test "W12-02 Sunder my Enemies (63713) emits crit-only elemental res ignore" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let inv = ArchetypeMask.invoker_dagger()
+
+    let n63713_ri = find_raw_node_idx(raw, 63713i32)
+    assert raw.nodes[n63713_ri].name == "Sunder my Enemies..."
+    let p63713 = parse_node_stats(.Ascendancy, raw.nodes[n63713_ri].name, raw.nodes[n63713_ri].stats.view_of(), inv)
+    assert p63713.missed_count == 0i32
+    assert p63713.unparsed_lines.len() == 0u64
+    assert lookup_delta(p63713.deltas.view_of(), sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES) > 0.0
+    assert lookup_delta(p63713.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+
+    let monk = build_tree_bundle_default(raw, "Monk", inv)
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let asc_alloc = [63713i32]
+    aggregate_asc_node_stats(monk, asc_alloc, mut sb)
+    assert sb.get(sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES) > 0.0
+    assert sb.get(sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+}

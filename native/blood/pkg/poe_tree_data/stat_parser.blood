@@ -1899,6 +1899,10 @@ fn parse_clause(
             .None => {}
         }
     }
+    if contains_sub(sl, "critical") && contains_sub(sl, "ignore") && contains_sub(sl, "elemental") && contains_sub(sl, "resistance") {
+        set_flag(mut out, sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES, 1.0)
+        return 0i32
+    }
     if contains_sub(sl, "ignore") && contains_sub(sl, "resistance") {
         set_flag(mut out, sebbuild.poe_types.STAT_IGNORE_ENEMY_RES, 1.0)
         return 0i32
