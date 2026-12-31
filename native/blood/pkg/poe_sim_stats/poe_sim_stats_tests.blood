@@ -1488,3 +1488,93 @@ test "W20A-05: Eldritch Battery pre-modifier conversion (Keywords.txt:2869-2879,
     assert approx(o_eb_noes.max_mana, o_base_50.max_mana, 1e-6)
     assert approx(o_eb_noes.max_es, 0.0, 1e-6)
 }
+
+test "W22A-05: Fortifying Blood (35855, STAT_AR_EV_WHILE_LEECHING) gated on active leech" {
+    // 1000 local Armour + 993 local Evasion (+ 7 base Evasion = 1000 base EV); Rakiata => 0% global inc def.
+    let body = mk_item(.Body, .Rare, "Hybrid Plate", "Hybrid Plate")
+    body.local.armour = 1000.0
+    body.local.evasion = 993.0
+    let st = mk_state("Duelist", 10i32, 80i32, [35855i32], [], [body.clone()])
+    st.campaign_choices.karui_lesson = .Rakiata
+
+    // 1. Fortifying Blood stats alone (40% AR/EV while leeching + 15% inc life leeched) with NO leech source -> 0% bonus.
+    let td_fb: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_LIFE_LEECHED, val: 15.0 },
+    ]
+    let o_none = resolve_ws_stats(st, 1u8, td_fb, [], [], [])
+    assert approx(o_none.armour, 1000.0, 1e-6)
+    assert approx(o_none.evasion, 1000.0, 1e-6)
+
+    // 2. Active phys life leech on gear -> +40% increased Armour and +40% increased Evasion.
+    let ring_ll = mk_item(.Ring1, .Rare, "Leech Ring", "Iron Ring")
+    ring_ll.global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, val: 5.0 }]
+    let st_ll = mk_state("Duelist", 10i32, 80i32, [35855i32], [], [body.clone(), ring_ll])
+    st_ll.campaign_choices.karui_lesson = .Rakiata
+    let o_ll = resolve_ws_stats(st_ll, 1u8, td_fb, [], [], [])
+    assert approx(o_ll.armour, 1400.0, 1e-6)
+    assert approx(o_ll.evasion, 1400.0, 1e-6)
+
+    // 3. Attack-only phys life leech, phys mana leech, attack-only phys mana leech, and spell life leech each activate it.
+    let td_atk_ll: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, val: 6.0 },
+    ]
+    let o_atk_ll = resolve_ws_stats(st, 1u8, td_atk_ll, [], [], [])
+    assert approx(o_atk_ll.armour, 1400.0, 1e-6)
+    assert approx(o_atk_ll.evasion, 1400.0, 1e-6)
+
+    let td_ml: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_MANA_LEECH, val: 5.0 },
+    ]
+    let o_ml = resolve_ws_stats(st, 1u8, td_ml, [], [], [])
+    assert approx(o_ml.armour, 1400.0, 1e-6)
+    assert approx(o_ml.evasion, 1400.0, 1e-6)
+
+    let td_atk_ml: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH, val: 5.0 },
+    ]
+    let o_atk_ml = resolve_ws_stats(st, 1u8, td_atk_ml, [], [], [])
+    assert approx(o_atk_ml.armour, 1400.0, 1e-6)
+    assert approx(o_atk_ml.evasion, 1400.0, 1e-6)
+
+    let td_spell_ll: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT, val: 3.0 },
+    ]
+    let o_spell_ll = resolve_ws_stats(st, 1u8, td_spell_ll, [], [], [])
+    assert approx(o_spell_ll.armour, 1400.0, 1e-6)
+    assert approx(o_spell_ll.evasion, 1400.0, 1e-6)
+
+    // 4. Mana leech alone under Blood Magic (max Mana == 0) does NOT activate Fortifying Blood.
+    let st_bm = mk_state("Duelist", 10i32, 80i32, [35855i32, KS_BLOOD_MAGIC], [], [body.clone()])
+    st_bm.campaign_choices.karui_lesson = .Rakiata
+    let o_bm_ml = resolve_ws_stats(st_bm, 1u8, td_ml, [], [], [])
+    assert approx(o_bm_ml.max_mana, 0.0, 1e-6)
+    assert approx(o_bm_ml.armour, 1000.0, 1e-6)
+    assert approx(o_bm_ml.evasion, 1000.0, 1e-6)
+    // Life leech still activates Fortifying Blood under Blood Magic.
+    let o_bm_ll = resolve_ws_stats(st_bm, 1u8, td_atk_ll, [], [], [])
+    assert approx(o_bm_ll.armour, 1400.0, 1e-6)
+    assert approx(o_bm_ll.evasion, 1400.0, 1e-6)
+
+    // 5. Additive stacking with existing global % increased Armour and Evasion.
+    let td_stack: [sebbuild.poe_types.StatDelta; 4] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, val: 5.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_PCT, val: 60.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_PCT, val: 60.0 },
+    ]
+    let o_stack = resolve_ws_stats(st, 1u8, td_stack, [], [], [])
+    assert approx(o_stack.armour, 2000.0, 1e-6)
+    assert approx(o_stack.evasion, 2000.0, 1e-6)
+
+    // 6. Iron Reflexes applies Fortifying Blood once as Armour % increased (not double-counted).
+    let st_ir = mk_state("Duelist", 10i32, 80i32, [35855i32, KS_IRON_REFLEXES], [], [body])
+    st_ir.campaign_choices.karui_lesson = .Rakiata
+    let o_ir = resolve_ws_stats(st_ir, 1u8, td_atk_ll, [], [], [])
+    assert approx(o_ir.armour, 2800.0, 1e-6)
+    assert approx(o_ir.evasion, 0.0, 1e-6)
+}

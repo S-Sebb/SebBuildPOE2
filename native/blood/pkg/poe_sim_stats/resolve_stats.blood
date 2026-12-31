@@ -1621,6 +1621,35 @@ pub fn resolve_ws_stats_full(
     } else {
         0.0
     }
+    // Priority-1 `tree-1.0.0.json` node 35855 (`Fortifying Blood`, `Leech.txt:2182-2198`):
+    // "40% increased Armour and Evasion Rating while Leeching" (`STAT_AR_EV_WHILE_LEECHING`).
+    // Gate strictly on an actual Life or Mana leech source (never `STAT_INC_LIFE_LEECHED` alone,
+    // and never Mana leech under Blood Magic where max Mana is 0).
+    let has_life_leech: bool =
+        (ts.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH)
+            + gs.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH)
+            + prim_b.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH)) > 0.0
+        || (ts.get(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH)
+            + gs.get(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH)
+            + prim_b.get(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH)) > 0.0
+        || (ts.get(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT)
+            + gs.get(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT)
+            + prim_b.get(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT)) > 0.0
+    let has_mana_leech: bool = !bm && (
+        (ts.get(sebbuild.poe_types.STAT_PHYS_MANA_LEECH)
+            + gs.get(sebbuild.poe_types.STAT_PHYS_MANA_LEECH)
+            + prim_b.get(sebbuild.poe_types.STAT_PHYS_MANA_LEECH)) > 0.0
+        || (ts.get(sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH)
+            + gs.get(sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH)
+            + prim_b.get(sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH)) > 0.0
+    )
+    let ar_ev_leech: f64 = if has_life_leech || has_mana_leech {
+        ts.get(sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING)
+            + gs.get(sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING)
+            + prim_b.get(sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING)
+    } else {
+        0.0
+    }
     let life_regen_pct_s: f64 = ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT) + gs.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT)
         + (if surr_boss_active && !ci { ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_SURROUNDED) } else { 0.0 })
 
@@ -1675,7 +1704,7 @@ pub fn resolve_ws_stats_full(
         body_ar_more_pct: ts.get(EX_BODY_ARMOUR_MORE_PCT) + gs.get(EX_BODY_ARMOUR_MORE_PCT) + prim_b.get(EX_BODY_ARMOUR_MORE_PCT),
         less_armour_pct: ts.get(EX_LESS_ARMOUR_PCT) + gs.get(EX_LESS_ARMOUR_PCT) + prim_b.get(EX_LESS_ARMOUR_PCT),
         ct_ar_pct: ct_ar_pct,
-        ar_cond_pct: ts.get(sebbuild.poe_types.STAT_ARMOUR_NOT_BEEN_HIT_REC) + ar_surr,
+        ar_cond_pct: ts.get(sebbuild.poe_types.STAT_ARMOUR_NOT_BEEN_HIT_REC) + ar_surr + ar_ev_leech,
         gear_local_evasion: gear_local_ev,
         evasion_flat: ts.get(sebbuild.poe_types.STAT_EVASION_FLAT) + gs.get(sebbuild.poe_types.STAT_EVASION_FLAT) + prim_b.get(sebbuild.poe_types.STAT_EVASION_FLAT),
         evasion_pct: ts.get(sebbuild.poe_types.STAT_EVASION_PCT) + gs.get(sebbuild.poe_types.STAT_EVASION_PCT) + prim_b.get(sebbuild.poe_types.STAT_EVASION_PCT),
@@ -1684,7 +1713,7 @@ pub fn resolve_ws_stats_full(
         more_global_ev_pct: ts.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT) + gs.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT) + prim_b.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT),
         less_evasion_pct: ts.get(EX_LESS_EVASION_PCT) + gs.get(EX_LESS_EVASION_PCT) + prim_b.get(EX_LESS_EVASION_PCT),
         kt_ev_pct: kt_ev_pct,
-        ev_cond_pct: ts.get(sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC) + ts.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) + ev_surr
+        ev_cond_pct: ts.get(sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC) + ts.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) + ev_surr + ar_ev_leech
             + ts.get(sebbuild.poe_types.STAT_EVASION_PCT_PER_10_INT) * (tot_int / 10i32).to_f64(),
         subterfuge_mask_ev: sm_ev,
         uncap_fire_to_ar: ts.get(sebbuild.poe_types.STAT_UNCAPPED_FIRE_RES_TO_ARMOUR) + gs.get(sebbuild.poe_types.STAT_UNCAPPED_FIRE_RES_TO_ARMOUR),
