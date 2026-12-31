@@ -2214,3 +2214,140 @@ test "W25A-05 R21 MAA 2/3 #3: Bejewelled items suppress stale Sockets line when 
     let out6 = format_unified_pob_item(it_normal, empty_imps, empty_augs, 1.0)
     assert out6.contains("Sockets: S S")
 }
+
+test "W26A-07 R22 Code 4 #1: Undying Hate formats all 18 desecrated mods canonically in EN and zh_TW with zero raw keys" {
+    let keys = [
+        "attr_all_attributes",
+        "attr_dexterity",
+        "attr_intelligence",
+        "attr_strength",
+        "attr_tribute",
+        "small_armour",
+        "small_attack_damage",
+        "small_chaos_damage",
+        "small_ele_ailment_threshold",
+        "small_elemental_damage",
+        "small_energy_shield",
+        "small_evasion",
+        "small_life_regen_rate",
+        "small_mana_regen_rate",
+        "small_minion_damage",
+        "small_physical_damage",
+        "small_spell_damage",
+        "small_stun_threshold",
+    ]
+    let vals = [
+        3.0f64, 6.0, 7.0, 6.0, 4.0,
+        3.0, 4.0, 5.0, 6.0, 4.0,
+        2.0, 4.0, 3.0, 2.0, 5.0,
+        4.0, 3.0, 6.0,
+    ]
+    let exp_en = [
+        "Conquered Attribute Passive Skills also grant +3 to all Attributes",
+        "Conquered Attribute Passive Skills also grant +6 to Dexterity",
+        "Conquered Attribute Passive Skills also grant +7 to Intelligence",
+        "Conquered Attribute Passive Skills also grant +6 to Strength",
+        "Conquered Attribute Passive Skills also grant +4 to Tribute",
+        "Conquered Small Passive Skills also grant 3% increased Armour",
+        "Conquered Small Passive Skills also grant 4% increased Attack damage",
+        "Conquered Small Passive Skills also grant 5% increased Chaos damage",
+        "Conquered Small Passive Skills also grant 6% increased Elemental Ailment Threshold",
+        "Conquered Small Passive Skills also grant 4% increased Elemental Damage",
+        "Conquered Small Passive Skills also grant 2% increased Energy Shield",
+        "Conquered Small Passive Skills also grant 4% increased Evasion Rating",
+        "Conquered Small Passive Skills also grant 3% increased Life Regeneration rate",
+        "Conquered Small Passive Skills also grant 2% increased Mana Regeneration rate",
+        "Conquered Small Passive Skills also grant Minions deal 5% increased damage",
+        "Conquered Small Passive Skills also grant 4% increased Physical damage",
+        "Conquered Small Passive Skills also grant 3% increased Spell damage",
+        "Conquered Small Passive Skills also grant 6% increased Stun Threshold",
+    ]
+    let exp_zh = [
+        "被征服的能力值天賦也會賦予+3全部能力值",
+        "被征服的能力值天賦也會賦予+6敏捷",
+        "被征服的能力值天賦也會賦予+7智慧",
+        "被征服的能力值天賦也會賦予+6力量",
+        "被征服的能力值天賦技能也會賦予+4貢禮",
+        "被征服的小型天賦也會賦予增加3%護甲值",
+        "被征服的小型天賦也會賦予增加4%攻擊傷害",
+        "被征服的小型天賦也會賦予增加5%混沌傷害",
+        "被征服的小型天賦也會賦予增加6%元素異常狀態門檻",
+        "被征服的小型天賦也會賦予增加4%元素傷害",
+        "被征服的小型天賦也會賦予增加2%能量護盾",
+        "被征服的小型天賦也會賦予增加4%閃避值",
+        "被征服的小型天賦也會賦予增加3%生命回復率",
+        "被征服的小型天賦也會賦予增加2%魔力回復率",
+        "被征服的小型天賦也會賦予召喚物增加5%造成的傷害",
+        "被征服的小型天賦也會賦予增加4%物理傷害",
+        "被征服的小型天賦也會賦予增加3%法術傷害",
+        "被征服的小型天賦也會賦予增加6%暈眩門檻",
+    ]
+    assert keys.len() == 18u64
+    for i in 0u64..18u64 {
+        let got_en = format_undying_hate_mod_line(keys[i], vals[i])
+        assert got_en == exp_en[i]
+        assert !got_en.contains(keys[i])
+        let got_zh = format_undying_hate_mod_line_zh(keys[i], vals[i]) ?? ""
+        assert got_zh == exp_zh[i]
+        assert !got_zh.contains(keys[i])
+        if keys[i].starts_with("attr_") {
+            assert got_zh.contains("被征服的能力值天賦")
+        } else {
+            assert got_zh.contains("被征服的小型天賦")
+        }
+    }
+    assert format_undying_hate_mod_line_zh("not_an_undying_hate_key", 5.0) is .None
+
+    let dict = ZhTwDict.empty()
+    let mk_vec = Vec.new<str>()
+    let mv_vec = Vec.new<f64>()
+    for i in 0u64..18u64 {
+        mk_vec.push(keys[i].clone())
+        mv_vec.push(vals[i])
+    }
+    let uh_all = sebbuild.poe_types.JewelRecord {
+        kind: .UndyingHate,
+        socket_nid: 2491i32,
+        name: "Undying Hate",
+        base_name: "Timeless Jewel",
+        leader: "Amanamu",
+        seed: 19643i32,
+        mod_keys: mk_vec,
+        mod_vals: mv_vec,
+    }
+    let xml_item = format_pob2_jewel(uh_all, "Rare")
+    let xml_ilvl = format_pob2_jewel_with_ilvl(uh_all, 81i32)
+    let (_, note_en) = format_build_jewel_note(uh_all, "Rare", .En, dict)
+    let (_, note_zh) = format_build_jewel_note(uh_all, "Rare", .ZhTw, dict)
+    for i in 0u64..18u64 {
+        assert xml_item.contains(exp_en[i])
+        assert xml_ilvl.contains(exp_en[i])
+        assert note_en.contains(exp_en[i])
+        assert note_zh.contains(exp_zh[i])
+        assert !xml_item.contains(keys[i])
+        assert !xml_ilvl.contains(keys[i])
+        assert !note_en.contains(keys[i])
+        assert !note_zh.contains(keys[i])
+    }
+    // Realistic 4-mod Undying Hate jewel spot-check
+    let uh_4 = sebbuild.poe_types.JewelRecord {
+        kind: .UndyingHate,
+        socket_nid: 2491i32,
+        name: "Undying Hate",
+        base_name: "Timeless Jewel",
+        leader: "Tecrod",
+        seed: 12345i32,
+        mod_keys: ["attr_strength", "attr_tribute", "small_minion_damage", "small_ele_ailment_threshold"],
+        mod_vals: [6.0, 4.0, 5.0, 6.0],
+    }
+    let xml_4 = format_pob2_jewel(uh_4, "Rare")
+    assert xml_4.contains("Glorifying the defilement of 12345 souls in tribute to Tecrod")
+    assert xml_4.contains("Conquered Attribute Passive Skills also grant +6 to Strength")
+    assert xml_4.contains("Conquered Attribute Passive Skills also grant +4 to Tribute")
+    assert xml_4.contains("Conquered Small Passive Skills also grant Minions deal 5% increased damage")
+    assert xml_4.contains("Conquered Small Passive Skills also grant 6% increased Elemental Ailment Threshold")
+    assert !xml_4.contains("attr_strength")
+    assert !xml_4.contains("attr_tribute")
+    assert !xml_4.contains("small_minion_damage")
+    assert !xml_4.contains("small_ele_ailment_threshold")
+}

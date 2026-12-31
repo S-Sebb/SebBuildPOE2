@@ -854,6 +854,62 @@ fn format_against_the_darkness_mod_line(key: str, val: f64) -> str {
     }
 }
 
+// Priority-1 datamine: live https://poe2db.tw/us/Undying_Hate (Undying Hate Desecrated Modifiers),
+// data/poe2db_1.0/uniques_1.0.json:29772-29789, data/poe2db_1.0/special_mods_1.0.json:8651-9076,
+// and all 18 pool keys in poe_jewels/pools.blood:119-136.
+pub fn format_undying_hate_mod_line(key: str, val: f64) -> str {
+    let v = fmt_num_compact(val)
+    let k = sebbuild.poe_types.norm_key(key)
+    match k {
+        "attr_all_attributes" => "Conquered Attribute Passive Skills also grant +${v} to all Attributes",
+        "attr_dexterity" => "Conquered Attribute Passive Skills also grant +${v} to Dexterity",
+        "attr_intelligence" => "Conquered Attribute Passive Skills also grant +${v} to Intelligence",
+        "attr_strength" => "Conquered Attribute Passive Skills also grant +${v} to Strength",
+        "attr_tribute" => "Conquered Attribute Passive Skills also grant +${v} to Tribute",
+        "small_armour" => "Conquered Small Passive Skills also grant ${v}% increased Armour",
+        "small_attack_damage" => "Conquered Small Passive Skills also grant ${v}% increased Attack damage",
+        "small_chaos_damage" => "Conquered Small Passive Skills also grant ${v}% increased Chaos damage",
+        "small_ele_ailment_threshold" => "Conquered Small Passive Skills also grant ${v}% increased Elemental Ailment Threshold",
+        "small_elemental_damage" => "Conquered Small Passive Skills also grant ${v}% increased Elemental Damage",
+        "small_energy_shield" => "Conquered Small Passive Skills also grant ${v}% increased Energy Shield",
+        "small_evasion" => "Conquered Small Passive Skills also grant ${v}% increased Evasion Rating",
+        "small_life_regen_rate" => "Conquered Small Passive Skills also grant ${v}% increased Life Regeneration rate",
+        "small_mana_regen_rate" => "Conquered Small Passive Skills also grant ${v}% increased Mana Regeneration rate",
+        "small_minion_damage" => "Conquered Small Passive Skills also grant Minions deal ${v}% increased damage",
+        "small_physical_damage" => "Conquered Small Passive Skills also grant ${v}% increased Physical damage",
+        "small_spell_damage" => "Conquered Small Passive Skills also grant ${v}% increased Spell damage",
+        "small_stun_threshold" => "Conquered Small Passive Skills also grant ${v}% increased Stun Threshold",
+        _ => format_rare_mod_line(key, val),
+    }
+}
+
+// Priority-1 datamine: live https://poe2db.tw/tw/Undying_Hate (不朽恨意褻瀆詞綴).
+pub fn format_undying_hate_mod_line_zh(key: str, val: f64) -> Option<str> {
+    let v = fmt_num_compact(val)
+    let k = sebbuild.poe_types.norm_key(key)
+    match k {
+        "attr_all_attributes" => .Some("被征服的能力值天賦也會賦予+${v}全部能力值"),
+        "attr_dexterity" => .Some("被征服的能力值天賦也會賦予+${v}敏捷"),
+        "attr_intelligence" => .Some("被征服的能力值天賦也會賦予+${v}智慧"),
+        "attr_strength" => .Some("被征服的能力值天賦也會賦予+${v}力量"),
+        "attr_tribute" => .Some("被征服的能力值天賦技能也會賦予+${v}貢禮"),
+        "small_armour" => .Some("被征服的小型天賦也會賦予增加${v}%護甲值"),
+        "small_attack_damage" => .Some("被征服的小型天賦也會賦予增加${v}%攻擊傷害"),
+        "small_chaos_damage" => .Some("被征服的小型天賦也會賦予增加${v}%混沌傷害"),
+        "small_ele_ailment_threshold" => .Some("被征服的小型天賦也會賦予增加${v}%元素異常狀態門檻"),
+        "small_elemental_damage" => .Some("被征服的小型天賦也會賦予增加${v}%元素傷害"),
+        "small_energy_shield" => .Some("被征服的小型天賦也會賦予增加${v}%能量護盾"),
+        "small_evasion" => .Some("被征服的小型天賦也會賦予增加${v}%閃避值"),
+        "small_life_regen_rate" => .Some("被征服的小型天賦也會賦予增加${v}%生命回復率"),
+        "small_mana_regen_rate" => .Some("被征服的小型天賦也會賦予增加${v}%魔力回復率"),
+        "small_minion_damage" => .Some("被征服的小型天賦也會賦予召喚物增加${v}%造成的傷害"),
+        "small_physical_damage" => .Some("被征服的小型天賦也會賦予增加${v}%物理傷害"),
+        "small_spell_damage" => .Some("被征服的小型天賦也會賦予增加${v}%法術傷害"),
+        "small_stun_threshold" => .Some("被征服的小型天賦也會賦予增加${v}%暈眩門檻"),
+        _ => .None,
+    }
+}
+
 // Priority-1 datamine: data/poe2db_1.0/mods_json/{Emerald,Ruby,Sapphire}.json,
 // Time-Lost_{Emerald,Ruby,Sapphire,Diamond}.json, Time-Lost_*_desecrated.json.
 // Mirrors poe_jewels/pools.blood:307-351 & eval.blood:58-89 without adding a package dep.
@@ -1286,7 +1342,7 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             for i in 0u64..mcount {
                 let k = jewel.mod_keys[i].clone()
                 let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
-                lines.push(format_rare_mod_line(k, v))
+                lines.push(format_undying_hate_mod_line(k, v))
             }
             lines.push("Desecration makes this item unstable")
             lines.push("Historic")
@@ -1480,6 +1536,82 @@ fn loc_pale_sovereign_affinity_zh(name: str) -> Option<str> {
     }
 }
 
+fn split_leading_number_tok(s: str) -> Option<(str, str)> {
+    let n = s.len()
+    if n == 0u64 { return .None }
+    let i = 0u64
+    if s.byte(0u64) == 45u8 {
+        i = 1u64
+    }
+    let has_digit = false
+    while i < n && is_ascii_digit(s.byte(i)) {
+        has_digit = true
+        i = i + 1u64
+    }
+    if i < n && s.byte(i) == 46u8 {
+        let dot_i = i
+        i = i + 1u64
+        while i < n && is_ascii_digit(s.byte(i)) {
+            has_digit = true
+            i = i + 1u64
+        }
+        if i == dot_i + 1u64 {
+            i = dot_i
+        }
+    }
+    if !has_digit { return .None }
+    .Some((s[0u64..i].clone(), s[i..n].clone()))
+}
+
+fn loc_undying_hate_attr_clause_zh(rest: str) -> Option<str> {
+    if !rest.starts_with("+") { return .None }
+    let after_plus = rest[1u64..rest.len()]
+    if split_leading_number_tok(after_plus) is .Some((num, tail)) {
+        let t_low = ascii_lower_str(tail)
+        return match t_low {
+            " to all attributes" => .Some("被征服的能力值天賦也會賦予+${num}全部能力值"),
+            " to dexterity" => .Some("被征服的能力值天賦也會賦予+${num}敏捷"),
+            " to intelligence" => .Some("被征服的能力值天賦也會賦予+${num}智慧"),
+            " to strength" => .Some("被征服的能力值天賦也會賦予+${num}力量"),
+            " to tribute" => .Some("被征服的能力值天賦技能也會賦予+${num}貢禮"),
+            _ => .None,
+        }
+    }
+    .None
+}
+
+fn loc_undying_hate_small_clause_zh(rest: str) -> Option<str> {
+    let r_low = ascii_lower_str(rest)
+    if r_low.starts_with("minions deal ") {
+        let after = rest["Minions deal ".len()..rest.len()]
+        if split_leading_number_tok(after) is .Some((num, tail)) {
+            if ascii_lower_str(tail) == "% increased damage" {
+                return .Some("被征服的小型天賦也會賦予召喚物增加${num}%造成的傷害")
+            }
+        }
+        return .None
+    }
+    if split_leading_number_tok(rest) is .Some((num, tail)) {
+        let t_low = ascii_lower_str(tail)
+        return match t_low {
+            "% increased armour" => .Some("被征服的小型天賦也會賦予增加${num}%護甲值"),
+            "% increased attack damage" => .Some("被征服的小型天賦也會賦予增加${num}%攻擊傷害"),
+            "% increased chaos damage" => .Some("被征服的小型天賦也會賦予增加${num}%混沌傷害"),
+            "% increased elemental ailment threshold" => .Some("被征服的小型天賦也會賦予增加${num}%元素異常狀態門檻"),
+            "% increased elemental damage" => .Some("被征服的小型天賦也會賦予增加${num}%元素傷害"),
+            "% increased energy shield" => .Some("被征服的小型天賦也會賦予增加${num}%能量護盾"),
+            "% increased evasion rating" => .Some("被征服的小型天賦也會賦予增加${num}%閃避值"),
+            "% increased life regeneration rate" => .Some("被征服的小型天賦也會賦予增加${num}%生命回復率"),
+            "% increased mana regeneration rate" => .Some("被征服的小型天賦也會賦予增加${num}%魔力回復率"),
+            "% increased physical damage" => .Some("被征服的小型天賦也會賦予增加${num}%物理傷害"),
+            "% increased spell damage" => .Some("被征服的小型天賦也會賦予增加${num}%法術傷害"),
+            "% increased stun threshold" => .Some("被征服的小型天賦也會賦予增加${num}%暈眩門檻"),
+            _ => .None,
+        }
+    }
+    .None
+}
+
 fn translate_jewel_note_line(line: str, locale: sebbuild.poe_types.ExportLocale, dict: ZhTwDict) -> str {
     if locale != .ZhTw {
         return line.clone()
@@ -1551,6 +1683,24 @@ fn translate_jewel_note_line(line: str, locale: sebbuild.poe_types.ExportLocale,
     if s.starts_with("{desecrated}") {
         let rest = s[12u64..s.len()].trim()
         return "{褻瀆}${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    if s.starts_with("Conquered Attribute Passive Skills also grant ") {
+        let rest = s["Conquered Attribute Passive Skills also grant ".len()..s.len()].trim()
+        if loc_undying_hate_attr_clause_zh(rest) is .Some(tw) {
+            return tw
+        }
+        return "被征服的能力值天賦也會賦予${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    if s.starts_with("Conquered Small Passive Skills also grant ") {
+        let rest = s["Conquered Small Passive Skills also grant ".len()..s.len()].trim()
+        if loc_undying_hate_small_clause_zh(rest) is .Some(tw) {
+            return tw
+        }
+        return "被征服的小型天賦也會賦予${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    if s.starts_with("Conquered Notable Passive Skills also grant ") {
+        let rest = s["Conquered Notable Passive Skills also grant ".len()..s.len()].trim()
+        return "被征服的核心天賦也會賦予${translate_jewel_note_line(rest, locale, dict)}"
     }
     if s.starts_with("Small Passive Skills in Radius also grant ") {
         let rest = s["Small Passive Skills in Radius also grant ".len()..s.len()].trim()
