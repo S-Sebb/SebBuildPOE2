@@ -1624,7 +1624,12 @@ pub fn resolve_ws_stats_full(
     // Priority-1 `tree-1.0.0.json` node 35855 (`Fortifying Blood`, `Leech.txt:2182-2198`):
     // "40% increased Armour and Evasion Rating while Leeching" (`STAT_AR_EV_WHILE_LEECHING`).
     // Gate strictly on an actual Life or Mana leech source (never `STAT_INC_LIFE_LEECHED` alone,
-    // and never Mana leech under Blood Magic where max Mana is 0).
+    // and never Mana leech under Blood Magic where max Mana is 0). Callers that know active-skill
+    // damage composition set `EX_ELIGIBLE_LEECH_ACTIVE_FLAG` (< 0.0 suppresses, > 0.0 activates);
+    // unset (0.0) preserves the stat-only fallback.
+    let leech_gate: f64 = ts.get(EX_ELIGIBLE_LEECH_ACTIVE_FLAG)
+        + gs.get(EX_ELIGIBLE_LEECH_ACTIVE_FLAG)
+        + prim_b.get(EX_ELIGIBLE_LEECH_ACTIVE_FLAG)
     let has_life_leech: bool =
         (ts.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH)
             + gs.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH)
@@ -1643,7 +1648,14 @@ pub fn resolve_ws_stats_full(
             + gs.get(sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH)
             + prim_b.get(sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH)) > 0.0
     )
-    let ar_ev_leech: f64 = if has_life_leech || has_mana_leech {
+    let ar_ev_leech_active: bool = if leech_gate < 0.0 {
+        false
+    } else if leech_gate > 0.0 {
+        true
+    } else {
+        has_life_leech || has_mana_leech
+    }
+    let ar_ev_leech: f64 = if ar_ev_leech_active {
         ts.get(sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING)
             + gs.get(sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING)
             + prim_b.get(sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING)

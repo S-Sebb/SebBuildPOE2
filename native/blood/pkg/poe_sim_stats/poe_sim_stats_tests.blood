@@ -1578,3 +1578,34 @@ test "W22A-05: Fortifying Blood (35855, STAT_AR_EV_WHILE_LEECHING) gated on acti
     assert approx(o_ir.armour, 2800.0, 1e-6)
     assert approx(o_ir.evasion, 0.0, 1e-6)
 }
+
+test "W23A-01: EX_ELIGIBLE_LEECH_ACTIVE_FLAG gates Fortifying Blood" {
+    let body = mk_item(.Body, .Rare, "Hybrid Plate", "Hybrid Plate")
+    body.local.armour = 1000.0
+    body.local.evasion = 993.0
+    let st = mk_state("Duelist", 10i32, 80i32, [35855i32], [], [body])
+    st.campaign_choices.karui_lesson = .Rakiata
+
+    // 1. Explicit suppression (< 0.0) overrides phys attack life leech (e.g. pure elemental spell build).
+    let td_suppressed: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, val: 10.0 },
+    ]
+    let prim_no_leech: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: EX_ELIGIBLE_LEECH_ACTIVE_FLAG, val: -1.0 },
+    ]
+    let o_suppressed = resolve_ws_stats(st, 1u8, td_suppressed, [], [], prim_no_leech)
+    assert approx(o_suppressed.armour, 1000.0, 1e-6)
+    assert approx(o_suppressed.evasion, 1000.0, 1e-6)
+
+    // 2. Explicit activation (> 0.0) enables +40% AR/EV even with no tree/gear leech stat.
+    let td_fb_only: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_AR_EV_WHILE_LEECHING, val: 40.0 },
+    ]
+    let prim_has_leech: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: EX_ELIGIBLE_LEECH_ACTIVE_FLAG, val: 1.0 },
+    ]
+    let o_active = resolve_ws_stats(st, 1u8, td_fb_only, [], [], prim_has_leech)
+    assert approx(o_active.armour, 1400.0, 1e-6)
+    assert approx(o_active.evasion, 1400.0, 1e-6)
+}
