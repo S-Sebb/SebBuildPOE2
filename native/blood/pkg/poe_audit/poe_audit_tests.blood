@@ -1341,3 +1341,217 @@ test "W13-03 stage-filtered audit, Pillar 4 corruption checks, offline links, UN
         assert has_finding_code(bs_findings.view_of(), "BUILD_SUPPORTS_MISMATCH")
     }
 }
+
+test "W14B-03 pob_links _xml_hash, multi-stage filter, partial export, manifest stage_count <= 0, and Vitality" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let res = load_audit_resources(repo_root)
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+
+        // 1. pob_links.json with valid URL + 64-char sha256 _xml_hash produces ZERO INVALID_POB_LINK;
+        //    malformed hash, non-string value, and bare URL authority ARE flagged!
+        let valid_hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        let links_dir = std.path.join(base_tmp, "sebbuild-w14b-03-links")
+        std.sys.Fs.make_dir_all(links_dir)?
+        let links_path = std.path.join(links_dir, "pob_links.json")
+        let links_ok_json = "{\"maa_sword\":\"https://poe.ninja/poe2/pob/360b0\",\"maa_sword_xml_hash\":\"$valid_hash\"}"
+        std.sys.Fs.write(links_path, std.bytes.of_str(links_ok_json))?
+        let ok_map = load_pob_links(links_dir)
+        let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        validate_pob_links_map_opts(ok_map, "maa_sword", [], false, mut f_ok)
+        assert count_finding_code(f_ok.view_of(), "INVALID_POB_LINK") == 0i32
+
+        let links_bad_hash_json = "{\"maa_sword\":\"https://poe.ninja/poe2/pob/360b0\",\"maa_sword_xml_hash\":\"not-hex\"}"
+        std.sys.Fs.write(links_path, std.bytes.of_str(links_bad_hash_json))?
+        let bad_hash_map = load_pob_links(links_dir)
+        let f_bad_hash = Vec.new<sebbuild.poe_types.AuditFinding>()
+        validate_pob_links_map_opts(bad_hash_map, "maa_sword", [], false, mut f_bad_hash)
+        assert has_finding_code(f_bad_hash.view_of(), "INVALID_POB_LINK")
+
+        let links_non_str_json = "{\"maa_sword\":\"https://poe.ninja/poe2/pob/360b0\",\"extra_key\":123}"
+        std.sys.Fs.write(links_path, std.bytes.of_str(links_non_str_json))?
+        let non_str_map = load_pob_links(links_dir)
+        let f_non_str = Vec.new<sebbuild.poe_types.AuditFinding>()
+        validate_pob_links_map_opts(non_str_map, "maa_sword", [], true, mut f_non_str)
+        assert has_finding_code(f_non_str.view_of(), "INVALID_POB_LINK")
+
+        let links_bare_url_json = "{\"maa_sword\":\"https://\",\"maa_sword_xml_hash\":\"$valid_hash\"}"
+        std.sys.Fs.write(links_path, std.bytes.of_str(links_bare_url_json))?
+        let bare_url_map = load_pob_links(links_dir)
+        let f_bare_url = Vec.new<sebbuild.poe_types.AuditFinding>()
+        validate_pob_links_map_opts(bare_url_map, "maa_sword", [], false, mut f_bare_url)
+        assert has_finding_code(f_bare_url.view_of(), "INVALID_POB_LINK")
+
+        std.sys.Fs.remove(links_path)?
+        std.sys.Fs.remove(links_dir)?
+
+        // 2. Multi-stage stage_filters: [9, 10] against committed builds/chayula_dagger_en
+        //    passes with 0 CRITICAL and 0 HIGH findings!
+        let ch_s9_10_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            ch_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [9i32, 10i32],
+                exported_stage_nums: [],
+                allow_empty_pob_link: false,
+                allow_unverified_pob_ehp: false,
+            },
+        )
+        assert ch_s9_10_rep.critical_count == 0i32
+        assert ch_s9_10_rep.high_count == 0i32
+
+        // 3. Single-stage exported pack (exported_stage_nums: [10], 1-stage manifest/XML, full 10-stage results)
+        //    passes with 0 manifest/XML count mismatches!
+        let part_dir = std.path.join(base_tmp, "sebbuild-w14b-03-partial")
+        let part_stages = std.path.join(part_dir, "stages")
+        let part_pob2 = std.path.join(part_dir, "pob2")
+        std.sys.Fs.make_dir_all(part_stages)?
+        std.sys.Fs.make_dir_all(part_pob2)?
+        let manifest_path = std.path.join(part_dir, "manifest.json")
+        let part_xml_path = std.path.join(part_pob2, "chayula_dagger_1.0.xml")
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":1}"),
+        )?
+        std.sys.Fs.write(
+            part_xml_path,
+            std.bytes.of_str("<PathOfBuilding2><Items><ItemSet id=\"1\"/></Items><Skills><SkillSet id=\"1\"/></Skills><Tree><Spec title=\"Stage 10 Chase\" nodes=\"\"/></Tree></PathOfBuilding2>"),
+        )?
+        let part_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            part_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [10i32],
+                exported_stage_nums: [10i32],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert count_finding_code(part_rep.findings.view_of(), "MANIFEST_STAGE_COUNT_MISMATCH") == 0i32
+        assert count_finding_code(part_rep.findings.view_of(), "XML_SPEC_COUNT_MISMATCH") == 0i32
+        assert count_finding_code(part_rep.findings.view_of(), "XML_ITEMSET_COUNT_MISMATCH") == 0i32
+        assert count_finding_code(part_rep.findings.view_of(), "XML_SKILLSET_COUNT_MISMATCH") == 0i32
+
+        // 3b. Wrong <Spec> count on filtered partial export emits XML_SPEC_COUNT_MISMATCH
+        std.sys.Fs.write(
+            part_xml_path,
+            std.bytes.of_str("<PathOfBuilding2><Items><ItemSet id=\"1\"/></Items><Skills><SkillSet id=\"1\"/></Skills><Tree><Spec title=\"Stage 1\" nodes=\"\"/><Spec title=\"Stage 10 Chase\" nodes=\"\"/></Tree></PathOfBuilding2>"),
+        )?
+        let bad_spec_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            part_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [10i32],
+                exported_stage_nums: [10i32],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert has_finding_code(bad_spec_rep.findings.view_of(), "XML_SPEC_COUNT_MISMATCH")
+
+        // 4. manifest.json with stage_count: 0 emits CRITICAL MANIFEST_STAGE_COUNT_MISMATCH
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":0}"),
+        )?
+        let zero_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            part_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [10i32],
+                exported_stage_nums: [10i32],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        let saw_zero_crit = false
+        for f in zero_rep.findings {
+            if f.code == "MANIFEST_STAGE_COUNT_MISMATCH" && f.severity == .Critical {
+                saw_zero_crit = true
+            }
+        }
+        assert saw_zero_crit
+
+        std.sys.Fs.remove(part_xml_path)?
+        std.sys.Fs.remove(manifest_path)?
+        std.sys.Fs.remove(part_pob2)?
+        std.sys.Fs.remove(part_stages)?
+        std.sys.Fs.remove(part_dir)?
+
+        // 5. Vitality I / II socketed on an enabled skill active on ws sets has_life_rec = true
+        // 5. Vitality I / II socketed on an enabled skill active on ws sets has_life_rec = true
+        let empty_items_v: [sebbuild.poe_types.LiteralItem; 0] = []
+        let sk_vit1 = sebbuild.poe_types.EquippedSkill {
+            name: "Herald of Plague",
+            gem_lv: 1i32,
+            quality: 0i32,
+            supports: ["Vitality I"],
+            enabled: true,
+            weapon_sets_mask: 1u8,
+            role: "herald",
+            granted_by_item: false,
+            granted_by_asc: false,
+        }
+        let sk_vit2_off = sebbuild.poe_types.EquippedSkill {
+            name: "Time of Need",
+            gem_lv: 1i32,
+            quality: 0i32,
+            supports: ["Vitality II"],
+            enabled: false,
+            weapon_sets_mask: 2u8,
+            role: "spirit",
+            granted_by_item: false,
+            granted_by_asc: false,
+        }
+        let st_vit = make_synth_stage(
+            1i32, "Act 1", .Campaign, "Acolyte of Chayula", [], empty_items_v, [sk_vit1, sk_vit2_off], 100.0,
+        ).state
+        let res_min = AuditResources {
+            repo_root: res.repo_root.clone(),
+            raw_tree: res.raw_tree.clone(),
+            topology: empty_topology(),
+            node_str_to_raw_id: Map.new<str, i32>(),
+            free_or_start_node_ids: Set.new<i32>(),
+            gem_db: empty_gem_db(),
+            econ_db: sebbuild.poe_economy.EconomyDb.empty(),
+            zh_dict: sebbuild.poe_export_core.ZhTwDict.empty(),
+            zh_rev_bases: Map.new<str, str>(),
+            zh_rev_uniques: Map.new<str, str>(),
+            zh_rev_skills: Map.new<str, str>(),
+            base_item_classes: Map.new<str, str>(),
+            base_socket_limits: Map.new<str, i32>(),
+            base_bejewelled: Set.new<str>(),
+            aug_iir_map: Map.new<str, f64>(),
+            has_tree: false,
+            has_gems: false,
+            has_econ: false,
+        }
+        let (_m1, _es1, rec_ws1, _f1, _c1, _l1, _mes1) = compute_single_ws_metrics(
+            st_vit, .Campaign, 1i32, res_min, Map.new<i32, bool>(), Map.new<i32, i32>(), 1u8,
+        )
+        let (_m2, _es2, rec_ws2, _f2, _c2, _l2, _mes2) = compute_single_ws_metrics(
+            st_vit, .Campaign, 1i32, res_min, Map.new<i32, bool>(), Map.new<i32, i32>(), 2u8,
+        )
+        assert rec_ws1
+        assert !rec_ws2
+    }
+}
