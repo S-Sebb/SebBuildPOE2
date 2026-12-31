@@ -516,6 +516,50 @@ pub fn max_attr_fitting_gem_lv(
     best
 }
 
+/// Highest level <= 20 in `sk.levels` whose `req_lv <= char_lv` (for auto-granted
+/// ascendancy skills and default weapon attacks that scale with character level).
+pub fn auto_granted_level_for_char_lv(
+    sk: sebbuild.poe_types.SkillSpec,
+    char_lv: i32,
+) -> i32 {
+    let lv_cap: i32 = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL
+    if sk.levels.len() == 0u64 {
+        let fb: i32 = 0i32
+        for lv in 1i32..(lv_cap + 1i32) {
+            if sebbuild.poe_gems.gem_req_lv(lv) <= char_lv {
+                fb = lv
+            }
+        }
+        return fb
+    }
+    let best: i32 = 0i32
+    for row in sk.levels.view_of() {
+        if row.gem_lv <= 0i32 || row.gem_lv > lv_cap { continue }
+        if row.req_lv > char_lv { continue }
+        if row.gem_lv > best {
+            best = row.gem_lv
+        }
+    }
+    best
+}
+
+pub fn is_default_weapon_attack_name(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "dagger stab"
+        | "sword slash"
+        | "mace strike"
+        | "quarterstaff strike"
+        | "spear stab"
+        | "bow shot"
+        | "crossbow shot"
+        | "flail strike"
+        | "staff strike"
+        | "wand shot"
+        | "sceptre strike" => true,
+        _ => false,
+    }
+}
+
 pub fn skill_base_spirit(sk: sebbuild.poe_types.SkillSpec) -> f64 {
     if sk.base_spirit > 0.0 {
         return sk.base_spirit
@@ -1239,7 +1283,26 @@ pub fn optimize_ascendancy(
                 if in_eff && !ceq.granted_by_item {
                     ceq.granted_by_asc = true
                     ceq.quality = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_QUALITY
-                    if ceq.gem_lv > sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL {
+                    if resolve_skill_id(db, ceq) is .Some(sid) {
+                        let alv = auto_granted_level_for_char_lv(db.skills[sid.to_u64()], stage.char_lv)
+                        if alv > 0i32 {
+                            ceq.gem_lv = alv
+                        } else if ceq.gem_lv > sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL {
+                            ceq.gem_lv = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL
+                        }
+                    } else if ceq.gem_lv > sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL {
+                        ceq.gem_lv = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL
+                    }
+                } else if !ceq.granted_by_item && is_default_weapon_attack_name(ceq.name) {
+                    ceq.quality = 0i32
+                    if resolve_skill_id(db, ceq) is .Some(sid) {
+                        let alv = auto_granted_level_for_char_lv(db.skills[sid.to_u64()], stage.char_lv)
+                        if alv > 0i32 {
+                            ceq.gem_lv = alv
+                        } else if ceq.gem_lv > sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL {
+                            ceq.gem_lv = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL
+                        }
+                    } else if ceq.gem_lv > sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL {
                         ceq.gem_lv = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL
                     }
                 }
@@ -1250,7 +1313,7 @@ pub fn optimize_ascendancy(
                 if sebbuild.poe_gems.get_skill_by_name(db, gn) is .Some(sid) {
                     let sk = db.skills[sid.to_u64()]
                     if skill_base_spirit(sk) <= 0.0 && skill_min_req_lv(sk) <= stage.char_lv {
-                        let glv = max_attr_fitting_gem_lv(sk, stage, 999i32, 999i32, 999i32, true, false)
+                        let glv = auto_granted_level_for_char_lv(sk, stage.char_lv)
                         if glv <= 0i32 { continue }
                         let role: str = if sk.is_herald {
                             "herald"
@@ -1283,14 +1346,20 @@ pub fn optimize_ascendancy(
                 state.primary_boss_skill, state.primary_clear_skill,
             )
             let c_res = eval_fn(clone_build_state(cand))
-            let tie_breaks_dead_botb: bool = c_res.legal == best_res.legal
+            let c_dead_botb: bool = is_dead_blackguard_choice(cand, db)
+            let b_dead_botb: bool = is_dead_blackguard_choice(best_st, db)
+            let same_rank_for_botb: bool = c_res.legal == best_res.legal
                 && (c_res.legal || c_res.legality_errors.len() == best_res.legality_errors.len())
                 && (!min_fun_active(min_fun) || (fun_gate_ok(c_res, min_fun) == fun_gate_ok(best_res, min_fun) && (fun_gate_ok(c_res, min_fun) || c_res.fun_criteria_met == best_res.fun_criteria_met)))
                 && (if c_pts > max_pts { max_pts } else { c_pts }) == (if best_pts > max_pts { max_pts } else { best_pts })
-                && std.f64.abs(c_res.objective - best_res.objective) <= 1e-7
-                && is_dead_blackguard_choice(best_st, db)
-                && !is_dead_blackguard_choice(cand, db)
-            if !has_valid_best || is_better_asc_cand(c_res, c_pts, best_res, best_pts, max_pts, min_fun) || tie_breaks_dead_botb {
+            let prefer_cand: bool = if !has_valid_best {
+                true
+            } else if same_rank_for_botb && c_dead_botb != b_dead_botb {
+                !c_dead_botb
+            } else {
+                is_better_asc_cand(c_res, c_pts, best_res, best_pts, max_pts, min_fun)
+            }
+            if prefer_cand {
                 best_st = cand
                 best_res = c_res.clone()
                 best_pts = c_pts
@@ -1588,15 +1657,18 @@ pub fn try_make_equipped_for_state(
 ) -> Option<sebbuild.poe_types.EquippedSkill> {
     let (allowed, g_item, g_asc, fixed_lv) = resolve_skill_provenance(state, sk.name, ws_mask)
     if !allowed { return .None }
+    let is_default_atk: bool = !g_item && is_default_weapon_attack_name(sk.name)
     let lv: i32 = if g_item {
         fixed_lv
+    } else if g_asc || is_default_atk {
+        auto_granted_level_for_char_lv(sk, stage.char_lv)
     } else {
         max_attr_fitting_gem_lv(
-            sk, stage, ctx.avs, ctx.avd, ctx.avi, g_asc, !g_asc && is_primary_role(role),
+            sk, stage, ctx.avs, ctx.avd, ctx.avi, false, is_primary_role(role),
         )
     }
     if lv <= 0i32 { return .None }
-    let q: i32 = if g_item || g_asc {
+    let q: i32 = if g_item || g_asc || is_default_atk {
         0i32
     } else {
         skill_quality_for_stage(stage, false)

@@ -1618,3 +1618,231 @@ test "W16A-05: Formative Years breaks objective ties away from dead Slam-only Bl
     assert(!has_skill_named(out_st.skills.view_of(), "Blades of the Blackguard"))
 }
 
+test "W17A-12: centralized Concentrated Area exclusion blocks clear, primary_clear, both, and primary_clear_skill" {
+    assert(is_support_excluded_for_clear_role("Concentrated Area", true))
+    assert(is_support_excluded_for_clear_role("  concentrated   area ", true))
+    assert(!is_support_excluded_for_clear_role("Concentrated Area", false))
+    assert(!is_support_excluded_for_clear_role("Melee Phys II", true))
+
+    // Role == "both" must NEVER receive Concentrated Area even when it has the highest objective.
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    let ctx = SkillOptContext {}
+    let st_both = mk_state([mk_eq(0u16, "BossStrike", "both", 3u8, [], [])])
+    st_both.primary_boss_skill = "BossStrike"
+    st_both.primary_clear_skill = "BossStrike"
+    let (out_both, _) = fill_primary_supports(st_both, stg, db, ctx, { st =>
+        let obj: f64 = 0.0
+        for sn in st.skills[0].supports.view_of() {
+            if sn == "Concentrated Area" { obj = obj + 100.0 }
+            else if sn == "Melee Phys II" { obj = obj + 8.0 }
+            else if sn == "Defy II" { obj = obj + 2.0 }
+            else { obj = obj + 0.5 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_both.skills[0].supports.view_of(), "Concentrated Area"))
+    assert(contains_str(out_both.skills[0].supports.view_of(), "Melee Phys II"))
+
+    // Role == "boss" that matches state.primary_clear_skill is also blocked.
+    let st_named = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
+    st_named.primary_boss_skill = "BossStrike"
+    st_named.primary_clear_skill = "BossStrike"
+    let (out_named, _) = fill_primary_supports(st_named, stg, db, ctx, { st =>
+        let obj: f64 = 0.0
+        for sn in st.skills[0].supports.view_of() {
+            if sn == "Concentrated Area" { obj = obj + 100.0 }
+            else if sn == "Melee Phys II" { obj = obj + 8.0 }
+            else { obj = obj + 0.5 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_named.skills[0].supports.view_of(), "Concentrated Area"))
+    assert(contains_str(out_named.skills[0].supports.view_of(), "Melee Phys II"))
+
+    // Pure "boss" skill that is NOT primary_clear_skill still receives Concentrated Area.
+    let st_boss = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
+    st_boss.primary_boss_skill = "BossStrike"
+    st_boss.primary_clear_skill = "ClearStrike"
+    let (out_boss, _) = fill_primary_supports(st_boss, stg, db, ctx, { st =>
+        let obj: f64 = 0.0
+        for sn in st.skills[0].supports.view_of() {
+            if sn == "Concentrated Area" { obj = obj + 100.0 }
+            else if sn == "Melee Phys II" { obj = obj + 8.0 }
+            else { obj = obj + 0.5 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_boss.skills[0].supports.view_of(), "Concentrated Area"))
+}
+
+test "W17A-12: Dagger Stab locked to Q=0 and auto-level <= 20; Into the Breach auto-levels with char_lv" {
+    let default_names: Vec<str> = [
+        "Dagger Stab", "Sword Slash", "Mace Strike", "Quarterstaff Strike", "Spear Stab",
+        "Bow Shot", "Crossbow Shot", "Flail Strike", "Staff Strike", "Wand Shot", "Sceptre Strike",
+    ]
+    for nm in default_names.view_of() {
+        assert(is_default_weapon_attack_name(nm))
+    }
+    assert(is_default_weapon_attack_name("  dagger stab "))
+    assert(!is_default_weapon_attack_name("Cyclone"))
+
+    let sk_ds = mk_skill_with_levels(0u16, "Dagger Stab", true, false, false, 0.0, [
+        mk_lv_row(1i32, 1i32, 0i32, 0i32, 0i32, 0.0),
+        mk_lv_row(14i32, 58i32, 0i32, 0i32, 0i32, 0.0),
+        mk_lv_row(18i32, 78i32, 0i32, 0i32, 0i32, 0.0),
+        mk_lv_row(20i32, 90i32, 0i32, 0i32, 0i32, 0.0),
+        mk_lv_row(21i32, 90i32, 0i32, 0i32, 0i32, 0.0),
+    ])
+    let sk_itb = mk_skill_with_levels(1u16, "Into the Breach", false, false, false, 0.0, [
+        mk_lv_row(1i32, 1i32, 0i32, 0i32, 0i32, 0.0),
+        mk_lv_row(10i32, 36i32, 90i32, 90i32, 90i32, 0.0),
+        mk_lv_row(16i32, 66i32, 150i32, 150i32, 150i32, 0.0),
+        mk_lv_row(20i32, 90i32, 200i32, 200i32, 200i32, 0.0),
+        mk_lv_row(21i32, 90i32, 200i32, 200i32, 200i32, 0.0),
+    ])
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_ds, sk_itb], [c0.clone(), c0], [], [], [])
+
+    let stg_95 = mk_stage(.Chase, 6i32, true, 4i32)
+    stg_95.char_lv = 95i32
+    stg_95.allow_corrupt_gem_21 = true
+
+    let stg_60 = mk_stage(.Campaign, 4i32, false, 4i32)
+    stg_60.char_lv = 60i32
+
+    let stg_70 = mk_stage(.Early, 4i32, false, 4i32)
+    stg_70.char_lv = 70i32
+
+    let ctx = SkillOptContext { avs: 10i32, avd: 10i32, avi: 10i32 }
+    let sp_ctx = SpiritOptContext { avs: 10i32, avd: 10i32, avi: 10i32, spirit_total_ws1: 100i32, spirit_total_ws2: 100i32 }
+
+    let st_base = mk_state([])
+    st_base.asc_nodes = [50098i32]
+
+    // Dagger Stab: even with allow_corrupt_gem_21=true and Chase tier, Q==0 and gem_lv<=20.
+    let ds_eq_opt = try_make_equipped_for_state(st_base, db.skills[0], stg_95, "both", 3u8, ctx)
+    assert(ds_eq_opt is .Some(_))
+    if ds_eq_opt is .Some(ds_eq) {
+        assert(ds_eq.gem_lv == 20i32)
+        assert(ds_eq.quality == 0i32)
+    }
+    let ds_sp_opt = try_make_spirit_eq_for_state(st_base, db.skills[0], stg_95, 3u8, sp_ctx)
+    assert(ds_sp_opt is .Some(_))
+    if ds_sp_opt is .Some(ds_sp) {
+        assert(ds_sp.gem_lv == 20i32)
+        assert(ds_sp.quality == 0i32)
+    }
+
+    // Into the Breach auto-levels by char_lv (ignoring high attrs and corrupted 21 row).
+    assert(auto_granted_level_for_char_lv(db.skills[1], 60i32) == 10i32)
+    assert(auto_granted_level_for_char_lv(db.skills[1], 70i32) == 16i32)
+    assert(auto_granted_level_for_char_lv(db.skills[1], 95i32) == 20i32)
+
+    let itb_eq_opt = try_make_equipped_for_state(st_base, db.skills[1], stg_70, "utility", 3u8, ctx)
+    assert(itb_eq_opt is .Some(_))
+    if itb_eq_opt is .Some(itb_eq) {
+        assert(itb_eq.granted_by_asc == true)
+        assert(itb_eq.gem_lv == 16i32)
+        assert(itb_eq.quality == 0i32)
+    }
+
+    // optimize_ascendancy normalizes stale Dagger Stab (Lv21 Q20 -> Lv14 Q0) and grants Into the Breach at Lv10 Q0.
+    let stale_ds = mk_eq(0u16, "Dagger Stab", "both", 3u8, [], [])
+    stale_ds.gem_lv = 21i32
+    stale_ds.quality = 20i32
+    let st_asc = mk_state([stale_ds])
+    st_asc.class_name = "Monk"
+    st_asc.ascendancy = "Monk3"
+    st_asc.asc_nodes = []
+    let sub = AscSubtree {
+        ascendancy: "Monk3",
+        nodes: [50098i32],
+        granted_skills: ["Into the Breach"],
+        required_skill_by_node: [(50098i32, "Into the Breach")],
+    }
+    let asc_ctx = AscOptContext {
+        allowed_ascendancies: ["Monk3"],
+        start_node_ids: [],
+        max_subtrees_fast: 8i32,
+    }
+    let (out_asc, _) = optimize_ascendancy(st_asc, stg_60, db, [sub.clone()], asc_ctx, { _st =>
+        mk_sim(true, 0i32, 10.0, 0i32)
+    })
+    assert(out_asc.skills.len() == 2u64)
+    assert(out_asc.skills[0].name == "Dagger Stab")
+    assert(out_asc.skills[0].gem_lv == 14i32)
+    assert(out_asc.skills[0].quality == 0i32)
+    assert(out_asc.skills[1].name == "Into the Breach")
+    assert(out_asc.skills[1].granted_by_asc == true)
+    assert(out_asc.skills[1].gem_lv == 10i32)
+    assert(out_asc.skills[1].quality == 0i32)
+
+    // Existing stale Into the Breach (Lv21 Q20) is also re-leveled to char_lv=70 (Lv16 Q0).
+    let stale_itb = mk_eq(1u16, "Into the Breach", "utility", 3u8, [], [])
+    stale_itb.gem_lv = 21i32
+    stale_itb.quality = 20i32
+    stale_itb.granted_by_asc = true
+    let st_asc2 = mk_state([stale_itb])
+    st_asc2.class_name = "Monk"
+    st_asc2.ascendancy = "Monk3"
+    st_asc2.asc_nodes = []
+    let (out_asc2, _) = optimize_ascendancy(st_asc2, stg_70, db, [sub], asc_ctx, { _st =>
+        mk_sim(true, 0i32, 10.0, 0i32)
+    })
+    assert(out_asc2.skills.len() == 1u64)
+    assert(out_asc2.skills[0].name == "Into the Breach")
+    assert(out_asc2.skills[0].granted_by_asc == true)
+    assert(out_asc2.skills[0].gem_lv == 16i32)
+    assert(out_asc2.skills[0].quality == 0i32)
+}
+
+test "W17A-12: Formative Years never picks dead Slam-only Blades of the Blackguard on Strike builds even with higher noisy objective" {
+    let sk_wc = mk_skill(0u16, "Worldcutter", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_bb = mk_skill(1u16, "Blades of the Blackguard", true, false, false, false, false, false, 0.0, 0.5)
+    let sk_ba = mk_skill(2u16, "Blood of the Arena", false, false, false, false, false, false, 0.0, 0.0)
+    let sk_sd = mk_skill(3u16, "Sand of the Dunes", true, false, false, false, false, false, 0.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_wc, sk_bb, sk_ba, sk_sd], [c0.clone(), c0.clone(), c0.clone(), c0], [], [], [])
+
+    let st = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st.class_name = "Duelist"
+    st.ascendancy = "Duelist1"
+    st.asc_nodes = [62386i32, 45394i32, 30726i32]
+    st.asc_choices = [(30726i32, 19496i32)]
+    st.primary_boss_skill = "Worldcutter"
+    st.primary_clear_skill = "Worldcutter"
+
+    let sub = AscSubtree {
+        ascendancy: "Duelist1",
+        nodes: [62386i32, 45394i32, 30726i32],
+        granted_skills: ["Blades of the Blackguard", "Blood of the Arena", "Sand of the Dunes"],
+        required_skill_by_node: [
+            (62386i32, "Blades of the Blackguard"),
+            (62386i32, "Blood of the Arena"),
+            (62386i32, "Sand of the Dunes"),
+        ],
+    }
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+    let ctx = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        max_subtrees_fast: 8i32,
+    }
+    let (out_st, _) = optimize_ascendancy(st, stg, db, [sub], ctx, { s =>
+        let obj: f64 = if has_skill_named(s.skills.view_of(), "Blades of the Blackguard") {
+            150.0
+        } else if has_skill_named(s.skills.view_of(), "Sand of the Dunes") {
+            100.5
+        } else {
+            100.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_st.asc_choices.len() == 1u64)
+    assert(out_st.asc_choices[0].0 == 30726i32)
+    assert(out_st.asc_choices[0].1 == 52303i32)
+    assert(!has_skill_named(out_st.skills.view_of(), "Blades of the Blackguard"))
+    assert(has_skill_named(out_st.skills.view_of(), "Sand of the Dunes"))
+}
+
