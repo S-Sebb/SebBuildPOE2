@@ -66,6 +66,21 @@ pub fn audit_pillar_3_playfeel(
             "Expedition-Clear DPS ${sim.exp_clear_dps} < floor ${ctx.exp_clear_dps_floor}",
         )
     }
+    if ctx.has_prev_dps
+        && ctx.prev_boss_dps > 0.0
+        && ctx.prev_clear_dps > 0.0
+        && sim.boss_dps < ctx.prev_boss_dps * 0.99
+        && sim.clear_dps < ctx.prev_clear_dps * 0.99
+    {
+        push_finding(
+            mut findings,
+            3i32,
+            .High,
+            sname,
+            "DUAL_DPS_REGRESSION",
+            "Dual DPS regression vs previous stage on $sname: boss ${sim.boss_dps} < ${ctx.prev_boss_dps * 0.99} and clear ${sim.clear_dps} < ${ctx.prev_clear_dps * 0.99}",
+        )
+    }
 
     // 3.4 Movement speed / boots MS floor
     let eff_ms: f64 = if sim.move_speed_pct != 0.0 { sim.move_speed_pct } else { ctx.boots_ms_pct }

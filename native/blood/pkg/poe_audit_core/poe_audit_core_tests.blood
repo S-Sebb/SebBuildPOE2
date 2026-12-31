@@ -2961,3 +2961,224 @@ test "w25a-10 enforce xml class identity and validate class_internal_id" {
     audit_pillar_4_xml_with_contexts([sr], [StageAuditContext {}], [xs_empty_int], mut f_unpop)
     assert !has_code(f_unpop.view_of(), "XML_CLASS_IDENTITY_MISMATCH")
 }
+
+test "W26A-11 Pillar 4 multiset item parity and missing slot detection" {
+    let sr = make_clean_stage(1i32, "Act 1", .Campaign)
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Offhand1, rarity: .Rare, name: "Fast Dagger Two", base_name: "Simple Dagger", ilvl: 10i32,
+    })
+
+    // 1. Duplicate-base weapon missing 1 of 2 (Simple Dagger x2 expected, x1 present) -> Critical BUILD_ITEMS_MISMATCH.
+    let doc_miss_dup = Pillar4BuildDoc {
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        description: "Act 1 dual dagger setup",
+        link: "https://maxroll.gg/poe2/planner/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+    }
+    let f_miss_dup = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_miss_dup, .En, mut f_miss_dup)
+    assert has_code_and_substr(f_miss_dup.view_of(), "BUILD_ITEMS_MISMATCH", "expected 2, found 1")
+    assert f_miss_dup.len() == 1u64
+    assert f_miss_dup[0].severity == .Critical
+
+    // 2. Extra duplicate-base copy (x2 expected, x3 present) -> Critical BUILD_EXTRA_ITEM.
+    let doc_extra_dup = doc_miss_dup.clone()
+    doc_extra_dup.item_names = ["Simple Dagger", "Simple Dagger", "Simple Dagger", "Laced Boots"]
+    let f_extra_dup = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_extra_dup, .En, mut f_extra_dup)
+    assert has_code_and_substr(f_extra_dup.view_of(), "BUILD_EXTRA_ITEM", "expected 2, found 3")
+    assert f_extra_dup.len() == 1u64
+    assert f_extra_dup[0].severity == .Critical
+
+    // 3. Both duplicate-base weapons present -> 0 Pillar 4 doc findings.
+    let doc_ok = doc_miss_dup.clone()
+    doc_ok.item_names = ["Simple Dagger", "Simple Dagger", "Laced Boots"]
+    let f_doc_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_ok, .En, mut f_doc_ok)
+    assert f_doc_ok.is_empty()
+
+    // 4. Slot-level tooltip parity: missing second weapon (.build Weapon1 slot_x=1 removed) -> Critical BUILD_ITEM_TOOLTIP_MISMATCH.
+    let slots_miss_oh: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{Base:} Laced Boots (iLvl 10)" },
+    ]
+    let f_tt_miss_oh = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Act 1", sr.state.items.view_of(), slots_miss_oh.view_of(), mut f_tt_miss_oh)
+    assert has_code_and_substr(f_tt_miss_oh.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH", "Offhand1")
+    assert f_tt_miss_oh.len() == 1u64
+    assert f_tt_miss_oh[0].severity == .Critical
+
+    // 5. Missing expected slot in guide (Boots omitted) -> Critical BUILD_ITEM_TOOLTIP_MISMATCH.
+    let slots_miss_boots: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+        BuildDocSlotTooltip { slot_key: "Offhand1", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+    ]
+    let f_tt_miss_boots = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Act 1", sr.state.items.view_of(), slots_miss_boots.view_of(), mut f_tt_miss_boots)
+    assert has_code_and_substr(f_tt_miss_boots.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH", "Boots")
+    assert f_tt_miss_boots.len() == 1u64
+    assert f_tt_miss_boots[0].severity == .Critical
+
+    // 6. Both duplicate-base weapons present (explicit Offhand1 OR .build Weapon2 alias) -> 0 findings.
+    let slots_ok_explicit: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+        BuildDocSlotTooltip { slot_key: "Offhand1", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{Base:} Laced Boots (iLvl 10)" },
+    ]
+    let f_tt_ok1 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Act 1", sr.state.items.view_of(), slots_ok_explicit.view_of(), mut f_tt_ok1)
+    assert f_tt_ok1.is_empty()
+
+    let slots_ok_alias: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+        BuildDocSlotTooltip { slot_key: "Weapon2", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{Base:} Laced Boots (iLvl 10)" },
+    ]
+    let f_tt_ok2 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Act 1", sr.state.items.view_of(), slots_ok_alias.view_of(), mut f_tt_ok2)
+    assert f_tt_ok2.is_empty()
+
+    // 6b. zh_TW .build dual-wield alias (Offhand1 -> Weapon2 with empty loc_name and localized header) passes;
+    // garbage tooltip on aliased Weapon2 still fails Critical BUILD_ITEM_TOOLTIP_MISMATCH.
+    let slots_zh_alias_ok: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "<green>{基底：}簡易匕首（物品等級 10）", loc_name: "簡易匕首" },
+        BuildDocSlotTooltip { slot_key: "Weapon2", tooltip: "<green>{基底：}簡易匕首（物品等級 10）", loc_name: "" },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{基底：}綁帶長靴（物品等級 10）", loc_name: "綁帶長靴" },
+    ]
+    let f_tt_zh_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Act 1", sr.state.items.view_of(), slots_zh_alias_ok.view_of(), mut f_tt_zh_ok)
+    assert f_tt_zh_ok.is_empty()
+
+    let slots_zh_alias_bad: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "<green>{基底：}簡易匕首（物品等級 10）", loc_name: "簡易匕首" },
+        BuildDocSlotTooltip { slot_key: "Weapon2", tooltip: "Wrong garbage tooltip", loc_name: "" },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{基底：}綁帶長靴（物品等級 10）", loc_name: "綁帶長靴" },
+    ]
+    let f_tt_zh_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Act 1", sr.state.items.view_of(), slots_zh_alias_bad.view_of(), mut f_tt_zh_bad)
+    assert has_code_and_substr(f_tt_zh_bad.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH", "Offhand1")
+    assert f_tt_zh_bad.len() == 1u64
+
+    // 7. Embedded Set III weapons (Weapon3/Offhand3 inside Weapon1 tooltip) pass when both markers exist,
+    // and fail Critical when Offhand3 marker is dropped.
+    let sr_ws3 = make_clean_stage(10i32, "Chase", .Chase)
+    sr_ws3.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon3, rarity: .Unique, name: "Greentusk", base_name: "Sanctuary Sword", ilvl: 82i32,
+    })
+    sr_ws3.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Offhand3, rarity: .Unique, name: "Greentusk", base_name: "Sanctuary Sword", ilvl: 82i32,
+    })
+    let slots_ws3_ok: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip {
+            slot_key: "Weapon1",
+            tooltip: "<green>{Base:} Simple Dagger (iLvl 82)\n<rgb(255, 220, 110)>{Weapon Set III (Main Hand):}\n<orange>{Unique:} Greentusk\n<rgb(255, 220, 110)>{Weapon Set III (Off Hand):}\n<orange>{Unique:} Greentusk",
+        },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{Base:} Laced Boots (iLvl 82)" },
+    ]
+    let f_ws3_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Chase", sr_ws3.state.items.view_of(), slots_ws3_ok.view_of(), mut f_ws3_ok)
+    assert f_ws3_ok.is_empty()
+
+    let slots_ws3_miss_oh: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip {
+            slot_key: "Weapon1",
+            tooltip: "<green>{Base:} Simple Dagger (iLvl 82)\n<rgb(255, 220, 110)>{Weapon Set III (Main Hand):}\n<orange>{Unique:} Greentusk",
+        },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{Base:} Laced Boots (iLvl 82)" },
+    ]
+    let f_ws3_miss = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Chase", sr_ws3.state.items.view_of(), slots_ws3_miss_oh.view_of(), mut f_ws3_miss)
+    assert has_code_and_substr(f_ws3_miss.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH", "Offhand3")
+    assert f_ws3_miss.len() == 1u64
+
+    // 7b. zh_TW embedded Set III markers (matching MAA Chase .build).
+    let slots_ws3_zh_ok: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip {
+            slot_key: "Weapon1",
+            tooltip: "<green>{基底：}簡易匕首（物品等級 82）\n<rgb(255, 220, 110)>{套裝 III（主手）：}\n<orange>{傳奇：}綠獠牙\n<rgb(255, 220, 110)>{套裝 III（副手）：}\n<orange>{傳奇：}綠獠牙",
+            loc_name: "簡易匕首",
+        },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{基底：}綁帶長靴（物品等級 82）", loc_name: "綁帶長靴" },
+    ]
+    let f_ws3_zh_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Chase", sr_ws3.state.items.view_of(), slots_ws3_zh_ok.view_of(), mut f_ws3_zh_ok)
+    assert f_ws3_zh_ok.is_empty()
+
+    // 8. check_xml_items_parity enforces 1-to-1 slot consumption (duplicate slot cannot satisfy two items).
+    let dup_slot_items: Vec<sebbuild.poe_types.LiteralItem> = [
+        sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "D1", base_name: "Simple Dagger", ilvl: 10i32 },
+        sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "D2", base_name: "Simple Dagger", ilvl: 10i32 },
+    ]
+    let one_xml_slot: Vec<XmlItemEntry> = [
+        XmlItemEntry { slot: "Weapon 1", item_text: "Rarity: RARE\nD1\nSimple Dagger" },
+    ]
+    let f_xml_dup = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_items_parity("Act 1", dup_slot_items.view_of(), one_xml_slot.view_of(), mut f_xml_dup)
+    assert has_code_and_substr(f_xml_dup.view_of(), "XML_ITEMS_MISSING", "Weapon1")
+    assert f_xml_dup.len() == 1u64
+    assert f_xml_dup[0].severity == .Critical
+}
+
+test "W26A-11 Pillar 3 DUAL_DPS_REGRESSION detection" {
+    let cur = make_clean_stage(5i32, "Act 5", .Campaign)
+    cur.sim.boss_dps = 900.0
+    cur.sim.clear_dps = 450.0
+
+    // 1. Dual regression on BOTH boss and clear (> 1% drop) -> High DUAL_DPS_REGRESSION.
+    let ctx_dual = StageAuditContext {
+        has_prev_dps: true,
+        prev_boss_dps: 1000.0,
+        prev_clear_dps: 500.0,
+    }
+    let f_dual = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(cur, ctx_dual, .None, mut f_dual)
+    assert has_code(f_dual.view_of(), "DUAL_DPS_REGRESSION")
+    assert f_dual.len() == 1u64
+    assert f_dual[0].pillar == 3i32
+    assert f_dual[0].severity == .High
+
+    // 2. Single-axis trade-off (Boss up, Clear down) -> 0 DUAL_DPS_REGRESSION.
+    let ctx_boss_up = StageAuditContext {
+        has_prev_dps: true,
+        prev_boss_dps: 800.0,
+        prev_clear_dps: 600.0,
+    }
+    let f_boss_up = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(cur, ctx_boss_up, .None, mut f_boss_up)
+    assert !has_code(f_boss_up.view_of(), "DUAL_DPS_REGRESSION")
+
+    // 3. Single-axis trade-off (Clear up, Boss down) -> 0 DUAL_DPS_REGRESSION.
+    let ctx_clear_up = StageAuditContext {
+        has_prev_dps: true,
+        prev_boss_dps: 1200.0,
+        prev_clear_dps: 400.0,
+    }
+    let f_clear_up = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(cur, ctx_clear_up, .None, mut f_clear_up)
+    assert !has_code(f_clear_up.view_of(), "DUAL_DPS_REGRESSION")
+
+    // 4. Within 1% tolerance (0.995x) -> 0 DUAL_DPS_REGRESSION.
+    let ctx_within_tol = StageAuditContext {
+        has_prev_dps: true,
+        prev_boss_dps: 905.0,
+        prev_clear_dps: 452.0,
+    }
+    let f_tol = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(cur, ctx_within_tol, .None, mut f_tol)
+    assert !has_code(f_tol.view_of(), "DUAL_DPS_REGRESSION")
+
+    // 5. Disabled by default (has_prev_dps: false) -> 0 DUAL_DPS_REGRESSION even with lower DPS.
+    let ctx_off = StageAuditContext {
+        has_prev_dps: false,
+        prev_boss_dps: 2000.0,
+        prev_clear_dps: 2000.0,
+    }
+    let f_off = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(cur, ctx_off, .None, mut f_off)
+    assert !has_code(f_off.view_of(), "DUAL_DPS_REGRESSION")
+}

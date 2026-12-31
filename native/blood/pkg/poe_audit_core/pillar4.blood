@@ -272,35 +272,46 @@ pub fn audit_pillar_4_doc(
         }
     }
 
-    // 4.4 Items cross-check: BuildState vs .build doc
+    // 4.4 Items cross-check: BuildState vs .build doc (multiset parity so duplicate bases/uniques match count)
     let expected_items = Vec.new<str>()
     for it in st.items {
         let key = if it.rarity == .Unique { it.name.clone() } else { it.base_name.clone() }
         expected_items.push(key)
     }
-    for exp_nm in expected_items {
-        if !str_vec_contains(doc.item_names.view_of(), exp_nm) {
-            push_finding(
-                mut findings,
-                4i32,
-                .Critical,
-                sname,
-                "BUILD_ITEMS_MISMATCH",
-                ".build inventory is missing expected item '$exp_nm'",
-            )
+    let (missing_items, extra_items) = support_multiset_diff(expected_items.view_of(), doc.item_names.view_of())
+    for exp_nm in missing_items {
+        let ce = count_str_occurrences(expected_items.view_of(), exp_nm)
+        let cg = count_str_occurrences(doc.item_names.view_of(), exp_nm)
+        let msg = if ce > 1i32 || cg > 0i32 {
+            ".build inventory is missing expected item '$exp_nm' (expected $ce, found $cg)"
+        } else {
+            ".build inventory is missing expected item '$exp_nm'"
         }
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "BUILD_ITEMS_MISMATCH",
+            msg,
+        )
     }
-    for din in doc.item_names {
-        if !str_vec_contains(expected_items.view_of(), din) {
-            push_finding(
-                mut findings,
-                4i32,
-                .Critical,
-                sname,
-                "BUILD_EXTRA_ITEM",
-                ".build inventory contains unexpected/extra item '$din'",
-            )
+    for din in extra_items {
+        let ce = count_str_occurrences(expected_items.view_of(), din)
+        let cg = count_str_occurrences(doc.item_names.view_of(), din)
+        let msg = if ce > 0i32 || cg > 1i32 {
+            ".build inventory contains unexpected/extra item '$din' (expected $ce, found $cg)"
+        } else {
+            ".build inventory contains unexpected/extra item '$din'"
         }
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "BUILD_EXTRA_ITEM",
+            msg,
+        )
     }
 
     // 4.5 Passives cross-check: BuildState vs .build doc
@@ -1075,10 +1086,12 @@ pub fn check_xml_items_parity(
     xml_items: [XmlItemEntry],
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
+    let used = Vec.filled<bool>(xml_items.len(), false)
     for it in items {
         let exp_key = it.slot.as_str()
         let found_idx = -1i32
         for i in 0u64..xml_items.len() {
+            if used[i] { continue }
             if canonical_pob_slot_key(xml_items[i].slot) == exp_key {
                 found_idx = i.to_i32()
                 break
@@ -1094,7 +1107,9 @@ pub fn check_xml_items_parity(
                 "PoB2 XML missing equipped slot '$exp_key'",
             )
         } else {
-            let txt = xml_items[found_idx.to_u64()].item_text
+            let fi = found_idx.to_u64()
+            used[fi] = true
+            let txt = xml_items[fi].item_text
             let base_ok = txt.contains(it.base_name)
             let uniq_ok = it.rarity != .Unique || txt.contains(it.name)
             if !base_ok || !uniq_ok {
@@ -1422,27 +1437,155 @@ pub fn check_xml_skills_and_supports_parity(
     }
 }
 
+// PoB / .build inventory_slots have no slot ID for Weapon3/Offhand3, so poe_export embeds them
+// inside Weapon1's tooltip under explicit Set III Main Hand / Off Hand markers.
+priv fn embedded_ws3_section_status(tooltip: str, is_main_hand: bool, exp_tok: str) -> i32 {
+    // Returns: 0 = marker missing, 1 = marker present and valid, -1 = EN marker present but item mismatch.
+    let en_marker = if is_main_hand { "{Weapon Set III (Main Hand):}" } else { "{Weapon Set III (Off Hand):}" }
+    let zh_marker = if is_main_hand { "{套裝 III（主手）：}" } else { "{套裝 III（副手）：}" }
+    let in_en = false
+    let in_zh = false
+    let saw_marker = false
+    let saw_en_match = false
+    let saw_zh_body = false
+    for ln in tooltip.lines() {
+        let t = ln.trim()
+        if t.contains(en_marker) {
+            in_en = true
+            in_zh = false
+            saw_marker = true
+            if exp_tok.is_empty() || t.contains(exp_tok) {
+                saw_en_match = true
+            }
+            continue
+        }
+        if t.contains(zh_marker) {
+            in_zh = true
+            in_en = false
+            saw_marker = true
+            continue
+        }
+        if (in_en || in_zh) && (t.contains("{Weapon Set III") || t.contains("{套裝 III")) {
+            in_en = false
+            in_zh = false
+            continue
+        }
+        if in_en && (exp_tok.is_empty() || t.contains(exp_tok)) {
+            saw_en_match = true
+        }
+        if in_zh && !t.is_empty() {
+            saw_zh_body = true
+        }
+    }
+    if !saw_marker {
+        0i32
+    } else if saw_en_match || saw_zh_body {
+        1i32
+    } else {
+        -1i32
+    }
+}
+
 pub fn check_build_item_tooltips(
     sname: str,
     items: [sebbuild.poe_types.LiteralItem],
     doc_slots: [BuildDocSlotTooltip],
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
-    for it in items {
-        let exp_key = it.slot.as_str()
-        let found_idx = -1i32
+    let has_weapon2_item = for it in items {
+        if it.slot == .Weapon2 { break true }
+    } else {
+        false
+    }
+    let used = Vec.filled<bool>(doc_slots.len(), false)
+    let matched_idx = Vec.filled<i32>(items.len(), -1i32)
+    let used_alias = Vec.filled<bool>(items.len(), false)
+
+    // Pass 1: exact canonical slot matches (1-to-1).
+    for ei in 0u64..items.len() {
+        let exp_key = items[ei].slot.as_str()
         for i in 0u64..doc_slots.len() {
+            if used[i] { continue }
             if canonical_pob_slot_key(doc_slots[i].slot_key) == exp_key {
-                found_idx = i.to_i32()
+                matched_idx[ei] = i.to_i32()
+                used[i] = true
                 break
             }
         }
-        if found_idx < 0i32 { continue }
-        let ds = doc_slots[found_idx.to_u64()]
+    }
+
+    // Pass 2: .build exports dual-wield offhand as inventory_id="Weapon1", slot_x=1,
+    // which canonical_build_slot_key maps to "Weapon2" when no .Weapon2 swap item exists.
+    if !has_weapon2_item {
+        for ei in 0u64..items.len() {
+            if matched_idx[ei] >= 0i32 { continue }
+            if items[ei].slot != .Offhand1 { continue }
+            for i in 0u64..doc_slots.len() {
+                if used[i] { continue }
+                if canonical_pob_slot_key(doc_slots[i].slot_key) == "Weapon2" {
+                    matched_idx[ei] = i.to_i32()
+                    used[i] = true
+                    used_alias[ei] = true
+                    break
+                }
+            }
+        }
+    }
+
+    for ei in 0u64..items.len() {
+        let it = items[ei]
+        let exp_key = it.slot.as_str()
         let exp_tok = if it.rarity == .Unique { it.name } else { it.base_name }
+        let found_idx = matched_idx[ei]
+        if found_idx < 0i32 {
+            // Set III weapons have no standalone .build inventory_id and are embedded in Weapon1.
+            if exp_key == "Weapon3" || exp_key == "Offhand3" {
+                let is_mh = exp_key == "Weapon3"
+                let ws3_status = 0i32
+                for i in 0u64..doc_slots.len() {
+                    if canonical_pob_slot_key(doc_slots[i].slot_key) == "Weapon1" {
+                        let st = embedded_ws3_section_status(doc_slots[i].tooltip, is_mh, exp_tok)
+                        if st != 0i32 {
+                            ws3_status = st
+                            break
+                        }
+                    }
+                }
+                if ws3_status == 1i32 {
+                    continue
+                }
+                if ws3_status < 0i32 {
+                    push_finding(
+                        mut findings,
+                        4i32,
+                        .Critical,
+                        sname,
+                        "BUILD_ITEM_TOOLTIP_MISMATCH",
+                        ".build inventory slot '$exp_key' tooltip does not reference expected item '$exp_tok'",
+                    )
+                    continue
+                }
+            }
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_ITEM_TOOLTIP_MISMATCH",
+                ".build inventory is missing expected slot '$exp_key' ('$exp_tok')",
+            )
+            continue
+        }
+        let ds = doc_slots[found_idx.to_u64()]
         let ok_en = !exp_tok.is_empty() && ds.tooltip.contains(exp_tok)
         let ok_loc = !ds.loc_name.is_empty() && ds.tooltip.contains(ds.loc_name)
-        if !ok_en && !ok_loc {
+        // When Offhand1 matched an aliased "Weapon2" slot, audit_runner leaves loc_name empty
+        // on zh_TW packs because st.items uses Offhand1 instead of Weapon2; doc.item_names
+        // multiset parity still verifies the exact localized item base/unique name count.
+        let ok_zh_alias = used_alias[ei]
+            && ds.loc_name.is_empty()
+            && (ds.tooltip.contains("{基底：}") || ds.tooltip.contains("{傳奇：}"))
+        if !ok_en && !ok_loc && !ok_zh_alias {
             push_finding(
                 mut findings,
                 4i32,
