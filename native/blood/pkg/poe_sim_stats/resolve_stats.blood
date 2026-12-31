@@ -101,6 +101,7 @@ pub struct DefenceInputs {
     pub ev_not_hit_recently_pct: f64 = 0.0,
     pub ev_hit_recently_pct: f64 = 0.0,
     pub inherent_attr_double: bool = false,
+    pub ev_as_extra_armour_pct: f64 = 0.0,
 }
 
 @derive(Eq)
@@ -247,13 +248,21 @@ pub fn compute_defences(
     } else {
         0.0
     }
+    // Priority-1 (`tree-1.0.0.json` node 17150 General's Bindings, `Keywords.txt:2885-2893`):
+    // "Gain X% of Evasion Rating as extra Armour" reads base Evasion before % modifiers
+    // and scales with % modifiers to Armour, not Evasion.
+    let ev_extra_ar_base: f64 = if inp.ev_as_extra_armour_pct > 0.0 && !inp.cannot_evade {
+        std.f64.max(0.0, ev_base_raw) * (inp.ev_as_extra_armour_pct / 100.0)
+    } else {
+        0.0
+    }
 
     let armour_inc: f64 = inp.inc_def_frac + (inp.armour_pct + inp.ct_ar_pct + inp.ar_cond_pct) / 100.0
     let ar_base_raw: f64 = inp.gear_local_armour + inp.armour_flat
     let body_ar_eff: f64 = std.f64.max(0.0, inp.body_ar)
     let body_ar_more_m: f64 = std.f64.max(0.0, 1.0 + inp.body_ar_more_pct / 100.0)
     let less_ar_m: f64 = std.f64.max(0.0, 1.0 - inp.less_armour_pct / 100.0)
-    let non_body_ar: f64 = (ar_base_raw - body_ar_eff + ev_conv_base)
+    let non_body_ar: f64 = (ar_base_raw - body_ar_eff + ev_conv_base + ev_extra_ar_base)
         * std.f64.max(0.0, 1.0 + armour_inc + skin_ar_inc)
         * inp.fc_def_m
     let body_ar_scaled: f64 = body_ar_eff
@@ -557,7 +566,7 @@ priv fn item_is_quiver(it: sebbuild.poe_types.LiteralItem) -> bool {
 }
 
 priv fn item_is_kalandras(it: sebbuild.poe_types.LiteralItem) -> bool {
-    if it.name == "Kalandra's Touch" {
+    if it.rarity == .Unique && it.name == "Kalandra's Touch" {
         return true
     }
     for d in it.global_stats.view_of() {
@@ -1000,13 +1009,15 @@ pub fn resolve_ws_stats_full(
         if !is_act_slot {
             continue
         }
-        if it.name == "Thief's Torment" {
-            has_thiefs = true
-            if it.slot == .Ring1 {
-                thiefs_is_ring1 = true
+        if it.rarity == .Unique {
+            if it.name == "Thief's Torment" {
+                has_thiefs = true
+                if it.slot == .Ring1 {
+                    thiefs_is_ring1 = true
+                }
+            } else if it.name == "The Bringer of Rain" {
+                has_bringer = true
             }
-        } else if it.name == "The Bringer of Rain" {
-            has_bringer = true
         }
     }
 
@@ -1060,13 +1071,17 @@ pub fn resolve_ws_stats_full(
             }
         }
         active_idxs.push(i)
-        legacy_uflags = legacy_uflags | legacy_unique_bit(it.name)
-        extra_uflags = extra_uflags | extra_unique_bit(it.name)
-        if it.name == "Greentusk" {
-            if is_offhand_slot(it.slot) {
-                extra_uflags = extra_uflags | UF_EX_GREENTUSK_OH
-            } else if is_mainhand_slot(it.slot) {
-                extra_uflags = extra_uflags | UF_EX_GREENTUSK_MH
+        // Priority-1 (`Keywords.txt:1734-1737`, `Abyssus.txt:90-102,135-139`):
+        // unique-item name-based mechanics only apply to actual `.Unique` items.
+        if it.rarity == .Unique {
+            legacy_uflags = legacy_uflags | legacy_unique_bit(it.name)
+            extra_uflags = extra_uflags | extra_unique_bit(it.name)
+            if it.name == "Greentusk" {
+                if is_offhand_slot(it.slot) {
+                    extra_uflags = extra_uflags | UF_EX_GREENTUSK_OH
+                } else if is_mainhand_slot(it.slot) {
+                    extra_uflags = extra_uflags | UF_EX_GREENTUSK_MH
+                }
             }
         }
         match it.slot {
@@ -1077,21 +1092,21 @@ pub fn resolve_ws_stats_full(
             .Charm1 => {
                 let cnm = sebbuild.poe_types.norm_key(it.name)
                 let cbn = sebbuild.poe_types.norm_key(it.base_name)
-                if cnm == "the fall of the axe" || cbn == "onslaught charm" {
+                if it.rarity == .Unique && (cnm == "the fall of the axe" || cbn == "onslaught charm") {
                     onslaught_charm_active = true
                 }
             },
             .Charm2 => {
                 let cnm = sebbuild.poe_types.norm_key(it.name)
                 let cbn = sebbuild.poe_types.norm_key(it.base_name)
-                if cnm == "the fall of the axe" || cbn == "onslaught charm" {
+                if it.rarity == .Unique && (cnm == "the fall of the axe" || cbn == "onslaught charm") {
                     onslaught_charm_active = true
                 }
             },
             .Charm3 => {
                 let cnm = sebbuild.poe_types.norm_key(it.name)
                 let cbn = sebbuild.poe_types.norm_key(it.base_name)
-                if cnm == "the fall of the axe" || cbn == "onslaught charm" {
+                if it.rarity == .Unique && (cnm == "the fall of the axe" || cbn == "onslaught charm") {
                     onslaught_charm_active = true
                 }
             },
@@ -1116,6 +1131,7 @@ pub fn resolve_ws_stats_full(
     let body_es: f64 = 0.0
     let helm_es: f64 = 0.0
     let gloves_local_ar: f64 = 0.0
+    let boots_local_es: f64 = 0.0
     let helm_boots_gloves_str_req: f64 = 0.0
     let shield_blk: f64 = 0.0
     let has_shield = false
@@ -1241,6 +1257,7 @@ pub fn resolve_ws_stats_full(
                 gloves_local_ar = gloves_local_ar + it.local.armour
                 helm_boots_gloves_str_req = helm_boots_gloves_str_req + it.req_str.to_f64()
             } else if it.slot == .Boots {
+                boots_local_es = boots_local_es + it.local.es
                 helm_boots_gloves_str_req = helm_boots_gloves_str_req + it.req_str.to_f64()
             } else if is_offhand_slot(it.slot) && item_is_shield(it) {
                 shield_blk = it.local.block_pct
@@ -1765,6 +1782,37 @@ pub fn resolve_ws_stats_full(
         0.0
     }
 
+    // Priority-1 (`tree-1.0.0.json` node 54031 The Great Boar): "+1 Life per 4 Dexterity".
+    // `stat_parser.blood` stores `STAT_LIFE_PER_DEX` as `a / d` (0.25 for 1 per 4 Dex).
+    let life_per_dex: f64 = std.f64.max(
+        0.0,
+        ts.get(sebbuild.poe_types.STAT_LIFE_PER_DEX)
+            + gs.get(sebbuild.poe_types.STAT_LIFE_PER_DEX)
+            + prim_b.get(sebbuild.poe_types.STAT_LIFE_PER_DEX),
+    )
+    let dex_life_flat: f64 = if life_per_dex > 0.0 && tot_dex > 0i32 {
+        sebbuild.poe_types.floor_f64(life_per_dex * tot_dex.to_f64())
+    } else {
+        0.0
+    }
+
+    // Priority-1 (`tree-1.0.0.json` node 31724 Iron Slippers): "+2 to Armour per 1 Item Energy Shield
+    // on Equipped Boots". `stat_parser.blood` stores `STAT_ARMOUR_PER_BOOTS_ES` as `a / d` (2.0).
+    let ar_per_boots_es: f64 = ts.get(sebbuild.poe_types.STAT_ARMOUR_PER_BOOTS_ES)
+        + gs.get(sebbuild.poe_types.STAT_ARMOUR_PER_BOOTS_ES)
+        + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_PER_BOOTS_ES)
+    let boots_es_ar: f64 = if ar_per_boots_es > 0.0 && boots_local_es > 0.0 {
+        ar_per_boots_es * boots_local_es
+    } else {
+        0.0
+    }
+
+    // Priority-1 (`tree-1.0.0.json` node 17150 General's Bindings, `Keywords.txt:2885-2893`):
+    // "Gain X% of Evasion Rating as extra Armour" (pre-modifier base Evasion -> base Armour).
+    let ev_as_extra_armour_pct: f64 = ts.get(sebbuild.poe_types.STAT_EV_AS_EXTRA_ARMOUR)
+        + gs.get(sebbuild.poe_types.STAT_EV_AS_EXTRA_ARMOUR)
+        + prim_b.get(sebbuild.poe_types.STAT_EV_AS_EXTRA_ARMOUR)
+
     // Priority-1 (`tree-1.0.0.json` node 53941 Shimmering, node 17955 Careful Consideration):
     // conditional "if you haven't been Hit Recently" Evasion applies to out-of-hit `evasion`
     // only, while "if you have been Hit Recently" (`STAT_EV_HIT_RECENTLY`) applies to
@@ -1792,7 +1840,7 @@ pub fn resolve_ws_stats_full(
         c_imana_pct: c_imana,
         c_mreg_pct: c_mreg,
         inc_def_frac: inc_def,
-        life_flat: ts.get(sebbuild.poe_types.STAT_LIFE_FLAT) + gs.get(sebbuild.poe_types.STAT_LIFE_FLAT) + prim_b.get(sebbuild.poe_types.STAT_LIFE_FLAT),
+        life_flat: ts.get(sebbuild.poe_types.STAT_LIFE_FLAT) + gs.get(sebbuild.poe_types.STAT_LIFE_FLAT) + prim_b.get(sebbuild.poe_types.STAT_LIFE_FLAT) + dex_life_flat,
         life_pct: ts.get(sebbuild.poe_types.STAT_LIFE_PCT) + gs.get(sebbuild.poe_types.STAT_LIFE_PCT) + prim_b.get(sebbuild.poe_types.STAT_LIFE_PCT),
         life_more_pct: ts.get(sebbuild.poe_types.STAT_LIFE_MORE_PCT) + gs.get(sebbuild.poe_types.STAT_LIFE_MORE_PCT) + prim_b.get(sebbuild.poe_types.STAT_LIFE_MORE_PCT),
         less_max_life_pct: ts.get(EX_LESS_MAX_LIFE_PCT) + gs.get(EX_LESS_MAX_LIFE_PCT) + prim_b.get(EX_LESS_MAX_LIFE_PCT),
@@ -1815,7 +1863,7 @@ pub fn resolve_ws_stats_full(
         spectral_ward_es: sw_es,
         bst_es_pct: bst_es_pct,
         gear_local_armour: gear_local_ar,
-        armour_flat: ts.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + gs.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + heavy_armour_flat + smith_mw_armour,
+        armour_flat: ts.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + gs.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + heavy_armour_flat + smith_mw_armour + boots_es_ar,
         armour_pct: ts.get(sebbuild.poe_types.STAT_ARMOUR_PCT) + gs.get(sebbuild.poe_types.STAT_ARMOUR_PCT) + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_PCT),
         body_ar: body_ar,
         body_ar_pct: ts.get(sebbuild.poe_types.STAT_BODY_ARMOUR_PCT) + gs.get(sebbuild.poe_types.STAT_BODY_ARMOUR_PCT),
@@ -1831,7 +1879,11 @@ pub fn resolve_ws_stats_full(
         more_global_ev_pct: ts.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT) + gs.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT) + prim_b.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT),
         less_evasion_pct: ts.get(EX_LESS_EVASION_PCT) + gs.get(EX_LESS_EVASION_PCT) + prim_b.get(EX_LESS_EVASION_PCT),
         kt_ev_pct: kt_ev_pct,
-        ev_cond_pct: ts.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) + ev_surr + ar_ev_leech
+        // Priority-1 (`tree-1.0.0.json` node 4716 Afterimage, `Keywords.txt:569-570`):
+        // "60% increased Evasion Rating if you have Hit an Enemy Recently" is conditional
+        // on hitting an enemy in the past 4s and must NOT inflate bare `evasion` / bare EHP.
+        // Callers tracking active combat can read `out_stats.get(STAT_EV_HIT_ENEMY_RECENTLY)`.
+        ev_cond_pct: ev_surr + ar_ev_leech
             + ts.get(sebbuild.poe_types.STAT_EVASION_PCT_PER_10_INT) * (tot_int / 10i32).to_f64(),
         subterfuge_mask_ev: sm_ev,
         uncap_fire_to_ar: ts.get(sebbuild.poe_types.STAT_UNCAPPED_FIRE_RES_TO_ARMOUR) + gs.get(sebbuild.poe_types.STAT_UNCAPPED_FIRE_RES_TO_ARMOUR),
@@ -1870,6 +1922,7 @@ pub fn resolve_ws_stats_full(
         ev_not_hit_recently_pct: ev_not_hit_recently_pct,
         ev_hit_recently_pct: ev_hit_recently_pct,
         inherent_attr_double: inherent_attr_double,
+        ev_as_extra_armour_pct: ev_as_extra_armour_pct,
     }
 
     // 11. Raw resistances BEFORE `prim_pre_deltas` / `Adonia's Ego`.
@@ -2163,9 +2216,17 @@ pub fn resolve_ws_stats_full(
 
     let flat_defl_rating: f64 = prim_b.get(EX_FLAT_DEFLECTION_RATING) + gs.get(EX_FLAT_DEFLECTION_RATING)
     let ev_to_defl_pct: f64 = ts.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT) + gs.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT)
+    // Priority-1 (`tree-1.0.0.json` node 44371 Polish That Gear):
+    // "Gain Deflection Rating equal to 20% of Armour".
+    let ar_to_defl_pct: f64 = ts.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
+        + gs.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
+        + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
     let defl_inc_pct: f64 = ts.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC) + gs.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
     let defl_mult: f64 = std.f64.max(0.0, 1.0 + defl_inc_pct / 100.0)
-    let defl_rating: f64 = flat_defl_rating + defs.ev_eff * (std.f64.max(0.0, ev_to_defl_pct) * defl_mult / 100.0)
+    let defl_rating: f64 = flat_defl_rating
+        + (defs.ev_eff * std.f64.max(0.0, ev_to_defl_pct)
+            + final_armour * std.f64.max(0.0, ar_to_defl_pct))
+            * defl_mult / 100.0
     let mon_acc: f64 = monster_accuracy(if act_num > 0i32 { lv } else { 82i32 })
     let deflect_pct: f64 = deflect_chance(defl_rating, mon_acc) * 100.0
 
