@@ -578,3 +578,78 @@ test "canonical live unique prices override stale embedded Table prices (W20A-03
     let (fb_c, _) = estimate_unique_item_cost_div(syn, missing_live, .Late)
     assert fb_c.source == .Table && approx_eq(fb_c.div, 7.5, 0.0001)
 }
+
+test "disabled skills do not consume lineage support budget (R20 Code 3 #5)" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let live_ac = estimate_lineage_support_cost_div(db, "Atziri's Communion", .Late)
+    assert live_ac.source == .Live
+    assert approx_eq(live_ac.div, 216.0, 0.0001)
+
+    let disabled_sups = Vec.new<str>()
+    disabled_sups.push("Atziri's Communion")
+    let disabled_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    disabled_skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Disabled Aura",
+        supports: disabled_sups,
+        enabled: false,
+    })
+
+    let state_disabled = sebbuild.poe_types.BuildState {
+        build_id: "r20-disabled-lineage",
+        stage_num: 4i32,
+        stage_name: "Late",
+        char_lv: 90i32,
+        class_name: "Warrior",
+        ascendancy: "Titan",
+        shared_nodes: Vec.new<i32>(),
+        ws1_nodes: Vec.new<i32>(),
+        ws2_nodes: Vec.new<i32>(),
+        ws3_nodes: Vec.new<i32>(),
+        asc_nodes: Vec.new<i32>(),
+        disconnected_nodes: Vec.new<i32>(),
+        travel_attrs: Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
+        items: Vec.new<sebbuild.poe_types.LiteralItem>(),
+        skills: disabled_skills,
+        jewels: Vec.new<sebbuild.poe_types.JewelRecord>(),
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+    let cost_disabled = estimate_build_total_cost_div(db, state_disabled, .Late)
+    assert cost_disabled.lineage_div == 0.0
+    assert cost_disabled.total_div == 0.0
+
+    let enabled_sups = Vec.new<str>()
+    enabled_sups.push("Atziri's Communion")
+    let enabled_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    enabled_skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Enabled Aura",
+        supports: enabled_sups,
+        enabled: true,
+    })
+
+    let state_enabled = sebbuild.poe_types.BuildState {
+        build_id: "r20-enabled-lineage",
+        stage_num: 4i32,
+        stage_name: "Late",
+        char_lv: 90i32,
+        class_name: "Warrior",
+        ascendancy: "Titan",
+        shared_nodes: Vec.new<i32>(),
+        ws1_nodes: Vec.new<i32>(),
+        ws2_nodes: Vec.new<i32>(),
+        ws3_nodes: Vec.new<i32>(),
+        asc_nodes: Vec.new<i32>(),
+        disconnected_nodes: Vec.new<i32>(),
+        travel_attrs: Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
+        items: Vec.new<sebbuild.poe_types.LiteralItem>(),
+        skills: enabled_skills,
+        jewels: Vec.new<sebbuild.poe_types.JewelRecord>(),
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+    let cost_enabled = estimate_build_total_cost_div(db, state_enabled, .Late)
+    assert approx_eq(cost_enabled.lineage_div, live_ac.div, 0.0001)
+    assert approx_eq(cost_enabled.total_div, live_ac.div, 0.0001)
+}

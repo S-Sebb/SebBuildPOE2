@@ -1442,6 +1442,7 @@ pub fn estimate_build_total_cost_div(
     let lineage_raw: f64 = 0.0
     if !is_campaign {
         for sk in state.skills {
+            if !sk.enabled { continue }
             for sup in sk.supports {
                 let lc = estimate_lineage_support_cost_div(db, sup, tier)
                 lineage_raw = lineage_raw + lc.div
