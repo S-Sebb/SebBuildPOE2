@@ -965,6 +965,7 @@ fn is_persistent_buff_skill_eq(eq: sebbuild.poe_types.EquippedSkill, gem_db: seb
         || nk == "combat frenzy"
         || nk == "defiance banner"
         || nk == "war banner"
+        || nk == "dread banner"
         || nk == "blood of the arena"
         || nk.starts_with("herald of ") {
         return true
@@ -985,7 +986,7 @@ fn is_persistent_buff_skill_eq(eq: sebbuild.poe_types.EquippedSkill, gem_db: seb
 fn is_banner_skill_eq(eq: sebbuild.poe_types.EquippedSkill, gem_db: sebbuild.poe_gems.GemDB) -> bool {
     if eq.role == "banner" { return true }
     let nk = sebbuild.poe_types.norm_key(eq.name)
-    if nk == "defiance banner" || nk == "war banner" { return true }
+    if nk == "defiance banner" || nk == "war banner" || nk == "dread banner" { return true }
     match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
         .Some(sid) => gem_db.skills[sid.to_u64()].is_banner,
         .None => false,
@@ -1330,6 +1331,17 @@ fn state_derived_description(
     gem_db: sebbuild.poe_gems.GemDB,
     zh_dict: sebbuild.poe_export_core.ZhTwDict,
 ) -> str {
+    state_derived_description_with_items(spec, sr, locale, gem_db, zh_dict, .None)
+}
+
+fn state_derived_description_with_items(
+    spec: sebbuild.poe_types.BuildSpec,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    locale: sebbuild.poe_types.ExportLocale,
+    gem_db: sebbuild.poe_gems.GemDB,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+) -> str {
     let st = sr.state
     let stage_spec = find_stage_spec_for_res(spec, sr)
     let is_campaign = stage_spec.tier == .Campaign
@@ -1362,6 +1374,7 @@ fn state_derived_description(
     let non_glory_utils_ws1 = Vec.new<str>()
     let non_glory_utils_ws2 = Vec.new<str>()
     let persistent_names = Vec.new<str>()
+    let banner_names = Vec.new<str>()
     let triggered_names = Vec.new<str>()
     let ws1_only = Vec.new<str>()
     let ws2_only = Vec.new<str>()
@@ -1446,7 +1459,11 @@ fn state_derived_description(
             } else {
                 nm.clone()
             }
-            push_unique_str(mut persistent_names, lbl)
+            if is_banner {
+                push_unique_str(mut banner_names, lbl)
+            } else {
+                push_unique_str(mut persistent_names, lbl)
+            }
         } else {
             let clear_lbl = format_clear_skill_label(eq, frenzy_gen_name, locale, gem_db, zh_dict)
             if nr == "primary_clear" && m12 != 0u8 {
@@ -1556,7 +1573,8 @@ fn state_derived_description(
     // Cautions derived purely from actual state
     let cautions = Vec.new<str>()
     let min_res_pct = compute_stage_min_ele_res_pct(sr, stage_spec)
-    if sebbuild.poe_export_core.ele_res_caution_text(stage_spec.stage_num, is_campaign, min_res_pct, locale) is .Some(res_caut) {
+    let (max_fire_cap, max_cold_cap, max_light_cap) = compute_stage_ele_res_caps_pct(sr, item_db_opt)
+    if format_stage_ele_res_caution(stage_spec.stage_num, is_campaign, sr, min_res_pct, max_fire_cap, max_cold_cap, max_light_cap, locale) is .Some(res_caut) {
         cautions.push(res_caut)
     }
     let has_berserk = false
@@ -1681,6 +1699,10 @@ fn state_derived_description(
         if persistent_names.len() > 0u64 {
             lines.push("<rgb(170, 205, 235)>{常駐光環：}${std.text.join(persistent_names, sep)}")
         }
+        if banner_names.len() > 0u64 {
+            // Priority-1: data/poe2db_1.0/War_Banner.txt (100 Glory placed banner, 10s temporary aura)
+            lines.push("<rgb(255, 205, 130)>{旗幟技能（戰鬥累積榮耀後插旗施放暫時光環）：}${std.text.join(banner_names, sep)}")
+        }
         if triggered_names.len() > 0u64 {
             lines.push("<rgb(170, 205, 235)>{觸發（非手動）：}${std.text.join(triggered_names, sep)}")
         }
@@ -1740,6 +1762,10 @@ fn state_derived_description(
         if persistent_names.len() > 0u64 {
             lines.push("<rgb(170, 205, 235)>{Buffs (persistent):} ${std.text.join(persistent_names, sep)}")
         }
+        if banner_names.len() > 0u64 {
+            // Priority-1: data/poe2db_1.0/War_Banner.txt (100 Glory placed banner, 10s temporary aura)
+            lines.push("<rgb(255, 205, 130)>{Banners (build Glory and place for temporary aura):} ${std.text.join(banner_names, sep)}")
+        }
         if triggered_names.len() > 0u64 {
             lines.push("<rgb(170, 205, 235)>{Triggered (passive):} ${std.text.join(triggered_names, sep)}")
         }
@@ -1776,11 +1802,18 @@ fn state_derived_description(
         }
     }
 
-    // Hard 8-line cap
+    // Hard 8-line cap (preserve the trailing Caution line if present so warnings are never dropped)
     if lines.len() > 8u64 {
         let capped = Vec.new<str>()
-        for i in 0u64..8u64 {
-            capped.push(lines[i].clone())
+        if cautions.len() > 0u64 {
+            for i in 0u64..7u64 {
+                capped.push(lines[i].clone())
+            }
+            capped.push(lines[lines.len() - 1u64].clone())
+        } else {
+            for i in 0u64..8u64 {
+                capped.push(lines[i].clone())
+            }
         }
         std.text.join(capped, "\n")
     } else {
@@ -2660,6 +2693,21 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
             "#% reduced charges per use" => return "減少 ${num}% 每次使用的充能消耗",
             "#% reduced amount recovered" => return "減少 ${num}% 回復量",
             "#% less duration" => return "減少 ${num}% 持續時間",
+            // Flesh Crucible penalty lines (Priority-1: data/poe2db_1.0/Flesh_Crucible.txt:96-112 & 237-255,
+            // plus poe_export_core/item_jewel_fmt.blood:343-352 labels; terminology matches zh_tw_dictionary_1.0.json)
+            "#% less maximum life" => return "${num}%更少最大生命",
+            "#% less maximum mana" => return "${num}%更少最大魔力",
+            "#% less global defences" => return "${num}%更少全域防禦",
+            "#% less armour, evasion and energy shield" => return "${num}%更少護甲值、閃避和能量護盾",
+            "#% less armour" => return "${num}%更少護甲值",
+            "#% less evasion" | "#% less evasion rating" => return "${num}%更少閃避值",
+            "#% less energy shield" => return "${num}%更少能量護盾",
+            "#% less movement speed" => return "${num}%更少移動速度",
+            "#% less spirit" => return "${num}%更少精魂",
+            "#% less maximum spirit" => return "${num}%更少最大精魂",
+            "#% less damage" => return "${num}%更少傷害",
+            "#% reduced attack and cast speed" => return "減少${num}%攻擊和施法速度",
+            "#% reduced movement speed" => return "減少${num}%移動速度",
             "#% more recovery if used while on low life" => return "瀕血時使用增加 ${num}% 回復量",
             "#% more recovery if used while on low mana" => return "低魔力時使用增加 ${num}% 回復量",
             "#% chance to gain a charge when you kill an enemy" => return "擊殺敵人時有 ${num}% 機率獲得充能",
@@ -3014,6 +3062,251 @@ fn compute_stage_min_ele_res_pct(
     }
 }
 
+fn clamp_max_res_pct(val: f64) -> f64 {
+    if val < 0.0 {
+        0.0
+    } else if val > sebbuild.poe_sim_stats.HARD_MAX_RES_PCT {
+        sebbuild.poe_sim_stats.HARD_MAX_RES_PCT
+    } else {
+        val
+    }
+}
+
+fn fmt_res_cap_pct(val: f64) -> str {
+    let rounded = sebbuild.poe_types.lua_round(val * 10.0)
+    if rounded % 10i64 == 0i64 {
+        let whole = rounded / 10i64
+        let b = std.bytes.Bytes.with_capacity(12u64)
+        b.push_i64(whole)
+        b.to_str() ?? "75"
+    } else {
+        fmt_f64_1d(val)
+    }
+}
+
+fn parse_signed_f64_str(s: str) -> Option<f64> {
+    let t = s.trim()
+    let n = t.len()
+    if n == 0u64 { return .None }
+    let neg = t.byte(0u64) == 45u8
+    let p = if neg || t.byte(0u64) == 43u8 { 1u64 } else { 0u64 }
+    let ds = p
+    let whole: i64 = 0i64
+    while p < n && is_ascii_digit_byte(t.byte(p)) {
+        whole = whole * 10i64 + (t.byte(p) - 48u8).to_i64()
+        p = p + 1u64
+    }
+    if p == ds { return .None }
+    let frac: i64 = 0i64
+    let frac_scale: f64 = 1.0
+    if p < n && t.byte(p) == 46u8 && p + 1u64 < n && is_ascii_digit_byte(t.byte(p + 1u64)) {
+        p = p + 1u64
+        while p < n && is_ascii_digit_byte(t.byte(p)) {
+            frac = frac * 10i64 + (t.byte(p) - 48u8).to_i64()
+            frac_scale = frac_scale * 10.0
+            p = p + 1u64
+        }
+    }
+    let mag: f64 = whole.to_f64() + frac.to_f64() / frac_scale
+    .Some(if neg { -mag } else { mag })
+}
+
+fn parse_max_res_bonus_from_line(line: str) -> (f64, f64, f64) {
+    let s = sebbuild.poe_types.norm_key(line)
+    if s.is_empty() { return (0.0, 0.0, 0.0) }
+    let is_all = s.contains("to all maximum elemental resistances") || s.contains("to all maximum resistances")
+    let is_fire = s.contains("to maximum fire resistance")
+    let is_cold = s.contains("to maximum cold resistance")
+    let is_light = s.contains("to maximum lightning resistance")
+    if !is_all && !is_fire && !is_cold && !is_light {
+        return (0.0, 0.0, 0.0)
+    }
+    let val: f64 = match parse_leading_number_tok(line.trim()) {
+        .Some((num_s, _)) => parse_signed_f64_str(num_s) ?? 0.0,
+        .None => 0.0,
+    }
+    if val == 0.0 { return (0.0, 0.0, 0.0) }
+    if is_all {
+        (val, val, val)
+    } else {
+        (
+            if is_fire { val } else { 0.0 },
+            if is_cold { val } else { 0.0 },
+            if is_light { val } else { 0.0 },
+        )
+    }
+}
+
+fn compute_stage_ele_res_caps_pct(
+    stage_res: sebbuild.poe_types.UnifiedStageResult,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+) -> (f64, f64, f64) {
+    let base_cap = sebbuild.poe_sim_stats.BASE_MAX_RES_PCT
+    let f1: f64 = base_cap
+    let c1: f64 = base_cap
+    let l1: f64 = base_cap
+    let f2: f64 = base_cap
+    let c2: f64 = base_cap
+    let l2: f64 = base_cap
+    let has_ws2_gear = false
+    let lw_raw: f64 = 0.0
+
+    let st = stage_res.state
+    for it in st.items {
+        if it.slot == .Weapon3 || it.slot == .Offhand3 { continue }
+        let df: f64 = 0.0
+        let dc: f64 = 0.0
+        let dl: f64 = 0.0
+        let has_gs_max_res = false
+        for sd in it.global_stats {
+            if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { df = df + sd.val; has_gs_max_res = true }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES { dc = dc + sd.val; has_gs_max_res = true }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES { dl = dl + sd.val; has_gs_max_res = true }
+            else if sd.id == sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES && sd.val > 0.0 {
+                lw_raw = sd.val
+            }
+        }
+        if !has_gs_max_res {
+            let imps = if it.implicit_lines_override.len() > 0u64 {
+                it.implicit_lines_override.clone()
+            } else {
+                lookup_base_implicits(it, item_db_opt)
+            }
+            if imps.len() > 0u64 {
+                for ln in imps {
+                    let (pf, pc, pl) = parse_max_res_bonus_from_line(ln)
+                    df = df + pf
+                    dc = dc + pc
+                    dl = dl + pl
+                }
+            } else if sebbuild.poe_types.norm_key(it.base_name) == "biostatic ring" {
+                // Priority-1: data/poe2db_1.0/bases_1.0.json:2446 (+1% to all maximum Resistances)
+                df = df + 1.0
+                dc = dc + 1.0
+                dl = dl + 1.0
+            }
+            for ul in it.unique_lines {
+                let (pf, pc, pl) = parse_max_res_bonus_from_line(ul)
+                df = df + pf
+                dc = dc + pc
+                dl = dl + pl
+            }
+            for af in it.affixes {
+                let (pf, pc, pl) = parse_max_res_bonus_from_line(af.text)
+                df = df + pf
+                dc = dc + pc
+                dl = dl + pl
+            }
+        }
+        if it.slot == .Weapon1 || it.slot == .Offhand1 {
+            f1 = f1 + df
+            c1 = c1 + dc
+            l1 = l1 + dl
+        } else if it.slot == .Weapon2 || it.slot == .Offhand2 {
+            has_ws2_gear = true
+            f2 = f2 + df
+            c2 = c2 + dc
+            l2 = l2 + dl
+        } else {
+            f1 = f1 + df
+            c1 = c1 + dc
+            l1 = l1 + dl
+            f2 = f2 + df
+            c2 = c2 + dc
+            l2 = l2 + dl
+        }
+    }
+    for jw in st.jewels {
+        for sd in jw.stats {
+            if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { f1 = f1 + sd.val; f2 = f2 + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES { c1 = c1 + sd.val; c2 = c2 + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES { l1 = l1 + sd.val; l2 = l2 + sd.val }
+        }
+    }
+    if lw_raw > 0.0 {
+        let lw_cap = clamp_max_res_pct(lw_raw)
+        return (lw_cap, lw_cap, lw_cap)
+    }
+    let eff_f = if has_ws2_gear { max_f64(f1, f2) } else { f1 }
+    let eff_c = if has_ws2_gear { max_f64(c1, c2) } else { c1 }
+    let eff_l = if has_ws2_gear { max_f64(l1, l2) } else { l1 }
+    (clamp_max_res_pct(eff_f), clamp_max_res_pct(eff_c), clamp_max_res_pct(eff_l))
+}
+
+fn is_stage_ele_res_below_caps(
+    stage_res: sebbuild.poe_types.UnifiedStageResult,
+    min_res_pct: f64,
+    max_fire: f64,
+    max_cold: f64,
+    max_light: f64,
+) -> bool {
+    let eps = 0.000001
+    let d1 = stage_res.sim.def_ws1
+    let d2 = stage_res.sim.def_ws2
+    let ws1_pop = d1.net_fire_res_pct != 0.0
+        || d1.net_cold_res_pct != 0.0
+        || d1.net_light_res_pct != 0.0
+        || d1.net_chaos_res_pct != 0.0
+    let ws2_pop = d2.net_fire_res_pct != 0.0
+        || d2.net_cold_res_pct != 0.0
+        || d2.net_light_res_pct != 0.0
+        || d2.net_chaos_res_pct != 0.0
+    if ws1_pop && ws2_pop {
+        return d1.net_fire_res_pct < max_fire - eps
+            || d1.net_cold_res_pct < max_cold - eps
+            || d1.net_light_res_pct < max_light - eps
+            || d2.net_fire_res_pct < max_fire - eps
+            || d2.net_cold_res_pct < max_cold - eps
+            || d2.net_light_res_pct < max_light - eps
+    }
+    if ws1_pop {
+        return d1.net_fire_res_pct < max_fire - eps
+            || d1.net_cold_res_pct < max_cold - eps
+            || d1.net_light_res_pct < max_light - eps
+    }
+    if ws2_pop {
+        return d2.net_fire_res_pct < max_fire - eps
+            || d2.net_cold_res_pct < max_cold - eps
+            || d2.net_light_res_pct < max_light - eps
+    }
+    let min_cap = min_f64(max_fire, min_f64(max_cold, max_light))
+    min_res_pct < min_cap - eps
+}
+
+fn format_stage_ele_res_caution(
+    stage_num: i32,
+    is_campaign: bool,
+    stage_res: sebbuild.poe_types.UnifiedStageResult,
+    min_res_pct: f64,
+    max_fire: f64,
+    max_cold: f64,
+    max_light: f64,
+    locale: sebbuild.poe_types.ExportLocale,
+) -> Option<str> {
+    if stage_num == 6i32 {
+        return .Some(if locale == .ZhTw {
+            "進終局前補齊三抗"
+        } else {
+            "Cap Elemental Resistances before maps"
+        })
+    }
+    if !is_campaign && is_stage_ele_res_below_caps(stage_res, min_res_pct, max_fire, max_cold, max_light) {
+        let eps = 0.000001
+        let all_same = (max_fire - max_cold).abs() < eps && (max_cold - max_light).abs() < eps
+        let cap_txt = if all_same {
+            "${fmt_res_cap_pct(max_fire)}%"
+        } else {
+            "${fmt_res_cap_pct(max_fire)}%/${fmt_res_cap_pct(max_cold)}%/${fmt_res_cap_pct(max_light)}%"
+        }
+        return .Some(if locale == .ZhTw {
+            "元素抗性未達 ${cap_txt} 上限（優先透過裝備或符文補齊）"
+        } else {
+            "Elemental Resistances below ${cap_txt} cap (cap via gear or runes)"
+        })
+    }
+    .None
+}
+
 fn append_node_tree_deltas(
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
     nid: i32,
@@ -3334,6 +3627,145 @@ fn push_granted_keystone_flags(name: str, mut out: Vec<sebbuild.poe_types.StatDe
     }
 }
 
+fn push_unique_affinity_tag(mut tags: Vec<str>, tag: str) {
+    let nk = sebbuild.poe_types.norm_key(tag)
+    if nk.is_empty() { return }
+    for t in tags.view_of() {
+        if t == nk { return }
+    }
+    tags.push(nk)
+}
+
+fn is_item_active_for_ws_in_export(
+    items: [sebbuild.poe_types.LiteralItem],
+    slot: sebbuild.poe_types.ItemSlot,
+    ws: u8,
+) -> bool {
+    if ws == 2u8 {
+        let has_ws2_gear: bool = for it in items {
+            if it.slot == .Weapon2 || it.slot == .Offhand2 {
+                break true
+            }
+        } else {
+            false
+        }
+        if !has_ws2_gear && (slot == .Weapon1 || slot == .Offhand1) {
+            return true
+        }
+    }
+    match slot {
+        .Weapon1 | .Offhand1 => ws == 1u8,
+        .Weapon2 | .Offhand2 => ws == 2u8,
+        .Weapon3 | .Offhand3 => ws == 3u8,
+        _ => true,
+    }
+}
+
+// Replicates poe_sim/evaluator.blood:745-826 so Pale Sovereign's Demand jewel evaluation
+// in exported <PlayerStat> pools receives identical active-WS equipped-item affinity tags.
+fn infer_affinity_tags_for_item_export(
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    it: sebbuild.poe_types.LiteralItem,
+) -> sebbuild.poe_jewels.AffinityItem {
+    let tags = Vec.new<str>()
+    let cls = match item_db_opt {
+        .Some(idb) => match idb.find_base(it.base_name) {
+            .Some(bid) => idb.bases[bid.to_u64()].item_class.clone(),
+            .None => "",
+        },
+        .None => "",
+    }
+    let slot_s = sebbuild.poe_types.ItemSlot.as_str(it.slot)
+    for af in it.affixes.view_of() {
+        let tx = sebbuild.poe_types.norm_key(af.text)
+        if tx.contains("fire") { push_unique_affinity_tag(mut tags, "fire") }
+        if tx.contains("cold") || tx.contains("freeze") || tx.contains("chill") { push_unique_affinity_tag(mut tags, "cold") }
+        if tx.contains("lightning") || tx.contains("shock") { push_unique_affinity_tag(mut tags, "lightning") }
+        if tx.contains("chaos") || tx.contains("poison") { push_unique_affinity_tag(mut tags, "chaos") }
+        if tx.contains("physical") || tx.contains("bleed") { push_unique_affinity_tag(mut tags, "physical") }
+        if tx.contains("elemental") { push_unique_affinity_tag(mut tags, "elemental") }
+        if tx.contains("attack") { push_unique_affinity_tag(mut tags, "attack") }
+        if tx.contains("spell") { push_unique_affinity_tag(mut tags, "spell") }
+        if tx.contains("life") { push_unique_affinity_tag(mut tags, "life") }
+        if tx.contains("mana") { push_unique_affinity_tag(mut tags, "mana") }
+        if tx.contains("energy shield") { push_unique_affinity_tag(mut tags, "defences") }
+        if tx.contains("armour") { push_unique_affinity_tag(mut tags, "armour") }
+        if tx.contains("evasion") { push_unique_affinity_tag(mut tags, "evasion") }
+        if tx.contains("critical") { push_unique_affinity_tag(mut tags, "critical") }
+        if tx.contains("speed") { push_unique_affinity_tag(mut tags, "speed") }
+        if tx.contains("resistance") { push_unique_affinity_tag(mut tags, "resistance") }
+        if tx.contains("strength") || tx.contains("dexterity") || tx.contains("intelligence") || tx.contains("attributes") {
+            push_unique_affinity_tag(mut tags, "attribute")
+        }
+        if tx.contains("skill level") || tx.contains("level of all") { push_unique_affinity_tag(mut tags, "gem") }
+        if tx.contains("leech") { push_unique_affinity_tag(mut tags, "leech") }
+        if tx.contains("spirit") { push_unique_affinity_tag(mut tags, "spirit") }
+        if tx.contains("minion") { push_unique_affinity_tag(mut tags, "minion") }
+        if tx.contains("curse") { push_unique_affinity_tag(mut tags, "curse") }
+        if tx.contains("rarity") { push_unique_affinity_tag(mut tags, "rarity") }
+    }
+    for ul in it.unique_lines.view_of() {
+        let tx = sebbuild.poe_types.norm_key(ul)
+        if tx.contains("fire") { push_unique_affinity_tag(mut tags, "fire") }
+        if tx.contains("cold") || tx.contains("freeze") || tx.contains("chill") { push_unique_affinity_tag(mut tags, "cold") }
+        if tx.contains("lightning") || tx.contains("shock") { push_unique_affinity_tag(mut tags, "lightning") }
+        if tx.contains("chaos") || tx.contains("poison") { push_unique_affinity_tag(mut tags, "chaos") }
+        if tx.contains("physical") || tx.contains("bleed") { push_unique_affinity_tag(mut tags, "physical") }
+        if tx.contains("elemental") { push_unique_affinity_tag(mut tags, "elemental") }
+        if tx.contains("attack") { push_unique_affinity_tag(mut tags, "attack") }
+        if tx.contains("spell") { push_unique_affinity_tag(mut tags, "spell") }
+        if tx.contains("life") { push_unique_affinity_tag(mut tags, "life") }
+        if tx.contains("mana") { push_unique_affinity_tag(mut tags, "mana") }
+        if tx.contains("energy shield") { push_unique_affinity_tag(mut tags, "defences") }
+        if tx.contains("armour") { push_unique_affinity_tag(mut tags, "armour") }
+        if tx.contains("evasion") { push_unique_affinity_tag(mut tags, "evasion") }
+        if tx.contains("critical") { push_unique_affinity_tag(mut tags, "critical") }
+        if tx.contains("speed") { push_unique_affinity_tag(mut tags, "speed") }
+        if tx.contains("resistance") { push_unique_affinity_tag(mut tags, "resistance") }
+        if tx.contains("strength") || tx.contains("dexterity") || tx.contains("intelligence") || tx.contains("attributes") {
+            push_unique_affinity_tag(mut tags, "attribute")
+        }
+        if tx.contains("spirit") { push_unique_affinity_tag(mut tags, "spirit") }
+        if tx.contains("minion") { push_unique_affinity_tag(mut tags, "minion") }
+        if tx.contains("curse") { push_unique_affinity_tag(mut tags, "curse") }
+    }
+    for sd in it.global_stats.view_of() {
+        let sn = sebbuild.poe_types.stat_name_from_id(sd.id)
+        if sn.contains("fire") { push_unique_affinity_tag(mut tags, "fire") }
+        if sn.contains("cold") || sn.contains("freeze") { push_unique_affinity_tag(mut tags, "cold") }
+        if sn.contains("light") || sn.contains("shock") { push_unique_affinity_tag(mut tags, "lightning") }
+        if sn.contains("chaos") || sn.contains("poison") { push_unique_affinity_tag(mut tags, "chaos") }
+        if sn.contains("phys") || sn.contains("bleed") { push_unique_affinity_tag(mut tags, "physical") }
+        if sn.contains("ele") { push_unique_affinity_tag(mut tags, "elemental") }
+        if sn.contains("life") { push_unique_affinity_tag(mut tags, "life") }
+        if sn.contains("mana") { push_unique_affinity_tag(mut tags, "mana") }
+        if sn.contains("armour") { push_unique_affinity_tag(mut tags, "armour") }
+        if sn.contains("evasion") { push_unique_affinity_tag(mut tags, "evasion") }
+        if sn.contains("crit") { push_unique_affinity_tag(mut tags, "critical") }
+        if sn.contains("speed") { push_unique_affinity_tag(mut tags, "speed") }
+        if sn.contains("res") { push_unique_affinity_tag(mut tags, "resistance") }
+        if sn == "str" || sn == "dex" || sn == "int" || sn == "all_attr" { push_unique_affinity_tag(mut tags, "attribute") }
+        if sn.contains("spirit") { push_unique_affinity_tag(mut tags, "spirit") }
+        if sn.contains("leech") { push_unique_affinity_tag(mut tags, "leech") }
+    }
+    sebbuild.poe_jewels.AffinityItem {
+        slot: slot_s,
+        item_class: cls,
+        tags: tags,
+    }
+}
+
+fn results_have_pale_sovereign(results: sebbuild.poe_types.UnifiedBuildResults) -> bool {
+    for sr in results.stages {
+        for jr in sr.state.jewels {
+            if jr.kind == .PaleSovereignsDemand {
+                return true
+            }
+        }
+    }
+    false
+}
+
 fn estimate_stage_player_pools_detail_for_ws_with_jewels(
     spec: sebbuild.poe_types.BuildSpec,
     sr: sebbuild.poe_types.UnifiedStageResult,
@@ -3342,6 +3774,23 @@ fn estimate_stage_player_pools_detail_for_ws_with_jewels(
     active_ws: u8,
     geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
     td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+) -> (f64, f64, f64, bool, bool) {
+    let empty_affs = Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>()
+    estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
+        spec, sr, stage_spec, raw_tree, active_ws, geom_opt, td_opt, .None, empty_affs,
+    )
+}
+
+fn estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
+    spec: sebbuild.poe_types.BuildSpec,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    stage_spec: sebbuild.poe_types.StageSpec,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    active_ws: u8,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
 ) -> (f64, f64, f64, bool, bool) {
     let eff_ws: u8 = if active_ws == 2u8 { 2u8 } else { 1u8 }
     let state_eff = sr.state.clone()
@@ -3436,8 +3885,26 @@ fn estimate_stage_player_pools_detail_for_ws_with_jewels(
 
             if !poe_jewels.is_empty() {
                 let alloc_mask = geom.raw_ids_to_mask(alloc_ids.view_of())
-                let empty_items = Vec.new<sebbuild.poe_jewels.AffinityItem>()
-                let empty_affs = Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>()
+                let has_psd: bool = for jw in poe_jewels.view_of() {
+                    match jw {
+                        .PaleSovereignsDemand(_) => break true,
+                        _ => {},
+                    }
+                } else {
+                    false
+                }
+                let aff_items = Vec.new<sebbuild.poe_jewels.AffinityItem>()
+                if has_psd {
+                    for it in state_eff.items.view_of() {
+                        if !is_item_active_for_ws_in_export(state_eff.items.view_of(), it.slot, eff_ws) { continue }
+                        aff_items.push(infer_affinity_tags_for_item_export(item_db_opt, it))
+                    }
+                }
+                let aff_map = if has_psd {
+                    pale_sovereign_affinities
+                } else {
+                    Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>()
+                }
                 let node_stats = if need_node_stats {
                     build_node_stats_map_from_raw_tree(raw_tree, arch)
                 } else {
@@ -3449,8 +3916,8 @@ fn estimate_stage_player_pools_detail_for_ws_with_jewels(
                     alloc_mask,
                     geom,
                     td_opt,
-                    empty_items.view_of(),
-                    empty_affs,
+                    aff_items.view_of(),
+                    aff_map,
                     node_stats,
                     amulet_anoint,
                     alloc_set.contains(36891i32),
@@ -3715,7 +4182,7 @@ fn build_stage_build_doc_full_with_variants(
     // Build inventory slots (all 17 slots + base implicits + WS3 tooltips + mirrored WS2 + baseline flask/charm)
     let mirror_ws2 = state_uses_weapon_set_2_split(st)
     let inv_slots = build_stage_inventory_slots_with_items(st.items.view_of(), stage_spec, item_db_opt, loc, zh_dict, mirror_ws2)
-    let desc = state_derived_description(spec, stage_res, loc, gem_db, zh_dict)
+    let desc = state_derived_description_with_items(spec, stage_res, loc, gem_db, zh_dict, item_db_opt)
 
     let doc = sebbuild.poe_export_core.BuildStageDoc {
         name: title,
@@ -3729,7 +4196,9 @@ fn build_stage_build_doc_full_with_variants(
         locale: loc,
         stage_num: stage_spec.stage_num,
         is_campaign: stage_spec.tier == .Campaign,
-        min_ele_res_pct: compute_stage_min_ele_res_pct(stage_res, stage_spec),
+        // Keep BuildStageDoc's legacy 75% fallback check inactive because `desc` already carries
+        // the exact equipped max-res cap caution (for stage 6, build_doc checks stage_num == 6 directly).
+        min_ele_res_pct: 75.0,
     }
     match sebbuild.poe_export_core.assemble_build_stage_doc_json(doc) {
         .Ok(js) => js,
@@ -4324,23 +4793,32 @@ fn build_pob_stage_spec_full_with_variants(
             })
         }
         let eq_nk = sebbuild.poe_types.norm_key(eq.name)
-        let eq_role_matches_pref = if pref_role == "clear" {
+        let eq_role_nk = sebbuild.poe_types.norm_key(eq.role)
+        let is_exact_pref = !pref_skill_nk.is_empty() && eq_nk == pref_skill_nk
+        let is_pref_role_match = if pref_role == "clear" {
             is_clear_role_str(eq.role)
         } else {
             is_boss_role_str(eq.role)
         }
-        let rank_role = if (!pref_skill_nk.is_empty() && eq_nk == pref_skill_nk)
-            || eq_role_matches_pref
-            || sebbuild.poe_types.norm_key(eq.role) == "both"
-        {
+        let is_both_role = eq_role_nk == "both"
+        let rank_role = if is_exact_pref {
             0i32
-        } else {
+        } else if is_pref_role_match {
             1i32
+        } else if is_both_role {
+            2i32
+        } else {
+            3i32
         }
-        let rank_dps: f64 = if is_boss_role_str(eq.role) || sebbuild.poe_types.norm_key(eq.role) == "both" {
+        let base_rank_dps: f64 = if is_boss_role_str(eq.role) || is_both_role {
             sr.sim.boss_dps
         } else {
             sr.sim.clear_dps
+        }
+        let rank_dps: f64 = if is_exact_pref {
+            base_rank_dps + 1.0
+        } else {
+            base_rank_dps
         }
         if is_default_atk {
             let is_parry = sebbuild.poe_types.norm_key(eq.name) == "parry"
@@ -4585,6 +5063,25 @@ fn build_unified_pob2_xml_full_checked_with_variants_and_jewels(
     td_opt: Option<sebbuild.poe_jewels.TimelessData>,
     force_ws: Option<u8>,
 ) -> Result<str, str> {
+    let empty_affs = Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>()
+    build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
+        spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids, tree_variants, geom_opt, td_opt, empty_affs, force_ws,
+    )
+}
+
+fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
+    spec: sebbuild.poe_types.BuildSpec,
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    gem_db: sebbuild.poe_gems.GemDB,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    sup_gem_ids: Map<str, str>,
+    tree_variants: Map<i32, TreeChoiceNodeInfo>,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
+    force_ws: Option<u8>,
+) -> Result<str, str> {
     let sorted_results = with_sorted_stages(results)
     let nstages = sorted_results.stages.len()
     if nstages == 0u64 {
@@ -4647,8 +5144,8 @@ fn build_unified_pob2_xml_full_checked_with_variants_and_jewels(
     let last_ehp: f64 = if last_sr.sim.sim_ehp_min > 0.0 { last_sr.sim.sim_ehp_min } else { last_sr.sim.effective_pool }
 
     let last_active_ws: u8 = if pob_stages[nstages - 1u64].use_second_weapon_set { 2u8 } else { 1u8 }
-    let (last_life, last_es, last_mana, last_ci, last_bm) = estimate_stage_player_pools_detail_for_ws_with_jewels(
-        spec, last_sr, last_stage_spec, raw_tree, last_active_ws, geom_opt, td_opt,
+    let (last_life, last_es, last_mana, last_ci, last_bm) = estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
+        spec, last_sr, last_stage_spec, raw_tree, last_active_ws, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
     )
     let explicit_player_stats = Vec.new<sebbuild.poe_export_core.PobStatEntry>()
     if last_ci {
@@ -5667,6 +6164,17 @@ pub fn export_unified_build(
         std.sys.IoError { .. } => .None,
         std.json.Bad { .. } => .None,
     }
+    let pale_sovereign_affinities = if results_have_pale_sovereign(sorted_results) {
+        let uniques_path = std.path.join(rpaths.poe2db_dir, "uniques_1.0.json")
+        try {
+            sebbuild.poe_jewels.load_pale_sovereign_affinities_file(uniques_path)?
+        } catch {
+            std.sys.IoError { .. } => Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(),
+            std.json.Bad { .. } => Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(),
+        }
+    } else {
+        Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>()
+    }
 
     let stages_dir = std.path.join(output_dir, "stages")
     let pob_dir = std.path.join(output_dir, "pob2")
@@ -5679,7 +6187,7 @@ pub fn export_unified_build(
     // 1. Build PoB2 XML, ensure directories exist, and persist stale link invalidation
     // BEFORE overwriting XML or share-code artifacts (so a failed share-code write
     // cannot cause a retry to match prev_xml == new_xml and revive a stale legacy URL).
-    let xml_text = resolve_export_pob2_xml(build_unified_pob2_xml_full_checked_with_variants_and_jewels(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids, tree_variants, geom_opt, td_opt, .None))?
+    let xml_text = resolve_export_pob2_xml(build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids, tree_variants, geom_opt, td_opt, pale_sovereign_affinities, .None))?
     let new_xml_hash = xml_content_hash(xml_text)
     std.sys.Fs.make_dir_all(stages_dir)?
     std.sys.Fs.make_dir_all(pob_dir)?

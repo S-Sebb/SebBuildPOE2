@@ -183,7 +183,8 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
         defer std.r#test.TempDir.close_quiet(move ch_uncap_tmp)
         let ch_uncap_sum = export_unified_build(root, ch_spec, uncapped_ch, ch_uncap_tmp.path(), false, false)?
         let ch_uncap_mid = std.sys.Fs.read_text(ch_uncap_sum.build_files[7u64])?
-        assert ch_uncap_mid.contains("Elemental Resistances below 75% cap")
+        // Stage 8 (Mid) equips an Offhand1 with "+5% to Maximum Cold Resistance", so the actual cap is 75%/80%/75%.
+        assert ch_uncap_mid.contains("Elemental Resistances below 75%/80%/75% cap")
 
         // Verify unrelated link key in pob_links.json was preserved
         let ch_links_raw = std.sys.Fs.read_text(std.path.join(std.path.join(ch_out, "pob2"), "pob_links.json"))?
@@ -216,7 +217,8 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
         defer std.r#test.TempDir.close_quiet(move ma_uncap_tmp)
         let ma_uncap_sum = export_unified_build(root, ma_spec, uncapped_ma, ma_uncap_tmp.path(), false, false)?
         let ma_early_raw = std.sys.Fs.read_text(ma_uncap_sum.build_files[6u64])?
-        assert ma_early_raw.contains("元素抗性未達 75% 上限")
+        // Stage 7 (Early) equips two Biostatic Rings (+1% to all maximum Resistances each), so the actual cap is 77%.
+        assert ma_early_raw.contains("元素抗性未達 77% 上限")
 
         let ma_chase_raw = std.sys.Fs.read_text(ma_summary.build_files[9u64])?
         assert ma_chase_raw.contains("\"unique_name\":")
@@ -2831,5 +2833,296 @@ test "W20B-02: guide roles/WS labels, XML WS swap, jewel PlayerStat eval, zh_TW 
         assert cav2_zh.contains("重置傷害加成")
         assert count_lines(cav2_en) <= 8u64
         assert count_lines(cav2_zh) <= 8u64
+    }
+}
+
+test "W21B-02: primary boss mainSocketGroup, Pale Sovereign PlayerStat, Flesh Crucible zh_TW, actual max-res cautions, and Banners" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let node_str_ids = load_node_str_ids(rpaths.tree_json)
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let sup_ids = load_support_pob_gem_ids(rpaths.poe2db_dir)
+        let item_db_opt: Option<sebbuild.poe_items.ItemDatabase> = try {
+            .Some(sebbuild.poe_items.load_item_database(rpaths.poe2db_dir)?)
+        } catch {
+            sebbuild.poe_items.ItemError { .. } => .None,
+        }
+        let geom = sebbuild.poe_jewels.PassiveTreeGeometry.from_file(rpaths.tree_json)?
+        let td_opt: Option<sebbuild.poe_jewels.TimelessData> = try {
+            .Some(sebbuild.poe_jewels.TimelessData.from_file(std.path.join(rpaths.poe2db_dir, "timeless_passives_1.0.json"))?)
+        } catch {
+            std.sys.IoError { .. } => .None,
+            std.json.Bad { .. } => .None,
+        }
+        let affs = sebbuild.poe_jewels.load_pale_sovereign_affinities_file(
+            std.path.join(rpaths.poe2db_dir, "uniques_1.0.json"),
+        )?
+        let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+
+        // 1. PoB XML mainSocketGroup strict priority for explicit primary boss skill (Perforate vs Cyclone)
+        let rank_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        rank_sr.sim.boss_dps = 123456.0
+        rank_sr.sim.clear_dps = 123456.0
+        rank_sr.state.primary_boss_skill = "Perforate"
+        rank_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Cyclone", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Perforate", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+            },
+        ]
+        let rank_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "maa_sword",
+            display_name: "Master at Arms Sword",
+            class_name: "Duelist",
+            tree_root: 1i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [rank_sr],
+        }
+        let .Ok(rank_xml) = build_unified_pob2_xml_full_checked_with_variants_and_jewels(
+            maa_spec, rank_res, raw_tree, gem_db, item_db_opt, sup_ids, Map.new<i32, TreeChoiceNodeInfo>(), .Some(geom.clone()), td_opt, .None,
+        ) else { assert false; return () }
+        assert rank_xml.contains("mainSocketGroup=\"1\"")
+        let .Some(perf_pos) = find_substr(rank_xml, "label=\"Perforate\"", 0u64) else { assert false; return () }
+        let .Some(cyc_pos) = find_substr(rank_xml, "label=\"Cyclone\"", 0u64) else { assert false; return () }
+        assert perf_pos < cyc_pos
+
+        // Role priority: primary_boss/boss strictly beats both even if alphabetically later
+        let role_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        role_sr.sim.boss_dps = 123456.0
+        role_sr.sim.clear_dps = 123456.0
+        role_sr.state.primary_boss_skill = ""
+        role_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Cyclone", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Perforate", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "boss",
+            },
+        ]
+        let role_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "maa_sword",
+            display_name: "Master at Arms Sword",
+            class_name: "Duelist",
+            tree_root: 1i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [role_sr],
+        }
+        let .Ok(role_xml) = build_unified_pob2_xml_full_checked_with_variants_and_jewels(
+            maa_spec, role_res, raw_tree, gem_db, item_db_opt, sup_ids, Map.new<i32, TreeChoiceNodeInfo>(), .Some(geom.clone()), td_opt, .None,
+        ) else { assert false; return () }
+        let .Some(perf_pos2) = find_substr(role_xml, "label=\"Perforate\"", 0u64) else { assert false; return () }
+        let .Some(cyc_pos2) = find_substr(role_xml, "label=\"Cyclone\"", 0u64) else { assert false; return () }
+        assert perf_pos2 < cyc_pos2
+
+        // 2. Active-WS Pale Sovereign's Demand equipped-item affinities in <PlayerStat> (+60 Life)
+        let psd_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        let psd_stage_spec = find_stage_spec_for_res(ch_spec, psd_sr)
+        psd_sr.state.class_name = "Monk"
+        psd_sr.state.shared_nodes = [26725i32]
+        psd_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Body, rarity: .Rare, name: "Life Vest", base_name: "Silk Robe",
+                affixes: [sebbuild.poe_types.ValidatedAffix {
+                    table: "local", mod_name: "Life", is_prefix: true, level: 1i32,
+                    families: ["life"], values: [50.0], text: "+50 to maximum Life",
+                }],
+                global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: 50.0 }],
+            },
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, rarity: .Rare, name: "WS1 Plain", base_name: "Glass Shank",
+            },
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon2, rarity: .Rare, name: "WS2 Life Blade", base_name: "Glass Shank",
+                affixes: [sebbuild.poe_types.ValidatedAffix {
+                    table: "local", mod_name: "Life", is_prefix: true, level: 1i32,
+                    families: ["life"], values: [40.0], text: "+40 to maximum Life",
+                }],
+                global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: 40.0 }],
+            },
+        ]
+        let empty_affs = Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>()
+        let (life_base, _, _, _, _) = estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
+            ch_spec, psd_sr, psd_stage_spec, raw_tree, 1u8, .Some(geom.clone()), td_opt, item_db_opt, empty_affs,
+        )
+        psd_sr.state.jewels = [
+            sebbuild.poe_types.JewelRecord {
+                kind: .PaleSovereignsDemand,
+                name: "Pale Sovereign's Demand",
+                base_name: "Diamond",
+                socket_nid: 26725i32,
+                notables: ["lesser anima affinity", "moderate anima affinity", "greater vitae affinity"],
+            },
+        ]
+        let (life_ws1_aff, _, _, _, _) = estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
+            ch_spec, psd_sr, psd_stage_spec, raw_tree, 1u8, .Some(geom.clone()), td_opt, item_db_opt, affs,
+        )
+        let (life_ws2_aff, _, _, _, _) = estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
+            ch_spec, psd_sr, psd_stage_spec, raw_tree, 2u8, .Some(geom.clone()), td_opt, item_db_opt, affs,
+        )
+        // Greater Vitae Affinity with 1 active Life item on WS1 grants +60 flat maximum Life
+        // (scaled by Act 3+ CAMPAIGN_INC_LIFE_PCT = +5% => +63.0 net Life in resolve_ws_stats).
+        assert (life_ws1_aff - life_base) >= 62.9
+        assert (life_ws1_aff - life_base) <= 63.1
+        // On WS2, the WS2-only Life weapon gives a 2nd Life tag (bonus #2 is Recoup, no extra flat Life).
+        assert life_ws2_aff >= life_ws1_aff
+        // Exported XML <PlayerStat stat="Life" .../> reflects the +60 Life bonus.
+        let psd_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [psd_sr],
+        }
+        let .Ok(psd_xml) = build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
+            ch_spec, psd_res, raw_tree, gem_db, item_db_opt, sup_ids, Map.new<i32, TreeChoiceNodeInfo>(), .Some(geom.clone()), td_opt, affs, .None,
+        ) else { assert false; return () }
+        let want_life_i64 = sebbuild.poe_types.lua_round(life_ws1_aff)
+        let want_b = std.bytes.Bytes.with_capacity(48u64)
+        want_b.push_str("<PlayerStat stat=\"Life\" value=\"")
+        want_b.push_i64(want_life_i64)
+        want_b.push_str("\" />")
+        let want_life_tag = want_b.to_str() ?? ""
+        assert psd_xml.contains(want_life_tag)
+
+        // 3. ALL Flesh Crucible penalty lines localize in zh_TW with zero English leaks
+        let fc_lines = [
+            "15% less Maximum Life",
+            "15% less maximum Life",
+            "15% less Maximum Mana",
+            "15% less maximum Mana",
+            "15% less Global Defences",
+            "15% less Armour, Evasion and Energy Shield",
+            "15% less Armour",
+            "15% less Evasion",
+            "15% less Evasion Rating",
+            "15% less Energy Shield",
+            "15% less Movement Speed",
+            "15% less Spirit",
+            "15% less Maximum Spirit",
+            "15% less Damage",
+            "15% reduced Attack and Cast Speed",
+            "15% reduced Movement Speed",
+        ]
+        for ln in fc_lines {
+            let loc_ln = localize_zh_tw_stat_line(ln, zh_dict)
+            assert !loc_ln.is_empty()
+            assert loc_ln != ln
+            assert !has_ascii_letter(loc_ln)
+        }
+        assert localize_zh_tw_stat_line("15% less Maximum Mana", zh_dict).contains("最大魔力")
+        assert localize_zh_tw_stat_line("15% less Maximum Life", zh_dict).contains("最大生命")
+        assert localize_zh_tw_stat_line("15% less Global Defences", zh_dict).contains("全域防禦")
+        assert localize_zh_tw_stat_line("15% less Armour, Evasion and Energy Shield", zh_dict).contains("護甲值")
+        assert localize_zh_tw_stat_line("15% reduced Attack and Cast Speed", zh_dict).contains("攻擊和施法速度")
+
+        // 4. Actual equipped maximum elemental resistance cap in uncapped-res guide cautions (Biostatic Ring -> 76%)
+        let bio_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        bio_sr.sim.def_ws1.net_fire_res_pct = 75.0
+        bio_sr.sim.def_ws1.net_cold_res_pct = 75.0
+        bio_sr.sim.def_ws1.net_light_res_pct = 75.0
+        bio_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Ring1, rarity: .Rare, name: "Bio Band", base_name: "Biostatic Ring",
+            },
+        ]
+        let bio_en = state_derived_description_with_items(ch_spec, bio_sr, .En, gem_db, zh_dict, item_db_opt)
+        let bio_zh = state_derived_description_with_items(maa_spec, bio_sr, .ZhTw, gem_db, zh_dict, item_db_opt)
+        assert bio_en.contains("Elemental Resistances below 76% cap")
+        assert !bio_en.contains("below 75% cap")
+        assert bio_zh.contains("元素抗性未達 76% 上限")
+        assert !bio_zh.contains("未達 75% 上限")
+        let bio_doc_json = build_stage_build_doc_full_with_variants(
+            ch_spec, bio_sr, gem_db, zh_dict, node_str_ids, item_db_opt, sup_ids, Map.new<i32, TreeChoiceNodeInfo>(), "",
+        )
+        assert bio_doc_json.contains("below 76% cap")
+        assert !bio_doc_json.contains("below 75% cap")
+
+        // Distinct per-element caps (76%/75%/75%)
+        let mix_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        mix_sr.sim.def_ws1.net_fire_res_pct = 70.0
+        mix_sr.sim.def_ws1.net_cold_res_pct = 70.0
+        mix_sr.sim.def_ws1.net_light_res_pct = 70.0
+        mix_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Offhand1, rarity: .Rare, name: "Ruby Shield", base_name: "Tower Shield",
+                global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_FIRE_RES, val: 1.0 }],
+            },
+        ]
+        let mix_en = state_derived_description_with_items(ch_spec, mix_sr, .En, gem_db, zh_dict, item_db_opt)
+        let mix_zh = state_derived_description_with_items(maa_spec, mix_sr, .ZhTw, gem_db, zh_dict, item_db_opt)
+        assert mix_en.contains("below 76%/75%/75% cap")
+        assert mix_zh.contains("未達 76%/75%/75% 上限")
+
+        // 5. Banners clearly separated from permanent Spirit auras (EN & zh_TW; War, Defiance, Dread)
+        let ban_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        ban_sr.sim.def_ws1.net_fire_res_pct = 70.0
+        ban_sr.sim.def_ws1.net_cold_res_pct = 70.0
+        ban_sr.sim.def_ws1.net_light_res_pct = 70.0
+        ban_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Perforate", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Herald of Chayula", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "herald",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "War Banner", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "banner",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Defiance Banner", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "banner",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Dread Banner", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "banner",
+            },
+        ]
+        let ban_en = state_derived_description_with_items(maa_spec, ban_sr, .En, gem_db, zh_dict, item_db_opt)
+        let ban_zh = state_derived_description_with_items(maa_spec, ban_sr, .ZhTw, gem_db, zh_dict, item_db_opt)
+        let .Some(en_pers_s) = find_substr(ban_en, "{Buffs (persistent):}", 0u64) else { assert false; return () }
+        let en_pers_e = find_substr(ban_en, "\n", en_pers_s) ?? ban_en.len()
+        let en_pers_line = ban_en[en_pers_s..en_pers_e]
+        assert en_pers_line.contains("Herald of Chayula")
+        assert !en_pers_line.contains("War Banner")
+        assert !en_pers_line.contains("Defiance Banner")
+        assert !en_pers_line.contains("Dread Banner")
+        let .Some(en_ban_s) = find_substr(ban_en, "{Banners (build Glory and place for temporary aura):}", 0u64) else { assert false; return () }
+        let en_ban_e = find_substr(ban_en, "\n", en_ban_s) ?? ban_en.len()
+        let en_ban_line = ban_en[en_ban_s..en_ban_e]
+        assert en_ban_line.contains("War Banner")
+        assert en_ban_line.contains("Defiance Banner")
+        assert en_ban_line.contains("Dread Banner")
+        assert ban_en.contains("Caution:")
+        assert count_lines(ban_en) <= 8u64
+
+        let .Some(zh_pers_s) = find_substr(ban_zh, "{常駐光環：}", 0u64) else { assert false; return () }
+        let zh_pers_e = find_substr(ban_zh, "\n", zh_pers_s) ?? ban_zh.len()
+        let zh_pers_line = ban_zh[zh_pers_s..zh_pers_e]
+        assert !zh_pers_line.contains("戰旗")
+        let .Some(zh_ban_s) = find_substr(ban_zh, "{旗幟技能（戰鬥累積榮耀後插旗施放暫時光環）：}", 0u64) else { assert false; return () }
+        let zh_ban_e = find_substr(ban_zh, "\n", zh_ban_s) ?? ban_zh.len()
+        let zh_ban_line = ban_zh[zh_ban_s..zh_ban_e]
+        assert zh_ban_line.contains(loc_skill_name("War Banner", .ZhTw, gem_db, zh_dict))
+        assert zh_ban_line.contains(loc_skill_name("Defiance Banner", .ZhTw, gem_db, zh_dict))
+        assert zh_ban_line.contains(loc_skill_name("Dread Banner", .ZhTw, gem_db, zh_dict))
+        assert ban_zh.contains("注意：")
+        assert count_lines(ban_zh) <= 8u64
     }
 }
