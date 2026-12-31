@@ -90,7 +90,7 @@ test "live repo VERSION and builds manifests byte-exact formatting" {
     assert m0.pob2_dir == "pob2"
     assert m0.stage_count == 10i64
     assert m0.pob_link_key == "chayula_dagger"
-    assert m0.pob_link() == Option.Some("https://poe.ninja/poe2/pob/357e6")
+    assert m0.pob_link() == Option.Some("https://poe.ninja/poe2/pob/360af")
     assert m0.rel_path == "builds/chayula_dagger_en"
 
     let m1 = manifests[1]
@@ -100,7 +100,7 @@ test "live repo VERSION and builds manifests byte-exact formatting" {
     assert m1.class_name == "Duelist"
     assert m1.ascendancy == "Master at Arms"
     assert m1.pob_link_key == "maa_sword"
-    assert m1.pob_link() == Option.Some("https://poe.ninja/poe2/pob/348f4")
+    assert m1.pob_link() == Option.Some("https://poe.ninja/poe2/pob/360b0")
     assert m1.rel_path == "builds/maa_sword_zh_tw"
 
     // get_build_manifest lookup and traversal rejection
@@ -120,7 +120,7 @@ test "live repo VERSION and builds manifests byte-exact formatting" {
     let got_text = format_versions_text(ver, manifests.view_of())
     assert got_text == expected_text
 
-    let expected_json = "{\n  \"project_version\": \"0.1.0\",\n  \"builds\": [\n    {\n      \"id\": \"chayula_dagger_en\",\n      \"name\": \"Chayula Dagger\",\n      \"version\": \"1.0.0\",\n      \"game_version\": \"1.0\",\n      \"built_with_project_version\": \"0.1.0\",\n      \"language\": \"en\",\n      \"class\": \"Monk\",\n      \"ascendancy\": \"Acolyte of Chayula\",\n      \"stages_dir\": \"stages\",\n      \"pob2_dir\": \"pob2\",\n      \"stage_count\": 10,\n      \"pob_link_key\": \"chayula_dagger\",\n      \"pob_url\": \"https://poe.ninja/poe2/pob/357e6\",\n      \"path\": \"builds/chayula_dagger_en\"\n    },\n    {\n      \"id\": \"maa_sword_zh_tw\",\n      \"name\": \"Master at Arms Sword\",\n      \"version\": \"1.0.0\",\n      \"game_version\": \"1.0\",\n      \"built_with_project_version\": \"0.1.0\",\n      \"language\": \"zh-TW\",\n      \"class\": \"Duelist\",\n      \"ascendancy\": \"Master at Arms\",\n      \"stages_dir\": \"stages\",\n      \"pob2_dir\": \"pob2\",\n      \"stage_count\": 10,\n      \"pob_link_key\": \"maa_sword\",\n      \"pob_url\": \"https://poe.ninja/poe2/pob/348f4\",\n      \"path\": \"builds/maa_sword_zh_tw\"\n    }\n  ]\n}\n"
+    let expected_json = "{\n  \"project_version\": \"0.1.0\",\n  \"builds\": [\n    {\n      \"id\": \"chayula_dagger_en\",\n      \"name\": \"Chayula Dagger\",\n      \"version\": \"1.0.0\",\n      \"game_version\": \"1.0\",\n      \"built_with_project_version\": \"0.1.0\",\n      \"language\": \"en\",\n      \"class\": \"Monk\",\n      \"ascendancy\": \"Acolyte of Chayula\",\n      \"stages_dir\": \"stages\",\n      \"pob2_dir\": \"pob2\",\n      \"stage_count\": 10,\n      \"pob_link_key\": \"chayula_dagger\",\n      \"pob_url\": \"https://poe.ninja/poe2/pob/360af\",\n      \"path\": \"builds/chayula_dagger_en\"\n    },\n    {\n      \"id\": \"maa_sword_zh_tw\",\n      \"name\": \"Master at Arms Sword\",\n      \"version\": \"1.0.0\",\n      \"game_version\": \"1.0\",\n      \"built_with_project_version\": \"0.1.0\",\n      \"language\": \"zh-TW\",\n      \"class\": \"Duelist\",\n      \"ascendancy\": \"Master at Arms\",\n      \"stages_dir\": \"stages\",\n      \"pob2_dir\": \"pob2\",\n      \"stage_count\": 10,\n      \"pob_link_key\": \"maa_sword\",\n      \"pob_url\": \"https://poe.ninja/poe2/pob/360b0\",\n      \"path\": \"builds/maa_sword_zh_tw\"\n    }\n  ]\n}\n"
     let got_json = format_versions_json(ver, manifests.view_of())
     assert got_json == expected_json
     }
@@ -133,16 +133,12 @@ test "live format_versions_json matches baseline version.json" {
         let manifests = list_build_manifests(root)?
         let got_json = format_versions_json(ver, manifests.view_of())
 
-        let baseline_path = "/media/ssd2/tony/scratch/SebBuildPOE2/blood-rewrite-baseline/version.json"
-        if std.sys.Fs.exists(baseline_path)? {
-            let baseline = std.sys.Fs.read_text(baseline_path)?
-            assert got_json == baseline
-        } else {
-            // Verify exact 2-space indented JSON envelope when baseline scratch file is absent.
-            let expected_prefix = std.text.concat("{\n  \"project_version\": \"", std.text.concat(ver, "\",\n  \"builds\": [\n"))
-            assert std.text.starts_with(got_json, expected_prefix)
-            assert std.text.ends_with(got_json, "  ]\n}\n")
-        }
+        // Verify exact 2-space indented JSON envelope & live manifest URLs portably.
+        let expected_prefix = std.text.concat("{\n  \"project_version\": \"", std.text.concat(ver, "\",\n  \"builds\": [\n"))
+        assert std.text.starts_with(got_json, expected_prefix)
+        assert got_json.contains("\"id\": \"chayula_dagger_en\"")
+        assert got_json.contains("\"id\": \"maa_sword_zh_tw\"")
+        assert std.text.ends_with(got_json, "  ]\n}\n")
     }
 }
 

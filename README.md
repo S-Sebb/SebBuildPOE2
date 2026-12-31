@@ -19,8 +19,8 @@ Run `sebbuild --version` to print the project version, or `sebbuild version [--j
 
 | Build | Build ID | Version | Lang | Class / Ascendancy | Stages | `poe.ninja` |
 |---|---|---|---|---|---|---|
-| **Chayula Dagger** | `chayula_dagger_en` | `v1.0.0` | `en` | Monk / Acolyte of Chayula | 10 (`stages/`) | [357e6](https://poe.ninja/poe2/pob/357e6) |
-| **Master at Arms Sword** | `maa_sword_zh_tw` | `v1.0.0` | `zh-TW` | Duelist / Master at Arms | 10 (`stages/`) | [348f4](https://poe.ninja/poe2/pob/348f4) |
+| **Chayula Dagger** | `chayula_dagger_en` | `v1.0.0` | `en` | Monk / Acolyte of Chayula | 10 (`stages/`) | [360af](https://poe.ninja/poe2/pob/360af) |
+| **Master at Arms Sword** | `maa_sword_zh_tw` | `v1.0.0` | `zh-TW` | Duelist / Master at Arms | 10 (`stages/`) | [360b0](https://poe.ninja/poe2/pob/360b0) |
 
 Each build directory under `builds/<build_id>/` contains:
 - `manifest.json` — build ID, version, game version, language, class/ascendancy, and `pob_link_key`
@@ -56,8 +56,8 @@ SebBuildPOE2/
 │   ├── reference/               # tree-1.0.0.json (5,631 nodes), poe2db_tree_1.0_us.json, poe2-build.schema.json, patch_notes/
 │   └── poe2db_1.0/              # Verbatim PoE2DB 1.0/1.0.1 .txt dumps, JSON tables, and mods_json/ (61 files)
 ├── builds/
-│   ├── chayula_dagger_en/       # Chayula Dagger v1.0.0 (en, poe.ninja 357e6)
-│   └── maa_sword_zh_tw/         # Master at Arms Sword v1.0.0 (zh-TW, poe.ninja 348f4)
+│   ├── chayula_dagger_en/       # Chayula Dagger v1.0.0 (en, poe.ninja 360af)
+│   └── maa_sword_zh_tw/         # Master at Arms Sword v1.0.0 (zh-TW, poe.ninja 360b0)
 ├── docs/
 │   ├── BUILD_PRINCIPLES.md      # Global PoE2 1.0+ build design principles
 │   ├── ASSUMPTIONS.md           # Global modeling assumptions registry
