@@ -365,6 +365,32 @@ priv fn find_amulet_anoint_idx_for_ws(
     -1i32
 }
 
+priv fn is_smith_masterwork_body_notable_id(raw_id: i32) -> bool {
+    // Priority-1 `data/reference/tree-1.0.0.json`: all 12 notables connected to Smith's Masterwork (9988)
+    // grant "Body Armour grants ..." and only apply when a Normal Body Armour is equipped.
+    raw_id == 110i32
+        || raw_id == 8525i32
+        || raw_id == 9997i32
+        || raw_id == 13772i32
+        || raw_id == 16276i32
+        || raw_id == 20195i32
+        || raw_id == 22908i32
+        || raw_id == 25438i32
+        || raw_id == 49340i32
+        || raw_id == 60913i32
+        || raw_id == 61039i32
+        || raw_id == 64962i32
+}
+
+priv fn has_eligible_normal_body_for_ws(state: sebbuild.poe_types.BuildState, ws: u8) -> bool {
+    for it in state.items.view_of() {
+        if it.slot == .Body && it.rarity == .Normal && is_item_active_for_ws_in(state.items.view_of(), it.slot, ws) {
+            return true
+        }
+    }
+    false
+}
+
 pub fn aggregate_ws_tree_stats(
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     state: sebbuild.poe_types.BuildState,
@@ -392,6 +418,12 @@ pub fn aggregate_ws_tree_stats(
     } else {
         -1i32
     }
+    let has_smith_mw: bool = for aid_sm in state.asc_nodes.view_of() {
+        if aid_sm == 9988i32 { break true }
+    } else {
+        false
+    }
+    let has_eligible_normal_body: bool = has_eligible_normal_body_for_ws(state, ws)
     let asc_agg = Vec.new<i32>()
     let seen_asc = std.Set.new<i32>()
     let shared_wm_kept: i32 = 0i32
@@ -402,6 +434,9 @@ pub fn aggregate_ws_tree_stats(
                     continue
                 }
                 shared_wm_kept = shared_wm_kept + 1i32
+            }
+            if has_smith_mw && !has_eligible_normal_body && is_smith_masterwork_body_notable_id(aid) {
+                continue
             }
             asc_agg.push(aid)
         }
@@ -2296,6 +2331,10 @@ priv fn build_template_opts(
     if tree_flags.mana_cost_doubled && (ws_stats.keystone_flags & sebbuild.poe_types.KF_ELDRITCH_BATTERY) == 0u64 {
         opts.extra_mana_cost_mult = opts.extra_mana_cost_mult * 2.0
     }
+    // Gem Studded (30996): Blue most numerous grants 30% less Cost of Skills (mana & life).
+    if ws_stats.stats.get(sebbuild.poe_sim_stats.EX_GEM_STUDDED_BLUE) > 0.0 {
+        opts.extra_mana_cost_mult = opts.extra_mana_cost_mult * 0.70
+    }
     opts.extra_more_damage_mult = std.f64.max(0.01, prim_hit.dmg_more_mult * sup_meta.extra_more_dmg_mult * stage_mult * dw_dmg_mult)
     opts.extra_more_ele_dmg_mult = std.f64.max(0.01, opts.extra_more_ele_dmg_mult * sup_meta.extra_more_ele_dmg_mult)
     opts.extra_more_attack_speed_mult = std.f64.max(0.10, prim_hit.speed_more_mult * sup_meta.extra_more_speed_mult * more_as_mult)
@@ -2597,6 +2636,7 @@ priv fn resolve_ws_stats_with_tree_flags_and_opts_and_supports(
         red_support_count: red_support_count,
         blue_support_count: blue_support_count,
         green_support_count: green_support_count,
+        has_gem_studded: has_allocated_node_for_ws(state, ws, 30996i32),
     }
     let ws_stats = sebbuild.poe_sim_stats.resolve_ws_stats_full(
         state, ws, tree_deltas, jewel_deltas, camp_deltas, pre_deltas, generic_attr_nids, opts,
@@ -3629,6 +3669,11 @@ pub struct TimelineRunFlags {
     pub skewer_crit_chance: f64 = 0.0,
     pub skewer_crit_mult: f64 = 1.0,
     pub skewer_inevitable_crit_mult: f64 = 1.0,
+    pub skewer_post_phys: f64 = 0.0,
+    pub skewer_life_leech_pct: f64 = 0.0,
+    pub skewer_life_leech_persist_at_full_life: bool = false,
+    pub skewer_mana_leech_pct: f64 = 0.0,
+    pub skewer_life_leech_elig_override: f64 = -1.0,
     pub has_sword_equipped: bool = false,
     pub has_dagger_equipped: bool = false,
     pub sw_gem_lv: i32 = 20i32,
@@ -3639,6 +3684,8 @@ pub struct TimelineRunFlags {
     pub sw_dur_mult: f64 = 1.0,
     pub sw_wave_dmg: f64 = 0.0,
     pub sw_shockwave_pre_mit_phys: f64 = 0.0,
+    pub sw_wave_pre_mit_phys_post_crit: f64 = 0.0,
+    pub sw_wave_hit_chance: f64 = 1.0,
     pub sw_added_phys_per_fc: f64 = 0.0,
     pub sw_added_phys_min_per_fc: f64 = 0.0,
     pub sw_added_phys_max_per_fc: f64 = 0.0,
@@ -3754,7 +3801,12 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_more_cdr: f64 = 1.0
         let sup_added_cooldown_s: f64 = 0.0
         let sup_zerphi_glory_req: f64 = 0.0
-        let sup_cost_mult: f64 = 1.0
+        let gs_cost_mult: f64 = if ws_stats.stats.get(sebbuild.poe_sim_stats.EX_GEM_STUDDED_BLUE) > 0.0 {
+            0.70
+        } else {
+            1.0
+        }
+        let sup_cost_mult: f64 = gs_cost_mult
         let sup_has_diallas: bool = false
         let sup_diallas_lv_bonus: i32 = 0i32
         let sup_diallas_q_bonus: i32 = 0i32
@@ -4664,9 +4716,17 @@ priv fn build_utility_state(
         u.skewer_crit_chance = rf.skewer_crit_chance
         u.skewer_crit_mult = rf.skewer_crit_mult
         u.skewer_inevitable_crit_mult = rf.skewer_inevitable_crit_mult
+        u.skewer_post_phys = rf.skewer_post_phys
+        u.skewer_life_leech_pct = rf.skewer_life_leech_pct
+        u.skewer_life_leech_persist_at_full_life = rf.skewer_life_leech_persist_at_full_life
+        u.skewer_mana_leech_pct = rf.skewer_mana_leech_pct
+        u.skewer_life_leech_elig_override = rf.skewer_life_leech_elig_override
         if rf.skewer_own_attack_time_s > 0.0 {
             u.skewer_atk_time_s = rf.skewer_own_attack_time_s
         }
+    }
+    if rf.has_infernal_cry {
+        u.ic_extra_fire_pct = std.f64.max(0.0, rf.ic_extra_fire_frac * 100.0)
     }
     if rf.has_blood_of_arena {
         u.has_blood_of_arena = true
@@ -4810,6 +4870,8 @@ priv fn build_utility_state(
         u.sw_dur_mult = skill_dur_mult * (if rf.sw_dur_mult > 0.0 { rf.sw_dur_mult } else { 1.0 })
         u.sw_wave_dmg = if rf.sw_wave_dmg > 0.0 { rf.sw_wave_dmg } else { primary_avg_hit * 0.45 }
         u.sw_shockwave_pre_mit_phys = rf.sw_shockwave_pre_mit_phys
+        u.sw_wave_pre_mit_phys_post_crit = rf.sw_wave_pre_mit_phys_post_crit
+        u.sw_wave_hit_chance = rf.sw_wave_hit_chance
         u.sw_added_phys_per_fc = rf.sw_added_phys_per_fc
         u.sw_added_phys_min_per_fc = rf.sw_added_phys_min_per_fc
         u.sw_added_phys_max_per_fc = rf.sw_added_phys_max_per_fc
@@ -5017,7 +5079,7 @@ priv fn populate_hoc_scaling_config(
         + ws_stats.stats.get(sebbuild.poe_types.STAT_HERALD_DMG_INC)
         + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
         + hoc_ki_inc
-        + hoc_cw_inc
+    hc.hoc_crashing_wave_inc_pct = hoc_cw_inc
     // R20 Chayula 3 #1: Dreamer's Wrath 0.60s base attack time scales with player global attack
     // speed multiplier (NOT weapon base APS or primary skill support AS).
     let dw_sb = ws_stats.stats
@@ -5093,6 +5155,37 @@ priv fn populate_hoc_scaling_config(
         hc.hoc_cold_scale_mult = hoc_cold_scale
         hc.hoc_light_scale_mult = hoc_light_scale
     }
+}
+
+priv fn populate_hot_scaling_config(
+    mut hc: sebbuild.poe_sim_timeline.HeraldConfig,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
+) {
+    if !hc.has_hot {
+        return
+    }
+    let chaos_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ATTACK)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_HERALD_DMG_INC)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_CHAOS)
+    let light_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ATTACK)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_HERALD_DMG_INC)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ELE)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ELE_ATTACK)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_LIGHT)
+    let chaos_res_mult: f64 = std.f64.max(0.0, 1.0 - enemy.res[4u64])
+    let light_eff_res: f64 = if (tpl.ele_ignore_mask & 4i32) != 0i32 {
+        0.0
+    } else {
+        sebbuild.combat_sim.effective_penetration_res(enemy.res[3u64], tpl.ele_pen[2u64])
+    }
+    let light_res_mult: f64 = std.f64.max(0.0, 1.0 - light_eff_res)
+    let hot_num: f64 = std.f64.max(0.0, 1.0 + chaos_inc / 100.0) * chaos_res_mult
+    let hot_den: f64 = std.f64.max(0.01, std.f64.max(0.0, 1.0 + light_inc / 100.0) * light_res_mult)
+    hc.hot_chaos_scale = hot_num / hot_den
 }
 
 priv fn build_herald_config(
@@ -5684,6 +5777,9 @@ priv fn run_template_timeline_impl(
             || sess_cfg.life_cfg.leech_pct > 0.0
         populate_hoc_scaling_config(mut hc, ws_stats, rflags, enemy, tpl, ci, bm, is_boss, hoc_has_life_rec)
     }
+    if hc.has_hot {
+        populate_hot_scaling_config(mut hc, ws_stats, enemy, tpl)
+    }
     let util = build_utility_state(rflags, is_boss, base_hb.total_post_mit, base_hb.attack_time_s, skill_dur_mult)
     if sk_low == "eviscerate" {
         util.primary_req_fc = 1i32
@@ -5796,7 +5892,11 @@ priv fn run_template_timeline_impl(
         infernal_step_max_flames: 3i32,
         remnant_delay_s: rflags.itb_rem_delay_s,
         remnant_inc_effect_pct: rflags.itb_rem_delayed_eff_pct,
-        primary_ms_penalty_while_using: sup_meta.ms_penalty_while_using_pct,
+        primary_ms_penalty_while_using: if ws_stats.stats.get(sebbuild.poe_sim_stats.EX_GEM_STUDDED_GREEN) > 0.0 {
+            sup_meta.ms_penalty_while_using_pct * 0.60
+        } else {
+            sup_meta.ms_penalty_while_using_pct
+        },
         gemling_alt_quality: rflags.gemling_alt_quality,
         clear_target_life: std.f64.max(100.0, pack_hp),
         boss_reposition_interval_s: if is_boss { 6.0 } else { 0.0 },
@@ -5975,7 +6075,26 @@ priv fn skill_projectile_component_active(
     true
 }
 
-priv fn build_independent_skill_hit_with_crit(
+priv struct IndependentSkillHitInfo {
+    pub total_post_mit: f64 = 0.0,
+    pub attack_time_s: f64 = 0.10,
+    pub mana_cost: f64 = 0.0,
+    pub life_cost: f64 = 0.0,
+    pub hit_chance: f64 = 1.0,
+    pub pre_mit_phys: f64 = 0.0,
+    pub pre_mit_chaos: f64 = 0.0,
+    pub pre_mit_phys_post_crit: f64 = 0.0,
+    pub post_mit_phys: f64 = 0.0,
+    pub crit_chance: f64 = 0.0,
+    pub crit_mult: f64 = 1.0,
+    pub inevitable_crit_mult: f64 = 1.0,
+    pub life_leech_pct: f64 = 0.0,
+    pub mana_leech_pct: f64 = 0.0,
+    pub life_leech_persist_at_full_life: bool = false,
+    pub life_leech_elig_override: f64 = -1.0,
+}
+
+priv fn build_independent_skill_hit_info(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
     ws: u8,
@@ -5992,7 +6111,7 @@ priv fn build_independent_skill_hit_with_crit(
     is_proj_override: bool,
     is_aoe_override: bool,
     phys_to_chaos_frac: f64,
-) -> (f64, f64, f64, f64, f64, f64, f64, f64, f64, f64) {
+) -> IndependentSkillHitInfo {
     let eq = eq_in.clone()
     let p_lv = prism_bonus_for_skill(prism_bonuses, eq.name)
     if p_lv != 0i32 {
@@ -6041,18 +6160,100 @@ priv fn build_independent_skill_hit_with_crit(
     }
     let ws_sk = apply_support_meta_to_ws_stats(ws_stats, sup_meta)
     let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sk, sk_spec, eq, sups.view_of(), enemy, opts)
-    let hb = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default())
+    let hit_res = sebbuild.poe_sim_hit.evaluate_template_hit_detailed(tpl, sebbuild.poe_sim_hit.HitDynState.default())
+    let hb = hit_res.breakdown
+    let ci: bool = (ws_sk.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
+    let bm: bool = (ws_sk.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
+    let vp: bool = (ws_sk.keystone_flags & sebbuild.poe_types.KF_VAAL_PACT) != 0u64
+        || ws_sk.stats.get(sebbuild.poe_sim_stats.EX_VAAL_PACT_FLAG) > 0.0
+    let atk_ll: f64 = if sk_spec.is_attack {
+        ws_sk.stats.get(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH) + sup_meta.phys_life_leech_pct
+    } else {
+        0.0
+    }
+    let atk_ml: f64 = if sk_spec.is_attack {
+        ws_sk.stats.get(sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH) + sup_meta.phys_mana_leech_pct
+    } else {
+        0.0
+    }
+    let ll_pct: f64 = if ci {
+        0.0
+    } else {
+        std.f64.max(0.0, (ws_sk.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) + atk_ll) / 100.0)
+    }
+    let ml_pct: f64 = if bm {
+        0.0
+    } else {
+        std.f64.max(0.0, (ws_sk.stats.get(sebbuild.poe_types.STAT_PHYS_MANA_LEECH) + atk_ml) / 100.0)
+    }
+    let ll_persist: bool = vp
+        || ws_sk.stats.get(sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE) > 0.0
+        || sup_meta.life_leech_persist_at_full_life
+    let ll_ele: bool = ws_sk.stats.get(sebbuild.poe_types.STAT_LEECH_ELE_FLAG) > 0.0
+    let ll_fire: bool = ws_sk.stats.get(sebbuild.poe_types.STAT_LEECH_FIRE_FLAG) > 0.0
+    let ll_chaos: bool = ws_sk.stats.get(sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG) > 0.0
+    let post_phys: f64 = std.f64.max(0.0, hb.post_mit[0u64])
+    let ll_elig_ov: f64 = if ll_ele || ll_fire || ll_chaos {
+        post_phys
+            + (if ll_ele || ll_fire { std.f64.max(0.0, hb.post_mit[1u64]) } else { 0.0 })
+            + (if ll_ele { std.f64.max(0.0, hb.post_mit[2u64]) + std.f64.max(0.0, hb.post_mit[3u64]) } else { 0.0 })
+            + (if ll_chaos { std.f64.max(0.0, hb.post_mit[4u64]) } else { 0.0 })
+    } else {
+        -1.0
+    }
+    IndependentSkillHitInfo {
+        total_post_mit: std.f64.max(0.0, hb.total_post_mit),
+        attack_time_s: std.f64.max(0.10, hb.attack_time_s),
+        mana_cost: std.f64.max(0.0, hb.mana_cost),
+        life_cost: std.f64.max(0.0, hb.life_cost),
+        hit_chance: std.f64.clamp(hb.hit_chance, 0.0, 1.0),
+        pre_mit_phys: std.f64.max(0.0, hb.pre_mit[0u64]),
+        pre_mit_chaos: std.f64.max(0.0, hb.pre_mit[4u64]),
+        pre_mit_phys_post_crit: std.f64.max(0.0, hit_res.pre_mit_phys_post_crit),
+        post_mit_phys: post_phys,
+        crit_chance: std.f64.clamp(hb.crit_chance, 0.0, 1.0),
+        crit_mult: std.f64.max(1.0, hb.crit_mult),
+        inevitable_crit_mult: tpl.inevitable_crit_dmg_mult,
+        life_leech_pct: ll_pct,
+        mana_leech_pct: ml_pct,
+        life_leech_persist_at_full_life: ll_persist,
+        life_leech_elig_override: ll_elig_ov,
+    }
+}
+
+priv fn build_independent_skill_hit_with_crit(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    is_boss: bool,
+    eq_in: sebbuild.poe_types.EquippedSkill,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    tree_flags: TreeExtraFlags,
+    prim_hit: sebbuild.poe_uniques.HitModAccum,
+    prism_bonuses: std.Map<str, i32>,
+    override_ad_pct: f64,
+    override_as_mult: f64,
+    override_mana_cost: f64,
+    is_proj_override: bool,
+    is_aoe_override: bool,
+    phys_to_chaos_frac: f64,
+) -> (f64, f64, f64, f64, f64, f64, f64, f64, f64, f64) {
+    let info = build_independent_skill_hit_info(
+        world, state, ws, enemy, is_boss, eq_in, ws_stats, tree_flags, prim_hit, prism_bonuses,
+        override_ad_pct, override_as_mult, override_mana_cost, is_proj_override, is_aoe_override, phys_to_chaos_frac,
+    )
     (
-        std.f64.max(0.0, hb.total_post_mit),
-        std.f64.max(0.10, hb.attack_time_s),
-        std.f64.max(0.0, hb.mana_cost),
-        std.f64.max(0.0, hb.life_cost),
-        std.f64.clamp(hb.hit_chance, 0.0, 1.0),
-        std.f64.max(0.0, hb.pre_mit[0u64]),
-        std.f64.max(0.0, hb.pre_mit[4u64]),
-        std.f64.clamp(hb.crit_chance, 0.0, 1.0),
-        std.f64.max(1.0, hb.crit_mult),
-        tpl.inevitable_crit_dmg_mult,
+        info.total_post_mit,
+        info.attack_time_s,
+        info.mana_cost,
+        info.life_cost,
+        info.hit_chance,
+        info.pre_mit_phys,
+        info.pre_mit_chaos,
+        info.crit_chance,
+        info.crit_mult,
+        info.inevitable_crit_mult,
     )
 }
 
@@ -6355,14 +6556,16 @@ priv fn populate_utility_own_hits(
                 // Mana 27..159 (Lv 7..40).
                 let sw_ad_pct = slicing_winds_shockwave_ad_pct(rf.sw_gem_lv)
                 let sw_mana_fb = slicing_winds_mana_cost(rf.sw_gem_lv)
-                let (d, _, m, l, _, pre_p, _) = build_independent_skill_hit_detailed(
+                let sw_info = build_independent_skill_hit_info(
                     world, state, ws, enemy, is_boss, sw_eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
                     sw_ad_pct, 1.0, sw_mana_fb, false, true, 0.0,
                 )
-                rf.sw_wave_dmg = d
-                rf.sw_mana = m
-                rf.sw_life_cost = l
-                rf.sw_shockwave_pre_mit_phys = pre_p
+                rf.sw_wave_dmg = sw_info.total_post_mit
+                rf.sw_mana = sw_info.mana_cost
+                rf.sw_life_cost = sw_info.life_cost
+                rf.sw_shockwave_pre_mit_phys = sw_info.pre_mit_phys
+                rf.sw_wave_pre_mit_phys_post_crit = sw_info.pre_mit_phys_post_crit
+                rf.sw_wave_hit_chance = sw_info.hit_chance
             },
             .None => {},
         }
@@ -6374,18 +6577,23 @@ priv fn populate_utility_own_hits(
                 // Priority-1 `Skewer.txt:44-150`: Attack Speed 70% of base, AD% Lv 7..40, Mana Lv 7..40, 8% Weakness.
                 let sk_ad = skewer_ad_pct(rf.skewer_gem_lv)
                 let sk_mana_fb = skewer_mana_cost(rf.skewer_gem_lv)
-                let (d, t_s, m, l, _, _, _, sk_cc, sk_cm, sk_inev) = build_independent_skill_hit_with_crit(
+                let sk_info = build_independent_skill_hit_info(
                     world, state, ws, enemy, is_boss, sk_eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
                     sk_ad, 0.70, sk_mana_fb, false, true, 0.0,
                 )
-                rf.skewer_own_hit_dmg = d
-                rf.skewer_own_attack_time_s = t_s
-                rf.skewer_own_mana_cost = m
-                rf.skewer_own_life_cost = l
+                rf.skewer_own_hit_dmg = sk_info.total_post_mit
+                rf.skewer_own_attack_time_s = sk_info.attack_time_s
+                rf.skewer_own_mana_cost = sk_info.mana_cost
+                rf.skewer_own_life_cost = sk_info.life_cost
                 rf.skewer_weakness_pct = 8.0
-                rf.skewer_crit_chance = sk_cc
-                rf.skewer_crit_mult = sk_cm
-                rf.skewer_inevitable_crit_mult = sk_inev
+                rf.skewer_crit_chance = sk_info.crit_chance
+                rf.skewer_crit_mult = sk_info.crit_mult
+                rf.skewer_inevitable_crit_mult = sk_info.inevitable_crit_mult
+                rf.skewer_post_phys = sk_info.post_mit_phys
+                rf.skewer_life_leech_pct = sk_info.life_leech_pct
+                rf.skewer_life_leech_persist_at_full_life = sk_info.life_leech_persist_at_full_life
+                rf.skewer_mana_leech_pct = sk_info.mana_leech_pct
+                rf.skewer_life_leech_elig_override = sk_info.life_leech_elig_override
             },
             .None => {},
         }
@@ -6582,7 +6790,13 @@ priv fn build_defense_extras_for_ws(
             ex.barkskin_es_lost_frac = 0.50
         }
         let gd_ev: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_EV_ON_HIT)
-        let eff_gd_ev: f64 = if gd_ev > 0.0 { gd_ev } else { ws_stats.evasion }
+        let eff_gd_ev: f64 = if ws_stats.stats.get(sebbuild.poe_sim_stats.EX_HAS_EV_ON_HIT) > 0.0 {
+            gd_ev
+        } else if gd_ev > 0.0 {
+            gd_ev
+        } else {
+            ws_stats.evasion
+        }
         if rf.has_ghost_dance && eff_gd_ev > 0.0 && ws_stats.max_es > 0.0 {
             // `Ghost_Dance.txt:13-24,187-191`: 2% of Evasion (on-hit, excluding Shimmering 53941)
             // as ES/s if a Ghost Shroud was lost Recently (4s); interval 11.7-10.1s (Lv 4-20) scaled by CDR.
@@ -7090,21 +7304,97 @@ priv fn compute_unreachable_asc_nodes(
     (unreach, start_id)
 }
 
-priv fn strip_unreachable_asc_nodes(
+priv fn class_owns_asc_id(world: WorldContext, class_name: str, asc_id: str) -> bool {
+    let cls_target = sebbuild.poe_types.norm_key(class_name)
+    if cls_target.is_empty() || asc_id.is_empty() {
+        return true
+    }
+    let asc_target = sebbuild.poe_types.norm_key(asc_id)
+    for cls in world.raw_tree.classes.view_of() {
+        if sebbuild.poe_types.norm_key(cls.name) == cls_target {
+            for ad in cls.ascendancies.view_of() {
+                if sebbuild.poe_types.norm_key(ad.id) == asc_target || sebbuild.poe_types.norm_key(ad.name) == asc_target {
+                    return true
+                }
+            }
+            return false
+        }
+    }
+    true
+}
+
+priv fn collect_asc_ownership_errors_and_bad(
     world: WorldContext,
+    class_name: str,
+    asc_name: str,
+    asc_nodes: [i32],
+) -> (Vec<str>, std.Set<i32>) {
+    let errs = Vec.new<str>()
+    let bad = std.Set.new<i32>()
+    let expected_asc_id = resolve_expected_asc_id(world, asc_name)
+    let first_valid_asc_id: str = ""
+    let has_class: bool = !sebbuild.poe_types.norm_key(class_name).is_empty()
+    let seen = std.Set.new<i32>()
+    for rid in asc_nodes {
+        if rid <= 0i32 || !seen.insert(rid) {
+            continue
+        }
+        match world.raw_tree.id_to_raw_idx.lookup(rid) {
+            .Some(ri) => {
+                let rn = world.raw_tree.nodes[ri.to_u64()]
+                if rn.ascendancy_id.is_empty() {
+                    continue
+                }
+                if !expected_asc_id.is_empty() {
+                    if rn.ascendancy_id != expected_asc_id {
+                        bad.insert(rid)
+                        errs.push("Ascendancy node ${rid} (${rn.name}) belongs to ${rn.ascendancy_id}, not ${asc_name}")
+                    } else if has_class && !class_owns_asc_id(world, class_name, rn.ascendancy_id) {
+                        bad.insert(rid)
+                        errs.push("Ascendancy node ${rid} (${rn.name}) belongs to ${rn.ascendancy_id}, not class ${class_name}")
+                    }
+                } else {
+                    let foreign_class: bool = has_class && !class_owns_asc_id(world, class_name, rn.ascendancy_id)
+                    if foreign_class {
+                        bad.insert(rid)
+                        errs.push("Ascendancy node ${rid} (${rn.name}) belongs to ${rn.ascendancy_id}, not class ${class_name}")
+                    } else if first_valid_asc_id.is_empty() {
+                        first_valid_asc_id = rn.ascendancy_id.clone()
+                    } else if rn.ascendancy_id != first_valid_asc_id {
+                        bad.insert(rid)
+                        errs.push("Mixed ascendancy node ${rid} (${rn.name}) belongs to ${rn.ascendancy_id}, conflicting with ${first_valid_asc_id}")
+                    }
+                }
+            },
+            .None => {},
+        }
+    }
+    (errs, bad)
+}
+
+priv fn strip_unreachable_asc_nodes_for_class(
+    world: WorldContext,
+    class_name: str,
     state: sebbuild.poe_types.BuildState,
 ) -> sebbuild.poe_types.BuildState {
     if state.asc_nodes.is_empty() {
         return state.clone()
     }
-    let (unreach, _) = compute_unreachable_asc_nodes(world, state.ascendancy, state.asc_nodes.view_of())
+    let (_, ownership_bad) = collect_asc_ownership_errors_and_bad(world, class_name, state.ascendancy, state.asc_nodes.view_of())
+    let filtered_asc = Vec.new<i32>()
+    for aid in state.asc_nodes.view_of() {
+        if !ownership_bad.contains(aid) {
+            filtered_asc.push(aid)
+        }
+    }
+    let (unreach, _) = compute_unreachable_asc_nodes(world, state.ascendancy, filtered_asc.view_of())
     let bad = std.Set.new<i32>()
     for uid in unreach.view_of() {
         bad.insert(uid)
     }
     let kept = Vec.new<i32>()
     let kept_set = std.Set.new<i32>()
-    for aid in state.asc_nodes.view_of() {
+    for aid in filtered_asc.view_of() {
         if !bad.contains(aid) {
             kept.push(aid)
             if aid > 0i32 {
@@ -7152,15 +7442,26 @@ priv fn strip_unreachable_asc_nodes(
     out
 }
 
-priv fn validate_and_dedup_asc_nodes(
+priv fn strip_unreachable_asc_nodes(
     world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_types.BuildState {
+    strip_unreachable_asc_nodes_for_class(world, state.class_name, state)
+}
+
+priv fn validate_and_dedup_asc_nodes_for_class(
+    world: WorldContext,
+    class_name: str,
     asc_name: str,
     asc_nodes: [i32],
 ) -> (Vec<i32>, i32, i32, Vec<str>) {
     let errs = Vec.new<str>()
     let dedup = Vec.new<i32>()
     let seen = std.Map.new<i32, bool>()
-    let expected_asc_id = resolve_expected_asc_id(world, asc_name)
+    let (own_errs, _) = collect_asc_ownership_errors_and_bad(world, class_name, asc_name, asc_nodes)
+    for oe in own_errs.view_of() {
+        errs.push(oe.clone())
+    }
     let spent_asc: i32 = 0i32
     let bonus_passives: i32 = 0i32
     let has_manifold_master: bool = for rid_mm in asc_nodes {
@@ -7184,9 +7485,6 @@ priv fn validate_and_dedup_asc_nodes(
         match world.raw_tree.id_to_raw_idx.lookup(rid) {
             .Some(ri) => {
                 let rn = world.raw_tree.nodes[ri.to_u64()]
-                if !expected_asc_id.is_empty() && !rn.ascendancy_id.is_empty() && rn.ascendancy_id != expected_asc_id {
-                    errs.push("Ascendancy node ${rid} (${rn.name}) belongs to ${rn.ascendancy_id}, not ${asc_name}")
-                }
                 if rn.is_ascendancy_start {
                     is_start = true
                 }
@@ -7255,6 +7553,14 @@ priv fn validate_and_dedup_asc_nodes(
         errs.push("Ascendancy node ${uid} (${u_name}) is not connected to ascendancy start node ${asc_start_id}")
     }
     (dedup, spent_asc, bonus_passives, errs)
+}
+
+priv fn validate_and_dedup_asc_nodes(
+    world: WorldContext,
+    asc_name: str,
+    asc_nodes: [i32],
+) -> (Vec<i32>, i32, i32, Vec<str>) {
+    validate_and_dedup_asc_nodes_for_class(world, "", asc_name, asc_nodes)
 }
 
 priv fn count_asc_costs_and_bonus_passives(
@@ -8051,21 +8357,104 @@ priv fn compute_unreachable_ordinary_nodes_for_ws(
     out
 }
 
+priv fn compute_locked_ordinary_nodes_for_ws(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+) -> (std.Map<i32, bool>, Vec<(i32, str, i32)>) {
+    let ws_nodes = if ws == 1u8 { state.ws1_nodes.view_of() } else if ws == 2u8 { state.ws2_nodes.view_of() } else { state.ws3_nodes.view_of() }
+    let asc_set = std.Set.new<i32>()
+    for aid in state.asc_nodes.view_of() {
+        if aid > 0i32 {
+            asc_set.insert(aid)
+        }
+    }
+    let ord_set = std.Set.new<i32>()
+    let ord_ids = Vec.new<i32>()
+    for nid in state.shared_nodes.view_of() {
+        if nid > 0i32 && ord_set.insert(nid) {
+            ord_ids.push(nid)
+        }
+    }
+    for nid in ws_nodes {
+        if nid > 0i32 && ord_set.insert(nid) {
+            ord_ids.push(nid)
+        }
+    }
+    for nid in state.disconnected_nodes.view_of() {
+        if nid > 0i32 && ord_set.insert(nid) {
+            ord_ids.push(nid)
+        }
+    }
+    // Check ordinary nodes iteratively until fixed point so cascading unlock constraints are enforced.
+    let bad = std.Map.new<i32, bool>()
+    let missing_errs = Vec.new<(i32, str, i32)>()
+    let seen_err = std.Set.new<i64>()
+    let changed: bool = true
+    while changed {
+        changed = false
+        for nid in ord_ids.view_of() {
+            if bad.contains(nid) || asc_set.contains(nid) {
+                continue
+            }
+            match world.raw_tree.id_to_raw_idx.lookup(nid) {
+                .Some(ri) => {
+                    let rn = world.raw_tree.nodes[ri.to_u64()]
+                    let locked_here: bool = false
+                    for req_id in rn.unlock_constraint_nodes.view_of() {
+                        let present: bool = (ord_set.contains(req_id) && !bad.contains(req_id)) || asc_set.contains(req_id)
+                        if !present {
+                            locked_here = true
+                            let key: i64 = (nid.to_i64() << 32i64) | (req_id.to_i64() & 0xFFFFFFFFi64)
+                            if seen_err.insert(key) {
+                                missing_errs.push((nid, rn.name.clone(), req_id))
+                            }
+                        }
+                    }
+                    if locked_here {
+                        bad.insert(nid, true)
+                        changed = true
+                    }
+                },
+                .None => {},
+            }
+        }
+    }
+    (bad, missing_errs)
+}
+
 priv fn strip_unreachable_ordinary_nodes_for_ws(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
     ws: u8,
     spec_tree_root: i32,
 ) -> sebbuild.poe_types.BuildState {
-    let unreach = compute_unreachable_ordinary_nodes_for_ws(world, state, ws, spec_tree_root)
+    // Strip locked ordinary nodes iteratively to fixed-point BEFORE connectivity BFS.
+    let (locked_bad, _) = compute_locked_ordinary_nodes_for_ws(world, state, ws)
+    let st_unlocked = if locked_bad.is_empty() {
+        state.clone()
+    } else {
+        let tmp = state.clone()
+        tmp.shared_nodes = filter_out_node_ids(tmp.shared_nodes.view_of(), locked_bad)
+        tmp.disconnected_nodes = filter_out_node_ids(tmp.disconnected_nodes.view_of(), locked_bad)
+        if ws == 1u8 {
+            tmp.ws1_nodes = filter_out_node_ids(tmp.ws1_nodes.view_of(), locked_bad)
+        } else if ws == 2u8 {
+            tmp.ws2_nodes = filter_out_node_ids(tmp.ws2_nodes.view_of(), locked_bad)
+        } else {
+            tmp.ws3_nodes = filter_out_node_ids(tmp.ws3_nodes.view_of(), locked_bad)
+        }
+        tmp
+    }
+    let unreach = compute_unreachable_ordinary_nodes_for_ws(world, st_unlocked, ws, spec_tree_root)
     if unreach.is_empty() {
-        return state.clone()
+        return st_unlocked
     }
     let bad = std.Map.new<i32, bool>()
     for nid in unreach.view_of() {
         bad.insert(nid, true)
     }
-    let out = state.clone()
+    let out = st_unlocked.clone()
     out.shared_nodes = filter_out_node_ids(out.shared_nodes.view_of(), bad)
     if ws == 1u8 {
         out.ws1_nodes = filter_out_node_ids(out.ws1_nodes.view_of(), bad)
@@ -8406,6 +8795,34 @@ priv fn ws_has_frenzy_generator(state: sebbuild.poe_types.BuildState, ws: u8) ->
     false
 }
 
+priv fn verify_asc_grants_skill(
+    world: WorldContext,
+    asc_nodes: [i32],
+    skill_name: str,
+) -> (bool, i32) {
+    let grant_nid: i32 = sebbuild.poe_gems.skill_granting_asc_node(skill_name)
+    let sn_low = sebbuild.poe_types.norm_key(skill_name)
+    if grant_nid != 0i32 {
+        for an in asc_nodes {
+            if an == grant_nid {
+                return (true, grant_nid)
+            }
+        }
+    }
+    for an in asc_nodes {
+        match world.raw_tree.id_to_raw_idx.lookup(an) {
+            .Some(ri) => {
+                let rn = world.raw_tree.nodes[ri.to_u64()]
+                if !rn.granted_skill_name.is_empty() && sebbuild.poe_types.norm_key(rn.granted_skill_name) == sn_low {
+                    return (true, an)
+                }
+            },
+            .None => {},
+        }
+    }
+    (false, grant_nid)
+}
+
 priv fn collect_legality_errors_full_with_root(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -8500,6 +8917,9 @@ priv fn collect_legality_errors_full_with_root(
         false
     }
     for it in state.items.view_of() {
+        if it.rarity == .Normal && (!it.affixes.is_empty() || !it.unique_lines.is_empty()) {
+            errors.push("Normal item ${it.name} cannot have explicit affixes or unique modifiers")
+        }
         if has_smith_mw_leg && it.slot == .Body && it.rarity != .Normal {
             errors.push("Smith's Masterwork requires Normal Body Armour")
         }
@@ -8517,12 +8937,23 @@ priv fn collect_legality_errors_full_with_root(
         }
     }
     for sk in state.skills.view_of() {
-        let is_granted: bool = sk.granted_by_asc || sk.granted_by_item
         let sn_low = sebbuild.poe_types.norm_key(sk.name)
         let grant_uniq = sebbuild.poe_gems.skill_granting_unique_name(sk.name)
         let grant_uniq_low = sebbuild.poe_types.norm_key(grant_uniq)
         let is_asc_excl: bool = sebbuild.poe_gems.skill_is_ascendancy_exclusive(sk.name)
-        let has_valid_item_grant: bool = false
+        let (has_asc_grant_node, grant_nid) = verify_asc_grants_skill(world, state.asc_nodes.view_of(), sk.name)
+        let has_valid_item_grant: bool = (!grant_uniq.is_empty() || sk.granted_by_item)
+            && item_grants_skill_on_active_ws(state.items.view_of(), sn_low, grant_uniq_low, sk.weapon_sets_mask, has_ws3_unlock)
+        let has_valid_asc_grant: bool = (is_asc_excl || sk.granted_by_asc) && has_asc_grant_node
+        let is_verified_item_grant: bool = has_valid_item_grant
+        let is_verified_asc_grant: bool = has_valid_asc_grant && !is_verified_item_grant
+        let is_granted: bool = is_verified_asc_grant || is_verified_item_grant
+        if sk.granted_by_asc && !has_asc_grant_node {
+            errors.push("Skill ${sk.name} has unverified granted_by_asc flag")
+        }
+        if sk.granted_by_item && !has_valid_item_grant {
+            errors.push("Skill ${sk.name} has unverified granted_by_item flag")
+        }
         if sk.enabled {
             match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
                 .Some(sid) => {
@@ -8542,9 +8973,7 @@ priv fn collect_legality_errors_full_with_root(
                     }
                     // (b) Unique-exclusive skills (default weapon attacks have grant_uniq == "").
                     if !grant_uniq.is_empty() {
-                        if item_grants_skill_on_active_ws(state.items.view_of(), sn_low, grant_uniq_low, sk.weapon_sets_mask, has_ws3_unlock) {
-                            has_valid_item_grant = true
-                        } else {
+                        if !has_valid_item_grant {
                             errors.push("Item-exclusive skill ${sk.name} requires ${grant_uniq} equipped on active weapon set")
                         }
                         let exp_lv: i32 = sebbuild.poe_gems.skill_item_granted_level(sk.name)
@@ -8555,25 +8984,15 @@ priv fn collect_legality_errors_full_with_root(
                             errors.push("Item-granted skill ${sk.name} must have 0% quality (got ${sk.quality}%)")
                         }
                     } else if sk.granted_by_item {
-                        // (b) Explicit granted_by_item check.
-                        if item_grants_skill_on_active_ws(state.items.view_of(), sn_low, grant_uniq_low, sk.weapon_sets_mask, has_ws3_unlock) {
-                            has_valid_item_grant = true
-                        } else {
+                        if !has_valid_item_grant {
                             errors.push("Item-granted skill ${sk.name} is not granted by any equipped item on active weapon set")
-                        }
-                        if sk.quality != 0i32 {
+                        } else if sk.quality != 0i32 {
                             errors.push("Item-granted skill ${sk.name} must have 0% quality (got ${sk.quality}%)")
                         }
                     }
                     // (c) Ascendancy-exclusive skills (unless validly granted by an equipped item).
-                    if is_asc_excl && !has_valid_item_grant {
-                        let grant_nid: i32 = sebbuild.poe_gems.skill_granting_asc_node(sk.name)
-                        let has_asc_nid: bool = for an in state.asc_nodes.view_of() {
-                            if an == grant_nid { break true }
-                        } else {
-                            false
-                        }
-                        if !has_asc_nid {
+                    if is_asc_excl && !is_verified_item_grant {
+                        if !has_asc_grant_node {
                             errors.push("Ascendancy-exclusive skill ${sk.name} requires ascendancy node ${grant_nid}")
                         }
                         if sn_low == "blades of the blackguard" {
@@ -8591,7 +9010,7 @@ priv fn collect_legality_errors_full_with_root(
                         }
                     }
                     // (d) Real minimum obtainable gem level for normal skills.
-                    let is_normal_skill: bool = grant_uniq.is_empty() && !sk.granted_by_item && !sk.granted_by_asc && !is_asc_excl
+                    let is_normal_skill: bool = grant_uniq.is_empty() && !is_granted && !is_asc_excl
                     if is_normal_skill && !sebbuild.poe_gems.skill_has_level_row(sspec, sk.gem_lv) {
                         let min_lv: i32 = sebbuild.poe_gems.skill_min_obtainable_level(sspec)
                         errors.push("Skill ${sk.name} Lv ${sk.gem_lv} does not exist (minimum obtainable Lv ${min_lv})")
@@ -8621,7 +9040,7 @@ priv fn collect_legality_errors_full_with_root(
         slot_entries.push(sebbuild.poe_validators.SkillSlotEntry {
             name: sk.name.clone(),
             enabled: sk.enabled,
-            source: if sk.granted_by_asc { "ascendancy" } else if sk.granted_by_item { "item" } else { "" },
+            source: if is_verified_asc_grant { "ascendancy" } else if is_verified_item_grant { "item" } else { "" },
             is_granted_free: is_granted,
             weapon_sets_mask: sk.weapon_sets_mask,
         })
@@ -8663,7 +9082,7 @@ priv fn collect_legality_errors_full_with_root(
             level: sk.gem_lv,
             quality: sk.quality,
             supports: sup_specs,
-            is_ascendancy_granted: sk.granted_by_asc,
+            is_ascendancy_granted: is_verified_asc_grant,
             enabled: sk.enabled,
         })
     }
@@ -8858,7 +9277,7 @@ priv fn collect_legality_errors_full_with_root(
         errors.push("Ascendancy ${state.ascendancy} does not belong to class ${eff_class_name}")
     }
     // Passive & ascendancy point budgets (dedup, ownership, multipleChoiceParent validation BEFORE summing).
-    let (_, spent_asc, bonus_passives, asc_errs) = validate_and_dedup_asc_nodes(world, state.ascendancy, state.asc_nodes.view_of())
+    let (_, spent_asc, bonus_passives, asc_errs) = validate_and_dedup_asc_nodes_for_class(world, eff_class_name, state.ascendancy, state.asc_nodes.view_of())
     for ae in asc_errs.view_of() {
         errors.push(ae.clone())
     }
@@ -8892,6 +9311,7 @@ priv fn collect_legality_errors_full_with_root(
     }
     let shared_free_wm_count: i32 = count_shared_free_weapon_masteries(state.asc_nodes.view_of(), has_ws3_unlock)
     let ws_free_wm_allowed: i32 = if has_ws3_unlock && shared_free_wm_count < 1i32 { 1i32 } else { 0i32 }
+    let seen_unlock_errs = std.Set.new<i64>()
     for ws_chk in active_ws_list.view_of() {
         let ws_ids = if ws_chk == 1u8 { state.ws1_nodes.view_of() } else if ws_chk == 2u8 { state.ws2_nodes.view_of() } else { state.ws3_nodes.view_of() }
         let wm_cnt: i32 = 0i32
@@ -8911,6 +9331,17 @@ priv fn collect_legality_errors_full_with_root(
                     }
                 },
                 .None => {},
+            }
+        }
+        // Ordinary passive unlockConstraint.nodes validation.
+        let (_, unlock_errs) = compute_locked_ordinary_nodes_for_ws(world, state, ws_chk)
+        for ue in unlock_errs.view_of() {
+            let e_nid = ue.0
+            let e_name = ue.1
+            let e_req = ue.2
+            let ekey: i64 = (e_nid.to_i64() << 32i64) | (e_req.to_i64() & 0xFFFFFFFFi64)
+            if seen_unlock_errs.insert(ekey) {
+                errors.push("Passive node ${e_nid} (${e_name}) requires unlock constraint node ${e_req}")
             }
         }
         // Passive tree connectivity BFS from class start root (+ Split Personality / jewel unlocks).
@@ -9393,7 +9824,7 @@ pub fn evaluate_build_state(
     //    `state` so passive-point budgets and legality checks see the raw allocation).
     let eff_class_name_ev: str = if !state.class_name.is_empty() { state.class_name } else { spec.class_name }
     let (_, asc_class_mismatch_ev) = resolve_expected_asc_id_for_class(world, eff_class_name_ev, state.ascendancy)
-    let eff_state_asc_conn = strip_unreachable_asc_nodes(world, state)
+    let eff_state_asc_conn = strip_unreachable_asc_nodes_for_class(world, eff_class_name_ev, state)
     if asc_class_mismatch_ev {
         // R20 Code 1 #4: suppress foreign ascendancy effects (WS3, martial req reduction, node stats).
         eff_state_asc_conn.asc_nodes = Vec.new<i32>()

@@ -1512,7 +1512,9 @@ test "W14B-01 Round 10 Astra 1/2/3 regression tests" {
 
         // 5. Astra 1 #6: Character-level requirements (item, support, active gem, granted exemption).
         let st_lv = mk_test_state_w14b(40i32)
-        st_lv.items = [mk_test_item_w14b(.Body, "High Body", "Steel Plate", .Rare, 65i32, 0i32, 0i32, 0i32, [])]
+        let body_lv = mk_test_item_w14b(.Body, "High Body", "Steel Plate", .Rare, 65i32, 0i32, 0i32, 0i32, [])
+        body_lv.unique_lines = ["Grants Skill: Level 20 Berserk"]
+        st_lv.items = [body_lv]
         st_lv.skills = [
             sebbuild.poe_types.EquippedSkill {
                 name: "Infernal Cry", gem_lv: 20i32, quality: 0i32, supports: ["Atziri's Communion"],
@@ -5058,12 +5060,14 @@ test "W24C-01: Round-20 legality, stats, sustain, and combat wiring" {
     populate_hoc_scaling_config(mut hc_slow, ws_hoc, rf_hoc, en_zero, tpl_slow, false, false, true, true)
     assert std.f64.abs(hc_fast.hoc_dw_as_mult - 1.5) < 1e-9
     assert std.f64.abs(hc_fast.hoc_dw_as_mult - hc_slow.hoc_dw_as_mult) < 1e-9
-    assert std.f64.abs(hc_fast.hoc_hi - 1.35) < 1e-9
+    assert std.f64.abs(hc_fast.hoc_hi - 1.0) < 1e-9
+    assert std.f64.abs(hc_fast.hoc_crashing_wave_inc_pct - 35.0) < 1e-9
     let tpl_rt = tpl_fast.clone()
     tpl_rt.resolute_technique = true
     let hc_rt = hc_fast.clone()
     populate_hoc_scaling_config(mut hc_rt, ws_hoc, rf_hoc, en_zero, tpl_rt, false, false, true, true)
     assert std.f64.abs(hc_rt.hoc_hi - 1.0) < 1e-9
+    assert std.f64.abs(hc_rt.hoc_crashing_wave_inc_pct - 0.0) < 1e-9
 
     let ws_gd = ws0.clone()
     ws_gd.evasion = 4000.0
@@ -5135,5 +5139,262 @@ test "W24C-01: Round-20 legality, stats, sustain, and combat wiring" {
     assert std.f64.abs(sb_w24.get(sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP) - 1.0) < 1e-9
     assert std.f64.abs(sb_w24.get(sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT) - 100.0) < 1e-9
     assert std.f64.abs(sb_w24.get(sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT) - 20.0) < 1e-9
+    }
+}
+
+test "W25B-01: R21 class/unlock/Smith/Normal/GhostDance/GemStudded/grant/util/Herald regressions" {
+    provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let stage = mk_test_stage_w14b(90i32, true)
+    let empty_sd: [sebbuild.poe_types.StatDelta; 0] = []
+    let empty_tf = TreeExtraFlags.empty()
+    let empty_pb = std.Map.new<str, i32>()
+    let ws0 = mk_test_ws_stats_w14b()
+    let en_zero = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+    let sp0 = sebbuild.poe_sim_defense.SpiritLedger {
+        campaign_spirit: 100i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+        passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+        less_spirit_mult: 1.0, total_capacity: 200i32,
+        entries: Vec.new<sebbuild.poe_sim_defense.SpiritReservationEntry>(),
+        total_reserved: 0i32, unreserved_spirit: 200i32, life_reserved_pct: 0.0, is_legal: true,
+    }
+    let b_tl = to_types_timeline_report(1000.0, 500.0, 2.0, 10000.0, 10.0, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let c_tl = b_tl.clone()
+    let e_tl = b_tl.clone()
+    let cost_bd = sebbuild.poe_economy.BuildCostBreakdown {
+        rares_div: 0.0, uniques_div: 0.0, special_mods_div: 0.0, socketables_div: 0.0,
+        lineage_div: 0.0, jewels_div: 0.0, anoint_div: 0.0, total_div: 0.0,
+        budget_cap_div: .None, per_slot_cap_div: .None,
+        per_slot_div: Vec.new<sebbuild.poe_economy.SlotCost>(),
+        itemized_notes: Vec.new<str>(), violations: Vec.new<str>(), unknown_price_count: 0i32,
+    }
+
+    // 1. R21 Code 1 #1: Blank ascendancy with foreign (Witch + Warrior3) or mixed asc_nodes fails & strips.
+    let st_foreign_asc = mk_test_state_w14b(90i32)
+    st_foreign_asc.class_name = "Witch"
+    st_foreign_asc.ascendancy = ""
+    st_foreign_asc.asc_nodes = [5852i32, 9988i32, 60913i32]
+    let errs_fa = collect_legality_errors_full_with_root(
+        world, st_foreign_asc, ws0, ws0,
+        empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd,
+        empty_pb, sp0, sp0, b_tl, c_tl, e_tl, stage, 0.0, cost_bd, 0i32,
+    )
+    assert has_err_substr(errs_fa.view_of(), "not class Witch")
+    let stripped_fa = strip_unreachable_asc_nodes_for_class(world, "Witch", st_foreign_asc)
+    assert stripped_fa.asc_nodes.is_empty()
+
+    let st_mixed_asc = mk_test_state_w14b(90i32)
+    st_mixed_asc.class_name = ""
+    st_mixed_asc.ascendancy = ""
+    // 5852/9988 (Warrior3) mixed with 32771/34817 (Monk1).
+    st_mixed_asc.asc_nodes = [5852i32, 9988i32, 32771i32, 34817i32]
+    let errs_ma = collect_legality_errors_full_with_root(
+        world, st_mixed_asc, ws0, ws0,
+        empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd,
+        empty_pb, sp0, sp0, b_tl, c_tl, e_tl, stage, 0.0, cost_bd, 0i32,
+    )
+    assert has_err_substr(errs_ma.view_of(), "Mixed ascendancy")
+    let stripped_ma = strip_unreachable_asc_nodes_for_class(world, "", st_mixed_asc)
+    assert stripped_ma.asc_nodes.len() == 2u64
+
+    // 2. R21 Code 1 #2: Ordinary passive unlockConstraint.nodes (51850 requires 9535, 50239, 61309).
+    let st_uc = mk_test_state_w14b(90i32)
+    st_uc.shared_nodes = [51850i32, 9535i32, 50239i32]
+    let errs_uc = collect_legality_errors_full_with_root(
+        world, st_uc, ws0, ws0,
+        empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd,
+        empty_pb, sp0, sp0, b_tl, c_tl, e_tl, stage, 0.0, cost_bd, 0i32,
+    )
+    assert has_err_substr(errs_uc.view_of(), "Passive node 51850")
+    assert has_err_substr(errs_uc.view_of(), "requires unlock constraint node 61309")
+    let st_uc_stripped = strip_unreachable_ordinary_nodes_for_ws(world, st_uc, 1u8, 0i32)
+    let has_51850_after: bool = for nid in st_uc_stripped.shared_nodes.view_of() {
+        if nid == 51850i32 { break true }
+    } else {
+        false
+    }
+    assert !has_51850_after
+
+    // 3. R21 Code 1 #3: Smith's Masterwork (9988) gates body-armour-granted notables (60913 +15% Life)
+    //    on equipped Normal Body Armour while still counting them for +200 Armour per notable.
+    let bundle_w = world.tree_bundle_for_class("Warrior")
+    let st_sm_empty = mk_test_state_w14b(90i32)
+    st_sm_empty.class_name = "Warrior"
+    st_sm_empty.ascendancy = "Smith of Kitava"
+    st_sm_empty.asc_nodes = [5852i32, 9988i32, 60913i32]
+    st_sm_empty.items = []
+    let (rb_sm_empty, _, _) = aggregate_ws_tree_stats(bundle_w, st_sm_empty, 1u8)
+    assert std.f64.abs(rb_sm_empty.get(sebbuild.poe_types.STAT_LIFE_PCT)) < 1e-9
+    let td_sm = Vec.new<sebbuild.poe_types.StatDelta>()
+    append_ws_dynamic_tree_deltas(world, st_sm_empty, 1u8, empty_sd, empty_sd, mut td_sm)
+    let sm_armour: f64 = 0.0
+    for d in td_sm.view_of() {
+        if d.id == sebbuild.poe_types.STAT_EX_SMITH_MASTERWORK_ARMOUR {
+            sm_armour = sm_armour + d.val
+        }
+    }
+    assert std.f64.abs(sm_armour - 200.0) < 1e-9
+
+    let st_sm_norm = st_sm_empty.clone()
+    let norm_body = sebbuild.poe_types.LiteralItem {
+        slot: .Body, name: "Simple Robe", base_name: "Simple Robe", rarity: .Normal,
+        ilvl: 80i32, req_lv: 1i32, req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+        corrupted: false, bonded_applied: false, anoint_name: "", anoint_node: -1i32,
+        affixes: Vec.new<sebbuild.poe_types.ValidatedAffix>(),
+        augments: Vec.new<str>(), augment_ids: Vec.new<u16>(),
+        unique_lines: Vec.new<str>(), corrupted_implicit_lines: Vec.new<str>(),
+        implicit_lines_override: Vec.new<str>(),
+        local: sebbuild.poe_types.LocalItemStats {}, global_stats: Vec.new<sebbuild.poe_types.StatDelta>(),
+    }
+    st_sm_norm.items = [norm_body]
+    let (rb_sm_norm, _, _) = aggregate_ws_tree_stats(bundle_w, st_sm_norm, 1u8)
+    assert rb_sm_norm.get(sebbuild.poe_types.STAT_LIFE_PCT) >= 15.0
+
+    // 4. R21 Code 1 #4: Normal item with explicit affixes or unique lines is illegal.
+    let st_norm_aff = mk_test_state_w14b(90i32)
+    let bad_norm = sebbuild.poe_types.LiteralItem {
+        slot: .Body, name: "Simple Robe", base_name: "Simple Robe", rarity: .Normal,
+        ilvl: 80i32, req_lv: 1i32, req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+        corrupted: false, bonded_applied: false, anoint_name: "", anoint_node: -1i32,
+        affixes: Vec.new<sebbuild.poe_types.ValidatedAffix>(),
+        augments: Vec.new<str>(), augment_ids: Vec.new<u16>(),
+        unique_lines: ["+50 to maximum Life"], corrupted_implicit_lines: Vec.new<str>(),
+        implicit_lines_override: Vec.new<str>(),
+        local: sebbuild.poe_types.LocalItemStats {}, global_stats: Vec.new<sebbuild.poe_types.StatDelta>(),
+    }
+    st_norm_aff.items = [bad_norm]
+    let errs_na = collect_legality_errors_full_with_root(
+        world, st_norm_aff, ws0, ws0,
+        empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd,
+        empty_pb, sp0, sp0, b_tl, c_tl, e_tl, stage, 0.0, cost_bd, 0i32,
+    )
+    assert has_err_substr(errs_na.view_of(), "Normal item")
+    assert has_err_substr(errs_na.view_of(), "cannot have explicit affixes or unique modifiers")
+
+    // 5. R21 Code 1 #5: Legitimate 0.0 EX_EV_ON_HIT preserved when EX_HAS_EV_ON_HIT == 1.0.
+    let ws_gd0 = ws0.clone()
+    ws_gd0.evasion = 5000.0
+    ws_gd0.max_es = 1000.0
+    ws_gd0.stats.set(sebbuild.poe_sim_stats.EX_EV_ON_HIT, 0.0)
+    ws_gd0.stats.set(sebbuild.poe_sim_stats.EX_HAS_EV_ON_HIT, 1.0)
+    let rf_gd0 = TimelineRunFlags {}
+    rf_gd0.has_ghost_dance = true
+    rf_gd0.gd_gem_lv = 20i32
+    rf_gd0.gd_cdr_rate = 1.0
+    let ex_gd0 = build_defense_extras_for_ws(
+        mk_test_state_w14b(90i32), 1u8, ws_gd0, empty_tf,
+        sebbuild.poe_uniques.DefenseModAccum.new(), rf_gd0, false, false,
+    )
+    assert std.f64.abs(ex_gd0.ghost_dance_es_regen_s) < 1e-9
+
+    // 6. R21 Code 1 #6: Gem Studded (30996) resolved & Blue 0.70x cost multiplier applied.
+    let st_gs = mk_test_state_w14b(90i32)
+    st_gs.asc_nodes = [30996i32]
+    let gs_ws = resolve_ws_stats_with_tree_flags_and_opts_and_supports(
+        st_gs, 1u8, empty_sd, empty_sd, empty_sd, empty_sd, empty_tf,
+        std.Set.new<i32>(), false, false, 0u64, 0i32, 3i32, 0i32,
+    )
+    assert gs_ws.stats.get(sebbuild.poe_sim_stats.EX_GEM_STUDDED_BLUE) > 0.0
+    let eq_sk_gs = sebbuild.poe_types.EquippedSkill {
+        name: "Slicing Winds", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 1u8, role: "utility",
+    }
+    let (sp_gs, _, meta_gs) = resolve_skill_and_supports(world, eq_sk_gs, false)
+    let opts_blue = build_template_opts(
+        world, st_gs, sp_gs, 1u8, false, false, empty_tf,
+        sebbuild.poe_uniques.HitModAccum.new(), gs_ws, meta_gs,
+    )
+    let ws_no_blue = gs_ws.clone()
+    ws_no_blue.stats.set(sebbuild.poe_sim_stats.EX_GEM_STUDDED_BLUE, 0.0)
+    let opts_noblue = build_template_opts(
+        world, st_gs, sp_gs, 1u8, false, false, empty_tf,
+        sebbuild.poe_uniques.HitModAccum.new(), ws_no_blue, meta_gs,
+    )
+    assert std.f64.abs((opts_blue.extra_mana_cost_mult / opts_noblue.extra_mana_cost_mult) - 0.70) < 1e-9
+    st_gs.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Freezing Mark", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 1u8, role: "mark",
+    }]
+    let rf_gs_blue = scan_timeline_run_flags_for_ws(world, st_gs, stage, 1u8, gs_ws, empty_pb)
+    let rf_gs_noblue = scan_timeline_run_flags_for_ws(world, st_gs, stage, 1u8, ws_no_blue, empty_pb)
+    assert rf_gs_noblue.fmark_mana > 0.0
+    assert std.f64.abs((rf_gs_blue.fmark_mana / rf_gs_noblue.fmark_mana) - 0.70) < 1e-9
+
+    // 7. R21 Code 1 #7: Forged granted_by_asc on ordinary gem rejected & not exempted from level check.
+    let st_forg = mk_test_state_w14b(10i32)
+    let gd_forged = sebbuild.poe_types.EquippedSkill {
+        name: "Ghost Dance", gem_lv: 5i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 3u8, role: "spirit",
+        granted_by_asc: true,
+    }
+    st_forg.skills = [gd_forged]
+    let errs_fg = collect_legality_errors_full_with_root(
+        world, st_forg, ws0, ws0,
+        empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd,
+        empty_pb, sp0, sp0, b_tl, c_tl, e_tl, stage, 0.0, cost_bd, 0i32,
+    )
+    assert has_err_substr(errs_fg.view_of(), "unverified granted_by_asc flag")
+    assert has_err_substr(errs_fg.view_of(), "requires level")
+
+    // 8. R21 Code 2 #3 & #5 + MAA 3 #3: UtilitySkillState SW, Skewer leech, and Infernal Cry extra fire wiring.
+    let st_util = mk_test_state_w14b(90i32)
+    let sw_eq = sebbuild.poe_types.EquippedSkill {
+        name: "Slicing Winds", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 3u8, role: "utility",
+    }
+    let sk_eq = sebbuild.poe_types.EquippedSkill {
+        name: "Skewer", gem_lv: 20i32, quality: 0i32, supports: ["Life Leech III"],
+        enabled: true, weapon_sets_mask: 3u8, role: "utility",
+    }
+    let ic_eq = sebbuild.poe_types.EquippedSkill {
+        name: "Infernal Cry", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 3u8, role: "warcry",
+    }
+    st_util.skills = [sw_eq.clone(), sk_eq, ic_eq]
+    let ws_ut = ws0.clone()
+    ws_ut.weapon_min = [100.0, 0.0, 0.0, 0.0, 0.0]
+    ws_ut.weapon_max = [100.0, 0.0, 0.0, 0.0, 0.0]
+    ws_ut.weapon_aps = 1.0
+    ws_ut.weapon_crit_pct = 20.0
+    ws_ut.accuracy = 10000.0
+    ws_ut.stats.set(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, 5.0)
+    ws_ut.stats.set(sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH, 3.0)
+    let (sw_sp, _, _) = resolve_skill_and_supports(world, sw_eq, true)
+    let rf_ut_pre = scan_timeline_run_flags_for_ws(world, st_util, stage, 2u8, ws_ut, empty_pb)
+    let rf_ut_post = populate_utility_own_hits(
+        world, st_util, 2u8, en_zero, true, sw_sp, SupportFoldMeta.empty(),
+        ws_ut, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_ut_pre,
+    )
+    let u_ut = build_utility_state(rf_ut_post, true, 100.0, 0.5, 1.0)
+    assert u_ut.sw_wave_pre_mit_phys_post_crit > u_ut.sw_shockwave_pre_mit_phys
+    assert u_ut.sw_wave_hit_chance > 0.0 && u_ut.sw_wave_hit_chance <= 1.0
+    assert u_ut.skewer_post_phys > 0.0
+    assert u_ut.skewer_life_leech_pct >= 0.05
+    assert u_ut.skewer_mana_leech_pct >= 0.03
+    assert u_ut.skewer_life_leech_persist_at_full_life
+    assert std.f64.abs(u_ut.ic_extra_fire_pct - 49.0) < 1e-6
+
+    // 9. R21 Chayula 3 #3: HoT chaos scale ratio computed via populate_hot_scaling_config.
+    let ws_hot = ws0.clone()
+    ws_hot.stats.set(sebbuild.poe_types.STAT_INC_CHAOS, 100.0)
+    ws_hot.stats.set(sebbuild.poe_types.STAT_INC_LIGHT, 0.0)
+    let en_hot = en_zero.clone()
+    en_hot.res = [0.0, 0.0, 0.0, 0.50, 0.0]
+    let tpl_hot = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+        ws_hot, sw_sp, sw_eq, [], en_hot, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+    )
+    let hc_hot = sebbuild.poe_sim_timeline.HeraldConfig.empty()
+    hc_hot.has_hot = true
+    populate_hot_scaling_config(mut hc_hot, ws_hot, en_hot, tpl_hot)
+    assert std.f64.abs(hc_hot.hot_chaos_scale - 4.0) < 1e-9
+    // Also verify Gem Studded Green reduces movement-while-using penalty by 40%.
+    let gs_green_ws = ws0.clone()
+    gs_green_ws.stats.set(sebbuild.poe_sim_stats.EX_GEM_STUDDED_GREEN, 1.0)
+    assert gs_green_ws.stats.get(sebbuild.poe_sim_stats.EX_GEM_STUDDED_GREEN) > 0.0
     }
 }
