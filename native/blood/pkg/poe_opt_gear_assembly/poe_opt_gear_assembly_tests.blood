@@ -821,15 +821,103 @@ test "W8-10 fix: Act 1 guard uses stage_num == 1, Mageblood validates legacies, 
 }}
 
 // ---------------------------------------------------------------------------
-// Test: clone_build_state preserves lucid_dreaming_color, threads_of_chaos_ele, assume_surrounded
+// Test: clone_build_state preserves lucid_dreaming_color, threads_of_chaos_ele, assume_surrounded, asc_choices
 // ---------------------------------------------------------------------------
 test "clone_build_state preserves ascendancy and assumption fields" {
     let st = empty_state(move [])
     st.lucid_dreaming_color = "purple"
     st.threads_of_chaos_ele = "cold"
     st.assume_surrounded = true
+    st.asc_choices = [(1718i32, 42i32), (12795i32, 99i32)]
     let cloned = clone_build_state(st)
     assert cloned.lucid_dreaming_color == "purple"
     assert cloned.threads_of_chaos_ele == "cold"
     assert cloned.assume_surrounded
+    assert cloned.asc_choices.len() == 2u64
+    assert cloned.asc_choices[0u64].0 == 1718i32
+    assert cloned.asc_choices[0u64].1 == 42i32
+    assert cloned.asc_choices[1u64].0 == 12795i32
+    assert cloned.asc_choices[1u64].1 == 99i32
+}
+
+// ---------------------------------------------------------------------------
+// Test: 1H + Shield/Buckler/Focus/Quiver is not dual-wield and rejects 2H-only skills
+// ---------------------------------------------------------------------------
+test "1h plus non-weapon offhand not dual-wield and rejects 2h skills" {
+    let cat = make_synthetic_catalog()
+    let extra_defs: [(str, str); 3] = [
+        ("Tower Shield Base", "Tower Shields"),
+        ("Buckler Base", "Bucklers"),
+        ("Focus Base", "Foci"),
+    ]
+    for i in 0u64..3u64 {
+        let (bn, ic) = extra_defs[i]
+        let id = cat.bases.len().to_u16()
+        cat.bases.push(sebbuild.poe_types.BaseItemDef {
+            id: id, base_name: bn.clone(), item_class: ic.clone(),
+            req_lv: 40i32, req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+            base_armour: 100.0, base_evasion: 0.0, base_es: 0.0, base_block: 20.0, base_ms_pen: 0.0,
+            phys_min: 0.0, phys_max: 0.0, fire_min: 0.0, fire_max: 0.0,
+            cold_min: 0.0, cold_max: 0.0, light_min: 0.0, light_max: 0.0,
+            chaos_min: 0.0, chaos_max: 0.0, base_crit: 0.0, base_aps: 0.0,
+            implicit_lines: [], implicit_effects: [],
+        })
+        cat.base_id_by_name.insert(bn.clone(), id)
+    }
+
+    let sw1 = sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "1H", base_name: "One Hand Blade" }
+    let sw_oh = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "OH", base_name: "One Hand Blade" }
+    let sh = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "SH", base_name: "Tower Shield Base" }
+    let bk = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "BK", base_name: "Buckler Base" }
+    let fc = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "FC", base_name: "Focus Base" }
+    let bow = sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Bow", base_name: "Recurve Bow" }
+    let quiv = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "Q", base_name: "Broadhead Quiver" }
+
+    // Pair legality: 1H + Shield/Buckler/Focus legal; 1H + Quiver illegal.
+    assert !is_illegal_pair_items(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(sh)], 0u8)
+    assert !is_illegal_pair_items(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(bk)], 0u8)
+    assert !is_illegal_pair_items(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(fc)], 0u8)
+    assert is_illegal_pair_items(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(quiv)], 0u8)
+
+    // carry_forward is_dw_equipped: FALSE for non-weapon offhands, TRUE for 1H + 1H.
+    assert !is_dw_equipped(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(sh)])
+    assert !is_dw_equipped(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(bk)])
+    assert !is_dw_equipped(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(fc)])
+    assert !is_dw_equipped(cat, [bow, quiv])
+    assert is_dw_equipped(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sw_oh])
+
+    // 1H sword + Shield profile must not satisfy a Two Hand Sword skill like Worldcutter.
+    let (sh_classes, sh_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(cat, [sw1, sh], 1u8)
+    assert !sh_dw
+    let wc = sebbuild.poe_types.SkillSpec {
+        id: 0u16,
+        name: "Worldcutter",
+        name_zh_tw: "",
+        metadata_id: "",
+        gem_class: "Active",
+        is_attack: true,
+        is_spell: false,
+        is_melee: true,
+        is_projectile: false,
+        is_aoe: true,
+        is_spirit: false,
+        is_triggered: false,
+        is_warcry: false,
+        is_curse: false,
+        is_mark: false,
+        is_herald: false,
+        is_channelled: false,
+        is_travel: false,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: false,
+        attack_speed_mult: 1.0,
+        base_cast_time_s: 0.0,
+        cooldown_s: 0.0,
+        base_spirit: 0.0,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet { words: [0u64, 0u64, 0u64, 0u64] },
+        weapon_class_mask: sebbuild.poe_catalog.WC_TWO_HAND_SWORDS,
+        levels: [],
+    }
+    assert !sebbuild.poe_catalog.skill_weapon_requirements_ok(wc, sh_classes.view_of(), sh_dw)
 }

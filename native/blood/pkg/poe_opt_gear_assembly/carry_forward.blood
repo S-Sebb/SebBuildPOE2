@@ -208,10 +208,9 @@ fn infer_es_hybrid_mode(state: sebbuild.poe_types.BuildState, ci_es_mode: bool) 
     false
 }
 
-fn is_dw_equipped(items: [sebbuild.poe_types.LiteralItem]) -> bool {
-    let w1 = get_item_by_slot(items, .Weapon1)
-    let o1 = get_item_by_slot(items, .Offhand1)
-    w1 is .Some(_) && o1 is .Some(_)
+fn is_dw_equipped(cat: sebbuild.poe_catalog.Catalog, items: [sebbuild.poe_types.LiteralItem]) -> bool {
+    let (_, is_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(cat, items, 1u8)
+    is_dw
 }
 
 fn infer_weapon_style(items: [sebbuild.poe_types.LiteralItem]) -> str {
@@ -414,7 +413,7 @@ pub fn build_carry_forward_state(
     let tmpl = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
         archetype: archetype.clone(),
         weapon_base: wp,
-        dual_wield: is_dw_equipped(prev_result.state.items.view_of()),
+        dual_wield: is_dw_equipped(cat, prev_result.state.items.view_of()),
         anoint_node: anoint_node,
         anoint_name: anoint_name,
         ci_es_mode: ci_cf,
