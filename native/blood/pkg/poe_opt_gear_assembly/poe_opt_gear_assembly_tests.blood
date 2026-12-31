@@ -942,7 +942,8 @@ test "W14-09 Hinekora's Sight materializes roll ranges and populates global_stat
     if am_opt is .Some(am) {
         assert am.name == "Hinekora's Sight"
         assert am.rarity == .Unique
-        assert am.req_lv == 24i32
+        // Stellar Amulet base requires Level 25 in PoE2 1.0 (`poe2db.tw/us/Stellar_Amulet`)
+        assert am.req_lv == 25i32
         assert !am.global_stats.is_empty()
         let str_val: f64 = 0.0
         let dex_val: f64 = 0.0
