@@ -15,6 +15,7 @@ pub struct WorldContext {
     pub catalog: sebbuild.poe_catalog.Catalog,
     pub jewel_geom: sebbuild.poe_jewels.PassiveTreeGeometry,
     pub timeless: sebbuild.poe_jewels.TimelessData,
+    pub pale_sovereign_affinities: std.Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
     pub monk_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     pub duelist_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
 }
@@ -39,6 +40,13 @@ pub fn load_world_context(
     let catalog = sebbuild.poe_catalog.load_catalog(repo_root)
     let jewel_geom = sebbuild.poe_jewels.PassiveTreeGeometry.from_file(tree_path)?
     let timeless = sebbuild.poe_jewels.TimelessData.from_file(timeless_path)?
+    let uniques_path = std.path.join(poe2db_dir, "uniques_1.0.json")
+    let pale_sovereign_affinities = try {
+        sebbuild.poe_jewels.load_pale_sovereign_affinities_file(uniques_path)?
+    } catch {
+        std.sys.IoError => std.Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(),
+        std.json.Bad => std.Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(),
+    }
 
     let all_arch = sebbuild.poe_tree_data.ArchetypeMask.all()
     let monk_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw_tree, "Monk", all_arch)
@@ -56,6 +64,7 @@ pub fn load_world_context(
         catalog: catalog,
         jewel_geom: jewel_geom,
         timeless: timeless,
+        pale_sovereign_affinities: pale_sovereign_affinities,
         monk_bundle: monk_bundle,
         duelist_bundle: duelist_bundle,
     }
