@@ -58,10 +58,12 @@ DEFAULT_TRAVEL_LABELS_EN: dict[str, str] = {
     "dmg": "Traveller's Wisdom: +5% increased Damage",
 }
 
+# Wrap zh_TW travel attribute labels in PoE2's attribute <rgb(...)> colour tags so PoB2 v0.27+
+# BuildExportPoE2.lua `recommendedAttribute()` parses STR/DEX/INT without falling back to Strength.
 DEFAULT_TRAVEL_LABELS_ZH_TW: dict[str, str] = {
-    "str": "選擇力量（+5 力量）",
-    "dex": "選擇敏捷（+5 敏捷）",
-    "int": "選擇智慧（+5 智慧）",
+    "str": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}",
+    "dex": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}",
+    "int": "<rgb(162, 207, 251)>{選擇智慧（+5 智慧）}",
     "dmg": "選擇傷害（+5% 傷害）",
 }
 
@@ -100,8 +102,8 @@ _CORRUPT_IMPLICIT_TEMPLATES: dict[str, str] = {
 }
 
 _RARE_MOD_TEMPLATES: dict[str, str] = {
-    "es_pct": "{v}% increased maximum Energy Shield",
-    "energy_shield": "{v}% increased maximum Energy Shield",
+    "es_pct": "{v}% increased Energy Shield",
+    "energy_shield": "{v}% increased Energy Shield",
     "evasion_pct": "{v}% increased Evasion Rating",
     "evasion": "{v}% increased Evasion Rating",
     "armour_pct": "{v}% increased Armour",
@@ -127,6 +129,9 @@ _RARE_MOD_TEMPLATES: dict[str, str] = {
     "inc_aoe": "{v}% increased Area of Effect",
     "mana_regen_pct": "{v}% increased Mana Regeneration Rate",
     "flask_mana_rec_inc": "{v}% increased Mana Recovery from Flasks",
+    "flask_life_rec_rate_inc": "{v}% increased Flask Life Recovery rate",
+    "flask_mana_rec_rate_inc": "{v}% increased Flask Mana Recovery rate",
+    "flask_recovery_rate_inc": "{v}% increased Recovery rate",
     "mom_pct": "{v}% of Damage is taken from Mana before Life",
     "shade_dur_inc": "{v}% increased Shade Duration",
     "max_cold_res": "+{v}% to Maximum Cold Resistance",
@@ -158,356 +163,13 @@ def load_build_schema(schema_path: Path = _P.BUILD_SCHEMA_JSON) -> dict:
 
 
 def serialize_jewel(jewel: je.Jewel) -> dict[str, object]:
-    """Losslessly serialize any ``core.jewel_engine.Jewel`` into a deterministic JSON-safe dict."""
-    raw_ci = jewel.corrupt_implicit
-    ci: object
-    if isinstance(raw_ci, str):
-        ci = raw_ci
-    elif raw_ci is not None:
-        ci = {"key": raw_ci.key, "value": raw_ci.value}
-    else:
-        ci = None
-    if isinstance(jewel, je.FromNothingJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "keystone_name": jewel.keystone_name,
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.ControlledMetamorphosisJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "ring_name": jewel.ring_name,
-            "all_ele_res_penalty": jewel.all_ele_res_penalty,
-            "chaos_res_penalty": jewel.chaos_res_penalty,
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.TimeLostJewel):
-
-        def _ser_grant(g: je.TimeLostGrant) -> dict[str, object]:
-            return {
-                "stat_key": g.stat_key,
-                "value": g.value,
-                "affix_type": g.affix_type,
-                "target": g.target,
-                "name": g.name,
-                "mod_family": g.mod_family,
-                "description_match": g.description_match,
-            }
-
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "base_type": jewel.base_type,
-            "radius_tier": jewel.radius_tier,
-            "small_effect_pct": jewel.small_effect_pct,
-            "notable_effect_pct": jewel.notable_effect_pct,
-            "small_grants": [_ser_grant(g) for g in jewel.small_grants],
-            "notable_grants": [_ser_grant(g) for g in jewel.notable_grants],
-            "desecrated_mod": _ser_grant(jewel.desecrated_mod) if jewel.desecrated_mod is not None else None,
-            "has_liquid_contempt_fracture": jewel.has_liquid_contempt_fracture,
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.PrismOfBeliefJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "skill_name": jewel.skill_name,
-            "level_bonus": jewel.level_bonus,
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.FleshCrucibleJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "keystone_name": jewel.keystone_name,
-            "penalty_type": jewel.penalty_type,
-            "penalty_pct": jewel.penalty_pct,
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.MegalomaniacJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "notables": list(jewel.notables),
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.AgainstTheDarknessJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "mods": [{"mod_key": r.mod_key, "value": r.value} for r in jewel.mods],
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.HeartOfTheWellJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "prefixes": [{"mod_key": r.mod_key, "value": r.value} for r in jewel.prefixes],
-            "suffixes": [{"mod_key": r.mod_key, "value": r.value} for r in jewel.suffixes],
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.GrandSpectrumJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "variant": jewel.variant,
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.TheAdornedJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "effect_pct": jewel.effect_pct,
-            "rare_effect_pct": jewel.rare_effect_pct,
-            "is_cultivated": jewel.is_cultivated,
-            "cultivated_penalty_key": jewel.cultivated_penalty_key,
-            "cultivated_penalty_value": jewel.cultivated_penalty_value,
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.HeroicTragedyJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "leader": jewel.leader,
-            "seed": jewel.seed,
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.UndyingHateJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "leader": jewel.leader,
-            "seed": jewel.seed,
-            "desecrated_mods": [{"mod_key": r.mod_key, "value": r.value} for r in jewel.desecrated_mods],
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.VoicesJewel):
-        if (
-            isinstance(jewel.sinister_sockets, bool)
-            or not isinstance(jewel.sinister_sockets, int)
-            or jewel.sinister_sockets not in je.VOICES_SOCKET_VARIANTS
-        ):
-            raise ValueError(
-                f"Invalid Voices sinister_sockets={jewel.sinister_sockets!r}; "
-                f"expected an integer in {sorted(je.VOICES_SOCKET_VARIANTS)}"
-            )
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "sinister_sockets": jewel.sinister_sockets,
-            "allocated_sinister_sockets": list(jewel.allocated_sinister_sockets),
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.SplitPersonalityJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "starting_class": jewel.starting_class,
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.PaleSovereignsDemandJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "lesser_affinity": jewel.lesser_affinity,
-            "moderate_affinity": jewel.moderate_affinity,
-            "greater_affinity": jewel.greater_affinity,
-            "corrupt_implicit": ci,
-        }
-    if isinstance(jewel, je.StandardRareJewel):
-        return {
-            "family": jewel.family,
-            "socket_nid": jewel.socket_nid,
-            "base_type": jewel.base_type,
-            "mods": [
-                {
-                    "stat_key": r.stat_key,
-                    "value": r.value,
-                    "affix_type": r.affix_type,
-                    "roll_quality": r.roll_quality,
-                }
-                for r in jewel.mods
-            ],
-            "has_liquid_contempt_fracture": jewel.has_liquid_contempt_fracture,
-            "is_corrupted": bool(getattr(jewel, "is_corrupted", False)),
-            "corrupt_implicit": ci,
-        }
-    raise TypeError(f"Unsupported jewel type: {type(jewel).__name__}")
+    """Losslessly serialize any ``core.jewel_engine.Jewel`` via canonical ``jewel_engine.serialize_jewel_dict``."""
+    return je.serialize_jewel_dict(jewel)
 
 
 def deserialize_jewel(data: Mapping[str, object]) -> je.Jewel:
-    """Reconstruct a typed ``core.jewel_engine.Jewel`` from a serialized dict."""
-    fam = str(data["family"])
-    sid = str(data["socket_nid"])
-    raw_ci = data.get("corrupt_implicit")
-    ci = (
-        je.CorruptImplicit(key=str(raw_ci["key"]), value=float(raw_ci.get("value", 1.0)))
-        if isinstance(raw_ci, Mapping)
-        else None
-    )
-    if fam == "from_nothing":
-        return je.FromNothingJewel(keystone_name=str(data["keystone_name"]), socket_nid=sid, corrupt_implicit=ci)
-    if fam == "controlled_metamorphosis":
-        return je.ControlledMetamorphosisJewel(
-            ring_name=str(data["ring_name"]),
-            socket_nid=sid,
-            all_ele_res_penalty=float(data["all_ele_res_penalty"]),  # type: ignore[arg-type]
-            chaos_res_penalty=float(data.get("chaos_res_penalty", 0.0)),  # type: ignore[arg-type]
-            corrupt_implicit=ci,
-        )
-    if fam == "time_lost":
-
-        def _deser_grant(g: Mapping[str, object]) -> je.TimeLostGrant:
-            return je.TimeLostGrant(
-                stat_key=str(g["stat_key"]),
-                value=float(g["value"]),  # type: ignore[arg-type]
-                affix_type=str(g.get("affix_type", "prefix")),  # type: ignore[arg-type]
-                target=str(g.get("target", "notable")),  # type: ignore[arg-type]
-                name=str(g.get("name", "")),
-                mod_family=str(g.get("mod_family", "")),
-                description_match=str(g.get("description_match", "")),
-            )
-
-        raw_dm = data.get("desecrated_mod")
-        return je.TimeLostJewel(
-            base_type=str(data["base_type"]),  # type: ignore[arg-type]
-            socket_nid=sid,
-            radius_tier=str(data.get("radius_tier", "small")),  # type: ignore[arg-type]
-            small_effect_pct=float(data.get("small_effect_pct", 0.0)),  # type: ignore[arg-type]
-            notable_effect_pct=float(data.get("notable_effect_pct", 0.0)),  # type: ignore[arg-type]
-            small_grants=tuple(_deser_grant(x) for x in data.get("small_grants", ())),  # type: ignore[union-attr]
-            notable_grants=tuple(_deser_grant(x) for x in data.get("notable_grants", ())),  # type: ignore[union-attr]
-            desecrated_mod=_deser_grant(raw_dm) if isinstance(raw_dm, Mapping) else None,
-            has_liquid_contempt_fracture=bool(data.get("has_liquid_contempt_fracture", False)),
-            corrupt_implicit=ci,
-        )
-    if fam == "prism_of_belief":
-        return je.PrismOfBeliefJewel(
-            skill_name=str(data["skill_name"]),
-            level_bonus=int(data["level_bonus"]),  # type: ignore[call-overload]
-            socket_nid=sid,
-            corrupt_implicit=ci,
-        )
-    if fam == "flesh_crucible":
-        return je.FleshCrucibleJewel(
-            keystone_name=str(data["keystone_name"]),
-            penalty_type=str(data["penalty_type"]),  # type: ignore[arg-type]
-            penalty_pct=float(data["penalty_pct"]),  # type: ignore[arg-type]
-            socket_nid=sid,
-            corrupt_implicit=ci,
-        )
-    if fam == "megalomaniac":
-        return je.MegalomaniacJewel(
-            notables=tuple(str(x) for x in data["notables"]),  # type: ignore[union-attr]
-            socket_nid=sid,
-            corrupt_implicit=ci,
-        )
-    if fam == "against_the_darkness":
-        return je.AgainstTheDarknessJewel(
-            socket_nid=sid,
-            mods=tuple(
-                je.AgainstTheDarknessModRoll(mod_key=str(r["mod_key"]), value=float(r["value"]))
-                for r in data["mods"]  # type: ignore[union-attr]
-            ),
-            corrupt_implicit=ci,
-        )
-    if fam == "heart_of_the_well":
-        return je.HeartOfTheWellJewel(
-            socket_nid=sid,
-            prefixes=tuple(
-                je.HeartOfTheWellModRoll(mod_key=str(r["mod_key"]), value=float(r["value"]))
-                for r in data.get("prefixes", ())  # type: ignore[union-attr]
-            ),
-            suffixes=tuple(
-                je.HeartOfTheWellModRoll(mod_key=str(r["mod_key"]), value=float(r["value"]))
-                for r in data.get("suffixes", ())  # type: ignore[union-attr]
-            ),
-            corrupt_implicit=ci,
-        )
-    if fam == "grand_spectrum":
-        gs_ci: je.CorruptImplicit | str | None = str(raw_ci) if isinstance(raw_ci, str) else ci
-        return je.GrandSpectrumJewel(
-            variant=str(data["variant"]),  # type: ignore[arg-type]
-            socket_nid=sid,
-            corrupt_implicit=gs_ci,
-        )
-    if fam == "the_adorned":
-        raw_pk = data.get("cultivated_penalty_key")
-        return je.TheAdornedJewel(
-            effect_pct=float(data["effect_pct"]),  # type: ignore[arg-type]
-            rare_effect_pct=float(data.get("rare_effect_pct", 0.0)),  # type: ignore[arg-type]
-            is_cultivated=bool(data.get("is_cultivated", False)),
-            cultivated_penalty_key=str(raw_pk) if raw_pk is not None else None,
-            cultivated_penalty_value=float(data.get("cultivated_penalty_value", 0.0)),  # type: ignore[arg-type]
-            socket_nid=sid,
-            corrupt_implicit=ci,
-        )
-    if fam == "heroic_tragedy":
-        return je.HeroicTragedyJewel(
-            leader=str(data["leader"]),
-            seed=int(data["seed"]),  # type: ignore[call-overload]
-            socket_nid=sid,
-            corrupt_implicit=ci,
-        )
-    if fam == "undying_hate":
-        return je.UndyingHateJewel(
-            leader=str(data["leader"]),
-            seed=int(data["seed"]),  # type: ignore[call-overload]
-            socket_nid=sid,
-            desecrated_mods=tuple(
-                je.UndyingHateDesecratedRoll(mod_key=str(r["mod_key"]), value=float(r["value"]))
-                for r in data.get("desecrated_mods", ())  # type: ignore[union-attr]
-            ),
-            corrupt_implicit=ci,
-        )
-    if fam == "voices":
-        raw_ss = data["sinister_sockets"]
-        if isinstance(raw_ss, bool) or not isinstance(raw_ss, int) or raw_ss not in je.VOICES_SOCKET_VARIANTS:
-            raise ValueError(
-                f"Invalid Voices sinister_sockets={raw_ss!r} in deserialize_jewel; "
-                f"expected an integer in {sorted(je.VOICES_SOCKET_VARIANTS)}"
-            )
-        return je.VoicesJewel(
-            sinister_sockets=raw_ss,
-            socket_nid=sid,
-            allocated_sinister_sockets=tuple(str(x) for x in data.get("allocated_sinister_sockets", ())),  # type: ignore[union-attr]
-            corrupt_implicit=ci,
-        )
-    if fam == "split_personality":
-        return je.SplitPersonalityJewel(
-            starting_class=str(data["starting_class"]),
-            socket_nid=sid,
-            corrupt_implicit=ci,
-        )
-    if fam == "pale_sovereigns_demand":
-        raw_ga = data.get("greater_affinity")
-        return je.PaleSovereignsDemandJewel(
-            lesser_affinity=str(data["lesser_affinity"]),
-            moderate_affinity=str(data["moderate_affinity"]),
-            greater_affinity=str(raw_ga) if raw_ga is not None else None,
-            socket_nid=sid,
-            corrupt_implicit=ci,
-        )
-    if fam == "standard_rare":
-        return je.StandardRareJewel(
-            base_type=str(data["base_type"]),  # type: ignore[arg-type]
-            socket_nid=sid,
-            mods=tuple(
-                je.RareJewelMod(
-                    stat_key=str(r["stat_key"]),
-                    value=float(r["value"]),
-                    affix_type=str(r.get("affix_type", "prefix")),  # type: ignore[arg-type]
-                    roll_quality=float(r.get("roll_quality", 0.65)),
-                )
-                for r in data.get("mods", ())  # type: ignore[union-attr]
-            ),
-            has_liquid_contempt_fracture=bool(data.get("has_liquid_contempt_fracture", False)),
-            is_corrupted=bool(data.get("is_corrupted", False)),
-            corrupt_implicit=ci,
-        )
-    raise ValueError(f"Unknown serialized jewel family: {fam!r}")
+    """Reconstruct a typed ``core.jewel_engine.Jewel`` via canonical ``jewel_engine.deserialize_jewel_dict``."""
+    return je.deserialize_jewel_dict(data)
 
 
 # ===========================================================================
@@ -564,7 +226,10 @@ def format_pob2_jewel(
     g = geom if geom is not None else je.get_default_geometry()
     imps: list[str] = []
     if jewel.corrupt_implicit is not None:
-        imps.append(_format_corrupt_implicit_line(jewel.corrupt_implicit))
+        if isinstance(jewel.corrupt_implicit, str):
+            imps.append(jewel.corrupt_implicit)
+        else:
+            imps.append(_format_corrupt_implicit_line(jewel.corrupt_implicit))
 
     if isinstance(jewel, je.FromNothingJewel):
         ks = g.canonical_keystone_name(jewel.keystone_name)
@@ -1474,11 +1139,33 @@ def build_pob2_xml_with_weapon_sets(
         if unknown_nodes:
             raise ValueError(f"Spec {st.title!r} contains unknown passive node ID(s): {unknown_nodes}")
         if st.point_budget is not None:
-            # Count regular passive points (excluding ascendancy nodes and class start nodes)
+            # Count regular passive points (excluding ascendancy nodes, class start nodes, and PoB2 quest reward nodes)
+            _quest_nids = frozenset(
+                {
+                    "14354",
+                    "17386",
+                    "34570",
+                    "49308",
+                    "46213",
+                    "49123",
+                    "9654",
+                    "48343",
+                    "55625",
+                    "22820",
+                    "52660",
+                    "7855",
+                    "30762",
+                    "61559",
+                    "61963",
+                    "64768",
+                }
+            )
             reg_only = [
                 nid
                 for nid in all_nodes
-                if not g.nodes[nid].get("ascendancyId") and g.nodes[nid].get("classStartIndex") is None
+                if not g.nodes[nid].get("ascendancyId")
+                and g.nodes[nid].get("classStartIndex") is None
+                and nid not in _quest_nids
             ]
             # Weapon-set split pairs share budget (max(len(ws1), len(ws2)) + shared)
             ws1_reg = {str(n) for n in st.ws1_nodes if str(n) in set(reg_only)}
@@ -1535,9 +1222,15 @@ def build_pob2_xml_with_weapon_sets(
         raw_variants: Iterable[tuple[str | int, int]] = (
             st.variant_overrides.items() if isinstance(st.variant_overrides, Mapping) else st.variant_overrides
         )
+        _quest_variant_nids = frozenset({"22820", "52660", "7855", "30762", "61559", "61963", "64768"})
         for vnid_raw, veff_raw in raw_variants:
             vnid = str(vnid_raw)
             veff = int(veff_raw)
+            if vnid in _quest_variant_nids:
+                if vnid in all_nodes_set:
+                    _record_variant_override(st.title, variant_override_map, vnid, veff)
+                    _record_me(me_pairs, me_seen, vnid, veff)
+                continue
             node = g.nodes.get(vnid)
             if node is None or not node.get("isMultipleChoiceVariant"):
                 raise ValueError(f"Spec {st.title!r}: node {vnid!r} is not a multi-choice variant node")

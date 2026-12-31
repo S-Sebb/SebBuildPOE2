@@ -101,7 +101,13 @@ def capped_defense_tiebreak(
     Even infinite excess EHP/Life/MaxHit can never exceed ``cap`` (default ``0.010``,
     i.e. ``<= 1.0%`` DPS equivalent), preventing excess tankiness from overriding DPS.
     """
-    if cap <= 0.0 or not headroom_ratios:
+    if (
+        isinstance(cap, bool)
+        or not isinstance(cap, (int, float))
+        or not math.isfinite(float(cap))
+        or float(cap) <= 0.0
+        or not headroom_ratios
+    ):
         return 0.0
     total = 0.0
     per_axis = float(cap) / float(len(headroom_ratios))
@@ -144,4 +150,6 @@ def compute_unified_endgame_objective(
     def_tb = capped_defense_tiebreak(def_headroom_ratios)
     qol = float(qol_bonus) if math.isfinite(qol_bonus) else 0.0
     pen = float(floor_penalty) if math.isfinite(floor_penalty) else 0.0
+    if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(float(scale)):
+        raise ValueError(f"scale must be a finite number, got {scale!r}")
     return float(scale) * (base + def_tb + qol - pen)

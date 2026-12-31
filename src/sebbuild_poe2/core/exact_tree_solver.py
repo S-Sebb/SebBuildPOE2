@@ -4,7 +4,7 @@ Replaces heuristic node-filtered tree growers, pre-routed socket seeds, and manu
 snake-cutters with a mathematical global-to-local optimizer over 100% of ALL
 reachable passive tree nodes (~4,282 nodes) driven directly by the real combat simulator:
 
-1. Exact O(N * B) Rooted Tree-Knapsack DP (`_exact_tree_dp.cpp` with exact pure-Python fallback)
+1. Exact O(N * B) Rooted Tree-Knapsack DP (native Blood `tree_engine`)
    computing the provably maximum-weight connected rooted subtree of size B on any spanning
    tree of all N reachable nodes in ~3-12 ms.
 2. Smooth Dimensionless Real-Simulator Log-Jacobian (`compute_smooth_stat_jacobian`)
@@ -26,23 +26,17 @@ from __future__ import annotations
 
 import array
 import ctypes
-import hashlib
 import heapq
 import math
-import os
 import random
-import shutil
-import subprocess
-import tempfile
 import threading
 import time
-import warnings
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
+from sebbuild_poe2.core import _blood_bridge as _bb
 from sebbuild_poe2.core.scoring import (
     BANNED_PLAYFEEL_KEYSTONES,
     UNIFIED_BOSS_WEIGHT,
@@ -50,11 +44,12 @@ from sebbuild_poe2.core.scoring import (
     UNIFIED_EXPEDITION_CLEAR_WEIGHT,
 )
 from sebbuild_poe2.core.tree_audit import (
+    _get_or_build_hygiene_csr,
     audit_attribute_node_hygiene,
     is_attribute_node,
-    is_attribute_node_hygiene_clean,
+    is_attribute_node_hygiene_clean_with_tg,
 )
-from sebbuild_poe2.core.tree_graph import TreeGraph
+from sebbuild_poe2.core.tree_graph import TreeGraph, connected_component, nid_sort_key
 
 __all__ = [
     "GlobalTreeSolveResult",
@@ -77,18 +72,9 @@ __all__ = [
     "solve_nested_progression_dp",
     "solve_tree_knapsack_batch",
     "solve_tree_knapsack_exact",
-    "solve_tree_knapsack_exact_py",
     "solve_ws_split_exact",
 ]
 
-_DP_SRC = Path(__file__).resolve().with_name("_exact_tree_dp.cpp")
-_DP_COMPILE_FLAGS: tuple[str, ...] = ("-O3", "-std=c++17", "-march=native", "-shared", "-fPIC", "-pthread")
-_DP_FALLBACK_COMPILE_FLAGS: tuple[str, ...] = ("-O3", "-std=c++17", "-shared", "-fPIC", "-pthread")
-_DP_LIB: ctypes.CDLL | None = None
-_DP_TRIED = False
-_DP_LOADED_FLAGS: tuple[str, ...] = ()
-_DP_SO_PATH: Path | None = None
-_DP_LOCK = threading.Lock()
 _DP_TLS = threading.local()
 _ARRAY_I_IS_INT32 = array.array("i").itemsize == 4
 _ARRAY_B_IS_UINT8 = array.array("B").itemsize == 1
@@ -98,7 +84,7 @@ _NEG_INF_HALF = -1e299
 
 
 # ---------------------------------------------------------------------------
-# 1. Native C++17 Exact O(N * B) Tree-Knapsack Loader & Exact Python Fallback
+# 1. Native Blood Exact O(N * B) Tree-Knapsack Buffers
 # ---------------------------------------------------------------------------
 
 
@@ -201,249 +187,17 @@ def _fill_f64_view(pool: _DPThreadBufferPool, tag: str, seq: Sequence[float], n:
     return (ctypes.c_double * n)(*(float(x) for x in seq))
 
 
-def _default_bin_cache_dir() -> Path:
-    d = Path(tempfile.gettempdir()) / "sebbuild_exact_tree_dp"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def _load_exact_tree_dp_lib() -> ctypes.CDLL | None:
-    """Compile (lazily, once, cached) and load `core/_exact_tree_dp.cpp` when `g++` is available."""
-    global _DP_LIB, _DP_TRIED, _DP_LOADED_FLAGS, _DP_SO_PATH
-    if _DP_TRIED:
-        return _DP_LIB
-    with _DP_LOCK:
-        if _DP_TRIED:
-            return _DP_LIB
-        try:
-            if os.environ.get("SEBBUILD_NO_EXACT_TREE_DP_CPP", "").strip().lower() in ("1", "true", "yes"):
-                return None
-            gxx = shutil.which("g++")
-            if not gxx or not _DP_SRC.is_file():
-                return None
-            target_dir = _default_bin_cache_dir()
-            src_bytes = _DP_SRC.read_bytes()
-            so_path: Path | None = None
-            chosen_flags: tuple[str, ...] = ()
-            last_err = ""
-            for compile_flags in (_DP_COMPILE_FLAGS, _DP_FALLBACK_COMPILE_FLAGS):
-                flag_str = " ".join(compile_flags)
-                digest = hashlib.sha256(src_bytes + b"\0" + flag_str.encode()).hexdigest()[:16]
-                cand_so = target_dir / f"exact_tree_dp_{digest}.so"
-                if not cand_so.is_file():
-                    with (target_dir / f".lock_etdp_{digest}").open("a+") as lock_fp:
-                        if os.name == "posix":
-                            import fcntl
-
-                            fcntl.flock(lock_fp, fcntl.LOCK_EX)
-                        if not cand_so.is_file():
-                            tmp_so = target_dir / f".tmp_etdp_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
-                            try:
-                                subprocess.run(
-                                    [gxx, *compile_flags, "-o", str(tmp_so), str(_DP_SRC)],
-                                    check=True,
-                                    capture_output=True,
-                                    text=True,
-                                    env=dict(os.environ, TMPDIR=str(target_dir)),
-                                )
-                                os.replace(tmp_so, cand_so)
-                            except subprocess.CalledProcessError as exc:
-                                lines = (exc.stderr or "").strip().splitlines()
-                                last_err = lines[-1] if lines else str(exc.returncode)
-                                continue
-                            finally:
-                                tmp_so.unlink(missing_ok=True)
-                if cand_so.is_file():
-                    so_path = cand_so
-                    chosen_flags = compile_flags
-                    break
-            if so_path is None:
-                warnings.warn(
-                    f"exact_tree_dp C++ compile failed ({last_err}); using exact Python fallback.",
-                    RuntimeWarning,
-                    stacklevel=2,
-                )
-                return None
-            lib = ctypes.CDLL(str(so_path))
-            c_int_p = ctypes.POINTER(ctypes.c_int32)
-            c_dbl_p = ctypes.POINTER(ctypes.c_double)
-            c_u8_p = ctypes.POINTER(ctypes.c_uint8)
-            lib.solve_tree_knapsack_exact.argtypes = [
-                ctypes.c_int32,
-                c_int_p,
-                c_int_p,
-                c_dbl_p,
-                c_u8_p,
-                ctypes.c_int32,
-                c_int_p,
-                c_int_p,
-                c_dbl_p,
-            ]
-            lib.solve_tree_knapsack_exact.restype = ctypes.c_int32
-            lib.solve_tree_knapsack_batch.argtypes = [
-                ctypes.c_int32,
-                c_int_p,
-                c_int_p,
-                ctypes.c_int32,
-                c_dbl_p,
-                c_u8_p,
-                ctypes.c_int32,
-                c_int_p,
-                c_int_p,
-                c_dbl_p,
-            ]
-            lib.solve_tree_knapsack_batch.restype = ctypes.c_int32
-            _DP_LIB = lib
-            _DP_LOADED_FLAGS = chosen_flags
-            _DP_SO_PATH = so_path
-            return lib
-        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
-            warnings.warn(
-                f"exact_tree_dp native loader failed ({exc}); using exact Python fallback.",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-            return None
-        finally:
-            _DP_TRIED = True
-
-
-def solve_tree_knapsack_exact_py(
-    order: Sequence[int],
-    parent_idx: Sequence[int],
-    weight: Sequence[float],
-    budget: int,
-    req: Sequence[int] | None = None,
-) -> tuple[list[int], float] | None:
-    """Pure-Python exact O(N * B) rooted tree-knapsack DP (bit-exact reference & fallback).
-
-    ``budget`` counts ALL nodes in the connected rooted subtree INCLUDING ``order[0]`` (the root).
-    Returns ``(selected_indices, total_weight)`` or ``None`` if infeasible.
-    """
-    n = len(order)
-    if (
-        n <= 0
-        or budget <= 0
-        or budget > n
-        or len(parent_idx) != n
-        or len(weight) != n
-        or (req is not None and len(req) != n)
-    ):
-        return None
-    root = int(order[0])
-    if root < 0 or root >= n or int(parent_idx[root]) != -1:
-        return None
-
-    pos = [-1] * n
-    for oi, u in enumerate(order):
-        ui = int(u)
-        if ui < 0 or ui >= n or pos[ui] != -1:
-            return None
-        pos[ui] = oi
-
-    children: list[list[int]] = [[] for _ in range(n)]
-    for oi in range(1, n):
-        u = int(order[oi])
-        p = int(parent_idx[u])
-        if p < 0 or p >= n or pos[p] < 0 or pos[p] >= oi:
-            return None
-        children[p].append(u)
-
-    dp: list[list[float] | None] = [None] * n
-    choices: list[list[list[int]]] = [[] for _ in range(n)]
-    sub_sz = [0] * n
-    has_req = [False] * n
-
-    for oi in range(n - 1, -1, -1):
-        u = int(order[oi])
-        u_req = (u == root) or (req is not None and bool(req[u]))
-        cur_dp = [_NEG_INF, float(weight[u])]
-        cur_sz = 1
-        u_choices: list[list[int]] = []
-
-        for ch in children[u]:
-            ch_req = has_req[ch]
-            if ch_req:
-                u_req = True
-            ch_dp = dp[ch]
-            assert ch_dp is not None
-            ch_sz = min(budget - 1, sub_sz[ch])
-            new_sz = min(budget, cur_sz + ch_sz)
-            next_dp = [_NEG_INF] * (new_sz + 1)
-            ch_choice = [-1] * (new_sz + 1)
-            b_min = 1 if ch_req else 0
-
-            for a in range(1, cur_sz + 1):
-                da = cur_dp[a]
-                if da <= _NEG_INF_HALF:
-                    continue
-                b_hi = min(ch_sz, budget - a)
-                if b_min == 0 and da > next_dp[a]:
-                    next_dp[a] = da
-                    ch_choice[a] = 0
-                for b in range(1 if b_min == 0 else b_min, b_hi + 1):
-                    db = ch_dp[b]
-                    if db <= _NEG_INF_HALF:
-                        continue
-                    cand = da + db
-                    ab = a + b
-                    if cand > next_dp[ab]:
-                        next_dp[ab] = cand
-                        ch_choice[ab] = b
-
-            cur_dp = next_dp
-            cur_sz = new_sz
-            u_choices.append(ch_choice)
-            dp[ch] = None
-
-        has_req[u] = u_req
-        sub_sz[u] = cur_sz
-        dp[u] = cur_dp
-        choices[u] = u_choices
-
-    root_dp = dp[root]
-    if root_dp is None or budget > sub_sz[root] or root_dp[budget] <= _NEG_INF_HALF:
-        return None
-
-    selected: list[int] = []
-    stack: list[tuple[int, int]] = [(root, budget)]
-    while stack:
-        u, rem = stack.pop()
-        selected.append(u)
-        kids = children[u]
-        u_ch = choices[u]
-        for idx in range(len(kids) - 1, -1, -1):
-            b = u_ch[idx][rem]
-            if b < 0:
-                return None
-            if b > 0:
-                stack.append((kids[idx], b))
-            rem -= b
-        if rem != 1:
-            return None
-
-    if len(selected) != budget:
-        return None
-    return selected, float(root_dp[budget])
-
-
 def solve_tree_knapsack_exact(
     order: Sequence[int],
     parent_idx: Sequence[int],
     weight: Sequence[float],
     budget: int,
     req: Sequence[int] | None = None,
-    *,
-    use_cpp: bool = True,
 ) -> tuple[list[int], float] | None:
-    """Solve the exact O(N * B) rooted tree-knapsack DP (C++17 accelerated with exact Python fallback).
+    """Solve the exact O(N * B) rooted tree-knapsack DP via native Blood `tree_engine`.
 
     ``budget`` is the total number of nodes in the selected rooted subtree INCLUDING ``order[0]``.
     """
-    lib = _load_exact_tree_dp_lib() if use_cpp else None
-    if lib is None:
-        return solve_tree_knapsack_exact_py(order, parent_idx, weight, budget, req=req)
-
     n = len(order)
     if (
         n <= 0
@@ -464,24 +218,15 @@ def solve_tree_knapsack_exact(
     else:
         out_arr = None
         c_out = (ctypes.c_int32 * budget)()
-    c_cnt = ctypes.c_int32(0)
-    c_val = ctypes.c_double(_NEG_INF)
-    rc = lib.solve_tree_knapsack_exact(
-        n,
-        c_order,
-        c_par,
-        c_wt,
-        c_req,
-        int(budget),
-        c_out,
-        ctypes.byref(c_cnt),
-        ctypes.byref(c_val),
-    )
-    if rc != 0 or c_cnt.value != budget:
+    b_res = _bb.solve_tree_knapsack_exact_blood(n, c_order, c_par, c_wt, c_req, req is not None, int(budget), c_out)
+    if b_res is None:
+        raise RuntimeError("Blood solve_tree_knapsack_exact returned None")
+    b_rc, b_cnt, b_val = b_res
+    if b_rc != 0 or b_cnt != budget:
         return None
     if out_arr is not None:
-        return list(out_arr), float(c_val.value)
-    return [int(c_out[i]) for i in range(budget)], float(c_val.value)
+        return list(out_arr), float(b_val)
+    return [int(c_out[i]) for i in range(budget)], float(b_val)
 
 
 def _pack_weights_array(
@@ -522,16 +267,11 @@ def solve_tree_knapsack_batch(
     budget: int,
     req: Sequence[int] | None = None,
     *,
-    use_cpp: bool = True,
     packed_weights: array.array | None = None,
 ) -> list[tuple[list[int], float] | None]:
-    """Solve many weight vectors on the same spanning tree in one native C++17 batch call."""
+    """Solve many weight vectors on the same spanning tree in one native Blood batch call."""
     if not weights_list:
         return []
-    lib = _load_exact_tree_dp_lib() if use_cpp else None
-    if lib is None:
-        return [solve_tree_knapsack_exact_py(order, parent_idx, w, budget, req=req) for w in weights_list]
-
     n = len(order)
     k = len(weights_list)
     if n <= 0 or budget <= 0 or budget > n or len(parent_idx) != n or (req is not None and len(req) != n):
@@ -567,18 +307,13 @@ def solve_tree_knapsack_batch(
         vals_arr = None
         c_vals = (ctypes.c_double * k)()
 
-    lib.solve_tree_knapsack_batch(
-        n,
-        c_order,
-        c_par,
-        k,
-        flat_w,
-        c_req,
-        int(budget),
-        c_out,
-        c_cnts,
-        c_vals,
+    b_rc = _bb.solve_tree_knapsack_batch_blood(
+        n, c_order, c_par, k, flat_w, c_req, req is not None, int(budget), c_out, c_cnts, c_vals
     )
+    if b_rc is None:
+        raise RuntimeError("Blood solve_tree_knapsack_batch returned None")
+    if b_rc < 0:
+        return [None] * k
     out: list[tuple[list[int], float] | None] = []
     if out_arr is not None and cnts_arr is not None and vals_arr is not None:
         for pi in range(k):
@@ -600,6 +335,9 @@ def solve_tree_knapsack_batch(
 # ---------------------------------------------------------------------------
 # 2. Full Reachable Graph Index & Diverse Spanning-Tree Builders
 # ---------------------------------------------------------------------------
+
+
+_INDEXED_GRAPH_CACHE: dict[tuple[Any, ...], IndexedTreeGraph] = {}
 
 
 @dataclass
@@ -632,6 +370,53 @@ class IndexedTreeGraph:
     ) -> IndexedTreeGraph:
         root_s = str(root)
         forb = {str(x) for x in forbidden_nodes} - {root_s}
+        unlock_prereqs_map = getattr(tg, "unlock_prereqs", None) or {}
+        _tg_attr = getattr(tg, "attr_nodes", None)
+        _tg_imp = getattr(tg, "important_nodes", None)
+        _tg_tok = getattr(tg, "_graph_token", None)
+        if _tg_tok is not None:
+            _attr_key: Any = (
+                _tg_attr if (_tg_attr is None or type(_tg_attr) is frozenset) else frozenset(str(x) for x in _tg_attr)
+            )
+            _imp_key: Any = (
+                _tg_imp if (_tg_imp is None or type(_tg_imp) is frozenset) else frozenset(str(x) for x in _tg_imp)
+            )
+            _ck: Any = (
+                ("tok", _tg_tok),
+                root_s,
+                frozenset(forb),
+                str(getattr(tg, "ascendancy_id", "") or ""),
+                _attr_key,
+                _imp_key,
+            )
+        else:
+            _all_nids = sorted(set(tg.eff_nodes.keys()) | set(tg.adj.keys()))
+            _attr_set = frozenset(str(x) for x in _tg_attr) if _tg_attr is not None else None
+            _imp_set = frozenset(str(x) for x in _tg_imp) if _tg_imp is not None else None
+            _struct_sig = tuple(
+                (
+                    nid,
+                    tuple(tg.adj.get(nid, ())),
+                    nid in tg.eff_nodes,
+                    (nid in _attr_set) if _attr_set is not None else is_attribute_node(nid, tg.eff_nodes),
+                    bool(tg.eff_nodes.get(nid, {}).get("isJewelSocket")),
+                    bool(tg.eff_nodes.get(nid, {}).get("isNotable")),
+                    bool(tg.eff_nodes.get(nid, {}).get("isKeystone")),
+                    tuple(sorted(unlock_prereqs_map.get(nid, ()))),
+                )
+                for nid in _all_nids
+            )
+            _ck = (
+                root_s,
+                frozenset(forb),
+                str(getattr(tg, "ascendancy_id", "") or ""),
+                _attr_set,
+                _imp_set,
+                _struct_sig,
+            )
+        _cached = _INDEXED_GRAPH_CACHE.get(_ck)
+        if _cached is not None and _cached.root_nid == root_s:
+            return _cached
         # BFS over ALL reachable nodes in the regular passive tree (100% coverage, ZERO filtering!).
         dist: dict[str, int] = {root_s: 0}
         q: deque[str] = deque([root_s])
@@ -655,24 +440,29 @@ class IndexedTreeGraph:
         root_dist: list[int] = [0] * n
         unlock_prereqs_idx: dict[int, tuple[int, ...]] = {}
 
+        _attr_override = frozenset(str(x) for x in _tg_attr) if _tg_attr is not None else None
         for i, nid in enumerate(idx_to_nid):
             root_dist[i] = dist[nid]
             nd = tg.eff_nodes.get(nid, {})
-            is_attr[i] = is_attribute_node(nid, tg.eff_nodes)
+            is_attr[i] = (nid in _attr_override) if _attr_override is not None else is_attribute_node(nid, tg.eff_nodes)
             is_socket[i] = bool(nd.get("isJewelSocket"))
             is_notable[i] = bool(nd.get("isNotable"))
             is_keystone[i] = bool(nd.get("isKeystone"))
             adj_idx[i] = sorted(nid_to_idx[nb] for nb in tg.adj.get(nid, ()) if nb in nid_to_idx)
-            reqs = tg.unlock_prereqs.get(nid)
+            reqs = unlock_prereqs_map.get(nid)
             if reqs:
-                req_idxs = tuple(nid_to_idx[r] for r in sorted(reqs, key=int) if r in nid_to_idx)
+                req_idxs = tuple(
+                    nid_to_idx[r]
+                    for r in sorted(reqs, key=lambda s: (0, int(s)) if str(s).isdigit() else (1, str(s)))
+                    if r in nid_to_idx
+                )
                 if len(req_idxs) == len(reqs):
                     unlock_prereqs_idx[i] = req_idxs
                 else:
                     # Unreachable prerequisite -> mark with sentinel empty-impossible tuple handled via -1
                     unlock_prereqs_idx[i] = (-1,)
 
-        return cls(
+        res_ig = cls(
             root_nid=root_s,
             root_idx=nid_to_idx[root_s],
             idx_to_nid=idx_to_nid,
@@ -685,6 +475,11 @@ class IndexedTreeGraph:
             root_dist=root_dist,
             unlock_prereqs_idx=unlock_prereqs_idx,
         )
+        # Keep cache bounded so synthetic test fixtures never grow memory unboundedly.
+        if len(_INDEXED_GRAPH_CACHE) >= 32:
+            _INDEXED_GRAPH_CACHE.clear()
+        _INDEXED_GRAPH_CACHE[_ck] = res_ig
+        return res_ig
 
 
 def _enforce_unlock_prereq_ancestors(
@@ -896,27 +691,61 @@ def build_spanning_tree(
     else:
         raise ValueError(f"Unknown spanning tree mode: {mode!r}")
 
-    dist = [1e30] * n
-    parent = [-1] * n
-    settled = [False] * n
-    order = []
-    dist[root] = 0.0
-    pq: list[tuple[float, int]] = [(0.0, root)]
-    while pq:
-        d, u = heapq.heappop(pq)
-        if settled[u]:
-            continue
-        settled[u] = True
-        order.append(u)
-        for v in graph.adj_idx[u]:
-            if settled[v]:
-                continue
-            nd = d + node_cost[v]
-            if nd < dist[v]:
-                dist[v] = nd
-                parent[v] = u
-                heapq.heappush(pq, (nd, v))
-    return _enforce_unlock_prereq_ancestors(graph.adj_idx, root, order, parent, graph.unlock_prereqs_idx)
+    if n <= 0:
+        return [], []
+    csr = getattr(graph, "_span_csr_cache", None)
+    if csr is None:
+        a_off = [0]
+        a_dst: list[int] = []
+        for nbrs in graph.adj_idx:
+            a_dst.extend(nbrs)
+            a_off.append(len(a_dst))
+        c_aoff = (ctypes.c_int32 * len(a_off))(*a_off)
+        c_adst = (ctypes.c_int32 * max(1, len(a_dst)))(*(a_dst or [0]))
+        csr = (c_aoff, c_adst)
+        try:
+            object.__setattr__(graph, "_span_csr_cache", csr)
+        except (AttributeError, TypeError):
+            pass
+    c_aoff, c_adst = csr
+    pool = _get_dp_buf_pool()
+    c_w = _fill_f64_view(pool, "span_w", node_cost, n)
+    if _ARRAY_I_IS_INT32:
+        ord_arr, c_ord = pool.get_i32("span_ord", n)
+        par_arr, c_par = pool.get_i32("span_par", n)
+    else:
+        ord_arr = None
+        par_arr = None
+        c_ord = (ctypes.c_int32 * n)()
+        c_par = (ctypes.c_int32 * n)()
+    # Pass c_nid_key=None so Blood min-heap tie-breaks on `(dist, u)`, exact parity with Python heapq.
+    b_span = _bb.build_spanning_tree_csr_blood(
+        n,
+        c_aoff,
+        len(c_aoff),
+        c_adst,
+        len(c_adst),
+        None,
+        c_w,
+        None,
+        root,
+        0.0,
+        None,
+        c_ord,
+        c_par,
+    )
+    if b_span is None:
+        raise RuntimeError("Blood build_spanning_tree_csr returned None")
+    cnt, ord_buf, par_buf = b_span
+    if not (0 < cnt <= n):
+        raise RuntimeError(f"Blood build_spanning_tree_csr returned invalid count={cnt} for n={n}")
+    if ord_arr is not None and par_arr is not None:
+        b_order = ord_arr[:cnt].tolist()
+        b_parent = par_arr.tolist()
+    else:
+        b_order = [int(ord_buf[i]) for i in range(cnt)]
+        b_parent = [int(par_buf[i]) for i in range(n)]
+    return _enforce_unlock_prereq_ancestors(graph.adj_idx, root, b_order, b_parent, graph.unlock_prereqs_idx)
 
 
 def build_subgraph_spanning_tree(
@@ -1011,6 +840,7 @@ def compute_smooth_stat_jacobian(
     node_stats: Mapping[str, Mapping[str, float]],
     eval_stat_delta_fn: Callable[[Mapping[str, float]], Mapping[str, float] | None],
     *,
+    eval_stat_delta_batch_fn: Callable[[Sequence[Mapping[str, float]]], list[Mapping[str, float] | None]] | None = None,
     prev_jacobian: Mapping[str, Mapping[str, float]] | None = None,
     ema_alpha: float = 0.5,
     reachable_nids: Iterable[str] | None = None,
@@ -1062,10 +892,21 @@ def compute_smooth_stat_jacobian(
     cur_jac: dict[str, dict[str, float]] = {
         k: {"boss": 0.0, "clear": 0.0, "exp_clear": 0.0, "pool": 0.0, "ehp": 0.0, "mana": 0.0} for k in max_mag
     }
-    for k in keys_to_probe:
-        raw_mag = max_mag[k]
-        step = min(50.0, raw_mag) if raw_mag > 1e-9 else 1.0
-        m_p = eval_stat_delta_fn({k: step})
+    steps_by_k = {k: (min(50.0, max_mag[k]) if max_mag[k] > 1e-9 else 1.0) for k in keys_to_probe}
+    if eval_stat_delta_batch_fn is not None and len(keys_to_probe) > 1:
+        pos_outs = eval_stat_delta_batch_fn([{k: steps_by_k[k]} for k in keys_to_probe])
+    else:
+        pos_outs = [eval_stat_delta_fn({k: steps_by_k[k]}) for k in keys_to_probe]
+    neg_keys = [k for k, m_p in zip(keys_to_probe, pos_outs, strict=True) if m_p is None and k in has_neg_val]
+    neg_map: dict[str, Mapping[str, float] | None] = {}
+    if neg_keys:
+        if eval_stat_delta_batch_fn is not None and len(neg_keys) > 1:
+            neg_outs = eval_stat_delta_batch_fn([{k: -steps_by_k[k]} for k in neg_keys])
+        else:
+            neg_outs = [eval_stat_delta_fn({k: -steps_by_k[k]}) for k in neg_keys]
+        neg_map = dict(zip(neg_keys, neg_outs, strict=True))
+    for k, m_p in zip(keys_to_probe, pos_outs, strict=True):
+        step = steps_by_k[k]
         if m_p is None:
             # Never encode legality failure as a signed linear derivative (which would flip into a positive
             # reward when a node carries a negative stat value `v < 0`!). Store a one-sided penalty instead.
@@ -1079,10 +920,8 @@ def compute_smooth_stat_jacobian(
                 "mana": 0.0,
                 "_illegal_pos_pen": pen,
             }
-            if k in has_neg_val:
-                m_n = eval_stat_delta_fn({k: -step})
-                if m_n is None:
-                    row_ill["_illegal_neg_pen"] = pen
+            if k in has_neg_val and neg_map.get(k) is None:
+                row_ill["_illegal_neg_pen"] = pen
             cur_jac[k] = row_ill
             continue
         missing_p = [rk for rk in req_keys if rk not in m_p]
@@ -1230,30 +1069,106 @@ def score_all_nodes_from_jacobian(
 
 
 def _connected_component(nodes: set[str], root: str, adj: Mapping[str, Sequence[str]]) -> set[str]:
-    seen = {root}
-    q: deque[str] = deque([root])
-    while q:
-        u = q.popleft()
-        for v in adj.get(u, ()):
-            if v in nodes and v not in seen:
-                seen.add(v)
-                q.append(v)
-    return seen
+    return connected_component(nodes, root, adj)
 
 
-def _is_still_connected_without(
-    nodes_with_root: set[str], drop: str, root: str, adj: Mapping[str, Sequence[str]]
-) -> bool:
-    rem = nodes_with_root - {drop}
-    seen = {root}
-    q: deque[str] = deque([root])
-    while q:
-        u = q.popleft()
-        for v in adj.get(u, ()):
-            if v in rem and v not in seen:
-                seen.add(v)
-                q.append(v)
-    return len(seen) == len(rem)
+def _repair_tree_hygiene_blood_try(
+    alloc_nids: Iterable[str],
+    tg: TreeGraph,
+    root_s: str,
+    budget: int,
+    node_weights: Mapping[str, float],
+    required_nodes: Iterable[str],
+    forbidden_nodes: Iterable[str],
+    max_sockets: int | None,
+    min_sockets: int | None,
+) -> tuple[bool, list[str] | None]:
+    """Try native Blood `repair_tree_hygiene`; returns `(handled, result)`."""
+    if root_s not in tg.eff_nodes or not (root_s.isascii() and root_s.isdigit()):
+        return False, None
+    cache = _get_or_build_hygiene_csr(tg, allow_build=True)
+    if cache is None:
+        return False, None
+    (
+        n,
+        nids,
+        nid_to_idx,
+        c_aoff,
+        c_adst,
+        c_nid_key,
+        c_sock,
+        c_attr,
+        c_imp,
+        c_unodes,
+        c_uoff,
+        c_ureq,
+        n_unl,
+        _adj_ref_c,
+        _eff_ref_c,
+        _unl_ref_c,
+        _adj_sig_c,
+        _eff_sig_c,
+        _unl_sig_c,
+        _attr_raw_c,
+        _attr_ov_c,
+        _imp_raw_c,
+        _imp_ov_c,
+        _tok_c,
+        _branch_forb_c,
+    ) = cache
+    if c_nid_key is None:
+        return False, None
+    root_i = nid_to_idx.get(root_s)
+    if root_i is None:
+        return False, None
+    req_idx: list[int] = []
+    for x in required_nodes:
+        xs = str(x)
+        if xs == root_s:
+            continue
+        xi = nid_to_idx.get(xs)
+        if xi is None:
+            return True, None
+        req_idx.append(xi)
+    forb_idx = [nid_to_idx[str(x)] for x in forbidden_nodes if str(x) in nid_to_idx]
+    alloc_idx = [nid_to_idx[str(x)] for x in alloc_nids if str(x) in nid_to_idx]
+    # Note: Blood `repair_tree_hygiene` checks `nids` integer keys in i32 range
+    w_arr = _bb.get_pooled_f64_buf(n)
+    if w_arr is None or len(w_arr) < n:
+        return False, None
+    _nw_get = node_weights.get
+    w_arr[:n] = [float(_nw_get(nid, 0.0)) for nid in nids]
+    # Preserve `min_sockets=-1` / `max_sockets=-1` sentinel semantics.
+    res = _bb.repair_tree_hygiene_blood(
+        n,
+        c_aoff,
+        len(c_aoff),
+        c_adst,
+        len(c_adst),
+        c_nid_key,
+        c_sock,
+        c_attr,
+        c_imp,
+        w_arr,
+        alloc_idx,
+        root_i,
+        int(budget),
+        req_idx,
+        forb_idx,
+        -1 if min_sockets is None else int(min_sockets),
+        -1 if max_sockets is None else int(max_sockets),
+        c_unodes,
+        n_unl,
+        c_uoff,
+        len(c_uoff),
+        c_ureq,
+        len(c_ureq),
+    )
+    if res is None:
+        return False, None
+    if res == [-1]:
+        return True, None
+    return True, [nids[i] for i in res]
 
 
 def repair_tree_hygiene(
@@ -1270,307 +1185,14 @@ def repair_tree_hygiene(
 ) -> list[str] | None:
     """Repair a DP subtree into a strictly legal, connected, exact-budget, zero-Attribute-bloat allocation."""
     root_s = str(root)
-    adj = tg.adj
-    eff_nodes = tg.eff_nodes
-    attr_nodes = getattr(tg, "attr_nodes", None)
-    if attr_nodes is None:
-        attr_nodes = frozenset(n for n in eff_nodes if is_attribute_node(n, eff_nodes))
-    imp_nodes = getattr(tg, "important_nodes", None)
-    if imp_nodes is None:
-        imp_nodes = frozenset(
-            n for n, nd in eff_nodes.items() if nd.get("isNotable") or nd.get("isKeystone") or nd.get("isJewelSocket")
-        )
-    req_set = {str(x) for x in required_nodes} - {root_s}
-    forb_set = ({str(x) for x in forbidden_nodes} - {root_s}) - req_set
-
-    alloc = ({str(x) for x in alloc_nids} - {root_s}) - forb_set
-    # Keep only component reachable from root
-    alloc = _connected_component(alloc | {root_s}, root_s, adj) - {root_s}
-    if not req_set.issubset(alloc):
-        return None
-
-    def _nid_key(n: str) -> int:
-        return int(n) if n.isdigit() else 10**9
-
-    def _clean_hygiene_and_unlocks() -> bool:
-        nonlocal alloc
-        # Strip any unmet unlockConstraint nodes iteratively
-        while True:
-            unmet = tg.unmet_unlock_constraints(alloc | {root_s})
-            if not unmet:
-                break
-            if set(unmet.keys()) & req_set:
-                return False
-            alloc -= set(unmet.keys())
-            alloc = _connected_component(alloc | {root_s}, root_s, adj) - {root_s}
-            if not req_set.issubset(alloc):
-                return False
-
-        # Iteratively clean attribute bloat (dead-end, redundant, zero-notable-subtree attr nodes)
-        for _ in range(16):
-            hyg = audit_attribute_node_hygiene(
-                alloc, adj, eff_nodes, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
-            )
-            if hyg.is_clean:
-                return req_set.issubset(alloc)
-            bad = (set(hyg.dead_end_attrs) | set(hyg.redundant_attrs) | set(hyg.zero_notable_sub_attrs)) - req_set
-            if not bad:
-                return False
-            # Peel dead-end / zero-notable-sub attrs first, then one redundant attr at a time to preserve connectivity.
-            non_red = (set(hyg.dead_end_attrs) | set(hyg.zero_notable_sub_attrs)) - req_set
-            if non_red:
-                alloc -= non_red
-                alloc = _connected_component(alloc | {root_s}, root_s, adj) - {root_s}
-            else:
-                red_sorted = sorted(
-                    set(hyg.redundant_attrs) - req_set,
-                    key=lambda n: (node_weights.get(n, 0.0), _nid_key(n)),
-                )
-                dropped = False
-                full_cur = alloc | {root_s}
-                for r_n in red_sorted:
-                    if _is_still_connected_without(full_cur, r_n, root_s, adj):
-                        alloc.remove(r_n)
-                        dropped = True
-                        break
-                if not dropped:
-                    return False
-            # Re-check unlockConstraint iteratively after stripping
-            while True:
-                unmet = tg.unmet_unlock_constraints(alloc | {root_s})
-                if not unmet:
-                    break
-                if set(unmet.keys()) & req_set:
-                    return False
-                alloc -= set(unmet.keys())
-                alloc = _connected_component(alloc | {root_s}, root_s, adj) - {root_s}
-            if not req_set.issubset(alloc):
-                return False
-        return is_attribute_node_hygiene_clean(
-            alloc, adj, eff_nodes, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
-        ) and req_set.issubset(alloc)
-
-    if not _clean_hygiene_and_unlocks():
-        return None
-
-    # Enforce max_sockets by peeling excess removable sockets
-    if max_sockets is not None:
-        while sum(1 for n in alloc if eff_nodes.get(n, {}).get("isJewelSocket")) > max_sockets:
-            full_s = alloc | {root_s}
-            rem_socks = [
-                n
-                for n in alloc
-                if n not in req_set
-                and eff_nodes.get(n, {}).get("isJewelSocket")
-                and _is_still_connected_without(full_s, n, root_s, adj)
-            ]
-            if not rem_socks:
-                return None
-            drop_s = min(
-                rem_socks,
-                key=lambda n: (node_weights.get(n, 0.0), _nid_key(n)),
-            )
-            alloc.remove(drop_s)
-            if not _clean_hygiene_and_unlocks():
-                return None
-
-    # Trim if somehow > budget: sort candidates FIRST so we stop on the first legal drop.
-    while len(alloc) > budget:
-        full = alloc | {root_s}
-        cur_socks = sum(1 for n in alloc if eff_nodes.get(n, {}).get("isJewelSocket"))
-        deg: dict[str, int] = {}
-        for n in alloc:
-            if n in req_set or n in attr_nodes:
-                continue
-            d_n = 0
-            for nb in adj.get(n, ()):
-                if nb in full:
-                    d_n += 1
-            deg[n] = d_n
-        cands = sorted(
-            (
-                n
-                for n in deg
-                if min_sockets is None or not eff_nodes.get(n, {}).get("isJewelSocket") or cur_socks > min_sockets
-            ),
-            key=lambda n: (node_weights.get(n, 0.0), _nid_key(n)),
-        )
-        dropped_one = False
-        for n in cands:
-            dn = deg[n]
-            if dn == 0:
-                continue
-            if dn > 1 and not _is_still_connected_without(full, n, root_s, adj):
-                continue
-            rem = alloc - {n}
-            if not tg.satisfies_unlock_constraints(rem):
-                continue
-            # Fast hygiene skip: removing a degree-1 non-attribute non-important leaf whose sole neighbor
-            # is not an attribute node cannot alter any attribute node's degree, connectivity, or notables.
-            skip_hyg = False
-            if dn == 1 and n not in imp_nodes:
-                sole_nb = next((nb for nb in adj.get(n, ()) if nb in full), None)
-                if sole_nb is not None and sole_nb not in attr_nodes:
-                    skip_hyg = True
-            if not skip_hyg and not is_attribute_node_hygiene_clean(
-                rem, adj, eff_nodes, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
-            ):
-                continue
-            alloc.remove(n)
-            dropped_one = True
-            break
-        if dropped_one:
-            continue
-        if len(alloc) - budget >= 1:
-            pair_cands: list[tuple[float, tuple[int, str], tuple[int, str], str, str]] = []
-            for leaf in alloc:
-                if leaf in req_set or leaf in attr_nodes:
-                    continue
-                if (
-                    min_sockets is not None
-                    and eff_nodes.get(leaf, {}).get("isJewelSocket")
-                    and cur_socks <= min_sockets
-                ):
-                    continue
-                for a in adj.get(leaf, ()):
-                    if a not in alloc or a in req_set or a not in attr_nodes:
-                        continue
-                    cand = alloc - {a, leaf}
-                    if not req_set.issubset(cand):
-                        continue
-                    if len(_connected_component(cand | {root_s}, root_s, adj)) != len(cand) + 1:
-                        continue
-                    if not tg.satisfies_unlock_constraints(cand):
-                        continue
-                    if not is_attribute_node_hygiene_clean(
-                        cand, adj, eff_nodes, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
-                    ):
-                        continue
-                    pair_w = float(node_weights.get(a, 0.0)) + float(node_weights.get(leaf, 0.0))
-                    a_k = (int(a), "") if a.isdigit() else (10**9, a)
-                    l_k = (int(leaf), "") if leaf.isdigit() else (10**9, leaf)
-                    pair_cands.append((pair_w, a_k, l_k, a, leaf))
-            if pair_cands:
-                pair_cands.sort(key=lambda x: (x[0], x[1], x[2]))
-                _, _, _, drop_a, drop_leaf = pair_cands[0]
-                alloc.remove(drop_a)
-                alloc.remove(drop_leaf)
-                continue
-        return None
-
-    # Refill up to exact budget with highest average value-per-point adjacent 1-hop or 2..4-hop legal paths.
-    # Never pick a weak 1-hop small leaf when a 2..4-hop path achieves strictly higher average value per point,
-    # and never pick a weight <= 0 frontier node when ANY positive-value path is reachable within remaining budget!
-    while len(alloc) < budget:
-        full = alloc | {root_s}
-        rem_pts = budget - len(alloc)
-        cur_socks = sum(1 for n in alloc if eff_nodes.get(n, {}).get("isJewelSocket"))
-        frontier: set[str] = set()
-        for u in full:
-            for v in adj.get(u, ()):
-                if v not in full and v not in forb_set and v not in attr_nodes:
-                    frontier.add(v)
-        ranked_f = sorted(
-            frontier,
-            key=lambda v: (-float(node_weights.get(v, 0.0)), _nid_key(v)),
-        )
-        best_v: str | None = None
-        best_v_w = -1e18
-        fallback_v: str | None = None
-        fallback_v_w = -1e18
-        for v in ranked_f:
-            if max_sockets is not None and eff_nodes.get(v, {}).get("isJewelSocket") and cur_socks >= max_sockets:
-                continue
-            reqs_v = tg.unlock_prereqs.get(v)
-            if reqs_v and not reqs_v.issubset(alloc):
-                continue
-            deg_in = sum(1 for nb in adj.get(v, ()) if nb in full)
-            if deg_in == 1 or is_attribute_node_hygiene_clean(
-                alloc | {v}, adj, eff_nodes, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
-            ):
-                wv = float(node_weights.get(v, 0.0))
-                if wv > 0.0:
-                    best_v = v
-                    best_v_w = wv
-                    break
-                if fallback_v is None:
-                    fallback_v = v
-                    fallback_v_w = wv
-        # Compare best 1-hop frontier leaf against 2..min(rem_pts, 4)-hop paths by average value per point!
-        best_path: list[str] | None = None
-        best_path_avg = -1e18
-        best_path_key: tuple[int, tuple[int, ...]] | None = None
-        if rem_pts >= 2:
-            max_h = min(rem_pts, 4)
-            dist_h, parent_h = tg.all_shortest_paths_from(full, max_hops=max_h, node_tie_bonus=dict(node_weights))
-            # Rank 2..4-hop candidate paths by FULL path average weight (not destination weight alone).
-            path_cands: list[tuple[float, int, tuple[int, ...], list[str]]] = []
-            for tgt, h in dist_h.items():
-                if not (2 <= h <= max_h) or tgt in forb_set or tgt in attr_nodes:
-                    continue
-                path = tg.extract_new_nodes(parent_h, full, tgt)
-                if not path or len(path) > rem_pts or any(x in forb_set for x in path):
-                    continue
-                avg_w = sum(float(node_weights.get(x, 0.0)) for x in path) / float(len(path))
-                if avg_w <= 0.0 and float(node_weights.get(tgt, 0.0)) <= 0.0:
-                    continue
-                p_key = tuple(_nid_key(x) for x in path)
-                path_cands.append((avg_w, len(path), p_key, path))
-            path_cands.sort(key=lambda row: (-row[0], row[1], row[2]))
-            for avg_w, _, p_key_nodes, path in path_cands[:96]:
-                add_socks = sum(1 for x in path if eff_nodes.get(x, {}).get("isJewelSocket"))
-                if max_sockets is not None and cur_socks + add_socks > max_sockets:
-                    continue
-                if best_v is not None and avg_w <= best_v_w + 1e-12:
-                    break
-                p_key = (len(path), p_key_nodes)
-                if best_path is not None and avg_w < best_path_avg - 1e-12:
-                    break
-                if (
-                    best_path is not None
-                    and abs(avg_w - best_path_avg) <= 1e-12
-                    and best_path_key is not None
-                    and p_key >= best_path_key
-                ):
-                    continue
-                cand = alloc | set(path)
-                if not tg.satisfies_unlock_constraints(cand):
-                    continue
-                if not is_attribute_node_hygiene_clean(
-                    cand, adj, eff_nodes, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
-                ):
-                    continue
-                best_path = path
-                best_path_avg = avg_w
-                best_path_key = p_key
-        if best_v is not None:
-            if best_path is not None and best_path_avg > best_v_w + 1e-12:
-                alloc.update(best_path)
-            else:
-                alloc.add(best_v)
-            continue
-        if best_path is not None and (fallback_v is None or best_path_avg > fallback_v_w + 1e-12):
-            alloc.update(best_path)
-            continue
-        if fallback_v is None:
-            return None
-        alloc.add(fallback_v)
-
-    if len(alloc) != budget:
-        return None
-    if not req_set.issubset(alloc) or (alloc & forb_set):
-        return None
-    if min_sockets is not None and sum(1 for n in alloc if eff_nodes.get(n, {}).get("isJewelSocket")) < min_sockets:
-        return None
-    if max_sockets is not None and sum(1 for n in alloc if eff_nodes.get(n, {}).get("isJewelSocket")) > max_sockets:
-        return None
-    if not tg.is_legal_allocation(alloc | {root_s}):
-        return None
-    if not is_attribute_node_hygiene_clean(
-        alloc, adj, eff_nodes, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
-    ):
-        return None
-    return sorted(alloc, key=_nid_key)
+    handled, b_res = _repair_tree_hygiene_blood_try(
+        alloc_nids, tg, root_s, budget, node_weights, required_nodes, forbidden_nodes, max_sockets, min_sockets
+    )
+    if handled:
+        return b_res
+    raise RuntimeError(
+        f"Native Blood engine failed/unavailable for exact_tree_solver.repair_tree_hygiene (root={root_s!r})"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1621,8 +1243,8 @@ def _non_articulation_nodes(alloc: set[str], root: str, adj: Mapping[str, Sequen
     return sorted((u for u in alloc if u not in art), key=lambda s: int(s) if s.isdigit() else 10**9)
 
 
-def _nid_sort_key(s: str) -> tuple[int, int | str]:
-    return (0, int(s)) if s.isdigit() else (1, s)
+def _nid_sort_key(s: str) -> tuple[int, int, str]:
+    return nid_sort_key(s)
 
 
 def find_pendant_wheel_bccs(
@@ -1836,6 +1458,8 @@ def _find_removable_small_branches(
     node_weights: Mapping[str, float] | None = None,
 ) -> list[tuple[str, ...]]:
     """Find all removable connected leaf-branches of size ``2..max_size`` keeping ``alloc`` connected & clean."""
+    attr_ov = getattr(tg, "attr_nodes", None)
+    imp_ov = getattr(tg, "important_nodes", None)
     full = alloc | {root}
     cur_socks = sum(1 for n in alloc if tg.eff_nodes.get(n, {}).get("isJewelSocket"))
     # Build BFS spanning tree from root inside `full` to enumerate natural leaf subtrees cleanly
@@ -1877,7 +1501,9 @@ def _find_removable_small_branches(
             continue
         if not tg.satisfies_unlock_constraints(rem):
             continue
-        if not audit_attribute_node_hygiene(rem, tg.adj, tg.eff_nodes, root=root).is_clean:
+        if not audit_attribute_node_hygiene(
+            rem, tg.adj, tg.eff_nodes, root=root, attr_nodes=attr_ov, important_nodes=imp_ov
+        ).is_clean:
             continue
         key = tuple(sorted(st, key=lambda s: int(s) if s.isdigit() else 10**9))
         if key not in seen:
@@ -1888,7 +1514,8 @@ def _find_removable_small_branches(
     # by an attribute bridge node can ALWAYS be pruned together even when cycles confuse BFS subtrees!
     if max_size >= 2:
         for a in alloc:
-            if a in required_nodes or not is_attribute_node(a, tg.eff_nodes):
+            _a_is_attr = (a in attr_ov) if attr_ov is not None else is_attribute_node(a, tg.eff_nodes)
+            if a in required_nodes or not _a_is_attr:
                 continue
             for leaf in tg.adj.get(a, ()):
                 if leaf not in alloc or leaf in required_nodes or leaf == a:
@@ -1902,7 +1529,9 @@ def _find_removable_small_branches(
                 if (
                     len(_connected_component(rem | {root}, root, tg.adj)) == len(rem) + 1
                     and tg.satisfies_unlock_constraints(rem)
-                    and audit_attribute_node_hygiene(rem, tg.adj, tg.eff_nodes, root=root).is_clean
+                    and audit_attribute_node_hygiene(
+                        rem, tg.adj, tg.eff_nodes, root=root, attr_nodes=attr_ov, important_nodes=imp_ov
+                    ).is_clean
                 ):
                     key = tuple(sorted(pair_s, key=lambda s: int(s) if s.isdigit() else 10**9))
                     if key not in seen:
@@ -1915,7 +1544,7 @@ def _find_removable_small_branches(
             u
             for u in _non_articulation_nodes(alloc, root, tg.adj)
             if u not in required_nodes
-            and not is_attribute_node(u, tg.eff_nodes)
+            and not ((u in attr_ov) if attr_ov is not None else is_attribute_node(u, tg.eff_nodes))
             and tg.satisfies_unlock_constraints(alloc - {u})
         ]
         # Sort stub leaves by ascending node_weights (weakest stray leaves first!) before slicing `[:12]`
@@ -1937,7 +1566,9 @@ def _find_removable_small_branches(
                 if (
                     len(_connected_component(rem | {root}, root, tg.adj)) == len(rem) + 1
                     and tg.satisfies_unlock_constraints(rem)
-                    and audit_attribute_node_hygiene(rem, tg.adj, tg.eff_nodes, root=root).is_clean
+                    and audit_attribute_node_hygiene(
+                        rem, tg.adj, tg.eff_nodes, root=root, attr_nodes=attr_ov, important_nodes=imp_ov
+                    ).is_clean
                 ):
                     key = tuple(sorted(pair, key=lambda s: int(s) if s.isdigit() else 10**9))
                     if key not in seen:
@@ -1965,6 +1596,7 @@ def _find_connected_frontier_additions(
     max_per_size: int = 24,
 ) -> dict[int, list[tuple[str, ...]]]:
     """Find top connected multi-node frontier paths & greedy clusters of size ``2..max_size``."""
+    attr_ov = getattr(tg, "attr_nodes", None)
     full = alloc | {root}
     dist_h, parent = tg.all_shortest_paths_from(full, max_hops=max_size, node_tie_bonus=dict(node_weights))
     by_size: dict[int, list[tuple[float, tuple[str, ...]]]] = {k: [] for k in range(2, max_size + 1)}
@@ -1973,7 +1605,7 @@ def _find_connected_frontier_additions(
         if h < 2 or h > max_size or tgt in forbidden_nodes:
             continue
         nd = tg.eff_nodes.get(tgt, {})
-        if is_attribute_node(tgt, tg.eff_nodes):
+        if (tgt in attr_ov) if attr_ov is not None else is_attribute_node(tgt, tg.eff_nodes):
             continue
         path = tg.extract_new_nodes(parent, full, tgt)
         if len(path) != h or any(x in forbidden_nodes for x in path):
@@ -1997,7 +1629,7 @@ def _find_connected_frontier_additions(
                 for v, h in dist_h.items()
                 if h == 1
                 and v not in forbidden_nodes
-                and not is_attribute_node(v, tg.eff_nodes)
+                and not ((v in attr_ov) if attr_ov is not None else is_attribute_node(v, tg.eff_nodes))
                 and float(node_weights.get(v, 0.0)) > 0.0
             )
         )
@@ -2008,7 +1640,9 @@ def _find_connected_frontier_additions(
                 (
                     (-float(node_weights.get(v, 0.0)), int(v) if v.isdigit() else 10**9, v)
                     for v, h in dist_h.items()
-                    if h == 1 and v not in forbidden_nodes and not is_attribute_node(v, tg.eff_nodes)
+                    if h == 1
+                    and v not in forbidden_nodes
+                    and not ((v in attr_ov) if attr_ov is not None else is_attribute_node(v, tg.eff_nodes))
                 )
             )
             top_h1 = [v for _, _, v in hop1_any[:8]]
@@ -2033,7 +1667,9 @@ def _find_connected_frontier_additions(
                     nb
                     for u in cur_full
                     for nb in tg.adj.get(u, ())
-                    if nb not in cur_full and nb not in forbidden_nodes and not is_attribute_node(nb, tg.eff_nodes)
+                    if nb not in cur_full
+                    and nb not in forbidden_nodes
+                    and not ((nb in attr_ov) if attr_ov is not None else is_attribute_node(nb, tg.eff_nodes))
                 }
                 while len(cur_add) < max_size and fr:
                     best_nb = max(
@@ -2051,7 +1687,7 @@ def _find_connected_frontier_additions(
                         if (
                             nb2 not in cur_full
                             and nb2 not in forbidden_nodes
-                            and not is_attribute_node(nb2, tg.eff_nodes)
+                            and not ((nb2 in attr_ov) if attr_ov is not None else is_attribute_node(nb2, tg.eff_nodes))
                         ):
                             fr.add(nb2)
                     k_now = len(cur_add)
@@ -2134,8 +1770,8 @@ def enumerate_all_legal_1for1_swaps(
     for u in removable_non_art:
         u_is_sock = bool(eff_nodes.get(u, {}).get("isJewelSocket"))
         rem_minus_u = cur_set - {u}
-        u_clean = tg.satisfies_unlock_constraints(rem_minus_u) and is_attribute_node_hygiene_clean(
-            rem_minus_u, adj, eff_nodes, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
+        u_clean = tg.satisfies_unlock_constraints(rem_minus_u) and is_attribute_node_hygiene_clean_with_tg(
+            rem_minus_u, tg, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
         )
         u_nbs_set = set(adj.get(u, ()))
         for v in frontier_non_attr:
@@ -2149,14 +1785,14 @@ def enumerate_all_legal_1for1_swaps(
             if deg_v == 0:
                 continue
             reqs_v = tg.unlock_prereqs.get(v)
-            if reqs_v and not reqs_v.issubset(rem_minus_u):
+            if reqs_v and not reqs_v.issubset(rem_minus_u | {root_s}):
                 continue
             if not (u_clean and deg_v == 1 and v not in attr_nodes):
                 cand = rem_minus_u | {v}
                 if not tg.satisfies_unlock_constraints(cand):
                     continue
-                if not is_attribute_node_hygiene_clean(
-                    cand, adj, eff_nodes, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
+                if not is_attribute_node_hygiene_clean_with_tg(
+                    cand, tg, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
                 ):
                     continue
             out.append((u, v))
@@ -2199,8 +1835,8 @@ def enumerate_all_legal_1for1_swaps(
             cand = rem_minus_u | {v}
             if not tg.satisfies_unlock_constraints(cand):
                 continue
-            if not is_attribute_node_hygiene_clean(
-                cand, adj, eff_nodes, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
+            if not is_attribute_node_hygiene_clean_with_tg(
+                cand, tg, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
             ):
                 continue
             out.append((u, v))
@@ -2297,6 +1933,7 @@ def exhaustive_local_polish(
 
     for _r in range(max_rounds):
         if deadline is not None and time.perf_counter() >= deadline:
+            stats["truncated"] = 1
             break
         stats["rounds"] += 1
         cur_set = set(cur_list)
@@ -2405,6 +2042,7 @@ def exhaustive_local_polish(
 
         # --- Phase B: Exhaustive 2..max_branch_size small-branch / spur swaps ---
         if deadline is not None and time.perf_counter() >= deadline:
+            stats["truncated"] = 1
             break
         if not enable_branch_swaps or max_branch_size < 2:
             if truncated_this_round:
@@ -2458,12 +2096,15 @@ def exhaustive_local_polish(
         # Wheel-closing 2-for-2 moves: when adding a frontier node `v` (including attribute or low-`nw`
         # loop-closing nodes!) closes a loop and makes an existing attribute node `r_attr` redundant,
         # pair `(u, r_attr) -> (v, v2)` so redundant_attrs never traps a wheel!
+        _attr_ov_pol = getattr(tg, "attr_nodes", None)
         top_fr_1 = sorted(
             {
                 v
                 for u_n in full
                 for v in tg.adj.get(u_n, ())
-                if v not in full and v not in forb_set and not is_attribute_node(v, tg.eff_nodes)
+                if v not in full
+                and v not in forb_set
+                and not ((v in _attr_ov_pol) if _attr_ov_pol is not None else is_attribute_node(v, tg.eff_nodes))
             },
             key=lambda x: (-float(nw.get(x, 0.0)), int(x) if x.isdigit() else 10**9),
         )
@@ -2558,10 +2199,9 @@ def exhaustive_local_polish(
                 return
             if not tg.satisfies_unlock_constraints(cand):
                 return
-            if not is_attribute_node_hygiene_clean(
+            if not is_attribute_node_hygiene_clean_with_tg(
                 cand,
-                tg.adj,
-                tg.eff_nodes,
+                tg,
                 root=root_s,
                 attr_nodes=getattr(tg, "attr_nodes", None),
                 important_nodes=getattr(tg, "important_nodes", None),
@@ -2578,11 +2218,14 @@ def exhaustive_local_polish(
             cur_c = set(core)
             cur_full_c = cur_c | {root_s}
             cur_sc = sum(1 for x in cur_c if tg.eff_nodes.get(x, {}).get("isJewelSocket"))
+            _attr_ov_r = getattr(tg, "attr_nodes", None)
             fr_c: set[str] = {
                 nb
                 for u_c in cur_full_c
                 for nb in tg.adj.get(u_c, ())
-                if nb not in cur_full_c and nb not in blocked and not is_attribute_node(nb, tg.eff_nodes)
+                if nb not in cur_full_c
+                and nb not in blocked
+                and not ((nb in _attr_ov_r) if _attr_ov_r is not None else is_attribute_node(nb, tg.eff_nodes))
             }
             while len(cur_c) < target_size and fr_c:
                 # Filter out socket-cap or unmet-unlock frontier nodes
@@ -2608,19 +2251,31 @@ def exhaustive_local_polish(
                     cur_sc += 1
                 fr_c.discard(pick)
                 for nb2 in tg.adj.get(pick, ()):
-                    if nb2 not in cur_full_c and nb2 not in blocked and not is_attribute_node(nb2, tg.eff_nodes):
+                    if (
+                        nb2 not in cur_full_c
+                        and nb2 not in blocked
+                        and not (
+                            (nb2 in _attr_ov_r) if _attr_ov_r is not None else is_attribute_node(nb2, tg.eff_nodes)
+                        )
+                    ):
                         fr_c.add(nb2)
             return cur_c if len(cur_c) == target_size else None
 
         # Tarjan BCC pendant wheel evictions (size 5..max_wheel_size) & multi-node cycle-arc collapses
         # are reserved ahead of the branch cap so 5..12-node dead wheels and start-node loops are NEVER starved!
-        if enable_wheel_eviction and max_wheel_size >= 5 and (deadline is None or time.perf_counter() < deadline):
+        if enable_wheel_eviction and max_wheel_size >= 5:
+            if deadline is not None and time.perf_counter() >= deadline:
+                truncated_this_round = True
+                stats["truncated"] = 1
+                break
             pendant_wheels = find_pendant_wheel_bccs(
                 cur_set, root_s, tg.adj, min_size=5, max_size=max_wheel_size, node_weights=nw
             )
             wheel_cap = 16 if exhaustive_uncapped else 8
             for wh_t in pendant_wheels[:wheel_cap]:
                 if deadline is not None and time.perf_counter() >= deadline:
+                    truncated_this_round = True
+                    stats["truncated"] = 1
                     break
                 wh_s = set(wh_t)
                 if wh_s & req_set:
@@ -2667,13 +2322,19 @@ def exhaustive_local_polish(
                         if not (add_s & core_w) and not (add_s & r_set):
                             _try_register_structural_cand(core_w | add_s, "wheel")
 
-        if enable_cycle_collapse and max_cycle_arc_len >= 2 and (deadline is None or time.perf_counter() < deadline):
+        if enable_cycle_collapse and max_cycle_arc_len >= 2:
+            if deadline is not None and time.perf_counter() >= deadline:
+                truncated_this_round = True
+                stats["truncated"] = 1
+                break
             cycle_arcs = find_redundant_cycle_arcs(
                 cur_set, root_s, tg.adj, min_len=2, max_len=max_cycle_arc_len, node_weights=nw
             )
             cyc_cap = 16 if exhaustive_uncapped else 8
             for arc_t in cycle_arcs[:cyc_cap]:
                 if deadline is not None and time.perf_counter() >= deadline:
+                    truncated_this_round = True
+                    stats["truncated"] = 1
                     break
                 arc_s = set(arc_t)
                 if arc_s & req_set:
@@ -2731,10 +2392,9 @@ def exhaustive_local_polish(
                 continue
             if not tg.satisfies_unlock_constraints(cand):
                 continue
-            if not is_attribute_node_hygiene_clean(
+            if not is_attribute_node_hygiene_clean_with_tg(
                 cand,
-                tg.adj,
-                tg.eff_nodes,
+                tg,
                 root=root_s,
                 attr_nodes=getattr(tg, "attr_nodes", None),
                 important_nodes=getattr(tg, "important_nodes", None),
@@ -2780,6 +2440,46 @@ def exhaustive_local_polish(
         break
 
     return cur_list, cur_score, cur_meta, stats
+
+
+def _mask_unreachable_prereqs(ig: IndexedTreeGraph, scores: Sequence[float]) -> list[float]:
+    """Force unreachable-prerequisite sentinel (`-1`) nodes to ``-1e18`` so DP never selects them."""
+    out = list(scores)
+    for u, reqs in ig.unlock_prereqs_idx.items():
+        if -1 in reqs and 0 <= u < len(out):
+            out[u] = -1e18
+    return out
+
+
+def _prune_dp_unreachable(
+    ig: IndexedTreeGraph,
+    order: Sequence[int],
+    parent: Sequence[int],
+    scores: Sequence[float],
+    req: Sequence[int] | None = None,
+) -> tuple[list[int], list[int], list[float], list[int] | None]:
+    """Exclude `-1` unreachable-prerequisite nodes (and descendants cut off from root) from DP inputs."""
+    bad = {u for u, reqs in ig.unlock_prereqs_idx.items() if -1 in reqs and u != ig.root_idx}
+    if not bad:
+        return list(order), list(parent), list(scores), (list(req) if req is not None else None)
+    keep_order: list[int] = []
+    keep_set: set[int] = set()
+    for u in order:
+        if u in bad:
+            continue
+        pu = parent[u]
+        if pu == -1 or pu in keep_set:
+            keep_order.append(u)
+            keep_set.add(u)
+    keep_parent = list(parent)
+    for u in range(len(keep_parent)):
+        if u not in keep_set:
+            keep_parent[u] = -1
+    keep_scores = [scores[i] if i in keep_set else -1e18 for i in range(len(scores))]
+    keep_req = [req[i] if i in keep_set else 0 for i in range(len(req))] if req is not None else None
+    if req is not None and any(req[i] and i not in keep_set for i in range(len(req))):
+        return [], keep_parent, keep_scores, keep_req
+    return keep_order, keep_parent, keep_scores, keep_req
 
 
 def _build_core_first_spanning_tree(
@@ -2906,7 +2606,6 @@ def lns_ruin_and_recreate(
     max_ruins_per_round: int = 12,
     min_ruin_size: int = 4,
     max_ruin_size: int = 12,
-    use_cpp: bool = True,
     tol: float = 1e-7,
     deadline: float | None = None,
     eval_cache: dict[tuple[str, ...], tuple[float, dict[str, Any]] | None] | None = None,
@@ -3100,6 +2799,7 @@ def lns_ruin_and_recreate(
             if len(core_idxs) != len(core_s):
                 continue
             excl_idxs = {idx_graph.nid_to_idx[nid] for nid in ruin_s if nid in idx_graph.nid_to_idx}
+            excl_idxs |= {u for u, reqs in idx_graph.unlock_prereqs_idx.items() if -1 in reqs and u not in core_idxs}
 
             # Use both prize_mild and bfs on top ruins for structural diversity
             modes_r = ("prize_mild", "bfs") if r_idx_pos < 6 else ("prize_mild",)
@@ -3114,9 +2814,7 @@ def lns_ruin_and_recreate(
                     continue
                 sub_req = [1 if (g == idx_graph.root_idx or g in core_idxs) else 0 for g in sub_to_g]
                 sub_w = [base_w[g] for g in sub_to_g]
-                dp_res = solve_tree_knapsack_exact(
-                    sub_order, sub_parent, sub_w, dp_budget_incl_root, req=sub_req, use_cpp=use_cpp
-                )
+                dp_res = solve_tree_knapsack_exact(sub_order, sub_parent, sub_w, dp_budget_incl_root, req=sub_req)
                 stats["dp_runs"] += 1
                 if dp_res is None:
                     continue
@@ -3274,122 +2972,93 @@ def path_relink_elite_trees(
     if not chosen_guides:
         return best_nodes, best_score, best_meta, stats
 
-    tg_attr = getattr(tg, "attr_nodes", None)
-    tg_imp = getattr(tg, "important_nodes", None)
-
-    def _is_legal_tree(cand: set[str]) -> bool:
-        if len(cand) != budget or not req_set.issubset(cand) or (cand & forb_set):
-            return False
-        scnt = sum(1 for x in cand if tg.eff_nodes.get(x, {}).get("isJewelSocket"))
-        if max_sockets is not None and scnt > max_sockets:
-            return False
-        if min_sockets is not None and scnt < min_sockets:
-            return False
-        if len(_connected_component(cand | {root_s}, root_s, tg.adj)) != budget + 1:
-            return False
-        if not tg.satisfies_unlock_constraints(cand):
-            return False
-        return is_attribute_node_hygiene_clean(
-            cand, tg.adj, tg.eff_nodes, root=root_s, attr_nodes=tg_attr, important_nodes=tg_imp
+    _csr = _get_or_build_hygiene_csr(tg, allow_build=True)
+    if _csr is None:
+        raise RuntimeError("Blood CSR unavailable for exact_tree_solver.path_relink_elite_trees")
+    (
+        _b_n,
+        _b_nids,
+        _b_nid_to_idx,
+        _b_aoff,
+        _b_adst,
+        _b_nid_key,
+        _b_sock,
+        _b_attr,
+        _b_imp,
+        _b_unodes,
+        _b_uoff,
+        _b_ureq,
+        _b_n_unl,
+        *_b_rest,
+    ) = _csr
+    _b_root_i = _b_nid_to_idx.get(root_s)
+    if _b_nid_key is None or _b_root_i is None:
+        raise RuntimeError(
+            f"Blood CSR missing nid keys or root={root_s!r} for exact_tree_solver.path_relink_elite_trees"
         )
+    _b_req_missing = False
+    _b_req_idx: list[int] = []
+    for _rx in req_set:
+        _ri = _b_nid_to_idx.get(_rx)
+        if _ri is None:
+            _b_req_missing = True
+            break
+        _b_req_idx.append(_ri)
+    _b_forb_idx = [_b_nid_to_idx[_fx] for _fx in forb_set if _fx in _b_nid_to_idx]
+    _b_w_arr = _bb.get_pooled_f64_buf(_b_n)
+    if _b_w_arr is None or len(_b_w_arr) < _b_n:
+        raise RuntimeError("Blood pooled f64 buffer unavailable for exact_tree_solver.path_relink_elite_trees")
+    _nw_get = nw.get
+    _b_w_arr[:_b_n] = [float(_nw_get(_nid, 0.0)) for _nid in _b_nids]
+    _b_min_s = -1 if min_sockets is None else int(min_sockets)
+    _b_max_s = -1 if max_sockets is None else int(max_sockets)
 
     def _walk_trajectory(src: list[str], dst: list[str]) -> list[list[str]]:
-        src_set = set(src)
-        dst_set = set(dst)
-        cur = set(src_set)
-        traj: list[list[str]] = []
-        max_steps = len(src_set - dst_set)
-        for _ in range(max_steps):
-            if deadline is not None and time.perf_counter() >= deadline:
-                break
-            if cur == dst_set:
-                break
-            full_c = cur | {root_s}
-            add_cands = sorted(
-                (v for v in (dst_set - cur) if any(nb in full_c for nb in tg.adj.get(v, ()))),
-                key=_nid_sort_key,
-            )
-            non_art = set(_non_articulation_nodes(cur, root_s, tg.adj))
-            drop_cands = sorted((u for u in (cur - dst_set) if u in non_art and u not in req_set), key=_nid_sort_key)
-            if not add_cands:
-                break
-
-            # 1. Try best legal 1-for-1 step (cur -> dst)
-            best_1: tuple[float, tuple[int, int | str], tuple[int, int | str], str, str] | None = None
-            for v in add_cands:
-                wv = float(nw.get(v, 0.0))
-                for u in drop_cands:
-                    cand = (cur - {u}) | {v}
-                    if not _is_legal_tree(cand):
-                        continue
-                    delta = wv - float(nw.get(u, 0.0))
-                    row = (delta, _nid_sort_key(u), _nid_sort_key(v), u, v)
-                    if (
-                        best_1 is None
-                        or row[0] > best_1[0] + 1e-12
-                        or (abs(row[0] - best_1[0]) <= 1e-12 and row[1:3] < best_1[1:3])
-                    ):
-                        best_1 = row
-            if best_1 is not None:
-                _, _, _, u_pick, v_pick = best_1
-                cur = (cur - {u_pick}) | {v_pick}
-                if cur != src_set and cur != dst_set:
-                    traj.append(sorted(cur, key=_nid_sort_key))
-                continue
-
-            # 2. Fallback: legal 2-for-2 bridge move (e.g. attribute bridge + notable, or attr+leaf pair)
-            best_2: tuple[float, tuple[str, str], tuple[str, str]] | None = None
-            add_pairs: list[tuple[str, str]] = []
-            seen_ap: set[tuple[str, str]] = set()
-            dst_rem = dst_set - cur
-            for v1 in add_cands[:10]:
-                # 2-hop chain v1 -> v2 inside dst_rem (handles attr bridge v1 -> notable v2!)
-                for v2 in sorted((nb for nb in tg.adj.get(v1, ()) if nb in dst_rem and nb != v1), key=_nid_sort_key):
-                    ap = (v1, v2) if _nid_sort_key(v1) <= _nid_sort_key(v2) else (v2, v1)
-                    if ap not in seen_ap:
-                        seen_ap.add(ap)
-                        add_pairs.append(ap)
-            for i_a in range(min(len(add_cands), 8)):
-                for j_a in range(i_a + 1, min(len(add_cands), 8)):
-                    ap = (add_cands[i_a], add_cands[j_a])
-                    if ap not in seen_ap:
-                        seen_ap.add(ap)
-                        add_pairs.append(ap)
-
-            drop_pairs: list[tuple[str, str]] = []
-            seen_dp: set[tuple[str, str]] = set()
-            cur_diff = sorted((u for u in (cur - dst_set) if u not in req_set), key=_nid_sort_key)
-            # Adjacent removable pairs in cur_diff (handles attr_stem + dead_leaf!)
-            for u1 in cur_diff:
-                for u2 in tg.adj.get(u1, ()):
-                    if u2 in cur - dst_set and u2 not in req_set and u2 != u1:
-                        dp = (u1, u2) if _nid_sort_key(u1) <= _nid_sort_key(u2) else (u2, u1)
-                        if dp not in seen_dp:
-                            seen_dp.add(dp)
-                            drop_pairs.append(dp)
-            for i_d in range(min(len(drop_cands), 8)):
-                for j_d in range(i_d + 1, min(len(drop_cands), 8)):
-                    dp = (drop_cands[i_d], drop_cands[j_d])
-                    if dp not in seen_dp:
-                        seen_dp.add(dp)
-                        drop_pairs.append(dp)
-
-            for v1, v2 in add_pairs[:24]:
-                wv2 = float(nw.get(v1, 0.0)) + float(nw.get(v2, 0.0))
-                for u1, u2 in drop_pairs[:24]:
-                    cand = (cur - {u1, u2}) | {v1, v2}
-                    if not _is_legal_tree(cand):
-                        continue
-                    delta = wv2 - float(nw.get(u1, 0.0)) - float(nw.get(u2, 0.0))
-                    if best_2 is None or delta > best_2[0] + 1e-12:
-                        best_2 = (delta, (u1, u2), (v1, v2))
-            if best_2 is None:
-                break
-            _, (u1_p, u2_p), (v1_p, v2_p) = best_2
-            cur = (cur - {u1_p, u2_p}) | {v1_p, v2_p}
-            if cur != src_set and cur != dst_set:
-                traj.append(sorted(cur, key=_nid_sort_key))
-        return traj
+        if deadline is not None and time.perf_counter() >= deadline:
+            return []
+        if _b_req_missing:
+            return []
+        _src_idx: list[int] = []
+        for _x in src:
+            _xi = _b_nid_to_idx.get(_x)
+            if _xi is None:
+                return []
+            _src_idx.append(_xi)
+        _dst_idx: list[int] = []
+        for _x in dst:
+            _xi = _b_nid_to_idx.get(_x)
+            if _xi is None:
+                return []
+            _dst_idx.append(_xi)
+        _b_res = _bb.path_relink_walk_csr_blood(
+            _b_n,
+            _b_aoff,
+            len(_b_aoff),
+            _b_adst,
+            len(_b_adst),
+            _b_nid_key,
+            _b_sock,
+            _b_attr,
+            _b_imp,
+            _b_w_arr,
+            _src_idx,
+            _dst_idx,
+            _b_root_i,
+            budget,
+            _b_req_idx,
+            _b_forb_idx,
+            _b_min_s,
+            _b_max_s,
+            _b_unodes,
+            _b_n_unl,
+            _b_uoff,
+            len(_b_uoff),
+            _b_ureq,
+            len(_b_ureq),
+        )
+        if _b_res is None:
+            raise RuntimeError("Blood path_relink_walk_csr returned None")
+        return [[_b_nids[i] for i in _row] for _row in _b_res]
 
     all_trajs: list[list[list[str]]] = []
     for guide in chosen_guides:
@@ -3564,6 +3233,10 @@ def solve_global_passive_tree(
     polish_max_branch_evals: int = 80,
     polish_exhaustive_uncapped: bool = False,
     eval_batch_fn: Callable[[list[list[str]]], list[tuple[float, dict[str, Any]] | None]] | None = None,
+    make_stat_delta_batch_eval_fn: Callable[
+        [list[str]], Callable[[Sequence[Mapping[str, float]]], list[Mapping[str, float] | None]]
+    ]
+    | None = None,
     socket_radius_bonuses: Mapping[str, float] | None = None,
     socket_value_mult: float = 1.0,
     enable_trust_region: bool | None = None,
@@ -3572,7 +3245,6 @@ def solve_global_passive_tree(
     lns_max_rounds: int = 2,
     relink_max_guides: int = 4,
     seed: int = 1337,
-    use_cpp: bool = True,
     deadline: float | None = None,
 ) -> GlobalTreeSolveResult:
     """Run the full Sequential Exact Global Tree Solver over 100% of ALL reachable passive tree nodes.
@@ -3708,6 +3380,9 @@ def solve_global_passive_tree(
             )
         )
         delta_fn = make_stat_delta_eval_fn(center_nodes)
+        delta_batch_fn = (
+            make_stat_delta_batch_eval_fn(center_nodes) if make_stat_delta_batch_eval_fn is not None else None
+        )
         center_set = set(center_nodes)
         do_full_probe = it in (0, 1) or active_stat_keys is None or last_full_probe_nodes is None
         if not do_full_probe and last_full_probe_nodes is not None:
@@ -3720,9 +3395,18 @@ def solve_global_passive_tree(
             probe_set = set(active_stat_keys)
             for cn in center_nodes:
                 probe_set.update((node_stats.get(cn) or {}).keys())
+        accessed_fn = getattr(delta_fn, "accessed_tree_keys", None)
+        if isinstance(accessed_fn, set) and accessed_fn:
+            base_probe = (
+                set(probe_set)
+                if probe_set is not None
+                else {k for nid in graph.idx_to_nid for k in (node_stats.get(nid) or ())}
+            )
+            probe_set = base_probe & accessed_fn
         jacobian, _ = compute_smooth_stat_jacobian(
             node_stats,
             delta_fn,
+            eval_stat_delta_batch_fn=delta_batch_fn,
             prev_jacobian=jacobian,
             ema_alpha=ema_alpha,
             reachable_nids=graph.idx_to_nid,
@@ -3895,7 +3579,7 @@ def solve_global_passive_tree(
             else [{idx_to_nid[i]: w_vec[i] for i in range(graph.n)} for w_vec in weight_vecs]
         )
         w_maps = run_w_maps
-        packed_weight_vecs = _pack_weights_array(run_weight_vecs, graph.n) if use_cpp else None
+        packed_weight_vecs = _pack_weights_array(run_weight_vecs, graph.n)
         for mode in run_modes:
             if deadline is not None and time.perf_counter() >= deadline and (best_nodes is not None or dp_candidates):
                 break
@@ -3906,7 +3590,6 @@ def solve_global_passive_tree(
                 run_weight_vecs,
                 dp_budget_incl_root,
                 req=req_mask,
-                use_cpp=use_cpp,
                 packed_weights=packed_weight_vecs,
             )
             total_dp_runs += len(run_weight_vecs)
@@ -3953,6 +3636,7 @@ def solve_global_passive_tree(
         )
         if (
             it == 0
+            and pareto_profile != "fast"
             and can_crit
             and (not req_set or best_nodes is None or len(req_set) < budget // 2)
             and (deadline is None or time.perf_counter() < deadline)
@@ -3969,11 +3653,28 @@ def solve_global_passive_tree(
                     merged[k_d] = merged.get(k_d, 0.0) + float(v_d)
                 return _base_fn(merged)
 
+            _crit_batch_fn: Callable[[Sequence[Mapping[str, float]]], list[Mapping[str, float] | None]] | None = None
+            if delta_batch_fn is not None:
+
+                def _crit_batch_fn(
+                    dms: Sequence[Mapping[str, float]],
+                    _bf: Callable[[Sequence[Mapping[str, float]]], list[Mapping[str, float] | None]] = delta_batch_fn,
+                    _cp: Mapping[str, float] = crit_prime,
+                ) -> list[Mapping[str, float] | None]:
+                    merged_list: list[Mapping[str, float]] = []
+                    for dm in dms:
+                        merged = dict(_cp)
+                        for k_d, v_d in dm.items():
+                            merged[k_d] = merged.get(k_d, 0.0) + float(v_d)
+                        merged_list.append(merged)
+                    return _bf(merged_list)
+
             crit_probe_keys = set(active_stat_keys or ()) | set(crit_prime.keys())
             try:
                 crit_jac, _ = compute_smooth_stat_jacobian(
                     node_stats,
                     _crit_delta_fn,
+                    eval_stat_delta_batch_fn=_crit_batch_fn,
                     reachable_nids=graph.idx_to_nid,
                     probe_keys=crit_probe_keys,
                 )
@@ -4033,7 +3734,7 @@ def solve_global_passive_tree(
                 crit_wvecs_active = crit_wvecs
                 crit_wmaps = [{idx_to_nid[i]: w_vec[i] for i in range(graph.n)} for w_vec in crit_wvecs]
                 crit_wmaps_active = crit_wmaps
-                packed_crit_wvecs = _pack_weights_array(crit_wvecs, graph.n) if use_cpp else None
+                packed_crit_wvecs = _pack_weights_array(crit_wvecs, graph.n)
                 crit_ref_map_active = crit_ref_map
                 for c_mode in ("prize_mild", "prize_strong"):
                     if deadline is not None and time.perf_counter() >= deadline:
@@ -4045,7 +3746,6 @@ def solve_global_passive_tree(
                         crit_wvecs,
                         dp_budget_incl_root,
                         req=req_mask,
-                        use_cpp=use_cpp,
                         packed_weights=packed_crit_wvecs,
                     )
                     total_dp_runs += len(crit_wvecs)
@@ -4257,7 +3957,6 @@ def solve_global_passive_tree(
                     sub_weights,
                     dp_budget_incl_root,
                     req=sub_req,
-                    use_cpp=use_cpp,
                 )
                 total_union_dp_runs += len(sub_weights)
                 for res_u, w_map in zip(sub_res, recomb_w_maps, strict=True):
@@ -4418,7 +4117,6 @@ def solve_global_passive_tree(
             max_sockets=max_sockets,
             min_sockets=min_sockets,
             max_rounds=lns_max_rounds,
-            use_cpp=use_cpp,
             deadline=deadline,
             eval_cache=eval_cache,
             initial_eval=(best_score, best_meta),
@@ -4467,7 +4165,7 @@ def solve_global_passive_tree(
             "trust_region": tr_stats,
             "path_relinking": relink_totals,
             "lns": lns_stats,
-            "cpp_used": _load_exact_tree_dp_lib() is not None and use_cpp,
+            "blood_used": True,
         },
     )
 
@@ -4492,12 +4190,17 @@ class WSSplitResult:
     ws3_nodes: list[str] = field(default_factory=list)
 
 
+def _is_ascendancy_node(nd: Mapping[str, Any]) -> bool:
+    """Return True if passive node dict belongs to an Ascendancy tree."""
+    return bool(nd.get("ascendancyId") or nd.get("ascendancyName") or nd.get("isAscendancyStart"))
+
+
 def _is_ws_splittable_node(nid: str, tg: TreeGraph, forbidden: set[str]) -> bool:
     """PoE2 1.0 rule: Keystones, Jewel Sockets, Ascendancies, and forbidden/banned nodes cannot be WS-split."""
     if nid in forbidden or nid in BANNED_PLAYFEEL_KEYSTONES:
         return False
     nd = tg.eff_nodes.get(nid, {})
-    return not (nd.get("isKeystone") or nd.get("isJewelSocket") or nd.get("ascendancyId"))
+    return not (nd.get("isKeystone") or nd.get("isJewelSocket") or _is_ascendancy_node(nd))
 
 
 def _ws_split_tree_legal(
@@ -4524,7 +4227,6 @@ def _ws_split_tree_legal(
     if total_budget is not None and len(shared) + max(len(ws1), len(ws2)) > total_budget:
         return False
     adj = tg.adj
-    eff_nodes = tg.eff_nodes
     attr_nodes = getattr(tg, "attr_nodes", None)
     imp_nodes = getattr(tg, "important_nodes", None)
     if check_shared and len(_connected_component(shared | {root_s}, root_s, adj)) != len(shared) + 1:
@@ -4535,8 +4237,8 @@ def _ws_split_tree_legal(
             return False
         if not tg.satisfies_unlock_constraints(set1):
             return False
-        if not is_attribute_node_hygiene_clean(
-            set1, adj, eff_nodes, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
+        if not is_attribute_node_hygiene_clean_with_tg(
+            set1, tg, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
         ):
             return False
     if check_set2:
@@ -4545,8 +4247,8 @@ def _ws_split_tree_legal(
             return False
         if not tg.satisfies_unlock_constraints(set2):
             return False
-        if not is_attribute_node_hygiene_clean(
-            set2, adj, eff_nodes, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
+        if not is_attribute_node_hygiene_clean_with_tg(
+            set2, tg, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
         ):
             return False
     return True
@@ -4563,7 +4265,7 @@ def seed_ws_split_from_dual_dp(
     required_nodes: Iterable[str] = (),
     forbidden_nodes: Iterable[str] = (),
     spanning_mode: str = "prize_mild",
-    use_cpp: bool = True,
+    deadline: float | None = None,
 ) -> tuple[list[str], list[str], list[str]]:
     """Seed a legal ``(shared, ws1, ws2)`` weapon-set split by solving independent Clear & Boss exact DPs.
 
@@ -4573,6 +4275,8 @@ def seed_ws_split_from_dual_dp(
     ``shared | ws2`` are all connected to ``root`` and contain only splittable nodes in ``ws1`` / ``ws2``.
     """
     root_s = str(root)
+    if deadline is not None and time.perf_counter() >= deadline:
+        return [], [], []
     req_set = {str(x) for x in required_nodes} - {root_s}
     forb = (({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}) - req_set
     cw = {str(k): float(v) for k, v in clear_node_weights.items()}
@@ -4594,8 +4298,8 @@ def seed_ws_split_from_dual_dp(
     if dp_budget <= 1:
         return [], [], []
 
-    cw_vec = [cw.get(nid, 0.0) for nid in ig.idx_to_nid]
-    bw_vec = [bw.get(nid, 0.0) for nid in ig.idx_to_nid]
+    cw_vec = _mask_unreachable_prereqs(ig, [cw.get(nid, 0.0) for nid in ig.idx_to_nid])
+    bw_vec = _mask_unreachable_prereqs(ig, [bw.get(nid, 0.0) for nid in ig.idx_to_nid])
     req_mask: list[int] | None = None
     present_reqs = [ig.nid_to_idx[nid] for nid in req_set if nid in ig.nid_to_idx]
     if present_reqs and len(present_reqs) <= dp_budget - 1:
@@ -4604,11 +4308,17 @@ def seed_ws_split_from_dual_dp(
             req_mask[idx] = 1
 
     def _solve_one(scores: list[float]) -> set[str]:
+        if deadline is not None and time.perf_counter() >= deadline:
+            return set()
         order, parent = build_spanning_tree(ig, mode=spanning_mode, node_scores=scores)
-        res = solve_tree_knapsack_exact(order, parent, scores, dp_budget, req=req_mask, use_cpp=use_cpp)
+        if deadline is not None and time.perf_counter() >= deadline:
+            return set()
+        p_ord, p_par, p_sc, p_req = _prune_dp_unreachable(ig, order, parent, scores, req_mask)
+        res = solve_tree_knapsack_exact(p_ord, p_par, p_sc, dp_budget, req=p_req) if p_ord else None
         if res is None:
             order, parent = build_spanning_tree(ig, mode="bfs")
-            res = solve_tree_knapsack_exact(order, parent, scores, dp_budget, req=req_mask, use_cpp=use_cpp)
+            p_ord, p_par, p_sc, p_req = _prune_dp_unreachable(ig, order, parent, scores, req_mask)
+            res = solve_tree_knapsack_exact(p_ord, p_par, p_sc, dp_budget, req=p_req) if p_ord else None
         if res is None:
             return set()
         sel_idx, _ = res
@@ -4687,8 +4397,519 @@ def seed_ws_split_from_dual_dp(
     avail_ws_cap = min(ws_cap, max(0, budget_i - len(shared)))
     ws1 = _expand_ws(diff1 - diff2, set(), lambda v: cw.get(v, 0.0) - bw.get(v, 0.0), avail_ws_cap)
     ws2 = _expand_ws(diff2 - diff1, ws1, lambda v: bw.get(v, 0.0) - cw.get(v, 0.0), avail_ws_cap)
+    # Enforce attribute-node hygiene on shared, shared|ws1, and shared|ws2 before returning.
+    tg_attr = getattr(tg, "attr_nodes", None)
+    tg_imp = getattr(tg, "important_nodes", None)
+    if ws1 and not is_attribute_node_hygiene_clean_with_tg(
+        shared | ws1, tg, root=root_s, attr_nodes=tg_attr, important_nodes=tg_imp
+    ):
+        ws1 = set()
+    if ws2 and not is_attribute_node_hygiene_clean_with_tg(
+        shared | ws2, tg, root=root_s, attr_nodes=tg_attr, important_nodes=tg_imp
+    ):
+        ws2 = set()
+    if not is_attribute_node_hygiene_clean_with_tg(shared, tg, root=root_s, attr_nodes=tg_attr, important_nodes=tg_imp):
+        ws1 = set()
+        ws2 = set()
 
     return _slist(shared), _slist(ws1), _slist(ws2)
+
+
+def seed_ws_split_from_peel_and_dp(
+    shared_init: Sequence[str],
+    ws1_init: Sequence[str],
+    ws2_init: Sequence[str],
+    tg: TreeGraph,
+    root: str,
+    clear_node_weights: Mapping[str, float],
+    boss_node_weights: Mapping[str, float],
+    total_budget: int,
+    *,
+    max_ws_points: int = 24,
+    required_shared: Iterable[str] = (),
+    forbidden_nodes: Iterable[str] = (),
+    allow_unify_starts: bool = True,
+    ehp_node_scores: Mapping[str, float] | None = None,
+    hygiene_fn: Callable[[list[str], int, Mapping[str, float], set[str], set[str]], list[str]] | None = None,
+    deadline: float | None = None,
+) -> list[tuple[list[str], list[str], list[str]]]:
+    """Generate legal ``(shared, ws1, ws2)`` WS-split candidates by peeling low-other-loss leaves + C++ Tree-DP growth."""
+    root_s = str(root)
+    sh0 = {str(x) for x in shared_init} - {root_s}
+    w10 = {str(x) for x in ws1_init} - {root_s} - sh0
+    w20 = {str(x) for x in ws2_init} - {root_s} - sh0 - w10
+    req_sh = {str(x) for x in required_shared} - {root_s}
+    forb = (({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}) - req_sh
+    cw = {str(k): float(v) for k, v in clear_node_weights.items()}
+    bw = {str(k): float(v) for k, v in boss_node_weights.items()}
+    ehp_w = {str(k): float(v) for k, v in ehp_node_scores.items()} if ehp_node_scores else None
+    budget_i = max(0, int(total_budget))
+    ws_cap = max(0, int(max_ws_points))
+    if budget_i < 2 or ws_cap <= 0:
+        return []
+
+    def _nkey(x: str) -> tuple[int, int | str]:
+        return (0, int(x)) if x.isdigit() else (1, x)
+
+    def _slist(s: set[str]) -> list[str]:
+        return sorted(s, key=_nkey)
+
+    rev_unlock: dict[str, set[str]] = {}
+    for w_n, reqs_n in tg.unlock_prereqs.items():
+        for r_n in reqs_n:
+            rev_unlock.setdefault(r_n, set()).add(w_n)
+
+    starts: list[tuple[set[str], set[str], set[str]]] = [(sh0, w10, w20)]
+    if allow_unify_starts and (w10 or w20):
+        u1 = sh0 | w10
+        u2 = sh0 | w20
+        if len(u1) <= budget_i and u1 != sh0:
+            starts.append((u1, set(), set()))
+        if len(u2) <= budget_i and u2 != sh0 and u2 != u1:
+            starts.append((u2, set(), set()))
+
+    def _peel(
+        sh_set: set[str],
+        w1_keep: set[str],
+        w2_keep: set[str],
+        count: int,
+        for_ws: int,
+        *,
+        protect_ehp: bool = False,
+    ) -> tuple[set[str], set[str]]:
+        rem = set(sh_set)
+        peeled: set[str] = set()
+        other_ws = w2_keep if for_ws == 1 else w1_keep
+        for _ in range(max(0, int(count))):
+            na_rem = set(_non_articulation_nodes(rem, root_s, tg.adj))
+            na_other = set(_non_articulation_nodes(rem | other_ws, root_s, tg.adj)) if other_ws else None
+            cands_p: list[str] = []
+            for u in na_rem:
+                if u in req_sh or not _is_ws_splittable_node(u, tg, forb):
+                    continue
+                if na_other is not None and u not in na_other:
+                    continue
+                deps = rev_unlock.get(u)
+                if deps and any(w in rem and w != u for w in deps):
+                    continue
+                cands_p.append(u)
+            if not cands_p:
+                break
+            if protect_ehp and ehp_w is not None:
+                if for_ws == 1:
+                    u_pick = min(cands_p, key=lambda x: (ehp_w.get(x, 0.0), bw.get(x, 0.0), -cw.get(x, 0.0), _nkey(x)))
+                else:
+                    u_pick = min(cands_p, key=lambda x: (ehp_w.get(x, 0.0), cw.get(x, 0.0), -bw.get(x, 0.0), _nkey(x)))
+            elif for_ws == 1:
+                u_pick = min(cands_p, key=lambda x: (bw.get(x, 0.0), -cw.get(x, 0.0), _nkey(x)))
+            else:
+                u_pick = min(cands_p, key=lambda x: (cw.get(x, 0.0), -bw.get(x, 0.0), _nkey(x)))
+            rem.discard(u_pick)
+            peeled.add(u_pick)
+        return rem, peeled
+
+    def _peel_drop(
+        sh_set: set[str],
+        w1_keep: set[str],
+        w2_keep: set[str],
+        count: int,
+        *,
+        protect_ehp: bool = False,
+    ) -> set[str]:
+        rem = set(sh_set)
+        for _ in range(max(0, int(count))):
+            na_rem = set(_non_articulation_nodes(rem, root_s, tg.adj))
+            na_1 = set(_non_articulation_nodes(rem | w1_keep, root_s, tg.adj)) if w1_keep else None
+            na_2 = set(_non_articulation_nodes(rem | w2_keep, root_s, tg.adj)) if w2_keep else None
+            cands_d: list[str] = []
+            for u in na_rem:
+                if u in req_sh or not _is_ws_splittable_node(u, tg, forb):
+                    continue
+                if na_1 is not None and u not in na_1:
+                    continue
+                if na_2 is not None and u not in na_2:
+                    continue
+                deps = rev_unlock.get(u)
+                if deps and any(w in rem and w != u for w in deps):
+                    continue
+                cands_d.append(u)
+            if not cands_d:
+                break
+            if protect_ehp and ehp_w is not None:
+                u_pick = min(cands_d, key=lambda x: (ehp_w.get(x, 0.0), cw.get(x, 0.0) + bw.get(x, 0.0), _nkey(x)))
+            else:
+                u_pick = min(cands_d, key=lambda x: (cw.get(x, 0.0) + bw.get(x, 0.0), _nkey(x)))
+            rem.discard(u_pick)
+        return rem
+
+    _csr = _get_or_build_hygiene_csr(tg, allow_build=True)
+    if _csr is None:
+        raise RuntimeError("Blood CSR unavailable for exact_tree_solver.seed_ws_split_from_peel_and_dp")
+    (
+        _b_n,
+        _b_nids,
+        _b_nid_to_idx,
+        _b_aoff,
+        _b_adst,
+        _b_nid_key,
+        *_b_rest,
+    ) = _csr
+    _b_root_i = _b_nid_to_idx.get(root_s)
+    if _b_n <= 0 or _b_root_i is None:
+        return []
+    _unspl_all = {_nid for _nid in _b_nids if not _is_ws_splittable_node(_nid, tg, forb) and _nid != root_s}
+    _forb_base_set = forb | _unspl_all
+    _base_forb_mask = (ctypes.c_uint8 * _b_n)(
+        *(1 if (_nid in _forb_base_set and _nid != root_s) else 0 for _nid in _b_nids)
+    )
+    _cw_sc_vec = [float(cw.get(_nid, 0.0)) for _nid in _b_nids]
+    _bw_sc_vec = [float(bw.get(_nid, 0.0)) for _nid in _b_nids]
+    _cw_step_c = (ctypes.c_double * _b_n)(*(max(0.05, 1.0 - min(0.85, max(0.0, _s) * 10.0)) for _s in _cw_sc_vec))
+    _bw_step_c = (ctypes.c_double * _b_n)(*(max(0.05, 1.0 - min(0.85, max(0.0, _s) * 10.0)) for _s in _bw_sc_vec))
+    _raw_unl = getattr(tg, "unlock_prereqs", None) or {}
+    _unl_idx_map: dict[int, tuple[int, ...]] = {}
+    _root_has_bad_prereq = False
+    for _wn, _reqs_n in _raw_unl.items():
+        if not _reqs_n:
+            continue
+        _wi = _b_nid_to_idx.get(_wn)
+        if _wi is None:
+            continue
+        _r_idxs: list[int] = []
+        _missing_req = False
+        for _rn in _reqs_n:
+            _ri = _b_nid_to_idx.get(_rn)
+            if _ri is None:
+                _missing_req = True
+                break
+            _r_idxs.append(_ri)
+        if _missing_req:
+            _unl_idx_map[_wi] = (-1,)
+            if _wi == _b_root_i:
+                _root_has_bad_prereq = True
+        else:
+            _unl_idx_map[_wi] = tuple(_r_idxs)
+    _forb_u8_buf = (ctypes.c_uint8 * _b_n)()
+    _out_ord_buf = (ctypes.c_int32 * _b_n)()
+    _out_par_buf = (ctypes.c_int32 * _b_n)()
+
+    def _grow_dp(
+        base_set: set[str], blocked: set[str], weights_map: Mapping[str, float], add_k: int
+    ) -> set[str] | None:
+        if add_k <= 0:
+            return set()
+        tgt_nodes = len(base_set) + add_k
+        if ((base_set & forb) - {root_s}) or ((base_set & blocked) - {root_s}):
+            return None
+        _base_idx: list[int] = []
+        for _bn in base_set:
+            _bi = _b_nid_to_idx.get(_bn)
+            if _bi is None:
+                return None
+            _base_idx.append(_bi)
+        _w_arr = _bb.get_pooled_f64_buf(_b_n)
+        if _w_arr is None or len(_w_arr) < _b_n:
+            raise RuntimeError(
+                "Blood pooled f64 buffer unavailable for exact_tree_solver.seed_ws_split_from_peel_and_dp"
+            )
+        ctypes.memmove(_forb_u8_buf, _base_forb_mask, _b_n)
+        for _bi in _base_idx:
+            _forb_u8_buf[_bi] = 0
+        for _bl in blocked:
+            _bli = _b_nid_to_idx.get(_bl)
+            if _bli is not None:
+                _forb_u8_buf[_bli] = 1
+        _forb_u8_buf[_b_root_i] = 0
+
+        if weights_map is cw:
+            _sc_src = _cw_sc_vec
+            _base_w_c = _cw_step_c
+        elif weights_map is bw:
+            _sc_src = _bw_sc_vec
+            _base_w_c = _bw_step_c
+        else:
+            _sc_src = [float(weights_map.get(_nid, 0.0)) for _nid in _b_nids]
+            _base_w_c = (ctypes.c_double * _b_n)(*(max(0.05, 1.0 - min(0.85, max(0.0, _s) * 10.0)) for _s in _sc_src))
+        ctypes.memmove(_w_arr, _base_w_c, ctypes.sizeof(_base_w_c))
+        for _bi in _base_idx:
+            _w_arr[_bi] = 0.0
+        _w_arr[_b_root_i] = 0.0
+
+        b_span = _bb.build_spanning_tree_csr_blood(
+            _b_n,
+            _b_aoff,
+            len(_b_aoff),
+            _b_adst,
+            len(_b_adst),
+            _b_nid_key,
+            _w_arr,
+            _forb_u8_buf,
+            _b_root_i,
+            0.0,
+            None,
+            _out_ord_buf,
+            _out_par_buf,
+        )
+        if b_span is None:
+            raise RuntimeError("Blood build_spanning_tree_csr returned None")
+        _cnt, _ord_buf, _par_buf = b_span
+        if not (0 < _cnt <= _b_n):
+            return None
+        # Verify all base_set nodes were settled strictly via base_set | {root}
+        # (since base_set nodes have cost 0.0 and all others have cost >= 0.05).
+        _base_idx_set = set(_base_idx)
+        for _bi in _base_idx:
+            if _bi == _b_root_i:
+                continue
+            _pbi = int(_par_buf[_bi])
+            if _pbi < 0 or (_pbi != _b_root_i and _pbi not in _base_idx_set):
+                return None
+        _bad_idx: set[int] | None = None
+        if _unl_idx_map:
+            for _ui, _r_idxs in _unl_idx_map.items():
+                if _ui == _b_root_i:
+                    continue
+                if int(_par_buf[_ui]) < 0:
+                    continue
+                if _r_idxs == (-1,) or any(_ri != _b_root_i and int(_par_buf[_ri]) < 0 for _ri in _r_idxs):
+                    if _bad_idx is None:
+                        _bad_idx = {_ui}
+                    else:
+                        _bad_idx.add(_ui)
+        _new_of = [-1] * _b_n
+        if _bad_idx is None:
+            _orig_idx = [int(_ord_buf[_oi]) for _oi in range(_cnt)]
+            for _ni, _u in enumerate(_orig_idx):
+                _new_of[_u] = _ni
+            _m = _cnt
+            _p_par = [-1] * _m
+            for _ni in range(1, _m):
+                _pu = int(_par_buf[_orig_idx[_ni]])
+                _p_par[_ni] = _new_of[_pu] if _pu >= 0 else -1
+        else:
+            _orig_idx = []
+            _p_par = []
+            for _oi in range(_cnt):
+                _u = int(_ord_buf[_oi])
+                if _u in _bad_idx:
+                    continue
+                _pu = int(_par_buf[_u])
+                if _pu < 0:
+                    if _oi != 0:
+                        continue
+                    _np = -1
+                else:
+                    _np = _new_of[_pu]
+                    if _np < 0:
+                        continue
+                _new_of[_u] = len(_orig_idx)
+                _orig_idx.append(_u)
+                _p_par.append(_np)
+            _m = len(_orig_idx)
+        _dp_budget = min(tgt_nodes + 1, _cnt)
+        if _m <= 0 or _dp_budget <= 0 or _dp_budget > _m:
+            return None
+        _p_req = [0] * _m
+        for _bi in _base_idx:
+            _nbi = _new_of[_bi]
+            if _nbi < 0:
+                return None
+            _p_req[_nbi] = 1
+        _p_ord = list(range(_m))
+        _p_sc = [_sc_src[_u] for _u in _orig_idx]
+        if _root_has_bad_prereq and _orig_idx[0] == _b_root_i:
+            _p_sc[0] = -1e18
+        res_dp = solve_tree_knapsack_exact(_p_ord, _p_par, _p_sc, _dp_budget, req=_p_req)
+        if res_dp is None:
+            return None
+        sel_idx, _ = res_dp
+        full_t = {_b_nids[_orig_idx[_si]] for _si in sel_idx if _orig_idx[_si] != _b_root_i}
+        if hygiene_fn is not None:
+            _forb_loc = forb | (_unspl_all - base_set) | set(blocked)
+            full_t = set(hygiene_fn(_slist(full_t), tgt_nodes, weights_map, set(base_set), _forb_loc))
+        return full_t - base_set
+
+    out: list[tuple[list[str], list[str], list[str]]] = []
+    seen: set[tuple[frozenset[str], frozenset[str], frozenset[str]]] = set()
+    peel_modes: tuple[bool, ...] = (False, True) if ehp_w is not None else (False,)
+
+    def _expired() -> bool:
+        return deadline is not None and time.perf_counter() >= deadline
+
+    def _emit_peel_pair(
+        sh_s: set[str],
+        w1_s: set[str],
+        w2_s: set[str],
+        a: int,
+        b: int,
+        protect_ehp: bool,
+        order_tag: str,
+    ) -> None:
+        if _expired():
+            return
+        sh1, p1 = _peel(sh_s, w1_s, w2_s, a, for_ws=1, protect_ehp=protect_ehp)
+        sh2, p2 = _peel(sh1, w1_s | p1, w2_s, b, for_ws=2, protect_ehp=protect_ehp)
+        w1_b, w2_b = w1_s | p1, w2_s | p2
+        n1 = (budget_i - len(sh2)) - len(w1_b)
+        n2 = (budget_i - len(sh2)) - len(w2_b)
+        if len(w1_b) + max(0, n1) > ws_cap or len(w2_b) + max(0, n2) > ws_cap:
+            return
+        if order_tag == "12":
+            add1 = _grow_dp(sh2 | w1_b, w2_b, cw, n1)
+            if add1 is None:
+                return
+            w1_new = w1_b | add1
+            add2 = _grow_dp(sh2 | w2_b, w1_new, bw, n2)
+            if add2 is None:
+                return
+            w2_new = w2_b | add2
+        else:
+            add2 = _grow_dp(sh2 | w2_b, w1_b, bw, n2)
+            if add2 is None:
+                return
+            w2_new = w2_b | add2
+            add1 = _grow_dp(sh2 | w1_b, w2_new, cw, n1)
+            if add1 is None:
+                return
+            w1_new = w1_b | add1
+        if (
+            len(w1_new) > ws_cap
+            or len(w2_new) > ws_cap
+            or len(sh2) + max(len(w1_new), len(w2_new)) > budget_i
+            or (w1_new & w2_new)
+            or (sh2 & (w1_new | w2_new))
+        ):
+            return
+        key = (frozenset(sh2), frozenset(w1_new), frozenset(w2_new))
+        if key in seen:
+            return
+        seen.add(key)
+        out.append((_slist(sh2), _slist(w1_new), _slist(w2_new)))
+
+    def _emit_peel_drop(
+        sh_s: set[str],
+        w1_s: set[str],
+        w2_s: set[str],
+        add_tot: int,
+        protect_ehp: bool,
+        order_tag: str,
+    ) -> None:
+        if _expired():
+            return
+        sh_d = _peel_drop(sh_s, w1_s, w2_s, add_tot, protect_ehp=protect_ehp)
+        n1_d = (budget_i - len(sh_d)) - len(w1_s)
+        n2_d = (budget_i - len(sh_d)) - len(w2_s)
+        if not (len(sh_d) < len(sh_s) and len(w1_s) + max(0, n1_d) <= ws_cap and len(w2_s) + max(0, n2_d) <= ws_cap):
+            return
+        if order_tag == "12":
+            add1_d = _grow_dp(sh_d | w1_s, w2_s, cw, n1_d)
+            if add1_d is None:
+                return
+            w1_d = w1_s | add1_d
+            add2_d = _grow_dp(sh_d | w2_s, w1_d, bw, n2_d)
+            if add2_d is None:
+                return
+            w2_d = w2_s | add2_d
+        else:
+            add2_d = _grow_dp(sh_d | w2_s, w1_s, bw, n2_d)
+            if add2_d is None:
+                return
+            w2_d = w2_s | add2_d
+            add1_d = _grow_dp(sh_d | w1_s, w2_d, cw, n1_d)
+            if add1_d is None:
+                return
+            w1_d = w1_s | add1_d
+        if (
+            len(w1_d) > ws_cap
+            or len(w2_d) > ws_cap
+            or len(sh_d) + max(len(w1_d), len(w2_d)) > budget_i
+            or (w1_d & w2_d)
+            or (sh_d & (w1_d | w2_d))
+        ):
+            return
+        key_d = (frozenset(sh_d), frozenset(w1_d), frozenset(w2_d))
+        if key_d in seen:
+            return
+        seen.add(key_d)
+        out.append((_slist(sh_d), _slist(w1_d), _slist(w2_d)))
+
+    start_specs: list[tuple[set[str], set[str], set[str], list[int], int, set[int]]] = []
+    for sh_s, w1_s, w2_s in starts:
+        rem_ws = max(0, ws_cap - max(len(w1_s), len(w2_s)))
+        add_sizes = sorted({k for k in (4, 8, 12, 16, 20, 24, rem_ws) if 1 <= k <= rem_ws}, reverse=True)
+        if add_sizes:
+            start_specs.append((sh_s, w1_s, w2_s, add_sizes, add_sizes[0], set(add_sizes[:3])))
+
+    if start_specs:
+        # Pass 0: primary balanced split + peel-drop across ALL sizes on starts[0] so tight deadlines cover every tier.
+        sh0, w1_0, w2_0, sz0, _lg0, dr0 = start_specs[0]
+        for protect_ehp in peel_modes:
+            for add_tot in sz0:
+                if _expired():
+                    break
+                a_bal, b_bal = (add_tot // 2, add_tot - add_tot // 2) if add_tot >= 2 else (add_tot, 0)
+                _emit_peel_pair(sh0, w1_0, w2_0, a_bal, b_bal, protect_ehp, "12")
+                if add_tot in dr0:
+                    _emit_peel_drop(sh0, w1_0, w2_0, add_tot, protect_ehp, "12")
+        # Pass 1: one-sided splits across ALL sizes on starts[0].
+        for protect_ehp in peel_modes:
+            for add_tot in sz0:
+                if _expired():
+                    break
+                _emit_peel_pair(sh0, w1_0, w2_0, add_tot, 0, protect_ehp, "12")
+                _emit_peel_pair(sh0, w1_0, w2_0, 0, add_tot, protect_ehp, "12")
+        # Pass 2: primary balanced + peel-drop + one-sided splits across ALL sizes on starts[1:] unify starts.
+        for sh_s, w1_s, w2_s, add_sizes, _lg_s, drop_sizes in start_specs[1:]:
+            for protect_ehp in peel_modes:
+                for add_tot in add_sizes:
+                    if _expired():
+                        break
+                    a_bal, b_bal = (add_tot // 2, add_tot - add_tot // 2) if add_tot >= 2 else (add_tot, 0)
+                    _emit_peel_pair(sh_s, w1_s, w2_s, a_bal, b_bal, protect_ehp, "12")
+                    if add_tot in drop_sizes:
+                        _emit_peel_drop(sh_s, w1_s, w2_s, add_tot, protect_ehp, "12")
+                    _emit_peel_pair(sh_s, w1_s, w2_s, add_tot, 0, protect_ehp, "12")
+                    _emit_peel_pair(sh_s, w1_s, w2_s, 0, add_tot, protect_ehp, "12")
+        # Pass 3: secondary (1/3, 2/3) permutations and reversed "21" order on largest_sz across all starts.
+        for sh_s, w1_s, w2_s, add_sizes, largest_sz, drop_sizes in start_specs:
+            if _expired():
+                break
+            for protect_ehp in peel_modes:
+                for add_tot in add_sizes:
+                    if _expired():
+                        break
+                    if add_tot >= 3:
+                        a3 = add_tot // 3
+                        _emit_peel_pair(sh_s, w1_s, w2_s, a3, add_tot - a3, protect_ehp, "12")
+                        _emit_peel_pair(sh_s, w1_s, w2_s, add_tot - a3, a3, protect_ehp, "12")
+                    if add_tot == largest_sz:
+                        pairs_lg = [(add_tot, 0), (0, add_tot)]
+                        if add_tot >= 2:
+                            pairs_lg.append((add_tot // 2, add_tot - add_tot // 2))
+                        if add_tot >= 3:
+                            a3 = add_tot // 3
+                            pairs_lg.extend(((a3, add_tot - a3), (add_tot - a3, a3)))
+                        for a, b in dict.fromkeys(pairs_lg):
+                            _emit_peel_pair(sh_s, w1_s, w2_s, a, b, protect_ehp, "21")
+                        if add_tot in drop_sizes:
+                            _emit_peel_drop(sh_s, w1_s, w2_s, add_tot, protect_ehp, "21")
+    by_sz: dict[int, list[tuple[list[str], list[str], list[str]]]] = {}
+    for item in out:
+        by_sz.setdefault(max(len(item[1]), len(item[2])), []).append(item)
+    sizes_desc = sorted(by_sz.keys(), reverse=True)
+    interleaved: list[tuple[list[str], list[str], list[str]]] = []
+    idx = 0
+    while True:
+        added = False
+        for sz in sizes_desc:
+            bkt = by_sz[sz]
+            if idx < len(bkt):
+                interleaved.append(bkt[idx])
+                added = True
+        if not added:
+            break
+        idx += 1
+    return interleaved
 
 
 def solve_ws_split_exact(
@@ -4744,15 +4965,32 @@ def solve_ws_split_exact(
 
     ws1 = {str(x) for x in initial_ws1} - {root_s}
     ws2 = {str(x) for x in initial_ws2} - {root_s}
-    ws3_set: set[str] = ({str(x) for x in ws3_nodes} - {root_s} - ws1 - ws2) if allow_ws3 else set()
+    raw_ws3_set: set[str] = ({str(x) for x in ws3_nodes} - {root_s}) if allow_ws3 else set()
+    if allow_ws3 and (raw_ws3_set & (ws1 | ws2)):
+        raise ValueError(f"solve_ws_split_exact: ws3_nodes collides with ws1/ws2: {sorted(raw_ws3_set & (ws1 | ws2))}")
+    ws3_set: set[str] = raw_ws3_set
     shared = {str(x) for x in base_nodes} - {root_s} - ws1 - ws2 - ws3_set
     if allow_ws3 and ws3_set:
         if len(ws3_set) > max_ws_points:
             raise ValueError(
                 f"solve_ws_split_exact: len(ws3_nodes)={len(ws3_set)} exceeds max_ws_points={max_ws_points}"
             )
-        if len(_connected_component(shared | ws3_set | {root_s}, root_s, tg.adj)) != len(shared | ws3_set) + 1:
+        unspl_w3 = [u for u in ws3_set if not _is_ws_splittable_node(u, tg, forb)]
+        if unspl_w3:
+            raise ValueError(f"solve_ws_split_exact: ws3_nodes contains unsplittable nodes: {sorted(unspl_w3)}")
+        eff_w3 = shared | ws3_set
+        if len(_connected_component(eff_w3 | {root_s}, root_s, tg.adj)) != len(eff_w3) + 1:
             raise ValueError("solve_ws_split_exact: shared | ws3_nodes is not connected to root")
+        if not tg.satisfies_unlock_constraints(eff_w3):
+            raise ValueError("solve_ws_split_exact: shared | ws3_nodes violates unlock constraints")
+        if not is_attribute_node_hygiene_clean_with_tg(
+            eff_w3,
+            tg,
+            root=root_s,
+            attr_nodes=getattr(tg, "attr_nodes", None),
+            important_nodes=getattr(tg, "important_nodes", None),
+        ):
+            raise ValueError("solve_ws_split_exact: shared | ws3_nodes violates attribute node hygiene")
         forb = forb | ws3_set
     req_in_sh = req_set & shared
     req_in_ws1 = req_set & ws1
@@ -4761,6 +4999,9 @@ def solve_ws_split_exact(
         total_budget = len(shared) + max(len(ws1), len(ws2), len(ws3_set))
     else:
         total_budget = int(total_budget)
+        init_used = len(shared) + max(len(ws1), len(ws2), len(ws3_set))
+        if init_used > total_budget:
+            raise ValueError(f"solve_ws_split_exact: initial tree size {init_used} exceeds total_budget={total_budget}")
 
     def _state_key(
         sh: set[str], w1: set[str], w2: set[str]
@@ -4824,6 +5065,7 @@ def solve_ws_split_exact(
         Compares 1-hop vs 2-hop paths by average value per point (`sum(path_w) / len(path)`) so WS
         branches reach high-value 2-hop notables instead of allocating stray low-value 1-hop dead spurs.
         """
+        _attr_ov_ws = getattr(tg, "attr_nodes", None)
         cur = set(base_tree) | {root_s}
         added: list[str] = []
         weights = cw if target_ws == 1 else bw
@@ -4845,7 +5087,7 @@ def solve_ws_split_exact(
                     if reqs_v and not reqs_v.issubset(cur):
                         continue
                     hop1_cands.append(v)
-                    if is_attribute_node(v, tg.eff_nodes):
+                    if (v in _attr_ov_ws) if _attr_ov_ws is not None else is_attribute_node(v, tg.eff_nodes):
                         continue
                     w_v = float(weights.get(v, 0.0))
                     if w_v <= 0.0:
@@ -4859,7 +5101,7 @@ def solve_ws_split_exact(
             best_2_key: tuple[float, tuple[int, int | str], tuple[int, int | str]] | None = None
             if rem_slots >= 2:
                 for m in hop1_cands:
-                    m_is_attr = is_attribute_node(m, tg.eff_nodes)
+                    m_is_attr = (m in _attr_ov_ws) if _attr_ov_ws is not None else is_attribute_node(m, tg.eff_nodes)
                     w_m = float(weights.get(m, 0.0))
                     cur_m = cur | {m}
                     for v2 in tg.adj.get(m, ()):
@@ -4867,7 +5109,7 @@ def solve_ws_split_exact(
                             continue
                         if not _is_ws_splittable_node(v2, tg, forb):
                             continue
-                        if is_attribute_node(v2, tg.eff_nodes):
+                        if (v2 in _attr_ov_ws) if _attr_ov_ws is not None else is_attribute_node(v2, tg.eff_nodes):
                             continue
                         if m_is_attr and not tg.eff_nodes.get(v2, {}).get("isNotable"):
                             continue
@@ -4882,10 +5124,9 @@ def solve_ws_split_exact(
                             continue
                         k2 = (-avg2, _nkey(m), _nkey(v2))
                         if best_2_key is None or k2 < best_2_key:
-                            if m_is_attr and not is_attribute_node_hygiene_clean(
+                            if m_is_attr and not is_attribute_node_hygiene_clean_with_tg(
                                 (cur_m | {v2}) - {root_s},
-                                tg.adj,
-                                tg.eff_nodes,
+                                tg,
                                 root=root_s,
                                 attr_nodes=getattr(tg, "attr_nodes", None),
                                 important_nodes=getattr(tg, "important_nodes", None),
@@ -4898,7 +5139,7 @@ def solve_ws_split_exact(
             best_3_key: tuple[float, tuple[int, int | str], tuple[int, int | str], tuple[int, int | str]] | None = None
             if rem_slots >= 3:
                 for m1 in hop1_cands:
-                    m1_attr = is_attribute_node(m1, tg.eff_nodes)
+                    m1_attr = (m1 in _attr_ov_ws) if _attr_ov_ws is not None else is_attribute_node(m1, tg.eff_nodes)
                     w_m1 = float(weights.get(m1, 0.0))
                     cur_m1 = cur | {m1}
                     for m2 in tg.adj.get(m1, ()):
@@ -4909,7 +5150,9 @@ def solve_ws_split_exact(
                         reqs_m2 = tg.unlock_prereqs.get(m2)
                         if reqs_m2 and not reqs_m2.issubset(cur_m1):
                             continue
-                        m2_attr = is_attribute_node(m2, tg.eff_nodes)
+                        m2_attr = (
+                            (m2 in _attr_ov_ws) if _attr_ov_ws is not None else is_attribute_node(m2, tg.eff_nodes)
+                        )
                         w_m2 = float(weights.get(m2, 0.0))
                         cur_m12 = cur_m1 | {m2}
                         for v3 in tg.adj.get(m2, ()):
@@ -4917,7 +5160,7 @@ def solve_ws_split_exact(
                                 continue
                             if not _is_ws_splittable_node(v3, tg, forb):
                                 continue
-                            if is_attribute_node(v3, tg.eff_nodes):
+                            if (v3 in _attr_ov_ws) if _attr_ov_ws is not None else is_attribute_node(v3, tg.eff_nodes):
                                 continue
                             if (m1_attr or m2_attr) and not tg.eff_nodes.get(v3, {}).get("isNotable"):
                                 continue
@@ -4932,10 +5175,9 @@ def solve_ws_split_exact(
                                 continue
                             k3 = (-avg3, _nkey(m1), _nkey(m2), _nkey(v3))
                             if best_3_key is None or k3 < best_3_key:
-                                if (m1_attr or m2_attr) and not is_attribute_node_hygiene_clean(
+                                if (m1_attr or m2_attr) and not is_attribute_node_hygiene_clean_with_tg(
                                     (cur_m12 | {v3}) - {root_s},
-                                    tg.adj,
-                                    tg.eff_nodes,
+                                    tg,
                                     root=root_s,
                                     attr_nodes=getattr(tg, "attr_nodes", None),
                                     important_nodes=getattr(tg, "important_nodes", None),
@@ -5091,6 +5333,7 @@ def solve_ws_split_exact(
         set2 = shared | ws2
         full1 = set1 | {root_s}
         full2 = set2 | {root_s}
+        _attr_ov_f = getattr(tg, "attr_nodes", None)
         front1 = {
             v
             for u in full1
@@ -5098,7 +5341,7 @@ def solve_ws_split_exact(
             if v not in full1
             and v not in ws2
             and _is_ws_splittable_node(v, tg, forb)
-            and not is_attribute_node(v, tg.eff_nodes)
+            and not ((v in _attr_ov_f) if _attr_ov_f is not None else is_attribute_node(v, tg.eff_nodes))
         }
         front2 = {
             v
@@ -5107,15 +5350,20 @@ def solve_ws_split_exact(
             if v not in full2
             and v not in ws1
             and _is_ws_splittable_node(v, tg, forb)
-            and not is_attribute_node(v, tg.eff_nodes)
+            and not ((v in _attr_ov_f) if _attr_ov_f is not None else is_attribute_node(v, tg.eff_nodes))
         }
 
         # Compute non-articulation sets ONCE per round directly on `shared`, `set1`, `set2` so `[:leaf_cap]`
         # is never wasted on illegal shared articulation points and membership checks stay O(1)!
+        _ws3_prereqs: set[str] = set()
+        if allow_ws3 and ws3_set:
+            _up_map = getattr(tg, "unlock_prereqs", {})
+            for _wn3 in ws3_set:
+                _ws3_prereqs.update(_up_map.get(_wn3, ()))
         sh_non_art_set = {
             u
             for u in _non_articulation_nodes(shared, root_s, tg.adj)
-            if u not in req_set and _is_ws_splittable_node(u, tg, forb)
+            if u not in req_set and u not in _ws3_prereqs and _is_ws_splittable_node(u, tg, forb)
         }
         set1_non_art = set(_non_articulation_nodes(set1, root_s, tg.adj))
         set2_non_art = set(_non_articulation_nodes(set2, root_s, tg.adj))
@@ -5275,8 +5523,16 @@ def solve_ws_split_exact(
                     return False
                 if len(n_sh) + max(len(n_w1), len(n_w2), len(ws3_set)) > total_budget:
                     return False
-                if c_sh and len(_connected_component(n_sh | ws3_set | {root_s}, root_s, tg.adj)) != (
-                    len(n_sh | ws3_set) + 1
+                if c_sh and (
+                    len(_connected_component(n_sh | ws3_set | {root_s}, root_s, tg.adj)) != (len(n_sh | ws3_set) + 1)
+                    or not tg.satisfies_unlock_constraints(n_sh | ws3_set)
+                    or not is_attribute_node_hygiene_clean_with_tg(
+                        n_sh | ws3_set,
+                        tg,
+                        root=root_s,
+                        attr_nodes=getattr(tg, "attr_nodes", None),
+                        important_nodes=getattr(tg, "important_nodes", None),
+                    )
                 ):
                     return False
             return _ws_split_tree_legal(
@@ -5413,7 +5669,6 @@ def solve_nested_progression_dp(
     max_sockets_by_stage: Mapping[str, int] | None = None,
     forbidden_nodes: Iterable[str] = (),
     coupling_bonus: float = 0.02,
-    use_cpp: bool = True,
     seed: int = 20261226,
 ) -> NestedProgressionResult:
     """Exact C++17 nested multi-stage DP over ALL reachable nodes driven by real-simulator Jacobians.
@@ -5522,14 +5777,10 @@ def solve_nested_progression_dp(
                     ri = graph.nid_to_idx.get(rn)
                     if ri is not None:
                         req_mask[ri] = 1
-                res = solve_tree_knapsack_exact(
-                    order,
-                    parent,
-                    weights_vec,
-                    budget + 1,
-                    req=req_mask,
-                    use_cpp=use_cpp,
+                p_ord_s, p_par_s, p_sc_s, p_req_s = _prune_dp_unreachable(
+                    graph, order, parent, _mask_unreachable_prereqs(graph, weights_vec), req_mask
                 )
+                res = solve_tree_knapsack_exact(p_ord_s, p_par_s, p_sc_s, budget + 1, req=p_req_s) if p_ord_s else None
                 dp_runs += 1
                 if res is None:
                     ok_chain = False
@@ -5594,3 +5845,8 @@ def solve_nested_progression_dp(
         act6_to_early_removals=best_rem,
         stats={"dp_runs": dp_runs, "chains_evaluated": chains_evaled, "unique_stage_evals": len(stage_eval_cache)},
     )
+
+
+# ---------------------------------------------------------------------------
+# Wave 23: Dynamic Socket Re-Pricing, 2-Opt/3-Star Steiner Moves, WS3 & Per-WS Attrs
+# ---------------------------------------------------------------------------

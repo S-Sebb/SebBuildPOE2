@@ -341,6 +341,7 @@ _OFFENCE_KEY_WEIGHT: dict[str, float] = {
     "inc_dmg_per_curse_on_you": 0.45,
     "inc_dmg_vs_demons_undead": 0.25,
     "inc_dmg_per_15_str": 6.0,
+    "as_per_20_dex_cap12": 14.0,
     "inc_dmg_per_5_lowest_attr": 5.0,
     "inc_atk_per_glory_consumed": 4.0,
     "inc_dmg_recent_crit_8s": 0.75,
@@ -651,6 +652,9 @@ _SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "mana_flask_persists_at_full": 12.0,
     "flask_mana_rec_inc": 0.65,
     "flask_life_rec_inc": 0.65,
+    "flask_life_rec_rate_inc": 0.65,
+    "flask_mana_rec_rate_inc": 0.65,
+    "flask_recovery_rate_inc": 0.65,
     "flask_rec_inc": 0.65,
     "more_flask_recovery_pct": 0.90,
     "flask_mana_rec_to_life_pct": 0.45,
@@ -817,6 +821,7 @@ _CONDITIONAL_KEY_WEIGHT: dict[str, float] = {
     "es_recharge_delay_flat_red_on_stealth": 8.0,
     "helmet_armour_bleed_immune": 6.0,
     "helmet_ev_poison_immune": 6.0,
+    "bleed_immune_while_archon": 8.0,
     "dot_taken_red_pct_recent": 0.40,
     "dot_taken_red_pct": 0.60,
     "hit_dmg_taken_less_while_dodge_rolling": 0.35,
@@ -833,6 +838,7 @@ _CONDITIONAL_KEY_WEIGHT: dict[str, float] = {
     "stun_threshold_if_not_stunned_recently": 0.30,
     "phys_prevented_es_recoup_per_power": 0.45,
     "global_defences_channelling_pct": 0.45,
+    "phased_form_initial_less_dmg_pct": 0.45,
 }
 
 _CONDITIONAL_OFFENCE_KEY_WEIGHT: dict[str, float] = {
@@ -844,6 +850,12 @@ _CONDITIONAL_OFFENCE_KEY_WEIGHT: dict[str, float] = {
     "hits_cannot_be_evaded_vs_heavy_stunned": 6.0,
     "crit_multi_while_readied": 0.55,
     "crit_multi_no_recent_crit": 0.45,
+    "crit_multi_ambushing": 0.50,
+    "as_while_not_low_mana": 1.1,
+    "buried_blade_presence_dmg": 0.45,
+    "buried_blade_presence_light_dmg": 0.45,
+    "buried_blade_presence_shock_mag": 0.55,
+    "inc_melee_if_proj_hit_8s": 0.45,
     "crit_multi_enemy_exited_presence_recently": 0.40,
     "crit_multi_vs_bleeding": 0.45,
     "as_if_hit_recently": 0.65,
@@ -890,6 +902,21 @@ _CONDITIONAL_OFFENCE_KEY_WEIGHT: dict[str, float] = {
     "inc_generic_dmg_while_ignited": 0.15,
     "attack_speed_while_leeching": 0.80,
     "inc_dmg_while_leeching": 0.35,
+    "crit_multi_vs_stunned": 0.35,
+    "crit_chance_per_blue_support": 0.25,
+    "skill_speed_per_green_support": 0.85,
+    "skill_speed_open_weakness_presence": 0.55,
+    "minion_as_per_rage": 0.10,
+    "minion_attack_speed": 0.10,
+    "attack_dmg_vs_bleeding": 0.30,
+    "extra_phys_cold_vs_dazed": 0.40,
+    "extra_phys_light_vs_dazed": 0.40,
+    "immob_buildup_scoped_cond": 0.15,
+    "stun_buildup_scoped_cond": 0.15,
+    "maim_vs_bleeding_chance": 0.15,
+    "aggravate_bleed_chance": 0.25,
+    "parry_stun_buildup_inc": 0.15,
+    "ballista_attack_speed": 0.10,
 }
 
 _CONDITIONAL_SUSTAIN_KEY_WEIGHT: dict[str, float] = {
@@ -914,6 +941,8 @@ _CONDITIONAL_SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "inc_life_regen_rate_low_life": 0.25,
     "life_recover_pct_on_mana_flask": 1.2,
     "life_recover_pct_on_heavy_stun": 0.35,
+    "life_recover_pct_on_banner": 0.35,
+    "mana_recover_pct_on_banner": 0.30,
     "life_on_kill_recent_lflask_8s": 1.2,
     "mana_recover_pct_on_charm": 1.2,
     "mana_pct_if_blue_supports": 0.60,
@@ -927,6 +956,12 @@ _CONDITIONAL_SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "mana_flask_low_charges_per_s": 10.0,
     "mana_cost_converted_to_life_if_life_flask_recent": 0.20,
     "mana_cost_eff_low_mana": 0.40,
+    "spirit_res_eff_per_idol": 0.40,
+    "minion_res_eff": 0.10,
+    "companion_res_eff": 0.10,
+    "companion_res_eff_more": 0.15,
+    "totem_cost_eff": 0.10,
+    "totem_mana_cost_eff": 0.10,
 }
 
 _CONDITIONAL_UTILITY_KEY_WEIGHT: dict[str, float] = {
@@ -972,6 +1007,22 @@ _DOWNSIDE_KEY_WEIGHT: dict[str, float] = {
     "mana_cost_inc": 0.65,
     "life_cost_inc": 0.65,
     "reduced_armour_evasion_and_energy_shield": 2.2,
+    "lose_defiler_on_phys_hit": 10.0,
+    "less_armour_evasion_and_energy_shield": 2.6,
+    "less_armour_and_evasion_rating": 1.8,
+    "less_maximum_life": 2.2,
+    "less_maximum_mana": 1.2,
+    "less_maximum_energy_shield": 2.0,
+    "less_attributes": 1.6,
+    "less_armour": 1.2,
+    "less_evasion_rating": 1.2,
+    "less_mana_recovery_rate": 1.5,
+    "less_life_recovery_from_flasks": 1.2,
+    "less_life_leech_speed_pct": 1.0,
+    "less_magnitude_of_shock_you_inflict": 0.8,
+    "less_magnitude_of_chill_you_inflict": 0.6,
+    "minus_all_elemental_res_per_non_idol_augment": 0.90,
+    "delayed_hit_damage_taken_pct": 0.60,
 }
 
 
@@ -1338,8 +1389,331 @@ def is_attribute_node(nid: str, raw_nodes: Mapping[str, Mapping[str, object]]) -
     return nd.get("name") == "Attribute" or bool(nd.get("isGenericAttribute"))
 
 
+from sebbuild_poe2.core.tree_graph import nid_sort_key
+
+
 def _node_sort_key(nid: str) -> tuple[int, int, str]:
-    return (0, int(nid), "") if nid.isdigit() else (1, 0, nid)
+    return nid_sort_key(nid)
+
+
+def _get_or_build_hygiene_csr(tg: object, *, allow_build: bool = True) -> tuple | None:
+    """Return cached CSR arrays for Blood `tree_engine` ops on ``tg`` (O(1) hit when ``_graph_token`` is present)."""
+    import ctypes
+
+    adj = getattr(tg, "adj", None)
+    eff_nodes = getattr(tg, "eff_nodes", None)
+    if adj is None or eff_nodes is None:
+        return None
+    unl_prereqs = getattr(tg, "unlock_prereqs", None)
+    if unl_prereqs is None:
+        unl_prereqs = {}
+
+    tok = getattr(tg, "_graph_token", None)
+    raw_attr_ov = getattr(tg, "attr_nodes", None)
+    raw_imp_ov = getattr(tg, "important_nodes", None)
+    cache = getattr(tg, "_hygiene_csr_cache", None)
+
+    if tok is not None:
+        if cache is not None and len(cache) == 25:
+            (
+                n_c,
+                _nids_c,
+                _nid_to_idx_c,
+                _c_aoff,
+                _c_adst,
+                _c_nid_key,
+                _c_sock,
+                _c_attr,
+                _c_imp,
+                _c_unodes,
+                _c_uoff,
+                _c_ureq,
+                _n_unl_c,
+                adj_ref_c,
+                eff_ref_c,
+                unl_ref_c,
+                _adj_sig_c,
+                _eff_sig_c,
+                _unl_sig_c,
+                attr_raw_c,
+                attr_ov_c,
+                imp_raw_c,
+                imp_ov_c,
+                tok_c,
+                _branch_forb_c,
+            ) = cache
+            if (
+                tok_c is not None
+                and tok == tok_c
+                and adj is adj_ref_c
+                and eff_nodes is eff_ref_c
+                and unl_prereqs is unl_ref_c
+                and len(eff_nodes) == n_c
+            ):
+                attr_ok = raw_attr_ov is attr_raw_c or (
+                    (frozenset(str(x) for x in raw_attr_ov) if raw_attr_ov is not None else None) == attr_ov_c
+                )
+                imp_ok = attr_ok and (
+                    raw_imp_ov is imp_raw_c
+                    or (frozenset(str(x) for x in raw_imp_ov) if raw_imp_ov is not None else None) == imp_ov_c
+                )
+                if imp_ok:
+                    return cache
+        if not allow_build:
+            return None
+        cur_adj_sig = None
+        cur_eff_sig = None
+        cur_unl_sig = None
+        cur_attr_ov = frozenset(str(x) for x in raw_attr_ov) if raw_attr_ov is not None else None
+        cur_imp_ov = frozenset(str(x) for x in raw_imp_ov) if raw_imp_ov is not None else None
+    else:
+        if not allow_build and cache is None:
+            return None
+        cur_attr_ov = frozenset(str(x) for x in raw_attr_ov) if raw_attr_ov is not None else None
+        cur_imp_ov = frozenset(str(x) for x in raw_imp_ov) if raw_imp_ov is not None else None
+        cur_adj_sig = tuple(
+            (u, v if isinstance(v, tuple) else (tuple(v) if isinstance(v, list) else frozenset(v)))
+            for u, v in adj.items()
+        )
+        cur_eff_sig = tuple(
+            (
+                k,
+                nd.get("name"),
+                bool(nd.get("isGenericAttribute")),
+                bool(nd.get("isJewelSocket")),
+                bool(nd.get("isNotable")),
+                bool(nd.get("isKeystone")),
+                bool(nd.get("ascendancyId") or nd.get("ascendancyName") or nd.get("isAscendancyStart")),
+                tuple(nd.get("stats") or ()),
+            )
+            for k, nd in eff_nodes.items()
+        )
+        cur_unl_sig = tuple((str(k), frozenset(str(r) for r in v)) for k, v in unl_prereqs.items())
+        if cache is not None and len(cache) == 25:
+            (
+                n_c,
+                _nids_c,
+                _nid_to_idx_c,
+                _c_aoff,
+                _c_adst,
+                _c_nid_key,
+                _c_sock,
+                _c_attr,
+                _c_imp,
+                _c_unodes,
+                _c_uoff,
+                _c_ureq,
+                _n_unl_c,
+                adj_ref_c,
+                eff_ref_c,
+                unl_ref_c,
+                adj_sig_c,
+                eff_sig_c,
+                unl_sig_c,
+                _attr_raw_c,
+                attr_ov_c,
+                _imp_raw_c,
+                imp_ov_c,
+                tok_c,
+                _branch_forb_c,
+            ) = cache
+            if (
+                tok_c is None
+                and adj is adj_ref_c
+                and eff_nodes is eff_ref_c
+                and unl_prereqs is unl_ref_c
+                and len(eff_nodes) == n_c
+                and cur_adj_sig == adj_sig_c
+                and cur_eff_sig == eff_sig_c
+                and cur_unl_sig == unl_sig_c
+                and cur_attr_ov == attr_ov_c
+                and cur_imp_ov == imp_ov_c
+            ):
+                return cache
+        if not allow_build:
+            return None
+
+    nids = list(eff_nodes.keys())
+    n = len(nids)
+    if n <= 0:
+        return None
+    nid_to_idx = {nid: i for i, nid in enumerate(nids)}
+    a_off = [0]
+    a_dst: list[int] = []
+    for nid in nids:
+        for nb in adj.get(nid, ()):
+            nb_i = nid_to_idx.get(nb)
+            if nb_i is not None:
+                a_dst.append(nb_i)
+        a_off.append(len(a_dst))
+    c_aoff = (ctypes.c_int32 * len(a_off))(*a_off)
+    c_adst = (ctypes.c_int32 * max(1, len(a_dst)))(*(a_dst or [0]))
+    if all(isinstance(x, str) and x.isascii() and x.isdigit() and int(x) <= 0x7FFF_FFFF for x in nids):
+        c_nid_key: object = (ctypes.c_int32 * n)(*(int(x) for x in nids))
+    else:
+        c_nid_key = None
+    c_sock = (ctypes.c_uint8 * n)(*(1 if eff_nodes.get(x, {}).get("isJewelSocket") else 0 for x in nids))
+    attr_set = cur_attr_ov
+    if attr_set is None:
+        attr_set = frozenset(x for x in nids if is_attribute_node(x, eff_nodes))
+    imp_set = cur_imp_ov
+    if imp_set is None:
+        imp_set = frozenset(
+            x for x, nd in eff_nodes.items() if nd.get("isNotable") or nd.get("isKeystone") or nd.get("isJewelSocket")
+        )
+    c_attr = (ctypes.c_uint8 * n)(*(1 if x in attr_set else 0 for x in nids))
+    c_imp = (ctypes.c_uint8 * n)(*(1 if x in imp_set else 0 for x in nids))
+    branch_forb_idx = tuple(
+        i
+        for i, x in enumerate(nids)
+        if (nd := eff_nodes.get(x, {}))
+        and (nd.get("isKeystone") or nd.get("ascendancyId") or nd.get("ascendancyName") or nd.get("isAscendancyStart"))
+    )
+    u_nodes: list[int] = []
+    u_off: list[int] = [0]
+    u_req: list[int] = []
+    for un_s, reqs in unl_prereqs.items():
+        un_i = nid_to_idx.get(str(un_s))
+        if un_i is None or not reqs:
+            continue
+        u_nodes.append(un_i)
+        for r in reqs:
+            ri = nid_to_idx.get(str(r))
+            u_req.append(-1 if ri is None else ri)
+        u_off.append(len(u_req))
+    n_unl = len(u_nodes)
+    c_unodes = (ctypes.c_int32 * max(1, n_unl))(*(u_nodes or [0]))
+    c_uoff = (ctypes.c_int32 * len(u_off))(*u_off)
+    c_ureq = (ctypes.c_int32 * max(1, len(u_req)))(*(u_req or [0]))
+    cache = (
+        n,
+        nids,
+        nid_to_idx,
+        c_aoff,
+        c_adst,
+        c_nid_key,
+        c_sock,
+        c_attr,
+        c_imp,
+        c_unodes,
+        c_uoff,
+        c_ureq,
+        n_unl,
+        adj,
+        eff_nodes,
+        unl_prereqs,
+        cur_adj_sig,
+        cur_eff_sig,
+        cur_unl_sig,
+        raw_attr_ov,
+        cur_attr_ov,
+        raw_imp_ov,
+        cur_imp_ov,
+        tok,
+        branch_forb_idx,
+    )
+    try:
+        object.__setattr__(tg, "_hygiene_csr_cache", cache)
+    except (AttributeError, TypeError):
+        pass
+    return cache
+
+
+def is_attribute_node_hygiene_clean_with_tg(
+    alloc_nodes: Iterable[str],
+    tg: object,
+    *,
+    root: str = "50986",
+    attr_nodes: frozenset[str] | set[str] | None = None,
+    important_nodes: frozenset[str] | set[str] | None = None,
+) -> bool:
+    """CSR-accelerated Blood equivalent of ``is_attribute_node_hygiene_clean`` using ``tg._hygiene_csr_cache``."""
+    from sebbuild_poe2.core import _blood_bridge as _bb
+
+    adj = tg.adj  # type: ignore[attr-defined]
+    eff_nodes = tg.eff_nodes  # type: ignore[attr-defined]
+    tg_attr = getattr(tg, "attr_nodes", None)
+    tg_imp = getattr(tg, "important_nodes", None)
+    use_attr = attr_nodes if attr_nodes is not None else tg_attr
+    use_imp = important_nodes if important_nodes is not None else tg_imp
+
+    if not eff_nodes:
+        return True
+    cache = _get_or_build_hygiene_csr(tg, allow_build=True)
+    if cache is None:
+        raise RuntimeError("Failed to build CSR cache for tree_audit.is_attribute_node_hygiene_clean_with_tg")
+    (
+        n,
+        _nids,
+        nid_to_idx,
+        c_aoff,
+        c_adst,
+        _c_nid_key,
+        _c_sock,
+        c_attr,
+        c_imp,
+        _c_unodes,
+        _c_uoff,
+        _c_ureq,
+        _n_unl,
+        _adj_ref,
+        _eff_ref,
+        _unl_ref,
+        _adj_sig,
+        _eff_sig,
+        _unl_sig,
+        attr_raw_c,
+        attr_ov_c,
+        imp_raw_c,
+        imp_ov_c,
+        _tok_c,
+        _branch_forb_c,
+    ) = cache
+    root_s = str(root)
+    root_i = nid_to_idx.get(root_s)
+    attr_match = (
+        (attr_nodes is None) or (attr_nodes is attr_raw_c) or (frozenset(str(x) for x in attr_nodes) == attr_ov_c)
+    )
+    imp_match = (
+        (important_nodes is None)
+        or (important_nodes is imp_raw_c)
+        or (frozenset(str(x) for x in important_nodes) == imp_ov_c)
+    )
+    if root_i is not None and attr_match and imp_match:
+        alloc_idx: list[int] = []
+        all_mapped = True
+        for x in alloc_nodes:
+            xs = x if isinstance(x, str) else str(x)
+            if xs == root_s:
+                continue
+            xi = nid_to_idx.get(xs)
+            if xi is None:
+                all_mapped = False
+                break
+            alloc_idx.append(xi)
+        if all_mapped:
+            res = _bb.is_attr_hygiene_clean_csr_blood(
+                n,
+                c_aoff,
+                len(c_aoff),
+                c_adst,
+                len(c_adst),
+                c_attr,
+                c_imp,
+                alloc_idx,
+                root_i,
+            )
+            if res is None:
+                raise RuntimeError("Blood is_attr_hygiene_clean_csr returned None")
+            return res
+    return is_attribute_node_hygiene_clean(
+        alloc_nodes,
+        adj,
+        eff_nodes,
+        root=root,
+        attr_nodes=use_attr,
+        important_nodes=use_imp,
+    )
 
 
 def is_attribute_node_hygiene_clean(
@@ -1356,7 +1730,12 @@ def is_attribute_node_hygiene_clean(
     Skips ``is_attribute_node`` dict lookups when ``attr_nodes`` is supplied, exits immediately on
     any attribute node with induced degree ``<= 1`` before running Tarjan DFS, and avoids sorting.
     """
-    alloc_set = set(alloc_nodes) if isinstance(alloc_nodes, (set, frozenset)) else {str(n) for n in alloc_nodes}
+    root = str(root)
+    alloc_set = (
+        set(alloc_nodes)
+        if (isinstance(alloc_nodes, (set, frozenset)) and all(isinstance(n, str) for n in alloc_nodes))
+        else {str(n) for n in alloc_nodes}
+    )
     alloc_set.discard(root)
     if attr_nodes is not None:
         attr_set = alloc_set & attr_nodes
@@ -1441,11 +1820,20 @@ def is_attribute_node_hygiene_clean(
                 return False
         return True
 
-    # Degenerate disconnected `s`: exact induced-subgraph check matching `audit_attribute_node_hygiene`.
+    # Degenerate disconnected `s`: check each unreachable attribute node against its OWN connected component.
     unreach = s - tin.keys()
     for a in attr_set:
         if a not in tin:
-            if not ((unreach - {a}) & non_attrs) or not ((unreach - {a}) & important_set):
+            comp_a = {a}
+            q_a = [a]
+            while q_a:
+                cur_a = q_a.pop()
+                for nb_a in adj.get(cur_a, ()):
+                    if nb_a in unreach and nb_a not in comp_a:
+                        comp_a.add(nb_a)
+                        q_a.append(nb_a)
+            others = comp_a - {a}
+            if not (others & non_attrs) or not (others & important_set):
                 return False
         elif not disc_non_attr.get(a, False) or not disc_imp.get(a, False):
             return False
@@ -1468,6 +1856,7 @@ def audit_attribute_node_hygiene(
     2. ``redundant_attrs``: 0 cycle/redundant Attribute nodes (removable without disconnecting any non-Attribute node).
     3. ``zero_notable_sub_attrs``: 0 Attribute nodes whose subtree away from ``root`` has 0 notables/keystones/sockets.
     """
+    root = str(root)
     alloc_set = {str(n) for n in alloc_nodes} - {root}
     s = alloc_set | {root}
     if attr_nodes is not None:
@@ -1581,14 +1970,23 @@ def audit_attribute_node_hygiene(
             elif not disc_imp.get(a, False):
                 zero_notable_sub.append(a)
     else:
-        # Degenerate disconnected `s`: exact induced-subgraph check
+        # Degenerate disconnected `s`: check each unreachable attribute node against its OWN connected component.
         unreach = s - tin.keys()
         for a in attrs:
             if a in dead_set:
                 continue
             if a not in tin:
-                has_na = bool((unreach - {a}) & non_attrs)
-                has_im = bool((unreach - {a}) & important_set)
+                comp_a = {a}
+                q_a = [a]
+                while q_a:
+                    cur_a = q_a.pop()
+                    for nb_a in adj.get(cur_a, ()):
+                        if nb_a in unreach and nb_a not in comp_a:
+                            comp_a.add(nb_a)
+                            q_a.append(nb_a)
+                others = comp_a - {a}
+                has_na = bool(others & non_attrs)
+                has_im = bool(others & important_set)
             else:
                 has_na = disc_non_attr.get(a, False)
                 has_im = disc_imp.get(a, False)

@@ -260,7 +260,6 @@ _FULLY_MODELED_PRIMITIVE_KINDS: frozenset[str] = frozenset(
         "ms_override_evasion_cap",
         "divinity_from_es",
         "dot_bypass_es",
-        "dot_cannot_bypass_es",
         "max_cap:max_evade_chance",
         "max_evade_chance_cap",
         "max_cap:max_phys_dr",
@@ -286,7 +285,6 @@ _FULLY_MODELED_PRIMITIVE_KINDS: frozenset[str] = frozenset(
         "bleed_faster_pct",
         "immobilise_threshold_pct",
         "freeze_duration_less_pct",
-        "inflicts_bleeding_on_hit",
         # skill_cost_and_spirit
         "no_spirit",
         "spirit_set",
@@ -368,9 +366,72 @@ def collect_primitive_warnings(
                 "leech_and_recoup",
                 "rage_or_charge_mechanic",
                 "defence_mechanic_override",
+                "crit_override",
+                "skill_cost_and_spirit",
+                "socket_or_equipment_override",
             )
             and kind
-            and kind not in _FULLY_MODELED_PRIMITIVE_KINDS
+            and (
+                (
+                    ptype == "crit_override"
+                    and kind == "crit_override"
+                    and str(sub.get("action") or "").strip().lower()
+                    not in {"set_weapon_crit_chance", "phys_damage_lucky"}
+                )
+                or (
+                    ptype == "crit_override"
+                    and kind != "crit_override"
+                    and kind
+                    not in {
+                        "set_crit_chance",
+                        "set_base_weapon_crit",
+                        "set:base_crit_chance_weapons",
+                        "set_crit_multi",
+                        "crit_chance_more_pct",
+                        "crit_multi_delta",
+                        "cannot_crit",
+                        "always_crit",
+                        "lucky_crit",
+                        "unlucky_crit",
+                        "bifurcate_crits",
+                    }
+                )
+                or (
+                    ptype == "skill_cost_and_spirit"
+                    and kind == "skill_cost_and_spirit"
+                    and str(sub.get("action") or "").strip().lower()
+                    not in {"mana_cost_to_life_pct", "max_charges_bonus"}
+                )
+                or (
+                    ptype == "skill_cost_and_spirit"
+                    and kind != "skill_cost_and_spirit"
+                    and kind not in _FULLY_MODELED_PRIMITIVE_KINDS
+                )
+                or (
+                    ptype == "socket_or_equipment_override"
+                    and kind == "socket_or_equipment_override"
+                    and str(sub.get("action") or "").strip().lower() not in {"only_socket_type", "socketed_effect_mult"}
+                )
+                or (
+                    ptype == "socket_or_equipment_override"
+                    and kind != "socket_or_equipment_override"
+                    and kind
+                    not in {
+                        "cannot_dual_wield",
+                        "bejewelled",
+                        "disable_body_armour",
+                        "wield_2h_in_1h",
+                        "gem_or_equipment_no_attr_req",
+                        "cannot_use_other_ring",
+                        "jewel_meta_scaling",
+                        "all_stats_inc_pct",
+                    }
+                )
+                or (
+                    ptype not in ("crit_override", "skill_cost_and_spirit", "socket_or_equipment_override")
+                    and kind not in _FULLY_MODELED_PRIMITIVE_KINDS
+                )
+            )
         ):
             detail = str(
                 sub.get("action")
@@ -381,6 +442,20 @@ def collect_primitive_warnings(
                 or kind
             ).strip()
             _add(name, f"Auxiliary mechanic ({ptype}:{detail}) is conservatively approximated or omitted.")
+        elif ptype == "res_override_or_cap":
+            if (
+                p.get("set_value") is None
+                and not p.get("ignore_enemy_res")
+                and not p.get("enemy_res_equals_yours")
+                and p.get("pen_floor") is None
+                and not p.get("enemy_res_lowest")
+                and sub
+            ):
+                detail = ", ".join(str(k) for k in sorted(sub))
+                _add(
+                    name,
+                    f"Auxiliary mechanic (res_override_or_cap:{detail}) is conservatively approximated or omitted.",
+                )
         elif kind == "overencumbrance_on_dodge_roll":
             _add(name, "Overencumbrance on Dodge Roll downside is enforced conservatively.")
     return tuple(seen)
@@ -479,6 +554,202 @@ def get_unique_primitives(
     return tuple(prims)
 
 
+def _is_cultivated_unique_item(it: Any) -> bool:
+    return bool(
+        float((getattr(it, "computed_global", None) or {}).get("_unique_is_cultivated", 0.0) or 0.0) > 0.0
+        or "cultivated" in str(getattr(it, "notes", "") or "").lower()
+    )
+
+
+def _primitive_kept_on_cultivated(
+    entry: Mapping[str, Any], unique_lines_low: tuple[str, ...], *, unique_name: str = ""
+) -> bool:
+    """Drop primitives whose backing mod line was removed on a Vaal Cultivated unique."""
+    if not unique_lines_low:
+        return True
+    ptype = str(entry.get("type", "") or "")
+    params = entry.get("params") or {}
+    joined = "\n".join(unique_lines_low)
+    if ptype == "keystone_grant":
+        kn = str(params.get("keystone_name", "") or "").strip().lower()
+        return (not kn) or (kn in joined)
+    if ptype == "stat_per_stat":
+        src = str(params.get("src_stat", "") or "")
+        dst = str(params.get("dst_stat", "") or "")
+        if src == "max_es_pre_zero" and dst == "life_regen":
+            return "life per second per maximum energy shield" in joined
+        if src == "max_life" and dst == "spell_crit_inc":
+            return "spell critical hit chance per 100 maximum life" in joined
+        if src == "max_life" and dst == "spell_dmg_inc":
+            return "spell damage per 100 maximum life" in joined
+    if ptype == "defence_mechanic_override":
+        kind = str(params.get("kind", "") or "")
+        p_sub = params.get("params") or {}
+        if kind == "cannot_have_es":
+            return "cannot have energy shield" in joined
+        if kind == "count_as_low_life":
+            return "count as on low life" in joined
+        if kind == "armour_applies_to_lightning_ignore_res":
+            return "lightning resistance does not affect" in joined
+        if kind == "life_recharges":
+            return "life recharges" in joined
+        if kind == "quiver_block_chance":
+            return "to block chance" in joined
+        if kind == "unique_equipment_auxiliary" and unique_name.strip().lower() == "mahuxotl's machination":
+            return "everlasting sacrifice" in joined
+        if kind == "cross_low_life_low_mana_threshold":
+            return "low life while at" in joined or "low mana while at" in joined
+        if kind == "immunity_or_avoid":
+            eff = str(p_sub.get("effect", "") or "").strip().lower()
+            if eff == "chill":
+                return "cannot be chilled" in joined
+            if eff == "freeze":
+                return "cannot be frozen" in joined or "chilled or frozen" in joined
+            if eff == "corrupted_blood":
+                return "corrupted blood cannot be inflicted" in joined
+    if ptype == "self_damage_or_downside":
+        kind = str(params.get("kind", "") or "")
+        if kind == "self_cursed_despair":
+            return "cursed with despair" in joined
+        if kind == "cannot_inflict_ele_ailments":
+            return "cannot inflict elemental ailments" in joined
+        if kind == "curses_reflected_to_self":
+            return "reflected" in joined
+        if kind == "extra_max_life_cost_pct":
+            return ("cost an additional" in joined and "maximum life" in joined) or (
+                "sacrifice" in joined and "maximum life" in joined
+            )
+        if kind == "extra_life_cost_pct_mana":
+            return "mana cost as extra life cost" in joined
+        if kind == "life_drain_per_s_pct":
+            return "lose " in joined and "maximum life per second" in joined
+        if kind == "random_curse_on_totem_death":
+            return "random curse on you when your totems die" in joined
+    if ptype == "ailment_interaction":
+        kind = str(params.get("kind", "") or "")
+        p_sub = params.get("params") or {}
+        action = str(p_sub.get("action", "") or "").strip().lower()
+        ail = str(params.get("ailment", "") or "").strip().lower()
+        if kind == "magnitude_inc" and "blood loss" in str(p_sub.get("note", "") or "").lower():
+            return "blood loss" in joined
+        if kind == "all_dmg_poison_mag":
+            return "all damage from hits contributes to poison magnitude" in joined
+        if kind == "max_poisons_delta":
+            return "of your poisons" in joined
+        if action == "immune" and ail == "poison":
+            return "cannot be poisoned" in joined
+        if action == "aggravate" and ail == "ignite":
+            return "aggravating" in joined and "ignites" in joined
+        if ail == "electrocute":
+            return "electrocution buildup" in joined
+        if ail == "electrocuted_as_frozen":
+            return "electrocuted targets as though also frozen" in joined or "consume electrocution" in joined
+        if action == "self_shock_on_max_charge":
+            return "shocks you when you reach maximum power charges" in joined
+    if ptype == "res_override_or_cap":
+        elem = str(params.get("element", "") or "lightning").strip().lower()
+        if params.get("enemy_res_equals_yours"):
+            return f"{elem} resistance equal to yours" in joined
+        if "set_value" in params:
+            if float(params.get("set_value", 0.0) or 0.0) == 0.0:
+                return f"{elem} resistance is zero" in joined
+            return f"{elem} resistance is" in joined
+    if ptype == "damage_taken_as":
+        src_t = str(params.get("src_type", "") or "").strip().lower()
+        dst_t = str(params.get("dst_type", "") or "").strip().lower()
+        if src_t and dst_t:
+            return "taken as " in joined and src_t in joined and dst_t in joined
+    if ptype == "stat_conversion_pool":
+        src_p = str(params.get("src_pool", "") or "").strip().lower()
+        dst_p = str(params.get("dst_pool", "") or "").strip().lower()
+        if src_p == "evasion" and dst_p == "deflection_rating":
+            return "deflection rating equal to" in joined and "evasion rating" in joined
+    if ptype == "conditional_state_override":
+        cond = str(params.get("condition", "") or "").strip().lower()
+        if cond == "on_kill_clear_only":
+            return "soul eater" in joined
+        if cond == "on_low_life":
+            return "while on low life" in joined
+    if ptype == "leech_and_recoup":
+        kind = str(params.get("kind", "") or "")
+        p_sub = params.get("params") or {}
+        action = str(p_sub.get("action", "") or "").strip().lower()
+        if action == "life_flask_overflow":
+            return "flasks can overflow maximum life" in joined
+        if action == "life_flask_instant":
+            return "life recovery from flasks is instant" in joined
+        if kind == "fire_contributes_to_life_leech":
+            return "fire damage as well as physical damage" in joined
+    if ptype == "crit_override":
+        val_d = params.get("value")
+        p_sub_c = params.get("params") or {}
+        if "set_crit_multi" in params or (isinstance(val_d, Mapping) and "set_crit_multi" in val_d):
+            return "no critical damage bonus" in joined or "critical damage bonus" in joined
+        if (
+            "set_weapon_crit_chance" in params
+            or "set_crit_chance" in params
+            or str(p_sub_c.get("action", "") or "").strip().lower() in ("set_weapon_crit_chance", "set_crit_chance")
+            or (isinstance(val_d, Mapping) and ("set_weapon_crit_chance" in val_d or "set_crit_chance" in val_d))
+        ):
+            return "critical hit chance is" in joined
+        return "critical hit chance is 100%" in joined
+    if ptype == "extra_damage_as" and str(params.get("scope", "") or "") == "spells_which_cost_life":
+        return "spells which cost life gain" in joined
+    if ptype == "damage_conversion_global" and str(params.get("scope", "") or "") == "werewolf_ice_fragment":
+        return "converted to lightning damage" in joined
+    if ptype == "rage_or_charge_mechanic":
+        p_sub = params.get("params") or {}
+        mode = str(p_sub.get("mode", "") or "").strip().lower()
+        if mode == "gain_on_hit":
+            return any(
+                ("rage on hit" in ln or "rage on melee hit" in ln) and "if you would" not in ln
+                for ln in unique_lines_low
+            )
+        if mode == "max_rage_delta":
+            return "to maximum rage" in joined
+        if mode == "random_charge_on_max_rage_lose_all":
+            return (
+                "random charge on reaching maximum rage" in joined or "lose all rage on reaching maximum rage" in joined
+            )
+        if mode == "additional_charge_on_gain":
+            return "additional charge when you gain a charge" in joined
+    if ptype == "flask_or_charm_mechanic":
+        p_sub = params.get("params") or {}
+        if str(p_sub.get("mode", "") or "").strip().lower() == "charges_shared_charm_life":
+            return "charges consumed by used charms" in joined
+    if ptype == "skill_cost_and_spirit":
+        p_sub = params.get("params") or {}
+        action = str(p_sub.get("action", "") or "").strip().lower()
+        sfilter = str(p_sub.get("skill_filter", "") or "").strip().lower()
+        if action == "max_charges_bonus" and sfilter == "power":
+            return "to maximum power charges" in joined
+        if action == "charge_on_crit_or_hit" and sfilter == "power_on_hit":
+            return "chance to gain a power charge on hit" in joined
+        if action == "lose_charges_at_max" and str(params.get("value", "") or "").strip().lower() == "power":
+            return "shocks you when you reach maximum power charges" in joined or "lose all power charges" in joined
+    if ptype == "weapon_local_override":
+        kind_wl = str(params.get("kind", "") or "").strip().lower()
+        if kind_wl == "projectile_behavior":
+            return any(tok in joined for tok in ("chain", "fork", "pierce"))
+        if kind_wl == "unique_weapon_auxiliary" and unique_name.strip().lower() == "the flesh poppet":
+            return "copy a random modifier" in joined
+        p_sub = params.get("params") or {}
+        action = str(p_sub.get("action", "") or "").strip().lower()
+        if action == "arrows_return_on_pierce":
+            return "return if they pierced" in joined
+        if action == "proj_dmg_inc_per_pierce":
+            return "damage with hits for each time they have pierced" in joined
+        if action == "proj_crit_inc_per_pierce":
+            return "critical hit chance for each time they have pierced" in joined
+    if ptype == "socket_or_equipment_override":
+        if str(params.get("kind", "") or "") == "gem_or_equipment_no_attr_req":
+            return "no attribute requirements" in joined
+        p_sub_so = params.get("params") or {}
+        if str(p_sub_so.get("action", "") or "").strip().lower() == "corrupted_modifiable":
+            return "modified while corrupted" in joined
+    return True
+
+
 def extract_equipped_primitives(
     items: Mapping[str, Any],
     *,
@@ -504,10 +775,29 @@ def extract_equipped_primitives(
         prims = get_unique_primitives(name, catalog=cat)
         if not prims:
             continue
-        if out is None:
-            out = []
+        is_cult = _is_cultivated_unique_item(it)
+        ul_low = tuple(str(ln).lower() for ln in (getattr(it, "unique_lines", ()) or ())) if is_cult else ()
+        joined_low = "\n".join(ul_low) if is_cult else ""
         for entry in prims:
-            out.append((name, entry))
+            if is_cult and not _primitive_kept_on_cultivated(entry, ul_low, unique_name=name):
+                continue
+            out_entry = entry
+            if (
+                is_cult
+                and entry.get("type") == "presence_or_enemy_debuff"
+                and (entry.get("params") or {}).get("kind") == "bloodbarrier_corrupted_blood_parry"
+            ):
+                has_blk_cb = "corrupted blood equal to" in joined_low
+                has_parry_cb = "when inflicting parried" in joined_low
+                if not has_blk_cb and not has_parry_cb:
+                    continue
+                if not has_blk_cb and has_parry_cb:
+                    p_copy = {k: v for k, v in (entry.get("params") or {}).items() if k != "cb_pct_max_life_on_block"}
+                    p_copy["warning"] = "On-Parry 5% CB detonation DPS is conservatively omitted from solo boss DPS."
+                    out_entry = {**entry, "params": p_copy}
+            if out is None:
+                out = []
+            out.append((name, out_entry))
     return () if out is None else tuple(out)
 
 
@@ -687,7 +977,17 @@ def apply_pre_stat_primitives(
             continue
         src_val = _as_float(stats.get(src, 0.0))
         converted = src_val * (pct / 100.0)
-        if p.get("remove_src") is True:
+        if p.get("override") is True:
+            stats[dst] = converted
+            if dst == "es":
+                stats["max_es"] = converted
+            elif dst == "max_es":
+                stats["es"] = converted
+            elif dst == "life":
+                stats["max_life"] = converted
+            elif dst == "mana":
+                stats["max_mana"] = converted
+        elif p.get("remove_src") is True:
             removed = src_val * (min(max(pct, 0.0), 100.0) / 100.0)
             if src == dst:
                 stats[dst] = src_val - removed + converted
@@ -711,7 +1011,11 @@ def apply_pre_stat_primitives(
         stats[dst_mod] = _as_float(stats.get(dst_mod, 0.0)) + src_val * (pct / 100.0)
 
     # Snapshot pre-zero ES before any `cannot_have_es` / `no_es_regen_from_pre_es` zeroes ES.
-    stats["max_es_pre_zero"] = max(_as_float(stats.get("max_es", 0.0)), _as_float(stats.get("es", 0.0)))
+    stats["max_es_pre_zero"] = max(
+        _as_float(stats.get("max_es_pre_zero", 0.0)),
+        _as_float(stats.get("max_es", 0.0)),
+        _as_float(stats.get("es", 0.0)),
+    )
 
     # 1c. Attribute/stat-per-stat scaling with optional cap.
     for _name, entry in equipped_prims:
@@ -767,7 +1071,8 @@ def apply_pre_stat_primitives(
                     gain = math.floor(src_val / per_amt) * dst_amt
                     cap = extra.get("cap", p.get("cap"))
                     if cap is not None:
-                        gain = min(gain, _as_float(cap))
+                        cap_f = _as_float(cap)
+                        gain = max(gain, cap_f) if cap_f < 0.0 else min(gain, cap_f)
                     stats["spirit"] = _as_float(stats.get("spirit", 0.0)) + gain
             elif kind == "reservation_eff_pct":
                 stats["reservation_eff_pct"] = _as_float(stats.get("reservation_eff_pct", 0.0)) + val
@@ -801,8 +1106,6 @@ def apply_pre_stat_primitives(
                 for sk in ("str", "dex", "int"):
                     if sk in stats:
                         stats[sk] = stats[sk] * mult
-            elif kind:
-                stats[kind] = _as_float(stats.get(kind, 0.0)) + val
 
         elif ptype == "conditional_state_override":
             uptime = _resolve_conditional_uptime(p, context)
@@ -836,7 +1139,11 @@ def apply_pre_stat_primitives(
                 stats["es"] = 0.0
                 stats["max_es"] = 0.0
             elif kind == "divinity_from_es":
-                pre_es = max(_as_float(stats.get("max_es", 0.0)), _as_float(stats.get("es", 0.0)))
+                pre_es = max(
+                    _as_float(stats.get("max_es_pre_zero", 0.0)),
+                    _as_float(stats.get("max_es", 0.0)),
+                    _as_float(stats.get("es", 0.0)),
+                )
                 stats["max_divinity"] = _as_float(stats.get("max_divinity", 0.0)) + pre_es
                 stats["es"] = 0.0
                 stats["max_es"] = 0.0
@@ -998,6 +1305,7 @@ def compute_hit_primitive_mods(
         "enemy_res_delta": {},
         "enemy_pdr_delta": 0.0,
         "ignore_enemy_res": [],
+        "crit_ignore_enemy_res": [],
         "enemy_res_lowest": False,
         "pen_floor": None,
         "enemy_dmg_taken_inc_pct": 0.0,
@@ -1033,6 +1341,10 @@ def compute_hit_primitive_mods(
         "added_phys_pct_max_life": 0.0,
         "added_cold_pct_max_mana_min": 0.0,
         "added_cold_pct_max_mana_max": 0.0,
+        "added_fire_per_25_str_min": 0.0,
+        "added_fire_per_25_str_max": 0.0,
+        "added_light_pct_max_mana_min": 0.0,
+        "added_light_pct_max_mana_max": 0.0,
         "added_phys_per_block_min": 0.0,
         "added_phys_per_block_max": 0.0,
         "spell_total_cast_time_add_s": 0.0,
@@ -1066,11 +1378,14 @@ def compute_hit_primitive_mods(
     presence_mods: list[dict[str, Any]] = result["presence_mods"]
     enemy_res_delta: dict[str, float] = result["enemy_res_delta"]
     ignore_enemy_res: list[str] = result["ignore_enemy_res"]
+    crit_ignore_enemy_res: list[str] = result["crit_ignore_enemy_res"]
     luck_rolls: list[tuple[str, bool]] = result["luck_rolls"]
     lucky_scopes: set[str] = result["lucky_damage_scopes"]
     unlucky_scopes: set[str] = result["unlucky_damage_scopes"]
     cond_effects: dict[str, float] = result["conditional_effects"]
     downsides: list[dict[str, Any]] = result["downsides"]
+    has_lucky_crit = False
+    has_unlucky_crit = False
 
     for _name, entry in equipped_prims:
         ptype = entry.get("type")
@@ -1110,6 +1425,14 @@ def compute_hit_primitive_mods(
             elif src_stat == "max_mana" and dst_stat == "flat_cold_attack_min_max":
                 result["added_cold_pct_max_mana_min"] += _as_float(p.get("min_pct"), 7.0)
                 result["added_cold_pct_max_mana_max"] += _as_float(p.get("max_pct"), 11.0)
+            elif src_stat == "str" and dst_stat == "flat_fire_attack_min_max":
+                per_amt = max(1e-9, _as_float(p.get("per_amount"), 25.0))
+                scale_25 = 25.0 / per_amt
+                result["added_fire_per_25_str_min"] += _as_float(p.get("min_per"), 5.0) * scale_25
+                result["added_fire_per_25_str_max"] += _as_float(p.get("max_per"), 10.0) * scale_25
+            elif src_stat == "max_mana" and dst_stat == "flat_light_attack_min_max":
+                result["added_light_pct_max_mana_min"] += _as_float(p.get("min_pct"), 0.0)
+                result["added_light_pct_max_mana_max"] += _as_float(p.get("max_pct"), 7.5)
             elif src_stat == "block_chance" and dst_stat == "flat_phys_attack_min_max":
                 result["added_phys_per_block_min"] += _as_float(p.get("min_per"), 1.5)
                 result["added_phys_per_block_max"] += _as_float(p.get("max_per"), 4.5)
@@ -1184,11 +1507,19 @@ def compute_hit_primitive_mods(
             elif kind == "always_crit":
                 crit_mods["always_crit"] = True
             elif kind == "lucky_crit":
-                crit_mods["lucky_crit"] = True
+                has_lucky_crit = True
             elif kind == "unlucky_crit":
-                crit_mods["lucky_crit"] = False
+                has_unlucky_crit = True
             elif kind == "bifurcate_crits":
                 crit_mods["bifurcate_crits"] = True
+            elif kind == "crit_override":
+                sub_p = p.get("params") if isinstance(p.get("params"), Mapping) else _EMPTY_MAPPING
+                action = str(sub_p.get("action", "")).strip().lower()
+                if action == "set_weapon_crit_chance" and val is not None:
+                    crit_mods["set_base_weapon_crit"] = _as_float(val)
+                elif action == "phys_damage_lucky" and bool(val):
+                    luck_rolls.append(("physical", True))
+                    lucky_scopes.add("physical")
             # Also support direct parameter-key form (e.g. {"set_crit_multi": 0.0}, {"set_base_weapon_crit": 7.0}).
             if not kind:
                 if p.get("set_crit_chance") is not None:
@@ -1206,14 +1537,18 @@ def compute_hit_primitive_mods(
                 if p.get("always_crit") is True:
                     crit_mods["always_crit"] = True
                 if p.get("lucky_crit") is not None:
-                    crit_mods["lucky_crit"] = bool(p.get("lucky_crit"))
+                    if bool(p.get("lucky_crit")):
+                        has_lucky_crit = True
+                    else:
+                        has_unlucky_crit = True
 
         elif ptype == "res_override_or_cap":
             elements = _expand_elements(p.get("element"))
             if p.get("ignore_enemy_res") is True:
+                target_list = crit_ignore_enemy_res if p.get("crit_only") is True else ignore_enemy_res
                 for el in elements:
-                    if el not in ignore_enemy_res:
-                        ignore_enemy_res.append(el)
+                    if el not in target_list:
+                        target_list.append(el)
             if p.get("enemy_res_lowest") is True:
                 result["enemy_res_lowest"] = True
             if p.get("pen_floor") is not None:
@@ -1281,13 +1616,16 @@ def compute_hit_primitive_mods(
             scope = str(p.get("scope", "damage")).strip().lower()
             lucky = bool(p.get("lucky", True))
             luck_rolls.append((scope, lucky))
-            if scope in {"damage", "hit", "all", "lightning", "elemental"}:
+            if scope in {"damage", "hit", "all", "elemental", "ele", "physical", "fire", "cold", "lightning", "chaos"}:
                 if lucky:
                     lucky_scopes.add(scope)
                 else:
                     unlucky_scopes.add(scope)
             elif scope == "crit":
-                crit_mods["lucky_crit"] = lucky
+                if lucky:
+                    has_lucky_crit = True
+                else:
+                    has_unlucky_crit = True
             elif scope == "player_crit_spell_damage:all" and lucky:
                 ch_pct = _as_float(p.get("chance_pct"), 22.5)
                 result["lucky_crit_spell_chance"] = min(
@@ -1368,23 +1706,49 @@ def compute_hit_primitive_mods(
                 if mode == "fire_dmg_on_ignite":
                     result["fire_dmg_on_ignite"] += mv
 
-    # Cancel lucky and unlucky rolls applying to the same scope (or conflicting global scopes).
-    overlap = lucky_scopes & unlucky_scopes
-    if overlap:
-        lucky_scopes -= overlap
-        unlucky_scopes -= overlap
+    # Cancel lucky and unlucky rolls applying to the same scope (expanding global vs scoped cleanly).
+    if has_lucky_crit and has_unlucky_crit:
+        crit_mods["lucky_crit"] = None
+    elif has_lucky_crit:
+        crit_mods["lucky_crit"] = True
+    elif has_unlucky_crit:
+        crit_mods["lucky_crit"] = False
     global_luck_scopes = {"damage", "hit", "all"}
-    if (lucky_scopes & global_luck_scopes) and (unlucky_scopes & global_luck_scopes):
-        lucky_scopes -= global_luck_scopes
-        unlucky_scopes -= global_luck_scopes
-    if lucky_scopes and not unlucky_scopes:
+    ele_luck_scopes = {"elemental", "ele"}
+    all_elem_types = {"fire", "cold", "lightning"}
+    all_dmg_types = {"physical", "fire", "cold", "lightning", "chaos"}
+
+    def _expand_luck(raw_scopes: set[str]) -> set[str]:
+        out: set[str] = set()
+        for sc_nm in raw_scopes:
+            s_l = sc_nm.strip().lower()
+            if s_l in global_luck_scopes:
+                out.update(all_dmg_types)
+            elif s_l in ele_luck_scopes:
+                out.update(all_elem_types)
+            else:
+                out.add(s_l)
+        return out
+
+    if lucky_scopes and unlucky_scopes:
+        eff_lk = _expand_luck(lucky_scopes)
+        eff_uk = _expand_luck(unlucky_scopes)
+        overlap = eff_lk & eff_uk
+        if overlap:
+            eff_lk -= overlap
+            eff_uk -= overlap
+            lucky_scopes.clear()
+            lucky_scopes.update(eff_lk)
+            unlucky_scopes.clear()
+            unlucky_scopes.update(eff_uk)
+    if lucky_scopes and not unlucky_scopes and _expand_luck(lucky_scopes) >= all_dmg_types:
         result["lucky_damage"] = True
         result["unlucky_damage"] = False
-    elif unlucky_scopes and not lucky_scopes:
+    elif unlucky_scopes and not lucky_scopes and _expand_luck(unlucky_scopes) >= all_dmg_types:
         result["lucky_damage"] = False
         result["unlucky_damage"] = True
     else:
-        # Neutral: sim.py checks `lucky_damage is not None` to distinguish neutral from unlucky.
+        # Neutral, scoped, or mixed non-overlapping scopes: sim.py inspects lucky_damage_scopes / unlucky_damage_scopes.
         result["lucky_damage"] = None
         result["unlucky_damage"] = False
 
@@ -1403,6 +1767,7 @@ def compute_defense_primitive_mods(
         "max_res_deltas": {},
         "max_res_sets": {},
         "ignore_enemy_res": [],
+        "crit_ignore_enemy_res": [],
         "enemy_res_equals_yours": [],
         "defence_overrides": [],
         "leech_recoup": [],
@@ -1486,6 +1851,7 @@ def compute_defense_primitive_mods(
     max_res_deltas: dict[str, float] = result["max_res_deltas"]
     max_res_sets: dict[str, float] = result["max_res_sets"]
     ignore_enemy_res: list[str] = result["ignore_enemy_res"]
+    crit_ignore_enemy_res: list[str] = result["crit_ignore_enemy_res"]
     enemy_res_eq: list[str] = result["enemy_res_equals_yours"]
     defence_overrides: list[dict[str, Any]] = result["defence_overrides"]
     leech_recoup: list[dict[str, Any]] = result["leech_recoup"]
@@ -1527,9 +1893,10 @@ def compute_defense_primitive_mods(
                 for el in elements:
                     max_res_sets[el] = ms
             if p.get("ignore_enemy_res") is True:
+                target_list = crit_ignore_enemy_res if p.get("crit_only") is True else ignore_enemy_res
                 for el in elements:
-                    if el not in ignore_enemy_res:
-                        ignore_enemy_res.append(el)
+                    if el not in target_list:
+                        target_list.append(el)
             if p.get("enemy_res_equals_yours") is True:
                 for el in elements:
                     if el not in enemy_res_eq:
@@ -1639,6 +2006,8 @@ def compute_defense_primitive_mods(
                 result["cannot_dual_wield"] = True
 
         elif ptype == "damage_luck_roll":
+            if p.get("during_charm_effect") or p.get("conditional"):
+                continue
             scope = str(p.get("scope", "")).strip().lower()
             lucky = bool(p.get("lucky", True))
             if not lucky:

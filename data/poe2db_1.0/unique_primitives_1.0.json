@@ -1530,12 +1530,13 @@
           "downside": false
         },
         {
-          "type": "flat_damage_added",
+          "type": "stat_per_stat",
           "params": {
-            "dmg_type": "Fire",
-            "min_val": 5.0,
-            "max_val": 10.0,
-            "scope": "attacks"
+            "src_stat": "str",
+            "per_amount": 25.0,
+            "dst_stat": "flat_fire_attack_min_max",
+            "min_per": 5.0,
+            "max_per": 10.0
           },
           "downside": false
         }
@@ -1922,7 +1923,8 @@
           "type": "res_override_or_cap",
           "params": {
             "element": "Lightning",
-            "ignore_enemy_res": true
+            "ignore_enemy_res": true,
+            "crit_only": true
           },
           "downside": false
         },
@@ -3089,18 +3091,7 @@
           "type": "conditional_state_override",
           "params": {
             "condition": "always",
-            "azmeri_spirit": "boar",
-            "effects": {
-              "inc_bleed_mag": 50.0
-            }
-          },
-          "downside": false
-        },
-        {
-          "type": "defence_mechanic_override",
-          "params": {
-            "kind": "dmg_taken_red_pct",
-            "value": 8.0
+            "azmeri_spirit": "boar"
           },
           "downside": false
         }
@@ -3843,7 +3834,8 @@
             "src_pool": "str",
             "dst_pool": "es",
             "pct": 250.0,
-            "remove_src": false
+            "remove_src": false,
+            "override": true
           },
           "downside": false
         },
@@ -5543,12 +5535,13 @@
           "downside": false
         },
         {
-          "type": "flat_damage_added",
+          "type": "stat_per_stat",
           "params": {
-            "dmg_type": "Lightning",
-            "min_val": 0.0,
-            "max_val": 7.5,
-            "scope": "attacks"
+            "src_stat": "max_mana",
+            "per_amount": 100.0,
+            "dst_stat": "flat_light_attack_min_max",
+            "min_pct": 0.0,
+            "max_pct": 7.5
           },
           "downside": false
         }
@@ -5716,7 +5709,7 @@
             "src_type": "all",
             "dst_type": "chaos",
             "pct": 150.0,
-            "scope": "attack"
+            "scope": "consume_endurance_charge;attack"
           },
           "downside": false
         },
@@ -7954,7 +7947,7 @@
               "action": "attr_requirements_mult"
             }
           },
-          "downside": false
+          "downside": true
         },
         {
           "type": "socket_or_equipment_override",
@@ -7968,7 +7961,9 @@
           "downside": false
         }
       ],
-      "downside_lines": [],
+      "downside_lines": [
+        "Equipment and Skill Gems have 25% increased Attribute Requirements"
+      ],
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Solus Ipse'] (slot=Helm1, base=Grand Visage)"
@@ -8549,7 +8544,8 @@
           "type": "damage_luck_roll",
           "params": {
             "scope": "enemy_hit_damage:Lightning",
-            "lucky": false
+            "lucky": false,
+            "during_charm_effect": true
           },
           "downside": false
         }

@@ -22,7 +22,7 @@ import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import item_model as im
@@ -35,6 +35,7 @@ from sebbuild_poe2.unified.specs import BuildSpec, StageSpec
 
 __all__ = [
     "SkillLevelRow",
+    "SkillMechanics",
     "SkillSpec",
     "SupportEffect",
     "UniqueCatalogEntry",
@@ -78,6 +79,96 @@ class SkillLevelRow:
     mana: float
     ad_pct: float
     extra_fields: Mapping[str, float] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class SkillMechanics:
+    """Declarative Priority-1 PoE2 1.0+ skill mechanics consumed generically by ``unified.sim``."""
+
+    # Ground & debuff application
+    creates_shocked_ground_dur_s: float = 0.0  # Blade Conduit: 4.0s Shocked Ground (Blade_Conduit.txt:56)
+    inflicts_intimidate_dur_s: float = 0.0  # Intimidate: 8.0s (+10% inc dmg taken, Intimidate.txt:54)
+    fate_link_dur_s: float = 0.0  # Whispers of the Damned: 6.5-8.0s (Whispers_of_the_Damned.txt:62-66)
+    fate_link_chaos_share_pct: float = 0.0  # Whispers of the Damned: 25% life loss share
+    inflicts_wind_blades: int = 0  # Slicing Winds: Hits inflict 1 Wind Blades (Keywords.txt:6089-6105)
+
+    # Warcry / Attack Empowerment (Infernal Cry, Intimidate, Whispers of the Damned, Seismic Cry, Echoing Strikes)
+    empower_per_power: int = 0  # 10 enemy Power per empowered attack
+    empower_power_cap: int = 0  # 50 enemy Power cap (max 5 empowered attacks vs boss)
+    empower_extra_fire_lo: float = 0.0  # Infernal Cry: 32-49% (+0.5%/q)
+    empower_extra_fire_hi: float = 0.0
+    empower_extra_fire_per_q: float = 0.0
+    empower_extra_chaos_lo: float = 0.0  # Whispers of the Damned: 34-49% (+0.5%/q)
+    empower_extra_chaos_hi: float = 0.0
+    empower_extra_chaos_per_q: float = 0.0
+    does_not_break_stealth: bool = False  # Whispers of the Damned: Does not break Stealth
+    empower_shockwave_ad_lo: float = 0.0  # Intimidate Shockwave: 48-145% AD (Intimidate.txt:66-72)
+    empower_shockwave_ad_hi: float = 0.0
+    empower_shockwave_max_targets: int = 0  # Intimidate: 5-7 enemies hit
+    empower_slam_aftershock: bool = False  # Seismic Cry: +1 additional Aftershock on Slams
+    empower_strike_echo_base: int = 0  # Echoing Strikes: 1 + 1 per Frenzy Charge consumed
+    empower_strike_echo_per_fc: int = 0
+    quality_warcry_speed_per_q: float = (
+        0.0  # Intimidate altQualityStats (Gemling only): 0-40% inc Warcry Speed (2.0%/q)
+    )
+
+    # Timed weapon / Glory / Rage-to-Frenzy buffs
+    buff_dur_s: float = 0.0  # Shock and Awe: 10.0s (+0.15s/q)
+    buff_dur_per_q_s: float = 0.0
+    buff_dur_per_fc_s: float = 0.0  # Slicing Winds: 6.0s per FC consumed
+    buff_flat_phys_per_fc_min_lo: float = 0.0  # Slicing Winds: (1-2) to (1-4) added Phys per FC
+    buff_flat_phys_per_fc_min_hi: float = 0.0
+    buff_flat_phys_per_fc_max_lo: float = 0.0
+    buff_flat_phys_per_fc_max_hi: float = 0.0
+    buff_wind_wave_ad_lo: float = 0.0  # Slicing Winds Shockwave: (40-66)% AD
+    buff_wind_wave_ad_hi: float = 0.0
+    buff_flat_light_min_lo: float = 0.0  # Shock and Awe: (1-2) to (28-47) added Attack Lightning
+    buff_flat_light_min_hi: float = 0.0
+    buff_flat_light_max_lo: float = 0.0
+    buff_flat_light_max_hi: float = 0.0
+    glory_per_shock: float = 0.0  # Shock and Awe: 5.0 Glory per Shock (+0.005/q)
+    glory_per_shock_per_q: float = 0.0
+    triggered_bolt_ad_lo: float = 0.0  # Shock and Awe Charged Bolts: (66-94)% AD, 0.10s CD
+    triggered_bolt_ad_hi: float = 0.0
+    triggered_bolt_cd_s: float = 0.0
+    glory_per_shade: float = 0.0  # Nightmare: 10 Glory per Shade created, 100 Glory req
+    demon_shade_dur_s: float = 0.0  # Nightmare: 15.0s Demon Shade duration
+    demon_shade_whip_ad_lo: float = 0.0  # Nightmare Shade Whip: (111-156)% AD, 30% base AS, +30% more AS DW
+    demon_shade_whip_ad_hi: float = 0.0
+    glory_per_heavy_stun: float = 0.0  # Rain of Steel: 40 Glory, 200% MP per Heavy Stun
+    consumes_rage_for_frenzy_pct_per_rage: float = 0.0  # Blood Rage: 5% surpassing chance per Rage
+    blood_rage_life_cost_lo: float = 0.0
+    blood_rage_life_cost_hi: float = 0.0
+    blood_rage_cd_lo: float = 0.0
+    blood_rage_cd_hi: float = 0.0
+    blood_rage_dmg_inc_per_q: float = 0.0  # Blood Rage Q: +1%/q dmg if consumed FC recently
+    blood_rage_extra_fc_per_q: float = 0.0  # Blood Rage Q: +0.5%/q extra FC chance
+
+    # Storm / Slam-trigger / Poison / Dagger / Charged Slash primitives
+    storm_dur_s: float = 0.0  # Batwing Brume: 12.0s (+50% Stealth), 0.33s interval, Limit 2
+    storm_hit_interval_s: float = 0.0
+    storm_limit: int = 0
+    storm_more_evasion_lo: float = 0.0
+    storm_more_evasion_hi: float = 0.0
+    triggered_on_slam_ad_lo: float = 0.0  # Blades of the Blackguard: (30-94)% AD on Slam
+    triggered_on_slam_ad_hi: float = 0.0
+    triggered_on_slam_max_blades: int = 0
+    inherent_poison_chance: float = 0.0  # Viper Strike: 1.0
+    inherent_more_poison_mag: float = 0.0  # Viper Strike: 1.20
+    quality_more_poison_mag_per_q: float = 0.0  # Viper Strike: +0.025/q = +50% at Q20
+    dw_extra_poison_stacks: int = 0  # Viper Strike: +1 Poison while DW
+    ambush_empowers_burst_lo: int = 0  # Viper Strike: Ambush empowers 3-5 (+0.1/q) attacks
+    ambush_empowers_burst_hi: int = 0
+    ambush_empowers_burst_per_q: float = 0.0
+    virulent_burst_ad_lo: float = 0.0  # Viper Strike Virulent Burst: (18-73)% AD
+    virulent_burst_ad_hi: float = 0.0
+    poisoned_extra_chains_lo: int = 0  # Cobra Lash: +4-6 chains on Poisoned
+    poisoned_extra_chains_hi: int = 0
+    inherent_more_shock_chance_pct: float = 0.0  # Charged Slash: 325% more chance to Shock
+    quality_shock_mag_per_q: float = 0.0  # Charged Slash: +1.25%/q = +25% at Q20
+    quality_cdr_per_q: float = 0.0  # Default qualityStats "(0 — 20) % increased Cooldown Recovery Rate"
+    alt_quality_cdr_per_q: float = 0.0  # Gemling altQualityStats "(0 — 30) % increased Cooldown Recovery Rate"
+    quality_dur_inc_per_q: float = 0.0  # "(0 — 20) % increased Skill Effect Duration"
 
 
 @dataclass(frozen=True)
@@ -126,12 +217,14 @@ class SkillSpec:
     # Data-driven Priority-1 mechanical traits (read generically by `unified.sim`)
     dw_as_mult: float = 1.0
     dw_hits_per_swing: int = 1
+    dw_combo_hits: tuple[int, ...] = ()
     requires_impaled_target: bool = False
     cannot_impale: bool = False
     impales_on_hit: int = 0
     more_impale_mag: float = 0.0
     quality_extra_chaos_per_q: float = 0.0
     quality_res_eff_per_q: float = 0.0
+    alt_quality_res_eff_per_q: float = 0.0
     primed_more_dmg: float = 1.0
     primed_as_mult: float = 1.0
     stage_max: int = 1
@@ -169,6 +262,40 @@ class SkillSpec:
     is_crossbow: bool = False
     is_dot_skill: bool = False
     base_dot_dps_lv20: float = 0.0
+    must_be_both_weapon_sets: bool = False
+    spirit_sim_modeled: bool = True
+    # First-principles clear delivery mode (replaces uncited per-skill `base_pack_mult` overrides).
+    clear_delivery: Literal["aoe", "sequential_chain", "dash_echo"] = "aoe"
+    slice_delay_ms: float = 0.0
+    chain_splash_mult: float = 1.0
+    # Wave 22l: Declarative Priority-1 mechanics schema (appended default preserves positional compatibility).
+    mechanics: SkillMechanics = field(default_factory=SkillMechanics)
+
+    @property
+    def has_utility_mechanics(self) -> bool:
+        """True iff this skill provides any modeled utility, buff, debuff, ground, empower, glory, or trigger effect."""
+        m = self.mechanics
+        return bool(
+            self.is_warcry
+            or self.is_mark
+            or self.is_curse
+            or self.is_banner
+            or self.is_travel
+            or self.glory_cost > 0.0
+            or self.weakness_hp_pct > 0.0
+            or self.is_parry_opener
+            or self.is_parry_engage
+            or self.is_eclipse_ambush_buff
+            or self.grants_critical_weakness_stacks > 0
+            or m.creates_shocked_ground_dur_s > 0.0
+            or m.inflicts_intimidate_dur_s > 0.0
+            or m.empower_strike_echo_base > 0
+            or m.buff_dur_s > 0.0
+            or m.buff_dur_per_fc_s > 0.0
+            or m.storm_dur_s > 0.0
+            or m.consumes_rage_for_frenzy_pct_per_rage > 0.0
+            or m.triggered_on_slam_ad_lo > 0.0
+        )
 
     def row_at(self, gem_lv: int) -> SkillLevelRow:
         """Return the ``SkillLevelRow`` for ``gem_lv`` (clamped to valid gem levels)."""
@@ -275,6 +402,7 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         # Shadow_Assault.txt:25-77: 3-strike combo (1st & 3rd hit both weapons while DW) + Shade Dash (128-281% AD, DW hits both)
         "shade_dash_ad_lo": 128.0,
         "shade_dash_ad_hi": 281.0,
+        "clear_delivery": "dash_echo",
     },
     "Whirling Blades": {
         "impales_on_hit": 1,  # Whirling_Blades.txt:22 (inherently Impales -> NEVER extracts!)
@@ -282,6 +410,9 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "boss_overlap_hits": 2.0,
         "base_pack_mult": 3.0,
     },
+    # Priority-1 `Eviscerate.txt` (`slice delay ms [50]`) & `Infernal_Step.txt`: sequential teleport chains.
+    "Eviscerate": {"clear_delivery": "sequential_chain", "slice_delay_ms": 50.0, "chain_splash_mult": 1.25},
+    "Infernal Step": {"clear_delivery": "sequential_chain", "chain_splash_mult": 1.35},
     "Herald of Blood": {
         "unscalable_blood_loss_pct": 0.15,  # Herald_of_Blood.txt:104-131 (+0.2% per ordinary quality)
         "explosion_radius_m": 1.5,
@@ -353,6 +484,13 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "critical_weakness_mag_lv20_pct": 44.0,  # Assassins_Mark.txt Lv20 (25-44% increased Magnitude)
         "duration_s": 4.0,
         "cooldown_s": 1.0,
+        "cast_time_s": 0.50,  # PoB2 0.28.1 other.lua:22195
+        "base_deals_no_damage": True,
+    },
+    "Bloodhound's Mark": {
+        "duration_s": 8.0,
+        "cooldown_s": 0.50,
+        "cast_time_s": 0.50,  # PoB2 0.28.1 act_dex.lua castTime = 0.5
         "base_deals_no_damage": True,
     },
     "Eye of Winter": {
@@ -406,20 +544,22 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "reservation_spirit": 60,  # Blasphemy.txt: Reserves 60 Spirit per socketed Curse
         "spirit_per_curse": 60,
         "blasphemy_less_mag_lv20_pct": 41.0,  # Blasphemy.txt Lv20 (41% less Magnitudes)
+        "quality_res_eff_per_q": 0.005,  # act_int.lua:BlasphemyPlayer (+10% res eff at Q20)
         "base_deals_no_damage": True,
     },
     "Cast on Critical": {
         "reservation_spirit": 100,  # Cast_on_Critical.txt
         "socketed_less_dmg_pct": 20.0,
         "energy_gain_inc_lv20_pct": 57.0,  # Cast_on_Critical.txt Lv14-20 (39-57%)
-        "quality_crit_inc_per_q": 0.5,  # 1.0.0: (0-10)% increased Critical Hit chance
+        "quality_res_eff_per_q": 0.005,  # PoB2 0.28.1 act_int.lua MetaCastOnCritPlayer (+10% res eff at Q20 -> 91 Spirit)
+        "alt_quality_crit_inc_per_q": 0.5,  # PoB2 0.28.1 act_int.lua altQualityStats (Gemling only)
         "base_deals_no_damage": True,
     },
     "Cast on Elemental Ailment": {
         "reservation_spirit": 100,  # Cast_on_Elemental_Ailment.txt
         "energy_gain_inc_lv20_pct": 57.0,  # Cast_on_Elemental_Ailment.txt Lv14-20 (39-57%)
         "quality_energy_inc_per_q": 0.75,
-        "quality_res_eff_per_q": 2.0,
+        "alt_quality_res_eff_per_q": 0.02,  # PoB2 0.28.1 act_int.lua altQualityStats (+40% res eff at Q20, Gemling only)
         "base_deals_no_damage": True,
     },
     "Archon of Chayula": {
@@ -529,6 +669,258 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "extra_remnant_chance_min": 0.20,
         "extra_remnant_chance_max": 0.30,
     },
+    # Wave 22j: Complete Priority-1 PoE2 1.0+ Spirit skill metadata & Reservation Efficiency.
+    "Ghost Dance": {
+        "quality_res_eff_per_q": 0.01,  # Ghost_Dance.txt & act_int.lua (+20% res eff at Q20 -> 25 Spirit)
+        "base_deals_no_damage": True,
+    },
+    "Defiance Banner": {
+        "glory_cost": 100.0,  # Defiance_Banner.txt
+        "duration_s": 10.0,
+        "cast_time_s": 1.0,
+        "quality_res_eff_per_q": 0.005,  # Defiance_Banner.txt (+10% res eff at Q20 -> 27 Spirit)
+        "aura_more_ar_ev_pct": 30.0,
+        "aura_ms_inc_pct": 30.0,
+        "base_deals_no_damage": True,
+    },
+    "Dread Banner": {
+        "glory_cost": 100.0,  # Dread_Banner.txt
+        "duration_s": 10.0,
+        "cast_time_s": 1.0,
+        "quality_res_eff_per_q": 0.005,  # Dread_Banner.txt (+10% res eff at Q20 -> 27 Spirit)
+        "aura_max_ele_res": 4.0,
+        "aura_flask_charges_per_s": 0.5,
+        "base_deals_no_damage": True,
+    },
+    "Blink": {
+        "must_be_both_weapon_sets": True,  # Blink.txt:15 & ReserveInAllSets
+        "base_deals_no_damage": True,
+    },
+    "Alchemist's Boon": {
+        "flask_charges_per_s_lo": 0.40,  # Alchemists_Boon.txt 1.0.0 Lv4..20 (24..40/min)
+        "flask_charges_per_s_hi": 40.0 / 60.0,
+        "quality_flask_charges_per_s_per_q": 0.005,  # +0.10/s at Q20
+        "base_deals_no_damage": True,
+    },
+    "Overwhelming Presence": {
+        "less_ailment_thresh_lo": 18.0,  # Overwhelming_Presence.txt 1.0.0 Lv8..20 (-18..-24%)
+        "less_ailment_thresh_hi": 24.0,
+        "less_stun_thresh_lo": 19.0,  # Overwhelming_Presence.txt 1.0.0 Lv8..20 (-19..-25%)
+        "less_stun_thresh_hi": 25.0,
+        "quality_aura_eff_per_q": 0.0075,
+        "base_deals_no_damage": True,
+    },
+    "Scavenged Plating": {
+        "more_armour_per_stack_pct": 4.0,  # Scavenged_Plating.txt (4% more Armour x 10 stacks)
+        "max_stacks": 10,
+        "duration_s": 8.0,
+        "base_deals_no_damage": True,
+    },
+    "Time of Need": {
+        "interval_lo_s": 9.3,  # act_str.lua:TimeOfNeedPlayer Lv8..20
+        "interval_hi_s": 8.1,
+        "heal_lo": 117.0,
+        "heal_hi": 628.0,
+        "quality_heal_per_q": 2.0,
+        "alt_quality_life_regen_rate_per_q": 1.0,  # PoB2 0.28.1 act_str.lua altQualityStats (Gemling only)
+        "base_deals_no_damage": True,
+    },
+    "Cloak of Darkness": {
+        "guard_per_darkness_lo": 10.0,  # Cloak_of_Darkness.txt 1.0.0 Lv14..20
+        "guard_per_darkness_hi": 22.0,
+        "guard_duration_s": 4.0,
+        "base_deals_no_damage": True,
+    },
+    "Elemental Conflux": {
+        "more_ele_lo": 53.0,  # Elemental_Conflux.txt 1.0.0 Lv14..20 (60 Spirit)
+        "more_ele_hi": 59.0,
+        "quality_more_ele_per_q": 0.5,
+        "base_deals_no_damage": True,
+    },
+    "Trinity": {
+        "more_ele_per_30_lo": 3.0,  # Trinity.txt 1.0.0 Lv14..20 (100 Spirit, per 30 Affinity)
+        "more_ele_per_30_hi": 6.0,
+        "quality_skill_speed_per_q": 0.75,
+        "base_deals_no_damage": True,
+    },
+    "Seething Metal": {
+        "interval_s": 2.0,  # Seething_Metal.txt Lv4..20
+        "max_swords_lo": 6,
+        "max_swords_hi": 9,
+        "quality_max_swords_per_q": 0.1,
+        "proj_ad_lo": 107.0,
+        "proj_ad_hi": 327.0,
+        "quality_cdr_per_q": 0.0,  # act_str.lua:27595 — CDR is Gemling altQualityStats ONLY
+        "alt_quality_cdr_per_q": 1.5,
+    },
+    "Blood Rage": {
+        "is_persistent": False,  # act_str.lua:BloodRagePlayer (0 Spirit, 9.9-8.0s CD active skill)
+        "cast_time_s": 0.50,
+        "cooldown_s": 8.0,
+        "base_deals_no_damage": True,
+        "consumes_rage_for_frenzy_pct_per_rage": 5.0,
+        "blood_rage_life_cost_lo": 5.0,
+        "blood_rage_life_cost_hi": 33.0,
+        "blood_rage_cd_lo": 9.9,
+        "blood_rage_cd_hi": 8.0,
+        "blood_rage_dmg_inc_per_q": 1.0,
+        "blood_rage_extra_fc_per_q": 0.5,
+    },
+    # Wave 22l: Priority-1 secondary stat-set metadata for declaratively modeled skills.
+    "Intimidate": {
+        "cast_time_s": 0.80,
+        "cooldown_s": 8.0,
+        "base_deals_no_damage": True,
+        "empower_shockwave_ad_lo": 48.0,
+        "empower_shockwave_ad_hi": 145.0,
+        "empower_shockwave_max_targets": 7,
+        "quality_warcry_speed_per_q": 2.0,  # PoB2 0.28.1 act_str.lua IntimidatePlayer altQualityStats (Gemling only)
+    },
+    "Whispers of the Damned": {
+        "cast_time_s": 0.80,
+        "cooldown_s": 6.0,
+        "base_deals_no_damage": True,
+        "fate_link_dur_s": 8.0,
+        "fate_link_chaos_share_pct": 25.0,
+        "empower_extra_chaos_per_q": 0.5,
+        "does_not_break_stealth": True,
+    },
+    "Seismic Cry": {
+        "cast_time_s": 0.80,
+        "cooldown_s": 8.0,
+        "empower_slam_aftershock": True,
+    },
+    "Echoing Strikes": {
+        "cast_time_s": 0.80,
+        "base_deals_no_damage": True,
+        "empower_strike_echo_base": 1,
+        "empower_strike_echo_per_fc": 1,
+    },
+    "Slicing Winds": {
+        "cast_time_s": 0.75,
+        "base_deals_no_damage": True,
+        "buff_dur_per_fc_s": 6.0,
+        "buff_flat_phys_per_fc_min_lo": 1.0,
+        "buff_flat_phys_per_fc_min_hi": 2.0,
+        "buff_flat_phys_per_fc_max_lo": 1.0,
+        "buff_flat_phys_per_fc_max_hi": 4.0,
+        "buff_wind_wave_ad_lo": 40.0,
+        "buff_wind_wave_ad_hi": 66.0,
+        "inflicts_wind_blades": 1,
+    },
+    "Shock and Awe": {
+        "cast_time_s": 0.75,
+        "base_deals_no_damage": True,
+        "glory_cost": 50.0,
+        "buff_dur_s": 10.0,
+        "buff_dur_per_q_s": 0.15,
+        "buff_flat_light_min_lo": 1.0,
+        "buff_flat_light_min_hi": 2.0,
+        "buff_flat_light_max_lo": 28.0,
+        "buff_flat_light_max_hi": 47.0,
+        "glory_per_shock": 5.0,
+        "glory_per_shock_per_q": 0.005,
+        "triggered_bolt_ad_lo": 66.0,
+        "triggered_bolt_ad_hi": 94.0,
+        "triggered_bolt_cd_s": 0.10,
+    },
+    "Nightmare": {
+        "glory_cost": 100.0,
+        "base_deals_no_damage": True,
+        "glory_per_shade": 10.0,
+        "demon_shade_dur_s": 15.0,
+        "demon_shade_whip_ad_lo": 111.0,
+        "demon_shade_whip_ad_hi": 156.0,
+    },
+    "Batwing Brume": {
+        "cannot_impale": True,
+        "cooldown_s": 4.0,
+        "storm_dur_s": 12.0,
+        "storm_hit_interval_s": 0.33,
+        "storm_limit": 2,
+        "storm_more_evasion_lo": 20.0,
+        "storm_more_evasion_hi": 39.0,
+    },
+    "Blades of the Blackguard": {
+        "cooldown_s": 0.50,
+        "triggered_on_slam_ad_lo": 30.0,
+        "triggered_on_slam_ad_hi": 94.0,
+        "triggered_on_slam_max_blades": 5,
+    },
+    "Rain of Steel": {
+        "glory_cost": 40.0,
+        "glory_per_heavy_stun": 200.0,
+    },
+    "Viper Strike": {
+        "base_pack_mult": 1.15,
+        "inherent_poison_chance": 1.0,
+        "inherent_more_poison_mag": 1.20,
+        "quality_more_poison_mag_per_q": 0.025,
+        "dw_extra_poison_stacks": 1,
+        "ambush_empowers_burst_lo": 3,
+        "ambush_empowers_burst_hi": 5,
+        "ambush_empowers_burst_per_q": 0.1,
+        "virulent_burst_ad_lo": 18.0,
+        "virulent_burst_ad_hi": 73.0,
+    },
+    "Cobra Lash": {
+        "dw_more_as": 0.30,
+        "poisoned_extra_chains_lo": 4,
+        "poisoned_extra_chains_hi": 6,
+    },
+    "Ethereal Knives": {
+        "impales_on_hit": 1,
+        "more_impale_mag": 1.0,
+        "boss_overlap_hits": 2.5,
+    },
+    "Charged Slash": {
+        "inherent_more_shock_chance_pct": 325.0,
+        "quality_shock_mag_per_q": 1.25,
+    },
+    "Magma Barrier": {
+        "base_block_inc_pct": 25.0,  # act_str.lua:MagmaBarrierPlayer (Tier 4, 30 Spirit, Shield-only)
+        "quality_block_inc_per_q": 0.25,
+        "requires_shield": True,
+        "base_deals_no_damage": True,
+    },
+    "Barkskin": {
+        "es_lost_to_armour_lo": 50.0,  # act_str.lua:BarkskinPlayer (Tier 8, 30 Spirit, Lv8..20)
+        "es_lost_to_armour_hi": 62.0,
+        "quality_es_lost_per_q": 0.75,
+        "duration_s": 6.0,
+        "base_deals_no_damage": True,
+    },
+    "Eternal Rage": {
+        "rage_per_s_lo": 3.5,  # act_str.lua:EternalRagePlayer (Tier 14, 100 Spirit, Lv14..20, ReserveInAllSets)
+        "rage_per_s_hi": 5.0,
+        "quality_rage_per_s_per_q": 0.025,
+        "alt_quality_res_eff_per_q": 0.0075,  # act_str.lua:4851-4853 (Gemling altQualityStats only)
+        "must_be_both_weapon_sets": True,
+        "base_deals_no_damage": True,
+    },
+    "Rending Dash": {
+        "quality_cdr_per_q": 0.0,  # act_str.lua:27055 — CDR is Gemling altQualityStats ONLY
+        "alt_quality_cdr_per_q": 1.5,
+    },
+    "Shroud": {
+        "quality_cdr_per_q": 0.0,  # Gemling altQualityStats ONLY
+        "alt_quality_cdr_per_q": 1.0,
+    },
+    "Unleash": {
+        "cast_time_s": 0.75,  # Unleash.txt:217 & act_int.lua:22826-22834 (item-granted skill)
+    },
+    # Unmodeled zero-effect Spirit shells excluded from optimizer Spirit search.
+    "Arcane Parry": {
+        "spirit_sim_modeled": False,
+        "quality_cdr_per_q": 0.0,  # act_str.lua:21593 — CDR is Gemling altQualityStats ONLY
+        "alt_quality_cdr_per_q": 1.5,
+    },
+    "Ezomyte Standard": {"spirit_sim_modeled": False},
+    "Blood of the Arena": {"spirit_sim_modeled": False},
+    "Flamewalker": {"spirit_sim_modeled": False},
+    "Sectioned Bracers": {"spirit_sim_modeled": False},
+    "Liberator's Chariot": {"spirit_sim_modeled": False},
+    "Summon Squire": {"spirit_sim_modeled": False},
 }
 
 
@@ -950,6 +1342,7 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         card = _extract_card_section(raw_txt)
 
     st_lower = {s.lower() for s in (*g.skill_types, *g.tags)}
+    ggpk_st = {s.lower() for s in g.skill_types}
     flags = dict(_SKILL_SPECIAL_FLAGS.get(g.name, {}))
     qspec = mech.SKILL_QUALITY_SPECS.get(g.name)
     # Primary stat set only: exclude secondary stat sets (Ambushing, Readied Spin, Sand-Enhanced, etc.).
@@ -965,21 +1358,21 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
     if g.name == "Cyclone" and base_as_mult == 1.0:
         base_as_mult = 3.30
 
-    ad_rng = _parse_range_or_val(r"Attack Damage:\s*(\([^)]+\)|\d+(?:\.\d+)?)%", card)
+    ad_rng = _parse_range_or_val(r"Attack Damage:\s*(\([^)]+\)|\d+(?:\.\d+)?)%", primary_card)
     mana_rng = _parse_range_or_val(r"Cost:\s*(\([^)]+\)|\d+(?:\.\d+)?)\s*Mana", card)
     is_cost_per_s = bool(re.search(r"Cost:\s*[^\n]{1,40}Mana\s+per\s+second", card, re.IGNORECASE))
-    cast_rng = _parse_range_or_val(r"(?:Cast|Use) Time:\s*(\d+(?:\.\d+)?)\s*s", card)
-    cd_rng = _parse_range_or_val(r"Cooldown Time:\s*(\d+(?:\.\d+)?)\s*s", card)
+    cast_rng = _parse_range_or_val(r"(?:Cast|Use) Time:\s*(\d+(?:\.\d+)?)\s*s", primary_card)
+    cd_rng = _parse_range_or_val(r"Cooldown Time:\s*(\([^)]+\)|\d+(?:\.\d+)?)\s*s", primary_card)
     dur_val: float | None = None
-    for m_dur in re.finditer(r"(?:(?:Base|Mark) )?duration is\s*(\d+(?:\.\d+)?)\s*seconds?", card):
-        prefix = card[max(0, m_dur.start() - 20) : m_dur.start()].strip().lower()
+    for m_dur in re.finditer(r"(?:(?:Base|Mark) )?duration is\s*(\d+(?:\.\d+)?)\s*seconds?", primary_card):
+        prefix = primary_card[max(0, m_dur.start() - 20) : m_dur.start()].strip().lower()
         if prefix.endswith(("blood ground", "sandstorm")):
             continue
         dur_val = float(m_dur.group(1))
         break
     dur_rng = (dur_val, dur_val) if dur_val is not None else None
     glory_rng = _parse_range_or_val(r"Requires\s*(\d+(?:\.\d+)?)\s*Glory", card)
-    crit_rng = _parse_range_or_val(r"Critical Hit Chance:\s*(\d+(?:\.\d+)?)%", card)
+    crit_rng = _parse_range_or_val(r"Critical Hit Chance:\s*(\d+(?:\.\d+)?)%", primary_card)
 
     min_lv = max(1, int(g.min_level or (g.tier or 1)))
     req_lv_min = int(g.req_level or gm.GEM_REQ_LV.get(min_lv, 1))
@@ -988,6 +1381,7 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
 
     # Priority 1: parse exact per-level rows from `Level Effect` table; only fill missing levels via interpolation
     parsed_levels = _parse_level_effect_table(raw_txt, g.name, min_lv, gem_meta=g) if raw_txt else {}
+    _parsed_has_mana = any(r.mana > 0.0 for r in parsed_levels.values())
     ggpk_cold_levels = flags.get("ggpk_cold_levels") if isinstance(flags.get("ggpk_cold_levels"), Mapping) else None
     levels: dict[int, SkillLevelRow] = {}
     for lv in range(min_lv, 41):
@@ -1002,7 +1396,16 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
             )
             continue
         if lv in parsed_levels:
-            levels[lv] = parsed_levels[lv]
+            pr = parsed_levels[lv]
+            if not _parsed_has_mana and mana_lo > 0.0 and pr.mana == 0.0:
+                pr = SkillLevelRow(
+                    level=pr.level,
+                    req_lv=pr.req_lv,
+                    mana=_interp(mana_lo, mana_hi, min(20, lv), min_lv),
+                    ad_pct=pr.ad_pct,
+                    extra_fields=pr.extra_fields,
+                )
+            levels[lv] = pr
             continue
         glr = g.level_table.get(min(20, lv)) if g.level_table else None
         req_lv = int(glr.req_level) if glr is not None else int(gm.GEM_REQ_LV.get(min(20, lv), req_lv_min))
@@ -1045,7 +1448,7 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
             cast_rng[0] if cast_rng else ((qspec.cast_time_s or 0.0) if (qspec and not qspec.is_attack) else 0.0),
         )
     )
-    cooldown_s = float(flags.get("cooldown_s", cd_rng[0] if cd_rng else ((qspec.cooldown_s or 0.0) if qspec else 0.0)))
+    cooldown_s = float(flags.get("cooldown_s", cd_rng[1] if cd_rng else ((qspec.cooldown_s or 0.0) if qspec else 0.0)))
     duration_s = float(flags.get("duration_s", dur_rng[0] if dur_rng else 0.0))
     hit_interval_s = float(flags.get("hit_interval_s", 0.0))
     glory_cost = float(flags.get("glory_cost", glory_rng[0] if glory_rng else 0.0))
@@ -1082,14 +1485,16 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
     is_area = ("area" in st_lower or "aoe" in st_lower) and g.name != "Whirling Blades"
     is_projectile = "projectile" in st_lower or "rangedattack" in st_lower
 
-    # Parse primary skill-native damage conversion (e.g. `Converts 80% of Physical damage to Lightning damage`)
-    # Stop before secondary stat-set headers (like `Beam` or `Version history`) so primary conversion wins!
-    primary_block = re.split(r"\b(?:Beam|Version history|Level Effect)\b", raw_txt, maxsplit=1)[0]
+    # Parse primary skill-native damage conversion (e.g. `Converts 80% of Physical damage to Lightning damage`).
+    # Read strictly from `primary_card` (pre-quality, pre-secondary stat sets) and skip warcry Boosted Attacks clauses.
+    primary_block = re.split(r"\b(?:Beam|Version history|Level Effect)\b", primary_card, maxsplit=1)[0]
     skill_conv_map: dict[str, dict[str, float]] = {}
     for m_conv in re.finditer(
         r"Converts\s+(\d+(?:\.\d+)?)\s*%\s+of\s+(Physical|Fire|Cold|Lightning)\s+[Dd]amage\s+to\s+(Fire|Cold|Lightning|Chaos)\s+[Dd]amage",
         primary_block,
     ):
+        if re.match(r"\s*with\s+(?:Boosted|Empowered)\s+Attacks\b", primary_block[m_conv.end() :], re.IGNORECASE):
+            continue
         pct_v = float(m_conv.group(1)) / 100.0
         src_t = m_conv.group(2).lower()
         dst_t = m_conv.group(3).lower()
@@ -1100,34 +1505,106 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
 
     # Data-driven primary stat-set modifiers (never read secondary Ambushing/Readied Spin stat sets).
     base_deals_no_damage = bool(
-        flags.get("base_deals_no_damage") or re.search(r"\bbase\s+deal\s+no\s+damage\b", primary_card, re.IGNORECASE)
+        flags.get("base_deals_no_damage")
+        or re.search(
+            r"\b(?:base\s+deal\s+no\s+damage|display\s+statset\s+no\s+hit\s+damage)\b", primary_card, re.IGNORECASE
+        )
     )
     if base_deals_no_damage:
         flags["base_deals_no_damage"] = True
     more_as_mult = float(flags.get("more_as_mult", 1.0))
-    m_more_as = re.search(
-        r"(\d+(?:\.\d+)?)\s*%\s*more\s+Attack\s+Speed(?!\s+(?:while|with)\s+Dual\s+Wielding)",
-        primary_card,
-        re.IGNORECASE,
-    )
-    if m_more_as and "more_as_mult" not in flags:
-        more_as_mult = 1.0 + float(m_more_as.group(1)) / 100.0
+    if "more_as_mult" not in flags and raw_txt:
+        _raw_card_m = re.search(
+            r"(?:SkillGem\w+|SupportGem\w+)\s*\">\s*(.*?)(?=Skills can be managed|Place into|Recommended Support|Show hidden|\Z)",
+            raw_txt,
+            re.DOTALL,
+        )
+        _raw_primary = (_raw_card_m.group(1) if _raw_card_m else raw_txt[:2500]).split(
+            "Additional Effects From Quality", 1
+        )[0]
+        prev_nonempty = ""
+        for raw_ln in _raw_primary.splitlines():
+            stripped_ln = raw_ln.strip()
+            if not stripped_ln:
+                continue
+            m_more_as = re.fullmatch(
+                r"(\d+(?:\.\d+)?)\s*%\s*more\s+Attack\s+Speed",
+                stripped_ln,
+                re.IGNORECASE,
+            )
+            if m_more_as and "dual wielding" not in prev_nonempty.lower():
+                more_as_mult = 1.0 + float(m_more_as.group(1)) / 100.0
+                break
+            prev_nonempty = stripped_ln
     if more_as_mult != 1.0:
         flags["more_as_mult"] = more_as_mult
         flags["more_as_pct"] = round((more_as_mult - 1.0) * 100.0, 4)
     dw_damage_mult = float(flags.get("dw_damage_mult", 1.0))
+    _dw_full_card = raw_txt.split("Show hidden stats", 1)[0] if raw_txt else primary_card
+    _dw_search_card = _dw_full_card if base_deals_no_damage else primary_card
     m_dw_dmg = re.search(
         r"While\s+Dual\s+Wielding\s*,?\s*both\s+weapons\s+hit\s+with\s+(\d+(?:\.\d+)?)\s*%\s*less\s+damage",
-        primary_card,
+        _dw_search_card,
         re.IGNORECASE,
     )
     if m_dw_dmg and "dw_damage_mult" not in flags:
         dw_damage_mult = 1.0 - float(m_dw_dmg.group(1)) / 100.0
+    elif "dw_damage_mult" not in flags:
+        m_dw_final = re.search(
+            r"active\s+skill\s+damage\s+\+%\s+final\s+while\s+dual\s+wielding\s*\[\s*(-?\d+(?:\.\d+)?)\s*\]",
+            _dw_search_card,
+            re.IGNORECASE,
+        )
+        if m_dw_final:
+            dw_damage_mult = max(0.0, 1.0 + float(m_dw_final.group(1)) / 100.0)
     if dw_damage_mult != 1.0:
         flags["dw_damage_mult"] = dw_damage_mult
-        flags["dw_damage_less_pct"] = round((1.0 - dw_damage_mult) * 100.0, 4)
-    if re.search(r"Both\s+weapons\s+Hit\s+separately\s+while\s+Dual\s+Wielding", primary_card, re.IGNORECASE):
+        if dw_damage_mult < 1.0:
+            flags["dw_damage_less_pct"] = round((1.0 - dw_damage_mult) * 100.0, 4)
+        else:
+            flags["dw_damage_more_pct"] = round((dw_damage_mult - 1.0) * 100.0, 4)
+    if re.search(
+        r"Both\s+weapons\s+Hit\s+separately(?:\s+with\s+\d+(?:\.\d+)?\s*%\s*less\s+damage)?\s+while\s+Dual\s+Wielding"
+        r"|both\s+weapons\s+Hit\s+separately\s+with\s+\d+(?:\.\d+)?\s*%\s*less\s+damage"
+        r"|Performs\s+an\s+additional\s+main\s+hand\s+Hit\s+while\s+Dual\s+Wielding",
+        _dw_search_card,
+        re.IGNORECASE,
+    ):
         flags["dw_hits_per_swing"] = 2
+    elif "dw_combo_hits" not in flags:
+        if re.search(
+            r"First\s+Attack\s+Hits\s+separately\s+with\s+both\s+weapons\s+while\s+Dual\s+Wielding",
+            _dw_full_card,
+            re.IGNORECASE,
+        ):
+            _dw_final_sec = _dw_full_card.split("Final Strike", 1)[1] if "Final Strike" in _dw_full_card else ""
+            if _dw_final_sec and re.search(
+                r"Both\s+weapons\s+Hit\s+separately\s+while\s+Dual\s+Wielding",
+                _dw_final_sec,
+                re.IGNORECASE,
+            ):
+                flags["dw_combo_hits"] = (2, 1, 2)
+            else:
+                flags["dw_combo_hits"] = (2, 1, 1)
+        elif re.search(
+            r"Second\s+and\s+third\s+Attack\s+Hit\s+separately\s+with\s+both\s+weapons\s+while\s+Dual\s+Wielding",
+            _dw_full_card,
+            re.IGNORECASE,
+        ):
+            flags["dw_combo_hits"] = (1, 2, 2)
+        elif re.search(
+            r"First\s+and\s+third\s+Attack\s+Hit\s+separately\s+with\s+both\s+weapons\s+while\s+Dual\s+Wielding",
+            _dw_full_card,
+            re.IGNORECASE,
+        ):
+            flags["dw_combo_hits"] = (2, 1, 2)
+    m_dw_more_as = re.search(
+        r"(\d+(?:\.\d+)?)\s*%\s*more\s+attack\s+speed\s+while\s+Dual\s+Wielding",
+        primary_card,
+        re.IGNORECASE,
+    )
+    if m_dw_more_as and "dw_more_as" not in flags:
+        flags["dw_more_as"] = float(m_dw_more_as.group(1)) / 100.0
     additional_attack_time_s = float(
         flags.get("additional_attack_time_s", (qspec.additional_attack_time_s if qspec else 0.0))
     )
@@ -1150,9 +1627,18 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         if ("grasp_explosion_ad_lo" in flags and "grasp_explosion_ad_hi" in flags)
         else None
     )
-    req_frenzy_m = re.search(r"Requires\s+(\d+)\s+Frenzy\s+Charges?\s+to\s+use", raw_txt, re.IGNORECASE)
-    requires_frenzy_charges = int(req_frenzy_m.group(1)) if req_frenzy_m else 0
-    consumes_frenzy_charges = bool(re.search(r"Consumes\s+your\s+Frenzy\s+Charges?", raw_txt, re.IGNORECASE))
+    req_frenzy_m = re.search(
+        r"Requires\s+(\d+)\s+Frenzy\s+Charges?\s+to\s+use|active\s+skill\s+requires\s+X\s+frenzy\s+charges\s*\[\s*(\d+)\s*\]",
+        raw_txt,
+        re.IGNORECASE,
+    )
+    if req_frenzy_m:
+        requires_frenzy_charges = int(req_frenzy_m.group(1) or req_frenzy_m.group(2))
+    elif re.search(r"Requires\s+at\s+least\s+one\s+Frenzy\s+Charge\s+to\s+use", raw_txt, re.IGNORECASE):
+        requires_frenzy_charges = 1
+    else:
+        requires_frenzy_charges = 0
+    consumes_frenzy_charges = bool(re.search(r"Consumes?\s+(?:your|all)\s+Frenzy\s+Charges?", raw_txt, re.IGNORECASE))
     cannot_gain_frenzy_during_use = bool(
         re.search(r"cannot\s+gain\s+Frenzy\s+Charges?\s+while\s+using", raw_txt, re.IGNORECASE)
     )
@@ -1164,11 +1650,165 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
     strikes_per_frenzy_charge = int(strikes_fc_m.group(1)) if strikes_fc_m else 0
     charge_more_as = (1.0 + float(strikes_fc_m.group(2)) / 100.0) if (strikes_fc_m and strikes_fc_m.group(2)) else 1.0
     keep_fc_m = re.search(
-        r"\(\s*0\s*[—–-]\s*(\d+(?:\.\d+)?)\s*\)\s*%\s+chance\s+to\s+not\s+remove\s+Frenzy\s+Charges?",
+        r"\(\s*0\s*[—–-]\s*(\d+(?:\.\d+)?)\s*\)\s*%\s+chance\s+to\s+not\s+remove\s+(?:Frenzy\s+)?Charges?",
         raw_txt,
         re.IGNORECASE,
     )
     keep_charge_chance_per_q = (float(keep_fc_m.group(1)) / 2000.0) if keep_fc_m else 0.0
+
+    # Wave 22l: Auto-parse declarative `SkillMechanics` from primary card + structured flags.
+    m_sg_dur = re.search(r"Shocked\s+Ground\s+duration\s+is\s+(\d+(?:\.\d+)?)\s+seconds?", primary_card, re.IGNORECASE)
+    m_intim = re.search(r"Intimidates\s+enemies\s+for\s+(\d+(?:\.\d+)?)\s+seconds?", primary_card, re.IGNORECASE)
+    m_emp_pow = re.search(
+        r"Empowers\s+one\s+Attack\s+per\s+(\d+)\s+enemy\s+Power\s+in\s+range,\s*counting\s+up\s+to\s+(\d+)\s+Power",
+        primary_card,
+        re.IGNORECASE,
+    )
+    m_emp_fire = re.search(
+        r"Empowered\s+Attacks\s+Gain\s+\(\s*(\d+(?:\.\d+)?)\s*[—–-]\s*(\d+(?:\.\d+)?)\s*\)\s*%\s+of\s+damage\s+as\s+extra\s+Fire",
+        primary_card,
+        re.IGNORECASE,
+    )
+    m_emp_chaos = re.search(
+        r"Empowered\s+Attacks\s+Gain\s+\(\s*(\d+(?:\.\d+)?)\s*[—–-]\s*(\d+(?:\.\d+)?)\s*\)\s*%\s+of\s+damage\s+as\s+extra\s+Chaos",
+        primary_card,
+        re.IGNORECASE,
+    )
+    m_q_cdr = re.search(
+        r"\(\s*0\s*[—–-]\s*(\d+(?:\.\d+)?)\s*\)\s*%\s*increased\s+Cooldown\s+Recovery\s+Rate",
+        card,
+        re.IGNORECASE,
+    )
+    m_q_dur = re.search(
+        r"\(\s*0\s*[—–-]\s*(\d+(?:\.\d+)?)\s*\)\s*%\s*increased\s+Skill\s+Effect\s+Duration",
+        card,
+        re.IGNORECASE,
+    )
+    m_q_fire = re.search(
+        r"Empowered\s+Attacks\s+Gain\s+\+\(\s*0\s*[—–-]\s*(\d+(?:\.\d+)?)\s*\)\s*%\s+of\s+damage\s+as\s+extra\s+Fire",
+        card,
+        re.IGNORECASE,
+    )
+    m_q_chaos = re.search(
+        r"Empowered\s+Attacks\s+Gain\s+\+\(\s*0\s*[—–-]\s*(\d+(?:\.\d+)?)\s*\)\s*%\s+of\s+damage\s+as\s+extra\s+Chaos",
+        card,
+        re.IGNORECASE,
+    )
+    m_storm_int = re.search(r"Storm\s+Hits\s+enemies\s+every\s+(\d+(?:\.\d+)?)\s+seconds?", primary_card, re.IGNORECASE)
+    m_storm_dur = re.search(r"Storm\s+duration\s+is\s+(\d+(?:\.\d+)?)\s+seconds?", primary_card, re.IGNORECASE)
+    m_storm_lim = re.search(r"Limit\s+(\d+)\s+Storms?", primary_card, re.IGNORECASE)
+    m_storm_ev = re.search(
+        r"\(\s*(\d+(?:\.\d+)?)\s*[—–-]\s*(\d+(?:\.\d+)?)\s*\)\s*%\s*more\s+Evasion\s+Rating\s+while\s+in\s+Storm",
+        primary_card,
+        re.IGNORECASE,
+    )
+    m_pois_mag = re.search(
+        r"(\d+(?:\.\d+)?)\s*%\s*more\s+Magnitude\s+of\s+Poison\s+inflicted", primary_card, re.IGNORECASE
+    )
+    m_dw_pois = re.search(
+        r"Targets\s+can\s+be\s+affected\s+by\s+\+(\d+)\s+Poisons?\s+from\s+this\s+Skill",
+        primary_card,
+        re.IGNORECASE,
+    )
+    mechanics = SkillMechanics(
+        creates_shocked_ground_dur_s=float(
+            flags.get("creates_shocked_ground_dur_s", m_sg_dur.group(1) if m_sg_dur else 0.0)
+        ),
+        inflicts_intimidate_dur_s=float(flags.get("inflicts_intimidate_dur_s", m_intim.group(1) if m_intim else 0.0)),
+        fate_link_dur_s=float(flags.get("fate_link_dur_s", 0.0)),
+        fate_link_chaos_share_pct=float(flags.get("fate_link_chaos_share_pct", 0.0)),
+        inflicts_wind_blades=int(flags.get("inflicts_wind_blades", 0)),
+        empower_per_power=int(flags.get("empower_per_power", m_emp_pow.group(1) if m_emp_pow else 0)),
+        empower_power_cap=int(flags.get("empower_power_cap", m_emp_pow.group(2) if m_emp_pow else 0)),
+        empower_extra_fire_lo=float(flags.get("empower_extra_fire_lo", m_emp_fire.group(1) if m_emp_fire else 0.0)),
+        empower_extra_fire_hi=float(flags.get("empower_extra_fire_hi", m_emp_fire.group(2) if m_emp_fire else 0.0)),
+        empower_extra_fire_per_q=float(
+            flags.get(
+                "empower_extra_fire_per_q",
+                float(m_q_fire.group(1)) / 20.0 if m_q_fire else (0.5 if m_emp_fire else 0.0),
+            )
+        ),
+        empower_extra_chaos_lo=float(flags.get("empower_extra_chaos_lo", m_emp_chaos.group(1) if m_emp_chaos else 0.0)),
+        empower_extra_chaos_hi=float(flags.get("empower_extra_chaos_hi", m_emp_chaos.group(2) if m_emp_chaos else 0.0)),
+        empower_extra_chaos_per_q=float(
+            flags.get("empower_extra_chaos_per_q", float(m_q_chaos.group(1)) / 20.0 if m_q_chaos else 0.0)
+        ),
+        does_not_break_stealth=bool(
+            flags.get(
+                "does_not_break_stealth", bool(re.search(r"Does\s+not\s+break\s+Stealth", primary_card, re.IGNORECASE))
+            )
+        ),
+        empower_shockwave_ad_lo=float(flags.get("empower_shockwave_ad_lo", 0.0)),
+        empower_shockwave_ad_hi=float(flags.get("empower_shockwave_ad_hi", 0.0)),
+        empower_shockwave_max_targets=int(flags.get("empower_shockwave_max_targets", 0)),
+        empower_slam_aftershock=bool(flags.get("empower_slam_aftershock", False)),
+        empower_strike_echo_base=int(flags.get("empower_strike_echo_base", 0)),
+        empower_strike_echo_per_fc=int(flags.get("empower_strike_echo_per_fc", 0)),
+        quality_warcry_speed_per_q=float(flags.get("quality_warcry_speed_per_q", 0.0)),
+        buff_dur_s=float(flags.get("buff_dur_s", 0.0)),
+        buff_dur_per_q_s=float(flags.get("buff_dur_per_q_s", 0.0)),
+        buff_dur_per_fc_s=float(flags.get("buff_dur_per_fc_s", 0.0)),
+        buff_flat_phys_per_fc_min_lo=float(flags.get("buff_flat_phys_per_fc_min_lo", 0.0)),
+        buff_flat_phys_per_fc_min_hi=float(flags.get("buff_flat_phys_per_fc_min_hi", 0.0)),
+        buff_flat_phys_per_fc_max_lo=float(flags.get("buff_flat_phys_per_fc_max_lo", 0.0)),
+        buff_flat_phys_per_fc_max_hi=float(flags.get("buff_flat_phys_per_fc_max_hi", 0.0)),
+        buff_wind_wave_ad_lo=float(flags.get("buff_wind_wave_ad_lo", 0.0)),
+        buff_wind_wave_ad_hi=float(flags.get("buff_wind_wave_ad_hi", 0.0)),
+        buff_flat_light_min_lo=float(flags.get("buff_flat_light_min_lo", 0.0)),
+        buff_flat_light_min_hi=float(flags.get("buff_flat_light_min_hi", 0.0)),
+        buff_flat_light_max_lo=float(flags.get("buff_flat_light_max_lo", 0.0)),
+        buff_flat_light_max_hi=float(flags.get("buff_flat_light_max_hi", 0.0)),
+        glory_per_shock=float(flags.get("glory_per_shock", 0.0)),
+        glory_per_shock_per_q=float(flags.get("glory_per_shock_per_q", 0.0)),
+        triggered_bolt_ad_lo=float(flags.get("triggered_bolt_ad_lo", 0.0)),
+        triggered_bolt_ad_hi=float(flags.get("triggered_bolt_ad_hi", 0.0)),
+        triggered_bolt_cd_s=float(flags.get("triggered_bolt_cd_s", 0.0)),
+        glory_per_shade=float(flags.get("glory_per_shade", 0.0)),
+        demon_shade_dur_s=float(flags.get("demon_shade_dur_s", 0.0)),
+        demon_shade_whip_ad_lo=float(flags.get("demon_shade_whip_ad_lo", 0.0)),
+        demon_shade_whip_ad_hi=float(flags.get("demon_shade_whip_ad_hi", 0.0)),
+        glory_per_heavy_stun=float(flags.get("glory_per_heavy_stun", 0.0)),
+        consumes_rage_for_frenzy_pct_per_rage=float(flags.get("consumes_rage_for_frenzy_pct_per_rage", 0.0)),
+        blood_rage_life_cost_lo=float(flags.get("blood_rage_life_cost_lo", 0.0)),
+        blood_rage_life_cost_hi=float(flags.get("blood_rage_life_cost_hi", 0.0)),
+        blood_rage_cd_lo=float(flags.get("blood_rage_cd_lo", 0.0)),
+        blood_rage_cd_hi=float(flags.get("blood_rage_cd_hi", 0.0)),
+        blood_rage_dmg_inc_per_q=float(flags.get("blood_rage_dmg_inc_per_q", 0.0)),
+        blood_rage_extra_fc_per_q=float(flags.get("blood_rage_extra_fc_per_q", 0.0)),
+        storm_dur_s=float(flags.get("storm_dur_s", m_storm_dur.group(1) if m_storm_dur else 0.0)),
+        storm_hit_interval_s=float(flags.get("storm_hit_interval_s", m_storm_int.group(1) if m_storm_int else 0.0)),
+        storm_limit=int(flags.get("storm_limit", m_storm_lim.group(1) if m_storm_lim else 0)),
+        storm_more_evasion_lo=float(flags.get("storm_more_evasion_lo", m_storm_ev.group(1) if m_storm_ev else 0.0)),
+        storm_more_evasion_hi=float(flags.get("storm_more_evasion_hi", m_storm_ev.group(2) if m_storm_ev else 0.0)),
+        triggered_on_slam_ad_lo=float(flags.get("triggered_on_slam_ad_lo", 0.0)),
+        triggered_on_slam_ad_hi=float(flags.get("triggered_on_slam_ad_hi", 0.0)),
+        triggered_on_slam_max_blades=int(flags.get("triggered_on_slam_max_blades", 0)),
+        inherent_poison_chance=float(
+            flags.get(
+                "inherent_poison_chance",
+                1.0 if re.search(r"Hits\s+inflict\s+Poison", primary_card, re.IGNORECASE) else 0.0,
+            )
+        ),
+        inherent_more_poison_mag=float(
+            flags.get("inherent_more_poison_mag", float(m_pois_mag.group(1)) / 100.0 if m_pois_mag else 0.0)
+        ),
+        quality_more_poison_mag_per_q=float(flags.get("quality_more_poison_mag_per_q", 0.0)),
+        dw_extra_poison_stacks=int(flags.get("dw_extra_poison_stacks", m_dw_pois.group(1) if m_dw_pois else 0)),
+        ambush_empowers_burst_lo=int(flags.get("ambush_empowers_burst_lo", 0)),
+        ambush_empowers_burst_hi=int(flags.get("ambush_empowers_burst_hi", 0)),
+        ambush_empowers_burst_per_q=float(flags.get("ambush_empowers_burst_per_q", 0.0)),
+        virulent_burst_ad_lo=float(flags.get("virulent_burst_ad_lo", 0.0)),
+        virulent_burst_ad_hi=float(flags.get("virulent_burst_ad_hi", 0.0)),
+        poisoned_extra_chains_lo=int(flags.get("poisoned_extra_chains_lo", 0)),
+        poisoned_extra_chains_hi=int(flags.get("poisoned_extra_chains_hi", 0)),
+        inherent_more_shock_chance_pct=float(flags.get("inherent_more_shock_chance_pct", 0.0)),
+        quality_shock_mag_per_q=float(flags.get("quality_shock_mag_per_q", 0.0)),
+        quality_cdr_per_q=float(flags.get("quality_cdr_per_q", float(m_q_cdr.group(1)) / 20.0 if m_q_cdr else 0.0)),
+        alt_quality_cdr_per_q=float(flags.get("alt_quality_cdr_per_q", 0.0)),
+        quality_dur_inc_per_q=float(
+            flags.get("quality_dur_inc_per_q", float(m_q_dur.group(1)) / 20.0 if m_q_dur else 0.0)
+        ),
+    )
 
     return SkillSpec(
         name=g.name,
@@ -1183,8 +1823,8 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         duration_s=duration_s,
         hit_interval_s=hit_interval_s,
         is_cost_per_second=is_cost_per_s,
-        is_attack="attack" in st_lower,
-        is_spell="spell" in st_lower,
+        is_attack="attack" in (ggpk_st if ggpk_st else st_lower),
+        is_spell="spell" in (ggpk_st if ggpk_st else st_lower),
         is_melee=is_melee,
         is_area=is_area,
         is_projectile=is_projectile,
@@ -1196,7 +1836,11 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         is_mark="mark" in st_lower,
         is_banner="banner" in st_lower,
         is_herald="herald" in st_lower,
-        is_persistent="persistent" in st_lower or "ongoingskill" in st_lower,
+        is_persistent=(
+            bool(flags["is_persistent"])
+            if "is_persistent" in flags
+            else ("persistent" in st_lower or "ongoingskill" in st_lower)
+        ),
         is_triggered="triggered" in st_lower,
         is_meta="meta" in st_lower,
         is_parry_opener="skillconsumesparried" in st_lower,
@@ -1212,12 +1856,14 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         special_flags=flags,
         dw_as_mult=dw_as_mult,
         dw_hits_per_swing=int(flags.get("dw_hits_per_swing", 1)),
+        dw_combo_hits=tuple(int(x) for x in flags.get("dw_combo_hits", ())),
         requires_impaled_target=bool(flags.get("requires_impaled_target", False)),
         cannot_impale=bool(flags.get("cannot_impale", False)),
         impales_on_hit=int(flags.get("impales_on_hit", 0)),
         more_impale_mag=float(flags.get("more_impale_mag", 0.0)),
         quality_extra_chaos_per_q=float(flags.get("quality_extra_chaos_per_q", 0.0)),
         quality_res_eff_per_q=float(flags.get("quality_res_eff_per_q", 0.0)),
+        alt_quality_res_eff_per_q=float(flags.get("alt_quality_res_eff_per_q", 0.0)),
         primed_more_dmg=float(flags.get("primed_explosion_more", 1.0)),
         primed_as_mult=(1.0 / primed_t_mult) if primed_t_mult > 0.0 else 1.0,
         stage_max=int(flags.get("max_stages", 1)),
@@ -1253,7 +1899,70 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         is_crossbow=("crossbowskill" in st_lower or "crossbowammoskill" in st_lower or "Crossbows" in weapon_reqs),
         is_dot_skill=("damageovertime" in st_lower or "degenonlyspelldamage" in st_lower),
         base_dot_dps_lv20=float(flags.get("base_dot_dps_lv20", 0.0)),
+        must_be_both_weapon_sets=bool(flags.get("must_be_both_weapon_sets", False)),
+        spirit_sim_modeled=bool(flags.get("spirit_sim_modeled", True)),
+        clear_delivery=str(flags.get("clear_delivery", "aoe")),  # type: ignore[arg-type]
+        slice_delay_ms=float(flags.get("slice_delay_ms", 0.0)),
+        chain_splash_mult=float(flags.get("chain_splash_mult", 1.0)),
+        mechanics=mechanics,
     )
+
+
+# Skills whose parent gem has `base_deals_no_damage=True` (and no direct `hit`/`attack` type) yet spawns
+# a verified damaging Attack/Hit subskill (PoE2 1.0+ `data/poe2db_1.0/`).
+SKILLS_WITH_DAMAGING_HIT_SUBSKILL: frozenset[str] = frozenset(
+    {
+        "Slicing Winds",
+        "Intimidate",
+        "Shock and Awe",
+        "Wind Dancer",
+    }
+)
+
+
+def dead_support_reason_for_host(skill_name: str, support_name: str) -> tuple[str, str] | None:
+    """Return ``(audit_code, message)`` when ``support_name`` is a dead Armour-Break/damage support on ``skill_name``."""
+    try:
+        hm = gm.get_gem_meta(skill_name)
+        sp = load_skill_spec(skill_name)
+    except (KeyError, ValueError):
+        return None
+    sn_low = support_name.strip().lower()
+    st_low = hm.lower_skill_types
+    has_sub_hit = skill_name in SKILLS_WITH_DAMAGING_HIT_SUBSKILL
+    can_hit = bool(
+        sp.is_attack or ("hit" in st_low) or ("damage" in st_low and not sp.base_deals_no_damage) or has_sub_hit
+    )
+    can_dmg = bool(can_hit or ("damageovertime" in st_low and not sp.base_deals_no_damage))
+    host_direct_dmg = bool(sp.is_attack or (st_low & {"hit", "damage", "damageovertime"}))
+    if not can_hit and sn_low in (
+        "uruk's smelting",
+        "armour break",
+        "armour break i",
+        "armour break ii",
+        "armour break iii",
+    ):
+        return ("DEAD_ARMOUR_BREAK_SUPPORT", f"{skill_name} links {support_name!r} to a non-hitting skill")
+    if (not host_direct_dmg) and sn_low == "considered casting":
+        return (
+            "DEAD_DAMAGE_SUPPORT_ON_NON_DAMAGING_HOST",
+            f"{skill_name} links {support_name!r} to non-damaging buff skill {skill_name}",
+        )
+    if (not can_dmg) and sn_low in (
+        "hourglass",
+        "deliberation",
+        "concentrated area",
+        "brutality",
+        "brutality i",
+        "brutality ii",
+        "brutality iii",
+        "pure brutality",
+    ):
+        return (
+            "DEAD_DAMAGE_SUPPORT_ON_NON_DAMAGING_HOST",
+            f"{skill_name} links {support_name!r} to non-damaging buff skill {skill_name}",
+        )
+    return None
 
 
 _MELEE_WEAPON_CLASSES: frozenset[str] = frozenset(
@@ -1748,6 +2457,7 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
         f_cooldown_s = float(flds.get("cooldown_s", 0.0) or 0.0)
         f_more_aoe = float(flds.get("more_aoe", 1.0) or 1.0)
         f_extra_limit = int(flds.get("extra_limit", 0) or 0)
+        f_more_hit_dmg = float(flds.get("more_hit_dmg", 1.0) or 1.0)
         f_more_minion_dmg = float(flds.get("more_minion_dmg", 1.0) or 1.0)
         f_more_minion_life = float(flds.get("more_minion_life", 1.0) or 1.0)
         f_cannot_ignite = bool(flds.get("cannot_ignite", False))
@@ -1802,6 +2512,7 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 shade_explosion_on_death=f_shade_exp or existing.shade_explosion_on_death,
                 cooldown_s=f_cooldown_s or existing.cooldown_s,
                 more_aoe=f_more_aoe if existing.more_aoe == 1.0 else existing.more_aoe,
+                more_hit_dmg=f_more_hit_dmg if existing.more_hit_dmg == 1.0 else existing.more_hit_dmg,
                 extra_limit=f_extra_limit or existing.extra_limit,
                 more_minion_dmg=f_more_minion_dmg if existing.more_minion_dmg == 1.0 else existing.more_minion_dmg,
                 more_minion_life=f_more_minion_life if existing.more_minion_life == 1.0 else existing.more_minion_life,
@@ -1817,6 +2528,7 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 cost_mult=cost_mult,
                 spirit_add=sp_add,
                 more_damage=float(flds.get("more_damage", 1.0) or 1.0),
+                more_hit_dmg=f_more_hit_dmg,
                 more_phys=f_more_phys,
                 inc_aoe=float(flds.get("inc_aoe", 0.0) or 0.0),
                 more_aoe=f_more_aoe,
@@ -2312,7 +3024,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Fist of War I",
             tier=_gem_tier_from_meta("Fist of War I", 1),
             cost_mult=1.50,
-            gem_family=("Fist of War",),
+            gem_family=("FistOfWar",),
             ancestral_boost_cd_s=6.0,
             ancestral_boost_more_dmg=0.30,  # Ancestral_Boost.txt: 30% more damage
         ),
@@ -2320,7 +3032,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Fist of War II",
             tier=_gem_tier_from_meta("Fist of War II", 3),
             cost_mult=1.50,
-            gem_family=("Fist of War",),
+            gem_family=("FistOfWar",),
             ancestral_boost_cd_s=4.0,
             ancestral_boost_more_dmg=0.30,
         ),
@@ -2328,7 +3040,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Fist of War III",
             tier=_gem_tier_from_meta("Fist of War III", 5),
             cost_mult=2.00,
-            gem_family=("Fist of War",),
+            gem_family=("FistOfWar",),
             ancestral_boost_cd_s=10.0,
             ancestral_boost_more_dmg=0.60,  # sup_str.lua:4136 double_ancestral_boost_effect
         ),
@@ -2350,15 +3062,18 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Elemental Focus",
             tier=_gem_tier_from_meta("Elemental Focus", 3),
             cost_mult=1.0,
-            gem_family=("Elemental Focus",),
+            gem_family=("ElementalFocus",),
             more_ele_no_ailments=0.25,
+            cannot_freeze=True,
+            cannot_ignite=True,
+            cannot_shock=True,
             extra_fields={"cannot_inflict_ele_ailments": True},
         ),
         "Pinpoint Critical": SupportEffect(
             "Pinpoint Critical",
             tier=_gem_tier_from_meta("Pinpoint Critical", None),
             cost_mult=1.0,
-            gem_family=("Pinpoint Critical",),
+            gem_family=("PinpointCritical",),
             more_crit_chance=1.60,  # sup_int.lua:7569 +60% more crit chance
             less_crit_dmg=0.30,  # sup_int.lua:7569 -30% more crit multiplier
         ),
@@ -2366,7 +3081,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Window of Opportunity I",
             tier=_gem_tier_from_meta("Window of Opportunity I", 1),
             cost_mult=1.0,
-            gem_family=("Window of Opportunity",),
+            gem_family=("WindowOfOpportunity",),
             perfect_timing_more_dmg=0.35,
             extra_fields={"perfect_timing_window_pct": -35.0},
         ),
@@ -2374,7 +3089,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Window of Opportunity II",
             tier=_gem_tier_from_meta("Window of Opportunity II", 5),
             cost_mult=1.0,
-            gem_family=("Window of Opportunity",),
+            gem_family=("WindowOfOpportunity",),
             perfect_timing_more_dmg=0.45,
             extra_fields={"perfect_timing_window_pct": -35.0},
         ),
@@ -2382,7 +3097,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Rising Tempest",
             tier=_gem_tier_from_meta("Rising Tempest", 2),
             cost_mult=1.20,
-            gem_family=("Rising Tempest",),
+            gem_family=("RisingTempest",),
             extra_fields={"more_ele_per_recent_ele_skill_type": 0.12},
         ),
         "Culmination I": SupportEffect(
@@ -2413,7 +3128,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Deep Cuts I",
             tier=_gem_tier_from_meta("Deep Cuts I", 3),
             cost_mult=1.0,
-            gem_family=("Deep Cuts",),
+            gem_family=("DeepCuts",),
             more_hit_dmg=0.75,  # sup_str.lua:2661 -25% more Hit dmg (PoB2 CalcOffence.lua:4560-4571, 5552)
             more_bleed_magnitude=0.75,  # sup_str.lua:2661 +75% more Bleed mag
         ),
@@ -2421,7 +3136,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Deep Cuts II",
             tier=_gem_tier_from_meta("Deep Cuts II", 5),
             cost_mult=1.0,
-            gem_family=("Deep Cuts",),
+            gem_family=("DeepCuts",),
             more_hit_dmg=0.70,  # sup_str.lua:2700 -30% more Hit dmg (PoB2 CalcOffence.lua:4560-4571, 5552)
             more_bleed_magnitude=1.00,  # sup_str.lua:2700 +100% more Bleed mag
         ),
@@ -2429,7 +3144,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Armour Break",
             tier=_gem_tier_from_meta("Armour Break", None),
             cost_mult=1.0,
-            gem_family=("Break Endurance",),
+            gem_family=("BreakEndurance",),
             armour_break_pct=0.0,  # PoE2 1.0 sup_str.lua:199 grants Endurance Charge on full break; no flat % scalar
             extra_fields={"endurance_charge_per_power_on_full_break_pct": 10.0},
         ),
@@ -2437,7 +3152,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Armour Break II",
             tier=_gem_tier_from_meta("Armour Break II", None),
             cost_mult=1.0,
-            gem_family=("Break Endurance",),
+            gem_family=("BreakEndurance",),
             armour_break_pct=0.0,  # PoE2 1.0 sup_str.lua:230 & Armour_Break_II.txt: no flat % scalar in datamine
             extra_fields={"endurance_charge_per_power_on_full_break_pct": 10.0},
         ),
@@ -2445,7 +3160,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Armour Break III",
             tier=_gem_tier_from_meta("Armour Break III", None),
             cost_mult=1.0,
-            gem_family=("Break Endurance",),
+            gem_family=("BreakEndurance",),
             armour_break_pct=0.0,  # PoE2 1.0 sup_str.lua:260 & Armour_Break_III.txt: no flat % scalar in datamine
             extra_fields={"endurance_charge_per_power_on_full_break_pct": 10.0},
         ),
@@ -2453,7 +3168,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Armour Explosion",
             tier=_gem_tier_from_meta("Armour Explosion", 1),
             cost_mult=1.0,
-            gem_family=("Armour Explosion",),
+            gem_family=("ArmourExplosion",),
             extra_fields={
                 "triggers_fiery_explosion_on_full_break": True,
                 "explosion_ad_lv20_pct": 145.0,
@@ -2479,15 +3194,15 @@ def _support_catalog() -> dict[str, SupportEffect]:
             tier=_gem_tier_from_meta("Upheaval", 1),
             cost_mult=1.0,
             gem_family=("Fissures",),
-            more_damage=0.80,  # sup_str.lua:8247 -20% more Hit dmg
-            more_as=0.80,  # sup_str.lua:8247 -20% more Skill Speed
+            more_hit_dmg=0.80,  # sup_str.lua:8295 -20% more Hit dmg
+            more_skill_speed=0.80,  # sup_str.lua:8296 -20% more Skill Speed
             extra_fields={"additional_fissures": 1},
         ),
         "Charge Profusion II": SupportEffect(
             "Charge Profusion II",
             tier=_gem_tier_from_meta("Charge Profusion II", 5),
             cost_mult=1.20,
-            gem_family=("Charge Profusion",),
+            gem_family=("ChargeProfusion",),
             extra_charge_chance=0.30,
             extra_fields={"extra_random_charge_chance": 0.15},
         ),
@@ -2495,7 +3210,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Biting Frost I",
             tier=_gem_tier_from_meta("Biting Frost I", 3),
             cost_mult=1.20,
-            gem_family=("Biting Frost",),
+            gem_family=("BitingFrost",),
             biting_frost_consume_more=1.40,
             cannot_freeze=True,
         ),
@@ -2503,7 +3218,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Open Wound II",
             tier=_gem_tier_from_meta("Open Wound II", 5),
             cost_mult=1.20,
-            gem_family=("Open Wound",),
+            gem_family=("OpenWound",),
             open_wound_phys_taken_inc=0.15,
             extra_fields={"bleed_duration_inc": 0.15},
         ),
@@ -2568,6 +3283,18 @@ def _merge_compiled_101_supports(raw: dict[str, SupportEffect]) -> None:
                 updates["req_lv"] = int(flds["req_lv"])
             if not existing.gem_family and flds.get("gem_family"):
                 updates["gem_family"] = tuple(flds["gem_family"])
+            for _cf in (
+                "cannot_freeze",
+                "cannot_ignite",
+                "cannot_shock",
+                "cannot_bleed",
+                "cannot_poison",
+                "cannot_crit",
+                "no_ele_dmg",
+                "no_chaos_dmg",
+            ):
+                if flds.get(_cf) and not getattr(existing, _cf):
+                    updates[_cf] = True
             if existing.tier is None and flds.get("tier") is not None:
                 updates["tier"] = int(flds["tier"])
             if existing.spirit_cost_flat == 0 and flds.get("spirit_cost_flat", 0) != 0:
@@ -2596,6 +3323,9 @@ def _merge_compiled_101_supports(raw: dict[str, SupportEffect]) -> None:
             raw[name] = SupportEffect(**kwargs)
 
 
+_SUPPORT_EXACT_MAP: dict[str, SupportEffect] = {}
+
+
 @functools.lru_cache(maxsize=1)
 def _support_catalog_indexes() -> tuple[dict[str, SupportEffect], dict[str, SupportEffect], dict[str, SupportEffect]]:
     cat = _support_catalog()
@@ -2605,11 +3335,34 @@ def _support_catalog_indexes() -> tuple[dict[str, SupportEffect], dict[str, Supp
         lk = k.lower()
         low_map.setdefault(lk, v)
         folded_map.setdefault(_fold_diacritics(lk), v)
+    _SUPPORT_EXACT_MAP.clear()
+    _SUPPORT_EXACT_MAP.update(cat)
     return (cat, low_map, folded_map)
+
+
+_orig_sup_idx_clear = _support_catalog_indexes.cache_clear
+_orig_sup_cat_clear = _support_catalog.cache_clear
+
+
+def _clear_support_catalog_indexes() -> None:
+    _SUPPORT_EXACT_MAP.clear()
+    _orig_sup_idx_clear()
+
+
+def _clear_support_catalog() -> None:
+    _SUPPORT_EXACT_MAP.clear()
+    _orig_sup_idx_clear()
+    _orig_sup_cat_clear()
+
+
+_support_catalog_indexes.cache_clear = _clear_support_catalog_indexes  # type: ignore[method-assign]
+_support_catalog.cache_clear = _clear_support_catalog  # type: ignore[method-assign]
 
 
 def get_support_effect(name: str) -> SupportEffect:
     """Return the Priority-1 ``SupportEffect`` for ``name``; raises ``ValueError`` for unmodeled supports."""
+    if (hit := _SUPPORT_EXACT_MAP.get(name)) is not None:
+        return hit
     cat, low_map, folded_map = _support_catalog_indexes()
     hit = cat.get(name)
     if hit is not None:
@@ -2667,6 +3420,29 @@ POB2_UNSUPPORTED_BASES: frozenset[str] = frozenset(
         "Speed Austere Garb",
         "Stunned Champion Cuirass",
         "Threshold Warlord Cuirass",
+        "Runemastered Ascetic Garb",
+        "Runemastered Chieftain Cuirass",
+        "Runemastered Gladiator Armour",
+        "Runemastered Lamellar Mail",
+        "Runemastered Reckoner Jacket",
+        "Runemastered Bold Sabatons",
+        "Runemastered Featherweight Boots",
+        "Runemastered Frayed Shoes",
+        "Runemastered Monument Greaves",
+        "Runemastered Reefsteel Greaves",
+        "Runemastered Laminate Buckler",
+        "Runeforged Piercing Crossbow",
+        "Runeforged Bloodletting Dagger",
+        "Runeforged Crone Knife",
+        "Runeforged Glass Shank",
+        "Runemastered Destroyer Mitts",
+        "Runemastered Closed Helm",
+        "Runemastered Goliath Greathelm",
+        "Runemastered Lavish Crown",
+        "Runemastered Shaded Mask",
+        "Runeforged Sanctuary Sword",
+        "Runeforged Shortsword",
+        "Runemastered Deified Crest Shield",
     }
 )
 
@@ -3956,6 +4732,8 @@ def finalize_unified_item(
         base.item_class,
         item.slot,
         explicit_socket_override=max_sock_override if max_sock_override > 0 else None,
+        base_name=base.base_name,
+        is_bejewelled=bejewelled,
     )
     if bejewelled:
         if item.augments:
@@ -3974,11 +4752,12 @@ def finalize_unified_item(
             )
 
     additional_slot_types = im.parse_additional_augment_slot_types(explicit_lines)
-    sc_mult = 1.0 + glob.get("soul_core_effect_pct", 0.0) / 100.0
-    aug_mult = 1.0 + glob.get("socketed_augment_effect_pct", 0.0) / 100.0
     eff_can_use_bonded = bool(can_use_bonded or glob.get("socketed_idols_use_bonded_modifiers", 0.0) > 0.0)
     if eff_can_use_bonded and item.augments:
         glob["_bonded_applied"] = 1.0
+    _AUG_EFF_KEYS = ("socketed_augment_effect_pct", "soul_core_effect_pct", "socketed_rune_effect_pct")
+    _resolved_augs: list[tuple[str, Any]] = []
+    _aug_eff_totals: dict[str, float] = {k: float(glob.get(k, 0.0) or 0.0) for k in _AUG_EFF_KEYS}
     for aug_key in item.augments:
         im.validate_augment_slot_compatibility(
             aug_key,
@@ -3989,10 +4768,19 @@ def finalize_unified_item(
         aug = im._resolve_augment(aug_key)
         if aug is None:
             raise KeyError(f"Unknown augment: {aug_key!r}")
-        is_soul_core = ("soul core" in aug.name.lower()) or ("soul core" in aug_key.lower())
-        if only_soul_cores and not is_soul_core:
+        if (
+            only_soul_cores
+            and aug.aug_type != "SoulCore"
+            and (aug.aug_type or ("soul core" not in aug.name.lower() and "soul core" not in aug_key.lower()))
+        ):
             raise ValueError(f"{item.name}: Only Soul Cores can be Socketed in this item (got {aug_key!r})")
-        eff_mult = (sc_mult * aug_mult) if (is_soul_core and sc_mult != 1.0) else aug_mult
+        for ek in _AUG_EFF_KEYS:
+            if ek in aug.effects:
+                _aug_eff_totals[ek] += float(aug.effects[ek])
+        _resolved_augs.append((aug_key, aug))
+    for aug_key, aug in _resolved_augs:
+        eff_glob = {ek: _aug_eff_totals[ek] - float(aug.effects.get(ek, 0.0) or 0.0) for ek in _AUG_EFF_KEYS}
+        eff_mult, _ = im.compute_augment_effect_mult(aug_key, aug.name, eff_glob, aug_type=aug.aug_type)
         for k, raw_v in aug.effects.items():
             v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
             if k in (
@@ -4036,12 +4824,26 @@ def finalize_unified_item(
     if n_sock > 0:
         if (per_sock_rarity := glob.get("item_rarity_per_socket", 0.0)) != 0.0:
             glob["item_rarity"] = glob.get("item_rarity", 0.0) + per_sock_rarity * n_sock
+        _per_socket_targets: dict[str, tuple[str, ...]] = {
+            "item_rarity_per_socket": ("item_rarity",),
+            "all_attrs_per_socket": ("str", "dex", "int"),
+            "all_ele_res_per_socket": ("fire_res", "cold_res", "light_res"),
+            "life_per_socket": ("flat_life",),
+            "mana_per_socket": ("flat_mana",),
+            "chaos_res_per_socket": ("chaos_res",),
+            "global_def_pct_per_socket": ("inc_armour", "inc_evasion", "inc_es"),
+            "life_regen_per_socket": ("life_regen_flat",),
+            "reduced_crit_taken_per_socket": ("reduced_crit_dmg_taken",),
+            "spirit_per_socket": ("spirit",),
+            "stun_thresh_per_socket": ("stun_threshold_flat",),
+        }
         for k in list(glob.keys()):
             if k.startswith("_"):
                 continue
             if k.endswith("_per_socket") and k != "item_rarity_per_socket":
-                base_k = k[: -len("_per_socket")]
-                glob[base_k] = glob.get(base_k, 0.0) + glob[k] * n_sock
+                targets = _per_socket_targets.get(k, (k[: -len("_per_socket")],))
+                for base_k in targets:
+                    glob[base_k] = glob.get(base_k, 0.0) + glob[k] * n_sock
 
     q_mult = 1.0 + item.quality / 100.0
     comp_loc: dict[str, float] = {}
@@ -4656,6 +5458,12 @@ def _build_stage_rare_item_cached(
             else []
         )
         attr_pats = [_SUFFIX_TAG_REGEX[t] for t in attr_req_tags]
+        res_req_tags = (
+            list(dict.fromkeys(t for t in suffix_tags_t if t in ("fire_res", "cold_res", "light_res", "all_ele_res")))
+            if (not stage.is_campaign and not stage.require_ele_res_cap and not is_weapon)
+            else []
+        )
+        res_pats = [_SUFFIX_TAG_REGEX[t] for t in res_req_tags]
         patterns = []
         if slot_norm == "Boots":
             patterns.append(_RE_BOOTS_MS)
@@ -4663,20 +5471,24 @@ def _build_stage_rare_item_cached(
             # Reserve room for requested attribute suffix(es) within max_mods=3 while keeping core survival prefixes.
             if slot_norm == "Boots":
                 if len(attr_pats) == 1:
-                    patterns.extend([_RE_LIFE, *attr_pats, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA])
+                    patterns.extend([_RE_LIFE, *attr_pats, *res_pats, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA])
                 else:
-                    patterns.extend([*attr_pats[:2], _RE_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA])
+                    patterns.extend(
+                        [*attr_pats[:2], _RE_LIFE, *res_pats, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA]
+                    )
             else:
                 if use_hybrid_es:
                     patterns.append(_RE_LOCAL_DEF_HYBRID_LIFE)
                 if len(attr_pats) == 1:
-                    patterns.extend([_RE_LIFE, _RE_LOCAL_DEF_INC, *attr_pats, _RE_LOCAL_DEF_FLAT, _RE_MANA])
+                    patterns.extend([_RE_LIFE, _RE_LOCAL_DEF_INC, *attr_pats, *res_pats, _RE_LOCAL_DEF_FLAT, _RE_MANA])
                 else:
-                    patterns.extend([_RE_LIFE, *attr_pats[:2], _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA])
+                    patterns.extend(
+                        [_RE_LIFE, *attr_pats[:2], *res_pats, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA]
+                    )
         else:
             if use_hybrid_es:
                 patterns.append(_RE_LOCAL_DEF_HYBRID_LIFE)
-            patterns.extend([_RE_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA])
+            patterns.extend([_RE_LIFE, _RE_LOCAL_DEF_INC, *res_pats, _RE_LOCAL_DEF_FLAT, _RE_MANA])
     else:
         # Late & Chase real endgame rare affix profiles (100% Priority-1 PoE2DB mods_json + roll_policy legal!)
         req_sufs = [_SUFFIX_TAG_REGEX[t] for t in suffix_tags_t if t in _SUFFIX_TAG_REGEX]
@@ -4756,6 +5568,9 @@ def _build_stage_rare_item_cached(
         max_p_allowed = max(1, min(3, max_mods - reserved_s))
     else:
         max_p_allowed = min(3, max_mods)
+        if not is_weapon and not stage.is_campaign and not stage.require_ele_res_cap and res_req_tags:
+            # Reserve at least 1 suffix slot on Early/Mid non-weapon rares so res suffixes are never starved.
+            max_p_allowed = min(max_p_allowed, max(1, max_mods - 1))
     rem_generic_attr_cap: int | None = None
     if not is_weapon and not is_endgame_off:
         _sab = rp.stage_generic_rare_attr_budget(stage.stage_num, tier)
@@ -4796,7 +5611,7 @@ def _build_stage_rare_item_cached(
             mname, vals, gen, actual_tier, ranges = picked
             aff = im.make_affix(table_name, mname, vals)
             affixes.append(aff)
-            if ranges and len(ranges) == len(aff.values):
+            if len(ranges) == len(aff.values):
                 affix_ranges_and_values.append((mname, ranges, tuple(aff.values)))
             if is_attr_pat and not is_endgame_off and rem_generic_attr_cap is not None and aff.values:
                 rem_generic_attr_cap = max(0, rem_generic_attr_cap - round(float(aff.values[0])) * attr_mult)
@@ -4826,8 +5641,8 @@ def _build_stage_rare_item_cached(
         quality=eff_quality,
         affixes=affixes,
         augments=list(augments_t),
-        anoint_node=anoint_node,
-        anoint_name=anoint_name,
+        anoint_node=(anoint_node if slot == "Amulet1" else None),
+        anoint_name=(anoint_name if slot == "Amulet1" else None),
     )
     finalize_unified_item(item, base_def=bdef)
     item.ilvl = min(stage.ilvl_cap, max(item.ilvl, eff_ilvl))
@@ -4926,6 +5741,7 @@ def _build_unified_unique(
     notes: str = "",
     augments: Sequence[str] = (),
     quality: int = 20,
+    implicit_lines_override: Sequence[str] | None = None,
 ) -> im.LiteralItem:
     bdef = get_base_def(base_name)
     item = im.LiteralItem(
@@ -4938,6 +5754,7 @@ def _build_unified_unique(
         unique_lines=list(parsed_lines),
         augments=list(augments),
         notes=notes,
+        implicit_lines_override=tuple(implicit_lines_override) if implicit_lines_override is not None else None,
     )
     finalize_unified_item(item, base_def=bdef, req_lv_override=req_lv)
     for ln in extra_lines:
@@ -4996,7 +5813,7 @@ def make_belmunds_bane(*, slot: str = "Weapon1") -> im.LiteralItem:
 
 
 def make_greentusk(*, slot: str = "Offhand3") -> im.LiteralItem:
-    """PoE2 1.0 ``Greentusk`` Sanctuary Sword (`Greentusk.txt`): Engage applies Parried in Off-hand."""
+    """PoE2 1.0 ``Greentusk`` Sanctuary Sword (`Greentusk.txt:49-56`): Parry, Off-hand Engage, Main Hand keep/consume."""
     return _build_unified_unique(
         slot=slot,
         name="Greentusk",
@@ -5004,9 +5821,17 @@ def make_greentusk(*, slot: str = "Offhand3") -> im.LiteralItem:
         ilvl=82,
         req_lv=10,
         parsed_lines=("Adds 10 to 17 Physical Damage", "12% increased Attack Speed", "+15 to Dexterity"),
-        extra_lines=("Engage applies Parried on Hit while in Off-hand",),
+        extra_lines=(
+            "Engage applies Parried on Hit while in Off-hand",
+            "Hits do not remove the Parried Debuff while in your Main Hand",
+            "All Hits count as Consuming the Parried Debuff while in your Main Hand",
+        ),
         extra_global={"greentusk_parry_engage": 1.0},
-        notes="Priority-1 Greentusk.txt",
+        implicit_lines_override=(
+            "Grants Skill: Parry",
+            "Parried Debuff lasts for an additional +1 second",
+        ),
+        notes="Priority-1 Greentusk.txt:49-56",
     )
 
 

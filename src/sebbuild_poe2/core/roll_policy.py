@@ -30,10 +30,12 @@ Published stages must assume gear a real player can buy or craft at that tier �
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from sebbuild_poe2.core import jewel_engine as je
@@ -173,6 +175,31 @@ _ALLOWED_GENERIC_RARE_NON_WEAPON_RE: tuple[re.Pattern[str], ...] = (
     re.compile(r"^\d+(?:\.\d+)?\s+life\s+regeneration\s+per\s+second$", re.IGNORECASE),
 )
 _ALLOWED_GENERIC_RARE_BOOTS_MS_RE = re.compile(r"^\d+(?:\.\d+)?%\s+increased\s+movement\s+speed$", re.IGNORECASE)
+_ALLOWED_GENERIC_RARE_ELE_RES_RE = re.compile(
+    r"^\+?\d+(?:\.\d+)?%\s+to\s+"
+    r"(?:(?:fire|cold|lightning|all\s+elemental)"
+    r"|(?:fire|cold|lightning)\s+and\s+(?:fire|cold|lightning))\s+resistances?$",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class TierRarePolicy:
+    """Declarative rare-item affix policy per progression tier (single source of truth)."""
+
+    allow_non_weapon_ele_res: bool
+    allow_chaos_res: bool
+    require_ele_res_cap: bool
+    generic_only: bool
+
+
+TIER_RARE_POLICIES: dict[str, TierRarePolicy] = {
+    "campaign": TierRarePolicy(False, False, False, True),
+    "early": TierRarePolicy(True, False, False, True),
+    "mid": TierRarePolicy(True, False, False, True),
+    "late": TierRarePolicy(True, True, True, False),
+    "chase": TierRarePolicy(True, True, True, False),
+}
 #: Strict generic damage allowlist for WEAPON explicit lines in Campaign / Early / Mid
 #: (local % increased Physical Damage and local flat Physical / Fire / Cold / Lightning Damage only).
 _ALLOWED_GENERIC_RARE_WEAPON_RE: tuple[re.Pattern[str], ...] = (
@@ -184,7 +211,7 @@ _ALLOWED_GENERIC_RARE_WEAPON_RE: tuple[re.Pattern[str], ...] = (
 )
 _BOOTS_SLOTS: frozenset[str] = frozenset({"Boots", "Boots1", "Boots2"})
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
-_RANGE_RE = re.compile(r"\((\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)\)")
+_RANGE_RE = re.compile(r"\(([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*[-–—]\s*([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\)")
 
 #: Absolute caps on specific named rolls (`(item, roll) -> tier -> max value`).
 TIME_LOST_EFFECT_CAP: dict[str, float] = {"early": 20.0, "mid": 20.0, "late": 20.0, "chase": 22.0}
@@ -259,6 +286,27 @@ UNIQUE_ROLL_RANGES: dict[str, dict[str, tuple[float, float]]] = {
 #: Unique roll keys `(item_name, roll_name)` where a lower numeric value is stronger (`higher_is_better=False`).
 LOWER_IS_BETTER_ROLLS: frozenset[tuple[str, str]] = frozenset({("Lavianga's Spirits", "reduced_amount_recovered")})
 
+#: PoE2 1.0.0 removed/unobtainable runes (official 1.0.0 patch notes: "Vision Runes can no longer be obtained.";
+#: Legacy of Kingsguard Rune and Rune of the Ancients are disabled/removed). Note: Lesser/Greater/Perfect Vision
+#: Runes are separate active 1.0.0 tiers and remain legal.
+UNOBTAINABLE_AUGMENTS_1_0: frozenset[str] = frozenset(
+    {
+        "vision rune",
+        "legacy of kingsguard",
+        "legacy of kingsguard rune",
+        "rune of the ancients",
+    }
+)
+
+
+def is_unobtainable_augment_1_0(name: str) -> bool:
+    """Return True iff ``name`` is an exact PoE2 1.0.0 removed/unobtainable augment."""
+    cleaned = re.sub(r"^Rune:\s*", "", str(name or "").strip(), flags=re.IGNORECASE).strip()
+    cleaned = re.sub(r"\s*\([^)]*\)\s*$", "", cleaned).strip().lower()
+    cleaned = " ".join(cleaned.split())
+    return cleaned in UNOBTAINABLE_AUGMENTS_1_0
+
+
 _EPS = 1e-9
 
 
@@ -298,13 +346,43 @@ def _parse_campaign_jewel_tier(tier: str) -> str | None:
     return None
 
 
+def _safe_finite_float(val: Any) -> float | None:
+    """Convert non-bool int/float to finite float, returning ``None`` on bool, wrong type, OverflowError, or NaN/Inf."""
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return None
+    try:
+        fv = float(val)
+    except OverflowError:
+        return None
+    return fv if math.isfinite(fv) else None
+
+
+def _safe_float_allow_nonfinite(val: Any) -> float:
+    """Convert non-bool int/float to float preserving NaN/Inf; map bool, wrong type, or OverflowError to NaN."""
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return float("nan")
+    try:
+        return float(val)
+    except OverflowError:
+        return float("nan")
+
+
 def _infer_roll_step(min_val: float, max_val: float, value: float) -> float:
     """Infer roll step: `1.0` for integer ranges, or decimal precision (`0.1`, `0.01`, ...) for fractional bounds."""
-    vals = (min_val, max_val, value)
+    vals = [fv for v in (min_val, max_val, value) if (fv := _safe_finite_float(v)) is not None]
+    if not vals:
+        return 1.0
     if all(abs(v - round(v)) <= _EPS for v in vals):
         return 1.0
     max_dec = 1
     for v in vals:
+        if 0.0 < abs(v) < 1e-6:
+            from decimal import Decimal
+
+            exp = Decimal(str(v)).normalize().as_tuple().exponent
+            if isinstance(exp, int) and exp < 0:
+                max_dec = max(max_dec, -exp)
+            continue
         s = f"{v:.6f}".rstrip("0").rstrip(".")
         if "." in s:
             max_dec = max(max_dec, len(s.split(".", 1)[1]))
@@ -330,13 +408,24 @@ class UniqueRoll:
 
     @property
     def is_fixed(self) -> bool:
-        return self.max_val - self.min_val <= _EPS
+        lo_f = _safe_finite_float(self.min_val)
+        hi_f = _safe_finite_float(self.max_val)
+        if lo_f is None or hi_f is None:
+            return False
+        return abs(hi_f - lo_f) <= _EPS
 
     @property
     def possible_values(self) -> int:
-        if self.is_fixed:
+        lo_f = _safe_finite_float(self.min_val)
+        hi_f = _safe_finite_float(self.max_val)
+        step_f = _safe_finite_float(self.effective_step)
+        if self.is_fixed or lo_f is None or hi_f is None or step_f is None or step_f <= 0.0:
             return 1
-        return round((self.max_val - self.min_val) / self.effective_step) + 1
+        lo, hi = min(lo_f, hi_f), max(lo_f, hi_f)
+        span_steps = (hi - lo) / step_f
+        if not math.isfinite(span_steps):
+            return 1
+        return round(span_steps) + 1
 
     @property
     def is_two_value(self) -> bool:
@@ -346,9 +435,25 @@ class UniqueRoll:
     @property
     def position(self) -> float:
         """Normalized `[0, 1]` quality of the roll (1.0 = best possible)."""
+        for _fn, _fv in (("value", self.value), ("min_val", self.min_val), ("max_val", self.max_val)):
+            if isinstance(_fv, bool) or not isinstance(_fv, (int, float)):
+                raise TypeError(f"UniqueRoll.{_fn} must be int or float, not {type(_fv).__name__}")
+        val_f = _safe_finite_float(self.value)
+        min_f = _safe_finite_float(self.min_val)
+        max_f = _safe_finite_float(self.max_val)
+        if val_f is None or min_f is None or max_f is None:
+            raise ValueError(
+                f"UniqueRoll({self.name!r}) value/bounds must be finite numbers, got "
+                f"value={self.value!r}, min_val={self.min_val!r}, max_val={self.max_val!r}"
+            )
         if self.is_fixed:
             return 1.0
-        pos = (self.value - self.min_val) / (self.max_val - self.min_val)
+        lo, hi = min(min_f, max_f), max(min_f, max_f)
+        span = hi - lo
+        if math.isfinite(span):
+            pos = (val_f - lo) / span
+        else:
+            pos = (val_f * 0.5 - lo * 0.5) / (hi * 0.5 - lo * 0.5)
         return pos if self.higher_is_better else 1.0 - pos
 
     @property
@@ -378,17 +483,32 @@ def validate_unique_rolls(
     cap = UNIQUE_ROLL_POSITION_CAP[t]
     ok = set(justified)
     errors: list[str] = []
-    variable = [r for r in rolls if not r.is_fixed]
+    valid_variable: list[UniqueRoll] = []
     for r in rolls:
-        lo, hi = min(r.min_val, r.max_val), max(r.min_val, r.max_val)
-        if not (lo - _EPS <= r.value <= hi + _EPS):
-            errors.append(f"{item_name}: {r.name}={r.value:g} outside roll range [{lo:g}, {hi:g}]")
-            continue
-        if r.is_fixed or r.name in ok:
-            continue
-        if not r.is_two_value and r.position > cap + _EPS:
+        fv_r = _safe_finite_float(r.value)
+        flo_r = _safe_finite_float(r.min_val)
+        fhi_r = _safe_finite_float(r.max_val)
+        if fv_r is None or flo_r is None or fhi_r is None:
             errors.append(
-                f"{item_name}: {r.name}={r.value:g} is at roll position {r.position:.2f} > {t} cap {cap:.2f} "
+                f"{item_name}: invalid non-finite or bool roll {r.name}={r.value!r} [{r.min_val!r}, {r.max_val!r}]"
+            )
+            continue
+        lo, hi = min(flo_r, fhi_r), max(flo_r, fhi_r)
+        if not (lo - _EPS <= fv_r <= hi + _EPS):
+            errors.append(f"{item_name}: {r.name}={fv_r:g} outside roll range [{lo:g}, {hi:g}]")
+            continue
+        if r.is_fixed:
+            continue
+        valid_variable.append(r)
+        if r.name in ok:
+            continue
+        pos = r.position
+        if not math.isfinite(pos):
+            errors.append(f"{item_name}: {r.name}={r.value:g} has non-finite roll position (range [{lo:g}, {hi:g}])")
+            continue
+        if not r.is_two_value and pos > cap + _EPS:
+            errors.append(
+                f"{item_name}: {r.name}={r.value:g} is at roll position {pos:.2f} > {t} cap {cap:.2f} "
                 f"(range [{lo:g}, {hi:g}])"
             )
         if caps and r.name in caps:
@@ -396,8 +516,8 @@ def validate_unique_rolls(
             beyond = r.value > limit + _EPS if r.higher_is_better else r.value < limit - _EPS
             if beyond:
                 errors.append(f"{item_name}: {r.name}={r.value:g} exceeds the {t} cap of {limit:g}")
-    if len(variable) >= 2 and all(r.is_best for r in variable):
-        vals = "/".join(f"{r.value:g}" for r in variable)
+    if len(valid_variable) >= 2 and all(r.is_best for r in valid_variable):
+        vals = "/".join(f"{r.value:g}" for r in valid_variable)
         errors.append(f"{item_name}: every variable roll is maxed ({vals}); all-max multi-roll items are unrealistic")
     return errors
 
@@ -429,9 +549,11 @@ def validate_named_unique(
             errors.append(f"{item_name}: unknown roll {name!r}; expected one of {sorted(ranges)}")
             continue
         lo, hi = ranges[name]
-        rolls.append(
-            UniqueRoll(name, float(val), lo, hi, higher_is_better=(item_name, name) not in LOWER_IS_BETTER_ROLLS)
-        )
+        fval = _safe_finite_float(val)
+        if fval is None:
+            errors.append(f"{item_name}: invalid non-numeric, bool, or non-finite roll {name}={val!r}")
+            continue
+        rolls.append(UniqueRoll(name, fval, lo, hi, higher_is_better=(item_name, name) not in LOWER_IS_BETTER_ROLLS))
     caps: dict[str, float] = {}
     if item_name == "Mageblood":
         caps = {"duplicate_effect": MAGEBLOOD_DUPLICATE_EFFECT_CAP, "charm_slots": float(MAGEBLOOD_CHARM_SLOTS_CAP)}
@@ -440,9 +562,13 @@ def validate_named_unique(
 
 def validate_prism_of_belief(level_bonus: int, tier: str) -> list[str]:
     t = _tier(tier)
+    if isinstance(level_bonus, bool) or not isinstance(level_bonus, int):
+        return [f"Prism of Belief level_bonus must be int, not {type(level_bonus).__name__}"]
+    if level_bonus < 1:
+        return [f"Prism of Belief level_bonus must be >= 1, got {level_bonus}"]
     limit = PRISM_OF_BELIEF_MAX_LEVEL[t]
-    if int(level_bonus) > limit:
-        return [f"Prism of Belief +{int(level_bonus)} not allowed in {t} (max +{limit}; +3 is Chase-only)"]
+    if level_bonus > limit:
+        return [f"Prism of Belief +{level_bonus} not allowed in {t} (max +{limit}; +3 is Chase-only)"]
     return []
 
 
@@ -480,10 +606,11 @@ def validate_unique_variant_policy(
     price_valid = False
     price_f = 0.0
     if price_div is not None:
-        price_f = float(price_div)
-        if not math.isfinite(price_f) or price_f < 0.0:
+        pf_chk = _safe_finite_float(price_div)
+        if pf_chk is None or pf_chk < 0.0:
             errors.append(f"{name}: invalid price_div {price_div!r} (must be finite and non-negative)")
         else:
+            price_f = pf_chk
             price_valid = True
 
     if has_vaal_extra_socket and t != "chase":
@@ -503,9 +630,10 @@ def validate_unique_variant_policy(
                 )
                 reported_price_cap = True
 
-    combo_n = int(combo_synergy_count)
-    if combo_n >= 3 and t != "chase":
-        errors.append(f"{name}: high-synergy {combo_n}-mod combo is chase-only (disallowed in {t})")
+    if isinstance(combo_synergy_count, bool) or not isinstance(combo_synergy_count, int):
+        errors.append(f"{name}: invalid combo_synergy_count {combo_synergy_count!r} (must be int)")
+    elif combo_synergy_count >= 3 and t != "chase":
+        errors.append(f"{name}: high-synergy {combo_synergy_count}-mod combo is chase-only (disallowed in {t})")
 
     slot_cap = TIER_PER_SLOT_DIV_CAP[t]
     if price_valid and not reported_price_cap and slot_cap is not None and price_f > slot_cap + _EPS:
@@ -515,8 +643,8 @@ def validate_unique_variant_policy(
         roll_cap = unique_roll_cap_for_tier(t, sensitivity)
         valid_positions: list[float] = []
         for idx, pos in enumerate(roll_positions):
-            fp = float(pos)
-            if not math.isfinite(fp) or fp < 0.0:
+            fp = _safe_finite_float(pos)
+            if fp is None or fp < 0.0:
                 errors.append(f"{name}: invalid roll[{idx}] position {pos!r} (must be finite and non-negative)")
                 continue
             valid_positions.append(fp)
@@ -558,24 +686,37 @@ def clamp_rare_affix_values(
     t = _rare_tier(tier)
     cap = RARE_ROLL_POSITION_CAP.get(t)
     if cap is None or not values:
-        return tuple(float(v) for v in values)
+        return tuple(_safe_float_allow_nonfinite(v) for v in values)
     ranges = parse_rare_mod_ranges(raw_mod_html)
     if not ranges:
-        return tuple(float(v) for v in values)
+        return tuple(_safe_float_allow_nonfinite(v) for v in values)
     out: list[float] = []
     for idx, v_raw in enumerate(values):
-        v = float(v_raw)
+        v = _safe_float_allow_nonfinite(v_raw)
+        if not math.isfinite(v):
+            out.append(v)
+            continue
         if idx < len(ranges):
             lo, hi = min(ranges[idx][0], ranges[idx][1]), max(ranges[idx][0], ranges[idx][1])
-            if hi > lo + _EPS:
+            if math.isfinite(lo) and math.isfinite(hi) and hi > lo + _EPS:
                 step = _infer_roll_step(lo, hi, v)
-                possible = round((hi - lo) / step) + 1
-                if possible > 2:
-                    max_allowed_raw = lo + (hi - lo) * cap
-                    # Floor onto the valid discrete grid `lo + k * step` so position <= cap strictly!
-                    k_max = math.floor((max_allowed_raw - lo) / step + 1e-9)
-                    max_allowed = round(lo + max(0, k_max) * step, 6)
-                    if v > max_allowed + _EPS:
+                span = hi - lo
+                span_steps = (span / step) if math.isfinite(span) else math.inf
+                if math.isfinite(span_steps):
+                    if round(span_steps) + 1 > 2:
+                        max_allowed_raw = lo + span * cap
+                        # Floor onto the valid discrete grid `lo + k * step` so position <= cap strictly!
+                        k_max = math.floor((max_allowed_raw - lo) / step + 1e-9)
+                        _step_exp = Decimal(str(step)).normalize().as_tuple().exponent
+                        _dec_places = max(6, -int(_step_exp) if isinstance(_step_exp, int) and _step_exp < 0 else 0)
+                        max_allowed = round(lo + max(0, k_max) * step, _dec_places)
+                        if v > max_allowed + _EPS:
+                            v = max_allowed
+                else:
+                    # Continuous fallback for overflowing spans (e.g. (-1e308, 1e308)) matching validate_rare_item_policy.
+                    lo_h, hi_h = lo * 0.5, hi * 0.5
+                    max_allowed = (lo_h + (hi_h - lo_h) * cap) * 2.0
+                    if math.isfinite(max_allowed) and v > max_allowed:
                         v = max_allowed
         out.append(v)
     return tuple(out)
@@ -585,10 +726,17 @@ def validate_rare_tier_density(affix_tiers: Sequence[int], tier: str, *, item_na
     """Validate a rare item's affix tiers (1 = T1) against the tier's density policy."""
     t = _rare_tier(tier)
     errors: list[str] = []
-    n_t1 = sum(1 for x in affix_tiers if int(x) == 1)
-    n_t2 = sum(1 for x in affix_tiers if int(x) == 2)
-    if any(int(x) < 1 for x in affix_tiers):
-        errors.append(f"{item_name}: affix tiers must be >= 1, got {list(affix_tiers)}")
+    valid_tiers: list[int] = []
+    for x in affix_tiers:
+        if isinstance(x, bool) or not isinstance(x, int):
+            errors.append(f"{item_name}: affix tier {x!r} must be an integer >= 1")
+            continue
+        if x < 1:
+            errors.append(f"{item_name}: affix tiers must be >= 1, got {list(affix_tiers)}")
+            continue
+        valid_tiers.append(x)
+    n_t1 = sum(1 for x in valid_tiers if x == 1)
+    n_t2 = sum(1 for x in valid_tiers if x == 2)
     if n_t1 > RARE_MAX_T1[t]:
         errors.append(f"{item_name}: {n_t1} T1 affixes exceeds {t} max {RARE_MAX_T1[t]}")
     max_t2 = RARE_MAX_T2[t]
@@ -666,6 +814,8 @@ def validate_rare_item_policy(
     stage_num: int | None = None,
     allow_generic_attrs: bool | None = None,
     special_affix_indices: Iterable[int] = (),
+    base_name: str | None = None,
+    is_weapon_override: bool | None = None,
 ) -> list[str]:
     """Unified rare item policy validator shared identically by Monk and Master at Arms across all 10 stages.
 
@@ -682,16 +832,38 @@ def validate_rare_item_policy(
     if str(slot).startswith("Jewel"):
         return []
     t = _rare_tier(tier)
-    is_weapon = str(slot) in ("Weapon1", "Offhand1", "Weapon2", "Offhand2", "Weapon3", "Offhand3")
+    if is_weapon_override is not None:
+        is_weapon = bool(is_weapon_override)
+    elif str(slot) in ("Weapon1", "Weapon2", "Weapon3"):
+        is_weapon = True
+    elif str(slot) in ("Offhand1", "Offhand2", "Offhand3"):
+        from sebbuild_poe2.core import item_model as im
+
+        bkey = base_name if (base_name and base_name in im.BASES) else (item_name if item_name in im.BASES else None)
+        if bkey is not None:
+            is_weapon = im.BASES[bkey].item_class in im.WEAPON_CLASSES
+        else:
+            ln_low = f"{base_name or ''} {item_name}".lower()
+            is_non_w = any(tok in ln_low for tok in ("shield", "buckler", "targe", "focus", "quiver", "crest"))
+            is_weapon = not is_non_w
+    else:
+        is_weapon = False
     errors: list[str] = []
 
-    if fail_closed_missing_ranges and explicit_lines and not affix_ranges_and_values:
+    if affix_mod_count is None:
+        n_mods = len(affix_tiers)
+    elif isinstance(affix_mod_count, bool) or not isinstance(affix_mod_count, int) or affix_mod_count < 0:
+        errors.append(f"{item_name} ({slot}): affix_mod_count {affix_mod_count!r} must be a non-negative integer")
+        n_mods = max(len(affix_tiers), sum(1 for ln in explicit_lines if str(ln).strip()))
+    else:
+        n_mods = affix_mod_count
+    _non_empty_lines = sum(1 for ln in explicit_lines if str(ln).strip())
+    _expected_ranges = n_mods if n_mods > 0 else _non_empty_lines
+    if fail_closed_missing_ranges and _non_empty_lines > 0 and len(affix_ranges_and_values) < _expected_ranges:
         errors.append(
             f"{item_name} ({slot}): missing affix roll ranges/values for explicit line(s) in {t} "
-            "(fail-closed rare roll policy)"
+            f"(covered {len(affix_ranges_and_values)}/{_expected_ranges}; fail-closed rare roll policy)"
         )
-
-    n_mods = len(affix_tiers) if affix_mod_count is None else int(affix_mod_count)
     if n_mods == 0 and explicit_lines:
         n_mods = len(explicit_lines)
     max_mods = RARE_WEAPON_MAX_MODS[t] if is_weapon else RARE_MAX_MODS[t]
@@ -718,10 +890,15 @@ def validate_rare_item_policy(
         valid_special_idx: frozenset[int] = frozenset()
     else:
         valid_special_idx = frozenset(special_set)
-    if t != "campaign" and affix_tiers:
-        natural_tiers = [tier_val for idx, tier_val in enumerate(affix_tiers) if idx not in valid_special_idx]
-        if natural_tiers:
-            errors.extend(validate_rare_tier_density(natural_tiers, t, item_name=item_name))
+    if affix_tiers:
+        if t == "campaign":
+            for _idx_t, _tv in enumerate(affix_tiers):
+                if isinstance(_tv, bool) or not isinstance(_tv, int) or _tv < 1:
+                    errors.append(f"{item_name} ({slot}): affix tier at index {_idx_t} must be int >= 1, got {_tv!r}")
+        else:
+            natural_tiers = [tier_val for idx, tier_val in enumerate(affix_tiers) if idx not in valid_special_idx]
+            if natural_tiers:
+                errors.extend(validate_rare_tier_density(natural_tiers, t, item_name=item_name))
 
     cap = RARE_ROLL_POSITION_CAP.get(t)
     for mname, ranges, vals in affix_ranges_and_values:
@@ -729,8 +906,15 @@ def validate_rare_item_policy(
             errors.append(f"{item_name} ({slot}): affix {mname} value count {len(vals)} != range count {len(ranges)}")
             continue
         for (lo, hi), v in zip(ranges, vals):
-            lo_c, hi_c = min(lo, hi), max(lo, hi)
-            fv = float(v)
+            flo = _safe_finite_float(lo)
+            fhi = _safe_finite_float(hi)
+            fv = _safe_finite_float(v)
+            if flo is None or fhi is None or fv is None:
+                errors.append(
+                    f"{item_name} ({slot}): affix {mname} has non-numeric, bool, or non-finite roll/range ({v!r}, [{lo!r}, {hi!r}])"
+                )
+                continue
+            lo_c, hi_c = min(flo, fhi), max(flo, fhi)
             if fv < lo_c - 1e-6 or fv > hi_c + 1e-6:
                 errors.append(
                     f"{item_name} ({slot}): affix {mname}={fv:g} is out of legal tier range [{lo_c:g}, {hi_c:g}]"
@@ -739,10 +923,16 @@ def validate_rare_item_policy(
             if cap is None or hi_c <= lo_c + _EPS:
                 continue
             step = _infer_roll_step(lo_c, hi_c, fv)
-            if round((hi_c - lo_c) / step) + 1 <= 2:
+            span_steps = (hi_c - lo_c) / step
+            if math.isfinite(span_steps) and round(span_steps) + 1 <= 2:
                 continue
-            pos = (fv - lo_c) / (hi_c - lo_c)
-            if pos > cap + 1e-6:
+            span_c = hi_c - lo_c
+            pos = (
+                ((fv - lo_c) / span_c)
+                if math.isfinite(span_c)
+                else ((fv * 0.5 - lo_c * 0.5) / (hi_c * 0.5 - lo_c * 0.5))
+            )
+            if not math.isfinite(pos) or pos > cap + 1e-6:
                 errors.append(
                     f"{item_name} ({slot}): affix {mname}={fv:g} is at within-tier roll {pos:.2f} > {t} cap {cap:.2f} "
                     f"(range [{lo_c:g}, {hi_c:g}])"
@@ -774,6 +964,13 @@ def validate_rare_item_policy(
                 if not ln:
                     continue
                 if attrs_allowed and "to " in ln.lower() and _EXPLICIT_ATTR_LINE_RE.match(ln) is not None:
+                    continue
+                if (
+                    not is_weapon
+                    and TIER_RARE_POLICIES[t].allow_non_weapon_ele_res
+                    and "resistance" in ln.lower()
+                    and _ALLOWED_GENERIC_RARE_ELE_RES_RE.match(ln) is not None
+                ):
                     continue
                 matched_forbidden = False
                 if _FORBIDDEN_ANY_RE.search(ln):
@@ -1110,4 +1307,119 @@ def validate_flask_charm_policy(
         errors.append(f"{cls}: quality must be 0 (got {q}); Charms cannot gain quality (Classes/Item.lua:1985)")
     if is_flask and not (0 <= q <= 20):
         errors.append(f"{cls}: quality {q} outside legal range [0, 20]")
+    return errors
+
+
+@functools.lru_cache(maxsize=4096)
+def _validate_affix_family_exclusivity_cached(
+    affix_sig: tuple[tuple[str, str, tuple[str, ...], str], ...],
+) -> tuple[str, ...]:
+    from sebbuild_poe2.core import item_model as im
+
+    errors: list[str] = []
+    seen_fams: dict[str, int] = {}
+    seen_sigs: dict[tuple[str, str], int] = {}
+    for idx, (mod_name, side, raw_fams, text) in enumerate(affix_sig):
+        fams = im.canonicalize_mod_families(raw_fams)
+        for fam in fams:
+            if fam in seen_fams:
+                prev = seen_fams[fam]
+                errors.append(
+                    f"Duplicate canonical mod family {fam!r} on affix[{prev}] "
+                    f"({affix_sig[prev][0]!r}) and affix[{idx}] ({mod_name!r})"
+                )
+            else:
+                seen_fams[fam] = idx
+        sig = im.normalize_mod_stat_signature(text)
+        if sig and len(sig) >= 8:
+            key = (side, sig)
+            if key in seen_sigs:
+                prev = seen_sigs[key]
+                errors.append(
+                    f"Duplicate normalized explicit mod {sig!r} ({side}) on affix[{prev}] "
+                    f"({affix_sig[prev][0]!r}) and affix[{idx}] ({mod_name!r})"
+                )
+            else:
+                seen_sigs[key] = idx
+    return tuple(errors)
+
+
+def validate_affix_family_exclusivity(affixes: Sequence[Any]) -> list[str]:
+    """Fail-closed check ensuring no two explicit affixes share a canonical mod family or stat line.
+
+    Canonicalizes PoB2 GGPK `group` names (`special_mods_1.0.json`) against PoE2DB `ModFamilyList`
+    names (`mods_json/*.json`), blocking cross-source collisions such as natural
+    `IncreasedAttackSpeed` + Essence `LocalIncreasedAttackSpeed` or Amulet natural `+3 Melee`
+    + Ulaman desecrated `+1 All Skills` (`IncreaseSocketedGemLevel`).
+    """
+    if not affixes:
+        return []
+    sig = tuple(
+        (
+            str(getattr(a, "mod_name", "") or ""),
+            str(getattr(a, "gen", "") or "").strip().upper(),
+            tuple(str(f) for f in (getattr(a, "families", ()) or ())),
+            str(getattr(a, "text", "") or ""),
+        )
+        for a in affixes
+    )
+    return list(_validate_affix_family_exclusivity_cached(sig))
+
+
+# ---------------------------------------------------------------------------
+# Wave 23: Serle's Triumph, Astrid's Creativity, Sanctification & Forgemarks
+# ---------------------------------------------------------------------------
+
+
+def effective_max_suffixes(*, has_serles_triumph: bool = False) -> int:
+    """Maximum explicit suffixes allowed on a Rare item (4 with socket-bound Serle's Triumph)."""
+    return 4 if has_serles_triumph else 3
+
+
+def effective_crafted_mod_cap(*, has_astrids_creativity: bool = False) -> int:
+    """Maximum crafted modifiers allowed (2 with socket-bound Astrid's Creativity)."""
+    return 2 if has_astrids_creativity else 1
+
+
+def validate_sanctification_policy(
+    tier: str,
+    is_corrupted: bool,
+    is_sanctified: bool,
+) -> list[str]:
+    """Validate PoE2 1.0 Omen of Sanctification policy (Chase-only, mutually exclusive with corruption)."""
+    t = _rare_tier(tier)
+    if not is_sanctified:
+        return []
+    errors: list[str] = []
+    if t != "chase":
+        errors.append(f"Sanctified items are allowed in chase only (got {t})")
+    if is_corrupted:
+        errors.append("Sanctified items cannot also be corrupted (mutually exclusive irreversible finishers)")
+    return errors
+
+
+def validate_forgemark_policy(
+    tier: str,
+    forgemark_name: str,
+    ilvl: int,
+    *,
+    has_existing_fractured: bool = False,
+    bloodmark_count: int = 0,
+) -> list[str]:
+    """Validate Conquerors of Wraeclast Forgemark/Bloodmark legality against verified `poe2db.tw` rules."""
+    t = _rare_tier(tier)
+    errors: list[str] = []
+    if has_existing_fractured:
+        errors.append("Cannot apply a Forgemark to an item that already has a Fractured Modifier")
+    if isinstance(bloodmark_count, bool) or not isinstance(bloodmark_count, int):
+        errors.append(f"Invalid bloodmark_count {bloodmark_count!r} (must be int)")
+    elif bloodmark_count > 1:
+        errors.append(f"Item has {bloodmark_count} Bloodmarks; maximum is 1 per item (poe2db.tw/us/Forgemarks)")
+    if isinstance(ilvl, bool) or not isinstance(ilvl, int):
+        errors.append(f"Invalid Forgemark ilvl {ilvl!r} (must be int)")
+    else:
+        if t == "campaign" and ilvl > 35:
+            errors.append(f"Campaign Forgemark ilvl {ilvl} exceeds Upgrading Forgemark limit (35)")
+        if forgemark_name in ("Crimson Iron", "Scarlet Hide", "Vermilion Gold") and ilvl > 64:
+            errors.append(f"{forgemark_name} cannot be used above item level 64 (got {ilvl})")
     return errors

@@ -77,9 +77,9 @@ from sebbuild_poe2.unified.sim import (
 )
 from sebbuild_poe2.unified.specs import (
     BUILD_SPECS,
+    CHAYULA_DAGGER_SPEC,
     DEFAULT_STAGES,
     MAA_SWORD_SPEC,
-    MONK_DAGGER_SPEC,
     BuildSpec,
     StageSpec,
     get_build_spec,
@@ -90,6 +90,7 @@ from sebbuild_poe2.unified.specs import (
 __all__ = [
     "BUILD_SPECS",
     "CAMPAIGN_WS_BOOK_CAPS",
+    "CHAYULA_DAGGER_SPEC",
     "DEFAULT_STAGES",
     "GEAR_STAT_KEY_MAP",
     "KS_AVATAR_OF_FIRE",
@@ -101,7 +102,6 @@ __all__ = [
     "KS_MIND_OVER_MATTER",
     "KS_RESOLUTE_TECHNIQUE",
     "MAA_SWORD_SPEC",
-    "MONK_DAGGER_SPEC",
     "PERSISTENT_SPIRIT_SUPPORTS",
     "AuditFinding",
     "BuildSpec",

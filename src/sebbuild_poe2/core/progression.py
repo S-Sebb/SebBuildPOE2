@@ -14,10 +14,9 @@ Enforces the exact tier & respec policy across all builds:
 
 from __future__ import annotations
 
-import itertools
 import math
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -40,13 +39,6 @@ def _sort_nids(nids: Iterable[str | int]) -> list[str]:
 
 class SortedAdj(dict[str, tuple[str, ...]]):
     """Pre-sorted adjacency mapping whose values are canonical ``tuple[str, ...]`` sorted by ``_nid_key``."""
-
-
-def as_sorted_adj(adj: Mapping[str, Iterable[str]]) -> SortedAdj:
-    """Return ``adj`` as a ``SortedAdj`` (no-op if already one)."""
-    if isinstance(adj, SortedAdj):
-        return adj
-    return SortedAdj((str(k), tuple(sorted((str(x) for x in v), key=_nid_key))) for k, v in adj.items())
 
 
 def _norm_roots(start_nid: str | int | Iterable[str | int]) -> set[str]:
@@ -113,100 +105,6 @@ def verify_connected(
     return ok
 
 
-def multi_source_shortest_paths_within(
-    src: set[str] | frozenset[str],
-    allowed: set[str] | frozenset[str] | Mapping[str, object],
-    adj: SortedAdj | Mapping[str, Iterable[str]],
-    *,
-    max_hops: int,
-) -> tuple[dict[str, str | None], dict[str, int]]:
-    """Bounded deterministic multi-source BFS matching ``path_within_allowed`` tie-breaking.
-
-    Returns ``(parent, dist)`` for all nodes within ``max_hops`` steps of ``src`` staying inside ``allowed | src``.
-    """
-    s_adj = as_sorted_adj(adj)
-    prev: dict[str, str | None] = {s: None for s in src}
-    dist: dict[str, int] = {s: 0 for s in src}
-    if max_hops <= 0:
-        return prev, dist
-    dq: deque[str] = deque(sorted(src, key=_nid_key))
-    get_nb = s_adj.get
-    while dq:
-        u = dq.popleft()
-        nd = dist[u] + 1
-        if nd > max_hops:
-            continue
-        for nb in get_nb(u, ()):
-            if nb not in prev and nb in allowed:
-                prev[nb] = u
-                dist[nb] = nd
-                if nd < max_hops:
-                    dq.append(nb)
-    return prev, dist
-
-
-def extract_bfs_path(prev: Mapping[str, str | None], target: str) -> list[str]:
-    """Reconstruct ``[..., target]`` (excluding sources) from a ``parent`` map produced by BFS."""
-    path: list[str] = []
-    cur: str | None = target
-    while cur is not None:
-        p = prev.get(cur)
-        if p is None:
-            break
-        path.append(cur)
-        cur = p
-    path.reverse()
-    return path
-
-
-def path_within_allowed(
-    src: str | int | Iterable[str | int],
-    dst: str | int,
-    allowed: Iterable[str | int],
-    adj: Mapping[str, Iterable[str]],
-    *,
-    include_src: bool = False,
-) -> list[str] | None:
-    """Shortest deterministic path from ``src`` (node or set) to ``dst`` staying strictly inside ``allowed | src``.
-
-    By default (``include_src=False``), returns only the newly visited nodes ``[..., dst]`` (``[]`` if ``dst`` is
-    already in ``src``). Set ``include_src=True`` to prepend the starting node from ``src``. Returns ``None`` if
-    ``dst`` is unreachable within ``allowed``.
-    """
-    src_set = _norm_roots(src)
-    target = str(dst)
-    if target in src_set:
-        return [target] if include_src else []
-    adj = as_sorted_adj(adj)
-    if isinstance(allowed, (set, frozenset)) and all(type(n) is str for n in allowed):
-        allowed_set: set[str] | frozenset[str] = allowed
-    else:
-        allowed_set = {str(n) for n in allowed}
-    if target not in allowed_set:
-        return None
-
-    prev: dict[str, str | None] = {s: None for s in src_set}
-    dq: deque[str] = deque(sorted(src_set, key=_nid_key))
-    get_nb = adj.get
-    while dq:
-        u = dq.popleft()
-        for nb in get_nb(u, ()):
-            if nb in allowed_set and nb not in prev:
-                prev[nb] = u
-                if nb == target:
-                    path: list[str] = []
-                    cur: str | None = nb
-                    while cur is not None and (include_src or cur not in src_set):
-                        path.append(cur)
-                        if cur in src_set:
-                            break
-                        cur = prev[cur]
-                    path.reverse()
-                    return path
-                dq.append(nb)
-    return None
-
-
 def exclusive_branch(
     nodes: Iterable[str | int],
     root: str | int,
@@ -263,160 +161,6 @@ def exclusive_branch(
 # ===========================================================================
 # 2. Strictly nested campaign progression (0-respec Act 1 -> Act 6)
 # ===========================================================================
-
-
-def grow_campaign_progression(
-    anchor_nodes: Iterable[str | int],
-    stage_budgets: Mapping[str, int] | Sequence[tuple[str, int]],
-    start_nid: str | int | Iterable[str | int],
-    adj: Mapping[str, Iterable[str]],
-    *,
-    priority_order: Sequence[str | int] | None = None,
-    score_fn: Callable[[str, str], float] | None = None,
-    excluded_nodes_by_stage: Mapping[str, Iterable[str | int]] | None = None,
-    disconnected_allowed: Iterable[str | int] = (),
-) -> dict[str, list[str]]:
-    """Build strictly nested 0-respec campaign stages inside ``anchor_nodes``.
-
-    Guarantees ``stage[i] ⊆ stage[i+1] ⊆ anchor_nodes`` (0 respec across every transition), exact connectivity
-    to ``start_nid``, and ``len(stage[i]) <= budget[i]``.
-
-    Routing priority within each stage:
-      1. Remaining nodes from ``priority_order`` (shortest path inside ``anchor_nodes`` that fits remaining budget).
-      2. Greedy frontier expansion inside ``anchor_nodes`` ranked by ``score_fn(nid, stage_name)`` (or deterministic
-         shortest-ID tie-break when ``score_fn`` is omitted).
-    """
-    adj = as_sorted_adj(adj)
-    roots = _norm_roots(start_nid)
-    disc = {str(n) for n in disconnected_allowed}
-    anchor_set = ({str(n) for n in anchor_nodes} - roots) - disc
-    if not verify_connected(anchor_set, roots, adj):
-        raise ValueError("anchor_nodes is not connected to start_nid")
-
-    items = list(stage_budgets.items()) if isinstance(stage_budgets, Mapping) else list(stage_budgets)
-    if not items:
-        return {}
-
-    prev_budget = -1
-    seen_stage_names: set[str] = set()
-    for sname, bud in items:
-        if sname in seen_stage_names:
-            raise ValueError(f"Duplicate stage name {sname!r} in stage_budgets")
-        seen_stage_names.add(sname)
-        if bud < 0:
-            raise ValueError(f"Stage {sname!r} has negative passive budget {bud}")
-        if bud < prev_budget:
-            raise ValueError(
-                f"Stage budgets must be non-decreasing for 0-respec campaign growth ({sname}: {bud} < {prev_budget})"
-            )
-        if bud > len(anchor_set):
-            raise ValueError(f"Stage {sname!r} budget {bud} exceeds connected anchor size {len(anchor_set)}")
-        prev_budget = bud
-
-    prio = [str(x) for x in (priority_order or ()) if str(x) in anchor_set]
-    excl_map = {k: {str(x) for x in vals} for k, vals in (excluded_nodes_by_stage or {}).items()}
-
-    # Precompute cumulative future exclusions for strict 0-respec nesting:
-    # any node excluded in stage j >= i cannot be allocated in stage i either.
-    future_excl: list[set[str]] = [set() for _ in range(len(items))]
-    running_excl: set[str] = set()
-    for idx_e in range(len(items) - 1, -1, -1):
-        running_excl = running_excl | excl_map.get(items[idx_e][0], set())
-        future_excl[idx_e] = set(running_excl)
-
-    cur: set[str] = set()
-    out: dict[str, list[str]] = {}
-
-    for idx_st, (sname, budget) in enumerate(items):
-        excluded = excl_map.get(sname, set())
-        if cur & excluded:
-            raise ValueError(
-                f"Stage {sname!r} excludes nodes already allocated in a prior stage: {sorted(cur & excluded)}"
-            )
-        effective_excluded = future_excl[idx_st]
-        allowed = (anchor_set - effective_excluded) | roots
-
-        # Phase 1: route priority targets that fit remaining budget
-        for target in prio:
-            if target in cur or target not in allowed:
-                continue
-            rem = budget - len(cur)
-            if rem <= 0:
-                break
-            path = path_within_allowed(cur | roots, target, allowed, adj, include_src=False)
-            if path is not None and len(path) <= rem:
-                cur.update(path)
-
-        # Phase 2: greedy frontier fill up to budget (incremental frontier maintenance)
-        if len(cur) < budget:
-            get_nb = adj.get
-            frontier: set[str] = {
-                nb for u in (cur | roots) for nb in get_nb(u, ()) if nb in allowed and nb not in cur and nb not in roots
-            }
-            while len(cur) < budget and frontier:
-                if score_fn is not None:
-                    best = max(
-                        _sort_nids(frontier),
-                        key=lambda nid: (round(float(score_fn(nid, sname)), 9), -(int(nid) if nid.isdigit() else 0)),
-                    )
-                else:
-                    best = min(frontier, key=_nid_key)
-                cur.add(best)
-                frontier.remove(best)
-                for nb in get_nb(best, ()):
-                    if nb in allowed and nb not in cur and nb not in roots:
-                        frontier.add(nb)
-
-        if len(cur) < budget:
-            # If future-only exclusions blocked reachability, retry allowing future-excluded nodes ONLY
-            # if strictly needed for current-stage budget (otherwise raise loudly — never silently return 0!).
-            if effective_excluded - excluded:
-                allowed_cur = (anchor_set - excluded) | roots
-                get_nb = adj.get
-                frontier_c: set[str] = {
-                    nb
-                    for u in (cur | roots)
-                    for nb in get_nb(u, ())
-                    if nb in allowed_cur and nb not in cur and nb not in roots
-                }
-                while len(cur) < budget and frontier_c:
-                    if score_fn is not None:
-                        best = max(
-                            _sort_nids(frontier_c),
-                            key=lambda nid: (
-                                0 if nid in effective_excluded else 1,
-                                round(float(score_fn(nid, sname)), 9),
-                                -(int(nid) if nid.isdigit() else 0),
-                            ),
-                        )
-                    else:
-                        best = min(frontier_c, key=lambda nid: (1 if nid in effective_excluded else 0, _nid_key(nid)))
-                    cur.add(best)
-                    frontier_c.remove(best)
-                    for nb in get_nb(best, ()):
-                        if nb in allowed_cur and nb not in cur and nb not in roots:
-                            frontier_c.add(nb)
-            if len(cur) < budget:
-                raise ValueError(
-                    f"Stage {sname!r} cannot reach budget={budget} (only {len(cur)} reachable in anchor_nodes "
-                    f"after excluding {sorted(excluded)}); excluded articulation node(s) disconnect start_nid"
-                )
-
-        if not verify_connected(cur, roots, adj):
-            raise RuntimeError(f"Stage {sname!r} failed connectivity verification")
-        out[sname] = _sort_nids(cur)
-
-    # Verify every stage sits inside anchor_set and consecutive stages strictly nest with 0 removals
-    stage_names = [sname for sname, _ in items]
-    for sname in stage_names:
-        if not set(out[sname]).issubset(anchor_set):
-            raise RuntimeError(f"Stage {sname!r} escaped anchor_nodes")
-    for a, b in itertools.pairwise(stage_names):
-        rep = m.measure_stage_respec(out[a], out[b])
-        if rep.removed_count != 0:
-            raise RuntimeError(f"Campaign nesting broken between {a} and {b}: {rep.removed_count} removed")
-
-    return out
 
 
 # ===========================================================================
@@ -492,42 +236,6 @@ def compute_time_lost_travel_ratios(
                 continue
             ratios[nid] = ratios.get(nid, 0.0) + delta_ratio
     return ratios
-
-
-def compute_time_lost_travel_attr_deltas(
-    alloc_nodes: Iterable[str | int],
-    travel_map: Mapping[str, str],
-    jewel_loadout: Sequence[je.Jewel] | None,
-    geom: je.PassiveTreeGeometry | None = None,
-    *,
-    strict_sockets: bool = True,
-) -> tuple[int, int, int]:
-    """Compute ``(delta_str, delta_dex, delta_int)`` from ``TimeLostJewel`` small-passive scaling on travel nodes.
-
-    Per PoE2 1.0 `Keywords.txt:2708-2711` and PoB2 `CalcSetup.lua:225-231, 394`, selectable Attribute
-    travel passives (`isGenericAttribute`) are NOT Small Passive Skills and are never scaled by
-    Time-Lost Small Passive effect modifiers; socket validation still runs when `strict_sockets=True`.
-    """
-    g = geom if geom is not None else je.get_default_geometry()
-    ratios = compute_time_lost_travel_ratios(alloc_nodes, jewel_loadout, geom=g, strict_sockets=strict_sockets)
-    if not ratios:
-        return (0, 0, 0)
-    ds = dd = di = 0.0
-    for nid, ratio in ratios.items():
-        if g.is_attribute_passive(nid):
-            continue
-        ch = travel_map.get(nid)
-        if ch is None:
-            continue
-        ch_l = ch.lower()
-        step_delta = 5.0 * max(-1.0, ratio)
-        if ch_l == "str":
-            ds += step_delta
-        elif ch_l == "dex":
-            dd += step_delta
-        elif ch_l == "int":
-            di += step_delta
-    return (math.floor(ds + 1e-9), math.floor(dd + 1e-9), math.floor(di + 1e-9))
 
 
 @dataclass(frozen=True)
@@ -626,6 +334,7 @@ def plan_stage_travel_attributes(
     stage_asc_nodes: Mapping[str, Iterable[str | int]] | None = None,
     stage_ws1_nodes: Mapping[str, Iterable[str | int]] | None = None,
     stage_ws2_nodes: Mapping[str, Iterable[str | int]] | None = None,
+    stage_ws3_nodes: Mapping[str, Iterable[str | int]] | None = None,
     stage_gear_specs: Mapping[str, Sequence[v.GearAttributeSpec]] | None = None,
     gear_grants_included_in_fixed: bool = False,
     stage_active_gems: Mapping[str, Sequence[v.ActiveGemRequirement]] | None = None,
@@ -682,6 +391,11 @@ def plan_stage_travel_attributes(
     ws2_map: dict[str, frozenset[str]] = (
         {st: frozenset(str(x) for x in vals) for st, vals in stage_ws2_nodes.items()}
         if stage_ws2_nodes is not None
+        else {}
+    )
+    ws3_map: dict[str, frozenset[str]] = (
+        {st: frozenset(str(x) for x in vals) for st, vals in stage_ws3_nodes.items()}
+        if stage_ws3_nodes is not None
         else {}
     )
 
@@ -743,15 +457,19 @@ def plan_stage_travel_attributes(
                 ws_seen.update(gspec.weapon_sets)
             for sspec in sups_s_pre:
                 ws_seen.update(sspec.weapon_sets)
+            if ws3_map.get(s):
+                ws_seen.add(3)
             active_ws = tuple(sorted(ws_seen))
         stage_active_ws[s] = active_ws
 
         fx = fixed_map.get(s, (0, 0, 0))
         if gear_s_pre and gear_grants_included_in_fixed:
-            g_all_s = sum(it.grant_str for it in gear_s_pre)
-            g_all_d = sum(it.grant_dex for it in gear_s_pre)
-            g_all_i = sum(it.grant_int for it in gear_s_pre)
-            non_gear_fx = (float(fx[0] - g_all_s), float(fx[1] - g_all_d), float(fx[2] - g_all_i))
+            # Subtract per-WS maximum gear grants only when they were summed into fixed; here take tightest WS
+            # without double-subtracting distinct weapons on WS1 and WS2.
+            max_ws_g_s = max(sum(it.grant_str for it in gear_s_pre if ws in it.weapon_sets) for ws in active_ws)
+            max_ws_g_d = max(sum(it.grant_dex for it in gear_s_pre if ws in it.weapon_sets) for ws in active_ws)
+            max_ws_g_i = max(sum(it.grant_int for it in gear_s_pre if ws in it.weapon_sets) for ws in active_ws)
+            non_gear_fx = (float(fx[0] - max_ws_g_s), float(fx[1] - max_ws_g_d), float(fx[2] - max_ws_g_i))
         else:
             non_gear_fx = (float(fx[0]), float(fx[1]), float(fx[2]))
         stage_fix_raw[s] = non_gear_fx
@@ -891,7 +609,7 @@ def plan_stage_travel_attributes(
         if earliest_need is not None:
             _, ns, nd, ni = earliest_need
             order: list[tuple[AttrName, int]] = [("str", ns), ("dex", nd), ("int", ni)]
-            order.sort(key=lambda kv: (kv[0] == default_attr, -kv[1]))
+            order.sort(key=lambda kv: (-kv[1], kv[0] != default_attr))
             for attr, need in order:
                 if need > 0:
                     return attr
@@ -916,17 +634,25 @@ def plan_stage_travel_attributes(
             limit, known_trans = transition_limits[idx_s]
             prev_tmap = travel_by_stage[prev_s]
             # Reserve ALL non-flip changes (regular removals, ascendancy removals, WS transfers) without double-counting!
-            pre_rep = m.measure_stage_respec(
-                stage_all[prev_s],
-                stage_all[s],
-                prev_asc_nodes=asc_map.get(prev_s) if stage_asc_nodes is not None else None,
-                next_asc_nodes=asc_map.get(s) if stage_asc_nodes is not None else None,
-                prev_ws1_nodes=ws1_map.get(prev_s) if stage_ws1_nodes is not None else None,
-                prev_ws2_nodes=ws2_map.get(prev_s) if stage_ws2_nodes is not None else None,
-                next_ws1_nodes=ws1_map.get(s) if stage_ws1_nodes is not None else None,
-                next_ws2_nodes=ws2_map.get(s) if stage_ws2_nodes is not None else None,
-            )
-            reserved_changed_nodes = pre_rep.combined_changed_nodes
+            try:
+                pre_rep = m.measure_stage_respec(
+                    stage_all[prev_s],
+                    stage_all[s],
+                    prev_asc_nodes=asc_map.get(prev_s) if stage_asc_nodes is not None else None,
+                    next_asc_nodes=asc_map.get(s) if stage_asc_nodes is not None else None,
+                    prev_ws1_nodes=ws1_map.get(prev_s) if stage_ws1_nodes is not None else None,
+                    prev_ws2_nodes=ws2_map.get(prev_s) if stage_ws2_nodes is not None else None,
+                    prev_ws3_nodes=ws3_map.get(prev_s) if stage_ws3_nodes is not None else None,
+                    next_ws1_nodes=ws1_map.get(s) if stage_ws1_nodes is not None else None,
+                    next_ws2_nodes=ws2_map.get(s) if stage_ws2_nodes is not None else None,
+                    next_ws3_nodes=ws3_map.get(s) if stage_ws3_nodes is not None else None,
+                )
+                reserved_changed_nodes = pre_rep.combined_changed_nodes
+            except ValueError as exc:
+                if strict:
+                    raise
+                errors.append(f"{s}: {exc}")
+                reserved_changed_nodes = frozenset()
 
         cur_tmap: dict[str, AttrName] = {}
         new_tr: list[str] = []
@@ -1082,19 +808,28 @@ def plan_stage_travel_attributes(
             prev_s = stage_names[idx_s - 1]
             trans = m.stage_transition_name(prev_s, s)
             # Measure respec across complete allocation union (backbone + disconnected)
-            rep = m.measure_stage_respec(
-                stage_all[prev_s],
-                stage_all[s],
-                travel_by_stage[prev_s],
-                travel_by_stage[s],
-                prev_asc_nodes=asc_map.get(prev_s) if stage_asc_nodes is not None else None,
-                next_asc_nodes=asc_map.get(s) if stage_asc_nodes is not None else None,
-                prev_ws1_nodes=ws1_map.get(prev_s) if stage_ws1_nodes is not None else None,
-                prev_ws2_nodes=ws2_map.get(prev_s) if stage_ws2_nodes is not None else None,
-                next_ws1_nodes=ws1_map.get(s) if stage_ws1_nodes is not None else None,
-                next_ws2_nodes=ws2_map.get(s) if stage_ws2_nodes is not None else None,
-            )
-            respec_reports[trans] = rep
+            try:
+                rep = m.measure_stage_respec(
+                    stage_all[prev_s],
+                    stage_all[s],
+                    travel_by_stage[prev_s],
+                    travel_by_stage[s],
+                    prev_asc_nodes=asc_map.get(prev_s) if stage_asc_nodes is not None else None,
+                    next_asc_nodes=asc_map.get(s) if stage_asc_nodes is not None else None,
+                    prev_ws1_nodes=ws1_map.get(prev_s) if stage_ws1_nodes is not None else None,
+                    prev_ws2_nodes=ws2_map.get(prev_s) if stage_ws2_nodes is not None else None,
+                    prev_ws3_nodes=ws3_map.get(prev_s) if stage_ws3_nodes is not None else None,
+                    next_ws1_nodes=ws1_map.get(s) if stage_ws1_nodes is not None else None,
+                    next_ws2_nodes=ws2_map.get(s) if stage_ws2_nodes is not None else None,
+                    next_ws3_nodes=ws3_map.get(s) if stage_ws3_nodes is not None else None,
+                )
+                respec_reports[trans] = rep
+            except ValueError as exc:
+                if strict:
+                    raise
+                msg = f"{s}: {exc}"
+                if msg not in errors:
+                    errors.append(msg)
 
         # Per-weapon-set attribute fixpoint validation (zero cross-set grant leakage, zero self-equip loops)
         if stage_gear_specs is not None or stage_active_gems is not None or stage_support_gems is not None:
@@ -1158,6 +893,7 @@ def plan_stage_travel_attributes(
             asc_nodes=asc_map.get(s),
             ws1_nodes=ws1_map.get(s),
             ws2_nodes=ws2_map.get(s),
+            ws3_nodes=ws3_map.get(s),
             bonus_asc_passives=bonus_asc_map.get(s, bonus_asc_passives),
         )
         for s in stage_names
@@ -1190,72 +926,6 @@ def plan_stage_travel_attributes(
 # ===========================================================================
 
 
-def pick_ws_leaves(
-    alloc_nodes: Iterable[str | int],
-    count: int,
-    start_nid: str | int | Iterable[str | int],
-    adj: Mapping[str, Iterable[str]],
-    *,
-    protected: Iterable[str | int] = (),
-    preferred: Iterable[str | int] = (),
-    score_fn: Callable[[str], float] | None = None,
-) -> list[str]:
-    """Peel ``count`` leaf nodes off ``alloc_nodes`` while keeping the remaining shared tree 100% connected.
-
-    Preferred leaves are peeled first; ties are broken by ``score_fn`` (higher = peel earlier for the target
-    weapon set) and deterministic descending node ID.
-    """
-    if count < 0:
-        raise ValueError(f"count must be >= 0, got {count}")
-    if count == 0:
-        return []
-    adj = as_sorted_adj(adj)
-    get_nb = adj.get
-    roots = _norm_roots(start_nid)
-    prot = {str(p) for p in protected} | roots
-    pref = {str(p) for p in preferred}
-    sh = {str(n) for n in alloc_nodes} | roots
-    picked: list[str] = []
-
-    deg: dict[str, int] = {u: sum(1 for nb in get_nb(u, ()) if nb in sh) for u in sh}
-    leaves: set[str] = {u for u in sh if u not in prot and deg[u] == 1}
-    score_cache: dict[str, float] = {}
-
-    def _get_score(u: str) -> float:
-        if score_fn is None:
-            return 0.0
-        if u not in score_cache:
-            score_cache[u] = round(float(score_fn(u)), 9)
-        return score_cache[u]
-
-    for _ in range(count):
-        if not leaves:
-            raise ValueError(f"Only {len(picked)}/{count} peelable leaf nodes available without breaking connectivity")
-        pick = max(
-            leaves,
-            key=lambda u: (
-                1 if u in pref else 0,
-                _get_score(u),
-                int(u) if u.isdigit() else 0,
-            ),
-        )
-        sh.remove(pick)
-        leaves.remove(pick)
-        for nb in get_nb(pick, ()):
-            if nb in sh:
-                nd = deg[nb] - 1
-                deg[nb] = nd
-                if nd == 1 and nb not in prot:
-                    leaves.add(nb)
-                elif nb in leaves:
-                    leaves.remove(nb)
-        picked.append(pick)
-
-    if not verify_connected(sh - roots, roots, adj):
-        raise RuntimeError("Shared tree became disconnected after peeling weapon-set leaves")
-    return _sort_nids(picked)
-
-
 def validate_weapon_set_split(
     shared_nodes: Iterable[str | int],
     ws1_nodes: Iterable[str | int],
@@ -1263,14 +933,16 @@ def validate_weapon_set_split(
     start_nid: str | int | Iterable[str | int],
     adj: Mapping[str, Iterable[str]],
     *,
+    ws3_nodes: Iterable[str | int] | None = (),
     max_ws_points: int | None = None,
     disconnected_allowed: Iterable[str | int] = (),
 ) -> list[str]:
-    """Validate disjointness, point caps, and 100% connectivity of ``shared``, ``shared | ws1``, and ``shared | ws2``."""
+    """Validate disjointness, point caps, and 100% connectivity of ``shared`` and active weapon sets."""
     roots = _norm_roots(start_nid)
     sh = {str(n) for n in shared_nodes} - roots
     w1 = {str(n) for n in ws1_nodes} - roots
     w2 = {str(n) for n in ws2_nodes} - roots
+    w3 = {str(n) for n in (ws3_nodes or ())} - roots
     disc = {str(n) for n in disconnected_allowed}
     errors: list[str] = []
 
@@ -1283,12 +955,24 @@ def validate_weapon_set_split(
     overlap_s2 = _sort_nids(sh & w2)
     if overlap_s2:
         errors.append(f"Shared nodes and Weapon Set 2 overlap on node(s): {overlap_s2}")
+    if w3:
+        overlap_13 = _sort_nids(w1 & w3)
+        if overlap_13:
+            errors.append(f"Weapon Set 1 and Weapon Set 3 overlap on node(s): {overlap_13}")
+        overlap_23 = _sort_nids(w2 & w3)
+        if overlap_23:
+            errors.append(f"Weapon Set 2 and Weapon Set 3 overlap on node(s): {overlap_23}")
+        overlap_s3 = _sort_nids(sh & w3)
+        if overlap_s3:
+            errors.append(f"Shared nodes and Weapon Set 3 overlap on node(s): {overlap_s3}")
 
     if max_ws_points is not None:
         if len(w1) > max_ws_points:
             errors.append(f"Weapon Set 1 uses {len(w1)} points, exceeding max {max_ws_points}")
         if len(w2) > max_ws_points:
             errors.append(f"Weapon Set 2 uses {len(w2)} points, exceeding max {max_ws_points}")
+        if w3 and len(w3) > max_ws_points:
+            errors.append(f"Weapon Set 3 uses {len(w3)} points, exceeding max {max_ws_points}")
 
     if not verify_connected(sh, roots, adj, disconnected_allowed=disc):
         errors.append("Shared passive backbone is disconnected from start node")
@@ -1296,5 +980,7 @@ def validate_weapon_set_split(
         errors.append("Weapon Set 1 passive tree (shared + WS1) is disconnected from start node")
     if not verify_connected(sh | w2, roots, adj, disconnected_allowed=disc):
         errors.append("Weapon Set 2 passive tree (shared + WS2) is disconnected from start node")
+    if w3 and not verify_connected(sh | w3, roots, adj, disconnected_allowed=disc):
+        errors.append("Weapon Set 3 passive tree (shared + WS3) is disconnected from start node")
 
     return errors

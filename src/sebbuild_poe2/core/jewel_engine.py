@@ -26,8 +26,9 @@ import copy
 import json
 import math
 import re
+import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal
@@ -52,6 +53,20 @@ CIRCLE_BASE_RADII: dict[str, tuple[float, float]] = {
 CIRCLE_EFFECTIVE_RADII: dict[str, tuple[float, float]] = {
     name: (inner * JEWEL_DISTANCE_MULTIPLIER_1_0, outer * JEWEL_DISTANCE_MULTIPLIER_1_0)
     for name, (inner, outer) in CIRCLE_BASE_RADII.items()
+}
+
+# Disciple of Varashta `Baryanic Leylines` +40% non-unique Time-Lost radius upgrade
+# (verified against PathOfBuilding-PoE2 `dev` `src/Modules/Data.lua:709-723`).
+BARYANIC_LEYLINES_TIME_LOST_BASE_RADII: dict[str, tuple[float, float]] = {
+    "small": (0.0, 1400.0),
+    "medium": (0.0, 1610.0),
+    "large": (0.0, 1820.0),
+    "very_large": (0.0, 2100.0),
+}
+
+BARYANIC_LEYLINES_TIME_LOST_EFFECTIVE_RADII: dict[str, tuple[float, float]] = {
+    name: (inner * JEWEL_DISTANCE_MULTIPLIER_1_0, outer * JEWEL_DISTANCE_MULTIPLIER_1_0)
+    for name, (inner, outer) in BARYANIC_LEYLINES_TIME_LOST_BASE_RADII.items()
 }
 
 # Verified directly from PathOfBuilding-PoE2 `src/Modules/Data.lua` (`data.jewelRadii["0_1"]`, lines 689-696).
@@ -80,6 +95,9 @@ ASCENDANCY_SOCKET_IDS: frozenset[str] = frozenset({"17788"})
 # Exact 5 Sinister Jewel Sockets in `tree-1.0.0.json` ordered by official slot ID (`voices_jewel_slot1..5`).
 SINISTER_JEWEL_SOCKET_ORDER: tuple[str, ...] = ("62152", "26178", "23960", "39087", "3367")
 SINISTER_JEWEL_SOCKET_IDS: frozenset[str] = frozenset(SINISTER_JEWEL_SOCKET_ORDER)
+# Additional anointable Delirium Sinister Jewel Socket (`DeliriumAnoint_ZarokhsGift_`, PoB2 `TreeData/1_0/tree.lua`).
+ZAROKHS_GIFT_SOCKET_ID: str = "11184"
+ALL_SINISTER_JEWEL_SOCKET_IDS: frozenset[str] = SINISTER_JEWEL_SOCKET_IDS | frozenset({ZAROKHS_GIFT_SOCKET_ID})
 
 # ---------------------------------------------------------------------------
 # PoE2 1.0 Jewel Family Constants & Verbatim Modifier Pools
@@ -672,6 +690,15 @@ class HeartOfTheWellModSpec:
     description: str
     market_tier: Literal["bis", "high", "mid", "low"]
 
+
+# Shared ModFamilyList/group exclusions across Heart of the Well prefixes and suffixes
+# (data/poe2db_1.0/special_mods_1.0.json, `heart_unique_jewel`).
+HEART_OF_THE_WELL_MOD_FAMILIES: dict[str, str] = {
+    "cooldown_recovery": "GlobalCooldownRecovery",
+    "cooldown_recovery_suffix": "GlobalCooldownRecovery",
+    "skill_effect_duration": "SkillEffectDuration",
+    "skill_effect_duration_suffix": "SkillEffectDuration",
+}
 
 # Exact 35 Prefixes from data/poe2db_1.0/Heart_of_the_Well.txt
 HEART_OF_THE_WELL_PREFIXES: dict[str, HeartOfTheWellModSpec] = {
@@ -1717,12 +1744,32 @@ def get_time_lost_mod_specs(
 # ---------------------------------------------------------------------------
 
 
+def _norm_nid(nid: str | int) -> str:
+    return str(nid)
+
+
+def _reject_bool_real(val: object, field_name: str) -> float:
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        raise TypeError(f"{field_name} must be a real number, not {type(val).__name__}")
+    try:
+        return float(val)
+    except OverflowError as exc:
+        raise ValueError(f"{field_name} out of float range: {val!r}") from exc
+
+
+def _is_bad_real(val: object) -> bool:
+    return isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(float(val))
+
+
 @dataclass(frozen=True)
 class CorruptImplicit:
     """Vaal Orb corrupted enchantment on a jewel."""
 
     key: str
     value: float = 1.0
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "value", _reject_bool_real(self.value, "CorruptImplicit.value"))
 
 
 @dataclass(frozen=True)
@@ -1743,6 +1790,7 @@ class TimeLostGrant:
     description_match: str = ""
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "value", _reject_bool_real(self.value, "TimeLostGrant.value"))
         if self.target not in ("small", "notable"):
             raise ValueError(
                 f"Unsupported TimeLostGrant target {self.target!r}; "
@@ -1757,6 +1805,9 @@ class AgainstTheDarknessModRoll:
     mod_key: str
     value: float
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "value", _reject_bool_real(self.value, "AgainstTheDarknessModRoll.value"))
+
 
 @dataclass(frozen=True)
 class HeartOfTheWellModRoll:
@@ -1764,6 +1815,9 @@ class HeartOfTheWellModRoll:
 
     mod_key: str
     value: float
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "value", _reject_bool_real(self.value, "HeartOfTheWellModRoll.value"))
 
 
 @dataclass(frozen=True)
@@ -1775,9 +1829,9 @@ class RareJewelMod:
     affix_type: Literal["prefix", "suffix"] = "prefix"
     roll_quality: float = 0.65  # 0.0 (low tier) .. 1.0 (perfect T1)
 
-
-def _norm_nid(nid: str | int) -> str:
-    return str(nid)
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "value", _reject_bool_real(self.value, "RareJewelMod.value"))
+        object.__setattr__(self, "roll_quality", _reject_bool_real(self.roll_quality, "RareJewelMod.roll_quality"))
 
 
 def _sort_node_ids(ids: Iterable[str]) -> list[str]:
@@ -1817,8 +1871,16 @@ class ControlledMetamorphosisJewel:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
-        object.__setattr__(self, "all_ele_res_penalty", float(self.all_ele_res_penalty))
-        object.__setattr__(self, "chaos_res_penalty", float(self.chaos_res_penalty))
+        object.__setattr__(
+            self,
+            "all_ele_res_penalty",
+            _reject_bool_real(self.all_ele_res_penalty, "ControlledMetamorphosisJewel.all_ele_res_penalty"),
+        )
+        object.__setattr__(
+            self,
+            "chaos_res_penalty",
+            _reject_bool_real(self.chaos_res_penalty, "ControlledMetamorphosisJewel.chaos_res_penalty"),
+        )
 
     def resistance_deltas(self) -> dict[str, float]:
         """Return elemental & chaos resistance deltas applied by this jewel."""
@@ -1904,10 +1966,24 @@ def _validate_time_lost_grant(
             f"'{resolved.name}' ({resolved.description!r}; canonical stat_key={resolved.canonical_stat_key!r})"
         )
 
-    if not (resolved.min_val <= grant.value <= resolved.max_val):
+    if _is_bad_real(grant.value):
+        errors.append(
+            f"Time-Lost {label} entry {grant.stat_key!r} ({resolved.name}/{resolved.mod_family}) "
+            f"has invalid value {grant.value!r}"
+        )
+    elif not (resolved.min_val <= grant.value <= resolved.max_val):
         errors.append(
             f"Time-Lost {label} entry {grant.stat_key!r} ({resolved.name}/{resolved.mod_family}) value={grant.value} "
             f"outside PoE2DB 1.0 range [{resolved.min_val}, {resolved.max_val}]"
+        )
+    elif (
+        float(resolved.min_val).is_integer()
+        and float(resolved.max_val).is_integer()
+        and not float(grant.value).is_integer()
+    ):
+        errors.append(
+            f"Time-Lost {label} entry {grant.stat_key!r} ({resolved.name}/{resolved.mod_family}) value={grant.value} "
+            f"must be an integer in [{resolved.min_val:g}, {resolved.max_val:g}]"
         )
 
     return resolved, errors
@@ -1934,8 +2010,12 @@ class TimeLostJewel:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
-        object.__setattr__(self, "small_effect_pct", float(self.small_effect_pct))
-        object.__setattr__(self, "notable_effect_pct", float(self.notable_effect_pct))
+        object.__setattr__(
+            self, "small_effect_pct", _reject_bool_real(self.small_effect_pct, "TimeLostJewel.small_effect_pct")
+        )
+        object.__setattr__(
+            self, "notable_effect_pct", _reject_bool_real(self.notable_effect_pct, "TimeLostJewel.notable_effect_pct")
+        )
         object.__setattr__(self, "small_grants", tuple(self.small_grants))
         object.__setattr__(self, "notable_grants", tuple(self.notable_grants))
 
@@ -1986,10 +2066,22 @@ class TimeLostJewel:
             errors.append(f"Invalid Time-Lost radius_tier {self.radius_tier!r}")
 
         lo, hi = TIME_LOST_EFFECT_ROLL_RANGE
-        if self.small_effect_pct != 0.0 and not (lo <= self.small_effect_pct <= hi):
-            errors.append(f"Time-Lost of Potency small_effect_pct={self.small_effect_pct} outside [{lo}, {hi}]")
-        if self.notable_effect_pct != 0.0 and not (lo <= self.notable_effect_pct <= hi):
-            errors.append(f"Time-Lost of Supremacy notable_effect_pct={self.notable_effect_pct} outside [{lo}, {hi}]")
+        if self.small_effect_pct != 0.0:
+            if _is_bad_real(self.small_effect_pct) or not (lo <= float(self.small_effect_pct) <= hi):
+                errors.append(f"Time-Lost of Potency small_effect_pct={self.small_effect_pct!r} outside [{lo}, {hi}]")
+            elif not float(self.small_effect_pct).is_integer():
+                errors.append(
+                    f"Time-Lost of Potency small_effect_pct={self.small_effect_pct} must be an integer in [{int(lo)}, {int(hi)}]"
+                )
+        if self.notable_effect_pct != 0.0:
+            if _is_bad_real(self.notable_effect_pct) or not (lo <= float(self.notable_effect_pct) <= hi):
+                errors.append(
+                    f"Time-Lost of Supremacy notable_effect_pct={self.notable_effect_pct!r} outside [{lo}, {hi}]"
+                )
+            elif not float(self.notable_effect_pct).is_integer():
+                errors.append(
+                    f"Time-Lost of Supremacy notable_effect_pct={self.notable_effect_pct} must be an integer in [{int(lo)}, {int(hi)}]"
+                )
 
         p, s = self.prefix_count, self.suffix_count
         total = p + s
@@ -2072,6 +2164,8 @@ class PrismOfBeliefJewel:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
+        if isinstance(self.level_bonus, bool) or not isinstance(self.level_bonus, int):
+            raise TypeError(f"PrismOfBeliefJewel.level_bonus must be int, not {type(self.level_bonus).__name__}")
         object.__setattr__(self, "level_bonus", int(self.level_bonus))
 
 
@@ -2091,7 +2185,11 @@ class FleshCrucibleJewel:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
-        object.__setattr__(self, "penalty_pct", float(self.penalty_pct))
+        object.__setattr__(
+            self,
+            "penalty_pct",
+            _reject_bool_real(self.penalty_pct, "FleshCrucibleJewel.penalty_pct"),
+        )
 
     def penalty_multiplier(self) -> float:
         """Multiplicative factor for the penalized stat (e.g., 15% less -> 0.85)."""
@@ -2112,7 +2210,16 @@ class MegalomaniacJewel:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
-        object.__setattr__(self, "notables", tuple(str(x) for x in self.notables))
+        if not isinstance(self.notables, Sequence) or isinstance(self.notables, (str, bytes, bytearray)):
+            raise TypeError(
+                f"MegalomaniacJewel.notables must be a sequence of strings, not {type(self.notables).__name__}"
+            )
+        norm_n: list[str] = []
+        for x in self.notables:
+            if not isinstance(x, str):
+                raise TypeError(f"MegalomaniacJewel.notables elements must be str, not {type(x).__name__}")
+            norm_n.append(x)
+        object.__setattr__(self, "notables", tuple(norm_n))
 
     def effective_notables(
         self,
@@ -2230,13 +2337,19 @@ class TheAdornedJewel:
     cultivated_penalty_value: float = 0.0
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "effect_pct", float(self.effect_pct))
-        object.__setattr__(self, "rare_effect_pct", float(self.rare_effect_pct))
+        object.__setattr__(self, "effect_pct", _reject_bool_real(self.effect_pct, "TheAdornedJewel.effect_pct"))
+        object.__setattr__(
+            self, "rare_effect_pct", _reject_bool_real(self.rare_effect_pct, "TheAdornedJewel.rare_effect_pct")
+        )
         object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
         object.__setattr__(self, "is_cultivated", bool(self.is_cultivated))
         if self.cultivated_penalty_key is not None:
             object.__setattr__(self, "cultivated_penalty_key", str(self.cultivated_penalty_key).strip().lower())
-        object.__setattr__(self, "cultivated_penalty_value", float(self.cultivated_penalty_value))
+        object.__setattr__(
+            self,
+            "cultivated_penalty_value",
+            _reject_bool_real(self.cultivated_penalty_value, "TheAdornedJewel.cultivated_penalty_value"),
+        )
 
 
 @dataclass(frozen=True)
@@ -2254,6 +2367,8 @@ class HeroicTragedyJewel:
     corrupt_implicit: CorruptImplicit | None = None
 
     def __post_init__(self) -> None:
+        if isinstance(self.seed, bool) or not isinstance(self.seed, int):
+            raise TypeError(f"HeroicTragedyJewel.seed must be int, not {type(self.seed).__name__}")
         raw_l = str(self.leader).strip()
         canon_l = next((k for k in HEROIC_TRAGEDY_LEADERS if k.casefold() == raw_l.casefold()), raw_l)
         object.__setattr__(self, "leader", canon_l)
@@ -2277,7 +2392,7 @@ class UndyingHateDesecratedRoll:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "mod_key", str(self.mod_key).strip().lower())
-        object.__setattr__(self, "value", float(self.value))
+        object.__setattr__(self, "value", _reject_bool_real(self.value, "UndyingHateDesecratedRoll.value"))
 
 
 @dataclass(frozen=True)
@@ -2294,13 +2409,28 @@ class UndyingHateJewel:
     socket_nid: str
     desecrated_mods: tuple[UndyingHateDesecratedRoll, ...] = ()
     corrupt_implicit: CorruptImplicit | None = None
+    override_names: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        if isinstance(self.seed, bool) or not isinstance(self.seed, int):
+            raise TypeError(f"UndyingHateJewel.seed must be int, not {type(self.seed).__name__}")
         raw_l = str(self.leader).strip()
         canon_l = next((k for k in UNDYING_HATE_LEADERS if k.casefold() == raw_l.casefold()), raw_l)
         object.__setattr__(self, "leader", canon_l)
         object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
         object.__setattr__(self, "desecrated_mods", tuple(self.desecrated_mods))
+        if not isinstance(self.override_names, Sequence) or isinstance(self.override_names, (str, bytes, bytearray)):
+            raise TypeError(
+                f"UndyingHateJewel.override_names must be a sequence of strings, not {type(self.override_names).__name__}"
+            )
+        norm_ovs: list[str] = []
+        for x in self.override_names:
+            if not isinstance(x, str):
+                raise TypeError(f"UndyingHateJewel.override_names elements must be str, not {type(x).__name__}")
+            xs = x.strip()
+            if xs:
+                norm_ovs.append(xs)
+        object.__setattr__(self, "override_names", tuple(norm_ovs))
 
     @property
     def keystone_name(self) -> str:
@@ -2325,12 +2455,22 @@ class VoicesJewel:
     corrupt_implicit: CorruptImplicit | None = None
 
     def __post_init__(self) -> None:
+        if isinstance(self.sinister_sockets, bool) or not isinstance(self.sinister_sockets, int):
+            raise TypeError(f"VoicesJewel.sinister_sockets must be int, not {type(self.sinister_sockets).__name__}")
         object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
-        object.__setattr__(
-            self,
-            "allocated_sinister_sockets",
-            tuple(_norm_nid(x) for x in self.allocated_sinister_sockets),
-        )
+        raw_alloc = self.allocated_sinister_sockets
+        if not isinstance(raw_alloc, Sequence) or isinstance(raw_alloc, (str, bytes, bytearray)):
+            raise TypeError(
+                f"VoicesJewel.allocated_sinister_sockets must be a sequence of node IDs, not {type(raw_alloc).__name__}"
+            )
+        norm_alloc: list[str] = []
+        for x in raw_alloc:
+            if isinstance(x, bool) or not isinstance(x, (str, int)):
+                raise TypeError(
+                    f"VoicesJewel.allocated_sinister_sockets elements must be str or int, not {type(x).__name__}"
+                )
+            norm_alloc.append(_norm_nid(x))
+        object.__setattr__(self, "allocated_sinister_sockets", tuple(norm_alloc))
 
     def effective_sinister_sockets(self) -> tuple[str, ...]:
         """Return the Sinister Jewel socket IDs allocated by this `VoicesJewel` in official tree slot order."""
@@ -2500,7 +2640,7 @@ class MegalomaniacEvaluation:
 
 @dataclass(frozen=True)
 class HeroicTragedyEvaluation:
-    """Deterministic Very Large (1260.0) conquered-radius & keystone conversion report for `HeroicTragedyJewel`."""
+    """Deterministic Very Large (1260.0) conquered-radius, notable replacements & keystone conversion for `HeroicTragedyJewel`."""
 
     leader: str
     seed: int
@@ -2510,11 +2650,13 @@ class HeroicTragedyEvaluation:
     conquered_keystone_nodes: frozenset[str]
     converted_keystone: str | None
     converted_keystone_effects: tuple[str, ...]
+    replaced_notables: dict[str, str] = field(default_factory=dict)
+    stat_totals: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class UndyingHateEvaluation:
-    """Deterministic Very Large (1260.0) conquered-radius, keystone conversion, and desecrated-mod totals for `UndyingHateJewel`."""
+    """Deterministic Very Large (1260.0) conquered-radius, Tribute, overrides, keystone & mod totals for `UndyingHateJewel`."""
 
     leader: str
     seed: int
@@ -2525,6 +2667,9 @@ class UndyingHateEvaluation:
     converted_keystone: str | None
     converted_keystone_effects: tuple[str, ...]
     stat_totals: dict[str, float]
+    replaced_notables: dict[str, str] = field(default_factory=dict)
+    override_placements: dict[str, str] = field(default_factory=dict)
+    total_tribute: int = 0
 
 
 @dataclass(frozen=True)
@@ -2717,7 +2862,7 @@ class PassiveTreeGeometry:
             if n.get("isKeystone") is True:
                 ks_candidates.append(nid)
             elif n.get("isJewelSocket") is True:
-                if nid not in ASCENDANCY_SOCKET_IDS:
+                if nid not in ASCENDANCY_SOCKET_IDS and nid not in ALL_SINISTER_JEWEL_SOCKET_IDS:
                     socket_candidates.append(nid)
             elif n.get("isNotable") is True:
                 if is_constrained:
@@ -2872,6 +3017,8 @@ class PassiveTreeGeometry:
         cid = str(center_nid)
         if cid not in self.coords:
             raise KeyError(f"Unknown passive tree node ID with coordinates: {center_nid!r}")
+        if cid in ALL_SINISTER_JEWEL_SOCKET_IDS:
+            return frozenset()
 
         unlocked_set = frozenset(str(n) for n in unlocked_nodes)
         eligible_set = frozenset(str(n) for n in eligible_nodes) if eligible_nodes is not None else None
@@ -2895,65 +3042,69 @@ class PassiveTreeGeometry:
             if cached is not None:
                 return cached
 
-        cx, cy = self.coords[cid]
-        eff_inner = base_inner * JEWEL_DISTANCE_MULTIPLIER_1_0
-        eff_outer = base_outer * JEWEL_DISTANCE_MULTIPLIER_1_0
-        inner_sq = eff_inner * eff_inner
-        outer_sq = eff_outer * eff_outer
+        sup_cache = self.__dict__.setdefault("_annulus_superset_cache", {})
+        sup = sup_cache.get(cache_key)
+        if sup is None:
+            cx, cy = self.coords[cid]
+            eff_inner = base_inner * JEWEL_DISTANCE_MULTIPLIER_1_0
+            eff_outer = base_outer * JEWEL_DISTANCE_MULTIPLIER_1_0
+            inner_sq = eff_inner * eff_inner
+            outer_sq = eff_outer * eff_outer
 
-        base_pools: list[tuple[tuple[str, float, float], ...]] = []
-        constrained_pools: list[tuple[tuple[str, float, float], ...]] = []
-        if include_small:
-            base_pools.append(self._small_xy)
-            if not use_default_cache:
+            base_pools: list[tuple[tuple[str, float, float], ...]] = []
+            constrained_pools: list[tuple[tuple[str, float, float], ...]] = []
+            if include_small:
+                base_pools.append(self._small_xy)
                 constrained_pools.append(self._constrained_small_xy)
-        if inc_attr:
-            base_pools.append(self._attribute_xy)
-            if not use_default_cache:
+            if inc_attr:
+                base_pools.append(self._attribute_xy)
                 constrained_pools.append(self._constrained_attribute_xy)
-        if include_notable:
-            base_pools.append(self._notable_xy)
-            if not use_default_cache:
+            if include_notable:
+                base_pools.append(self._notable_xy)
                 constrained_pools.append(self._constrained_notable_xy)
-        if include_keystone:
-            base_pools.append(self._keystone_xy)
-        if include_jewel_socket:
-            base_pools.append(self._socket_xy)
+            if include_keystone:
+                base_pools.append(self._keystone_xy)
+            if include_jewel_socket:
+                base_pools.append(self._socket_xy)
 
-        hits: set[str] = set()
-        for pool in base_pools:
-            for nid, nx, ny in pool:
-                if nid == cid:
-                    continue
-                if eligible_set is not None and nid not in eligible_set:
-                    continue
-                dx = nx - cx
-                dy = ny - cy
-                d2 = dx * dx + dy * dy
-                if inner_sq <= d2 <= outer_sq:
-                    hits.add(nid)
-
-        for pool in constrained_pools:
-            for nid, nx, ny in pool:
-                if nid == cid:
-                    continue
-                if eligible_set is not None:
-                    if nid not in eligible_set:
+            base_hits_s: set[str] = set()
+            for pool in base_pools:
+                for nid, nx, ny in pool:
+                    if nid == cid:
                         continue
-                elif not _satisfies_unlock_constraint(
-                    self.nodes[nid], ascendancy_id=ascendancy_id, unlocked_nodes=unlocked_set
-                ):
-                    continue
-                dx = nx - cx
-                dy = ny - cy
-                d2 = dx * dx + dy * dy
-                if inner_sq <= d2 <= outer_sq:
-                    hits.add(nid)
+                    dx = nx - cx
+                    dy = ny - cy
+                    d2 = dx * dx + dy * dy
+                    if inner_sq <= d2 <= outer_sq:
+                        base_hits_s.add(nid)
 
-        result = frozenset(hits)
+            constrained_hits_s: set[str] = set()
+            for pool in constrained_pools:
+                for nid, nx, ny in pool:
+                    if nid == cid:
+                        continue
+                    dx = nx - cx
+                    dy = ny - cy
+                    d2 = dx * dx + dy * dy
+                    if inner_sq <= d2 <= outer_sq:
+                        constrained_hits_s.add(nid)
+
+            sup = (frozenset(base_hits_s), frozenset(constrained_hits_s))
+            sup_cache[cache_key] = sup
+
+        base_hits, constrained_hits = sup
         if use_default_cache:
-            self._annulus_cache[cache_key] = result
-        return result
+            self._annulus_cache[cache_key] = base_hits
+            return base_hits
+
+        if eligible_set is not None:
+            return (base_hits & eligible_set) | (constrained_hits & eligible_set)
+
+        hits = set(base_hits)
+        for nid in constrained_hits:
+            if _satisfies_unlock_constraint(self.nodes[nid], ascendancy_id=ascendancy_id, unlocked_nodes=unlocked_set):
+                hits.add(nid)
+        return frozenset(hits)
 
     def nodes_in_circle(
         self,
@@ -2968,11 +3119,13 @@ class PassiveTreeGeometry:
         ascendancy_id: str = "",
         unlocked_nodes: Iterable[str | int] = (),
         eligible_nodes: Iterable[str | int] | None = None,
+        baryanic_leylines: bool = False,
     ) -> frozenset[str]:
         """Return passive node IDs inside a PoE2 1.0 circular jewel radius (`small` | `medium` | `large`)."""
-        if radius_name not in CIRCLE_BASE_RADII:
-            raise ValueError(f"Unknown circle radius {radius_name!r}; expected one of {sorted(CIRCLE_BASE_RADII)}")
-        base_inner, base_outer = CIRCLE_BASE_RADII[radius_name]
+        radii_tbl = BARYANIC_LEYLINES_TIME_LOST_BASE_RADII if baryanic_leylines else CIRCLE_BASE_RADII
+        if radius_name not in radii_tbl:
+            raise ValueError(f"Unknown circle radius {radius_name!r}; expected one of {sorted(radii_tbl)}")
+        base_inner, base_outer = radii_tbl[radius_name]
         return self.nodes_in_annulus(
             center_nid,
             base_inner,
@@ -3432,6 +3585,7 @@ def evaluate_time_lost_effects(
     ascendancy_id: str = "",
     unlocked_nodes: Iterable[str | int] = (),
     eligible_nodes: Iterable[str | int] | None = None,
+    baryanic_leylines: bool = False,
 ) -> TimeLostEvaluation:
     """
     Compute per-node radius-scaled stat deltas on allocated Small & Notable passives inside `jewel`'s
@@ -3447,6 +3601,19 @@ def evaluate_time_lost_effects(
       dict per passive, if a single passive merges two distinct raw stat lines into the same `stat_key`,
       scaling applies to their per-node sum rather than each raw line independently.
     """
+    if str(jewel.socket_nid) in ALL_SINISTER_JEWEL_SOCKET_IDS:
+        return TimeLostEvaluation(
+            small_count=0,
+            notable_count=0,
+            small_nodes=frozenset(),
+            notable_nodes=frozenset(),
+            net_small_effect_pct=jewel.net_small_effect_pct,
+            net_notable_effect_pct=jewel.net_notable_effect_pct,
+            scaled_stat_deltas={},
+            grant_stat_deltas={},
+            total_stat_deltas={},
+        )
+
     alloc_set = {str(n) for n in allocated_nodes}
     in_radius = geom.nodes_in_circle(
         jewel.socket_nid,
@@ -3459,6 +3626,7 @@ def evaluate_time_lost_effects(
         ascendancy_id=ascendancy_id,
         unlocked_nodes=unlocked_nodes,
         eligible_nodes=eligible_nodes,
+        baryanic_leylines=baryanic_leylines,
     )
     small_nodes = frozenset(nid for nid in in_radius if nid in alloc_set and geom.is_small_passive(nid))
     notable_nodes = frozenset(nid for nid in in_radius if nid in alloc_set and geom.is_notable_passive(nid))
@@ -3643,24 +3811,45 @@ def evaluate_megalomaniac(
 
 def evaluate_heart_of_the_well(jewel: HeartOfTheWellJewel) -> dict[str, float]:
     """Aggregate rolled prefix & suffix stat bonuses from a Heart of the Well jewel."""
+    _HOTW_KEY_MAP = {
+        "recoup_speed": "recoup_speed_inc",
+        "culling_strike_threshold": "culling_strike_threshold_inc",
+        "recover_mana_on_kill": "mana_on_kill_pct",
+        "damage_recouped_as_life": "recoup_life_pct",
+        "stun_buildup": "stun_buildup_inc",
+        "poison_chance": "poison_chance_pct",
+        "spell_crit_chance": "spell_crit_chance_inc",
+        "spell_crit_damage_bonus": "spell_crit_dmg_bonus",
+        "minions_attack_cast_speed": "minion_attack_speed",
+        "ailment_chance": "ailment_chance_inc",
+        "ele_ailment_threshold": "ele_ailment_threshold_inc",
+        "stun_threshold": "stun_threshold_inc",
+        "minions_all_ele_res": "minion_all_ele_res",
+        "minions_pdr": "minion_pdr_pct",
+        "reduced_slow_potency": "reduced_slow_potency_pct",
+        "debuffs_expire_faster": "faster_debuff_expiry_pct",
+    }
     totals: dict[str, float] = {}
     for roll in jewel.prefixes:
         if roll.mod_key not in HEART_OF_THE_WELL_PREFIXES:
             raise KeyError(f"Unknown Heart of the Well prefix: {roll.mod_key!r}")
-        totals[roll.mod_key] = totals.get(roll.mod_key, 0.0) + float(roll.value)
+        out_key = _HOTW_KEY_MAP.get(roll.mod_key, roll.mod_key)
+        totals[out_key] = totals.get(out_key, 0.0) + float(roll.value)
     for roll in jewel.suffixes:
         if roll.mod_key not in HEART_OF_THE_WELL_SUFFIXES:
             raise KeyError(f"Unknown Heart of the Well suffix: {roll.mod_key!r}")
-        out_key = "mana_on_kill_pct" if roll.mod_key == "recover_mana_on_kill" else roll.mod_key
+        out_key = _HOTW_KEY_MAP.get(roll.mod_key, roll.mod_key)
         totals[out_key] = totals.get(out_key, 0.0) + float(roll.value)
     return totals
 
 
 def is_corrupted_magic_jewel(jewel: Jewel) -> bool:
-    """Return True iff ``jewel`` is a Corrupted Magic `StandardRareJewel` (`is_corrupted=True`, <=1P, <=1S, <=2 mods)."""
+    """Return True iff ``jewel`` is a Corrupted Magic `StandardRareJewel` (`is_corrupted=True`, 1..2 prefix/suffix mods, <=1P, <=1S)."""
     if not isinstance(jewel, StandardRareJewel) or not jewel.is_corrupted:
         return False
-    if len(jewel.mods) > 2:
+    if not (1 <= len(jewel.mods) <= 2):
+        return False
+    if not all(m.affix_type in ("prefix", "suffix") for m in jewel.mods):
         return False
     p = sum(1 for m in jewel.mods if m.affix_type == "prefix")
     s = sum(1 for m in jewel.mods if m.affix_type == "suffix")
@@ -3689,8 +3878,13 @@ def evaluate_grand_spectrum(jewels: Sequence[Jewel]) -> dict[str, float]:
 
 
 def is_corrupted_rare_jewel(jewel: Jewel) -> bool:
-    """Return True iff ``jewel`` is a Corrupted Rare `StandardRareJewel` (`is_corrupted=True` and not Magic)."""
-    return isinstance(jewel, StandardRareJewel) and jewel.is_corrupted and not is_corrupted_magic_jewel(jewel)
+    """Return True iff ``jewel`` is a Corrupted Rare `StandardRareJewel` (`is_corrupted=True`, >=1 mod, and not Magic)."""
+    return (
+        isinstance(jewel, StandardRareJewel)
+        and jewel.is_corrupted
+        and len(jewel.mods) >= 1
+        and not is_corrupted_magic_jewel(jewel)
+    )
 
 
 def evaluate_the_adorned_multiplier(jewels: Sequence[Jewel]) -> float:
@@ -3756,6 +3950,14 @@ def evaluate_heroic_tragedy(
     ks_nodes = frozenset(nid for nid in conquered_alloc if nid in geom.keystones)
     converted_ks = jewel.keystone_name if ks_nodes else None
     converted_effs = jewel.keystone_effects if ks_nodes else ()
+    from sebbuild_poe2.core import timeless_engine as te
+
+    seed_res = te.evaluate_timeless_seed(
+        "heroic_tragedy",
+        jewel.socket_nid,
+        jewel.seed,
+        notable_nodes,
+    )
     return HeroicTragedyEvaluation(
         leader=jewel.leader,
         seed=jewel.seed,
@@ -3765,6 +3967,8 @@ def evaluate_heroic_tragedy(
         conquered_keystone_nodes=ks_nodes,
         converted_keystone=converted_ks,
         converted_keystone_effects=converted_effs,
+        replaced_notables={nid: nd.dn for nid, nd in seed_res.replaced_notables.items()},
+        stat_totals=dict(seed_res.stat_totals),
     )
 
 
@@ -3777,7 +3981,7 @@ def evaluate_undying_hate(
     unlocked_nodes: Iterable[str | int] = (),
     eligible_nodes: Iterable[str | int] | None = None,
 ) -> UndyingHateEvaluation:
-    """Deterministically evaluate `UndyingHateJewel` (`Very Large` 1260.0), keystone conversion, and <=4 desecrated modifiers."""
+    """Deterministically evaluate `UndyingHateJewel` (`Very Large` 1260.0), Tribute, overrides, keystone & <=4 desecrated mods."""
     if jewel.leader not in UNDYING_HATE_LEADERS:
         raise KeyError(f"Unknown Undying Hate leader: {jewel.leader!r}")
     alloc_set = {str(n) for n in allocated_nodes}
@@ -3801,6 +4005,7 @@ def evaluate_undying_hate(
     converted_effs = jewel.keystone_effects if ks_nodes else ()
 
     totals: dict[str, float] = {}
+    extra_tribute_flat = 0
     for roll in jewel.desecrated_mods:
         spec = UNDYING_HATE_DESECRATED_MODS.get(roll.mod_key)
         if spec is None:
@@ -3809,11 +4014,28 @@ def evaluate_undying_hate(
         if mult <= 0:
             continue
         val = float(roll.value) * mult
-        if spec.stat_key == "all_attributes":
+        if spec.stat_key == "tribute":
+            extra_tribute_flat += int(val)
+        elif spec.stat_key == "all_attributes":
             for ak in ("str", "dex", "int"):
                 totals[ak] = totals.get(ak, 0.0) + val
         else:
             totals[spec.stat_key] = totals.get(spec.stat_key, 0.0) + val
+
+    from sebbuild_poe2.core import timeless_engine as te
+
+    seed_res = te.evaluate_timeless_seed(
+        "undying_hate",
+        jewel.socket_nid,
+        jewel.seed,
+        notable_nodes,
+        num_small=len(small_nodes),
+        num_attr=len(attr_nodes),
+        extra_tribute_flat=extra_tribute_flat,
+        override_names=jewel.override_names,
+    )
+    for sk, sv in seed_res.stat_totals.items():
+        totals[sk] = totals.get(sk, 0.0) + float(sv)
 
     return UndyingHateEvaluation(
         leader=jewel.leader,
@@ -3825,7 +4047,65 @@ def evaluate_undying_hate(
         converted_keystone=converted_ks,
         converted_keystone_effects=converted_effs,
         stat_totals=totals,
+        replaced_notables={nid: nd.dn for nid, nd in seed_res.replaced_notables.items()},
+        override_placements={nid: nd.dn for nid, nd in seed_res.override_placements.items()},
+        total_tribute=seed_res.total_tribute,
     )
+
+
+def socket_landmark_label(
+    socket_nid: str | int,
+    geom: PassiveTreeGeometry | None = None,
+    *,
+    locale: str = "en",
+    max_landmarks: int = 2,
+) -> str:
+    """Return a player-friendly BFS landmark label (nearest notable names) for a jewel socket."""
+    from collections import deque
+
+    from sebbuild_poe2.core import paths as _P
+
+    g = geom if geom is not None else get_default_geometry()
+    sid = str(socket_nid)
+    if sid not in g.nodes:
+        return f"Socket {sid}"
+
+    # Build lightweight undirected adjacency from `out`/`in` on `g.nodes`.
+    visited: set[str] = {sid}
+    dq: deque[tuple[str, int]] = deque([(sid, 0)])
+    found: list[str] = []
+    max_d = 6
+    while dq and len(found) < max(1, int(max_landmarks)):
+        cur, dist = dq.popleft()
+        node = g.nodes.get(cur) or {}
+        if cur != sid and node.get("isNotable") and node.get("name"):
+            nm = str(node["name"])
+            if nm not in found:
+                found.append(nm)
+                if len(found) >= max(1, int(max_landmarks)):
+                    break
+        if dist >= max_d:
+            continue
+        for nbr in (*(node.get("out") or ()), *(node.get("in") or ())):
+            ns = str(nbr)
+            if ns not in visited and ns in g.nodes:
+                visited.add(ns)
+                dq.append((ns, dist + 1))
+
+    if not found:
+        return f"珠寶插槽 {sid}" if locale == "zh_TW" else f"Socket {sid}"
+    if locale == "zh_TW":
+        try:
+            zdict_p = _P.POE2DB_DIR / "zh_tw_dictionary_1.0.json"
+            zdict = json.loads(zdict_p.read_text(encoding="utf-8")) if zdict_p.is_file() else {}
+            passives_map = zdict.get("passives") or zdict.get("notables") or {}
+            loc_found = [str(passives_map.get(nm) or "") for nm in found if passives_map.get(nm)]
+            if loc_found:
+                return f"近「{'、'.join(loc_found)}」"
+            return f"珠寶插槽 {sid}"
+        except (OSError, json.JSONDecodeError, ValueError):
+            return f"珠寶插槽 {sid}"
+    return f"near {' / '.join(found)}"
 
 
 def evaluate_voices(
@@ -3885,15 +4165,7 @@ def _resolve_base_def_for_affinity(base_name: str) -> Any:
         return None
     from sebbuild_poe2.core import item_model as im
 
-    bdef = im.BASES.get(base_name)
-    if bdef is not None:
-        return bdef
-    try:
-        from sebbuild_poe2.unified import catalog as _cat
-
-        return _cat.all_base_items().get(base_name)
-    except (ImportError, OSError, ValueError, KeyError):
-        return None
+    return im.BASES.get(base_name)
 
 
 def _is_affinity_eligible_item(item: Any) -> bool:
@@ -4053,7 +4325,9 @@ def aggregate_jewel_loadout_stats(
             for k, v in evaluate_the_adorned_cultivated_penalty(j).items():
                 totals[k] = totals.get(k, 0.0) + float(v)
         elif isinstance(j, StandardRareJewel):
-            if is_corrupted_magic_jewel(j):
+            if str(j.socket_nid) in ALL_SINISTER_JEWEL_SOCKET_IDS:
+                mult = 1.0
+            elif is_corrupted_magic_jewel(j):
                 mult = adorned_mult
             elif is_corrupted_rare_jewel(j):
                 mult = adorned_rare_mult
@@ -4118,8 +4392,18 @@ def validate_jewel_mechanics(
             bounds = CORRUPTED_JEWEL_IMPLICITS.get(ci.key)
             if bounds is None:
                 errors.append(f"Unknown corrupted jewel implicit: {ci.key!r}")
+            elif _is_bad_real(ci.value):
+                errors.append(f"Corrupted implicit {ci.key}={ci.value!r} must be a finite real number")
             elif not (bounds[0] <= ci.value <= bounds[1]):
                 errors.append(f"Corrupted implicit {ci.key}={ci.value} outside PoE2 1.0 range {bounds}")
+            elif float(bounds[0]).is_integer() and float(bounds[1]).is_integer() and not float(ci.value).is_integer():
+                errors.append(f"Corrupted implicit {ci.key}={ci.value} must be an integer in {bounds}")
+
+    if jewel.unique_limit is not None and jewel.socket_nid in ALL_SINISTER_JEWEL_SOCKET_IDS:
+        errors.append(
+            f"Unique jewel {jewel.family!r} cannot be socketed inside Sinister Jewel socket {jewel.socket_nid!r} "
+            "(PoE2 1.0: Unique Jewels cannot be socketed in Sinister Jewel Sockets)"
+        )
 
     if isinstance(jewel, FromNothingJewel):
         g = geom if geom is not None else get_default_geometry()
@@ -4132,13 +4416,17 @@ def validate_jewel_mechanics(
         if jewel.ring_name not in CONTROLLED_METAMORPHOSIS_BASE_RINGS:
             errors.append(f"Unknown Controlled Metamorphosis ring_name {jewel.ring_name!r}")
         lo, hi = CONTROLLED_METAMORPHOSIS_ELE_RES_RANGE
-        if not (lo <= jewel.all_ele_res_penalty <= hi):
+        if _is_bad_real(jewel.all_ele_res_penalty) or not (lo <= float(jewel.all_ele_res_penalty) <= hi):
             errors.append(
-                f"Controlled Metamorphosis all_ele_res_penalty={jewel.all_ele_res_penalty} outside [{lo}, {hi}]"
+                f"Controlled Metamorphosis all_ele_res_penalty={jewel.all_ele_res_penalty!r} outside [{lo}, {hi}]"
             )
-        if jewel.chaos_res_penalty != 0.0:
+        elif not float(jewel.all_ele_res_penalty).is_integer():
             errors.append(
-                f"Controlled Metamorphosis chaos_res_penalty={jewel.chaos_res_penalty} is illegal in PoE2 1.0 "
+                f"Controlled Metamorphosis all_ele_res_penalty={jewel.all_ele_res_penalty} must be an integer in [{int(lo)}, {int(hi)}]"
+            )
+        if _is_bad_real(jewel.chaos_res_penalty) or float(jewel.chaos_res_penalty) != 0.0:
+            errors.append(
+                f"Controlled Metamorphosis chaos_res_penalty={jewel.chaos_res_penalty!r} is illegal in PoE2 1.0 "
                 "(removed in 0.4.0)"
             )
 
@@ -4154,7 +4442,9 @@ def validate_jewel_mechanics(
             except KeyError as exc:
                 errors.append(f"Prism of Belief: {exc}")
         lo_l, hi_l = PRISM_OF_BELIEF_LEVEL_RANGE
-        if not (lo_l <= jewel.level_bonus <= hi_l):
+        if isinstance(jewel.level_bonus, bool) or not isinstance(jewel.level_bonus, int):
+            errors.append(f"Prism of Belief level_bonus must be int, not {type(jewel.level_bonus).__name__}")
+        elif not (lo_l <= jewel.level_bonus <= hi_l):
             errors.append(f"Prism of Belief level_bonus={jewel.level_bonus} outside [{lo_l}, {hi_l}]")
 
     elif isinstance(jewel, FleshCrucibleJewel):
@@ -4166,8 +4456,12 @@ def validate_jewel_mechanics(
         bounds = FLESH_CRUCIBLE_PENALTIES.get(jewel.penalty_type)
         if bounds is None:
             errors.append(f"Unknown Flesh Crucible penalty_type {jewel.penalty_type!r}")
-        elif not (bounds[0] <= jewel.penalty_pct <= bounds[1]):
-            errors.append(f"Flesh Crucible penalty_pct={jewel.penalty_pct} outside [{bounds[0]}, {bounds[1]}]")
+        elif _is_bad_real(jewel.penalty_pct) or not (bounds[0] <= float(jewel.penalty_pct) <= bounds[1]):
+            errors.append(f"Flesh Crucible penalty_pct={jewel.penalty_pct!r} outside [{bounds[0]}, {bounds[1]}]")
+        elif not float(jewel.penalty_pct).is_integer():
+            errors.append(
+                f"Flesh Crucible penalty_pct={jewel.penalty_pct} must be an integer in [{int(bounds[0])}, {int(bounds[1])}]"
+            )
 
     elif isinstance(jewel, MegalomaniacJewel):
         if len(jewel.notables) not in (2, 3):
@@ -4195,6 +4489,8 @@ def validate_jewel_mechanics(
             spec = AGAINST_THE_DARKNESS_MODS.get(roll.mod_key)
             if spec is None:
                 errors.append(f"Against the Darkness mod {roll.mod_key!r} is not in the 21-mod active 1.0 pool")
+            elif _is_bad_real(roll.value):
+                errors.append(f"Against the Darkness mod {roll.mod_key}={roll.value!r} must be a finite real number")
             elif not (spec.min_val <= roll.value <= spec.max_val):
                 errors.append(
                     f"Against the Darkness mod {roll.mod_key}={roll.value} outside PoE2 1.0 range "
@@ -4219,14 +4515,25 @@ def validate_jewel_mechanics(
             errors.append(
                 f"Heart of the Well requires exactly 2 Desecrated suffixes per PoE2DB 1.0, got {len(jewel.suffixes)}"
             )
+        seen_families: set[str] = set()
         seen_p: set[str] = set()
         for roll in jewel.prefixes:
             if roll.mod_key in seen_p:
                 errors.append(f"Heart of the Well duplicate prefix {roll.mod_key!r}")
             seen_p.add(roll.mod_key)
+            fam = HEART_OF_THE_WELL_MOD_FAMILIES.get(roll.mod_key)
+            if fam is not None:
+                if fam in seen_families:
+                    errors.append(
+                        f"Heart of the Well cannot roll multiple modifiers in family {fam!r} "
+                        f"(duplicate on prefix {roll.mod_key!r})"
+                    )
+                seen_families.add(fam)
             spec = HEART_OF_THE_WELL_PREFIXES.get(roll.mod_key)
             if spec is None:
                 errors.append(f"Heart of the Well prefix {roll.mod_key!r} not in 35-prefix pool")
+            elif _is_bad_real(roll.value):
+                errors.append(f"Heart of the Well prefix {roll.mod_key}={roll.value!r} must be a finite real number")
             elif not (spec.min_val <= roll.value <= spec.max_val):
                 errors.append(
                     f"Heart of the Well prefix {roll.mod_key}={roll.value} outside [{spec.min_val}, {spec.max_val}]"
@@ -4245,9 +4552,19 @@ def validate_jewel_mechanics(
             if roll.mod_key in seen_s:
                 errors.append(f"Heart of the Well duplicate suffix {roll.mod_key!r}")
             seen_s.add(roll.mod_key)
+            fam = HEART_OF_THE_WELL_MOD_FAMILIES.get(roll.mod_key)
+            if fam is not None:
+                if fam in seen_families:
+                    errors.append(
+                        f"Heart of the Well cannot roll multiple modifiers in family {fam!r} "
+                        f"(duplicate on suffix {roll.mod_key!r})"
+                    )
+                seen_families.add(fam)
             spec = HEART_OF_THE_WELL_SUFFIXES.get(roll.mod_key)
             if spec is None:
                 errors.append(f"Heart of the Well suffix {roll.mod_key!r} not in 38-suffix pool")
+            elif _is_bad_real(roll.value):
+                errors.append(f"Heart of the Well suffix {roll.mod_key}={roll.value!r} must be a finite real number")
             elif not (spec.min_val <= roll.value <= spec.max_val):
                 errors.append(
                     f"Heart of the Well suffix {roll.mod_key}={roll.value} outside [{spec.min_val}, {spec.max_val}]"
@@ -4271,13 +4588,12 @@ def validate_jewel_mechanics(
     elif isinstance(jewel, TheAdornedJewel):
         if jewel.is_cultivated:
             r_lo, r_hi = THE_ADORNED_RARE_EFFECT_RANGE
-            r_eff = float(jewel.rare_effect_pct)
-            if not math.isfinite(r_eff) or not (r_lo <= r_eff <= r_hi):
+            if _is_bad_real(jewel.rare_effect_pct) or not (r_lo <= float(jewel.rare_effect_pct) <= r_hi):
                 errors.append(
                     f"The Adorned (Cultivated) rare_effect_pct={jewel.rare_effect_pct} outside PoE2 1.0 range "
                     f"[{r_lo:g}, {r_hi:g}]"
                 )
-            elif not r_eff.is_integer():
+            elif not float(jewel.rare_effect_pct).is_integer():
                 errors.append(
                     f"The Adorned (Cultivated) rare_effect_pct={jewel.rare_effect_pct} must be an integer in "
                     f"[{r_lo:g}, {r_hi:g}]"
@@ -4290,30 +4606,33 @@ def validate_jewel_mechanics(
                     f"expected one of {sorted(THE_ADORNED_CULTIVATED_PENALTIES)}"
                 )
             p_lo, p_hi = THE_ADORNED_CULTIVATED_PENALTY_RANGE
-            pv = float(jewel.cultivated_penalty_value)
-            if not math.isfinite(pv) or not (p_lo <= pv <= p_hi):
+            if _is_bad_real(jewel.cultivated_penalty_value) or not (
+                p_lo <= float(jewel.cultivated_penalty_value) <= p_hi
+            ):
                 errors.append(
                     f"The Adorned (Cultivated) cultivated_penalty_value={jewel.cultivated_penalty_value} "
                     f"outside PoE2 1.0 range [{p_lo:g}, {p_hi:g}]"
                 )
-            elif not pv.is_integer():
+            elif not float(jewel.cultivated_penalty_value).is_integer():
                 errors.append(
                     f"The Adorned (Cultivated) cultivated_penalty_value={jewel.cultivated_penalty_value} "
                     f"must be an integer in [{p_lo:g}, {p_hi:g}]"
                 )
         else:
             lo, hi = THE_ADORNED_EFFECT_RANGE
-            eff = float(jewel.effect_pct)
-            if not math.isfinite(eff) or not (lo <= eff <= hi):
+            if _is_bad_real(jewel.effect_pct) or not (lo <= float(jewel.effect_pct) <= hi):
                 errors.append(f"The Adorned effect_pct={jewel.effect_pct} outside PoE2 1.0 range [{lo:g}, {hi:g}]")
-            elif not eff.is_integer():
+            elif not float(jewel.effect_pct).is_integer():
                 errors.append(f"The Adorned effect_pct={jewel.effect_pct} must be an integer in [{lo:g}, {hi:g}]")
-            if jewel.cultivated_penalty_key is not None or float(jewel.cultivated_penalty_value) != 0.0:
+            if (
+                jewel.cultivated_penalty_key is not None
+                or _is_bad_real(jewel.cultivated_penalty_value)
+                or float(jewel.cultivated_penalty_value) != 0.0
+            ):
                 errors.append(
                     "Uncultivated The Adorned cannot carry a cultivated_penalty_key or cultivated_penalty_value"
                 )
-            r_eff_u = float(jewel.rare_effect_pct)
-            if not math.isfinite(r_eff_u) or abs(r_eff_u) > 1e-9:
+            if _is_bad_real(jewel.rare_effect_pct) or abs(float(jewel.rare_effect_pct)) > 1e-9:
                 errors.append(f"Uncultivated The Adorned cannot carry non-zero rare_effect_pct={jewel.rare_effect_pct}")
 
     elif isinstance(jewel, HeroicTragedyJewel):
@@ -4345,7 +4664,7 @@ def validate_jewel_mechanics(
             spec = UNDYING_HATE_DESECRATED_MODS.get(roll.mod_key)
             if spec is None:
                 errors.append(f"Undying Hate desecrated mod {roll.mod_key!r} is not in the 18-mod PoE2 1.0.1 pool")
-            elif not math.isfinite(float(roll.value)) or not (spec.min_val <= roll.value <= spec.max_val):
+            elif _is_bad_real(roll.value) or not (spec.min_val <= float(roll.value) <= spec.max_val):
                 errors.append(
                     f"Undying Hate desecrated mod {roll.mod_key}={roll.value} outside [{spec.min_val:g}, {spec.max_val:g}]"
                 )
@@ -4359,6 +4678,20 @@ def validate_jewel_mechanics(
                     f"[{spec.min_val:g}, {spec.max_val:g}]"
                 )
 
+        if len(jewel.override_names) > 2:
+            errors.append(f"Undying Hate has {len(jewel.override_names)} override_names (max 2)")
+        if jewel.override_names:
+            from sebbuild_poe2.core import timeless_engine as _te
+
+            valid_ovs = _te.get_override_by_name()
+            seen_ov: set[str] = set()
+            for ov_nm in jewel.override_names:
+                if ov_nm in seen_ov:
+                    errors.append(f"Undying Hate duplicate override name {ov_nm!r}")
+                seen_ov.add(ov_nm)
+                if ov_nm not in valid_ovs:
+                    errors.append(f"Undying Hate unknown override name {ov_nm!r}")
+
     elif isinstance(jewel, VoicesJewel):
         if (
             isinstance(jewel.sinister_sockets, bool)
@@ -4368,8 +4701,6 @@ def validate_jewel_mechanics(
             errors.append(
                 f"Voices sinister_sockets={jewel.sinister_sockets!r} must be an integer in {sorted(VOICES_SOCKET_VARIANTS)}"
             )
-        if jewel.socket_nid in SINISTER_JEWEL_SOCKET_IDS:
-            errors.append(f"Voices cannot be socketed inside Sinister Jewel socket {jewel.socket_nid!r}")
         if jewel.allocated_sinister_sockets:
             if (
                 isinstance(jewel.sinister_sockets, int)
@@ -4426,30 +4757,50 @@ def validate_jewel_mechanics(
             errors.append(f"StandardRareJewel illegal split {p}P/{s}S (max 2P/2S)")
         bpool = load_standard_rare_jewel_pool().get(jewel.base_type, {})
         seen_stat_keys: set[str] = set()
+        seen_families: set[str] = set()
         for m in jewel.mods:
-            norm_sk = m.stat_key.strip().lower()
+            if m.affix_type not in ("prefix", "suffix"):
+                errors.append(
+                    f"StandardRareJewel {m.stat_key!r} has invalid affix_type {m.affix_type!r} (expected 'prefix' or 'suffix')"
+                )
+            norm_sk = canonical_rare_jewel_stat_key(m.stat_key.strip().lower())
             if norm_sk in seen_stat_keys:
-                errors.append(f"StandardRareJewel duplicate stat_key {m.stat_key!r}")
+                errors.append(f"StandardRareJewel duplicate stat_key {m.stat_key!r} (canonical {norm_sk!r})")
             seen_stat_keys.add(norm_sk)
-            if not math.isfinite(float(m.value)):
-                errors.append(f"StandardRareJewel {m.stat_key!r} has non-finite value {m.value!r}")
-            else:
-                pspec = bpool.get(canonical_rare_jewel_stat_key(m.stat_key))
-                if (
-                    pspec is not None
-                    and float(pspec.min_val).is_integer()
-                    and float(pspec.max_val).is_integer()
-                    and not float(m.value).is_integer()
-                ):
-                    errors.append(
-                        f"StandardRareJewel {m.stat_key!r}={m.value} must be an integer in "
-                        f"[{pspec.min_val:g}, {pspec.max_val:g}]"
-                    )
-            rq = float(m.roll_quality)
-            if not math.isfinite(rq) or not (0.0 <= rq <= 1.0):
+            if _is_bad_real(m.roll_quality) or not (0.0 <= float(m.roll_quality) <= 1.0):
                 errors.append(
                     f"StandardRareJewel {m.stat_key!r} has invalid roll_quality={m.roll_quality!r} (must be finite in [0, 1])"
                 )
+            if _is_bad_real(m.value):
+                errors.append(f"StandardRareJewel {m.stat_key!r} has non-finite value {m.value!r}")
+            else:
+                pspec = bpool.get(norm_sk)
+                if pspec is not None:
+                    if pspec.mod_family:
+                        if pspec.mod_family in seen_families:
+                            errors.append(
+                                f"StandardRareJewel ({jewel.base_type}) duplicate mod family {pspec.mod_family!r}"
+                            )
+                        seen_families.add(pspec.mod_family)
+                    if m.affix_type in ("prefix", "suffix") and m.affix_type != pspec.affix_type:
+                        errors.append(
+                            f"StandardRareJewel ({jewel.base_type}) {m.stat_key!r} affix_type={m.affix_type!r}, "
+                            f"PoE2DB '{pspec.name}' is a {pspec.affix_type}"
+                        )
+                    if not (pspec.min_val <= float(m.value) <= pspec.max_val):
+                        errors.append(
+                            f"StandardRareJewel ({jewel.base_type}) {m.stat_key!r}={m.value} outside PoE2DB range "
+                            f"[{pspec.min_val:g}, {pspec.max_val:g}]"
+                        )
+                    elif (
+                        float(pspec.min_val).is_integer()
+                        and float(pspec.max_val).is_integer()
+                        and not float(m.value).is_integer()
+                    ):
+                        errors.append(
+                            f"StandardRareJewel {m.stat_key!r}={m.value} must be an integer in "
+                            f"[{pspec.min_val:g}, {pspec.max_val:g}]"
+                        )
 
     return errors
 
@@ -4587,9 +4938,12 @@ def is_jewel_obtainable(
 
 
 def _roll_quality(val: float, lo: float, hi: float) -> float:
-    if hi <= lo:
+    fval, flo, fhi = float(val), float(lo), float(hi)
+    if not (math.isfinite(fval) and math.isfinite(flo) and math.isfinite(fhi)):
+        raise ValueError(f"Non-finite roll value ({val!r}, {lo!r}, {hi!r})")
+    if fhi <= flo:
         return 1.0
-    return max(0.0, min(1.0, (val - lo) / (hi - lo)))
+    return max(0.0, min(1.0, (fval - flo) / (fhi - flo)))
 
 
 def _corrupt_implicit_premium(implicit: CorruptImplicit | str | None) -> float:
@@ -4894,11 +5248,9 @@ def estimate_jewel_price_div(
         return round(base + implicit_add, 2)
 
     if isinstance(jewel, VoicesJewel):
-        if (
-            isinstance(jewel.sinister_sockets, bool)
-            or not isinstance(jewel.sinister_sockets, int)
-            or jewel.sinister_sockets not in VOICES_SOCKET_VARIANTS
-        ):
+        if isinstance(jewel.sinister_sockets, bool) or not isinstance(jewel.sinister_sockets, int):
+            raise TypeError(f"VoicesJewel.sinister_sockets must be int, not {type(jewel.sinister_sockets).__name__}")
+        if jewel.sinister_sockets not in VOICES_SOCKET_VARIANTS:
             raise ValueError(
                 f"Invalid Voices sinister_sockets={jewel.sinister_sockets!r}; "
                 f"expected an integer in {sorted(VOICES_SOCKET_VARIANTS)}"
@@ -5240,15 +5592,15 @@ STANDARD_RARE_POE2DB_TO_STAT_KEY: dict[tuple[str, str], str] = {
     ("Humming", "LightningDamagePercentage"): "inc_light",
     ("Chaotic", "IncreasedChaosDamage"): "inc_chaos",
     ("Prismatic", "ElementalDamagePercent"): "inc_ele",
-    ("Shattering", "ArmourBreak"): "inc_armour_break",
+    ("Shattering", "ArmourBreak"): "armour_break_inc",
     ("Accurate", "IncreasedAccuracyPercent"): "inc_acc",
     ("Evasive", "EvasionRatingPercent"): "inc_evasion",
     ("Shimmering", "EnergyShieldPercent"): "inc_es",
-    ("Serene", "EnergyShieldDelay"): "faster_es_start",
+    ("Serene", "EnergyShieldDelay"): "faster_es_recharge_start",
     ("Surprising", "AmbushDamage"): "inc_ambush",
     ("Slaying", "DamageVsRareOrUnique"): "inc_dmg_vs_rare_unique",
     ("Deepening", "ShadeLife"): "shade_life",
-    ("of Night", "ShadeDuration"): "shade_duration",
+    ("of Night", "ShadeDuration"): "shade_dur_inc",
     ("of Potency", "CriticalStrikeMultiplier"): "inc_crit_dmg",
     ("of Raging", "RageOnHit"): "rage_on_melee_hit",
     ("of Frenzy", "LifeLeech"): "inc_life_leeched",
@@ -5258,35 +5610,35 @@ STANDARD_RARE_POE2DB_TO_STAT_KEY: dict[tuple[str, str], str] = {
     ("of the Leviathan", "MaximumLightningResistance"): "max_light_res",
     ("of Rallying", "WarcryCooldownSpeed"): "warcry_cdr",
     ("of Lungs", "WarcrySpeed"): "warcry_speed",
-    ("of Haemophilia", "BleedDuration"): "inc_bleed_dur",
+    ("of Haemophilia", "BleedDuration"): "bleed_duration_inc",
     ("of Resonating", "ArmourBreakDuration"): "inc_armour_break_dur",
     ("of Alacrity", "IncreasedAttackSpeed"): "inc_as",
-    ("of Enchanting", "IncreasedCastSpeed"): "inc_cast_speed",
+    ("of Enchanting", "IncreasedCastSpeed"): "cast_speed",
     ("of Chronomancy", "CooldownRecovery"): "cdr",
     ("of Speed", "MovementVelocity"): "inc_ms",
     ("of Thirsting", "ManaLeechAmount"): "inc_mana_leeched",
     ("of Energy", "ManaRegeneration"): "mana_regen_pct",
     ("of Mind", "DamageRemovedFromManaBeforeLife"): "mom_pct",
-    ("of Enduring", "AilmentThreshold"): "inc_ele_ailment_threshold",
-    ("of Withstanding", "IncreasedStunThreshold"): "inc_stun_threshold",
+    ("of Enduring", "AilmentThreshold"): "ele_ailment_threshold_inc",
+    ("of Withstanding", "IncreasedStunThreshold"): "stun_threshold_inc",
     # Additional PoE2 1.0 Ruby / Emerald / Sapphire rare jewel modifiers
     ("Protecting", "IncreasedBlockChance"): "inc_block",
     ("Rancorous", "CriticalAilmentEffect"): "crit_ailment_mag",
     ("Exploiting", "DamagevsArmourBrokenEnemies"): "inc_dmg_vs_armour_broken",
     ("Searing", "FireResistancePenetration"): "pen_fire",
     ("of Ignition", "IgniteChanceIncrease"): "inc_flammability_mag",
-    ("Burning", "IgniteEffect"): "ignite_mag",
-    ("of Lengthening", "SkillEffectDuration"): "skill_duration",
+    ("Burning", "IgniteEffect"): "ignite_mag_inc",
+    ("of Lengthening", "SkillEffectDuration"): "skill_dur_inc",
     ("of Fending", "Knockback"): "inc_knockback_dist",
     ("of Sacrifice", "LifeCost"): "mana_cost_to_life_pct",
     ("Beating", "SpecificWeaponDamage"): "inc_mace",
     ("of Thumping", "MaceStun"): "mace_stun_buildup",
     ("Companion", "MinionAreaOfEffect"): "minion_aoe",
     ("Fortuitous", "MinionLife"): "minion_life",
-    ("of Confidence", "MinionPhysicalDamageReduction"): "minion_pdr",
+    ("of Confidence", "MinionPhysicalDamageReduction"): "minion_pdr_pct",
     ("of Retribution", "GainRage"): "rage_when_hit",
     ("Shielding", "ShieldArmourIncrease"): "inc_shield_defences",
-    ("of Stunning", "StunDamageIncrease"): "stun_buildup",
+    ("of Stunning", "StunDamageIncrease"): "stun_buildup_inc",
     ("Haemorrhaging", "BleedingDamage"): "inc_bleed_mag",
     ("Retaliating", "Thorns"): "inc_thorns_dmg",
     ("Shaman's", "TotemDamage"): "inc_totem_dmg",
@@ -5296,15 +5648,15 @@ STANDARD_RARE_POE2DB_TO_STAT_KEY: dict[tuple[str, str], str] = {
     ("of Valour", "BannerValourGained"): "inc_banner_glory",
     ("Rallying", "BannerArea"): "inc_banner_aoe",
     ("of Inspiring", "BannerDuration"): "inc_banner_duration",
-    ("Iconic", "PresenceRadius"): "inc_presence_aoe",
-    ("of Kinesis", "SanddiskArea"): "sand_disk_aoe",
-    ("of Hurling", "SanddiskTravelDistance"): "sand_disk_travel_dist",
+    ("Iconic", "PresenceRadius"): "presence_aoe_inc",
+    ("of Kinesis", "SanddiskArea"): "sand_disk_aoe_inc",
+    ("of Hurling", "SanddiskTravelDistance"): "sand_disk_travel_distance_inc",
     ("of Apocalypse", "SurpassingChanceFissure"): "surpassing_chance_fissure",
     ("Bestial", "DamageForm"): "inc_dmg_shapeshifted",
     ("Overgrown", "DamageForm"): "inc_plant_dmg",
     ("of Ailing", "AilmentChance"): "ailment_chance_inc",
     ("Acrimonious", "AilmentEffect"): "ailment_mag",
-    ("Stifling", "BlindEffect"): "blind_effect",
+    ("Stifling", "BlindEffect"): "blind_effect_inc",
     ("Precise", "SpecificWeaponAccuracy"): "bow_acc_inc",
     ("Perforating", "SpecificWeaponDamage"): "inc_bow",
     ("of Chaining", "ChainFromTerrain"): "chain_from_terrain_chance",
@@ -5314,34 +5666,34 @@ STANDARD_RARE_POE2DB_TO_STAT_KEY: dict[tuple[str, str], str] = {
     ("Bolting", "CrossbowDamage"): "inc_crossbow",
     ("of Reloading", "CrossbowReloadSpeed"): "crossbow_reload_speed",
     ("of Suffusion", "DamagingAilmentDuration"): "damaging_ailment_duration",
-    ("of Diminishing", "DebuffTime"): "faster_debuff_expiry",
+    ("of Diminishing", "DebuffTime"): "faster_debuff_expiry_pct",
     ("of Suffering", "ElementalAilmentDuration"): "ele_ailment_duration",
     ("of Decrepifying", "FasterAilmentDamage"): "faster_ailment_dmg",
     ("of Gathering", "BeltFlaskChargesGained"): "flask_charges_gained",
     ("of Prolonging", "FlaskDuration"): "flask_duration",
     ("of Forking", "ForkingProjectiles"): "fork_extra_proj_chance",
-    ("Heralding", "HeraldDamage"): "inc_herald_dmg",
-    ("of Recovery", "FlaskLifeRecovery"): "flask_life_recovery",
+    ("Heralding", "HeraldDamage"): "herald_dmg_inc",
+    ("of Recovery", "FlaskLifeRecovery"): "flask_life_rec_inc",
     ("of Pathfinding", "FlaskChargeGenerationPercent"): "life_flask_charges_gained",
     ("Surging", "LightningResistancePenetration"): "pen_light",
     ("of Quenching", "FlaskManaRecovery"): "flask_mana_recovery",
     ("of Fountains", "FlaskChargeGenerationPercent"): "mana_flask_charges_gained",
     ("of Targeting", "CurseCastSpeed"): "mark_use_speed",
     ("of Tracking", "MarkDuration"): "mark_duration",
-    ("Marking", "CurseEffectiveness"): "mark_effect",
+    ("Marking", "CurseEffectiveness"): "mark_effect_inc",
     ("of Piercing", "ChanceToPierce"): "surpassing_chance_pierce",
-    ("of Pinning", "PinBuildup"): "pin_buildup",
-    ("Venomous", "PoisonEffect"): "poison_mag",
+    ("of Pinning", "PinBuildup"): "pin_buildup_inc",
+    ("Venomous", "PoisonEffect"): "poison_mag_inc",
     ("of Infection", "PoisonDuration"): "poison_duration",
     ("Archer's", "ProjectileDamage"): "inc_proj",
-    ("Soaring", "ProjectileSpeed"): "inc_proj_speed",
+    ("Soaring", "ProjectileSpeed"): "proj_speed_inc",
     ("Monk's", "SpecificWeaponDamage"): "inc_quarterstaff",
     ("of Glaciers", "QuarterstaffFreezeBuildup"): "quarterstaff_freeze_buildup",
     ("Fletching", "EquipmentModifierEffect"): "inc_quiver_bonuses",
     ("of Shocking", "ShockChanceIncrease"): "shock_chance_inc",
     ("of Paralyzing", "ShockDuration"): "shock_duration",
-    ("Jolting", "ShockEffect"): "shock_mag",
-    ("of Hastening", "SlowPotency"): "reduced_slow_potency",
+    ("Jolting", "ShockEffect"): "shock_mag_inc",
+    ("of Hastening", "SlowPotency"): "reduced_slow_potency_pct",
     ("Spearheaded", "SpearDamage"): "inc_spear",
     ("of Stoutness", "IncreasedStunThresholdIfNoRecentStun"): "stun_threshold_no_recent_stun",
     ("Retreating", "ProjectileDamageIfMeleeHitRecently"): "inc_proj_dmg_recent_melee",
@@ -5353,7 +5705,7 @@ STANDARD_RARE_POE2DB_TO_STAT_KEY: dict[tuple[str, str], str] = {
     ("Kindred", "CompanionLife"): "inc_companion_life",
     ("Hazardous", "HazardDamage"): "inc_hazard_dmg",
     ("of Scavenging", "TrapCooldownRecovery"): "trap_cdr",
-    ("Shanking", "ImpaleEffect"): "impale_mag",
+    ("Shanking", "ImpaleEffect"): "impale_mag_inc",
     ("Sadistic", "ImpaleSurpassingChanceExtraction"): "surpassing_chance_impale_extract",
     ("of Suffering", "AdditionalMaximumImpale"): "max_impales",
     ("of Rearming", "HazardRearmChance"): "hazard_rearm_chance",
@@ -5361,21 +5713,21 @@ STANDARD_RARE_POE2DB_TO_STAT_KEY: dict[tuple[str, str], str] = {
     ("of Frost", "IncreasedChillDuration"): "chill_duration",
     ("Numbing", "ColdResistancePenetration"): "pen_cold",
     ("Necromantic", "AllDamage"): "inc_dmg_recent_corpse",
-    ("Expanding", "CurseAreaOfEffect"): "curse_aoe",
-    ("of Chanting", "CurseDelay"): "faster_curse_activation",
+    ("Expanding", "CurseAreaOfEffect"): "curse_aoe_inc",
+    ("of Chanting", "CurseDelay"): "faster_curse_activation_pct",
     ("of Continuation", "BaseCurseDuration"): "curse_duration",
-    ("Hexing", "CurseEffectiveness"): "curse_mag",
-    ("of Generation", "Energy"): "meta_energy_gain",
+    ("Hexing", "CurseEffectiveness"): "curse_mag_inc",
+    ("of Generation", "Energy"): "meta_energy_gain_inc",
     ("Focusing", "FocusEnergyShield"): "inc_focus_es",
-    ("of Freezing", "FreezeDamageIncrease"): "freeze_buildup",
+    ("of Freezing", "FreezeDamageIncrease"): "freeze_buildup_inc",
     ("of Snowbreathing", "FreezeThreshold"): "freeze_threshold",
-    ("of Success", "MaximumLifeOnKillPercent"): "life_on_kill_pct",
-    ("of Infusion", "DamageTakenGainedAsLife"): "life_recoup",
+    ("of Success", "MaximumLifeOnKillPercent"): "recover_life_on_kill",
+    ("of Infusion", "DamageTakenGainedAsLife"): "recoup_life_pct",
     ("of Osmosis", "ManaGainedOnKillPercentage"): "mana_on_kill_pct",
-    ("of Orchestration", "MinionAttackSpeedAndCastSpeed"): "minion_speed",
+    ("of Orchestration", "MinionAttackSpeedAndCastSpeed"): "minion_attack_speed",
     ("of Righteousness", "MinionChaosResistance"): "minion_chaos_res",
     ("of Gripping", "MinionCriticalStrikeMultiplier"): "minion_crit_dmg",
-    ("Authoritative", "MinionDamage"): "inc_minion_dmg",
+    ("Authoritative", "MinionDamage"): "minion_inc_dmg",
     ("of Acclimatisation", "MinionElementalResistances"): "minion_ele_res",
     ("of Offering", "OfferingDuration"): "offering_duration",
     ("Sacrificial", "OfferingLife"): "offering_life",
@@ -5384,7 +5736,7 @@ STANDARD_RARE_POE2DB_TO_STAT_KEY: dict[tuple[str, str], str] = {
     ("of Inuring", "AilmentThresholdfromEnergyShield"): "es_to_ailment_threshold",
     ("Trapping", "TrapDamage"): "inc_trap_dmg",
     ("Triggered", "DamageWithTriggeredSpells"): "inc_triggered_spell_dmg",
-    ("Withering", "WitheredEffect"): "withered_mag",
+    ("Withering", "WitheredEffect"): "wither_mag_inc",
 }
 
 #: Legacy optimizer aliases -> canonical key (Invoker historically used different names for the same mods).
@@ -5393,13 +5745,62 @@ STANDARD_RARE_STAT_KEY_ALIASES: dict[str, str] = {
     "crit_multi": "inc_crit_dmg",
     "attack_speed": "inc_as",
     "evasion_pct": "inc_evasion",
+    "inc_armour_break": "armour_break_inc",
+    "inc_presence_aoe": "presence_aoe_inc",
+    "inc_proj_speed": "proj_speed_inc",
+    "inc_minion_dmg": "minion_inc_dmg",
+    "faster_es_start": "faster_es_recharge_start",
+    "flask_life_recovery": "flask_life_rec_inc",
+    "life_on_kill_pct": "recover_life_on_kill",
+    "blind_effect": "blind_effect_inc",
+    "curse_mag": "curse_mag_inc",
+    "freeze_buildup": "freeze_buildup_inc",
+    "ignite_mag": "ignite_mag_inc",
+    "inc_cast_speed": "cast_speed",
+    "life_recoup": "recoup_life_pct",
+    "mark_effect": "mark_effect_inc",
+    "poison_mag": "poison_mag_inc",
+    "shade_duration": "shade_dur_inc",
+    "shock_mag": "shock_mag_inc",
+    "skill_duration": "skill_dur_inc",
+    "stun_buildup": "stun_buildup_inc",
+    "withered_mag": "wither_mag_inc",
+    "inc_herald_dmg": "herald_dmg_inc",
+    "sand_disk_aoe": "sand_disk_aoe_inc",
+    "sand_disk_travel_dist": "sand_disk_travel_distance_inc",
+    "minion_speed": "minion_attack_speed",
+    "inc_bleed_dur": "bleed_duration_inc",
+    "inc_ele_ailment_threshold": "ele_ailment_threshold_inc",
+    "inc_stun_threshold": "stun_threshold_inc",
+    "minion_pdr": "minion_pdr_pct",
+    "faster_debuff_expiry": "faster_debuff_expiry_pct",
+    "pin_buildup": "pin_buildup_inc",
+    "reduced_slow_potency": "reduced_slow_potency_pct",
+    "impale_mag": "impale_mag_inc",
+    "curse_aoe": "curse_aoe_inc",
+    "faster_curse_activation": "faster_curse_activation_pct",
+    "meta_energy_gain": "meta_energy_gain_inc",
 }
 
+_CACHE_LOCK = threading.RLock()
 _STD_RARE_POOL_CACHE: dict[Path, dict[str, dict[str, RareJewelPoolSpec]]] = {}
 
 
+def clear_caches() -> None:
+    """Clear all memoized jewel data-pool caches (for tests or data refreshes)."""
+    global _PALE_SOVEREIGN_AFFINITIES_CACHE
+    with _CACHE_LOCK:
+        _PALE_SOVEREIGN_AFFINITIES_CACHE = None
+        _TIME_LOST_SPEC_CACHE.clear()
+        _ACTIVE_SKILLS_CACHE.clear()
+        _STD_RARE_POOL_CACHE.clear()
+        _NORMAL_JEWEL_MOD_POOL_CACHE.clear()
+        _ABYSS_DESECRATED_JEWEL_POOL_CACHE.clear()
+
+
 def canonical_rare_jewel_stat_key(stat_key: str) -> str:
-    return STANDARD_RARE_STAT_KEY_ALIASES.get(stat_key, stat_key)
+    k = str(stat_key).strip().lower()
+    return STANDARD_RARE_STAT_KEY_ALIASES.get(k, k)
 
 
 def load_standard_rare_jewel_pool(mods_dir: Path = _P.MODS_DIR) -> dict[str, dict[str, RareJewelPoolSpec]]:
@@ -5481,15 +5882,20 @@ def validate_standard_rare_jewel_poe2db(jewel: StandardRareJewel, *, mods_dir: P
         if spec.mod_family in seen_fams:
             errors.append(f"StandardRareJewel ({jewel.base_type}) duplicate mod family {spec.mod_family!r}")
         seen_fams.add(spec.mod_family)
-        if not math.isfinite(float(mod.value)) or not (spec.min_val <= float(mod.value) <= spec.max_val):
+        if _is_bad_real(mod.value) or not (spec.min_val <= float(mod.value) <= spec.max_val):
             errors.append(
                 f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r}={mod.value} outside PoE2DB range "
                 f"[{spec.min_val:g}, {spec.max_val:g}]"
             )
             continue
+        if float(spec.min_val).is_integer() and float(spec.max_val).is_integer() and not float(mod.value).is_integer():
+            errors.append(
+                f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r}={mod.value} must be an integer in "
+                f"[{spec.min_val:g}, {spec.max_val:g}]"
+            )
+            continue
         expected = _roll_quality(float(mod.value), spec.min_val, spec.max_val)
-        rq_val = float(mod.roll_quality)
-        if not math.isfinite(rq_val) or abs(rq_val - expected) > 1e-6:
+        if _is_bad_real(mod.roll_quality) or abs(float(mod.roll_quality) - expected) > 1e-6:
             errors.append(
                 f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r}={mod.value:g} declares roll_quality="
                 f"{mod.roll_quality!r} but PoE2DB [{spec.min_val:g}, {spec.max_val:g}] gives {expected:.4f}"
@@ -5558,28 +5964,35 @@ def serialize_jewel_dict(jewel: Jewel) -> dict[str, Any]:
             "corrupt_implicit": ci_out,
         }
     if isinstance(jewel, HeroicTragedyJewel):
+        if isinstance(jewel.seed, bool) or not isinstance(jewel.seed, int):
+            raise TypeError(
+                f"HeroicTragedyJewel.seed must be an int (not bool/float), got {type(jewel.seed).__name__}: {jewel.seed!r}"
+            )
         return {
             "family": jewel.family,
             "leader": jewel.leader,
-            "seed": int(jewel.seed),
+            "seed": jewel.seed,
             "socket_nid": jewel.socket_nid,
             "corrupt_implicit": ci_out,
         }
     if isinstance(jewel, UndyingHateJewel):
+        if isinstance(jewel.seed, bool) or not isinstance(jewel.seed, int):
+            raise TypeError(
+                f"UndyingHateJewel.seed must be an int (not bool/float), got {type(jewel.seed).__name__}: {jewel.seed!r}"
+            )
         return {
             "family": jewel.family,
             "leader": jewel.leader,
-            "seed": int(jewel.seed),
+            "seed": jewel.seed,
             "socket_nid": jewel.socket_nid,
             "desecrated_mods": [{"mod_key": r.mod_key, "value": float(r.value)} for r in jewel.desecrated_mods],
+            "override_names": list(jewel.override_names),
             "corrupt_implicit": ci_out,
         }
     if isinstance(jewel, VoicesJewel):
-        if (
-            isinstance(jewel.sinister_sockets, bool)
-            or not isinstance(jewel.sinister_sockets, int)
-            or jewel.sinister_sockets not in VOICES_SOCKET_VARIANTS
-        ):
+        if isinstance(jewel.sinister_sockets, bool) or not isinstance(jewel.sinister_sockets, int):
+            raise TypeError(f"VoicesJewel.sinister_sockets must be int, not {type(jewel.sinister_sockets).__name__}")
+        if jewel.sinister_sockets not in VOICES_SOCKET_VARIANTS:
             raise ValueError(
                 f"Invalid Voices sinister_sockets={jewel.sinister_sockets!r}; "
                 f"expected an integer in {sorted(VOICES_SOCKET_VARIANTS)}"
@@ -5642,10 +6055,12 @@ def serialize_jewel_dict(jewel: Jewel) -> dict[str, Any]:
             "corrupt_implicit": ci_out,
         }
     if isinstance(jewel, PrismOfBeliefJewel):
+        if isinstance(jewel.level_bonus, bool) or not isinstance(jewel.level_bonus, int):
+            raise TypeError(f"PrismOfBeliefJewel.level_bonus must be int, not {type(jewel.level_bonus).__name__}")
         return {
             "family": jewel.family,
             "skill_name": jewel.skill_name,
-            "level_bonus": int(jewel.level_bonus),
+            "level_bonus": jewel.level_bonus,
             "socket_nid": jewel.socket_nid,
             "corrupt_implicit": ci_out,
         }
@@ -5716,63 +6131,133 @@ def deserialize_jewel_dict(data: Mapping[str, Any]) -> Jewel:
     ci_obj: CorruptImplicit | None = None
     ci_str: str | None = None
     if isinstance(raw_ci, Mapping):
-        ci_obj = CorruptImplicit(str(raw_ci["key"]), float(raw_ci["value"]))
+        ci_obj = CorruptImplicit(str(raw_ci["key"]), _reject_bool_real(raw_ci["value"], "corrupt_implicit.value"))
     elif isinstance(raw_ci, str):
         ci_str = raw_ci
+    elif raw_ci is not None:
+        raise TypeError(
+            f"corrupt_implicit in deserialize_jewel_dict must be Mapping, str, or None, not {type(raw_ci).__name__}"
+        )
+
+    ci_eff = ci_obj if ci_obj is not None else ci_str
+
+    def _validate_mapping_seq(val: Any, field_name: str) -> tuple[Mapping[str, Any], ...]:
+        if val is None:
+            return ()
+        if not isinstance(val, Sequence) or isinstance(val, (str, bytes, bytearray)):
+            raise TypeError(
+                f"{field_name} in deserialize_jewel_dict must be a sequence of mappings, not {type(val).__name__}"
+            )
+        out_seq: list[Mapping[str, Any]] = []
+        for idx_x, el_x in enumerate(val):
+            if not isinstance(el_x, Mapping):
+                raise TypeError(
+                    f"{field_name}[{idx_x}] in deserialize_jewel_dict must be a mapping, not {type(el_x).__name__}"
+                )
+            out_seq.append(el_x)
+        return tuple(out_seq)
 
     if fam == "grand_spectrum":
         return GrandSpectrumJewel(
             variant=data["variant"],  # type: ignore[arg-type]
             socket_nid=str(data["socket_nid"]),
-            corrupt_implicit=ci_obj if ci_obj is not None else ci_str,
+            corrupt_implicit=ci_eff,
         )
     if fam == "the_adorned":
         raw_pk = data.get("cultivated_penalty_key")
         return TheAdornedJewel(
-            effect_pct=float(data["effect_pct"]),
-            rare_effect_pct=float(data.get("rare_effect_pct", 0.0)),
+            effect_pct=_reject_bool_real(data["effect_pct"], "TheAdornedJewel.effect_pct"),
+            rare_effect_pct=_reject_bool_real(data.get("rare_effect_pct", 0.0), "TheAdornedJewel.rare_effect_pct"),
             is_cultivated=bool(data.get("is_cultivated", False)),
             cultivated_penalty_key=str(raw_pk) if raw_pk is not None else None,
-            cultivated_penalty_value=float(data.get("cultivated_penalty_value", 0.0)),
+            cultivated_penalty_value=_reject_bool_real(
+                data.get("cultivated_penalty_value", 0.0), "TheAdornedJewel.cultivated_penalty_value"
+            ),
             socket_nid=str(data["socket_nid"]),
-            corrupt_implicit=ci_obj,
+            corrupt_implicit=ci_eff,
         )
     if fam == "heroic_tragedy":
+        raw_seed = data["seed"]
+        if isinstance(raw_seed, bool) or not isinstance(raw_seed, int):
+            raise TypeError(
+                f"HeroicTragedyJewel seed in deserialize_jewel_dict must be int, not {type(raw_seed).__name__}"
+            )
         return HeroicTragedyJewel(
             leader=str(data["leader"]),
-            seed=int(data["seed"]),
+            seed=raw_seed,
             socket_nid=str(data["socket_nid"]),
-            corrupt_implicit=ci_obj,
+            corrupt_implicit=ci_eff,
         )
     if fam == "undying_hate":
+        raw_seed = data["seed"]
+        if isinstance(raw_seed, bool) or not isinstance(raw_seed, int):
+            raise TypeError(
+                f"UndyingHateJewel seed in deserialize_jewel_dict must be int, not {type(raw_seed).__name__}"
+            )
         dmods = tuple(
-            UndyingHateDesecratedRoll(str(r["mod_key"]), float(r["value"])) for r in (data.get("desecrated_mods") or ())
+            UndyingHateDesecratedRoll(
+                str(r["mod_key"]), _reject_bool_real(r["value"], "UndyingHateDesecratedRoll.value")
+            )
+            for r in _validate_mapping_seq(data.get("desecrated_mods"), "desecrated_mods")
         )
+        raw_ov = data.get("override_names")
+        if raw_ov is None:
+            raw_ov = ()
+        if not isinstance(raw_ov, Sequence) or isinstance(raw_ov, (str, bytes, bytearray)):
+            raise TypeError(
+                f"override_names in deserialize_jewel_dict must be a sequence of strings, not {type(raw_ov).__name__}"
+            )
+        for x in raw_ov:
+            if not isinstance(x, str):
+                raise TypeError(
+                    f"override_names elements in deserialize_jewel_dict must be str, not {type(x).__name__}"
+                )
         return UndyingHateJewel(
             leader=str(data["leader"]),
-            seed=int(data["seed"]),
+            seed=raw_seed,
             socket_nid=str(data["socket_nid"]),
             desecrated_mods=dmods,
-            corrupt_implicit=ci_obj,
+            override_names=tuple(raw_ov),
+            corrupt_implicit=ci_eff,
         )
     if fam == "voices":
         raw_ss = data["sinister_sockets"]
-        if isinstance(raw_ss, bool) or not isinstance(raw_ss, int) or raw_ss not in VOICES_SOCKET_VARIANTS:
+        if isinstance(raw_ss, bool) or not isinstance(raw_ss, int):
+            raise TypeError(
+                f"Voices sinister_sockets in deserialize_jewel_dict must be int, not {type(raw_ss).__name__}"
+            )
+        if raw_ss not in VOICES_SOCKET_VARIANTS:
             raise ValueError(
                 f"Invalid Voices sinister_sockets={raw_ss!r} in deserialize_jewel_dict; "
                 f"expected an integer in {sorted(VOICES_SOCKET_VARIANTS)}"
             )
+        raw_alloc_v = data.get("allocated_sinister_sockets")
+        if raw_alloc_v is None:
+            alloc_v: tuple[str, ...] = ()
+        else:
+            if not isinstance(raw_alloc_v, Sequence) or isinstance(raw_alloc_v, (str, bytes, bytearray)):
+                raise TypeError(
+                    "allocated_sinister_sockets in deserialize_jewel_dict must be a sequence of node IDs, "
+                    f"not {type(raw_alloc_v).__name__}"
+                )
+            for x in raw_alloc_v:
+                if isinstance(x, bool) or not isinstance(x, (str, int)):
+                    raise TypeError(
+                        "allocated_sinister_sockets elements in deserialize_jewel_dict must be str or int, "
+                        f"not {type(x).__name__}"
+                    )
+            alloc_v = tuple(str(x) for x in raw_alloc_v)
         return VoicesJewel(
             sinister_sockets=raw_ss,
             socket_nid=str(data["socket_nid"]),
-            allocated_sinister_sockets=tuple(str(x) for x in (data.get("allocated_sinister_sockets") or ())),
-            corrupt_implicit=ci_obj,
+            allocated_sinister_sockets=alloc_v,
+            corrupt_implicit=ci_eff,
         )
     if fam == "split_personality":
         return SplitPersonalityJewel(
             starting_class=str(data["starting_class"]),
             socket_nid=str(data["socket_nid"]),
-            corrupt_implicit=ci_obj,
+            corrupt_implicit=ci_eff,
         )
     if fam == "pale_sovereigns_demand":
         raw_ga = data.get("greater_affinity")
@@ -5781,83 +6266,116 @@ def deserialize_jewel_dict(data: Mapping[str, Any]) -> Jewel:
             moderate_affinity=str(data["moderate_affinity"]),
             greater_affinity=str(raw_ga) if raw_ga is not None else None,
             socket_nid=str(data["socket_nid"]),
-            corrupt_implicit=ci_obj,
+            corrupt_implicit=ci_eff,
         )
     if fam == "standard_rare":
         mods = tuple(
             RareJewelMod(
                 stat_key=str(m["stat_key"]),
-                value=float(m["value"]),
+                value=_reject_bool_real(m["value"], "RareJewelMod.value"),
                 affix_type=m.get("affix_type", "prefix"),
-                roll_quality=float(m.get("roll_quality", 0.65)),
+                roll_quality=_reject_bool_real(m.get("roll_quality", 0.65), "RareJewelMod.roll_quality"),
             )
-            for m in (data.get("mods") or ())
+            for m in _validate_mapping_seq(data.get("mods"), "mods")
         )
         return StandardRareJewel(
             base_type=data["base_type"],  # type: ignore[arg-type]
             socket_nid=str(data["socket_nid"]),
             mods=mods,
             has_liquid_contempt_fracture=bool(data.get("has_liquid_contempt_fracture", False)),
-            corrupt_implicit=ci_obj,
+            corrupt_implicit=ci_eff,
             is_corrupted=bool(data.get("is_corrupted", False)),
         )
     if fam == "from_nothing":
         return FromNothingJewel(
             keystone_name=str(data["keystone_name"]),
             socket_nid=str(data["socket_nid"]),
-            corrupt_implicit=ci_obj,
+            corrupt_implicit=ci_eff,
         )
     if fam == "controlled_metamorphosis":
         return ControlledMetamorphosisJewel(
             ring_name=str(data["ring_name"]),
             socket_nid=str(data["socket_nid"]),
-            all_ele_res_penalty=float(data["all_ele_res_penalty"]),
-            chaos_res_penalty=float(data.get("chaos_res_penalty", 0.0)),
-            corrupt_implicit=ci_obj,
+            all_ele_res_penalty=_reject_bool_real(
+                data["all_ele_res_penalty"], "ControlledMetamorphosisJewel.all_ele_res_penalty"
+            ),
+            chaos_res_penalty=_reject_bool_real(
+                data.get("chaos_res_penalty", 0.0), "ControlledMetamorphosisJewel.chaos_res_penalty"
+            ),
+            corrupt_implicit=ci_eff,
         )
     if fam == "prism_of_belief":
+        raw_lb = data["level_bonus"]
+        if isinstance(raw_lb, bool) or not isinstance(raw_lb, int):
+            raise TypeError(
+                f"PrismOfBeliefJewel level_bonus in deserialize_jewel_dict must be int, not {type(raw_lb).__name__}"
+            )
         return PrismOfBeliefJewel(
             skill_name=str(data["skill_name"]),
-            level_bonus=int(data["level_bonus"]),
+            level_bonus=raw_lb,
             socket_nid=str(data["socket_nid"]),
-            corrupt_implicit=ci_obj,
+            corrupt_implicit=ci_eff,
         )
     if fam == "flesh_crucible":
         return FleshCrucibleJewel(
             keystone_name=str(data["keystone_name"]),
             penalty_type=data["penalty_type"],  # type: ignore[arg-type]
-            penalty_pct=float(data["penalty_pct"]),
+            penalty_pct=_reject_bool_real(data["penalty_pct"], "FleshCrucibleJewel.penalty_pct"),
             socket_nid=str(data["socket_nid"]),
-            corrupt_implicit=ci_obj,
+            corrupt_implicit=ci_eff,
         )
     if fam == "megalomaniac":
+        raw_notables = data.get("notables")
+        if raw_notables is None:
+            notables_t: tuple[str, ...] = ()
+        else:
+            if not isinstance(raw_notables, Sequence) or isinstance(raw_notables, (str, bytes, bytearray)):
+                raise TypeError(
+                    "notables in deserialize_jewel_dict must be a sequence of strings, "
+                    f"not {type(raw_notables).__name__}"
+                )
+            for x in raw_notables:
+                if not isinstance(x, str):
+                    raise TypeError(f"notables elements in deserialize_jewel_dict must be str, not {type(x).__name__}")
+            notables_t = tuple(raw_notables)
         return MegalomaniacJewel(
-            notables=tuple(str(x) for x in (data.get("notables") or ())),
+            notables=notables_t,
             socket_nid=str(data["socket_nid"]),
-            corrupt_implicit=ci_obj,
+            corrupt_implicit=ci_eff,
         )
     if fam == "against_the_darkness":
-        mods = tuple(AgainstTheDarknessModRoll(str(r["mod_key"]), float(r["value"])) for r in (data.get("mods") or ()))
+        mods = tuple(
+            AgainstTheDarknessModRoll(
+                str(r["mod_key"]), _reject_bool_real(r["value"], "AgainstTheDarknessModRoll.value")
+            )
+            for r in _validate_mapping_seq(data.get("mods"), "mods")
+        )
         return AgainstTheDarknessJewel(
             socket_nid=str(data["socket_nid"]),
             mods=mods,
-            corrupt_implicit=ci_obj,
+            corrupt_implicit=ci_eff,
         )
     if fam == "heart_of_the_well":
-        prefs = tuple(HeartOfTheWellModRoll(str(r["mod_key"]), float(r["value"])) for r in (data.get("prefixes") or ()))
-        suffs = tuple(HeartOfTheWellModRoll(str(r["mod_key"]), float(r["value"])) for r in (data.get("suffixes") or ()))
+        prefs = tuple(
+            HeartOfTheWellModRoll(str(r["mod_key"]), _reject_bool_real(r["value"], "HeartOfTheWellModRoll.value"))
+            for r in _validate_mapping_seq(data.get("prefixes"), "prefixes")
+        )
+        suffs = tuple(
+            HeartOfTheWellModRoll(str(r["mod_key"]), _reject_bool_real(r["value"], "HeartOfTheWellModRoll.value"))
+            for r in _validate_mapping_seq(data.get("suffixes"), "suffixes")
+        )
         return HeartOfTheWellJewel(
             socket_nid=str(data["socket_nid"]),
             prefixes=prefs,
             suffixes=suffs,
-            corrupt_implicit=ci_obj,
+            corrupt_implicit=ci_eff,
         )
     if fam == "time_lost":
 
         def _des_g(g: Mapping[str, Any]) -> TimeLostGrant:
             return TimeLostGrant(
                 stat_key=str(g["stat_key"]),
-                value=float(g["value"]),
+                value=_reject_bool_real(g["value"], "TimeLostGrant.value"),
                 target=g["target"],  # type: ignore[arg-type]
                 affix_type=g["affix_type"],  # type: ignore[arg-type]
                 mod_family=str(g.get("mod_family", "")),
@@ -5866,17 +6384,25 @@ def deserialize_jewel_dict(data: Mapping[str, Any]) -> Jewel:
             )
 
         dm = data.get("desecrated_mod")
+        if dm is not None and not isinstance(dm, Mapping):
+            raise TypeError(
+                f"desecrated_mod in deserialize_jewel_dict must be Mapping or None, not {type(dm).__name__}"
+            )
         return TimeLostJewel(
             base_type=data["base_type"],  # type: ignore[arg-type]
             socket_nid=str(data["socket_nid"]),
             radius_tier=data.get("radius_tier", "small"),  # type: ignore[arg-type]
-            small_effect_pct=float(data.get("small_effect_pct", 0.0)),
-            notable_effect_pct=float(data.get("notable_effect_pct", 0.0)),
-            small_grants=tuple(_des_g(g) for g in (data.get("small_grants") or ())),
-            notable_grants=tuple(_des_g(g) for g in (data.get("notable_grants") or ())),
+            small_effect_pct=_reject_bool_real(data.get("small_effect_pct", 0.0), "TimeLostJewel.small_effect_pct"),
+            notable_effect_pct=_reject_bool_real(
+                data.get("notable_effect_pct", 0.0), "TimeLostJewel.notable_effect_pct"
+            ),
+            small_grants=tuple(_des_g(g) for g in _validate_mapping_seq(data.get("small_grants"), "small_grants")),
+            notable_grants=tuple(
+                _des_g(g) for g in _validate_mapping_seq(data.get("notable_grants"), "notable_grants")
+            ),
             desecrated_mod=_des_g(dm) if isinstance(dm, Mapping) else None,
             has_liquid_contempt_fracture=bool(data.get("has_liquid_contempt_fracture", False)),
-            corrupt_implicit=ci_obj,
+            corrupt_implicit=ci_eff,
         )
     raise ValueError(f"Unknown jewel family in deserialize_jewel_dict: {fam!r}")
 
@@ -5922,9 +6448,10 @@ def _stat_special_mods_file(special_mods_path: Path | None) -> tuple[Path, int, 
 
 def _read_special_mods_payload(path: Path) -> Mapping[str, Any] | None:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, ValueError):
+        raw_txt = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
         return None
+    data = json.loads(raw_txt)
     return data if isinstance(data, Mapping) else None
 
 
@@ -6165,9 +6692,13 @@ def validate_jewel_affix_counts(
     (`Classes/Item.lua:1833-1855`). Returns a list of error strings (empty when legal).
     """
     errors: list[str] = []
-    if prefixes < 0:
+    if isinstance(prefixes, bool) or not isinstance(prefixes, int):
+        errors.append(f"Jewel prefix count must be int, not {type(prefixes).__name__}")
+    elif prefixes < 0:
         errors.append(f"Jewel prefix count cannot be negative: {prefixes}")
-    if suffixes < 0:
+    if isinstance(suffixes, bool) or not isinstance(suffixes, int):
+        errors.append(f"Jewel suffix count must be int, not {type(suffixes).__name__}")
+    elif suffixes < 0:
         errors.append(f"Jewel suffix count cannot be negative: {suffixes}")
     if errors:
         return errors

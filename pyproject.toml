@@ -29,9 +29,6 @@ version = { file = "VERSION" }
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.setuptools.package-data]
-sebbuild_poe2 = ["core/_exact_tree_dp.cpp"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
