@@ -1415,6 +1415,9 @@ fn state_derived_description_with_items_and_tree(
 
     let non_glory_utils_ws1 = Vec.new<str>()
     let non_glory_utils_ws2 = Vec.new<str>()
+    let has_skewer_m12 = false
+    let skewer_disp = ""
+    let skewer_boss_lbl = ""
     let persistent_names = Vec.new<str>()
     let banner_names = Vec.new<str>()
     let triggered_names = Vec.new<str>()
@@ -1530,7 +1533,17 @@ fn state_derived_description_with_items_and_tree(
                 boss_both_mask = boss_both_mask | m12
             }
 
-            if nr == "warcry" || nr == "mark" || nr == "utility" {
+            if nk == "skewer" && m12 != 0u8 {
+                // Priority-1: data/poe2db_1.0/Skewer.txt:49-52, 281-285 & Keywords.txt:3747-3758:
+                // Even with role "travel", Skewer runs in Boss fights to deal direct damage and open an
+                // 8%/16% max-Life Weakness segment (+20% more damage while open).
+                let sk_lbl = if is_zh { "${nm}（開破綻）" } else { "${nm} (open Weakness)" }
+                has_skewer_m12 = true
+                skewer_disp = nm.clone()
+                skewer_boss_lbl = sk_lbl.clone()
+                if in2 { push_unique_str(mut non_glory_utils_ws2, sk_lbl) }
+                if in1 { push_unique_str(mut non_glory_utils_ws1, sk_lbl) }
+            } else if nr == "warcry" || nr == "mark" || nr == "utility" {
                 if in2 { push_unique_str(mut non_glory_utils_ws2, nm) }
                 if in1 { push_unique_str(mut non_glory_utils_ws1, nm) }
             }
@@ -1600,6 +1613,9 @@ fn state_derived_description_with_items_and_tree(
         for nm in non_glory_utils_ws1 { push_unique_str(mut non_glory_utils, nm) }
     } else {
         for nm in non_glory_utils_ws1 { push_unique_str(mut non_glory_utils, nm) }
+    }
+    if has_skewer_m12 && !skewer_boss_lbl.is_empty() && !boss_names.contains(skewer_disp) {
+        push_unique_str(mut non_glory_utils, skewer_boss_lbl)
     }
 
     let sets_differ = ws1_only.len() > 0u64 || ws2_only.len() > 0u64 || ws3_only.len() > 0u64
@@ -1735,8 +1751,15 @@ fn state_derived_description_with_items_and_tree(
         lines.push("<rgb(255, 105, 105)>{清怪：}${clr_ws_pfx}${clr_str}")
 
         let boss_seq = Vec.new<str>()
-        for nm in non_glory_utils { push_unique_str(mut boss_seq, nm) }
-        for nm in boss_names { push_unique_str(mut boss_seq, nm) }
+        let boss_has_skewer_primary = has_skewer_m12 && !skewer_disp.is_empty() && boss_names.contains(skewer_disp)
+        for nm in non_glory_utils {
+            if boss_has_skewer_primary && nm == skewer_boss_lbl { continue }
+            push_unique_str(mut boss_seq, nm)
+        }
+        for nm in boss_names {
+            let lbl = if boss_has_skewer_primary && nm == skewer_disp { skewer_boss_lbl.clone() } else { nm.clone() }
+            push_unique_str(mut boss_seq, lbl)
+        }
         let boss_str = if boss_seq.len() > 0u64 { std.text.join(boss_seq, " → ") } else { "主攻" }
         let boss_ws_pfx = if sets_differ { format_ws_badge(boss_ws_mask, true) } else { "" }
         lines.push("<rgb(105, 220, 135)>{打王：}${boss_ws_pfx}${boss_str}")
@@ -1798,8 +1821,15 @@ fn state_derived_description_with_items_and_tree(
         lines.push("<rgb(110, 195, 255)>{Clear:} ${clr_ws_pfx}${clr_str}")
 
         let boss_seq = Vec.new<str>()
-        for nm in non_glory_utils { push_unique_str(mut boss_seq, nm) }
-        for nm in boss_names { push_unique_str(mut boss_seq, nm) }
+        let boss_has_skewer_primary = has_skewer_m12 && !skewer_disp.is_empty() && boss_names.contains(skewer_disp)
+        for nm in non_glory_utils {
+            if boss_has_skewer_primary && nm == skewer_boss_lbl { continue }
+            push_unique_str(mut boss_seq, nm)
+        }
+        for nm in boss_names {
+            let lbl = if boss_has_skewer_primary && nm == skewer_disp { skewer_boss_lbl.clone() } else { nm.clone() }
+            push_unique_str(mut boss_seq, lbl)
+        }
         let boss_str = if boss_seq.len() > 0u64 { std.text.join(boss_seq, " -> ") } else { "Primary" }
         let boss_ws_pfx = if sets_differ { format_ws_badge(boss_ws_mask, false) } else { "" }
         lines.push("<orange>{Boss:} ${boss_ws_pfx}${boss_str}")
@@ -2212,7 +2242,8 @@ fn localize_zh_tw_jewel_mod_key(key: str, v: str) -> Option<str> {
         "skill_speed" => "增加${v}%技能速度",
         "inc_ms" | "movement_speed" => "增加${v}%移動速度",
         "inc_crit_dmg" | "crit_multi" | "crit_damage_bonus" | "critical_damage" => "增加${v}%暴擊傷害加成",
-        "inc_crit_chance" | "crit_chance" | "crit_chance_inc" | "hit_critical" => "增加${v}%暴擊率",
+        "inc_crit_chance" | "crit_chance" | "crit_chance_inc" => "增加${v}%暴擊率",
+        "hit_critical" => "對你的擊中暴擊機率減少${v}%",
         "spell_crit_chance" | "spell_crit_chance_inc" => "增加${v}%法術暴擊率",
         "spell_crit_damage_bonus" | "spell_crit_dmg_bonus" => "增加${v}%法術暴擊傷害加成",
         "inc_attack" => "增加${v}%攻擊傷害",
@@ -2270,7 +2301,7 @@ fn localize_zh_tw_jewel_mod_key(key: str, v: str) -> Option<str> {
         "inc_armour" | "armour_pct" => "增加${v}%護甲值",
         "inc_evasion" | "evasion_pct" | "evasion" => "增加${v}%閃避值",
         "inc_es" | "es_pct" | "energy_shield" => "增加${v}%能量護盾",
-        "armour_evasion_energy_shield" => "增加${v}%護甲值、閃避值與能量護盾",
+        "armour_evasion_energy_shield" => "增加${v}%全域護甲、閃避與能量護盾",
         "armour_body_armour" => "增加${v}%已裝備胸甲的護甲值",
         "evasion_body_armour" => "增加${v}%已裝備胸甲的閃避值",
         "es_body_armour" => "增加${v}%已裝備胸甲的能量護盾",
@@ -2283,10 +2314,10 @@ fn localize_zh_tw_jewel_mod_key(key: str, v: str) -> Option<str> {
         "max_cold_res" => "+${v}%最大冰冷抗性",
         "max_lightning_res" | "max_light_res" => "+${v}%最大閃電抗性",
         "max_chaos_res" => "+${v}%最大混沌抗性",
-        "life" | "flat_life" => "+${v}最大生命",
-        "inc_life" => "增加${v}%最大生命",
-        "mana_pct" => "增加${v}%最大魔力",
-        "regenerate_life" => "每秒回復${v}%最大生命",
+        "flat_life" => "+${v}最大生命",
+        "life" | "inc_life" | "life_pct" => "增加${v}%最大生命",
+        "mana_pct" | "inc_mana" | "mana" => "增加${v}%最大魔力",
+        "regenerate_life" | "life_regen_pct" => "每秒回復${v}%最大生命",
         "inc_life_regen_rate" | "life_regen_rate" | "life_regen_rate_inc" => "增加${v}%生命回復率",
         "mana_regen_pct" | "mana_regen_rate" => "增加${v}%魔力回復率",
         "mana_regen_moving" => "移動時增加${v}%魔力回復率",
@@ -2294,7 +2325,7 @@ fn localize_zh_tw_jewel_mod_key(key: str, v: str) -> Option<str> {
         "mana_cost_to_life_pct" | "mana_cost_converted_to_life" => "${v}%魔力消耗轉為生命消耗",
         "mom_pct" | "damage_taken_from_mana" => "生命值所受的${v}%傷害由魔力扣除",
         "damage_recoup_life" | "damage_recouped_as_life" | "recoup_life_pct" | "life_recoup" => "承受的${v}%傷害補償為生命",
-        "damage_recoup_mana" => "承受的${v}%傷害補償為魔力",
+        "damage_recoup_mana" | "damage_recouped_as_mana" | "recoup_mana_pct" | "mana_recoup" => "承受的${v}%傷害補償為魔力",
         "recoup_speed" | "recoup_speed_inc" => "增加${v}%補償速度",
         "phys_prevented_recouped_life" => "防止的${v}%物理傷害補償為生命",
         "inc_life_leeched" => "增加${v}%生命偷取量",
@@ -2356,13 +2387,16 @@ fn localize_zh_tw_jewel_mod_key(key: str, v: str) -> Option<str> {
         "reduced_slow_potency_pct" | "reduced_slow_potency" => "減少${v}%減速效果",
         "flask_charges_gained" => "增加${v}%藥劑充能獲取",
         "life_flask_charges_gained" => "增加${v}%生命藥劑充能獲取",
+        "life_flask_charges_per_s" | "life_flask_charges_per_second" => "生命藥劑每秒獲得${v}充能",
         "mana_flask_charges_gained" => "增加${v}%魔力藥劑充能獲取",
+        "mana_flask_charges_per_s" | "mana_flask_charges_per_second" => "魔力藥劑每秒獲得${v}充能",
         "flask_duration" => "增加${v}%藥劑效果持續時間",
         "flask_life_rec_inc" | "flask_life_recovery" => "增加${v}%藥劑生命恢復",
         "flask_mana_recovery" | "flask_mana_rec_inc" => "增加${v}%藥劑魔力恢復",
         "charm_effect" => "增加${v}%護符效果",
         "charm_duration" => "增加${v}%護符持續時間",
         "charm_charges_gained" => "增加${v}%護符充能獲取",
+        "charm_charges_per_s" | "charm_charges_per_second" => "護符每秒獲得${v}充能",
         "charm_free_trigger_chance" => "護符觸發時有${v}%機率不消耗充能",
         "charm_recover_mana" => "使用護符時恢復${v}%魔力",
         "curse_aoe_inc" | "curse_aoe" => "增加${v}%詛咒範圍",
@@ -2376,7 +2410,7 @@ fn localize_zh_tw_jewel_mod_key(key: str, v: str) -> Option<str> {
         "minion_life" => "增加${v}%召喚物最大生命",
         "minion_aoe" => "增加${v}%召喚物範圍效果",
         "minion_attack_speed" | "minions_attack_cast_speed" | "minion_speed" => "增加${v}%召喚物攻擊與施法速度",
-        "minions_crit_chance" => "增加${v}%召喚物暴擊率",
+        "minion_crit_chance" | "minions_crit_chance" => "增加${v}%召喚物暴擊率",
         "minion_crit_dmg" => "增加${v}%召喚物暴擊傷害加成",
         "minion_ele_res" | "minions_all_ele_res" => "召喚物+${v}%全部元素抗性",
         "minion_chaos_res" => "召喚物+${v}%混沌抗性",
@@ -2760,6 +2794,12 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
             "mark skills have #% increased use speed" => return "印記技能增加${num}%施放速度",
             "meta skills gain #% increased energy" => return "元技能增加${num}%能量獲取",
             "minions have #% increased area of effect" => return "召喚物增加${num}%範圍效果",
+            "minions have #% increased critical hit chance" => return "召喚物增加${num}%暴擊率",
+            "#% increased global armour, evasion and energy shield" => return "增加${num}%全域護甲、閃避與能量護盾",
+            "charms gain # charges per second" => return "護符每秒獲得${num}充能",
+            "hits have #% reduced critical hit chance against you" => return "對你的擊中暴擊機率減少${num}%",
+            "life flasks gain # charges per second" => return "生命藥劑每秒獲得${num}充能",
+            "mana flasks gain # charges per second" => return "魔力藥劑每秒獲得${num}充能",
             "minions have #% increased attack and cast speed" => return "召喚物增加${num}%攻擊與施法速度",
             "minions have #% increased critical damage bonus" => return "召喚物增加${num}%暴擊傷害加成",
             "minions have +#% to all elemental resistances" => return "召喚物+${num}%全部元素抗性",
@@ -2871,8 +2911,28 @@ fn localize_zh_tw_tooltip_with_gems(
             }
         } else if ln.starts_with("{褻瀆}") {
             let stripped = ln["{褻瀆}".len()..ln.len()]
-            for part in split_concatenated_mod_line(stripped) {
-                out.push("{褻瀆}${localize_zh_tw_stat_line_with_gems(part, zh_dict, gem_db)}")
+            if stripped.starts_with("範圍內核心天賦額外賦予：") {
+                let pfx = "範圍內核心天賦額外賦予："
+                let rest = stripped[pfx.len()..stripped.len()].trim()
+                let translated = localize_zh_tw_stat_line_with_gems(rest, zh_dict, gem_db)
+                if translated.starts_with("範圍內核心天賦額外賦予：") || translated.starts_with("範圍內小型天賦額外賦予：") {
+                    out.push("{褻瀆}${translated}")
+                } else {
+                    out.push("{褻瀆}${pfx}${translated}")
+                }
+            } else if stripped.starts_with("範圍內小型天賦額外賦予：") {
+                let pfx = "範圍內小型天賦額外賦予："
+                let rest = stripped[pfx.len()..stripped.len()].trim()
+                let translated = localize_zh_tw_stat_line_with_gems(rest, zh_dict, gem_db)
+                if translated.starts_with("範圍內核心天賦額外賦予：") || translated.starts_with("範圍內小型天賦額外賦予：") {
+                    out.push("{褻瀆}${translated}")
+                } else {
+                    out.push("{褻瀆}${pfx}${translated}")
+                }
+            } else {
+                for part in split_concatenated_mod_line(stripped) {
+                    out.push("{褻瀆}${localize_zh_tw_stat_line_with_gems(part, zh_dict, gem_db)}")
+                }
             }
         } else {
             for part in split_concatenated_mod_line(ln) {
@@ -2941,8 +3001,28 @@ fn localize_zh_tw_tooltip(tip: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) 
             }
         } else if ln.starts_with("{褻瀆}") {
             let stripped = ln["{褻瀆}".len()..ln.len()]
-            for part in split_concatenated_mod_line(stripped) {
-                out.push("{褻瀆}${localize_zh_tw_stat_line(part, zh_dict)}")
+            if stripped.starts_with("範圍內核心天賦額外賦予：") {
+                let pfx = "範圍內核心天賦額外賦予："
+                let rest = stripped[pfx.len()..stripped.len()].trim()
+                let translated = localize_zh_tw_stat_line(rest, zh_dict)
+                if translated.starts_with("範圍內核心天賦額外賦予：") || translated.starts_with("範圍內小型天賦額外賦予：") {
+                    out.push("{褻瀆}${translated}")
+                } else {
+                    out.push("{褻瀆}${pfx}${translated}")
+                }
+            } else if stripped.starts_with("範圍內小型天賦額外賦予：") {
+                let pfx = "範圍內小型天賦額外賦予："
+                let rest = stripped[pfx.len()..stripped.len()].trim()
+                let translated = localize_zh_tw_stat_line(rest, zh_dict)
+                if translated.starts_with("範圍內核心天賦額外賦予：") || translated.starts_with("範圍內小型天賦額外賦予：") {
+                    out.push("{褻瀆}${translated}")
+                } else {
+                    out.push("{褻瀆}${pfx}${translated}")
+                }
+            } else {
+                for part in split_concatenated_mod_line(stripped) {
+                    out.push("{褻瀆}${localize_zh_tw_stat_line(part, zh_dict)}")
+                }
             }
         } else if ln.starts_with("<") {
             let cleaned = if ln.contains("Cultivated") {
@@ -3124,6 +3204,35 @@ fn max_f64(a: f64, b: f64) -> f64 {
     if a > b { a } else { b }
 }
 
+fn item_is_kalandra_export(it: sebbuild.poe_types.LiteralItem) -> bool {
+    if sebbuild.poe_types.norm_key(it.name) == "kalandra's touch" {
+        return true
+    }
+    for d in it.global_stats.view_of() {
+        if d.id == sebbuild.poe_types.STAT_EX_KALANDRAS_TOUCH_FLAG && d.val > 0.0 {
+            return true
+        }
+    }
+    false
+}
+
+fn find_non_kalandra_opposite_ring_export(
+    items: [sebbuild.poe_types.LiteralItem],
+    slot: sebbuild.poe_types.ItemSlot,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    let opp_slot: sebbuild.poe_types.ItemSlot = match slot {
+        .Ring1 => .Ring2,
+        .Ring2 => .Ring1,
+        _ => return .None,
+    }
+    for cand in items {
+        if cand.slot == opp_slot && !item_is_kalandra_export(cand) {
+            return .Some(cand.clone())
+        }
+    }
+    .None
+}
+
 fn compute_stage_ele_res_pair_pct(
     stage_res: sebbuild.poe_types.UnifiedStageResult,
     stage_spec: sebbuild.poe_types.StageSpec,
@@ -3182,6 +3291,22 @@ fn compute_stage_ele_res_pair_pct(
                 df = df + sd.val
                 dc = dc + sd.val
                 dl = dl + sd.val
+            }
+        }
+        // Priority-1: data/poe2db_1.0/Kalandras_Touch.txt:42, 90-91 ("Reflects opposite Ring").
+        if (it.slot == .Ring1 || it.slot == .Ring2) && item_is_kalandra_export(it) {
+            if find_non_kalandra_opposite_ring_export(st.items.view_of(), it.slot) is .Some(opp) {
+                for sd in opp.global_stats {
+                    if sd.id == sebbuild.poe_types.STAT_EX_KALANDRAS_TOUCH_FLAG { continue }
+                    if sd.id == sebbuild.poe_types.STAT_FIRE_RES { df = df + sd.val }
+                    else if sd.id == sebbuild.poe_types.STAT_COLD_RES { dc = dc + sd.val }
+                    else if sd.id == sebbuild.poe_types.STAT_LIGHT_RES { dl = dl + sd.val }
+                    else if sd.id == sebbuild.poe_types.STAT_ALL_ELE_RES {
+                        df = df + sd.val
+                        dc = dc + sd.val
+                        dl = dl + sd.val
+                    }
+                }
             }
         }
         if on_ws1 {
@@ -3324,6 +3449,71 @@ fn count_ws_socketed_support_colors(
     (red, green, blue)
 }
 
+fn accumulate_item_max_res_and_lw(
+    it: sebbuild.poe_types.LiteralItem,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    skip_kalandra_flag: bool,
+    mut cap_f: f64,
+    mut cap_c: f64,
+    mut cap_l: f64,
+    mut per3_f: f64,
+    mut per3_c: f64,
+    mut per3_l: f64,
+    mut lw_raw: f64,
+) {
+    let df: f64 = 0.0
+    let dc: f64 = 0.0
+    let dl: f64 = 0.0
+    let has_gs_max_res = false
+    for sd in it.global_stats {
+        if skip_kalandra_flag && sd.id == sebbuild.poe_types.STAT_EX_KALANDRAS_TOUCH_FLAG { continue }
+        if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { df = df + sd.val; has_gs_max_res = true }
+        else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES { dc = dc + sd.val; has_gs_max_res = true }
+        else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES { dl = dl + sd.val; has_gs_max_res = true }
+        else if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP { per3_f = per3_f + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES_PER_3_BLUE_SUPP { per3_c = per3_c + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP { per3_l = per3_l + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES && sd.val > 0.0 {
+            lw_raw = sd.val
+        }
+    }
+    if !has_gs_max_res {
+        let imps = if it.implicit_lines_override.len() > 0u64 {
+            it.implicit_lines_override.clone()
+        } else {
+            lookup_base_implicits(it, item_db_opt)
+        }
+        if imps.len() > 0u64 {
+            for ln in imps {
+                let (pf, pc, pl) = parse_max_res_bonus_from_line(ln)
+                df = df + pf
+                dc = dc + pc
+                dl = dl + pl
+            }
+        } else if sebbuild.poe_types.norm_key(it.base_name) == "biostatic ring" {
+            // Priority-1: data/poe2db_1.0/bases_1.0.json:2446 (+1% to all maximum Resistances)
+            df = df + 1.0
+            dc = dc + 1.0
+            dl = dl + 1.0
+        }
+        for ul in it.unique_lines {
+            let (pf, pc, pl) = parse_max_res_bonus_from_line(ul)
+            df = df + pf
+            dc = dc + pc
+            dl = dl + pl
+        }
+        for af in it.affixes {
+            let (pf, pc, pl) = parse_max_res_bonus_from_line(af.text)
+            df = df + pf
+            dc = dc + pc
+            dl = dl + pl
+        }
+    }
+    cap_f = cap_f + df
+    cap_c = cap_c + dc
+    cap_l = cap_l + dl
+}
+
 fn compute_stage_ele_res_caps_for_ws_pct(
     stage_res: sebbuild.poe_types.UnifiedStageResult,
     eff_ws: u8,
@@ -3341,60 +3531,45 @@ fn compute_stage_ele_res_caps_for_ws_pct(
     let cond_cap_f: f64 = 0.0
     let cond_cap_c: f64 = 0.0
     let cond_cap_l: f64 = 0.0
+    let per3_cap_f: f64 = 0.0
+    let per3_cap_c: f64 = 0.0
+    let per3_cap_l: f64 = 0.0
     let lw_raw: f64 = 0.0
     let ws: u8 = if eff_ws == 2u8 { 2u8 } else { 1u8 }
     let st = stage_res.state
 
-    // 1. Active weapon-set gear (WS1/WS2 mirroring matches poe_sim via is_item_active_for_ws_in_export)
+    // 1. Active weapon-set gear (WS1/WS2 mirroring + Kalandra's Touch opposite-ring reflection)
     for it in st.items {
         if !is_item_active_for_ws_in_export(st.items.view_of(), it.slot, ws) { continue }
-        let df: f64 = 0.0
-        let dc: f64 = 0.0
-        let dl: f64 = 0.0
-        let has_gs_max_res = false
-        for sd in it.global_stats {
-            if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { df = df + sd.val; has_gs_max_res = true }
-            else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES { dc = dc + sd.val; has_gs_max_res = true }
-            else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES { dl = dl + sd.val; has_gs_max_res = true }
-            else if sd.id == sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES && sd.val > 0.0 {
-                lw_raw = sd.val
+        accumulate_item_max_res_and_lw(
+            it,
+            item_db_opt,
+            false,
+            mut cap_f,
+            mut cap_c,
+            mut cap_l,
+            mut per3_cap_f,
+            mut per3_cap_c,
+            mut per3_cap_l,
+            mut lw_raw,
+        )
+        // Priority-1: data/poe2db_1.0/Kalandras_Touch.txt:42, 90-91 ("Reflects opposite Ring").
+        if (it.slot == .Ring1 || it.slot == .Ring2) && item_is_kalandra_export(it) {
+            if find_non_kalandra_opposite_ring_export(st.items.view_of(), it.slot) is .Some(opp) {
+                accumulate_item_max_res_and_lw(
+                    opp,
+                    item_db_opt,
+                    true,
+                    mut cap_f,
+                    mut cap_c,
+                    mut cap_l,
+                    mut per3_cap_f,
+                    mut per3_cap_c,
+                    mut per3_cap_l,
+                    mut lw_raw,
+                )
             }
         }
-        if !has_gs_max_res {
-            let imps = if it.implicit_lines_override.len() > 0u64 {
-                it.implicit_lines_override.clone()
-            } else {
-                lookup_base_implicits(it, item_db_opt)
-            }
-            if imps.len() > 0u64 {
-                for ln in imps {
-                    let (pf, pc, pl) = parse_max_res_bonus_from_line(ln)
-                    df = df + pf
-                    dc = dc + pc
-                    dl = dl + pl
-                }
-            } else if sebbuild.poe_types.norm_key(it.base_name) == "biostatic ring" {
-                // Priority-1: data/poe2db_1.0/bases_1.0.json:2446 (+1% to all maximum Resistances)
-                df = df + 1.0
-                dc = dc + 1.0
-                dl = dl + 1.0
-            }
-            for ul in it.unique_lines {
-                let (pf, pc, pl) = parse_max_res_bonus_from_line(ul)
-                df = df + pf
-                dc = dc + pc
-                dl = dl + pl
-            }
-            for af in it.affixes {
-                let (pf, pc, pl) = parse_max_res_bonus_from_line(af.text)
-                df = df + pf
-                dc = dc + pc
-                dl = dl + pl
-            }
-        }
-        cap_f = cap_f + df
-        cap_c = cap_c + dc
-        cap_l = cap_l + dl
     }
 
     // 2. Active allocated passive nodes (+ ascendancy + disconnected + amulet anoint)
@@ -3422,6 +3597,9 @@ fn compute_stage_ele_res_caps_for_ws_pct(
         else if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_SUPPORTS { cond_cap_f = cond_cap_f + sd.val }
         else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES_IF_SUPPORTS { cond_cap_c = cond_cap_c + sd.val }
         else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES_IF_SUPPORTS { cond_cap_l = cond_cap_l + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP { per3_cap_f = per3_cap_f + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES_PER_3_BLUE_SUPP { per3_cap_c = per3_cap_c + sd.val }
+        else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP { per3_cap_l = per3_cap_l + sd.val }
         else if sd.id == sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES && sd.val > 0.0 {
             lw_raw = sd.val
         }
@@ -3442,6 +3620,9 @@ fn compute_stage_ele_res_caps_for_ws_pct(
             else if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_SUPPORTS { cond_cap_f = cond_cap_f + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES_IF_SUPPORTS { cond_cap_c = cond_cap_c + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES_IF_SUPPORTS { cond_cap_l = cond_cap_l + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP { per3_cap_f = per3_cap_f + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES_PER_3_BLUE_SUPP { per3_cap_c = per3_cap_c + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP { per3_cap_l = per3_cap_l + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES && sd.val > 0.0 {
                 lw_raw = sd.val
             }
@@ -3452,11 +3633,17 @@ fn compute_stage_ele_res_caps_for_ws_pct(
     // 4547 Unnatural Resilience: +2% Max Fire Res if >= 5 Red Support Gems Socketed
     // 4579 Unbothering Cold: +2% Max Cold Res if >= 5 Blue Support Gems Socketed
     // 52257 Conductive Embrace: +2% Max Lightning Res if >= 5 Green Support Gems Socketed
-    if cond_cap_f != 0.0 || cond_cap_c != 0.0 || cond_cap_l != 0.0 {
+    // 36728 Thaumaturgical Infusion: +X% Max Fire/Cold/Lightning Res per 3 Red/Blue/Green Supports
+    if cond_cap_f != 0.0 || cond_cap_c != 0.0 || cond_cap_l != 0.0
+        || per3_cap_f != 0.0 || per3_cap_c != 0.0 || per3_cap_l != 0.0
+    {
         let (red_cnt, green_cnt, blue_cnt) = count_ws_socketed_support_colors(st, ws, gem_db)
         if red_cnt >= 5i32 { cap_f = cap_f + cond_cap_f }
         if blue_cnt >= 5i32 { cap_c = cap_c + cond_cap_c }
         if green_cnt >= 5i32 { cap_l = cap_l + cond_cap_l }
+        if per3_cap_f != 0.0 { cap_f = cap_f + (red_cnt / 3i32).to_f64() * per3_cap_f }
+        if per3_cap_c != 0.0 { cap_c = cap_c + (blue_cnt / 3i32).to_f64() * per3_cap_c }
+        if per3_cap_l != 0.0 { cap_l = cap_l + (green_cnt / 3i32).to_f64() * per3_cap_l }
     }
 
     if lw_raw > 0.0 {
@@ -3592,6 +3779,47 @@ fn append_node_tree_deltas(
                 tree_deltas.push(d)
             }
         }
+    }
+}
+
+fn is_time_lost_notable_only_key_export(key: str) -> bool {
+    match key {
+        "ailment_chance_inc" | "ailment_mag" | "armour_evasion_energy_shield" |
+        "bleed_duration_inc" | "inc_bleed_dur" | "blind_effect_inc" | "blind_effect" |
+        "cast_speed" | "inc_cast_speed" | "cdr" | "chain_from_terrain_chance" |
+        "charm_charges_gained" | "charm_charges_per_second" | "charm_charges_per_s" |
+        "chill_duration" | "crit_ailment_mag" | "crossbow_reload_speed" |
+        "curse_aoe_inc" | "curse_aoe" | "curse_mag_inc" | "curse_mag" |
+        "damage_recoup_life" | "damage_recoup_mana" | "damaging_ailment_duration" |
+        "ele_ailment_duration" | "faster_ailment_dmg" | "faster_debuff_expiry_pct" |
+        "faster_debuff_expiry" | "faster_es_recharge_start" | "faster_es_start" |
+        "flask_charges_gained" | "fork_extra_proj_chance" | "freeze_buildup_inc" |
+        "freeze_buildup" | "hazard_rearm_chance" | "hit_critical" | "ignite_mag_inc" |
+        "ignite_mag" | "inc_aoe" | "area_of_effect" | "inc_armour_break_dur" |
+        "inc_as" | "attack_speed" | "inc_banner_glory" | "inc_bleed_mag" | "inc_block" |
+        "inc_crit_dmg" | "crit_multi" | "critical_damage" | "inc_focus_es" |
+        "inc_knockback_dist" | "inc_life" | "inc_life_regen_rate" | "inc_mana" | "inc_ms" |
+        "inc_quiver_bonuses" | "inc_shield_defences" | "life" | "life_flask_charges_gained" |
+        "life_flask_charges_per_s" | "life_flask_charges_per_second" | "life_pct" |
+        "life_regen_pct" | "mace_stun_buildup" | "mana" | "mana_cost_efficiency" |
+        "mana_cost_to_life_pct" | "mana_flask_charges_gained" | "mana_flask_charges_per_s" |
+        "mana_flask_charges_per_second" | "mana_on_kill_pct" | "mana_pct" | "mana_recoup" |
+        "mark_effect_inc" | "mark_effect" | "max_rage" | "meta_energy_gain_inc" |
+        "meta_energy_gain" | "minion_aoe" | "minion_attack_speed" | "minion_crit_chance" |
+        "minion_speed" | "minion_crit_dmg" | "mom_pct" | "offering_duration" |
+        "parried_debuff_duration" | "pin_buildup_inc" | "pin_buildup" | "poison_duration" |
+        "poison_mag_inc" | "poison_mag" | "presence_aoe_inc" | "inc_presence_aoe" |
+        "proj_speed_inc" | "inc_proj_speed" | "quarterstaff_freeze_buildup" |
+        "rage_on_melee_hit" | "rage_when_hit" | "recoup_life_pct" | "life_recoup" |
+        "recoup_mana_pct" | "recover_life_on_kill" | "life_on_kill_pct" |
+        "reduced_slow_potency_pct" | "reduced_slow_potency" | "regenerate_life" |
+        "sand_disk_aoe_inc" | "sand_disk_aoe" | "sand_disk_travel_distance_inc" |
+        "sand_disk_travel_dist" | "shock_mag_inc" | "shock_mag" | "skill_dur_inc" |
+        "skill_duration" | "stun_buildup_inc" | "stun_buildup" |
+        "stun_threshold_during_parry" | "surpassing_chance_fissure" |
+        "surpassing_chance_impale_extract" | "surpassing_chance_pierce" | "trap_cdr" |
+        "warcry_cdr" | "wither_mag_inc" | "withered_mag" => true,
+        _ => false,
     }
 }
 
@@ -3732,13 +3960,22 @@ fn jewel_record_to_poe_jewel_export(jr: sebbuild.poe_types.JewelRecord) -> Optio
             }
         },
         .TimeLost => {
-            let bt = if sebbuild.poe_jewels.is_valid_time_lost_base(jr.base_name) {
-                jr.base_name.clone()
+            let bt_raw = jr.base_name.trim()
+            let bt_low = sebbuild.poe_types.norm_key(bt_raw)
+            let bt = if sebbuild.poe_jewels.is_valid_time_lost_base(bt_raw) {
+                bt_raw.clone()
+            } else if bt_low == "ruby" || bt_low == "time-lost ruby" {
+                "Ruby"
+            } else if bt_low == "sapphire" || bt_low == "time-lost sapphire" {
+                "Sapphire"
+            } else if bt_low == "diamond" || bt_low == "time-lost diamond" {
+                "Diamond"
             } else {
                 "Emerald"
             }
-            let rt = if sebbuild.poe_jewels.is_valid_time_lost_radius(jr.ring_name) {
-                jr.ring_name.clone()
+            let rt_low = sebbuild.poe_types.norm_key(jr.ring_name)
+            let rt = if sebbuild.poe_jewels.is_valid_time_lost_radius(rt_low) {
+                rt_low
             } else {
                 "small"
             }
@@ -3746,21 +3983,90 @@ fn jewel_record_to_poe_jewel_export(jr: sebbuild.poe_types.JewelRecord) -> Optio
             let notable_eff: f64 = 0.0
             let small_grants = Vec.new<sebbuild.poe_jewels.TimeLostGrant>()
             let notable_grants = Vec.new<sebbuild.poe_jewels.TimeLostGrant>()
+            let des_mod: Option<sebbuild.poe_jewels.TimeLostGrant> = .None
             let n = std.num.min(jr.mod_keys.len(), jr.mod_vals.len())
             for i in 0u64..n {
-                let mk = jr.mod_keys[i].clone()
+                let raw_k = jr.mod_keys[i].clone()
                 let mv = jr.mod_vals[i]
-                if mk == "small_effect_pct" {
+                if raw_k == "small_effect_pct" {
                     small_eff = mv
-                } else if mk == "notable_effect_pct" {
+                } else if raw_k == "notable_effect_pct" {
                     notable_eff = mv
-                } else if !mk.is_empty() && mv != 0.0 {
-                    small_grants.push(sebbuild.poe_jewels.TimeLostGrant {
-                        target: "small",
-                        affix_type: "prefix",
-                        stat_key: mk,
-                        value: mv,
-                    })
+                } else if !raw_k.is_empty() && mv != 0.0 {
+                    let raw_tgt = if i < jr.mod_targets.len() { sebbuild.poe_types.norm_key(jr.mod_targets[i]) } else { "" }
+                    let key = if raw_k.starts_with("notable:") {
+                        raw_k[8u64..raw_k.len()].clone()
+                    } else if raw_k.starts_with("small:") {
+                        raw_k[6u64..raw_k.len()].clone()
+                    } else {
+                        raw_k.clone()
+                    }
+                    let tgt = if raw_k.starts_with("notable:") {
+                        "notable"
+                    } else if raw_k.starts_with("small:") {
+                        "small"
+                    } else if raw_tgt == "desecrated" {
+                        "notable"
+                    } else if raw_tgt == "notable" || raw_tgt == "small" {
+                        raw_tgt.clone()
+                    } else if !raw_tgt.is_empty() {
+                        raw_tgt.clone()
+                    } else {
+                        ""
+                    }
+                    let is_des = if raw_k.starts_with("small:") {
+                        false
+                    } else {
+                        raw_tgt == "desecrated"
+                    }
+                    let spec_opt: Option<sebbuild.poe_jewels.TimeLostPoolSpec> = if is_des {
+                        sebbuild.poe_jewels.time_lost_pool_spec(bt, "notable", key, true)
+                    } else if !tgt.is_empty() {
+                        sebbuild.poe_jewels.time_lost_pool_spec(bt, tgt, key, false)
+                    } else {
+                        match sebbuild.poe_jewels.time_lost_pool_spec(bt, "notable", key, false) {
+                            .Some(sp) => Option.Some(sp),
+                            .None => match sebbuild.poe_jewels.time_lost_pool_spec(bt, "small", key, false) {
+                                .Some(sp) => Option.Some(sp),
+                                .None => sebbuild.poe_jewels.time_lost_pool_spec(bt, "notable", key, true),
+                            },
+                        }
+                    }
+                    let fallback_tgt = if !tgt.is_empty() {
+                        tgt.clone()
+                    } else if is_time_lost_notable_only_key_export(key) {
+                        "notable"
+                    } else {
+                        "small"
+                    }
+                    let grant = match spec_opt {
+                        .Some(sp) => sebbuild.poe_jewels.TimeLostGrant {
+                            target: sp.target.clone(),
+                            affix_type: sp.affix_type.clone(),
+                            stat_key: sp.stat_key.clone(),
+                            value: mv,
+                            mod_family: sp.mod_family.clone(),
+                            is_desecrated: sp.is_desecrated,
+                        },
+                        .None => sebbuild.poe_jewels.TimeLostGrant {
+                            target: fallback_tgt,
+                            affix_type: "",
+                            stat_key: key,
+                            value: mv,
+                            mod_family: "",
+                            is_desecrated: is_des,
+                        },
+                    }
+                    if grant.is_desecrated {
+                        match des_mod {
+                            .None => { des_mod = .Some(grant) },
+                            .Some(_) => notable_grants.push(grant),
+                        }
+                    } else if grant.target == "notable" {
+                        notable_grants.push(grant)
+                    } else {
+                        small_grants.push(grant)
+                    }
                 }
             }
             if !jr.notables.is_empty() && jr.mod_vals.len() >= jr.mod_keys.len() + jr.notables.len() {
@@ -3768,12 +4074,36 @@ fn jewel_record_to_poe_jewel_export(jr: sebbuild.poe_types.JewelRecord) -> Optio
                     let nmk = jr.notables[j].clone()
                     let nmv = jr.mod_vals[jr.mod_keys.len() + j]
                     if !nmk.is_empty() && nmv != 0.0 {
-                        notable_grants.push(sebbuild.poe_jewels.TimeLostGrant {
-                            target: "notable",
-                            affix_type: "prefix",
-                            stat_key: nmk,
-                            value: nmv,
-                        })
+                        let nspec: Option<sebbuild.poe_jewels.TimeLostPoolSpec> = match sebbuild.poe_jewels.time_lost_pool_spec(bt, "notable", nmk, false) {
+                            .Some(sp) => Option.Some(sp),
+                            .None => sebbuild.poe_jewels.time_lost_pool_spec(bt, "notable", nmk, true),
+                        }
+                        let ngrant = match nspec {
+                            .Some(sp) => sebbuild.poe_jewels.TimeLostGrant {
+                                target: sp.target.clone(),
+                                affix_type: sp.affix_type.clone(),
+                                stat_key: sp.stat_key.clone(),
+                                value: nmv,
+                                mod_family: sp.mod_family.clone(),
+                                is_desecrated: sp.is_desecrated,
+                            },
+                            .None => sebbuild.poe_jewels.TimeLostGrant {
+                                target: "notable",
+                                affix_type: "",
+                                stat_key: nmk,
+                                value: nmv,
+                                mod_family: "",
+                                is_desecrated: false,
+                            },
+                        }
+                        if ngrant.is_desecrated {
+                            match des_mod {
+                                .None => { des_mod = .Some(ngrant) },
+                                .Some(_) => notable_grants.push(ngrant),
+                            }
+                        } else {
+                            notable_grants.push(ngrant)
+                        }
                     }
                 }
             }
@@ -3785,6 +4115,7 @@ fn jewel_record_to_poe_jewel_export(jr: sebbuild.poe_types.JewelRecord) -> Optio
                 notable_effect_pct: notable_eff,
                 small_grants: small_grants,
                 notable_grants: notable_grants,
+                desecrated_mod: des_mod,
                 is_corrupted: jr.is_corrupted,
                 corrupt_implicit: ci_opt,
             }))
