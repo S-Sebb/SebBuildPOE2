@@ -141,6 +141,19 @@ pub fn run_sim_command_ex(
                 return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
             },
         }
+        if sargs.has_stages_flag {
+            match resolve_stage_numbers(bid, sargs.stage_tokens.view_of()) {
+                .Ok(stage_nums) => {
+                    let missing_stages = find_missing_requested_stages(loaded.results, stage_nums.view_of())
+                    if !missing_stages.is_empty() {
+                        let missing_csv = format_stage_nums_csv(missing_stages.view_of())
+                        stderr_buf.push_str("Error: requested stage(s) missing from ${res_path}: ${missing_csv}\n")
+                        return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+                    }
+                },
+                .Err(_) => {},
+            }
+        }
 
         let t_build0 = std.perf.now_ns()
         w.begin_object()

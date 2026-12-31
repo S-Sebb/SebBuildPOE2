@@ -59,9 +59,9 @@ jobs:
           SIM_JSON="$("$RUNNER_TEMP/sebbuild-cli" sim all)"
           echo "$SIM_JSON" | jq -e '
             def pos_finite: (type == "number") and isfinite and (. > 0);
-            def sustain_only_err: test("OOM|sustain|life/self-drain"; "i");
+            def sustain_only_err: test("^(Boss|Clear) timeline has [1-9][0-9]* OOM events$|^(Boss|Clear|Expedition) timeline fails life/self-drain sustain$");
             (.builds | map(.build_id) | sort) == ["chayula_dagger", "maa_sword"]
-            and ([.builds[] | select((.stages | length) != 10)] | length) == 0
+            and ([.builds[] | select((.stages | map(.stage_num) | sort) != [1,2,3,4,5,6,7,8,9,10])] | length) == 0
             and ([.builds[].stages[]] | length) == 20
             and ([.builds[].stages[] | select(
               ((.boss_dps | pos_finite) | not)
@@ -167,3 +167,15 @@ jobs:
             fi
             echo "OK: isolated offline export + audit passed for ${TARGET}"
           done
+
+          # Isolated partial offline export + standalone --audit-only smoke test
+          TMP_PARTIAL="${TMP_EXPORT_ROOT}/chayula_dagger_partial"
+          "$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --export-only --stages 9,10 --no-upload --skip-pob-ehp \
+            --out-dir "$TMP_PARTIAL" \
+            --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json
+          test -s "${TMP_PARTIAL}/manifest.json"
+          jq -e '.stage_count == 2' "${TMP_PARTIAL}/manifest.json" > /dev/null
+          "$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --stages 9,10 --no-upload --skip-pob-ehp \
+            --out-dir "$TMP_PARTIAL" \
+            --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json
+          echo "OK: isolated partial offline export + standalone audit-only passed for chayula_dagger (--stages 9,10)"

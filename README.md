@@ -120,9 +120,10 @@ cd ../..
 ```
 
 Offline export notes:
+- `--export-only --out-dir <dir>` isolates exported `.build`/XML files in `<dir>`. When `--skip-pob-ehp` is omitted with live PoB2 EHP enabled, `--results-json` may be updated with fresh PoB2 EHP metrics unless it lies under protected `builds/` during a partial or `--fast` run (in which case updated results are redirected into `<dir>`); pass a scratch `--results-json` copy to keep input snapshots untouched.
 - `--no-upload --out-dir <dir>` writes to an isolated directory without touching committed `builds/` packs.
 - Standard `unified` commands without `--out-dir` target the build's directory under `builds/`.
-- `--fast` is blocked from writing into `builds/` or a `SEBBUILD_SCRATCH_DIR` located inside `builds/`.
+- `--fast` and partial `--stage`/`--stages` runs are blocked from writing into `builds/` or a `SEBBUILD_SCRATCH_DIR` located inside `builds/`.
 - `--skip-pob-ehp` is offline-only and cannot bypass the upload verification gate.
 
 ## License

@@ -1,4 +1,4 @@
-// Exact CLI argument parser matching src/sebbuild_poe2/cli.py.
+// CLI argument parser for the standalone sebbuild executable.
 // Pure parsing with no filesystem or process side effects so tests stay fast and exact.
 namespace sebbuild.sebbuild_cli
 
@@ -464,7 +464,7 @@ priv fn parse_unified_args(args: [str], start: u64, init_repo_root: Option<str>)
         .None => fail parse_err("unified: the following arguments are required: target"),
     }
 
-    // Exact --fast safety guard matching src/sebbuild_poe2/cli.py:
+    // --fast safety guard:
     // NEVER overwrite committed builds/ or upload to poe.ninja when --fast is passed!
     // --force-overwrite-builds is NOT allowed to bypass this safety contract.
     if fast && !audit_only {

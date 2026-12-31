@@ -1,5 +1,4 @@
 // Standalone native Blood CLI executable entrypoint for SebBuildPOE2.
-// Port of src/sebbuild_poe2/cli.py.
 namespace sebbuild.sebbuild_cli
 
 priv fn fs_exists_q(path: str) -> bool needs { std.sys.Fs } {
@@ -158,7 +157,7 @@ pub fn compact_json(raw: str) -> str {
     out.to_str() ?? trimmed.clone()
 }
 
-// Pure string/escape-aware 2-space JSON pretty printer matching Python json.dumps(..., indent=2).
+// Pure string/escape-aware 2-space JSON pretty printer.
 pub fn pretty_print_json(raw: str) -> str {
     let trimmed = raw.trim()
     let out = std.bytes.Bytes.with_capacity(trimmed.len() * 2u64 + 16u64)
@@ -228,7 +227,7 @@ pub fn pretty_print_json(raw: str) -> str {
 
 // Formats `poe_pob_runner.compare` output:
 // - `--json`: compact single-line valid JSON
-// - default: 2-space indented JSON matching src/sebbuild_poe2/cli.py `json.dumps(..., indent=2)`
+// - default: 2-space indented JSON
 pub fn format_compare_output(raw_json: str, as_json: bool) -> str {
     let body = if as_json {
         compact_json(raw_json)

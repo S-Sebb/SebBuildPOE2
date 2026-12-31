@@ -95,7 +95,7 @@ test "parse_cli handles unified flags, aliases, and --fast safety guard" {
     }
     assert !fast_upload
 
-    // --fast with --force-overwrite-builds and no --out-dir is STILL refused (cli.py safety contract)
+    // --fast with --force-overwrite-builds and no --out-dir is STILL refused (CLI safety contract)
     let fast_force_no_out = try {
         let _ = parse_cli(make_args([
             "unified", "chayula_dagger", "--fast", "--no-upload", "--force-overwrite-builds",
@@ -297,7 +297,7 @@ test "compare arg edge cases and compare --json formatting" {
     }
     assert !empty_refs_eq
 
-    // compare --json emits compact JSON; default emits 2-space pretty JSON matching cli.py
+    // compare --json emits compact JSON; default emits 2-space pretty JSON
     let raw = "{\"skill\":\"Cyclone\",\"tier\":\"late\",\"empty\":{},\"arr\":[],\"msg\":\"a: b, {c}\"}"
     let compact = format_compare_output(raw, true)
     assert compact == "${raw}\n"
@@ -1482,4 +1482,169 @@ test "W14B-05 format_opt_outcome_text reports SKIPPED, PASS, and FAIL" {
     assert format_opt_outcome_text(out_fail, true).contains("  pob_ehp: SKIPPED\n")
     assert format_opt_outcome_text(out_pass, false).contains("  pob_ehp: PASS\n")
     assert format_opt_outcome_text(out_fail, false).contains("  pob_ehp: FAIL\n")
+}
+
+test "W15B-05 missing requested stages return exit code 2 before audit or export" {
+    let stage10 = make_minimal_stage(10i32, "Chase", "Monk")
+    let only_s10 = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    only_s10.push(stage10)
+    let partial_res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+        build_id: "chayula_dagger",
+        display_name: "Chayula Dagger",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: only_s10,
+    }
+    let missing = find_missing_requested_stages(partial_res, [9i32, 10i32, 9i32])
+    assert missing.len() == 1u64
+    assert missing[0] == 9i32
+    assert find_missing_requested_stages(partial_res, [10i32]).is_empty()
+
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => {
+                assert false
+                return ()
+            },
+        }
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w15b05_missing_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let dir = tmp.path()
+        let res_path = std.path.join(dir, "partial_only_10.json")
+        let out_dir = std.path.join(dir, "export_out")
+        let loaded = sebbuild.poe_opt_io.LoadedResults {
+            results: partial_res.clone(),
+            allowed_ascendancies: spec.allowed_ascendancies.clone(),
+            allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+            dual_wield_allowed: spec.dual_wield_allowed,
+            default_armour_archetypes: ["ev_es"],
+            locale: "en",
+            export_locale: "en",
+            results_path: res_path.clone(),
+            export_dir: out_dir.clone(),
+            build_dir: spec.build_dir.clone(),
+            config_mode: "fast",
+            stage_specs: spec.stages.clone(),
+            stage_extras: Vec.new<sebbuild.poe_opt_io.StageExtraMeta>(),
+            pob_ehp_verification: .None,
+        }
+        assert write_results_json_atomic_cli(res_path, loaded) is .Ok(())
+
+        // 1. --audit-only --stages 9,10 rejects missing stage 9 with exit code 2
+        let r_aud = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only", "--stages", "9,10",
+            "--no-upload", "--skip-pob-ehp",
+            "--out-dir", out_dir.clone(),
+            "--results-json", res_path.clone(),
+        ]).view_of())
+        assert r_aud.exit_code == 2u8
+        assert r_aud.stdout == ""
+        assert r_aud.stderr.contains("missing")
+        assert r_aud.stderr.contains("9")
+
+        // 2. --export-only --stages 9,10 rejects missing stage 9 with exit code 2 before writing any files
+        let r_exp = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--export-only", "--stages", "9,10",
+            "--no-upload", "--skip-pob-ehp",
+            "--out-dir", out_dir.clone(),
+            "--results-json", res_path.clone(),
+        ]).view_of())
+        assert r_exp.exit_code == 2u8
+        assert r_exp.stdout == ""
+        assert r_exp.stderr.contains("missing")
+        assert r_exp.stderr.contains("9")
+        assert !std.sys.Fs.exists(std.path.join(out_dir, "manifest.json"))?
+        assert !std.sys.Fs.exists(std.path.join(out_dir, "stages"))?
+
+        // 3. sim --stages 9,10 rejects missing stage 9 with exit code 2
+        let r_sim = dispatch_cli(make_args([
+            "--repo-root", root,
+            "sim", "chayula_dagger", "--stages", "9,10",
+            "--results-json", res_path,
+        ]).view_of())
+        assert r_sim.exit_code == 2u8
+        assert r_sim.stdout == ""
+        assert r_sim.stderr.contains("missing")
+        assert r_sim.stderr.contains("9")
+    }
+}
+
+test "W15B-05 non-fast partial optimize and export reject SEBBUILD_SCRATCH_DIR inside or symlinked into builds/" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let root_abs = std.sys.Fs.resolve(root)?
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w15b05_scratch_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let dir = tmp.path()
+        let safe_out = std.path.join(dir, "safe_out")
+        let safe_res = std.path.join(safe_out, "results.json")
+        let safe_scratch = std.path.join(dir, "safe_scratch")
+        let builds_link = std.path.join(dir, "link_to_builds")
+        std.sys.Fs.symlink(std.path.join(root_abs, "builds/chayula_dagger_en"), builds_link)?
+
+        let ua_opt = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: ["10"],
+            has_stages_flag: true,
+            out_dir: .Some(safe_out.clone()),
+            results_json: .Some(safe_res),
+            fast: false,
+            no_upload: true,
+        }
+        let ua_exp = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: ["9", "10"],
+            has_stages_flag: true,
+            out_dir: .Some(safe_out),
+            fast: false,
+            no_upload: true,
+            skip_pob_ehp: true,
+            export_only: true,
+        }
+
+        // Direct path inside builds/
+        match validate_partial_optimize_output_paths_with_scratch(root, ["chayula_dagger"], ua_opt, .Some("builds/scratch_opt")) {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("SEBBUILD_SCRATCH_DIR")
+                assert msg.contains("protected builds/")
+            },
+        }
+        match validate_partial_export_output_paths_with_scratch(root, ["chayula_dagger"], ua_exp, .Some("builds/scratch_exp")) {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("SEBBUILD_SCRATCH_DIR")
+                assert msg.contains("protected builds/")
+            },
+        }
+
+        // Symlinked path resolving into builds/
+        let link_sub = std.path.join(builds_link, "sub")
+        match validate_partial_optimize_output_paths_with_scratch(root, ["chayula_dagger"], ua_opt, .Some(link_sub.clone())) {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("SEBBUILD_SCRATCH_DIR")
+                assert msg.contains("protected builds/")
+            },
+        }
+        match validate_partial_export_output_paths_with_scratch(root, ["chayula_dagger"], ua_exp, .Some(link_sub)) {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("SEBBUILD_SCRATCH_DIR")
+                assert msg.contains("protected builds/")
+            },
+        }
+
+        // Safe outside path and lookalike prefix pass
+        assert validate_partial_optimize_output_paths_with_scratch(root, ["chayula_dagger"], ua_opt, .Some(safe_scratch.clone())) is .Ok(())
+        assert validate_partial_export_output_paths_with_scratch(root, ["chayula_dagger"], ua_exp, .Some(safe_scratch)) is .Ok(())
+        assert validate_partial_optimize_output_paths_with_scratch(root, ["chayula_dagger"], ua_opt, .Some("builds_safe/scratch")) is .Ok(())
+        assert validate_partial_export_output_paths_with_scratch(root, ["chayula_dagger"], ua_exp, .Some("builds_safe/scratch")) is .Ok(())
+    }
 }

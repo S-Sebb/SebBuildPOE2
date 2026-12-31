@@ -61,7 +61,7 @@ priv fn canonicalize_from_base(base_abs: str, raw_path: str) -> std.Result<str, 
                         .NotFound => .None,
                         .NotDir => .None,
                         _ => {
-                            return .Err("cannot inspect path '${candidate}' while validating --fast output path '${raw_path}'")
+                            return .Err("cannot inspect path '${candidate}' while validating protected output path '${raw_path}'")
                         },
                     },
                 }
@@ -71,7 +71,7 @@ priv fn canonicalize_from_base(base_abs: str, raw_path: str) -> std.Result<str, 
                             std.path.resolve_link(mut w, target, raw_path)?
                         } catch {
                             std.sys.IoError { .. } => {
-                                return .Err("symlink loop or invalid symlink while validating --fast output path '${raw_path}'")
+                                return .Err("symlink loop or invalid symlink while validating protected output path '${raw_path}'")
                             },
                         }
                     },
@@ -263,17 +263,19 @@ priv fn check_out_dir_descendants_outside_builds(
     .Ok(())
 }
 
-// Validates that neither `--out-dir`, `--results-json`, nor `SEBBUILD_SCRATCH_DIR`
-// resolves to or inside `<repo_root>/builds` when `--fast` is enabled.
-pub fn validate_fast_output_paths_with_scratch(
+pub fn validate_scratch_dir_outside_builds(
     repo_root: str,
-    targets: [str],
-    uargs: UnifiedArgs,
+    scratch_dir_opt: Option<str>,
+    reason: str,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    let guard = make_protected_builds_guard(repo_root, reason)?
+    check_scratch_dir_outside_builds(guard, scratch_dir_opt)
+}
+
+priv fn check_scratch_dir_outside_builds(
+    guard: ProtectedBuildsGuard,
     scratch_dir_opt: Option<str>,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
-    let guard = make_protected_builds_guard(repo_root, "--fast")?
-    let multi = targets.len() > 1u64
-
     match scratch_dir_opt {
         .Some(raw_scratch) => {
             let t_scratch = raw_scratch.trim()
@@ -286,6 +288,21 @@ pub fn validate_fast_output_paths_with_scratch(
         },
         .None => {},
     }
+    .Ok(())
+}
+
+// Validates that neither `--out-dir`, `--results-json`, nor `SEBBUILD_SCRATCH_DIR`
+// resolves to or inside `<repo_root>/builds` when `--fast` is enabled.
+pub fn validate_fast_output_paths_with_scratch(
+    repo_root: str,
+    targets: [str],
+    uargs: UnifiedArgs,
+    scratch_dir_opt: Option<str>,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    let guard = make_protected_builds_guard(repo_root, "--fast")?
+    let multi = targets.len() > 1u64
+
+    check_scratch_dir_outside_builds(guard, scratch_dir_opt)?
     match uargs.out_dir {
         .Some(raw_out) => {
             let t_out = raw_out.trim()
@@ -369,17 +386,19 @@ priv fn is_partial_stage_selection(spec: sebbuild.poe_types.BuildSpec, stage_num
     count_matching_spec_stages(spec, stage_nums) < spec.stages.len()
 }
 
-// Validates that partial runs (even without `--fast`) never write into protected `builds/`
-// and require an explicit separate `--out-dir` outside `builds/`.
-// `--force-overwrite-builds` cannot bypass this guard.
-priv fn validate_partial_output_paths(
+// Validates that partial runs (even without `--fast`) never write into protected `builds/`,
+// never use a `SEBBUILD_SCRATCH_DIR` inside protected `builds/`, and require an explicit separate
+// `--out-dir` outside `builds/`. `--force-overwrite-builds` cannot bypass this guard.
+priv fn validate_partial_output_paths_with_scratch(
     repo_root: str,
     targets: [str],
     uargs: UnifiedArgs,
+    scratch_dir_opt: Option<str>,
     check_results_json: bool,
     reason: str,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
     let guard = make_protected_builds_guard(repo_root, reason)?
+    check_scratch_dir_outside_builds(guard, scratch_dir_opt)?
     let has_explicit_out = match uargs.out_dir {
         .Some(raw) => !raw.trim().is_empty(),
         .None => false,
@@ -449,26 +468,46 @@ priv fn validate_partial_output_paths(
 }
 
 // Validates that partial `--export-only` runs (even without `--fast`) never write
-// into protected `builds/` and require an explicit separate `--out-dir` outside `builds/`.
+// into protected `builds/`, never use a `SEBBUILD_SCRATCH_DIR` inside `builds/`,
+// and require an explicit separate `--out-dir` outside `builds/`.
 // `--force-overwrite-builds` cannot bypass this guard.
 // Input `--results-json` may point inside `builds/` because export-only redirects writes to `--out-dir`.
+pub fn validate_partial_export_output_paths_with_scratch(
+    repo_root: str,
+    targets: [str],
+    uargs: UnifiedArgs,
+    scratch_dir_opt: Option<str>,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    validate_partial_output_paths_with_scratch(repo_root, targets, uargs, scratch_dir_opt, false, "partial --export-only")
+}
+
 pub fn validate_partial_export_output_paths(
     repo_root: str,
     targets: [str],
     uargs: UnifiedArgs,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
-    validate_partial_output_paths(repo_root, targets, uargs, false, "partial --export-only")
+    validate_partial_export_output_paths_with_scratch(repo_root, targets, uargs, .None)
 }
 
 // Validates that partial `--stage` / `--stages` optimization runs (even without `--fast`)
-// never write `--out-dir` or `--results-json` into protected `builds/`.
+// never write `--out-dir` or `--results-json` into protected `builds/` and never use a
+// `SEBBUILD_SCRATCH_DIR` inside `builds/`.
 // `--force-overwrite-builds` cannot bypass this guard.
+pub fn validate_partial_optimize_output_paths_with_scratch(
+    repo_root: str,
+    targets: [str],
+    uargs: UnifiedArgs,
+    scratch_dir_opt: Option<str>,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    validate_partial_output_paths_with_scratch(repo_root, targets, uargs, scratch_dir_opt, true, "partial --stage/--stages")
+}
+
 pub fn validate_partial_optimize_output_paths(
     repo_root: str,
     targets: [str],
     uargs: UnifiedArgs,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
-    validate_partial_output_paths(repo_root, targets, uargs, true, "partial --stage/--stages")
+    validate_partial_optimize_output_paths_with_scratch(repo_root, targets, uargs, .None)
 }
 
 // Validates loaded `UnifiedBuildResults` snapshot identity against the selected `BuildSpec`
@@ -585,7 +624,7 @@ priv fn compute_pillar_counts(findings: [sebbuild.poe_types.AuditFinding]) -> [i
     counts
 }
 
-// Pretty-printed summary JSON matching src/sebbuild_poe2/cli.py & baseline audit_*.json.
+// Pretty-printed summary JSON matching baseline audit_*.json.
 pub fn format_audit_summary_pretty(
     build_id: str,
     stages_audited: i32,
@@ -710,6 +749,48 @@ priv fn build_audit_options_for_selection(
         allow_empty_pob_link: allow_empty_pob_link,
         allow_unverified_pob_ehp: allow_unverified_pob_ehp,
     }
+}
+
+// Returns requested stage numbers absent from `results.stages`, preserving request order without duplicates.
+pub fn find_missing_requested_stages(
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    stage_nums: [i32],
+) -> Vec<i32> {
+    let missing = Vec.new<i32>()
+    for i in 0u64..stage_nums.len() {
+        let want = stage_nums[i]
+        let found = for j in 0u64..results.stages.len() {
+            if results.stages[j].stage_num == want {
+                break true
+            }
+        } else {
+            false
+        }
+        if !found {
+            let dup = for k in 0u64..missing.len() {
+                if missing[k] == want {
+                    break true
+                }
+            } else {
+                false
+            }
+            if !dup {
+                missing.push(want)
+            }
+        }
+    }
+    missing
+}
+
+priv fn format_stage_nums_csv(nums: [i32]) -> str {
+    let out = std.bytes.Bytes.with_capacity(nums.len() * 4u64 + 4u64)
+    for i in 0u64..nums.len() {
+        if i > 0u64 {
+            out.push_str(", ")
+        }
+        out.push_i64(nums[i].to_i64())
+    }
+    out.to_str() ?? ""
 }
 
 priv fn filter_loaded_stages(
@@ -839,6 +920,16 @@ pub fn run_unified_audit_only_ex(
                 }
             },
         }
+        let missing_stages = find_missing_requested_stages(loaded.results, stage_nums.view_of())
+        if !missing_stages.is_empty() {
+            let missing_csv = format_stage_nums_csv(missing_stages.view_of())
+            stderr_buf.push_str("Error: requested stage(s) missing from ${res_path}: ${missing_csv}\n")
+            return CmdOutput {
+                exit_code: 2u8,
+                stdout: "",
+                stderr: stderr_buf.to_str() ?? "",
+            }
+        }
         let filtered = filter_loaded_stages(loaded.results, stage_nums.view_of())
         if uargs.has_stages_flag && filtered.stages.is_empty() {
             stderr_buf.push_str("Error: no matching stages found in ${res_path} for --stages\n")
@@ -851,8 +942,9 @@ pub fn run_unified_audit_only_ex(
         if show_prog {
             emit_progress("[${bid}] Running 4-pillar audit...\n", mut stderr_buf, stream_progress)
         }
-        // Preserve the full results pack for single-stage and multi-stage `--stage`/`--stages`
-        // audits so pack-level invariants and cross-stage alignment remain intact.
+        // Preserve the full results pack and leave `exported_stage_nums` empty so `poe_audit`
+        // keeps pack-level invariants intact and only relaxes stage counts when `manifest.json`
+        // explicitly declares `"partial": true` with `"exported_stage_nums"`.
         let audit_opts = build_audit_options_for_selection(
             res_path,
             stage_nums.view_of(),
@@ -1189,7 +1281,19 @@ priv fn run_unified_export_only_validated(
     } else {
         false
     }
+    let scratch_opt = std.sys.Env.var_non_empty("SEBBUILD_SCRATCH_DIR")
     if any_partial_req {
+        match validate_scratch_dir_outside_builds(repo_root, scratch_opt, "partial --export-only") {
+            .Ok(()) => {},
+            .Err(msg) => {
+                stderr_buf.push_str("Error: ${msg}\n")
+                return CmdOutput {
+                    exit_code: 2u8,
+                    stdout: "",
+                    stderr: stderr_buf.to_str() ?? "",
+                }
+            },
+        }
         match validate_partial_export_output_paths(repo_root, targets.view_of(), uargs) {
             .Ok(()) => {},
             .Err(msg) => {
@@ -1260,6 +1364,12 @@ priv fn run_unified_export_only_validated(
                 return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
             },
         }
+        let missing_stages = find_missing_requested_stages(loaded.results, stage_nums.view_of())
+        if !missing_stages.is_empty() {
+            let missing_csv = format_stage_nums_csv(missing_stages.view_of())
+            stderr_buf.push_str("Error: requested stage(s) missing from ${res_path}: ${missing_csv}\n")
+            return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+        }
         let filtered = filter_loaded_stages(loaded.results, stage_nums.view_of())
         if uargs.has_stages_flag && filtered.stages.is_empty() {
             stderr_buf.push_str("Error: no matching stages found in ${res_path} for --stages\n")
@@ -1269,6 +1379,13 @@ priv fn run_unified_export_only_validated(
         if target_is_partial {
             let single_target = Vec.new<str>()
             single_target.push(bid.clone())
+            match validate_scratch_dir_outside_builds(repo_root, scratch_opt, "partial --export-only") {
+                .Ok(()) => {},
+                .Err(msg) => {
+                    stderr_buf.push_str("Error: ${msg}\n")
+                    return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+                },
+            }
             match validate_partial_export_output_paths(repo_root, single_target.view_of(), uargs) {
                 .Ok(()) => {},
                 .Err(msg) => {
@@ -1804,6 +1921,18 @@ pub fn run_unified_optimize_ex(
         false
     }
     if any_partial_req {
+        let scratch_opt = std.sys.Env.var_non_empty("SEBBUILD_SCRATCH_DIR")
+        match validate_scratch_dir_outside_builds(repo_root, scratch_opt, "partial --stage/--stages") {
+            .Ok(()) => {},
+            .Err(msg) => {
+                stderr_buf.push_str("Error: ${msg}\n")
+                return CmdOutput {
+                    exit_code: 2u8,
+                    stdout: "",
+                    stderr: stderr_buf.to_str() ?? "",
+                }
+            },
+        }
         match validate_partial_optimize_output_paths(repo_root, targets.view_of(), uargs) {
             .Ok(()) => {},
             .Err(msg) => {
@@ -1832,7 +1961,7 @@ pub fn run_unified_optimize_ex(
     }
 
     // Always optimize with no_upload=true first so poe.ninja upload is strictly
-    // gated behind the 4-pillar audit passing (matching src/sebbuild_poe2/cli.py).
+    // gated behind the 4-pillar audit passing.
     let outcomes = Vec.with_capacity<std.Result<sebbuild.poe_optimizer.BuildOptOutcome, str>>(targets.len())
     for i in 0u64..targets.len() {
         let bid = targets[i]
