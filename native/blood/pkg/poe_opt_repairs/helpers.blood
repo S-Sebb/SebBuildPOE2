@@ -527,17 +527,70 @@ pub fn base_default_socket_cap(item_class: str, slot: sebbuild.poe_types.ItemSlo
     0i32
 }
 
+fn unique_has_no_sockets(it: sebbuild.poe_types.LiteralItem) -> bool {
+    for ln in it.unique_lines {
+        if str_contains_ci(ln, "no sockets") ||
+           str_contains_ci(ln, "cannot have sockets") ||
+           str_contains_ci(ln, "can't have sockets") {
+            return true
+        }
+    }
+    for ln in it.implicit_lines_override {
+        if str_contains_ci(ln, "no sockets") ||
+           str_contains_ci(ln, "cannot have sockets") ||
+           str_contains_ci(ln, "can't have sockets") {
+            return true
+        }
+    }
+    for a in it.affixes {
+        if str_contains_ci(a.text, "no sockets") ||
+           str_contains_ci(a.text, "cannot have sockets") ||
+           str_contains_ci(a.text, "can't have sockets") {
+            return true
+        }
+    }
+    false
+}
+
+fn unique_has_innate_sockets(it: sebbuild.poe_types.LiteralItem) -> bool {
+    let nl = sebbuild.poe_types.norm_key(it.name)
+    if str_contains(nl, "morior invictus") ||
+       str_contains(nl, "atziri's splendour") ||
+       str_contains(nl, "atziri's splendor") ||
+       str_contains(nl, "tabula rasa") ||
+       str_contains(nl, "darkness enthroned") ||
+       str_contains(nl, "the bringer of rain") ||
+       str_contains(nl, "greymake") ||
+       str_contains(nl, "runeseeker's call") ||
+       str_contains(nl, "serle's grit") {
+        return true
+    }
+    for ln in it.unique_lines {
+        if str_contains_ci(ln, "rune socket") ||
+           (str_contains_ci(ln, "has ") && str_contains_ci(ln, "socket")) {
+            return true
+        }
+    }
+    for ln in it.implicit_lines_override {
+        if str_contains_ci(ln, "rune socket") ||
+           (str_contains_ci(ln, "has ") && str_contains_ci(ln, "socket")) {
+            return true
+        }
+    }
+    false
+}
+
 pub fn item_socket_cap(
     item_db: sebbuild.poe_items.ItemDatabase,
     it: sebbuild.poe_types.LiteralItem,
     corrupted_bonus: bool,
 ) -> i32 {
     if is_flask_or_charm_slot(it.slot) { return 0i32 }
+    if it.rarity == .Unique && unique_has_no_sockets(it) {
+        return 0i32
+    }
     let item_is_corr = it.corrupted || it.corrupted_implicit_lines.len() > 0u64
     let is_corr = corrupted_bonus && item_is_corr
-    if it.rarity == .Unique && it.socket_count > 0i32 {
-        return it.socket_count
-    }
     let (base_cap, hard_lim): (i32, i32) = match item_db.find_base(it.base_name) {
         .Some(bid) => {
             let meta = item_db.base_meta[bid.to_u64()]
@@ -581,6 +634,25 @@ pub fn item_socket_cap(
                 (target, hlim)
             }
         }
+    }
+    if it.rarity == .Unique {
+        if hard_lim <= 0i32 {
+            // Non-socketable bases (jewellery/flask/charm/quiver/Bejewelled) stay 0
+            // except Darkness Enthroned which explicitly holds Augment sockets.
+            let nl = sebbuild.poe_types.norm_key(it.name)
+            if str_contains(nl, "darkness enthroned") && it.socket_count > 0i32 {
+                return it.socket_count
+            }
+            return 0i32
+        }
+        // Preserve explicit innate multi-socket uniques (e.g. Morior Invictus 4, Tabula Rasa 6,
+        // Atziri's Splendour 6, Bringer of Rain 4, Greymake 4, Runeseeker's Call 5, Serle's Grit 3)
+        // when their innate socket_count exceeds the base Artificer cap.
+        if unique_has_innate_sockets(it) && it.socket_count > base_cap {
+            return it.socket_count
+        }
+        // Normal socketable uniques (e.g. Cloak of Flame on Silk Robe) use the authoritative
+        // Artificer ordinary cap (or up to hard_lim when corrupted).
     }
     if base_cap <= 0i32 { return 0i32 }
     let eff_max = if item_is_corr { hard_lim } else { base_cap }

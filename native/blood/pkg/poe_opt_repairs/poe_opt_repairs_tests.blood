@@ -1159,9 +1159,9 @@ test "W20A-10: item_socket_cap returns authoritative capacity for Ornate Ringmai
     let ring = make_rare_item(.Ring1, "Bogus Ring", "Gold Ring", 1i32, [])
     assert(item_socket_cap(item_db, ring, true) == 0i32)
 
-    // Unique retains its explicit innate socket_count.
+    // Normal socketable Unique uses authoritative Artificer ordinary cap (2 for Body Armour).
     let uniq_1 = make_unique_item(.Body, "Custom Unique", "Ornate Ringmail", 1i32, [], [], 2.0)
-    assert(item_socket_cap(item_db, uniq_1, false) == 1i32)
+    assert(item_socket_cap(item_db, uniq_1, false) == 2i32)
 }
 
 test "W20A-10: fill_empty_item_sockets fills 2nd socket on rare Ornate Ringmail without duplicating Rabbit Idol" {
@@ -1243,6 +1243,105 @@ test "W20A-10: fill_empty_item_sockets fills 2nd socket on rare Ornate Ringmail 
                 if str_eq_ci(a, "Rabbit Idol") { rabbit_cnt = rabbit_cnt + 1i32 }
             }
             assert(rabbit_cnt <= 1i32)
+        }
+        .None => assert(false),
+    }
+}
+
+test "W21A-06: item_socket_cap and fill_empty_item_sockets enforce Artificer cap on socketable Uniques" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    // Match real data/poe2db_1.0/bases_1.0.json hard GGPK socket_limit values:
+    add_test_base(mut item_db, "Silk Robe", "Body Armours", 4i32)
+    add_test_base(mut item_db, "Grand Regalia", "Body Armours", 4i32)
+    add_test_base(mut item_db, "Garment", "Body Armours", 4i32)
+    add_test_base(mut item_db, "Stellar Amulet", "Amulets", 0i32)
+    add_test_base(mut item_db, "Fine Belt", "Belts", 0i32)
+
+    // Cloak of Flame (Silk Robe, no socket restriction) with socket_count=0 and 1 -> cap 2 (ordinary), 3 (corrupted).
+    let cof_0 = make_unique_item(.Body, "Cloak of Flame", "Silk Robe", 0i32, [], [], 0.05)
+    assert(item_socket_cap(item_db, cof_0, false) == 2i32)
+    assert(item_socket_cap(item_db, cof_0, true) == 2i32)
+
+    let cof_1 = make_unique_item(.Body, "Cloak of Flame", "Silk Robe", 1i32, [], [], 0.05)
+    cof_1.augments.push("Desert Rune (Armour)")
+    assert(item_socket_cap(item_db, cof_1, false) == 2i32)
+    assert(item_socket_cap(item_db, cof_1, true) == 2i32)
+
+    let cof_stale = make_unique_item(.Body, "Cloak of Flame", "Silk Robe", 3i32, [], [], 0.05)
+    assert(item_socket_cap(item_db, cof_stale, false) == 2i32)
+
+    let cof_corr = make_unique_item(.Body, "Cloak of Flame", "Silk Robe", 0i32, [], [], 0.05)
+    cof_corr.corrupted = true
+    assert(item_socket_cap(item_db, cof_corr, true) == 3i32)
+    assert(item_socket_cap(item_db, cof_corr, false) == 2i32)
+
+    // Non-socketable base (Hinekora's Sight on Stellar Amulet) stays 0 even with bogus socket_count.
+    let hinekora = make_unique_item(.Amulet, "Hinekora's Sight", "Stellar Amulet", 0i32, [], [], 1.0)
+    assert(item_socket_cap(item_db, hinekora, false) == 0i32)
+    let hinekora_bogus = make_unique_item(.Amulet, "Hinekora's Sight", "Stellar Amulet", 1i32, [], [], 1.0)
+    assert(item_socket_cap(item_db, hinekora_bogus, true) == 0i32)
+
+    // "No Sockets" / "Cannot have Sockets" uniques stay 0 even on socketable bases.
+    let no_sock = make_unique_item(.Body, "No Socket Unique", "Silk Robe", 2i32, ["No Sockets"], [], 1.0)
+    assert(item_socket_cap(item_db, no_sock, true) == 0i32)
+    let cannot_sock = make_unique_item(.Body, "Cannot Socket Unique", "Silk Robe", 2i32, ["Cannot have Sockets"], [], 1.0)
+    assert(item_socket_cap(item_db, cannot_sock, true) == 0i32)
+
+    // Innate multi-socket uniques stay at their innate socket count above ordinary cap.
+    let morior = make_unique_item(.Body, "Morior Invictus", "Grand Regalia", 4i32, [], [], 5.0)
+    assert(item_socket_cap(item_db, morior, false) == 4i32)
+    let tabula = make_unique_item(.Body, "Tabula Rasa", "Garment", 6i32, ["Has 6 Jewel Sockets (Hidden)"], [], 2.0)
+    assert(item_socket_cap(item_db, tabula, false) == 6i32)
+    let darkness = make_unique_item(.Belt, "Darkness Enthroned", "Fine Belt", 2i32, [], [], 1.0)
+    assert(item_socket_cap(item_db, darkness, false) == 2i32)
+
+    // fill_empty_item_sockets fills 2/2 legal armour runes on Cloak of Flame (socket_count=0 and socket_count=1).
+    let stage = make_stage(.Early, 8i32, false, 0.0, 0.0, .Some(50.0))
+    let sr0 = make_sim_res(true, 10.0, 10000.0, 0.0, [])
+
+    let out_0 = fill_empty_item_sockets(
+        item_db, econ_db, make_base_state([cof_0]), sr0, stage, 0u32,
+        |s| {
+            let bonus: f64 = 0.0
+            for it in s.items {
+                for a in it.augments {
+                    if str_eq_ci(a, "Desert Rune (Armour)") { bonus = bonus + 1.0 }
+                }
+            }
+            make_sim_res(true, 10.0 + bonus, 10000.0, 0.0, [])
+        },
+        |_s| { true },
+    )
+    assert(out_0.changed)
+    match get_item_clone(out_0.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 2u64)
+            assert(b_after.augment_ids.len() == 2u64)
+            assert(b_after.socket_count == 2i32)
+        }
+        .None => assert(false),
+    }
+
+    let out_1 = fill_empty_item_sockets(
+        item_db, econ_db, make_base_state([cof_1]), sr0, stage, 0u32,
+        |s| {
+            let bonus: f64 = 0.0
+            for it in s.items {
+                for a in it.augments {
+                    if str_eq_ci(a, "Desert Rune (Armour)") { bonus = bonus + 1.0 }
+                }
+            }
+            make_sim_res(true, 10.0 + bonus, 10000.0, 0.0, [])
+        },
+        |_s| { true },
+    )
+    assert(out_1.changed)
+    match get_item_clone(out_1.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 2u64)
+            assert(b_after.augment_ids.len() == 2u64)
+            assert(b_after.socket_count == 2i32)
         }
         .None => assert(false),
     }
