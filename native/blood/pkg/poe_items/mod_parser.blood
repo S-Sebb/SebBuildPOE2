@@ -1116,6 +1116,19 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
     }
 
     // 8. Life, Mana, Spirit & Regeneration
+    if std.text.contains(s, "spirit reservation efficiency") {
+        // Conditional per-Life reservation efficiency (e.g., Prism Guardian:
+        // "1% increased Spirit Reservation Efficiency of Buff Skills per 100 Maximum Life")
+        // must be checked before generic "maximum life" so it never emits STAT_LIFE_PCT
+        // or flat STAT_SPIRIT_RES_EFF; callers query parse_buff_spirit_res_eff_per_100_life().
+        if std.text.contains(s, "per ") && std.text.contains(s, "maximum life") {
+            return ops
+        }
+        if is_inc_or_red {
+            ops.push(ModOp.global(sebbuild.poe_types.STAT_SPIRIT_RES_EFF, signed_pct_val(s, v0)))
+            return ops
+        }
+    }
     if std.text.contains(s, "to maximum life") {
         ops.push(ModOp.global(sebbuild.poe_types.STAT_LIFE_FLAT, v0))
         return ops
@@ -1134,10 +1147,6 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
     }
     if std.text.contains(s, "to spirit") {
         ops.push(ModOp.global(sebbuild.poe_types.STAT_SPIRIT, v0))
-        return ops
-    }
-    if is_inc_or_red && std.text.contains(s, "spirit reservation efficiency") {
-        ops.push(ModOp.global(sebbuild.poe_types.STAT_SPIRIT_RES_EFF, signed_pct_val(s, v0)))
         return ops
     }
     if is_inc_or_red && std.text.contains(s, "spirit") && !std.text.contains(s, "reservation") {
@@ -1443,4 +1452,44 @@ pub fn parse_mod_line_tuples(line: str, is_weapon: bool, is_armour: bool) -> Vec
         out.push((op.is_local, op.stat_id, op.val))
     }
     out
+}
+
+priv fn buff_spirit_res_eff_per_100_life_from_line(raw: str) -> f64 {
+    let sum: f64 = 0.0
+    for sub in split_mod_lines(clean_mod_html(raw)) {
+        let s = sebbuild.poe_types.norm_key(sub)
+        if std.text.contains(s, "spirit reservation efficiency")
+            && std.text.contains(s, "buff")
+            && std.text.contains(s, "per ")
+            && std.text.contains(s, "maximum life") {
+            let nums = extract_numbers(s)
+            if nums.len() >= 2u64 && nums[1] > 0.0 {
+                sum = sum + signed_pct_val(s, nums[0]) * (100.0 / nums[1])
+            } else if nums.len() == 1u64 {
+                sum = sum + signed_pct_val(s, nums[0])
+            }
+        }
+    }
+    sum
+}
+
+// Extract conditional "% increased Spirit Reservation Efficiency of Buff Skills per 100 Maximum Life"
+// (e.g., Prism Guardian: data/poe2db_1.0/uniques_1.0.json:20943).
+pub fn parse_buff_spirit_res_eff_per_100_life(item: sebbuild.poe_types.LiteralItem) -> f64 {
+    let total: f64 = 0.0
+    for ln in item.unique_lines {
+        total = total + buff_spirit_res_eff_per_100_life_from_line(ln)
+    }
+    for a in item.affixes {
+        total = total + buff_spirit_res_eff_per_100_life_from_line(a.text)
+    }
+    for ln in item.implicit_lines_override {
+        total = total + buff_spirit_res_eff_per_100_life_from_line(ln)
+    }
+    if item.corrupted {
+        for ln in item.corrupted_implicit_lines {
+            total = total + buff_spirit_res_eff_per_100_life_from_line(ln)
+        }
+    }
+    total
 }

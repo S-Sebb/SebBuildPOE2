@@ -980,3 +980,161 @@ test "W16A-01 Golden Hoop fallback, integer-quantized base implicits, and socket
     assert sock_fin.socket_count >= 2i32
     assert sock_fin.augment_ids.len() == 2u64
 }
+
+test "W17A-02 Prism Guardian parses reservation efficiency without life pct or spirit double-count" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    let pg_line = "1% increased Spirit Reservation Efficiency of Buff Skills per 100 Maximum Life"
+    let pg_ops = parse_mod_line(pg_line, false, true)
+    assert pg_ops.len() == 0u64
+
+    // Unconditional Spirit Reservation Efficiency still parses normally
+    let flat_eff_ops = parse_mod_line("15% increased Spirit Reservation Efficiency", false, true)
+    assert flat_eff_ops.len() == 1u64
+    assert !flat_eff_ops[0].is_local && flat_eff_ops[0].stat_id == sebbuild.poe_types.STAT_SPIRIT_RES_EFF
+    assert std.f64.abs(flat_eff_ops[0].val - 15.0) < 1e-9
+
+    let pg_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Offhand1,
+        rarity: .Unique,
+        name: "Prism Guardian",
+        base_name: "Intricate Crest Shield",
+        ilvl: 82i32,
+        req_lv: 65i32,
+        quality: 20i32,
+        unique_lines: [
+            "175% increased Armour and Energy Shield",
+            "+50 to Spirit",
+            "+25 to Dexterity",
+            "+15% to all Elemental Resistances",
+            "1% increased Spirit Reservation Efficiency of Buff Skills per 100 Maximum Life",
+        ],
+    }
+    let pg_fin = finalize_item(db, mut pg_raw, 0i32, false)?
+    let st = pg_fin.global_stats.view_of()
+
+    // Never misparsed as increased maximum Life or flat Spirit Reservation Efficiency
+    assert find_stat_val(st, sebbuild.poe_types.STAT_LIFE_PCT) == 0.0
+    assert find_stat_val(st, sebbuild.poe_types.STAT_SPIRIT_RES_EFF) == 0.0
+    assert std.f64.abs(parse_buff_spirit_res_eff_per_100_life(pg_fin) - 1.0) < 1e-9
+
+    // Spirit appears once in global_stats[STAT_SPIRIT] and NOT duplicated in local.spirit
+    assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_SPIRIT) - 50.0) < 1e-9
+    assert std.f64.abs(pg_fin.local.spirit - 0.0) < 1e-9
+
+    // Check aggregate_loadout reports +50 Spirit (never +100)
+    let summary = aggregate_loadout(db, [pg_fin.clone()], 1u8, false, false, 0.0, false, false)?
+    assert std.f64.abs(summary.equipment_spirit - 50.0) < 1e-9
+
+    // Chober Chaber (+50 to Spirit) also stores Spirit in global_stats only
+    let cc_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Unique,
+        name: "Chober Chaber",
+        base_name: "Leaden Greathammer",
+        ilvl: 82i32,
+        req_lv: 33i32,
+        quality: 20i32,
+        unique_lines: [
+            "+100 Intelligence Requirement",
+            "Adds 60 to 105 Physical Damage",
+            "+90 to maximum Mana",
+            "+50 to Spirit",
+            "+2 to Level of all Minion Skills",
+        ],
+    }
+    let cc_fin = finalize_item(db, mut cc_raw, 0i32, false)?
+    assert std.f64.abs(find_stat_val(cc_fin.global_stats.view_of(), sebbuild.poe_types.STAT_SPIRIT) - 50.0) < 1e-9
+    assert std.f64.abs(cc_fin.local.spirit - 0.0) < 1e-9
+}
+
+test "W17A-02 Mageblood duplicate amplification preserved across finalize_item" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    // Helper checks including Sulphur's non-scaled "2.5 metres" radius
+    assert scale_mageblood_line("75% increased Critical Hit Chance", 1.4) == "105% increased Critical Hit Chance"
+    assert scale_mageblood_line("30% increased Skill Speed", 1.4) == "42% increased Skill Speed"
+    assert scale_mageblood_line("+45% to all Elemental Resistances", 1.4) == "+63% to all Elemental Resistances"
+    assert scale_mageblood_line(
+        "60% increased Damage, and makes the area within 2.5 metres of you Consecrated Ground while you're stationary",
+        1.4,
+    ) == "84% increased Damage, and makes the area within 2.5 metres of you Consecrated Ground while you're stationary"
+    assert scale_mageblood_line(
+        "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have",
+        1.4,
+    ) == "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have"
+
+    // Case 1: unscaled unique_lines + per-duplicate line (3 distinct -> 1 duplicate -> 1.4x)
+    let mb_unscaled = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: "Utility Belt",
+        ilvl: 82i32,
+        req_lv: 55i32,
+        quality: 0i32,
+        unique_lines: [
+            "75% increased Critical Hit Chance",
+            "30% increased Skill Speed",
+            "+45% to all Elemental Resistances",
+            "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have",
+        ],
+    }
+    let fin_u = finalize_item(db, mut mb_unscaled, 0i32, false)?
+    let st_u = fin_u.global_stats.view_of()
+    assert std.f64.abs(find_stat_val(st_u, sebbuild.poe_types.STAT_CRIT_CHANCE_INC) - 105.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st_u, sebbuild.poe_types.STAT_SKILL_SPEED) - 42.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st_u, sebbuild.poe_types.STAT_FIRE_RES) - 63.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st_u, sebbuild.poe_types.STAT_COLD_RES) - 63.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st_u, sebbuild.poe_types.STAT_LIGHT_RES) - 63.0) < 1e-6
+
+    // Case 2: already-scaled unique_lines + per-duplicate line must NOT double-scale (stays 1.4x)
+    let mb_scaled = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: "Utility Belt",
+        ilvl: 82i32,
+        req_lv: 55i32,
+        quality: 0i32,
+        unique_lines: [
+            "105% increased Critical Hit Chance",
+            "42% increased Skill Speed",
+            "+63% to all Elemental Resistances",
+            "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have",
+        ],
+    }
+    let fin_s = finalize_item(db, mut mb_scaled, 0i32, false)?
+    let st_s = fin_s.global_stats.view_of()
+    assert std.f64.abs(find_stat_val(st_s, sebbuild.poe_types.STAT_CRIT_CHANCE_INC) - 105.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st_s, sebbuild.poe_types.STAT_SKILL_SPEED) - 42.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st_s, sebbuild.poe_types.STAT_FIRE_RES) - 63.0) < 1e-6
+
+    // Case 3: direct "40% increased Effect of Legacy Flasks" phrasing with unscaled lines
+    let mb_direct = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: "Utility Belt",
+        ilvl: 82i32,
+        req_lv: 55i32,
+        quality: 0i32,
+        unique_lines: [
+            "Mageblood Legacy (Diamond): 75% increased Critical Hit Chance",
+            "Mageblood Legacy (Silver): 30% increased Skill Speed",
+            "40% increased Effect of Legacy Flasks",
+        ],
+    }
+    let fin_d = finalize_item(db, mut mb_direct, 0i32, false)?
+    let st_d = fin_d.global_stats.view_of()
+    assert std.f64.abs(find_stat_val(st_d, sebbuild.poe_types.STAT_CRIT_CHANCE_INC) - 105.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st_d, sebbuild.poe_types.STAT_SKILL_SPEED) - 42.0) < 1e-6
+
+    // Case 4: repeated finalize_item is idempotent
+    let mb_again = fin_u.clone()
+    let fin_u2 = finalize_item(db, mut mb_again, 0i32, false)?
+    let st_u2 = fin_u2.global_stats.view_of()
+    assert std.f64.abs(find_stat_val(st_u2, sebbuild.poe_types.STAT_CRIT_CHANCE_INC) - 105.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st_u2, sebbuild.poe_types.STAT_SKILL_SPEED) - 42.0) < 1e-6
+    assert std.f64.abs(find_stat_val(st_u2, sebbuild.poe_types.STAT_FIRE_RES) - 63.0) < 1e-6
+}

@@ -150,6 +150,127 @@ fn item_all_explicit_lines(item: sebbuild.poe_types.LiteralItem) -> Vec<str> {
     out
 }
 
+fn is_mageblood_effect_line(raw: str) -> bool {
+    let s = sebbuild.poe_types.norm_key(clean_mod_html(raw))
+    std.text.contains(s, "increased effect") &&
+        (std.text.contains(s, "mage's legac") || std.text.contains(s, "legacy flask"))
+}
+
+fn mageblood_legacy_base_value(s: str) -> Option<f64> {
+    // Priority-1 base values from data/poe2db_1.0/uniques_1.0.json:18236-18340.
+    if std.text.contains(s, "to chaos resistance") { return .Some(45.0) }
+    if std.text.contains(s, "to all elemental resistances") { return .Some(45.0) }
+    if std.text.contains(s, "increased critical hit chance") { return .Some(75.0) }
+    if std.text.contains(s, "increased rarity of items found") { return .Some(45.0) }
+    if std.text.contains(s, "to armour") { return .Some(2000.0) }
+    if std.text.contains(s, "increased armour") { return .Some(150.0) }
+    if std.text.contains(s, "to evasion rating") { return .Some(2000.0) }
+    if std.text.contains(s, "increased evasion rating") { return .Some(150.0) }
+    if std.text.contains(s, "increased movement speed") { return .Some(30.0) }
+    if std.text.contains(s, "increased skill speed") { return .Some(30.0) }
+    if std.text.contains(s, "increased damage") { return .Some(60.0) }
+    if std.text.contains(s, "to fire resistance") && std.text.contains(s, "maximum fire resistance") { return .Some(60.0) }
+    if std.text.contains(s, "to cold resistance") && std.text.contains(s, "maximum cold resistance") { return .Some(60.0) }
+    if std.text.contains(s, "to lightning resistance") && std.text.contains(s, "maximum lightning resistance") { return .Some(60.0) }
+    .None
+}
+
+fn is_metre_unit_after(line: str, pos: u64) -> bool {
+    let n = line.len()
+    let j = pos
+    while j < n && is_ascii_space(line.byte(j)) {
+        j = j + 1u64
+    }
+    let tail = sebbuild.poe_types.norm_key(str_slice_ascii(line, j, if j + 6u64 < n { j + 6u64 } else { n }))
+    std.text.starts_with(tail, "metre") || std.text.starts_with(tail, "meter")
+}
+
+pub fn scale_mageblood_line(line: str, mult: f64) -> str {
+    if std.f64.abs(mult - 1.0) < 1e-9 || line.len() == 0u64 || is_mageblood_effect_line(line) {
+        return line.clone()
+    }
+    let n = line.len()
+    let out = std.bytes.Bytes.with_capacity(n + 16u64)
+    let i = 0u64
+    while i < n {
+        let b = line.byte(i)
+        if is_ascii_digit(b) {
+            match parse_number_at(line, i) {
+                .Some((num, next_i)) => {
+                    if is_metre_unit_after(line, next_i) {
+                        for k in i..next_i {
+                            out.push_byte(line.byte(k))
+                        }
+                    } else {
+                        let scaled = sebbuild.poe_types.lua_round_dec(num * mult, 4i32)
+                        let txt = format_mod_value(scaled)
+                        for k in 0u64..txt.len() {
+                            out.push_byte(txt.byte(k))
+                        }
+                    }
+                    i = next_i
+                }
+                .None => {
+                    out.push_byte(b)
+                    i = i + 1u64
+                }
+            }
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? line.clone()
+}
+
+fn mageblood_effective_mult(unique_lines: [str]) -> f64 {
+    let eff_pct: f64 = 0.0
+    let has_effect_line = false
+    let per_duplicate = false
+    let n_legacy = 0i32
+    let already_scaled = false
+
+    for ln in unique_lines {
+        for sub in split_mod_lines(ln) {
+            let s = sebbuild.poe_types.norm_key(clean_mod_html(sub))
+            if is_mageblood_effect_line(sub) {
+                let nums = extract_numbers(s)
+                if nums.len() > 0u64 && nums[0] > 0.0 {
+                    eff_pct = nums[0]
+                    has_effect_line = true
+                    if std.text.contains(s, "per duplicate") {
+                        per_duplicate = true
+                    }
+                }
+            } else {
+                let nums = extract_numbers(s)
+                if nums.len() > 0u64 {
+                    n_legacy = n_legacy + 1i32
+                    match mageblood_legacy_base_value(s) {
+                        .Some(base_v) => {
+                            if std.f64.abs(nums[0] - base_v) > 1e-4 {
+                                already_scaled = true
+                            }
+                        }
+                        .None => {}
+                    }
+                }
+            }
+        }
+    }
+
+    if !has_effect_line || eff_pct <= 0.0 || already_scaled {
+        return 1.0
+    }
+    if per_duplicate {
+        let raw_dups = 4i32 - n_legacy
+        let n_dups = if raw_dups < 0i32 { 0i32 } else if raw_dups > 3i32 { 3i32 } else { raw_dups }
+        1.0 + n_dups.to_f64() * (eff_pct / 100.0)
+    } else {
+        1.0 + eff_pct / 100.0
+    }
+}
+
 fn collect_stat_deltas_from_dense(vals: [f64]) -> Vec<sebbuild.poe_types.StatDelta> {
     let out = Vec.new<sebbuild.poe_types.StatDelta>()
     for i in 0u64..vals.len() {
@@ -532,10 +653,30 @@ pub fn finalize_item(
 
     // All explicit lines (affixes + unique_lines)
     let explicit_lines = item_all_explicit_lines(item)
-    for ln in explicit_lines {
-        flags = flags | detect_item_flags_from_line(ln)
-        for op in parse_mod_line(ln, is_weapon, is_armour) {
-            if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+    let is_mageblood = sebbuild.poe_types.norm_key(item.name) == "mageblood"
+    let mb_mult: f64 = if is_mageblood { mageblood_effective_mult(item.unique_lines.view_of()) } else { 1.0 }
+    for a in item.affixes {
+        for ln in split_mod_lines(a.text) {
+            flags = flags | detect_item_flags_from_line(ln)
+            for op in parse_mod_line(ln, is_weapon, is_armour) {
+                if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+            }
+        }
+    }
+    for raw_ln in item.unique_lines {
+        for ln in split_mod_lines(raw_ln) {
+            if is_mageblood && is_mageblood_effect_line(ln) {
+                continue
+            }
+            let eff_ln = if is_mageblood && std.f64.abs(mb_mult - 1.0) >= 1e-9 {
+                scale_mageblood_line(ln, mb_mult)
+            } else {
+                ln.clone()
+            }
+            flags = flags | detect_item_flags_from_line(eff_ln)
+            for op in parse_mod_line(eff_ln, is_weapon, is_armour) {
+                if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+            }
         }
     }
 
@@ -834,7 +975,10 @@ pub fn finalize_item(
         local_out.block_pct = blk
         local_out.ms_pen = base.base_ms_pen
     }
-    local_out.spirit = glob[sebbuild.poe_types.STAT_SPIRIT.to_u64()] + loc.spirit_flat
+    // Keep global +N to Spirit (affixes, uniques, per-socket Spirit) strictly in
+    // global_stats[STAT_SPIRIT] so downstream consumers that sum both global_stats
+    // and local.spirit (resolve_stats.blood, poe_opt_repairs) never double-count.
+    local_out.spirit = loc.spirit_flat
 
     if base.item_class == "Mana Flasks" && (flags & FLAG_LAVIANGAS_SPIRITS) != 0u64 {
         let red_val: f64 = glob[sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT.to_u64()]
