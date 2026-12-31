@@ -2078,7 +2078,7 @@ fn run_final_repairs_phase(
         { sl, it, keep_iir => resynth_rare_for_ehp(world.items, stage, ci_ehp, sl, it, keep_iir) },
     )
     evals = evals + r_ehp.evals.to_u64()
-    if r_ehp.changed {
+    if r_ehp.changed && (!cur_res.legal || r_ehp.sim.legal) {
         cur_st = r_ehp.state
         cur_res = r_ehp.sim
         passes_changed = passes_changed + 1i32
@@ -2171,7 +2171,7 @@ fn run_final_repairs_phase(
         { _s => [] },
     )
     evals = evals + r_iir.evals.to_u64()
-    if r_iir.changed {
+    if r_iir.changed && (!cur_res.legal || r_iir.sim.legal) {
         let prev_gut_iir = match prev_opt {
             .Some(pr) => !is_dual_dps_regression(cur_res, pr.sim.boss_dps, pr.sim.clear_dps, 0.85)
                 && is_dual_dps_regression(r_iir.sim, pr.sim.boss_dps, pr.sim.clear_dps, 0.85),
@@ -2736,7 +2736,316 @@ fn run_final_repairs_phase(
         }
     }
 
+    // 5g. Self-drain / ES-drain sustain repair: when Boss/Clear/Expedition fails self_drain_ok
+    // (e.g., Soul Tether 5% max ES/s drain outgrowing excess life leech, or a self-draining unique),
+    // try replacing each equipped non-weapon/non-flask/non-charm Unique with a synthesized stage Rare
+    // (replanning travel attributes & resistances so losing e.g. +30 INT doesn't block legality).
+    if !cur_res.boss_timeline.self_drain_ok
+        || !cur_res.clear_timeline.self_drain_ok
+        || !cur_res.exp_timeline.self_drain_ok
+    {
+        let (sd_st, sd_res, sd_chg, sd_ev) = run_self_drain_unique_repair_pass(
+            world, bundle, spec, stage, archetype, weapon_style, cfg, prev_opt, target_ele, flux_pool.view_of(), cur_st, cur_res,
+        )
+        evals = evals + sd_ev
+        if sd_chg {
+            cur_st = sd_st
+            cur_res = sd_res
+            passes_changed = passes_changed + 1i32
+        }
+    }
+
     (cur_st, cur_res, passes_changed, evals)
+}
+
+priv fn eval_self_drain_replacement_item(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    archetype: str,
+    weapon_style: str,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    target_ele: f64,
+    flux_pool: [sebbuild.poe_gear_synth.AffixCand],
+    cur_st: sebbuild.poe_types.BuildState,
+    it_i: u64,
+    rep_item: sebbuild.poe_types.LiteralItem,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
+    let evals = 0u64
+    let cand = clone_build_state(cur_st)
+    cand.items[it_i] = sebbuild.poe_gear_synth.clone_literal_item(rep_item)
+    let ci_cand_sd = is_ci_active(cand)
+    let rune_cfg_sd = sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
+        archetype: archetype.clone(),
+        rune_profile: "balanced",
+        weapon_style: weapon_style.clone(),
+        ci_es_mode: ci_cand_sd,
+        es_hybrid_mode: archetype == "ev_es" && !ci_cand_sd,
+    }
+    sebbuild.poe_opt_gear_assembly.apply_stage_runes(
+        mut cand.items, world.items, world.catalog, world.economy, stage, rune_cfg_sd,
+    )
+    let prev_st_sd: Option<sebbuild.poe_types.BuildState> = match prev_opt {
+        .Some(pr) => .Some(pr.state.clone()),
+        .None => .None,
+    }
+    let cand_tr = match replan_travel_for_state(world, bundle.csr, spec, stage, cfg, prev_st_sd, cand) {
+        .Some((tr_st, _)) => tr_st,
+        .None => cand,
+    }
+    let r_fin = eval_state(world, spec, stage, cand_tr)
+    evals = evals + 1u64
+    let cand_fin = cand_tr
+    if !r_fin.legal && !stage.is_campaign() {
+        let res_cfg_sd = sebbuild.poe_opt_repairs.ResRepairConfig {
+            base_target_res: if target_ele > 0.0 { target_ele } else { 75.0 },
+        }
+        let rr_sd = sebbuild.poe_opt_repairs.repair_late_resistances(
+            world.items, world.economy, cand_fin, r_fin, stage, res_cfg_sd, 0u32, flux_pool,
+            { s => eval_state(world, spec, stage, s) },
+            { sl, it2, stat, tags => rebuild_rare_for_res(world.items, stage, ci_cand_sd, sl, it2, stat, tags) },
+        )
+        evals = evals + rr_sd.evals.to_u64()
+        if rr_sd.changed && (rr_sd.sim.legal || rr_sd.sim.legality_errors.len() < r_fin.legality_errors.len()) {
+            cand_fin = rr_sd.state
+            r_fin = rr_sd.sim
+        }
+    }
+    (cand_fin, r_fin, evals)
+}
+
+priv fn try_replace_self_drain_unique_slot(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    archetype: str,
+    weapon_style: str,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    target_ele: f64,
+    flux_pool: [sebbuild.poe_gear_synth.AffixCand],
+    cur_st: sebbuild.poe_types.BuildState,
+    it_i: u64,
+) -> Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64)> {
+    let it = cur_st.items[it_i]
+    let ci_sd = is_ci_active(cur_st)
+    let cands = Vec.new<sebbuild.poe_types.LiteralItem>()
+    // 1. Previous stage's item in the same slot (cheap, budget-safe, battle-tested).
+    match prev_opt {
+        .Some(pr) => {
+            if sebbuild.poe_opt_repairs.get_item_clone(pr.state.items.view_of(), it.slot) is .Some(prev_it) {
+                if prev_it.rarity != .Unique || prev_it.name != it.name {
+                    cands.push(prev_it)
+                }
+            }
+        },
+        .None => (),
+    }
+    // 2. Synthesized EHP rare in the same slot.
+    if resynth_rare_for_ehp(world.items, stage, ci_sd, it.slot, it, stage.min_item_rarity > 0.0) is .Some(rare_ehp) {
+        cands.push(rare_ehp)
+    }
+    // 3. Budget-friendly resistance/life rare in the same slot.
+    if rebuild_rare_for_res(world.items, stage, ci_sd, it.slot, it, sebbuild.poe_types.STAT_FIRE_RES, []) is .Some(rare_res) {
+        cands.push(rare_res)
+    }
+    // 4. Clean rare fallback on a valid stage base if the unique's base failed synthesis.
+    if cands.is_empty() {
+        let base_nm = match it.slot {
+            .Belt => "Fine Belt",
+            .Amulet => "Solar Amulet",
+            .Ring1 | .Ring2 => "Prismatic Ring",
+            _ => it.base_name.clone(),
+        }
+        let dummy = sebbuild.poe_gear_synth.clone_literal_item(it)
+        dummy.base_name = base_nm
+        if resynth_rare_for_ehp(world.items, stage, ci_sd, it.slot, dummy, false) is .Some(fb_rare) {
+            cands.push(fb_rare)
+        }
+    }
+    if cands.is_empty() {
+        return .None
+    }
+    let evals = 0u64
+    let best_opt: Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> = .None
+    for ci in 0u64..cands.len() {
+        let (cst, cres, cev) = eval_self_drain_replacement_item(
+            world, bundle, spec, stage, archetype, weapon_style, cfg, prev_opt, target_ele, flux_pool,
+            cur_st, it_i, sebbuild.poe_gear_synth.clone_literal_item(cands[ci]),
+        )
+        evals = evals + cev
+        let take = match best_opt {
+            .None => true,
+            .Some((_, br)) => {
+                if cres.legal && !br.legal {
+                    true
+                } else if !cres.legal && br.legal {
+                    false
+                } else if cres.legal && br.legal {
+                    cres.objective > br.objective + 1e-7
+                } else {
+                    cres.legality_errors.len() < br.legality_errors.len()
+                        || (cres.legality_errors.len() == br.legality_errors.len() && cres.objective > br.objective + 1e-7)
+                }
+            },
+        }
+        if take {
+            best_opt = .Some((cst, cres))
+        }
+    }
+    match best_opt {
+        .Some((bst, bres)) => .Some((bst, bres, evals)),
+        .None => .None,
+    }
+}
+
+priv fn run_self_drain_unique_repair_pass(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    archetype: str,
+    weapon_style: str,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    target_ele: f64,
+    flux_pool: [sebbuild.poe_gear_synth.AffixCand],
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
+    let best_sd_st = clone_build_state(in_st)
+    let best_sd_res = clone_sim_result(in_res)
+    let sd_improved = false
+    let evals = 0u64
+    // Pass A: Try socketing Life Leech III / II / I onto the primary skill whose timeline fails
+    // self_drain_ok (e.g., Soul Tether excess life leech -> ES on Clear/Expedition or Boss).
+    let leech_sups: [str; 3] = ["Life Leech III", "Life Leech II", "Life Leech I"]
+    let want_boss_sd = !best_sd_res.boss_timeline.self_drain_ok || !best_sd_res.boss_timeline.life_ok
+    let want_clear_sd = !best_sd_res.clear_timeline.self_drain_ok
+        || !best_sd_res.clear_timeline.life_ok
+        || !best_sd_res.exp_timeline.self_drain_ok
+        || !best_sd_res.exp_timeline.life_ok
+    let max_sups_sd = if stage.max_links > 1i32 { (stage.max_links - 1i32).to_u64() } else { 0u64 }
+    for ski in 0u64..in_st.skills.len() {
+        let sk = in_st.skills[ski]
+        if !sk.enabled { continue }
+        let is_boss_p = sebbuild.poe_types.norm_key(sk.name) == sebbuild.poe_types.norm_key(in_st.primary_boss_skill)
+        let is_clear_p = sebbuild.poe_types.norm_key(sk.name) == sebbuild.poe_types.norm_key(in_st.primary_clear_skill)
+        if !((want_boss_sd && is_boss_p) || (want_clear_sd && is_clear_p)) { continue }
+        let .Some(host_id) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, sk) else { continue }
+        for ls_name in leech_sups {
+            let .Some(ls_id) = sebbuild.poe_gems.get_support_by_name(world.gems, ls_name) else { continue }
+            if ls_id.to_u64() >= world.gems.supports.len() { continue }
+            let ls_def = world.gems.supports[ls_id.to_u64()]
+            if !ls_def.obtainable_in_101
+                || ls_def.req_level.to_i32() > stage.char_lv
+                || (stage.max_support_tier > 0i32 && ls_def.tier.to_i32() > stage.max_support_tier)
+                || (ls_def.is_lineage && !stage.allow_lineage)
+            {
+                continue
+            }
+            let already_has = for cur_s in sk.supports.view_of() {
+                if cur_s == ls_name { break true }
+            } else { false }
+            if already_has { continue }
+            let n_cur = sk.supports.len()
+            let slots_to_try = if n_cur < max_sups_sd { n_cur + 1u64 } else { n_cur }
+            for slot_i in 0u64..slots_to_try {
+                let cand = clone_build_state(in_st)
+                if slot_i < n_cur {
+                    cand.skills[ski].supports[slot_i] = ls_name.clone()
+                } else {
+                    cand.skills[ski].supports.push(ls_name.clone())
+                }
+                let cand_ids = Vec.with_capacity<u16>(cand.skills[ski].supports.len())
+                let all_res = true
+                for sn in cand.skills[ski].supports.view_of() {
+                    match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
+                        .Some(sid2) => cand_ids.push(sid2),
+                        .None => { all_res = false },
+                    }
+                }
+                if !all_res { continue }
+                cand.skills[ski].support_ids = cand_ids
+                if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, cand.skills[ski].support_ids.view_of()).ok {
+                    continue
+                }
+                let r_ls = eval_state(world, spec, stage, cand)
+                evals = evals + 1u64
+                let r_sd_ok = r_ls.boss_timeline.self_drain_ok
+                    && r_ls.clear_timeline.self_drain_ok
+                    && r_ls.exp_timeline.self_drain_ok
+                let b_sd_ok = best_sd_res.boss_timeline.self_drain_ok
+                    && best_sd_res.clear_timeline.self_drain_ok
+                    && best_sd_res.exp_timeline.self_drain_ok
+                let better = if r_ls.legal && !best_sd_res.legal {
+                    true
+                } else if !r_ls.legal && best_sd_res.legal {
+                    false
+                } else if r_ls.legal && best_sd_res.legal {
+                    r_ls.objective > best_sd_res.objective + 1e-7
+                } else if r_sd_ok && !b_sd_ok && r_ls.legality_errors.len() <= best_sd_res.legality_errors.len() {
+                    true
+                } else if r_ls.legality_errors.len() < best_sd_res.legality_errors.len() {
+                    true
+                } else {
+                    false
+                }
+                if better {
+                    best_sd_st = cand
+                    best_sd_res = r_ls
+                    sd_improved = true
+                }
+            }
+        }
+    }
+
+    // Pass B: Try replacing each equipped non-weapon/non-flask/non-charm Unique with a Rare.
+    for it_i in 0u64..in_st.items.len() {
+        let it = in_st.items[it_i]
+        if it.rarity != .Unique { continue }
+        if it.slot == .Weapon1 || it.slot == .Offhand1
+            || it.slot == .Weapon2 || it.slot == .Offhand2
+            || it.slot == .Weapon3 || it.slot == .Offhand3
+            || it.slot == .LifeFlask1 || it.slot == .ManaFlask1
+            || it.slot == .Charm1 || it.slot == .Charm2 || it.slot == .Charm3
+        {
+            continue
+        }
+        if try_replace_self_drain_unique_slot(
+            world, bundle, spec, stage, archetype, weapon_style, cfg, prev_opt, target_ele, flux_pool, in_st, it_i,
+        ) is .Some((cand_fin, r_fin, ev_i)) {
+            evals = evals + ev_i
+            let r_sd_ok = r_fin.boss_timeline.self_drain_ok
+                && r_fin.clear_timeline.self_drain_ok
+                && r_fin.exp_timeline.self_drain_ok
+            let b_sd_ok = best_sd_res.boss_timeline.self_drain_ok
+                && best_sd_res.clear_timeline.self_drain_ok
+                && best_sd_res.exp_timeline.self_drain_ok
+            let better = if r_fin.legal && !best_sd_res.legal {
+                true
+            } else if !r_fin.legal && best_sd_res.legal {
+                false
+            } else if r_fin.legal && best_sd_res.legal {
+                r_fin.objective > best_sd_res.objective + 1e-7
+            } else if r_sd_ok && !b_sd_ok && r_fin.legality_errors.len() <= best_sd_res.legality_errors.len() {
+                true
+            } else if r_fin.legality_errors.len() < best_sd_res.legality_errors.len() {
+                true
+            } else {
+                false
+            }
+            if better {
+                best_sd_st = cand_fin
+                best_sd_res = r_fin
+                sd_improved = true
+            }
+        }
+    }
+    (best_sd_st, best_sd_res, sd_improved, evals)
 }
 
 // ---------------------------------------------------------------------------
@@ -9718,6 +10027,43 @@ pub fn optimize_stage_with_meta(
                 },
                 _ => (),
             }
+        }
+    }
+
+    // Final legality safety guard: if post-Phase-5 canonicalization / passive refill broke
+    // self_drain_ok (e.g., Soul Tether ES drain after ES/item finalization) or legality,
+    // try repairing self-draining uniques first, then fall back to best_legal_st.
+    if !out_res.legal
+        && (!out_res.boss_timeline.self_drain_ok
+            || !out_res.clear_timeline.self_drain_ok
+            || !out_res.exp_timeline.self_drain_ok)
+    {
+        let target_ele_fin = sebbuild.poe_sim_defense.stage_target_ele_res_floor(stage)
+        let flux_fin = build_flux_res_suffix_pool(world.items, stage)
+        let (sd_st, sd_res, sd_chg, sd_ev) = run_self_drain_unique_repair_pass(
+            world, bundle, spec, stage, arch, wstyle, cfg, prev_opt, target_ele_fin, flux_fin.view_of(), out_st, out_res,
+        )
+        total_evals = total_evals + sd_ev
+        if sd_chg && (sd_res.legal || sd_res.legality_errors.len() < out_res.legality_errors.len()) {
+            out_st = sd_st
+            out_res = sd_res
+            post_p7_mutated = true
+        }
+    }
+    if !out_res.legal {
+        match (best_legal_st.clone(), best_legal_res.clone()) {
+            (.Some(bs), .Some(br)) => {
+                if br.legal && !respec_exceeded_with_csr(prev_opt, stage, bs, bundle.csr) {
+                    let chk_br = eval_state(world, spec, stage, bs)
+                    total_evals = total_evals + 1u64
+                    if chk_br.legal {
+                        out_st = clone_build_state(bs)
+                        out_res = chk_br
+                        post_p7_mutated = true
+                    }
+                }
+            },
+            _ => (),
         }
     }
 
