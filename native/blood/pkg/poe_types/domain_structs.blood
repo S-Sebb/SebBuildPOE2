@@ -418,6 +418,7 @@ pub struct BuildState {
     pub lucid_dreaming_color: str = "",
     pub threads_of_chaos_ele: str = "",
     pub assume_surrounded: bool = false,
+    pub asc_choices: Vec<(i32, i32)> = [],
 }
 
 pub struct ResolvedWeaponSetStats {
@@ -481,6 +482,9 @@ pub struct TimelineReport {
     pub ignite_uptime: f64,
     pub bleed_uptime: f64,
     pub blind_uptime: f64,
+    pub life_ok: bool = true,
+    pub self_drain_ok: bool = true,
+    pub es_cost_ok: bool = true,
 }
 
 @derive(Eq)
@@ -620,6 +624,15 @@ pub struct UnifiedStageResult {
     pub support_audit_complete: bool = false,
     pub pob_ehp_ws1: f64 = 0.0,
     pub pob_ehp_ws2: f64 = 0.0,
+    pub checked_passive_1for1: i32 = 0i32,
+    pub checked_support_1swap: i32 = 0i32,
+    pub checked_support_2swap: i32 = 0i32,
+    pub checked_discrete: i32 = 0i32,
+    pub discrete_audit_complete: bool = false,
+    pub support_2swap_audit_complete: bool = false,
+    pub selected_armour_archetype: str = "",
+    pub ws_point_cap: i32 = 0i32,
+    pub pob_ehp_status: str = "",
 }
 
 pub struct UnifiedBuildResults {
