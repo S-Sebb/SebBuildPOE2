@@ -3419,3 +3419,289 @@ test "W24C-02: Charged Slash projectile gate and has_ancestral_boost dead-node f
         }
     }
 }
+
+test "W25B-04: full-bar primary skill replacement keeps slot count within 9/9 cap" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec_a = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let stg = match sebbuild.poe_specs.find_stage_by_num(spec_a, 8i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let make_eq: fn(str, str) -> sebbuild.poe_types.EquippedSkill = { nm: str, role: str =>
+            sebbuild.poe_types.EquippedSkill {
+                name: nm.clone(), role: role.clone(), enabled: true, weapon_sets_mask: 3u8, supports: [],
+            }
+        }
+        // Case A: Distinct boss primary on a 9/9 bar -> replaced in place, slots stay 9.
+        let st_sep = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: stg.stage_num, stage_name: stg.name.clone(),
+            char_lv: stg.char_lv, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [],
+            skills: [
+                make_eq("Cleave", "primary_boss"),
+                make_eq("Cyclone", "primary_clear"),
+                make_eq("Herald of Ash", "utility"),
+                make_eq("Gladiator's Prowess", "utility"),
+                make_eq("Sand Scour", "utility"),
+                make_eq("Banner of War", "utility"),
+                make_eq("Ancestral Cry", "utility"),
+                make_eq("Skill Seven", "utility"),
+                make_eq("Skill Eight", "utility"),
+            ],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Cleave", primary_clear_skill: "Cyclone", asc_choices: [],
+        }
+        assert sebbuild.poe_opt_skills_spirit.skill_slots_used(st_sep.skills.view_of()) == 9i32
+        let new_sk = world.gems.skills[0u64].clone()
+        new_sk.name = "Earthshatter"
+        new_sk.is_attack = true
+        let (cand_a, t_idx_a, ok_a) = prepare_primary_skill_probe_candidate(
+            world, stg, st_sep, new_sk, true, 3u8, 20i32, false, false, false, -1i32,
+        )
+        assert ok_a
+        assert sebbuild.poe_opt_skills_spirit.skill_slots_used(cand_a.skills.view_of()) == 9i32
+        assert !cand_a.skills[0u64].enabled
+        assert cand_a.skills[t_idx_a].name == "Earthshatter"
+        assert cand_a.primary_boss_skill == "Earthshatter"
+        assert cand_a.primary_clear_skill == "Cyclone"
+
+        // Case B: Splitting a `both` primary on a 9/9 bar disables cached_drop_idx (slot 7).
+        let st_both = clone_build_state(st_sep)
+        st_both.skills[0u64].role = "both"
+        st_both.skills[1u64].name = "Other Util"
+        st_both.skills[1u64].role = "utility"
+        st_both.primary_clear_skill = "Cleave"
+        let (cand_b, t_idx_b, ok_b) = prepare_primary_skill_probe_candidate(
+            world, stg, st_both, new_sk, true, 3u8, 20i32, false, false, false, 7i32,
+        )
+        assert ok_b
+        assert sebbuild.poe_opt_skills_spirit.skill_slots_used(cand_b.skills.view_of()) == 9i32
+        assert cand_b.skills[0u64].enabled
+        assert cand_b.skills[0u64].role == "primary_clear"
+        assert !cand_b.skills[7u64].enabled
+        assert cand_b.skills[t_idx_b].name == "Earthshatter"
+        assert cand_b.primary_boss_skill == "Earthshatter"
+        assert cand_b.primary_clear_skill == "Cleave"
+    }
+}
+
+test "W25B-04: WS3 equipped check, cert invalidation, and EHP continuity ratios" {
+    let st_empty_ws3 = sebbuild.poe_types.BuildState {
+        build_id: "maa_sword", stage_num: 4i32, stage_name: "Act 4",
+        char_lv: 48i32, class_name: "Duelist", ascendancy: "Master at Arms",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [100i32],
+        asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [sebbuild.poe_types.LiteralItem { slot: .Offhand3, rarity: .Rare, name: "", base_name: "Bronze Buckler" }],
+        skills: [], jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+    }
+    assert stage_has_ws3(st_empty_ws3)
+    assert !has_equipped_weapon3(st_empty_ws3)
+
+    let st_with_w3 = clone_build_state(st_empty_ws3)
+    st_with_w3.items.push(sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Rare, name: "", base_name: "Steel Sword" })
+    assert has_equipped_weapon3(st_with_w3)
+
+    // Certification invalidation clears every flag and prevents false local optimum certification.
+    let p_ok = true
+    let s_ok = true
+    let s2_ok = true
+    let d_ok = true
+    let d_set = true
+    invalidate_all_p7_cert_flags(mut p_ok, mut s_ok, mut s2_ok, mut d_ok, mut d_set)
+    assert !p_ok
+    assert !s_ok
+    assert !s2_ok
+    assert !d_ok
+    assert !d_set
+    assert !compute_is_provably_local_optimum(p_ok, s_ok, d_ok, s2_ok, false)
+
+    // EHP continuity thresholds: 0.98 campaign, 0.95 Early/Mid, 0.0 Late/Chase.
+    let spec_r = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+        .Some(s) => s,
+        .None => { assert false; return },
+    }
+    let s6 = match sebbuild.poe_specs.find_stage_by_num(spec_r, 6i32) { .Some(s) => s, .None => { assert false; return } }
+    let s7 = match sebbuild.poe_specs.find_stage_by_num(spec_r, 7i32) { .Some(s) => s, .None => { assert false; return } }
+    let s8 = match sebbuild.poe_specs.find_stage_by_num(spec_r, 8i32) { .Some(s) => s, .None => { assert false; return } }
+    let s9 = match sebbuild.poe_specs.find_stage_by_num(spec_r, 9i32) { .Some(s) => s, .None => { assert false; return } }
+    let s10 = match sebbuild.poe_specs.find_stage_by_num(spec_r, 10i32) { .Some(s) => s, .None => { assert false; return } }
+    assert ehp_continuity_ratio_for_stage(s6) == 0.98
+    assert ehp_continuity_ratio_for_stage(s7) == 0.95
+    assert ehp_continuity_ratio_for_stage(s8) == 0.95
+    assert ehp_continuity_ratio_for_stage(s9) == 0.0
+    assert ehp_continuity_ratio_for_stage(s10) == 0.0
+}
+
+test "W25B-04: build_dead_arch_flags_for_state wires quiver, pin, poison, shield, fragment, and excludes Kaom's Blessing 3663" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let chayula_spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let maa_spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let monk_b = world.tree_bundle_for_class(chayula_spec.class_name)
+        let monk_kw = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, monk_b, chayula_spec.class_name)
+        let duelist_b = world.tree_bundle_for_class(maa_spec.class_name)
+        let duelist_kw = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, duelist_b, maa_spec.class_name)
+
+        // 1. Chayula Dagger baseline: no quiver, no pin, no poison, no fragment, no shield, no ancestral boost.
+        let st_ch = sebbuild.poe_types.BuildState {
+            build_id: "chayula_dagger", stage_num: 1i32, stage_name: "Act 1",
+            char_lv: 20i32, class_name: "Monk", ascendancy: "Acolyte of Chayula",
+            shared_nodes: [3663i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "", base_name: "Short Bow" }],
+            skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let f_ch = build_dead_arch_flags_for_state(world, chayula_spec, st_ch)
+        assert !f_ch.has_quiver
+        assert !f_ch.has_pin
+        assert !f_ch.has_poison
+        assert !f_ch.has_fragment
+        assert !f_ch.has_shield
+        assert !f_ch.has_ancestral_boost
+        let d_ch = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(monk_kw, f_ch)
+        for pn in [44239i32, 55270i32, 60083i32, 32094i32] {
+            match monk_b.raw_id_to_idx.lookup(pn) {
+                .Some(idx) => assert is_dead_idx(d_ch, idx),
+                .None => (),
+            }
+        }
+
+        // Equipping quiver + enabling Fragment skill + Pin support + Ancestral Cry flips those flags true.
+        let st_ch_on = clone_build_state(st_ch)
+        st_ch_on.items.push(sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "", base_name: "Broadhead Quiver" })
+        st_ch_on.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Ice Fragments", role: "primary_clear", enabled: true, weapon_sets_mask: 3u8, supports: ["Pin"],
+        })
+        st_ch_on.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Ancestral Cry", role: "utility", enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        let f_ch_on = build_dead_arch_flags_for_state(world, chayula_spec, st_ch_on)
+        assert f_ch_on.has_quiver
+        assert f_ch_on.has_pin
+        assert f_ch_on.has_fragment
+        assert f_ch_on.has_ancestral_boost
+        assert !f_ch_on.has_shield
+        assert !f_ch_on.has_poison
+
+        // 2. MAA 2H Sword baseline: no shield, no poison, no fragment -> prunes 26565/40024/2091/32094 and 57039/11037/14572.
+        let st_maa = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 1i32, stage_name: "Act 1",
+            char_lv: 20i32, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "", base_name: "Longsword" }],
+            skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let f_maa = build_dead_arch_flags_for_state(world, maa_spec, st_maa)
+        assert !f_maa.has_shield
+        assert !f_maa.has_poison
+        assert !f_maa.has_fragment
+        let d_maa = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(duelist_kw, f_maa)
+        for pn in [26565i32, 40024i32, 2091i32, 32094i32, 57039i32, 11037i32, 14572i32] {
+            match duelist_b.raw_id_to_idx.lookup(pn) {
+                .Some(idx) => assert is_dead_idx(d_maa, idx),
+                .None => (),
+            }
+        }
+
+        // Adding a Buckler + STAT_POISON_CHANCE_PCT item turns has_shield & has_poison on.
+        let st_maa_on = clone_build_state(st_maa)
+        st_maa_on.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Offhand1,
+            rarity: .Rare,
+            name: "",
+            base_name: "Plated Buckler",
+            global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_POISON_CHANCE_PCT, val: 25.0 }],
+        })
+        let f_maa_on = build_dead_arch_flags_for_state(world, maa_spec, st_maa_on)
+        assert f_maa_on.has_shield
+        assert f_maa_on.has_poison
+    }
+}
+
+test "W25B-04: try_two_leaf_release_refill releases 2 leaves and fills hygiene-clean nodes without dead archetype leaves" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+        let ci_incompat = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx)
+        let ci_idx = match bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+            .Some(i) => i,
+            .None => -1i32,
+        }
+        let stg = match sebbuild.poe_specs.find_stage_by_num(spec, 1i32) {
+            .Some(s) => s.clone(),
+            .None => { assert false; return },
+        }
+        stg.min_pob_ehp = 0.0
+        stg.min_fun_criteria = 0i32
+        stg.min_chaos_res_pct = -100.0
+        stg.min_item_rarity = 0.0
+        stg.max_respec_from_prev = .None
+        // Start from Duelist root's two adjacent nodes (leaves) with budget = 3.
+        let r_idx = bundle.csr.root_idx
+        let b0 = bundle.csr.adj_off[r_idx.to_u64()].to_u64()
+        let e0 = bundle.csr.adj_off[r_idx.to_u64() + 1u64].to_u64()
+        let seed_sh = Vec.new<i32>()
+        for ei in b0..e0 {
+            if seed_sh.len() >= 2u64 { break }
+            let nb = bundle.csr.adj_dst[ei]
+            let nb_raw = csr_raw_id_safe(bundle.csr, nb)
+            if nb_raw >= 0i32 { seed_sh.push(nb_raw) }
+        }
+        let st0 = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 1i32, stage_name: "Act 1",
+            char_lv: stg.char_lv, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: seed_sh, ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [], skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        let r0 = eval_state(world, spec, stg, st0)
+        let dead_flags = build_dead_arch_flags_for_state(world, spec, st0)
+        let dead_arch = sebbuild.poe_types.BitSet88.or_with(
+            sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags),
+            sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
+        )
+        let (out_st, _out_r, chg, _ev) = try_two_leaf_release_refill(
+            world, bundle, dead_arch, ci_incompat, ci_idx, spec, stg, .None, 3i32, st0, r0,
+        )
+        if chg {
+            assert passive_spent_paid_count(world.raw_tree, out_st).to_i32() > passive_spent_paid_count(world.raw_tree, st0).to_i32()
+            assert is_state_hygiene_valid(world, bundle, stg, out_st)
+            for nid in out_st.shared_nodes.view_of() {
+                match bundle.raw_id_to_idx.lookup(nid) {
+                    .Some(idx) => assert !is_dead_idx(dead_arch, idx),
+                    .None => (),
+                }
+            }
+        }
+    }
+}

@@ -677,6 +677,47 @@ pub fn stage_has_ws3(st: sebbuild.poe_types.BuildState) -> bool {
     false
 }
 
+pub fn has_equipped_weapon3(st: sebbuild.poe_types.BuildState) -> bool {
+    for it in st.items.view_of() {
+        if it.slot == .Weapon3 && (!it.base_name.is_empty() || !it.name.is_empty()) {
+            return true
+        }
+    }
+    false
+}
+
+fn is_quiver_item(cat: sebbuild.poe_catalog.Catalog, it: sebbuild.poe_types.LiteralItem) -> bool {
+    let low_base = sebbuild.poe_opt_tree_rules.to_ascii_lower(it.base_name)
+    if sebbuild.poe_opt_tree_rules.str_contains(low_base, "quiver") {
+        return true
+    }
+    match sebbuild.poe_catalog.get_base_def(cat, it.base_name) {
+        .Some(bd) => sebbuild.poe_opt_tree_rules.str_contains(
+            sebbuild.poe_opt_tree_rules.to_ascii_lower(bd.item_class),
+            "quiver",
+        ),
+        .None => false,
+    }
+}
+
+fn is_shield_item(cat: sebbuild.poe_catalog.Catalog, it: sebbuild.poe_types.LiteralItem) -> bool {
+    let low_base = sebbuild.poe_opt_tree_rules.to_ascii_lower(it.base_name)
+    if sebbuild.poe_opt_tree_rules.str_contains(low_base, "shield")
+        || sebbuild.poe_opt_tree_rules.str_contains(low_base, "buckler")
+        || sebbuild.poe_opt_tree_rules.str_contains(low_base, "targe")
+    {
+        return true
+    }
+    match sebbuild.poe_catalog.get_base_def(cat, it.base_name) {
+        .Some(bd) => {
+            let cls_low = sebbuild.poe_opt_tree_rules.to_ascii_lower(bd.item_class)
+            sebbuild.poe_opt_tree_rules.str_contains(cls_low, "shield")
+                || sebbuild.poe_opt_tree_rules.str_contains(cls_low, "buckler")
+        },
+        .None => false,
+    }
+}
+
 pub fn is_ci_active(st: sebbuild.poe_types.BuildState) -> bool {
     for n in st.shared_nodes.view_of() {
         if n == sebbuild.poe_types.KS_CHAOS_INOCULATION { return true }
@@ -1780,6 +1821,121 @@ priv fn line_grants_ancestral_boost(low: str) -> bool {
         || sebbuild.poe_opt_tree_rules.str_contains(low, "becomes ancestrally boosted")
 }
 
+priv fn line_grants_pin(raw_line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(raw_line)
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot pin")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be pinned")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to pin")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "can pin")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "builds pin")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "build pin")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "pin enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "pins enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to pin")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflict pin")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "pin on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "is pinning")
+}
+
+priv fn line_grants_poison(raw_line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(raw_line)
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be poisoned")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "poison resistance")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "remove poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "on you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "against you")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "chance to poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "always poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflict poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflicts poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "poison on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "poisons on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "attacks poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "hits poison")
+}
+
+priv fn is_pin_skill_key(sk_k: str) -> bool {
+    sk_k == "pinning"
+        || std.text.starts_with(sk_k, "pinning ")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, " pinning ")
+        || std.text.ends_with(sk_k, " pinning")
+        || sk_k == "pin"
+        || std.text.starts_with(sk_k, "pin ")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, " pin ")
+        || std.text.ends_with(sk_k, " pin")
+}
+
+priv fn is_pin_support_key(supk: str) -> bool {
+    supk == "pin" || supk == "pin i" || supk == "pin ii" || supk == "pin iii"
+}
+
+priv fn is_poison_skill_key(sk_k: str) -> bool {
+    sebbuild.poe_opt_tree_rules.str_contains(sk_k, "poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, "envenom")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, "toxic")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, "gas arrow")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, "gas grenade")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, "plague bearer")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, "herald of plague")
+}
+
+priv fn is_poison_support_key(supk: str) -> bool {
+    supk == "poison"
+        || supk == "poison i"
+        || supk == "poison ii"
+        || supk == "poison iii"
+        || supk == "envenom"
+        || supk == "comorbidity"
+}
+
+priv fn is_fragment_skill_key(sk_k: str) -> bool {
+    // Priority-1: data/poe2db_1.0/Scattered_Fragments.txt Supported Gem list.
+    sk_k == "escape shot"
+        || sk_k == "ice-tipped arrows"
+        || sk_k == "shard of winter"
+        || sk_k == "shred"
+        || sk_k == "fragments of the past"
+        || sk_k == "bloodmoon crystals"
+        || sk_k == "freezing trap"
+        || sk_k == "ice fragments"
+}
+
+priv fn update_passive_granter_flags(
+    world: sebbuild.poe_sim.WorldContext,
+    nid: i32,
+    mut flags: sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags,
+) {
+    // Priority-1 attack Ancestral Boost passive granters (tree JSON):
+    // 3762 (Ancestral Empowerment), 4331 (Guided Hand).
+    // Kaom's Blessing (3663) boosts Fire Spells ONLY and is intentionally excluded.
+    if nid == 3762i32 || nid == 4331i32 {
+        flags.has_ancestral_boost = true
+    }
+    if nid == 7782i32 || nid == 54838i32 {
+        flags.has_pin = true
+    }
+    if nid == 6088i32 {
+        flags.has_poison = true
+    }
+    if world.raw_tree.id_to_raw_idx.lookup(nid) is .Some(ridx) {
+        if ridx >= 0i32 && ridx.to_u64() < world.raw_tree.nodes.len() {
+            let rn = world.raw_tree.nodes[ridx.to_u64()]
+            for sline in rn.stats.view_of() {
+                if line_grants_pin(sline) { flags.has_pin = true }
+                if line_grants_poison(sline) { flags.has_poison = true }
+            }
+        }
+    }
+}
+
 pub fn build_dead_arch_flags_for_state(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -1790,6 +1946,11 @@ pub fn build_dead_arch_flags_for_state(
     flags.has_ambush = false
     flags.has_impale = false
     flags.has_ancestral_boost = false
+    flags.has_quiver = false
+    flags.has_pin = false
+    flags.has_poison = false
+    flags.has_fragment = false
+    flags.has_shield = false
     let has_ready_stance_src = for eq_rs in state.skills.view_of() {
         if !eq_rs.enabled { continue }
         let rs_k = sebbuild.poe_types.norm_key(eq_rs.name)
@@ -1841,7 +2002,7 @@ pub fn build_dead_arch_flags_for_state(
             mut flags, classes.view_of(), spec.dual_wield_allowed, false, false,
         )
     }
-    // Derive skill-type & Blind/Ambush/Impale source flags from enabled skills and supports.
+    // Derive skill-type & Blind/Ambush/Impale/Pin/Poison/Fragment/Ancestral Boost source flags from enabled skills and supports.
     for eq in state.skills.view_of() {
         if !eq.enabled { continue }
         let eq_k = sebbuild.poe_types.norm_key(eq.name)
@@ -1863,10 +2024,25 @@ pub fn build_dead_arch_flags_for_state(
         if eq_k == "ancestral cry" {
             flags.has_ancestral_boost = true
         }
+        if is_pin_skill_key(eq_k) {
+            flags.has_pin = true
+        }
+        if is_poison_skill_key(eq_k) {
+            flags.has_poison = true
+        }
+        if is_fragment_skill_key(eq_k) {
+            flags.has_fragment = true
+        }
         for sup_name in eq.supports.view_of() {
             let supk = sebbuild.poe_types.norm_key(sup_name)
             if is_ancestral_boost_support_key(supk) {
                 flags.has_ancestral_boost = true
+            }
+            if is_pin_support_key(supk) {
+                flags.has_pin = true
+            }
+            if is_poison_support_key(supk) {
+                flags.has_poison = true
             }
             if supk == "blade eruption" || supk == "impale"
                 || supk == "impaling blade i" || supk == "impaling blade ii" || supk == "impaling blade iii"
@@ -1881,8 +2057,9 @@ pub fn build_dead_arch_flags_for_state(
             }
             match sebbuild.poe_gems.get_support_by_name(world.gems, sup_name) {
                 .Some(sup_id) => {
-                    if sup_id.to_u64() < world.gems.supports.len() {
-                        let se = world.gems.supports[sup_id.to_u64()]
+                    let su = sup_id.to_u64()
+                    if su < world.gems.supports.len() {
+                        let se = world.gems.supports[su]
                         for sd in se.stat_deltas.view_of() {
                             if sd.id == sebbuild.poe_types.STAT_BLIND_CHANCE_ON_HIT && sd.val > 0.0 {
                                 flags.has_blind = true
@@ -1890,6 +2067,18 @@ pub fn build_dead_arch_flags_for_state(
                             if sd.id == sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES && sd.val > 0.0 {
                                 flags.has_impale = true
                             }
+                            if sd.id == sebbuild.poe_types.STAT_POISON_CHANCE_PCT && sd.val > 0.0 {
+                                flags.has_poison = true
+                            }
+                        }
+                    }
+                    if su < world.gems.support_mech.len() {
+                        let sm = world.gems.support_mech[su]
+                        if sm.has_flag(sebbuild.poe_gems.SMFLAG_CAN_PIN) {
+                            flags.has_pin = true
+                        }
+                        if sm.poison_chance_pct > 0.0 {
+                            flags.has_poison = true
                         }
                     }
                 },
@@ -1915,9 +2104,17 @@ pub fn build_dead_arch_flags_for_state(
             .None => (),
         }
     }
-    // Derive Blind/Ambush/Impale/Ancestral Boost sources from equipped items.
+    // Derive Quiver/Shield/Blind/Ambush/Impale/Pin/Poison/Ancestral Boost sources from equipped items.
     // Self-protection like Hinekora's Sight ("Cannot be Blinded") does NOT set has_blind.
     for it in state.items.view_of() {
+        if it.slot == .Offhand1 || it.slot == .Offhand2 || it.slot == .Offhand3 {
+            if is_quiver_item(world.catalog, it) {
+                flags.has_quiver = true
+            }
+            if is_shield_item(world.catalog, it) {
+                flags.has_shield = true
+            }
+        }
         if is_ancestral_boost_unique_key(sebbuild.poe_types.norm_key(it.name)) {
             flags.has_ancestral_boost = true
         }
@@ -1928,6 +2125,9 @@ pub fn build_dead_arch_flags_for_state(
             if gd.id == sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES && gd.val > 0.0 {
                 flags.has_impale = true
             }
+            if gd.id == sebbuild.poe_types.STAT_POISON_CHANCE_PCT && gd.val > 0.0 {
+                flags.has_poison = true
+            }
         }
         for ul in it.unique_lines.view_of() {
             let ulow = sebbuild.poe_opt_tree_rules.to_ascii_lower(ul)
@@ -1935,25 +2135,27 @@ pub fn build_dead_arch_flags_for_state(
             if line_grants_stealth_or_ambush(ulow) { flags.has_ambush = true }
             if line_inflicts_impale(ulow) { flags.has_impale = true }
             if line_grants_ancestral_boost(ulow) { flags.has_ancestral_boost = true }
+            if line_grants_pin(ul) { flags.has_pin = true }
+            if line_grants_poison(ul) { flags.has_poison = true }
         }
     }
-    // Datamined passive tree Ancestral Boost granters (tree-1.0.0.json):
-    // 3762 (Ancestral Empowerment), 4331 (Guided Hand), 3663 (Kaom's Blessing).
+    // Derive attack Ancestral Boost (3762, 4331; excludes spell-only Kaom's Blessing 3663),
+    // Pin (e.g. 7782, 54838), and Poison (e.g. 6088) granters from allocated passive nodes.
     for nid in state.shared_nodes.view_of() {
-        if nid == 3762i32 || nid == 4331i32 || nid == 3663i32 { flags.has_ancestral_boost = true }
+        update_passive_granter_flags(world, nid, mut flags)
     }
     for nid in state.ws1_nodes.view_of() {
-        if nid == 3762i32 || nid == 4331i32 || nid == 3663i32 { flags.has_ancestral_boost = true }
+        update_passive_granter_flags(world, nid, mut flags)
     }
     for nid in state.ws2_nodes.view_of() {
-        if nid == 3762i32 || nid == 4331i32 || nid == 3663i32 { flags.has_ancestral_boost = true }
+        update_passive_granter_flags(world, nid, mut flags)
     }
     for nid in state.ws3_nodes.view_of() {
-        if nid == 3762i32 || nid == 4331i32 || nid == 3663i32 { flags.has_ancestral_boost = true }
+        update_passive_granter_flags(world, nid, mut flags)
     }
-    // Derive Blind/Ambush/Impale/Ancestral Boost sources from allocated ascendancy nodes.
+    // Derive Blind/Ambush/Impale/Pin/Poison/attack Ancestral Boost sources from allocated ascendancy nodes.
     for nid in state.asc_nodes.view_of() {
-        if nid == 3762i32 || nid == 4331i32 || nid == 3663i32 { flags.has_ancestral_boost = true }
+        update_passive_granter_flags(world, nid, mut flags)
         if world.raw_tree.id_to_raw_idx.lookup(nid) is .Some(ridx) {
             if ridx >= 0i32 && ridx.to_u64() < world.raw_tree.nodes.len() {
                 let rn = world.raw_tree.nodes[ridx.to_u64()]
@@ -1962,7 +2164,12 @@ pub fn build_dead_arch_flags_for_state(
                     if line_inflicts_blind(slow) { flags.has_blind = true }
                     if line_grants_stealth_or_ambush(slow) { flags.has_ambush = true }
                     if line_inflicts_impale(slow) { flags.has_impale = true }
-                    if line_grants_ancestral_boost(slow) { flags.has_ancestral_boost = true }
+                    if line_grants_ancestral_boost(slow)
+                        && !sebbuild.poe_opt_tree_rules.str_contains(slow, "[spell]")
+                        && !sebbuild.poe_opt_tree_rules.str_contains(slow, "fire spell")
+                    {
+                        flags.has_ancestral_boost = true
+                    }
                 }
             }
         }
