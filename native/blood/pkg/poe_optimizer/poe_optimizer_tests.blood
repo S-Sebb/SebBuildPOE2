@@ -3911,3 +3911,286 @@ test "W26C-02: blood_magic, grenade/ammo, and has_trap_mine detection" {
         assert build_dead_arch_flags_for_state(world, spec, st).has_trap_mine
     }
 }
+
+test "W27C-02: support_ids stay 1:1 synced on support swaps and reconcile" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let id_oa1 = match sebbuild.poe_gems.get_support_by_name(world.gems, "Overabundance I") {
+            .Some(id) => id,
+            .None => { assert false; return },
+        }
+        let id_oa2 = match sebbuild.poe_gems.get_support_by_name(world.gems, "Overabundance II") {
+            .Some(id) => id,
+            .None => { assert false; return },
+        }
+        let id_ef1 = match sebbuild.poe_gems.get_support_by_name(world.gems, "Efficiency I") {
+            .Some(id) => id,
+            .None => { assert false; return },
+        }
+        // Start with stale/mismatched support_ids (empty despite 2 supports).
+        let eq = sebbuild.poe_types.EquippedSkill {
+            name: "Worldcutter",
+            role: "primary_boss",
+            gem_lv: 20i32,
+            quality: 20i32,
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            supports: ["Efficiency I", "Overabundance I"],
+            support_ids: [id_oa2],
+        }
+        let swapped = eq_with_synced_replaced_support(world.gems, eq, 1u64, id_oa2, "Overabundance II")
+        assert swapped.supports.len() == 2u64
+        assert swapped.support_ids.len() == 2u64
+        assert swapped.support_ids[0u64] == id_ef1
+        assert swapped.support_ids[1u64] == id_oa2
+        assert swapped.support_ids[1u64] != id_oa1
+
+        let st = make_test_stage_result(9i32, "Late", 10.0).state
+        st.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Worldcutter",
+            role: "primary_boss",
+            gem_lv: 20i32,
+            quality: 20i32,
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            supports: ["Efficiency I", "Overabundance II"],
+            support_ids: [id_oa1],
+        })
+        let (synced_st, chg) = sync_state_support_ids(world.gems, st)
+        assert chg
+        assert synced_st.skills[0u64].support_ids.len() == 2u64
+        assert synced_st.skills[0u64].support_ids[0u64] == id_ef1
+        assert synced_st.skills[0u64].support_ids[1u64] == id_oa2
+        let (_again, chg2) = sync_state_support_ids(world.gems, synced_st)
+        assert !chg2
+    }
+}
+
+test "W27C-02: SupportCandidate populates all four 64-bit family mask words and family_count" {
+    let eff = sebbuild.poe_types.SupportEffect {
+        id: 42u16,
+        name: "Test Multi-Family",
+        name_zh_tw: "",
+        metadata_id: "",
+        tier: 2u8,
+        req_level: 30u8,
+        cost_mult_pct: 120u16,
+        reservation_mult_pct: 100u16,
+        add_spirit: 0u16,
+        req_str: 0u8,
+        req_dex: 0u8,
+        req_int: 0u8,
+        is_lineage: false,
+        obtainable_in_101: true,
+        sim_modeled: true,
+        family_ids: [70u16, 195u16],
+        family_count: 2u8,
+        more_damage: 1.0,
+        more_hit_damage: 1.0,
+        more_ailment_damage: 1.0,
+        more_attack_speed: 1.0,
+        more_cast_speed: 1.0,
+        more_crit_chance: 1.0,
+        more_crit_damage: 1.0,
+        more_aoe: 1.0,
+        more_duration: 1.0,
+        inc_damage: 0.0,
+        inc_attack_speed: 0.0,
+        inc_aoe: 0.0,
+        flat_crit_chance: 0.0,
+        extra_phys_as: [0.0, 0.0, 0.0, 0.0, 0.0],
+        stat_deltas: [],
+    }
+    let cand = support_candidate_from_effect(eff)
+    assert cand.family_mask == 0u64
+    assert cand.fam_mask_hi == (1u64 << 6u64)
+    assert cand.fam_mask_w2 == 0u64
+    assert cand.fam_mask_w3 == (1u64 << 3u64)
+    assert cand.family_count == 2u8
+    assert cand.is_multi_family()
+
+    let eff_w0_w2 = eff.clone()
+    eff_w0_w2.family_ids = [5u16, 130u16]
+    let cand2 = support_candidate_from_effect(eff_w0_w2)
+    assert cand2.family_mask == (1u64 << 5u64)
+    assert cand2.fam_mask_hi == 0u64
+    assert cand2.fam_mask_w2 == (1u64 << 2u64)
+    assert cand2.fam_mask_w3 == 0u64
+    assert cand2.family_count == 2u8
+    assert cand2.is_multi_family()
+}
+
+test "W27C-02: interrupted sweep never marks audit_ok or provably local optimum" {
+    assert !audit_ok_after_reverted_improvement(false)
+    assert audit_ok_after_reverted_improvement(true)
+    assert !compute_is_provably_local_optimum(
+        audit_ok_after_reverted_improvement(false), true, true, true, false,
+    )
+    assert !compute_is_provably_local_optimum(
+        true, audit_ok_after_reverted_improvement(false), true, true, false,
+    )
+    assert !compute_is_provably_local_optimum(
+        true, true, audit_ok_after_reverted_improvement(false), true, false,
+    )
+    assert !compute_is_provably_local_optimum(
+        true, true, true, audit_ok_after_reverted_improvement(false), false,
+    )
+    assert compute_is_provably_local_optimum(true, true, true, true, false)
+
+    // Bounded certification sweep deadline divides remaining budget fairly across incomplete sweeps.
+    let dl1 = bounded_cert_sweep_deadline_ms(10000u64, 50000u64, 4i32)
+    assert dl1 == 20000u64
+    let dl_last = bounded_cert_sweep_deadline_ms(40000u64, 50000u64, 1i32)
+    assert dl_last == 50000u64
+}
+
+test "W27C-02: Overabundance II strictly dominates Overabundance I on tied DPS" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let id1 = match sebbuild.poe_gems.get_support_by_name(world.gems, "Overabundance I") {
+            .Some(id) => id,
+            .None => { assert false; return },
+        }
+        let id2 = match sebbuild.poe_gems.get_support_by_name(world.gems, "Overabundance II") {
+            .Some(id) => id,
+            .None => { assert false; return },
+        }
+        let s1 = world.gems.supports[id1.to_u64()]
+        let s2 = world.gems.supports[id2.to_u64()]
+        assert s2.more_duration > s1.more_duration
+        assert support_tie_break_better(s2, s1)
+        assert !support_tie_break_better(s1, s2)
+        assert is_support_swap_better(10.0, 10.0, 10.0, false, 1e-5, s2, s1, .None)
+        assert !is_support_swap_better(10.0, 10.0, 10.0, false, 1e-5, s1, s2, .None)
+        assert support_group_tie_break_better(world.gems, [id2], [id1])
+        assert !support_group_tie_break_better(world.gems, [id1], [id2])
+
+        // Full-state check used by Phase 7 Step C/D.
+        let st1 = make_test_stage_result(9i32, "Late", 10.0).state
+        let st2 = make_test_stage_result(9i32, "Late", 10.0).state
+        st1.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Duplicity", role: "utility", gem_lv: 20i32, enabled: true, weapon_sets_mask: 3u8,
+            supports: ["Overabundance I"], support_ids: [id1],
+        })
+        st2.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Duplicity", role: "utility", gem_lv: 20i32, enabled: true, weapon_sets_mask: 3u8,
+            supports: ["Overabundance II"], support_ids: [id2],
+        })
+        assert state_support_tie_break_better(world.gems, st2, st1)
+        assert !state_support_tie_break_better(world.gems, st1, st2)
+    }
+}
+
+test "W27C-02: multi-leaf stray attribute leaf elimination progresses incrementally" {
+    assert stray_attr_leaf_swap_improves_hygiene(false, 3i32, 2i32)
+    assert stray_attr_leaf_swap_improves_hygiene(false, 2i32, 1i32)
+    assert !stray_attr_leaf_swap_improves_hygiene(false, 3i32, 3i32)
+    assert !stray_attr_leaf_swap_improves_hygiene(false, 3i32, 4i32)
+    assert stray_attr_leaf_swap_improves_hygiene(true, 1i32, 0i32)
+
+    // Star graph: root=0 connected to 3 pure-attribute leaves (1, 2, 3) and 1 notable (4).
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n: 5i32,
+        root_idx: 0i32,
+        adj_off: [0i32, 4i32, 5i32, 6i32, 7i32, 8i32],
+        adj_dst: [1i32, 2i32, 3i32, 4i32, 0i32, 0i32, 0i32, 0i32],
+        raw_ids: [100i32, 101i32, 102i32, 103i32, 104i32],
+        flags: [
+            0u8,
+            sebbuild.poe_types.NODE_FLAG_ATTR,
+            sebbuild.poe_types.NODE_FLAG_ATTR,
+            sebbuild.poe_types.NODE_FLAG_ATTR,
+            sebbuild.poe_types.NODE_FLAG_NOTABLE,
+        ],
+        xs: [0.0, 1.0, 2.0, 3.0, 4.0],
+        ys: [0.0, 0.0, 0.0, 0.0, 0.0],
+        unlock_node: [],
+        unlock_off: [0i32],
+        unlock_req: [],
+        stat_off: [0i32, 0i32, 0i32, 0i32, 0i32, 0i32],
+        stat_ids: [],
+        stat_vals: [],
+        names: ["Start", "Attr1", "Attr2", "Attr3", "Notable"],
+    }
+    let m = std.Map.new<i32, i32>()
+    m.insert(100i32, 0i32)
+    m.insert(101i32, 1i32)
+    m.insert(102i32, 2i32)
+    m.insert(103i32, 3i32)
+    m.insert(104i32, 4i32)
+
+    let st = make_test_stage_result(7i32, "Early", 10.0).state
+    st.shared_nodes = [101i32, 102i32, 103i32, 104i32]
+    assert count_stray_attr_leaves(csr, m, st) == 3i32
+    // Remove 1 leaf -> strictly drops from 3 to 2 (accepted even while 2 remain!).
+    st.shared_nodes = [102i32, 103i32, 104i32]
+    assert count_stray_attr_leaves(csr, m, st) == 2i32
+    assert stray_attr_leaf_swap_improves_hygiene(false, 3i32, 2i32)
+    // Remove remaining 2 -> drops to 0!
+    st.shared_nodes = [104i32]
+    assert count_stray_attr_leaves(csr, m, st) == 0i32
+}
+
+test "W27C-02: has_frenzy_gen detection and ele_res continuity floors" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+
+        // No generator -> false.
+        let st = make_test_stage_result(6i32, "Act 6", 10.0).state
+        assert !state_has_frenzy_gen(st)
+        assert !build_dead_arch_flags_for_state(world, spec, st).has_frenzy_gen
+
+        // Consumer-only unique line must NOT enable has_frenzy_gen.
+        let st_cons = st.clone()
+        st_cons.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Belt, rarity: .Unique, name: "Test Belt", base_name: "Heavy Belt",
+            unique_lines: ["+1 to Maximum Frenzy Charges", "10% increased Attack Speed while you have a Frenzy Charge"],
+        })
+        assert !state_has_frenzy_gen(st_cons)
+
+        // Rending Dash -> true.
+        let st_rd = st.clone()
+        st_rd.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Rending Dash", role: "utility", gem_lv: 14i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        assert state_has_frenzy_gen(st_rd)
+        assert build_dead_arch_flags_for_state(world, spec, st_rd).has_frenzy_gen
+
+        // Combat Frenzy -> true.
+        let st_cf = st.clone()
+        st_cf.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Combat Frenzy", role: "spirit", gem_lv: 14i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        assert state_has_frenzy_gen(st_cf)
+
+        // Defensive Styles 57008 -> 25284 (Bait and Switch) -> true; 14514 -> false.
+        let st_ds_on = st.clone()
+        st_ds_on.asc_choices = [(57008i32, 25284i32)]
+        assert state_has_frenzy_gen(st_ds_on)
+        let st_ds_off = st.clone()
+        st_ds_off.asc_choices = [(57008i32, 14514i32)]
+        assert !state_has_frenzy_gen(st_ds_off)
+
+        // Explicit generator unique line -> true.
+        let st_gen_u = st.clone()
+        st_gen_u.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, rarity: .Unique, name: "Test Ring", base_name: "Iron Ring",
+            unique_lines: ["20% chance to gain a Frenzy Charge on Critical Hit"],
+        })
+        assert state_has_frenzy_gen(st_gen_u)
+
+        // Cross-stage ele res continuity floors: Early >= 60%, Mid >= 70%, Late/Chase >= 75%.
+        let early = spec.stages[6u64]
+        let mid = spec.stages[7u64]
+        let late = spec.stages[8u64]
+        let chase = spec.stages[9u64]
+        assert ele_res_continuity_target_floor(early) >= 60.0
+        assert ele_res_continuity_target_floor(mid) >= 70.0
+        assert ele_res_continuity_target_floor(late) >= 75.0
+        assert ele_res_continuity_target_floor(chase) >= 75.0
+    }
+}

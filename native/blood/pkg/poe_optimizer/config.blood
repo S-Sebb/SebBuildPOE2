@@ -2015,6 +2015,70 @@ priv fn line_grants_poison(raw_line: str) -> bool {
         || sebbuild.poe_opt_tree_rules.str_contains(low, "hits poison")
 }
 
+priv fn line_grants_frenzy_charge(raw_line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(raw_line)
+    if !sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge") {
+        return false
+    }
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot gain frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "maximum frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge duration")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "additional frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "when you gain a frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "when you gain frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "if you would gain")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "spent a frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "consumed a frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "consuming frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "while you have")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "per frenzy charge")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "gain a frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gains a frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "grants a frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "grants frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to gain a frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to gain frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge on kill")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge on critical")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge when you")
+}
+
+pub fn is_frenzy_gen_skill_key(sk_k: str) -> bool {
+    sk_k == "rending dash"
+        || sk_k == "combat frenzy"
+        || sk_k == "sniper's mark"
+        || sk_k == "engage"
+        || sk_k == "disengage"
+        || sk_k == "cull the weak"
+}
+
+pub fn state_has_frenzy_gen(state: sebbuild.poe_types.BuildState) -> bool {
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        if is_frenzy_gen_skill_key(sebbuild.poe_types.norm_key(eq.name)) {
+            return true
+        }
+    }
+    for (p, c) in state.asc_choices.view_of() {
+        if p == 57008i32 && c == 25284i32 {
+            return true
+        }
+    }
+    for it in state.items.view_of() {
+        for ul in it.unique_lines.view_of() {
+            if line_grants_frenzy_charge(ul) {
+                return true
+            }
+        }
+    }
+    false
+}
+
 priv fn is_pin_skill_key(sk_k: str) -> bool {
     sk_k == "pinning"
         || std.text.starts_with(sk_k, "pinning ")
@@ -2106,6 +2170,7 @@ pub fn build_dead_arch_flags_for_state(
     flags.has_shield = false
     flags.has_trap_mine = false
     flags.has_grenade = false
+    flags.has_frenzy_gen = state_has_frenzy_gen(state)
     let has_ready_stance_src = for eq_rs in state.skills.view_of() {
         if !eq_rs.enabled { continue }
         let rs_k = sebbuild.poe_types.norm_key(eq_rs.name)
@@ -2348,7 +2413,7 @@ pub fn build_dead_arch_flags(
 ) -> sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags {
     let flags = sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags.empty()
     let classes = spec.allowed_weapon_classes.clone()
-    let _ = state
+    flags.has_frenzy_gen = state_has_frenzy_gen(state)
     sebbuild.poe_opt_tree_rules.apply_weapon_classes_to_flags(
         mut flags, classes.view_of(), spec.dual_wield_allowed, false, false,
     )
