@@ -174,10 +174,10 @@ pub fn audit_pillar_4_doc(
     let trimmed_link = doc.link.trim()
     if trimmed_link.is_empty() {
         if !doc.allow_empty_pob_link {
-            push_finding(mut findings, 4i32, .High, sname, "INVALID_POB_LINK", ".build link is missing or non-URL")
+            push_finding(mut findings, 4i32, .High, sname, "MISSING_POB_LINK", ".build link is missing")
         }
     } else if !trimmed_link.starts_with("http://") && !trimmed_link.starts_with("https://") {
-        push_finding(mut findings, 4i32, .High, sname, "INVALID_POB_LINK", ".build link is missing or non-URL")
+        push_finding(mut findings, 4i32, .High, sname, "INVALID_POB_LINK", ".build link is malformed or non-URL")
     }
 
     // 4.2 Stale skill prose check
@@ -381,18 +381,26 @@ pub fn audit_pillar_4_xml(
                 "PoB2 XML missing $missing_xn passive/mastery node(s)",
             )
         }
-        // Skills & weapon-set masks
+        // Skills & weapon-set masks (occurrence-aware so duplicate names match distinct XML entries)
+        let used_xml_indices = Set.new<u64>()
         for sk in st.skills {
             if !sk.enabled { continue }
             let exp_mask = sk.weapon_sets_mask & 3u8
             if exp_mask == 0u8 { continue }
-            let found_idx = -1i32
+            let exact_idx = -1i32
+            let fallback_idx = -1i32
             for j in 0u64..xs.skill_names.len() {
-                if xs.skill_names[j] == sk.name {
-                    found_idx = j.to_i32()
+                if used_xml_indices.contains(j) { continue }
+                if xs.skill_names[j] != sk.name { continue }
+                if fallback_idx < 0i32 {
+                    fallback_idx = j.to_i32()
+                }
+                if j < xs.skill_ws_masks.len() && (xs.skill_ws_masks[j] & 3u8) == exp_mask {
+                    exact_idx = j.to_i32()
                     break
                 }
             }
+            let found_idx = if exact_idx >= 0i32 { exact_idx } else { fallback_idx }
             if found_idx < 0i32 {
                 push_finding(
                     mut findings,
@@ -402,17 +410,21 @@ pub fn audit_pillar_4_xml(
                     "XML_SKILLS_MISMATCH",
                     "PoB2 XML missing equipped skill '${sk.name}'",
                 )
-            } else if found_idx.to_u64() < xs.skill_ws_masks.len() {
-                let got_mask = xs.skill_ws_masks[found_idx.to_u64()] & 3u8
-                if got_mask != exp_mask {
-                    push_finding(
-                        mut findings,
-                        4i32,
-                        .Critical,
-                        sname,
-                        "XML_WEAPON_SET_MISMATCH",
-                        "PoB2 XML skill '${sk.name}' set mask $got_mask != expected $exp_mask",
-                    )
+            } else {
+                let matched_u = found_idx.to_u64()
+                used_xml_indices.insert(matched_u)
+                if matched_u < xs.skill_ws_masks.len() {
+                    let got_mask = xs.skill_ws_masks[matched_u] & 3u8
+                    if got_mask != exp_mask {
+                        push_finding(
+                            mut findings,
+                            4i32,
+                            .Critical,
+                            sname,
+                            "XML_WEAPON_SET_MISMATCH",
+                            "PoB2 XML skill '${sk.name}' set mask $got_mask != expected $exp_mask",
+                        )
+                    }
                 }
             }
         }

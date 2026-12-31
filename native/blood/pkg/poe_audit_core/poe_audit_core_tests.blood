@@ -737,7 +737,8 @@ test "pillar 4 allow_empty_pob_link distinguishes pre-upload empty link from mal
     }
     let f_default = Vec.new<sebbuild.poe_types.AuditFinding>()
     audit_pillar_4_doc(sr, doc_default, .En, mut f_default)
-    assert has_code(f_default.view_of(), "INVALID_POB_LINK")
+    assert has_code(f_default.view_of(), "MISSING_POB_LINK")
+    assert !has_code(f_default.view_of(), "INVALID_POB_LINK")
 
     let doc_allow_empty = Pillar4BuildDoc {
         stage_num: 1i32,
@@ -753,6 +754,7 @@ test "pillar 4 allow_empty_pob_link distinguishes pre-upload empty link from mal
     }
     let f_allow_empty = Vec.new<sebbuild.poe_types.AuditFinding>()
     audit_pillar_4_doc(sr, doc_allow_empty, .En, mut f_allow_empty)
+    assert !has_code(f_allow_empty.view_of(), "MISSING_POB_LINK")
     assert !has_code(f_allow_empty.view_of(), "INVALID_POB_LINK")
 
     let doc_malformed = Pillar4BuildDoc {
@@ -770,6 +772,7 @@ test "pillar 4 allow_empty_pob_link distinguishes pre-upload empty link from mal
     let f_malformed = Vec.new<sebbuild.poe_types.AuditFinding>()
     audit_pillar_4_doc(sr, doc_malformed, .En, mut f_malformed)
     assert has_code(f_malformed.view_of(), "INVALID_POB_LINK")
+    assert !has_code(f_malformed.view_of(), "MISSING_POB_LINK")
 }
 
 fn stage_with_choices(
@@ -1029,4 +1032,206 @@ test "round-4 pillar 2 honors Unset Ring extra skill slot for UNSPENT_SPIRIT_CAP
     let f_with_ring = Vec.new<sebbuild.poe_types.AuditFinding>()
     audit_pillar_2_optimality(sr, ctx, mut f_with_ring)
     assert has_code(f_with_ring.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+}
+
+test "w12-12 pillar 3 live pob ehp fails closed without masking failing ws" {
+    let sp = sebbuild.poe_types.StageSpec {
+        stage_num: 10i32, name: "Chase", tier: .Chase, char_lv: 95i32,
+        passive_budget: 4i32, asc_pts: 8i32, ilvl_cap: 82i32, max_support_tier: 3i32,
+        allow_lineage: true, max_links: 6i32, budget_cap_div: .None,
+        require_ele_res_cap: true, min_pob_ehp: 50000.0, max_respec_from_prev: .None,
+    }
+
+    // (a1) WS1=1.0 (failing!) and WS2=0.0 with strong sim_ehp_min MUST NOT mask WS1 failure.
+    let sr_partial_fail = make_clean_stage(10i32, "Chase", .Chase)
+    sr_partial_fail.sim.sim_ehp_min = 90000.0
+    sr_partial_fail.pob_ehp_ws1 = 1.0
+    sr_partial_fail.pob_ehp_ws2 = 0.0
+    let f_pf = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(sr_partial_fail, StageAuditContext { stage_spec: .Some(sp.clone()) }, .None, mut f_pf)
+    assert has_code(f_pf.view_of(), "POB_EHP_BELOW_FLOOR")
+    assert has_code(f_pf.view_of(), "POB_EHP_PARTIAL_MISSING")
+
+    // (a2) WS1=80000.0 (passing) and WS2=0.0 MUST still flag missing WS2.
+    let sr_partial_ok = make_clean_stage(10i32, "Chase", .Chase)
+    sr_partial_ok.sim.sim_ehp_min = 90000.0
+    sr_partial_ok.pob_ehp_ws1 = 80000.0
+    sr_partial_ok.pob_ehp_ws2 = 0.0
+    let f_po = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(sr_partial_ok, StageAuditContext { stage_spec: .Some(sp.clone()) }, .None, mut f_po)
+    assert !has_code(f_po.view_of(), "POB_EHP_BELOW_FLOOR")
+    assert has_code(f_po.view_of(), "POB_EHP_PARTIAL_MISSING")
+
+    // (a3) pob_ehp_status == "failed" with 0/0 MUST fail even when allow_unverified_pob_ehp=true.
+    let sr_failed = make_clean_stage(10i32, "Chase", .Chase)
+    sr_failed.sim.sim_ehp_min = 90000.0
+    sr_failed.pob_ehp_ws1 = 0.0
+    sr_failed.pob_ehp_ws2 = 0.0
+    sr_failed.pob_ehp_status = "failed"
+    let f_failed = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(sr_failed, StageAuditContext { stage_spec: .Some(sp.clone()), allow_unverified_pob_ehp: true }, .None, mut f_failed)
+    assert has_code(f_failed.view_of(), "POB_EHP_UNVERIFIED")
+
+    // (a4) Both 0/0 with allow_unverified_pob_ehp=false MUST emit POB_EHP_UNVERIFIED.
+    let sr_unver = make_clean_stage(10i32, "Chase", .Chase)
+    sr_unver.sim.sim_ehp_min = 90000.0
+    sr_unver.pob_ehp_ws1 = 0.0
+    sr_unver.pob_ehp_ws2 = 0.0
+    sr_unver.pob_ehp_status = ""
+    let f_unver = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(sr_unver, StageAuditContext { stage_spec: .Some(sp.clone()), allow_unverified_pob_ehp: false }, .None, mut f_unver)
+    assert has_code(f_unver.view_of(), "POB_EHP_UNVERIFIED")
+
+    // (a5) Both 0/0 with status="skipped" falls back to sim_ehp_min cleanly.
+    let sr_skip = make_clean_stage(10i32, "Chase", .Chase)
+    sr_skip.sim.sim_ehp_min = 90000.0
+    sr_skip.pob_ehp_ws1 = 0.0
+    sr_skip.pob_ehp_ws2 = 0.0
+    sr_skip.pob_ehp_status = "skipped"
+    let f_skip = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(sr_skip, StageAuditContext { stage_spec: .Some(sp), allow_unverified_pob_ehp: false }, .None, mut f_skip)
+    assert !has_code(f_skip.view_of(), "POB_EHP_UNVERIFIED")
+    assert !has_code(f_skip.view_of(), "POB_EHP_BELOW_FLOOR")
+}
+
+test "w12-12 pillar 3 mixed-CI enforces chaos res floor on non-CI weapon set" {
+    let sp = sebbuild.poe_types.StageSpec {
+        stage_num: 10i32, name: "Chase", tier: .Chase, char_lv: 95i32,
+        passive_budget: 4i32, asc_pts: 8i32, ilvl_cap: 82i32, max_support_tier: 3i32,
+        allow_lineage: true, max_links: 6i32, budget_cap_div: .None,
+        require_ele_res_cap: true, min_pob_ehp: 0.0, max_respec_from_prev: .None,
+        min_chaos_res_pct: 40.0,
+    }
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+
+    // WS1 has CI, WS2 does not and has low chaos res -> MUST flag LOW_CHAOS_RES.
+    let f_ws2_low = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(
+        sr,
+        StageAuditContext {
+            stage_spec: .Some(sp.clone()),
+            has_ci_ws1: true,
+            has_ci_ws2: false,
+            ws1_chaos_res: 0.0,
+            ws2_chaos_res: 10.0,
+        },
+        .None,
+        mut f_ws2_low,
+    )
+    assert has_code(f_ws2_low.view_of(), "LOW_CHAOS_RES")
+
+    // WS1 does not have CI and has low chaos res, WS2 has CI -> MUST flag LOW_CHAOS_RES.
+    let f_ws1_low = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(
+        sr,
+        StageAuditContext {
+            stage_spec: .Some(sp.clone()),
+            has_ci_ws1: false,
+            has_ci_ws2: true,
+            ws1_chaos_res: 15.0,
+            ws2_chaos_res: 0.0,
+        },
+        .None,
+        mut f_ws1_low,
+    )
+    assert has_code(f_ws1_low.view_of(), "LOW_CHAOS_RES")
+
+    // WS1 has CI, WS2 meets chaos res floor -> MUST pass.
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(
+        sr,
+        StageAuditContext {
+            stage_spec: .Some(sp),
+            has_ci_ws1: true,
+            has_ci_ws2: false,
+            ws1_chaos_res: 0.0,
+            ws2_chaos_res: 45.0,
+        },
+        .None,
+        mut f_ok,
+    )
+    assert !has_code(f_ok.view_of(), "LOW_CHAOS_RES")
+}
+
+test "w12-12 audit_passed_for_pre_upload waives only MISSING_POB_LINK" {
+    let f_missing = Vec.new<sebbuild.poe_types.AuditFinding>()
+    push_finding(mut f_missing, 4i32, .High, "Act 1", "MISSING_POB_LINK", ".build link is missing")
+    let rep_missing = build_audit_report(f_missing)
+    assert !rep_missing.passed
+    assert audit_passed_for_pre_upload(rep_missing)
+
+    let f_invalid = Vec.new<sebbuild.poe_types.AuditFinding>()
+    push_finding(mut f_invalid, 4i32, .High, "Act 1", "INVALID_POB_LINK", ".build link is malformed or non-URL")
+    let rep_invalid = build_audit_report(f_invalid)
+    assert !rep_invalid.passed
+    assert !audit_passed_for_pre_upload(rep_invalid)
+
+    let f_both = Vec.new<sebbuild.poe_types.AuditFinding>()
+    push_finding(mut f_both, 4i32, .High, "Act 1", "MISSING_POB_LINK", ".build link is missing")
+    push_finding(mut f_both, 4i32, .High, "Act 2", "INVALID_POB_LINK", ".build link does not match")
+    let rep_both = build_audit_report(f_both)
+    assert !audit_passed_for_pre_upload(rep_both)
+
+    let rep_empty_fail = sebbuild.poe_types.UnifiedAuditReport {
+        passed: false,
+        findings: [],
+        critical_count: 0i32,
+        high_count: 0i32,
+        medium_count: 0i32,
+        low_count: 0i32,
+        info_count: 0i32,
+    }
+    assert !audit_passed_for_pre_upload(rep_empty_fail)
+}
+
+test "w12-12 pillar 4 xml matches duplicate skill names occurrence-aware across weapon sets" {
+    let sr = make_clean_stage(5i32, "Act 5", .Campaign)
+    sr.state.skills = [
+        sebbuild.poe_types.EquippedSkill { name: "Spark", gem_lv: 14i32, supports: [], weapon_sets_mask: 1u8, role: "clear" },
+        sebbuild.poe_types.EquippedSkill { name: "Spark", gem_lv: 14i32, supports: [], weapon_sets_mask: 2u8, role: "boss" },
+    ]
+
+    // Reversed XML order still matches both distinct entries cleanly.
+    let xml_rev = Pillar4XmlStage {
+        stage_num: 5i32,
+        stage_name: "Act 5",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
+        skill_names: ["Spark", "Spark"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_rev = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_rev], mut f_rev)
+    assert !has_code(f_rev.view_of(), "XML_SKILLS_MISMATCH")
+    assert !has_code(f_rev.view_of(), "XML_WEAPON_SET_MISMATCH")
+
+    // Only one XML occurrence for two equipped copies MUST report XML_SKILLS_MISMATCH.
+    let xml_one = Pillar4XmlStage {
+        stage_num: 5i32,
+        stage_name: "Act 5",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
+        skill_names: ["Spark"],
+        skill_ws_masks: [1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_one = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_one], mut f_one)
+    assert has_code(f_one.view_of(), "XML_SKILLS_MISMATCH")
+
+    // Two XML occurrences both on WS1 MUST report XML_WEAPON_SET_MISMATCH for the WS2 copy.
+    let xml_dup_ws1 = Pillar4XmlStage {
+        stage_num: 5i32,
+        stage_name: "Act 5",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
+        skill_names: ["Spark", "Spark"],
+        skill_ws_masks: [1u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_dup = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xml_dup_ws1], mut f_dup)
+    assert !has_code(f_dup.view_of(), "XML_SKILLS_MISMATCH")
+    assert has_code(f_dup.view_of(), "XML_WEAPON_SET_MISMATCH")
 }

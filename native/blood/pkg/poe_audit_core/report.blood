@@ -40,6 +40,24 @@ pub fn build_audit_report(findings: Vec<sebbuild.poe_types.AuditFinding>) -> seb
     }
 }
 
+// Pre-upload audit gate: passes when there are zero blocking (Critical/High)
+// findings other than `MISSING_POB_LINK`. Never waives `INVALID_POB_LINK`.
+pub fn audit_passed_for_pre_upload(report: sebbuild.poe_types.UnifiedAuditReport) -> bool {
+    let has_blocking = false
+    for f in report.findings {
+        if is_fail_severity(f.severity) {
+            has_blocking = true
+            if f.code != "MISSING_POB_LINK" {
+                return false
+            }
+        }
+    }
+    if !has_blocking && !report.passed {
+        return false
+    }
+    true
+}
+
 pub fn audit_unified_results(
     results: sebbuild.poe_types.UnifiedBuildResults,
     stage_contexts: [StageAuditContext],

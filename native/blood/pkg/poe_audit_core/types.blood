@@ -109,6 +109,7 @@ pub struct StageAuditContext {
     pub missing_flasks_or_charms: bool = false,
     pub required_slots_count: i32 = 0i32,
     pub exp_clear_dps_floor: f64 = 0.0,
+    pub allow_unverified_pob_ehp: bool = true,
 }
 
 // Pillar 4 exported `.build` JSON document snapshot for cross-checking against BuildState.
