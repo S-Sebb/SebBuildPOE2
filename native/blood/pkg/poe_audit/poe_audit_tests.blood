@@ -23,7 +23,7 @@ fn load_results_from_dir(export_dir: str, stem: str) -> sebbuild.poe_opt_io.Load
     sebbuild.poe_opt_io.load_results_file_raw(p)?
 }
 
-test "audit_unified_results_dir on both real committed packs matches expected findings and runs in < 100ms" {
+test "audit_unified_results_dir on both real committed packs matches expected findings and runs in < 250ms" {
     provide { std.sys.Host } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
@@ -44,13 +44,14 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         assert ch_loaded.results.stages.len() == 10u64
         assert ma_loaded.results.stages.len() == 10u64
 
-        // Time end-to-end 4-pillar audit across BOTH packs (target < 100ms).
+        // Time end-to-end 4-pillar audit across BOTH packs (target < 250ms with W13-03 real poe_sim
+        // UNUSED_GEM_LINK evaluation, .pob2.txt share-code inflate, and full Pillar 4 parity checks).
         let t0 = std.perf.now_ns()
         let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         let t1 = std.perf.now_ns()
         let elapsed_ms: f64 = (t1 - t0).to_f64() / 1000000.0
-        assert elapsed_ms < 100.0
+        assert elapsed_ms < 250.0
 
         // Verify certified Chayula Dagger EN pack audit invariants.
         assert count_finding_code(ch_rep.findings.view_of(), "XML_EXTRA_PASSIVE") == 0i32
@@ -94,7 +95,10 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         assert ch_json.contains("\"pillar_counts\":")
 
         let ch_err = format_critical_high_stderr(ch_rep)
-        assert !ch_err.is_empty()
+        // W13-03 Audit C #18 eliminated false-positive CRITICAL/HIGH UNUSED_GEM_LINK on Chayula.
+        assert ch_rep.critical_count == 0i32
+        assert ch_rep.high_count == 0i32
+        assert ch_err.is_empty()
     }
 }
 
@@ -814,14 +818,15 @@ test "W9-06 CI zero-ES detection uses real weapon-set ES, not pob_ehp" {
     }
 }
 
-test "W9-06 audit_passed_for_upload waives only empty pre-upload INVALID_POB_LINK" {
-    let f_empty_doc = sebbuild.poe_audit_core.make_finding(4i32, .High, "Act 1", "INVALID_POB_LINK", ".build link is missing or non-URL")
-    let f_empty_map = sebbuild.poe_audit_core.make_finding(4i32, .High, "Pack", "INVALID_POB_LINK", "pob_links.json entry 'maa_sword' is missing or invalid URL: ''")
-    let f_missing_key = sebbuild.poe_audit_core.make_finding(4i32, .High, "Pack", "INVALID_POB_LINK", "pob_links.json is missing entry for key 'maa_sword'")
+test "W9-06 audit_passed_for_upload waives only MISSING_POB_LINK and rejects INVALID_POB_LINK" {
+    let f_missing = sebbuild.poe_audit_core.make_finding(4i32, .High, "Act 1", "MISSING_POB_LINK", ".build link is missing")
     let f_info = sebbuild.poe_audit_core.make_finding(2i32, .Info, "Act 1", "NOTE", "info ok")
-    let rep_ok = sebbuild.poe_audit_core.build_audit_report([f_empty_doc, f_empty_map, f_missing_key, f_info])
+    let rep_ok = sebbuild.poe_audit_core.build_audit_report([f_missing, f_info])
     assert !rep_ok.passed
     assert audit_passed_for_upload(rep_ok)
+
+    let f_empty_legacy = sebbuild.poe_audit_core.make_finding(4i32, .High, "Act 1", "INVALID_POB_LINK", ".build link is missing or non-URL")
+    assert !audit_passed_for_upload(sebbuild.poe_audit_core.build_audit_report([f_empty_legacy]))
 
     let f_bad_url = sebbuild.poe_audit_core.make_finding(4i32, .High, "Pack", "INVALID_POB_LINK", "pob_links.json entry 'maa_sword' is missing or invalid URL: 'not-a-url'")
     assert !audit_passed_for_upload(sebbuild.poe_audit_core.build_audit_report([f_bad_url]))
@@ -1132,5 +1137,207 @@ test "W11-05 fail-closed missing metadata, res fallback, asc budget, spirit_cand
         let ma_rep = audit_unified_results_dir_with_resources(res, maa_spec, ma_loaded.results, ma_dir)
         assert !has_finding_code(ch_rep.findings.view_of(), "UNSPENT_SPIRIT_CAPACITY")
         assert !has_finding_code(ma_rep.findings.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+    }
+}
+
+test "W13-03 stage-filtered audit, Pillar 4 corruption checks, offline links, UNUSED_GEM_LINK, and asc_choices" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ma_dir = "../../builds/maa_sword_zh_tw"
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+        let res = load_audit_resources(repo_root)
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let ma_loaded = load_results_from_dir(ma_dir, ma_spec.pob_stem)?
+
+        // 1. Stage-filtered audit (stage_filter: 10) on committed maa_sword_zh_tw
+        //    must validate manifest against FULL 10-stage pack and match Chase XML Spec[10], never Act 1!
+        let ma_s10_rep = audit_unified_results_with_options(
+            res,
+            ma_spec,
+            ma_loaded.results,
+            ma_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ma_dir, ma_spec.pob_stem),
+                stage_filter: 10i32,
+                allow_empty_pob_link: false,
+                allow_unverified_pob_ehp: false,
+            },
+        )
+        assert count_finding_code(ma_s10_rep.findings.view_of(), "MANIFEST_STAGE_COUNT_MISMATCH") == 0i32
+        assert count_finding_code(ma_s10_rep.findings.view_of(), "XML_SPEC_COUNT_MISMATCH") == 0i32
+        assert count_finding_code(ma_s10_rep.findings.view_of(), "XML_ITEM_MISMATCH") == 0i32
+        assert count_finding_code(ma_s10_rep.findings.view_of(), "XML_PASSIVES_MISMATCH") == 0i32
+        assert count_finding_code(ma_s10_rep.findings.view_of(), "XML_EXTRA_PASSIVE") == 0i32
+        assert count_finding_code(ma_s10_rep.findings.view_of(), "XML_JEWELS_MISMATCH") == 0i32
+        assert count_finding_code(ma_s10_rep.findings.view_of(), "XML_EXTRA_JEWEL") == 0i32
+        assert count_finding_code(ma_s10_rep.findings.view_of(), "XML_GEM_LEVEL_MISMATCH") == 0i32
+        assert count_finding_code(ma_s10_rep.findings.view_of(), "XML_GEM_QUALITY_MISMATCH") == 0i32
+        assert count_finding_code(ma_s10_rep.findings.view_of(), "XML_GEM_ID_MISMATCH") == 0i32
+        assert count_finding_code(ma_s10_rep.findings.view_of(), "XML_DANGLING_ITEM_REF") == 0i32
+        assert count_finding_code(ma_s10_rep.findings.view_of(), "BUILD_SUPPORTS_MISMATCH") == 0i32
+        assert count_finding_code(ma_s10_rep.findings.view_of(), "POB_SHARE_CODE_MISMATCH") == 0i32
+
+        // 2. Pillar 4 corruption: mutating Chase Worldcutter lv 21 q 20 -> lv 1 q 0 and removing Chase jewels
+        let ma_corrupt = ma_loaded.results.clone()
+        let wc_mutated = false
+        for i in 0u64..ma_corrupt.stages[9u64].state.skills.len() {
+            if ma_corrupt.stages[9u64].state.skills[i].name == "Worldcutter" {
+                ma_corrupt.stages[9u64].state.skills[i].gem_lv = 1i32
+                ma_corrupt.stages[9u64].state.skills[i].quality = 0i32
+                wc_mutated = true
+            }
+        }
+        assert wc_mutated
+        assert !ma_corrupt.stages[9u64].state.jewels.is_empty()
+        ma_corrupt.stages[9u64].state.jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
+        let ma_corrupt_rep = audit_unified_results_with_options(
+            res,
+            ma_spec,
+            ma_corrupt,
+            ma_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ma_dir, ma_spec.pob_stem),
+                stage_filter: 10i32,
+                allow_empty_pob_link: false,
+                allow_unverified_pob_ehp: false,
+            },
+        )
+        assert has_finding_code(ma_corrupt_rep.findings.view_of(), "XML_GEM_LEVEL_MISMATCH")
+        assert has_finding_code(ma_corrupt_rep.findings.view_of(), "XML_GEM_QUALITY_MISMATCH")
+        assert has_finding_code(ma_corrupt_rep.findings.view_of(), "XML_EXTRA_JEWEL")
+
+        // 3. Pillar 4 corruption: corrupted .pob2.txt share code triggers POB_SHARE_CODE_MISMATCH
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_pob_dir = std.path.join(base_tmp, "sebbuild-w13-03-share-code-test")
+        std.sys.Fs.make_dir_all(tmp_pob_dir)?
+        let xml_src = std.sys.Fs.read_text(std.path.join(ma_dir, "pob2/maa_sword_1.0.xml"))?
+        let xml_dst = std.path.join(tmp_pob_dir, "maa_sword_1.0.xml")
+        let code_dst = std.path.join(tmp_pob_dir, "maa_sword_1.0.pob2.txt")
+        std.sys.Fs.write(xml_dst, std.bytes.of_str(xml_src))?
+        std.sys.Fs.write(code_dst, std.bytes.of_str("NOT_VALID_BASE64_ZLIB!!!\n"))?
+        let sc_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _sc_res = load_pillar4_xml_stages(tmp_pob_dir, mut sc_findings)
+        assert has_finding_code(sc_findings.view_of(), "POB_SHARE_CODE_MISMATCH")
+        std.sys.Fs.remove(code_dst)?
+        std.sys.Fs.remove(xml_dst)?
+        std.sys.Fs.remove(tmp_pob_dir)?
+
+        // 4. Dangling item/socket reference in XML triggers XML_DANGLING_ITEM_REF
+        let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
+        let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
+        let sr_dang = make_synth_stage(10i32, "Chase", .Chase, "Master at Arms", [], empty_items, empty_skills, 500.0)
+        let dang_root = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Items><ItemSet id=\"1\"><Slot name=\"Body Armour\" itemId=\"999\"/></ItemSet></Items><Tree><Spec title=\"Stage 10 Chase\"><Sockets><Socket nodeId=\"2491\" itemId=\"888\"/></Sockets></Spec></Tree></PathOfBuilding2>",
+        )?
+        let dang_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr_dang], dang_root, 44683i32, res, mut dang_findings)
+        assert count_finding_code(dang_findings.view_of(), "XML_DANGLING_ITEM_REF") == 2i32
+
+        // 5. Offline allow_empty_pob_link suppresses MISSING_POB_LINK while still flagging INVALID_POB_LINK
+        let sr_off = make_synth_stage(1i32, "Act 1", .Campaign, "", [], empty_items, empty_skills, 100.0)
+        let doc_empty_allowed = sebbuild.poe_audit_core.Pillar4BuildDoc {
+            stage_num: 1i32, stage_name: "Act 1", description: "", link: "",
+            passive_ids: [], skill_names: [], item_names: [], tooltip_blobs: [],
+            known_unequipped_skills: [], allow_empty_pob_link: true,
+        }
+        let f_off_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_doc(sr_off, doc_empty_allowed, .En, mut f_off_ok)
+        assert !has_finding_code(f_off_ok.view_of(), "MISSING_POB_LINK")
+        assert !has_finding_code(f_off_ok.view_of(), "INVALID_POB_LINK")
+
+        let doc_bad_allowed = sebbuild.poe_audit_core.Pillar4BuildDoc {
+            stage_num: 1i32, stage_name: "Act 1", description: "", link: "not-a-url",
+            passive_ids: [], skill_names: [], item_names: [], tooltip_blobs: [],
+            known_unequipped_skills: [], allow_empty_pob_link: true,
+        }
+        let f_off_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_doc(sr_off, doc_bad_allowed, .En, mut f_off_bad)
+        assert has_finding_code(f_off_bad.view_of(), "INVALID_POB_LINK")
+
+        let off_map = Map.new<str, str>()
+        off_map.insert("maa_sword", "")
+        let f_map_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        validate_pob_links_map_opts(off_map, "maa_sword", [doc_empty_allowed], true, mut f_map_ok)
+        assert !has_finding_code(f_map_ok.view_of(), "INVALID_POB_LINK")
+        let f_map_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        validate_pob_links_map_opts(off_map, "maa_sword", [doc_bad_allowed], false, mut f_map_bad)
+        assert has_finding_code(f_map_bad.view_of(), "INVALID_POB_LINK")
+
+        // 6. Both committed packs pass Pillar 2 UNUSED_GEM_LINK without false positives
+        let ch_full_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
+        let ma_full_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
+        assert !has_finding_code(ch_full_rep.findings.view_of(), "UNUSED_GEM_LINK")
+        assert !has_finding_code(ma_full_rep.findings.view_of(), "UNUSED_GEM_LINK")
+        assert count_finding_code(ch_full_rep.findings.view_of(), "POB_SHARE_CODE_MISMATCH") == 0i32
+        assert count_finding_code(ma_full_rep.findings.view_of(), "POB_SHARE_CODE_MISMATCH") == 0i32
+        assert count_finding_code(ch_full_rep.findings.view_of(), "BUILD_SUPPORTS_MISMATCH") == 0i32
+        assert count_finding_code(ma_full_rep.findings.view_of(), "BUILD_SUPPORTS_MISMATCH") == 0i32
+
+        // 7. clone_state_with_extra_skill and clone_state_with_extra_support preserve asc_choices
+        let st_ac = ma_loaded.results.stages[9u64].state.clone()
+        st_ac.asc_choices = [(12345i32, 67890i32)]
+        let extra_sk = sebbuild.poe_types.EquippedSkill { name: "War Banner", role: "banner" }
+        let st_ac1 = clone_state_with_extra_skill(st_ac, extra_sk)
+        assert st_ac1.asc_choices.len() == 1u64
+        assert st_ac1.asc_choices[0u64].0 == 12345i32
+        assert st_ac1.asc_choices[0u64].1 == 67890i32
+        let st_ac2 = clone_state_with_extra_support(st_ac, 0u64, "Pin")
+        assert st_ac2.asc_choices.len() == 1u64
+        assert st_ac2.asc_choices[0u64].0 == 12345i32
+        assert st_ac2.asc_choices[0u64].1 == 67890i32
+
+        // 8. Positive UNUSED_GEM_LINK check: removing a real improving support from Worldcutter triggers UNUSED_GEM_LINK
+        let st_unlinked = ma_loaded.results.stages[9u64].state.clone()
+        let removed_sup = false
+        for si in 0u64..st_unlinked.skills.len() {
+            if st_unlinked.skills[si].name == "Worldcutter" && !st_unlinked.skills[si].supports.is_empty() {
+                let kept_sups = Vec.new<str>()
+                for sup_i in 0u64..st_unlinked.skills[si].supports.len() {
+                    if st_unlinked.skills[si].supports[sup_i] == "Close Combat II" {
+                        removed_sup = true
+                    } else {
+                        kept_sups.push(st_unlinked.skills[si].supports[sup_i].clone())
+                    }
+                }
+                st_unlinked.skills[si].supports = kept_sups
+            }
+        }
+        assert removed_sup
+        let sw_opt: Option<sebbuild.poe_sim.WorldContext> = res.sim_world.clone()
+        let sw_tried = match sw_opt { .Some(_) => true, .None => false }
+        let s10_sp = sebbuild.poe_specs.find_stage_by_num(ma_spec, 10i32)
+        let unused_cnt = compute_unused_gem_links(st_unlinked, ma_spec, s10_sp, res, mut sw_opt, mut sw_tried)
+        assert unused_cnt >= 1i32
+
+        // 9. allow_unverified_pob_ehp == false fails closed with POB_EHP_UNVERIFIED on endgame stage lacking live PoB2 EHP
+        let ma_no_ehp = ma_loaded.results.clone()
+        ma_no_ehp.stages[9u64].pob_ehp_ws1 = 0.0
+        ma_no_ehp.stages[9u64].pob_ehp_ws2 = 0.0
+        ma_no_ehp.stages[9u64].pob_ehp_status = ""
+        let ma_no_ehp_rep = audit_unified_results_with_options(
+            res,
+            ma_spec,
+            ma_no_ehp,
+            ma_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ma_dir, ma_spec.pob_stem),
+                stage_filter: 10i32,
+                allow_empty_pob_link: false,
+                allow_unverified_pob_ehp: false,
+            },
+        )
+        assert has_finding_code(ma_no_ehp_rep.findings.view_of(), "POB_EHP_UNVERIFIED")
+
+        // 10. .build support_skills mismatch triggers BUILD_SUPPORTS_MISMATCH
+        let bs_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+        check_build_doc_supports_parity(
+            "Chase",
+            ma_loaded.results.stages[9u64].state.skills.view_of(),
+            [("Worldcutter", ["Silas' Hunger", "Pin"])],
+            mut bs_findings,
+        )
+        assert has_finding_code(bs_findings.view_of(), "BUILD_SUPPORTS_MISMATCH")
     }
 }
