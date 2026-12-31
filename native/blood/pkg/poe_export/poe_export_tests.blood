@@ -4207,3 +4207,228 @@ test "W26B-06: Undying Hate conquered notes, 0/0/0/0 WS2 res warning, Acts 5-6 W
         assert no_bm_doc_zh.contains("魔力藥劑")
     }
 }
+
+test "W27B-05: R23 Blasphemy XML folding, manual curses, zh_TW cautions, Offhand2 mirror note, Mageblood Legacy zh_TW" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let tree_vars = load_tree_variants(rpaths.tree_json)
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+
+        // 1. R23 Code 4 #1: PobSkillSpec receives triggered_by and folds Despair into Blasphemy <Skill>
+        let meta_sr = make_stub_stage_result(9i32, "Late", .Late)
+        meta_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Blasphemy", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "spirit",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Despair", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "curse",
+                triggered_by: "Blasphemy",
+            },
+        ]
+        let pob_st = build_pob_stage_spec_full_with_variants(
+            ch_spec, meta_sr, raw_tree, gem_db, .None, Map.new<str, str>(), tree_vars, .None,
+        )
+        let found_despair_trig = false
+        for ps in pob_st.skills {
+            if ps.name == "Despair" {
+                assert ps.triggered_by == "Blasphemy"
+                found_despair_trig = true
+            }
+        }
+        assert found_despair_trig
+        let xml_opts = sebbuild.poe_export_core.PobXmlOptions {
+            class_name: ch_spec.class_name.clone(),
+            ascend_class_name: "Acolyte of Chayula",
+            player_stats: [],
+            notes: "",
+            active_stage_index: 1i32,
+            resistance_penalty: -60i32,
+            num_weapon_sets: 2i32,
+        }
+        let .Ok(xml) = sebbuild.poe_export_core.build_pob2_xml_with_weapon_sets([pob_st], xml_opts) else {
+            assert false
+            return ()
+        }
+        assert xml.contains("label=\"Blasphemy\"")
+        assert !xml.contains("label=\"Despair\"")
+        let .Some(bl_start) = find_substr(xml, "label=\"Blasphemy\"", 0u64) else { assert false; return () }
+        let .Some(bl_end) = find_substr(xml, "</Skill>", bl_start) else { assert false; return () }
+        let bl_block = xml[bl_start..bl_end]
+        assert bl_block.contains("nameSpec=\"Despair\"")
+
+        // 2. R23 Code 4 #2: Manual curse enters boss rotation; Blasphemy-triggered curse stays passive
+        let trig_en = state_derived_description(ch_spec, meta_sr, .En, gem_db, zh_dict)
+        let .Some(tb_en_s) = find_substr(trig_en, "{Boss:}", 0u64) else { assert false; return () }
+        let tb_en_e = find_substr(trig_en, "\n", tb_en_s) ?? trig_en.len()
+        let tb_en_line = trig_en[tb_en_s..tb_en_e]
+        assert !tb_en_line.contains("Despair")
+        assert trig_en.contains("{Triggered (passive):}")
+        assert trig_en.contains("Despair")
+
+        let trig_zh = state_derived_description(maa_spec, meta_sr, .ZhTw, gem_db, zh_dict)
+        let .Some(tb_zh_s) = find_substr(trig_zh, "{打王：}", 0u64) else { assert false; return () }
+        let tb_zh_e = find_substr(trig_zh, "\n", tb_zh_s) ?? trig_zh.len()
+        let tb_zh_line = trig_zh[tb_zh_s..tb_zh_e]
+        assert !tb_zh_line.contains("絕望")
+        assert trig_zh.contains("{觸發（非手動）：}")
+
+        let man_sr = make_stub_stage_result(9i32, "Late", .Late)
+        man_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Despair", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "curse",
+                triggered_by: "",
+            },
+        ]
+        let man_en = state_derived_description(ch_spec, man_sr, .En, gem_db, zh_dict)
+        let .Some(mb_en_s) = find_substr(man_en, "{Boss:}", 0u64) else { assert false; return () }
+        let mb_en_e = find_substr(man_en, "\n", mb_en_s) ?? man_en.len()
+        assert man_en[mb_en_s..mb_en_e].contains("Despair")
+
+        let man_zh = state_derived_description(maa_spec, man_sr, .ZhTw, gem_db, zh_dict)
+        let .Some(mb_zh_s) = find_substr(man_zh, "{打王：}", 0u64) else { assert false; return () }
+        let mb_zh_e = find_substr(man_zh, "\n", mb_zh_s) ?? man_zh.len()
+        assert man_zh[mb_zh_s..mb_zh_e].contains("絕望")
+
+        // 3. R23 Code 4 #3: zh_TW caution strings use official dictionary names
+        let caut_sr = make_stub_stage_result(9i32, "Late", .Late)
+        caut_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Eviscerate", gem_lv: 20i32, quality: 20i32,
+                supports: ["Silas' Hunger"], enabled: true, weapon_sets_mask: 3u8, role: "both",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Rending Dash", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "travel",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Combat Frenzy", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "spirit",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Berserk", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "utility",
+            },
+        ]
+        let caut_zh = state_derived_description(maa_spec, caut_sr, .ZhTw, gem_db, zh_dict)
+        assert caut_zh.contains("風切突刺")
+        assert caut_zh.contains("剔骨")
+        assert caut_zh.contains("賽拉斯的饑渴")
+        assert caut_zh.contains("戰鬥狂怒")
+        assert caut_zh.contains("狂戰")
+        assert !caut_zh.contains("撕裂衝刺")
+        assert !caut_zh.contains("剜心")
+        assert !caut_zh.contains("西拉斯的飢渴")
+
+        // 4. R23 Code 4 #4: Mirror note handles explicit Offhand2 accurately
+        let oh2_sr = make_stub_stage_result(9i32, "Late", .Late)
+        oh2_sr.state.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Main Sword", base_name: "Bastard Sword" },
+            sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "Set1 Shield", base_name: "Tower Shield" },
+            sebbuild.poe_types.LiteralItem { slot: .Offhand2, rarity: .Rare, name: "Set2 Shield", base_name: "Tower Shield" },
+        ]
+        oh2_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Eviscerate", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 1u8, role: "clear" },
+            sebbuild.poe_types.EquippedSkill { name: "Worldcutter", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 2u8, role: "boss" },
+        ]
+        let oh2_en = state_derived_description(ch_spec, oh2_sr, .En, gem_db, zh_dict)
+        assert oh2_en.contains("Set II mirrors Set I main-hand weapon; uses Set II offhand")
+        assert !oh2_en.contains("weapon/shield")
+        let oh2_zh = state_derived_description(maa_spec, oh2_sr, .ZhTw, gem_db, zh_dict)
+        assert oh2_zh.contains("套裝 II 共用套裝 I 主手武器，使用套裝 II 副手")
+        assert !oh2_zh.contains("武器與副手")
+
+        let no_oh2_sr = make_stub_stage_result(9i32, "Late", .Late)
+        no_oh2_sr.state.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Main Sword", base_name: "Bastard Sword" },
+            sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "Set1 Shield", base_name: "Tower Shield" },
+        ]
+        no_oh2_sr.state.skills = oh2_sr.state.skills.clone()
+        let no_oh2_en = state_derived_description(ch_spec, no_oh2_sr, .En, gem_db, zh_dict)
+        assert no_oh2_en.contains("Set II mirrors Set I weapon/shield")
+        let no_oh2_zh = state_derived_description(maa_spec, no_oh2_sr, .ZhTw, gem_db, zh_dict)
+        assert no_oh2_zh.contains("套裝 II 共用套裝 I 武器與副手")
+
+        let w2_only_sr = make_stub_stage_result(9i32, "Late", .Late)
+        w2_only_sr.state.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Main Sword", base_name: "Bastard Sword" },
+            sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "Set1 Shield", base_name: "Tower Shield" },
+            sebbuild.poe_types.LiteralItem { slot: .Weapon2, rarity: .Rare, name: "Set2 Sword", base_name: "Bastard Sword" },
+        ]
+        w2_only_sr.state.skills = oh2_sr.state.skills.clone()
+        let w2_only_en = state_derived_description(ch_spec, w2_only_sr, .En, gem_db, zh_dict)
+        assert !w2_only_en.contains("mirrors Set I")
+        let w2_only_zh = state_derived_description(maa_spec, w2_only_sr, .ZhTw, gem_db, zh_dict)
+        assert !w2_only_zh.contains("共用套裝 I")
+
+        // 5. R23 MAA 2 #2: All 14 Mageblood Legacy IDs and effects localize cleanly to zh_TW
+        let leg_pairs = [
+            ("Legacy of Amethyst", "紫晶之遺"),
+            ("Legacy of Basalt", "堅岩之遺"),
+            ("Legacy of Bismuth", "灰岩之遺"),
+            ("Legacy of Diamond", "寶鑽之遺"),
+            ("Legacy of Gold", "黃金之遺"),
+            ("Legacy of Granite", "石化之遺"),
+            ("Legacy of Jade", "翠玉之遺"),
+            ("Legacy of Quicksilver", "水銀之遺"),
+            ("Legacy of Ruby", "紅玉之遺"),
+            ("Legacy of Sapphire", "藍玉之遺"),
+            ("Legacy of Silver", "真銀之遺"),
+            ("Legacy of Stibnite", "迷霧之遺"),
+            ("Legacy of Sulphur", "硫磺之遺"),
+            ("Legacy of Topaz", "黃玉之遺"),
+        ]
+        for (en_id, expected_zh) in leg_pairs {
+            let got = localize_zh_tw_stat_line(en_id, zh_dict)
+            assert got == expected_zh
+            assert !has_ascii_letter(got)
+        }
+        let eff_lines = [
+            "+45% to Chaos Resistance",
+            "150% increased Armour",
+            "+45% to all Elemental Resistances",
+            "75% increased Critical Hit Chance",
+            "105% increased Critical Hit Chance",
+            "45% increased Rarity of Items found",
+            "+2000 to Armour",
+            "+2000 to Evasion Rating",
+            "30% increased Movement Speed",
+            "+60% to Fire Resistance and +5% to Maximum Fire Resistance",
+            "+84% to Fire Resistance and +7% to Maximum Fire Resistance",
+            "+60% to Cold Resistance and +5% to Maximum Cold Resistance",
+            "30% increased Skill Speed",
+            "150% increased Evasion Rating",
+            "60% increased Damage, and makes the area within 2.5 metres of you Consecrated Ground while you're stationary",
+            "84% increased Damage, and makes the area within 2.5 metres of you Consecrated Ground while you're stationary",
+            "+60% to Lightning Resistance and +5% to Maximum Lightning Resistance",
+            "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have",
+            "Mageblood Legacy (Ruby): +60% to Fire Resistance and +5% to Maximum Fire Resistance",
+        ]
+        for el in eff_lines {
+            let got = localize_zh_tw_stat_line(el, zh_dict)
+            assert got != el
+            assert !has_ascii_letter(got)
+        }
+        let mb_tip = "<orange>{傳奇：}魔血\n20% of Flask Recovery applied Instantly\nHas 3 Charm Slots\nLegacy of Diamond\nLegacy of Diamond\nLegacy of Silver\nLegacy of Bismuth\n105% increased Critical Hit Chance\n42% increased Skill Speed\n+63% to all Elemental Resistances\nAll Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have"
+        let mb_loc = localize_zh_tw_tooltip(mb_tip, zh_dict)
+        assert mb_loc.contains("寶鑽之遺")
+        assert mb_loc.contains("真銀之遺")
+        assert mb_loc.contains("灰岩之遺")
+        assert !mb_loc.contains("Legacy of")
+    }
+}

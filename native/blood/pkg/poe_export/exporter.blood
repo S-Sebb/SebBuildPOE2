@@ -1570,10 +1570,12 @@ fn state_derived_description_with_items_and_tree(
     let has_w1_item = false
     let has_o1_item = false
     let has_w2_item = false
+    let has_o2_item = false
     for it in st.items {
         if it.slot == .Weapon1 { has_w1_item = true }
         else if it.slot == .Offhand1 { has_o1_item = true }
         else if it.slot == .Weapon2 { has_w2_item = true }
+        else if it.slot == .Offhand2 { has_o2_item = true }
     }
 
     let clear_hint_nk = sebbuild.poe_types.norm_key(st.primary_clear_skill)
@@ -1685,7 +1687,7 @@ fn state_derived_description_with_items_and_tree(
                 }
                 skewer_disp = nm.clone()
                 skewer_boss_lbl = if is_zh { "${nm}（開破綻）" } else { "${nm} (open Weakness)" }
-            } else if nr == "warcry" || nr == "mark" || nr == "utility" {
+            } else if nr == "warcry" || nr == "mark" || nr == "utility" || (nr == "curse" && eq.triggered_by.trim().is_empty()) {
                 if in2 { push_unique_str(mut non_glory_utils_ws2, nm) }
                 if in1 { push_unique_str(mut non_glory_utils_ws1, nm) }
             }
@@ -1852,34 +1854,39 @@ fn state_derived_description_with_items_and_tree(
         }
     }
     if has_berserk {
-        cautions.push(if is_zh { "狂戰盛怒未流失時會持續扣血" } else { "Berserk drains Life while Rage is not decaying" })
+        let bnm = loc_skill_name("Berserk", locale, gem_db, zh_dict)
+        cautions.push(if is_zh { "${bnm}盛怒未流失時會持續扣血" } else { "${bnm} drains Life while Rage is not decaying" })
     }
     if has_silas {
-        // Priority-1: data/poe2db_1.0/Silas_Hunger.txt:60-78 & Corrupted_Blood.txt:60-71
-        cautions.push(if is_zh { "西拉斯的飢渴命中時會對自身造成腐化之血（非流血，需足夠過量生命回復移除）" } else { "Silas' Hunger inflicts self Corrupted Blood on hit (not Bleeding; remove with excess Life recovery)" })
+        // Priority-1: data/poe2db_1.0/Silas_Hunger.txt:60-78, Corrupted_Blood.txt:60-71, zh_tw_dictionary_1.0.json:565
+        let snm = loc_support_name("Silas' Hunger", locale, gem_db, zh_dict)
+        cautions.push(if is_zh { "${snm}命中時會對自身造成腐化之血（非流血，需足夠過量生命回復移除）" } else { "${snm} inflicts self Corrupted Blood on hit (not Bleeding; remove with excess Life recovery)" })
     }
     if has_eviscerate {
-        // Priority-1: Eviscerate.txt:49-52, Rending_Dash.txt:104-110, Combat_Frenzy.txt:61-82
+        // Priority-1: Eviscerate.txt:49-52, Rending_Dash.txt:104-110, Combat_Frenzy.txt:61-82, zh_tw_dictionary_1.0.json:5276,5370
+        let evnm = loc_skill_name("Eviscerate", locale, gem_db, zh_dict)
+        let rdnm = loc_skill_name("Rending Dash", locale, gem_db, zh_dict)
+        let cfnm = loc_skill_name("Combat Frenzy", locale, gem_db, zh_dict)
         if has_rending_dash && has_combat_frenzy {
             cautions.push(if is_zh {
-                "剜心需先有狂怒球（由撕裂衝刺擊殺或常駐戰鬥狂怒冰凍／觸電／釘身取得）；若首次衝刺未擊殺則先攻擊集球"
+                "${evnm}需先有狂怒球（由${rdnm}擊殺或常駐${cfnm}冰凍／觸電／釘身取得）；若首次突刺未擊殺則先攻擊集球"
             } else {
-                "Eviscerate needs a Frenzy Charge first (Rending Dash killing blow or persistent Combat Frenzy on Freeze/Electrocute/Pin); if dash doesn't kill, keep attacking to build a charge"
+                "${evnm} needs a Frenzy Charge first (${rdnm} killing blow or persistent ${cfnm} on Freeze/Electrocute/Pin); if dash doesn't kill, keep attacking to build a charge"
             })
         } else if has_rending_dash {
             cautions.push(if is_zh {
-                "剜心需先有狂怒球（由撕裂衝刺擊殺取得）；若首次衝刺未擊殺則先攻擊至擊殺"
+                "${evnm}需先有狂怒球（由${rdnm}擊殺取得）；若首次突刺未擊殺則先攻擊至擊殺"
             } else {
-                "Eviscerate needs a Frenzy Charge first (Rending Dash killing blow); if dash doesn't kill, keep attacking until a target dies"
+                "${evnm} needs a Frenzy Charge first (${rdnm} killing blow); if dash doesn't kill, keep attacking until a target dies"
             })
         } else if has_combat_frenzy {
             cautions.push(if is_zh {
-                "剜心需先有狂怒球（由常駐戰鬥狂怒於冰凍／觸電／釘身時取得）"
+                "${evnm}需先有狂怒球（由常駐${cfnm}於冰凍／觸電／釘身時取得）"
             } else {
-                "Eviscerate needs a Frenzy Charge first (via persistent Combat Frenzy on Freeze/Electrocute/Pin)"
+                "${evnm} needs a Frenzy Charge first (via persistent ${cfnm} on Freeze/Electrocute/Pin)"
             })
         } else {
-            cautions.push(if is_zh { "剜心需先有狂怒球" } else { "Eviscerate needs a Frenzy Charge first" })
+            cautions.push(if is_zh { "${evnm}需先有狂怒球" } else { "${evnm} needs a Frenzy Charge first" })
         }
     }
     if has_atziri {
@@ -1989,7 +1996,13 @@ fn state_derived_description_with_items_and_tree(
                 lines.push(std.text.join(ws_bits, "｜"))
             }
             let mirror_note = if ws2_mirrors_ws1 {
-                if has_o1_item { "（套裝 II 共用套裝 I 武器與副手）" } else { "（套裝 II 共用套裝 I 武器）" }
+                if has_o2_item {
+                    "（套裝 II 共用套裝 I 主手武器，使用套裝 II 副手）"
+                } else if has_o1_item {
+                    "（套裝 II 共用套裝 I 武器與副手）"
+                } else {
+                    "（套裝 II 共用套裝 I 武器）"
+                }
             } else {
                 ""
             }
@@ -2075,7 +2088,13 @@ fn state_derived_description_with_items_and_tree(
                 lines.push(std.text.join(ws_bits, " | "))
             }
             let mirror_note = if ws2_mirrors_ws1 {
-                if has_o1_item { " (Set II mirrors Set I weapon/shield)" } else { " (Set II mirrors Set I weapon)" }
+                if has_o2_item {
+                    " (Set II mirrors Set I main-hand weapon; uses Set II offhand)"
+                } else if has_o1_item {
+                    " (Set II mirrors Set I weapon/shield)"
+                } else {
+                    " (Set II mirrors Set I weapon)"
+                }
             } else {
                 ""
             }
@@ -2829,9 +2848,89 @@ fn localize_zh_tw_stat_line_with_gems(
     localize_zh_tw_stat_line(line, zh_dict)
 }
 
+// Priority-1 verified from live https://poe2db.tw/tw/Mageblood (all 14 Mage's Legacies)
+// and data/poe2db_1.0/Mageblood.txt + data/poe2db_1.0/uniques_1.0.json:18238-18345.
+fn localize_zh_tw_mageblood_legacy_id(low: str) -> Option<str> {
+    match low {
+        "legacy of amethyst" => .Some("紫晶之遺"),
+        "legacy of basalt" => .Some("堅岩之遺"),
+        "legacy of bismuth" => .Some("灰岩之遺"),
+        "legacy of diamond" => .Some("寶鑽之遺"),
+        "legacy of gold" => .Some("黃金之遺"),
+        "legacy of granite" => .Some("石化之遺"),
+        "legacy of jade" => .Some("翠玉之遺"),
+        "legacy of quicksilver" => .Some("水銀之遺"),
+        "legacy of ruby" => .Some("紅玉之遺"),
+        "legacy of sapphire" => .Some("藍玉之遺"),
+        "legacy of silver" => .Some("真銀之遺"),
+        "legacy of stibnite" => .Some("迷霧之遺"),
+        "legacy of sulphur" => .Some("硫磺之遺"),
+        "legacy of topaz" => .Some("黃玉之遺"),
+        _ => .None,
+    }
+}
+
+fn localize_zh_tw_mageblood_effect_line(s: str) -> Option<str> {
+    // Composite res + max res lines (Ruby, Sapphire, Topaz) and Sulphur Consecrated Ground line
+    // are absent from zh_tw_dictionary_1.0.json mod_templates; wording verified on poe2db.tw/tw/Mageblood.
+    if parse_leading_number_tok(s) is .Some((n1, rest)) {
+        let rest_low = sebbuild.poe_types.norm_key(rest)
+        if rest_low.starts_with("% to fire resistance and ") && rest_low.ends_with("% to maximum fire resistance") {
+            let pfx_len = "% to fire resistance and ".len()
+            let sfx_len = "% to maximum fire resistance".len()
+            if rest.len() > pfx_len + sfx_len {
+                let n2 = rest[pfx_len..(rest.len() - sfx_len)].trim()
+                return .Some("${n1}%火焰抗性和${n2}%最大火焰抗性")
+            }
+        }
+        if rest_low.starts_with("% to cold resistance and ") && rest_low.ends_with("% to maximum cold resistance") {
+            let pfx_len = "% to cold resistance and ".len()
+            let sfx_len = "% to maximum cold resistance".len()
+            if rest.len() > pfx_len + sfx_len {
+                let n2 = rest[pfx_len..(rest.len() - sfx_len)].trim()
+                return .Some("${n1}%冰冷抗性和${n2}%最大冰冷抗性")
+            }
+        }
+        if rest_low.starts_with("% to lightning resistance and ") && rest_low.ends_with("% to maximum lightning resistance") {
+            let pfx_len = "% to lightning resistance and ".len()
+            let sfx_len = "% to maximum lightning resistance".len()
+            if rest.len() > pfx_len + sfx_len {
+                let n2 = rest[pfx_len..(rest.len() - sfx_len)].trim()
+                return .Some("${n1}%閃電抗性和${n2}%最大閃電抗性")
+            }
+        }
+        let sul_pfx = "% increased damage, and makes the area within "
+        let sul_sfx = " metres of you consecrated ground while you're stationary"
+        if rest_low.starts_with(sul_pfx) && rest_low.ends_with(sul_sfx) {
+            if rest.len() > sul_pfx.len() + sul_sfx.len() {
+                let dist = rest[sul_pfx.len()..(rest.len() - sul_sfx.len())].trim()
+                return .Some("增加${n1}%傷害、且使你於靜止狀態時在你周圍 ${dist} 公尺成為奉獻地面")
+            }
+        }
+    }
+    .None
+}
+
 fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) -> str {
     let s = line.trim()
     if s.is_empty() { return "" }
+    if localize_zh_tw_mageblood_legacy_id(sebbuild.poe_types.norm_key(s)) is .Some(leg_zh) {
+        return leg_zh
+    }
+    if s.starts_with("Mageblood Legacy (") {
+        if find_substr(s, "):", "Mageblood Legacy (".len()) is .Some(sep_pos) {
+            let short_nm = s["Mageblood Legacy (".len()..sep_pos].trim()
+            let eff_en = s[(sep_pos + 2u64)..s.len()].trim()
+            let leg_key = "legacy of ${sebbuild.poe_types.norm_key(short_nm)}"
+            let eff_zh = localize_zh_tw_stat_line(eff_en, zh_dict)
+            if localize_zh_tw_mageblood_legacy_id(leg_key) is .Some(leg_zh) {
+                return "${leg_zh}：${eff_zh}"
+            }
+        }
+    }
+    if localize_zh_tw_mageblood_effect_line(s) is .Some(mb_eff_zh) {
+        return mb_eff_zh
+    }
     if zh_dict.loc_via_mod_templates(s) is .Some(v) { return v }
     // Handle singular/plural "Slot" vs dictionary "Slots" (e.g. "Has 2 Charm Slot", "Grants 1 additional Skill Slot")
     if s.contains(" Slot") {
@@ -6245,6 +6344,7 @@ fn build_pob_stage_spec_full_with_variants(
                     is_attack: is_atk,
                     source: "Default Attack",
                     slot: slot_ws1,
+                    triggered_by: eq.triggered_by.clone(),
                 })
             }
             if emit_ws2 {
@@ -6265,6 +6365,7 @@ fn build_pob_stage_spec_full_with_variants(
                     is_attack: is_atk,
                     source: "Default Attack",
                     slot: slot_ws2,
+                    triggered_by: eq.triggered_by.clone(),
                 })
             }
         } else {
@@ -6283,6 +6384,7 @@ fn build_pob_stage_spec_full_with_variants(
                 is_attack: is_atk,
                 source: sk_source,
                 slot: sk_slot,
+                triggered_by: eq.triggered_by.clone(),
             })
         }
     }
