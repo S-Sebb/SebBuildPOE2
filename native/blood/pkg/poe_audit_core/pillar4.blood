@@ -43,7 +43,7 @@ fn is_allowed_en_token(tok: str) -> bool {
     tok == "PoB2" || tok == "PoE2" || tok == "http" || tok == "https" || tok == "ninja" || tok == "github"
 }
 
-// Mirrors `_SHORT_ENG_LEAK_RE` in src/sebbuild_poe2/unified/audit.py (case-insensitive).
+// Short English function/combat words flagged as unlocalized leaks (case-insensitive).
 fn is_short_eng_leak_word(low: str) -> bool {
     match low {
         "a" | "an" | "of" | "to" | "in" | "on" | "at" | "by" | "for" | "the"

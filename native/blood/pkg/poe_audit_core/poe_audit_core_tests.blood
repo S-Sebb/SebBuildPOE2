@@ -1262,3 +1262,66 @@ test "w14-11 pillar 4 rejects bare or malformed http url authorities" {
     check_pob_link_status("https://poe.ninja /bad", true)
     check_pob_link_status("https://poe.ninja/poe2/pob/360af", false)
 }
+
+fn has_critical_code(findings: [sebbuild.poe_types.AuditFinding], code: str) -> bool {
+    for f in findings {
+        if f.code == code {
+            match f.severity {
+                .Critical => return true,
+                _ => {},
+            }
+        }
+    }
+    false
+}
+
+test "w15a-06 filtered single-stage audit preserves prev_stage for pillar 3" {
+    let stage7 = make_clean_stage(7i32, "Mid", .Mid)
+    let stage8 = make_clean_stage(8i32, "Late", .Late)
+    stage8.respec_from_prev = 999i32
+
+    let sp = sebbuild.poe_types.StageSpec {
+        stage_num: 8i32, name: "Late", tier: .Late, char_lv: 85i32,
+        passive_budget: 4i32, asc_pts: 8i32, ilvl_cap: 80i32, max_support_tier: 3i32,
+        allow_lineage: true, max_links: 6i32, budget_cap_div: .None,
+        require_ele_res_cap: true, min_pob_ehp: 0.0, max_respec_from_prev: .Some(10i32),
+    }
+
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "filtered_demo",
+        display_name: "Filtered Demo",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [stage8],
+    }
+
+    let ctx_with_prev = StageAuditContext {
+        stage_spec: .Some(sp.clone()),
+        has_campaign_asc_regression: true,
+        prev_stage: .Some(stage7),
+    }
+    let rep_with_prev = audit_unified_results(res.clone(), [ctx_with_prev], [], [], .En)
+    assert !rep_with_prev.passed
+    assert has_critical_code(rep_with_prev.findings.view_of(), "RESPEC_CAP_EXCEEDED")
+    assert has_critical_code(rep_with_prev.findings.view_of(), "CAMPAIGN_ASC_REGRESSION")
+
+    // Verify message cites the predecessor stage name from ctx.prev_stage.
+    let saw_prev_name = false
+    for f in rep_with_prev.findings {
+        if f.code == "RESPEC_CAP_EXCEEDED" && f.message.contains("Mid -> Late") {
+            saw_prev_name = true
+        }
+    }
+    assert saw_prev_name
+
+    // Without ctx.prev_stage on a 1-stage audit, Pillar 3 has no predecessor to compare against.
+    let ctx_no_prev = StageAuditContext {
+        stage_spec: .Some(sp),
+        has_campaign_asc_regression: true,
+    }
+    let rep_no_prev = audit_unified_results(res, [ctx_no_prev], [], [], .En)
+    assert !has_code(rep_no_prev.findings.view_of(), "RESPEC_CAP_EXCEEDED")
+    assert !has_code(rep_no_prev.findings.view_of(), "CAMPAIGN_ASC_REGRESSION")
+}

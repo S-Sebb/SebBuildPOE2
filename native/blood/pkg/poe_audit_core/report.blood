@@ -76,10 +76,9 @@ pub fn audit_unified_results(
         } else {
             StageAuditContext {}
         }
-        let prev_sr: Option<sebbuild.poe_types.UnifiedStageResult> = if i > 0u64 {
-            .Some(results.stages[i - 1u64].clone())
-        } else {
-            .None
+        let prev_sr: Option<sebbuild.poe_types.UnifiedStageResult> = match ctx.prev_stage {
+            .Some(p) => .Some(p.clone()),
+            .None => if i > 0u64 { .Some(results.stages[i - 1u64].clone()) } else { .None },
         }
         audit_pillar_1_legality(sr, ctx, mut findings)
         audit_pillar_2_optimality(sr, ctx, mut findings)
@@ -153,7 +152,7 @@ pub fn format_audit_report_json(
     out.to_str() ?? "{}"
 }
 
-// Structured summary JSON matching Python's audit_*.json envelope:
+// Structured summary JSON using the audit_*.json envelope:
 // severity_counts (CRITICAL/HIGH/MEDIUM/LOW/INFO), pillar_counts, passed,
 // stages, and locked_node_counts.
 pub fn format_audit_summary_json(

@@ -823,7 +823,7 @@ pub fn check_banned_and_budget_uniques(
                 }
             },
         }
-        // Detect Vaal +1 extra socket corruption on innate-socket uniques matching audit.py.
+        // Detect Vaal +1 extra socket corruption on innate-socket uniques.
         let eff_sock = if it.augments.len().to_i32() > it.socket_count { it.augments.len().to_i32() } else { it.socket_count }
         if it.corrupted {
             let nl = ascii_lower_p1(it.notes)
@@ -1059,7 +1059,7 @@ pub fn check_affix_family_collisions(
 
 fn is_unobtainable_lineage_name(name: str, extra_unobtainable: [str]) -> bool {
     let nk = sebbuild.poe_types.norm_key(name)
-    // Verified PoE2 1.0+ list from src/sebbuild_poe2/core/validators.py:115-120
+    // Verified PoE2 1.0+ unobtainable lineage support gems.
     if nk == "brutus' brain" || nk == "catha's brilliance" {
         return true
     }
