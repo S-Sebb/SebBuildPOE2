@@ -4501,25 +4501,29 @@ test "W22B-01: all 8 Round-18 ascendancy connectivity, leech, Sanguimancy, Lucid
     let ctx_va = ctx_l.clone()
     ctx_va.leech_fire_allowed = true
     let out_va = eval_step_with_ctx(ctx_va, tl_st_l, 0.0, false)
-    assert std.f64.abs(p_m * out_va.eff_ll_pct - (p_m + f_m) * 0.10) < 1e-6
+    assert std.f64.abs(out_va.life_leech_elig_override - (p_m + f_m)) < 1e-6
+    assert std.f64.abs(out_va.life_leech_elig_override * out_va.eff_ll_pct - (p_m + f_m) * 0.10) < 1e-6
     // Mystic Harvest only: Phys + Fire + Cold + Light.
     let ctx_mh = ctx_l.clone()
     ctx_mh.leech_ele_allowed = true
     let out_mh = eval_step_with_ctx(ctx_mh, tl_st_l, 0.0, false)
-    assert std.f64.abs(p_m * out_mh.eff_ll_pct - (p_m + f_m + c_m + l_m) * 0.10) < 1e-6
+    assert std.f64.abs(out_mh.life_leech_elig_override - (p_m + f_m + c_m + l_m)) < 1e-6
+    assert std.f64.abs(out_mh.life_leech_elig_override * out_mh.eff_ll_pct - (p_m + f_m + c_m + l_m) * 0.10) < 1e-6
     // Both Mystic Harvest + Vaal Artefacts: Fire is NOT double-counted!
     let ctx_both = ctx_l.clone()
     ctx_both.leech_ele_allowed = true
     ctx_both.leech_fire_allowed = true
     let out_both = eval_step_with_ctx(ctx_both, tl_st_l, 0.0, false)
+    assert std.f64.abs(out_both.life_leech_elig_override - out_mh.life_leech_elig_override) < 1e-6
     assert std.f64.abs(out_both.eff_ll_pct - out_mh.eff_ll_pct) < 1e-9
-    // Sap of Nightmares: Phys + Chaos (with base_elig = p_m + ch_m).
+    // Sap of Nightmares: Phys + Chaos.
     let ctx_sap = ctx_l.clone()
     ctx_sap.leech_chaos_allowed = true
     ctx_sap.hit_flags = sebbuild.poe_sim_timeline.HIT_FLAG_ATTACK | sebbuild.poe_sim_timeline.HIT_FLAG_SAP_NIGHTMARES
     let out_sap = eval_step_with_ctx(ctx_sap, tl_st_l, 0.0, false)
     assert (out_sap.flags & sebbuild.poe_sim_timeline.HIT_FLAG_SAP_NIGHTMARES) != 0u32
-    assert std.f64.abs((p_m + ch_m) * out_sap.eff_ll_pct - (p_m + ch_m) * 0.10) < 1e-6
+    assert std.f64.abs(out_sap.life_leech_elig_override - (p_m + ch_m)) < 1e-6
+    assert std.f64.abs(out_sap.life_leech_elig_override * out_sap.eff_ll_pct - (p_m + ch_m) * 0.10) < 1e-6
     // Vitality Siphon (20%) on non-attack Spell vs Attack.
     let ctx_vs_atk = ctx_l.clone()
     ctx_vs_atk.eff_ll_pct = 0.0
@@ -4532,7 +4536,8 @@ test "W22B-01: all 8 Round-18 ascendancy connectivity, leech, Sanguimancy, Lucid
     ctx_vs_sp.tpl = tpl_vs_sp
     let out_vs_sp = eval_step_with_ctx(ctx_vs_sp, tl_st_l, 0.0, false)
     let tot_m = p_m + f_m + c_m + l_m + ch_m
-    assert std.f64.abs(p_m * out_vs_sp.eff_ll_pct - tot_m * 0.20) < 1e-6
+    assert std.f64.abs(out_vs_sp.life_leech_elig_override - tot_m) < 1e-6
+    assert std.f64.abs(out_vs_sp.life_leech_elig_override * out_vs_sp.eff_ll_pct - tot_m * 0.20) < 1e-6
 
     // 5. Bloodthirsty (10772) and Voracious (46060) react dynamically to st.is_leeching_active.
     let tpl_wl = tpl_mix.clone()

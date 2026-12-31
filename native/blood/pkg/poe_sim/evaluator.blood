@@ -4331,19 +4331,25 @@ priv fn eval_step_with_ctx(
     let ll_cold_light_ext: f64 = if ctx.leech_ele_allowed { post_c + post_l } else { 0.0 }
     let ll_chaos_ext: f64 = if ctx.leech_chaos_allowed { post_ch } else { 0.0 }
     let ll_elig_ext: f64 = post_p + ll_fire_ext + ll_cold_light_ext + ll_chaos_ext
-    let ll_base_elig: f64 = post_p + (if ctx.leech_chaos_allowed { post_ch } else { 0.0 })
+    let h_tot_post: f64 = post_p + post_f + post_c + post_l + post_ch
     let spell_ll_frac: f64 = if !ctx.tpl.is_attack && ctx.spell_life_leech_pct > 0.0 {
         ctx.spell_life_leech_pct / 100.0
     } else {
         0.0
     }
-    let true_ll_amt: f64 = ll_elig_ext * ctx.eff_ll_pct + (post_p + post_f + post_c + post_l + post_ch) * spell_ll_frac
-    out.eff_ll_pct = if ll_base_elig > 0.0 {
-        true_ll_amt / ll_base_elig
-    } else if true_ll_amt > 0.0 {
-        ctx.eff_ll_pct + spell_ll_frac
+    let true_ll_amt: f64 = ll_elig_ext * ctx.eff_ll_pct + h_tot_post * spell_ll_frac
+    if true_ll_amt > 0.0 {
+        if spell_ll_frac > 0.0 && h_tot_post > 0.0 {
+            out.life_leech_elig_override = h_tot_post
+            out.eff_ll_pct = true_ll_amt / h_tot_post
+        } else if ll_elig_ext > 0.0 {
+            out.life_leech_elig_override = ll_elig_ext
+            out.eff_ll_pct = ctx.eff_ll_pct
+        } else {
+            out.eff_ll_pct = 0.0
+        }
     } else {
-        0.0
+        out.eff_ll_pct = 0.0
     }
     out.rage_on_hit = ctx.rage_on_hit
     out.ele_mask = ctx.ele_mask

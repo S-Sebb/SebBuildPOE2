@@ -1042,6 +1042,7 @@ pub struct HitEvalOutput {
     pub pin_proc: bool = false,
     pub pin_buildup: f64 = 0.0,
     pub enemy_dot_taken_mult: f64 = 1.0,
+    pub life_leech_elig_override: f64 = -1.0,
 }
 
 pub fn HitEvalOutput.simple_phys(atk_time_s: f64, dmg: f64, mana_cost: f64) -> HitEvalOutput {

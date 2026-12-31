@@ -1084,7 +1084,11 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         let ml_elig: f64 = (if has_u32(fl, HIT_FLAG_OISINS_OATH) { h_pc + h_pf + h_pl } else { h_pp })
             + (if has_u32(fl, HIT_FLAG_SAP_NIGHTMARES) { h_pch } else { 0.0 })
-        let ll_elig: f64 = h_pp + (if has_u32(fl, HIT_FLAG_SAP_NIGHTMARES) { h_pch } else { 0.0 })
+        let ll_elig: f64 = if hit.life_leech_elig_override >= 0.0 {
+            hit.life_leech_elig_override
+        } else {
+            h_pp + (if has_u32(fl, HIT_FLAG_SAP_NIGHTMARES) { h_pch } else { 0.0 })
+        }
         let do_ml: i32 = if !cfg.blood_magic && !cfg.non_regen_mana_lock && hit.eff_ml_pct > 0.0 && ml_elig > 0.0 {
             1i32
         } else {
