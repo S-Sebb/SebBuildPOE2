@@ -552,12 +552,32 @@ fn unique_has_no_sockets(it: sebbuild.poe_types.LiteralItem) -> bool {
     false
 }
 
+priv fn unique_has_jewel_only_sockets(it: sebbuild.poe_types.LiteralItem) -> bool {
+    let nl = sebbuild.poe_types.norm_key(it.name)
+    if str_contains(nl, "tabula rasa") ||
+       str_contains(nl, "safrin's resolve") ||
+       str_contains(nl, "eshtera's path") ||
+       str_contains(nl, "zaida's longevity") {
+        return true
+    }
+    for ln in it.unique_lines {
+        if str_contains_ci(ln, "has ") && str_contains_ci(ln, "jewel socket") {
+            return true
+        }
+    }
+    for ln in it.implicit_lines_override {
+        if str_contains_ci(ln, "has ") && str_contains_ci(ln, "jewel socket") {
+            return true
+        }
+    }
+    false
+}
+
 fn unique_has_innate_sockets(it: sebbuild.poe_types.LiteralItem) -> bool {
     let nl = sebbuild.poe_types.norm_key(it.name)
     if str_contains(nl, "morior invictus") ||
        str_contains(nl, "atziri's splendour") ||
        str_contains(nl, "atziri's splendor") ||
-       str_contains(nl, "tabula rasa") ||
        str_contains(nl, "darkness enthroned") ||
        str_contains(nl, "the bringer of rain") ||
        str_contains(nl, "greymake") ||
@@ -587,6 +607,9 @@ pub fn item_socket_cap(
 ) -> i32 {
     if is_flask_or_charm_slot(it.slot) { return 0i32 }
     if it.rarity == .Unique && unique_has_no_sockets(it) {
+        return 0i32
+    }
+    if it.rarity == .Unique && unique_has_jewel_only_sockets(it) {
         return 0i32
     }
     let item_is_corr = it.corrupted || it.corrupted_implicit_lines.len() > 0u64
@@ -638,14 +661,14 @@ pub fn item_socket_cap(
     if it.rarity == .Unique {
         if hard_lim <= 0i32 {
             // Non-socketable bases (jewellery/flask/charm/quiver/Bejewelled) stay 0
-            // except Darkness Enthroned which explicitly holds Augment sockets.
+            // except Darkness Enthroned which explicitly holds 2 Body-Armour Augment sockets.
             let nl = sebbuild.poe_types.norm_key(it.name)
-            if str_contains(nl, "darkness enthroned") && it.socket_count > 0i32 {
-                return it.socket_count
+            if str_contains(nl, "darkness enthroned") {
+                return if it.socket_count > 0i32 { it.socket_count } else { 2i32 }
             }
             return 0i32
         }
-        // Preserve explicit innate multi-socket uniques (e.g. Morior Invictus 4, Tabula Rasa 6,
+        // Preserve explicit innate multi-socket uniques (e.g. Morior Invictus 4,
         // Atziri's Splendour 6, Bringer of Rain 4, Greymake 4, Runeseeker's Call 5, Serle's Grit 3)
         // when their innate socket_count exceeds the base Artificer cap.
         if unique_has_innate_sockets(it) && it.socket_count > base_cap {
@@ -714,9 +737,14 @@ pub fn augment_legal_for_item(
     let ad = item_db.augments[idx]
     if ad.level_req > char_lv { return false }
     if it.rarity == .Unique && !ad.can_socket_in_unique { return false }
+    if it.rarity == .Unique && unique_has_jewel_only_sockets(it) { return false }
     let (only_sc, only_ru) = item_socket_restrictions(it)
     if only_sc && !aug_kind_is_soul_core(ad) { return false }
     if only_ru && !aug_kind_is_rune(ad) { return false }
+    // Darkness Enthroned (Fine Belt) gains bonuses from socketed augments as though it was a Body Armour.
+    if it.rarity == .Unique && str_contains(sebbuild.poe_types.norm_key(it.name), "darkness enthroned") {
+        return aug_slot_matches_item(ad.slot_type, "Body Armours", .Body)
+    }
     let ic = match item_db.find_base(it.base_name) {
         .Some(bid) => item_db.bases[bid.to_u64()].item_class,
         .None => sebbuild.poe_economy.item_class_from_slot(it.slot),

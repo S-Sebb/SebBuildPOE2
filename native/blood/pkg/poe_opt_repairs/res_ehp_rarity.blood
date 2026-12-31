@@ -87,6 +87,96 @@ fn aug_rarity_val(ad: sebbuild.poe_items.AugmentSlotData) -> f64 {
     sum
 }
 
+priv fn str_lt_ci(a: str, b: str) -> bool {
+    let al = sebbuild.poe_types.norm_key(a)
+    let bl = sebbuild.poe_types.norm_key(b)
+    let na = al.len()
+    let nb = bl.len()
+    let lim = if na < nb { na } else { nb }
+    for i in 0u64..lim {
+        let ba = al.byte(i)
+        let bb = bl.byte(i)
+        if ba != bb { return ba < bb }
+    }
+    na < nb
+}
+
+priv fn res_aug_better(va: f64, lima: bool, na: str, vb: f64, limb: bool, nb: str) -> bool {
+    if va > vb + RES_EPS { return true }
+    if va < vb - RES_EPS { return false }
+    if lima != limb { return !lima }
+    str_lt_ci(na, nb)
+}
+
+// Find legal resistance augments in ItemDatabase for a specific element (fire/cold/light),
+// deduplicated by normalized name and sorted by (res_val desc, non-limited first, name asc),
+// capped at top 12 candidates so budget-aware callers can fall back from expensive Soul Cores /
+// Perfect runes to affordable Greater / Regular runes.
+priv fn find_res_augs_sorted(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    it: sebbuild.poe_types.LiteralItem,
+    res_stat_id: u16,
+    char_lv: i32,
+    items: [sebbuild.poe_types.LiteralItem],
+    skip_aug_idx: i32,
+) -> Vec<str> {
+    let vals = Vec.new<f64>()
+    let lims = Vec.new<bool>()
+    let names = Vec.new<str>()
+    let keys = Vec.new<str>()
+    for i in 0u64..item_db.augments.len() {
+        let ad = item_db.augments[i]
+        let v = aug_res_stat_val(ad, res_stat_id)
+        if v <= 0.0 { continue }
+        if !augment_legal_for_item(item_db, ad.id, it, char_lv) { continue }
+        if aug_conflicts_limit(item_db, items, ad.id, it.slot, skip_aug_idx) { continue }
+        let is_lim = ad.limit == 1i32
+        let nk = sebbuild.poe_types.norm_key(ad.name)
+        let dup_idx: i64 = -1i64
+        for ki in 0u64..keys.len() {
+            if keys[ki] == nk {
+                dup_idx = ki.to_i64()
+                break
+            }
+        }
+        if dup_idx >= 0i64 {
+            let di = dup_idx.to_u64()
+            if res_aug_better(v, is_lim, ad.name, vals[di], lims[di], names[di]) {
+                vals[di] = v
+                lims[di] = is_lim
+                names[di] = ad.name.clone()
+            }
+        } else {
+            vals.push(v)
+            lims.push(is_lim)
+            names.push(ad.name.clone())
+            keys.push(nk)
+        }
+    }
+    let n = names.len()
+    for i in 1u64..n {
+        let kv = vals[i]
+        let kl = lims[i]
+        let kn = names[i].clone()
+        let j = i
+        while j > 0u64 && res_aug_better(kv, kl, kn, vals[j - 1u64], lims[j - 1u64], names[j - 1u64]) {
+            vals[j] = vals[j - 1u64]
+            lims[j] = lims[j - 1u64]
+            names[j] = names[j - 1u64].clone()
+            j = j - 1u64
+        }
+        vals[j] = kv
+        lims[j] = kl
+        names[j] = kn
+    }
+    let out = Vec.new<str>()
+    let lim = if n < 12u64 { n } else { 12u64 }
+    for i in 0u64..lim {
+        out.push(names[i].clone())
+    }
+    out
+}
+
 // Find best legal resistance augment in ItemDatabase for a specific element (fire/cold/light).
 fn find_best_res_aug(
     item_db: sebbuild.poe_items.ItemDatabase,
@@ -96,30 +186,8 @@ fn find_best_res_aug(
     items: [sebbuild.poe_types.LiteralItem],
     skip_aug_idx: i32,
 ) -> Option<str> {
-    let best_name = ""
-    let best_val: f64 = 0.0
-    let best_lim = false
-    for i in 0u64..item_db.augments.len() {
-        let ad = item_db.augments[i]
-        let v = aug_res_stat_val(ad, res_stat_id)
-        if v <= 0.0 { continue }
-        if !augment_legal_for_item(item_db, ad.id, it, char_lv) { continue }
-        if aug_conflicts_limit(item_db, items, ad.id, it.slot, skip_aug_idx) { continue }
-        let is_lim = ad.limit == 1i32
-        let better = if v > best_val + RES_EPS {
-            true
-        } else if v >= best_val - RES_EPS && best_lim && !is_lim {
-            true
-        } else {
-            false
-        }
-        if better {
-            best_val = v
-            best_name = ad.name.clone()
-            best_lim = is_lim
-        }
-    }
-    if best_name.len() > 0u64 { .Some(best_name) } else { .None }
+    let cands = find_res_augs_sorted(item_db, it, res_stat_id, char_lv, items, skip_aug_idx)
+    if cands.len() > 0u64 { .Some(cands[0u64].clone()) } else { .None }
 }
 
 // Data-driven defensive socketables for armour slots from ItemDatabase (non-res, non-MS).
@@ -390,7 +458,7 @@ pub fn repair_late_resistances(
         for sl in arm_slots {
             if is_slot_pinned(pinned_mask, sl) { continue }
             let .Some(it) = get_item_clone(cur_st.items.view_of(), sl) else { continue }
-            if it.rarity != .Rare { continue }
+            if it.rarity != .Rare && it.rarity != .Unique { continue }
             let cap = item_socket_cap(item_db, it, true)
             if cap <= 0i32 { continue }
 
@@ -422,37 +490,40 @@ pub fn repair_late_resistances(
             }
 
             for rep_idx in try_idxs {
-                let .Some(aug_name) = find_best_res_aug(
+                let res_augs = find_res_augs_sorted(
                     item_db, it, need_stat, stage.char_lv, cur_st.items.view_of(), rep_idx
-                ) else { continue }
-                if rep_idx >= 0i32 && str_eq_ci(it.augments[rep_idx.to_u64()], aug_name) {
-                    continue
-                }
-                let it_sw = sebbuild.poe_gear_synth.clone_literal_item(it)
-                let orig_ilvl = it_sw.ilvl
-                if rep_idx < 0i32 {
-                    it_sw.augments.push(aug_name)
-                    if it_sw.augments.len().to_i32() > it_sw.socket_count {
-                        it_sw.socket_count = it_sw.augments.len().to_i32()
+                )
+                for aug_name in res_augs {
+                    if rep_idx >= 0i32 && str_eq_ci(it.augments[rep_idx.to_u64()], aug_name) {
+                        continue
                     }
-                } else {
-                    it_sw.augments[rep_idx.to_u64()] = aug_name
+                    let it_sw = sebbuild.poe_gear_synth.clone_literal_item(it)
+                    let orig_ilvl = it_sw.ilvl
+                    if rep_idx < 0i32 {
+                        it_sw.augments.push(aug_name.clone())
+                        if it_sw.augments.len().to_i32() > it_sw.socket_count {
+                            it_sw.socket_count = it_sw.augments.len().to_i32()
+                        }
+                    } else {
+                        it_sw.augments[rep_idx.to_u64()] = aug_name.clone()
+                    }
+                    it_sw.augment_ids = []
+                    let fin_it = finalize_item_safe(item_db, it_sw, stage.char_lv)
+                    if !stage.is_campaign() { fin_it.ilvl = orig_ilvl }
+                    let trial = with_item_replaced(cur_st, sl, fin_it)
+                    let (ok_b, _tot_b, _bd_b) = whole_build_cost_within_budget(econ_db, trial, stage)
+                    if !ok_b { continue }
+                    let (nfg, ncg, nlg) = res_gap_sum(trial, cfg, act_opt)
+                    if (nfg + ncg + nlg) < cur_gap_sum - RES_EPS {
+                        cur_st = trial
+                        cur_sim = eval_fn(cur_st)
+                        evals = evals + 1i32
+                        changed = true
+                        done = true
+                        break
+                    }
                 }
-                it_sw.augment_ids = []
-                let fin_it = finalize_item_safe(item_db, it_sw, stage.char_lv)
-                if !stage.is_campaign() { fin_it.ilvl = orig_ilvl }
-                let trial = with_item_replaced(cur_st, sl, fin_it)
-                let (ok_b, _tot_b, _bd_b) = whole_build_cost_within_budget(econ_db, trial, stage)
-                if !ok_b { continue }
-                let (nfg, ncg, nlg) = res_gap_sum(trial, cfg, act_opt)
-                if (nfg + ncg + nlg) < cur_gap_sum - RES_EPS {
-                    cur_st = trial
-                    cur_sim = eval_fn(cur_st)
-                    evals = evals + 1i32
-                    changed = true
-                    done = true
-                    break
-                }
+                if done { break }
             }
             if done { break }
         }
