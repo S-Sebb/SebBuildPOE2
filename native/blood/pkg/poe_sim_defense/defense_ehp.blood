@@ -28,7 +28,7 @@ pub struct DefenseExtras {
     pub life_reserved_pct: f64 = 0.0,
     pub mom_pct: f64 = 0.0,
     pub fortified_flask_mom_pct: f64 = 0.0,
-    pub has_mana_flask_equipped: bool = true,
+    pub has_mana_flask_equipped: bool = false,
     pub armour_to_ele_pct: f64 = 0.0,
     pub armour_to_fire_pct: f64 = 0.0,
     pub ev_to_deflect_pct: f64 = 0.0,
@@ -609,7 +609,8 @@ pub fn compute_defense_for_ws_with(
         deflect_chance_calc(defl_rating, enemy_acc, DEFLECT_CHANCE_CAP)
     }
     let defl_c: f64 = apply_lucky_deflect(defl_c_raw, ex.lucky_deflect)
-    let defl_dr: f64 = std.f64.clamp(BASE_DEFLECT_DR + ex.deflect_prevent_pct / 100.0, 0.0, 1.0)
+    let deflect_prevent_pct_eff: f64 = ex.deflect_prevent_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT)
+    let defl_dr: f64 = std.f64.clamp(BASE_DEFLECT_DR + deflect_prevent_pct_eff / 100.0, 0.0, 1.0)
     let avg_taken_mult: f64 = std.f64.max(0.05, (1.0 - evade_c) * (1.0 - defl_c * defl_dr))
 
     let mat: [f64; 25] = build_conv_matrix(ws_stats, ex)

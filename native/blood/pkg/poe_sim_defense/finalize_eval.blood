@@ -111,6 +111,13 @@ pub struct StageObjectiveExtras {
 
     // True when charms are disabled (e.g. Oasis keystone node 25100) for ailment-protection trade-off penalty:
     pub cannot_use_charms: bool = false,
+
+    // Optional previous-stage elemental resistances for smooth continuity scoring across stages.
+    // Defaulted to false so existing callers experience zero behavior change unless supplied.
+    pub has_prev_ele_res: bool = false,
+    pub prev_fire_res: f64 = 0.0,
+    pub prev_cold_res: f64 = 0.0,
+    pub prev_light_res: f64 = 0.0,
 }
 
 pub fn StageObjectiveExtras.default() -> StageObjectiveExtras {
@@ -153,6 +160,43 @@ pub fn stage_target_ele_res_floor(stage: sebbuild.poe_types.StageSpec) -> f64 {
     } else {
         75.0
     }
+}
+
+priv const ELE_RES_CONTINUITY_CAP: f64 = 75.0
+priv const ELE_RES_CONTINUITY_LIN_WT: f64 = 0.003
+priv const ELE_RES_CONTINUITY_QUAD_WT: f64 = 0.00005
+
+priv fn single_ele_res_continuity_penalty(cur: f64, prev: f64, cap_target: f64) -> f64 {
+    if !std.f64.is_finite(cur) || !std.f64.is_finite(prev) {
+        return 0.0
+    }
+    let target: f64 = std.f64.min(prev, cap_target)
+    let drop: f64 = target - cur
+    if drop <= 0.0 {
+        return 0.0
+    }
+    ELE_RES_CONTINUITY_LIN_WT * drop + ELE_RES_CONTINUITY_QUAD_WT * drop * drop
+}
+
+/// Smooth per-element resistance continuity penalty across stage progression.
+/// Penalizes drops below `min(prev_elem_res, 75.0)` for Fire, Cold, and Lightning independently
+/// so higher-res elements stay balanced without penalizing overcap loss above 75%.
+/// Returns `0.0` for stage 1 or when no element dropped.
+pub fn ele_res_continuity_penalty(
+    ws_res_f: f64,
+    ws_res_c: f64,
+    ws_res_l: f64,
+    prev_f: f64,
+    prev_c: f64,
+    prev_l: f64,
+    stage_num: i32,
+) -> f64 {
+    if stage_num <= 1i32 {
+        return 0.0
+    }
+    single_ele_res_continuity_penalty(ws_res_f, prev_f, ELE_RES_CONTINUITY_CAP)
+        + single_ele_res_continuity_penalty(ws_res_c, prev_c, ELE_RES_CONTINUITY_CAP)
+        + single_ele_res_continuity_penalty(ws_res_l, prev_l, ELE_RES_CONTINUITY_CAP)
 }
 
 priv fn ele_res_penalty_mult(ex: StageObjectiveExtras) -> f64 {
@@ -278,6 +322,18 @@ pub fn compute_stage_objective_full(
     let self_curse_comfort_pen: f64 = 0.06 * sc_uptime
     let charm_loss_pen: f64 = if ex.cannot_use_charms { 0.08 } else { 0.0 }
     let worst_ele_res_pen: f64 = worst_ele_res_penalty(stage, ex)
+    let ele_res_cont_pen: f64 = if ex.has_bare_res && ex.has_prev_ele_res {
+        let min_f: f64 = std.f64.min(ex.bare_fire_res_ws1, ex.bare_fire_res_ws2)
+        let min_c: f64 = std.f64.min(ex.bare_cold_res_ws1, ex.bare_cold_res_ws2)
+        let min_l: f64 = std.f64.min(ex.bare_light_res_ws1, ex.bare_light_res_ws2)
+        ele_res_continuity_penalty(
+            min_f, min_c, min_l,
+            ex.prev_fire_res, ex.prev_cold_res, ex.prev_light_res,
+            stage.stage_num,
+        ) * ele_res_penalty_mult(ex)
+    } else {
+        0.0
+    }
 
     if stage.is_campaign() {
         let b: f64 = std.f64.max(1.0, boss_dps)
@@ -294,7 +350,7 @@ pub fn compute_stage_objective_full(
             0.0
         }
         let cbt_nudge: f64 = if stage.stage_num >= 2i32 { 0.5 * combat_def_term } else { 0.0 }
-        return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + nudge + cbt_nudge - pen - worst_ele_res_pen - self_curse_comfort_pen - charm_loss_pen
+        return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + nudge + cbt_nudge - pen - worst_ele_res_pen - ele_res_cont_pen - self_curse_comfort_pen - charm_loss_pen
     }
 
     let ref_ehp: f64 = if stage.min_pob_ehp > 0.0 {
@@ -365,6 +421,7 @@ pub fn compute_stage_objective_full(
         + combat_def_term
         + playfeel
         - neg_res_pen
+        - ele_res_cont_pen
         - chaos_res_pen
         - self_curse_comfort_pen
         - charm_loss_pen

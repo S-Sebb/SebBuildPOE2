@@ -1684,3 +1684,201 @@ test "W21A-10 Early and Mid res cap 55->75 beats +120 flat life runes and +15% D
     let a6_hi_ehp: f64 = compute_stage_objective_full(act6, 15000.0, 15000.0, 15000.0, 4800.0, 2000.0, 10.0, 0.0, 0.0, true, ex_55_all)
     assert std.f64.abs((a6_hi_ehp - a6_55) - 0.06 * std.f64.ln(1.5)) < 1e-12
 }
+
+test "W26A-09 Fortified Flask (29875) defaults off without a Mana Flask equipped" {
+    let dflt = DefenseExtras.default()
+    assert !dflt.has_mana_flask_equipped
+
+    let ws_plain = make_test_ws_stats(1000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ws_ff = make_test_ws_stats(1000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_ff.stats.set(sebbuild.poe_types.STAT_FORTIFIED_FLASK_MOM_PCT, 20.0)
+
+    let ex_default = DefenseExtras { bare_pob: false }
+    let ex_no_flask = DefenseExtras { bare_pob: false, has_mana_flask_equipped: false }
+    let ex_with_flask = DefenseExtras { bare_pob: false, has_mana_flask_equipped: true }
+
+    // Default (has_mana_flask_equipped=false) grants 0 MoM mitigation in compute_defense_for_ws_with.
+    let ds_plain = compute_defense_for_ws_with(ws_plain, 82i32, true, ex_default)
+    let ds_ff_dflt = compute_defense_for_ws_with(ws_ff, 82i32, true, ex_default)
+    let ds_ff_no = compute_defense_for_ws_with(ws_ff, 82i32, true, ex_no_flask)
+    let ds_ff_yes = compute_defense_for_ws_with(ws_ff, 82i32, true, ex_with_flask)
+    assert std.f64.abs(ds_ff_dflt.effective_pool - ds_plain.effective_pool) < 1e-9
+    assert std.f64.abs(ds_ff_dflt.total_ehp - ds_plain.total_ehp) < 1e-9
+    assert std.f64.abs(ds_ff_no.effective_pool - ds_plain.effective_pool) < 1e-9
+    assert ds_ff_yes.effective_pool > ds_plain.effective_pool + 200.0
+    assert ds_ff_yes.total_ehp > ds_plain.total_ehp
+
+    // Default (has_mana_flask_equipped=false) also grants 0 mitigation in estimate_pob2_total_ehp_for_ws.
+    let ehp_plain: f64 = estimate_pob2_total_ehp_for_ws(ws_plain, 82i32, true, ex_default, true)
+    let ehp_ff_dflt: f64 = estimate_pob2_total_ehp_for_ws(ws_ff, 82i32, true, ex_default, true)
+    let ehp_ff_no: f64 = estimate_pob2_total_ehp_for_ws(ws_ff, 82i32, true, ex_no_flask, true)
+    let ehp_ff_yes: f64 = estimate_pob2_total_ehp_for_ws(ws_ff, 82i32, true, ex_with_flask, true)
+    assert std.f64.abs(ehp_ff_dflt - ehp_plain) < 1e-9
+    assert std.f64.abs(ehp_ff_no - ehp_plain) < 1e-9
+    assert ehp_ff_yes > ehp_plain
+
+    // Blood Magic still disables Fortified Flask even when has_mana_flask_equipped=true.
+    let ws_bm_plain = make_test_ws_stats(1000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, sebbuild.poe_types.KF_BLOOD_MAGIC)
+    let ws_bm_ff = make_test_ws_stats(1000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, sebbuild.poe_types.KF_BLOOD_MAGIC)
+    ws_bm_ff.stats.set(sebbuild.poe_types.STAT_FORTIFIED_FLASK_MOM_PCT, 20.0)
+    let ds_bm_plain = compute_defense_for_ws_with(ws_bm_plain, 82i32, true, ex_with_flask)
+    let ds_bm_ff = compute_defense_for_ws_with(ws_bm_ff, 82i32, true, ex_with_flask)
+    assert std.f64.abs(ds_bm_ff.effective_pool - ds_bm_plain.effective_pool) < 1e-9
+    assert std.f64.abs(ds_bm_ff.total_ehp - ds_bm_plain.total_ehp) < 1e-9
+}
+
+test "W26A-09 Trained Deflection (52180) applies STAT_DEFLECT_PREVENT_PCT in compute_defense_for_ws_with" {
+    let ws_base = make_test_ws_stats(1000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_base.deflect_pct = 50.0
+    let ws_td = make_test_ws_stats(1000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_td.deflect_pct = 50.0
+    ws_td.stats.set(sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT, 6.0)
+
+    let ex_plain = DefenseExtras { bare_pob: true }
+    let ex_ov = DefenseExtras { bare_pob: true, deflect_prevent_pct: 6.0 }
+
+    let ds_base = compute_defense_for_ws_with(ws_base, 82i32, true, ex_plain)
+    let ds_td = compute_defense_for_ws_with(ws_td, 82i32, true, ex_plain)
+    let ds_ov = compute_defense_for_ws_with(ws_base, 82i32, true, ex_ov)
+
+    // With p_defl = 0.50: 40% prevent => 0.80 taken; 46% prevent => 0.77 taken.
+    let expected_ratio: f64 = (1.0 - 0.50 * 0.40) / (1.0 - 0.50 * 0.46)
+    assert std.f64.abs((ds_td.total_ehp / ds_base.total_ehp) - expected_ratio) < 1e-6
+    assert std.f64.abs(ds_td.total_ehp - ds_ov.total_ehp) < 1e-6
+
+    // Confirm parity with estimate_pob2_total_ehp_for_ws.
+    let ehp_td: f64 = estimate_pob2_total_ehp_for_ws(ws_td, 82i32, true, ex_plain, false)
+    let ehp_ov: f64 = estimate_pob2_total_ehp_for_ws(ws_base, 82i32, true, ex_ov, false)
+    assert std.f64.abs(ehp_td - ehp_ov) < 1e-6
+}
+
+test "W26A-09 per-element resistance continuity scoring in finalize_eval" {
+    // Stage 1, no-drop, and overcap shedding (90 -> 75) all return 0.0.
+    assert std.f64.abs(ele_res_continuity_penalty(10.0, 10.0, 10.0, 40.0, 40.0, 40.0, 1i32)) < 1e-12
+    assert std.f64.abs(ele_res_continuity_penalty(40.0, 50.0, 60.0, 35.0, 45.0, 55.0, 2i32)) < 1e-12
+    assert std.f64.abs(ele_res_continuity_penalty(75.0, 75.0, 75.0, 90.0, 88.0, 82.0, 6i32)) < 1e-12
+
+    // Act 1 -> 2: Cold drops 35% -> 14% (21 pt drop), others unchanged.
+    let p_a2: f64 = ele_res_continuity_penalty(20.0, 14.0, 20.0, 20.0, 35.0, 20.0, 2i32)
+    let exp_a2: f64 = 0.003 * 21.0 + 0.00005 * 21.0 * 21.0
+    assert std.f64.abs(p_a2 - exp_a2) < 1e-12
+
+    // Act 5 -> 6: Fire 74% -> 50% (24 pt drop), Cold 50% -> 74% (gain = 0), Light 74% -> 59% (15 pt drop).
+    let p_a6: f64 = ele_res_continuity_penalty(50.0, 74.0, 59.0, 74.0, 50.0, 74.0, 6i32)
+    let exp_a6: f64 = (0.003 * 24.0 + 0.00005 * 24.0 * 24.0) + (0.003 * 15.0 + 0.00005 * 15.0 * 15.0)
+    assert std.f64.abs(p_a6 - exp_a6) < 1e-12
+
+    // Default StageObjectiveExtras keeps has_prev_ele_res = false (zero behavior change).
+    let dflt = StageObjectiveExtras.default()
+    assert !dflt.has_prev_ele_res
+
+    let act2 = make_stage_at(2i32, .Campaign, false, 0.0)
+    let act6 = make_stage_at(6i32, .Campaign, false, 0.0)
+    let ex_a2_no_prev = StageObjectiveExtras {
+        has_bare_res: true,
+        bare_fire_res_ws1: 20.0,
+        bare_cold_res_ws1: 14.0,
+        bare_light_res_ws1: 20.0,
+        bare_fire_res_ws2: 20.0,
+        bare_cold_res_ws2: 14.0,
+        bare_light_res_ws2: 20.0,
+    }
+    let ex_a2_keep = StageObjectiveExtras {
+        has_bare_res: true,
+        bare_fire_res_ws1: 20.0,
+        bare_cold_res_ws1: 35.0,
+        bare_light_res_ws1: 20.0,
+        bare_fire_res_ws2: 20.0,
+        bare_cold_res_ws2: 35.0,
+        bare_light_res_ws2: 20.0,
+        has_prev_ele_res: true,
+        prev_fire_res: 20.0,
+        prev_cold_res: 35.0,
+        prev_light_res: 20.0,
+    }
+    let ex_a2_drop = StageObjectiveExtras {
+        has_bare_res: true,
+        bare_fire_res_ws1: 20.0,
+        bare_cold_res_ws1: 14.0,
+        bare_light_res_ws1: 20.0,
+        bare_fire_res_ws2: 20.0,
+        bare_cold_res_ws2: 14.0,
+        bare_light_res_ws2: 20.0,
+        has_prev_ele_res: true,
+        prev_fire_res: 20.0,
+        prev_cold_res: 35.0,
+        prev_light_res: 20.0,
+    }
+    let o_no_prev: f64 = compute_stage_objective_full(act2, 1000.0, 1000.0, 1000.0, 800.0, 400.0, 10.0, 0.0, 0.0, true, ex_a2_no_prev)
+    let o_keep: f64 = compute_stage_objective_full(act2, 1000.0, 1000.0, 1000.0, 800.0, 400.0, 10.0, 0.0, 0.0, true, ex_a2_keep)
+    let o_drop: f64 = compute_stage_objective_full(act2, 1000.0, 1000.0, 1000.0, 800.0, 400.0, 10.0, 0.0, 0.0, true, ex_a2_drop)
+    assert std.f64.abs(o_no_prev - o_keep) < 1e-12
+    assert std.f64.abs((o_keep - o_drop) - exp_a2) < 1e-12
+
+    // Blocks a small +5% DPS ring/rune sidegrade that drops Cold 35->14,
+    // while still permitting a major +25% DPS upgrade.
+    let o_drop_small_dps: f64 = compute_stage_objective_full(act2, 1050.0, 1050.0, 1050.0, 800.0, 400.0, 10.0, 0.0, 0.0, true, ex_a2_drop)
+    let o_drop_big_dps: f64 = compute_stage_objective_full(act2, 1250.0, 1250.0, 1250.0, 800.0, 400.0, 10.0, 0.0, 0.0, true, ex_a2_drop)
+    assert o_keep > o_drop_small_dps
+    assert o_drop_big_dps > o_keep
+
+    // Act 5 -> 6 progression: Fire 74->50 / Light 74->59 pays penalty even while staying >= 50% Act 6 floor.
+    let ex_a6_keep = StageObjectiveExtras {
+        has_bare_res: true,
+        bare_fire_res_ws1: 74.0,
+        bare_cold_res_ws1: 74.0,
+        bare_light_res_ws1: 74.0,
+        bare_fire_res_ws2: 74.0,
+        bare_cold_res_ws2: 74.0,
+        bare_light_res_ws2: 74.0,
+        has_prev_ele_res: true,
+        prev_fire_res: 74.0,
+        prev_cold_res: 50.0,
+        prev_light_res: 74.0,
+    }
+    let ex_a6_drop = StageObjectiveExtras {
+        has_bare_res: true,
+        bare_fire_res_ws1: 50.0,
+        bare_cold_res_ws1: 74.0,
+        bare_light_res_ws1: 59.0,
+        bare_fire_res_ws2: 50.0,
+        bare_cold_res_ws2: 74.0,
+        bare_light_res_ws2: 59.0,
+        has_prev_ele_res: true,
+        prev_fire_res: 74.0,
+        prev_cold_res: 50.0,
+        prev_light_res: 74.0,
+    }
+    let a6_keep: f64 = compute_stage_objective_full(act6, 15000.0, 15000.0, 15000.0, 3200.0, 1500.0, 10.0, 0.0, 0.0, true, ex_a6_keep)
+    let a6_drop: f64 = compute_stage_objective_full(act6, 15000.0, 15000.0, 15000.0, 3200.0, 1500.0, 10.0, 0.0, 0.0, true, ex_a6_drop)
+    assert std.f64.abs((a6_keep - a6_drop) - exp_a6) < 1e-12
+
+    // Endgame path also applies ele_res_cont_pen when supplied, and leaves default untouched.
+    let late = make_stage_at(8i32, .Late, false, 7000.0)
+    let ex_late_no_prev = StageObjectiveExtras {
+        has_bare_res: true,
+        bare_fire_res_ws1: 74.0,
+        bare_cold_res_ws1: 55.0,
+        bare_light_res_ws1: 74.0,
+        bare_fire_res_ws2: 74.0,
+        bare_cold_res_ws2: 55.0,
+        bare_light_res_ws2: 74.0,
+    }
+    let ex_late_prev = StageObjectiveExtras {
+        has_bare_res: true,
+        bare_fire_res_ws1: 74.0,
+        bare_cold_res_ws1: 55.0,
+        bare_light_res_ws1: 74.0,
+        bare_fire_res_ws2: 74.0,
+        bare_cold_res_ws2: 55.0,
+        bare_light_res_ws2: 74.0,
+        has_prev_ele_res: true,
+        prev_fire_res: 74.0,
+        prev_cold_res: 74.0,
+        prev_light_res: 74.0,
+    }
+    let late_no_prev: f64 = compute_stage_objective_full(late, 100000.0, 100000.0, 100000.0, 8000.0, 2500.0, 20.0, 0.0, 0.0, true, ex_late_no_prev)
+    let late_prev: f64 = compute_stage_objective_full(late, 100000.0, 100000.0, 100000.0, 8000.0, 2500.0, 20.0, 0.0, 0.0, true, ex_late_prev)
+    let exp_late: f64 = 0.003 * 19.0 + 0.00005 * 19.0 * 19.0
+    assert std.f64.abs((late_no_prev - late_prev) - exp_late) < 1e-12
+}
