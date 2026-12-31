@@ -1390,3 +1390,291 @@ test "fit_gems_to_ws_attrs checks each skill only against its active weapon sets
     // lv16 req_str = 10 + 48 = 58 <= 60; lv17 req_str = 61 > 60
     assert max_ws2 == 16i32
 }
+
+// ---------------------------------------------------------------------------
+// 9. Wave 15A W15A-09: >= 1 attribute safety margin & suffix normalization
+// ---------------------------------------------------------------------------
+
+test "plan_travel_map_compute prefers >= 1 safety margin before lookahead and on donor flips" {
+    let db = make_test_gem_db()
+
+    // Case A: Mid stage lookahead (StrSlam lv10 -> target lv19) must NOT leave Dex at zero margin.
+    let mid = make_stage(8i32, "Mid", .Mid, 82i32, .None)
+    let st_skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "StrSlam",
+            skill_id: 0u16,
+            gem_lv: 10i32,  // hard req_str = 40
+            quality: 0i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "boss",
+        },
+    ]
+    let nodes2 = [
+        TravelNodeOwner { nid: 1i32, ws_mask: 3u8 },
+        TravelNodeOwner { nid: 2i32, ws_mask: 3u8 },
+    ]
+    let affs_mid = [
+        WsAttrAffine {
+            ws: 1u8, raw_fixed_str: 40.0, raw_fixed_dex: 50.0, raw_fixed_int: 0.0,
+            eq_req_str: 40i32, eq_req_dex: 50i32, eq_req_int: 0i32,
+        },
+        WsAttrAffine {
+            ws: 2u8, raw_fixed_str: 40.0, raw_fixed_dex: 50.0, raw_fixed_int: 0.0,
+            eq_req_str: 40i32, eq_req_dex: 50i32, eq_req_int: 0i32,
+        },
+    ]
+    let mid_out = plan_travel_map_compute(db, TravelPlanInput {
+        stage: mid.clone(),
+        allowed_weapon_classes: Vec.new<str>(),
+        travel_nodes: nodes2.to_vec(),
+        ws_affines: affs_mid.to_vec(),
+        skills: st_skills.to_vec(),
+        prev_travel_map: Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
+        attr_safety_margin: 10i32,
+    })
+    assert count_attr(mid_out.view_of(), .Str) == 1i32
+    assert count_attr(mid_out.view_of(), .Dex) == 1i32
+
+    // Case A2: Same scenario on progression-planner fallback also avoids zero margin on Dex.
+    let fb_mid_out = plan_travel_map_compute(db, TravelPlanInput {
+        stage: mid,
+        allowed_weapon_classes: Vec.new<str>(),
+        travel_nodes: nodes2.to_vec(),
+        ws_affines: affs_mid.to_vec(),
+        skills: st_skills.to_vec(),
+        prev_travel_map: Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
+        use_progression_planner: true,
+        attr_safety_margin: 10i32,
+    })
+    assert count_attr(fb_mid_out.view_of(), .Str) == 1i32
+    assert count_attr(fb_mid_out.view_of(), .Dex) == 1i32
+
+    // Case B: Bounded donor flip prefers Int (excess margin) over Dex (would hit req == avail).
+    let late = make_stage(9i32, "Late", .Late, 95i32, .Some(1i32))
+    let nodes_donor = [
+        TravelNodeOwner { nid: 1i32, ws_mask: 3u8 },
+        TravelNodeOwner { nid: 2i32, ws_mask: 3u8 },
+    ]
+    // With prev = [Dex, Int]: Str=45 (req 50, short 5), Dex=55 (req 50, margin 5), Int=55 (req 20, margin 35).
+    // Flipping Dex would create ZERO_ATTR_MARGIN on Dex (50 == 50); flipping Int keeps Dex=55 and Int=50 (>=21).
+    let prev_donor: [(i32, sebbuild.poe_types.TravelAttr); 2] = [(1i32, .Dex), (2i32, .Int)]
+    let affs_donor = [
+        WsAttrAffine {
+            ws: 1u8, raw_fixed_str: 45.0, raw_fixed_dex: 50.0, raw_fixed_int: 50.0,
+            eq_req_str: 50i32, eq_req_dex: 50i32, eq_req_int: 20i32,
+        },
+        WsAttrAffine {
+            ws: 2u8, raw_fixed_str: 45.0, raw_fixed_dex: 50.0, raw_fixed_int: 50.0,
+            eq_req_str: 50i32, eq_req_dex: 50i32, eq_req_int: 20i32,
+        },
+    ]
+    let donor_out = plan_travel_map_compute(db, TravelPlanInput {
+        stage: late.clone(),
+        allowed_weapon_classes: Vec.new<str>(),
+        travel_nodes: nodes_donor.to_vec(),
+        ws_affines: affs_donor.to_vec(),
+        skills: Vec.new<sebbuild.poe_types.EquippedSkill>(),
+        prev_travel_map: prev_donor.to_vec(),
+        lock_prev_travel: false,
+        max_travel_flips: .Some(1i32),
+        attr_safety_margin: 10i32,
+    })
+    assert lookup_attr(donor_out.view_of(), 1i32) == .Some(.Dex)
+    assert lookup_attr(donor_out.view_of(), 2i32) == .Some(.Str)
+
+    // Case C: Fallback to req (margin 0) ONLY when req + 1 is strictly infeasible.
+    let only_dex = [TravelNodeOwner { nid: 1i32, ws_mask: 3u8 }]
+    let prev_only_dex: [(i32, sebbuild.poe_types.TravelAttr); 1] = [(1i32, .Dex)]
+    let affs_only_dex = [
+        WsAttrAffine {
+            ws: 1u8, raw_fixed_str: 45.0, raw_fixed_dex: 50.0, raw_fixed_int: 0.0,
+            eq_req_str: 50i32, eq_req_dex: 50i32, eq_req_int: 0i32,
+        },
+        WsAttrAffine {
+            ws: 2u8, raw_fixed_str: 45.0, raw_fixed_dex: 50.0, raw_fixed_int: 0.0,
+            eq_req_str: 50i32, eq_req_dex: 50i32, eq_req_int: 0i32,
+        },
+    ]
+    let fb_hard = plan_travel_map_compute(db, TravelPlanInput {
+        stage: late,
+        allowed_weapon_classes: Vec.new<str>(),
+        travel_nodes: only_dex.to_vec(),
+        ws_affines: affs_only_dex.to_vec(),
+        skills: Vec.new<sebbuild.poe_types.EquippedSkill>(),
+        prev_travel_map: prev_only_dex.to_vec(),
+        lock_prev_travel: false,
+        max_travel_flips: .Some(1i32),
+        attr_safety_margin: 10i32,
+    })
+    assert lookup_attr(fb_hard.view_of(), 1i32) == .Some(.Str)
+}
+
+test "fit_gems_to_ws_attrs preserves >= 1 margin even when margin=0 and clamps at level 1" {
+    let db = make_test_gem_db()
+    // StrSlam lv4 req_str = 22, lv3 req_str = 19, lv1 req_str = 13.
+    let st = make_base_state(6i32, 60i32)
+    st.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "StrSlam",
+            skill_id: 0u16,
+            gem_lv: 4i32,
+            quality: 0i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "boss",
+        },
+    ]
+    // Available Str = 22 (exact match to lv4 req_str = 22 -> margin 0).
+    // Even with caller passing margin = 0, fit_gems_to_ws_attrs MUST step down to lv3 (margin +3 >= 1).
+    let ws_exact: [(u8, i32, i32, i32); 2] = [
+        (1u8, 22i32, 100i32, 100i32),
+        (2u8, 40i32, 100i32, 100i32),
+    ]
+    let (fitted, ch) = fit_gems_to_ws_attrs(db, st, 22i32, 100i32, 100i32, 0i32, ws_exact)
+    assert ch
+    assert fitted.skills[0u64].gem_lv == 3i32
+
+    // If even level 1 hits req == avail (13 == 13), MUST NOT drop below level 1.
+    let st_lv1 = make_base_state(1i32, 10i32)
+    st_lv1.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "StrSlam",
+            skill_id: 0u16,
+            gem_lv: 1i32,
+            quality: 0i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "boss",
+        },
+    ]
+    let ws_lv1: [(u8, i32, i32, i32); 2] = [
+        (1u8, 13i32, 100i32, 100i32),
+        (2u8, 13i32, 100i32, 100i32),
+    ]
+    let (kept_lv1, ch_lv1) = fit_gems_to_ws_attrs(db, st_lv1, 13i32, 100i32, 100i32, 0i32, ws_lv1)
+    assert !ch_lv1
+    assert kept_lv1.skills[0u64].gem_lv == 1i32
+}
+
+test "restore_gem_levels never consumes the final +1 attribute margin even when another axis has zero margin" {
+    let db = make_test_gem_db()
+    let stage = make_stage(8i32, "Mid", .Mid, 82i32, .None)
+
+    // Case A: Primary skill with Str=46; lv11 req_str=43 (margin 3), lv12 req_str=46 (margin 0).
+    // Must stop at lv11 and preserve >= 1 margin.
+    let st_a = make_base_state(8i32, 82i32)
+    st_a.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "StrSlam",
+            skill_id: 0u16,
+            gem_lv: 10i32,
+            quality: 0i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "boss",
+        },
+    ]
+    let ev_a = EvalSnapshot {
+        legal: true, objective: 100.0, fun_met: 1i32,
+        has_attr_violation: false, has_mana_violation: false, violation_count: 0i32,
+        ws_stats: [
+            make_ws_stats(1u8, 46.0, 100.0, 100.0, false, false),
+            make_ws_stats(2u8, 46.0, 100.0, 100.0, false, false),
+        ],
+    }
+    let (out_a, _) = restore_gem_levels(
+        db, st_a, ev_a, stage.clone(), 0i32,
+        { s =>
+            let lv = s.skills[0u64].gem_lv
+            let ok = 10i32 + lv * 3i32 <= 46i32
+            EvalSnapshot {
+                legal: ok, objective: 100.0 + lv.to_f64() * 10.0, fun_met: 1i32,
+                has_attr_violation: !ok, has_mana_violation: false, violation_count: if ok { 0i32 } else { 1i32 },
+                ws_stats: [
+                    make_ws_stats(1u8, 46.0, 100.0, 100.0, false, false),
+                    make_ws_stats(2u8, 46.0, 100.0, 100.0, false, false),
+                ],
+            }
+        },
+        { _s => .None },
+        { _r => .None },
+    )
+    assert out_a.skills[0u64].gem_lv == 11i32
+
+    // Case B: Str already has zero margin (40 == 40, so had_zm == true).
+    // Dex utility gem with avail Dex = 46 MUST stop at lv11 (req_dex 43) and NOT hit lv12 (req_dex 46)!
+    let st_b = make_base_state(8i32, 82i32)
+    st_b.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "StrSlam",
+            skill_id: 0u16,
+            gem_lv: 10i32,  // req_str = 40 == avail Str 40
+            quality: 0i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "boss",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "DexShot",
+            skill_id: 1u16,
+            gem_lv: 10i32,  // req_dex = 40; lv11 = 43; lv12 = 46 == avail Dex 46
+            quality: 0i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "utility",
+        },
+    ]
+    let ev_b = EvalSnapshot {
+        legal: true, objective: 100.0, fun_met: 1i32,
+        has_attr_violation: false, has_mana_violation: false, violation_count: 0i32,
+        ws_stats: [
+            make_ws_stats(1u8, 40.0, 46.0, 100.0, false, false),
+            make_ws_stats(2u8, 40.0, 46.0, 100.0, false, false),
+        ],
+    }
+    let (out_b, _) = restore_gem_levels(
+        db, st_b, ev_b, stage, 0i32,
+        { s =>
+            let s_lv = s.skills[0u64].gem_lv
+            let d_lv = s.skills[1u64].gem_lv
+            let ok = (10i32 + s_lv * 3i32 <= 40i32) && (10i32 + d_lv * 3i32 <= 46i32)
+            EvalSnapshot {
+                legal: ok, objective: 100.0 + (s_lv + d_lv).to_f64() * 10.0, fun_met: 1i32,
+                has_attr_violation: !ok, has_mana_violation: false, violation_count: if ok { 0i32 } else { 1i32 },
+                ws_stats: [
+                    make_ws_stats(1u8, 40.0, 46.0, 100.0, false, false),
+                    make_ws_stats(2u8, 40.0, 46.0, 100.0, false, false),
+                ],
+            }
+        },
+        { _s => .None },
+        { _r => .None },
+    )
+    assert out_b.skills[0u64].gem_lv == 10i32
+    assert out_b.skills[1u64].gem_lv == 11i32
+}
+
+test "attr suffix helpers quantize values to integers and normalize br tags to newlines" {
+    let q = quantize_attr_suffix_vals([29.7, 14.0, 8.9999999995])
+    assert q.len() == 3u64
+    assert std.f64.abs(q[0u64] - 29.0) < 1e-9
+    assert std.f64.abs(q[1u64] - 14.0) < 1e-9
+    assert std.f64.abs(q[2u64] - 9.0) < 1e-9
+
+    let rendered = render_affix_text_preserving_br("+(20-30) to Strength<br>+(5-10) to Dexterity<BR />Line3", [25.0, 7.0])
+    assert rendered == "+25 to Strength\n+7 to Dexterity\nLine3"
+}

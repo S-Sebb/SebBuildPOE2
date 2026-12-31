@@ -6,8 +6,7 @@
 //   W20 Bugfix #2: Preserve pure-ES prefixes across ALL non-weapon rare slots (not just
 //                  Helm1) both in `allocate_generic_rare_attr_suffixes` and in
 //                  `restore_gem_levels` rare suffix repair.
-// Ports src/sebbuild_poe2/unified/optimizer.py lines 3687-4665, 5683-5729.
-// Zero std.Unsafe, zero globals, pure deterministic Blood.
+// Pure deterministic Blood implementation (zero std.Unsafe, zero globals).
 namespace sebbuild.poe_opt_travel_gems
 
 // ---------------------------------------------------------------------------
@@ -272,7 +271,7 @@ pub fn should_preserve_es_prefix(ci_active: bool, item: sebbuild.poe_types.Liter
     ci_active || has_pure_es_prefixes(item)
 }
 
-/// Mirror `optimizer.py:5683-5696` (`_infer_es_hybrid_mode`).
+/// Infer ES-hybrid itemization mode when rare armour/amulet mixes ES and life affixes.
 pub fn infer_es_hybrid_mode(state: sebbuild.poe_types.BuildState, ci_es_mode: bool) -> bool {
     if ci_es_mode { return false }
     for it in state.items {
@@ -293,7 +292,7 @@ pub fn infer_es_hybrid_mode(state: sebbuild.poe_types.BuildState, ci_es_mode: bo
     false
 }
 
-/// Mirror `optimizer.py:5699-5703` (`_attrs_jointly_satisfiable`).
+/// Check whether required attributes can be jointly satisfied using the travel-node point pool.
 pub fn attrs_jointly_satisfiable(
     req_s: i32,
     req_d: i32,
@@ -314,7 +313,7 @@ pub fn attrs_jointly_satisfiable(
 // ---------------------------------------------------------------------------
 
 /// Highest legal gem level for `skill` at `char_lv`, gating level 21 strictly behind
-/// `allow_corrupt_21 && char_lv >= 90` (mirrors optimizer.py:3687-3696).
+/// `allow_corrupt_21 && char_lv >= 90`.
 pub fn max_gem_lv_for_stage(
     skill: sebbuild.poe_types.SkillSpec,
     char_lv: i32,
@@ -366,7 +365,7 @@ pub fn max_attr_fitting_gem_lv(
     let lv = max_lv
     while lv >= min_lv {
         let trial = clone_skill_with_lv(eq, lv)
-        // Solo gem requirement without sockets (mirrors optimizer.py:3718-3724).
+        // Solo gem requirement without sockets.
         let solo = sebbuild.poe_types.EquippedSkill {
             name: trial.name.clone(),
             skill_id: trial.skill_id,
@@ -426,7 +425,7 @@ pub fn max_attr_fitting_gem_lv_for_ws(
     }
     let pool = if non_vertex.len() > 0u64 { non_vertex.view_of() } else { scope_ws }
     let (ms, md, mi) = min_ws_attrs(pool)
-    let m = gl_max_i32(0i32, margin)
+    let m = gl_max_i32(1i32, margin)
     max_attr_fitting_gem_lv(
         gem_db,
         eq,
@@ -444,7 +443,8 @@ pub fn max_attr_fitting_gem_lv_for_ws(
 /// level no longer lowers any violating axis.
 /// Any per-WS attribute entry `< 0i32` (default sentinel `-1i32`) falls back to the
 /// aggregate `(cur_s, cur_d, cur_i)` limit.
-/// Returns `(new_state, changed)`. Ports `_fit_gem_levels_to_attrs` (optimizer.py:3890-3940).
+/// Returns `(new_state, changed)`. Always preserves at least a `+1` safety margin
+/// (`req + 1 <= avail`, when `req > 0`) without dropping below each skill's minimum level.
 pub fn fit_gem_levels_to_attrs(
     gem_db: sebbuild.poe_gems.GemDB,
     state: sebbuild.poe_types.BuildState,
@@ -454,9 +454,10 @@ pub fn fit_gem_levels_to_attrs(
     margin: i32,
     ws_attrs: [(u8, i32, i32, i32)],
 ) -> (sebbuild.poe_types.BuildState, bool) {
-    let ls = gl_max_i32(0i32, cur_s - margin)
-    let ld = gl_max_i32(0i32, cur_d - margin)
-    let li = gl_max_i32(0i32, cur_i - margin)
+    let eff_margin = gl_max_i32(1i32, margin)
+    let ls = gl_max_i32(0i32, cur_s - eff_margin)
+    let ld = gl_max_i32(0i32, cur_d - eff_margin)
+    let li = gl_max_i32(0i32, cur_i - eff_margin)
 
     let check_ws = Vec.new<u8>()
     if ws_attrs.len() > 0u64 {
@@ -480,9 +481,9 @@ pub fn fit_gem_levels_to_attrs(
             let eff_s = if wa.1 < 0i32 { cur_s } else { wa.1 }
             let eff_d = if wa.2 < 0i32 { cur_d } else { wa.2 }
             let eff_i = if wa.3 < 0i32 { cur_i } else { wa.3 }
-            lim_s[wi] = gl_max_i32(0i32, eff_s - margin)
-            lim_d[wi] = gl_max_i32(0i32, eff_d - margin)
-            lim_i[wi] = gl_max_i32(0i32, eff_i - margin)
+            lim_s[wi] = gl_max_i32(0i32, eff_s - eff_margin)
+            lim_d[wi] = gl_max_i32(0i32, eff_d - eff_margin)
+            lim_i[wi] = gl_max_i32(0i32, eff_i - eff_margin)
         }
     }
 
@@ -505,9 +506,9 @@ pub fn fit_gem_levels_to_attrs(
             for wi in 0u64..check_ws.len() {
                 if eq.weapon_sets_mask != 0u8 && !skill_active_on_ws(eq, check_ws[wi]) { continue }
                 if vertex_flags[wi] { continue }
-                if cs_r > lim_s[wi] { viol_s[wi] = true; any_viol = true }
-                if cd_r > lim_d[wi] { viol_d[wi] = true; any_viol = true }
-                if ci_r > lim_i[wi] { viol_i[wi] = true; any_viol = true }
+                if cs_r > 0i32 && cs_r > lim_s[wi] { viol_s[wi] = true; any_viol = true }
+                if cd_r > 0i32 && cd_r > lim_d[wi] { viol_d[wi] = true; any_viol = true }
+                if ci_r > 0i32 && ci_r > lim_i[wi] { viol_i[wi] = true; any_viol = true }
             }
             if !any_viol { break }
 
@@ -818,6 +819,97 @@ priv fn row_fits_tier_density(
     true
 }
 
+priv fn quantize_attr_suffix_vals(vals: [f64]) -> Vec<f64> {
+    let out = Vec.with_capacity<f64>(vals.len())
+    for v in vals {
+        out.push(sebbuild.poe_types.floor_f64(v + 1e-9))
+    }
+    out
+}
+
+priv fn ascii_lower_byte(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+}
+
+priv fn is_br_tag_at(s: str, pos: u64) -> Option<u64> {
+    let n = s.len()
+    if pos + 3u64 >= n || s.byte(pos) != 60u8 {
+        return .None
+    }
+    let i = pos + 1u64
+    while i < n && sebbuild.poe_items.is_ascii_space(s.byte(i)) { i = i + 1u64 }
+    if i + 1u64 >= n || ascii_lower_byte(s.byte(i)) != 98u8 || ascii_lower_byte(s.byte(i + 1u64)) != 114u8 {
+        return .None
+    }
+    i = i + 2u64
+    while i < n && sebbuild.poe_items.is_ascii_space(s.byte(i)) { i = i + 1u64 }
+    if i < n && s.byte(i) == 47u8 {
+        i = i + 1u64
+        while i < n && sebbuild.poe_items.is_ascii_space(s.byte(i)) { i = i + 1u64 }
+    }
+    if i < n && s.byte(i) == 62u8 {
+        .Some(i + 1u64)
+    } else {
+        .None
+    }
+}
+
+priv fn render_affix_text_preserving_br(raw_html: str, values: [f64]) -> str {
+    let n = raw_html.len()
+    let has_br = false
+    let scan = 0u64
+    while scan < n {
+        if raw_html.byte(scan) == 60u8 && is_br_tag_at(raw_html, scan) is .Some(_) {
+            has_br = true
+            break
+        }
+        scan = scan + 1u64
+    }
+    if !has_br {
+        return sebbuild.poe_items.render_affix_text(raw_html, values)
+    }
+    let out = std.bytes.Bytes.with_capacity(n + 16u64)
+    let seg_start = 0u64
+    let val_off = 0u64
+    let wrote_any = false
+    let i = 0u64
+    while i <= n {
+        let br_end_opt: Option<u64> = if i < n { is_br_tag_at(raw_html, i) } else { .None }
+        let at_end = i == n
+        if at_end || br_end_opt is .Some(_) {
+            let seg = sebbuild.poe_items.str_slice_ascii(raw_html, seg_start, i)
+            let take = sebbuild.poe_items.parse_range_pairs(seg).len()
+            let seg_vals = Vec.with_capacity<f64>(take)
+            for vi in 0u64..take {
+                if val_off + vi < values.len() {
+                    seg_vals.push(values[val_off + vi])
+                }
+            }
+            val_off = val_off + take
+            let rendered_seg = sebbuild.poe_items.render_affix_text(seg, seg_vals.view_of())
+            if rendered_seg.len() > 0u64 {
+                if wrote_any {
+                    out.push_byte(10u8)
+                }
+                out.push_str(rendered_seg)
+                wrote_any = true
+            }
+            match br_end_opt {
+                .Some(end_pos) => {
+                    seg_start = end_pos
+                    i = end_pos
+                    continue
+                }
+                .None => {
+                    break
+                }
+            }
+        }
+        i = i + 1u64
+    }
+    out.to_str() ?? ""
+}
+
 /// Real item-DB-backed attribute suffix repair helper (Audit B #3).
 /// Looks up the item's actual base table in `item_db`, selects a real datamined suffix row
 /// with `row.level <= min(item.ilvl, stage.ilvl_cap)` matching the requested attribute(s)
@@ -958,7 +1050,7 @@ pub fn apply_attr_suffix_from_db(
             let chosen = gl_min_i32(cap_hi, max_val_for_pts)
             if chosen < lo_i { continue }
 
-            let rendered_check = sebbuild.poe_items.render_affix_text(row.raw_html, [chosen.to_f64()])
+            let rendered_check = render_affix_text_preserving_br(row.raw_html, [chosen.to_f64()])
             if affix_list_has_sig(trial_affixes.view_of(), false, rendered_check) {
                 continue
             }
@@ -981,12 +1073,17 @@ pub fn apply_attr_suffix_from_db(
         }
 
         let row = tbl.rows[best_row_idx]
-        let clamped_vals = sebbuild.poe_items.clamp_rare_affix_values(
+        let raw_clamped = sebbuild.poe_items.clamp_rare_affix_values(
             row.raw_html,
             [best_roll.to_f64()],
             req.stage.tier,
         )
-        let rendered = sebbuild.poe_items.render_affix_text(row.raw_html, clamped_vals.view_of())
+        let clamped_vals = quantize_attr_suffix_vals(raw_clamped.view_of())
+        let lo_q = ceil_pos_i32(std.f64.min(row.range_lo[0u64], row.range_hi[0u64]))
+        if clamped_vals.len() == 0u64 || clamped_vals[0u64].to_i32() < lo_q {
+            continue
+        }
+        let rendered = render_affix_text_preserving_br(row.raw_html, clamped_vals.view_of())
         let ops = sebbuild.poe_items.parse_mod_line(rendered, false, is_armour)
         let aff_stats = Vec.new<sebbuild.poe_types.StatDelta>()
         for op in ops {
@@ -1267,6 +1364,9 @@ pub fn allocate_generic_rare_attr_suffixes(
     let ci_active = skill_has_ci_keystone(state)
 
     let items = state.items.clone()
+    if items.len() == 0u64 {
+        return .None
+    }
     let changed = false
     let max_rounds = if allow_multi_slot { 7u64 } else { 1u64 }
 
@@ -1319,7 +1419,7 @@ pub fn allocate_generic_rare_attr_suffixes(
             if old_d > 0i32 { existing_tags.push("dex") }
             if old_i > 0i32 { existing_tags.push("int") }
 
-            // Build candidate tag combos (mirrors optimizer.py:4017-4026).
+            // Build candidate tag combos prioritizing the largest attribute deficits.
             let combos = Vec.new<Vec<str>>()
             let t0 = need_tags[0u64]
             let c1 = Vec.new<str>()
@@ -1441,7 +1541,6 @@ pub fn allocate_generic_rare_attr_suffixes(
 // ---------------------------------------------------------------------------
 
 /// Acceptance check for a candidate gem level `lv_t` over current baseline `base_ev`.
-/// Mirrors `_ok_better` (optimizer.py:4241-4259).
 pub fn is_ok_better_gem_lv(
     cand_ev: EvalSnapshot,
     base_ev: EvalSnapshot,
@@ -1485,10 +1584,42 @@ pub fn bsearch_candidate_beats_best(
         && cand_ev.fun_met >= best_ev.fun_met
 }
 
+priv fn ws_zero_margin_axes(
+    ws_stats: [sebbuild.poe_types.ResolvedWeaponSetStats],
+    rs: i32,
+    rd: i32,
+    ri: i32,
+) -> (bool, bool, bool) {
+    let zs = false
+    let zd = false
+    let zi = false
+    for w in ws_stats {
+        let ws_s = sebbuild.poe_types.floor_f64(w.str_val + 1e-9).to_i32()
+        let ws_d = sebbuild.poe_types.floor_f64(w.dex_val + 1e-9).to_i32()
+        let ws_i = sebbuild.poe_types.floor_f64(w.int_val + 1e-9).to_i32()
+        if rs > 0i32 && ws_s <= rs { zs = true }
+        if rd > 0i32 && ws_d <= rd { zd = true }
+        if ri > 0i32 && ws_i <= ri { zi = true }
+    }
+    (zs, zd, zi)
+}
+
+priv fn introduces_new_zero_margin(
+    base_m: AttrMarginSummary,
+    base_ws: [sebbuild.poe_types.ResolvedWeaponSetStats],
+    cand_m: AttrMarginSummary,
+    cand_ws: [sebbuild.poe_types.ResolvedWeaponSetStats],
+) -> bool {
+    let (bs, bd, bi) = ws_zero_margin_axes(base_ws, base_m.req_str, base_m.req_dex, base_m.req_int)
+    let (cs, cd, ci) = ws_zero_margin_axes(cand_ws, cand_m.req_str, cand_m.req_dex, cand_m.req_int)
+    (cs && !bs) || (cd && !bd) || (ci && !bi)
+}
+
 priv fn try_co_adjust_gem_lv(
     gem_db: sebbuild.poe_gems.GemDB,
     cur_st: sebbuild.poe_types.BuildState,
     cur_ev: EvalSnapshot,
+    cur_m: AttrMarginSummary,
     sk_idx: u64,
     eq: sebbuild.poe_types.EquippedSkill,
     base_lv: i32,
@@ -1501,7 +1632,7 @@ priv fn try_co_adjust_gem_lv(
     eval_fn: sebbuild.poe_types.BuildState -> EvalSnapshot,
     replan_tm_fn: sebbuild.poe_types.BuildState -> Option<(sebbuild.poe_types.BuildState, EvalSnapshot)>,
     rare_suffix_fn: RareAttrSuffixRequest -> Option<sebbuild.poe_types.LiteralItem>,
-) -> (sebbuild.poe_types.BuildState, EvalSnapshot, bool) {
+) -> (sebbuild.poe_types.BuildState, EvalSnapshot, bool, bool) {
     let sks = cur_st.skills.clone()
     sks[sk_idx] = clone_skill_with_lv(eq, lv_t)
     let cand = clone_state_with_skills(cur_st, sks)
@@ -1510,38 +1641,41 @@ priv fn try_co_adjust_gem_lv(
     let c_m = attr_margin_for_state(
         gem_db, cand.clone(), stage, r_c.ws_stats.view_of(), c_eq_reqs.view_of(), r_c.has_attr_violation,
     )
-    if is_ok_better_gem_lv(r_c, cur_ev, lv_t, base_lv, eq.role, min_fun, had_zm, c_m.has_zero_margin) {
-        return (cand, r_c, c_m.has_zero_margin)
+    let c_new_zm = introduces_new_zero_margin(cur_m, cur_ev.ws_stats.view_of(), c_m, r_c.ws_stats.view_of())
+    if !c_new_zm && is_ok_better_gem_lv(r_c, cur_ev, lv_t, base_lv, eq.role, min_fun, had_zm, c_m.has_zero_margin) {
+        return (cand, r_c, c_m.has_zero_margin, false)
     }
 
-    let introduces_zm = !had_zm && r_c.legal && c_m.has_zero_margin
+    let introduces_zm = r_c.legal && ((!had_zm && c_m.has_zero_margin) || c_new_zm)
     if !is_primary_skill_role(eq.role) || (!introduces_zm && !r_c.has_attr_violation && !r_c.has_mana_violation) {
-        return (cand, r_c, c_m.has_zero_margin)
+        return (cand, r_c, c_m.has_zero_margin, c_new_zm)
     }
 
     // (a) Re-plan travel map respecting respec cap.
-    let needs_attr = r_c.has_attr_violation || (!had_zm && r_c.legal && c_m.has_zero_margin)
+    let needs_attr = r_c.has_attr_violation || introduces_zm
     if needs_attr {
         if replan_tm_fn(cand.clone()) is .Some((tm_st, tm_ev)) {
             let tm_m = attr_margin_for_state(
                 gem_db, tm_st.clone(), stage, tm_ev.ws_stats.view_of(), c_eq_reqs.view_of(), tm_ev.has_attr_violation,
             )
-            let tm_better = (tm_ev.legal && (!tm_m.has_zero_margin || had_zm))
+            let tm_new_zm = introduces_new_zero_margin(cur_m, cur_ev.ws_stats.view_of(), tm_m, tm_ev.ws_stats.view_of())
+            let tm_better = (tm_ev.legal && !tm_new_zm && (!tm_m.has_zero_margin || had_zm))
                 || tm_ev.violation_count < r_c.violation_count
                 || (r_c.has_attr_violation && !tm_ev.has_attr_violation)
             if tm_better {
                 cand = tm_st
                 r_c = tm_ev
                 c_m = tm_m
+                c_new_zm = tm_new_zm
             }
         }
-        if is_ok_better_gem_lv(r_c, cur_ev, lv_t, base_lv, eq.role, min_fun, had_zm, c_m.has_zero_margin) {
-            return (cand, r_c, c_m.has_zero_margin)
+        if !c_new_zm && is_ok_better_gem_lv(r_c, cur_ev, lv_t, base_lv, eq.role, min_fun, had_zm, c_m.has_zero_margin) {
+            return (cand, r_c, c_m.has_zero_margin, false)
         }
     }
 
     // (a2) / (a3) Allocate rare attribute suffix preserving pure-ES prefixes across ALL slots (W20 Bugfix #2).
-    let still_needs_attr = r_c.has_attr_violation || (!had_zm && r_c.legal && c_m.has_zero_margin)
+    let still_needs_attr = r_c.has_attr_violation || (r_c.legal && ((!had_zm && c_m.has_zero_margin) || c_new_zm))
     if still_needs_attr {
         let is_late_or_chase = stage.tier == .Late || stage.tier == .Chase
         if is_late_or_chase {
@@ -1550,9 +1684,9 @@ priv fn try_co_adjust_gem_lv(
             let dd = c_m.req_dex - c_m.min_dex
             let di = c_m.req_int - c_m.min_int
             let def_tags = rank_need_tags(
-                if !had_zm && ds == 0i32 { 1i32 } else { gl_max_i32(0i32, ds) },
-                if !had_zm && dd == 0i32 { 1i32 } else { gl_max_i32(0i32, dd) },
-                if !had_zm && di == 0i32 { 1i32 } else { gl_max_i32(0i32, di) },
+                if c_m.req_str > 0i32 && ds == 0i32 { 1i32 } else { gl_max_i32(0i32, ds) },
+                if c_m.req_dex > 0i32 && dd == 0i32 { 1i32 } else { gl_max_i32(0i32, dd) },
+                if c_m.req_int > 0i32 && di == 0i32 { 1i32 } else { gl_max_i32(0i32, di) },
             )
             if def_tags.len() > 0u64 {
                 let has_best_at = false
@@ -1586,8 +1720,9 @@ priv fn try_co_adjust_gem_lv(
                         let m_at = attr_margin_for_state(
                             gem_db, c_at.clone(), stage, r_at.ws_stats.view_of(), at_eq.view_of(), r_at.has_attr_violation,
                         )
+                        let at_new_zm = introduces_new_zero_margin(cur_m, cur_ev.ws_stats.view_of(), m_at, r_at.ws_stats.view_of())
                         if r_at.has_attr_violation { continue }
-                        if !had_zm && m_at.has_zero_margin { continue }
+                        if (!had_zm && m_at.has_zero_margin) || at_new_zm { continue }
                         if !has_best_at || is_strictly_better_eval(r_at, best_at_ev, 1e-7, min_fun) {
                             has_best_at = true
                             best_at_st = c_at
@@ -1603,9 +1738,10 @@ priv fn try_co_adjust_gem_lv(
                         gem_db, cand.clone(), stage, r_c.ws_stats.view_of(),
                         calc_eq_reqs_by_ws(cand.items.view_of(), has3).view_of(), r_c.has_attr_violation,
                     )
+                    c_new_zm = introduces_new_zero_margin(cur_m, cur_ev.ws_stats.view_of(), c_m, r_c.ws_stats.view_of())
                     let _ = best_at_zm
-                    if is_ok_better_gem_lv(r_c, cur_ev, lv_t, base_lv, eq.role, min_fun, had_zm, c_m.has_zero_margin) {
-                        return (cand, r_c, c_m.has_zero_margin)
+                    if !c_new_zm && is_ok_better_gem_lv(r_c, cur_ev, lv_t, base_lv, eq.role, min_fun, had_zm, c_m.has_zero_margin) {
+                        return (cand, r_c, c_m.has_zero_margin, false)
                     }
                 }
             }
@@ -1615,8 +1751,16 @@ priv fn try_co_adjust_gem_lv(
             if has_bud {
                 let empty_pin: [sebbuild.poe_types.ItemSlot; 0] = []
                 let targets: [(i32, i32, i32); 2] = [
-                    (c_m.req_str + buf, c_m.req_dex + buf, c_m.req_int + buf),
-                    (c_m.req_str + 1i32, c_m.req_dex + 1i32, c_m.req_int + 1i32),
+                    (
+                        if c_m.req_str > 0i32 { c_m.req_str + buf } else { 0i32 },
+                        if c_m.req_dex > 0i32 { c_m.req_dex + buf } else { 0i32 },
+                        if c_m.req_int > 0i32 { c_m.req_int + buf } else { 0i32 },
+                    ),
+                    (
+                        if c_m.req_str > 0i32 { c_m.req_str + 1i32 } else { 0i32 },
+                        if c_m.req_dex > 0i32 { c_m.req_dex + 1i32 } else { 0i32 },
+                        if c_m.req_int > 0i32 { c_m.req_int + 1i32 } else { 0i32 },
+                    ),
                 ]
                 for ti in 0u64..2u64 {
                     if allocate_generic_rare_attr_suffixes(
@@ -1632,10 +1776,12 @@ priv fn try_co_adjust_gem_lv(
                         let g_m = attr_margin_for_state(
                             gem_db, gen_st.clone(), stage, g_ev.ws_stats.view_of(), g_eq.view_of(), g_ev.has_attr_violation,
                         )
-                        if !g_ev.has_attr_violation && (had_zm || !g_m.has_zero_margin) {
+                        let g_new_zm = introduces_new_zero_margin(cur_m, cur_ev.ws_stats.view_of(), g_m, g_ev.ws_stats.view_of())
+                        if !g_ev.has_attr_violation && (had_zm || !g_m.has_zero_margin) && !g_new_zm {
                             cand = gen_st
                             r_c = g_ev
                             c_m = g_m
+                            c_new_zm = g_new_zm
                             break
                         }
                     }
@@ -1643,7 +1789,7 @@ priv fn try_co_adjust_gem_lv(
             }
         }
     }
-    (cand, r_c, c_m.has_zero_margin)
+    (cand, r_c, c_m.has_zero_margin, c_new_zm)
 }
 
 /// Restore enabled gems up toward their max stage level, co-adjusting travel attributes
@@ -1670,7 +1816,7 @@ pub fn restore_gem_levels(
     let cur_ev = initial_eval.clone()
     let buf = attr_margin_buffer(stage)
 
-    // Order primary skills (boss/clear) before utility/spirit skills (optimizer.py:4156-4160).
+    // Order primary skills (boss/clear) before utility/spirit skills.
     let n_sk = cur_st.skills.len()
     let order = Vec.new<u64>()
     for i in 0u64..n_sk {
@@ -1702,7 +1848,7 @@ pub fn restore_gem_levels(
                 stage,
                 cur_ev.ws_stats.view_of(),
                 allow_c21,
-                if had_zm { 0i32 } else { 1i32 },
+                1i32,
             )
         }
         if max_lv <= eq.gem_lv { continue }
@@ -1710,11 +1856,11 @@ pub fn restore_gem_levels(
         let base_lv = eq.gem_lv
 
         // Probe max_lv directly first.
-        let (hi_st, hi_ev, hi_zm) = try_co_adjust_gem_lv(
-            gem_db, cur_st, cur_ev, sk_idx, eq, base_lv, max_lv,
+        let (hi_st, hi_ev, hi_zm, hi_new_zm) = try_co_adjust_gem_lv(
+            gem_db, cur_st, cur_ev, cur_margin, sk_idx, eq, base_lv, max_lv,
             stage, min_fun, has3, buf, had_zm, eval_fn, replan_tm_fn, rare_suffix_fn,
         )
-        if is_ok_better_gem_lv(hi_ev, cur_ev, max_lv, base_lv, eq.role, min_fun, had_zm, hi_zm) {
+        if !hi_new_zm && is_ok_better_gem_lv(hi_ev, cur_ev, max_lv, base_lv, eq.role, min_fun, had_zm, hi_zm) {
             cur_st = hi_st
             cur_ev = hi_ev
             continue
@@ -1730,11 +1876,11 @@ pub fn restore_gem_levels(
 
         while lo <= hi {
             let mid = lo + (hi - lo) / 2i32
-            let (m_st, m_ev, m_zm) = try_co_adjust_gem_lv(
-                gem_db, cur_st, cur_ev, sk_idx, eq, base_lv, mid,
+            let (m_st, m_ev, m_zm, m_new_zm) = try_co_adjust_gem_lv(
+                gem_db, cur_st, cur_ev, cur_margin, sk_idx, eq, base_lv, mid,
                 stage, min_fun, has3, buf, had_zm, eval_fn, replan_tm_fn, rare_suffix_fn,
             )
-            if m_ev.legal && is_ok_better_gem_lv(m_ev, cur_ev, mid, base_lv, eq.role, min_fun, had_zm, m_zm) {
+            if m_ev.legal && !m_new_zm && is_ok_better_gem_lv(m_ev, cur_ev, mid, base_lv, eq.role, min_fun, had_zm, m_zm) {
                 let beats = !has_best || bsearch_candidate_beats_best(
                     m_ev, best_ev, mid, best_lv, eq.role, min_fun,
                 )

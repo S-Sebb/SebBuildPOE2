@@ -1,8 +1,7 @@
 // Per-weapon-set affine travel-attribute planner, required-attribute computation
 // (equipment + active gems + cumulative +5 support attr reqs per WS), margin checks,
 // and stage attribute repair orchestration for sebbuild.poe_opt_travel_gems.
-// Ports src/sebbuild_poe2/unified/optimizer.py lines 3157-3685, 4798-4829, 24165-24425.
-// Zero std.Unsafe, zero globals, pure deterministic Blood.
+// Pure deterministic Blood implementation (zero std.Unsafe, zero globals).
 namespace sebbuild.poe_opt_travel_gems
 
 // ---------------------------------------------------------------------------
@@ -11,7 +10,6 @@ namespace sebbuild.poe_opt_travel_gems
 
 /// Affine model for one weapon set's attribute calculation:
 ///   attr(ws, a, cnt) = floor((raw_fixed[a] + 5.0 * cnt) * mult[a]) + delta[a]
-/// Matches optimizer.py:3547-3548 exactly.
 pub struct WsAttrAffine {
     pub ws: u8,
     pub raw_fixed_str: f64,
@@ -287,6 +285,14 @@ priv fn count_unique_transfers(
     out
 }
 
+priv fn axis_margin_floor(hard_req: i32, preserve_margin: bool) -> i32 {
+    if hard_req > 0i32 && preserve_margin {
+        hard_req + 1i32
+    } else {
+        hard_req
+    }
+}
+
 priv fn node_has_travel_flag(csr: sebbuild.poe_types.TreeGraphCSR, raw_nid: i32) -> bool {
     for i in 0u64..csr.raw_ids.len() {
         if csr.raw_ids[i] == raw_nid {
@@ -320,7 +326,7 @@ pub fn calc_ws_attr_axis(af: WsAttrAffine, axis: u64, cnt: i32) -> i32 {
 
 /// Global cumulative sum of support attribute requirements across all socketed support
 /// occurrences on enabled skills active on `ws` (pass `ws = 0` to check all enabled skills
-/// regardless of weapon set). Matches gem_meta.py:4877-4905 (no deduplication).
+/// regardless of weapon set) without deduplicating shared support gems.
 pub fn calc_global_support_reqs_for_ws(
     gem_db: sebbuild.poe_gems.GemDB,
     skills: [sebbuild.poe_types.EquippedSkill],
@@ -345,7 +351,7 @@ pub fn calc_global_support_reqs_for_ws(
     (rs, rd, ri)
 }
 
-/// Stricter per-skill additive requirement (gem_meta.py:4940-5003):
+/// Stricter per-skill additive requirement:
 ///   max_skill(skill_req(lv) + sum(socketed_support_reqs))
 /// Pass `ws = 0` to evaluate all enabled skills across weapon sets.
 pub fn calc_per_skill_support_reqs(
@@ -400,7 +406,6 @@ pub fn calc_per_skill_support_reqs(
 /// Compute maximum (req_str, req_dex, req_int) across all active weapon sets of `state`.
 /// Combines equipment requirements, active gem requirements, and cumulative +5 support reqs
 /// per WS, respecting `STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ` and `STAT_VERTEX_GEMS_NO_ATTR_REQ`.
-/// Matches optimizer.py:3157-3179.
 pub fn calc_required_attrs(
     gem_db: sebbuild.poe_gems.GemDB,
     state: sebbuild.poe_types.BuildState,
@@ -530,7 +535,7 @@ pub fn calc_required_attrs_from_items(
 }
 
 // ---------------------------------------------------------------------------
-// 2. Attribute margin helpers (optimizer.py:24165-24209)
+// 2. Attribute margin helpers
 // ---------------------------------------------------------------------------
 
 pub fn attr_margin_buffer(stage: sebbuild.poe_types.StageSpec) -> i32 {
@@ -609,7 +614,7 @@ pub fn attr_margin_for_state(
 }
 
 // ---------------------------------------------------------------------------
-// 3. Stage respec & remaining travel-flip budget (optimizer.py:3181, 4798)
+// 3. Stage respec & remaining travel-flip budget
 // ---------------------------------------------------------------------------
 
 pub fn total_stage_respec(
@@ -780,8 +785,7 @@ pub fn collect_travel_nodes_from_state(
 // 4. Affine per-WS travel planner + greedy/donor flips + progression fallback
 // ---------------------------------------------------------------------------
 
-/// Plan optimal travel STR/DEX/INT node choices.
-/// Ports `_plan_travel_map_compute` (optimizer.py:3384-3685):
+/// Plan optimal travel STR/DEX/INT node choices:
 ///   - Computes per-WS hard equipment + gem (+ cumulative support) requirements
 ///   - Applies Early/Mid (lv 17 / 19) soft target leveling boost for primary skills
 ///   - Uses exact affine per-WS solver + greedy/donor flips respecting `lock_prev_travel`
@@ -946,7 +950,7 @@ pub fn plan_travel_map_compute(
 
     let has_prev = input.prev_travel_map.len() > 0u64 && (input.lock_prev_travel || input.max_travel_flips is .Some(_))
 
-    // Clean progression-planner fallback (mirrors optimizer.py:3672-3683).
+    // Clean progression-planner fallback.
     if !has_prev && input.use_progression_planner && !has_ws_specific && !has_nonunit_scale {
         let fixed_s = calc_ws_attr_axis(affs[0u64], 0u64, 0i32)
         let fixed_d = calc_ws_attr_axis(affs[0u64], 1u64, 0i32)
@@ -970,7 +974,34 @@ pub fn plan_travel_map_compute(
         }
         let plan = sebbuild.poe_validators.plan_stage_travel_attributes([st_in], def_attr)
         if plan.stages.len() > 0u64 {
-            return plan.stages[0u64].assignments.clone()
+            let fb_map = plan.stages[0u64].assignments.clone()
+            let fb_cnt: [i32; 3] = [0i32, 0i32, 0i32]
+            for pair in fb_map.view_of() {
+                let ax = attr_axis_idx(pair.1)
+                if ax < 3u64 { fb_cnt[ax] = fb_cnt[ax] + 1i32 }
+            }
+            let fb_cur: [i32; 3] = [
+                fixed_s + 5i32 * fb_cnt[0],
+                fixed_d + 5i32 * fb_cnt[1],
+                fixed_i + 5i32 * fb_cnt[2],
+            ]
+            // Eliminate any ZERO_ATTR_MARGIN left by lookahead when a margin-safe donor exists.
+            for na in 0u64..3u64 {
+                if hard_reqs[na] <= 0i32 || fb_cur[na] > hard_reqs[na] { continue }
+                for di in 0u64..fb_map.len() {
+                    let oa = attr_axis_idx(fb_map[di].1)
+                    if oa == na || oa >= 3u64 { continue }
+                    let floor_oa = axis_margin_floor(hard_reqs[oa], true)
+                    if fb_cur[oa] - 5i32 < floor_oa { continue }
+                    fb_map[di] = (fb_map[di].0, attr_from_idx(na))
+                    fb_cnt[oa] = fb_cnt[oa] - 1i32
+                    fb_cnt[na] = fb_cnt[na] + 1i32
+                    fb_cur[oa] = fb_cur[oa] - 5i32
+                    fb_cur[na] = fb_cur[na] + 5i32
+                    break
+                }
+            }
+            return fb_map
         }
     }
 
@@ -1015,13 +1046,18 @@ pub fn plan_travel_map_compute(
         }
     }
 
-    // Assign new travel nodes using the 3-tier priority: hard req > soft buffer > weapon floor > default.
+    // Assign new travel nodes using the 5-tier priority:
+    //   hard current deficit > zero-margin safety (req + 1) > lookahead deficit > soft buffer > weapon floor > default.
     for i in 0u64..n_tr {
         if !is_new[i] { continue }
         let om = owner_masks[i]
 
         let ph_ax = 0u64
         let ph_gap = -2147483647i32
+        let pz_ax = 0u64
+        let pz_gap = -2147483647i32
+        let pl_ax = 0u64
+        let pl_gap = -2147483647i32
         let ps_ax = 0u64
         let ps_gap = -2147483647i32
         let pb_ax = 0u64
@@ -1030,13 +1066,19 @@ pub fn plan_travel_map_compute(
 
         for ax in 0u64..3u64 {
             let max_h = -2147483647i32
+            let max_z = -2147483647i32
+            let max_l = -2147483647i32
             let max_s = -2147483647i32
             let max_b = -2147483647i32
             for wi in 0u64..n_ws {
                 if (om & ws_bit(active_ws[wi])) == 0u8 { continue }
                 let cv = cur[wi * 3u64 + ax]
-                let hg = reqs[ax] - cv
+                let hg = hard_reqs[ax] - cv
                 if hg > max_h { max_h = hg }
+                let zg = if hard_reqs[ax] > 0i32 { hard_reqs[ax] + 1i32 - cv } else { -999i32 }
+                if zg > max_z { max_z = zg }
+                let lg = reqs[ax] - cv
+                if lg > max_l { max_l = lg }
                 let sg = if reqs[ax] > 0i32 { reqs[ax] + min_buf - cv } else { -999i32 }
                 if sg > max_s { max_s = sg }
                 let bg = floors[ax] - cv
@@ -1045,6 +1087,14 @@ pub fn plan_travel_map_compute(
             if max_h > ph_gap {
                 ph_gap = max_h
                 ph_ax = ax
+            }
+            if max_z > pz_gap {
+                pz_gap = max_z
+                pz_ax = ax
+            }
+            if max_l > pl_gap {
+                pl_gap = max_l
+                pl_ax = ax
             }
             if max_s > ps_gap {
                 ps_gap = max_s
@@ -1060,6 +1110,10 @@ pub fn plan_travel_map_compute(
 
         let pick: sebbuild.poe_types.TravelAttr = if ph_gap > 0i32 {
             attr_from_idx(ph_ax)
+        } else if hard_reqs[pz_ax] > 0i32 && pz_gap > 0i32 {
+            attr_from_idx(pz_ax)
+        } else if pl_gap > 0i32 {
+            attr_from_idx(pl_ax)
         } else if reqs[ps_ax] > 0i32 && ps_gap > 0i32 {
             attr_from_idx(ps_ax)
         } else if pb_gap > 0i32 {
@@ -1136,38 +1190,40 @@ pub fn plan_travel_map_compute(
                 let need_hard = hard_reqs[na] > cur[wn_i * 3u64 + na]
                 let need_bit = ws_bit(active_ws[wn_i])
 
-                for di in 0u64..n_tr {
-                    if (owner_masks[di] & need_bit) == 0u8 { continue }
-                    let oa = attr_axis_idx(tmap[di])
-                    if oa == na || oa >= 3u64 { continue }
+                // Prefer donors preserving >= 1 margin (req + 1); fall back to req only if strictly infeasible.
+                let max_passes = if need_hard { 2u64 } else { 1u64 }
+                for pass_idx in 0u64..max_passes {
+                    if flipped { break }
+                    let preserve_margin = pass_idx == 0u64
+                    for di in 0u64..n_tr {
+                        if (owner_masks[di] & need_bit) == 0u8 { continue }
+                        let oa = attr_axis_idx(tmap[di])
+                        if oa == na || oa >= 3u64 { continue }
 
-                    let donor_ok = true
-                    for dwi in 0u64..n_ws {
-                        if (owner_masks[di] & ws_bit(active_ws[dwi])) == 0u8 { continue }
-                        let floor_oa = if need_hard {
-                            hard_reqs[oa]
-                        } else {
-                            hard_reqs[oa] + (if hard_reqs[oa] > 0i32 { 1i32 } else { 0i32 })
+                        let donor_ok = true
+                        for dwi in 0u64..n_ws {
+                            if (owner_masks[di] & ws_bit(active_ws[dwi])) == 0u8 { continue }
+                            let floor_oa = axis_margin_floor(hard_reqs[oa], preserve_margin)
+                            let after_oa = calc_ws_attr_axis(affs[dwi], oa, cnt[dwi * 3u64 + oa] - 1i32)
+                            if after_oa < floor_oa {
+                                donor_ok = false
+                            }
                         }
-                        let after_oa = calc_ws_attr_axis(affs[dwi], oa, cnt[dwi * 3u64 + oa] - 1i32)
-                        if after_oa < floor_oa {
-                            donor_ok = false
-                        }
-                    }
-                    if !donor_ok { continue }
+                        if !donor_ok { continue }
 
-                    tmap[di] = attr_from_idx(na)
-                    for dwi in 0u64..n_ws {
-                        if (owner_masks[di] & ws_bit(active_ws[dwi])) == 0u8 { continue }
-                        let oi = dwi * 3u64 + oa
-                        let ni_idx = dwi * 3u64 + na
-                        cnt[oi] = cnt[oi] - 1i32
-                        cnt[ni_idx] = cnt[ni_idx] + 1i32
-                        cur[oi] = calc_ws_attr_axis(affs[dwi], oa, cnt[oi])
-                        cur[ni_idx] = calc_ws_attr_axis(affs[dwi], na, cnt[ni_idx])
+                        tmap[di] = attr_from_idx(na)
+                        for dwi in 0u64..n_ws {
+                            if (owner_masks[di] & ws_bit(active_ws[dwi])) == 0u8 { continue }
+                            let oi = dwi * 3u64 + oa
+                            let ni_idx = dwi * 3u64 + na
+                            cnt[oi] = cnt[oi] - 1i32
+                            cnt[ni_idx] = cnt[ni_idx] + 1i32
+                            cur[oi] = calc_ws_attr_axis(affs[dwi], oa, cnt[oi])
+                            cur[ni_idx] = calc_ws_attr_axis(affs[dwi], na, cnt[ni_idx])
+                        }
+                        flipped = true
+                        break
                     }
-                    flipped = true
-                    break
                 }
             }
             if !flipped { break }
@@ -1227,45 +1283,47 @@ pub fn plan_travel_map_compute(
                 let need_hard = hard_reqs[na] > cur[wn_i * 3u64 + na]
                 let need_bit = ws_bit(active_ws[wn_i])
 
-                for di in 0u64..n_tr {
-                    let nid = input.travel_nodes[di].nid
-                    let prev_a = match lookup_prev_attr(input.prev_travel_map.view_of(), nid) {
-                        .Some(pa) => pa,
-                        .None => continue,
-                    }
-                    if (owner_masks[di] & need_bit) == 0u8 { continue }
-                    let oa_attr = tmap[di]
-                    let oa = attr_axis_idx(oa_attr)
-                    if oa == na || oa >= 3u64 || oa_attr != prev_a { continue }
-
-                    let donor_ok = true
-                    for dwi in 0u64..n_ws {
-                        if (owner_masks[di] & ws_bit(active_ws[dwi])) == 0u8 { continue }
-                        let floor_oa = if need_hard {
-                            hard_reqs[oa]
-                        } else {
-                            hard_reqs[oa] + (if hard_reqs[oa] > 0i32 { 1i32 } else { 0i32 })
+                // Prefer donors preserving >= 1 margin (req + 1); fall back to req only if strictly infeasible.
+                let max_passes = if need_hard { 2u64 } else { 1u64 }
+                for pass_idx in 0u64..max_passes {
+                    if flipped { break }
+                    let preserve_margin = pass_idx == 0u64
+                    for di in 0u64..n_tr {
+                        let nid = input.travel_nodes[di].nid
+                        let prev_a = match lookup_prev_attr(input.prev_travel_map.view_of(), nid) {
+                            .Some(pa) => pa,
+                            .None => continue,
                         }
-                        let after_oa = calc_ws_attr_axis(affs[dwi], oa, cnt[dwi * 3u64 + oa] - 1i32)
-                        if after_oa < floor_oa {
-                            donor_ok = false
-                        }
-                    }
-                    if !donor_ok { continue }
+                        if (owner_masks[di] & need_bit) == 0u8 { continue }
+                        let oa_attr = tmap[di]
+                        let oa = attr_axis_idx(oa_attr)
+                        if oa == na || oa >= 3u64 || oa_attr != prev_a { continue }
 
-                    tmap[di] = attr_from_idx(na)
-                    for dwi in 0u64..n_ws {
-                        if (owner_masks[di] & ws_bit(active_ws[dwi])) == 0u8 { continue }
-                        let oi = dwi * 3u64 + oa
-                        let ni_idx = dwi * 3u64 + na
-                        cnt[oi] = cnt[oi] - 1i32
-                        cnt[ni_idx] = cnt[ni_idx] + 1i32
-                        cur[oi] = calc_ws_attr_axis(affs[dwi], oa, cnt[oi])
-                        cur[ni_idx] = calc_ws_attr_axis(affs[dwi], na, cnt[ni_idx])
+                        let donor_ok = true
+                        for dwi in 0u64..n_ws {
+                            if (owner_masks[di] & ws_bit(active_ws[dwi])) == 0u8 { continue }
+                            let floor_oa = axis_margin_floor(hard_reqs[oa], preserve_margin)
+                            let after_oa = calc_ws_attr_axis(affs[dwi], oa, cnt[dwi * 3u64 + oa] - 1i32)
+                            if after_oa < floor_oa {
+                                donor_ok = false
+                            }
+                        }
+                        if !donor_ok { continue }
+
+                        tmap[di] = attr_from_idx(na)
+                        for dwi in 0u64..n_ws {
+                            if (owner_masks[di] & ws_bit(active_ws[dwi])) == 0u8 { continue }
+                            let oi = dwi * 3u64 + oa
+                            let ni_idx = dwi * 3u64 + na
+                            cnt[oi] = cnt[oi] - 1i32
+                            cnt[ni_idx] = cnt[ni_idx] + 1i32
+                            cur[oi] = calc_ws_attr_axis(affs[dwi], oa, cnt[oi])
+                            cur[ni_idx] = calc_ws_attr_axis(affs[dwi], na, cnt[ni_idx])
+                        }
+                        flips = flips + 1i32
+                        flipped = true
+                        break
                     }
-                    flips = flips + 1i32
-                    flipped = true
-                    break
                 }
             }
             if !flipped { break }
@@ -1280,7 +1338,7 @@ pub fn plan_travel_map_compute(
 }
 
 // ---------------------------------------------------------------------------
-// 5. Attribute repair decision ordering & orchestrator (optimizer.py:24211)
+// 5. Attribute repair decision ordering & orchestrator
 // ---------------------------------------------------------------------------
 
 pub fn is_strictly_better_eval(
@@ -1524,8 +1582,16 @@ pub fn repair_stage_attributes(
     let still_hard = cur_ev.has_attr_violation || !cur_ev.legal || cur_m.has_zero_margin
     if still_hard && has_gen_bud {
         let targets: [(i32, i32, i32); 2] = [
-            (cur_m.req_str + buf, cur_m.req_dex + buf, cur_m.req_int + buf),
-            (cur_m.req_str + 1i32, cur_m.req_dex + 1i32, cur_m.req_int + 1i32),
+            (
+                if cur_m.req_str > 0i32 { cur_m.req_str + buf } else { 0i32 },
+                if cur_m.req_dex > 0i32 { cur_m.req_dex + buf } else { 0i32 },
+                if cur_m.req_int > 0i32 { cur_m.req_int + buf } else { 0i32 },
+            ),
+            (
+                if cur_m.req_str > 0i32 { cur_m.req_str + 1i32 } else { 0i32 },
+                if cur_m.req_dex > 0i32 { cur_m.req_dex + 1i32 } else { 0i32 },
+                if cur_m.req_int > 0i32 { cur_m.req_int + 1i32 } else { 0i32 },
+            ),
         ]
         for ti in 0u64..2u64 {
             let tgt = targets[ti]
