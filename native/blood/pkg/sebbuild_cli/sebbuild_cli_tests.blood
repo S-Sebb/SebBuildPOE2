@@ -596,3 +596,111 @@ test "sim command validation and all_legal JSON field" {
         }
     }
 }
+
+test "fast mode rejects protected builds/ paths including traversal and symlinks" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+
+        // 1. Direct relative path into builds/
+        let r_direct = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "unified", "maa_sword",
+            "--fast", "--no-upload", "--out-dir", "builds/maa_sword_zh_tw",
+        ]).view_of())
+        assert r_direct.exit_code == 2u8
+        assert r_direct.stderr.contains("protected builds/")
+
+        // 2. Dot-dot traversal into builds/
+        let r_trav = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "unified", "chayula_dagger",
+            "--fast", "--no-upload", "--out-dir", "builds/../builds/chayula_dagger_en",
+        ]).view_of())
+        assert r_trav.exit_code == 2u8
+        assert r_trav.stderr.contains("protected builds/")
+
+        // 3. Safe --out-dir with --results-json pointing into builds/
+        let r_res = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "unified", "maa_sword",
+            "--fast", "--no-upload", "--out-dir", "/tmp/safe_out",
+            "--results-json", "builds/maa_sword_zh_tw/custom.json",
+        ]).view_of())
+        assert r_res.exit_code == 2u8
+        assert r_res.stderr.contains("protected builds/")
+        assert r_res.stderr.contains("--results-json")
+
+        // 4. Symlink pointing into <repo_root>/builds (plus non-existent leaf and `..` after symlink)
+        let root_abs = try {
+            std.sys.Fs.resolve(root)?
+        } catch {
+            std.sys.IoError { .. } => root.clone(),
+        }
+        let tmp_dir = "/tmp/sebbuild_w11_06_symlink_test"
+        let _ = try {
+            std.sys.Fs.remove_tree(tmp_dir)?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        let made = try {
+            std.sys.Fs.make_dir_all(tmp_dir)?
+            let target = std.path.join(root_abs, "builds")
+            std.sys.Fs.symlink(target, "${tmp_dir}/link_to_builds")?
+            let sub_target = std.path.join(target, "maa_sword_zh_tw")
+            std.sys.Fs.symlink(sub_target, "${tmp_dir}/link_to_sub")?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        if made {
+            let r_sym_out = dispatch_cli(make_args([
+                "--repo-root", root.clone(), "unified", "maa_sword",
+                "--fast", "--no-upload", "--out-dir", "${tmp_dir}/link_to_builds/new_leaf",
+            ]).view_of())
+            let r_sym_dotdot = dispatch_cli(make_args([
+                "--repo-root", root.clone(), "unified", "chayula_dagger",
+                "--fast", "--no-upload", "--out-dir", "${tmp_dir}/link_to_sub/../chayula_dagger_en",
+            ]).view_of())
+            let r_sym_res = dispatch_cli(make_args([
+                "--repo-root", root.clone(), "unified", "maa_sword",
+                "--fast", "--no-upload", "--out-dir", "/tmp/sebbuild-fast-safe-dir",
+                "--results-json", "${tmp_dir}/link_to_builds/custom.json",
+            ]).view_of())
+            let _ = try {
+                std.sys.Fs.remove_tree(tmp_dir)?
+                true
+            } catch {
+                std.sys.IoError { .. } => false,
+            }
+            assert r_sym_out.exit_code == 2u8
+            assert r_sym_out.stderr.contains("protected builds/")
+            assert r_sym_dotdot.exit_code == 2u8
+            assert r_sym_dotdot.stderr.contains("protected builds/")
+            assert r_sym_res.exit_code == 2u8
+            assert r_sym_res.stderr.contains("protected builds/")
+        }
+
+        // 5. Prefix lookalike outside builds/ (e.g. builds_safe) and safe /tmp path are ACCEPTED
+        let p_safe = parse_cli(make_args([
+            "unified", "maa_sword", "--fast", "--no-upload",
+            "--out-dir", "/tmp/sebbuild-fast-safe-dir",
+        ]).view_of())?
+        match p_safe.command {
+            .Unified { args: ua } => {
+                let ok = validate_fast_output_paths(root, ["maa_sword"], ua)
+                assert ok is .Ok(())
+            },
+            _ => assert false,
+        }
+
+        let p_lookalike = parse_cli(make_args([
+            "unified", "maa_sword", "--fast", "--no-upload",
+            "--out-dir", "builds_safe/maa_sword_zh_tw",
+        ]).view_of())?
+        match p_lookalike.command {
+            .Unified { args: ua } => {
+                let ok = validate_fast_output_paths(root, ["maa_sword"], ua)
+                assert ok is .Ok(())
+            },
+            _ => assert false,
+        }
+    }
+}

@@ -368,6 +368,8 @@ test "results_json_override and audit-before-upload gate helpers" {
 test "jacobian stat remap and injection helpers avoid rings/quiver and unmapped TREE_STAT IDs" {
     assert remap_jacobian_stat_id(sebbuild.poe_types.STAT_LIFE_FLAT) == .Some(sebbuild.poe_types.STAT_LIFE_FLAT)
     assert remap_jacobian_stat_id(sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_LIFE_PCT) == .Some(sebbuild.poe_sim_stats.EX_LESS_MAX_LIFE_PCT)
+    assert remap_jacobian_stat_id(sebbuild.poe_tree_data.TREE_STAT_INC_HIT_BOSS) == .Some(sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS)
+    assert remap_jacobian_stat_id(sebbuild.poe_tree_data.TREE_STAT_CM_BOSS) == .Some(sebbuild.poe_types.STAT_TREE_STAT_CM_BOSS)
     assert remap_jacobian_stat_id(sebbuild.poe_tree_data.TREE_STAT_IRON_REFLEXES) == .None
 
     let ring = sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Rare, name: "R", base_name: "Iron Ring" }
@@ -395,12 +397,60 @@ test "jacobian stat remap and injection helpers avoid rings/quiver and unmapped 
         campaign_choices: sebbuild.poe_types.CampaignChoices {},
         primary_boss_skill: "",
         primary_clear_skill: "",
+        lucid_dreaming_color: "purple",
+        threads_of_chaos_ele: "cold",
+        assume_surrounded: true,
     }
+    let cloned_st = clone_build_state(empty_st)
+    assert cloned_st.lucid_dreaming_color == "purple"
+    assert cloned_st.threads_of_chaos_ele == "cold"
+    assert cloned_st.assume_surrounded
+
     let inj = inject_stat_delta_on_state(empty_st, sebbuild.poe_types.STAT_LIFE_FLAT, 50.0)
     assert inj.items.len() == 1u64
     assert inj.items[0].global_stats.len() == 1u64
     assert inj.items[0].global_stats[0].id == sebbuild.poe_types.STAT_LIFE_FLAT
     assert inj.items[0].global_stats[0].val == 50.0
+}
+
+test "should_stamp_rare_stage_ilvl never masks stale Act 1/2 rares" {
+    let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+        .Some(s) => s,
+        .None => { assert false; return },
+    }
+    let late = match sebbuild.poe_specs.find_stage_by_num(spec, 9i32) {
+        .Some(s) => s,
+        .None => { assert false; return },
+    }
+    let stale = sebbuild.poe_types.LiteralItem {
+        slot: .Boots,
+        rarity: .Rare,
+        name: "Stale Boots",
+        base_name: "Rawhide Boots",
+        ilvl: 15i32,
+        req_lv: 15i32,
+    }
+    assert !should_stamp_rare_stage_ilvl(stale, late)
+
+    let stage_boots = sebbuild.poe_types.LiteralItem {
+        slot: .Boots,
+        rarity: .Rare,
+        name: "Late Boots",
+        base_name: "Secutor Greaves",
+        ilvl: 68i32,
+        req_lv: 65i32,
+    }
+    assert should_stamp_rare_stage_ilvl(stage_boots, late)
+
+    let at_floor = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Rare,
+        name: "Late Helm",
+        base_name: "Vanguard Greathelm",
+        ilvl: 76i32,
+        req_lv: 72i32,
+    }
+    assert should_stamp_rare_stage_ilvl(at_floor, late)
 }
 
 test "real Jacobian perturbation produces non-zero EHP and DPS deltas on maa_sword" {

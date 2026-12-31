@@ -1190,3 +1190,15 @@ test "W9-10: paid_asc_count and optimize_ascendancy upgrade Duelist1 4 -> 6 -> 8
     assert(paid_asc_count(out8.asc_nodes.view_of(), [62386i32]) == 8i32)
 }
 
+test "W11-11: clone_build_state preserves lucid_dreaming_color, threads_of_chaos_ele, and assume_surrounded" {
+    let st = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
+    st.lucid_dreaming_color = "purple"
+    st.threads_of_chaos_ele = "cold"
+    st.assume_surrounded = true
+
+    let cloned = clone_build_state(st)
+    assert(cloned.lucid_dreaming_color == "purple")
+    assert(cloned.threads_of_chaos_ele == "cold")
+    assert(cloned.assume_surrounded == true)
+}
+

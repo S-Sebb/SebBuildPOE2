@@ -1723,4 +1723,232 @@ test "W8-03 SupportEffect invert_enemy_ele_res enables Rakiatas Flow directly" {
     assert approx_eq(bh.post_mit[DT_LIGHT], 108.0, 1e-9)
 }
 
+test "W11-02 TemplateBuildOptions extra_inc_crit_pct, extra_pen_ele_pct, and extra_inc_dmg_pct" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [0.0, 100.0, 100.0, 100.0, 0.0],
+        [0.0, 100.0, 100.0, 100.0, 0.0],
+        1.0,
+        10.0, // 10% base crit
+        10000.0,
+        0u64,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 20.0)
+    let eq = make_eq("W11 Crit Pen IncDmg")
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 0.0,
+        res: [0.0, 0.40, 0.40, 0.40, 0.0],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+
+    let tpl_base = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, TemplateBuildOptions.default())
+    let bh_base = evaluate_template_hit(tpl_base, HitDynState.default())
+
+    // extra_inc_crit_pct: +50% inc crit => 10% * 1.5 = 15% crit chance (crit_mult = 1.15)
+    let opts_crit = TemplateBuildOptions.default()
+    opts_crit.extra_inc_crit_pct = 50.0
+    let tpl_crit = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_crit)
+    let bh_crit = evaluate_template_hit(tpl_crit, HitDynState.default())
+    assert approx_eq(tpl_crit.base_inc_crit_pct, 50.0, 1e-9)
+    assert approx_eq(tpl_crit.crit_chance_inc_sum, 50.0, 1e-9)
+    assert approx_eq(bh_crit.crit_chance, 0.15, 1e-9)
+    assert approx_eq(bh_crit.crit_mult, 1.15, 1e-9)
+    assert bh_crit.total_post_mit > bh_base.total_post_mit
+
+    // extra_pen_ele_pct: +20% pen across Fire/Cold/Lightning => eff res 0.20 (0.80x) instead of 0.40 (0.60x)
+    let opts_pen = TemplateBuildOptions.default()
+    opts_pen.extra_pen_ele_pct = 20.0
+    let tpl_pen = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_pen)
+    let bh_pen = evaluate_template_hit(tpl_pen, HitDynState.default())
+    assert approx_eq(tpl_pen.ele_pen[0u64], 0.20, 1e-9)
+    assert approx_eq(tpl_pen.ele_pen[1u64], 0.20, 1e-9)
+    assert approx_eq(tpl_pen.ele_pen[2u64], 0.20, 1e-9)
+    assert approx_eq(bh_pen.post_mit[DT_FIRE], 100.0 * 0.80 * 1.10, 1e-9)
+    assert approx_eq(bh_pen.post_mit[DT_COLD], 100.0 * 0.80 * 1.10, 1e-9)
+    assert approx_eq(bh_pen.post_mit[DT_LIGHT], 100.0 * 0.80 * 1.10, 1e-9)
+
+    // extra_inc_dmg_pct: +40% increased generic damage => 1.40x pre/post mitigation
+    let opts_dmg = TemplateBuildOptions.default()
+    opts_dmg.extra_inc_dmg_pct = 40.0
+    let tpl_dmg = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_dmg)
+    let bh_dmg = evaluate_template_hit(tpl_dmg, HitDynState.default())
+    assert approx_eq(tpl_dmg.base_g_inc, 0.40, 1e-9)
+    assert approx_eq(tpl_dmg.base_inc_dmg, 0.40, 1e-9)
+    assert approx_eq(bh_dmg.pre_mit[DT_FIRE], 140.0, 1e-9)
+    assert approx_eq(bh_dmg.total_post_mit, bh_base.total_post_mit * 1.40, 1e-9)
+}
+
+test "W11-02 TemplateBuildOptions extra_inc_cdr_pct, extra_more_cdr_mult, and extra_more_armour_break_mult" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        10000.0,
+        0u64,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 20.0)
+    sk.cooldown_s = 10.0
+    let eq = make_eq("W11 CDR AB")
+    let enemy = EnemyDefenseProfile.zero()
+
+    let opts = TemplateBuildOptions.default()
+    opts.extra_inc_cdr_pct = 25.0
+    let tpl_inc = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts)
+    assert approx_eq(tpl_inc.cdr_inc_pct, 25.0, 1e-9)
+    assert approx_eq(tpl_inc.cooldown_s, 10.0 / 1.25, 1e-9)
+
+    // Combine additive +25% inc CDR and multiplicative 1.20x more CDR => 1.25 * 1.20 = 1.50x rate (+50%)
+    opts.extra_more_cdr_mult = 1.20
+    opts.extra_more_armour_break_mult = 1.35
+    let tpl_both = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts)
+    assert approx_eq(tpl_both.cdr_inc_pct, 50.0, 1e-9)
+    assert approx_eq(tpl_both.cooldown_s, 10.0 / 1.50, 1e-9)
+    assert approx_eq(tpl_both.base_more_armour_break, 1.35, 1e-9)
+}
+
+test "W11-02 TemplateBuildOptions no_dot, no_rage_effect, and mana_cost_doubled" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 25.0)
+    let eq = make_eq("W11 Downsides")
+    let enemy = EnemyDefenseProfile.zero()
+
+    let dot_sup = sebbuild.poe_types.SupportEffect {
+        id: 302u16, name: "DoT Support", name_zh_tw: "", metadata_id: "DoTSup",
+        tier: 1u8, req_level: 1u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        more_poison_mag: 1.40, more_bleed_mag: 1.30, more_ignite_mag: 1.50,
+    }
+
+    // no_dot zeros poison/bleed/ignite magnitude multipliers even with support + opts overrides.
+    let opts_dot_on = TemplateBuildOptions.default()
+    opts_dot_on.extra_more_poison_mag = 1.20
+    opts_dot_on.extra_more_bleed_mag = 1.15
+    opts_dot_on.extra_more_ignite_mag = 1.10
+    let tpl_dot_on = build_skill_hit_template_with_opts(ws, sk, eq, [dot_sup.clone()], enemy, opts_dot_on)
+    assert !tpl_dot_on.no_dot
+    assert approx_eq(tpl_dot_on.extra_more_poison_mag, 1.20 * 1.40, 1e-9)
+    assert approx_eq(tpl_dot_on.extra_more_bleed_mag, 1.15 * 1.30, 1e-9)
+    assert approx_eq(tpl_dot_on.extra_more_ignite_mag, 1.10 * 1.50, 1e-9)
+
+    let opts_no_dot = opts_dot_on
+    opts_no_dot.no_dot = true
+    let tpl_no_dot = build_skill_hit_template_with_opts(ws, sk, eq, [dot_sup], enemy, opts_no_dot)
+    assert tpl_no_dot.no_dot
+    assert approx_eq(tpl_no_dot.extra_more_poison_mag, 0.0, 1e-9)
+    assert approx_eq(tpl_no_dot.extra_more_bleed_mag, 0.0, 1e-9)
+    assert approx_eq(tpl_no_dot.extra_more_ignite_mag, 0.0, 1e-9)
+
+    // no_rage_effect disables rage damage scaling on both template and dynamic hit eval.
+    let ds_rage = HitDynState.default()
+    ds_rage.rage = 30.0
+    let bh_with_rage = evaluate_template_hit(tpl_dot_on, ds_rage)
+    assert approx_eq(bh_with_rage.total_post_mit, 130.0, 1e-9)
+
+    let opts_no_rage = TemplateBuildOptions.default()
+    opts_no_rage.no_rage_effect = true
+    let tpl_no_rage = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_no_rage)
+    let bh_no_rage = evaluate_template_hit(tpl_no_rage, ds_rage)
+    assert approx_eq(tpl_no_rage.less_rage_effect_pct, 100.0, 1e-9)
+    assert approx_eq(bh_no_rage.total_post_mit, 100.0, 1e-9)
+
+    // mana_cost_doubled multiplies resource cost by 2.0 (mana and life under Blood Magic).
+    let opts_2x = TemplateBuildOptions.default()
+    opts_2x.mana_cost_doubled = true
+    let tpl_2x = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_2x)
+    let bh_2x = evaluate_template_hit(tpl_2x, HitDynState.default())
+    assert approx_eq(tpl_2x.base_cost_mult, 2.0, 1e-9)
+    assert approx_eq(tpl_2x.base_mana_cost, 50.0, 1e-9)
+    assert approx_eq(bh_2x.mana_cost, 50.0, 1e-9)
+
+    opts_2x.converts_to_life = true
+    let tpl_2x_life = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_2x)
+    let bh_2x_life = evaluate_template_hit(tpl_2x_life, HitDynState.default())
+    assert approx_eq(tpl_2x_life.base_life_cost, 50.0, 1e-9)
+    assert approx_eq(bh_2x_life.life_cost, 50.0, 1e-9)
+}
+
+test "W11-02 SupportEffect stat_deltas fold STAT_PEN_ELE, STAT_CDR_INC, and STAT_ARMOUR_BREAK_INC" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [0.0, 100.0, 100.0, 100.0, 0.0],
+        [0.0, 100.0, 100.0, 100.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 20.0)
+    sk.cooldown_s = 10.0
+    let eq = make_eq("W11 StatDeltas")
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 0.0,
+        res: [0.0, 0.50, 0.50, 0.50, 0.0],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+    let sup = sebbuild.poe_types.SupportEffect {
+        id: 303u16, name: "StatDelta Sup", name_zh_tw: "", metadata_id: "StatDeltaSup",
+        tier: 1u8, req_level: 1u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5],
+        stat_deltas: [
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PEN_ELE, val: 15.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CDR_INC, val: 25.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_BREAK_INC, val: 40.0 },
+        ],
+    }
+
+    let tpl_sd = build_skill_hit_template_with_opts(ws, sk, eq, [sup.clone()], enemy, TemplateBuildOptions.default())
+    let bh_sd = evaluate_template_hit(tpl_sd, HitDynState.default())
+    assert approx_eq(tpl_sd.ele_pen[0u64], 0.15, 1e-9)
+    assert approx_eq(tpl_sd.ele_pen[1u64], 0.15, 1e-9)
+    assert approx_eq(tpl_sd.ele_pen[2u64], 0.15, 1e-9)
+    assert approx_eq(bh_sd.post_mit[DT_FIRE], 65.0, 1e-9)
+    assert approx_eq(tpl_sd.cdr_inc_pct, 25.0, 1e-9)
+    assert approx_eq(tpl_sd.cooldown_s, 10.0 / 1.25, 1e-9)
+    assert approx_eq(tpl_sd.base_more_armour_break, 1.40, 1e-9)
+
+    // opts.extra_* stacks on top of stat_deltas without overriding them.
+    let opts = TemplateBuildOptions.default()
+    opts.extra_pen_ele_pct = 10.0
+    opts.extra_inc_cdr_pct = 25.0
+    opts.extra_more_armour_break_mult = 1.25
+    let tpl_comb = build_skill_hit_template_with_opts(ws, sk, eq, [sup], enemy, opts)
+    assert approx_eq(tpl_comb.ele_pen[0u64], 0.25, 1e-9)
+    assert approx_eq(tpl_comb.cdr_inc_pct, 50.0, 1e-9)
+    assert approx_eq(tpl_comb.cooldown_s, 10.0 / 1.50, 1e-9)
+    assert approx_eq(tpl_comb.base_more_armour_break, 1.40 * 1.25, 1e-9)
+}
+
+
 

@@ -776,3 +776,28 @@ test "W9-09: STAT_DEFLECT_RATING_INC scales deflect_pct and caps at 95%" {
     assert approx(o_neg.stats.get(EX_DEFLECT_RATING), 0.0, 1e-9)
     assert approx(o_neg.deflect_pct, 0.0, 1e-9)
 }
+
+test "W11-01: EX_RAW_{FIRE,COLD,LIGHT}_RES include act penalty and campaign rewards" {
+    let body = mk_item(.Body, .Rare, "Res Garb", "Leather Vest")
+    body.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 75.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 40.0 },
+    ]
+    let state = mk_state("Monk", 10i32, 82i32, [], [], [body.clone()])
+    // Endgame (act_num=0 -> act_pen=-60.0), default .Res tattoos -> crw_{fire,cold,light} = 10 + 5 = 15.0.
+    let out = resolve_ws_stats(state, 1u8, [], [], [], [])
+    assert approx(out.stats.get(EX_RAW_FIRE_RES), 30.0, 1e-9)
+    assert approx(out.stats.get(EX_RAW_COLD_RES), 5.0, 1e-9)
+    assert approx(out.stats.get(EX_RAW_LIGHT_RES), -5.0, 1e-9)
+    assert approx(out.stats.get(EX_RAW_FIRE_RES), out.res[1], 1e-9)
+    assert approx(out.stats.get(EX_RAW_COLD_RES), out.res[2], 1e-9)
+    assert approx(out.stats.get(EX_RAW_LIGHT_RES), out.res[3], 1e-9)
+
+    // With non-Res fire tattoo -> crw_fire = 10.0, net pre-mult fire = 75 - 60 + 10 = 25.0.
+    let s_attr = mk_state("Monk", 10i32, 82i32, [], [], [body])
+    s_attr.campaign_choices.tattoo_ngamahu = .Attr
+    let out_attr = resolve_ws_stats(s_attr, 1u8, [], [], [], [])
+    assert approx(out_attr.stats.get(EX_RAW_FIRE_RES), 25.0, 1e-9)
+    assert approx(out_attr.stats.get(EX_RAW_FIRE_RES), out_attr.res[1], 1e-9)
+}

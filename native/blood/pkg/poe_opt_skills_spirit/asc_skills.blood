@@ -149,6 +149,9 @@ pub fn clone_build_state_with(
         campaign_choices: st.campaign_choices,
         primary_boss_skill: primary_boss.clone(),
         primary_clear_skill: primary_clear.clone(),
+        lucid_dreaming_color: st.lucid_dreaming_color.clone(),
+        threads_of_chaos_ele: st.threads_of_chaos_ele.clone(),
+        assume_surrounded: st.assume_surrounded,
     }
 }
 

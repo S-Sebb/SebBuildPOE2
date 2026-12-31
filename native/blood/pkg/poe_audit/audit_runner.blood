@@ -3732,6 +3732,146 @@ fn validate_pob_links_map(
     }
 }
 
+fn spirit_weapon_class_bit(cls_name: str) -> u32 {
+    match cls_name {
+        "Daggers" => 1u32 << 0u32,
+        "Claws" => 1u32 << 1u32,
+        "One Hand Swords" => 1u32 << 2u32,
+        "Two Hand Swords" => 1u32 << 3u32,
+        "One Hand Axes" => 1u32 << 4u32,
+        "Two Hand Axes" => 1u32 << 5u32,
+        "One Hand Maces" => 1u32 << 6u32,
+        "Two Hand Maces" => 1u32 << 7u32,
+        "Quarterstaves" => 1u32 << 8u32,
+        "Spears" => 1u32 << 9u32,
+        "Flails" => 1u32 << 10u32,
+        "Bows" => 1u32 << 11u32,
+        "Crossbows" => 1u32 << 12u32,
+        "Wands" => 1u32 << 13u32,
+        "Staves" => 1u32 << 14u32,
+        "Sceptres" => 1u32 << 15u32,
+        "Talismans" => 1u32 << 16u32,
+        _ => 0u32,
+    }
+}
+
+fn build_spirit_candidates(
+    st: sebbuild.poe_types.BuildState,
+    spec: sebbuild.poe_types.BuildSpec,
+    res: AuditResources,
+    rem1: f64,
+    rem2: f64,
+) -> Vec<sebbuild.poe_audit_core.SpiritCandidate> {
+    let out = Vec.new<sebbuild.poe_audit_core.SpiritCandidate>()
+    if !res.has_gems { return out }
+    let max_rem: f64 = if rem1 > rem2 { rem1 } else { rem2 }
+    if max_rem < 30.0 - 1e-6 { return out }
+    let min_rem: f64 = if rem1 < rem2 { rem1 } else { rem2 }
+
+    // Collect weapon class bitmasks & dual-wield status per WS.
+    let ws1_mask: u32 = 0u32
+    let ws2_mask: u32 = 0u32
+    let mh1 = ""
+    let oh1 = ""
+    let mh2 = ""
+    let oh2 = ""
+    for it in st.items {
+        if it.slot == .Weapon1 {
+            let c = lookup_base_class_for_item(res, it)
+            if !c.is_empty() {
+                mh1 = c.clone()
+                ws1_mask = ws1_mask | spirit_weapon_class_bit(c)
+            }
+        } else if it.slot == .Offhand1 {
+            let c = lookup_base_class_for_item(res, it)
+            if !c.is_empty() {
+                oh1 = c.clone()
+                ws1_mask = ws1_mask | spirit_weapon_class_bit(c)
+            }
+        } else if it.slot == .Weapon2 {
+            let c = lookup_base_class_for_item(res, it)
+            if !c.is_empty() {
+                mh2 = c.clone()
+                ws2_mask = ws2_mask | spirit_weapon_class_bit(c)
+            }
+        } else if it.slot == .Offhand2 {
+            let c = lookup_base_class_for_item(res, it)
+            if !c.is_empty() {
+                oh2 = c.clone()
+                ws2_mask = ws2_mask | spirit_weapon_class_bit(c)
+            }
+        }
+    }
+    let ws1_dw = !mh1.is_empty() && !oh1.is_empty() && is_martial_weapon_class(mh1) && is_martial_weapon_class(oh1)
+    let ws2_dw = !mh2.is_empty() && !oh2.is_empty() && is_martial_weapon_class(mh2) && is_martial_weapon_class(oh2)
+    if ws1_mask == 0u32 {
+        for wc in spec.allowed_weapon_classes {
+            ws1_mask = ws1_mask | spirit_weapon_class_bit(wc)
+        }
+        ws1_dw = spec.dual_wield_allowed
+    }
+    if ws2_mask == 0u32 {
+        ws2_mask = ws1_mask
+        ws2_dw = ws1_dw
+    }
+
+    // Track already-equipped enabled skills per weapon set.
+    let eq_mask_by_norm = Map.new<str, u8>()
+    for sk in st.skills {
+        if !sk.enabled { continue }
+        let nk = sebbuild.poe_types.norm_key(sk.name)
+        let prev = eq_mask_by_norm.lookup(nk) ?? 0u8
+        let m = if sk.weapon_sets_mask == 0u8 { 3u8 } else { sk.weapon_sets_mask }
+        eq_mask_by_norm.insert(nk, prev | m)
+    }
+
+    for sp in res.gem_db.skills {
+        if !(sp.is_spirit || sp.is_herald || sp.is_banner) { continue }
+        if sp.base_spirit <= 0.0 || sp.base_spirit > max_rem + 1e-6 { continue }
+
+        // Require minimum gem level <= stage character level.
+        let min_req_lv = 1i32
+        if !sp.levels.is_empty() {
+            min_req_lv = sp.levels[0u64].req_lv
+            for row in sp.levels {
+                if row.req_lv < min_req_lv { min_req_lv = row.req_lv }
+            }
+        }
+        if min_req_lv > st.char_lv { continue }
+
+        // Check weapon / dual-wield legality on WS1 & WS2.
+        let ws1_w_ok = (sp.weapon_class_mask == 0u32 || (sp.weapon_class_mask & ws1_mask) != 0u32)
+            && (!sp.requires_dual_wield || ws1_dw)
+        let ws2_w_ok = (sp.weapon_class_mask == 0u32 || (sp.weapon_class_mask & ws2_mask) != 0u32)
+            && (!sp.requires_dual_wield || ws2_dw)
+
+        // Exclude skills already equipped on the WS where they would fit.
+        let eq_mask = eq_mask_by_norm.lookup(sebbuild.poe_types.norm_key(sp.name)) ?? 0u8
+        let eq_ws1 = (eq_mask & 1u8) != 0u8
+        let eq_ws2 = (eq_mask & 2u8) != 0u8
+
+        let fits_both = ws1_w_ok && ws2_w_ok && !eq_ws1 && !eq_ws2
+            && sp.base_spirit <= min_rem + 1e-6
+        let fits_ws1 = !sp.must_be_both_weapon_sets && ws1_w_ok && !eq_ws1
+            && sp.base_spirit <= rem1 + 1e-6
+            && !(eq_ws2 && sp.base_spirit <= min_rem + 1e-6)
+        let fits_ws2 = !sp.must_be_both_weapon_sets && !sp.is_herald && ws2_w_ok && !eq_ws2
+            && sp.base_spirit <= rem2 + 1e-6
+            && !(eq_ws1 && sp.base_spirit <= min_rem + 1e-6)
+        if !fits_both && !fits_ws1 && !fits_ws2 { continue }
+
+        out.push(sebbuild.poe_audit_core.SpiritCandidate {
+            name: sp.name.clone(),
+            reservation_spirit: sp.base_spirit,
+            must_be_both_weapon_sets: sp.must_be_both_weapon_sets,
+            is_herald: sp.is_herald,
+            objective_gain: 0.01,
+            legal: true,
+        })
+    }
+    out
+}
+
 fn build_stage_contexts(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
@@ -3799,24 +3939,35 @@ fn build_stage_contexts(
             }
         }
 
-        // Pull sim_summary & optimality_audit fields from JSON meta when available.
-        let ws1_f: f64 = 75.0
-        let ws1_c: f64 = 75.0
-        let ws1_l: f64 = 75.0
-        let ws1_ch: f64 = 0.0
-        let ws2_f: f64 = 75.0
-        let ws2_c: f64 = 75.0
-        let ws2_l: f64 = 75.0
-        let ws2_ch: f64 = 0.0
+        // Pull sim_summary & optimality_audit fields from JSON meta / SimResult when available.
+        let ws1_f: f64 = sr.sim.def_ws1.net_fire_res_pct
+        let ws1_c: f64 = sr.sim.def_ws1.net_cold_res_pct
+        let ws1_l: f64 = sr.sim.def_ws1.net_light_res_pct
+        let ws1_ch: f64 = sr.sim.def_ws1.net_chaos_res_pct
+        let ws2_f: f64 = sr.sim.def_ws2.net_fire_res_pct
+        let ws2_c: f64 = sr.sim.def_ws2.net_cold_res_pct
+        let ws2_l: f64 = sr.sim.def_ws2.net_light_res_pct
+        let ws2_ch: f64 = sr.sim.def_ws2.net_chaos_res_pct
         let boss_mana_ok = true
         let boss_life_ok = true
         let clear_mana_ok = true
         let clear_life_ok = true
         let self_drain_ok = true
-        let sp_rem1: f64 = if sr.sim.spirit_total > sr.sim.spirit_reserved { sr.sim.spirit_total - sr.sim.spirit_reserved } else { 0.0 }
-        let sp_rem2: f64 = sp_rem1
-        let has_opt = true
-        let sup_done = true
+        let sp_rem_agg: f64 = if sr.sim.spirit_total > sr.sim.spirit_reserved { sr.sim.spirit_total - sr.sim.spirit_reserved } else { 0.0 }
+        let has_sim_sp1 = sr.sim.spirit_total_ws1 > 0.0 || sr.sim.spirit_reserved_ws1 > 0.0
+        let has_sim_sp2 = sr.sim.spirit_total_ws2 > 0.0 || sr.sim.spirit_reserved_ws2 > 0.0
+        let sp_rem1: f64 = if has_sim_sp1 {
+            if sr.sim.spirit_total_ws1 > sr.sim.spirit_reserved_ws1 { sr.sim.spirit_total_ws1 - sr.sim.spirit_reserved_ws1 } else { 0.0 }
+        } else {
+            sp_rem_agg
+        }
+        let sp_rem2: f64 = if has_sim_sp2 {
+            if sr.sim.spirit_total_ws2 > sr.sim.spirit_reserved_ws2 { sr.sim.spirit_total_ws2 - sr.sim.spirit_reserved_ws2 } else { 0.0 }
+        } else {
+            sp_rem_agg
+        }
+        let has_opt = false
+        let sup_done = false
         let imp_p = 0i32
         let imp_s = 0i32
         let ws_cap = 0i32
@@ -3827,10 +3978,14 @@ fn build_stage_contexts(
                 boss_mana_ok = jm.boss_mana_ok; boss_life_ok = jm.boss_life_ok
                 clear_mana_ok = jm.clear_mana_ok; clear_life_ok = jm.clear_life_ok
                 self_drain_ok = jm.self_drain_ok
-                sp_rem1 = if jm.spirit_ws1_cap > jm.spirit_ws1_used { jm.spirit_ws1_cap - jm.spirit_ws1_used } else { 0.0 }
-                sp_rem2 = if jm.spirit_ws2_cap > jm.spirit_ws2_used { jm.spirit_ws2_cap - jm.spirit_ws2_used } else { 0.0 }
+                if !has_sim_sp1 && (jm.spirit_ws1_cap > 0.0 || jm.spirit_ws1_used > 0.0) {
+                    sp_rem1 = if jm.spirit_ws1_cap > jm.spirit_ws1_used { jm.spirit_ws1_cap - jm.spirit_ws1_used } else { 0.0 }
+                }
+                if !has_sim_sp2 && (jm.spirit_ws2_cap > 0.0 || jm.spirit_ws2_used > 0.0) {
+                    sp_rem2 = if jm.spirit_ws2_cap > jm.spirit_ws2_used { jm.spirit_ws2_cap - jm.spirit_ws2_used } else { 0.0 }
+                }
                 has_opt = jm.has_optimality_audit
-                sup_done = jm.support_audit_complete
+                sup_done = if jm.has_optimality_audit { jm.support_audit_complete } else { false }
                 imp_p = jm.improving_passive_swaps
                 imp_s = jm.improving_support_swaps
                 ws_cap = jm.ws_point_cap
@@ -3838,9 +3993,40 @@ fn build_stage_contexts(
             .None => {},
         }
 
+        // Exclude free/start/multiple-choice ascendancy nodes from spent_asc_pts and
+        // include ascendancy granted_passive_points in effective_passive_budget.
+        let spent_asc_pts = 0i32
+        let bonus_asc_passives = 0i32
+        for nid in st.asc_nodes {
+            let is_free_or_start = res.free_or_start_node_ids.contains(nid)
+            if res.has_tree {
+                match res.raw_tree.id_to_raw_idx.lookup(nid) {
+                    .Some(ri) => {
+                        let ri_u = ri.to_u64()
+                        if ri_u < res.raw_tree.nodes.len() {
+                            let rn = res.raw_tree.nodes[ri_u]
+                            if rn.is_ascendancy_start {
+                                is_free_or_start = true
+                            }
+                            if rn.granted_passive_points > 0i32 {
+                                bonus_asc_passives = bonus_asc_passives + rn.granted_passive_points
+                            }
+                        }
+                    },
+                    .None => {},
+                }
+            }
+            if !is_free_or_start {
+                spent_asc_pts = spent_asc_pts + 1i32
+            }
+        }
+
         let eff_passive_budget = match sp_opt {
             .Some(sp) => sp.passive_budget,
             .None => sebbuild.poe_validators.stage_passive_budget(sr.tier, 0i32),
+        }
+        if eff_passive_budget > 0i32 {
+            eff_passive_budget = eff_passive_budget + bonus_asc_passives
         }
 
         // Check CI keystone on WS1/WS2.
@@ -3958,6 +4144,7 @@ fn build_stage_contexts(
         let exp_floor = stage_exp_clear_dps_floor(sp_opt)
 
         let sup_meta = build_support_audit_meta(st, res)
+        let spirit_cands = build_spirit_candidates(st, spec, res, sp_rem1, sp_rem2)
 
         ctxs.push(sebbuild.poe_audit_core.StageAuditContext {
             stage_spec: sp_opt,
@@ -3970,11 +4157,11 @@ fn build_stage_contexts(
             dead_archetype_passives: dead_arch,
             unused_gem_links: unused_links,
             ws_point_cap: ws_cap,
-            spent_asc_pts: st.asc_nodes.len().to_i32(),
+            spent_asc_pts: spent_asc_pts,
             effective_passive_budget: eff_passive_budget,
             spirit_ws1_unreserved: sp_rem1,
             spirit_ws2_unreserved: sp_rem2,
-            spirit_candidates: [],
+            spirit_candidates: spirit_cands,
             has_ci_ws1: has_ci_1,
             has_ci_ws2: has_ci_2,
             max_es_ws1: wm.max_es_ws1,
@@ -4163,6 +4350,10 @@ pub fn audit_unified_results_with_path(
             .Some(jm) => {
                 if jm.has_optimality_audit {
                     effective_results.stages[i].passive_audit_complete = jm.passive_audit_complete
+                    effective_results.stages[i].support_audit_complete = jm.support_audit_complete
+                } else {
+                    effective_results.stages[i].passive_audit_complete = false
+                    effective_results.stages[i].support_audit_complete = false
                 }
                 if effective_results.stages[i].state.primary_clear_skill.is_empty() && !jm.primary_clear_skill.is_empty() {
                     effective_results.stages[i].state.primary_clear_skill = jm.primary_clear_skill
@@ -4313,6 +4504,17 @@ pub fn audit_unified_results_dir_with_resources(
         res_json_path = std.path.join(export_dir, "${spec.build_id}_unified_results.json")
     }
     audit_unified_results_with_path(res, spec, results, export_dir, res_json_path)
+}
+
+pub fn audit_unified_results_dir_with_path(
+    repo_root: str,
+    spec: sebbuild.poe_types.BuildSpec,
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    export_dir: str,
+    results_json_path: str,
+) -> sebbuild.poe_types.UnifiedAuditReport needs { std.sys.Fs } {
+    let res = load_audit_resources(repo_root)
+    audit_unified_results_with_path(res, spec, results, export_dir, results_json_path)
 }
 
 pub fn audit_unified_results_dir(

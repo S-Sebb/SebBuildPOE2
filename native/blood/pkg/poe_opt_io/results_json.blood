@@ -651,6 +651,7 @@ pub fn write_item_into(mut out: std.bytes.Bytes, it: sebbuild.poe_types.LiteralI
     write_json_kv_sep(mut out, "base_name", false); write_json_str(mut out, it.base_name)
     write_json_kv_sep(mut out, "ilvl", false); write_json_i32(mut out, it.ilvl)
     write_json_kv_sep(mut out, "quality", false); write_json_i32(mut out, it.quality)
+    write_json_kv_sep(mut out, "socket_count", false); write_json_i32(mut out, it.socket_count)
     write_json_kv_sep(mut out, "affixes", false)
     out.push_byte(91u8)
     let na = it.affixes.len()
@@ -1564,6 +1565,18 @@ fn parse_sim_summary(
     let def_ws2 = empty_defense(if pob_ws2 > 0.0 { pob_ws2 } else { ehp_est })
     parse_res_obj_into(c, "ws1_res", mut def_ws1)?
     parse_res_obj_into(c, "ws2_res", mut def_ws2)?
+    let sim_ehp_ws1: f64 = match c.opt_f64("sim_ehp_ws1")? {
+        .Some(v) => v,
+        .None => ehp_est,
+    }
+    let sim_ehp_ws2: f64 = match c.opt_f64("sim_ehp_ws2")? {
+        .Some(v) => v,
+        .None => ehp_est,
+    }
+    let spirit_ws1_cap: f64 = opt_f64_or(c, "spirit_ws1_cap", 0.0)?
+    let spirit_ws1_used: f64 = opt_f64_or(c, "spirit_ws1_used", 0.0)?
+    let spirit_ws2_cap: f64 = opt_f64_or(c, "spirit_ws2_cap", 0.0)?
+    let spirit_ws2_used: f64 = opt_f64_or(c, "spirit_ws2_used", 0.0)?
     let sim = sebbuild.poe_types.SimResult {
         legal: opt_bool_or(c, "legal", true)?,
         legality_errors: violations.clone(),
@@ -1572,13 +1585,17 @@ fn parse_sim_summary(
         exp_clear_dps: exp_dps,
         objective: opt_f64_or(c, "objective", 0.0)?,
         effective_pool: ehp_est,
-        sim_ehp_ws1: ehp_est,
-        sim_ehp_ws2: ehp_est,
+        sim_ehp_ws1: sim_ehp_ws1,
+        sim_ehp_ws2: sim_ehp_ws2,
         sim_ehp_min: ehp_min,
         move_speed_pct: move_speed_pct,
         item_rarity_pct: item_rarity_pct,
-        spirit_total: opt_f64_or(c, "spirit_ws1_cap", 0.0)?,
-        spirit_reserved: opt_f64_or(c, "spirit_ws1_used", 0.0)?,
+        spirit_total: spirit_ws1_cap,
+        spirit_reserved: spirit_ws1_used,
+        spirit_total_ws1: spirit_ws1_cap,
+        spirit_reserved_ws1: spirit_ws1_used,
+        spirit_total_ws2: spirit_ws2_cap,
+        spirit_reserved_ws2: spirit_ws2_used,
         total_cost_div: 0.0,
         fun_score: fun_score,
         fun_criteria_met: fun_met,
@@ -1648,11 +1665,21 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
         && !has_violation_substr(s.legality_errors.view_of(), "self_drain")
         && !has_violation_substr(ex.violations.view_of(), "self drain")
         && !has_violation_substr(s.legality_errors.view_of(), "self drain")
+    let spirit_ws1_cap: f64 = if s.spirit_total_ws1 > 0.0 { s.spirit_total_ws1 } else { s.spirit_total }
+    let spirit_ws1_used: f64 = if s.spirit_total_ws1 > 0.0 || s.spirit_reserved_ws1 > 0.0 { s.spirit_reserved_ws1 } else { s.spirit_reserved }
+    let spirit_ws2_cap: f64 = if s.spirit_total_ws2 > 0.0 { s.spirit_total_ws2 } else { s.spirit_total }
+    let spirit_ws2_used: f64 = if s.spirit_total_ws2 > 0.0 || s.spirit_reserved_ws2 > 0.0 { s.spirit_reserved_ws2 } else { s.spirit_reserved }
     out.push_byte(123u8)
     write_json_kv_sep(mut out, "legal", true); write_json_bool(mut out, s.legal)
     write_json_kv_sep(mut out, "violations", false); write_json_str_array(mut out, ex.violations.view_of())
     write_json_kv_sep(mut out, "objective", false); write_json_f64(mut out, s.objective)
     write_json_kv_sep(mut out, "pob_ehp_est", false); write_json_f64(mut out, ehp_est)
+    if s.sim_ehp_ws1 > 0.0 {
+        write_json_kv_sep(mut out, "sim_ehp_ws1", false); write_json_f64(mut out, s.sim_ehp_ws1)
+    }
+    if s.sim_ehp_ws2 > 0.0 {
+        write_json_kv_sep(mut out, "sim_ehp_ws2", false); write_json_f64(mut out, s.sim_ehp_ws2)
+    }
     write_json_kv_sep(mut out, "boss_dps", false); write_json_f64(mut out, s.boss_dps)
     write_json_kv_sep(mut out, "clear_dps", false); write_json_f64(mut out, s.clear_dps)
     write_json_kv_sep(mut out, "expedition_dps", false); write_json_f64(mut out, s.exp_clear_dps)
@@ -1661,10 +1688,10 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
     write_json_kv_sep(mut out, "clear_mana_ok", false); write_json_bool(mut out, clear_mana_ok)
     write_json_kv_sep(mut out, "clear_life_ok", false); write_json_bool(mut out, clear_life_ok)
     write_json_kv_sep(mut out, "self_drain_ok", false); write_json_bool(mut out, self_drain_ok)
-    write_json_kv_sep(mut out, "spirit_ws1_used", false); write_json_f64(mut out, s.spirit_reserved)
-    write_json_kv_sep(mut out, "spirit_ws1_cap", false); write_json_f64(mut out, s.spirit_total)
-    write_json_kv_sep(mut out, "spirit_ws2_used", false); write_json_f64(mut out, s.spirit_reserved)
-    write_json_kv_sep(mut out, "spirit_ws2_cap", false); write_json_f64(mut out, s.spirit_total)
+    write_json_kv_sep(mut out, "spirit_ws1_used", false); write_json_f64(mut out, spirit_ws1_used)
+    write_json_kv_sep(mut out, "spirit_ws1_cap", false); write_json_f64(mut out, spirit_ws1_cap)
+    write_json_kv_sep(mut out, "spirit_ws2_used", false); write_json_f64(mut out, spirit_ws2_used)
+    write_json_kv_sep(mut out, "spirit_ws2_cap", false); write_json_f64(mut out, spirit_ws2_cap)
     write_json_kv_sep(mut out, "skill_slots_used", false); write_json_i32(mut out, slots_used)
     write_json_kv_sep(mut out, "skill_slots_max", false); write_json_i32(mut out, 9i32)
     write_json_kv_sep(mut out, "ws1_res", false); write_res_obj_into(mut out, s.def_ws1)
@@ -1775,16 +1802,23 @@ fn compute_stage_pob_ehp_verified(
     if sr.pob_ehp_ws1 <= 0.0 && sr.pob_ehp_ws2 <= 0.0 {
         return .None
     }
-    let ehp_min: f64 = if sr.pob_ehp_ws1 > 0.0 && sr.pob_ehp_ws2 > 0.0 {
+    let both_positive = std.f64.is_finite(sr.pob_ehp_ws1)
+        && std.f64.is_finite(sr.pob_ehp_ws2)
+        && sr.pob_ehp_ws1 > 0.0
+        && sr.pob_ehp_ws2 > 0.0
+    let ehp_min: f64 = if both_positive {
         if sr.pob_ehp_ws1 < sr.pob_ehp_ws2 { sr.pob_ehp_ws1 } else { sr.pob_ehp_ws2 }
-    } else if sr.pob_ehp_ws1 > 0.0 {
-        sr.pob_ehp_ws1
     } else {
-        sr.pob_ehp_ws2
+        0.0
     }
-    let passed = match find_stage_spec(specs, sr.stage_num) {
-        .Some(sp) => sp.meets_ehp_floor(ehp_min),
-        .None => ehp_min > 0.0,
+    let is_endgame = sr.tier != .Campaign || sr.stage_num >= 7i32
+    let passed = if !both_positive {
+        false
+    } else {
+        match find_stage_spec(specs, sr.stage_num) {
+            .Some(sp) => sp.meets_ehp_floor(ehp_min),
+            .None => if is_endgame { false } else { ehp_min > 0.0 },
+        }
     }
     .Some(StagePobEhpVerified {
         ws1: sr.pob_ehp_ws1,
@@ -2200,4 +2234,40 @@ pub fn serialize_unified_results(r: sebbuild.poe_types.UnifiedBuildResults) -> s
         stage_extras: Vec.new<StageExtraMeta>(),
     }
     serialize_results_json(loaded)
+}
+
+pub fn serialize_results_json_with_spec(
+    r: sebbuild.poe_types.UnifiedBuildResults,
+    spec: sebbuild.poe_types.BuildSpec,
+) -> str {
+    let archs = Vec.new<str>()
+    if !spec.default_armour_archetype.is_empty() {
+        archs.push(spec.default_armour_archetype.clone())
+    }
+    let exp_loc = spec.export_locale.as_str()
+    let loaded = LoadedResults {
+        results: r.clone(),
+        allowed_ascendancies: spec.allowed_ascendancies.clone(),
+        allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+        dual_wield_allowed: spec.dual_wield_allowed,
+        default_armour_archetypes: archs,
+        locale: exp_loc.clone(),
+        export_locale: exp_loc,
+        results_path: "",
+        export_dir: spec.build_dir.clone(),
+        build_dir: spec.build_dir.clone(),
+        config_mode: if r.config.is_fast { "fast" } else { "full" },
+        stage_specs: spec.stages.clone(),
+        stage_extras: Vec.new<StageExtraMeta>(),
+    }
+    serialize_results_json(loaded)
+}
+
+pub fn save_results_file_with_spec(
+    path: str,
+    r: sebbuild.poe_types.UnifiedBuildResults,
+    spec: sebbuild.poe_types.BuildSpec,
+) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let text = serialize_results_json_with_spec(r, spec)
+    std.sys.Fs.write(path, std.bytes.of_str(text))?
 }

@@ -34,6 +34,172 @@ priv fn fs_exists_safe(path: str) -> bool needs { std.sys.Fs } {
     }
 }
 
+priv fn current_dir_canonical() -> std.Result<str, str> needs { std.sys.Fs } {
+    try {
+        .Ok(std.sys.Fs.resolve(".")?)
+    } catch {
+        std.sys.IoError { path: p, .. } => .Err("failed to resolve current directory '${p}'"),
+    }
+}
+
+// Canonicalizes `raw_path` anchored at an already-absolute `base_abs`.
+// Walks component-by-component using `std.path.ResolveWalk` and `std.sys.Fs.read_link`
+// so symlinks (including dangling symlinks and `..` after a symlink) and non-existent
+// leaf suffixes are resolved accurately. Fails closed on symlink loops or unexpected IO errors.
+priv fn canonicalize_from_base(base_abs: str, raw_path: str) -> std.Result<str, str> needs { std.sys.Fs } {
+    let flavor = std.path.host_flavor()
+    let w = std.path.resolve_start_in(flavor, base_abs, raw_path)
+    while true {
+        match std.path.resolve_next(mut w) {
+            .None => break,
+            .Some(candidate) => {
+                let link_opt: Option<str> = try {
+                    .Some(std.sys.Fs.read_link(candidate)?)
+                } catch {
+                    std.sys.IoError { kind: k, .. } => match k {
+                        .Invalid => .None,
+                        .NotFound => .None,
+                        .NotDir => .None,
+                        _ => {
+                            return .Err("cannot inspect path '${candidate}' while validating --fast output path '${raw_path}'")
+                        },
+                    },
+                }
+                match link_opt {
+                    .Some(target) => {
+                        try {
+                            std.path.resolve_link(mut w, target, raw_path)?
+                        } catch {
+                            std.sys.IoError { .. } => {
+                                return .Err("symlink loop or invalid symlink while validating --fast output path '${raw_path}'")
+                            },
+                        }
+                    },
+                    .None => {},
+                }
+            },
+        }
+    }
+    .Ok(std.path.normalize_in(flavor, std.path.resolve_finish(w)))
+}
+
+priv fn path_is_same_or_under(candidate: str, dir: str) -> bool {
+    let flavor = std.path.host_flavor()
+    let c = std.path.normalize_in(flavor, candidate)
+    let d = std.path.normalize_in(flavor, dir)
+    if c == d {
+        return true
+    }
+    std.path.is_under_in(flavor, c, d)
+}
+
+priv struct ProtectedBuildsGuard {
+    repo_abs: str,
+    cwd_abs: str,
+    protected_canon: str,
+    protected_lex: str,
+}
+
+priv fn check_resolved_outside_builds(
+    guard: ProtectedBuildsGuard,
+    label: str,
+    raw_path: str,
+    resolved: str,
+) -> std.Result<(), str> {
+    if path_is_same_or_under(resolved, guard.protected_canon)
+        || path_is_same_or_under(resolved, guard.protected_lex)
+    {
+        return .Err("--fast refuses to write ${label} '${raw_path}' inside protected builds/ directory (${guard.protected_canon}).")
+    }
+    .Ok(())
+}
+
+priv fn check_path_outside_builds(
+    guard: ProtectedBuildsGuard,
+    label: str,
+    raw_path: str,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    if raw_path.trim().is_empty() {
+        return .Ok(())
+    }
+    let flavor = std.path.host_flavor()
+    if std.path.is_abs_in(flavor, raw_path) {
+        let resolved = canonicalize_from_base(guard.cwd_abs, raw_path)?
+        check_resolved_outside_builds(guard, label, raw_path, resolved)
+    } else {
+        // Resolve relative paths against both repo_root and cwd (when different)
+        // so neither `builds/...` nor cwd-relative paths into `<repo_root>/builds` slip through.
+        let against_repo = canonicalize_from_base(guard.repo_abs, raw_path)?
+        match check_resolved_outside_builds(guard, label, raw_path, against_repo) {
+            .Ok(()) => {},
+            .Err(msg) => return .Err(msg),
+        }
+        if guard.cwd_abs != guard.repo_abs {
+            let against_cwd = canonicalize_from_base(guard.cwd_abs, raw_path)?
+            match check_resolved_outside_builds(guard, label, raw_path, against_cwd) {
+                .Ok(()) => {},
+                .Err(msg) => return .Err(msg),
+            }
+        }
+        .Ok(())
+    }
+}
+
+// Validates that neither `--out-dir` nor `--results-json` (raw or per-target)
+// resolves to or inside `<repo_root>/builds` when `--fast` is enabled.
+pub fn validate_fast_output_paths(
+    repo_root: str,
+    targets: [str],
+    uargs: UnifiedArgs,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    let flavor = std.path.host_flavor()
+    let cwd_abs = current_dir_canonical()?
+    let repo_abs = canonicalize_from_base(cwd_abs, repo_root)?
+    let protected_lex = std.path.normalize_in(flavor, std.path.join_in(flavor, repo_abs, "builds"))
+    let protected_canon = canonicalize_from_base(repo_abs, "builds")?
+    let guard = ProtectedBuildsGuard {
+        repo_abs: repo_abs,
+        cwd_abs: cwd_abs,
+        protected_canon: protected_canon,
+        protected_lex: protected_lex,
+    }
+    let multi = targets.len() > 1u64
+
+    match uargs.out_dir {
+        .Some(raw_out) => match check_path_outside_builds(guard, "--out-dir", raw_out) {
+            .Ok(()) => {},
+            .Err(msg) => return .Err(msg),
+        },
+        .None => {},
+    }
+    match uargs.results_json {
+        .Some(raw_res) => match check_path_outside_builds(guard, "--results-json", raw_res) {
+            .Ok(()) => {},
+            .Err(msg) => return .Err(msg),
+        },
+        .None => {},
+    }
+    for i in 0u64..targets.len() {
+        let bid = targets[i]
+        match resolve_spec_strict(bid) {
+            .Some(spec) => {
+                let target_out_dir = resolve_target_out_dir(repo_root, spec, uargs.out_dir, multi)
+                match check_path_outside_builds(guard, "--out-dir", target_out_dir) {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
+                let target_res_path = resolve_target_results_path(spec, target_out_dir, uargs.results_json, multi)
+                match check_path_outside_builds(guard, "--results-json", target_res_path) {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
+            },
+            .None => {},
+        }
+    }
+    .Ok(())
+}
+
 pub fn resolve_targets(target: str) -> Vec<str> {
     if target == "all" {
         sebbuild.poe_specs.all_build_spec_ids()
@@ -426,6 +592,8 @@ pub fn run_unified_export_only_ex(
         },
     }
 
+    // Load read-only PoE2 1.0+ reference tables once across all targets.
+    let res = sebbuild.poe_audit.load_audit_resources(repo_root)
     if uargs.as_json && multi {
         stdout_buf.push_byte(91u8)
     }
@@ -508,11 +676,12 @@ pub fn run_unified_export_only_ex(
         if show_prog {
             emit_progress("[${bid}] Running 4-pillar audit...\n", mut stderr_buf, stream_progress)
         }
-        let initial_report = sebbuild.poe_audit.audit_unified_results_dir(
-            repo_root,
+        let initial_report = sebbuild.poe_audit.audit_unified_results_with_path(
+            res,
             spec,
             filtered,
             exp_summary.output_dir,
+            res_path,
         )
         let final_report = initial_report.clone()
         if should_allow_upload_pre_audit(uargs.no_upload, ehp_ok, initial_report) {
@@ -550,11 +719,12 @@ pub fn run_unified_export_only_ex(
                 if show_prog {
                     emit_progress("[${bid}] Re-running full 4-pillar audit after upload...\n", mut stderr_buf, stream_progress)
                 }
-                final_report = sebbuild.poe_audit.audit_unified_results_dir(
-                    repo_root,
+                final_report = sebbuild.poe_audit.audit_unified_results_with_path(
+                    res,
                     spec,
                     filtered,
                     exp_summary.output_dir,
+                    res_path,
                 )
             }
         }
@@ -910,6 +1080,20 @@ pub fn run_unified_optimize_ex(
     let targets = resolve_targets(uargs.target)
     let multi = targets.len() > 1u64
 
+    if uargs.fast {
+        match validate_fast_output_paths(repo_root, targets.view_of(), uargs) {
+            .Ok(()) => {},
+            .Err(msg) => {
+                stderr_buf.push_str("Error: ${msg}\n")
+                return CmdOutput {
+                    exit_code: 2u8,
+                    stdout: "",
+                    stderr: stderr_buf.to_str() ?? "",
+                }
+            },
+        }
+    }
+
     if show_prog {
         emit_progress(
             "[unified] Running target=${uargs.target} fast=${uargs.fast} threads=${threads} skip_pob_ehp=${uargs.skip_pob_ehp} no_upload=${uargs.no_upload} seed=${uargs.seed_from_results}\n",
@@ -1008,11 +1192,12 @@ pub fn run_unified_optimize_ex(
                                         if show_prog {
                                             emit_progress("[${outcome.build_id}] Re-running full 4-pillar audit after upload...\n", mut stderr_buf, stream_progress)
                                         }
-                                        let re_report = sebbuild.poe_audit.audit_unified_results_dir(
+                                        let re_report = sebbuild.poe_audit.audit_unified_results_dir_with_path(
                                             repo_root,
                                             spec,
                                             outcome.results,
                                             outcome.export_dir,
+                                            outcome.results_json_path,
                                         )
                                         final_audit_opt = .Some(re_report)
                                         re_audited = true

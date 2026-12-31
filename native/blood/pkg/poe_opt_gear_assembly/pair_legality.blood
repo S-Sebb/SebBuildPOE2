@@ -355,6 +355,9 @@ pub fn clone_build_state(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_type
         campaign_choices: st.campaign_choices,
         primary_boss_skill: st.primary_boss_skill.clone(),
         primary_clear_skill: st.primary_clear_skill.clone(),
+        lucid_dreaming_color: st.lucid_dreaming_color.clone(),
+        threads_of_chaos_ele: st.threads_of_chaos_ele.clone(),
+        assume_surrounded: st.assume_surrounded,
     }
 }
 

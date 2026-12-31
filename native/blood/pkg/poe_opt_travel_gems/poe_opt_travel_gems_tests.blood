@@ -1046,3 +1046,51 @@ test "plan_travel_map_compute progression fallback does not add margin when axis
     assert count_attr(out.view_of(), .Int) == 0i32
     assert count_attr(out.view_of(), .Str) == 2i32
 }
+
+test "build state clone helpers preserve lucid_dreaming_color, threads_of_chaos_ele, and assume_surrounded" {
+    let base = make_base_state(8i32, 82i32)
+    let st = sebbuild.poe_types.BuildState {
+        build_id: base.build_id.clone(),
+        stage_num: base.stage_num,
+        stage_name: base.stage_name.clone(),
+        char_lv: base.char_lv,
+        class_name: base.class_name.clone(),
+        ascendancy: base.ascendancy.clone(),
+        shared_nodes: base.shared_nodes.clone(),
+        ws1_nodes: base.ws1_nodes.clone(),
+        ws2_nodes: base.ws2_nodes.clone(),
+        ws3_nodes: base.ws3_nodes.clone(),
+        asc_nodes: base.asc_nodes.clone(),
+        disconnected_nodes: base.disconnected_nodes.clone(),
+        travel_attrs: base.travel_attrs.clone(),
+        items: base.items.clone(),
+        skills: base.skills.clone(),
+        jewels: base.jewels.clone(),
+        campaign_choices: base.campaign_choices,
+        primary_boss_skill: base.primary_boss_skill.clone(),
+        primary_clear_skill: base.primary_clear_skill.clone(),
+        lucid_dreaming_color: "purple",
+        threads_of_chaos_ele: "cold",
+        assume_surrounded: true,
+    }
+
+    let s1 = clone_state_with_skills(st, Vec.new<sebbuild.poe_types.EquippedSkill>())
+    assert s1.lucid_dreaming_color == "purple"
+    assert s1.threads_of_chaos_ele == "cold"
+    assert s1.assume_surrounded
+
+    let s2 = clone_state_with_items(st, Vec.new<sebbuild.poe_types.LiteralItem>())
+    assert s2.lucid_dreaming_color == "purple"
+    assert s2.threads_of_chaos_ele == "cold"
+    assert s2.assume_surrounded
+
+    let s3 = clone_state_with_travel(st, Vec.new<(i32, sebbuild.poe_types.TravelAttr)>())
+    assert s3.lucid_dreaming_color == "purple"
+    assert s3.threads_of_chaos_ele == "cold"
+    assert s3.assume_surrounded
+
+    let s4 = clone_state_with_cc(st, sebbuild.poe_types.CampaignChoices {})
+    assert s4.lucid_dreaming_color == "purple"
+    assert s4.threads_of_chaos_ele == "cold"
+    assert s4.assume_surrounded
+}

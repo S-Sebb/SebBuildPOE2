@@ -819,3 +819,17 @@ test "W8-10 fix: Act 1 guard uses stage_num == 1, Mageblood validates legacies, 
     assert out_allow.travel_replans_triggered == 1i32
     assert out_allow.state.travel_attrs[0u64].1 == .Str
 }}
+
+// ---------------------------------------------------------------------------
+// Test: clone_build_state preserves lucid_dreaming_color, threads_of_chaos_ele, assume_surrounded
+// ---------------------------------------------------------------------------
+test "clone_build_state preserves ascendancy and assumption fields" {
+    let st = empty_state(move [])
+    st.lucid_dreaming_color = "purple"
+    st.threads_of_chaos_ele = "cold"
+    st.assume_surrounded = true
+    let cloned = clone_build_state(st)
+    assert cloned.lucid_dreaming_color == "purple"
+    assert cloned.threads_of_chaos_ele == "cold"
+    assert cloned.assume_surrounded
+}

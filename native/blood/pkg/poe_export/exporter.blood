@@ -941,9 +941,13 @@ fn parse_leading_number_tok(s: str) -> Option<(str, str)> {
 fn localize_zh_tw_base_fallback(base_name: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) -> str {
     let from_dict = zh_dict.loc_base(base_name, .ZhTw)
     if from_dict != base_name { return from_dict }
-    // Priority-1 verified from https://poe2db.tw/tw/Golden_Hoop
+    // Priority-1 verified from https://poe2db.tw/tw/Golden_Hoop & jewel base names
     match base_name {
         "Golden Hoop" => "金環",
+        "Time-Lost Ruby" => "時迭紅寶石",
+        "Time-Lost Emerald" => "時迭綠寶石",
+        "Time-Lost Sapphire" => "時迭藍寶石",
+        "Time-Lost Diamond" => "時迭鑽石",
         _ => base_name.clone(),
     }
 }
@@ -1289,6 +1293,22 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
             return "歌頌褻瀆${souls}個靈魂以獻祭予${leader_zh}"
         }
     }
+    // Heroic Tragedy timeless jewel flavor line ("Remembrancing <N> songworthy deeds by the line of <Leader>")
+    if s.starts_with("Remembrancing ") {
+        let rest = s["Remembrancing ".len()..s.len()]
+        if find_substr(rest, " songworthy deeds by the line of ", 0u64) is .Some(mid) {
+            let deeds = rest[0u64..mid].trim()
+            let leader = rest[(mid + " songworthy deeds by the line of ".len())..rest.len()].trim()
+            let leader_zh = match leader {
+                "Olroth" => "奧爾羅斯",
+                "Vorana" => "沃拉娜",
+                "Medved" => "梅德韋德",
+                "Heroic Tragedy" => "英雄悲劇",
+                _ => zh_dict.loc_unique(leader, .ZhTw),
+            }
+            return "銘記${leader_zh}血脈的${deeds}件傳奇功績"
+        }
+    }
     // Sword implicit: "Hits have N% chance to refresh Bleeding Duration"
     if s.starts_with("Hits have ") && s.ends_with("% chance to refresh Bleeding Duration") {
         let num = s["Hits have ".len()..(s.len() - "% chance to refresh Bleeding Duration".len())].trim()
@@ -1364,6 +1384,20 @@ fn localize_zh_tw_tooltip(tip: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) 
                 out.push("<green>{珠寶：} 稀有${loc_base}${rest[sp_pos..rest.len()]}")
             } else {
                 out.push("<green>{珠寶：} 稀有${localize_zh_tw_base_fallback(rest.trim(), zh_dict)}")
+            }
+        } else if ln.starts_with("<green>{珠寶：} ") {
+            let pfx_len = "<green>{珠寶：} ".len()
+            let rest = ln[pfx_len..ln.len()]
+            if find_substr(rest, " (", 0u64) is .Some(sp_pos) {
+                let raw_name = rest[0u64..sp_pos].trim()
+                let loc_u = zh_dict.loc_unique(raw_name, .ZhTw)
+                let loc_name = if loc_u != raw_name { loc_u } else { localize_zh_tw_base_fallback(raw_name, zh_dict) }
+                out.push("<green>{珠寶：} ${loc_name}${rest[sp_pos..rest.len()]}")
+            } else {
+                let raw_name = rest.trim()
+                let loc_u = zh_dict.loc_unique(raw_name, .ZhTw)
+                let loc_name = if loc_u != raw_name { loc_u } else { localize_zh_tw_base_fallback(raw_name, zh_dict) }
+                out.push("<green>{珠寶：} ${loc_name}")
             }
         } else if ln.starts_with("範圍內核心天賦額外賦予：") {
             let pfx = "範圍內核心天賦額外賦予："

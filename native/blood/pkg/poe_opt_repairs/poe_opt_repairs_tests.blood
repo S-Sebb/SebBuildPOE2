@@ -986,3 +986,14 @@ test "W8-08 fix4: repair_item_rarity Phase 3 dynamic pin check rejects adding or
     )
     assert(!out.changed)
 }
+
+test "W11-09: clone_build_state preserves lucid_dreaming_color, threads_of_chaos_ele, assume_surrounded" {
+    let st = make_base_state([])
+    st.lucid_dreaming_color = "purple"
+    st.threads_of_chaos_ele = "cold"
+    st.assume_surrounded = true
+    let cloned = clone_build_state(st)
+    assert(cloned.lucid_dreaming_color == "purple")
+    assert(cloned.threads_of_chaos_ele == "cold")
+    assert(cloned.assume_surrounded)
+}

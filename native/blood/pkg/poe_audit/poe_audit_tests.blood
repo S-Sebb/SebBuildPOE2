@@ -672,7 +672,8 @@ test "W8-16 wired poe_audit_core helpers emit expected codes" {
 
 test "W9-06 fail-closed optimality_audit null/missing, Boots alias, and custom results_json_path" {
     provide { std.sys.Host } {
-        let tmp_dir = "/media/ssd2/tony/scratch/SebBuildPOE2/w9-06-opt-audit-test"
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild-w9-06-opt-audit-test")
         std.sys.Fs.make_dir_all(tmp_dir)?
         let json_path = std.path.join(tmp_dir, "custom_results.json")
         let payload = "{\"stages\":{\"1\":{\"stage_num\":1,\"optimality_audit\":null,\"state\":{\"items\":{\"Boots\":{\"affixes\":[{\"text\":\"+25% increased Movement Speed\"}]}}}},\"2\":{\"stage_num\":2,\"optimality_audit\":{}}}}"
@@ -992,5 +993,110 @@ test "W10-02 zh_TW localized Golden Hoop and Runemastered/Runeforged items match
         let f_tt_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
         sebbuild.poe_audit_core.check_build_item_tooltips("Late", sr.state.items.view_of(), dslots_bad.view_of(), mut f_tt_bad)
         assert has_finding_code(f_tt_bad.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH")
+    }
+}
+
+test "W11-05 fail-closed missing metadata, res fallback, asc budget, spirit_candidates, and dir_with_path" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        assert res.has_tree
+        assert res.has_gems
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+        let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
+        let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
+        let empty_nids: [i32; 0] = []
+        let ov_k = Map.new<i32, bool>()
+        let ov_t = Map.new<i32, i32>()
+
+        // 1. Missing JSON metadata fails closed: has_optimality_audit == false, support_audit_complete == false,
+        //    and resistance fallback uses sr.sim.def_ws1/def_ws2 net_*_res_pct (default 0.0, not hardcoded 75.0).
+        let sr_miss = make_synth_stage(9i32, "Late", .Late, "Acolyte of Chayula", empty_nids, empty_items, empty_skills, 500.0)
+        sr_miss.sim.def_ws1.net_fire_res_pct = 42.0
+        sr_miss.sim.def_ws1.net_cold_res_pct = 0.0
+        sr_miss.sim.spirit_total_ws1 = 100.0
+        sr_miss.sim.spirit_reserved_ws1 = 60.0
+        sr_miss.sim.spirit_total_ws2 = 100.0
+        sr_miss.sim.spirit_reserved_ws2 = 95.0
+        let res_miss = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2", build_id: "w11_05", display_name: "Test",
+            class_name: "Monk", tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [sr_miss],
+        }
+        let ctxs_miss = build_stage_contexts(spec, res_miss, [], res, [], ov_k, ov_t)
+        assert !ctxs_miss[0u64].has_optimality_audit
+        assert !ctxs_miss[0u64].support_audit_complete
+        assert std.f64.abs(ctxs_miss[0u64].ws1_fire_res - 42.0) < 1e-6
+        assert std.f64.abs(ctxs_miss[0u64].ws1_cold_res - 0.0) < 1e-6
+        assert std.f64.abs(ctxs_miss[0u64].ws2_fire_res - 0.0) < 1e-6
+        assert std.f64.abs(ctxs_miss[0u64].spirit_ws1_unreserved - 40.0) < 1e-6
+        assert std.f64.abs(ctxs_miss[0u64].spirit_ws2_unreserved - 5.0) < 1e-6
+        assert !ctxs_miss[0u64].spirit_candidates.is_empty()
+        let rep_miss = sebbuild.poe_audit_core.audit_unified_results(res_miss, ctxs_miss.view_of(), [], [], .En)
+        assert has_finding_code(rep_miss.findings.view_of(), "MISSING_OPTIMALITY_AUDIT")
+        assert has_finding_code(rep_miss.findings.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+
+        // 2. Ascendancy spent_asc_pts excludes free/start/multiple-choice nodes and
+        //    effective_passive_budget includes granted_passive_points (34463 grants +1 passive, 49874 is free).
+        let sr_asc = make_synth_stage(9i32, "Late", .Late, "Master at Arms", [62386i32, 49874i32, 34463i32, 1276i32], empty_items, empty_skills, 500.0)
+        let res_asc = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2", build_id: "w11_05_asc", display_name: "Asc",
+            class_name: "Warrior", tree_root: 47175i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [sr_asc],
+        }
+        let ctxs_asc = build_stage_contexts(maa_spec, res_asc, [], res, [], ov_k, ov_t)
+        // 4 raw nodes - 2 free/start (62386 asc start, 49874 multiple-choice option) = 2 spent
+        assert ctxs_asc[0u64].spent_asc_pts == 2i32
+        let base_budget = match sebbuild.poe_specs.find_stage_by_num(maa_spec, 9i32) {
+            .Some(sp) => sp.passive_budget,
+            .None => 0i32,
+        }
+        assert ctxs_asc[0u64].effective_passive_budget == base_budget + 1i32
+
+        // 3. No UNSPENT_SPIRIT_CAPACITY when free spirit < 30 or when enabled skills == 9.
+        let sr_low_sp = make_synth_stage(9i32, "Late", .Late, "Acolyte of Chayula", empty_nids, empty_items, empty_skills, 500.0)
+        sr_low_sp.sim.spirit_total_ws1 = 100.0
+        sr_low_sp.sim.spirit_reserved_ws1 = 90.0
+        sr_low_sp.sim.spirit_total_ws2 = 100.0
+        sr_low_sp.sim.spirit_reserved_ws2 = 90.0
+        let res_low_sp = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2", build_id: "w11_05_low", display_name: "Low",
+            class_name: "Monk", tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [sr_low_sp],
+        }
+        let ctxs_low_sp = build_stage_contexts(spec, res_low_sp, [], res, [], ov_k, ov_t)
+        assert ctxs_low_sp[0u64].spirit_candidates.is_empty()
+        let rep_low_sp = sebbuild.poe_audit_core.audit_unified_results(res_low_sp, ctxs_low_sp.view_of(), [], [], .En)
+        assert !has_finding_code(rep_low_sp.findings.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+
+        // 4. audit_unified_results_dir_with_path honors custom results_json_path.
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild-w11-05-dir-with-path-test")
+        std.sys.Fs.make_dir_all(tmp_dir)?
+        let json_path = std.path.join(tmp_dir, "custom_dir_results.json")
+        let payload = "{\"stages\":{\"1\":{\"stage_num\":1,\"optimality_audit\":{\"passive_audit_complete\":true,\"support_audit_complete\":false}}}}"
+        std.sys.Fs.write(json_path, std.bytes.of_str(payload))?
+        let sr1 = make_synth_stage(1i32, "Act 1", .Campaign, "", empty_nids, empty_items, empty_skills, 100.0)
+        let ures_p = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2", build_id: "chayula_dagger", display_name: "Test",
+            class_name: "Monk", tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [sr1],
+        }
+        let rep_p = audit_unified_results_dir_with_path("../..", spec, ures_p, "/nonexistent_w11_05_export_dir", json_path)
+        assert !has_finding_code(rep_p.findings.view_of(), "MISSING_OPTIMALITY_AUDIT")
+        assert !has_finding_code(rep_p.findings.view_of(), "INCOMPLETE_PASSIVE_AUDIT")
+        assert has_finding_code(rep_p.findings.view_of(), "INCOMPLETE_SUPPORT_AUDIT")
+        std.sys.Fs.remove(json_path)?
+        std.sys.Fs.remove(tmp_dir)?
+
+        // 5. Committed packs MUST NOT emit false-positive UNSPENT_SPIRIT_CAPACITY.
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ma_dir = "../../builds/maa_sword_zh_tw"
+        let ch_loaded = load_results_from_dir(ch_dir, spec.pob_stem)?
+        let ma_loaded = load_results_from_dir(ma_dir, maa_spec.pob_stem)?
+        let ch_rep = audit_unified_results_dir_with_resources(res, spec, ch_loaded.results, ch_dir)
+        let ma_rep = audit_unified_results_dir_with_resources(res, maa_spec, ma_loaded.results, ma_dir)
+        assert !has_finding_code(ch_rep.findings.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+        assert !has_finding_code(ma_rep.findings.view_of(), "UNSPENT_SPIRIT_CAPACITY")
     }
 }

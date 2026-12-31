@@ -843,3 +843,202 @@ test "w9-02 jewel penalty fields roundtrip for ControlledMetamorphosis, FleshCru
     assert ad_rt.penalty_pct == 10i32
     assert jewel_fingerprint(ad_rt) == jewel_fingerprint(ad)
 }
+
+test "w11-04 socket_count roundtrips cleanly for 0 and 3" {
+    let it0 = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "No Socket Blade", base_name: "Corsair Sword",
+        ilvl: 82i32, quality: 20i32, socket_count: 0i32,
+    }
+    let js0 = serialize_item_json(it0)
+    assert js0.contains("\"socket_count\":0")
+    let rt0 = parse_item_json("Weapon1", std.json.Cursor.new(std.bytes.of_str(js0).view_of()))?
+    assert rt0.socket_count == 0i32
+    assert item_fingerprint(rt0) == item_fingerprint(it0)
+
+    let it3 = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Three Socket Plate", base_name: "Full Plate",
+        ilvl: 84i32, quality: 20i32, socket_count: 3i32,
+    }
+    let js3 = serialize_item_json(it3)
+    assert js3.contains("\"socket_count\":3")
+    let rt3 = parse_item_json("BodyArmour1", std.json.Cursor.new(std.bytes.of_str(js3).view_of()))?
+    assert rt3.socket_count == 3i32
+    assert item_fingerprint(rt3) == item_fingerprint(it3)
+}
+
+test "w11-04 independent WS1/WS2 spirit and sim_ehp roundtrip cleanly" {
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 3000.0, clear_dps: 2200.0, exp_clear_dps: 1800.0, objective: 11.0,
+        effective_pool: 18500.0, sim_ehp_ws1: 24500.0, sim_ehp_ws2: 18500.0, sim_ehp_min: 18500.0,
+        move_speed_pct: 25.0, item_rarity_pct: 35.0,
+        spirit_total: 100.0, spirit_reserved: 50.0,
+        spirit_total_ws1: 160.0, spirit_reserved_ws1: 120.0,
+        spirit_total_ws2: 100.0, spirit_reserved_ws2: 0.0,
+        total_cost_div: 10.0, fun_score: 80.0, fun_criteria_met: 3i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 9i32, stage_name: "Late", tier: .Late,
+        state: st, sim: sim, elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 24000.0, pob_ehp_ws2: 19000.0,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "ws_roundtrip", display_name: "WS Roundtrip", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    let js = serialize_unified_results(res)
+    assert js.contains("\"spirit_ws1_cap\":160")
+    assert js.contains("\"spirit_ws1_used\":120")
+    assert js.contains("\"spirit_ws2_cap\":100")
+    assert js.contains("\"spirit_ws2_used\":0")
+    assert js.contains("\"sim_ehp_ws1\":24500")
+    assert js.contains("\"sim_ehp_ws2\":18500")
+
+    let rt = load_results_raw(js)?
+    let rs = rt.results.stages[0u64].sim
+    assert std.f64.abs(rs.spirit_total_ws1 - 160.0) < 1e-6
+    assert std.f64.abs(rs.spirit_reserved_ws1 - 120.0) < 1e-6
+    assert std.f64.abs(rs.spirit_total_ws2 - 100.0) < 1e-6
+    assert std.f64.abs(rs.spirit_reserved_ws2 - 0.0) < 1e-6
+    assert std.f64.abs(rs.sim_ehp_ws1 - 24500.0) < 1e-6
+    assert std.f64.abs(rs.sim_ehp_ws2 - 18500.0) < 1e-6
+
+    // Re-serialize without modifying sim to ensure WS2 values remain independent
+    let js2 = serialize_results_json(rt)
+    assert js2.contains("\"spirit_ws2_cap\":100")
+    assert js2.contains("\"spirit_ws2_used\":0")
+    assert js2.contains("\"sim_ehp_ws1\":24500")
+    assert js2.contains("\"sim_ehp_ws2\":18500")
+}
+
+test "w11-04 serialize_results_json_with_spec and fail-closed pob_ehp_verified" {
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 5000.0, clear_dps: 4000.0, exp_clear_dps: 3000.0, objective: 12.0,
+        effective_pool: 10000.0, sim_ehp_ws1: 10000.0, sim_ehp_ws2: 10000.0, sim_ehp_min: 10000.0,
+        move_speed_pct: 30.0, item_rarity_pct: 20.0, spirit_total: 100.0, spirit_reserved: 80.0,
+        total_cost_div: 20.0, fun_score: 85.0, fun_criteria_met: 3i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let chase_spec = sebbuild.poe_types.StageSpec {
+        stage_num: 10i32, name: "Chase", tier: .Chase, char_lv: 95i32,
+        passive_budget: 123i32, asc_pts: 8i32, ilvl_cap: 82i32, max_support_tier: 5i32,
+        allow_lineage: true, max_links: 6i32, budget_cap_div: .None,
+        require_ele_res_cap: true, min_pob_ehp: 20000.0, max_respec_from_prev: .None,
+        strict_ehp_floor: true,
+        allowed_clear_skills: ["Eviscerate", "Infernal Step"],
+        allowed_boss_skills: ["Worldcutter"],
+    }
+    let spec = sebbuild.poe_types.BuildSpec {
+        build_id: "maa_sword",
+        display_name: "Master at Arms Sword",
+        class_name: "Duelist",
+        tree_root: 50986i32,
+        allowed_ascendancies: ["Duelist1"],
+        allowed_weapon_classes: ["Two Hand Swords", "One Hand Swords"],
+        dual_wield_allowed: true,
+        default_armour_archetype: "ar",
+        export_locale: .ZhTw,
+        build_dir: "builds/maa_sword_zh_tw",
+        pob_stem: "maa_sword_unified_results.json",
+        stage_file_prefix: "maa_sword",
+        stages: [chase_spec],
+    }
+
+    // Chase EHP 10,000 must fail verification (floor 20,000 strict)
+    let sr_low = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 10i32, stage_name: "Chase", tier: .Chase,
+        state: st.clone(), sim: sim.clone(), elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 10000.0, pob_ehp_ws2: 10000.0,
+    }
+    let res_low = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "maa_sword", display_name: "Master at Arms Sword", class_name: "Duelist",
+        tree_root: 50986i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr_low],
+    }
+    let js_low = serialize_results_json_with_spec(res_low, spec.clone())
+    assert js_low.contains("\"export_locale\":\"zh_TW\"")
+    assert js_low.contains("\"locale\":\"zh_TW\"")
+    assert js_low.contains("\"dual_wield_allowed\":true")
+    assert js_low.contains("\"allowed_ascendancies\":[\"Duelist1\"]")
+    assert js_low.contains("\"allowed_weapon_classes\":[\"Two Hand Swords\",\"One Hand Swords\"]")
+    assert js_low.contains("\"default_armour_archetypes\":[\"ar\"]")
+    assert js_low.contains("\"stage_specs\":[")
+    let rt_low = load_results_raw(js_low)?
+    assert rt_low.export_locale == "zh_TW"
+    assert rt_low.dual_wield_allowed
+    assert rt_low.allowed_ascendancies.len() == 1u64
+    assert rt_low.allowed_ascendancies[0u64] == "Duelist1"
+    assert rt_low.allowed_weapon_classes.len() == 2u64
+    assert rt_low.stage_specs.len() == 1u64
+    assert rt_low.stage_specs[0u64].stage_num == 10i32
+    match rt_low.stage_extras[0u64].pob_ehp_verified {
+        .Some(pv) => {
+            assert std.f64.abs(pv.ws1 - 10000.0) < 1e-6
+            assert std.f64.abs(pv.ws2 - 10000.0) < 1e-6
+            assert !pv.passed
+        },
+        .None => assert false,
+    }
+
+    // Single-WS measurement (pob_ehp_ws2 == 0.0) must fail verification even when WS1 exceeds floor
+    let sr_single = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 10i32, stage_name: "Chase", tier: .Chase,
+        state: st.clone(), sim: sim.clone(), elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 25000.0, pob_ehp_ws2: 0.0,
+    }
+    let res_single = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "maa_sword", display_name: "Master at Arms Sword", class_name: "Duelist",
+        tree_root: 50986i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr_single],
+    }
+    let js_single = serialize_results_json_with_spec(res_single, spec.clone())
+    let rt_single = load_results_raw(js_single)?
+    match rt_single.stage_extras[0u64].pob_ehp_verified {
+        .Some(pv) => {
+            assert std.f64.abs(pv.ws1 - 25000.0) < 1e-6
+            assert std.f64.abs(pv.ws2 - 0.0) < 1e-6
+            assert std.f64.abs(pv.min - 0.0) < 1e-6
+            assert !pv.passed
+        },
+        .None => assert false,
+    }
+
+    // Missing stage_spec for endgame must fail closed even when both WS1 and WS2 are high
+    let sr_nospec = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 10i32, stage_name: "Chase", tier: .Chase,
+        state: st, sim: sim, elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 25000.0, pob_ehp_ws2: 24000.0,
+    }
+    let res_nospec = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "maa_sword", display_name: "Master at Arms Sword", class_name: "Duelist",
+        tree_root: 50986i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr_nospec],
+    }
+    let js_nospec = serialize_unified_results(res_nospec)
+    let rt_nospec = load_results_raw(js_nospec)?
+    match rt_nospec.stage_extras[0u64].pob_ehp_verified {
+        .Some(pv) => {
+            assert !pv.passed
+        },
+        .None => assert false,
+    }
+}

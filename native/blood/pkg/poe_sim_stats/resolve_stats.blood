@@ -1791,9 +1791,9 @@ pub fn resolve_ws_stats(
         / std.f64.max(0.1, 1.0 + (faster_es - slower_es) / 100.0)
 
     out_stats.set(EX_LEGACY_UNIQUE_FLAGS_LO, legacy_uflags.to_f64())
-    out_stats.set(EX_RAW_FIRE_RES, raw_fire)
-    out_stats.set(EX_RAW_COLD_RES, raw_cold)
-    out_stats.set(EX_RAW_LIGHT_RES, raw_light)
+    out_stats.set(EX_RAW_FIRE_RES, raw_fire + act_pen + crw_fire)
+    out_stats.set(EX_RAW_COLD_RES, raw_cold + act_pen + crw_cold)
+    out_stats.set(EX_RAW_LIGHT_RES, raw_light + act_pen + crw_light)
     out_stats.set(EX_RAW_CHAOS_RES, raw_chaos)
     out_stats.set(EX_DORYANI_LIGHT_RES, doryani_light_res)
     out_stats.set(EX_LIFE_REGEN_OUT_S, defs.life_regen_s)

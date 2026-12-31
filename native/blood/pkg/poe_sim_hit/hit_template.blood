@@ -225,6 +225,20 @@ pub struct TemplateBuildOptions {
     pub burgeon_per_s: f64 = 0.0,
     pub burgeon_cap: f64 = 0.0,
     pub momentum_more: f64 = 1.0,
+    // Wave 11 support-fold & downside-keystone options (defaulted for backward compatibility).
+    // NOTE: `extra_pen_ele_pct`, `extra_inc_cdr_pct`, and `extra_more_armour_break_mult` apply
+    // ON TOP OF any `STAT_PEN_ELE`, `STAT_CDR_INC`, and `STAT_ARMOUR_BREAK_INC` already carried
+    // in `SupportEffect.stat_deltas` (percentage points for `*_pct`, multiplicative for `*_mult`).
+    // Callers such as `evaluator.blood` must NOT pass the same support's delta in both places.
+    pub extra_inc_crit_pct: f64 = 0.0,
+    pub extra_pen_ele_pct: f64 = 0.0,
+    pub extra_inc_cdr_pct: f64 = 0.0,
+    pub extra_more_cdr_mult: f64 = 1.0,
+    pub extra_more_armour_break_mult: f64 = 1.0,
+    pub extra_inc_dmg_pct: f64 = 0.0,
+    pub no_dot: bool = false,
+    pub no_rage_effect: bool = false,
+    pub mana_cost_doubled: bool = false,
 }
 
 pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
@@ -355,6 +369,15 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         burgeon_per_s: 0.0,
         burgeon_cap: 0.0,
         momentum_more: 1.0,
+        extra_inc_crit_pct: 0.0,
+        extra_pen_ele_pct: 0.0,
+        extra_inc_cdr_pct: 0.0,
+        extra_more_cdr_mult: 1.0,
+        extra_more_armour_break_mult: 1.0,
+        extra_inc_dmg_pct: 0.0,
+        no_dot: false,
+        no_rage_effect: false,
+        mana_cost_doubled: false,
     }
 }
 
@@ -409,6 +432,8 @@ pub struct SkillHitTemplate {
     pub extra_more_bleed_mag: f64,
     pub extra_more_ignite_mag: f64,
     pub base_more_ailment_mag: f64,
+    pub base_more_armour_break: f64 = 1.0,
+    pub no_dot: bool = false,
     pub echo_hit_mult: f64,
     pub sup_cannot_crit: bool,
 
@@ -1071,9 +1096,9 @@ pub fn build_skill_hit_template_with_opts(
     // Fold support gem multipliers cleanly (invariant across timeline ticks).
     let extra_hit_m: f64 = std.f64.max(0.0, opts.extra_more_hit_mult)
     let extra_as_m: f64 = std.f64.max(0.0, opts.extra_more_as_mult)
-    let extra_poison_m: f64 = std.f64.max(0.0, opts.extra_more_poison_mag)
-    let extra_bleed_m: f64 = std.f64.max(0.0, opts.extra_more_bleed_mag)
-    let extra_ignite_m: f64 = std.f64.max(0.0, opts.extra_more_ignite_mag)
+    let extra_poison_m: f64 = if opts.no_dot { 0.0 } else { std.f64.max(0.0, opts.extra_more_poison_mag) }
+    let extra_bleed_m: f64 = if opts.no_dot { 0.0 } else { std.f64.max(0.0, opts.extra_more_bleed_mag) }
+    let extra_ignite_m: f64 = if opts.no_dot { 0.0 } else { std.f64.max(0.0, opts.extra_more_ignite_mag) }
 
     let cost_mult: f64 = 1.0
     let sup_more_base_dmg: f64 = opts.extra_more_damage_mult * extra_hit_m
@@ -1088,6 +1113,9 @@ pub fn build_skill_hit_template_with_opts(
     let sup_inc_dmg: f64 = 0.0
     let sup_inc_as: f64 = 0.0
     let sup_flat_crit: f64 = 0.0
+    let sup_pen_ele_pct: f64 = 0.0
+    let sup_inc_cdr_pct: f64 = 0.0
+    let sup_armour_break_inc_pct: f64 = 0.0
     let sup_invert_ele_res: bool = false
     let sup_gft: [f64; 25] = [0.0; 25]
 
@@ -1156,8 +1184,20 @@ pub fn build_skill_hit_template_with_opts(
                 sup_gft[dst * 5u64 + DT_PHYS] = sup_gft[dst * 5u64 + DT_PHYS] + ep
             }
         }
+        // Fold support `stat_deltas` emitted by `poe_gems/support_effects.blood`
+        // (`STAT_PEN_ELE`, `STAT_CDR_INC`, `STAT_ARMOUR_BREAK_INC`, all in percentage points).
+        // `opts.extra_*` is applied on top of these, so callers must not double-count.
+        for d in se.stat_deltas {
+            if d.id == sebbuild.poe_types.STAT_PEN_ELE {
+                sup_pen_ele_pct = sup_pen_ele_pct + d.val
+            } else if d.id == sebbuild.poe_types.STAT_CDR_INC {
+                sup_inc_cdr_pct = sup_inc_cdr_pct + d.val
+            } else if d.id == sebbuild.poe_types.STAT_ARMOUR_BREAK_INC {
+                sup_armour_break_inc_pct = sup_armour_break_inc_pct + d.val
+            }
+        }
     }
-    cost_mult = cost_mult * opts.extra_mana_cost_mult
+    cost_mult = cost_mult * opts.extra_mana_cost_mult * (if opts.mana_cost_doubled { 2.0 } else { 1.0 })
 
     // Attack damage scale & base 5-element damage [Phys, Fire, Cold, Light, Chaos].
     let ad_pct: f64 = if opts.has_ad_pct_override {
@@ -1308,6 +1348,7 @@ pub fn build_skill_hit_template_with_opts(
     )
     let g_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
         + opts.quality_dmg_inc_pct
+        + opts.extra_inc_dmg_pct
         + sb.get(sebbuild.poe_types.STAT_INC_DMG_PER_15_STR) * str_steps_15
         + sb.get(sebbuild.poe_types.STAT_INC_DMG_PER_5_LOWEST_ATTR) * lowest_attr_5
         + (if opts.is_boss_ctx { sb.get(sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS) } else { 0.0 })
@@ -1440,7 +1481,10 @@ pub fn build_skill_hit_template_with_opts(
     } else {
         sb.get(sebbuild.poe_types.STAT_ATTACK_CRIT_CHANCE_INC)
     }
-    let crit_inc_sum: f64 = sb.get(sebbuild.poe_types.STAT_CRIT_CHANCE_INC) + typed_crit_inc + opts.quality_crit_pct
+    let crit_inc_sum: f64 = sb.get(sebbuild.poe_types.STAT_CRIT_CHANCE_INC)
+        + typed_crit_inc
+        + opts.quality_crit_pct
+        + opts.extra_inc_crit_pct
     let base_crit_pct: f64 = if opts.has_base_crit_override {
         opts.base_crit_pct_override
     } else if skill.is_spell && !skill.is_attack && row.crit_chance_pct > 0.0 {
@@ -1538,15 +1582,30 @@ pub fn build_skill_hit_template_with_opts(
     }
     let base_mana_cost: f64 = gross_mana * opts.mana_cost_recovery_mult
 
-    let cdr_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_CDR_INC) + sb.get(sebbuild.poe_types.STAT_CDR)
+    let raw_more_cdr: f64 = if opts.extra_more_cdr_mult > 0.0 { opts.extra_more_cdr_mult } else { 1.0 }
+    let base_cdr_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_CDR_INC)
+        + sb.get(sebbuild.poe_types.STAT_CDR)
+        + sup_inc_cdr_pct
+        + opts.extra_inc_cdr_pct
+    let cdr_rate: f64 = std.f64.max(0.25, (1.0 + base_cdr_inc_pct / 100.0) * raw_more_cdr)
+    let cdr_inc_pct: f64 = (cdr_rate - 1.0) * 100.0
     let eff_cd_s: f64 = if skill.cooldown_s > 0.0 {
-        skill.cooldown_s / std.f64.max(0.25, 1.0 + cdr_inc_pct / 100.0)
+        skill.cooldown_s / cdr_rate
     } else {
         0.0
     }
 
+    let raw_more_ab: f64 = if opts.extra_more_armour_break_mult > 0.0 { opts.extra_more_armour_break_mult } else { 1.0 }
+    let base_more_armour_break: f64 = std.f64.max(
+        0.0,
+        (1.0 + (sb.get(sebbuild.poe_types.STAT_ARMOUR_BREAK_INC) + sup_armour_break_inc_pct) / 100.0) * raw_more_ab,
+    )
+
     // Penetration & ignore resistance flags.
-    let pen_all: f64 = (sb.get(sebbuild.poe_types.STAT_PEN_ELE) + sb.get(sebbuild.poe_types.STAT_ELE_PEN_ALL)) / 100.0
+    let pen_all: f64 = (sb.get(sebbuild.poe_types.STAT_PEN_ELE)
+        + sb.get(sebbuild.poe_types.STAT_ELE_PEN_ALL)
+        + sup_pen_ele_pct
+        + opts.extra_pen_ele_pct) / 100.0
     let pen_fire: f64 = (sb.get(sebbuild.poe_types.STAT_PEN_FIRE) + sb.get(sebbuild.poe_types.STAT_FIRE_PEN)) / 100.0 + pen_all
     let pen_cold: f64 = (sb.get(sebbuild.poe_types.STAT_PEN_COLD) + sb.get(sebbuild.poe_types.STAT_COLD_PEN)) / 100.0 + pen_all
     let pen_light: f64 = (sb.get(sebbuild.poe_types.STAT_PEN_LIGHT) + sb.get(sebbuild.poe_types.STAT_LIGHT_PEN)) / 100.0 + pen_all
@@ -1598,7 +1657,7 @@ pub fn build_skill_hit_template_with_opts(
             + sb.get(sebbuild.poe_types.STAT_INC_PROJ)
             + sb.get(sebbuild.poe_types.STAT_INC_PROJECTILE)
             + lg_boss_inc
-        ) / 100.0 + sup_inc_dmg
+        ) / 100.0 + sup_inc_dmg + opts.extra_inc_dmg_pct / 100.0
         lundara_base_more = sup_more_base_dmg * (if has_aof { sup_more_ele } else { sup_more_phys })
         // Fixed 7.0% base crit across Lv1-40 (`sim.py:6633`, `sup_int.lua:10923-11051`).
         lundara_cc = if has_rt || opts.sup_cannot_crit {
@@ -1737,11 +1796,11 @@ pub fn build_skill_hit_template_with_opts(
         base_more_as: more_as_eff,
         base_inc_as: sup_inc_as,
         base_more_crit: sup_more_crit,
-        base_inc_crit_pct: 0.0,
+        base_inc_crit_pct: opts.extra_inc_crit_pct,
         base_inc_crit_dmg_pct: 0.0,
         base_more_crit_dmg_mult: sup_more_crit_dmg,
         base_less_crit_dmg_mult: 1.0,
-        base_inc_dmg: sup_inc_dmg,
+        base_inc_dmg: sup_inc_dmg + opts.extra_inc_dmg_pct / 100.0,
         base_global_more: global_more,
         extra_more_hit_mult: extra_hit_m,
         extra_more_as_mult: extra_as_m,
@@ -1749,6 +1808,8 @@ pub fn build_skill_hit_template_with_opts(
         extra_more_bleed_mag: extra_bleed_m,
         extra_more_ignite_mag: extra_ignite_m,
         base_more_ailment_mag: sup_more_ailment_mag,
+        base_more_armour_break,
+        no_dot: opts.no_dot,
         echo_hit_mult: opts.echo_hit_mult,
         sup_cannot_crit: opts.sup_cannot_crit,
         b_min,
@@ -1843,7 +1904,7 @@ pub fn build_skill_hit_template_with_opts(
         trinity_more_per_30: opts.trinity_more_per_30,
         trinity_q_speed_inc: opts.trinity_q_speed_inc,
         max_rage: max_rage_val,
-        less_rage_effect_pct: sb.get(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT),
+        less_rage_effect_pct: if opts.no_rage_effect { 100.0 } else { sb.get(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT) },
         cdr_inc_pct,
         is_boss_ctx: opts.is_boss_ctx,
         has_uruk: opts.has_uruk,

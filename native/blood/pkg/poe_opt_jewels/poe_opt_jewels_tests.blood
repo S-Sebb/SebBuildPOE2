@@ -1233,3 +1233,15 @@ test "W9-08: optimize_jewels sequential fallback enforces budget cap including p
     }
     assert tight_cost <= 2.0 + 1e-6
 } }
+
+test "W11-10: clone_build_state preserves lucid_dreaming_color, threads_of_chaos_ele, and assume_surrounded" {
+    let st = make_base_state(Vec.new<i32>(), .None)
+    st.lucid_dreaming_color = "purple"
+    st.threads_of_chaos_ele = "cold"
+    st.assume_surrounded = true
+
+    let cloned = clone_build_state(st)
+    assert cloned.lucid_dreaming_color == "purple"
+    assert cloned.threads_of_chaos_ele == "cold"
+    assert cloned.assume_surrounded
+}

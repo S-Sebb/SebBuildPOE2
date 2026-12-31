@@ -76,6 +76,43 @@ fn is_upgradeable_gear_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
     }
 }
 
+fn rare_effective_tier_lv(it: sebbuild.poe_types.LiteralItem) -> i32 {
+    let lv = it.ilvl
+    if it.req_lv > lv {
+        lv = it.req_lv
+    }
+    for aff in it.affixes.view_of() {
+        if aff.level > lv {
+            lv = aff.level
+        }
+    }
+    lv
+}
+
+// Only raise a rare item's ilvl to stage.ilvl_cap when it is genuinely stage-appropriate
+// (either ilvl >= stale_ilvl_floor(stage), or its base req_lv / max affix level already
+// belongs to the stage tier after finalize_item reset ilvl). Never mask stale Act 1/2 rares.
+pub fn should_stamp_rare_stage_ilvl(
+    it: sebbuild.poe_types.LiteralItem,
+    stage: sebbuild.poe_types.StageSpec,
+) -> bool {
+    if it.rarity != .Rare || !is_upgradeable_gear_slot(it.slot) || it.ilvl >= stage.ilvl_cap {
+        return false
+    }
+    let floor = stale_ilvl_floor(stage)
+    if it.ilvl >= floor {
+        return true
+    }
+    let min_stage_lv = if stage.is_campaign() {
+        floor
+    } else if floor > 10i32 {
+        floor - 10i32
+    } else {
+        1i32
+    }
+    rare_effective_tier_lv(it) >= min_stage_lv
+}
+
 fn count_empty_rare_rune_sockets(
     item_db: sebbuild.poe_items.ItemDatabase,
     items: [sebbuild.poe_types.LiteralItem],
@@ -1348,6 +1385,20 @@ fn run_final_repairs_phase(
         passes_changed = passes_changed + 1i32
     }
 
+    // 5h-post. Attribute / gem-level suffix swaps in 5g/5h can evict a resistance suffix;
+    // re-run defensive EHP & resistance rune recovery if EHP dipped below the stage floor.
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+        let (st_def2, res_def2, def2_chg, def2_ev) = run_defensive_ehp_upgrade_pass(
+            world, spec, stage, cur_st, cur_res,
+        )
+        evals = evals + def2_ev
+        if def2_chg {
+            cur_st = st_def2
+            cur_res = res_def2
+            passes_changed = passes_changed + 1i32
+        }
+    }
+
     // 5i. Final tree hygiene verification & repair.
     let ts = build_tree_split_state(bundle, cur_st)
     let eff_bud = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, cur_st.asc_nodes.view_of())
@@ -1396,14 +1447,21 @@ fn run_final_repairs_phase(
                 let match_boss = want_boss && sk_k == sebbuild.poe_types.norm_key(cur_st.primary_boss_skill)
                 let match_clear = want_clear && sk_k == sebbuild.poe_types.norm_key(cur_st.primary_clear_skill)
                 if !match_boss && !match_clear { continue }
+                let host_id = match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, sk) {
+                    .Some(hid) => hid,
+                    .None => continue,
+                }
                 for csn in cost_sups {
-                    let tier_ok = match sebbuild.poe_gems.get_support_by_name(world.gems, csn) {
+                    let (cand_sup_id, tier_ok) = match sebbuild.poe_gems.get_support_by_name(world.gems, csn) {
                         .Some(sup_id) => {
                             let sdef = world.gems.supports[sup_id.to_u64()]
-                            (stage.max_support_tier <= 0i32 || sdef.tier.to_i32() <= stage.max_support_tier)
+                            let ok = sdef.obtainable_in_101
+                                && sdef.req_level.to_i32() <= stage.char_lv
+                                && (stage.max_support_tier <= 0i32 || sdef.tier.to_i32() <= stage.max_support_tier)
                                 && (!sdef.is_lineage || stage.allow_lineage)
+                            (sup_id, ok)
                         },
-                        .None => false,
+                        .None => (0u16, false),
                     }
                     if !tier_ok { continue }
                     let already = for exs in sk.supports.view_of() {
@@ -1414,11 +1472,35 @@ fn run_final_repairs_phase(
                     if already { continue }
                     let n_try = if sk.supports.len() < max_sups_u64 { sk.supports.len() + 1u64 } else { sk.supports.len() }
                     for slot_i in 0u64..n_try {
+                        let cand_sup_ids = Vec.with_capacity<u16>(n_try)
+                        let all_resolved = true
+                        for p in 0u64..sk.supports.len() {
+                            if p == slot_i {
+                                cand_sup_ids.push(cand_sup_id)
+                            } else {
+                                match sebbuild.poe_gems.get_support_by_name(world.gems, sk.supports[p]) {
+                                    .Some(oid) => cand_sup_ids.push(oid),
+                                    .None => { all_resolved = false },
+                                }
+                            }
+                        }
+                        if slot_i >= sk.supports.len() {
+                            cand_sup_ids.push(cand_sup_id)
+                        }
+                        if !all_resolved || !sebbuild.poe_gems.validate_support_group(world.gems, host_id, cand_sup_ids.view_of()).ok {
+                            continue
+                        }
                         let cand = clone_build_state(cur_st)
                         if slot_i < cand.skills[ski].supports.len() {
                             cand.skills[ski].supports[slot_i] = csn.clone()
+                            if slot_i < cand.skills[ski].support_ids.len() {
+                                cand.skills[ski].support_ids[slot_i] = cand_sup_id
+                            }
                         } else {
                             cand.skills[ski].supports.push(csn.clone())
+                            if cand.skills[ski].support_ids.len() == slot_i {
+                                cand.skills[ski].support_ids.push(cand_sup_id)
+                            }
                         }
                         let r = eval_state(world, spec, stage, cand)
                         evals = evals + 1u64
@@ -2053,11 +2135,11 @@ pub fn optimize_stage_with_meta(
 
     // Ensure synthesized/repaired non-unique items carry their stage drop area ilvl
     // (some sub-package repair passes call `finalize_item`, which resets `ilvl` to
-    // max(base.req_lv, max_affix.level), e.g. 68-71 on Late/Chase Boots).
-    let final_ilvl_floor = stale_ilvl_floor(stage)
+    // max(base.req_lv, max_affix.level), e.g. 68-71 on Late/Chase Boots), without masking
+    // genuinely stale carried-forward rares (e.g. Act 1/2 ilvl=15).
     for ii in 0u64..cur_st.items.len() {
         let it = cur_st.items[ii]
-        if it.rarity == .Rare && is_upgradeable_gear_slot(it.slot) && it.ilvl < final_ilvl_floor && it.ilvl < stage.ilvl_cap {
+        if should_stamp_rare_stage_ilvl(it, stage) {
             let upd_it = sebbuild.poe_gear_synth.clone_literal_item(it)
             upd_it.ilvl = stage.ilvl_cap
             cur_st.items[ii] = upd_it

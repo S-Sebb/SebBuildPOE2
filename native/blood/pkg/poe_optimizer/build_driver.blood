@@ -117,9 +117,10 @@ priv fn can_upload_before_link(
 priv fn write_results_json_atomic(
     json_path: str,
     results: sebbuild.poe_types.UnifiedBuildResults,
+    spec: sebbuild.poe_types.BuildSpec,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
     let json_tmp = "${json_path}.tmp"
-    let json_text = sebbuild.poe_opt_io.serialize_unified_results(results)
+    let json_text = sebbuild.poe_opt_io.serialize_results_json_with_spec(results, spec)
     try {
         std.sys.Fs.write(json_tmp, std.bytes.of_str(json_text))?
         std.sys.Fs.rename(json_tmp, json_path)?
@@ -252,7 +253,7 @@ pub fn optimize_build(
         },
         .None => (),
     }
-    match write_results_json_atomic(json_path, results) {
+    match write_results_json_atomic(json_path, results, spec) {
         .Ok(_) => (),
         .Err(err_msg) => return .Err(err_msg),
     }
@@ -293,7 +294,7 @@ pub fn optimize_build(
                     }
                 }
                 if updated {
-                    match write_results_json_atomic(json_path, results) {
+                    match write_results_json_atomic(json_path, results, spec) {
                         .Ok(_) => (),
                         .Err(err_msg) => return .Err(err_msg),
                     }
@@ -309,8 +310,9 @@ pub fn optimize_build(
     if show_prog {
         emit_progress_stderr("[${build_id}] Running 4-pillar audit...")
     }
-    let audit_report = sebbuild.poe_audit.audit_unified_results_dir(
-        repo_root, spec, results, export_dir,
+    let audit_res = sebbuild.poe_audit.load_audit_resources(repo_root)
+    let audit_report = sebbuild.poe_audit.audit_unified_results_with_path(
+        audit_res, spec, results, export_dir, json_path,
     )
 
     // Upload to poe.ninja and rewrite pob_links.json + .build links when PoB EHP passed
@@ -349,8 +351,8 @@ pub fn optimize_build(
                 if show_prog {
                     emit_progress_stderr("[${build_id}] Re-running 4-pillar audit after upload...")
                 }
-                audit_report = sebbuild.poe_audit.audit_unified_results_dir(
-                    repo_root, spec, results, export_dir,
+                audit_report = sebbuild.poe_audit.audit_unified_results_with_path(
+                    audit_res, spec, results, export_dir, json_path,
                 )
             },
             .Err(err_msg) => {

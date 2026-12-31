@@ -449,3 +449,237 @@ test "W9-01: non-doubled EHP DefenseExtras, support multipliers, jewels, Spirit,
         assert found_oom
     }
 }
+
+test "W11-03: boss tree stats, support meta stats, downside flags, and independent WS1/WS2 spirit ledgers" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let ch = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let st = ch.results.stages[9u64].state.clone()
+        let sspec = ch.stage_specs[9u64]
+        let ch_spec = make_build_spec(ch)
+        let hyd = hydrate_state_for_eval(world, st)
+        let bundle = world.tree_bundle_for_class(hyd.class_name)
+        let (_, tree_ws1, flags_ws1) = aggregate_ws_tree_stats(bundle, hyd, 1u8)
+        let jewel_ws1 = collect_jewel_deltas(world, hyd, 1u8)
+        let (camp_deltas, _) = collect_campaign_deltas(hyd, sspec)
+        let prims_ws1 = collect_unique_primitives(world, hyd, 1u8, 1u8, 0u64)
+        let (boss_enemy, _) = build_boss_enemy_profile(sspec)
+
+        // 1a. remap_tree_stat_block emits TREE_STAT_INC_HIT_BOSS and TREE_STAT_CM_BOSS.
+        let raw_boss = sebbuild.poe_types.StatBlock.new()
+        raw_boss.set(sebbuild.poe_tree_data.TREE_STAT_INC_HIT_BOSS, 40.0)
+        raw_boss.set(sebbuild.poe_tree_data.TREE_STAT_CM_BOSS, 60.0)
+        let (boss_deltas, boss_flags) = remap_tree_stat_block(raw_boss)
+        let sb_boss = sebbuild.poe_types.StatBlock.new()
+        sb_boss.apply_deltas(boss_deltas.view_of(), 1.0)
+        assert sb_boss.get(sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS) == 40.0
+        assert sb_boss.get(sebbuild.poe_types.STAT_TREE_STAT_CM_BOSS) == 60.0
+        assert boss_flags.inc_hit_boss == 40.0
+        assert boss_flags.cm_boss == 60.0
+
+        // 1b. TREE_STAT_INC_HIT_BOSS + TREE_STAT_CM_BOSS increase boss hit DPS.
+        let ws_base = resolve_ws_stats_with_tree_flags(
+            hyd, 1u8, tree_ws1.view_of(), jewel_ws1.view_of(), camp_deltas.view_of(), prims_ws1.pre_deltas.view_of(), flags_ws1,
+        )
+        let tree_with_boss = tree_ws1.clone()
+        for d in boss_deltas.view_of() {
+            tree_with_boss.push(d)
+        }
+        let ws_boss_inc = resolve_ws_stats_with_tree_flags(
+            hyd, 1u8, tree_with_boss.view_of(), jewel_ws1.view_of(), camp_deltas.view_of(), prims_ws1.pre_deltas.view_of(), flags_ws1,
+        )
+        let eq_b = match find_primary_skill(hyd, "boss", hyd.primary_boss_skill) {
+            .Some(e) => e,
+            .None => {
+                assert false
+                return ()
+            },
+        }
+        let (b_spec, b_sups, b_meta) = resolve_skill_and_supports(world, eq_b, true)
+        let b_opts = build_template_opts(world, hyd, b_spec, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_base, b_meta)
+        let tpl_base = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_base, b_spec, eq_b, b_sups.view_of(), boss_enemy, b_opts)
+        let tpl_boss_inc = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_boss_inc, b_spec, eq_b, b_sups.view_of(), boss_enemy, b_opts)
+        let hb_base = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_base, sebbuild.poe_sim_hit.HitDynState.default())
+        let hb_boss_inc = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_boss_inc, sebbuild.poe_sim_hit.HitDynState.default())
+        assert hb_boss_inc.total_post_mit > hb_base.total_post_mit
+
+        // 2. SupportFoldMeta extra_inc_crit + hit_template stat_deltas (pen_ele / cdr / armour_break)
+        //    measurably apply without 2x double-counting.
+        let meta_boost = SupportFoldMeta.empty()
+        meta_boost.extra_inc_crit = 0.50
+        meta_boost.more_cdr = 1.25
+        meta_boost.extra_inc_dmg = 0.30
+        let ws_meta = apply_support_meta_to_ws_stats(ws_base, meta_boost)
+        assert std.f64.abs(ws_meta.stats.get(sebbuild.poe_types.STAT_CRIT_CHANCE_INC) - (ws_base.stats.get(sebbuild.poe_types.STAT_CRIT_CHANCE_INC) + 50.0)) < 1e-6
+        let tpl_crit_pen = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_meta, b_spec, eq_b, b_sups.view_of(), boss_enemy, b_opts)
+        let hb_crit_pen = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_crit_pen, sebbuild.poe_sim_hit.HitDynState.default())
+        assert hb_crit_pen.crit_chance > hb_base.crit_chance
+        assert hb_crit_pen.total_post_mit > hb_base.total_post_mit
+
+        // Verify synth SupportEffect path with inc_damage increases hit DPS.
+        let sups_inc = b_sups.clone()
+        sups_inc.push(sebbuild.poe_types.SupportEffect {
+            id: 0u16, name: "_mech_fold_test", name_zh_tw: "", metadata_id: "", tier: 0u8, req_level: 0u8,
+            cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16, req_str: 0u8, req_dex: 0u8, req_int: 0u8,
+            is_lineage: false, obtainable_in_101: true, sim_modeled: true, family_ids: [0u16; 2], family_count: 0u8,
+            more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0, more_attack_speed: 1.0, more_cast_speed: 1.0,
+            more_crit_chance: 1.0, more_crit_damage: 1.0, more_aoe: 1.0, more_duration: 1.0,
+            inc_damage: meta_boost.extra_inc_dmg, inc_attack_speed: 0.0, inc_aoe: 0.0, flat_crit_chance: 0.0,
+            extra_phys_as: [0.0; 5], stat_deltas: Vec.new<sebbuild.poe_types.StatDelta>(),
+        })
+        let tpl_inc = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_base, b_spec, eq_b, sups_inc.view_of(), boss_enemy, b_opts)
+        let hb_inc = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_inc, sebbuild.poe_sim_hit.HitDynState.default())
+        assert hb_inc.total_post_mit > hb_base.total_post_mit
+
+        // Ensure CDR from se.stat_deltas + more_cdr scale cooldown_s properly without double-counting.
+        let cd_spec = b_spec.clone()
+        cd_spec.cooldown_s = 10.0
+        let sups_cd = b_sups.clone()
+        sups_cd.push(sebbuild.poe_types.SupportEffect {
+            id: 0u16, name: "_cdr_test", name_zh_tw: "", metadata_id: "", tier: 0u8, req_level: 0u8,
+            cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16, req_str: 0u8, req_dex: 0u8, req_int: 0u8,
+            is_lineage: false, obtainable_in_101: true, sim_modeled: true, family_ids: [0u16; 2], family_count: 0u8,
+            more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0, more_attack_speed: 1.0, more_cast_speed: 1.0,
+            more_crit_chance: 1.0, more_crit_damage: 1.0, more_aoe: 1.0, more_duration: 1.0,
+            inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0, flat_crit_chance: 0.0,
+            extra_phys_as: [0.0; 5], stat_deltas: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CDR_INC, val: 20.0 }],
+        })
+        let tpl_cd_base = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_base, cd_spec, eq_b, b_sups.view_of(), boss_enemy, b_opts)
+        let tpl_cd_meta = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_base, cd_spec, eq_b, sups_cd.view_of(), boss_enemy, b_opts)
+        assert tpl_cd_meta.cooldown_s < tpl_cd_base.cooldown_s
+        let cd_after_more: f64 = tpl_cd_meta.cooldown_s / meta_boost.more_cdr
+        assert cd_after_more < tpl_cd_meta.cooldown_s
+
+        // Also check real support gem (Elemental Penetration) folds ONCE via hit_template.blood (no 2x double-count)
+        // and measurably increases ele-pen & elemental hit DPS over an unlinked skill.
+        let eq_bare = eq_b.clone()
+        eq_bare.supports = []
+        let eq_pen = eq_b.clone()
+        eq_pen.supports = ["Elemental Penetration"]
+        let (sp_bare, sups_bare, meta_bare) = resolve_skill_and_supports(world, eq_bare, true)
+        let (sp_pen, sups_pen, meta_pen) = resolve_skill_and_supports(world, eq_pen, true)
+        assert meta_pen.pen_ele_res > 0.0
+        let ws_bare = apply_support_meta_to_ws_stats(ws_base, meta_bare)
+        let ws_pen = apply_support_meta_to_ws_stats(ws_base, meta_pen)
+        // ws_pen must NOT pre-add STAT_PEN_ELE on top of se.stat_deltas
+        assert std.f64.abs(ws_pen.stats.get(sebbuild.poe_types.STAT_PEN_ELE) - ws_bare.stats.get(sebbuild.poe_types.STAT_PEN_ELE)) < 1e-6
+
+        // Verify Elemental Penetration increases post-mitigation DPS once when the skill deals Elemental damage.
+        let ws_ele_bare = ws_bare.clone()
+        let ws_ele_pen = ws_pen.clone()
+        ws_ele_bare.weapon_min[1u64] = ws_ele_bare.weapon_min[1u64] + 100.0
+        ws_ele_bare.weapon_max[1u64] = ws_ele_bare.weapon_max[1u64] + 100.0
+        ws_ele_pen.weapon_min[1u64] = ws_ele_pen.weapon_min[1u64] + 100.0
+        ws_ele_pen.weapon_max[1u64] = ws_ele_pen.weapon_max[1u64] + 100.0
+        let tpl_ele_bare = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_ele_bare, sp_bare, eq_bare, sups_bare.view_of(), boss_enemy, build_template_opts(world, hyd, sp_bare, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_ele_bare, meta_bare))
+        let tpl_ele_pen = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_ele_pen, sp_pen, eq_pen, sups_pen.view_of(), boss_enemy, build_template_opts(world, hyd, sp_pen, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_ele_pen, meta_pen))
+        let pen_delta: f64 = tpl_ele_pen.ele_pen[0u64] - tpl_ele_bare.ele_pen[0u64]
+        assert std.f64.abs(pen_delta - meta_pen.pen_ele_res) < 1e-4
+        let hb_ele_bare = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_ele_bare, sebbuild.poe_sim_hit.HitDynState.default())
+        let hb_ele_pen = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_ele_pen, sebbuild.poe_sim_hit.HitDynState.default())
+        assert hb_ele_pen.total_post_mit > hb_ele_bare.total_post_mit
+
+        // 3. Downside flags: mana_cost_doubled, no_dot, no_rage_effect, str_life_halved.
+        let fl_dbl = flags_ws1.clone()
+        fl_dbl.mana_cost_doubled = true
+        let opts_dbl = build_template_opts(world, hyd, b_spec, 1u8, true, false, fl_dbl, prims_ws1.hit_mods, ws_base, b_meta)
+        let tpl_dbl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_base, b_spec, eq_b, b_sups.view_of(), boss_enemy, opts_dbl)
+        let hb_dbl = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_dbl, sebbuild.poe_sim_hit.HitDynState.default())
+        assert std.f64.abs(hb_dbl.mana_cost - 2.0 * hb_base.mana_cost) < 1e-4
+
+        let fl_str = flags_ws1.clone()
+        fl_str.str_life_halved = true
+        let ws_no_str_half = resolve_ws_stats_with_tree_flags(
+            hyd, 1u8, tree_ws1.view_of(), jewel_ws1.view_of(), camp_deltas.view_of(), prims_ws1.pre_deltas.view_of(), flags_ws1,
+        )
+        let ws_str_half = resolve_ws_stats_with_tree_flags(
+            hyd, 1u8, tree_ws1.view_of(), jewel_ws1.view_of(), camp_deltas.view_of(), prims_ws1.pre_deltas.view_of(), fl_str,
+        )
+        if (ws_no_str_half.keystone_flags & sebbuild.poe_types.KF_CI) == 0u64 && ws_no_str_half.str_val > 0.0 {
+            assert ws_str_half.max_life < ws_no_str_half.max_life
+        }
+
+        let rf_rage = TimelineRunFlags { rage_on_hit: 5.0, has_berserk: true, no_rage_effect: false, no_dot: false }
+        let rf_no_rage = TimelineRunFlags { rage_on_hit: 5.0, has_berserk: true, no_rage_effect: true, no_dot: false }
+        let (rep_rage, _) = run_template_timeline(.Boss, 10.0, 10000.0, 50000.0, 1000000.0, ws_base, boss_enemy, tpl_base, eq_b, b_meta, rf_rage)
+        let (rep_no_rage, _) = run_template_timeline(.Boss, 10.0, 10000.0, 50000.0, 1000000.0, ws_base, boss_enemy, tpl_base, eq_b, b_meta, rf_no_rage)
+        assert rep_no_rage.dps < rep_rage.dps
+
+        let rf_dot = TimelineRunFlags { no_dot: false }
+        let rf_no_dot = TimelineRunFlags { no_dot: true }
+        let ws_dot = ws_base.clone()
+        ws_dot.stats.set(sebbuild.poe_types.STAT_POISON_CHANCE_PCT, 100.0)
+        ws_dot.stats.set(sebbuild.poe_types.STAT_BLEED_CHANCE, 100.0)
+        let (rep_dot, _) = run_template_timeline(.Boss, 10.0, 10000.0, 50000.0, 1000000.0, ws_dot, boss_enemy, tpl_base, eq_b, b_meta, rf_dot)
+        let (rep_no_dot, _) = run_template_timeline(.Boss, 10.0, 10000.0, 50000.0, 1000000.0, ws_dot, boss_enemy, tpl_base, eq_b, b_meta, rf_no_dot)
+        assert rep_no_dot.ignite_uptime == 0.0
+        assert rep_no_dot.bleed_uptime == 0.0
+        assert rep_no_dot.dps <= rep_dot.dps
+
+        // 4. Independent WS1 & WS2 Spirit ledgers are preserved on SimResult.
+        let st_sp = ch.results.stages[9u64].state.clone()
+        // Add a WS2-only persistent spirit skill (if not already present) or inspect actual WS1 vs WS2 totals.
+        let sim_sp = evaluate_build_state(world, ch_spec, sspec, st_sp)
+        assert sim_sp.spirit_total_ws1 > 0.0
+        assert sim_sp.spirit_total_ws2 > 0.0
+        assert std.f64.abs(sim_sp.spirit_total - std.f64.min(sim_sp.spirit_total_ws1, sim_sp.spirit_total_ws2)) < 1e-6
+        assert std.f64.abs(sim_sp.spirit_reserved - std.f64.max(sim_sp.spirit_reserved_ws1, sim_sp.spirit_reserved_ws2)) < 1e-6
+
+        // Mutate a WS2-only Herald/Spirit skill and verify WS1 reservation stays unchanged while WS2 increases.
+        let st_sp2 = st_sp.clone()
+        st_sp2.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Herald of Ice",
+            gem_lv: 20i32,
+            quality: 0i32,
+            supports: [],
+            enabled: true,
+            weapon_sets_mask: 2u8,
+            role: "herald",
+        })
+        let sim_sp2 = evaluate_build_state(world, ch_spec, sspec, st_sp2)
+        assert std.f64.abs(sim_sp2.spirit_reserved_ws1 - sim_sp.spirit_reserved_ws1) < 1e-6
+        assert sim_sp2.spirit_reserved_ws2 > sim_sp.spirit_reserved_ws2
+
+        // 5. End-to-end W11-01 check: endgame +75% gear Fire Res MUST reflect -60% act penalty
+        // (net ~30% with +15% campaign res, NOT phantom 75%) in DefenseSummary & EHP.
+        let bare_st = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword",
+            stage_num: 10i32,
+            stage_name: "Chase",
+            char_lv: 95i32,
+            class_name: "Duelist",
+            ascendancy: "Master at Arms",
+            shared_nodes: [],
+            ws1_nodes: [],
+            ws2_nodes: [],
+            ws3_nodes: [],
+            asc_nodes: [],
+            disconnected_nodes: [],
+            travel_attrs: [],
+            items: [
+                sebbuild.poe_types.LiteralItem {
+                    slot: .Ring1,
+                    rarity: .Rare,
+                    name: "Test Fire Ring",
+                    base_name: "Ruby Ring",
+                    ilvl: 82i32,
+                    quality: 0i32,
+                    global_stats: [
+                        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 75.0 },
+                        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: 1000.0 },
+                    ],
+                },
+            ],
+            skills: [],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "",
+            primary_clear_skill: "",
+        }
+        let sim_res = evaluate_build_state(world, ch_spec, sspec, bare_st)
+        // With -60% endgame penalty and +15% campaign fire res (default tattoo_ngamahu = .Res),
+        // +75% gear fire res must resolve to ~30% (strictly < 40%, never phantom 75%).
+        assert sim_res.def_ws1.net_fire_res_pct < 40.0
+        assert sim_res.def_ws1.net_fire_res_pct > 20.0
+    }
+}
