@@ -389,7 +389,7 @@ pub fn extract_granted_skill_from_stat_line(line: str) -> Option<str> {
 // 3. Precomputed Per-Node Keyword Bitmasks (`dead_archetype_node_ids`)
 // ---------------------------------------------------------------------------
 
-// 42 distinct keyword bits packed in one `u64` per stat line (bits 0..41; bits 42..61 free; bit 62 = frenzy payoff sig; bit 63 = DW sig).
+// 43 distinct keyword bits packed in one `u64` per stat line (bits 0..42; bits 43..61 free; bit 62 = frenzy payoff sig; bit 63 = DW sig).
 pub const KW_PARRY: u64 = 1u64 << 0u64
 pub const KW_WARCRY: u64 = 1u64 << 1u64
 pub const KW_DUAL_WIELD: u64 = 1u64 << 2u64
@@ -432,6 +432,7 @@ pub const KW_FRAGMENT: u64 = 1u64 << 38u64
 pub const KW_SHIELD: u64 = 1u64 << 39u64
 pub const KW_FRENZY_CONSUMER: u64 = 1u64 << 40u64
 pub const KW_LIGHTNING_OFFENSE: u64 = 1u64 << 41u64
+pub const KW_MANA_LEECH_MOD: u64 = 1u64 << 42u64
 
 priv fn is_ascii_word_byte(b: u8) -> bool {
     (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || b == 95u8
@@ -588,6 +589,12 @@ priv fn is_lightning_offense_line(low: str) -> bool {
     {
         return false
     }
+    if str_contains(low, "as extra lightning")
+        || str_contains(low, "converted to lightning")
+        || (str_contains(low, "adds ") && str_contains(low, "lightning damage"))
+    {
+        return false
+    }
     str_contains(low, "lightning damage")
         || str_contains(low, "lightning skills")
         || str_contains(low, "lightning skill")
@@ -597,7 +604,28 @@ priv fn is_lightning_offense_line(low: str) -> bool {
         || str_contains_word_prefix(low, "electrocut")
 }
 
-/// Precompute the exact 42-bit keyword mask for one stat line (packed in `u64`).
+priv fn is_mana_leech_mod_line(low: str) -> bool {
+    if !str_contains(low, "mana") || !str_contains(low, "leech") {
+        return false
+    }
+    if str_contains(low, "leeched as mana")
+        || str_contains(low, "damage as mana")
+        || str_contains(low, "cannot leech")
+    {
+        return false
+    }
+    str_contains(low, "increased amount of mana leeched")
+        || str_contains(low, "increased mana leeched")
+        || str_contains(low, "more amount of mana leeched")
+        || str_contains(low, "more mana leeched")
+        || str_contains(low, "mana leech recovery")
+        || str_contains(low, "mana leech effects")
+        || str_contains(low, "instant mana leech")
+        || str_contains(low, "of mana leech is instant")
+        || (str_contains(low, "leech mana") && (str_contains(low, "faster") || str_contains(low, "slower") || str_contains(low, "quickly")))
+}
+
+/// Precompute the exact 43-bit keyword mask for one stat line (packed in `u64`).
 pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     let low = normalize_stat_line_for_keywords(line)
     let m = 0u64
@@ -628,6 +656,9 @@ pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
         } else {
             m = m | KW_MINION_PLAIN
         }
+    }
+    if str_contains(low, "companion") {
+        m = m | KW_MINION_PLAIN
     }
     if str_contains(low, "totem") {
         m = m | KW_TOTEM
@@ -830,6 +861,9 @@ pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     if is_lightning_offense_line(low) {
         m = m | KW_LIGHTNING_OFFENSE
     }
+    if is_mana_leech_mod_line(low) {
+        m = m | KW_MANA_LEECH_MOD
+    }
     m
 }
 
@@ -1002,6 +1036,7 @@ pub struct ArchetypeDeadFlags {
     pub has_frenzy_gen: bool = true,
     pub has_frenzy_payoff: bool = true,
     pub has_lightning_offense: bool = true,
+    pub has_mana_leech_source: bool = true,
 }
 
 pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
@@ -1044,6 +1079,7 @@ pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
         has_frenzy_gen: true,
         has_frenzy_payoff: true,
         has_lightning_offense: true,
+        has_mana_leech_source: true,
     }
 }
 
@@ -1116,6 +1152,7 @@ pub fn ArchetypeDeadFlags.to_dead_bits(f: ArchetypeDeadFlags) -> u64 {
     if !f.has_shield { d = d | KW_SHIELD }
     if !(f.has_frenzy_gen && f.has_frenzy_payoff) { d = d | KW_FRENZY_CONSUMER }
     if !f.has_lightning_offense { d = d | KW_LIGHTNING_OFFENSE }
+    if !f.has_mana_leech_source { d = d | KW_MANA_LEECH_MOD }
     d
 }
 
@@ -1258,7 +1295,7 @@ pub fn dead_locked_sig_hash(flags: ArchetypeDeadFlags) -> u64 {
 }
 
 /// Return locked passives that become dead under `flags` relative to `base_dead_locked`.
-/// Cached by the exact 44-bit dead-keyword/frenzy-payoff/DW signature (packed in `u64`).
+/// Cached by the exact 45-bit dead-keyword/frenzy-payoff/DW signature (packed in `u64`).
 pub fn new_dead_locked_passives(
     table: NodeKeywordTable,
     flags: ArchetypeDeadFlags,

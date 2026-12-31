@@ -188,25 +188,25 @@ test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live 
     assert bm_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, bm_idx.to_u64())
     assert eb_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, eb_idx.to_u64())
 
-    // Dagger attack build (no spells, no minion, no bow, no crossbow, no projectile; +6 quiver nodes under KW_QUIVER; +7 pierce nodes under KW_PROJECTILE; +24 hazard nodes under KW_TRAP_MINE; +1 arrow-only Sniper 11526 under KW_WITH_BOWS; +9 W28A-06 weapon-phrasing nodes: 326, 9444, 37514, 11306, 52300, 53440, 62439, 27290, 46565)
+    // Dagger attack build (no spells, no minion, no bow, no crossbow, no projectile; +6 quiver nodes under KW_QUIVER; +7 pierce nodes under KW_PROJECTILE; +24 hazard nodes under KW_TRAP_MINE; +1 arrow-only Sniper 11526 under KW_WITH_BOWS; +9 W28A-06 weapon-phrasing nodes: 326, 9444, 37514, 11306, 52300, 53440, 62439, 27290, 46565; +41 W29A-03 companion-only nodes in Monk CSR under KW_MINION_PLAIN: 50 raw minus 5 asc, 3 Druid1 unlockConstraint, and 55450 already dead under KW_SHAPESHIFT: 713 -> 754)
     let f_dagger = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_dagger, ["Dagger"], true, false, false)
     let dead_dagger = dead_archetype_node_ids_mask(kw_table, f_dagger)
     let dead_dagger_cnt = sebbuild.poe_types.BitSet88.count(dead_dagger)
-    assert dead_dagger_cnt == 713u64
+    assert dead_dagger_cnt == 754u64
 
-    // Bow + projectile + quiver build (599 -> 611 dead nodes: +9 non-bow W28A-06 nodes + 3 dagger W28A-06 nodes 4423, 56366, 62001)
+    // Bow + projectile + quiver build (599 -> 611 -> 652 dead nodes: +9 non-bow W28A-06 + 3 dagger W28A-06 + 41 W29A-03 companion-only nodes)
     let f_bow = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_bow, ["Bow"], false, false, false)
     f_bow.has_projectile = true
     f_bow.has_quiver = true
     let dead_bow = dead_archetype_node_ids_mask(kw_table, f_bow)
-    assert sebbuild.poe_types.BitSet88.count(dead_bow) == 611u64
-    // Without equipped quiver, all 6 quiver nodes are dead (611 + 6 = 617).
+    assert sebbuild.poe_types.BitSet88.count(dead_bow) == 652u64
+    // Without equipped quiver, all 6 quiver nodes are dead (652 + 6 = 658).
     let f_bow_no_quiver = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_bow_no_quiver, ["Bow"], false, false, false)
     f_bow_no_quiver.has_projectile = true
-    assert sebbuild.poe_types.BitSet88.count(dead_archetype_node_ids_mask(kw_table, f_bow_no_quiver)) == 617u64
+    assert sebbuild.poe_types.BitSet88.count(dead_archetype_node_ids_mask(kw_table, f_bow_no_quiver)) == 658u64
 
     // Never marks ascendancy nodes, jewel sockets, generic attributes, or root as dead
     let dead_idxs = sebbuild.poe_types.BitSet88.to_indices(dead_dagger)
@@ -1965,5 +1965,117 @@ test "W28A-06: weapon phrasing variants, Frenzy payoff gating, and Lightning/Sho
     ]
     for nid in ltng_keep_alive {
         assert !mask_has_raw(monk_bundle, dead_no_ltng, nid)
+    }
+}
+
+test "W29A-03: Lightning grant exclusions (55708), companion dead branch (6 nodes), and KW_MANA_LEECH_MOD (55227)" {
+    // 1. Lightning-granting stat lines MUST NOT be tagged KW_LIGHTNING_OFFENSE.
+    assert (compute_stat_line_keyword_mask("[Gain] 6% of [ElementalDamage|Elemental Damage] as Extra [Lightning] Damage") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("[Gain] 18% of [Physical] Damage as Extra [Lightning] Damage") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("Adds 1 to 7 [Lightning] damage to [Attack|Attacks]") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("Adds 1 to 37 [Lightning] damage to [Attack|Attacks]") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("50% of Physical Damage Converted to Lightning Damage") & KW_LIGHTNING_OFFENSE) == 0u64
+    // Pure Lightning scaling / penetration / Shock / Electrocute remain tagged KW_LIGHTNING_OFFENSE.
+    assert (compute_stat_line_keyword_mask("Damage [Penetration|Penetrates] 18% [Resistances|Lightning Resistance]") & KW_LIGHTNING_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased [Lightning] Damage") & KW_LIGHTNING_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("15% increased [Electrocute|Electrocute Buildup]") & KW_LIGHTNING_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("15% increased chance to [Shock]") & KW_LIGHTNING_OFFENSE) != 0u64
+
+    // 2. Companion stat lines are tagged KW_MINION_PLAIN (dead whenever !has_minion, even if minion_dmg_to_player).
+    assert (compute_stat_line_keyword_mask("[Companion|Companions] deal 12% increased Damage") & KW_MINION_PLAIN) != 0u64
+    assert (compute_stat_line_keyword_mask("[Companion|Companions] have 12% increased maximum Life") & KW_MINION_PLAIN) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased Damage while your [Companion] is in your [Presence]") & KW_MINION_PLAIN) != 0u64
+    assert (compute_stat_line_keyword_mask("20% increased Life Recovery Rate while your [Companion] is in your [Presence]") & KW_MINION_PLAIN) != 0u64
+    let f_min_dmg_only = ArchetypeDeadFlags.empty()
+    f_min_dmg_only.minion_dmg_to_player = true
+    assert (compute_stat_line_keyword_mask("[Companion|Companions] deal 12% increased Damage") & f_min_dmg_only.to_dead_bits()) != 0u64
+
+    // 3. KW_MANA_LEECH_MOD bit, backward-compatible default flag, and dead_locked_sig_hash distinctness.
+    assert KW_MANA_LEECH_MOD == (1u64 << 42u64)
+    let f_def = ArchetypeDeadFlags.empty()
+    assert f_def.has_mana_leech_source
+    assert (f_def.to_dead_bits() & KW_MANA_LEECH_MOD) == 0u64
+    let f_no_ml = ArchetypeDeadFlags.empty()
+    f_no_ml.has_mana_leech_source = false
+    assert (f_no_ml.to_dead_bits() & KW_MANA_LEECH_MOD) != 0u64
+    let f_dw = ArchetypeDeadFlags.empty()
+    f_dw.has_dual_wield = true
+    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_ml)
+    assert dead_locked_sig_hash(f_no_ml) != dead_locked_sig_hash(f_dw)
+
+    // Mana Leech modifier lines vs actual Mana Leech sources / Life Leech / Mana Recoup.
+    assert (compute_stat_line_keyword_mask("10% increased amount of Mana [ManaLeech|Leeched]") & KW_MANA_LEECH_MOD) != 0u64
+    assert (compute_stat_line_keyword_mask("15% increased Mana Leeched") & KW_MANA_LEECH_MOD) != 0u64
+    assert (compute_stat_line_keyword_mask("20% increased Mana Leech recovery rate") & KW_MANA_LEECH_MOD) != 0u64
+    assert (compute_stat_line_keyword_mask("Mana Leech effects are not removed when Unreserved Mana is filled") & KW_MANA_LEECH_MOD) != 0u64
+    assert (compute_stat_line_keyword_mask("Instant Mana Leech") & KW_MANA_LEECH_MOD) != 0u64
+    assert (compute_stat_line_keyword_mask("10% of Mana Leech is Instant") & KW_MANA_LEECH_MOD) != 0u64
+    assert (compute_stat_line_keyword_mask("[ManaLeech|Leech] Mana 10% faster") & KW_MANA_LEECH_MOD) != 0u64
+    assert (compute_stat_line_keyword_mask("[ManaLeech|Leech] Mana 8% faster") & KW_MANA_LEECH_MOD) != 0u64
+    assert (compute_stat_line_keyword_mask("Leech 5% of Physical Attack Damage as Mana") & KW_MANA_LEECH_MOD) == 0u64
+    assert (compute_stat_line_keyword_mask("5% of Physical Damage Leeched as Mana") & KW_MANA_LEECH_MOD) == 0u64
+    assert (compute_stat_line_keyword_mask("Enemies cannot leech Mana from you") & KW_MANA_LEECH_MOD) == 0u64
+    assert (compute_stat_line_keyword_mask("12% increased amount of Life [LifeLeech|Leeched]") & KW_MANA_LEECH_MOD) == 0u64
+    assert (compute_stat_line_keyword_mask("3% of Damage taken [Recoup|Recouped] as Mana") & KW_MANA_LEECH_MOD) == 0u64
+
+    // 4. Live tree-1.0.0.json verification on Monk bundle.
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+    let monk_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", inv)
+    let monk_kw = build_node_keyword_table(raw, monk_bundle, "Monk")
+
+    // 4a. Lightning grants stay alive even when has_lightning_offense == false; pure scaling stays dead.
+    assert_raw_node_name(raw, 55708i32, "Electric Amplification")
+    assert_raw_node_name(raw, 58197i32, "Unquenchable Iron")
+    let f_no_ltng = ArchetypeDeadFlags.empty()
+    f_no_ltng.has_lightning_offense = false
+    let dead_no_ltng = dead_archetype_node_ids_mask(monk_kw, f_no_ltng)
+    let ltng_grant_nodes: [i32; 7] = [55708i32, 58197i32, 7621i32, 36479i32, 48935i32, 61367i32, 64239i32]
+    for nid in ltng_grant_nodes {
+        assert !mask_has_raw(monk_bundle, dead_no_ltng, nid)
+    }
+    let ltng_pure_dead: [i32; 7] = [64352i32, 44345i32, 48833i32, 5564i32, 63585i32, 4i32, 11578i32]
+    for nid in ltng_pure_dead {
+        assert mask_has_raw(monk_bundle, dead_no_ltng, nid)
+    }
+
+    // 4b. All 6 R25 companion branch nodes are dead without minion (even with minion_dmg_to_player) and alive with minion.
+    let comp_dead_nodes: [i32; 6] = [8789i32, 16938i32, 29930i32, 32943i32, 22368i32, 37266i32]
+    assert_raw_node_name(raw, 8789i32, "Companion Damage and Companion Life")
+    assert_raw_node_name(raw, 16938i32, "Damage and Companion Damage")
+    assert_raw_node_name(raw, 29930i32, "Companion Damage and Companion Life")
+    assert_raw_node_name(raw, 32943i32, "Damage and Companion Damage")
+    assert_raw_node_name(raw, 22368i32, "Defences and Companion Life")
+    assert_raw_node_name(raw, 37266i32, "Nourishing Ally")
+
+    let dead_no_min = dead_archetype_node_ids_mask(monk_kw, f_def)
+    let dead_min_dmg_only = dead_archetype_node_ids_mask(monk_kw, f_min_dmg_only)
+    let f_with_min = ArchetypeDeadFlags.empty()
+    f_with_min.has_minion = true
+    let dead_with_min = dead_archetype_node_ids_mask(monk_kw, f_with_min)
+    for nid in comp_dead_nodes {
+        assert mask_has_raw(monk_bundle, dead_no_min, nid)
+        assert mask_has_raw(monk_bundle, dead_min_dmg_only, nid)
+        assert !mask_has_raw(monk_bundle, dead_with_min, nid)
+    }
+    // Hybrid player+companion nodes stay alive when !has_minion.
+    let comp_hybrid_alive: [i32; 5] = [712i32, 1448i32, 5191i32, 8791i32, 52568i32]
+    for nid in comp_hybrid_alive {
+        assert !mask_has_raw(monk_bundle, dead_no_min, nid)
+    }
+
+    // 4c. Mana Leech scaling leaf 55227 (+ sibling pure Mana Leech scalers) dead iff has_mana_leech_source == false.
+    assert_raw_node_name(raw, 55227i32, "Mana Leech")
+    let dead_no_ml = dead_archetype_node_ids_mask(monk_kw, f_no_ml)
+    let dead_with_ml = dead_archetype_node_ids_mask(monk_kw, f_def)
+    let ml_pure_nodes: [i32; 9] = [8045i32, 14383i32, 18568i32, 43720i32, 46146i32, 46601i32, 46887i32, 55227i32, 64927i32]
+    for nid in ml_pure_nodes {
+        assert mask_has_raw(monk_bundle, dead_no_ml, nid)
+        assert !mask_has_raw(monk_bundle, dead_with_ml, nid)
+    }
+    // Hybrid nodes with non-Mana-Leech stats stay alive even when has_mana_leech_source == false.
+    let ml_hybrid_alive: [i32; 3] = [15829i32, 36788i32, 51871i32]
+    for nid in ml_hybrid_alive {
+        assert !mask_has_raw(monk_bundle, dead_no_ml, nid)
     }
 }
