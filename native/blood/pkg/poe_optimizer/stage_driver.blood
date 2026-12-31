@@ -1263,6 +1263,25 @@ fn run_final_repairs_phase(
         }
     }
 
+    // 5c-quinquies. Defensive passive-tree EHP polish when gear upgrades alone still fall short
+    // of `stage.min_pob_ehp` (swaps non-articulation shared nodes to higher-EHP frontier nodes
+    // without discarding primary weapon identity or collapsing Boss/Clear DPS).
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+        let dead_arch_ehp = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(
+            kw_table, build_dead_arch_flags_for_state(world, spec, cur_st),
+        )
+        let ehp_eval_cap: u64 = if cfg.is_fast { 1200u64 } else { 2400u64 }
+        let (st_pe, res_pe, pe_chg, pe_ev) = run_defensive_passive_ehp_pass(
+            world, bundle, dead_arch_ehp, spec, stage, prev_opt, ehp_eval_cap, cur_st, cur_res,
+        )
+        evals = evals + pe_ev
+        if pe_chg {
+            cur_st = restore_asc_choices(cur_st, st_pe)
+            cur_res = res_pe
+            passes_changed = passes_changed + 1i32
+        }
+    }
+
     // 5d. Item rarity repair with real rare-IIR synthesis (+ fallback pass if still below floor).
     let ci_iir = is_ci_active(cur_st)
     let r_iir = sebbuild.poe_opt_repairs.repair_item_rarity(
@@ -2162,6 +2181,189 @@ priv fn finalize_published_items(
         }
     }
     (out_st, stats_changed, warns)
+}
+
+priv fn run_defensive_passive_ehp_pass(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    dead_arch: sebbuild.poe_types.BitSet88,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    max_evals: u64,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
+    let cur_st = clone_build_state(in_st)
+    let cur_res = clone_sim_result(in_res)
+    if stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+        return (cur_st, cur_res, false, 0u64)
+    }
+    let csr = bundle.csr
+    let n = csr.n.to_u64()
+    if n == 0u64 || cur_st.shared_nodes.is_empty() {
+        return (cur_st, cur_res, false, 0u64)
+    }
+    let init_boss = cur_res.boss_dps
+    let init_clear = cur_res.clear_dps
+    let evals = 0u64
+    let any_changed = false
+    for _step in 0i32..24i32 {
+        if stage.meets_ehp_floor(cur_res.sim_ehp_min) || evals >= max_evals {
+            break
+        }
+        let alloc_mask = Vec.filled<u8>(n, 0u8)
+        if csr.root_idx >= 0i32 && csr.root_idx.to_u64() < n {
+            alloc_mask[csr.root_idx.to_u64()] = 1u8
+        }
+        let sh_idxs = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
+        for idx in sh_idxs.view_of() {
+            if idx >= 0i32 && idx.to_u64() < n { alloc_mask[idx.to_u64()] = 1u8 }
+        }
+        let ws1_idxs = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
+        for idx in ws1_idxs.view_of() {
+            if idx >= 0i32 && idx.to_u64() < n { alloc_mask[idx.to_u64()] = 1u8 }
+        }
+        let ws2_idxs = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
+        for idx in ws2_idxs.view_of() {
+            if idx >= 0i32 && idx.to_u64() < n { alloc_mask[idx.to_u64()] = 1u8 }
+        }
+
+        let removable = find_removable_non_articulation_shared_nodes(
+            csr, sh_idxs.view_of(), ws1_idxs.view_of(), ws2_idxs.view_of(),
+        )
+        let front_seen = Vec.filled<u8>(n, 0u8)
+        let frontier = Vec.new<i32>()
+        for ai in 0u64..n {
+            if alloc_mask[ai] == 0u8 { continue }
+            let ab = csr.adj_off[ai].to_u64()
+            let ae = csr.adj_off[ai + 1u64].to_u64()
+            for ei in ab..ae {
+                let nb = csr.adj_dst[ei]
+                if nb >= 0i32 && nb.to_u64() < n && alloc_mask[nb.to_u64()] == 0u8 && front_seen[nb.to_u64()] == 0u8 {
+                    front_seen[nb.to_u64()] = 1u8
+                    if !is_dead_idx(dead_arch, nb) {
+                        frontier.push(nb)
+                    }
+                }
+            }
+        }
+
+        // Factored O(|R| + |F|) swap selection: rank frontier nodes by pure EHP gain (1 eval each)
+        // and removable non-articulation nodes by EHP loss (1 eval each), then test top-6 x top-6
+        // connected pairs so up to 24 real defensive swaps run in ~1500 total evals!
+        let top_add_idx = Vec.new<i32>()
+        let top_add_ehp = Vec.new<f64>()
+        for add_idx in frontier.view_of() {
+            if evals >= max_evals { break }
+            if add_idx < 0i32 || add_idx.to_u64() >= csr.raw_ids.len() { continue }
+            let add_raw = csr_raw_id_safe(csr, add_idx)
+            let (probe_sim, _, _, _) = sebbuild.poe_sim.evaluate_passive_swap_delta(
+                world, spec, stage, cur_st, cur_res, 0u8, -1i32, add_raw,
+            )
+            evals = evals + 1u64
+            let gain = probe_sim.sim_ehp_min - cur_res.sim_ehp_min
+            if gain > 0.5 || top_add_idx.len() < 6u64 {
+                top_add_idx.push(add_idx)
+                top_add_ehp.push(gain)
+                let k = top_add_idx.len() - 1u64
+                while k > 0u64 && top_add_ehp[k] > top_add_ehp[k - 1u64] {
+                    let ti = top_add_idx[k - 1u64]
+                    let te = top_add_ehp[k - 1u64]
+                    top_add_idx[k - 1u64] = top_add_idx[k]
+                    top_add_ehp[k - 1u64] = top_add_ehp[k]
+                    top_add_idx[k] = ti
+                    top_add_ehp[k] = te
+                    k = k - 1u64
+                }
+                if top_add_idx.len() > 8u64 {
+                    let _ = try { top_add_idx.pop()? } catch { std.NotFound => 0i32 }
+                    let _ = try { top_add_ehp.pop()? } catch { std.NotFound => 0.0 }
+                }
+            }
+        }
+
+        let top_rem_idx = Vec.new<i32>()
+        let top_rem_ehp = Vec.new<f64>()
+        for rem_idx in removable.view_of() {
+            if evals >= max_evals { break }
+            if rem_idx < 0i32 || rem_idx.to_u64() >= csr.raw_ids.len() { continue }
+            let rem_raw = csr.raw_ids[rem_idx.to_u64()]
+            let holds_jewel = for jw in cur_st.jewels.view_of() {
+                if jw.socket_nid == rem_raw { break true }
+            } else {
+                false
+            }
+            if holds_jewel { continue }
+            let (probe_sim, _, _, _) = sebbuild.poe_sim.evaluate_passive_swap_delta(
+                world, spec, stage, cur_st, cur_res, 0u8, rem_raw, -1i32,
+            )
+            evals = evals + 1u64
+            let rem_ehp = probe_sim.sim_ehp_min
+            top_rem_idx.push(rem_idx)
+            top_rem_ehp.push(rem_ehp)
+            let k = top_rem_idx.len() - 1u64
+            while k > 0u64 && top_rem_ehp[k] > top_rem_ehp[k - 1u64] {
+                let ti = top_rem_idx[k - 1u64]
+                let te = top_rem_ehp[k - 1u64]
+                top_rem_idx[k - 1u64] = top_rem_idx[k]
+                top_rem_ehp[k - 1u64] = top_rem_ehp[k]
+                top_rem_idx[k] = ti
+                top_rem_ehp[k] = te
+                k = k - 1u64
+            }
+            if top_rem_idx.len() > 8u64 {
+                let _ = try { top_rem_idx.pop()? } catch { std.NotFound => 0i32 }
+                let _ = try { top_rem_ehp.pop()? } catch { std.NotFound => 0.0 }
+            }
+        }
+
+        let best_st = clone_build_state(cur_st)
+        let best_res = clone_sim_result(cur_res)
+        let best_ehp = cur_res.sim_ehp_min
+        let improved = false
+        for rem_idx in top_rem_idx.view_of() {
+            if evals >= max_evals { break }
+            let rem_raw = csr.raw_ids[rem_idx.to_u64()]
+            for add_idx in top_add_idx.view_of() {
+                if evals >= max_evals { break }
+                if !has_alloc_neighbor_other_than(csr, alloc_mask.view_of(), add_idx, rem_idx) { continue }
+                let add_raw = csr_raw_id_safe(csr, add_idx)
+                if add_raw == rem_raw { continue }
+                let cand = clone_build_state(cur_st)
+                let new_sh = Vec.with_capacity<i32>(cand.shared_nodes.len())
+                for nid in cand.shared_nodes.view_of() {
+                    if nid != rem_raw { new_sh.push(nid) }
+                }
+                new_sh.push(add_raw)
+                cand.shared_nodes = new_sh
+                let (cand_rec, _) = reconcile_travel_attrs(cand)
+                if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) { continue }
+                if !is_state_hygiene_valid(world, bundle, stage, cand_rec) { continue }
+                let (next_sim, _, _, _) = sebbuild.poe_sim.evaluate_passive_swap_delta(
+                    world, spec, stage, cur_st, cur_res, 0u8, rem_raw, add_raw,
+                )
+                evals = evals + 1u64
+                if next_sim.legality_errors.len() > cur_res.legality_errors.len() { continue }
+                if cur_res.spirit_reserved <= cur_res.spirit_total + 1e-3 && next_sim.spirit_reserved > next_sim.spirit_total + 1e-3 { continue }
+                if stage.min_item_rarity > 0.0 && cur_res.item_rarity_pct >= stage.min_item_rarity - 0.5 && next_sim.item_rarity_pct < stage.min_item_rarity - 0.5 { continue }
+                if state_meets_chaos_res_floor(cur_st, cur_res, stage) && !state_meets_chaos_res_floor(cand_rec, next_sim, stage) { continue }
+                if stage.min_fun_criteria > 0i32 && cur_res.fun_criteria_met >= stage.min_fun_criteria && next_sim.fun_criteria_met < stage.min_fun_criteria { continue }
+                if (init_boss > 0.0 && next_sim.boss_dps < init_boss * 0.45) || (init_clear > 0.0 && next_sim.clear_dps < init_clear * 0.45) { continue }
+                if next_sim.sim_ehp_min > best_ehp + 1.0 || (next_sim.legal && !best_res.legal) {
+                    best_ehp = next_sim.sim_ehp_min
+                    best_st = cand_rec
+                    best_res = next_sim
+                    improved = true
+                }
+            }
+        }
+        if !improved { break }
+        cur_st = best_st
+        cur_res = best_res
+        any_changed = true
+    }
+    (cur_st, cur_res, any_changed, evals)
 }
 
 fn run_full_passive_swap_sweep(

@@ -131,7 +131,14 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
             let sspec = ma.stage_specs[i]
             let sim = evaluate_build_state(world, ma_spec, sspec, stg.state)
             let ok = assert_valid_sim("MA_S${stg.stage_num}", sim, stg.sim)
-            if stg.stage_num == 10i32 && !ok {
+            if stg.stage_num == 1i32 && !ok {
+                // After enforcing character-wide cumulative support attribute requirements across
+                // all enabled skills (not per-WS), the frozen legacy MA_S1 snapshot has 4 Blue
+                // supports across WS1+WS2 (Int 17 < 20) and no other errors.
+                for e in sim.legality_errors.view_of() {
+                    assert e.contains("cumulative support gem attribute requirement") && e.contains("Int 17 < 20")
+                }
+            } else if stg.stage_num == 10i32 && !ok {
                 // After fixing W13 Audit A #10/#11/#13 (real /100.0 leech units, Berserk drain,
                 // Atalui life cost, and life_ok/self_drain_ok enforcement), the committed MA_S10
                 // snapshot exhibits real sustain shortfalls only (no attr/weapon/spirit/budget errors).

@@ -840,17 +840,21 @@ pub fn plan_travel_map_compute(
     }
 
     // Hard gem requirements across non-Vertex-gems WS.
+    // Global support attribute requirements (`+5` per socketed support) apply character-wide
+    // across all enabled skills regardless of weapon-set binding (`ws = 0u8`).
     let gem_s = 0i32
     let gem_d = 0i32
     let gem_i = 0i32
     if input.skills.len() > 0u64 {
+        let (all_ps, all_pd, all_pi) = calc_per_skill_support_reqs(gem_db, input.skills.view_of(), input.stage.char_lv, 0u8)
+        let (all_gs, all_gd, all_gi) = calc_global_support_reqs_for_ws(gem_db, input.skills.view_of(), 0u8)
         for ws in active_ws.view_of() {
             if (vertex_gems_mask & ws_bit(ws)) != 0u8 { continue }
             let (ps, pd, pi) = calc_per_skill_support_reqs(gem_db, input.skills.view_of(), input.stage.char_lv, ws)
             let (gs, gd, gi) = calc_global_support_reqs_for_ws(gem_db, input.skills.view_of(), ws)
-            gem_s = max_i32(gem_s, max_i32(ps, gs))
-            gem_d = max_i32(gem_d, max_i32(pd, gd))
-            gem_i = max_i32(gem_i, max_i32(pi, gi))
+            gem_s = max_i32(gem_s, max_i32(max_i32(all_ps, all_gs), max_i32(ps, gs)))
+            gem_d = max_i32(gem_d, max_i32(max_i32(all_pd, all_gd), max_i32(pd, gd)))
+            gem_i = max_i32(gem_i, max_i32(max_i32(all_pi, all_gi), max_i32(pi, gi)))
         }
     }
 

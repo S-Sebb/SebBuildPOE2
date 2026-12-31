@@ -375,6 +375,51 @@ pub fn step_utility_casts_session(
         }
     }
 
+    // 1b. Rending Dash active opener in Clear/Expedition when primary requires Frenzy Charges
+    // and player has 0 Frenzy Charges (`Rending_Dash.txt`: Sword Melee AoE Travel attack with
+    // Culling Strike — Normal <=35%, Magic <=20% checked before hit per `Keywords.txt:214-217`,
+    // granting 1 Frenzy Charge per Normal/Magic enemy killed).
+    if !is_boss
+        && st.util.has_rd_sword
+        && st.util.rd_hit_dmg > 0.0
+        && st.util.primary_req_fc > 0i32
+        && st.frenzy < st.util.primary_req_fc
+        && t >= st.util.next_rd_frenzy_t - 1e-9
+    {
+        let rd_dt: f64 = std.f64.max(0.20, st.util.rd_atk_time_s)
+        let cull_frac: f64 = if st.scenario.is_expedition() { 0.20 } else { 0.35 }
+        let culled: bool = cfg.monster_base_life > 0.0 && st.mob_hp <= cull_frac * cfg.monster_base_life
+        let dealt: f64 = if culled {
+            std.f64.max(st.util.rd_hit_dmg, st.mob_hp)
+        } else {
+            st.util.rd_hit_dmg
+        }
+        st.total_direct_dmg = st.total_direct_dmg + dealt
+        st.mob_hp = st.mob_hp - dealt
+        let killed: bool = culled || st.mob_hp <= 0.0
+        if killed {
+            st.packs_killed = st.packs_killed + 1i32
+            st.mob_hp = cfg.monster_base_life
+            st.mob_bl = 0.0
+            st.mob_decay = 0.0
+            let t_death: f64 = std.f64.min(cfg.dur_s, t + rd_dt)
+            session.clear_target_ailments(t_death)
+            st.last_pack_kill_t = t_death
+            let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
+        }
+        st.util.next_rd_frenzy_t = t + std.f64.max(rd_dt, st.util.rd_cd_s)
+        return finish_utility_cast_session(
+            mut st,
+            cfg,
+            mut session,
+            rd_dt,
+            st.util.rd_mana_cost,
+            0.0,
+            false,
+            false,
+        )
+    }
+
     // 2. Self-cast / meta-triggered Curses.
     let cc: i32 = st.util.curse_count
     for ci in 0i32..cc {

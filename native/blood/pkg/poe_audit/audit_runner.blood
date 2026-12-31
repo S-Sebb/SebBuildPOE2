@@ -2933,6 +2933,8 @@ fn compute_single_ws_metrics(
     let flat_es: f64 = 0.0
     let inc_es_pct: f64 = 0.0
     let has_eb = false
+    let has_vaal_pact = false
+    let has_life_leech_rec = false
     let es_per_body_ev_div: f64 = 0.0
     let es_per_helm_ar_div: f64 = 0.0
     let has_life_rec = false
@@ -2944,6 +2946,8 @@ fn compute_single_ws_metrics(
     for nid in ws_nodes {
         if nid == sebbuild.poe_types.KS_ELDRITCH_BATTERY {
             has_eb = true
+        } else if nid == 33369i32 {
+            has_vaal_pact = true
         }
     }
     if res.has_tree {
@@ -3064,7 +3068,7 @@ fn compute_single_ws_metrics(
             else if sd.id == sebbuild.poe_types.STAT_INC_ELE_RES_PCT { inc_ele_res_pct = inc_ele_res_pct + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_LIFE_REGEN_FLAT && sd.val > 0.0 { has_life_rec = true }
             else if sd.id == sebbuild.poe_types.STAT_LIFE_REGEN_PCT && sd.val > 0.0 { has_life_rec = true }
-            else if sd.id == sebbuild.poe_types.STAT_PHYS_LIFE_LEECH && sd.val > 0.0 { has_life_rec = true }
+            else if sd.id == sebbuild.poe_types.STAT_PHYS_LIFE_LEECH && sd.val > 0.0 { has_life_rec = true; has_life_leech_rec = true }
             else if sd.id == sebbuild.poe_types.STAT_LIFE_REGEN_TO_ES && sd.val > 0.0 { life_regen_to_es = true }
             else if sd.id == sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN && sd.val > 0.0 { has_zealots_oath = true }
             else if sd.id == sebbuild.poe_types.STAT_EX_NO_LIFE_REGEN_FLAG && sd.val > 0.0 { no_life_regen = true }
@@ -3107,7 +3111,7 @@ fn compute_single_ws_metrics(
             } else if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { max_f = max_f + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES { max_c = max_c + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES { max_l = max_l + sd.val }
-            else if sd.id == sebbuild.poe_types.STAT_PHYS_LIFE_LEECH && sd.val > 0.0 { has_life_rec = true }
+            else if sd.id == sebbuild.poe_types.STAT_PHYS_LIFE_LEECH && sd.val > 0.0 { has_life_rec = true; has_life_leech_rec = true }
             else if sd.id == sebbuild.poe_types.STAT_LIFE_REGEN_PCT && sd.val > 0.0 { has_life_rec = true }
         }
     }
@@ -3131,12 +3135,15 @@ fn compute_single_ws_metrics(
         if sk_ws_ok {
             let sk_low = sebbuild.poe_export_core.ascii_lower_str(sk.name)
             if sk_low == "ghost dance" { has_es_rec = true }
-            if sk_low == "time of need" { has_life_rec = true }
+            if sk_low == "time of need" && !has_vaal_pact { has_life_rec = true }
             for sn in sk.supports {
                 let sn_low = sebbuild.poe_export_core.ascii_lower_str(sn.trim())
                 if sn_low == "vitality i" || sn_low == "vitality ii" {
-                    if !no_life_regen { has_life_rec = true }
+                    if !no_life_regen && !has_vaal_pact { has_life_rec = true }
                     if life_regen_to_es || has_zealots_oath { has_es_rec = true }
+                } else if sn_low == "life leech i" || sn_low == "life leech ii" || sn_low == "life leech iii" {
+                    has_life_rec = true
+                    has_life_leech_rec = true
                 }
             }
         }
@@ -3210,7 +3217,8 @@ fn compute_single_ws_metrics(
     if max_c > 90.0 { max_c = 90.0 }
     if max_l > 90.0 { max_l = 90.0 }
 
-    (min_margin, has_es_rec, has_life_rec || has_es_rec, r_fire - max_f, r_cold - max_c, r_light - max_l, max_es)
+    let eff_has_life_rec = if has_vaal_pact { has_life_leech_rec } else { has_life_rec }
+    (min_margin, has_es_rec, eff_has_life_rec || has_es_rec, r_fire - max_f, r_cold - max_c, r_light - max_l, max_es)
 }
 
 fn compute_stage_ws_metrics(

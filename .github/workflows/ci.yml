@@ -60,6 +60,7 @@ jobs:
           echo "$SIM_JSON" | jq -e '
             def pos_finite: (type == "number") and isfinite and (. > 0);
             def sustain_only_err: test("^(Boss|Clear) timeline has [1-9][0-9]* OOM events$|^(Boss|Clear|Expedition) timeline fails life/self-drain sustain$");
+            def ma_s1_support_attr_err: test("^Weapon Set [12]: cumulative support gem attribute requirement \\(2R/1G/4B x 5\\) unmet \\(Int 17 < 20\\)$");
             (.builds | map(.build_id) | sort) == ["chayula_dagger", "maa_sword"]
             and ([.builds[] | select((.stages | map(.stage_num) | sort) != [1,2,3,4,5,6,7,8,9,10])] | length) == 0
             and ([.builds[].stages[]] | length) == 20
@@ -71,9 +72,10 @@ jobs:
             )] | length) == 0
             and ([.builds[] | .build_id as $bid | .stages[] | select(
               .legal != true and (
-                ($bid != "maa_sword" or .stage_num != 10)
+                ($bid != "maa_sword" or (.stage_num != 1 and .stage_num != 10))
                 or ((.legality_errors // []) | length) == 0
-                or ([(.legality_errors // [])[] | select(sustain_only_err | not)] | length) > 0
+                or (.stage_num == 10 and ([(.legality_errors // [])[] | select(sustain_only_err | not)] | length) > 0)
+                or (.stage_num == 1 and ([(.legality_errors // [])[] | select(ma_s1_support_attr_err | not)] | length) > 0)
               )
             )] | length) == 0
           ' > /dev/null

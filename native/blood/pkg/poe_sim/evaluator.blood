@@ -2396,7 +2396,20 @@ pub struct TimelineRunFlags {
     pub has_volatility: bool = false,
     pub has_shroud: bool = false,
     pub has_engage_ws3: bool = false,
+    pub engage_parry_capable: bool = false,
+    pub engage_keeps_parried: bool = false,
+    pub engage_dual_wield: bool = false,
+    pub engage_eff_gem_lv: i32 = 1i32,
+    pub engage_mana_cost: f64 = 0.0,
+    pub engage_cd_s: f64 = 0.0,
+    pub engage_extra_fc_pct: f64 = 0.0,
+    pub parried_extra_s: f64 = 0.0,
     pub has_rending_dash: bool = false,
+    pub rd_gem_lv: i32 = 20i32,
+    pub rd_cd_s: f64 = 4.1,
+    pub rd_mana_cost: f64 = 0.0,
+    pub rd_extra_fc_pct: f64 = 0.0,
+    pub rd_dmg_mult_vs_primary: f64 = 0.80,
     pub has_slicing_winds: bool = false,
     pub has_botb: bool = false,
     pub has_blade_conduit: bool = false,
@@ -2530,10 +2543,13 @@ priv fn scan_timeline_run_flags_for_ws(
             break
         }
     }
-    // Audit A #24: Filter enabled skills strictly by active weapon set mask!
+    // Audit A #24: Filter enabled skills strictly by active weapon set mask,
+    // except WS3 cross-set weapon-swap `Engage` when Manifold Master (50042) is allocated.
+    let has_manifold_master = has_allocated_node_for_ws(state, ws, 50042i32)
     for sk in state.skills.view_of() {
-        if !sk.enabled || (sk.weapon_sets_mask & ws_bit) == 0u8 { continue }
         let sn = sebbuild.poe_types.norm_key(sk.name)
+        let is_ws3_engage_swap = sk.enabled && sn == "engage" && has_manifold_master && (sk.weapon_sets_mask & 4u8) != 0u8
+        if !sk.enabled || ((sk.weapon_sets_mask & ws_bit) == 0u8 && !is_ws3_engage_swap) { continue }
         let eff_lv: i32 = sk.gem_lv + prism_bonus_for_skill(prism_bonuses, sk.name)
         let sup_inc_dur: f64 = 0.0
         let sup_more_dur: f64 = 1.0
@@ -2542,6 +2558,7 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_cost_mult: f64 = 1.0
         let sup_has_diallas: bool = false
         let sup_has_eternal_mark: bool = false
+        let sup_extra_fc_pct: f64 = 0.0
         let sup_banner_glory_m: f64 = 1.0
         let sup_rem_pickup: f64 = 0.0
         let sup_rem_eff: f64 = 0.0
@@ -2551,6 +2568,9 @@ priv fn scan_timeline_run_flags_for_ws(
             if supk.contains("volatility") { rf.has_volatility = true }
             if supk == "dialla's desire" { sup_has_diallas = true }
             if supk == "eternal mark" { sup_has_eternal_mark = true }
+            if supk == "charge profusion i" || supk == "charge profusion ii" {
+                sup_extra_fc_pct = sup_extra_fc_pct + 30.0
+            }
             let matched_sup_glory: bool = false
             let matched_sup_rem: bool = false
             let matched_sup_more_dur: bool = false
@@ -2729,9 +2749,66 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "shroud" {
             rf.has_shroud = true
         } else if sn == "engage" {
+            // Priority-1 `Greentusk.txt:54-62` & `Engage.txt:44-60`:
+            // Off-hand Greentusk applies Parried on Engage hit; Main-hand Greentusk keeps Parried
+            // and counts hits as Consuming Parried (granting 1/2/3 Frenzy Charges at lv 1/8/16+).
+            let eng_mh_slot: sebbuild.poe_types.ItemSlot = if is_ws3_engage_swap {
+                .Weapon3
+            } else if ws == 2u8 {
+                .Weapon2
+            } else if ws == 3u8 {
+                .Weapon3
+            } else {
+                .Weapon1
+            }
+            let eng_oh_slot: sebbuild.poe_types.ItemSlot = if is_ws3_engage_swap {
+                .Offhand3
+            } else if ws == 2u8 {
+                .Offhand2
+            } else if ws == 3u8 {
+                .Offhand3
+            } else {
+                .Offhand1
+            }
+            let mh_present = false
+            let oh_present = false
+            let mh_greentusk = false
+            let oh_greentusk = false
+            let gt_extra_s: f64 = 0.0
+            for it in state.items.view_of() {
+                if it.slot == eng_mh_slot {
+                    mh_present = true
+                    if sebbuild.poe_types.norm_key(it.name) == "greentusk" {
+                        mh_greentusk = true
+                        gt_extra_s = gt_extra_s + 1.0
+                    }
+                } else if it.slot == eng_oh_slot {
+                    oh_present = true
+                    if sebbuild.poe_types.norm_key(it.name) == "greentusk" {
+                        oh_greentusk = true
+                        gt_extra_s = gt_extra_s + 1.0
+                    }
+                }
+            }
             rf.has_engage_ws3 = true
+            rf.engage_parry_capable = oh_greentusk
+            rf.engage_keeps_parried = mh_greentusk
+            rf.engage_dual_wield = mh_present && oh_present
+            rf.engage_eff_gem_lv = eff_lv
+            rf.engage_mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 1i32, 10.0, 69.0)
+            rf.engage_cd_s = 0.0
+            rf.engage_extra_fc_pct = sup_extra_fc_pct
+            rf.parried_extra_s = gt_extra_s
         } else if sn == "rending dash" {
+            // Priority-1 `Rending_Dash.txt:46-145`: Cooldown 4.90-4.10s, Cost 23-92 Mana,
+            // Attack Damage 86-217% of base (Lv 5-20), Culling Strike + 1 Frenzy Charge per Normal/Magic kill.
             rf.has_rending_dash = true
+            rf.rd_gem_lv = eff_lv
+            rf.rd_cd_s = interp_skill_val(eff_lv, 5i32, 20i32, 4.90, 4.10) / util_cdr_rate
+            rf.rd_mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 5i32, 23.0, 92.0)
+            rf.rd_extra_fc_pct = sup_extra_fc_pct
+            let rd_ad_pct = interp_skill_val(eff_lv, 5i32, 20i32, 86.0, 217.0)
+            rf.rd_dmg_mult_vs_primary = std.f64.max(0.25, rd_ad_pct / 265.0)
         } else if sn == "slicing winds" {
             rf.has_slicing_winds = true
         } else if sn == "blades of the blackguard" {
@@ -3080,13 +3157,26 @@ priv fn build_utility_state(
         u.has_shroud = true
         u.shroud_has_conceal = true
     }
-    if rf.has_engage_ws3 && is_boss {
+    if rf.has_engage_ws3 && (is_boss || (rf.engage_parry_capable && rf.engage_dual_wield)) {
         u.has_engage_ws3 = true
+        u.engage_parry_capable = rf.engage_parry_capable
+        u.engage_keeps_parried = rf.engage_keeps_parried
+        u.engage_dual_wield = rf.engage_dual_wield
+        u.engage_eff_gem_lv = rf.engage_eff_gem_lv
         u.engage_hit_dmg = primary_avg_hit * 0.65
         u.engage_atk_time_s = std.f64.max(0.25, primary_atk_time)
+        u.engage_mana_cost = rf.engage_mana_cost
+        u.engage_cd_s = rf.engage_cd_s
+        u.engage_extra_fc_pct = rf.engage_extra_fc_pct
+        u.parried_extra_s = rf.parried_extra_s
     }
     if rf.has_rending_dash {
         u.has_rd_sword = true
+        u.rd_cd_s = rf.rd_cd_s
+        u.rd_extra_fc_pct = rf.rd_extra_fc_pct
+        u.rd_mana_cost = rf.rd_mana_cost
+        u.rd_atk_time_s = std.f64.max(0.30, primary_atk_time / 0.90)
+        u.rd_hit_dmg = std.f64.max(0.0, primary_avg_hit * rf.rd_dmg_mult_vs_primary)
     }
     if rf.has_slicing_winds {
         u.has_sw = true
@@ -3735,6 +3825,9 @@ priv fn run_template_timeline_impl(
         rflags.has_hot && !is_boss, hot_ind_l, hot_ind_t,
     )
     let util = build_utility_state(rflags, is_boss, base_hb.total_post_mit, base_hb.attack_time_s, skill_dur_mult)
+    if sk_low == "eviscerate" {
+        util.primary_req_fc = 1i32
+    }
     if rflags.has_infernal_cry && !is_boss {
         util.ic_combust_base_hit_dmg = build_infernal_cry_combust_hit(ws_stats, enemy, tpl_eff, rflags.ic_gem_lv)
         util.ic_corpse_power = if scenario.is_expedition() { 2.0 } else { 1.0 }
@@ -4780,7 +4873,7 @@ priv fn collect_legality_errors_full(
         let support_reqs = Vec.new<sebbuild.poe_validators.SupportGemRequirement>()
         if !vertex_gems {
             for sk in state.skills.view_of() {
-                if !sk.enabled || (sk.weapon_sets_mask & ws_bit) == 0u8 { continue }
+                if !sk.enabled { continue }
                 let eff_lv: i32 = sk.gem_lv + prism_bonus_for_skill(prism_bonuses, sk.name)
                 match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
                     .Some(sid) => {
