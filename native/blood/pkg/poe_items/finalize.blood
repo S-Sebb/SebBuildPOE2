@@ -454,8 +454,9 @@ fn augment_slot_compatible(aug_slot: str, item_class: str, add_mask: u16) -> boo
         return false
     }
     if is_armour_subslot(st) {
-        if st == "armour" && is_armour_class(item_class) { return true }
-        if (st == "body" || st == "body armour") && (item_class == "Body Armours" || (add_mask & ADD_SLOT_BODY) != 0u16) { return true }
+        let has_add_armour = (add_mask & (ADD_SLOT_BODY | ADD_SLOT_HELMET | ADD_SLOT_GLOVES | ADD_SLOT_BOOTS | ADD_SLOT_SHIELD | ADD_SLOT_FOCUS)) != 0u16
+        if st == "armour" && (is_armour_class(item_class) || has_add_armour) { return true }
+        if (st == "body" || st == "body armour" || st == "body_armour") && (item_class == "Body Armours" || (add_mask & ADD_SLOT_BODY) != 0u16) { return true }
         if st == "helmet" && (item_class == "Helmets" || (add_mask & ADD_SLOT_HELMET) != 0u16) { return true }
         if st == "gloves" && (item_class == "Gloves" || (add_mask & ADD_SLOT_GLOVES) != 0u16) { return true }
         if st == "boots" && (item_class == "Boots" || (add_mask & ADD_SLOT_BOOTS) != 0u16) { return true }
