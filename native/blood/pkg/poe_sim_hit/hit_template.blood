@@ -218,6 +218,13 @@ pub struct TemplateBuildOptions {
     pub is_slam_skill: bool = false,
     pub is_aura_skill: bool = false,
     pub is_corrupted_gem: bool = false,
+    // Dauntless stationary ramp, Burgeon channel ramp, and Momentum moving bonus.
+    pub dauntless_req_s: f64 = 0.0,
+    pub dauntless_per_step: f64 = 0.0,
+    pub dauntless_cap: f64 = 0.0,
+    pub burgeon_per_s: f64 = 0.0,
+    pub burgeon_cap: f64 = 0.0,
+    pub momentum_more: f64 = 1.0,
 }
 
 pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
@@ -342,6 +349,12 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         is_slam_skill: false,
         is_aura_skill: false,
         is_corrupted_gem: false,
+        dauntless_req_s: 0.0,
+        dauntless_per_step: 0.0,
+        dauntless_cap: 0.0,
+        burgeon_per_s: 0.0,
+        burgeon_cap: 0.0,
+        momentum_more: 1.0,
     }
 }
 
@@ -512,6 +525,12 @@ pub struct SkillHitTemplate {
     pub has_medved: bool,
 
     // Dynamic bonus slopes / conditional additive buckets
+    pub dauntless_req_s: f64,
+    pub dauntless_per_step: f64,
+    pub dauntless_cap: f64,
+    pub burgeon_per_s: f64,
+    pub burgeon_cap: f64,
+    pub momentum_more: f64,
     pub karui_pct: f64,
     pub atalui_rate: f64,
     pub atalui_cap: f64,
@@ -1056,7 +1075,11 @@ pub fn build_skill_hit_template_with_opts(
     let extra_ignite_m: f64 = std.f64.max(0.0, opts.extra_more_ignite_mag)
 
     let cost_mult: f64 = 1.0
+    let sup_more_base_dmg: f64 = opts.extra_more_damage_mult * extra_hit_m
     let sup_more_dmg: f64 = opts.extra_more_damage_mult * extra_hit_m
+    let sup_more_ele: f64 = 1.0
+    let sup_more_phys: f64 = 1.0
+    let sup_more_chaos: f64 = 1.0
     let sup_more_as: f64 = opts.extra_more_attack_speed_mult * extra_as_m
     let sup_more_ailment_mag: f64 = 1.0
     let sup_more_crit: f64 = 1.0
@@ -1072,15 +1095,43 @@ pub fn build_skill_hit_template_with_opts(
         }
         let md: f64 = if se.more_damage != 0.0 { se.more_damage } else { 1.0 }
         let mhd: f64 = if se.more_hit_damage != 0.0 { se.more_hit_damage } else { 1.0 }
+        sup_more_base_dmg = sup_more_base_dmg * md * mhd
         sup_more_dmg = sup_more_dmg * md * mhd
+        if skill.is_aoe {
+            let m_area: f64 = if se.more_area_dmg != 0.0 { se.more_area_dmg } else { 1.0 }
+            sup_more_base_dmg = sup_more_base_dmg * m_area
+            sup_more_dmg = sup_more_dmg * m_area
+        }
+        if skill.is_melee {
+            let m_melee: f64 = if se.more_melee_dmg != 0.0 { se.more_melee_dmg } else { 1.0 }
+            sup_more_dmg = sup_more_dmg * m_melee
+        }
+        if skill.is_attack && skill.is_melee && se.close_combat_max_more > 0.0 {
+            sup_more_dmg = sup_more_dmg * (1.0 + se.close_combat_max_more)
+        }
+        let m_ele: f64 = if se.more_ele_dmg != 0.0 { se.more_ele_dmg } else { 1.0 }
+        sup_more_ele = sup_more_ele * m_ele
+        let m_phys: f64 = if se.more_phys_dmg != 0.0 { se.more_phys_dmg } else { 1.0 }
+        sup_more_phys = sup_more_phys * m_phys
+        let m_chaos: f64 = if se.more_chaos_dmg != 0.0 { se.more_chaos_dmg } else { 1.0 }
+        sup_more_chaos = sup_more_chaos * m_chaos
         let mad: f64 = if se.more_ailment_damage != 0.0 { se.more_ailment_damage } else { 1.0 }
         sup_more_ailment_mag = sup_more_ailment_mag * mad
+        let m_pois: f64 = if se.more_poison_mag != 0.0 { se.more_poison_mag } else { 1.0 }
+        extra_poison_m = extra_poison_m * m_pois
+        let m_bleed: f64 = if se.more_bleed_mag != 0.0 { se.more_bleed_mag } else { 1.0 }
+        extra_bleed_m = extra_bleed_m * m_bleed
+        let m_ign: f64 = if se.more_ignite_mag != 0.0 { se.more_ignite_mag } else { 1.0 }
+        extra_ignite_m = extra_ignite_m * m_ign
         let mspd: f64 = if skill.is_spell && !skill.is_attack {
             if se.more_cast_speed != 0.0 { se.more_cast_speed } else { 1.0 }
         } else {
             if se.more_attack_speed != 0.0 { se.more_attack_speed } else { 1.0 }
         }
         sup_more_as = sup_more_as * mspd
+        if se.hit_and_run_more_speed > 0.0 {
+            sup_more_as = sup_more_as * (1.0 + se.hit_and_run_more_speed)
+        }
         let mcc: f64 = if se.more_crit_chance != 0.0 { se.more_crit_chance } else { 1.0 }
         sup_more_crit = sup_more_crit * mcc
         let mcd: f64 = if se.more_crit_damage != 0.0 { se.more_crit_damage } else { 1.0 }
@@ -1088,6 +1139,10 @@ pub fn build_skill_hit_template_with_opts(
         sup_inc_dmg = sup_inc_dmg + se.inc_damage
         if skill.is_attack {
             sup_inc_as = sup_inc_as + se.inc_attack_speed
+            // `sim.py:5478`: Crescendo II non-final strike AS amortized across 2 of 3 combo strikes.
+            if (skill.is_melee || opts.is_strike_skill) && se.crescendo_non_final_inc_as > 0.0 {
+                sup_inc_as = sup_inc_as + se.crescendo_non_final_inc_as * (2.0 / 3.0)
+            }
         }
         sup_flat_crit = sup_flat_crit + se.flat_crit_chance
         for dst in 0u64..5u64 {
@@ -1321,11 +1376,11 @@ pub fn build_skill_hit_template_with_opts(
     }
 
     let base_more_by_type: [f64; 5] = [
-        if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT) / 100.0) } else { 1.0 },
-        opts.extra_more_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_FIRE_DMG_PCT) / 100.0) } else { 1.0 }),
-        opts.extra_more_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_COLD_DMG_PCT) / 100.0) } else { 1.0 }),
-        opts.extra_more_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_LIGHT_DMG_PCT) / 100.0) } else { 1.0 }),
-        if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_CHAOS_DMG_PCT) / 100.0) } else { 1.0 },
+        sup_more_phys * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT) / 100.0) } else { 1.0 }),
+        sup_more_ele * opts.extra_more_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_FIRE_DMG_PCT) / 100.0) } else { 1.0 }),
+        sup_more_ele * opts.extra_more_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_COLD_DMG_PCT) / 100.0) } else { 1.0 }),
+        sup_more_ele * opts.extra_more_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_LIGHT_DMG_PCT) / 100.0) } else { 1.0 }),
+        sup_more_chaos * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_CHAOS_DMG_PCT) / 100.0) } else { 1.0 }),
     ]
 
     // Speed & attack/cast time.
@@ -1518,7 +1573,7 @@ pub fn build_skill_hit_template_with_opts(
             + sb.get(sebbuild.poe_types.STAT_INC_PROJECTILE)
             + lg_boss_inc
         ) / 100.0 + sup_inc_dmg
-        lundara_base_more = sup_more_dmg
+        lundara_base_more = sup_more_base_dmg * (if has_aof { sup_more_ele } else { sup_more_phys })
         // Fixed 7.0% base crit across Lv1-40 (`sim.py:6633`, `sup_int.lua:10923-11051`).
         lundara_cc = if has_rt || opts.sup_cannot_crit {
             0.0
@@ -1768,6 +1823,12 @@ pub fn build_skill_hit_template_with_opts(
         has_bhatair: opts.has_bhatair,
         has_garukhan: opts.has_garukhan,
         has_medved: opts.has_medved,
+        dauntless_req_s: opts.dauntless_req_s,
+        dauntless_per_step: opts.dauntless_per_step,
+        dauntless_cap: opts.dauntless_cap,
+        burgeon_per_s: if skill.is_channelled { opts.burgeon_per_s } else { 0.0 },
+        burgeon_cap: if skill.is_channelled { opts.burgeon_cap } else { 0.0 },
+        momentum_more: opts.momentum_more,
         karui_pct: opts.karui_pct,
         atalui_rate: opts.atalui_rate,
         atalui_cap: opts.atalui_cap,

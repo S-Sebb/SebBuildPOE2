@@ -545,6 +545,9 @@ pub fn shortlist_supports(
 // ---------------------------------------------------------------------------
 
 /// Greedily add legal, objective-improving supports to primary boss/clear skills.
+/// Mirrors W21 #12 (`optimize_secondary_skill_supports`): when the incoming state is
+/// illegal, still fills supports by accepting candidates that become legal, reduce
+/// legality error count, or strictly improve objective without worsening violations.
 pub fn fill_primary_supports(
     state: sebbuild.poe_types.BuildState,
     stage: sebbuild.poe_types.StageSpec,
@@ -555,10 +558,11 @@ pub fn fill_primary_supports(
     let cur_st = clone_build_state(state)
     let cur_res = eval_fn(clone_build_state(cur_st))
     let max_sups: i32 = if stage.max_links > 1i32 { stage.max_links - 1i32 } else { 0i32 }
-    if !cur_res.legal || max_sups <= 0i32 {
+    if max_sups <= 0i32 {
         return (cur_st, cur_res)
     }
     let min_fun: i32 = stage.min_fun_criteria
+    let incoming_legal: bool = cur_res.legal
     let all_ids: Vec<u16> = []
     for si in 0u64..db.supports.len() {
         all_ids.push(db.supports[si].id)
@@ -615,7 +619,7 @@ pub fn fill_primary_supports(
                 let cand = clone_build_state_skills(cur_st, next_skills.view_of())
                 let r_c = eval_fn(clone_build_state(cand))
                 let cmp_res = if has_best { best_res } else { cur_res }
-                if r_c.legal && is_strictly_better(r_c, cmp_res, 1e-5, min_fun) {
+                if accept_secondary_cand(r_c, cmp_res, incoming_legal, min_fun) {
                     best_st = cand
                     best_res = r_c
                     has_best = true
@@ -624,6 +628,7 @@ pub fn fill_primary_supports(
             if !has_best { break }
             cur_st = best_st
             cur_res = best_res
+            if cur_res.legal { incoming_legal = true }
         }
     }
     (cur_st, cur_res)

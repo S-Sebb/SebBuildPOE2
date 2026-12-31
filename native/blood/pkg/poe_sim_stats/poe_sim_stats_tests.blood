@@ -551,3 +551,68 @@ test "W4-09: life_on_kill tree STAT_LIFE_ON_KILL is % max Life vs gear flat" {
     assert approx(out.stats.get(sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT), 6.0, 1e-9)
     assert approx(out.stats.get(EX_LIFE_ON_KILL_PCT_OUT), 6.0, 1e-9)
 }
+
+test "W6-07: The Fall of the Axe Onslaught Charm gives +8% MS on WS1 and 0% on WS2" {
+    let body = mk_item(.Body, .Rare, "Plate Mail", "Full Plate")
+    body.local.ms_pen = -4.0
+    let boots = mk_item(.Boots, .Rare, "Greaves", "Greaves")
+    boots.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MOVE_SPEED, val: 47.0 },
+    ]
+    let charm = mk_item(.Charm1, .Unique, "The Fall of the Axe", "Onslaught Charm")
+    let tree_d: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MOVE_SPEED, val: 3.0 },
+    ]
+    let state = mk_state("Warrior", 10i32, 80i32, [], [], [body, boots, charm])
+    let ws1 = resolve_ws_stats(state, 1u8, tree_d, [], [], [])
+    let ws2 = resolve_ws_stats(state, 2u8, tree_d, [], [], [])
+    // WS1: (1 - 0.04) * (1 + 0.47 + 0.03 + 0.08) - 1 = 0.5168 -> 51.68%
+    assert approx(ws1.move_speed_pct, 51.68, 1e-6)
+    // WS2: (1 - 0.04) * (1 + 0.47 + 0.03 + 0.00) - 1 = 0.4400 -> 44.00%
+    assert approx(ws2.move_speed_pct, 44.00, 1e-6)
+}
+
+test "W6-07: campaign tattoos apply once with non-overlapping camp_deltas" {
+    let state = mk_state("Warrior", 10i32, 80i32, [], [], [])
+    state.campaign_choices.tattoo_ngamahu = .Attr
+    state.campaign_choices.tattoo_tasalio = .Res
+    state.campaign_choices.tattoo_hinekora = .Attr
+    let camp_d: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: EX_ACT_NUM_OVERRIDE, val: 6.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHARM_DURATION_INC, val: 10.0 },
+    ]
+    let out = resolve_ws_stats(state, 1u8, [], [], camp_d, [])
+    // Warrior base attrs: str=15, dex=7, int=7. Tattoos add +5 str and +5 dex exactly once.
+    assert approx(out.str_val, 20.0, 1e-9)
+    assert approx(out.dex_val, 12.0, 1e-9)
+    assert approx(out.int_val, 7.0, 1e-9)
+    // Act 6 penalty = -50; cold reward = 10 base + 5 Tasalio tattoo = 15 -> -35.0%
+    assert approx(out.res[2], -35.0, 1e-9)
+}
+
+test "W6-07: Heroic Tragedy Vorana without conquered keystone keeps has_bst false" {
+    let body = mk_item(.Body, .Rare, "Hybrid Body", "Silk Plate")
+    body.local.es = 100.0
+    let td: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 85.0 },
+    ]
+    let s_base = mk_state("Warrior", 10i32, 80i32, [], [], [body.clone()])
+    let ob = resolve_ws_stats(s_base, 1u8, td, [], [], [])
+
+    let s_vorana_no_ks = mk_state("Warrior", 10i32, 80i32, [], [], [body])
+    s_vorana_no_ks.jewels = [
+        sebbuild.poe_types.JewelRecord {
+            kind: .HeroicTragedy,
+            socket_nid: 32763i32,
+            name: "Heroic Tragedy Vorana",
+            base_name: "Timeless Jewel",
+            leader: "Vorana",
+            keystone_name: "",
+            seed: 779i32,
+        },
+    ]
+    let o_vor = resolve_ws_stats(s_vorana_no_ks, 1u8, td, [], [], [])
+    // Without a conquered keystone in radius, Str->Life and ES match baseline (has_bst == false).
+    assert approx(o_vor.max_life, ob.max_life, 1e-6)
+    assert approx(o_vor.max_es, ob.max_es, 1e-6)
+}

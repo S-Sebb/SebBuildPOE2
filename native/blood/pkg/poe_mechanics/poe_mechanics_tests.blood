@@ -241,6 +241,19 @@ test "campaign choices rewards xml and localized guides" {
     assert rew.net_chaos_res_pct == 0i32
     assert rew.inc_global_defences_pct == 30i32
 
+    // Per-act campaign Spirit parity (`sim.py:17233`):
+    // Acts 1-2 -> 30, Acts 3-4 -> 60, Acts 5-6 & Endgame (.None) -> 100.
+    let no_boons = ExpeditionBoons {}
+    assert resolve_campaign_rewards(cc, no_boons, .Some(1i32)).spirit == 30i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(2i32)).spirit == 30i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(3i32)).spirit == 60i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(4i32)).spirit == 60i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(5i32)).spirit == 100i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(6i32)).spirit == 100i32
+    assert resolve_campaign_rewards(cc, no_boons, .None).spirit == 100i32
+    let uhtred_boon = ExpeditionBoons { uhtred: true }
+    assert resolve_campaign_rewards(cc, uhtred_boon, .None).spirit == 110i32
+
     let inputs = format_campaign_choices_pob2_inputs(cc)
     assert inputs[0].0 == "questAct 2Valley of the TitansMedallion"
     assert restore_pob2_quest_multiline_entities("a&#10;&#09;b") == "a\n\tb"

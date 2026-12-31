@@ -2467,12 +2467,22 @@ fn parse_clause(
     if contains_word(sl, "armour") && contains_sub(sl, "while surrounded") && !contains_word(sl, "evasion") {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_ARMOUR_WHILE_SURROUNDED, v); return 0i32 }, .None => {} }
     }
+    // Conditional Low Life Armour / Evasion / ES (e.g. 32354 Defiance: 80% inc Armour/EV on Low Life).
+    // Matches Python tree_parser.py:2922-2936 (bucket="conditionals", explicitly unmodeled in passive_stat_bridge.py:844).
+    if (contains_sub(sl, "when on low life") || contains_sub(sl, "while on low life")) &&
+       (contains_word(sl, "armour") || contains_word(sl, "evasion") || contains_sub(sl, "energy shield")) {
+        match extract_first_num(sl) {
+            .Some(_) => { return 0i32 }
+            .None => {}
+        }
+    }
     // Generic unconditional Armour / Evasion / ES
     if (contains_word(sl, "evasion") || contains_sub(sl, "energy shield") ||
         (contains_word(sl, "armour") && !contains_sub(sl, "break") && !contains_sub(sl, "broken"))) &&
        !contains_sub(sl, "thorns") && !contains_sub(sl, "spell damage") && !contains_sub(sl, "attack damage") &&
        !contains_sub(sl, "from equipped") && !contains_sub(sl, "on equipped") && !contains_sub(sl, "while ") &&
        !contains_sub(sl, "recently") && !contains_sub(sl, "in the past") && !contains_sub(sl, "if you") &&
+       !contains_sub(sl, "low life") &&
        !is_non_player_recipient(sl) && !has_reduced_or_less(sl) && !is_totem_or_companion_cond(sl) {
         match extract_first_num(sl) {
             .Some(v) => {
@@ -2853,6 +2863,12 @@ fn parse_clause(
                 if contains_sub(sl, "sword") { add_delta(mut out, sebbuild.poe_types.STAT_INC_SWORD, v); return 0i32 }
                 if contains_sub(sl, "two handed melee") { add_delta(mut out, sebbuild.poe_types.STAT_INC_2H_MELEE, v); return 0i32 }
                 if contains_sub(sl, "two handed") { add_delta(mut out, sebbuild.poe_types.STAT_INC_2H, v); return 0i32 }
+                if contains_sub(sl, "gain added") && contains_sub(sl, "equal to") {
+                    if contains_sub(sl, "physical") && contains_sub(sl, "life cost") {
+                        add_delta(mut out, sebbuild.poe_types.STAT_ADDED_PHYS_PCT_OF_LIFE_COST, v)
+                    }
+                    return 0i32
+                }
                 if contains_sub(sl, "area damage") && !contains_word(sl, "spell") && !contains_word(sl, "spells") { add_delta(mut out, sebbuild.poe_types.STAT_INC_AREA, v); return 0i32 }
                 if contains_sub(sl, "elemental damage with attack") {
                     if !contains_sub(sl, "flask") { add_delta(mut out, sebbuild.poe_types.STAT_INC_ELE_ATTACK, v); return 0i32 }

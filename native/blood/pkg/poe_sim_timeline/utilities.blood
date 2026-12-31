@@ -211,7 +211,7 @@ pub fn recent_ele_skill_count(st: TimelineState, t: f64) -> i32 {
 // Darkness, Shades, and Eclipse advancement (`sim.py:_advance_darkness_and_shades`)
 // ---------------------------------------------------------------------------
 pub fn advance_darkness_and_shades(mut st: TimelineState, cfg: TimelineConfig, dt_s: f64) {
-    if !st.util.has_shade_sys || dt_s <= 0.0 {
+    if (!st.util.has_shade_sys && st.shades_len <= 0i32) || dt_s <= 0.0 {
         return
     }
     let max_d: f64 = cfg.max_darkness
@@ -235,6 +235,9 @@ pub fn advance_darkness_and_shades(mut st: TimelineState, cfg: TimelineConfig, d
         if expired_n > 0i32 && cfg.shade_exp_hit_dmg > 0.0 {
             st.total_direct_dmg = st.total_direct_dmg + cfg.shade_exp_hit_dmg * expired_n.to_f64()
         }
+    }
+    if !st.util.has_shade_sys {
+        return
     }
 
     // W19 FIX: Probability-weighted recent crit probability for Grim Bargain darkness regen.
@@ -779,7 +782,7 @@ pub fn step_utility_casts_session(
         st.util.wb_until = st.t + st.util.wb_dur_s
         return true
     }
-    if st.util.has_db && st.util.glory_db >= st.util.db_glory_req - 1e-9 && t >= st.util.db_until {
+    if (st.util.has_db || cfg.has_defiance_banner) && st.util.glory_db >= st.util.db_glory_req - 1e-9 && t >= st.util.db_until {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.5, 0.0, 0.0, true, false)
         st.activated_mask = st.activated_mask | ACT_DEFIANCE_BANNER
         st.util.glory_db = 0.0

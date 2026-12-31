@@ -67,7 +67,6 @@ pub struct GearBaseCfgC {
 
 // C ABI layout: 10 x i32 (40 bytes, incl. _pad) + 2 x u64 (16 bytes) + 17 x f64 (136 bytes) = 192 bytes, align 8, zero implicit padding.
 @repr(C)
-@derive(Copy)
 pub struct GearAffixEntryC {
     pub gen: i32              // offset 0:   0=P, 1=S
     pub affix_tier: i32       // offset 4

@@ -258,7 +258,7 @@ test "late pricing applies synergy, t1, and weapon/amulet/boots archetype multip
     let cfg_b = zero_cfg(TIER_LATE)
     cfg_b.is_boots = 1i32
     cfg_b.target_cap = 10.0
-    let rb = prune_rare_to_budget_greedy(cfg_b, [b1, b2, b3], [0i32, 1i32, 2i32], mut out_idx, mut out_len, mut out_cost, mut out_score)
+    let rb = prune_rare_to_budget_greedy(cfg_b, [b1.clone(), b2.clone(), b3], [0i32, 1i32, 2i32], mut out_idx, mut out_len, mut out_cost, mut out_score)
     assert rb == 1i32
     assert std.f64.abs(out_cost - 3.3042) < 1e-9
 

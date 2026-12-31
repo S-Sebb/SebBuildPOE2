@@ -57,6 +57,32 @@ pub fn aggregate_tree_stats(
     }
 }
 
+// Aggregate pre-compiled ascendancy node deltas (keyed by raw node ID) into `out`.
+// Deduplicates `raw_ids` so duplicate ascendancy entries never double-count.
+pub fn aggregate_asc_node_stats(
+    bundle: TreeGraphBundle,
+    raw_ids: [i32],
+    mut out: sebbuild.poe_types.StatBlock,
+) {
+    let seen = std.Map.with_capacity<i32, bool>(raw_ids.len() + 8u64)
+    let cap = out.vals.len()
+    for rid in raw_ids {
+        if rid <= 0i32 || seen.contains(rid) { continue }
+        seen.insert(rid, true)
+        match bundle.asc_deltas_by_raw_id.lookup(rid) {
+            .Some(deltas) => {
+                for d in deltas {
+                    let sid = d.id.to_u64()
+                    if sid < cap {
+                        out.vals[sid] = out.vals[sid] + d.val
+                    }
+                }
+            }
+            .None => {}
+        }
+    }
+}
+
 // O(nnz) incremental update for a 1-for-1 (or k-for-m) swap: subtracts `remove_idxs`
 // and adds `add_idxs` directly in `out`.
 pub fn apply_swap_delta(

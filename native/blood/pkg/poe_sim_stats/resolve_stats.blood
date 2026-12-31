@@ -745,6 +745,7 @@ pub fn resolve_ws_stats(
     let lf_idx: i64 = -1i64
     let legacy_uflags = 0u64
     let extra_uflags = 0u64
+    let onslaught_charm_active = false
 
     for i in 0u64..n_items {
         let it = state.items[i]
@@ -777,6 +778,27 @@ pub fn resolve_ws_stats(
             .Ring2 => ring2_idx = i.to_i64(),
             .LifeFlask1 => lf_idx = i.to_i64(),
             .ManaFlask1 => mf_idx = i.to_i64(),
+            .Charm1 => {
+                let cnm = sebbuild.poe_types.norm_key(it.name)
+                let cbn = sebbuild.poe_types.norm_key(it.base_name)
+                if cnm == "the fall of the axe" || cbn == "onslaught charm" {
+                    onslaught_charm_active = true
+                }
+            },
+            .Charm2 => {
+                let cnm = sebbuild.poe_types.norm_key(it.name)
+                let cbn = sebbuild.poe_types.norm_key(it.base_name)
+                if cnm == "the fall of the axe" || cbn == "onslaught charm" {
+                    onslaught_charm_active = true
+                }
+            },
+            .Charm3 => {
+                let cnm = sebbuild.poe_types.norm_key(it.name)
+                let cbn = sebbuild.poe_types.norm_key(it.base_name)
+                if cnm == "the fall of the axe" || cbn == "onslaught charm" {
+                    onslaught_charm_active = true
+                }
+            },
             _ => {
                 if item_is_quiver(it) {
                     quiver_idx = i.to_i64()
@@ -1153,24 +1175,27 @@ pub fn resolve_ws_stats(
     let has_sac_mind = false
     for jr in state.jewels.view_of() {
         let kn = sebbuild.poe_types.norm_key(jr.keystone_name)
+        let ld = sebbuild.poe_types.norm_key(jr.leader)
         let jn = sebbuild.poe_types.norm_key(jr.name)
-        if kn == "black scythe training"
-            || (jr.kind == .HeroicTragedy && (kn == "vorana" || jn.contains("vorana") || jn.contains("black scythe")))
-        {
+        // W5-15 / W6-07: Only activate Black Scythe Training when a keystone in radius
+        // is actually conquered (`jr.keystone_name == "Black Scythe Training"` or explicit
+        // `timeless_keystone:*` mod key). Never infer from `jr.leader` / `jr.name` containing
+        // "vorana" alone (e.g. Heroic Tragedy Vorana seed 779 at socket 32763).
+        if kn == "black scythe training" {
             has_bst = true
         }
         if kn == "circular teachings"
-            || (jr.kind == .HeroicTragedy && (kn == "medved" || jn.contains("medved") || jn.contains("circular teachings")))
+            || (jr.kind == .HeroicTragedy && (kn == "medved" || (ld.is_empty() && jn.contains("circular teachings"))))
         {
             has_ct = true
         }
         if kn == "knightly tenets"
-            || (jr.kind == .HeroicTragedy && (kn == "olroth" || jn.contains("olroth") || jn.contains("knightly tenets")))
+            || (jr.kind == .HeroicTragedy && (kn == "olroth" || (ld.is_empty() && jn.contains("knightly tenets"))))
         {
             has_kt = true
         }
         if kn == "sacrifice of mind"
-            || (jr.kind == .UndyingHate && (kn == "kurgal" || jn.contains("kurgal") || jn.contains("sacrifice of mind")))
+            || (jr.kind == .UndyingHate && (kn == "kurgal" || (ld.is_empty() && jn.contains("sacrifice of mind"))))
         {
             has_sac_mind = true
         }
@@ -1594,7 +1619,16 @@ pub fn resolve_ws_stats(
         || gs.get(sebbuild.poe_types.STAT_IGNORE_ARMOUR_MS_PENALTY) > 0.0
     let base_ms_pen_frac: f64 = if ignore_armour_ms { 0.0 } else { gear_ms_pen / 100.0 }
     let surr_ms: f64 = if surr_boss_active { ts.get(sebbuild.poe_types.STAT_MOVE_SPEED_WHILE_SURROUNDED) } else { 0.0 }
-    let inc_ms_frac: f64 = (ts.get(sebbuild.poe_types.STAT_MOVE_SPEED) + gs.get(sebbuild.poe_types.STAT_MOVE_SPEED) + surr_ms) / 100.0
+    // W5-19 / sim.py:3853-3856: The Fall of the Axe (Onslaught Charm) adds +8.0% MS on WS1 (clear)
+    // and 0.0% on WS2 (boss).
+    let onslaught_ms_bonus: f64 = if (onslaught_charm_active || gs.get(sebbuild.poe_types.STAT_ONSLAUGHT_CHARM) > 0.0)
+        && eff_ws != 2u8
+    {
+        8.0
+    } else {
+        0.0
+    }
+    let inc_ms_frac: f64 = (ts.get(sebbuild.poe_types.STAT_MOVE_SPEED) + gs.get(sebbuild.poe_types.STAT_MOVE_SPEED) + surr_ms + onslaught_ms_bonus) / 100.0
     let ms_mult: f64 = std.f64.max(0.0, (1.0 + base_ms_pen_frac) * (1.0 + inc_ms_frac) * fc_ms_m)
     let eff_ms: f64 = (ms_mult - 1.0) * 100.0
     if (extra_uflags & UF_EX_QUEEN_OF_THE_FOREST) != 0u64 {

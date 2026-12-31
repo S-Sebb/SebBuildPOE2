@@ -540,3 +540,88 @@ test "W4-02 Cast on Critical meta_socketed_spells compatibility" { provide { std
     assert is_support_compatible_with_meta_spells(db, coc, dialla, with_comet)
     assert is_support_compatible_with_meta_spells(db, coc, uruk, with_comet)
 } }
+
+test "W6-05 SupportEffect carries all 11 typed multiplier and mechanic fields" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Concentrated Area -> more_area_dmg = 1.30
+    let conc_id = get_support_by_name(db, "Concentrated Area") ?? 65535u16
+    assert conc_id != 65535u16
+    let conc = db.supports[conc_id.to_u64()]
+    assert approx_eq(conc.more_area_dmg, 1.30, 0.0001)
+    assert approx_eq(conc.more_aoe, 0.50, 0.0001)
+
+    // Close Combat I / II -> close_combat_max_more = 0.20 / 0.30
+    let cc1 = db.supports[(get_support_by_name(db, "Close Combat I") ?? 65535u16).to_u64()]
+    let cc2 = db.supports[(get_support_by_name(db, "Close Combat II") ?? 65535u16).to_u64()]
+    assert approx_eq(cc1.close_combat_max_more, 0.20, 0.0001)
+    assert approx_eq(cc2.close_combat_max_more, 0.30, 0.0001)
+
+    // Crescendo I / II -> crescendo_non_final_inc_as = 0.0 / 0.25
+    let cr1 = db.supports[(get_support_by_name(db, "Crescendo I") ?? 65535u16).to_u64()]
+    let cr2 = db.supports[(get_support_by_name(db, "Crescendo II") ?? 65535u16).to_u64()]
+    assert approx_eq(cr1.crescendo_non_final_inc_as, 0.0, 0.0001)
+    assert approx_eq(cr2.crescendo_non_final_inc_as, 0.25, 0.0001)
+
+    // Hit and Run -> hit_and_run_more_speed = 0.40
+    let hr = db.supports[(get_support_by_name(db, "Hit and Run") ?? 65535u16).to_u64()]
+    assert approx_eq(hr.hit_and_run_more_speed, 0.40, 0.0001)
+
+    // Deadly Poison I / II -> more_poison_mag = 1.75 / 2.00
+    let dp1 = db.supports[(get_support_by_name(db, "Deadly Poison I") ?? 65535u16).to_u64()]
+    let dp2 = db.supports[(get_support_by_name(db, "Deadly Poison II") ?? 65535u16).to_u64()]
+    assert approx_eq(dp1.more_poison_mag, 1.75, 0.0001)
+    assert approx_eq(dp2.more_poison_mag, 2.00, 0.0001)
+
+    // Deep Cuts I / II -> more_bleed_mag = 1.75 / 2.00
+    let dc1 = db.supports[(get_support_by_name(db, "Deep Cuts I") ?? 65535u16).to_u64()]
+    let dc2 = db.supports[(get_support_by_name(db, "Deep Cuts II") ?? 65535u16).to_u64()]
+    assert approx_eq(dc1.more_bleed_mag, 1.75, 0.0001)
+    assert approx_eq(dc2.more_bleed_mag, 2.00, 0.0001)
+
+    // Searing Flame I / II / III & Scouring Flame -> more_ignite_mag
+    let sf1 = db.supports[(get_support_by_name(db, "Searing Flame I") ?? 65535u16).to_u64()]
+    let sf2 = db.supports[(get_support_by_name(db, "Searing Flame II") ?? 65535u16).to_u64()]
+    let sf3 = db.supports[(get_support_by_name(db, "Searing Flame III") ?? 65535u16).to_u64()]
+    let scf = db.supports[(get_support_by_name(db, "Scouring Flame") ?? 65535u16).to_u64()]
+    assert approx_eq(sf1.more_ignite_mag, 1.50, 0.0001)
+    assert approx_eq(sf2.more_ignite_mag, 1.75, 0.0001)
+    assert approx_eq(sf3.more_ignite_mag, 2.50, 0.0001)
+    assert approx_eq(scf.more_ignite_mag, 1.50, 0.0001)
+
+    // Brutality I / II -> more_ele_dmg = 0.50; Elemental Focus -> more_ele_dmg = 1.25
+    let br1 = db.supports[(get_support_by_name(db, "Brutality I") ?? 65535u16).to_u64()]
+    let br2 = db.supports[(get_support_by_name(db, "Brutality II") ?? 65535u16).to_u64()]
+    let ef = db.supports[(get_support_by_name(db, "Elemental Focus") ?? 65535u16).to_u64()]
+    assert approx_eq(br1.more_ele_dmg, 0.50, 0.0001)
+    assert approx_eq(br2.more_ele_dmg, 0.50, 0.0001)
+    assert approx_eq(ef.more_ele_dmg, 1.25, 0.0001)
+
+    // Pure Brutality -> more_phys_dmg = 1.30
+    let pb = db.supports[(get_support_by_name(db, "Pure Brutality") ?? 65535u16).to_u64()]
+    assert approx_eq(pb.more_phys_dmg, 1.30, 0.0001)
+
+    // Heavy Swing -> more_melee_dmg = 1.35
+    let hs = db.supports[(get_support_by_name(db, "Heavy Swing") ?? 65535u16).to_u64()]
+    assert approx_eq(hs.more_melee_dmg, 1.35, 0.0001)
+
+    // Chaos Attunement -> extra_phys_as[4] = 0.20, more_chaos_dmg default 1.0
+    let ca = db.supports[(get_support_by_name(db, "Chaos Attunement") ?? 65535u16).to_u64()]
+    assert approx_eq(ca.extra_phys_as[4], 0.20, 0.0001)
+    assert approx_eq(ca.more_chaos_dmg, 1.0, 0.0001)
+
+    // Sanity: default neutral values preserved on unrelated support (Abiding Hex)
+    let ah = db.supports[(get_support_by_name(db, "Abiding Hex") ?? 65535u16).to_u64()]
+    assert approx_eq(ah.more_area_dmg, 1.0, 0.0001)
+    assert approx_eq(ah.more_melee_dmg, 1.0, 0.0001)
+    assert approx_eq(ah.more_poison_mag, 1.0, 0.0001)
+    assert approx_eq(ah.more_bleed_mag, 1.0, 0.0001)
+    assert approx_eq(ah.more_ignite_mag, 1.0, 0.0001)
+    assert approx_eq(ah.more_ele_dmg, 1.0, 0.0001)
+    assert approx_eq(ah.more_phys_dmg, 1.0, 0.0001)
+    assert approx_eq(ah.more_chaos_dmg, 1.0, 0.0001)
+    assert approx_eq(ah.close_combat_max_more, 0.0, 0.0001)
+    assert approx_eq(ah.hit_and_run_more_speed, 0.0, 0.0001)
+    assert approx_eq(ah.crescendo_non_final_inc_as, 0.0, 0.0001)
+} }

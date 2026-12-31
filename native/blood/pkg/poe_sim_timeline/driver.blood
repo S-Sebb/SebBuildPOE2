@@ -39,8 +39,12 @@ priv fn build_report(
     // Boss Herald of Chayula decay detonation bonus (when boss_decay >= 10 * decay_per_hit)
     let dw_net_dmg: f64 = if st.scenario.is_boss() {
         let avg_boss_dps: f64 = (st.total_direct_dmg + tot_dot + st.total_herald_dmg) / dur_s
+        let eff_hc = cfg.heralds.clone()
+        if cfg.has_into_the_breach && cfg.itb_purple_per_stack > 0.0 && eff_hc.hoc_purple_slope == 0.07 {
+            eff_hc.hoc_purple_slope = cfg.itb_purple_per_stack
+        }
         let bonus: f64 = compute_boss_decay_window_bonus(
-            cfg.heralds,
+            eff_hc,
             st.boss_decay,
             dur_s,
             st.dw_steps,
@@ -215,7 +219,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let is_proj: bool = has_u32(fl, HIT_FLAG_PROJECTILE)
         let no_dot: bool = has_u32(fl, HIT_FLAG_NO_DOT)
         let waive_mana: bool = has_u32(fl, HIT_FLAG_WAIVE_MANA)
-        let cost_per_s: bool = has_u32(fl, HIT_FLAG_COST_PER_S)
+        let cost_per_s: bool = has_u32(fl, HIT_FLAG_COST_PER_S) || hit.is_cost_per_second
         let can_ele_ail: bool = has_u32(fl, HIT_FLAG_CAN_ELE_AIL)
         let can_shock: bool = has_u32(fl, HIT_FLAG_CAN_SHOCK)
         let can_ignite: bool = has_u32(fl, HIT_FLAG_CAN_IGNITE)
@@ -261,7 +265,73 @@ pub fn simulate_timeline_with_ctx<C>(
         let h_pch: f64 = hit.post_chaos
         let h_pp: f64 = hit.post_phys
         let h_tot: f64 = h_pp + h_pc + h_pf + h_pl + h_pch
-        let st_dmg: f64 = h_tot * n_hits.to_f64() * frac
+        let no_damage: bool = has_u32(fl, HIT_FLAG_NO_DAMAGE)
+
+        // Dual-wield hits per swing / combo hits (`sim.py:15548-15556`)
+        let dw_mult: f64 = if cfg.dw_combo_len > 0i32 && cfg.dw_combo_len <= 4i32 {
+            let dc_idx: i32 = if st.dw_combo_idx >= 0i32 { st.dw_combo_idx % cfg.dw_combo_len } else { 0i32 }
+            let dh: f64 = cfg.dw_combo_hits[dc_idx.to_u64()]
+            st.dw_combo_idx = (dc_idx + 1i32) % cfg.dw_combo_len
+            if dh > 0.0 { dh } else { 1.0 }
+        } else if cfg.dw_hits_per_swing > 0.0 && cfg.dw_hits_per_swing != 1.0 {
+            cfg.dw_hits_per_swing
+        } else {
+            1.0
+        }
+        let eff_n_hits: i32 = if !cfg.sa_enabled && dw_mult != 1.0 {
+            let nh_r: i32 = round_pos_half_even(n_hits.to_f64() * dw_mult)
+            if nh_r > 1i32 { nh_r } else { 1i32 }
+        } else {
+            n_hits
+        }
+        let st_dmg: f64 = if no_damage {
+            0.0
+        } else {
+            h_tot * n_hits.to_f64() * dw_mult * frac
+        }
+
+        // Shadow Assault 3-strike / 4-strike combo + Shade Dash pool (`sim.py:15592-15615`)
+        // & Crescendo `double_final` (4/3x on non-Shade multi-strike combos)
+        if cfg.sa_enabled && !no_damage {
+            let dw_w: f64 = if cfg.sa_dw_w > 0.0 { cfg.sa_dw_w } else { 1.0 }
+            let combo_len: i32 = if cfg.sa_double_final { 4i32 } else { 3i32 }
+            let sa_is_final: bool = false
+            let strike_hits: f64 = 1.0
+            if is_ambush {
+                // Ambushing skips straight to Final Strike (`Shadow_Assault.txt:24`).
+                sa_is_final = true
+                strike_hits = dw_w
+                st.sa_combo_idx = 0i32
+            } else {
+                let c_idx: i32 = if st.sa_combo_idx >= 0i32 { st.sa_combo_idx % combo_len } else { 0i32 }
+                sa_is_final = c_idx >= 2i32
+                strike_hits = if c_idx == 0i32 || sa_is_final { dw_w } else { 1.0 }
+                st.sa_combo_idx = (c_idx + 1i32) % combo_len
+            }
+            let shade_dashes: i32 = 0i32
+            if sa_is_final {
+                spawn_shade(mut st, cfg.sa_shade_dur_s, cfg.sa_shade_limit, cfg.shade_exp_hit_dmg)
+                shade_dashes = st.shades_len
+            }
+            st_dmg = h_tot * (strike_hits + shade_dashes.to_f64() * cfg.sa_rat * dw_w) * frac
+            let sa_nh: i32 = round_pos_half_even(strike_hits + shade_dashes.to_f64() * dw_w)
+            eff_n_hits = if sa_nh > 1i32 { sa_nh } else { 1i32 }
+        } else if cfg.sa_double_final && !no_damage {
+            st_dmg = st_dmg * (4.0 / 3.0)
+        }
+
+        // Into the Breach / Lucid Dreaming Purple Flames (`sim.py:9486-9533,15318-15328`)
+        if cfg.has_into_the_breach {
+            let eff_p: f64 = std.f64.min(
+                10.0,
+                cfg.itb_spawn_rate_s
+                    * cfg.itb_purple_frac
+                    * cfg.itb_pickup_frac
+                    * std.f64.min(t, cfg.itb_purple_buff_dur_s),
+            )
+            st.step_eff_purple = eff_p
+            st.purple_flames = eff_p
+        }
 
         // Clear/Expedition coverage (W19 FIX: `poisoned_extra_chains_eff` uses `hit.eff_gem_lv`!)
         let cycle_dmg: f64 = if !is_boss {
@@ -286,13 +356,20 @@ pub fn simulate_timeline_with_ctx<C>(
                     proj_cov_m = proj_cov_m * 1.25
                 }
             }
+            let ms_cov: f64 = if cfg.use_ms_cov {
+                let db_on: bool = (cfg.has_defiance_banner || st.util.has_db) && t < st.util.db_until
+                smooth_ms_cov(cfg.move_speed_pct) + 0.10 * cfg.ms_pen_saved + (if db_on { 0.15 } else { 0.0 })
+            } else {
+                1.0
+            }
+            let w_cov: f64 = if cfg.use_ms_cov { cfg.w_cov } else { 1.0 }
             let per_strike_dmg: f64 = st_dmg / seq_strikes.to_f64()
             let eff_st: f64 = clear_strike_eff(per_strike_dmg, cfg.monster_base_life, cfg.scenario, cfg.is_campaign)
                 * seq_strikes.to_f64()
             let cov_m: f64 = if has_u32(fl, HIT_FLAG_SEQ_CHAIN) {
-                std.f64.max(0.15, hit.chain_splash_mult * std.f64.min(1.35, hit.aoe_cov))
+                std.f64.max(0.15, hit.chain_splash_mult * std.f64.min(1.35, hit.aoe_cov) * ms_cov * w_cov)
             } else {
-                std.f64.max(0.15, hit.base_pack_mult * hit.aoe_cov * proj_cov_m)
+                std.f64.max(0.15, hit.base_pack_mult * hit.aoe_cov * proj_cov_m * ms_cov * w_cov)
             }
             let cd: f64 = eff_st * cov_m
             if has_u32(fl, HIT_FLAG_HAS_EONYRS) && h_pl > 0.0 {
@@ -321,7 +398,7 @@ pub fn simulate_timeline_with_ctx<C>(
             h_tot,
             h_pre_p,
             h_pch,
-            n_hits,
+            eff_n_hits,
             dt,
             frac,
             TriggerStepFlags { is_ambush, archon_on },
@@ -334,17 +411,31 @@ pub fn simulate_timeline_with_ctx<C>(
 
         // W19 FIX: probability-weighted recent crit tracking for Grim Bargain
         if hit.crit_chance > 0.0 && hit.hit_chance > 0.0 && h_tot > 0.0 {
-            record_crit_prob_event(mut st, t, hit.hit_chance, hit.crit_chance, n_hits)
+            record_crit_prob_event(mut st, t, hit.hit_chance, hit.crit_chance, eff_n_hits)
         }
 
         // Ailment + Ignite + Poison step via CombatSession
         let echo_div: f64 = std.f64.max(1.0, hit.echo_div)
-        let n_ail_r: i32 = round_pos_half_even(n_hits.to_f64() * echo_div)
+        let n_ail_r: i32 = round_pos_half_even(eff_n_hits.to_f64() * echo_div)
         let n_ail_hits: i32 = if n_ail_r > 1i32 { n_ail_r } else { 1i32 }
         let sh_tot: f64 = h_tot / echo_div
-        let ail_c: f64 = if can_ele_ail { h_pc / echo_div } else { 0.0 }
-        let ail_f: f64 = if can_ele_ail { h_pf / echo_div } else { 0.0 }
-        let ail_l: f64 = if can_ele_ail { h_pl / echo_div } else { 0.0 }
+        let sh_pch: f64 = h_pch / echo_div
+        let toc_e: u8 = cfg.threads_of_chaos_ele
+        let ail_c: f64 = if can_ele_ail {
+            (h_pc / echo_div) + (if (toc_e & ELE_BIT_COLD) != 0u8 { sh_pch } else { 0.0 })
+        } else {
+            0.0
+        }
+        let ail_f: f64 = if can_ele_ail {
+            (h_pf / echo_div) + (if (toc_e & ELE_BIT_FIRE) != 0u8 { sh_pch } else { 0.0 })
+        } else {
+            0.0
+        }
+        let ail_l: f64 = if can_ele_ail {
+            (h_pl / echo_div) + (if (toc_e & ELE_BIT_LIGHT) != 0u8 { sh_pch } else { 0.0 })
+        } else {
+            0.0
+        }
         let do_ail_hit: i32 = if ail_c > 0.0 || ail_f > 0.0 || ail_l > 0.0 || cfg.session_cfg.ail_cfg.bleed_chance > 0.0 {
             1i32
         } else {
@@ -433,8 +524,8 @@ pub fn simulate_timeline_with_ctx<C>(
                 }
             }
         }
-        if hit.self_cb_scale > 0.0 && !has_u32(fl, HIT_FLAG_NO_DAMAGE) {
-            let cb_dmg: f64 = hit.self_cb_scale * n_hits.to_f64() * frac
+        if hit.self_cb_scale > 0.0 && !no_damage {
+            let cb_dmg: f64 = hit.self_cb_scale * eff_n_hits.to_f64() * frac
             if cb_dmg > 0.0 {
                 if cfg.chaos_inoculation {
                     st.es_self_dmg_total = st.es_self_dmg_total + cb_dmg
@@ -447,7 +538,7 @@ pub fn simulate_timeline_with_ctx<C>(
 
         // Advance rage before sustain step so Berserk drain sees exact end-of-step rage.
         if is_melee {
-            st.combo = std.num.min(20i32, st.combo + n_hits)
+            st.combo = std.num.min(20i32, st.combo + eff_n_hits)
             if hit.rage_on_hit > 0.0 && t - st.last_rage_t >= 0.5 - 1e-9 {
                 st.rage = std.f64.min(cfg.max_rage, st.rage + hit.rage_on_hit)
                 st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
@@ -462,12 +553,12 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         let moh_f: f64 = if !cfg.blood_magic && !cfg.non_regen_mana_lock && hit.moh_flat_per_hit > 0.0 {
-            hit.moh_flat_per_hit * n_hits.to_f64()
+            hit.moh_flat_per_hit * eff_n_hits.to_f64()
         } else {
             0.0
         }
         let loh_f: f64 = if !cfg.chaos_inoculation && hit.loh_flat_per_hit > 0.0 {
-            hit.loh_flat_per_hit * n_hits.to_f64()
+            hit.loh_flat_per_hit * eff_n_hits.to_f64()
         } else {
             0.0
         }
@@ -490,7 +581,7 @@ pub fn simulate_timeline_with_ctx<C>(
             mana_spend: mana_spent,
             life_spend: life_spent,
             waive_mana_shortfall: if waive_mana { 1i32 } else { 0i32 },
-            n_hits,
+            n_hits: eff_n_hits,
             extra_self_life_spend: extra_sl,
             mana_on_hit_flat: moh_f,
             life_on_hit_flat: loh_f,
@@ -530,10 +621,10 @@ pub fn simulate_timeline_with_ctx<C>(
 
         // Meta-trigger energy (CoC / CoEA)
         if hit.coc_trig && hit.crit_chance > 0.0 && h_tot > 0.0 {
-            st.coc_energy = st.coc_energy + n_hits.to_f64() * hit.crit_chance * 2.0
+            st.coc_energy = st.coc_energy + eff_n_hits.to_f64() * hit.crit_chance * 2.0
         }
         if hit.coea_trig && (t < cur_frz_until || t < cur_chill_until || cur_sh_prob > 0.0 || cur_ig_prob > 0.0) {
-            st.coea_energy = st.coea_energy + n_hits.to_f64()
+            st.coea_energy = st.coea_energy + eff_n_hits.to_f64()
         }
         if hit.coc_trig || hit.coea_trig {
             st.meta_energy = std.f64.max(st.coc_energy, st.coea_energy)
@@ -557,7 +648,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 ab_gain = ab_gain + cfg.monster_armour * (hit.ab_elec_pct / 100.0) * elec_frac
             }
             if hit.ab_chaos_pct > 0.0 && h_pch > 0.0 {
-                ab_gain = ab_gain + h_pch * hit.ab_chaos_pct * n_hits.to_f64()
+                ab_gain = ab_gain + h_pch * hit.ab_chaos_pct * eff_n_hits.to_f64()
             }
             if hit.ab_flat_per_ail_hit > 0.0 {
                 ab_gain = ab_gain + hit.ab_flat_per_ail_hit * n_ail_hits.to_f64()
@@ -573,7 +664,7 @@ pub fn simulate_timeline_with_ctx<C>(
 
         // Sniper's Mark crit accumulator
         if can_gen_fc && st.util.has_smark && t <= st.util.smark_target_until && hit.crit_chance > 0.0 {
-            st.util.smark_crit_acc = st.util.smark_crit_acc + hit.hit_chance * hit.crit_chance * n_hits.to_f64()
+            st.util.smark_crit_acc = st.util.smark_crit_acc + hit.hit_chance * hit.crit_chance * eff_n_hits.to_f64()
             if st.util.smark_crit_acc >= 1.0 - 1e-9 {
                 let fc_amt: i32 = if is_boss { 3i32 } else if cfg.scenario.is_expedition() { 2i32 } else { 1i32 }
                 let _ = gain_frenzy(mut st, fc_amt, cfg.max_fc, st.util.base_extra_fc_pct + st.util.sm_extra_fc_pct)
@@ -617,13 +708,13 @@ pub fn simulate_timeline_with_ctx<C>(
 
         let non_herald_attack: bool = is_attack && !is_herald
         if is_boss && cfg.heralds.has_hoc && non_herald_attack && h_tot > 0.0 {
-            st.boss_decay = st.boss_decay + cfg.heralds.hoc_decay_per_hit * n_hits.to_f64()
+            st.boss_decay = st.boss_decay + cfg.heralds.hoc_decay_per_hit * eff_n_hits.to_f64()
         }
 
         // Clear / Expedition pack HP, on-kill recovery & all 5 Heralds (with W19 HoA gate!)
         if !is_boss {
             let grasp_dmg: f64 = if hit.grasp_exp_mult > 0.0 { h_tot * hit.grasp_exp_mult * frac } else { 0.0 }
-            let single_hit: f64 = if n_hits == 1i32 { h_tot * frac } else { h_tot }
+            let single_hit: f64 = if eff_n_hits == 1i32 { h_tot * frac } else { h_tot }
             step_herald_effects_session(
                 mut st,
                 cfg,
@@ -632,7 +723,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 single_hit,
                 b_dps,
                 dt,
-                n_hits,
+                eff_n_hits,
                 grasp_dmg,
                 HeraldStepFlags {
                     can_gain_frenzy: can_gen_fc,
@@ -658,9 +749,18 @@ pub fn simulate_timeline_with_ctx<C>(
         // Periodic Glory ticks (0.5s)
         if t - st.last_glory_t >= 0.5 - 1e-9 {
             let gg: f64 = if is_boss { 10.0 } else { 15.0 }
-            if st.util.has_wb { st.util.glory_wb = std.f64.min(100.0, st.util.glory_wb + gg) }
-            if st.util.has_db { st.util.glory_db = std.f64.min(100.0, st.util.glory_db + gg) }
-            if st.util.has_drb { st.util.glory_drb = std.f64.min(100.0, st.util.glory_drb + gg) }
+            if st.util.has_wb {
+                let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
+                st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + gg)
+            }
+            if st.util.has_db || cfg.has_defiance_banner {
+                let db_cap: f64 = std.f64.max(100.0, st.util.db_glory_req)
+                st.util.glory_db = std.f64.min(db_cap, st.util.glory_db + gg)
+            }
+            if st.util.has_drb {
+                let drb_cap: f64 = std.f64.max(100.0, st.util.drb_glory_req)
+                st.util.glory_drb = std.f64.min(drb_cap, st.util.glory_drb + gg)
+            }
             if st.util.has_sb && t >= st.util.sb_until { st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + gg) }
             if st.util.has_archon && h_pch > 0.0 && !archon_on && t >= st.util.archon_rec_until {
                 st.util.glory_archon = std.f64.min(100.0, st.util.glory_archon + cfg.monster_power)
@@ -692,7 +792,7 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Advance Darkness & Shades (W19 probability-weighted Grim Bargain!)
-        if st.util.has_shade_sys {
+        if st.util.has_shade_sys || (cfg.sa_enabled && st.shades_len > 0i32) {
             advance_darkness_and_shades(mut st, cfg, dt)
         }
 

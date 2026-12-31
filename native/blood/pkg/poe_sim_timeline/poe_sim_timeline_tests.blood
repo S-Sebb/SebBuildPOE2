@@ -712,3 +712,194 @@ test "W3-19 wither_mag_inc uses percentage points (50.0 = +50%) in driver and He
     assert ign0 > 0.0
     assert std.f64.abs((ign50 / ign0) - (1.75 / 1.50)) < 1e-9
 }
+
+// ---------------------------------------------------------------------------
+// W6-03 final timeline parity tests
+// ---------------------------------------------------------------------------
+
+priv fn hit_cyclone_cost_per_s_flag(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.10, 200.0, 60.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_COST_PER_S
+    h.life_cost = 20.0
+    h
+}
+
+priv fn hit_cyclone_cost_per_s_field(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.20, 200.0, 60.0)
+    h.is_cost_per_second = true
+    h.life_cost = 20.0
+    h
+}
+
+test "W6-03 is_cost_per_second charges mana and life per second including partial final step" {
+    // 1.0s at 0.10s/step = 10 steps; 60 mana/s -> 60.0 total (NOT 600.0!).
+    let cfg = make_base_cfg(.Boss, 1.0)
+    cfg.session_cfg = make_base_session_cfg(1.0, 100.0, 0.0, 500.0, 0.0)
+    let rep = simulate_timeline(cfg, hit_cyclone_cost_per_s_flag)
+    assert rep.steps_run == 10i32
+    assert std.f64.abs(rep.mana_report.total_spent - 60.0) < 1e-6
+    assert std.f64.abs(rep.life_report.total_spent - 20.0) < 1e-6
+    assert rep.mana_ok
+    assert rep.life_ok
+
+    // Partial final step: dur_s = 1.05s, step_dt = 0.20s -> last dt = 0.05s;
+    // total spend MUST be exactly 60.0 * 1.05 = 63.0 mana, 20.0 * 1.05 = 21.0 life.
+    let cfg_p = make_base_cfg(.Boss, 1.05)
+    cfg_p.session_cfg = make_base_session_cfg(1.05, 100.0, 0.0, 500.0, 0.0)
+    let rep_p = simulate_timeline(cfg_p, hit_cyclone_cost_per_s_field)
+    assert std.f64.abs(rep_p.mana_report.total_spent - 63.0) < 1e-6
+    assert std.f64.abs(rep_p.life_report.total_spent - 21.0) < 1e-6
+    assert rep_p.mana_ok
+}
+
+priv fn hit_clear_ms_cov(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 500.0, 0.0)
+    h.base_pack_mult = 2.0
+    h.aoe_cov = 1.0
+    h
+}
+
+test "W6-03 smooth_ms_cov and Clear coverage match sim.py with Defiance Banner boost" {
+    assert std.f64.abs(smooth_ms_cov(-50.0) - 0.45) < 1e-12
+    assert std.f64.abs(smooth_ms_cov(0.0) - 0.85) < 1e-12
+    assert std.f64.abs(smooth_ms_cov(45.0) - 1.30) < 1e-12
+    let ms90: f64 = 1.30 + 0.25 * std.f64.tanh(1.0)
+    assert std.f64.abs(smooth_ms_cov(90.0) - ms90) < 1e-12
+
+    // use_ms_cov == false keeps legacy formula (500 * 2.0 / 0.5 = 2000 DPS).
+    let cfg_off = make_base_cfg(.Clear, 2.0)
+    let rep_off = simulate_timeline(cfg_off, hit_clear_ms_cov)
+    assert std.f64.abs(rep_off.direct_dps - 2000.0) < 1e-6
+
+    // use_ms_cov == true with ms=0, ms_pen_saved=0.5, w_cov=1.2, db active ->
+    // ms_cov = 0.85 + 0.05 + 0.15 = 1.05 -> cov_m = 2.0 * 1.0 * 1.05 * 1.2 = 2.52
+    // DPS = (500 * 2.52) / 0.5 = 2520.0
+    let cfg_on = make_base_cfg(.Clear, 2.0)
+    cfg_on.use_ms_cov = true
+    cfg_on.move_speed_pct = 0.0
+    cfg_on.ms_pen_saved = 0.5
+    cfg_on.w_cov = 1.2
+    cfg_on.has_defiance_banner = true
+    cfg_on.init_utilities.db_until = 10.0
+    let rep_on = simulate_timeline(cfg_on, hit_clear_ms_cov)
+    assert std.f64.abs(rep_on.direct_dps - 2520.0) < 1e-6
+}
+
+priv fn hit_dw_plain(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+}
+
+test "W6-03 dual-wield combo hits, Shadow Assault Shade Dash + Crescendo, and non-SA double_final" {
+    // DW combo [1.0, 1.0, 2.0] over 3 steps (1.5s) -> total 400 dmg -> 800/3 DPS.
+    let cfg_dw = make_base_cfg(.Boss, 1.5)
+    cfg_dw.dw_combo_len = 3i32
+    cfg_dw.dw_combo_hits = [1.0, 1.0, 2.0, 1.0]
+    let rep_dw = simulate_timeline(cfg_dw, hit_dw_plain)
+    assert std.f64.abs(rep_dw.direct_dps - (400.0 / 1.5)) < 1e-6
+
+    // Non-SA Crescendo double_final applies exact 4/3 multiplier.
+    let cfg_cr = make_base_cfg(.Boss, 1.5)
+    cfg_cr.sa_double_final = true
+    let rep_cr = simulate_timeline(cfg_cr, hit_dw_plain)
+    assert std.f64.abs(rep_cr.direct_dps - (200.0 * 4.0 / 3.0)) < 1e-6
+
+    // Shadow Assault 3-strike combo (dw_w=2.0, sa_rat=0.5, shade_limit=3):
+    // step 0 (c_idx=0): strike=2.0, dashes=0 -> 200
+    // step 1 (c_idx=1): strike=1.0, dashes=0 -> 100
+    // step 2 (c_idx=2, final): spawns shade #1 -> strike=2.0 + 1*0.5*2.0 = 3.0 -> 300
+    // Total over 1.5s = 600 -> 400 DPS.
+    let cfg_sa3 = make_base_cfg(.Boss, 1.5)
+    cfg_sa3.sa_enabled = true
+    cfg_sa3.sa_dw_w = 2.0
+    cfg_sa3.sa_rat = 0.5
+    cfg_sa3.sa_shade_limit = 3i32
+    cfg_sa3.sa_shade_dur_s = 6.0
+    let rep_sa3 = simulate_timeline(cfg_sa3, hit_dw_plain)
+    assert std.f64.abs(rep_sa3.direct_dps - 400.0) < 1e-6
+
+    // Shadow Assault 4-strike Crescendo combo adds step 3 (c_idx=3, final):
+    // spawns shade #2 -> strike=2.0 + 2*0.5*2.0 = 4.0 -> 400; total over 2.0s = 1000 -> 500 DPS.
+    let cfg_sa4 = cfg_sa3.clone()
+    cfg_sa4.dur_s = 2.0
+    cfg_sa4.session_cfg = make_base_session_cfg(2.0, 1000.0, 100.0, 2000.0, 100.0)
+    cfg_sa4.sa_double_final = true
+    let rep_sa4 = simulate_timeline(cfg_sa4, hit_dw_plain)
+    assert std.f64.abs(rep_sa4.direct_dps - 500.0) < 1e-6
+}
+
+test "W6-03 War Banner accumulates Glory (100 req) and activates for 10s duration" {
+    let cfg = make_base_cfg(.Boss, 16.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_wb = true
+    assert std.f64.abs(cfg.init_utilities.wb_dur_s - 10.0) < 1e-12
+    assert std.f64.abs(cfg.init_utilities.db_dur_s - 10.0) < 1e-12
+    assert std.f64.abs(cfg.init_utilities.drb_dur_s - 10.0) < 1e-12
+    let rep = simulate_timeline(cfg, hit_boss_basic)
+    assert (rep.activated_mask & ACT_WAR_BANNER) != 0u64
+    // In 16s boss fight: 0..4.5s builds 100 glory, 5.0..5.5s casts banner, 5.5..15.5s active (10.0s).
+    assert rep.banner_uptime >= 0.60
+}
+
+test "W6-03 Into the Breach Purple Flames ramp to cap and boost Herald of Chayula boss decay bonus" {
+    let cfg_no = make_base_cfg(.Boss, 12.0)
+    cfg_no.heralds.has_hoc = true
+    cfg_no.heralds.hoc_decay_per_hit = 108.0
+    cfg_no.heralds.hoc_boss_cast_as = 1.0
+    let rep_no = simulate_timeline(cfg_no, hit_boss_basic)
+
+    let cfg_itb = cfg_no.clone()
+    cfg_itb.has_into_the_breach = true
+    cfg_itb.itb_purple_frac = 1.0
+    cfg_itb.itb_spawn_rate_s = 1.25
+    cfg_itb.itb_pickup_frac = 1.0
+    cfg_itb.itb_purple_buff_dur_s = 8.0
+    cfg_itb.itb_purple_per_stack = 0.105
+    let rep_itb = simulate_timeline(cfg_itb, hit_boss_basic)
+
+    assert (rep_no.activated_mask & ACT_HOC) != 0u64
+    assert (rep_itb.activated_mask & ACT_HOC) != 0u64
+    assert rep_itb.herald_dps > rep_no.herald_dps
+}
+
+test "W6-03 Herald of Chayula boss decay scales with DW multi-hit eff_n_hits" {
+    let cfg1 = make_base_cfg(.Boss, 6.0)
+    cfg1.heralds.has_hoc = true
+    cfg1.heralds.hoc_decay_per_hit = 100.0
+    cfg1.dw_hits_per_swing = 1.0
+    let rep1 = simulate_timeline(cfg1, hit_dw_plain)
+
+    let cfg2 = cfg1.clone()
+    cfg2.dw_hits_per_swing = 2.0
+    let rep2 = simulate_timeline(cfg2, hit_dw_plain)
+
+    // 12 steps * 1 hit * 100 = 1200 decay; 12 steps * 2 hits * 100 = 2400 decay.
+    assert (rep1.activated_mask & ACT_HOC) != 0u64
+    assert (rep2.activated_mask & ACT_HOC) != 0u64
+    assert rep2.herald_dps > rep1.herald_dps * 1.5
+}
+
+priv fn hit_original_sin_toc_cold(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 0.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL
+    h.pre_phys = 0.0
+    h.post_phys = 0.0
+    h.post_cold = 0.0
+    h.post_chaos = 2500.0
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_CHILL
+        | sebbuild.combat_sim.FLAG_CAN_FREEZE
+        | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h
+}
+
+test "W6-03 Herald of Ice triggers under Original Sin (ele_to_chaos_100) with zero raw cold hit" {
+    let cfg = make_base_cfg(.Clear, 4.0)
+    cfg.ele_to_chaos_100 = true
+    cfg.threads_of_chaos_ele = ELE_BIT_COLD
+    cfg.heralds.has_hoi = true
+    cfg.heralds.hoi_cold_dmg = 0.0
+    cfg.heralds.hoi_total_dmg = 400.0
+    let rep = simulate_timeline(cfg, hit_original_sin_toc_cold)
+    assert rep.freeze_uptime > 0.0
+    assert (rep.activated_mask & ACT_HOI) != 0u64
+    assert rep.herald_dps > 0.0
+}

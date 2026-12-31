@@ -8,6 +8,7 @@ pub struct TreeGraphBundle {
     pub csr: sebbuild.poe_types.TreeGraphCSR,
     pub root_dist: Vec<i32>,
     pub raw_id_to_idx: std.Map<i32, i32>,
+    pub asc_deltas_by_raw_id: std.Map<i32, Vec<sebbuild.poe_types.StatDelta>>,
     pub extra_root_idxs: Vec<i32>,
     pub unlock_rev_off: Vec<i32>,
     pub unlock_rev_dst: Vec<i32>,
@@ -123,6 +124,37 @@ pub fn build_tree_bundle(
     let sorted_ids = sort_and_dedup_i32(mut valid_raw_ids)
     let n = sorted_ids.len().to_i32()
     let nu = sorted_ids.len()
+
+    // 3b. Pre-compile ascendancy node StatDeltas keyed by raw_id (kept separate from regular CSR)
+    let asc_deltas_by_raw_id = std.Map.with_capacity<i32, Vec<sebbuild.poe_types.StatDelta>>(700u64)
+    for ri in 0u64..raw_count {
+        let nid = raw.nodes[ri].raw_id
+        if nid <= 0i32 { continue }
+        if raw.nodes[ri].ascendancy_id.len() == 0u64 { continue }
+        if raw.nodes[ri].is_mastery || raw.nodes[ri].is_only_image || raw.nodes[ri].is_ascendancy_start {
+            continue
+        }
+        let eff_name = raw.nodes[ri].name.clone()
+        let kind = classify_node_kind(
+            raw.nodes[ri].ascendancy_id,
+            raw.nodes[ri].class_start_index,
+            eff_name,
+            NodeKindFlags {
+                is_mastery: raw.nodes[ri].is_mastery,
+                is_only_image: raw.nodes[ri].is_only_image,
+                is_jewel_socket: raw.nodes[ri].is_jewel_socket,
+                is_ascendancy_start: raw.nodes[ri].is_ascendancy_start,
+                is_keystone: raw.nodes[ri].is_keystone,
+                is_notable: raw.nodes[ri].is_notable,
+                is_generic_attribute: raw.nodes[ri].is_generic_attribute,
+            },
+            raw.nodes[ri].stats.view_of(),
+        )
+        let parsed = parse_node_stats(kind, eff_name, raw.nodes[ri].stats.view_of(), arch)
+        if parsed.deltas.len() > 0u64 {
+            asc_deltas_by_raw_id.insert(nid, parsed.deltas)
+        }
+    }
 
     let raw_id_to_idx = std.Map.with_capacity<i32, i32>(nu + 64u64)
     for idx in 0u64..nu {
@@ -428,6 +460,7 @@ pub fn build_tree_bundle(
         csr,
         root_dist,
         raw_id_to_idx,
+        asc_deltas_by_raw_id,
         extra_root_idxs,
         unlock_rev_off,
         unlock_rev_dst,

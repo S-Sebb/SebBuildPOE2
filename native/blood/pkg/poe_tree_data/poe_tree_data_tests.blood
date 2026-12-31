@@ -443,3 +443,67 @@ test "W4-01 parity fixes on live Chayula Dagger and MAA Sword Chase trees" {
     assert lookup_delta(p48974.deltas.view_of(), TREE_STAT_MREG_USED_MFLASK_8S) == 10.0
     assert lookup_delta(p48974.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC) == 0.0
 }
+
+test "W6-01 ascendancy stat index (Karui Artefacts, Monk3, Duelist1) and conditional defence guards" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let monk = build_tree_bundle_default(raw, "Monk", ArchetypeMask.invoker_dagger())
+    let duelist = build_tree_bundle_default(raw, "Duelist", ArchetypeMask.maa_2h_sword())
+
+    // Regular CSR topology invariants remain 100% untouched
+    assert monk.csr.n == 4341i32
+    assert duelist.csr.n == 4341i32
+
+    // 1. 49874 Karui Artefacts + Duelist1 nodes (1276, 45394, 27144) + dedup check
+    let sb_duel = sebbuild.poe_types.StatBlock.new()
+    let duel_asc = [49874i32, 49874i32, 1276i32, 45394i32, 27144i32]
+    aggregate_asc_node_stats(duelist, duel_asc, mut sb_duel)
+    assert sb_duel.get(sebbuild.poe_types.STAT_LIFE_FLAT) == 200.0
+    assert sb_duel.get(sebbuild.poe_types.STAT_ADDED_PHYS_PCT_OF_LIFE_COST) == 15.0
+    assert sb_duel.get(sebbuild.poe_types.STAT_INC_PHYS) == 0.0
+    assert sb_duel.get(sebbuild.poe_types.STAT_FLASK_MANA_REC_INC) == 0.0
+    assert sb_duel.get(sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC) == 0.0
+    assert sb_duel.get(sebbuild.poe_types.STAT_ARMOUR_PCT) == 30.0
+    assert sb_duel.get(sebbuild.poe_types.STAT_EVASION_PCT) == 30.0
+    assert sb_duel.get(sebbuild.poe_types.STAT_INC_ATTACK) == 15.0
+
+    // Direct map lookup check for 49874 Karui Artefacts
+    let ka_found = match duelist.asc_deltas_by_raw_id.lookup(49874i32) {
+        .Some(ds) => lookup_delta(ds.view_of(), sebbuild.poe_types.STAT_LIFE_FLAT),
+        .None => 0.0,
+    }
+    assert ka_found == 200.0
+    // Regular raw_id_to_idx must NOT contain ascendancy node IDs
+    assert !duelist.raw_id_to_idx.contains(49874i32)
+    assert !monk.raw_id_to_idx.contains(59759i32)
+
+    // 2. Monk3 nodes (1347, 11771, 24475, 47344, 59759, 52395, 3781, 50098)
+    let sb_monk = sebbuild.poe_types.StatBlock.new()
+    let monk_asc = [1347i32, 11771i32, 24475i32, 47344i32, 59759i32, 52395i32, 3781i32, 50098i32]
+    aggregate_asc_node_stats(monk, monk_asc, mut sb_monk)
+    assert sb_monk.get(sebbuild.poe_types.STAT_SKILL_SPEED) == 8.0
+    assert sb_monk.get(sebbuild.poe_types.STAT_CHAOS_RES) == 7.0
+    assert sb_monk.get(sebbuild.poe_types.STAT_INC_CHAOS) == 11.0
+    assert sb_monk.get(sebbuild.poe_types.STAT_MAX_CHAOS_RES) == 10.0
+    assert sb_monk.get(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS) == 20.0
+    assert sb_monk.get(sebbuild.poe_types.STAT_REMNANT_EFFECT_INC) == 50.0
+    assert sb_monk.get(sebbuild.poe_types.STAT_REMNANT_PICKUP_RANGE_INC) == 50.0
+
+    // 3. 32354 Defiance: 20% unconditional AR/EV, 80% Low Life MUST NOT leak into STAT_ARMOUR_PCT/STAT_EVASION_PCT
+    let def_idx = duelist.raw_id_to_idx.lookup(32354i32) ?? -1i32
+    assert def_idx >= 0i32
+    let sb_def = sebbuild.poe_types.StatBlock.new()
+    let def_arr = [def_idx]
+    aggregate_tree_stats(duelist.csr, def_arr, 1.0, -1i32, mut sb_def)
+    assert sb_def.get(sebbuild.poe_types.STAT_ARMOUR_PCT) == 20.0
+    assert sb_def.get(sebbuild.poe_types.STAT_EVASION_PCT) == 20.0
+
+    // 4. 4716 Afterimage: 60% EV if hit enemy recently -> STAT_EV_HIT_ENEMY_RECENTLY (NOT STAT_EVASION_PCT)
+    let aft_idx = monk.raw_id_to_idx.lookup(4716i32) ?? -1i32
+    assert aft_idx >= 0i32
+    let sb_aft = sebbuild.poe_types.StatBlock.new()
+    let aft_arr = [aft_idx]
+    aggregate_tree_stats(monk.csr, aft_arr, 1.0, -1i32, mut sb_aft)
+    assert sb_aft.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) == 60.0
+    assert sb_aft.get(sebbuild.poe_types.STAT_EVASION_PCT) == 0.0
+    assert sb_aft.get(sebbuild.poe_types.STAT_MS_PENALTY_RED) == 5.0
+}

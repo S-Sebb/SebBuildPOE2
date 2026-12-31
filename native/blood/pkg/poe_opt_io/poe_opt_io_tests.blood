@@ -371,3 +371,51 @@ test "load_results_raw populates move_speed_pct and item_rarity_pct and roundtri
         assert std.f64.abs(ma.results.stages[2u64].sim.item_rarity_pct - 0.0) < 1e-6
     }
 }
+
+test "chayula_dagger chase Heroic Tragedy leader loads and roundtrips through JSON and fingerprint" {
+    provide { std.sys.Host } {
+        let ch = load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let chase = ch.results.stages[9u64]
+        let found = false
+        let orig_fp = 0u64
+        for jw in chase.state.jewels {
+            if jw.kind == .HeroicTragedy {
+                found = true
+                assert jw.socket_nid == 32763i32
+                assert jw.leader == "Vorana"
+                assert jw.seed == 779i32
+                orig_fp = jewel_fingerprint(jw)
+
+                // JSON serialize & re-parse round-trip
+                let jw_json = serialize_jewel_json(jw)
+                assert jw_json.contains("\"leader\":\"Vorana\"")
+                let raw = std.bytes.of_str(jw_json)
+                let cur = std.json.Cursor.new(raw.view_of())
+                let jw_rt = parse_jewel_json("32763", cur)?
+                assert jw_rt.leader == "Vorana"
+                assert jw_rt.seed == 779i32
+                assert jewel_fingerprint(jw_rt) == orig_fp
+
+                // Fingerprint sensitivity on leader change
+                let jw_other = jw.clone()
+                jw_other.leader = "Medved"
+                assert jewel_fingerprint(jw_other) != orig_fp
+            }
+        }
+        assert found
+
+        // Full results JSON round-trip preserves leader
+        let ch_rt = serialize_results_json(ch)
+        assert ch_rt.contains("\"leader\":\"Vorana\"")
+        let ch2 = load_results_raw(ch_rt)?
+        let found_rt = false
+        for jw in ch2.results.stages[9u64].state.jewels {
+            if jw.kind == .HeroicTragedy {
+                found_rt = true
+                assert jw.leader == "Vorana"
+                assert jewel_fingerprint(jw) == orig_fp
+            }
+        }
+        assert found_rt
+    }
+}

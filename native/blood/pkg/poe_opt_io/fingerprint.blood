@@ -217,6 +217,7 @@ pub fn jewel_fingerprint(jw: sebbuild.poe_types.JewelRecord) -> u64 {
     h = fnv1a_str(h, jw.base_name)
     h = fnv1a_bool(h, jw.is_corrupted)
     h = fnv1a_str(h, jw.keystone_name)
+    h = fnv1a_str(h, jw.leader)
     h = fnv1a_str(h, jw.ring_name)
     h = fnv1a_str(h, jw.skill_name)
     h = fnv1a_i32(h, jw.seed)

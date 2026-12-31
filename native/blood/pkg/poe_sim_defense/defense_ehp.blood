@@ -5,8 +5,23 @@ namespace sebbuild.poe_sim_defense
 
 priv const ARMOUR_RATIO: f64 = 10.0
 priv const BASE_DEFLECT_DR: f64 = 0.40
-priv const DEFLECT_CHANCE_CAP: f64 = 0.90
+priv const DEFLECT_CHANCE_CAP: f64 = 0.95
 priv const PROTECT_ME_FROM_HARM_EV_MULT: f64 = 0.75
+
+// Exact PoB2 `src/Data/Misc.lua:7` (`data.monsterAccuracyTable`), levels 1..100
+// (mirrors `src/sebbuild_poe2/core/mechanics.py:622-627`).
+priv const MONSTER_ACCURACY_TABLE: [i32; 100] = [
+    32i32, 35i32, 39i32, 43i32, 48i32, 52i32, 57i32, 62i32, 67i32, 72i32,
+    78i32, 84i32, 90i32, 96i32, 103i32, 110i32, 117i32, 124i32, 132i32, 140i32,
+    149i32, 158i32, 167i32, 176i32, 186i32, 196i32, 207i32, 218i32, 230i32, 242i32,
+    254i32, 267i32, 281i32, 295i32, 309i32, 325i32, 340i32, 356i32, 373i32, 391i32,
+    409i32, 428i32, 447i32, 468i32, 489i32, 511i32, 533i32, 557i32, 581i32, 606i32,
+    632i32, 659i32, 688i32, 717i32, 747i32, 778i32, 810i32, 844i32, 878i32, 914i32,
+    951i32, 990i32, 1030i32, 1071i32, 1114i32, 1158i32, 1204i32, 1251i32, 1300i32, 1351i32,
+    1403i32, 1457i32, 1514i32, 1572i32, 1632i32, 1694i32, 1758i32, 1824i32, 1893i32, 1964i32,
+    2038i32, 2114i32, 2192i32, 2273i32, 2357i32, 2444i32, 2534i32, 2626i32, 2722i32, 2821i32,
+    2923i32, 3029i32, 3138i32, 3251i32, 3368i32, 3488i32, 3613i32, 3741i32, 3874i32, 4011i32,
+]
 
 // Optional per-weapon-set defensive modifiers (uniques, keystones, Layer B combat buffs/downsides)
 // that extend `poe_types.ResolvedWeaponSetStats` with exact parity to `unified/sim.py`.
@@ -130,10 +145,9 @@ priv fn trunc_zero(x: f64) -> f64 {
     }
 }
 
-priv fn approx_monster_accuracy(enemy_lv: i32, boss: bool) -> f64 {
-    let lv: f64 = std.f64.max(1.0, enemy_lv.to_f64())
-    let base_acc: f64 = 6.0 * lv + 10.0 + 0.08 * lv * lv
-    if boss { base_acc * 1.15 } else { base_acc }
+priv fn approx_monster_accuracy(enemy_lv: i32, _boss: bool) -> f64 {
+    let lv: i32 = std.num.clamp(enemy_lv, 1i32, 100i32)
+    MONSTER_ACCURACY_TABLE[(lv - 1i32).to_u64()].to_f64()
 }
 
 priv fn player_evade_chance(evasion: f64, enemy_accuracy: f64) -> f64 {

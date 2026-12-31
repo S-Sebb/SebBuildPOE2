@@ -241,6 +241,70 @@ test "legal_skills_for_spec honors requires_dual_wield (Bug #9) and ascendancy" 
     assert sk_maa[0].name == "Sword Slam"
 }}
 
+test "legal_skills_for_spec blocks cross-class weapon skills when weapon_class_mask is 0 (W5-07)" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+    let chase = make_test_stage(10i32, "Chase", .Chase, 98i32, 82i32, .None)
+    // Simulate `poe_gems` loader output where `weapon_class_mask == 0u32` and `requires_dual_wield == false`.
+    let pool: [sebbuild.poe_types.SkillSpec; 9] = [
+        make_dummy_skill("Eviscerate", 41i32, 0u32, false),
+        make_dummy_skill("Infernal Step", 1i32, 0u32, false),
+        make_dummy_skill("Slicing Winds", 1i32, 0u32, false),
+        make_dummy_skill("Lightning Arrow", 1i32, 0u32, false),
+        make_dummy_skill("Sword Slash", 1i32, 0u32, false),
+        make_dummy_skill("Viper Strike", 1i32, 0u32, false),
+        make_dummy_skill("Duplicity", 31i32, 0u32, false),
+        make_dummy_skill("Cyclone", 22i32, 0u32, false),
+        make_dummy_skill("Gladiator's Prowess", 31i32, 0u32, false),
+    ]
+
+    let chayula_dw = make_chayula_dagger_spec(true)
+    let sk_dagger = legal_skills_for_spec(cat, chayula_dw, chase, "Monk3", pool)
+    let found_dagger_ok = false
+    let found_duplicity = false
+    for s in sk_dagger {
+        assert s.name != "Eviscerate"
+        assert s.name != "Infernal Step"
+        assert s.name != "Slicing Winds"
+        assert s.name != "Lightning Arrow"
+        assert s.name != "Sword Slash"
+        assert s.name != "Cyclone"
+        assert s.name != "Gladiator's Prowess"
+        if s.name == "Viper Strike" { found_dagger_ok = true }
+        if s.name == "Duplicity" { found_duplicity = true }
+    }
+    assert found_dagger_ok
+    assert found_duplicity
+
+    let chayula_1h = make_chayula_dagger_spec(false)
+    let sk_dagger_1h = legal_skills_for_spec(cat, chayula_1h, chase, "Monk3", pool)
+    for s in sk_dagger_1h {
+        assert s.name != "Duplicity"
+        assert s.name != "Eviscerate"
+        assert s.name != "Infernal Step"
+    }
+
+    let maa = make_maa_sword_spec(false)
+    let sk_maa = legal_skills_for_spec(cat, maa, chase, "Duelist1", pool)
+    let found_evisc = false
+    let found_infernal = false
+    let found_slicing = false
+    let found_cyclone = false
+    for s in sk_maa {
+        assert s.name != "Viper Strike"
+        assert s.name != "Duplicity"
+        assert s.name != "Lightning Arrow"
+        assert s.name != "Gladiator's Prowess"
+        if s.name == "Eviscerate" { found_evisc = true }
+        if s.name == "Infernal Step" { found_infernal = true }
+        if s.name == "Slicing Winds" { found_slicing = true }
+        if s.name == "Cyclone" { found_cyclone = true }
+    }
+    assert found_evisc
+    assert found_infernal
+    assert found_slicing
+    assert found_cyclone
+}}
+
 test "named unique factories and rare factory anoint normalization (Bug #2)" { provide { std.sys.SystemFs } {
     let cat = load_catalog("../..")
     let chase = make_test_stage(10i32, "Chase", .Chase, 98i32, 82i32, .None)

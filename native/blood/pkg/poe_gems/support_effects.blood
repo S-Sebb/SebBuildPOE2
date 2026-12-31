@@ -396,6 +396,11 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     // Typed accumulators
     let more_damage: f64 = 1.0
     let more_hit_dmg: f64 = 1.0
+    let more_melee_dmg: f64 = 1.0
+    let more_bleed_mag: f64 = 1.0
+    let more_ele_dmg: f64 = 1.0
+    let more_phys_dmg: f64 = 1.0
+    let more_chaos_dmg: f64 = 1.0
     let more_attack_speed: f64 = 1.0
     let more_cast_speed: f64 = 1.0
     let more_crit_chance: f64 = 1.0
@@ -474,6 +479,20 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             has_sim_typed = true
         } else if key == "support_deadly_poison_poison_effect_+%_final" {
             mech.more_poison_mag = mul_pct(mech.more_poison_mag, val)
+            has_sim_typed = true
+        } else if key == "support_deep_cuts_bleeding_effect_+%_final" {
+            more_bleed_mag = mul_pct(more_bleed_mag, val)
+            has_sim_typed = true
+        } else if key == "support_gem_elemental_damage_+%_final"
+            || key == "support_steel_infusion_elemental_damage_+%_final"
+        {
+            more_ele_dmg = mul_pct(more_ele_dmg, val)
+            has_sim_typed = true
+        } else if key == "support_brutality_physical_damage_+%_final" {
+            more_phys_dmg = mul_pct(more_phys_dmg, val)
+            has_sim_typed = true
+        } else if key == "support_melee_physical_damage_+%_final" {
+            more_melee_dmg = mul_pct(more_melee_dmg, val)
             has_sim_typed = true
         } else if key == "support_stronger_ignites_ignite_effect_+%_final"
             || key == "support_scouring_flame_ignite_effect_+%_final"
@@ -1007,6 +1026,17 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         flat_crit_chance: 0.0,
         extra_phys_as: extra_phys_as,
         stat_deltas: deltas,
+        more_area_dmg: round6(mech.more_area_dmg),
+        more_melee_dmg: round6(more_melee_dmg),
+        more_poison_mag: round6(mech.more_poison_mag),
+        more_bleed_mag: round6(more_bleed_mag),
+        more_ignite_mag: round6(mech.more_ignite_mag),
+        more_ele_dmg: round6(more_ele_dmg),
+        more_phys_dmg: round6(more_phys_dmg),
+        more_chaos_dmg: round6(more_chaos_dmg),
+        close_combat_max_more: round6(mech.close_combat_max_more),
+        hit_and_run_more_speed: round6(mech.hit_and_run_more_speed),
+        crescendo_non_final_inc_as: round6(mech.crescendo_non_final_inc_as),
     }
 
     RawCompiledSupport {

@@ -91,20 +91,98 @@ pub fn weapon_reqs_compatible(
     false
 }
 
+// Priority-1 PoE2 1.0+ weapon-class requirements for active skill gems.
+// Fallback used when `SkillSpec.weapon_class_mask == 0u32` (currently `poe_gems`
+// does not populate `weapon_class_mask` during gem loading).
+// Verified against `data/poe2db_1.0/*.txt` and `src/sebbuild_poe2/unified/catalog.py`.
+priv fn known_skill_weapon_mask(name: str) -> u32 {
+    match name {
+        // Any Martial Weapon
+        "Archon of Chayula" | "Blades of the Blackguard" | "Bloodstalker"
+        | "Eclipse" | "Herald of Ash" | "Herald of Blood"
+        | "Herald of Chayula" | "Herald of Ice" | "Herald of Thunder"
+        | "Void Illusion" | "Wind Dancer" => WC_MARTIAL_MASK,
+
+        // Any Melee Martial Weapon
+        "Ancestral Cry" | "Buried Blade" | "Hollow Focus"
+        | "Jagged Edge" => WC_MELEE_MASK,
+
+        // Bows
+        "Lightning Arrow" => WC_BOWS,
+
+        // Daggers
+        "Batwing Brume" | "Blade Vortex" | "Blade of Night"
+        | "Cobra Lash" | "Dagger Stab" | "Duplicity"
+        | "Ethereal Knives" | "Nightmare" | "Pestilent Volley"
+        | "Shadow Assault" | "Shadow Extraction" | "Shroud"
+        | "Viper Strike" | "Whirling Blades" => WC_DAGGERS,
+
+        // One Hand Swords
+        "Sword Slash" | "Gladiator's Prowess" => WC_ONE_HAND_SWORDS,
+
+        // Quarterstaves
+        "Hand of Chayula" | "Mantra of Destruction" => WC_QUARTERSTAVES,
+
+        // Talismans
+        "Conduit of the Stormy Seas" | "Forge of the Molten One"
+        | "Hollow Resonance" | "Tempest of the Snowy Peaks" => WC_TALISMANS,
+
+        // One Hand Swords or Two Hand Swords
+        "Blade Conduit" | "Bloodied Blade" | "Charged Slash"
+        | "Cyclone" | "Earthrend" | "Echoing Strikes"
+        | "Engage" | "Eviscerate" | "Haemorrhage"
+        | "Perforate" | "Rain of Steel" | "Rending Dash"
+        | "Sand Scour" | "Sandblast" | "Seething Metal"
+        | "Shock and Awe" | "Skewer" | "Slicing Winds" => {
+            WC_ONE_HAND_SWORDS | WC_TWO_HAND_SWORDS
+        }
+
+        // Two Hand Swords
+        "Blade Plunge" | "Fangs of Agnar" | "Infernal Step"
+        | "Worldcutter" => WC_TWO_HAND_SWORDS,
+
+        _ => 0u32,
+    }
+}
+
+priv fn known_skill_requires_dual_wield(name: str) -> bool {
+    match name {
+        "Duplicity" | "Gladiator's Prowess" => true,
+        _ => false,
+    }
+}
+
+priv fn known_skill_dual_wield_only_mask(name: str) -> u32 {
+    match name {
+        // Cyclone: `Requires: Dual Swords , Two Hand Sword`
+        "Cyclone" => WC_ONE_HAND_SWORDS,
+        _ => 0u32,
+    }
+}
+
 pub fn skill_weapon_requirements_ok(
     skill: sebbuild.poe_types.SkillSpec,
     allowed: [str],
     is_dual_wield: bool,
 ) -> bool {
-    // FIX W15 Bug #9: honor `requires_dual_wield` directly!
-    if skill.requires_dual_wield && !is_dual_wield {
+    // FIX W15 Bug #9: honor `requires_dual_wield` directly (and known DW-only skills when loader leaves it false).
+    if (skill.requires_dual_wield || known_skill_requires_dual_wield(skill.name)) && !is_dual_wield {
         return false
     }
-    if skill.weapon_class_mask == 0u32 {
+    let eff_mask = if skill.weapon_class_mask != 0u32 {
+        skill.weapon_class_mask
+    } else {
+        known_skill_weapon_mask(skill.name)
+    }
+    if eff_mask == 0u32 {
         return true
     }
     let allowed_mask = weapon_class_mask(allowed)
-    (skill.weapon_class_mask & allowed_mask) != 0u32
+    let dw_only = known_skill_dual_wield_only_mask(skill.name)
+    if !is_dual_wield && dw_only != 0u32 {
+        allowed_mask = allowed_mask & (dw_only ^ std.u32.MAX)
+    }
+    (eff_mask & allowed_mask) != 0u32
 }
 
 pub fn skill_min_req_lv(skill: sebbuild.poe_types.SkillSpec) -> i32 {

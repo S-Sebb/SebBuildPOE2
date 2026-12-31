@@ -540,6 +540,32 @@ test "fill_primary_supports enforces family exclusion and forbids Concentrated A
     assert(contains_str(out_st.skills[1].supports.view_of(), "Melee Phys II"))
 }
 
+test "fill_primary_supports fills supports on incoming illegal state without worsening violations" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 3i32, false, 8i32) // max_sups = 2, no lineage
+    let ctx = SkillOptContext {}
+    let skills: Vec<sebbuild.poe_types.EquippedSkill> = [
+        mk_eq(0u16, "BossStrike", "boss", 2u8, [], []),
+    ]
+    let st0 = mk_state(skills)
+    let (out_st, out_res) = fill_primary_supports(st0, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        let errs: i32 = 2i32
+        for sn in st.skills[0].supports.view_of() {
+            if sn == "Concentrated Area" { obj = obj + 10.0 }
+            else if sn == "Melee Phys II" { obj = obj + 8.0 }
+            else if sn == "Defy II" { obj = obj + 50.0; errs = 3i32 }
+        }
+        mk_sim(false, errs, obj, 0i32)
+    })
+    assert(out_st.skills[0].supports.len() == 2u64)
+    assert(contains_str(out_st.skills[0].supports.view_of(), "Concentrated Area"))
+    assert(contains_str(out_st.skills[0].supports.view_of(), "Melee Phys II"))
+    assert(!contains_str(out_st.skills[0].supports.view_of(), "Defy II"))
+    assert(out_res.legality_errors.len() == 2u64)
+    assert(out_res.objective > 18.0)
+}
+
 test "rebalance_lineage_supports moves Limit-1 lineage gem to higher-value skill" {
     let db = build_fixture_db()
     let stg = mk_stage(.Late, 3i32, true, 8i32)

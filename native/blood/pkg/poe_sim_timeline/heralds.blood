@@ -32,6 +32,17 @@ priv fn ln_pos(x_in: f64) -> f64 {
     2.0 * sum + k.to_f64() * 0.693147180559945309417232121458176568
 }
 
+/// Smooth, strictly increasing MS coverage curve with tanh diminishing returns above +45% (`sim.py:521-525`).
+@budget(max_heap_allocs: 0)
+pub fn smooth_ms_cov(move_speed_pct: f64) -> f64 {
+    let raw: f64 = if move_speed_pct <= 45.0 {
+        0.85 + move_speed_pct / 100.0
+    } else {
+        1.30 + 0.25 * std.f64.tanh((move_speed_pct - 45.0) / 45.0)
+    }
+    std.f64.max(0.45, raw)
+}
+
 /// Clear/Expedition/Campaign single-strike overkill & coverage curve.
 @budget(max_heap_allocs: 0)
 pub fn clear_strike_eff(
@@ -392,9 +403,13 @@ pub fn step_herald_effects_session(
 
     // Herald of Chayula proliferation explosion.
     if hc.has_hoc && st.mob_decay > 0.0 {
+        let eff_hc = hc.clone()
+        if cfg.has_into_the_breach && cfg.itb_purple_per_stack > 0.0 && eff_hc.hoc_purple_slope == 0.07 {
+            eff_hc.hoc_purple_slope = cfg.itb_purple_per_stack
+        }
         let hc_overlap: f64 = if st.scenario.is_expedition() { 2.0 } else { 1.5 }
         let hc_dmg: f64 = herald_of_chayula_explosion_dmg(
-            hc,
+            eff_hc,
             st.mob_decay,
             HocContextFlags {
                 archon_on: st.step_archon_on,

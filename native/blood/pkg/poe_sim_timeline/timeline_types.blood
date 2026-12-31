@@ -803,17 +803,17 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         archon_torns: [0.0; 8],
         has_wb: false,
         wb_glory_req: 100.0,
-        wb_dur_s: 8.0,
+        wb_dur_s: 10.0,
         wb_until: -1.0,
         glory_wb: 0.0,
         has_db: false,
         db_glory_req: 100.0,
-        db_dur_s: 8.0,
+        db_dur_s: 10.0,
         db_until: -1.0,
         glory_db: 0.0,
         has_drb: false,
         drb_glory_req: 100.0,
-        drb_dur_s: 8.0,
+        drb_dur_s: 10.0,
         drb_until: -1.0,
         glory_drb: 0.0,
         has_sb: false,
@@ -931,6 +931,7 @@ pub struct HitEvalOutput {
     pub ab_elec_pct: f64,
     pub ab_mult: f64,
     pub cannot_break_armour: bool,
+    pub is_cost_per_second: bool = false,
 }
 
 pub fn HitEvalOutput.simple_phys(atk_time_s: f64, dmg: f64, mana_cost: f64) -> HitEvalOutput {
@@ -1054,6 +1055,29 @@ pub struct TimelineConfig {
     pub session_cfg: sebbuild.combat_sim.CombatSessionConfigC,
     pub heralds: HeraldConfig,
     pub init_utilities: UtilitySkillState,
+    // W6-03 parity fields (all defaulted so existing struct literals stay valid & bit-identical)
+    pub move_speed_pct: f64 = 0.0,
+    pub ms_pen_saved: f64 = 0.0,
+    pub w_cov: f64 = 1.0,
+    pub has_defiance_banner: bool = false,
+    pub use_ms_cov: bool = false,
+    pub dw_hits_per_swing: f64 = 1.0,
+    pub dw_combo_hits: [f64; 4] = [1.0, 1.0, 1.0, 1.0],
+    pub dw_combo_len: i32 = 0i32,
+    pub sa_enabled: bool = false,
+    pub sa_rat: f64 = 0.0,
+    pub sa_shade_limit: i32 = 3i32,
+    pub sa_shade_dur_s: f64 = 6.0,
+    pub sa_double_final: bool = false,
+    pub sa_dw_w: f64 = 1.0,
+    pub has_into_the_breach: bool = false,
+    pub itb_spawn_rate_s: f64 = 1.0330578512396695,
+    pub itb_pickup_frac: f64 = 0.47058823529411764,
+    pub itb_purple_frac: f64 = 0.3333333333333333,
+    pub itb_purple_buff_dur_s: f64 = 8.0,
+    pub itb_purple_per_stack: f64 = 0.105,
+    pub ele_to_chaos_100: bool = false,
+    pub threads_of_chaos_ele: u8 = 0u8,
 }
 
 pub struct TimelineState {
@@ -1152,6 +1176,9 @@ pub struct TimelineState {
 
     pub activated_mask: u64,
     pub util: UtilitySkillState,
+    pub dw_combo_idx: i32,
+    pub sa_combo_idx: i32,
+    pub purple_flames: f64,
 }
 
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
@@ -1233,6 +1260,9 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
         next_mrem_t: 0.0,
         activated_mask: 0u64,
         util: cfg.init_utilities.clone(),
+        dw_combo_idx: 0i32,
+        sa_combo_idx: 0i32,
+        purple_flames: 0.0,
     }
 }
 

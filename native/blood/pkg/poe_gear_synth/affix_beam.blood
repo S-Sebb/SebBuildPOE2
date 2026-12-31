@@ -187,7 +187,7 @@ pub fn clone_affix_cand(a: AffixCand) -> AffixCand {
         score: a.score,
         des_cost: a.des_cost,
         ess_cost: a.ess_cost,
-        entry: a.entry,
+        entry: a.entry.clone(),
     }
 }
 
@@ -764,7 +764,7 @@ pub fn beam_select_affixes(
     for idx in order {
         let a = clone_affix_cand(cands[idx])
         if cand_is_boots_ms(a) { any_ms_cand = true }
-        entry_pool.push(a.entry)
+        entry_pool.push(a.entry.clone())
         ordered_cands.push(a)
     }
 
@@ -1148,7 +1148,7 @@ pub fn prune_rare_to_budget(
     // and build parallel `GearAffixEntryC` slice directly from `affix_pool` (no fallback loss).
     let entry_pool = Vec.with_capacity<sebbuild.gear_engine.GearAffixEntryC>(pool_len)
     for a in affix_pool {
-        entry_pool.push(a.entry)
+        entry_pool.push(a.entry.clone())
     }
 
     let out_idx = Vec.filled<i32>(init_len, 0i32)

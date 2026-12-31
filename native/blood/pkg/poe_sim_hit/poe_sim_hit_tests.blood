@@ -1322,3 +1322,240 @@ test "use_finisher_extra_val applies SkillLevelRow extra_val for secondary hits"
     assert approx_eq(tpl_ov.ad_scale, 0.37, 1e-9)
 }
 
+test "W6-04 consumes all 11 SupportEffect fields directly in hit template" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 100.0, 0.0, 0.0, 100.0],
+        [100.0, 100.0, 0.0, 0.0, 100.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk_aoe_melee = make_attack_skill(100.0, 10.0)
+    sk_aoe_melee.is_aoe = true
+    let sk_non_aoe_non_melee = make_attack_skill(100.0, 10.0)
+    sk_non_aoe_non_melee.is_aoe = false
+    sk_non_aoe_non_melee.is_melee = false
+    let eq = make_eq("SupportEffect Direct")
+
+    let conc_area = sebbuild.poe_types.SupportEffect {
+        id: 201u16, name: "Concentrated Area", name_zh_tw: "", metadata_id: "ConcArea",
+        tier: 1u8, req_level: 1u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 0.50, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        more_area_dmg: 1.30,
+    }
+    let close_combat = sebbuild.poe_types.SupportEffect {
+        id: 202u16, name: "Close Combat II", name_zh_tw: "", metadata_id: "CloseCombat2",
+        tier: 5u8, req_level: 1u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        close_combat_max_more: 0.30,
+    }
+    let hit_and_run = sebbuild.poe_types.SupportEffect {
+        id: 203u16, name: "Hit and Run", name_zh_tw: "", metadata_id: "HitAndRun",
+        tier: 4u8, req_level: 1u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        hit_and_run_more_speed: 0.40,
+    }
+    let typed_sup = sebbuild.poe_types.SupportEffect {
+        id: 204u16, name: "Typed Support", name_zh_tw: "", metadata_id: "TypedSup",
+        tier: 1u8, req_level: 1u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        more_melee_dmg: 1.20,
+        more_ele_dmg: 1.15,
+        more_phys_dmg: 1.25,
+        more_chaos_dmg: 1.35,
+        more_poison_mag: 1.40,
+        more_bleed_mag: 1.30,
+        more_ignite_mag: 1.50,
+        crescendo_non_final_inc_as: 0.25,
+    }
+
+    let tpl_full = build_skill_hit_template(ws, sk_aoe_melee, eq, [conc_area.clone(), close_combat.clone(), hit_and_run.clone(), typed_sup.clone()], EnemyDefenseProfile.zero())
+    let bh_full = evaluate_template_hit(tpl_full, HitDynState.default())
+    // Global more = 1.30 (conc) * 1.30 (close combat II) * 1.20 (melee) = 2.028
+    let gm: f64 = 1.30 * 1.30 * 1.20
+    assert approx_eq(bh_full.pre_mit[DT_PHYS], 100.0 * gm * 1.25, 1e-9)
+    assert approx_eq(bh_full.pre_mit[DT_FIRE], 100.0 * gm * 1.15, 1e-9)
+    assert approx_eq(bh_full.pre_mit[DT_CHAOS], 100.0 * gm * 1.35, 1e-9)
+    // Speed = (1 + 0.25 * 2/3) * 1.40
+    let exp_spd: f64 = (1.0 + 0.25 * (2.0 / 3.0)) * 1.40
+    assert approx_eq(bh_full.attack_time_s, 1.0 / exp_spd, 1e-9)
+    assert approx_eq(tpl_full.extra_more_poison_mag, 1.40, 1e-9)
+    assert approx_eq(tpl_full.extra_more_bleed_mag, 1.30, 1e-9)
+    assert approx_eq(tpl_full.extra_more_ignite_mag, 1.50, 1e-9)
+
+    // Non-AoE, non-melee skips more_area_dmg, more_melee_dmg, close_combat_max_more, crescendo_non_final_inc_as.
+    let tpl_ranged = build_skill_hit_template(ws, sk_non_aoe_non_melee, eq, [conc_area, close_combat, hit_and_run, typed_sup], EnemyDefenseProfile.zero())
+    let bh_ranged = evaluate_template_hit(tpl_ranged, HitDynState.default())
+    assert approx_eq(bh_ranged.pre_mit[DT_PHYS], 100.0 * 1.25, 1e-9)
+    assert approx_eq(bh_ranged.pre_mit[DT_FIRE], 100.0 * 1.15, 1e-9)
+    assert approx_eq(bh_ranged.pre_mit[DT_CHAOS], 100.0 * 1.35, 1e-9)
+    assert approx_eq(bh_ranged.attack_time_s, 1.0 / 1.40, 1e-9)
+}
+
+test "W6-04 Dauntless stationary ramp Burgeon II and Momentum" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("Dauntless Test")
+    let opts = TemplateBuildOptions.default()
+    opts.dauntless_req_s = 1.5
+    opts.dauntless_per_step = 0.03
+    opts.dauntless_cap = 0.45
+    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts)
+
+    // Below req_s => 0 damage
+    let ds_short = HitDynState.default()
+    ds_short.stationary_s = 1.25
+    assert approx_eq(evaluate_template_hit(tpl, ds_short).total_post_mit, 0.0, 1e-9)
+
+    // At req_s (1.5s => 6 * 0.03 = +18%)
+    let ds_req = HitDynState.default()
+    ds_req.stationary_s = 1.5
+    assert approx_eq(evaluate_template_hit(tpl, ds_req).total_post_mit, 118.0, 1e-9)
+
+    // Mid ramp (2.5s => 10 * 0.03 = +30%)
+    let ds_mid = HitDynState.default()
+    ds_mid.stationary_s = 2.5
+    assert approx_eq(evaluate_template_hit(tpl, ds_mid).total_post_mit, 130.0, 1e-9)
+
+    // Capped (5.0s => capped at +45%)
+    let ds_cap = HitDynState.default()
+    ds_cap.stationary_s = 5.0
+    assert approx_eq(evaluate_template_hit(tpl, ds_cap).total_post_mit, 145.0, 1e-9)
+
+    // Moving or travel disables Dauntless
+    let ds_mov = HitDynState.default()
+    ds_mov.stationary_s = 5.0
+    ds_mov.is_moving = true
+    assert approx_eq(evaluate_template_hit(tpl, ds_mov).total_post_mit, 0.0, 1e-9)
+
+    let ds_trv = HitDynState.default()
+    ds_trv.stationary_s = 5.0
+    ds_trv.is_travel = true
+    assert approx_eq(evaluate_template_hit(tpl, ds_trv).total_post_mit, 0.0, 1e-9)
+
+    // Burgeon II (channelled) and Momentum (moving)
+    let sk_ch = make_attack_skill(100.0, 10.0)
+    sk_ch.is_channelled = true
+    let opts_bm = TemplateBuildOptions.default()
+    opts_bm.burgeon_per_s = 0.20
+    opts_bm.burgeon_cap = 0.40
+    opts_bm.momentum_more = 1.40
+    let tpl_bm = build_skill_hit_template_with_opts(ws, sk_ch, eq, [], EnemyDefenseProfile.zero(), opts_bm)
+
+    let ds_ch = HitDynState.default()
+    ds_ch.channel_s = 1.5 // 0.30 more
+    assert approx_eq(evaluate_template_hit(tpl_bm, ds_ch).total_post_mit, 130.0, 1e-9)
+
+    let ds_ch_cap = HitDynState.default()
+    ds_ch_cap.channel_s = 3.0 // capped at 0.40 more
+    ds_ch_cap.is_moving = true // Momentum 1.40x
+    assert approx_eq(evaluate_template_hit(tpl_bm, ds_ch_cap).total_post_mit, 100.0 * 1.40 * 1.40, 1e-9)
+}
+
+test "W6-04 War Banner Freezing Mark Purple Flames Attrition and Enemy Intimidated" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        5.0,
+        1000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk_atk = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("Buff Parity")
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 1000.0, // base hit = round(1.25 * 1000 / 1300 * 100) = 96%
+        res: [0.0; 5],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+    let tpl = build_skill_hit_template(ws, sk_atk, eq, [], enemy)
+
+    // War Banner: 1.25x more attack dmg, +25% inc AS, 1.50x acc (1500 vs 1000 ev => 100% hit)
+    let ds_wb = HitDynState.default()
+    ds_wb.war_banner_active = true
+    let bh_wb = evaluate_template_hit(tpl, ds_wb)
+    assert approx_eq(bh_wb.hit_chance, 1.0, 1e-9)
+    assert approx_eq(bh_wb.attack_time_s, 1.0 / 1.25, 1e-9)
+    assert approx_eq(bh_wb.pre_mit[DT_PHYS], 125.0, 1e-9)
+    assert approx_eq(bh_wb.post_mit[DT_PHYS], 125.0, 1e-9)
+
+    // War Banner does NOT apply to spells.
+    let sk_sp = make_spell_skill(100.0, 100.0, 0.0, 1.0, 20.0)
+    let tpl_sp = build_skill_hit_template(ws, sk_sp, eq, [], enemy)
+    let bh_sp_wb = evaluate_template_hit(tpl_sp, ds_wb)
+    assert approx_eq(bh_sp_wb.attack_time_s, 1.0, 1e-9)
+    assert approx_eq(bh_sp_wb.post_mit[DT_PHYS], 100.0, 1e-9)
+
+    // Freezing Mark (+30% extra cold) + Purple Flames (5 * 7% = +35% extra chaos)
+    let ds_fp = HitDynState.default()
+    ds_fp.freezing_mark_active = true
+    ds_fp.purple_flames = 5.0
+    ds_fp.cannot_be_evaded = true
+    let bh_fp = evaluate_template_hit(tpl, ds_fp)
+    assert approx_eq(bh_fp.pre_mit[DT_PHYS], 100.0, 1e-9)
+    assert approx_eq(bh_fp.pre_mit[DT_COLD], 30.0, 1e-9)
+    assert approx_eq(bh_fp.pre_mit[DT_CHAOS], 35.0, 1e-9)
+    assert approx_eq(bh_fp.total_post_mit, 165.0, 1e-9)
+
+    // Attrition (1.20x more) + Enemy Intimidated (+10% increased damage taken)
+    let ds_ai = HitDynState.default()
+    ds_ai.attrition_more = 1.20
+    ds_ai.enemy_intimidated = true
+    ds_ai.cannot_be_evaded = true
+    let bh_ai = evaluate_template_hit(tpl, ds_ai)
+    assert approx_eq(bh_ai.pre_mit[DT_PHYS], 120.0, 1e-9)
+    assert approx_eq(bh_ai.post_mit[DT_PHYS], 132.0, 1e-9)
+
+    // Combined War Banner + Freezing Mark + Purple Flames + Attrition + Enemy Intimidated
+    let ds_all = HitDynState.default()
+    ds_all.war_banner_active = true
+    ds_all.freezing_mark_active = true
+    ds_all.purple_flames = 4.0 // +28% chaos
+    ds_all.attrition_more = 1.20
+    ds_all.enemy_intimidated = true
+    let bh_all = evaluate_template_hit(tpl, ds_all)
+    // global_more = 1.25 * 1.20 = 1.50; enemy_taken = 1.10; hit_chance = 1.0
+    assert approx_eq(bh_all.pre_mit[DT_PHYS], 150.0, 1e-9)
+    assert approx_eq(bh_all.pre_mit[DT_COLD], 45.0, 1e-9)
+    assert approx_eq(bh_all.pre_mit[DT_CHAOS], 42.0, 1e-9)
+    assert approx_eq(bh_all.total_post_mit, 237.0 * 1.10, 1e-9)
+}
+

@@ -70,6 +70,11 @@ pub struct HitDynState {
     pub bonus_flat_light_max: f64,
     pub bonus_inc_dmg_pct: f64,
     pub uruk_breaks: i32,
+    // Dauntless stationary ramp, Burgeon channel ramp, and Momentum moving flag.
+    pub stationary_s: f64 = 0.0,
+    pub is_moving: bool = false,
+    pub is_travel: bool = false,
+    pub channel_s: f64 = 0.0,
 }
 
 pub fn HitDynState.default() -> HitDynState {
@@ -135,6 +140,10 @@ pub fn HitDynState.default() -> HitDynState {
         bonus_flat_light_max: 0.0,
         bonus_inc_dmg_pct: 0.0,
         uruk_breaks: 0i32,
+        stationary_s: 0.0,
+        is_moving: false,
+        is_travel: false,
+        channel_s: 0.0,
     }
 }
 
@@ -325,8 +334,26 @@ pub fn evaluate_template_hit(
     let ga: [f64; 5] = [ga_p, ga_f, ga_c, ga_l, ga_ch]
     let any_ga: bool = ga_p > 0.0 || ga_f > 0.0 || ga_c > 0.0 || ga_l > 0.0 || ga_ch > 0.0
 
-    // Global more & rage scaling.
+    // Global more & rage scaling (Attrition, Ambush, Dauntless, Burgeon II, Momentum, War Banner).
+    let eff_moving: bool = dyn_state.moving || dyn_state.is_moving
+    let eff_travel: bool = tpl.is_travel || dyn_state.is_travel
     let global_more: f64 = tpl.base_global_more * dyn_state.attrition_more * dyn_state.ambush_more
+    if tpl.dauntless_cap > 0.0 {
+        if eff_moving || eff_travel || dyn_state.stationary_s < tpl.dauntless_req_s - 1e-9 {
+            global_more = 0.0
+        } else {
+            global_more = global_more * (1.0 + std.f64.min(tpl.dauntless_cap, tpl.dauntless_per_step * (dyn_state.stationary_s / 0.25)))
+        }
+    }
+    if tpl.burgeon_per_s > 0.0 && dyn_state.channel_s > 0.0 {
+        global_more = global_more * (1.0 + std.f64.min(tpl.burgeon_cap, tpl.burgeon_per_s * dyn_state.channel_s))
+    }
+    if tpl.momentum_more > 1.0 && eff_moving {
+        global_more = global_more * tpl.momentum_more
+    }
+    if dyn_state.war_banner_active && tpl.is_attack {
+        global_more = global_more * 1.25
+    }
     let less_rage_m: f64 = std.f64.max(0.0, 1.0 - tpl.less_rage_effect_pct / 100.0)
     let eff_rage: i32 = if tpl.is_attack {
         effective_rage(dyn_state.rage, dyn_state.rage_effect_mult * less_rage_m)
@@ -435,7 +462,7 @@ pub fn evaluate_template_hit(
     let dyn_g_inc: f64 = (
         dyn_state.bonus_inc_dmg_pct
         + (if is_empowered { tpl.inc_empowered_sum } else { 0.0 })
-        + (if dyn_state.moving { tpl.inc_atk_moving } else { 0.0 })
+        + (if eff_moving { tpl.inc_atk_moving } else { 0.0 })
         + (if dyn_state.enemy_maimed { tpl.inc_dmg_maimed } else { 0.0 })
         + (if dyn_state.surrounded { tpl.inc_atk_surrounded_sum } else { 0.0 })
         + (if tpl.is_attack { if !dyn_state.self_low_life { tpl.inc_atk_full_life } else { tpl.inc_atk_low_life } } else { 0.0 })

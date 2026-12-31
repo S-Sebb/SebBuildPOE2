@@ -890,6 +890,9 @@ pub fn write_jewel_into(mut out: std.bytes.Bytes, jw: sebbuild.poe_types.JewelRe
     if !jw.keystone_name.is_empty() {
         write_json_kv_sep(mut out, "keystone_name", false); write_json_str(mut out, jw.keystone_name)
     }
+    if !jw.leader.is_empty() {
+        write_json_kv_sep(mut out, "leader", false); write_json_str(mut out, jw.leader)
+    }
     if !jw.ring_name.is_empty() {
         write_json_kv_sep(mut out, "ring_name", false); write_json_str(mut out, jw.ring_name)
     }
@@ -1012,6 +1015,7 @@ pub fn parse_jewel_json(sock_key: str, c: std.json.Cursor) -> sebbuild.poe_types
         base_name: base_name,
         is_corrupted: opt_bool_or(c, "is_corrupted", false)?,
         keystone_name: opt_str_or(c, "keystone_name", "")?,
+        leader: opt_str_or(c, "leader", "")?,
         ring_name: opt_str_or(c, "ring_name", "")?,
         skill_name: opt_str_or(c, "skill_name", "")?,
         seed: opt_i32_or(c, "seed", 0i32)?,

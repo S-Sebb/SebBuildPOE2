@@ -630,3 +630,150 @@ test "fun_eval excludes persistent herald triggered skills and accepts real trav
     let (score_unmasked, _) = evaluate_fun_and_flashy_with(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, 0u64, fex_unmasked)
     assert score_masked > score_unmasked
 }
+
+test "layer A ehp uses exact PoB2 monster accuracy table (2114 at lv82)" {
+    assert std.f64.abs(approx_monster_accuracy(1i32, false) - 32.0) < 1e-9
+    assert std.f64.abs(approx_monster_accuracy(82i32, false) - 2114.0) < 1e-9
+    assert std.f64.abs(approx_monster_accuracy(82i32, true) - 2114.0) < 1e-9
+    assert std.f64.abs(approx_monster_accuracy(100i32, false) - 4011.0) < 1e-9
+
+    let ws = make_test_ws_stats(3000.0, 1000.0, 500.0, 0.0, 10000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ex_table = DefenseExtras { bare_pob: true }
+    let ex_explicit = DefenseExtras { bare_pob: true, enemy_accuracy_override: 2114.0 }
+    let ehp_table: f64 = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, ex_table, false)
+    let ehp_explicit: f64 = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, ex_explicit, false)
+    assert std.f64.abs(ehp_table - ehp_explicit) < 1e-9
+
+    // Evade chance at 10000 EV vs lv82 monster accuracy 2114 is exactly 0.51 (51%)
+    assert std.f64.abs(player_evade_chance(10000.0, approx_monster_accuracy(82i32, true)) - 0.51) < 1e-9
+
+    // Old quadratic approx (1195.9 for boss) would have inflated EHP significantly.
+    let ex_old_approx = DefenseExtras { bare_pob: true, enemy_accuracy_override: 1195.908 }
+    let ehp_old: f64 = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, ex_old_approx, false)
+    assert ehp_table < ehp_old * 0.90
+}
+
+test "compute_stage_objective_full matches W5-19 exact maa_sword Late and Chase decompositions" {
+    // W5-19 maa_sword Late:
+    // 35/30/35 = 13.659461, def_tb = +0.000160, ehp_term = -0.023212,
+    // playfeel = +0.250000, chaos_res_pen = -0.084000, ms_comfort_pen = -0.007552
+    // => exact sum = 13.794857
+    let late_stg = sebbuild.poe_types.StageSpec {
+        stage_num: 9i32,
+        name: "Late",
+        tier: .Late,
+        char_lv: 95i32,
+        passive_budget: 120i32,
+        asc_pts: 8i32,
+        ilvl_cap: 82i32,
+        max_support_tier: 3i32,
+        allow_lineage: true,
+        max_links: 6i32,
+        budget_cap_div: .None,
+        require_ele_res_cap: true,
+        min_pob_ehp: 15000.0,
+        max_respec_from_prev: .None,
+        target_pob_ehp: .Some(17500.0),
+        min_fun_criteria: 5i32,
+        require_full_runes: true,
+        min_item_rarity: 30.0,
+        allowed_clear_skills: [],
+        banned_clear_skills: [],
+        allowed_boss_skills: [],
+        banned_boss_skills: [],
+        strict_ehp_floor: true,
+        min_boots_ms: 20.0,
+        comfort_boots_ms: 30.0,
+        allow_corrupt_gem_21: false,
+        min_chaos_res_pct: 50.0,
+        require_boss_recovery: true,
+        stage_budget_floor_s: 90.0,
+    }
+    let late_ex = StageObjectiveExtras {
+        has_bare_res: true,
+        bare_fire_res_ws1: 75.0,
+        bare_cold_res_ws1: 75.0,
+        bare_light_res_ws1: 75.0,
+        bare_fire_res_ws2: 75.0,
+        bare_cold_res_ws2: 75.0,
+        bare_light_res_ws2: 75.0,
+        bare_chaos_res_ws1: 22.0,
+        bare_chaos_res_ws2: 22.0,
+        fun_criteria_met: 6i32,
+    }
+    let late_obj: f64 = compute_stage_objective_full(
+        late_stg,
+        617519.7949507023,
+        393051.8638008158,
+        2308507.0245728134,
+        15121.155296222945,
+        3000.0,
+        29.01,
+        30.0,
+        147.28355719334184,
+        true,
+        late_ex,
+    )
+    assert std.f64.abs(late_obj - 13.794857) < 1e-5
+
+    // W5-19 maa_sword Chase:
+    // 35/30/35 = 14.211286, def_tb = +0.004105, ehp_term = +0.002361,
+    // playfeel = +0.250000 => exact sum = 14.467753
+    let chase_stg = sebbuild.poe_types.StageSpec {
+        stage_num: 10i32,
+        name: "Chase",
+        tier: .Chase,
+        char_lv: 98i32,
+        passive_budget: 123i32,
+        asc_pts: 8i32,
+        ilvl_cap: 82i32,
+        max_support_tier: 3i32,
+        allow_lineage: true,
+        max_links: 6i32,
+        budget_cap_div: .None,
+        require_ele_res_cap: true,
+        min_pob_ehp: 20000.0,
+        max_respec_from_prev: .None,
+        target_pob_ehp: .Some(23000.0),
+        min_fun_criteria: 5i32,
+        require_full_runes: true,
+        min_item_rarity: 100.0,
+        allowed_clear_skills: [],
+        banned_clear_skills: [],
+        allowed_boss_skills: [],
+        banned_boss_skills: [],
+        strict_ehp_floor: true,
+        min_boots_ms: 20.0,
+        comfort_boots_ms: 30.0,
+        allow_corrupt_gem_21: true,
+        min_chaos_res_pct: 60.0,
+        require_boss_recovery: true,
+        stage_budget_floor_s: 125.0,
+    }
+    let chase_ex = StageObjectiveExtras {
+        has_bare_res: true,
+        bare_fire_res_ws1: 75.0,
+        bare_cold_res_ws1: 75.0,
+        bare_light_res_ws1: 75.0,
+        bare_fire_res_ws2: 75.0,
+        bare_cold_res_ws2: 75.0,
+        bare_light_res_ws2: 75.0,
+        bare_chaos_res_ws1: 60.0,
+        bare_chaos_res_ws2: 60.0,
+        fun_criteria_met: 7i32,
+    }
+    let chase_obj: f64 = compute_stage_objective_full(
+        chase_stg,
+        567199.8742025396,
+        1567490.9380248352,
+        3715697.24547351,
+        25285.4,
+        4000.0,
+        30.0,
+        100.0,
+        169.11718770489057,
+        true,
+        chase_ex,
+    )
+    assert std.f64.abs(chase_obj - 14.467753) < 1e-5
+}

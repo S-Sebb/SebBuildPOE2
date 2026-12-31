@@ -1096,23 +1096,27 @@ priv struct TimeLostSpecRow {
     is_desecrated: bool,
 }
 
+priv struct TimeLostRowSpec {
+    target: str,        // "small" | "notable"
+    affix_type: str,    // "prefix" | "suffix"
+    stat_key: str,
+    mod_family: str,
+}
+
 priv fn push_tl_row(
     mut out: Vec<TimeLostSpecRow>,
     bt: str,
-    target: str,
-    aff: str,
-    sk: str,
-    fam: str,
+    spec: TimeLostRowSpec,
     lo: f64,
     hi: f64,
     des: bool,
 ) {
     out.push(TimeLostSpecRow {
         base_type: bt.clone(),
-        target: target.clone(),
-        affix_type: aff.clone(),
-        stat_key: sk.clone(),
-        mod_family: fam.clone(),
+        target: spec.target.clone(),
+        affix_type: spec.affix_type.clone(),
+        stat_key: spec.stat_key.clone(),
+        mod_family: spec.mod_family.clone(),
         min_val: lo,
         max_val: hi,
         is_desecrated: des,
@@ -1122,72 +1126,72 @@ priv fn push_tl_row(
 priv fn time_lost_pool_for_base(base_type: str, desecrated_only: bool) -> Vec<TimeLostSpecRow> {
     let out = Vec.new<TimeLostSpecRow>()
     if desecrated_only {
-        push_tl_row(mut out, base_type, "notable", "suffix", "mana_cost_efficiency", "AbyssRadiusJewelMod", 2.0, 3.0, true)
-        push_tl_row(mut out, base_type, "notable", "suffix", "hit_critical", "AbyssRadiusJewelMod", 3.0, 5.0, true)
-        push_tl_row(mut out, base_type, "notable", "prefix", "armour_evasion_energy_shield", "AbyssRadiusJewelMod", 2.0, 3.0, true)
-        push_tl_row(mut out, base_type, "notable", "prefix", "damage_recoup_mana", "AbyssRadiusJewelMod", 1.0, 1.0, true)
-        push_tl_row(mut out, base_type, "notable", "prefix", "damage_recoup_life", "AbyssRadiusJewelMod", 1.0, 1.0, true)
-        push_tl_row(mut out, base_type, "notable", "prefix", "mana_pct", "AbyssRadiusJewelMod", 1.0, 1.0, true)
-        push_tl_row(mut out, base_type, "notable", "prefix", "life", "AbyssRadiusJewelMod", 1.0, 1.0, true)
-        push_tl_row(mut out, base_type, "notable", "suffix", "regenerate_life", "AbyssRadiusJewelMod", 0.1, 0.15, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "mana_cost_efficiency", mod_family: "AbyssRadiusJewelMod" }, 2.0, 3.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "hit_critical", mod_family: "AbyssRadiusJewelMod" }, 3.0, 5.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "armour_evasion_energy_shield", mod_family: "AbyssRadiusJewelMod" }, 2.0, 3.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "damage_recoup_mana", mod_family: "AbyssRadiusJewelMod" }, 1.0, 1.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "damage_recoup_life", mod_family: "AbyssRadiusJewelMod" }, 1.0, 1.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "mana_pct", mod_family: "AbyssRadiusJewelMod" }, 1.0, 1.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "life", mod_family: "AbyssRadiusJewelMod" }, 1.0, 1.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "regenerate_life", mod_family: "AbyssRadiusJewelMod" }, 0.1, 0.15, true)
         return out
     }
     let want_e = base_type == "Emerald" || base_type == "Diamond"
     let want_r = base_type == "Ruby" || base_type == "Diamond"
     let want_s = base_type == "Sapphire" || base_type == "Diamond"
     if want_e {
-        push_tl_row(mut out, base_type, "notable", "suffix", "inc_as", "IncreasedAttackSpeed", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "notable", "suffix", "inc_crit_dmg", "CriticalStrikeMultiplier", 6.0, 9.0, false)
-        push_tl_row(mut out, base_type, "notable", "suffix", "inc_ms", "MovementVelocity", 1.0, 1.0, false)
-        push_tl_row(mut out, base_type, "notable", "suffix", "cdr", "CooldownRecovery", 1.0, 3.0, false)
-        push_tl_row(mut out, base_type, "notable", "prefix", "ailment_mag", "AilmentEffect", 4.0, 6.0, false)
-        push_tl_row(mut out, base_type, "notable", "prefix", "proj_speed_inc", "ProjectileSpeed", 2.0, 3.0, false)
-        push_tl_row(mut out, base_type, "notable", "prefix", "crit_ailment_mag", "CriticalAilmentEffect", 6.0, 9.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_attack", "AttackDamage", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_ele", "ElementalDamagePercent", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_light", "LightningDamagePercentage", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_evasion", "EvasionRatingPercent", 2.0, 3.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_proj", "ProjectileDamage", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_dmg_vs_rare_unique", "DamageVsRareOrUnique", 2.0, 3.0, false)
-        push_tl_row(mut out, base_type, "small", "suffix", "inc_mana_leeched", "ManaLeechAmount", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "suffix", "flask_mana_recovery", "FlaskManaRecovery", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "suffix", "ele_ailment_threshold_inc", "AilmentThreshold", 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "inc_as", mod_family: "IncreasedAttackSpeed" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "inc_crit_dmg", mod_family: "CriticalStrikeMultiplier" }, 6.0, 9.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "inc_ms", mod_family: "MovementVelocity" }, 1.0, 1.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "cdr", mod_family: "CooldownRecovery" }, 1.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "ailment_mag", mod_family: "AilmentEffect" }, 4.0, 6.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "proj_speed_inc", mod_family: "ProjectileSpeed" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "crit_ailment_mag", mod_family: "CriticalAilmentEffect" }, 6.0, 9.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_attack", mod_family: "AttackDamage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_ele", mod_family: "ElementalDamagePercent" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_light", mod_family: "LightningDamagePercentage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_evasion", mod_family: "EvasionRatingPercent" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_proj", mod_family: "ProjectileDamage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_dmg_vs_rare_unique", mod_family: "DamageVsRareOrUnique" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "inc_mana_leeched", mod_family: "ManaLeechAmount" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "flask_mana_recovery", mod_family: "FlaskManaRecovery" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "ele_ailment_threshold_inc", mod_family: "AilmentThreshold" }, 2.0, 3.0, false)
     }
     if want_r {
-        push_tl_row(mut out, base_type, "notable", "prefix", "inc_aoe", "AreaOfEffect", 2.0, 3.0, false)
-        push_tl_row(mut out, base_type, "notable", "prefix", "max_rage", "MaximumRage", 1.0, 1.0, false)
-        push_tl_row(mut out, base_type, "notable", "prefix", "inc_block", "IncreasedBlockChance", 1.0, 3.0, false)
-        push_tl_row(mut out, base_type, "notable", "prefix", "ignite_mag_inc", "IgniteEffect", 4.0, 6.0, false)
-        push_tl_row(mut out, base_type, "notable", "suffix", "inc_crit_dmg", "CriticalStrikeMultiplier", 6.0, 9.0, false)
-        push_tl_row(mut out, base_type, "notable", "suffix", "rage_on_melee_hit", "RageOnHit", 1.0, 1.0, false)
-        push_tl_row(mut out, base_type, "notable", "suffix", "inc_life_regen_rate", "LifeRegenerationRate", 3.0, 5.0, false)
-        push_tl_row(mut out, base_type, "notable", "suffix", "skill_dur_inc", "SkillEffectDuration", 3.0, 5.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_attack", "AttackDamage", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_melee", "MeleeDamage", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_phys", "PhysicalDamagePercent", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_ele", "ElementalDamagePercent", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_fire", "FireDamagePercentage", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_armour", "IncreasedPhysicalDamageReductionRatingPercent", 2.0, 3.0, false)
-        push_tl_row(mut out, base_type, "small", "suffix", "inc_life_leeched", "LifeLeech", 2.0, 3.0, false)
-        push_tl_row(mut out, base_type, "small", "suffix", "stun_threshold_inc", "IncreasedStunThreshold", 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "inc_aoe", mod_family: "AreaOfEffect" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "max_rage", mod_family: "MaximumRage" }, 1.0, 1.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "inc_block", mod_family: "IncreasedBlockChance" }, 1.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "ignite_mag_inc", mod_family: "IgniteEffect" }, 4.0, 6.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "inc_crit_dmg", mod_family: "CriticalStrikeMultiplier" }, 6.0, 9.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "rage_on_melee_hit", mod_family: "RageOnHit" }, 1.0, 1.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "inc_life_regen_rate", mod_family: "LifeRegenerationRate" }, 3.0, 5.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "skill_dur_inc", mod_family: "SkillEffectDuration" }, 3.0, 5.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_attack", mod_family: "AttackDamage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_melee", mod_family: "MeleeDamage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_phys", mod_family: "PhysicalDamagePercent" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_ele", mod_family: "ElementalDamagePercent" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_fire", mod_family: "FireDamagePercentage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_armour", mod_family: "IncreasedPhysicalDamageReductionRatingPercent" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "inc_life_leeched", mod_family: "LifeLeech" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "stun_threshold_inc", mod_family: "IncreasedStunThreshold" }, 1.0, 2.0, false)
     }
     if want_s {
-        push_tl_row(mut out, base_type, "notable", "prefix", "inc_aoe", "AreaOfEffect", 2.0, 3.0, false)
-        push_tl_row(mut out, base_type, "notable", "prefix", "faster_es_recharge_start", "EnergyShieldDelay", 5.0, 7.0, false)
-        push_tl_row(mut out, base_type, "notable", "prefix", "inc_focus_es", "FocusEnergyShield", 16.0, 24.0, false)
-        push_tl_row(mut out, base_type, "notable", "prefix", "ailment_mag", "AilmentEffect", 4.0, 6.0, false)
-        push_tl_row(mut out, base_type, "notable", "suffix", "inc_crit_dmg", "CriticalStrikeMultiplier", 6.0, 9.0, false)
-        push_tl_row(mut out, base_type, "notable", "suffix", "cast_speed", "IncreasedCastSpeed", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "notable", "suffix", "mana_on_kill_pct", "ManaGainedOnKillPercentage", 1.0, 1.0, false)
-        push_tl_row(mut out, base_type, "notable", "suffix", "recover_life_on_kill", "MaximumLifeOnKillPercent", 1.0, 1.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_chaos", "IncreasedChaosDamage", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_cold", "ColdDamagePercentage", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_ele", "ElementalDamagePercent", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_es", "EnergyShieldPercent", 2.0, 3.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_spell", "WeaponCasterDamagePrefix", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "prefix", "inc_dagger", "SpecificWeaponDamage", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "suffix", "mana_regen_pct", "ManaRegeneration", 1.0, 2.0, false)
-        push_tl_row(mut out, base_type, "small", "suffix", "minion_ele_res", "MinionElementalResistances", 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "inc_aoe", mod_family: "AreaOfEffect" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "faster_es_recharge_start", mod_family: "EnergyShieldDelay" }, 5.0, 7.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "inc_focus_es", mod_family: "FocusEnergyShield" }, 16.0, 24.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "ailment_mag", mod_family: "AilmentEffect" }, 4.0, 6.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "inc_crit_dmg", mod_family: "CriticalStrikeMultiplier" }, 6.0, 9.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "cast_speed", mod_family: "IncreasedCastSpeed" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "mana_on_kill_pct", mod_family: "ManaGainedOnKillPercentage" }, 1.0, 1.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "recover_life_on_kill", mod_family: "MaximumLifeOnKillPercent" }, 1.0, 1.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_chaos", mod_family: "IncreasedChaosDamage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_cold", mod_family: "ColdDamagePercentage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_ele", mod_family: "ElementalDamagePercent" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_es", mod_family: "EnergyShieldPercent" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_spell", mod_family: "WeaponCasterDamagePrefix" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_dagger", mod_family: "SpecificWeaponDamage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "mana_regen_pct", mod_family: "ManaRegeneration" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "minion_ele_res", mod_family: "MinionElementalResistances" }, 1.0, 2.0, false)
     }
     out
 }
@@ -2165,32 +2169,36 @@ priv fn build_timeless_weight_map(st: sebbuild.poe_types.BuildState) -> (std.Map
     (w, sig)
 }
 
-priv fn build_hotw_jewel(
-    socket_nid: i32,
+priv struct HotwModKeys {
     pk1: str,
     pk2: str,
     sk1: str,
     sk2: str,
+}
+
+priv fn build_hotw_jewel(
+    socket_nid: i32,
+    keys: HotwModKeys,
     roll_q: f64,
 ) -> Option<sebbuild.poe_jewels.Jewel> {
-    let f1 = sebbuild.poe_jewels.hotw_mod_family(pk1)
-    let f2 = sebbuild.poe_jewels.hotw_mod_family(pk2)
+    let f1 = sebbuild.poe_jewels.hotw_mod_family(keys.pk1)
+    let f2 = sebbuild.poe_jewels.hotw_mod_family(keys.pk2)
     if f1 != "" && f1 == f2 { return .None }
     match (
-        sebbuild.poe_jewels.hotw_prefix_spec(pk1),
-        sebbuild.poe_jewels.hotw_prefix_spec(pk2),
-        sebbuild.poe_jewels.hotw_suffix_spec(sk1),
-        sebbuild.poe_jewels.hotw_suffix_spec(sk2),
+        sebbuild.poe_jewels.hotw_prefix_spec(keys.pk1),
+        sebbuild.poe_jewels.hotw_prefix_spec(keys.pk2),
+        sebbuild.poe_jewels.hotw_suffix_spec(keys.sk1),
+        sebbuild.poe_jewels.hotw_suffix_spec(keys.sk2),
     ) {
         (.Some(sp1), .Some(sp2), .Some(ss1), .Some(ss2)) => .Some(.HeartOfTheWell(sebbuild.poe_jewels.HeartOfTheWellJewel {
             socket_nid: socket_nid,
             prefixes: [
-                sebbuild.poe_jewels.KeyValRoll { mod_key: pk1.clone(), value: roll_value_in_range(sp1.min_val, sp1.max_val, roll_q) },
-                sebbuild.poe_jewels.KeyValRoll { mod_key: pk2.clone(), value: roll_value_in_range(sp2.min_val, sp2.max_val, roll_q) },
+                sebbuild.poe_jewels.KeyValRoll { mod_key: keys.pk1.clone(), value: roll_value_in_range(sp1.min_val, sp1.max_val, roll_q) },
+                sebbuild.poe_jewels.KeyValRoll { mod_key: keys.pk2.clone(), value: roll_value_in_range(sp2.min_val, sp2.max_val, roll_q) },
             ],
             suffixes: [
-                sebbuild.poe_jewels.KeyValRoll { mod_key: sk1.clone(), value: roll_value_in_range(ss1.min_val, ss1.max_val, roll_q) },
-                sebbuild.poe_jewels.KeyValRoll { mod_key: sk2.clone(), value: roll_value_in_range(ss2.min_val, ss2.max_val, roll_q) },
+                sebbuild.poe_jewels.KeyValRoll { mod_key: keys.sk1.clone(), value: roll_value_in_range(ss1.min_val, ss1.max_val, roll_q) },
+                sebbuild.poe_jewels.KeyValRoll { mod_key: keys.sk2.clone(), value: roll_value_in_range(ss2.min_val, ss2.max_val, roll_q) },
             ],
         })),
         _ => .None,
@@ -2353,7 +2361,7 @@ pub fn build_unique_jewel_candidates(
                     if emitted >= max_hotw { break }
                     for b in (a + 1u64)..slim {
                         if emitted >= max_hotw { break }
-                        match build_hotw_jewel(socket_nid, pr[i].1, pr[j].1, sr[a].1, sr[b].1, roll_q) {
+                        match build_hotw_jewel(socket_nid, HotwModKeys { pk1: pr[i].1.clone(), pk2: pr[j].1.clone(), sk1: sr[a].1.clone(), sk2: sr[b].1.clone() }, roll_q) {
                             .Some(hj) => {
                                 let kk = jewel_key(hj)
                                 if !seen.contains(kk) && is_valid_unique_cand(hj, used_fams, geom, td_opt, affinities_opt) {
