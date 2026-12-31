@@ -954,3 +954,79 @@ test "pillar 2 can_fit_spirit_candidate enforces allowed_ws_mask" {
     let (ok0, _) = can_fit_spirit_candidate(non_improving, 60.0, 60.0)
     assert !ok0
 }
+
+test "round-4 pillar 1 checks per-WS spirit independently and catches zero-cap over-reservation" {
+    // WS1 = 160/120 (legal), WS2 = 100/0 (legal), aggregate min/max = 100/120 -> MUST NOT fail!
+    let sr_ok = make_clean_stage(9i32, "Late", .Late)
+    sr_ok.sim.spirit_total = 100.0
+    sr_ok.sim.spirit_reserved = 120.0
+    sr_ok.sim.spirit_total_ws1 = 160.0
+    sr_ok.sim.spirit_reserved_ws1 = 120.0
+    sr_ok.sim.spirit_total_ws2 = 100.0
+    sr_ok.sim.spirit_reserved_ws2 = 0.0
+    sr_ok.sim.has_ws_spirit = true
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_ok, StageAuditContext {}, mut f_ok)
+    assert !has_code(f_ok.view_of(), "SPIRIT_OVERRESERVED")
+
+    // WS1 = 100/60, WS2 = 0/30 -> MUST catch WS2 zero-capacity over-reservation!
+    let sr_ws2_bad = make_clean_stage(9i32, "Late", .Late)
+    sr_ws2_bad.sim.spirit_total = 0.0
+    sr_ws2_bad.sim.spirit_reserved = 60.0
+    sr_ws2_bad.sim.spirit_total_ws1 = 100.0
+    sr_ws2_bad.sim.spirit_reserved_ws1 = 60.0
+    sr_ws2_bad.sim.spirit_total_ws2 = 0.0
+    sr_ws2_bad.sim.spirit_reserved_ws2 = 30.0
+    sr_ws2_bad.sim.has_ws_spirit = true
+    let f_ws2_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_ws2_bad, StageAuditContext {}, mut f_ws2_bad)
+    assert has_code(f_ws2_bad.view_of(), "SPIRIT_OVERRESERVED")
+
+    // Legacy aggregate 0 cap / 30 reserved -> MUST catch zero-capacity over-reservation!
+    let sr_agg_bad = make_clean_stage(9i32, "Late", .Late)
+    sr_agg_bad.sim.spirit_total = 0.0
+    sr_agg_bad.sim.spirit_reserved = 30.0
+    sr_agg_bad.sim.has_ws_spirit = false
+    let f_agg_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_agg_bad, StageAuditContext {}, mut f_agg_bad)
+    assert has_code(f_agg_bad.view_of(), "SPIRIT_OVERRESERVED")
+}
+
+test "round-4 pillar 2 honors Unset Ring extra skill slot for UNSPENT_SPIRIT_CAPACITY" {
+    let sr = make_clean_stage(9i32, "Late", .Late)
+    sr.state.skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    for k in 0i32..9i32 {
+        sr.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Skill_${k}",
+            enabled: true,
+        })
+    }
+    let ctx = StageAuditContext {}
+    ctx.spirit_ws1_unreserved = 60.0
+    ctx.spirit_ws2_unreserved = 60.0
+    ctx.spirit_candidates = [SpiritCandidate {
+        name: "War Banner",
+        reservation_spirit: 30.0,
+        must_be_both_weapon_sets: false,
+        is_herald: false,
+        objective_gain: 0.08,
+        legal: true,
+        allowed_ws_mask: 3u8,
+    }]
+
+    // Without Unset Ring: 9/9 slots full -> no UNSPENT_SPIRIT_CAPACITY.
+    let f_no_ring = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(sr, ctx, mut f_no_ring)
+    assert !has_code(f_no_ring.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+
+    // With 1 Unset Ring: 9/10 slots -> MUST emit UNSPENT_SPIRIT_CAPACITY.
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Rare,
+        name: "Test Unset Ring",
+        base_name: "Unset Ring",
+    })
+    let f_with_ring = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(sr, ctx, mut f_with_ring)
+    assert has_code(f_with_ring.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+}

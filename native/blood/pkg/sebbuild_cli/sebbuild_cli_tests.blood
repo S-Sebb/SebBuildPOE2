@@ -743,5 +743,37 @@ test "fast mode rejects protected builds/ paths including traversal and symlinks
             assert r_desc.exit_code == 2u8
             assert r_desc.stderr.contains("protected builds/")
         }
+
+        // 8. Pre-existing .tmp symlink inside an otherwise safe --out-dir MUST be rejected
+        let tmp_sym_root = std.path.join(std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp", "sebbuild_r4_tmp_symlink_test")
+        let _ = try {
+            std.sys.Fs.remove_tree(tmp_sym_root)?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        let made_tmp_sym = try {
+            std.sys.Fs.make_dir_all(tmp_sym_root)?
+            let target_manifest = std.path.join(root_abs, "builds/maa_sword_zh_tw/manifest.json")
+            std.sys.Fs.symlink(target_manifest, "${tmp_sym_root}/manifest.json.tmp")?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        if made_tmp_sym {
+            let r_tmp_sym = dispatch_cli(make_args([
+                "--repo-root", root.clone(), "unified", "maa_sword",
+                "--fast", "--export-only", "--no-upload", "--skip-pob-ehp",
+                "--out-dir", tmp_sym_root.clone(),
+            ]).view_of())
+            let _ = try {
+                std.sys.Fs.remove_tree(tmp_sym_root)?
+                true
+            } catch {
+                std.sys.IoError { .. } => false,
+            }
+            assert r_tmp_sym.exit_code == 2u8
+            assert r_tmp_sym.stderr.contains("protected builds/")
+        }
     }
 }

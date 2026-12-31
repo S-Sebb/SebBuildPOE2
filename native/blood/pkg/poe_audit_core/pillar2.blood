@@ -184,7 +184,7 @@ pub fn audit_pillar_2_optimality(
         for sk in st.skills {
             if sk.enabled && !sk.granted_by_asc && !sk.granted_by_item { enabled_slots = enabled_slots + 1i32 }
         }
-        if enabled_slots < MAX_SKILL_SLOTS {
+        if enabled_slots < effective_skill_slot_cap(st) {
             for cand in ctx.spirit_candidates {
                 let (fits, ws_mask) = can_fit_spirit_candidate(cand, rem1, rem2)
                 if fits {

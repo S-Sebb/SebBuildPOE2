@@ -1052,6 +1052,8 @@ pub struct SupportFoldMeta {
     pub break_armour_pct_on_freeze_or_electrocute: f64 = 0.0,
     pub cannot_break_armour: bool = false,
     pub armour_break_cold: bool = false,
+    pub armour_break_lightning: bool = false,
+    pub can_electrocute: bool = false,
     pub extra_limit: i32 = 0i32,
     pub limit_mult: f64 = 1.0,
     pub double_final: bool = false,
@@ -1331,6 +1333,12 @@ priv fn resolve_skill_and_supports(
                     if (mp.flags & sebbuild.poe_gems.SMFLAG_ARMOUR_BREAK_COLD) != 0u64 {
                         meta.armour_break_cold = true
                     }
+                    if (mp.flags & sebbuild.poe_gems.SMFLAG_ARMOUR_BREAK_LIGHTNING) != 0u64 {
+                        meta.armour_break_lightning = true
+                    }
+                    if (mp.flags & sebbuild.poe_gems.SMFLAG_CAN_ELECTROCUTE) != 0u64 {
+                        meta.can_electrocute = true
+                    }
                 }
                 sups.push(se)
             },
@@ -1429,6 +1437,7 @@ priv fn build_template_opts(
     opts.extra_more_cdr_mult = if sup_meta.more_cdr > 0.0 { sup_meta.more_cdr } else { 1.0 }
     opts.extra_more_armour_break_mult = if sup_meta.more_armour_break > 0.0 { sup_meta.more_armour_break } else { 1.0 }
     if sup_meta.armour_break_cold { opts.armour_break_applies_to_cold = true }
+    if sup_meta.armour_break_lightning { opts.armour_break_applies_to_lightning = true }
     opts.enemy_dmg_taken_inc_pct = opts.enemy_dmg_taken_inc_pct + prim_hit.enemy_dmg_taken_inc_pct
     opts.invert_enemy_ele_res = sup_meta.invert_enemy_ele_res
     opts.dauntless_req_s = sup_meta.dauntless_req_s
@@ -1930,6 +1939,7 @@ pub struct StepCtx {
     pub ab_elec_pct: f64,
     pub ab_chaos_pct: f64,
     pub cannot_break_armour: bool,
+    pub can_electrocute: bool,
 }
 
 priv fn eval_step_with_ctx(
@@ -2058,6 +2068,7 @@ priv fn eval_step_with_ctx(
     out.ab_elec_pct = ctx.ab_elec_pct
     out.ab_chaos_pct = ctx.ab_chaos_pct
     out.cannot_break_armour = ctx.cannot_break_armour
+    out.can_electrocute = ctx.can_electrocute
     out
 }
 
@@ -2431,6 +2442,7 @@ priv fn run_template_timeline_impl(
         ab_elec_pct: sup_meta.break_armour_pct_on_freeze_or_electrocute,
         ab_chaos_pct: 0.0,
         cannot_break_armour: sup_meta.cannot_break_armour,
+        can_electrocute: sup_meta.can_electrocute,
     }
 
     let hc = build_herald_config(rflags, tpl, base_hb, enemy, is_boss, is_herald_primary, itb_purple_per_stack)

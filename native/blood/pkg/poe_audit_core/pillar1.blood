@@ -194,6 +194,16 @@ fn check_campaign_choice_drift(
     }
 }
 
+pub fn effective_skill_slot_cap(st: sebbuild.poe_types.BuildState) -> i32 {
+    let unset_ring_count = 0i32
+    for it in st.items {
+        if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
+            unset_ring_count = unset_ring_count + 1i32
+        }
+    }
+    MAX_SKILL_SLOTS + unset_ring_count
+}
+
 pub fn audit_pillar_1_legality(
     sr: sebbuild.poe_types.UnifiedStageResult,
     ctx: StageAuditContext,
@@ -221,13 +231,8 @@ pub fn audit_pillar_1_legality(
             enabled_slots = enabled_slots + 1i32
         }
     }
-    let unset_ring_count = 0i32
-    for it in st.items {
-        if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
-            unset_ring_count = unset_ring_count + 1i32
-        }
-    }
-    let skill_slot_cap = MAX_SKILL_SLOTS + unset_ring_count
+    let skill_slot_cap = effective_skill_slot_cap(st)
+    let unset_ring_count = skill_slot_cap - MAX_SKILL_SLOTS
     if enabled_slots > skill_slot_cap {
         let cap_msg = if unset_ring_count > 0i32 {
             "Enabled skill slots ($enabled_slots) exceed maximum $skill_slot_cap ($MAX_SKILL_SLOTS + $unset_ring_count Unset Ring)"
@@ -247,8 +252,29 @@ pub fn audit_pillar_1_legality(
     // 1.3 Lineage Limit-1 & support gem_family conflicts
     check_lineage_and_families(st, sname, ctx.support_meta.view_of(), mut findings)
 
-    // 1.4 Spirit over-reservation check
-    if sim.spirit_reserved > sim.spirit_total + 1e-6 && sim.spirit_total > 0.0 {
+    // 1.4 Spirit over-reservation check (independent per-WS when available; catch 0-cap overflow too)
+    if sim.has_ws_spirit {
+        if sim.spirit_reserved_ws1 > sim.spirit_total_ws1 + 1e-6 {
+            push_finding(
+                mut findings,
+                1i32,
+                .Critical,
+                sname,
+                "SPIRIT_OVERRESERVED",
+                "WS1 Spirit over-reserved: ${sim.spirit_reserved_ws1} > cap ${sim.spirit_total_ws1}",
+            )
+        }
+        if sim.spirit_reserved_ws2 > sim.spirit_total_ws2 + 1e-6 {
+            push_finding(
+                mut findings,
+                1i32,
+                .Critical,
+                sname,
+                "SPIRIT_OVERRESERVED",
+                "WS2 Spirit over-reserved: ${sim.spirit_reserved_ws2} > cap ${sim.spirit_total_ws2}",
+            )
+        }
+    } else if sim.spirit_reserved > sim.spirit_total + 1e-6 {
         push_finding(
             mut findings,
             1i32,

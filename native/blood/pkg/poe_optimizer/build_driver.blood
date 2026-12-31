@@ -121,6 +121,12 @@ priv fn write_results_json_atomic(
 ) -> std.Result<(), str> needs { std.sys.Fs } {
     let json_tmp = "${json_path}.tmp"
     let json_text = sebbuild.poe_opt_io.serialize_results_json_with_spec(results, spec)
+    let _ = try {
+        std.sys.Fs.remove(json_tmp)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
     try {
         std.sys.Fs.write(json_tmp, std.bytes.of_str(json_text))?
         std.sys.Fs.rename(json_tmp, json_path)?

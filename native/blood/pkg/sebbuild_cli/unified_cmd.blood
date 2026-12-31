@@ -203,8 +203,16 @@ pub fn validate_fast_output_paths(
                     .Ok(()) => {},
                     .Err(msg) => return .Err(msg),
                 }
+                match check_path_outside_builds(guard, "--out-dir/manifest.json.tmp", "${manifest_path}.tmp") {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
                 let pob_xml_path = std.path.join_in(flavor, pob2_dir, "${spec.build_id}_1.0.xml")
                 match check_path_outside_builds(guard, "--out-dir/pob2/xml", pob_xml_path) {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
+                match check_path_outside_builds(guard, "--out-dir/pob2/xml.tmp", "${pob_xml_path}.tmp") {
                     .Ok(()) => {},
                     .Err(msg) => return .Err(msg),
                 }
@@ -213,10 +221,42 @@ pub fn validate_fast_output_paths(
                     .Ok(()) => {},
                     .Err(msg) => return .Err(msg),
                 }
+                match check_path_outside_builds(guard, "--out-dir/pob2/txt.tmp", "${pob_txt_path}.tmp") {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
                 let pob_links_path = std.path.join_in(flavor, pob2_dir, "pob_links.json")
                 match check_path_outside_builds(guard, "--out-dir/pob2/pob_links.json", pob_links_path) {
                     .Ok(()) => {},
                     .Err(msg) => return .Err(msg),
+                }
+                match check_path_outside_builds(guard, "--out-dir/pob2/pob_links.json.tmp", "${pob_links_path}.tmp") {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
+                let out_entries = try {
+                    std.sys.Fs.list(target_out_dir)?
+                } catch {
+                    std.sys.IoError { .. } => Vec.new<std.sys.DirEntry>(),
+                }
+                for oe in out_entries {
+                    let oe_path = std.path.join_in(flavor, target_out_dir, oe.name)
+                    match check_path_outside_builds(guard, "--out-dir/${oe.name}", oe_path) {
+                        .Ok(()) => {},
+                        .Err(msg) => return .Err(msg),
+                    }
+                }
+                let pob2_entries = try {
+                    std.sys.Fs.list(pob2_dir)?
+                } catch {
+                    std.sys.IoError { .. } => Vec.new<std.sys.DirEntry>(),
+                }
+                for pe in pob2_entries {
+                    let pe_path = std.path.join_in(flavor, pob2_dir, pe.name)
+                    match check_path_outside_builds(guard, "--out-dir/pob2/${pe.name}", pe_path) {
+                        .Ok(()) => {},
+                        .Err(msg) => return .Err(msg),
+                    }
                 }
                 let stage_entries = try {
                     std.sys.Fs.list(stages_dir)?
@@ -232,6 +272,10 @@ pub fn validate_fast_output_paths(
                 }
                 let target_res_path = resolve_target_results_path(spec, target_out_dir, uargs.results_json, multi)
                 match check_path_outside_builds(guard, "--results-json", target_res_path) {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
+                match check_path_outside_builds(guard, "--results-json.tmp", "${target_res_path}.tmp") {
                     .Ok(()) => {},
                     .Err(msg) => return .Err(msg),
                 }
@@ -616,25 +660,34 @@ pub fn run_unified_export_only_ex(
     stream_progress: bool,
 ) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
     let targets = resolve_targets(uargs.target)
+    if uargs.fast {
+        match validate_fast_output_paths(repo_root, targets.view_of(), uargs) {
+            .Ok(()) => {},
+            .Err(msg) => {
+                let err_buf = std.bytes.Bytes.with_capacity(256u64)
+                err_buf.push_str("Error: ${msg}\n")
+                return CmdOutput {
+                    exit_code: 2u8,
+                    stdout: "",
+                    stderr: err_buf.to_str() ?? "",
+                }
+            },
+        }
+    }
+    run_unified_export_only_validated(repo_root, uargs, stream_progress)
+}
+
+priv fn run_unified_export_only_validated(
+    repo_root: str,
+    uargs: UnifiedArgs,
+    stream_progress: bool,
+) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    let targets = resolve_targets(uargs.target)
     let multi = targets.len() > 1u64
     let show_prog = show_progress_enabled()
     let stdout_buf = std.bytes.Bytes.with_capacity(2048u64)
     let stderr_buf = std.bytes.Bytes.with_capacity(1024u64)
     let all_ok = true
-
-    if uargs.fast {
-        match validate_fast_output_paths(repo_root, targets.view_of(), uargs) {
-            .Ok(()) => {},
-            .Err(msg) => {
-                stderr_buf.push_str("Error: ${msg}\n")
-                return CmdOutput {
-                    exit_code: 2u8,
-                    stdout: "",
-                    stderr: stderr_buf.to_str() ?? "",
-                }
-            },
-        }
-    }
 
     let stage_nums = match resolve_stage_numbers(uargs.target, uargs.stage_tokens.view_of()) {
         .Ok(nums) => nums,
@@ -1129,7 +1182,7 @@ pub fn run_unified_optimize_ex(
     }
 
     if uargs.export_only {
-        return run_unified_export_only_ex(repo_root, uargs, stream_progress)
+        return run_unified_export_only_validated(repo_root, uargs, stream_progress)
     }
 
     let stderr_buf = std.bytes.Bytes.with_capacity(1024u64)

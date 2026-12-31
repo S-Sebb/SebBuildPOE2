@@ -684,9 +684,15 @@ pub fn simulate_timeline_with_ctx<C>(
             if hit.ab_frz_pct > 0.0 && frz_delta > 0i32 {
                 ab_gain = ab_gain + cfg.monster_armour * (hit.ab_frz_pct / 100.0) * frz_delta.to_f64()
             }
-            if hit.ab_elec_pct > 0.0 && ail_l > 0.0 {
-                let elec_frac: f64 = std.f64.min(1.0, (ail_l * n_ail_hits.to_f64()) / std.f64.max(1.0, cfg.monster_poise))
-                ab_gain = ab_gain + cfg.monster_armour * (hit.ab_elec_pct / 100.0) * elec_frac
+            if hit.can_electrocute && ail_l > 0.0 && cfg.monster_poise > 0.0 {
+                st.electrocute_acc = st.electrocute_acc + ail_l * n_ail_hits.to_f64()
+                if st.electrocute_acc >= cfg.monster_poise - 1e-9 {
+                    let elec_procs: f64 = std.f64.floor(st.electrocute_acc / cfg.monster_poise)
+                    st.electrocute_acc = st.electrocute_acc - elec_procs * cfg.monster_poise
+                    if hit.ab_elec_pct > 0.0 {
+                        ab_gain = ab_gain + cfg.monster_armour * (hit.ab_elec_pct / 100.0) * elec_procs
+                    }
+                }
             }
             if hit.ab_chaos_pct > 0.0 && h_pch > 0.0 {
                 ab_gain = ab_gain + h_pch * hit.ab_chaos_pct * eff_n_hits.to_f64()

@@ -42,6 +42,8 @@ pub const SMFLAG_CANNOT_RELOAD: u64 = 1u64 << 30u64
 pub const SMFLAG_HAS_SIM_MP: u64 = 1u64 << 31u64
 pub const SMFLAG_CRESCENDO_DOUBLE_FINAL: u64 = 1u64 << 32u64
 pub const SMFLAG_SELF_CURSE_ON_USE: u64 = 1u64 << 33u64
+pub const SMFLAG_ARMOUR_BREAK_LIGHTNING: u64 = 1u64 << 34u64
+pub const SMFLAG_CAN_ELECTROCUTE: u64 = 1u64 << 35u64
 
 pub struct SupportMechParams {
     pub flags: u64 = 0u64,
@@ -921,6 +923,10 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             has_sim_typed = true
         } else if g == "fully_broken_armour_and_sundered_armour_you_inflict_also_applies_to_cold_damage" {
             flags = flags | SMFLAG_ARMOUR_BREAK_COLD | SMFLAG_HAS_SIM_MP
+        } else if g == "fully_broken_armour_and_sundered_armour_you_inflict_also_applies_to_cold_and_lightning_damage" {
+            flags = flags | SMFLAG_ARMOUR_BREAK_COLD | SMFLAG_ARMOUR_BREAK_LIGHTNING | SMFLAG_HAS_SIM_MP
+        } else if g == "base_lightning_damage_can_electrocute" {
+            flags = flags | SMFLAG_CAN_ELECTROCUTE | SMFLAG_HAS_SIM_MP
         } else if g == "shocks_reflected_to_self" {
             flags = flags | SMFLAG_REFLECT_SHOCK_SELF | SMFLAG_HAS_SIM_MP
         } else if g == "cannot_break_armour" {

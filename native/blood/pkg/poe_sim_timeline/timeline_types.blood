@@ -932,6 +932,7 @@ pub struct HitEvalOutput {
     pub ab_mult: f64,
     pub cannot_break_armour: bool,
     pub is_cost_per_second: bool = false,
+    pub can_electrocute: bool = false,
 }
 
 pub fn HitEvalOutput.simple_phys(atk_time_s: f64, dmg: f64, mana_cost: f64) -> HitEvalOutput {
@@ -1130,6 +1131,7 @@ pub struct TimelineState {
 
     pub armour_break_acc: f64,
     pub armour_broken_until: f64,
+    pub electrocute_acc: f64 = 0.0,
 
     pub hot_bolts: i32,
     pub impales_inflicted: i32,

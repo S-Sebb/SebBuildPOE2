@@ -3840,19 +3840,13 @@ fn build_spirit_candidates(
     let min_rem: f64 = if rem1 < rem2 { rem1 } else { rem2 }
 
     // Respect the 9-skill (+ Unset Ring) slot cap before evaluating Spirit fillers.
-    let unset_rings = 0i32
-    for it in st.items {
-        if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
-            unset_rings = unset_rings + 1i32
-        }
-    }
     let enabled_skills = 0i32
     for sk in st.skills {
         if sk.enabled && !sk.granted_by_item && !sk.granted_by_asc {
             enabled_skills = enabled_skills + 1i32
         }
     }
-    if enabled_skills >= sebbuild.poe_audit_core.MAX_SKILL_SLOTS + unset_rings {
+    if enabled_skills >= sebbuild.poe_audit_core.effective_skill_slot_cap(st) {
         return out
     }
 
@@ -3991,14 +3985,28 @@ fn build_spirit_candidates(
         let cand_st = clone_state_with_extra_skill(st, cand_sk)
         let cand_res = sebbuild.poe_sim.evaluate_build_state(world, spec, stage_spec, cand_st)
         let gain: f64 = cand_res.objective - base_res.objective
-        let cand_legal: bool = cand_res.legal || (!base_res.legal && cand_res.legality_errors.len() <= base_res.legality_errors.len())
+        let no_new_violations: bool = if cand_res.legal {
+            true
+        } else if base_res.legal {
+            false
+        } else {
+            let base_set = Set.new<str>()
+            for e in base_res.legality_errors { base_set.insert(e.clone()) }
+            for e in cand_res.legality_errors {
+                if !base_set.contains(e) {
+                    break false
+                }
+            } else {
+                true
+            }
+        }
         out.push(sebbuild.poe_audit_core.SpiritCandidate {
             name: sp.name.clone(),
             reservation_spirit: sp.base_spirit,
             must_be_both_weapon_sets: sp.must_be_both_weapon_sets,
             is_herald: sp.is_herald,
             objective_gain: gain,
-            legal: cand_legal,
+            legal: no_new_violations,
             allowed_ws_mask: eligible_mask,
         })
     }

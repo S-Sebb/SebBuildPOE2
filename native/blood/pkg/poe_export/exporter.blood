@@ -139,6 +139,14 @@ fn find_substr(hay: str, needle: str, start: u64) -> Option<u64> {
 
 fn write_file_atomic(dest: str, content: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     let tmp = "${dest}.tmp"
+    // Unlink any pre-existing temporary file or symlink before writing so a stale
+    // symlink at `${dest}.tmp` can never redirect the write outside the destination dir.
+    let _ = try {
+        std.sys.Fs.remove(tmp)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
     let raw = std.bytes.of_str(content)
     std.sys.Fs.write(tmp, raw)?
     std.sys.Fs.rename(tmp, dest)?
