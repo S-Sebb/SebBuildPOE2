@@ -1244,6 +1244,7 @@ pub struct TimelineConfig {
     // Wave-24B parity fields (defaulted for backward compatibility)
     pub is_attack: bool = true,
     pub inevitable_crit_dmg_mult: f64 = 1.0,
+    pub hit_life_leech_persist_at_full_life: bool = false,
 }
 
 pub struct TimelineState {

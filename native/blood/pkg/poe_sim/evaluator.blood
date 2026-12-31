@@ -5803,6 +5803,7 @@ priv fn run_template_timeline_impl(
         boss_reposition_dur_s: 0.35,
         is_attack: tpl.is_attack,
         inevitable_crit_dmg_mult: tpl.inevitable_crit_dmg_mult,
+        hit_life_leech_persist_at_full_life: tpl.is_attack && sup_meta.life_leech_persist_at_full_life,
     }
 
     let trep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(

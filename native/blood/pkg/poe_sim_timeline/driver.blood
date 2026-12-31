@@ -1198,6 +1198,7 @@ pub fn simulate_timeline_with_ctx<C>(
             life_leech_total_hit: leech_h_tot,
             life_leech_elig: ll_elig,
             life_leech_pct: hit.eff_ll_pct,
+            life_leech_persist_at_full_life: cfg.hit_life_leech_persist_at_full_life,
             non_hit_life_leech_amount: red_flame_amt,
             non_hit_mana_leech_amount: blue_flame_amt,
             hit_echo_div: echo_div,
