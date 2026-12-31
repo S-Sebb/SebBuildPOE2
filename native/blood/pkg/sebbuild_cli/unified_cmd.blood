@@ -166,6 +166,86 @@ priv fn check_resolved_scratch_outside_protected(
     .Ok(())
 }
 
+priv fn strip_trailing_seps_cli(s: str) -> str {
+    let end = s.len()
+    while end > 1u64 && (s.byte(end - 1u64) == 47u8 || s.byte(end - 1u64) == 92u8) {
+        end = end - 1u64
+    }
+    if end == s.len() {
+        s.clone()
+    } else {
+        let out = std.bytes.Bytes.with_capacity(end)
+        for i in 0u64..end {
+            out.push_byte(s.byte(i))
+        }
+        out.to_str() ?? s.clone()
+    }
+}
+
+priv fn canonicalize_parent_and_leaf(base_abs: str, raw_path: str) -> std.Result<Option<str>, str> needs { std.sys.Fs } {
+    let flavor = std.path.host_flavor()
+    let trimmed = strip_trailing_seps_cli(raw_path)
+    let joined = if std.path.is_abs_in(flavor, trimmed) {
+        trimmed
+    } else {
+        std.path.join_in(flavor, base_abs, trimmed)
+    }
+    let leaf_opt: Option<str> = try {
+        .Some(std.path.file_name_in(flavor, joined)?)
+    } catch {
+        std.NotFound { .. } => .None,
+    }
+    match leaf_opt {
+        .None => .Ok(.None),
+        .Some(leaf) => {
+            if leaf == "." || leaf == ".." {
+                return .Ok(.None)
+            }
+            let parent_raw = match std.path.parent_view_in(flavor, joined) {
+                .Some(pv) => {
+                    let ps = pv.to_owned()
+                    if ps.is_empty() { "/" } else { ps }
+                },
+                .None => if std.path.is_abs_in(flavor, joined) { "/" } else { base_abs.clone() },
+            }
+            let parent_canon = canonicalize_from_base(base_abs, parent_raw)?
+            .Ok(.Some(std.path.normalize_in(flavor, std.path.join_in(flavor, parent_canon, leaf))))
+        },
+    }
+}
+
+priv fn check_scratch_from_base(
+    guard: ProtectedBuildsGuard,
+    label: str,
+    raw_path: str,
+    base_abs: str,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    let resolved = canonicalize_from_base(base_abs, raw_path)?
+    check_resolved_scratch_outside_protected(guard, label, raw_path, resolved)?
+    match canonicalize_parent_and_leaf(base_abs, raw_path)? {
+        .Some(parent_plus_leaf) => {
+            check_resolved_scratch_outside_protected(guard, label, raw_path, parent_plus_leaf)
+        },
+        .None => .Ok(()),
+    }
+}
+
+priv fn check_builds_from_base(
+    guard: ProtectedBuildsGuard,
+    label: str,
+    raw_path: str,
+    base_abs: str,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    let resolved = canonicalize_from_base(base_abs, raw_path)?
+    check_resolved_outside_builds(guard, label, raw_path, resolved)?
+    match canonicalize_parent_and_leaf(base_abs, raw_path)? {
+        .Some(parent_plus_leaf) => {
+            check_resolved_outside_builds(guard, label, raw_path, parent_plus_leaf)
+        },
+        .None => .Ok(()),
+    }
+}
+
 priv fn check_scratch_path_outside_protected(
     guard: ProtectedBuildsGuard,
     label: str,
@@ -176,20 +256,11 @@ priv fn check_scratch_path_outside_protected(
     }
     let flavor = std.path.host_flavor()
     if std.path.is_abs_in(flavor, raw_path) {
-        let resolved = canonicalize_from_base(guard.cwd_abs, raw_path)?
-        check_resolved_scratch_outside_protected(guard, label, raw_path, resolved)
+        check_scratch_from_base(guard, label, raw_path, guard.cwd_abs)
     } else {
-        let against_repo = canonicalize_from_base(guard.repo_abs, raw_path)?
-        match check_resolved_scratch_outside_protected(guard, label, raw_path, against_repo) {
-            .Ok(()) => {},
-            .Err(msg) => return .Err(msg),
-        }
+        check_scratch_from_base(guard, label, raw_path, guard.repo_abs)?
         if guard.cwd_abs != guard.repo_abs {
-            let against_cwd = canonicalize_from_base(guard.cwd_abs, raw_path)?
-            match check_resolved_scratch_outside_protected(guard, label, raw_path, against_cwd) {
-                .Ok(()) => {},
-                .Err(msg) => return .Err(msg),
-            }
+            check_scratch_from_base(guard, label, raw_path, guard.cwd_abs)?
         }
         .Ok(())
     }
@@ -205,22 +276,13 @@ priv fn check_path_outside_builds(
     }
     let flavor = std.path.host_flavor()
     if std.path.is_abs_in(flavor, raw_path) {
-        let resolved = canonicalize_from_base(guard.cwd_abs, raw_path)?
-        check_resolved_outside_builds(guard, label, raw_path, resolved)
+        check_builds_from_base(guard, label, raw_path, guard.cwd_abs)
     } else {
         // Resolve relative paths against both repo_root and cwd (when different)
         // so neither `builds/...` nor cwd-relative paths into `<repo_root>/builds` slip through.
-        let against_repo = canonicalize_from_base(guard.repo_abs, raw_path)?
-        match check_resolved_outside_builds(guard, label, raw_path, against_repo) {
-            .Ok(()) => {},
-            .Err(msg) => return .Err(msg),
-        }
+        check_builds_from_base(guard, label, raw_path, guard.repo_abs)?
         if guard.cwd_abs != guard.repo_abs {
-            let against_cwd = canonicalize_from_base(guard.cwd_abs, raw_path)?
-            match check_resolved_outside_builds(guard, label, raw_path, against_cwd) {
-                .Ok(()) => {},
-                .Err(msg) => return .Err(msg),
-            }
+            check_builds_from_base(guard, label, raw_path, guard.cwd_abs)?
         }
         .Ok(())
     }
@@ -1398,6 +1460,10 @@ priv fn should_allow_upload_pre_audit(
     !no_upload && !skip_pob_ehp && ehp_ok && sebbuild.poe_audit_core.audit_passed_for_pre_upload(report)
 }
 
+priv fn loaded_snapshot_is_fast(loaded: sebbuild.poe_opt_io.LoadedResults) -> bool {
+    loaded.results.config.is_fast || sebbuild.poe_types.norm_key(loaded.config_mode) == "fast"
+}
+
 pub fn run_unified_export_only_ex(
     repo_root: str,
     uargs: UnifiedArgs,
@@ -1412,6 +1478,24 @@ pub fn run_unified_export_only_ex(
     }
     let targets = resolve_targets(uargs.target)
     if uargs.fast {
+        let has_explicit_out = match uargs.out_dir {
+            .Some(raw) => !raw.trim().is_empty(),
+            .None => false,
+        }
+        if !has_explicit_out {
+            return CmdOutput {
+                exit_code: 2u8,
+                stdout: "",
+                stderr: "Error: --fast requires an explicit --out-dir (or --output-dir) so live builds/ are never overwritten.\n",
+            }
+        }
+        if !uargs.no_upload {
+            return CmdOutput {
+                exit_code: 2u8,
+                stdout: "",
+                stderr: "Error: --fast builds cannot be uploaded to poe.ninja (pass --no-upload).\n",
+            }
+        }
         match validate_fast_output_paths(repo_root, targets.view_of(), uargs) {
             .Ok(()) => {},
             .Err(msg) => {
@@ -1566,6 +1650,28 @@ priv fn run_unified_export_only_validated(
                 return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
             },
         }
+        let snapshot_is_fast = loaded_snapshot_is_fast(loaded)
+        if snapshot_is_fast {
+            let has_explicit_out = match uargs.out_dir {
+                .Some(raw) => !raw.trim().is_empty(),
+                .None => false,
+            }
+            if !has_explicit_out {
+                stderr_buf.push_str("Error: fast-mode snapshot '${res_path}' requires an explicit --out-dir (or --output-dir) outside protected builds/ directory (--force-overwrite-builds cannot bypass this guard).\n")
+                return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+            }
+            if !uargs.no_upload {
+                stderr_buf.push_str("Error: fast-mode snapshot '${res_path}' cannot be uploaded to poe.ninja (pass --no-upload).\n")
+                return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+            }
+            match validate_fast_output_paths(repo_root, targets.view_of(), uargs) {
+                .Ok(()) => {},
+                .Err(msg) => {
+                    stderr_buf.push_str("Error: fast-mode snapshot '${res_path}' rejected: ${msg}\n")
+                    return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+                },
+            }
+        }
         let missing_stages = find_missing_requested_stages(loaded.results, stage_nums.view_of())
         if !missing_stages.is_empty() {
             let missing_csv = format_stage_nums_csv(missing_stages.view_of())
@@ -1664,7 +1770,7 @@ priv fn run_unified_export_only_validated(
                 },
                 .None => true,
             }
-            let write_target = if (target_is_partial || uargs.fast) && res_in_builds {
+            let write_target = if (target_is_partial || uargs.fast || snapshot_is_fast) && res_in_builds {
                 std.path.join(out_dir, spec.pob_stem)
             } else {
                 res_path.clone()
@@ -1693,12 +1799,13 @@ priv fn run_unified_export_only_validated(
         } else {
             Vec.new<i32>()
         }
+        let effective_no_upload = uargs.no_upload || snapshot_is_fast
         let pre_audit_opts = build_audit_options_for_selection(
             audit_res_path,
             stage_nums.view_of(),
             exported_stage_nums.view_of(),
-            uargs.no_upload,
-            uargs.skip_pob_ehp && uargs.no_upload,
+            effective_no_upload,
+            uargs.skip_pob_ehp && effective_no_upload,
         )
         let initial_report = sebbuild.poe_audit.audit_unified_results_with_options(
             res,
@@ -1708,7 +1815,7 @@ priv fn run_unified_export_only_validated(
             pre_audit_opts,
         )
         let final_report = initial_report.clone()
-        if should_allow_upload_pre_audit(uargs.no_upload, uargs.skip_pob_ehp, ehp_ok, initial_report) {
+        if should_allow_upload_pre_audit(effective_no_upload, uargs.skip_pob_ehp, ehp_ok, initial_report) {
             if show_prog {
                 emit_progress("[${bid}] Uploading verified build to poe.ninja...\n", mut stderr_buf, stream_progress)
             }

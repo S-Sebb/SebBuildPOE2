@@ -119,6 +119,17 @@ priv fn split_eq_flag(arg: str, prefix: str) -> Option<str> {
     }
 }
 
+priv fn validate_flag_value(raw: str, flag_name: str) -> str fails { CliParseError } {
+    let vt = raw.trim()
+    if vt.is_empty() {
+        fail parse_err("argument ${flag_name}: value cannot be empty")
+    }
+    if vt.starts_with("-") {
+        fail parse_err("argument ${flag_name}: expected a value, not option '${raw}'")
+    }
+    raw.clone()
+}
+
 priv fn take_flag_value(
     args: [str],
     idx: u64,
@@ -126,13 +137,13 @@ priv fn take_flag_value(
 ) -> (str, u64) fails { CliParseError } {
     let cur = args[idx]
     match split_eq_flag(cur, flag_name) {
-        .Some(v) => (v, idx + 1u64),
+        .Some(v) => (validate_flag_value(v, flag_name)?, idx + 1u64),
         .None => {
             if cur == flag_name {
                 if idx + 1u64 >= args.len() {
                     fail parse_err("argument ${flag_name}: expected one argument")
                 }
-                (args[idx + 1u64].clone(), idx + 2u64)
+                (validate_flag_value(args[idx + 1u64], flag_name)?, idx + 2u64)
             } else {
                 fail parse_err("unrecognized argument: ${cur}")
             }
@@ -266,6 +277,9 @@ priv fn parse_compare_args(args: [str], start: u64, init_repo_root: Option<str>)
             for j in 0u64..parts.len() {
                 let p = parts[j].trim()
                 if !p.is_empty() {
+                    if p.starts_with("-") {
+                        fail parse_err("argument --refs: expected a path, not option '${p}'")
+                    }
                     refs.push(p.clone())
                     added = added + 1u64
                 }
@@ -292,6 +306,12 @@ priv fn parse_compare_args(args: [str], start: u64, init_repo_root: Option<str>)
                 positionals.push(a.clone())
                 in_refs = false
             } else {
+                if a.trim().is_empty() {
+                    fail parse_err("argument --refs: path cannot be empty")
+                }
+                if refs_pending && a.starts_with("-") {
+                    fail parse_err("argument --refs: expected a path, not option '${a}'")
+                }
                 refs.push(a.clone())
                 refs_pending = false
             }
@@ -401,18 +421,15 @@ priv fn parse_unified_args(args: [str], start: u64, init_repo_root: Option<str>)
             i = next_i
         } else if a == "--out-dir" || a.starts_with("--out-dir=") {
             let (v, next_i) = take_flag_value(args, i, "--out-dir")?
-            let vt = v.trim()
-            out_dir = if vt.is_empty() { .None } else { .Some(vt.clone()) }
+            out_dir = .Some(v.trim().clone())
             i = next_i
         } else if a == "--output-dir" || a.starts_with("--output-dir=") {
             let (v, next_i) = take_flag_value(args, i, "--output-dir")?
-            let vt = v.trim()
-            out_dir = if vt.is_empty() { .None } else { .Some(vt.clone()) }
+            out_dir = .Some(v.trim().clone())
             i = next_i
         } else if a == "--results-json" || a.starts_with("--results-json=") {
             let (v, next_i) = take_flag_value(args, i, "--results-json")?
-            let vt = v.trim()
-            results_json = if vt.is_empty() { .None } else { .Some(vt.clone()) }
+            results_json = .Some(v.trim().clone())
             i = next_i
         } else if a == "--workers" || a.starts_with("--workers=") {
             let (v, next_i) = take_flag_value(args, i, "--workers")?
@@ -545,18 +562,15 @@ priv fn parse_sim_args(args: [str], start: u64, init_repo_root: Option<str>) -> 
             i = next_i
         } else if a == "--out-dir" || a.starts_with("--out-dir=") {
             let (v, next_i) = take_flag_value(args, i, "--out-dir")?
-            let vt = v.trim()
-            out_dir = if vt.is_empty() { .None } else { .Some(vt.clone()) }
+            out_dir = .Some(v.trim().clone())
             i = next_i
         } else if a == "--output-dir" || a.starts_with("--output-dir=") {
             let (v, next_i) = take_flag_value(args, i, "--output-dir")?
-            let vt = v.trim()
-            out_dir = if vt.is_empty() { .None } else { .Some(vt.clone()) }
+            out_dir = .Some(v.trim().clone())
             i = next_i
         } else if a == "--results-json" || a.starts_with("--results-json=") {
             let (v, next_i) = take_flag_value(args, i, "--results-json")?
-            let vt = v.trim()
-            results_json = if vt.is_empty() { .None } else { .Some(vt.clone()) }
+            results_json = .Some(v.trim().clone())
             i = next_i
         } else if a == "--json" {
             as_json = true
