@@ -319,7 +319,12 @@ pub fn compute_stage_objective_full(
     } else {
         0.0
     }
-    let self_curse_comfort_pen: f64 = 0.06 * sc_uptime
+    // Campaign repeated random self-cursing (Overabundance III) hits harder without endgame mitigation.
+    let self_curse_comfort_pen: f64 = if stage.is_campaign() {
+        0.25 * sc_uptime
+    } else {
+        0.06 * sc_uptime
+    }
     let charm_loss_pen: f64 = if ex.cannot_use_charms { 0.08 } else { 0.0 }
     let worst_ele_res_pen: f64 = worst_ele_res_penalty(stage, ex)
     let ele_res_cont_pen: f64 = if ex.has_bare_res && ex.has_prev_ele_res {

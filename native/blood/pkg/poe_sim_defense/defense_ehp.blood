@@ -6,6 +6,15 @@ namespace sebbuild.poe_sim_defense
 priv const ARMOUR_RATIO: f64 = 10.0
 priv const BASE_DEFLECT_DR: f64 = 0.40
 priv const DEFLECT_CHANCE_CAP: f64 = 0.95
+// Defensive Styles (node 57008, Duelist1 / Master at Arms):
+// - 60964 Restraint: prevent 0.5% of Life Loss from Hits per Rage, max 50% (lost over 4s); 30% less Rage effects.
+priv const DEF_STYLE_RESTRAINT_PER_RAGE: f64 = 0.005
+priv const DEF_STYLE_RESTRAINT_MAX_FRAC: f64 = 0.50
+// - 14514 Overleech: Life Leech can Overflow max Life (Keywords.txt caps Overflow at 1.5x max);
+//   80% less amount of Life Leeched while on Full Life -> conservative +25% sustained combat Life pool.
+priv const DEF_STYLE_OVERLEECH_LIFE_BONUS: f64 = 0.25
+// - 25284 Guaranteed First-Hit Deflect: Deflect Hits if you haven't Deflected Recently (4s window).
+priv const DEF_STYLE_DEFLECT_RECENT_FLOOR: f64 = 0.25
 
 // Exact PoB2 `src/Data/Misc.lua:7` (`data.monsterAccuracyTable`), levels 1..100.
 priv const MONSTER_ACCURACY_TABLE: [i32; 100] = [
@@ -116,6 +125,10 @@ pub struct DefenseExtras {
     pub reflect_shock_to_self: bool = false,
     pub has_abyssus: bool = false,
     pub max_rage: f64 = 0.0,
+    // Defensive Styles (node 57008, Duelist1) variants:
+    pub def_style_restraint_rage: f64 = 0.0,
+    pub def_style_overleech_active: bool = false,
+    pub def_style_deflect_recent: bool = false,
 }
 
 pub fn DefenseExtras.default() -> DefenseExtras {
@@ -271,6 +284,32 @@ priv fn seraph_eff_res(capped_res: f64) -> f64 {
 priv fn self_curse_ehp_factor(uptime: f64) -> f64 {
     let u: f64 = if std.f64.is_finite(uptime) { std.f64.clamp(uptime, 0.0, 1.0) } else { 0.0 }
     1.0 - 0.12 * u
+}
+
+priv fn restraint_prevent_frac(rage: f64) -> f64 {
+    if !std.f64.is_finite(rage) || rage <= 0.0 {
+        return 0.0
+    }
+    std.f64.clamp(rage * DEF_STYLE_RESTRAINT_PER_RAGE, 0.0, DEF_STYLE_RESTRAINT_MAX_FRAC)
+}
+
+priv fn has_active_life_leech(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats) -> bool {
+    ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) > 0.0
+        || ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH) > 0.0
+        || ws_stats.stats.get(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT) > 0.0
+        || ws_stats.stats.get(sebbuild.poe_types.STAT_EX_ELIGIBLE_LEECH_ACTIVE_FLAG) > 0.0
+}
+
+priv fn overleech_life_mult(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    ex: DefenseExtras,
+    is_ci: bool,
+) -> f64 {
+    if ex.def_style_overleech_active && !is_ci && has_active_life_leech(ws_stats) {
+        1.0 + DEF_STYLE_OVERLEECH_LIFE_BONUS
+    } else {
+        1.0
+    }
 }
 
 priv fn effective_abyssus_inc_taken_pct(
@@ -560,7 +599,8 @@ pub fn compute_defense_for_ws_with(
     } else {
         ws_stats.max_life
     }
-    let eff_life: f64 = if is_ci { 1.0 } else { std.f64.max(1.0, unres_life) }
+    let base_eff_life: f64 = if is_ci { 1.0 } else { std.f64.max(1.0, unres_life) }
+    let eff_life: f64 = base_eff_life * overleech_life_mult(ws_stats, ex, is_ci)
 
     let stat_mom: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_MOM_PCT)
     let ff_mom: f64 = if bare { 0.0 } else {
@@ -608,7 +648,12 @@ pub fn compute_defense_for_ws_with(
     } else {
         deflect_chance_calc(defl_rating, enemy_acc, DEFLECT_CHANCE_CAP)
     }
-    let defl_c: f64 = apply_lucky_deflect(defl_c_raw, ex.lucky_deflect)
+    let defl_c_lucky: f64 = apply_lucky_deflect(defl_c_raw, ex.lucky_deflect)
+    let defl_c: f64 = if ex.def_style_deflect_recent {
+        std.f64.max(defl_c_lucky, DEF_STYLE_DEFLECT_RECENT_FLOOR)
+    } else {
+        defl_c_lucky
+    }
     let deflect_prevent_pct_eff: f64 = ex.deflect_prevent_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT)
     let defl_dr: f64 = std.f64.clamp(BASE_DEFLECT_DR + deflect_prevent_pct_eff / 100.0, 0.0, 1.0)
     let avg_taken_mult: f64 = std.f64.max(0.05, (1.0 - evade_c) * (1.0 - defl_c * defl_dr))
@@ -715,6 +760,23 @@ pub fn compute_defense_for_ws_with(
         cs = cs * sf_ch_s
     }
 
+    // Defensive Styles 60964 (Restraint): prevent 0.5% of Life Loss from Hits per Rage (up to 50%).
+    let r_frac: f64 = if is_ci { 0.0 } else { restraint_prevent_frac(ex.def_style_restraint_rage) }
+    if r_frac > 0.0 {
+        let r_prev_total: f64 = pool_val
+        let r_prev_ch: f64 = ch_pool_val
+        cur_life = cur_life / std.f64.max(1e-6, 1.0 - r_frac)
+        let r_new_total: f64 = cur_es + cur_life
+        let r_nonch_s: f64 = if r_prev_total > 0.0 { r_new_total / r_prev_total } else { 1.0 }
+        let r_new_ch: f64 = 0.5 * cur_es + cur_life
+        let r_ch_s: f64 = if r_prev_ch > 0.0 { r_new_ch / r_prev_ch } else { 1.0 }
+        pool_val = r_new_total
+        ch_pool_val = r_new_ch
+        ps = ps * r_nonch_s
+        es_s = es_s * r_nonch_s
+        cs = cs * r_ch_s
+    }
+
     if !bare && ex.chaos_dmg_pct_current_mana_on_flask_end > 0.0 && !is_ci {
         let mm_ch_m: f64 = std.f64.max(0.0, 1.0 - net_chaos / 100.0)
         let mm_self: f64 = avail_mana * (ex.chaos_dmg_pct_current_mana_on_flask_end / 100.0) * mm_ch_m
@@ -761,6 +823,14 @@ pub fn compute_defense_for_ws_with(
         pm_s = pm_s * ri_s
         em_s = em_s * ri_s
         cm_s = cm_s * ri_s
+    }
+
+    // Defensive Styles 25284: guaranteed Deflect on opening / big hit if not Deflected Recently.
+    if ex.def_style_deflect_recent {
+        let first_hit_defl_m: f64 = 1.0 / std.f64.max(0.05, 1.0 - defl_dr)
+        pm_s = pm_s * first_hit_defl_m
+        em_s = em_s * first_hit_defl_m
+        cm_s = cm_s * first_hit_defl_m
     }
 
     if !bare {
@@ -1018,7 +1088,8 @@ priv fn estimate_pob2_total_ehp_core(
     } else {
         ws_stats.max_life
     }
-    let eff_life: f64 = if is_ci { 1.0 } else { std.f64.max(1.0, unres_life) }
+    let base_eff_life: f64 = if is_ci { 1.0 } else { std.f64.max(1.0, unres_life) }
+    let eff_life: f64 = base_eff_life * overleech_life_mult(ws_stats, ex, is_ci)
     let stat_mom: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_MOM_PCT)
     let uncond_mom_frac: f64 = if is_mom { 1.0 } else { std.f64.clamp((ex.mom_pct + stat_mom) / 100.0, 0.0, 1.0) }
     let ff_mom: f64 = if include_combat_mods && ex.has_mana_flask_equipped && !is_bm {
@@ -1051,12 +1122,30 @@ priv fn estimate_pob2_total_ehp_core(
     } else {
         deflect_chance_calc(defl_rating, enemy_acc, DEFLECT_CHANCE_CAP)
     }
-    let defl_c: f64 = apply_lucky_deflect(defl_c_raw, ex.lucky_deflect)
+    let defl_c_lucky: f64 = apply_lucky_deflect(defl_c_raw, ex.lucky_deflect)
+    let defl_c: f64 = if ex.def_style_deflect_recent {
+        std.f64.max(defl_c_lucky, DEF_STYLE_DEFLECT_RECENT_FLOOR)
+    } else {
+        defl_c_lucky
+    }
     let eff_self_cursed: bool = include_combat_mods && (ex.self_cursed || ex.has_atziri_allure || ex.curses_reflected_to_self)
     let (net_fire, net_cold, net_light, net_chaos) = resolve_net_resistances(
         ws_stats, ex, eff_self_cursed, include_combat_mods && ex.has_seraphs_heart, is_ci,
         max_res_f_ov, max_res_c_ov, max_res_l_ov,
     )
+
+    let r_frac: f64 = if is_ci { 0.0 } else { restraint_prevent_frac(ex.def_style_restraint_rage) }
+    let ehp_has_sf: bool = ex.has_sacrifice_of_flesh || r_frac > 0.0
+    let ehp_sf_frac: f64 = if r_frac > 0.0 {
+        let sf_kept: f64 = if ex.has_sacrifice_of_flesh {
+            std.f64.max(1e-6, 1.0 - std.f64.clamp(ex.hit_life_loss_prevented_frac, 0.0, 0.99))
+        } else {
+            1.0
+        }
+        1.0 - sf_kept * (1.0 - r_frac)
+    } else {
+        ex.hit_life_loss_prevented_frac
+    }
 
     let mat: [f64; 25] = build_conv_matrix(ws_stats, ex)
     let ehp_inp = sebbuild.combat_sim.Pob2EhpInputC {
@@ -1091,7 +1180,7 @@ priv fn estimate_pob2_total_ehp_core(
         max_mana: avail_mana,
         uncond_mom_frac,
         es_recharge_delay_s: ex.es_recharge_delay_s,
-        hit_life_loss_prevented_frac: ex.hit_life_loss_prevented_frac,
+        hit_life_loss_prevented_frac: ehp_sf_frac,
         runic_ward_max: runic_ward_ov,
         guard_amount: guard_ov,
         recoup_speed_inc: ex.recoup_speed_inc + ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_SPEED_INC),
@@ -1109,7 +1198,7 @@ priv fn estimate_pob2_total_ehp_core(
         cannot_block: if ex.cannot_block { 1i32 } else { 0i32 },
         lucky_block: if ex.lucky_block { 1i32 } else { 0i32 },
         overencumbrance_on_dodge_roll: if ex.overencumbrance_on_dodge_roll { 1i32 } else { 0i32 },
-        has_sacrifice_of_flesh: if ex.has_sacrifice_of_flesh { 1i32 } else { 0i32 },
+        has_sacrifice_of_flesh: if ehp_has_sf { 1i32 } else { 0i32 },
         lead_the_crusade_boss: if ex.lead_the_crusade_boss { 1i32 } else { 0i32 },
         _pad_ehp: 0i32,
     }

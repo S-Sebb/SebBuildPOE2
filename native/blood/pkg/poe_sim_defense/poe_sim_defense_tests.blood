@@ -1211,7 +1211,7 @@ test "W16A-11 Overabundance III self_curse_uptime reduces Layer B EHP and stage 
     let camp = make_stage_at(5i32, .Campaign, false, 0.0)
     let cobj0: f64 = compute_stage_objective_full(camp, 5000.0, 5000.0, 5000.0, 1000.0, 700.0, 10.0, 0.0, 0.0, true, oex0)
     let cobj1: f64 = compute_stage_objective_full(camp, 5000.0, 5000.0, 5000.0, 1000.0, 700.0, 10.0, 0.0, 0.0, true, oex1)
-    assert std.f64.abs((cobj0 - cobj1) - 0.06) < 1e-12
+    assert std.f64.abs((cobj0 - cobj1) - 0.25) < 1e-12
 
     // Default preserves 0.0.
     assert std.f64.abs(DefenseExtras.default().self_curse_uptime) < 1e-12
@@ -1881,4 +1881,166 @@ test "W26A-09 per-element resistance continuity scoring in finalize_eval" {
     let late_prev: f64 = compute_stage_objective_full(late, 100000.0, 100000.0, 100000.0, 8000.0, 2500.0, 20.0, 0.0, 0.0, true, ex_late_prev)
     let exp_late: f64 = 0.003 * 19.0 + 0.00005 * 19.0 * 19.0
     assert std.f64.abs((late_no_prev - late_prev) - exp_late) < 1e-12
+}
+
+test "W27A-10 campaign Overabundance III self_curse_uptime penalty is 0.25 vs endgame 0.06" {
+    let act3 = make_stage_at(3i32, .Campaign, false, 0.0)
+    let ex0 = StageObjectiveExtras { self_curse_uptime: 0.0 }
+    let ex_half = StageObjectiveExtras { self_curse_uptime: 0.5 }
+    let ex1 = StageObjectiveExtras { self_curse_uptime: 1.0 }
+    let ex_over = StageObjectiveExtras { self_curse_uptime: 3.0 }
+    let ex_neg = StageObjectiveExtras { self_curse_uptime: -1.0 }
+
+    let a3_0: f64 = compute_stage_objective_full(act3, 4000.0, 4000.0, 4000.0, 900.0, 600.0, 10.0, 0.0, 0.0, true, ex0)
+    let a3_half: f64 = compute_stage_objective_full(act3, 4000.0, 4000.0, 4000.0, 900.0, 600.0, 10.0, 0.0, 0.0, true, ex_half)
+    let a3_1: f64 = compute_stage_objective_full(act3, 4000.0, 4000.0, 4000.0, 900.0, 600.0, 10.0, 0.0, 0.0, true, ex1)
+    let a3_over: f64 = compute_stage_objective_full(act3, 4000.0, 4000.0, 4000.0, 900.0, 600.0, 10.0, 0.0, 0.0, true, ex_over)
+    let a3_neg: f64 = compute_stage_objective_full(act3, 4000.0, 4000.0, 4000.0, 900.0, 600.0, 10.0, 0.0, 0.0, true, ex_neg)
+
+    assert std.f64.abs((a3_0 - a3_half) - 0.125) < 1e-12
+    assert std.f64.abs((a3_0 - a3_1) - 0.25) < 1e-12
+    assert std.f64.abs(a3_over - a3_1) < 1e-12
+    assert std.f64.abs(a3_neg - a3_0) < 1e-12
+
+    // Endgame keeps 0.06 * uptime.
+    let early = make_stage_at(7i32, .Early, false, 4000.0)
+    let e0: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex0)
+    let e1: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex1)
+    assert std.f64.abs((e0 - e1) - 0.06) < 1e-12
+}
+
+test "W27A-10 Defensive Styles 57008 defaults and variant 60964 Restraint" {
+    let dflt = DefenseExtras.default()
+    assert std.f64.abs(dflt.def_style_restraint_rage) < 1e-12
+    assert !dflt.def_style_overleech_active
+    assert !dflt.def_style_deflect_recent
+
+    let ws_life = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ds_base = compute_defense_for_ws_with(ws_life, 82i32, true, DefenseExtras { bare_pob: false })
+    let ds_r0 = compute_defense_for_ws_with(ws_life, 82i32, true, DefenseExtras { bare_pob: false, def_style_restraint_rage: 0.0 })
+    let ds_rneg = compute_defense_for_ws_with(ws_life, 82i32, true, DefenseExtras { bare_pob: false, def_style_restraint_rage: -10.0 })
+    let ds_r30 = compute_defense_for_ws_with(ws_life, 82i32, true, DefenseExtras { bare_pob: false, def_style_restraint_rage: 30.0 })
+    let ds_r120 = compute_defense_for_ws_with(ws_life, 82i32, true, DefenseExtras { bare_pob: false, def_style_restraint_rage: 120.0 })
+
+    // 0 or negative Rage grants ZERO benefit.
+    assert std.f64.abs(ds_r0.effective_pool - ds_base.effective_pool) < 1e-9
+    assert std.f64.abs(ds_r0.phys_max_hit - ds_base.phys_max_hit) < 1e-9
+    assert std.f64.abs(ds_r0.total_ehp - ds_base.total_ehp) < 1e-9
+    assert std.f64.abs(ds_rneg.total_ehp - ds_base.total_ehp) < 1e-9
+
+    // 30 Rage prevents 15% of Life loss from Hits -> 1/0.85 on pure Life pool.
+    let mult30: f64 = 1.0 / 0.85
+    assert std.f64.abs((ds_r30.effective_pool / ds_base.effective_pool) - mult30) < 1e-9
+    assert std.f64.abs((ds_r30.phys_max_hit / ds_base.phys_max_hit) - mult30) < 1e-9
+    assert std.f64.abs((ds_r30.ele_max_hit / ds_base.ele_max_hit) - mult30) < 1e-9
+    assert std.f64.abs((ds_r30.total_ehp / ds_base.total_ehp) - mult30) < 1e-9
+
+    // 120 Rage clamps at 50% max prevention -> 2.0x pure Life pool.
+    assert std.f64.abs((ds_r120.effective_pool / ds_base.effective_pool) - 2.0) < 1e-9
+    assert std.f64.abs((ds_r120.total_ehp / ds_base.total_ehp) - 2.0) < 1e-9
+
+    // Restraint affects only Life (ES untouched) and CI gets zero gain.
+    let ws_hyb = make_test_ws_stats(1000.0, 1000.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let hyb_base = compute_defense_for_ws_with(ws_hyb, 82i32, true, DefenseExtras { bare_pob: false })
+    let hyb_r100 = compute_defense_for_ws_with(ws_hyb, 82i32, true, DefenseExtras { bare_pob: false, def_style_restraint_rage: 100.0 })
+    assert std.f64.abs(hyb_r100.effective_pool - 3000.0) < 1e-9
+    assert std.f64.abs((hyb_r100.phys_max_hit / hyb_base.phys_max_hit) - 1.5) < 1e-9
+
+    let ws_ci = make_test_ws_stats(2000.0, 2000.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, sebbuild.poe_types.KF_CI)
+    let ci_base = compute_defense_for_ws_with(ws_ci, 82i32, true, DefenseExtras { bare_pob: false })
+    let ci_r30 = compute_defense_for_ws_with(ws_ci, 82i32, true, DefenseExtras { bare_pob: false, def_style_restraint_rage: 30.0 })
+    assert std.f64.abs(ci_r30.total_ehp - ci_base.total_ehp) < 1e-9
+
+    // Combines cleanly with Sacrifice of Flesh multiplicatively (0.80 * 0.85 = 0.68 kept).
+    let sf_only = compute_defense_for_ws_with(ws_life, 82i32, true, DefenseExtras {
+        bare_pob: false,
+        has_sacrifice_of_flesh: true,
+        hit_life_loss_prevented_frac: 0.20,
+    })
+    let sf_and_r = compute_defense_for_ws_with(ws_life, 82i32, true, DefenseExtras {
+        bare_pob: false,
+        has_sacrifice_of_flesh: true,
+        hit_life_loss_prevented_frac: 0.20,
+        def_style_restraint_rage: 30.0,
+    })
+    assert std.f64.abs((sf_and_r.effective_pool / ds_base.effective_pool) - (1.0 / 0.68)) < 1e-9
+    assert std.f64.abs((sf_and_r.total_ehp / sf_only.total_ehp) - mult30) < 1e-9
+}
+
+test "W27A-10 Defensive Styles 57008 variant 14514 Overleech" {
+    let ex_off = DefenseExtras { bare_pob: false, def_style_overleech_active: false }
+    let ex_on = DefenseExtras { bare_pob: false, def_style_overleech_active: true }
+
+    // Without active Life Leech: ZERO gain.
+    let ws_no_leech = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let nl_off = compute_defense_for_ws_with(ws_no_leech, 82i32, true, ex_off)
+    let nl_on = compute_defense_for_ws_with(ws_no_leech, 82i32, true, ex_on)
+    assert std.f64.abs(nl_on.effective_pool - nl_off.effective_pool) < 1e-9
+    assert std.f64.abs(nl_on.phys_max_hit - nl_off.phys_max_hit) < 1e-9
+    assert std.f64.abs(nl_on.total_ehp - nl_off.total_ehp) < 1e-9
+
+    // With active Life Leech (phys / phys atk / spell): +25% effective Life pool (within 1.5x Overflow cap).
+    let ws_phys = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_phys.stats.set(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 5.0)
+    let ph_off = compute_defense_for_ws_with(ws_phys, 82i32, true, ex_off)
+    let ph_on = compute_defense_for_ws_with(ws_phys, 82i32, true, ex_on)
+    assert std.f64.abs((ph_on.effective_pool / ph_off.effective_pool) - 1.25) < 1e-9
+    assert std.f64.abs((ph_on.phys_max_hit / ph_off.phys_max_hit) - 1.25) < 1e-9
+    assert std.f64.abs((ph_on.ele_max_hit / ph_off.ele_max_hit) - 1.25) < 1e-9
+    assert std.f64.abs((ph_on.total_ehp / ph_off.total_ehp) - 1.25) < 1e-9
+
+    let ws_atk = make_test_ws_stats(2000.0, 1000.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_atk.stats.set(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, 4.0)
+    let atk_on = compute_defense_for_ws_with(ws_atk, 82i32, true, ex_on)
+    assert std.f64.abs(atk_on.effective_pool - 3500.0) < 1e-9 // 2000 * 1.25 + 1000 ES untouched
+
+    let ws_spl = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_spl.stats.set(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT, 3.0)
+    let spl_off = compute_defense_for_ws_with(ws_spl, 82i32, true, ex_off)
+    let spl_on = compute_defense_for_ws_with(ws_spl, 82i32, true, ex_on)
+    assert std.f64.abs((spl_on.total_ehp / spl_off.total_ehp) - 1.25) < 1e-9
+
+    // CI ignores Overleech even with Life Leech.
+    let ws_ci = make_test_ws_stats(2000.0, 2000.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, sebbuild.poe_types.KF_CI)
+    ws_ci.stats.set(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 5.0)
+    let ci_off = compute_defense_for_ws_with(ws_ci, 82i32, true, ex_off)
+    let ci_on = compute_defense_for_ws_with(ws_ci, 82i32, true, ex_on)
+    assert std.f64.abs(ci_on.total_ehp - ci_off.total_ehp) < 1e-9
+}
+
+test "W27A-10 Defensive Styles 57008 variant 25284 guaranteed first-hit Deflect" {
+    let ws_zero = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ex_off = DefenseExtras { bare_pob: false, def_style_deflect_recent: false }
+    let ex_on = DefenseExtras { bare_pob: false, def_style_deflect_recent: true }
+
+    // With 0 Deflection Rating: max hit gets 1/(1-0.40) and EHP gets 0.25 deflect floor -> 1/(1-0.25*0.40).
+    let d0 = compute_defense_for_ws_with(ws_zero, 82i32, true, ex_off)
+    let d1 = compute_defense_for_ws_with(ws_zero, 82i32, true, ex_on)
+    assert std.f64.abs((d1.phys_max_hit / d0.phys_max_hit) - (1.0 / 0.60)) < 1e-9
+    assert std.f64.abs((d1.ele_max_hit / d0.ele_max_hit) - (1.0 / 0.60)) < 1e-9
+    assert std.f64.abs((d1.chaos_max_hit / d0.chaos_max_hit) - (1.0 / 0.60)) < 1e-9
+    assert std.f64.abs((d1.phys_ehp / d0.phys_ehp) - (1.0 / 0.90)) < 1e-9
+    assert std.f64.abs((d1.total_ehp / d0.total_ehp) - (1.0 / 0.90)) < 1e-9
+
+    // Scales with Trained Deflection (+6% prevention => 46% DR on deflected hits).
+    let ws_td = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_td.stats.set(sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT, 6.0)
+    let td0 = compute_defense_for_ws_with(ws_td, 82i32, true, ex_off)
+    let td1 = compute_defense_for_ws_with(ws_td, 82i32, true, ex_on)
+    assert std.f64.abs((td1.phys_max_hit / td0.phys_max_hit) - (1.0 / 0.54)) < 1e-9
+    assert std.f64.abs((td1.total_ehp / td0.total_ehp) - (1.0 / (1.0 - 0.25 * 0.46))) < 1e-9
+
+    // High Deflection Rating (60% > 25% floor): NO double-count in EHP; max_hit still protected.
+    let ws_hi = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_hi.deflect_pct = 60.0
+    let hi0 = compute_defense_for_ws_with(ws_hi, 82i32, true, ex_off)
+    let hi1 = compute_defense_for_ws_with(ws_hi, 82i32, true, ex_on)
+    assert std.f64.abs(hi1.total_ehp - hi0.total_ehp) < 1e-9
+    assert std.f64.abs(hi1.phys_ehp - hi0.phys_ehp) < 1e-9
+    assert std.f64.abs((hi1.phys_max_hit / hi0.phys_max_hit) - (1.0 / 0.60)) < 1e-9
+
+    // CI keeps infinite chaos max hit.
+    let ws_ci = make_test_ws_stats(2000.0, 2000.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, sebbuild.poe_types.KF_CI)
+    let ci1 = compute_defense_for_ws_with(ws_ci, 82i32, true, ex_on)
+    assert std.f64.is_infinite(ci1.chaos_max_hit)
 }
