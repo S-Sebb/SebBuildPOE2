@@ -163,6 +163,12 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_DEF_STYLE_OVERLEECH_FLAG, sebbuild.poe_types.STAT_DEF_STYLE_OVERLEECH_FLAG)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_DEF_STYLE_DEFLECT_RECENT_FLAG, sebbuild.poe_types.STAT_DEF_STYLE_DEFLECT_RECENT_FLAG)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_DEF_STYLE_RESTRAINT_FLAG, sebbuild.poe_types.STAT_DEF_STYLE_RESTRAINT_FLAG)
+    // Wave 28C: Forward R24 tree stat keys (867..869) so Favourable Odds (19546),
+    // Remorseless (44605) / Mauling Stuns (11886), and Molten Carapace (51868)
+    // pass through into `poe_sim_stats`, `poe_sim_timeline`, and `poe_sim_defense`.
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED, sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M, sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_IGNITED, sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_IGNITED)
     // Subtract Vaal Pact 33369's leaked `67% less quickly` so `make_session_config_ex`'s 0.33x never double-counts.
     let raw_less_ll_spd: f64 = raw_block.get(sebbuild.poe_tree_data.TREE_STAT_LESS_LIFE_LEECH_SPEED_PCT)
     let eff_less_ll_spd: f64 = if raw_has_vp && raw_less_ll_spd >= 67.0 {
@@ -1896,6 +1902,7 @@ pub struct SupportFoldMeta {
     pub atalui_rate: f64 = 0.0,
     pub atalui_cap: f64 = 0.0,
     pub ignite_faster_pct: f64 = 0.0,
+    pub inc_ignite_duration_pct: f64 = 0.0,
     pub more_ailment_mag: f64 = 1.0,
     pub more_ignite_mag: f64 = 1.0,
     pub more_poison_mag: f64 = 1.0,
@@ -2276,6 +2283,7 @@ priv fn resolve_skill_and_supports_with_proj(
                     meta.bleed_chance_pct = meta.bleed_chance_pct + mp.bleed_chance_pct
                     meta.poison_chance_pct = meta.poison_chance_pct + mp.poison_chance_pct
                     meta.ignite_faster_pct = meta.ignite_faster_pct + mp.ignite_faster_pct
+                    meta.inc_ignite_duration_pct = meta.inc_ignite_duration_pct + mp.inc_ignite_duration_pct
                     if mp.more_ailment_mag > 0.0 { meta.more_ailment_mag = meta.more_ailment_mag * mp.more_ailment_mag }
                     if mp.more_ignite_mag > 0.0 { meta.more_ignite_mag = meta.more_ignite_mag * mp.more_ignite_mag }
                     if mp.more_poison_mag > 0.0 { meta.more_poison_mag = meta.more_poison_mag * mp.more_poison_mag }
@@ -3917,6 +3925,7 @@ pub struct TimelineRunFlags {
     pub skewer_life_leech_persist_at_full_life: bool = false,
     pub skewer_mana_leech_pct: f64 = 0.0,
     pub skewer_life_leech_elig_override: f64 = -1.0,
+    pub skewer_stun_buildup_mult: f64 = 0.0,
     pub has_sword_equipped: bool = false,
     pub has_dagger_equipped: bool = false,
     pub sw_gem_lv: i32 = 20i32,
@@ -3947,6 +3956,11 @@ pub struct TimelineRunFlags {
     pub rage_on_ignite: f64 = 0.0,
     pub has_soul_tether: bool = false,
     pub hoa_more_ignite_mag: f64 = 1.0,
+    pub hoa_inc_ignite_dur_pct: f64 = 0.0,
+    pub hoa_ignite_faster_pct: f64 = 0.0,
+    pub has_crashing_wave: bool = false,
+    pub has_killer_instinct: bool = false,
+    pub has_vile_wounds: bool = false,
     pub hob_sup_more_phys_scale: f64 = 1.0,
     pub hob_base_phys_scale: f64 = 1.0,
     pub has_lucky_phys_hits: bool = false,
@@ -3971,6 +3985,43 @@ priv fn has_allocated_node_for_ws(state: sebbuild.poe_types.BuildState, ws: u8, 
         for id in state.ws2_nodes.view_of() { if id == target_id { return true } }
     } else {
         for id in state.ws3_nodes.view_of() { if id == target_id { return true } }
+    }
+    false
+}
+
+priv fn has_notable_for_ws(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    target_id: i32,
+    target_name_low: str,
+) -> bool {
+    if has_allocated_node_for_ws(state, ws, target_id) {
+        return true
+    }
+    if !is_necromantic_talisman_active(state, ws) {
+        for it in state.items.view_of() {
+            if it.slot == .Amulet {
+                if it.anoint_node == target_id {
+                    return true
+                }
+                if !target_name_low.is_empty() && it.anoint_node <= 0i32
+                    && sebbuild.poe_types.norm_key(it.anoint_name) == target_name_low
+                {
+                    return true
+                }
+            }
+        }
+    }
+    if !target_name_low.is_empty() {
+        for jr in state.jewels.view_of() {
+            if jr.kind == .Megalomaniac {
+                for n_name in jr.notables.view_of() {
+                    if sebbuild.poe_types.norm_key(n_name) == target_name_low {
+                        return true
+                    }
+                }
+            }
+        }
     }
     false
 }
@@ -4042,6 +4093,9 @@ priv fn scan_timeline_run_flags_for_ws(
         has_lucky_phys_hits: has_allocated_node_for_ws(state, ws, 13437i32),
         max_frenzy_charges: std.num.max(0i32, max_fc_raw),
         gemling_alt_quality: has_allocated_node_for_ws(state, ws, 14429i32),
+        has_crashing_wave: has_notable_for_ws(state, ws, 34168i32, "crashing wave"),
+        has_killer_instinct: has_notable_for_ws(state, ws, 56453i32, "killer instinct"),
+        has_vile_wounds: has_notable_for_ws(state, ws, 30695i32, "vile wounds"),
         asc_choices: state.asc_choices.clone(),
     }
     // Master at Arms ascendancy notable 9029 ("The Storm Lord").
@@ -4087,6 +4141,8 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_hoc_crit_dmg_more_mult: f64 = 1.0
         let sup_hoc_more_dmg_mult: f64 = 1.0
         let sup_hoa_more_ignite_mag: f64 = 1.0
+        let sup_hoa_inc_ignite_dur_pct: f64 = 0.0
+        let sup_hoa_ignite_faster_pct: f64 = 0.0
         let sup_hob_more_phys_scale: f64 = 1.0
         let sup_banner_glory_m: f64 = 1.0
         let sup_rem_pickup: f64 = 0.0
@@ -4137,6 +4193,11 @@ priv fn scan_timeline_run_flags_for_ws(
                     }
                     if se.more_ignite_mag > 0.0 && se.more_ignite_mag != 1.0 {
                         sup_hoa_more_ignite_mag = sup_hoa_more_ignite_mag * se.more_ignite_mag
+                    }
+                    if sup_id.to_u64() < world.gems.support_mech.len() {
+                        let hoa_mp = world.gems.support_mech[sup_id.to_u64()]
+                        sup_hoa_inc_ignite_dur_pct = sup_hoa_inc_ignite_dur_pct + hoa_mp.inc_ignite_duration_pct
+                        sup_hoa_ignite_faster_pct = sup_hoa_ignite_faster_pct + hoa_mp.ignite_faster_pct
                     }
                     if se.flat_crit_chance != 0.0 {
                         sup_hoc_crit_flat_pct = sup_hoc_crit_flat_pct + se.flat_crit_chance
@@ -4304,6 +4365,8 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.hoa_supports = sk.supports.clone()
             rf.hoa_no_ele_dmg = sup_has_brutality_no_ele
             rf.hoa_more_ignite_mag = sup_hoa_more_ignite_mag
+            rf.hoa_inc_ignite_dur_pct = sup_hoa_inc_ignite_dur_pct
+            rf.hoa_ignite_faster_pct = sup_hoa_ignite_faster_pct
         } else if sn == "herald of blood" {
             rf.has_hob = true
             rf.hob_gem_lv = eff_lv
@@ -4594,7 +4657,19 @@ priv fn scan_timeline_run_flags(
     rf1.rage_on_hit = std.f64.max(rf1.rage_on_hit, rf2.rage_on_hit)
     rf1.has_hoi = rf1.has_hoi || rf2.has_hoi
     rf1.has_hot = rf1.has_hot || rf2.has_hot
+    if !rf1.has_hoa && rf2.has_hoa {
+        rf1.hoa_gem_lv = rf2.hoa_gem_lv
+        rf1.hoa_quality = rf2.hoa_quality
+        rf1.hoa_supports = rf2.hoa_supports.clone()
+        rf1.hoa_no_ele_dmg = rf2.hoa_no_ele_dmg
+        rf1.hoa_more_ignite_mag = rf2.hoa_more_ignite_mag
+        rf1.hoa_inc_ignite_dur_pct = rf2.hoa_inc_ignite_dur_pct
+        rf1.hoa_ignite_faster_pct = rf2.hoa_ignite_faster_pct
+    }
     rf1.has_hoa = rf1.has_hoa || rf2.has_hoa
+    rf1.has_crashing_wave = rf1.has_crashing_wave || rf2.has_crashing_wave
+    rf1.has_killer_instinct = rf1.has_killer_instinct || rf2.has_killer_instinct
+    rf1.has_vile_wounds = rf1.has_vile_wounds || rf2.has_vile_wounds
     rf1.has_hob = rf1.has_hob || rf2.has_hob
     rf1.has_hoc = rf1.has_hoc || rf2.has_hoc
     rf1.has_war_banner = rf1.has_war_banner || rf2.has_war_banner
@@ -4660,6 +4735,7 @@ pub struct StepCtx {
     pub more_ignite_mag: f64,
     pub more_ailment_mag: f64,
     pub ignite_faster_pct: f64,
+    pub ignite_dur_inc_pct: f64 = 0.0,
     pub poison_chance: f64,
     pub poison_mag_mult: f64,
     pub moh_flat: f64,
@@ -4908,6 +4984,7 @@ priv fn eval_step_with_ctx(
     out.more_ignite_mag = ctx.more_ignite_mag
     out.more_ailment_mag = ctx.more_ailment_mag
     out.ignite_faster_pct = ctx.ignite_faster_pct
+    out.ignite_dur_inc_pct = ctx.ignite_dur_inc_pct
     out.poison_chance = ctx.poison_chance
     out.poison_res_mult = ctx.poison_res_mult
     out.poison_mag_mult = ctx.poison_mag_mult
@@ -5029,6 +5106,9 @@ priv fn build_utility_state(
         u.skewer_life_leech_persist_at_full_life = rf.skewer_life_leech_persist_at_full_life
         u.skewer_mana_leech_pct = rf.skewer_mana_leech_pct
         u.skewer_life_leech_elig_override = rf.skewer_life_leech_elig_override
+        if rf.skewer_stun_buildup_mult > 0.0 {
+            u.skewer_stun_buildup_mult = rf.skewer_stun_buildup_mult
+        }
         if rf.skewer_own_attack_time_s > 0.0 {
             u.skewer_atk_time_s = rf.skewer_own_attack_time_s
         }
@@ -5652,11 +5732,13 @@ priv fn build_independent_herald_hit(
     (eff_elem, eff_tot)
 }
 
-// R23 Chayula 3 #1 (`Keywords.txt:2637-2650,2685-2689`, `Brutality_II.txt:58`, `Herald_of_Thunder.txt`):
+// R23 Chayula 3 #1 & R24 Code 2 #3 / Chayula 3 #4:
 // Compute per-Purple-Flame extra Chaos damage directly from HoT's own pre-gain base/added hit damage,
 // scaled ONLY by Chaos-applicable %inc/%more (never Elemental/Lightning/Physical-only or Brutality II's
 // 50% less Elemental or Elemental Penetration), HoT's own crit/hit chance (can't be evaded), and Chaos res.
-priv fn build_hot_purple_flame_chaos_per_stack(
+// Returns `(extra_chaos_per_purple_flame, baseline_chaos_inc_pct)` so `heralds.blood` can apply
+// dynamic Remnant Resonance and conditional Crashing Wave / Killer Instinct additively.
+priv fn build_hot_purple_flame_chaos_per_stack_with_inc(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
     primary_tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
@@ -5665,9 +5747,9 @@ priv fn build_hot_purple_flame_chaos_per_stack(
     hot_sups: [sebbuild.poe_types.SupportEffect],
     hot_meta: SupportFoldMeta,
     purple_slope: f64,
-) -> f64 {
+) -> (f64, f64) {
     if primary_tpl.avatar_of_fire || purple_slope <= 0.0 {
-        return 0.0
+        return (0.0, 0.0)
     }
     let ad_pct: f64 = herald_of_thunder_ad_pct(gem_lv)
     let eq = sebbuild.poe_types.EquippedSkill {
@@ -5745,7 +5827,7 @@ priv fn build_hot_purple_flame_chaos_per_stack(
         pre_gain_base_total = pre_gain_base_total + 0.5 * (h_tpl.b_min[dt_i] + h_tpl.b_max[dt_i])
     }
     if pre_gain_base_total <= 0.0 {
-        return 0.0
+        return (0.0, 0.0)
     }
     let dyn_st = sebbuild.poe_sim_hit.HitDynState.default()
     let hb = sebbuild.poe_sim_hit.evaluate_template_hit(h_tpl, dyn_st)
@@ -5772,12 +5854,29 @@ priv fn build_hot_purple_flame_chaos_per_stack(
     }
     let chaos_res_mult: f64 = std.f64.max(0.0, 1.0 - enemy.res[4u64])
     let crit_mult: f64 = if hb.crit_mult > 0.0 { hb.crit_mult } else { 1.0 }
-    purple_slope
+    let per_stack_dmg: f64 = purple_slope
         * pre_gain_base_total
         * std.f64.max(0.0, 1.0 + chaos_inc_pct / 100.0)
         * chaos_more
         * crit_mult
         * chaos_res_mult
+    (per_stack_dmg, chaos_inc_pct)
+}
+
+priv fn build_hot_purple_flame_chaos_per_stack(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    primary_tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
+    gem_lv: i32,
+    quality: f64,
+    hot_sups: [sebbuild.poe_types.SupportEffect],
+    hot_meta: SupportFoldMeta,
+    purple_slope: f64,
+) -> f64 {
+    let (per_stack_dmg, _) = build_hot_purple_flame_chaos_per_stack_with_inc(
+        ws_stats, enemy, primary_tpl, gem_lv, quality, hot_sups, hot_meta, purple_slope,
+    )
+    per_stack_dmg
 }
 
 priv fn resolve_herald_supports(
@@ -6133,7 +6232,14 @@ priv fn run_template_timeline_impl(
     let sa_shade_dur_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_SHADE_DUR_INC)
     let sa_more_dur: f64 = if sup_meta.more_duration > 0.0 { sup_meta.more_duration } else { 1.0 }
     let sa_shade_dur_s: f64 = 6.0 * std.f64.max(0.1, 1.0 + (sa_q_dur + skill_dur_inc + sa_shade_dur_inc) / 100.0) * sa_more_dur
-    let sa_cw_on_hit: f64 = if has_shadow_assault { std.f64.max(0.0, eq_skill.quality.to_f64()) / 20.0 } else { 0.0 }
+    // R24 Chayula 3 #1 (`Shadow_Assault.txt:36-38,59-61`):
+    // Standard quality grants (0..20)% increased Shade duration; Shade Dash Critical Weakness
+    // is Gemling alternate quality requiring Advanced Thaumaturgy (14429).
+    let sa_cw_on_hit: f64 = if has_shadow_assault && rflags.gemling_alt_quality {
+        std.f64.max(0.0, eq_skill.quality.to_f64()) / 20.0
+    } else {
+        0.0
+    }
 
     let ctx = StepCtx {
         tpl: tpl_eff.clone(),
@@ -6161,6 +6267,7 @@ priv fn run_template_timeline_impl(
             sup_meta.more_ailment_mag
         },
         ignite_faster_pct: sup_meta.ignite_faster_pct,
+        ignite_dur_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_IGNITE_DUR_INC) + sup_meta.inc_ignite_duration_pct,
         poison_chance: poison_ch,
         poison_mag_mult: eff_poison_mag,
         moh_flat: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_HIT),
@@ -6236,7 +6343,13 @@ priv fn run_template_timeline_impl(
             || sess_cfg.life_cfg.leech_pct > 0.0
             || (!tpl.is_attack && spell_ll_pct_tl > 0.0),
         monster_poise: std.f64.max(0.0, enemy.poise_threshold),
-        stun_buildup_mult: std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_STUN_BUILDUP_INC) / 100.0)
+        // R24 MAA 3 #2: Remorseless (44605) & Mauling Stuns (11886) grant stun buildup within 2m
+        // (applies to Melee skills at 1.5-2m engagement distance, never ranged skills).
+        stun_buildup_mult: std.f64.max(
+            0.1,
+            1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_STUN_BUILDUP_INC)
+                + (if tpl.is_melee { ws_stats.stats.get(sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M) } else { 0.0 })) / 100.0,
+        )
             * std.f64.max(0.0, tpl_eff.stun_buildup_more_mult),
         spell_life_leech_pct: spell_ll_pct_tl,
         leech_ele_allowed: leech_ele_tl,
@@ -6268,14 +6381,49 @@ priv fn run_template_timeline_impl(
             || sess_cfg.life_cfg.leech_pct > 0.0
         populate_hoc_scaling_config(mut hc, ws_stats, rflags, enemy, tpl, ci, bm, is_boss, hoc_has_life_rec)
     }
+    if hc.has_hoa {
+        let hoa_ign_dur_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_IGNITE_DUR_INC)
+            + rflags.hoa_inc_ignite_dur_pct
+        let hoa_ign_fast_m: f64 = std.f64.max(0.1, 1.0 + rflags.hoa_ignite_faster_pct / 100.0)
+        hc.hoa_ignite_dur_s = std.f64.max(
+            0.1,
+            5.0 * std.f64.max(0.1, 1.0 + hoa_ign_dur_inc / 100.0) / hoa_ign_fast_m,
+        )
+    }
     if hc.has_hot {
         populate_hot_scaling_config(mut hc, ws_stats, enemy, tpl)
-        // R23 Chayula 3 #1: Pre-gain base/added hit damage * Purple Flame slope,
-        // scaled strictly by Chaos-applicable %inc/%more, HoT crit, and monster Chaos res.
-        hc.hot_chaos_per_purple_flame_dmg = build_hot_purple_flame_chaos_per_stack(
+        // R23 Chayula 3 #1 & R24 Code 2 #3 / Chayula 3 #4:
+        // Base 1.0 Purple Flame extra Chaos (NOT pre-multiplied by matured Remnant Resonance —
+        // `heralds.blood` applies `dyn_slope_ratio` dynamically at bolt dispatch time), plus
+        // exact baseline %inc and conditional Crashing Wave (34168) / Killer Instinct (56453).
+        let (hot_pf_dmg, hot_pf_base_inc) = build_hot_purple_flame_chaos_per_stack_with_inc(
             ws_stats, enemy, tpl_eff, rflags.hot_gem_lv, rflags.hot_quality,
             hot_sups, hot_meta, itb_purple_per_stack,
         )
+        hc.hot_chaos_per_purple_flame_dmg = hot_pf_dmg
+        hc.hot_chaos_base_inc_pct = hot_pf_base_inc
+        let hot_can_crit: bool = !tpl.resolute_technique && !tpl.sup_cannot_crit
+        let hot_cw_stat: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_DMG_RECENT_CRIT_8S)
+        hc.hot_crashing_wave_inc_pct = if hot_can_crit {
+            if hot_cw_stat > 0.0 {
+                hot_cw_stat
+            } else if rflags.has_crashing_wave {
+                35.0
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        }
+        let hot_ki_stat: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ATK_FULL_LIFE)
+        hc.hot_killer_instinct_inc_pct = if hot_ki_stat > 0.0 {
+            hot_ki_stat
+        } else if rflags.has_killer_instinct {
+            40.0
+        } else {
+            0.0
+        }
+        hc.hot_flame_eff_mult = 1.0
         hc.hot_chaos_scale = 1.0
         if !tpl.ele_to_chaos_100 {
             let hot_ele_m: f64 = if hot_meta.extra_more_ele_dmg_mult > 0.0 {
@@ -6305,6 +6453,33 @@ priv fn run_template_timeline_impl(
         util.ic_corpse_power = if scenario.is_expedition() { 2.0 } else { 1.0 }
     }
 
+    let hit_typed_inc_frac: f64 = if base_hb.total_post_mit > 0.0 {
+        (base_hb.post_mit[0u64] * tpl.base_inc_by_type[0u64]
+            + base_hb.post_mit[1u64] * tpl.base_inc_by_type[1u64]
+            + base_hb.post_mit[2u64] * tpl.base_inc_by_type[2u64]
+            + base_hb.post_mit[3u64] * tpl.base_inc_by_type[3u64]
+            + base_hb.post_mit[4u64] * tpl.base_inc_by_type[4u64])
+            / base_hb.total_post_mit
+    } else {
+        0.0
+    }
+    let hit_base_inc_dmg_pct: f64 = (tpl.base_g_inc + hit_typed_inc_frac) * 100.0
+    let boss_stun_per_dmg: f64 = if is_boss && base_hb.total_post_mit > 0.0 {
+        let melee_m_base: f64 = if tpl.is_melee { 1.5 } else { 1.0 }
+        let base_unscaled_stun: f64 = (base_hb.post_mit[0u64] * 1.5
+            + base_hb.post_mit[1u64]
+            + base_hb.post_mit[2u64]
+            + base_hb.post_mit[3u64]
+            + base_hb.post_mit[4u64]) * melee_m_base
+        base_unscaled_stun / std.f64.max(1e-6, base_hb.total_post_mit)
+    } else {
+        0.0
+    }
+    if util.has_skewer && boss_stun_per_dmg > 0.0 && rflags.skewer_stun_buildup_mult > 0.0 {
+        // Normalize Skewer's own stun buildup mult against `stun_buildup_per_direct_dmg`
+        // so `utilities.blood` does not double-multiply the primary skill's Melee/Physical ratio.
+        util.skewer_stun_buildup_mult = std.f64.max(0.0, rflags.skewer_stun_buildup_mult) / boss_stun_per_dmg
+    }
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
         scenario: scenario,
         dur_s: dur_s,
@@ -6448,19 +6623,12 @@ priv fn run_template_timeline_impl(
             })
             + tpl.base_inc_as * 100.0,
         heavy_stun_threshold: if is_boss { std.f64.max(0.0, enemy.poise_threshold) } else { 0.0 },
-        stun_buildup_per_direct_dmg: if is_boss && base_hb.total_post_mit > 0.0 {
-            let melee_m_base: f64 = if tpl.is_melee { 1.5 } else { 1.0 }
-            let base_unscaled_stun: f64 = (base_hb.post_mit[0u64] * 1.5
-                + base_hb.post_mit[1u64]
-                + base_hb.post_mit[2u64]
-                + base_hb.post_mit[3u64]
-                + base_hb.post_mit[4u64]) * melee_m_base
-            base_unscaled_stun / std.f64.max(1e-6, base_hb.total_post_mit)
-        } else {
-            0.0
-        },
+        stun_buildup_per_direct_dmg: boss_stun_per_dmg,
         heavy_stun_dur_s: 3.0,
         heavy_stun_immunity_s: 0.0,
+        harness_elements_pct_per_ail: ws_stats.stats.get(sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT),
+        vile_wounds_inc_pct: if rflags.has_vile_wounds { 33.0 } else { 0.0 },
+        hit_base_inc_dmg_pct: hit_base_inc_dmg_pct,
     }
 
     let trep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(
@@ -6649,6 +6817,7 @@ priv struct IndependentSkillHitInfo {
     pub mana_leech_pct: f64 = 0.0,
     pub life_leech_persist_at_full_life: bool = false,
     pub life_leech_elig_override: f64 = -1.0,
+    pub stun_buildup_mult: f64 = 1.0,
 }
 
 priv fn build_independent_skill_hit_info(
@@ -6758,6 +6927,28 @@ priv fn build_independent_skill_hit_info(
     } else {
         -1.0
     }
+    let sk_melee_m: f64 = if tpl.is_melee { 1.5 } else { 1.0 }
+    let sk_unscaled_ratio: f64 = if hb.total_post_mit > 0.0 {
+        ((std.f64.max(0.0, hb.post_mit[0u64]) * 1.5
+            + std.f64.max(0.0, hb.post_mit[1u64])
+            + std.f64.max(0.0, hb.post_mit[2u64])
+            + std.f64.max(0.0, hb.post_mit[3u64])
+            + std.f64.max(0.0, hb.post_mit[4u64]))
+            * sk_melee_m)
+            / hb.total_post_mit
+    } else {
+        1.0
+    }
+    let sk_close_inc: f64 = if tpl.is_melee {
+        ws_sk.stats.get(sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M)
+    } else {
+        0.0
+    }
+    let sk_stun_inc_m: f64 = std.f64.max(
+        0.1,
+        1.0 + (ws_sk.stats.get(sebbuild.poe_types.STAT_STUN_BUILDUP_INC) + sk_close_inc) / 100.0,
+    )
+    let sk_stun_buildup_mult: f64 = sk_unscaled_ratio * sk_stun_inc_m * std.f64.max(0.0, tpl.stun_buildup_more_mult)
     IndependentSkillHitInfo {
         total_post_mit: std.f64.max(0.0, hb.total_post_mit),
         attack_time_s: std.f64.max(0.10, hb.attack_time_s),
@@ -6775,6 +6966,7 @@ priv fn build_independent_skill_hit_info(
         mana_leech_pct: ml_pct,
         life_leech_persist_at_full_life: ll_persist,
         life_leech_elig_override: ll_elig_ov,
+        stun_buildup_mult: sk_stun_buildup_mult,
     }
 }
 
@@ -6967,7 +7159,15 @@ priv fn build_engage_own_metrics(
     // Priority-1 `Engage.txt:52` (100% more Stun buildup = 2.0x, already in `eng_tpl.stun_buildup_more_mult`),
     // `Engage.txt:76` quality (0-40% more Stun buildup), and `Keywords.txt:678-683` (1.5x Physical, 1.5x Melee).
     let eng_melee_m: f64 = if eng_tpl.is_melee { 1.5 } else { 1.0 }
-    let eng_stun_inc_m: f64 = std.f64.max(0.1, 1.0 + ws_sk.stats.get(sebbuild.poe_types.STAT_STUN_BUILDUP_INC) / 100.0)
+    let eng_close_inc: f64 = if eng_tpl.is_melee {
+        ws_sk.stats.get(sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M)
+    } else {
+        0.0
+    }
+    let eng_stun_inc_m: f64 = std.f64.max(
+        0.1,
+        1.0 + (ws_sk.stats.get(sebbuild.poe_types.STAT_STUN_BUILDUP_INC) + eng_close_inc) / 100.0,
+    )
     let eng_q_stun_more: f64 = 1.0 + 0.02 * std.f64.clamp(eng_eq.quality.to_f64(), 0.0, 20.0)
     let eng_stun_buildup: f64 = (hb.post_mit[0u64] * 1.5 + hb.post_mit[1u64] + hb.post_mit[2u64] + hb.post_mit[3u64] + hb.post_mit[4u64])
         * eng_melee_m
@@ -7151,6 +7351,7 @@ priv fn populate_utility_own_hits(
                 rf.skewer_life_leech_persist_at_full_life = sk_info.life_leech_persist_at_full_life
                 rf.skewer_mana_leech_pct = sk_info.mana_leech_pct
                 rf.skewer_life_leech_elig_override = sk_info.life_leech_elig_override
+                rf.skewer_stun_buildup_mult = sk_info.stun_buildup_mult
             },
             .None => {},
         }
