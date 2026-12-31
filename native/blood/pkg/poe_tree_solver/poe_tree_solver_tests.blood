@@ -598,3 +598,123 @@ test "support 2-swap W11 Bug #1 fix: non-Lineage multi-family with 0 legal 1-swa
     assert pruned.len() == 2u64
     assert std.f64.abs(psc - 30.0) < 1e-6
 }
+
+test "support 2-swap R23 Code 3 #2: Hourglass + Magnified Area I -> Expanse (family IDs > 63)" {
+    // Family IDs > 63 live in fam_mask_hi (64..=127), fam_mask_w2 (128..=191), fam_mask_w3 (192..=255).
+    // Hourglass uses family bit 6 in fam_mask_hi (family ID 70 = GrantsCooldown).
+    // Magnified Area I uses family bit 11 in fam_mask_hi (family ID 75 = IncreasedAreaOfEffect).
+    // Expanse uses BOTH family IDs (70 and 75), so every 1-swap with Expanse is illegal.
+    let fam_cooldown: u64 = 1u64 << 6u64
+    let fam_aoe: u64 = 1u64 << 11u64
+    let hourglass = SupportCandidate { id: 1u16, family_mask: 0u64, fam_mask_hi: fam_cooldown, family_count: 1u8 }
+    let magnified = SupportCandidate { id: 2u16, family_mask: 0u64, fam_mask_hi: fam_aoe, family_count: 1u8 }
+    let expanse = SupportCandidate {
+        id: 50u16,
+        family_mask: 0u64,
+        fam_mask_hi: fam_cooldown | fam_aoe,
+        family_count: 2u8,
+    }
+    let partner = SupportCandidate { id: 20u16, family_mask: 0u64, fam_mask_w2: 1u64 << 5u64, family_count: 1u8 }
+
+    // Verify is_multi_family() across high words and family_count.
+    let hi_only_multi = SupportCandidate { id: 90u16, family_mask: 0u64, fam_mask_hi: fam_cooldown | fam_aoe }
+    let cross_w2_w3 = SupportCandidate { id: 91u16, family_mask: 0u64, fam_mask_w2: 1u64, fam_mask_w3: 1u64 }
+    let count_only_multi = SupportCandidate { id: 92u16, family_mask: 0u64, family_count: 2u8 }
+    assert !hourglass.is_multi_family()
+    assert !magnified.is_multi_family()
+    assert expanse.is_multi_family()
+    assert hi_only_multi.is_multi_family()
+    assert cross_w2_w3.is_multi_family()
+    assert count_only_multi.is_multi_family()
+
+    // Verify conflict detection across fam_mask_hi, fam_mask_w2, and fam_mask_w3.
+    let conflict_cat = [
+        hourglass,
+        magnified,
+        expanse,
+        partner,
+        SupportCandidate { id: 60u16, family_mask: 0u64, fam_mask_w2: 1u64 << 5u64 },
+        SupportCandidate { id: 61u16, family_mask: 0u64, fam_mask_w3: 1u64 << 2u64 },
+        SupportCandidate { id: 62u16, family_mask: 0u64, fam_mask_w3: 1u64 << 2u64 },
+    ]
+    assert !is_support_combo_legal(conflict_cat, [1u16, 50u16], [], [], false)
+    assert !is_support_combo_legal(conflict_cat, [2u16, 50u16], [], [], false)
+    assert is_support_combo_legal(conflict_cat, [50u16, 20u16], [], [], false)
+    assert !is_support_combo_legal(conflict_cat, [20u16, 60u16], [], [], false)
+    assert !is_support_combo_legal(conflict_cat, [61u16, 62u16], [], [], false)
+
+    // 14 higher-ranked alternatives (IDs 3..=16) plus synergy partner (ID 20), with top_m = 12.
+    // All 14 alternatives and partner have legal 1-swaps (< 20.0), so Expanse (0 legal 1-swaps, -1e18)
+    // is ranked dead last and can only enter top_set via is_multi_family()!
+    let catalog = [
+        hourglass,
+        magnified,
+        SupportCandidate { id: 3u16, family_mask: 1u64 << 0u64 },
+        SupportCandidate { id: 4u16, family_mask: 1u64 << 1u64 },
+        SupportCandidate { id: 5u16, family_mask: 1u64 << 2u64 },
+        SupportCandidate { id: 6u16, family_mask: 1u64 << 3u64 },
+        SupportCandidate { id: 7u16, family_mask: 1u64 << 4u64 },
+        SupportCandidate { id: 8u16, family_mask: 1u64 << 5u64 },
+        SupportCandidate { id: 9u16, family_mask: 1u64 << 6u64 },
+        SupportCandidate { id: 10u16, family_mask: 1u64 << 7u64 },
+        SupportCandidate { id: 11u16, family_mask: 1u64 << 8u64 },
+        SupportCandidate { id: 12u16, family_mask: 1u64 << 9u64 },
+        SupportCandidate { id: 13u16, family_mask: 1u64 << 10u64 },
+        SupportCandidate { id: 14u16, family_mask: 1u64 << 11u64 },
+        SupportCandidate { id: 15u16, family_mask: 0u64, fam_mask_w2: 1u64 << 0u64 },
+        SupportCandidate { id: 16u16, family_mask: 0u64, fam_mask_w3: 1u64 << 0u64 },
+        partner,
+        expanse,
+    ]
+    let pool = [
+        3u16, 4u16, 5u16, 6u16, 7u16, 8u16, 9u16, 10u16,
+        11u16, 12u16, 13u16, 14u16, 15u16, 16u16, 20u16, 50u16,
+    ]
+    let raw_calls: i32 = 0i32
+    let cfg = SkillSupportConfig {
+        max_sockets: 2i32,
+        min_sockets: 2i32,
+        enable_2swap: true,
+        two_swap_top_m: 12i32,
+        max_rounds: 6i32,
+        ..SkillSupportConfig {}
+    }
+    let res_opt = optimize_skill_supports_2swap(catalog, [1u16, 2u16], pool, [], [], cfg, { sups =>
+        raw_calls = raw_calls + 1i32
+        let has_expanse = false
+        let has_partner = false
+        let sc: f64 = 0.0
+        for s in sups {
+            if s == 1u16 || s == 2u16 {
+                sc = sc + 10.0
+            } else if s == 20u16 {
+                has_partner = true
+                sc = sc + 9.9
+            } else if s == 50u16 {
+                has_expanse = true
+                sc = sc + 1.0
+            } else {
+                sc = sc + 9.8 - 0.1 * (s - 3u16).to_f64()
+            }
+        }
+        if has_expanse && has_partner {
+            EvalStatus.Ok(100.0)
+        } else {
+            EvalStatus.Ok(sc)
+        }
+    })
+    assert res_opt is .Some(_)
+    let res = match res_opt { .Some(r) => r, .None => return }
+    assert res.converged
+    assert res.swaps_2 >= 1i32
+    assert std.f64.abs(res.score - 100.0) < 1e-6
+    let picked_expanse = false
+    let picked_partner = false
+    for s in res.supports.view_of() {
+        if s == 50u16 { picked_expanse = true }
+        if s == 20u16 { picked_partner = true }
+    }
+    assert picked_expanse
+    assert picked_partner
+    assert res.evals == raw_calls
+}

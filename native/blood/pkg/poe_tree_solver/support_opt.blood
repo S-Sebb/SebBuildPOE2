@@ -2,8 +2,8 @@
 // cross-skill Limit-1 Lineage transfer, and value-based skill-bar pruning.
 //
 // W11 Bug #1 fix included:
-//   - Non-Lineage multi-family supports (`popcount_u64(family_mask) > 1`) that had 0 legal 1-swaps
-//     are ALWAYS included in Phase 2 `top_set` so simultaneous 2-swaps can discover them!
+//   - Non-Lineage multi-family supports (`family_count >= 2` or popcount across all 256 family bits > 1)
+//     that had 0 legal 1-swaps are ALWAYS included in Phase 2 `top_set` so simultaneous 2-swaps can discover them!
 //   - Accurate `eval_count` accounting: counts ONLY uncached evaluations with zero double-counting.
 //   - Explicit `EvalStatus { Ok(f64), Illegal, Timeout }`: timeouts NEVER poison the combo cache!
 namespace sebbuild.poe_tree_solver
@@ -12,6 +12,10 @@ namespace sebbuild.poe_tree_solver
 pub struct SupportCandidate {
     pub id: u16,
     pub family_mask: u64,
+    pub fam_mask_hi: u64 = 0u64,
+    pub fam_mask_w2: u64 = 0u64,
+    pub fam_mask_w3: u64 = 0u64,
+    pub family_count: u8 = 0u8,
     pub lineage_id: u16 = 0u16,
     pub is_lineage: bool = false,
     pub obtainable: bool = true,
@@ -23,7 +27,14 @@ pub struct SupportCandidate {
 }
 
 pub fn SupportCandidate.is_multi_family(c: SupportCandidate) -> bool {
-    sebbuild.poe_types.popcount_u64(c.family_mask) > 1u64
+    if c.family_count >= 2u8 {
+        return true
+    }
+    let total = sebbuild.poe_types.popcount_u64(c.family_mask)
+        + sebbuild.poe_types.popcount_u64(c.fam_mask_hi)
+        + sebbuild.poe_types.popcount_u64(c.fam_mask_w2)
+        + sebbuild.poe_types.popcount_u64(c.fam_mask_w3)
+    total > 1u64
 }
 
 @derive(Copy)
@@ -228,8 +239,11 @@ pub fn is_support_combo_legal(
     for lk in locked_ids {
         if !contains_u16(sups, lk) { return false }
     }
-    // Check O(1) family bitmask exclusivity & Limit-1 Lineage uniqueness.
-    let used_fam_mask: u64 = 0u64
+    // Check O(1) 256-bit family bitmask exclusivity & Limit-1 Lineage uniqueness.
+    let used_fam_w0: u64 = 0u64
+    let used_fam_w1: u64 = 0u64
+    let used_fam_w2: u64 = 0u64
+    let used_fam_w3: u64 = 0u64
     let seen_lin = Vec.new<u16>()
     for sid in sups {
         let .Some(ci) = find_cand_idx(catalog, sid) else {
@@ -244,12 +258,17 @@ pub fn is_support_combo_legal(
             if contains_u16(seen_lin.view_of(), c.lineage_id) { return false }
             seen_lin.push(c.lineage_id)
         }
-        if c.family_mask != 0u64 {
-            if (used_fam_mask & c.family_mask) != 0u64 {
-                return false
-            }
-            used_fam_mask = used_fam_mask | c.family_mask
+        if (used_fam_w0 & c.family_mask) != 0u64
+            || (used_fam_w1 & c.fam_mask_hi) != 0u64
+            || (used_fam_w2 & c.fam_mask_w2) != 0u64
+            || (used_fam_w3 & c.fam_mask_w3) != 0u64
+        {
+            return false
         }
+        used_fam_w0 = used_fam_w0 | c.family_mask
+        used_fam_w1 = used_fam_w1 | c.fam_mask_hi
+        used_fam_w2 = used_fam_w2 | c.fam_mask_w2
+        used_fam_w3 = used_fam_w3 | c.fam_mask_w3
     }
     true
 }
