@@ -72,6 +72,7 @@ jobs:
             and ([.builds[] | .build_id as $bid | .stages[] | select(
               .legal != true and (
                 ($bid != "maa_sword" or .stage_num != 10)
+                or ((.legality_errors // []) | length) == 0
                 or ([(.legality_errors // [])[] | select(sustain_only_err | not)] | length) > 0
               )
             )] | length) == 0
@@ -82,15 +83,22 @@ jobs:
           "$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only \
             --out-dir builds/chayula_dagger_en \
             --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json
+          "$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --stages 9,10 \
+            --out-dir builds/chayula_dagger_en \
+            --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json
+          MAA_RC=0
           MAA_AUDIT_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified maa_sword --audit-only --json \
             --out-dir builds/maa_sword_zh_tw \
-            --results-json builds/maa_sword_zh_tw/maa_sword_unified_results.json || true)"
+            --results-json builds/maa_sword_zh_tw/maa_sword_unified_results.json)" || MAA_RC=$?
+          test "$MAA_RC" -eq 0 -o "$MAA_RC" -eq 1
           echo "$MAA_AUDIT_JSON" | jq -e '
             (.severity_counts.CRITICAL == 0)
             and (.pillar_counts["2"] == 0)
             and (.pillar_counts["4"] == 0)
+            and (.severity_counts.HIGH <= 2)
+            and ([(.findings // [])[] | select(.severity == "HIGH" and (.code != "LOW_CHAOS_RES" or .stage != "Late"))] | length) == 0
           ' > /dev/null
-          echo "OK: committed builds audit-only passed (chayula_dagger 0 CRIT/0 HIGH; maa_sword 0 CRIT/0 P2/0 P4)"
+          echo "OK: committed builds audit-only passed (chayula_dagger 0 CRIT/0 HIGH incl. --stages 9,10; maa_sword rc=${MAA_RC}, 0 CRIT/0 P2/0 P4, HIGH<=2 all LOW_CHAOS_RES@Late)"
 
           # Isolated offline export smoke test outside builds/
           TMP_EXPORT_ROOT="$(mktemp -d "${RUNNER_TEMP:-/tmp}/sebbuild-export-smoke.XXXXXX")"
@@ -103,9 +111,17 @@ jobs:
             RES_JSON="${BUILD_DIR}/${RES_FILE}"
             TMP_OUT="${TMP_EXPORT_ROOT}/${TARGET}"
 
-            "$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --export-only --no-upload --skip-pob-ehp \
-              --out-dir "$TMP_OUT" \
-              --results-json "$RES_JSON" || true
+            if [ "$TARGET" = "chayula_dagger" ]; then
+              "$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --export-only --no-upload --skip-pob-ehp \
+                --out-dir "$TMP_OUT" \
+                --results-json "$RES_JSON"
+            else
+              EXP_RC=0
+              "$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --export-only --no-upload --skip-pob-ehp \
+                --out-dir "$TMP_OUT" \
+                --results-json "$RES_JSON" || EXP_RC=$?
+              test "$EXP_RC" -eq 0 -o "$EXP_RC" -eq 1
+            fi
 
             test -s "${TMP_OUT}/manifest.json"
             jq -e '.stage_count == 10' "${TMP_OUT}/manifest.json" > /dev/null
@@ -136,13 +152,17 @@ jobs:
                 --out-dir "$TMP_OUT" \
                 --results-json "$RES_JSON"
             else
+              OFF_RC=0
               OFF_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --audit-only --no-upload --skip-pob-ehp --json \
                 --out-dir "$TMP_OUT" \
-                --results-json "$RES_JSON" || true)"
+                --results-json "$RES_JSON")" || OFF_RC=$?
+              test "$OFF_RC" -eq 0 -o "$OFF_RC" -eq 1
               echo "$OFF_JSON" | jq -e '
                 (.severity_counts.CRITICAL == 0)
                 and (.pillar_counts["2"] == 0)
                 and (.pillar_counts["4"] == 0)
+                and (.severity_counts.HIGH <= 2)
+                and ([(.findings // [])[] | select(.severity == "HIGH" and (.code != "LOW_CHAOS_RES" or .stage != "Late"))] | length) == 0
               ' > /dev/null
             fi
             echo "OK: isolated offline export + audit passed for ${TARGET}"
