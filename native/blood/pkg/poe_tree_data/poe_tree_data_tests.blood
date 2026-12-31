@@ -1399,3 +1399,202 @@ test "W26B-01 R22 Polish That Gear (44371) and Rage on Ignite (14205/7720)" {
     assert roi_sb.get(sebbuild.poe_types.STAT_RAGE_ON_IGNITE) == 1.0
     assert roi_sb.get(TREE_STAT_RAGE_EFFECT_OR_GAIN) == 0.0
 }
+
+test "W27B-01 R23 passive stat parsing fixes and support-colour verification" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all_arch = ArchetypeMask.all()
+
+    // 1. R23 Code 1 #1: Block passives (46384 Wide Barrier, 440 Shield Block, 22967 Vigilance).
+    let n46384 = raw.nodes[find_raw_node_idx(raw, 46384i32)]
+    assert n46384.name == "Wide Barrier"
+    let p46384 = parse_node_stats(.Notable, n46384.name, n46384.stats.view_of(), all_arch)
+    assert p46384.missed_count == 0i32
+    assert p46384.unparsed_lines.len() == 0u64
+    assert lookup_delta(p46384.deltas.view_of(), sebbuild.poe_types.STAT_INC_BLOCK) == 30.0
+    assert lookup_delta(p46384.deltas.view_of(), sebbuild.poe_types.STAT_ARMOUR_PCT) == -20.0
+
+    let n440 = raw.nodes[find_raw_node_idx(raw, 440i32)]
+    assert n440.name == "Shield Block"
+    let p440 = parse_node_stats(.Small, n440.name, n440.stats.view_of(), all_arch)
+    assert p440.missed_count == 0i32
+    assert lookup_delta(p440.deltas.view_of(), sebbuild.poe_types.STAT_INC_BLOCK) == 5.0
+
+    let n22967 = raw.nodes[find_raw_node_idx(raw, 22967i32)]
+    assert n22967.name == "Vigilance"
+    let p22967 = parse_node_stats(.Notable, n22967.name, n22967.stats.view_of(), all_arch)
+    assert lookup_delta(p22967.deltas.view_of(), sebbuild.poe_types.STAT_INC_BLOCK) == 12.0
+
+    // Conditional block / block recovery must NOT emit unconditional STAT_INC_BLOCK.
+    let n19546 = raw.nodes[find_raw_node_idx(raw, 19546i32)]
+    let p19546 = parse_node_stats(.Notable, n19546.name, n19546.stats.view_of(), all_arch)
+    assert lookup_delta(p19546.deltas.view_of(), sebbuild.poe_types.STAT_INC_BLOCK) == 0.0
+
+    let n34076 = raw.nodes[find_raw_node_idx(raw, 34076i32)]
+    let p34076 = parse_node_stats(.Small, n34076.name, n34076.stats.view_of(), all_arch)
+    assert lookup_delta(p34076.deltas.view_of(), sebbuild.poe_types.STAT_INC_BLOCK) == 0.0
+
+    // Synthetic reduced Block chance emits negative STAT_INC_BLOCK.
+    let red_blk = ["10% reduced Block chance"]
+    let p_red_blk = parse_node_stats(.Small, "Test Reduced Block", red_blk, all_arch)
+    assert lookup_delta(p_red_blk.deltas.view_of(), sebbuild.poe_types.STAT_INC_BLOCK) == -10.0
+
+    // Non-block / non-shield archetype excludes Block chance.
+    let no_blk_arch = ArchetypeMask.empty()
+    no_blk_arch.set(ARCH_ARMOUR)
+    let p440_no_blk = parse_node_stats(.Small, n440.name, n440.stats.view_of(), no_blk_arch)
+    assert p440_no_blk.missed_count == 1i32
+    assert lookup_delta(p440_no_blk.deltas.view_of(), sebbuild.poe_types.STAT_INC_BLOCK) == 0.0
+
+    // 2. R23 Code 1 #2: Renly's Training (23005) -> STAT_RENLYS_TRAINING_BASE_BLOCK = 35.0.
+    let n23005 = raw.nodes[find_raw_node_idx(raw, 23005i32)]
+    assert n23005.name == "Renly's Training"
+    let p23005 = parse_node_stats(.Notable, n23005.name, n23005.stats.view_of(), all_arch)
+    assert p23005.missed_count == 0i32
+    assert p23005.unparsed_lines.len() == 0u64
+    assert lookup_delta(p23005.deltas.view_of(), sebbuild.poe_types.STAT_RENLYS_TRAINING_BASE_BLOCK) == 35.0
+
+    // 3. R23 Code 1 #3: Stalking Panther (63254) -> STAT_STALKING_PANTHER_FLAG = 1.0 (not double-counted).
+    let n63254 = raw.nodes[find_raw_node_idx(raw, 63254i32)]
+    assert n63254.name == "Stalking Panther"
+    let p63254 = parse_node_stats(.Notable, n63254.name, n63254.stats.view_of(), all_arch)
+    assert p63254.missed_count == 0i32
+    assert p63254.unparsed_lines.len() == 0u64
+    assert lookup_delta(p63254.deltas.view_of(), sebbuild.poe_types.STAT_STALKING_PANTHER_FLAG) == 1.0
+    assert lookup_delta(p63254.deltas.view_of(), sebbuild.poe_types.STAT_BODY_EV_PCT) == 0.0
+
+    // 4. R23 Code 1 #4: Soulless Form (33570) -> STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE = 6.0, NO STAT_EX_NO_MANA_REGEN_FLAG.
+    let n33570 = raw.nodes[find_raw_node_idx(raw, 33570i32)]
+    assert n33570.name == "Soulless Form"
+    let p33570 = parse_node_stats(.Notable, n33570.name, n33570.stats.view_of(), all_arch)
+    assert p33570.missed_count == 0i32
+    assert p33570.unparsed_lines.len() == 0u64
+    assert lookup_delta(p33570.deltas.view_of(), sebbuild.poe_types.STAT_DAMAGE_BYPASSES_ES_PCT) == 10.0
+    assert lookup_delta(p33570.deltas.view_of(), sebbuild.poe_types.STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE) == 6.0
+    assert lookup_delta(p33570.deltas.view_of(), sebbuild.poe_types.STAT_EX_NO_MANA_REGEN_FLAG) == 0.0
+    assert lookup_delta(p33570.deltas.view_of(), sebbuild.poe_types.STAT_MANA_REGEN_PCT) == 0.0
+
+    // 5. R23 Code 1 #5: Necromantic Conduit (26085) -> STAT_MANA_LOSS_PCT_PER_SEC = 5.0.
+    let n26085 = raw.nodes[find_raw_node_idx(raw, 26085i32)]
+    assert n26085.name == "Necromantic Conduit"
+    let p26085 = parse_node_stats(.Notable, n26085.name, n26085.stats.view_of(), all_arch)
+    assert lookup_delta(p26085.deltas.view_of(), sebbuild.poe_types.STAT_MANA_LOSS_PCT_PER_SEC) == 5.0
+
+    // 6. R23 Code 1 #7: Coal Stoker (57959) & Forged in Flame (48537).
+    let n57959 = raw.nodes[find_raw_node_idx(raw, 57959i32)]
+    assert n57959.name == "Coal Stoker"
+    let p57959 = parse_node_stats(.Notable, n57959.name, n57959.stats.view_of(), all_arch)
+    assert p57959.missed_count == 0i32
+    assert p57959.unparsed_lines.len() == 0u64
+    assert lookup_delta(p57959.deltas.view_of(), sebbuild.poe_types.STAT_COAL_STOKER_FIRE_TO_CL_PCT) == 50.0
+    assert lookup_delta(p57959.deltas.view_of(), sebbuild.poe_types.STAT_FIRE_RES) == 0.0
+    assert lookup_delta(p57959.deltas.view_of(), sebbuild.poe_types.STAT_COLD_RES) == 0.0
+    assert lookup_delta(p57959.deltas.view_of(), sebbuild.poe_types.STAT_LIGHT_RES) == 0.0
+
+    let n48537 = raw.nodes[find_raw_node_idx(raw, 48537i32)]
+    assert n48537.name == "Forged in Flame"
+    let p48537 = parse_node_stats(.Notable, n48537.name, n48537.stats.view_of(), all_arch)
+    assert p48537.missed_count == 0i32
+    assert p48537.unparsed_lines.len() == 0u64
+    assert lookup_delta(p48537.deltas.view_of(), sebbuild.poe_types.STAT_FORGED_IN_FLAME_FLAG) == 1.0
+    assert lookup_delta(p48537.deltas.view_of(), sebbuild.poe_types.STAT_MAX_FIRE_RES) == 0.0
+
+    // 7. R23 Code 1 #9: The Fourth Teaching (46091) -> STAT_ES_RECHARGE_DELAY_FLAT_DELTA = -1.0, NO ES recharge rate leak.
+    let n46091 = raw.nodes[find_raw_node_idx(raw, 46091i32)]
+    assert n46091.name == "The Fourth Teaching"
+    let p46091 = parse_node_stats(.Notable, n46091.name, n46091.stats.view_of(), all_arch)
+    assert lookup_delta(p46091.deltas.view_of(), sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA) == -1.0
+    assert lookup_delta(p46091.deltas.view_of(), sebbuild.poe_types.STAT_ES_RECHARGE_RATE) == 0.0
+
+    // Conditional recharge delay nodes (10451, 41751) must emit neither delay delta nor recharge rate.
+    let n10451 = raw.nodes[find_raw_node_idx(raw, 10451i32)]
+    let p10451 = parse_node_stats(.Notable, n10451.name, n10451.stats.view_of(), all_arch)
+    assert lookup_delta(p10451.deltas.view_of(), sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA) == 0.0
+    assert lookup_delta(p10451.deltas.view_of(), sebbuild.poe_types.STAT_ES_RECHARGE_RATE) == 0.0
+
+    let n41751 = raw.nodes[find_raw_node_idx(raw, 41751i32)]
+    let p41751 = parse_node_stats(.Notable, n41751.name, n41751.stats.view_of(), all_arch)
+    assert lookup_delta(p41751.deltas.view_of(), sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA) == 0.0
+    assert lookup_delta(p41751.deltas.view_of(), sebbuild.poe_types.STAT_ES_RECHARGE_RATE) == 0.0
+
+    // Normal "% faster start of Energy Shield Recharge" (4931 Dependable Ward) unaffected.
+    let n4931 = raw.nodes[find_raw_node_idx(raw, 4931i32)]
+    let p4931 = parse_node_stats(.Notable, n4931.name, n4931.stats.view_of(), all_arch)
+    assert lookup_delta(p4931.deltas.view_of(), sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START) == 12.0
+    assert lookup_delta(p4931.deltas.view_of(), sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA) == 0.0
+
+    // 8. R23 MAA 1 #2: Arrow/bow-specific crit (Sniper 11526, Bow Critical Damage 25586) never leaks generic STAT_CRIT_MULTI/DMG_BONUS.
+    let n11526 = raw.nodes[find_raw_node_idx(raw, 11526i32)]
+    assert n11526.name == "Sniper"
+    let p11526_all = parse_node_stats(.Notable, n11526.name, n11526.stats.view_of(), all_arch)
+    assert lookup_delta(p11526_all.deltas.view_of(), sebbuild.poe_types.STAT_CRIT_MULTI) == 0.0
+    assert lookup_delta(p11526_all.deltas.view_of(), sebbuild.poe_types.STAT_CRIT_DMG_BONUS) == 0.0
+
+    let no_bow_arch = ArchetypeMask.empty()
+    no_bow_arch.set(ARCH_ATTACKS)
+    no_bow_arch.set(ARCH_CRIT)
+    no_bow_arch.set(ARCH_PROJECTILES)
+    let p11526_nobow = parse_node_stats(.Notable, n11526.name, n11526.stats.view_of(), no_bow_arch)
+    assert p11526_nobow.missed_count == 1i32
+    assert lookup_delta(p11526_nobow.deltas.view_of(), sebbuild.poe_types.STAT_CRIT_MULTI) == 0.0
+    assert lookup_delta(p11526_nobow.deltas.view_of(), sebbuild.poe_types.STAT_CRIT_DMG_BONUS) == 0.0
+
+    let n25586 = raw.nodes[find_raw_node_idx(raw, 25586i32)]
+    let p25586_all = parse_node_stats(.Small, n25586.name, n25586.stats.view_of(), all_arch)
+    assert lookup_delta(p25586_all.deltas.view_of(), sebbuild.poe_types.STAT_CRIT_MULTI) == 0.0
+    assert lookup_delta(p25586_all.deltas.view_of(), sebbuild.poe_types.STAT_CRIT_DMG_BONUS) == 0.0
+
+    // 9. R23 MAA 1 #4: Defensive Styles (57008) skillOverrides 14514, 25284, 60964.
+    let oi_14514 = (raw.override_to_idx.lookup(14514i32) ?? -1i32)
+    assert oi_14514 >= 0i32
+    let ov14514 = raw.skill_overrides[oi_14514.to_u64()]
+    assert ov14514.name == "Abundance"
+    let p14514 = parse_node_stats(.Ascendancy, ov14514.name, ov14514.stats.view_of(), all_arch)
+    assert lookup_delta(p14514.deltas.view_of(), sebbuild.poe_types.STAT_DEF_STYLE_OVERLEECH_FLAG) == 1.0
+    assert lookup_delta(p14514.deltas.view_of(), sebbuild.poe_types.STAT_INC_LIFE_LEECHED) == 0.0
+
+    let oi_25284 = (raw.override_to_idx.lookup(25284i32) ?? -1i32)
+    assert oi_25284 >= 0i32
+    let ov25284 = raw.skill_overrides[oi_25284.to_u64()]
+    assert ov25284.name == "Bait and Switch"
+    let p25284 = parse_node_stats(.Ascendancy, ov25284.name, ov25284.stats.view_of(), all_arch)
+    assert lookup_delta(p25284.deltas.view_of(), sebbuild.poe_types.STAT_DEF_STYLE_DEFLECT_RECENT_FLAG) == 1.0
+
+    let oi_60964 = (raw.override_to_idx.lookup(60964i32) ?? -1i32)
+    assert oi_60964 >= 0i32
+    let ov60964 = raw.skill_overrides[oi_60964.to_u64()]
+    assert ov60964.name == "Restraint"
+    let p60964 = parse_node_stats(.Ascendancy, ov60964.name, ov60964.stats.view_of(), all_arch)
+    assert lookup_delta(p60964.deltas.view_of(), sebbuild.poe_types.STAT_DEF_STYLE_RESTRAINT_FLAG) == 1.0
+    assert lookup_delta(p60964.deltas.view_of(), TREE_STAT_RAGE_EFFECT_OR_GAIN) == 0.0
+
+    // 10. Verify R23 Code 1 #8 support-colour threshold passives (4547, 4579, 52257, 32151, 32976).
+    let n4547 = raw.nodes[find_raw_node_idx(raw, 4547i32)]
+    let p4547 = parse_node_stats(.Notable, n4547.name, n4547.stats.view_of(), all_arch)
+    assert lookup_delta(p4547.deltas.view_of(), sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_SUPPORTS) == 2.0
+    assert lookup_delta(p4547.deltas.view_of(), sebbuild.poe_types.STAT_MAX_FIRE_RES) == 0.0
+
+    let n4579 = raw.nodes[find_raw_node_idx(raw, 4579i32)]
+    let p4579 = parse_node_stats(.Notable, n4579.name, n4579.stats.view_of(), all_arch)
+    assert lookup_delta(p4579.deltas.view_of(), sebbuild.poe_types.STAT_MAX_COLD_RES_IF_SUPPORTS) == 2.0
+    assert lookup_delta(p4579.deltas.view_of(), sebbuild.poe_types.STAT_MAX_COLD_RES) == 0.0
+
+    let n52257 = raw.nodes[find_raw_node_idx(raw, 52257i32)]
+    let p52257 = parse_node_stats(.Notable, n52257.name, n52257.stats.view_of(), all_arch)
+    assert lookup_delta(p52257.deltas.view_of(), sebbuild.poe_types.STAT_MAX_LIGHT_RES_IF_SUPPORTS) == 2.0
+    assert lookup_delta(p52257.deltas.view_of(), sebbuild.poe_types.STAT_MAX_LIGHT_RES) == 0.0
+
+    let n32151 = raw.nodes[find_raw_node_idx(raw, 32151i32)]
+    let p32151 = parse_node_stats(.Notable, n32151.name, n32151.stats.view_of(), all_arch)
+    assert lookup_delta(p32151.deltas.view_of(), sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_SUPPORTS) == 1.0
+    assert lookup_delta(p32151.deltas.view_of(), sebbuild.poe_types.STAT_MAX_COLD_RES_IF_SUPPORTS) == 1.0
+    assert lookup_delta(p32151.deltas.view_of(), sebbuild.poe_types.STAT_MAX_LIGHT_RES_IF_SUPPORTS) == 1.0
+
+    let n32976 = raw.nodes[find_raw_node_idx(raw, 32976i32)]
+    let p32976 = parse_node_stats(.Notable, n32976.name, n32976.stats.view_of(), all_arch)
+    assert lookup_delta(p32976.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_PCT_IF_RED_SUPPORTS) == 5.0
+    assert lookup_delta(p32976.deltas.view_of(), sebbuild.poe_types.STAT_MANA_PCT_IF_BLUE_SUPPORTS) == 5.0
+    assert lookup_delta(p32976.deltas.view_of(), sebbuild.poe_types.STAT_MOVE_SPEED_IF_GREEN_SUPPORTS) == 5.0
+    assert lookup_delta(p32976.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_PCT) == 0.0
+    assert lookup_delta(p32976.deltas.view_of(), sebbuild.poe_types.STAT_MANA_PCT) == 0.0
+    assert lookup_delta(p32976.deltas.view_of(), sebbuild.poe_types.STAT_MOVE_SPEED) == 0.0
+}

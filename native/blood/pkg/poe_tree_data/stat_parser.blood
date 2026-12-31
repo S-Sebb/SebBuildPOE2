@@ -1566,6 +1566,42 @@ fn parse_clause(
         set_flag(mut out, sebbuild.poe_types.STAT_SUBTERFUGE_MASK, 1.0)
         return 0i32
     }
+    // W27B-01: R23 Code 1 #2-#4 & MAA 1 #4 named/structural mechanics
+    if contains_sub(sl, "base chance to block from equipped shield instead of the shield's value") {
+        match extract_first_num(sl) {
+            .Some(v) => { set_flag(mut out, sebbuild.poe_types.STAT_RENLYS_TRAINING_BASE_BLOCK, v); return 0i32 }
+            .None => {}
+        }
+    }
+    if contains_sub(sl, "evasion rating from equipped helmet, gloves and boots is doubled") ||
+       contains_sub(sl, "evasion rating from equipped body armour is halved") {
+        set_flag(mut out, sebbuild.poe_types.STAT_STALKING_PANTHER_FLAG, 1.0)
+        return 0i32
+    }
+    // Soulless Form (33570): only suppresses inherent mana regen while granting life-based mana regen.
+    // Do NOT emit STAT_EX_NO_MANA_REGEN_FLAG (which suppresses all mana regen).
+    if sl == "no inherent mana regeneration" {
+        return 0i32
+    }
+    if contains_sub(sl, "regenerate mana equal to") && contains_sub(sl, "of maximum life per second") {
+        match extract_first_num(sl) {
+            .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE, v); return 0i32 }
+            .None => {}
+        }
+    }
+    // Defensive Styles (57008) variants: Abundance (14514), Bait and Switch (25284), Restraint (60964)
+    if contains_sub(sl, "life leech can overflow maximum life") {
+        set_flag(mut out, sebbuild.poe_types.STAT_DEF_STYLE_OVERLEECH_FLAG, 1.0)
+        return 0i32
+    }
+    if contains_sub(sl, "deflect hits you take if you haven't deflected recently") {
+        set_flag(mut out, sebbuild.poe_types.STAT_DEF_STYLE_DEFLECT_RECENT_FLAG, 1.0)
+        return 0i32
+    }
+    if contains_sub(sl, "prevent ") && contains_sub(sl, "of life loss from hits per rage") {
+        set_flag(mut out, sebbuild.poe_types.STAT_DEF_STYLE_RESTRAINT_FLAG, 1.0)
+        return 0i32
+    }
     if contains_sub(sl, "gain armour equal to") && contains_sub(sl, "of total strength requirements") {
         match extract_first_num(sl) {
             .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_HEAVY_ARMOUR_STR_REQ_PCT, v); return 0i32 }
@@ -1920,6 +1956,13 @@ fn parse_clause(
             .None => {}
         }
     }
+    // W27B-01: R23 Code 1 #5 Necromantic Conduit (26085)
+    if contains_sub(sl, "lose ") && contains_sub(sl, "% of maximum mana per second") {
+        match extract_first_num(sl) {
+            .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_MANA_LOSS_PCT_PER_SEC, v); return 0i32 }
+            .None => {}
+        }
+    }
     if contains_sub(sl, "leech life") && contains_sub(sl, "less quickly") {
         match extract_first_num(sl) {
             .Some(v) => { add_delta(mut out, TREE_STAT_LESS_LIFE_LEECH_SPEED_PCT, v); return 0i32 }
@@ -2033,6 +2076,12 @@ fn parse_clause(
                 if contains_sub(sl, "magnitude of shock you inflict") && is_less { add_delta(mut out, TREE_STAT_LESS_SHOCK_MAG_PCT, v); return 0i32 }
                 if contains_sub(sl, "magnitude of chill you inflict") && is_less { add_delta(mut out, TREE_STAT_LESS_CHILL_MAG_PCT, v); return 0i32 }
                 if contains_sub(sl, "faster start of inherent rage loss") { add_delta(mut out, TREE_STAT_MECHANIC_DOWNSIDE, v); return 0i32 }
+                if contains_sub(sl, "block chance") && !contains_sub(sl, "maximum") &&
+                   !contains_sub(sl, "while ") && !contains_sub(sl, "if ") &&
+                   !contains_sub(sl, "recently") && !contains_sub(sl, "per ") &&
+                   !is_less {
+                    add_delta(mut out, sebbuild.poe_types.STAT_INC_BLOCK, -v); return 0i32
+                }
                 if ends_with_sub(sl, "% reduced damage") || ends_with_sub(sl, "% less damage") {
                     add_delta(mut out, sebbuild.poe_types.STAT_INC_GENERIC_DMG, -v); return 0i32
                 }
@@ -2158,6 +2207,17 @@ fn parse_clause(
     }
 
     // 10. Resistances & Max Resistances
+    // W27B-01: R23 Code 1 #7 Coal Stoker (57959) & Forged in Flame (48537)
+    if contains_sub(sl, "modifiers to maximum fire resistance also grant maximum cold and lightning resistance") {
+        set_flag(mut out, sebbuild.poe_types.STAT_FORGED_IN_FLAME_FLAG, 1.0)
+        return 0i32
+    }
+    if contains_sub(sl, "modifiers to fire resistance also grant cold and lightning resistance at") {
+        match extract_first_num(sl) {
+            .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_COAL_STOKER_FIRE_TO_CL_PCT, v); return 0i32 }
+            .None => {}
+        }
+    }
     if contains_sub(sl, "maximum") && contains_sub(sl, "resistance") && !is_non_player_recipient(sl) && !contains_sub(sl, "while ") {
         match extract_first_num(sl) {
             .Some(v) => {
@@ -2395,16 +2455,26 @@ fn parse_clause(
         }
     }
     if contains_sub(sl, "energy shield recharge") && !has_reduced_or_less(sl) {
-        match extract_first_num(sl) {
-            .Some(v) => {
-                if contains_sub(sl, "faster start") && !contains_sub(sl, "stunned recently") && !contains_sub(sl, "not on full life") {
-                    add_delta(mut out, sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START, v); return 0i32
-                }
-                if !contains_sub(sl, "more") && !contains_sub(sl, "low energy shield") {
-                    add_delta(mut out, sebbuild.poe_types.STAT_ES_RECHARGE_RATE, v); return 0i32
+        if contains_sub(sl, "recharge delay") {
+            if contains_sub(sl, "to base energy shield recharge delay") &&
+               !contains_sub(sl, "when ") && !contains_sub(sl, "while ") && !contains_sub(sl, "per ") {
+                match extract_first_num(sl) {
+                    .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA, v); return 0i32 }
+                    .None => {}
                 }
             }
-            .None => {}
+        } else {
+            match extract_first_num(sl) {
+                .Some(v) => {
+                    if contains_sub(sl, "faster start") && !contains_sub(sl, "stunned recently") && !contains_sub(sl, "not on full life") {
+                        add_delta(mut out, sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START, v); return 0i32
+                    }
+                    if !contains_sub(sl, "more") && !contains_sub(sl, "low energy shield") {
+                        add_delta(mut out, sebbuild.poe_types.STAT_ES_RECHARGE_RATE, v); return 0i32
+                    }
+                }
+                .None => {}
+            }
         }
     }
     if contains_sub(sl, "while leeching") {
@@ -2426,7 +2496,7 @@ fn parse_clause(
             .None => {}
         }
     }
-    if contains_word_prefix(sl, "leech") && !contains_sub(sl, "slower") && !contains_sub(sl, "less quickly") {
+    if contains_word_prefix(sl, "leech") && !contains_sub(sl, "slower") && !contains_sub(sl, "less quickly") && !has_reduced_or_less(sl) {
         match extract_first_num(sl) {
             .Some(v) => {
                 if contains_sub(sl, "faster") {
@@ -2479,7 +2549,24 @@ fn parse_clause(
         }
     }
 
-    // 12. Defences (MoM, Fortified Flask, Armour/EV/ES, Deflection, Life, Mana, Thresholds)
+    // 12. Defences (MoM, Fortified Flask, Armour/EV/ES, Deflection, Block, Life, Mana, Thresholds)
+    // W27B-01: R23 Code 1 #1 unconditional increased Block chance (46384 Wide Barrier, 440, 22967, etc.)
+    if contains_sub(sl, "block chance") &&
+       contains_word(sl, "increased") &&
+       !has_reduced_or_less(sl) &&
+       !contains_sub(sl, "maximum") &&
+       !contains_sub(sl, "while ") &&
+       !contains_sub(sl, "if ") &&
+       !contains_sub(sl, "recently") &&
+       !contains_sub(sl, "per ") &&
+       !contains_sub(sl, "base chance") &&
+       !is_non_player_recipient(sl) &&
+       !is_totem_or_companion_cond(sl) {
+        match extract_first_num(sl) {
+            .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_INC_BLOCK, v); return 0i32 }
+            .None => {}
+        }
+    }
     // W03/W04 FIX: `fortified_flask_mom_pct` is emitted ONLY as STAT_FORTIFIED_FLASK_MOM_PCT (never also STAT_MOM_PCT!)
     if contains_sub(sl, "taken from mana before life") {
         match extract_first_num(sl) {
@@ -2772,7 +2859,8 @@ fn parse_clause(
                 if contains_sub(sl, "power charge") && (contains_sub(sl, "recently") || contains_sub(sl, "past 8 seconds")) { add_delta(mut out, sebbuild.poe_types.STAT_INC_CRIT_DMG_POWER_CHARGE_RECENT, v); return 0i32 }
                 if contains_sub(sl, "haven't dealt a critical hit recently") { add_delta(mut out, sebbuild.poe_types.STAT_CRIT_MULTI_NO_RECENT_CRIT, v); return 0i32 }
                 if contains_sub(sl, "ambushing") { add_delta(mut out, sebbuild.poe_types.STAT_CRIT_MULTI_AMBUSHING, v); return 0i32 }
-                if !contains_word(sl, "minion") && !contains_word(sl, "ballista") && !contains_word(sl, "trap") && !contains_word(sl, "hazard") && !contains_word(sl, "thorns") && !contains_sub(sl, "against ") && !contains_sub(sl, "exited your presence") && !contains_sub(sl, "pinned") {
+                if !contains_word(sl, "minion") && !contains_word(sl, "ballista") && !contains_word(sl, "trap") && !contains_word(sl, "hazard") && !contains_word(sl, "thorns") && !contains_sub(sl, "against ") && !contains_sub(sl, "exited your presence") && !contains_sub(sl, "pinned") &&
+                   !contains_word(sl, "arrow") && !contains_word(sl, "arrows") && !contains_word(sl, "bow") && !contains_word(sl, "bows") && !contains_sub(sl, "as they travel") {
                     add_delta(mut out, sebbuild.poe_types.STAT_CRIT_MULTI, v); return 0i32
                 }
             }
@@ -2929,7 +3017,7 @@ fn parse_clause(
                 if contains_sub(sl, "on melee hit") || contains_sub(sl, "on hit") { add_delta(mut out, sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT, v); return 0i32 }
                 if !contains_sub(sl, "more maximum rage") && !contains_sub(sl, "requires glory in the past") &&
                    !contains_sub(sl, "allies") && !contains_word(sl, "minion") && !contains_word(sl, "totem") &&
-                   !contains_sub(sl, "to maximum rage") {
+                   !contains_sub(sl, "to maximum rage") && !has_reduced_or_less(sl) {
                     add_delta(mut out, TREE_STAT_RAGE_EFFECT_OR_GAIN, v); return 0i32
                 }
             }
