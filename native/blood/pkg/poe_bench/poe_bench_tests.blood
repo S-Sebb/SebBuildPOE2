@@ -14,7 +14,7 @@ test "bench fixtures produce sane non-zero outputs" {
         assert gem_db.skills.len() == 129u64
 
         let item_db = sebbuild.poe_items.load_item_database(POE2DB_DIR)?
-        assert item_db.bases.len() == 1823u64
+        assert item_db.bases.len() == 1824u64
         assert item_db.mod_tables.len() == 61u64
 
         let cat = sebbuild.poe_catalog.load_catalog(REPO_ROOT)
