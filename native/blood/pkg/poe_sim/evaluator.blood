@@ -615,6 +615,19 @@ priv fn granted_keystone_to_stat_delta(ks_name: str) -> Option<sebbuild.poe_type
     }
 }
 
+priv fn dedup_prism_skill_bonuses(jewels: [sebbuild.poe_types.JewelRecord]) -> std.Map<str, i32> {
+    // Limit-1 enforcement (`Prism_of_Belief.txt:9-15`): only the first valid Prism of Belief
+    // jewel contributes +skill levels so duplicate Prism jewels cannot stack.
+    for jr in jewels {
+        if jr.kind != .PrismOfBelief { continue }
+        if !sebbuild.poe_jewels.is_prism_of_belief_valid_skill(jr.skill_name) { continue }
+        if jr.level_bonus == 0i32 { continue }
+        let single: [sebbuild.poe_types.JewelRecord; 1] = [jr.clone()]
+        return sebbuild.poe_jewels.extract_prism_skill_bonuses(single)
+    }
+    std.Map.new<str, i32>()
+}
+
 priv fn collect_jewel_eval(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -623,7 +636,7 @@ priv fn collect_jewel_eval(
     let out = Vec.new<sebbuild.poe_types.StatDelta>()
     let granted_keystones = Vec.new<str>()
     let fc_less_dmg_mult: f64 = 1.0
-    let prism_bonuses = sebbuild.poe_jewels.extract_prism_skill_bonuses(state.jewels.view_of())
+    let prism_bonuses = dedup_prism_skill_bonuses(state.jewels.view_of())
     if state.jewels.is_empty() {
         return JewelEvalBundle {
             deltas: out,
@@ -641,7 +654,16 @@ priv fn collect_jewel_eval(
     }
     let poe_jewels = Vec.new<sebbuild.poe_jewels.Jewel>()
     let need_node_stats: bool = false
+    let saw_valid_prism: bool = false
     for jr in state.jewels.view_of() {
+        if jr.kind == .PrismOfBelief {
+            if saw_valid_prism {
+                continue
+            }
+            if sebbuild.poe_jewels.is_prism_of_belief_valid_skill(jr.skill_name) && jr.level_bonus != 0i32 {
+                saw_valid_prism = true
+            }
+        }
         if jr.kind == .FleshCrucible {
             for fcd in sebbuild.poe_jewels.flesh_crucible_stat_deltas(jr) {
                 if fcd.val != 0.0 && std.f64.is_finite(fcd.val) {
@@ -1293,6 +1315,8 @@ pub struct SupportFoldMeta {
     pub armour_break_cold: bool = false,
     pub armour_break_lightning: bool = false,
     pub can_electrocute: bool = false,
+    pub can_pin: bool = false,
+    pub cannot_pin: bool = false,
     pub cannot_ele_ailments: bool = false,
     pub cannot_shock: bool = false,
     pub cannot_freeze: bool = false,
@@ -1305,6 +1329,7 @@ pub struct SupportFoldMeta {
     pub double_final: bool = false,
     pub has_diallas: bool = false,
     pub invert_enemy_ele_res: bool = false,
+    pub added_cooldown_s: f64 = 0.0,
     pub dauntless_req_s: f64 = 0.0,
     pub dauntless_per_step: f64 = 0.0,
     pub dauntless_cap: f64 = 0.0,
@@ -1599,6 +1624,15 @@ priv fn resolve_skill_and_supports(
                     if (mp.flags & sebbuild.poe_gems.SMFLAG_CAN_ELECTROCUTE) != 0u64 {
                         meta.can_electrocute = true
                     }
+                    if (mp.flags & sebbuild.poe_gems.SMFLAG_CAN_PIN) != 0u64 {
+                        meta.can_pin = true
+                    }
+                    if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_PIN) != 0u64 {
+                        meta.cannot_pin = true
+                    }
+                    if mp.cooldown_s > 0.0 {
+                        meta.added_cooldown_s = meta.added_cooldown_s + mp.cooldown_s
+                    }
                     if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_ELE_AILMENTS) != 0u64 {
                         meta.cannot_ele_ailments = true
                         meta.cannot_shock = true
@@ -1738,6 +1772,9 @@ priv fn build_template_opts(
         0.0
     }
     opts.extra_more_cdr_mult = if sup_meta.more_cdr > 0.0 { sup_meta.more_cdr } else { 1.0 }
+    if sup_meta.added_cooldown_s > 0.0 {
+        opts.extra_added_cooldown_s = opts.extra_added_cooldown_s + sup_meta.added_cooldown_s
+    }
     opts.extra_more_armour_break_mult = if sup_meta.more_armour_break > 0.0 { sup_meta.more_armour_break } else { 1.0 }
     if sup_meta.armour_break_cold { opts.armour_break_applies_to_cold = true }
     if sup_meta.armour_break_lightning { opts.armour_break_applies_to_lightning = true }
@@ -1882,6 +1919,8 @@ priv fn make_session_config_full(
     hob_bleed_mag_inc: f64,
 ) -> sebbuild.combat_sim.CombatSessionConfigC {
     let life_max: f64 = std.f64.max(1.0, ws_stats.max_life)
+    let life_reserved_pct: f64 = std.f64.clamp(ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_RESERVED_PCT), 0.0, 99.9)
+    let unreserved_life: f64 = std.f64.max(1.0, life_max * (1.0 - life_reserved_pct / 100.0))
     let mana_max: f64 = std.f64.max(1.0, ws_stats.max_mana)
     let bm: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
         || ws_stats.stats.get(sebbuild.poe_sim_stats.EX_BLOOD_MAGIC_FLAG) > 0.0
@@ -1999,9 +2038,9 @@ priv fn make_session_config_full(
         _pad: 0i32,
     }
     let l_cfg = sebbuild.combat_sim.LedgerConfigC {
-        pool_max: life_max,
+        pool_max: unreserved_life,
         regen_pool_max: life_max,
-        start_pool: life_max,
+        start_pool: unreserved_life,
         flat_regen_s: life_regen_s,
         pct_regen_per_s: 0.0,
         regen_rate_mult: 1.0,
@@ -2118,6 +2157,99 @@ priv fn interp_skill_val(lv: i32, lo_lv: i32, hi_lv: i32, lo_val: f64, hi_val: f
     lo_val + (hi_val - lo_val) * frac
 }
 
+// Exact Priority-1 datamine tables from `data/poe2db_1.0/` (levels 4..30 / 1..30).
+priv fn herald_of_ice_ad_pct(lv: i32) -> f64 {
+    let tbl: [f64; 27] = [
+        93.0, 102.0, 110.0, 119.0, 127.0, 135.0, 144.0, 153.0, 163.0, 174.0,
+        186.0, 199.0, 214.0, 229.0, 247.0, 265.0, 286.0, 308.0, 332.0, 357.0,
+        385.0, 415.0, 447.0, 481.0, 518.0, 559.0, 602.0,
+    ]
+    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 26i32)
+    tbl[idx.to_u64()]
+}
+
+priv fn herald_of_thunder_ad_pct(lv: i32) -> f64 {
+    let tbl: [f64; 27] = [
+        40.0, 44.0, 47.0, 51.0, 55.0, 58.0, 62.0, 66.0, 70.0, 75.0,
+        80.0, 85.0, 92.0, 98.0, 106.0, 114.0, 122.0, 132.0, 142.0, 153.0,
+        165.0, 178.0, 191.0, 206.0, 222.0, 239.0, 258.0,
+    ]
+    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 26i32)
+    tbl[idx.to_u64()]
+}
+
+priv fn herald_of_thunder_base_bolts(lv: i32) -> i32 {
+    if lv >= 31i32 { 5i32 }
+    else if lv >= 21i32 { 4i32 }
+    else if lv >= 11i32 { 3i32 }
+    else { 2i32 }
+}
+
+priv fn herald_of_blood_bleed_mag_inc(lv: i32) -> f64 {
+    let tbl: [f64; 27] = [
+        10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0,
+        20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0,
+        30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0,
+    ]
+    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 26i32)
+    tbl[idx.to_u64()]
+}
+
+priv fn herald_of_blood_phys_min_max(lv: i32) -> (f64, f64) {
+    let mins: [f64; 27] = [
+        14.0, 18.0, 22.0, 27.0, 31.0, 36.0, 41.0, 47.0, 53.0, 58.0,
+        65.0, 71.0, 78.0, 85.0, 92.0, 99.0, 107.0, 114.0, 123.0, 131.0,
+        139.0, 148.0, 157.0, 167.0, 176.0, 186.0, 196.0,
+    ]
+    let maxs: [f64; 27] = [
+        21.0, 27.0, 33.0, 40.0, 47.0, 54.0, 62.0, 70.0, 79.0, 88.0,
+        97.0, 107.0, 116.0, 127.0, 138.0, 149.0, 160.0, 172.0, 184.0, 196.0,
+        209.0, 222.0, 236.0, 250.0, 264.0, 279.0, 294.0,
+    ]
+    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 26i32)
+    (mins[idx.to_u64()], maxs[idx.to_u64()])
+}
+
+priv fn herald_of_ash_overkill_pct(lv: i32) -> f64 {
+    let tbl: [f64; 27] = [
+        33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0, 42.0,
+        43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0, 50.0, 51.0, 52.0,
+        53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0,
+    ]
+    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 26i32)
+    tbl[idx.to_u64()]
+}
+
+priv fn herald_of_chayula_decay(lv: i32) -> f64 {
+    let tbl: [f64; 30] = [
+        4.0, 5.0, 7.0, 10.0, 12.0, 15.0, 18.0, 21.0, 25.0, 29.0,
+        34.0, 39.0, 45.0, 51.0, 58.0, 66.0, 75.0, 85.0, 95.0, 108.0,
+        121.0, 136.0, 153.0, 173.0, 194.0, 218.0, 244.0, 274.0, 308.0, 346.0,
+    ]
+    let idx: i32 = std.num.clamp(lv - 1i32, 0i32, 29i32)
+    tbl[idx.to_u64()]
+}
+
+priv fn snipers_mark_crit_dmg_bonus_pct(lv: i32) -> f64 {
+    let tbl: [f64; 24] = [
+        38.0, 41.0, 44.0, 47.0, 50.0, 53.0, 56.0, 59.0, 62.0, 65.0,
+        68.0, 71.0, 74.0, 77.0, 80.0, 83.0, 86.0, 89.0, 92.0, 95.0,
+        98.0, 101.0, 104.0, 107.0,
+    ]
+    let idx: i32 = std.num.clamp(lv - 7i32, 0i32, 23i32)
+    tbl[idx.to_u64()]
+}
+
+priv fn assassins_mark_immob_buildup_inc(lv: i32) -> f64 {
+    let tbl: [f64; 30] = [
+        25.0, 26.0, 26.0, 27.0, 27.0, 28.0, 28.0, 29.0, 29.0, 30.0,
+        30.0, 31.0, 31.0, 32.0, 32.0, 33.0, 33.0, 34.0, 34.0, 35.0,
+        35.0, 36.0, 36.0, 37.0, 37.0, 38.0, 38.0, 39.0, 39.0, 40.0,
+    ]
+    let idx: i32 = std.num.clamp(lv - 1i32, 0i32, 29i32)
+    tbl[idx.to_u64()]
+}
+
 @derive(Eq)
 pub struct TimelineRunFlags {
     pub is_campaign: bool = false,
@@ -2185,9 +2317,15 @@ pub struct TimelineRunFlags {
     pub amark_gem_lv: i32 = 20i32,
     pub amark_mana: f64 = 66.0,
     pub amark_cw_mag_mult: f64 = 1.44,
+    pub amark_immob_buildup_inc: f64 = 35.0,
+    pub smark_gem_lv: i32 = 20i32,
+    pub smark_mana: f64 = 79.0,
+    pub smark_cd_s: f64 = 6.0,
+    pub smark_crit_dmg_bonus_pct: f64 = 77.0,
     pub cfrenzy_gem_lv: i32 = 20i32,
     pub cfrenzy_quality: f64 = 0.0,
     pub cfrenzy_cd_s: f64 = 6.1,
+    pub cfrenzy_extra_charge_chance: f64 = 0.0,
     pub echo_gem_lv: i32 = 20i32,
     pub echo_quality: f64 = 0.0,
     pub echo_mana: f64 = 78.0,
@@ -2195,6 +2333,8 @@ pub struct TimelineRunFlags {
     pub ic_gem_lv: i32 = 20i32,
     pub ic_mana: f64 = 85.0,
     pub ic_extra_fire_frac: f64 = 0.49,
+    pub ic_extra_empowered: i32 = 0i32,
+    pub ic_combust_on_death_pct: f64 = 10.0,
     pub itb_gem_lv: i32 = 20i32,
     pub hoi_gem_lv: i32 = 20i32,
     pub hoi_quality: f64 = 0.0,
@@ -2342,8 +2482,8 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_hob = true
             rf.hob_gem_lv = eff_lv
             rf.hob_quality = eff_q
-            // Priority-1 `Herald_of_Blood.txt:96-98`: Buff grants (10-26)% increased Magnitude of Bleeding (Lv 4-20).
-            rf.hob_bleed_mag_inc = interp_skill_val(eff_lv, 4i32, 20i32, 10.0, 26.0)
+            // Priority-1 `Herald_of_Blood.txt`: exact table for Buff increased Magnitude of Bleeding.
+            rf.hob_bleed_mag_inc = herald_of_blood_bleed_mag_inc(eff_lv)
         } else if sn == "herald of chayula" {
             rf.has_hoc = true
             rf.hoc_gem_lv = eff_lv
@@ -2369,21 +2509,30 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.fmark_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 7i32, 33.0, 79.0)
             rf.fmark_freeze_buildup_more = interp_skill_val(eff_lv, 7i32, 20i32, 0.28, 0.35)
         } else if sn == "assassin's mark" {
-            // Audit A #26: `Assassins_Mark.txt:10-19` — Cost 15-66 Mana (Lv 1-20), 1.0s CD, 25-44% inc CW mag.
+            // Audit A #26: `Assassins_Mark.txt:10-30` — Cost 15-66 Mana (Lv 1-20), 1.0s CD, 25-44% inc CW mag,
+            // 25-35% (+0..20% Q) increased Immobilisation buildup.
             rf.has_amark = true
             rf.amark_gem_lv = eff_lv
             rf.amark_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 1i32, 15.0, 66.0)
             rf.amark_cw_mag_mult = 1.0 + interp_skill_val(eff_lv, 1i32, 20i32, 25.0, 44.0) / 100.0
+            rf.amark_immob_buildup_inc = assassins_mark_immob_buildup_inc(eff_lv) + std.f64.min(20.0, eff_q)
         } else if sn == "sniper's mark" {
+            // `Snipers_Mark.txt:51-106`: Cost 33-79 Mana (Lv 7-20), 6.0s CD, 38-77% crit dmg bonus (exact table).
             rf.has_smark = true
+            rf.smark_gem_lv = eff_lv
+            rf.smark_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 7i32, 33.0, 79.0)
+            rf.smark_cd_s = 6.0
+            rf.smark_crit_dmg_bonus_pct = snipers_mark_crit_dmg_bonus_pct(eff_lv)
         } else if sn == "combat frenzy" {
-            // Audit A #27: `Combat_Frenzy.txt:79-94` — CD 7.3 -> 6.1s (Lv 8-20), quality (-1..0)s delay.
+            // Audit A #27: `Combat_Frenzy.txt:79-94` — CD 7.3 -> 6.1s (Lv 8-20), quality (-1..0)s delay,
+            // 0-10% (0.5%/Q, capped 15%) chance to gain an additional Frenzy Charge.
             rf.has_cfrenzy = true
             rf.cfrenzy_gem_lv = eff_lv
             rf.cfrenzy_quality = eff_q
             let base_cd: f64 = interp_skill_val(eff_lv, 8i32, 20i32, 7.3, 6.1)
             let q_red: f64 = 0.05 * std.f64.min(20.0, eff_q)
             rf.cfrenzy_cd_s = std.f64.max(1.0, base_cd - q_red)
+            rf.cfrenzy_extra_charge_chance = std.f64.clamp(0.005 * eff_q, 0.0, 0.15)
         } else if sn == "charge regulation" {
             rf.has_charge_reg = true
         } else if sn == "wind dancer" {
@@ -2437,11 +2586,13 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "blade conduit" {
             rf.has_blade_conduit = true
         } else if sn == "infernal cry" {
-            // Audit A #29: `Infernal_Cry.txt:46-56` — Cost 24-85 Mana, (32-49)% extra Fire (Lv 3-20).
+            // Audit A #29: `Infernal_Cry.txt:46-75` — Cost 24-85 Mana, (32-49)% extra Fire (Lv 3-20), +0-10% extra Fire from quality.
             rf.has_infernal_cry = true
             rf.ic_gem_lv = eff_lv
             rf.ic_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 3i32, 24.0, 85.0)
-            rf.ic_extra_fire_frac = interp_skill_val(eff_lv, 3i32, 20i32, 32.0, 49.0) / 100.0
+            rf.ic_extra_fire_frac = (interp_skill_val(eff_lv, 3i32, 20i32, 32.0, 49.0) + 0.5 * std.f64.min(20.0, eff_q)) / 100.0
+            rf.ic_extra_empowered = 0i32
+            rf.ic_combust_on_death_pct = 10.0
         } else if sebbuild.poe_types.norm_key(sk.role) == "curse" {
             rf.has_curse = true
         }
@@ -2637,6 +2788,7 @@ priv fn eval_step_with_ctx(
     let post_l: f64 = hb.post_mit[3u64] * skill_mult
     let post_ch: f64 = hb.post_mit[4u64] * skill_mult
     let pre_p: f64 = hb.pre_mit[0u64] * skill_mult
+    let pre_f: f64 = hb.pre_mit[1u64] * skill_mult
     let pre_ch: f64 = hb.pre_mit[4u64] * skill_mult
 
     let out = sebbuild.poe_sim_timeline.HitEvalOutput.simple_phys(
@@ -2648,6 +2800,7 @@ priv fn eval_step_with_ctx(
     out.n_hits = n_hits
     out.seq_strikes = seq_strikes
     out.pre_phys = pre_p
+    out.pre_fire = pre_f
     out.pre_chaos = pre_ch
     out.post_phys = post_p
     out.post_cold = post_c
@@ -2726,14 +2879,18 @@ priv fn build_utility_state(
     } else if rf.has_amark {
         u.active_mark = .AssassinsMark
         u.has_amark = true
-        // Priority-1 `Assassins_Mark.txt:11-19`: 1.00s CD, 4s mark duration, real mana cost.
+        // Priority-1 `Assassins_Mark.txt:11-30`: 1.00s CD, 4s mark duration, real mana cost & immob buildup.
         u.am_mana = rf.amark_mana
         u.am_dur_s = 4.0 * skill_dur_mult
         u.am_cd_s = 1.00
+        u.am_immob_buildup_inc = rf.amark_immob_buildup_inc
     } else if rf.has_smark {
         u.active_mark = .SnipersMark
         u.has_smark = true
+        u.sm_mana = rf.smark_mana
         u.sm_dur_s = 8.0 * skill_dur_mult
+        u.sm_cd_s = rf.smark_cd_s
+        u.smark_crit_dmg_bonus_pct = rf.smark_crit_dmg_bonus_pct
     }
 
     if rf.has_war_banner {
@@ -2753,8 +2910,9 @@ priv fn build_utility_state(
     }
     if rf.has_cfrenzy {
         u.has_cfrenzy = true
-        // Audit A #27: Gem-level cooldown & quality from `Combat_Frenzy.txt:79-94`.
+        // Audit A #27: Gem-level cooldown & quality additional-charge chance from `Combat_Frenzy.txt:61-94`.
         u.cf_cd_s = rf.cfrenzy_cd_s
+        u.cf_extra_charge_chance = rf.cfrenzy_extra_charge_chance
     }
     if rf.has_archon {
         u.has_archon = true
@@ -2794,10 +2952,13 @@ priv fn build_utility_state(
         u.sm_dmg = primary_avg_hit * 0.30
     }
     if rf.has_infernal_cry {
-        // Audit A #29: Real mana cost from `Infernal_Cry.txt:46`.
+        // Audit A #29: Real mana cost, 0.8s use time, 8.0s CD, Combust-on-death (`Infernal_Cry.txt:47-75`).
         u.has_infernal_cry = true
+        u.ic_use_s = 0.8
+        u.ic_cd_s = 8.0
         u.ic_mana = rf.ic_mana
-        u.ic_extra_empowered = 2i32
+        u.ic_extra_empowered = rf.ic_extra_empowered
+        u.ic_combust_on_death_pct = rf.ic_combust_on_death_pct
     }
     u
 }
@@ -2837,9 +2998,9 @@ priv fn build_herald_config_with_tpl_dmg(
     }
     hc.has_hot = rf.has_hot && !is_boss
     if hc.has_hot {
-        // Priority-1 Herald_of_Thunder.txt: base 2 bolts (Lv 4-10), 3 (Lv 11-20), 4 (Lv 21+);
+        // Priority-1 Herald_of_Thunder.txt: base 2 bolts (Lv 4-10), 3 (Lv 11-20), 4 (Lv 21-30), 5 (Lv 31+);
         // quality adds +1 bolt per 10% quality (+0..+2 at 0..20% Q).
-        let base_bolts: i32 = if rf.hot_gem_lv >= 21i32 { 4i32 } else if rf.hot_gem_lv >= 11i32 { 3i32 } else { 2i32 }
+        let base_bolts: i32 = herald_of_thunder_base_bolts(rf.hot_gem_lv)
         let qual_bolts: i32 = std.f64.floor(std.f64.max(0.0, rf.hot_quality) / 10.0).to_i32()
         hc.hot_bolt_count = base_bolts + qual_bolts
         if has_ind_hot {
@@ -2852,25 +3013,24 @@ priv fn build_herald_config_with_tpl_dmg(
     }
     hc.has_hoa = rf.has_hoa
     if rf.has_hoa {
-        // Audit A #36: `Herald_of_Ash.txt:58-63` — (33-49)% Overkill dmg (Lv 4-20) + quality.
-        hc.hoa_overkill_pct = interp_skill_val(rf.hoa_gem_lv, 4i32, 20i32, 33.0, 49.0)
+        // Exact table from `Herald_of_Ash.txt` (Lv 4..30) + quality.
+        hc.hoa_overkill_pct = herald_of_ash_overkill_pct(rf.hoa_gem_lv)
         hc.hoa_quality = rf.hoa_quality
     }
     hc.hoa_fire_res = enemy.res[1u64]
     hc.hoa_no_ele_dmg = tpl.no_ele_dmg
     hc.has_hob = rf.has_hob
     if rf.has_hob {
-        // Audit A #35: `Herald_of_Blood.txt:109-147` — (14-107) to (21-160) base Phys (Lv 4-20).
-        let hob_min: f64 = interp_skill_val(rf.hob_gem_lv, 4i32, 20i32, 14.0, 107.0)
-        let hob_max: f64 = interp_skill_val(rf.hob_gem_lv, 4i32, 20i32, 21.0, 160.0)
+        // Exact table from `Herald_of_Blood.txt` (Lv 4..30).
+        let (hob_min, hob_max) = herald_of_blood_phys_min_max(rf.hob_gem_lv)
         hc.hob_rp_v = 0.5 * (hob_min + hob_max)
         hc.hob_quality = rf.hob_quality
     }
     hc.hob_armour = enemy.armour
     hc.has_hoc = rf.has_hoc
     if rf.has_hoc {
-        // Audit A #36: `Herald_of_Chayula.txt:49-57` — (4-108) Decay per hit (Lv 1-20).
-        let hoc_decay_lv: f64 = interp_skill_val(rf.hoc_gem_lv, 1i32, 20i32, 4.0, 108.0)
+        // Exact table from `Herald_of_Chayula.txt` (Lv 1..30).
+        let hoc_decay_lv: f64 = herald_of_chayula_decay(rf.hoc_gem_lv)
         hc.hoc_decay_per_hit = if tpl.is_attack && !is_herald_primary { hoc_decay_lv } else { 0.0 }
         hc.hoc_aof = tpl.avatar_of_fire
         hc.hoc_ele_to_chaos_100 = tpl.ele_to_chaos_100
@@ -2910,14 +3070,17 @@ priv fn build_independent_herald_hit(
     is_cold: bool,
     gem_lv: i32,
     quality: f64,
+    sups: [sebbuild.poe_types.SupportEffect],
+    sup_meta: SupportFoldMeta,
 ) -> (f64, f64) {
-    // Audit A #34: Build an independent attack hit template for Herald of Ice (`Herald_of_Ice.txt:118-139`:
-    // 93-286% AD Lv 4-20, 100% phys->cold, can't evade, never freeze) and Herald of Thunder
-    // (`Herald_of_Thunder.txt:28-37`: 40-122% AD Lv 4-20, 100% phys->light, can't evade, never shock).
+    // Audit A #34 & Round 10 Astra 2 #10/#11:
+    // Exact nonlinear level tables from `Herald_of_Ice.txt` / `Herald_of_Thunder.txt`,
+    // 100% phys->cold (HoI) / phys->light (HoT) conversion BEFORE armour mitigation,
+    // unavoidable hits (`hit_chance = 1.0`), and actual equipped Herald supports.
     let ad_pct: f64 = if is_cold {
-        interp_skill_val(gem_lv, 4i32, 20i32, 93.0, 286.0)
+        herald_of_ice_ad_pct(gem_lv)
     } else {
-        interp_skill_val(gem_lv, 4i32, 20i32, 40.0, 122.0)
+        herald_of_thunder_ad_pct(gem_lv)
     }
     let eq = sebbuild.poe_types.EquippedSkill {
         name: if is_cold { "Herald of Ice" } else { "Herald of Thunder" },
@@ -2952,7 +3115,7 @@ priv fn build_independent_herald_hit(
         is_spell: false,
         is_melee: false,
         is_projectile: false,
-        is_aoe: true,
+        is_aoe: is_cold,
         is_spirit: true,
         is_triggered: true,
         is_warcry: false,
@@ -2975,20 +3138,76 @@ priv fn build_independent_herald_hit(
     let opts = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
     opts.ele_to_chaos_100 = primary_tpl.ele_to_chaos_100
     opts.avatar_of_fire = primary_tpl.avatar_of_fire
-    let empty_sups: [sebbuild.poe_types.SupportEffect; 0] = []
-    let h_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_stats, spec, eq, empty_sups, enemy, opts)
+    opts.has_skill_conv = true
+    let sc: [f64; 25] = [0.0; 25]
+    if is_cold {
+        sc[sebbuild.poe_sim_hit.DT_PHYS * 5u64 + sebbuild.poe_sim_hit.DT_COLD] = 1.0
+        opts.is_cold_skill = true
+    } else {
+        sc[sebbuild.poe_sim_hit.DT_PHYS * 5u64 + sebbuild.poe_sim_hit.DT_LIGHT] = 1.0
+        opts.is_lightning_skill = true
+    }
+    opts.skill_conv = sc
+    opts.extra_more_damage_mult = std.f64.max(0.01, sup_meta.extra_more_dmg_mult)
+    opts.extra_more_ele_dmg_mult = std.f64.max(0.01, sup_meta.extra_more_ele_dmg_mult)
+    opts.invert_enemy_ele_res = sup_meta.invert_enemy_ele_res
+    let h_ws = apply_support_meta_to_ws_stats(ws_stats, sup_meta)
+    // Herald of Ice shatter & Herald of Thunder bolts cannot be evaded.
+    h_ws.accuracy = 1e9
+    let h_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(h_ws, spec, eq, sups, enemy, opts)
     h_tpl.is_herald = true
+    h_tpl.base_hit_chance = 1.0
+    h_tpl.core_inp.hit_chance = 1.0
     let dyn_st = sebbuild.poe_sim_hit.HitDynState.default()
     let hb = sebbuild.poe_sim_hit.evaluate_template_hit(h_tpl, dyn_st)
     let eff_elem: f64 = if primary_tpl.ele_to_chaos_100 {
         0.0
     } else if is_cold {
-        std.f64.max(0.0, hb.post_mit[2u64] + hb.post_mit[0u64])
+        std.f64.max(0.0, hb.post_mit[2u64])
     } else {
-        std.f64.max(0.0, hb.post_mit[3u64] + hb.post_mit[0u64])
+        std.f64.max(0.0, hb.post_mit[3u64])
     }
     let eff_tot: f64 = std.f64.max(eff_elem, hb.total_post_mit)
     (eff_elem, eff_tot)
+}
+
+priv fn resolve_herald_supports(
+    world: WorldContext,
+    is_cold: bool,
+    gem_lv: i32,
+    quality: f64,
+    support_names: [str],
+) -> (Vec<sebbuild.poe_types.SupportEffect>, SupportFoldMeta) {
+    if support_names.len() == 0u64 {
+        return (Vec.new<sebbuild.poe_types.SupportEffect>(), SupportFoldMeta.empty())
+    }
+    let eq = sebbuild.poe_types.EquippedSkill {
+        name: if is_cold { "Herald of Ice" } else { "Herald of Thunder" },
+        gem_lv: gem_lv,
+        quality: quality.to_i32(),
+        supports: Vec.new<str>(),
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        role: "herald",
+    }
+    for sn in support_names {
+        eq.supports.push(sn.clone())
+    }
+    let (_, sups, meta) = resolve_skill_and_supports(world, eq, false)
+    (sups, meta)
+}
+
+priv fn poison_base_duration_s(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    sup_inc_duration: f64,
+) -> f64 {
+    // Priority-1 `Keywords.txt:505-510`: Poison base duration is 4.0 seconds.
+    4.0 * std.f64.max(
+        0.1,
+        1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_DUR_INC)
+            - ws_stats.stats.get(sebbuild.poe_types.STAT_REDUCED_POISON_DUR_PCT)
+            + sup_inc_duration) / 100.0,
+    )
 }
 
 priv fn run_template_timeline_impl(
@@ -3007,6 +3226,11 @@ priv fn run_template_timeline_impl(
     lucid_dreaming_color: str,
     threads_of_chaos_ele: str,
     assume_surrounded: bool,
+    is_strike_skill: bool,
+    hoi_sups: [sebbuild.poe_types.SupportEffect],
+    hoi_meta: SupportFoldMeta,
+    hot_sups: [sebbuild.poe_types.SupportEffect],
+    hot_meta: SupportFoldMeta,
 ) -> (sebbuild.poe_types.TimelineReport, u64) {
     let has_berserk_eff: bool = rflags.has_berserk && !rflags.no_rage_effect
     let sess_cfg = make_session_config_full(
@@ -3103,7 +3327,9 @@ priv fn run_template_timeline_impl(
                 | (if sup_meta.cannot_poison { 0u32 } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_POISON })
         })
         | (if tpl.is_attack { sebbuild.poe_sim_timeline.HIT_FLAG_ATTACK } else { sebbuild.poe_sim_timeline.HIT_FLAG_SPELL })
-        | (if tpl.is_melee { sebbuild.poe_sim_timeline.HIT_FLAG_MELEE | sebbuild.poe_sim_timeline.HIT_FLAG_STRIKE } else { 0u32 })
+        | (if tpl.is_melee { sebbuild.poe_sim_timeline.HIT_FLAG_MELEE } else { 0u32 })
+        | (if is_strike_skill { sebbuild.poe_sim_timeline.HIT_FLAG_STRIKE } else { 0u32 })
+        | (if sup_meta.can_pin && !sup_meta.cannot_pin { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_PIN } else { 0u32 })
         | (if tpl.is_projectile { sebbuild.poe_sim_timeline.HIT_FLAG_PROJECTILE } else { 0u32 })
         | (if tpl.is_aoe { sebbuild.poe_sim_timeline.HIT_FLAG_AREA } else { 0u32 })
         | (if is_seq_chain { sebbuild.poe_sim_timeline.HIT_FLAG_SEQ_CHAIN } else { 0u32 })
@@ -3164,12 +3390,7 @@ priv fn run_template_timeline_impl(
     }
     let eff_poison_mag: f64 = tpl_eff.extra_more_poison_mag * vs_poison_mag
     let poison_res_mult: f64 = std.f64.max(0.0, 1.0 - enemy.res[4u64])
-    let poison_dur_base: f64 = 2.0 * std.f64.max(
-        0.1,
-        1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_DUR_INC)
-            - ws_stats.stats.get(sebbuild.poe_types.STAT_REDUCED_POISON_DUR_PCT)
-            + sup_meta.inc_duration) / 100.0,
-    )
+    let poison_dur_base: f64 = poison_base_duration_s(ws_stats, sup_meta.inc_duration)
     let poison_max_stacks: i32 = 1i32 + (if is_viper_strike && tpl.is_dual_wield { 1i32 } else { 0i32 })
     // Audit A #23: Wither sources (`44373`, `4423`, `59451`, resolved `STAT_WITHER_ON_HIT_CHANCE`).
     let wither_on_hit_ch: f64 = std.f64.clamp(
@@ -3318,12 +3539,12 @@ priv fn run_template_timeline_impl(
     }
 
     let (hoi_ind_c, hoi_ind_t): (f64, f64) = if rflags.has_hoi && !is_boss {
-        build_independent_herald_hit(ws_stats, enemy, tpl_eff, true, rflags.hoi_gem_lv, rflags.hoi_quality)
+        build_independent_herald_hit(ws_stats, enemy, tpl_eff, true, rflags.hoi_gem_lv, rflags.hoi_quality, hoi_sups, hoi_meta)
     } else {
         (0.0, 0.0)
     }
     let (hot_ind_l, hot_ind_t): (f64, f64) = if rflags.has_hot && !is_boss {
-        build_independent_herald_hit(ws_stats, enemy, tpl_eff, false, rflags.hot_gem_lv, rflags.hot_quality)
+        build_independent_herald_hit(ws_stats, enemy, tpl_eff, false, rflags.hot_gem_lv, rflags.hot_quality, hot_sups, hot_meta)
     } else {
         (0.0, 0.0)
     }
@@ -3406,6 +3627,8 @@ priv fn run_template_timeline_impl(
         moves_while_using: moves_while_using,
         primary_cooldown_s: tpl.cooldown_s,
         primary_max_uses: 1i32,
+        enemy_fire_res: tpl.enemy_res[sebbuild.poe_sim_hit.DT_FIRE],
+        has_withering_disintegration: rflags.has_withering_disintegration,
     }
 
     let trep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(
@@ -3456,9 +3679,11 @@ pub fn run_template_timeline(
     rflags: TimelineRunFlags,
 ) -> (sebbuild.poe_types.TimelineReport, u64) {
     let fb_spec = fallback_skill_spec(eq_skill.name, tpl.is_spell && !tpl.is_attack)
+    let empty_sups: [sebbuild.poe_types.SupportEffect; 0] = []
     run_template_timeline_impl(
         scenario, dur_s, mob_hp, pack_hp, boss_hp, ws_stats, enemy, tpl,
         fb_spec, eq_skill, sup_meta, rflags, "", "", false,
+        false, empty_sups, SupportFoldMeta.empty(), empty_sups, SupportFoldMeta.empty(),
     )
 }
 
@@ -3515,6 +3740,10 @@ priv fn build_defense_extras(
     ex.campaign_light_res_pct = 0.0
     ex.campaign_chaos_res_pct = 0.0
     ex.life_reserved_pct = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_RESERVED_PCT)
+    let max_pdr_cap: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MAX_PHYS_DR_CAP)
+    if max_pdr_cap > 0.0 {
+        ex.max_phys_dr_cap_pct = max_pdr_cap
+    }
     ex.cannot_evade = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_CANNOT_EVADE_FLAG) > 0.0
     // Audit A #5: Glancing Blows (node 19288): Evade is Unlucky, Deflect is Lucky!
     if tree_flags.evade_unlucky || rf.has_glancing_blows {
@@ -3569,15 +3798,12 @@ priv fn compute_build_spirit(
     cr: sebbuild.poe_mechanics.CampaignRewards,
 ) -> sebbuild.poe_sim_defense.SpiritLedger {
     let ws_bit: u8 = 1u8 << (ws - 1u8)
-    // Pre-scan whether Blasphemy or a meta trigger is active on this WS so curses bind properly.
-    let has_blasphemy_ws: bool = false
+    // Pre-scan whether a meta trigger is active on this WS so explicit meta-bound curses bind properly.
     let meta_parent_name: str = ""
     for sk0 in state.skills.view_of() {
         if !sk0.enabled || (sk0.weapon_sets_mask & ws_bit) == 0u8 { continue }
         let n0 = sebbuild.poe_types.norm_key(sk0.name)
-        if n0 == "blasphemy" {
-            has_blasphemy_ws = true
-        } else if n0 == "cast on critical" || n0 == "cast on elemental ailment" {
+        if n0 == "cast on critical" || n0 == "cast on elemental ailment" {
             if meta_parent_name.is_empty() {
                 meta_parent_name = sk0.name.clone()
             }
@@ -3666,11 +3892,16 @@ priv fn compute_build_spirit(
         if !is_curse && !is_blasphemy && base_sp <= 0.0 && extra_sp <= 0.0 {
             continue
         }
-        let bound_to_bl: bool = is_curse && (sup_bound_blasphemy || (has_blasphemy_ws && !sup_bound_meta))
+        let trig_low = sebbuild.poe_types.norm_key(sk.triggered_by)
+        let explicit_bl_parent: bool = trig_low == "blasphemy"
+        let explicit_meta_parent: bool = !trig_low.is_empty() && trig_low != "blasphemy"
+        let bound_to_bl: bool = is_curse && (sup_bound_blasphemy || explicit_bl_parent)
         let trig_parent: str = if bound_to_bl {
             "Blasphemy"
         } else if is_curse && sup_bound_meta && !meta_parent_name.is_empty() {
             meta_parent_name.clone()
+        } else if is_curse && explicit_meta_parent {
+            sk.triggered_by.clone()
         } else {
             ""
         }
@@ -3952,6 +4183,72 @@ priv fn compute_unequipped_attr_base_for_ws(
     )
 }
 
+priv fn is_ws3_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
+    match slot {
+        .Weapon3 | .Offhand3 => true,
+        _ => false,
+    }
+}
+
+priv fn has_ws3_items(state: sebbuild.poe_types.BuildState) -> bool {
+    for it in state.items.view_of() {
+        if is_ws3_slot(it.slot) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_skill_strike(world: WorldContext, sk_spec: sebbuild.poe_types.SkillSpec) -> bool {
+    match world.gems.skill_types.lookup("strike") {
+        .Some(idx) => sk_spec.skill_types.has(idx),
+        .None => false,
+    }
+}
+
+priv fn ws_has_continuous_boss_recovery(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+) -> bool {
+    let ci: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
+    if ci && ws_stats.max_es > 0.0 {
+        return true
+    }
+    let vp: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_VAAL_PACT) != 0u64
+        || ws_stats.stats.get(sebbuild.poe_sim_stats.EX_VAAL_PACT_FLAG) > 0.0
+    if !vp && ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S) > 0.0 {
+        return true
+    }
+    if ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) > 0.0 {
+        return true
+    }
+    let ws_bit: u8 = 1u8 << (ws - 1u8)
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & ws_bit) == 0u8 { continue }
+        let n = sebbuild.poe_types.norm_key(sk.name)
+        if n == "time of need" || n == "ghost dance" {
+            return true
+        }
+        for sn in sk.supports.view_of() {
+            let sl = sebbuild.poe_types.norm_key(sn)
+            if sl == "vitality i" || sl == "vitality ii" || sl == "vitality" || sl.starts_with("life leech") {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn stage_tier_to_jewel_tier(tier: sebbuild.poe_types.StageTier) -> str {
+    match tier {
+        .Campaign | .Early => "early",
+        .Mid => "mid",
+        .Late => "late",
+        .Chase => "chase",
+    }
+}
+
 priv fn collect_legality_errors_full(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -3976,9 +4273,19 @@ priv fn collect_legality_errors_full(
     cost_bd: sebbuild.poe_economy.BuildCostBreakdown,
 ) -> Vec<str> {
     let errors = Vec.new<str>()
+    let char_lv: i32 = if state.char_lv > 0i32 { state.char_lv } else { stage.char_lv }
     let slot_entries = Vec.new<sebbuild.poe_validators.SkillSlotEntry>()
     let host_specs = Vec.new<sebbuild.poe_validators.SkillHostSpec>()
     let unset_slots: i32 = 0i32
+    let has_ws3_unlock: bool = for an in state.asc_nodes.view_of() {
+        if an == 50042i32 { break true }
+    } else {
+        false
+    }
+    let ws3_active: bool = has_ws3_unlock && (!state.ws3_nodes.is_empty() || has_ws3_items(state))
+    if !has_ws3_unlock && !state.ws3_nodes.is_empty() {
+        errors.push("WS3 passive nodes allocated without Manifold Master (50042)")
+    }
     for it in state.items.view_of() {
         if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
             unset_slots = unset_slots + 1i32
@@ -3986,25 +4293,50 @@ priv fn collect_legality_errors_full(
         if stage.ilvl_cap > 0i32 && it.ilvl > stage.ilvl_cap {
             errors.push("Item ${it.name} ilvl ${it.ilvl} exceeds stage ilvl cap ${stage.ilvl_cap}")
         }
+        if char_lv > 0i32 && it.req_lv > 0i32 && it.req_lv > char_lv {
+            errors.push("Item ${it.name} requires level ${it.req_lv} > character level ${char_lv}")
+        }
+        if !has_ws3_unlock && is_ws3_slot(it.slot) {
+            errors.push("WS3 item ${it.name} equipped without Manifold Master (50042)")
+        }
     }
     for sk in state.skills.view_of() {
+        let is_granted: bool = sk.granted_by_asc || sk.granted_by_item
+        if sk.enabled && !is_granted && char_lv > 0i32 {
+            match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
+                .Some(sid) => {
+                    let sspec = world.gems.skills[sid.to_u64()]
+                    match sebbuild.poe_gems.get_skill_level_row(sspec, sk.gem_lv) {
+                        .Some(row) => {
+                            if row.req_lv > 0i32 && row.req_lv > char_lv {
+                                errors.push("Skill ${sk.name} (Lv ${sk.gem_lv}) requires level ${row.req_lv} > character level ${char_lv}")
+                            }
+                        },
+                        .None => {},
+                    }
+                },
+                .None => {},
+            }
+        }
         slot_entries.push(sebbuild.poe_validators.SkillSlotEntry {
             name: sk.name.clone(),
             enabled: sk.enabled,
             source: if sk.granted_by_asc { "ascendancy" } else if sk.granted_by_item { "item" } else { "" },
-            is_granted_free: sk.granted_by_asc || sk.granted_by_item,
+            is_granted_free: is_granted,
             weapon_sets_mask: sk.weapon_sets_mask,
         })
         let sup_specs = Vec.new<sebbuild.poe_validators.SupportGemSpec>()
         for sn in sk.supports.view_of() {
             let is_lin: bool = false
             let sup_tier: u8 = 0u8
+            let sup_req_lv: u8 = 0u8
             let fams = Vec.new<str>()
             match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
                 .Some(sup_id) => {
                     let sdef = world.gems.supports[sup_id.to_u64()]
                     is_lin = sdef.is_lineage
                     sup_tier = sdef.tier
+                    sup_req_lv = sdef.req_level
                     fams = sebbuild.poe_gems.get_support_families(world.gems, sup_id)
                 },
                 .None => {},
@@ -4015,6 +4347,9 @@ priv fn collect_legality_errors_full(
                 }
                 if stage.max_support_tier > 0i32 && !is_lin && sup_tier > 0u8 && sup_tier.to_i32() > stage.max_support_tier {
                     errors.push("Support ${sn} tier ${sup_tier} on ${sk.name} exceeds stage max tier ${stage.max_support_tier}")
+                }
+                if char_lv > 0i32 && sup_req_lv > 0u8 && sup_req_lv.to_i32() > char_lv {
+                    errors.push("Support ${sn} on ${sk.name} requires level ${sup_req_lv} > character level ${char_lv}")
                 }
             }
             sup_specs.push(sebbuild.poe_validators.SupportGemSpec {
@@ -4045,8 +4380,54 @@ priv fn collect_legality_errors_full(
     for e in sebbuild.poe_validators.validate_gem_and_support_legality(host_specs.view_of(), is_gemling, empty_str, max_supports, 1i32) {
         errors.push(e.clone())
     }
-    // Audit B #1: Per-WS weapon-class & dual-wield legality for EVERY enabled skill active on that WS.
-    for ws in [1u8, 2u8] {
+    // Jewel loadout validation: socket allocation, duplicate sockets, limit-1 uniques (e.g. Prism of Belief).
+    if !state.jewels.is_empty() {
+        let poe_jwls = Vec.new<sebbuild.poe_jewels.Jewel>()
+        for jr in state.jewels.view_of() {
+            match jewel_record_to_poe_jewel(jr) {
+                .Some(jw) => poe_jwls.push(jw),
+                .None => {},
+            }
+        }
+        if !poe_jwls.is_empty() {
+            let alloc_ids_j = collect_ws_node_raw_ids(state, 1u8)
+            for id2 in state.ws2_nodes.view_of() { alloc_ids_j.push(id2) }
+            if ws3_active {
+                for id3 in state.ws3_nodes.view_of() { alloc_ids_j.push(id3) }
+            }
+            let alloc_mask_j = world.jewel_geom.raw_ids_to_mask(alloc_ids_j.view_of())
+            let empty_disc = sebbuild.poe_types.BitSet88.empty()
+            let empty_mkt = std.Map.new<str, sebbuild.poe_jewels.ExactRollMarketEvidence>()
+            let j_tier = stage_tier_to_jewel_tier(stage.tier)
+            let jval = sebbuild.poe_jewels.validate_jewel_loadout(
+                poe_jwls.view_of(),
+                j_tier,
+                alloc_mask_j,
+                empty_disc,
+                0u64,
+                world.jewel_geom,
+                .Some(world.timeless.clone()),
+                .None,
+                state.ascendancy,
+                empty_disc,
+                false,
+                empty_disc,
+                false,
+                empty_mkt,
+            )
+            for je in jval.errors.view_of() {
+                errors.push("Jewel: ${je}")
+            }
+        }
+    }
+    // Audit B #1: Per-WS weapon-class & dual-wield legality for EVERY enabled skill active on that WS (including WS3 when unlocked).
+    let active_ws_list = Vec.new<u8>()
+    active_ws_list.push(1u8)
+    active_ws_list.push(2u8)
+    if ws3_active {
+        active_ws_list.push(3u8)
+    }
+    for ws in active_ws_list.view_of() {
         let ws_bit: u8 = 1u8 << (ws - 1u8)
         let (ws_classes, ws_is_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(world.catalog, state.items.view_of(), ws)
         for sk in state.skills.view_of() {
@@ -4077,27 +4458,39 @@ priv fn collect_legality_errors_full(
         if ws2_pts > eff_budget {
             errors.push("WS2 passive points (${ws2_pts}) exceed stage budget (${eff_budget})")
         }
+        if ws3_active {
+            let ws3_pts: i32 = state.shared_nodes.len().to_i32() + state.ws3_nodes.len().to_i32() + state.disconnected_nodes.len().to_i32()
+            if ws3_pts > eff_budget {
+                errors.push("WS3 passive points (${ws3_pts}) exceed stage budget (${eff_budget})")
+            }
+        }
     }
-    // Audit A #3 + Audit B #4: Circular equip-order & effective weapon reqs & cumulative support attrs.
-    for ws in [1u8, 2u8] {
+    // Audit A #3 + Audit B #4: Circular equip-order & effective weapon reqs & cumulative support attrs (WS1, WS2, and WS3 if active).
+    let bundle_leg = world.tree_bundle_for_class(state.class_name)
+    for ws in active_ws_list.view_of() {
         let ws_bit: u8 = 1u8 << (ws - 1u8)
-        let st_ws = if ws == 1u8 { ws1_stats } else { ws2_stats }
-        let td = if ws == 1u8 { tree_ws1 } else { tree_ws2 }
-        let jd = if ws == 1u8 { jewel_ws1 } else { jewel_ws2 }
-        let pd = if ws == 1u8 { pre_ws1 } else { pre_ws2 }
-        let tfl = if ws == 1u8 { flags_ws1 } else { flags_ws2 }
-        let (base_attrs, inc_s, inc_d, inc_i, less_a) = compute_unequipped_attr_base_for_ws(state, ws, stage, td, jd, pd)
+        let (st_ws, td, jd, pd, tfl) = if ws == 1u8 {
+            (ws1_stats.clone(), tree_ws1.to_vec(), jewel_ws1.to_vec(), pre_ws1.to_vec(), flags_ws1.clone())
+        } else if ws == 2u8 {
+            (ws2_stats.clone(), tree_ws2.to_vec(), jewel_ws2.to_vec(), pre_ws2.to_vec(), flags_ws2.clone())
+        } else {
+            let (_, t3, f3) = aggregate_ws_tree_stats(bundle_leg, state, 3u8)
+            let j3 = collect_jewel_eval(world, state, 3u8).deltas
+            let p3 = collect_unique_primitives(world, state, 3u8, 1u8, 0u64).pre_deltas
+            let (cd3, _) = collect_campaign_deltas(state, stage)
+            let s3 = resolve_ws_stats_with_tree_flags(state, 3u8, t3.view_of(), j3.view_of(), cd3.view_of(), p3.view_of(), f3)
+            (s3, t3, j3, p3, f3)
+        }
+        let (base_attrs, inc_s, inc_d, inc_i, less_a) = compute_unequipped_attr_base_for_ws(state, ws, stage, td.view_of(), jd.view_of(), pd.view_of())
         let gb: bool = (st_ws.keystone_flags & sebbuild.poe_types.KF_GIANTS_BLOOD) != 0u64 || tfl.triple_weapon_attr_req
         let has_mm: bool = (st_ws.keystone_flags & sebbuild.poe_sim_stats.KF_MANIFOLD_MASTER) != 0u64
         let weap_mult: f64 = (if gb { 3.0 } else { 1.0 }) * (if has_mm { 0.80 } else { 1.0 })
+        // Round 10 Astra 1 #1 (`The_Vertex.txt:76-78,116-119`): mutually exclusive variants;
+        // rely strictly on `STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ` and `STAT_VERTEX_GEMS_NO_ATTR_REQ` independently.
         let vertex_equip: bool = false
         let vertex_gems: bool = false
         for it in state.items.view_of() {
             if !is_item_active_for_ws_in(state.items.view_of(), it.slot, ws) { continue }
-            if it.name == "The Vertex" {
-                vertex_equip = true
-                vertex_gems = true
-            }
             for sd in it.global_stats.view_of() {
                 if sd.id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ && sd.val > 0.0 {
                     vertex_equip = true
@@ -4254,7 +4647,14 @@ priv fn collect_legality_errors_full(
             errors.push(e.clone())
         }
     }
-    // Audit A #10: Life, self-drain, ES cost, and mana OOM sustainability checks.
+    // Audit A #10 & Astra 3 #4: Life, self-drain, ES cost, mana OOM, and continuous boss recovery checks.
+    if stage.require_boss_recovery {
+        let has_rec_ws2: bool = ws_has_continuous_boss_recovery(state, 2u8, ws2_stats)
+        let has_rec_ws1: bool = ws_has_continuous_boss_recovery(state, 1u8, ws1_stats)
+        if !has_rec_ws2 && !has_rec_ws1 {
+            errors.push("Missing continuous boss recovery (CI+ES, life regen, life leech, Time of Need, Ghost Dance, or Vitality)")
+        }
+    }
     if stage.require_boss_recovery && boss_tl.oom_events > 0i32 {
         errors.push("Boss timeline has ${boss_tl.oom_events} OOM events")
     }
@@ -4466,9 +4866,21 @@ pub fn evaluate_build_state(
             let b_tl_flags = if b_ws == 1u8 { tl_flags_ws1.clone() } else { tl_flags_ws2.clone() }
             b_tl_flags.no_dot = b_flags.no_dot || b_tl_flags.has_withering_disintegration
             b_tl_flags.no_rage_effect = b_flags.no_rage_effect
+            let (b_hoi_sups, b_hoi_meta) = if b_tl_flags.has_hoi {
+                resolve_herald_supports(world, true, b_tl_flags.hoi_gem_lv, b_tl_flags.hoi_quality, b_tl_flags.hoi_supports.view_of())
+            } else {
+                (Vec.new<sebbuild.poe_types.SupportEffect>(), SupportFoldMeta.empty())
+            }
+            let (b_hot_sups, b_hot_meta) = if b_tl_flags.has_hot {
+                resolve_herald_supports(world, false, b_tl_flags.hot_gem_lv, b_tl_flags.hot_quality, b_tl_flags.hot_supports.view_of())
+            } else {
+                (Vec.new<sebbuild.poe_types.SupportEffect>(), SupportFoldMeta.empty())
+            }
+            let b_is_strike: bool = is_skill_strike(world, b_spec)
             let (rep, m) = run_template_timeline_impl(
                 .Boss, boss_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_b_sk, boss_enemy, b_tpl, b_spec, eq_b, b_meta, b_tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
+                b_is_strike, b_hoi_sups.view_of(), b_hoi_meta, b_hot_sups.view_of(), b_hot_meta,
             )
             boss_tl = rep
             act_mask = act_mask | m
@@ -4504,9 +4916,21 @@ pub fn evaluate_build_state(
             let c_tl_flags = if c_ws == 1u8 { tl_flags_ws1.clone() } else { tl_flags_ws2.clone() }
             c_tl_flags.no_dot = c_flags.no_dot || c_tl_flags.has_withering_disintegration
             c_tl_flags.no_rage_effect = c_flags.no_rage_effect
+            let (c_hoi_sups, c_hoi_meta) = if c_tl_flags.has_hoi {
+                resolve_herald_supports(world, true, c_tl_flags.hoi_gem_lv, c_tl_flags.hoi_quality, c_tl_flags.hoi_supports.view_of())
+            } else {
+                (Vec.new<sebbuild.poe_types.SupportEffect>(), SupportFoldMeta.empty())
+            }
+            let (c_hot_sups, c_hot_meta) = if c_tl_flags.has_hot {
+                resolve_herald_supports(world, false, c_tl_flags.hot_gem_lv, c_tl_flags.hot_quality, c_tl_flags.hot_supports.view_of())
+            } else {
+                (Vec.new<sebbuild.poe_types.SupportEffect>(), SupportFoldMeta.empty())
+            }
+            let c_is_strike: bool = is_skill_strike(world, c_spec)
             let (rep_c, m_c) = run_template_timeline_impl(
                 .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_c_sk, clear_enemy, c_tpl, c_spec, eq_c, c_meta, c_tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
+                c_is_strike, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta,
             )
             clear_tl = rep_c
             act_mask = act_mask | m_c
@@ -4519,6 +4943,7 @@ pub fn evaluate_build_state(
             let (rep_e, m_e) = run_template_timeline_impl(
                 .ExpeditionClear, exp_dur_s, exp_mob_hp, exp_pack_hp, boss_max_hp, ws_c_sk, exp_enemy, e_tpl, c_spec, eq_c, c_meta, c_tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
+                c_is_strike, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta,
             )
             exp_tl = rep_e
             act_mask = act_mask | m_e
