@@ -260,6 +260,7 @@ pub fn maa_sword_spec() -> sebbuild.poe_types.BuildSpec {
         } else if st.stage_num == 9i32 || st.stage_num == 10i32 {
             st.allowed_clear_skills.push("Eviscerate")
             st.allowed_clear_skills.push("Infernal Step")
+            st.allowed_clear_skills.push("Cyclone")
             st.allowed_boss_skills.push("Worldcutter")
         }
         stages.push(st)
