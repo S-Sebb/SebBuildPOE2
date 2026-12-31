@@ -369,15 +369,16 @@ priv fn is_partial_stage_selection(spec: sebbuild.poe_types.BuildSpec, stage_num
     count_matching_spec_stages(spec, stage_nums) < spec.stages.len()
 }
 
-// Validates that partial `--export-only` runs (even without `--fast`) never write
-// into protected `builds/` and require an explicit separate `--out-dir` outside `builds/`.
+// Validates that partial runs (even without `--fast`) never write into protected `builds/`
+// and require an explicit separate `--out-dir` outside `builds/`.
 // `--force-overwrite-builds` cannot bypass this guard.
-pub fn validate_partial_export_output_paths(
+priv fn validate_partial_output_paths(
     repo_root: str,
     targets: [str],
     uargs: UnifiedArgs,
+    check_results_json: bool,
+    reason: str,
 ) -> std.Result<(), str> needs { std.sys.Fs } {
-    let reason = "partial --export-only"
     let guard = make_protected_builds_guard(repo_root, reason)?
     let has_explicit_out = match uargs.out_dir {
         .Some(raw) => !raw.trim().is_empty(),
@@ -395,6 +396,20 @@ pub fn validate_partial_export_output_paths(
             }
         },
         .None => {},
+    }
+    if check_results_json {
+        match uargs.results_json {
+            .Some(raw_res) => {
+                let t_res = raw_res.trim()
+                if !t_res.is_empty() {
+                    match check_path_outside_builds(guard, "--results-json", t_res) {
+                        .Ok(()) => {},
+                        .Err(msg) => return .Err("${msg} Pass an explicit --results-json outside builds/ (--force-overwrite-builds cannot bypass this guard)."),
+                    }
+                }
+            },
+            .None => {},
+        }
     }
     let multi = targets.len() > 1u64
     for i in 0u64..targets.len() {
@@ -415,11 +430,45 @@ pub fn validate_partial_export_output_paths(
                     .Ok(()) => {},
                     .Err(msg) => return .Err("${msg} Pass an explicit --out-dir outside builds/ (--force-overwrite-builds cannot bypass this guard)."),
                 }
+                if check_results_json {
+                    let target_res_path = resolve_target_results_path(spec, target_out_dir, uargs.results_json, multi)
+                    match check_path_outside_builds(guard, "--results-json", target_res_path) {
+                        .Ok(()) => {},
+                        .Err(msg) => return .Err("${msg} Pass an explicit --results-json outside builds/ (--force-overwrite-builds cannot bypass this guard)."),
+                    }
+                    match check_path_outside_builds(guard, "--results-json.tmp", "${target_res_path}.tmp") {
+                        .Ok(()) => {},
+                        .Err(msg) => return .Err("${msg} Pass an explicit --results-json outside builds/ (--force-overwrite-builds cannot bypass this guard)."),
+                    }
+                }
             },
             .None => {},
         }
     }
     .Ok(())
+}
+
+// Validates that partial `--export-only` runs (even without `--fast`) never write
+// into protected `builds/` and require an explicit separate `--out-dir` outside `builds/`.
+// `--force-overwrite-builds` cannot bypass this guard.
+// Input `--results-json` may point inside `builds/` because export-only redirects writes to `--out-dir`.
+pub fn validate_partial_export_output_paths(
+    repo_root: str,
+    targets: [str],
+    uargs: UnifiedArgs,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    validate_partial_output_paths(repo_root, targets, uargs, false, "partial --export-only")
+}
+
+// Validates that partial `--stage` / `--stages` optimization runs (even without `--fast`)
+// never write `--out-dir` or `--results-json` into protected `builds/`.
+// `--force-overwrite-builds` cannot bypass this guard.
+pub fn validate_partial_optimize_output_paths(
+    repo_root: str,
+    targets: [str],
+    uargs: UnifiedArgs,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    validate_partial_output_paths(repo_root, targets, uargs, true, "partial --stage/--stages")
 }
 
 // Validates loaded `UnifiedBuildResults` snapshot identity against the selected `BuildSpec`
@@ -624,6 +673,45 @@ priv fn resolve_spec_strict(bid: str) -> Option<sebbuild.poe_types.BuildSpec> {
     sebbuild.poe_specs.get_build_spec(bid)
 }
 
+priv fn clone_i32_vec(nums: [i32]) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(nums.len())
+    for i in 0u64..nums.len() {
+        out.push(nums[i])
+    }
+    out
+}
+
+priv fn collect_stage_nums(stages: [sebbuild.poe_types.UnifiedStageResult]) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(stages.len())
+    for i in 0u64..stages.len() {
+        out.push(stages[i].stage_num)
+    }
+    out
+}
+
+priv fn build_audit_options_for_selection(
+    results_json_path: str,
+    stage_nums: [i32],
+    exported_stage_nums: [i32],
+    allow_empty_pob_link: bool,
+    allow_unverified_pob_ehp: bool,
+) -> sebbuild.poe_audit.AuditOptions {
+    let stage_filter: i32 = if stage_nums.len() == 1u64 { stage_nums[0] } else { 0i32 }
+    let stage_filters: Vec<i32> = if stage_nums.len() > 1u64 {
+        clone_i32_vec(stage_nums)
+    } else {
+        Vec.new<i32>()
+    }
+    sebbuild.poe_audit.AuditOptions {
+        results_json_path: results_json_path.clone(),
+        stage_filter: stage_filter,
+        stage_filters: stage_filters,
+        exported_stage_nums: clone_i32_vec(exported_stage_nums),
+        allow_empty_pob_link: allow_empty_pob_link,
+        allow_unverified_pob_ehp: allow_unverified_pob_ehp,
+    }
+}
+
 priv fn filter_loaded_stages(
     results: sebbuild.poe_types.UnifiedBuildResults,
     stage_nums: [i32],
@@ -763,20 +851,19 @@ pub fn run_unified_audit_only_ex(
         if show_prog {
             emit_progress("[${bid}] Running 4-pillar audit...\n", mut stderr_buf, stream_progress)
         }
-        let audit_stage_filter: i32 = if stage_nums.len() == 1u64 { stage_nums[0] } else { 0i32 }
-        // Preserve the full results pack for single-stage `--stage N` audits so pack-level invariants
-        // and cross-stage checks remain intact.
-        let audit_input = if stage_nums.len() <= 1u64 { loaded.results } else { filtered }
-        let audit_opts = sebbuild.poe_audit.AuditOptions {
-            results_json_path: res_path.clone(),
-            stage_filter: audit_stage_filter,
-            allow_empty_pob_link: uargs.no_upload,
-            allow_unverified_pob_ehp: uargs.skip_pob_ehp,
-        }
+        // Preserve the full results pack for single-stage and multi-stage `--stage`/`--stages`
+        // audits so pack-level invariants and cross-stage alignment remain intact.
+        let audit_opts = build_audit_options_for_selection(
+            res_path,
+            stage_nums.view_of(),
+            [],
+            uargs.no_upload,
+            uargs.skip_pob_ehp,
+        )
         let report = sebbuild.poe_audit.audit_unified_results_with_options(
             res,
             spec,
-            audit_input,
+            loaded.results,
             out_dir,
             audit_opts,
         )
@@ -815,9 +902,54 @@ pub fn run_unified_audit_only(
     run_unified_audit_only_ex(repo_root, uargs, false)
 }
 
+priv fn is_positive_finite(v: f64) -> bool {
+    std.f64.is_finite(v) && v > 0.0
+}
+
+priv fn resolve_stage_ehp_status(exp: sebbuild.poe_export.ExportSummary, k: u64) -> str {
+    if !exp.stage_statuses.is_empty() {
+        if k < exp.stage_statuses.len() {
+            sebbuild.poe_types.norm_key(exp.stage_statuses[k])
+        } else {
+            ""
+        }
+    } else if !exp.pob_ehp_status.trim().is_empty() {
+        sebbuild.poe_types.norm_key(exp.pob_ehp_status)
+    } else {
+        if exp.pob_ehp_passed { "verified" } else { "failed" }
+    }
+}
+
+priv fn stage_ehp_action(
+    stage: sebbuild.poe_types.UnifiedStageResult,
+    exp: sebbuild.poe_export.ExportSummary,
+    k: u64,
+) -> i32 {
+    // Returns: 0 = leave untouched, 1 = write verified pair, -1 = invalidate to (0.0, 0.0, "failed").
+    let has_ws1 = k < exp.pob_ehp_ws1.len()
+    let has_ws2 = k < exp.pob_ehp_ws2.len()
+    let raw_status = resolve_stage_ehp_status(exp, k)
+    if raw_status == "skipped"
+        || (raw_status.is_empty() && !has_ws1 && !has_ws2)
+        || (exp.stage_statuses.is_empty() && stage.tier == .Campaign)
+    {
+        return 0i32
+    }
+    if !has_ws1 && !has_ws2 && exp.stage_statuses.is_empty() && raw_status != "failed" {
+        return 0i32
+    }
+    let both_valid = has_ws1
+        && has_ws2
+        && is_positive_finite(exp.pob_ehp_ws1[k])
+        && is_positive_finite(exp.pob_ehp_ws2[k])
+    if raw_status == "verified" && both_valid { 1i32 } else { -1i32 }
+}
+
 // Persists live PoB2 verified dual-set EHP from `ExportSummary` back into `results.stages`
-// strictly keyed by `stage_num` (never by positional index). Returns true when at least
-// one stage was updated.
+// strictly keyed by `stage_num` (never by positional index). Applies `exp.stage_statuses[k]`
+// per stage when present, requires BOTH finite positive WS1 and WS2 values together with
+// status `"verified"` before writing verified EHP, and explicitly invalidates partial/failed
+// measurements to `(0.0, 0.0, "failed")`. Returns true when at least one stage was updated.
 pub fn apply_keyed_ehp_updates(
     mut results: sebbuild.poe_types.UnifiedBuildResults,
     exp: sebbuild.poe_export.ExportSummary,
@@ -830,22 +962,16 @@ pub fn apply_keyed_ehp_updates(
         let snum = exp.stage_nums[k]
         for j in 0u64..results.stages.len() {
             if results.stages[j].stage_num == snum {
-                let stage_updated = false
-                if k < exp.pob_ehp_ws1.len() {
+                let action = stage_ehp_action(results.stages[j], exp, k)
+                if action == 1i32 {
                     results.stages[j].pob_ehp_ws1 = exp.pob_ehp_ws1[k]
-                    stage_updated = true
-                }
-                if k < exp.pob_ehp_ws2.len() {
                     results.stages[j].pob_ehp_ws2 = exp.pob_ehp_ws2[k]
-                    stage_updated = true
-                }
-                if !exp.pob_ehp_status.is_empty() {
-                    results.stages[j].pob_ehp_status = exp.pob_ehp_status.clone()
-                    stage_updated = true
-                } else if stage_updated {
-                    results.stages[j].pob_ehp_status = if exp.pob_ehp_passed { "verified" } else { "failed" }
-                }
-                if stage_updated {
+                    results.stages[j].pob_ehp_status = "verified"
+                    updated = true
+                } else if action == -1i32 {
+                    results.stages[j].pob_ehp_ws1 = 0.0
+                    results.stages[j].pob_ehp_ws2 = 0.0
+                    results.stages[j].pob_ehp_status = "failed"
                     updated = true
                 }
                 break
@@ -855,26 +981,121 @@ pub fn apply_keyed_ehp_updates(
     updated
 }
 
-priv fn write_results_json_atomic_cli(
-    json_path: str,
-    results: sebbuild.poe_types.UnifiedBuildResults,
-    spec: sebbuild.poe_types.BuildSpec,
-) -> std.Result<(), str> needs { std.sys.Fs } {
-    let json_tmp = "${json_path}.tmp"
-    let json_text = sebbuild.poe_opt_io.serialize_results_json_with_spec(results, spec)
-    let _ = try {
-        std.sys.Fs.remove(json_tmp)?
-        true
-    } catch {
-        std.sys.IoError { .. } => false,
+// Updates targeted stages inside a full `LoadedResults` envelope while preserving all
+// envelope metadata and untouched stages. Clears stale `pob_ehp_verified` on touched stages
+// so `serialize_results_json` recomputes or omits it from the updated values.
+pub fn apply_keyed_ehp_updates_loaded(
+    mut loaded: sebbuild.poe_opt_io.LoadedResults,
+    exp: sebbuild.poe_export.ExportSummary,
+) -> bool {
+    let touched = Vec.new<u64>()
+    for k in 0u64..exp.stage_nums.len() {
+        let snum = exp.stage_nums[k]
+        for j in 0u64..loaded.results.stages.len() {
+            if loaded.results.stages[j].stage_num == snum {
+                if stage_ehp_action(loaded.results.stages[j], exp, k) != 0i32 {
+                    touched.push(j)
+                }
+                break
+            }
+        }
     }
+    let updated = apply_keyed_ehp_updates(mut loaded.results, exp)
+    if updated {
+        for idx in touched {
+            if idx < loaded.stage_extras.len() {
+                loaded.stage_extras[idx].pob_ehp_verified = .None
+            }
+        }
+    }
+    updated
+}
+
+priv fn cleanup_temp_file_cli(tmp: str) -> std.Result<(), str> needs { std.sys.Fs } {
     try {
-        std.sys.Fs.write(json_tmp, std.bytes.of_str(json_text))?
-        std.sys.Fs.rename(json_tmp, json_path)?
+        std.sys.Fs.remove(tmp)?
         .Ok(())
     } catch {
-        std.sys.IoError { path: p, .. } => .Err("failed to persist results JSON '${json_path}': ${p}"),
+        e => match e.kind {
+            .NotFound => .Ok(()),
+            _ => .Err("failed to remove temporary results JSON '${tmp}': ${e.path}"),
+        },
     }
+}
+
+priv fn write_close_rename_temp_cli(
+    tmp: str,
+    dest: str,
+    move fd: std.os.Fd,
+    raw: [u8],
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    let write_err: Option<std.sys.IoError> = try {
+        std.sys.Fs.write_all(fd, raw)?
+        .None
+    } catch {
+        e => .Some(e),
+    }
+    let close_err: Option<std.sys.IoError> = try {
+        std.sys.Fs.close(move fd)?
+        .None
+    } catch {
+        e => .Some(e),
+    }
+    match write_err {
+        .Some(we) => match cleanup_temp_file_cli(tmp) {
+            .Ok(()) => return .Err("failed to write temporary results JSON '${tmp}': ${we.path}"),
+            .Err(cmsg) => return .Err("failed to write temporary results JSON '${tmp}': ${we.path} (${cmsg})"),
+        },
+        .None => {},
+    }
+    match close_err {
+        .Some(ce) => match cleanup_temp_file_cli(tmp) {
+            .Ok(()) => return .Err("failed to close temporary results JSON '${tmp}': ${ce.path}"),
+            .Err(cmsg) => return .Err("failed to close temporary results JSON '${tmp}': ${ce.path} (${cmsg})"),
+        },
+        .None => {},
+    }
+    let rename_err: Option<std.sys.IoError> = try {
+        std.sys.Fs.rename(tmp, dest)?
+        .None
+    } catch {
+        e => .Some(e),
+    }
+    match rename_err {
+        .Some(re) => match cleanup_temp_file_cli(tmp) {
+            .Ok(()) => .Err("failed to rename temporary results JSON '${tmp}' to '${dest}': ${re.path}"),
+            .Err(cmsg) => .Err("failed to rename temporary results JSON '${tmp}' to '${dest}': ${re.path} (${cmsg})"),
+        },
+        .None => .Ok(()),
+    }
+}
+
+priv fn write_results_json_atomic_cli(
+    json_path: str,
+    loaded: sebbuild.poe_opt_io.LoadedResults,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    let json_text = sebbuild.poe_opt_io.serialize_results_json(loaded)
+    let raw = std.bytes.of_str(json_text)
+    let (pid, seed) = std.sys.Fs.temp_seed(json_path)
+    for attempt in 0u64..1024u64 {
+        let counter = seed + attempt
+        let candidate = "${json_path}.tmp.${pid}.${counter}"
+        let opened: std.Result<std.os.Fd, std.sys.IoError> = try {
+            .Ok(std.sys.Fs.open(candidate, std.sys.OpenHow.CreateNew)?)
+        } catch {
+            e => .Err(e),
+        }
+        match opened {
+            .Ok(fd) => {
+                return write_close_rename_temp_cli(candidate, json_path, move fd, raw.view_of())
+            },
+            .Err(e) => match e.kind {
+                .Exists => continue,
+                _ => return .Err("failed to create temporary results JSON '${candidate}': ${e.path}"),
+            },
+        }
+    }
+    .Err("failed to allocate unique temporary results JSON for '${json_path}' after 1024 attempts")
 }
 
 priv fn check_pob_ehp_ok(skip_pob_ehp: bool, pob_ehp_passed: bool, no_upload: bool) -> bool {
@@ -1039,8 +1260,7 @@ priv fn run_unified_export_only_validated(
                 return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
             },
         }
-        let full_results = loaded.results.clone()
-        let filtered = filter_loaded_stages(full_results, stage_nums.view_of())
+        let filtered = filter_loaded_stages(loaded.results, stage_nums.view_of())
         if uargs.has_stages_flag && filtered.stages.is_empty() {
             stderr_buf.push_str("Error: no matching stages found in ${res_path} for --stages\n")
             return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
@@ -1084,7 +1304,7 @@ priv fn run_unified_export_only_validated(
             },
         }
         let audit_res_path = res_path.clone()
-        if !uargs.skip_pob_ehp && apply_keyed_ehp_updates(mut full_results, exp_summary) {
+        if !uargs.skip_pob_ehp && apply_keyed_ehp_updates_loaded(mut loaded, exp_summary) {
             let res_in_builds = match guard_opt {
                 .Some(g) => match is_path_inside_builds(g, res_path) {
                     .Ok(inside) => inside,
@@ -1097,7 +1317,7 @@ priv fn run_unified_export_only_validated(
             } else {
                 res_path.clone()
             }
-            match write_results_json_atomic_cli(write_target, full_results, spec) {
+            match write_results_json_atomic_cli(write_target, loaded) {
                 .Ok(()) => {
                     audit_res_path = write_target
                 },
@@ -1106,7 +1326,7 @@ priv fn run_unified_export_only_validated(
                     return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
                 },
             }
-            filtered = filter_loaded_stages(full_results, stage_nums.view_of())
+            filtered = filter_loaded_stages(loaded.results, stage_nums.view_of())
         }
         let ehp_ok = check_pob_ehp_ok(uargs.skip_pob_ehp, exp_summary.pob_ehp_passed, uargs.no_upload)
         if !ehp_ok {
@@ -1116,18 +1336,22 @@ priv fn run_unified_export_only_validated(
         if show_prog {
             emit_progress("[${bid}] Running 4-pillar audit...\n", mut stderr_buf, stream_progress)
         }
-        let audit_stage_filter: i32 = if stage_nums.len() == 1u64 { stage_nums[0] } else { 0i32 }
-        let audit_input = if stage_nums.len() <= 1u64 { full_results } else { filtered }
-        let pre_audit_opts = sebbuild.poe_audit.AuditOptions {
-            results_json_path: audit_res_path.clone(),
-            stage_filter: audit_stage_filter,
-            allow_empty_pob_link: uargs.no_upload,
-            allow_unverified_pob_ehp: uargs.skip_pob_ehp && uargs.no_upload,
+        let exported_stage_nums: Vec<i32> = if filtered.stages.len() < loaded.results.stages.len() {
+            collect_stage_nums(filtered.stages.view_of())
+        } else {
+            Vec.new<i32>()
         }
+        let pre_audit_opts = build_audit_options_for_selection(
+            audit_res_path,
+            stage_nums.view_of(),
+            exported_stage_nums.view_of(),
+            uargs.no_upload,
+            uargs.skip_pob_ehp && uargs.no_upload,
+        )
         let initial_report = sebbuild.poe_audit.audit_unified_results_with_options(
             res,
             spec,
-            audit_input,
+            loaded.results,
             exp_summary.output_dir,
             pre_audit_opts,
         )
@@ -1167,16 +1391,17 @@ priv fn run_unified_export_only_validated(
                 if show_prog {
                     emit_progress("[${bid}] Re-running full 4-pillar audit after upload...\n", mut stderr_buf, stream_progress)
                 }
-                let post_audit_opts = sebbuild.poe_audit.AuditOptions {
-                    results_json_path: audit_res_path,
-                    stage_filter: audit_stage_filter,
-                    allow_empty_pob_link: false,
-                    allow_unverified_pob_ehp: false,
-                }
+                let post_audit_opts = build_audit_options_for_selection(
+                    audit_res_path,
+                    stage_nums.view_of(),
+                    exported_stage_nums.view_of(),
+                    false,
+                    false,
+                )
                 final_report = sebbuild.poe_audit.audit_unified_results_with_options(
                     res,
                     spec,
-                    audit_input,
+                    loaded.results,
                     exp_summary.output_dir,
                     post_audit_opts,
                 )
@@ -1342,7 +1567,7 @@ pub fn resolve_stage_numbers(target: str, stage_tokens: [str]) -> std.Result<Vec
     .Ok(out)
 }
 
-priv fn format_opt_outcome_text(outcome: sebbuild.poe_optimizer.BuildOptOutcome) -> str {
+priv fn format_opt_outcome_text(outcome: sebbuild.poe_optimizer.BuildOptOutcome, skip_pob_ehp: bool) -> str {
     let out = std.bytes.Bytes.with_capacity(1024u64)
     let total_s = ms_to_s_u(outcome.total_elapsed_ms)
     out.push_str("=== ${outcome.build_id} (${total_s}s) ===\n")
@@ -1357,7 +1582,13 @@ priv fn format_opt_outcome_text(outcome: sebbuild.poe_optimizer.BuildOptOutcome)
     }
     out.push_str("  results_json: ${outcome.results_json_path}\n")
     out.push_str("  export_dir: ${outcome.export_dir}\n")
-    let ehp_status = if outcome.pob_ehp_passed { "PASS" } else { "FAIL" }
+    let ehp_status = if skip_pob_ehp {
+        "SKIPPED"
+    } else if outcome.pob_ehp_passed {
+        "PASS"
+    } else {
+        "FAIL"
+    }
     out.push_str("  pob_ehp: ${ehp_status}\n")
     match outcome.audit_report {
         .Some(report) => {
@@ -1560,6 +1791,32 @@ pub fn run_unified_optimize_ex(
         },
     }
 
+    let any_partial_req = for i in 0u64..targets.len() {
+        match resolve_spec_strict(targets[i]) {
+            .Some(spec) => {
+                if is_partial_stage_selection(spec, stage_nums.view_of()) {
+                    break true
+                }
+            },
+            .None => {},
+        }
+    } else {
+        false
+    }
+    if any_partial_req {
+        match validate_partial_optimize_output_paths(repo_root, targets.view_of(), uargs) {
+            .Ok(()) => {},
+            .Err(msg) => {
+                stderr_buf.push_str("Error: ${msg}\n")
+                return CmdOutput {
+                    exit_code: 2u8,
+                    stdout: "",
+                    stderr: stderr_buf.to_str() ?? "",
+                }
+            },
+        }
+    }
+
     let show_prog = show_progress_enabled()
     let threads: u64 = match uargs.workers {
         .Some(w) => if w > 0i32 { w.to_u64() } else { 1u64 },
@@ -1665,13 +1922,13 @@ pub fn run_unified_optimize_ex(
                                             emit_progress("[${outcome.build_id}] Re-running full 4-pillar audit after upload...\n", mut stderr_buf, stream_progress)
                                         }
                                         let res_post = sebbuild.poe_audit.load_audit_resources(repo_root)
-                                        let post_stage_filter: i32 = if stage_nums.len() == 1u64 { stage_nums[0] } else { 0i32 }
-                                        let post_opts = sebbuild.poe_audit.AuditOptions {
-                                            results_json_path: outcome.results_json_path.clone(),
-                                            stage_filter: post_stage_filter,
-                                            allow_empty_pob_link: false,
-                                            allow_unverified_pob_ehp: false,
-                                        }
+                                        let post_opts = build_audit_options_for_selection(
+                                            outcome.results_json_path,
+                                            stage_nums.view_of(),
+                                            [],
+                                            false,
+                                            false,
+                                        )
                                         let re_report = sebbuild.poe_audit.audit_unified_results_with_options(
                                             res_post,
                                             spec,
@@ -1706,7 +1963,7 @@ pub fn run_unified_optimize_ex(
                         stdout_buf.push_byte(10u8)
                     }
                 } else {
-                    stdout_buf.push_str(format_opt_outcome_text(final_outcome))
+                    stdout_buf.push_str(format_opt_outcome_text(final_outcome, uargs.skip_pob_ehp))
                 }
                 if !ehp_ok {
                     all_ok = false

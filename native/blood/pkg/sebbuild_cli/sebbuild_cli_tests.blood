@@ -1139,3 +1139,347 @@ test "W13-05 apply_keyed_ehp_updates keys strictly by stage_num" {
     assert std.f64.abs(results.stages[1].pob_ehp_ws2 - 43210.0) < 0.01
     assert results.stages[1].pob_ehp_status == "verified"
 }
+
+test "W14B-05 partial optimization rejects builds/ paths even without --fast" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+
+        // 1. Default out-dir (no --out-dir, no --fast)
+        let r_default = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--stage", "10", "--no-upload",
+        ]).view_of())
+        assert r_default.exit_code == 2u8
+        assert r_default.stderr.contains("partial --stage/--stages")
+        assert r_default.stderr.contains("builds/")
+
+        // 2. --force-overwrite-builds cannot bypass the guard
+        let r_force = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--stages", "9,10", "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_force.exit_code == 2u8
+        assert r_force.stderr.contains("partial --stage/--stages")
+        assert r_force.stderr.contains("protected builds/")
+
+        // 3. Safe --out-dir with --results-json pointing inside builds/ (including traversal)
+        let r_res = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--stage", "10", "--no-upload",
+            "--out-dir", "/tmp/sebbuild-w14b05-safe-out",
+            "--results-json", "builds/../builds/chayula_dagger_en/chayula_dagger_unified_results.json",
+        ]).view_of())
+        assert r_res.exit_code == 2u8
+        assert r_res.stderr.contains("--results-json")
+        assert r_res.stderr.contains("protected builds/")
+
+        // 4. Both --out-dir and --results-json outside builds/ pass validation
+        let ua_ok = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: ["10"],
+            has_stages_flag: true,
+            out_dir: .Some("/tmp/sebbuild-w14b05-safe-out"),
+            results_json: .Some("/tmp/sebbuild-w14b05-safe-out/results.json"),
+            no_upload: true,
+        }
+        assert validate_partial_optimize_output_paths(root, ["chayula_dagger"], ua_ok) is .Ok(())
+    }
+}
+
+test "W14B-05 audit options wire stage_filters and exported_stage_nums without truncating pack" {
+    let single_opts = build_audit_options_for_selection("r.json", [10i32], [10i32], true, true)
+    assert single_opts.stage_filter == 10i32
+    assert single_opts.stage_filters.is_empty()
+    assert single_opts.exported_stage_nums.len() == 1u64
+    assert single_opts.exported_stage_nums[0] == 10i32
+    assert single_opts.allow_empty_pob_link
+    assert single_opts.allow_unverified_pob_ehp
+
+    let multi_opts = build_audit_options_for_selection("r.json", [9i32, 10i32], [], true, false)
+    assert multi_opts.stage_filter == 0i32
+    assert multi_opts.stage_filters.len() == 2u64
+    assert multi_opts.stage_filters[0] == 9i32
+    assert multi_opts.stage_filters[1] == 10i32
+    assert multi_opts.exported_stage_nums.is_empty()
+
+    let multi_exp_opts = build_audit_options_for_selection("r.json", [9i32, 10i32], [9i32, 10i32], true, true)
+    assert multi_exp_opts.stage_filters.len() == 2u64
+    assert multi_exp_opts.exported_stage_nums.len() == 2u64
+    assert multi_exp_opts.exported_stage_nums[0] == 9i32
+    assert multi_exp_opts.exported_stage_nums[1] == 10i32
+
+    // Live multi-stage --audit-only preserves full 10-stage pack alignment (no manifest mismatch)
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let r_aud = dispatch_cli(make_args([
+            "--repo-root", root,
+            "unified", "chayula_dagger", "--audit-only", "--stages", "9,10", "--json",
+        ]).view_of())
+        assert r_aud.stdout.contains("\"build_id\":\"chayula_dagger\"")
+        assert r_aud.stdout.contains("\"stages_audited\":2")
+        assert !r_aud.stdout.contains("MANIFEST_STAGE_COUNT_MISMATCH")
+    }
+}
+
+test "W14B-05 apply_keyed_ehp_updates invalidates partial pairs and protects campaign stages" {
+    let camp = make_minimal_stage(1i32, "Act 1", "Duelist")
+    camp.tier = .Campaign
+    let s9 = make_minimal_stage(9i32, "Late", "Duelist")
+    s9.pob_ehp_ws1 = 19000.0
+    s9.pob_ehp_ws2 = 18000.0
+    s9.pob_ehp_status = "verified"
+    let s10 = make_minimal_stage(10i32, "Chase", "Duelist")
+    s10.pob_ehp_ws1 = 22000.0
+    s10.pob_ehp_ws2 = 21000.0
+    s10.pob_ehp_status = "verified"
+    let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    stages.push(camp)
+    stages.push(s9)
+    stages.push(s10)
+    let results = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+        build_id: "maa_sword",
+        display_name: "Master at Arms Sword",
+        class_name: "Duelist",
+        tree_root: 50986i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: stages,
+    }
+
+    // 1. Per-stage statuses: stage 1 skipped (untouched), stage 9 verified with valid pair,
+    //    stage 10 missing WS2 (must invalidate to 0.0, 0.0, "failed", never keep stale WS2!)
+    let exp_partial = sebbuild.poe_export.ExportSummary {
+        output_dir: "/tmp/out",
+        build_files: [],
+        pob_xml_path: "",
+        pob_code_path: "",
+        pob_link: "",
+        pob_ehp_passed: true,
+        pob_ehp_ws1: [0.0, 20000.0, 25000.0],
+        pob_ehp_ws2: [0.0, 19500.0],
+        stage_nums: [1i32, 9i32, 10i32],
+        stage_statuses: ["skipped", "verified", "verified"],
+        pob_ehp_status: "verified",
+    }
+    assert apply_keyed_ehp_updates(mut results, exp_partial)
+    assert results.stages[0].pob_ehp_ws1 == 0.0
+    assert results.stages[0].pob_ehp_ws2 == 0.0
+    assert results.stages[0].pob_ehp_status == ""
+    assert std.f64.abs(results.stages[1].pob_ehp_ws1 - 20000.0) < 0.01
+    assert std.f64.abs(results.stages[1].pob_ehp_ws2 - 19500.0) < 0.01
+    assert results.stages[1].pob_ehp_status == "verified"
+    assert results.stages[2].pob_ehp_ws1 == 0.0
+    assert results.stages[2].pob_ehp_ws2 == 0.0
+    assert results.stages[2].pob_ehp_status == "failed"
+
+    // 2. Pack-level fallback MUST NOT mark campaign stage "verified" and MUST reject zero/NaN
+    let exp_nan_and_camp = sebbuild.poe_export.ExportSummary {
+        output_dir: "/tmp/out",
+        build_files: [],
+        pob_xml_path: "",
+        pob_code_path: "",
+        pob_link: "",
+        pob_ehp_passed: true,
+        pob_ehp_ws1: [5000.0, 20000.0],
+        pob_ehp_ws2: [5000.0, 0.0 / 0.0],
+        stage_nums: [1i32, 9i32],
+        stage_statuses: [],
+        pob_ehp_status: "verified",
+    }
+    assert apply_keyed_ehp_updates(mut results, exp_nan_and_camp)
+    assert results.stages[0].pob_ehp_ws1 == 0.0
+    assert results.stages[0].pob_ehp_status == ""
+    assert results.stages[1].pob_ehp_ws1 == 0.0
+    assert results.stages[1].pob_ehp_ws2 == 0.0
+    assert results.stages[1].pob_ehp_status == "failed"
+}
+
+test "W14B-05 write_results_json_atomic_cli preserves LoadedResults envelope and cleans up temp files" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let dir = std.path.join(base_tmp, "sebbuild_w14b05_atomic_test")
+        let _ = try {
+            std.sys.Fs.remove_tree(dir)?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        std.sys.Fs.make_dir_all(dir)?
+        defer {
+            let _ = try {
+                std.sys.Fs.remove_tree(dir)?
+                true
+            } catch {
+                std.sys.IoError { .. } => false,
+            }
+        }
+
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let s9 = make_minimal_stage(9i32, "Late", "Duelist")
+        s9.pob_ehp_ws1 = 18500.0
+        s9.pob_ehp_ws2 = 17500.0
+        s9.pob_ehp_status = "verified"
+        let s10 = make_minimal_stage(10i32, "Chase", "Duelist")
+        s10.pob_ehp_ws1 = 24000.0
+        s10.pob_ehp_ws2 = 23000.0
+        s10.pob_ehp_status = "verified"
+        let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+        stages.push(s9)
+        stages.push(s10)
+        let results = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+            build_id: "maa_sword",
+            display_name: "Master at Arms Sword",
+            class_name: "Duelist",
+            tree_root: spec.tree_root,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: stages,
+        }
+        let ex9 = sebbuild.poe_opt_io.StageExtraMeta {
+            optimality_audit: .None,
+            search_metadata: sebbuild.poe_opt_io.StageSearchMeta {
+                mode: "full",
+                seed: 42i64,
+                elapsed_s: 1.5,
+                selected_armour_archetype: "ev_es",
+                ws_point_cap: 24i32,
+                respec_from_prev: 0i32,
+            },
+            pob2_version: "1.0.9-test-keep",
+            violations: [],
+            flashy_score: 7.5,
+            flashy_effects: ["nova_burst"],
+            pob_ehp_verified: .Some(sebbuild.poe_opt_io.StagePobEhpVerified {
+                ws1: 18500.0,
+                ws2: 17500.0,
+                min: 17500.0,
+                passed: true,
+            }),
+        }
+        let ex10 = sebbuild.poe_opt_io.StageExtraMeta {
+            optimality_audit: .None,
+            search_metadata: sebbuild.poe_opt_io.StageSearchMeta {
+                mode: "full",
+                seed: 99i64,
+                elapsed_s: 2.5,
+                selected_armour_archetype: "ev_es",
+                ws_point_cap: 24i32,
+                respec_from_prev: 3i32,
+            },
+            pob2_version: "1.0.9-test-chase",
+            violations: [],
+            flashy_score: 9.0,
+            flashy_effects: ["blood_explode"],
+            pob_ehp_verified: .Some(sebbuild.poe_opt_io.StagePobEhpVerified {
+                ws1: 24000.0,
+                ws2: 23000.0,
+                min: 23000.0,
+                passed: true,
+            }),
+        }
+        let extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        extras.push(ex9)
+        extras.push(ex10)
+        let loaded = sebbuild.poe_opt_io.LoadedResults {
+            results: results,
+            allowed_ascendancies: spec.allowed_ascendancies.clone(),
+            allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+            dual_wield_allowed: spec.dual_wield_allowed,
+            default_armour_archetypes: ["ev_es"],
+            locale: "zh_tw",
+            export_locale: "zh_tw",
+            results_path: "orig.json",
+            export_dir: "orig_dir",
+            build_dir: spec.build_dir.clone(),
+            config_mode: "full",
+            stage_specs: spec.stages.clone(),
+            stage_extras: extras,
+            pob_ehp_verification: .Some(sebbuild.poe_opt_io.PobEhpVerificationMeta {
+                gameplay_sha256: "deadbeef1234",
+                pob2_version: "1.0.9-envelope",
+                ehp_unlucky_worst_of: 2i32,
+                enemy_profile: "pinnacle",
+                late_min_inclusive: 15000.0,
+                chase_min_strict: 20000.0,
+                late_ehp: 17500.0,
+                chase_ehp: 23000.0,
+                has_thresholds: true,
+                has_unrounded_total_ehp: true,
+            }),
+        }
+
+        // Invalidate stage 10 via apply_keyed_ehp_updates_loaded; stage 9 stays intact!
+        let exp_fail_10 = sebbuild.poe_export.ExportSummary {
+            output_dir: dir.clone(),
+            build_files: [],
+            pob_xml_path: "",
+            pob_code_path: "",
+            pob_link: "",
+            pob_ehp_passed: false,
+            pob_ehp_ws1: [25000.0],
+            pob_ehp_ws2: [0.0],
+            stage_nums: [10i32],
+            stage_statuses: ["failed"],
+            pob_ehp_status: "failed",
+        }
+        assert apply_keyed_ehp_updates_loaded(mut loaded, exp_fail_10)
+        assert loaded.stage_extras[0].pob_ehp_verified is .Some(_)
+        assert loaded.stage_extras[1].pob_ehp_verified is .None
+
+        let dest = std.path.join(dir, "results.json")
+        assert write_results_json_atomic_cli(dest, loaded) is .Ok(())
+        let entries = std.sys.Fs.list(dir)?
+        assert entries.len() == 1u64
+        assert entries[0].name == "results.json"
+
+        let text = std.sys.Fs.read_text(dest)?
+        assert text.contains("deadbeef1234")
+        assert text.contains("1.0.9-envelope")
+        assert text.contains("1.0.9-test-keep")
+        assert text.contains("1.0.9-test-chase")
+        assert text.contains("nova_burst")
+        assert text.contains("blood_explode")
+        let rt = sebbuild.poe_opt_io.load_results_file_raw(dest)?
+        assert rt.results.stages.len() == 2u64
+        assert rt.results.stages[0].pob_ehp_status == "verified"
+        assert rt.results.stages[1].pob_ehp_status == "failed"
+        assert rt.results.stages[1].pob_ehp_ws1 == 0.0
+        assert rt.results.stages[1].pob_ehp_ws2 == 0.0
+        assert rt.stage_extras[0].pob_ehp_verified is .Some(_)
+        assert rt.stage_extras[1].pob_ehp_verified is .None
+
+        // Missing parent directory fails cleanly and propagates error
+        let bad_dest = std.path.join(dir, "no_such_dir/results.json")
+        assert write_results_json_atomic_cli(bad_dest, loaded) is .Err(_)
+    }
+}
+
+test "W14B-05 format_opt_outcome_text reports SKIPPED, PASS, and FAIL" {
+    let dummy_res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "chayula_dagger",
+        display_name: "Chayula Dagger",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [],
+    }
+    let out_pass = sebbuild.poe_optimizer.BuildOptOutcome {
+        build_id: "chayula_dagger",
+        results: dummy_res.clone(),
+        stage_outcomes: [],
+        results_json_path: "r.json",
+        export_dir: "out",
+        export_summary: .None,
+        audit_report: .None,
+        pob_ehp_passed: true,
+        total_elapsed_ms: 10u64,
+    }
+    let out_fail = out_pass.clone()
+    out_fail.pob_ehp_passed = false
+
+    assert format_opt_outcome_text(out_pass, true).contains("  pob_ehp: SKIPPED\n")
+    assert format_opt_outcome_text(out_fail, true).contains("  pob_ehp: SKIPPED\n")
+    assert format_opt_outcome_text(out_pass, false).contains("  pob_ehp: PASS\n")
+    assert format_opt_outcome_text(out_fail, false).contains("  pob_ehp: FAIL\n")
+}
