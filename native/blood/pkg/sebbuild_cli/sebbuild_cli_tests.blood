@@ -1648,3 +1648,213 @@ test "W15B-05 non-fast partial optimize and export reject SEBBUILD_SCRATCH_DIR i
         assert validate_partial_export_output_paths_with_scratch(root, ["chayula_dagger"], ua_exp, .Some("builds_safe/scratch")) is .Ok(())
     }
 }
+
+test "W17B-05 partial multi-target export rejects symlinked per-target pob2 dir into builds/" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let root_abs = std.sys.Fs.resolve(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => {
+                assert false
+                return ()
+            },
+        }
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w17b05_multi_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let base_dir = tmp.path()
+        let target_dir = std.path.join(base_dir, spec.build_id)
+        std.sys.Fs.make_dir_all(target_dir)?
+        let linked_pob2 = std.path.join(target_dir, "pob2")
+        std.sys.Fs.symlink(std.path.join(root_abs, "builds/chayula_dagger_en/pob2"), linked_pob2)?
+
+        // Direct guard helper rejects <base>/<build_id>/pob2 -> builds/...
+        let res_in_target = std.path.join(target_dir, spec.pob_stem)
+        match validate_resolved_partial_output_dir(root, target_dir, res_in_target) {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("--out-dir/pob2")
+                assert msg.contains("protected builds/")
+            },
+        }
+
+        // End-to-end `unified all --export-only` with an already-partial snapshot and no --stages
+        // validates `<base>/<build_id>` rather than `<base>`.
+        let s10 = make_minimal_stage(10i32, "Chase", spec.class_name)
+        let partial_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+            build_id: spec.build_id.clone(),
+            display_name: spec.display_name.clone(),
+            class_name: spec.class_name.clone(),
+            tree_root: spec.tree_root,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [s10],
+        }
+        let loaded = sebbuild.poe_opt_io.LoadedResults {
+            results: partial_res,
+            allowed_ascendancies: spec.allowed_ascendancies.clone(),
+            allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+            dual_wield_allowed: spec.dual_wield_allowed,
+            default_armour_archetypes: ["ev_es"],
+            locale: "en",
+            export_locale: "en",
+            results_path: res_in_target.clone(),
+            export_dir: target_dir.clone(),
+            build_dir: spec.build_dir.clone(),
+            config_mode: "fast",
+            stage_specs: spec.stages.clone(),
+            stage_extras: Vec.new<sebbuild.poe_opt_io.StageExtraMeta>(),
+            pob_ehp_verification: .None,
+        }
+        assert write_results_json_atomic_cli(res_in_target, loaded) is .Ok(())
+
+        let ua_all = UnifiedArgs {
+            target: "all",
+            stage_tokens: [],
+            out_dir: .Some(base_dir.clone()),
+            fast: false,
+            no_upload: true,
+            skip_pob_ehp: true,
+            export_only: true,
+        }
+        let r_multi = run_unified_export_only_ex(root, ua_all, false)
+        assert r_multi.exit_code == 2u8
+        assert r_multi.stderr.contains("--out-dir/pob2")
+        assert r_multi.stderr.contains("protected builds/")
+    }
+}
+
+test "W17B-05 default HOME-derived scratch path rejects symlinks into protected dirs and repo root" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let root_abs = std.sys.Fs.resolve(root)?
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w17b05_home_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let fake_home = tmp.path()
+        let scratch_parent = std.path.join(fake_home, "scratch/SebBuildPOE2")
+        std.sys.Fs.make_dir_all(scratch_parent)?
+        let default_scratch = std.path.join(scratch_parent, "pob-ehp")
+        let safe_out = std.path.join(fake_home, "safe_out")
+
+        let env_map = std.sys.EnvMap.from([("HOME", fake_home.clone())])?
+        let ua_fast = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(safe_out.clone()),
+            fast: true,
+            no_upload: true,
+            skip_pob_ehp: true,
+        }
+
+        // Symlink default HOME scratch into builds/
+        std.sys.Fs.symlink(std.path.join(root_abs, "builds/chayula_dagger_en"), default_scratch)?
+        let r_builds = provide { std.sys.Env.Fixed(env_map.clone()) } {
+            validate_effective_scratch_dir_outside_builds(root, "partial --export-only")
+        }
+        match r_builds {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("SEBBUILD_SCRATCH_DIR")
+                assert msg.contains("protected builds/")
+            },
+        }
+        let r_fast_builds = provide { std.sys.Env.Fixed(env_map.clone()) } {
+            validate_fast_output_paths(root, ["chayula_dagger"], ua_fast)
+        }
+        match r_fast_builds {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected builds/"),
+        }
+
+        // Symlink default HOME scratch into data/
+        std.sys.Fs.remove(default_scratch)?
+        std.sys.Fs.symlink(std.path.join(root_abs, "data"), default_scratch)?
+        let r_data = provide { std.sys.Env.Fixed(env_map.clone()) } {
+            validate_effective_scratch_dir_outside_builds(root, "partial --export-only")
+        }
+        match r_data {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected data/"),
+        }
+
+        // Symlink default HOME scratch into docs/
+        std.sys.Fs.remove(default_scratch)?
+        std.sys.Fs.symlink(std.path.join(root_abs, "docs"), default_scratch)?
+        let r_docs = provide { std.sys.Env.Fixed(env_map.clone()) } {
+            validate_effective_scratch_dir_outside_builds(root, "partial --export-only")
+        }
+        match r_docs {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected docs/"),
+        }
+
+        // Symlink default HOME scratch to repo root itself
+        std.sys.Fs.remove(default_scratch)?
+        std.sys.Fs.symlink(root_abs, default_scratch)?
+        let r_root = provide { std.sys.Env.Fixed(env_map.clone()) } {
+            validate_effective_scratch_dir_outside_builds(root, "partial --export-only")
+        }
+        match r_root {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected repo root"),
+        }
+
+        // Real directory outside protected dirs passes
+        std.sys.Fs.remove(default_scratch)?
+        std.sys.Fs.make_dir_all(default_scratch)?
+        let r_ok = provide { std.sys.Env.Fixed(env_map) } {
+            validate_effective_scratch_dir_outside_builds(root, "partial --export-only")
+        }
+        assert r_ok is .Ok(())
+    }
+}
+
+test "W17B-05 standalone audit reports stages_audited=2 for 2-stage partial manifest over 10-stage snapshot" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let full_res_path = std.path.join(root, "builds/chayula_dagger_en/chayula_dagger_unified_results.json")
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w17b05_manifest_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let part_dir = tmp.path()
+        let manifest_path = std.path.join(part_dir, "manifest.json")
+
+        // Valid 2-stage partial manifest over the full 10-stage snapshot without --stages
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
+        )?
+        let r_partial = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only",
+            "--out-dir", part_dir.clone(),
+            "--results-json", full_res_path.clone(),
+            "--json",
+        ]).view_of())
+        assert r_partial.stdout.contains("\"build_id\":\"chayula_dagger\"")
+        assert r_partial.stdout.contains("\"stages_audited\":2")
+
+        // Explicit --stages 9 overrides manifest count with requested stage count (1)
+        let r_single = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only", "--stages", "9",
+            "--out-dir", part_dir.clone(),
+            "--results-json", full_res_path.clone(),
+            "--json",
+        ]).view_of())
+        assert r_single.stdout.contains("\"stages_audited\":1")
+
+        // Non-partial manifest continues reporting all 10 stages
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":false}"),
+        )?
+        let r_non_partial = dispatch_cli(make_args([
+            "--repo-root", root,
+            "unified", "chayula_dagger", "--audit-only",
+            "--out-dir", part_dir,
+            "--results-json", full_res_path,
+            "--json",
+        ]).view_of())
+        assert r_non_partial.stdout.contains("\"stages_audited\":10")
+    }
+}
