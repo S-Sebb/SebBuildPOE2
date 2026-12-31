@@ -163,6 +163,7 @@ priv fn build_report(
         archon_uptime: st.archon_active_s / dur_s,
         banner_uptime: st.wb_active_s / dur_s,
         defiance_banner_uptime: st.defiance_banner_active_s / dur_s,
+        drb_uptime: st.drb_active_s / dur_s,
         fmark_uptime: st.fmark_active_s / dur_s,
         frenzy_uptime: st.frenzy_uptime_s / dur_s,
         max_rage_reached: st.max_rage_reached,
@@ -220,16 +221,17 @@ priv fn advance_idle_step(
     }
     let idle_active_w: i32 = if st.withers_len > 10i32 { 10i32 } else { st.withers_len }
     let idle_wither_dot: f64 = 1.0 + 0.05 * idle_active_w.to_f64() * (1.0 + cfg.wither_mag_inc / 100.0)
-    let idle_weak_m: f64 = if st.util.weakness_rem > 0.0 {
-        1.0 + std.f64.max(0.0, st.util.skewer_weakness_pct) / 100.0
+    let idle_weak_m: f64 = if st.util.weakness_rem > 0.0 { 1.20 } else { 1.0 }
+    let idle_dot_taken_base: f64 = if hit.enemy_dot_taken_mult != 1.0 {
+        std.f64.max(1e-6, hit.enemy_dot_taken_mult)
     } else {
-        1.0
+        std.f64.max(1e-6, hit.enemy_taken_mult)
     }
-    let idle_enemy_taken: f64 = std.f64.max(1e-6, hit.enemy_taken_mult) * idle_weak_m
+    let idle_dot_taken: f64 = idle_dot_taken_base * idle_weak_m
     let idle_b_dps: f64 = 0.0
     if !no_dot {
         let idle_ow_b: f64 = if has_u32(fl, HIT_FLAG_OPEN_WOUND) && idle_prev_bl_dps > 0.0 { 0.15 } else { 0.0 }
-        let idle_bl_t: f64 = std.f64.max(0.0, idle_enemy_taken + idle_ow_b + std.f64.max(0.0, idle_wither_dot - 1.0))
+        let idle_bl_t: f64 = std.f64.max(0.0, idle_dot_taken + idle_ow_b + std.f64.max(0.0, idle_wither_dot - 1.0))
         idle_b_dps = idle_prev_bl_dps * idle_bl_t
         if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until {
             idle_b_dps = idle_b_dps + cfg.wc_blood_dps * idle_wither_dot
@@ -283,6 +285,7 @@ priv fn advance_idle_step(
     if t < st.util.archon_until { st.archon_active_s = st.archon_active_s + idle_dt }
     if t < st.util.wb_until { st.wb_active_s = st.wb_active_s + idle_dt }
     if t < st.util.db_until { st.defiance_banner_active_s = st.defiance_banner_active_s + idle_dt }
+    if t < st.util.drb_until { st.drb_active_s = st.drb_active_s + idle_dt }
     if t < st.util.fmark_buff_until { st.fmark_active_s = st.fmark_active_s + idle_dt }
     if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
         st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * idle_dt)
@@ -328,6 +331,15 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         let t: f64 = st.t
+        // Periodic boss dodge/reposition (resets Stoicism & Dauntless stationary timer).
+        if is_boss && cfg.boss_reposition_interval_s > 0.0 && st.next_boss_reposition_t > 0.0 && t >= st.next_boss_reposition_t - 1e-9 {
+            let rep_dur: f64 = std.f64.max(0.05, cfg.boss_reposition_dur_s)
+            let rep_dt: f64 = std.f64.min(rep_dur, cfg.dur_s - t)
+            let rep_hit = hit_fn(ctx, st, t, st.util.ambush_pending)
+            st.next_boss_reposition_t = t + rep_dt + cfg.boss_reposition_interval_s
+            advance_idle_step(mut st, cfg, mut session, rep_hit, rep_dt, true)
+            continue
+        }
         // Expire Storm Lord Electrocution-derived Shock BEFORE evaluating the next hit
         // so the first attack after expiry never receives stale Shock damage.
         if st.electrocute_shock_val > 0.0 && t >= st.electrocute_until - 1e-9 {
@@ -336,13 +348,51 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.active_shock_val = 0.0
             }
         }
-        // Prune expired Wither stacks & Jagged Edge shards BEFORE evaluating the next hit
-        // so the first hit after expiry never sees stale stacks/shards.
+        // Prune expired Wither stacks, Jagged Edge shards, and Shadow Assault CW stacks
+        // BEFORE evaluating the next hit so the first hit after expiry never sees stale stacks.
         if st.withers_len > 0i32 {
             prune_withers(mut st, t)
         }
         if st.je_shards_len > 0i32 {
             prune_jagged_shards(mut st, t)
+        }
+        if st.sa_cw_len > 0i32 {
+            prune_sa_crit_weakness(mut st, t)
+        }
+        // Into the Breach / Lucid Dreaming Purple Flames (+ Remnant Resonance per-remnant delay & additive effect)
+        // Updated BEFORE hit_fn so the attack at timestamp t sees up-to-date flame stacks.
+        if cfg.has_into_the_breach {
+            let rate_p: f64 = cfg.itb_spawn_rate_s * cfg.itb_purple_frac * cfg.itb_pickup_frac
+            let flame_dur: f64 = if cfg.itb_purple_buff_dur_s > 0.0 { cfg.itb_purple_buff_dur_s } else { 8.0 }
+            if cfg.remnant_delay_s > 0.0 {
+                let step_dt_p: f64 = std.f64.max(0.0, t - st.itb_purple_last_t)
+                st.itb_purple_last_t = t
+                if rate_p > 0.0 && step_dt_p > 0.0 {
+                    st.itb_remnant_acc = st.itb_remnant_acc + rate_p * step_dt_p
+                    while st.itb_remnant_acc >= 1.0 - 1e-9 {
+                        record_remnant_collected(mut st, t)
+                        st.itb_remnant_acc = std.f64.max(0.0, st.itb_remnant_acc - 1.0)
+                    }
+                }
+                let act_cnt: i32 = count_active_remnants(st, cfg, t)
+                let eff_p: f64 = std.f64.min(10.0, act_cnt.to_f64())
+                let bonus_pct: f64 = compute_remnant_bonus_inc_eff_pct(st, cfg, t)
+                st.remnant_bonus_inc_eff_pct = bonus_pct
+                st.remnant_effect_mult = 1.0 + bonus_pct / 100.0
+                st.step_eff_purple = eff_p
+                st.purple_flames = eff_p
+            } else {
+                let eff_p: f64 = std.f64.min(10.0, rate_p * std.f64.min(t, flame_dur))
+                let bonus_pct: f64 = compute_remnant_bonus_inc_eff_pct(st, cfg, t)
+                st.remnant_bonus_inc_eff_pct = bonus_pct
+                st.remnant_effect_mult = 1.0 + bonus_pct / 100.0
+                st.step_eff_purple = eff_p
+                st.purple_flames = eff_p
+            }
+        } else if cfg.remnant_inc_effect_pct > 0.0 {
+            let bonus_pct: f64 = compute_remnant_bonus_inc_eff_pct(st, cfg, t)
+            st.remnant_bonus_inc_eff_pct = bonus_pct
+            st.remnant_effect_mult = 1.0 + bonus_pct / 100.0
         }
         // Expire stale Sacrificial Flames and acquire current hit's flame BEFORE hit_fn
         // so evaluator.blood passes extra_fire_pct = 12 * flames BEFORE Pure Brutality & mitigation!
@@ -366,6 +416,9 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         let is_ambush: bool = st.util.ambush_pending
         let hit: HitEvalOutput = hit_fn(ctx, st, t, is_ambush)
+        if hit.heavy_stun_proc {
+            notify_heavy_stun(mut st)
+        }
         let fl: u32 = hit.flags
         let is_attack: bool = has_u32(fl, HIT_FLAG_ATTACK)
         let is_herald: bool = has_u32(fl, HIT_FLAG_HERALD)
@@ -646,6 +699,16 @@ pub fn simulate_timeline_with_ctx<C>(
                 spawn_shade(mut st, cfg.sa_shade_dur_s, cfg.sa_shade_limit, cfg.shade_exp_hit_dmg)
                 shade_dashes = st.shades_len
             }
+            if shade_dashes > 0i32 && cfg.sa_shade_crit_weakness_on_hit > 0.0 {
+                let cw_per_hit: f64 = std.f64.max(0.0, cfg.sa_shade_crit_weakness_on_hit)
+                let cw_p_hit: f64 = std.f64.clamp(hit.hit_chance, 0.0, 1.0)
+                st.sa_cw_acc = st.sa_cw_acc + shade_dashes.to_f64() * dw_w * cw_p_hit * cw_per_hit
+                let add_cw: i32 = std.f64.floor(st.sa_cw_acc + 1e-9).to_i32()
+                if add_cw > 0i32 {
+                    st.sa_cw_acc = std.f64.max(0.0, st.sa_cw_acc - add_cw.to_f64())
+                    push_sa_crit_weakness(mut st, t + 8.0, add_cw)
+                }
+            }
             st_dmg = h_tot * (strike_hits + shade_dashes.to_f64() * cfg.sa_rat * dw_w) * frac
             let sa_nh: i32 = round_pos_half_even(strike_hits + shade_dashes.to_f64() * dw_w)
             eff_n_hits = if sa_nh > 1i32 { sa_nh } else { 1i32 }
@@ -653,47 +716,8 @@ pub fn simulate_timeline_with_ctx<C>(
             st_dmg = st_dmg * (4.0 / 3.0)
         }
 
-        // Active Skewer Weakness multiplier (`Skewer.txt:44-52`: 8% normal / 16% Heavy Stun)
-        let weakness_mult: f64 = if st.util.weakness_rem > 0.0 {
-            1.0 + std.f64.max(0.0, st.util.skewer_weakness_pct) / 100.0
-        } else {
-            1.0
-        }
-
-        // Into the Breach / Lucid Dreaming Purple Flames (+ Remnant Resonance per-remnant delay & additive effect)
-        if cfg.has_into_the_breach {
-            let rate_p: f64 = cfg.itb_spawn_rate_s * cfg.itb_purple_frac * cfg.itb_pickup_frac
-            let flame_dur: f64 = if cfg.itb_purple_buff_dur_s > 0.0 { cfg.itb_purple_buff_dur_s } else { 8.0 }
-            if cfg.remnant_delay_s > 0.0 {
-                let step_dt_p: f64 = std.f64.max(0.0, t - st.itb_purple_last_t)
-                st.itb_purple_last_t = t
-                if rate_p > 0.0 && step_dt_p > 0.0 {
-                    st.itb_remnant_acc = st.itb_remnant_acc + rate_p * step_dt_p
-                    while st.itb_remnant_acc >= 1.0 - 1e-9 {
-                        record_remnant_collected(mut st, t)
-                        st.itb_remnant_acc = std.f64.max(0.0, st.itb_remnant_acc - 1.0)
-                    }
-                }
-                let act_cnt: i32 = count_active_remnants(st, cfg, t)
-                let eff_p: f64 = std.f64.min(10.0, act_cnt.to_f64())
-                let bonus_pct: f64 = compute_remnant_bonus_inc_eff_pct(st, cfg, t)
-                st.remnant_bonus_inc_eff_pct = bonus_pct
-                st.remnant_effect_mult = 1.0 + bonus_pct / 100.0
-                st.step_eff_purple = eff_p
-                st.purple_flames = eff_p
-            } else {
-                let eff_p: f64 = std.f64.min(10.0, rate_p * std.f64.min(t, flame_dur))
-                let bonus_pct: f64 = compute_remnant_bonus_inc_eff_pct(st, cfg, t)
-                st.remnant_bonus_inc_eff_pct = bonus_pct
-                st.remnant_effect_mult = 1.0 + bonus_pct / 100.0
-                st.step_eff_purple = eff_p
-                st.purple_flames = eff_p
-            }
-        } else if cfg.remnant_inc_effect_pct > 0.0 {
-            let bonus_pct: f64 = compute_remnant_bonus_inc_eff_pct(st, cfg, t)
-            st.remnant_bonus_inc_eff_pct = bonus_pct
-            st.remnant_effect_mult = 1.0 + bonus_pct / 100.0
-        }
+        // Active Skewer Weakness multiplier (`Keywords.txt:3747-3758`: 20% more damage while open)
+        let weakness_mult: f64 = if st.util.weakness_rem > 0.0 { 1.20 } else { 1.0 }
 
         // Clear/Expedition coverage (W19 FIX: `poisoned_extra_chains_eff` uses `hit.eff_gem_lv`!)
         let cycle_dmg: f64 = if !is_boss {
@@ -764,6 +788,9 @@ pub fn simulate_timeline_with_ctx<C>(
         if weakness_mult != 1.0 && cycle_dmg > 0.0 {
             cycle_dmg = cycle_dmg * weakness_mult
             st.util.weakness_rem = std.f64.max(0.0, st.util.weakness_rem - cycle_dmg)
+            if st.util.weakness_rem <= 0.0 {
+                st.util.weakness_immune = true
+            }
         }
 
         let prev_total_dmg: f64 = st.total_direct_dmg + st.total_bleed_dmg + st.total_non_ailment_dot_dmg
@@ -828,35 +855,39 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         let enemy_taken_mult: f64 = std.f64.max(1e-6, hit.enemy_taken_mult) * weakness_mult
+        let shared_dot_taken: f64 = if hit.enemy_dot_taken_mult != 1.0 {
+            std.f64.max(1e-6, hit.enemy_dot_taken_mult) * weakness_mult
+        } else {
+            enemy_taken_mult
+        }
         let am_immob_m: f64 = if st.util.am_marked_until >= t - 1e-9 && st.util.am_immob_buildup_inc > 0.0 {
             1.0 + st.util.am_immob_buildup_inc / 100.0
         } else {
             1.0
         }
-        // Ignite magnitude uses pre-mitigation Fire damage with DoT Fire res (NEVER hit penetration).
-        // Fall back to post_fire only when pre_fire <= 0.0 for legacy tests that omit pre_fire.
+        // Ignite magnitude uses pre-mitigation Fire (+ Chaos when Weaving Fire / Threads of Chaos Fire is active)
+        // mitigated ONCE by DoT Fire resistance (NEVER hit penetration).
+        // Fall back to post-mitigation ail_f only when neither pre_mit_* nor pre_* contributes.
+        let chaos_contributes_ign: bool = (toc_e & ELE_BIT_FIRE) != 0u8
+        let ign_pre_fire: f64 = if hit.pre_mit_fire > 0.0 { hit.pre_mit_fire * dmg_scale } else { eff_pre_fire }
+        let ign_pre_chaos: f64 = if hit.pre_mit_chaos > 0.0 { hit.pre_mit_chaos * dmg_scale } else { eff_pre_chaos }
         let ign_f: f64 = if !can_ele_ail {
             0.0
-        } else if eff_pre_fire > 0.0 {
+        } else if ign_pre_fire > 0.0 || (chaos_contributes_ign && ign_pre_chaos > 0.0) {
             let ign_fire_res_m: f64 = std.f64.max(0.0, 1.0 - cfg.enemy_fire_res)
-            (eff_pre_fire * hit.crit_mult * hit.hit_chance * ign_fire_res_m / echo_div)
-                + (if (toc_e & ELE_BIT_FIRE) != 0u8 { sh_pch } else { 0.0 })
+            let ign_pre_sum: f64 = ign_pre_fire + (if chaos_contributes_ign { ign_pre_chaos } else { 0.0 })
+            ign_pre_sum * hit.crit_mult * hit.hit_chance * ign_fire_res_m / echo_div
         } else {
             ail_f
         }
         let do_ign: i32 = 0i32
         let ign_dur: f64 = 0.0
         let ign_coeff: f64 = 0.0
-        let ign_dot_taken: f64 = if hit.enemy_dot_taken_mult != 1.0 {
-            std.f64.max(1e-6, hit.enemy_dot_taken_mult)
-        } else {
-            enemy_taken_mult
-        }
         if !no_dot && can_ignite && ign_f > 0.0 {
             do_ign = 1i32
             let ign_fast_m: f64 = std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0)
             ign_dur = (5.0 / ign_fast_m) * cfg.yoke_dur_mult
-            let ign_ws: f64 = std.f64.max(0.0, ign_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
+            let ign_ws: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
             ign_coeff = 0.20 * ign_f * ign_ws * hit.more_ignite_mag * hit.more_ailment_mag * ign_fast_m
         }
 
@@ -866,7 +897,7 @@ pub fn simulate_timeline_with_ctx<C>(
         if !no_dot && can_poison && hit.poison_chance > 0.0 {
             let pre_p_ch: f64 = (h_pre_p + eff_pre_chaos) * hit.crit_mult * hit.hit_chance
             if pre_p_ch > 0.0 {
-                let p_tm: f64 = std.f64.max(0.0, enemy_taken_mult + std.f64.max(0.0, wither_dot_mult - 1.0))
+                let p_tm: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
                 let p_fast: f64 = std.f64.max(0.1, 1.0 + hit.poison_faster_per_rage * std.f64.max(0.0, std.f64.floor(st.rage)))
                 let pd: f64 = 0.20 * pre_p_ch * hit.poison_res_mult * p_tm * hit.poison_mag_mult
                     * hit.more_ailment_mag * hit.poison_chance * p_fast
@@ -1013,6 +1044,48 @@ pub fn simulate_timeline_with_ctx<C>(
             life_leech_pct: hit.eff_ll_pct,
         }
         let q_post = session.step_full(ail_in, sus_in)
+
+        // Flush guaranteed Viper Strike Virulent Burst Poison (200% more magnitude) through CombatSession.
+        let vb_poison_inflicted: bool = false
+        if st.util.vs_burst_poison_pending_n > 0i32 && st.util.vs_burst_poison_pending_dps > 0.0 {
+            let vb_n: i32 = st.util.vs_burst_poison_pending_n
+            let vb_dur_base: f64 = st.util.vs_burst_poison_pending_dur
+            let vb_p_tm: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
+            let vb_p_fast: f64 = std.f64.max(0.1, 1.0 + hit.poison_faster_per_rage * std.f64.max(0.0, std.f64.floor(st.rage)))
+            let vb_dps: f64 = st.util.vs_burst_poison_pending_dps * vb_p_tm * vb_p_fast
+            let vb_dur: f64 = vb_dur_base / vb_p_fast
+            st.util.vs_burst_poison_pending_n = 0i32
+            st.util.vs_burst_poison_pending_dps = 0.0
+            st.util.vs_burst_poison_pending_dur = 0.0
+            if !no_dot && vb_dps > 0.0 && vb_dur > 0.0 {
+                vb_poison_inflicted = true
+                let vb_ail_in = sebbuild.combat_sim.CombatAilStepInC {
+                    t,
+                    do_ail_hit: 0i32,
+                    n_ail_hits: 0i32,
+                    ail_flags: 0i32,
+                    ail_source_skill_id: 0i32,
+                    ail_total_dmg: 0.0,
+                    ail_cold_dmg: 0.0,
+                    ail_fire_dmg: 0.0,
+                    ail_light_dmg: 0.0,
+                    ail_phys_pre_mit_dmg: 0.0,
+                    ail_p_hit_crit: 0.0,
+                    ail_ign_dur_ov: 0.0,
+                    ail_fbm_scale: 1.0,
+                    ail_shm_scale: 1.0,
+                    do_ignite: 0i32,
+                    do_poison: 1i32,
+                    ign_dur: 0.0,
+                    ign_coeff: 0.0,
+                    poison_n_hits: vb_n,
+                    poison_max_stacks: if hit.poison_max_stacks > 0i32 { hit.poison_max_stacks } else { 1i32 },
+                    poison_dur: vb_dur,
+                    poison_dps_1: vb_dps,
+                }
+                let _ = session.step_ail(vb_ail_in)
+            }
+        }
 
         let cur_sh_len: i32 = q_post.ail.shock_event_count
         let cur_frz_cnt: i32 = q_post.ail.freeze_count
@@ -1190,7 +1263,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let b_dps: f64 = 0.0
         if !no_dot {
             let ow_b: f64 = if has_u32(fl, HIT_FLAG_OPEN_WOUND) && cur_bl_dps > 0.0 { 0.15 } else { 0.0 }
-            let bl_t: f64 = std.f64.max(0.0, enemy_taken_mult + ow_b + std.f64.max(0.0, wither_dot_mult - 1.0))
+            let bl_t: f64 = std.f64.max(0.0, shared_dot_taken + ow_b + std.f64.max(0.0, wither_dot_mult - 1.0))
             b_dps = cur_bl_dps * bl_t
             if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until {
                 b_dps = b_dps + cfg.wc_blood_dps * wither_dot_mult
@@ -1293,6 +1366,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     strike_esc_step: if consumed_fc > 0i32 { 0.05 } else { 0.0 },
                     strike_count: if consumed_fc > 0i32 { charge_strikes } else { 0i32 },
                     hit_chance: std.f64.clamp(hit.hit_chance, 0.0, 1.0),
+                    phys_hit_dmg: if !no_damage && h_tot > 0.0 && h_pp > 0.0 { st_dmg * (h_pp / h_tot) } else { 0.0 },
                 },
             )
         }
@@ -1311,13 +1385,43 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
 
+        // Archon of Chayula Glory (`Archon_of_Chayula.txt:48-54`):
+        // triggers on dealing Chaos hit damage OR inflicting a Chaos DoT debuff (Poison),
+        // sharing a per-monster 0.5s gate without double-counting on the same attack.
+        let archon_chaos_hit: bool = h_pch > 0.0 && !no_damage
+        let archon_poi_inflicted: bool = (do_poi != 0i32 && poi_dps_1 > 0.0) || vb_poison_inflicted
+        if st.util.has_archon && !archon_on && t >= st.util.archon_rec_until
+            && t - st.last_archon_glory_t >= 0.5 - 1e-9
+            && (archon_chaos_hit || archon_poi_inflicted)
+        {
+            let p_hit_a: f64 = std.f64.clamp(hit.hit_chance, 0.0, 1.0)
+            let p_poi_a: f64 = if vb_poison_inflicted {
+                1.0
+            } else {
+                std.f64.clamp(hit.poison_chance, 0.0, 1.0)
+            }
+            let p_one_a: f64 = if archon_chaos_hit {
+                p_hit_a
+            } else if vb_poison_inflicted {
+                1.0
+            } else {
+                p_hit_a * p_poi_a
+            }
+            if p_one_a > 0.0 {
+                let p_ev_a: f64 = if eff_n_hits > 1i32 && p_one_a < 1.0 {
+                    1.0 - std.f64.pow(1.0 - p_one_a, eff_n_hits.to_f64())
+                } else {
+                    p_one_a
+                }
+                st.util.glory_archon = std.f64.min(100.0, st.util.glory_archon + cfg.monster_power * p_ev_a)
+                st.last_archon_glory_t = t
+            }
+        }
+
         // Periodic Glory ticks (0.5s) — Banners excluded (Attack Hits only per War_Banner.txt / Defiance_Banner.txt).
         if t - st.last_glory_t >= 0.5 - 1e-9 {
             let gg: f64 = if is_boss { 10.0 } else { 15.0 }
             if st.util.has_sb && t >= st.util.sb_until { st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + gg) }
-            if st.util.has_archon && h_pch > 0.0 && !archon_on && t >= st.util.archon_rec_until {
-                st.util.glory_archon = std.f64.min(100.0, st.util.glory_archon + cfg.monster_power)
-            }
             st.last_glory_t = t
         }
 
@@ -1325,6 +1429,7 @@ pub fn simulate_timeline_with_ctx<C>(
         if archon_on { st.archon_active_s = st.archon_active_s + dt }
         if banner_on { st.wb_active_s = st.wb_active_s + dt }
         if t < st.util.db_until { st.defiance_banner_active_s = st.defiance_banner_active_s + dt }
+        if t < st.util.drb_until { st.drb_active_s = st.drb_active_s + dt }
         if fmark_on { st.fmark_active_s = st.fmark_active_s + dt }
         if st.frenzy >= 1i32 { st.frenzy_uptime_s = st.frenzy_uptime_s + dt }
         st.breach_area = st.breach_area + st.step_eff_purple * dt

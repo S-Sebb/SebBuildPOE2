@@ -282,42 +282,64 @@ pub fn step_herald_effects_session(
     let active_poi_dps: f64 = q.active_poison_dps
     let total_dot_dps: f64 = b_dps + active_ign_dps + active_poi_dps
     let dot_dmg_dt: f64 = total_dot_dps * dt
-    st.mob_bl = std.f64.min(cfg.monster_base_life, st.mob_bl + b_dps * dt)
     if can_inflict_decay && hc.has_hoc {
         st.mob_decay = st.mob_decay + hc.hoc_decay_per_hit * n_hits.to_f64() * std.f64.clamp(step_flags.hit_chance, 0.0, 1.0)
     }
     st.mob_hp = st.mob_hp - (single_target_dmg + dot_dmg_dt)
     let hp_after_atk_dot: f64 = st.mob_hp
+    let bl_max_hp: f64 = if st.cur_target_max_life > 0.0 {
+        st.cur_target_max_life
+    } else if st.target_max_life > 0.0 {
+        st.target_max_life
+    } else {
+        std.f64.max(1.0, cfg.monster_base_life)
+    }
+    let bota_bl_add: f64 = if st.util.has_blood_of_arena && step_flags.phys_hit_dmg > 0.0 {
+        0.20 * step_flags.phys_hit_dmg
+    } else {
+        0.0
+    }
+    let missing_life: f64 = std.f64.clamp(bl_max_hp - std.f64.max(0.0, st.mob_hp), 0.0, bl_max_hp)
+    st.mob_bl = std.f64.min(missing_life, st.mob_bl + b_dps * dt + bota_bl_add)
 
-    // Herald of Thunder bolt expenditure: fires only on eligible non-Herald Attack Hits
+    // Herald of Thunder bolt expenditure: fires only per expected landed non-Herald Attack Hit
     // (Herald_of_Thunder.txt:19-24; explicitly omits FLAG_CAN_SHOCK).
     // Subtract bolt damage from pack HP; HoT-caused kills are NOT non-Herald Attack kills.
     if can_trigger_hoa && single_target_dmg > 0.0 && st.hot_bolts > 0i32 && hc.has_hot && hc.hot_total_dmg > 0.0 {
-        let bolts_fired: i32 = std.num.min(st.hot_bolts, std.num.max(1i32, n_hits))
-        let bolts_f: f64 = bolts_fired.to_f64()
-        let hot_dmg: f64 = bolts_f * hc.hot_total_dmg
-        let hot_light: f64 = bolts_f * hc.hot_light_dmg
-        st.total_herald_dmg = st.total_herald_dmg + hot_dmg
-        st.mob_hp = st.mob_hp - hot_dmg
-        st.activated_mask = st.activated_mask | ACT_HOT
-        let ht_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
-            | sebbuild.combat_sim.FLAG_CAN_FREEZE
-            | sebbuild.combat_sim.FLAG_CAN_IGNITE
-            | sebbuild.combat_sim.FLAG_CAN_BLEED
-            | sebbuild.combat_sim.FLAG_CAN_BLIND
-            | sebbuild.combat_sim.FLAG_CAN_UNBOUND_FURY
-            | sebbuild.combat_sim.FLAG_IS_PLAYER
-        let _ = apply_herald_ail_step_session(
-            mut session,
-            t,
-            ht_flags,
-            hot_dmg,
-            0.0,
-            0.0,
-            hot_light,
-            0.0,
-        )
-        st.hot_bolts = st.hot_bolts - bolts_fired
+        let hot_hit_ch: f64 = std.f64.clamp(step_flags.hit_chance, 0.0, 1.0)
+        st.hot_hit_acc = st.hot_hit_acc + std.num.max(1i32, n_hits).to_f64() * hot_hit_ch
+        let exp_landed: i32 = std.f64.floor(st.hot_hit_acc + 1e-9).to_i32()
+        let bolts_fired: i32 = std.num.min(st.hot_bolts, std.num.max(0i32, exp_landed))
+        if bolts_fired > 0i32 {
+            st.hot_hit_acc = std.f64.max(0.0, st.hot_hit_acc - bolts_fired.to_f64())
+            let bolts_f: f64 = bolts_fired.to_f64()
+            let hot_dmg: f64 = bolts_f * hc.hot_total_dmg
+            let hot_light: f64 = bolts_f * hc.hot_light_dmg
+            st.total_herald_dmg = st.total_herald_dmg + hot_dmg
+            st.mob_hp = st.mob_hp - hot_dmg
+            st.activated_mask = st.activated_mask | ACT_HOT
+            let ht_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
+                | sebbuild.combat_sim.FLAG_CAN_FREEZE
+                | sebbuild.combat_sim.FLAG_CAN_IGNITE
+                | sebbuild.combat_sim.FLAG_CAN_BLEED
+                | sebbuild.combat_sim.FLAG_CAN_BLIND
+                | sebbuild.combat_sim.FLAG_CAN_UNBOUND_FURY
+                | sebbuild.combat_sim.FLAG_IS_PLAYER
+            let _ = apply_herald_ail_step_session(
+                mut session,
+                t,
+                ht_flags,
+                hot_dmg,
+                0.0,
+                0.0,
+                hot_light,
+                0.0,
+            )
+            st.hot_bolts = st.hot_bolts - bolts_fired
+            if st.hot_bolts <= 0i32 {
+                st.hot_hit_acc = 0.0
+            }
+        }
     }
 
     let killed_now: bool = st.mob_hp <= 0.0
@@ -338,6 +360,13 @@ pub fn step_herald_effects_session(
         return
     }
     st.packs_killed = st.packs_killed + 1i32
+
+    // Blood of the Arena killing-blow life leech (Blood_of_the_Arena.txt:48):
+    // leech percentage of accumulated Blood Loss through the life-leech path.
+    if !cfg.chaos_inoculation && st.util.has_blood_of_arena && st.util.bota_leech_pct > 0.0 && st.mob_bl > 0.0 {
+        let bota_lp: f64 = std.f64.clamp(st.util.bota_leech_pct / 100.0, 0.0, 1.0)
+        session.ledger_hit(2i32, t, st.mob_bl, st.mob_bl, 0.0, true, bota_lp)
+    }
 
     // On-kill recovery / drain
     if cfg.life_on_kill_net > 0.0 {
@@ -602,6 +631,9 @@ pub fn step_herald_effects_session(
     st.util.am_marked_until = -1.0
     st.util.am_extra_acts_rem = 0i32
     st.util.am_cw_until = -1.0
+    st.sa_cw_len = 0i32
+    st.sa_cw_acc = 0.0
+    st.util.weakness_immune = false
     st.util.smark_target_until = -1.0
     st.util.smark_crit_acc = 0.0
     st.util.smark_uses_left = 0i32
@@ -619,6 +651,7 @@ pub fn step_herald_effects_session(
     st.last_war_banner_glory_t = -10.0
     st.last_def_banner_glory_t = -10.0
     st.last_dread_banner_glory_t = -10.0
+    st.last_archon_glory_t = -10.0
     st.last_pack_kill_t = t_death
     // Walking to the next pack breaks stationary state (e.g. Dauntless).
     st.stationary_s = 0.0

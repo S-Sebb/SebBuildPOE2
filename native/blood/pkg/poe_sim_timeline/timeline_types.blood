@@ -7,7 +7,7 @@ pub const MAX_IMPALES: u64 = 20u64
 pub const MAX_WITHERS: u64 = 16u64
 pub const MAX_CURSES: u64 = 8u64
 pub const MAX_WARCRIES: u64 = 8u64
-pub const MAX_CRIT_EVENTS: u64 = 64u64
+pub const MAX_CRIT_EVENTS: u64 = 128u64
 pub const MAX_WIND_BLADES: u64 = 16u64
 pub const MAX_BW_STORMS: u64 = 4u64
 pub const MAX_ARCHON_TORNS: u64 = 8u64
@@ -548,12 +548,15 @@ pub struct UtilitySkillState {
     pub skewer_own_hit_dmg: f64 = 0.0,
     pub skewer_own_mana_cost: f64 = 0.0,
     pub skewer_own_life_cost: f64 = 0.0,
+    pub skewer_dual_wield: bool = false,
+    pub weakness_immune: bool = false,
 
     // Archon of Chayula
     pub has_archon: bool,
     pub archon_dur_mult: f64,
     pub archon_rec_slower: f64,
     pub archon_cw_hit_dmg: f64,
+    pub archon_cw_hit_chance: f64 = 1.0,
     pub archon_less_effect: f64,
     pub archon_until: f64,
     pub archon_rec_until: f64,
@@ -619,6 +622,16 @@ pub struct UtilitySkillState {
     pub vs_burst_count: i32,
     pub vs_burst_left: i32,
     pub vs_burst_dmg: f64,
+    pub vs_burst_poison_dmg: f64 = 0.0,
+    pub vs_burst_poison_dur: f64 = 0.0,
+    pub vs_burst_poison_pending_dps: f64 = 0.0,
+    pub vs_burst_poison_pending_dur: f64 = 0.0,
+    pub vs_burst_poison_pending_n: i32 = 0i32,
+
+    // Blood of the Arena (Blood_of_the_Arena.txt:45-51; Keywords.txt:3915-3921)
+    // bota_leech_pct is in percentage points (e.g. 25.0..35.0 = 25%..35%).
+    pub has_blood_of_arena: bool = false,
+    pub bota_leech_pct: f64 = 0.0,
 
     pub has_seething_metal: bool,
     pub sm_dmg: f64,
@@ -991,6 +1004,9 @@ pub struct HitEvalOutput {
     pub can_electrocute: bool = false,
     pub shock_on_electrocute: bool = false,
     pub pre_fire: f64 = 0.0,
+    pub pre_mit_fire: f64 = 0.0,
+    pub pre_mit_chaos: f64 = 0.0,
+    pub heavy_stun_proc: bool = false,
     pub can_pin: bool = false,
     pub pin_proc: bool = false,
     pub pin_buildup: f64 = 0.0,
@@ -1133,6 +1149,7 @@ pub struct TimelineConfig {
     pub sa_shade_dur_s: f64 = 6.0,
     pub sa_double_final: bool = false,
     pub sa_dw_w: f64 = 1.0,
+    pub sa_shade_crit_weakness_on_hit: f64 = 0.0,
     pub has_into_the_breach: bool = false,
     pub itb_spawn_rate_s: f64 = 1.0330578512396695,
     pub itb_pickup_frac: f64 = 0.47058823529411764,
@@ -1170,6 +1187,9 @@ pub struct TimelineConfig {
     // Wave-18A parity fields (defaulted for backward compatibility)
     pub gemling_alt_quality: bool = false,
     pub clear_target_life: f64 = 0.0,
+    // Round-15 boss dodge/reposition (0.0 disables, preserving deterministic unit tests)
+    pub boss_reposition_interval_s: f64 = 0.0,
+    pub boss_reposition_dur_s: f64 = 0.35,
 }
 
 pub struct TimelineState {
@@ -1228,6 +1248,7 @@ pub struct TimelineState {
 
     pub hot_bolts: i32,
     pub hot_bolt_acc: f64 = 0.0,
+    pub hot_hit_acc: f64 = 0.0,
     pub impales_inflicted: i32,
     pub impales_extracted: i32,
 
@@ -1248,6 +1269,7 @@ pub struct TimelineState {
     pub archon_active_s: f64,
     pub wb_active_s: f64,
     pub defiance_banner_active_s: f64 = 0.0,
+    pub drb_active_s: f64 = 0.0,
     pub fmark_active_s: f64,
     pub frenzy_uptime_s: f64,
     pub shocked_ground_uptime_s: f64,
@@ -1258,7 +1280,7 @@ pub struct TimelineState {
     pub last_crit_t: f64,
     pub crit_head: u64,
     pub crit_len: u64,
-    pub crit_events: [CritProbEvent; 64],
+    pub crit_events: [CritProbEvent; 128],
 
     // Rising Tempest recent elemental skill timestamps (fire, cold, light)
     pub recent_ele_t: [f64; 3],
@@ -1299,11 +1321,17 @@ pub struct TimelineState {
     pub last_war_banner_glory_t: f64 = -10.0,
     pub last_def_banner_glory_t: f64 = -10.0,
     pub last_dread_banner_glory_t: f64 = -10.0,
+    pub last_archon_glory_t: f64 = -10.0,
     pub target_max_life: f64 = 0.0,
     pub cur_target_max_life: f64 = 0.0,
     pub remnant_bonus_inc_eff_pct: f64 = 0.0,
     pub itb_remnant_acc: f64 = 0.0,
     pub itb_purple_last_t: f64 = 0.0,
+    // Round-15 runtime state (defaulted for backward compatibility)
+    pub sa_cw_len: i32 = 0i32,
+    pub sa_cw_exp: [f64; 10] = [-1.0; 10],
+    pub sa_cw_acc: f64 = 0.0,
+    pub next_boss_reposition_t: f64 = -1.0,
 }
 
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
@@ -1379,7 +1407,7 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
         last_crit_t: -100.0,
         crit_head: 0u64,
         crit_len: 0u64,
-        crit_events: [CritProbEvent { t: -100.0, q_no_crit: 1.0 }; 64],
+        crit_events: [CritProbEvent { t: -100.0, q_no_crit: 1.0 }; 128],
         recent_ele_t: [-100.0, -100.0, -100.0],
         shades_len: 0i32,
         shades: [ActiveShade { remaining_s: 0.0, is_demon: false }; 16],
@@ -1395,6 +1423,11 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
         dw_combo_idx: 0i32,
         sa_combo_idx: 0i32,
         purple_flames: 0.0,
+        next_boss_reposition_t: if cfg.boss_reposition_interval_s > 0.0 {
+            cfg.boss_reposition_interval_s
+        } else {
+            -1.0
+        },
     }
 }
 
@@ -1430,6 +1463,7 @@ pub struct HeraldStepFlags {
     pub strike_esc_step: f64 = 0.0,
     pub strike_count: i32 = 0i32,
     pub hit_chance: f64 = 1.0,
+    pub phys_hit_dmg: f64 = 0.0,
 }
 
 @derive(Copy)
@@ -1460,6 +1494,7 @@ pub struct TimelineReport {
     pub archon_uptime: f64,
     pub banner_uptime: f64,
     pub defiance_banner_uptime: f64 = 0.0,
+    pub drb_uptime: f64 = 0.0,
     pub fmark_uptime: f64,
     pub frenzy_uptime: f64,
     pub max_rage_reached: f64,

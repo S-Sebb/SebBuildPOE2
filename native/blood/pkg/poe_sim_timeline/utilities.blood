@@ -212,12 +212,12 @@ pub fn record_crit_prob_event(
     st.last_crit_t = weighted_last_crit_t(st, t)
 }
 
-/// Exact probability that at least one crit occurred in `[t - 4.0, t]`.
-pub fn recent_crit_probability(st: TimelineState, t: f64) -> f64 {
+/// Exact probability that at least one crit occurred in `[t - window_s, t]`.
+priv fn recent_crit_prob_window(st: TimelineState, t: f64, window_s: f64) -> f64 {
     if st.crit_len == 0u64 {
         return 0.0
     }
-    let cutoff: f64 = t - 4.0 - 1e-9
+    let cutoff: f64 = t - window_s - 1e-9
     let q_tot: f64 = 1.0
     let i: u64 = 0u64
     while i < st.crit_len {
@@ -231,6 +231,77 @@ pub fn recent_crit_probability(st: TimelineState, t: f64) -> f64 {
         i = i + 1u64
     }
     std.f64.clamp(1.0 - q_tot, 0.0, 1.0)
+}
+
+/// Exact probability that at least one crit occurred in `[t - 4.0, t]`.
+pub fn recent_crit_probability(st: TimelineState, t: f64) -> f64 {
+    recent_crit_prob_window(st, t, 4.0)
+}
+
+/// Exact probability that at least one crit occurred in the past 4.0s (`[t - 4.0, t]`).
+pub fn crit_in_4s_prob(st: TimelineState, t: f64) -> f64 {
+    recent_crit_prob_window(st, t, 4.0)
+}
+
+/// Exact probability that at least one crit occurred in the past 8.0s (`[t - 8.0, t]`).
+pub fn crit_in_8s_prob(st: TimelineState, t: f64) -> f64 {
+    recent_crit_prob_window(st, t, 8.0)
+}
+
+// ---------------------------------------------------------------------------
+// Shadow Assault Critical Weakness stacks (8.0s expiration, max 10 total)
+// Priority-1: `Shadow_Assault.txt:40-51`, `Keywords.txt:1979-1983`.
+// ---------------------------------------------------------------------------
+pub fn prune_sa_crit_weakness(mut st: TimelineState, now_t: f64) {
+    let w: i32 = 0i32
+    let n: i32 = st.sa_cw_len
+    for i in 0i32..n {
+        let ex: f64 = st.sa_cw_exp[i.to_u64()]
+        if ex > now_t + 1e-9 {
+            st.sa_cw_exp[w.to_u64()] = ex
+            w = w + 1i32
+        }
+    }
+    st.sa_cw_len = w
+}
+
+pub fn push_sa_crit_weakness(mut st: TimelineState, expiry_t: f64, count: i32) {
+    if count <= 0i32 {
+        return
+    }
+    for _ in 0i32..count {
+        if st.sa_cw_len >= 10i32 {
+            for i in 1i32..10i32 {
+                st.sa_cw_exp[(i - 1i32).to_u64()] = st.sa_cw_exp[i.to_u64()]
+            }
+            st.sa_cw_exp[9u64] = expiry_t
+            st.sa_cw_len = 10i32
+        } else {
+            st.sa_cw_exp[st.sa_cw_len.to_u64()] = expiry_t
+            st.sa_cw_len = st.sa_cw_len + 1i32
+        }
+    }
+}
+
+/// Active Critical Weakness stacks combined across Assassin's Mark (10 stacks)
+/// and Shade Dash quality procs (capped at 10 per `Keywords.txt:1979-1983`).
+pub fn active_crit_weakness_stacks(st: TimelineState, now_t: f64) -> i32 {
+    if now_t < st.util.am_cw_until - 1e-9 {
+        return 10i32
+    }
+    let c: i32 = 0i32
+    let n: i32 = st.sa_cw_len
+    for i in 0i32..n {
+        if st.sa_cw_exp[i.to_u64()] > now_t + 1e-9 {
+            c = c + 1i32
+        }
+    }
+    if c > 10i32 { 10i32 } else { c }
+}
+
+/// Heavy Stun removes Skewer's Immune to Weakness (`Skewer.txt:51-52`).
+pub fn notify_heavy_stun(mut st: TimelineState) {
+    st.util.weakness_immune = false
 }
 
 /// Probability-weighted expected time of the most recent crit inside `[t - 4.0, t]`.
@@ -986,8 +1057,11 @@ pub fn step_utility_casts_session(
         }
     }
 
-    // 17. Skewer (boss only; Travel skill resets Stoicism; Priority-1 Skewer.txt:44-52).
-    if st.util.has_skewer && is_boss && t >= st.util.next_skewer_t - 1e-9 && st.util.weakness_rem <= 0.0 {
+    // 17. Skewer (boss only; Travel skill resets Stoicism; Priority-1 Skewer.txt:44-52, Keywords.txt:3747-3758).
+    // Applies Immune to Weakness on hit until the target is Heavy Stunned.
+    if st.util.has_skewer && is_boss && t >= st.util.next_skewer_t - 1e-9
+        && st.util.weakness_rem <= 0.0 && !st.util.weakness_immune
+    {
         let meg_ok: bool = st.util.skewer_meg_req <= 0.0 || st.util.skewer_meg_glory >= st.util.skewer_meg_req - 1e-9
         let rf_ok: bool = st.util.skewer_rf_cost <= 0.0 || st.rage >= st.util.skewer_rf_cost
         if st.util.skewer_meg_req > 0.0 && meg_ok {
@@ -1007,7 +1081,9 @@ pub fn step_utility_casts_session(
         st.stoicism_t = 0.0
         st.activated_mask = st.activated_mask | ACT_SKEWER
         let wk_pct: f64 = if st.util.skewer_weakness_pct > 0.0 { st.util.skewer_weakness_pct } else { 8.0 }
-        st.util.weakness_rem = (wk_pct / 100.0) * std.f64.max(1.0, cfg.monster_base_life)
+        let dw_seg: f64 = if st.util.skewer_dual_wield { 2.0 } else { 1.0 }
+        st.util.weakness_rem = (wk_pct / 100.0) * dw_seg * std.f64.max(1.0, cfg.monster_base_life)
+        st.util.weakness_immune = true
         st.util.next_skewer_t = st.t + std.f64.max(1.0, st.util.skewer_cd_s)
         return true
     }
@@ -1272,7 +1348,7 @@ pub fn step_attack_triggered_effects(
             st.util.saa_bolt_next_t = t + 0.10
         }
 
-        // Viper Strike Virulent Burst
+        // Viper Strike Virulent Burst (`Viper_Strike.txt:46-55`: guaranteed Poison with 200% more = 3.0x Magnitude)
         if has_hit_flag(fl, HIT_FLAG_IS_VIPER_STRIKE) && is_ambush && st.util.vs_burst_count > 0i32 {
             st.util.vs_burst_left = st.util.vs_burst_count
         } else if is_melee && st.util.vs_burst_left > 0i32 && st.util.vs_burst_dmg > 0.0 {
@@ -1280,6 +1356,26 @@ pub fn step_attack_triggered_effects(
             let vs_cov: f64 = if is_boss { 1.0 } else { std.f64.max(1.0, hit.aoe_cov * 1.5) }
             st.total_direct_dmg = st.total_direct_dmg + st.util.vs_burst_dmg * vs_cov
             st.activated_mask = st.activated_mask | ACT_VIPER_STRIKE
+            let vb_base_dmg: f64 = if st.util.vs_burst_poison_dmg > 0.0 {
+                st.util.vs_burst_poison_dmg
+            } else {
+                st.util.vs_burst_dmg
+            }
+            let vb_dur: f64 = if st.util.vs_burst_poison_dur > 0.0 {
+                st.util.vs_burst_poison_dur
+            } else if hit.poison_dur_base > 0.0 {
+                hit.poison_dur_base
+            } else {
+                4.0
+            }
+            let vb_dps: f64 = 0.20 * vb_base_dmg * 3.0
+                * std.f64.max(0.0, hit.poison_res_mult)
+                * std.f64.max(0.0, hit.more_ailment_mag)
+            if vb_dps > 0.0 && vb_dur > 0.0 {
+                st.util.vs_burst_poison_pending_dps = vb_dps
+                st.util.vs_burst_poison_pending_dur = vb_dur
+                st.util.vs_burst_poison_pending_n = st.util.vs_burst_poison_pending_n + 1i32
+            }
         }
 
         // Fate Link chaos splash (Clear / ExpeditionClear only)
@@ -1394,7 +1490,8 @@ pub fn step_attack_triggered_effects(
                 st.mob_hp = st.mob_hp - cw_dmg
             }
             if archon_on {
-                st.wither_hit_acc = st.wither_hit_acc + 0.25 * cw_hits
+                let cw_hit_ch: f64 = std.f64.clamp(st.util.archon_cw_hit_chance, 0.0, 1.0)
+                st.wither_hit_acc = st.wither_hit_acc + 0.25 * cw_hits * cw_hit_ch
                 while st.wither_hit_acc >= 1.0 {
                     st.wither_hit_acc = st.wither_hit_acc - 1.0
                     push_wither_stack(mut st, t + 4.0 * cfg.skill_dur_mult)

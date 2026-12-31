@@ -3019,7 +3019,7 @@ test "W18A-08 Skewer real cast, 8pct Weakness multiplier, costs, and Stoicism re
     assert std.f64.abs(fin.mana.total_spent - 40.0) < 1e-6
     assert std.f64.abs(fin.life.total_spent - 25.0) < 1e-6
 
-    // Full sim check: 0.0..0.5s Skewer (150 dmg, sets 800 weakness pool), 0.5..1.0s boss hit (500 * 1.08 = 540 dmg).
+    // Full sim check: 0.0..0.5s Skewer (150 dmg, sets 800 weakness pool), 0.5..1.0s boss hit (500 * 1.20 = 600 dmg).
     let cfg_sim = make_base_cfg(.Boss, 1.0)
     cfg_sim.monster_base_life = 10000.0
     cfg_sim.init_utilities.enabled = true
@@ -3027,7 +3027,7 @@ test "W18A-08 Skewer real cast, 8pct Weakness multiplier, costs, and Stoicism re
     cfg_sim.init_utilities.skewer_own_hit_dmg = 150.0
     cfg_sim.init_utilities.skewer_atk_time_s = 0.5
     let rep_sim = simulate_timeline(cfg_sim, hit_boss_basic)
-    assert std.f64.abs(rep_sim.direct_dps - 690.0) < 1e-6
+    assert std.f64.abs(rep_sim.direct_dps - 750.0) < 1e-6
 }
 
 priv fn hit_smark_crit_allow_fc(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
@@ -3086,4 +3086,361 @@ test "W18A-08 Stoicism completed seconds floors fractional timer cleanly" {
     assert stoicism_completed_seconds(st) == 1.0
     st.stoicism_s = 3.99
     assert stoicism_completed_seconds(st) == 3.0
+}
+
+// ===========================================================================
+// Round-15 Timeline Combat & Fairness Regression Tests
+// ===========================================================================
+
+priv fn hit_r15_skewer_big_then_stun(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 1000.0, 0.0)
+    // Heavy Stun lands at t >= 2.5 so Skewer can re-apply Weakness at t = 3.5.
+    h.heavy_stun_proc = t >= 2.5 && t < 3.5 && st.util.weakness_immune
+    h
+}
+
+test "R15-01 Skewer Weakness is 1.20x, dual-wield 2x segment, immune until Heavy Stun" {
+    // 1. Single-wield: 8% of 10000 = 800 segment, applies immunity on hit.
+    let cfg_sw = make_base_cfg(.Boss, 5.0)
+    cfg_sw.monster_base_life = 10000.0
+    cfg_sw.init_utilities.enabled = true
+    cfg_sw.init_utilities.has_skewer = true
+    cfg_sw.init_utilities.skewer_own_hit_dmg = 100.0
+    cfg_sw.init_utilities.skewer_atk_time_s = 0.5
+    cfg_sw.init_utilities.skewer_cd_s = 1.0
+    let st_sw = TimelineState.new(cfg_sw.clone())
+    let s_sw = sebbuild.combat_sim.CombatSession.new(cfg_sw.session_cfg)
+    assert step_utility_casts_session(mut st_sw, cfg_sw.clone(), mut s_sw)
+    assert std.f64.abs(st_sw.util.weakness_rem - 800.0) < 1e-6
+    assert st_sw.util.weakness_immune
+
+    // Deplete segment manually and advance past cooldown -> still blocked by weakness_immune.
+    st_sw.util.weakness_rem = 0.0
+    st_sw.t = 5.0
+    assert !step_utility_casts_session(mut st_sw, cfg_sw.clone(), mut s_sw)
+
+    // Heavy Stun clears immunity -> Skewer can re-apply!
+    notify_heavy_stun(mut st_sw)
+    assert !st_sw.util.weakness_immune
+    assert step_utility_casts_session(mut st_sw, cfg_sw.clone(), mut s_sw)
+    assert std.f64.abs(st_sw.util.weakness_rem - 800.0) < 1e-6
+
+    // 2. Dual-wield: 2x segment (1600 HP), still 1.20x damage multiplier (no stacking).
+    let cfg_dw = make_base_cfg(.Boss, 2.0)
+    cfg_dw.monster_base_life = 10000.0
+    cfg_dw.init_utilities.enabled = true
+    cfg_dw.init_utilities.has_skewer = true
+    cfg_dw.init_utilities.skewer_dual_wield = true
+    cfg_dw.init_utilities.skewer_own_hit_dmg = 100.0
+    cfg_dw.init_utilities.skewer_atk_time_s = 0.5
+    cfg_dw.init_utilities.skewer_cd_s = 1.0
+    let st_dw = TimelineState.new(cfg_dw.clone())
+    let s_dw = sebbuild.combat_sim.CombatSession.new(cfg_dw.session_cfg)
+    assert step_utility_casts_session(mut st_dw, cfg_dw, mut s_dw)
+    assert std.f64.abs(st_dw.util.weakness_rem - 1600.0) < 1e-6
+    assert st_dw.util.weakness_immune
+
+    // 3. Full sim: Heavy Stun resets immunity so Skewer casts a second time.
+    let cfg_sim = make_base_cfg(.Boss, 6.0)
+    cfg_sim.monster_base_life = 10000.0
+    cfg_sim.init_utilities.enabled = true
+    cfg_sim.init_utilities.has_skewer = true
+    cfg_sim.init_utilities.skewer_own_hit_dmg = 100.0
+    cfg_sim.init_utilities.skewer_atk_time_s = 0.5
+    cfg_sim.init_utilities.skewer_cd_s = 1.0
+    let rep = simulate_timeline(cfg_sim, hit_r15_skewer_big_then_stun)
+    assert (rep.activated_mask & ACT_SKEWER) != 0u64
+    // t=0.0..0.5 Skewer (100, wk=800), t=0.5..1.5 hit (1200, wk->0, imm=true),
+    // t=1.5..2.5 hit (1000), t=2.5..3.5 hit (1000, heavy_stun->imm=false),
+    // t=3.5..4.0 Skewer (100, wk=800), t=4.0..5.0 hit (1200), t=5.0..6.0 hit (1000) -> 5600 total.
+    assert std.f64.abs(rep.direct_dps * 6.0 - 5600.0) < 1e-3
+}
+
+priv fn hit_r15_dot_shock_base(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 500.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_POISON
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_BLEED | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.poison_chance = 1.0
+    h.poison_dur_base = 4.0
+    h.poison_max_stacks = 1i32
+    h.enemy_taken_mult = 1.0
+    h.enemy_dot_taken_mult = 1.0
+    h
+}
+
+priv fn hit_r15_dot_shock_20(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = hit_r15_dot_shock_base(_st, _t, _amb)
+    h.enemy_dot_taken_mult = 1.20
+    h
+}
+
+test "R15-02 Poison and Bleeding use shared enemy_dot_taken_mult (Shock parity)" {
+    let cfg_base = make_base_cfg(.Boss, 4.0)
+    cfg_base.session_cfg.ail_cfg.bleed_chance = 1.0
+    cfg_base.session_cfg.ail_cfg.bleed_dur_mult = 1.0
+    let cfg_shock = cfg_base.clone()
+    let rep_base = simulate_timeline(cfg_base, hit_r15_dot_shock_base)
+    let rep_shock = simulate_timeline(cfg_shock, hit_r15_dot_shock_20)
+    assert rep_base.poison_dps > 0.0
+    assert rep_base.bleed_dps > 0.0
+    assert std.f64.abs(rep_shock.poison_dps / rep_base.poison_dps - 1.20) < 1e-6
+    assert std.f64.abs(rep_shock.bleed_dps / rep_base.bleed_dps - 1.20) < 1e-6
+}
+
+priv fn hit_r15_weaving_fire(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 0.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_IGNITE
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_IGNITE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.pre_phys = 0.0
+    h.pre_mit_fire = 100.0
+    h.pre_mit_chaos = 200.0
+    // Post-mit chaos intentionally differs drastically to verify pre-mit is used!
+    h.post_phys = 0.0
+    h.post_fire = 10.0
+    h.post_chaos = 10.0
+    h.crit_chance = 0.0
+    h.crit_mult = 1.0
+    h.hit_chance = 1.0
+    h.enemy_dot_taken_mult = 1.20
+    h
+}
+
+test "R15-03 Weaving Fire Ignite uses pre-mit Fire+Chaos mitigated once by Fire DoT res" {
+    let cfg_ign = make_base_cfg(.Boss, 1.0)
+    cfg_ign.enemy_fire_res = 0.50
+    cfg_ign.threads_of_chaos_ele = ELE_BIT_FIRE
+    cfg_ign.session_cfg.ail_cfg.ignite_chance_mult = 100.0
+    cfg_ign.session_cfg.ail_cfg.ailment_threshold = 1.0
+    let rep_ign = simulate_timeline(cfg_ign, hit_r15_weaving_fire)
+    // Pre-mit sum = 100 + 200 = 300; * (1 - 0.50) = 150; * 0.20 = 30; * 1.20 dot taken = 36.0 DPS.
+    assert std.f64.abs(rep_ign.ignite_dps - 36.0) < 0.5
+
+    // Without Threads of Chaos Fire bit, only pre_mit_fire (100) contributes -> 12.0 DPS.
+    let cfg_fire_only = make_base_cfg(.Boss, 1.0)
+    cfg_fire_only.enemy_fire_res = 0.50
+    cfg_fire_only.threads_of_chaos_ele = 0u8
+    cfg_fire_only.session_cfg.ail_cfg.ignite_chance_mult = 100.0
+    cfg_fire_only.session_cfg.ail_cfg.ailment_threshold = 1.0
+    let rep_fire = simulate_timeline(cfg_fire_only, hit_r15_weaving_fire)
+    assert std.f64.abs(rep_fire.ignite_dps - 12.0) < 0.5
+}
+
+priv fn hit_r15_phys_poison(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.25, 100.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_POISON
+    h.poison_chance = 0.5
+    h.hit_chance = 0.8
+    h.poison_dur_base = 4.0
+    h.post_chaos = 0.0
+    h
+}
+
+test "R15-04 Physical Poison builds generate Archon of Chayula Glory with 0.5s gate" {
+    // Monster power 100.0, hit_chance 0.8, poison_chance 0.5 -> 40.0 Glory per eligible 0.5s gate.
+    // 3 gates in 1.25s (t=0.0, 0.5, 1.0) => 120 capped at 100 -> Archon activates!
+    let cfg = make_base_cfg(.Boss, 2.5)
+    cfg.monster_power = 100.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_archon = true
+    cfg.init_utilities.archon_dur_mult = 1.0
+    let rep = simulate_timeline(cfg, hit_r15_phys_poison)
+    assert (rep.activated_mask & ACT_ARCHON) != 0u64
+    assert rep.archon_uptime > 0.0
+}
+
+test "R15-05 Chayula's Will Wither accumulation is accuracy-gated" {
+    let cfg_full = make_base_cfg(.Boss, 4.0)
+    cfg_full.init_utilities.has_archon = true
+    cfg_full.init_utilities.archon_cw_hit_dmg = 100.0
+    cfg_full.init_utilities.archon_cw_hit_chance = 1.0
+    cfg_full.init_utilities.archon_torn_len = 1i32
+    cfg_full.init_utilities.archon_torns[0u64] = 10.0
+
+    let cfg_half = cfg_full.clone()
+    cfg_half.init_utilities.archon_cw_hit_chance = 0.5
+
+    let hit = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    // Set player hit_chance to 0.0 to isolate Chayula's Will tornado Wither accumulation.
+    hit.hit_chance = 0.0
+    let st_full = TimelineState.new(cfg_full.clone())
+    let st_half = TimelineState.new(cfg_half.clone())
+    // dt = 1.0 => cw_hits = 5.0; 0.25 * 5.0 * 1.0 = 1.25 vs 0.25 * 5.0 * 0.5 = 0.625.
+    step_attack_triggered_effects(mut st_full, cfg_full, hit.clone(), 100.0, 100.0, 100.0, 0.0, 1i32, 1.0, 1.0, TriggerStepFlags { is_ambush: false, archon_on: true })
+    step_attack_triggered_effects(mut st_half, cfg_half, hit, 100.0, 100.0, 100.0, 0.0, 1i32, 1.0, 1.0, TriggerStepFlags { is_ambush: false, archon_on: true })
+    assert count_active_withers(st_full, 0.0) == 1i32
+    assert count_active_withers(st_half, 0.0) == 0i32
+    assert std.f64.abs(st_half.wither_hit_acc - 0.625) < 1e-9
+}
+
+test "R15-06 Herald of Thunder bolts only spend per expected landed attack hit" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.pack_hp = 10000.0
+    cfg.heralds.has_hot = true
+    cfg.heralds.hot_bolt_count = 3i32
+    cfg.heralds.hot_total_dmg = 200.0
+    cfg.heralds.hot_light_dmg = 200.0
+    let st = TimelineState.new(cfg.clone())
+    st.hot_bolts = 3i32
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+
+    let flags_half = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+        hit_chance: 0.5,
+    }
+    // 1st attack (0.5 expected hit): no bolt spent yet.
+    step_herald_effects_session(mut st, cfg.clone(), mut s, 50.0, 50.0, 0.0, 0.5, 1i32, 0.0, flags_half)
+    assert st.hot_bolts == 3i32
+    assert std.f64.abs(st.total_herald_dmg - 0.0) < 1e-9
+
+    // 2nd attack (cumulative 1.0 expected hit): exactly 1 bolt spent!
+    step_herald_effects_session(mut st, cfg, mut s, 50.0, 50.0, 0.0, 0.5, 1i32, 0.0, flags_half)
+    assert st.hot_bolts == 2i32
+    assert std.f64.abs(st.total_herald_dmg - 200.0) < 1e-9
+}
+
+test "R15-07 Dread Banner measures actual active seconds as drb_uptime" {
+    // 1. Single banner (no Glory regen): cast t=0.0..0.5, active t=0.5..4.5 => 4.0s / 10.0s = 0.40 uptime.
+    let cfg_one = make_base_cfg(.Boss, 10.0)
+    cfg_one.monster_power = 0.0
+    cfg_one.init_utilities.enabled = true
+    cfg_one.init_utilities.has_drb = true
+    cfg_one.init_utilities.drb_glory_req = 50.0
+    cfg_one.init_utilities.drb_dur_s = 4.0
+    cfg_one.init_utilities.glory_drb = 50.0
+    let rep_one = simulate_timeline(cfg_one, hit_boss_basic)
+    assert (rep_one.activated_mask & ACT_DREAD_BANNER) != 0u64
+    assert rep_one.drb_uptime >= 0.39 && rep_one.drb_uptime <= 0.46
+
+    // 2. With Glory regen (monster_power = 100 -> 50 per boss hit), banner re-casts after expiry -> ~0.85 uptime.
+    let cfg_re = make_base_cfg(.Boss, 10.0)
+    cfg_re.monster_power = 100.0
+    cfg_re.init_utilities.enabled = true
+    cfg_re.init_utilities.has_drb = true
+    cfg_re.init_utilities.drb_glory_req = 50.0
+    cfg_re.init_utilities.drb_dur_s = 4.0
+    cfg_re.init_utilities.glory_drb = 50.0
+    let rep_re = simulate_timeline(cfg_re, hit_boss_basic)
+    assert (rep_re.activated_mask & ACT_DREAD_BANNER) != 0u64
+    assert rep_re.drb_uptime >= 0.80 && rep_re.drb_uptime <= 0.90
+}
+
+priv fn hit_r15_itb_check(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    // At t = 2.0, Into the Breach must ALREADY reflect purple flames for t = 2.0 before hit_fn!
+    let expected_flames: f64 = 1.0 * std.f64.min(t, 8.0)
+    assert std.f64.abs(st.purple_flames - expected_flames) < 1e-6
+    HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+}
+
+test "R15-08 Empty t=0 crit history, 4s/8s helpers, and ITB pre-hit update" {
+    let cfg = make_base_cfg(.Boss, 5.0)
+    let st = TimelineState.new(cfg.clone())
+    assert crit_in_4s_prob(st, 0.0) == 0.0
+    assert crit_in_8s_prob(st, 0.0) == 0.0
+    record_crit_prob_event(mut st, 1.0, 1.0, 1.0, 1i32)
+    assert std.f64.abs(crit_in_4s_prob(st, 3.0) - 1.0) < 1e-9
+    assert std.f64.abs(crit_in_8s_prob(st, 3.0) - 1.0) < 1e-9
+    assert std.f64.abs(crit_in_4s_prob(st, 6.0) - 0.0) < 1e-9
+    assert std.f64.abs(crit_in_8s_prob(st, 6.0) - 1.0) < 1e-9
+    assert std.f64.abs(crit_in_8s_prob(st, 10.0) - 0.0) < 1e-9
+
+    // Into the Breach pre-hit update check.
+    let cfg_itb = make_base_cfg(.Boss, 4.0)
+    cfg_itb.has_into_the_breach = true
+    cfg_itb.itb_spawn_rate_s = 1.0
+    cfg_itb.itb_purple_frac = 1.0
+    cfg_itb.itb_pickup_frac = 1.0
+    cfg_itb.itb_purple_buff_dur_s = 8.0
+    let _ = simulate_timeline(cfg_itb, hit_r15_itb_check)
+}
+
+test "R15-09 Shadow Assault quality Critical Weakness stacks cap at 10 and expire after 8s" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.sa_enabled = true
+    cfg.sa_shade_limit = 3i32
+    cfg.sa_shade_dur_s = 6.0
+    cfg.sa_shade_crit_weakness_on_hit = 1.0
+    let st = TimelineState.new(cfg)
+    push_sa_crit_weakness(mut st, 8.0, 6i32)
+    assert active_crit_weakness_stacks(st, 1.0) == 6i32
+    push_sa_crit_weakness(mut st, 10.0, 8i32)
+    assert active_crit_weakness_stacks(st, 1.0) == 10i32
+    assert active_crit_weakness_stacks(st, 8.5) == 8i32
+    assert active_crit_weakness_stacks(st, 10.5) == 0i32
+    // Combined with Assassin's Mark CW -> still capped at 10 total!
+    st.util.am_cw_until = 12.0
+    assert active_crit_weakness_stacks(st, 10.5) == 10i32
+}
+
+test "R15-10 Blood of the Arena hit Blood Loss + kill leech and Virulent Burst 200%-more Poison" {
+    // 1. Blood of the Arena: 20% phys hit -> Blood Loss (capped at missing HP), 30% leeched on kill.
+    let cfg_bota = make_base_cfg(.Clear, 5.0)
+    cfg_bota.pack_hp = 500.0
+    cfg_bota.monster_base_life = 500.0
+    cfg_bota.has_life_drain = true
+    cfg_bota.session_cfg.life_cfg.start_pool = 500.0
+    cfg_bota.session_cfg.life_cfg.pool_max = 1000.0
+    cfg_bota.session_cfg.self_life_cfg.start_pool = 500.0
+    cfg_bota.session_cfg.self_life_cfg.pool_max = 1000.0
+    cfg_bota.session_cfg.has_life_drain = 1i32
+    cfg_bota.init_utilities.has_blood_of_arena = true
+    cfg_bota.init_utilities.bota_leech_pct = 30.0
+    let st_b = TimelineState.new(cfg_bota.clone())
+    let s_b = sebbuild.combat_sim.CombatSession.new(cfg_bota.session_cfg)
+    let fl_hit1 = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+        phys_hit_dmg: 200.0,
+    }
+    step_herald_effects_session(mut st_b, cfg_bota.clone(), mut s_b, 200.0, 200.0, 0.0, 0.5, 1i32, 0.0, fl_hit1)
+    assert std.f64.abs(st_b.mob_bl - 40.0) < 1e-6
+
+    let fl_kill = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+        phys_hit_dmg: 400.0,
+    }
+    step_herald_effects_session(mut st_b, cfg_bota.clone(), mut s_b, 400.0, 400.0, 0.0, 0.5, 1i32, 0.0, fl_kill)
+    assert st_b.packs_killed == 1i32
+    // Total BL accumulated on killed mob = 40 + 80 = 120; 30% leeched = 36.0 raw * (1 - monster_leech_res(82)).
+    // Advance ledger to end of fight so queued leech instance resolves.
+    s_b.advance(cfg_bota.dur_s, 0.0, 0.0)
+    let fin_b = s_b.finish(cfg_bota.dur_s)
+    let exp_bota_leech: f64 = 36.0 * (1.0 - sebbuild.combat_sim.monster_leech_resistance(82i32))
+    assert fin_b.life.total_leech_effective > 0.0
+    assert std.f64.abs(fin_b.life.total_leech_effective - exp_bota_leech) < 1e-3
+
+    // 2. Viper Strike Virulent Burst: guaranteed 200%-more (3.0x) Poison routed through CombatSession.
+    let cfg_vb = make_base_cfg(.Boss, 4.0)
+    cfg_vb.init_utilities.enabled = false
+    cfg_vb.init_utilities.vs_burst_left = 1i32
+    cfg_vb.init_utilities.vs_burst_dmg = 50.0
+    cfg_vb.init_utilities.vs_burst_poison_dmg = 100.0
+    cfg_vb.init_utilities.vs_burst_poison_dur = 4.0
+    let rep_vb = simulate_timeline(cfg_vb, hit_boss_basic)
+    assert (rep_vb.activated_mask & ACT_VIPER_STRIKE) != 0u64
+    // 0.20 * 100 * 3.0 = 60.0 DPS for 4.0s = 240.0 total poison dmg -> 60.0 avg DPS!
+    assert std.f64.abs(rep_vb.poison_dps - 60.0) < 1.0
+}
+
+priv fn hit_r15_reposition(st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(1.0, 100.0 * (1.0 + 0.05 * std.f64.min(4.0, stoicism_completed_seconds(st))), 0.0)
+}
+
+test "R15-11 Periodic boss repositioning resets Stoicism and Dauntless stationary timer" {
+    let cfg_static = make_base_cfg(.Boss, 10.0)
+    cfg_static.primary_req_stationary_s = 2.0
+    let cfg_move = cfg_static.clone()
+    cfg_move.boss_reposition_interval_s = 4.0
+    cfg_move.boss_reposition_dur_s = 0.5
+    let rep_static = simulate_timeline(cfg_static, hit_r15_reposition)
+    let rep_move = simulate_timeline(cfg_move, hit_r15_reposition)
+    // Periodic dodge forces stationary re-wait + Stoicism reset, strictly lowering DPS vs zero-movement!
+    assert rep_move.direct_dps < rep_static.direct_dps
 }
