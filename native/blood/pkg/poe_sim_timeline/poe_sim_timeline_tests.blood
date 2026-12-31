@@ -4139,3 +4139,232 @@ test "R17-09 Skewer Hit and Run 10m movement gate and War Banner Glory" {
     let rep = simulate_timeline(cfg, hit_r17_noop)
     assert (rep.activated_mask & ACT_SKEWER) != 0u64
 }
+
+test "W22A-06-1 Lucid Dreaming Red and Blue explicit Flame fractions" {
+    let cfg = make_base_cfg(.Boss, 5.0)
+    cfg.has_into_the_breach = true
+    cfg.itb_spawn_rate_s = 1.0
+    cfg.itb_pickup_frac = 1.0
+    cfg.itb_purple_frac = 0.0
+    cfg.max_life = 1000.0
+    cfg.max_mana = 500.0
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.life_cfg.start_pool = 100.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.self_life_cfg.pool_max = 1000.0
+    cfg.session_cfg.self_life_cfg.start_pool = 100.0
+    cfg.session_cfg.self_life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.mana_cfg.pool_max = 500.0
+    cfg.session_cfg.mana_cfg.start_pool = 50.0
+    cfg.session_cfg.mana_cfg.flat_regen_s = 0.0
+    let mr: f64 = 1.0 - sebbuild.combat_sim.monster_leech_resistance(82i32)
+
+    // Lucid Dreaming Red (56331): 100% Red, 0% Blue -> elapsed 4.0s -> 0.20 * 1000 * 1.0 * 4.0 = 800.0 raw Life leech, 0 Mana leech.
+    let cfg_red = cfg.clone()
+    cfg_red.itb_red_frac = 1.0
+    cfg_red.itb_blue_frac = 0.0
+    let rep_red = simulate_timeline(cfg_red, hit_r17_noop)
+    assert std.f64.abs(rep_red.life_report.total_leech_effective - (800.0 * mr)) < 1e-2
+    assert rep_red.mana_report.total_leech_effective == 0.0
+
+    // Lucid Dreaming Blue (26283): 0% Red, 100% Blue -> elapsed 4.0s -> 0.20 * 500 * 1.0 * 4.0 = 400.0 raw Mana leech, 0 Life leech.
+    let cfg_blue = cfg.clone()
+    cfg_blue.itb_red_frac = 0.0
+    cfg_blue.itb_blue_frac = 1.0
+    let rep_blue = simulate_timeline(cfg_blue, hit_r17_noop)
+    assert rep_blue.life_report.total_leech_effective == 0.0
+    assert std.f64.abs(rep_blue.mana_report.total_leech_effective - (400.0 * mr)) < 1e-2
+}
+
+test "W22A-06-2 Red and Blue Flame leech scales by itb_flame_effect_mult without double scaling" {
+    let cfg = make_base_cfg(.Boss, 5.0)
+    cfg.has_into_the_breach = true
+    cfg.itb_spawn_rate_s = 1.0
+    cfg.itb_pickup_frac = 1.0
+    cfg.itb_purple_frac = 0.0
+    cfg.itb_red_frac = 1.0
+    cfg.itb_blue_frac = 1.0
+    cfg.itb_flame_effect_mult = 1.50
+    // Also set remnant_inc_effect_pct to verify it is NOT double-applied when itb_flame_effect_mult != 1.0.
+    cfg.remnant_inc_effect_pct = 50.0
+    cfg.max_life = 1000.0
+    cfg.max_mana = 500.0
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.life_cfg.start_pool = 100.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.self_life_cfg.pool_max = 1000.0
+    cfg.session_cfg.self_life_cfg.start_pool = 100.0
+    cfg.session_cfg.self_life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.mana_cfg.pool_max = 500.0
+    cfg.session_cfg.mana_cfg.start_pool = 50.0
+    cfg.session_cfg.mana_cfg.flat_regen_s = 0.0
+    let mr: f64 = 1.0 - sebbuild.combat_sim.monster_leech_resistance(82i32)
+
+    let rep = simulate_timeline(cfg.clone(), hit_r17_noop)
+    // Raw Red  = 0.20 * 1000 * 1.0 * 4.0 * 1.50 = 1200.0 (30% per Flame at Lv 20 Q0).
+    // Raw Blue = 0.20 * 500  * 1.0 * 4.0 * 1.50 = 600.0.
+    let exp_red: f64 = std.f64.min(900.0, 1200.0 * mr)
+    let exp_blue: f64 = std.f64.min(450.0, 600.0 * mr)
+    assert std.f64.abs(rep.life_report.total_leech_effective - exp_red) < 1e-2
+    assert std.f64.abs(rep.mana_report.total_leech_effective - exp_blue) < 1e-2
+
+    // Legacy fallback: when itb_flame_effect_mult == 1.0, remnant_inc_effect_pct = 50.0 still applies 1.50x.
+    let cfg_legacy = cfg.clone()
+    cfg_legacy.itb_flame_effect_mult = 1.0
+    let rep_legacy = simulate_timeline(cfg_legacy, hit_r17_noop)
+    assert std.f64.abs(rep_legacy.life_report.total_leech_effective - exp_red) < 1e-2
+    assert std.f64.abs(rep_legacy.mana_report.total_leech_effective - exp_blue) < 1e-2
+}
+
+test "W22A-06-3 Wind Blades support triggers without Slicing Winds and stacks multi-hit" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.monster_armour = 0.0
+    cfg.wind_blade_stacks_on_hit = 1i32
+    // Slicing Winds is NOT active (sw_until stays -1.0) and weapon is NOT a sword.
+    let st = TimelineState.new(cfg.clone())
+    let hit = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    hit.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE
+    let tf = TriggerStepFlags { is_ambush: false, archon_on: false }
+
+    // Single attack with 3 hits inflicts 3 Wind Blades (each 20% of per-hit 100.0 = 20.0).
+    st.t = 0.5
+    step_attack_triggered_effects(mut st, cfg.clone(), hit.clone(), 300.0, 100.0, 100.0, 0.0, 3i32, 0.5, 1.0, tf)
+    assert st.util.wind_blades_len == 3i32
+    assert std.f64.abs(st.util.wind_blades_flush_t - 2.5) < 1e-9
+
+    // Combined with Slicing Winds (sword equipped), 2 hits * (1 SW + 1 support) = 4 more blades -> 7 total.
+    st.util.sw_until = 10.0
+    st.t = 1.0
+    hit.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_SWORD_EQUIPPED
+    step_attack_triggered_effects(mut st, cfg.clone(), hit, 200.0, 100.0, 100.0, 0.0, 2i32, 0.5, 1.0, tf)
+    assert st.util.wind_blades_len == 7i32
+    assert std.f64.abs(st.util.wind_blades_flush_t - 3.0) < 1e-9
+
+    process_expired_wind_blades(mut st, 0.0, 3.0)
+    assert st.util.wind_blades_len == 0i32
+    assert std.f64.abs(st.total_direct_dmg - 140.0) < 1e-6
+}
+
+test "W22A-06-4 Engage independent avg hit, attack time, and Heavy Stun buildup" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.monster_poise = 200.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_engage_ws3 = true
+    cfg.init_utilities.engage_parry_capable = true
+    cfg.init_utilities.engage_keeps_parried = true
+    cfg.init_utilities.engage_dual_wield = true
+    cfg.init_utilities.engage_hit_dmg = 65.0
+    cfg.init_utilities.engage_atk_time_s = 0.90
+    cfg.init_utilities.engage_own_avg_hit = 310.0
+    cfg.init_utilities.engage_own_atk_time_s = 0.42
+    cfg.init_utilities.engage_own_stun_buildup = 120.0
+    cfg.init_utilities.engage_cd_s = 0.0
+    cfg.init_utilities.primary_req_fc = 3i32
+    cfg.max_fc = 3i32
+
+    let st = TimelineState.new(cfg.clone())
+    st.util.weakness_rem = 500.0
+    st.util.weakness_immune = true
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+
+    // First Engage: uses engage_own_avg_hit (310), engage_own_atk_time_s (0.42), adds 120 stun (< 200).
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert std.f64.abs(st.total_direct_dmg - 310.0) < 1e-6
+    assert std.f64.abs(st.util.weakness_rem - 190.0) < 1e-6
+    assert std.f64.abs(st.t - 0.42) < 1e-6
+    assert std.f64.abs(st.enemy_stun_buildup - 120.0) < 1e-6
+    assert st.util.weakness_immune
+
+    // Second Engage refill: 120 + 120 = 240 >= 200 -> triggers Heavy Stun, clears weakness_immune, resets buildup.
+    st.frenzy = 0i32
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert std.f64.abs(st.total_direct_dmg - 620.0) < 1e-6
+    assert !st.util.weakness_immune
+    assert st.enemy_heavy_stun_until > st.t
+    assert st.enemy_stun_buildup == 0.0
+}
+
+test "W22A-06-5 Skewer credits Defiance Banner Glory, Dread Banner Glory, and HoC Decay" {
+    let cfg = make_base_cfg(.Boss, 15.0)
+    cfg.monster_power = 40.0
+    cfg.has_defiance_banner = true
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_decay_per_hit = 108.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_skewer = true
+    cfg.init_utilities.skewer_dmg = 250.0
+    cfg.init_utilities.skewer_atk_time_s = 0.5
+    cfg.init_utilities.skewer_cd_s = 1.0
+    cfg.init_utilities.skewer_dual_wield = true
+    cfg.init_utilities.has_wb = true
+    cfg.init_utilities.wb_glory_req = 100.0
+    cfg.init_utilities.has_db = true
+    cfg.init_utilities.db_glory_req = 100.0
+    cfg.init_utilities.has_drb = true
+    cfg.init_utilities.drb_glory_req = 100.0
+
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    // Unique boss penalty: 50% of 40.0 = 20.0 Glory to each Banner; DW Skewer hits twice -> 216.0 Decay.
+    assert std.f64.abs(st.util.glory_wb - 20.0) < 1e-6
+    assert std.f64.abs(st.util.glory_db - 20.0) < 1e-6
+    assert std.f64.abs(st.util.glory_drb - 20.0) < 1e-6
+    assert std.f64.abs(st.boss_decay - 216.0) < 1e-6
+
+    // Second cast inside 0.5s Glory CD does NOT credit Banner Glory again, but still inflicts HoC Decay.
+    st.util.weakness_rem = 0.0
+    st.util.weakness_immune = false
+    st.util.next_skewer_t = 0.0
+    st.t = 0.2
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert std.f64.abs(st.util.glory_wb - 20.0) < 1e-6
+    assert std.f64.abs(st.util.glory_db - 20.0) < 1e-6
+    assert std.f64.abs(st.util.glory_drb - 20.0) < 1e-6
+    assert std.f64.abs(st.boss_decay - 432.0) < 1e-6
+}
+
+priv fn hit_w22a_leech_probe(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    // First hit at t=0.0 sees is_leeching_active == false; subsequent hits while leeching see true (2x dmg).
+    if t >= 0.4 && st.is_leeching_active {
+        h.post_phys = 200.0
+    }
+    h.eff_ll_pct = 0.05
+    h
+}
+
+test "W22A-06-6 TimelineState is_leeching_active tracks active leech, expiry, and full-pool clear" {
+    let cfg = make_base_cfg(.Boss, 1.5)
+    cfg.has_life_drain = true
+    cfg.max_life = 1000.0
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.life_cfg.start_pool = 500.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.life_cfg.leech_rate_mult = 1.0
+    cfg.session_cfg.self_life_cfg.pool_max = 1000.0
+    cfg.session_cfg.self_life_cfg.start_pool = 500.0
+    cfg.session_cfg.self_life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.self_life_cfg.leech_rate_mult = 1.0
+
+    // Steps at t = 0.0 (100, not leeching), 0.5 (200, leeching), 1.0 (200, leeching) -> total direct 500.0.
+    let rep = simulate_timeline(cfg.clone(), hit_w22a_leech_probe)
+    assert std.f64.abs(rep.direct_dps * 1.5 - 500.0) < 1e-3
+
+    // Verify expiry and full-pool clearing semantics directly.
+    let st = TimelineState.new(cfg.clone())
+    assert !st.is_leeching_active
+    record_life_leech_instance(mut st, cfg.clone(), 500.0, 0.0, false)
+    assert st.is_leeching_active
+    refresh_is_leeching_active(mut st, cfg.clone(), 800.0, 500.0, 0.5)
+    assert st.is_leeching_active
+    // Full non-persistent pool clears non-persistent leech.
+    refresh_is_leeching_active(mut st, cfg.clone(), 1000.0, 500.0, 0.5)
+    assert !st.is_leeching_active
+    // Persistent leech survives full pool until expiry.
+    record_life_leech_instance(mut st, cfg.clone(), 1000.0, 0.0, true)
+    refresh_is_leeching_active(mut st, cfg.clone(), 1000.0, 500.0, 0.5)
+    assert st.is_leeching_active
+    refresh_is_leeching_active(mut st, cfg.clone(), 1000.0, 500.0, 1.0)
+    assert !st.is_leeching_active
+}

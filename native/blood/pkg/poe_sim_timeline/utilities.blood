@@ -308,8 +308,92 @@ pub fn notify_heavy_stun(mut st: TimelineState) {
 /// window (`enemy_heavy_stun_until`) so Skewer inflicts 16% max Life Weakness (`Skewer.txt:49-52`).
 pub fn notify_heavy_stun_at(mut st: TimelineState, t: f64, dur_s: f64) {
     st.util.weakness_immune = false
+    st.enemy_stun_buildup = 0.0
     let d: f64 = if dur_s > 0.0 { dur_s } else { 3.0 }
     st.enemy_heavy_stun_until = std.f64.max(st.enemy_heavy_stun_until, t + d)
+}
+
+/// Update `st.is_leeching_active` by pruning expired or full-pool-cleared leech trackers.
+/// Matches `combat_sim/ledger.blood` full-pool clear semantics (Vaal Pact & Life Leech III persist).
+pub fn refresh_is_leeching_active(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    life_cur: f64,
+    mana_cur: f64,
+    t: f64,
+) {
+    let l_max: f64 = std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max)
+    let m_max: f64 = std.f64.max(1.0, cfg.session_cfg.mana_cfg.pool_max)
+    let l_vp: bool = cfg.session_cfg.life_cfg.vaal_pact != 0i32
+    let m_vp: bool = cfg.session_cfg.mana_cfg.vaal_pact != 0i32
+    if st.life_leech_until > -1.0 && (t >= st.life_leech_until - 1e-9 || (!l_vp && life_cur >= l_max - 1e-9)) {
+        st.life_leech_until = -1.0
+    }
+    if st.life_leech_persist_until > -1.0 && t >= st.life_leech_persist_until - 1e-9 {
+        st.life_leech_persist_until = -1.0
+    }
+    if st.mana_leech_until > -1.0 && (t >= st.mana_leech_until - 1e-9 || (!m_vp && mana_cur >= m_max - 1e-9)) {
+        st.mana_leech_until = -1.0
+    }
+    st.is_leeching_active = st.life_leech_until > t + 1e-9
+        || st.life_leech_persist_until > t + 1e-9
+        || st.mana_leech_until > t + 1e-9
+}
+
+/// Record a newly admitted timed Life leech instance starting at `t`.
+pub fn record_life_leech_instance(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    life_cur_at_hit: f64,
+    t: f64,
+    persist_at_full_life: bool,
+) {
+    let lcfg = cfg.session_cfg.life_cfg
+    if lcfg.instant_leech_frac >= 1.0 - 1e-9 || lcfg.leech_amount_mult <= 0.0 || lcfg.recovery_rate_mult <= 0.0 {
+        return
+    }
+    let l_res: f64 = sebbuild.combat_sim.monster_leech_resistance(lcfg.monster_level)
+    if l_res >= 1.0 - 1e-9 {
+        return
+    }
+    let l_max: f64 = std.f64.max(1.0, lcfg.pool_max)
+    let l_vp: bool = lcfg.vaal_pact != 0i32
+    let persist: bool = persist_at_full_life || lcfg.life_leech_persist_at_full_life
+    if life_cur_at_hit < l_max - 1e-9 || l_vp || persist {
+        let dur: f64 = 1.0 / std.f64.max(0.01, lcfg.leech_rate_mult)
+        let ex: f64 = t + dur
+        if persist {
+            st.life_leech_persist_until = std.f64.max(st.life_leech_persist_until, ex)
+        } else {
+            st.life_leech_until = std.f64.max(st.life_leech_until, ex)
+        }
+        st.is_leeching_active = true
+    }
+}
+
+/// Record a newly admitted timed Mana leech instance starting at `t`.
+pub fn record_mana_leech_instance(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mana_cur_at_hit: f64,
+    t: f64,
+) {
+    let mcfg = cfg.session_cfg.mana_cfg
+    if mcfg.instant_leech_frac >= 1.0 - 1e-9 || mcfg.leech_amount_mult <= 0.0 || mcfg.recovery_rate_mult <= 0.0 {
+        return
+    }
+    let m_res: f64 = sebbuild.combat_sim.monster_leech_resistance(mcfg.monster_level)
+    if m_res >= 1.0 - 1e-9 {
+        return
+    }
+    let m_max: f64 = std.f64.max(1.0, mcfg.pool_max)
+    let m_vp: bool = mcfg.vaal_pact != 0i32
+    if mana_cur_at_hit < m_max - 1e-9 || m_vp {
+        let dur: f64 = 1.0 / std.f64.max(0.01, mcfg.leech_rate_mult)
+        let ex: f64 = t + dur
+        st.mana_leech_until = std.f64.max(st.mana_leech_until, ex)
+        st.is_leeching_active = true
+    }
 }
 
 /// Return true if the enemy is actively Frozen at timestamp `t` (for pre-hit checks such as Heavy Frost).
@@ -681,8 +765,24 @@ pub fn step_utility_casts_session(
             || (st.util.has_charge_regulation && st.frenzy == 0i32)
         )
         if need_opener || need_refill {
-            st.total_direct_dmg = st.total_direct_dmg + st.util.engage_hit_dmg
-            deplete_weakness(mut st, st.util.engage_hit_dmg)
+            let eff_eng_dmg: f64 = if st.util.engage_own_avg_hit > 0.0 {
+                st.util.engage_own_avg_hit
+            } else {
+                st.util.engage_hit_dmg
+            }
+            let eff_eng_atk_s: f64 = if st.util.engage_own_atk_time_s > 0.0 {
+                st.util.engage_own_atk_time_s
+            } else {
+                st.util.engage_atk_time_s
+            }
+            st.total_direct_dmg = st.total_direct_dmg + eff_eng_dmg
+            deplete_weakness(mut st, eff_eng_dmg)
+            if st.util.engage_own_stun_buildup > 0.0 && t >= st.enemy_heavy_stun_until - 1e-9 {
+                st.enemy_stun_buildup = st.enemy_stun_buildup + st.util.engage_own_stun_buildup
+                if cfg.monster_poise > 0.0 && st.enemy_stun_buildup >= cfg.monster_poise - 1e-9 {
+                    notify_heavy_stun_at(mut st, t, 3.0)
+                }
+            }
             st.activated_mask = st.activated_mask | ACT_ENGAGE
             st.util.ws3_engage_done = true
             if can_apply_parry {
@@ -695,9 +795,9 @@ pub fn step_utility_casts_session(
                 }
             }
             let eng_dt: f64 = if need_opener {
-                std.f64.max(0.20, st.util.engage_atk_time_s)
+                std.f64.max(0.20, eff_eng_atk_s)
             } else {
-                std.f64.max(0.35, st.util.engage_atk_time_s + 0.10)
+                std.f64.max(0.35, eff_eng_atk_s + 0.10)
             }
             st.util.next_engage_t = t + std.f64.max(eng_dt, st.util.engage_cd_s)
             return finish_utility_cast_session(
@@ -1217,12 +1317,32 @@ pub fn step_utility_casts_session(
             let eff_sk_mana: f64 = if st.util.skewer_own_mana_cost > 0.0 { st.util.skewer_own_mana_cost } else { st.util.skewer_mana }
             let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }
             st.total_direct_dmg = st.total_direct_dmg + eff_sk_dmg
-            if eff_sk_dmg > 0.0 && st.util.has_wb && t - st.last_war_banner_glory_t >= 0.5 - 1e-9 {
+            if eff_sk_dmg > 0.0 {
                 let sk_glory: f64 = cfg.monster_power * (if is_boss { 0.5 } else { 1.0 })
                 if sk_glory > 0.0 {
-                    let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
-                    st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + sk_glory)
-                    st.last_war_banner_glory_t = t
+                    if st.util.has_wb && t - st.last_war_banner_glory_t >= 0.5 - 1e-9 {
+                        let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
+                        st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + sk_glory)
+                        st.last_war_banner_glory_t = t
+                    }
+                    if (st.util.has_db || cfg.has_defiance_banner) && t - st.last_def_banner_glory_t >= 0.5 - 1e-9 {
+                        let db_cap: f64 = std.f64.max(100.0, st.util.db_glory_req)
+                        st.util.glory_db = std.f64.min(db_cap, st.util.glory_db + sk_glory)
+                        st.last_def_banner_glory_t = t
+                    }
+                    if st.util.has_drb && t - st.last_dread_banner_glory_t >= 0.5 - 1e-9 {
+                        let drb_cap: f64 = std.f64.max(100.0, st.util.drb_glory_req)
+                        st.util.glory_drb = std.f64.min(drb_cap, st.util.glory_drb + sk_glory)
+                        st.last_dread_banner_glory_t = t
+                    }
+                }
+                if cfg.heralds.has_hoc {
+                    let sk_hits: f64 = if st.util.skewer_dual_wield { 2.0 } else { 1.0 }
+                    if is_boss {
+                        st.boss_decay = st.boss_decay + cfg.heralds.hoc_decay_per_hit * sk_hits
+                    } else {
+                        st.mob_decay = st.mob_decay + cfg.heralds.hoc_decay_per_hit * sk_hits
+                    }
                 }
             }
             let sk_dt: f64 = std.f64.max(0.20, st.util.skewer_atk_time_s)
@@ -1535,15 +1655,29 @@ pub fn step_attack_triggered_effects(
 
         // Slicing Winds wave & Wind Blades accumulator (10-stack cap, 2.0s delay reset on add).
         // Shockwave also inflicts its own Wind Blade from `sw_shockwave_pre_mit_phys` (`Slicing_Winds.txt:51,64-69`).
-        if t < st.util.sw_until && is_attack && has_sword {
-            if st.util.sw_wave_dmg > 0.0 {
-                let sw_cov: f64 = if is_boss { 1.0 } else { std.f64.min(2.5, hit.aoe_cov * 1.5) }
-                st.total_direct_dmg = st.total_direct_dmg + st.util.sw_wave_dmg * sw_cov
-            }
+        // Wind Blades support (`Wind_Blades.txt:61-76`) inflicts `cfg.wind_blade_stacks_on_hit` blades per hit
+        // on any supported Attack, independent of Slicing Winds.
+        let sw_active: bool = t < st.util.sw_until && is_attack && has_sword
+        if sw_active && st.util.sw_wave_dmg > 0.0 {
+            let sw_cov: f64 = if is_boss { 1.0 } else { std.f64.min(2.5, hit.aoe_cov * 1.5) }
+            st.total_direct_dmg = st.total_direct_dmg + st.util.sw_wave_dmg * sw_cov
+        }
+        let wb_support_stacks: i32 = if is_attack && cfg.wind_blade_stacks_on_hit > 0i32 {
+            cfg.wind_blade_stacks_on_hit
+        } else {
+            0i32
+        }
+        if sw_active || wb_support_stacks > 0i32 {
             if h_pre_p > 0.0 {
-                push_wind_blade(mut st, h_pre_p, t)
+                // `h_pre_p` passed from `driver.blood` is per-hit pre-mitigation Physical damage.
+                let eff_nh: i32 = if n_hits > 0i32 { n_hits } else { 1i32 }
+                let stacks_per_hit: i32 = (if sw_active { 1i32 } else { 0i32 }) + wb_support_stacks
+                let total_blades: i32 = std.num.min(eff_nh * stacks_per_hit, 10i32)
+                for _ in 0i32..total_blades {
+                    push_wind_blade(mut st, h_pre_p, t)
+                }
             }
-            if st.util.sw_wave_dmg > 0.0 && st.util.sw_shockwave_pre_mit_phys > 0.0 {
+            if sw_active && st.util.sw_wave_dmg > 0.0 && st.util.sw_shockwave_pre_mit_phys > 0.0 {
                 push_wind_blade(mut st, st.util.sw_shockwave_pre_mit_phys, t)
             }
         }

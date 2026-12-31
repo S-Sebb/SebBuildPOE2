@@ -374,6 +374,9 @@ pub fn simulate_timeline_with_ctx<C>(
         if st.sa_cw_len > 0i32 {
             prune_sa_crit_weakness(mut st, t)
         }
+        // Refresh active-leech query before Into the Breach & hit_fn so `hit_fn` sees live state.
+        let q_step_start = session.query(t)
+        refresh_is_leeching_active(mut st, cfg, q_step_start.life_cur, q_step_start.mana_cur, t)
         // Into the Breach / Lucid Dreaming Purple Flames (+ Remnant Resonance per-remnant delay & additive effect)
         // Updated BEFORE hit_fn so the attack at timestamp t sees up-to-date flame stacks.
         if cfg.has_into_the_breach {
@@ -404,24 +407,44 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.step_eff_purple = eff_p
                 st.purple_flames = eff_p
             }
-            // Red & Blue Flames of Chayula (Keywords.txt:2675-2689):
-            // When itb_purple_frac < 1.0, split remaining fraction equally between Red and Blue.
-            // Red leeches 20% of maximum Life; Blue leeches 20% of maximum Mana.
+            // Red & Blue Flames of Chayula (Keywords.txt:2675-2689, Into_the_Breach.txt:50-57,156-159,236-244):
+            // Lucid Dreaming Red (56331) / Blue (26283) pass explicit `itb_red_frac` / `itb_blue_frac`.
+            // When both are `< 0.0`, fall back to splitting `(1.0 - itb_purple_frac)` equally between Red and Blue.
+            // Red leeches 20% of maximum Life; Blue leeches 20% of maximum Mana, scaled by Flame effect.
             let p_frac: f64 = std.f64.clamp(cfg.itb_purple_frac, 0.0, 1.0)
-            if p_frac < 1.0 && step_dt_itb > 0.0 && cfg.itb_spawn_rate_s > 0.0 && cfg.itb_pickup_frac > 0.0 {
+            let use_explicit_rb: bool = cfg.itb_red_frac >= 0.0 || cfg.itb_blue_frac >= 0.0
+            let red_frac: f64 = if use_explicit_rb {
+                std.f64.max(0.0, cfg.itb_red_frac)
+            } else {
+                0.5 * (1.0 - p_frac)
+            }
+            let blue_frac: f64 = if use_explicit_rb {
+                std.f64.max(0.0, cfg.itb_blue_frac)
+            } else {
+                0.5 * (1.0 - p_frac)
+            }
+            if (red_frac > 0.0 || blue_frac > 0.0) && step_dt_itb > 0.0 && cfg.itb_spawn_rate_s > 0.0 && cfg.itb_pickup_frac > 0.0 {
                 let rb_rate: f64 = cfg.itb_spawn_rate_s * cfg.itb_pickup_frac * step_dt_itb
-                let red_frac: f64 = 0.5 * (1.0 - p_frac)
-                let blue_frac: f64 = 0.5 * (1.0 - p_frac)
-                let rem_eff_m: f64 = if st.remnant_effect_mult > 0.0 { st.remnant_effect_mult } else { 1.0 }
+                // `itb_flame_effect_mult != 1.0` already includes base + gem + quality + remnant effect.
+                // When left at default `1.0`, preserve legacy `st.remnant_effect_mult` behavior.
+                let rem_eff_m: f64 = if cfg.itb_flame_effect_mult != 1.0 {
+                    std.f64.max(0.0, cfg.itb_flame_effect_mult)
+                } else if st.remnant_effect_mult > 0.0 {
+                    st.remnant_effect_mult
+                } else {
+                    1.0
+                }
                 if !cfg.chaos_inoculation && cfg.max_life > 0.0 {
                     let red_leech: f64 = 0.20 * cfg.max_life * red_frac * rb_rate * rem_eff_m
                     if red_leech > 0.0 {
+                        record_life_leech_instance(mut st, cfg, q_step_start.life_cur, t, false)
                         session.ledger_hit(2i32, t, red_leech, red_leech, 0.0, true, 1.0)
                     }
                 }
                 if !cfg.blood_magic && !cfg.non_regen_mana_lock && cfg.max_mana > 0.0 {
                     let blue_leech: f64 = 0.20 * cfg.max_mana * blue_frac * rb_rate * rem_eff_m
                     if blue_leech > 0.0 {
+                        record_mana_leech_instance(mut st, cfg, q_step_start.mana_cur, t)
                         session.ledger_hit(1i32, t, blue_leech, blue_leech, 0.0, true, 1.0)
                     }
                 }
@@ -1093,6 +1116,16 @@ pub fn simulate_timeline_with_ctx<C>(
             life_leech_pct: hit.eff_ll_pct,
         }
         let q_post = session.step_full(ail_in, sus_in)
+        if do_ml != 0i32 {
+            let m_max_h: f64 = std.f64.max(1.0, cfg.session_cfg.mana_cfg.pool_max)
+            let m_cur_hit: f64 = std.f64.min(m_max_h, std.f64.max(0.0, q_pre.mana_cur - mana_spent) + moh_f)
+            record_mana_leech_instance(mut st, cfg, m_cur_hit, t)
+        }
+        if do_ll != 0i32 {
+            let l_max_h: f64 = std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max)
+            let l_cur_hit: f64 = std.f64.min(l_max_h, std.f64.max(0.0, q_pre.life_cur - life_spent - extra_sl) + loh_f)
+            record_life_leech_instance(mut st, cfg, l_cur_hit, t, sus_in.life_leech_persist_at_full_life)
+        }
         // Separate Shade Dash ailment hit group scaled by `cfg.sa_rat` (pre-mit and post-mit).
         if n_sa_dash_hits > 0i32 {
             let sr: f64 = cfg.sa_rat

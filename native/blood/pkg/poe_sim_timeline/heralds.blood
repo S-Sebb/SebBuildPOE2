@@ -418,6 +418,8 @@ pub fn step_herald_effects_session(
     let tot_bl_leech_pct: f64 = bota_pct + conv_pct
     if !cfg.chaos_inoculation && is_hit_kill && tot_bl_leech_pct > 0.0 && st.mob_bl > 0.0 {
         let bl_lp: f64 = std.f64.clamp(tot_bl_leech_pct / 100.0, 0.0, 1.0)
+        let bl_q = session.query(t)
+        record_life_leech_instance(mut st, cfg, bl_q.life_cur, t, false)
         session.ledger_hit(2i32, t, st.mob_bl, st.mob_bl, 0.0, true, bl_lp)
     }
 
@@ -684,6 +686,7 @@ pub fn step_herald_effects_session(
     st.util.weakness_immune = false
     st.util.weakness_rem = 0.0
     st.enemy_heavy_stun_until = -1.0
+    st.enemy_stun_buildup = 0.0
     st.enemy_frozen_until = -1.0
     st.util.smark_target_until = -1.0
     st.util.smark_crit_acc = 0.0

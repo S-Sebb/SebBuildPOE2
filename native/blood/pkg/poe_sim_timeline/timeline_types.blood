@@ -356,6 +356,12 @@ pub struct UtilitySkillState {
     pub engage_eff_gem_lv: i32,
     pub engage_hit_dmg: f64,
     pub engage_atk_time_s: f64,
+    /// Independent Engage average hit damage (`> 0.0` replaces proxy `engage_hit_dmg`).
+    pub engage_own_avg_hit: f64 = 0.0,
+    /// Independent Engage attack time in seconds (`> 0.0` replaces `engage_atk_time_s`).
+    pub engage_own_atk_time_s: f64 = 0.0,
+    /// Independent Engage Heavy Stun buildup per execution (`Engage.txt:45-55,65-66`).
+    pub engage_own_stun_buildup: f64 = 0.0,
     pub engage_mana_cost: f64,
     pub engage_life_cost: f64,
     pub engage_cd_s: f64,
@@ -1181,8 +1187,20 @@ pub struct TimelineConfig {
     pub itb_spawn_rate_s: f64 = 1.0330578512396695,
     pub itb_pickup_frac: f64 = 0.47058823529411764,
     pub itb_purple_frac: f64 = 0.3333333333333333,
+    /// Explicit Red/Blue Flame spawn fractions (Lucid Dreaming Red = `(1.0, 0.0)`, Blue = `(0.0, 1.0)`).
+    /// When both are `< 0.0`, falls back to legacy `0.5 * (1.0 - itb_purple_frac)`.
+    pub itb_red_frac: f64 = -1.0,
+    pub itb_blue_frac: f64 = -1.0,
+    /// Total Flame/Remnant effect multiplier for Red & Blue Flames of Chayula
+    /// (`1.0 + gem_eff_pct/100.0 + rem_eff_pct/100.0`; e.g. Lv 20 Q0 = `1.50` -> 30% leech).
+    /// When `1.0` (default), falls back to legacy `st.remnant_effect_mult`.
+    /// When `!= 1.0`, applied directly without double-applying `st.remnant_effect_mult`.
+    pub itb_flame_effect_mult: f64 = 1.0,
     pub itb_purple_buff_dur_s: f64 = 8.0,
     pub itb_purple_per_stack: f64 = 0.105,
+    /// Wind Blades support stacks inflicted per qualifying Attack Hit (`Wind_Blades.txt:61-76`),
+    /// independent of Slicing Winds.
+    pub wind_blade_stacks_on_hit: i32 = 0i32,
     pub ele_to_chaos_100: bool = false,
     pub threads_of_chaos_ele: u8 = 0u8,
     // W8-04 parity fields (defaulted so existing struct literals stay 100% compatible)
@@ -1364,6 +1382,14 @@ pub struct TimelineState {
     pub enemy_frozen_until: f64 = -1.0,
     // Round-17 runtime state (defaulted for backward compatibility)
     pub skewer_moved_m: f64 = 0.0,
+    // Wave-22A runtime state (defaulted for backward compatibility)
+    pub enemy_stun_buildup: f64 = 0.0,
+    /// True while at least one unexpired active Life or Mana leech instance exists at `st.t`.
+    /// Read by `poe_sim`'s `hit_fn` for conditional "while Leeching" modifiers.
+    pub is_leeching_active: bool = false,
+    pub life_leech_until: f64 = -1.0,
+    pub life_leech_persist_until: f64 = -1.0,
+    pub mana_leech_until: f64 = -1.0,
 }
 
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
