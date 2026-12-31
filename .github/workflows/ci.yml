@@ -51,13 +51,79 @@ jobs:
 
       - name: Smoke test sebbuild CLI
         run: |
+          set -euo pipefail
           chmod +x "$RUNNER_TEMP/sebbuild-cli"
           "$RUNNER_TEMP/sebbuild-cli" --version
           "$RUNNER_TEMP/sebbuild-cli" version --json
+
           SIM_JSON="$("$RUNNER_TEMP/sebbuild-cli" sim all)"
           echo "$SIM_JSON" | jq -e '
-            (.builds | length) == 2
+            def pos_finite: (type == "number") and isfinite and (. > 0);
+            (.builds | map(.build_id) | sort) == ["chayula_dagger", "maa_sword"]
+            and ([.builds[] | select((.stages | length) != 10)] | length) == 0
             and ([.builds[].stages[]] | length) == 20
-            and ([.builds[].stages[] | select(.legal != true or (.boss_dps // 0) <= 0 or (.clear_dps // 0) <= 0 or ((.ws1_total_ehp // .sim_ehp_ws1 // 0) <= 0))] | length) == 0
+            and ([.builds[].stages[] | select(
+              .legal != true
+              or ((.boss_dps | pos_finite) | not)
+              or ((.clear_dps | pos_finite) | not)
+              or (((.ws1_total_ehp // .sim_ehp_ws1) | pos_finite) | not)
+              or (((.ws2_total_ehp // .sim_ehp_ws2) | pos_finite) | not)
+            )] | length) == 0
           ' > /dev/null
-          echo "OK: 2 builds, 20 legal stages with non-zero DPS/EHP"
+          echo "OK: 2 builds (maa_sword, chayula_dagger), 20 legal stages with positive finite Boss/Clear DPS and WS1/WS2 EHP"
+
+          # Audit committed build packs
+          "$RUNNER_TEMP/sebbuild-cli" unified maa_sword --audit-only --no-upload --skip-pob-ehp \
+            --out-dir builds/maa_sword_zh_tw \
+            --results-json builds/maa_sword_zh_tw/maa_sword_unified_results.json
+          "$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --no-upload --skip-pob-ehp \
+            --out-dir builds/chayula_dagger_en \
+            --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json
+          echo "OK: committed builds audit-only passed"
+
+          # Isolated offline export smoke test outside builds/
+          TMP_EXPORT_ROOT="$(mktemp -d "${RUNNER_TEMP:-/tmp}/sebbuild-export-smoke.XXXXXX")"
+          trap 'rm -rf "$TMP_EXPORT_ROOT"' EXIT
+
+          for spec in \
+            "maa_sword:builds/maa_sword_zh_tw:maa_sword_unified_results.json" \
+            "chayula_dagger:builds/chayula_dagger_en:chayula_dagger_unified_results.json"; do
+            IFS=':' read -r TARGET BUILD_DIR RES_FILE <<< "$spec"
+            RES_JSON="${BUILD_DIR}/${RES_FILE}"
+            TMP_OUT="${TMP_EXPORT_ROOT}/${TARGET}"
+            mkdir -p "${TMP_OUT}/pob2"
+            cp "${BUILD_DIR}/pob2/pob_links.json" "${TMP_OUT}/pob2/pob_links.json"
+
+            "$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --export-only --no-upload --skip-pob-ehp \
+              --out-dir "$TMP_OUT" \
+              --results-json "$RES_JSON"
+
+            test -s "${TMP_OUT}/manifest.json"
+            jq -e '.stage_count == 10' "${TMP_OUT}/manifest.json" > /dev/null
+
+            shopt -s nullglob
+            BUILD_FILES=("${TMP_OUT}"/stages/*.build)
+            XML_FILES=("${TMP_OUT}"/pob2/*.xml)
+            TXT_FILES=("${TMP_OUT}"/pob2/*.pob2.txt)
+            shopt -u nullglob
+
+            test "${#BUILD_FILES[@]}" -eq 10
+            for bf in "${BUILD_FILES[@]}"; do
+              jq empty "$bf"
+            done
+
+            test "${#XML_FILES[@]}" -ge 1
+            for xf in "${XML_FILES[@]}"; do
+              test -s "$xf"
+            done
+
+            test "${#TXT_FILES[@]}" -ge 1
+            for tf in "${TXT_FILES[@]}"; do
+              test -s "$tf"
+            done
+
+            "$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --audit-only --no-upload --skip-pob-ehp \
+              --out-dir "$TMP_OUT" \
+              --results-json "$RES_JSON"
+            echo "OK: isolated offline export + audit passed for ${TARGET}"
+          done

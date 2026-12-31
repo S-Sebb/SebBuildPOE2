@@ -119,6 +119,12 @@ cd ../..
 ./target/sebbuild-cli compare "Whirling Blades" chase path/to/build.xml
 ```
 
+Offline export notes:
+- `--no-upload --out-dir <dir>` writes to an isolated directory without touching committed `builds/` packs.
+- Standard `unified` commands without `--out-dir` target the build's directory under `builds/`.
+- `--fast` is blocked from writing into `builds/` or a `SEBBUILD_SCRATCH_DIR` located inside `builds/`.
+- `--skip-pob-ehp` is offline-only and cannot bypass the upload verification gate.
+
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).
