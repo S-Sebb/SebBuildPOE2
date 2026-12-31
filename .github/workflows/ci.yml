@@ -86,7 +86,8 @@ jobs:
             --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json)" || CH_RC=$?
           test "$CH_RC" -eq 1
           echo "$CH_AUDIT_JSON" | jq -e '
-            (.severity_counts.CRITICAL == 0)
+            (.stages_audited == 10)
+            and (.severity_counts.CRITICAL == 0)
             and (.severity_counts.HIGH == 1)
             and (.pillar_counts["3"] == 0)
             and (.pillar_counts["4"] == 0)
@@ -111,7 +112,8 @@ jobs:
             --results-json builds/maa_sword_zh_tw/maa_sword_unified_results.json)" || MAA_RC=$?
           test "$MAA_RC" -eq 1
           echo "$MAA_AUDIT_JSON" | jq -e '
-            (.severity_counts.CRITICAL == 0)
+            (.stages_audited == 10)
+            and (.severity_counts.CRITICAL == 0)
             and (.pillar_counts["2"] == 0)
             and (.pillar_counts["4"] == 0)
             and (.severity_counts.HIGH == 2)
@@ -147,7 +149,8 @@ jobs:
 
             test "${#BUILD_FILES[@]}" -eq 10
             for bf in "${BUILD_FILES[@]}"; do
-              jq empty "$bf"
+              test -s "$bf"
+              jq -e 'type == "object"' "$bf" > /dev/null
             done
 
             test "${#XML_FILES[@]}" -ge 1
@@ -167,7 +170,8 @@ jobs:
             test "$OFF_RC" -eq 1
             if [ "$TARGET" = "chayula_dagger" ]; then
               echo "$OFF_JSON" | jq -e '
-                (.severity_counts.CRITICAL == 0)
+                (.stages_audited == 10)
+                and (.severity_counts.CRITICAL == 0)
                 and (.severity_counts.HIGH == 1)
                 and (.pillar_counts["3"] == 0)
                 and (.pillar_counts["4"] == 0)
@@ -175,7 +179,8 @@ jobs:
               ' > /dev/null
             else
               echo "$OFF_JSON" | jq -e '
-                (.severity_counts.CRITICAL == 0)
+                (.stages_audited == 10)
+                and (.severity_counts.CRITICAL == 0)
                 and (.pillar_counts["2"] == 0)
                 and (.pillar_counts["4"] == 0)
                 and (.severity_counts.HIGH == 2)

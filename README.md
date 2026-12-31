@@ -54,7 +54,7 @@ SebBuildPOE2/
 │   └── pkg/                     # 40 pure-Blood packages (entry: pkg/sebbuild_cli)
 ├── data/
 │   ├── reference/               # tree-1.0.0.json (5,631 nodes), poe2db_tree_1.0_us.json, poe2-build.schema.json, patch_notes/
-│   └── poe2db_1.0/              # Verbatim PoE2DB 1.0/1.0.1 .txt dumps, JSON tables, and mods_json/ (61 files)
+│   └── poe2db_1.0/              # Verbatim PoE2DB 1.0/1.0.1 .txt dumps, JSON tables, and mods_json/ (614 tracked files)
 ├── builds/
 │   ├── chayula_dagger_en/       # Chayula Dagger v1.0.0 (en, poe.ninja 360af)
 │   └── maa_sword_zh_tw/         # Master at Arms Sword v1.0.0 (zh-TW, poe.ninja 360b0)

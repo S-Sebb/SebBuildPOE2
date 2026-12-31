@@ -3068,7 +3068,7 @@ test "W19A-07 compute_effective_crit_mult matches Hinekoras Sight reroll expecta
     let opts_h = TemplateBuildOptions.default()
     opts_h.inevitable_attack_crits = true
     let tpl_h = build_skill_hit_template_with_opts(ws_h, sk_h, make_eq("Herald of Chayula"), [], EnemyDefenseProfile.zero(), opts_h)
-    let (_, h_cm) = compute_effective_crit_mult(0.14, 200.0, true, false, 1.0)
+    let (_, h_cm) = compute_effective_crit_mult(0.07, 200.0, true, false, 1.0)
     let d_h = eval_herald_of_chayula_explosion(tpl_h, ws_h, 100.0)
     assert approx_eq(d_h, 100.0 * h_cm, 1e-9)
 }

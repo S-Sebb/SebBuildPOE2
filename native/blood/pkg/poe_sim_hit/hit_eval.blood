@@ -1186,7 +1186,7 @@ pub fn eval_herald_of_chayula_explosion_detailed(
     let crit_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_CRIT_CHANCE_INC)
         + sb.get(sebbuild.poe_types.STAT_ATTACK_CRIT_CHANCE_INC)
     let cannot_crit: bool = tpl.resolute_technique || tpl.sup_cannot_crit
-    let hc_base_cc: f64 = std.f64.max(0.0, (14.0 + sb.get(sebbuild.poe_types.STAT_GLOBAL_BASE_CRIT_FLAT)) / 100.0)
+    let hc_base_cc: f64 = std.f64.max(0.0, (7.0 + sb.get(sebbuild.poe_types.STAT_GLOBAL_BASE_CRIT_FLAT)) / 100.0)
     let hcr: f64 = if cannot_crit {
         0.0
     } else {
