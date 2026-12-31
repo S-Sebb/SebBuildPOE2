@@ -289,10 +289,31 @@ pub fn is_tmp_path(p: str) -> bool {
         norm.byte(4u64) == 47u8)
 }
 
+priv fn has_parent_dir_segment(p: str) -> bool {
+    let n = p.len()
+    let seg_start = 0u64
+    let i = 0u64
+    while i <= n {
+        if i == n || p.byte(i) == 47u8 || p.byte(i) == 92u8 {
+            if i - seg_start == 2u64 && p.byte(seg_start) == 46u8 && p.byte(seg_start + 1u64) == 46u8 {
+                return true
+            }
+            seg_start = i + 1u64
+        }
+        i = i + 1u64
+    }
+    false
+}
+
 pub fn validate_scratch_dir_path(raw: str) -> str fails { PobError } {
     let trimmed = raw.trim()
     if trimmed.len() == 0u64 {
         fail pob_dependency_error("Scratch directory path must not be empty")
+    }
+    if has_parent_dir_segment(trimmed) {
+        fail pob_dependency_error(
+            "Scratch directory '${trimmed}' must not contain '..' path segments; configure ${ENV_SCRATCH_DIR} to a canonical persistent scratch directory."
+        )
     }
     let norm = std.path.normalize(trimmed)
     if is_tmp_path(norm) {
@@ -325,6 +346,149 @@ priv fn io_error_summary(err: std.sys.IoError) -> str {
     "${io_kind_label(err.kind)} (${err.path})"
 }
 
+priv fn fs_exists_quiet(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.exists(path)?
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+// Walks `raw_path` component-by-component using `std.path.ResolveWalk` and
+// `std.sys.Fs.read_link` so symlinks are expanded before any `..` segment and
+// non-existent leaf suffixes are appended onto the deepest existing canonical prefix.
+priv fn canonicalize_from_base(base_abs: str, raw_path: str) -> str needs { std.sys.Fs } fails { PobError } {
+    let flavor = std.path.host_flavor()
+    let w = std.path.resolve_start_in(flavor, base_abs, raw_path)
+    while true {
+        match std.path.resolve_next(mut w) {
+            .None => break,
+            .Some(candidate) => {
+                let link_opt: Option<str> = try {
+                    .Some(std.sys.Fs.read_link(candidate)?)
+                } catch {
+                    std.sys.IoError { kind: k, .. } => match k {
+                        .Invalid => .None,
+                        .NotFound => .None,
+                        .NotDir => .None,
+                        _ => fail pob_dependency_error(
+                            "Failed to inspect scratch path component '${candidate}' while resolving '${raw_path}': ${io_kind_label(k)}"
+                        ),
+                    },
+                }
+                match link_opt {
+                    .Some(target) => {
+                        try {
+                            std.path.resolve_link(mut w, target, raw_path)?
+                        } catch {
+                            e => fail pob_dependency_error(
+                                "Symlink loop or invalid symlink while resolving scratch directory '${raw_path}': ${io_error_summary(e)}"
+                            ),
+                        }
+                    },
+                    .None => {},
+                }
+            },
+        }
+    }
+    std.path.normalize_in(flavor, std.path.resolve_finish(w))
+}
+
+priv fn canonicalize_scratch_path(raw_path: str) -> str needs { std.sys.Fs } fails { PobError } {
+    let flavor = std.path.host_flavor()
+    let base_abs = if std.path.is_abs_in(flavor, raw_path) {
+        "/"
+    } else {
+        try {
+            std.sys.Fs.resolve(".")?
+        } catch {
+            e => fail pob_dependency_error(
+                "Failed to resolve current directory for scratch path '${raw_path}': ${io_error_summary(e)}"
+            ),
+        }
+    }
+    canonicalize_from_base(base_abs, raw_path)?
+}
+
+priv fn path_is_same_or_under(candidate: str, dir: str) -> bool {
+    let flavor = std.path.host_flavor()
+    let c = std.path.normalize_in(flavor, candidate)
+    let d = std.path.normalize_in(flavor, dir)
+    c == d || std.path.is_under_in(flavor, c, d)
+}
+
+priv fn check_path_outside_repo_protected(
+    canon_path: str,
+    raw_path: str,
+    repo_root_abs: str,
+) needs { std.sys.Fs } fails { PobError } {
+    let flavor = std.path.host_flavor()
+    let protected_names = ["builds", "data", "docs"]
+    for i in 0u64..protected_names.len() {
+        let name = protected_names[i]
+        let prot_lex = std.path.normalize_in(flavor, std.path.join_in(flavor, repo_root_abs, name))
+        let prot_canon = canonicalize_from_base(repo_root_abs, name)?
+        if path_is_same_or_under(canon_path, prot_lex) || path_is_same_or_under(canon_path, prot_canon) {
+            fail pob_dependency_error(
+                "Scratch directory '${raw_path}' (resolved '${canon_path}') must not reside inside protected '${name}/' directory (${prot_canon})."
+            )
+        }
+    }
+}
+
+priv fn find_repo_root_with_version(start_abs: str) -> Option<str> needs { std.sys.Fs } {
+    let flavor = std.path.host_flavor()
+    let cur = std.path.normalize_in(flavor, start_abs)
+    for _ in 0u64..64u64 {
+        let version_path = std.path.join_in(flavor, cur, "VERSION")
+        if fs_exists_quiet(version_path) {
+            return .Some(cur)
+        }
+        let next = match std.path.parent_view_in(flavor, cur) {
+            .Some(pv) => {
+                let ps = pv.to_owned()
+                if ps.is_empty() || ps == cur {
+                    return .None
+                }
+                ps
+            },
+            .None => return .None,
+        }
+        cur = next
+    }
+    .None
+}
+
+priv fn check_scratch_outside_protected_dirs(
+    canon_path: str,
+    raw_path: str,
+    explicit_repo_root_opt: Option<str>,
+) needs { std.sys.Fs } fails { PobError } {
+    match explicit_repo_root_opt {
+        .Some(root) => {
+            let root_abs = canonicalize_scratch_path(root)?
+            check_path_outside_repo_protected(canon_path, raw_path, root_abs)?
+        },
+        .None => {},
+    }
+    match find_repo_root_with_version(canon_path) {
+        .Some(root) => check_path_outside_repo_protected(canon_path, raw_path, root)?,
+        .None => {},
+    }
+    let cwd_opt: Option<str> = try {
+        .Some(std.sys.Fs.resolve(".")?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+    match cwd_opt {
+        .Some(cwd) => match find_repo_root_with_version(cwd) {
+            .Some(root) => check_path_outside_repo_protected(canon_path, raw_path, root)?,
+            .None => {},
+        },
+        .None => {},
+    }
+}
+
 pub fn resolve_scratch_dir_path() -> str needs { std.sys.Env } {
     match std.sys.Env.var_non_empty(ENV_SCRATCH_DIR) {
         .Some(v) => v,
@@ -338,12 +502,27 @@ pub fn resolve_scratch_dir_path() -> str needs { std.sys.Env } {
 pub fn resolve_scratch_root() -> str needs { std.sys.Env, std.sys.Fs } fails { PobError } {
     let chosen = resolve_scratch_dir_path()
     let valid = validate_scratch_dir_path(chosen)?
-    try {
-        std.sys.Fs.make_dir_all(valid)?
-    } catch {
-        e => fail pob_dependency_error("Failed to create scratch directory '${valid}': ${io_error_summary(e)}"),
+    let canon = canonicalize_scratch_path(valid)?
+    if is_tmp_path(canon) {
+        fail pob_dependency_error(
+            "Scratch directory '${valid}' (resolved '${canon}') must not reside in /tmp; configure ${ENV_SCRATCH_DIR} to a persistent scratch directory."
+        )
     }
-    valid
+    let repo_override: Option<str> = match std.sys.Env.var_non_empty("SEBBUILD_REPO_ROOT") {
+        .Some(v) => if fs_exists_quiet(std.path.join_in(std.path.host_flavor(), v, "VERSION")) {
+            .Some(v)
+        } else {
+            .None
+        },
+        .None => .None,
+    }
+    check_scratch_outside_protected_dirs(canon, valid, repo_override)?
+    try {
+        std.sys.Fs.make_dir_all(canon)?
+    } catch {
+        e => fail pob_dependency_error("Failed to create scratch directory '${canon}': ${io_error_summary(e)}"),
+    }
+    canon
 }
 
 // Atomically creates a unique private (0o700) per-invocation subdirectory under `scratch_root`.
@@ -353,15 +532,22 @@ pub fn create_unique_scratch_subdir(
     prefix: str,
 ) -> str needs { std.sys.Fs } fails { PobError } {
     let valid_root = validate_scratch_dir_path(scratch_root)?
+    let canon_root = canonicalize_scratch_path(valid_root)?
+    if is_tmp_path(canon_root) {
+        fail pob_dependency_error(
+            "Scratch directory '${valid_root}' (resolved '${canon_root}') must not reside in /tmp; configure ${ENV_SCRATCH_DIR} to a persistent scratch directory."
+        )
+    }
+    check_scratch_outside_protected_dirs(canon_root, valid_root, .None)?
     try {
-        std.sys.Fs.make_dir_all(valid_root)?
+        std.sys.Fs.make_dir_all(canon_root)?
     } catch {
-        e => fail pob_runtime_error("Failed to create scratch root '${valid_root}': ${io_error_summary(e)}"),
+        e => fail pob_runtime_error("Failed to create scratch root '${canon_root}': ${io_error_summary(e)}"),
     }
     let safe_prefix = if prefix.trim().len() == 0u64 { "run" } else { prefix.trim() }
     let flavor = std.path.host_flavor()
     for attempt in 0u64..10000u64 {
-        let candidate = std.path.join_in(flavor, valid_root, "${safe_prefix}-${attempt}")
+        let candidate = std.path.join_in(flavor, canon_root, "${safe_prefix}-${attempt}")
         let created = try {
             std.sys.Fs.create_dir_mode(candidate, 448u32)?
             true
@@ -375,7 +561,7 @@ pub fn create_unique_scratch_subdir(
             return candidate
         }
     }
-    fail pob_runtime_error("Exhausted unique scratch subdir attempts under '${valid_root}' for prefix '${safe_prefix}'")
+    fail pob_runtime_error("Exhausted unique scratch subdir attempts under '${canon_root}' for prefix '${safe_prefix}'")
 }
 
 pub fn write_scratch_file(

@@ -576,3 +576,122 @@ test "resolve_scratch_dir_path resolves env or HOME default without creating dir
         assert !(std.sys.Fs.exists(fake_home)?)
     }
 }
+
+test "R23 scratch path resolution expands symlinks before dotdot and rejects protected paths" {
+    // Rejects '..' segments directly in validate_scratch_dir_path before lexical collapse
+    let dotdot_cases = [
+        "repo/link/../builds/probe",
+        "/var/lib/sebbuild/link/../builds/probe",
+        "../builds/probe",
+        "/var/lib/sebbuild/..",
+        "..",
+    ]
+    for i in 0u64..dotdot_cases.len() {
+        let kind = try {
+            let _ = validate_scratch_dir_path(dotdot_cases[i])?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert kind == "dependency"
+    }
+
+    // Valid lookalike directory names containing '..' as part of a segment name stay allowed
+    let lookalike = validate_scratch_dir_path("/var/lib/sebbuild/..scratch/pob..ehp")?
+    assert lookalike == "/var/lib/sebbuild/..scratch/pob..ehp"
+
+    // Real filesystem symlink test inside an isolated temp dir (cleaned up via defer)
+    provide { std.sys.SystemFs } {
+        let flavor = std.path.host_flavor()
+        let base = ""
+        for attempt in 0u64..1000u64 {
+            let candidate = "/tmp/sebbuild_w27a08_symlink_${attempt}"
+            let created = try {
+                std.sys.Fs.create_dir_mode(candidate, 448u32)?
+                true
+            } catch {
+                e => match e.kind {
+                    .Exists => false,
+                    _ => fail e,
+                },
+            }
+            if created {
+                base = candidate
+                break
+            }
+        }
+        assert base.len() > 0u64
+        defer cleanup_scratch_subdir(base)
+        let repo = std.path.join_in(flavor, base, "repo")
+        let repo_builds = std.path.join_in(flavor, repo, "builds")
+        let repo_data = std.path.join_in(flavor, repo, "data")
+        let repo_docs = std.path.join_in(flavor, repo, "docs")
+        let outside = std.path.join_in(flavor, base, "outside_dir")
+        std.sys.Fs.make_dir_all(repo_builds)?
+        std.sys.Fs.make_dir_all(repo_data)?
+        std.sys.Fs.make_dir_all(repo_docs)?
+        std.sys.Fs.make_dir_all(outside)?
+        std.sys.Fs.write(std.path.join_in(flavor, repo, "VERSION"), std.bytes.of_str("1.0.0\n"))?
+
+        // repo/link -> base/outside_dir
+        let link = std.path.join_in(flavor, repo, "link")
+        std.sys.Fs.symlink(outside, link)?
+
+        // Symlink-first canonicalization resolves repo/link/../builds/probe to base/builds/probe
+        // (NOT repo/builds/probe, which lexical normalization would falsely produce).
+        let traversal_via_link = "${link}/../builds/probe"
+        let canon_traversal = canonicalize_scratch_path(traversal_via_link)?
+        let expected_symlink_first = std.path.normalize_in(flavor, std.path.join_in(flavor, base, "builds/probe"))
+        let wrong_lexical = std.path.normalize_in(flavor, std.path.join_in(flavor, repo_builds, "probe"))
+        assert canon_traversal == expected_symlink_first
+        assert canon_traversal != wrong_lexical
+
+        // create_unique_scratch_subdir rejects repo/link/../builds/probe and never creates repo/builds/probe
+        let err_kind = try {
+            let _ = create_unique_scratch_subdir(traversal_via_link, "probe")?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert err_kind == "dependency"
+        assert !(std.sys.Fs.exists(std.path.join_in(flavor, repo_builds, "probe"))?)
+        assert !(std.sys.Fs.exists(std.path.join_in(flavor, base, "builds/probe"))?)
+
+        // Symlink target containing '..' (no '..' in the raw path) still gets canonicalized
+        // and rejected if it lands inside protected builds/, data/, or docs/.
+        let to_builds = std.path.join_in(flavor, outside, "to_builds")
+        let to_data = std.path.join_in(flavor, outside, "to_data")
+        let to_docs = std.path.join_in(flavor, outside, "to_docs")
+        std.sys.Fs.symlink("../repo/builds", to_builds)?
+        std.sys.Fs.symlink("../repo/data", to_data)?
+        std.sys.Fs.symlink("../repo/docs", to_docs)?
+        let canon_builds = canonicalize_scratch_path(std.path.join_in(flavor, to_builds, "sub"))?
+        let canon_data = canonicalize_scratch_path(std.path.join_in(flavor, to_data, "sub"))?
+        let canon_docs = canonicalize_scratch_path(std.path.join_in(flavor, to_docs, "sub"))?
+        let b_err = try {
+            check_scratch_outside_protected_dirs(canon_builds, to_builds, .None)?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert b_err == "dependency"
+        let d_err = try {
+            check_scratch_outside_protected_dirs(canon_data, to_data, .None)?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert d_err == "dependency"
+        let doc_err = try {
+            check_scratch_outside_protected_dirs(canon_docs, to_docs, .None)?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert doc_err == "dependency"
+
+        // Safe sibling outside builds/data/docs passes protected-dir guard
+        let safe_outside = canonicalize_scratch_path(std.path.join_in(flavor, repo, "builds_safe/probe"))?
+        check_scratch_outside_protected_dirs(safe_outside, safe_outside, .None)?
+    }
+}
