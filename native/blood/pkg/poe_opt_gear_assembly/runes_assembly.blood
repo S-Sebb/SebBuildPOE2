@@ -1287,6 +1287,7 @@ fn is_valid_mageblood_legacy(udb: sebbuild.poe_uniques.UniqueDb, short_name: str
 
 pub const KEYSTONE_OASIS_NODE_ID: i32 = 25100i32
 pub const KEYSTONE_CI_NODE_ID: i32 = 56349i32
+pub const KEYSTONE_BLOOD_MAGIC_NODE_ID: i32 = sebbuild.poe_types.KS_BLOOD_MAGIC
 
 fn scale_mageblood_legacy_line(effect: str, mult: f64) -> str {
     if std.f64.abs(mult - 1.0) <= 1e-9 {
@@ -1375,6 +1376,21 @@ pub fn build_unified_mageblood(
     let mult: f64 = 1.0 + n_dups.to_f64() * (dup_eff / 100.0)
     let lines = Vec.new<str>()
     let gstats = Vec.new<sebbuild.poe_types.StatDelta>()
+    // Emit all 4 rolled Legacy entries (including duplicates) using exact Priority-1
+    // `Mageblood.txt` / `legacy_pool_14` IDs so exported guides and PoB2 XML show crafting rolls.
+    for leg in chosen_legs {
+        let emitted = for ld in udb.mageblood_legacies {
+            if ld.short_name == leg {
+                lines.push(ld.id.clone())
+                break true
+            }
+        } else {
+            false
+        }
+        if !emitted {
+            lines.push("Legacy of ${leg}")
+        }
+    }
     for dnm in distinct {
         for ld in udb.mageblood_legacies {
             if ld.short_name == dnm {
@@ -1648,6 +1664,8 @@ pub struct AssembleParams {
     pub ci_es_mode: bool = false,
     pub es_hybrid_mode: bool = false,
     pub chaos_mana_leech_active: bool = false,
+    pub blood_magic_active: bool = false,
+    pub uses_grenade_or_ammo: bool = false,
 }
 
 fn find_override(ov: [(sebbuild.poe_types.ItemSlot, str)], slot: sebbuild.poe_types.ItemSlot) -> str {
@@ -1664,28 +1682,217 @@ fn has_override(ov: [(sebbuild.poe_types.ItemSlot, str)], name: str) -> bool {
     false
 }
 
+priv struct JewelleryRankCtx {
+    pub archetype: str = "ev_es",
+    pub ci_es_mode: bool = false,
+    pub blood_magic_active: bool = false,
+    pub uses_grenade_or_ammo: bool = false,
+}
+
+priv fn base_has_multi_charm_implicit(lines: [str]) -> bool {
+    for ln in lines {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if std.text.contains(low, "charm slot") &&
+            (std.text.contains(low, "(1-3)") || std.text.contains(low, "(1—3)")) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn base_is_runemastered(base_name: str) -> bool {
+    std.text.starts_with(base_name, "Runemastered ")
+}
+
+priv fn belt_base_relevance_score(
+    b: sebbuild.poe_types.BaseItemDef,
+    ctx: JewelleryRankCtx,
+) -> i32 {
+    let score = if base_has_multi_charm_implicit(b.implicit_lines.view_of()) {
+        1000i32
+    } else {
+        0i32
+    }
+    let arch_low = sebbuild.poe_types.norm_key(ctx.archetype)
+    let has_ar = std.text.contains(arch_low, "ar")
+    let no_flasks_rec = ctx.ci_es_mode && ctx.blood_magic_active
+    for ln in b.implicit_lines {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if std.text.contains(low, "grenade") || std.text.contains(low, "ammunition") || std.text.contains(low, "number of bolts") {
+            score = score + (if ctx.uses_grenade_or_ammo { 400i32 } else { -600i32 })
+        } else if std.text.contains(low, "mana recovery from flasks") {
+            score = score + (if ctx.blood_magic_active { -600i32 } else { 150i32 })
+        } else if std.text.contains(low, "life recovery from flasks") {
+            score = score + (if ctx.ci_es_mode { -600i32 } else if std.text.contains(low, "runic ward") { 0i32 } else { 230i32 })
+        } else if std.text.contains(low, "flask recovery applied instantly") {
+            score = score + (if no_flasks_rec { -500i32 } else { 320i32 })
+        } else if std.text.contains(low, "flasks gain") {
+            score = score + (if no_flasks_rec { 120i32 } else { 350i32 })
+        } else if std.text.contains(low, "increased flask charges gained") {
+            score = score + (if no_flasks_rec { 100i32 } else { 250i32 })
+        } else if std.text.contains(low, "reduced flask charges used") {
+            score = score + (if no_flasks_rec { 100i32 } else { 240i32 })
+        } else if std.text.contains(low, "increased stun threshold") {
+            score = score + 280i32
+        } else if std.text.contains(low, "increased charm charges gained") {
+            score = score + 220i32
+        } else if std.text.contains(low, "reduced charm charges used") {
+            score = score + 210i32
+        } else if std.text.contains(low, "increased charm effect duration") {
+            score = score + 200i32
+        } else if std.text.contains(low, "to armour") {
+            score = score + (if has_ar { 270i32 } else { 210i32 })
+        } else if std.text.contains(low, "as though it was boots") {
+            score = score - 300i32
+        }
+    }
+    if base_is_runemastered(b.base_name) {
+        score = score - 40i32
+    }
+    score
+}
+
+priv fn amulet_base_relevance_score(
+    b: sebbuild.poe_types.BaseItemDef,
+    ctx: JewelleryRankCtx,
+) -> i32 {
+    let score = 0i32
+    for ln in b.implicit_lines {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if std.text.contains(low, "modifier allowed") || std.text.contains(low, "modifiers allowed") {
+            score = score - 500i32
+        } else if std.text.contains(low, "mana costs converted to life costs") {
+            score = score + (if ctx.blood_magic_active { -600i32 } else { 100i32 })
+        } else if std.text.contains(low, "maximum mana") || std.text.contains(low, "mana regeneration") {
+            score = score + (if ctx.blood_magic_active { -600i32 } else { 150i32 })
+        } else if std.text.contains(low, "maximum life") || std.text.contains(low, "life regeneration") {
+            if ctx.ci_es_mode {
+                score = score - 600i32
+            } else if std.text.contains(low, "maximum life") {
+                score = score + 230i32
+            } else {
+                score = score + 150i32
+            }
+        } else if std.text.contains(low, "all elemental resistances") {
+            score = score + 320i32
+        } else if std.text.contains(low, "rarity of items found") {
+            score = score + 300i32
+        } else if std.text.contains(low, "to spirit") {
+            score = score + 300i32
+        } else if std.text.contains(low, "all attributes") {
+            score = score + 260i32
+        } else if std.text.contains(low, "to maximum energy shield") {
+            score = score + (if ctx.ci_es_mode { 290i32 } else { 240i32 })
+        } else if std.text.contains(low, "to strength") || std.text.contains(low, "to dexterity") || std.text.contains(low, "to intelligence") {
+            score = score + 180i32
+        } else if std.text.contains(low, "maximum runic ward") {
+            score = score + 160i32
+        } else if std.text.contains(low, "as though it was a helmet") {
+            score = score - 100i32
+        }
+    }
+    if base_is_runemastered(b.base_name) {
+        score = score - 40i32
+    }
+    score
+}
+
+priv fn ring_base_relevance_score(
+    b: sebbuild.poe_types.BaseItemDef,
+    ctx: JewelleryRankCtx,
+) -> i32 {
+    let score = 0i32
+    for ln in b.implicit_lines {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if std.text.contains(low, "modifier allowed") || std.text.contains(low, "modifiers allowed") {
+            score = score - 500i32
+        } else if std.text.contains(low, "maximum mana") || std.text.contains(low, "mana regeneration") {
+            score = score + (if ctx.blood_magic_active { -600i32 } else { 150i32 })
+        } else if std.text.contains(low, "maximum life") || std.text.contains(low, "life regeneration") {
+            score = score + (if ctx.ci_es_mode { -600i32 } else { 180i32 })
+        } else if std.text.contains(low, "to chaos resistance") {
+            score = score + (if ctx.ci_es_mode { -600i32 } else { 220i32 })
+        } else if std.text.contains(low, "all maximum resistances") {
+            score = score + 400i32
+        } else if std.text.contains(low, "all elemental resistances") {
+            score = score + 350i32
+        } else if std.text.contains(low, "to maximum quality") {
+            score = score + 280i32
+        } else if std.text.contains(low, "fire and cold resistances") {
+            score = score + 250i32
+        } else if std.text.contains(low, "to fire resistance") || std.text.contains(low, "to cold resistance") || std.text.contains(low, "to lightning resistance") {
+            score = score + 230i32
+        } else if std.text.contains(low, "rarity of items found") {
+            score = score + 210i32
+        } else if std.text.contains(low, "physical damage to attacks") {
+            score = score + 180i32
+        } else if std.text.contains(low, "to accuracy rating") {
+            score = score + 150i32
+        } else if std.text.contains(low, "increased cast speed") {
+            score = score + 130i32
+        } else if std.text.contains(low, "abyssal wasting") {
+            score = score + 100i32
+        } else if std.text.contains(low, "increased chaos damage") {
+            score = score + 60i32
+        } else if std.text.contains(low, "additional skill slot") {
+            score = score + 50i32
+        } else if std.text.contains(low, "as though it was gloves") {
+            score = score - 100i32
+        }
+    }
+    if base_is_runemastered(b.base_name) {
+        score = score - 40i32
+    }
+    score
+}
+
+priv fn jewellery_base_relevance_score(
+    b: sebbuild.poe_types.BaseItemDef,
+    item_class: str,
+    ctx: JewelleryRankCtx,
+) -> i32 {
+    if item_class == "Belts" {
+        belt_base_relevance_score(b, ctx)
+    } else if item_class == "Amulets" {
+        amulet_base_relevance_score(b, ctx)
+    } else if item_class == "Rings" {
+        ring_base_relevance_score(b, ctx)
+    } else {
+        0i32
+    }
+}
+
 fn legal_jewellery_bases_sorted(
     cat: sebbuild.poe_catalog.Catalog,
     item_class: str,
     max_lv: i32,
-    ci_es_mode: bool,
+    ctx: JewelleryRankCtx,
 ) -> Vec<str> {
     let out = Vec.new<str>()
     let bases = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    let scores = Vec.new<i32>()
     for b in cat.bases {
         if b.item_class != item_class || b.req_lv > max_lv { continue }
         if cat.unsupported_bases.contains_str(b.base_name) || cat.ephemeral_bases.contains_str(b.base_name) { continue }
-        if ci_es_mode && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
+        if ctx.ci_es_mode && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
+        scores.push(jewellery_base_relevance_score(b, item_class, ctx))
         bases.push(b.clone())
     }
     for i in 1u64..bases.len() {
         let cur = bases[i].clone()
+        let cur_sc = scores[i]
         let j = i
-        while j > 0u64 && bases[j - 1u64].req_lv < cur.req_lv {
+        while j > 0u64 && (
+            scores[j - 1u64] < cur_sc ||
+            (scores[j - 1u64] == cur_sc && bases[j - 1u64].req_lv < cur.req_lv) ||
+            (scores[j - 1u64] == cur_sc && bases[j - 1u64].req_lv == cur.req_lv && bases[j - 1u64].base_name > cur.base_name)
+        ) {
             bases[j] = bases[j - 1u64].clone()
+            scores[j] = scores[j - 1u64]
             j = j - 1u64
         }
         bases[j] = cur
+        scores[j] = cur_sc
     }
     for b in bases { out.push(b.base_name.clone()) }
     out
@@ -2320,6 +2527,89 @@ fn state_has_ci(state: sebbuild.poe_types.BuildState) -> bool {
     false
 }
 
+fn line_grants_blood_magic(ln: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(ln)
+    low == "blood magic" || std.text.contains(low, "blood magic") || std.text.contains(low, "remove all mana")
+}
+
+pub fn item_grants_blood_magic(it: sebbuild.poe_types.LiteralItem) -> bool {
+    if sebbuild.poe_types.norm_key(it.name) == "blood price" {
+        return true
+    }
+    for sd in it.global_stats {
+        if sd.id == sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG && sd.val > 0.0 {
+            return true
+        }
+    }
+    for ln in it.unique_lines {
+        if line_grants_blood_magic(ln) {
+            return true
+        }
+    }
+    false
+}
+
+pub fn state_has_blood_magic(state: sebbuild.poe_types.BuildState) -> bool {
+    if state_has_node_id(state, KEYSTONE_BLOOD_MAGIC_NODE_ID) {
+        return true
+    }
+    for it in state.items {
+        if item_grants_blood_magic(it) {
+            return true
+        }
+    }
+    false
+}
+
+fn items_have_blood_magic(items: [sebbuild.poe_types.LiteralItem]) -> bool {
+    for it in items {
+        if item_grants_blood_magic(it) {
+            return true
+        }
+    }
+    false
+}
+
+fn overrides_have_blood_magic(
+    ov: [(sebbuild.poe_types.ItemSlot, str)],
+    udb: sebbuild.poe_uniques.UniqueDb,
+) -> bool {
+    for (_sl, nm) in ov {
+        if sebbuild.poe_types.norm_key(nm) == "blood price" {
+            return true
+        }
+        if udb.get_id(nm) is .Some(uid) {
+            if udb.get_entry_view(uid) is .Some(ue) {
+                for ln in ue.explicit_lines {
+                    if line_grants_blood_magic(ln) {
+                        return true
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+// Keep explicitly equipped unique mana flasks under Blood Magic only when they provide
+// independent non-mana combat utility (e.g. Cradle of Blood's Bloodwell buff).
+fn unique_mana_flask_has_non_mana_utility(it: sebbuild.poe_types.LiteralItem) -> bool {
+    if it.rarity != .Unique {
+        return false
+    }
+    let nm = sebbuild.poe_types.norm_key(it.name)
+    if nm == "cradle of blood" {
+        return true
+    }
+    for ln in it.unique_lines {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if std.text.contains(low, "no mana recovery") || std.text.contains(low, "bloodwell") {
+            return true
+        }
+    }
+    false
+}
+
 fn act2_charm_slot_quest_bonus(stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState) -> i32 {
     if stage.stage_num < 2i32 {
         return 0i32
@@ -2664,10 +2954,19 @@ pub fn assemble_stage_items(
         }
     }
 
-    // 3. Jewellery (Amulet, Ring1, Ring2, Belt) with CI-fatal base filter
-    let am_p = legal_jewellery_bases_sorted(cat, "Amulets", max_lv, params.ci_es_mode)
-    let rg_p = legal_jewellery_bases_sorted(cat, "Rings", max_lv, params.ci_es_mode)
-    let bl_p = legal_jewellery_bases_sorted(cat, "Belts", max_lv, params.ci_es_mode)
+    // 3. Jewellery (Amulet, Ring1, Ring2, Belt) with CI-fatal filter & usable implicit ranking
+    let eff_blood_magic = params.blood_magic_active
+        || overrides_have_blood_magic(eff_ov.view_of(), udb)
+        || items_have_blood_magic(items.view_of())
+    let j_ctx = JewelleryRankCtx {
+        archetype: params.archetype.clone(),
+        ci_es_mode: params.ci_es_mode,
+        blood_magic_active: eff_blood_magic,
+        uses_grenade_or_ammo: params.uses_grenade_or_ammo,
+    }
+    let am_p = legal_jewellery_bases_sorted(cat, "Amulets", max_lv, j_ctx)
+    let rg_p = legal_jewellery_bases_sorted(cat, "Rings", max_lv, j_ctx)
+    let bl_p = legal_jewellery_bases_sorted(cat, "Belts", max_lv, j_ctx)
     let am_b = pick_jewellery_base(cat, params.amulet_base, am_p.view_of(), 0u64, "Amber Amulet", max_lv, params.ci_es_mode)
     let r1_b = pick_jewellery_base(cat, params.ring1_base, rg_p.view_of(), 0u64, "Iron Ring", max_lv, params.ci_es_mode)
     let r2_b = pick_jewellery_base(cat, params.ring2_base, rg_p.view_of(), 1u64, r1_b, max_lv, params.ci_es_mode)
@@ -2767,11 +3066,14 @@ pub fn assemble_stage_items(
             items.push(make_stage_magic_flask(db, .LifeFlask1, lf_name, lf_req, stage))
         }
     }
+    let eff_blood_magic_flask = eff_blood_magic || items_have_blood_magic(items.view_of())
     if mf_ov.len() > 0u64 {
         if build_override_unique(cat, db, udb, spec, stage, .ManaFlask1, mf_ov) is .Some(it) {
-            items.push(it)
+            if !eff_blood_magic_flask || unique_mana_flask_has_non_mana_utility(it) {
+                items.push(it)
+            }
         }
-    } else {
+    } else if !eff_blood_magic_flask {
         let (mf_name, mf_req) = select_stage_flask_base(db, .ManaFlask1, flask_lv_cap)
         items.push(make_stage_magic_flask(db, .ManaFlask1, mf_name, mf_req, stage))
     }
