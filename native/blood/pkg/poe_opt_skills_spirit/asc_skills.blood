@@ -109,10 +109,19 @@ pub fn clone_u16_vec(xs: [u16]) -> Vec<u16> {
     out
 }
 
-pub fn clone_build_state_with(
+priv fn clone_i32_pair_vec(xs: [(i32, i32)]) -> Vec<(i32, i32)> {
+    let out: Vec<(i32, i32)> = []
+    for p in xs {
+        out.push(p)
+    }
+    out
+}
+
+priv fn clone_build_state_with_choices(
     st: sebbuild.poe_types.BuildState,
     ascendancy: str,
     asc_nodes: [i32],
+    asc_choices: [(i32, i32)],
     skills: [sebbuild.poe_types.EquippedSkill],
     primary_boss: str,
     primary_clear: str,
@@ -152,7 +161,27 @@ pub fn clone_build_state_with(
         lucid_dreaming_color: st.lucid_dreaming_color.clone(),
         threads_of_chaos_ele: st.threads_of_chaos_ele.clone(),
         assume_surrounded: st.assume_surrounded,
+        asc_choices: clone_i32_pair_vec(asc_choices),
     }
+}
+
+pub fn clone_build_state_with(
+    st: sebbuild.poe_types.BuildState,
+    ascendancy: str,
+    asc_nodes: [i32],
+    skills: [sebbuild.poe_types.EquippedSkill],
+    primary_boss: str,
+    primary_clear: str,
+) -> sebbuild.poe_types.BuildState {
+    clone_build_state_with_choices(
+        st,
+        ascendancy,
+        asc_nodes,
+        st.asc_choices.view_of(),
+        skills,
+        primary_boss,
+        primary_clear,
+    )
 }
 
 pub fn clone_build_state_skills(
@@ -540,6 +569,265 @@ pub fn lineage_price_within_budget(sup: sebbuild.poe_types.SupportEffect, ctx: S
 // 1. Ascendancy optimization (`_optimize_ascendancy`)
 // ---------------------------------------------------------------------------
 
+// Datamined PoE2 1.0.0 ascendancy `variantEffects` (effect_id, granted_skill_name)
+// from `data/reference/tree-1.0.0.json` (cross-checked 14/14 with `poe2db_tree_1.0_us.json`).
+priv fn asc_variant_effects_for_node(nid: i32) -> Vec<(i32, str)> {
+    match nid {
+        635i32 => [(19007i32, "Forge of the Molten One"), (19993i32, "Tempest of the Snowy Peaks"), (20051i32, "Conduit of the Stormy Seas")], // Duelist1 Lessons in War
+        3781i32 => [(63530i32, ""), (48096i32, ""), (53592i32, ""), (42427i32, "")], // Monk3 Threads of Chaos
+        11312i32 => [(176i32, "Into The Shadows"), (7897i32, "Into The Shadows")], // Shadow1 Into the Shadows
+        15622i32 => [(53147i32, "Leylines"), (51605i32, "Remnants of Kalguur"), (9043i32, "Conductive Runes"), (53928i32, "Fragments Of The Past")], // Shadow2 Target: Cadigan's Forge
+        18158i32 => [(60556i32, "Covenant of Beidat"), (14424i32, "Covenant of Ghorr"), (10155i32, "Covenant of K'Tash")], // Witch1 Infernal Covenant
+        30726i32 => [(19496i32, "Blades of the Blackguard"), (49529i32, "Blood of the Arena"), (52303i32, "Sand of the Dunes")], // Duelist1 Formative Years
+        36189i32 => [(20710i32, "Maraketh Standard"), (21650i32, "Karui Standard"), (44073i32, "Vaal Standard"), (55212i32, "Ezomyte Standard"), (4106i32, "Kalguuran Standard")], // Duelist2 Bannerlord
+        42151i32 => [(15108i32, ""), (42117i32, "Izaro's Prototype"), (54955i32, "Cadigan's Masterwork")], // Shadow2 The Grand Heist
+        42416i32 => [(59542i32, ""), (41875i32, "")], // Ranger1 Projectile Proximity Specialisation
+        52121i32 => [(48839i32, ""), (996i32, "")], // Duelist2 Lead the Crusade
+        52395i32 => [(664i32, ""), (26283i32, ""), (56331i32, "")], // Monk3 Lucid Dreaming
+        57008i32 => [(60964i32, ""), (14514i32, ""), (25284i32, "")], // Duelist1 Defensive Styles
+        57141i32 => [(38004i32, "Explosive Concoction"), (18940i32, "Shattering Concoction"), (56618i32, "Fulminating Concoction"), (58379i32, "Acidic Concoction"), (9710i32, "Bleeding Concoction")], // Ranger3 Brew Concoction
+        60287i32 => [(32952i32, ""), (63259i32, ""), (37397i32, "")], // Mercenary3 Implanted Gems
+        _ => [],
+    }
+}
+
+// Datamined PoE2 1.0.0 non-variant ascendancy granted skills from `data/reference/tree-1.0.0.json`.
+priv fn asc_non_variant_granted_skill(nid: i32) -> str {
+    match nid {
+        1226i32 => "Scapegoat", // Shadow2 Perfect Crime
+        1739i32 => "Hollow Form", // Monk1 Hollow Form Technique
+        1988i32 => "Supporting Fire", // Mercenary1 Unleash Hell!
+        3605i32 => "Time Snap", // Sorceress2 Unbound Encore
+        4197i32 => "Moment of Vulnerability", // Druid1 Converging Paths
+        5817i32 => "Mirage Deadeye", // Ranger1 Mirage Deadeye
+        6127i32 => "Encase in Jade", // Warrior2 Jade Heritage
+        7040i32 => "Liberator's Chariot", // Duelist2 Glorious Entrance
+        7979i32 => "Elemental Surge", // Huntress1 Elemental Surge
+        8415i32 => "Life Remnants", // Witch2 Sanguimancy
+        10561i32 => "Navira's Fracturing", // Sorceress3 Navira's Fracturing
+        11641i32 => "Virtuous Barrier", // Mercenary3 Essence of Virtue
+        12876i32 => "Meditate", // Monk2 Faith is a Choice
+        12882i32 => "Elemental Storm", // Sorceress1 Tempest Caller
+        13174i32 => "Demon Magus", // Witch1 Vassal of K'Tash
+        13289i32 => "Kelari, the Tainted Sands", // Sorceress3 Barya of Kelari
+        14131i32 => "Ruzhan's Fury", // Sorceress3 Ruzhan's Fury
+        17356i32 => "Hollow Resonance", // Monk1 Hollow Resonance Technique
+        17754i32 => "Summon Infernal Hound", // Witch1 Loyal Hellhound
+        18826i32 => "Keeper of the Flame", // Monk3 Order of the Keepers
+        19370i32 => "Hollow Focus", // Monk1 Hollow Focus Technique
+        19530i32 => "Bloodstalker", // Shadow1 First Blood
+        20159i32 => "Assassin's Mark", // Shadow1 Marked for Death
+        22541i32 => "Fire Spell on Hit", // Warrior3 Heat of the Forge
+        23265i32 => "Kelari's Deception", // Sorceress3 Kelari's Deception
+        25239i32 => "Demon Form", // Witch1 Demonic Possession
+        25653i32 => "Kelari's Judgement", // Sorceress3 Kelari's Judgement
+        25683i32 => "Ruzhan's Reckoning", // Sorceress3 Ruzhan's Reckoning
+        26282i32 => "Exsanguinate", // Witch2 Blood Barbs
+        26638i32 => "Temporal Rift", // Sorceress2 Footprints in the Sand
+        28745i32 => "Apocalypse", // Druid2 Bringer of the Apocalypse
+        30233i32 => "Ritual Sacrifice", // Huntress3 As the Whispers Demand
+        31116i32 => "Void Illusion", // Monk3 Grasp of the Void
+        32705i32 => "Navira, the Last Mirage", // Sorceress3 Barya of Navira
+        34207i32 => "Ruzhan, the Blazing Sword", // Sorceress3 Barya of Ruzhan
+        34419i32 => "Pyromantic Pact", // Witch1 Pyromantic Pact
+        34567i32 => "Archon of Chayula", // Monk3 Archon of Chayula
+        34817i32 => "Herald of Chayula", // Monk3 Herald of the Dreamer
+        36109i32 => "Kelari's Malediction", // Sorceress3 Kelari's Malediction
+        37046i32 => "Blood Boil", // Huntress3 Corrupted Lifeforce
+        37782i32 => "Align Fate", // Druid1 Fateful Vision
+        38263i32 => "Dart Traps", // Shadow2 Target: The Lord's Labyrinth
+        38601i32 => "Sorcery Ward", // Mercenary2 Obsessive Rituals
+        38813i32 => "Queen's Procession", // Huntress3 Devotion to the King
+        39210i32 => "Honourbound Blade", // Duelist2 Honourbound
+        39411i32 => "Ancestral Spirits", // Warrior2 Answered Call
+        41076i32 => "Dreamer's Path", // Monk3 Shared Teachings
+        41401i32 => "Vivid Stampede", // Huntress2 Vivid Stampede
+        42035i32 => "Inevitable Agony", // Sorceress2 Inevitability
+        43426i32 => "Navira's Well", // Sorceress3 Navira's Well
+        45602i32 => "Navira's Oasis", // Sorceress3 Navira's Oasis
+        46070i32 => "Primal Bounty", // Huntress2 Primal Bounty
+        47184i32 => "Manifest Weapon", // Warrior3 Living Weapon
+        50098i32 => "Into the Breach", // Monk3 Waking Dream
+        52006i32 => "Summon Squire", // Duelist2 Esteemed Mentor
+        52448i32 => "Elemental Expression", // Monk2 ...and Scatter Them to the Winds
+        52703i32 => "Blood Reservoir", // Witch2 Sanguine Tides
+        58747i32 => "Time Freeze", // Sorceress2 Ultimate Command
+        59913i32 => "Called Shots", // Ranger1 Called Shots
+        60298i32 => "Temper Weapon", // Warrior3 Against the Anvil
+        62743i32 => "Wild Protector", // Huntress2 Wild Protector
+        64031i32 => "Unbound Avatar", // Monk2 ...and I Shall Rage
+        64591i32 => "Ruzhan's Gambit", // Sorceress3 Ruzhan's Gambit
+        65518i32 => "Dominate", // Witch2 Dominion of Blood
+        _ => "",
+    }
+}
+
+priv fn push_unique_str_local(mut xs: Vec<str>, s: str) {
+    if !contains_str(xs.view_of(), s) {
+        xs.push(s.clone())
+    }
+}
+
+priv fn contains_i32_pair(xs: [(i32, i32)], a: i32, b: i32) -> bool {
+    for p in xs {
+        if p.0 == a && p.1 == b { return true }
+    }
+    false
+}
+
+priv fn contains_node_skill_pair(xs: [(i32, str)], nid: i32, s: str) -> bool {
+    for p in xs {
+        if p.0 == nid && p.1 == s { return true }
+    }
+    false
+}
+
+priv fn variant_has_granted_skill(opts: [(i32, str)]) -> bool {
+    for p in opts {
+        if p.1.len() > 0u64 { return true }
+    }
+    false
+}
+
+priv fn lookup_variant_skill(nid: i32, eid: i32) -> str {
+    let opts = asc_variant_effects_for_node(nid)
+    for p in opts.view_of() {
+        if p.0 == eid { return p.1.clone() }
+    }
+    ""
+}
+
+priv fn asc_variant_nodes_ordered(nodes: [i32]) -> Vec<i32> {
+    let skill_vnodes: Vec<i32> = []
+    let other_vnodes: Vec<i32> = []
+    for nid in nodes {
+        if contains_i32(skill_vnodes.view_of(), nid) || contains_i32(other_vnodes.view_of(), nid) {
+            continue
+        }
+        let opts = asc_variant_effects_for_node(nid)
+        if opts.len() == 0u64 { continue }
+        if variant_has_granted_skill(opts.view_of()) {
+            skill_vnodes.push(nid)
+        } else {
+            other_vnodes.push(nid)
+        }
+    }
+    for nid in other_vnodes.view_of() {
+        skill_vnodes.push(nid)
+    }
+    skill_vnodes
+}
+
+/// Enumerate deterministic `(node_id, effect_id)` variant combinations for multi-choice
+/// ascendancy nodes present in `nodes`, prioritizing skill-granting variant nodes first.
+pub fn enumerate_asc_variant_combos(nodes: [i32], max_states: u64) -> Vec<Vec<(i32, i32)>> {
+    let cap: u64 = if max_states > 0u64 { max_states } else { 1u64 }
+    let vnodes = asc_variant_nodes_ordered(nodes)
+    let combos: Vec<Vec<(i32, i32)>> = []
+    combos.push([])
+    if vnodes.len() == 0u64 {
+        return combos
+    }
+    for nid in vnodes.view_of() {
+        let opts = asc_variant_effects_for_node(nid)
+        let nxt: Vec<Vec<(i32, i32)>> = []
+        for base in combos.view_of() {
+            for ve in opts.view_of() {
+                if nxt.len() >= cap {
+                    break
+                }
+                let entry = clone_i32_pair_vec(base.view_of())
+                entry.push((nid, ve.0))
+                nxt.push(entry)
+            }
+            if nxt.len() >= cap {
+                break
+            }
+        }
+        combos = nxt
+    }
+    combos
+}
+
+priv fn effective_asc_granted_skills(
+    nodes: [i32],
+    sub_granted: [str],
+    vchoices: [(i32, i32)],
+) -> (Vec<str>, Vec<str>) {
+    let selected_skills: Vec<str> = []
+    for pair in vchoices {
+        let gsk = lookup_variant_skill(pair.0, pair.1)
+        if gsk.len() > 0u64 {
+            push_unique_str_local(mut selected_skills, gsk)
+        }
+    }
+    let excluded_skills: Vec<str> = []
+    let vnodes = asc_variant_nodes_ordered(nodes)
+    for vnid in vnodes.view_of() {
+        let opts = asc_variant_effects_for_node(vnid)
+        for ve in opts.view_of() {
+            if ve.1.len() == 0u64 { continue }
+            if !contains_i32_pair(vchoices, vnid, ve.0) && !contains_str(selected_skills.view_of(), ve.1) {
+                push_unique_str_local(mut excluded_skills, ve.1)
+            }
+        }
+    }
+    let eff_granted: Vec<str> = []
+    for gn in sub_granted {
+        if !contains_str(excluded_skills.view_of(), gn) {
+            push_unique_str_local(mut eff_granted, gn)
+        }
+    }
+    for gn in selected_skills.view_of() {
+        push_unique_str_local(mut eff_granted, gn)
+    }
+    (eff_granted, excluded_skills)
+}
+
+priv fn actual_granting_node_for_skill(
+    nodes: [i32],
+    vchoices: [(i32, i32)],
+    skill_name: str,
+) -> Option<i32> {
+    for pair in vchoices {
+        if lookup_variant_skill(pair.0, pair.1) == skill_name {
+            return .Some(pair.0)
+        }
+    }
+    for nid in nodes {
+        let gsk = asc_non_variant_granted_skill(nid)
+        if gsk.len() > 0u64 && gsk == skill_name {
+            return .Some(nid)
+        }
+    }
+    .None
+}
+
+/// Filter out unchosen mutually exclusive variant requirements and remap each remaining
+/// required skill from a placeholder (such as `nodes[0]`) to its actual granting node ID.
+pub fn resolve_required_skill_by_node(
+    nodes: [i32],
+    raw_req_by_node: [(i32, str)],
+    vchoices: [(i32, i32)],
+) -> Vec<(i32, str)> {
+    let (_, excluded_skills) = effective_asc_granted_skills(nodes, [], vchoices)
+    let out: Vec<(i32, str)> = []
+    for pair in raw_req_by_node {
+        let (nid, req_skill) = pair
+        if contains_str(excluded_skills.view_of(), req_skill) {
+            continue
+        }
+        let real_nid: i32 = match actual_granting_node_for_skill(nodes, vchoices, req_skill) {
+            .Some(gnid) => gnid,
+            .None => nid,
+        }
+        if !contains_node_skill_pair(out.view_of(), real_nid, req_skill) {
+            out.push((real_nid, req_skill.clone()))
+        }
+    }
+    out
+}
+
 priv fn is_better_asc_cand(
     c_res: sebbuild.poe_types.SimResult,
     c_pts: i32,
@@ -587,8 +875,8 @@ pub fn optimize_ascendancy(
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
     let init_res = eval_fn(clone_build_state(state))
     if stage.asc_pts <= 0i32 || ctx.allowed_ascendancies.len() == 0u64 {
-        let st0 = clone_build_state_with(
-            state, "", [], state.skills.view_of(),
+        let st0 = clone_build_state_with_choices(
+            state, "", [], [], state.skills.view_of(),
             state.primary_boss_skill, state.primary_clear_skill,
         )
         let r0 = eval_fn(clone_build_state(st0))
@@ -648,56 +936,77 @@ pub fn optimize_ascendancy(
             if r_cnt > max_respec { continue }
         }
 
-        // Preserve skills not granted by another ascendancy; add free 0-Spirit granted skills.
-        let cand_skills: Vec<sebbuild.poe_types.EquippedSkill> = []
-        for eq in state.skills.view_of() {
-            if eq.granted_by_asc && !contains_str(sub.granted_skills.view_of(), eq.name) {
-                continue
-            }
-            cand_skills.push(clone_equipped_skill(eq))
+        let max_variants: u64 = if ctx.max_subtrees_fast > 0i32 && ctx.max_subtrees_fast <= 8i32 {
+            12u64
+        } else {
+            27u64
         }
-        for gn in sub.granted_skills.view_of() {
-            if has_skill_named(cand_skills.view_of(), gn) { continue }
-            if sebbuild.poe_gems.get_skill_by_name(db, gn) is .Some(sid) {
-                let sk = db.skills[sid.to_u64()]
-                if skill_base_spirit(sk) <= 0.0 && skill_min_req_lv(sk) <= stage.char_lv {
-                    let role: str = if sk.is_herald {
-                        "herald"
-                    } else if is_persistent_skill(sk) {
-                        "spirit"
-                    } else {
-                        "utility"
+        let variant_combos = enumerate_asc_variant_combos(sub.nodes.view_of(), max_variants)
+        for vi in 0u64..variant_combos.len() {
+            let vchoices = variant_combos[vi].view_of()
+            let (eff_granted, _) = effective_asc_granted_skills(
+                sub.nodes.view_of(),
+                sub.granted_skills.view_of(),
+                vchoices,
+            )
+            let eff_req_by_node = resolve_required_skill_by_node(
+                sub.nodes.view_of(),
+                sub.required_skill_by_node.view_of(),
+                vchoices,
+            )
+
+            // Preserve skills not granted by another ascendancy or unchosen mutually exclusive variant;
+            // add free 0-Spirit granted skills for the selected variant only.
+            let cand_skills: Vec<sebbuild.poe_types.EquippedSkill> = []
+            for eq in state.skills.view_of() {
+                if eq.granted_by_asc && !contains_str(eff_granted.view_of(), eq.name) {
+                    continue
+                }
+                cand_skills.push(clone_equipped_skill(eq))
+            }
+            for gn in eff_granted.view_of() {
+                if has_skill_named(cand_skills.view_of(), gn) { continue }
+                if sebbuild.poe_gems.get_skill_by_name(db, gn) is .Some(sid) {
+                    let sk = db.skills[sid.to_u64()]
+                    if skill_base_spirit(sk) <= 0.0 && skill_min_req_lv(sk) <= stage.char_lv {
+                        let role: str = if sk.is_herald {
+                            "herald"
+                        } else if is_persistent_skill(sk) {
+                            "spirit"
+                        } else {
+                            "utility"
+                        }
+                        let glv = max_attr_fitting_gem_lv(sk, stage, 999i32, 999i32, 999i32, true, false)
+                        cand_skills.push(sebbuild.poe_types.EquippedSkill {
+                            name: gn.clone(),
+                            skill_id: sid,
+                            gem_lv: glv,
+                            quality: 0i32,
+                            supports: [],
+                            support_ids: [],
+                            enabled: true,
+                            weapon_sets_mask: 3u8,
+                            role,
+                            granted_by_item: false,
+                            granted_by_asc: true,
+                        })
                     }
-                    let glv = max_attr_fitting_gem_lv(sk, stage, 999i32, 999i32, 999i32, true, false)
-                    cand_skills.push(sebbuild.poe_types.EquippedSkill {
-                        name: gn.clone(),
-                        skill_id: sid,
-                        gem_lv: glv,
-                        quality: 0i32,
-                        supports: [],
-                        support_ids: [],
-                        enabled: true,
-                        weapon_sets_mask: 3u8,
-                        role,
-                        granted_by_item: false,
-                        granted_by_asc: true,
-                    })
                 }
             }
-        }
-        if dead_asc_node_count(sub.nodes.view_of(), cand_skills.view_of(), sub.required_skill_by_node.view_of()) > 0i32 {
-            continue
-        }
-        let cand = clone_build_state_with(
-            state, sub.ascendancy, sub.nodes.view_of(), cand_skills.view_of(),
-            state.primary_boss_skill, state.primary_clear_skill,
-        )
-        let c_res = eval_fn(clone_build_state(cand))
-        if !has_valid_best || is_better_asc_cand(c_res, c_pts, best_res, best_pts, max_pts, min_fun) {
-            best_st = cand
-            best_res = c_res.clone()
-            best_pts = c_pts
-            has_valid_best = true
+            if dead_asc_node_count(sub.nodes.view_of(), cand_skills.view_of(), eff_req_by_node.view_of()) > 0i32 {
+                continue
+            }
+            let cand = clone_build_state_with_choices(
+                state, sub.ascendancy, sub.nodes.view_of(), vchoices, cand_skills.view_of(),
+                state.primary_boss_skill, state.primary_clear_skill,
+            )
+            let c_res = eval_fn(clone_build_state(cand))
+            if !has_valid_best || is_better_asc_cand(c_res, c_pts, best_res, best_pts, max_pts, min_fun) {
+                best_st = cand
+                best_res = c_res.clone()
+                best_pts = c_pts
+                has_valid_best = true
+            }
         }
         kept_cnt = kept_cnt + 1i32
         if kept_cnt >= ctx.max_subtrees_fast && ctx.max_subtrees_fast > 0i32 {

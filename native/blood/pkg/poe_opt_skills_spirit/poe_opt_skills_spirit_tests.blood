@@ -1202,3 +1202,125 @@ test "W11-11: clone_build_state preserves lucid_dreaming_color, threads_of_chaos
     assert(cloned.assume_surrounded == true)
 }
 
+test "W12-16: clone_build_state_with preserves asc_choices and optimize_ascendancy enumerates mutually exclusive Formative Years variants" {
+    // 1. clone_build_state_with (and clone_build_state) preserves asc_choices.
+    let st_c = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
+    st_c.asc_choices = [(30726i32, 49529i32), (635i32, 19993i32)]
+    let cl_with = clone_build_state_with(
+        st_c, "Duelist1", [62386i32, 30726i32], st_c.skills.view_of(),
+        "BossStrike", "ClearStrike",
+    )
+    assert(cl_with.asc_choices.len() == 2u64)
+    assert(cl_with.asc_choices[0].0 == 30726i32 && cl_with.asc_choices[0].1 == 49529i32)
+    assert(cl_with.asc_choices[1].0 == 635i32 && cl_with.asc_choices[1].1 == 19993i32)
+    let cl_same = clone_build_state(st_c)
+    assert(cl_same.asc_choices.len() == 2u64)
+    assert(cl_same.asc_choices[0].1 == 49529i32)
+
+    // 2. Fixture DB including all three Formative Years mutually exclusive skills (0-Spirit).
+    let sk_bb = mk_skill(0u16, "Blades of the Blackguard", true, false, false, false, false, false, 0.0, 0.5)
+    let sk_ba = mk_skill(1u16, "Blood of the Arena", false, false, false, false, false, false, 0.0, 0.0)
+    let sk_sd = mk_skill(2u16, "Sand of the Dunes", true, false, false, false, false, false, 0.0, 0.0)
+    let sk_fsh = mk_skill(3u16, "Fire Spell on Hit", false, true, false, false, false, false, 0.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db_fy = mk_db(
+        [sk_bb, sk_ba, sk_sd, sk_fsh],
+        [c0.clone(), c0.clone(), c0.clone(), c0],
+        [], [], [],
+    )
+
+    // Start with stale Blades of the Blackguard (granted_by_asc=true) to confirm switching drops it.
+    let stale_bb = sebbuild.poe_types.EquippedSkill {
+        name: "Blades of the Blackguard",
+        skill_id: 0u16,
+        gem_lv: 18i32,
+        quality: 0i32,
+        supports: [],
+        support_ids: [],
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        role: "utility",
+        granted_by_item: false,
+        granted_by_asc: true,
+    }
+    let st_fy = mk_state([stale_bb])
+    st_fy.class_name = "Duelist"
+    st_fy.ascendancy = "Duelist1"
+    st_fy.asc_nodes = [62386i32, 45394i32, 30726i32]
+    st_fy.asc_choices = [(30726i32, 19496i32)]
+
+    // Subtree passes ALL three Formative Years skills and tags them under nodes[0] (62386),
+    // mirroring current poe_optimizer/config.blood input.
+    let sub_fy = AscSubtree {
+        ascendancy: "Duelist1",
+        nodes: [62386i32, 45394i32, 30726i32],
+        granted_skills: ["Blades of the Blackguard", "Blood of the Arena", "Sand of the Dunes"],
+        required_skill_by_node: [
+            (62386i32, "Blades of the Blackguard"),
+            (62386i32, "Blood of the Arena"),
+            (62386i32, "Sand of the Dunes"),
+        ],
+    }
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+    let ctx = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        max_subtrees_fast: 8i32,
+    }
+    let seen_variants: Vec<i32> = []
+    let eval_calls: i32 = 0i32
+    let (asc_out, asc_res) = optimize_ascendancy(st_fy, stg, db_fy, [sub_fy], ctx, { st =>
+        let has_bb = has_skill_named(st.skills.view_of(), "Blades of the Blackguard")
+        let has_ba = has_skill_named(st.skills.view_of(), "Blood of the Arena")
+        let has_sd = has_skill_named(st.skills.view_of(), "Sand of the Dunes")
+        let fy_cnt: i32 = (if has_bb { 1i32 } else { 0i32 })
+            + (if has_ba { 1i32 } else { 0i32 })
+            + (if has_sd { 1i32 } else { 0i32 })
+        // NEVER grant multiple mutually exclusive Formative Years skills simultaneously.
+        assert(fy_cnt == 1i32)
+        assert(st.asc_choices.len() == 1u64)
+        assert(st.asc_choices[0].0 == 30726i32)
+        if eval_calls > 0i32 {
+            seen_variants.push(st.asc_choices[0].1)
+        }
+        eval_calls = eval_calls + 1i32
+        let obj: f64 = if has_ba { 30.0 } else if has_sd { 20.0 } else { 10.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_i32(seen_variants.view_of(), 19496i32))
+    assert(contains_i32(seen_variants.view_of(), 49529i32))
+    assert(contains_i32(seen_variants.view_of(), 52303i32))
+    assert(asc_res.objective > 29.0)
+    assert(asc_out.asc_choices.len() == 1u64)
+    assert(asc_out.asc_choices[0].0 == 30726i32 && asc_out.asc_choices[0].1 == 49529i32)
+    assert(has_skill_named(asc_out.skills.view_of(), "Blood of the Arena"))
+    assert(!has_skill_named(asc_out.skills.view_of(), "Blades of the Blackguard"))
+    assert(!has_skill_named(asc_out.skills.view_of(), "Sand of the Dunes"))
+
+    // 3. resolve_required_skill_by_node remaps nodes[0] to actual granting nodes and drops unchosen variants.
+    let remapped = resolve_required_skill_by_node(
+        [62386i32, 45394i32, 30726i32, 635i32, 22541i32],
+        [
+            (62386i32, "Blades of the Blackguard"),
+            (62386i32, "Blood of the Arena"),
+            (62386i32, "Sand of the Dunes"),
+            (62386i32, "Tempest of the Snowy Peaks"),
+            (62386i32, "Forge of the Molten One"),
+            (62386i32, "Fire Spell on Hit"),
+        ],
+        [(30726i32, 49529i32), (635i32, 19993i32)],
+    )
+    assert(remapped.len() == 3u64)
+    assert(remapped[0].0 == 30726i32 && remapped[0].1 == "Blood of the Arena")
+    assert(remapped[1].0 == 635i32 && remapped[1].1 == "Tempest of the Snowy Peaks")
+    assert(remapped[2].0 == 22541i32 && remapped[2].1 == "Fire Spell on Hit")
+
+    // 4. stage.asc_pts == 0 clears asc_choices alongside asc_nodes.
+    let stg0 = mk_stage(.Campaign, 1i32, false, 0i32)
+    let (cleared_out, _) = optimize_ascendancy(asc_out, stg0, db_fy, [], ctx, { _st =>
+        mk_sim(true, 0i32, 1.0, 0i32)
+    })
+    assert(cleared_out.asc_nodes.len() == 0u64)
+    assert(cleared_out.asc_choices.len() == 0u64)
+}
+
