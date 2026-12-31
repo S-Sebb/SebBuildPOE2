@@ -1196,6 +1196,7 @@ pub fn dedup_limited_augments(
             } else {
                 let raw = sebbuild.poe_gear_synth.clone_literal_item(items[idx])
                 raw.augments = new_augs
+                raw.augment_ids = []
                 items[idx] = raw
             }
         }
@@ -1620,8 +1621,18 @@ fn pick_jewellery_base(
     fallback.clone()
 }
 
+fn resolve_lines_midpoint(lines: [str]) -> Vec<str> {
+    let out = Vec.new<str>()
+    for ln in lines {
+        let (resolved, _vals) = sebbuild.poe_uniques.resolve_roll_ranges(ln, 0.5)
+        out.push(resolved)
+    }
+    out
+}
+
 fn build_override_unique(
     cat: sebbuild.poe_catalog.Catalog,
+    db: sebbuild.poe_items.ItemDatabase,
     udb: sebbuild.poe_uniques.UniqueDb,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
@@ -1661,7 +1672,9 @@ fn build_override_unique(
     if name == "Oro's Sacrifice" { return .Some(sebbuild.poe_catalog.make_oros_sacrifice(cat, stage.tier, slot)) }
     let .Some(uid) = udb.get_id(name) else { return .None }
     let .Some(ue) = udb.get_entry_view(uid) else { return .None }
-    .Some(sebbuild.poe_types.LiteralItem {
+    let resolved_unique_lines = resolve_lines_midpoint(ue.explicit_lines.view_of())
+    let resolved_implicit_lines = resolve_lines_midpoint(ue.implicit_lines.view_of())
+    let raw = sebbuild.poe_types.LiteralItem {
         slot: slot,
         rarity: .Unique,
         name: ue.name_en.clone(),
@@ -1670,12 +1683,24 @@ fn build_override_unique(
         ilvl: stage.ilvl_cap,
         quality: 0i32,
         socket_count: ue.innate_sockets,
-        unique_lines: ue.explicit_lines.clone(),
+        unique_lines: resolved_unique_lines,
         req_lv: ue.req_lv,
-        implicit_lines_override: ue.implicit_lines.clone(),
+        implicit_lines_override: resolved_implicit_lines,
         cost_div: ue.market_price_div,
         price_source: .Table,
-    })
+    }
+    let raw_fallback = sebbuild.poe_gear_synth.clone_literal_item(raw)
+    let orig_req_lv = raw.req_lv
+    let finalized_opt: Option<sebbuild.poe_types.LiteralItem> = try {
+        let f = sebbuild.poe_items.finalize_item(db, mut raw, orig_req_lv, false)?
+        .Some(f)
+    } catch {
+        sebbuild.poe_items.ItemError { .. } => .None,
+    }
+    match finalized_opt {
+        .Some(fin) => .Some(fin),
+        .None => .Some(raw_fallback),
+    }
 }
 
 fn weapon_is_two_hand(cls: str) -> bool {
@@ -1761,7 +1786,7 @@ pub fn assemble_stage_items(
     // 1. Weapon1 (and optional dual-wield Offhand1)
     let w1_name = find_override(eff_ov.view_of(), .Weapon1)
     let w1_opt: Option<sebbuild.poe_types.LiteralItem> = if w1_name.len() > 0u64 {
-        build_override_unique(cat, udb, spec, stage, .Weapon1, w1_name)
+        build_override_unique(cat, db, udb, spec, stage, .Weapon1, w1_name)
     } else {
         .None
     }
@@ -1787,7 +1812,7 @@ pub fn assemble_stage_items(
     if params.dual_wield && spec.dual_wield_allowed && !weapon_is_two_hand(w1_cls) {
         let oh1_name = find_override(eff_ov.view_of(), .Offhand1)
         let oh1_opt: Option<sebbuild.poe_types.LiteralItem> = if oh1_name.len() > 0u64 {
-            build_override_unique(cat, udb, spec, stage, .Offhand1, oh1_name)
+            build_override_unique(cat, db, udb, spec, stage, .Offhand1, oh1_name)
         } else {
             .None
         }
@@ -1816,7 +1841,7 @@ pub fn assemble_stage_items(
     for sl in armour_slots {
         let u_nm = find_override(eff_ov.view_of(), sl)
         if u_nm.len() > 0u64 {
-            if build_override_unique(cat, udb, spec, stage, sl, u_nm) is .Some(u_it) {
+            if build_override_unique(cat, db, udb, spec, stage, sl, u_nm) is .Some(u_it) {
                 items.push(u_it)
                 continue
             }
@@ -1888,7 +1913,7 @@ pub fn assemble_stage_items(
         let an_nm = if an_n > 0i32 { params.anoint_name.clone() } else { "" }
         let u_nm = find_override(eff_ov.view_of(), sl)
         if u_nm.len() > 0u64 {
-            if build_override_unique(cat, udb, spec, stage, sl, u_nm) is .Some(u_it) {
+            if build_override_unique(cat, db, udb, spec, stage, sl, u_nm) is .Some(u_it) {
                 if an_n > 0i32 {
                     u_it.anoint_node = an_n
                     u_it.anoint_name = an_nm
@@ -1963,7 +1988,7 @@ pub fn assemble_stage_items(
     let flask_lv_cap = if stage.ilvl_cap > 0i32 && stage.ilvl_cap < stage.char_lv { stage.ilvl_cap } else { stage.char_lv }
     if !params.ci_es_mode {
         if lf_ov.len() > 0u64 {
-            if build_override_unique(cat, udb, spec, stage, .LifeFlask1, lf_ov) is .Some(it) {
+            if build_override_unique(cat, db, udb, spec, stage, .LifeFlask1, lf_ov) is .Some(it) {
                 items.push(it)
             }
         } else {
@@ -1981,7 +2006,7 @@ pub fn assemble_stage_items(
         }
     }
     if mf_ov.len() > 0u64 {
-        if build_override_unique(cat, udb, spec, stage, .ManaFlask1, mf_ov) is .Some(it) {
+        if build_override_unique(cat, db, udb, spec, stage, .ManaFlask1, mf_ov) is .Some(it) {
             items.push(it)
         }
     } else {
@@ -1999,7 +2024,7 @@ pub fn assemble_stage_items(
     }
     let charm_bases = sebbuild.poe_gear_synth.canonical_charm_bases()
     if ch1_ov.len() > 0u64 {
-        if build_override_unique(cat, udb, spec, stage, .Charm1, ch1_ov) is .Some(it) {
+        if build_override_unique(cat, db, udb, spec, stage, .Charm1, ch1_ov) is .Some(it) {
             items.push(it)
         }
     } else if !charm_bases.is_empty() {

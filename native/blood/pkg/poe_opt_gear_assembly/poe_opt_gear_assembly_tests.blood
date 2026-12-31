@@ -769,10 +769,10 @@ test "W8-10 fix: Act 1 guard uses stage_num == 1, Mageblood validates legacies, 
     let bad_legs: [str; 4] = ["NotALegacy", "Diamond", "Silver", "Bismuth"]
     assert build_unified_mageblood(udb, .Chase, .Belt, valid_legs) is .Some(_)
     assert build_unified_mageblood(udb, .Chase, .Belt, bad_legs) is .None
-    assert build_override_unique(cat, udb, spec, chase, .Belt, "Mageblood") is .Some(_)
-    assert build_override_unique(cat, udb, spec, chase, .Belt, "Mageblood [Diamond,Diamond,Silver,Bismuth]") is .Some(_)
-    assert build_override_unique(cat, udb, spec, chase, .Belt, "Mageblood [NotALegacy,Diamond,Silver,Bismuth]") is .None
-    assert build_override_unique(cat, udb, spec, chase, .Belt, "Mageblood [Only,Two]") is .None
+    assert build_override_unique(cat, db, udb, spec, chase, .Belt, "Mageblood") is .Some(_)
+    assert build_override_unique(cat, db, udb, spec, chase, .Belt, "Mageblood [Diamond,Diamond,Silver,Bismuth]") is .Some(_)
+    assert build_override_unique(cat, db, udb, spec, chase, .Belt, "Mageblood [NotALegacy,Diamond,Silver,Bismuth]") is .None
+    assert build_override_unique(cat, db, udb, spec, chase, .Belt, "Mageblood [Only,Two]") is .None
 
     // 3. carry_forward.blood enforces max_respec_from_prev after replan_travel_fn.
     let prev_stage = make_stage(4i32, "Mid", .Mid, 75i32, 75i32, .Some(10.0))
@@ -921,3 +921,52 @@ test "1h plus non-weapon offhand not dual-wield and rejects 2h skills" {
     }
     assert !sebbuild.poe_catalog.skill_weapon_requirements_ok(wc, sh_classes.view_of(), sh_dw)
 }
+
+// ---------------------------------------------------------------------------
+// Test: Astra 3 #3 — unique override materializes roll ranges & finalizes
+// ---------------------------------------------------------------------------
+test "W14-09 Hinekora's Sight materializes roll ranges and populates global_stats" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+    let stage = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+
+    let items = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
+        archetype: "ev_es",
+        unique_overrides: [(.Amulet, "Hinekora's Sight")],
+    })
+    let am_opt = get_item_by_slot(items.view_of(), .Amulet)
+    assert am_opt is .Some(_)
+    if am_opt is .Some(am) {
+        assert am.name == "Hinekora's Sight"
+        assert am.rarity == .Unique
+        assert am.req_lv == 24i32
+        assert !am.global_stats.is_empty()
+        let str_val: f64 = 0.0
+        let dex_val: f64 = 0.0
+        let int_val: f64 = 0.0
+        let all_attr_val: f64 = 0.0
+        for sd in am.global_stats {
+            if sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
+                all_attr_val = all_attr_val + sd.val
+            } else if sd.id == sebbuild.poe_types.STAT_STR {
+                str_val = str_val + sd.val
+            } else if sd.id == sebbuild.poe_types.STAT_DEX {
+                dex_val = dex_val + sd.val
+            } else if sd.id == sebbuild.poe_types.STAT_INT {
+                int_val = int_val + sd.val
+            }
+        }
+        // poe_items.parse_mod_line expands "+6 to all Attributes" into STR/DEX/INT (+6 each)
+        assert all_attr_val >= 5.0 || (str_val >= 5.0 && dex_val >= 5.0 && int_val >= 5.0)
+        for ln in am.unique_lines {
+            assert !ln.contains("(5—7)")
+            assert !ln.contains("(500—1000)")
+        }
+        for ln in am.implicit_lines_override {
+            assert !ln.contains("(5—7)")
+        }
+    }
+}}
