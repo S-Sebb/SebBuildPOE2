@@ -1,8 +1,7 @@
 // PoE2 1.0+ notable/ascendancy/keystone IDs, 34 legacy bespoke unique bitflags,
 // flask base tables, class base attributes, monster accuracy table, and StatBlock
 // extension IDs for `sebbuild.poe_sim_stats`.
-// Zero `std.Unsafe`; exact Priority-1 constants mirroring `src/sebbuild_poe2/unified/sim.py`
-// and `src/sebbuild_poe2/core/mechanics.py`.
+// Zero `std.Unsafe`; exact Priority-1 PoE2 1.0+ constants for character stat resolution.
 namespace sebbuild.poe_sim_stats
 
 // ---------------------------------------------------------------------------
@@ -63,7 +62,7 @@ pub const KF_RAW_POWER: u64 = 1u64 << 27u64
 pub const KF_FRANTIC_FIGHTER: u64 = 1u64 << 28u64
 
 // ---------------------------------------------------------------------------
-// 34 Legacy Bespoke Unique Bitflags (`_LEGACY_SIM_HANDLED_UNIQUES` in `sim.py`)
+// 34 Legacy Bespoke Unique Bitflags
 // ---------------------------------------------------------------------------
 pub const UF_ABYSSUS: u64 = 1u64 << 0u64
 pub const UF_ATZIRIS_DISDAIN: u64 = 1u64 << 1u64
@@ -339,7 +338,7 @@ pub const EX_TREE_SPIRIT_EFF: u16 = sebbuild.poe_types.STAT_EX_TREE_SPIRIT_EFF
 pub const EX_LESS_SPIRIT_PCT: u16 = sebbuild.poe_types.STAT_EX_LESS_SPIRIT_PCT
 
 // ---------------------------------------------------------------------------
-// Core PoE2 1.0+ Base Mechanics Constants (`mechanics.py:329-396`)
+// Core PoE2 1.0+ Base Mechanics Constants
 // ---------------------------------------------------------------------------
 pub const BASE_LIFE: f64 = 16.0
 pub const BASE_MANA: f64 = 30.0
@@ -449,7 +448,7 @@ pub fn monster_accuracy(level: i32) -> f64 {
     MONSTER_ACCURACY_TABLE[(lv - 1i32).to_u64()].to_f64()
 }
 
-// Per-act campaign elemental resistance penalty (`mechanics.py:385-400`).
+// Per-act campaign elemental resistance penalty.
 // `act_num` in `1..=6` returns act penalty; `0` or `>6` (endgame) returns `-60.0`.
 pub fn act_ele_res_penalty_pct(act_num: i32) -> f64 {
     match act_num {
@@ -463,7 +462,7 @@ pub fn act_ele_res_penalty_pct(act_num: i32) -> f64 {
     }
 }
 
-// Per-act campaign base Spirit (`sim.py:17233`):
+// Per-act campaign base Spirit:
 // Act <= 2 -> 30, Act <= 4 -> 60, Act >= 5 or endgame (0) -> 100.
 pub fn campaign_spirit_for_act(act_num: i32) -> f64 {
     if act_num == 0i32 {

@@ -1,5 +1,4 @@
-// Pure-Blood character stat resolution mirroring `src/sebbuild_poe2/unified/sim.py`
-// lines 1–10500 (`resolve_character_stats`).
+// Pure-Blood character stat resolution (`resolve_ws_stats`).
 // Zero string hashing in the hot accumulation loop: all modifiers flow directly into
 // `sebbuild.poe_types.StatBlock` (`[f64; 768]`) using `u16` `STAT_*` / `EX_*` constants.
 // Includes all 4 W18 bugfixes:
@@ -483,6 +482,20 @@ priv fn is_offhand_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
     }
 }
 
+priv fn is_caster_weapon_base(base_name: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(base_name)
+    low == "wand"
+        || std.text.ends_with(low, " wand")
+        || low == "staff"
+        || std.text.ends_with(low, " staff")
+        || low == "sceptre"
+        || std.text.ends_with(low, " sceptre")
+        || low == "runic fork"
+        || std.text.ends_with(low, " runic fork")
+        || low == "rotwood oar"
+        || std.text.ends_with(low, " rotwood oar")
+}
+
 priv fn item_is_weapon(it: sebbuild.poe_types.LiteralItem) -> bool {
     it.local.aps > 0.0
         || it.local.phys_max > 0.0
@@ -899,8 +912,12 @@ pub fn resolve_ws_stats(
     let weap_req_dex: f64 = 0.0
     let weap_req_int: f64 = 0.0
 
+    if ts.get(sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD) > 0.0
+        || prim_b.get(sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD) > 0.0
+    {
+        kflags = kflags | sebbuild.poe_types.KF_GIANTS_BLOOD
+    }
     let gb = (kflags & sebbuild.poe_types.KF_GIANTS_BLOOD) != 0u64
-        || ts.get(sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD) > 0.0
     let weapon_attr_red_pct: f64 = if has_mm { 20.0 } else { 0.0 }
 
     // Effective ring references for Kalandra's Touch + Ingenuity (no double mirroring!)
@@ -973,8 +990,16 @@ pub fn resolve_ws_stats(
             weap_max_sum[3] = weap_max_sum[3] + it.local.light_max
             weap_min_sum[4] = weap_min_sum[4] + it.local.chaos_min
             weap_max_sum[4] = weap_max_sum[4] + it.local.chaos_max
-            let mult: f64 = if gb { 3.0 } else { 1.0 }
-            let scale: f64 = std.f64.max(0.0, 1.0 - weapon_attr_red_pct / 100.0)
+            // Priority-1 `tree-1.0.0.json` nodes 32349 (Giant's Blood) and 50042 (Manifold Master)
+            // explicitly scope attribute requirement multipliers to Martial Weapons only
+            // (excluding Wands, Staves, and Sceptres).
+            let is_martial: bool = !is_caster_weapon_base(it.base_name)
+            let mult: f64 = if gb && is_martial { 3.0 } else { 1.0 }
+            let scale: f64 = if is_martial {
+                std.f64.max(0.0, 1.0 - weapon_attr_red_pct / 100.0)
+            } else {
+                1.0
+            }
             weap_req_str = std.f64.max(weap_req_str, sebbuild.poe_types.floor_f64(it.req_str.to_f64() * mult * scale))
             weap_req_dex = std.f64.max(weap_req_dex, sebbuild.poe_types.floor_f64(it.req_dex.to_f64() * mult * scale))
             weap_req_int = std.f64.max(weap_req_int, sebbuild.poe_types.floor_f64(it.req_int.to_f64() * mult * scale))
@@ -1006,7 +1031,7 @@ pub fn resolve_ws_stats(
     }
 
     // Complete keystone flags from gear / tree / prim_pre_deltas
-    if gs.get(EX_BLOOD_MAGIC_FLAG) > 0.0 || prim_b.get(EX_BLOOD_MAGIC_FLAG) > 0.0 {
+    if gs.get(EX_BLOOD_MAGIC_FLAG) > 0.0 || ts.get(EX_BLOOD_MAGIC_FLAG) > 0.0 || prim_b.get(EX_BLOOD_MAGIC_FLAG) > 0.0 {
         kflags = kflags | sebbuild.poe_types.KF_BLOOD_MAGIC
     }
     if gs.get(EX_VAAL_PACT_FLAG) > 0.0 || ts.get(EX_VAAL_PACT_FLAG) > 0.0 || prim_b.get(EX_VAAL_PACT_FLAG) > 0.0 {
@@ -1015,8 +1040,36 @@ pub fn resolve_ws_stats(
     if (legacy_uflags & UF_XOPHS_BLOOD) != 0u64
         || gs.get(sebbuild.poe_types.STAT_AVATAR_OF_FIRE) > 0.0
         || ts.get(sebbuild.poe_types.STAT_AVATAR_OF_FIRE) > 0.0
+        || prim_b.get(sebbuild.poe_types.STAT_AVATAR_OF_FIRE) > 0.0
     {
         kflags = kflags | sebbuild.poe_types.KF_AVATAR_OF_FIRE
+    }
+    if gs.get(sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION) > 0.0
+        || ts.get(sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION) > 0.0
+        || prim_b.get(sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION) > 0.0
+    {
+        kflags = kflags | sebbuild.poe_types.KF_CI
+    }
+    if gs.get(sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY) > 0.0
+        || ts.get(sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY) > 0.0
+        || prim_b.get(sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY) > 0.0
+    {
+        kflags = kflags | sebbuild.poe_types.KF_ELDRITCH_BATTERY
+    }
+    if gs.get(sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE) > 0.0
+        || ts.get(sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE) > 0.0
+        || prim_b.get(sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE) > 0.0
+    {
+        kflags = kflags | sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE
+    }
+    if gs.get(sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES) > 0.0
+        || ts.get(sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES) > 0.0
+        || prim_b.get(sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES) > 0.0
+    {
+        kflags = kflags | sebbuild.poe_types.KF_IRON_REFLEXES
+    }
+    if gs.get(sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD) > 0.0 {
+        kflags = kflags | sebbuild.poe_types.KF_GIANTS_BLOOD
     }
 
     let ci = (kflags & sebbuild.poe_types.KF_CI) != 0u64
@@ -1062,10 +1115,10 @@ pub fn resolve_ws_stats(
         }
     }
 
-    // 6. Widowhail quiver pre-scaling (`sim.py:2563-2569`, `sim.py:2674-2689`):
+    // 6. Widowhail quiver pre-scaling:
     //    - attribute stats BEFORE tot_str/dex/int (`only_widowhail_attr = true, skip_glob_dmg = true`)
     //    - global added damage (`only_glob_dmg = true`)
-    //    - non-attr/non-glob stats applied in step 9b after tot_str/dex/int (`sim.py:2269-2282`).
+    //    - non-attr/non-glob stats applied in step 9b after tot_str/dex/int.
     let has_widowhail = (legacy_uflags & UF_WIDOWHAIL) != 0u64
     let wh_scale: f64 = 0.0
     if has_widowhail && quiver_idx >= 0i64 {
@@ -1232,7 +1285,7 @@ pub fn resolve_ws_stats(
         )
     }
 
-    // 9c. Timeless keystones (`sim.py:2696-2703`, `2782`, `2825`, `2845`, `2919`).
+    // 9c. Timeless keystones.
     let has_bst = false
     let has_ct = false
     let has_kt = false
@@ -1284,7 +1337,7 @@ pub fn resolve_ws_stats(
     let ct_ar_pct: f64 = if has_ct { (std.num.max(0i32, tot_dex) / 2i32).to_f64() } else { 0.0 }
     let kt_ev_pct: f64 = if has_kt { (std.num.max(0i32, tot_int) / 2i32).to_f64() } else { 0.0 }
 
-    // 10. Base character pools (`mechanics.py:363-376`, `sim.py:2709-2714`).
+    // 10. Base character pools.
     let lv: i32 = std.num.clamp(state.char_lv, 1i32, 100i32)
     let no_int_mana = gs.get(sebbuild.poe_types.STAT_NO_INT_MANA_BONUS) > 0.0
         || (extra_uflags & UF_EX_ENFOLDING_DAWN) != 0u64
@@ -1702,7 +1755,7 @@ pub fn resolve_ws_stats(
         || gs.get(sebbuild.poe_types.STAT_IGNORE_ARMOUR_MS_PENALTY) > 0.0
     let base_ms_pen_frac: f64 = if ignore_armour_ms { 0.0 } else { gear_ms_pen / 100.0 }
     let surr_ms: f64 = if surr_boss_active { ts.get(sebbuild.poe_types.STAT_MOVE_SPEED_WHILE_SURROUNDED) } else { 0.0 }
-    // W5-19 / sim.py:3853-3856: The Fall of the Axe (Onslaught Charm) adds +8.0% MS on WS1 (clear)
+    // W5-19: The Fall of the Axe (Onslaught Charm) adds +8.0% MS on WS1 (clear)
     // and 0.0% on WS2 (boss).
     let onslaught_ms_bonus: f64 = if (onslaught_charm_active || gs.get(sebbuild.poe_types.STAT_ONSLAUGHT_CHARM) > 0.0)
         && eff_ws != 2u8
@@ -1727,7 +1780,7 @@ pub fn resolve_ws_stats(
         iir_total = std.f64.min(0.0, iir_total)
     }
 
-    // Spirit resolution mirroring `sim.py:17233-17296` & `sustain_combat.py:2615-2640`.
+    // Spirit resolution (campaign + tree + equipment + Lead me through Grace body conversion).
     let no_spirit = ts.get(sebbuild.poe_types.STAT_NO_SPIRIT) > 0.0 || gs.get(sebbuild.poe_types.STAT_NO_SPIRIT) > 0.0
     let no_eq_spirit = ts.get(sebbuild.poe_types.STAT_TREE_STAT_NO_SPIRIT_FROM_EQUIPMENT) > 0.0
         || gs.get(sebbuild.poe_types.STAT_TREE_STAT_NO_SPIRIT_FROM_EQUIPMENT) > 0.0
@@ -1797,7 +1850,7 @@ pub fn resolve_ws_stats(
         out_stats.vals[i] = ts.vals[i] + gs.vals[i] + prim_b.vals[i]
     }
 
-    // W18 Bugfix #1 + Priority-1 `tree-1.0.0.json` / `sim.py:427-432,3889-3891`:
+    // W18 Bugfix #1 + Priority-1 `tree-1.0.0.json`:
     //   - Tree `STAT_LIFE_ON_KILL` is "% of maximum Life on Kill" -> `life_on_kill_pct`
     //   - Gear `STAT_LIFE_ON_KILL` is flat "+X Life on Kill" -> `life_on_kill_flat`
     //   - Explicit `STAT_LIFE_ON_KILL_FLAT` / `STAT_LIFE_ON_KILL_PCT` / `STAT_RECOVER_LIFE_ON_KILL` stay strictly separated.

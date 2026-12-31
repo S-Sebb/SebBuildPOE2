@@ -907,3 +907,87 @@ test "W12-03: zero-value resistance override via mask forces resistance to 0.0 w
     let o_ci = resolve_ws_stats(s_ci, 1u8, [], [], [], [])
     assert approx(o_ci.res[4], 100.0, 1e-9)
 }
+
+test "W15A-03: Blood Magic via tree_deltas and keystone injection via disconnected_nodes" {
+    let state = mk_state("Witch", 10i32, 80i32, [], [], [])
+    let td_bm: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: EX_BLOOD_MAGIC_FLAG, val: 1.0 },
+    ]
+    let o_bm = resolve_ws_stats(state, 1u8, td_bm, [], [], [])
+    assert (o_bm.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
+    assert approx(o_bm.max_mana, 0.0, 1e-9)
+    assert approx(o_bm.stats.get(EX_MANA_REGEN_OUT_S), 0.0, 1e-9)
+
+    // Inject Chaos Inoculation (56349) and Iron Reflexes (28492) via disconnected_nodes
+    let body = mk_item(.Body, .Rare, "Hybrid Vest", "Silk Coat")
+    body.local.armour = 100.0
+    body.local.evasion = 200.0
+    let s_inj = mk_state("Monk", 10i32, 80i32, [], [], [body])
+    s_inj.disconnected_nodes = [KS_CHAOS_INOCULATION, KS_IRON_REFLEXES]
+    let o_inj = resolve_ws_stats(s_inj, 1u8, [], [], [], [])
+    assert (o_inj.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
+    assert (o_inj.keystone_flags & sebbuild.poe_types.KF_IRON_REFLEXES) != 0u64
+    assert approx(o_inj.max_life, 1.0, 1e-9)
+    assert approx(o_inj.res[4], 100.0, 1e-9)
+    assert approx(o_inj.evasion, 0.0, 1e-9)
+    // Armour = (100 + 7 + 200) * 1.30 (Kaom) = 399.1
+    assert approx(o_inj.armour, 399.1, 1e-6)
+
+    // Inject Blood Magic (51749) via disconnected_nodes
+    let s_bm_inj = mk_state("Monk", 10i32, 80i32, [], [], [])
+    s_bm_inj.disconnected_nodes = [KS_BLOOD_MAGIC]
+    let o_bm_inj = resolve_ws_stats(s_bm_inj, 1u8, [], [], [], [])
+    assert (o_bm_inj.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
+    assert approx(o_bm_inj.max_mana, 0.0, 1e-9)
+
+    // STAT_TREE_STAT_* and STAT_GIANTS_BLOOD_WIELD in tree_deltas set matching KF_* bits
+    let td_keys: [sebbuild.poe_types.StatDelta; 5] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD, val: 1.0 },
+    ]
+    let o_keys = resolve_ws_stats(mk_state("Monk", 10i32, 80i32, [], [], []), 1u8, td_keys, [], [], [])
+    assert (o_keys.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
+    assert (o_keys.keystone_flags & sebbuild.poe_types.KF_ELDRITCH_BATTERY) != 0u64
+    assert (o_keys.keystone_flags & sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE) != 0u64
+    assert (o_keys.keystone_flags & sebbuild.poe_types.KF_IRON_REFLEXES) != 0u64
+    assert (o_keys.keystone_flags & sebbuild.poe_types.KF_GIANTS_BLOOD) != 0u64
+}
+
+test "W15A-03: Giant's Blood and Manifold Master scope weapon reqs to martial weapons only" {
+    let wand = mk_item(.Weapon1, .Rare, "Caster Wand", "Siphoning Wand")
+    wand.local.aps = 1.4
+    wand.req_int = 100i32
+    let staff = mk_item(.Weapon1, .Rare, "Caster Staff", "Ashen Staff")
+    staff.local.aps = 1.2
+    staff.req_int = 110i32
+    let fork = mk_item(.Weapon1, .Rare, "Runic Wand", "Runic Fork")
+    fork.local.aps = 1.4
+    fork.req_int = 90i32
+    let oar = mk_item(.Weapon1, .Rare, "Caster Oar", "Rotwood Oar")
+    oar.local.aps = 1.1
+    oar.req_int = 95i32
+    let qstaff = mk_item(.Weapon1, .Rare, "Martial Qstaff", "Gothic Quarterstaff")
+    qstaff.local.aps = 1.4
+    qstaff.local.phys_max = 100.0
+    qstaff.req_dex = 100i32
+    qstaff.req_int = 100i32
+
+    let shared: Vec<i32> = [KS_GIANTS_BLOOD]
+    let asc: Vec<i32> = [NODE_MANIFOLD_MASTER]
+    let o_wand = resolve_ws_stats(mk_state("Witch", 10i32, 80i32, shared.clone(), asc.clone(), [wand]), 1u8, [], [], [], [])
+    assert approx(o_wand.stats.get(EX_WEAPON_REQ_INT), 100.0, 1e-6)
+    let o_staff = resolve_ws_stats(mk_state("Witch", 10i32, 80i32, shared.clone(), asc.clone(), [staff]), 1u8, [], [], [], [])
+    assert approx(o_staff.stats.get(EX_WEAPON_REQ_INT), 110.0, 1e-6)
+    let o_fork = resolve_ws_stats(mk_state("Witch", 10i32, 80i32, shared.clone(), asc.clone(), [fork]), 1u8, [], [], [], [])
+    assert approx(o_fork.stats.get(EX_WEAPON_REQ_INT), 90.0, 1e-6)
+    let o_oar = resolve_ws_stats(mk_state("Witch", 10i32, 80i32, shared.clone(), asc.clone(), [oar]), 1u8, [], [], [], [])
+    assert approx(o_oar.stats.get(EX_WEAPON_REQ_INT), 95.0, 1e-6)
+
+    // Quarterstaff IS a martial weapon: floor(100 * 3.0 * 0.8) = 240
+    let o_qs = resolve_ws_stats(mk_state("Monk", 10i32, 80i32, move shared, move asc, [qstaff]), 1u8, [], [], [], [])
+    assert approx(o_qs.stats.get(EX_WEAPON_REQ_DEX), 240.0, 1e-6)
+    assert approx(o_qs.stats.get(EX_WEAPON_REQ_INT), 240.0, 1e-6)
+}
