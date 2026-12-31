@@ -4239,10 +4239,32 @@ fn is_hollow_palm_node_audit(
 const KEYSTONE_OASIS_NODE_ID_AUDIT: i32 = 25100i32
 
 fn state_has_oasis_audit(st: sebbuild.poe_types.BuildState) -> bool {
-    sebbuild.poe_audit_core.i32_vec_contains(st.shared_nodes.view_of(), KEYSTONE_OASIS_NODE_ID_AUDIT)
+    if sebbuild.poe_audit_core.i32_vec_contains(st.shared_nodes.view_of(), KEYSTONE_OASIS_NODE_ID_AUDIT)
         || sebbuild.poe_audit_core.i32_vec_contains(st.ws1_nodes.view_of(), KEYSTONE_OASIS_NODE_ID_AUDIT)
         || sebbuild.poe_audit_core.i32_vec_contains(st.ws2_nodes.view_of(), KEYSTONE_OASIS_NODE_ID_AUDIT)
         || sebbuild.poe_audit_core.i32_vec_contains(st.ws3_nodes.view_of(), KEYSTONE_OASIS_NODE_ID_AUDIT)
+        || sebbuild.poe_audit_core.i32_vec_contains(st.disconnected_nodes.view_of(), KEYSTONE_OASIS_NODE_ID_AUDIT)
+        || sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), KEYSTONE_OASIS_NODE_ID_AUDIT) {
+        return true
+    }
+    for jw in st.jewels {
+        if jw.kind == .FleshCrucible && sebbuild.poe_types.norm_key(jw.keystone_name) == "oasis" {
+            return true
+        }
+        for sd in jw.stats {
+            if sd.id == sebbuild.poe_types.STAT_TREE_STAT_CANNOT_USE_CHARMS && sd.val > 0.0 {
+                return true
+            }
+        }
+        let mk_n = std.num.min(jw.mod_keys.len(), jw.mod_vals.len())
+        for i in 0u64..mk_n {
+            let mk = sebbuild.poe_types.norm_key(jw.mod_keys[i])
+            if (mk == "cannot_use_charms" || mk == "tree_stat_cannot_use_charms") && jw.mod_vals[i] > 0.0 {
+                return true
+            }
+        }
+    }
+    false
 }
 
 fn find_weapon_on_ws_audit(
@@ -5150,20 +5172,34 @@ fn expected_manifest_id(spec: sebbuild.poe_types.BuildSpec, export_dir: str) -> 
     fallback
 }
 
-fn count_build_files_in_dir(stages_dir: str) -> i32 needs { std.sys.Fs } {
-    if !fs_exists_safe(stages_dir) { return 0i32 }
+fn list_build_files_in_dir(stages_dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let files = Vec.new<str>()
+    if !fs_exists_safe(stages_dir) { return files }
     let entries = try {
         std.sys.Fs.list(stages_dir)?
     } catch {
-        std.sys.IoError { .. } => return 0i32,
+        std.sys.IoError { .. } => return files,
     }
-    let count = 0i32
     for e in entries {
         if e.name.ends_with(".build") {
-            count = count + 1i32
+            files.push(e.name.clone())
         }
     }
-    count
+    files.sort()
+    files
+}
+
+fn format_i32_vec(nums: [i32]) -> str {
+    let out = std.bytes.Bytes.with_capacity(32u64)
+    out.push_byte(91u8) // '['
+    for i in 0u64..nums.len() {
+        if i > 0u64 {
+            out.push_str(", ")
+        }
+        out.push_i64(nums[i].to_i64())
+    }
+    out.push_byte(93u8) // ']'
+    out.to_str() ?? "[]"
 }
 
 fn validate_pob_links_map_with_xml_hash(
@@ -6062,8 +6098,13 @@ pub fn resolve_effective_stage_filter(
     opts: AuditOptions,
 ) -> Vec<i32> needs { std.sys.Fs } {
     let valid_result_nums = Set.new<i32>()
+    let dup_result_nums = Set.new<i32>()
     for sr in results.stages {
-        valid_result_nums.insert(sr.stage_num)
+        if valid_result_nums.contains(sr.stage_num) {
+            dup_result_nums.insert(sr.stage_num)
+        } else {
+            valid_result_nums.insert(sr.stage_num)
+        }
     }
     let out = Vec.new<i32>()
     if !opts.stage_filters.is_empty() {
@@ -6131,8 +6172,13 @@ pub fn audit_unified_results_with_options(
         }
     }
     let valid_result_nums = Set.new<i32>()
+    let dup_result_nums = Set.new<i32>()
     for sr in results.stages {
-        valid_result_nums.insert(sr.stage_num)
+        if valid_result_nums.contains(sr.stage_num) {
+            dup_result_nums.insert(sr.stage_num)
+        } else {
+            valid_result_nums.insert(sr.stage_num)
+        }
     }
 
     // 1. Load & validate manifest.json identity, partial-pack declaration, and expected stage count.
@@ -6251,12 +6297,77 @@ pub fn audit_unified_results_with_options(
         has_exported_subset = true
         for sn in opts.exported_stage_nums {
             exported_set.insert(sn)
+            if !valid_result_nums.contains(sn) {
+                sebbuild.poe_audit_core.push_finding(
+                    mut extra_findings, 4i32, .Critical, "Pack", "EXPORTED_STAGE_MISSING",
+                    "exported_stage_nums includes stage $sn which is missing from results.stages",
+                )
+            }
         }
     } else if manifest_partial_active {
         has_exported_subset = true
         use_manifest_partial = true
         for sn in manifest_partial_nums {
             exported_set.insert(sn)
+        }
+    }
+    let is_full_pack_audit = opts.stage_filters.is_empty()
+        && opts.stage_filter <= 0i32
+        && !has_exported_subset
+    if !spec.stages.is_empty() {
+        let missing_result_nums = Vec.new<i32>()
+        let extra_result_nums = Vec.new<i32>()
+        let dup_list = Vec.new<i32>()
+        if is_full_pack_audit {
+            let missing_seen = Set.new<i32>()
+            for sp in spec.stages {
+                if !valid_result_nums.contains(sp.stage_num) && !missing_seen.contains(sp.stage_num) {
+                    missing_seen.insert(sp.stage_num)
+                    missing_result_nums.push(sp.stage_num)
+                }
+            }
+            missing_result_nums.sort()
+        }
+        let extra_seen = Set.new<i32>()
+        for sr in results.stages {
+            if !valid_spec_nums.contains(sr.stage_num) && !extra_seen.contains(sr.stage_num) {
+                extra_seen.insert(sr.stage_num)
+                extra_result_nums.push(sr.stage_num)
+            }
+        }
+        extra_result_nums.sort()
+        let dup_seen = Set.new<i32>()
+        for sr in results.stages {
+            if dup_result_nums.contains(sr.stage_num) && !dup_seen.contains(sr.stage_num) {
+                dup_seen.insert(sr.stage_num)
+                dup_list.push(sr.stage_num)
+            }
+        }
+        dup_list.sort()
+        if !missing_result_nums.is_empty() || !extra_result_nums.is_empty() || !dup_list.is_empty() {
+            let detail = std.bytes.Bytes.with_capacity(64u64)
+            let wrote_any = false
+            if !missing_result_nums.is_empty() {
+                detail.push_str("missing: ")
+                detail.push_str(format_i32_vec(missing_result_nums.view_of()))
+                wrote_any = true
+            }
+            if !extra_result_nums.is_empty() {
+                if wrote_any { detail.push_str(", ") }
+                detail.push_str("extra: ")
+                detail.push_str(format_i32_vec(extra_result_nums.view_of()))
+                wrote_any = true
+            }
+            if !dup_list.is_empty() {
+                if wrote_any { detail.push_str(", ") }
+                detail.push_str("duplicate: ")
+                detail.push_str(format_i32_vec(dup_list.view_of()))
+            }
+            let detail_str = detail.to_str() ?? "mismatch"
+            sebbuild.poe_audit_core.push_finding(
+                mut extra_findings, 4i32, .Critical, "Pack", "RESULTS_STAGE_SET_MISMATCH",
+                "results.stages does not match spec.stages 1:1 ($detail_str)",
+            )
         }
     }
     let expected_exported_count: i32 = if has_exported_subset {
@@ -6422,19 +6533,48 @@ pub fn audit_unified_results_with_options(
     let has_pob_xml = pob2_dir_has_xml(pob2_dir)
     let missing_build_files = Vec.new<(str, str)>()
     if stages_dir_exists {
+        let actual_build_files = list_build_files_in_dir(stages_dir)
+        let matched_expected_stages = Set.new<i32>()
+        for fname in actual_build_files {
+            match match_stage_for_build_file(fname, expected_exported_stages.view_of()) {
+                .Some(sr) => {
+                    if matched_expected_stages.contains(sr.stage_num) {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut extra_findings, 4i32, .Critical, "Pack", "EXTRA_BUILD_FILE",
+                            "Duplicate exported .build file for stage ${sr.stage_num} (${sr.stage_name}): $fname",
+                        )
+                    } else {
+                        matched_expected_stages.insert(sr.stage_num)
+                    }
+                },
+                .None => {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut extra_findings, 4i32, .Critical, "Pack", "EXTRA_BUILD_FILE",
+                        "Unexpected or stale exported .build file in stages/: $fname",
+                    )
+                },
+            }
+        }
+        let missing_seen = Set.new<i32>()
         for sr in effective_results.stages {
-            if !matched_stages.contains(sr.stage_num) {
+            if !matched_stages.contains(sr.stage_num) && !missing_seen.contains(sr.stage_num) {
+                missing_seen.insert(sr.stage_num)
                 missing_build_files.push((sr.stage_name.clone(), "${sr.stage_name}.build"))
             }
         }
-        if use_manifest_partial {
-            let actual_build_count = count_build_files_in_dir(stages_dir)
-            if actual_build_count != expected_exported_count {
-                sebbuild.poe_audit_core.push_finding(
-                    mut extra_findings, 4i32, .Critical, "Pack", "BUILD_FILE_COUNT_MISMATCH",
-                    "Partial pack stages/ has $actual_build_count .build files, expected $expected_exported_count",
-                )
+        for sr in expected_exported_stages {
+            if !matched_expected_stages.contains(sr.stage_num) && !missing_seen.contains(sr.stage_num) {
+                missing_seen.insert(sr.stage_num)
+                missing_build_files.push((sr.stage_name.clone(), "${sr.stage_name}.build"))
             }
+        }
+        let is_partial_pack = has_exported_subset || (!spec.stages.is_empty() && results.stages.len() < spec.stages.len())
+        if (is_partial_pack || !is_filtered) && actual_build_files.len().to_i32() != expected_exported_count {
+            let label = if is_partial_pack { "Partial pack stages/" } else { "stages/" }
+            sebbuild.poe_audit_core.push_finding(
+                mut extra_findings, 4i32, .Critical, "Pack", "BUILD_FILE_COUNT_MISMATCH",
+                "$label has ${actual_build_files.len()} .build files, expected $expected_exported_count",
+            )
         }
     }
     sebbuild.poe_audit_core.check_export_structure(

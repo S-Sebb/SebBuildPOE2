@@ -2698,3 +2698,215 @@ test "W17B-03 undeclared partial bypass, canonical XML selection, filtered earli
         std.sys.Fs.remove(tmp_dir)?
     }
 }
+
+test "W18B-03 exact full-pack stage membership, partial stale .build files, and jewel-granted Oasis charms" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let res = load_audit_resources(repo_root)
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+
+        // 1. Full-pack audit flags missing stage 3 in results.stages
+        let miss_results = ch_loaded.results.clone()
+        let miss_stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+        for sr in ch_loaded.results.stages {
+            if sr.stage_num != 3i32 {
+                miss_stages.push(sr.clone())
+            }
+        }
+        miss_results.stages = miss_stages
+        let miss_rep = audit_unified_results_dir_with_resources(res, ch_spec, miss_results, ch_dir)
+        assert has_finding_code_sev(miss_rep.findings.view_of(), "RESULTS_STAGE_SET_MISMATCH", .Critical)
+        let miss_msg = find_finding_msg(miss_rep.findings.view_of(), "RESULTS_STAGE_SET_MISMATCH")
+        assert miss_msg.contains("missing: [3]")
+
+        // 2a. Full-pack audit flags unexpected extra stage (replacing stage 3 with 99, keeping len == 10)
+        let extra_results = ch_loaded.results.clone()
+        for i in 0u64..extra_results.stages.len() {
+            if extra_results.stages[i].stage_num == 3i32 {
+                extra_results.stages[i].stage_num = 99i32
+            }
+        }
+        let extra_rep = audit_unified_results_dir_with_resources(res, ch_spec, extra_results, ch_dir)
+        assert has_finding_code_sev(extra_rep.findings.view_of(), "RESULTS_STAGE_SET_MISMATCH", .Critical)
+        let extra_msg = find_finding_msg(extra_rep.findings.view_of(), "RESULTS_STAGE_SET_MISMATCH")
+        assert extra_msg.contains("missing: [3]")
+        assert extra_msg.contains("extra: [99]")
+
+        // 2b. Full-pack audit flags duplicate stage (replacing stage 3 with duplicate stage 9, keeping len == 10)
+        let dup_results = ch_loaded.results.clone()
+        for i in 0u64..dup_results.stages.len() {
+            if dup_results.stages[i].stage_num == 3i32 {
+                dup_results.stages[i].stage_num = 9i32
+            }
+        }
+        let dup_rep = audit_unified_results_dir_with_resources(res, ch_spec, dup_results, ch_dir)
+        assert has_finding_code_sev(dup_rep.findings.view_of(), "RESULTS_STAGE_SET_MISMATCH", .Critical)
+        let dup_msg = find_finding_msg(dup_rep.findings.view_of(), "RESULTS_STAGE_SET_MISMATCH")
+        assert dup_msg.contains("missing: [3]")
+        assert dup_msg.contains("duplicate: [9]")
+
+        // 2c. Unmodified committed full pack has zero RESULTS_STAGE_SET_MISMATCH / EXTRA_BUILD_FILE
+        let clean_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
+        assert count_finding_code(clean_rep.findings.view_of(), "RESULTS_STAGE_SET_MISMATCH") == 0i32
+        assert count_finding_code(clean_rep.findings.view_of(), "EXTRA_BUILD_FILE") == 0i32
+
+        // 3. Explicit --stages / exported_stage_nums partial audit flags stale/extra .build files left in stages/
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild-w18b03-audit-test")
+        let tmp_stages = std.path.join(tmp_dir, "stages")
+        let tmp_pob2 = std.path.join(tmp_dir, "pob2")
+        std.sys.Fs.make_dir_all(tmp_stages)?
+        std.sys.Fs.make_dir_all(tmp_pob2)?
+
+        let ch_stages = std.path.join(ch_dir, "stages")
+        let f_s1 = "Chayula_Dagger_Act_1.build"
+        let f_s7 = "Chayula_Dagger_Early_Endgame.build"
+        let f_s8 = "Chayula_Dagger_Mid_Endgame.build"
+        let f_s10 = "Chayula_Dagger_Chase.build"
+        let dst_s1 = std.path.join(tmp_stages, f_s1)
+        let dst_s7 = std.path.join(tmp_stages, f_s7)
+        let dst_s8 = std.path.join(tmp_stages, f_s8)
+        let dst_s10 = std.path.join(tmp_stages, f_s10)
+        std.sys.Fs.write(dst_s1, std.bytes.of_str(std.sys.Fs.read_text(std.path.join(ch_stages, f_s1))?))?
+        std.sys.Fs.write(dst_s7, std.bytes.of_str(std.sys.Fs.read_text(std.path.join(ch_stages, f_s7))?))?
+        std.sys.Fs.write(dst_s8, std.bytes.of_str(std.sys.Fs.read_text(std.path.join(ch_stages, f_s8))?))?
+        std.sys.Fs.write(dst_s10, std.bytes.of_str(std.sys.Fs.read_text(std.path.join(ch_stages, f_s10))?))?
+
+        let manifest_path = std.path.join(tmp_dir, "manifest.json")
+        let xml_path = std.path.join(tmp_pob2, "chayula_dagger_1.0.xml")
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[7,8]}"),
+        )?
+        std.sys.Fs.write(
+            xml_path,
+            std.bytes.of_str("<PathOfBuilding2><Items><ItemSet id=\"1\"/><ItemSet id=\"2\"/></Items><Skills><SkillSet id=\"1\"/><SkillSet id=\"2\"/></Skills><Tree><Spec title=\"Stage 7 Early Endgame\" nodes=\"\"/><Spec title=\"Stage 8 Mid Endgame\" nodes=\"\"/></Tree></PathOfBuilding2>"),
+        )?
+
+        let stale_exp_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [7i32, 8i32],
+                exported_stage_nums: [7i32, 8i32],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert count_finding_code(stale_exp_rep.findings.view_of(), "EXTRA_BUILD_FILE") == 2i32
+        assert has_finding_code_sev(stale_exp_rep.findings.view_of(), "EXTRA_BUILD_FILE", .Critical)
+        assert has_finding_code_sev(stale_exp_rep.findings.view_of(), "BUILD_FILE_COUNT_MISMATCH", .Critical)
+
+        // 3b. Same file count (2 == 2) with stale Act_1 replacing missing Mid_Endgame MUST still fail!
+        std.sys.Fs.remove(dst_s8)?
+        std.sys.Fs.remove(dst_s10)?
+        let swap_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            ch_loaded.results,
+            tmp_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [7i32, 8i32],
+                exported_stage_nums: [],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert count_finding_code(swap_rep.findings.view_of(), "EXTRA_BUILD_FILE") == 1i32
+        assert has_finding_code_sev(swap_rep.findings.view_of(), "MISSING_BUILD_FILE", .Critical)
+
+        // 3c. Explicit --stages partial audit with truncated results (no partial=true in manifest) still flags stale Act_1
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2}"),
+        )?
+        std.sys.Fs.write(dst_s8, std.bytes.of_str(std.sys.Fs.read_text(std.path.join(ch_stages, f_s8))?))?
+        let trunc_78 = ch_loaded.results.clone()
+        let stages_78 = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+        for sr in ch_loaded.results.stages {
+            if sr.stage_num == 7i32 || sr.stage_num == 8i32 {
+                stages_78.push(sr.clone())
+            }
+        }
+        trunc_78.stages = stages_78
+        let trunc_stale_rep = audit_unified_results_with_options(
+            res,
+            ch_spec,
+            trunc_78,
+            tmp_dir,
+            AuditOptions {
+                results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+                stage_filter: 0i32,
+                stage_filters: [7i32, 8i32],
+                exported_stage_nums: [],
+                allow_empty_pob_link: true,
+                allow_unverified_pob_ehp: true,
+            },
+        )
+        assert count_finding_code(trunc_stale_rep.findings.view_of(), "EXTRA_BUILD_FILE") == 1i32
+        assert has_finding_code_sev(trunc_stale_rep.findings.view_of(), "EXTRA_BUILD_FILE", .Critical)
+
+        std.sys.Fs.remove(dst_s1)?
+        std.sys.Fs.remove(dst_s7)?
+        std.sys.Fs.remove(dst_s8)?
+        std.sys.Fs.remove(xml_path)?
+        std.sys.Fs.remove(manifest_path)?
+        std.sys.Fs.remove(tmp_pob2)?
+        std.sys.Fs.remove(tmp_stages)?
+        std.sys.Fs.remove(tmp_dir)?
+
+        // 4. Oasis charm legality via Flesh Crucible, disconnected_nodes, and STAT_TREE_STAT_CANNOT_USE_CHARMS
+        let (ov_kind, ov_target) = build_class_override_maps(res.raw_tree, "Monk")
+        let charm1 = sebbuild.poe_types.LiteralItem { slot: .Charm1, rarity: .Magic, name: "Ruby Charm", base_name: "Ruby Charm" }
+        let belt3 = sebbuild.poe_types.LiteralItem {
+            slot: .Belt, rarity: .Unique, name: "Three Slot", base_name: "Utility Belt",
+            unique_lines: ["Has 3 Charm Slots"],
+        }
+
+        let st_fc_oasis = empty_r12_state()
+        st_fc_oasis.items = [belt3.clone(), charm1.clone()]
+        st_fc_oasis.jewels = [sebbuild.poe_types.JewelRecord {
+            kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
+            keystone_name: "Oasis",
+        }]
+        let f_fc_oasis = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_fc_oasis), res, ov_kind, ov_target, mut f_fc_oasis)
+        assert has_finding_code_sev(f_fc_oasis.view_of(), "OASIS_EQUIPPED_CHARMS", .Critical)
+
+        let st_disc_oasis = empty_r12_state()
+        st_disc_oasis.items = [belt3.clone(), charm1.clone()]
+        st_disc_oasis.disconnected_nodes = [25100i32]
+        let f_disc_oasis = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_disc_oasis), res, ov_kind, ov_target, mut f_disc_oasis)
+        assert has_finding_code_sev(f_disc_oasis.view_of(), "OASIS_EQUIPPED_CHARMS", .Critical)
+
+        let st_stat_oasis = empty_r12_state()
+        st_stat_oasis.items = [belt3.clone(), charm1.clone()]
+        st_stat_oasis.jewels = [sebbuild.poe_types.JewelRecord {
+            kind: .StandardRare, socket_nid: 26725i32, name: "Test Jewel", base_name: "Emerald",
+            stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_CANNOT_USE_CHARMS, val: 1.0 }],
+        }]
+        let f_stat_oasis = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_stat_oasis), res, ov_kind, ov_target, mut f_stat_oasis)
+        assert has_finding_code_sev(f_stat_oasis.view_of(), "OASIS_EQUIPPED_CHARMS", .Critical)
+
+        // From Nothing referencing Oasis MUST NOT grant Oasis or forbid charms!
+        let st_fn_oasis = empty_r12_state()
+        st_fn_oasis.items = [belt3.clone(), charm1.clone()]
+        st_fn_oasis.jewels = [sebbuild.poe_types.JewelRecord {
+            kind: .FromNothing, socket_nid: 26725i32, name: "From Nothing", base_name: "Diamond",
+            keystone_name: "Oasis",
+        }]
+        let f_fn_oasis = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_fn_oasis), res, ov_kind, ov_target, mut f_fn_oasis)
+        assert !has_finding_code(f_fn_oasis.view_of(), "OASIS_EQUIPPED_CHARMS")
+    }
+}
