@@ -25,6 +25,8 @@ pub struct HitDynState {
     pub jagged_shards: f64,
     pub jagged_flat_phys_min: f64,
     pub jagged_flat_phys_max: f64,
+    pub jagged_shard_phys_min: f64 = 0.0,
+    pub jagged_shard_phys_max: f64 = 0.0,
     pub purple_flames: f64,
     pub purple_flame_extra_chaos_per_stack: f64,
     pub enemy_low_life: bool,
@@ -95,6 +97,8 @@ pub fn HitDynState.default() -> HitDynState {
         jagged_shards: 0.0,
         jagged_flat_phys_min: 3.0,
         jagged_flat_phys_max: 4.0,
+        jagged_shard_phys_min: 0.0,
+        jagged_shard_phys_max: 0.0,
         purple_flames: 0.0,
         purple_flame_extra_chaos_per_stack: 0.07,
         enemy_low_life: false,
@@ -144,6 +148,19 @@ pub fn HitDynState.default() -> HitDynState {
         is_travel: false,
         channel_s: 0.0,
     }
+}
+
+// Exact PoE2 1.0+ `data/poe2db_1.0/Jagged_Edge.txt` Level Effect table (levels 4..40).
+// Returns `(min_phys, max_phys)` added Physical Damage with Melee Attacks per Shard.
+pub fn jagged_edge_shard_phys(gem_lv: i32) -> (f64, f64) {
+    let lv: i32 = std.num.clamp(gem_lv, 4i32, 40i32)
+    if lv <= 8i32 { (1.0, 2.0) }
+    else if lv <= 12i32 { (1.0, 3.0) }
+    else if lv <= 16i32 { (2.0, 3.0) }
+    else if lv <= 20i32 { (2.0, 4.0) }
+    else if lv <= 28i32 { (3.0, 4.0) }
+    else if lv <= 36i32 { (3.0, 5.0) }
+    else { (4.0, 5.0) }
 }
 
 // Compute effective Fire multiplier for AoF-converted secondary procs (Lundara's Gale, Bone Spire, Sevira's Devotion).
@@ -271,8 +288,18 @@ pub fn evaluate_template_hit(
     }
 
     // Dynamic flat damage additions (Jagged Shards, Abyssus, Karui Artefacts, bonus flat).
-    let j_lo: f64 = if tpl.is_melee && dyn_state.jagged_shards > 0.0 { dyn_state.jagged_shards * dyn_state.jagged_flat_phys_min * tpl.ad_scale } else { 0.0 }
-    let j_hi: f64 = if tpl.is_melee && dyn_state.jagged_shards > 0.0 { dyn_state.jagged_shards * dyn_state.jagged_flat_phys_max * tpl.ad_scale } else { 0.0 }
+    let eff_j_min: f64 = if dyn_state.jagged_shard_phys_max > 0.0 {
+        std.f64.max(0.0, dyn_state.jagged_shard_phys_min)
+    } else {
+        dyn_state.jagged_flat_phys_min
+    }
+    let eff_j_max: f64 = if dyn_state.jagged_shard_phys_max > 0.0 {
+        std.f64.max(eff_j_min, dyn_state.jagged_shard_phys_max)
+    } else {
+        dyn_state.jagged_flat_phys_max
+    }
+    let j_lo: f64 = if tpl.is_melee && dyn_state.jagged_shards > 0.0 { dyn_state.jagged_shards * eff_j_min * tpl.ad_scale } else { 0.0 }
+    let j_hi: f64 = if tpl.is_melee && dyn_state.jagged_shards > 0.0 { dyn_state.jagged_shards * eff_j_max * tpl.ad_scale } else { 0.0 }
     let ab_lo: f64 = if tpl.has_abyssus && tpl.is_melee && dyn_state.rage > 0.0 { tpl.abyssus_phys_min_per_rage * dyn_state.rage * tpl.ad_scale } else { 0.0 }
     let ab_hi: f64 = if tpl.has_abyssus && tpl.is_melee && dyn_state.rage > 0.0 { tpl.abyssus_phys_max_per_rage * dyn_state.rage * tpl.ad_scale } else { 0.0 }
     let ka_flat: f64 = if tpl.karui_pct > 0.0 && life_cost > 0.0 { (tpl.karui_pct / 100.0) * life_cost * tpl.ad_scale } else { 0.0 }
@@ -567,7 +594,7 @@ pub fn evaluate_template_hit(
     inp.crit_dmg_mult = crit_exp.damage_multiplier
     inp.eff_crit_chance = crit_exp.effective_crit_chance
     inp.hit_chance = hit_ch
-    let ext_imp: f64 = if tpl.avatar_of_fire { 0.0 } else { std.f64.max(0.0, dyn_state.extracted_impale_phys) }
+    let ext_imp: f64 = if tpl.avatar_of_fire || tpl.no_phys_dmg { 0.0 } else { std.f64.max(0.0, dyn_state.extracted_impale_phys) }
     inp.extracted_impale_phys = ext_imp
     inp.eff_mon_armour = eff_mon_armour
     inp.pdr_delta = pdr_delta
@@ -652,6 +679,24 @@ pub fn evaluate_template_hit(
             let sd_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, sd_crit, dyn_state.enemy_armour_broken) + (tpl.enemy_pdr_delta_pct / 100.0)
             post[DT_PHYS] = post[DT_PHYS] + sd_crit * (1.0 - sd_dr) * phys_taken_mult * sevira_cd_scale
         }
+    }
+
+    // Enforce damage prohibitions AFTER conversion, all dynamic gained-as-extra, and secondary procs.
+    if tpl.no_phys_dmg {
+        pre[DT_PHYS] = 0.0
+        post[DT_PHYS] = 0.0
+    }
+    if tpl.no_ele_dmg {
+        pre[DT_FIRE] = 0.0
+        pre[DT_COLD] = 0.0
+        pre[DT_LIGHT] = 0.0
+        post[DT_FIRE] = 0.0
+        post[DT_COLD] = 0.0
+        post[DT_LIGHT] = 0.0
+    }
+    if tpl.no_chaos_dmg {
+        pre[DT_CHAOS] = 0.0
+        post[DT_CHAOS] = 0.0
     }
 
     sebbuild.poe_types.HitBreakdown {
@@ -879,7 +924,7 @@ pub fn evaluate_step_hit(
     let has_sd: bool = tpl.sevira_blood_nova_phys_avg > 0.0 && tpl.has_seviras_devotion && tpl.is_attack
     let h_pp: f64 = 0.0
 
-    let ext_imp: f64 = if tpl.avatar_of_fire { 0.0 } else { std.f64.max(0.0, step_mods.extracted_impale_phys) }
+    let ext_imp: f64 = if tpl.avatar_of_fire || tpl.no_phys_dmg { 0.0 } else { std.f64.max(0.0, step_mods.extracted_impale_phys) }
     if h_pre_p == 0.0 && ext_imp == 0.0 && !has_gale && !has_bs && !has_sd {
         h_pp = 0.0
     } else if g_scale == 1.0
@@ -983,6 +1028,22 @@ pub fn evaluate_step_hit(
         base_hit.pre_mit[DT_LIGHT] * g_scale,
         base_pre_ch * g_scale,
     ]
+    if tpl.no_phys_dmg {
+        pre_out[DT_PHYS] = 0.0
+        post_out[DT_PHYS] = 0.0
+    }
+    if tpl.no_ele_dmg {
+        pre_out[DT_FIRE] = 0.0
+        pre_out[DT_COLD] = 0.0
+        pre_out[DT_LIGHT] = 0.0
+        post_out[DT_FIRE] = 0.0
+        post_out[DT_COLD] = 0.0
+        post_out[DT_LIGHT] = 0.0
+    }
+    if tpl.no_chaos_dmg {
+        pre_out[DT_CHAOS] = 0.0
+        post_out[DT_CHAOS] = 0.0
+    }
     sebbuild.poe_types.HitBreakdown {
         pre_mit: pre_out,
         post_mit: post_out,
@@ -1041,7 +1102,7 @@ pub fn eval_herald_of_chayula_explosion_detailed(
     }
     let sb = ws_stats.stats
     let aof: bool = tpl.avatar_of_fire || ((ws_stats.keystone_flags & sebbuild.poe_types.KF_AVATAR_OF_FIRE) != 0u64)
-    if aof && tpl.no_ele_dmg {
+    if (aof && tpl.no_ele_dmg) || (!aof && tpl.no_chaos_dmg) {
         return 0.0
     }
 

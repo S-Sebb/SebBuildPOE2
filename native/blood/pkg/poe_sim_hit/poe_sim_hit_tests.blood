@@ -2199,6 +2199,219 @@ test "W14-03 pre_mit Fire damage is unaffected by Fire penetration and includes 
     assert approx_eq(bh_pen.post_mit[DT_FIRE], 131.25, 1e-9)
 }
 
+test "W16A-03 Pure Brutality and damage prohibitions zero post-conversion and gained-as-extra" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 0.0)
+    sk.name = "Dagger Stab"
+    let eq = make_eq("Dagger Stab")
+    let pb = sebbuild.poe_types.SupportEffect {
+        id: 301u16, name: "Pure Brutality", name_zh_tw: "", metadata_id: "SupportGemBrutalityThree",
+        tier: 5u8, req_level: 55u8, cost_mult_pct: 120u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 5u8, req_dex: 0u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        more_phys_dmg: 1.30,
+    }
+
+    // 1. Dagger Stab + Pure Brutality + Purple Flames + Freezing Mark + Infernal Cry + Archon.
+    let tpl_pb = build_skill_hit_template(ws, sk, eq, [pb.clone()], EnemyDefenseProfile.zero())
+    assert tpl_pb.no_ele_dmg
+    assert tpl_pb.no_chaos_dmg
+    assert !tpl_pb.no_phys_dmg
+
+    let ds = HitDynState.default()
+    ds.purple_flames = 5.0
+    ds.freezing_mark_active = true
+    ds.freezing_mark_cold_gain = 0.30
+    ds.empowered_extra_fire = 0.25
+    ds.empowered_extra_chaos = 0.20
+    ds.archon_active = true
+    let bh_pb = evaluate_template_hit(tpl_pb, ds)
+
+    // Phys gets 100 * 1.30 (Pure Brutality) * 1.20 (Archon) = 156.0; all other types are strictly 0.0.
+    assert approx_eq(bh_pb.pre_mit[DT_PHYS], 156.0, 1e-9)
+    assert approx_eq(bh_pb.post_mit[DT_PHYS], 156.0, 1e-9)
+    assert bh_pb.pre_mit[DT_FIRE] == 0.0 && bh_pb.post_mit[DT_FIRE] == 0.0
+    assert bh_pb.pre_mit[DT_COLD] == 0.0 && bh_pb.post_mit[DT_COLD] == 0.0
+    assert bh_pb.pre_mit[DT_LIGHT] == 0.0 && bh_pb.post_mit[DT_LIGHT] == 0.0
+    assert bh_pb.pre_mit[DT_CHAOS] == 0.0 && bh_pb.post_mit[DT_CHAOS] == 0.0
+    assert approx_eq(bh_pb.total_post_mit, 156.0, 1e-9)
+
+    // 2. 100% Phys -> Cold converting skill + Pure Brutality zeroes all converted Cold damage.
+    let opts_cold = TemplateBuildOptions.default()
+    opts_cold.has_skill_conv = true
+    opts_cold.skill_conv[DT_PHYS * 5u64 + DT_COLD] = 1.0
+    let tpl_cold_pb = build_skill_hit_template_with_opts(ws, sk, eq, [pb], EnemyDefenseProfile.zero(), opts_cold)
+    let bh_cold_pb = evaluate_template_hit(tpl_cold_pb, ds)
+    assert bh_cold_pb.total_post_mit == 0.0
+    assert bh_cold_pb.pre_mit[DT_COLD] == 0.0 && bh_cold_pb.post_mit[DT_COLD] == 0.0
+    assert bh_cold_pb.pre_mit[DT_CHAOS] == 0.0 && bh_cold_pb.post_mit[DT_CHAOS] == 0.0
+
+    // 3. no_phys_dmg = true enforces post-conversion Phys = 0 (including extracted impale) while keeping Cold.
+    let opts_np = TemplateBuildOptions.default()
+    opts_np.no_phys_dmg = true
+    opts_np.has_skill_conv = true
+    opts_np.skill_conv[DT_PHYS * 5u64 + DT_COLD] = 0.50
+    let tpl_np = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts_np)
+    assert tpl_np.no_phys_dmg
+    let ds_imp = HitDynState.default()
+    ds_imp.extracted_impale_phys = 40.0
+    let bh_np = evaluate_template_hit(tpl_np, ds_imp)
+    assert bh_np.pre_mit[DT_PHYS] == 0.0 && bh_np.post_mit[DT_PHYS] == 0.0
+    assert approx_eq(bh_np.pre_mit[DT_COLD], 50.0, 1e-9)
+    assert approx_eq(bh_np.post_mit[DT_COLD], 50.0, 1e-9)
+
+    // 4. evaluate_step_hit also enforces no_chaos_dmg even when affine purple flames are passed.
+    let step_mods = StepHitMods.default(bh_pb)
+    step_mods.pf_affine_ok = true
+    step_mods.pf_val = 5.0
+    step_mods.pf_pre_chaos_slope = 7.0
+    step_mods.pf_post_chaos_slope = 7.0
+    let tpl_pf = tpl_pb
+    tpl_pf.pf_affine_allowed = true
+    let bh_step = evaluate_step_hit(tpl_pf, step_mods)
+    assert bh_step.pre_mit[DT_CHAOS] == 0.0 && bh_step.post_mit[DT_CHAOS] == 0.0
+
+    // 5. Herald of Chayula explosion respects no_chaos_dmg (non-AoF).
+    assert eval_herald_of_chayula_explosion_detailed(tpl_pb, ws, HeraldExplosionState.default(50.0)) == 0.0
+}
+
+test "W16A-03 Worldcutter quality scaling and Hit and Run flag" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 0.0)
+    sk.name = "Worldcutter"
+    sk.is_channelled = true
+    sk.attack_time_override_s = 2.666
+    sk.max_stages = 3i32
+    sk.more_per_stage = 1.50
+
+    let eq_q0 = make_eq("Worldcutter")
+    eq_q0.quality = 0i32
+    let eq_q10 = make_eq("Worldcutter")
+    eq_q10.quality = 10i32
+    let eq_q20 = make_eq("Worldcutter")
+    eq_q20.quality = 20i32
+    let eq_q1 = make_eq("Worldcutter")
+    eq_q1.quality = 1i32
+
+    // Standard quality grants Stun Threshold only (act_str.lua:28240 / poe_mechanics/skills.blood:228).
+    let bh_std_q0 = evaluate_template_hit(build_skill_hit_template(ws, sk, eq_q0, [], EnemyDefenseProfile.zero()), HitDynState.default())
+    let bh_std_q20 = evaluate_template_hit(build_skill_hit_template(ws, sk, eq_q20, [], EnemyDefenseProfile.zero()), HitDynState.default())
+    assert approx_eq(bh_std_q0.pre_mit[DT_PHYS], 400.0, 1e-9)
+    assert approx_eq(bh_std_q20.pre_mit[DT_PHYS], 400.0, 1e-9)
+
+    // Gemling alternate quality grants +(0-50)% more Damage per additional Stage (+2.5% per q, truncated).
+    let opts_gem = TemplateBuildOptions.default()
+    opts_gem.gemling_alt_quality = true
+    let bh_gem_q0 = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk, eq_q0, [], EnemyDefenseProfile.zero(), opts_gem), HitDynState.default())
+    let bh_gem_q1 = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk, eq_q1, [], EnemyDefenseProfile.zero(), opts_gem), HitDynState.default())
+    let bh_gem_q10 = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk, eq_q10, [], EnemyDefenseProfile.zero(), opts_gem), HitDynState.default())
+    let bh_gem_q20 = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk, eq_q20, [], EnemyDefenseProfile.zero(), opts_gem), HitDynState.default())
+    assert approx_eq(bh_gem_q0.pre_mit[DT_PHYS], 400.0, 1e-9)  // 1 + 2 * 1.50 = 4.00x
+    assert approx_eq(bh_gem_q1.pre_mit[DT_PHYS], 404.0, 1e-9)  // trunc(2.5) = 2% -> 1 + 2 * 1.52 = 4.04x
+    assert approx_eq(bh_gem_q10.pre_mit[DT_PHYS], 450.0, 1e-9) // 25% -> 1 + 2 * 1.75 = 4.50x
+    assert approx_eq(bh_gem_q20.pre_mit[DT_PHYS], 500.0, 1e-9) // 50% -> 1 + 2 * 2.00 = 5.00x
+
+    // Explicit quality_more_per_stage overrides cleanly.
+    let opts_exp = TemplateBuildOptions.default()
+    opts_exp.quality_more_per_stage = 0.025
+    let bh_exp_q20 = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk, eq_q20, [], EnemyDefenseProfile.zero(), opts_exp), HitDynState.default())
+    assert approx_eq(bh_exp_q20.pre_mit[DT_PHYS], 500.0, 1e-9)
+
+    // Hit and Run flag & 10m movement requirement surfaced on SkillHitTemplate.
+    let hr = sebbuild.poe_types.SupportEffect {
+        id: 302u16, name: "Hit and Run", name_zh_tw: "", metadata_id: "SupportGemHitAndRun",
+        tier: 4u8, req_level: 45u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 5u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        hit_and_run_more_speed: 0.40,
+    }
+    let tpl_no_hr = build_skill_hit_template(ws, sk, eq_q0, [], EnemyDefenseProfile.zero())
+    assert !tpl_no_hr.has_hit_and_run
+    assert tpl_no_hr.hit_and_run_move_dist_m == 0.0
+    let tpl_hr = build_skill_hit_template(ws, sk, eq_q20, [hr], EnemyDefenseProfile.zero())
+    assert tpl_hr.has_hit_and_run
+    assert approx_eq(tpl_hr.hit_and_run_move_dist_m, 10.0, 1e-9)
+    let bh_hr = evaluate_template_hit(tpl_hr, HitDynState.default())
+    assert approx_eq(bh_hr.attack_time_s, 2.666 / 1.40, 1e-9)
+}
+
+test "W16A-03 Jagged Edge level-scaled shard damage" {
+    // Exact table check against data/poe2db_1.0/Jagged_Edge.txt.
+    let (l4_lo, l4_hi) = jagged_edge_shard_phys(4i32)
+    assert approx_eq(l4_lo, 1.0, 1e-9) && approx_eq(l4_hi, 2.0, 1e-9)
+    let (l10_lo, l10_hi) = jagged_edge_shard_phys(10i32)
+    assert approx_eq(l10_lo, 1.0, 1e-9) && approx_eq(l10_hi, 3.0, 1e-9)
+    let (l15_lo, l15_hi) = jagged_edge_shard_phys(15i32)
+    assert approx_eq(l15_lo, 2.0, 1e-9) && approx_eq(l15_hi, 3.0, 1e-9)
+    let (l20_lo, l20_hi) = jagged_edge_shard_phys(20i32)
+    assert approx_eq(l20_lo, 2.0, 1e-9) && approx_eq(l20_hi, 4.0, 1e-9)
+    let (l25_lo, l25_hi) = jagged_edge_shard_phys(25i32)
+    assert approx_eq(l25_lo, 3.0, 1e-9) && approx_eq(l25_hi, 4.0, 1e-9)
+    let (l30_lo, l30_hi) = jagged_edge_shard_phys(30i32)
+    assert approx_eq(l30_lo, 3.0, 1e-9) && approx_eq(l30_hi, 5.0, 1e-9)
+    let (l40_lo, l40_hi) = jagged_edge_shard_phys(40i32)
+    assert approx_eq(l40_lo, 4.0, 1e-9) && approx_eq(l40_hi, 5.0, 1e-9)
+
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 0.0)
+    sk.is_melee = true
+    let tpl = build_skill_hit_template(ws, sk, make_eq("Jagged Edge Test"), [], EnemyDefenseProfile.zero())
+
+    // 0 shards adds 0.0 damage even when jagged_shard_phys_min/max are populated.
+    let ds0 = HitDynState.default()
+    ds0.jagged_shards = 0.0
+    ds0.jagged_shard_phys_min = 4.0
+    ds0.jagged_shard_phys_max = 5.0
+    assert approx_eq(evaluate_template_hit(tpl, ds0).pre_mit[DT_PHYS], 100.0, 1e-9)
+
+    // Level-scaled override: 5 shards * avg(1, 2) = 7.5 added phys.
+    let ds_lv4 = HitDynState.default()
+    ds_lv4.jagged_shards = 5.0
+    ds_lv4.jagged_shard_phys_min = 1.0
+    ds_lv4.jagged_shard_phys_max = 2.0
+    assert approx_eq(evaluate_template_hit(tpl, ds_lv4).pre_mit[DT_PHYS], 107.5, 1e-9)
+
+    // Backward-compatible fallback (jagged_shard_phys_max = 0.0) uses jagged_flat_phys_min/max (3..4 => avg 17.5).
+    let ds_fb = HitDynState.default()
+    ds_fb.jagged_shards = 5.0
+    assert approx_eq(evaluate_template_hit(tpl, ds_fb).pre_mit[DT_PHYS], 117.5, 1e-9)
+}
+
 
 
 

@@ -134,6 +134,9 @@ pub struct TemplateBuildOptions {
     pub embitter: bool,
     pub no_ele_dmg: bool,
     pub no_chaos_dmg: bool,
+    pub no_phys_dmg: bool = false,
+    pub gemling_alt_quality: bool = false,
+    pub quality_more_per_stage: f64 = 0.0,
     pub sup_cannot_crit: bool,
     pub converts_to_life: bool,
     pub deals_no_damage: bool,
@@ -283,6 +286,9 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         embitter: false,
         no_ele_dmg: false,
         no_chaos_dmg: false,
+        no_phys_dmg: false,
+        gemling_alt_quality: false,
+        quality_more_per_stage: 0.0,
         sup_cannot_crit: false,
         converts_to_life: false,
         deals_no_damage: false,
@@ -537,6 +543,9 @@ pub struct SkillHitTemplate {
     pub embitter: bool,
     pub no_ele_dmg: bool,
     pub no_chaos_dmg: bool,
+    pub no_phys_dmg: bool = false,
+    pub has_hit_and_run: bool = false,
+    pub hit_and_run_move_dist_m: f64 = 0.0,
     pub inevitable_crits: bool,
     pub cannot_reroll_crit: bool,
     pub lucky_hits_while_surrounded: bool,
@@ -1124,6 +1133,10 @@ pub fn build_skill_hit_template_with_opts(
     let sup_inc_cdr_pct: f64 = 0.0
     let sup_armour_break_inc_pct: f64 = 0.0
     let sup_invert_ele_res: bool = false
+    let sup_no_ele_dmg: bool = opts.no_ele_dmg
+    let sup_no_chaos_dmg: bool = opts.no_chaos_dmg
+    let sup_no_phys_dmg: bool = opts.no_phys_dmg
+    let sup_has_hit_and_run: bool = false
     let sup_gft: [f64; 25] = [0.0; 25]
 
     for se in supports {
@@ -1168,6 +1181,14 @@ pub fn build_skill_hit_template_with_opts(
         sup_more_as = sup_more_as * mspd
         if se.hit_and_run_more_speed > 0.0 {
             sup_more_as = sup_more_as * (1.0 + se.hit_and_run_more_speed)
+            sup_has_hit_and_run = true
+        }
+        // Pure Brutality (data/poe2db_1.0/Pure_Brutality.txt:59-69):
+        // 30% more Physical Damage, Deals no Chaos Damage, Deals no Elemental Damage.
+        let sup_nk = sebbuild.poe_types.norm_key(se.name)
+        if sup_nk == "pure brutality" || se.metadata_id == "SupportGemBrutalityThree" || se.metadata_id == "BrutalitySupportThree" || se.metadata_id.contains("SupportGemBrutalityThree") {
+            sup_no_ele_dmg = true
+            sup_no_chaos_dmg = true
         }
         let mcc: f64 = if se.more_crit_chance != 0.0 { se.more_crit_chance } else { 1.0 }
         sup_more_crit = sup_more_crit * mcc
@@ -1418,7 +1439,24 @@ pub fn build_skill_hit_template_with_opts(
 
     let global_more: f64 = sup_more_dmg
     if skill.max_stages > 1i32 && skill.more_per_stage > 0.0 {
-        global_more = global_more * (1.0 + (skill.max_stages - 1i32).to_f64() * skill.more_per_stage)
+        // Worldcutter.txt:63-65 & act_str.lua:28240 (poe_mechanics/skills.blood:224-230):
+        // Standard quality grants (0-100)% increased Stun Threshold while using Skill.
+        // Gemling alternate quality grants (0-50)% more Damage per additional Stage
+        // (+2.5% per quality, truncated via quality_stat_trunc).
+        let q_per_stage_pct: f64 = if opts.quality_more_per_stage > 0.0 {
+            opts.quality_more_per_stage * 100.0
+        } else if opts.gemling_alt_quality && sebbuild.poe_types.norm_key(skill.name) == "worldcutter" {
+            2.5
+        } else {
+            0.0
+        }
+        let q_bonus: f64 = if eq.quality > 0i32 && q_per_stage_pct > 0.0 {
+            sebbuild.poe_types.quality_stat_trunc(q_per_stage_pct, eq.quality).to_f64() / 100.0
+        } else {
+            0.0
+        }
+        let eff_more_per_stage: f64 = skill.more_per_stage + q_bonus
+        global_more = global_more * (1.0 + (skill.max_stages - 1i32).to_f64() * eff_more_per_stage)
     }
     if skill.is_attack {
         let la_pct: f64 = sb.get(sebbuild.poe_types.STAT_LESS_ATTACK_DMG_PCT)
@@ -1699,7 +1737,7 @@ pub fn build_skill_hit_template_with_opts(
 
     let pf_affine_allowed: bool = opts.trinity_more_per_30 == 0.0
         && !opts.embitter
-        && !opts.no_chaos_dmg
+        && !sup_no_chaos_dmg
         && !has_aof
         && !opts.has_molten_gold
 
@@ -1754,7 +1792,7 @@ pub fn build_skill_hit_template_with_opts(
         has_conv: if has_conv { 1i32 } else { 0i32 },
         has_gft: if has_gft { 1i32 } else { 0i32 },
         has_any_ga: if has_any_ga { 1i32 } else { 0i32 },
-        allow_trinity: if opts.trinity_more_per_30 > 0.0 && !ele_to_chaos && !opts.no_ele_dmg { 1i32 } else { 0i32 },
+        allow_trinity: if opts.trinity_more_per_30 > 0.0 && !ele_to_chaos && !sup_no_ele_dmg { 1i32 } else { 0i32 },
         has_eshs_prowess: if opts.has_eshs_prowess { 1i32 } else { 0i32 },
         phys_hits_lucky: if opts.phys_hits_lucky { 1i32 } else { 0i32 },
         lk_idxs_mask: 0i32,
@@ -1762,8 +1800,8 @@ pub fn build_skill_hit_template_with_opts(
         lucky_all_mode: 0i32,
         is_bimodal: 0i32,
         avatar_of_fire: if has_aof { 1i32 } else { 0i32 },
-        no_ele_dmg: if opts.no_ele_dmg { 1i32 } else { 0i32 },
-        no_chaos_dmg: if opts.no_chaos_dmg { 1i32 } else { 0i32 },
+        no_ele_dmg: if sup_no_ele_dmg { 1i32 } else { 0i32 },
+        no_chaos_dmg: if sup_no_chaos_dmg { 1i32 } else { 0i32 },
         enemy_armour_broken: 0i32,
         invert_ele_res: if invert_ele_res { 1i32 } else { 0i32 },
         crit_ignores_ele_res: if crit_ignores_ele { 1i32 } else { 0i32 },
@@ -1903,8 +1941,11 @@ pub fn build_skill_hit_template_with_opts(
         has_the_burden_of_shadows: opts.has_the_burden_of_shadows,
         has_myris_uxor: opts.has_myris_uxor,
         embitter: opts.embitter,
-        no_ele_dmg: opts.no_ele_dmg,
-        no_chaos_dmg: opts.no_chaos_dmg,
+        no_ele_dmg: sup_no_ele_dmg,
+        no_chaos_dmg: sup_no_chaos_dmg,
+        no_phys_dmg: sup_no_phys_dmg,
+        has_hit_and_run: sup_has_hit_and_run,
+        hit_and_run_move_dist_m: if sup_has_hit_and_run { 10.0 } else { 0.0 },
         inevitable_crits: inev_crits,
         cannot_reroll_crit: cannot_reroll,
         lucky_hits_while_surrounded: opts.lucky_hits_while_surrounded,
