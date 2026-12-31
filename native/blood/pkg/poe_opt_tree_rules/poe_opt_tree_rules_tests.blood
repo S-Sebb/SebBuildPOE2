@@ -142,32 +142,32 @@ test "ws_point_cap_for_stage matches campaign books, endgame 24, and Manifold Ma
 test "stat line keyword mask matches markup stripping, minion rules, trap/mine, and cast speed" {
     assert normalize_stat_line_for_keywords("20% increased [Bow|Bow-Damage]") == "20% increased bow damage"
     let m_parry = compute_stat_line_keyword_mask("15% increased [Parry|Parried] Debuff Magnitude")
-    assert (m_parry & KW_PARRY) != 0u32
+    assert (m_parry & KW_PARRY) != 0u64
     let m_trap_det = compute_stat_line_keyword_mask("Used to determine Trap placement")
-    assert (m_trap_det & KW_TRAP_MINE) == 0u32
+    assert (m_trap_det & KW_TRAP_MINE) == 0u64
     let m_trap = compute_stat_line_keyword_mask("10% increased Trap Damage")
-    assert (m_trap & KW_TRAP_MINE) != 0u32
+    assert (m_trap & KW_TRAP_MINE) != 0u64
     let m_cs_atk = compute_stat_line_keyword_mask("Increases to Cast Speed also apply to Attack Speed")
-    assert (m_cs_atk & KW_CAST_SPEED_ONLY) == 0u32
+    assert (m_cs_atk & KW_CAST_SPEED_ONLY) == 0u64
     let m_cs_only = compute_stat_line_keyword_mask("8% increased Cast Speed")
-    assert (m_cs_only & KW_CAST_SPEED_ONLY) != 0u32
+    assert (m_cs_only & KW_CAST_SPEED_ONLY) != 0u64
 
     // Minion combined damage + attack speed edge case
     let m_both = compute_stat_line_keyword_mask("Minions deal 10% increased Damage and have 5% increased Attack Speed")
-    assert (m_both & KW_MINION_DMG_AND_AS) != 0u32
+    assert (m_both & KW_MINION_DMG_AND_AS) != 0u64
     let f_none = ArchetypeDeadFlags.empty()
     let f_dmg = ArchetypeDeadFlags.empty()
     f_dmg.minion_dmg_to_player = true
     let f_as = ArchetypeDeadFlags.empty()
     f_as.minion_as_to_player = true
-    assert (m_both & f_none.to_dead_bits()) != 0u32
-    assert (m_both & f_dmg.to_dead_bits()) == 0u32
-    assert (m_both & f_as.to_dead_bits()) == 0u32
+    assert (m_both & f_none.to_dead_bits()) != 0u64
+    assert (m_both & f_dmg.to_dead_bits()) == 0u64
+    assert (m_both & f_as.to_dead_bits()) == 0u64
 
     // Presence cancels minion_dmg_to_player exemption
     let m_pres = compute_stat_line_keyword_mask("Minions in your Presence deal 20% increased Damage")
-    assert (m_pres & KW_MINION_PLAIN) != 0u32
-    assert (m_pres & f_dmg.to_dead_bits()) != 0u32
+    assert (m_pres & KW_MINION_PLAIN) != 0u64
+    assert (m_pres & f_dmg.to_dead_bits()) != 0u64
 }
 
 test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live tree-1.0.0.json" {
@@ -683,11 +683,11 @@ priv fn mask_has_raw(bundle: sebbuild.poe_tree_data.TreeGraphBundle, mask: sebbu
 
 test "Hollow Palm Technique and equipment-contradictory keystones are dead and pruned cleanly" {
     // 1. Keyword mask detection for unarmed, wielding a bow, and spell-only keystone text.
-    assert (compute_stat_line_keyword_mask("Gain bonus while unarmed") & KW_UNARMED) != 0u32
-    assert (compute_stat_line_keyword_mask("Attacks with empty hand slots deal more damage") & KW_UNARMED) != 0u32
-    assert (compute_stat_line_keyword_mask("[UnarmedAttack|Unarmed Attacks] deal 10% more damage") & KW_UNARMED) != 0u32
-    assert (compute_stat_line_keyword_mask("You can equip a [Wand] while wielding a [Bow]") & KW_WITH_BOWS) != 0u32
-    assert (compute_stat_line_keyword_mask("[Fire] [Spell|Spells] convert 100% of Fire to Chaos") & KW_SPELL_ONLY) != 0u32
+    assert (compute_stat_line_keyword_mask("Gain bonus while unarmed") & KW_UNARMED) != 0u64
+    assert (compute_stat_line_keyword_mask("Attacks with empty hand slots deal more damage") & KW_UNARMED) != 0u64
+    assert (compute_stat_line_keyword_mask("[UnarmedAttack|Unarmed Attacks] deal 10% more damage") & KW_UNARMED) != 0u64
+    assert (compute_stat_line_keyword_mask("You can equip a [Wand] while wielding a [Bow]") & KW_WITH_BOWS) != 0u64
+    assert (compute_stat_line_keyword_mask("[Fire] [Spell|Spells] convert 100% of Fire to Chaos") & KW_SPELL_ONLY) != 0u64
 
     let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
     let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
@@ -1020,4 +1020,109 @@ test "Manifold Master (50042) discovers all 7 free Duelist1 Weapon Mastery nodes
             assert !contains_i32(sub.view_of(), wm_id)
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// 6. Dead Blind, Ambush, and Impale Archetype Pruning (R17 Chayula 1 #3 & #4)
+// ---------------------------------------------------------------------------
+
+test "dead Blind, Ambush, and Impale keyword masks and live tree-1.0.0.json pruning" {
+    // 1. Stat-line keyword masks for offensive Blind, self-protection exclusions, Ambush, Impale, and Buried Blade.
+    assert (compute_stat_line_keyword_mask("20% increased [Blind] Effect") & KW_BLIND_OFFENSIVE) != 0u64
+    assert (compute_stat_line_keyword_mask("Enemies [Blind|Blinded] by you have 15% reduced [Critical|Critical Hit] Chance") & KW_BLIND_OFFENSIVE) != 0u64
+    assert (compute_stat_line_keyword_mask("15% increased Damage with [Hit|Hits] against [Blind|Blinded] Enemies") & KW_BLIND_OFFENSIVE) != 0u64
+    assert (compute_stat_line_keyword_mask("Blinded enemies deal 10% less damage on your consecrated ground") & KW_BLIND_OFFENSIVE) != 0u64
+    assert (compute_stat_line_keyword_mask("Cannot be [Blind|Blinded]") & KW_BLIND_OFFENSIVE) == 0u64
+    assert (compute_stat_line_keyword_mask("Cannot be [Blind|Blinded] while on Full Life") & KW_BLIND_OFFENSIVE) == 0u64
+    assert (compute_stat_line_keyword_mask("Immune to Blind") & KW_BLIND_OFFENSIVE) == 0u64
+    assert (compute_stat_line_keyword_mask("30% reduced Blind Effect on you") & KW_BLIND_OFFENSIVE) == 0u64
+    assert (compute_stat_line_keyword_mask("15% increased Damage with [Ambushing] Skills") & KW_AMBUSH) != 0u64
+    assert (compute_stat_line_keyword_mask("12% increased [Impale] [BuffMagnitude|Magnitude]") & KW_IMPALE) != 0u64
+    assert (compute_stat_line_keyword_mask("25% [Surpassing] chance to extract an additional [Impale]") & KW_IMPALE) != 0u64
+    assert (compute_stat_line_keyword_mask("12% increased Damage while a [BuriedBlade|Buried Blade] is in your [Presence]") & KW_IMPALE) != 0u64
+
+    // 2. Default ArchetypeDeadFlags keeps all three new flags true for backward compatibility.
+    let f_default = ArchetypeDeadFlags.empty()
+    assert f_default.has_blind && f_default.has_ambush && f_default.has_impale
+    assert (f_default.to_dead_bits() & (KW_BLIND_OFFENSIVE | KW_AMBUSH | KW_IMPALE)) == 0u64
+
+    // 3. dead_locked_sig_hash distinguishes has_blind, has_ambush, has_impale, and has_dual_wield without bit collision.
+    let f_no_blind = ArchetypeDeadFlags.empty()
+    f_no_blind.has_blind = false
+    let f_no_ambush = ArchetypeDeadFlags.empty()
+    f_no_ambush.has_ambush = false
+    let f_no_ambush_dw = ArchetypeDeadFlags.empty()
+    f_no_ambush_dw.has_ambush = false
+    f_no_ambush_dw.has_dual_wield = true
+    let f_no_impale = ArchetypeDeadFlags.empty()
+    f_no_impale.has_impale = false
+    let f_dw = ArchetypeDeadFlags.empty()
+    f_dw.has_dual_wield = true
+    assert dead_locked_sig_hash(f_no_blind) != dead_locked_sig_hash(f_default)
+    assert dead_locked_sig_hash(f_no_ambush) != dead_locked_sig_hash(f_default)
+    assert dead_locked_sig_hash(f_no_impale) != dead_locked_sig_hash(f_default)
+    assert dead_locked_sig_hash(f_no_ambush) != dead_locked_sig_hash(f_dw)
+    assert dead_locked_sig_hash(f_no_ambush_dw) != dead_locked_sig_hash(f_no_ambush)
+    assert dead_locked_sig_hash(f_no_ambush_dw) != dead_locked_sig_hash(f_dw)
+
+    // 4. Verify all cited nodes against live data/reference/tree-1.0.0.json.
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", inv)
+    let kw_table = build_node_keyword_table(raw, bundle, "Monk")
+
+    let pure_blind_nodes: [i32; 7] = [10011i32, 11871i32, 24570i32, 28441i32, 47235i32, 53471i32, 11836i32]
+    let hybrid_blind_ambush: i32 = 32721i32
+    let anti_blind_nodes: [i32; 2] = [29527i32, 42347i32]
+    let ambush_nodes: [i32; 3] = [27955i32, 51477i32, 535i32]
+    let impale_nodes: [i32; 4] = [12398i32, 13890i32, 31288i32, 63365i32]
+
+    assert_raw_node_name(raw, 28441i32, "Frantic Swings")
+    assert_raw_node_name(raw, 32721i32, "Distracted Target")
+    assert_raw_node_name(raw, 29527i32, "First Approach")
+    assert_raw_node_name(raw, 42347i32, "Chakra of Sight")
+    assert_raw_node_name(raw, 63365i32, "Lasting Anguish")
+
+    let dead_default = dead_archetype_node_ids_mask(kw_table, f_default)
+    for nid in pure_blind_nodes { assert !mask_has_raw(bundle, dead_default, nid) }
+    assert !mask_has_raw(bundle, dead_default, hybrid_blind_ambush)
+    for nid in anti_blind_nodes { assert !mask_has_raw(bundle, dead_default, nid) }
+    for nid in ambush_nodes { assert !mask_has_raw(bundle, dead_default, nid) }
+    for nid in impale_nodes { assert !mask_has_raw(bundle, dead_default, nid) }
+
+    // Only has_blind == false: 7 pure blind nodes dead; hybrid 32721, anti-blind, ambush, and impale stay alive.
+    let dead_no_blind = dead_archetype_node_ids_mask(kw_table, f_no_blind)
+    for nid in pure_blind_nodes { assert mask_has_raw(bundle, dead_no_blind, nid) }
+    assert !mask_has_raw(bundle, dead_no_blind, hybrid_blind_ambush)
+    for nid in anti_blind_nodes { assert !mask_has_raw(bundle, dead_no_blind, nid) }
+    for nid in ambush_nodes { assert !mask_has_raw(bundle, dead_no_blind, nid) }
+    for nid in impale_nodes { assert !mask_has_raw(bundle, dead_no_blind, nid) }
+
+    // Only has_ambush == false: 3 pure ambush nodes dead; hybrid 32721, blind, anti-blind, and impale stay alive.
+    let dead_no_ambush = dead_archetype_node_ids_mask(kw_table, f_no_ambush)
+    for nid in ambush_nodes { assert mask_has_raw(bundle, dead_no_ambush, nid) }
+    assert !mask_has_raw(bundle, dead_no_ambush, hybrid_blind_ambush)
+    for nid in pure_blind_nodes { assert !mask_has_raw(bundle, dead_no_ambush, nid) }
+    for nid in anti_blind_nodes { assert !mask_has_raw(bundle, dead_no_ambush, nid) }
+    for nid in impale_nodes { assert !mask_has_raw(bundle, dead_no_ambush, nid) }
+
+    // Only has_impale == false: 4 pure impale nodes dead; blind, anti-blind, hybrid 32721, and ambush stay alive.
+    let dead_no_impale = dead_archetype_node_ids_mask(kw_table, f_no_impale)
+    for nid in impale_nodes { assert mask_has_raw(bundle, dead_no_impale, nid) }
+    for nid in pure_blind_nodes { assert !mask_has_raw(bundle, dead_no_impale, nid) }
+    assert !mask_has_raw(bundle, dead_no_impale, hybrid_blind_ambush)
+    for nid in anti_blind_nodes { assert !mask_has_raw(bundle, dead_no_impale, nid) }
+    for nid in ambush_nodes { assert !mask_has_raw(bundle, dead_no_impale, nid) }
+
+    // All three false: all 8 blind (including 32721), all 3 ambush, and all 4 impale dead; anti-blind still alive.
+    let f_none_all = ArchetypeDeadFlags.empty()
+    f_none_all.has_blind = false
+    f_none_all.has_ambush = false
+    f_none_all.has_impale = false
+    let dead_none_all = dead_archetype_node_ids_mask(kw_table, f_none_all)
+    for nid in pure_blind_nodes { assert mask_has_raw(bundle, dead_none_all, nid) }
+    assert mask_has_raw(bundle, dead_none_all, hybrid_blind_ambush)
+    for nid in ambush_nodes { assert mask_has_raw(bundle, dead_none_all, nid) }
+    for nid in impale_nodes { assert mask_has_raw(bundle, dead_none_all, nid) }
+    for nid in anti_blind_nodes { assert !mask_has_raw(bundle, dead_none_all, nid) }
 }

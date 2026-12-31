@@ -389,43 +389,113 @@ pub fn extract_granted_skill_from_stat_line(line: str) -> Option<str> {
 // 3. Precomputed Per-Node Keyword Bitmasks (`dead_archetype_node_ids`)
 // ---------------------------------------------------------------------------
 
-// 31 distinct keyword bits fit cleanly in one `u32` per stat line.
-pub const KW_PARRY: u32 = 1u32 << 0u32
-pub const KW_WARCRY: u32 = 1u32 << 1u32
-pub const KW_DUAL_WIELD: u32 = 1u32 << 2u32
-pub const KW_ONE_HANDED: u32 = 1u32 << 3u32
-pub const KW_TWO_HANDED: u32 = 1u32 << 4u32
-pub const KW_MINION_PLAIN: u32 = 1u32 << 5u32
-pub const KW_MINION_DMG_ONLY: u32 = 1u32 << 6u32
-pub const KW_MINION_AS_ONLY: u32 = 1u32 << 7u32
-pub const KW_MINION_DMG_AND_AS: u32 = 1u32 << 8u32
-pub const KW_TOTEM: u32 = 1u32 << 9u32
-pub const KW_TRAP_MINE: u32 = 1u32 << 10u32
-pub const KW_GRENADE: u32 = 1u32 << 11u32
-pub const KW_CROSSBOW: u32 = 1u32 << 12u32
-pub const KW_PROJECTILE: u32 = 1u32 << 13u32
-pub const KW_WITH_BOWS: u32 = 1u32 << 14u32
-pub const KW_WITH_MACES: u32 = 1u32 << 15u32
-pub const KW_WITH_AXES: u32 = 1u32 << 16u32
-pub const KW_WITH_SPEARS: u32 = 1u32 << 17u32
-pub const KW_WITH_QUARTERSTAVES: u32 = 1u32 << 18u32
-pub const KW_WITH_CLAWS: u32 = 1u32 << 19u32
-pub const KW_WITH_FLAILS: u32 = 1u32 << 20u32
-pub const KW_WITH_WANDS: u32 = 1u32 << 21u32
-pub const KW_WITH_DAGGERS: u32 = 1u32 << 22u32
-pub const KW_WITH_SWORDS: u32 = 1u32 << 23u32
-pub const KW_MACE_SLAM: u32 = 1u32 << 24u32
-pub const KW_SPELL_DAMAGE: u32 = 1u32 << 25u32
-pub const KW_SHAPESHIFT: u32 = 1u32 << 26u32
-pub const KW_CAST_SPEED_ONLY: u32 = 1u32 << 27u32
-pub const KW_UNARMED: u32 = 1u32 << 28u32
-pub const KW_SPELL_ONLY: u32 = 1u32 << 29u32
-pub const KW_GIANTS_BLOOD: u32 = 1u32 << 30u32
+// 34 distinct keyword bits packed in one `u64` per stat line (bits 0..33; bits 34..63 free).
+pub const KW_PARRY: u64 = 1u64 << 0u64
+pub const KW_WARCRY: u64 = 1u64 << 1u64
+pub const KW_DUAL_WIELD: u64 = 1u64 << 2u64
+pub const KW_ONE_HANDED: u64 = 1u64 << 3u64
+pub const KW_TWO_HANDED: u64 = 1u64 << 4u64
+pub const KW_MINION_PLAIN: u64 = 1u64 << 5u64
+pub const KW_MINION_DMG_ONLY: u64 = 1u64 << 6u64
+pub const KW_MINION_AS_ONLY: u64 = 1u64 << 7u64
+pub const KW_MINION_DMG_AND_AS: u64 = 1u64 << 8u64
+pub const KW_TOTEM: u64 = 1u64 << 9u64
+pub const KW_TRAP_MINE: u64 = 1u64 << 10u64
+pub const KW_GRENADE: u64 = 1u64 << 11u64
+pub const KW_CROSSBOW: u64 = 1u64 << 12u64
+pub const KW_PROJECTILE: u64 = 1u64 << 13u64
+pub const KW_WITH_BOWS: u64 = 1u64 << 14u64
+pub const KW_WITH_MACES: u64 = 1u64 << 15u64
+pub const KW_WITH_AXES: u64 = 1u64 << 16u64
+pub const KW_WITH_SPEARS: u64 = 1u64 << 17u64
+pub const KW_WITH_QUARTERSTAVES: u64 = 1u64 << 18u64
+pub const KW_WITH_CLAWS: u64 = 1u64 << 19u64
+pub const KW_WITH_FLAILS: u64 = 1u64 << 20u64
+pub const KW_WITH_WANDS: u64 = 1u64 << 21u64
+pub const KW_WITH_DAGGERS: u64 = 1u64 << 22u64
+pub const KW_WITH_SWORDS: u64 = 1u64 << 23u64
+pub const KW_MACE_SLAM: u64 = 1u64 << 24u64
+pub const KW_SPELL_DAMAGE: u64 = 1u64 << 25u64
+pub const KW_SHAPESHIFT: u64 = 1u64 << 26u64
+pub const KW_CAST_SPEED_ONLY: u64 = 1u64 << 27u64
+pub const KW_UNARMED: u64 = 1u64 << 28u64
+pub const KW_SPELL_ONLY: u64 = 1u64 << 29u64
+pub const KW_GIANTS_BLOOD: u64 = 1u64 << 30u64
+pub const KW_BLIND_OFFENSIVE: u64 = 1u64 << 31u64
+pub const KW_AMBUSH: u64 = 1u64 << 32u64
+pub const KW_IMPALE: u64 = 1u64 << 33u64
 
-/// Precompute the exact 31-bit keyword mask for one stat line.
-pub fn compute_stat_line_keyword_mask(line: str) -> u32 {
+priv fn is_ascii_word_byte(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || b == 95u8
+}
+
+priv fn str_contains_word_prefix(hay: str, prefix: str) -> bool {
+    let hn = hay.len()
+    let pn = prefix.len()
+    if pn == 0u64 || pn > hn {
+        return false
+    }
+    let first = prefix.byte(0u64)
+    let limit = hn - pn + 1u64
+    for i in 0u64..limit {
+        if hay.byte(i) == first && (i == 0u64 || !is_ascii_word_byte(hay.byte(i - 1u64))) {
+            let matched = for j in 1u64..pn {
+                if hay.byte(i + j) != prefix.byte(j) {
+                    break false
+                }
+            } else {
+                true
+            }
+            if matched {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn str_contains_phrase(hay: str, phrase: str) -> bool {
+    let hn = hay.len()
+    let pn = phrase.len()
+    if pn == 0u64 || pn > hn {
+        return false
+    }
+    let first = phrase.byte(0u64)
+    let limit = hn - pn + 1u64
+    for i in 0u64..limit {
+        let left_ok = i == 0u64 || !is_ascii_word_byte(hay.byte(i - 1u64))
+        let end = i + pn
+        let right_ok = end == hn || !is_ascii_word_byte(hay.byte(end))
+        if hay.byte(i) == first && left_ok && right_ok {
+            let matched = for j in 1u64..pn {
+                if hay.byte(i + j) != phrase.byte(j) {
+                    break false
+                }
+            } else {
+                true
+            }
+            if matched {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn is_blind_self_protection(low: str) -> bool {
+    str_contains(low, "cannot be blinded")
+        || str_contains(low, "cannot be inflicted on you")
+        || str_contains(low, "immune to")
+        || str_contains(low, "gain immunity to")
+        || str_contains(low, "unaffected by")
+        || str_contains_phrase(low, "on you")
+        || str_contains_phrase(low, "against you")
+}
+
+/// Precompute the exact 34-bit keyword mask for one stat line (packed in `u64`).
+pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     let low = normalize_stat_line_for_keywords(line)
-    let m = 0u32
+    let m = 0u64
     if str_contains(low, "parry") || str_contains(low, "parried") || str_contains(low, "buckler") {
         m = m | KW_PARRY
     }
@@ -533,6 +603,15 @@ pub fn compute_stat_line_keyword_mask(line: str) -> u32 {
     if str_contains(low, "two handed axes, maces and swords in one hand") {
         m = m | KW_GIANTS_BLOOD
     }
+    if !is_blind_self_protection(low) && str_contains_word_prefix(low, "blind") {
+        m = m | KW_BLIND_OFFENSIVE
+    }
+    if str_contains_word_prefix(low, "ambush") {
+        m = m | KW_AMBUSH
+    }
+    if str_contains_word_prefix(low, "impale") || str_contains(low, "buried blade") {
+        m = m | KW_IMPALE
+    }
     m
 }
 
@@ -542,7 +621,7 @@ pub struct NodeKeywordTable {
     pub raw_ids: Vec<i32>,
     pub eligible: Vec<u8>,
     pub line_off: Vec<i32>,
-    pub line_mask: Vec<u32>,
+    pub line_mask: Vec<u64>,
 }
 
 /// Build the precomputed keyword table for a `TreeGraphBundle` from `RawTreeData`.
@@ -556,7 +635,7 @@ pub fn build_node_keyword_table(
     let raw_ids = bundle.csr.raw_ids.clone()
     let eligible = Vec.filled<u8>(n_u, 0u8)
     let line_off = Vec.with_capacity<i32>(n_u + 1u64)
-    let line_mask = Vec.with_capacity<u32>(n_u * 2u64)
+    let line_mask = Vec.with_capacity<u64>(n_u * 2u64)
     line_off.push(0i32)
 
     let ov_kind = std.Map.new<i32, bool>()
@@ -693,6 +772,9 @@ pub struct ArchetypeDeadFlags {
     pub has_spell: bool,
     pub spell_to_atk: bool,
     pub has_shapeshift: bool,
+    pub has_blind: bool = true,
+    pub has_ambush: bool = true,
+    pub has_impale: bool = true,
 }
 
 pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
@@ -723,13 +805,16 @@ pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
         has_spell: false,
         spell_to_atk: false,
         has_shapeshift: false,
+        has_blind: true,
+        has_ambush: true,
+        has_impale: true,
     }
 }
 
-/// Compile live flags into the exact `dead_bits: u32` mask.
-/// A stat line is dead iff `(line_mask & dead_bits) != 0u32`.
-pub fn ArchetypeDeadFlags.to_dead_bits(f: ArchetypeDeadFlags) -> u32 {
-    let d = 0u32
+/// Compile live flags into the exact `dead_bits: u64` mask.
+/// A stat line is dead iff `(line_mask & dead_bits) != 0u64`.
+pub fn ArchetypeDeadFlags.to_dead_bits(f: ArchetypeDeadFlags) -> u64 {
+    let d = 0u64
     if !f.has_parry { d = d | KW_PARRY }
     if !f.has_warcry { d = d | KW_WARCRY }
     if !f.has_dual_wield { d = d | KW_DUAL_WIELD }
@@ -784,6 +869,9 @@ pub fn ArchetypeDeadFlags.to_dead_bits(f: ArchetypeDeadFlags) -> u32 {
     if !f.has_two_handed || !(f.has_axe || f.has_mace || f.has_sword) {
         d = d | KW_GIANTS_BLOOD
     }
+    if !f.has_blind { d = d | KW_BLIND_OFFENSIVE }
+    if !f.has_ambush { d = d | KW_AMBUSH }
+    if !f.has_impale { d = d | KW_IMPALE }
     d
 }
 
@@ -879,7 +967,7 @@ pub fn dead_archetype_node_ids_mask(
             continue
         }
         let all_dead = for k in b..e {
-            if (table.line_mask[k] & dead_bits) == 0u32 {
+            if (table.line_mask[k] & dead_bits) == 0u64 {
                 break false
             }
         } else {
@@ -919,13 +1007,13 @@ pub fn DeadLockedCache.new() -> DeadLockedCache {
 }
 
 pub fn dead_locked_sig_hash(flags: ArchetypeDeadFlags) -> u64 {
-    let d = flags.to_dead_bits().to_u64()
-    let extra = if flags.has_dual_wield { 1u64 << 32u64 } else { 0u64 }
+    let d = flags.to_dead_bits()
+    let extra = if flags.has_dual_wield { 1u64 << 63u64 } else { 0u64 }
     d | extra
 }
 
 /// Return locked passives that become dead under `flags` relative to `base_dead_locked`.
-/// Cached by the exact 33-bit dead-keyword/DW signature.
+/// Cached by the exact 35-bit dead-keyword/DW signature (packed in `u64`).
 pub fn new_dead_locked_passives(
     table: NodeKeywordTable,
     flags: ArchetypeDeadFlags,
