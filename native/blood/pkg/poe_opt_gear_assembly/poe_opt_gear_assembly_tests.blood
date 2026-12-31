@@ -1328,3 +1328,49 @@ test "W17A-10 dynamic flasks, Oasis no-charms, Act 2 quest +1 charm, Mageblood 3
         assert false
     }
 }}
+
+test "W25A-06 clears stale socket_count and augments on Bejewelled zero-socket items" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+    let late = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+
+    // 1. Rare Bejewelled 2H sword (Twilight Longsword) with stale socket_count=2 and no augments.
+    let rare_bj = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Stale Bejewelled Rare", base_name: "Twilight Longsword",
+        ilvl: 82i32, quality: 20i32, socket_count: 2i32, augments: [], req_lv: 54i32,
+    }
+    // 2. Rare Bejewelled 2H sword with stale socket_count=2 and stale augments.
+    let rare_bj_aug = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Stale Bejewelled Aug", base_name: "Twilight Longsword",
+        ilvl: 82i32, quality: 20i32, socket_count: 2i32,
+        augments: [RUNE_RW, RUNE_RW], req_lv: 54i32,
+    }
+    // 3. Unique Bejewelled 2H sword (Oro's Sacrifice) with stale socket_count=2 and stale augments
+    //    even when fill_all_unique_sockets is false.
+    let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    items.push(rare_bj)
+    items.push(rare_bj_aug)
+    let oro_opt = build_override_unique(cat, db, udb, spec, late, .Weapon1, "Oro's Sacrifice")
+    assert oro_opt is .Some(_)
+    if oro_opt is .Some(oro) {
+        oro.socket_count = 2i32
+        oro.augments = [RUNE_RW, RUNE_RW]
+        items.push(oro)
+    }
+
+    apply_stage_runes(mut items, db, cat, econ, late, ApplyRunesConfig {
+        fill_all_unique_sockets: false,
+    })
+    assert items.len() == 3u64
+    for it in items {
+        assert it.socket_count == 0i32
+        assert it.augments.is_empty()
+        assert it.augment_ids.is_empty()
+    }
+    assert items[0u64].ilvl == 82i32
+    assert items[1u64].ilvl == 82i32
+    assert items[2u64].ilvl == 75i32
+}}

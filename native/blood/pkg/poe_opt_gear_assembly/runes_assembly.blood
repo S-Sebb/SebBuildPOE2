@@ -832,15 +832,14 @@ pub fn apply_stage_runes(
         if !is_rare && only_sc && innate_cap <= 0i32 && std.text.contains(sebbuild.poe_types.norm_key(it.name), "atziri's splendour") {
             innate_cap = 6i32
         }
-        if !is_rare && !cfg.fill_all_unique_sockets && (innate_cap <= 0i32 || it.augments.len().to_i32() >= innate_cap) {
-            continue
-        }
         let is_bj = item_has_bejewelled(it, bdef)
         let .Some(caps) = sebbuild.poe_validators.get_augment_socket_caps(
             bdef.item_class, it.slot.as_str(), innate_cap, bdef.base_name, is_bj,
         ) else { continue }
 
-        let cap = if is_rare {
+        let cap = if is_bj || caps.2 <= 0i32 {
+            0i32
+        } else if is_rare {
             let base_cap = if it.corrupted { caps.1 } else { caps.0 }
             let cur_len = it.augments.len().to_i32()
             if cur_len > base_cap { cur_len } else { base_cap }
@@ -850,7 +849,40 @@ pub fn apply_stage_runes(
             let cur_len = it.augments.len().to_i32()
             if cur_len > caps.0 { cur_len } else { caps.0 }
         }
-        if cap <= 0i32 || (!is_rare && it.augments.len().to_i32() >= cap) { continue }
+        // Clear stale socket_count / augments on zero-socket-capacity items (e.g. Bejewelled).
+        if cap <= 0i32 {
+            if it.socket_count != 0i32 || !it.augments.is_empty() || !it.augment_ids.is_empty() {
+                let orig_ilvl = it.ilvl
+                let orig_req_lv = it.req_lv
+                it.socket_count = 0i32
+                it.augments = []
+                it.augment_ids = []
+                let cleared_opt: Option<sebbuild.poe_types.LiteralItem> = try {
+                    let f = sebbuild.poe_items.finalize_item(db, mut it, orig_req_lv, false)?
+                    .Some(f)
+                } catch {
+                    sebbuild.poe_items.ItemError { .. } => .None,
+                }
+                if cleared_opt is .Some(fin) {
+                    if !is_campaign {
+                        fin.ilvl = orig_ilvl
+                    }
+                    fin.socket_count = 0i32
+                    fin.augments = []
+                    fin.augment_ids = []
+                    items[idx] = fin
+                } else {
+                    items[idx].socket_count = 0i32
+                    items[idx].augments = []
+                    items[idx].augment_ids = []
+                }
+            }
+            continue
+        }
+        if !is_rare && !cfg.fill_all_unique_sockets && (innate_cap <= 0i32 || it.augments.len().to_i32() >= innate_cap) {
+            continue
+        }
+        if !is_rare && it.augments.len().to_i32() >= cap { continue }
 
         let ws_mask = slot_ws_mask(it.slot)
         let exp_lines = if !is_rare { item_explicit_lines(it) } else { Vec.new<str>() }
@@ -1738,9 +1770,20 @@ fn build_override_unique(
         .None
     }
     if special_opt is .Some(it) {
-        it.socket_count = std.num.max(it.socket_count, it.augments.len().to_i32())
+        let bdef_opt = sebbuild.poe_catalog.get_base_def(cat, it.base_name)
+        let is_bj = match bdef_opt {
+            .Some(b) => item_has_bejewelled(it, b),
+            .None => sebbuild.poe_validators.is_bejewelled_base(it.base_name, it.implicit_lines_override.view_of()),
+        }
+        if is_bj {
+            it.socket_count = 0i32
+            it.augments = []
+            it.augment_ids = []
+        } else {
+            it.socket_count = std.num.max(it.socket_count, it.augments.len().to_i32())
+        }
         if it.implicit_lines_override.is_empty() {
-            if sebbuild.poe_catalog.get_base_def(cat, it.base_name) is .Some(b) {
+            if bdef_opt is .Some(b) {
                 for ln in b.implicit_lines {
                     it.implicit_lines_override.push(ln.clone())
                 }
@@ -1753,6 +1796,11 @@ fn build_override_unique(
     let resolved_unique_lines = resolve_lines_midpoint(ue.explicit_lines.view_of())
     let resolved_implicit_lines = resolve_lines_midpoint(ue.implicit_lines.view_of())
     let saved_implicit = resolved_implicit_lines.clone()
+    let ue_is_bj = match sebbuild.poe_catalog.get_base_def(cat, ue.base_name) {
+        .Some(b) => sebbuild.poe_validators.is_bejewelled_base(b.base_name, b.implicit_lines.view_of()) ||
+            sebbuild.poe_validators.is_bejewelled_base(ue.base_name, resolved_implicit_lines.view_of()),
+        .None => sebbuild.poe_validators.is_bejewelled_base(ue.base_name, resolved_implicit_lines.view_of()),
+    }
     let raw = sebbuild.poe_types.LiteralItem {
         slot: slot,
         rarity: .Unique,
@@ -1761,7 +1809,7 @@ fn build_override_unique(
         unique_id: uid.to_i32(),
         ilvl: stage.ilvl_cap,
         quality: 0i32,
-        socket_count: ue.innate_sockets,
+        socket_count: if ue_is_bj { 0i32 } else { ue.innate_sockets },
         unique_lines: resolved_unique_lines,
         req_lv: ue.req_lv,
         implicit_lines_override: resolved_implicit_lines,
