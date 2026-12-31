@@ -405,6 +405,16 @@ priv fn is_asc_start_node(nid: i32) -> bool {
     }
 }
 
+priv fn is_weapon_mastery_raw_id(nid: i32) -> bool {
+    // Exact 7 datamined free `Weapon Mastery:` child node IDs of `Manifold Master` (50042)
+    // from `data/reference/tree-1.0.0.json` (`Duelist1`).
+    // Matches `sebbuild.poe_opt_tree_rules.is_weapon_mastery_raw_id`.
+    match nid {
+        8478i32 | 13437i32 | 18262i32 | 18378i32 | 32805i32 | 46444i32 | 49122i32 => true,
+        _ => false,
+    }
+}
+
 priv fn is_free_or_mc_asc_node(nid: i32) -> bool {
     // Datamined PoE2 1.0.0 `isFree` (10) and `isMultipleChoiceOption` (5) ascendancy nodes
     // from `data/reference/poe2db_tree_1.0_us.json`. Matches `poe_opt_tree_rules.paid_ascendancy_point_count`.
@@ -458,6 +468,9 @@ pub fn asc_respec_count(prev_nodes: [i32], cand_nodes: [i32], prev_aid: str, can
     }
     let dropped: i32 = 0i32
     for p in prev_nodes {
+        if is_weapon_mastery_raw_id(p) {
+            continue
+        }
         if !contains_i32(cand_nodes, p) {
             dropped = dropped + 1i32
         }
@@ -1728,7 +1741,10 @@ pub fn optimize_ascendancy(
         }
         if lock_prev && ctx.prev_asc_nodes.len() > 0u64 && sub.ascendancy == ctx.prev_ascendancy {
             let covers = for pn in ctx.prev_asc_nodes.view_of() {
-                if contains_i32(ctx.start_node_ids.view_of(), pn) || is_asc_start_node(pn) {
+                if contains_i32(ctx.start_node_ids.view_of(), pn)
+                    || is_asc_start_node(pn)
+                    || is_weapon_mastery_raw_id(pn)
+                {
                     continue
                 }
                 if !contains_i32(sub.nodes.view_of(), pn) {
@@ -1833,11 +1849,27 @@ pub fn optimize_ascendancy(
                     }
                 }
             }
-            if dead_asc_node_count(sub.nodes.view_of(), cand_skills.view_of(), eff_req_by_node.view_of()) > 0i32 {
+            let cand_asc_nodes = clone_i32_vec(sub.nodes.view_of())
+            if sub.ascendancy == ctx.prev_ascendancy && contains_i32(cand_asc_nodes.view_of(), 50042i32) {
+                let cand_has_wm = for nid in cand_asc_nodes.view_of() {
+                    if is_weapon_mastery_raw_id(nid) { break true }
+                } else {
+                    false
+                }
+                if !cand_has_wm {
+                    for pn in ctx.prev_asc_nodes.view_of() {
+                        if is_weapon_mastery_raw_id(pn) && !contains_i32(cand_asc_nodes.view_of(), pn) {
+                            cand_asc_nodes.push(pn)
+                            break
+                        }
+                    }
+                }
+            }
+            if dead_asc_node_count(cand_asc_nodes.view_of(), cand_skills.view_of(), eff_req_by_node.view_of()) > 0i32 {
                 continue
             }
             let cand = clone_build_state_with_choices(
-                state, sub.ascendancy, sub.nodes.view_of(), vchoices, cand_skills.view_of(),
+                state, sub.ascendancy, cand_asc_nodes.view_of(), vchoices, cand_skills.view_of(),
                 state.primary_boss_skill, state.primary_clear_skill,
             )
             let c_res = eval_fn(clone_build_state(cand))

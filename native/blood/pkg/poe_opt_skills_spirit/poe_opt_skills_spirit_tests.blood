@@ -3490,3 +3490,207 @@ test "W28A-07: R24 MAA 1 #2 — Ghost Dance and non-hitting Spirit buffs exclude
     assert(!contains_str(out_sp.skills[0].supports.view_of(), "Uruk's Smelting"))
     assert(contains_str(out_sp.skills[0].supports.view_of(), "Precision I"))
 }
+
+test "W29A-04: Act 5 -> Act 6 zero-respec upgrade skips free Weapon Mastery 13437 and allocates 6/6 paid asc pts" {
+    let db = build_fixture_db()
+    // Duelist1 real node IDs from data/reference/tree-1.0.0.json:
+    //   start: 62386 (Master at Arms)
+    //   paid Act 5 (4 pts): 45394, 30726, 27144, 50042 (Manifold Master)
+    //   free WM from 50042: 13437 (Weapon Mastery: Conviction)
+    //   paid Act 6 (6 pts): + 34463, 34566 (note: sub6 omits free WM 13437, matching ascendancy_trees.blood:1212-1216)
+    let prev_n4: Vec<i32> = [62386i32, 45394i32, 30726i32, 27144i32, 50042i32, 13437i32]
+    let sub4_nodes: Vec<i32> = [45394i32, 30726i32, 27144i32, 50042i32]
+    let sub6_nodes: Vec<i32> = [45394i32, 30726i32, 27144i32, 50042i32, 34463i32, 34566i32]
+    let sub6_dropped_mm_nodes: Vec<i32> = [45394i32, 30726i32, 27144i32, 34566i32, 34463i32, 42459i32]
+
+    assert(paid_asc_count(prev_n4.view_of(), [62386i32]) == 4i32)
+    assert(paid_asc_count(sub6_nodes.view_of(), [62386i32]) == 6i32)
+    // asc_respec_count ignores free WM 13437 when omitted from candidate subtree.
+    assert(asc_respec_count(sub4_nodes.view_of(), sub6_nodes.view_of(), "Duelist1", "Duelist1") == 0i32)
+    assert(asc_respec_count([45394i32, 30726i32, 27144i32, 50042i32, 13437i32], sub6_nodes.view_of(), "Duelist1", "Duelist1") == 0i32)
+    // Dropping paid Manifold Master (50042) still counts as 1 respec.
+    assert(asc_respec_count([45394i32, 30726i32, 27144i32, 50042i32, 13437i32], sub6_dropped_mm_nodes.view_of(), "Duelist1", "Duelist1") == 1i32)
+
+    let st5 = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
+    st5.class_name = "Duelist"
+    st5.ascendancy = "Duelist1"
+    st5.asc_nodes = prev_n4.clone()
+    let stg6 = mk_stage(.Campaign, 5i32, false, 6i32)
+    stg6.stage_num = 6i32
+    stg6.max_respec_from_prev = .Some(0i32)
+    let ctx6 = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        prev_ascendancy: "Duelist1",
+        prev_asc_nodes: prev_n4,
+        has_prev: true,
+        max_subtrees_fast: 8i32,
+    }
+    let sub4 = AscSubtree { ascendancy: "Duelist1", nodes: sub4_nodes, granted_skills: [], required_skill_by_node: [] }
+    let sub6 = AscSubtree { ascendancy: "Duelist1", nodes: sub6_nodes, granted_skills: [], required_skill_by_node: [] }
+    let sub6_drop = AscSubtree { ascendancy: "Duelist1", nodes: sub6_dropped_mm_nodes, granted_skills: [], required_skill_by_node: [] }
+
+    // Even if sub6_drop has a higher objective, zero-respec must reject it (drops paid 50042),
+    // accept sub6 (only omits free 13437), allocate 6/6 paid pts, AND preserve free WM 13437.
+    let (out6, _) = optimize_ascendancy(st5, stg6, db, [sub4, sub6_drop, sub6], ctx6, { st =>
+        let pts = paid_asc_count(st.asc_nodes.view_of(), [62386i32])
+        let bonus: f64 = if contains_i32(st.asc_nodes.view_of(), 42459i32) { 999.0 } else { 10.0 }
+        mk_sim(true, 0i32, bonus + pts.to_f64(), 0i32)
+    })
+    assert(out6.ascendancy == "Duelist1")
+    assert(paid_asc_count(out6.asc_nodes.view_of(), [62386i32]) == 6i32)
+    assert(contains_i32(out6.asc_nodes.view_of(), 50042i32))
+    assert(contains_i32(out6.asc_nodes.view_of(), 34463i32))
+    assert(contains_i32(out6.asc_nodes.view_of(), 34566i32))
+    assert(contains_i32(out6.asc_nodes.view_of(), 13437i32))
+    assert(!contains_i32(out6.asc_nodes.view_of(), 42459i32))
+}
+
+test "W29A-04: Deadly Poison and Deep Cuts are not ailment enablers and are excluded on Herald of Ash and Skewer without ailment chance" {
+    let reg = sebbuild.poe_gems.SkillTypeRegistry.new()
+    let t_hit = reg.intern("Hit")
+    let t_phys = reg.intern("Physical")
+    let t_fire = reg.intern("Fire")
+    let t_light = reg.intern("Lightning")
+    let t_chaos = reg.intern("Chaos")
+
+    let sk_hoa = mk_skill(0u16, "Herald of Ash", false, false, true, true, true, false, 30.0, 0.0)
+    sk_hoa.skill_types.set(t_hit.to_u8())
+    sk_hoa.skill_types.set(t_fire.to_u8())
+
+    let sk_skewer = mk_skill(1u16, "Skewer", true, false, false, false, false, false, 0.0, 0.0)
+    sk_skewer.skill_types.set(t_hit.to_u8())
+    sk_skewer.skill_types.set(t_phys.to_u8())
+
+    let sk_viper = mk_skill(2u16, "Viper Strike", true, false, true, false, false, false, 0.0, 0.0)
+    sk_viper.skill_types.set(t_hit.to_u8())
+    sk_viper.skill_types.set(t_chaos.to_u8())
+
+    let sk_perf = mk_skill(3u16, "Perforate", true, false, true, false, false, false, 0.0, 0.0)
+    sk_perf.skill_types.set(t_hit.to_u8())
+    sk_perf.skill_types.set(t_phys.to_u8())
+
+    let sk_hot = mk_skill(4u16, "Herald of Thunder", false, false, true, true, true, false, 30.0, 0.0)
+    sk_hot.skill_types.set(t_hit.to_u8())
+    sk_hot.skill_types.set(t_light.to_u8())
+
+    let s_dp1 = mk_sup(0u16, "Deadly Poison I", 2u8, false, true, 1u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+    s_dp1.more_hit_damage = 0.75
+    s_dp1.more_poison_mag = 1.75
+    let s_dp2 = mk_sup(1u16, "Deadly Poison II", 4u8, false, true, 1u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+    s_dp2.more_hit_damage = 0.70
+    s_dp2.more_poison_mag = 2.00
+    let s_dc1 = mk_sup(2u16, "Deep Cuts I", 3u8, false, true, 2u16, 1.0, 1.0, 1.0, 0u16, 100u16, 5u8, 0u8, 0u8)
+    s_dc1.more_hit_damage = 0.75
+    s_dc1.more_bleed_mag = 1.75
+    let s_dc2 = mk_sup(3u16, "Deep Cuts II", 5u8, false, true, 2u16, 1.0, 1.0, 1.0, 0u16, 100u16, 5u8, 0u8, 0u8)
+    s_dc2.more_hit_damage = 0.70
+    s_dc2.more_bleed_mag = 2.00
+    let s_p1 = mk_sup(4u16, "Poison I", 1u8, false, true, 3u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+    let s_lac = mk_sup(5u16, "Lacerate", 1u8, false, true, 4u16, 1.0, 1.0, 1.0, 0u16, 100u16, 5u8, 0u8, 0u8)
+    let s_rap = mk_sup(6u16, "Rapid Attacks I", 1u8, false, true, 5u16, 1.0, 1.25, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+
+    let mp0 = sebbuild.poe_gems.SupportMechParams {}
+    let mp_dp1 = sebbuild.poe_gems.SupportMechParams { more_poison_mag: 1.75 }
+    let mp_dp2 = sebbuild.poe_gems.SupportMechParams { more_poison_mag: 2.00 }
+    let mp_p1 = sebbuild.poe_gems.SupportMechParams { poison_chance_pct: 40.0 }
+    let mp_lac = sebbuild.poe_gems.SupportMechParams { bleed_chance_pct: 50.0 }
+
+    let sc = mk_skill_compat(mk_all_bits(7u64))
+    let cp = mk_sup_compat()
+    let db = mk_db(
+        [sk_hoa, sk_skewer, sk_viper, sk_perf, sk_hot],
+        [sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc],
+        [s_dp1.clone(), s_dp2.clone(), s_dc1.clone(), s_dc2.clone(), s_p1.clone(), s_lac.clone(), s_rap],
+        [mp_dp1.clone(), mp_dp2.clone(), mp0.clone(), mp0.clone(), mp_p1.clone(), mp_lac.clone(), mp0.clone()],
+        [cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp],
+    )
+    db.skill_types = reg
+
+    // 1. Deadly Poison I/II and Deep Cuts I/II are NOT ailment enablers.
+    assert(!is_ailment_cc_enabler(s_dp1, mp_dp1))
+    assert(!is_ailment_cc_enabler(s_dp2, mp_dp2))
+    assert(!is_ailment_cc_enabler(s_dc1, mp0.clone()))
+    assert(!is_ailment_cc_enabler(s_dc2, mp0))
+    // Actual chance-granting supports remain ailment enablers.
+    assert(is_ailment_cc_enabler(s_p1, mp_p1))
+    assert(is_ailment_cc_enabler(s_lac, mp_lac))
+
+    // 2. Herald of Ash excludes Deadly Poison I/II, Deep Cuts I/II, Poison I, and Lacerate.
+    for bad_sid in [0u16, 1u16, 2u16, 3u16, 4u16, 5u16] {
+        assert(is_support_excluded_for_host_skill(db, 0u16, bad_sid))
+    }
+    assert(!is_support_excluded_for_host_skill(db, 0u16, 6u16))
+
+    // 3. optimize_secondary_skill_supports strips & never equips Deadly Poison/Deep Cuts on Herald of Ash or Skewer.
+    let stg = mk_stage(.Late, 5i32, true, 0i32)
+    let ctx = SkillOptContext { avs: 200i32, avd: 200i32, avi: 200i32, is_fast: false }
+    let st_sec = mk_state([
+        mk_eq(0u16, "Herald of Ash", "herald", 3u8, ["Deep Cuts I", "Deadly Poison II"], [2u16, 1u16]),
+        mk_eq(1u16, "Skewer", "utility", 3u8, ["Deadly Poison I", "Deep Cuts II"], [0u16, 3u16]),
+    ])
+    let (out_sec, _) = optimize_secondary_skill_supports(st_sec, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for eq in s.skills.view_of() {
+            for nm in eq.supports.view_of() {
+                if nm == "Deadly Poison I" || nm == "Deadly Poison II" || nm == "Deep Cuts I" || nm == "Deep Cuts II" {
+                    obj = obj + 500.0
+                } else if nm == "Rapid Attacks I" {
+                    obj = obj + 20.0
+                }
+            }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    for nm in ["Deadly Poison I", "Deadly Poison II", "Deep Cuts I", "Deep Cuts II"] {
+        assert(!contains_str(out_sec.skills[0].supports.view_of(), nm))
+        assert(!contains_str(out_sec.skills[1].supports.view_of(), nm))
+    }
+    assert(contains_str(out_sec.skills[0].supports.view_of(), "Rapid Attacks I"))
+    assert(contains_str(out_sec.skills[1].supports.view_of(), "Rapid Attacks I"))
+
+    // 4. Positive controls: inherent poison/bleed skills, linked chance supports, and global chance allow them.
+    let st_viper = mk_state([mk_eq(2u16, "Viper Strike", "boss", 3u8, [], [])])
+    assert(!is_support_excluded_for_skill_state(st_viper, db, 0i64, 0u16))
+    assert(!is_support_excluded_for_skill_state(st_viper, db, 0i64, 1u16))
+    let st_skewer_p = mk_state([mk_eq(1u16, "Skewer", "utility", 3u8, ["Poison I"], [4u16])])
+    assert(!is_support_excluded_for_skill_state(st_skewer_p, db, 0i64, 0u16))
+    assert(is_support_excluded_for_skill_state(st_skewer_p, db, 0i64, 2u16))
+
+    let st_perf = mk_state([mk_eq(3u16, "Perforate", "boss", 3u8, [], [])])
+    assert(!is_support_excluded_for_skill_state(st_perf, db, 0i64, 2u16))
+    assert(!is_support_excluded_for_skill_state(st_perf, db, 0i64, 3u16))
+    let st_skewer_b = mk_state([mk_eq(1u16, "Skewer", "utility", 3u8, ["Lacerate"], [5u16])])
+    assert(!is_support_excluded_for_skill_state(st_skewer_b, db, 0i64, 2u16))
+    assert(is_support_excluded_for_skill_state(st_skewer_b, db, 0i64, 0u16))
+
+    // Global bleed chance enables Deep Cuts on Physical Hit Skewer, but NOT on non-Physical Herald of Thunder.
+    let st_global_bleed = mk_state([
+        mk_eq(1u16, "Skewer", "utility", 3u8, [], []),
+        mk_eq(4u16, "Herald of Thunder", "herald", 3u8, [], []),
+    ])
+    st_global_bleed.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 26725i32,
+        name: "Bleed Jewel",
+        base_name: "Ruby",
+        stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLEED_CHANCE, val: 25.0 }],
+    }]
+    assert(!is_support_excluded_for_skill_state(st_global_bleed, db, 0i64, 2u16))
+    assert(is_support_excluded_for_skill_state(st_global_bleed, db, 1i64, 2u16))
+
+    // Global poison chance enables Deadly Poison on Skewer, but NOT on Herald of Ash.
+    let st_global_poison = mk_state([
+        mk_eq(1u16, "Skewer", "utility", 3u8, [], []),
+        mk_eq(0u16, "Herald of Ash", "herald", 3u8, [], []),
+    ])
+    st_global_poison.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 26725i32,
+        name: "Poison Jewel",
+        base_name: "Emerald",
+        stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_POISON_CHANCE_PCT, val: 25.0 }],
+    }]
+    assert(!is_support_excluded_for_skill_state(st_global_poison, db, 0i64, 0u16))
+    assert(is_support_excluded_for_skill_state(st_global_poison, db, 1i64, 0u16))
+}

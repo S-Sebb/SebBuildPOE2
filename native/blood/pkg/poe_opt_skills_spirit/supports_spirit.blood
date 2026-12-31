@@ -668,11 +668,260 @@ priv fn is_support_excluded_for_non_hitting_spirit_buff(skill_name: str, support
     }
 }
 
+priv fn is_pure_poison_mag_support_entry(
+    sup: sebbuild.poe_types.SupportEffect,
+    mp: sebbuild.poe_gems.SupportMechParams,
+) -> bool {
+    let nk = sebbuild.poe_types.norm_key(sup.name)
+    if nk == "deadly poison i" || nk == "deadly poison ii" || nk == "deadly poison" {
+        return true
+    }
+    (sup.more_poison_mag > 1.0 || mp.more_poison_mag > 1.0) && mp.poison_chance_pct <= 0.0
+}
+
+priv fn is_pure_bleed_mag_support_entry(
+    sup: sebbuild.poe_types.SupportEffect,
+    mp: sebbuild.poe_gems.SupportMechParams,
+) -> bool {
+    let nk = sebbuild.poe_types.norm_key(sup.name)
+    if nk == "deep cuts i" || nk == "deep cuts ii" || nk == "deep cuts" {
+        return true
+    }
+    sup.more_bleed_mag > 1.0 && mp.bleed_chance_pct <= 0.0
+}
+
+priv fn is_bleed_or_poison_only_support_name(support_name: str) -> bool {
+    match sebbuild.poe_types.norm_key(support_name) {
+        "deadly poison"
+        | "deadly poison i"
+        | "deadly poison ii"
+        | "deep cuts"
+        | "deep cuts i"
+        | "deep cuts ii"
+        | "poison"
+        | "poison i"
+        | "poison ii"
+        | "poison iii"
+        | "envenom"
+        | "poison spores"
+        | "toxic residue"
+        | "escalating poison"
+        | "corrosion"
+        | "bursting plague"
+        | "arakaali's lust"
+        | "tacati's ire"
+        | "bleed"
+        | "bleed i"
+        | "bleed ii"
+        | "bleed iii"
+        | "bleeding"
+        | "bleeding i"
+        | "bleeding ii"
+        | "bleeding iii"
+        | "lacerate"
+        | "bloodlust"
+        | "bloodthirst"
+        | "open wound"
+        | "open wound ii"
+        | "gouge"
+        | "haemocrystals"
+        | "rip"
+        | "rusted spikes"
+        | "tear"
+        | "concoct i"
+        | "concoct ii" => true,
+        _ => false,
+    }
+}
+
+/// `Herald of Ash` (`Herald_of_Ash.txt:51-59,213-217`) has `base deal no damage [1]` and only
+/// triggers an overkill Fire explosion that `Always Ignites` — it does NOT deal hits or inflict
+/// Bleeding or Poison. Exclude `Deep Cuts I/II`, `Deadly Poison I/II`, and any Bleeding-only or
+/// Poison-only support on it.
+priv fn is_support_excluded_for_herald_of_ash(skill_name: str, support_name: str) -> bool {
+    sebbuild.poe_types.norm_key(skill_name) == "herald of ash"
+        && is_bleed_or_poison_only_support_name(support_name)
+}
+
+priv fn is_inherent_poison_skill_name(skill_name: str) -> bool {
+    match sebbuild.poe_types.norm_key(skill_name) {
+        // `Viper_Strike.txt`: "Hits inflict Poison". `Poisonburst Arrow` named in task contract.
+        "viper strike" | "poisonburst arrow" => true,
+        _ => false,
+    }
+}
+
+priv fn is_inherent_bleed_skill_name(skill_name: str) -> bool {
+    match sebbuild.poe_types.norm_key(skill_name) {
+        // Verified against `Perforate.txt`, `Bloodied_Blade.txt`, `Gladiators_Prowess.txt`.
+        "perforate" | "bloodied blade" | "gladiator's prowess" => true,
+        _ => false,
+    }
+}
+
+priv fn is_poison_chance_support_name(sup_name: str) -> bool {
+    match sebbuild.poe_types.norm_key(sup_name) {
+        "poison"
+        | "poison i"
+        | "poison ii"
+        | "poison iii"
+        | "envenom"
+        | "poison spores" => true,
+        _ => false,
+    }
+}
+
+priv fn is_bleed_chance_support_name(sup_name: str) -> bool {
+    match sebbuild.poe_types.norm_key(sup_name) {
+        "lacerate"
+        | "bleed"
+        | "bleed i"
+        | "bleed ii"
+        | "bleed iii"
+        | "bleeding"
+        | "bleeding i"
+        | "bleeding ii"
+        | "bleeding iii" => true,
+        _ => false,
+    }
+}
+
+priv fn state_has_global_poison_chance(state: sebbuild.poe_types.BuildState) -> bool {
+    for it in state.items.view_of() {
+        for sd in it.global_stats.view_of() {
+            if sd.id == sebbuild.poe_types.STAT_POISON_CHANCE_PCT && sd.val > 0.0 {
+                return true
+            }
+        }
+    }
+    for j in state.jewels.view_of() {
+        for sd in j.stats.view_of() {
+            if sd.id == sebbuild.poe_types.STAT_POISON_CHANCE_PCT && sd.val > 0.0 {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn state_has_global_bleed_chance(state: sebbuild.poe_types.BuildState) -> bool {
+    for it in state.items.view_of() {
+        for sd in it.global_stats.view_of() {
+            if (sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE
+                || sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE_PCT)
+                && sd.val > 0.0
+            {
+                return true
+            }
+        }
+    }
+    for j in state.jewels.view_of() {
+        for sd in j.stats.view_of() {
+            if (sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE
+                || sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE_PCT)
+                && sd.val > 0.0
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn skill_has_poison_chance_source(
+    state: sebbuild.poe_types.BuildState,
+    db: sebbuild.poe_gems.GemDB,
+    eq: sebbuild.poe_types.EquippedSkill,
+    sk: sebbuild.poe_types.SkillSpec,
+) -> bool {
+    if sebbuild.poe_types.norm_key(sk.name) == "herald of ash" {
+        return false
+    }
+    if is_inherent_poison_skill_name(sk.name) {
+        return true
+    }
+    if state_has_global_poison_chance(state) {
+        return true
+    }
+    for sname in eq.supports.view_of() {
+        if is_poison_chance_support_name(sname) {
+            return true
+        }
+    }
+    for sid in resolve_support_ids(db, eq).view_of() {
+        let si = sid.to_u64()
+        if si < db.supports.len() && is_poison_chance_support_name(db.supports[si].name) {
+            return true
+        }
+        if si < db.support_mech.len() && db.support_mech[si].poison_chance_pct > 0.0 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn skill_deals_physical_hit_damage(
+    db: sebbuild.poe_gems.GemDB,
+    sk: sebbuild.poe_types.SkillSpec,
+) -> bool {
+    if sebbuild.poe_types.norm_key(sk.name) == "herald of ash"
+        || is_non_damaging_banner_name(sk.name)
+        || is_non_hitting_spirit_buff_name(sk.name)
+    {
+        return false
+    }
+    if db.skill_types.by_norm.lookup("hit") is .Some(hit_tid) {
+        if !sk.skill_types.has(hit_tid) {
+            return false
+        }
+    }
+    if db.skill_types.by_norm.lookup("physical") is .Some(phys_tid) {
+        if !sk.skill_types.has(phys_tid) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn skill_has_bleed_chance_source(
+    state: sebbuild.poe_types.BuildState,
+    db: sebbuild.poe_gems.GemDB,
+    eq: sebbuild.poe_types.EquippedSkill,
+    sk: sebbuild.poe_types.SkillSpec,
+) -> bool {
+    if !skill_deals_physical_hit_damage(db, sk) {
+        return false
+    }
+    if is_inherent_bleed_skill_name(sk.name) {
+        return true
+    }
+    if state_has_global_bleed_chance(state) {
+        return true
+    }
+    for sname in eq.supports.view_of() {
+        if is_bleed_chance_support_name(sname) {
+            return true
+        }
+    }
+    for sid in resolve_support_ids(db, eq).view_of() {
+        let si = sid.to_u64()
+        if si < db.supports.len() && is_bleed_chance_support_name(db.supports[si].name) {
+            return true
+        }
+        if si < db.support_mech.len() && db.support_mech[si].bleed_chance_pct > 0.0 {
+            return true
+        }
+    }
+    false
+}
+
 /// Shared host-skill support exclusion predicate covering:
 /// 1. Non-damaging banner exclusions (`is_support_excluded_for_banner`).
 /// 2. Non-hitting persistent Spirit buff exclusions (`is_support_excluded_for_non_hitting_spirit_buff`
 ///    and `SupportMechParams.more_armour_break > 1.0`).
-/// 3. Non-ailment-DoT-only supports (`SupportMechParams.requires_non_ailment_dot`,
+/// 3. `Herald of Ash` exclusions (`Deep Cuts I/II`, `Deadly Poison I/II`, and Bleed/Poison-only
+///    supports — `Herald_of_Ash.txt:51-59,213-217`).
+/// 4. Non-ailment-DoT-only supports (`SupportMechParams.requires_non_ailment_dot`,
 ///    including `Acute Affliction`, `Acrimony`, `Derange`, `Intense Agony`,
 ///    `Drain Ailments` — `supports_1.0.1.json:345-408`) on hit-only hosts such as
 ///    Heralds and attack hit skills that lack a qualifying non-ailment DoT component.
@@ -694,8 +943,19 @@ pub fn is_support_excluded_for_host_skill(
     if is_support_excluded_for_non_hitting_spirit_buff(sk.name, sup.name) {
         return true
     }
+    if is_support_excluded_for_herald_of_ash(sk.name, sup.name) {
+        return true
+    }
     if si < db.support_mech.len() {
         let mp = db.support_mech[si]
+        if sebbuild.poe_types.norm_key(sk.name) == "herald of ash"
+            && (is_pure_poison_mag_support_entry(sup, mp)
+                || is_pure_bleed_mag_support_entry(sup, mp)
+                || mp.bleed_chance_pct > 0.0
+                || mp.poison_chance_pct > 0.0)
+        {
+            return true
+        }
         if mp.more_armour_break > 1.0 && is_non_hitting_spirit_buff_name(sk.name) {
             return true
         }
@@ -802,10 +1062,32 @@ priv fn is_support_excluded_for_skill_state(
     target_skill_idx: i64,
     sup_id: u16,
 ) -> bool {
+    let si = sup_id.to_u64()
     if target_skill_idx >= 0i64 && target_skill_idx.to_u64() < state.skills.len() {
-        if resolve_skill_id(db, state.skills[target_skill_idx.to_u64()]) is .Some(host_id) {
+        let eq = state.skills[target_skill_idx.to_u64()]
+        if resolve_skill_id(db, eq) is .Some(host_id) {
             if is_support_excluded_for_host_skill(db, host_id, sup_id) {
                 return true
+            }
+            let hi = host_id.to_u64()
+            if hi < db.skills.len() && si < db.supports.len() {
+                let sk = db.skills[hi]
+                let sup = db.supports[si]
+                let mp = if si < db.support_mech.len() {
+                    db.support_mech[si]
+                } else {
+                    sebbuild.poe_gems.SupportMechParams {}
+                }
+                if is_pure_poison_mag_support_entry(sup, mp)
+                    && !skill_has_poison_chance_source(state, db, eq, sk)
+                {
+                    return true
+                }
+                if is_pure_bleed_mag_support_entry(sup, mp)
+                    && !skill_has_bleed_chance_source(state, db, eq, sk)
+                {
+                    return true
+                }
             }
         }
     }
@@ -821,10 +1103,19 @@ priv fn filter_candidate_ids_for_skill_state(
     let has_life_spend: bool = state_has_life_spend_for_skill(state, db, target_skill_idx)
     let has_host: bool = false
     let host_id: u16 = 0u16
+    let has_poison_src: bool = false
+    let has_bleed_src: bool = false
     if target_skill_idx >= 0i64 && target_skill_idx.to_u64() < state.skills.len() {
-        if resolve_skill_id(db, state.skills[target_skill_idx.to_u64()]) is .Some(hid) {
+        let eq = state.skills[target_skill_idx.to_u64()]
+        if resolve_skill_id(db, eq) is .Some(hid) {
             has_host = true
             host_id = hid
+            let hi = hid.to_u64()
+            if hi < db.skills.len() {
+                let sk = db.skills[hi]
+                has_poison_src = skill_has_poison_chance_source(state, db, eq, sk)
+                has_bleed_src = skill_has_bleed_chance_source(state, db, eq, sk)
+            }
         }
     }
     let out: Vec<u16> = []
@@ -834,6 +1125,23 @@ priv fn filter_candidate_ids_for_skill_state(
         }
         if has_host && is_support_excluded_for_host_skill(db, host_id, sid) {
             continue
+        }
+        if has_host {
+            let si = sid.to_u64()
+            if si < db.supports.len() {
+                let sup = db.supports[si]
+                let mp = if si < db.support_mech.len() {
+                    db.support_mech[si]
+                } else {
+                    sebbuild.poe_gems.SupportMechParams {}
+                }
+                if !has_poison_src && is_pure_poison_mag_support_entry(sup, mp) {
+                    continue
+                }
+                if !has_bleed_src && is_pure_bleed_mag_support_entry(sup, mp) {
+                    continue
+                }
+            }
         }
         out.push(sid)
     }
@@ -1604,9 +1912,11 @@ pub fn optimize_spirit_and_persistent_supports(
                     } else {
                         is_support_excluded_for_banner(cleaned.name, sname)
                             || is_support_excluded_for_non_hitting_spirit_buff(cleaned.name, sname)
+                            || is_support_excluded_for_herald_of_ash(cleaned.name, sname)
                     },
                     .None => is_support_excluded_for_banner(cleaned.name, sname)
-                        || is_support_excluded_for_non_hitting_spirit_buff(cleaned.name, sname),
+                        || is_support_excluded_for_non_hitting_spirit_buff(cleaned.name, sname)
+                        || is_support_excluded_for_herald_of_ash(cleaned.name, sname),
                 }
                 if ci_drop || host_drop {
                     stripped_sp_sup = true
@@ -2080,6 +2390,12 @@ priv fn is_ailment_cc_enabler(
     sup: sebbuild.poe_types.SupportEffect,
     mp: sebbuild.poe_gems.SupportMechParams,
 ) -> bool {
+    // Pure Poison/Bleeding magnitude supports (`Deadly Poison I/II`, `Deep Cuts I/II`) impose a
+    // hit-damage penalty and grant ZERO chance to inflict that ailment (`supports_1.0.1.json`),
+    // so they are NOT ailment enablers.
+    if is_pure_poison_mag_support_entry(sup, mp) || is_pure_bleed_mag_support_entry(sup, mp) {
+        return false
+    }
     if mp.bleed_chance_pct > 0.0
         || mp.poison_chance_pct > 0.0
         || mp.more_ignite_chance > 0.0
@@ -2087,7 +2403,6 @@ priv fn is_ailment_cc_enabler(
         || mp.inc_shock_mag > 0.0
         || mp.more_shock_mag > 1.0
         || mp.more_ignite_mag > 1.0
-        || mp.more_poison_mag > 1.0
         || mp.more_ailment_mag > 1.0
         || mp.has_flag(sebbuild.poe_gems.SMFLAG_CAN_PIN)
     {
@@ -2207,6 +2522,7 @@ pub fn optimize_secondary_skill_supports(
             } else {
                 is_support_excluded_for_banner(eq0.name, sname)
                     || is_support_excluded_for_non_hitting_spirit_buff(eq0.name, sname)
+                    || is_support_excluded_for_herald_of_ash(eq0.name, sname)
             }
             if excluded {
                 stripped_any = true
