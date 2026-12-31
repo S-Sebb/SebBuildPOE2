@@ -103,6 +103,9 @@ pub struct DefenceInputs {
     pub inherent_attr_double: bool = false,
     pub ev_as_extra_armour_pct: f64 = 0.0,
     pub soulless_form_mana_regen_pct_life: f64 = 0.0,
+    pub beidat_mana_per_life_denom: f64 = 0.0,
+    pub beidat_es_per_life_denom: f64 = 0.0,
+    pub ruinic_helm_es_flat: f64 = 0.0,
 }
 
 @derive(Eq)
@@ -161,11 +164,29 @@ pub fn compute_defences(
         )
     }
 
+    // Priority-1 (`tree-1.0.0.json` nodes 36564 Beidat's Gaze & 24039 Beidat's Hand):
+    // flat +1 max Mana per `denom` max Life (6) and +1 max ES per `denom` max Life (8).
+    let beidat_mana_flat: f64 = if !inp.ci && inp.beidat_mana_per_life_denom > 0.0 {
+        sebbuild.poe_types.floor_f64(max_life / inp.beidat_mana_per_life_denom)
+    } else {
+        0.0
+    }
+    let beidat_es_flat: f64 = if !inp.ci && inp.beidat_es_per_life_denom > 0.0 {
+        sebbuild.poe_types.floor_f64(max_life / inp.beidat_es_per_life_denom)
+    } else {
+        0.0
+    }
+
     // PoE2 1.0 Stat Conversion (`Keywords.txt:2869-2879`, `Flesh_Crucible.txt:472-477`,
     // `tree-1.0.0.json` node 57513): Eldritch Battery converts base Energy Shield into
     // base Mana BEFORE global % increased / % more / % less modifiers. % modifiers to ES
     // do not apply to converted Mana; % modifiers to Mana do.
-    let es_base_raw: f64 = inp.gear_local_es + inp.es_flat + life_conv + inp.spectral_ward_es
+    let es_base_raw: f64 = inp.gear_local_es
+        + inp.es_flat
+        + life_conv
+        + inp.spectral_ward_es
+        + inp.ruinic_helm_es_flat
+        + beidat_es_flat
     let es_conv_base: f64 = if inp.eb && !inp.cannot_have_es {
         std.f64.max(0.0, es_base_raw)
     } else {
@@ -180,7 +201,7 @@ pub fn compute_defences(
     } else {
         std.f64.max(
             1.0,
-            (inp.base_mana + inp.mana_flat + es_conv_base)
+            (inp.base_mana + inp.mana_flat + beidat_mana_flat + es_conv_base)
                 * std.f64.max(0.0, 1.0 + (inp.c_imana_pct + inp.mana_pct) / 100.0)
                 * inp.fc_mana_m
                 * std.f64.max(0.0, 1.0 - inp.less_max_mana_pct / 100.0),
@@ -884,6 +905,8 @@ pub struct ResolveStatsOpts {
     pub blue_support_count: i32 = 0i32,
     pub green_support_count: i32 = 0i32,
     pub has_gem_studded: bool = false,
+    pub empty_charm_slots: i32 = -1i32,
+    pub assume_stationary: bool = false,
 }
 
 // ---------------------------------------------------------------------------
@@ -1062,6 +1085,9 @@ pub fn resolve_ws_stats_full(
     let legacy_uflags = 0u64
     let extra_uflags = 0u64
     let onslaught_charm_active = false
+    let charm1_eq = false
+    let charm2_eq = false
+    let charm3_eq = false
 
     for i in 0u64..n_items {
         let it = state.items[i]
@@ -1103,6 +1129,7 @@ pub fn resolve_ws_stats_full(
             .LifeFlask1 => lf_idx = i.to_i64(),
             .ManaFlask1 => mf_idx = i.to_i64(),
             .Charm1 => {
+                charm1_eq = true
                 let cnm = sebbuild.poe_types.norm_key(it.name)
                 let cbn = sebbuild.poe_types.norm_key(it.base_name)
                 if it.rarity == .Unique && (cnm == "the fall of the axe" || cbn == "onslaught charm") {
@@ -1110,6 +1137,7 @@ pub fn resolve_ws_stats_full(
                 }
             },
             .Charm2 => {
+                charm2_eq = true
                 let cnm = sebbuild.poe_types.norm_key(it.name)
                 let cbn = sebbuild.poe_types.norm_key(it.base_name)
                 if it.rarity == .Unique && (cnm == "the fall of the axe" || cbn == "onslaught charm") {
@@ -1117,6 +1145,7 @@ pub fn resolve_ws_stats_full(
                 }
             },
             .Charm3 => {
+                charm3_eq = true
                 let cnm = sebbuild.poe_types.norm_key(it.name)
                 let cbn = sebbuild.poe_types.norm_key(it.base_name)
                 if it.rarity == .Unique && (cnm == "the fall of the axe" || cbn == "onslaught charm") {
@@ -1142,6 +1171,10 @@ pub fn resolve_ws_stats_full(
     let body_ar: f64 = 0.0
     let body_ev: f64 = 0.0
     let body_es: f64 = 0.0
+    let equipped_charm_count: i32 = (if charm1_eq { 1i32 } else { 0i32 })
+        + (if charm2_eq { 1i32 } else { 0i32 })
+        + (if charm3_eq { 1i32 } else { 0i32 })
+    let helm_ar: f64 = 0.0
     let helm_es: f64 = 0.0
     let hgb_ev: f64 = 0.0
     let gloves_local_ar: f64 = 0.0
@@ -1265,6 +1298,7 @@ pub fn resolve_ws_stats_full(
                 body_ev = it.local.evasion
                 body_es = it.local.es
             } else if it.slot == .Helmet {
+                helm_ar = it.local.armour
                 helm_es = it.local.es
                 hgb_ev = hgb_ev + it.local.evasion
                 helm_boots_gloves_str_req = helm_boots_gloves_str_req + it.req_str.to_f64()
@@ -1743,11 +1777,36 @@ pub fn resolve_ws_stats_full(
     } else {
         0.0
     }
+    // Priority-1 (`tree-1.0.0.json` node 35849 Thickened Arteries):
+    // include `STAT_LIFE_REGEN_PCT_WHILE_STATIONARY` only when `opts.assume_stationary` is true.
     let life_regen_pct_s: f64 = ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT) + gs.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT)
         + (if surr_boss_active && !ci { ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_SURROUNDED) } else { 0.0 })
+        + (if opts.assume_stationary && !ci {
+            ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY)
+                + gs.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY)
+                + prim_b.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY)
+        } else {
+            0.0
+        })
 
     let sw_es: f64 = if ts.get(sebbuild.poe_types.STAT_SPECTRAL_WARD) > 0.0 && body_ev > 0.0 { body_ev / 12.0 } else { 0.0 }
     let sm_ev: f64 = if ts.get(sebbuild.poe_types.STAT_SUBTERFUGE_MASK) > 0.0 && helm_es > 0.0 { helm_es } else { 0.0 }
+    // Priority-1 (`tree-1.0.0.json` node 18959 Ruinic Helm):
+    // "+1 to Maximum Energy Shield per 8 Item Armour on Equipped Helmet".
+    let ruinic_denom: f64 = ts.get(sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM)
+        + gs.get(sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM)
+        + prim_b.get(sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM)
+    let ruinic_helm_es: f64 = if ruinic_denom > 0.0 && helm_ar > 0.0 {
+        sebbuild.poe_types.floor_f64(helm_ar / ruinic_denom)
+    } else {
+        0.0
+    }
+    let beidat_mana_denom: f64 = ts.get(sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM)
+        + gs.get(sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM)
+        + prim_b.get(sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM)
+    let beidat_es_denom: f64 = ts.get(sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM)
+        + gs.get(sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM)
+        + prim_b.get(sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM)
     let crimson_life: f64 = if body_es > 0.0 {
         body_es * (std.f64.max(0.0, ts.get(sebbuild.poe_types.STAT_BODY_ES_TO_MAX_LIFE_PCT) + gs.get(sebbuild.poe_types.STAT_BODY_ES_TO_MAX_LIFE_PCT)) / 100.0)
     } else {
@@ -1992,6 +2051,9 @@ pub fn resolve_ws_stats_full(
         inherent_attr_double: inherent_attr_double,
         ev_as_extra_armour_pct: ev_as_extra_armour_pct,
         soulless_form_mana_regen_pct_life: soulless_form_pct,
+        beidat_mana_per_life_denom: beidat_mana_denom,
+        beidat_es_per_life_denom: beidat_es_denom,
+        ruinic_helm_es_flat: ruinic_helm_es,
     }
 
     // 11. Raw resistances BEFORE `prim_pre_deltas` / `Adonia's Ego`.
@@ -2056,6 +2118,9 @@ pub fn resolve_ws_stats_full(
     // NOT player life (Priority-1 `data/poe2db_1.0/Blood_Price.txt:287-295`).
     // Reins of the Lord: +50% of unreserved max Life as Armour.
     let life_reserved_pct: f64 = ts.get(EX_LIFE_RESERVED_PCT) + gs.get(EX_LIFE_RESERVED_PCT) + prim_b.get(EX_LIFE_RESERVED_PCT)
+        + ts.get(sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT)
+        + gs.get(sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT)
+        + prim_b.get(sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT)
     let unreserved_max_life: f64 = if ci {
         1.0
     } else {
@@ -2461,7 +2526,63 @@ pub fn resolve_ws_stats_full(
     } else {
         sebbuild.poe_types.floor_f64(std.f64.max(0.0, ts.get(sebbuild.poe_types.STAT_SPIRIT)))
     }
-    let spirit_flat_total: f64 = camp_spirit + tree_spirit_eff + eq_spirit_eff + grace_body_spirit
+    // Priority-1 (`tree-1.0.0.json` node 46644 Beidat's Will):
+    // "+1 to Maximum Spirit per 25 Maximum Life".
+    let beidat_spirit_denom: f64 = ts.get(sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM)
+        + gs.get(sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM)
+        + prim_b.get(sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM)
+    let beidat_spirit_eff: f64 = if no_spirit || ci || beidat_spirit_denom <= 0.0 {
+        0.0
+    } else {
+        sebbuild.poe_types.floor_f64(std.f64.max(0.0, defs.max_life) / beidat_spirit_denom)
+    }
+    // Priority-1 (`tree-1.0.0.json` node 16204 Sacred Flow):
+    // "+40 to Spirit for each of your empty Charm slots".
+    let empty_charm_slots: i32 = if opts.empty_charm_slots >= 0i32 {
+        opts.empty_charm_slots
+    } else if oasis {
+        0i32
+    } else {
+        let base_slots: i32 = sebbuild.poe_types.floor_f64(
+            std.f64.max(
+                0.0,
+                ts.get(sebbuild.poe_types.STAT_CHARM_SLOTS)
+                    + gs.get(sebbuild.poe_types.STAT_CHARM_SLOTS)
+                    + prim_b.get(sebbuild.poe_types.STAT_CHARM_SLOTS),
+            ) + 1e-9,
+        ).to_i32()
+        let mb_slots: i32 = sebbuild.poe_types.floor_f64(
+            std.f64.max(
+                0.0,
+                ts.get(sebbuild.poe_types.STAT_MAGEBLOOD_CHARM_SLOTS)
+                    + gs.get(sebbuild.poe_types.STAT_MAGEBLOOD_CHARM_SLOTS)
+                    + prim_b.get(sebbuild.poe_types.STAT_MAGEBLOOD_CHARM_SLOTS),
+            ) + 1e-9,
+        ).to_i32()
+        let slot_delta: i32 = sebbuild.poe_types.floor_f64(
+            ts.get(sebbuild.poe_types.STAT_CHARM_SLOTS_DELTA)
+                + gs.get(sebbuild.poe_types.STAT_CHARM_SLOTS_DELTA)
+                + prim_b.get(sebbuild.poe_types.STAT_CHARM_SLOTS_DELTA)
+                + 1e-9,
+        ).to_i32()
+        let raw_belt_slots: i32 = std.num.max(base_slots, mb_slots)
+        let eff_belt_slots: i32 = if raw_belt_slots > 0i32 { raw_belt_slots } else { 1i32 }
+        let quest_charm_bonus: i32 = if act_num == 0i32 || act_num >= 2i32 { 1i32 } else { 0i32 }
+        let total_charm_slots: i32 = std.num.clamp(eff_belt_slots + slot_delta + quest_charm_bonus, 1i32, 3i32)
+        std.num.max(0i32, total_charm_slots - equipped_charm_count)
+    }
+    let spirit_per_empty_charm: f64 = std.f64.max(
+        0.0,
+        ts.get(sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT)
+            + gs.get(sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT)
+            + prim_b.get(sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT),
+    )
+    let sacred_flow_spirit: f64 = if no_spirit || empty_charm_slots <= 0i32 || spirit_per_empty_charm <= 0.0 {
+        0.0
+    } else {
+        spirit_per_empty_charm * empty_charm_slots.to_f64()
+    }
+    let spirit_flat_total: f64 = camp_spirit + tree_spirit_eff + eq_spirit_eff + grace_body_spirit + beidat_spirit_eff + sacred_flow_spirit
     let spirit_inc_pct: f64 = ts.get(sebbuild.poe_types.STAT_SPIRIT_PCT) + gs.get(sebbuild.poe_types.STAT_SPIRIT_PCT)
     let less_spirit_pct: f64 = ts.get(sebbuild.poe_types.STAT_TREE_STAT_LESS_SPIRIT)
         + gs.get(sebbuild.poe_types.STAT_TREE_STAT_LESS_SPIRIT)
@@ -2565,6 +2686,21 @@ pub fn resolve_ws_stats_full(
         if (extra_uflags & UF_EX_DUALITY) != 0u64 {
             rw_max = rw_max + 40.0
         }
+    }
+    // Priority-1 (`tree-1.0.0.json` node 15622 Target: Cadigan's Forge):
+    // "+1 to maximum Runic Ward per 5 Armour and Evasion on Equipped Body Armour"
+    // "+2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour"
+    let has_cadigans_forge: bool = (ts.get(sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG)
+        + gs.get(sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG)
+        + prim_b.get(sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG)) > 0.0
+    if has_cadigans_forge {
+        let cf_ar_ev_ward: f64 = sebbuild.poe_types.floor_f64(
+            std.f64.max(0.0, body_ar + body_ev) / 5.0,
+        )
+        let cf_es_ward: f64 = 2.0 * sebbuild.poe_types.floor_f64(
+            std.f64.max(0.0, body_es) / 5.0,
+        )
+        rw_max = rw_max + cf_ar_ev_ward + cf_es_ward
     }
     let es_delay_raw: f64 = std.f64.max(
         gs.get(sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_SET),

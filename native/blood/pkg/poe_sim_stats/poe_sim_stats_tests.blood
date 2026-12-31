@@ -2702,3 +2702,174 @@ test "W28B-02: Favourable Odds (19546) conditional block while Surrounded and ou
     assert approx(o_pres.stats.get(sebbuild.poe_types.STAT_RECOUP_SPEED_PCT), 20.0, 1e-9)
     assert approx(o_pres.stats.get(sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT), 10.0, 1e-9)
 }
+
+test "W29B-03: Beidat's Gaze/Hand/Will (36564/24039/46644) reserve 33% Life and scale Mana/ES/Spirit" {
+    // Choose level/flat life so resolved max_life is exactly 1200.0 (stage_num = 1 -> +20 campaign flat life, no +5% life/mana):
+    // Witch base_str=7 (14 life), base_life=16, lv=1 (12 life), c_life=20 -> 62.0 base; add +1138.0 flat life -> 1200.0.
+    let st = mk_state("Witch", 1i32, 1i32, [], [], [])
+    let base_flat_1200: f64 = 1138.0
+    let o_base = resolve_ws_stats(
+        st, 1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: base_flat_1200 }],
+        [], [], [],
+    )
+    assert approx(o_base.max_life, 1200.0, 1e-9)
+    assert approx(o_base.stats.get(EX_LIFE_RESERVED_PCT), 0.0, 1e-9)
+    assert approx(o_base.stats.get(EX_UNRESERVED_MAX_LIFE), 1200.0, 1e-9)
+
+    // Beidat's Gaze (36564): Reserves 33% Life (804 unreserved) + floor(1200 / 6) = +200 Mana
+    let td_gaze: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: base_flat_1200 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT, val: 33.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM, val: 6.0 },
+    ]
+    let o_gaze = resolve_ws_stats(st, 1u8, td_gaze, [], [], [])
+    assert approx(o_gaze.max_life, 1200.0, 1e-9)
+    assert approx(o_gaze.stats.get(EX_LIFE_RESERVED_PCT), 33.0, 1e-9)
+    assert approx(o_gaze.stats.get(EX_UNRESERVED_MAX_LIFE), 804.0, 1e-6)
+    assert approx(o_gaze.max_mana - o_base.max_mana, 200.0, 1e-9)
+
+    // Beidat's Hand (24039): Reserves 33% Life (804 unreserved) + floor(1200 / 8) = +150 ES
+    let td_hand: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: base_flat_1200 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT, val: 33.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM, val: 8.0 },
+    ]
+    let o_hand = resolve_ws_stats(st, 1u8, td_hand, [], [], [])
+    assert approx(o_hand.stats.get(EX_LIFE_RESERVED_PCT), 33.0, 1e-9)
+    assert approx(o_hand.stats.get(EX_UNRESERVED_MAX_LIFE), 804.0, 1e-6)
+    assert approx(o_hand.max_es - o_base.max_es, 150.0, 1e-9)
+
+    // Beidat's Will (46644): Reserves 33% Life (804 unreserved) + floor(1200 / 25) = +48 Spirit
+    let td_will: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: base_flat_1200 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT, val: 33.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM, val: 25.0 },
+    ]
+    let o_will = resolve_ws_stats(st, 1u8, td_will, [], [], [])
+    assert approx(o_will.stats.get(EX_LIFE_RESERVED_PCT), 33.0, 1e-9)
+    assert approx(o_will.stats.get(EX_UNRESERVED_MAX_LIFE), 804.0, 1e-6)
+    assert approx(o_will.spirit_total - o_base.spirit_total, 48.0, 1e-9)
+
+    // Stacking two Beidat nodes reserves 66% Life (408 unreserved) and grants both bonuses
+    let td_both: [sebbuild.poe_types.StatDelta; 4] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: base_flat_1200 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT, val: 66.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM, val: 6.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM, val: 8.0 },
+    ]
+    let o_both = resolve_ws_stats(st, 1u8, td_both, [], [], [])
+    assert approx(o_both.stats.get(EX_LIFE_RESERVED_PCT), 66.0, 1e-9)
+    assert approx(o_both.stats.get(EX_UNRESERVED_MAX_LIFE), 408.0, 1e-6)
+    assert approx(o_both.max_mana - o_base.max_mana, 200.0, 1e-9)
+    assert approx(o_both.max_es - o_base.max_es, 150.0, 1e-9)
+}
+
+test "W29B-03: Sacred Flow (16204) grants +40 Spirit per empty Charm slot" {
+    let belt3 = mk_item(.Belt, .Rare, "Wide Belt", "Utility Belt")
+    belt3.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHARM_SLOTS, val: 3.0 })
+    let c1 = mk_item(.Charm1, .Magic, "Thawing Charm", "Thawing Charm")
+    let c2 = mk_item(.Charm2, .Magic, "Ruby Charm", "Ruby Charm")
+    let c3 = mk_item(.Charm3, .Magic, "Stone Charm", "Stone Charm")
+
+    let td_sf: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT, val: 40.0 },
+    ]
+
+    // 3 empty charm slots derived from belt (3 slots, 0 equipped) -> +120 Spirit
+    let st_empty = mk_state("Druid", 10i32, 80i32, [], [], [belt3.clone()])
+    let o_base = resolve_ws_stats(st_empty, 1u8, [], [], [], [])
+    let o_empty = resolve_ws_stats(st_empty, 1u8, td_sf, [], [], [])
+    assert approx(o_empty.spirit_total - o_base.spirit_total, 120.0, 1e-9)
+
+    // 3 occupied charm slots -> +0 Spirit
+    let st_full = mk_state("Druid", 10i32, 80i32, [], [], [belt3.clone(), c1, c2, c3])
+    let o_full = resolve_ws_stats(st_full, 1u8, td_sf, [], [], [])
+    assert approx(o_full.spirit_total - o_base.spirit_total, 0.0, 1e-9)
+
+    // Explicit ResolveStatsOpts override: empty_charm_slots = 3 vs 0
+    let o_ov3 = resolve_ws_stats_full(
+        st_full, 1u8, td_sf, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { empty_charm_slots: 3i32 },
+    )
+    let o_ov0 = resolve_ws_stats_full(
+        st_empty, 1u8, td_sf, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { empty_charm_slots: 0i32 },
+    )
+    assert approx(o_ov3.spirit_total - o_base.spirit_total, 120.0, 1e-9)
+    assert approx(o_ov0.spirit_total - o_base.spirit_total, 0.0, 1e-9)
+
+    // Oasis (Cannot use Charms) zeroes derived empty charm slots -> +0 Spirit
+    let td_oasis: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_CANNOT_USE_CHARMS, val: 1.0 },
+    ]
+    let o_oasis = resolve_ws_stats(st_empty, 1u8, td_oasis, [], [], [])
+    assert approx(o_oasis.spirit_total - o_base.spirit_total, 0.0, 1e-9)
+}
+
+test "W29B-03: Cadigan's Forge (15622) grants Runic Ward from Body Armour AR/EV/ES" {
+    let body = mk_item(.Body, .Rare, "Hybrid Chest", "Full Plate")
+    body.local.armour = 500.0
+    body.local.evasion = 0.0
+    body.local.es = 100.0
+    let st = mk_state("Shadow", 10i32, 80i32, [], [], [body])
+
+    let o_base = resolve_ws_stats(st, 1u8, [], [], [], [])
+    assert approx(o_base.stats.get(EX_RUNIC_WARD_MAX), 0.0, 1e-9)
+
+    // floor((500 + 0) / 5) + 2 * floor(100 / 5) = 100 + 40 = 140 Ward (7.0 Ward/s regen)
+    let o_cf = resolve_ws_stats(
+        st, 1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG, val: 1.0 }],
+        [], [], [],
+    )
+    assert approx(o_cf.stats.get(EX_RUNIC_WARD_MAX), 140.0, 1e-9)
+    assert approx(o_cf.stats.get(EX_RUNIC_WARD_REGEN_S), 7.0, 1e-9)
+}
+
+test "W29B-03: Ruinic Helm (18959) grants +1 flat ES per 8 Helmet Armour before %inc ES" {
+    let helm = mk_item(.Helmet, .Rare, "Iron Crown", "Greathelm")
+    helm.local.armour = 800.0
+    helm.local.es = 0.0
+    let st = mk_state("Templar", 1i32, 80i32, [], [], [helm])
+
+    let o_base = resolve_ws_stats(st, 1u8, [], [], [], [])
+    let o_rh = resolve_ws_stats(
+        st, 1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM, val: 8.0 }],
+        [], [], [],
+    )
+    assert approx(o_rh.max_es - o_base.max_es, 100.0, 1e-9)
+
+    // Scales with global %inc ES: 100 * 1.5 = 150 ES
+    let td_scaled: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM, val: 8.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ES_PCT, val: 50.0 },
+    ]
+    let o_scaled = resolve_ws_stats(st, 1u8, td_scaled, [], [], [])
+    assert approx(o_scaled.max_es - o_base.max_es, 150.0, 1e-9)
+}
+
+test "W29B-03: Thickened Arteries (35849) stationary life regen gating" {
+    // Witch lv=1 stage=1: base_life=16 + 12 + 14 + 20(c_life) = 62.0; add +1938.0 -> exact 2000.0 max Life
+    let st = mk_state("Witch", 1i32, 1i32, [], [], [])
+    let td_ta: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: 1938.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_REGEN_PCT, val: 0.5 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY, val: 0.2 },
+    ]
+
+    // Moving (default assume_stationary = false): 0.5% * 2000 = 10.0 Life/s
+    let o_mov = resolve_ws_stats(st, 1u8, td_ta, [], [], [])
+    assert approx(o_mov.max_life, 2000.0, 1e-9)
+    assert approx(o_mov.stats.get(EX_LIFE_REGEN_OUT_S), 10.0, 1e-9)
+
+    // Stationary (assume_stationary = true): (0.5% + 0.2%) * 2000 = 14.0 Life/s
+    let o_stat = resolve_ws_stats_full(
+        st, 1u8, td_ta, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { assume_stationary: true },
+    )
+    assert approx(o_stat.max_life, 2000.0, 1e-9)
+    assert approx(o_stat.stats.get(EX_LIFE_REGEN_OUT_S), 14.0, 1e-9)
+}
