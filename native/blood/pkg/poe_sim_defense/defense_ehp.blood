@@ -411,6 +411,171 @@ priv fn resolve_net_resistances(
     }
 }
 
+priv fn mitigate_typed_component(
+    raw_hit: f64,
+    dt: u64,
+    phys_armour: f64,
+    ar_pct_by_dt: [f64; 5],
+    res: [f64; 5],
+    ele_pen_pct: f64,
+    max_dr: f64,
+    is_ci: bool,
+) -> f64 {
+    if raw_hit <= 0.0 {
+        return 0.0
+    }
+    if dt == 4u64 && is_ci {
+        return 0.0
+    }
+    let pen: f64 = if dt == 1u64 || dt == 2u64 || dt == 3u64 { ele_pen_pct } else { 0.0 }
+    let max_pct: f64 = max_dr * 100.0
+    let eff_arm: f64 = phys_armour * ar_pct_by_dt[dt] / 100.0
+    let armour_pct: f64 = if eff_arm > 0.0 {
+        let pct: f64 = eff_arm / (eff_arm + raw_hit * ARMOUR_RATIO) * 100.0
+        std.f64.min(std.f64.floor(pct + 0.5), max_pct)
+    } else {
+        0.0
+    }
+    let red_pct: f64 = std.f64.clamp(armour_pct, 0.0, max_pct)
+    let res_pct: f64 = 100.0 * res[dt]
+    let eff_res_pct: f64 = if res_pct > 0.0 {
+        std.f64.max(res_pct - pen, 0.0)
+    } else {
+        res_pct
+    }
+    let taken: f64 = raw_hit * (1.0 - eff_res_pct / 100.0) * (1.0 - red_pct / 100.0)
+    if taken > 0.0 { taken } else { 0.0 }
+}
+
+priv fn survives_typed_source(
+    inp: sebbuild.combat_sim.DefenseInputC,
+    raw_hit: f64,
+    src: u64,
+    ar_pct_by_dt: [f64; 5],
+    has_shift: bool,
+    conv_total: f64,
+) -> bool {
+    let is_ci: bool = inp.chaos_inoculation != 0i32
+    let es: f64 = std.f64.max(0.0, inp.energy_shield)
+    let life: f64 = inp.effective_life
+    if !has_shift {
+        let taken: f64 = mitigate_typed_component(
+            raw_hit, src, inp.armour, ar_pct_by_dt, inp.res, inp.ele_pen_pct, inp.max_dr, is_ci,
+        )
+        if src == 4u64 {
+            let es_for_c: f64 = std.f64.min(taken * 2.0, es)
+            return (taken - es_for_c / 2.0) < life
+        }
+        let es_for_o: f64 = std.f64.min(es, taken)
+        return (taken - es_for_o) < life
+    }
+    let clamped_tot: f64 = std.f64.min(1.0, conv_total)
+    let scale: f64 = clamped_tot / conv_total
+    let retained: f64 = std.f64.max(0.0, 1.0 - clamped_tot)
+    let chaos_taken: f64 = 0.0
+    let other_taken: f64 = 0.0
+    let row_off: u64 = src * 5u64
+    for d in 0u64..5u64 {
+        let amt: f64 = if d == src {
+            raw_hit * retained
+        } else {
+            let frac: f64 = inp.conv[row_off + d]
+            if frac > 0.0 { raw_hit * frac * scale } else { 0.0 }
+        }
+        if amt > 0.0 {
+            let t: f64 = mitigate_typed_component(
+                amt, d, inp.armour, ar_pct_by_dt, inp.res, inp.ele_pen_pct, inp.max_dr, is_ci,
+            )
+            if d == 4u64 {
+                chaos_taken = chaos_taken + t
+            } else {
+                other_taken = other_taken + t
+            }
+        }
+    }
+    let es_for_chaos: f64 = std.f64.min(chaos_taken * 2.0, es)
+    let es_rem: f64 = es - es_for_chaos
+    let life_lost: f64 = chaos_taken - es_for_chaos / 2.0
+    let es_for_other: f64 = std.f64.min(other_taken, es_rem)
+    (life_lost + (other_taken - es_for_other)) < life
+}
+
+priv fn shifted_typed_max_hit_src(
+    inp: sebbuild.combat_sim.DefenseInputC,
+    src: u64,
+    ar_pct_by_dt: [f64; 5],
+) -> f64 {
+    let conv_total: f64 = 0.0
+    let row_off: u64 = src * 5u64
+    for d in 0u64..5u64 {
+        if d != src {
+            let frac: f64 = inp.conv[row_off + d]
+            if frac > 0.0 {
+                conv_total = conv_total + frac
+            }
+        }
+    }
+    let has_shift: bool = conv_total > 0.0
+    if !has_shift && src == 4u64 && inp.chaos_inoculation != 0i32 {
+        return 1.0 / 0.0
+    }
+    let hi_raw: f64 = inp.effective_life + std.f64.max(0.0, inp.energy_shield)
+    let hi: f64 = if std.f64.is_infinite(hi_raw) && hi_raw > 0.0 { 1e12 } else { std.f64.max(hi_raw, 1.0) }
+    while survives_typed_source(inp, hi, src, ar_pct_by_dt, has_shift, conv_total) {
+        hi = hi * 2.0
+        if hi > 1e15 {
+            return 1.0 / 0.0
+        }
+    }
+    let lo: f64 = 0.0
+    for _ in 0i32..200i32 {
+        let mid: f64 = (lo + hi) * 0.5
+        if survives_typed_source(inp, mid, src, ar_pct_by_dt, has_shift, conv_total) {
+            lo = mid
+        } else {
+            hi = mid
+        }
+        if hi - lo <= 1e-6 * std.f64.max(1.0, hi) {
+            break
+        }
+    }
+    lo
+}
+
+priv fn safe_div_typed_ehp(mh: f64, avg_m: f64) -> f64 {
+    if avg_m <= 0.0 {
+        1.0 / 0.0
+    } else if std.f64.is_infinite(mh) {
+        mh
+    } else {
+        mh / avg_m
+    }
+}
+
+priv fn compute_typed_defense_max_hits(
+    inp: sebbuild.combat_sim.DefenseInputC,
+    ar_pct_by_dt: [f64; 5],
+) -> sebbuild.combat_sim.DefenseOutputC {
+    let phys_mh: f64 = shifted_typed_max_hit_src(inp, 0u64, ar_pct_by_dt)
+    let fire_mh: f64 = shifted_typed_max_hit_src(inp, 1u64, ar_pct_by_dt)
+    let cold_mh: f64 = shifted_typed_max_hit_src(inp, 2u64, ar_pct_by_dt)
+    let light_mh: f64 = shifted_typed_max_hit_src(inp, 3u64, ar_pct_by_dt)
+    let chaos_mh: f64 = shifted_typed_max_hit_src(inp, 4u64, ar_pct_by_dt)
+    let ele_mh: f64 = std.f64.min(fire_mh, std.f64.min(cold_mh, light_mh))
+    let avg_m: f64 = inp.avg_taken_mult
+    sebbuild.combat_sim.DefenseOutputC {
+        phys_max_hit: phys_mh,
+        fire_max_hit: fire_mh,
+        cold_max_hit: cold_mh,
+        light_max_hit: light_mh,
+        ele_max_hit: ele_mh,
+        chaos_max_hit: chaos_mh,
+        phys_ehp: safe_div_typed_ehp(phys_mh, avg_m),
+        ele_ehp: safe_div_typed_ehp(ele_mh, avg_m),
+        chaos_ehp: safe_div_typed_ehp(chaos_mh, avg_m),
+    }
+}
+
 priv fn solve_goregirdle_taken(
     raw_h: f64,
     gg_const_mult: f64,
@@ -418,7 +583,11 @@ priv fn solve_goregirdle_taken(
     res_m: [f64; 5],
     ar_el: [f64; 5],
     ele_taken_m: f64,
+    chaos_taken_m: f64,
     ecrit_m: f64,
+    is_ci: bool,
+    pool_val: f64,
+    ch_pool_val: f64,
 ) -> f64 {
     let t: f64 = raw_h * gg_const_mult
     for d in 1u64..4u64 {
@@ -434,6 +603,11 @@ priv fn solve_goregirdle_taken(
             t = t + eh * (1.0 - el_dr) * res_m[d] * ele_taken_m * ecrit_m
         }
     }
+    if sh[4u64] > 0.0 && !is_ci && ar_el[4u64] > 0.0 {
+        let chh: f64 = raw_h * sh[4u64]
+        let ch_dr: f64 = std.f64.min(0.90, ar_el[4u64] / (ar_el[4u64] + ARMOUR_RATIO * std.f64.max(1e-9, chh)))
+        t = t + chh * (1.0 - ch_dr) * res_m[4u64] * chaos_taken_m * ecrit_m * (pool_val / std.f64.max(1e-9, ch_pool_val))
+    }
     t
 }
 
@@ -443,7 +617,9 @@ priv fn doryani_survives(
     dp_pool: f64,
     ch_pool_dp: f64,
     dp_ar_light: f64,
-    ar_ele_dp: f64,
+    ar_fire_dp: f64,
+    ar_cold_dp: f64,
+    ar_chaos_dp: f64,
     dp_ar_phys: f64,
     pdr_cap_d: f64,
     net_fire_res: f64,
@@ -470,8 +646,8 @@ priv fn doryani_survives(
     let ff: f64 = eff_sh[1u64]
     if ff > 0.0 {
         let fh: f64 = raw_h * ff
-        let fdr: f64 = if ar_ele_dp > 0.0 && fh > 0.0 {
-            std.f64.min(0.90, ar_ele_dp / (ar_ele_dp + ARMOUR_RATIO * std.f64.max(1e-9, fh)))
+        let fdr: f64 = if ar_fire_dp > 0.0 && fh > 0.0 {
+            std.f64.min(0.90, ar_fire_dp / (ar_fire_dp + ARMOUR_RATIO * std.f64.max(1e-9, fh)))
         } else {
             0.0
         }
@@ -480,8 +656,8 @@ priv fn doryani_survives(
     let fc: f64 = eff_sh[2u64]
     if fc > 0.0 {
         let ch: f64 = raw_h * fc
-        let cdr: f64 = if ar_ele_dp > 0.0 && ch > 0.0 {
-            std.f64.min(0.90, ar_ele_dp / (ar_ele_dp + ARMOUR_RATIO * std.f64.max(1e-9, ch)))
+        let cdr: f64 = if ar_cold_dp > 0.0 && ch > 0.0 {
+            std.f64.min(0.90, ar_cold_dp / (ar_cold_dp + ARMOUR_RATIO * std.f64.max(1e-9, ch)))
         } else {
             0.0
         }
@@ -500,7 +676,13 @@ priv fn doryani_survives(
     let ch_t: f64 = 0.0
     let fch: f64 = eff_sh[4u64]
     if fch > 0.0 && !is_ci {
-        ch_t = raw_h * fch * std.f64.max(0.0, 1.0 - net_chaos_res / 100.0) * chaos_taken_m * ecrit_m
+        let chh: f64 = raw_h * fch
+        let chdr: f64 = if ar_chaos_dp > 0.0 && chh > 0.0 {
+            std.f64.min(0.90, ar_chaos_dp / (ar_chaos_dp + ARMOUR_RATIO * std.f64.max(1e-9, chh)))
+        } else {
+            0.0
+        }
+        ch_t = chh * (1.0 - chdr) * std.f64.max(0.0, 1.0 - net_chaos_res / 100.0) * chaos_taken_m * ecrit_m
     }
     (non_ch / std.f64.max(1e-9, dp_pool) + ch_t / ch_pool_dp) < 1.0
 }
@@ -511,7 +693,9 @@ priv fn solve_doryani_mh_src(
     dp_pool: f64,
     ch_pool_dp: f64,
     dp_ar_light: f64,
-    ar_ele_dp: f64,
+    ar_fire_dp: f64,
+    ar_cold_dp: f64,
+    ar_chaos_dp: f64,
     dp_ar_phys: f64,
     pdr_cap_d: f64,
     net_fire_res: f64,
@@ -542,7 +726,7 @@ priv fn solve_doryani_mh_src(
     }
     let hi: f64 = std.f64.max(dp_pool, 1.0)
     while doryani_survives(
-        hi, eff_sh, dp_pool, ch_pool_dp, dp_ar_light, ar_ele_dp, dp_ar_phys,
+        hi, eff_sh, dp_pool, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, dp_ar_phys,
         pdr_cap_d, net_fire_res, net_cold_res, net_chaos_res, is_ci,
         phys_taken_m, ele_taken_m, chaos_taken_m, phys_curse_m, ecrit_m,
     ) {
@@ -555,7 +739,7 @@ priv fn solve_doryani_mh_src(
     for _ in 0i32..100i32 {
         let mid: f64 = 0.5 * (lo + hi)
         if doryani_survives(
-            mid, eff_sh, dp_pool, ch_pool_dp, dp_ar_light, ar_ele_dp, dp_ar_phys,
+            mid, eff_sh, dp_pool, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, dp_ar_phys,
             pdr_cap_d, net_fire_res, net_cold_res, net_chaos_res, is_ci,
             phys_taken_m, ele_taken_m, chaos_taken_m, phys_curse_m, ecrit_m,
         ) {
@@ -618,11 +802,21 @@ pub fn compute_defense_for_ws_with(
     let eff_armour: f64 = std.f64.max(0.0, ws_stats.armour)
     let phys_armour: f64 = if ex.protect_me_from_harm { eff_armour + eff_ev } else { eff_armour }
     let tot_ar_ele_pct: f64 = std.f64.max(0.0, ex.armour_to_ele_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_ELE))
-    let ele_ar_pct_eff: f64 = if ex.protect_me_from_harm && phys_armour > 0.0 {
-        tot_ar_ele_pct * eff_armour / phys_armour
+    let ar_to_fire_pct: f64 = std.f64.max(0.0, ex.armour_to_fire_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_FIRE))
+    let ar_to_cold_pct: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_COLD))
+    let ar_to_light_pct: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_LIGHT))
+    let ar_to_chaos_pct: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_CHAOS))
+    let ar_scale: f64 = if ex.protect_me_from_harm && phys_armour > 0.0 {
+        eff_armour / phys_armour
     } else {
-        tot_ar_ele_pct
+        1.0
     }
+    let ele_ar_pct_eff: f64 = tot_ar_ele_pct * ar_scale
+    let fire_ar_pct_eff: f64 = (tot_ar_ele_pct + ar_to_fire_pct) * ar_scale
+    let cold_ar_pct_eff: f64 = (tot_ar_ele_pct + ar_to_cold_pct) * ar_scale
+    let light_ar_pct_eff: f64 = (tot_ar_ele_pct + ar_to_light_pct) * ar_scale
+    let chaos_ar_pct_eff: f64 = ar_to_chaos_pct * ar_scale
+    let has_typed_ar: bool = ar_to_fire_pct > 0.0 || ar_to_cold_pct > 0.0 || ar_to_light_pct > 0.0 || ar_to_chaos_pct > 0.0
 
     let enemy_acc: f64 = if ex.enemy_accuracy_override > 0.0 {
         ex.enemy_accuracy_override
@@ -640,9 +834,10 @@ pub fn compute_defense_for_ws_with(
     }
 
     let ev_to_defl: f64 = ex.ev_to_deflect_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT)
+    let ar_to_defl: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
     let defl_inc: f64 = ex.deflect_rating_inc_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
     let defl_mult: f64 = std.f64.max(0.0, 1.0 + defl_inc / 100.0)
-    let defl_rating: f64 = ex.flat_deflection_rating + eff_ev * (ev_to_defl * defl_mult / 100.0)
+    let defl_rating: f64 = ex.flat_deflection_rating + (eff_ev * ev_to_defl + eff_armour * ar_to_defl) * (defl_mult / 100.0)
     let defl_c_raw: f64 = if ws_stats.deflect_pct > 0.0 && defl_rating < 1.0 {
         std.f64.clamp(ws_stats.deflect_pct / 100.0, 0.0, DEFLECT_CHANCE_CAP)
     } else {
@@ -674,7 +869,12 @@ pub fn compute_defense_for_ws_with(
         chaos_inoculation: if is_ci { 1i32 } else { 0i32 },
         _pad: 0i32,
     }
-    let out = sebbuild.combat_sim.compute_defense_max_hits(base_inp)
+    let out = if has_typed_ar {
+        let ar_pct_by_dt: [f64; 5] = [100.0, fire_ar_pct_eff, cold_ar_pct_eff, light_ar_pct_eff, chaos_ar_pct_eff]
+        compute_typed_defense_max_hits(base_inp, ar_pct_by_dt)
+    } else {
+        sebbuild.combat_sim.compute_defense_max_hits(base_inp)
+    }
 
     let total_hit_pool: f64 = mom_life + eff_es
     if total_hit_pool <= 0.0 {
@@ -848,7 +1048,7 @@ pub fn compute_defense_for_ws_with(
     }
 
     // Goregirdle (max PDR cap < 90%, e.g. 50%): applies only to unconverted Physical fraction.
-    let dp_ar_light: f64 = std.f64.max(0.0, eff_armour * (100.0 + tot_ar_ele_pct) / 100.0)
+    let dp_ar_light: f64 = std.f64.max(0.0, eff_armour * (100.0 + tot_ar_ele_pct + ar_to_light_pct) / 100.0)
     let pdr_cap_d: f64 = std.f64.clamp(ex.max_phys_dr_cap_pct / 100.0, 0.10, 0.90)
     if pdr_cap_d < 0.90 {
         let p_sh: [f64; 5] = normalized_row(mat, 0u64)
@@ -856,7 +1056,10 @@ pub fn compute_defense_for_ws_with(
         let dp_handles_phys: bool = ex.has_doryanis_prototype && p_sh[3u64] > 0.0
         if rem_p > 1e-9 && !dp_handles_phys {
             let cur_phys_mh: f64 = out.phys_max_hit * ps * pm_s
-            let ar_ele_cap: f64 = std.f64.max(0.0, eff_armour * tot_ar_ele_pct / 100.0)
+            let ar_fire_cap: f64 = std.f64.max(0.0, eff_armour * (tot_ar_ele_pct + ar_to_fire_pct) / 100.0)
+            let ar_cold_cap: f64 = std.f64.max(0.0, eff_armour * (tot_ar_ele_pct + ar_to_cold_pct) / 100.0)
+            let ar_light_cap: f64 = std.f64.max(0.0, eff_armour * (tot_ar_ele_pct + ar_to_light_pct) / 100.0)
+            let ar_chaos_cap: f64 = std.f64.max(0.0, eff_armour * ar_to_chaos_pct / 100.0)
             let res_m: [f64; 5] = [
                 1.0,
                 std.f64.max(0.0, 1.0 - net_fire / 100.0),
@@ -866,22 +1069,25 @@ pub fn compute_defense_for_ws_with(
             ]
             let ar_el: [f64; 5] = [
                 0.0,
-                ar_ele_cap,
-                ar_ele_cap,
-                if ex.has_doryanis_prototype { dp_ar_light } else { ar_ele_cap },
-                0.0,
+                ar_fire_cap,
+                ar_cold_cap,
+                if ex.has_doryanis_prototype { dp_ar_light } else { ar_light_cap },
+                ar_chaos_cap,
             ]
             let gg_const: f64 = rem_p * (1.0 - pdr_cap_d) * phys_taken_m * phys_curse_m * ecrit_m
-            if p_sh[4u64] > 0.0 && !is_ci {
+            if p_sh[4u64] > 0.0 && !is_ci && ar_el[4u64] == 0.0 {
                 gg_const = gg_const + p_sh[4u64] * res_m[4u64] * chaos_taken_m * ecrit_m * (pool_val / std.f64.max(1e-9, ch_pool_val))
             }
             let any_el_ar: bool = (p_sh[1u64] > 0.0 && ar_el[1u64] > 0.0)
                 || (p_sh[2u64] > 0.0 && ar_el[2u64] > 0.0)
                 || (p_sh[3u64] > 0.0 && ar_el[3u64] > 0.0)
+                || (p_sh[4u64] > 0.0 && !is_ci && ar_el[4u64] > 0.0)
             let capped_phys_mh: f64 = if any_el_ar {
                 let gg_hi: f64 = std.f64.max(pool_val, 1.0)
                 let is_inf: bool = false
-                while solve_goregirdle_taken(gg_hi, gg_const, p_sh, res_m, ar_el, ele_taken_m, ecrit_m) <= pool_val {
+                while solve_goregirdle_taken(
+                    gg_hi, gg_const, p_sh, res_m, ar_el, ele_taken_m, chaos_taken_m, ecrit_m, is_ci, pool_val, ch_pool_val,
+                ) <= pool_val {
                     gg_hi = gg_hi * 2.0
                     if gg_hi > 1e15 {
                         is_inf = true
@@ -894,7 +1100,9 @@ pub fn compute_defense_for_ws_with(
                     let gg_lo: f64 = 0.0
                     for _ in 0i32..50i32 {
                         let gg_mid: f64 = 0.5 * (gg_lo + gg_hi)
-                        if solve_goregirdle_taken(gg_mid, gg_const, p_sh, res_m, ar_el, ele_taken_m, ecrit_m) <= pool_val {
+                        if solve_goregirdle_taken(
+                            gg_mid, gg_const, p_sh, res_m, ar_el, ele_taken_m, chaos_taken_m, ecrit_m, is_ci, pool_val, ch_pool_val,
+                        ) <= pool_val {
                             gg_lo = gg_mid
                         } else {
                             gg_hi = gg_mid
@@ -938,10 +1146,12 @@ pub fn compute_defense_for_ws_with(
     let has_nch: bool = false
     let nch_mh: f64 = 0.0
     if ex.has_doryanis_prototype {
-        let ar_ele_dp: f64 = std.f64.max(0.0, eff_armour * tot_ar_ele_pct / 100.0)
+        let ar_fire_dp: f64 = std.f64.max(0.0, eff_armour * (tot_ar_ele_pct + ar_to_fire_pct) / 100.0)
+        let ar_cold_dp: f64 = std.f64.max(0.0, eff_armour * (tot_ar_ele_pct + ar_to_cold_pct) / 100.0)
+        let ar_chaos_dp: f64 = std.f64.max(0.0, eff_armour * ar_to_chaos_pct / 100.0)
         let ch_pool_dp: f64 = std.f64.max(1e-9, ch_pool_val)
         let (ok_p, vp) = solve_doryani_mh_src(
-            0u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_ele_dp, phys_armour,
+            0u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, phys_armour,
             pdr_cap_d, net_fire, net_cold, net_chaos, is_ci,
             phys_taken_m, ele_taken_m, chaos_taken_m, phys_curse_m, ecrit_m,
         )
@@ -950,7 +1160,7 @@ pub fn compute_defense_for_ws_with(
             np_mh = (vp * pm_s) / sb_d_m
         }
         let (ok_f, vf) = solve_doryani_mh_src(
-            1u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_ele_dp, phys_armour,
+            1u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, phys_armour,
             pdr_cap_d, net_fire, net_cold, net_chaos, is_ci,
             phys_taken_m, ele_taken_m, chaos_taken_m, phys_curse_m, ecrit_m,
         )
@@ -959,7 +1169,7 @@ pub fn compute_defense_for_ws_with(
             nf_mh = vf * em_s
         }
         let (ok_c, vc) = solve_doryani_mh_src(
-            2u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_ele_dp, phys_armour,
+            2u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, phys_armour,
             pdr_cap_d, net_fire, net_cold, net_chaos, is_ci,
             phys_taken_m, ele_taken_m, chaos_taken_m, phys_curse_m, ecrit_m,
         )
@@ -968,7 +1178,7 @@ pub fn compute_defense_for_ws_with(
             nc_mh = vc * em_s
         }
         let (ok_l, vl) = solve_doryani_mh_src(
-            3u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_ele_dp, phys_armour,
+            3u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, phys_armour,
             pdr_cap_d, net_fire, net_cold, net_chaos, is_ci,
             phys_taken_m, ele_taken_m, chaos_taken_m, phys_curse_m, ecrit_m,
         )
@@ -978,7 +1188,7 @@ pub fn compute_defense_for_ws_with(
         }
         if !is_ci {
             let (ok_ch, vch) = solve_doryani_mh_src(
-                4u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_ele_dp, phys_armour,
+                4u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, phys_armour,
                 pdr_cap_d, net_fire, net_cold, net_chaos, is_ci,
                 phys_taken_m, ele_taken_m, chaos_taken_m, phys_curse_m, ecrit_m,
             )
@@ -1115,8 +1325,10 @@ priv fn estimate_pob2_total_ehp_core(
     let ev_cap: f64 = std.f64.clamp(ev_cap_pct / 100.0, 0.0, 0.95)
     let evade_c: f64 = apply_unlucky_evade(evade_c_raw, ex.unlucky_evade, ev_cap)
     let ev_to_defl: f64 = ex.ev_to_deflect_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT)
+    let ar_to_defl: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
     let defl_inc: f64 = ex.deflect_rating_inc_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
-    let defl_rating: f64 = ex.flat_deflection_rating + eff_ev * (ev_to_defl * std.f64.max(0.0, 1.0 + defl_inc / 100.0) / 100.0)
+    let defl_mult: f64 = std.f64.max(0.0, 1.0 + defl_inc / 100.0)
+    let defl_rating: f64 = ex.flat_deflection_rating + (eff_ev * ev_to_defl + eff_armour * ar_to_defl) * (defl_mult / 100.0)
     let defl_c_raw: f64 = if ws_stats.deflect_pct > 0.0 && defl_rating < 1.0 {
         std.f64.clamp(ws_stats.deflect_pct / 100.0, 0.0, DEFLECT_CHANCE_CAP)
     } else {
@@ -1183,7 +1395,9 @@ priv fn estimate_pob2_total_ehp_core(
         hit_life_loss_prevented_frac: ehp_sf_frac,
         runic_ward_max: runic_ward_ov,
         guard_amount: guard_ov,
-        recoup_speed_inc: ex.recoup_speed_inc + ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_SPEED_INC),
+        recoup_speed_inc: ex.recoup_speed_inc
+            + ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_SPEED_INC)
+            + ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_SPEED_PCT),
         life_recoup_pct: ex.life_recoup_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT),
         chaos_dmg_pct_current_mana_on_flask_end: ex.chaos_dmg_pct_current_mana_on_flask_end,
         damage_bypasses_es_frac: ex.damage_bypasses_es_frac,
@@ -1201,6 +1415,11 @@ priv fn estimate_pob2_total_ehp_core(
         has_sacrifice_of_flesh: if ehp_has_sf { 1i32 } else { 0i32 },
         lead_the_crusade_boss: if ex.lead_the_crusade_boss { 1i32 } else { 0i32 },
         _pad_ehp: 0i32,
+        armour_to_cold_pct: std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_COLD)),
+        armour_to_light_pct: std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_LIGHT)),
+        armour_to_chaos_pct: std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_CHAOS)),
+        phys_life_recoup_pct: std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_RECOUP_PCT)),
+        ele_life_recoup_pct: std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_ELE_LIFE_RECOUP_PCT)),
     }
     let ehp: f64 = sebbuild.combat_sim.estimate_pob2_total_ehp(ehp_inp)
     if include_combat_mods {

@@ -2044,3 +2044,222 @@ test "W27A-10 Defensive Styles 57008 variant 25284 guaranteed first-hit Deflect"
     let ci1 = compute_defense_for_ws_with(ws_ci, 82i32, true, ex_on)
     assert std.f64.is_infinite(ci1.chaos_max_hit)
 }
+
+test "W28B-03 R24 damage-specific Armour (fire/cold/light/chaos) in max-hit and TotalEHP" {
+    let ws_base = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let d_base = compute_defense_for_ws_with(ws_base, 82i32, false, DefenseExtras { bare_pob: true })
+
+    // Control: +15% armour applies to all ele -> 1,500 effective armour on fire/cold/light.
+    let ws_ele15 = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_ele15.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_ELE, 15.0)
+    let d_ele15 = compute_defense_for_ws_with(ws_ele15, 82i32, false, DefenseExtras { bare_pob: true })
+
+    // Cold 15% (node 33939): 1,500 effective armour against Cold only.
+    let ws_cold = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_cold.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_COLD, 15.0)
+    let d_cold = compute_defense_for_ws_with(ws_cold, 82i32, false, DefenseExtras { bare_pob: true })
+    assert std.f64.abs(d_cold.cold_max_hit - d_ele15.cold_max_hit) < 1e-6
+    assert d_cold.cold_max_hit > d_base.cold_max_hit
+    assert std.f64.abs(d_cold.fire_max_hit - d_base.fire_max_hit) < 1e-6
+    assert std.f64.abs(d_cold.light_max_hit - d_base.light_max_hit) < 1e-6
+    assert std.f64.abs(d_cold.chaos_max_hit - d_base.chaos_max_hit) < 1e-6
+    assert d_cold.total_ehp > d_base.total_ehp
+
+    // Lightning 15% (node 4442): 1,500 effective armour against Lightning only.
+    let ws_light = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_light.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_LIGHT, 15.0)
+    let d_light = compute_defense_for_ws_with(ws_light, 82i32, false, DefenseExtras { bare_pob: true })
+    assert std.f64.abs(d_light.light_max_hit - d_ele15.light_max_hit) < 1e-6
+    assert d_light.light_max_hit > d_base.light_max_hit
+    assert std.f64.abs(d_light.fire_max_hit - d_base.fire_max_hit) < 1e-6
+    assert std.f64.abs(d_light.cold_max_hit - d_base.cold_max_hit) < 1e-6
+    assert std.f64.abs(d_light.chaos_max_hit - d_base.chaos_max_hit) < 1e-6
+    assert d_light.total_ehp > d_base.total_ehp
+
+    // Fire 15%: 1,500 effective armour against Fire only.
+    let ws_fire = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_fire.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_FIRE, 15.0)
+    let d_fire = compute_defense_for_ws_with(ws_fire, 82i32, false, DefenseExtras { bare_pob: true })
+    assert std.f64.abs(d_fire.fire_max_hit - d_ele15.fire_max_hit) < 1e-6
+    assert d_fire.fire_max_hit > d_base.fire_max_hit
+    assert std.f64.abs(d_fire.cold_max_hit - d_base.cold_max_hit) < 1e-6
+    assert std.f64.abs(d_fire.light_max_hit - d_base.light_max_hit) < 1e-6
+    assert d_fire.total_ehp > d_base.total_ehp
+
+    // Chaos 20% (Path of the Renegade 51850): 2,000 effective armour against Chaos only.
+    let ws_chaos = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_chaos.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_CHAOS, 20.0)
+    let d_chaos = compute_defense_for_ws_with(ws_chaos, 82i32, false, DefenseExtras { bare_pob: true })
+    assert d_chaos.chaos_max_hit > d_base.chaos_max_hit
+    assert std.f64.abs(d_chaos.fire_max_hit - d_base.fire_max_hit) < 1e-6
+    assert std.f64.abs(d_chaos.cold_max_hit - d_base.cold_max_hit) < 1e-6
+    assert std.f64.abs(d_chaos.light_max_hit - d_base.light_max_hit) < 1e-6
+    assert d_chaos.total_ehp > d_base.total_ehp
+    // Verify exact 2,000 armour formula on Chaos hit (0% chaos res, 2000 life).
+    // At hit H = d_chaos.chaos_max_hit, armour DR rounded to nearest int % gives H*(1-DR) == 2000.
+    let ch_pct: f64 = std.f64.min(std.f64.floor(2000.0 / (2000.0 + d_chaos.chaos_max_hit * 10.0) * 100.0 + 0.5), 90.0)
+    assert std.f64.abs(d_chaos.chaos_max_hit * (1.0 - ch_pct / 100.0) - 2000.0) < 30.0
+
+    // Stacking with STAT_ARMOUR_TO_ELE = 20%: Cold gets 35% (3,500 armour), Fire gets 20% (2,000 armour).
+    let ws_ele35 = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_ele35.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_ELE, 35.0)
+    let d_ele35 = compute_defense_for_ws_with(ws_ele35, 82i32, false, DefenseExtras { bare_pob: true })
+    let ws_ele20 = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_ele20.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_ELE, 20.0)
+    let d_ele20 = compute_defense_for_ws_with(ws_ele20, 82i32, false, DefenseExtras { bare_pob: true })
+    let ws_stack = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_stack.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_ELE, 20.0)
+    ws_stack.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_COLD, 15.0)
+    let d_stack = compute_defense_for_ws_with(ws_stack, 82i32, false, DefenseExtras { bare_pob: true })
+    assert std.f64.abs(d_stack.cold_max_hit - d_ele35.cold_max_hit) < 1e-6
+    assert std.f64.abs(d_stack.fire_max_hit - d_ele20.fire_max_hit) < 1e-6
+
+    // Protect me from Harm: Evasion boosts phys armour only, NOT Cold/Chaos typed armour.
+    let ws_pmfh = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 5000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_pmfh.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_COLD, 15.0)
+    ws_pmfh.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_CHAOS, 20.0)
+    let d_pmfh = compute_defense_for_ws_with(ws_pmfh, 82i32, false, DefenseExtras { bare_pob: true, protect_me_from_harm: true })
+    assert std.f64.abs(d_pmfh.cold_max_hit - d_cold.cold_max_hit) < 1e-6
+    assert std.f64.abs(d_pmfh.chaos_max_hit - d_chaos.chaos_max_hit) < 1e-6
+
+    // Shifted hit (50% phys taken as cold) benefits from STAT_ARMOUR_TO_COLD.
+    let ws_sh_base = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 0.0, 75.0, 0.0, 75.0, 0.0, 0u64)
+    ws_sh_base.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_COLD, 50.0)
+    let ws_sh_cold = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 0.0, 75.0, 0.0, 75.0, 0.0, 0u64)
+    ws_sh_cold.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_COLD, 50.0)
+    ws_sh_cold.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_COLD, 30.0)
+    let d_sh_base = compute_defense_for_ws_with(ws_sh_base, 82i32, false, DefenseExtras { bare_pob: true })
+    let d_sh_cold = compute_defense_for_ws_with(ws_sh_cold, 82i32, false, DefenseExtras { bare_pob: true })
+    assert d_sh_cold.phys_max_hit > d_sh_base.phys_max_hit
+
+    // Doryani's Prototype + STAT_ARMOUR_TO_LIGHT boosts light_max_hit.
+    let ex_dp = DefenseExtras { bare_pob: true, has_doryanis_prototype: true }
+    let d_dp_base = compute_defense_for_ws_with(ws_base, 82i32, false, ex_dp)
+    let d_dp_light = compute_defense_for_ws_with(ws_light, 82i32, false, ex_dp)
+    assert d_dp_light.light_max_hit > d_dp_base.light_max_hit
+
+    // Goregirdle + 50% phys taken as chaos + STAT_ARMOUR_TO_CHAOS boosts phys_max_hit.
+    let ws_gg_base = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_gg_base.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS, 50.0)
+    let ws_gg_ch = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_gg_ch.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS, 50.0)
+    ws_gg_ch.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_CHAOS, 20.0)
+    let ex_gg = DefenseExtras { bare_pob: true, max_phys_dr_cap_pct: 50.0 }
+    let d_gg_base = compute_defense_for_ws_with(ws_gg_base, 82i32, false, ex_gg)
+    let d_gg_ch = compute_defense_for_ws_with(ws_gg_ch, 82i32, false, ex_gg)
+    assert d_gg_ch.phys_max_hit > d_gg_base.phys_max_hit
+}
+
+test "W28B-03 R24 Polish That Gear (44371) STAT_ARMOUR_TO_DEFLECT in both defense paths" {
+    // 10,000 Armour + 1,000 EV + ev_to_deflect = 8.0 (43431) + ar_to_deflect = 20.0 (44371)
+    // -> defl_rating = 80 + 2,000 = 2,080.
+    let ws_ptg = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 1000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_ptg.stats.set(sebbuild.poe_types.STAT_EV_TO_DEFLECT, 8.0)
+    ws_ptg.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT, 20.0)
+
+    let ws_ctrl = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 1000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ex_ctrl = DefenseExtras { bare_pob: false, flat_deflection_rating: 2080.0 }
+    let ex_ptg = DefenseExtras { bare_pob: false }
+
+    let d_ptg = compute_defense_for_ws_with(ws_ptg, 82i32, true, ex_ptg)
+    let d_ctrl = compute_defense_for_ws_with(ws_ctrl, 82i32, true, ex_ctrl)
+    assert std.f64.abs(d_ptg.phys_ehp - d_ctrl.phys_ehp) < 1e-9
+    assert std.f64.abs(d_ptg.ele_ehp - d_ctrl.ele_ehp) < 1e-9
+    assert std.f64.abs(d_ptg.chaos_ehp - d_ctrl.chaos_ehp) < 1e-9
+    assert std.f64.abs(d_ptg.total_ehp - d_ctrl.total_ehp) < 1e-9
+
+    // Verify bare (include_combat_mods=false) TotalEHP path also matches 2,080 rating exactly.
+    let ehp_bare_ptg: f64 = estimate_pob2_total_ehp_for_ws(ws_ptg, 82i32, true, DefenseExtras { bare_pob: true }, false)
+    let ehp_bare_ctrl: f64 = estimate_pob2_total_ehp_for_ws(ws_ctrl, 82i32, true, DefenseExtras { bare_pob: true, flat_deflection_rating: 2080.0 }, false)
+    assert std.f64.abs(ehp_bare_ptg - ehp_bare_ctrl) < 1e-9
+
+    // Verify EV-only baseline is strictly lower (proving Armour contribution is live).
+    let ws_ev_only = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 1000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_ev_only.stats.set(sebbuild.poe_types.STAT_EV_TO_DEFLECT, 8.0)
+    let d_ev_only = compute_defense_for_ws_with(ws_ev_only, 82i32, true, ex_ptg)
+    assert d_ptg.total_ehp > d_ev_only.total_ehp
+    assert d_ptg.phys_ehp > d_ev_only.phys_ehp
+
+    // Verify STAT_DEFLECT_RATING_INC scales armour-derived deflection rating too (2080 * 1.5 = 3120).
+    let ws_ptg_inc = make_test_ws_stats(2000.0, 0.0, 500.0, 10000.0, 1000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_ptg_inc.stats.set(sebbuild.poe_types.STAT_EV_TO_DEFLECT, 8.0)
+    ws_ptg_inc.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT, 20.0)
+    ws_ptg_inc.stats.set(sebbuild.poe_types.STAT_DEFLECT_RATING_INC, 50.0)
+    let ex_ctrl_inc = DefenseExtras { bare_pob: false, flat_deflection_rating: 3120.0 }
+    let d_ptg_inc = compute_defense_for_ws_with(ws_ptg_inc, 82i32, true, ex_ptg)
+    let d_ctrl_inc = compute_defense_for_ws_with(ws_ctrl, 82i32, true, ex_ctrl_inc)
+    assert std.f64.abs(d_ptg_inc.total_ehp - d_ctrl_inc.total_ehp) < 1e-9
+}
+
+test "W28B-03 R24 recoup speed accepts both STAT_RECOUP_SPEED_INC (562) and STAT_RECOUP_SPEED_PCT (563)" {
+    let ws_base = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_base.stats.set(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT, 8.0)
+
+    let ws_562 = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_562.stats.set(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT, 8.0)
+    ws_562.stats.set(sebbuild.poe_types.STAT_RECOUP_SPEED_INC, 25.0)
+
+    let ws_563 = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_563.stats.set(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT, 8.0)
+    ws_563.stats.set(sebbuild.poe_types.STAT_RECOUP_SPEED_PCT, 25.0)
+
+    let ws_both = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_both.stats.set(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT, 8.0)
+    ws_both.stats.set(sebbuild.poe_types.STAT_RECOUP_SPEED_INC, 25.0)
+    ws_both.stats.set(sebbuild.poe_types.STAT_RECOUP_SPEED_PCT, 15.0)
+
+    let ex = DefenseExtras { bare_pob: false }
+    let e_base: f64 = estimate_pob2_total_ehp_for_ws(ws_base, 82i32, false, ex, true)
+    let e_562: f64 = estimate_pob2_total_ehp_for_ws(ws_562, 82i32, false, ex, true)
+    let e_563: f64 = estimate_pob2_total_ehp_for_ws(ws_563, 82i32, false, ex, true)
+    let e_both: f64 = estimate_pob2_total_ehp_for_ws(ws_both, 82i32, false, ex, true)
+    let e_ctrl: f64 = estimate_pob2_total_ehp_for_ws(ws_base, 82i32, false, DefenseExtras { bare_pob: false, recoup_speed_inc: 40.0 }, true)
+
+    assert e_562 > e_base
+    assert std.f64.abs(e_562 - e_563) < 1e-9
+    assert std.f64.abs(e_both - e_ctrl) < 1e-9
+}
+
+test "W28B-03 R24 typed phys/ele life recoup (Taut Flesh 48774, Loose Flesh 13542)" {
+    let ws_base = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_base.stats.set(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT, 8.0)
+    ws_base.stats.set(sebbuild.poe_types.STAT_RECOUP_SPEED_INC, 25.0)
+
+    let ws_taut = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_taut.stats.set(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT, 8.0)
+    ws_taut.stats.set(sebbuild.poe_types.STAT_RECOUP_SPEED_INC, 25.0)
+    ws_taut.stats.set(sebbuild.poe_types.STAT_PHYS_LIFE_RECOUP_PCT, 20.0)
+
+    let ws_loose = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_loose.stats.set(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT, 8.0)
+    ws_loose.stats.set(sebbuild.poe_types.STAT_RECOUP_SPEED_INC, 25.0)
+    ws_loose.stats.set(sebbuild.poe_types.STAT_ELE_LIFE_RECOUP_PCT, 20.0)
+
+    let ws_both = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_both.stats.set(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT, 8.0)
+    ws_both.stats.set(sebbuild.poe_types.STAT_RECOUP_SPEED_INC, 25.0)
+    ws_both.stats.set(sebbuild.poe_types.STAT_PHYS_LIFE_RECOUP_PCT, 20.0)
+    ws_both.stats.set(sebbuild.poe_types.STAT_ELE_LIFE_RECOUP_PCT, 20.0)
+
+    let ex = DefenseExtras { bare_pob: false }
+    let e_base: f64 = estimate_pob2_total_ehp_for_ws(ws_base, 82i32, false, ex, true)
+    let e_taut: f64 = estimate_pob2_total_ehp_for_ws(ws_taut, 82i32, false, ex, true)
+    let e_loose: f64 = estimate_pob2_total_ehp_for_ws(ws_loose, 82i32, false, ex, true)
+    let e_both: f64 = estimate_pob2_total_ehp_for_ws(ws_both, 82i32, false, ex, true)
+
+    assert e_taut > e_base
+    assert e_loose > e_base
+    assert e_both > e_taut
+    assert e_both > e_loose
+
+    // CI ignores typed Life Recoup.
+    let ws_ci_base = make_test_ws_stats(2000.0, 2000.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, sebbuild.poe_types.KF_CI)
+    ws_ci_base.stats.set(sebbuild.poe_types.STAT_RECOUP_SPEED_INC, 25.0)
+    let ws_ci_both = make_test_ws_stats(2000.0, 2000.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, sebbuild.poe_types.KF_CI)
+    ws_ci_both.stats.set(sebbuild.poe_types.STAT_RECOUP_SPEED_INC, 25.0)
+    ws_ci_both.stats.set(sebbuild.poe_types.STAT_PHYS_LIFE_RECOUP_PCT, 20.0)
+    ws_ci_both.stats.set(sebbuild.poe_types.STAT_ELE_LIFE_RECOUP_PCT, 20.0)
+    let e_ci_base: f64 = estimate_pob2_total_ehp_for_ws(ws_ci_base, 82i32, false, ex, true)
+    let e_ci_both: f64 = estimate_pob2_total_ehp_for_ws(ws_ci_both, 82i32, false, ex, true)
+    assert std.f64.abs(e_ci_both - e_ci_base) < 1e-9
+}
