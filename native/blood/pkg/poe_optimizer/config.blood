@@ -129,6 +129,11 @@ pub fn restore_asc_choices(
 
 pub fn clone_sim_result(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.SimResult {
     let out = sebbuild.poe_opt_repairs.clone_sim_result(r)
+    out.spirit_total_ws1 = r.spirit_total_ws1
+    out.spirit_reserved_ws1 = r.spirit_reserved_ws1
+    out.spirit_total_ws2 = r.spirit_total_ws2
+    out.spirit_reserved_ws2 = r.spirit_reserved_ws2
+    out.has_ws_spirit = r.has_ws_spirit
     out.def_ws1.net_fire_res_pct = r.def_ws1.net_fire_res_pct
     out.def_ws1.net_cold_res_pct = r.def_ws1.net_cold_res_pct
     out.def_ws1.net_light_res_pct = r.def_ws1.net_light_res_pct
@@ -327,6 +332,108 @@ pub fn is_strictly_better_for_stage(
         }
     }
     cand.objective > best.objective + tol
+}
+
+/// True when BOTH Boss DPS AND Clear DPS drop below `ref * ratio` simultaneously.
+pub fn is_dual_dps_regression(
+    cand: sebbuild.poe_types.SimResult,
+    ref_boss: f64,
+    ref_clear: f64,
+    ratio: f64,
+) -> bool {
+    ref_boss > 0.0
+        && ref_clear > 0.0
+        && cand.boss_dps < ref_boss * ratio
+        && cand.clear_dps < ref_clear * ratio
+}
+
+/// Compute per-element resistance continuity penalty vs `prev_opt` for stage candidate
+/// comparisons WITHOUT mutating `sim.objective` (preserving `baseline_score` agreement
+/// with `poe_audit` optimality certification checks).
+pub fn ele_res_continuity_penalty_vs_prev(
+    r: sebbuild.poe_types.SimResult,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    stage: sebbuild.poe_types.StageSpec,
+) -> f64 {
+    if stage.stage_num <= 1i32 {
+        return 0.0
+    }
+    match prev_opt {
+        .Some(pr) => {
+            let prev_f = std.f64.min(pr.sim.def_ws1.net_fire_res_pct, pr.sim.def_ws2.net_fire_res_pct)
+            let prev_c = std.f64.min(pr.sim.def_ws1.net_cold_res_pct, pr.sim.def_ws2.net_cold_res_pct)
+            let prev_l = std.f64.min(pr.sim.def_ws1.net_light_res_pct, pr.sim.def_ws2.net_light_res_pct)
+            let cur_f = std.f64.min(r.def_ws1.net_fire_res_pct, r.def_ws2.net_fire_res_pct)
+            let cur_c = std.f64.min(r.def_ws1.net_cold_res_pct, r.def_ws2.net_cold_res_pct)
+            let cur_l = std.f64.min(r.def_ws1.net_light_res_pct, r.def_ws2.net_light_res_pct)
+            sebbuild.poe_sim_defense.ele_res_continuity_penalty(
+                cur_f, cur_c, cur_l, prev_f, prev_c, prev_l, stage.stage_num,
+            )
+        },
+        .None => 0.0,
+    }
+}
+
+/// Candidate comparison factoring in per-element resistance continuity vs `prev_opt`
+/// without modifying raw `sim.objective`.
+pub fn is_strictly_better_for_stage_with_prev(
+    cand_st: sebbuild.poe_types.BuildState,
+    cand: sebbuild.poe_types.SimResult,
+    best_st: sebbuild.poe_types.BuildState,
+    best: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    tol: f64,
+) -> bool {
+    if cand.legal && !best.legal {
+        return true
+    }
+    if !cand.legal && best.legal {
+        return false
+    }
+    let min_fun = stage.min_fun_criteria
+    if min_fun > 0i32 {
+        let cm = if cand.fun_criteria_met >= min_fun { min_fun } else { cand.fun_criteria_met }
+        let bm = if best.fun_criteria_met >= min_fun { min_fun } else { best.fun_criteria_met }
+        if cm != bm {
+            return cm > bm
+        }
+    }
+    let min_ch = stage.min_chaos_res_pct
+    if min_ch > 0.0 {
+        let c_raw = if is_ci_active(cand_st) { min_ch } else { min_net_chaos_res_pct(cand) }
+        let b_raw = if is_ci_active(best_st) { min_ch } else { min_net_chaos_res_pct(best) }
+        let c_ch = std.f64.min(min_ch, c_raw)
+        let b_ch = std.f64.min(min_ch, b_raw)
+        if c_ch > b_ch + 1e-4 {
+            return true
+        }
+        if b_ch > c_ch + 1e-4 {
+            return false
+        }
+    }
+    let min_iir = stage.min_item_rarity
+    if min_iir > 0.0 {
+        let iir_floor = std.f64.max(0.0, min_iir - 0.5)
+        let c_iir = std.f64.min(iir_floor, cand.item_rarity_pct)
+        let b_iir = std.f64.min(iir_floor, best.item_rarity_pct)
+        if c_iir > b_iir + 1e-4 {
+            return true
+        }
+        if b_iir > c_iir + 1e-4 {
+            return false
+        }
+    }
+    if !cand.legal && !best.legal {
+        let ce = cand.legality_errors.len()
+        let be = best.legality_errors.len()
+        if ce != be {
+            return ce < be
+        }
+    }
+    let c_pen = ele_res_continuity_penalty_vs_prev(cand, prev_opt, stage)
+    let b_pen = ele_res_continuity_penalty_vs_prev(best, prev_opt, stage)
+    (cand.objective - c_pen) > (best.objective - b_pen) + tol
 }
 
 pub fn reconcile_travel_attrs(st: sebbuild.poe_types.BuildState) -> (sebbuild.poe_types.BuildState, bool) {
@@ -724,6 +831,52 @@ pub fn is_ci_active(st: sebbuild.poe_types.BuildState) -> bool {
     }
     for n in st.ws1_nodes.view_of() {
         if n == sebbuild.poe_types.KS_CHAOS_INOCULATION { return true }
+    }
+    false
+}
+
+/// Detect Blood Magic via keystone `51749` (shared/ws/asc) or Blood Price / Blood Magic uniques.
+pub fn state_has_blood_magic(st: sebbuild.poe_types.BuildState) -> bool {
+    if is_node_in_slice(st.shared_nodes.view_of(), 51749i32)
+        || is_node_in_slice(st.ws1_nodes.view_of(), 51749i32)
+        || is_node_in_slice(st.ws2_nodes.view_of(), 51749i32)
+        || is_node_in_slice(st.ws3_nodes.view_of(), 51749i32)
+        || is_node_in_slice(st.asc_nodes.view_of(), 51749i32)
+    {
+        return true
+    }
+    for it in st.items.view_of() {
+        let nk = sebbuild.poe_types.norm_key(it.name)
+        if nk == "blood price" {
+            return true
+        }
+        for ul in it.unique_lines.view_of() {
+            let ulow = sebbuild.poe_opt_tree_rules.to_ascii_lower(ul)
+            if sebbuild.poe_opt_tree_rules.str_contains(ulow, "blood magic")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "spend life instead of mana")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+/// Detect whether any enabled skill uses grenades or crossbow ammunition.
+pub fn state_uses_grenade_or_ammo(
+    gems: sebbuild.poe_gems.GemDB,
+    st: sebbuild.poe_types.BuildState,
+) -> bool {
+    let _ = gems
+    for eq in st.skills.view_of() {
+        if !eq.enabled { continue }
+        let nlow = sebbuild.poe_opt_tree_rules.to_ascii_lower(eq.name)
+        if sebbuild.poe_opt_tree_rules.str_contains(nlow, "grenade")
+            || sebbuild.poe_opt_tree_rules.str_contains(nlow, "ammunition")
+            || sebbuild.poe_opt_tree_rules.str_contains(nlow, "ammo")
+        {
+            return true
+        }
     }
     false
 }
@@ -1951,6 +2104,8 @@ pub fn build_dead_arch_flags_for_state(
     flags.has_poison = false
     flags.has_fragment = false
     flags.has_shield = false
+    flags.has_trap_mine = false
+    flags.has_grenade = false
     let has_ready_stance_src = for eq_rs in state.skills.view_of() {
         if !eq_rs.enabled { continue }
         let rs_k = sebbuild.poe_types.norm_key(eq_rs.name)
@@ -2032,6 +2187,16 @@ pub fn build_dead_arch_flags_for_state(
         }
         if is_fragment_skill_key(eq_k) {
             flags.has_fragment = true
+        }
+        if (sebbuild.poe_opt_tree_rules.str_contains(eq_k, "trap")
+            || sebbuild.poe_opt_tree_rules.str_contains(eq_k, "mine")
+            || sebbuild.poe_opt_tree_rules.str_contains(eq_k, "hazard"))
+            && !sebbuild.poe_opt_tree_rules.str_contains(eq_k, "determine")
+        {
+            flags.has_trap_mine = true
+        }
+        if sebbuild.poe_opt_tree_rules.str_contains(eq_k, "grenade") {
+            flags.has_grenade = true
         }
         for sup_name in eq.supports.view_of() {
             let supk = sebbuild.poe_types.norm_key(sup_name)

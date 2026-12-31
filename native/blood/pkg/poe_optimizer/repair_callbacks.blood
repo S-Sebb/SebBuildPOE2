@@ -919,6 +919,8 @@ pub fn build_flat_cd_body_candidates(
             ci_es_mode: ci_on,
             es_hybrid_mode: false,
             chaos_mana_leech_active: false,
+            blood_magic_active: state_has_blood_magic(state),
+            uses_grenade_or_ammo: state_uses_grenade_or_ammo(world.gems, state),
         }
         let items = sebbuild.poe_opt_gear_assembly.assemble_stage_items(
             world.catalog, world.items, world.uniques, world.economy, spec, stage, params,
@@ -1579,6 +1581,10 @@ pub fn run_iir_fallback_upgrade_pass(
                     let r_c = eval_state(world, spec, stage, trial)
                     evals = evals + 1u64
                     if r_c.item_rarity_pct <= cur_res.item_rarity_pct + 0.5 { continue }
+                    // Never gut BOTH Boss and Clear DPS by >15% in rarity repair.
+                    if is_dual_dps_regression(r_c, cur_res.boss_dps, cur_res.clear_dps, 0.85) {
+                        continue
+                    }
                     // Never introduce a spirit deficit.
                     if cur_res.spirit_reserved <= cur_res.spirit_total + 1e-3 && r_c.spirit_reserved > r_c.spirit_total + 1e-3 {
                         continue
@@ -1704,6 +1710,10 @@ pub fn run_iir_fallback_upgrade_pass(
                     }
                 }
                 if r_c.item_rarity_pct <= cur_res.item_rarity_pct + 0.5 { continue }
+                // Never gut BOTH Boss and Clear DPS by >15% in rarity socketable repair.
+                if is_dual_dps_regression(r_c, cur_res.boss_dps, cur_res.clear_dps, 0.85) {
+                    continue
+                }
                 if cur_res.spirit_reserved <= cur_res.spirit_total + 1e-3 && r_c.spirit_reserved > r_c.spirit_total + 1e-3 {
                     continue
                 }

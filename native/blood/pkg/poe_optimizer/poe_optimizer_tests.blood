@@ -3227,11 +3227,11 @@ test "W24C-02: asc_truncated does not skip Phase 7 primary skill replacement pro
         }
         let res0 = eval_state(world, spec, late, st0)
         let t0 = std.time.Timer.start()
-        let (_st1, _res1, complete, _ev1, checked, _imp) = run_discrete_polish_sweep(
+        let (_st1, _res1, complete, _ev1, checked, _imp) = run_discrete_polish_sweep_ex(
             world, asc_meta, bundle, kw_table, ci_incompat, ci_idx,
-            spec, late, .None, t0, 15000u64, st0, res0,
+            spec, late, .None, t0, 15000u64, true, st0, res0,
         )
-        // Even with asc_truncated=true, Phase 7 must proceed into primary-skill probes (checked > subs.len()).
+        // Even with asc_truncated=true (fast mode cap=8), Phase 7 must proceed into primary-skill probes (checked > subs.len()).
         assert checked.to_u64() > subs.len()
         // Combined truncation flag prevents falsely marking audit complete.
         assert !complete
@@ -3703,5 +3703,211 @@ test "W25B-04: try_two_leaf_release_refill releases 2 leaves and fills hygiene-c
                 }
             }
         }
+    }
+}
+
+test "W26C-02: clone_sim_result preserves per-WS Spirit fields" {
+    let base = make_test_stage_result(8i32, "Mid", 10.0).sim
+    base.spirit_total = 150.0
+    base.spirit_reserved = 120.0
+    base.spirit_total_ws1 = 150.0
+    base.spirit_reserved_ws1 = 110.0
+    base.spirit_total_ws2 = 100.0
+    base.spirit_reserved_ws2 = 95.0
+    base.has_ws_spirit = true
+    let cp = clone_sim_result(base)
+    assert cp.has_ws_spirit
+    assert std.f64.abs(cp.spirit_total_ws1 - 150.0) < 1e-9
+    assert std.f64.abs(cp.spirit_reserved_ws1 - 110.0) < 1e-9
+    assert std.f64.abs(cp.spirit_total_ws2 - 100.0) < 1e-9
+    assert std.f64.abs(cp.spirit_reserved_ws2 - 95.0) < 1e-9
+}
+
+test "W26C-02: underfilled 1-drop+2-add surfaces Rapid Attacks II alongside Brutality I" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let ra1 = match sebbuild.poe_gems.get_support_by_name(world.gems, "Rapid Attacks I") {
+            .Some(id) => id,
+            .None => { assert false; return },
+        }
+        let ra2 = match sebbuild.poe_gems.get_support_by_name(world.gems, "Rapid Attacks II") {
+            .Some(id) => id,
+            .None => { assert false; return },
+        }
+        let brut1 = match sebbuild.poe_gems.get_support_by_name(world.gems, "Brutality I") {
+            .Some(id) => id,
+            .None => { assert false; return },
+        }
+        let host_id = 0u16
+        let found_host = false
+        for sk in world.gems.skills.view_of() {
+            if sk.is_attack
+                && sebbuild.poe_gems.validate_support_group(world.gems, sk.id, [ra1]).ok
+                && sebbuild.poe_gems.validate_support_group(world.gems, sk.id, [ra2, brut1]).ok
+            {
+                host_id = sk.id
+                found_host = true
+                break
+            }
+        }
+        assert found_host
+        // Rapid Attacks I + II conflict on single-add.
+        assert !sebbuild.poe_gems.validate_support_group(world.gems, host_id, [ra1, ra2]).ok
+        let init_ids: [u16; 1] = [ra1]
+        let empty_base: [u16; 0] = []
+        let pool: [u16; 3] = [ra1, ra2, brut1]
+        let fam_upgs = collect_underfilled_family_upgrade_ids(
+            world.gems, host_id, init_ids, ra1, empty_base, pool,
+        )
+        let has_ra2 = for fid in fam_upgs.view_of() {
+            if fid == ra2 { break true }
+        } else {
+            false
+        }
+        assert has_ra2
+        // Combined 1-drop + 2-add payload (Rapid Attacks II + Brutality I) validates legally.
+        assert sebbuild.poe_gems.validate_support_group(world.gems, host_id, [ra2, brut1]).ok
+    }
+}
+
+test "W26C-02: post-repair support improvement invalidates passive/discrete/2swap audits" {
+    // Start with passive already clean, then support sweep finds an improvement.
+    let (p1, s1, d1, s21, set1, rst1) = apply_post_repair_sweep_outcome(
+        0i32, false, true, false, false, false, false, false,
+    )
+    assert p1 && !s1 && !d1 && !s21 && !set1 && !rst1
+
+    let (p2, s2, d2, s22, set2, rst2) = apply_post_repair_sweep_outcome(
+        1i32, true, true, p1, s1, d1, s21, set1,
+    )
+    // No stale passive_audit_ok allowed after support mutation.
+    assert !p2 && !s2 && !d2 && !s22 && !set2 && rst2
+
+    // Full clean convergence across all 4 sweeps yields all true.
+    let (p3, s3, d3, s23, set3, _) = apply_post_repair_sweep_outcome(0i32, false, true, p2, s2, d2, s22, set2)
+    let (p4, s4, d4, s24, set4, _) = apply_post_repair_sweep_outcome(1i32, false, true, p3, s3, d3, s23, set3)
+    let (p5, s5, d5, s25, set5, _) = apply_post_repair_sweep_outcome(2i32, false, true, p4, s4, d4, s24, set4)
+    let (p6, s6, d6, s26, set6, _) = apply_post_repair_sweep_outcome(3i32, false, true, p5, s5, d5, s25, set5)
+    assert p6 && s6 && d6 && s26 && set6
+    assert compute_is_provably_local_optimum(p6, s6, d6, s26, false)
+
+    // Timed-out discrete sweep leaves discrete_audit_ok = false (never falsely true).
+    let (_p7, _s7, d7, _s27, _set7, rst7) = apply_post_repair_sweep_outcome(2i32, false, false, p4, s4, false, false, false)
+    assert !d7 && !rst7
+    assert !compute_is_provably_local_optimum(p4, s4, d7, true, false)
+}
+
+test "W26C-02: discrete/2swap certification logic and Augmented Flesh skill_slots_max" {
+    assert is_discrete_audit_complete(false, false, false, 12i32)
+    assert !is_discrete_audit_complete(true, false, false, 12i32)
+    assert !is_discrete_audit_complete(false, true, false, 12i32)
+    assert !is_discrete_audit_complete(false, false, true, 12i32)
+    assert compute_is_provably_local_optimum(true, true, true, true, false)
+    assert !compute_is_provably_local_optimum(true, true, true, false, false)
+    assert !compute_is_provably_local_optimum(true, true, true, true, true)
+
+    let st = make_test_stage_result(9i32, "Late", 10.0).state
+    assert skill_slots_max_for_state(st) == 9i32
+    st.shared_nodes.push(17696i32)
+    assert skill_slots_max_for_state(st) == 11i32
+    st.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Test Amulet", base_name: "Jade Amulet",
+        anoint_node: 17696i32, anoint_name: "Augmented Flesh",
+    })
+    // Counted once even when both allocated and anointed.
+    assert skill_slots_max_for_state(st) == 11i32
+    st.shared_nodes = []
+    assert skill_slots_max_for_state(st) == 11i32
+    st.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Rare, name: "Test Unset", base_name: "Unset Ring",
+    })
+    assert skill_slots_max_for_state(st) == 12i32
+}
+
+test "W26C-02: dual Boss+Clear DPS regression guard and ele-res continuity scoring" {
+    let prev = make_test_stage_result(9i32, "Late", 10.0)
+    prev.sim.boss_dps = 100000.0
+    prev.sim.clear_dps = 80000.0
+    prev.sim.def_ws1.net_cold_res_pct = 35.0
+    prev.sim.def_ws2.net_cold_res_pct = 35.0
+    prev.sim.def_ws1.net_fire_res_pct = 74.0
+    prev.sim.def_ws2.net_fire_res_pct = 74.0
+    prev.sim.def_ws1.net_light_res_pct = 74.0
+    prev.sim.def_ws2.net_light_res_pct = 74.0
+
+    // Chayula Chase-like -30% drop on BOTH Boss and Clear DPS triggers guard.
+    let bad = make_test_stage_result(10i32, "Chase", 10.0).sim
+    bad.boss_dps = 70000.0
+    bad.clear_dps = 56000.0
+    assert is_dual_dps_regression(bad, prev.sim.boss_dps, prev.sim.clear_dps, 0.99)
+    assert is_dual_dps_regression(bad, prev.sim.boss_dps, prev.sim.clear_dps, 0.85)
+
+    // Improving one metric while slightly dipping the other is NOT a dual regression.
+    let mixed = make_test_stage_result(10i32, "Chase", 10.0).sim
+    mixed.boss_dps = 105000.0
+    mixed.clear_dps = 75000.0
+    assert !is_dual_dps_regression(mixed, prev.sim.boss_dps, prev.sim.clear_dps, 0.99)
+
+    // Campaign ele-res continuity favors keeping Cold 35% over collapsing 35% -> 14% at equal raw objective.
+    let act2 = sebbuild.poe_types.StageSpec {
+        stage_num: 2i32, name: "Act 2", tier: .Campaign, char_lv: 20i32,
+        passive_budget: 25i32, asc_pts: 0i32, ilvl_cap: 20i32,
+        max_support_tier: 1i32, allow_lineage: false, max_links: 3i32,
+        budget_cap_div: .None, require_ele_res_cap: false, min_pob_ehp: 0.0,
+        max_respec_from_prev: .None,
+    }
+    let keep = make_test_stage_result(2i32, "Act 2", 5.0)
+    keep.sim.def_ws1.net_cold_res_pct = 35.0
+    keep.sim.def_ws2.net_cold_res_pct = 35.0
+    keep.sim.def_ws1.net_fire_res_pct = 74.0
+    keep.sim.def_ws2.net_fire_res_pct = 74.0
+    keep.sim.def_ws1.net_light_res_pct = 74.0
+    keep.sim.def_ws2.net_light_res_pct = 74.0
+    let drop = make_test_stage_result(2i32, "Act 2", 5.01)
+    drop.sim.def_ws1.net_cold_res_pct = 14.0
+    drop.sim.def_ws2.net_cold_res_pct = 14.0
+    drop.sim.def_ws1.net_fire_res_pct = 74.0
+    drop.sim.def_ws2.net_fire_res_pct = 74.0
+    drop.sim.def_ws1.net_light_res_pct = 74.0
+    drop.sim.def_ws2.net_light_res_pct = 74.0
+    assert ele_res_continuity_penalty_vs_prev(drop.sim, .Some(prev.clone()), act2) > 0.05
+    assert std.f64.abs(ele_res_continuity_penalty_vs_prev(keep.sim, .Some(prev.clone()), act2)) < 1e-12
+    assert is_strictly_better_for_stage_with_prev(keep.state, keep.sim, drop.state, drop.sim, act2, .Some(prev), 1e-7)
+    // Raw sim.objective stays completely untouched.
+    assert std.f64.abs(keep.sim.objective - 5.0) < 1e-12
+}
+
+test "W26C-02: blood_magic, grenade/ammo, and has_trap_mine detection" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let st = make_test_stage_result(9i32, "Late", 10.0).state
+        assert !state_has_blood_magic(st)
+        assert !state_uses_grenade_or_ammo(world.gems, st)
+        assert !build_dead_arch_flags_for_state(world, spec, st).has_trap_mine
+
+        st.shared_nodes.push(51749i32)
+        assert state_has_blood_magic(st)
+        st.shared_nodes = []
+        st.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Helmet, rarity: .Unique, name: "Blood Price", base_name: "Greathelm",
+        })
+        assert state_has_blood_magic(st)
+
+        st.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Explosive Grenade", role: "primary_clear", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        assert state_uses_grenade_or_ammo(world.gems, st)
+        assert build_dead_arch_flags_for_state(world, spec, st).has_grenade
+
+        st.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Cluster Trap", role: "utility", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        assert build_dead_arch_flags_for_state(world, spec, st).has_trap_mine
     }
 }
