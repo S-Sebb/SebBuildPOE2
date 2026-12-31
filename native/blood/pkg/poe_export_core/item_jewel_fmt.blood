@@ -633,7 +633,33 @@ pub fn time_lost_radius_lines(ring_name: str, mod_keys: [str]) -> Vec<str> {
     out
 }
 
+fn clamp_jewel_ilvl(ilvl: i32) -> i32 {
+    if ilvl <= 0i32 {
+        80i32
+    } else if ilvl > 82i32 {
+        82i32
+    } else {
+        ilvl
+    }
+}
+
+fn format_jewel_ilvl_line(ilvl: i32) -> str {
+    let eff = clamp_jewel_ilvl(ilvl)
+    let ibuf = std.bytes.Bytes.with_capacity(20u64)
+    ibuf.push_str("Item Level: ")
+    ibuf.push_i64(eff.to_i64())
+    ibuf.to_str() ?? "Item Level: 80"
+}
+
 pub fn format_pob2_jewel(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix: str) -> str {
+    format_pob2_jewel_inner(jewel, rare_name_prefix, 80i32)
+}
+
+pub fn format_pob2_jewel_with_ilvl(jewel: sebbuild.poe_types.JewelRecord, ilvl: i32) -> str {
+    format_pob2_jewel_inner(jewel, "Rare", ilvl)
+}
+
+fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix: str, ilvl: i32) -> str {
     let imps = Vec.new<str>()
     if !jewel.corrupt_implicit_key.is_empty() {
         imps.push(format_corrupt_implicit_line(jewel.corrupt_implicit_key, jewel.corrupt_implicit_val))
@@ -921,7 +947,7 @@ pub fn format_pob2_jewel(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix
             lines.push(if is_magic { "Rarity: MAGIC" } else { "Rarity: RARE" })
             lines.push("${rare_name_prefix} ${base}")
             lines.push(base)
-            lines.push("Item Level: 80")
+            lines.push(format_jewel_ilvl_line(ilvl))
             push_imps_section(mut lines, imps.view_of())
             for i in 0u64..mcount {
                 let k = jewel.mod_keys[i].clone()

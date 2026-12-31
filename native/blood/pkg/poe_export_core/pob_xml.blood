@@ -26,6 +26,8 @@ pub struct PobSkillSpec {
     pub rank_role: i32 = 1i32, // 0 = preferred role, 1 = other
     pub rank_dps: f64 = 0.0,
     pub is_attack: bool = true,
+    pub source: str = "",
+    pub slot: str = "",
 }
 
 pub struct PobItemEntry {
@@ -66,6 +68,7 @@ pub struct PobStageSpec {
     pub is_campaign: bool = false,
     pub resistance_penalty: i32 = -60i32,
     pub campaign_act_cap: i32 = 6i32,
+    pub stage_ilvl_cap: i32 = 80i32,
 }
 
 pub struct PobStatEntry {
@@ -525,6 +528,12 @@ pub fn build_pob2_xml_with_weapon_sets(
             push_attr_bool(mut out, "enabled", sk.enabled)
             push_attr(mut out, "mainActiveSkill", "1")
             push_attr(mut out, "label", if sk.label.is_empty() { sk.name } else { sk.label })
+            if !sk.source.is_empty() {
+                push_attr(mut out, "source", sk.source)
+            }
+            if !sk.slot.is_empty() {
+                push_attr(mut out, "slot", sk.slot)
+            }
             // Strict lowercase set1="true|false" set2="true|false"
             for wi in 1i32..(num_ws + 1i32) {
                 let is_set = (eff_mask & (1u8 << (wi - 1i32).to_u8())) != 0u8
@@ -589,7 +598,7 @@ pub fn build_pob2_xml_with_weapon_sets(
 
         let smap = Vec.new<(i32, i32)>()
         for jw in st.jewels {
-            let jtext = format_pob2_jewel(jw, "Rare")
+            let jtext = format_pob2_jewel_with_ilvl(jw, st.stage_ilvl_cap)
             out.push_str("    <Item")
             push_attr_i64(mut out, "id", item_id.to_i64())
             out.push_str(">\n")

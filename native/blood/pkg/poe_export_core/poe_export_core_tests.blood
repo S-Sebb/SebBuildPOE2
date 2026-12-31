@@ -1058,3 +1058,86 @@ test "W16A-10: format_unified_pob_item honors implicit_lines_override and socket
     assert txt2.contains("Sockets: S S S\n")
     assert txt2.contains("Implicits: 1\n+12% to Armour")
 }
+
+test "W17A-14: stage jewel ilvl and granted skill source/slot attributes" {
+    let rare_jw = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 2491i32,
+        name: "Emerald",
+        base_name: "Emerald",
+        mod_keys: ["attack_speed"],
+        mod_vals: [4.0],
+    }
+    let j53 = format_pob2_jewel_with_ilvl(rare_jw, 53i32)
+    assert j53.contains("Rarity: RARE\nRare Emerald\nEmerald\nItem Level: 53\n")
+    let j_default = format_pob2_jewel(rare_jw, "Rare")
+    assert j_default.contains("Item Level: 80\n")
+    let j_zero = format_pob2_jewel_with_ilvl(rare_jw, 0i32)
+    assert j_zero.contains("Item Level: 80\n")
+    let j_high = format_pob2_jewel_with_ilvl(rare_jw, 99i32)
+    assert j_high.contains("Item Level: 82\n")
+
+    let st = PobStageSpec {
+        title: "Stage 04 Act 4 Lv55",
+        char_level: 55i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32, 2491i32],
+        jewels: [rare_jw],
+        stage_num: 4i32,
+        is_campaign: true,
+        stage_ilvl_cap: 53i32,
+        skills: [
+            PobSkillSpec {
+                name: "Into the Breach",
+                gem_id: "Metadata/Items/Gems/SkillGemIntoTheBreach",
+                level: 14i32,
+                quality: 0i32,
+                source: "Tree:50098",
+                slot: "Weapon 1",
+            },
+            PobSkillSpec {
+                name: "Tempest Flurry",
+                gem_id: "Metadata/Items/Gems/SkillGemTempestFlurry",
+                level: 14i32,
+                quality: 0i32,
+            },
+        ],
+    }
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+    }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st], opts) else {
+        assert false
+        return ()
+    }
+    assert xml.contains("Item Level: 53\n")
+    assert xml.contains("source=\"Tree:50098\"")
+    assert xml.contains("slot=\"Weapon 1\"")
+    assert xml.contains("label=\"Into the Breach\" source=\"Tree:50098\" slot=\"Weapon 1\"")
+    assert xml.contains("label=\"Tempest Flurry\" set1=\"true\" set2=\"true\"")
+
+    // Special XML characters in source/slot are escaped
+    let st_esc = PobStageSpec {
+        title: "Escaped Source",
+        char_level: 70i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Granted",
+                gem_id: "Meta/Granted",
+                source: "Item:A&\"B\"",
+                slot: "Weapon <1>",
+            },
+        ],
+    }
+    let .Ok(xml_esc) = build_pob2_xml_with_weapon_sets([st_esc], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_esc.contains("source=\"Item:A&amp;&quot;B&quot;\"")
+    assert xml_esc.contains("slot=\"Weapon &lt;1&gt;\"")
+}
