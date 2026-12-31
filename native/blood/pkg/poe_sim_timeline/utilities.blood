@@ -51,6 +51,114 @@ pub fn push_wither_stack(mut st: TimelineState, expiry_t: f64) {
 }
 
 // ---------------------------------------------------------------------------
+// Jagged Edge extraction shard tracking (Jagged_Edge.txt:34-75, 8s, max min(21, lv+1))
+// ---------------------------------------------------------------------------
+pub fn prune_jagged_shards(mut st: TimelineState, now_t: f64) {
+    let w: i32 = 0i32
+    let n: i32 = st.je_shards_len
+    for i in 0i32..n {
+        let ex: f64 = st.je_shards_exp[i.to_u64()]
+        if ex > now_t + 1e-9 {
+            st.je_shards_exp[w.to_u64()] = ex
+            w = w + 1i32
+        }
+    }
+    st.je_shards_len = w
+}
+
+pub fn count_active_jagged_shards(st: TimelineState, now_t: f64) -> i32 {
+    let c: i32 = 0i32
+    let n: i32 = st.je_shards_len
+    for i in 0i32..n {
+        if st.je_shards_exp[i.to_u64()] > now_t + 1e-9 {
+            c = c + 1i32
+        }
+    }
+    if c > 21i32 { 21i32 } else { c }
+}
+
+pub fn push_jagged_shard(mut st: TimelineState, expiry_t: f64, max_shards: i32) {
+    let cap: i32 = std.num.clamp(max_shards, 1i32, 21i32)
+    if st.je_shards_len >= cap {
+        let w: i32 = 0i32
+        for i in 1i32..st.je_shards_len {
+            st.je_shards_exp[w.to_u64()] = st.je_shards_exp[i.to_u64()]
+            w = w + 1i32
+        }
+        let put_idx: i32 = if cap - 1i32 < w { cap - 1i32 } else { w }
+        st.je_shards_exp[put_idx.to_u64()] = expiry_t
+        st.je_shards_len = put_idx + 1i32
+    } else {
+        st.je_shards_exp[st.je_shards_len.to_u64()] = expiry_t
+        st.je_shards_len = st.je_shards_len + 1i32
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Remnant Resonance collection & activation delay tracking
+// ---------------------------------------------------------------------------
+pub fn record_remnant_collected(mut st: TimelineState, t: f64) {
+    if st.remnant_collected_len >= 16i32 {
+        for i in 1i32..16i32 {
+            st.remnant_collected_t[(i - 1i32).to_u64()] = st.remnant_collected_t[i.to_u64()]
+        }
+        st.remnant_collected_t[15u64] = t
+        st.remnant_collected_len = 16i32
+    } else {
+        st.remnant_collected_t[st.remnant_collected_len.to_u64()] = t
+        st.remnant_collected_len = st.remnant_collected_len + 1i32
+    }
+}
+
+pub fn compute_remnant_effect_mult(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
+    if cfg.remnant_inc_effect_pct <= 0.0 {
+        return 1.0
+    }
+    if cfg.remnant_delay_s <= 0.0 {
+        return 1.0 + cfg.remnant_inc_effect_pct / 100.0
+    }
+    let n: i32 = st.remnant_collected_len
+    for i in 0i32..n {
+        let ct: f64 = st.remnant_collected_t[i.to_u64()]
+        if t >= ct + cfg.remnant_delay_s - 1e-9 {
+            return 1.0 + cfg.remnant_inc_effect_pct / 100.0
+        }
+    }
+    1.0
+}
+
+// ---------------------------------------------------------------------------
+// Atziri's Impatience resource loss helper (Atziris_Impatience.txt:46-48)
+// ---------------------------------------------------------------------------
+priv fn apply_atziri_loss(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    loss_pct: f64,
+) {
+    if loss_pct <= 0.0 {
+        return
+    }
+    let frac: f64 = std.f64.clamp(loss_pct / 100.0, 0.0, 1.0)
+    let life_loss: f64 = std.f64.max(0.0, cfg.max_life) * frac
+    let mana_loss: f64 = if cfg.blood_magic { 0.0 } else { std.f64.max(0.0, cfg.max_mana) * frac }
+    let es_loss: f64 = std.f64.max(0.0, cfg.max_es) * frac
+    if life_loss > 0.0 {
+        session.spend_self_dmg(st.t, life_loss)
+    }
+    if mana_loss > 0.0 {
+        session.spend(st.t, mana_loss, 0.0, false)
+    }
+    if es_loss > 0.0 {
+        st.es_cost_total = st.es_cost_total + es_loss
+        if st.es_pool_rem < es_loss - 1e-9 {
+            st.es_cost_failed = true
+        }
+        st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - es_loss)
+    }
+}
+
+// ---------------------------------------------------------------------------
 // W19 FIX: Probability-weighted recent crit tracking for Grim Bargain
 // ---------------------------------------------------------------------------
 pub fn record_crit_prob_event(
@@ -317,6 +425,8 @@ priv fn finish_utility_cast_session(
     } else {
         st.stationary_s = st.stationary_s + step
     }
+    st.stoicism_s = st.stoicism_s + step
+    st.stoicism_t = st.stoicism_s
     advance_darkness_and_shades(mut st, cfg, step)
     st.t = st.t + step
     session.advance(st.t, st.rage, cfg.base_kill_degen_s)
@@ -392,27 +502,30 @@ pub fn step_utility_casts_session(
     // and player has 0 Frenzy Charges (`Rending_Dash.txt`: Sword Melee AoE Travel attack with
     // Culling Strike — Normal <=35%, Magic <=20% checked before hit per `Keywords.txt:214-217`,
     // granting 1 Frenzy Charge per Normal/Magic enemy killed).
+    let eff_rd_dmg: f64 = if st.util.rd_own_hit_dmg > 0.0 { st.util.rd_own_hit_dmg } else { st.util.rd_hit_dmg }
+    let eff_rd_atk_s: f64 = if st.util.rd_own_attack_time_s > 0.0 { st.util.rd_own_attack_time_s } else { st.util.rd_atk_time_s }
+    let eff_rd_mana: f64 = if st.util.rd_own_hit_dmg > 0.0 { st.util.rd_own_mana_cost } else { st.util.rd_mana_cost }
     if !is_boss
         && st.util.has_rd_sword
-        && st.util.rd_hit_dmg > 0.0
+        && eff_rd_dmg > 0.0
         && st.util.primary_req_fc > 0i32
         && st.frenzy < st.util.primary_req_fc
         && t >= st.util.next_rd_frenzy_t - 1e-9
     {
-        let rd_dt: f64 = std.f64.max(0.20, st.util.rd_atk_time_s)
+        let rd_dt: f64 = std.f64.max(0.20, eff_rd_atk_s)
         let cull_frac: f64 = if st.scenario.is_expedition() { 0.20 } else { 0.35 }
         let culled: bool = cfg.monster_base_life > 0.0 && st.mob_hp <= cull_frac * cfg.monster_base_life
         let dealt: f64 = if culled {
-            std.f64.max(st.util.rd_hit_dmg, st.mob_hp)
+            std.f64.max(eff_rd_dmg, st.mob_hp)
         } else {
-            st.util.rd_hit_dmg
+            eff_rd_dmg
         }
         st.total_direct_dmg = st.total_direct_dmg + dealt
         st.mob_hp = st.mob_hp - dealt
         let killed: bool = culled || st.mob_hp <= 0.0
         if killed {
             st.packs_killed = st.packs_killed + 1i32
-            st.mob_hp = cfg.monster_base_life
+            st.mob_hp = std.f64.max(1.0, cfg.pack_hp)
             st.mob_bl = 0.0
             st.mob_decay = 0.0
             let t_death: f64 = std.f64.min(cfg.dur_s, t + rd_dt)
@@ -421,16 +534,20 @@ pub fn step_utility_casts_session(
             let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
         }
         st.util.next_rd_frenzy_t = t + std.f64.max(rd_dt, st.util.rd_cd_s)
+        apply_atziri_loss(mut st, cfg, mut session, st.util.rd_atziri_loss_pct)
         let _ = finish_utility_cast_session(
             mut st,
             cfg,
             mut session,
             rd_dt,
-            st.util.rd_mana_cost,
+            eff_rd_mana,
             0.0,
             false,
             false,
         )
+        // Rending Dash is a Travel skill: resets Stoicism timer.
+        st.stoicism_s = 0.0
+        st.stoicism_t = 0.0
         if killed {
             st.stationary_s = 0.0
         }
@@ -463,6 +580,7 @@ pub fn step_utility_casts_session(
                 }
                 st.meta_energy = std.f64.max(st.coc_energy, st.coea_energy)
                 session.spend(t, st.util.curses[cu].mana_cost, 0.0, false)
+                apply_atziri_loss(mut st, cfg, mut session, st.util.curse_atziri_loss_pct)
                 st.activated_mask = st.activated_mask | ACT_CURSE
                 record_recent_ele_skill(mut st, st.util.curses[cu].ele_mask, t)
                 let af: f64 = t + st.util.curses[cu].delay_s
@@ -480,6 +598,7 @@ pub fn step_utility_casts_session(
             let dly: f64 = st.util.curses[cu].delay_s
             let dur: f64 = st.util.curses[cu].dur_s
             let em: u8 = st.util.curses[cu].ele_mask
+            apply_atziri_loss(mut st, cfg, mut session, st.util.curse_atziri_loss_pct)
             let _ = finish_utility_cast_session(mut st, cfg, mut session, cast_s, mana, 0.0, false, false)
             st.activated_mask = st.activated_mask | ACT_CURSE
             record_recent_ele_skill(mut st, em, st.t)
@@ -513,6 +632,7 @@ pub fn step_utility_casts_session(
                 }
                 st.meta_energy = std.f64.max(st.coc_energy, st.coea_energy)
                 session.spend(t, st.util.am_mana, 0.0, false)
+                apply_atziri_loss(mut st, cfg, mut session, st.util.mark_atziri_loss_pct)
                 st.activated_mask = st.activated_mask | ACT_AMARK
                 st.util.active_mark = .AssassinsMark
                 st.util.am_marked_until = t + st.util.am_dur_s
@@ -525,6 +645,7 @@ pub fn step_utility_casts_session(
                 st.util.next_amark_t = t + st.util.am_cd_s
             }
         } else {
+            apply_atziri_loss(mut st, cfg, mut session, st.util.mark_atziri_loss_pct)
             let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.am_cast_s, st.util.am_mana, 0.0, false, false)
             st.activated_mask = st.activated_mask | ACT_AMARK
             st.util.active_mark = .AssassinsMark
@@ -553,22 +674,26 @@ pub fn step_utility_casts_session(
         return true
     }
 
-    // 5. Shroud (spawns Shade, Ambush pending, Darkness gain).
+    // 5. Shroud (spawns Shade, Ambush pending, Darkness gain strictly with Conceal).
     if st.util.has_shroud && t >= st.util.next_shroud_t - 1e-9 && !st.util.eclipse_active {
         let sh_dt: f64 = std.f64.max(0.15, st.util.shroud_atk_time_s)
+        apply_atziri_loss(mut st, cfg, mut session, st.util.shroud_atziri_loss_pct)
         let _ = finish_utility_cast_session(mut st, cfg, mut session, sh_dt, st.util.shroud_mana, 0.0, false, false)
+        // Shroud is a Travel skill: resets Stoicism timer.
+        st.stoicism_s = 0.0
+        st.stoicism_t = 0.0
         st.activated_mask = st.activated_mask | ACT_SHROUD
         spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, cfg.shade_exp_hit_dmg)
         st.util.ambush_pending = true
-        if st.util.shroud_has_conceal || st.darkness_cur < cfg.max_darkness {
+        if st.util.shroud_has_conceal {
             let cur_d: f64 = st.darkness_cur
-            let add_d: f64 = if st.util.shroud_has_conceal { 10.0 } else { 5.0 }
-            let new_d: f64 = std.f64.min(cfg.max_darkness, cur_d + add_d)
+            let new_d: f64 = std.f64.min(cfg.max_darkness, cur_d + 10.0)
             st.darkness_cur = new_d
             if st.util.has_eclipse {
                 st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + std.f64.max(0.0, new_d - cur_d))
             }
         }
+        st.util.shroud_ambush_more_pct = std.f64.max(0.0, st.darkness_cur) * 2.0
         st.util.next_shroud_t = st.t + st.util.shroud_cd_s
         return true
     }
@@ -577,6 +702,7 @@ pub fn step_utility_casts_session(
     if st.util.has_fmark && t >= st.util.next_fmark_t - 1e-9
         && t >= std.f64.max(max_mark_until(st.util), st.util.fmark_buff_until)
     {
+        apply_atziri_loss(mut st, cfg, mut session, st.util.mark_atziri_loss_pct)
         let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.fm_cast_s, st.util.fm_mana, 0.0, false, false)
         st.activated_mask = st.activated_mask | ACT_FMARK
         record_recent_ele_skill(mut st, ELE_BIT_COLD, st.t)
@@ -594,6 +720,7 @@ pub fn step_utility_casts_session(
 
     // 7. Sniper's Mark.
     if st.util.has_smark && t >= st.util.next_smark_t - 1e-9 && t >= max_mark_until(st.util) {
+        apply_atziri_loss(mut st, cfg, mut session, st.util.mark_atziri_loss_pct)
         let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.sm_cast_s, st.util.sm_mana, 0.0, false, false)
         st.activated_mask = st.activated_mask | ACT_SMARK
         st.util.active_mark = .SnipersMark
@@ -608,16 +735,17 @@ pub fn step_utility_casts_session(
         return true
     }
 
-    // 8. Infernal Cry.
+    // 8. Infernal Cry (Infernal_Cry.txt:50-54: floor(enemy_power / 10.0), NO forced min 1).
     if st.util.has_infernal_cry && !st.util.has_no_warcries
         && t >= st.util.next_warcry_t - 1e-9 && st.util.empowered_left <= 0i32
     {
+        apply_atziri_loss(mut st, cfg, mut session, st.util.wc_atziri_loss_pct)
         let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.ic_use_s, st.util.ic_mana, 0.0, true, false)
         st.activated_mask = st.activated_mask | ACT_INFERNAL_CRY
         record_recent_ele_skill(mut st, ELE_BIT_FIRE, st.t)
-        let mp_clamped: i32 = std.num.clamp(cfg.monster_power.to_i32(), 1i32, 50i32)
-        let base_emp: i32 = mp_clamped / 10i32
-        st.util.empowered_left = (if base_emp > 1i32 { base_emp } else { 1i32 }) + st.util.ic_extra_empowered
+        let mp_clamped: f64 = std.f64.clamp(cfg.monster_power, 0.0, 50.0)
+        let base_emp: i32 = std.f64.floor(mp_clamped / 10.0).to_i32()
+        st.util.empowered_left = base_emp + st.util.ic_extra_empowered
         st.util.next_warcry_t = st.t + st.util.ic_cd_s
         st.util.ic_destabilised_until = st.t + 8.0
         if st.util.ic_raging_cry_rage > 0.0 {
@@ -653,6 +781,7 @@ pub fn step_utility_casts_session(
         let use_s: f64 = st.util.warcries[wu].use_s
         let mana: f64 = st.util.warcries[wu].mana_cost
         let reset_ch: bool = !st.util.warcries[wu].does_not_break_stealth
+        apply_atziri_loss(mut st, cfg, mut session, st.util.wc_atziri_loss_pct)
         let _ = finish_utility_cast_session(mut st, cfg, mut session, use_s, mana, 0.0, reset_ch, false)
         st.activated_mask = st.activated_mask | ACT_WARCRY
         record_recent_ele_skill(mut st, st.util.warcries[wu].ele_mask, st.t)
@@ -796,6 +925,9 @@ pub fn step_utility_casts_session(
             let bw_dur: f64 = st.util.bw_dur_s * (if st.util.eclipse_active || st.util.ambush_pending { 1.5 } else { 1.0 })
             let bw_dt: f64 = std.f64.max(0.20, st.util.bw_atk_time_s)
             let _ = finish_utility_cast_session(mut st, cfg, mut session, bw_dt, st.util.bw_mana, st.util.bw_life_cost, false, false)
+            // Batwing Brume is a Travel skill: resets Stoicism timer.
+            st.stoicism_s = 0.0
+            st.stoicism_t = 0.0
             if used_ambush {
                 st.util.ambush_pending = false
             }
@@ -1016,24 +1148,42 @@ pub fn step_attack_triggered_effects(
             st.total_direct_dmg = st.total_direct_dmg + cycle_dmg * 0.70
         }
 
-        // Blades of the Blackguard (up to 5 charges, recharge 0.50s)
-        if is_slam && st.util.has_botb && st.util.botb_dmg > 0.0 {
-            if st.util.botb_charges < 5i32 && t >= st.util.botb_next_recharge_t - 1e-9 {
-                st.util.botb_charges = std.num.min(5i32, st.util.botb_charges + 1i32)
-                st.util.botb_next_recharge_t = if st.util.botb_charges < 5i32 { t + 0.50 } else { 1e9 }
+        // Blades of the Blackguard (Blades_of_the_Blackguard.txt:37-71:
+        // independent hit damage, floor(slam_area_m2 / 2.5) clamped [1, 5] eruptions, 5 charges, 0.50s CD).
+        if is_slam && st.util.has_botb {
+            let eff_botb_dmg: f64 = if st.util.botb_own_hit_dmg > 0.0 { st.util.botb_own_hit_dmg } else { st.util.botb_dmg }
+            if eff_botb_dmg > 0.0 {
+                if st.util.botb_charges < 5i32 && t >= st.util.botb_next_recharge_t - 1e-9 {
+                    st.util.botb_charges = std.num.min(5i32, st.util.botb_charges + 1i32)
+                    st.util.botb_next_recharge_t = if st.util.botb_charges < 5i32 { t + 0.50 } else { 1e9 }
+                }
+                if st.util.botb_charges >= 1i32 {
+                    st.util.botb_charges = st.util.botb_charges - 1i32
+                    if st.util.botb_next_recharge_t > 1e8 {
+                        st.util.botb_next_recharge_t = t + 0.50
+                    }
+                    let bl_cnt: i32 = if st.util.botb_slam_area_m2 > 0.0 {
+                        std.num.clamp(std.f64.floor(st.util.botb_slam_area_m2 / 2.5).to_i32(), 1i32, 5i32)
+                    } else if is_boss {
+                        2i32
+                    } else {
+                        std.num.clamp(std.f64.floor(hit.aoe_cov * 2.0 + 0.5).to_i32(), 1i32, 5i32)
+                    }
+                    st.total_direct_dmg = st.total_direct_dmg + eff_botb_dmg * bl_cnt.to_f64()
+                    st.activated_mask = st.activated_mask | ACT_BLACKGUARD
+                }
             }
-            if st.util.botb_charges >= 1i32 {
-                st.util.botb_charges = st.util.botb_charges - 1i32
-                if st.util.botb_next_recharge_t > 1e8 {
-                    st.util.botb_next_recharge_t = t + 0.50
-                }
-                let bl_cnt: f64 = if is_boss {
-                    2.0
-                } else {
-                    std.num.clamp(std.f64.floor(hit.aoe_cov * 2.0 + 0.5).to_i32(), 1i32, 5i32).to_f64()
-                }
-                st.total_direct_dmg = st.total_direct_dmg + st.util.botb_dmg * bl_cnt
-                st.activated_mask = st.activated_mask | ACT_BLACKGUARD
+        }
+
+        // Worldcutter stance secondary events (Worldcutter.txt:50-90):
+        // Blood Ground (8s physical DoT) & Sandstorm (1.2s, hits every 0.15s = 8 hits).
+        if is_attack && st.util.wc_blood_ground_dps > 0.0 {
+            st.util.wc_blood_ground_until = t + 8.0
+        }
+        if is_attack && st.util.wc_sandstorm_hit_dmg > 0.0 {
+            st.util.wc_sandstorm_until = t + 1.2
+            if st.util.wc_sandstorm_next_tick_t > t + 1e6 || st.util.wc_sandstorm_next_tick_t < t - 1e-9 {
+                st.util.wc_sandstorm_next_tick_t = t + 0.15
             }
         }
 
@@ -1205,25 +1355,70 @@ pub fn step_attack_triggered_effects(
         }
     }
 
-    // Seething Metal periodic trigger (requires a Buried Blade source per Seething_Metal.txt:84-109).
-    if st.util.has_seething_metal && st.util.sm_has_buried_blade_source && st.util.sm_dmg > 0.0 && t >= st.util.next_sm_t - 1e-9 {
-        st.total_direct_dmg = st.total_direct_dmg + st.util.sm_dmg
-        st.activated_mask = st.activated_mask | ACT_SEETHING_METAL
-        st.util.next_sm_t = t + 2.0
+    // Worldcutter Sandstorm periodic hits (1.2s, every 0.15s = 8 hits).
+    if st.util.wc_sandstorm_hit_dmg > 0.0 && t < st.util.wc_sandstorm_until {
+        let ss_lim: f64 = std.f64.min(t + dt, st.util.wc_sandstorm_until) + 1e-9
+        while st.util.wc_sandstorm_next_tick_t <= ss_lim {
+            st.total_direct_dmg = st.total_direct_dmg + st.util.wc_sandstorm_hit_dmg
+            st.util.wc_sandstorm_next_tick_t = st.util.wc_sandstorm_next_tick_t + 0.15
+        }
+        if t + dt >= st.util.wc_sandstorm_until - 1e-9 {
+            st.util.wc_sandstorm_next_tick_t = 1e9
+        }
+    }
+
+    // Seething Metal (Seething_Metal.txt:84-142):
+    // Liquefies 1 Buried Blade every 2s into a Floating Sword (up to sm_max_floating_swords),
+    // firing accumulated Floating Swords with sm_own_hit_dmg ONLY on Ready Stance release.
+    if st.util.has_seething_metal && st.util.sm_has_buried_blade_source {
+        if st.util.sm_buried_blades > 0i32 && t >= st.util.next_sm_t - 1e-9 {
+            let max_fs: i32 = std.num.clamp(
+                if st.util.sm_max_floating_swords > 0i32 { st.util.sm_max_floating_swords } else { 6i32 },
+                1i32,
+                11i32,
+            )
+            if st.util.sm_floating_swords < max_fs {
+                st.util.sm_buried_blades = st.util.sm_buried_blades - 1i32
+                st.util.sm_floating_swords = st.util.sm_floating_swords + 1i32
+            }
+            st.util.next_sm_t = t + 2.0
+        }
+        let eff_sm_dmg: f64 = if st.util.sm_own_hit_dmg > 0.0 { st.util.sm_own_hit_dmg } else { st.util.sm_dmg }
+        if st.util.sm_ready_stance_active && st.util.sm_floating_swords > 0i32 && eff_sm_dmg > 0.0 {
+            st.total_direct_dmg = st.total_direct_dmg + eff_sm_dmg * st.util.sm_floating_swords.to_f64()
+            st.util.sm_floating_swords = 0i32
+            st.util.sm_ready_stance_active = false
+            st.activated_mask = st.activated_mask | ACT_SEETHING_METAL
+        }
     }
 }
 
 /// Extract stored impale stacks (used on non-impaling physical hits or burst finishers).
+/// When Jagged Edge is active, each extracted Impale grants 1 shard (8s duration, cap min(21, lv+1)).
 pub fn extract_impale_phys(mut st: TimelineState) -> f64 {
     if st.impales_len <= 0i32 {
         return 0.0
     }
     let total: f64 = 0.0
-    for i in 0i32..st.impales_len {
+    let extracted_n: i32 = st.impales_len
+    for i in 0i32..extracted_n {
         total = total + st.impales[i.to_u64()].stored_phys
     }
-    st.impales_extracted = st.impales_extracted + st.impales_len
+    st.impales_extracted = st.impales_extracted + extracted_n
     st.impales_len = 0i32
+    if st.util.has_jagged_edge && extracted_n > 0i32 {
+        prune_jagged_shards(mut st, st.t)
+        let je_cap_raw: i32 = if st.util.je_max_shards > 0i32 {
+            st.util.je_max_shards
+        } else {
+            st.util.je_gem_lv + 1i32
+        }
+        let je_cap: i32 = std.num.clamp(je_cap_raw, 1i32, 21i32)
+        let je_dur: f64 = if st.util.je_shard_dur_s > 0.0 { st.util.je_shard_dur_s } else { 8.0 }
+        for _ in 0i32..extracted_n {
+            push_jagged_shard(mut st, st.t + je_dur, je_cap)
+        }
+    }
     total
 }
 

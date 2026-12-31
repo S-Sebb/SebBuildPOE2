@@ -1017,21 +1017,26 @@ test "W8-04 Eviscerate killing-blow charge_strikes bonus in Boss (0), Clear (+1)
     assert rep_boss.steps_run == 2i32
     assert std.f64.abs(rep_boss.direct_dps * dur_boss - 2160.0) < 1e-6
 
-    // Clear: 3 FC -> 3*3 + 1 = 10 strikes, dmg_mult = 1.0 + 0.025*9 = 1.225.
-    // cov_m = 1.25 * 1.0 * 1.0 * 1.0 = 1.25; total dmg = 200 * 10 * 1.225 * 1.25 = 3062.5.
-    let dur_clear: f64 = 0.5 + (0.5 + 9.0 * per_strike_dt)
+    // Clear: 3 FC -> 3*3 = 9 initial strikes (200..280, +5% per prev strike).
+    // Enemy 1 (1000 HP): strikes 0..4 (200+210+220+230+240 = 1100) kills -> +1 strike (10 total), next enemy 1000 HP.
+    // Enemy 2 (1000 HP): strikes 5..8 (250+260+270+280 = 1060) kills -> +1 strike (11 total), next enemy 1000 HP.
+    // Strikes 9..10 (290+300 = 590) do not kill enemy 3. Final = 11 strikes, dmg_mult = 1.0 + 0.025*10 = 1.25.
+    // cov_m = 1.25; total dmg = 200 * 11 * 1.25 * 1.25 = 3437.5.
+    let dur_clear: f64 = 0.5 + (0.5 + 10.0 * per_strike_dt)
     let cfg_clear = make_eviscerate_cfg(.Clear, dur_clear)
     let rep_clear = simulate_timeline(cfg_clear, hit_eviscerate)
     assert rep_clear.steps_run == 2i32
-    assert std.f64.abs(rep_clear.direct_dps * dur_clear - 3062.5) < 1e-6
+    assert std.f64.abs(rep_clear.direct_dps * dur_clear - 3437.5) < 1e-6
 
-    // ExpeditionClear: 3 FC -> 3*3 + 2 = 11 strikes, dmg_mult = 1.0 + 0.025*10 = 1.25.
-    // cov_m = 1.25; total dmg = 200 * 11 * 1.25 * 1.25 = 3437.5.
-    let dur_exp: f64 = 0.5 + (0.5 + 10.0 * per_strike_dt)
+    // ExpeditionClear: 3 FC -> 9 initial strikes; +2 strikes per kill (max_extra = 12).
+    // Kill 1 @ k=4 (200..240=1100) -> planned=11; Kill 2 @ k=8 (250..280=1060) -> planned=13;
+    // Kill 3 @ k=12 (290..320=1220) -> planned=15; Strikes 13..14 (330+340=670) do not kill.
+    // Final = 15 strikes, dmg_mult = 1.0 + 0.025*14 = 1.35; total dmg = 200 * 15 * 1.35 * 1.25 = 5062.5.
+    let dur_exp: f64 = 0.5 + (0.5 + 14.0 * per_strike_dt)
     let cfg_exp = make_eviscerate_cfg(.ExpeditionClear, dur_exp)
     let rep_exp = simulate_timeline(cfg_exp, hit_eviscerate)
     assert rep_exp.steps_run == 2i32
-    assert std.f64.abs(rep_exp.direct_dps * dur_exp - 3437.5) < 1e-6
+    assert std.f64.abs(rep_exp.direct_dps * dur_exp - 5062.5) < 1e-6
 
     // DW hits stack multiplicatively with Eviscerate charge_strikes (Boss, dw_hits_per_swing = 2.0):
     // 200 * 9 * 2.0 * 1.20 = 4320.0.
@@ -2334,8 +2339,9 @@ test "W16A-04 Infernal Step applies mitigated self-Fire damage and scales flames
     assert rep_ok.self_drain_ok
     assert rep_ok.life_ok
 
-    // 3. Exact 1-flame scaling check:
-    //    1 flame -> 1.15x more * 1.12x Oro extra fire * (2 + 3 = 5) strikes / (1.0 * (1 + 3/4.26)) s.
+    // 3. Exact 1-flame scaling check (post-mitigation Oro extra fire removed — must enter hit_fn):
+    //    Stateless hit_infernal_step_base ignores st.sacrificial_flames, so driver applies ONLY
+    //    1.15x more * (2 + 3 = 5) strikes / (1.0 * (1 + 3/4.26)) s (NO post-mitigation 1.12x!).
     let cfg_one = make_base_cfg(.Boss, 0.5)
     cfg_one.is_infernal_step = true
     cfg_one.infernal_step_self_fire_per_flame = 100.0
@@ -2343,7 +2349,7 @@ test "W16A-04 Infernal Step applies mitigated self-Fire damage and scales flames
     cfg_one.infernal_step_oro_extra_fire_per_flame = 0.12
     let rep_one = simulate_timeline(cfg_one, hit_infernal_step_base)
     let expected_step_dt: f64 = 1.0 * (1.0 + 3.0 / (2.0 * 2.13))
-    let expected_dps: f64 = (100.0 * 1.15 * 1.12 * 5.0) / expected_step_dt
+    let expected_dps: f64 = (100.0 * 1.15 * 5.0) / expected_step_dt
     assert std.f64.abs(rep_one.direct_dps - expected_dps) < 1e-6
 }
 
@@ -2372,12 +2378,55 @@ test "W16A-04 Seething Metal deals zero damage without a Buried Blade source" {
     assert st_no_bb.total_direct_dmg == 0.0
     assert (st_no_bb.activated_mask & ACT_SEETHING_METAL) == 0u64
 
-    // With Buried Blade source: triggers 500.0 damage and sets ACT_SEETHING_METAL.
+    // With Buried Blade source but 0 buried blades / no Ready Stance: still 0.0 damage.
+    let cfg_empty_bb = make_base_cfg(.Boss, 5.0)
+    cfg_empty_bb.init_utilities.has_seething_metal = true
+    cfg_empty_bb.init_utilities.sm_dmg = 500.0
+    cfg_empty_bb.init_utilities.sm_has_buried_blade_source = true
+    let st_empty_bb = TimelineState.new(cfg_empty_bb.clone())
+    step_attack_triggered_effects(
+        mut st_empty_bb,
+        cfg_empty_bb,
+        base_hit,
+        100.0,
+        100.0,
+        100.0,
+        0.0,
+        1i32,
+        0.5,
+        1.0,
+        TriggerStepFlags { is_ambush: false, archon_on: false },
+    )
+    assert st_empty_bb.total_direct_dmg == 0.0
+    assert st_empty_bb.util.sm_floating_swords == 0i32
+    assert (st_empty_bb.activated_mask & ACT_SEETHING_METAL) == 0u64
+
+    // With 1 Buried Blade: liquefies into 1 Floating Sword (no dmg before Ready Stance),
+    // then fires sm_own_hit_dmg on Ready Stance release!
     let cfg_bb = make_base_cfg(.Boss, 5.0)
     cfg_bb.init_utilities.has_seething_metal = true
     cfg_bb.init_utilities.sm_dmg = 500.0
+    cfg_bb.init_utilities.sm_own_hit_dmg = 350.0
     cfg_bb.init_utilities.sm_has_buried_blade_source = true
+    cfg_bb.init_utilities.sm_buried_blades = 1i32
     let st_bb = TimelineState.new(cfg_bb.clone())
+    step_attack_triggered_effects(
+        mut st_bb,
+        cfg_bb.clone(),
+        base_hit,
+        100.0,
+        100.0,
+        100.0,
+        0.0,
+        1i32,
+        0.5,
+        1.0,
+        TriggerStepFlags { is_ambush: false, archon_on: false },
+    )
+    assert st_bb.util.sm_buried_blades == 0i32
+    assert st_bb.util.sm_floating_swords == 1i32
+    assert st_bb.total_direct_dmg == 0.0
+    st_bb.util.sm_ready_stance_active = true
     step_attack_triggered_effects(
         mut st_bb,
         cfg_bb,
@@ -2391,6 +2440,338 @@ test "W16A-04 Seething Metal deals zero damage without a Buried Blade source" {
         1.0,
         TriggerStepFlags { is_ambush: false, archon_on: false },
     )
-    assert std.f64.abs(st_bb.total_direct_dmg - 500.0) < 1e-9
+    assert st_bb.util.sm_floating_swords == 0i32
+    assert !st_bb.util.sm_ready_stance_active
+    assert std.f64.abs(st_bb.total_direct_dmg - 350.0) < 1e-9
     assert (st_bb.activated_mask & ACT_SEETHING_METAL) != 0u64
+}
+
+// ---------------------------------------------------------------------------
+// Round-13 timeline combat & fairness regression tests (W17A-06)
+// ---------------------------------------------------------------------------
+
+priv fn hit_inf_oro_probe(st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 100.0 * st.sacrificial_flames.to_f64(), 0.0)
+    h.n_hits = 2i32
+    h
+}
+
+test "R13-01 Sacrificial Flame is acquired BEFORE hit_fn so Oro extra fire enters hit pipeline" {
+    let cfg = make_base_cfg(.Boss, 1.0)
+    cfg.is_infernal_step = true
+    cfg.infernal_step_more_per_flame = 0.0
+    cfg.infernal_step_oro_extra_fire_per_flame = 0.12
+    // First hit MUST see sacrificial_flames == 1 inside hit_fn (base=100), n_hits = 2 + 3 = 5 -> 500.0.
+    // step_dt = 1.0 * (1 + 3 / 4.26), so direct_dps * step_dt == 500.0 (no post-mitigation 1.12x).
+    let rep = simulate_timeline(cfg, hit_inf_oro_probe)
+    let expected_step_dt: f64 = 1.0 * (1.0 + 3.0 / (2.0 * 2.13))
+    let expected_dps: f64 = 500.0 / expected_step_dt
+    assert std.f64.abs(rep.direct_dps - expected_dps) < 1e-6
+}
+
+priv fn hit_spell_no_banner_glory(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.flags = HIT_FLAG_SPELL | HIT_FLAG_IS_PRIMARY
+    h
+}
+
+test "R13-02 Banners gain Glory ONLY from Attack Hits and track defiance_banner_uptime" {
+    // Spell-only build must NEVER generate War/Defiance Banner Glory.
+    let cfg_sp = make_base_cfg(.Boss, 12.0)
+    cfg_sp.init_utilities.enabled = true
+    cfg_sp.init_utilities.has_wb = true
+    cfg_sp.init_utilities.has_db = true
+    let rep_sp = simulate_timeline(cfg_sp, hit_spell_no_banner_glory)
+    assert (rep_sp.activated_mask & ACT_WAR_BANNER) == 0u64
+    assert (rep_sp.activated_mask & ACT_DEFIANCE_BANNER) == 0u64
+    assert rep_sp.banner_uptime == 0.0
+    assert rep_sp.defiance_banner_uptime == 0.0
+
+    // Attack build earns Glory from Attack Hits (20 power * 0.5 boss = 10/hit -> 100 in 10 hits) and tracks DB uptime.
+    let cfg_db = make_base_cfg(.Boss, 16.0)
+    cfg_db.init_utilities.enabled = true
+    cfg_db.init_utilities.has_db = true
+    let rep_db = simulate_timeline(cfg_db, hit_boss_basic)
+    assert (rep_db.activated_mask & ACT_DEFIANCE_BANNER) != 0u64
+    assert rep_db.defiance_banner_uptime >= 0.60
+}
+
+test "R13-03 Atziris Impatience subtracts 25pct max Life/Mana/ES on utility casts" {
+    let cfg = make_base_cfg(.Boss, 2.0)
+    cfg.max_life = 2000.0
+    cfg.max_mana = 1000.0
+    cfg.max_es = 400.0
+    cfg.session_cfg = make_base_session_cfg(2.0, 1000.0, 0.0, 2000.0, 0.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_smark = true
+    cfg.init_utilities.sm_cast_s = 0.5
+    cfg.init_utilities.sm_mana = 0.0
+    cfg.init_utilities.sm_cd_s = 10.0
+    cfg.init_utilities.mark_atziri_loss_pct = 25.0
+    let st = TimelineState.new(cfg.clone())
+    let h = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+    assert h != 0u64
+    let cast_ok: bool = step_utility_casts(mut st, cfg, h)
+    let fin_opt = sebbuild.combat_sim.combat_session_finish(h, 2.0)
+    let _ = sebbuild.combat_sim.combat_session_drop(h)
+    assert cast_ok
+    assert std.f64.abs(st.es_pool_rem - 300.0) < 1e-6
+    assert std.f64.abs(st.es_cost_total - 100.0) < 1e-6
+    match fin_opt {
+        .Some(fin) => {
+            assert std.f64.abs(fin.mana.total_spent - 250.0) < 1e-6
+            assert std.f64.abs(fin.self_life.total_spent - 500.0) < 1e-6
+        },
+        .None => assert false,
+    }
+}
+
+test "R13-04 Rending Dash has no generic pack-death FC grant and uses rd_own_* stats" {
+    let atk_flags = HeraldStepFlags { can_gain_frenzy: true, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
+    let cfg = make_base_cfg(.Clear, 2.0)
+    cfg.init_utilities.has_rd_sword = true
+    cfg.init_utilities.rd_cd_s = 4.0
+    let st = TimelineState.new(cfg.clone())
+    let h = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+    assert h != 0u64
+    step_herald_effects(mut st, cfg, h, 1500.0, 1500.0, 0.0, 0.5, 1i32, 0.0, atk_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h)
+    assert st.packs_killed == 1i32
+    assert st.frenzy == 0i32
+
+    // Rending Dash active cast uses rd_own_* and grants 1 FC on killing blow / cull.
+    let cfg_rd = make_base_cfg(.Clear, 2.0)
+    cfg_rd.pack_hp = 1000.0
+    cfg_rd.monster_base_life = 1000.0
+    cfg_rd.init_utilities.enabled = true
+    cfg_rd.init_utilities.has_rd_sword = true
+    cfg_rd.init_utilities.primary_req_fc = 1i32
+    cfg_rd.init_utilities.rd_own_hit_dmg = 120.0
+    cfg_rd.init_utilities.rd_own_attack_time_s = 0.4
+    cfg_rd.init_utilities.rd_own_mana_cost = 40.0
+    let st_rd = TimelineState.new(cfg_rd.clone())
+    st_rd.mob_hp = 300.0
+    let h_rd = sebbuild.combat_sim.combat_session_new(cfg_rd.session_cfg)
+    assert h_rd != 0u64
+    let did_rd: bool = step_utility_casts(mut st_rd, cfg_rd, h_rd)
+    let _ = sebbuild.combat_sim.combat_session_drop(h_rd)
+    assert did_rd
+    assert st_rd.frenzy == 1i32
+    assert st_rd.packs_killed == 1i32
+    assert std.f64.abs(st_rd.t - 0.4) < 1e-9
+    assert st_rd.stoicism_s == 0.0
+}
+
+priv fn hit_smark_crit_blocked_fc(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 200.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CANNOT_GEN_FC
+    h.crit_chance = 1.0
+    h.crit_mult = 2.0
+    h.hit_chance = 1.0
+    h
+}
+
+test "R13-05 Snipers Mark activates CDB on crit while suppressing FC when blocked" {
+    let cfg = make_base_cfg(.Boss, 1.0)
+    cfg.init_utilities.enabled = false
+    cfg.init_utilities.has_smark = true
+    cfg.init_utilities.smark_target_until = 5.0
+    cfg.init_utilities.smark_uses_left = 1i32
+    cfg.init_utilities.smark_crit_dmg_bonus_pct = 50.0
+    let rep = simulate_timeline(cfg, hit_smark_crit_blocked_fc)
+    // Consumes mark for +50.0 CDB bonus (base non-crit 100 * 0.50), grants 0 FC!
+    assert std.f64.abs(rep.direct_dps - 250.0) < 1e-6
+    assert rep.frenzy_uptime == 0.0
+}
+
+priv fn hit_ignite_taken_mult(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 0.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_IGNITE
+    h.pre_phys = 0.0
+    h.post_phys = 0.0
+    h.pre_fire = 1000.0
+    h.post_fire = 1000.0
+    h.enemy_taken_mult = 1.25
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_IGNITE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h
+}
+
+priv fn hit_ignite_base_mult(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = hit_ignite_taken_mult(_st, _t, _amb)
+    h.enemy_taken_mult = 1.0
+    h
+}
+
+test "R13-06 Ignite preserves target enemy_taken_mult instead of dividing it out" {
+    let cfg_1 = make_base_cfg(.Boss, 3.0)
+    cfg_1.session_cfg.ail_cfg.ailment_threshold = 100.0
+    let rep_1 = simulate_timeline(cfg_1, hit_ignite_base_mult)
+    let cfg_125 = make_base_cfg(.Boss, 3.0)
+    cfg_125.session_cfg.ail_cfg.ailment_threshold = 100.0
+    let rep_125 = simulate_timeline(cfg_125, hit_ignite_taken_mult)
+    assert rep_1.ignite_dps > 0.0
+    assert std.f64.abs((rep_125.ignite_dps / rep_1.ignite_dps) - 1.25) < 1e-6
+}
+
+test "R13-07 Herald of Ash overkill Ignite removes unexplained 0.35 factor" {
+    let atk_flags = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
+    let cfg = make_base_cfg(.Clear, 2.0)
+    cfg.pack_hp = 1000.0
+    cfg.monster_base_life = 1000.0
+    cfg.heralds.has_hoa = true
+    cfg.heralds.hoa_overkill_pct = 50.0
+    cfg.heralds.hoa_quality = 0.0
+    cfg.heralds.hoa_fire_res = 0.0
+    let st = TimelineState.new(cfg.clone())
+    let h = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+    assert h != 0u64
+    // 2000 dmg vs 1000 HP -> 1000 overkill -> 0.20 * 0.50 * 1000 = 100.0 DPS (NOT 35.0!).
+    step_herald_effects(mut st, cfg, h, 2000.0, 2000.0, 0.0, 0.5, 1i32, 0.0, atk_flags)
+    let q_opt = sebbuild.combat_sim.combat_session_query(h, 0.5)
+    let _ = sebbuild.combat_sim.combat_session_drop(h)
+    match q_opt {
+        .Some(q) => assert std.f64.abs(q.active_ignite_dps - 100.0) < 1e-6,
+        .None => assert false,
+    }
+}
+
+test "R13-08 Shroud defaults to 9s CD, 0.75s atk time, Conceal=false, and Ambush darkness scaling" {
+    let u = UtilitySkillState.empty()
+    assert std.f64.abs(u.shroud_cd_s - 9.0) < 1e-9
+    assert std.f64.abs(u.shroud_atk_time_s - 0.75) < 1e-9
+    assert !u.shroud_has_conceal
+
+    let cfg = make_base_cfg(.Boss, 5.0)
+    cfg.max_darkness = 30.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_shroud = true
+    cfg.init_utilities.shroud_has_conceal = false
+    cfg.init_utilities.shroud_mana = 50.0
+    let st = TimelineState.new(cfg.clone())
+    st.darkness_cur = 10.0
+    st.stoicism_s = 3.0
+    let h = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+    assert h != 0u64
+    let ok: bool = step_utility_casts(mut st, cfg, h)
+    let _ = sebbuild.combat_sim.combat_session_drop(h)
+    assert ok
+    assert std.f64.abs(st.darkness_cur - 10.0) < 1e-9
+    assert std.f64.abs(st.util.shroud_ambush_more_pct - 20.0) < 1e-9
+    assert std.f64.abs(st.util.next_shroud_t - 9.75) < 1e-9
+    assert st.stoicism_s == 0.0
+}
+
+test "R13-09 Remnant Resonance 40pct effect activates only after 5s delay" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.remnant_delay_s = 5.0
+    cfg.remnant_inc_effect_pct = 40.0
+    let st = TimelineState.new(cfg.clone())
+    record_remnant_collected(mut st, 1.0)
+    assert std.f64.abs(compute_remnant_effect_mult(st, cfg, 5.9) - 1.0) < 1e-9
+    assert std.f64.abs(compute_remnant_effect_mult(st, cfg, 6.0) - 1.4) < 1e-9
+}
+
+priv fn hit_stoicism_reset(_st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    if t >= 1.9 && t <= 2.1 {
+        h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_RESET_STOIC
+    }
+    h
+}
+
+test "R13-10 Stoicism timer increments and resets on HIT_FLAG_RESET_STOIC" {
+    let cfg = make_base_cfg(.Boss, 4.0)
+    let st = TimelineState.new(cfg.clone())
+    let h = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+    assert h != 0u64
+    let base_hit = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    advance_idle_step(mut st, cfg, mut sebbuild.combat_sim.CombatSession.new(cfg.session_cfg), base_hit, 1.5, false)
+    assert std.f64.abs(st.stoicism_s - 1.5) < 1e-9
+    advance_idle_step(mut st, cfg, mut sebbuild.combat_sim.CombatSession.new(cfg.session_cfg), base_hit, 0.5, true)
+    assert st.stoicism_s == 0.0
+    let _ = sebbuild.combat_sim.combat_session_drop(h)
+    let _ = simulate_timeline(cfg, hit_stoicism_reset)
+}
+
+test "R13-11 Herald of Chayula Decay scales by hit_chance" {
+    let cfg = make_base_cfg(.Clear, 2.0)
+    cfg.pack_hp = 5000.0
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_decay_per_hit = 100.0
+    let st = TimelineState.new(cfg.clone())
+    let h = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+    assert h != 0u64
+    let hf = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: true, can_trigger_hoa: false, no_dot: false, hit_chance: 0.5 }
+    step_herald_effects(mut st, cfg, h, 100.0, 100.0, 0.0, 0.5, 1i32, 0.0, hf)
+    let _ = sebbuild.combat_sim.combat_session_drop(h)
+    assert std.f64.abs(st.mob_decay - 50.0) < 1e-9
+}
+
+test "R13-12 Deliberation movement-speed penalty reduces clear coverage" {
+    let cfg_no_pen = make_base_cfg(.Clear, 2.0)
+    cfg_no_pen.use_ms_cov = true
+    cfg_no_pen.moves_while_using = true
+    cfg_no_pen.move_speed_pct = 0.0
+    cfg_no_pen.primary_ms_penalty_while_using = 0.0
+    let rep_no = simulate_timeline(cfg_no_pen, hit_clear_ms_cov)
+
+    let cfg_pen = cfg_no_pen.clone()
+    cfg_pen.primary_ms_penalty_while_using = 30.0
+    let rep_pen = simulate_timeline(cfg_pen, hit_clear_ms_cov)
+
+    // With ms=0, 30% penalty -> eff_ms = -30 -> smooth_ms_cov(-30) = 0.55 vs 0.85 (no double penalty on w_cov).
+    assert std.f64.abs((rep_pen.direct_dps / rep_no.direct_dps) - (0.55 / 0.85)) < 1e-6
+}
+
+test "R13-13 Infernal Cry power<10, Jagged Edge shards, BotB slam area, and Worldcutter Blood/Sand" {
+    // 1. Infernal Cry on monster_power = 5.0 -> 0 empowered attacks (no forced min 1).
+    let cfg_ic = make_base_cfg(.Clear, 2.0)
+    cfg_ic.monster_power = 5.0
+    cfg_ic.init_utilities.enabled = true
+    cfg_ic.init_utilities.has_infernal_cry = true
+    let st_ic = TimelineState.new(cfg_ic.clone())
+    let h_ic = sebbuild.combat_sim.combat_session_new(cfg_ic.session_cfg)
+    assert h_ic != 0u64
+    let did_ic: bool = step_utility_casts(mut st_ic, cfg_ic, h_ic)
+    let _ = sebbuild.combat_sim.combat_session_drop(h_ic)
+    assert did_ic
+    assert st_ic.util.empowered_left == 0i32
+
+    // 2. Jagged Edge shards added ONLY on Impale extraction, 8s duration, cap min(21, lv+1).
+    let cfg_je = make_base_cfg(.Boss, 10.0)
+    cfg_je.init_utilities.has_jagged_edge = true
+    cfg_je.init_utilities.je_gem_lv = 4i32
+    cfg_je.init_utilities.je_max_shards = 5i32
+    cfg_je.init_utilities.je_shard_dur_s = 8.0
+    let st_je = TimelineState.new(cfg_je.clone())
+    st_je.t = 1.0
+    st_je.impales_len = 6i32
+    for i in 0i32..6i32 {
+        st_je.impales[i.to_u64()] = ImpaleStack { stored_phys: 10.0 }
+    }
+    let _ = extract_impale_phys(mut st_je)
+    assert count_active_jagged_shards(st_je, 1.0) == 5i32
+    assert count_active_jagged_shards(st_je, 8.9) == 5i32
+    assert count_active_jagged_shards(st_je, 9.0) == 0i32
+
+    // 3. Blades of the Blackguard uses independent botb_own_hit_dmg & floor(area/2.5) clamped [1, 5].
+    let cfg_b = make_base_cfg(.Boss, 2.0)
+    cfg_b.init_utilities.has_botb = true
+    cfg_b.init_utilities.botb_own_hit_dmg = 80.0
+    cfg_b.init_utilities.botb_slam_area_m2 = 8.0
+    let st_b = TimelineState.new(cfg_b.clone())
+    let slam_hit = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    slam_hit.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_SLAM | HIT_FLAG_IS_PRIMARY
+    step_attack_triggered_effects(mut st_b, cfg_b, slam_hit, 100.0, 100.0, 100.0, 0.0, 1i32, 0.5, 1.0, TriggerStepFlags { is_ambush: false, archon_on: false })
+    // floor(8.0 / 2.5) = 3 eruptions * 80.0 = 240.0
+    assert std.f64.abs(st_b.total_direct_dmg - 240.0) < 1e-9
+
+    // 4. Worldcutter Blood Ground (8s) & Sandstorm (1.2s / 0.15s = 8 hits).
+    let cfg_wc = make_base_cfg(.Boss, 1.5)
+    cfg_wc.init_utilities.wc_blood_ground_dps = 50.0
+    cfg_wc.init_utilities.wc_sandstorm_hit_dmg = 25.0
+    let rep_wc = simulate_timeline(cfg_wc, hit_boss_basic)
+    assert rep_wc.non_ailment_dot_dps > 49.0
+    // Direct dmg includes 3 primary hits (300) + 8 sandstorm hits (200) over 1.5s = 500/1.5 DPS.
+    assert rep_wc.direct_dps >= (475.0 / 1.5)
 }

@@ -162,6 +162,7 @@ priv fn build_report(
         ignite_uptime: fin.ail.ignite_uptime,
         archon_uptime: st.archon_active_s / dur_s,
         banner_uptime: st.wb_active_s / dur_s,
+        defiance_banner_uptime: st.defiance_banner_active_s / dur_s,
         fmark_uptime: st.fmark_active_s / dur_s,
         frenzy_uptime: st.frenzy_uptime_s / dur_s,
         max_rage_reached: st.max_rage_reached,
@@ -197,8 +198,12 @@ priv fn advance_idle_step(
     if is_moving {
         st.stationary_s = 0.0
         st.continuous_channel_s = 0.0
+        st.stoicism_s = 0.0
+        st.stoicism_t = 0.0
     } else {
         st.stationary_s = st.stationary_s + idle_dt
+        st.stoicism_s = st.stoicism_s + idle_dt
+        st.stoicism_t = st.stoicism_s
     }
     if st.sacrificial_flames > 0i32 && t_next >= st.sacrificial_flame_until - 1e-9 {
         st.sacrificial_flames = 0i32
@@ -225,6 +230,20 @@ priv fn advance_idle_step(
             idle_b_dps = idle_b_dps + cfg.wc_blood_dps * idle_wither_dot
         }
         st.total_bleed_dmg = st.total_bleed_dmg + idle_b_dps * idle_dt
+        if st.util.wc_blood_ground_dps > 0.0 && t < st.util.wc_blood_ground_until {
+            let bg_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, st.util.wc_blood_ground_until) - t)
+            st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + st.util.wc_blood_ground_dps * idle_wither_dot * bg_dt
+        }
+    }
+    if st.util.wc_sandstorm_hit_dmg > 0.0 && t < st.util.wc_sandstorm_until {
+        let ss_lim: f64 = std.f64.min(t_next, st.util.wc_sandstorm_until) + 1e-9
+        while st.util.wc_sandstorm_next_tick_t <= ss_lim {
+            st.total_direct_dmg = st.total_direct_dmg + st.util.wc_sandstorm_hit_dmg
+            st.util.wc_sandstorm_next_tick_t = st.util.wc_sandstorm_next_tick_t + 0.15
+        }
+        if t_next >= st.util.wc_sandstorm_until - 1e-9 {
+            st.util.wc_sandstorm_next_tick_t = 1e9
+        }
     }
     let idle_losing_rage: bool = false
     if cfg.eternal_rage_per_s > 0.0 {
@@ -254,25 +273,11 @@ priv fn advance_idle_step(
             },
         )
     }
-    if t - st.last_glory_t >= 0.5 - 1e-9 {
-        let gg: f64 = if is_boss { 10.0 } else { 15.0 }
-        if st.util.has_wb {
-            let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
-            st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + gg)
-        }
-        if st.util.has_db || cfg.has_defiance_banner {
-            let db_cap: f64 = std.f64.max(100.0, st.util.db_glory_req)
-            st.util.glory_db = std.f64.min(db_cap, st.util.glory_db + gg)
-        }
-        if st.util.has_drb {
-            let drb_cap: f64 = std.f64.max(100.0, st.util.drb_glory_req)
-            st.util.glory_drb = std.f64.min(drb_cap, st.util.glory_drb + gg)
-        }
-        if st.util.has_sb && t >= st.util.sb_until { st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + gg) }
-        st.last_glory_t = t
-    }
+    // Banners gain Glory strictly from Attack Hits (War_Banner.txt:111-129, Defiance_Banner.txt:22-29);
+    // NO idle/periodic time-based Glory generation.
     if t < st.util.archon_until { st.archon_active_s = st.archon_active_s + idle_dt }
     if t < st.util.wb_until { st.wb_active_s = st.wb_active_s + idle_dt }
+    if t < st.util.db_until { st.defiance_banner_active_s = st.defiance_banner_active_s + idle_dt }
     if t < st.util.fmark_buff_until { st.fmark_active_s = st.fmark_active_s + idle_dt }
     if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
         st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * idle_dt)
@@ -326,10 +331,33 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.active_shock_val = 0.0
             }
         }
-        // Prune expired Wither stacks BEFORE evaluating the next hit
-        // so the first hit after expiry never sees stale Wither stacks.
+        // Prune expired Wither stacks & Jagged Edge shards BEFORE evaluating the next hit
+        // so the first hit after expiry never sees stale stacks/shards.
         if st.withers_len > 0i32 {
             prune_withers(mut st, t)
+        }
+        if st.je_shards_len > 0i32 {
+            prune_jagged_shards(mut st, t)
+        }
+        // Expire stale Sacrificial Flames and acquire current hit's flame BEFORE hit_fn
+        // so evaluator.blood passes extra_fire_pct = 12 * flames BEFORE Pure Brutality & mitigation!
+        let inf_pre_acquired: bool = false
+        let prev_inf_flames: i32 = st.sacrificial_flames
+        let prev_inf_until: f64 = st.sacrificial_flame_until
+        if cfg.is_infernal_step {
+            if st.sacrificial_flames > 0i32 && t >= st.sacrificial_flame_until - 1e-9 {
+                st.sacrificial_flames = 0i32
+            }
+            let can_act_now: bool = !(cfg.eviscerate_charge_strikes && st.frenzy < 1i32)
+                && !(cfg.primary_zerphi_glory_req > 0.0 && st.zerphi_glory < cfg.primary_zerphi_glory_req - 1e-9)
+                && !(cfg.primary_hit_and_run_move_m > 0.0 && st.hit_and_run_rem_m > 1e-9)
+                && !(cfg.primary_req_stationary_s > 0.0 && st.stationary_s < cfg.primary_req_stationary_s - 1e-9)
+            if can_act_now {
+                let inf_max_f: i32 = std.num.max(1i32, cfg.infernal_step_max_flames)
+                st.sacrificial_flames = std.num.min(inf_max_f, st.sacrificial_flames + 1i32)
+                st.sacrificial_flame_until = t + 12.0
+                inf_pre_acquired = true
+            }
         }
         let is_ambush: bool = st.util.ambush_pending
         let hit: HitEvalOutput = hit_fn(ctx, st, t, is_ambush)
@@ -406,20 +434,24 @@ pub fn simulate_timeline_with_ctx<C>(
         let self_cursed: bool = cfg.primary_overabundance_self_curse && t < st.self_curse_until - 1e-9
 
         // Infernal Step & Sacrificial Flame (`Infernal_Step.txt:49-58`, `Sacrificial_Flame.txt:52`, `Keywords.txt:7113`).
+        // Flame acquisition happened BEFORE hit_fn so Oro's Sacrifice extra fire enters hit_eval
+        // BEFORE Pure Brutality prohibition & mitigation (no post-mitigation oro_extra add here).
         let inf_more_mult: f64 = 1.0
-        let inf_oro_frac: f64 = 0.0
         let inf_add_strikes: i32 = 0i32
         let inf_self_fire: f64 = 0.0
         if cfg.is_infernal_step {
-            if st.sacrificial_flames > 0i32 && t >= st.sacrificial_flame_until - 1e-9 {
-                st.sacrificial_flames = 0i32
+            if !inf_pre_acquired {
+                st.sacrificial_flames = prev_inf_flames
+                st.sacrificial_flame_until = prev_inf_until
+                if st.sacrificial_flames > 0i32 && t >= st.sacrificial_flame_until - 1e-9 {
+                    st.sacrificial_flames = 0i32
+                }
+                let inf_max_f: i32 = std.num.max(1i32, cfg.infernal_step_max_flames)
+                st.sacrificial_flames = std.num.min(inf_max_f, st.sacrificial_flames + 1i32)
+                st.sacrificial_flame_until = t + 12.0
             }
-            let inf_max_f: i32 = std.num.max(1i32, cfg.infernal_step_max_flames)
-            st.sacrificial_flames = std.num.min(inf_max_f, st.sacrificial_flames + 1i32)
-            st.sacrificial_flame_until = t + 12.0
             let inf_flames_f: f64 = st.sacrificial_flames.to_f64()
             inf_more_mult = 1.0 + cfg.infernal_step_more_per_flame * inf_flames_f
-            inf_oro_frac = cfg.infernal_step_oro_extra_fire_per_flame * inf_flames_f
             inf_add_strikes = 3i32 * st.sacrificial_flames
             inf_self_fire = std.f64.max(0.0, cfg.infernal_step_self_fire_per_flame) * inf_flames_f
         }
@@ -429,9 +461,14 @@ pub fn simulate_timeline_with_ctx<C>(
             st.util.empowered_left = st.util.empowered_left - 1i32
         }
 
-        // Consume pending Ambush on primary damaging action
+        // Consume pending Ambush on primary damaging action & expend Darkness (2% more per Darkness).
         if is_ambush && !no_damage {
             st.util.ambush_pending = false
+            if st.util.has_shroud {
+                let expended_d: f64 = std.f64.max(0.0, st.darkness_cur)
+                st.darkness_cur = 0.0
+                st.util.shroud_ambush_more_pct = expended_d * 2.0
+            }
         }
 
         // Dual-wield hits per swing / combo hits
@@ -462,13 +499,6 @@ pub fn simulate_timeline_with_ctx<C>(
         let h_pl: f64 = hit.post_light * dmg_scale
         let h_pch: f64 = hit.post_chaos * dmg_scale
         let h_pp: f64 = hit.post_phys * dmg_scale
-        if inf_oro_frac > 0.0 {
-            let pre_oro_tot: f64 = h_pp + h_pc + h_pf + h_pl + h_pch
-            h_pf = h_pf + pre_oro_tot * inf_oro_frac
-            if eff_pre_fire > 0.0 {
-                eff_pre_fire = eff_pre_fire * (1.0 + inf_oro_frac)
-            }
-        }
         let h_tot: f64 = h_pp + h_pc + h_pf + h_pl + h_pch
         let per_use_nh: i32 = if cfg.is_infernal_step {
             (if hit.n_hits >= 2i32 { hit.n_hits } else { 2i32 }) + inf_add_strikes
@@ -498,7 +528,6 @@ pub fn simulate_timeline_with_ctx<C>(
             let base_strike_dmg: f64 = h_tot * dw_mult * per_use_nh.to_f64()
             let planned: i32 = if init_strikes > 1i32 { init_strikes } else { 1i32 }
             let extra_added: i32 = 0i32
-            let kill_bonus_granted: bool = false
             let bonus_per_kill: i32 = if is_boss { 0i32 } else if is_exp { 2i32 } else { 1i32 }
             let max_extra: i32 = std.num.max(bonus_per_kill, 12i32)
             let est_dot_dps: f64 = if no_dot { 0.0 } else { prev_bl_dps + active_ign_dps_pre + active_poi_dps_pre }
@@ -507,6 +536,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 hit.attack_time_s + per_strike_dt_est * std.num.max(0i32, planned - 1i32).to_f64(),
                 cfg.dur_s - t,
             )
+            let next_enemy_hp: f64 = std.f64.max(1.0, cfg.monster_base_life)
             let hp_rem: f64 = std.f64.max(0.0, st.mob_hp - est_dot_dps * init_dt_est)
             let esc_sum: f64 = 0.0
             let k: i32 = 0i32
@@ -514,13 +544,13 @@ pub fn simulate_timeline_with_ctx<C>(
                 let strike_k_mult: f64 = 1.0 + 0.05 * k.to_f64()
                 let strike_k_dmg: f64 = base_strike_dmg * strike_k_mult
                 esc_sum = esc_sum + strike_k_mult
-                if !is_boss && !no_damage && !kill_bonus_granted && hp_rem > 0.0 && strike_k_dmg > 0.0 {
+                if !is_boss && !no_damage && hp_rem > 0.0 && strike_k_dmg > 0.0 {
                     hp_rem = hp_rem - strike_k_dmg
                     if hp_rem <= 0.0 && bonus_per_kill > 0i32 && extra_added < max_extra {
                         let add_s: i32 = std.num.min(bonus_per_kill, max_extra - extra_added)
                         planned = planned + add_s
                         extra_added = extra_added + add_s
-                        kill_bonus_granted = true
+                        hp_rem = next_enemy_hp
                     }
                 }
                 k = k + 1i32
@@ -604,17 +634,25 @@ pub fn simulate_timeline_with_ctx<C>(
             st_dmg = st_dmg * (4.0 / 3.0)
         }
 
-        // Into the Breach / Lucid Dreaming Purple Flames
+        // Into the Breach / Lucid Dreaming Purple Flames (+ Remnant Resonance activation delay)
         if cfg.has_into_the_breach {
-            let eff_p: f64 = std.f64.min(
+            let eff_p_raw: f64 = std.f64.min(
                 10.0,
                 cfg.itb_spawn_rate_s
                     * cfg.itb_purple_frac
                     * cfg.itb_pickup_frac
                     * std.f64.min(t, cfg.itb_purple_buff_dur_s),
             )
+            if eff_p_raw > 0.0 && st.remnant_collected_len == 0i32 {
+                record_remnant_collected(mut st, t)
+            }
+            let rem_m: f64 = compute_remnant_effect_mult(st, cfg, t)
+            st.remnant_effect_mult = rem_m
+            let eff_p: f64 = eff_p_raw * rem_m
             st.step_eff_purple = eff_p
             st.purple_flames = eff_p
+        } else if cfg.remnant_inc_effect_pct > 0.0 {
+            st.remnant_effect_mult = compute_remnant_effect_mult(st, cfg, t)
         }
 
         // Clear/Expedition coverage (W19 FIX: `poisoned_extra_chains_eff` uses `hit.eff_gem_lv`!)
@@ -640,15 +678,22 @@ pub fn simulate_timeline_with_ctx<C>(
                     proj_cov_m = proj_cov_m * 1.25
                 }
             }
+            let ms_pen_mult: f64 = std.f64.max(0.0, 1.0 - cfg.primary_ms_penalty_while_using / 100.0)
             let ms_cov: f64 = if cfg.use_ms_cov {
                 let db_on: bool = (cfg.has_defiance_banner || st.util.has_db) && t < st.util.db_until
-                smooth_ms_cov(cfg.move_speed_pct) + 0.10 * cfg.ms_pen_saved + (if db_on { 0.15 } else { 0.0 })
+                let eff_ms_pct: f64 = if cfg.primary_ms_penalty_while_using > 0.0 {
+                    (100.0 + cfg.move_speed_pct) * ms_pen_mult - 100.0
+                } else {
+                    cfg.move_speed_pct
+                }
+                smooth_ms_cov(eff_ms_pct) + 0.10 * cfg.ms_pen_saved + (if db_on { 0.15 } else { 0.0 })
             } else {
                 1.0
             }
             let is_seq_chain: bool = cfg.is_sequential_chain || has_u32(fl, HIT_FLAG_SEQ_CHAIN)
             let w_cov: f64 = if cfg.moves_while_using {
-                1.15 + 0.10 * cfg.ms_pen_saved
+                let w_pen: f64 = if cfg.use_ms_cov { 1.0 } else { ms_pen_mult }
+                (1.15 + 0.10 * cfg.ms_pen_saved) * w_pen
             } else if is_seq_chain {
                 1.0
             } else if cfg.use_ms_cov && cfg.w_cov != 1.0 {
@@ -757,11 +802,16 @@ pub fn simulate_timeline_with_ctx<C>(
         let do_ign: i32 = 0i32
         let ign_dur: f64 = 0.0
         let ign_coeff: f64 = 0.0
+        let ign_dot_taken: f64 = if hit.enemy_dot_taken_mult != 1.0 {
+            std.f64.max(1e-6, hit.enemy_dot_taken_mult)
+        } else {
+            enemy_taken_mult
+        }
         if !no_dot && can_ignite && ign_f > 0.0 {
             do_ign = 1i32
             let ign_fast_m: f64 = std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0)
             ign_dur = (5.0 / ign_fast_m) * cfg.yoke_dur_mult
-            let ign_ws: f64 = (enemy_taken_mult + std.f64.max(0.0, wither_dot_mult - 1.0)) / enemy_taken_mult
+            let ign_ws: f64 = std.f64.max(0.0, ign_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
             ign_coeff = 0.20 * ign_f * ign_ws * hit.more_ignite_mag * hit.more_ailment_mag * ign_fast_m
         }
 
@@ -1047,14 +1097,18 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
 
-        // Sniper's Mark crit accumulator
-        if can_gen_fc && st.util.has_smark && t <= st.util.smark_target_until && hit.crit_chance > 0.0 {
+        // Sniper's Mark crit activation (Snipers_Mark.txt:65-106):
+        // Activate and consume Mark for its Critical Damage Bonus EVEN when Frenzy Charge gain is blocked
+        // (e.g. Eviscerate), suppressing ONLY the Frenzy Charge reward when !can_gen_fc.
+        if st.util.has_smark && t <= st.util.smark_target_until && hit.crit_chance > 0.0 {
             st.util.smark_crit_acc = st.util.smark_crit_acc + hit.hit_chance * hit.crit_chance * eff_n_hits.to_f64()
             if st.util.smark_crit_acc >= 1.0 - 1e-9 {
-                let fc_amt: i32 = if is_boss { 3i32 } else if cfg.scenario.is_expedition() { 2i32 } else { 1i32 }
-                let _ = gain_frenzy(mut st, fc_amt, cfg.max_fc, st.util.base_extra_fc_pct + st.util.sm_extra_fc_pct)
+                if can_gen_fc {
+                    let fc_amt: i32 = if is_boss { 3i32 } else if cfg.scenario.is_expedition() { 2i32 } else { 1i32 }
+                    let _ = gain_frenzy(mut st, fc_amt, cfg.max_fc, st.util.base_extra_fc_pct + st.util.sm_extra_fc_pct)
+                }
                 // Apply Sniper's Mark Critical Damage Bonus to the consuming critical hit.
-                if st.util.smark_crit_dmg_bonus_pct > 0.0 && h_tot > 0.0 {
+                if st.util.smark_crit_dmg_bonus_pct > 0.0 && h_tot > 0.0 && !no_damage {
                     let crit_div: f64 = std.f64.max(1.0, hit.crit_mult)
                     let one_hit_dmg: f64 = h_tot * charge_strike_dmg_mult * frac
                     let bonus_dmg: f64 = (one_hit_dmg / crit_div) * (st.util.smark_crit_dmg_bonus_pct / 100.0)
@@ -1089,6 +1143,10 @@ pub fn simulate_timeline_with_ctx<C>(
                 b_dps = b_dps + cfg.wc_blood_dps * wither_dot_mult
             }
             st.total_bleed_dmg = st.total_bleed_dmg + b_dps * dt
+            if st.util.wc_blood_ground_dps > 0.0 && t < st.util.wc_blood_ground_until {
+                let bg_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, st.util.wc_blood_ground_until) - t)
+                st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + st.util.wc_blood_ground_dps * wither_dot_mult * bg_dt
+            }
         }
 
         // Bookkeeping for boss HoC decay & state areas
@@ -1103,10 +1161,40 @@ pub fn simulate_timeline_with_ctx<C>(
 
         let non_herald_attack: bool = is_attack && !is_herald
         if is_boss && cfg.heralds.has_hoc && non_herald_attack && h_tot > 0.0 {
-            st.boss_decay = st.boss_decay + cfg.heralds.hoc_decay_per_hit * eff_n_hits.to_f64()
+            st.boss_decay = st.boss_decay + cfg.heralds.hoc_decay_per_hit * eff_n_hits.to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
         }
 
-        // Track stationary duration BEFORE step_herald_effects_session so pack kills reset it to 0.0.
+        // Banner Glory strictly from qualifying Attack Hits using Monster Power
+        // (War_Banner.txt:111-129, Defiance_Banner.txt:22-29):
+        // 100% of Monster Power on Attack Hit, 50% less from Unique (Boss) monsters.
+        if non_herald_attack && !no_damage && h_tot > 0.0 {
+            let b_glory: f64 = cfg.monster_power
+                * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
+                * (if is_boss { 0.5 } else { 1.0 })
+            if b_glory > 0.0 {
+                if st.util.has_wb {
+                    let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
+                    st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + b_glory)
+                }
+                if st.util.has_db || cfg.has_defiance_banner {
+                    let db_cap: f64 = std.f64.max(100.0, st.util.db_glory_req)
+                    st.util.glory_db = std.f64.min(db_cap, st.util.glory_db + b_glory)
+                }
+                if st.util.has_drb {
+                    let drb_cap: f64 = std.f64.max(100.0, st.util.drb_glory_req)
+                    st.util.glory_drb = std.f64.min(drb_cap, st.util.glory_drb + b_glory)
+                }
+            }
+        }
+
+        // Track stationary & Stoicism durations BEFORE step_herald_effects_session so pack kills reset stationary.
+        if has_u32(fl, HIT_FLAG_RESET_STOIC) {
+            st.stoicism_s = 0.0
+            st.stoicism_t = 0.0
+        } else {
+            st.stoicism_s = st.stoicism_s + dt
+            st.stoicism_t = st.stoicism_s
+        }
         if cfg.moves_while_using {
             st.stationary_s = 0.0
         } else {
@@ -1147,6 +1235,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     no_dot,
                     strike_esc_step: if consumed_fc > 0i32 { 0.05 } else { 0.0 },
                     strike_count: if consumed_fc > 0i32 { charge_strikes } else { 0i32 },
+                    hit_chance: std.f64.clamp(hit.hit_chance, 0.0, 1.0),
                 },
             )
         }
@@ -1158,26 +1247,16 @@ pub fn simulate_timeline_with_ctx<C>(
             let p_sp: f64 = (1.0 - no_ch * no_fr * (1.0 - cur_sh_prob) * (1.0 - cur_ig_prob)) * hit.crit_chance
             if p_sp > 0.0 {
                 st.mana_rem_exp = st.mana_rem_exp + p_sp
-                session.ledger_hit(1i32, t, 0.0, 0.0, cfg.mrem_per_globe * p_sp, false, 0.0)
+                record_remnant_collected(mut st, t)
+                let rem_m: f64 = compute_remnant_effect_mult(st, cfg, t)
+                session.ledger_hit(1i32, t, 0.0, 0.0, cfg.mrem_per_globe * p_sp * rem_m, false, 0.0)
                 st.next_mrem_t = t + 2.0
             }
         }
 
-        // Periodic Glory ticks (0.5s)
+        // Periodic Glory ticks (0.5s) — Banners excluded (Attack Hits only per War_Banner.txt / Defiance_Banner.txt).
         if t - st.last_glory_t >= 0.5 - 1e-9 {
             let gg: f64 = if is_boss { 10.0 } else { 15.0 }
-            if st.util.has_wb {
-                let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
-                st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + gg)
-            }
-            if st.util.has_db || cfg.has_defiance_banner {
-                let db_cap: f64 = std.f64.max(100.0, st.util.db_glory_req)
-                st.util.glory_db = std.f64.min(db_cap, st.util.glory_db + gg)
-            }
-            if st.util.has_drb {
-                let drb_cap: f64 = std.f64.max(100.0, st.util.drb_glory_req)
-                st.util.glory_drb = std.f64.min(drb_cap, st.util.glory_drb + gg)
-            }
             if st.util.has_sb && t >= st.util.sb_until { st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + gg) }
             if st.util.has_archon && h_pch > 0.0 && !archon_on && t >= st.util.archon_rec_until {
                 st.util.glory_archon = std.f64.min(100.0, st.util.glory_archon + cfg.monster_power)
@@ -1188,6 +1267,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // Uptimes & CI ES regen
         if archon_on { st.archon_active_s = st.archon_active_s + dt }
         if banner_on { st.wb_active_s = st.wb_active_s + dt }
+        if t < st.util.db_until { st.defiance_banner_active_s = st.defiance_banner_active_s + dt }
         if fmark_on { st.fmark_active_s = st.fmark_active_s + dt }
         if st.frenzy >= 1i32 { st.frenzy_uptime_s = st.frenzy_uptime_s + dt }
         st.breach_area = st.breach_area + st.step_eff_purple * dt

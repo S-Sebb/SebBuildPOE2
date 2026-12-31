@@ -369,6 +369,7 @@ pub struct UtilitySkillState {
     pub am_extra_acts: i32 = 0i32,
     pub am_extra_acts_rem: i32 = 0i32,
     pub next_amark_t: f64,
+    pub mark_atziri_loss_pct: f64 = 0.0,
 
     pub has_fmark: bool,
     pub fm_cast_s: f64,
@@ -408,6 +409,8 @@ pub struct UtilitySkillState {
     pub shroud_shade_dur_s: f64,
     pub next_shroud_t: f64,
     pub ambush_pending: bool,
+    pub shroud_ambush_more_pct: f64 = 0.0,
+    pub shroud_atziri_loss_pct: f64 = 0.0,
 
     pub has_eclipse: bool,
     pub ecl_cast_s: f64,
@@ -434,6 +437,8 @@ pub struct UtilitySkillState {
     pub ic_destabilised_until: f64 = -1.0,
     pub empowered_left: i32,
     pub next_warcry_t: f64,
+    pub wc_atziri_loss_pct: f64 = 0.0,
+    pub curse_atziri_loss_pct: f64 = 0.0,
 
     // Declarative warcry & curse tables
     pub curse_count: i32,
@@ -603,6 +608,8 @@ pub struct UtilitySkillState {
     pub botb_dmg: f64,
     pub botb_charges: i32,
     pub botb_next_recharge_t: f64,
+    pub botb_own_hit_dmg: f64 = 0.0,
+    pub botb_slam_area_m2: f64 = 0.0,
 
     pub has_viper_strike: bool,
     pub vs_burst_count: i32,
@@ -613,6 +620,24 @@ pub struct UtilitySkillState {
     pub sm_dmg: f64,
     pub next_sm_t: f64,
     pub sm_has_buried_blade_source: bool = false,
+    pub sm_buried_blades: i32 = 0i32,
+    pub sm_floating_swords: i32 = 0i32,
+    pub sm_max_floating_swords: i32 = 6i32,
+    pub sm_own_hit_dmg: f64 = 0.0,
+    pub sm_ready_stance_active: bool = false,
+
+    // Jagged Edge extraction shards (Jagged_Edge.txt:34-75)
+    pub has_jagged_edge: bool = false,
+    pub je_gem_lv: i32 = 4i32,
+    pub je_shard_dur_s: f64 = 8.0,
+    pub je_max_shards: i32 = 5i32,
+
+    // Worldcutter Blood Ground / Sandstorm (Worldcutter.txt:50-90)
+    pub wc_blood_ground_dps: f64 = 0.0,
+    pub wc_sandstorm_hit_dmg: f64 = 0.0,
+    pub wc_blood_ground_until: f64 = -1.0,
+    pub wc_sandstorm_until: f64 = -1.0,
+    pub wc_sandstorm_next_tick_t: f64 = 1e9,
 
     // Frenzy generators
     pub has_ctw_spear: bool,
@@ -624,6 +649,10 @@ pub struct UtilitySkillState {
     pub rd_hit_dmg: f64 = 0.0,
     pub rd_atk_time_s: f64 = 0.6,
     pub rd_mana_cost: f64 = 0.0,
+    pub rd_own_hit_dmg: f64 = 0.0,
+    pub rd_own_attack_time_s: f64 = 0.0,
+    pub rd_own_mana_cost: f64 = 0.0,
+    pub rd_atziri_loss_pct: f64 = 0.0,
     pub has_cfrenzy: bool,
     pub cf_cd_s: f64,
     pub cf_extra_fc_pct: f64,
@@ -689,9 +718,9 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         grim_bargain_inc_mult: 1.0,
         has_shroud: false,
         shroud_has_conceal: false,
-        shroud_atk_time_s: 0.25,
+        shroud_atk_time_s: 0.75,
         shroud_mana: 0.0,
-        shroud_cd_s: 4.0,
+        shroud_cd_s: 9.0,
         shroud_shade_dur_s: 6.0,
         next_shroud_t: 0.0,
         ambush_pending: false,
@@ -956,6 +985,7 @@ pub struct HitEvalOutput {
     pub can_pin: bool = false,
     pub pin_proc: bool = false,
     pub pin_buildup: f64 = 0.0,
+    pub enemy_dot_taken_mult: f64 = 1.0,
 }
 
 pub fn HitEvalOutput.simple_phys(atk_time_s: f64, dmg: f64, mana_cost: f64) -> HitEvalOutput {
@@ -1124,6 +1154,10 @@ pub struct TimelineConfig {
     pub infernal_step_oro_extra_fire_per_flame: f64 = 0.0,
     /// Priority-1 `Sacrificial_Flame.txt:52` / `Keywords.txt:7113`: Maximum 3 Sacrificial Flame.
     pub infernal_step_max_flames: i32 = 3i32,
+    // Round-13 timeline fairness fields (defaulted for backward compatibility)
+    pub remnant_delay_s: f64 = 0.0,
+    pub remnant_inc_effect_pct: f64 = 0.0,
+    pub primary_ms_penalty_while_using: f64 = 0.0,
 }
 
 pub struct TimelineState {
@@ -1201,6 +1235,7 @@ pub struct TimelineState {
 
     pub archon_active_s: f64,
     pub wb_active_s: f64,
+    pub defiance_banner_active_s: f64 = 0.0,
     pub fmark_active_s: f64,
     pub frenzy_uptime_s: f64,
     pub shocked_ground_uptime_s: f64,
@@ -1241,6 +1276,13 @@ pub struct TimelineState {
     pub self_curse_active_s: f64 = 0.0,
     pub sacrificial_flames: i32 = 0i32,
     pub sacrificial_flame_until: f64 = -1.0,
+    // Round-13 runtime state (defaulted for backward compatibility)
+    pub stoicism_s: f64 = 0.0,
+    pub remnant_collected_len: i32 = 0i32,
+    pub remnant_collected_t: [f64; 16] = [-100.0; 16],
+    pub remnant_effect_mult: f64 = 1.0,
+    pub je_shards_len: i32 = 0i32,
+    pub je_shards_exp: [f64; 21] = [-1.0; 21],
 }
 
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
@@ -1359,6 +1401,7 @@ pub struct HeraldStepFlags {
     pub no_dot: bool,
     pub strike_esc_step: f64 = 0.0,
     pub strike_count: i32 = 0i32,
+    pub hit_chance: f64 = 1.0,
 }
 
 @derive(Copy)
@@ -1388,6 +1431,7 @@ pub struct TimelineReport {
     pub ignite_uptime: f64,
     pub archon_uptime: f64,
     pub banner_uptime: f64,
+    pub defiance_banner_uptime: f64 = 0.0,
     pub fmark_uptime: f64,
     pub frenzy_uptime: f64,
     pub max_rage_reached: f64,

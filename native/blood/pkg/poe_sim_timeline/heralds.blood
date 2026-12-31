@@ -284,7 +284,7 @@ pub fn step_herald_effects_session(
     let dot_dmg_dt: f64 = total_dot_dps * dt
     st.mob_bl = std.f64.min(cfg.monster_base_life, st.mob_bl + b_dps * dt)
     if can_inflict_decay && hc.has_hoc {
-        st.mob_decay = st.mob_decay + hc.hoc_decay_per_hit * n_hits.to_f64()
+        st.mob_decay = st.mob_decay + hc.hoc_decay_per_hit * n_hits.to_f64() * std.f64.clamp(step_flags.hit_chance, 0.0, 1.0)
     }
     st.mob_hp = st.mob_hp - (single_target_dmg + dot_dmg_dt)
     let hp_after_atk_dot: f64 = st.mob_hp
@@ -353,18 +353,15 @@ pub fn step_herald_effects_session(
         let no_fr: f64 = if frozen_now { 0.0 } else { 1.0 }
         let p_ail: f64 = 1.0 - no_ch * no_fr * (1.0 - shock_prob_now) * (1.0 - ignite_prob_now)
         if p_ail > 0.0 {
-            session.ledger_hit(1i32, t, 0.0, 0.0, cfg.mrem_per_globe * 0.25 * p_ail, false, 0.0)
+            record_remnant_collected(mut st, t)
+            let rem_m: f64 = compute_remnant_effect_mult(st, cfg, t)
+            session.ledger_hit(1i32, t, 0.0, 0.0, cfg.mrem_per_globe * 0.25 * p_ail * rem_m, false, 0.0)
         }
     }
 
-    // On-kill Frenzy Charges (Cull The Weak / Rending Dash)
+    // On-kill Frenzy Charges (Cull The Weak only; Rending Dash grants FC strictly on its own killing blows)
     if can_gain_frenzy && st.util.has_ctw_spear {
         let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, st.util.base_extra_fc_pct + st.util.ctw_extra_fc_pct)
-    }
-    if can_gain_frenzy && st.util.has_rd_sword && !st.scenario.is_boss() && t >= st.util.next_rd_frenzy_t - 1e-9 {
-        let amt: i32 = if st.scenario.is_expedition() { 2i32 } else { 1i32 }
-        let _ = gain_frenzy(mut st, amt, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
-        st.util.next_rd_frenzy_t = t + st.util.rd_cd_s
     }
 
     // Shroud resets CD on kill when on cooldown and not in Stealth (`Shroud.txt:39`).
@@ -575,7 +572,7 @@ pub fn step_herald_effects_session(
             let hoa_ok_frac: f64 = hc.hoa_overkill_pct / 100.0 + 0.0025 * std.f64.max(0.0, hc.hoa_quality)
             let hoa_taken_m: f64 = std.f64.max(0.0, st.step_enemy_taken_mult + std.f64.max(0.0, wither_dot - 1.0))
             let hoa_res_m: f64 = std.f64.max(0.0, 1.0 - hc.hoa_fire_res)
-            let hoa_dps: f64 = 0.35 * 0.20 * hoa_ok_frac * kb_overkill * hoa_res_m * hoa_taken_m
+            let hoa_dps: f64 = 0.20 * hoa_ok_frac * kb_overkill * hoa_res_m * hoa_taken_m
             if hoa_dps > 0.0 {
                 st.activated_mask = st.activated_mask | ACT_HOA
                 session.push_ignite(t_death, t_death + 5.0, hoa_dps)
