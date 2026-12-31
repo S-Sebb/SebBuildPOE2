@@ -2591,3 +2591,145 @@ test "W17A-11: Dagger Stab and Sword Slash are locked to quality 0 and gem_lv <=
     assert fitted.skills[1u64].gem_lv == 20i32
     assert fitted.skills[1u64].quality == 0i32
 }
+
+test "W18A-10 effective martial weapon requirement multipliers match evaluator" {
+    let db = make_test_gem_db()
+    let stage = make_stage(9i32, "Late", .Late, 95i32, .None)
+
+    // 1. Manifold Master (50042 in asc_nodes) reduces a 150-Str martial sword to 120 Str (0.80x),
+    //    and floors fractional results (51 * 0.80 = 40.8 -> 40), without reducing armour,
+    //    shields, or caster weapons.
+    let st_mm = make_base_state(9i32, 95i32)
+    st_mm.asc_nodes = [50042i32]
+    st_mm.items = [
+        sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Rare, name: "Big Sword", base_name: "Great Sword",
+            req_str: 150i32, req_dex: 51i32, req_int: 0i32,
+        },
+        sebbuild.poe_types.LiteralItem {
+            slot: .Offhand1, rarity: .Rare, name: "Bulwark", base_name: "Tower Shield",
+            req_str: 130i32, req_dex: 0i32, req_int: 0i32,
+        },
+        sebbuild.poe_types.LiteralItem {
+            slot: .Weapon2, rarity: .Rare, name: "Caster Wand", base_name: "Withered Wand",
+            req_str: 0i32, req_dex: 0i32, req_int: 150i32,
+        },
+        sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Rare, name: "Plate", base_name: "Iron Plate",
+            req_str: 100i32, req_dex: 0i32, req_int: 0i32,
+        },
+    ]
+    let ws_mm = [
+        make_ws_stats(1u8, 145.0, 60.0, 170.0, false, false),
+        make_ws_stats(2u8, 145.0, 60.0, 170.0, false, false),
+    ]
+    let eq_mm = calc_eq_reqs_by_ws(st_mm.items.view_of(), false)
+    let (mm_s, mm_d, mm_i) = calc_required_attrs(db, st_mm.clone(), ws_mm, eq_mm.view_of())
+    // Sword 150*0.80=120, Shield stays 130, Plate stays 100 -> max Str = 130; Sword Dex 51*0.80=40.8 -> 40; Wand stays 150 Int.
+    assert mm_s == 130i32
+    assert mm_d == 40i32
+    assert mm_i == 150i32
+
+    // Remove the shield: sword alone should drop from 150 Str to 120 Str.
+    st_mm.items = [
+        sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Rare, name: "Big Sword", base_name: "Great Sword",
+            req_str: 150i32, req_dex: 0i32, req_int: 0i32,
+        },
+    ]
+    let (mm_only_s, mm_only_d, mm_only_i) = calc_required_attrs_from_items(db, st_mm.clone(), [ws_mm[0u64].clone()])
+    assert mm_only_s == 120i32
+    assert mm_only_d == 0i32
+    assert mm_only_i == 0i32
+    let m_mm = attr_margin_for_state(db, st_mm.clone(), stage, [make_ws_stats(1u8, 130.0, 20.0, 20.0, false, false)], calc_eq_reqs_by_ws(st_mm.items.view_of(), false).view_of(), false)
+    assert m_mm.req_str == 120i32
+    assert m_mm.ok
+
+    // 2. Giant's Blood (32349 in shared_nodes) triples a 50-Str martial sword to 150 Str (3.0x),
+    //    and triples a martial offhand weapon, while leaving shields and wands un-tripled.
+    let st_gb = make_base_state(9i32, 95i32)
+    st_gb.shared_nodes = [32349i32]
+    st_gb.items = [
+        sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Rare, name: "Main Sword", base_name: "Great Sword",
+            req_str: 50i32, req_dex: 0i32, req_int: 0i32,
+        },
+        sebbuild.poe_types.LiteralItem {
+            slot: .Offhand1, rarity: .Rare, name: "Off Sword", base_name: "Bastard Sword",
+            req_str: 40i32, req_dex: 30i32, req_int: 0i32,
+        },
+        sebbuild.poe_types.LiteralItem {
+            slot: .Weapon2, rarity: .Rare, name: "Wand2", base_name: "Withered Wand",
+            req_str: 0i32, req_dex: 0i32, req_int: 50i32,
+        },
+        sebbuild.poe_types.LiteralItem {
+            slot: .Offhand2, rarity: .Rare, name: "Shield2", base_name: "Glacial Fortress",
+            req_str: 45i32, req_dex: 0i32, req_int: 0i32,
+        },
+    ]
+    let ws_gb = [
+        make_ws_stats(1u8, 165.0, 105.0, 65.0, false, false),
+        make_ws_stats(2u8, 165.0, 105.0, 65.0, false, false),
+    ]
+    let (gb_s, gb_d, gb_i) = calc_required_attrs_from_items(db, st_gb.clone(), ws_gb)
+    // Weapon1 50*3=150 Str, Offhand1 40*3=120 Str / 30*3=90 Dex, Wand2 stays 50 Int, Glacial Fortress stays 45 Str.
+    assert gb_s == 150i32
+    assert gb_d == 90i32
+    assert gb_i == 50i32
+
+    // 3. Combined Giant's Blood (32349) + Manifold Master (50042): 50 * 3.0 * 0.80 = 120 Str.
+    let st_both = st_gb.clone()
+    st_both.asc_nodes = [50042i32]
+    let (both_s, both_d, both_i) = calc_required_attrs_from_items(db, st_both, ws_gb)
+    assert both_s == 120i32
+    assert both_d == 72i32
+    assert both_i == 50i32
+
+    // 4. WS-scoped Giant's Blood (32349 only in ws1_nodes) triples WS1 only, not WS2.
+    let st_ws1_gb = make_base_state(9i32, 95i32)
+    st_ws1_gb.ws1_nodes = [32349i32]
+    st_ws1_gb.items = [
+        sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Rare, name: "Sword1", base_name: "Great Sword",
+            req_str: 50i32, req_dex: 0i32, req_int: 0i32,
+        },
+        sebbuild.poe_types.LiteralItem {
+            slot: .Weapon2, rarity: .Rare, name: "Sword2", base_name: "Great Sword",
+            req_str: 100i32, req_dex: 0i32, req_int: 0i32,
+        },
+    ]
+    let m_ws_gb = attr_margin_for_state(
+        db, st_ws1_gb.clone(), stage,
+        [
+            make_ws_stats(1u8, 165.0, 20.0, 20.0, false, false),
+            make_ws_stats(2u8, 115.0, 20.0, 20.0, false, false),
+        ],
+        calc_eq_reqs_by_ws(st_ws1_gb.items.view_of(), false).view_of(),
+        false,
+    )
+    assert m_ws_gb.req_str == 150i32
+    assert m_ws_gb.hard_deficit == 0i32
+    assert m_ws_gb.ok
+
+    // 5. The Vertex equipment waiver on an active item zeroes tripled weapon requirements,
+    //    while gem waiver alone leaves weapon requirements intact.
+    let st_vg = st_gb.clone()
+    st_vg.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "The Vertex", base_name: "Tribal Mask",
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ, val: 1.0 }],
+    })
+    let (vg_s, vg_d, vg_i) = calc_required_attrs_from_items(db, st_vg, ws_gb)
+    assert vg_s == 150i32
+    assert vg_d == 90i32
+    assert vg_i == 50i32
+
+    let st_ve = st_gb.clone()
+    st_ve.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "The Vertex", base_name: "Tribal Mask",
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ, val: 1.0 }],
+    })
+    let (ve_s, ve_d, ve_i) = calc_required_attrs_from_items(db, st_ve, ws_gb)
+    assert ve_s == 0i32
+    assert ve_d == 0i32
+    assert ve_i == 0i32
+}

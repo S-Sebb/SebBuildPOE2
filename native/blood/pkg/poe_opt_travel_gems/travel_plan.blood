@@ -460,10 +460,158 @@ pub fn calc_per_skill_support_reqs(
     (ms, md, mi)
 }
 
+priv const NODE_MANIFOLD_MASTER: i32 = 50042i32
+
+priv fn is_weapon_or_offhand_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
+    match slot {
+        .Weapon1 | .Offhand1 | .Weapon2 | .Offhand2 | .Weapon3 | .Offhand3 => true,
+        _ => false,
+    }
+}
+
+priv fn ends_with_word(low: str, word: str) -> bool {
+    low == word || std.text.ends_with(low, " ${word}")
+}
+
+priv fn is_non_martial_weapon_base(base_name: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(base_name)
+    ends_with_word(low, "wand")
+        || ends_with_word(low, "staff")
+        || ends_with_word(low, "sceptre")
+        || ends_with_word(low, "runic fork")
+        || ends_with_word(low, "rotwood oar")
+        || ends_with_word(low, "shield")
+        || ends_with_word(low, "buckler")
+        || ends_with_word(low, "targe")
+        || ends_with_word(low, "focus")
+        || ends_with_word(low, "quiver")
+        || ends_with_word(low, "glacial fortress")
+        || ends_with_word(low, "venerable defender")
+}
+
+priv fn is_martial_weapon_item(it: sebbuild.poe_types.LiteralItem) -> bool {
+    is_weapon_or_offhand_slot(it.slot)
+        && it.local.block_pct <= 0.0
+        && !is_non_martial_weapon_base(it.base_name)
+}
+
+priv fn has_node_for_ws(state: sebbuild.poe_types.BuildState, ws: u8, target_id: i32) -> bool {
+    if contains_i32(state.shared_nodes.view_of(), target_id)
+        || contains_i32(state.disconnected_nodes.view_of(), target_id)
+        || contains_i32(state.asc_nodes.view_of(), target_id)
+    {
+        return true
+    }
+    if ws == 1u8 {
+        contains_i32(state.ws1_nodes.view_of(), target_id)
+    } else if ws == 2u8 {
+        contains_i32(state.ws2_nodes.view_of(), target_id)
+    } else {
+        contains_i32(state.ws3_nodes.view_of(), target_id)
+    }
+}
+
+priv fn effective_martial_weap_req_mult(
+    state: sebbuild.poe_types.BuildState,
+    wst: sebbuild.poe_types.ResolvedWeaponSetStats,
+    wn: u8,
+) -> f64 {
+    let gb = (wst.keystone_flags & sebbuild.poe_types.KF_GIANTS_BLOOD) != 0u64
+        || wst.stats.get(sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD) > 0.0
+        || has_node_for_ws(state, wn, sebbuild.poe_types.KS_GIANTS_BLOOD)
+    let has_mm = has_node_for_ws(state, wn, NODE_MANIFOLD_MASTER)
+    (if gb { 3.0 } else { 1.0 }) * (if has_mm { 0.80 } else { 1.0 })
+}
+
+priv fn has_ws2_weapon_item(items: [sebbuild.poe_types.LiteralItem]) -> bool {
+    for it in items {
+        if it.slot == sebbuild.poe_types.ItemSlot.Weapon2 || it.slot == sebbuild.poe_types.ItemSlot.Offhand2 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn eq_item_active_for_ws(
+    slot: sebbuild.poe_types.ItemSlot,
+    wn: u8,
+    has_ws2_weap: bool,
+) -> bool {
+    if wn == 2u8 && !has_ws2_weap {
+        eq_item_applies_to_ws(slot, 1u8)
+    } else {
+        eq_item_applies_to_ws(slot, wn)
+    }
+}
+
+priv fn vertex_waivers_for_ws(
+    state: sebbuild.poe_types.BuildState,
+    wst: sebbuild.poe_types.ResolvedWeaponSetStats,
+    wn: u8,
+) -> (bool, bool) {
+    let eq_waived = wst.stats.get(sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) > 0.0
+    let gems_waived = wst.stats.get(sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ) > 0.0
+    let has_ws2_weap = has_ws2_weapon_item(state.items.view_of())
+    for it in state.items.view_of() {
+        if !eq_item_active_for_ws(it.slot, wn, has_ws2_weap) { continue }
+        for sd in it.global_stats.view_of() {
+            if sd.id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ && sd.val > 0.0 {
+                eq_waived = true
+            }
+            if sd.id == sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ && sd.val > 0.0 {
+                gems_waived = true
+            }
+        }
+    }
+    (eq_waived, gems_waived)
+}
+
+priv fn eq_reqs_from_items_for_ws(
+    items: [sebbuild.poe_types.LiteralItem],
+    wn: u8,
+    has_ws2_weap: bool,
+    weap_mult: f64,
+) -> (i32, i32, i32) {
+    let es = 0i32
+    let ed = 0i32
+    let ei = 0i32
+    for it in items {
+        if !eq_item_active_for_ws(it.slot, wn, has_ws2_weap) { continue }
+        let is_martial_weap = is_martial_weapon_item(it)
+        let req_s = if is_martial_weap {
+            sebbuild.poe_types.floor_f64(it.req_str.to_f64() * weap_mult).to_i32()
+        } else {
+            it.req_str
+        }
+        let req_d = if is_martial_weap {
+            sebbuild.poe_types.floor_f64(it.req_dex.to_f64() * weap_mult).to_i32()
+        } else {
+            it.req_dex
+        }
+        let req_i = if is_martial_weap {
+            sebbuild.poe_types.floor_f64(it.req_int.to_f64() * weap_mult).to_i32()
+        } else {
+            it.req_int
+        }
+        let (own_s, own_d, own_i) = item_self_attr_grants(it)
+        if req_s > 0i32 { es = max_i32(es, req_s + own_s) }
+        if req_d > 0i32 { ed = max_i32(ed, req_d + own_d) }
+        if req_i > 0i32 { ei = max_i32(ei, req_i + own_i) }
+    }
+    (es, ed, ei)
+}
+
 priv fn eq_reqs_for_ws(
+    state: sebbuild.poe_types.BuildState,
+    wst: sebbuild.poe_types.ResolvedWeaponSetStats,
     eq_reqs_by_ws: [(u8, i32, i32, i32)],
     wn: u8,
 ) -> (i32, i32, i32) {
+    if state.items.len() > 0u64 {
+        let has_ws2_weap = has_ws2_weapon_item(state.items.view_of())
+        let weap_mult = effective_martial_weap_req_mult(state, wst, wn)
+        return eq_reqs_from_items_for_ws(state.items.view_of(), wn, has_ws2_weap, weap_mult)
+    }
     let found = false
     let eq_s = 0i32
     let eq_d = 0i32
@@ -496,8 +644,7 @@ priv fn calc_required_attrs_for_ws(
     g_all: (i32, i32, i32),
 ) -> (i32, i32, i32) {
     let wn = wst.weapon_set
-    let gems_waived = wst.stats.get(sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ) > 0.0
-    let eq_waived = wst.stats.get(sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) > 0.0
+    let (eq_waived, gems_waived) = vertex_waivers_for_ws(state, wst, wn)
 
     let (gs_s, gs_d, gs_i) = if gems_waived {
         (0i32, 0i32, 0i32)
@@ -514,7 +661,7 @@ priv fn calc_required_attrs_for_ws(
     let (eq_s, eq_d, eq_i) = if eq_waived {
         (0i32, 0i32, 0i32)
     } else {
-        eq_reqs_for_ws(eq_reqs_by_ws, wn)
+        eq_reqs_for_ws(state, wst, eq_reqs_by_ws, wn)
     }
     (max_i32(gs_s, eq_s), max_i32(gs_d, eq_d), max_i32(gs_i, eq_i))
 }
@@ -574,32 +721,12 @@ pub fn calc_eq_reqs_by_ws(
     items: [sebbuild.poe_types.LiteralItem],
     has_ws3: bool,
 ) -> Vec<(u8, i32, i32, i32)> {
-    let has_ws2_weap = false
-    for it in items {
-        if it.slot == sebbuild.poe_types.ItemSlot.Weapon2 || it.slot == sebbuild.poe_types.ItemSlot.Offhand2 {
-            has_ws2_weap = true
-        }
-    }
+    let has_ws2_weap = has_ws2_weapon_item(items)
     let ws_count: u8 = if has_ws3 { 3u8 } else { 2u8 }
     let out = Vec.new<(u8, i32, i32, i32)>()
     let wn: u8 = 1u8
     while wn <= ws_count {
-        let es = 0i32
-        let ed = 0i32
-        let ei = 0i32
-        for it in items {
-            let active = if wn == 2u8 && !has_ws2_weap {
-                eq_item_applies_to_ws(it.slot, 1u8)
-            } else {
-                eq_item_applies_to_ws(it.slot, wn)
-            }
-            if active {
-                let (own_s, own_d, own_i) = item_self_attr_grants(it)
-                if it.req_str > 0i32 { es = max_i32(es, it.req_str + own_s) }
-                if it.req_dex > 0i32 { ed = max_i32(ed, it.req_dex + own_d) }
-                if it.req_int > 0i32 { ei = max_i32(ei, it.req_int + own_i) }
-            }
-        }
+        let (es, ed, ei) = eq_reqs_from_items_for_ws(items, wn, has_ws2_weap, 1.0)
         out.push((wn, es, ed, ei))
         wn = wn + 1u8
     }
