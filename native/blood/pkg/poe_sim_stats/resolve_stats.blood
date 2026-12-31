@@ -720,6 +720,31 @@ pub fn resolve_res_override(
     }
 }
 
+priv fn weapon_ws_selector(items: [sebbuild.poe_types.LiteralItem], eff_ws: u8) -> u8 {
+    let has_pref_ws = false
+    for i in 0u64..items.len() {
+        if is_slot_weapon_for_ws(items[i].slot, eff_ws) {
+            has_pref_ws = true
+        }
+    }
+    if has_pref_ws { eff_ws } else { 1u8 }
+}
+
+// Canonical active-weapon-set equipment resolver: shared non-weapon slots are always
+// included; when `ws` has no weapon/offhand equipped, fall back to WS1 weapons/offhands.
+pub fn active_items_for_ws(items: [sebbuild.poe_types.LiteralItem], ws: u8) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let eff_ws: u8 = if ws == 2u8 { 2u8 } else if ws == 3u8 { 3u8 } else { 1u8 }
+    let weapon_ws_sel: u8 = weapon_ws_selector(items, eff_ws)
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for i in 0u64..items.len() {
+        let slot = items[i].slot
+        if !is_any_ws_slot(slot) || is_slot_weapon_for_ws(slot, weapon_ws_sel) {
+            out.push(items[i].clone())
+        }
+    }
+    out
+}
+
 // ---------------------------------------------------------------------------
 // Primary Entry Point: `resolve_ws_stats`
 // ---------------------------------------------------------------------------
@@ -785,13 +810,7 @@ pub fn resolve_ws_stats(
 
     // 3. Determine active items for `eff_ws` (fallback to WS1 if no weapon/offhand in `eff_ws`).
     let n_items = state.items.len()
-    let has_pref_ws = false
-    for i in 0u64..n_items {
-        if is_slot_weapon_for_ws(state.items[i].slot, eff_ws) {
-            has_pref_ws = true
-        }
-    }
-    let weapon_ws_sel: u8 = if has_pref_ws { eff_ws } else { 1u8 }
+    let weapon_ws_sel: u8 = weapon_ws_selector(state.items.view_of(), eff_ws)
 
     // Detect disabled slots: Thief's Torment (disables opposite ring), Bringer of Rain (disables Body).
     let has_thiefs = false
@@ -1022,10 +1041,17 @@ pub fn resolve_ws_stats(
         }
 
         if it.local.spirit != 0.0 {
-            if lmtg {
-                stripped_spirit = stripped_spirit + it.local.spirit
-            } else {
-                gear_local_spirit = gear_local_spirit + it.local.spirit
+            // `finalize_item` mirrors `glob[STAT_SPIRIT]` into `local.spirit` alongside local base Spirit;
+            // skip `local.spirit` when it duplicates the item's `STAT_SPIRIT` global delta so it is counted once.
+            let item_glob_spirit: f64 = item_delta_val(it, sebbuild.poe_types.STAT_SPIRIT)
+            let is_dup_global_spirit: bool = item_glob_spirit != 0.0
+                && std.f64.abs(it.local.spirit - item_glob_spirit) <= 1e-6
+            if !is_dup_global_spirit {
+                if lmtg {
+                    stripped_spirit = stripped_spirit + it.local.spirit
+                } else {
+                    gear_local_spirit = gear_local_spirit + it.local.spirit
+                }
             }
         }
     }
@@ -1491,7 +1517,10 @@ pub fn resolve_ws_stats(
         ir: ir,
         gb: gb,
         has_bst: has_bst,
-        pmfh: pmfh,
+        // Node 65173 ("...and Protect me from Harm") emits `EX_LESS_EVASION_PCT` (25.0)
+        // via `poe_tree_data` into `ts`; only apply the 0.75 fallback when `ts` lacks it
+        // (legacy synthetic tests passing node ID 65173 without parsed tree deltas).
+        pmfh: pmfh && ts.get(EX_LESS_EVASION_PCT) <= 0.0,
         cannot_have_es: prim_cannot_have_es,
         cannot_evade: prim_cannot_evade,
         has_sac_mind: has_sac_mind,

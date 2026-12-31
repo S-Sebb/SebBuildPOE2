@@ -991,3 +991,79 @@ test "W15A-03: Giant's Blood and Manifold Master scope weapon reqs to martial we
     assert approx(o_qs.stats.get(EX_WEAPON_REQ_DEX), 240.0, 1e-6)
     assert approx(o_qs.stats.get(EX_WEAPON_REQ_INT), 240.0, 1e-6)
 }
+
+test "W17A-04: Protect me from Harm does not double-apply 25% less Evasion" {
+    let body = mk_item(.Body, .Rare, "Coat", "Silk Coat")
+    // Base evasion is 7.0 + body 993.0 = 1000.0 (with Kaom unselected -> 0% inc def)
+    body.local.evasion = 993.0
+    let s = mk_state("Monk", 10i32, 80i32, [], [NODE_PROTECT_ME_FROM_HARM], [body])
+    s.campaign_choices.karui_lesson = .Rakiata
+    let td: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: EX_LESS_EVASION_PCT, val: 25.0 },
+    ]
+    let out = resolve_ws_stats(s, 1u8, td, [], [], [])
+    // KF_PROTECT_ME_FROM_HARM stays set for combined armour+evasion phys mitigation,
+    // while 25% less Evasion applies ONCE: 1000 * 0.75 = 750.0 (NOT 562.5).
+    assert (out.keystone_flags & KF_PROTECT_ME_FROM_HARM) != 0u64
+    assert approx(out.evasion, 750.0, 1e-6)
+    assert approx(out.stats.get(EX_EV_BASE), 750.0, 1e-6)
+    assert approx(out.stats.get(EX_EV_PRE), 750.0, 1e-6)
+}
+
+test "W17A-04: equipment Spirit avoids double-counting finalized items and keeps local Sceptre Spirit" {
+    // Finalized Prism Guardian: both local.spirit and global STAT_SPIRIT are +50.0.
+    let pg = mk_item(.Offhand1, .Unique, "Prism Guardian", "Sectarian Crest Shield")
+    pg.local.block_pct = 25.0
+    pg.local.spirit = 50.0
+    pg.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT, val: 50.0 },
+    ]
+    let s_pg = mk_state("Witch", 10i32, 80i32, [], [], [pg.clone()])
+    let o_pg = resolve_ws_stats(s_pg, 1u8, [], [], [], [])
+    // Endgame campaign Spirit 100.0 + Prism Guardian 50.0 = 150.0 (NOT 200.0).
+    assert approx(o_pg.stats.get(EX_EQ_SPIRIT_EFF), 50.0, 1e-6)
+    assert approx(o_pg.spirit_total, 150.0, 1e-6)
+
+    // LMTG strips 50.0 once (NOT 100.0).
+    let s_pg_lmtg = mk_state("Monk", 10i32, 80i32, [], [NODE_LEAD_ME_THROUGH_GRACE], [pg])
+    let o_pg_lmtg = resolve_ws_stats(s_pg_lmtg, 1u8, [], [], [], [])
+    assert approx(o_pg_lmtg.stats.get(EX_STRIPPED_EQUIP_SPIRIT), 50.0, 1e-6)
+    assert approx(o_pg_lmtg.spirit_total, 100.0, 1e-6)
+
+    // Sceptre with local base Spirit only (+100.0 local, 0.0 global).
+    let sceptre = mk_item(.Weapon1, .Rare, "Omen Sceptre", "Omen Sceptre")
+    sceptre.local.spirit = 100.0
+    let s_sc = mk_state("Witch", 10i32, 80i32, [], [], [sceptre])
+    let o_sc = resolve_ws_stats(s_sc, 1u8, [], [], [], [])
+    assert approx(o_sc.stats.get(EX_EQ_SPIRIT_EFF), 100.0, 1e-6)
+    assert approx(o_sc.spirit_total, 200.0, 1e-6)
+}
+
+test "W17A-04: active_items_for_ws falls back WS2 weapons to WS1 while keeping shared slots" {
+    let body = mk_item(.Body, .Rare, "Regalia", "Vaal Regalia")
+    let chober = mk_item(.Weapon1, .Unique, "Chober Chaber", "Leaden Greathammer")
+    let pg = mk_item(.Offhand1, .Unique, "Prism Guardian", "Sectarian Crest Shield")
+    let ws2_wand = mk_item(.Weapon2, .Rare, "Boss Wand", "Siphoning Wand")
+
+    // No WS2 weapons: WS2 inherits WS1 Chober Chaber + Prism Guardian and keeps shared Body.
+    let items_fb: Vec<sebbuild.poe_types.LiteralItem> = [body.clone(), chober.clone(), pg.clone()]
+    let act_ws2_fb = active_items_for_ws(items_fb.view_of(), 2u8)
+    assert act_ws2_fb.len() == 3u64
+    assert act_ws2_fb[0].name == "Regalia"
+    assert act_ws2_fb[1].name == "Chober Chaber"
+    assert act_ws2_fb[2].name == "Prism Guardian"
+
+    // With a WS2 weapon present: WS2 selects only its own weapon(s) plus shared Body.
+    let items_own: Vec<sebbuild.poe_types.LiteralItem> = [body, chober, pg, ws2_wand]
+    let act_ws2_own = active_items_for_ws(items_own.view_of(), 2u8)
+    assert act_ws2_own.len() == 2u64
+    assert act_ws2_own[0].name == "Regalia"
+    assert act_ws2_own[1].name == "Boss Wand"
+
+    // WS1 always uses WS1 weapons plus shared Body.
+    let act_ws1 = active_items_for_ws(items_own.view_of(), 1u8)
+    assert act_ws1.len() == 3u64
+    assert act_ws1[0].name == "Regalia"
+    assert act_ws1[1].name == "Chober Chaber"
+    assert act_ws1[2].name == "Prism Guardian"
+}
