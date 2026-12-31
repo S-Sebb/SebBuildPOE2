@@ -1613,6 +1613,8 @@ test "w20a-04 restore primary_boss_skill and primary_clear_skill from role both"
             supports: [], enabled: true, weapon_sets_mask: 3u8, role: "primary_boss",
         },
     ]
+    st1_rev.primary_boss_skill = ""
+    st1_rev.primary_clear_skill = ""
     let js1_rev = serialize_build_state_json(st1_rev)
     let rt1_rev = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js1_rev).view_of()), st1_rev.build_id, st1_rev.class_name, st1_rev.char_lv)?
     assert rt1_rev.primary_boss_skill == "Perforate"
@@ -1638,4 +1640,52 @@ test "w20a-04 restore primary_boss_skill and primary_clear_skill from role both"
     let rt3 = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(explicit_js).view_of()), "b", "Monk", 1i32)?
     assert rt3.primary_boss_skill == "Override Boss"
     assert rt3.primary_clear_skill == "Cyclone"
+}
+
+test "w21a-05 primary_boss_skill and primary_clear_skill roundtrip" {
+    // Engage (boss, Set I/II) + Perforate (clear, Set I) + Cyclone (Set II)
+    let st = make_sample_state()
+    st.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Engage", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "boss",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Perforate", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 1u8, role: "clear",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Cyclone", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 2u8, role: "utility",
+        },
+    ]
+    st.primary_boss_skill = "Engage"
+    st.primary_clear_skill = "Perforate"
+
+    // 1. Explicit primary skills are emitted in JSON and survive save + reload identically
+    let js = serialize_build_state_json(st)
+    assert js.contains("\"primary_boss_skill\":\"Engage\"")
+    assert js.contains("\"primary_clear_skill\":\"Perforate\"")
+    let rt = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js).view_of()), st.build_id, st.class_name, st.char_lv)?
+    assert rt.primary_boss_skill == "Engage"
+    assert rt.primary_clear_skill == "Perforate"
+    assert state_fingerprint(rt) == state_fingerprint(st)
+
+    // 2. Explicit primary skills that differ from skill role labels are preserved (not clobbered by fallback inference)
+    let st_ovr = st.clone()
+    st_ovr.primary_boss_skill = "Perforate"
+    st_ovr.primary_clear_skill = "Cyclone"
+    let js_ovr = serialize_build_state_json(st_ovr)
+    assert js_ovr.contains("\"primary_boss_skill\":\"Perforate\"")
+    assert js_ovr.contains("\"primary_clear_skill\":\"Cyclone\"")
+    let rt_ovr = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_ovr).view_of()), st_ovr.build_id, st_ovr.class_name, st_ovr.char_lv)?
+    assert rt_ovr.primary_boss_skill == "Perforate"
+    assert rt_ovr.primary_clear_skill == "Cyclone"
+    assert state_fingerprint(rt_ovr) == state_fingerprint(st_ovr)
+
+    // 3. Legacy JSON omitting primary_boss_skill/primary_clear_skill still infers from skill roles
+    let legacy_js = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"skills\":[{\"name\":\"Engage\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"boss\",\"enabled\":true},{\"name\":\"Perforate\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1],\"role\":\"clear\",\"enabled\":true},{\"name\":\"Cyclone\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[2],\"role\":\"utility\",\"enabled\":true}]}"
+    let rt_leg = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(legacy_js).view_of()), st.build_id, st.class_name, st.char_lv)?
+    assert rt_leg.primary_boss_skill == "Engage"
+    assert rt_leg.primary_clear_skill == "Perforate"
 }

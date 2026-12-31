@@ -1259,6 +1259,8 @@ pub fn write_build_state_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.B
         write_skill_into(mut out, st.skills[i])
     }
     out.push_byte(93u8)
+    write_json_kv_sep(mut out, "primary_boss_skill", false); write_json_str(mut out, st.primary_boss_skill)
+    write_json_kv_sep(mut out, "primary_clear_skill", false); write_json_str(mut out, st.primary_clear_skill)
     write_json_kv_sep(mut out, "campaign_choices", false); write_campaign_choices_into(mut out, st.campaign_choices)
     write_json_kv_sep(mut out, "asc_choices", false); write_asc_choices_into(mut out, st)
     out.push_byte(125u8)
