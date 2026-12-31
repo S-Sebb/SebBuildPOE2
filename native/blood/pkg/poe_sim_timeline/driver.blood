@@ -301,8 +301,9 @@ pub fn simulate_timeline_with_ctx<C>(
 
         // Active Wither stacks (already pruned before hit_fn) & Archon / Banner / Mark flags
         let active_w: i32 = if st.withers_len > 10i32 { 10i32 } else { st.withers_len }
-        let wither_hit_mult: f64 = 1.0 + 0.05 * active_w.to_f64() * (1.0 + cfg.wither_mag_inc / 100.0)
-        let wither_dot_mult: f64 = wither_hit_mult
+        let wither_dot_mult: f64 = 1.0 + 0.05 * active_w.to_f64() * (1.0 + cfg.wither_mag_inc / 100.0)
+        // Withered only scales Chaos hit damage (e.g. HoC explosion) with Withering Disintegration (node 59451).
+        let wither_hit_mult: f64 = if cfg.has_withering_disintegration { wither_dot_mult } else { 1.0 }
         let archon_on: bool = t < st.util.archon_until
         let banner_on: bool = t < st.util.wb_until
         let fmark_on: bool = t < st.util.fmark_buff_until
@@ -504,15 +505,31 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         let enemy_taken_mult: f64 = std.f64.max(1e-6, hit.enemy_taken_mult)
+        let am_immob_m: f64 = if st.util.am_marked_until >= t - 1e-9 && st.util.am_immob_buildup_inc > 0.0 {
+            1.0 + st.util.am_immob_buildup_inc / 100.0
+        } else {
+            1.0
+        }
+        // Ignite magnitude uses pre-mitigation Fire damage with DoT Fire res (NEVER hit penetration).
+        // Fall back to post_fire only when pre_fire <= 0.0 for legacy tests that omit pre_fire.
+        let ign_f: f64 = if !can_ele_ail {
+            0.0
+        } else if hit.pre_fire > 0.0 {
+            let ign_fire_res_m: f64 = std.f64.max(0.0, 1.0 - cfg.enemy_fire_res)
+            (hit.pre_fire * hit.crit_mult * hit.hit_chance * ign_fire_res_m / echo_div)
+                + (if (toc_e & ELE_BIT_FIRE) != 0u8 { sh_pch } else { 0.0 })
+        } else {
+            ail_f
+        }
         let do_ign: i32 = 0i32
         let ign_dur: f64 = 0.0
         let ign_coeff: f64 = 0.0
-        if !no_dot && can_ignite && ail_f > 0.0 {
+        if !no_dot && can_ignite && ign_f > 0.0 {
             do_ign = 1i32
             let ign_fast_m: f64 = std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0)
             ign_dur = (5.0 / ign_fast_m) * cfg.yoke_dur_mult
             let ign_ws: f64 = (enemy_taken_mult + std.f64.max(0.0, wither_dot_mult - 1.0)) / enemy_taken_mult
-            ign_coeff = 0.20 * ail_f * ign_ws * hit.more_ignite_mag * hit.more_ailment_mag * ign_fast_m
+            ign_coeff = 0.20 * ign_f * ign_ws * hit.more_ignite_mag * hit.more_ailment_mag * ign_fast_m
         }
 
         let do_poi: i32 = 0i32
@@ -546,7 +563,7 @@ pub fn simulate_timeline_with_ctx<C>(
             ail_phys_pre_mit_dmg: h_pre_p * hit.crit_mult * hit.hit_chance * n_ail_hits.to_f64(),
             ail_p_hit_crit: hit.crit_chance,
             ail_ign_dur_ov: 5.0 / std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0),
-            ail_fbm_scale: hit.more_freeze_buildup,
+            ail_fbm_scale: hit.more_freeze_buildup * am_immob_m,
             ail_shm_scale: hit.shock_chance_mult,
             do_ignite: do_ign,
             do_poison: do_poi,
@@ -597,7 +614,9 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
 
-        // Advance rage before sustain step so Berserk drain sees exact end-of-step rage.
+        // Advance rage before sustain step so Berserk drain sees exact end-of-step rage
+        // and suppresses drain while Rage is decaying (Berserk.txt:47-49).
+        let is_losing_rage: bool = false
         if is_melee {
             st.combo = std.num.min(20i32, st.combo + eff_n_hits)
             if hit.rage_on_hit > 0.0 && t - st.last_rage_t >= 0.5 - 1e-9 {
@@ -611,6 +630,7 @@ pub fn simulate_timeline_with_ctx<C>(
             st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
         } else if st.rage > 0.0 && t - st.last_rage_t > cfg.rage_delay_s {
             st.rage = std.f64.max(0.0, st.rage - 5.0 * dt)
+            is_losing_rage = true
         }
 
         let moh_f: f64 = if !cfg.blood_magic && !cfg.non_regen_mana_lock && hit.moh_flat_per_hit > 0.0 {
@@ -633,11 +653,12 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         let do_ll: i32 = if cfg.has_life_drain && hit.eff_ll_pct > 0.0 && ll_elig > 0.0 { 1i32 } else { 0i32 }
 
+        let berserk_rage_for_sustain: f64 = if is_losing_rage { 0.0 } else { st.rage }
         let t_next: f64 = t + dt
         let sus_in = sebbuild.combat_sim.CombatSustainStepInC {
             t,
             t_next,
-            rage: st.rage,
+            rage: berserk_rage_for_sustain,
             base_kill_degen_s: cfg.base_kill_degen_s,
             mana_spend: mana_spent,
             life_spend: life_spent,
@@ -702,11 +723,24 @@ pub fn simulate_timeline_with_ctx<C>(
         // Electrocution (PoE2 1.0: 5.0s duration, at most 1 proc per hit, no buildup while active)
         let elec_proc: bool = false
         if hit.can_electrocute && ail_l > 0.0 && cfg.monster_poise > 0.0 && t >= st.electrocute_until - 1e-9 {
-            st.electrocute_acc = st.electrocute_acc + ail_l * n_ail_hits.to_f64()
+            st.electrocute_acc = st.electrocute_acc + ail_l * n_ail_hits.to_f64() * am_immob_m
             if st.electrocute_acc >= cfg.monster_poise - 1e-9 {
                 st.electrocute_acc = 0.0
                 st.electrocute_until = t + 5.0
                 elec_proc = true
+            }
+        }
+        // Pin (direct pin_proc flag or buildup accumulator vs monster_poise)
+        let pin_proc: bool = hit.pin_proc
+        if !pin_proc && (hit.can_pin || has_u32(fl, HIT_FLAG_CAN_PIN)) && cfg.monster_poise > 0.0 && t >= st.pin_until - 1e-9 {
+            let p_gain: f64 = if hit.pin_buildup > 0.0 { hit.pin_buildup } else { h_pp }
+            if p_gain > 0.0 {
+                st.pin_acc = st.pin_acc + p_gain * n_ail_hits.to_f64() * am_immob_m
+                if st.pin_acc >= cfg.monster_poise - 1e-9 {
+                    st.pin_acc = 0.0
+                    st.pin_until = t + 4.0
+                    pin_proc = true
+                }
             }
         }
         // The Storm Lord (node 9029): "Targets you Electrocute are Shocked"
@@ -732,8 +766,8 @@ pub fn simulate_timeline_with_ctx<C>(
             st.util.fmark_buff_until = t + 10.0 * st.util.fmark_dur_mult
         }
 
-        // Assassin's Mark activates CW on Immobilise (Freeze or Electrocution).
-        if st.util.am_marked_until >= t - 1e-9 && (frz_delta > 0i32 || elec_proc) {
+        // Assassin's Mark activates CW on Immobilise (Freeze, Electrocution, or Pin).
+        if st.util.am_marked_until >= t - 1e-9 && (frz_delta > 0i32 || elec_proc || pin_proc) {
             st.util.am_marked_until = -1.0
             st.util.am_cw_until = t + 8.0
         }
@@ -768,6 +802,15 @@ pub fn simulate_timeline_with_ctx<C>(
             if st.util.smark_crit_acc >= 1.0 - 1e-9 {
                 let fc_amt: i32 = if is_boss { 3i32 } else if cfg.scenario.is_expedition() { 2i32 } else { 1i32 }
                 let _ = gain_frenzy(mut st, fc_amt, cfg.max_fc, st.util.base_extra_fc_pct + st.util.sm_extra_fc_pct)
+                // Apply Sniper's Mark Critical Damage Bonus to the consuming critical hit.
+                if st.util.smark_crit_dmg_bonus_pct > 0.0 && h_tot > 0.0 {
+                    let crit_div: f64 = std.f64.max(1.0, hit.crit_mult)
+                    let one_hit_dmg: f64 = h_tot * charge_strike_dmg_mult * frac
+                    let bonus_dmg: f64 = (one_hit_dmg / crit_div) * (st.util.smark_crit_dmg_bonus_pct / 100.0)
+                    if bonus_dmg > 0.0 {
+                        st.total_direct_dmg = st.total_direct_dmg + bonus_dmg
+                    }
+                }
                 st.util.smark_uses_left = std.num.max(0i32, st.util.smark_uses_left - 1i32)
                 if st.util.smark_uses_left <= 0i32 {
                     st.util.smark_target_until = -1.0
@@ -778,18 +821,19 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
 
-        // Combat Frenzy on new Freeze or Electrocute immobilisation events
-        if can_gen_fc && st.util.has_cfrenzy && (frz_delta > 0i32 || elec_proc) && t - st.util.last_cf_t >= st.util.cf_cd_s - 1e-9 {
-            let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, st.util.base_extra_fc_pct + st.util.cf_extra_fc_pct)
+        // Combat Frenzy on new Freeze, Electrocute, or Pin immobilisation events
+        if can_gen_fc && st.util.has_cfrenzy && (frz_delta > 0i32 || elec_proc || pin_proc) && t - st.util.last_cf_t >= st.util.cf_cd_s - 1e-9 {
+            let cf_extra: f64 = st.util.base_extra_fc_pct + st.util.cf_extra_fc_pct + st.util.cf_extra_charge_chance * 100.0
+            let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, cf_extra)
             st.util.last_cf_t = t
         }
 
-        // Bleed tick
+        // Bleed tick (`combat_sim/ailments.blood` already applies `bleed_faster_mult` to `cur_bl_dps`)
         let b_dps: f64 = 0.0
         if !no_dot {
             let ow_b: f64 = if has_u32(fl, HIT_FLAG_OPEN_WOUND) && cur_bl_dps > 0.0 { 0.15 } else { 0.0 }
             let bl_t: f64 = std.f64.max(0.0, enemy_taken_mult + ow_b + std.f64.max(0.0, wither_dot_mult - 1.0))
-            b_dps = cur_bl_dps * bl_t * std.f64.max(0.1, hit.bleed_faster_mult)
+            b_dps = cur_bl_dps * bl_t
             if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until {
                 b_dps = b_dps + cfg.wc_blood_dps * wither_dot_mult
             }

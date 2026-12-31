@@ -143,9 +143,9 @@ pub fn gain_frenzy(mut st: TimelineState, base_amt: i32, max_fc: i32, extra_pct:
     let total_amt: i32 = base_amt
     if eff_extra > 0.0 {
         st.frenzy_extra_acc = st.frenzy_extra_acc + base_amt.to_f64() * (eff_extra / 100.0)
-        let bonus: i32 = std.f64.floor(st.frenzy_extra_acc).to_i32()
+        let bonus: i32 = std.f64.floor(st.frenzy_extra_acc + 1e-9).to_i32()
         if bonus > 0i32 {
-            st.frenzy_extra_acc = st.frenzy_extra_acc - bonus.to_f64()
+            st.frenzy_extra_acc = std.f64.max(0.0, st.frenzy_extra_acc - bonus.to_f64())
             total_amt = total_amt + bonus
         }
     }
@@ -549,6 +549,7 @@ pub fn step_utility_casts_session(
         let base_emp: i32 = mp_clamped / 10i32
         st.util.empowered_left = (if base_emp > 1i32 { base_emp } else { 1i32 }) + st.util.ic_extra_empowered
         st.util.next_warcry_t = st.t + st.util.ic_cd_s
+        st.util.ic_destabilised_until = st.t + 8.0
         if st.util.ic_raging_cry_rage > 0.0 {
             st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.monster_power * st.util.ic_raging_cry_rage)
             st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)

@@ -278,11 +278,15 @@ pub fn step_herald_effects_session(
     let chill_now: bool = t < q.ail.chill_until_t
 
     let hp_before: f64 = st.mob_hp
+    let active_ign_dps: f64 = q.active_ignite_dps
+    let active_poi_dps: f64 = q.active_poison_dps
+    let total_dot_dps: f64 = b_dps + active_ign_dps + active_poi_dps
+    let dot_dmg_dt: f64 = total_dot_dps * dt
     st.mob_bl = std.f64.min(cfg.monster_base_life, st.mob_bl + b_dps * dt)
     if can_inflict_decay && hc.has_hoc {
         st.mob_decay = st.mob_decay + hc.hoc_decay_per_hit * n_hits.to_f64()
     }
-    st.mob_hp = st.mob_hp - (single_target_dmg + b_dps * dt)
+    st.mob_hp = st.mob_hp - (single_target_dmg + dot_dmg_dt)
 
     // Herald of Thunder bolt expenditure: fires only on eligible non-Herald Attack Hits
     // (Herald_of_Thunder.txt:19-24; explicitly omits FLAG_CAN_SHOCK).
@@ -365,7 +369,18 @@ pub fn step_herald_effects_session(
         st.util.next_shroud_t = t
     }
 
-    let overkill: f64 = std.f64.max(0.0, -st.mob_hp)
+    // Infernal Cry Combust-on-death explosion in Clear/Expedition while destabilised or empowered.
+    if st.util.has_infernal_cry
+        && st.util.ic_combust_on_death_pct > 0.0
+        && (t < st.util.ic_destabilised_until || st.util.empowered_left > 0i32)
+    {
+        let ic_exp_dmg: f64 = cfg.monster_base_life * (st.util.ic_combust_on_death_pct / 100.0)
+            * std.f64.max(0.0, 1.0 - cfg.enemy_fire_res)
+        if ic_exp_dmg > 0.0 {
+            st.total_direct_dmg = st.total_direct_dmg + ic_exp_dmg
+            st.activated_mask = st.activated_mask | ACT_INFERNAL_CRY
+        }
+    }
 
     // Herald of Blood (triggers when mob had accumulated bleed).
     if hc.has_hob && st.mob_bl > 0.0 {
@@ -408,7 +423,13 @@ pub fn step_herald_effects_session(
     }
 
     // Non-Herald Attack Hit killing blow gate shared by HoC, HoI, HoT, and HoA.
-    let attack_hit_kill: bool = can_trigger_hoa && single_target_dmg > 0.0 && (hp_before - b_dps * dt) > 0.0
+    let hp_after_dot: f64 = std.f64.max(0.0, hp_before - dot_dmg_dt)
+    let attack_hit_kill: bool = can_trigger_hoa && single_target_dmg > 0.0 && hp_after_dot > 0.0
+    let hit_overkill: f64 = if attack_hit_kill {
+        std.f64.max(0.0, single_target_dmg - hp_after_dot)
+    } else {
+        0.0
+    }
 
     // Herald of Chayula proliferation explosion (Herald_of_Chayula.txt:32-62).
     if attack_hit_kill && hc.has_hoc && st.mob_decay > 0.0 {
@@ -417,6 +438,7 @@ pub fn step_herald_effects_session(
             eff_hc.hoc_purple_slope = cfg.itb_purple_per_stack
         }
         let hc_overlap: f64 = if st.scenario.is_expedition() { 2.0 } else { 1.5 }
+        let hc_wither_m: f64 = if cfg.has_withering_disintegration { st.step_wither_mult } else { 1.0 }
         let hc_dmg: f64 = herald_of_chayula_explosion_dmg(
             eff_hc,
             st.mob_decay,
@@ -424,7 +446,7 @@ pub fn step_herald_effects_session(
                 archon_on: st.step_archon_on,
                 banner_on: st.step_banner_on,
             },
-            st.step_wither_mult,
+            hc_wither_m,
             st.step_eff_purple,
             st.step_att_m,
             st.step_enemy_taken_mult,
@@ -488,12 +510,13 @@ pub fn step_herald_effects_session(
     session.clear_target_ailments(t)
 
     // Herald of Ash overkill Ignite:
-    // W19 FIX: STRICTLY gated on `can_trigger_hoa` (non-Herald Attack kills only!).
-    if !no_dot && can_trigger_hoa && hc.has_hoa && !hc.hoa_no_ele_dmg && overkill >= 0.20 * cfg.monster_base_life {
+    // STRICTLY gated on `attack_hit_kill` (non-Herald Attack killing blow only; never DoT/bleed kills!),
+    // with overkill computed solely from the killing attack hit against remaining HP after DoTs.
+    if !no_dot && attack_hit_kill && hc.has_hoa && !hc.hoa_no_ele_dmg && hit_overkill >= 0.20 * cfg.monster_base_life {
         let kb_overkill: f64 = if single_hit_dmg > 0.0 {
-            std.f64.min(overkill, single_hit_dmg)
+            std.f64.min(hit_overkill, single_hit_dmg)
         } else {
-            overkill
+            hit_overkill
         }
         if kb_overkill >= 0.20 * cfg.monster_base_life {
             let active_w: i32 = count_active_withers(st, t)
@@ -525,11 +548,15 @@ pub fn step_herald_effects_session(
     st.electrocute_acc = 0.0
     st.electrocute_until = -1.0
     st.electrocute_shock_val = 0.0
+    st.pin_acc = 0.0
+    st.pin_until = -1.0
     st.util.fmark_target_until = -1.0
     st.util.am_marked_until = -1.0
+    st.util.am_cw_until = -1.0
     st.util.smark_target_until = -1.0
     st.util.smark_crit_acc = 0.0
     st.util.smark_uses_left = 0i32
+    st.util.ic_destabilised_until = -1.0
     st.mob_hp = cfg.pack_hp
     st.mob_bl = 0.0
     st.mob_decay = 0.0

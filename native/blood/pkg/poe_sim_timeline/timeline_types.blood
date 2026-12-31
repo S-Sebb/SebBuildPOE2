@@ -83,6 +83,7 @@ pub const HIT_FLAG_SAP_NIGHTMARES: u32 = 1u32 << 25u32
 pub const HIT_FLAG_CAN_BREAK_ARMOUR: u32 = 1u32 << 26u32
 pub const HIT_FLAG_IS_PRIMARY: u32 = 1u32 << 27u32
 pub const HIT_FLAG_NO_DOT: u32 = 1u32 << 28u32
+pub const HIT_FLAG_CAN_PIN: u32 = 1u32 << 29u32
 
 @derive(Copy, Eq, Show)
 pub enum ScenarioKind {
@@ -364,6 +365,7 @@ pub struct UtilitySkillState {
     pub am_cd_s: f64,
     pub am_marked_until: f64,
     pub am_cw_until: f64,
+    pub am_immob_buildup_inc: f64 = 0.0,
     pub next_amark_t: f64,
 
     pub has_fmark: bool,
@@ -383,6 +385,7 @@ pub struct UtilitySkillState {
     pub sm_cd_s: f64,
     pub sm_extra_acts: i32,
     pub sm_extra_fc_pct: f64,
+    pub smark_crit_dmg_bonus_pct: f64 = 0.0,
     pub smark_target_until: f64,
     pub smark_crit_acc: f64,
     pub smark_uses_left: i32,
@@ -420,6 +423,8 @@ pub struct UtilitySkillState {
     pub ic_cd_s: f64,
     pub ic_extra_empowered: i32,
     pub ic_raging_cry_rage: f64,
+    pub ic_combust_on_death_pct: f64 = 0.0,
+    pub ic_destabilised_until: f64 = -1.0,
     pub empowered_left: i32,
     pub next_warcry_t: f64,
 
@@ -611,6 +616,7 @@ pub struct UtilitySkillState {
     pub has_cfrenzy: bool,
     pub cf_cd_s: f64,
     pub cf_extra_fc_pct: f64,
+    pub cf_extra_charge_chance: f64 = 0.0,
     pub last_cf_t: f64,
     pub base_extra_fc_pct: f64,
 }
@@ -660,7 +666,7 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         sm_cast_s: 0.5,
         sm_mana: 0.0,
         sm_dur_s: 8.0,
-        sm_cd_s: 4.0,
+        sm_cd_s: 6.0,
         sm_extra_acts: 0i32,
         sm_extra_fc_pct: 0.0,
         smark_target_until: -1.0,
@@ -690,9 +696,9 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         glory_eclipse: 0.0,
         has_infernal_cry: false,
         has_no_warcries: false,
-        ic_use_s: 0.5,
+        ic_use_s: 0.8,
         ic_mana: 0.0,
-        ic_cd_s: 4.0,
+        ic_cd_s: 8.0,
         ic_extra_empowered: 0i32,
         ic_raging_cry_rage: 0.0,
         empowered_left: 0i32,
@@ -935,6 +941,10 @@ pub struct HitEvalOutput {
     pub is_cost_per_second: bool = false,
     pub can_electrocute: bool = false,
     pub shock_on_electrocute: bool = false,
+    pub pre_fire: f64 = 0.0,
+    pub can_pin: bool = false,
+    pub pin_proc: bool = false,
+    pub pin_buildup: f64 = 0.0,
 }
 
 pub fn HitEvalOutput.simple_phys(atk_time_s: f64, dmg: f64, mana_cost: f64) -> HitEvalOutput {
@@ -1088,6 +1098,9 @@ pub struct TimelineConfig {
     // W12-06 primary skill cooldown gating (0.0 = no cooldown limit)
     pub primary_cooldown_s: f64 = 0.0,
     pub primary_max_uses: i32 = 1i32,
+    // W14-04 Ignite DoT fire resistance (no hit penetration) & Withering Disintegration gate
+    pub enemy_fire_res: f64 = 0.0,
+    pub has_withering_disintegration: bool = false,
 }
 
 pub struct TimelineState {
@@ -1140,6 +1153,8 @@ pub struct TimelineState {
     pub electrocute_until: f64 = -1.0,
     pub electrocute_shock_val: f64 = 0.0,
     pub electrocute_shock_uptime_s: f64 = 0.0,
+    pub pin_acc: f64 = 0.0,
+    pub pin_until: f64 = -1.0,
 
     pub hot_bolts: i32,
     pub hot_bolt_acc: f64 = 0.0,
