@@ -101,7 +101,9 @@ priv fn build_report(
         std.f64.max(fin.max_self_life_last_q_pct, st.max_self_life_last_q_pct),
         sl_end_pct,
     )
-    let steady_life_ok: bool = !cfg.has_life_drain
+    let self_fire_drain: bool = cfg.is_infernal_step && cfg.infernal_step_self_fire_per_flame > 0.0
+    let any_life_drain: bool = cfg.has_life_drain || self_fire_drain
+    let steady_life_ok: bool = !any_life_drain
         || sl_rep.total_spent <= 1e-9
         || sl_inflow >= 0.99 * sl_rep.total_spent
         || (sl_end_pct >= 95.0 && net_loss_pct_s <= 0.05)
@@ -129,7 +131,7 @@ priv fn build_report(
         && ci_es_self_ok
         && es_cost_ok
         && ward_cost_ok
-    let life_ok: bool = l_rep.oom_events == 0i32 && (!cfg.has_life_drain || l_min_pct > 0.0)
+    let life_ok: bool = l_rep.oom_events == 0i32 && (!any_life_drain || l_min_pct > 0.0)
 
     // Blood Price effective enemy HP reservation multiplier
     let bp_res: f64 = if st.scenario.is_boss() { cfg.boss_life_reserved_pct } else { cfg.blood_price_pct }
@@ -175,7 +177,111 @@ priv fn build_report(
         self_life_report: sl_rep,
         activated_mask: st.activated_mask,
         batwing_ev_mult: bw_ev_mult,
+        self_curse_uptime: std.f64.min(1.0, st.self_curse_active_s / dur_s),
     }
+}
+
+priv fn advance_idle_step(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    hit: HitEvalOutput,
+    idle_dt: f64,
+    is_moving: bool,
+) {
+    let t: f64 = st.t
+    let t_next: f64 = t + idle_dt
+    let is_boss: bool = cfg.scenario.is_boss()
+    let fl: u32 = hit.flags
+    let no_dot: bool = has_u32(fl, HIT_FLAG_NO_DOT)
+    if is_moving {
+        st.stationary_s = 0.0
+        st.continuous_channel_s = 0.0
+    } else {
+        st.stationary_s = st.stationary_s + idle_dt
+    }
+    if st.sacrificial_flames > 0i32 && t_next >= st.sacrificial_flame_until - 1e-9 {
+        st.sacrificial_flames = 0i32
+    }
+    let sc_end: f64 = std.f64.min(t_next, st.self_curse_until)
+    if cfg.primary_overabundance_self_curse && sc_end > t {
+        st.self_curse_active_s = st.self_curse_active_s + (sc_end - t)
+    }
+    let idle_q_pre = session.query(t)
+    let idle_prev_bl_dps: f64 = if idle_q_pre.ail.has_bleed_events != 0i32 {
+        idle_q_pre.ail.bleed_dps
+    } else {
+        0.0
+    }
+    let idle_active_w: i32 = if st.withers_len > 10i32 { 10i32 } else { st.withers_len }
+    let idle_wither_dot: f64 = 1.0 + 0.05 * idle_active_w.to_f64() * (1.0 + cfg.wither_mag_inc / 100.0)
+    let idle_enemy_taken: f64 = std.f64.max(1e-6, hit.enemy_taken_mult)
+    let idle_b_dps: f64 = 0.0
+    if !no_dot {
+        let idle_ow_b: f64 = if has_u32(fl, HIT_FLAG_OPEN_WOUND) && idle_prev_bl_dps > 0.0 { 0.15 } else { 0.0 }
+        let idle_bl_t: f64 = std.f64.max(0.0, idle_enemy_taken + idle_ow_b + std.f64.max(0.0, idle_wither_dot - 1.0))
+        idle_b_dps = idle_prev_bl_dps * idle_bl_t
+        if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until {
+            idle_b_dps = idle_b_dps + cfg.wc_blood_dps * idle_wither_dot
+        }
+        st.total_bleed_dmg = st.total_bleed_dmg + idle_b_dps * idle_dt
+    }
+    let idle_losing_rage: bool = false
+    if cfg.eternal_rage_per_s > 0.0 {
+        st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.eternal_rage_per_s * idle_dt)
+        st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
+    } else if st.rage > 0.0 && t - st.last_rage_t > cfg.rage_delay_s {
+        st.rage = std.f64.max(0.0, st.rage - 5.0 * idle_dt)
+        idle_losing_rage = true
+    }
+    session.advance(t_next, if idle_losing_rage { 0.0 } else { st.rage }, cfg.base_kill_degen_s)
+    if !is_boss {
+        step_herald_effects_session(
+            mut st,
+            cfg,
+            mut session,
+            0.0,
+            0.0,
+            idle_b_dps,
+            idle_dt,
+            0i32,
+            0.0,
+            HeraldStepFlags {
+                can_gain_frenzy: false,
+                can_inflict_decay: false,
+                can_trigger_hoa: false,
+                no_dot,
+            },
+        )
+    }
+    if t - st.last_glory_t >= 0.5 - 1e-9 {
+        let gg: f64 = if is_boss { 10.0 } else { 15.0 }
+        if st.util.has_wb {
+            let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
+            st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + gg)
+        }
+        if st.util.has_db || cfg.has_defiance_banner {
+            let db_cap: f64 = std.f64.max(100.0, st.util.db_glory_req)
+            st.util.glory_db = std.f64.min(db_cap, st.util.glory_db + gg)
+        }
+        if st.util.has_drb {
+            let drb_cap: f64 = std.f64.max(100.0, st.util.drb_glory_req)
+            st.util.glory_drb = std.f64.min(drb_cap, st.util.glory_drb + gg)
+        }
+        if st.util.has_sb && t >= st.util.sb_until { st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + gg) }
+        st.last_glory_t = t
+    }
+    if t < st.util.archon_until { st.archon_active_s = st.archon_active_s + idle_dt }
+    if t < st.util.wb_until { st.wb_active_s = st.wb_active_s + idle_dt }
+    if t < st.util.fmark_buff_until { st.fmark_active_s = st.fmark_active_s + idle_dt }
+    if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
+        st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * idle_dt)
+    }
+    if st.util.has_shade_sys || (cfg.sa_enabled && st.shades_len > 0i32) {
+        advance_darkness_and_shades(mut st, cfg, idle_dt)
+    }
+    st.t = t_next
+    st.steps_run = st.steps_run + 1i32
 }
 
 priv fn call_stateless_hit_fn(
@@ -248,83 +354,74 @@ pub fn simulate_timeline_with_ctx<C>(
         if cfg.eviscerate_charge_strikes && st.frenzy < 1i32 {
             let idle_step_dt: f64 = std.f64.max(0.05, hit.attack_time_s)
             let idle_dt: f64 = std.f64.min(idle_step_dt, cfg.dur_s - t)
-            let idle_t_next: f64 = t + idle_dt
-            let idle_q_pre = session.query(t)
-            let idle_prev_bl_dps: f64 = if idle_q_pre.ail.has_bleed_events != 0i32 {
-                idle_q_pre.ail.bleed_dps
-            } else {
-                0.0
-            }
-            let idle_active_w: i32 = if st.withers_len > 10i32 { 10i32 } else { st.withers_len }
-            let idle_wither_dot: f64 = 1.0 + 0.05 * idle_active_w.to_f64() * (1.0 + cfg.wither_mag_inc / 100.0)
-            let idle_enemy_taken: f64 = std.f64.max(1e-6, hit.enemy_taken_mult)
-            let idle_b_dps: f64 = 0.0
-            if !no_dot {
-                let idle_ow_b: f64 = if has_u32(fl, HIT_FLAG_OPEN_WOUND) && idle_prev_bl_dps > 0.0 { 0.15 } else { 0.0 }
-                let idle_bl_t: f64 = std.f64.max(0.0, idle_enemy_taken + idle_ow_b + std.f64.max(0.0, idle_wither_dot - 1.0))
-                idle_b_dps = idle_prev_bl_dps * idle_bl_t
-                if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until {
-                    idle_b_dps = idle_b_dps + cfg.wc_blood_dps * idle_wither_dot
-                }
-                st.total_bleed_dmg = st.total_bleed_dmg + idle_b_dps * idle_dt
-            }
-            let idle_losing_rage: bool = false
-            if cfg.eternal_rage_per_s > 0.0 {
-                st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.eternal_rage_per_s * idle_dt)
-                st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
-            } else if st.rage > 0.0 && t - st.last_rage_t > cfg.rage_delay_s {
-                st.rage = std.f64.max(0.0, st.rage - 5.0 * idle_dt)
-                idle_losing_rage = true
-            }
-            session.advance(idle_t_next, if idle_losing_rage { 0.0 } else { st.rage }, cfg.base_kill_degen_s)
-            if !is_boss {
-                step_herald_effects_session(
-                    mut st,
-                    cfg,
-                    mut session,
-                    0.0,
-                    0.0,
-                    idle_b_dps,
-                    idle_dt,
-                    0i32,
-                    0.0,
-                    HeraldStepFlags {
-                        can_gain_frenzy: false,
-                        can_inflict_decay: false,
-                        can_trigger_hoa: false,
-                        no_dot,
-                    },
-                )
-            }
-            if t - st.last_glory_t >= 0.5 - 1e-9 {
-                let gg: f64 = if is_boss { 10.0 } else { 15.0 }
-                if st.util.has_wb {
-                    let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
-                    st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + gg)
-                }
-                if st.util.has_db || cfg.has_defiance_banner {
-                    let db_cap: f64 = std.f64.max(100.0, st.util.db_glory_req)
-                    st.util.glory_db = std.f64.min(db_cap, st.util.glory_db + gg)
-                }
-                if st.util.has_drb {
-                    let drb_cap: f64 = std.f64.max(100.0, st.util.drb_glory_req)
-                    st.util.glory_drb = std.f64.min(drb_cap, st.util.glory_drb + gg)
-                }
-                if st.util.has_sb && t >= st.util.sb_until { st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + gg) }
-                st.last_glory_t = t
-            }
-            if t < st.util.archon_until { st.archon_active_s = st.archon_active_s + idle_dt }
-            if t < st.util.wb_until { st.wb_active_s = st.wb_active_s + idle_dt }
-            if t < st.util.fmark_buff_until { st.fmark_active_s = st.fmark_active_s + idle_dt }
-            if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
-                st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * idle_dt)
-            }
-            if st.util.has_shade_sys || (cfg.sa_enabled && st.shades_len > 0i32) {
-                advance_darkness_and_shades(mut st, cfg, idle_dt)
-            }
-            st.t = idle_t_next
-            st.steps_run = st.steps_run + 1i32
+            advance_idle_step(mut st, cfg, mut session, hit, idle_dt, cfg.moves_while_using)
             continue
+        }
+
+        // Zerphi's Infamy requires Glory accumulated from Life spent on OTHER skills.
+        if cfg.primary_zerphi_glory_req > 0.0 && st.zerphi_glory < cfg.primary_zerphi_glory_req - 1e-9 {
+            let z_step_dt: f64 = std.f64.max(0.05, hit.attack_time_s)
+            let z_dt: f64 = std.f64.min(z_step_dt, cfg.dur_s - t)
+            advance_idle_step(mut st, cfg, mut session, hit, z_dt, cfg.moves_while_using)
+            continue
+        }
+
+        // Hit and Run mandatory movement repositioning (`Hit_and_Run.txt:45-48`):
+        // Supported skill is unusable after use until the player moves 10m at 3.8 m/s base walk speed.
+        if cfg.primary_hit_and_run_move_m > 0.0 && st.hit_and_run_rem_m > 1e-9 {
+            let eff_ms_m_s: f64 = 3.8 * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
+            let reposition_dt: f64 = st.hit_and_run_rem_m / eff_ms_m_s
+            let walk_dt: f64 = std.f64.min(std.f64.min(reposition_dt, 0.25), cfg.dur_s - t)
+            if walk_dt <= 1e-12 {
+                break
+            }
+            st.hit_and_run_rem_m = if walk_dt >= reposition_dt - 1e-12 {
+                0.0
+            } else {
+                std.f64.max(0.0, st.hit_and_run_rem_m - eff_ms_m_s * walk_dt)
+            }
+            advance_idle_step(mut st, cfg, mut session, hit, walk_dt, true)
+            continue
+        }
+
+        // Dauntless mandatory stationary wait before skill becomes usable.
+        if cfg.primary_req_stationary_s > 0.0 && st.stationary_s < cfg.primary_req_stationary_s - 1e-9 {
+            let wait_dt: f64 = std.f64.min(cfg.primary_req_stationary_s - st.stationary_s, cfg.dur_s - t)
+            if wait_dt <= 1e-12 {
+                break
+            }
+            advance_idle_step(mut st, cfg, mut session, hit, wait_dt, false)
+            continue
+        }
+
+        // Consume Zerphi's Infamy Glory & arm Hit and Run movement requirement on primary use.
+        if cfg.primary_zerphi_glory_req > 0.0 {
+            st.zerphi_glory = std.f64.max(0.0, st.zerphi_glory - cfg.primary_zerphi_glory_req)
+        }
+        if cfg.primary_hit_and_run_move_m > 0.0 {
+            st.hit_and_run_rem_m = cfg.primary_hit_and_run_move_m
+        }
+
+        // Overabundance III self-curse state active on this step (`Overabundance_III.txt:51-66`).
+        let self_cursed: bool = cfg.primary_overabundance_self_curse && t < st.self_curse_until - 1e-9
+
+        // Infernal Step & Sacrificial Flame (`Infernal_Step.txt:49-58`, `Sacrificial_Flame.txt:52`, `Keywords.txt:7113`).
+        let inf_more_mult: f64 = 1.0
+        let inf_oro_frac: f64 = 0.0
+        let inf_add_strikes: i32 = 0i32
+        let inf_self_fire: f64 = 0.0
+        if cfg.is_infernal_step {
+            if st.sacrificial_flames > 0i32 && t >= st.sacrificial_flame_until - 1e-9 {
+                st.sacrificial_flames = 0i32
+            }
+            let inf_max_f: i32 = std.num.max(1i32, cfg.infernal_step_max_flames)
+            st.sacrificial_flames = std.num.min(inf_max_f, st.sacrificial_flames + 1i32)
+            st.sacrificial_flame_until = t + 12.0
+            let inf_flames_f: f64 = st.sacrificial_flames.to_f64()
+            inf_more_mult = 1.0 + cfg.infernal_step_more_per_flame * inf_flames_f
+            inf_oro_frac = cfg.infernal_step_oro_extra_fire_per_flame * inf_flames_f
+            inf_add_strikes = 3i32 * st.sacrificial_flames
+            inf_self_fire = std.f64.max(0.0, cfg.infernal_step_self_fire_per_flame) * inf_flames_f
         }
 
         // Consume one Infernal Cry empowerment after hit_fn evaluates the eligible melee attack.
@@ -356,14 +453,30 @@ pub fn simulate_timeline_with_ctx<C>(
         let active_poi_dps_pre: f64 = q_pre.active_poison_dps
         let prev_bl_dps: f64 = if q_pre.ail.has_bleed_events != 0i32 { q_pre.ail.bleed_dps } else { 0.0 }
 
-        let h_pre_p: f64 = hit.pre_phys
-        let h_pc: f64 = hit.post_cold
-        let h_pf: f64 = hit.post_fire
-        let h_pl: f64 = hit.post_light
-        let h_pch: f64 = hit.post_chaos
-        let h_pp: f64 = hit.post_phys
+        let dmg_scale: f64 = (if self_cursed { 0.94 } else { 1.0 }) * inf_more_mult
+        let h_pre_p: f64 = hit.pre_phys * dmg_scale
+        let eff_pre_fire: f64 = hit.pre_fire * dmg_scale
+        let eff_pre_chaos: f64 = hit.pre_chaos * dmg_scale
+        let h_pc: f64 = hit.post_cold * dmg_scale
+        let h_pf: f64 = hit.post_fire * dmg_scale
+        let h_pl: f64 = hit.post_light * dmg_scale
+        let h_pch: f64 = hit.post_chaos * dmg_scale
+        let h_pp: f64 = hit.post_phys * dmg_scale
+        if inf_oro_frac > 0.0 {
+            let pre_oro_tot: f64 = h_pp + h_pc + h_pf + h_pl + h_pch
+            h_pf = h_pf + pre_oro_tot * inf_oro_frac
+            if eff_pre_fire > 0.0 {
+                eff_pre_fire = eff_pre_fire * (1.0 + inf_oro_frac)
+            }
+        }
         let h_tot: f64 = h_pp + h_pc + h_pf + h_pl + h_pch
-        let per_use_nh: i32 = if hit.n_hits > 0i32 { hit.n_hits } else { 1i32 }
+        let per_use_nh: i32 = if cfg.is_infernal_step {
+            (if hit.n_hits >= 2i32 { hit.n_hits } else { 2i32 }) + inf_add_strikes
+        } else if hit.n_hits > 0i32 {
+            hit.n_hits
+        } else {
+            1i32
+        }
 
         // Eviscerate killing-blow charge strikes with quality scaling (`Eviscerate.txt:49-63,253-257`).
         let consumed_fc: i32 = 0i32
@@ -422,6 +535,8 @@ pub fn simulate_timeline_with_ctx<C>(
         let raw_step_dt: f64 = if consumed_fc > 0i32 {
             let per_strike_dt: f64 = std.f64.max(0.05, hit.attack_time_s / 5.8)
             hit.attack_time_s + per_strike_dt * std.num.max(0i32, charge_strikes - 1i32).to_f64()
+        } else if cfg.is_infernal_step {
+            hit.attack_time_s * (1.0 + inf_add_strikes.to_f64() / (2.0 * 2.13))
         } else {
             hit.attack_time_s
         }
@@ -431,7 +546,8 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             raw_step_dt
         }
-        let step_dt: f64 = std.f64.max(0.05, cd_gated_dt)
+        let sc_gated_dt: f64 = if self_cursed { cd_gated_dt / 0.90 } else { cd_gated_dt }
+        let step_dt: f64 = std.f64.max(0.05, sc_gated_dt)
         let dt: f64 = std.f64.min(step_dt, cfg.dur_s - t)
         let frac: f64 = dt / step_dt
         let n_hits: i32 = per_use_nh * charge_strikes
@@ -631,9 +747,9 @@ pub fn simulate_timeline_with_ctx<C>(
         // Fall back to post_fire only when pre_fire <= 0.0 for legacy tests that omit pre_fire.
         let ign_f: f64 = if !can_ele_ail {
             0.0
-        } else if hit.pre_fire > 0.0 {
+        } else if eff_pre_fire > 0.0 {
             let ign_fire_res_m: f64 = std.f64.max(0.0, 1.0 - cfg.enemy_fire_res)
-            (hit.pre_fire * hit.crit_mult * hit.hit_chance * ign_fire_res_m / echo_div)
+            (eff_pre_fire * hit.crit_mult * hit.hit_chance * ign_fire_res_m / echo_div)
                 + (if (toc_e & ELE_BIT_FIRE) != 0u8 { sh_pch } else { 0.0 })
         } else {
             ail_f
@@ -653,7 +769,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let poi_dur: f64 = 0.0
         let poi_dps_1: f64 = 0.0
         if !no_dot && can_poison && hit.poison_chance > 0.0 {
-            let pre_p_ch: f64 = (h_pre_p + hit.pre_chaos) * hit.crit_mult * hit.hit_chance
+            let pre_p_ch: f64 = (h_pre_p + eff_pre_chaos) * hit.crit_mult * hit.hit_chance
             if pre_p_ch > 0.0 {
                 let p_tm: f64 = std.f64.max(0.0, enemy_taken_mult + std.f64.max(0.0, wither_dot_mult - 1.0))
                 let p_fast: f64 = std.f64.max(0.1, 1.0 + hit.poison_faster_per_rage * std.f64.max(0.0, std.f64.floor(st.rage)))
@@ -728,6 +844,14 @@ pub fn simulate_timeline_with_ctx<C>(
                 } else {
                     extra_sl = extra_sl + cb_dmg
                 }
+            }
+        }
+        if inf_self_fire > 0.0 {
+            if cfg.chaos_inoculation {
+                st.es_self_dmg_total = st.es_self_dmg_total + inf_self_fire
+                st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - inf_self_fire)
+            } else {
+                extra_sl = extra_sl + inf_self_fire
             }
         }
 
@@ -980,6 +1104,22 @@ pub fn simulate_timeline_with_ctx<C>(
         let non_herald_attack: bool = is_attack && !is_herald
         if is_boss && cfg.heralds.has_hoc && non_herald_attack && h_tot > 0.0 {
             st.boss_decay = st.boss_decay + cfg.heralds.hoc_decay_per_hit * eff_n_hits.to_f64()
+        }
+
+        // Track stationary duration BEFORE step_herald_effects_session so pack kills reset it to 0.0.
+        if cfg.moves_while_using {
+            st.stationary_s = 0.0
+        } else {
+            st.stationary_s = st.stationary_s + dt
+        }
+
+        // Track Overabundance III self-curse uptime and apply/refresh 6.0s self-curse on use.
+        if cfg.primary_overabundance_self_curse {
+            let sc_end: f64 = std.f64.min(t_next, st.self_curse_until)
+            if sc_end > t {
+                st.self_curse_active_s = st.self_curse_active_s + (sc_end - t)
+            }
+            st.self_curse_until = t + 6.0
         }
 
         // Clear / Expedition pack HP, on-kill recovery & all 5 Heralds (with W19 HoA gate!)

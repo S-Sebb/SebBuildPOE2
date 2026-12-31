@@ -2181,3 +2181,216 @@ test "W15A-04 Herald of Thunder bolt damage subtracts from mob_hp without trigge
     assert (st2.activated_mask & ACT_HOA) == 0u64
     assert std.f64.abs(st2.total_herald_dmg - 600.0) < 1e-9
 }
+
+// ---------------------------------------------------------------------------
+// W16A-04 Mechanical Gates & Drawbacks Tests
+// ---------------------------------------------------------------------------
+
+priv fn hit_100_05(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+}
+
+priv fn hit_1000_05(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(0.5, 1000.0, 0.0)
+}
+
+priv fn hit_clear_1pack(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.base_pack_mult = 1.0
+    h.aoe_cov = 1.0
+    h
+}
+
+priv fn hit_infernal_step_base(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+}
+
+priv fn hit_stationary_probe(st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    // Encode observed stationary_s directly into damage (10.0 * stationary_s + 1.0)
+    HitEvalOutput.simple_phys(0.5, 10.0 * st.stationary_s + 1.0, 0.0)
+}
+
+test "W16A-04 Hit and Run forces 10m movement repositioning downtime between uses" {
+    let base_cfg = make_base_cfg(.Boss, 10.0)
+    let base_rep = simulate_timeline(base_cfg, hit_100_05)
+    assert std.f64.abs(base_rep.direct_dps - 200.0) < 1e-6
+
+    // At 0% MS, 3.8 m/s base speed -> 10m walk = 2.6316s between every 0.5s attack.
+    // Over 10.0s: hits at t=0.0, 3.1316, 6.2632, 9.3947 -> exactly 4 hits (400 dmg, 40 DPS).
+    let hr_cfg = make_base_cfg(.Boss, 10.0)
+    hr_cfg.primary_hit_and_run_move_m = 10.0
+    hr_cfg.move_speed_pct = 0.0
+    let hr_rep = simulate_timeline(hr_cfg, hit_100_05)
+    assert std.f64.abs(hr_rep.direct_dps * 10.0 - 400.0) < 1e-6
+    assert hr_rep.direct_dps < 0.25 * base_rep.direct_dps
+
+    // Higher movement speed shortens repositioning downtime (50% MS -> 5.7 m/s -> 1.754s -> 5 hits).
+    let hr_fast = make_base_cfg(.Boss, 10.0)
+    hr_fast.primary_hit_and_run_move_m = 10.0
+    hr_fast.move_speed_pct = 50.0
+    let hr_fast_rep = simulate_timeline(hr_fast, hit_100_05)
+    assert std.f64.abs(hr_fast_rep.direct_dps * 10.0 - 500.0) < 1e-6
+    assert hr_fast_rep.direct_dps > hr_rep.direct_dps
+}
+
+test "W16A-04 Zerphi's Infamy gates primary skill behind 50 Glory from other skills' Life spend" {
+    // 0 Life spent on other skills -> 0.0 primary DPS.
+    let cfg_none = make_base_cfg(.Boss, 10.0)
+    cfg_none.primary_zerphi_glory_req = 50.0
+    let rep_none = simulate_timeline(cfg_none, hit_1000_05)
+    assert rep_none.direct_dps == 0.0
+    assert rep_none.total_dps == 0.0
+
+    // Other skill spends 800 Life -> 40 Glory (< 50) -> still 0.0 primary DPS.
+    let cfg_low = make_base_cfg(.Boss, 10.0)
+    cfg_low.primary_zerphi_glory_req = 50.0
+    cfg_low.init_utilities.enabled = true
+    cfg_low.init_utilities.has_engage_ws3 = true
+    cfg_low.init_utilities.engage_life_cost = 800.0
+    cfg_low.init_utilities.engage_cd_s = 100.0
+    cfg_low.init_utilities.engage_atk_time_s = 0.5
+    let rep_low = simulate_timeline(cfg_low, hit_1000_05)
+    assert rep_low.direct_dps == 0.0
+
+    // Other skill spends 1000 Life -> 50 Glory -> primary skill fires EXACTLY ONCE (1000 dmg).
+    let cfg_ok = make_base_cfg(.Boss, 10.0)
+    cfg_ok.primary_zerphi_glory_req = 50.0
+    cfg_ok.init_utilities.enabled = true
+    cfg_ok.init_utilities.has_engage_ws3 = true
+    cfg_ok.init_utilities.engage_life_cost = 1000.0
+    cfg_ok.init_utilities.engage_cd_s = 100.0
+    cfg_ok.init_utilities.engage_atk_time_s = 0.5
+    let rep_ok = simulate_timeline(cfg_ok, hit_1000_05)
+    assert std.f64.abs(rep_ok.direct_dps * 10.0 - 1000.0) < 1e-6
+}
+
+test "W16A-04 Dauntless forces 1.5s stationary wait at start and after every pack kill in Clear" {
+    // Boss: wait 1.5s, then hit at t=1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5 -> 7 hits (700 dmg).
+    let cfg_boss = make_base_cfg(.Boss, 5.0)
+    cfg_boss.primary_req_stationary_s = 1.5
+    let rep_boss = simulate_timeline(cfg_boss, hit_100_05)
+    assert std.f64.abs(rep_boss.direct_dps * 5.0 - 700.0) < 1e-6
+
+    // Clear: 100 HP pack, 100 dmg hit (0.5s).
+    // Wait 1.5s -> kill #1 at t=1.5..2.0 (reset stationary_s=0.0).
+    // Wait 1.5s -> kill #2 at t=3.5..4.0 (reset stationary_s=0.0).
+    // Wait 1.0s -> end at t=5.0. Exactly 2 packs killed!
+    let cfg_clear = make_base_cfg(.Clear, 5.0)
+    cfg_clear.pack_hp = 100.0
+    cfg_clear.monster_base_life = 100.0
+    cfg_clear.primary_req_stationary_s = 1.5
+    let rep_clear = simulate_timeline(cfg_clear, hit_clear_1pack)
+    assert rep_clear.packs_killed == 2i32
+
+    // moves_while_using resets stationary_s to 0.0 on every attack step.
+    let cfg_mv = make_base_cfg(.Boss, 2.0)
+    cfg_mv.moves_while_using = true
+    let rep_mv = simulate_timeline(cfg_mv, hit_stationary_probe)
+    // 4 attacks each seeing stationary_s == 0.0 -> 4 * 1.0 = 4.0 total dmg.
+    assert std.f64.abs(rep_mv.direct_dps * 2.0 - 4.0) < 1e-6
+}
+
+test "W16A-04 Overabundance III applies self-curse action-speed and damage penalty" {
+    let base_cfg = make_base_cfg(.Boss, 10.0)
+    let base_rep = simulate_timeline(base_cfg, hit_100_05)
+    assert base_rep.self_curse_uptime == 0.0
+    assert std.f64.abs(base_rep.direct_dps - 200.0) < 1e-6
+
+    let oa_cfg = make_base_cfg(.Boss, 10.0)
+    oa_cfg.primary_overabundance_self_curse = true
+    let oa_rep = simulate_timeline(oa_cfg, hit_100_05)
+    assert oa_rep.self_curse_uptime >= 0.90
+    // Expected ~0.94 * 0.90 = 0.846x of baseline DPS (first hit uncursed).
+    assert oa_rep.direct_dps < 0.88 * base_rep.direct_dps
+    assert oa_rep.direct_dps > 0.78 * base_rep.direct_dps
+}
+
+test "W16A-04 Infernal Step applies mitigated self-Fire damage and scales flames cleanly" {
+    // Priority-1 Sacrificial_Flame.txt:52 / Keywords.txt:7113: max 3 Sacrificial Flame.
+    let def_cfg = make_base_cfg(.Boss, 1.0)
+    assert def_cfg.infernal_step_max_flames == 3i32
+
+    // 1. Unsustainable lethal self-Fire burn (1000 max life, 0 regen, 150 Fire dmg/flame) -> fails sustain!
+    //    4 uses spend 150 + 300 + 450 + 450 = 1350 > 1000 life (capped at 3 flames per Sacrificial_Flame.txt:52).
+    let cfg_fail = make_base_cfg(.Boss, 10.0)
+    cfg_fail.session_cfg = make_base_session_cfg(10.0, 1000.0, 100.0, 1000.0, 0.0)
+    cfg_fail.is_infernal_step = true
+    cfg_fail.infernal_step_self_fire_per_flame = 150.0
+    let rep_fail = simulate_timeline(cfg_fail, hit_infernal_step_base)
+    assert std.f64.abs(rep_fail.self_life_report.total_spent - 1350.0) < 1e-6
+    assert !rep_fail.self_drain_ok
+    assert !rep_fail.life_ok
+
+    // 2. Sustainable self-Fire burn (2000 max life, 500/s regen, 100 Fire dmg per flame) -> passes sustain!
+    //    4 uses spend 100 + 200 + 300 + 300 = 900.0 (proves cap at 3 flames, not 4 -> 1000.0).
+    let cfg_ok = make_base_cfg(.Boss, 10.0)
+    cfg_ok.session_cfg = make_base_session_cfg(10.0, 1000.0, 100.0, 2000.0, 500.0)
+    cfg_ok.is_infernal_step = true
+    cfg_ok.infernal_step_self_fire_per_flame = 100.0
+    cfg_ok.infernal_step_more_per_flame = 0.15
+    cfg_ok.infernal_step_oro_extra_fire_per_flame = 0.12
+    let rep_ok = simulate_timeline(cfg_ok, hit_infernal_step_base)
+    assert std.f64.abs(rep_ok.self_life_report.total_spent - 900.0) < 1e-6
+    assert rep_ok.self_drain_ok
+    assert rep_ok.life_ok
+
+    // 3. Exact 1-flame scaling check:
+    //    1 flame -> 1.15x more * 1.12x Oro extra fire * (2 + 3 = 5) strikes / (1.0 * (1 + 3/4.26)) s.
+    let cfg_one = make_base_cfg(.Boss, 0.5)
+    cfg_one.is_infernal_step = true
+    cfg_one.infernal_step_self_fire_per_flame = 100.0
+    cfg_one.infernal_step_more_per_flame = 0.15
+    cfg_one.infernal_step_oro_extra_fire_per_flame = 0.12
+    let rep_one = simulate_timeline(cfg_one, hit_infernal_step_base)
+    let expected_step_dt: f64 = 1.0 * (1.0 + 3.0 / (2.0 * 2.13))
+    let expected_dps: f64 = (100.0 * 1.15 * 1.12 * 5.0) / expected_step_dt
+    assert std.f64.abs(rep_one.direct_dps - expected_dps) < 1e-6
+}
+
+test "W16A-04 Seething Metal deals zero damage without a Buried Blade source" {
+    let base_hit = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+
+    // Without Buried Blade source (default false): 0.0 Seething Metal damage.
+    let cfg_no_bb = make_base_cfg(.Boss, 5.0)
+    cfg_no_bb.init_utilities.has_seething_metal = true
+    cfg_no_bb.init_utilities.sm_dmg = 500.0
+    let st_no_bb = TimelineState.new(cfg_no_bb.clone())
+    assert !st_no_bb.util.sm_has_buried_blade_source
+    step_attack_triggered_effects(
+        mut st_no_bb,
+        cfg_no_bb,
+        base_hit,
+        100.0,
+        100.0,
+        100.0,
+        0.0,
+        1i32,
+        0.5,
+        1.0,
+        TriggerStepFlags { is_ambush: false, archon_on: false },
+    )
+    assert st_no_bb.total_direct_dmg == 0.0
+    assert (st_no_bb.activated_mask & ACT_SEETHING_METAL) == 0u64
+
+    // With Buried Blade source: triggers 500.0 damage and sets ACT_SEETHING_METAL.
+    let cfg_bb = make_base_cfg(.Boss, 5.0)
+    cfg_bb.init_utilities.has_seething_metal = true
+    cfg_bb.init_utilities.sm_dmg = 500.0
+    cfg_bb.init_utilities.sm_has_buried_blade_source = true
+    let st_bb = TimelineState.new(cfg_bb.clone())
+    step_attack_triggered_effects(
+        mut st_bb,
+        cfg_bb,
+        base_hit,
+        100.0,
+        100.0,
+        100.0,
+        0.0,
+        1i32,
+        0.5,
+        1.0,
+        TriggerStepFlags { is_ambush: false, archon_on: false },
+    )
+    assert std.f64.abs(st_bb.total_direct_dmg - 500.0) < 1e-9
+    assert (st_bb.activated_mask & ACT_SEETHING_METAL) != 0u64
+}

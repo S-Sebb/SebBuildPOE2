@@ -612,6 +612,7 @@ pub struct UtilitySkillState {
     pub has_seething_metal: bool,
     pub sm_dmg: f64,
     pub next_sm_t: f64,
+    pub sm_has_buried_blade_source: bool = false,
 
     // Frenzy generators
     pub has_ctw_spear: bool,
@@ -1112,6 +1113,17 @@ pub struct TimelineConfig {
     // W14-04 Ignite DoT fire resistance (no hit penetration) & Withering Disintegration gate
     pub enemy_fire_res: f64 = 0.0,
     pub has_withering_disintegration: bool = false,
+    // W16A-04 mechanical gates & drawbacks (defaulted so existing literals stay compatible)
+    pub primary_hit_and_run_move_m: f64 = 0.0,
+    pub primary_zerphi_glory_req: f64 = 0.0,
+    pub primary_req_stationary_s: f64 = 0.0,
+    pub primary_overabundance_self_curse: bool = false,
+    pub is_infernal_step: bool = false,
+    pub infernal_step_self_fire_per_flame: f64 = 0.0,
+    pub infernal_step_more_per_flame: f64 = 0.15,
+    pub infernal_step_oro_extra_fire_per_flame: f64 = 0.0,
+    /// Priority-1 `Sacrificial_Flame.txt:52` / `Keywords.txt:7113`: Maximum 3 Sacrificial Flame.
+    pub infernal_step_max_flames: i32 = 3i32,
 }
 
 pub struct TimelineState {
@@ -1221,6 +1233,14 @@ pub struct TimelineState {
     pub dw_combo_idx: i32,
     pub sa_combo_idx: i32,
     pub purple_flames: f64,
+    // W16A-04 runtime state (defaulted for compatibility)
+    pub hit_and_run_rem_m: f64 = 0.0,
+    pub zerphi_glory: f64 = 0.0,
+    pub stationary_s: f64 = 0.0,
+    pub self_curse_until: f64 = -1.0,
+    pub self_curse_active_s: f64 = 0.0,
+    pub sacrificial_flames: i32 = 0i32,
+    pub sacrificial_flame_until: f64 = -1.0,
 }
 
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
@@ -1383,4 +1403,5 @@ pub struct TimelineReport {
     pub self_life_report: sebbuild.combat_sim.LedgerReportC,
     pub activated_mask: u64,
     pub batwing_ev_mult: f64,
+    pub self_curse_uptime: f64 = 0.0,
 }

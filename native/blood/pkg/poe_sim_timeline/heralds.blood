@@ -613,6 +613,8 @@ pub fn step_herald_effects_session(
     st.mob_bl = 0.0
     st.mob_decay = 0.0
     st.last_pack_kill_t = t_death
+    // Walking to the next pack breaks stationary state (e.g. Dauntless).
+    st.stationary_s = 0.0
 }
 
 /// Update Clear/Expedition pack mob HP, overkill, on-kill recovery, Grasp of Darkness,

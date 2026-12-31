@@ -304,6 +304,19 @@ priv fn finish_utility_cast_session(
 ) -> bool {
     let step: f64 = std.f64.min(dt, std.f64.max(0.0, cfg.dur_s - st.t))
     session.spend(st.t, mc, lc, waive_mana)
+    // Zerphi's Infamy gains 5% of Life spent on OTHER skills as Glory (not primary).
+    if lc > 0.0 && cfg.primary_zerphi_glory_req > 0.0 {
+        st.zerphi_glory = std.f64.min(cfg.primary_zerphi_glory_req, st.zerphi_glory + 0.05 * lc)
+    }
+    let sc_end: f64 = std.f64.min(st.t + step, st.self_curse_until)
+    if cfg.primary_overabundance_self_curse && sc_end > st.t {
+        st.self_curse_active_s = st.self_curse_active_s + (sc_end - st.t)
+    }
+    if cfg.moves_while_using {
+        st.stationary_s = 0.0
+    } else {
+        st.stationary_s = st.stationary_s + step
+    }
     advance_darkness_and_shades(mut st, cfg, step)
     st.t = st.t + step
     session.advance(st.t, st.rage, cfg.base_kill_degen_s)
@@ -408,7 +421,7 @@ pub fn step_utility_casts_session(
             let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
         }
         st.util.next_rd_frenzy_t = t + std.f64.max(rd_dt, st.util.rd_cd_s)
-        return finish_utility_cast_session(
+        let _ = finish_utility_cast_session(
             mut st,
             cfg,
             mut session,
@@ -418,6 +431,10 @@ pub fn step_utility_casts_session(
             false,
             false,
         )
+        if killed {
+            st.stationary_s = 0.0
+        }
+        return true
     }
 
     // 2. Self-cast / meta-triggered Curses.
@@ -1188,8 +1205,8 @@ pub fn step_attack_triggered_effects(
         }
     }
 
-    // Seething Metal periodic trigger
-    if st.util.has_seething_metal && st.util.sm_dmg > 0.0 && t >= st.util.next_sm_t - 1e-9 {
+    // Seething Metal periodic trigger (requires a Buried Blade source per Seething_Metal.txt:84-109).
+    if st.util.has_seething_metal && st.util.sm_has_buried_blade_source && st.util.sm_dmg > 0.0 && t >= st.util.next_sm_t - 1e-9 {
         st.total_direct_dmg = st.total_direct_dmg + st.util.sm_dmg
         st.activated_mask = st.activated_mask | ACT_SEETHING_METAL
         st.util.next_sm_t = t + 2.0
