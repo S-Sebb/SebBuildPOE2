@@ -1760,7 +1760,7 @@ pub fn seed_utility_supports(
         if sup.req_level.to_i32() > stage.char_lv { continue }
         if is_persistent_spirit_sup_id(sup.id, ctx) { continue }
         if sup.add_spirit > 0u16 { continue }
-        if is_support_excluded_for_banner(sk.name, sup.name) { continue }
+        if is_support_excluded_for_host_skill(db, sk.id, sup.id) { continue }
         if sup.req_str.to_i32() > avs || sup.req_dex.to_i32() > avd || sup.req_int.to_i32() > avi { continue }
         if !sebbuild.poe_gems.is_support_compatible(db, sk.id, sup.id) { continue }
         avail.push(sup.id)
@@ -1863,6 +1863,8 @@ pub fn prune_dead_zero_spirit_skills(
 // ---------------------------------------------------------------------------
 
 priv fn is_primary_candidate(
+    items: [sebbuild.poe_types.LiteralItem],
+    asc_nodes: [i32],
     db: sebbuild.poe_gems.GemDB,
     sk: sebbuild.poe_types.SkillSpec,
     stage: sebbuild.poe_types.StageSpec,
@@ -1877,7 +1879,7 @@ priv fn is_primary_candidate(
     if sk.is_travel && !explicit {
         return false
     }
-    if sk.requires_dual_wield && !(ctx.dual_wield_allowed && ctx.has_offhand1) {
+    if sk.requires_dual_wield && !(ctx.dual_wield_allowed && has_any_ws_potential_dual_wield(items, asc_nodes, ctx)) {
         return false
     }
     if allow_spell_fallback {
@@ -2136,6 +2138,131 @@ priv fn push_unique_u8(mut dst: Vec<u8>, val: u8) {
     }
 }
 
+priv fn ws_slots(ws: u8) -> (sebbuild.poe_types.ItemSlot, sebbuild.poe_types.ItemSlot) {
+    if ws == 2u8 {
+        (.Weapon2, .Offhand2)
+    } else if ws == 3u8 {
+        (.Weapon3, .Offhand3)
+    } else {
+        (.Weapon1, .Offhand1)
+    }
+}
+
+priv fn is_likely_non_weapon_offhand(it: sebbuild.poe_types.LiteralItem) -> bool {
+    if it.local.block_pct > 0.0 {
+        return true
+    }
+    let has_def: bool = it.local.armour > 0.0 || it.local.evasion > 0.0 || it.local.es > 0.0
+    let has_wpn: bool = it.local.phys_max > 0.0
+        || it.local.aps > 0.0
+        || it.local.fire_max > 0.0
+        || it.local.cold_max > 0.0
+        || it.local.light_max > 0.0
+        || it.local.chaos_max > 0.0
+    has_def && !has_wpn
+}
+
+priv fn has_ws_potential_dual_wield(items: [sebbuild.poe_types.LiteralItem], ws: u8) -> bool {
+    let (mh_slot, oh_slot) = ws_slots(ws)
+    let has_mh: bool = false
+    let has_oh_wpn: bool = false
+    for it in items {
+        if it.slot == mh_slot {
+            has_mh = true
+        } else if it.slot == oh_slot && !is_likely_non_weapon_offhand(it) {
+            has_oh_wpn = true
+        }
+    }
+    has_mh && has_oh_wpn
+}
+
+priv fn has_ws_slot_presence(items: [sebbuild.poe_types.LiteralItem], ws: u8) -> (bool, bool) {
+    let (mh_slot, oh_slot) = ws_slots(ws)
+    let has_mh: bool = false
+    let has_oh: bool = false
+    for it in items {
+        if it.slot == mh_slot { has_mh = true }
+        else if it.slot == oh_slot { has_oh = true }
+    }
+    (has_mh, has_oh)
+}
+
+priv fn has_any_ws_potential_dual_wield(
+    items: [sebbuild.poe_types.LiteralItem],
+    asc_nodes: [i32],
+    ctx: SkillOptContext,
+) -> bool {
+    // WS1: trust catalog-backed ws1_is_dw when ws1_weapon_mask is populated.
+    if ctx.ws1_is_dw {
+        return true
+    }
+    let (has_mh1, has_oh1) = has_ws_slot_presence(items, 1u8)
+    if ctx.ws1_weapon_mask == 0u32 {
+        if has_ws_potential_dual_wield(items, 1u8) {
+            return true
+        }
+        if ctx.has_offhand1 && !has_mh1 && !has_oh1 {
+            return true
+        }
+    }
+    // WS2: alternate weapon set dual wielding (e.g., 2H sword on WS1 + Dual Swords on WS2).
+    if has_ws_potential_dual_wield(items, 2u8) {
+        return true
+    }
+    // WS3: only when Manifold Master (50042) + Weapon3 + Offhand3 are active.
+    if contains_i32(asc_nodes, 50042i32) {
+        let (has_mh3, has_oh3) = has_ws_slot_presence(items, 3u8)
+        if has_mh3 && has_ws_potential_dual_wield(items, 3u8) {
+            return true
+        }
+        if has_mh3 && ctx.has_offhand3 && !has_oh3 {
+            return true
+        }
+    }
+    false
+}
+
+/// Exact catalog-backed check for whether ANY equipped weapon set (WS1, WS2, or WS3 when
+/// Manifold Master `50042` + `Weapon3` + `Offhand3` exist) satisfies `sk`'s dual-wield
+/// and matched-pair weapon requirements using `poe_catalog.equipped_ws_weapon_profile`
+/// and `poe_catalog.skill_weapon_requirements_ok`.
+pub fn skill_dw_eligible_any_ws(
+    cat: sebbuild.poe_catalog.Catalog,
+    items: [sebbuild.poe_types.LiteralItem],
+    asc_nodes: [i32],
+    sk: sebbuild.poe_types.SkillSpec,
+    dual_wield_allowed: bool,
+) -> bool {
+    if sk.requires_dual_wield && !dual_wield_allowed {
+        return false
+    }
+    let (cls1, dw1) = sebbuild.poe_catalog.equipped_ws_weapon_profile(cat, items, 1u8)
+    if (!sk.requires_dual_wield || dw1)
+        && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, cls1.view_of(), dw1)
+    {
+        return true
+    }
+    let (has_mh2, has_oh2) = has_ws_slot_presence(items, 2u8)
+    if has_mh2 || has_oh2 {
+        let (cls2, dw2) = sebbuild.poe_catalog.equipped_ws_weapon_profile(cat, items, 2u8)
+        if (!sk.requires_dual_wield || dw2)
+            && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, cls2.view_of(), dw2)
+        {
+            return true
+        }
+    }
+    let (has_mh3, has_oh3) = has_ws_slot_presence(items, 3u8)
+    if contains_i32(asc_nodes, 50042i32) && has_mh3 && (!sk.requires_dual_wield || has_oh3) {
+        let (cls3, dw3) = sebbuild.poe_catalog.equipped_ws_weapon_profile(cat, items, 3u8)
+        if (!sk.requires_dual_wield || dw3)
+            && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, cls3.view_of(), dw3)
+        {
+            return true
+        }
+    }
+    false
+}
+
 priv fn has_manifold_master_and_ws3(state: sebbuild.poe_types.BuildState) -> bool {
     if !contains_i32(state.asc_nodes.view_of(), 50042i32) {
         return false
@@ -2255,13 +2382,13 @@ pub fn optimize_active_skills(
 
     let atk_cands: Vec<u16> = []
     for sid in elig_ids.view_of() {
-        if is_primary_candidate(db, db.skills[sid.to_u64()], stage, ctx, false) {
+        if is_primary_candidate(state.items.view_of(), state.asc_nodes.view_of(), db, db.skills[sid.to_u64()], stage, ctx, false) {
             atk_cands.push(sid)
         }
     }
     if atk_cands.len() == 0u64 {
         for sid in elig_ids.view_of() {
-            if is_primary_candidate(db, db.skills[sid.to_u64()], stage, ctx, true) {
+            if is_primary_candidate(state.items.view_of(), state.asc_nodes.view_of(), db, db.skills[sid.to_u64()], stage, ctx, true) {
                 atk_cands.push(sid)
             }
         }
@@ -2319,41 +2446,83 @@ pub fn optimize_active_skills(
         let b_ok: bool = is_skill_allowed_by_lists(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
         let c_ok: bool = is_skill_allowed_by_lists(sk.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
         if !ws3_active {
-            let eq_opt: Option<sebbuild.poe_types.EquippedSkill> = try_make_equipped_for_state(state, sk, stage, "both", 3u8, ctx)
-            if eq_opt is .None {
-                eq_opt = try_make_equipped_for_state(state, sk, stage, "both", 1u8, ctx)
+            let ws1_known_bad: bool = (sk.weapon_class_mask != 0u32
+                && ctx.ws1_weapon_mask != 0u32
+                && (sk.weapon_class_mask & ctx.ws1_weapon_mask) == 0u32)
+                || (sk.requires_dual_wield && !ctx.ws1_is_dw && ctx.ws1_weapon_mask != 0u32)
+            let (has_mh2, has_oh2) = has_ws_slot_presence(state.items.view_of(), 2u8)
+            let has_ws2_items: bool = has_mh2 || has_oh2
+            let probe_order: Vec<u8> = if ws1_known_bad && has_ws2_items {
+                [2u8, 3u8, 1u8]
+            } else if has_ws2_items {
+                [3u8, 2u8, 1u8]
+            } else {
+                [3u8, 1u8, 2u8]
             }
-            if eq_opt is .None {
-                eq_opt = try_make_equipped_for_state(state, sk, stage, "both", 2u8, ctx)
+            let compat_mask: u8 = 0u8
+            let has_any_solo: bool = false
+            let best_b_sc: f64 = 0.0
+            let best_b_legal: bool = false
+            let best_b_m: u8 = 0u8
+            let best_c_sc: f64 = 0.0
+            let best_c_legal: bool = false
+            let best_c_m: u8 = 0u8
+            for pi in 0u64..probe_order.len() {
+                let m: u8 = probe_order[pi]
+                let eq_opt = try_make_equipped_for_state(state, sk, stage, "both", m, ctx)
+                if eq_opt is .None { continue }
+                let eq = eq_opt.unwrap_or(empty_equipped_skill())
+                let cand = build_solo_bar(
+                    state, sk.name, eq,
+                    keep_util.view_of(), keep_sp.view_of(), keep_free_asc.view_of(),
+                    ctx.skill_slots_max,
+                )
+                let r = eval_fn(clone_build_state(cand))
+                let b_sc: f64 = r.boss_dps + (if r.boss_oom_events == 0i32 { 1e9 } else { 0.0 })
+                let c_sc: f64 = r.clear_dps + 0.5 * r.exp_clear_dps + (if r.clear_oom_events == 0i32 { 1e9 } else { 0.0 })
+                let r_legal: bool = r.legal
+                if r_legal {
+                    compat_mask = compat_mask | m
+                }
+                if !has_any_solo || ws_score_better(r_legal, b_sc, best_b_legal, best_b_sc) {
+                    best_b_legal = r_legal
+                    best_b_sc = b_sc
+                    best_b_m = m
+                }
+                if !has_any_solo || ws_score_better(r_legal, c_sc, best_c_legal, best_c_sc) {
+                    best_c_legal = r_legal
+                    best_c_sc = c_sc
+                    best_c_m = m
+                }
+                has_any_solo = true
+                if b_ok && c_ok && (!has_valid_best || bar_better(cand, r, best_st, best_res, ctx, min_fun)) {
+                    best_st = cand
+                    best_res = r
+                    has_valid_best = true
+                }
+                // Preserve fast zero-overhead path when the first preferred mask is legal.
+                if pi == 0u64 && r_legal {
+                    break
+                }
+                // Avoid probing WS1/WS1+WS2 when we already know WS1 cannot satisfy the skill.
+                if ws1_known_bad && has_ws2_items && has_any_solo {
+                    break
+                }
             }
-            if eq_opt is .None { continue }
-            let eq = eq_opt.unwrap_or(empty_equipped_skill())
-            let cand = build_solo_bar(
-                state, sk.name, eq,
-                keep_util.view_of(), keep_sp.view_of(), keep_free_asc.view_of(),
-                ctx.skill_slots_max,
-            )
-            let r = eval_fn(clone_build_state(cand))
-            let b_sc: f64 = r.boss_dps + (if r.boss_oom_events == 0i32 { 1e9 } else { 0.0 })
-            let c_sc: f64 = r.clear_dps + 0.5 * r.exp_clear_dps + (if r.clear_oom_events == 0i32 { 1e9 } else { 0.0 })
+            if !has_any_solo { continue }
             if b_ok {
                 boss_ids.push(sid)
-                boss_scores.push(b_sc)
-                boss_legals.push(r.legal)
-                boss_compat.push(eq.weapon_sets_mask)
-                boss_best_ws.push(eq.weapon_sets_mask)
+                boss_scores.push(best_b_sc)
+                boss_legals.push(best_b_legal)
+                boss_compat.push(compat_mask)
+                boss_best_ws.push(best_b_m)
             }
             if c_ok {
                 clear_ids.push(sid)
-                clear_scores.push(c_sc)
-                clear_legals.push(r.legal)
-                clear_compat.push(eq.weapon_sets_mask)
-                clear_best_ws.push(eq.weapon_sets_mask)
-            }
-            if b_ok && c_ok && (!has_valid_best || bar_better(cand, r, best_st, best_res, ctx, min_fun)) {
-                best_st = cand
-                best_res = r
-                has_valid_best = true
+                clear_scores.push(best_c_sc)
+                clear_legals.push(best_c_legal)
+                clear_compat.push(compat_mask)
+                clear_best_ws.push(best_c_m)
             }
         } else {
             let ws1_known_bad: bool = (sk.weapon_class_mask != 0u32
@@ -2452,7 +2621,7 @@ pub fn optimize_active_skills(
     // Sort top boss & clear candidates descending (legal candidates first when WS3 is active).
     for i in 0u64..boss_ids.len() {
         for j in (i + 1u64)..boss_ids.len() {
-            let better_j: bool = if ws3_active {
+            let better_j: bool = if ws3_active || boss_legals[j] != boss_legals[i] {
                 ws_score_better(boss_legals[j], boss_scores[j], boss_legals[i], boss_scores[i])
             } else {
                 boss_scores[j] > boss_scores[i]
@@ -2468,7 +2637,7 @@ pub fn optimize_active_skills(
     }
     for i in 0u64..clear_ids.len() {
         for j in (i + 1u64)..clear_ids.len() {
-            let better_j: bool = if ws3_active {
+            let better_j: bool = if ws3_active || clear_legals[j] != clear_legals[i] {
                 ws_score_better(clear_legals[j], clear_scores[j], clear_legals[i], clear_scores[i])
             } else {
                 clear_scores[j] > clear_scores[i]
@@ -2502,6 +2671,8 @@ pub fn optimize_active_skills(
                 if b_sk.name == c_sk.name { continue }
                 let b_ws_opts: Vec<u8> = if ws3_active {
                     paired_boss_ws_opts(boss_compat[bi], boss_best_ws[bi])
+                } else if boss_compat[bi] != 0u8 && (boss_compat[bi] & 2u8) == 0u8 {
+                    [boss_best_ws[bi]]
                 } else {
                     [2u8]
                 }
@@ -2511,6 +2682,8 @@ pub fn optimize_active_skills(
                     let b_eq = b_eq_opt.unwrap_or(empty_equipped_skill())
                     let c_ws_opts: Vec<u8> = if ws3_active {
                         paired_clear_ws_opts(clear_compat[ci], clear_best_ws[ci], b_ws)
+                    } else if clear_compat[ci] != 0u8 && (clear_compat[ci] & 3u8) == 2u8 {
+                        [2u8]
                     } else {
                         [1u8, 3u8]
                     }

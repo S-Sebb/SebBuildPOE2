@@ -438,7 +438,7 @@ pub fn shortlist_supports(
         seen.set(sid)
         let sup = db.supports[si]
         if !sup.obtainable_in_101 || !sup.sim_modeled { continue }
-        if is_support_excluded_for_banner(sp.name, sup.name) { continue }
+        if is_support_excluded_for_host_skill(db, host_id, sid) { continue }
         if sup.tier.to_i32() > stage.max_support_tier { continue }
         if sup.req_level.to_i32() > stage.char_lv { continue }
         if sup.is_lineage && (!stage.allow_lineage || !lineage_price_within_budget(sup, ctx)) { continue }
@@ -467,6 +467,7 @@ pub fn shortlist_supports(
 
     let out: Vec<u16> = []
     for cid in current_ids {
+        if is_support_excluded_for_host_skill(db, host_id, cid) { continue }
         let _ = push_unique_u16(mut out, cid)
     }
 
@@ -581,6 +582,58 @@ pub fn is_support_excluded_for_banner(skill_name: str, support_name: str) -> boo
     }
 }
 
+/// True when `sk` has an active non-ailment DoT skill type (`DamageOverTime` or
+/// `DegenOnlySpellDamage`) in `db.skill_types` (Priority-1 datamines).
+/// Heralds (`Herald of Thunder`, `Herald of Ice`, `Herald of Ash`, `Herald of Blood`,
+/// `Herald of Chayula`) and hit-only attack skills do NOT carry these types
+/// (`Herald_of_Thunder.txt:224-232`, `Herald_of_Ice.txt:335-336`, `Herald_of_Ash.txt:206-207`,
+/// `Herald_of_Blood.txt:388-389`, `Herald_of_Chayula.txt:300-301`).
+pub fn skill_has_non_ailment_dot(
+    db: sebbuild.poe_gems.GemDB,
+    sk: sebbuild.poe_types.SkillSpec,
+) -> bool {
+    if db.skill_types.by_norm.lookup("damageovertime") is .Some(tid) {
+        if sk.skill_types.has(tid) {
+            return true
+        }
+    }
+    if db.skill_types.by_norm.lookup("degenonlyspelldamage") is .Some(tid) {
+        if sk.skill_types.has(tid) {
+            return true
+        }
+    }
+    false
+}
+
+/// Shared host-skill support exclusion predicate covering:
+/// 1. Non-damaging banner exclusions (`is_support_excluded_for_banner`).
+/// 2. Non-ailment-DoT-only supports (`SupportMechParams.requires_non_ailment_dot`,
+///    including `Acute Affliction`, `Acrimony`, `Derange`, `Intense Agony`,
+///    `Drain Ailments` — `supports_1.0.1.json:345-408`) on hit-only hosts such as
+///    Heralds and attack hit skills that lack a qualifying non-ailment DoT component.
+pub fn is_support_excluded_for_host_skill(
+    db: sebbuild.poe_gems.GemDB,
+    host_id: u16,
+    sup_id: u16,
+) -> bool {
+    let hi = host_id.to_u64()
+    let si = sup_id.to_u64()
+    if hi >= db.skills.len() || si >= db.supports.len() {
+        return false
+    }
+    let sk = db.skills[hi]
+    let sup = db.supports[si]
+    if is_support_excluded_for_banner(sk.name, sup.name) {
+        return true
+    }
+    if si < db.support_mech.len() && db.support_mech[si].requires_non_ailment_dot {
+        if !skill_has_non_ailment_dot(db, sk) {
+            return true
+        }
+    }
+    false
+}
+
 priv fn is_zerphis_infamy_entry(db: sebbuild.poe_gems.GemDB, sup_id: u16) -> bool {
     let si = sup_id.to_u64()
     if si >= db.supports.len() {
@@ -677,6 +730,13 @@ priv fn is_support_excluded_for_skill_state(
     target_skill_idx: i64,
     sup_id: u16,
 ) -> bool {
+    if target_skill_idx >= 0i64 && target_skill_idx.to_u64() < state.skills.len() {
+        if resolve_skill_id(db, state.skills[target_skill_idx.to_u64()]) is .Some(host_id) {
+            if is_support_excluded_for_host_skill(db, host_id, sup_id) {
+                return true
+            }
+        }
+    }
     is_zerphis_infamy_entry(db, sup_id) && !state_has_life_spend_for_skill(state, db, target_skill_idx)
 }
 
@@ -687,9 +747,20 @@ priv fn filter_candidate_ids_for_skill_state(
     candidate_ids: [u16],
 ) -> Vec<u16> {
     let has_life_spend: bool = state_has_life_spend_for_skill(state, db, target_skill_idx)
+    let has_host: bool = false
+    let host_id: u16 = 0u16
+    if target_skill_idx >= 0i64 && target_skill_idx.to_u64() < state.skills.len() {
+        if resolve_skill_id(db, state.skills[target_skill_idx.to_u64()]) is .Some(hid) {
+            has_host = true
+            host_id = hid
+        }
+    }
     let out: Vec<u16> = []
     for sid in candidate_ids {
         if !has_life_spend && is_zerphis_infamy_entry(db, sid) {
+            continue
+        }
+        if has_host && is_support_excluded_for_host_skill(db, host_id, sid) {
             continue
         }
         out.push(sid)
@@ -1054,7 +1125,7 @@ pub fn rebalance_lineage_supports(
                         && dst_sup.req_int.to_i32() <= ctx.avi
                     let legal_src_swap: bool = !dst_sup.is_lineage
                         && dst_fits_attr
-                        && !is_support_excluded_for_banner(src_eq.name, dst_sup.name)
+                        && !is_support_excluded_for_host_skill(db, src_host_id, dst_sup_id)
                         && sebbuild.poe_gems.is_support_compatible(db, src_host_id, dst_sup_id)
                         && !sebbuild.poe_gems.has_family_conflict(src_rem_fams, dst_sup)
                     let new_src = if legal_src_swap {
@@ -1436,17 +1507,41 @@ pub fn optimize_spirit_and_persistent_supports(
                     cleaned.gem_lv = sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL
                 }
             }
-            if ctx.has_chaos_inoculation {
-                let sids = resolve_support_ids(db, cleaned)
-                let new_sups: Vec<str> = []
-                let new_sids: Vec<u16> = []
-                for k in 0u64..cleaned.supports.len() {
-                    let ks_id: u16 = if k < sids.len() { sids[k] } else { 0xFFFFu16 }
-                    if !is_ci_dead_sup(ks_id, cleaned.supports[k], ctx) {
-                        new_sups.push(cleaned.supports[k].clone())
-                        if ks_id != 0xFFFFu16 { new_sids.push(ks_id) }
+            let host_id_opt = resolve_skill_id(db, cleaned)
+            let new_sups: Vec<str> = []
+            let new_sids: Vec<u16> = []
+            let stripped_sp_sup: bool = false
+            for k in 0u64..cleaned.supports.len() {
+                let sname = cleaned.supports[k]
+                let ks_id: u16 = if k < cleaned.support_ids.len()
+                    && cleaned.support_ids[k].to_u64() < db.supports.len()
+                    && sebbuild.poe_types.norm_key(db.supports[cleaned.support_ids[k].to_u64()].name)
+                        == sebbuild.poe_types.norm_key(sname)
+                {
+                    cleaned.support_ids[k]
+                } else {
+                    match db.support_by_norm.lookup(sebbuild.poe_types.norm_key(sname)) {
+                        .Some(id) => id,
+                        .None => 0xFFFFu16,
                     }
                 }
+                let ci_drop: bool = ctx.has_chaos_inoculation && is_ci_dead_sup(ks_id, sname, ctx)
+                let host_drop: bool = match host_id_opt {
+                    .Some(hid) => if ks_id != 0xFFFFu16 {
+                        is_support_excluded_for_host_skill(db, hid, ks_id)
+                    } else {
+                        is_support_excluded_for_banner(cleaned.name, sname)
+                    },
+                    .None => is_support_excluded_for_banner(cleaned.name, sname),
+                }
+                if ci_drop || host_drop {
+                    stripped_sp_sup = true
+                } else {
+                    new_sups.push(sname.clone())
+                    if ks_id != 0xFFFFu16 { new_sids.push(ks_id) }
+                }
+            }
+            if stripped_sp_sup {
                 cleaned.supports = new_sups
                 cleaned.support_ids = new_sids
             }
@@ -2012,8 +2107,50 @@ pub fn optimize_secondary_skill_supports(
         let host_id_opt = resolve_skill_id(db, eq0)
         if host_id_opt is .None { continue }
         let host_id = host_id_opt.unwrap_or(0u16)
-        let cur_sids0 = resolve_support_ids(db, eq0)
-        let is_herald_host: bool = eq0.role == "herald"
+        // Strip ineligible pre-socketed supports (e.g. non-ailment-DoT-only supports like
+        // `Acute Affliction` on hit-only hosts such as `Herald of Thunder`, or banned
+        // banner supports) before filling or swapping.
+        let keep_sups: Vec<str> = []
+        let keep_sids: Vec<u16> = []
+        let stripped_any: bool = false
+        for k in 0u64..eq0.supports.len() {
+            let sname = eq0.supports[k]
+            let ks_id: u16 = if k < eq0.support_ids.len()
+                && eq0.support_ids[k].to_u64() < db.supports.len()
+                && sebbuild.poe_types.norm_key(db.supports[eq0.support_ids[k].to_u64()].name)
+                    == sebbuild.poe_types.norm_key(sname)
+            {
+                eq0.support_ids[k]
+            } else {
+                match db.support_by_norm.lookup(sebbuild.poe_types.norm_key(sname)) {
+                    .Some(id) => id,
+                    .None => 0xFFFFu16,
+                }
+            }
+            let excluded: bool = if ks_id != 0xFFFFu16 {
+                is_support_excluded_for_host_skill(db, host_id, ks_id)
+                    || is_support_excluded_for_skill_state(cur_st, db, idx.to_i64(), ks_id)
+            } else {
+                is_support_excluded_for_banner(eq0.name, sname)
+            }
+            if excluded {
+                stripped_any = true
+            } else {
+                keep_sups.push(sname.clone())
+                if ks_id != 0xFFFFu16 { keep_sids.push(ks_id) }
+            }
+        }
+        if stripped_any {
+            let next_sks = clone_skills_vec(cur_st.skills.view_of())
+            next_sks[idx].supports = keep_sups
+            next_sks[idx].support_ids = keep_sids
+            cur_st = clone_build_state_skills(cur_st, next_sks.view_of())
+            cur_res = eval_fn(clone_build_state(cur_st))
+            if cur_res.legal { incoming_legal = true }
+        }
+        let eq_clean = cur_st.skills[idx]
+        let cur_sids0 = resolve_support_ids(db, eq_clean)
+        let is_herald_host: bool = eq_clean.role == "herald"
             || (host_id.to_u64() < db.skills.len() && db.skills[host_id.to_u64()].is_herald)
         let skill_non_sp_ids = filter_candidate_ids_for_skill_state(
             cur_st, db, idx.to_i64(), non_sp_ids.view_of(),
@@ -2021,9 +2158,7 @@ pub fn optimize_secondary_skill_supports(
         let ls: Vec<u16> = []
         if is_herald_host {
             for cid in cur_sids0.view_of() {
-                if cid.to_u64() < db.supports.len()
-                    && is_support_excluded_for_banner(eq0.name, db.supports[cid.to_u64()].name)
-                {
+                if is_support_excluded_for_host_skill(db, host_id, cid) {
                     continue
                 }
                 let _ = push_unique_u16(mut ls, cid)
@@ -2033,7 +2168,7 @@ pub fn optimize_secondary_skill_supports(
                 if si >= db.supports.len() { continue }
                 let sup = db.supports[si]
                 if !sup.obtainable_in_101 || !sup.sim_modeled { continue }
-                if is_support_excluded_for_banner(eq0.name, sup.name) { continue }
+                if is_support_excluded_for_host_skill(db, host_id, sid) { continue }
                 if sup.tier.to_i32() > stage.max_support_tier || sup.req_level.to_i32() > stage.char_lv { continue }
                 if !sebbuild.poe_gems.is_support_compatible(db, host_id, sid) { continue }
                 let _ = push_unique_u16(mut ls, sid)
@@ -2041,9 +2176,7 @@ pub fn optimize_secondary_skill_supports(
         } else {
             let safe_cur_sids: Vec<u16> = []
             for cid in cur_sids0.view_of() {
-                if cid.to_u64() < db.supports.len()
-                    && is_support_excluded_for_banner(eq0.name, db.supports[cid.to_u64()].name)
-                {
+                if is_support_excluded_for_host_skill(db, host_id, cid) {
                     continue
                 }
                 safe_cur_sids.push(cid)
@@ -2054,7 +2187,7 @@ pub fn optimize_secondary_skill_supports(
                 skill_non_sp_ids.view_of(),
                 safe_cur_sids.view_of(),
                 stage,
-                eq0.role != "clear",
+                eq_clean.role != "clear",
                 false,
                 cur_res.boss_oom_events > 0i32 || cur_res.clear_oom_events > 0i32,
                 if ctx.is_fast { 12i32 } else { 44i32 },
@@ -2067,7 +2200,7 @@ pub fn optimize_secondary_skill_supports(
                 if si >= db.supports.len() { continue }
                 let sup = db.supports[si]
                 if !sup.obtainable_in_101 || !sup.sim_modeled { continue }
-                if is_support_excluded_for_banner(eq0.name, sup.name) { continue }
+                if is_support_excluded_for_host_skill(db, host_id, sid) { continue }
                 if sup.tier.to_i32() > stage.max_support_tier || sup.req_level.to_i32() > stage.char_lv { continue }
                 if !is_ailment_cc_enabler(sup, db.support_mech[si]) { continue }
                 if !sebbuild.poe_gems.is_support_compatible(db, host_id, sid) { continue }

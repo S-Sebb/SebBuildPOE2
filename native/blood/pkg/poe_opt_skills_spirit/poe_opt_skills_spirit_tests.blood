@@ -2861,3 +2861,272 @@ test "W25A-09: Zerphi's Infamy excluded without Life-spending mechanism, allowed
     })
     assert(!contains_str(out_lt_sec.skills[1].supports.view_of(), "Zerphi's Infamy"))
 }
+
+test "R22 Code 3 #2: alternate-set dual wielding keeps Gladiator's Prowess eligible on WS2 and WS3" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let sword_1h_name: str = ""
+    let sword_2h_name: str = ""
+    let dagger_name: str = ""
+    let shield_name: str = ""
+    for b in cat.bases.view_of() {
+        if b.item_class == "One Hand Swords" && sword_1h_name.is_empty() { sword_1h_name = b.base_name.clone() }
+        if b.item_class == "Two Hand Swords" && sword_2h_name.is_empty() { sword_2h_name = b.base_name.clone() }
+        if b.item_class == "Daggers" && dagger_name.is_empty() { dagger_name = b.base_name.clone() }
+        if b.item_class == "Shields" && shield_name.is_empty() { shield_name = b.base_name.clone() }
+    }
+    assert(!sword_1h_name.is_empty())
+    assert(!sword_2h_name.is_empty())
+    assert(!dagger_name.is_empty())
+    assert(!shield_name.is_empty())
+
+    let sk_2h = mk_skill(0u16, "Cleave2H", true, false, true, false, false, false, 0.0, 0.0)
+    sk_2h.weapon_class_mask = sebbuild.poe_catalog.WC_TWO_HAND_SWORDS
+    let sk_glad = mk_skill(1u16, "Gladiator's Prowess", true, false, true, false, false, false, 0.0, 0.0)
+    sk_glad.weapon_class_mask = sebbuild.poe_catalog.WC_ONE_HAND_SWORDS
+    sk_glad.requires_dual_wield = true
+    let sc = mk_skill_compat(sebbuild.poe_gems.SupportBitSet704.empty())
+    let db = mk_db([sk_2h, sk_glad.clone()], [sc.clone(), sc], [], [], [])
+
+    let w1_2h = sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "GS1", base_name: sword_2h_name }
+    let w2_s1 = sebbuild.poe_types.LiteralItem { slot: .Weapon2, rarity: .Rare, name: "S2a", base_name: sword_1h_name.clone() }
+    let o2_s2 = sebbuild.poe_types.LiteralItem { slot: .Offhand2, rarity: .Rare, name: "S2b", base_name: sword_1h_name.clone() }
+    let o2_dag = sebbuild.poe_types.LiteralItem { slot: .Offhand2, rarity: .Rare, name: "D2", base_name: dagger_name }
+    let o2_sh = sebbuild.poe_types.LiteralItem {
+        slot: .Offhand2,
+        rarity: .Rare,
+        name: "Sh2",
+        base_name: shield_name,
+        local: sebbuild.poe_types.LocalItemStats { block_pct: 25.0, armour: 150.0 },
+    }
+    let w3_s1 = sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Rare, name: "S3a", base_name: sword_1h_name.clone() }
+    let o3_s2 = sebbuild.poe_types.LiteralItem { slot: .Offhand3, rarity: .Rare, name: "S3b", base_name: sword_1h_name }
+
+    // 1. Exact catalog-backed checks per weapon set.
+    let items_ws2_dw: Vec<sebbuild.poe_types.LiteralItem> = [w1_2h.clone(), w2_s1.clone(), o2_s2]
+    assert(skill_dw_eligible_any_ws(cat, items_ws2_dw.view_of(), [], sk_glad, true))
+    assert(!skill_dw_eligible_any_ws(cat, items_ws2_dw.view_of(), [], sk_glad, false))
+    assert(!skill_dw_eligible_any_ws(cat, [w1_2h.clone(), w2_s1.clone(), o2_dag], [], sk_glad, true))
+    assert(!skill_dw_eligible_any_ws(cat, [w1_2h.clone(), w2_s1.clone(), o2_sh.clone()], [], sk_glad, true))
+    assert(skill_dw_eligible_any_ws(cat, [w1_2h.clone(), w3_s1.clone(), o3_s2.clone()], [50042i32], sk_glad, true))
+    assert(!skill_dw_eligible_any_ws(cat, [w1_2h.clone(), w3_s1.clone(), o3_s2.clone()], [], sk_glad, true))
+    assert(!skill_dw_eligible_any_ws(cat, [w1_2h.clone(), w3_s1.clone()], [50042i32], sk_glad, true))
+
+    // 2. optimize_active_skills with 2H sword on WS1 (has_offhand1=false, ws1_is_dw=false)
+    //    and Dual 1H swords on WS2 keeps Gladiator's Prowess eligible and selects it on WS2 (2u8).
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    let st_ws2 = mk_state([mk_eq(0u16, "Cleave2H", "both", 1u8, [], [])])
+    st_ws2.items = items_ws2_dw
+    let ctx_ws2 = SkillOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        skill_slots_max: 9i32,
+        is_fast: true,
+        dual_wield_allowed: true,
+        has_offhand1: false,
+        has_offhand3: false,
+        ws1_weapon_mask: sebbuild.poe_catalog.WC_TWO_HAND_SWORDS,
+        ws1_is_dw: false,
+        eligible_skill_ids: [0u16, 1u16],
+    }
+    let (out_ws2, res_ws2) = optimize_active_skills(st_ws2, stg, db, ctx_ws2.clone(), { s =>
+        let legal: bool = true
+        let b_dps: f64 = 0.0
+        let c_dps: f64 = 0.0
+        for eq in s.skills.view_of() {
+            if !eq.enabled { continue }
+            if eq.name == "Cleave2H" {
+                if (eq.weapon_sets_mask & 2u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 1200.0 > b_dps { b_dps = 1200.0 }
+                if is_clear_role(eq.role) && 4500.0 > c_dps { c_dps = 4500.0 }
+            } else if eq.name == "Gladiator's Prowess" {
+                if (eq.weapon_sets_mask & 1u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 8000.0 > b_dps { b_dps = 8000.0 }
+                if is_clear_role(eq.role) && 1000.0 > c_dps { c_dps = 1000.0 }
+            }
+        }
+        let obj: f64 = if legal { b_dps + c_dps } else { 0.0 }
+        let r = mk_sim(legal, 0i32, obj, 0i32)
+        r.boss_dps = if legal { b_dps } else { 0.0 }
+        r.clear_dps = if legal { c_dps } else { 0.0 }
+        r
+    })
+    assert(res_ws2.legal)
+    assert(out_ws2.primary_boss_skill == "Gladiator's Prowess")
+    assert(out_ws2.primary_clear_skill == "Cleave2H")
+    let gp_mask_ws2: u8 = 0u8
+    for eq in out_ws2.skills.view_of() {
+        if eq.name == "Gladiator's Prowess" { gp_mask_ws2 = eq.weapon_sets_mask }
+    }
+    assert(gp_mask_ws2 == 2u8)
+
+    // 3. With 2H sword on WS1 and Sword+Shield on WS2, Gladiator's Prowess is discarded.
+    let st_sh = mk_state([mk_eq(0u16, "Cleave2H", "both", 1u8, [], [])])
+    st_sh.items = [w1_2h.clone(), w2_s1, o2_sh]
+    let (out_sh, _) = optimize_active_skills(st_sh, stg, db, ctx_ws2.clone(), { s =>
+        let legal: bool = true
+        let obj: f64 = 1000.0
+        for eq in s.skills.view_of() {
+            if eq.name == "Gladiator's Prowess" {
+                legal = true
+                obj = 99999.0
+            }
+        }
+        mk_sim(legal, 0i32, obj, 0i32)
+    })
+    assert(!has_skill_named(out_sh.skills.view_of(), "Gladiator's Prowess"))
+
+    // 4. With Manifold Master (50042) + Dual 1H swords on WS3, Gladiator's Prowess is evaluated on WS3 (4u8).
+    let st_ws3 = mk_state([mk_eq(0u16, "Cleave2H", "both", 1u8, [], [])])
+    st_ws3.ascendancy = "Master at Arms"
+    st_ws3.asc_nodes = [50042i32]
+    st_ws3.items = [w1_2h, w3_s1, o3_s2]
+    let (out_ws3, res_ws3) = optimize_active_skills(st_ws3, stg, db, ctx_ws2, { s =>
+        let legal: bool = true
+        let b_dps: f64 = 0.0
+        let c_dps: f64 = 0.0
+        for eq in s.skills.view_of() {
+            if !eq.enabled { continue }
+            if eq.name == "Cleave2H" {
+                if (eq.weapon_sets_mask & 4u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 1000.0 > b_dps { b_dps = 1000.0 }
+                if is_clear_role(eq.role) && 1000.0 > c_dps { c_dps = 1000.0 }
+            } else if eq.name == "Gladiator's Prowess" {
+                if (eq.weapon_sets_mask & 3u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 9000.0 > b_dps { b_dps = 9000.0 }
+                if is_clear_role(eq.role) && 9000.0 > c_dps { c_dps = 9000.0 }
+            }
+        }
+        let obj: f64 = if legal { b_dps + c_dps } else { 0.0 }
+        let r = mk_sim(legal, 0i32, obj, 0i32)
+        r.boss_dps = if legal { b_dps } else { 0.0 }
+        r.clear_dps = if legal { c_dps } else { 0.0 }
+        r
+    })
+    assert(res_ws3.legal)
+    assert(out_ws3.primary_boss_skill == "Gladiator's Prowess")
+    let gp_mask_ws3: u8 = 0u8
+    for eq in out_ws3.skills.view_of() {
+        if eq.name == "Gladiator's Prowess" { gp_mask_ws3 = eq.weapon_sets_mask }
+    }
+    assert(gp_mask_ws3 == 4u8)
+} }
+
+test "R22 Chayula 1 #3 & 2 #1: Acute Affliction excluded & stripped on Herald of Thunder, valid supports kept, zero-gain filler rejected" {
+    let sk_types = sebbuild.poe_gems.SkillTypeRegistry.new()
+    let dot_tid = sk_types.intern("DamageOverTime").to_u8()
+    let dot_set = sebbuild.poe_types.SkillTypeSet.empty()
+    dot_set.set(dot_tid)
+
+    let sk_hot = mk_skill(0u16, "Herald of Thunder", false, false, true, true, true, false, 30.0, 0.0)
+    let sk_hoi = mk_skill(1u16, "Herald of Ice", false, false, true, true, true, false, 30.0, 0.0)
+    let sk_hoa = mk_skill(2u16, "Herald of Ash", false, false, true, true, true, false, 30.0, 0.0)
+    let sk_hob = mk_skill(3u16, "Herald of Blood", false, false, true, true, true, false, 30.0, 0.0)
+    let sk_atk = mk_skill(4u16, "Perforate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_dot = mk_skill(5u16, "Blood Boil", false, false, true, true, false, false, 0.0, 0.0)
+    sk_dot.skill_types = dot_set
+
+    let sup_aa = mk_sup(0u16, "Acute Affliction", 5u8, false, true, 1u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+    let sup_ef = mk_sup(1u16, "Elemental Focus", 3u8, false, true, 2u16, 1.25, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 5u8)
+    let sup_lm = mk_sup(2u16, "Lightning Mastery", 5u8, false, true, 3u16, 1.15, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 5u8)
+    let sup_ep = mk_sup(3u16, "Elemental Penetration", 3u8, false, true, 4u16, 1.18, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 5u8)
+    let sup_zero = mk_sup(4u16, "ZeroGainFiller", 1u8, false, true, 5u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+    let sup_acr = mk_sup(5u16, "Acrimony", 3u8, false, true, 6u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 5u8)
+
+    let mp_non_ail = sebbuild.poe_gems.SupportMechParams { requires_non_ailment_dot: true }
+    let mp_empty = sebbuild.poe_gems.SupportMechParams {}
+
+    let bits = mk_all_bits(6u64)
+    let sc = mk_skill_compat(bits)
+    let uc = mk_sup_compat()
+    let db = mk_db(
+        [sk_hot, sk_hoi, sk_hoa, sk_hob, sk_atk, sk_dot],
+        [sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc],
+        [sup_aa, sup_ef, sup_lm, sup_ep, sup_zero, sup_acr],
+        [mp_non_ail.clone(), mp_empty.clone(), mp_empty.clone(), mp_empty.clone(), mp_empty, mp_non_ail],
+        [uc.clone(), uc.clone(), uc.clone(), uc.clone(), uc.clone(), uc],
+    )
+    db.skill_types = sk_types
+
+    // 1. Shared predicate excludes requires_non_ailment_dot supports on all Heralds & hit-only attacks,
+    //    allows them on DoT hosts, and keeps valid Herald of Thunder supports admitted.
+    for hi in 0u16..5u16 {
+        assert(is_support_excluded_for_host_skill(db, hi, 0u16))
+        assert(is_support_excluded_for_host_skill(db, hi, 5u16))
+    }
+    assert(!is_support_excluded_for_host_skill(db, 5u16, 0u16))
+    assert(!is_support_excluded_for_host_skill(db, 5u16, 5u16))
+    assert(!is_support_excluded_for_host_skill(db, 0u16, 1u16))
+    assert(!is_support_excluded_for_host_skill(db, 0u16, 2u16))
+    assert(!is_support_excluded_for_host_skill(db, 0u16, 3u16))
+
+    let stg = mk_stage(.Late, 5i32, false, 8i32)
+    stg.max_support_tier = 5i32
+    let ctx = SkillOptContext { avs: 200i32, avd: 200i32, avi: 200i32, is_fast: false }
+
+    // 2. shortlist_supports excludes Acute Affliction even if present in current_ids.
+    let sl = shortlist_supports(db, 0u16, [0u16, 1u16, 2u16, 3u16, 4u16, 5u16], [0u16], stg, true, false, false, 10i32, 0i32, false, ctx)
+    assert(!contains_u16(sl.view_of(), 0u16))
+    assert(!contains_u16(sl.view_of(), 5u16))
+    assert(contains_u16(sl.view_of(), 1u16))
+    assert(contains_u16(sl.view_of(), 2u16))
+    assert(contains_u16(sl.view_of(), 3u16))
+
+    // 3. optimize_secondary_skill_supports strips pre-socketed Acute Affliction, keeps valid
+    //    supports, and never sockets ZeroGainFiller (0 objective/DPS/EHP/utility gain).
+    let st_hot = mk_state([
+        mk_eq(0u16, "Herald of Thunder", "herald", 3u8, ["Acute Affliction"], [0u16]),
+    ])
+    let (out_hot, _) = optimize_secondary_skill_supports(st_hot, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for nm in s.skills[0].supports.view_of() {
+            if nm == "Acute Affliction" { obj = obj + 500.0 }
+            else if nm == "Elemental Focus" { obj = obj + 25.0 }
+            else if nm == "Lightning Mastery" { obj = obj + 15.0 }
+            else if nm == "Elemental Penetration" { obj = obj + 18.0 }
+            else if nm == "Acrimony" { obj = obj + 300.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_hot.skills[0].supports.view_of(), "Acute Affliction"))
+    assert(!contains_str(out_hot.skills[0].supports.view_of(), "Acrimony"))
+    assert(!contains_str(out_hot.skills[0].supports.view_of(), "ZeroGainFiller"))
+    assert(contains_str(out_hot.skills[0].supports.view_of(), "Elemental Focus"))
+    assert(contains_str(out_hot.skills[0].supports.view_of(), "Lightning Mastery"))
+    assert(contains_str(out_hot.skills[0].supports.view_of(), "Elemental Penetration"))
+    assert(out_hot.skills[0].supports.len() == 3u64)
+
+    // 4. Pre-socketed Acute Affliction is stripped even when no replacement support improves objective.
+    let st_strip = mk_state([
+        mk_eq(0u16, "Herald of Thunder", "herald", 3u8, ["Acute Affliction"], [0u16]),
+    ])
+    let (out_strip, _) = optimize_secondary_skill_supports(st_strip, stg, db, ctx, { _s =>
+        mk_sim(true, 0i32, 100.0, 0i32)
+    })
+    assert(out_strip.skills[0].supports.len() == 0u64)
+
+    // 5. optimize_spirit_and_persistent_supports also strips pre-socketed Acute Affliction
+    //    and refuses to socket zero-gain filler supports.
+    let sp_ctx = SpiritOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        spirit_total_ws1: 100i32,
+        spirit_total_ws2: 100i32,
+        pool_skill_ids: [0u16],
+        persistent_sup_ids: [4u16],
+    }
+    let (out_sp, _) = optimize_spirit_and_persistent_supports(st_strip, stg, db, sp_ctx, { s =>
+        let obj: f64 = 100.0
+        if has_skill_named(s.skills.view_of(), "Herald of Thunder") {
+            obj = obj + 50.0
+            for nm in s.skills[0].supports.view_of() {
+                if nm == "Acute Affliction" { obj = obj + 500.0 }
+            }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_sp.skills.len() == 1u64)
+    assert(!contains_str(out_sp.skills[0].supports.view_of(), "Acute Affliction"))
+    assert(!contains_str(out_sp.skills[0].supports.view_of(), "ZeroGainFiller"))
+}
