@@ -1678,3 +1678,499 @@ test "attr suffix helpers quantize values to integers and normalize br tags to n
     let rendered = render_affix_text_preserving_br("+(20-30) to Strength<br>+(5-10) to Dexterity<BR />Line3", [25.0, 7.0])
     assert rendered == "+25 to Strength\n+7 to Dexterity\nLine3"
 }
+
+// ---------------------------------------------------------------------------
+// 10. Wave 16A W16A-06: min obtainable gem levels, granted skills, travel coverage
+// ---------------------------------------------------------------------------
+
+priv fn make_min_lv_skill_spec(
+    id: u16,
+    name: str,
+    min_lv: i32,
+    base_str: i32,
+    base_dex: i32,
+    base_int: i32,
+) -> sebbuild.poe_types.SkillSpec {
+    let levels = Vec.new<sebbuild.poe_types.SkillLevelRow>()
+    let lv = min_lv
+    while lv <= 21i32 {
+        let req_lv = if lv <= 20i32 { lv * 4i32 } else { 90i32 }
+        levels.push(sebbuild.poe_types.SkillLevelRow {
+            gem_lv: lv,
+            req_lv: req_lv,
+            req_str: if base_str > 0i32 { base_str + lv * 3i32 } else { 0i32 },
+            req_dex: if base_dex > 0i32 { base_dex + lv * 3i32 } else { 0i32 },
+            req_int: if base_int > 0i32 { base_int + lv * 3i32 } else { 0i32 },
+            attack_dmg_pct: 100.0,
+            flat_min: 0.0,
+            flat_max: 0.0,
+            mana_cost: 10.0,
+            spirit_cost: 0.0,
+            crit_chance_pct: 0.0,
+            extra_val: 0.0,
+        })
+        lv = lv + 1i32
+    }
+    sebbuild.poe_types.SkillSpec {
+        id: id,
+        name: name.clone(),
+        name_zh_tw: "",
+        metadata_id: name.clone(),
+        gem_class: "Attack",
+        is_attack: true,
+        is_spell: false,
+        is_melee: true,
+        is_projectile: false,
+        is_aoe: false,
+        is_spirit: false,
+        is_triggered: false,
+        is_warcry: false,
+        is_curse: false,
+        is_mark: false,
+        is_herald: false,
+        is_channelled: false,
+        is_travel: false,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: false,
+        attack_speed_mult: 1.0,
+        base_cast_time_s: 0.0,
+        cooldown_s: 0.0,
+        base_spirit: 0.0,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: 0u32,
+        levels: levels,
+    }
+}
+
+priv fn make_sparse_skill_spec(id: u16, name: str) -> sebbuild.poe_types.SkillSpec {
+    let levels = Vec.new<sebbuild.poe_types.SkillLevelRow>()
+    let lvs: [i32; 4] = [4i32, 8i32, 12i32, 16i32]
+    for lv in lvs {
+        levels.push(sebbuild.poe_types.SkillLevelRow {
+            gem_lv: lv,
+            req_lv: lv * 3i32,
+            req_str: 10i32 + lv * 3i32,
+            req_dex: 0i32,
+            req_int: 0i32,
+            attack_dmg_pct: 100.0,
+            flat_min: 0.0,
+            flat_max: 0.0,
+            mana_cost: 10.0,
+            spirit_cost: 0.0,
+            crit_chance_pct: 0.0,
+            extra_val: 0.0,
+        })
+    }
+    sebbuild.poe_types.SkillSpec {
+        id: id,
+        name: name.clone(),
+        name_zh_tw: "",
+        metadata_id: name.clone(),
+        gem_class: "Attack",
+        is_attack: true,
+        is_spell: false,
+        is_melee: true,
+        is_projectile: false,
+        is_aoe: false,
+        is_spirit: false,
+        is_triggered: false,
+        is_warcry: false,
+        is_curse: false,
+        is_mark: false,
+        is_herald: false,
+        is_channelled: false,
+        is_travel: false,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: false,
+        attack_speed_mult: 1.0,
+        base_cast_time_s: 0.0,
+        cooldown_s: 0.0,
+        base_spirit: 0.0,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: 0u32,
+        levels: levels,
+    }
+}
+
+priv fn make_w16a_gem_db() -> sebbuild.poe_gems.GemDB {
+    let base = make_test_gem_db()
+    let skills = base.skills.clone()
+    let skill_by_norm = base.skill_by_norm.clone()
+    // id 4: Jagged Edge (min Lv 4)
+    skills.push(make_min_lv_skill_spec(4u16, "Jagged Edge", 4i32, 10i32, 10i32, 0i32))
+    skill_by_norm.insert("jagged edge", 4u16)
+    // id 5: War Banner (min Lv 4)
+    skills.push(make_min_lv_skill_spec(5u16, "War Banner", 4i32, 12i32, 0i32, 0i32))
+    skill_by_norm.insert("war banner", 5u16)
+    // id 6: Defiance Banner (min Lv 8)
+    skills.push(make_min_lv_skill_spec(6u16, "Defiance Banner", 8i32, 12i32, 12i32, 0i32))
+    skill_by_norm.insert("defiance banner", 6u16)
+    // id 7: Infernal Step (item-granted Lv 13)
+    skills.push(make_min_lv_skill_spec(7u16, "Infernal Step", 1i32, 10i32, 0i32, 0i32))
+    skill_by_norm.insert("infernal step", 7u16)
+    // id 8: SparseGem (rows 4, 8, 12, 16)
+    skills.push(make_sparse_skill_spec(8u16, "SparseGem"))
+    skill_by_norm.insert("sparsegem", 8u16)
+
+    sebbuild.poe_gems.GemDB {
+        skills: skills,
+        skill_compat: base.skill_compat,
+        skill_by_norm: skill_by_norm,
+        supports: base.supports,
+        support_mech: base.support_mech,
+        support_compat: base.support_compat,
+        support_by_norm: base.support_by_norm,
+        support_by_meta_id: base.support_by_meta_id,
+        lineage_count: base.lineage_count,
+        obtainable_lineage_count: base.obtainable_lineage_count,
+        lineage_json_count: base.lineage_json_count,
+        dnt_excluded_count: base.dnt_excluded_count,
+        skill_types: base.skill_types,
+        families: base.families,
+        zh_tw_supports: base.zh_tw_supports,
+        zh_tw_lineage: base.zh_tw_lineage,
+        zh_tw_granted_skills: base.zh_tw_granted_skills,
+    }
+}
+
+test "fit_gems_to_ws_attrs and max_attr_fitting_gem_lv_for_ws enforce min obtainable gem levels and real rows" {
+    let db = make_w16a_gem_db()
+    let stage = make_stage(5i32, "Act 5", .Campaign, 55i32, .None)
+
+    // Starved attributes (5/5/5): Jagged Edge (min 4), War Banner (min 4), Defiance Banner (min 8)
+    // MUST clamp to their real min_lv (4, 4, 8) and NEVER to Lv 1!
+    let st = make_base_state(5i32, 55i32)
+    st.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Jagged Edge",
+            skill_id: 4u16,
+            gem_lv: 10i32,
+            quality: 0i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "utility",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "War Banner",
+            skill_id: 5u16,
+            gem_lv: 9i32,
+            quality: 0i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "utility",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Defiance Banner",
+            skill_id: 6u16,
+            gem_lv: 12i32,
+            quality: 0i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "utility",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "SparseGem",
+            skill_id: 8u16,
+            gem_lv: 12i32, // req_str = 46
+            quality: 0i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "utility",
+        },
+    ]
+
+    // WS attrs: Str=40 (SparseGem lv12 req 46 fails; real row lv8 req 34 fits! Never lv11/10/9;
+    // War Banner lv9 req_str 39 <= lim_s 39 fits so it stays at 9).
+    let ws_a: [(u8, i32, i32, i32); 2] = [
+        (1u8, 40i32, 5i32, 5i32),
+        (2u8, 40i32, 5i32, 5i32),
+    ]
+    let (fitted, ch) = fit_gems_to_ws_attrs(db, st.clone(), 40i32, 5i32, 5i32, 1i32, ws_a)
+    assert ch
+    assert fitted.skills[0u64].gem_lv == 4i32
+    assert fitted.skills[1u64].gem_lv == 9i32
+    assert fitted.skills[2u64].gem_lv == 8i32
+    assert fitted.skills[3u64].gem_lv == 8i32
+
+    // Fully starved (5/5/5): War Banner MUST also clamp to min_lv 4, never 1.
+    let ws_all_low: [(u8, i32, i32, i32); 2] = [
+        (1u8, 5i32, 5i32, 5i32),
+        (2u8, 5i32, 5i32, 5i32),
+    ]
+    let (fitted_low, ch_all_low) = fit_gems_to_ws_attrs(db, st.clone(), 5i32, 5i32, 5i32, 1i32, ws_all_low)
+    assert ch_all_low
+    assert fitted_low.skills[0u64].gem_lv == 4i32
+    assert fitted_low.skills[1u64].gem_lv == 4i32
+    assert fitted_low.skills[2u64].gem_lv == 8i32
+    assert fitted_low.skills[3u64].gem_lv == 4i32
+
+    // If a skill starts below min_lv (e.g. illegal Lv 1 Defiance Banner), lift to min_lv 8.
+    let st_low = make_base_state(5i32, 55i32)
+    st_low.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Defiance Banner",
+            skill_id: 6u16,
+            gem_lv: 1i32,
+            quality: 0i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "utility",
+        },
+    ]
+    let (lifted, ch_low) = fit_gems_to_ws_attrs(db, st_low, 5i32, 5i32, 5i32, 1i32, ws_a)
+    assert ch_low
+    assert lifted.skills[0u64].gem_lv == 8i32
+
+    // max_attr_fitting_gem_lv_for_ws also never returns < min_lv and picks real sparse rows.
+    let ws_starved = [
+        make_ws_stats(1u8, 5.0, 5.0, 5.0, false, false),
+        make_ws_stats(2u8, 5.0, 5.0, 5.0, false, false),
+    ]
+    assert max_attr_fitting_gem_lv_for_ws(db, st.skills[0u64], stage, ws_starved, false, 1i32) == 4i32
+    assert max_attr_fitting_gem_lv_for_ws(db, st.skills[1u64], stage, ws_starved, false, 1i32) == 4i32
+    assert max_attr_fitting_gem_lv_for_ws(db, st.skills[2u64], stage, ws_starved, false, 1i32) == 8i32
+
+    let ws_sparse = [
+        make_ws_stats(1u8, 40.0, 40.0, 40.0, false, false),
+        make_ws_stats(2u8, 40.0, 40.0, 40.0, false, false),
+    ]
+    assert max_attr_fitting_gem_lv_for_ws(db, st.skills[3u64], stage, ws_sparse, false, 1i32) == 8i32
+}
+
+test "restore_gem_levels and fit_gems_to_ws_attrs never modify granted_by_item or granted_by_asc skills" {
+    let db = make_w16a_gem_db()
+    let stage = make_stage(10i32, "Chase", .Chase, 95i32, .None)
+    let st = make_base_state(10i32, 95i32)
+    st.skills = [
+        // Oro's Sacrifice item-granted Lv 13 Infernal Step (quality 0) with role "boss"
+        sebbuild.poe_types.EquippedSkill {
+            name: "Infernal Step",
+            skill_id: 7u16,
+            gem_lv: 13i32,
+            quality: 0i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "boss",
+            granted_by_item: true,
+            granted_by_asc: false,
+        },
+        // Ascendancy-granted Lv 11 StrSlam (quality 5) with role "utility"
+        sebbuild.poe_types.EquippedSkill {
+            name: "StrSlam",
+            skill_id: 0u16,
+            gem_lv: 11i32,
+            quality: 5i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "utility",
+            granted_by_item: false,
+            granted_by_asc: true,
+        },
+        // Regular skill that SHOULD still be restored
+        sebbuild.poe_types.EquippedSkill {
+            name: "DexShot",
+            skill_id: 1u16,
+            gem_lv: 12i32,
+            quality: 20i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "clear",
+            granted_by_item: false,
+            granted_by_asc: false,
+        },
+    ]
+
+    // Starved fit_gems_to_ws_attrs must NOT lower granted skills.
+    let ws_low: [(u8, i32, i32, i32); 2] = [
+        (1u8, 10i32, 10i32, 10i32),
+        (2u8, 10i32, 10i32, 10i32),
+    ]
+    let (fitted, ch_f) = fit_gems_to_ws_attrs(db, st.clone(), 10i32, 10i32, 10i32, 1i32, ws_low)
+    assert ch_f
+    assert fitted.skills[0u64].gem_lv == 13i32
+    assert fitted.skills[0u64].quality == 0i32
+    assert fitted.skills[1u64].gem_lv == 11i32
+    assert fitted.skills[1u64].quality == 5i32
+    assert fitted.skills[2u64].gem_lv == 1i32
+
+    // restore_gem_levels with generous attrs/objective MUST leave Infernal Step at Lv 13 and asc skill at Lv 11.
+    let ws_hi = [
+        make_ws_stats(1u8, 300.0, 300.0, 300.0, false, false),
+        make_ws_stats(2u8, 300.0, 300.0, 300.0, false, false),
+    ]
+    assert max_attr_fitting_gem_lv_for_ws(db, st.skills[0u64], stage, ws_hi, true, 1i32) == 13i32
+    assert max_attr_fitting_gem_lv_for_ws(db, st.skills[1u64], stage, ws_hi, true, 1i32) == 11i32
+
+    let init_ev = EvalSnapshot {
+        legal: true, objective: 100.0, fun_met: 2i32,
+        has_attr_violation: false, has_mana_violation: false, violation_count: 0i32,
+        ws_stats: ws_hi.to_vec(),
+    }
+    let (out_st, out_ev) = restore_gem_levels(
+        db,
+        st,
+        init_ev,
+        stage,
+        0i32,
+        { s =>
+            let obj = (s.skills[0u64].gem_lv + s.skills[1u64].gem_lv + s.skills[2u64].gem_lv).to_f64() * 10.0
+            EvalSnapshot {
+                legal: true,
+                objective: obj,
+                fun_met: 2i32,
+                has_attr_violation: false,
+                has_mana_violation: false,
+                violation_count: 0i32,
+                ws_stats: ws_hi.to_vec(),
+            }
+        },
+        { _s => .None },
+        { _r => .None },
+    )
+    assert out_ev.legal
+    assert out_st.skills[0u64].gem_lv == 13i32
+    assert out_st.skills[0u64].quality == 0i32
+    assert out_st.skills[1u64].gem_lv == 11i32
+    assert out_st.skills[1u64].quality == 5i32
+    assert out_st.skills[2u64].gem_lv == 21i32
+}
+
+test "collect_travel_nodes_from_state and plan_travel_map_compute cover every allocated generic attr node including 61196" {
+    let db = make_test_gem_db()
+    let stage = make_stage(5i32, "Act 5", .Campaign, 55i32, .None)
+
+    // Build CSR covering shared, ws1, ws2, ws3, disconnected, and NODE_FLAG_TRAVEL-only (61196).
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n: 6i32,
+        root_idx: 0i32,
+        adj_off: [0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32],
+        adj_dst: Vec.new<i32>(),
+        raw_ids: [100i32, 200i32, 300i32, 400i32, 500i32, 61196i32],
+        flags: [
+            sebbuild.poe_types.NODE_FLAG_ATTR | sebbuild.poe_types.NODE_FLAG_TRAVEL,
+            sebbuild.poe_types.NODE_FLAG_ATTR,
+            sebbuild.poe_types.NODE_FLAG_ATTR,
+            sebbuild.poe_types.NODE_FLAG_ATTR,
+            sebbuild.poe_types.NODE_FLAG_ATTR,
+            sebbuild.poe_types.NODE_FLAG_TRAVEL,
+        ],
+        xs: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        ys: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        unlock_node: Vec.new<i32>(),
+        unlock_off: [0i32],
+        unlock_req: Vec.new<i32>(),
+        stat_off: [0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32],
+        stat_ids: Vec.new<u16>(),
+        stat_vals: Vec.new<f64>(),
+        names: ["S", "W1", "W2", "W3", "D", "Attr61196"],
+    }
+    let st = make_base_state(5i32, 55i32)
+    st.shared_nodes = [100i32]
+    st.ws1_nodes = [200i32]
+    st.ws2_nodes = [300i32]
+    st.ws3_nodes = [400i32]
+    st.disconnected_nodes = [500i32, 61196i32]
+
+    // Even when caller passes has_ws3 = false, ws3_nodes and disconnected_nodes MUST be collected!
+    let owners = collect_travel_nodes_from_state(csr, st, false)
+    assert owners.len() == 6u64
+    let saw_61196 = false
+    for o in owners.view_of() {
+        if o.nid == 61196i32 { saw_61196 = true }
+    }
+    assert saw_61196
+
+    // plan_travel_map_compute with stale unallocated node 99999 and invalid .Dmg entry for 61196
+    // MUST return exact coverage of owners (zero missing, zero unallocated, all Str/Dex/Int).
+    let prev_bad: [(i32, sebbuild.poe_types.TravelAttr); 3] = [
+        (100i32, .Str),
+        (61196i32, .Dmg),
+        (99999i32, .Dex),
+    ]
+    let affs = [
+        WsAttrAffine {
+            ws: 1u8, raw_fixed_str: 30.0, raw_fixed_dex: 30.0, raw_fixed_int: 30.0,
+            eq_req_str: 40i32, eq_req_dex: 20i32, eq_req_int: 20i32,
+        },
+        WsAttrAffine {
+            ws: 2u8, raw_fixed_str: 30.0, raw_fixed_dex: 30.0, raw_fixed_int: 30.0,
+            eq_req_str: 40i32, eq_req_dex: 20i32, eq_req_int: 20i32,
+        },
+        WsAttrAffine {
+            ws: 3u8, raw_fixed_str: 30.0, raw_fixed_dex: 30.0, raw_fixed_int: 30.0,
+            eq_req_str: 40i32, eq_req_dex: 20i32, eq_req_int: 20i32,
+        },
+    ]
+    let tm = plan_travel_map_compute(db, TravelPlanInput {
+        stage: stage.clone(),
+        allowed_weapon_classes: Vec.new<str>(),
+        travel_nodes: owners.clone(),
+        ws_affines: affs.to_vec(),
+        skills: Vec.new<sebbuild.poe_types.EquippedSkill>(),
+        prev_travel_map: prev_bad.to_vec(),
+        lock_prev_travel: true,
+        max_travel_flips: .Some(0i32),
+        attr_safety_margin: 5i32,
+        has_ws3: true,
+    })
+    assert tm.len() == 6u64
+    assert lookup_attr(tm.view_of(), 99999i32) is .None
+    for o in owners.view_of() {
+        match lookup_attr(tm.view_of(), o.nid) {
+            .Some(a) => assert a == .Str || a == .Dex || a == .Int,
+            .None => assert false,
+        }
+    }
+
+    // repair_stage_attributes fills missing 61196 even when cur_m.ok is already true!
+    st.travel_attrs = [
+        (100i32, .Str),
+        (200i32, .Str),
+        (300i32, .Str),
+        (400i32, .Str),
+        (500i32, .Str),
+        (99999i32, .Int),
+    ]
+    let cfg = sebbuild.poe_types.OptimizerConfig.fast()
+    let rep = repair_stage_attributes(
+        db, st, stage, cfg, .None, owners.view_of(), [], true,
+        { _s =>
+            EvalSnapshot {
+                legal: true, objective: 100.0, fun_met: 1i32,
+                has_attr_violation: false, has_mana_violation: false, violation_count: 0i32,
+                ws_stats: [
+                    make_ws_stats(1u8, 100.0, 100.0, 100.0, false, false),
+                    make_ws_stats(2u8, 100.0, 100.0, 100.0, false, false),
+                    make_ws_stats(3u8, 100.0, 100.0, 100.0, false, false),
+                ],
+            }
+        },
+        { _s => affs.to_vec() },
+        { _s, _t, _c => .None },
+    )
+    assert rep.travel_replanned
+    assert rep.state.travel_attrs.len() == 6u64
+    assert lookup_attr(rep.state.travel_attrs.view_of(), 99999i32) is .None
+    match lookup_attr(rep.state.travel_attrs.view_of(), 61196i32) {
+        .Some(a) => assert a == .Str || a == .Dex || a == .Int,
+        .None => assert false,
+    }
+}

@@ -297,10 +297,67 @@ priv fn node_has_travel_flag(csr: sebbuild.poe_types.TreeGraphCSR, raw_nid: i32)
     for i in 0u64..csr.raw_ids.len() {
         if csr.raw_ids[i] == raw_nid {
             if i < csr.flags.len() {
-                return (csr.flags[i] & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8
+                let fl = csr.flags[i]
+                return (fl & (sebbuild.poe_types.NODE_FLAG_ATTR | sebbuild.poe_types.NODE_FLAG_TRAVEL)) != 0u8
             }
             return false
         }
+    }
+    false
+}
+
+priv fn normalize_travel_attr(
+    a: sebbuild.poe_types.TravelAttr,
+    fallback: sebbuild.poe_types.TravelAttr,
+) -> sebbuild.poe_types.TravelAttr {
+    match a {
+        .Str | .Dex | .Int => a,
+        .Dmg => match fallback {
+            .Str | .Dex | .Int => fallback,
+            .Dmg => .Str,
+        },
+    }
+}
+
+priv fn ensure_travel_map_covers_nodes(
+    raw_map: [(i32, sebbuild.poe_types.TravelAttr)],
+    travel_nodes: [TravelNodeOwner],
+    fallback: sebbuild.poe_types.TravelAttr,
+) -> Vec<(i32, sebbuild.poe_types.TravelAttr)> {
+    let eff_fb = normalize_travel_attr(fallback, .Str)
+    let out = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+    let seen = Vec.new<i32>()
+    for tn in travel_nodes {
+        if contains_i32(seen.view_of(), tn.nid) { continue }
+        seen.push(tn.nid)
+        let chosen = match lookup_prev_attr(raw_map, tn.nid) {
+            .Some(a) => normalize_travel_attr(a, eff_fb),
+            .None => eff_fb,
+        }
+        out.push((tn.nid, chosen))
+    }
+    out
+}
+
+priv fn has_travel_map_mismatch(
+    tm: [(i32, sebbuild.poe_types.TravelAttr)],
+    travel_nodes: [TravelNodeOwner],
+) -> bool {
+    for tn in travel_nodes {
+        match lookup_prev_attr(tm, tn.nid) {
+            .Some(a) => {
+                if attr_axis_idx(a) >= 3u64 { return true }
+            }
+            .None => return true,
+        }
+    }
+    for pair in tm {
+        let found = for tn in travel_nodes {
+            if tn.nid == pair.0 { break true }
+        } else {
+            false
+        }
+        if !found { return true }
     }
     false
 }
@@ -742,14 +799,14 @@ pub fn collect_travel_nodes_from_state(
     state: sebbuild.poe_types.BuildState,
     has_ws3: bool,
 ) -> Vec<TravelNodeOwner> {
-    let all_mask: u8 = if has_ws3 { 7u8 } else { 3u8 }
+    let eff_has_ws3 = has_ws3 || state.ws3_nodes.len() > 0u64
+    let all_mask: u8 = if eff_has_ws3 { 7u8 } else { 3u8 }
     let all_nids = Vec.new<i32>()
     for n in state.shared_nodes { if !contains_i32(all_nids.view_of(), n) { all_nids.push(n) } }
     for n in state.ws1_nodes { if !contains_i32(all_nids.view_of(), n) { all_nids.push(n) } }
     for n in state.ws2_nodes { if !contains_i32(all_nids.view_of(), n) { all_nids.push(n) } }
-    if has_ws3 {
-        for n in state.ws3_nodes { if !contains_i32(all_nids.view_of(), n) { all_nids.push(n) } }
-    }
+    for n in state.ws3_nodes { if !contains_i32(all_nids.view_of(), n) { all_nids.push(n) } }
+    for n in state.disconnected_nodes { if !contains_i32(all_nids.view_of(), n) { all_nids.push(n) } }
 
     // Insertion sort by node id for deterministic assignment order (mirrors _sorted_nodes).
     let sorted = all_nids
@@ -773,7 +830,7 @@ pub fn collect_travel_nodes_from_state(
             let m: u8 = 0u8
             if contains_i32(state.ws1_nodes.view_of(), nid) { m = m | 1u8 }
             if contains_i32(state.ws2_nodes.view_of(), nid) { m = m | 2u8 }
-            if has_ws3 && contains_i32(state.ws3_nodes.view_of(), nid) { m = m | 4u8 }
+            if eff_has_ws3 && contains_i32(state.ws3_nodes.view_of(), nid) { m = m | 4u8 }
             if m == 0u8 { all_mask } else { m }
         }
         out.push(TravelNodeOwner { nid: nid, ws_mask: mask })
@@ -978,7 +1035,11 @@ pub fn plan_travel_map_compute(
         }
         let plan = sebbuild.poe_validators.plan_stage_travel_attributes([st_in], def_attr)
         if plan.stages.len() > 0u64 {
-            let fb_map = plan.stages[0u64].assignments.clone()
+            let fb_map = ensure_travel_map_covers_nodes(
+                plan.stages[0u64].assignments.view_of(),
+                input.travel_nodes.view_of(),
+                def_attr,
+            )
             let fb_cnt: [i32; 3] = [0i32, 0i32, 0i32]
             for pair in fb_map.view_of() {
                 let ax = attr_axis_idx(pair.1)
@@ -1022,8 +1083,10 @@ pub fn plan_travel_map_compute(
         owner_masks[i] = if em == 0u8 { all_mask } else { em }
         if has_prev {
             if lookup_prev_attr(input.prev_travel_map.view_of(), tn.nid) is .Some(pa) {
-                tmap[i] = pa
-                is_new[i] = false
+                if attr_axis_idx(pa) < 3u64 {
+                    tmap[i] = pa
+                    is_new[i] = false
+                }
             }
         }
     }
@@ -1338,7 +1401,7 @@ pub fn plan_travel_map_compute(
     for i in 0u64..n_tr {
         out.push((input.travel_nodes[i].nid, tmap[i]))
     }
-    out
+    ensure_travel_map_covers_nodes(out.view_of(), input.travel_nodes.view_of(), def_attr)
 }
 
 // ---------------------------------------------------------------------------
@@ -1482,7 +1545,8 @@ pub fn repair_stage_attributes(
         gem_db, cur_st, stage, cur_ev.ws_stats.view_of(), eq_reqs.view_of(), cur_ev.has_attr_violation,
     )
 
-    if !cur_ev.has_attr_violation && cur_m.ok {
+    let tm_mismatch = travel_nodes.len() > 0u64 && has_travel_map_mismatch(cur_st.travel_attrs.view_of(), travel_nodes)
+    if !cur_ev.has_attr_violation && cur_m.ok && !tm_mismatch {
         return RepairAttrResult {
             state: cur_st.clone(),
             eval: cur_ev.clone(),
@@ -1531,7 +1595,9 @@ pub fn repair_stage_attributes(
         let plan_m = attr_margin_for_state(
             gem_db, plan_st, stage, plan_ev.ws_stats.view_of(), eq_reqs.view_of(), plan_ev.has_attr_violation,
         )
-        if is_better_attr_repair(plan_m, plan_ev.clone(), cur_m, cur_ev.clone(), min_fun) {
+        let fills_gap = tm_mismatch && plan_ev.legal && !plan_ev.has_attr_violation
+            && plan_m.margin_deficit <= cur_m.margin_deficit
+        if fills_gap || is_better_attr_repair(plan_m, plan_ev.clone(), cur_m, cur_ev.clone(), min_fun) {
             cur_st = plan_st.clone()
             cur_ev = plan_ev.clone()
             cur_m = plan_m

@@ -107,6 +107,66 @@ priv fn skill_min_level(sk: sebbuild.poe_types.SkillSpec) -> i32 {
     min_lv
 }
 
+priv fn skill_sorted_levels(sk: sebbuild.poe_types.SkillSpec) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    for r in sk.levels {
+        let seen = false
+        for x in out.view_of() {
+            if x == r.gem_lv { seen = true }
+        }
+        if !seen {
+            out.push(r.gem_lv)
+        }
+    }
+    let n = out.len()
+    for i in 1u64..n {
+        let key = out[i]
+        let j = i
+        while j > 0u64 && out[j - 1u64] > key {
+            out[j] = out[j - 1u64]
+            j = j - 1u64
+        }
+        out[j] = key
+    }
+    out
+}
+
+priv fn skill_level_req_lv(sk: sebbuild.poe_types.SkillSpec, gem_lv: i32) -> i32 {
+    for r in sk.levels {
+        if r.gem_lv == gem_lv {
+            return r.req_lv
+        }
+    }
+    0i32
+}
+
+priv fn next_lower_skill_level(
+    sk_opt: Option<sebbuild.poe_types.SkillSpec>,
+    cur_lv: i32,
+) -> Option<i32> {
+    match sk_opt {
+        .Some(sk) => {
+            if sk.levels.len() == 0u64 {
+                return if cur_lv > 1i32 { .Some(cur_lv - 1i32) } else { .None }
+            }
+            let has_best = false
+            let best = 0i32
+            for r in sk.levels {
+                if r.gem_lv < cur_lv && (!has_best || r.gem_lv > best) {
+                    has_best = true
+                    best = r.gem_lv
+                }
+            }
+            if has_best { .Some(best) } else { .None }
+        }
+        .None => if cur_lv > 1i32 { .Some(cur_lv - 1i32) } else { .None },
+    }
+}
+
+priv fn is_granted_skill(eq: sebbuild.poe_types.EquippedSkill) -> bool {
+    eq.granted_by_item || eq.granted_by_asc
+}
+
 priv fn clone_skill_with_lv(
     eq: sebbuild.poe_types.EquippedSkill,
     new_lv: i32,
@@ -353,17 +413,25 @@ pub fn max_attr_fitting_gem_lv(
     allow_corrupt_21: bool,
     joint_budget: Option<(i32, i32, i32, i32)>,
 ) -> i32 {
+    if is_granted_skill(eq) {
+        return eq.gem_lv
+    }
     let sk = match resolve_skill_spec_opt(gem_db, eq) {
         .Some(s) => s,
         .None => return gl_max_i32(1i32, eq.gem_lv),
     }
     let max_lv = max_gem_lv_for_stage(sk, stage.char_lv, allow_corrupt_21)
-    if eq.granted_by_asc {
-        return max_lv
-    }
     let min_lv = skill_min_level(sk)
-    let lv = max_lv
-    while lv >= min_lv {
+    if sk.levels.len() == 0u64 {
+        return min_lv
+    }
+    let real_lvs = skill_sorted_levels(sk)
+    let idx = real_lvs.len()
+    while idx > 0u64 {
+        idx = idx - 1u64
+        let lv = real_lvs[idx]
+        if lv > max_lv || lv < min_lv { continue }
+        if skill_level_req_lv(sk, lv) > stage.char_lv { continue }
         let trial = clone_skill_with_lv(eq, lv)
         // Solo gem requirement without sockets.
         let solo = sebbuild.poe_types.EquippedSkill {
@@ -388,7 +456,6 @@ pub fn max_attr_fitting_gem_lv(
         if fits_cur && fits_joint {
             return lv
         }
-        lv = lv - 1i32
     }
     min_lv
 }
@@ -402,6 +469,9 @@ pub fn max_attr_fitting_gem_lv_for_ws(
     allow_corrupt_21: bool,
     margin: i32,
 ) -> i32 {
+    if is_granted_skill(eq) {
+        return eq.gem_lv
+    }
     let sk = match resolve_skill_spec_opt(gem_db, eq) {
         .Some(s) => s,
         .None => return gl_max_i32(1i32, eq.gem_lv),
@@ -490,11 +560,16 @@ pub fn fit_gem_levels_to_attrs(
     let changed = false
     let new_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
     for eq in state.skills {
-        let min_lv = match resolve_skill_spec_opt(gem_db, eq) {
+        if is_granted_skill(eq) {
+            new_skills.push(eq.clone())
+            continue
+        }
+        let sk_opt = resolve_skill_spec_opt(gem_db, eq)
+        let min_lv = match sk_opt {
             .Some(sk) => skill_min_level(sk),
             .None => 1i32,
         }
-        let lv = eq.gem_lv
+        let lv = if eq.gem_lv < min_lv { min_lv } else { eq.gem_lv }
         while lv > min_lv {
             let cur_eq = clone_skill_with_lv(eq, lv)
             let (cs_r, cd_r, ci_r) = calc_per_skill_support_reqs(gem_db, [cur_eq], state.char_lv, 0u8)
@@ -512,7 +587,12 @@ pub fn fit_gem_levels_to_attrs(
             }
             if !any_viol { break }
 
-            let nxt_eq = clone_skill_with_lv(eq, lv - 1i32)
+            let nxt_lv = match next_lower_skill_level(sk_opt, lv) {
+                .Some(nl) => nl,
+                .None => break,
+            }
+            if nxt_lv < min_lv { break }
+            let nxt_eq = clone_skill_with_lv(eq, nxt_lv)
             let (ns_r, nd_r, ni_r) = calc_per_skill_support_reqs(gem_db, [nxt_eq], state.char_lv, 0u8)
             let improves = false
             for wi in 0u64..check_ws.len() {
@@ -522,7 +602,7 @@ pub fn fit_gem_levels_to_attrs(
                 if viol_i[wi] && ni_r < ci_r { improves = true }
             }
             if !improves { break }
-            lv = lv - 1i32
+            lv = nxt_lv
         }
         if lv != eq.gem_lv {
             changed = true
@@ -1829,6 +1909,7 @@ pub fn restore_gem_levels(
     for sk_idx in order {
         let eq = cur_st.skills[sk_idx].clone()
         if !eq.enabled { continue }
+        if is_granted_skill(eq) { continue }
 
         let cur_eq_reqs = calc_eq_reqs_by_ws(cur_st.items.view_of(), has3)
         let cur_margin = attr_margin_for_state(
@@ -1836,8 +1917,9 @@ pub fn restore_gem_levels(
         )
         let had_zm = cur_margin.has_zero_margin
 
+        let sk_opt = resolve_skill_spec_opt(gem_db, eq)
         let max_lv = if is_primary_skill_role(eq.role) {
-            match resolve_skill_spec_opt(gem_db, eq) {
+            match sk_opt {
                 .Some(sk) => max_gem_lv_for_stage(sk, stage.char_lv, allow_c21),
                 .None => eq.gem_lv,
             }
@@ -1866,16 +1948,42 @@ pub fn restore_gem_levels(
             continue
         }
 
-        // Binary search in [base_lv + 1, max_lv - 1] with W20 Bugfix #1.
-        let lo = base_lv + 1i32
-        let hi = max_lv - 1i32
+        // Binary search real obtainable levels in (base_lv, max_lv) with W20 Bugfix #1.
+        let cand_lvs = Vec.new<i32>()
+        match sk_opt {
+            .Some(sk) => {
+                if sk.levels.len() > 0u64 {
+                    for lv in skill_sorted_levels(sk) {
+                        if lv > base_lv && lv < max_lv {
+                            cand_lvs.push(lv)
+                        }
+                    }
+                } else {
+                    let lv = base_lv + 1i32
+                    while lv < max_lv {
+                        cand_lvs.push(lv)
+                        lv = lv + 1i32
+                    }
+                }
+            }
+            .None => {
+                let lv = base_lv + 1i32
+                while lv < max_lv {
+                    cand_lvs.push(lv)
+                    lv = lv + 1i32
+                }
+            }
+        }
+        let lo_i: i64 = 0i64
+        let hi_i: i64 = cand_lvs.len().to_i64() - 1i64
         let has_best = false
         let best_lv = base_lv
         let best_st = cur_st.clone()
         let best_ev = cur_ev.clone()
 
-        while lo <= hi {
-            let mid = lo + (hi - lo) / 2i32
+        while lo_i <= hi_i {
+            let mid_i = lo_i + (hi_i - lo_i) / 2i64
+            let mid = cand_lvs[mid_i.to_u64()]
             let (m_st, m_ev, m_zm, m_new_zm) = try_co_adjust_gem_lv(
                 gem_db, cur_st, cur_ev, cur_margin, sk_idx, eq, base_lv, mid,
                 stage, min_fun, has3, buf, had_zm, eval_fn, replan_tm_fn, rare_suffix_fn,
@@ -1889,12 +1997,12 @@ pub fn restore_gem_levels(
                     best_lv = mid
                     best_st = m_st
                     best_ev = m_ev
-                    lo = mid + 1i32
+                    lo_i = mid_i + 1i64
                 } else {
-                    hi = mid - 1i32
+                    hi_i = mid_i - 1i64
                 }
             } else {
-                hi = mid - 1i32
+                hi_i = mid_i - 1i64
             }
         }
 
