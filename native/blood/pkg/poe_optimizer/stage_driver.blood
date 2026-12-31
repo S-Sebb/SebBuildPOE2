@@ -1378,11 +1378,16 @@ priv fn run_ele_res_deficit_repair_pass(
     let act_res_opt: Option<i32> = if stage.is_campaign() { .Some(stage.stage_num) } else { .None }
     for _res_try in 0i32..4i32 {
         let r_snap = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
-        let w1r = r_snap.ws_stats[0u64].res
-        let w2r = r_snap.ws_stats[1u64].res
-        let sf = if w1r[1u64] < w2r[1u64] { w1r[1u64] } else { w2r[1u64] }
-        let sc = if w1r[2u64] < w2r[2u64] { w1r[2u64] } else { w2r[2u64] }
-        let sl = if w1r[3u64] < w2r[3u64] { w1r[3u64] } else { w2r[3u64] }
+        if r_snap.ws_stats.is_empty() { break }
+        let sf = r_snap.ws_stats[0u64].res[1u64]
+        let sc = r_snap.ws_stats[0u64].res[2u64]
+        let sl = r_snap.ws_stats[0u64].res[3u64]
+        for wi in 1u64..r_snap.ws_stats.len() {
+            let wr = r_snap.ws_stats[wi].res
+            if wr[1u64] < sf { sf = wr[1u64] }
+            if wr[2u64] < sc { sc = wr[2u64] }
+            if wr[3u64] < sl { sl = wr[3u64] }
+        }
         if sf >= ele_tgt - 1e-4 && sc >= ele_tgt - 1e-4 && sl >= ele_tgt - 1e-4 {
             break
         }
@@ -1528,9 +1533,9 @@ fn run_final_repairs_phase(
             cur_res = r_res.sim
             passes_changed = passes_changed + 1i32
         }
-        // Re-check actual sim ws_stats deficits (catches Early Endgame w/ Cloak of Flame
+        // Re-check actual sim ws_stats deficits (catches Act 6, Early Endgame w/ Cloak of Flame,
         // or unique/penalty mismatches) and push suffixes/runes/jewellery up to target_ele.
-        if !stage.is_campaign() {
+        if !stage.is_campaign() || target_ele > 0.0 {
             let (dr_st, dr_res, dr_chg, dr_ev) = run_ele_res_deficit_repair_pass(
                 world, spec, stage, target_ele, flux_pool.view_of(), cur_st, cur_res,
             )
@@ -2150,6 +2155,268 @@ fn best_legal_should_take(
     passive_completion_count(cand_st) > passive_completion_count(best_st)
 }
 
+/// Prefer `cand` over `best` with an explicit safety tie-breaker for `min_attr_margin >= 1`.
+fn best_legal_should_take_with_margin(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    cand_st: sebbuild.poe_types.BuildState,
+    cand_res: sebbuild.poe_types.SimResult,
+    best_st: sebbuild.poe_types.BuildState,
+    best_res: sebbuild.poe_types.SimResult,
+    tol: f64,
+) -> bool {
+    let c_gates = stage_gates_met(cand_st, cand_res, stage)
+    let b_gates = stage_gates_met(best_st, best_res, stage)
+    if c_gates && !b_gates {
+        return true
+    }
+    if !c_gates && b_gates {
+        return false
+    }
+    let c_margin = min_attr_margin_for_state(world, spec, stage, cand_st)
+    let b_margin = min_attr_margin_for_state(world, spec, stage, best_st)
+    let c_pos = c_margin >= 1i32
+    let b_pos = b_margin >= 1i32
+    if is_strictly_better_for_stage(cand_st, cand_res, best_st, best_res, stage, tol) {
+        // Avoid replacing a safe margin>=1 state with a zero-margin state for a tiny micro-gain.
+        if b_pos && !c_pos && cand_res.objective <= best_res.objective * 1.005 + tol {
+            return false
+        }
+        return true
+    }
+    if is_strictly_better_for_stage(best_st, best_res, cand_st, cand_res, stage, tol) {
+        if c_pos && !b_pos && best_res.objective <= cand_res.objective * 1.005 + tol {
+            return true
+        }
+        return false
+    }
+    if c_pos != b_pos {
+        return c_pos
+    }
+    passive_completion_count(cand_st) > passive_completion_count(best_st)
+}
+
+/// Targeted general repair when `min_attr_margin == 0` persists before final certification:
+///   (i) Try replanning travel nodes with margin >= 1, then single-node travel flips from
+///       any attribute with spare margin (>= 2) to the 0-margin bottleneck attribute.
+///   (ii) If still at 0 margin, try downgrading an enabled non-primary gem causing the
+///        exact 0-margin bottleneck by 1 real gem level (never below min obtainable level,
+///        never touching primary boss/clear skills, granted skills, or default attacks).
+fn repair_zero_attr_margin_step(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
+    let cur_st = clone_build_state(in_st)
+    let cur_res = clone_sim_result(in_res)
+    let evals = 0u64
+    let changed = false
+
+    let init_ws = resolve_active_ws_stats_for_state(world, spec, stage, cur_st)
+    let cur_margin = compute_min_attr_margin_from_ws(world.gems, cur_st, init_ws.view_of())
+    if cur_margin >= 1i32 {
+        return (cur_st, cur_res, false, 0u64)
+    }
+
+    // Step (i-a): Try travel-map replanning with safety margin >= 1.
+    let prev_st_opt: Option<sebbuild.poe_types.BuildState> = match prev_opt {
+        .Some(pr) => .Some(pr.state.clone()),
+        .None => .None,
+    }
+    let margin_cfg = sebbuild.poe_types.OptimizerConfig {
+        is_fast: cfg.is_fast,
+        seed: cfg.seed,
+        max_workers: cfg.max_workers,
+        stage_time_budget_s: cfg.stage_time_budget_s,
+        outer_rounds: cfg.outer_rounds,
+        enable_ws_split: cfg.enable_ws_split,
+        enable_2swap_supports: cfg.enable_2swap_supports,
+        run_optimality_audit: cfg.run_optimality_audit,
+        attr_safety_margin: if cfg.attr_safety_margin >= 1i32 { cfg.attr_safety_margin } else { 1i32 },
+        use_live_pob_feedback: cfg.use_live_pob_feedback,
+        dp_iters: cfg.dp_iters,
+        dp_max_real_evals: cfg.dp_max_real_evals,
+        beam_rounds: cfg.beam_rounds,
+        polish_max_cycles: cfg.polish_max_cycles,
+    }
+    if replan_travel_for_state(world, bundle.csr, spec, stage, margin_cfg, prev_st_opt, cur_st) is .Some((tr_st, _tr_snap)) {
+        if !respec_exceeded_with_csr(prev_opt, stage, tr_st, bundle.csr) {
+            let tr_ws = resolve_active_ws_stats_for_state(world, spec, stage, tr_st)
+            let tr_margin = compute_min_attr_margin_from_ws(world.gems, tr_st, tr_ws.view_of())
+            if tr_margin > cur_margin {
+                let tr_res = eval_state(world, spec, stage, tr_st)
+                evals = evals + 1u64
+                if tr_res.legal && (!stage_gates_met(cur_st, cur_res, stage) || stage_gates_met(tr_st, tr_res, stage)) {
+                    cur_st = tr_st
+                    cur_res = tr_res
+                    cur_margin = tr_margin
+                    changed = true
+                }
+            }
+        }
+    }
+    if cur_margin >= 1i32 {
+        return (cur_st, cur_res, changed, evals)
+    }
+
+    // Step (i-b): Single travel-node flip from an attribute with spare margin to a
+    // bottleneck attribute at <= 0 margin (up to 4 flips).
+    for _flip_round in 0i32..4i32 {
+        if cur_margin >= 1i32 || cur_st.travel_attrs.is_empty() { break }
+        let ws_now = resolve_active_ws_stats_for_state(world, spec, stage, cur_st)
+        let has3_now = stage_has_ws3(cur_st)
+        let eq_now = sebbuild.poe_opt_travel_gems.calc_eq_reqs_by_ws(cur_st.items.view_of(), has3_now)
+        let min_ms = 999999i32
+        let min_md = 999999i32
+        let min_mi = 999999i32
+        for w in ws_now.view_of() {
+            let wc = w.clone()
+            let ws_s = sebbuild.poe_types.floor_f64(wc.str_val + 1e-9).to_i32()
+            let ws_d = sebbuild.poe_types.floor_f64(wc.dex_val + 1e-9).to_i32()
+            let ws_i = sebbuild.poe_types.floor_f64(wc.int_val + 1e-9).to_i32()
+            let (rs, rd, ri) = sebbuild.poe_opt_travel_gems.calc_required_attrs(
+                world.gems, cur_st, [wc], eq_now.view_of(),
+            )
+            if rs > 0i32 && ws_s - rs < min_ms { min_ms = ws_s - rs }
+            if rd > 0i32 && ws_d - rd < min_md { min_md = ws_d - rd }
+            if ri > 0i32 && ws_i - ri < min_mi { min_mi = ws_i - ri }
+        }
+        let target_attrs = Vec.new<sebbuild.poe_types.TravelAttr>()
+        if min_ms <= 0i32 { target_attrs.push(.Str) }
+        if min_md <= 0i32 { target_attrs.push(.Dex) }
+        if min_mi <= 0i32 { target_attrs.push(.Int) }
+        if target_attrs.is_empty() { break }
+
+        let flipped_ok = false
+        for ti in 0u64..cur_st.travel_attrs.len() {
+            let (tnid, tattr) = cur_st.travel_attrs[ti]
+            let src_spare = match tattr {
+                .Str => min_ms >= 5i32,
+                .Dex => min_md >= 5i32,
+                .Int => min_mi >= 5i32,
+                .Dmg => false,
+            }
+            if !src_spare { continue }
+            for tgt in target_attrs.view_of() {
+                if tgt == tattr { continue }
+                let cand = clone_build_state(cur_st)
+                cand.travel_attrs[ti] = (tnid, tgt)
+                if respec_exceeded_with_csr(prev_opt, stage, cand, bundle.csr) { continue }
+                let c_ws = resolve_active_ws_stats_for_state(world, spec, stage, cand)
+                let c_margin = compute_min_attr_margin_from_ws(world.gems, cand, c_ws.view_of())
+                if c_margin <= cur_margin { continue }
+                let c_res = eval_state(world, spec, stage, cand)
+                evals = evals + 1u64
+                if c_res.legal && (!stage_gates_met(cur_st, cur_res, stage) || stage_gates_met(cand, c_res, stage)) {
+                    cur_st = cand
+                    cur_res = c_res
+                    cur_margin = c_margin
+                    changed = true
+                    flipped_ok = true
+                    break
+                }
+            }
+            if flipped_ok { break }
+        }
+        if !flipped_ok { break }
+    }
+    if cur_margin >= 1i32 {
+        return (cur_st, cur_res, changed, evals)
+    }
+
+    // Step (ii): Downgrade an enabled non-primary gem causing the exact <= 0 margin
+    // bottleneck by 1 real gem level (never below min obtainable level, never touching
+    // primary boss/clear skills, granted skills, or default weapon attacks).
+    let boss_k = sebbuild.poe_types.norm_key(cur_st.primary_boss_skill)
+    let clear_k = sebbuild.poe_types.norm_key(cur_st.primary_clear_skill)
+    for _dg_round in 0i32..4i32 {
+        if cur_margin >= 1i32 { break }
+        let ws_now = resolve_active_ws_stats_for_state(world, spec, stage, cur_st)
+        let best_cand = clone_build_state(cur_st)
+        let best_res = clone_sim_result(cur_res)
+        let best_margin = cur_margin
+        let found_dg = false
+
+        for si in 0u64..cur_st.skills.len() {
+            let eq = cur_st.skills[si]
+            if !eq.enabled || eq.granted_by_item || eq.granted_by_asc { continue }
+            let sk_k = sebbuild.poe_types.norm_key(eq.name)
+            if sk_k == boss_k || sk_k == clear_k { continue }
+            if sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name) { continue }
+            let .Some(sid) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) else { continue }
+            if sid.to_u64() >= world.gems.skills.len() { continue }
+            let sk = world.gems.skills[sid.to_u64()]
+            if sk.levels.is_empty() { continue }
+            let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sk)
+            if eq.gem_lv <= min_lv { continue }
+
+            // Check if this gem actually sits at <= 0 margin on any active weapon set.
+            let row_s = 0i32
+            let row_d = 0i32
+            let row_i = 0i32
+            for row in sk.levels.view_of() {
+                if row.gem_lv == eq.gem_lv {
+                    row_s = row.req_str
+                    row_d = row.req_dex
+                    row_i = row.req_int
+                    break
+                }
+            }
+            let is_bottleneck = for w in ws_now.view_of() {
+                let ws_bit: u8 = if w.weapon_set == 1u8 { 1u8 } else if w.weapon_set == 2u8 { 2u8 } else { 4u8 }
+                let em = if eq.weapon_sets_mask == 0u8 { 3u8 } else { eq.weapon_sets_mask }
+                if (em & ws_bit) == 0u8 { continue }
+                let ws_s = sebbuild.poe_types.floor_f64(w.str_val + 1e-9).to_i32()
+                let ws_d = sebbuild.poe_types.floor_f64(w.dex_val + 1e-9).to_i32()
+                let ws_i = sebbuild.poe_types.floor_f64(w.int_val + 1e-9).to_i32()
+                if (row_s > 0i32 && ws_s - row_s <= 0i32)
+                    || (row_d > 0i32 && ws_d - row_d <= 0i32)
+                    || (row_i > 0i32 && ws_i - row_i <= 0i32)
+                {
+                    break true
+                }
+            } else {
+                false
+            }
+            if !is_bottleneck { continue }
+
+            let next_lv = eq.gem_lv - 1i32
+            if next_lv < min_lv { continue }
+            let cand = clone_build_state(cur_st)
+            cand.skills[si].gem_lv = next_lv
+            let c_ws = resolve_active_ws_stats_for_state(world, spec, stage, cand)
+            let c_margin = compute_min_attr_margin_from_ws(world.gems, cand, c_ws.view_of())
+            if c_margin < cur_margin { continue }
+            let c_res = eval_state(world, spec, stage, cand)
+            evals = evals + 1u64
+            if !c_res.legal { continue }
+            if stage_gates_met(cur_st, cur_res, stage) && !stage_gates_met(cand, c_res, stage) { continue }
+            let better = !found_dg
+                || c_margin > best_margin
+                || (c_margin == best_margin && c_res.objective > best_res.objective + 1e-7)
+            if better {
+                found_dg = true
+                best_cand = cand
+                best_res = c_res
+                best_margin = c_margin
+            }
+        }
+        if !found_dg { break }
+        cur_st = best_cand
+        cur_res = best_res
+        cur_margin = best_margin
+        changed = true
+    }
+
+    (cur_st, cur_res, changed, evals)
+}
+
 fn is_dead_idx(dead_arch: sebbuild.poe_types.BitSet88, idx: i32) -> bool {
     if idx < 0i32 || idx.to_u64() >= sebbuild.poe_types.MAX_NODES {
         return false
@@ -2298,6 +2565,9 @@ fn passive_spent_count(st: sebbuild.poe_types.BuildState) -> u64 {
     } else {
         st.ws2_nodes.len()
     }
+    if stage_has_ws3(st) && st.ws3_nodes.len() > max_ws {
+        max_ws = st.ws3_nodes.len()
+    }
     st.shared_nodes.len() + st.disconnected_nodes.len() + max_ws
 }
 
@@ -2306,6 +2576,9 @@ pub fn passive_min_allocated_count(st: sebbuild.poe_types.BuildState) -> u64 {
         st.ws1_nodes.len()
     } else {
         st.ws2_nodes.len()
+    }
+    if stage_has_ws3(st) && st.ws3_nodes.len() < min_ws {
+        min_ws = st.ws3_nodes.len()
     }
     st.shared_nodes.len() + st.disconnected_nodes.len() + min_ws
 }
@@ -2807,13 +3080,23 @@ fn run_final_passive_refill(
         }
     }
 
-    // Asymmetric WS shortfall fallback: when max(ws1, ws2) already hits eff_bud but
-    // min(ws1, ws2) is still short, fill the shorter weapon-set slice along connected nodes.
+    // Asymmetric WS shortfall fallback: when max(ws1, ws2[, ws3]) already hits eff_bud but
+    // min(ws1, ws2[, ws3]) is still short, fill the shorter weapon-set slice along connected nodes.
     let n_u = csr.n.to_u64()
     if n_u > 0u64 && passive_min_allocated_count(cur_st).to_i32() < eff_bud {
-        for _ws_round in 0i32..8i32 {
+        for _ws_round in 0i32..12i32 {
             if passive_min_allocated_count(cur_st).to_i32() >= eff_bud { break }
-            let fill_ws1 = cur_st.ws1_nodes.len() <= cur_st.ws2_nodes.len()
+            let has3_refill = stage_has_ws3(cur_st)
+            let fill_ws: u8 = if has3_refill
+                && cur_st.ws3_nodes.len() <= cur_st.ws1_nodes.len()
+                && cur_st.ws3_nodes.len() <= cur_st.ws2_nodes.len()
+            {
+                3u8
+            } else if cur_st.ws1_nodes.len() <= cur_st.ws2_nodes.len() {
+                1u8
+            } else {
+                2u8
+            }
             let alloc_m = Vec.filled<u8>(n_u, 0u8)
             if csr.root_idx >= 0i32 && csr.root_idx.to_u64() < n_u {
                 alloc_m[csr.root_idx.to_u64()] = 1u8
@@ -2824,7 +3107,13 @@ fn run_final_passive_refill(
                     .None => (),
                 }
             }
-            let target_slice = if fill_ws1 { cur_st.ws1_nodes.view_of() } else { cur_st.ws2_nodes.view_of() }
+            let target_slice = if fill_ws == 3u8 {
+                cur_st.ws3_nodes.view_of()
+            } else if fill_ws == 1u8 {
+                cur_st.ws1_nodes.view_of()
+            } else {
+                cur_st.ws2_nodes.view_of()
+            }
             for nid in target_slice {
                 match bundle.raw_id_to_idx.lookup(nid) {
                     .Some(i) => { if i >= 0i32 && i.to_u64() < n_u { alloc_m[i.to_u64()] = 1u8 } },
@@ -2853,7 +3142,9 @@ fn run_final_passive_refill(
                     let nb_raw = csr_raw_id_safe(csr, nb)
                     if nb_raw < 0i32 { continue }
                     let cand_raw = clone_build_state(cur_st)
-                    if fill_ws1 {
+                    if fill_ws == 3u8 {
+                        cand_raw.ws3_nodes.push(nb_raw)
+                    } else if fill_ws == 1u8 {
                         cand_raw.ws1_nodes.push(nb_raw)
                     } else {
                         cand_raw.ws2_nodes.push(nb_raw)
@@ -3267,6 +3558,31 @@ priv fn run_defensive_passive_ehp_pass(
     (cur_st, cur_res, any_changed, evals)
 }
 
+/// Compute the fair wall-clock slice (in seconds) allocated to a mandatory Phase 7
+/// sweep when `pending_mandatory` sweeps have not yet run in the current round.
+/// When only 1 mandatory sweep remains, it receives the full remaining budget.
+pub fn phase7_sweep_time_slice_s(rem_s: f64, pending_mandatory: i32) -> f64 {
+    if rem_s <= 0.25 {
+        return 0.0
+    }
+    if pending_mandatory <= 1i32 {
+        return rem_s
+    }
+    let slice = rem_s / pending_mandatory.to_f64()
+    if slice < 1.0 && rem_s >= 1.0 {
+        1.0
+    } else {
+        slice
+    }
+}
+
+/// Whether a sweep that hit its time budget mid-pass should retain and apply
+/// the best legal improving candidate already validated during that pass.
+priv fn should_retain_timed_out_improvement(timed_out: bool, improved: bool, legal: bool) -> bool {
+    let _ = timed_out
+    improved && legal
+}
+
 fn run_full_passive_swap_sweep(
     world: sebbuild.poe_sim.WorldContext,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
@@ -3276,6 +3592,7 @@ fn run_full_passive_swap_sweep(
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
     t0: std.time.Timer,
     deadline_ms: u64,
+    max_passes: i32,
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock } {
@@ -3291,7 +3608,8 @@ fn run_full_passive_swap_sweep(
 
     let complete = false
     let timed_out = false
-    for _pass in 0i32..8i32 {
+    let passes = if max_passes > 0i32 { max_passes } else { 1i32 }
+    for _pass in 0i32..passes {
         if remaining_stage_s(t0, deadline_ms) <= 0.25 {
             timed_out = true
             break
@@ -3427,14 +3745,16 @@ fn run_full_passive_swap_sweep(
             if timed_out { break }
         }
 
-        if timed_out { break }
-        if improved {
-            // Retain the exact reconciled (best_st, best_res) pair produced during scoring.
+        if improved && should_retain_timed_out_improvement(timed_out, improved, best_res.legal) {
+            // Retain the exact reconciled (best_st, best_res) pair produced during scoring,
+            // even if the pass hit its time budget before exhausting every remaining candidate!
             let _ = best_rem
             let _ = best_add
             cur_st = best_st
             cur_res = best_res
-        } else {
+        }
+        if timed_out { break }
+        if !improved {
             complete = is_passive_audit_sweep_complete(improved, timed_out, any_skipped, evals_this_pass)
             break
         }
@@ -3472,12 +3792,83 @@ pub fn is_support_allowed_for_skill_role(
     )
 }
 
+/// Whether `state` has an enabled skill that provides Ready Stance
+/// (mirrors `poe_sim/evaluator.blood`: Gladiator's Prowess, Bloodied Blade, Sand Scour).
+pub fn state_has_ready_stance_source(st: sebbuild.poe_types.BuildState) -> bool {
+    for eq in st.skills.view_of() {
+        if !eq.enabled { continue }
+        let sn = sebbuild.poe_types.norm_key(eq.name)
+        if sn == "gladiator's prowess" || sn == "bloodied blade" || sn == "sand scour" {
+            return true
+        }
+    }
+    false
+}
+
+/// Check whether `sup_id`/`sup_name` is allowed for `eq` in `st`:
+/// - Applies clear-role exclusions (e.g. Concentrated Area on primary clear).
+/// - Priority-1 `data/poe2db_1.0/Charged_Slash.txt`: Chaining Projectiles only fire when
+///   used from Ready Stance, so when Ready Stance is absent, exclude supports whose GGPK
+///   `require_rpn` requires Projectile/ProjectileSpeed/ProjectileNumber/Chains/RangedAttack.
+pub fn is_support_allowed_for_skill_in_state(
+    db: sebbuild.poe_gems.GemDB,
+    st: sebbuild.poe_types.BuildState,
+    eq: sebbuild.poe_types.EquippedSkill,
+    sup_id: u16,
+    sup_name: str,
+) -> bool {
+    if !is_support_allowed_for_skill_role(st, eq, sup_name) {
+        return false
+    }
+    if sebbuild.poe_types.norm_key(eq.name) == "charged slash" && !state_has_ready_stance_source(st) {
+        let si = sup_id.to_u64()
+        if si < db.support_compat.len() {
+            let meta = db.support_compat[si]
+            if meta.require_rpn.len() > 0u64 {
+                if sebbuild.poe_opt_skills_spirit.resolve_skill_id(db, eq) is .Some(hid) {
+                    if hid.to_u64() < db.skills.len() {
+                        let base_types = db.skills[hid.to_u64()].skill_types
+                        let clear_names: [str; 6] = [
+                            "projectile",
+                            "projectilespeed",
+                            "projectilenumber",
+                            "chains",
+                            "rangedattack",
+                            "projectilesnotfromuser",
+                        ]
+                        let clear_mask = sebbuild.poe_types.SkillTypeSet.empty()
+                        for cn in clear_names {
+                            match db.skill_types.lookup(cn) {
+                                .Some(tid) => clear_mask.set(tid),
+                                .None => (),
+                            }
+                        }
+                        let non_proj_types = sebbuild.poe_types.SkillTypeSet {
+                            words: [
+                                base_types.words[0] - (base_types.words[0] & clear_mask.words[0]),
+                                base_types.words[1] - (base_types.words[1] & clear_mask.words[1]),
+                                base_types.words[2] - (base_types.words[2] & clear_mask.words[2]),
+                                base_types.words[3] - (base_types.words[3] & clear_mask.words[3]),
+                            ],
+                        }
+                        if !sebbuild.poe_gems.eval_skill_type_rpn(meta.require_rpn.view_of(), non_proj_types) {
+                            return false
+                        }
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
 fn run_full_support_swap_sweep(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     t0: std.time.Timer,
     deadline_ms: u64,
+    max_passes: i32,
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock } {
@@ -3492,7 +3883,8 @@ fn run_full_support_swap_sweep(
     let complete = false
     let timed_out = false
     let max_sup_tier = stage.max_support_tier.to_u8()
-    for _pass in 0i32..6i32 {
+    let passes = if max_passes > 0i32 { max_passes } else { 1i32 }
+    for _pass in 0i32..passes {
         if remaining_stage_s(t0, deadline_ms) <= 0.25 {
             timed_out = true
             break
@@ -3529,7 +3921,7 @@ fn run_full_support_swap_sweep(
                     if cand_sup.is_lineage && !stage.allow_lineage { continue }
                     if !cand_sup.is_lineage && max_sup_tier > 0u8 && cand_sup.tier > max_sup_tier { continue }
                     if cand_sup.req_level.to_i32() > stage.char_lv { continue }
-                    if !is_support_allowed_for_skill_role(cur_st, eq, cand_sup.name) { continue }
+                    if !is_support_allowed_for_skill_in_state(world.gems, cur_st, eq, cand_sup.id, cand_sup.name) { continue }
                     let ck = sebbuild.poe_types.norm_key(cand_sup.name)
                     if ck == sebbuild.poe_types.norm_key(rem_name) { continue }
 
@@ -3579,14 +3971,14 @@ fn run_full_support_swap_sweep(
                     }
                 }
 
-                if timed_out { break }
-                if found_swap {
+                if found_swap && should_retain_timed_out_improvement(timed_out, found_swap, best_res.legal) {
                     let updated_eq = sebbuild.poe_opt_skills_spirit.eq_with_replaced_support(eq, sup_pos, best_add_id, best_add_name)
                     cur_st.skills[sk_i] = updated_eq
                     cur_res = best_res
                     improved = true
                     break
                 }
+                if timed_out { break }
             }
             if timed_out || improved { break }
         }
@@ -3700,7 +4092,7 @@ fn run_full_support_2swap_sweep(
             if s.is_lineage && !stage.allow_lineage { continue }
             if !s.is_lineage && max_sup_tier > 0u8 && s.tier > max_sup_tier { continue }
             if s.req_level.to_i32() > stage.char_lv { continue }
-            if !is_support_allowed_for_skill_role(cur_st, eq, s.name) { continue }
+            if !is_support_allowed_for_skill_in_state(world.gems, cur_st, eq, s.id, s.name) { continue }
             if sebbuild.poe_gems.validate_support_group(world.gems, host_id, [s.id]).ok {
                 pool.push(s.id)
             }
@@ -3856,11 +4248,12 @@ priv fn charms_differ(
     false
 }
 
-fn finalize_and_reconcile_state(
+fn finalize_and_reconcile_state_with_prev(
     world: sebbuild.poe_sim.WorldContext,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, Vec<str>) {
@@ -3870,7 +4263,9 @@ fn finalize_and_reconcile_state(
     let evals = 0u64
     let warns = Vec.new<str>()
 
-    let (rec_st, rec_chg) = reconcile_travel_attrs_for_world(world, bundle.csr, spec, stage, cur_st)
+    let (rec_st, rec_chg) = reconcile_travel_attrs_for_world_with_prev(
+        world, bundle.csr, spec, stage, prev_opt, cur_st,
+    )
     if rec_chg {
         cur_st = rec_st
         changed = true
@@ -3906,6 +4301,17 @@ fn finalize_and_reconcile_state(
         evals = evals + 1u64
     }
     (cur_st, cur_res, changed, evals, warns)
+}
+
+fn finalize_and_reconcile_state(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, Vec<str>) {
+    finalize_and_reconcile_state_with_prev(world, bundle, spec, stage, .None, in_st, in_res)
 }
 
 priv fn discrete_keep_gates(
@@ -3960,7 +4366,10 @@ fn run_discrete_polish_sweep(
     //    refilling/pruning passives whenever granted_passive_points changes (e.g. 57253/12795 +4).
     let cur_eff_bud = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, cur_st.asc_nodes.view_of())
     if stage.asc_pts > 0i32 && !spec.allowed_ascendancies.is_empty() {
-        let subtrees = build_asc_subtrees(world.raw_tree, asc_meta, spec, stage, 8u64)
+        let (subtrees, asc_truncated) = build_asc_subtrees_with_status(world.raw_tree, asc_meta, spec, stage, 8u64)
+        if asc_truncated {
+            any_truncated = true
+        }
         for st_info in subtrees.view_of() {
             if remaining_stage_s(t0, deadline_ms) <= 0.25 {
                 timed_out = true
@@ -4031,6 +4440,14 @@ fn run_discrete_polish_sweep(
     let (ws2_cls, ws2_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
         world.catalog, cur_st.items.view_of(), 2u8,
     )
+    let has3_dp = stage_has_ws3(cur_st)
+    let (ws3_cls, ws3_dw) = if has3_dp {
+        sebbuild.poe_catalog.equipped_ws_weapon_profile(
+            world.catalog, cur_st.items.view_of(), 3u8,
+        )
+    } else {
+        (Vec.new<str>(), false)
+    }
     let legal_sks = sebbuild.poe_catalog.legal_skills_for_spec(
         world.catalog, spec, stage, cur_st.ascendancy, world.gems.skills.view_of(),
     )
@@ -4137,8 +4554,17 @@ fn run_discrete_polish_sweep(
         let eq = cur_st.skills[si]
         if !eq.enabled { continue }
         let cur_mask = if eq.weapon_sets_mask == 0u8 { 3u8 } else { eq.weapon_sets_mask }
-        let alt_masks: [u8; 3] = [1u8, 2u8, 3u8]
-        for am in alt_masks {
+        let alt_masks = Vec.new<u8>()
+        alt_masks.push(1u8)
+        alt_masks.push(2u8)
+        alt_masks.push(3u8)
+        if has3_dp {
+            alt_masks.push(4u8)
+            alt_masks.push(5u8)
+            alt_masks.push(6u8)
+            alt_masks.push(7u8)
+        }
+        for am in alt_masks.view_of() {
             if am == cur_mask { continue }
             if remaining_stage_s(t0, deadline_ms) <= 0.25 {
                 timed_out = true
@@ -4153,7 +4579,8 @@ fn run_discrete_polish_sweep(
                         let sdef = world.gems.skills[sid.to_u64()]
                         let o1 = (am & 1u8) == 0u8 || sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws1_cls.view_of(), ws1_dw)
                         let o2 = (am & 2u8) == 0u8 || sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws2_cls.view_of(), ws2_dw)
-                        o1 && o2
+                        let o3 = (am & 4u8) == 0u8 || !has3_dp || ws3_cls.is_empty() || sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws3_cls.view_of(), ws3_dw)
+                        o1 && o2 && o3
                     } else {
                         false
                     }
@@ -4272,7 +4699,7 @@ pub fn optimize_stage_with_meta(
         cur_res = r1
         if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
             let take = match (best_legal_st.clone(), best_legal_res.clone()) {
-                (.Some(bs), .Some(br)) => best_legal_should_take(cur_st, cur_res, bs, br, stage, 1e-7),
+                (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
                 _ => true,
             }
             if take {
@@ -4290,7 +4717,7 @@ pub fn optimize_stage_with_meta(
         cur_res = r2
         if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
             let take = match (best_legal_st.clone(), best_legal_res.clone()) {
-                (.Some(bs), .Some(br)) => best_legal_should_take(cur_st, cur_res, bs, br, stage, 1e-7),
+                (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
                 _ => true,
             }
             if take {
@@ -4309,7 +4736,7 @@ pub fn optimize_stage_with_meta(
         cur_res = r3
         if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
             let take = match (best_legal_st.clone(), best_legal_res.clone()) {
-                (.Some(bs), .Some(br)) => best_legal_should_take(cur_st, cur_res, bs, br, stage, 1e-7),
+                (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
                 _ => true,
             }
             if take {
@@ -4329,7 +4756,7 @@ pub fn optimize_stage_with_meta(
         cur_res = r4
         if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
             let take = match (best_legal_st.clone(), best_legal_res.clone()) {
-                (.Some(bs), .Some(br)) => best_legal_should_take(cur_st, cur_res, bs, br, stage, 1e-7),
+                (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
                 _ => true,
             }
             if take {
@@ -4348,7 +4775,7 @@ pub fn optimize_stage_with_meta(
     cur_res = r5
     if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
         let take = match (best_legal_st.clone(), best_legal_res.clone()) {
-            (.Some(bs), .Some(br)) => best_legal_should_take(cur_st, cur_res, bs, br, stage, 1e-7),
+            (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
             _ => true,
         }
         if take {
@@ -4388,6 +4815,9 @@ pub fn optimize_stage_with_meta(
         }
         let basin_eval_cnt = 0u64
         let basin_adapt_cnt = 0u64
+        let basin_start_ns = std.perf.now_ns()
+        let basin_budget_ns = (budget_s * 1000000000.0).to_u64()
+        let basin_deadline_ns = basin_start_ns + basin_budget_ns
         let mb = sebbuild.poe_opt_basins.run_all_basin_probes(
             probes.view_of(), cur_st, cur_res, spec, stage, world.catalog, basin_cands.view_of(),
             budget_s, .None, prev_had_ci, false, mut archive,
@@ -4395,14 +4825,38 @@ pub fn optimize_stage_with_meta(
                 basin_eval_cnt = basin_eval_cnt + 1u64
                 eval_state(world, spec, stage, s)
             },
-            { s, _seed, _iters, _b =>
-                let sr0 = eval_state(world, spec, stage, s)
-                let (st_t, _res_t, e_t) = run_tree_phase(
-                    world, bundle, tree_masks, kw_table, ci_incompat, ci_idx,
-                    spec, stage, prev_opt, probe_cfg, s, sr0,
-                )
-                basin_adapt_cnt = basin_adapt_cnt + e_t + 1u64
-                st_t
+            { s, _seed, _iters, b =>
+                let now_ns = std.perf.now_ns()
+                let rem_ns = if now_ns >= basin_deadline_ns { 0u64 } else { basin_deadline_ns - now_ns }
+                let rem_basin_s = rem_ns.to_f64() / 1000000000.0
+                let eff_b = std.f64.min(b, rem_basin_s)
+                if eff_b <= 0.25 {
+                    s
+                } else {
+                    let iter_cfg = sebbuild.poe_types.OptimizerConfig {
+                        is_fast: eff_b < 1.5,
+                        seed: probe_cfg.seed,
+                        max_workers: probe_cfg.max_workers,
+                        stage_time_budget_s: eff_b,
+                        outer_rounds: 1i32,
+                        enable_ws_split: false,
+                        enable_2swap_supports: false,
+                        run_optimality_audit: false,
+                        attr_safety_margin: probe_cfg.attr_safety_margin,
+                        use_live_pob_feedback: false,
+                        dp_iters: 1i32,
+                        dp_max_real_evals: if eff_b < 4.0 { 1i32 } else { 2i32 },
+                        beam_rounds: 1i32,
+                        polish_max_cycles: if eff_b < 4.0 { 1i32 } else { 2i32 },
+                    }
+                    let sr0 = eval_state(world, spec, stage, s)
+                    let (st_t, _res_t, e_t) = run_tree_phase(
+                        world, bundle, tree_masks, kw_table, ci_incompat, ci_idx,
+                        spec, stage, prev_opt, iter_cfg, s, sr0,
+                    )
+                    basin_adapt_cnt = basin_adapt_cnt + e_t + 1u64
+                    st_t
+                }
             },
             { s => respec_exceeded_with_csr(prev_opt, stage, s, bundle.csr) },
             { s, stg => stage_budget_ok(world.economy, s, stg) },
@@ -4419,7 +4873,7 @@ pub fn optimize_stage_with_meta(
             && keep_ehp_mb
             && stage_budget_ok(world.economy, mb_st, stage)
             && !respec_exceeded_with_csr(prev_opt, stage, mb_st, bundle.csr)
-            && best_legal_should_take(mb_st, mb.best_sim, cur_st, cur_res, stage, 1e-7)
+            && best_legal_should_take_with_margin(world, spec, stage, mb_st, mb.best_sim, cur_st, cur_res, 1e-7)
         {
             cur_st = mb_st
             cur_res = mb.best_sim
@@ -4428,10 +4882,10 @@ pub fn optimize_stage_with_meta(
         }
     }
 
-    // Restore best legal state (protecting Chaos Res, Fun floors, and passive completion).
+    // Restore best legal state (protecting Chaos Res, Fun floors, margin >= 1, and passive completion).
     match (best_legal_st, best_legal_res) {
         (.Some(bs), .Some(br)) => {
-            if !cur_res.legal || best_legal_should_take(bs, br, cur_st, cur_res, stage, 1e-7) {
+            if !cur_res.legal || best_legal_should_take_with_margin(world, spec, stage, bs, br, cur_st, cur_res, 1e-7) {
                 cur_st = bs
                 cur_res = br
             }
@@ -4460,8 +4914,8 @@ pub fn optimize_stage_with_meta(
     // Pre-Phase-7 canonicalization: finalize published items, reconcile ALL allocated
     // generic attribute / travel nodes (e.g. 61196), prune orphaned jewels, and enforce
     // skill provenance & obtainable levels BEFORE Phase 7 optimality certification!
-    let (pre_st, pre_res, pre_chg, pre_ev, pre_warns) = finalize_and_reconcile_state(
-        world, bundle, spec, stage, cur_st, cur_res,
+    let (pre_st, pre_res, pre_chg, pre_ev, pre_warns) = finalize_and_reconcile_state_with_prev(
+        world, bundle, spec, stage, prev_opt, cur_st, cur_res,
     )
     total_evals = total_evals + pre_ev
     for pw in pre_warns.view_of() {
@@ -4471,15 +4925,24 @@ pub fn optimize_stage_with_meta(
         cur_st = pre_st
         cur_res = pre_res
     }
+    // Pre-Phase-7 zero-attr-margin repair (travel flips first, then non-primary gem downgrade).
+    let (zm_pre_st, zm_pre_res, zm_pre_chg, zm_pre_ev) = repair_zero_attr_margin_step(
+        world, bundle, spec, stage, cfg, prev_opt, cur_st, cur_res,
+    )
+    total_evals = total_evals + zm_pre_ev
+    if zm_pre_chg {
+        cur_st = zm_pre_st
+        cur_res = zm_pre_res
+    }
     if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
         best_legal_st = .Some(clone_build_state(cur_st))
         best_legal_res = .Some(clone_sim_result(cur_res))
     }
 
-    // Phase 7: Alternating passive 1-for-1, support 1-swap, discrete polish, and optional
-    // support 2-swap sweeps to convergence within the remaining stage deadline (full mode only).
-    // Mandatory 1-swap audits ALWAYS run before optional 2-swap search, and non-exhaustive
-    // 2-swap pools NEVER force rerunning an already-converged state up to 6 times.
+    // Phase 7: Alternating 1-pass passive 1-for-1 -> 1-pass support 1-swap -> discrete polish
+    // sweeps with fair time slicing so neither mandatory sweep starves the other.
+    // Micro-improvement epsilon prevents floating-point noise from oscillating indefinitely.
+    let p7_imp_eps: f64 = 1e-6
     let passive_audit_ok = false
     let support_audit_ok = false
     let support_2swap_audit_ok = false
@@ -4491,24 +4954,37 @@ pub fn optimize_stage_with_meta(
     let improving_supports = 0i32
     let improving_discrete = 0i32
     if !cfg.is_fast {
-        for _conv in 0i32..6i32 {
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+        for _conv in 0i32..16i32 {
+            let rem_round_s = remaining_stage_s(t0, deadline_ms)
+            if rem_round_s <= 0.25 { break }
             let dead_flags_p7 = build_dead_arch_flags_for_state(world, spec, cur_st)
             let dead_arch_p7 = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags_p7)
             let any_changed = false
-            // 1. Mandatory passive 1-for-1 audit.
+            let any_slice_deferred = false
+            let pending_mandatory = (if !passive_audit_ok { 1i32 } else { 0i32 })
+                + (if !support_audit_ok { 1i32 } else { 0i32 })
+                + (if !discrete_audit_ok { 1i32 } else { 0i32 })
+            // 1. Mandatory passive 1-for-1 audit (EXACTLY 1 pass per round so support never starves).
             if !passive_audit_ok {
+                let rem_now_p = remaining_stage_s(t0, deadline_ms)
+                let slice_p_s = phase7_sweep_time_slice_s(rem_now_p, pending_mandatory)
+                let pw_deadline_ms = if pending_mandatory > 1i32 {
+                    let cand_dl = timer_elapsed_ms(t0) + (slice_p_s * 1000.0).to_u64()
+                    if cand_dl < deadline_ms { cand_dl } else { deadline_ms }
+                } else {
+                    deadline_ms
+                }
                 let (st_pw, res_pw, pw_done, pw_ev, pw_chk) = run_full_passive_swap_sweep(
-                    world, bundle, dead_arch_p7, spec, stage, prev_opt, t0, deadline_ms, cur_st, cur_res,
+                    world, bundle, dead_arch_p7, spec, stage, prev_opt, t0, pw_deadline_ms, 1i32, cur_st, cur_res,
                 )
                 total_evals = total_evals + pw_ev
                 checked_passive_1for1 = checked_passive_1for1 + pw_chk
                 let pw_imp = !respec_exceeded_with_csr(prev_opt, stage, st_pw, bundle.csr)
                     && (!cur_res.legal || res_pw.legal)
-                    && is_strictly_better_for_stage(st_pw, res_pw, cur_st, cur_res, stage, 1e-7)
+                    && is_strictly_better_for_stage(st_pw, res_pw, cur_st, cur_res, stage, p7_imp_eps)
                 if pw_imp {
-                    let (fn_st, fn_res, _fn_chg, fn_ev, fn_warns) = finalize_and_reconcile_state(
-                        world, bundle, spec, stage, st_pw, res_pw,
+                    let (fn_st, fn_res, _fn_chg, fn_ev, fn_warns) = finalize_and_reconcile_state_with_prev(
+                        world, bundle, spec, stage, prev_opt, st_pw, res_pw,
                     )
                     total_evals = total_evals + fn_ev
                     for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
@@ -4528,20 +5004,31 @@ pub fn optimize_stage_with_meta(
                 } else if pw_done {
                     passive_audit_ok = true
                     improving_passives = 0i32
+                } else if pw_deadline_ms < deadline_ms && remaining_stage_s(t0, deadline_ms) > 0.5 {
+                    any_slice_deferred = true
                 }
+                pending_mandatory = pending_mandatory - 1i32
             }
-            // 2. Mandatory support 1-swap audit.
+            // 2. Mandatory support 1-swap audit (EXACTLY 1 pass per round, alternating with passive).
             if !support_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.25 {
+                let rem_now_s = remaining_stage_s(t0, deadline_ms)
+                let slice_s_s = phase7_sweep_time_slice_s(rem_now_s, if pending_mandatory > 0i32 { pending_mandatory } else { 1i32 })
+                let sw_deadline_ms = if pending_mandatory > 1i32 {
+                    let cand_dl = timer_elapsed_ms(t0) + (slice_s_s * 1000.0).to_u64()
+                    if cand_dl < deadline_ms { cand_dl } else { deadline_ms }
+                } else {
+                    deadline_ms
+                }
                 let (st_sw, res_sw, sw_done, sw_ev, sw_chk) = run_full_support_swap_sweep(
-                    world, spec, stage, t0, deadline_ms, cur_st, cur_res,
+                    world, spec, stage, t0, sw_deadline_ms, 1i32, cur_st, cur_res,
                 )
                 total_evals = total_evals + sw_ev
                 checked_support_1swap = checked_support_1swap + sw_chk
                 let sw_imp = (!cur_res.legal || res_sw.legal)
-                    && is_strictly_better_for_stage(st_sw, res_sw, cur_st, cur_res, stage, 1e-7)
+                    && is_strictly_better_for_stage(st_sw, res_sw, cur_st, cur_res, stage, p7_imp_eps)
                 if sw_imp {
-                    let (fn_st, fn_res, _fn_chg, fn_ev, fn_warns) = finalize_and_reconcile_state(
-                        world, bundle, spec, stage, st_sw, res_sw,
+                    let (fn_st, fn_res, _fn_chg, fn_ev, fn_warns) = finalize_and_reconcile_state_with_prev(
+                        world, bundle, spec, stage, prev_opt, st_sw, res_sw,
                     )
                     total_evals = total_evals + fn_ev
                     for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
@@ -4561,6 +5048,8 @@ pub fn optimize_stage_with_meta(
                 } else if sw_done {
                     support_audit_ok = true
                     improving_supports = 0i32
+                } else if sw_deadline_ms < deadline_ms && remaining_stage_s(t0, deadline_ms) > 0.5 {
+                    any_slice_deferred = true
                 }
             }
             // 3. Discrete polish audit (ascendancy, role-separate skills, WS masks).
@@ -4573,10 +5062,10 @@ pub fn optimize_stage_with_meta(
                 let dp_imp = dp_imp_cnt > 0i32
                     && !respec_exceeded_with_csr(prev_opt, stage, st_dp, bundle.csr)
                     && (!cur_res.legal || res_dp.legal)
-                    && is_strictly_better_for_stage(st_dp, res_dp, cur_st, cur_res, stage, 1e-7)
+                    && is_strictly_better_for_stage(st_dp, res_dp, cur_st, cur_res, stage, p7_imp_eps)
                 if dp_imp {
-                    let (fn_st, fn_res, _fn_chg, fn_ev, fn_warns) = finalize_and_reconcile_state(
-                        world, bundle, spec, stage, st_dp, res_dp,
+                    let (fn_st, fn_res, _fn_chg, fn_ev, fn_warns) = finalize_and_reconcile_state_with_prev(
+                        world, bundle, spec, stage, prev_opt, st_dp, res_dp,
                     )
                     total_evals = total_evals + fn_ev
                     for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
@@ -4615,10 +5104,10 @@ pub fn optimize_stage_with_meta(
                 total_evals = total_evals + s2_ev
                 checked_support_2swap = checked_support_2swap + s2_chk
                 let s2_imp = (!cur_res.legal || res_s2.legal)
-                    && is_strictly_better_for_stage(st_s2, res_s2, cur_st, cur_res, stage, 1e-7)
+                    && is_strictly_better_for_stage(st_s2, res_s2, cur_st, cur_res, stage, p7_imp_eps)
                 if s2_imp {
-                    let (fn_st, fn_res, _fn_chg, fn_ev, fn_warns) = finalize_and_reconcile_state(
-                        world, bundle, spec, stage, st_s2, res_s2,
+                    let (fn_st, fn_res, _fn_chg, fn_ev, fn_warns) = finalize_and_reconcile_state_with_prev(
+                        world, bundle, spec, stage, prev_opt, st_s2, res_s2,
                     )
                     total_evals = total_evals + fn_ev
                     for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
@@ -4640,18 +5129,29 @@ pub fn optimize_stage_with_meta(
             }
             let mandatory_done = passive_audit_ok && support_audit_ok && discrete_audit_ok
             let s2_attempted_or_off = !cfg.enable_2swap_supports || support_2swap_attempted
-            if !any_changed && (!mandatory_done || s2_attempted_or_off) {
+            if !any_changed && !any_slice_deferred && (!mandatory_done || s2_attempted_or_off) {
                 break
             }
         }
+    }
+
+    // Post-Phase-7 zero-attr-margin safety check (no-op whenever min_attr_margin >= 1,
+    // so clean builds never invalidate Phase 7 audit flags).
+    let (zm_post_st, zm_post_res, zm_post_chg, zm_post_ev) = repair_zero_attr_margin_step(
+        world, bundle, spec, stage, cfg, prev_opt, cur_st, cur_res,
+    )
+    total_evals = total_evals + zm_post_ev
+    if zm_post_chg {
+        cur_st = zm_post_st
+        cur_res = zm_post_res
     }
 
     // Final safety check: after Phase 7 converges on the already-finalized & reconciled state,
     // verify no jewel references an unallocated socket, travel_attrs cover every allocated generic
     // attribute node, skill provenance holds, and item stats are finalized. On clean convergence
     // nothing changes here and all audit completeness flags remain valid!
-    let (pub_st, pub_res, post_changed, post_ev, fin_warns) = finalize_and_reconcile_state(
-        world, bundle, spec, stage, cur_st, cur_res,
+    let (pub_st, pub_res, post_changed, post_ev, fin_warns) = finalize_and_reconcile_state_with_prev(
+        world, bundle, spec, stage, prev_opt, cur_st, cur_res,
     )
     total_evals = total_evals + post_ev
     for fw in fin_warns.view_of() {

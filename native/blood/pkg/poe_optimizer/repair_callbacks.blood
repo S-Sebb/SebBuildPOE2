@@ -1430,6 +1430,33 @@ pub fn run_iir_fallback_upgrade_pass(
     (cur_st, cur_res, changed, evals)
 }
 
+/// Swap a non-unique item onto `new_base`, clearing any previous base's
+/// `implicit_lines_override` and derived implicit stats so `finalize_item`
+/// regenerates the new base's canonical implicit & local stats cleanly.
+pub fn swap_item_base_clean(
+    it: sebbuild.poe_types.LiteralItem,
+    new_base: sebbuild.poe_types.BaseItemDef,
+    new_base_id: u16,
+    stage_name: str,
+) -> sebbuild.poe_types.LiteralItem {
+    let out = sebbuild.poe_gear_synth.clone_literal_item(it)
+    let old_base = out.base_name.clone()
+    let base_changed = sebbuild.poe_types.norm_key(old_base) != sebbuild.poe_types.norm_key(new_base.base_name)
+    out.base_name = new_base.base_name.clone()
+    out.base_id = new_base_id
+    out.req_lv = new_base.req_lv
+    out.req_str = new_base.req_str
+    out.req_dex = new_base.req_dex
+    out.req_int = new_base.req_int
+    if base_changed && out.rarity != .Unique {
+        out.implicit_lines_override = []
+    }
+    if base_changed && !stage_name.is_empty() && out.name == "${stage_name} ${old_base}" {
+        out.name = "${stage_name} ${new_base.base_name}"
+    }
+    out
+}
+
 // When a non-unique item still fails attribute requirements after travel & suffix repair
 // (e.g. locked Act 2-6 travel tree with a freshly upgraded stage-tier base), swap ONLY the
 // item base to the highest-req-level same-class base that fits available WS attributes,
@@ -1546,17 +1573,7 @@ pub fn fit_item_bases_to_attrs(
         }
         if best_bid < 0i32 { continue }
         let nb = world.items.bases[best_bid.to_u64()]
-        let trial_it = sebbuild.poe_gear_synth.clone_literal_item(it)
-        let old_base = trial_it.base_name.clone()
-        trial_it.base_name = nb.base_name.clone()
-        trial_it.base_id = best_bid.to_u16()
-        trial_it.req_lv = nb.req_lv
-        trial_it.req_str = nb.req_str
-        trial_it.req_dex = nb.req_dex
-        trial_it.req_int = nb.req_int
-        if trial_it.name == "${stage.name} ${old_base}" {
-            trial_it.name = "${stage.name} ${nb.base_name}"
-        }
+        let trial_it = swap_item_base_clean(it, nb, best_bid.to_u16(), stage.name)
         // Trim any excess augments exceeding the ordinary uncorrupted socket cap so
         // `finalize_item` succeeds (e.g. if an earlier pass over-filled past `caps.0`).
         let is_bj = sebbuild.poe_validators.is_bejewelled_base(nb.base_name, nb.implicit_lines.view_of())
@@ -2052,6 +2069,7 @@ pub fn run_defensive_ehp_upgrade_pass(
             if cur_it.rarity == .Unique && sebbuild.poe_opt_repairs.is_protected_flagship_unique(cur_it.name) {
                 continue
             }
+            let target_ele_def = sebbuild.poe_sim_defense.stage_target_ele_res_floor(stage)
             let nr = sebbuild.poe_opt_repairs.compute_uncapped_net_ele_res(cur_st, act_opt)
             let cr_est = state_chaos_res_est(cur_st, stage)
             let cur_all_ele = sebbuild.poe_opt_repairs.item_global_stat(cur_it, sebbuild.poe_types.STAT_ALL_ELE_RES)
@@ -2059,9 +2077,12 @@ pub fn run_defensive_ehp_upgrade_pass(
             let rem_c = nr.cold - sebbuild.poe_opt_repairs.item_global_stat(cur_it, sebbuild.poe_types.STAT_COLD_RES) - cur_all_ele
             let rem_l = nr.light - sebbuild.poe_opt_repairs.item_global_stat(cur_it, sebbuild.poe_types.STAT_LIGHT_RES) - cur_all_ele
             let rem_ch = cr_est - item_chaos_res_val(cur_it)
-            let need_f = rem_f < 82.0
-            let need_c = rem_c < 82.0
-            let need_l = rem_l < 82.0
+            let ele_need_cap = if target_ele_def > 0.0 { target_ele_def + 7.0 } else { 82.0 }
+            let min_rem_ele = std.f64.min(rem_f, std.f64.min(rem_c, rem_l))
+            let focus_lowest_only = target_ele_def > 0.0 && min_rem_ele < target_ele_def - 15.0
+            let need_f = if focus_lowest_only { rem_f <= min_rem_ele + 10.0 } else { rem_f < ele_need_cap }
+            let need_c = if focus_lowest_only { rem_c <= min_rem_ele + 10.0 } else { rem_c < ele_need_cap }
+            let need_l = if focus_lowest_only { rem_l <= min_rem_ele + 10.0 } else { rem_l < ele_need_cap }
             let need_ch = !ci_on && (rem_ch < 75.0 || !s_ch_ok)
             let (av_str, av_dex, av_int) = min_ws_attrs_from_snap(build_eval_snapshot(world, spec, stage, cur_st, cur_res))
             let keep_iir = stage.min_item_rarity > 0.0 && sebbuild.poe_opt_repairs.item_iir_pct(cur_it) > 0.0
@@ -2139,23 +2160,34 @@ pub fn run_defensive_ehp_upgrade_pass(
         if !pass_chg { break }
     }
 
-    // If still below EHP or Chaos Res floor, try swapping armour runes to defensive /
-    // resistance / chaos-res runes (Perfect/Greater Body, Iron, Desert/Glacial/Storm, Tacati).
+    // If still below EHP, Chaos Res, or progressive elemental resistance floor, try swapping
+    // armour runes to defensive / lowest-element resistance / chaos-res runes.
+    let target_ele_rune = sebbuild.poe_sim_defense.stage_target_ele_res_floor(stage)
+    let init_worst_ele = std.f64.min(
+        std.f64.min(cur_res.def_ws1.net_fire_res_pct, cur_res.def_ws2.net_fire_res_pct),
+        std.f64.min(
+            std.f64.min(cur_res.def_ws1.net_cold_res_pct, cur_res.def_ws2.net_cold_res_pct),
+            std.f64.min(cur_res.def_ws1.net_light_res_pct, cur_res.def_ws2.net_light_res_pct),
+        ),
+    )
     let need_rune_ehp = stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min)
     let need_rune_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage)
-    if (need_rune_ehp || need_rune_ch) && stage.stage_num >= 2i32 {
+    let need_rune_ele = target_ele_rune > 0.0 && init_worst_ele < target_ele_rune - 0.5
+    if (need_rune_ehp || need_rune_ch || need_rune_ele) && stage.stage_num >= 2i32 {
         let armour_slots: [sebbuild.poe_types.ItemSlot; 4] = [.Body, .Helmet, .Gloves, .Boots]
         for _rr_step in 0i32..8i32 {
-            let still_ehp = stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min)
-            let still_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage)
-            if !still_ehp && !still_ch { break }
             let nf = std.f64.min(cur_res.def_ws1.net_fire_res_pct, cur_res.def_ws2.net_fire_res_pct)
             let nc = std.f64.min(cur_res.def_ws1.net_cold_res_pct, cur_res.def_ws2.net_cold_res_pct)
             let nl = std.f64.min(cur_res.def_ws1.net_light_res_pct, cur_res.def_ws2.net_light_res_pct)
             let worst_e = if nf <= nc && nf <= nl { "fire" } else if nc <= nl { "cold" } else { "light" }
             let worst_v = std.f64.min(nf, std.f64.min(nc, nl))
+            let still_ehp = stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min)
+            let still_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage)
+            let still_ele = target_ele_rune > 0.0 && worst_v < target_ele_rune - 0.5
+            if !still_ehp && !still_ch && !still_ele { break }
+            let res_rune_tgt = if target_ele_rune > 0.0 { target_ele_rune } else { 75.0 }
             let cand_runes = Vec.new<str>()
-            if worst_v < 75.0 - 0.5 {
+            if worst_v < res_rune_tgt - 0.5 || (still_ehp && worst_v < 75.0 - 0.5) {
                 cand_runes.push(sebbuild.poe_opt_gear_assembly.res_rune_for_level(worst_e, stage.char_lv))
                 if worst_e == "fire" {
                     cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_GD.clone())
@@ -2223,7 +2255,18 @@ pub fn run_defensive_ehp_upgrade_pass(
                         }
                         let ch_imp = !ci_on && stage.min_chaos_res_pct > 0.0
                             && std.f64.min(stage.min_chaos_res_pct, min_net_chaos_res_pct(r_c)) > std.f64.min(stage.min_chaos_res_pct, min_net_chaos_res_pct(best_res)) + 0.5
-                        if r_c.sim_ehp_min > best_res.sim_ehp_min + 0.1 || ch_imp || (r_c.legal && !best_res.legal) {
+                        let b_nf = std.f64.min(best_res.def_ws1.net_fire_res_pct, best_res.def_ws2.net_fire_res_pct)
+                        let b_nc = std.f64.min(best_res.def_ws1.net_cold_res_pct, best_res.def_ws2.net_cold_res_pct)
+                        let b_nl = std.f64.min(best_res.def_ws1.net_light_res_pct, best_res.def_ws2.net_light_res_pct)
+                        let b_worst = std.f64.min(b_nf, std.f64.min(b_nc, b_nl))
+                        let c_nf = std.f64.min(r_c.def_ws1.net_fire_res_pct, r_c.def_ws2.net_fire_res_pct)
+                        let c_nc = std.f64.min(r_c.def_ws1.net_cold_res_pct, r_c.def_ws2.net_cold_res_pct)
+                        let c_nl = std.f64.min(r_c.def_ws1.net_light_res_pct, r_c.def_ws2.net_light_res_pct)
+                        let c_worst = std.f64.min(c_nf, std.f64.min(c_nc, c_nl))
+                        let ele_imp = still_ele
+                            && target_ele_rune > 0.0
+                            && std.f64.min(target_ele_rune, c_worst) > std.f64.min(target_ele_rune, b_worst) + 0.5
+                        if r_c.sim_ehp_min > best_res.sim_ehp_min + 0.1 || ch_imp || ele_imp || (r_c.legal && !best_res.legal) {
                             best_st = restore_asc_choices(cur_st, trial)
                             best_res = r_c
                             step_ok = true
