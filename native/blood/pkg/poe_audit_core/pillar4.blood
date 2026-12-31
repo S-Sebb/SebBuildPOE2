@@ -544,34 +544,52 @@ fn check_xml_choice_overrides(
         }
     }
 
-    if has_me {
-        let seen_asc = Set.new<(i32, i32)>()
-        for (cnid, ceff) in st.asc_choices {
-            if ceff <= 0i32 { continue }
-            if !seen_asc.insert((cnid, ceff)) { continue }
-            if should_exclude_asc_mastery_node(cnid, has_mm) { continue }
-            if !is_node_allocated_in_state(st, cnid) { continue }
-            let found_exact = false
-            let other_effs = Vec.new<i32>()
-            for (mn, me) in xs.mastery_node_effects {
-                if mn != cnid { continue }
-                if me == ceff {
-                    found_exact = true
-                } else if !i32_vec_contains(other_effs.view_of(), me) {
-                    other_effs.push(me)
-                }
+    let seen_asc = Set.new<(i32, i32)>()
+    for (cnid, ceff) in st.asc_choices {
+        if ceff <= 0i32 { continue }
+        if !seen_asc.insert((cnid, ceff)) { continue }
+        if should_exclude_asc_mastery_node(cnid, has_mm) { continue }
+        if !is_node_allocated_in_state(st, cnid) { continue }
+        let found_me_exact = false
+        let other_me_effs = Vec.new<i32>()
+        for (mn, me) in xs.mastery_node_effects {
+            if mn != cnid { continue }
+            if me == ceff {
+                found_me_exact = true
+            } else if !i32_vec_contains(other_me_effs.view_of(), me) {
+                other_me_effs.push(me)
             }
-            if !found_exact {
-                let eff_sample = if other_effs.is_empty() { "missing" } else { format_i32_sample(other_effs.view_of()) }
-                push_finding(
-                    mut findings,
-                    4i32,
-                    .Critical,
-                    sname,
-                    "XML_ASC_CHOICE_MISMATCH",
-                    "PoB2 XML ascendancy/variant choice mismatch on node $cnid: expected effect $ceff, got [$eff_sample]",
-                )
+        }
+        let found_vo_exact = false
+        let other_vo_effs = Vec.new<i32>()
+        for (vn, ve) in xs.variant_override_effects {
+            if vn != cnid { continue }
+            if ve == ceff {
+                found_vo_exact = true
+            } else if !i32_vec_contains(other_vo_effs.view_of(), ve) {
+                other_vo_effs.push(ve)
             }
+        }
+        let choice_ok = (found_me_exact || found_vo_exact) && other_me_effs.is_empty() && other_vo_effs.is_empty()
+        if !choice_ok {
+            let me_sample = if other_me_effs.is_empty() {
+                if found_me_exact { "$ceff" } else { "missing" }
+            } else {
+                format_i32_sample(other_me_effs.view_of())
+            }
+            let vo_sample = if other_vo_effs.is_empty() {
+                if found_vo_exact { "$ceff" } else { "missing" }
+            } else {
+                format_i32_sample(other_vo_effs.view_of())
+            }
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "XML_ASC_CHOICE_MISMATCH",
+                "PoB2 XML ascendancy/variant choice mismatch on node $cnid: expected effect $ceff, masteryEffects=[$me_sample], VariantOverride=[$vo_sample]",
+            )
         }
     }
 }

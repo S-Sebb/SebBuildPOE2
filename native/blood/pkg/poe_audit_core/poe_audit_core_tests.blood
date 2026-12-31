@@ -2194,3 +2194,163 @@ test "w21a-07 pillar 4 validates travel_attrs and asc_choices overrides against 
     audit_pillar_4_xml([sr], [xml_no_ovr], mut f_no_ovr)
     assert f_no_ovr.is_empty()
 }
+
+test "w22a-10 pillar 4 enforces VariantOverride and non-skippable asc_choices parity" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.shared_nodes = [11604i32]
+    sr.state.ws1_nodes = []
+    sr.state.ws2_nodes = []
+    sr.state.asc_nodes = [30726i32]
+    sr.state.travel_attrs = [(11604i32, .Int)]
+    sr.state.asc_choices = [(30726i32, 19496i32)]
+
+    // R18 Code 5 #1 mutation: empty mastery_node_effects + wrong VariantOverride MUST be caught.
+    let xml_bad_vo_empty_me = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [],
+        variant_override_effects: [(30726i32, 49529i32)],
+    }
+    let f_bad_vo = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_bad_vo_empty_me], mut f_bad_vo)
+    assert f_bad_vo.len() == 1u64
+    assert has_code_and_substr(f_bad_vo.view_of(), "XML_ASC_CHOICE_MISMATCH", "30726")
+
+    // Empty both mastery_node_effects and variant_override_effects MUST be caught.
+    let xml_empty_both = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [],
+        variant_override_effects: [],
+    }
+    let f_empty_both = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_empty_both], mut f_empty_both)
+    assert f_empty_both.len() == 1u64
+    assert has_code_and_substr(f_empty_both.view_of(), "XML_ASC_CHOICE_MISMATCH", "30726")
+
+    // Matching VariantOverride with empty mastery_node_effects MUST pass.
+    let xml_ok_vo_only = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [],
+        variant_override_effects: [(30726i32, 19496i32)],
+    }
+    let f_ok_vo = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_ok_vo_only], mut f_ok_vo)
+    assert f_ok_vo.is_empty()
+
+    // Wrong VariantOverride even when mastery_node_effects matches MUST be caught.
+    let xml_conflict_vo = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [(11604i32, 57022i32), (30726i32, 19496i32)],
+        variant_override_effects: [(30726i32, 49529i32)],
+    }
+    let f_conflict_vo = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_conflict_vo], mut f_conflict_vo)
+    assert f_conflict_vo.len() == 1u64
+    assert has_code_and_substr(f_conflict_vo.view_of(), "XML_ASC_CHOICE_MISMATCH", "30726")
+
+    // Wrong mastery_node_effects even when VariantOverride matches MUST be caught.
+    let xml_conflict_me = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [(11604i32, 57022i32), (30726i32, 49529i32)],
+        variant_override_effects: [(30726i32, 19496i32)],
+    }
+    let f_conflict_me = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_conflict_me], mut f_conflict_me)
+    assert f_conflict_me.len() == 1u64
+    assert has_code_and_substr(f_conflict_me.view_of(), "XML_ASC_CHOICE_MISMATCH", "30726")
+
+    // Both matching MUST pass.
+    let xml_ok_both = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [(11604i32, 57022i32), (30726i32, 19496i32)],
+        variant_override_effects: [(30726i32, 19496i32)],
+    }
+    let f_ok_both = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_ok_both], mut f_ok_both)
+    assert f_ok_both.is_empty()
+
+    // travel_attrs bucket mismatch is still caught when mastery_node_effects is empty.
+    let xml_bad_attr_empty_me = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        dex_override_nodes: [11604i32],
+        mastery_node_effects: [],
+        variant_override_effects: [(30726i32, 19496i32)],
+    }
+    let f_bad_attr = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_bad_attr_empty_me], mut f_bad_attr)
+    assert f_bad_attr.len() == 1u64
+    assert has_code_and_substr(f_bad_attr.view_of(), "XML_ATTR_CHOICE_MISMATCH", "11604")
+
+    // Duplicate VariantOverride with a conflicting effect ID MUST be caught.
+    let xml_dup_vo = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [],
+        variant_override_effects: [(30726i32, 19496i32), (30726i32, 49529i32)],
+    }
+    let f_dup_vo = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xml_dup_vo], mut f_dup_vo)
+    assert f_dup_vo.len() == 1u64
+    assert has_code_and_substr(f_dup_vo.view_of(), "XML_ASC_CHOICE_MISMATCH", "30726")
+}

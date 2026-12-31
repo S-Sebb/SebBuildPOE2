@@ -154,6 +154,7 @@ pub struct Pillar4XmlStage {
     pub dex_override_nodes: Vec<i32> = [],
     pub int_override_nodes: Vec<i32> = [],
     pub mastery_node_effects: Vec<(i32, i32)> = [],
+    pub variant_override_effects: Vec<(i32, i32)> = [],
 }
 
 // Additive Pillar 4 parity structs (keep existing structs 100% backward-compatible).
