@@ -9,20 +9,49 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  BLOOD_VERSION: "0.0.28"
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+
+      - name: Install clang and lld
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld
+
+      - name: Cache Blood toolchain
+        id: cache-blood
+        uses: actions/cache@v4
         with:
-          python-version: "3.12"
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-      - name: Install package and dev dependencies
-        run: uv pip install --system -e ".[dev]"
-      - name: Lint with ruff
-        run: ruff check src tests
-      - name: Run test suite
-        run: pytest -n auto
+          path: ~/.blood
+          key: blood-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ env.BLOOD_VERSION }}
+
+      - name: Install Blood ${{ env.BLOOD_VERSION }}
+        if: steps.cache-blood.outputs.cache-hit != 'true'
+        run: curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "${{ env.BLOOD_VERSION }}" --root "$HOME/.blood"
+
+      - name: Add Blood to PATH
+        run: echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Blood version
+        run: blood --version
+
+      - name: Check, lint, test, and build release CLI
+        working-directory: native/blood
+        env:
+          BLOOD_CC: clang
+        run: |
+          DB="$RUNNER_TEMP/blood-db"
+          blood --db "$DB" check
+          blood --db "$DB" lint
+          blood --db "$DB" test --release
+          blood --db "$DB" build pkg/sebbuild_cli --release --emit exe --opt 3 --lto thin -o "$RUNNER_TEMP/sebbuild-cli"
+
+      - name: Smoke test sebbuild CLI
+        run: |
+          chmod +x "$RUNNER_TEMP/sebbuild-cli"
+          "$RUNNER_TEMP/sebbuild-cli" --version
+          "$RUNNER_TEMP/sebbuild-cli" version --json
+          "$RUNNER_TEMP/sebbuild-cli" sim all > /dev/null

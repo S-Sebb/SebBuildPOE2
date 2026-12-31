@@ -40,6 +40,5 @@ Workspace {
         "pkg/poe_opt_basins",
         "pkg/poe_optimizer",
         "pkg/sebbuild_cli",
-        "pkg/cabi",
     ]
 }
