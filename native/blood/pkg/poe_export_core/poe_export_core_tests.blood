@@ -1332,3 +1332,148 @@ test "W18A-13: PobSkillSpec resolves Item:<xmlItemId>:<name> per stage ItemSet" 
     assert xml.contains("label=\"Missing Slot\" source=\"Item:Ghost\" slot=\"Weapon 2\"")
     assert xml.contains("label=\"No Slot\" source=\"Item:Agnar\" set1=\"true\"")
 }
+
+test "W19A-11: cultivated The Adorned emits rare effect and penalty line" {
+    let cult = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned,
+        socket_nid: 2491i32,
+        name: "The Adorned",
+        base_name: "Diamond",
+        is_corrupted: true,
+        penalty_type: "reduced_fire_dmg",
+        penalty_pct: 15i32,
+        mod_keys: ["effect_pct", "rare_effect_pct"],
+        mod_vals: [40.0, 60.0],
+    }
+    let cult_txt = format_pob2_jewel(cult, "Rare")
+    assert cult_txt.contains("60% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels")
+    assert cult_txt.contains("15% reduced Fire Damage")
+    assert cult_txt.contains("Corrupted")
+    assert cult_txt.contains("Cultivated")
+    assert !cult_txt.contains("Corrupted Magic Jewels")
+    assert !cult_txt.contains("40% increased Effect")
+
+    let cult_zero_magic = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned,
+        socket_nid: 2491i32,
+        name: "The Adorned",
+        base_name: "Diamond",
+        is_corrupted: true,
+        penalty_type: "flat_max_es",
+        penalty_pct: 18i32,
+        mod_keys: ["effect_pct", "rare_effect_pct"],
+        mod_vals: [0.0, 24.0],
+    }
+    let cult_es_txt = format_pob2_jewel(cult_zero_magic, "Rare")
+    assert cult_es_txt.contains("24% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels")
+    assert cult_es_txt.contains("+18 to maximum Energy Shield")
+    assert !cult_es_txt.contains("Corrupted Magic Jewels")
+
+    let cult_neg_es = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned,
+        socket_nid: 2491i32,
+        name: "The Adorned",
+        base_name: "Diamond",
+        is_corrupted: true,
+        penalty_type: "flat_max_es",
+        penalty_pct: -12i32,
+        mod_keys: ["effect_pct", "rare_effect_pct"],
+        mod_vals: [0.0, 19.0],
+    }
+    let cult_neg_es_txt = format_pob2_jewel(cult_neg_es, "Rare")
+    assert cult_neg_es_txt.contains("-12 to maximum Energy Shield")
+    assert !cult_neg_es_txt.contains("+-12")
+
+    let cult_minion = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned,
+        socket_nid: 2491i32,
+        name: "The Adorned",
+        base_name: "Diamond",
+        is_corrupted: true,
+        penalty_type: "reduced_minion_dmg",
+        penalty_pct: 20i32,
+        mod_keys: ["effect_pct", "rare_effect_pct"],
+        mod_vals: [0.0, 29.0],
+    }
+    let cult_minion_txt = format_pob2_jewel(cult_minion, "Rare")
+    assert cult_minion_txt.contains("Minions deal 20% reduced Damage")
+
+    let cult_legacy = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned,
+        socket_nid: 2491i32,
+        name: "The Adorned",
+        base_name: "Diamond",
+        is_corrupted: true,
+        penalty_type: "cultivated",
+        mod_keys: ["effect_pct"],
+        mod_vals: [25.0],
+    }
+    let cult_legacy_txt = format_pob2_jewel(cult_legacy, "Rare")
+    assert cult_legacy_txt.contains("25% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels")
+    assert cult_legacy_txt.contains("Cultivated")
+    assert !cult_legacy_txt.contains("cultivated:")
+
+    let std_ad = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned,
+        socket_nid: 2491i32,
+        name: "The Adorned",
+        base_name: "Diamond",
+        is_corrupted: true,
+        mod_keys: ["effect_pct"],
+        mod_vals: [85.0],
+    }
+    let std_txt = format_pob2_jewel(std_ad, "Rare")
+    assert std_txt.contains("85% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels")
+    assert !std_txt.contains("Corrupted Rare Jewels")
+    assert !std_txt.contains("Cultivated")
+}
+
+test "W19A-11: Split Personality reads keystone_name before skill_name and never invents Duelist" {
+    let sp_ks = sebbuild.poe_types.JewelRecord {
+        kind: .SplitPersonality,
+        socket_nid: 2491i32,
+        name: "Split Personality",
+        base_name: "Diamond",
+        is_corrupted: true,
+        keystone_name: "Sorceress",
+    }
+    let sp_ks_txt = format_pob2_jewel(sp_ks, "Rare")
+    assert sp_ks_txt.contains("Can Allocate Passive Skills from the Sorceress's starting point")
+    assert !sp_ks_txt.contains("Duelist")
+
+    let sp_both = sebbuild.poe_types.JewelRecord {
+        kind: .SplitPersonality,
+        socket_nid: 2491i32,
+        name: "Split Personality",
+        base_name: "Diamond",
+        is_corrupted: true,
+        keystone_name: "Sorceress",
+        skill_name: "Monk",
+    }
+    let sp_both_txt = format_pob2_jewel(sp_both, "Rare")
+    assert sp_both_txt.contains("Can Allocate Passive Skills from the Sorceress's starting point")
+    assert !sp_both_txt.contains("Monk")
+
+    let sp_fallback = sebbuild.poe_types.JewelRecord {
+        kind: .SplitPersonality,
+        socket_nid: 2491i32,
+        name: "Split Personality",
+        base_name: "Diamond",
+        is_corrupted: true,
+        skill_name: "Ranger",
+    }
+    let sp_fb_txt = format_pob2_jewel(sp_fallback, "Rare")
+    assert sp_fb_txt.contains("Can Allocate Passive Skills from the Ranger's starting point")
+    assert !sp_fb_txt.contains("Duelist")
+
+    let sp_empty = sebbuild.poe_types.JewelRecord {
+        kind: .SplitPersonality,
+        socket_nid: 2491i32,
+        name: "Split Personality",
+        base_name: "Diamond",
+        is_corrupted: true,
+    }
+    let sp_empty_txt = format_pob2_jewel(sp_empty, "Rare")
+    assert !sp_empty_txt.contains("Duelist")
+    assert !sp_empty_txt.contains("starting point")
+}

@@ -352,6 +352,28 @@ fn flesh_crucible_penalty_label(pen: str) -> str {
     }
 }
 
+// Priority-1 datamine: data/poe2db_1.0/The_Adorned.txt:73-132, uniques_1.0.json:29543-29553
+// Matches poe_jewels/pools.blood:68-80 (sign: -1.0 for reduced_*, +1.0 for flat_max_es).
+fn format_adorned_penalty_line(pen_key: str, pen_val: i32) -> str {
+    let v = fmt_num_compact(pen_val.to_f64())
+    match pen_key {
+        "reduced_global_phys_dmg" => "${v}% reduced Global Physical Damage",
+        "reduced_fire_dmg" => "${v}% reduced Fire Damage",
+        "reduced_cold_dmg" => "${v}% reduced Cold Damage",
+        "reduced_lightning_dmg" => "${v}% reduced Lightning Damage",
+        "reduced_chaos_dmg" => "${v}% reduced Chaos Damage",
+        "reduced_armour" => "${v}% reduced Armour",
+        "reduced_evasion" => "${v}% reduced Evasion Rating",
+        "flat_max_es" => if pen_val > 0i32 {
+            "+${v} to maximum Energy Shield"
+        } else {
+            "${v} to maximum Energy Shield"
+        },
+        "reduced_minion_dmg" => "Minions deal ${v}% reduced Damage",
+        _ => "${pen_key}: ${v}",
+    }
+}
+
 fn format_corrupt_implicit_line(key: str, val: f64) -> str {
     let v = fmt_num_compact(val)
     match key {
@@ -865,15 +887,29 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Diamond")
             lines.push(format_jewel_ilvl_line(ilvl))
             push_imps_section(mut lines, imps.view_of())
-            if jewel.penalty_type == "cultivated" {
-                let v = if jewel.mod_vals.len() > 0u64 { fmt_num_compact(jewel.mod_vals[0]) } else { "50" }
+            let is_cult_by_val = jewel.mod_vals.len() >= 2u64 && jewel.mod_vals[1] > 0.0
+            let is_cult = is_cult_by_val || jewel.penalty_type == "cultivated"
+            if is_cult {
+                let v = if is_cult_by_val {
+                    fmt_num_compact(jewel.mod_vals[1])
+                } else if jewel.mod_vals.len() > 0u64 {
+                    fmt_num_compact(jewel.mod_vals[0])
+                } else {
+                    "50"
+                }
                 lines.push("${v}% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels")
+                if !jewel.penalty_type.is_empty() && jewel.penalty_type != "cultivated" {
+                    lines.push(format_adorned_penalty_line(jewel.penalty_type, jewel.penalty_pct))
+                }
+                lines.push("Limited to: 1")
+                lines.push("Corrupted")
+                lines.push("Cultivated")
             } else {
                 let v = if jewel.mod_vals.len() > 0u64 { fmt_num_compact(jewel.mod_vals[0]) } else { "50" }
                 lines.push("${v}% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels")
+                lines.push("Limited to: 1")
+                lines.push("Corrupted")
             }
-            lines.push("Limited to: 1")
-            lines.push("Corrupted")
         }
         .HeroicTragedy => {
             lines.push("Rarity: UNIQUE")
@@ -951,8 +987,16 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             lines.push("Ruby")
             lines.push(format_jewel_ilvl_line(ilvl))
             push_imps_section(mut lines, imps.view_of())
-            let cls = if jewel.skill_name.is_empty() { "Duelist" } else { jewel.skill_name.clone() }
-            lines.push("Can Allocate Passive Skills from the ${cls}'s starting point")
+            let cls = if !jewel.keystone_name.is_empty() {
+                jewel.keystone_name.clone()
+            } else if !jewel.skill_name.is_empty() {
+                jewel.skill_name.clone()
+            } else {
+                ""
+            }
+            if !cls.is_empty() {
+                lines.push("Can Allocate Passive Skills from the ${cls}'s starting point")
+            }
             lines.push("Limited to: 1")
             lines.push("Corrupted")
         }
