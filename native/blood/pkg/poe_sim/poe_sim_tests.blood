@@ -2455,7 +2455,7 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
     ws_fragile.res[1u64] = 0.0
     let eq_is = st_oro.skills[0u64]
     let tpl_is = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_fragile, is_spec, eq_is, [], en0, opts_oro)
-    let (rep_is, _, _, _) = run_template_timeline_impl(
+    let (rep_is, _, _, _, _) = run_template_timeline_impl(
         .Boss, 6.0, 500.0, 1500.0, 50000.0, ws_fragile, en0, tpl_is, is_spec, eq_is,
         SupportFoldMeta.empty(), rf_oro, "", "", false, true, false,
         [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(),
@@ -2471,7 +2471,7 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
     let oa_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
         ws_base, oa_spec, eq_oa, oa_sups.view_of(), en0, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
     )
-    let (_, _, sc_up_oa, _) = run_template_timeline_impl(
+    let (_, _, sc_up_oa, _, _) = run_template_timeline_impl(
         .Boss, 8.0, 500.0, 1500.0, 50000.0, ws_base, en0, oa_tpl, oa_spec, eq_oa,
         oa_meta, TimelineRunFlags {}, "", "", false, false, true,
         [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(),
@@ -3189,5 +3189,309 @@ test "W18B-01 Round-14 wiring: timeless suppression, Oasis, Necromantic Talisman
     st_sr_del.remnant_bonus_inc_eff_pct = 40.0
     let o_del = eval_step_with_ctx(ctx_sr, st_sr_del, 6.0, false)
     assert o_del.post_chaos > o1.post_chaos
+    }
+}
+
+priv fn mk_empty_state_w19b(cls: str, asc: str, char_lv: i32) -> sebbuild.poe_types.BuildState {
+    let st = mk_test_state_w14b(char_lv)
+    st.build_id = "w19b_test"
+    st.class_name = cls.clone()
+    st.ascendancy = asc.clone()
+    st
+}
+
+priv fn errs_contain_w19b(errs: [str], needle: str) -> bool {
+    for e in errs {
+        if e.contains(needle) {
+            return true
+        }
+    }
+    false
+}
+
+test "W19B-01: Round-15 legality, stats, jewel, defense, and combat-fairness hooks" {
+    provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    assert world.generic_attr_nids.len() > 0u64
+
+    let empty_sd: [sebbuild.poe_types.StatDelta; 0] = []
+    let empty_tf = TreeExtraFlags.empty()
+    let stage = sebbuild.poe_types.StageSpec {
+        stage_num: 10i32,
+        name: "Chase",
+        tier: .Chase,
+        char_lv: 95i32,
+        ilvl_cap: 84i32,
+        passive_budget: 120i32,
+        asc_pts: 8i32,
+        max_links: 6i32,
+        max_support_tier: 5i32,
+        allow_lineage: true,
+        require_ele_res_cap: false,
+        require_boss_recovery: true,
+        min_pob_ehp: 0.0,
+        budget_cap_div: .None,
+        max_respec_from_prev: .None,
+    }
+    let ok_tl = to_types_timeline_report(1000.0, 100.0, 1.0, 1000.0, 1.0, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let ok_bd = sebbuild.poe_economy.BuildCostBreakdown {
+        rares_div: 0.0, uniques_div: 0.0, special_mods_div: 0.0, socketables_div: 0.0,
+        lineage_div: 0.0, jewels_div: 0.0, anoint_div: 0.0, total_div: 0.0,
+        budget_cap_div: .None, per_slot_cap_div: .None,
+        per_slot_div: Vec.new<sebbuild.poe_economy.SlotCost>(),
+        itemized_notes: Vec.new<str>(), violations: Vec.new<str>(), unknown_price_count: 0i32,
+    }
+    let ws0 = sebbuild.poe_sim_stats.resolve_ws_stats(
+        mk_empty_state_w19b("Duelist", "Master at Arms", 95i32), 1u8, empty_sd, empty_sd, empty_sd, empty_sd,
+    )
+    let sp0 = sebbuild.poe_sim_defense.SpiritLedger {
+        campaign_spirit: 100i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+        passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+        less_spirit_mult: 1.0, total_capacity: 100i32,
+        entries: Vec.new<sebbuild.poe_sim_defense.SpiritReservationEntry>(),
+        total_reserved: 0i32, unreserved_spirit: 100i32, life_reserved_pct: 0.0, is_legal: true,
+    }
+
+    // 1. Disconnected passive allocation rejected EVEN when `state.jewels` is empty.
+    let st_disc = mk_empty_state_w19b("Duelist", "Master at Arms", 95i32)
+    st_disc.shared_nodes.push(50986i32)
+    st_disc.disconnected_nodes.push(56349i32)
+    let disc_errs = collect_legality_errors_full(
+        world, st_disc, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        sp0, sp0, ok_tl, ok_tl, ok_tl, stage, 0.0, ok_bd,
+    )
+    assert errs_contain_w19b(disc_errs.view_of(), "Disconnected")
+
+    // 1b. Unknown disconnected node IDs also rejected when `state.jewels` is empty.
+    let st_disc_unk = mk_empty_state_w19b("Duelist", "Master at Arms", 95i32)
+    st_disc_unk.shared_nodes.push(50986i32)
+    st_disc_unk.disconnected_nodes.push(9999999i32)
+    let disc_unk_errs = collect_legality_errors_full(
+        world, st_disc_unk, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        sp0, sp0, ok_tl, ok_tl, ok_tl, stage, 0.0, ok_bd,
+    )
+    assert errs_contain_w19b(disc_unk_errs.view_of(), "Unknown passive tree node")
+
+    // 2. Foreign class starting node 50459 (Ranger) rejected on Duelist (50986).
+    let st_for = mk_empty_state_w19b("Duelist", "Master at Arms", 95i32)
+    st_for.shared_nodes.push(50986i32)
+    st_for.shared_nodes.push(50459i32)
+    let for_errs = collect_legality_errors_full_with_root(
+        world, st_for, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        sp0, sp0, ok_tl, ok_tl, ok_tl, stage, 0.0, ok_bd, 50986i32,
+    )
+    assert errs_contain_w19b(for_errs.view_of(), "Foreign class starting node 50459")
+
+    // 3. Obsolete skill `Flammability` rejected.
+    let st_flam = mk_empty_state_w19b("Duelist", "Master at Arms", 95i32)
+    st_flam.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Flammability", gem_lv: 15i32, quality: 0i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 3u8, role: "curse",
+    })
+    let flam_errs = collect_legality_errors_full(
+        world, st_flam, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        sp0, sp0, ok_tl, ok_tl, ok_tl, stage, 0.0, ok_bd,
+    )
+    assert errs_contain_w19b(flam_errs.view_of(), "obsolete or unobtainable")
+
+    // 4. Timeless converted keystone mask propagates via `resolve_ws_stats_with_tree_flags_and_opts`.
+    let tm_mask = sebbuild.poe_sim_stats.timeless_keystone_mask_from_names(["Black Scythe Training"])
+    assert (tm_mask & sebbuild.poe_sim_stats.TKF_BLACK_SCYTHE_TRAINING) != 0u64
+    let st_tm = mk_empty_state_w19b("Monk", "Acolyte of Chayula", 95i32)
+    let ws_no_tm = resolve_ws_stats_with_tree_flags_and_opts(
+        st_tm, 1u8, empty_sd, empty_sd, empty_sd, empty_sd, empty_tf,
+        world.generic_attr_nids, true, true, 0u64,
+    )
+    let ws_with_tm = resolve_ws_stats_with_tree_flags_and_opts(
+        st_tm, 1u8, empty_sd, empty_sd, empty_sd, empty_sd, empty_tf,
+        world.generic_attr_nids, true, true, tm_mask,
+    )
+    assert ws_with_tm.max_life < ws_no_tm.max_life
+
+    // 5. Necromantic Talisman excludes amulet Spirit AND player attribute grants while keeping reqs.
+    let st_nt = mk_empty_state_w19b("Monk", "Acolyte of Chayula", 95i32)
+    st_nt.shared_nodes.push(sebbuild.poe_sim_stats.NODE_NECROMANTIC_TALISMAN)
+    let am_nt = mk_test_item_w14b(.Amulet, "Astramentis", "Stellar Amulet", .Unique, 1i32, 0i32, 0i32, 10i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ATTR, val: 100.0 },
+    ])
+    am_nt.local.spirit = 50.0
+    st_nt.items.push(am_nt)
+    let cr_nt = sebbuild.poe_mechanics.resolve_campaign_rewards(
+        st_nt.campaign_choices, sebbuild.poe_mechanics.ExpeditionBoons {}, .None,
+    )
+    let sp_nt = compute_build_spirit(world, st_nt, 1u8, ws0, empty_tf, empty_sd, empty_sd, cr_nt)
+    assert sp_nt.equipment_spirit_effective == 0i32
+    let heavy_body = mk_test_item_w14b(.Body, "Test Plate", "Ornate Plate", .Rare, 1i32, 80i32, 0i32, 0i32, [])
+    st_nt.items.push(heavy_body)
+    let nt_errs = collect_legality_errors_full(
+        world, st_nt, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        sp0, sp0, ok_tl, ok_tl, ok_tl, stage, 0.0, ok_bd,
+    )
+    assert errs_contain_w19b(nt_errs.view_of(), "Test Plate")
+
+    // 6. Malformed Pale Sovereign's Demand record is rejected AND does NOT credit stats.
+    let st_psd = mk_empty_state_w19b("Monk", "Acolyte of Chayula", 95i32)
+    let bad_psd = sebbuild.poe_types.JewelRecord {
+        kind: .PaleSovereignsDemand,
+        name: "Pale Sovereign's Demand",
+        base_name: "Diamond",
+        socket_nid: 2491i32,
+        notables: ["only_one"],
+        mod_keys: ["life_flat"],
+        mod_vals: [500.0],
+        stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: 500.0 }],
+    }
+    st_psd.jewels.push(bad_psd)
+    let psd_eval = collect_jewel_eval(world, st_psd, 1u8)
+    assert psd_eval.deltas.is_empty()
+    let psd_errs = collect_legality_errors_full(
+        world, st_psd, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        sp0, sp0, ok_tl, ok_tl, ok_tl, stage, 0.0, ok_bd,
+    )
+    assert errs_contain_w19b(psd_errs.view_of(), "Pale Sovereign's Demand is malformed")
+
+    // 7. Ancestral Bond reserves 75 Spirit per equipped totem skill.
+    let st_ab = mk_empty_state_w19b("Duelist", "Master at Arms", 95i32)
+    st_ab.shared_nodes.push(45202i32)
+    st_ab.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Shockwave Totem", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 3u8, role: "totem",
+    })
+    let sp_ab = compute_build_spirit(world, st_ab, 1u8, ws0, empty_tf, empty_sd, empty_sd, cr_nt)
+    assert sp_ab.total_reserved >= 75i32
+
+    // 8. Boss continuous recovery legality rejects CI + Zealot's Oath + 0 ES regen,
+    //    and rejects Ghost Dance with 0 ES.
+    let ws_ci_zo = ws0.clone()
+    ws_ci_zo.keystone_flags = sebbuild.poe_types.KF_CI | sebbuild.poe_sim_stats.KF_ZEALOTS_OATH
+    ws_ci_zo.max_es = 1500.0
+    ws_ci_zo.stats.set(sebbuild.poe_sim_stats.EX_ES_REGEN_OUT_S, 0.0)
+    assert !ws_has_continuous_boss_recovery_with_flags(st_flam, 1u8, ws_ci_zo, empty_tf)
+    let ws_gd_zero = ws0.clone()
+    ws_gd_zero.max_es = 0.0
+    ws_gd_zero.evasion = 2000.0
+    let st_gd = mk_empty_state_w19b("Monk", "Acolyte of Chayula", 95i32)
+    st_gd.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Ghost Dance", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 3u8, role: "spirit",
+    })
+    assert !ws_has_continuous_boss_recovery_with_flags(st_gd, 1u8, ws_gd_zero, empty_tf)
+
+    // 9. Eviscerate clear primary with 0 DPS and no Frenzy generator is rejected.
+    let st_ev = mk_empty_state_w19b("Duelist", "Master at Arms", 95i32)
+    st_ev.primary_clear_skill = "Eviscerate"
+    st_ev.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Eviscerate", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 1u8, role: "clear",
+    })
+    let zero_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, 16.0, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let ev_errs = collect_legality_errors_full(
+        world, st_ev, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+        empty_sd, empty_sd, empty_sd, empty_sd, std.Map.new<str, i32>(),
+        sp0, sp0, ok_tl, zero_tl, ok_tl, stage, 0.0, ok_bd,
+    )
+    assert errs_contain_w19b(ev_errs.view_of(), "Eviscerate")
+
+    // 10. Charged Slash inherent 75% Phys -> Lightning conversion.
+    let (cs_f, cs_c, cs_l, cs_ch) = sebbuild.poe_gems.skill_inherent_phys_conv(world.gems, "Charged Slash")
+    assert std.f64.abs(cs_l - 0.75) < 1e-6
+    assert cs_f == 0.0 && cs_c == 0.0 && cs_ch == 0.0
+    let st_cs = mk_empty_state_w19b("Duelist", "Master at Arms", 95i32)
+    let sw = mk_test_item_w14b(.Weapon1, "Test Sword", "Iron Greatsword", .Rare, 1i32, 0i32, 0i32, 0i32, [])
+    sw.local.phys_min = 100.0
+    sw.local.phys_max = 100.0
+    sw.local.aps = 1.5
+    sw.local.crit_pct = 5.0
+    st_cs.items.push(sw)
+    let eq_cs = sebbuild.poe_types.EquippedSkill {
+        name: "Charged Slash", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 1u8, role: "clear",
+    }
+    let (cs_spec, cs_sups, cs_meta) = resolve_skill_and_supports(world, eq_cs, false)
+    let ws_cs = sebbuild.poe_sim_stats.resolve_ws_stats(st_cs, 1u8, empty_sd, empty_sd, empty_sd, empty_sd)
+    let cs_opts = build_template_opts(world, st_cs, cs_spec, 1u8, false, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_cs, cs_meta)
+    assert std.f64.abs(cs_opts.skill_conv_phys_light - 0.75) < 1e-6
+    let cs_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_cs, cs_spec, eq_cs, cs_sups.view_of(), sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), cs_opts)
+    let cs_hb = sebbuild.poe_sim_hit.evaluate_template_hit(cs_tpl, sebbuild.poe_sim_hit.HitDynState.default())
+    assert cs_hb.post_mit[3u64] > cs_hb.post_mit[0u64]
+
+    // 11. Exact datamined Priority-1 tables: Rending Dash Lv 17, Blood of the Arena Lv 20,
+    //     Into the Breach Lv 21, Viper Strike Virulent Burst Lv 20.
+    assert std.f64.abs(rending_dash_ad_pct(17i32) - 180.0) < 1e-6
+    assert std.f64.abs(rending_dash_mana_cost(17i32) - 72.0) < 1e-6
+    assert std.f64.abs(rending_dash_cd_s(17i32) - 4.3) < 1e-6
+    assert std.f64.abs(blood_of_the_arena_leech_pct(20i32) - 35.0) < 1e-6
+    assert std.f64.abs(into_the_breach_interval_s(21i32) - 1.20) < 1e-6
+    assert std.f64.abs(into_the_breach_effect_inc_frac(21i32) - 0.52) < 1e-6
+    assert std.f64.abs(viper_strike_vb_ad_pct(20i32) - 73.0) < 1e-6
+    assert viper_strike_vb_count(20i32) == 5i32
+
+    // 12. Utility passive CDR (`STAT_CDR_INC`) scales Rending Dash & Sniper's Mark cooldowns.
+    let st_cdr = mk_empty_state_w19b("Duelist", "Master at Arms", 95i32)
+    st_cdr.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Rending Dash", gem_lv: 17i32, quality: 0i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 1u8, role: "travel",
+    })
+    st_cdr.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Sniper's Mark", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 1u8, role: "mark",
+    })
+    let ws_cdr0 = ws0.clone()
+    let ws_cdr1 = ws0.clone()
+    ws_cdr1.stats.set(sebbuild.poe_types.STAT_CDR_INC, 100.0)
+    let rf_cdr0 = scan_timeline_run_flags_for_ws(world, st_cdr, stage, 1u8, ws_cdr0, std.Map.new<str, i32>())
+    let rf_cdr1 = scan_timeline_run_flags_for_ws(world, st_cdr, stage, 1u8, ws_cdr1, std.Map.new<str, i32>())
+    assert std.f64.abs(rf_cdr0.rd_cd_s - 4.3) < 1e-6
+    assert std.f64.abs(rf_cdr1.rd_cd_s - 2.15) < 1e-6
+    assert std.f64.abs(rf_cdr0.smark_cd_s - 6.0) < 1e-6
+    assert std.f64.abs(rf_cdr1.smark_cd_s - 3.0) < 1e-6
+
+    // 13. Herald of Chayula inevitable crit via `compute_effective_crit_mult` (7% base, not 14%).
+    let rf_hoc = TimelineRunFlags { has_hoc: true, hoc_gem_lv: 20i32 }
+    let tpl_hoc = cs_tpl.clone()
+    tpl_hoc.inevitable_crits = false
+    let hc_no_inev = build_herald_config(rf_hoc, tpl_hoc, cs_hb, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), false, false, 0.07)
+    tpl_hoc.inevitable_crits = true
+    let hc_inev = build_herald_config(rf_hoc, tpl_hoc, cs_hb, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), false, false, 0.07)
+    assert std.f64.abs(hc_no_inev.hoc_crit_chance - 0.07) < 1e-6
+    assert hc_inev.hoc_crit_avg > hc_no_inev.hoc_crit_avg
+
+    // 14. Dread Banner measured uptime == 0.0 when Glory is never reached.
+    let eq_db = sebbuild.poe_types.EquippedSkill {
+        name: "Dread Banner", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 1u8, role: "banner",
+    }
+    let rf_db = TimelineRunFlags { has_dread_banner: true, drb_glory_req: 100.0 }
+    let (_, _, _, _, drb_up_zero) = run_template_timeline_impl(
+        .Boss, 4.0, 500.0, 1500.0, 500000.0, ws_cs, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(),
+        cs_tpl, cs_spec, eq_db, SupportFoldMeta.empty(), rf_db, "", "", false, false, false,
+        [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(),
+    )
+    assert drb_up_zero == 0.0
+    let ws_drb = ws_cs.clone()
+    ws_drb.stats.set(sebbuild.poe_types.STAT_EX_RAW_FIRE_RES, 100.0)
+    ws_drb.stats.set(sebbuild.poe_types.STAT_EX_RAW_COLD_RES, 100.0)
+    ws_drb.stats.set(sebbuild.poe_types.STAT_EX_RAW_LIGHT_RES, 100.0)
+    ws_drb.res[1u64] = 75.0
+    ws_drb.res[2u64] = 75.0
+    ws_drb.res[3u64] = 75.0
+    ws_drb.max_res[1u64] = 75.0
+    ws_drb.max_res[2u64] = 75.0
+    ws_drb.max_res[3u64] = 75.0
+    let ex_drb = sebbuild.poe_sim_defense.DefenseExtras.default()
+    ex_drb.has_dread_banner = true
+    ex_drb.dread_banner_uptime = 0.0
+    let ex_drb_def = sebbuild.poe_sim_defense.DefenseExtras.default()
+    ex_drb_def.has_dread_banner = true
+    let ehp_drb_0 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(ws_drb, 82i32, true, ex_drb)
+    let ehp_drb_def = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(ws_drb, 82i32, true, ex_drb_def)
+    assert ehp_drb_0 < ehp_drb_def
     }
 }

@@ -17,6 +17,7 @@ pub struct WorldContext {
     pub timeless: sebbuild.poe_jewels.TimelessData,
     pub pale_sovereign_affinities: std.Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
     pub keystone_name_to_node_id: std.Map<str, i32>,
+    pub generic_attr_nids: std.Set<i32>,
     pub monk_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     pub duelist_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
 }
@@ -61,6 +62,10 @@ pub fn load_world_context(
     let all_arch = sebbuild.poe_tree_data.ArchetypeMask.all()
     let monk_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw_tree, "Monk", all_arch)
     let duelist_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw_tree, "Duelist", all_arch)
+    let generic_attr_nids = sebbuild.poe_sim_stats.build_generic_attr_node_set(
+        monk_bundle.csr.raw_ids.view_of(),
+        monk_bundle.csr.flags.view_of(),
+    )
 
     WorldContext {
         repo_root: repo_root.clone(),
@@ -76,6 +81,7 @@ pub fn load_world_context(
         timeless: timeless,
         pale_sovereign_affinities: pale_sovereign_affinities,
         keystone_name_to_node_id: keystone_name_to_node_id,
+        generic_attr_nids: generic_attr_nids,
         monk_bundle: monk_bundle,
         duelist_bundle: duelist_bundle,
     }
