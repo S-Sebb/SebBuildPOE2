@@ -2409,3 +2409,57 @@ test "W21A-09: Banner support exclusion rejects detrimental/ineffective supports
     })
     assert(contains_str(out_sp.skills[0].supports.view_of(), "Precision I"))
 }
+
+test "W22A-09: normalize_primary_skills_for_stage enforces banned and allowed skill lists" {
+    let sk_sa = mk_skill(0u16, "Shadow Assault", true, false, false, false, false, false, 0.0, 0.0)
+    let sk_ds = mk_skill(1u16, "Dagger Stab", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_sh = mk_skill(2u16, "SharedSlash", true, false, true, false, false, false, 0.0, 0.0)
+    let sc = mk_skill_compat(sebbuild.poe_gems.SupportBitSet704.empty())
+    let db = mk_db(
+        [sk_sa, sk_ds, sk_sh],
+        [sc.clone(), sc.clone(), sc],
+        [],
+        [],
+        [],
+    )
+
+    // 1. Stale primary_clear_skill banned for clear must re-select Dagger Stab (clear), keeping Shadow Assault for boss.
+    let stg = mk_stage(.Early, 3i32, false, 0i32)
+    stg.banned_clear_skills = ["Shadow Assault"]
+    let st = mk_state([
+        mk_eq(0u16, "Shadow Assault", "boss", 3u8, [], []),
+        mk_eq(1u16, "Dagger Stab", "clear", 3u8, [], []),
+    ])
+    st.primary_boss_skill = "Shadow Assault"
+    st.primary_clear_skill = "Shadow Assault"
+    let out = normalize_primary_skills_for_stage(st, stg, db)
+    assert(out.primary_boss_skill == "Shadow Assault")
+    assert(out.primary_clear_skill == "Dagger Stab")
+
+    // 2. Fallback prefers role "clear" over an earlier "both" skill.
+    let st_pref = mk_state([
+        mk_eq(0u16, "Shadow Assault", "boss", 3u8, [], []),
+        mk_eq(2u16, "SharedSlash", "both", 3u8, [], []),
+        mk_eq(1u16, "Dagger Stab", "clear", 3u8, [], []),
+    ])
+    st_pref.primary_boss_skill = "Shadow Assault"
+    st_pref.primary_clear_skill = "Shadow Assault"
+    let out_pref = normalize_primary_skills_for_stage(st_pref, stg, db)
+    assert(out_pref.primary_boss_skill == "Shadow Assault")
+    assert(out_pref.primary_clear_skill == "Dagger Stab")
+
+    // 3. allowed_boss_skills re-selects allowed skill and promotes shared boss+clear role to "both".
+    let stg_allow = mk_stage(.Early, 3i32, false, 0i32)
+    stg_allow.allowed_boss_skills = ["Dagger Stab"]
+    stg_allow.banned_clear_skills = ["Shadow Assault"]
+    let st_allow = mk_state([
+        mk_eq(0u16, "Shadow Assault", "boss", 3u8, [], []),
+        mk_eq(1u16, "Dagger Stab", "clear", 3u8, [], []),
+    ])
+    st_allow.primary_boss_skill = "Shadow Assault"
+    st_allow.primary_clear_skill = "Shadow Assault"
+    let out_allow = normalize_primary_skills_for_stage(st_allow, stg_allow, db)
+    assert(out_allow.primary_boss_skill == "Dagger Stab")
+    assert(out_allow.primary_clear_skill == "Dagger Stab")
+    assert(out_allow.skills[1].role == "both")
+}

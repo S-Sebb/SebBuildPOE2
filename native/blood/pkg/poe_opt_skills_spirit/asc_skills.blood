@@ -2029,15 +2029,43 @@ priv fn ensure_primary_skill_names_and_roles(
     stage: sebbuild.poe_types.StageSpec,
     db: sebbuild.poe_gems.GemDB,
 ) -> sebbuild.poe_types.BuildState {
-    let boss = if is_primary_pick_eligible_by_name(db, st.skills.view_of(), st.primary_boss_skill) {
+    let boss = if st.primary_boss_skill.len() > 0u64
+        && has_skill_named(st.skills.view_of(), st.primary_boss_skill)
+        && is_primary_pick_eligible_by_name(db, st.skills.view_of(), st.primary_boss_skill)
+        && is_skill_allowed_by_lists(
+            st.primary_boss_skill,
+            stage.allowed_boss_skills.view_of(),
+            stage.banned_boss_skills.view_of(),
+        )
+    {
         st.primary_boss_skill.clone()
     } else {
         ""
     }
-    let clear = if is_primary_pick_eligible_by_name(db, st.skills.view_of(), st.primary_clear_skill) {
+    let clear = if st.primary_clear_skill.len() > 0u64
+        && has_skill_named(st.skills.view_of(), st.primary_clear_skill)
+        && is_primary_pick_eligible_by_name(db, st.skills.view_of(), st.primary_clear_skill)
+        && is_skill_allowed_by_lists(
+            st.primary_clear_skill,
+            stage.allowed_clear_skills.view_of(),
+            stage.banned_clear_skills.view_of(),
+        )
+    {
         st.primary_clear_skill.clone()
     } else {
         ""
+    }
+    if boss.len() == 0u64 {
+        for eq in st.skills.view_of() {
+            if !eq.enabled { continue }
+            if (eq.role == "primary_boss" || eq.role == "boss")
+                && is_primary_pick_eligible(db, eq)
+                && is_skill_allowed_by_lists(eq.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
+            {
+                boss = eq.name.clone()
+                break
+            }
+        }
     }
     if boss.len() == 0u64 {
         for eq in st.skills.view_of() {
@@ -2047,6 +2075,18 @@ priv fn ensure_primary_skill_names_and_roles(
                 && is_skill_allowed_by_lists(eq.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
             {
                 boss = eq.name.clone()
+                break
+            }
+        }
+    }
+    if clear.len() == 0u64 {
+        for eq in st.skills.view_of() {
+            if !eq.enabled { continue }
+            if (eq.role == "primary_clear" || eq.role == "clear")
+                && is_primary_pick_eligible(db, eq)
+                && is_skill_allowed_by_lists(eq.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
+            {
+                clear = eq.name.clone()
                 break
             }
         }
@@ -2072,6 +2112,15 @@ priv fn ensure_primary_skill_names_and_roles(
         }
     }
     clone_build_state_with(st, st.ascendancy, st.asc_nodes.view_of(), next_skills.view_of(), boss, clear)
+}
+
+/// Normalize primary boss/clear skill names and `"both"` role against stage allowed/banned lists.
+pub fn normalize_primary_skills_for_stage(
+    st: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+    db: sebbuild.poe_gems.GemDB,
+) -> sebbuild.poe_types.BuildState {
+    ensure_primary_skill_names_and_roles(st, stage, db)
 }
 
 /// Discover optimal Boss/Clear primary skills, dual-skill pairings, utility additions/swaps,
