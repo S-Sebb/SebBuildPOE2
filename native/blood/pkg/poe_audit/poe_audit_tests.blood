@@ -3279,3 +3279,208 @@ test "W20B-03 paid_ws counts with Manifold Master, XML skill_supports parity, mi
         assert match match_stage_for_build_file("Chayula_Dagger_Early_Endgame.txt", all_stages) { .None => true, .Some(_) => false }
     }
 }
+
+fn replace_first_substr(haystack: str, needle: str, repl: str) -> str {
+    let hlen = haystack.len()
+    let nlen = needle.len()
+    if nlen == 0u64 || nlen > hlen {
+        return haystack.clone()
+    }
+    let lim = hlen - nlen + 1u64
+    for i in 0u64..lim {
+        if str_slice(haystack, i, i + nlen) == needle {
+            let pre = str_slice(haystack, 0u64, i)
+            let post = str_slice(haystack, i + nlen, hlen)
+            return "${pre}${repl}${post}"
+        }
+    }
+    haystack.clone()
+}
+
+test "W21B-03 WS1/WS2 XML split, asc/disc parity, mastery/attr overrides, and socketable unique runes" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+        let ma_dir = "../../builds/maa_sword_zh_tw"
+        let ma_loaded = load_results_from_dir(ma_dir, ma_spec.pob_stem)?
+        let ch_xml_text = std.sys.Fs.read_text(std.path.join(ch_dir, "pob2/chayula_dagger_1.0.xml"))?
+        let ma_xml_text = std.sys.Fs.read_text(std.path.join(ma_dir, "pob2/maa_sword_1.0.xml"))?
+
+        // 0. Valid committed Chayula and MAA XMLs load WS split + mastery pairs + AttributeOverride
+        //    with 0 P4 findings through filter_xml_stage_implicit_passives + audit_pillar_4_xml + parity.
+        let f_ch_load = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let (ch_xs, ch_root_opt, _) = load_pillar4_xml_stages_with_root_and_text(
+            std.path.join(ch_dir, "pob2"), "chayula_dagger_1.0.xml", mut f_ch_load,
+        )
+        assert ch_xs.len() == 10u64
+        assert ch_xs[0u64].has_ws_split
+        assert ch_xs[0u64].has_choice_overrides
+        assert ch_xs[0u64].mastery_node_effects.len() == 4u64
+        // effectId 57022 must NOT be stuffed into passive_ids!
+        assert !sebbuild.poe_audit_core.i32_vec_contains(ch_xs[0u64].passive_ids.view_of(), 57022i32)
+        assert sebbuild.poe_audit_core.i32_vec_contains(ch_xs[0u64].int_override_nodes.view_of(), 11604i32)
+        assert sebbuild.poe_audit_core.i32_vec_contains(ch_xs[0u64].dex_override_nodes.view_of(), 56045i32)
+        let ch_filt = Vec.new<sebbuild.poe_audit_core.Pillar4XmlStage>()
+        for i in 0u64..ch_xs.len() {
+            ch_filt.push(filter_xml_stage_implicit_passives(ch_xs[i], ch_loaded.results.stages[i], ch_loaded.results.tree_root, res))
+        }
+        assert ch_filt[0u64].has_ws_split
+        assert ch_filt[0u64].has_choice_overrides
+        assert ch_filt[0u64].mastery_node_effects.len() == 4u64
+        assert sebbuild.poe_audit_core.i32_vec_contains(ch_filt[0u64].int_override_nodes.view_of(), 11604i32)
+        let f_ch_p4 = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_xml(ch_loaded.results.stages.view_of(), ch_filt.view_of(), mut f_ch_p4)
+        match ch_root_opt {
+            .Some(ch_root) => audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), ch_root, ch_loaded.results.tree_root, res, mut f_ch_p4),
+            .None => assert false,
+        }
+        assert f_ch_p4.is_empty()
+
+        let f_ma_load = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let (ma_xs, ma_root_opt, _) = load_pillar4_xml_stages_with_root_and_text(
+            std.path.join(ma_dir, "pob2"), "maa_sword_1.0.xml", mut f_ma_load,
+        )
+        assert ma_xs.len() == 10u64
+        let ma_filt = Vec.new<sebbuild.poe_audit_core.Pillar4XmlStage>()
+        for i in 0u64..ma_xs.len() {
+            ma_filt.push(filter_xml_stage_implicit_passives(ma_xs[i], ma_loaded.results.stages[i], ma_loaded.results.tree_root, res))
+        }
+        let f_ma_p4 = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_xml(ma_loaded.results.stages.view_of(), ma_filt.view_of(), mut f_ma_p4)
+        match ma_root_opt {
+            .Some(ma_root) => audit_pillar_4_xml_parity(ma_loaded.results.stages.view_of(), ma_root, ma_loaded.results.tree_root, res, mut f_ma_p4),
+            .None => assert false,
+        }
+        assert f_ma_p4.is_empty()
+
+        // Verify full end-to-end audit reports on both committed builds preserve exact CI
+        // invariants (0 CRIT, 0 P4, Chayula HIGH == 1, MAA HIGH == 2) while surfacing
+        // EMPTY_UNIQUE_RUNE_SOCKET at .Medium severity.
+        let ch_full_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
+        assert ch_full_rep.critical_count == 0i32
+        assert ch_full_rep.high_count == 1i32
+        assert format_audit_summary_json("chayula_dagger", 10i32, ch_full_rep).contains("\"4\":0")
+        assert has_finding_code_sev(ch_full_rep.findings.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET", .Medium)
+        let ma_full_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
+        assert ma_full_rep.critical_count == 0i32
+        assert ma_full_rep.high_count == 2i32
+        assert format_audit_summary_json("maa_sword", 10i32, ma_full_rep).contains("\"4\":0")
+        assert has_finding_code_sev(ma_full_rep.findings.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET", .Medium)
+
+        // 1. Swapping WS1/WS2 XML passive allocations on Chayula stage 1 is strictly caught
+        //    by BOTH audit_pillar_4_xml_parity and audit_pillar_4_xml.
+        let swapped_ws_xml = replace_first_substr(
+            ch_xml_text,
+            "<WeaponSet1 nodes=\"1420,7054,37250,47009\" />\n      <WeaponSet2 nodes=\"27910,36931,38676,53938\" />",
+            "<WeaponSet1 nodes=\"27910,36931,38676,53938\" />\n      <WeaponSet2 nodes=\"1420,7054,37250,47009\" />",
+        )
+        assert swapped_ws_xml != ch_xml_text
+        let swapped_root = sebbuild.poe_pob_runner.parse_xml(swapped_ws_xml)?
+        let f_sw = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), swapped_root, ch_loaded.results.tree_root, res, mut f_sw)
+        assert has_finding_code_sev(f_sw.view_of(), "XML_WS_PASSIVES_MISMATCH", .Critical)
+        assert has_finding_code_sev(f_sw.view_of(), "XML_WS_EXTRA_PASSIVE", .Critical)
+
+        // 2. Removing asc node 34817 (Herald of the Dreamer) from Chayula stage 2 XML is caught
+        //    by audit_pillar_4_xml_parity (and missing disconnected_nodes is caught too).
+        let miss_asc_xml = replace_first_substr(
+            ch_xml_text,
+            "34570,34817,35173",
+            "34570,35173",
+        )
+        assert miss_asc_xml != ch_xml_text
+        let miss_asc_root = sebbuild.poe_pob_runner.parse_xml(miss_asc_xml)?
+        let f_asc = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), miss_asc_root, ch_loaded.results.tree_root, res, mut f_asc)
+        assert has_finding_code_sev(f_asc.view_of(), "XML_PASSIVES_MISMATCH", .Critical)
+        assert find_finding_msg(f_asc.view_of(), "XML_PASSIVES_MISMATCH").contains("34817")
+
+        let st_disc = empty_r12_state()
+        st_disc.disconnected_nodes = [12345i32]
+        let disc_root = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Items><ItemSet id=\"1\"/></Items><Tree><Spec title=\"Stage 1\" nodes=\"\"/></Tree><Skills><SkillSet id=\"1\"/></Skills></PathOfBuilding2>",
+        )?
+        let f_disc = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([make_r12_stage(st_disc)], disc_root, 50986i32, res, mut f_disc)
+        assert has_finding_code_sev(f_disc.view_of(), "XML_PASSIVES_MISMATCH", .Critical)
+        assert find_finding_msg(f_disc.view_of(), "XML_PASSIVES_MISMATCH").contains("12345")
+
+        // 3. Moving node 11604 from intNodes/{11604,57022} to dexNodes/{11604,14927} in Chayula stage 1 XML
+        //    is caught immediately via load_pillar4_xml_stages_with_root_and_text + audit_pillar_4_xml.
+        let mut_attr_xml = replace_first_substr(
+            replace_first_substr(ch_xml_text, "{11604,57022}", "{11604,14927}"),
+            "<AttributeOverride strNodes=\"\" dexNodes=\"56045\" intNodes=\"11604,17088,61196\" />",
+            "<AttributeOverride strNodes=\"\" dexNodes=\"11604,56045\" intNodes=\"17088,61196\" />",
+        )
+        assert mut_attr_xml != ch_xml_text
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild-w21b03-attr-test")
+        std.sys.Fs.make_dir_all(tmp_dir)?
+        let tmp_xml = std.path.join(tmp_dir, "chayula_dagger_1.0.xml")
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(mut_attr_xml))?
+        let f_attr_load = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let (bad_xs, _, _) = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_attr_load)
+        std.sys.Fs.remove(tmp_xml)?
+        std.sys.Fs.remove(tmp_dir)?
+        assert bad_xs.len() == 10u64
+        let bad_filt = filter_xml_stage_implicit_passives(bad_xs[0u64], ch_loaded.results.stages[0u64], ch_loaded.results.tree_root, res)
+        assert sebbuild.poe_audit_core.i32_vec_contains(bad_filt.dex_override_nodes.view_of(), 11604i32)
+        assert !sebbuild.poe_audit_core.i32_vec_contains(bad_filt.int_override_nodes.view_of(), 11604i32)
+        let f_attr = Vec.new<sebbuild.poe_types.AuditFinding>()
+        sebbuild.poe_audit_core.audit_pillar_4_xml([ch_loaded.results.stages[0u64].clone()], [bad_filt], mut f_attr)
+        assert has_finding_code_sev(f_attr.view_of(), "XML_ATTR_CHOICE_MISMATCH", .Critical)
+        assert find_finding_msg(f_attr.view_of(), "XML_ATTR_CHOICE_MISMATCH").contains("11604")
+
+        // Ensure maa_xml_text is used so no unused warning occurs.
+        assert ma_xml_text.contains("<AttributeOverride")
+
+        // 4. Socketable Unique Cloak of Flame (Silk Robe, Body Armour, Artificer cap 2):
+        //    0 or 1 augments on Early-Chase emits .Medium EMPTY_UNIQUE_RUNE_SOCKET;
+        //    2 augments passes; "No Sockets", rings, and Campaign tier are skipped.
+        let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
+        let empty_nids: [i32; 0] = []
+        let (ov_k, ov_t) = build_class_override_maps(res.raw_tree, "Monk")
+        let cloak_0 = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Cloak of Flame", base_name: "Silk Robe", augments: [],
+        }
+        let cloak_1 = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Cloak of Flame", base_name: "Silk Robe", augments: ["Iron Rune"],
+        }
+        let cloak_2 = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Cloak of Flame", base_name: "Silk Robe", augments: ["Iron Rune", "Desert Rune"],
+        }
+        let no_sock_u = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Test No Socket", base_name: "Silk Robe",
+            unique_lines: ["No Sockets"], augments: [],
+        }
+        let ring_u = sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, rarity: .Unique, name: "Original Sin", base_name: "Amethyst Ring", augments: [],
+        }
+        let sr_c0 = make_synth_stage(7i32, "Early", .Early, "Acolyte of Chayula", empty_nids, [cloak_0.clone(), no_sock_u, ring_u], empty_skills, 500.0)
+        let wm_c0 = compute_stage_ws_metrics(sr_c0.state, .Early, 7i32, res, ov_k, ov_t)
+        let f_c0 = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_extra_items(sr_c0, sebbuild.poe_specs.find_stage_by_num(ch_spec, 7i32), wm_c0, false, res, mut f_c0)
+        assert count_finding_code(f_c0.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET") == 1i32
+        assert has_finding_code_sev(f_c0.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET", .Medium)
+        assert find_finding_msg(f_c0.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET").contains("Cloak of Flame")
+
+        let sr_c1 = make_synth_stage(8i32, "Mid", .Mid, "Acolyte of Chayula", empty_nids, [cloak_1], empty_skills, 500.0)
+        let f_c1 = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_extra_items(sr_c1, sebbuild.poe_specs.find_stage_by_num(ch_spec, 8i32), wm_c0, false, res, mut f_c1)
+        assert count_finding_code(f_c1.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET") == 1i32
+        assert has_finding_code_sev(f_c1.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET", .Medium)
+
+        let sr_c2 = make_synth_stage(9i32, "Late", .Late, "Acolyte of Chayula", empty_nids, [cloak_2], empty_skills, 500.0)
+        let f_c2 = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_extra_items(sr_c2, sebbuild.poe_specs.find_stage_by_num(ch_spec, 9i32), wm_c0, false, res, mut f_c2)
+        assert count_finding_code(f_c2.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET") == 0i32
+
+        let sr_camp = make_synth_stage(2i32, "Act 2", .Campaign, "Acolyte of Chayula", empty_nids, [cloak_0], empty_skills, 500.0)
+        let f_camp = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_extra_items(sr_camp, sebbuild.poe_specs.find_stage_by_num(ch_spec, 2i32), wm_c0, false, res, mut f_camp)
+        assert count_finding_code(f_camp.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET") == 0i32
+    }
+}

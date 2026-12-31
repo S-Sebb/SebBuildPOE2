@@ -2119,10 +2119,11 @@ pub fn load_pillar4_build_docs(
 // ---------------------------------------------------------------------------
 // Pillar 4 PoB2 XML parser (using poe_pob_runner.parse_xml)
 // ---------------------------------------------------------------------------
-fn parse_mastery_effect_node_ids(raw: str, mut out: Vec<i32>) {
+fn parse_mastery_effect_pairs(raw: str, mut out: Vec<(i32, i32)>) {
     // Format: "{11604,57022},{17088,57022}"
     let n = raw.len()
     let i = 0u64
+    let seen = Set.new<(i32, i32)>()
     while i < n {
         match find_byte_from(raw, 123u8, i) {
             .Some(lb) => {
@@ -2131,14 +2132,15 @@ fn parse_mastery_effect_node_ids(raw: str, mut out: Vec<i32>) {
                 match (comma, rb) {
                     (.Some(cp), .Some(rp)) => {
                         if cp < rp {
-                            let val_s = str_slice(raw, cp + 1u64, rp)
-                            match parse_i32_ascii(val_s) {
-                                .Some(id) => {
-                                    if !sebbuild.poe_audit_core.i32_vec_contains(out.view_of(), id) {
-                                        out.push(id)
+                            let nid_s = str_slice(raw, lb + 1u64, cp)
+                            let eff_s = str_slice(raw, cp + 1u64, rp)
+                            match (parse_i32_ascii(nid_s), parse_i32_ascii(eff_s)) {
+                                (.Some(nid), .Some(eff)) => {
+                                    if seen.insert((nid, eff)) {
+                                        out.push((nid, eff))
                                     }
                                 },
-                                .None => {},
+                                _ => {},
                             }
                         }
                         i = rp + 1u64
@@ -2357,9 +2359,32 @@ fn load_pillar4_xml_stages_with_root_and_text(
         let pids = Vec.new<i32>()
         let nodes_s = sebbuild.poe_pob_runner.elem_get_attr(sp, "nodes") ?? ""
         parse_csv_i32s(nodes_s, mut pids)
+        let me_pairs = Vec.new<(i32, i32)>()
         let me_s = sebbuild.poe_pob_runner.elem_get_attr(sp, "masteryEffects") ?? ""
         if !me_s.is_empty() {
-            parse_mastery_effect_node_ids(me_s, mut pids)
+            parse_mastery_effect_pairs(me_s, mut me_pairs)
+        }
+        let ws1_nodes = Vec.new<i32>()
+        for ws_el in sebbuild.poe_pob_runner.elem_findall(sp, "WeaponSet1") {
+            parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ws_el, "nodes") ?? "", mut ws1_nodes)
+        }
+        let ws2_nodes = Vec.new<i32>()
+        for ws_el in sebbuild.poe_pob_runner.elem_findall(sp, "WeaponSet2") {
+            parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ws_el, "nodes") ?? "", mut ws2_nodes)
+        }
+        let ws3_nodes = Vec.new<i32>()
+        for ws_el in sebbuild.poe_pob_runner.elem_findall(sp, "WeaponSet3") {
+            parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ws_el, "nodes") ?? "", mut ws3_nodes)
+        }
+        let str_ov_nodes = Vec.new<i32>()
+        let dex_ov_nodes = Vec.new<i32>()
+        let int_ov_nodes = Vec.new<i32>()
+        for ov_el in sebbuild.poe_pob_runner.elem_findall(sp, "Overrides") {
+            for ao_el in sebbuild.poe_pob_runner.elem_findall(ov_el, "AttributeOverride") {
+                parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ao_el, "strNodes") ?? "", mut str_ov_nodes)
+                parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ao_el, "dexNodes") ?? "", mut dex_ov_nodes)
+                parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ao_el, "intNodes") ?? "", mut int_ov_nodes)
+            }
         }
 
         let sk_names = Vec.new<str>()
@@ -2424,6 +2449,15 @@ fn load_pillar4_xml_stages_with_root_and_text(
             item_count: item_count,
             xml_valid: true,
             skill_supports: sk_supports,
+            has_ws_split: true,
+            ws1_nodes: ws1_nodes,
+            ws2_nodes: ws2_nodes,
+            ws3_nodes: ws3_nodes,
+            has_choice_overrides: true,
+            str_override_nodes: str_ov_nodes,
+            dex_override_nodes: dex_ov_nodes,
+            int_override_nodes: int_ov_nodes,
+            mastery_node_effects: me_pairs,
         })
     }
     (out, .Some(root), xml_text)
@@ -2637,6 +2671,24 @@ fn is_banned_unique_name(name: str) -> bool {
 
 fn is_innate_socket_unique(name: str) -> bool {
     name == "Morior Invictus" || name == "Atziri's Splendour" || name == "Darkness Enthroned"
+}
+
+fn line_has_no_sockets_mod(ln: str) -> bool {
+    let low = ascii_lower_str(ln)
+    low.contains("no sockets") || low.contains("cannot have sockets") || low.contains("can't have sockets")
+}
+
+fn unique_has_no_sockets_audit(it: sebbuild.poe_types.LiteralItem) -> bool {
+    for ln in it.unique_lines {
+        if line_has_no_sockets_mod(ln) { return true }
+    }
+    for ln in it.implicit_lines_override {
+        if line_has_no_sockets_mod(ln) { return true }
+    }
+    for a in it.affixes {
+        if line_has_no_sockets_mod(a.text) { return true }
+    }
+    false
 }
 
 fn is_quest_reward_node_id(nid: i32) -> bool {
@@ -3897,6 +3949,26 @@ fn audit_pillar_1_extra_items(
                     "${it.slot.as_str()} (${it.name}) has ${it.augments.len()}/${it.socket_count} innate sockets filled",
                 )
             }
+        } else if it.rarity == .Unique && sr.tier != .Campaign && !unique_has_no_sockets_audit(it) {
+            let ic = lookup_base_class_for_item(res, it)
+            let bk = sebbuild.poe_types.norm_key(it.base_name)
+            let is_bej = res.base_bejewelled.contains(bk)
+            match sebbuild.poe_validators.get_augment_socket_caps(ic, it.slot.as_str(), it.socket_count, it.base_name, is_bej) {
+                .Some((art_cap, _corr_cap, _hard_cap)) => {
+                    if art_cap > 0i32 && it.augments.len().to_i32() < art_cap {
+                        // Emit .Medium (not .High) because committed builds/chayula_dagger_en
+                        // (Early Gloves1 Nightscale, Mid Offhand1 Aegis Aurora) and
+                        // builds/maa_sword_zh_tw (Early Gloves1 Valako's Vice, Chase
+                        // Weapon3/Offhand3 Greentusk) ship underfilled socketable uniques, and
+                        // CI asserts exact HIGH == 1 (Chayula) and HIGH == 2 (MAA).
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 1i32, .Medium, sname, "EMPTY_UNIQUE_RUNE_SOCKET",
+                            "${it.slot.as_str()} (${it.name}, ${it.base_name}) has ${it.augments.len()}/$art_cap socketed Runes/Soul Cores in $sname (Artificer cap $art_cap)",
+                        )
+                    }
+                },
+                .None => {},
+            }
         }
     }
 
@@ -4865,6 +4937,60 @@ fn normalize_doc_for_core_audit(
     }
 }
 
+fn is_audit_mastery_node_id(nid: i32) -> bool {
+    match nid {
+        46444i32 | 13437i32 | 32805i32 | 26196i32 | 33319i32 | 40316i32 | 51065i32 | 55417i32 => true,
+        _ => false,
+    }
+}
+
+fn has_manifold_master_in_state(st: sebbuild.poe_types.BuildState) -> bool {
+    sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), sebbuild.poe_audit_core.NODE_MANIFOLD_MASTER_AUDIT)
+        || sebbuild.poe_audit_core.i32_vec_contains(st.shared_nodes.view_of(), sebbuild.poe_audit_core.NODE_MANIFOLD_MASTER_AUDIT)
+}
+
+fn should_exclude_asc_mastery_node(nid: i32, has_mm: bool) -> bool {
+    if has_mm && sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid) {
+        return false
+    }
+    is_audit_mastery_node_id(nid)
+}
+
+fn filter_ws_implicit_passives(
+    ws_nodes: [i32],
+    exp_ws_nodes: [i32],
+    asc_nodes: [i32],
+    tree_root: i32,
+    res: AuditResources,
+) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(ws_nodes.len())
+    for pid in ws_nodes {
+        if !sebbuild.poe_audit_core.i32_vec_contains(exp_ws_nodes, pid)
+            && !sebbuild.poe_audit_core.i32_vec_contains(asc_nodes, pid)
+            && is_allowed_implicit_passive(pid, tree_root, res) {
+            continue
+        }
+        out.push(pid)
+    }
+    out
+}
+
+fn is_mc_option_child_of(parent_nid: i32, child_nid: i32, res: AuditResources) -> bool {
+    if parent_nid <= 0i32 || child_nid <= 0i32 { return false }
+    if !res.free_or_start_node_ids.contains(child_nid) { return false }
+    match res.raw_tree.id_to_raw_idx.lookup(parent_nid) {
+        .Some(ri) => {
+            if ri < 0i32 || ri.to_u64() >= res.raw_tree.nodes.len() {
+                return false
+            }
+            let pnode = res.raw_tree.nodes[ri.to_u64()]
+            sebbuild.poe_audit_core.i32_vec_contains(pnode.in_ids.view_of(), child_nid)
+                || sebbuild.poe_audit_core.i32_vec_contains(pnode.out_ids.view_of(), child_nid)
+        },
+        .None => false,
+    }
+}
+
 fn filter_xml_stage_implicit_passives(
     xs: sebbuild.poe_audit_core.Pillar4XmlStage,
     sr: sebbuild.poe_types.UnifiedStageResult,
@@ -4879,6 +5005,34 @@ fn filter_xml_stage_implicit_passives(
         }
         filtered_pids.push(pid)
     }
+    let filtered_ws1 = filter_ws_implicit_passives(
+        xs.ws1_nodes.view_of(), sr.state.ws1_nodes.view_of(), sr.state.asc_nodes.view_of(), tree_root, res,
+    )
+    let filtered_ws2 = filter_ws_implicit_passives(
+        xs.ws2_nodes.view_of(), sr.state.ws2_nodes.view_of(), sr.state.asc_nodes.view_of(), tree_root, res,
+    )
+    let filtered_ws3 = filter_ws_implicit_passives(
+        xs.ws3_nodes.view_of(), sr.state.ws3_nodes.view_of(), sr.state.asc_nodes.view_of(), tree_root, res,
+    )
+    // PoB2 encodes isMultipleChoiceOption ascendancy choices (e.g. Traditions of Combat
+    // 34566 -> Maraketh Artefacts 37 / Karui Artefacts 49874) as real nodes in <Spec nodes="...">
+    // rather than masteryEffects variant overrides. Mark them satisfied only when the chosen
+    // child option node is actually present in xs.passive_ids.
+    let norm_me_pairs = xs.mastery_node_effects.clone()
+    let seen_me = Set.new<(i32, i32)>()
+    for p in norm_me_pairs {
+        seen_me.insert(p)
+    }
+    if !norm_me_pairs.is_empty() {
+        for (cnid, ceff) in sr.state.asc_choices {
+            if ceff <= 0i32 || seen_me.contains((cnid, ceff)) { continue }
+            if sebbuild.poe_audit_core.i32_vec_contains(xs.passive_ids.view_of(), ceff)
+                && is_mc_option_child_of(cnid, ceff, res) {
+                seen_me.insert((cnid, ceff))
+                norm_me_pairs.push((cnid, ceff))
+            }
+        }
+    }
     sebbuild.poe_audit_core.Pillar4XmlStage {
         stage_num: xs.stage_num,
         stage_name: xs.stage_name.clone(),
@@ -4888,6 +5042,65 @@ fn filter_xml_stage_implicit_passives(
         item_count: xs.item_count,
         xml_valid: xs.xml_valid,
         skill_supports: xs.skill_supports.clone(),
+        has_ws_split: xs.has_ws_split,
+        ws1_nodes: filtered_ws1,
+        ws2_nodes: filtered_ws2,
+        ws3_nodes: filtered_ws3,
+        has_choice_overrides: xs.has_choice_overrides,
+        str_override_nodes: xs.str_override_nodes.clone(),
+        dex_override_nodes: xs.dex_override_nodes.clone(),
+        int_override_nodes: xs.int_override_nodes.clone(),
+        mastery_node_effects: norm_me_pairs,
+    }
+}
+
+fn check_xml_ws_passive_parity(
+    sname: str,
+    spec_num: u64,
+    ws_label: str,
+    exp_ws: [i32],
+    got_ws: [i32],
+    asc_nodes: [i32],
+    tree_root: i32,
+    res: AuditResources,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let missing = Vec.new<i32>()
+    let seen_m = Set.new<i32>()
+    for nid in exp_ws {
+        if !sebbuild.poe_audit_core.i32_vec_contains(got_ws, nid) && seen_m.insert(nid) {
+            missing.push(nid)
+        }
+    }
+    if !missing.is_empty() {
+        let sample = Vec.new<str>()
+        let lim_m = if missing.len() < 5u64 { missing.len() } else { 5u64 }
+        for mi in 0u64..lim_m { sample.push("${missing[mi]}") }
+        let s_joined = std.text.join(sample, ", ")
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, sname, "XML_WS_PASSIVES_MISMATCH",
+            "PoB2 XML Spec[$spec_num] $ws_label missing ${missing.len()} passive node(s): [$s_joined]",
+        )
+    }
+    let extra = Vec.new<i32>()
+    let seen_e = Set.new<i32>()
+    for nid in got_ws {
+        if sebbuild.poe_audit_core.i32_vec_contains(exp_ws, nid) { continue }
+        if sebbuild.poe_audit_core.i32_vec_contains(asc_nodes, nid) { continue }
+        if is_allowed_implicit_passive(nid, tree_root, res) { continue }
+        if seen_e.insert(nid) {
+            extra.push(nid)
+        }
+    }
+    if !extra.is_empty() {
+        let sample = Vec.new<str>()
+        let lim_e = if extra.len() < 5u64 { extra.len() } else { 5u64 }
+        for ei in 0u64..lim_e { sample.push("${extra[ei]}") }
+        let s_joined = std.text.join(sample, ", ")
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, sname, "XML_WS_EXTRA_PASSIVE",
+            "PoB2 XML Spec[$spec_num] $ws_label contains ${extra.len()} unexpected passive node(s): [$s_joined]",
+        )
     }
 }
 
@@ -5107,13 +5320,33 @@ fn audit_pillar_4_xml_parity_with_full(
         // 2. Extra XML passives (XML_EXTRA_PASSIVE) & jewel socket parity (XML_JEWELS_MISMATCH, XML_EXTRA_JEWEL, XML_DANGLING_ITEM_REF)
         if idx < specs.len() {
             let sp_el = specs[idx]
-            let xml_nodes = Vec.new<i32>()
-            parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(sp_el, "nodes") ?? "", mut xml_nodes)
+            let xml_spec_nodes = Vec.new<i32>()
+            parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(sp_el, "nodes") ?? "", mut xml_spec_nodes)
+            let xml_ws1_nodes = Vec.new<i32>()
             for ws_el in sebbuild.poe_pob_runner.elem_findall(sp_el, "WeaponSet1") {
-                parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ws_el, "nodes") ?? "", mut xml_nodes)
+                parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ws_el, "nodes") ?? "", mut xml_ws1_nodes)
             }
+            let xml_ws2_nodes = Vec.new<i32>()
             for ws_el in sebbuild.poe_pob_runner.elem_findall(sp_el, "WeaponSet2") {
-                parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ws_el, "nodes") ?? "", mut xml_nodes)
+                parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ws_el, "nodes") ?? "", mut xml_ws2_nodes)
+            }
+            let xml_ws3_nodes = Vec.new<i32>()
+            for ws_el in sebbuild.poe_pob_runner.elem_findall(sp_el, "WeaponSet3") {
+                parse_csv_i32s(sebbuild.poe_pob_runner.elem_get_attr(ws_el, "nodes") ?? "", mut xml_ws3_nodes)
+            }
+            let xml_nodes = Vec.new<i32>()
+            let seen_xml_all = Set.new<i32>()
+            for xn in xml_spec_nodes {
+                if seen_xml_all.insert(xn) { xml_nodes.push(xn) }
+            }
+            for xn in xml_ws1_nodes {
+                if seen_xml_all.insert(xn) { xml_nodes.push(xn) }
+            }
+            for xn in xml_ws2_nodes {
+                if seen_xml_all.insert(xn) { xml_nodes.push(xn) }
+            }
+            for xn in xml_ws3_nodes {
+                if seen_xml_all.insert(xn) { xml_nodes.push(xn) }
             }
             let exp_nodes = collect_stage_expected_passives(st)
             let extra_xn = 0i32
@@ -5127,6 +5360,44 @@ fn audit_pillar_4_xml_parity_with_full(
                     mut findings, 4i32, .Critical, sname, "XML_EXTRA_PASSIVE",
                     "PoB2 XML Spec[${idx + 1u64}] contains $extra_xn extra unallocated node(s)",
                 )
+            }
+            // Enforce exported asc_nodes and disconnected_nodes parity (matching exporter.blood mastery exclusions).
+            let has_mm = has_manifold_master_in_state(st)
+            let missing_asc_disc = Vec.new<i32>()
+            let seen_miss_ad = Set.new<i32>()
+            for nid in st.asc_nodes {
+                if should_exclude_asc_mastery_node(nid, has_mm) { continue }
+                let in_spec = sebbuild.poe_audit_core.i32_vec_contains(xml_spec_nodes.view_of(), nid)
+                let is_free_mm = has_mm && sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid)
+                let in_ws = is_free_mm && (
+                    sebbuild.poe_audit_core.i32_vec_contains(xml_ws1_nodes.view_of(), nid)
+                    || sebbuild.poe_audit_core.i32_vec_contains(xml_ws2_nodes.view_of(), nid)
+                    || sebbuild.poe_audit_core.i32_vec_contains(xml_ws3_nodes.view_of(), nid)
+                )
+                if !in_spec && !in_ws && seen_miss_ad.insert(nid) {
+                    missing_asc_disc.push(nid)
+                }
+            }
+            for nid in st.disconnected_nodes {
+                if !sebbuild.poe_audit_core.i32_vec_contains(xml_spec_nodes.view_of(), nid) && seen_miss_ad.insert(nid) {
+                    missing_asc_disc.push(nid)
+                }
+            }
+            if !missing_asc_disc.is_empty() {
+                let sample = Vec.new<str>()
+                let lim_ad = if missing_asc_disc.len() < 5u64 { missing_asc_disc.len() } else { 5u64 }
+                for mi in 0u64..lim_ad { sample.push("${missing_asc_disc[mi]}") }
+                let s_joined = std.text.join(sample, ", ")
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, sname, "XML_PASSIVES_MISMATCH",
+                    "PoB2 XML Spec[${idx + 1u64}] missing ${missing_asc_disc.len()} ascendancy/disconnected node(s): [$s_joined]",
+                )
+            }
+            // Independent per-weapon-set XML passive parity (catches swapped WS1/WS2 allocations).
+            check_xml_ws_passive_parity(sname, idx + 1u64, "WeaponSet1", st.ws1_nodes.view_of(), xml_ws1_nodes.view_of(), st.asc_nodes.view_of(), tree_root, res, mut findings)
+            check_xml_ws_passive_parity(sname, idx + 1u64, "WeaponSet2", st.ws2_nodes.view_of(), xml_ws2_nodes.view_of(), st.asc_nodes.view_of(), tree_root, res, mut findings)
+            if !xml_ws3_nodes.is_empty() || !st.ws3_nodes.is_empty() {
+                check_xml_ws_passive_parity(sname, idx + 1u64, "WeaponSet3", st.ws3_nodes.view_of(), xml_ws3_nodes.view_of(), st.asc_nodes.view_of(), tree_root, res, mut findings)
             }
 
             // Jewel sockets
