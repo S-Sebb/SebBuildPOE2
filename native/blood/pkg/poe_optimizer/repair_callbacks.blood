@@ -654,11 +654,30 @@ priv fn synth_rare_on_base(
         out.anoint_node = anoint_node
         out.anoint_name = anoint_name.clone()
     }
-    try {
-        .Some(sebbuild.poe_items.finalize_item(item_db, mut out, stage.char_lv, false)?)
-    } catch {
-        sebbuild.poe_items.ItemError { .. } => .None,
+    // Retry finalize_item popping excess trailing augments if `cur_it` held more
+    // augments than a fresh uncorrupted item's ordinary socket cap (e.g. 4 on Body, 3 on Helm).
+    for _try in 0i32..6i32 {
+        let attempt = sebbuild.poe_gear_synth.clone_literal_item(out)
+        let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
+            .Some(sebbuild.poe_items.finalize_item(item_db, mut attempt, stage.char_lv, false)?)
+        } catch {
+            sebbuild.poe_items.ItemError { .. } => .None,
+        }
+        match fin_opt {
+            .Some(fin) => return .Some(fin),
+            .None => {
+                if out.augments.is_empty() {
+                    return .None
+                }
+                let trimmed = Vec.with_capacity<str>(out.augments.len() - 1u64)
+                for ai in 0u64..(out.augments.len() - 1u64) {
+                    trimmed.push(out.augments[ai].clone())
+                }
+                out.augments = trimmed
+            },
+        }
     }
+    .None
 }
 
 pub fn rebuild_rare_for_res(
@@ -887,8 +906,22 @@ pub fn run_defensive_ehp_upgrade_pass(
             }
             // Re-cap ele res on trial BEFORE comparing EHP so life/ES/chaos upgrades aren't
             // rejected just because ele res temporarily dipped below 75%.
-            if stage.require_ele_res_cap {
-                let rcfg = sebbuild.poe_opt_repairs.ResRepairConfig.default()
+            // Also cap ele res in non-capped stages (e.g. Early) when still below EHP floor.
+            let need_res_fix = if stage.require_ele_res_cap {
+                true
+            } else {
+                let tnr = sebbuild.poe_opt_repairs.compute_uncapped_net_ele_res(trial, act_opt)
+                !stage.meets_ehp_floor(r_c.sim_ehp_min) && (tnr.fire < 72.0 || tnr.cold < 72.0 || tnr.light < 72.0)
+            }
+            if need_res_fix {
+                let rcfg = sebbuild.poe_opt_repairs.ResRepairConfig {
+                    base_target_res: 75.0,
+                    extra_fire: 0.0,
+                    extra_cold: 0.0,
+                    extra_light: 0.0,
+                    allow_uncapped: !stage.require_ele_res_cap,
+                    max_rounds: 6i32,
+                }
                 let rr = sebbuild.poe_opt_repairs.repair_late_resistances(
                     world.items, world.economy, trial, r_c, stage, rcfg, 0u32, flux_pool.view_of(),
                     { s => eval_state(world, spec, stage, s) },
@@ -943,16 +976,23 @@ pub fn build_budget_unique_alt_cands(
     let slots: [sebbuild.poe_types.ItemSlot; 8] = [
         .Amulet, .Belt, .Ring1, .Ring2, .Helmet, .Gloves, .Boots, .Body,
     ]
+    let per_slot_cap_opt = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
     for sl in slots {
         let .Some(cur_it) = sebbuild.poe_opt_repairs.get_item_clone(state.items.view_of(), sl) else { continue }
         if cur_it.rarity != .Unique { continue }
-        if sebbuild.poe_opt_repairs.is_protected_flagship_unique(cur_it.name) { continue }
+        let u_cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, cur_it, stage.tier)
+        let exceeds_slot_cap = match per_slot_cap_opt {
+            .Some(psc) => u_cost > psc + 1e-6,
+            .None => false,
+        }
+        if sebbuild.poe_opt_repairs.is_protected_flagship_unique(cur_it.name) && !exceeds_slot_cap {
+            continue
+        }
         let keep_iir = stage.min_item_rarity > 0.0 && sebbuild.poe_opt_repairs.item_iir_pct(cur_it) > 0.0
         let .Some(cand_it) = resynth_rare_for_ehp_with_needs(
             world.items, stage, ci_on, sl, cur_it, keep_iir, need_ch, need_f, need_c, need_l,
         ) else { continue }
         let c_cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, cand_it, stage.tier)
-        let u_cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, cur_it, stage.tier)
         if c_cost < u_cost {
             out.push(sebbuild.poe_opt_repairs.SlotCandEntry {
                 slot: sl,
@@ -964,4 +1004,143 @@ pub fn build_budget_unique_alt_cands(
         }
     }
     out
+}
+
+fn find_most_expensive_jewel_idx(
+    econ_db: sebbuild.poe_economy.EconomyDb,
+    jewels: [sebbuild.poe_types.JewelRecord],
+    tier: sebbuild.poe_types.StageTier,
+    min_cost: f64,
+) -> Option<u64> {
+    let best_i = 0u64
+    let best_c = min_cost
+    let found = false
+    for i in 0u64..jewels.len() {
+        let jc = sebbuild.poe_economy.estimate_jewel_cost_div(econ_db, jewels[i], tier).div
+        if jc > best_c + 1e-6 {
+            best_c = jc
+            best_i = i
+            found = true
+        }
+    }
+    if found { .Some(best_i) } else { .None }
+}
+
+fn remove_jewel_at(
+    st: sebbuild.poe_types.BuildState,
+    drop_idx: u64,
+) -> sebbuild.poe_types.BuildState {
+    let out = clone_build_state(st)
+    let nj = Vec.with_capacity<sebbuild.poe_types.JewelRecord>(
+        if st.jewels.len() > 0u64 { st.jewels.len() - 1u64 } else { 0u64 },
+    )
+    for i in 0u64..st.jewels.len() {
+        if i != drop_idx {
+            nj.push(st.jewels[i].clone())
+        }
+    }
+    out.jewels = nj
+    out
+}
+
+fn trim_jewels_to_budget(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
+    let cap_opt: Option<f64> = match stage.budget_cap_div {
+        .Some(c) => .Some(c),
+        .None => sebbuild.poe_economy.tier_total_build_cap_div(stage.tier),
+    }
+    let .Some(cap) = cap_opt else {
+        return (clone_build_state(in_st), clone_sim_result(in_res), false, 0u64)
+    }
+    let cur_st = clone_build_state(in_st)
+    let bd = sebbuild.poe_economy.estimate_build_total_cost_div(world.economy, cur_st, stage.tier)
+    if bd.total_div <= cap + 1e-6 || cur_st.jewels.is_empty() {
+        return (cur_st, clone_sim_result(in_res), false, 0u64)
+    }
+    let changed = false
+    while bd.total_div > cap + 1e-6 && !cur_st.jewels.is_empty() {
+        let .Some(di) = find_most_expensive_jewel_idx(world.economy, cur_st.jewels.view_of(), stage.tier, 0.0) else {
+            break
+        }
+        cur_st = remove_jewel_at(cur_st, di)
+        changed = true
+        bd = sebbuild.poe_economy.estimate_build_total_cost_div(world.economy, cur_st, stage.tier)
+    }
+    if changed {
+        let r = eval_state(world, spec, stage, cur_st)
+        (cur_st, r, true, 1u64)
+    } else {
+        (cur_st, clone_sim_result(in_res), false, 0u64)
+    }
+}
+
+fn trim_jewels_for_ehp_headroom(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
+    if stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(in_res.sim_ehp_min) || in_st.jewels.is_empty() {
+        return (clone_build_state(in_st), clone_sim_result(in_res), false, 0u64)
+    }
+    let cap_opt: Option<f64> = match stage.budget_cap_div {
+        .Some(c) => .Some(c),
+        .None => sebbuild.poe_economy.tier_total_build_cap_div(stage.tier),
+    }
+    let .Some(_cap) = cap_opt else {
+        return (clone_build_state(in_st), clone_sim_result(in_res), false, 0u64)
+    }
+    let cur_st = clone_build_state(in_st)
+    let cur_res = clone_sim_result(in_res)
+    let changed = false
+    let evals = 0u64
+    let flux_pool = build_flux_res_suffix_pool(world.items, stage)
+    // Trim up to 7 expensive jewels one at a time, retrying res + EHP rare upgrades each step,
+    // stopping immediately once the stage EHP floor is met.
+    for _step in 0i32..8i32 {
+        if stage.meets_ehp_floor(cur_res.sim_ehp_min) || cur_st.jewels.is_empty() {
+            break
+        }
+        let .Some(di) = find_most_expensive_jewel_idx(world.economy, cur_st.jewels.view_of(), stage.tier, 0.05) else {
+            break
+        }
+        let trial = remove_jewel_at(cur_st, di)
+        let r_tr = eval_state(world, spec, stage, trial)
+        evals = evals + 1u64
+        let ci_tr = is_ci_active(trial)
+        let r_ehp = sebbuild.poe_opt_repairs.repair_ehp_floor(
+            world.items, world.economy, trial, r_tr, stage, 0u32, flux_pool.view_of(),
+            { s => eval_state(world, spec, stage, s) },
+            { sl, it, stat, tags => rebuild_rare_for_res(world.items, stage, ci_tr, sl, it, stat, tags) },
+            { sl, it, keep_iir => resynth_rare_for_ehp(world.items, stage, ci_tr, sl, it, keep_iir) },
+        )
+        evals = evals + r_ehp.evals.to_u64()
+        let next_st = if r_ehp.changed { r_ehp.state } else { trial }
+        let next_res = if r_ehp.changed { r_ehp.sim } else { r_tr }
+        let (st_def, res_def, def_chg, def_ev) = run_defensive_ehp_upgrade_pass(
+            world, spec, stage, next_st, next_res,
+        )
+        evals = evals + def_ev
+        if def_chg {
+            next_st = st_def
+            next_res = res_def
+        }
+        cur_st = next_st
+        cur_res = next_res
+        changed = true
+        if stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+            break
+        }
+    }
+    if changed && (cur_res.sim_ehp_min > in_res.sim_ehp_min + 1.0 || (cur_res.legal && !in_res.legal)) {
+        (cur_st, cur_res, true, evals)
+    } else {
+        (clone_build_state(in_st), clone_sim_result(in_res), false, evals)
+    }
 }

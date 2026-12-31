@@ -419,3 +419,83 @@ test "chayula_dagger chase Heroic Tragedy leader loads and roundtrips through JS
         assert found_rt
     }
 }
+
+test "asc_choices roundtrip and fingerprint sensitivity on real committed results" {
+    provide { std.sys.Host } {
+        let ch = load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        // Stage 1 (Act 1): no ascendancy choices
+        assert ch.results.stages[0u64].state.lucid_dreaming_color == ""
+        assert ch.results.stages[0u64].state.threads_of_chaos_ele == ""
+        assert !ch.results.stages[0u64].state.assume_surrounded
+        // Stage 6 (index 5): Lucid Dreaming 664 -> purple, no Threads of Chaos
+        assert ch.results.stages[5u64].state.lucid_dreaming_color == "purple"
+        assert ch.results.stages[5u64].state.threads_of_chaos_ele == ""
+        assert !ch.results.stages[5u64].state.assume_surrounded
+        // Stage 7 (index 6): explicit threads_of_chaos_element "light" overrides 3781:63530
+        assert ch.results.stages[6u64].state.lucid_dreaming_color == "purple"
+        assert ch.results.stages[6u64].state.threads_of_chaos_ele == "light"
+        assert !ch.results.stages[6u64].state.assume_surrounded
+        // Stage 10 (index 9): explicit threads_of_chaos_element "cold" overrides 3781:63530
+        assert ch.results.stages[9u64].state.lucid_dreaming_color == "purple"
+        assert ch.results.stages[9u64].state.threads_of_chaos_ele == "cold"
+        assert !ch.results.stages[9u64].state.assume_surrounded
+
+        let ch_rt = serialize_results_json(ch)
+        assert ch_rt.contains("\"lucid_dreaming_color\":\"purple\"")
+        assert ch_rt.contains("\"threads_of_chaos_element\":\"cold\"")
+        assert ch_rt.contains("\"threads_of_chaos_element\":\"light\"")
+        let ch2 = load_results_raw(ch_rt)?
+        assert ch2.results.stages[5u64].state.lucid_dreaming_color == "purple"
+        assert ch2.results.stages[6u64].state.threads_of_chaos_ele == "light"
+        assert ch2.results.stages[9u64].state.threads_of_chaos_ele == "cold"
+        assert !ch2.results.stages[9u64].state.assume_surrounded
+
+        // maa_sword has no lucid_dreaming / threads_of_chaos / assume_surrounded choices
+        let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        for sr in ma.results.stages {
+            assert sr.state.lucid_dreaming_color == ""
+            assert sr.state.threads_of_chaos_ele == ""
+            assert !sr.state.assume_surrounded
+        }
+        let ma_rt = serialize_results_json(ma)
+        let ma2 = load_results_raw(ma_rt)?
+        for sr in ma2.results.stages {
+            assert sr.state.lucid_dreaming_color == ""
+            assert sr.state.threads_of_chaos_ele == ""
+            assert !sr.state.assume_surrounded
+        }
+
+        // Round-trip assume_surrounded=true and verify fingerprint sensitivity
+        let st_a = make_sample_state()
+        let fp_base = state_fingerprint(st_a)
+        st_a.lucid_dreaming_color = "blue"
+        let fp_lucid = state_fingerprint(st_a)
+        assert fp_lucid != fp_base
+        st_a.threads_of_chaos_ele = "fire"
+        let fp_toc = state_fingerprint(st_a)
+        assert fp_toc != fp_lucid
+        st_a.assume_surrounded = true
+        let fp_surr = state_fingerprint(st_a)
+        assert fp_surr != fp_toc
+
+        let st_js = serialize_build_state_json(st_a)
+        assert st_js.contains("\"lucid_dreaming_color\":\"blue\"")
+        assert st_js.contains("\"52395\":26283")
+        assert st_js.contains("\"threads_of_chaos_element\":\"fire\"")
+        assert st_js.contains("\"assume_surrounded\":true")
+        let st_raw = std.bytes.of_str(st_js)
+        let st_cur = std.json.Cursor.new(st_raw.view_of())
+        let st_b = parse_build_state_json(st_cur, st_a.build_id, st_a.class_name, st_a.char_lv)?
+        assert st_b.lucid_dreaming_color == "blue"
+        assert st_b.threads_of_chaos_ele == "fire"
+        assert st_b.assume_surrounded
+        let st_js2 = serialize_build_state_json(st_b)
+        let st_raw2 = std.bytes.of_str(st_js2)
+        let st_cur2 = std.json.Cursor.new(st_raw2.view_of())
+        let st_c = parse_build_state_json(st_cur2, st_b.build_id, st_b.class_name, st_b.char_lv)?
+        assert st_c.lucid_dreaming_color == "blue"
+        assert st_c.threads_of_chaos_ele == "fire"
+        assert st_c.assume_surrounded
+        assert state_fingerprint(st_c) == state_fingerprint(st_b)
+    }
+}

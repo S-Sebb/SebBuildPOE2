@@ -174,3 +174,54 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
         }
     }
 }
+
+test "W8-17 wires SkillSpec helpers, hydrate preserves asc fields, and assume_surrounded emits delta" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let ch = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let st = ch.results.stages[9u64].state.clone()
+        st.lucid_dreaming_color = "red"
+        st.threads_of_chaos_ele = "cold"
+        st.assume_surrounded = true
+        let hyd = hydrate_state_for_eval(world, st)
+        assert hyd.lucid_dreaming_color == "red"
+        assert hyd.threads_of_chaos_ele == "cold"
+        assert hyd.assume_surrounded
+
+        let (cd, _) = collect_campaign_deltas(hyd, ch.stage_specs[9u64])
+        let found_surr = false
+        for d in cd.view_of() {
+            if d.id == sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES && d.val >= 4.0 {
+                found_surr = true
+            }
+        }
+        assert found_surr
+
+        // Verify SkillSpec defaults fall back cleanly and explicit values override.
+        let sp = fallback_skill_spec("CustomSkill", false)
+        sp.dw_hits_per_swing = 2.0
+        sp.dw_as_mult = 0.75
+        sp.dw_combo_hits = 122i32
+        sp.attack_time_override_s = 1.8
+        sp.max_stages = 4i32
+        sp.more_per_stage = 0.5
+        sp.is_cost_per_second = true
+        sp.moves_while_using = true
+        sp.clear_delivery = "sequential_chain"
+        sp.chain_splash_mult = 1.4
+        sp.base_pack_mult = 3.2
+        assert effective_dw_hits_per_swing(sp) == 2.0
+        assert effective_dw_as_mult(sp) == 0.75
+        let (combo, clen) = effective_dw_combo_hits(sp)
+        assert clen == 3i32
+        assert combo[0u64] == 1.0 && combo[1u64] == 2.0 && combo[2u64] == 2.0
+        assert effective_attack_time_override_s(sp) == 1.8
+        assert std.f64.abs(effective_stage_mult(sp) - 2.5) < 1e-9
+        assert effective_is_cost_per_second(sp)
+        assert effective_moves_while_using(sp)
+        assert effective_is_seq_chain(sp)
+        assert std.f64.abs(effective_chain_splash_mult(sp, true) - 1.4) < 1e-9
+        assert std.f64.abs(effective_base_pack_mult(sp, false, true) - 3.2) < 1e-9
+        assert effective_base_pack_mult(sp, true, true) == 1.0
+    }
+}

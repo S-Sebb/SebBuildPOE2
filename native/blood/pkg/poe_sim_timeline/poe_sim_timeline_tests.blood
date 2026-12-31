@@ -903,3 +903,128 @@ test "W6-03 Herald of Ice triggers under Original Sin (ele_to_chaos_100) with ze
     assert (rep.activated_mask & ACT_HOI) != 0u64
     assert rep.herald_dps > 0.0
 }
+
+// ---------------------------------------------------------------------------
+// W8-04 clear coverage w_cov, sequential_chain, moves_while_using, Eviscerate charge_strikes
+// ---------------------------------------------------------------------------
+
+priv fn hit_slow_15(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.5, 500.0, 0.0)
+    h.base_pack_mult = 2.0
+    h.aoe_cov = 2.0
+    h.chain_splash_mult = 1.25
+    h
+}
+
+priv fn hit_slow_15_proj(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = hit_slow_15(_st, _t, _amb)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_PROJECTILE | HIT_FLAG_IS_PRIMARY
+    h.extra_projectiles = 5i32
+    h.projectiles_fork = true
+    h
+}
+
+priv fn hit_very_slow_50(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(5.0, 500.0, 0.0)
+    h.base_pack_mult = 2.0
+    h.aoe_cov = 1.0
+    h
+}
+
+test "W8-04 w_cov handles moves_while_using, sequential_chain, slow-attack penalty, and floor" {
+    // 1. moves_while_using (Cyclone/Worldcutter): w_cov = 1.15 + 0.10 * ms_pen_saved, overrides slow penalty.
+    // ms_cov = 0.85 + 0.10*0.5 = 0.90; w_cov = 1.15 + 0.10*0.5 = 1.20;
+    // cov_m = 2.0 * 2.0 * 0.90 * 1.20 = 4.32; DPS = 500 * 4.32 / 1.5 = 1440.0
+    let cfg_mv = make_base_cfg(.Clear, 3.0)
+    cfg_mv.use_ms_cov = true
+    cfg_mv.move_speed_pct = 0.0
+    cfg_mv.ms_pen_saved = 0.5
+    cfg_mv.moves_while_using = true
+    let rep_mv = simulate_timeline(cfg_mv, hit_slow_15)
+    assert std.f64.abs(rep_mv.direct_dps - 1440.0) < 1e-6
+
+    // 2. is_sequential_chain: w_cov = 1.0, caps aoe_cov at 1.35, uses chain_splash_mult, ignores proj_cov_m.
+    // ms_cov = 0.85; cov_m = 1.25 * 1.35 * 0.85 * 1.0 = 1.434375; DPS = 500 * 1.434375 / 1.5 = 478.125
+    let cfg_seq = make_base_cfg(.Clear, 3.0)
+    cfg_seq.use_ms_cov = true
+    cfg_seq.move_speed_pct = 0.0
+    cfg_seq.is_sequential_chain = true
+    let rep_seq = simulate_timeline(cfg_seq.clone(), hit_slow_15)
+    assert std.f64.abs(rep_seq.direct_dps - 478.125) < 1e-6
+    let rep_seq_proj = simulate_timeline(cfg_seq, hit_slow_15_proj)
+    assert std.f64.abs(rep_seq_proj.direct_dps - rep_seq.direct_dps) < 1e-9
+
+    // 3. Slow non-moving non-sequential skill (atk_time = 1.5 > 0.85): w_cov = 0.75 / 1.5 = 0.50.
+    // ms_cov = 0.85; cov_m = 2.0 * 2.0 * 0.85 * 0.50 = 1.70; DPS = 500 * 1.70 / 1.5
+    let cfg_slow = make_base_cfg(.Clear, 3.0)
+    cfg_slow.use_ms_cov = true
+    cfg_slow.move_speed_pct = 0.0
+    let rep_slow = simulate_timeline(cfg_slow, hit_slow_15)
+    assert std.f64.abs(rep_slow.direct_dps - (500.0 * 1.70 / 1.5)) < 1e-6
+
+    // 4. Very slow skill (atk_time = 5.0): w_cov = max(0.20, 0.75 / 5.0) = 0.20.
+    // ms_cov = 0.85; cov_m = 2.0 * 1.0 * 0.85 * 0.20 = 0.34; DPS = 500 * 0.34 / 5.0 = 34.0
+    let cfg_vslow = make_base_cfg(.Clear, 5.0)
+    cfg_vslow.use_ms_cov = true
+    cfg_vslow.move_speed_pct = 0.0
+    let rep_vslow = simulate_timeline(cfg_vslow, hit_very_slow_50)
+    assert std.f64.abs(rep_vslow.direct_dps - 34.0) < 1e-6
+}
+
+priv fn hit_eviscerate(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 200.0, 0.0)
+    h.chain_splash_mult = 1.25
+    h.aoe_cov = 1.0
+    h
+}
+
+priv fn make_eviscerate_cfg(scenario: ScenarioKind, dur_s: f64) -> TimelineConfig {
+    let cfg = make_base_cfg(scenario, dur_s)
+    cfg.eviscerate_charge_strikes = true
+    cfg.is_sequential_chain = true
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_engage_ws3 = true
+    cfg.init_utilities.engage_parry_capable = true
+    cfg.init_utilities.engage_keeps_parried = true
+    cfg.init_utilities.engage_dual_wield = true
+    cfg.init_utilities.engage_eff_gem_lv = 18i32
+    cfg.init_utilities.engage_hit_dmg = 0.0
+    cfg.init_utilities.engage_atk_time_s = 0.5
+    cfg.init_utilities.engage_cd_s = 100.0
+    cfg
+}
+
+test "W8-04 Eviscerate killing-blow charge_strikes bonus in Boss (0), Clear (+1), Expedition (+2), and DW" {
+    let per_strike_dt: f64 = 0.5 / 5.8
+
+    // Boss: 3 FC -> 3*3 + 0 = 9 strikes, dmg_mult = 1.0 + 0.025*8 = 1.20.
+    // step_dt = 0.5 + 8 * per_strike_dt; total dmg = 200 * 9 * 1.20 = 2160.0.
+    let dur_boss: f64 = 0.5 + (0.5 + 8.0 * per_strike_dt)
+    let cfg_boss = make_eviscerate_cfg(.Boss, dur_boss)
+    let rep_boss = simulate_timeline(cfg_boss, hit_eviscerate)
+    assert rep_boss.steps_run == 2i32
+    assert std.f64.abs(rep_boss.direct_dps * dur_boss - 2160.0) < 1e-6
+
+    // Clear: 3 FC -> 3*3 + 1 = 10 strikes, dmg_mult = 1.0 + 0.025*9 = 1.225.
+    // cov_m = 1.25 * 1.0 * 1.0 * 1.0 = 1.25; total dmg = 200 * 10 * 1.225 * 1.25 = 3062.5.
+    let dur_clear: f64 = 0.5 + (0.5 + 9.0 * per_strike_dt)
+    let cfg_clear = make_eviscerate_cfg(.Clear, dur_clear)
+    let rep_clear = simulate_timeline(cfg_clear, hit_eviscerate)
+    assert rep_clear.steps_run == 2i32
+    assert std.f64.abs(rep_clear.direct_dps * dur_clear - 3062.5) < 1e-6
+
+    // ExpeditionClear: 3 FC -> 3*3 + 2 = 11 strikes, dmg_mult = 1.0 + 0.025*10 = 1.25.
+    // cov_m = 1.25; total dmg = 200 * 11 * 1.25 * 1.25 = 3437.5.
+    let dur_exp: f64 = 0.5 + (0.5 + 10.0 * per_strike_dt)
+    let cfg_exp = make_eviscerate_cfg(.ExpeditionClear, dur_exp)
+    let rep_exp = simulate_timeline(cfg_exp, hit_eviscerate)
+    assert rep_exp.steps_run == 2i32
+    assert std.f64.abs(rep_exp.direct_dps * dur_exp - 3437.5) < 1e-6
+
+    // DW hits stack multiplicatively with Eviscerate charge_strikes (Boss, dw_hits_per_swing = 2.0):
+    // 200 * 9 * 2.0 * 1.20 = 4320.0.
+    let cfg_dw = make_eviscerate_cfg(.Boss, dur_boss)
+    cfg_dw.dw_hits_per_swing = 2.0
+    let rep_dw = simulate_timeline(cfg_dw, hit_eviscerate)
+    assert std.f64.abs(rep_dw.direct_dps * dur_boss - 4320.0) < 1e-6
+}

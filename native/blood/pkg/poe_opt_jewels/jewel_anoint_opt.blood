@@ -52,7 +52,7 @@ priv struct ScoredSocketCand {
     delta_val: f64,
     total_val: f64,
     cost_div: f64,
-    limit_mask: u64,
+    limit_mask: (u64, u64),
     gs_flag: i32,
     res_df: f64,
     res_dc: f64,
@@ -322,14 +322,30 @@ priv fn build_rare_jewel_candidates_for_socket(
 // Limit-3 cap, disconnected-node uniqueness, respec trim cap, res slack, and budget cap.
 // ---------------------------------------------------------------------------
 
-priv fn register_bit(mut reg: std.Map<str, u64>, tag: str) -> u64 {
+priv fn mask128_or(a: (u64, u64), b: (u64, u64)) -> (u64, u64) {
+    (a.0 | b.0, a.1 | b.1)
+}
+
+priv fn mask128_overlaps(a: (u64, u64), b: (u64, u64)) -> bool {
+    (a.0 & b.0) != 0u64 || (a.1 & b.1) != 0u64
+}
+
+priv fn register_bit(mut reg: std.Map<str, (u64, u64)>, tag: str) -> Option<(u64, u64)> {
     match reg.lookup_str(tag) {
-        .Some(b) => b,
+        .Some(b) => .Some(b),
         .None => {
             let idx = reg.len()
-            let b: u64 = if idx < 64u64 { 1u64 << idx } else { 0u64 }
-            reg.insert(tag.clone(), b)
-            b
+            if idx < 64u64 {
+                let b: (u64, u64) = (1u64 << idx, 0u64)
+                reg.insert(tag.clone(), b)
+                .Some(b)
+            } else if idx < 128u64 {
+                let b: (u64, u64) = (0u64, 1u64 << (idx - 64u64))
+                reg.insert(tag.clone(), b)
+                .Some(b)
+            } else {
+                .None
+            }
         }
     }
 }
@@ -375,7 +391,7 @@ priv fn mmkp_dfs(
     mut cur_indices: Vec<u64>,
     cur_val: f64,
     cur_cost: f64,
-    cur_mask: u64,
+    cur_mask: (u64, u64),
     cur_disc: i32,
     cur_gs: i32,
     cur_nf: f64,
@@ -417,7 +433,7 @@ priv fn mmkp_dfs(
     let grp = groups[depth]
     for ci in 0u64..grp.len() {
         let c = grp[ci]
-        if (cur_mask & c.limit_mask) != 0u64 { continue }
+        if mask128_overlaps(cur_mask, c.limit_mask) { continue }
         let next_disc = cur_disc + c.disc_nodes.len().to_i32()
         if next_disc > max_disc { continue }
         let next_gs = cur_gs + c.gs_flag
@@ -432,7 +448,7 @@ priv fn mmkp_dfs(
         cur_indices.push(ci)
         mmkp_dfs(
             depth + 1u64, groups, suffix_max, mut cur_indices,
-            cur_val + c.delta_val, next_cost, cur_mask | c.limit_mask,
+            cur_val + c.delta_val, next_cost, mask128_or(cur_mask, c.limit_mask),
             next_disc, next_gs, next_nf, next_nc, next_nl,
             cost_cap_opt, max_disc, max_nf, max_nc, max_nl,
             top_k, mut nodes_visited, node_limit, mut out,
@@ -476,7 +492,7 @@ priv fn solve_joint_jewel_assignment(
     let visited: u64 = 0u64
     mmkp_dfs(
         0u64, groups, suffix_max.view_of(), mut idxs,
-        0.0, 0.0, 0u64, 0i32, 0i32, 0.0, 0.0, 0.0,
+        0.0, 0.0, (0u64, 0u64), 0i32, 0i32, 0.0, 0.0, 0.0,
         cost_cap_opt, max_disc, max_nf, max_nc, max_nl,
         top_k, mut visited, node_limit, mut out,
     )
@@ -532,7 +548,7 @@ priv fn score_candidates_for_socket(
                         delta_val: tv - base_val,
                         total_val: tv,
                         cost_div: estimate_single_jewel_cost(ojw, ctx),
-                        limit_mask: 0u64,
+                        limit_mask: (0u64, 0u64),
                         gs_flag: if ojw.family() == "grand_spectrum" { 1i32 } else { 0i32 },
                         res_df: rd.0,
                         res_dc: rd.1,
@@ -562,7 +578,7 @@ priv fn score_candidates_for_socket(
             delta_val: tv - base_val,
             total_val: tv,
             cost_div: estimate_single_jewel_cost(rjw, ctx),
-            limit_mask: 0u64,
+            limit_mask: (0u64, 0u64),
             gs_flag: 0i32,
             res_df: rd.0,
             res_dc: rd.1,
@@ -599,7 +615,7 @@ priv fn score_candidates_for_socket(
                         delta_val: tv - base_val,
                         total_val: tv,
                         cost_div: estimate_single_jewel_cost(ujw, ctx),
-                        limit_mask: 0u64,
+                        limit_mask: (0u64, 0u64),
                         gs_flag: 0i32,
                         res_df: 0.0,
                         res_dc: 0.0,
@@ -628,7 +644,7 @@ priv fn score_candidates_for_socket(
                         delta_val: tv - base_val,
                         total_val: tv,
                         cost_div: estimate_single_jewel_cost(ujw, ctx),
-                        limit_mask: 0u64,
+                        limit_mask: (0u64, 0u64),
                         gs_flag: 0i32,
                         res_df: rd.0,
                         res_dc: rd.1,
@@ -655,7 +671,7 @@ priv fn score_candidates_for_socket(
                     delta_val: tv - base_val,
                     total_val: tv,
                     cost_div: estimate_single_jewel_cost(ujw, ctx),
-                    limit_mask: 0u64,
+                    limit_mask: (0u64, 0u64),
                     gs_flag: if ujw.family() == "grand_spectrum" { 1i32 } else { 0i32 },
                     res_df: rd.0,
                     res_dc: rd.1,
@@ -795,7 +811,7 @@ pub fn optimize_jewels(
 
     if use_joint {
         let shortlists = Vec.new<Vec<ScoredSocketCand>>()
-        let bit_reg = std.Map.new<str, u64>()
+        let bit_reg = std.Map.new<str, (u64, u64)>()
         let all_ok = true
         let gs_sap_socks = 0i32
 
@@ -878,19 +894,36 @@ pub fn optimize_jewels(
                     let kk = "${jewel_key(c.jewel)}|disc="
                     for dn in c.disc_nodes { kk = "${kk}${dn}," }
                     if seen_sk.insert(kk) {
-                        let mask: u64 = 0u64
+                        let mask: (u64, u64) = (0u64, 0u64)
+                        let mask_ok = true
                         if is_lim1 {
-                            mask = mask | register_bit(mut bit_reg, "fam:${fam}")
+                            match register_bit(mut bit_reg, "fam:${fam}") {
+                                .Some(b) => { mask = mask128_or(mask, b) }
+                                .None => { mask_ok = false }
+                            }
                         }
-                        if fam == "heroic_tragedy" || fam == "undying_hate" {
-                            mask = mask | register_bit(mut bit_reg, "limit:historic")
+                        if mask_ok && (fam == "heroic_tragedy" || fam == "undying_hate") {
+                            match register_bit(mut bit_reg, "limit:historic") {
+                                .Some(b) => { mask = mask128_or(mask, b) }
+                                .None => { mask_ok = false }
+                            }
                         }
-                        for dn in c.disc_nodes {
-                            mask = mask | register_bit(mut bit_reg, "disc:${dn}")
+                        if mask_ok {
+                            for dn in c.disc_nodes {
+                                match register_bit(mut bit_reg, "disc:${dn}") {
+                                    .Some(b) => { mask = mask128_or(mask, b) }
+                                    .None => {
+                                        mask_ok = false
+                                        break
+                                    }
+                                }
+                            }
                         }
-                        let copy_c = c.clone()
-                        copy_c.limit_mask = mask
-                        short_s.push(copy_c)
+                        if mask_ok {
+                            let copy_c = c.clone()
+                            copy_c.limit_mask = mask
+                            short_s.push(copy_c)
+                        }
                     }
                 }
             }
@@ -921,12 +954,27 @@ pub fn optimize_jewels(
                     if d2 > 4i32 { d2 } else { 4i32 }
                 }
             }
+            let cur_f: f64 = if cur_res.def_ws1.net_fire_res_pct < cur_res.def_ws2.net_fire_res_pct {
+                cur_res.def_ws1.net_fire_res_pct
+            } else {
+                cur_res.def_ws2.net_fire_res_pct
+            }
+            let cur_c: f64 = if cur_res.def_ws1.net_cold_res_pct < cur_res.def_ws2.net_cold_res_pct {
+                cur_res.def_ws1.net_cold_res_pct
+            } else {
+                cur_res.def_ws2.net_cold_res_pct
+            }
+            let cur_l: f64 = if cur_res.def_ws1.net_light_res_pct < cur_res.def_ws2.net_light_res_pct {
+                cur_res.def_ws1.net_light_res_pct
+            } else {
+                cur_res.def_ws2.net_light_res_pct
+            }
             let res_slack: f64 = if gs_sap_socks >= 3i32 { 36.0 } else if gs_sap_socks == 2i32 { 12.0 } else { 10.0 }
             let sols = solve_joint_jewel_assignment(
                 shortlists.view_of(), jewel_cost_cap, max_disc,
-                if ctx.stage.require_ele_res_cap { res_slack } else { 1e6 },
-                if ctx.stage.require_ele_res_cap { res_slack } else { 1e6 },
-                if ctx.stage.require_ele_res_cap { res_slack } else { 1e6 },
+                if ctx.stage.require_ele_res_cap { cur_f - 75.0 + res_slack } else { 1e6 },
+                if ctx.stage.require_ele_res_cap { cur_c - 75.0 + res_slack } else { 1e6 },
+                if ctx.stage.require_ele_res_cap { cur_l - 75.0 + res_slack } else { 1e6 },
                 12u64, 50000u64,
             )
 
@@ -1180,6 +1228,35 @@ priv fn anoint_prior_score(
     }
 }
 
+priv fn is_mana_flask_notable_stat(sid: u16) -> bool {
+    sid == sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_GAINED
+        || sid == sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S
+        || sid == sebbuild.poe_types.STAT_MANA_FLASK_GUARD_PCT
+        || sid == sebbuild.poe_types.STAT_FORTIFIED_FLASK_MOM_PCT
+        || sid == sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S
+}
+
+priv fn notable_has_mana_flask_stat(
+    raw_id: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+) -> bool {
+    match raw_to_idx.lookup(raw_id) {
+        .Some(idx) => {
+            if idx < 0i32 || idx >= csr.n { return false }
+            let sb = csr.stat_off[idx.to_u64()].to_u64()
+            let se = csr.stat_off[idx.to_u64() + 1u64].to_u64()
+            for si in sb..se {
+                if is_mana_flask_notable_stat(csr.stat_ids[si]) {
+                    return true
+                }
+            }
+            false
+        }
+        .None => false,
+    }
+}
+
 pub fn collect_anoint_candidates(
     state: sebbuild.poe_types.BuildState,
     ctx: JewelOptContext,
@@ -1224,7 +1301,7 @@ pub fn collect_anoint_candidates(
                 }
             }
         }
-        if has_cradle && sebbuild.poe_tree_data.contains_sub(sebbuild.poe_tree_data.to_lower_ascii(nm), "flask") {
+        if has_cradle && notable_has_mana_flask_stat(nid, ctx.csr, ctx.raw_to_idx) {
             continue
         }
         let cost = sebbuild.poe_economy.estimate_anoint_cost_div(ctx.econ_db, nm, ctx.stage.tier).div

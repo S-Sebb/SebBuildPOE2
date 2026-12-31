@@ -1336,6 +1336,8 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
             let best_st = clone_build_state(cur_st)
             let best_sim = clone_sim_result(cur_sim)
             let seen_c3 = Vec.new<u64>()
+            let min_iir_c3: f64 = stage.min_item_rarity
+            let cur_iir_ok_c3 = min_iir_c3 <= 0.0 || cur_sim.item_rarity_pct >= min_iir_c3 - RES_EPS
 
             for sol in sols {
                 if sol.value <= SCORE_EPS { continue }
@@ -1369,6 +1371,7 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
                 let r_c = eval_fn(cand)
                 evals = evals + 1i32
                 if cur_sim.legal && !r_c.legal { continue }
+                if cur_iir_ok_c3 && min_iir_c3 > 0.0 && r_c.item_rarity_pct < min_iir_c3 - RES_EPS { continue }
                 let sc_c: f64 = free_search_score(r_c, stage, cfg.ehp_bonus_weight, 0.0)
                 if sc_c > best_sc + SCORE_EPS {
                     best_found = true

@@ -777,3 +777,53 @@ test "compute_stage_objective_full matches W5-19 exact maa_sword Late and Chase 
     )
     assert std.f64.abs(chase_obj - 14.467753) < 1e-5
 }
+
+test "DefenseSummary populates net_fire/cold/light/chaos_res_pct" {
+    // Plain capped/uncapped resistances (including negative chaos res).
+    let ws = make_test_ws_stats(3000.0, 0.0, 0.0, 0.0, 0.0, 80.0, 62.0, -10.0, -60.0, 0u64)
+    let ds = compute_defense_for_ws(ws, 82i32, true)
+    assert std.f64.abs(ds.net_fire_res_pct - 75.0) < 1e-6
+    assert std.f64.abs(ds.net_cold_res_pct - 62.0) < 1e-6
+    assert std.f64.abs(ds.net_light_res_pct - (-10.0)) < 1e-6
+    assert std.f64.abs(ds.net_chaos_res_pct - (-60.0)) < 1e-6
+
+    // 100% life reserved + EB still populates net_*_res_pct accurately.
+    let ws_zero = make_test_ws_stats(0.0, 0.0, 0.0, 0.0, 0.0, 75.0, 45.0, 30.0, 15.0, sebbuild.poe_types.KF_ELDRITCH_BATTERY)
+    let ex_zero = DefenseExtras { life_reserved_pct: 100.0 }
+    let ds_zero = compute_defense_for_ws_with(ws_zero, 82i32, true, ex_zero)
+    assert std.f64.abs(ds_zero.net_fire_res_pct - 75.0) < 1e-6
+    assert std.f64.abs(ds_zero.net_cold_res_pct - 45.0) < 1e-6
+    assert std.f64.abs(ds_zero.net_light_res_pct - 30.0) < 1e-6
+    assert std.f64.abs(ds_zero.net_chaos_res_pct - 15.0) < 1e-6
+
+    // Layer B self-curse with overcap preserved on fire, un-overcapped cold/light/chaos shifted by -12.
+    let ws_oc = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 60.0, 50.0, 20.0, 0u64)
+    ws_oc.stats.set(sebbuild.poe_types.STAT_EX_RAW_FIRE_RES, 100.0)
+    ws_oc.stats.set(sebbuild.poe_types.STAT_EX_RAW_COLD_RES, 60.0)
+    ws_oc.stats.set(sebbuild.poe_types.STAT_EX_RAW_LIGHT_RES, 50.0)
+    let ex_curse = DefenseExtras { bare_pob: false, self_cursed: true }
+    let ds_curse = compute_defense_for_ws_with(ws_oc, 82i32, true, ex_curse)
+    assert std.f64.abs(ds_curse.net_fire_res_pct - 75.0) < 1e-6
+    assert std.f64.abs(ds_curse.net_cold_res_pct - 48.0) < 1e-6
+    assert std.f64.abs(ds_curse.net_light_res_pct - 38.0) < 1e-6
+    assert std.f64.abs(ds_curse.net_chaos_res_pct - 8.0) < 1e-6
+}
+
+test "W7-19 #11 additive dmg_taken_red_pct vs increased_damage_taken (no double-count)" {
+    let ws = make_test_ws_stats(3000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ex_inc = DefenseExtras {
+        bare_pob: true,
+        dmg_taken_inc_pct: 20.0,
+        dmg_taken_red_pct: 0.0,
+    }
+    let ex_add = DefenseExtras {
+        bare_pob: true,
+        dmg_taken_inc_pct: 20.0,
+        dmg_taken_red_pct: 8.0,
+    }
+    let ds_inc = compute_defense_for_ws_with(ws, 82i32, true, ex_inc)
+    let ds_add = compute_defense_for_ws_with(ws, 82i32, true, ex_add)
+    assert std.f64.abs((ds_add.total_ehp / ds_inc.total_ehp) - (1.20 / 1.12)) < 1e-6
+    assert std.f64.abs((ds_add.phys_max_hit / ds_inc.phys_max_hit) - (1.20 / 1.12)) < 1e-6
+    assert std.f64.abs((ds_add.fire_max_hit / ds_inc.fire_max_hit) - (1.20 / 1.12)) < 1e-6
+}

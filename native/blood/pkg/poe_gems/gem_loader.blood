@@ -1347,8 +1347,10 @@ fn make_supplemental_skill(
     let is_curse = has_type_norm(raw_types.view_of(), "appliescurse")
     let is_mark = has_type_norm(raw_types.view_of(), "mark")
     let is_herald = has_type_norm(raw_types.view_of(), "herald")
-    let is_channelled = has_type_norm(raw_types.view_of(), "channelled")
+    let is_channelled = has_type_norm(raw_types.view_of(), "channel") || has_type_norm(raw_types.view_of(), "channelled")
     let is_travel = has_type_norm(raw_types.view_of(), "travel")
+    let is_banner = has_type_norm(raw_types.view_of(), "banner")
+    let is_meta = has_type_norm(raw_types.view_of(), "meta")
     let spec = sebbuild.poe_types.SkillSpec {
         id: 0u16,
         name: name,
@@ -1378,6 +1380,9 @@ fn make_supplemental_skill(
         skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
         weapon_class_mask: 0u32,
         levels: build_synthetic_levels(min_lv, ms, md, mi, base_spirit),
+        is_banner: is_banner,
+        is_meta: is_meta,
+        clear_delivery: "aoe",
     }
     ParsedSkillFile {
         spec: spec,
@@ -1429,6 +1434,57 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
         ["Buff", "HasReservation", "Aura", "OngoingSkill", "Persistent", "AffectsPresence", "Chaos", "Duration", "AttackInPlace"],
     ))
     out
+}
+
+fn slice_before(s: str, marker: str) -> str {
+    let idx_opt: Option<u64> = try { .Some(s.find(marker)?) } catch { std.NotFound { .. } => .None }
+    match idx_opt {
+        .Some(idx) => s[0u64..idx].clone(),
+        .None => s.clone(),
+    }
+}
+
+fn slice_after(s: str, marker: str) -> Option<str> {
+    let idx_opt: Option<u64> = try { .Some(s.find(marker)?) } catch { std.NotFound { .. } => .None }
+    match idx_opt {
+        .Some(idx) => {
+            let start = idx + marker.len()
+            if start <= s.len() { .Some(s[start..s.len()].clone()) } else { .None }
+        },
+        .None => .None,
+    }
+}
+
+fn parse_pct_before_marker(s: str, marker: str) -> Option<f64> {
+    let idx_opt: Option<u64> = try { .Some(s.find(marker)?) } catch { std.NotFound { .. } => .None }
+    let .Some(idx) = idx_opt else { return .None }
+    let p = idx
+    while p > 0u64 && (s.byte(p - 1u64) == 32u8 || s.byte(p - 1u64) == 9u8) {
+        p = p - 1u64
+    }
+    let end = p
+    while p > 0u64 && (is_digit(s.byte(p - 1u64)) || s.byte(p - 1u64) == 46u8) {
+        p = p - 1u64
+    }
+    if p == end { return .None }
+    try { .Some(std.num.parse_f64(s[p..end])?) } catch { std.Malformed { .. } => .None }
+}
+
+fn has_cost_per_second(card_norm: str) -> bool {
+    let pos = 0u64
+    let n = card_norm.len()
+    while pos < n {
+        let idx = try { card_norm.find_from("cost:", pos)? } catch { std.NotFound { .. } => return false }
+        let after = idx + 5u64
+        let end = after + 48u64
+        if end > n { end = n }
+        let safe_end = card_norm.floor_char_boundary(end)
+        if std.text.contains(card_norm[after..safe_end], "mana per second") {
+            return true
+        }
+        pos = after
+    }
+    false
 }
 
 fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
@@ -1502,8 +1558,118 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
     let is_curse = has_type_norm(raw_types.view_of(), "appliescurse")
     let is_mark = has_type_norm(raw_types.view_of(), "mark")
     let is_herald = has_type_norm(raw_types.view_of(), "herald")
-    let is_channelled = has_type_norm(raw_types.view_of(), "channelled")
+    let is_channelled = has_type_norm(raw_types.view_of(), "channel") || has_type_norm(raw_types.view_of(), "channelled")
     let is_travel = has_type_norm(raw_types.view_of(), "travel")
+    let is_banner = has_type_norm(raw_types.view_of(), "banner")
+    let is_meta = has_type_norm(raw_types.view_of(), "meta")
+
+    // Priority-1 card sections matching src/sebbuild_poe2/unified/catalog.py:
+    // primary_card stops at "Additional Effects From Quality"; full_card stops at "Show hidden stats".
+    let full_card = slice_before(txt, "Show hidden stats")
+    let primary_card = slice_before(full_card, "Additional Effects From Quality")
+    let full_norm = sebbuild.poe_types.norm_key(full_card)
+    let primary_norm = sebbuild.poe_types.norm_key(primary_card)
+    let base_deals_no_damage = std.text.contains(primary_norm, "base deal no damage")
+        || std.text.contains(primary_norm, "display statset no hit damage")
+    let dw_search = if base_deals_no_damage { full_norm.clone() } else { primary_norm.clone() }
+
+    let dw_hits_per_swing: f64 = if std.text.contains(dw_search, "both weapons hit separately")
+        || std.text.contains(dw_search, "performs an additional main hand hit while dual wielding")
+    {
+        2.0
+    } else {
+        1.0
+    }
+
+    // Encode 3-strike DW combo patterns losslessly as base-10 digits (e.g. (2,1,2) -> 212, (1,2,2) -> 122, (2,1,1) -> 211).
+    let dw_combo_hits: i32 = if dw_hits_per_swing > 1.0 {
+        1i32
+    } else if std.text.contains(full_norm, "first attack hits separately with both weapons while dual wielding") {
+        match slice_after(full_norm, "final strike") {
+            .Some(fsec) => if std.text.contains(fsec, "both weapons hit separately while dual wielding") {
+                212i32
+            } else {
+                211i32
+            },
+            .None => 211i32,
+        }
+    } else if std.text.contains(full_norm, "second and third attack hit separately with both weapons while dual wielding") {
+        122i32
+    } else if std.text.contains(full_norm, "first and third attack hit separately with both weapons while dual wielding") {
+        212i32
+    } else {
+        1i32
+    }
+
+    // Dual-wield attack speed multiplier from primary card (e.g. Blade of Night/Vortex/Cobra Lash 1.3, Cyclone 0.65).
+    let dw_as_mult: f64 = match parse_pct_before_marker(primary_norm, "% more attack speed while dual wielding") {
+        .Some(pct) => 1.0 + pct / 100.0,
+        .None => match parse_pct_before_marker(primary_norm, "% less attack speed and both weapons hit separately") {
+            .Some(pct) => 1.0 - pct / 100.0,
+            .None => 1.0,
+        },
+    }
+
+    // Fixed skill attack time override (Worldcutter exact GGPK 2.666s vs rounded 2.67s card; Liberator's Chariot 0.50s).
+    let attack_time_override_s: f64 = if name == "Worldcutter" {
+        2.666
+    } else {
+        match find_first_range(primary_card, "Attack Time:", 4000u64) {
+            .Some((v, _)) => v,
+            .None => 0.0,
+        }
+    }
+
+    // Added attack time (Bloodied Blade +0.5s from card; Sand Scour +0.25s from act_str.lua:26844).
+    let additional_attack_time_s: f64 = if name == "Sand Scour" {
+        0.25
+    } else {
+        let aat_opt: Option<u64> = try { .Some(primary_norm.find("added attack time")?) } catch { std.NotFound { .. } => .None }
+        match aat_opt {
+            .Some(idx) => {
+                let p = idx + 17u64
+                let pn = primary_norm.len()
+                while p < pn && (primary_norm.byte(p) == 32u8 || primary_norm.byte(p) == 58u8 || primary_norm.byte(p) == 43u8) {
+                    p = p + 1u64
+                }
+                match scan_number(primary_norm, p) {
+                    .Some((v, _)) => v,
+                    .None => 0.0,
+                }
+            },
+            .None => 0.0,
+        }
+    }
+
+    // Staged channel parameters (Worldcutter.txt:53-55, act_str.lua:28240: max 3 stages, 150% more per additional stage).
+    let max_stages: i32 = if name == "Worldcutter" { 3i32 } else { 0i32 }
+    let more_per_stage: f64 = if name == "Worldcutter" { 1.5 } else { 0.0 }
+
+    let is_cost_per_second = has_cost_per_second(full_norm)
+    let moves_while_using = name == "Cyclone"
+
+    // First-principles clear delivery mode and pack multipliers (matching catalog.py:405,411,414-415,855).
+    let clear_delivery: str = if name == "Eviscerate" || name == "Infernal Step" {
+        "sequential_chain"
+    } else if name == "Shadow Assault" {
+        "dash_echo"
+    } else {
+        "aoe"
+    }
+    let chain_splash_mult: f64 = if name == "Eviscerate" {
+        1.25
+    } else if name == "Infernal Step" {
+        1.35
+    } else {
+        1.0
+    }
+    let base_pack_mult: f64 = if name == "Whirling Blades" {
+        3.0
+    } else if name == "Viper Strike" {
+        1.15
+    } else {
+        0.0
+    }
 
     let spec = sebbuild.poe_types.SkillSpec {
         id: 0u16,
@@ -1534,6 +1700,20 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
         skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
         weapon_class_mask: weapon_class_mask,
         levels: levels,
+        dw_hits_per_swing: dw_hits_per_swing,
+        dw_as_mult: dw_as_mult,
+        dw_combo_hits: dw_combo_hits,
+        attack_time_override_s: attack_time_override_s,
+        additional_attack_time_s: additional_attack_time_s,
+        max_stages: max_stages,
+        more_per_stage: more_per_stage,
+        is_cost_per_second: is_cost_per_second,
+        is_banner: is_banner,
+        is_meta: is_meta,
+        moves_while_using: moves_while_using,
+        clear_delivery: clear_delivery,
+        chain_splash_mult: chain_splash_mult,
+        base_pack_mult: base_pack_mult,
     }
     .Some(ParsedSkillFile { spec: spec, raw_skill_types: raw_types, raw_supported_by: sb })
 }

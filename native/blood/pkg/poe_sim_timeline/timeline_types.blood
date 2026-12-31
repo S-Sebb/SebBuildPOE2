@@ -1078,6 +1078,10 @@ pub struct TimelineConfig {
     pub itb_purple_per_stack: f64 = 0.105,
     pub ele_to_chaos_100: bool = false,
     pub threads_of_chaos_ele: u8 = 0u8,
+    // W8-04 parity fields (defaulted so existing struct literals stay 100% compatible)
+    pub eviscerate_charge_strikes: bool = false,
+    pub is_sequential_chain: bool = false,
+    pub moves_while_using: bool = false,
 }
 
 pub struct TimelineState {

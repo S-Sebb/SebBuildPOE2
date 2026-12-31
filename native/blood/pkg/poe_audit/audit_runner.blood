@@ -1455,18 +1455,74 @@ fn parse_single_build_doc(
     }
 }
 
-pub fn load_pillar4_build_docs(
+fn canonical_build_slot_key(inv_id: str, slot_x: i32) -> str {
+    let t = inv_id.trim()
+    if t == "Weapon1" {
+        if slot_x == 1i32 { "Weapon2" } else { "Weapon1" }
+    } else if t == "Offhand1" {
+        if slot_x == 1i32 { "Offhand2" } else { "Offhand1" }
+    } else if t == "Charm1" {
+        if slot_x == 1i32 { "Charm2" } else if slot_x == 2i32 { "Charm3" } else { "Charm1" }
+    } else if t == "Flask1" {
+        if slot_x == 1i32 { "ManaFlask1" } else { "LifeFlask1" }
+    } else {
+        t.clone()
+    }
+}
+
+fn invert_str_map(m: Map<str, str>) -> Map<str, str> {
+    let out = Map.new<str, str>()
+    for (k, v) in m.entries() {
+        if !v.is_empty() && !out.contains(v) {
+            out.insert(v.clone(), k.clone())
+        }
+    }
+    out
+}
+
+fn parse_single_build_doc_slots(
+    text: str,
+) -> Vec<(str, str)> fails { std.json.Bad } {
+    let out = Vec.new<(str, str)>()
+    let raw = std.bytes.of_str(text)
+    let c = std.json.Cursor.new(raw.view_of())
+    match c.opt_field("inventory_slots")? {
+        .Some(ia) => {
+            let it = ia
+            while true {
+                match it.next_elem()? {
+                    .Some(ie) => {
+                        let inv_id = ie.opt_str("inventory_id")? ?? ""
+                        let slot_x = ie.opt_i64("slot_x")? ?? 0i64
+                        let at = ie.opt_str("additional_text")? ?? ""
+                        if !inv_id.is_empty() && !at.is_empty() {
+                            let skey = canonical_build_slot_key(inv_id, slot_x.to_i32())
+                            out.push((skey, at))
+                        }
+                    },
+                    .None => break,
+                }
+            }
+        },
+        .None => {},
+    }
+    out
+}
+
+fn load_pillar4_build_docs_with_slots(
     stages_dir: str,
     stages: [sebbuild.poe_types.UnifiedStageResult],
     res: AuditResources,
     mut extra_findings: Vec<sebbuild.poe_types.AuditFinding>,
-) -> Vec<sebbuild.poe_audit_core.Pillar4BuildDoc> needs { std.sys.Fs } {
+) -> (Vec<sebbuild.poe_audit_core.Pillar4BuildDoc>, Map<i32, Vec<(str, str)>>, Set<i32>) needs { std.sys.Fs } {
     let docs = Vec.new<sebbuild.poe_audit_core.Pillar4BuildDoc>()
-    if !fs_exists_safe(stages_dir) { return docs }
+    let slots_by_stage = Map.new<i32, Vec<(str, str)>>()
+    let matched_stages = Set.new<i32>()
+    if !fs_exists_safe(stages_dir) { return (docs, slots_by_stage, matched_stages) }
     let entries = try {
         std.sys.Fs.list(stages_dir)?
     } catch {
-        std.sys.IoError { .. } => return docs,
+        std.sys.IoError { .. } => return (docs, slots_by_stage, matched_stages),
     }
     let files = Vec.new<str>()
     for e in entries {
@@ -1482,6 +1538,7 @@ pub fn load_pillar4_build_docs(
             .Some(sr) => (sr.stage_num, sr.stage_name.clone(), sr.state.skills.clone()),
             .None => continue,
         }
+        matched_stages.insert(snum)
         let full = std.path.join(stages_dir, fname)
         let text = try {
             std.sys.Fs.read_text(full)?
@@ -1520,10 +1577,31 @@ pub fn load_pillar4_build_docs(
             },
         }
         match doc_opt {
-            .Some(d) => docs.push(d),
+            .Some(d) => {
+                docs.push(d)
+                let sl_opt: Option<Vec<(str, str)>> = try {
+                    Option.Some(parse_single_build_doc_slots(text)?)
+                } catch {
+                    std.json.Bad { .. } => .None,
+                }
+                match sl_opt {
+                    .Some(sl) => slots_by_stage.insert(snum, sl),
+                    .None => {},
+                }
+            },
             .None => {},
         }
     }
+    (docs, slots_by_stage, matched_stages)
+}
+
+pub fn load_pillar4_build_docs(
+    stages_dir: str,
+    stages: [sebbuild.poe_types.UnifiedStageResult],
+    res: AuditResources,
+    mut extra_findings: Vec<sebbuild.poe_types.AuditFinding>,
+) -> Vec<sebbuild.poe_audit_core.Pillar4BuildDoc> needs { std.sys.Fs } {
+    let (docs, _slots, _matched) = load_pillar4_build_docs_with_slots(stages_dir, stages, res, mut extra_findings)
     docs
 }
 
@@ -3624,6 +3702,66 @@ fn build_stage_contexts(
     ctxs
 }
 
+fn audit_pillar_1_core_helpers(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    boots_ms_pct: f64,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let st = sr.state
+    let sname = sr.stage_name
+    let empty_extra: [str; 0] = []
+    sebbuild.poe_audit_core.check_jewel_loadout_rules(st, sname, 0i32, mut findings)
+    sebbuild.poe_audit_core.check_affix_family_collisions(st, sname, mut findings)
+    sebbuild.poe_audit_core.check_unobtainable_lineage_supports(st, sname, empty_extra, mut findings)
+    sebbuild.poe_audit_core.check_boots_missing_ms(st, sname, boots_ms_pct, mut findings)
+}
+
+fn build_doc_slot_tooltips_for_stage(
+    st: sebbuild.poe_types.BuildState,
+    raw_slots: [(str, str)],
+    en_to_zh_bases: Map<str, str>,
+    en_to_zh_uniques: Map<str, str>,
+    is_zh_tw: bool,
+) -> Vec<sebbuild.poe_audit_core.BuildDocSlotTooltip> {
+    let out = Vec.with_capacity<sebbuild.poe_audit_core.BuildDocSlotTooltip>(raw_slots.len())
+    for rs in raw_slots {
+        let (skey, tooltip) = rs
+        let loc_name = ""
+        if is_zh_tw {
+            for it in st.items {
+                if it.slot.as_str() == skey {
+                    let exp_tok = if it.rarity == .Unique { it.name } else { it.base_name }
+                    loc_name = if it.rarity == .Unique {
+                        en_to_zh_uniques.lookup(exp_tok) ?? ""
+                    } else {
+                        en_to_zh_bases.lookup(exp_tok) ?? ""
+                    }
+                    break
+                }
+            }
+        }
+        out.push(sebbuild.poe_audit_core.BuildDocSlotTooltip {
+            slot_key: skey.clone(),
+            tooltip: tooltip.clone(),
+            loc_name: loc_name,
+        })
+    }
+    out
+}
+
+fn pob2_dir_has_xml(pob2_dir: str) -> bool needs { std.sys.Fs } {
+    if !fs_exists_safe(pob2_dir) { return false }
+    let entries = try {
+        std.sys.Fs.list(pob2_dir)?
+    } catch {
+        std.sys.IoError { .. } => return false,
+    }
+    for e in entries {
+        if e.name.ends_with(".xml") { return true }
+    }
+    false
+}
+
 // ---------------------------------------------------------------------------
 // Public entry points
 // ---------------------------------------------------------------------------
@@ -3688,15 +3826,73 @@ pub fn audit_unified_results_dir_with_resources(
         }
     }
 
-    // 3. Load Pillar 4 .build JSON docs, validate pob_links.json & PoB2 XML
-    let docs = load_pillar4_build_docs(stages_dir, effective_results.stages.view_of(), res, mut extra_findings)
+    // 3. Load Pillar 4 .build JSON docs, validate pob_links.json, export structure & PoB2 XML
+    let (docs, doc_slots_by_stage, matched_stages) = load_pillar4_build_docs_with_slots(
+        stages_dir, effective_results.stages.view_of(), res, mut extra_findings,
+    )
     validate_pob_links_map(pob_links, pob_link_key, docs.view_of(), mut extra_findings)
     let (xml_stages, xml_root_opt) = load_pillar4_xml_stages_with_root(pob2_dir, mut extra_findings)
+    let xml_itemset_count = 0i32
+    let xml_skillset_count = 0i32
     match xml_root_opt {
         .Some(xml_root) => {
+            xml_itemset_count = match sebbuild.poe_pob_runner.elem_find_child(xml_root, "Items") {
+                .Some(it_el) => sebbuild.poe_pob_runner.elem_findall(it_el, "ItemSet").len().to_i32(),
+                .None => 0i32,
+            }
+            xml_skillset_count = match sebbuild.poe_pob_runner.elem_find_child(xml_root, "Skills") {
+                .Some(sk_el) => sebbuild.poe_pob_runner.elem_findall(sk_el, "SkillSet").len().to_i32(),
+                .None => 0i32,
+            }
             audit_pillar_4_xml_parity(effective_results.stages.view_of(), xml_root, mut extra_findings)
         },
         .None => {},
+    }
+
+    let export_dir_exists = fs_exists_safe(export_dir)
+    let stages_dir_exists = fs_exists_safe(stages_dir)
+    let pob_dir_exists = fs_exists_safe(pob2_dir)
+    let has_pob_xml = pob2_dir_has_xml(pob2_dir)
+    let missing_build_files = Vec.new<(str, str)>()
+    if stages_dir_exists {
+        for sr in effective_results.stages {
+            if !matched_stages.contains(sr.stage_num) {
+                missing_build_files.push((sr.stage_name.clone(), "${sr.stage_name}.build"))
+            }
+        }
+    }
+    sebbuild.poe_audit_core.check_export_structure(
+        sebbuild.poe_audit_core.ExportStructureSnapshot {
+            export_dir_exists: export_dir_exists,
+            stages_dir_exists: stages_dir_exists,
+            missing_build_files: missing_build_files,
+            pob_dir_exists: pob_dir_exists,
+            has_pob_xml: has_pob_xml,
+            expected_stage_count: effective_results.stages.len().to_i32(),
+            xml_itemset_count: xml_itemset_count,
+            xml_skillset_count: xml_skillset_count,
+        },
+        mut extra_findings,
+    )
+
+    let is_zh_tw = spec.export_locale == .ZhTw
+    let (en_to_zh_bases, en_to_zh_uniques) = if is_zh_tw {
+        (invert_str_map(res.zh_rev_bases), invert_str_map(res.zh_rev_uniques))
+    } else {
+        (Map.new<str, str>(), Map.new<str, str>())
+    }
+    for sr in effective_results.stages {
+        match doc_slots_by_stage.lookup(sr.stage_num) {
+            .Some(raw_slots) => {
+                let dslots = build_doc_slot_tooltips_for_stage(
+                    sr.state, raw_slots.view_of(), en_to_zh_bases, en_to_zh_uniques, is_zh_tw,
+                )
+                sebbuild.poe_audit_core.check_build_item_tooltips(
+                    sr.stage_name, sr.state.items.view_of(), dslots.view_of(), mut extra_findings,
+                )
+            },
+            .None => {},
+        }
     }
 
     // 4. Compute per-stage WS metrics & direct Pillar 1 extra checks (with class tree overrides)
@@ -3710,11 +3906,12 @@ pub fn audit_unified_results_dir_with_resources(
         let sr = effective_results.stages[i]
         let wm = compute_stage_ws_metrics(sr.state, sr.tier, sr.stage_num, res, ov_kind, ov_target)
         let sp_opt = sebbuild.poe_specs.find_stage_by_num(spec, sr.stage_num)
-        let assume_surr = match find_json_meta(json_metas.view_of(), sr.stage_num) {
-            .Some(jm) => jm.asc_assume_surrounded,
-            .None => false,
+        let (assume_surr, boots_ms_pct): (bool, f64) = match find_json_meta(json_metas.view_of(), sr.stage_num) {
+            .Some(jm) => (jm.asc_assume_surrounded, jm.boots_ms_pct),
+            .None => (false, 0.0),
         }
         audit_pillar_1_extra_items(sr, sp_opt, wm, assume_surr, res, mut extra_findings)
+        audit_pillar_1_core_helpers(sr, boots_ms_pct, mut extra_findings)
         ws_metrics_list.push(wm)
     }
 

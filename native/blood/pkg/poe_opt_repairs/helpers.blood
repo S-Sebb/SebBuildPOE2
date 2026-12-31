@@ -804,6 +804,87 @@ pub fn violation_category_mask(r: sebbuild.poe_types.SimResult, exclude_rarity: 
     mask
 }
 
+fn viol_is_known_category(vl: str) -> bool {
+    str_contains(vl, "ehp") ||
+    str_contains(vl, "resistance") || str_contains(vl, " res ") ||
+    str_contains(vl, "attribute") ||
+    str_contains(vl, "spirit") ||
+    str_contains(vl, "mana") ||
+    str_contains(vl, "drain") ||
+    str_contains(vl, "budget") || str_contains(vl, "unique spend") ||
+    str_contains(vl, "item rarity")
+}
+
+fn viol_template_norm(v: str) -> str {
+    let s = sebbuild.poe_types.norm_key(v)
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        let b = s.byte(i)
+        if b >= 48u8 && b <= 57u8 {
+            out.push_byte(35u8)
+            while i < n && s.byte(i) >= 48u8 && s.byte(i) <= 57u8 {
+                i = i + 1u64
+            }
+            if i + 1u64 < n && s.byte(i) == 46u8 && s.byte(i + 1u64) >= 48u8 && s.byte(i + 1u64) <= 57u8 {
+                i = i + 1u64
+                while i < n && s.byte(i) >= 48u8 && s.byte(i) <= 57u8 {
+                    i = i + 1u64
+                }
+            }
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? s
+}
+
+pub fn no_new_other_viols(
+    cand: sebbuild.poe_types.SimResult,
+    base: sebbuild.poe_types.SimResult,
+) -> bool {
+    for v in cand.legality_errors {
+        let vl = sebbuild.poe_types.norm_key(v)
+        if viol_is_known_category(vl) { continue }
+        let found = for bv in base.legality_errors {
+            let bvl = sebbuild.poe_types.norm_key(bv)
+            if !viol_is_known_category(bvl) && bvl == vl {
+                break true
+            }
+        } else { false }
+        if !found { return false }
+    }
+    true
+}
+
+pub fn non_matching_viols_subset(
+    cand: sebbuild.poe_types.SimResult,
+    base: sebbuild.poe_types.SimResult,
+    excluded_ci: str,
+) -> bool {
+    let exact_ok = for v in cand.legality_errors {
+        if str_contains_ci(v, excluded_ci) { continue }
+        let found = for bv in base.legality_errors {
+            if str_contains_ci(bv, excluded_ci) { continue }
+            if bv == v { break true }
+        } else { false }
+        if !found { break false }
+    } else { true }
+    if exact_ok { return true }
+    for v in cand.legality_errors {
+        if str_contains_ci(v, excluded_ci) { continue }
+        let ct = viol_template_norm(v)
+        let found = for bv in base.legality_errors {
+            if str_contains_ci(bv, excluded_ci) { continue }
+            if viol_template_norm(bv) == ct { break true }
+        } else { false }
+        if !found { return false }
+    }
+    true
+}
+
 pub fn is_only_res_or_attr_new_viols(
     cand: sebbuild.poe_types.SimResult,
     base: sebbuild.poe_types.SimResult,
@@ -881,22 +962,49 @@ pub fn violates_kalandra_ring_pair(items: [sebbuild.poe_types.LiteralItem]) -> b
     kt_count >= 2i32
 }
 
-pub fn state_has_giants_blood(st: sebbuild.poe_types.BuildState) -> bool {
-    for n in st.shared_nodes {
-        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { return true }
-    }
-    for n in st.disconnected_nodes {
-        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { return true }
-    }
+pub fn compute_allow_gb_ws_mask(st: sebbuild.poe_types.BuildState) -> u8 {
     for j in st.jewels {
         if j.kind == .FleshCrucible && str_eq_ci(j.keystone_name, "giant's blood") {
-            return true
+            return 7u8
         }
     }
     for it in st.items {
-        if str_eq_ci(it.name, "The Bringer of Rain") { return true }
+        if str_eq_ci(it.name, "The Bringer of Rain") { return 7u8 }
     }
-    false
+    for n in st.shared_nodes {
+        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { return 7u8 }
+    }
+    for n in st.disconnected_nodes {
+        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { return 7u8 }
+    }
+    let mask = 0u8
+    for n in st.ws1_nodes {
+        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { mask = mask | 1u8 }
+    }
+    for n in st.ws2_nodes {
+        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { mask = mask | 2u8 }
+    }
+    for n in st.ws3_nodes {
+        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { mask = mask | 4u8 }
+    }
+    mask
+}
+
+pub fn state_has_giants_blood(st: sebbuild.poe_types.BuildState) -> bool {
+    compute_allow_gb_ws_mask(st) != 0u8
+}
+
+fn remove_item_slot(
+    items: [sebbuild.poe_types.LiteralItem],
+    slot: sebbuild.poe_types.ItemSlot,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(items.len())
+    for it in items {
+        if it.slot != slot {
+            out.push(sebbuild.poe_gear_synth.clone_literal_item(it))
+        }
+    }
+    out
 }
 
 pub fn is_gb_allowed_2h_class(item_class: str) -> bool {
@@ -928,31 +1036,35 @@ pub fn apply_multi_slot_swap(
         return .None
     }
     // Enforce handedness / 2H + offhand legality for WS1/WS2/WS3.
-    let allow_gb = state_has_giants_blood(cand)
-    let ws_pairs: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.ItemSlot); 3] = [
-        (.Weapon1, .Offhand1),
-        (.Weapon2, .Offhand2),
-        (.Weapon3, .Offhand3),
+    let allow_gb_mask = compute_allow_gb_ws_mask(cand)
+    let ws_pairs: [(u8, sebbuild.poe_types.ItemSlot, sebbuild.poe_types.ItemSlot); 3] = [
+        (1u8, .Weapon1, .Offhand1),
+        (2u8, .Weapon2, .Offhand2),
+        (4u8, .Weapon3, .Offhand3),
     ]
     for wp in ws_pairs {
-        let o_opt = get_item_clone(cand.items.view_of(), wp.1)
+        let allow_gb = (allow_gb_mask & wp.0) != 0u8
+        let o_in_updates = for u in updates {
+            if u.0 == wp.2 { break true }
+        } else { false }
+        let o_opt = get_item_clone(cand.items.view_of(), wp.2)
         match o_opt {
             .None => {}
             .Some(oh_it) => {
                 let oh_cls = match item_db.find_base(oh_it.base_name) {
                     .Some(bid) => item_db.bases[bid.to_u64()].item_class,
-                    .None => sebbuild.poe_economy.item_class_from_slot(wp.1),
+                    .None => sebbuild.poe_economy.item_class_from_slot(wp.2),
                 }
                 let oh_is_2h = sebbuild.poe_items.is_two_hand_weapon_class(oh_cls)
-                if oh_is_2h && !(allow_gb && is_gb_allowed_2h_class(oh_cls)) {
+                if o_in_updates && oh_is_2h && !(allow_gb && is_gb_allowed_2h_class(oh_cls)) {
                     return .None
                 }
-                match get_item_clone(cand.items.view_of(), wp.0) {
+                match get_item_clone(cand.items.view_of(), wp.1) {
                     .None => {}
                     .Some(w_it) => {
                         let w_cls = match item_db.find_base(w_it.base_name) {
                             .Some(bid) => item_db.bases[bid.to_u64()].item_class,
-                            .None => sebbuild.poe_economy.item_class_from_slot(wp.0),
+                            .None => sebbuild.poe_economy.item_class_from_slot(wp.1),
                         }
                         let w_is_bow = sebbuild.poe_types.norm_key(w_cls) == "bows"
                         let o_is_quiv = sebbuild.poe_types.norm_key(oh_cls) == "quivers"
@@ -960,7 +1072,11 @@ pub fn apply_multi_slot_swap(
                             !((w_is_bow && o_is_quiv) || (allow_gb && is_gb_allowed_2h_class(w_cls)))
                         let bad_quiv = o_is_quiv && !w_is_bow
                         if bad_2h || bad_quiv {
-                            return .None
+                            if o_in_updates || is_slot_pinned(pinned_mask, wp.2) {
+                                return .None
+                            }
+                            let filtered = remove_item_slot(cand.items.view_of(), wp.2)
+                            cand.items = filtered
                         }
                     }
                 }

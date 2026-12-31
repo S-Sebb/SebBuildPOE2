@@ -408,6 +408,9 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     let more_duration: f64 = 1.0
     let inc_as: f64 = 0.0
     let inc_aoe: f64 = 0.0
+    let banner_glory_mult: f64 = 1.0
+    let remnant_extra_chance: f64 = 0.0
+    let invert_enemy_ele_res: bool = false
     let mech = SupportMechParams { cooldown_s: cooldown_s }
     let has_sim_typed = false
     let flags: u64 = 0u64
@@ -620,6 +623,17 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "remnant_effect_+%" {
             mech.remnant_effect_inc = mech.remnant_effect_inc + val / 100.0
             has_sim_typed = true
+        } else if key == "support_glory_required_+%_final" {
+            banner_glory_mult = mul_pct(banner_glory_mult, val)
+            has_sim_typed = true
+        } else if key == "chance_%_to_create_additional_remnant" {
+            remnant_extra_chance = remnant_extra_chance + val / 100.0
+            has_sim_typed = true
+        } else if key == "empowered_skills_treat_enemy_resistances_as_negated_on_elemental_damage_hit_%_chance" {
+            if val > 0.0 {
+                invert_enemy_ele_res = true
+                has_sim_typed = true
+            }
         } else if key == "support_combo_finisher_required_number_of_combo_stacks" {
             let v = sebbuild.poe_types.lua_round(val).to_i32()
             if v > mech.combo_cost { mech.combo_cost = v }
@@ -1037,6 +1051,9 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         close_combat_max_more: round6(mech.close_combat_max_more),
         hit_and_run_more_speed: round6(mech.hit_and_run_more_speed),
         crescendo_non_final_inc_as: round6(mech.crescendo_non_final_inc_as),
+        banner_glory_mult: round6(banner_glory_mult),
+        remnant_extra_chance: round6(remnant_extra_chance),
+        invert_enemy_ele_res: invert_enemy_ele_res,
     }
 
     RawCompiledSupport {

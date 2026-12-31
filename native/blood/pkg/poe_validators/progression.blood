@@ -109,7 +109,10 @@ pub fn measure_stage_respec(
         sebbuild.poe_types.BitSet88.or_with(diff_2, diff_3),
     )
 
-    let combined = sebbuild.poe_types.BitSet88.or_with(removed_bs, changed_ws)
+    let combined = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.or_with(removed_bs, changed_ws),
+        asc_removed_bs,
+    )
     let flips = 0i32
     for pair in next_travel {
         let nid = pair.0
@@ -120,6 +123,7 @@ pub fn measure_stage_respec(
         match lookup_travel_attr(prev_travel, nid) {
             .Some(prev_a) => {
                 if prev_a != pair.1 {
+                    sebbuild.poe_types.BitSet88.set(mut combined, idx)
                     flips = flips + 1i32
                 }
             }
@@ -130,10 +134,11 @@ pub fn measure_stage_respec(
     let removed_cnt = sebbuild.poe_types.BitSet88.count(removed_bs).to_i32()
     let ws_cnt = sebbuild.poe_types.BitSet88.count(changed_ws).to_i32()
     let asc_rem = sebbuild.poe_types.BitSet88.count(asc_removed_bs).to_i32()
+    let respec_cnt = sebbuild.poe_types.BitSet88.count(combined).to_i32()
     RespecReport {
         removed_count: removed_cnt,
         travel_flip_count: flips,
-        respec_points: removed_cnt + ws_cnt + flips,
+        respec_points: respec_cnt,
         asc_removed_count: asc_rem,
         ws_transfer_count: ws_cnt,
     }
@@ -232,6 +237,9 @@ pub fn unmet_unlock_constraints_csr(
 // ---------------------------------------------------------------------------
 // 3. Stage Progression & Weapon-Set Split Validation
 // ---------------------------------------------------------------------------
+
+// Raw PoE2 1.0 passive node ID for Unwavering Stance (halves Sprint Movement Speed bonus).
+const BANNED_PLAYFEEL_UNWAVERING_STANCE_RAW_ID: i32 = 14540i32
 
 pub struct StageTreeSnapshot {
     pub stage: str,
@@ -394,6 +402,19 @@ pub fn validate_stage_progression(
                 sb_s(mut b, ": passive tree is disconnected from class root")
                 errors.push(sb_finish(b))
             }
+            let has_banned_us = for i in 0u64..csr.raw_ids.len() {
+                if csr.raw_ids[i] == BANNED_PLAYFEEL_UNWAVERING_STANCE_RAW_ID && sebbuild.poe_types.BitSet88.has(snap.allocated, i) {
+                    break true
+                }
+            } else {
+                false
+            }
+            if has_banned_us {
+                let b = sb_new()
+                sb_s(mut b, snap.stage)
+                sb_s(mut b, ": banned play-feel keystone(s) allocated: Unwavering Stance (halves Sprint Movement Speed bonus)")
+                errors.push(sb_finish(b))
+            }
             let unmet = unmet_unlock_constraints_csr(csr, snap.allocated)
             if unmet.len() > 0u64 {
                 let b = sb_new()
@@ -457,6 +478,8 @@ pub fn validate_stage_progression(
                             sb_s(mut b, " respec points (")
                             sb_i32(mut b, rep.removed_count)
                             sb_s(mut b, " removed + ")
+                            sb_i32(mut b, rep.asc_removed_count)
+                            sb_s(mut b, " asc + ")
                             sb_i32(mut b, rep.ws_transfer_count)
                             sb_s(mut b, " ws + ")
                             sb_i32(mut b, rep.travel_flip_count)

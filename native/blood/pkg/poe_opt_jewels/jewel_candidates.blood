@@ -2181,9 +2181,14 @@ priv fn build_hotw_jewel(
     keys: HotwModKeys,
     roll_q: f64,
 ) -> Option<sebbuild.poe_jewels.Jewel> {
-    let f1 = sebbuild.poe_jewels.hotw_mod_family(keys.pk1)
-    let f2 = sebbuild.poe_jewels.hotw_mod_family(keys.pk2)
-    if f1 != "" && f1 == f2 { return .None }
+    let fp1 = sebbuild.poe_jewels.hotw_mod_family(keys.pk1)
+    let fp2 = sebbuild.poe_jewels.hotw_mod_family(keys.pk2)
+    let fs1 = sebbuild.poe_jewels.hotw_mod_family(keys.sk1)
+    let fs2 = sebbuild.poe_jewels.hotw_mod_family(keys.sk2)
+    if keys.pk1 == keys.pk2 || keys.sk1 == keys.sk2 { return .None }
+    if fp1 != "" && (fp1 == fp2 || fp1 == fs1 || fp1 == fs2) { return .None }
+    if fp2 != "" && (fp2 == fs1 || fp2 == fs2) { return .None }
+    if fs1 != "" && fs1 == fs2 { return .None }
     match (
         sebbuild.poe_jewels.hotw_prefix_spec(keys.pk1),
         sebbuild.poe_jewels.hotw_prefix_spec(keys.pk2),
@@ -2531,6 +2536,7 @@ pub fn build_unique_jewel_candidates(
                 )
                 let uh_leaders: [str; 5] = ["Amanamu", "Kulemak", "Kurgal", "Tecrod", "Ulaman"]
                 let uh_n = if uh_hits.len() == 0u64 { 1u64 } else if uh_hits.len() < emit_seeds { uh_hits.len() } else { emit_seeds }
+                let allow_kingslayer = tier == .Chase && trib_est >= 100i32
                 for li in 0u64..5u64 {
                     for si in 0u64..uh_n {
                         let seed_v = if uh_hits.len() > 0u64 { uh_hits[si].0 } else { 1000i32 }
@@ -2543,6 +2549,19 @@ pub fn build_unique_jewel_candidates(
                         if !seen.contains(kk) && is_valid_unique_cand(uhj, used_fams, geom, td_opt, affinities_opt) {
                             seen.insert(kk)
                             out_j.push(uhj)
+                        }
+                        if allow_kingslayer {
+                            let uhj_ks: sebbuild.poe_jewels.Jewel = .UndyingHate(sebbuild.poe_jewels.UndyingHateJewel {
+                                leader: uh_leaders[li].clone(),
+                                seed: seed_v,
+                                socket_nid: socket_nid,
+                                override_names: ["Kingslayer"],
+                            })
+                            let kk_ks = jewel_key(uhj_ks)
+                            if !seen.contains(kk_ks) && is_valid_unique_cand(uhj_ks, used_fams, geom, td_opt, affinities_opt) {
+                                seen.insert(kk_ks)
+                                out_j.push(uhj_ks)
+                            }
                         }
                     }
                 }

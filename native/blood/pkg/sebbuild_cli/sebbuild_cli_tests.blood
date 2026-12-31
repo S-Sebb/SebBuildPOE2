@@ -395,3 +395,65 @@ test "consistent JSON schema helpers for audit and optimize outcomes" {
     assert resolve_target_results_path(spec, "/tmp/out", .Some("/tmp/r/out.json"), false) == "/tmp/r/out.json"
     assert resolve_target_results_path(spec, "/tmp/out", .Some("/tmp/r/out.json"), true) == "/tmp/r/chayula_dagger_out.json"
 }
+
+test "build_optimize_options wires stage_filters and results_json_override" {
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+
+    // Single stage + custom results_json -> stage_filter set, stage_filters empty, exact override
+    let p_single = parse_cli(make_args([
+        "unified", "chayula_dagger", "--fast", "--no-upload", "--skip-pob-ehp",
+        "--out-dir", "/tmp/out", "--stage", "9", "--results-json", "/tmp/r/out.json",
+    ]).view_of())?
+    match p_single.command {
+        .Unified { args: ua } => {
+            let opts = build_optimize_options(.Some(spec.clone()), ua, [9i32], 1u64, false, false, .Some("/tmp/out"))
+            assert opts.stage_filter == .Some(9i32)
+            assert opts.stage_filters.is_empty()
+            assert opts.results_json_override == "/tmp/r/out.json"
+            assert opts.no_upload
+            assert opts.fast
+            assert opts.skip_pob_ehp
+        },
+        _ => assert false,
+    }
+
+    // Multi-stage + multi-target + custom results_json -> stage_filters populated, prefixed override
+    let p_multi = parse_cli(make_args([
+        "unified", "all", "--fast", "--no-upload",
+        "--out-dir", "/tmp/out", "--stages", "9,1", "--results-json", "/tmp/r/out.json",
+    ]).view_of())?
+    match p_multi.command {
+        .Unified { args: ua } => {
+            let nums = resolve_stage_numbers(ua.target, ua.stage_tokens.view_of())
+            match nums {
+                .Ok(sn) => {
+                    let opts = build_optimize_options(.Some(spec.clone()), ua, sn.view_of(), 2u64, true, true, .Some("/tmp/out/chayula_dagger"))
+                    assert opts.stage_filter is .None
+                    assert opts.stage_filters.len() == 2u64
+                    assert opts.stage_filters[0] == 1i32
+                    assert opts.stage_filters[1] == 9i32
+                    assert opts.results_json_override == "/tmp/r/chayula_dagger_out.json"
+                    assert opts.no_upload
+                    assert opts.progress_verbose
+                    assert opts.threads == 2u64
+                },
+                .Err(_) => assert false,
+            }
+        },
+        _ => assert false,
+    }
+
+    // No stages + no results_json -> both empty
+    let p_all = parse_cli(make_args([
+        "unified", "chayula_dagger", "--fast", "--no-upload", "--out-dir", "/tmp/out",
+    ]).view_of())?
+    match p_all.command {
+        .Unified { args: ua } => {
+            let opts = build_optimize_options(.Some(spec.clone()), ua, [], 1u64, false, false, .Some("/tmp/out"))
+            assert opts.stage_filter is .None
+            assert opts.stage_filters.is_empty()
+            assert opts.results_json_override == ""
+        },
+        _ => assert false,
+    }
+}

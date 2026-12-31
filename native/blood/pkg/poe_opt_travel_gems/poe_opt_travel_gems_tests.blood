@@ -903,3 +903,146 @@ test "repair_stage_attributes skips tattoo swap when only soft margin is thin an
     assert hard_res.eval.legal
     assert hard_res.state.campaign_choices.tattoo_ngamahu == .Attr
 }
+
+// ---------------------------------------------------------------------------
+// 7. W7-16 regression tests
+// ---------------------------------------------------------------------------
+
+test "calc_global_support_reqs_for_ws sums duplicate support occurrences without deduplicating" {
+    let db = make_test_gem_db()
+    // RedSup1 (id 0, req_str=5) socketed on two separate enabled skills, plus BlueSup1 (id 3, req_int=5) twice.
+    let skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "StrSlam",
+            skill_id: 0u16,
+            gem_lv: 10i32,
+            quality: 0i32,
+            supports: ["RedSup1", "BlueSup1"],
+            support_ids: [0u16, 3u16],
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "boss",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "DexShot",
+            skill_id: 1u16,
+            gem_lv: 10i32,
+            quality: 0i32,
+            supports: ["RedSup1", "BlueSup1"],
+            support_ids: [0u16, 3u16],
+            enabled: true,
+            weapon_sets_mask: 1u8,
+            role: "clear",
+        },
+        // Disabled skill must be ignored.
+        sebbuild.poe_types.EquippedSkill {
+            name: "IntSpark",
+            skill_id: 2u16,
+            gem_lv: 10i32,
+            quality: 0i32,
+            supports: ["RedSup1"],
+            support_ids: [0u16],
+            enabled: false,
+            weapon_sets_mask: 3u8,
+            role: "buff",
+        },
+    ]
+    let (all_s, all_d, all_i) = calc_global_support_reqs_for_ws(db, skills, 0u8)
+    assert all_s == 10i32
+    assert all_d == 0i32
+    assert all_i == 10i32
+
+    let (ws1_s, ws1_d, ws1_i) = calc_global_support_reqs_for_ws(db, skills, 1u8)
+    assert ws1_s == 10i32
+    assert ws1_d == 0i32
+    assert ws1_i == 10i32
+
+    let (ws2_s, ws2_d, ws2_i) = calc_global_support_reqs_for_ws(db, skills, 2u8)
+    assert ws2_s == 5i32
+    assert ws2_d == 0i32
+    assert ws2_i == 5i32
+}
+
+test "apply_attr_suffix_preserving_prefixes preserves implicit and augment attributes" {
+    let stage = make_stage(8i32, "Mid", .Mid, 82i32, .None)
+    // Item has +12 STR implicit/augment, +8 DEX implicit, and +15 STR explicit suffix.
+    // global_stats merges STR as 27.0 (12.0 implicit + 15.0 suffix).
+    let base_item = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Rare,
+        name: "Heavy Belt",
+        base_name: "Heavy Belt",
+        affixes: [
+            sebbuild.poe_types.ValidatedAffix {
+                table: "Belt", mod_name: "of the Brute", is_prefix: false, level: 50i32,
+                families: ["Strength"], values: [15.0],
+                text: "+15 to Strength", affix_tier: 5i32,
+                stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 15.0 }],
+            },
+        ],
+        global_stats: [
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 27.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEX, val: 8.0 },
+        ],
+    }
+    let req = RareAttrSuffixRequest {
+        slot: .Belt,
+        base_item: base_item,
+        stage: stage,
+        suffix_tags: ["int"],
+        max_attr_suffix_points: 10i32,
+        preserve_es_prefix: false,
+    }
+    let out = match apply_attr_suffix_preserving_prefixes(req) {
+        .Some(it) => it,
+        .None => { assert false; return },
+    }
+    let tot_s = 0.0
+    let tot_d = 0.0
+    let tot_i = 0.0
+    for sd in out.global_stats {
+        if sd.id == sebbuild.poe_types.STAT_STR { tot_s = tot_s + sd.val }
+        if sd.id == sebbuild.poe_types.STAT_DEX { tot_d = tot_d + sd.val }
+        if sd.id == sebbuild.poe_types.STAT_INT { tot_i = tot_i + sd.val }
+    }
+    assert std.f64.abs(tot_s - 12.0) < 1e-6
+    assert std.f64.abs(tot_d - 8.0) < 1e-6
+    assert std.f64.abs(tot_i - 10.0) < 1e-6
+}
+
+test "plan_travel_map_compute progression fallback does not add margin when axis req is zero" {
+    let db = make_test_gem_db()
+    let stage = make_stage(7i32, "Early", .Early, 75i32, .None)
+    let shared_nodes = [
+        TravelNodeOwner { nid: 1i32, ws_mask: 3u8 },
+        TravelNodeOwner { nid: 2i32, ws_mask: 3u8 },
+    ]
+    // req_str = 20 (with eff_m = 20 -> 40, fixed = 10 -> deficit 30).
+    // req_dex = 0, req_int = 0: must stay 0 (NOT eff_m = 20!), so zero nodes go to Dex/Int.
+    let shared_affs = [
+        WsAttrAffine {
+            ws: 1u8, raw_fixed_str: 10.0, raw_fixed_dex: 5.0, raw_fixed_int: 5.0,
+            eq_req_str: 20i32, eq_req_dex: 0i32, eq_req_int: 0i32,
+        },
+        WsAttrAffine {
+            ws: 2u8, raw_fixed_str: 10.0, raw_fixed_dex: 5.0, raw_fixed_int: 5.0,
+            eq_req_str: 20i32, eq_req_dex: 0i32, eq_req_int: 0i32,
+        },
+    ]
+    let input = TravelPlanInput {
+        stage: stage,
+        allowed_weapon_classes: Vec.new<str>(),
+        travel_nodes: shared_nodes.to_vec(),
+        ws_affines: shared_affs.to_vec(),
+        skills: Vec.new<sebbuild.poe_types.EquippedSkill>(),
+        prev_travel_map: Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
+        lock_prev_travel: false,
+        max_travel_flips: .None,
+        attr_safety_margin: 20i32,
+        use_progression_planner: true,
+    }
+    let out = plan_travel_map_compute(db, input)
+    assert count_attr(out.view_of(), .Dex) == 0i32
+    assert count_attr(out.view_of(), .Int) == 0i32
+    assert count_attr(out.view_of(), .Str) == 2i32
+}

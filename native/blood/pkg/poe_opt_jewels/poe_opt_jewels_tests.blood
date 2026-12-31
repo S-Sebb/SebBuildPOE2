@@ -733,3 +733,360 @@ test "optimize_anoint sweeps anointables, deduplicates tree, and respects cannot
     assert res_camp.2 == 1u64
     assert res_camp.0.items[0].anoint_node == 0i32
 } }
+
+test "W8-07: register_bit uses 128-bit mask and fails closed at >= 128" {
+    let reg = std.Map.new<str, (u64, u64)>()
+    for i in 0u64..64u64 {
+        let b = register_bit(mut reg, "lo:${i}")
+        match b {
+            .Some(m) => {
+                assert m.0 == (1u64 << i)
+                assert m.1 == 0u64
+            }
+            .None => assert false,
+        }
+    }
+    for i in 0u64..64u64 {
+        let b = register_bit(mut reg, "hi:${i}")
+        match b {
+            .Some(m) => {
+                assert m.0 == 0u64
+                assert m.1 == (1u64 << i)
+            }
+            .None => assert false,
+        }
+    }
+    assert reg.len() == 128u64
+
+    // Existing tags in both low and high words still return exact same bit.
+    match register_bit(mut reg, "lo:5") {
+        .Some(m) => { assert m.0 == (1u64 << 5u64) && m.1 == 0u64 }
+        .None => assert false,
+    }
+    match register_bit(mut reg, "hi:63") {
+        .Some(m) => { assert m.0 == 0u64 && m.1 == (1u64 << 63u64) }
+        .None => assert false,
+    }
+    assert reg.len() == 128u64
+
+    // Overflow beyond 128 bits must fail closed (None) without inserting.
+    assert register_bit(mut reg, "overflow:128").is_none()
+    assert reg.len() == 128u64
+
+    // High-word collision must be blocked in solve_joint_jewel_assignment.
+    let hi_bit: (u64, u64) = (0u64, 1u64 << 10u64)
+    let jw_a: sebbuild.poe_jewels.Jewel = .GrandSpectrum(sebbuild.poe_jewels.GrandSpectrumJewel {
+        variant: "ruby",
+        socket_nid: 100i32,
+    })
+    let jw_b: sebbuild.poe_jewels.Jewel = .GrandSpectrum(sebbuild.poe_jewels.GrandSpectrumJewel {
+        variant: "emerald",
+        socket_nid: 200i32,
+    })
+    let sr = make_sim_result(1.0, true)
+    let st = make_base_state([], .None)
+    let g1 = Vec.new<ScoredSocketCand>()
+    g1.push(ScoredSocketCand {
+        jewel: jw_a.clone(), disc_nodes: Vec.new<i32>(),
+        delta_val: 10.0, total_val: 11.0, cost_div: 1.0,
+        limit_mask: hi_bit, gs_flag: 0i32, res_df: 0.0, res_dc: 0.0, res_dl: 0.0,
+        sim_res: sr.clone(), state: clone_build_state(st),
+    })
+    g1.push(ScoredSocketCand {
+        jewel: jw_b.clone(), disc_nodes: Vec.new<i32>(),
+        delta_val: 2.0, total_val: 3.0, cost_div: 1.0,
+        limit_mask: (0u64, 0u64), gs_flag: 0i32, res_df: 0.0, res_dc: 0.0, res_dl: 0.0,
+        sim_res: sr.clone(), state: clone_build_state(st),
+    })
+    let g2 = Vec.new<ScoredSocketCand>()
+    g2.push(ScoredSocketCand {
+        jewel: jw_a.clone(), disc_nodes: Vec.new<i32>(),
+        delta_val: 10.0, total_val: 11.0, cost_div: 1.0,
+        limit_mask: hi_bit, gs_flag: 0i32, res_df: 0.0, res_dc: 0.0, res_dl: 0.0,
+        sim_res: sr.clone(), state: clone_build_state(st),
+    })
+    g2.push(ScoredSocketCand {
+        jewel: jw_b.clone(), disc_nodes: Vec.new<i32>(),
+        delta_val: 3.0, total_val: 4.0, cost_div: 1.0,
+        limit_mask: (0u64, 0u64), gs_flag: 0i32, res_df: 0.0, res_dc: 0.0, res_dl: 0.0,
+        sim_res: sr.clone(), state: clone_build_state(st),
+    })
+    let groups = Vec.new<Vec<ScoredSocketCand>>()
+    groups.push(g1)
+    groups.push(g2)
+    let sols = solve_joint_jewel_assignment(groups.view_of(), .None, 4i32, 1e6, 1e6, 1e6, 4u64, 1000u64)
+    assert sols.len() > 0u64
+    // Must pick (0, 1) or (1, 0), never (0, 0) which collides on hi_bit.
+    assert !(sols[0].indices[0] == 0u64 && sols[0].indices[1] == 0u64)
+    assert sols[0].indices[0] == 0u64 && sols[0].indices[1] == 1u64
+}
+
+test "W8-07: joint MMKP resistance cap uses min(ws1, ws2) overcap margin" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Duelist")
+
+    let sock1 = 26725i32
+    let sock2 = 0i32
+    for s in g.non_sinister_socket_raw_ids {
+        if s != sock1 {
+            sock2 = s
+            break
+        }
+    }
+    assert sock2 > 0i32
+    let p1 = bfs_path_to_node(bundle.csr, bundle.raw_id_to_idx, root_raw, sock1)
+    let p2 = bfs_path_to_node(bundle.csr, bundle.raw_id_to_idx, root_raw, sock2)
+    let sh_set = std.Set.new<i32>()
+    let shared = Vec.new<i32>()
+    for n in p1 { if sh_set.insert(n) { shared.push(n) } }
+    for n in p2 { if sh_set.insert(n) { shared.push(n) } }
+
+    let st = make_base_state(shared, .None)
+    let stage = make_stage(.Late, .Some(500.0))
+    stage.require_ele_res_cap = true
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(1i32)
+    let ctx = make_test_ctx(stage, cfg, g, bundle.csr, bundle.raw_id_to_idx, root_raw, .None, shared.len().to_i32() + 4i32)
+    ctx.node_weights = .Some(node_weights_fallback(bundle.csr))
+    ctx.joint_assign = 1i32
+
+    // With min(ws1, ws2) ele res at 55% (20% under 75% cap), margin = 55 - 75 + res_slack (< 0 unless >= 3 sapphire GS).
+    // Joint MMKP must prune all zero-res-gain pairs and exit via fallback (not claim joint_solved = true).
+    let res_under = optimize_jewels(st, ctx, { s: sebbuild.poe_types.BuildState =>
+        let r = make_sim_result(1.0 + s.jewels.len().to_f64(), true)
+        r.def_ws1.net_fire_res_pct = 90.0
+        r.def_ws1.net_cold_res_pct = 90.0
+        r.def_ws1.net_light_res_pct = 90.0
+        r.def_ws2.net_fire_res_pct = 55.0
+        r.def_ws2.net_cold_res_pct = 90.0
+        r.def_ws2.net_light_res_pct = 90.0
+        r
+    })
+    assert !res_under.2.joint_solved
+    assert res_under.2.used_fallback
+
+    // With min(ws1, ws2) ele res at 95% (20% over 75% cap), margin = 95 - 75 + res_slack >= 30.0.
+    // Joint MMKP must solve normally even when both sockets carry resistance-penalty uniques.
+    let res_over = optimize_jewels(st, ctx, { s: sebbuild.poe_types.BuildState =>
+        let r = make_sim_result(1.0 + s.jewels.len().to_f64(), true)
+        r.def_ws1.net_fire_res_pct = 95.0
+        r.def_ws1.net_cold_res_pct = 95.0
+        r.def_ws1.net_light_res_pct = 95.0
+        r.def_ws2.net_fire_res_pct = 95.0
+        r.def_ws2.net_cold_res_pct = 95.0
+        r.def_ws2.net_light_res_pct = 95.0
+        r
+    })
+    assert res_over.2.joint_solved
+} }
+
+test "W8-07: Cradle of Blood anoint filter uses mana-flask stats instead of notable name" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Duelist")
+
+    let st_no_cradle = make_base_state([], .Some(make_amulet(0i32, "", [])))
+    let st_cradle = make_base_state([], .Some(make_amulet(0i32, "", [])))
+    st_cradle.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .ManaFlask1,
+        rarity: .Unique,
+        name: "Cradle of Blood",
+        base_name: "Anemic Flask",
+    })
+
+    // Rename a non-mana-flask notable to include "Flask" to prove name-only matching is gone.
+    let all_anoint = g.mask_to_raw_ids(g.anointable_notable_mask)
+    let fake_flask_nid = 0i32
+    let csr_mod = bundle.csr.clone()
+    for nid in all_anoint {
+        if nid != 46972i32 && nid != 46224i32 && nid != 29875i32 && !notable_has_mana_flask_stat(nid, csr_mod, bundle.raw_id_to_idx) {
+            match bundle.raw_id_to_idx.lookup(nid) {
+                .Some(idx) => {
+                    csr_mod.names[idx.to_u64()] = "Iron Flask Mastery"
+                    fake_flask_nid = nid
+                    break
+                }
+                .None => {}
+            }
+        }
+    }
+    assert fake_flask_nid > 0i32
+
+    let stage = make_stage(.Late, .None)
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(1i32)
+    let ctx = make_test_ctx(stage, cfg, g, csr_mod, bundle.raw_id_to_idx, root_raw, .None, 110i32)
+
+    let cands_no = collect_anoint_candidates(st_no_cradle, ctx)
+    let saw_46972_no = false
+    let saw_46224_no = false
+    let saw_29875_no = false
+    for c in cands_no {
+        if c.raw_id == 46972i32 { saw_46972_no = true }
+        if c.raw_id == 46224i32 { saw_46224_no = true }
+        if c.raw_id == 29875i32 { saw_29875_no = true }
+    }
+    assert saw_46972_no
+    assert saw_46224_no
+    assert saw_29875_no
+
+    let cands_cob = collect_anoint_candidates(st_cradle, ctx)
+    let saw_fake_flask = false
+    for c in cands_cob {
+        // 46972 (Arcane Mixtures), 46224 (Arcane Alchemy), and 29875 (Fortified Flask) have mana-flask stats.
+        assert c.raw_id != 46972i32
+        assert c.raw_id != 46224i32
+        assert c.raw_id != 29875i32
+        if c.raw_id == fake_flask_nid { saw_fake_flask = true }
+    }
+    assert saw_fake_flask
+} }
+
+test "W8-07: build_hotw_jewel rejects prefix, suffix, and cross-affix mod family collisions" {
+    // Distinct families succeed.
+    let ok = build_hotw_jewel(
+        26725i32,
+        HotwModKeys {
+            pk1: "extra_fire",
+            pk2: "extra_cold",
+            sk1: "attack_speed",
+            sk2: "crit_chance",
+        },
+        0.5,
+    )
+    assert ok.is_some()
+
+    // Duplicate suffix key rejected.
+    let dup_s = build_hotw_jewel(
+        26725i32,
+        HotwModKeys {
+            pk1: "extra_fire",
+            pk2: "extra_cold",
+            sk1: "cooldown_recovery_suffix",
+            sk2: "cooldown_recovery_suffix",
+        },
+        0.5,
+    )
+    assert dup_s.is_none()
+
+    // Cross-affix GlobalCooldownRecovery collision rejected.
+    let cross_cdr = build_hotw_jewel(
+        26725i32,
+        HotwModKeys {
+            pk1: "cooldown_recovery",
+            pk2: "extra_cold",
+            sk1: "cooldown_recovery_suffix",
+            sk2: "crit_chance",
+        },
+        0.5,
+    )
+    assert cross_cdr.is_none()
+
+    // Cross-affix SkillEffectDuration collision rejected.
+    let cross_dur = build_hotw_jewel(
+        26725i32,
+        HotwModKeys {
+            pk1: "extra_fire",
+            pk2: "skill_effect_duration",
+            sk1: "attack_speed",
+            sk2: "skill_effect_duration_suffix",
+        },
+        0.5,
+    )
+    assert cross_dur.is_none()
+
+    // Duplicate prefix key rejected.
+    let dup_p = build_hotw_jewel(
+        26725i32,
+        HotwModKeys {
+            pk1: "cooldown_recovery",
+            pk2: "cooldown_recovery",
+            sk1: "attack_speed",
+            sk2: "crit_chance",
+        },
+        0.5,
+    )
+    assert dup_p.is_none()
+}
+
+test "W8-07: UndyingHateJewel emits Kingslayer override only in Chase with tribute >= 100" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let td = sebbuild.poe_jewels.TimelessData.from_file("../../data/poe2db_1.0/timeless_passives_1.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Duelist")
+
+    let eb = sebbuild.poe_types.BitSet88.empty()
+    let rad_mask = g.conquered_very_large_mask(26725i32, "", eb, false, eb)
+    let path = bfs_path_to_node(bundle.csr, bundle.raw_id_to_idx, root_raw, 26725i32)
+    let st_low = make_base_state(path, .None)
+
+    // Build a high-tribute state by allocating enough small/attr nodes inside the conquered radius.
+    let sh_high = Vec.new<i32>()
+    for n in path { sh_high.push(n) }
+    for nid in g.mask_to_raw_ids(rad_mask) {
+        if g.is_small_passive(nid) || g.is_attribute_passive(nid) {
+            sh_high.push(nid)
+        }
+    }
+    let st_high = make_base_state(sh_high, .None)
+
+    let weights = node_weights_fallback(bundle.csr)
+    let cache = TimelessSeedCache.new()
+    let used = std.Set.new<str>()
+    let ev = std.Map.new<str, sebbuild.poe_jewels.ExactRollMarketEvidence>()
+
+    // Chase + trib_est >= 100 MUST emit Kingslayer override variants (and they must validate).
+    let b_chase_high = build_unique_jewel_candidates(
+        st_high, 26725i32, .Chase, 0.75, used, true,
+        g, bundle.csr, bundle.raw_id_to_idx, root_raw,
+        .Some(td.clone()), .None, mut cache, weights, 200i32, .None,
+        false, std.Set.new<i32>(), ev,
+    )
+    let saw_ks_chase_high = false
+    for jw in b_chase_high.jewels {
+        match jw {
+            .UndyingHate(uh) => {
+                if uh.override_names.len() == 1u64 && uh.override_names[0] == "Kingslayer" {
+                    assert sebbuild.poe_jewels.validate_jewel_mechanics(jw, g, .Some(td.clone()), .None).len() == 0u64
+                    saw_ks_chase_high = true
+                }
+            }
+            _ => {}
+        }
+    }
+    assert saw_ks_chase_high
+
+    // Late + trib_est >= 100 must NOT emit Kingslayer.
+    let b_late_high = build_unique_jewel_candidates(
+        st_high, 26725i32, .Late, 0.75, used, true,
+        g, bundle.csr, bundle.raw_id_to_idx, root_raw,
+        .Some(td.clone()), .None, mut cache, weights, 200i32, .None,
+        false, std.Set.new<i32>(), ev,
+    )
+    for jw in b_late_high.jewels {
+        match jw {
+            .UndyingHate(uh) => {
+                assert uh.override_names.len() == 0u64
+            }
+            _ => {}
+        }
+    }
+
+    // Chase + low tribute (< 100) must NOT emit Kingslayer.
+    let b_chase_low = build_unique_jewel_candidates(
+        st_low, 26725i32, .Chase, 0.75, used, true,
+        g, bundle.csr, bundle.raw_id_to_idx, root_raw,
+        .Some(td.clone()), .None, mut cache, weights, 200i32, .None,
+        false, std.Set.new<i32>(), ev,
+    )
+    for jw in b_chase_low.jewels {
+        match jw {
+            .UndyingHate(uh) => {
+                assert uh.override_names.len() == 0u64
+            }
+            _ => {}
+        }
+    }
+} }

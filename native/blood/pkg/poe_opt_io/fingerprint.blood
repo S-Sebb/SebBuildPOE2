@@ -281,6 +281,9 @@ pub fn state_fingerprint(st: sebbuild.poe_types.BuildState) -> u64 {
         h = fnv1a_u64(h, jewel_fingerprint(jw))
     }
     h = fnv1a_u64(h, campaign_choices_fingerprint(st.campaign_choices))
+    h = fnv1a_str(h, st.lucid_dreaming_color)
+    h = fnv1a_str(h, st.threads_of_chaos_ele)
+    h = fnv1a_bool(h, st.assume_surrounded)
     h = fnv1a_str(h, st.primary_boss_skill)
     h = fnv1a_str(h, st.primary_clear_skill)
     mix64(h)

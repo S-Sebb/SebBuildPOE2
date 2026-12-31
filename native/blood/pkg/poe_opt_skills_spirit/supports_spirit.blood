@@ -262,6 +262,9 @@ pub fn sup_static_rank(
 
     let mults: f64 = (sup.more_damage - 1.0)
         + (sup.more_hit_damage - 1.0)
+        + (sup.more_phys_dmg - 1.0)
+        + (if is_mel { sup.more_melee_dmg - 1.0 } else { 0.0 })
+        + (if is_are { sup.more_area_dmg - 1.0 } else { 0.0 })
         + (if is_atk { sup.more_attack_speed - 1.0 } else { 0.0 })
         + (if is_spl { sup.more_cast_speed - 1.0 } else { 0.0 })
         + (if is_spl { mp.more_spell_dmg - 1.0 } else { 0.0 })
@@ -295,7 +298,6 @@ pub fn sup_static_rank(
         + 0.25 * mp.inc_cdr
         + extra_sum
         + 1.25 * mp.gain_extra_chaos
-        + (if is_are { 0.0 } else { 0.0 })
         + (if is_mel { 0.75 * mp.proj_hit_buff_more_melee } else { 0.0 })
         + (if is_prj { 0.75 * mp.melee_hit_buff_more_proj } else { 0.0 })
         + (if is_atk { 2.0 * mp.more_attack_per_ele_ailment } else { 0.0 })
@@ -308,7 +310,7 @@ pub fn sup_static_rank(
         + (if mp.phys_life_leech_pct > 0.0 { 0.08 } else { 0.0 })
         + (if mp.phys_mana_leech_pct > 0.0 { (if mana_tight { 0.12 } else { 0.04 }) } else { 0.0 })
         + (if is_spl && mp.unleash_max_seals > 0i32 { 0.28 } else { 0.0 })
-        + (if is_chan { 0.0 } else { 0.0 })
+    let _ = is_chan
 
     let nk = sebbuild.poe_types.norm_key(sup.name)
     let is_zarokh: bool = nk == "zarokh's refrain" || nk == "zarokh's revolt"
@@ -704,6 +706,9 @@ pub fn rebalance_lineage_supports(
                 if lin_sup.tier.to_i32() > stage.max_support_tier || lin_sup.req_level.to_i32() > stage.char_lv {
                     continue
                 }
+                if lin_sup.req_str.to_i32() > ctx.avs || lin_sup.req_dex.to_i32() > ctx.avd || lin_sup.req_int.to_i32() > ctx.avi {
+                    continue
+                }
                 if !lineage_price_within_budget(lin_sup, ctx) { continue }
 
                 // Reject if another skill (other than src_i, dst_i) already holds lin_id.
@@ -744,10 +749,15 @@ pub fn rebalance_lineage_supports(
                     if dst_sup_id == lin_id { continue }
                     if dst_sup_id.to_u64() >= db.supports.len() { continue }
                     let dst_sup = db.supports[dst_sup_id.to_u64()]
+                    if dst_sup.is_lineage && !lineage_price_within_budget(dst_sup, ctx) { continue }
                     let dst_rem_fams = skill_family_bitset(db, dst_sids.view_of(), dst_j.to_i64())
                     if sebbuild.poe_gems.has_family_conflict(dst_rem_fams, lin_sup) { continue }
 
+                    let dst_fits_attr: bool = dst_sup.req_str.to_i32() <= ctx.avs
+                        && dst_sup.req_dex.to_i32() <= ctx.avd
+                        && dst_sup.req_int.to_i32() <= ctx.avi
                     let legal_src_swap: bool = !dst_sup.is_lineage
+                        && dst_fits_attr
                         && sebbuild.poe_gems.is_support_compatible(db, src_host_id, dst_sup_id)
                         && !sebbuild.poe_gems.has_family_conflict(src_rem_fams, dst_sup)
                     let new_src = if legal_src_swap {
@@ -788,7 +798,7 @@ priv fn make_spirit_eq(
     ws_mask: u8,
     ctx: SpiritOptContext,
 ) -> sebbuild.poe_types.EquippedSkill {
-    let role: str = if sk.is_herald { "herald" } else { "spirit" }
+    let role: str = if sk.is_herald { "herald" } else if sk.is_banner { "banner" } else { "spirit" }
     let lv = max_attr_fitting_gem_lv(sk, stage, ctx.avs, ctx.avd, ctx.avi, false, false)
     sebbuild.poe_types.EquippedSkill {
         name: sk.name.clone(),
@@ -834,6 +844,69 @@ priv fn is_persistent_spirit_sup_entry(db: sebbuild.poe_gems.GemDB, sid: u16, ct
         return sup.add_spirit > 0u16 || (sup.reservation_mult_pct > 0u16 && sup.reservation_mult_pct != 100u16)
     }
     false
+}
+
+priv fn has_sustain_gain(
+    cand: sebbuild.poe_types.SimResult,
+    ref_res: sebbuild.poe_types.SimResult,
+) -> bool {
+    if cand.legality_errors.len() != ref_res.legality_errors.len() {
+        return false
+    }
+    if cand.fun_criteria_met < ref_res.fun_criteria_met {
+        return false
+    }
+    if cand.objective < ref_res.objective - 1e-6 {
+        return false
+    }
+    cand.boss_oom_events < ref_res.boss_oom_events
+        || cand.clear_oom_events < ref_res.clear_oom_events
+        || cand.boss_timeline.min_mana_pct > ref_res.boss_timeline.min_mana_pct + 0.1
+        || cand.clear_timeline.min_mana_pct > ref_res.clear_timeline.min_mana_pct + 0.1
+        || cand.boss_timeline.min_life_pct > ref_res.boss_timeline.min_life_pct + 0.1
+        || cand.clear_timeline.min_life_pct > ref_res.clear_timeline.min_life_pct + 0.1
+        || cand.def_ws1.effective_pool > ref_res.def_ws1.effective_pool + 1.0
+        || cand.def_ws2.effective_pool > ref_res.def_ws2.effective_pool + 1.0
+}
+
+priv fn sustain_tiebreak_score(
+    cand: sebbuild.poe_types.SimResult,
+    base_res: sebbuild.poe_types.SimResult,
+) -> f64 {
+    let oom_gain: f64 = ((base_res.boss_oom_events - cand.boss_oom_events)
+        + (base_res.clear_oom_events - cand.clear_oom_events)).to_f64() * 100.0
+    let mana_gain: f64 = (cand.boss_timeline.min_mana_pct - base_res.boss_timeline.min_mana_pct)
+        + (cand.clear_timeline.min_mana_pct - base_res.clear_timeline.min_mana_pct)
+    let life_gain: f64 = (cand.boss_timeline.min_life_pct - base_res.boss_timeline.min_life_pct)
+        + (cand.clear_timeline.min_life_pct - base_res.clear_timeline.min_life_pct)
+    let pool_gain: f64 = ((cand.def_ws1.effective_pool - base_res.def_ws1.effective_pool)
+        + (cand.def_ws2.effective_pool - base_res.def_ws2.effective_pool)) * 0.01
+    oom_gain + mana_gain + life_gain + pool_gain
+}
+
+priv fn is_better_persistent_trial(
+    cand: sebbuild.poe_types.SimResult,
+    prev: sebbuild.poe_types.SimResult,
+    base_res: sebbuild.poe_types.SimResult,
+    min_fun: i32,
+) -> bool {
+    if min_fun > 0i32 {
+        let c_gate = cand.fun_criteria_met >= min_fun
+        let p_gate = prev.fun_criteria_met >= min_fun
+        if c_gate != p_gate {
+            return c_gate
+        }
+        if cand.fun_criteria_met != prev.fun_criteria_met {
+            return cand.fun_criteria_met > prev.fun_criteria_met
+        }
+    }
+    if cand.objective > prev.objective + 1e-9 {
+        return true
+    }
+    if prev.objective > cand.objective + 1e-9 {
+        return false
+    }
+    sustain_tiebreak_score(cand, base_res) > sustain_tiebreak_score(prev, base_res) + 1e-9
 }
 
 /// Exact W21-aware persistent Spirit support attachment helper for an already-legal state.
@@ -925,8 +998,10 @@ pub fn fill_persistent_spirit_supports(
                 if !spirit_legal_for_ctx(db, next_sks.view_of(), ctx) { continue }
                 let cand = clone_build_state_skills(best_st, next_sks.view_of())
                 let r_c = eval_fn(clone_build_state(cand))
-                let cmp_r = if has_best { cand_best_res } else { best_res }
-                if r_c.legal && is_strictly_better(r_c, cmp_r, 1e-6, min_fun) {
+                if !r_c.legal { continue }
+                let accepts_base: bool = is_strictly_better(r_c, best_res, 1e-6, min_fun)
+                    || has_sustain_gain(r_c, best_res)
+                if accepts_base && (!has_best || is_better_persistent_trial(r_c, cand_best_res, best_res, min_fun)) {
                     cand_best_st = cand
                     cand_best_res = r_c
                     has_best = true
@@ -968,7 +1043,7 @@ pub fn optimize_spirit_and_persistent_supports(
     } else {
         for si in 0u64..db.skills.len() {
             let sk = db.skills[si]
-            if is_persistent_skill(sk) && skill_min_req_lv(sk) <= stage.char_lv {
+            if (is_persistent_skill(sk) || sk.is_meta) && skill_min_req_lv(sk) <= stage.char_lv {
                 pool.push(sk.id)
             }
         }
@@ -1138,6 +1213,7 @@ pub fn optimize_spirit_and_persistent_supports(
         let b_cur: Vec<sebbuild.poe_types.EquippedSkill> = []
         let b_st = clone_build_state(best_st)
         let b_res = best_res.clone()
+        let seen_sigs: Vec<Vec<u16>> = [sorted_skill_id_sig(cur.view_of())]
 
         let avail: Vec<u16> = []
         for sid in pool.view_of() {
@@ -1170,13 +1246,17 @@ pub fn optimize_spirit_and_persistent_supports(
                 tri1.push(clone_equipped_skill(eqa))
                 let bar1 = combine_bar(non_sp.view_of(), tri1.view_of())
                 if skill_slots_used(bar1.view_of()) <= ctx.skill_slots_max && spirit_legal_for_ctx(db, bar1.view_of(), ctx) {
-                    let cand = clone_build_state_skills(state, bar1.view_of())
-                    if dead_asc_node_count(cand.asc_nodes.view_of(), cand.skills.view_of(), ctx.required_skill_by_node.view_of()) <= base_dead_asc {
-                        let r_c = eval_fn(clone_build_state(cand))
-                        if is_strictly_better(r_c, best_res, 1e-5, min_fun)
-                            && (!has_b || is_strictly_better(r_c, b_res, 0.0, min_fun))
-                        {
-                            b_cur = tri1; b_st = cand; b_res = r_c; has_b = true
+                    let sig1 = sorted_skill_id_sig(tri1.view_of())
+                    if !sig_seen(seen_sigs.view_of(), sig1.view_of()) {
+                        seen_sigs.push(sig1)
+                        let cand = clone_build_state_skills(state, bar1.view_of())
+                        if dead_asc_node_count(cand.asc_nodes.view_of(), cand.skills.view_of(), ctx.required_skill_by_node.view_of()) <= base_dead_asc {
+                            let r_c = eval_fn(clone_build_state(cand))
+                            if is_strictly_better(r_c, best_res, 1e-5, min_fun)
+                                && (!has_b || is_strictly_better(r_c, b_res, 0.0, min_fun))
+                            {
+                                b_cur = tri1; b_st = cand; b_res = r_c; has_b = true
+                            }
                         }
                     }
                 }
@@ -1193,13 +1273,17 @@ pub fn optimize_spirit_and_persistent_supports(
                     tri2.push(clone_equipped_skill(eqb))
                     let bar2 = combine_bar(non_sp.view_of(), tri2.view_of())
                     if skill_slots_used(bar2.view_of()) <= ctx.skill_slots_max && spirit_legal_for_ctx(db, bar2.view_of(), ctx) {
-                        let cand = clone_build_state_skills(state, bar2.view_of())
-                        if dead_asc_node_count(cand.asc_nodes.view_of(), cand.skills.view_of(), ctx.required_skill_by_node.view_of()) <= base_dead_asc {
-                            let r_c = eval_fn(clone_build_state(cand))
-                            if is_strictly_better(r_c, best_res, 1e-5, min_fun)
-                                && (!has_b || is_strictly_better(r_c, b_res, 0.0, min_fun))
-                            {
-                                b_cur = tri2; b_st = cand; b_res = r_c; has_b = true
+                        let sig2 = sorted_skill_id_sig(tri2.view_of())
+                        if !sig_seen(seen_sigs.view_of(), sig2.view_of()) {
+                            seen_sigs.push(sig2)
+                            let cand = clone_build_state_skills(state, bar2.view_of())
+                            if dead_asc_node_count(cand.asc_nodes.view_of(), cand.skills.view_of(), ctx.required_skill_by_node.view_of()) <= base_dead_asc {
+                                let r_c = eval_fn(clone_build_state(cand))
+                                if is_strictly_better(r_c, best_res, 1e-5, min_fun)
+                                    && (!has_b || is_strictly_better(r_c, b_res, 0.0, min_fun))
+                                {
+                                    b_cur = tri2; b_st = cand; b_res = r_c; has_b = true
+                                }
                             }
                         }
                     }
@@ -1236,13 +1320,17 @@ pub fn optimize_spirit_and_persistent_supports(
                     tri.push(clone_equipped_skill(eqa))
                     let bar = combine_bar(non_sp.view_of(), tri.view_of())
                     if skill_slots_used(bar.view_of()) <= ctx.skill_slots_max && spirit_legal_for_ctx(db, bar.view_of(), ctx) {
-                        let cand = clone_build_state_skills(state, bar.view_of())
-                        if dead_asc_node_count(cand.asc_nodes.view_of(), cand.skills.view_of(), ctx.required_skill_by_node.view_of()) <= base_dead_asc {
-                            let r_c = eval_fn(clone_build_state(cand))
-                            if is_strictly_better(r_c, best_res, 1e-5, min_fun)
-                                && (!has_b || is_strictly_better(r_c, b_res, 0.0, min_fun))
-                            {
-                                b_cur = tri; b_st = cand; b_res = r_c; has_b = true
+                        let sig = sorted_skill_id_sig(tri.view_of())
+                        if !sig_seen(seen_sigs.view_of(), sig.view_of()) {
+                            seen_sigs.push(sig)
+                            let cand = clone_build_state_skills(state, bar.view_of())
+                            if dead_asc_node_count(cand.asc_nodes.view_of(), cand.skills.view_of(), ctx.required_skill_by_node.view_of()) <= base_dead_asc {
+                                let r_c = eval_fn(clone_build_state(cand))
+                                if is_strictly_better(r_c, best_res, 1e-5, min_fun)
+                                    && (!has_b || is_strictly_better(r_c, b_res, 0.0, min_fun))
+                                {
+                                    b_cur = tri; b_st = cand; b_res = r_c; has_b = true
+                                }
                             }
                         }
                     }
@@ -1361,6 +1449,73 @@ pub fn optimize_spirit_and_persistent_supports(
 // 6. Secondary skill support optimizer (FIX W21 #12!)
 // ---------------------------------------------------------------------------
 
+priv fn sorted_skill_id_sig(skills: [sebbuild.poe_types.EquippedSkill]) -> Vec<u16> {
+    let ids: Vec<u16> = []
+    for eq in skills {
+        ids.push(eq.skill_id)
+    }
+    let n = ids.len()
+    for i in 0u64..n {
+        for j in (i + 1u64)..n {
+            if ids[j] < ids[i] {
+                let tmp = ids[i]
+                ids[i] = ids[j]
+                ids[j] = tmp
+            }
+        }
+    }
+    ids
+}
+
+priv fn sig_seen(seen: [Vec<u16>], sig: [u16]) -> bool {
+    for prev in seen {
+        if prev.len() != sig.len() { continue }
+        let same = for k in 0u64..sig.len() {
+            if prev[k] != sig[k] { break false }
+        } else {
+            true
+        }
+        if same { return true }
+    }
+    false
+}
+
+priv fn is_ailment_cc_enabler(
+    sup: sebbuild.poe_types.SupportEffect,
+    mp: sebbuild.poe_gems.SupportMechParams,
+) -> bool {
+    if mp.bleed_chance_pct > 0.0
+        || mp.poison_chance_pct > 0.0
+        || mp.more_ignite_chance > 0.0
+        || mp.more_shock_chance > 0.0
+        || mp.inc_shock_mag > 0.0
+        || mp.more_shock_mag > 1.0
+        || mp.more_ignite_mag > 1.0
+        || mp.more_poison_mag > 1.0
+        || mp.more_ailment_mag > 1.0
+        || mp.has_flag(sebbuild.poe_gems.SMFLAG_CAN_PIN)
+    {
+        return true
+    }
+    let nm = sup.name
+    name_contains_lower(nm, "shock")
+        || name_contains_lower(nm, "freeze")
+        || name_contains_lower(nm, "frostbite")
+        || name_contains_lower(nm, "ignite")
+        || name_contains_lower(nm, "bleed")
+        || name_contains_lower(nm, "poison")
+        || name_contains_lower(nm, "blind")
+        || name_contains_lower(nm, "pin")
+        || name_contains_lower(nm, "maim")
+        || name_contains_lower(nm, "chill")
+        || name_contains_lower(nm, "electrocute")
+        || name_contains_lower(nm, "exposure")
+        || name_contains_lower(nm, "impale")
+        || name_contains_lower(nm, "culling")
+        || name_contains_lower(nm, "armour break")
+        || name_contains_lower(nm, "corrupting")
+}
+
 priv fn accept_secondary_cand(
     cand_res: sebbuild.poe_types.SimResult,
     ref_res: sebbuild.poe_types.SimResult,
@@ -1384,6 +1539,9 @@ priv fn accept_secondary_cand(
         return true
     }
     if cv == rv {
+        if min_fun > 0i32 && cand_res.fun_criteria_met != ref_res.fun_criteria_met {
+            return cand_res.fun_criteria_met > ref_res.fun_criteria_met
+        }
         return cand_res.objective > ref_res.objective + 1e-5
     }
     false
@@ -1428,20 +1586,48 @@ pub fn optimize_secondary_skill_supports(
         if host_id_opt is .None { continue }
         let host_id = host_id_opt.unwrap_or(0u16)
         let cur_sids0 = resolve_support_ids(db, eq0)
-        let ls = shortlist_supports(
-            db,
-            host_id,
-            non_sp_ids.view_of(),
-            cur_sids0.view_of(),
-            stage,
-            eq0.role != "clear",
-            false,
-            cur_res.boss_oom_events > 0i32 || cur_res.clear_oom_events > 0i32,
-            if ctx.is_fast { 12i32 } else { 44i32 },
-            if ctx.is_fast { 4i32 } else { 28i32 },
-            false,
-            ctx,
-        )
+        let is_herald_host: bool = eq0.role == "herald"
+            || (host_id.to_u64() < db.skills.len() && db.skills[host_id.to_u64()].is_herald)
+        let ls: Vec<u16> = []
+        if is_herald_host {
+            for cid in cur_sids0.view_of() {
+                let _ = push_unique_u16(mut ls, cid)
+            }
+            for sid in non_sp_ids.view_of() {
+                let si = sid.to_u64()
+                if si >= db.supports.len() { continue }
+                let sup = db.supports[si]
+                if !sup.obtainable_in_101 || !sup.sim_modeled { continue }
+                if sup.tier.to_i32() > stage.max_support_tier || sup.req_level.to_i32() > stage.char_lv { continue }
+                if !sebbuild.poe_gems.is_support_compatible(db, host_id, sid) { continue }
+                let _ = push_unique_u16(mut ls, sid)
+            }
+        } else {
+            ls = shortlist_supports(
+                db,
+                host_id,
+                non_sp_ids.view_of(),
+                cur_sids0.view_of(),
+                stage,
+                eq0.role != "clear",
+                false,
+                cur_res.boss_oom_events > 0i32 || cur_res.clear_oom_events > 0i32,
+                if ctx.is_fast { 12i32 } else { 44i32 },
+                if ctx.is_fast { 4i32 } else { 28i32 },
+                false,
+                ctx,
+            )
+            for sid in non_sp_ids.view_of() {
+                let si = sid.to_u64()
+                if si >= db.supports.len() { continue }
+                let sup = db.supports[si]
+                if !sup.obtainable_in_101 || !sup.sim_modeled { continue }
+                if sup.tier.to_i32() > stage.max_support_tier || sup.req_level.to_i32() > stage.char_lv { continue }
+                if !is_ailment_cc_enabler(sup, db.support_mech[si]) { continue }
+                if !sebbuild.poe_gems.is_support_compatible(db, host_id, sid) { continue }
+                let _ = push_unique_u16(mut ls, sid)
+            }
+        }
 
         // Phase A: Fill empty support sockets greedily.
         while cur_st.skills[idx].supports.len().to_i32() < max_sups {

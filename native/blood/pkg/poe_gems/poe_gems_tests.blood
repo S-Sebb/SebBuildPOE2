@@ -713,3 +713,150 @@ test "SkillSpec weapon_class_mask and requires_dual_wield populated from Priorit
     assert restricted_count == 60u64
     assert dw_count == 2u64
 } }
+
+test "W8-01 SkillSpec and SupportEffect fields populated and all 52 unobtainable supports flagged" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Cyclone: DW 2 hits, 35% less DW AS, cost/s, moves while using, channelled
+    let cy = db.skills[(get_skill_by_name(db, "Cyclone") ?? 65535u16).to_u64()]
+    assert approx_eq(cy.dw_hits_per_swing, 2.0, 0.0001)
+    assert approx_eq(cy.dw_as_mult, 0.65, 0.0001)
+    assert cy.is_cost_per_second
+    assert cy.moves_while_using
+    assert cy.is_channelled
+    assert cy.clear_delivery == "aoe"
+
+    // Worldcutter: exact GGPK attack time override 2.666s, max 3 stages, 150% more per additional stage
+    let wc = db.skills[(get_skill_by_name(db, "Worldcutter") ?? 65535u16).to_u64()]
+    assert approx_eq(wc.attack_time_override_s, 2.666, 0.0001)
+    assert wc.max_stages == 3i32
+    assert approx_eq(wc.more_per_stage, 1.5, 0.0001)
+
+    // Blade of Night: 30% more AS while dual wielding (normal strikes stay 1 hit/swing)
+    let bon = db.skills[(get_skill_by_name(db, "Blade of Night") ?? 65535u16).to_u64()]
+    assert approx_eq(bon.dw_as_mult, 1.3, 0.0001)
+    assert approx_eq(bon.dw_hits_per_swing, 1.0, 0.0001)
+
+    // Shadow Assault, Perforate, Haemorrhage: lossless 3-strike DW combo encoding
+    let sa = db.skills[(get_skill_by_name(db, "Shadow Assault") ?? 65535u16).to_u64()]
+    assert sa.dw_combo_hits == 212i32
+    assert sa.clear_delivery == "dash_echo"
+    let perf = db.skills[(get_skill_by_name(db, "Perforate") ?? 65535u16).to_u64()]
+    assert perf.dw_combo_hits == 122i32
+    let haem = db.skills[(get_skill_by_name(db, "Haemorrhage") ?? 65535u16).to_u64()]
+    assert haem.dw_combo_hits == 212i32
+
+    // Bloodied Blade / Sand Scour: additional attack time + DW 2 hits
+    let bb_sk = db.skills[(get_skill_by_name(db, "Bloodied Blade") ?? 65535u16).to_u64()]
+    assert approx_eq(bb_sk.additional_attack_time_s, 0.5, 0.0001)
+    assert approx_eq(bb_sk.dw_hits_per_swing, 2.0, 0.0001)
+    let ss_sk = db.skills[(get_skill_by_name(db, "Sand Scour") ?? 65535u16).to_u64()]
+    assert approx_eq(ss_sk.additional_attack_time_s, 0.25, 0.0001)
+    assert approx_eq(ss_sk.dw_hits_per_swing, 2.0, 0.0001)
+
+    // Charged Slash, Fangs of Agnar, Whirling Blades, Viper Strike
+    let cs = db.skills[(get_skill_by_name(db, "Charged Slash") ?? 65535u16).to_u64()]
+    assert approx_eq(cs.dw_hits_per_swing, 2.0, 0.0001)
+    let foa = db.skills[(get_skill_by_name(db, "Fangs of Agnar") ?? 65535u16).to_u64()]
+    assert approx_eq(foa.dw_hits_per_swing, 1.0, 0.0001)
+    assert approx_eq(foa.dw_as_mult, 1.0, 0.0001)
+    assert foa.max_stages == 0i32
+    let wb = db.skills[(get_skill_by_name(db, "Whirling Blades") ?? 65535u16).to_u64()]
+    assert approx_eq(wb.base_pack_mult, 3.0, 0.0001)
+    let vs = db.skills[(get_skill_by_name(db, "Viper Strike") ?? 65535u16).to_u64()]
+    assert approx_eq(vs.base_pack_mult, 1.15, 0.0001)
+    assert approx_eq(vs.dw_hits_per_swing, 2.0, 0.0001)
+
+    // Eviscerate & Infernal Step: sequential_chain delivery & splash multipliers
+    let ev = db.skills[(get_skill_by_name(db, "Eviscerate") ?? 65535u16).to_u64()]
+    assert ev.clear_delivery == "sequential_chain"
+    assert approx_eq(ev.chain_splash_mult, 1.25, 0.0001)
+    let inf_s = db.skills[(get_skill_by_name(db, "Infernal Step") ?? 65535u16).to_u64()]
+    assert inf_s.clear_delivery == "sequential_chain"
+    assert approx_eq(inf_s.chain_splash_mult, 1.35, 0.0001)
+
+    // Blade Plunge, Blade Vortex, Cobra Lash, Liberator's Chariot
+    let bp = db.skills[(get_skill_by_name(db, "Blade Plunge") ?? 65535u16).to_u64()]
+    assert bp.is_cost_per_second
+    assert approx_eq(bp.dw_hits_per_swing, 2.0, 0.0001)
+    let bv = db.skills[(get_skill_by_name(db, "Blade Vortex") ?? 65535u16).to_u64()]
+    assert bv.is_cost_per_second
+    assert approx_eq(bv.dw_as_mult, 1.3, 0.0001)
+    let cl = db.skills[(get_skill_by_name(db, "Cobra Lash") ?? 65535u16).to_u64()]
+    assert approx_eq(cl.dw_as_mult, 1.3, 0.0001)
+    let lc = db.skills[(get_skill_by_name(db, "Liberator's Chariot") ?? 65535u16).to_u64()]
+    assert lc.is_cost_per_second
+    assert lc.is_banner
+    assert approx_eq(lc.attack_time_override_s, 0.50, 0.0001)
+
+    // Banner skills
+    for name in ["War Banner", "Defiance Banner", "Dread Banner", "Liberator's Chariot"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.is_banner
+    }
+
+    // Meta skills (matching Type: Meta in Priority-1 poe2db_1.0)
+    for name in ["Blasphemy", "Cast on Critical", "Cast on Elemental Ailment", "Ezomyte Standard", "Hand of Chayula", "Reaper's Invocation", "Summon Squire"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.is_meta
+    }
+
+    // Aggregate SkillSpec counts across all 129 skills
+    let dw2_cnt = 0u64
+    let banner_cnt = 0u64
+    let meta_cnt = 0u64
+    let cps_cnt = 0u64
+    for sk in db.skills {
+        if sk.dw_hits_per_swing > 1.5 { dw2_cnt = dw2_cnt + 1u64 }
+        if sk.is_banner { banner_cnt = banner_cnt + 1u64 }
+        if sk.is_meta { meta_cnt = meta_cnt + 1u64 }
+        if sk.is_cost_per_second { cps_cnt = cps_cnt + 1u64 }
+    }
+    assert dw2_cnt == 14u64
+    assert banner_cnt == 4u64
+    assert meta_cnt == 7u64
+    assert cps_cnt == 4u64
+
+    // SupportEffect Wave 8 fields: Rakiata's Flow, Daresso's Passion, Abundant Remnants I/II, Harmonic Remnants I, Remnant Resonance
+    let rf_id = get_support_by_name(db, "Rakiata's Flow") ?? 65535u16
+    assert db.supports[rf_id.to_u64()].invert_enemy_ele_res
+    assert db.supports[rf_id.to_u64()].sim_modeled
+
+    let dp_id = get_support_by_name(db, "Daresso's Passion") ?? 65535u16
+    assert approx_eq(db.supports[dp_id.to_u64()].banner_glory_mult, 0.5, 0.0001)
+    assert db.supports[dp_id.to_u64()].sim_modeled
+
+    let ar1_id = get_support_by_name(db, "Abundant Remnants I") ?? 65535u16
+    let ar2_id = get_support_by_name(db, "Abundant Remnants II") ?? 65535u16
+    assert approx_eq(db.supports[ar1_id.to_u64()].remnant_extra_chance, 0.25, 0.0001)
+    assert approx_eq(db.supports[ar2_id.to_u64()].remnant_extra_chance, 0.35, 0.0001)
+    assert db.supports[ar1_id.to_u64()].sim_modeled
+    assert db.supports[ar2_id.to_u64()].sim_modeled
+
+    let hr1_id = get_support_by_name(db, "Harmonic Remnants I") ?? 65535u16
+    assert approx_eq(db.support_mech[hr1_id.to_u64()].remnant_pickup_inc, 0.40, 0.0001)
+    let rr_id = get_support_by_name(db, "Remnant Resonance") ?? 65535u16
+    assert approx_eq(db.support_mech[rr_id.to_u64()].remnant_effect_inc, 0.40, 0.0001)
+
+    // Defaults remain neutral on unrelated support (Abiding Hex)
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert approx_eq(db.supports[ah_id.to_u64()].banner_glory_mult, 1.0, 0.0001)
+    assert approx_eq(db.supports[ah_id.to_u64()].remnant_extra_chance, 0.0, 0.0001)
+    assert !db.supports[ah_id.to_u64()].invert_enemy_ele_res
+
+    // All 52 unobtainable supports (including Brutus' Brain and Catha's Brilliance) flagged false
+    let unob_count = 0u64
+    let saw_brutus = false
+    let saw_catha = false
+    for sup in db.supports {
+        if !sup.obtainable_in_101 {
+            unob_count = unob_count + 1u64
+            if sup.name == "Brutus' Brain" { saw_brutus = true }
+            if sup.name == "Catha's Brilliance" { saw_catha = true }
+        }
+    }
+    assert unob_count == 52u64
+    assert saw_brutus
+    assert saw_catha
+} }

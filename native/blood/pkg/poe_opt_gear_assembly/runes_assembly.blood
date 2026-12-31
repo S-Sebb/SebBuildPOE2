@@ -749,8 +749,8 @@ pub fn apply_stage_runes(
     stage: sebbuild.poe_types.StageSpec,
     cfg: ApplyRunesConfig,
 ) {
-    // Campaign Act 1 (char_lv <= 15) has no Artificer rune sockets.
-    if stage.is_campaign() && stage.char_lv <= 15i32 {
+    // Campaign Act 1 (stage_num == 1) has no Artificer rune sockets.
+    if stage.is_campaign() && stage.stage_num == 1i32 {
         return
     }
     let tier = stage.tier
@@ -1121,6 +1121,9 @@ pub fn dedup_limited_augments(
         let bdef_opt = sebbuild.poe_catalog.get_base_def(cat, items[idx].base_name)
         let only_sc = item_is_only_soul_cores(items[idx])
         let is_uniq = items[idx].rarity == .Unique
+        let is_rare = items[idx].rarity == .Rare
+        let exp_lines = if !is_rare { item_explicit_lines(items[idx]) } else { Vec.new<str>() }
+        let add_mask = if !is_rare { sebbuild.poe_items.parse_additional_augment_slot_mask(exp_lines.view_of()) } else { 0u16 }
         let new_augs = Vec.new<str>()
         let changed = false
 
@@ -1145,7 +1148,7 @@ pub fn dedup_limited_augments(
                                 for a in db.augments {
                                     if a.aug_type == "SoulCore" && (a.limit <= 0i32 || a.limit >= 99i32) &&
                                        a.level_req <= stage.char_lv &&
-                                       augment_slot_compatible(a.slot_type, bdef.item_class, 0u16) &&
+                                       augment_slot_compatible(a.slot_type, bdef.item_class, add_mask) &&
                                        (!is_uniq || a.can_socket_in_unique) {
                                         new_augs.push(a.name.clone())
                                         break
@@ -1158,7 +1161,7 @@ pub fn dedup_limited_augments(
                                     stage.is_campaign(), ci_es_mode, tri_ele, has_ar,
                                 )
                                 for fb in fbs {
-                                    if find_augment_for_item(db, fb, bdef.item_class, 0u16) is .Some(fb_id) {
+                                    if find_augment_for_item(db, fb, bdef.item_class, add_mask) is .Some(fb_id) {
                                         let fa = db.augments[fb_id.to_u64()]
                                         if (fa.limit <= 0i32 || fa.limit >= 99i32) &&
                                            fa.level_req <= stage.char_lv &&
@@ -1233,6 +1236,15 @@ pub fn parse_mageblood_legacy_key(name: str) -> Option<Vec<str>> {
     .Some(out)
 }
 
+fn is_valid_mageblood_legacy(udb: sebbuild.poe_uniques.UniqueDb, short_name: str) -> bool {
+    for ld in udb.mageblood_legacies {
+        if ld.short_name == short_name {
+            return true
+        }
+    }
+    false
+}
+
 pub fn build_unified_mageblood(
     udb: sebbuild.poe_uniques.UniqueDb,
     tier: sebbuild.poe_types.StageTier,
@@ -1246,7 +1258,12 @@ pub fn build_unified_mageblood(
     let .Some(mb_e) = udb.get_entry_view(mb_id) else { return .None }
     let chosen_legs = if legacies.len() == 4u64 {
         let v = Vec.with_capacity<str>(4u64)
-        for l in legacies { v.push(l.clone()) }
+        for l in legacies {
+            if !is_valid_mageblood_legacy(udb, l) {
+                return .None
+            }
+            v.push(l.clone())
+        }
         v
     } else {
         let v = Vec.new<str>()
@@ -1613,9 +1630,16 @@ fn build_override_unique(
 ) -> Option<sebbuild.poe_types.LiteralItem> {
     if name.is_empty() { return .None }
     if slot == .Belt && name.starts_with("Mageblood") {
-        let legs = match parse_mageblood_legacy_key(name) {
-            .Some(l) => l,
-            .None => Vec.new<str>(),
+        let legs = if name == "Mageblood" {
+            Vec.new<str>()
+        } else {
+            let .Some(parsed) = parse_mageblood_legacy_key(name) else { return .None }
+            for leg in parsed {
+                if !is_valid_mageblood_legacy(udb, leg) {
+                    return .None
+                }
+            }
+            parsed
         }
         return build_unified_mageblood(udb, stage.tier, slot, legs.view_of())
     }

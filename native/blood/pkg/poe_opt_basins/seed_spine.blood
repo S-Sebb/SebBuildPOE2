@@ -234,9 +234,40 @@ priv fn is_dw_equipped(cat: sebbuild.poe_catalog.Catalog, state: sebbuild.poe_ty
     is_one_hand_weapon_class(w1_cls) && is_one_hand_weapon_class(oh1_cls)
 }
 
+priv fn is_free_asc_node(nid: i32) -> bool {
+    // Datamined PoE2 1.0.0 non-paid ascendancy nodes from `data/reference/tree-1.0.0.json`:
+    // 36 `isAscendancyStart` roots, 10 `isFree` grants, and 5 `isMultipleChoiceOption` nodes.
+    // Matches `poe_opt_tree_rules.paid_ascendancy_point_count`.
+    match nid {
+        // isAscendancyStart (36)
+        74i32 | 950i32 | 1583i32 | 5162i32 | 5852i32 | 7120i32 | 8305i32 | 9994i32 | 10889i32
+        | 11495i32 | 16732i32 | 22147i32 | 23710i32 | 24665i32 | 26353i32 | 28429i32 | 32534i32
+        | 32699i32 | 33812i32 | 35535i32 | 35715i32 | 36252i32 | 36365i32 | 39383i32 | 40721i32
+        | 41736i32 | 42761i32 | 45406i32 | 46990i32 | 50198i32 | 51916i32 | 54579i32 | 55536i32
+        | 59822i32 | 62386i32 | 63493i32
+        // isFree (10)
+        | 8415i32 | 8478i32 | 9988i32 | 13437i32 | 18262i32 | 18378i32 | 28254i32 | 32805i32
+        | 46444i32 | 49122i32
+        // isMultipleChoiceOption (5)
+        | 37i32 | 1718i32 | 12795i32 | 49874i32 | 57253i32 => true,
+        _ => false,
+    }
+}
+
 priv fn paid_asc_count_approx(asc_nodes: [i32]) -> i32 {
-    // Non-root ascendancy nodes count against `stage.asc_pts`
-    asc_nodes.len().to_i32()
+    // Only unique non-root, non-free ascendancy nodes count against `stage.asc_pts`.
+    let seen = Vec.new<i32>()
+    let paid = 0i32
+    for nid in asc_nodes {
+        if vec_has_i32_s(seen.view_of(), nid) {
+            continue
+        }
+        seen.push(nid)
+        if !is_free_asc_node(nid) {
+            paid = paid + 1i32
+        }
+    }
+    paid
 }
 
 priv fn max_u64_s(a: u64, b: u64) -> u64 {

@@ -1097,7 +1097,110 @@ pub fn write_build_state_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.B
     }
     out.push_byte(93u8)
     write_json_kv_sep(mut out, "campaign_choices", false); write_campaign_choices_into(mut out, st.campaign_choices)
-    write_json_kv_sep(mut out, "asc_choices", false); out.push_str("{}")
+    write_json_kv_sep(mut out, "asc_choices", false); write_asc_choices_into(mut out, st)
+    out.push_byte(125u8)
+}
+
+fn lucid_color_from_variant_id(vid: i32) -> str {
+    if vid == 26283i32 { "blue" }
+    else if vid == 56331i32 { "red" }
+    else if vid == 664i32 { "purple" }
+    else { "" }
+}
+
+fn lucid_variant_id_from_color(color: str) -> i32 {
+    let n = sebbuild.poe_types.norm_key(color)
+    if n == "blue" { 26283i32 }
+    else if n == "red" { 56331i32 }
+    else if n == "purple" { 664i32 }
+    else { 0i32 }
+}
+
+fn toc_ele_from_variant_id(vid: i32) -> str {
+    if vid == 63530i32 { "fire" }
+    else if vid == 48096i32 { "cold" }
+    else if vid == 53592i32 { "light" }
+    else { "" }
+}
+
+fn parse_json_variant_id(c: std.json.Cursor) -> i32 fails { std.json.Bad } {
+    let k = c.kind()?
+    if k == .Number { c.as_i64()?.to_i32() }
+    else if k == .Str { parse_i32_from_str(c.as_str()?) }
+    else { 0i32 }
+}
+
+fn parse_json_bool_any(c: std.json.Cursor) -> bool fails { std.json.Bad } {
+    let k = c.kind()?
+    if k == .Bool {
+        c.as_bool()?
+    } else if k == .Number {
+        c.as_i64()? != 0i64
+    } else if k == .Str {
+        let s = sebbuild.poe_types.norm_key(c.as_str()?)
+        s == "true" || s == "1" || s == "yes"
+    } else {
+        false
+    }
+}
+
+fn parse_asc_choices(c: std.json.Cursor) -> (str, str, bool) fails { std.json.Bad } {
+    let lucid_explicit = ""
+    let lucid_from_id = ""
+    let toc_explicit = ""
+    let toc_from_id = ""
+    let assume_surrounded = false
+    let iter = c
+    while true {
+        match iter.next_field()? {
+            .Some(fld) => {
+                let k = fld.key_str()?
+                if k == "lucid_dreaming_color" {
+                    if fld.value.kind()? == .Str {
+                        lucid_explicit = sebbuild.poe_types.norm_key(fld.value.as_str()?)
+                    }
+                } else if k == "52395" {
+                    lucid_from_id = lucid_color_from_variant_id(parse_json_variant_id(fld.value)?)
+                } else if k == "threads_of_chaos_element" || k == "threads_of_chaos_ele" {
+                    if fld.value.kind()? == .Str {
+                        toc_explicit = sebbuild.poe_types.norm_key(fld.value.as_str()?)
+                    }
+                } else if k == "3781" {
+                    toc_from_id = toc_ele_from_variant_id(parse_json_variant_id(fld.value)?)
+                } else if k == "assume_surrounded" {
+                    assume_surrounded = parse_json_bool_any(fld.value)?
+                }
+            },
+            .None => break,
+        }
+    }
+    let lucid_color = if !lucid_explicit.is_empty() { lucid_explicit } else { lucid_from_id }
+    let toc_ele = if !toc_explicit.is_empty() { toc_explicit } else { toc_from_id }
+    (lucid_color, toc_ele, assume_surrounded)
+}
+
+fn write_asc_choices_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.BuildState) {
+    out.push_byte(123u8)
+    let first = true
+    if !st.lucid_dreaming_color.is_empty() {
+        write_json_kv_sep(mut out, "lucid_dreaming_color", first)
+        write_json_str(mut out, st.lucid_dreaming_color)
+        first = false
+        let lid = lucid_variant_id_from_color(st.lucid_dreaming_color)
+        if lid > 0i32 {
+            write_json_kv_sep(mut out, "52395", first)
+            write_json_i32(mut out, lid)
+        }
+    }
+    if !st.threads_of_chaos_ele.is_empty() {
+        write_json_kv_sep(mut out, "threads_of_chaos_element", first)
+        write_json_str(mut out, st.threads_of_chaos_ele)
+        first = false
+    }
+    if st.assume_surrounded {
+        write_json_kv_sep(mut out, "assume_surrounded", first)
+        write_json_bool(mut out, true)
+    }
     out.push_byte(125u8)
 }
 
@@ -1205,6 +1308,10 @@ pub fn parse_build_state_json(
         .Some(cc_cur) => if cc_cur.kind()? == .Object { parse_campaign_choices(cc_cur)? } else { sebbuild.poe_types.CampaignChoices {} },
         .None => sebbuild.poe_types.CampaignChoices {},
     }
+    let (lucid_color, toc_ele, assume_surrounded) = match c.opt_field("asc_choices")? {
+        .Some(ac_cur) => if ac_cur.kind()? == .Object { parse_asc_choices(ac_cur)? } else { ("", "", false) },
+        .None => ("", "", false),
+    }
     sebbuild.poe_types.BuildState {
         build_id: build_id.clone(),
         stage_num: opt_i32_or(c, "stage_num", 1i32)?,
@@ -1225,6 +1332,9 @@ pub fn parse_build_state_json(
         campaign_choices: cc,
         primary_boss_skill: primary_boss,
         primary_clear_skill: primary_clear,
+        lucid_dreaming_color: lucid_color,
+        threads_of_chaos_ele: toc_ele,
+        assume_surrounded: assume_surrounded,
     }
 }
 

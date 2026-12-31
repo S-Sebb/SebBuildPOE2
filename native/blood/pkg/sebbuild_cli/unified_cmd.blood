@@ -220,35 +220,6 @@ priv fn filter_loaded_stages(
     }
 }
 
-priv fn write_results_json_atomic(
-    path: str,
-    results: sebbuild.poe_types.UnifiedBuildResults,
-) -> std.Result<(), str> needs { std.sys.Fs } {
-    let flavor = std.path.host_flavor()
-    match std.path.parent_view_in(flavor, path) {
-        .Some(dir_v) => {
-            let parent = dir_v.to_owned()
-            if !parent.is_empty() {
-                try {
-                    std.sys.Fs.make_dir_all(parent)?
-                } catch {
-                    std.sys.IoError { path: p, .. } => return .Err("failed to create directory for results JSON: ${p}"),
-                }
-            }
-        },
-        .None => {},
-    }
-    let tmp_path = "${path}.tmp"
-    let json_text = sebbuild.poe_opt_io.serialize_unified_results(results)
-    try {
-        std.sys.Fs.write(tmp_path, std.bytes.of_str(json_text))?
-        std.sys.Fs.rename(tmp_path, path)?
-    } catch {
-        std.sys.IoError { path: p, .. } => return .Err("failed to write results JSON: ${p}"),
-    }
-    .Ok(())
-}
-
 pub fn run_unified_audit_only_ex(
     repo_root: str,
     uargs: UnifiedArgs,
@@ -790,126 +761,53 @@ pub fn format_opt_outcome_json(outcome: sebbuild.poe_optimizer.BuildOptOutcome) 
     w.finish()
 }
 
-priv fn optimize_multi_stage_build(
-    repo_root: str,
-    bid: str,
-    stage_nums: [i32],
+// Builds `OptimizeOptions` for a single target using `stage_filters` and `results_json_override`.
+// Always sets `no_upload: true` so poe.ninja upload stays gated behind the 4-pillar audit.
+priv fn build_optimize_options(
+    spec_opt: Option<sebbuild.poe_types.BuildSpec>,
     uargs: UnifiedArgs,
+    stage_nums: [i32],
     threads: u64,
     show_prog: bool,
     multi_target: bool,
-    mut stderr_buf: std.bytes.Bytes,
-    stream_progress: bool,
-) -> std.Result<sebbuild.poe_optimizer.BuildOptOutcome, str> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks, std.sys.Stdio } {
-    let spec = match resolve_spec_strict(bid) {
-        .Some(s) => s,
-        .None => return .Err("unknown build target '${bid}'"),
-    }
-    let out_dir = resolve_target_out_dir(repo_root, spec, uargs.out_dir, multi_target)
-    let stage_results = Vec.with_capacity<sebbuild.poe_types.UnifiedStageResult>(stage_nums.len())
-    let stage_outcomes = Vec.with_capacity<sebbuild.poe_optimizer.StageOptOutcome>(stage_nums.len())
-    let total_ms = 0u64
-
-    for idx in 0u64..stage_nums.len() {
-        let snum = stage_nums[idx]
-        if show_prog {
-            emit_progress(
-                "[${bid}] Optimizing stage ${snum} (${idx + 1u64}/${stage_nums.len()})...\n",
-                mut stderr_buf,
-                stream_progress,
-            )
-        }
-        let stage_opts = sebbuild.poe_optimizer.OptimizeOptions {
-            fast: uargs.fast,
-            seed_from_results: uargs.seed_from_results,
-            skip_pob_ehp: true,
-            no_upload: true,
-            stage_filter: .Some(snum),
-            progress_verbose: show_prog,
-            threads: threads,
-            out_dir: .Some(out_dir.clone()),
-        }
-        let st_out = sebbuild.poe_optimizer.optimize_build(repo_root, bid, stage_opts)?
-        total_ms = total_ms + st_out.total_elapsed_ms
-        for j in 0u64..st_out.stage_outcomes.len() {
-            let so = st_out.stage_outcomes[j]
-            stage_results.push(so.stage_result.clone())
-            stage_outcomes.push(so.clone())
-        }
-    }
-
-    let cfg = if uargs.fast {
-        sebbuild.poe_types.OptimizerConfig.fast()
+    target_out_dir: Option<str>,
+) -> sebbuild.poe_optimizer.OptimizeOptions {
+    let single_stage_filter: Option<i32> = if stage_nums.len() == 1u64 {
+        .Some(stage_nums[0])
     } else {
-        sebbuild.poe_types.OptimizerConfig.full(threads.to_i32())
+        .None
     }
-    let combined = sebbuild.poe_types.UnifiedBuildResults {
-        schema_version: "unified_wave2_v2",
-        build_id: spec.build_id.clone(),
-        display_name: spec.display_name.clone(),
-        class_name: spec.class_name.clone(),
-        tree_root: spec.tree_root,
-        config: cfg,
-        stages: stage_results,
+    let multi_stage_filters = Vec.new<i32>()
+    if stage_nums.len() > 1u64 {
+        for snum in stage_nums {
+            multi_stage_filters.push(snum)
+        }
     }
-
-    let default_json_path = std.path.join(out_dir, "${spec.build_id}_unified_results.json")
-    write_results_json_atomic(default_json_path, combined)?
-
-    let final_json_path = match uargs.results_json {
-        .Some(_) => {
-            let custom_path = resolve_target_results_path(spec, out_dir, uargs.results_json, multi_target)
-            write_results_json_atomic(custom_path, combined)?
-            custom_path
+    let results_override: str = match uargs.results_json {
+        .Some(raw_path) => match spec_opt {
+            .Some(spec) => resolve_target_results_path(spec, "", .Some(raw_path.clone()), multi_target),
+            .None => raw_path.clone(),
         },
-        .None => default_json_path,
+        .None => "",
     }
-
-    if show_prog {
-        emit_progress("[${bid}] Exporting combined stages (${stage_nums.len()}) -> ${out_dir}...\n", mut stderr_buf, stream_progress)
+    sebbuild.poe_optimizer.OptimizeOptions {
+        fast: uargs.fast,
+        seed_from_results: uargs.seed_from_results,
+        skip_pob_ehp: uargs.skip_pob_ehp,
+        no_upload: true,
+        stage_filter: single_stage_filter,
+        progress_verbose: show_prog,
+        threads: threads,
+        out_dir: clone_opt_str_u(target_out_dir),
+        stage_filters: multi_stage_filters,
+        results_json_override: results_override,
     }
-    let exp_res: std.Result<sebbuild.poe_export.ExportSummary, str> = try {
-        let es = sebbuild.poe_export.export_unified_build(
-            repo_root, spec, combined, out_dir, false, !uargs.skip_pob_ehp,
-        )?
-        .Ok(es)
-    } catch {
-        std.sys.IoError { path: p, .. } => .Err("export IoError: ${p}"),
-        std.Malformed { .. } => .Err("export Malformed"),
-        std.json.Bad { .. } => .Err("export JsonBad"),
-    }
-    let (exp_opt, pob_ehp_passed): (Option<sebbuild.poe_export.ExportSummary>, bool) = match exp_res {
-        .Ok(es) => {
-            let ehp_ok = if uargs.skip_pob_ehp { true } else { es.pob_ehp_passed }
-            (.Some(es), ehp_ok)
-        },
-        .Err(err_msg) => return .Err(err_msg),
-    }
-
-    if show_prog {
-        emit_progress("[${bid}] Running 4-pillar audit...\n", mut stderr_buf, stream_progress)
-    }
-    let audit_report = sebbuild.poe_audit.audit_unified_results_dir(
-        repo_root, spec, combined, out_dir,
-    )
-
-    .Ok(sebbuild.poe_optimizer.BuildOptOutcome {
-        build_id: spec.build_id.clone(),
-        results: combined,
-        stage_outcomes: stage_outcomes,
-        results_json_path: final_json_path,
-        export_dir: out_dir,
-        export_summary: exp_opt,
-        audit_report: .Some(audit_report),
-        pob_ehp_passed: pob_ehp_passed,
-        total_elapsed_ms: total_ms,
-    })
 }
 
 // Single dispatch helper for `sebbuild unified`.
 // Handles --audit-only, --export-only, single/multi-stage optimization via
-// `sebbuild.poe_optimizer`, --results-json saving, live SEBBUILD_PROGRESS,
-// and audit-before-upload safety gating.
+// `sebbuild.poe_optimizer` (using `stage_filters` and `results_json_override`),
+// live SEBBUILD_PROGRESS, and audit-before-upload safety gating.
 pub fn run_unified_optimize_ex(
     repo_root: str,
     uargs: UnifiedArgs,
@@ -955,11 +853,6 @@ pub fn run_unified_optimize_ex(
 
     // Always optimize with no_upload=true first so poe.ninja upload is strictly
     // gated behind the 4-pillar audit passing (matching src/sebbuild_poe2/cli.py).
-    let single_stage_filter: Option<i32> = if stage_nums.len() == 1u64 {
-        .Some(stage_nums[0])
-    } else {
-        .None
-    }
     let outcomes = Vec.with_capacity<std.Result<sebbuild.poe_optimizer.BuildOptOutcome, str>>(targets.len())
     for i in 0u64..targets.len() {
         let bid = targets[i]
@@ -971,53 +864,16 @@ pub fn run_unified_optimize_ex(
         if show_prog {
             emit_progress("[${bid}] Starting optimization...\n", mut stderr_buf, stream_progress)
         }
-        let res_out: std.Result<sebbuild.poe_optimizer.BuildOptOutcome, str> = if stage_nums.len() > 1u64 {
-            optimize_multi_stage_build(
-                repo_root,
-                bid,
-                stage_nums.view_of(),
-                uargs,
-                threads,
-                show_prog,
-                multi,
-                mut stderr_buf,
-                stream_progress,
-            )
-        } else {
-            let opts = sebbuild.poe_optimizer.OptimizeOptions {
-                fast: uargs.fast,
-                seed_from_results: uargs.seed_from_results,
-                skip_pob_ehp: uargs.skip_pob_ehp,
-                no_upload: true,
-                stage_filter: single_stage_filter,
-                progress_verbose: show_prog,
-                threads: threads,
-                out_dir: target_out_dir,
-            }
-            let r = sebbuild.poe_optimizer.optimize_build(repo_root, bid, opts)
-            match r {
-                .Ok(outcome) => {
-                    let updated = outcome.clone()
-                    match uargs.results_json {
-                        .Some(_) => match spec_opt {
-                            .Some(spec) => {
-                                let custom_path = resolve_target_results_path(spec, outcome.export_dir, uargs.results_json, multi)
-                                match write_results_json_atomic(custom_path, outcome.results) {
-                                    .Ok(_) => {
-                                        updated.results_json_path = custom_path
-                                        .Ok(updated)
-                                    },
-                                    .Err(werr) => .Err(werr),
-                                }
-                            },
-                            .None => .Ok(updated),
-                        },
-                        .None => .Ok(updated),
-                    }
-                },
-                .Err(e) => .Err(e),
-            }
-        }
+        let opts = build_optimize_options(
+            spec_opt,
+            uargs,
+            stage_nums.view_of(),
+            threads,
+            show_prog,
+            multi,
+            target_out_dir,
+        )
+        let res_out = sebbuild.poe_optimizer.optimize_build(repo_root, bid, opts)
         if show_prog {
             match res_out {
                 .Ok(outcome) => emit_progress(

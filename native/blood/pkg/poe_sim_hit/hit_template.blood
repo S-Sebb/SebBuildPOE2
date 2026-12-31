@@ -438,6 +438,7 @@ pub struct SkillHitTemplate {
     pub skill_as_mult: f64,
     pub base_cast_time_s: f64,
     pub additional_attack_time_s: f64,
+    pub attack_time_override_s: f64 = 0.0,
     pub base_attack_time_s: f64,
     pub base_crit_pct: f64,
     pub global_base_crit_flat: f64,
@@ -1087,6 +1088,7 @@ pub fn build_skill_hit_template_with_opts(
     let sup_inc_dmg: f64 = 0.0
     let sup_inc_as: f64 = 0.0
     let sup_flat_crit: f64 = 0.0
+    let sup_invert_ele_res: bool = false
     let sup_gft: [f64; 25] = [0.0; 25]
 
     for se in supports {
@@ -1145,6 +1147,9 @@ pub fn build_skill_hit_template_with_opts(
             }
         }
         sup_flat_crit = sup_flat_crit + se.flat_crit_chance
+        if se.invert_enemy_ele_res {
+            sup_invert_ele_res = true
+        }
         for dst in 0u64..5u64 {
             let ep: f64 = se.extra_phys_as[dst]
             if ep > 0.0 {
@@ -1361,7 +1366,12 @@ pub fn build_skill_hit_template_with_opts(
         sb.get(sebbuild.poe_types.STAT_INC_CHAOS) / 100.0,
     ]
 
+    let invert_ele_res: bool = opts.invert_enemy_ele_res || sup_invert_ele_res
+
     let global_more: f64 = sup_more_dmg
+    if skill.max_stages > 1i32 && skill.more_per_stage > 0.0 {
+        global_more = global_more * (1.0 + (skill.max_stages - 1i32).to_f64() * skill.more_per_stage)
+    }
     if skill.is_attack {
         let la_pct: f64 = sb.get(sebbuild.poe_types.STAT_LESS_ATTACK_DMG_PCT)
         if la_pct > 0.0 {
@@ -1398,15 +1408,30 @@ pub fn build_skill_hit_template_with_opts(
     let more_as_eff: f64 = sup_more_as * std.f64.max(0.05, 1.0 - less_spd_pct / 100.0)
     let base_inc_spd: f64 = spd_pct / 100.0 + sup_inc_as
     let total_spd: f64 = std.f64.max(0.25, (1.0 + base_inc_spd) * more_as_eff)
-    let dw_as_m: f64 = if ws_stats.is_dual_wield { std.f64.max(0.1, opts.dw_as_mult) } else { 1.0 }
+    let raw_dw_as: f64 = if opts.dw_as_mult != 1.0 {
+        opts.dw_as_mult
+    } else if skill.dw_as_mult > 0.0 {
+        skill.dw_as_mult
+    } else {
+        1.0
+    }
+    let dw_as_m: f64 = if ws_stats.is_dual_wield { std.f64.max(0.1, raw_dw_as) } else { 1.0 }
     let eff_spd: f64 = total_spd * dw_as_m
     let weap_aps: f64 = std.f64.max(0.5, ws_stats.weapon_aps)
     let skill_as_m: f64 = if skill.attack_speed_mult > 0.0 { skill.attack_speed_mult } else { 1.0 }
-    let base_atk_time: f64 = if skill.base_cast_time_s > 0.0 && !skill.is_attack {
+    let atk_time_override: f64 = std.f64.max(0.0, skill.attack_time_override_s)
+    let add_atk_time_s: f64 = if opts.additional_attack_time_s != 0.0 {
+        opts.additional_attack_time_s
+    } else {
+        skill.additional_attack_time_s
+    }
+    let base_atk_time: f64 = if atk_time_override > 0.0 {
+        atk_time_override / total_spd
+    } else if skill.base_cast_time_s > 0.0 && !skill.is_attack {
         let cast_add: f64 = std.f64.max(0.0, sb.get(sebbuild.poe_types.STAT_SPELL_TOTAL_CAST_TIME_ADD_S))
         skill.base_cast_time_s / total_spd + cast_add
     } else {
-        attack_time_s(weap_aps, skill_as_m, opts.additional_attack_time_s, eff_spd)
+        attack_time_s(weap_aps, skill_as_m, add_atk_time_s, eff_spd)
     }
 
     // Crit chance & crit damage bonus.
@@ -1490,7 +1515,8 @@ pub fn build_skill_hit_template_with_opts(
     let hybrid_life_cost_frac: f64 = if converts_to_life { 0.0 } else { std.f64.clamp(partial_m2l_pct / 100.0, 0.0, 1.0) }
     let eb_mult: f64 = if has_eb { 2.0 } else { 1.0 }
     let no_es_m: f64 = if ws_stats.max_es <= 0.0 { 1.0 + opts.more_mana_cost_no_es_pct / 100.0 } else { 1.0 }
-    let common_cost: f64 = row.mana_cost * cost_mult * (if opts.is_cost_per_second { eff_spd } else { 1.0 })
+    let is_cps: bool = opts.is_cost_per_second || skill.is_cost_per_second
+    let common_cost: f64 = row.mana_cost * cost_mult * (if is_cps { eff_spd } else { 1.0 })
     let gross_mana: f64 = if converts_to_life {
         0.0
     } else if hybrid_life_cost_frac > 0.0 {
@@ -1672,7 +1698,7 @@ pub fn build_skill_hit_template_with_opts(
         no_ele_dmg: if opts.no_ele_dmg { 1i32 } else { 0i32 },
         no_chaos_dmg: if opts.no_chaos_dmg { 1i32 } else { 0i32 },
         enemy_armour_broken: 0i32,
-        invert_ele_res: if opts.invert_enemy_ele_res { 1i32 } else { 0i32 },
+        invert_ele_res: if invert_ele_res { 1i32 } else { 0i32 },
         crit_ignores_ele_res: if crit_ignores_ele { 1i32 } else { 0i32 },
         ele_ignore_mask,
         molten_gold: if opts.has_molten_gold { 1i32 } else { 0i32 },
@@ -1694,7 +1720,7 @@ pub fn build_skill_hit_template_with_opts(
         is_dual_wield: ws_stats.is_dual_wield,
         dw_hits_per_swing: if opts.dw_hits_per_swing > 0.0 { opts.dw_hits_per_swing } else { 1.0 },
         dw_as_mult: dw_as_m,
-        is_cost_per_second: opts.is_cost_per_second,
+        is_cost_per_second: is_cps,
         deals_no_damage: opts.deals_no_damage,
         can_only_damage_low_life: opts.can_only_damage_low_life,
         effective_gem_lv: eff_lv,
@@ -1741,7 +1767,8 @@ pub fn build_skill_hit_template_with_opts(
         weapon_aps: weap_aps,
         skill_as_mult: skill_as_m,
         base_cast_time_s: skill.base_cast_time_s,
-        additional_attack_time_s: opts.additional_attack_time_s,
+        additional_attack_time_s: add_atk_time_s,
+        attack_time_override_s: atk_time_override,
         base_attack_time_s: base_atk_time,
         base_crit_pct,
         global_base_crit_flat: glob_base_crit,
@@ -1800,7 +1827,7 @@ pub fn build_skill_hit_template_with_opts(
         has_open_wound: opts.has_open_wound,
         has_her_declaration: opts.has_her_declaration,
         has_invert_emp: opts.has_invert_emp,
-        invert_enemy_ele_res: opts.invert_enemy_ele_res,
+        invert_enemy_ele_res: invert_ele_res,
         has_eshs_prowess: opts.has_eshs_prowess,
         has_molten_gold: opts.has_molten_gold,
         has_the_burden_of_shadows: opts.has_the_burden_of_shadows,

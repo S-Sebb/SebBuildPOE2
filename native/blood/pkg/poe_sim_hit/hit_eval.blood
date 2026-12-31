@@ -210,7 +210,9 @@ pub fn evaluate_template_hit(
         + (if dyn_state.frenzy_charges >= 1i32 { dyn_state.charge_reg_speed_inc } else { 0.0 })
     let total_spd: f64 = std.f64.max(0.25, (1.0 + inc_spd) * tpl.base_more_as)
     let eff_spd: f64 = total_spd * (if tpl.is_dual_wield { tpl.dw_as_mult } else { 1.0 })
-    let atk_time: f64 = if tpl.base_cast_time_s > 0.0 && !tpl.is_attack {
+    let atk_time: f64 = if tpl.attack_time_override_s > 0.0 {
+        tpl.attack_time_override_s / total_spd
+    } else if tpl.base_cast_time_s > 0.0 && !tpl.is_attack {
         let base_tot_spd: f64 = std.f64.max(0.25, (1.0 + tpl.base_inc_spd) * tpl.base_more_as)
         let cast_add: f64 = std.f64.max(0.0, tpl.base_attack_time_s - tpl.base_cast_time_s / base_tot_spd)
         tpl.base_cast_time_s / total_spd + cast_add

@@ -771,3 +771,218 @@ test "run_mmkp_budget_repair_pass downgrades expensive items via MmkpResources8"
         .None => assert(false),
     }
 }
+
+test "W8-08 fix1: MMKP Phase C3 enforces stage.min_item_rarity floor" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    // Late tier, min_item_rarity = 50. Start legal with IIR = 55.
+    let stage = make_stage(.Late, 10i32, false, 0.0, 50.0, .Some(40.0))
+
+    let r1_inc = make_rare_item(.Ring1, "Inc R1", "Gold Ring", 0i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 55.0 },
+    ])
+    let r2_kt = make_unique_item(.Ring2, "Kalandra's Touch", "Ruby Ring", 0i32, [], [], 5.0)
+    let helm_inc = make_rare_item(.Helmet, "Inc Helm", "Ancestral Tiara", 1i32, [])
+    let st = make_base_state([r1_inc, r2_kt, helm_inc])
+    // Set cur_sim.legal = false (e.g. unrelated violation) while IIR floor IS met (55 >= 50),
+    // so only the explicit min_item_rarity check blocks dropping below 50%.
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 55.0, ["Unrelated error"])
+
+    let r1_break_iir = make_rare_item(.Ring1, "HighObj LowIIR", "Gold Ring", 0i32, [])
+    let helm_keep_iir = make_rare_item(.Helmet, "Safe Helm", "Ancestral Tiara", 1i32, [])
+
+    let pools = KnapSweepPools {
+        pareto: [
+            SlotCandEntry { slot: .Ring1, item: r1_break_iir, score: 25.0, has_score: true, cost_div: 1.0 },
+            SlotCandEntry { slot: .Helmet, item: helm_keep_iir, score: 12.0, has_score: true, cost_div: 1.0 },
+        ],
+        over_budget_hi: [],
+        cheap: [],
+    }
+    let cfg = CoupledSweepConfig {
+        pair_cap: 0u64,
+        max_knap_jobs: 0u64,
+        mmkp_top_k: 8i32,
+        mmkp_node_limit: 20000i32,
+        ehp_bonus_weight: 0.0,
+        slack_margin: 8.0,
+    }
+    let out = run_coupled_2slot_and_knapsack_sweep(
+        item_db, econ_db, st, sr0, stage, pools, cfg, 0u32,
+        |s| {
+            let obj: f64 = 10.0
+            let iir: f64 = 0.0
+            for it in s.items {
+                iir = iir + item_iir_pct(it)
+                if str_eq_ci(it.name, "HighObj LowIIR") { obj = 25.0 }
+                if str_eq_ci(it.name, "Safe Helm") { obj = obj + 2.0 }
+            }
+            make_sim_res(false, obj, 10000.0, iir, ["Unrelated error"])
+        },
+    )
+    // HighObj LowIIR breaks min_item_rarity (0 < 50) so MUST be rejected; Safe Helm keeps IIR = 55.
+    assert(out.changed)
+    assert(out.sim.item_rarity_pct >= 50.0)
+    match get_item_clone(out.state.items.view_of(), .Ring1) {
+        .Some(r1_after) => assert(r1_after.name == "Inc R1"),
+        .None => assert(false),
+    }
+    match get_item_clone(out.state.items.view_of(), .Helmet) {
+        .Some(h_after) => assert(h_after.name == "Safe Helm"),
+        .None => assert(false),
+    }
+}
+
+test "W8-08 fix2: no_new_other_viols avoids bit-8 aliasing and repair_ehp_floor enforces subset containment" {
+    let base_unk = make_sim_res(false, 10.0, 9000.0, 0.0, ["keystone: missing alpha"])
+    let cand_same = make_sim_res(false, 10.0, 9000.0, 0.0, ["keystone: missing alpha"])
+    let cand_diff = make_sim_res(false, 10.0, 9000.0, 0.0, ["keystone: missing beta"])
+    let cand_extra = make_sim_res(false, 10.0, 9000.0, 0.0, ["keystone: missing alpha", "socket rule: invalid"])
+    assert(no_new_other_viols(cand_same, base_unk))
+    assert(!no_new_other_viols(cand_diff, base_unk))
+    assert(!no_new_other_viols(cand_extra, base_unk))
+
+    // Numeric template subset in non_matching_viols_subset allows same violation with updated numbers,
+    // but rejects swapping to a different non-EHP violation of equal count.
+    let base_ehp = make_sim_res(false, 10.0, 9000.0, 0.0, ["Estimated PoB EHP below floor", "Fire res 60 < 75"])
+    let cand_num = make_sim_res(false, 10.0, 12500.0, 0.0, ["Fire res 70 < 75"])
+    let cand_swap = make_sim_res(false, 10.0, 12500.0, 0.0, ["Attributes (STR) too low"])
+    assert(non_matching_viols_subset(cand_num, base_ehp, "ehp"))
+    assert(!non_matching_viols_subset(cand_swap, base_ehp, "ehp"))
+
+    // Verify repair_ehp_floor rejects a swap that trades one non-EHP violation for another.
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Late, 10i32, true, 12000.0, 0.0, .Some(50.0))
+    let helm = make_rare_item(.Helmet, "Old Helm", "Ancestral Tiara", 1i32, [])
+    let st = make_base_state([helm])
+    let out_rej = repair_ehp_floor(
+        item_db, econ_db, st, base_ehp, stage, 0u32, [],
+        |s| {
+            let is_new = for it in s.items {
+                if str_eq_ci(it.name, "Bad Trade Helm") { break true }
+            } else { false }
+            if is_new {
+                make_sim_res(false, 10.0, 15000.0, 0.0, ["Attributes (STR) too low"])
+            } else {
+                clone_sim_result(base_ehp)
+            }
+        },
+        |_sl, _it, _stat, _augs| { .None },
+        |sl, _it, _ki| {
+            if sl == .Helmet {
+                .Some(make_rare_item(.Helmet, "Bad Trade Helm", "Ancestral Tiara", 1i32, []))
+            } else {
+                .None
+            }
+        },
+    )
+    assert(!out_rej.changed)
+
+    // Verify repair_item_rarity rejects a move introducing a different unknown violation (bit-8 alias).
+    let stage_iir = make_stage(.Late, 10i32, false, 0.0, 60.0, .Some(50.0))
+    let helm_iir = make_rare_item(.Helmet, "Base Helm", "Ancestral Tiara", 1i32, [])
+    let st_iir = make_base_state([helm_iir])
+    let sr_iir0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Item Rarity 0% < 60%", "keystone: missing alpha"])
+    let out_iir = repair_item_rarity(
+        item_db, econ_db, st_iir, sr_iir0, stage_iir, 0u32, ResRepairConfig.default(), [],
+        |s| {
+            let is_bad = for it in s.items {
+                if str_eq_ci(it.name, "Alias Bait Helm") { break true }
+            } else { false }
+            if is_bad {
+                make_sim_res(false, 12.0, 10000.0, 70.0, ["keystone: missing beta"])
+            } else {
+                clone_sim_result(sr_iir0)
+            }
+        },
+        |sl, _it| {
+            if sl == .Helmet {
+                [make_rare_item(.Helmet, "Alias Bait Helm", "Ancestral Tiara", 1i32, [
+                    sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 70.0 },
+                ])]
+            } else {
+                []
+            }
+        },
+        |_sl, _it, _stat, _augs| { .None },
+        |_s| { [] },
+    )
+    assert(!out_iir.changed)
+}
+
+test "W8-08 fix3: per-WS Giant's Blood and unpinned 2H offhand stripping" {
+    let item_db = make_test_item_db()
+    add_test_base(mut item_db, "Broad Greataxe", "Two Hand Axes", 2i32)
+    add_test_base(mut item_db, "Iron Sword", "One Hand Swords", 1i32)
+    add_test_base(mut item_db, "Tower Shield", "Shields", 1i32)
+
+    let w1 = make_rare_item(.Weapon1, "WS1 Sword", "Iron Sword", 1i32, [])
+    let o1 = make_rare_item(.Offhand1, "WS1 Shield", "Tower Shield", 1i32, [])
+    let w2 = make_rare_item(.Weapon2, "WS2 Sword", "Iron Sword", 1i32, [])
+    let o2 = make_rare_item(.Offhand2, "WS2 Shield", "Tower Shield", 1i32, [])
+    let st = make_base_state([w1, o1, w2, o2])
+    assert(!state_has_giants_blood(st))
+    assert(compute_allow_gb_ws_mask(st) == 0u8)
+
+    // Giant's Blood allocated ONLY in WS1.
+    st.ws1_nodes.push(sebbuild.poe_types.KS_GIANTS_BLOOD)
+    assert(state_has_giants_blood(st))
+    assert(compute_allow_gb_ws_mask(st) == 1u8)
+
+    // WS1: swapping Weapon1 to 2H Axe keeps Offhand1 (Shield) because WS1 has Giant's Blood.
+    let axe1 = make_rare_item(.Weapon1, "WS1 2H Axe", "Broad Greataxe", 2i32, [])
+    match apply_multi_slot_swap(item_db, st, [(.Weapon1, axe1)], .None, 0u32) {
+        .Some(c1) => {
+            assert(find_item_idx(c1.items.view_of(), .Offhand1) is .Some(_))
+        }
+        .None => assert(false),
+    }
+
+    // WS2: swapping Weapon2 to 2H Axe strips unpinned Offhand2 (Shield) because WS2 lacks Giant's Blood.
+    let axe2 = make_rare_item(.Weapon2, "WS2 2H Axe", "Broad Greataxe", 2i32, [])
+    match apply_multi_slot_swap(item_db, st, [(.Weapon2, axe2)], .None, 0u32) {
+        .Some(c2) => {
+            assert(find_item_idx(c2.items.view_of(), .Weapon2) is .Some(_))
+            assert(find_item_idx(c2.items.view_of(), .Offhand2) is .None)
+        }
+        .None => assert(false),
+    }
+
+    // WS2 with Offhand2 pinned: swapping Weapon2 to 2H Axe MUST be rejected.
+    let axe2p = make_rare_item(.Weapon2, "WS2 2H Axe", "Broad Greataxe", 2i32, [])
+    assert(apply_multi_slot_swap(item_db, st, [(.Weapon2, axe2p)], .None, slot_bit(.Offhand2)) is .None)
+}
+
+test "W8-08 fix4: repair_item_rarity Phase 3 dynamic pin check rejects adding or modifying pinned slot" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Late, 10i32, false, 0.0, 60.0, .Some(50.0))
+    let helm = make_rare_item(.Helmet, "Plain Helm", "Ancestral Tiara", 1i32, [])
+    let st = make_base_state([helm])
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Item Rarity 0% < 60%"])
+
+    // Pin Charm3 (index 18, initially empty). Plan tries to smuggle an item into Charm3 -> MUST be rejected.
+    let pinned_c3 = slot_bit(.Charm3)
+    let out = repair_item_rarity(
+        item_db, econ_db, st, sr0, stage, pinned_c3, ResRepairConfig.default(), [],
+        |s| {
+            let iir: f64 = 0.0
+            for it in s.items { iir = iir + item_iir_pct(it) }
+            let ok = iir >= 60.0
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Item Rarity below floor") }
+            make_sim_res(ok, 10.0, 10000.0, iir, errs)
+        },
+        |_sl, _it| { [] },
+        |_sl, _it, _stat, _augs| { .None },
+        |_s| {
+            let h = make_rare_item(.Helmet, "Gold Helm", "Ancestral Tiara", 1i32, [
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 65.0 },
+            ])
+            let c3 = make_rare_item(.Charm3, "Smuggled Charm", "Silver Charm", 0i32, [])
+            [make_base_state([h, c3])]
+        },
+    )
+    assert(!out.changed)
+}

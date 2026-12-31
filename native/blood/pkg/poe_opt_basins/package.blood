@@ -9,5 +9,6 @@ Package {
         Dep { name: "sebbuild.poe_catalog", caps: [.Fs] }
         Dep { name: "sebbuild.poe_uniques" }
         Dep { name: "sebbuild.poe_opt_io" }
+        Dep { name: "sebbuild.poe_opt_tree_rules" }
     ]
 }

@@ -1559,3 +1559,168 @@ test "W6-04 War Banner Freezing Mark Purple Flames Attrition and Enemy Intimidat
     assert approx_eq(bh_all.total_post_mit, 237.0 * 1.10, 1e-9)
 }
 
+test "W8-03 Worldcutter attack_time_override_s and max_stages more_per_stage" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_ATTACK_SPEED, 25.0) // total_spd = 1.25
+    let ws_dw = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.5,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    ws_dw.is_dual_wield = true
+
+    let sk = make_attack_skill(100.0, 20.0)
+    sk.name = "Worldcutter"
+    sk.is_channelled = true
+    sk.attack_time_override_s = 2.666
+    sk.additional_attack_time_s = 0.50 // overridden by attack_time_override_s
+    sk.dw_as_mult = 1.30               // attack_time_override_s divides by total_spd, not eff_spd
+    sk.max_stages = 3i32
+    sk.more_per_stage = 1.50           // 1 + (3 - 1) * 1.50 = 4.0x
+    let eq = make_eq("Worldcutter")
+
+    let tpl = build_skill_hit_template(ws_dw, sk, eq, [], EnemyDefenseProfile.zero())
+    let bh = evaluate_template_hit(tpl, HitDynState.default())
+
+    assert approx_eq(tpl.attack_time_override_s, 2.666, 1e-9)
+    assert approx_eq(bh.attack_time_s, 2.666 / 1.25, 1e-9)
+    assert approx_eq(bh.pre_mit[DT_PHYS], 400.0, 1e-9)
+    assert approx_eq(bh.post_mit[DT_PHYS], 400.0, 1e-9)
+
+    // With War Banner (+25% inc AS => total_spd = 1.50), dynamic eval still divides by total_spd.
+    let ds_wb = HitDynState.default()
+    ds_wb.war_banner_active = true
+    let bh_wb = evaluate_template_hit(tpl, ds_wb)
+    assert approx_eq(bh_wb.attack_time_s, 2.666 / 1.50, 1e-9)
+}
+
+test "W8-03 Blade of Night dw_as_mult and is_cost_per_second" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_ATTACK_SPEED, 20.0) // total_spd = 1.20
+    let ws_dw = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        2.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    ws_dw.is_dual_wield = true
+
+    let ws_1h = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        2.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    ws_1h.is_dual_wield = false
+
+    let sk = make_attack_skill(100.0, 10.0)
+    sk.name = "Blade of Night"
+    sk.dw_as_mult = 1.30
+    sk.is_cost_per_second = true
+    let eq = make_eq("Blade of Night")
+
+    let tpl_dw = build_skill_hit_template(ws_dw, sk, eq, [], EnemyDefenseProfile.zero())
+    let bh_dw = evaluate_template_hit(tpl_dw, HitDynState.default())
+    // eff_spd = 1.20 * 1.30 = 1.56
+    assert approx_eq(bh_dw.attack_time_s, 1.0 / (2.0 * 1.56), 1e-9)
+    assert bh_dw.is_cost_per_second
+    assert approx_eq(bh_dw.mana_cost, 10.0 * 1.56, 1e-9)
+
+    // Dynamic War Banner (+25% inc AS => total_spd = 1.45, eff_spd = 1.45 * 1.30 = 1.885).
+    let ds_wb = HitDynState.default()
+    ds_wb.war_banner_active = true
+    let bh_dw_wb = evaluate_template_hit(tpl_dw, ds_wb)
+    assert approx_eq(bh_dw_wb.attack_time_s, 1.0 / (2.0 * 1.45 * 1.30), 1e-9)
+    assert bh_dw_wb.is_cost_per_second
+    assert approx_eq(bh_dw_wb.mana_cost, 10.0 * 1.45 * 1.30, 1e-9)
+
+    // Single weapon ignores dw_as_mult.
+    let tpl_1h = build_skill_hit_template(ws_1h, sk, eq, [], EnemyDefenseProfile.zero())
+    let bh_1h = evaluate_template_hit(tpl_1h, HitDynState.default())
+    assert approx_eq(bh_1h.attack_time_s, 1.0 / (2.0 * 1.20), 1e-9)
+    assert bh_1h.is_cost_per_second
+    assert approx_eq(bh_1h.mana_cost, 10.0 * 1.20, 1e-9)
+}
+
+test "W8-03 additional_attack_time_s matches mechanics.attack_time_s" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_ATTACK_SPEED, 25.0) // total_spd = 1.25
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        2.0,
+        5.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    // Bloodied Blade: attack_speed_multiplier_pct=-10 (0.90), additional_attack_time_s=0.50.
+    let sk = make_attack_skill(100.0, 10.0)
+    sk.name = "Bloodied Blade"
+    sk.attack_speed_mult = 0.90
+    sk.additional_attack_time_s = 0.50
+    let eq = make_eq("Bloodied Blade")
+
+    let tpl = build_skill_hit_template(ws, sk, eq, [], EnemyDefenseProfile.zero())
+    let bh = evaluate_template_hit(tpl, HitDynState.default())
+    // (1 / 2.0 + 0.50) / (0.90 * 1.25) = 1.0 / 1.125
+    assert approx_eq(tpl.additional_attack_time_s, 0.50, 1e-9)
+    assert approx_eq(bh.attack_time_s, 1.0 / (0.90 * 1.25), 1e-9)
+}
+
+test "W8-03 SupportEffect invert_enemy_ele_res enables Rakiatas Flow directly" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [0.0, 100.0, 100.0, 100.0, 0.0],
+        [0.0, 100.0, 100.0, 100.0, 0.0],
+        1.0,
+        20.0,
+        10000.0,
+        0u64,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("Rakiata Direct")
+    let rakiata = sebbuild.poe_types.SupportEffect {
+        id: 301u16, name: "Rakiata's Flow", name_zh_tw: "", metadata_id: "RakiatasFlow",
+        tier: 1u8, req_level: 1u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 0u8, is_lineage: true, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        invert_enemy_ele_res: true,
+    }
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 0.0,
+        res: [0.0, 0.40, 0.25, -0.10, 0.30],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+    let opts = TemplateBuildOptions.default()
+    opts.crit_ignores_ele_res = true
+    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [rakiata], enemy, opts)
+    let bh = evaluate_template_hit(tpl, HitDynState.default())
+
+    assert tpl.invert_enemy_ele_res
+    assert approx_eq(bh.crit_mult, 1.20, 1e-9)
+    assert approx_eq(bh.post_mit[DT_FIRE], 168.0, 1e-9)
+    assert approx_eq(bh.post_mit[DT_COLD], 150.0, 1e-9)
+    assert approx_eq(bh.post_mit[DT_LIGHT], 108.0, 1e-9)
+}
+
+

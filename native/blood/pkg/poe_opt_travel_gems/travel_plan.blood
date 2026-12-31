@@ -318,26 +318,31 @@ pub fn calc_ws_attr_axis(af: WsAttrAffine, axis: u64, cnt: i32) -> i32 {
     }
 }
 
-/// Global deduplicated sum of support attribute requirements across enabled skills
-/// active on `ws` (pass `ws = 0` to check all enabled skills regardless of weapon set).
+/// Global cumulative sum of support attribute requirements across all socketed support
+/// occurrences on enabled skills active on `ws` (pass `ws = 0` to check all enabled skills
+/// regardless of weapon set). Matches gem_meta.py:4877-4905 (no deduplication).
 pub fn calc_global_support_reqs_for_ws(
     gem_db: sebbuild.poe_gems.GemDB,
     skills: [sebbuild.poe_types.EquippedSkill],
     ws: u8,
 ) -> (i32, i32, i32) {
-    let sup_ids = Vec.new<u16>()
+    let rs = 0i32
+    let rd = 0i32
+    let ri = 0i32
     for eq in skills {
         if !eq.enabled { continue }
         if ws != 0u8 && !skill_active_on_ws(eq, ws) { continue }
         let n_sup = if eq.support_ids.len() > eq.supports.len() { eq.support_ids.len() } else { eq.supports.len() }
         for si in 0u64..n_sup {
             if resolve_support_id(gem_db, eq, si) is .Some(sid) {
-                sup_ids.push(sid)
+                let sup = gem_db.supports[sid.to_u64()]
+                rs = rs + sup.req_str.to_i32()
+                rd = rd + sup.req_dex.to_i32()
+                ri = ri + sup.req_int.to_i32()
             }
         }
     }
-    let (rs, rd, ri) = sebbuild.poe_gems.calc_global_support_reqs(gem_db, sup_ids.view_of())
-    (rs.to_i32(), rd.to_i32(), ri.to_i32())
+    (rs, rd, ri)
 }
 
 /// Stricter per-skill additive requirement (gem_meta.py:4940-5003):
@@ -417,20 +422,16 @@ pub fn calc_required_attrs(
         let gems_waived = wst.stats.get(sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ) > 0.0
         let eq_waived = wst.stats.get(sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) > 0.0
 
-        let gs_s = if gems_waived { 0i32 } else {
+        let (gs_s, gs_d, gs_i) = if gems_waived {
+            (0i32, 0i32, 0i32)
+        } else {
             let p_ws = calc_per_skill_support_reqs(gem_db, state.skills.view_of(), state.char_lv, wn)
             let g_ws = calc_global_support_reqs_for_ws(gem_db, state.skills.view_of(), wn)
-            max_i32(all_gem_s, max_i32(p_ws.0, g_ws.0))
-        }
-        let gs_d = if gems_waived { 0i32 } else {
-            let p_ws = calc_per_skill_support_reqs(gem_db, state.skills.view_of(), state.char_lv, wn)
-            let g_ws = calc_global_support_reqs_for_ws(gem_db, state.skills.view_of(), wn)
-            max_i32(all_gem_d, max_i32(p_ws.1, g_ws.1))
-        }
-        let gs_i = if gems_waived { 0i32 } else {
-            let p_ws = calc_per_skill_support_reqs(gem_db, state.skills.view_of(), state.char_lv, wn)
-            let g_ws = calc_global_support_reqs_for_ws(gem_db, state.skills.view_of(), wn)
-            max_i32(all_gem_i, max_i32(p_ws.2, g_ws.2))
+            (
+                max_i32(all_gem_s, max_i32(p_ws.0, g_ws.0)),
+                max_i32(all_gem_d, max_i32(p_ws.1, g_ws.1)),
+                max_i32(all_gem_i, max_i32(p_ws.2, g_ws.2)),
+            )
         }
 
         let eq_s = 0i32
@@ -920,9 +921,9 @@ pub fn plan_travel_map_compute(
             stage: input.stage.name.clone(),
             tier: input.stage.tier,
             travel_nodes: nids,
-            req_str: reqs[0] + eff_m,
-            req_dex: reqs[1] + eff_m,
-            req_int: reqs[2] + eff_m,
+            req_str: if reqs[0] > 0i32 { reqs[0] + eff_m } else { 0i32 },
+            req_dex: if reqs[1] > 0i32 { reqs[1] + eff_m } else { 0i32 },
+            req_int: if reqs[2] > 0i32 { reqs[2] + eff_m } else { 0i32 },
             base_attrs: sebbuild.poe_validators.AttributeTriple.zero(),
             fixed_attrs: sebbuild.poe_validators.AttributeTriple.from_ints(fixed_s, fixed_d, fixed_i),
         }

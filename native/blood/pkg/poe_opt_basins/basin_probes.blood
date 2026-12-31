@@ -116,7 +116,7 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
         reserve_tail_s: 18.0,
         min_remaining_s: 2.0,
         early_exit_margin: 0.45,
-        adaptation_rounds: 1i32,
+        adaptation_rounds: 2i32,
         max_ci_hops: 0i32,
         require_post_invariant: true,
         allow_symmetric_exit: true,
@@ -558,6 +558,18 @@ priv fn find_first_2h_base(
     }
 }
 
+priv fn clear_ci_incompatible_anoint(state: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
+    if find_item_in_slot(state, .Amulet) is .Some(am) {
+        if am.anoint_node > 0i32 && sebbuild.poe_opt_tree_rules.is_ci_incompatible_raw_id(am.anoint_node) {
+            let next_am = am.clone()
+            next_am.anoint_node = 0i32
+            next_am.anoint_name = ""
+            return set_or_replace_item(state, next_am)
+        }
+    }
+    state.clone()
+}
+
 /// Construct typed seed states for any of the 5 basin probes.
 pub fn build_basin_seeds(
     probe: BasinProbeSpec,
@@ -587,6 +599,7 @@ pub fn build_basin_seeds(
                 if !state_has_node(s.shared_nodes.view_of(), sebbuild.poe_types.KS_CHAOS_INOCULATION) {
                     s.shared_nodes.push(sebbuild.poe_types.KS_CHAOS_INOCULATION)
                 }
+                s = clear_ci_incompatible_anoint(s)
                 if st_name == "tri_ele_crit" && has_osin {
                     s = set_or_replace_item(s, sebbuild.poe_catalog.make_original_sin(cat, .Ring2, 20i32))
                 }
@@ -831,6 +844,7 @@ pub struct BasinProbeOutcome {
     pub ran: bool,
     pub improved: bool,
     pub budget_allocated_s: f64,
+    pub elapsed_s: f64 = 0.0,
     pub seeds_tried: i32,
     pub early_exits: i32,
     pub invariant_rejections: i32,
@@ -838,6 +852,10 @@ pub struct BasinProbeOutcome {
     pub best_state: sebbuild.poe_types.BuildState,
     pub best_sim: sebbuild.poe_types.SimResult,
     pub valid_elites: Vec<EliteEntry>,
+}
+
+pub fn probe_budget_used_s(out: BasinProbeOutcome) -> f64 {
+    if out.elapsed_s > 0.0 { out.elapsed_s } else { out.budget_allocated_s }
 }
 
 pub fn run_basin_probe(
@@ -1040,7 +1058,7 @@ pub fn run_all_basin_probes(
         )
         if out.ran {
             probes_run = probes_run + 1i32
-            rem_s = rem_s - out.budget_allocated_s
+            rem_s = rem_s - probe_budget_used_s(out)
             if rem_s < 0.0 {
                 rem_s = 0.0
             }

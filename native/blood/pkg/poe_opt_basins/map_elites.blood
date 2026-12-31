@@ -346,7 +346,7 @@ pub fn is_strictly_better_sim(
             return false
         }
     }
-    if min_fun > 0i32 {
+    if min_fun > 0i32 && cand.legal && incumbent.legal {
         let c_fun = cand.fun_criteria_met >= min_fun
         let i_fun = incumbent.fun_criteria_met >= min_fun
         if c_fun && !i_fun {
@@ -354,6 +354,9 @@ pub fn is_strictly_better_sim(
         }
         if !c_fun && i_fun {
             return false
+        }
+        if !c_fun && !i_fun && cand.fun_criteria_met != incumbent.fun_criteria_met {
+            return cand.fun_criteria_met > incumbent.fun_criteria_met
         }
     }
     if cand.objective > incumbent.objective + tol {

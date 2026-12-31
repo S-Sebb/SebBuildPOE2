@@ -616,3 +616,122 @@ test "W6-07: Heroic Tragedy Vorana without conquered keystone keeps has_bst fals
     assert approx(o_vor.max_life, ob.max_life, 1e-6)
     assert approx(o_vor.max_es, ob.max_es, 1e-6)
 }
+
+test "W7-19 #12: The Sunken Vessel + Adonia's Ego evasion sync" {
+    let body = mk_item(.Body, .Unique, "The Sunken Vessel", "Knight Armour")
+    body.local.armour = 500.0
+    body.local.evasion = 293.0
+    let wand = mk_item(.Weapon1, .Unique, "Adonia's Ego", "Siphoning Wand")
+    wand.local.aps = 1.4
+    let tree_d: [sebbuild.poe_types.StatDelta; 4] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 145.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 145.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_UNCAPPED_FIRE_RES_TO_ARMOUR, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_UNCAPPED_LIGHT_RES_TO_EVASION, val: 1.0 },
+    ]
+    let state = mk_state("Monk", 10i32, 80i32, [], [], [body.clone(), wand.clone()])
+    let out = resolve_ws_stats(state, 1u8, tree_d, [], [], [])
+    // Adonia's Ego applies -30% all ele res (3 max PC * 10%).
+    // Effective skin fire/light res = 145 - 30 + 15 (campaign) - 60 (endgame) = 70.0%.
+    // ev_base = (7 + 293) * (1 + 0.30 Kaom + 0.70) = 600.0; armour = 500 * 2.0 = 1000.0.
+    assert approx(out.stats.get(EX_EV_BASE), 600.0, 1e-6)
+    assert approx(out.stats.get(EX_EV_PRE), 600.0, 1e-6)
+    assert approx(out.evasion, 600.0, 1e-6)
+    assert approx(out.armour, 1000.0, 1e-6)
+
+    // With Protect me from Harm (0.75x ev_eff), ev_base/ev_pre remain synced at 600.0 and evasion == 450.0.
+    let s_pmfh = mk_state("Monk", 10i32, 80i32, [], [NODE_PROTECT_ME_FROM_HARM], [body.clone(), wand.clone()])
+    let out_pmfh = resolve_ws_stats(s_pmfh, 1u8, tree_d, [], [], [])
+    assert approx(out_pmfh.stats.get(EX_EV_BASE), 600.0, 1e-6)
+    assert approx(out_pmfh.stats.get(EX_EV_PRE), 600.0, 1e-6)
+    assert approx(out_pmfh.evasion, 450.0, 1e-6)
+
+    // Pre-pass res penalty (-20% all ele) recomputes skin res from 70% to 50%.
+    let prim_d: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: EX_RES_PEN_ALL_PRIM, val: 20.0 },
+    ]
+    let out_p = resolve_ws_stats(state, 1u8, tree_d, [], [], prim_d)
+    assert approx(out_p.stats.get(EX_EV_BASE), 540.0, 1e-6)
+    assert approx(out_p.stats.get(EX_EV_PRE), 540.0, 1e-6)
+    assert approx(out_p.evasion, 540.0, 1e-6)
+    assert approx(out_p.armour, 900.0, 1e-6)
+
+    // Iron Reflexes folds the synced evasion directly into armour.
+    let s_ir = mk_state("Monk", 10i32, 80i32, [KS_IRON_REFLEXES], [], [body, wand])
+    let out_ir = resolve_ws_stats(s_ir, 1u8, tree_d, [], [], [])
+    assert approx(out_ir.evasion, 0.0, 1e-6)
+    assert approx(out_ir.stats.get(EX_EV_BASE), 0.0, 1e-6)
+    assert approx(out_ir.stats.get(EX_EV_PRE), 0.0, 1e-6)
+    assert approx(out_ir.armour, 1600.0, 1e-6)
+}
+
+test "W7-19 #12: The Wanderer preserves negative IIR floor while clamping positive IIR to 0" {
+    let body = mk_item(.Body, .Unique, "The Wanderer", "Leather Vest")
+    let s_wand = mk_state("Ranger", 10i32, 80i32, [], [], [body.clone()])
+
+    // Positive IIR is clamped to 0.0.
+    let td_pos: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 45.0 },
+    ]
+    let o_pos = resolve_ws_stats(s_wand, 1u8, td_pos, [], [], [])
+    assert approx(o_pos.item_rarity_pct, 0.0, 1e-9)
+
+    // Negative IIR is preserved (never floored up to 0.0).
+    let td_neg: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: -25.0 },
+    ]
+    let o_neg = resolve_ws_stats(s_wand, 1u8, td_neg, [], [], [])
+    assert approx(o_neg.item_rarity_pct, -25.0, 1e-9)
+
+    // Gravebind sets IIR to 20.0 before The Wanderer clamps min(0.0, 20.0) == 0.0.
+    let gloves = mk_item(.Gloves, .Unique, "Gravebind", "Hydrascale Gauntlets")
+    let s_both = mk_state("Ranger", 10i32, 80i32, [], [], [body, gloves])
+    let o_both = resolve_ws_stats(s_both, 1u8, td_neg, [], [], [])
+    assert approx(o_both.item_rarity_pct, 0.0, 1e-9)
+}
+
+test "W7-19 #12: endgame Spirit parity matches Chayula S7-S10 (100/149) and MAA S7-S10 (100/145/149)" {
+    let ch_am10 = mk_item(.Amulet, .Rare, "Chase Corona Amulet", "Solar Amulet")
+    ch_am10.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT, val: 49.0 },
+    ]
+    let ma_am9 = mk_item(.Amulet, .Rare, "Late Scarlet Pendant", "Lunar Amulet")
+    ma_am9.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT, val: 45.0 },
+    ]
+    let ma_am10 = mk_item(.Amulet, .Rare, "Chase Scarlet Pendant", "Lunar Amulet")
+    ma_am10.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT, val: 49.0 },
+    ]
+
+    // CH S7-S9 / MA S7-S8: no gear spirit => 100.0 endgame campaign cap.
+    for stg in 7i32..10i32 {
+        let o_end = resolve_ws_stats(mk_state("Monk", stg, 85i32, [], [], []), 1u8, [], [], [], [])
+        assert approx(o_end.stats.get(EX_CAMPAIGN_SPIRIT), 100.0, 1e-9)
+        assert approx(o_end.spirit_total, 100.0, 1e-9)
+    }
+
+    // CH S10 (Amulet1=49), MA S9 (Amulet1=45), MA S10 (Amulet1=49).
+    let o_ch10 = resolve_ws_stats(mk_state("Monk", 10i32, 95i32, [], [], [ch_am10.clone()]), 1u8, [], [], [], [])
+    let o_ma9 = resolve_ws_stats(mk_state("Duelist", 9i32, 92i32, [], [], [ma_am9]), 1u8, [], [], [], [])
+    let o_ma10 = resolve_ws_stats(mk_state("Duelist", 10i32, 95i32, [], [], [ma_am10]), 1u8, [], [], [], [])
+    assert approx(o_ch10.spirit_total, 149.0, 1e-9)
+    assert approx(o_ma9.spirit_total, 145.0, 1e-9)
+    assert approx(o_ma10.spirit_total, 149.0, 1e-9)
+
+    // inc_spirit_pct * less_spirit_pct rounds to 9dp before flooring: 149 * 1.20 * 0.90 = 160.92 -> 160.0.
+    let td_scale: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT_PCT, val: 20.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_LESS_SPIRIT, val: 10.0 },
+    ]
+    let o_scaled = resolve_ws_stats(mk_state("Monk", 10i32, 95i32, [], [], [ch_am10.clone()]), 1u8, td_scale, [], [], [])
+    assert approx(o_scaled.spirit_total, 160.0, 1e-9)
+
+    // no_spirit zeroes total capacity and records stripped equipment spirit.
+    let td_none: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_NO_SPIRIT, val: 1.0 },
+    ]
+    let o_none = resolve_ws_stats(mk_state("Monk", 10i32, 95i32, [], [], [ch_am10]), 1u8, td_none, [], [], [])
+    assert approx(o_none.spirit_total, 0.0, 1e-9)
+    assert approx(o_none.stats.get(EX_STRIPPED_EQUIP_SPIRIT), 49.0, 1e-9)
+}

@@ -601,7 +601,8 @@ pub fn repair_ehp_floor(
             )
             evals = evals + rr.evals
             if rr.changed && rr.sim.sim_ehp_min > cur_sim.sim_ehp_min + RES_EPS &&
-               count_non_matching_viols(rr.sim, "ehp") <= count_non_matching_viols(cur_sim, "ehp") {
+               count_non_matching_viols(rr.sim, "ehp") <= count_non_matching_viols(cur_sim, "ehp") &&
+               non_matching_viols_subset(rr.sim, cur_sim, "ehp") {
                 cur_st = rr.state
                 cur_sim = rr.sim
                 changed = true
@@ -637,7 +638,7 @@ pub fn repair_ehp_floor(
             evals = evals + 1i32
             let cur_ne = count_non_matching_viols(cur_sim, "ehp")
             let cand_ne = count_non_matching_viols(r_c, "ehp")
-            if cand_ne > cur_ne { continue }
+            if cand_ne > cur_ne || !non_matching_viols_subset(r_c, cur_sim, "ehp") { continue }
             if min_iir > 0.0 && cur_sim.item_rarity_pct >= min_iir - RES_EPS && r_c.item_rarity_pct < min_iir - RES_EPS {
                 continue
             }
@@ -691,7 +692,7 @@ pub fn repair_ehp_floor(
             evals = evals + 1i32
             let cur_ne = count_non_matching_viols(cur_sim, "ehp")
             let cand_ne = count_non_matching_viols(r_c, "ehp")
-            if cand_ne <= cur_ne && ((r_c.legal && !cur_sim.legal) || r_c.sim_ehp_min > cur_sim.sim_ehp_min + RES_EPS) {
+            if cand_ne <= cur_ne && non_matching_viols_subset(r_c, cur_sim, "ehp") && ((r_c.legal && !cur_sim.legal) || r_c.sim_ehp_min > cur_sim.sim_ehp_min + RES_EPS) {
                 cur_st = trial
                 cur_sim = r_c
                 changed = true
@@ -851,6 +852,7 @@ pub fn repair_item_rarity(
                 let rc_cnt = count_non_matching_viols(r_c, "item rarity")
                 if (rc_cats & (cur_p1_cats ^ std.u32.MAX)) != 0u32 { continue }
                 if rc_cnt > cur_p1_cnt { continue }
+                if !no_new_other_viols(r_c, cur_sim) { continue }
                 if r_c.item_rarity_pct > cur_sim.item_rarity_pct + RES_EPS {
                     let better = if !best_found {
                         true
@@ -939,7 +941,7 @@ pub fn repair_item_rarity(
                 let clamped_cand: f64 = if r_c.item_rarity_pct < min_iir { r_c.item_rarity_pct } else { min_iir }
                 let clamped_cur: f64 = if cur_sim.item_rarity_pct < min_iir { cur_sim.item_rarity_pct } else { min_iir }
                 let gains_floor = (clamped_cand - clamped_cur) > RES_EPS
-                if (rc_cats & (cur_cats ^ std.u32.MAX)) == 0u32 && rc_ni_cnt <= cur_ni_cnt {
+                if (rc_cats & (cur_cats ^ std.u32.MAX)) == 0u32 && rc_ni_cnt <= cur_ni_cnt && no_new_other_viols(r_c, cur_sim) {
                     if gains_floor {
                         let better = if !best_clean_found {
                             true
@@ -1006,6 +1008,7 @@ pub fn repair_item_rarity(
             if ok_fb &&
                rep_sim.item_rarity_pct > cur_sim.item_rarity_pct + RES_EPS &&
                (rep_cats & (cur_cats ^ std.u32.MAX)) == 0u32 &&
+               no_new_other_viols(rep_sim, cur_sim) &&
                count_non_matching_viols(rep_sim, "item rarity") <= count_non_matching_viols(cur_sim, "item rarity") {
                 cur_st = clone_build_state(rep_st)
                 cur_sim = clone_sim_result(rep_sim)
@@ -1055,22 +1058,24 @@ pub fn repair_item_rarity(
                 evals = evals + 1i32
             }
             // Verify pinned slots unchanged.
-            let pins_ok = for slot_i in 0u64..19u64 {
-                if ((pinned_mask >> slot_i.to_u32()) & 1u32) == 0u32 { continue }
-                let old_fp = 0u64
-                let new_fp = 0u64
-                for oi in cur_st.items {
-                    if sebbuild.poe_types.ItemSlot.index(oi.slot) == slot_i {
-                        old_fp = sebbuild.poe_opt_io.item_fingerprint(oi)
-                    }
+            let pins_ok = for oi in cur_st.items {
+                if !is_slot_pinned(pinned_mask, oi.slot) { continue }
+                let old_fp = sebbuild.poe_opt_io.item_fingerprint(oi)
+                let same = match find_item_idx(p_st.items.view_of(), oi.slot) {
+                    .Some(ni) => sebbuild.poe_opt_io.item_fingerprint(p_st.items[ni]) == old_fp,
+                    .None => false,
                 }
-                for ni in p_st.items {
-                    if sebbuild.poe_types.ItemSlot.index(ni.slot) == slot_i {
-                        new_fp = sebbuild.poe_opt_io.item_fingerprint(ni)
-                    }
-                }
-                if old_fp != new_fp { break false }
+                if !same { break false }
             } else { true }
+            if pins_ok {
+                pins_ok = for ni in p_st.items {
+                    if !is_slot_pinned(pinned_mask, ni.slot) { continue }
+                    match find_item_idx(cur_st.items.view_of(), ni.slot) {
+                        .Some(_) => {}
+                        .None => break false,
+                    }
+                } else { true }
+            }
             if !pins_ok { continue }
             let (ok_p2, _tp2, _bdp2) = whole_build_cost_within_budget(econ_db, p_st, stage)
             if !ok_p2 { continue }
@@ -1082,7 +1087,7 @@ pub fn repair_item_rarity(
             }
             let p_ni = count_non_matching_viols(p_sim, "item rarity")
             let p_cats = violation_category_mask(p_sim, true)
-            if p_ni > cur_ni_p3 || (p_cats & (cur_cats_p3 ^ std.u32.MAX)) != 0u32 { continue }
+            if p_ni > cur_ni_p3 || (p_cats & (cur_cats_p3 ^ std.u32.MAX)) != 0u32 || !no_new_other_viols(p_sim, cur_sim) { continue }
             let cur_iir_now: f64 = cur_sim.item_rarity_pct
             let accepted = false
             if cur_iir_now < min_iir - RES_EPS {

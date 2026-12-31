@@ -65,6 +65,22 @@ fn verify_exported_pack(
     let xml_text = std.sys.Fs.read_text(summary.pob_xml_path)?
     assert xml_text.len() > 1000u64
     assert xml_text.starts_with("<PathOfBuilding2>\n")
+    assert xml_text.ends_with("</PathOfBuilding2>")
+    assert !xml_text.ends_with("</PathOfBuilding2>\n")
+    // Verify PlayerStat entries exist in golden order: Life, EnergyShield, Mana, TotalEHP
+    let life_pos = find_substr(xml_text, "<PlayerStat stat=\"Life\"", 0u64)
+    let es_pos = find_substr(xml_text, "<PlayerStat stat=\"EnergyShield\"", 0u64)
+    let mana_pos = find_substr(xml_text, "<PlayerStat stat=\"Mana\"", 0u64)
+    let ehp_pos = find_substr(xml_text, "<PlayerStat stat=\"TotalEHP\"", 0u64)
+    assert life_pos is .Some(_)
+    assert es_pos is .Some(_)
+    assert mana_pos is .Some(_)
+    assert ehp_pos is .Some(_)
+    let .Some(lp) = life_pos else { assert false; return () }
+    let .Some(ep) = es_pos else { assert false; return () }
+    let .Some(mp) = mana_pos else { assert false; return () }
+    let .Some(hp) = ehp_pos else { assert false; return () }
+    assert lp < ep && ep < mp && mp < hp
     let plan = sebbuild.poe_pob_runner.parse_and_validate_xml(xml_text, false, true)?
     assert plan.expected_stage_count == 10i32
     assert plan.stages.len() == 4u64
@@ -138,6 +154,12 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
         assert ch_xml_raw.contains("<Gem nameSpec=\"Lightning Attunement\" gemId=\"Metadata/Items/Gems/SupportGemLightningInfusion\" level=\"1\" quality=\"0\" enabled=\"true\" />")
         assert ch_xml_raw.contains("<Gem nameSpec=\"Brutality II\" gemId=\"Metadata/Items/Gems/SupportGemBrutalityTwo\" level=\"1\" quality=\"0\" enabled=\"true\" />")
 
+        // Verify elemental-res Caution line emits on uncapped endgame stages (stage 8 Mid) and not on capped stage 10 Chase
+        let ch_mid_raw = std.sys.Fs.read_text(ch_summary.build_files[7u64])?
+        assert ch_mid_raw.contains("Elemental Resistances below 75% cap")
+        let ch_chase_raw = std.sys.Fs.read_text(ch_summary.build_files[9u64])?
+        assert !ch_chase_raw.contains("Elemental Resistances below 75% cap")
+
         // Verify unrelated link key in pob_links.json was preserved
         let ch_links_raw = std.sys.Fs.read_text(std.path.join(std.path.join(ch_out, "pob2"), "pob_links.json"))?
         assert ch_links_raw.contains("keep_other")
@@ -159,6 +181,9 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
         assert ma_act1_raw.contains("\"weapon_set\": 1")
         assert ma_act1_raw.contains("\"weapon_set\": 2")
         assert ma_act1_raw.contains("攻擊附加1至4物理傷害")
+
+        let ma_early_raw = std.sys.Fs.read_text(ma_summary.build_files[6u64])?
+        assert ma_early_raw.contains("元素抗性未達 75% 上限")
 
         let ma_late_raw = std.sys.Fs.read_text(ma_summary.build_files[8u64])?
         assert !ma_late_raw.contains("Berek's Grip")
@@ -339,4 +364,48 @@ test "per-augment eff_mult scales Runes, Soul Cores, and Idols independently" {
     assert formatted.contains("{crafted}+25 to Maximum Life")
     assert formatted.contains("{crafted}+25 to Spirit")
     assert formatted.contains("{crafted}+22 to Armour")
+}
+
+test "W8-14: compute_stage_min_ele_res_pct prefers populated DefenseSummary net res" {
+    let empty_tl = sebbuild.poe_types.TimelineReport {
+        dps: 0.0, avg_hit: 0.0, hits_per_s: 0.0, total_damage: 0.0,
+        duration_s: 0.0, oom_events: 0i32, min_mana_pct: 100.0, min_life_pct: 100.0,
+        freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0,
+        bleed_uptime: 0.0, blind_uptime: 0.0,
+    }
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "res_test", stage_num: 7i32, stage_name: "Early", char_lv: 75i32,
+        class_name: "Monk", ascendancy: "Monk3",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [],
+        disconnected_nodes: [], travel_attrs: [], items: [], skills: [], jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }
+    let d1 = sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 0.0, fire_max_hit: 0.0, cold_max_hit: 0.0, light_max_hit: 0.0,
+        ele_max_hit: 0.0, chaos_max_hit: 0.0, phys_ehp: 0.0, ele_ehp: 0.0, chaos_ehp: 0.0,
+        total_ehp: 1000.0, effective_pool: 1000.0,
+        net_fire_res_pct: 75.0, net_cold_res_pct: 75.0, net_light_res_pct: 75.0, net_chaos_res_pct: 10.0,
+    }
+    let d2 = sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 0.0, fire_max_hit: 0.0, cold_max_hit: 0.0, light_max_hit: 0.0,
+        ele_max_hit: 0.0, chaos_max_hit: 0.0, phys_ehp: 0.0, ele_ehp: 0.0, chaos_ehp: 0.0,
+        total_ehp: 1000.0, effective_pool: 1000.0,
+        net_fire_res_pct: 71.0, net_cold_res_pct: 62.5, net_light_res_pct: 75.0, net_chaos_res_pct: 10.0,
+    }
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [], boss_dps: 0.0, clear_dps: 0.0, exp_clear_dps: 0.0,
+        objective: 0.0, effective_pool: 1000.0, sim_ehp_ws1: 1000.0, sim_ehp_ws2: 1000.0,
+        sim_ehp_min: 1000.0, move_speed_pct: 0.0, item_rarity_pct: 0.0, spirit_total: 0.0,
+        spirit_reserved: 0.0, total_cost_div: 0.0, fun_score: 0.0, fun_criteria_met: 0i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: empty_tl.clone(), clear_timeline: empty_tl.clone(), exp_timeline: empty_tl.clone(),
+        def_ws1: d1, def_ws2: d2,
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 7i32, stage_name: "Early", tier: .Early, state: st, sim: sim,
+        elapsed_s: 0.0, respec_from_prev: 0i32, passive_audit_complete: false,
+    }
+    let sp = stage_tier_for_num(7i32, .Early)
+    assert compute_stage_min_ele_res_pct(sr, sp) == 62.5
 }

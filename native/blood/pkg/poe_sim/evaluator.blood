@@ -239,6 +239,9 @@ pub fn collect_campaign_deltas(
     add_nz_delta(mut out, sebbuild.poe_types.STAT_ARMOUR_TO_ELE, cr.armour_applies_to_ele_pct.to_f64())
     add_nz_delta(mut out, sebbuild.poe_types.STAT_EV_TO_DEFLECT, cr.deflection_pct_of_evasion.to_f64())
     add_nz_delta(mut out, sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START, cr.faster_es_recharge_start_pct.to_f64())
+    if state.assume_surrounded {
+        add_nz_delta(mut out, sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES, 4.0)
+    }
     (out, cr)
 }
 
@@ -642,6 +645,9 @@ pub fn hydrate_state_for_eval(world: WorldContext, state: sebbuild.poe_types.Bui
         campaign_choices: state.campaign_choices,
         primary_boss_skill: state.primary_boss_skill.clone(),
         primary_clear_skill: state.primary_clear_skill.clone(),
+        lucid_dreaming_color: state.lucid_dreaming_color.clone(),
+        threads_of_chaos_ele: state.threads_of_chaos_ele.clone(),
+        assume_surrounded: state.assume_surrounded,
     }
 }
 
@@ -837,6 +843,146 @@ pub fn SupportFoldMeta.empty() -> SupportFoldMeta {
     SupportFoldMeta {}
 }
 
+priv fn effective_dw_hits_per_swing(spec: sebbuild.poe_types.SkillSpec) -> f64 {
+    if spec.dw_hits_per_swing > 0.0 && spec.dw_hits_per_swing != 1.0 {
+        return spec.dw_hits_per_swing
+    }
+    let sk_low = sebbuild.poe_types.norm_key(spec.name)
+    // Priority-1 fallbacks while W8-01 populates `SkillSpec` in `poe_gems`:
+    // Cyclone.txt:39, Charged_Slash.txt:59, Engage.txt
+    if sk_low == "cyclone" || sk_low == "charged slash" || sk_low == "engage" {
+        2.0
+    } else {
+        1.0
+    }
+}
+
+priv fn effective_dw_combo_hits(spec: sebbuild.poe_types.SkillSpec) -> ([f64; 4], i32) {
+    // Support decimal-encoded combo patterns when populated (e.g. 122 -> [1, 2, 2], len 3).
+    if spec.dw_combo_hits >= 11i32 && spec.dw_combo_hits <= 9999i32 {
+        let rev: [f64; 4] = [1.0, 1.0, 1.0, 1.0]
+        let tmp: i32 = spec.dw_combo_hits
+        let n: i32 = 0i32
+        while tmp > 0i32 && n < 4i32 {
+            let d: i32 = tmp % 10i32
+            rev[n.to_u64()] = if d > 0i32 { d.to_f64() } else { 1.0 }
+            tmp = tmp / 10i32
+            n = n + 1i32
+        }
+        let out: [f64; 4] = [1.0, 1.0, 1.0, 1.0]
+        for i in 0i32..n {
+            out[i.to_u64()] = rev[(n - 1i32 - i).to_u64()]
+        }
+        return (out, n)
+    }
+    let sk_low = sebbuild.poe_types.norm_key(spec.name)
+    // Priority-1 fallback: Perforate.txt:55-56 (2nd and 3rd strikes hit with both weapons).
+    if sk_low == "perforate" {
+        ([1.0, 2.0, 2.0, 1.0], 3i32)
+    } else {
+        ([1.0, 1.0, 1.0, 1.0], 0i32)
+    }
+}
+
+priv fn effective_dw_as_mult(spec: sebbuild.poe_types.SkillSpec) -> f64 {
+    if spec.dw_as_mult > 0.0 && spec.dw_as_mult != 1.0 {
+        return spec.dw_as_mult
+    }
+    let sk_low = sebbuild.poe_types.norm_key(spec.name)
+    // Priority-1 fallbacks: Cyclone.txt:39 (35% less AS DW), Blade_of_Night.txt:46 (30% more AS DW).
+    if sk_low == "cyclone" {
+        0.65
+    } else if sk_low == "blade of night" {
+        1.30
+    } else {
+        1.0
+    }
+}
+
+priv fn effective_dw_dmg_mult(spec: sebbuild.poe_types.SkillSpec) -> f64 {
+    let sk_low = sebbuild.poe_types.norm_key(spec.name)
+    // Priority-1 fallbacks matching `sim.py:5350-5355`:
+    // Perforate.txt:54 (20% less DW dmg), Charged_Slash.txt:57 (30% less DW dmg).
+    if sk_low == "perforate" {
+        0.80
+    } else if sk_low == "charged slash" {
+        0.70
+    } else {
+        1.0
+    }
+}
+
+priv fn effective_more_as_mult(spec: sebbuild.poe_types.SkillSpec) -> f64 {
+    let sk_low = sebbuild.poe_types.norm_key(spec.name)
+    // Priority-1 fallback: Charged_Slash.txt:54 (15% more Attack Speed).
+    if sk_low == "charged slash" {
+        1.15
+    } else {
+        1.0
+    }
+}
+
+priv fn effective_attack_time_override_s(spec: sebbuild.poe_types.SkillSpec) -> f64 {
+    if spec.attack_time_override_s > 0.0 {
+        return spec.attack_time_override_s
+    }
+    let sk_low = sebbuild.poe_types.norm_key(spec.name)
+    // Priority-1 fallback: Worldcutter.txt:46 (Attack Time: 2.67 sec; 2.666s in catalog.py).
+    if sk_low == "worldcutter" {
+        2.666
+    } else {
+        0.0
+    }
+}
+
+priv fn effective_stage_mult(spec: sebbuild.poe_types.SkillSpec) -> f64 {
+    if spec.max_stages > 1i32 && spec.more_per_stage > 0.0 {
+        return 1.0 + (spec.max_stages - 1i32).to_f64() * spec.more_per_stage
+    }
+    let sk_low = sebbuild.poe_types.norm_key(spec.name)
+    // Priority-1 fallback: Worldcutter.txt:52-54 (Max 3 Stages, 150% more per additional Stage -> 4.0x).
+    if sk_low == "worldcutter" {
+        4.0
+    } else {
+        1.0
+    }
+}
+
+priv fn effective_is_cost_per_second(spec: sebbuild.poe_types.SkillSpec) -> bool {
+    spec.is_cost_per_second || sebbuild.poe_types.norm_key(spec.name) == "cyclone"
+}
+
+priv fn effective_moves_while_using(spec: sebbuild.poe_types.SkillSpec) -> bool {
+    spec.moves_while_using || sebbuild.poe_types.norm_key(spec.name) == "cyclone"
+}
+
+priv fn effective_is_seq_chain(spec: sebbuild.poe_types.SkillSpec) -> bool {
+    let sk_low = sebbuild.poe_types.norm_key(spec.name)
+    spec.clear_delivery == "sequential_chain" || sk_low == "eviscerate" || sk_low == "infernal step"
+}
+
+priv fn effective_chain_splash_mult(spec: sebbuild.poe_types.SkillSpec, is_seq_chain: bool) -> f64 {
+    if spec.chain_splash_mult > 0.0 && spec.chain_splash_mult != 1.0 {
+        spec.chain_splash_mult
+    } else if is_seq_chain {
+        1.25
+    } else {
+        1.0
+    }
+}
+
+priv fn effective_base_pack_mult(spec: sebbuild.poe_types.SkillSpec, is_boss: bool, is_aoe: bool) -> f64 {
+    if is_boss {
+        1.0
+    } else if spec.base_pack_mult > 0.0 {
+        spec.base_pack_mult
+    } else if is_aoe {
+        2.5
+    } else {
+        1.5
+    }
+}
+
 priv fn resolve_skill_and_supports(
     world: WorldContext,
     eq: sebbuild.poe_types.EquippedSkill,
@@ -872,6 +1018,9 @@ priv fn resolve_skill_and_supports(
         match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
             .Some(sup_id) => {
                 let se = world.gems.supports[sup_id.to_u64()].clone()
+                if se.invert_enemy_ele_res {
+                    meta.invert_enemy_ele_res = true
+                }
                 meta.inc_aoe = meta.inc_aoe + se.inc_aoe
                 if se.more_aoe > 0.0 {
                     meta.more_aoe = meta.more_aoe * se.more_aoe
@@ -1002,6 +1151,7 @@ priv fn active_ws_for_skill(eq: sebbuild.poe_types.EquippedSkill, fallback_ws: u
 priv fn build_template_opts(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
+    sk_spec: sebbuild.poe_types.SkillSpec,
     ws: u8,
     is_boss: bool,
     is_exp: bool,
@@ -1011,16 +1161,30 @@ priv fn build_template_opts(
     sup_meta: SupportFoldMeta,
 ) -> sebbuild.poe_sim_hit.TemplateBuildOptions {
     let opts = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+    let atk_ov_s: f64 = effective_attack_time_override_s(sk_spec)
+    // `poe_sim_hit.build_skill_hit_template_with_opts` already applies `max_stages`/`more_per_stage`
+    // when populated on `SkillSpec`; only apply the fallback here if `SkillSpec` left them unset.
+    let stage_mult: f64 = if sk_spec.max_stages > 1i32 && sk_spec.more_per_stage > 0.0 {
+        1.0
+    } else {
+        effective_stage_mult(sk_spec)
+    }
+    let dw_dmg_mult: f64 = if ws_stats.is_dual_wield { effective_dw_dmg_mult(sk_spec) } else { 1.0 }
+    let more_as_mult: f64 = effective_more_as_mult(sk_spec)
     opts.is_boss_ctx = is_boss
     opts.is_expedition_ctx = is_exp
+    opts.dw_hits_per_swing = if ws_stats.is_dual_wield { effective_dw_hits_per_swing(sk_spec) } else { 1.0 }
+    opts.dw_as_mult = if atk_ov_s > 0.0 { 1.0 } else { effective_dw_as_mult(sk_spec) }
+    opts.additional_attack_time_s = if atk_ov_s > 0.0 { 0.0 } else { sk_spec.additional_attack_time_s }
+    opts.is_cost_per_second = effective_is_cost_per_second(sk_spec)
     opts.resolute_technique = tree_flags.resolute_technique
         || (ws_stats.keystone_flags & sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE) != 0u64
     opts.avatar_of_fire = (ws_stats.keystone_flags & sebbuild.poe_types.KF_AVATAR_OF_FIRE) != 0u64
     opts.sup_cannot_crit = tree_flags.never_crit
     opts.no_ele_dmg = tree_flags.no_non_fire_dmg
     opts.more_mana_cost_no_es_pct = tree_flags.more_mana_cost_no_es
-    opts.extra_more_damage_mult = std.f64.max(0.01, prim_hit.dmg_more_mult * sup_meta.extra_more_dmg_mult)
-    opts.extra_more_attack_speed_mult = std.f64.max(0.10, prim_hit.speed_more_mult * sup_meta.extra_more_speed_mult)
+    opts.extra_more_damage_mult = std.f64.max(0.01, prim_hit.dmg_more_mult * sup_meta.extra_more_dmg_mult * stage_mult * dw_dmg_mult)
+    opts.extra_more_attack_speed_mult = std.f64.max(0.10, prim_hit.speed_more_mult * sup_meta.extra_more_speed_mult * more_as_mult)
     opts.enemy_dmg_taken_inc_pct = opts.enemy_dmg_taken_inc_pct + prim_hit.enemy_dmg_taken_inc_pct
     opts.invert_enemy_ele_res = sup_meta.invert_enemy_ele_res
     opts.dauntless_req_s = sup_meta.dauntless_req_s
@@ -1306,13 +1470,20 @@ priv fn scan_timeline_run_flags(
             if supk.contains("volatility") { rf.has_volatility = true }
             if supk.contains("echoing") { rf.has_echoing_strikes = true }
             if supk == "dialla's desire" { sup_has_diallas = true }
-            if supk == "daresso's passion" { sup_banner_glory_m = sup_banner_glory_m * 0.5 }
-            if supk == "abundant remnants i" { sup_rem_extra = sup_rem_extra + 0.25 }
-            else if supk == "abundant remnants ii" { sup_rem_extra = sup_rem_extra + 0.35 }
+            let matched_sup_glory: bool = false
+            let matched_sup_rem: bool = false
             match sebbuild.poe_gems.get_support_by_name(world.gems, sup) {
                 .Some(sup_id) => {
                     let se = world.gems.supports[sup_id.to_u64()]
                     if se.more_duration > 0.0 { sup_more_dur = sup_more_dur * se.more_duration }
+                    if se.banner_glory_mult > 0.0 && se.banner_glory_mult != 1.0 {
+                        sup_banner_glory_m = sup_banner_glory_m * se.banner_glory_mult
+                        matched_sup_glory = true
+                    }
+                    if se.remnant_extra_chance > 0.0 {
+                        sup_rem_extra = sup_rem_extra + se.remnant_extra_chance
+                        matched_sup_rem = true
+                    }
                     if sup_id.to_u64() < world.gems.support_mech.len() {
                         let mp = world.gems.support_mech[sup_id.to_u64()]
                         sup_inc_dur = sup_inc_dur + mp.inc_duration
@@ -1321,6 +1492,13 @@ priv fn scan_timeline_run_flags(
                     }
                 },
                 .None => {},
+            }
+            if !matched_sup_glory && supk == "daresso's passion" {
+                sup_banner_glory_m = sup_banner_glory_m * 0.5
+            }
+            if !matched_sup_rem {
+                if supk == "abundant remnants i" { sup_rem_extra = sup_rem_extra + 0.25 }
+                else if supk == "abundant remnants ii" { sup_rem_extra = sup_rem_extra + 0.35 }
             }
         }
         let util_dur_m: f64 = std.f64.max(0.1, 1.0 + sup_inc_dur / 100.0) * sup_more_dur
@@ -1390,6 +1568,7 @@ pub struct StepCtx {
     pub base_pack_mult: f64,
     pub aoe_cov: f64,
     pub chain_splash_mult: f64,
+    pub grasp_exp_mult: f64,
     pub eff_gem_lv: i32,
     pub gem_min_lv: i32,
     pub extra_projectiles: i32,
@@ -1426,6 +1605,7 @@ pub struct StepCtx {
     pub itb_purple_per_stack: f64,
     pub is_channelled: bool,
     pub moves_while_using: bool,
+    pub assume_surrounded: bool,
 }
 
 priv fn eval_step_with_ctx(
@@ -1443,6 +1623,7 @@ priv fn eval_step_with_ctx(
     let dyn_st = sebbuild.poe_sim_hit.HitDynState.default()
     dyn_st.stationary_s = 2.0
     dyn_st.is_moving = ctx.moves_while_using
+    dyn_st.surrounded = ctx.assume_surrounded
     dyn_st.channel_s = if ctx.is_channelled { std.f64.min(4.0, t) } else { 0.0 }
     dyn_st.rage = st.rage
     dyn_st.rage_effect_mult = ctx.base_rage_eff_mult * (if ctx.has_berserk { 1.30 } else { 1.0 })
@@ -1526,6 +1707,7 @@ priv fn eval_step_with_ctx(
     out.aoe_cov = ctx.aoe_cov
     out.base_pack_mult = ctx.base_pack_mult
     out.chain_splash_mult = ctx.chain_splash_mult
+    out.grasp_exp_mult = ctx.grasp_exp_mult
     out.extra_projectiles = ctx.extra_projectiles
     out.extra_chains = ctx.extra_chains
     out.eff_gem_lv = ctx.eff_gem_lv
@@ -1692,7 +1874,7 @@ priv fn build_herald_config(
     hc
 }
 
-pub fn run_template_timeline(
+priv fn run_template_timeline_impl(
     scenario: sebbuild.poe_sim_timeline.ScenarioKind,
     dur_s: f64,
     mob_hp: f64,
@@ -1701,24 +1883,29 @@ pub fn run_template_timeline(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
     tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
+    sk_spec: sebbuild.poe_types.SkillSpec,
     eq_skill: sebbuild.poe_types.EquippedSkill,
     sup_meta: SupportFoldMeta,
     rflags: TimelineRunFlags,
+    lucid_dreaming_color: str,
+    threads_of_chaos_ele: str,
+    assume_surrounded: bool,
 ) -> (sebbuild.poe_types.TimelineReport, u64) {
     let sess_cfg = make_session_config(dur_s, ws_stats, enemy, sup_meta)
     let is_boss: bool = scenario.is_boss()
     let sk_low = sebbuild.poe_types.norm_key(eq_skill.name)
+    let moves_while_using: bool = effective_moves_while_using(sk_spec)
     let base_dyn = sebbuild.poe_sim_hit.HitDynState.default()
     base_dyn.stationary_s = 2.0
-    base_dyn.is_moving = sk_low == "cyclone"
+    base_dyn.is_moving = moves_while_using
+    base_dyn.surrounded = assume_surrounded
     base_dyn.channel_s = if tpl.burgeon_per_s > 0.0 { 4.0 } else { 0.0 }
     let base_hb = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, base_dyn)
     let is_herald_primary: bool = sebbuild.poe_types.norm_key(eq_skill.role) == "herald" || sk_low.starts_with("herald of ")
     let has_shadow_assault: bool = sk_low == "shadow assault"
     let has_worldcutter: bool = sk_low == "worldcutter"
     let has_sand_enhanced: bool = has_worldcutter && (rflags.has_blade_conduit || rflags.has_slicing_winds)
-    let is_channelled: bool = tpl.burgeon_per_s > 0.0 || sk_low == "cyclone" || sk_low == "worldcutter"
-    let moves_while_using: bool = sk_low == "cyclone"
+    let is_channelled: bool = tpl.burgeon_per_s > 0.0 || tpl.is_channelled || sk_low == "cyclone" || sk_low == "worldcutter"
     let skill_dur_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_SKILL_DUR_INC) + sup_meta.inc_duration
     let skill_dur_mult: f64 = std.f64.max(0.5, 1.0 + skill_dur_inc / 100.0)
     // Priority-1 `Into the Breach` / `Lucid Dreaming` remnant rates (`sim.py:9487-9534`).
@@ -1732,7 +1919,21 @@ pub fn run_template_timeline(
     }
     let itb_pickup_frac: f64 = std.f64.min(1.0, (4.0 * (1.0 + rem_pickup_tree + rflags.itb_pickup_inc)) / 8.5)
     let has_lucid: bool = (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_LUCID_DREAMING) != 0u64
-    let itb_purple_frac: f64 = if has_lucid { 1.0 } else { 1.0 / 3.0 }
+    let ld_color = sebbuild.poe_types.norm_key(lucid_dreaming_color)
+    let itb_purple_frac: f64 = if has_lucid {
+        if ld_color == "red" || ld_color == "blue" { 0.0 } else { 1.0 }
+    } else {
+        1.0 / 3.0
+    }
+    let toc_low = sebbuild.poe_types.norm_key(threads_of_chaos_ele)
+    let toc_ele: u8 = if (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_THREADS_OF_CHAOS) != 0u64 {
+        if toc_low == "fire" { sebbuild.poe_sim_timeline.ELE_BIT_FIRE }
+        else if toc_low == "cold" { sebbuild.poe_sim_timeline.ELE_BIT_COLD }
+        else if toc_low == "light" || toc_low == "lightning" { sebbuild.poe_sim_timeline.ELE_BIT_LIGHT }
+        else { 0u8 }
+    } else {
+        0u8
+    }
     let itb_purple_buff_dur_s: f64 = 8.0 * rflags.itb_more_dur
     let itb_eff_mult: f64 = if rflags.has_into_the_breach {
         1.0 + 0.50 + 0.0075 * rflags.itb_quality + rem_eff_tree + rflags.itb_eff_inc
@@ -1741,7 +1942,7 @@ pub fn run_template_timeline(
     }
     let itb_purple_per_stack: f64 = 0.07 * itb_eff_mult
 
-    let is_seq_chain: bool = sk_low == "eviscerate" || sk_low == "infernal step"
+    let is_seq_chain: bool = effective_is_seq_chain(sk_spec)
     let hit_flags: u32 = sebbuild.poe_sim_timeline.HIT_FLAG_IS_PRIMARY
         | sebbuild.poe_sim_timeline.HIT_FLAG_CAN_ELE_AIL
         | sebbuild.poe_sim_timeline.HIT_FLAG_CAN_SHOCK
@@ -1752,6 +1953,7 @@ pub fn run_template_timeline(
         | (if tpl.is_projectile { sebbuild.poe_sim_timeline.HIT_FLAG_PROJECTILE } else { 0u32 })
         | (if tpl.is_aoe { sebbuild.poe_sim_timeline.HIT_FLAG_AREA } else { 0u32 })
         | (if is_seq_chain { sebbuild.poe_sim_timeline.HIT_FLAG_SEQ_CHAIN } else { 0u32 })
+        | (if tpl.is_cost_per_second { sebbuild.poe_sim_timeline.HIT_FLAG_COST_PER_S } else { 0u32 })
         | (if sess_cfg.blood_magic != 0i32 { sebbuild.poe_sim_timeline.HIT_FLAG_WAIVE_MANA } else { 0u32 })
         | (if rflags.has_botb && has_worldcutter { sebbuild.poe_sim_timeline.HIT_FLAG_SLAM } else { 0u32 })
         | (if tpl.has_open_wound { sebbuild.poe_sim_timeline.HIT_FLAG_OPEN_WOUND } else { 0u32 })
@@ -1760,14 +1962,25 @@ pub fn run_template_timeline(
         | (if base_hb.post_mit[2u64] > 0.0 { sebbuild.poe_sim_timeline.ELE_BIT_COLD } else { 0u8 })
         | (if base_hb.post_mit[3u64] > 0.0 { sebbuild.poe_sim_timeline.ELE_BIT_LIGHT } else { 0u8 })
 
-    // Match `sim.py:12991,15685`: eff_aoe sqrt curve + base_pack_mult (2.5 AoE / 1.5 non-AoE).
+    // Match `sim.py:12991,13731-13757`: eff_aoe sqrt curve, base_pack_mult, chain_splash_mult, and w_cov.
     let eff_aoe: f64 = std.f64.max(
         0.25,
         (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + sup_meta.inc_aoe) / 100.0) * sup_meta.more_aoe,
     )
     let aoe_cov: f64 = if eff_aoe < 1.0 { eff_aoe } else { std.f64.sqrt(eff_aoe) }
-    let base_pack_mult: f64 = if is_boss { 1.0 } else { if tpl.is_aoe { 2.5 } else { 1.5 } }
-    let chain_splash_mult: f64 = if is_seq_chain { 1.25 } else { 1.0 }
+    let base_pack_mult: f64 = effective_base_pack_mult(sk_spec, is_boss, tpl.is_aoe)
+    let chain_splash_mult: f64 = effective_chain_splash_mult(sk_spec, is_seq_chain)
+    let w_cov: f64 = if is_boss {
+        1.0
+    } else if moves_while_using {
+        1.15
+    } else if is_seq_chain {
+        1.0
+    } else if base_hb.attack_time_s > 0.85 {
+        std.f64.max(0.20, 0.75 / base_hb.attack_time_s)
+    } else {
+        1.0
+    }
     let ci: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     let bm: bool = sess_cfg.blood_magic != 0i32
     let max_rage: f64 = if tpl.max_rage > 0i32 { tpl.max_rage.to_f64() } else { 30.0 }
@@ -1778,18 +1991,45 @@ pub fn run_template_timeline(
     )
 
     let eff_gem_lv: i32 = eq_skill.gem_lv + sup_meta.gem_lv_bonus
-    let t_lv: f64 = std.f64.clamp((eff_gem_lv - 1i32).to_f64() / 19.0, 0.0, 1.0)
-    // Priority-1 `Shadow_Assault.txt`: shade_dash_ad_pct scales 128% -> 281% (295% at lv21) vs ad_pct (~131%).
+    // Priority-1 `Shadow_Assault.txt`: use `tpl.effective_gem_lv` and `tpl.row_extra_val`
+    // (exact `shade_dash_ad_pct` at effective gem level including +levels from gear).
+    let sa_eff_lv: i32 = if tpl.effective_gem_lv > 0i32 { tpl.effective_gem_lv } else { eff_gem_lv }
     let sa_shade_rat: f64 = if has_shadow_assault {
-        let sa_dash_pct: f64 = if eff_gem_lv >= 21i32 {
-            295.0 + (eff_gem_lv - 21i32).to_f64() * 14.0
+        let sa_dash_pct: f64 = if tpl.row_extra_val > 0.0 {
+            tpl.row_extra_val
+        } else if sa_eff_lv >= 21i32 {
+            295.0 + (sa_eff_lv - 21i32).to_f64() * 14.0
         } else {
-            128.0 + (281.0 - 128.0) * t_lv
+            let sa_t_lv: f64 = std.f64.clamp((sa_eff_lv - 5i32).to_f64() / 15.0, 0.0, 1.0)
+            128.0 + (281.0 - 128.0) * sa_t_lv
         }
-        let ad_p: f64 = 131.0
+        let ad_p: f64 = std.f64.max(1.0, tpl.ad_scale * 100.0)
         sa_dash_pct / ad_p
     } else {
         1.0
+    }
+    let (dw_combo_arr, dw_combo_len): ([f64; 4], i32) = if tpl.is_dual_wield && !has_shadow_assault {
+        effective_dw_combo_hits(sk_spec)
+    } else {
+        ([1.0, 1.0, 1.0, 1.0], 0i32)
+    }
+    let dw_hits_eff: f64 = if tpl.is_dual_wield && !has_shadow_assault {
+        effective_dw_hits_per_swing(sk_spec)
+    } else {
+        1.0
+    }
+    let has_blade_of_night: bool = sk_low == "blade of night"
+    let grasp_exp_mult: f64 = if has_blade_of_night && !is_boss {
+        let bon_eff_lv: i32 = if tpl.effective_gem_lv > 0i32 { tpl.effective_gem_lv } else { eff_gem_lv }
+        let ke_ad: f64 = if tpl.row_extra_val > 0.0 {
+            tpl.row_extra_val
+        } else {
+            let bon_t_lv: f64 = std.f64.clamp((bon_eff_lv - 3i32).to_f64() / 17.0, 0.0, 1.0)
+            30.0 + (102.0 - 30.0) * bon_t_lv
+        }
+        (ke_ad / std.f64.max(1.0, tpl.ad_scale * 100.0)) * aoe_cov
+    } else {
+        0.0
     }
     let shade_bonus: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_SHADE_LIMIT)
     let sa_shade_limit: i32 = std.f64.floor((3.0 + shade_bonus + sup_meta.extra_limit.to_f64()) * sup_meta.limit_mult).to_i32()
@@ -1806,6 +2046,7 @@ pub fn run_template_timeline(
         base_pack_mult: base_pack_mult,
         aoe_cov: aoe_cov,
         chain_splash_mult: chain_splash_mult,
+        grasp_exp_mult: grasp_exp_mult,
         eff_gem_lv: eff_gem_lv,
         gem_min_lv: 1i32,
         extra_projectiles: sup_meta.extra_projectiles,
@@ -1842,6 +2083,7 @@ pub fn run_template_timeline(
         itb_purple_per_stack: itb_purple_per_stack,
         is_channelled: is_channelled,
         moves_while_using: moves_while_using,
+        assume_surrounded: assume_surrounded,
     }
 
     let hc = build_herald_config(rflags, tpl, base_hb, enemy, is_boss, is_herald_primary, itb_purple_per_stack)
@@ -1894,8 +2136,12 @@ pub fn run_template_timeline(
         heralds: hc,
         init_utilities: util,
         move_speed_pct: ws_stats.move_speed_pct,
+        w_cov: w_cov,
         has_defiance_banner: rflags.has_defiance_banner,
         use_ms_cov: !is_boss,
+        dw_hits_per_swing: dw_hits_eff,
+        dw_combo_hits: dw_combo_arr,
+        dw_combo_len: dw_combo_len,
         sa_enabled: has_shadow_assault,
         sa_rat: sa_shade_rat,
         sa_shade_limit: sa_shade_limit,
@@ -1909,6 +2155,10 @@ pub fn run_template_timeline(
         itb_purple_buff_dur_s: itb_purple_buff_dur_s,
         itb_purple_per_stack: itb_purple_per_stack,
         ele_to_chaos_100: tpl.ele_to_chaos_100,
+        threads_of_chaos_ele: toc_ele,
+        eviscerate_charge_strikes: sk_low == "eviscerate",
+        is_sequential_chain: is_seq_chain,
+        moves_while_using: moves_while_using,
     }
 
     let trep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(
@@ -1937,6 +2187,26 @@ pub fn run_template_timeline(
         0.0,
     )
     (rep, trep.activated_mask)
+}
+
+pub fn run_template_timeline(
+    scenario: sebbuild.poe_sim_timeline.ScenarioKind,
+    dur_s: f64,
+    mob_hp: f64,
+    pack_hp: f64,
+    boss_hp: f64,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
+    eq_skill: sebbuild.poe_types.EquippedSkill,
+    sup_meta: SupportFoldMeta,
+    rflags: TimelineRunFlags,
+) -> (sebbuild.poe_types.TimelineReport, u64) {
+    let fb_spec = fallback_skill_spec(eq_skill.name, tpl.is_spell && !tpl.is_attack)
+    run_template_timeline_impl(
+        scenario, dur_s, mob_hp, pack_hp, boss_hp, ws_stats, enemy, tpl,
+        fb_spec, eq_skill, sup_meta, rflags, "", "", false,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -2049,7 +2319,7 @@ priv fn compute_build_spirit(
         match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
             .Some(sid) => {
                 let sdef = world.gems.skills[sid.to_u64()]
-                if sdef.is_spirit || sdef.is_herald || sdef.base_spirit > 0.0 || zero_base_pers {
+                if sdef.is_spirit || sdef.is_herald || sdef.is_banner || sdef.base_spirit > 0.0 || zero_base_pers {
                     is_spirit_sk = true
                     if zero_base_pers {
                         base_sp = 0.0
@@ -2311,10 +2581,17 @@ pub fn evaluate_build_state(
             let (b_spec, b_sups, b_meta) = resolve_skill_and_supports(world, eq_b, true)
             let eq_b_eff = eq_b.clone()
             eq_b_eff.gem_lv = eq_b_eff.gem_lv + b_meta.gem_lv_bonus
-            let b_opts = build_template_opts(world, state, b_ws, true, false, b_flags, b_prim, b_stats, b_meta)
-            let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(b_stats, b_spec, eq_b_eff, b_sups.view_of(), boss_enemy, b_opts)
-            let (rep, m) = run_template_timeline(
-                .Boss, boss_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, b_stats, boss_enemy, b_tpl, eq_b_eff, b_meta, tl_flags,
+            let b_spec_tpl = b_spec.clone()
+            let b_atk_ov: f64 = effective_attack_time_override_s(b_spec)
+            if b_atk_ov > 0.0 {
+                let b_waps: f64 = std.f64.max(0.5, b_stats.weapon_aps)
+                b_spec_tpl.attack_speed_mult = 1.0 / (b_waps * b_atk_ov)
+            }
+            let b_opts = build_template_opts(world, state, b_spec, b_ws, true, false, b_flags, b_prim, b_stats, b_meta)
+            let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(b_stats, b_spec_tpl, eq_b_eff, b_sups.view_of(), boss_enemy, b_opts)
+            let (rep, m) = run_template_timeline_impl(
+                .Boss, boss_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, b_stats, boss_enemy, b_tpl, b_spec, eq_b_eff, b_meta, tl_flags,
+                state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
             )
             boss_tl = rep
             act_mask = act_mask | m
@@ -2331,18 +2608,26 @@ pub fn evaluate_build_state(
             let (c_spec, c_sups, c_meta) = resolve_skill_and_supports(world, eq_c, false)
             let eq_c_eff = eq_c.clone()
             eq_c_eff.gem_lv = eq_c_eff.gem_lv + c_meta.gem_lv_bonus
-            let c_opts = build_template_opts(world, state, c_ws, false, false, c_flags, c_prim, c_stats, c_meta)
-            let c_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(c_stats, c_spec, eq_c_eff, c_sups.view_of(), clear_enemy, c_opts)
-            let (rep_c, m_c) = run_template_timeline(
-                .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, c_stats, clear_enemy, c_tpl, eq_c_eff, c_meta, tl_flags,
+            let c_spec_tpl = c_spec.clone()
+            let c_atk_ov: f64 = effective_attack_time_override_s(c_spec)
+            if c_atk_ov > 0.0 {
+                let c_waps: f64 = std.f64.max(0.5, c_stats.weapon_aps)
+                c_spec_tpl.attack_speed_mult = 1.0 / (c_waps * c_atk_ov)
+            }
+            let c_opts = build_template_opts(world, state, c_spec, c_ws, false, false, c_flags, c_prim, c_stats, c_meta)
+            let c_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(c_stats, c_spec_tpl, eq_c_eff, c_sups.view_of(), clear_enemy, c_opts)
+            let (rep_c, m_c) = run_template_timeline_impl(
+                .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, c_stats, clear_enemy, c_tpl, c_spec, eq_c_eff, c_meta, tl_flags,
+                state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
             )
             clear_tl = rep_c
             act_mask = act_mask | m_c
 
-            let e_opts = build_template_opts(world, state, c_ws, false, true, c_flags, c_prim, c_stats, c_meta)
-            let e_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(c_stats, c_spec, eq_c_eff, c_sups.view_of(), exp_enemy, e_opts)
-            let (rep_e, m_e) = run_template_timeline(
-                .ExpeditionClear, exp_dur_s, exp_mob_hp, exp_pack_hp, boss_max_hp, c_stats, exp_enemy, e_tpl, eq_c_eff, c_meta, tl_flags,
+            let e_opts = build_template_opts(world, state, c_spec, c_ws, false, true, c_flags, c_prim, c_stats, c_meta)
+            let e_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(c_stats, c_spec_tpl, eq_c_eff, c_sups.view_of(), exp_enemy, e_opts)
+            let (rep_e, m_e) = run_template_timeline_impl(
+                .ExpeditionClear, exp_dur_s, exp_mob_hp, exp_pack_hp, boss_max_hp, c_stats, exp_enemy, e_tpl, c_spec, eq_c_eff, c_meta, tl_flags,
+                state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
             )
             exp_tl = rep_e
             act_mask = act_mask | m_e

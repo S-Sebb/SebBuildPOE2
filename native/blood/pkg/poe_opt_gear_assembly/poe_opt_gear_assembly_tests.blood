@@ -714,3 +714,108 @@ test "assemble_stage_items and carry_or_fill_rare_augments with real data" { pro
         assert mb.cost_div >= 250.0
     }
 }}
+
+// ---------------------------------------------------------------------------
+// Test 11: W8-10 regression tests for W7-13 fixes
+// ---------------------------------------------------------------------------
+test "W8-10 fix: Act 1 guard uses stage_num == 1, Mageblood validates legacies, carry_forward enforces max_respec_from_prev" { provide { std.sys.SystemFs } {
+    let db = make_synthetic_item_db()
+    let cat = make_synthetic_catalog()
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+
+    // 1. Act 1 guard in apply_stage_runes: stage_num == 1 returns early;
+    //    stage_num == 2 with char_lv == 12 reaches the < 15 campaign preset branch.
+    let db_low = make_synthetic_item_db()
+    db_low.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 6u16, name: RUNE_LGB, slot_type: "armour", aug_type: "Rune",
+        limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: false, level_req: 1i32,
+        can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
+    })
+    db_low.augment_by_key.insert(sebbuild.poe_types.norm_key(RUNE_LGB), 6u16)
+    db_low.augment_by_name.insert(sebbuild.poe_types.norm_key(RUNE_LGB), 6u16)
+    db_low.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 7u16, name: RUNE_LRE, slot_type: "armour", aug_type: "Rune",
+        limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: false, level_req: 1i32,
+        can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
+    })
+    db_low.augment_by_key.insert(sebbuild.poe_types.norm_key(RUNE_LRE), 7u16)
+    db_low.augment_by_name.insert(sebbuild.poe_types.norm_key(RUNE_LRE), 7u16)
+
+    let act1 = make_stage(1i32, "Act 1", .Campaign, 12i32, 16i32, .None)
+    let act2_low = make_stage(2i32, "Act 2", .Campaign, 12i32, 16i32, .None)
+
+    let items_act1 = Vec.new<sebbuild.poe_types.LiteralItem>()
+    items_act1.push(sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Low Body", base_name: "Regalia",
+        ilvl: 12i32, socket_count: 0i32, augments: [],
+    })
+    apply_stage_runes(mut items_act1, db_low, cat, econ, act1, ApplyRunesConfig { archetype: "ev_es" })
+    assert items_act1[0u64].augments.is_empty()
+
+    let items_act2 = Vec.new<sebbuild.poe_types.LiteralItem>()
+    items_act2.push(sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Low Body", base_name: "Regalia",
+        ilvl: 12i32, socket_count: 0i32, augments: [],
+    })
+    apply_stage_runes(mut items_act2, db_low, cat, econ, act2_low, ApplyRunesConfig { archetype: "ev_es" })
+    assert !items_act2[0u64].augments.is_empty()
+    assert items_act2[0u64].augments[0u64] == RUNE_LGB
+
+    // 2. Mageblood legacy validation in build_unified_mageblood and build_override_unique.
+    let chase = make_stage(6i32, "Chase", .Chase, 95i32, 82i32, .None)
+    let valid_legs: [str; 4] = ["Diamond", "Diamond", "Silver", "Bismuth"]
+    let bad_legs: [str; 4] = ["NotALegacy", "Diamond", "Silver", "Bismuth"]
+    assert build_unified_mageblood(udb, .Chase, .Belt, valid_legs) is .Some(_)
+    assert build_unified_mageblood(udb, .Chase, .Belt, bad_legs) is .None
+    assert build_override_unique(cat, udb, spec, chase, .Belt, "Mageblood") is .Some(_)
+    assert build_override_unique(cat, udb, spec, chase, .Belt, "Mageblood [Diamond,Diamond,Silver,Bismuth]") is .Some(_)
+    assert build_override_unique(cat, udb, spec, chase, .Belt, "Mageblood [NotALegacy,Diamond,Silver,Bismuth]") is .None
+    assert build_override_unique(cat, udb, spec, chase, .Belt, "Mageblood [Only,Two]") is .None
+
+    // 3. carry_forward.blood enforces max_respec_from_prev after replan_travel_fn.
+    let prev_stage = make_stage(4i32, "Mid", .Mid, 75i32, 75i32, .Some(10.0))
+    let old_body = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Old Body", base_name: "Regalia", ilvl: 75i32,
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 30.0 }],
+    }
+    let new_body = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "New Body", base_name: "Regalia", ilvl: 82i32,
+        global_stats: [],
+    }
+    let prev_st = empty_state(move [sebbuild.poe_gear_synth.clone_literal_item(old_body)])
+    prev_st.travel_attrs = [(101i32, .Dex)]
+    let prev_res = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: prev_stage.stage_num,
+        stage_name: prev_stage.name.clone(),
+        tier: prev_stage.tier,
+        state: prev_st,
+        sim: mock_eval(prev_st),
+        elapsed_s: 0.0,
+        respec_from_prev: 0i32,
+        passive_audit_complete: true,
+    }
+    let hooks = CarryForwardHooks { eval_fn: mock_eval, replan_travel_fn: mock_replan }
+
+    // Budget 0 rejects the 1-flip replan.
+    let next_lock = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+    next_lock.max_respec_from_prev = .Some(0i32)
+    let out_lock = build_carry_forward_state_with_templates(
+        prev_res, next_lock, db, cat, udb, [sebbuild.poe_gear_synth.clone_literal_item(new_body)], hooks,
+    )
+    assert out_lock.upgraded_slots == 0i32
+    assert out_lock.travel_replans_triggered == 0i32
+    assert out_lock.state.travel_attrs[0u64].1 == .Dex
+
+    // Budget 1 allows the 1-flip replan.
+    let next_allow = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+    next_allow.max_respec_from_prev = .Some(1i32)
+    let out_allow = build_carry_forward_state_with_templates(
+        prev_res, next_allow, db, cat, udb, [new_body], hooks,
+    )
+    assert out_allow.accepted
+    assert out_allow.upgraded_slots == 1i32
+    assert out_allow.travel_replans_triggered == 1i32
+    assert out_allow.state.travel_attrs[0u64].1 == .Str
+}}

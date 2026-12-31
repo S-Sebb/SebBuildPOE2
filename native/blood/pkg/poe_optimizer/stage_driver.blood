@@ -580,6 +580,7 @@ fn run_gear_and_unique_phase(
     let batch_items = Vec.new<sebbuild.poe_types.LiteralItem>()
 
     let ci_on = is_ci_active(cur_st)
+    let per_slot_cap_opt = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
     for sl in probe_slots {
         let entries = sebbuild.poe_catalog.legal_uniques_for_stage(world.catalog, sl, spec, stage)
         let take = if cfg.is_fast && entries.len() > 2u64 { 2u64 } else { entries.len() }
@@ -618,6 +619,14 @@ fn run_gear_and_unique_phase(
             }
             match picked_opt {
                 .Some(pit) => {
+                    let pit_cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, pit, stage.tier)
+                    let over_slot_cap = match per_slot_cap_opt {
+                        .Some(psc) => pit_cost > psc + 1e-6,
+                        .None => false,
+                    }
+                    if over_slot_cap {
+                        continue
+                    }
                     let cand_st = clone_build_state(cur_st)
                     let replaced = for ii in 0u64..cand_st.items.len() {
                         if cand_st.items[ii].slot == sl {
@@ -640,6 +649,7 @@ fn run_gear_and_unique_phase(
     }
 
     if !batch_states.is_empty() {
+        let (cur_ok_b, _ct, _cbd) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, cur_st, stage)
         let b_res = eval_states_maybe_par(world, spec, stage, batch_states.view_of(), threads)
         evals = evals + b_res.len()
         for bi in 0u64..b_res.len() {
@@ -656,9 +666,11 @@ fn run_gear_and_unique_phase(
             if cost <= 2.0 {
                 cheap.push(entry)
             }
-            if is_strictly_better_opt(r, cur_res, stage, 1e-7) {
+            let (cand_ok_b, _bt, _bbd) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, batch_states[bi], stage)
+            if (!cur_ok_b || cand_ok_b) && is_strictly_better_opt(r, cur_res, stage, 1e-7) {
                 cur_st = clone_build_state(batch_states[bi])
                 cur_res = r.clone()
+                cur_ok_b = cand_ok_b
             }
         }
     }
@@ -722,9 +734,11 @@ fn run_jewels_and_anoint_phase(
         cur_st, jctx.clone(), { s => eval_state(world, spec, stage, s) },
     )
     evals = evals + jstats.eval_count
-    if is_strictly_better_opt(res_j, cur_res, stage, 1e-7) {
-        cur_st = st_j
-        cur_res = res_j
+    let (st_jt, res_jt, _jt_chg, jt_ev) = trim_jewels_to_budget(world, spec, stage, st_j, res_j)
+    evals = evals + jt_ev
+    if is_strictly_better_opt(res_jt, cur_res, stage, 1e-7) {
+        cur_st = st_jt
+        cur_res = res_jt
     }
 
     if !stage.is_campaign() {
@@ -802,6 +816,15 @@ fn run_final_repairs_phase(
         cur_res = r_bud_pre.sim
         passes_changed = passes_changed + 1i32
     }
+    let (st_jt_pre, res_jt_pre, jt_pre_chg, jt_pre_ev) = trim_jewels_to_budget(
+        world, spec, stage, cur_st, cur_res,
+    )
+    evals = evals + jt_pre_ev
+    if jt_pre_chg {
+        cur_st = st_jt_pre
+        cur_res = res_jt_pre
+        passes_changed = passes_changed + 1i32
+    }
 
     // 5b. Elemental resistance cap repair.
     let res_cfg = sebbuild.poe_opt_repairs.ResRepairConfig.default()
@@ -847,6 +870,20 @@ fn run_final_repairs_phase(
         }
     }
 
+    // 5c-ter. If EHP is still below floor because jewels consume too much of the stage budget,
+    // shed the most expensive jewel(s) one at a time until defensive rare upgrades clear the floor.
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+        let (st_jh, res_jh, jh_chg, jh_ev) = trim_jewels_for_ehp_headroom(
+            world, spec, stage, cur_st, cur_res,
+        )
+        evals = evals + jh_ev
+        if jh_chg {
+            cur_st = st_jh
+            cur_res = res_jh
+            passes_changed = passes_changed + 1i32
+        }
+    }
+
     // 5d. Item rarity repair.
     let ci_iir = is_ci_active(cur_st)
     let r_iir = sebbuild.poe_opt_repairs.repair_item_rarity(
@@ -887,6 +924,68 @@ fn run_final_repairs_phase(
         cur_st = r_bud.state
         cur_res = r_bud.sim
         passes_changed = passes_changed + 1i32
+    }
+    // Trim jewels if post-repair cost is still over budget, and re-cap ele res if needed.
+    let (st_jt_post, res_jt_post, jt_post_chg, jt_post_ev) = trim_jewels_to_budget(
+        world, spec, stage, cur_st, cur_res,
+    )
+    evals = evals + jt_post_ev
+    if jt_post_chg {
+        cur_st = st_jt_post
+        cur_res = res_jt_post
+        passes_changed = passes_changed + 1i32
+    }
+    if stage.require_ele_res_cap {
+        let act_res_opt: Option<i32> = if stage.is_campaign() { .Some(stage.stage_num) } else { .None }
+        for _res_try in 0i32..2i32 {
+            let r_snap = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
+            let w1r = r_snap.ws_stats[0u64].res
+            let w2r = r_snap.ws_stats[1u64].res
+            let sf = if w1r[1u64] < w2r[1u64] { w1r[1u64] } else { w2r[1u64] }
+            let sc = if w1r[2u64] < w2r[2u64] { w1r[2u64] } else { w2r[2u64] }
+            let sl = if w1r[3u64] < w2r[3u64] { w1r[3u64] } else { w2r[3u64] }
+            if sf >= 75.0 - 1e-4 && sc >= 75.0 - 1e-4 && sl >= 75.0 - 1e-4 {
+                break
+            }
+            let nr_post = sebbuild.poe_opt_repairs.compute_uncapped_net_ele_res(cur_st, act_res_opt)
+            let ef = if sf < 75.0 - 1e-4 {
+                (75.0 - sf) + (if nr_post.fire > 75.0 { nr_post.fire - 75.0 } else { 0.0 }) + 1.0
+            } else {
+                0.0
+            }
+            let ec = if sc < 75.0 - 1e-4 {
+                (75.0 - sc) + (if nr_post.cold > 75.0 { nr_post.cold - 75.0 } else { 0.0 }) + 1.0
+            } else {
+                0.0
+            }
+            let el = if sl < 75.0 - 1e-4 {
+                (75.0 - sl) + (if nr_post.light > 75.0 { nr_post.light - 75.0 } else { 0.0 }) + 1.0
+            } else {
+                0.0
+            }
+            let rcfg_post = sebbuild.poe_opt_repairs.ResRepairConfig {
+                base_target_res: 75.0,
+                extra_fire: ef,
+                extra_cold: ec,
+                extra_light: el,
+                allow_uncapped: false,
+                max_rounds: 6i32,
+            }
+            let ci_post = is_ci_active(cur_st)
+            let r_res_post = sebbuild.poe_opt_repairs.repair_late_resistances(
+                world.items, world.economy, cur_st, cur_res, stage, rcfg_post, 0u32, flux_pool.view_of(),
+                { s => eval_state(world, spec, stage, s) },
+                { rs_sl, it, stat, tags => rebuild_rare_for_res(world.items, stage, ci_post, rs_sl, it, stat, tags) },
+            )
+            evals = evals + r_res_post.evals.to_u64()
+            if r_res_post.changed {
+                cur_st = r_res_post.state
+                cur_res = r_res_post.sim
+                passes_changed = passes_changed + 1i32
+            } else {
+                break
+            }
+        }
     }
 
     // 5g. Attribute & travel repair.

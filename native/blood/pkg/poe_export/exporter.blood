@@ -888,6 +888,226 @@ fn build_stage_inventory_slots_with_items(
     out
 }
 
+fn min_f64(a: f64, b: f64) -> f64 {
+    if a < b { a } else { b }
+}
+
+fn max_f64(a: f64, b: f64) -> f64 {
+    if a > b { a } else { b }
+}
+
+fn compute_stage_min_ele_res_pct(
+    stage_res: sebbuild.poe_types.UnifiedStageResult,
+    stage_spec: sebbuild.poe_types.StageSpec,
+) -> f64 {
+    let d1 = stage_res.sim.def_ws1
+    let d2 = stage_res.sim.def_ws2
+    let ws1_pop = d1.net_fire_res_pct != 0.0
+        || d1.net_cold_res_pct != 0.0
+        || d1.net_light_res_pct != 0.0
+        || d1.net_chaos_res_pct != 0.0
+    let ws2_pop = d2.net_fire_res_pct != 0.0
+        || d2.net_cold_res_pct != 0.0
+        || d2.net_light_res_pct != 0.0
+        || d2.net_chaos_res_pct != 0.0
+    if ws1_pop && ws2_pop {
+        let m1 = min_f64(d1.net_fire_res_pct, min_f64(d1.net_cold_res_pct, d1.net_light_res_pct))
+        let m2 = min_f64(d2.net_fire_res_pct, min_f64(d2.net_cold_res_pct, d2.net_light_res_pct))
+        return min_f64(m1, m2)
+    }
+    if ws1_pop {
+        return min_f64(d1.net_fire_res_pct, min_f64(d1.net_cold_res_pct, d1.net_light_res_pct))
+    }
+    if ws2_pop {
+        return min_f64(d2.net_fire_res_pct, min_f64(d2.net_cold_res_pct, d2.net_light_res_pct))
+    }
+
+    // Fallback when DefenseSummary.net_*_res_pct fields were not populated (e.g. JSON load)
+    let st = stage_res.state
+    let camp = sebbuild.poe_mechanics.resolve_campaign_rewards(
+        st.campaign_choices,
+        sebbuild.poe_mechanics.ExpeditionBoons {},
+        act_num_for_stage(stage_spec),
+    )
+    let f1: f64 = camp.net_fire_res_pct.to_f64()
+    let c1: f64 = camp.net_cold_res_pct.to_f64()
+    let l1: f64 = camp.net_lightning_res_pct.to_f64()
+    let f2: f64 = f1
+    let c2: f64 = c1
+    let l2: f64 = l1
+    let has_ws2_gear = false
+
+    for it in st.items {
+        if it.slot == .Weapon3 || it.slot == .Offhand3 { continue }
+        let df: f64 = 0.0
+        let dc: f64 = 0.0
+        let dl: f64 = 0.0
+        for sd in it.global_stats {
+            if sd.id == sebbuild.poe_types.STAT_FIRE_RES { df = df + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_COLD_RES { dc = dc + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_LIGHT_RES { dl = dl + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_ALL_ELE_RES {
+                df = df + sd.val
+                dc = dc + sd.val
+                dl = dl + sd.val
+            }
+        }
+        if it.slot == .Weapon1 || it.slot == .Offhand1 {
+            f1 = f1 + df
+            c1 = c1 + dc
+            l1 = l1 + dl
+        } else if it.slot == .Weapon2 || it.slot == .Offhand2 {
+            has_ws2_gear = true
+            f2 = f2 + df
+            c2 = c2 + dc
+            l2 = l2 + dl
+        } else {
+            f1 = f1 + df
+            c1 = c1 + dc
+            l1 = l1 + dl
+            f2 = f2 + df
+            c2 = c2 + dc
+            l2 = l2 + dl
+        }
+    }
+    let m1 = min_f64(f1, min_f64(c1, l1))
+    if has_ws2_gear {
+        min_f64(m1, min_f64(f2, min_f64(c2, l2)))
+    } else {
+        m1
+    }
+}
+
+fn check_node_keystones(raw_tree: sebbuild.poe_tree_data.RawTreeData, nid: i32) -> (bool, bool) {
+    if raw_tree.id_to_raw_idx.lookup(nid) is .Some(idx) {
+        let ui = idx.to_u64()
+        if ui < raw_tree.nodes.len() {
+            let nd = raw_tree.nodes[ui]
+            if nd.is_keystone {
+                if nd.name == "Chaos Inoculation" { return (true, false) }
+                if nd.name == "Eldritch Battery" { return (false, true) }
+            }
+        }
+    }
+    (false, false)
+}
+
+fn estimate_stage_player_pools(
+    spec: sebbuild.poe_types.BuildSpec,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    stage_spec: sebbuild.poe_types.StageSpec,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+) -> (f64, f64, f64) {
+    let st = sr.state
+    let camp = sebbuild.poe_mechanics.resolve_campaign_rewards(
+        st.campaign_choices,
+        sebbuild.poe_mechanics.ExpeditionBoons {},
+        act_num_for_stage(stage_spec),
+    )
+    let (bstr, bdex, bint) = sebbuild.poe_tree_data.class_base_attrs(raw_tree, spec.class_name)
+    let str_v: f64 = (bstr + camp.strength).to_f64()
+    let dex_v: f64 = (bdex + camp.dexterity).to_f64()
+    let int_v: f64 = (bint + camp.intelligence).to_f64()
+
+    for (_, tattr) in st.travel_attrs {
+        match tattr {
+            .Str => str_v = str_v + 5.0,
+            .Dex => dex_v = dex_v + 5.0,
+            .Int => int_v = int_v + 5.0,
+            .Dmg => {},
+        }
+    }
+
+    let life_flat: f64 = camp.flat_life.to_f64()
+    let life_pct: f64 = camp.inc_life_pct.to_f64()
+    let life_more_pct: f64 = 0.0
+    let life_per_dex: f64 = 0.0
+    let mana_flat: f64 = 0.0
+    let mana_pct: f64 = camp.inc_mana_pct.to_f64()
+    let es_flat: f64 = 0.0
+    let es_pct: f64 = 0.0
+    let life_as_extra_es_pct: f64 = 0.0
+    let mana_as_extra_es_pct: f64 = 0.0
+    let has_ci = false
+    let has_eb = false
+
+    for it in st.items {
+        if it.slot == .Weapon2 || it.slot == .Offhand2 || it.slot == .Weapon3 || it.slot == .Offhand3 {
+            continue
+        }
+        es_flat = es_flat + it.local.es
+        for sd in it.global_stats {
+            if sd.id == sebbuild.poe_types.STAT_STR { str_v = str_v + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_DEX { dex_v = dex_v + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_INT { int_v = int_v + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
+                str_v = str_v + sd.val
+                dex_v = dex_v + sd.val
+                int_v = int_v + sd.val
+            } else if sd.id == sebbuild.poe_types.STAT_LIFE_FLAT { life_flat = life_flat + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_LIFE_PCT { life_pct = life_pct + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_LIFE_MORE_PCT { life_more_pct = life_more_pct + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_LIFE_PER_DEX { life_per_dex = life_per_dex + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MANA_FLAT { mana_flat = mana_flat + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MANA_PCT { mana_pct = mana_pct + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_ES_FLAT { es_flat = es_flat + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_ES_PCT { es_pct = es_pct + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_LIFE_AS_EXTRA_ES_PCT { life_as_extra_es_pct = life_as_extra_es_pct + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_MANA_AS_EXTRA_ES_PCT { mana_as_extra_es_pct = mana_as_extra_es_pct + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION && sd.val > 0.0 { has_ci = true }
+            else if sd.id == sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY && sd.val > 0.0 { has_eb = true }
+        }
+    }
+
+    for nid in st.shared_nodes {
+        let (ci, eb) = check_node_keystones(raw_tree, nid)
+        if ci { has_ci = true }
+        if eb { has_eb = true }
+    }
+    for nid in st.ws1_nodes {
+        let (ci, eb) = check_node_keystones(raw_tree, nid)
+        if ci { has_ci = true }
+        if eb { has_eb = true }
+    }
+    for nid in st.asc_nodes {
+        let (ci, eb) = check_node_keystones(raw_tree, nid)
+        if ci { has_ci = true }
+        if eb { has_eb = true }
+    }
+    for nid in st.disconnected_nodes {
+        let (ci, eb) = check_node_keystones(raw_tree, nid)
+        if ci { has_ci = true }
+        if eb { has_eb = true }
+    }
+
+    let lv: f64 = stage_spec.char_lv.to_f64()
+    // PoE2 1.0 base pools (matches poe_sim_stats/constants.blood:340-344)
+    let base_life: f64 = 16.0 + 12.0 * lv + 2.0 * str_v
+    let life: f64 = if has_ci {
+        1.0
+    } else {
+        max_f64(
+            1.0,
+            (base_life + life_flat + life_per_dex * dex_v)
+                * max_f64(0.0, 1.0 + life_pct / 100.0)
+                * max_f64(0.0, 1.0 + life_more_pct / 100.0),
+        )
+    }
+    let base_mana: f64 = 30.0 + 4.0 * lv + 2.0 * int_v
+    let mana: f64 = max_f64(0.0, (base_mana + mana_flat) * max_f64(0.0, 1.0 + mana_pct / 100.0))
+    let es: f64 = max_f64(
+        0.0,
+        es_flat * max_f64(0.0, 1.0 + es_pct / 100.0)
+            + life * max_f64(0.0, life_as_extra_es_pct) / 100.0
+            + mana * max_f64(0.0, mana_as_extra_es_pct) / 100.0,
+    )
+    if has_eb {
+        mana = mana + es
+        es = 0.0
+    }
+    (life, es, mana)
+}
+
 fn build_stage_build_doc_full(
     spec: sebbuild.poe_types.BuildSpec,
     stage_res: sebbuild.poe_types.UnifiedStageResult,
@@ -999,6 +1219,10 @@ fn build_stage_build_doc_full(
         passives: passives,
         skills: skills,
         inventory_slots: inv_slots,
+        locale: loc,
+        stage_num: stage_spec.stage_num,
+        is_campaign: stage_spec.tier == .Campaign,
+        min_ele_res_pct: compute_stage_min_ele_res_pct(stage_res, stage_spec),
     }
     match sebbuild.poe_export_core.assemble_build_stage_doc_json(doc) {
         .Ok(js) => js,
@@ -1453,17 +1677,19 @@ fn build_unified_pob2_xml_full(
     let (_, _, asc_name) = class_and_asc_ids(raw_tree, spec.class_name, last_asc_id)
     let last_ehp: f64 = if last_sr.sim.sim_ehp_min > 0.0 { last_sr.sim.sim_ehp_min } else { last_sr.sim.effective_pool }
 
-    let pstats = Vec.new<sebbuild.poe_export_core.PobStatEntry>()
-    pstats.push(sebbuild.poe_export_core.PobStatEntry { name: "TotalEHP", value: i32_to_str(sebbuild.poe_types.lua_round(last_ehp).to_i32()) })
-
+    let (last_life, last_es, last_mana) = estimate_stage_player_pools(spec, last_sr, last_stage_spec, raw_tree)
     let opts = sebbuild.poe_export_core.PobXmlOptions {
         class_name: spec.class_name.clone(),
         ascend_class_name: asc_name,
-        player_stats: pstats,
+        player_stats: [],
         notes: std.text.join(note_lines, "\n"),
         active_stage_index: nstages.to_i32(),
         resistance_penalty: sebbuild.poe_mechanics.act_ele_res_penalty_pct(act_num_for_stage(last_stage_spec)),
         num_weapon_sets: 2i32,
+        life: last_life,
+        energy_shield: last_es,
+        mana: last_mana,
+        total_ehp: last_ehp,
     }
     let xml_raw = match sebbuild.poe_export_core.build_pob2_xml_with_weapon_sets(pob_stages.view_of(), opts) {
         .Ok(x) => x,

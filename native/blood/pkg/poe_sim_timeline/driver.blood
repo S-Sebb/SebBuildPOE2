@@ -200,6 +200,7 @@ pub fn simulate_timeline_with_ctx<C>(
     let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
 
     let is_boss: bool = cfg.scenario.is_boss()
+    let is_exp: bool = cfg.scenario.is_expedition()
     let max_steps: i32 = if cfg.max_steps > 0i32 { cfg.max_steps } else { 20000i32 }
 
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
@@ -231,11 +232,40 @@ pub fn simulate_timeline_with_ctx<C>(
             st.util.ambush_pending = false
         }
 
-        let step_dt: f64 = std.f64.max(0.05, hit.attack_time_s)
+        // Eviscerate killing-blow charge_strikes (`sim.py:15502-15545`, `Eviscerate.txt`)
+        let consumed_fc: i32 = 0i32
+        let charge_strikes: i32 = 1i32
+        let charge_strike_dmg_mult: f64 = 1.0
+        let seq_strikes: i32 = if hit.seq_strikes > 0i32 { hit.seq_strikes } else { 1i32 }
+        if cfg.eviscerate_charge_strikes && st.frenzy >= 1i32 {
+            consumed_fc = st.frenzy
+            let bonus_strikes: i32 = if is_boss {
+                0i32
+            } else if is_exp {
+                2i32
+            } else {
+                1i32
+            }
+            let raw_cs: i32 = consumed_fc * 3i32 + bonus_strikes
+            charge_strikes = if raw_cs > 1i32 { raw_cs } else { 1i32 }
+            if charge_strikes > 1i32 {
+                seq_strikes = charge_strikes
+            }
+            charge_strike_dmg_mult = 1.0 + 0.025 * (charge_strikes - 1i32).to_f64()
+            st.frenzy = 0i32
+            can_gen_fc = false
+        }
+
+        let raw_step_dt: f64 = if consumed_fc > 0i32 {
+            let per_strike_dt: f64 = std.f64.max(0.05, hit.attack_time_s / 5.8)
+            hit.attack_time_s + per_strike_dt * std.num.max(0i32, charge_strikes - 1i32).to_f64()
+        } else {
+            hit.attack_time_s
+        }
+        let step_dt: f64 = std.f64.max(0.05, raw_step_dt)
         let dt: f64 = std.f64.min(step_dt, cfg.dur_s - t)
         let frac: f64 = dt / step_dt
-        let n_hits: i32 = if hit.n_hits > 0i32 { hit.n_hits } else { 1i32 }
-        let seq_strikes: i32 = if hit.seq_strikes > 0i32 { hit.seq_strikes } else { 1i32 }
+        let n_hits: i32 = (if hit.n_hits > 0i32 { hit.n_hits } else { 1i32 }) * charge_strikes
 
         let q_pre = session.query(t)
         let prev_frz: i32 = q_pre.prev_freeze_count
@@ -287,7 +317,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let st_dmg: f64 = if no_damage {
             0.0
         } else {
-            h_tot * n_hits.to_f64() * dw_mult * frac
+            h_tot * n_hits.to_f64() * dw_mult * charge_strike_dmg_mult * frac
         }
 
         // Shadow Assault 3-strike / 4-strike combo + Shade Dash pool (`sim.py:15592-15615`)
@@ -362,11 +392,22 @@ pub fn simulate_timeline_with_ctx<C>(
             } else {
                 1.0
             }
-            let w_cov: f64 = if cfg.use_ms_cov { cfg.w_cov } else { 1.0 }
+            let is_seq_chain: bool = cfg.is_sequential_chain || has_u32(fl, HIT_FLAG_SEQ_CHAIN)
+            let w_cov: f64 = if cfg.moves_while_using {
+                1.15 + 0.10 * cfg.ms_pen_saved
+            } else if is_seq_chain {
+                1.0
+            } else if cfg.use_ms_cov && cfg.w_cov != 1.0 {
+                cfg.w_cov
+            } else if hit.attack_time_s > 0.85 {
+                std.f64.max(0.20, 0.75 / hit.attack_time_s)
+            } else {
+                1.0
+            }
             let per_strike_dmg: f64 = st_dmg / seq_strikes.to_f64()
             let eff_st: f64 = clear_strike_eff(per_strike_dmg, cfg.monster_base_life, cfg.scenario, cfg.is_campaign)
                 * seq_strikes.to_f64()
-            let cov_m: f64 = if has_u32(fl, HIT_FLAG_SEQ_CHAIN) {
+            let cov_m: f64 = if is_seq_chain {
                 std.f64.max(0.15, hit.chain_splash_mult * std.f64.min(1.35, hit.aoe_cov) * ms_cov * w_cov)
             } else {
                 std.f64.max(0.15, hit.base_pack_mult * hit.aoe_cov * proj_cov_m * ms_cov * w_cov)

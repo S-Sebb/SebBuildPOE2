@@ -164,6 +164,24 @@ fn clone_travel_attrs(xs: [(i32, sebbuild.poe_types.TravelAttr)]) -> Vec<(i32, s
     out
 }
 
+fn count_travel_attr_flips(
+    prev_travel: [(i32, sebbuild.poe_types.TravelAttr)],
+    next_travel: [(i32, sebbuild.poe_types.TravelAttr)],
+) -> i32 {
+    let flips = 0i32
+    for (nid, new_ta) in next_travel {
+        for (pnid, old_ta) in prev_travel {
+            if pnid == nid {
+                if old_ta != new_ta {
+                    flips = flips + 1i32
+                }
+                break
+            }
+        }
+    }
+    flips
+}
+
 pub struct CarryForwardOutcome {
     pub state: sebbuild.poe_types.BuildState,
     pub sim: sebbuild.poe_types.SimResult,
@@ -321,6 +339,13 @@ pub fn build_carry_forward_state_with_templates(
         // so valid upgrades are not falsely rejected for attribute deficits!
         if reduced_attrs {
             let next_travel = clone_travel_attrs((hooks.replan_travel_fn)(tr, prev_travel.view_of(), lock_prev_travel).view_of())
+            let exceeds_respec = match stage.max_respec_from_prev {
+                .Some(lim) => count_travel_attr_flips(prev_travel.view_of(), next_travel.view_of()) > lim,
+                .None => false,
+            }
+            if exceeds_respec {
+                continue
+            }
             tr.travel_attrs = next_travel
             travel_replans = travel_replans + 1i32
         }

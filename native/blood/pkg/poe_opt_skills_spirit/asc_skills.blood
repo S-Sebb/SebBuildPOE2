@@ -895,6 +895,8 @@ priv fn bar_better(
 priv fn role_for_utility(sk: sebbuild.poe_types.SkillSpec) -> str {
     if sk.is_travel {
         "travel"
+    } else if sk.is_banner {
+        "banner"
     } else if sk.is_warcry {
         "warcry"
     } else if sk.is_mark {

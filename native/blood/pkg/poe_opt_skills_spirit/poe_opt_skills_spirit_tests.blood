@@ -831,3 +831,197 @@ test "optimize_spirit repairs over-reservation (Step 0) and drops zero-gain skil
     assert(!has_skill_named(out_st.skills.view_of(), "Ghost Dance"))
 }
 
+test "W8-11: banner role in make_spirit_eq/role_for_utility and is_meta in default Spirit pool" {
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    let ctx = SpiritOptContext {
+        spirit_total_ws1: 100i32,
+        spirit_total_ws2: 100i32,
+    }
+    let banner_sk = mk_skill(0u16, "War Banner", false, false, true, true, false, false, 30.0, 0.0)
+    banner_sk.is_banner = true
+    let beq = make_spirit_eq(banner_sk, stg, 3u8, ctx)
+    assert(beq.role == "banner")
+    assert(role_for_utility(banner_sk) == "banner")
+
+    let meta_sk = mk_skill(1u16, "Cast on Shock", false, false, false, false, false, false, 0.0, 0.0)
+    meta_sk.is_meta = true
+    let all1 = mk_all_bits(1u64)
+    let db = mk_db(
+        [banner_sk, meta_sk],
+        [mk_skill_compat(all1.clone()), mk_skill_compat(all1)],
+        [],
+        [],
+        [],
+    )
+    // Empty pool_skill_ids triggers default Spirit pool which must include is_meta.
+    let st0 = mk_state([])
+    let (out_st, _) = optimize_spirit_and_persistent_supports(st0, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        if has_skill_named(st.skills.view_of(), "Cast on Shock") {
+            obj = obj + 10.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(has_skill_named(out_st.skills.view_of(), "Cast on Shock"))
+}
+
+test "W8-11: fill_persistent_spirit_supports s_gain sustain acceptance and tie-breaker" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    let st0 = mk_state([mk_eq(3u16, "Herald of Ice", "herald", 3u8, [], [])])
+    let ctx = SpiritOptContext {
+        spirit_total_ws1: 100i32,
+        spirit_total_ws2: 100i32,
+        pool_skill_ids: [3u16],
+        persistent_sup_ids: [12u16, 13u16],
+    }
+    let (out_st, out_res) = fill_persistent_spirit_supports(st0, stg, db, ctx, { st =>
+        let r = mk_sim(true, 0i32, 10.0, 0i32)
+        if contains_str(st.skills[0].supports.view_of(), "Clarity PS") {
+            r.boss_timeline.min_mana_pct = 85.0
+        } else if contains_str(st.skills[0].supports.view_of(), "Heavy PS") {
+            r.boss_timeline.min_mana_pct = 55.0
+        }
+        r
+    })
+    assert(contains_str(out_st.skills[0].supports.view_of(), "Clarity PS"))
+    assert(out_res.boss_timeline.min_mana_pct > 80.0)
+}
+
+test "W8-11: accept_secondary_cand preserves min_fun progress when cv == rv" {
+    let cand_fun = mk_sim(false, 2i32, 1.0, 2i32)
+    let ref_obj = mk_sim(false, 2i32, 99.0, 1i32)
+    assert(accept_secondary_cand(cand_fun, ref_obj, false, 2i32))
+    assert(!accept_secondary_cand(ref_obj, cand_fun, false, 2i32))
+    // When min_fun == 0, objective comparison applies as before.
+    assert(!accept_secondary_cand(cand_fun, ref_obj, false, 0i32))
+    assert(accept_secondary_cand(ref_obj, cand_fun, false, 0i32))
+}
+
+test "W8-11: rebalance_lineage_supports enforces attr reqs and dst lineage budget" {
+    let base_db = build_fixture_db()
+    let sups = base_db.supports.clone()
+    let mechs = base_db.support_mech.clone()
+    let scomps = base_db.support_compat.clone()
+    // Make support #16 (StrReqSup) require 150 STR, and add an expensive lineage gem #18.
+    sups[16].req_str = 150u8
+    sups.push(mk_sup(18u16, "ExpensiveLin", 3u8, true, true, 16u16, 1.20, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+    let all19 = mk_all_bits(19u64)
+    let sk_compats: Vec<sebbuild.poe_gems.SkillCompatMeta> = []
+    for _ in 0u64..base_db.skills.len() {
+        sk_compats.push(mk_skill_compat(all19.clone()))
+    }
+    let db = mk_db(base_db.skills.clone(), sk_compats, sups, mechs, scomps)
+    let stg = mk_stage(.Late, 2i32, true, 8i32) // max_sups = 1 so ClearStrike is full and must use Case B swap
+    let ctx = SkillOptContext {
+        avs: 50i32,
+        avd: 50i32,
+        avi: 50i32,
+        max_budget_div: 5.0,
+        lineage_price_by_id: [(18u16, 100.0)],
+    }
+    // StrReqSup (req_str=150 > avs=50) must NOT be swapped onto BossStrike!
+    let st_attr = mk_state([
+        mk_eq(0u16, "BossStrike", "boss", 2u8, ["Zarokh's Refrain"], [3u16]),
+        mk_eq(1u16, "ClearStrike", "clear", 1u8, ["StrReqSup"], [16u16]),
+    ])
+    let (out_attr, _) = rebalance_lineage_supports(st_attr, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        if contains_str(st.skills[0].supports.view_of(), "StrReqSup") { obj = obj + 50.0 }
+        if contains_str(st.skills[1].supports.view_of(), "Zarokh's Refrain") { obj = obj + 20.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_attr.skills[0].supports.view_of(), "StrReqSup"))
+
+    // Over-budget dst_sup lineage gem #18 must prevent swapping onto ClearStrike's slot.
+    let st_bud = mk_state([
+        mk_eq(0u16, "BossStrike", "boss", 2u8, ["Zarokh's Refrain"], [3u16]),
+        mk_eq(1u16, "ClearStrike", "clear", 1u8, ["ExpensiveLin"], [18u16]),
+    ])
+    let (out_bud, _) = rebalance_lineage_supports(st_bud, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        if contains_str(st.skills[1].supports.view_of(), "Zarokh's Refrain") { obj = obj + 50.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_bud.skills[0].supports.view_of(), "Zarokh's Refrain"))
+}
+
+test "W8-11: sup_static_rank folds more_phys_dmg, more_area_dmg, and more_melee_dmg" {
+    let melee_aoe_sk = mk_skill(0u16, "Slam", true, false, true, false, false, false, 0.0, 0.0)
+    let spell_sk = mk_skill(1u16, "Spark", false, true, false, false, false, false, 0.0, 0.0)
+    let base_sup = mk_sup(0u16, "Base", 1u8, false, true, 0u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let boosted = mk_sup(1u16, "Boosted", 1u8, false, true, 1u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    boosted.more_phys_dmg = 1.30
+    boosted.more_area_dmg = 1.25
+    boosted.more_melee_dmg = 1.35
+    let mp = sebbuild.poe_gems.SupportMechParams {}
+
+    let r_base = sup_static_rank(base_sup, mp, .Some(melee_aoe_sk.clone()), true, false, false)
+    let r_boost_ma = sup_static_rank(boosted, mp, .Some(melee_aoe_sk), true, false, false)
+    let r_boost_sp = sup_static_rank(boosted, mp, .Some(spell_sk), true, false, false)
+    // On melee AoE skill: +0.30 + 0.25 + 0.35 = +0.90 over base.
+    assert(std.f64.abs((r_boost_ma - r_base) - 0.90) < 1e-6)
+    // On non-melee non-AoE spell: only more_phys_dmg (+0.30) applies.
+    assert(std.f64.abs((r_boost_sp - r_base) - 0.30) < 1e-6)
+}
+
+test "W8-11: secondary optimizer preserves ailment enablers and bypasses shortlist for Heralds" {
+    let sups: Vec<sebbuild.poe_types.SupportEffect> = []
+    let mechs: Vec<sebbuild.poe_gems.SupportMechParams> = []
+    let scomps: Vec<sebbuild.poe_gems.SupportCompatMeta> = []
+    // Add 15 high-damage filler supports so fast shortlist cap (12) would normally drop low-rank gems.
+    for i in 0u64..15u64 {
+        sups.push(mk_sup(i.to_u16(), "Filler", 1u8, false, true, i.to_u16(), 2.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+        mechs.push(sebbuild.poe_gems.SupportMechParams {})
+        scomps.push(mk_sup_compat())
+    }
+    // 15: low-rank ailment/CC enabler (Shock)
+    sups.push(mk_sup(15u16, "ShockEnabler", 1u8, false, true, 15u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams { more_shock_chance: 0.5 })
+    scomps.push(mk_sup_compat())
+    // 16: low-rank non-ailment gem (only seen when Herald bypasses shortlisting)
+    sups.push(mk_sup(16u16, "PlainUtility", 1u8, false, true, 16u16, 0.90, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    let sk_cry = mk_skill(0u16, "ShockCry", true, false, true, false, false, true, 0.0, 4.0)
+    let sk_her = mk_skill(1u16, "Herald of Ice", false, false, true, true, true, false, 30.0, 0.0)
+    let all17 = mk_all_bits(17u64)
+    let db = mk_db(
+        [sk_cry, sk_her],
+        [mk_skill_compat(all17.clone()), mk_skill_compat(all17)],
+        sups,
+        mechs,
+        scomps,
+    )
+    let stg = mk_stage(.Late, 2i32, false, 8i32) // max_sups = 1
+    let ctx = SkillOptContext { is_fast: true }
+
+    let st_cry = mk_state([mk_eq(0u16, "ShockCry", "warcry", 3u8, [], [])])
+    let (out_cry, _) = optimize_secondary_skill_supports(st_cry, stg, db, ctx, { st =>
+        let obj: f64 = if contains_str(st.skills[0].supports.view_of(), "ShockEnabler") { 50.0 } else { 1.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_cry.skills[0].supports.view_of(), "ShockEnabler"))
+
+    let st_her = mk_state([mk_eq(1u16, "Herald of Ice", "herald", 3u8, [], [])])
+    let (out_her, _) = optimize_secondary_skill_supports(st_her, stg, db, ctx, { st =>
+        let obj: f64 = if contains_str(st.skills[0].supports.view_of(), "PlainUtility") { 50.0 } else { 1.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_her.skills[0].supports.view_of(), "PlainUtility"))
+}
+
+test "W8-11: sorted_skill_id_sig deduplicates Step B swap signatures" {
+    let e0 = mk_eq(3u16, "Herald of Ice", "herald", 3u8, [], [])
+    let e1 = mk_eq(4u16, "Berserk", "spirit", 3u8, [], [])
+    let e2 = mk_eq(5u16, "Ghost Dance", "spirit", 3u8, [], [])
+    let sig_a = sorted_skill_id_sig([e1.clone(), e0.clone(), e2.clone()])
+    let sig_b = sorted_skill_id_sig([e2, e1, e0])
+    assert(sig_a.len() == 3u64)
+    assert(sig_a[0] == 3u16 && sig_a[1] == 4u16 && sig_a[2] == 5u16)
+    assert(sig_seen([sig_a], sig_b.view_of()))
+}
+

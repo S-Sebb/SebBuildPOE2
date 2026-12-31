@@ -582,6 +582,7 @@ pub fn apply_attr_suffix_preserving_prefixes(
     }
     let kept_affixes = Vec.new<sebbuild.poe_types.ValidatedAffix>()
     let kept_stats = Vec.new<sebbuild.poe_types.StatDelta>()
+    let dropped_stats = Vec.new<sebbuild.poe_types.StatDelta>()
 
     for aff in req.base_item.affixes {
         // W20 Bugfix #2: NEVER drop existing ES prefixes when preserving pure-ES mode.
@@ -590,20 +591,38 @@ pub fn apply_attr_suffix_preserving_prefixes(
             continue
         }
         if !aff.is_prefix && is_attr_suffix_family(aff) {
+            for dsd in aff.stats {
+                dropped_stats.push(dsd)
+            }
             continue
         }
         kept_affixes.push(aff.clone())
     }
 
-    // Keep all non-attribute global stats so prefix stats (ES, life, res, etc.) remain intact.
+    // Start from all existing global stats (preserving implicit and augment attributes),
+    // then subtract only the stat deltas of dropped attribute suffix affixes.
     for sd in req.base_item.global_stats {
-        if sd.id == sebbuild.poe_types.STAT_STR ||
-           sd.id == sebbuild.poe_types.STAT_DEX ||
-           sd.id == sebbuild.poe_types.STAT_INT ||
-           sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
-            continue
-        }
         kept_stats.push(sd)
+    }
+    for dsd in dropped_stats.view_of() {
+        let rem = dsd.val
+        let next_stats = Vec.new<sebbuild.poe_types.StatDelta>()
+        for sd in kept_stats.view_of() {
+            if sd.id == dsd.id && std.f64.abs(rem) > 1e-12 {
+                let new_val = sd.val - rem
+                if new_val < -1e-12 && rem > 0.0 && sd.val > 0.0 {
+                    rem = rem - sd.val
+                } else {
+                    rem = 0.0
+                    if std.f64.abs(new_val) > 1e-12 {
+                        next_stats.push(sebbuild.poe_types.StatDelta { id: sd.id, val: new_val })
+                    }
+                }
+            } else {
+                next_stats.push(sd)
+            }
+        }
+        kept_stats = next_stats
     }
 
     // Distribute `max_attr_suffix_points` across requested tags (all_attr costs 3x points per roll).

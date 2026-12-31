@@ -453,3 +453,235 @@ test "W7-03 un-stubbed context checks fire on violations" {
         assert has_finding_code(link_findings2.view_of(), "INVALID_POB_LINK")
     }
 }
+
+fn add_undirected_asc_edge(mut adj: Map<i32, Vec<i32>>, a: i32, b: i32) {
+    match adj.lookup(a) {
+        .Some(nbrs) => {
+            if !sebbuild.poe_audit_core.i32_vec_contains(nbrs.view_of(), b) {
+                let next = nbrs
+                next.push(b)
+                adj.insert(a, next)
+            }
+        },
+        .None => {
+            adj.insert(a, [b])
+        },
+    }
+    match adj.lookup(b) {
+        .Some(nbrs) => {
+            if !sebbuild.poe_audit_core.i32_vec_contains(nbrs.view_of(), a) {
+                let next = nbrs
+                next.push(a)
+                adj.insert(b, next)
+            }
+        },
+        .None => {
+            adj.insert(b, [a])
+        },
+    }
+}
+
+fn check_xml_stage_asc_connected(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    asc_by_id: Map<i32, str>,
+    starts_by_asc: Map<str, Vec<i32>>,
+    asc_adj: Map<i32, Vec<i32>>,
+    passive_ids: [i32],
+) -> (i32, i32) {
+    let asc_set = Set.new<i32>()
+    let asc_nodes = Vec.new<i32>()
+    let seen_asc_ids = Vec.new<str>()
+    for pid in passive_ids {
+        match asc_by_id.lookup(pid) {
+            .Some(aid) => {
+                if !asc_set.contains(pid) {
+                    asc_set.insert(pid)
+                    asc_nodes.push(pid)
+                }
+                if !sebbuild.poe_audit_core.str_vec_contains(seen_asc_ids.view_of(), aid) {
+                    seen_asc_ids.push(aid)
+                }
+            },
+            .None => {},
+        }
+    }
+    if asc_nodes.is_empty() { return (0i32, 0i32) }
+
+    let visited = Set.new<i32>()
+    let queue = Vec.new<i32>()
+    for aid in seen_asc_ids {
+        match starts_by_asc.lookup(aid) {
+            .Some(slist) => {
+                for sid in slist {
+                    if !visited.contains(sid) {
+                        visited.insert(sid)
+                        queue.push(sid)
+                    }
+                }
+            },
+            .None => {},
+        }
+    }
+    let qi = 0u64
+    while qi < queue.len() {
+        let u = queue[qi]
+        qi = qi + 1u64
+        match asc_adj.lookup(u) {
+            .Some(nbrs) => {
+                for v in nbrs {
+                    if (asc_set.contains(v) || visited.contains(v)) && !visited.contains(v) {
+                        visited.insert(v)
+                        queue.push(v)
+                    }
+                }
+            },
+            .None => {},
+        }
+    }
+    let disconn = 0i32
+    for nid in asc_nodes {
+        if !visited.contains(nid) {
+            disconn = disconn + 1i32
+        }
+    }
+    (asc_nodes.len().to_i32(), disconn)
+}
+
+test "W7-19 #14 ascendancy subgraph connectivity on all 20 committed XML stages" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        assert res.has_tree
+
+        let asc_by_id = Map.new<i32, str>()
+        let starts_by_asc = Map.new<str, Vec<i32>>()
+        for nd in res.raw_tree.nodes {
+            if nd.raw_id <= 0i32 || nd.ascendancy_id.is_empty() { continue }
+            asc_by_id.insert(nd.raw_id, nd.ascendancy_id.clone())
+            if nd.is_ascendancy_start {
+                match starts_by_asc.lookup(nd.ascendancy_id) {
+                    .Some(slist) => {
+                        let next = slist
+                        next.push(nd.raw_id)
+                        starts_by_asc.insert(nd.ascendancy_id.clone(), next)
+                    },
+                    .None => {
+                        starts_by_asc.insert(nd.ascendancy_id.clone(), [nd.raw_id])
+                    },
+                }
+            }
+        }
+        let asc_adj = Map.new<i32, Vec<i32>>()
+        for nd in res.raw_tree.nodes {
+            if nd.raw_id <= 0i32 || nd.ascendancy_id.is_empty() { continue }
+            for oid in nd.out_ids {
+                match asc_by_id.lookup(oid) {
+                    .Some(oaid) => {
+                        if oaid == nd.ascendancy_id {
+                            add_undirected_asc_edge(mut asc_adj, nd.raw_id, oid)
+                        }
+                    },
+                    .None => {},
+                }
+            }
+        }
+
+        let f_ch = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let ch_xml = load_pillar4_xml_stages("../../builds/chayula_dagger_en/pob2", mut f_ch)
+        let f_ma = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let ma_xml = load_pillar4_xml_stages("../../builds/maa_sword_zh_tw/pob2", mut f_ma)
+        assert ch_xml.len() == 10u64
+        assert ma_xml.len() == 10u64
+
+        let total_checked = 0i32
+        for st in ch_xml {
+            let (asc_cnt, disconn) = check_xml_stage_asc_connected(
+                res.raw_tree, asc_by_id, starts_by_asc, asc_adj, st.passive_ids.view_of(),
+            )
+            assert disconn == 0i32
+            if st.stage_num >= 2i32 { assert asc_cnt >= 2i32 }
+            total_checked = total_checked + 1i32
+        }
+        for st in ma_xml {
+            let (asc_cnt, disconn) = check_xml_stage_asc_connected(
+                res.raw_tree, asc_by_id, starts_by_asc, asc_adj, st.passive_ids.view_of(),
+            )
+            assert disconn == 0i32
+            if st.stage_num >= 2i32 { assert asc_cnt >= 3i32 }
+            total_checked = total_checked + 1i32
+        }
+        assert total_checked == 20i32
+    }
+}
+
+test "W8-16 wired poe_audit_core helpers emit expected codes" {
+    let empty_nids: [i32; 0] = []
+    let bad_jewel = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 99999i32,
+        name: "Stray Jewel",
+        base_name: "Emerald",
+    }
+    let bad_boots = sebbuild.poe_types.LiteralItem {
+        slot: .Boots,
+        rarity: .Rare,
+        name: "Slow Boots",
+        base_name: "Iron Greaves",
+    }
+    let bad_fam_ring = sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Rare,
+        name: "Dup Ring",
+        base_name: "Ruby Ring",
+        affixes: [
+            sebbuild.poe_types.ValidatedAffix {
+                table: "ring", mod_name: "Life1", is_prefix: true, level: 10i32,
+                families: ["Life"], values: [20.0], text: "+20 to maximum Life",
+            },
+            sebbuild.poe_types.ValidatedAffix {
+                table: "ring", mod_name: "Life2", is_prefix: true, level: 20i32,
+                families: ["Life"], values: [30.0], text: "+30 to maximum Life",
+            },
+        ],
+    }
+    let bad_skill = sebbuild.poe_types.EquippedSkill {
+        name: "Tempest Flurry",
+        enabled: true,
+        supports: ["Brutus' Brain"],
+    }
+    let sr = make_synth_stage(9i32, "Late", .Late, "", empty_nids, [bad_boots, bad_fam_ring], [bad_skill], 500.0)
+    let st_with_j = sr.state
+    st_with_j.jewels.push(bad_jewel)
+    let sr_j = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: sr.stage_num,
+        stage_name: sr.stage_name,
+        tier: sr.tier,
+        state: st_with_j,
+        sim: sr.sim,
+        elapsed_s: sr.elapsed_s,
+        respec_from_prev: sr.respec_from_prev,
+        passive_audit_complete: sr.passive_audit_complete,
+    }
+    let fs = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_core_helpers(sr_j, 0.0, mut fs)
+    assert has_finding_code(fs.view_of(), "JEWEL_LOADOUT_ILLEGAL")
+    assert has_finding_code(fs.view_of(), "AFFIX_FAMILY_COLLISION")
+    assert has_finding_code(fs.view_of(), "UNOBTAINABLE_LINEAGE")
+    assert has_finding_code(fs.view_of(), "BOOTS_MISSING_MS")
+
+    // Missing export dir emits EXPORT_DIR_MISSING via audit_unified_results_dir_with_resources.
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let empty_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Test",
+            class_name: "Monk",
+            tree_root: 44683i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [],
+        }
+        let rep = audit_unified_results_dir_with_resources(res, spec, empty_res, "/nonexistent_w8_16_export_dir")
+        assert has_finding_code(rep.findings.view_of(), "EXPORT_DIR_MISSING")
+    }
+}

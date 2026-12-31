@@ -261,6 +261,121 @@ test "stage progression checks unlockConstraints and respec limits" {
     assert errs.len() == 1u64
 }
 
+test "measure_stage_respec includes ascendancy removals in deduplicated respec_points" {
+    let empty_t: [(i32, sebbuild.poe_types.TravelAttr); 0] = []
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+
+    // Case 1: Disjoint regular removal (node 2) and ascendancy removal (node 50) -> 2 respec points.
+    let rep_disjoint = measure_stage_respec(
+        bitset_from_indices([1i32, 2i32]),
+        bitset_from_indices([1i32]),
+        empty_t,
+        empty_t,
+        empty_bs, empty_bs, empty_bs,
+        empty_bs, empty_bs, empty_bs,
+        bitset_from_indices([50i32, 51i32]),
+        bitset_from_indices([51i32]),
+    )
+    assert rep_disjoint.removed_count == 1i32
+    assert rep_disjoint.asc_removed_count == 1i32
+    assert rep_disjoint.respec_points == 2i32
+
+    // Case 2: Overlapping removal (node 50 in both removed_bs and asc_removed_bs) -> deduplicated to 1 respec point.
+    let rep_overlap = measure_stage_respec(
+        bitset_from_indices([1i32, 50i32]),
+        bitset_from_indices([1i32]),
+        empty_t,
+        empty_t,
+        empty_bs, empty_bs, empty_bs,
+        empty_bs, empty_bs, empty_bs,
+        bitset_from_indices([50i32, 51i32]),
+        bitset_from_indices([51i32]),
+    )
+    assert rep_overlap.removed_count == 1i32
+    assert rep_overlap.asc_removed_count == 1i32
+    assert rep_overlap.respec_points == 1i32
+
+    // Case 3: Pure ascendancy removal (0 regular removals) violates Act 1 -> Act 2 0-respec cap.
+    let csr = make_test_csr(
+        2i32, 0i32,
+        [0i32, 1i32, 2i32],
+        [1i32, 0i32],
+        [0u8, 0u8],
+        [], [0i32], [],
+    )
+    let a1 = StageTreeSnapshot {
+        stage: "Act 1", tier: .Campaign,
+        allocated: bitset_from_indices([0i32, 1i32]),
+        disconnected: sebbuild.poe_types.BitSet88.empty(),
+        asc_nodes: bitset_from_indices([50i32]),
+        ws1_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws2_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
+    }
+    let a2 = StageTreeSnapshot {
+        stage: "Act 2", tier: .Campaign,
+        allocated: bitset_from_indices([0i32, 1i32]),
+        disconnected: sebbuild.poe_types.BitSet88.empty(),
+        asc_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws1_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws2_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
+    }
+    let errs = validate_stage_progression([a1, a2], csr, true, true)
+    assert errs.len() == 1u64
+}
+
+test "stage progression rejects banned playfeel keystone Unwavering Stance (14540)" {
+    // 0(root) -- 1 -- 2 (node 2 has raw_id 14540 = Unwavering Stance)
+    let csr_base = make_test_csr(
+        3i32, 0i32,
+        [0i32, 1i32, 3i32, 4i32],
+        [1i32, 0i32, 2i32, 1i32],
+        [0u8, 0u8, sebbuild.poe_types.NODE_FLAG_KEYSTONE],
+        [], [0i32], [],
+    )
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n: csr_base.n,
+        root_idx: csr_base.root_idx,
+        adj_off: csr_base.adj_off,
+        adj_dst: csr_base.adj_dst,
+        raw_ids: [100i32, 101i32, 14540i32],
+        flags: csr_base.flags,
+        xs: csr_base.xs,
+        ys: csr_base.ys,
+        unlock_node: csr_base.unlock_node,
+        unlock_off: csr_base.unlock_off,
+        unlock_req: csr_base.unlock_req,
+        stat_off: csr_base.stat_off,
+        stat_ids: csr_base.stat_ids,
+        stat_vals: csr_base.stat_vals,
+        names: csr_base.names,
+    }
+    let bad = StageTreeSnapshot {
+        stage: "Early", tier: .Early,
+        allocated: bitset_from_indices([0i32, 1i32, 2i32]),
+        disconnected: sebbuild.poe_types.BitSet88.empty(),
+        asc_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws1_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws2_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
+    }
+    let errs_bad = validate_stage_progression([bad], csr, true, true)
+    assert errs_bad.len() == 1u64
+
+    let good = StageTreeSnapshot {
+        stage: "Early", tier: .Early,
+        allocated: bitset_from_indices([0i32, 1i32]),
+        disconnected: sebbuild.poe_types.BitSet88.empty(),
+        asc_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws1_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws2_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
+    }
+    let errs_good = validate_stage_progression([good], csr, true, true)
+    assert errs_good.len() == 0u64
+}
+
 test "travel planner lookahead uses consistent (-need, attr != default_attr) tie-break (W09 Bug #4)" {
     // Tied need: Str=2, Dex=2, Int=2. With default_attr = Int, must pick Int (not hardcoded Str)!
     assert pick_attr_by_need_and_default(2i32, 2i32, 2i32, .Int) == .Int

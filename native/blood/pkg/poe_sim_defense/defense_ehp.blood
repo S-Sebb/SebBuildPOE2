@@ -621,6 +621,10 @@ pub fn compute_defense_for_ws_with(
             chaos_ehp: out.chaos_ehp,
             total_ehp: 0.0,
             effective_pool: 0.0,
+            net_fire_res_pct: net_fire,
+            net_cold_res_pct: net_cold,
+            net_light_res_pct: net_light,
+            net_chaos_res_pct: net_chaos,
         }
     }
 
@@ -940,6 +944,10 @@ pub fn compute_defense_for_ws_with(
         chaos_ehp,
         total_ehp,
         effective_pool: pool_val,
+        net_fire_res_pct: net_fire,
+        net_cold_res_pct: net_cold,
+        net_light_res_pct: net_light,
+        net_chaos_res_pct: net_chaos,
     }
 }
 

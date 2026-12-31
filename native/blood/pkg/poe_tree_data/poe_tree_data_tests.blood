@@ -507,3 +507,97 @@ test "W6-01 ascendancy stat index (Karui Artefacts, Monk3, Duelist1) and conditi
     assert sb_aft.get(sebbuild.poe_types.STAT_EVASION_PCT) == 0.0
     assert sb_aft.get(sebbuild.poe_types.STAT_MS_PENALTY_RED) == 5.0
 }
+
+test "W8-18 max-charge nodes (21537, 5663, 65204) and Chayula ascendancy (59759, 50098)" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all_arch = ArchetypeMask.all()
+
+    // 1. Direct parse_node_stats check matching test_v23b_ws3_and_frenzy_fixes.py:183
+    let charge_arch = ArchetypeMask.empty()
+    charge_arch.set(ARCH_FRENZY_CHARGES)
+    charge_arch.set(ARCH_ENDURANCE_CHARGES)
+    charge_arch.set(ARCH_POWER_CHARGES)
+
+    let n21537_ri = find_raw_node_idx(raw, 21537i32)
+    let p21537 = parse_node_stats(.Notable, raw.nodes[n21537_ri].name, raw.nodes[n21537_ri].stats.view_of(), charge_arch)
+    assert raw.nodes[n21537_ri].name == "Fervour"
+    assert p21537.missed_count == 0i32
+    assert p21537.unparsed_lines.len() == 0u64
+    assert p21537.deltas.len() == 1u64
+    assert lookup_delta(p21537.deltas.view_of(), sebbuild.poe_types.STAT_MAX_FRENZY_CHARGES) == 1.0
+
+    let n5663_ri = find_raw_node_idx(raw, 5663i32)
+    let p5663 = parse_node_stats(.Notable, raw.nodes[n5663_ri].name, raw.nodes[n5663_ri].stats.view_of(), charge_arch)
+    assert raw.nodes[n5663_ri].name == "Endurance"
+    assert p5663.missed_count == 0i32
+    assert p5663.unparsed_lines.len() == 0u64
+    assert p5663.deltas.len() == 1u64
+    assert lookup_delta(p5663.deltas.view_of(), sebbuild.poe_types.STAT_MAX_ENDURANCE_CHARGES) == 1.0
+
+    let n65204_ri = find_raw_node_idx(raw, 65204i32)
+    let p65204 = parse_node_stats(.Notable, raw.nodes[n65204_ri].name, raw.nodes[n65204_ri].stats.view_of(), charge_arch)
+    assert raw.nodes[n65204_ri].name == "Overflowing Power"
+    assert p65204.missed_count == 0i32
+    assert p65204.unparsed_lines.len() == 0u64
+    assert p65204.deltas.len() == 1u64
+    assert lookup_delta(p65204.deltas.view_of(), sebbuild.poe_types.STAT_MAX_POWER_CHARGES) == 1.0
+
+    // 2. Aggregated on live Duelist CSR built with all_arch (all 3 charge bits enabled)
+    let duelist_all = build_tree_bundle_default(raw, "Duelist", all_arch)
+    let i21537 = duelist_all.raw_id_to_idx.lookup(21537i32) ?? -1i32
+    let i5663 = duelist_all.raw_id_to_idx.lookup(5663i32) ?? -1i32
+    let i65204 = duelist_all.raw_id_to_idx.lookup(65204i32) ?? -1i32
+    assert i21537 >= 0i32 && i5663 >= 0i32 && i65204 >= 0i32
+    let sb_ch = sebbuild.poe_types.StatBlock.new()
+    let ch_alloc = [i21537, i5663, i65204]
+    aggregate_tree_stats(duelist_all.csr, ch_alloc, 1.0, -1i32, mut sb_ch)
+    assert sb_ch.get(sebbuild.poe_types.STAT_MAX_FRENZY_CHARGES) == 1.0
+    assert sb_ch.get(sebbuild.poe_types.STAT_MAX_ENDURANCE_CHARGES) == 1.0
+    assert sb_ch.get(sebbuild.poe_types.STAT_MAX_POWER_CHARGES) == 1.0
+
+    // 3. Monk3 ascendancy nodes: 59759 (Chayula's Gift) & 50098 (Waking Dream)
+    let inv = ArchetypeMask.invoker_dagger()
+    let monk = build_tree_bundle_default(raw, "Monk", inv)
+
+    let n59759_ri = find_raw_node_idx(raw, 59759i32)
+    let p59759 = parse_node_stats(.Ascendancy, raw.nodes[n59759_ri].name, raw.nodes[n59759_ri].stats.view_of(), inv)
+    assert raw.nodes[n59759_ri].name == "Chayula's Gift"
+    assert p59759.missed_count == 0i32
+    assert lookup_delta(p59759.deltas.view_of(), sebbuild.poe_types.STAT_MAX_CHAOS_RES) == 10.0
+    assert lookup_delta(p59759.deltas.view_of(), sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS) == 20.0
+    // Regular CSR must not contain ascendancy nodes; asc_deltas_by_raw_id must contain 59759.
+    assert !monk.raw_id_to_idx.contains(59759i32)
+    let cg_max_res = match monk.asc_deltas_by_raw_id.lookup(59759i32) {
+        .Some(ds) => lookup_delta(ds.view_of(), sebbuild.poe_types.STAT_MAX_CHAOS_RES),
+        .None => 0.0,
+    }
+    let cg_p2c = match monk.asc_deltas_by_raw_id.lookup(59759i32) {
+        .Some(ds) => lookup_delta(ds.view_of(), sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS),
+        .None => 0.0,
+    }
+    assert cg_max_res == 10.0
+    assert cg_p2c == 20.0
+
+    let n50098_ri = find_raw_node_idx(raw, 50098i32)
+    let p50098 = parse_node_stats(.Ascendancy, raw.nodes[n50098_ri].name, raw.nodes[n50098_ri].stats.view_of(), inv)
+    assert raw.nodes[n50098_ri].name == "Waking Dream"
+    assert p50098.missed_count == 0i32
+    // Waking Dream grants skill "Into the Breach" (handled by skill name in evaluator), emitting no spurious deltas.
+    assert p50098.deltas.len() == 0u64
+    assert !monk.raw_id_to_idx.contains(50098i32)
+
+    let sb_cg = sebbuild.poe_types.StatBlock.new()
+    let cg_alloc = [59759i32, 50098i32]
+    aggregate_asc_node_stats(monk, cg_alloc, mut sb_cg)
+    assert sb_cg.get(sebbuild.poe_types.STAT_MAX_CHAOS_RES) == 10.0
+    assert sb_cg.get(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS) == 20.0
+
+    // 4. Core numeric Monk3 & Duelist1 ascendancy nodes parse with zero missed/unparsed lines
+    let clean_asc_ids = [1347i32, 11771i32, 24475i32, 47344i32, 52395i32, 49874i32, 1276i32, 45394i32, 27144i32]
+    for nid in clean_asc_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let res = parse_node_stats(.Ascendancy, raw.nodes[ri].name, raw.nodes[ri].stats.view_of(), all_arch)
+        assert res.missed_count == 0i32
+        assert res.unparsed_lines.len() == 0u64
+    }
+}
