@@ -776,6 +776,11 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE, .FlagOr, 1.0))
         return ops
     }
+    // Dread Longsword / Tyrant Blade implicit (data/poe2db_1.0/Two_Hand_Swords.txt:254,330; bases_1.0.json:7119,47379).
+    if s == "intimidate enemies in your presence on kill" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG, .FlagOr, 1.0))
+        return ops
+    }
 
     if nums.len() == 0u64 {
         return ops

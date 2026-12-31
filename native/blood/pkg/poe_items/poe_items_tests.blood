@@ -1712,3 +1712,80 @@ test "W28A-03 replacing or removing keystone augments clears stale flags in glob
     assert find_stat_val(st_v, sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN) == 0.0
     assert find_stat_val(st_v, sebbuild.poe_types.STAT_LIFE_FLAT) == 100.0
 }
+
+test "W29B-01 Dread Longsword intimidate on kill implicit parsing and negative guards" {
+    assert stat_merge_mode(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) == .FlagOr
+
+    // Direct parser checks (exact Priority-1 wording and case normalization).
+    let pos1 = parse_mod_line("Intimidate enemies in your Presence on kill", true, false)
+    assert pos1.len() == 1u64
+    assert !pos1[0].is_local
+    assert pos1[0].stat_id == sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG
+    assert pos1[0].mode == .FlagOr
+    assert pos1[0].val == 1.0
+
+    let pos2 = parse_mod_line("Intimidate Enemies in your Presence on Kill", false, false)
+    assert pos2.len() == 1u64
+    assert pos2[0].stat_id == sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG
+    assert pos2[0].mode == .FlagOr
+    assert pos2[0].val == 1.0
+
+    // Negative guards: must NOT emit STAT_INTIMIDATE_ON_KILL_FLAG.
+    let neg_lines: Vec<str> = [
+        "Enemies you Intimidate take 5% increased Damage",
+        "Enemies you Intimidate explode on kill",
+        "Intimidate enemies that Hit you",
+        "Intimidate enemies when they Hit you",
+        "Intimidate on Immobilise",
+        "Intimidate Enemies on Block for 8 seconds",
+        "25% chance to Intimidate Enemies for 4 seconds on Hit",
+        "Enemies in your Presence are Intimidated",
+    ]
+    for ln in neg_lines {
+        let ops = parse_mod_line(ln, true, false)
+        for op in ops {
+            assert op.stat_id != sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG
+        }
+    }
+
+    // Real DB Dread Longsword finalized with its exact base implicit.
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+    let dread = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Dread Longsword",
+        base_name: "Dread Longsword",
+        ilvl: 82i32,
+        quality: 20i32,
+    }
+    let fin_dread = finalize_item(db, mut dread, 0i32, false)?
+    assert fin_dread.implicit_lines_override.len() == 1u64
+    assert fin_dread.implicit_lines_override[0] == "Intimidate enemies in your Presence on kill"
+    assert count_stat_id(fin_dread.global_stats.view_of(), sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) == 1u64
+    assert find_stat_val(fin_dread.global_stats.view_of(), sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) == 1.0
+
+    // Same implicit on Tyrant Blade (Two_Hand_Swords.txt:330; bases_1.0.json:47379).
+    let tyrant = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Normal,
+        name: "Tyrant Blade",
+        base_name: "Tyrant Blade",
+        ilvl: 82i32,
+        quality: 0i32,
+    }
+    let fin_tyrant = finalize_item(db, mut tyrant, 0i32, false)?
+    assert find_stat_val(fin_tyrant.global_stats.view_of(), sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) == 1.0
+
+    // Explicit/unique line path on a base without that implicit.
+    let uniq_sword = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Unique,
+        name: "Test Intimidate Unique",
+        base_name: "Greatsword",
+        ilvl: 82i32,
+        unique_lines: ["Intimidate enemies in your Presence on kill"],
+    }
+    let fin_uniq = finalize_item(db, mut uniq_sword, 0i32, false)?
+    assert count_stat_id(fin_uniq.global_stats.view_of(), sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) == 1u64
+    assert find_stat_val(fin_uniq.global_stats.view_of(), sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) == 1.0
+}
