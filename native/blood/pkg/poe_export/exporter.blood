@@ -274,6 +274,417 @@ pub fn load_node_str_ids(tree_json_path: str) -> Map<i32, str> needs { std.sys.F
 }
 
 // ---------------------------------------------------------------------------
+// Ascendancy variant / multiple-choice metadata loader & localizer
+// ---------------------------------------------------------------------------
+
+struct TreeVariantInfo {
+    effect_id: i32,
+    granted_skill: str,
+    stat_text: str,
+}
+
+struct TreeChoiceNodeInfo {
+    node_id: i32,
+    variants: Vec<TreeVariantInfo>,
+    mc_children: Vec<(i32, str)>,
+}
+
+fn clean_tree_stat_markup(raw: str) -> str {
+    let n = raw.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        let b = raw.byte(i)
+        if b == 91u8 {
+            // [Key|Display] -> Display, [Key] -> Key
+            let close = i + 1u64
+            let pipe = n
+            while close < n && raw.byte(close) != 93u8 {
+                if raw.byte(close) == 124u8 && pipe == n {
+                    pipe = close
+                }
+                close = close + 1u64
+            }
+            if close < n {
+                let start = if pipe < close { pipe + 1u64 } else { i + 1u64 }
+                out.push_str(raw[start..close])
+                i = close + 1u64
+                continue
+            }
+        } else if b == 60u8 {
+            // Skip <underline> / </underline> / <tag>
+            let close = i + 1u64
+            while close < n && raw.byte(close) != 62u8 {
+                close = close + 1u64
+            }
+            if close < n {
+                i = close + 1u64
+                continue
+            }
+        } else if b == 123u8 || b == 125u8 {
+            // Avoid stray braces breaking .build markup balance
+            i = i + 1u64
+            continue
+        } else if b == 10u8 || b == 13u8 {
+            out.push_byte(32u8)
+            i = i + 1u64
+            continue
+        }
+        out.push_byte(b)
+        i = i + 1u64
+    }
+    (out.to_str() ?? raw.clone()).trim()
+}
+
+fn push_variant_info(mut out: Map<i32, TreeChoiceNodeInfo>, nid: i32, eff_id: i32, gs: str, stat: str) {
+    let entry = out.lookup(nid) ?? TreeChoiceNodeInfo {
+        node_id: nid,
+        variants: Vec.new<TreeVariantInfo>(),
+        mc_children: Vec.new<(i32, str)>(),
+    }
+    entry.variants.push(TreeVariantInfo { effect_id: eff_id, granted_skill: gs.clone(), stat_text: stat.clone() })
+    out.insert(nid, entry)
+}
+
+fn push_mc_child(mut out: Map<i32, TreeChoiceNodeInfo>, nid: i32, child_id: i32, child_name: str) {
+    let entry = out.lookup(nid) ?? TreeChoiceNodeInfo {
+        node_id: nid,
+        variants: Vec.new<TreeVariantInfo>(),
+        mc_children: Vec.new<(i32, str)>(),
+    }
+    for (existing_id, _) in entry.mc_children {
+        if existing_id == child_id {
+            out.insert(nid, entry)
+            return ()
+        }
+    }
+    entry.mc_children.push((child_id, child_name.clone()))
+    out.insert(nid, entry)
+}
+
+fn parse_id_list_cursor(cur: std.json.Cursor) -> Vec<i32> fails { std.json.Bad } {
+    let out = Vec.new<i32>()
+    if cur.kind()? != .Array { return out }
+    let it = cur
+    while it.next_elem()? is .Some(elem) {
+        let k = elem.kind()?
+        let id = if k == .Number {
+            elem.as_i64()?.to_i32()
+        } else if k == .Str {
+            parse_i32_dec(elem.as_str()?)
+        } else {
+            -1i32
+        }
+        if id > 0i32 {
+            out.push(id)
+        }
+    }
+    out
+}
+
+fn load_tree_variants_from_bytes(src: [u8]) -> Map<i32, TreeChoiceNodeInfo> fails { std.json.Bad } {
+    let out = Map.new<i32, TreeChoiceNodeInfo>()
+    let node_names = Map.new<i32, str>()
+    let mc_links = Vec.new<(i32, Vec<i32>)>()
+    let root = std.json.Cursor.new(src)
+    match root.opt_field("nodes")? {
+        .Some(nodes_cur) => {
+            if nodes_cur.kind()? == .Object {
+                let it = nodes_cur
+                while it.next_field()? is .Some(f) {
+                    let key_s = f.key_str()?
+                    let nid = parse_i32_dec(key_s)
+                    if nid <= 0i32 || f.value.kind()? != .Object { continue }
+                    let nm = f.value.str_or("name", "")?
+                    if !nm.is_empty() {
+                        node_names.insert(nid, nm)
+                    }
+                    let is_mc = match f.value.opt_field("isMultipleChoice")? {
+                        .Some(mc_cur) => if mc_cur.kind()? == .Bool { mc_cur.as_bool()? } else { false },
+                        .None => false,
+                    }
+                    if is_mc {
+                        let linked = Vec.new<i32>()
+                        if f.value.opt_field("out")? is .Some(oc) {
+                            for cid in parse_id_list_cursor(oc)? { linked.push(cid) }
+                        }
+                        if f.value.opt_field("in")? is .Some(ic) {
+                            for cid in parse_id_list_cursor(ic)? { linked.push(cid) }
+                        }
+                        mc_links.push((nid, linked))
+                    }
+                    if f.value.opt_field("variantEffects")? is .Some(ve_cur) {
+                        if ve_cur.kind()? == .Array {
+                            let vit = ve_cur
+                            while vit.next_elem()? is .Some(ve) {
+                                if ve.kind()? != .Object { continue }
+                                let eff_id = match ve.opt_i64("effect")? {
+                                    .Some(v) => v.to_i32(),
+                                    .None => 0i32,
+                                }
+                                if eff_id <= 0i32 { continue }
+                                let gs = match ve.opt_field("grantedSkill")? {
+                                    .Some(gcur) => if gcur.kind()? == .Object { gcur.str_or("typeLine", "")? } else { "" },
+                                    .None => "",
+                                }
+                                let stat_parts = Vec.new<str>()
+                                if ve.opt_field("stats")? is .Some(scur) {
+                                    if scur.kind()? == .Array {
+                                        let sit = scur
+                                        while sit.next_elem()? is .Some(se) {
+                                            if se.kind()? == .Str {
+                                                let cleaned = clean_tree_stat_markup(se.as_str()?)
+                                                if !cleaned.is_empty() { stat_parts.push(cleaned) }
+                                            }
+                                        }
+                                    }
+                                }
+                                push_variant_info(mut out, nid, eff_id, gs, std.text.join(stat_parts, "; "))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .None => {}
+    }
+    for (nid, linked) in mc_links {
+        for cid in linked {
+            let cname = node_names.lookup(cid) ?? i32_to_str(cid)
+            push_mc_child(mut out, nid, cid, cname)
+        }
+    }
+    out
+}
+
+fn load_tree_variants(tree_json_path: str) -> Map<i32, TreeChoiceNodeInfo> needs { std.sys.Fs } {
+    let raw_opt: Option<Vec<u8>> = try {
+        .Some(std.sys.Fs.read(tree_json_path)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+    let .Some(raw) = raw_opt else { return default_tree_variants() }
+    let parsed = try {
+        load_tree_variants_from_bytes(raw.view_of())?
+    } catch {
+        std.json.Bad { .. } => Map.new<i32, TreeChoiceNodeInfo>(),
+    }
+    if parsed.len() > 0u64 { parsed } else { default_tree_variants() }
+}
+
+// Priority-1 fallback from data/reference/tree-1.0.0.json for pure export callers.
+fn default_tree_variants() -> Map<i32, TreeChoiceNodeInfo> {
+    let out = Map.new<i32, TreeChoiceNodeInfo>()
+    // 635 Lessons in War (Duelist1)
+    push_variant_info(mut out, 635i32, 19007i32, "Forge of the Molten One", "Grants Skill: Forge of the Molten One")
+    push_variant_info(mut out, 635i32, 19993i32, "Tempest of the Snowy Peaks", "Grants Skill: Tempest of the Snowy Peaks")
+    push_variant_info(mut out, 635i32, 20051i32, "Conduit of the Stormy Seas", "Grants Skill: Conduit of the Stormy Seas")
+    // 3781 Threads of Chaos (Monk3)
+    push_variant_info(mut out, 3781i32, 63530i32, "", "Chaos Damage from Hits also Contributes to Flammability and Ignite Magnitudes")
+    push_variant_info(mut out, 3781i32, 48096i32, "", "Chaos Damage from Hits also Contributes to Freeze Buildup")
+    push_variant_info(mut out, 3781i32, 53592i32, "", "Chaos Damage from Hits also Contributes to Shock Chance")
+    push_variant_info(mut out, 3781i32, 42427i32, "", "Grants Unravelling")
+    // 11312 Into the Shadows (Shadow1)
+    push_variant_info(mut out, 11312i32, 176i32, "Into the Shadows", "Deflected Hits do not break Stealth; Grants Skill: Into the Shadows")
+    push_variant_info(mut out, 11312i32, 7897i32, "Into the Shadows", "Deflect all Hits while in Stealth; Grants Skill: Into the Shadows")
+    // 15622 Target: Cadigan's Forge (Shadow2)
+    push_variant_info(mut out, 15622i32, 53147i32, "Leylines", "Grants Skill: Leylines")
+    push_variant_info(mut out, 15622i32, 51605i32, "Remnants of Kalguur", "Grants Skill: Remnants of Kalguur")
+    push_variant_info(mut out, 15622i32, 9043i32, "Conductive Runes", "Grants Skill: Conductive Runes")
+    push_variant_info(mut out, 15622i32, 53928i32, "Fragments Of The Past", "Grants Skill: Fragments Of The Past")
+    // 18158 Infernal Covenant (Witch1)
+    push_variant_info(mut out, 18158i32, 60556i32, "Covenant of Beidat", "Grants Skill: Covenant of Beidat")
+    push_variant_info(mut out, 18158i32, 14424i32, "Covenant of Ghorr", "Grants Skill: Covenant of Ghorr")
+    push_variant_info(mut out, 18158i32, 10155i32, "Covenant of K'tash", "Grants Skill: Covenant of K'Tash")
+    // 30726 Formative Years (Duelist1)
+    push_variant_info(mut out, 30726i32, 19496i32, "Blades of the Blackguard", "Grants Skill: Blades of the Blackguard")
+    push_variant_info(mut out, 30726i32, 49529i32, "Blood of the Arena", "Grants Skill: Blood of the Arena")
+    push_variant_info(mut out, 30726i32, 52303i32, "Sand of the Dunes", "Grants Skill: Sand of the Dunes")
+    // 36189 Bannerlord (Duelist2)
+    push_variant_info(mut out, 36189i32, 20710i32, "Maraketh Standard", "Grants Skill: Maraketh Standard")
+    push_variant_info(mut out, 36189i32, 21650i32, "Karui Standard", "Grants Skill: Karui Standard")
+    push_variant_info(mut out, 36189i32, 44073i32, "Vaal Standard", "Grants Skill: Vaal Standard")
+    push_variant_info(mut out, 36189i32, 55212i32, "Ezomyte Standard", "Grants Skill: Ezomyte Standard")
+    push_variant_info(mut out, 36189i32, 4106i32, "Kalguuran Standard", "Grants Skill: Kalguuran Standard")
+    // 42151 The Grand Heist (Shadow2)
+    push_variant_info(mut out, 42151i32, 15108i32, "", "Grants Item: Maligaro's Perfection")
+    push_variant_info(mut out, 42151i32, 42117i32, "Izaro's Prototype", "Grants Skill: Izaro's Prototype")
+    push_variant_info(mut out, 42151i32, 54955i32, "Cadigan's Masterwork", "Grants Skill: Cadigan's Masterwork")
+    // 42416 Projectile Proximity Specialisation (Ranger1)
+    push_variant_info(mut out, 42416i32, 59542i32, "", "Projectiles deal up to 20% more Hit damage at long range (7m)")
+    push_variant_info(mut out, 42416i32, 41875i32, "", "Projectiles deal 20% more Hit damage at close range (3.5m)")
+    // 52121 Lead the Crusade (Duelist2)
+    push_variant_info(mut out, 52121i32, 48839i32, "", "15% more Damage vs single Rare/Unique in Presence; 15% less Damage taken while Surrounded")
+    push_variant_info(mut out, 52121i32, 996i32, "", "15% more Damage while Surrounded; 15% less Damage taken vs single Rare/Unique in Presence")
+    // 52395 Lucid Dreaming (Monk3)
+    push_variant_info(mut out, 52395i32, 664i32, "", "All Flames of Chayula that you manifest are Purple")
+    push_variant_info(mut out, 52395i32, 26283i32, "", "All Flames of Chayula that you manifest are Blue")
+    push_variant_info(mut out, 52395i32, 56331i32, "", "All Flames of Chayula that you manifest are Red")
+    // 57008 Defensive Styles (Duelist1)
+    push_variant_info(mut out, 57008i32, 60964i32, "", "Prevent 0.5% of Life Loss from Hits per Rage (up to 50%), lose over 4s; 30% less effects of Rage")
+    push_variant_info(mut out, 57008i32, 14514i32, "", "Life Leech can Overflow maximum Life; 80% less amount of Life Leeched while on Full Life")
+    push_variant_info(mut out, 57008i32, 25284i32, "", "Deflect Hits if you haven't Deflected Recently; Deflecting grants a Frenzy Charge")
+    // 57141 Brew Concoction (Ranger3)
+    push_variant_info(mut out, 57141i32, 38004i32, "Explosive Concoction", "Grants Skill: Explosive Concoction")
+    push_variant_info(mut out, 57141i32, 18940i32, "Shattering Concoction", "Grants Skill: Shattering Concoction")
+    push_variant_info(mut out, 57141i32, 56618i32, "Fulminating Concoction", "Grants Skill: Fulminating Concoction")
+    push_variant_info(mut out, 57141i32, 58379i32, "Acidic Concoction", "Grants Skill: Acidic Concoction")
+    push_variant_info(mut out, 57141i32, 9710i32, "Bleeding Concoction", "Grants Skill: Bleeding Concoction")
+    // 60287 Implanted Gems (Mercenary3)
+    push_variant_info(mut out, 60287i32, 32952i32, "", "+2 to Level of all Skills with a Strength requirement")
+    push_variant_info(mut out, 60287i32, 63259i32, "", "+2 to Level of all Skills with a Dexterity requirement")
+    push_variant_info(mut out, 60287i32, 37397i32, "", "+2 to Level of all Skills with an Intelligence requirement")
+    // isMultipleChoice nodes: 16433 Path Seeker, 34566 Traditions of Combat
+    push_mc_child(mut out, 16433i32, 36676i32, "Passive Points")
+    push_mc_child(mut out, 16433i32, 57253i32, "Path of the Warrior")
+    push_mc_child(mut out, 16433i32, 12795i32, "Path of the Sorceress")
+    push_mc_child(mut out, 34566i32, 49874i32, "Karui Artefacts")
+    push_mc_child(mut out, 34566i32, 1718i32, "Vaal Artefacts")
+    push_mc_child(mut out, 34566i32, 37i32, "Maraketh Artefacts")
+    out
+}
+
+fn resolve_tree_variants(tree_variants: Map<i32, TreeChoiceNodeInfo>) -> Map<i32, TreeChoiceNodeInfo> {
+    if tree_variants.len() > 0u64 { tree_variants } else { default_tree_variants() }
+}
+
+fn is_valid_asc_choice(nid: i32, eff_id: i32, tree_variants: Map<i32, TreeChoiceNodeInfo>) -> bool {
+    if nid <= 0i32 || eff_id <= 0i32 { return false }
+    let .Some(info) = tree_variants.lookup(nid) else { return false }
+    for v in info.variants {
+        if v.effect_id == eff_id { return true }
+    }
+    for (cid, _) in info.mc_children {
+        if cid == eff_id { return true }
+    }
+    false
+}
+
+fn zh_tw_variant_override_text(nid: i32, eff_id: i32) -> str {
+    if nid == 3781i32 {
+        match eff_id {
+            63530i32 => "擊中混沌傷害亦可貢獻燃燒機率與點燃幅度",
+            48096i32 => "擊中混沌傷害亦可貢獻冰凍累積",
+            53592i32 => "擊中混沌傷害亦可貢獻感電機率",
+            42427i32 => "獲得解離增益",
+            _ => "",
+        }
+    } else if nid == 11312i32 {
+        match eff_id {
+            176i32 => "偏斜擊中不會中斷潛行；獲得潛入暗影技能",
+            7897i32 => "潛行時偏斜所有擊中；獲得潛入暗影技能",
+            _ => "",
+        }
+    } else if nid == 42151i32 {
+        match eff_id {
+            15108i32 => "獲得物品：馬雷葛蘿的完美",
+            _ => "",
+        }
+    } else if nid == 42416i32 {
+        match eff_id {
+            59542i32 => "投射物隨飛行距離提升最多 20% 更多擊中傷害（7 公尺達上限）",
+            41875i32 => "投射物近距 3.5 公尺內造成 20% 更多擊中傷害，隨距離遞減",
+            _ => "",
+        }
+    } else if nid == 52121i32 {
+        match eff_id {
+            48839i32 => "身邊僅有單一稀有或傳奇敵人時造成 15% 更多傷害；被包圍時受到 15% 更少傷害",
+            996i32 => "被包圍時造成 15% 更多傷害；身邊僅有單一稀有或傳奇敵人時受到 15% 更少傷害",
+            _ => "",
+        }
+    } else if nid == 52395i32 {
+        match eff_id {
+            664i32 => "顯化的夏烏拉之焰全為紫色",
+            26283i32 => "顯化的夏烏拉之焰全為藍色",
+            56331i32 => "顯化的夏烏拉之焰全為紅色",
+            _ => "",
+        }
+    } else if nid == 57008i32 {
+        match eff_id {
+            60964i32 => "每層盛怒防止擊中 0.5% 生命損失（最高 50%），改為 4 秒內損失；盛怒效果降低 30%",
+            14514i32 => "生命偷取可溢出最大生命；滿血時偷取量降低 80%",
+            25284i32 => "近期未偏斜時偏斜擊中；偏斜時獲得 1 顆狂怒球",
+            _ => "",
+        }
+    } else if nid == 60287i32 {
+        match eff_id {
+            32952i32 => "所有具有力量需求的技能等級 +2",
+            63259i32 => "所有具有敏捷需求的技能等級 +2",
+            37397i32 => "所有具有智慧需求的技能等級 +2",
+            _ => "",
+        }
+    } else if nid == 16433i32 {
+        match eff_id {
+            36676i32 => "獲得 1 點天賦技能點",
+            57253i32 => "野蠻人起始點與 4 點天賦技能點",
+            12795i32 => "女巫起始點與 4 點天賦技能點",
+            _ => "",
+        }
+    } else if nid == 34566i32 {
+        match eff_id {
+            49874i32 => "卡魯遺物",
+            1718i32 => "瓦爾遺物",
+            37i32 => "馬拉克斯遺物",
+            _ => "",
+        }
+    } else {
+        ""
+    }
+}
+
+fn loc_asc_choice_note(
+    nid: i32,
+    eff_id: i32,
+    tree_variants: Map<i32, TreeChoiceNodeInfo>,
+    loc: sebbuild.poe_types.ExportLocale,
+    gem_db: sebbuild.poe_gems.GemDB,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
+) -> Option<str> {
+    let .Some(info) = tree_variants.lookup(nid) else { return .None }
+    let is_zh = loc == .ZhTw
+    for v in info.variants {
+        if v.effect_id == eff_id {
+            if is_zh {
+                let zh_ov = zh_tw_variant_override_text(nid, eff_id)
+                if !zh_ov.is_empty() {
+                    return .Some("選擇：${zh_ov}")
+                }
+                if !v.granted_skill.is_empty() {
+                    let gnm = loc_skill_name(v.granted_skill, .ZhTw, gem_db, zh_dict)
+                    return .Some("選擇：${gnm}")
+                }
+                if !v.stat_text.is_empty() {
+                    return .Some("選擇：${localize_zh_tw_stat_line(v.stat_text, zh_dict)}")
+                }
+                return .Some("選擇：${i32_to_str(eff_id)}")
+            } else {
+                if !v.granted_skill.is_empty() {
+                    return .Some("Choice: ${v.granted_skill}")
+                }
+                if !v.stat_text.is_empty() {
+                    return .Some("Choice: ${v.stat_text}")
+                }
+                return .Some("Choice: ${i32_to_str(eff_id)}")
+            }
+        }
+    }
+    for (cid, cname) in info.mc_children {
+        if cid == eff_id {
+            if is_zh {
+                let zh_ov = zh_tw_variant_override_text(nid, eff_id)
+                if !zh_ov.is_empty() {
+                    return .Some("選擇：${zh_ov}")
+                }
+                return .Some("選擇：${cname}")
+            } else {
+                return .Some("Choice: ${cname}")
+            }
+        }
+    }
+    .None
+}
+
+// ---------------------------------------------------------------------------
 // Class / Ascendancy ID helpers
 // ---------------------------------------------------------------------------
 
@@ -446,16 +857,66 @@ fn is_triggered_only_skill_eq(eq: sebbuild.poe_types.EquippedSkill, gem_db: sebb
     }
 }
 
+fn is_persistent_buff_skill_eq(eq: sebbuild.poe_types.EquippedSkill, gem_db: sebbuild.poe_gems.GemDB) -> bool {
+    if eq.role == "spirit" || eq.role == "herald" || eq.role == "banner" {
+        return true
+    }
+    let nk = sebbuild.poe_types.norm_key(eq.name)
+    if nk == "into the breach"
+        || nk == "withering presence"
+        || nk == "wind dancer"
+        || nk == "ghost dance"
+        || nk == "attrition"
+        || nk == "blasphemy"
+        || nk == "overwhelming presence"
+        || nk == "time of need"
+        || nk == "magma barrier"
+        || nk == "charge regulation"
+        || nk == "combat frenzy"
+        || nk == "defiance banner"
+        || nk == "war banner"
+        || nk.starts_with("herald of ") {
+        return true
+    }
+    match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
+        .Some(sid) => {
+            let sp = gem_db.skills[sid.to_u64()]
+            sp.is_spirit || sp.is_herald || sp.is_banner || sp.base_spirit > 0.0
+        }
+        .None => false,
+    }
+}
+
+fn is_banner_skill_eq(eq: sebbuild.poe_types.EquippedSkill, gem_db: sebbuild.poe_gems.GemDB) -> bool {
+    if eq.role == "banner" { return true }
+    let nk = sebbuild.poe_types.norm_key(eq.name)
+    if nk == "defiance banner" || nk == "war banner" { return true }
+    match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
+        .Some(sid) => gem_db.skills[sid.to_u64()].is_banner,
+        .None => false,
+    }
+}
+
+fn skill_requires_frenzy_charge(name: str) -> bool {
+    sebbuild.poe_types.norm_key(name) == "eviscerate"
+}
+
+fn is_frenzy_charge_generator_name(name: str) -> bool {
+    let nk = sebbuild.poe_types.norm_key(name)
+    nk == "rending dash" || nk == "combat frenzy"
+}
+
 fn is_primary_active_skill_eq(eq: sebbuild.poe_types.EquippedSkill, gem_db: sebbuild.poe_gems.GemDB) -> bool {
     if !eq.enabled { return false }
     if is_triggered_only_skill_eq(eq, gem_db) { return false }
-    if eq.role == "spirit" || eq.role == "banner" || eq.role == "herald" || eq.role == "warcry" || eq.role == "mark" {
+    if is_persistent_buff_skill_eq(eq, gem_db) { return false }
+    if eq.role == "warcry" || eq.role == "mark" {
         return false
     }
     match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
         .Some(sid) => {
             let sp = gem_db.skills[sid.to_u64()]
-            if sp.is_spirit || sp.base_spirit > 0.0 || sp.is_warcry || sp.is_mark || sp.is_herald {
+            if sp.is_spirit || sp.base_spirit > 0.0 || sp.is_warcry || sp.is_mark || sp.is_herald || sp.is_banner {
                 return false
             }
             sp.is_attack || sp.is_spell
@@ -695,39 +1156,63 @@ fn state_derived_description(
     }
 
     let clear_names = Vec.new<str>()
+    let clear_raw_names = Vec.new<str>()
     let boss_names = Vec.new<str>()
     let non_glory_utils = Vec.new<str>()
-    let glory_payoffs = Vec.new<str>()
+    let persistent_names = Vec.new<str>()
     let triggered_names = Vec.new<str>()
     let ws1_only = Vec.new<str>()
     let ws2_only = Vec.new<str>()
     let ws3_only = Vec.new<str>()
     let shared_12 = Vec.new<str>()
+    let frenzy_gen_active = ""
+    let frenzy_gen_fallback = ""
+
+    for eq in enabled {
+        let nk = sebbuild.poe_types.norm_key(eq.name)
+        if nk == "rending dash" && frenzy_gen_active.is_empty() {
+            frenzy_gen_active = eq.name.clone()
+        } else if is_frenzy_charge_generator_name(eq.name) && frenzy_gen_fallback.is_empty() {
+            frenzy_gen_fallback = eq.name.clone()
+        }
+    }
+    let frenzy_gen_name = if !frenzy_gen_active.is_empty() { frenzy_gen_active } else { frenzy_gen_fallback }
 
     for eq in enabled {
         let m = eq.weapon_sets_mask
         let in1 = (m & 1u8) != 0u8
         let in2 = (m & 2u8) != 0u8
         let in3 = (m & 4u8) != 0u8
-        let is_spirit = eq.role == "spirit"
+        let is_pers = is_persistent_buff_skill_eq(eq, gem_db)
+        let is_banner = is_banner_skill_eq(eq, gem_db)
         let is_trig = is_triggered_only_skill_eq(eq, gem_db)
         let nm = loc_skill_name(eq.name, locale, gem_db, zh_dict)
 
         if is_trig {
             push_unique_str(mut triggered_names, nm)
+        } else if is_pers {
+            let lbl = if is_banner {
+                if is_zh { "${nm}（滿 100 榮耀）" } else { "${nm} (at 100 Glory)" }
+            } else {
+                nm.clone()
+            }
+            push_unique_str(mut persistent_names, lbl)
         } else {
             if (eq.role == "clear" || eq.role == "both") && in1 {
-                push_unique_str(mut clear_names, nm)
+                if skill_requires_frenzy_charge(eq.name) && !frenzy_gen_name.is_empty() {
+                    let gnm = loc_skill_name(frenzy_gen_name, locale, gem_db, zh_dict)
+                    let step = if is_zh { "${gnm}（狂怒球）→ ${nm}" } else { "${gnm} (Frenzy) -> ${nm}" }
+                    push_unique_str(mut clear_names, step)
+                } else {
+                    push_unique_str(mut clear_names, nm)
+                }
+                push_unique_str(mut clear_raw_names, eq.name)
             }
             if (eq.role == "boss" || eq.role == "both") && in2 {
                 push_unique_str(mut boss_names, nm)
             }
             if (eq.role == "warcry" || eq.role == "mark" || eq.role == "utility") && in2 {
                 push_unique_str(mut non_glory_utils, nm)
-            }
-            if eq.role == "banner" && in2 {
-                let lbl = if is_zh { "${nm}（滿 100 榮耀）" } else { "${nm} (at 100 Glory)" }
-                push_unique_str(mut glory_payoffs, lbl)
             }
         }
         if in1 && !in2 {
@@ -737,7 +1222,7 @@ fn state_derived_description(
         } else if in1 && in2 {
             push_unique_str(mut shared_12, nm)
         }
-        if in3 && !is_spirit {
+        if in3 && !is_pers {
             push_unique_str(mut ws3_only, nm)
         }
     }
@@ -812,9 +1297,11 @@ fn state_derived_description(
         let boss_seq = Vec.new<str>()
         for nm in non_glory_utils { push_unique_str(mut boss_seq, nm) }
         for nm in boss_names { push_unique_str(mut boss_seq, nm) }
-        for nm in glory_payoffs { push_unique_str(mut boss_seq, nm) }
         let boss_str = if boss_seq.len() > 0u64 { std.text.join(boss_seq, " → ") } else { "主攻" }
         lines.push("<rgb(105, 220, 135)>{打王：}${boss_str}")
+        if persistent_names.len() > 0u64 {
+            lines.push("<rgb(170, 205, 235)>{常駐光環：}${std.text.join(persistent_names, sep)}")
+        }
         if triggered_names.len() > 0u64 {
             lines.push("<rgb(170, 205, 235)>{觸發（非手動）：}${std.text.join(triggered_names, sep)}")
         }
@@ -851,9 +1338,11 @@ fn state_derived_description(
         let boss_seq = Vec.new<str>()
         for nm in non_glory_utils { push_unique_str(mut boss_seq, nm) }
         for nm in boss_names { push_unique_str(mut boss_seq, nm) }
-        for nm in glory_payoffs { push_unique_str(mut boss_seq, nm) }
         let boss_str = if boss_seq.len() > 0u64 { std.text.join(boss_seq, " -> ") } else { "Primary" }
         lines.push("<orange>{Boss:} ${boss_str}")
+        if persistent_names.len() > 0u64 {
+            lines.push("<rgb(170, 205, 235)>{Buffs (persistent):} ${std.text.join(persistent_names, sep)}")
+        }
         if triggered_names.len() > 0u64 {
             lines.push("<rgb(170, 205, 235)>{Triggered (passive):} ${std.text.join(triggered_names, sep)}")
         }
@@ -941,6 +1430,7 @@ fn push_passive_entry(
     node_str_ids: Map<i32, str>,
     travel_map: Map<i32, sebbuild.poe_types.TravelAttr>,
     jewel_map: Map<i32, sebbuild.poe_types.JewelRecord>,
+    asc_choice_notes: Map<i32, str>,
     rare_prefix: str,
     loc: sebbuild.poe_types.ExportLocale,
     zh_dict: sebbuild.poe_export_core.ZhTwDict,
@@ -960,6 +1450,11 @@ fn push_passive_entry(
         add_txt = if loc == .ZhTw { localize_zh_tw_tooltip(jtxt, zh_dict) } else { jtxt }
     } else if travel_map.lookup(nid) is .Some(tattr) {
         add_txt = sebbuild.poe_export_core.default_travel_label(tattr, loc)
+    }
+    if asc_choice_notes.lookup(nid) is .Some(cnote) {
+        if !cnote.is_empty() {
+            add_txt = if add_txt.is_empty() { cnote.clone() } else { "${add_txt}\n${cnote}" }
+        }
     }
     passives.push(sebbuild.poe_export_core.BuildPassiveEntry {
         id: pid,
@@ -1787,23 +2282,13 @@ fn clamp_level_bound(v: i32) -> i32 {
 }
 
 fn item_level_interval(it: sebbuild.poe_types.LiteralItem, stage_spec: sebbuild.poe_types.StageSpec) -> (i32, i32) {
-    let hi_raw = if stage_spec.ilvl_cap > 0i32 {
-        stage_spec.ilvl_cap
-    } else if stage_spec.char_lv > 0i32 {
-        stage_spec.char_lv
-    } else {
-        100i32
-    }
-    let hi = clamp_level_bound(hi_raw)
-    let lo_raw = if it.req_lv > 0i32 {
-        it.req_lv
-    } else if it.ilvl > 0i32 {
-        it.ilvl
-    } else {
-        1i32
-    }
+    // poe2-build.schema.json defines level_interval as an inclusive character-level range [1..=100].
+    let max_lo = clamp_level_bound(if stage_spec.char_lv > 0i32 { stage_spec.char_lv } else { 100i32 })
+    let lo_raw = if it.req_lv > 0i32 { it.req_lv } else { 1i32 }
     let lo = clamp_level_bound(lo_raw)
-    if lo > hi { (hi, hi) } else { (lo, hi) }
+    let lo_clamped = if lo > max_lo { max_lo } else { lo }
+    let hi = clamp_level_bound(if stage_spec.char_lv > 100i32 { stage_spec.char_lv } else { 100i32 })
+    (lo_clamped, hi)
 }
 
 fn build_stage_inventory_slots_with_items(
@@ -1835,13 +2320,7 @@ fn build_stage_inventory_slots_with_items(
     let has_life = false
     let has_mana = false
     let has_charm = false
-    let stage_hi = clamp_level_bound(if stage_spec.ilvl_cap > 0i32 {
-        stage_spec.ilvl_cap
-    } else if stage_spec.char_lv > 0i32 {
-        stage_spec.char_lv
-    } else {
-        100i32
-    })
+    let stage_hi = clamp_level_bound(if stage_spec.char_lv > 100i32 { stage_spec.char_lv } else { 100i32 })
 
     for it in items {
         if it.slot == .LifeFlask1 { has_life = true }
@@ -2095,7 +2574,7 @@ fn estimate_stage_player_pools(
     (life, es, mana)
 }
 
-fn build_stage_build_doc_full(
+fn build_stage_build_doc_full_with_variants(
     spec: sebbuild.poe_types.BuildSpec,
     stage_res: sebbuild.poe_types.UnifiedStageResult,
     gem_db: sebbuild.poe_gems.GemDB,
@@ -2103,11 +2582,13 @@ fn build_stage_build_doc_full(
     node_str_ids: Map<i32, str>,
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
     sup_gem_ids: Map<str, str>,
+    tree_variants: Map<i32, TreeChoiceNodeInfo>,
     pob_link: str,
 ) -> str {
     let st = stage_res.state
     let loc = spec.export_locale
     let stage_spec = find_stage_spec_for_res(spec, stage_res)
+    let eff_tree_vars = resolve_tree_variants(tree_variants)
     let asc_id = if st.ascendancy.trim().is_empty() && st.asc_nodes.is_empty() {
         ""
     } else {
@@ -2129,7 +2610,7 @@ fn build_stage_build_doc_full(
         "PoE2 1.0 ${btitle} Unified Engine Pack"
     }
 
-    // Build lookup maps for travel attrs and jewels by raw node id
+    // Build lookup maps for travel attrs, jewels, and validated ascendancy choices by raw node id
     let travel_map = Map.new<i32, sebbuild.poe_types.TravelAttr>()
     for (tnid, tattr) in st.travel_attrs {
         travel_map.insert(tnid, tattr)
@@ -2138,27 +2619,35 @@ fn build_stage_build_doc_full(
     for jw in st.jewels {
         jewel_map.insert(jw.socket_nid, jw.clone())
     }
+    let asc_choice_notes = Map.new<i32, str>()
+    for (cnid, ceff) in st.asc_choices {
+        if !is_mastery_node_id(cnid) && is_valid_asc_choice(cnid, ceff, eff_tree_vars) {
+            if loc_asc_choice_note(cnid, ceff, eff_tree_vars, loc, gem_db, zh_dict) is .Some(cnote) {
+                asc_choice_notes.insert(cnid, cnote)
+            }
+        }
+    }
 
     let passives = Vec.new<sebbuild.poe_export_core.BuildPassiveEntry>()
     let seen_pids = Set.new<str>()
     let rare_prefix = if loc == .ZhTw { "稀有" } else { "Rare" }
 
     for nid in st.shared_nodes {
-        push_passive_entry(nid, 0i32, node_str_ids, travel_map, jewel_map, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
+        push_passive_entry(nid, 0i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
     }
     for nid in st.asc_nodes {
         if !is_mastery_node_id(nid) {
-            push_passive_entry(nid, 0i32, node_str_ids, travel_map, jewel_map, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
+            push_passive_entry(nid, 0i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
         }
     }
     for nid in st.disconnected_nodes {
-        push_passive_entry(nid, 0i32, node_str_ids, travel_map, jewel_map, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
+        push_passive_entry(nid, 0i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
     }
     for nid in st.ws1_nodes {
-        push_passive_entry(nid, 1i32, node_str_ids, travel_map, jewel_map, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
+        push_passive_entry(nid, 1i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
     }
     for nid in st.ws2_nodes {
-        push_passive_entry(nid, 2i32, node_str_ids, travel_map, jewel_map, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
+        push_passive_entry(nid, 2i32, node_str_ids, travel_map, jewel_map, asc_choice_notes, rare_prefix, loc, zh_dict, mut seen_pids, mut passives)
     }
 
     // Build skills array
@@ -2207,6 +2696,21 @@ fn build_stage_build_doc_full(
         .Ok(js) => js,
         .Err(_) => sebbuild.poe_export_core.serialize_build_stage_doc_json(doc),
     }
+}
+
+fn build_stage_build_doc_full(
+    spec: sebbuild.poe_types.BuildSpec,
+    stage_res: sebbuild.poe_types.UnifiedStageResult,
+    gem_db: sebbuild.poe_gems.GemDB,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
+    node_str_ids: Map<i32, str>,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    sup_gem_ids: Map<str, str>,
+    pob_link: str,
+) -> str {
+    build_stage_build_doc_full_with_variants(
+        spec, stage_res, gem_db, zh_dict, node_str_ids, item_db_opt, sup_gem_ids, Map.new<i32, TreeChoiceNodeInfo>(), pob_link,
+    )
 }
 
 pub fn build_stage_build_doc_with_ids(
@@ -2462,17 +2966,74 @@ fn xml_content_hash(xml_text: str) -> str {
     sebbuild.poe_types.sha256_hex(raw.view_of())
 }
 
-fn build_pob_stage_spec_full(
+fn find_granting_item_slot(
+    items: [sebbuild.poe_types.LiteralItem],
+    skill_name: str,
+    unique_granter: str,
+    is_default_atk: bool,
+    ws12_mask: u8,
+) -> (str, str) {
+    let pref_ws2 = (ws12_mask & 2u8) != 0u8 && (ws12_mask & 1u8) == 0u8
+    if !unique_granter.is_empty() {
+        let ug_l = sebbuild.poe_types.norm_key(unique_granter)
+        for it in items {
+            if slot_to_pob_name(it.slot) is .Some(sn) {
+                if sebbuild.poe_types.norm_key(it.name) == ug_l || sebbuild.poe_types.norm_key(it.base_name) == ug_l {
+                    let matched = if !it.name.is_empty() { it.name.clone() } else { it.base_name.clone() }
+                    return (sn, matched)
+                }
+            }
+        }
+    }
+    if is_default_atk {
+        let is_parry = sebbuild.poe_types.norm_key(skill_name) == "parry"
+        let has_w1 = false
+        let has_o1 = false
+        let has_w2 = false
+        let has_o2 = false
+        for it in items {
+            if it.slot == .Weapon1 { has_w1 = true }
+            else if it.slot == .Offhand1 { has_o1 = true }
+            else if it.slot == .Weapon2 { has_w2 = true }
+            else if it.slot == .Offhand2 { has_o2 = true }
+        }
+        if is_parry {
+            if pref_ws2 && has_o2 { return ("Weapon 2 Swap", "") }
+            if has_o1 { return ("Weapon 2", "") }
+            if has_o2 { return ("Weapon 2 Swap", "") }
+        } else {
+            if pref_ws2 && has_w2 { return ("Weapon 1 Swap", "") }
+            if has_w1 { return ("Weapon 1", "") }
+            if has_w2 { return ("Weapon 1 Swap", "") }
+        }
+    }
+    let sk_l = sebbuild.poe_types.norm_key(skill_name)
+    for it in items {
+        if slot_to_pob_name(it.slot) is .Some(sn) {
+            for ul in it.unique_lines {
+                if sebbuild.poe_types.norm_key(ul).contains(sk_l) {
+                    let matched = if !it.name.is_empty() { it.name.clone() } else { it.base_name.clone() }
+                    return (sn, matched)
+                }
+            }
+        }
+    }
+    ("", "")
+}
+
+fn build_pob_stage_spec_full_with_variants(
     spec: sebbuild.poe_types.BuildSpec,
     sr: sebbuild.poe_types.UnifiedStageResult,
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
     gem_db: sebbuild.poe_gems.GemDB,
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
     sup_gem_ids: Map<str, str>,
+    tree_variants: Map<i32, TreeChoiceNodeInfo>,
     force_ws: Option<u8>,
 ) -> sebbuild.poe_export_core.PobStageSpec {
     let st = sr.state
     let stage_spec = find_stage_spec_for_res(spec, sr)
+    let eff_tree_vars = resolve_tree_variants(tree_variants)
     let asc_id = if st.ascendancy.trim().is_empty() && st.asc_nodes.is_empty() {
         ""
     } else {
@@ -2493,10 +3054,40 @@ fn build_pob_stage_spec_full(
         let ws12 = eq.weapon_sets_mask & 3u8
         if ws12 == 0u8 { continue }
         let (sk_gem_id, _) = lookup_skill_meta(eq.name, eq.gem_lv, gem_db)
-        let is_atk = match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
+        let sid_opt = sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name)
+        let is_atk = match sid_opt {
             .Some(sid) => gem_db.skills[sid.to_u64()].is_attack,
             .None => true,
         }
+        let unique_granter = sebbuild.poe_gems.skill_granting_unique_name(eq.name)
+        let is_default_atk = sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name)
+        let is_item_granted = eq.granted_by_item || !unique_granter.is_empty() || is_default_atk
+        let asc_nid = sebbuild.poe_gems.skill_granting_asc_node(eq.name)
+        let is_asc_granted = !is_item_granted && (eq.granted_by_asc || asc_nid > 0i32)
+
+        let sk_level = eq.gem_lv
+        let sk_quality = eq.quality
+        let sk_source = ""
+        let sk_slot = ""
+        if is_asc_granted {
+            if asc_nid > 0i32 {
+                sk_source = "Tree:${i32_to_str(asc_nid)}"
+            }
+            if sid_opt is .Some(sid) {
+                sk_level = sebbuild.poe_gems.skill_auto_granted_level(gem_db.skills[sid.to_u64()], stage_spec.char_lv)
+            }
+            sk_quality = 0i32
+        } else if is_item_granted {
+            let (found_slot, found_item_name) = find_granting_item_slot(
+                st.items.view_of(), eq.name, unique_granter, is_default_atk, ws12,
+            )
+            sk_slot = found_slot
+            if !unique_granter.is_empty() {
+                let src_nm = if !found_item_name.is_empty() { found_item_name } else { unique_granter }
+                sk_source = "Item:${src_nm}"
+            }
+        }
+
         let sups = Vec.new<sebbuild.poe_export_core.PobGemSpec>()
         for sn in eq.supports {
             let (sup_id, _) = lookup_support_meta_with_ids(sn, gem_db, sup_gem_ids)
@@ -2514,8 +3105,8 @@ fn build_pob_stage_spec_full(
         pob_skills.push(sebbuild.poe_export_core.PobSkillSpec {
             name: eq.name.clone(),
             gem_id: sk_gem_id,
-            level: eq.gem_lv,
-            quality: eq.quality,
+            level: sk_level,
+            quality: sk_quality,
             supports: sups,
             enabled: eq.enabled,
             label: eq.name.clone(),
@@ -2524,6 +3115,8 @@ fn build_pob_stage_spec_full(
             rank_role: rank_role,
             rank_dps: rank_dps,
             is_attack: is_atk,
+            source: sk_source,
+            slot: sk_slot,
         })
     }
 
@@ -2558,11 +3151,25 @@ fn build_pob_stage_spec_full(
         }
     }
 
-    // Nodes & campaign quest reward nodes + variant overrides
+    // Nodes & campaign quest reward nodes + validated variant overrides (quest + ascendancy choices)
     let (q_nodes, q_vars) = sebbuild.poe_mechanics.pob2_quest_reward_nodes_and_overrides(
         act_num_for_stage(stage_spec),
         st.campaign_choices,
     )
+    let merged_vars = Vec.new<(i32, i32)>()
+    let seen_var_pairs = Set.new<(i32, i32)>()
+    for (vnid, veff) in q_vars {
+        if seen_var_pairs.insert((vnid, veff)) {
+            merged_vars.push((vnid, veff))
+        }
+    }
+    for (cnid, ceff) in st.asc_choices {
+        if !is_mastery_node_id(cnid) && is_valid_asc_choice(cnid, ceff, eff_tree_vars) {
+            if seen_var_pairs.insert((cnid, ceff)) {
+                merged_vars.push((cnid, ceff))
+            }
+        }
+    }
     let all_nodes = Vec.new<i32>()
     for nid in st.shared_nodes { push_unique_i32(mut all_nodes, nid) }
     for nid in st.asc_nodes {
@@ -2627,7 +3234,7 @@ fn build_pob_stage_spec_full(
         class_start_nodes: start_nodes,
         travel_map: st.travel_attrs.clone(),
         extra_mastery_effects: [],
-        variant_overrides: q_vars,
+        variant_overrides: merged_vars,
         skills: pob_skills,
         items: pob_items,
         jewels: norm_jewels,
@@ -2639,16 +3246,32 @@ fn build_pob_stage_spec_full(
         is_campaign: is_camp,
         resistance_penalty: stage_res_pen,
         campaign_act_cap: stage_act_cap,
+        stage_ilvl_cap: stage_spec.ilvl_cap,
     }
 }
 
-fn build_unified_pob2_xml_full_checked(
+fn build_pob_stage_spec_full(
+    spec: sebbuild.poe_types.BuildSpec,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    gem_db: sebbuild.poe_gems.GemDB,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    sup_gem_ids: Map<str, str>,
+    force_ws: Option<u8>,
+) -> sebbuild.poe_export_core.PobStageSpec {
+    build_pob_stage_spec_full_with_variants(
+        spec, sr, raw_tree, gem_db, item_db_opt, sup_gem_ids, Map.new<i32, TreeChoiceNodeInfo>(), force_ws,
+    )
+}
+
+fn build_unified_pob2_xml_full_checked_with_variants(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
     gem_db: sebbuild.poe_gems.GemDB,
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
     sup_gem_ids: Map<str, str>,
+    tree_variants: Map<i32, TreeChoiceNodeInfo>,
     force_ws: Option<u8>,
 ) -> Result<str, str> {
     let sorted_results = with_sorted_stages(results)
@@ -2664,7 +3287,7 @@ fn build_unified_pob2_xml_full_checked(
     for i in 0u64..nstages {
         let sr = sorted_results.stages[i]
         let stage_spec = find_stage_spec_for_res(spec, sr)
-        pob_stages.push(build_pob_stage_spec_full(spec, sr, raw_tree, gem_db, item_db_opt, sup_gem_ids, force_ws))
+        pob_stages.push(build_pob_stage_spec_full_with_variants(spec, sr, raw_tree, gem_db, item_db_opt, sup_gem_ids, tree_variants, force_ws))
 
         let eq_names = Vec.new<str>()
         let ws3_skills = Vec.new<str>()
@@ -2732,6 +3355,20 @@ fn build_unified_pob2_xml_full_checked(
         return .Err("PoB2 XML builder returned empty XML")
     }
     .Ok(xml_raw)
+}
+
+fn build_unified_pob2_xml_full_checked(
+    spec: sebbuild.poe_types.BuildSpec,
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    gem_db: sebbuild.poe_gems.GemDB,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    sup_gem_ids: Map<str, str>,
+    force_ws: Option<u8>,
+) -> Result<str, str> {
+    build_unified_pob2_xml_full_checked_with_variants(
+        spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids, Map.new<i32, TreeChoiceNodeInfo>(), force_ws,
+    )
 }
 
 fn build_unified_pob2_xml_full(
@@ -3410,27 +4047,27 @@ fn stage_filename(spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.
     "${slug}_${eff_slug}.build"
 }
 
-fn load_links_map(links_path: str) -> Vec<(str, str)> needs { std.sys.Fs } {
+fn load_links_map(links_path: str) -> Vec<(str, str)> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let out = Vec.new<(str, str)>()
-    let .Some(raw) = read_text_opt(links_path) else { return out }
+    let exists = std.sys.Fs.exists(links_path)?
+    if !exists {
+        return out
+    }
+    let raw = std.sys.Fs.read_text(links_path)?
     let bytes = std.bytes.of_str(raw)
     let cur = std.json.Cursor.new(bytes.view_of())
-    let _ok = try {
-        if cur.kind()? == .Object {
-            let it = cur
-            while it.next_field()? is .Some(f) {
-                let k = f.key_str()?
-                if f.value.kind()? == .Str {
-                    let v = f.value.as_str()?
-                    if !k.is_empty() && !v.is_empty() {
-                        out.push((k, v))
-                    }
-                }
+    if cur.kind()? != .Object {
+        fail std.json.Bad { at: 0u64, expected: "JSON object", found: .Missing }
+    }
+    let it = cur
+    while it.next_field()? is .Some(f) {
+        let k = f.key_str()?
+        if f.value.kind()? == .Str {
+            let v = f.value.as_str()?
+            if !k.is_empty() && !v.is_empty() {
+                out.push((k, v))
             }
         }
-        true
-    } catch {
-        std.json.Bad { .. } => false,
     }
     out
 }
@@ -3644,8 +4281,8 @@ fn reconcile_and_persist_pob_links(
     prev_xml_opt: Option<str>,
     new_xml: str,
     new_xml_hash: str,
-) -> (Vec<(str, str)>, str, bool) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let links = load_links_map(links_path)
+) -> (Vec<(str, str)>, str, bool) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let links = load_links_map(links_path)?
     let had_existing_link = !lookup_link(links.view_of(), build_id).is_empty()
     let pob_link = reconcile_pob_links_offline(mut links, build_id, prev_xml_opt, new_xml, new_xml_hash)
     let invalidated = had_existing_link && pob_link.is_empty()
@@ -3669,6 +4306,7 @@ pub fn export_unified_build(
     let rpaths = sebbuild.poe_types.repo_paths(repo_root)
     let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
     let node_str_ids = load_node_str_ids(rpaths.tree_json)
+    let tree_variants = load_tree_variants(rpaths.tree_json)
     let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
     let sup_gem_ids = load_support_pob_gem_ids(rpaths.poe2db_dir)
     let zh_path = std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json")
@@ -3690,7 +4328,7 @@ pub fn export_unified_build(
     // 1. Build PoB2 XML, ensure directories exist, and persist stale link invalidation
     // BEFORE overwriting XML or share-code artifacts (so a failed share-code write
     // cannot cause a retry to match prev_xml == new_xml and revive a stale legacy URL).
-    let xml_text = resolve_export_pob2_xml(build_unified_pob2_xml_full_checked(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .None))?
+    let xml_text = resolve_export_pob2_xml(build_unified_pob2_xml_full_checked_with_variants(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids, tree_variants, .None))?
     let new_xml_hash = xml_content_hash(xml_text)
     std.sys.Fs.make_dir_all(stages_dir)?
     std.sys.Fs.make_dir_all(pob_dir)?
@@ -3739,7 +4377,7 @@ pub fn export_unified_build(
     let exported_stage_nums = Vec.new<i32>()
     for sr in sorted_results.stages {
         let st_spec = find_stage_spec_for_res(spec, sr)
-        let doc_json = build_stage_build_doc_full(spec, sr, gem_db, zh_dict, node_str_ids, item_db_opt, sup_gem_ids, pob_link)
+        let doc_json = build_stage_build_doc_full_with_variants(spec, sr, gem_db, zh_dict, node_str_ids, item_db_opt, sup_gem_ids, tree_variants, pob_link)
         let fpath = std.path.join(stages_dir, stage_filename(spec, st_spec))
         write_file_atomic(fpath, "${doc_json}\n")?
         build_files.push(fpath)

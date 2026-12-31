@@ -1260,7 +1260,7 @@ test "W14B-02 Astra 4 Optional #2: stale link invalidation is persisted on disk 
         )?
         assert cleared_link == ""
         assert was_inv
-        let on_disk = load_links_map(links_path)
+        let on_disk = load_links_map(links_path)?
         assert lookup_link(on_disk.view_of(), "chayula_dagger") == ""
         assert lookup_link(on_disk.view_of(), "chayula_dagger_xml_hash") == ""
         assert lookup_link(on_disk.view_of(), "maa_sword") == "https://poe.ninja/poe2/pob/keep456"
@@ -1292,7 +1292,7 @@ test "W14B-02 Astra 4 Optional #2: stale link invalidation is persisted on disk 
         assert sum.pob_ehp_status == "skipped"
         assert sum.stage_nums.len() == 0u64
         assert sum.stage_statuses.len() == 0u64
-        let e2e_on_disk = load_links_map(e2e_links_path)
+        let e2e_on_disk = load_links_map(e2e_links_path)?
         assert lookup_link(e2e_on_disk.view_of(), "chayula_dagger") == ""
         assert lookup_link(e2e_on_disk.view_of(), "chayula_dagger_xml_hash") == ""
         assert lookup_link(e2e_on_disk.view_of(), "maa_sword") == "https://poe.ninja/poe2/pob/keep456"
@@ -1587,7 +1587,7 @@ test "W15B-02 Astra 4 #3: stale legacy link invalidation persists before share-c
         assert first_failed
 
         // Stale legacy link was already durably cleared BEFORE xml_path/code_path writes
-        let after_fail_links = load_links_map(links_path)
+        let after_fail_links = load_links_map(links_path)?
         assert lookup_link(after_fail_links.view_of(), "chayula_dagger") == ""
         assert lookup_link(after_fail_links.view_of(), "chayula_dagger_xml_hash") == ""
         assert lookup_link(after_fail_links.view_of(), "maa_sword") == "https://poe.ninja/poe2/pob/keep_other"
@@ -1597,7 +1597,7 @@ test "W15B-02 Astra 4 #3: stale legacy link invalidation persists before share-c
         std.sys.Fs.remove(code_path)?
         let retry_sum = export_unified_build(root, ch_spec, partial, out_tmp.path(), false, false)?
         assert retry_sum.pob_link == ""
-        let after_retry_links = load_links_map(links_path)
+        let after_retry_links = load_links_map(links_path)?
         assert lookup_link(after_retry_links.view_of(), "chayula_dagger") == ""
         assert lookup_link(after_retry_links.view_of(), "maa_sword") == "https://poe.ninja/poe2/pob/keep_other"
     }
@@ -1780,10 +1780,12 @@ test "W16B-02: persisted implicit_lines_override, Golden Hoop fallback, and sock
         assert verrs.len() == 0u64
         assert bdoc.contains("10% increased Rarity of Items found")
         assert bdoc.contains("+10 to all Attributes")
-        assert !bdoc.contains("[\n        1,\n        100\n      ]")
-        assert bdoc.contains("[\n        70,\n        82\n      ]")
-        assert bdoc.contains("[\n        12,\n        82\n      ]")
-        assert bdoc.contains("[\n        40,\n        82\n      ]")
+        assert bdoc.contains("[\n        70,\n        100\n      ]")
+        assert bdoc.contains("[\n        12,\n        100\n      ]")
+        assert bdoc.contains("[\n        40,\n        100\n      ]")
+        assert bdoc.contains("[\n        1,\n        100\n      ]")
+        assert bdoc.contains("(iLvl 82)")
+        assert bdoc.contains("(iLvl 60)")
     }
 }
 
@@ -1835,5 +1837,299 @@ test "W16B-02: triggered-only skills excluded from manual rotation opener text" 
         assert !boss_zh_line.contains("烏旗守衛之刃")
         assert desc_zh.contains("{觸發（非手動）：}")
         assert count_lines(desc_zh) <= 8u64
+    }
+}
+
+test "W17B-02: asc_choices exported to PoB2 XML and .build guides, invalid choice rejected" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let tree_vars = load_tree_variants(rpaths.tree_json)
+        let node_str_ids = load_node_str_ids(rpaths.tree_json)
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+
+        // Live tree-1.0.0.json variant validation
+        assert is_valid_asc_choice(30726i32, 49529i32, tree_vars)
+        assert is_valid_asc_choice(57008i32, 60964i32, tree_vars)
+        assert is_valid_asc_choice(52395i32, 664i32, tree_vars)
+        assert is_valid_asc_choice(3781i32, 63530i32, tree_vars)
+        assert is_valid_asc_choice(34566i32, 49874i32, tree_vars)
+        assert !is_valid_asc_choice(30726i32, 99999i32, tree_vars)
+
+        // Master at Arms (zh-TW): 30726 -> 49529 Blood of the Arena, 57008 -> 60964
+        let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+        let maa_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        maa_sr.state.ascendancy = "Duelist1"
+        maa_sr.state.asc_nodes = [30726i32, 57008i32]
+        maa_sr.state.asc_choices = [(30726i32, 49529i32), (57008i32, 60964i32), (30726i32, 99999i32)]
+        let maa_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "maa_sword",
+            display_name: "Master at Arms Sword",
+            class_name: "Duelist",
+            tree_root: 0i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [maa_sr.clone()],
+        }
+        let .Ok(maa_xml) = build_unified_pob2_xml_full_checked_with_variants(maa_spec, maa_res, raw_tree, gem_db, .None, Map.new<str, str>(), tree_vars, .None) else { assert false; return () }
+        assert maa_xml.contains("{30726,49529}")
+        assert maa_xml.contains("{57008,60964}")
+        assert !maa_xml.contains("99999")
+        assert maa_xml.contains("<VariantOverride nodeId=\"30726\" effectId=\"49529\" />")
+        assert maa_xml.contains("<VariantOverride nodeId=\"57008\" effectId=\"60964\" />")
+
+        let maa_bdoc = build_stage_build_doc_full_with_variants(maa_spec, maa_sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), tree_vars, "")
+        let maa_verrs = sebbuild.poe_export_core.validate_build_doc_json(maa_bdoc)
+        assert maa_verrs.len() == 0u64
+        assert maa_bdoc.contains("選擇：競技場之血")
+        assert maa_bdoc.contains("選擇：每層盛怒防止擊中 0.5% 生命損失")
+        assert !maa_bdoc.contains("Blood of the Arena")
+
+        // Chayula (EN): 52395 -> 664 Purple Flames, 3781 -> 63530 Chaos Ignite
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let ch_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        ch_sr.state.ascendancy = "Monk3"
+        ch_sr.state.asc_nodes = [52395i32, 3781i32]
+        ch_sr.state.asc_choices = [(52395i32, 664i32), (3781i32, 63530i32)]
+        let ch_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [ch_sr.clone()],
+        }
+        let .Ok(ch_xml) = build_unified_pob2_xml_full_checked_with_variants(ch_spec, ch_res, raw_tree, gem_db, .None, Map.new<str, str>(), tree_vars, .None) else { assert false; return () }
+        assert ch_xml.contains("{52395,664}")
+        assert ch_xml.contains("{3781,63530}")
+        assert ch_xml.contains("<VariantOverride nodeId=\"52395\" effectId=\"664\" />")
+        assert ch_xml.contains("<VariantOverride nodeId=\"3781\" effectId=\"63530\" />")
+
+        let ch_bdoc = build_stage_build_doc_full_with_variants(ch_spec, ch_sr, gem_db, zh_dict, node_str_ids, .None, Map.new<str, str>(), tree_vars, "")
+        let ch_verrs = sebbuild.poe_export_core.validate_build_doc_json(ch_bdoc)
+        assert ch_verrs.len() == 0u64
+        assert ch_bdoc.contains("Choice: All Flames of Chayula that you manifest are Purple")
+        assert ch_bdoc.contains("Choice: Chaos Damage from Hits also Contributes to Flammability and Ignite Magnitudes")
+    }
+}
+
+test "W17B-02: level_interval uses character-level bounds for Act 1 Lv16 and Chase Lv98" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+
+        // Act 1 (char_lv=16, ilvl_cap=15): must NOT expire at 15!
+        let act1_sr = make_stub_stage_result(1i32, "Act 1", .Campaign)
+        act1_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, rarity: .Rare, name: "Starter Dagger", base_name: "Glass Shank",
+                ilvl: 15i32, req_lv: 5i32,
+            },
+        ]
+        let act1_bdoc = build_stage_build_doc_full(spec, act1_sr, gem_db, zh_dict, Map.new<i32, str>(), .None, Map.new<str, str>(), "")
+        assert act1_bdoc.contains("[\n        5,\n        100\n      ]")
+        assert !act1_bdoc.contains("[\n        5,\n        15\n      ]")
+        assert act1_bdoc.contains("(iLvl 15)")
+
+        // Chase (char_lv=98, ilvl_cap=82): must NOT expire at 82!
+        let chase_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        chase_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Body, rarity: .Rare, name: "Endgame Chest", base_name: "Waxed Jacket",
+                ilvl: 82i32, req_lv: 70i32,
+            },
+        ]
+        let chase_bdoc = build_stage_build_doc_full(spec, chase_sr, gem_db, zh_dict, Map.new<i32, str>(), .None, Map.new<str, str>(), "")
+        assert chase_bdoc.contains("[\n        70,\n        100\n      ]")
+        assert !chase_bdoc.contains("[\n        70,\n        82\n      ]")
+        assert chase_bdoc.contains("[\n        1,\n        100\n      ]")
+        assert chase_bdoc.contains("(iLvl 82)")
+    }
+}
+
+test "W17B-02: granted skill source/slot, persistent buffs exclusion, Frenzy rotation, and Act 4 jewel ilvl 53" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+
+        // Act 4 stage (ilvl_cap = 53): rare jewel must emit Item Level: 53
+        let act4_sr = make_stub_stage_result(4i32, "Act 4", .Campaign)
+        act4_sr.state.ascendancy = "Monk3"
+        act4_sr.state.asc_nodes = [50098i32, 34817i32]
+        act4_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, rarity: .Rare, name: "Act4 Dagger", base_name: "Glass Shank",
+                ilvl: 53i32, req_lv: 40i32,
+            },
+            sebbuild.poe_types.LiteralItem {
+                slot: .Body, rarity: .Unique, name: "Oro's Sacrifice", base_name: "Vaal Cuirass",
+                ilvl: 53i32, req_lv: 40i32,
+            },
+        ]
+        act4_sr.state.jewels = [
+            sebbuild.poe_types.JewelRecord {
+                kind: .StandardRare,
+                socket_nid: 26725i32,
+                name: "Act4 Jewel",
+                base_name: "Emerald",
+            },
+        ]
+        act4_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Into the Breach", gem_lv: 1i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "utility",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Herald of Chayula", gem_lv: 1i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "herald",
+                granted_by_asc: true,
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Dagger Stab", gem_lv: 13i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "boss",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Infernal Step", gem_lv: 13i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "clear",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Defiance Banner", gem_lv: 13i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "banner",
+            },
+        ]
+        let late_sr = make_stub_stage_result(9i32, "Late", .Late)
+        late_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Shadow Assault", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "boss",
+            },
+        ]
+        let act4_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [act4_sr.clone(), late_sr],
+        }
+        let .Ok(xml) = build_unified_pob2_xml_full_checked(ch_spec, act4_res, raw_tree, gem_db, .None, Map.new<str, str>(), .None) else { assert false; return () }
+        let _plan = sebbuild.poe_pob_runner.parse_and_validate_xml(xml, true, true)?
+        assert xml.contains("label=\"Into the Breach\" source=\"Tree:50098\"")
+        assert xml.contains("label=\"Herald of Chayula\" source=\"Tree:34817\"")
+        assert xml.contains("label=\"Dagger Stab\" slot=\"Weapon 1\"")
+        assert xml.contains("label=\"Infernal Step\" source=\"Item:Oro&apos;s Sacrifice\" slot=\"Body Armour\"")
+        assert xml.contains("Item Level: 53\n")
+        assert !xml.contains("Item Level: 80\n")
+
+        // Verify Into the Breach & persistent buffs excluded from manual boss/clear openers
+        let desc_en = state_derived_description(ch_spec, act4_sr, .En, gem_db, zh_dict)
+        let .Some(boss_start) = find_substr(desc_en, "{Boss:}", 0u64) else { assert false; return () }
+        let boss_end = find_substr(desc_en, "\n", boss_start) ?? desc_en.len()
+        let boss_line = desc_en[boss_start..boss_end]
+        assert boss_line.contains("Dagger Stab")
+        assert !boss_line.contains("Into the Breach")
+        assert !boss_line.contains("Herald of Chayula")
+        assert !boss_line.contains("Defiance Banner")
+        assert desc_en.contains("{Buffs (persistent):}")
+        assert desc_en.contains("Into the Breach")
+        assert desc_en.contains("Defiance Banner (at 100 Glory)")
+        assert count_lines(desc_en) <= 8u64
+
+        // Frenzy Charge opener: Eviscerate + Rending Dash (EN + zh-TW)
+        let fr_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        fr_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Eviscerate", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 1u8, role: "clear",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Rending Dash", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 1u8, role: "travel",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 2u8, role: "boss",
+            },
+        ]
+        let fr_en = state_derived_description(ch_spec, fr_sr, .En, gem_db, zh_dict)
+        assert fr_en.contains("Rending Dash (Frenzy) -> Eviscerate")
+
+        let fr_zh = state_derived_description(maa_spec, fr_sr, .ZhTw, gem_db, zh_dict)
+        assert fr_zh.contains("風切突刺（狂怒球）→ 剔骨")
+        let .Some(clr_zh_start) = find_substr(fr_zh, "{清怪：}", 0u64) else { assert false; return () }
+        let clr_zh_end = find_substr(fr_zh, "\n", clr_zh_start) ?? fr_zh.len()
+        let clr_zh_line = fr_zh[clr_zh_start + "{清怪：}".len()..clr_zh_end]
+        assert !has_ascii_letter(clr_zh_line)
+    }
+}
+
+test "W17B-02: corrupt pob_links.json fails cleanly instead of overwriting" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let tmp = std.r#test.TempDir.with_prefix("poe_export_corrupt_links_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let pob_dir = std.path.join(tmp.path(), "pob2")
+        std.sys.Fs.make_dir_all(pob_dir)?
+        let links_path = std.path.join(pob_dir, "pob_links.json")
+
+        // 1. Corrupt JSON syntax
+        let bad_raw = "{not valid json"
+        write_file_atomic(links_path, bad_raw)?
+        let load_failed = try {
+            let _ = load_links_map(links_path)?
+            false
+        } catch {
+            std.json.Bad { .. } => true,
+            std.sys.IoError { .. } => true,
+            std.Malformed { .. } => true,
+        }
+        assert load_failed
+
+        // 2. Valid JSON but non-object root
+        write_file_atomic(links_path, "[\"not\",\"an\",\"object\"]")?
+        let non_obj_failed = try {
+            let _ = load_links_map(links_path)?
+            false
+        } catch {
+            std.json.Bad { .. } => true,
+            std.sys.IoError { .. } => true,
+            std.Malformed { .. } => true,
+        }
+        assert non_obj_failed
+
+        // 3. export_unified_build propagates error and preserves corrupt file contents intact
+        write_file_atomic(links_path, bad_raw)?
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let partial = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [make_stub_stage_result(9i32, "Late", .Late)],
+        }
+        let exp_failed = try {
+            let _ = export_unified_build(root, ch_spec, partial, tmp.path(), false, false)?
+            false
+        } catch {
+            std.json.Bad { .. } => true,
+            std.sys.IoError { .. } => true,
+            std.Malformed { .. } => true,
+        }
+        assert exp_failed
+        assert (std.sys.Fs.read_text(links_path)?) == bad_raw
     }
 }
