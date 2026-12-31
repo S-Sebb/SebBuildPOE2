@@ -372,6 +372,210 @@ pub fn audit_pillar_4_doc(
     }
 }
 
+fn format_i32_sample(xs: [i32]) -> str {
+    let sample = Vec.new<str>()
+    let lim = if xs.len() < 5u64 { xs.len() } else { 5u64 }
+    for i in 0u64..lim {
+        sample.push("${xs[i]}")
+    }
+    std.text.join(sample, ", ")
+}
+
+// Mirrors poe_export/exporter.blood:is_mastery_node_id / should_strip_mastery_node.
+fn is_audit_mastery_node_id(nid: i32) -> bool {
+    match nid {
+        46444i32 | 13437i32 | 32805i32 | 26196i32 | 33319i32 | 40316i32 | 51065i32 | 55417i32 => true,
+        _ => false,
+    }
+}
+
+fn has_manifold_master_in_state(st: sebbuild.poe_types.BuildState) -> bool {
+    i32_vec_contains(st.asc_nodes.view_of(), NODE_MANIFOLD_MASTER_AUDIT)
+        || i32_vec_contains(st.shared_nodes.view_of(), NODE_MANIFOLD_MASTER_AUDIT)
+}
+
+fn should_exclude_asc_mastery_node(nid: i32, has_mm: bool) -> bool {
+    if has_mm && is_manifold_master_weapon_mastery_id(nid) {
+        return false
+    }
+    is_audit_mastery_node_id(nid)
+}
+
+fn is_node_allocated_in_state(st: sebbuild.poe_types.BuildState, nid: i32) -> bool {
+    i32_vec_contains(st.shared_nodes.view_of(), nid)
+        || i32_vec_contains(st.ws1_nodes.view_of(), nid)
+        || i32_vec_contains(st.ws2_nodes.view_of(), nid)
+        || i32_vec_contains(st.ws3_nodes.view_of(), nid)
+        || i32_vec_contains(st.asc_nodes.view_of(), nid)
+        || i32_vec_contains(st.disconnected_nodes.view_of(), nid)
+}
+
+fn check_xml_ws_passive_set(
+    sname: str,
+    ws_label: str,
+    exp_nodes: [i32],
+    got_nodes: [i32],
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let missing = Vec.new<i32>()
+    let seen_m = Set.new<i32>()
+    for nid in exp_nodes {
+        if !i32_vec_contains(got_nodes, nid) && seen_m.insert(nid) {
+            missing.push(nid)
+        }
+    }
+    if !missing.is_empty() {
+        let s_joined = format_i32_sample(missing.view_of())
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_WS_PASSIVES_MISMATCH",
+            "PoB2 XML $ws_label missing ${missing.len()} passive node(s): [$s_joined]",
+        )
+    }
+    let extra = Vec.new<i32>()
+    let seen_e = Set.new<i32>()
+    for nid in got_nodes {
+        if !i32_vec_contains(exp_nodes, nid) && seen_e.insert(nid) {
+            extra.push(nid)
+        }
+    }
+    if !extra.is_empty() {
+        let s_joined = format_i32_sample(extra.view_of())
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_WS_EXTRA_PASSIVE",
+            "PoB2 XML $ws_label contains ${extra.len()} unexpected passive node(s): [$s_joined]",
+        )
+    }
+}
+
+priv fn format_xml_attr_buckets(in_str: bool, in_dex: bool, in_int: bool) -> str {
+    let parts = Vec.new<str>()
+    if in_str { parts.push("str") }
+    if in_dex { parts.push("dex") }
+    if in_int { parts.push("int") }
+    if parts.is_empty() {
+        "none"
+    } else {
+        std.text.join(parts, "+")
+    }
+}
+
+fn check_xml_choice_overrides(
+    st: sebbuild.poe_types.BuildState,
+    sname: str,
+    xs: Pillar4XmlStage,
+    has_mm: bool,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let has_me = !xs.mastery_node_effects.is_empty()
+
+    // Fold travel_attrs keeping last entry per node ID (matches pob_xml.blood:720).
+    let attr_map = Map.new<i32, sebbuild.poe_types.TravelAttr>()
+    let attr_order = Vec.new<i32>()
+    let seen_attr_nids = Set.new<i32>()
+    for (nid, attr) in st.travel_attrs {
+        if seen_attr_nids.insert(nid) {
+            attr_order.push(nid)
+        }
+        attr_map.insert(nid, attr)
+    }
+
+    for nid in attr_order {
+        if !is_node_allocated_in_state(st, nid) { continue }
+        let attr_opt = attr_map.lookup(nid)
+        let attr = match attr_opt {
+            .Some(a) => a,
+            .None => continue,
+        }
+        let in_str = i32_vec_contains(xs.str_override_nodes.view_of(), nid)
+        let in_dex = i32_vec_contains(xs.dex_override_nodes.view_of(), nid)
+        let in_int = i32_vec_contains(xs.int_override_nodes.view_of(), nid)
+        let bucket_ok = match attr {
+            .Str => in_str && !in_dex && !in_int,
+            .Dex => in_dex && !in_str && !in_int,
+            .Int => in_int && !in_str && !in_dex,
+            .Dmg => !in_str && !in_dex && !in_int,
+        }
+        let exp_eff = attr.effect_id().to_i32()
+        let me_ok = true
+        let other_effs = Vec.new<i32>()
+        if has_me {
+            let found_exp = false
+            for (mn, me) in xs.mastery_node_effects {
+                if mn != nid { continue }
+                if me == exp_eff {
+                    found_exp = true
+                } else if !i32_vec_contains(other_effs.view_of(), me) {
+                    other_effs.push(me)
+                }
+            }
+            me_ok = found_exp && other_effs.is_empty()
+        }
+        if !bucket_ok || !me_ok {
+            let exp_name = attr.as_str()
+            let got_buckets = format_xml_attr_buckets(in_str, in_dex, in_int)
+            if !me_ok {
+                let eff_sample = if other_effs.is_empty() { "missing" } else { format_i32_sample(other_effs.view_of()) }
+                push_finding(
+                    mut findings,
+                    4i32,
+                    .Critical,
+                    sname,
+                    "XML_ATTR_CHOICE_MISMATCH",
+                    "PoB2 XML attribute override mismatch on node $nid: expected $exp_name (effect $exp_eff), AttributeOverride=[$got_buckets], masteryEffects=[$eff_sample]",
+                )
+            } else {
+                push_finding(
+                    mut findings,
+                    4i32,
+                    .Critical,
+                    sname,
+                    "XML_ATTR_CHOICE_MISMATCH",
+                    "PoB2 XML attribute override mismatch on node $nid: expected $exp_name, AttributeOverride=[$got_buckets]",
+                )
+            }
+        }
+    }
+
+    if has_me {
+        let seen_asc = Set.new<(i32, i32)>()
+        for (cnid, ceff) in st.asc_choices {
+            if ceff <= 0i32 { continue }
+            if !seen_asc.insert((cnid, ceff)) { continue }
+            if should_exclude_asc_mastery_node(cnid, has_mm) { continue }
+            if !is_node_allocated_in_state(st, cnid) { continue }
+            let found_exact = false
+            let other_effs = Vec.new<i32>()
+            for (mn, me) in xs.mastery_node_effects {
+                if mn != cnid { continue }
+                if me == ceff {
+                    found_exact = true
+                } else if !i32_vec_contains(other_effs.view_of(), me) {
+                    other_effs.push(me)
+                }
+            }
+            if !found_exact {
+                let eff_sample = if other_effs.is_empty() { "missing" } else { format_i32_sample(other_effs.view_of()) }
+                push_finding(
+                    mut findings,
+                    4i32,
+                    .Critical,
+                    sname,
+                    "XML_ASC_CHOICE_MISMATCH",
+                    "PoB2 XML ascendancy/variant choice mismatch on node $cnid: expected effect $ceff, got [$eff_sample]",
+                )
+            }
+        }
+    }
+}
+
 pub fn audit_pillar_4_xml(
     stages: [sebbuild.poe_types.UnifiedStageResult],
     xml_stages: [Pillar4XmlStage],
@@ -415,26 +619,63 @@ pub fn audit_pillar_4_xml(
                 "PoB2 XML has ${xs.item_count} equipped items, expected $expected_item_count",
             )
         }
-        // Passives
-        let missing_xn = 0i32
+        // Passives (shared, ws1, ws2, non-excluded asc_nodes, disconnected_nodes)
+        let has_mm = has_manifold_master_in_state(st)
+        let missing_nids = Vec.new<i32>()
+        let seen_miss = Set.new<i32>()
         for n in st.shared_nodes {
-            if !i32_vec_contains(xs.passive_ids.view_of(), n) { missing_xn = missing_xn + 1i32 }
+            if !i32_vec_contains(xs.passive_ids.view_of(), n) && seen_miss.insert(n) {
+                missing_nids.push(n)
+            }
         }
         for n in st.ws1_nodes {
-            if !i32_vec_contains(xs.passive_ids.view_of(), n) { missing_xn = missing_xn + 1i32 }
+            if !i32_vec_contains(xs.passive_ids.view_of(), n) && seen_miss.insert(n) {
+                missing_nids.push(n)
+            }
         }
         for n in st.ws2_nodes {
-            if !i32_vec_contains(xs.passive_ids.view_of(), n) { missing_xn = missing_xn + 1i32 }
+            if !i32_vec_contains(xs.passive_ids.view_of(), n) && seen_miss.insert(n) {
+                missing_nids.push(n)
+            }
         }
-        if missing_xn > 0i32 {
+        for n in st.asc_nodes {
+            if should_exclude_asc_mastery_node(n, has_mm) { continue }
+            let in_xml_nodes = i32_vec_contains(xs.passive_ids.view_of(), n)
+            let is_free_mm = has_mm && is_manifold_master_weapon_mastery_id(n)
+            let in_xml_ws = is_free_mm && (
+                i32_vec_contains(xs.ws1_nodes.view_of(), n)
+                || i32_vec_contains(xs.ws2_nodes.view_of(), n)
+                || i32_vec_contains(xs.ws3_nodes.view_of(), n)
+            )
+            if !in_xml_nodes && !in_xml_ws && seen_miss.insert(n) {
+                missing_nids.push(n)
+            }
+        }
+        for n in st.disconnected_nodes {
+            if !i32_vec_contains(xs.passive_ids.view_of(), n) && seen_miss.insert(n) {
+                missing_nids.push(n)
+            }
+        }
+        if !missing_nids.is_empty() {
+            let s_joined = format_i32_sample(missing_nids.view_of())
             push_finding(
                 mut findings,
                 4i32,
                 .Critical,
                 sname,
                 "XML_PASSIVES_MISMATCH",
-                "PoB2 XML missing $missing_xn passive/mastery node(s)",
+                "PoB2 XML missing ${missing_nids.len()} passive/mastery node(s): [$s_joined]",
             )
+        }
+        if xs.has_ws_split {
+            check_xml_ws_passive_set(sname, "WeaponSet1", st.ws1_nodes.view_of(), xs.ws1_nodes.view_of(), mut findings)
+            check_xml_ws_passive_set(sname, "WeaponSet2", st.ws2_nodes.view_of(), xs.ws2_nodes.view_of(), mut findings)
+            if !xs.ws3_nodes.is_empty() {
+                check_xml_ws_passive_set(sname, "WeaponSet3", st.ws3_nodes.view_of(), xs.ws3_nodes.view_of(), mut findings)
+            }
+        }
+        if xs.has_choice_overrides {
+            check_xml_choice_overrides(st, sname, xs, has_mm, mut findings)
         }
         // Skills, weapon-set masks & supports (4-tier occurrence-aware matching so duplicate names match cleanly)
         let has_xml_supports = xs.skill_supports.len() == xs.skill_names.len() && !xs.skill_names.is_empty()

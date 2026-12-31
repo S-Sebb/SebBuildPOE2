@@ -145,6 +145,15 @@ pub struct Pillar4XmlStage {
     pub item_count: i32,
     pub xml_valid: bool = true,
     pub skill_supports: Vec<Vec<str>> = [],
+    pub has_ws_split: bool = false,
+    pub ws1_nodes: Vec<i32> = [],
+    pub ws2_nodes: Vec<i32> = [],
+    pub ws3_nodes: Vec<i32> = [],
+    pub has_choice_overrides: bool = false,
+    pub str_override_nodes: Vec<i32> = [],
+    pub dex_override_nodes: Vec<i32> = [],
+    pub int_override_nodes: Vec<i32> = [],
+    pub mastery_node_effects: Vec<(i32, i32)> = [],
 }
 
 // Additive Pillar 4 parity structs (keep existing structs 100% backward-compatible).

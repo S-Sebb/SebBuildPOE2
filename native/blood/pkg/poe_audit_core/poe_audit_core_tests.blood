@@ -1873,3 +1873,324 @@ test "w20a-12 pillar 4 catches swapped support lists on duplicate skill across w
     check_xml_skills_and_supports_parity(sr.state, "Maps", xml_entries.view_of(), mut f_ent)
     assert has_code(f_ent.view_of(), "XML_SUPPORTS_MISMATCH")
 }
+
+fn has_code_and_substr(findings: [sebbuild.poe_types.AuditFinding], code: str, needle: str) -> bool {
+    for f in findings {
+        if f.code == code && f.message.contains(needle) { return true }
+    }
+    false
+}
+
+test "w21a-07 pillar 4 catches swapped ws1 and ws2 xml passives independently" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.ws1_nodes = [401i32, 402i32]
+    sr.state.ws2_nodes = [501i32, 502i32]
+    sr.state.ws3_nodes = [601i32]
+
+    // Swapping WS1 and WS2 while keeping the union in passive_ids MUST fail Pillar 4.
+    let xml_swap = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32, 401i32, 402i32, 501i32, 502i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_ws_split: true,
+        ws1_nodes: [501i32, 502i32],
+        ws2_nodes: [401i32, 402i32],
+    }
+    let f_swap = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_swap], mut f_swap)
+    assert !has_code(f_swap.view_of(), "XML_PASSIVES_MISMATCH")
+    assert has_code_and_substr(f_swap.view_of(), "XML_WS_PASSIVES_MISMATCH", "WeaponSet1")
+    assert has_code_and_substr(f_swap.view_of(), "XML_WS_PASSIVES_MISMATCH", "WeaponSet2")
+    assert has_code_and_substr(f_swap.view_of(), "XML_WS_EXTRA_PASSIVE", "WeaponSet1")
+    assert has_code_and_substr(f_swap.view_of(), "XML_WS_EXTRA_PASSIVE", "WeaponSet2")
+
+    // Exact WS1/WS2 split passes cleanly even with ws3_nodes absent from XML.
+    let xml_ok = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32, 401i32, 402i32, 501i32, 502i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_ws_split: true,
+        ws1_nodes: [401i32, 402i32],
+        ws2_nodes: [501i32, 502i32],
+    }
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_ok], mut f_ok)
+    assert f_ok.is_empty()
+
+    // Populated ws3_nodes in XML is validated against st.ws3_nodes.
+    let xml_ws3_bad = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32, 401i32, 402i32, 501i32, 502i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_ws_split: true,
+        ws1_nodes: [401i32, 402i32],
+        ws2_nodes: [501i32, 502i32],
+        ws3_nodes: [999i32],
+    }
+    let f_ws3 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_ws3_bad], mut f_ws3)
+    assert has_code_and_substr(f_ws3.view_of(), "XML_WS_PASSIVES_MISMATCH", "WeaponSet3")
+    assert has_code_and_substr(f_ws3.view_of(), "XML_WS_EXTRA_PASSIVE", "WeaponSet3")
+
+    // Backward compatibility: has_ws_split = false ignores empty per-WS XML arrays.
+    let xml_legacy = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32, 401i32, 402i32, 501i32, 502i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_leg = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xml_legacy], mut f_leg)
+    assert f_leg.is_empty()
+}
+
+test "w21a-07 pillar 4 requires exported asc_nodes and disconnected_nodes with mastery exclusions" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.asc_nodes = [10i32, 34817i32, 26196i32, 46444i32]
+    sr.state.disconnected_nodes = [7777i32]
+
+    // Omitting ascendancy node 34817 (Herald of the Dreamer) MUST be caught.
+    let xml_miss_asc = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_miss_asc = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_miss_asc], mut f_miss_asc)
+    assert has_code_and_substr(f_miss_asc.view_of(), "XML_PASSIVES_MISMATCH", "34817")
+
+    // Omitting disconnected node 7777 MUST be caught.
+    let xml_miss_disc = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 34817i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_miss_disc = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_miss_disc], mut f_miss_disc)
+    assert has_code_and_substr(f_miss_disc.view_of(), "XML_PASSIVES_MISMATCH", "7777")
+
+    // Without Manifold Master, stripped masteries 26196 and 46444 may be absent from XML.
+    let xml_ok_stripped = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_stripped = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_ok_stripped], mut f_stripped)
+    assert f_stripped.is_empty()
+
+    // With Manifold Master (50042), free Weapon Mastery 46444 is required (passive_ids OR WS nodes).
+    sr.state.asc_nodes = [50042i32, 34817i32, 26196i32, 46444i32]
+    let xml_mm_missing = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_mm_miss = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_mm_missing], mut f_mm_miss)
+    assert has_code_and_substr(f_mm_miss.view_of(), "XML_PASSIVES_MISMATCH", "46444")
+
+    // When 46444 is exported via WS nodes instead of duplicated in passive_ids, pass cleanly.
+    let xml_mm_ws = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        ws1_nodes: [46444i32],
+    }
+    let f_mm_ws = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xml_mm_ws], mut f_mm_ws)
+    assert f_mm_ws.is_empty()
+}
+
+test "w21a-07 pillar 4 validates travel_attrs and asc_choices overrides against xml" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.shared_nodes = [11604i32, 11605i32, 11606i32, 11607i32]
+    sr.state.ws1_nodes = [401i32]
+    sr.state.ws2_nodes = [501i32]
+    sr.state.asc_nodes = [50042i32, 34817i32]
+    sr.state.disconnected_nodes = [7777i32]
+    sr.state.travel_attrs = [
+        (11604i32, .Int),
+        (11605i32, .Str),
+        (11606i32, .Dex),
+        (11607i32, .Dmg),
+    ]
+    sr.state.asc_choices = [(34817i32, 12345i32)]
+
+    // Valid committed-style fixture covering WS split, asc/disconnected nodes, and all overrides.
+    let xml_valid_full = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 11605i32, 11606i32, 11607i32, 401i32, 501i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_ws_split: true,
+        ws1_nodes: [401i32],
+        ws2_nodes: [501i32],
+        has_choice_overrides: true,
+        str_override_nodes: [11605i32],
+        dex_override_nodes: [11606i32],
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [
+            (11604i32, 57022i32),
+            (11605i32, 26297i32),
+            (11606i32, 14927i32),
+            (11607i32, 46793i32),
+            (34817i32, 12345i32),
+        ],
+    }
+    let f_valid = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_valid_full], mut f_valid)
+    assert f_valid.is_empty()
+
+    // Changing travel node 11604 from int -> dex in AttributeOverride MUST be caught.
+    let xml_bad_attr_bucket = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 11605i32, 11606i32, 11607i32, 401i32, 501i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        str_override_nodes: [11605i32],
+        dex_override_nodes: [11604i32, 11606i32],
+        int_override_nodes: [],
+        mastery_node_effects: [
+            (11604i32, 14927i32),
+            (11605i32, 26297i32),
+            (11606i32, 14927i32),
+            (11607i32, 46793i32),
+            (34817i32, 12345i32),
+        ],
+    }
+    let f_attr = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_bad_attr_bucket], mut f_attr)
+    assert has_code_and_substr(f_attr.view_of(), "XML_ATTR_CHOICE_MISMATCH", "11604")
+
+    // Wrong masteryEffects ID for 11604 even when AttributeOverride bucket matches MUST be caught.
+    let xml_bad_me_attr = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 11605i32, 11606i32, 11607i32, 401i32, 501i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        str_override_nodes: [11605i32],
+        dex_override_nodes: [11606i32],
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [
+            (11604i32, 14927i32),
+            (11605i32, 26297i32),
+            (11606i32, 14927i32),
+            (11607i32, 46793i32),
+            (34817i32, 12345i32),
+        ],
+    }
+    let f_me = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_bad_me_attr], mut f_me)
+    assert has_code_and_substr(f_me.view_of(), "XML_ATTR_CHOICE_MISMATCH", "11604")
+
+    // Wrong asc_choice effect ID for 34817 MUST be caught.
+    let xml_bad_asc_choice = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 11605i32, 11606i32, 11607i32, 401i32, 501i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        str_override_nodes: [11605i32],
+        dex_override_nodes: [11606i32],
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [
+            (11604i32, 57022i32),
+            (11605i32, 26297i32),
+            (11606i32, 14927i32),
+            (11607i32, 46793i32),
+            (34817i32, 99999i32),
+        ],
+    }
+    let f_asc_c = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_bad_asc_choice], mut f_asc_c)
+    assert has_code_and_substr(f_asc_c.view_of(), "XML_ASC_CHOICE_MISMATCH", "34817")
+
+    // .Dmg placed in str_override_nodes MUST be caught.
+    let xml_bad_dmg = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 11605i32, 11606i32, 11607i32, 401i32, 501i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        str_override_nodes: [11605i32, 11607i32],
+        dex_override_nodes: [11606i32],
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [
+            (11604i32, 57022i32),
+            (11605i32, 26297i32),
+            (11606i32, 14927i32),
+            (11607i32, 46793i32),
+            (34817i32, 12345i32),
+        ],
+    }
+    let f_dmg = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_bad_dmg], mut f_dmg)
+    assert has_code_and_substr(f_dmg.view_of(), "XML_ATTR_CHOICE_MISMATCH", "11607")
+
+    // Backward compatibility: has_choice_overrides = false skips override checks.
+    let xml_no_ovr = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 11605i32, 11606i32, 11607i32, 401i32, 501i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_no_ovr = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xml_no_ovr], mut f_no_ovr)
+    assert f_no_ovr.is_empty()
+}
