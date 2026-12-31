@@ -619,6 +619,211 @@ test "equipped_ws_weapon_profile and skill_weapon_requirements_ok with real cata
     assert skill_weapon_requirements_ok(duplicity, daggers_1h, true)
 }}
 
+test "Duplicity accepts Dagger + Parrying Shield and Dual Daggers, rejects non-parrying offhands (R20 Code 3 #4)" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+
+    // Verify real Priority-1 bases exist with expected Parrying Shield classification
+    let aegis_opt = get_base_def(cat, "Aegis Buckler")
+    assert aegis_opt is .Some(_)
+    let aegis = aegis_opt ?? default_base_def("", "", 0i32)
+    assert aegis.item_class == "Bucklers"
+    assert is_parrying_shield_base(aegis)
+
+    let targe_opt = get_base_def(cat, "Aureate Targe")
+    assert targe_opt is .Some(_)
+    let targe = targe_opt ?? default_base_def("", "", 0i32)
+    assert targe.item_class == "Shields"
+    assert is_parrying_shield_base(targe)
+
+    let vendef_opt = get_base_def(cat, "Venerable Defender")
+    assert vendef_opt is .Some(_)
+    let vendef = vendef_opt ?? default_base_def("", "", 0i32)
+    assert vendef.item_class == "Shields"
+    assert is_parrying_shield_base(vendef)
+
+    // Runemastered Venerable Defender grants Raise Shield (NOT Parry) -> NOT a Parrying Shield
+    let rm_vendef_opt = get_base_def(cat, "Runemastered Venerable Defender")
+    if rm_vendef_opt is .Some(rm_vendef) {
+        assert !is_parrying_shield_base(rm_vendef)
+    }
+
+    let tower_opt = get_base_def(cat, "Tawhoan Tower Shield")
+    assert tower_opt is .Some(_)
+    let tower = tower_opt ?? default_base_def("", "", 0i32)
+    assert !is_parrying_shield_base(tower)
+
+    let p_dagger_opt = get_base_def(cat, "Parrying Dagger")
+    assert p_dagger_opt is .Some(_)
+    let p_dagger = p_dagger_opt ?? default_base_def("", "", 0i32)
+    assert p_dagger.item_class == "Daggers"
+    assert !is_parrying_shield_base(p_dagger)
+
+    // Test both fallback (mask=0, requires_dw=false) and real `poe_gems` shape (mask=WC_DAGGERS, requires_dw=true)
+    let dup_fallback = make_dummy_skill("Duplicity", 31i32, 0u32, false)
+    let dup_loaded = make_dummy_skill("Duplicity", 31i32, WC_DAGGERS, true)
+    let glad = make_dummy_skill("Gladiator's Prowess", 31i32, WC_ONE_HAND_SWORDS, true)
+
+    // 1. Dagger + Aegis Buckler -> ACCEPTED (not dual wield!)
+    let dag_buckler: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Winged Dagger"),
+        make_test_item(.Offhand1, "Aegis Buckler"),
+    ]
+    let p_dag_buckler = equipped_weapon_profile(cat, dag_buckler, 1u8)
+    assert !p_dag_buckler.is_dual_wield
+    assert p_dag_buckler.has_dagger
+    assert p_dag_buckler.has_parrying_shield
+    assert !p_dag_buckler.dual_daggers
+    assert skill_matches_weapon_profile(dup_fallback, p_dag_buckler)
+    assert skill_matches_weapon_profile(dup_loaded, p_dag_buckler)
+    let (cls_db, dw_db) = equipped_ws_weapon_profile(cat, dag_buckler, 1u8)
+    assert !dw_db
+    assert weapon_class_mask(cls_db.view_of()) == WC_DAGGERS
+    assert skill_weapon_requirements_ok(dup_fallback, cls_db.view_of(), dw_db)
+    assert skill_weapon_requirements_ok(dup_loaded, cls_db.view_of(), dw_db)
+
+    // 2. Dagger + Aureate Targe -> ACCEPTED
+    let dag_targe: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Winged Dagger"),
+        make_test_item(.Offhand1, "Aureate Targe"),
+    ]
+    let p_dag_targe = equipped_weapon_profile(cat, dag_targe, 1u8)
+    assert !p_dag_targe.is_dual_wield
+    assert p_dag_targe.has_dagger
+    assert p_dag_targe.has_parrying_shield
+    assert skill_matches_weapon_profile(dup_fallback, p_dag_targe)
+    assert skill_matches_weapon_profile(dup_loaded, p_dag_targe)
+    let (cls_dt, dw_dt) = equipped_ws_weapon_profile(cat, dag_targe, 1u8)
+    assert !dw_dt
+    assert skill_weapon_requirements_ok(dup_fallback, cls_dt.view_of(), dw_dt)
+    assert skill_weapon_requirements_ok(dup_loaded, cls_dt.view_of(), dw_dt)
+
+    // 2b. Dagger + Venerable Defender (Targe without "Targe" in name) -> ACCEPTED
+    let dag_vd: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Winged Dagger"),
+        make_test_item(.Offhand1, "Venerable Defender"),
+    ]
+    let p_dag_vd = equipped_weapon_profile(cat, dag_vd, 1u8)
+    assert p_dag_vd.has_dagger
+    assert p_dag_vd.has_parrying_shield
+    assert skill_matches_weapon_profile(dup_loaded, p_dag_vd)
+
+    // 2c. WS2 fallback inherits WS1 Dagger + Aegis Buckler
+    let p_ws2_fb = equipped_weapon_profile(cat, dag_buckler, 2u8)
+    assert p_ws2_fb.has_dagger
+    assert p_ws2_fb.has_parrying_shield
+    assert skill_matches_weapon_profile(dup_loaded, p_ws2_fb)
+
+    // 3. Dual Daggers (same base and Winged + Parrying Dagger) -> ACCEPTED
+    let dual_dag: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Winged Dagger"),
+        make_test_item(.Offhand1, "Winged Dagger"),
+    ]
+    let p_dual_dag = equipped_weapon_profile(cat, dual_dag, 1u8)
+    assert p_dual_dag.is_dual_wield
+    assert p_dual_dag.has_dagger
+    assert !p_dual_dag.has_parrying_shield
+    assert p_dual_dag.dual_daggers
+    assert skill_matches_weapon_profile(dup_fallback, p_dual_dag)
+    assert skill_matches_weapon_profile(dup_loaded, p_dual_dag)
+    let (cls_dd, dw_dd) = equipped_ws_weapon_profile(cat, dual_dag, 1u8)
+    assert dw_dd
+    assert skill_weapon_requirements_ok(dup_loaded, cls_dd.view_of(), dw_dd)
+
+    let dual_dag_parry: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Winged Dagger"),
+        make_test_item(.Offhand1, "Parrying Dagger"),
+    ]
+    let p_dual_dag_parry = equipped_weapon_profile(cat, dual_dag_parry, 1u8)
+    assert p_dual_dag_parry.dual_daggers
+    assert !p_dual_dag_parry.has_parrying_shield
+    assert skill_matches_weapon_profile(dup_loaded, p_dual_dag_parry)
+
+    // 4. Dagger + Tower Shield -> REJECTED
+    let dag_tower: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Winged Dagger"),
+        make_test_item(.Offhand1, "Tawhoan Tower Shield"),
+    ]
+    let p_dag_tower = equipped_weapon_profile(cat, dag_tower, 1u8)
+    assert !p_dag_tower.is_dual_wield
+    assert p_dag_tower.has_dagger
+    assert !p_dag_tower.has_parrying_shield
+    assert !skill_matches_weapon_profile(dup_fallback, p_dag_tower)
+    assert !skill_matches_weapon_profile(dup_loaded, p_dag_tower)
+    let (cls_tw, dw_tw) = equipped_ws_weapon_profile(cat, dag_tower, 1u8)
+    assert !dw_tw
+    assert !skill_weapon_requirements_ok(dup_fallback, cls_tw.view_of(), dw_tw)
+    assert !skill_weapon_requirements_ok(dup_loaded, cls_tw.view_of(), dw_tw)
+
+    // 5. Dagger + empty offhand -> REJECTED
+    let dag_only: [sebbuild.poe_types.LiteralItem; 1] = [
+        make_test_item(.Weapon1, "Winged Dagger"),
+    ]
+    let p_dag_only = equipped_weapon_profile(cat, dag_only, 1u8)
+    assert !p_dag_only.is_dual_wield
+    assert p_dag_only.has_dagger
+    assert !p_dag_only.has_parrying_shield
+    assert !skill_matches_weapon_profile(dup_fallback, p_dag_only)
+    assert !skill_matches_weapon_profile(dup_loaded, p_dag_only)
+    let (cls_do, dw_do) = equipped_ws_weapon_profile(cat, dag_only, 1u8)
+    assert !skill_weapon_requirements_ok(dup_loaded, cls_do.view_of(), dw_do)
+
+    // 6. Dagger + Focus -> REJECTED
+    let dag_focus: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Winged Dagger"),
+        make_test_item(.Offhand1, "Wreath Focus"),
+    ]
+    let p_dag_focus = equipped_weapon_profile(cat, dag_focus, 1u8)
+    assert !p_dag_focus.has_parrying_shield
+    assert !skill_matches_weapon_profile(dup_loaded, p_dag_focus)
+    let (cls_df, dw_df) = equipped_ws_weapon_profile(cat, dag_focus, 1u8)
+    assert !skill_weapon_requirements_ok(dup_loaded, cls_df.view_of(), dw_df)
+
+    // 7. Mixed dual wield (Dagger + Sword) -> REJECTED by WeaponProfile (not Dual Daggers)
+    let dag_sword: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Winged Dagger"),
+        make_test_item(.Offhand1, "Molten Shortsword"),
+    ]
+    let p_dag_sword = equipped_weapon_profile(cat, dag_sword, 1u8)
+    assert p_dag_sword.is_dual_wield
+    assert p_dag_sword.has_dagger
+    assert !p_dag_sword.dual_daggers
+    assert !skill_matches_weapon_profile(dup_loaded, p_dag_sword)
+
+    // 8. Sword + Aegis Buckler -> REJECTED for both Duplicity and Gladiator's Prowess
+    let sw_buckler: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, "Molten Shortsword"),
+        make_test_item(.Offhand1, "Aegis Buckler"),
+    ]
+    let p_sw_buckler = equipped_weapon_profile(cat, sw_buckler, 1u8)
+    assert !p_sw_buckler.has_dagger
+    assert p_sw_buckler.has_parrying_shield
+    assert !skill_matches_weapon_profile(dup_loaded, p_sw_buckler)
+    assert !skill_matches_weapon_profile(glad, p_sw_buckler)
+    let (cls_sb, dw_sb) = equipped_ws_weapon_profile(cat, sw_buckler, 1u8)
+    assert cls_sb.len() == 1u64
+    assert cls_sb[0] == "One Hand Swords"
+    assert !skill_weapon_requirements_ok(dup_loaded, cls_sb.view_of(), dw_sb)
+    assert !skill_weapon_requirements_ok(glad, cls_sb.view_of(), dw_sb)
+
+    // 9. Empty mainhand + Aegis Buckler -> REJECTED, legacy class list remains empty
+    let buckler_only: [sebbuild.poe_types.LiteralItem; 1] = [
+        make_test_item(.Offhand1, "Aegis Buckler"),
+    ]
+    let p_bk_only = equipped_weapon_profile(cat, buckler_only, 1u8)
+    assert !p_bk_only.has_dagger
+    assert p_bk_only.has_parrying_shield
+    assert !skill_matches_weapon_profile(dup_loaded, p_bk_only)
+    let (cls_bo, dw_bo) = equipped_ws_weapon_profile(cat, buckler_only, 1u8)
+    assert cls_bo.is_empty()
+    assert !dw_bo
+
+    // 10. Direct `skill_weapon_requirements_ok` with Buckler/Targe names works
+    let dag_buckler_cls: [str; 2] = ["Daggers", "Bucklers"]
+    let dag_targe_cls: [str; 2] = ["Daggers", "Targes"]
+    assert skill_weapon_requirements_ok(dup_loaded, dag_buckler_cls, false)
+    assert skill_weapon_requirements_ok(dup_loaded, dag_targe_cls, false)
+}}
+
 test "strip_html_tags preserves br line boundaries and collapses per-line spaces" {
     let raw = "<span class='mod-value'>+(5<span class=\"ndash\">\u{2014}</span>9)</span> to <span class=\"KeywordPopups\">Armour</span><br><span class='mod-value'>(6<span class=\"ndash\">\u{2014}</span>13)</span>% increased <span class=\"KeywordPopups\">Armour</span>"
     assert strip_html_tags(raw) == "+(5\u{2014}9) to Armour\n(6\u{2014}13)% increased Armour"

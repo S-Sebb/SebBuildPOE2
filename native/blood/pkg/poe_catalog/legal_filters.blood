@@ -51,6 +51,7 @@ pub fn weapon_class_bit(cls_name: str) -> u32 {
         "Sceptres" | "Sceptre" => WC_SCEPTRES,
         "Talismans" | "Talisman" => WC_TALISMANS,
         "Shields" | "Shield" | "Bucklers" | "Buckler"
+        | "Parrying Shields" | "Parrying Shield"
         | "Foci" | "Focus" | "Quivers" | "Quiver" => 0u32,
         _ => 0u32,
     }
@@ -64,18 +65,32 @@ pub fn weapon_class_mask(classes: [str]) -> u32 {
     m
 }
 
-priv fn item_base_class(cat: Catalog, it: sebbuild.poe_types.LiteralItem) -> str {
+/// Marker emitted in `equipped_ws_weapon_profile`'s class list when a Dagger is
+/// paired with a Parrying Shield (Buckler or Parry-granting Targe), allowing
+/// `skill_weapon_requirements_ok` to accept `Duplicity` without altering existing
+/// public function signatures. `weapon_class_bit(PARRYING_SHIELD_CLASS) == 0u32`.
+pub const PARRYING_SHIELD_CLASS: str = "Parrying Shields"
+
+pub struct WeaponProfile {
+    pub weapon_classes: Vec<str> = [],
+    pub is_dual_wield: bool = false,
+    pub has_dagger: bool = false,
+    pub has_parrying_shield: bool = false,
+    pub dual_daggers: bool = false,
+}
+
+priv fn item_base_index(cat: Catalog, it: sebbuild.poe_types.LiteralItem) -> Option<u64> {
     let bid_u64 = it.base_id.to_u64()
     if bid_u64 < cat.bases.len() {
         let b = cat.bases[bid_u64]
         if b.base_name == it.base_name {
-            return b.item_class.clone()
+            return .Some(bid_u64)
         }
     }
     if bid_u64 > 0u64 && bid_u64 <= cat.bases.len() {
         let b = cat.bases[bid_u64 - 1u64]
         if b.base_name == it.base_name {
-            return b.item_class.clone()
+            return .Some(bid_u64 - 1u64)
         }
     }
     let found_id: Option<u16> = try {
@@ -87,34 +102,63 @@ priv fn item_base_class(cat: Catalog, it: sebbuild.poe_types.LiteralItem) -> str
         .Some(id) => {
             let idx = id.to_u64()
             if idx < cat.bases.len() && cat.bases[idx].base_name == it.base_name {
-                return cat.bases[idx].item_class.clone()
+                return .Some(idx)
             }
             if idx > 0u64 && idx <= cat.bases.len() && cat.bases[idx - 1u64].base_name == it.base_name {
-                return cat.bases[idx - 1u64].item_class.clone()
+                return .Some(idx - 1u64)
             }
-            ""
+            .None
         }
         .None => {
             let nk = sebbuild.poe_types.norm_key(it.base_name)
-            for b in cat.bases {
-                if sebbuild.poe_types.norm_key(b.base_name) == nk {
-                    return b.item_class.clone()
+            for i in 0u64..cat.bases.len() {
+                if sebbuild.poe_types.norm_key(cat.bases[i].base_name) == nk {
+                    return .Some(i)
                 }
             }
-            ""
+            .None
         }
     }
 }
 
-/// Derive the equipped weapon class list and true dual-wield status for a given
-/// weapon set (`ws = 1u8`, `2u8`, or `3u8`), falling back to WS1 when WS2/WS3 has no weapons.
-/// Shields / Foci / Bucklers / Quivers have `weapon_class_bit == 0u32` and are NEVER
-/// treated as a dual-wield offhand weapon.
-pub fn equipped_ws_weapon_profile(
+priv fn item_base_class(cat: Catalog, it: sebbuild.poe_types.LiteralItem) -> str {
+    match item_base_index(cat, it) {
+        .Some(idx) => cat.bases[idx].item_class.clone(),
+        .None => "",
+    }
+}
+
+priv fn base_grants_parry(b: sebbuild.poe_types.BaseItemDef) -> bool {
+    for ln in b.implicit_lines {
+        let nk = sebbuild.poe_types.norm_key(ln)
+        if nk == "grants skill: parry" || std.text.starts_with(nk, "grants skill: parry ") {
+            return true
+        }
+    }
+    false
+}
+
+/// Priority-1 PoE2 1.0+ Parrying Shield check (`data/poe2db_1.0/Keywords.txt:1356-1367`,
+/// `data/poe2db_1.0/bases_1.0.json`): Bucklers and Parry-granting Targes. Excludes
+/// Tower Shields, Crest Shields, Raise-Shield-only variants (e.g. `Runemastered Venerable Defender`),
+/// Foci, Quivers, and `Parrying Dagger` (item_class `Daggers`).
+pub fn is_parrying_shield_base(b: sebbuild.poe_types.BaseItemDef) -> bool {
+    if b.item_class == "Bucklers" || b.item_class == "Buckler" {
+        return true
+    }
+    if b.item_class == "Shields" || b.item_class == "Shield" {
+        return base_grants_parry(b)
+    }
+    false
+}
+
+/// Derive a structured `WeaponProfile` for a given weapon set (`ws = 1u8`, `2u8`, or `3u8`),
+/// falling back to WS1 when WS2/WS3 has neither a mainhand nor an offhand item.
+pub fn equipped_weapon_profile(
     cat: Catalog,
     items: [sebbuild.poe_types.LiteralItem],
     ws: u8,
-) -> (Vec<str>, bool) {
+) -> WeaponProfile {
     let mh_slot = if ws == 2u8 {
         sebbuild.poe_types.ItemSlot.Weapon2
     } else if ws == 3u8 {
@@ -133,21 +177,30 @@ pub fn equipped_ws_weapon_profile(
     let oh_cls = ""
     let mh1_cls = ""
     let oh1_cls = ""
+    let oh_parry = false
+    let oh1_parry = false
     for it in items {
         if it.slot == mh_slot {
             mh_cls = item_base_class(cat, it)
         } else if it.slot == oh_slot {
-            oh_cls = item_base_class(cat, it)
+            if item_base_index(cat, it) is .Some(idx) {
+                oh_cls = cat.bases[idx].item_class.clone()
+                oh_parry = is_parrying_shield_base(cat.bases[idx])
+            }
         }
         if it.slot == sebbuild.poe_types.ItemSlot.Weapon1 {
             mh1_cls = item_base_class(cat, it)
         } else if it.slot == sebbuild.poe_types.ItemSlot.Offhand1 {
-            oh1_cls = item_base_class(cat, it)
+            if item_base_index(cat, it) is .Some(idx) {
+                oh1_cls = cat.bases[idx].item_class.clone()
+                oh1_parry = is_parrying_shield_base(cat.bases[idx])
+            }
         }
     }
     if (ws == 2u8 || ws == 3u8) && mh_cls.is_empty() && oh_cls.is_empty() {
         mh_cls = mh1_cls
         oh_cls = oh1_cls
+        oh_parry = oh1_parry
     }
     let classes = Vec.new<str>()
     let mh_bit = weapon_class_bit(mh_cls)
@@ -159,7 +212,33 @@ pub fn equipped_ws_weapon_profile(
         classes.push(oh_cls)
     }
     let is_dw = mh_bit != 0u32 && oh_bit != 0u32
-    (classes, is_dw)
+    WeaponProfile {
+        weapon_classes: move classes,
+        is_dual_wield: is_dw,
+        has_dagger: mh_bit == WC_DAGGERS || oh_bit == WC_DAGGERS,
+        has_parrying_shield: oh_parry,
+        dual_daggers: mh_bit == WC_DAGGERS && oh_bit == WC_DAGGERS,
+    }
+}
+
+/// Derive the equipped weapon class list and true dual-wield status for a given
+/// weapon set (`ws = 1u8`, `2u8`, or `3u8`), falling back to WS1 when WS2/WS3 has no weapons.
+/// Shields / Foci / Bucklers / Quivers have `weapon_class_bit == 0u32` and are NEVER
+/// treated as a dual-wield offhand weapon.
+/// When a Dagger is paired with a Parrying Shield (Buckler or Parry-granting Targe),
+/// `PARRYING_SHIELD_CLASS` (bitmask `0u32`) is appended so `skill_weapon_requirements_ok`
+/// accepts `Duplicity` without breaking existing public signatures.
+pub fn equipped_ws_weapon_profile(
+    cat: Catalog,
+    items: [sebbuild.poe_types.LiteralItem],
+    ws: u8,
+) -> (Vec<str>, bool) {
+    let prof = equipped_weapon_profile(cat, items, ws)
+    let classes = prof.weapon_classes
+    if prof.has_dagger && prof.has_parrying_shield {
+        classes.push(PARRYING_SHIELD_CLASS.clone())
+    }
+    (classes, prof.is_dual_wield)
 }
 
 pub fn weapon_reqs_compatible(
@@ -247,7 +326,7 @@ priv fn known_skill_weapon_mask(name: str) -> u32 {
 
 priv fn known_skill_requires_dual_wield(name: str) -> bool {
     match name {
-        "Duplicity" | "Gladiator's Prowess" => true,
+        "Gladiator's Prowess" => true,
         _ => false,
     }
 }
@@ -260,11 +339,42 @@ priv fn known_skill_dual_wield_only_mask(name: str) -> u32 {
     }
 }
 
+priv fn allowed_has_parrying_shield(allowed: [str]) -> bool {
+    for c in allowed {
+        if c == PARRYING_SHIELD_CLASS || c == "Parrying Shield"
+            || c == "Bucklers" || c == "Buckler"
+            || c == "Targes" || c == "Targe"
+        {
+            return true
+        }
+    }
+    false
+}
+
+pub fn skill_matches_weapon_profile(
+    skill: sebbuild.poe_types.SkillSpec,
+    profile: WeaponProfile,
+) -> bool {
+    if skill.name == "Duplicity" {
+        // Priority-1 `data/poe2db_1.0/Duplicity.txt:12-14`: Dagger & Parrying Shield , Dual Daggers.
+        // Overrides `skill.requires_dual_wield` (which `poe_gems` sets to `true`).
+        return profile.dual_daggers || (profile.has_dagger && profile.has_parrying_shield)
+    }
+    skill_weapon_requirements_ok(skill, profile.weapon_classes.view_of(), profile.is_dual_wield)
+}
+
 pub fn skill_weapon_requirements_ok(
     skill: sebbuild.poe_types.SkillSpec,
     allowed: [str],
     is_dual_wield: bool,
 ) -> bool {
+    if skill.name == "Duplicity" {
+        // Priority-1 `data/poe2db_1.0/Duplicity.txt:12-14`: Dagger & Parrying Shield , Dual Daggers.
+        // Must run before `skill.requires_dual_wield` so `poe_gems`-loaded `Duplicity` accepts
+        // Dagger + Parrying Shield (`PARRYING_SHIELD_CLASS` / Buckler / Targe).
+        let has_dagger = (weapon_class_mask(allowed) & WC_DAGGERS) != 0u32
+        return has_dagger && (is_dual_wield || allowed_has_parrying_shield(allowed))
+    }
     // FIX W15 Bug #9: honor `requires_dual_wield` directly (and known DW-only skills when loader leaves it false).
     if (skill.requires_dual_wield || known_skill_requires_dual_wield(skill.name)) && !is_dual_wield {
         return false
