@@ -333,6 +333,7 @@ pub struct EquippedSkill {
     pub role: str = "",             // "primary_boss", "primary_clear", "spirit", "utility", etc.
     pub granted_by_item: bool = false,
     pub granted_by_asc: bool = false,
+    pub triggered_by: str = "",
 }
 
 pub struct JewelRecord {
@@ -353,6 +354,7 @@ pub struct JewelRecord {
     pub notables: Vec<str> = [],
     pub mod_keys: Vec<str> = [],
     pub mod_vals: Vec<f64> = [],
+    pub mod_targets: Vec<str> = [],
     pub corrupt_implicit_key: str = "",
     pub corrupt_implicit_val: f64 = 0.0,
     pub stats: Vec<StatDelta> = [],
@@ -630,6 +632,7 @@ pub struct UnifiedStageResult {
     pub checked_discrete: i32 = 0i32,
     pub discrete_audit_complete: bool = false,
     pub support_2swap_audit_complete: bool = false,
+    pub is_provably_local_optimum: bool = false,
     pub selected_armour_archetype: str = "",
     pub ws_point_cap: i32 = 0i32,
     pub pob_ehp_status: str = "",

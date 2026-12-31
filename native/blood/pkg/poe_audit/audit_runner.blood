@@ -5110,6 +5110,8 @@ fn pob2_dir_has_xml(pob2_dir: str) -> bool needs { std.sys.Fs } {
 pub struct AuditOptions {
     pub results_json_path: str = "",
     pub stage_filter: i32 = 0i32,
+    pub stage_filters: Vec<i32> = [],
+    pub exported_stage_nums: Vec<i32> = [],
     pub allow_empty_pob_link: bool = false,
     pub allow_unverified_pob_ehp: bool = false,
 }
