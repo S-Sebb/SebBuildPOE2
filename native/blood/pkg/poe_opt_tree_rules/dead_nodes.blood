@@ -389,7 +389,7 @@ pub fn extract_granted_skill_from_stat_line(line: str) -> Option<str> {
 // 3. Precomputed Per-Node Keyword Bitmasks (`dead_archetype_node_ids`)
 // ---------------------------------------------------------------------------
 
-// 40 distinct keyword bits packed in one `u64` per stat line (bits 0..39; bits 40..62 free; bit 63 = DW sig).
+// 41 distinct keyword bits packed in one `u64` per stat line (bits 0..40; bits 41..62 free; bit 63 = DW sig).
 pub const KW_PARRY: u64 = 1u64 << 0u64
 pub const KW_WARCRY: u64 = 1u64 << 1u64
 pub const KW_DUAL_WIELD: u64 = 1u64 << 2u64
@@ -430,6 +430,7 @@ pub const KW_PIN: u64 = 1u64 << 36u64
 pub const KW_POISON: u64 = 1u64 << 37u64
 pub const KW_FRAGMENT: u64 = 1u64 << 38u64
 pub const KW_SHIELD: u64 = 1u64 << 39u64
+pub const KW_FRENZY_CONSUMER: u64 = 1u64 << 40u64
 
 priv fn is_ascii_word_byte(b: u8) -> bool {
     (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || b == 95u8
@@ -526,7 +527,33 @@ priv fn is_pin_consumer_line(low: str) -> bool {
         || str_contains(low, "unpinned")
 }
 
-/// Precompute the exact 40-bit keyword mask for one stat line (packed in `u64`).
+priv fn is_frenzy_consumer_line(low: str) -> bool {
+    if !str_contains(low, "frenzy charge") {
+        return false
+    }
+    if str_contains(low, "endurance, frenzy and power charge")
+        || str_contains(low, "instead of")
+        || str_contains(low, "grants a frenzy charge")
+        || str_contains(low, "grants frenzy charge")
+        || str_contains(low, "chance to gain a frenzy charge")
+        || str_contains(low, "chance to gain frenzy charge")
+    {
+        return false
+    }
+    str_contains(low, "frenzy charge duration")
+        || str_contains(low, "maximum frenzy charge")
+        || str_contains(low, "when you gain a frenzy charge")
+        || str_contains(low, "if you would gain frenzy charge")
+        || str_contains(low, "if you would gain a frenzy charge")
+        || str_contains(low, "spent a frenzy charge")
+        || str_contains(low, "consumed a frenzy charge")
+        || str_contains(low, "consuming frenzy charge")
+        || str_contains(low, "while you have a frenzy charge")
+        || str_contains(low, "while you have frenzy charge")
+        || str_contains(low, "per frenzy charge")
+}
+
+/// Precompute the exact 41-bit keyword mask for one stat line (packed in `u64`).
 pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     let low = normalize_stat_line_for_keywords(line)
     let m = 0u64
@@ -575,7 +602,11 @@ pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     if str_contains(low, "projectile") || str_contains_word_prefix(low, "pierc") {
         m = m | KW_PROJECTILE
     }
-    if str_contains(low, "with bows") || str_contains(low, "wielding a bow") {
+    if str_contains(low, "with bows")
+        || str_contains(low, "wielding a bow")
+        || str_contains_phrase(low, "arrow")
+        || str_contains_phrase(low, "arrows")
+    {
         m = m | KW_WITH_BOWS
     }
     if str_contains(low, "quiver") {
@@ -693,6 +724,9 @@ pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
         || str_contains(low, "raise shield")
     {
         m = m | KW_SHIELD
+    }
+    if is_frenzy_consumer_line(low) {
+        m = m | KW_FRENZY_CONSUMER
     }
     m
 }
@@ -863,6 +897,7 @@ pub struct ArchetypeDeadFlags {
     pub has_poison: bool = true,
     pub has_fragment: bool = true,
     pub has_shield: bool = true,
+    pub has_frenzy_gen: bool = true,
 }
 
 pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
@@ -902,6 +937,7 @@ pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
         has_poison: true,
         has_fragment: true,
         has_shield: true,
+        has_frenzy_gen: true,
     }
 }
 
@@ -972,6 +1008,7 @@ pub fn ArchetypeDeadFlags.to_dead_bits(f: ArchetypeDeadFlags) -> u64 {
     if !f.has_poison { d = d | KW_POISON }
     if !f.has_fragment { d = d | KW_FRAGMENT }
     if !f.has_shield { d = d | KW_SHIELD }
+    if !f.has_frenzy_gen { d = d | KW_FRENZY_CONSUMER }
     d
 }
 
@@ -1113,7 +1150,7 @@ pub fn dead_locked_sig_hash(flags: ArchetypeDeadFlags) -> u64 {
 }
 
 /// Return locked passives that become dead under `flags` relative to `base_dead_locked`.
-/// Cached by the exact 41-bit dead-keyword/DW signature (packed in `u64`).
+/// Cached by the exact 42-bit dead-keyword/DW signature (packed in `u64`).
 pub fn new_dead_locked_passives(
     table: NodeKeywordTable,
     flags: ArchetypeDeadFlags,

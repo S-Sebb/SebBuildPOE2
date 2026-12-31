@@ -188,12 +188,12 @@ test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live 
     assert bm_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, bm_idx.to_u64())
     assert eb_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, eb_idx.to_u64())
 
-    // Dagger attack build (no spells, no minion, no bow, no crossbow, no projectile; +6 quiver nodes under KW_QUIVER; +7 pierce nodes under KW_PROJECTILE; +24 hazard nodes under KW_TRAP_MINE)
+    // Dagger attack build (no spells, no minion, no bow, no crossbow, no projectile; +6 quiver nodes under KW_QUIVER; +7 pierce nodes under KW_PROJECTILE; +24 hazard nodes under KW_TRAP_MINE; +1 arrow-only Sniper 11526 under KW_WITH_BOWS)
     let f_dagger = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_dagger, ["Dagger"], true, false, false)
     let dead_dagger = dead_archetype_node_ids_mask(kw_table, f_dagger)
     let dead_dagger_cnt = sebbuild.poe_types.BitSet88.count(dead_dagger)
-    assert dead_dagger_cnt == 703u64
+    assert dead_dagger_cnt == 704u64
 
     // Bow + projectile + quiver build (599 dead nodes: +Hollow Palm, +3 spell-only keystones, +Giant's Blood, +24 hazard nodes)
     let f_bow = ArchetypeDeadFlags.empty()
@@ -1661,5 +1661,106 @@ test "W26A-04: hazard passives tagged dead under KW_TRAP_MINE and 5-node branch 
     assert sebbuild.poe_validators.is_connected_csr(csr, rep.state.shared, csr.root_idx)
     for nid in hazard_branch {
         assert !mask_has_raw(monk_bundle, rep.state.shared, nid)
+    }
+}
+
+test "W27A-05: arrow-only Sniper (11526) under KW_WITH_BOWS and Frenzy Charge consumers under KW_FRENZY_CONSUMER" {
+    // 1. Arrow word-boundary matching under KW_WITH_BOWS (zero false positives on substrings).
+    assert (compute_stat_line_keyword_mask("Arrows gain [CriticalDamageBonus|Critical Damage Bonus] as they travel farther, up to 50% increased [CriticalDamageBonus|Critical Damage Bonus] after 7 metres") & KW_WITH_BOWS) != 0u64
+    assert (compute_stat_line_keyword_mask("Arrows [Pierce] an additional Target") & KW_WITH_BOWS) != 0u64
+    assert (compute_stat_line_keyword_mask("Arrow travels 20% faster") & KW_WITH_BOWS) != 0u64
+    assert (compute_stat_line_keyword_mask("Projectiles travel down a narrow corridor") & KW_WITH_BOWS) == 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage from harrowing hits") & KW_WITH_BOWS) == 0u64
+    assert (compute_stat_line_keyword_mask("Bone marrow infusion") & KW_WITH_BOWS) == 0u64
+
+    // 2. Frenzy Charge consumer vs generator and multi-charge duration stat lines.
+    assert (compute_stat_line_keyword_mask("20% increased [Charges|Frenzy Charge] Duration") & KW_FRENZY_CONSUMER) != 0u64
+    assert (compute_stat_line_keyword_mask("+1 to Maximum [Charges|Frenzy Charges]") & KW_FRENZY_CONSUMER) != 0u64
+    assert (compute_stat_line_keyword_mask("20% chance when you gain a [Charges|Frenzy Charge] to gain an additional [Charges|Frenzy Charge]") & KW_FRENZY_CONSUMER) != 0u64
+    assert (compute_stat_line_keyword_mask("50% chance when you gain a [Charges|Frenzy Charge] to gain an additional [Charges|Frenzy Charge]") & KW_FRENZY_CONSUMER) != 0u64
+    assert (compute_stat_line_keyword_mask("2% chance that if you would gain [Charges|Frenzy Charges], you instead gain up to your maximum number of [Charges|Frenzy Charges]") & KW_FRENZY_CONSUMER) != 0u64
+    assert (compute_stat_line_keyword_mask("15% increased Damage if you've consumed a [Charges|Frenzy Charge] in the past 8 seconds") & KW_FRENZY_CONSUMER) != 0u64
+    assert (compute_stat_line_keyword_mask("Gain 5 [Rage] on [Melee] [Hit] if you've spent a [Charges|Frenzy Charge] [Recently]") & KW_FRENZY_CONSUMER) != 0u64
+    assert (compute_stat_line_keyword_mask("Benefits from consuming [Charges|Frenzy Charges] for your Skills have 50% chance to be doubled") & KW_FRENZY_CONSUMER) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased Attack Speed while you have a [Charges|Frenzy Charge]") & KW_FRENZY_CONSUMER) != 0u64
+    assert (compute_stat_line_keyword_mask("4% increased Damage per [Charges|Frenzy Charge]") & KW_FRENZY_CONSUMER) != 0u64
+
+    // Multi-charge duration and true Frenzy Charge generators must NOT be tagged KW_FRENZY_CONSUMER.
+    assert (compute_stat_line_keyword_mask("15% increased [Charges|Endurance, Frenzy and Power Charge] Duration") & KW_FRENZY_CONSUMER) == 0u64
+    assert (compute_stat_line_keyword_mask("Gain [Charges|Frenzy Charges] instead of [Charges|Endurance Charges]") & KW_FRENZY_CONSUMER) == 0u64
+    assert (compute_stat_line_keyword_mask("[Deflect|Deflecting] grants a Frenzy [Charges|Charge] if you haven't [Deflect|Deflected] [Recently]") & KW_FRENZY_CONSUMER) == 0u64
+    assert (compute_stat_line_keyword_mask("10% chance to gain a [Charges|Frenzy Charge] on Kill") & KW_FRENZY_CONSUMER) == 0u64
+    assert (compute_stat_line_keyword_mask("10% chance to gain a [Charges|Frenzy Charge] on [Hit]") & KW_FRENZY_CONSUMER) == 0u64
+    assert (compute_stat_line_keyword_mask("15% chance to gain a [Charges|Frenzy Charge] on Critical [Hit]") & KW_FRENZY_CONSUMER) == 0u64
+    assert (compute_stat_line_keyword_mask("25% chance to gain a [Charges|Frenzy Charge] when you [Deflect]") & KW_FRENZY_CONSUMER) == 0u64
+
+    // 3. Default ArchetypeDeadFlags keeps has_frenzy_gen == true for backward compatibility.
+    let f_def = ArchetypeDeadFlags.empty()
+    assert f_def.has_frenzy_gen
+    assert (f_def.to_dead_bits() & KW_FRENZY_CONSUMER) == 0u64
+    let f_no_frenzy = ArchetypeDeadFlags.empty()
+    f_no_frenzy.has_frenzy_gen = false
+    assert (f_no_frenzy.to_dead_bits() & KW_FRENZY_CONSUMER) != 0u64
+    // dead_locked_sig_hash distinguishes has_frenzy_gen true vs false.
+    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_frenzy)
+
+    // 4. Live tree-1.0.0.json verification on Monk bundle.
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+    let monk_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", inv)
+    let monk_kw = build_node_keyword_table(raw, monk_bundle, "Monk")
+
+    assert_raw_node_name(raw, 11526i32, "Sniper")
+    assert_raw_node_name(raw, 7651i32, "Pierce the Heart")
+    assert_raw_node_name(raw, 13341i32, "Frenzy Charge Duration")
+    assert_raw_node_name(raw, 18451i32, "Frenzy Charge Duration")
+    assert_raw_node_name(raw, 56841i32, "Frenzy Charge Duration")
+    assert_raw_node_name(raw, 63255i32, "Savagery")
+    assert_raw_node_name(raw, 25520i32, "Resonance")
+
+    // 4a. Sniper (11526) and Pierce the Heart (7651): dead when has_bow == false (even with has_projectile == true), alive when has_bow == true.
+    let f_proj_no_bow = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_proj_no_bow, ["Crossbow"], false, false, false)
+    f_proj_no_bow.has_projectile = true
+    assert !f_proj_no_bow.has_bow
+    let dead_no_bow = dead_archetype_node_ids_mask(monk_kw, f_proj_no_bow)
+    assert mask_has_raw(monk_bundle, dead_no_bow, 11526i32)
+    assert mask_has_raw(monk_bundle, dead_no_bow, 7651i32)
+
+    let f_bow = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_bow, ["Bow"], false, false, false)
+    f_bow.has_projectile = true
+    assert f_bow.has_bow
+    let dead_bow = dead_archetype_node_ids_mask(monk_kw, f_bow)
+    assert !mask_has_raw(monk_bundle, dead_bow, 11526i32)
+    assert !mask_has_raw(monk_bundle, dead_bow, 7651i32)
+
+    // 4b. Frenzy Charge consumers dead when has_frenzy_gen == false, alive when true.
+    let dead_no_frenzy = dead_archetype_node_ids_mask(monk_kw, f_no_frenzy)
+    let dead_with_frenzy = dead_archetype_node_ids_mask(monk_kw, f_def)
+    assert mask_has_raw(monk_bundle, dead_no_frenzy, 13341i32)
+    assert !mask_has_raw(monk_bundle, dead_with_frenzy, 13341i32)
+    assert mask_has_raw(monk_bundle, dead_no_frenzy, 18451i32)
+    assert !mask_has_raw(monk_bundle, dead_with_frenzy, 18451i32)
+    assert mask_has_raw(monk_bundle, dead_no_frenzy, 56841i32)
+    assert !mask_has_raw(monk_bundle, dead_with_frenzy, 56841i32)
+    assert mask_has_raw(monk_bundle, dead_no_frenzy, 63255i32)
+    assert !mask_has_raw(monk_bundle, dead_with_frenzy, 63255i32)
+    assert mask_has_raw(monk_bundle, dead_no_frenzy, 21537i32)
+    assert !mask_has_raw(monk_bundle, dead_with_frenzy, 21537i32)
+    assert mask_has_raw(monk_bundle, dead_no_frenzy, 40270i32)
+    assert !mask_has_raw(monk_bundle, dead_with_frenzy, 40270i32)
+    assert mask_has_raw(monk_bundle, dead_no_frenzy, 10201i32)
+    assert !mask_has_raw(monk_bundle, dead_with_frenzy, 10201i32)
+    assert mask_has_raw(monk_bundle, dead_no_frenzy, 24753i32)
+    assert !mask_has_raw(monk_bundle, dead_with_frenzy, 24753i32)
+    // Ranger1 ascendancy notables (37336 Avidity, 23508 Thrilling Chase) are excluded from regular keyword table.
+    assert !mask_has_raw(monk_bundle, dead_no_frenzy, 37336i32)
+    assert !mask_has_raw(monk_bundle, dead_no_frenzy, 23508i32)
+
+    // Resonance (25520), multi-charge duration (19027, 21156), and +Strength hybrid (34543) stay alive.
+    let frenzy_keep_alive: [i32; 4] = [25520i32, 19027i32, 21156i32, 34543i32]
+    for nid in frenzy_keep_alive {
+        assert !mask_has_raw(monk_bundle, dead_no_frenzy, nid)
     }
 }
