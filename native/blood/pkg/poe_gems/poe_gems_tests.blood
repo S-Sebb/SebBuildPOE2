@@ -1597,3 +1597,77 @@ test "W27A-02 Rage I, Rage II, and Rage III parse rage_on_melee_hit and inc_atk_
     assert approx_eq(ah_mp.inc_atk_spd_below_max_rage_pct, 0.0, 0.0001)
     assert approx_eq(find_stat_delta(ah, sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT), 0.0, 0.0001)
 } }
+
+test "W28A-05 R24 Eternal Flame I/II, Inferno, Cool Headed, and ignite-duration defaults" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Eternal Flame I (supports_1.0.1.json:15715-15731): 75% increased Ignite Duration on Enemies (5.0s -> 8.75s).
+    let ef1_id = get_support_by_name(db, "Eternal Flame I") ?? 65535u16
+    assert ef1_id != 65535u16
+    let ef1 = db.supports[ef1_id.to_u64()]
+    let ef1_mp = db.support_mech[ef1_id.to_u64()]
+    assert ef1.obtainable_in_101
+    assert approx_eq(ef1_mp.inc_ignite_duration_pct, 75.0, 0.0001)
+    assert approx_eq(ef1_mp.refresh_ignite_on_crit_pct, 0.0, 0.0001)
+    assert approx_eq(find_stat_delta(ef1, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 75.0, 0.0001)
+    assert approx_eq(5.0 * (1.0 + ef1_mp.inc_ignite_duration_pct / 100.0), 8.75, 0.0001)
+    // Must NOT leak into generic skill duration or damaging ailment more duration.
+    assert approx_eq(ef1.more_duration, 1.0, 0.0001)
+    assert approx_eq(ef1_mp.more_damaging_ailment_dur_mult, 1.0, 0.0001)
+    assert approx_eq(ef1_mp.more_flammability_mag_mult, 1.0, 0.0001)
+
+    // Eternal Flame II (supports_1.0.1.json:15777-15789): 100% increased Ignite Duration on Enemies (5.0s -> 10.0s).
+    let ef2_id = get_support_by_name(db, "Eternal Flame II") ?? 65535u16
+    assert ef2_id != 65535u16
+    let ef2 = db.supports[ef2_id.to_u64()]
+    let ef2_mp = db.support_mech[ef2_id.to_u64()]
+    assert ef2.obtainable_in_101
+    assert approx_eq(ef2_mp.inc_ignite_duration_pct, 100.0, 0.0001)
+    assert approx_eq(ef2_mp.refresh_ignite_on_crit_pct, 0.0, 0.0001)
+    assert approx_eq(find_stat_delta(ef2, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 100.0, 0.0001)
+    assert approx_eq(5.0 * (1.0 + ef2_mp.inc_ignite_duration_pct / 100.0), 10.0, 0.0001)
+    assert approx_eq(ef2.more_duration, 1.0, 0.0001)
+    assert approx_eq(ef2_mp.more_damaging_ailment_dur_mult, 1.0, 0.0001)
+
+    // Inferno (formerly Eternal Flame III, supports_1.0.1.json:23145-23162): 20% chance to refresh Ignite duration on Crit.
+    let inf_id = get_support_by_name(db, "Inferno") ?? 65535u16
+    assert inf_id != 65535u16
+    let inf = db.supports[inf_id.to_u64()]
+    let inf_mp = db.support_mech[inf_id.to_u64()]
+    assert inf.obtainable_in_101
+    assert approx_eq(inf_mp.inc_ignite_duration_pct, 0.0, 0.0001)
+    assert approx_eq(inf_mp.refresh_ignite_on_crit_pct, 20.0, 0.0001)
+    assert approx_eq(find_stat_delta(inf, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 0.0, 0.0001)
+
+    // Cool Headed (supports_1.0.1.json:10035-10046): 50% less Ignite duration ON SELF must NOT leak into enemy ignite duration.
+    let ch_id = get_support_by_name(db, "Cool Headed") ?? 65535u16
+    assert ch_id != 65535u16
+    let ch = db.supports[ch_id.to_u64()]
+    let ch_mp = db.support_mech[ch_id.to_u64()]
+    assert approx_eq(ch_mp.inc_ignite_duration_pct, 0.0, 0.0001)
+    assert approx_eq(ch_mp.refresh_ignite_on_crit_pct, 0.0, 0.0001)
+    assert approx_eq(ch.more_duration, 1.0, 0.0001)
+    assert approx_eq(ch_mp.more_damaging_ailment_dur_mult, 1.0, 0.0001)
+    assert approx_eq(find_stat_delta(ch, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 0.0, 0.0001)
+
+    // Searing Flame I, Wildfire, Fiery Death keep neutral ignite-duration fields.
+    let sf1_id = get_support_by_name(db, "Searing Flame I") ?? 65535u16
+    let wf_id = get_support_by_name(db, "Wildfire") ?? 65535u16
+    let fd_id = get_support_by_name(db, "Fiery Death") ?? 65535u16
+    assert sf1_id != 65535u16
+    assert wf_id != 65535u16
+    assert fd_id != 65535u16
+    assert approx_eq(db.support_mech[sf1_id.to_u64()].inc_ignite_duration_pct, 0.0, 0.0001)
+    assert approx_eq(db.support_mech[wf_id.to_u64()].inc_ignite_duration_pct, 0.0, 0.0001)
+    assert approx_eq(db.support_mech[fd_id.to_u64()].inc_ignite_duration_pct, 0.0, 0.0001)
+
+    // Unrelated support keeps neutral defaults.
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert ah_id != 65535u16
+    let ah = db.supports[ah_id.to_u64()]
+    let ah_mp = db.support_mech[ah_id.to_u64()]
+    assert approx_eq(ah_mp.inc_ignite_duration_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.refresh_ignite_on_crit_pct, 0.0, 0.0001)
+    assert approx_eq(find_stat_delta(ah, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 0.0, 0.0001)
+} }

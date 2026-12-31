@@ -203,6 +203,8 @@ pub struct SupportMechParams {
     pub wind_blade_stacks_on_hit: i32 = 0i32,
     pub rage_on_melee_hit: f64 = 0.0,
     pub inc_atk_spd_below_max_rage_pct: f64 = 0.0,
+    pub inc_ignite_duration_pct: f64 = 0.0,
+    pub refresh_ignite_on_crit_pct: f64 = 0.0,
     pub raw_param_count: u16 = 0u16,
     pub ggpk_flag_count: u16 = 0u16,
 }
@@ -954,6 +956,19 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.bleed_dur_inc_pct = mech.bleed_dur_inc_pct + val
             mech.bleed_duration_inc = mech.bleed_duration_inc + val / 100.0
             flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "ignite_duration_+%" {
+            // Eternal Flame I/II (supports_1.0.1.json:15715-15731, 15777-15789):
+            // "Supported Skills have 75%/100% increased Ignite Duration on Enemies".
+            // Keep sim_modeled false until poe_sim / poe_sim_timeline consume
+            // SupportMechParams.inc_ignite_duration_pct (or STAT_IGNITE_DUR_INC).
+            // Note: Cool Headed's support_ignite_protection_spirit_cost_ignite_duration_on_self_+%_final
+            // is Ignite duration on self, NOT on enemies, so it is intentionally not mapped here.
+            mech.inc_ignite_duration_pct = mech.inc_ignite_duration_pct + val
+        } else if key == "refresh_ignite_duration_on_critical_strike_chance_%" {
+            // Inferno (formerly Eternal Flame III, supports_1.0.1.json:23145-23162):
+            // "Supported Skills have 20% chance to refresh Ignite duration on Critical Hit".
+            // Keep sim_modeled false until poe_sim / poe_sim_timeline consume this.
+            mech.refresh_ignite_on_crit_pct = mech.refresh_ignite_on_crit_pct + val
         } else if key == "support_physical_damage_taken_while_bleeding_+%" {
             // Open Wound / Open Wound II: targets take 15% increased Physical Damage while Bleeding.
             mech.open_wound_phys_taken_pct = mech.open_wound_phys_taken_pct + val
@@ -1159,6 +1174,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     push_stat(mut deltas, sebbuild.poe_types.STAT_REMNANT_PICKUP_RANGE_INC, mech.remnant_pickup_inc * 100.0)
     push_stat(mut deltas, sebbuild.poe_types.STAT_REMNANT_EFFECT_INC, mech.remnant_effect_inc * 100.0)
     push_stat(mut deltas, sebbuild.poe_types.STAT_BLEED_DURATION_INC, mech.bleed_duration_inc * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_IGNITE_DUR_INC, mech.inc_ignite_duration_pct)
     push_stat(mut deltas, sebbuild.poe_types.STAT_IGNITE_FASTER_PCT, mech.ignite_faster_pct)
     push_stat(mut deltas, sebbuild.poe_types.STAT_BLEED_CHANCE_PCT, mech.bleed_chance_pct)
     push_stat(mut deltas, sebbuild.poe_types.STAT_POISON_CHANCE_PCT, mech.poison_chance_pct)
