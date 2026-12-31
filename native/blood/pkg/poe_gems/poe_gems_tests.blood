@@ -608,10 +608,14 @@ test "W6-05 SupportEffect carries all 11 typed multiplier and mechanic fields" {
     assert approx_eq(hs.more_phys_dmg, 1.35, 0.0001)
     assert approx_eq(hs.more_attack_speed, 0.90, 0.0001)
 
-    // Chaos Attunement -> extra_phys_as[4] = 0.20, more_chaos_dmg default 1.0
-    let ca = db.supports[(get_support_by_name(db, "Chaos Attunement") ?? 65535u16).to_u64()]
-    assert approx_eq(ca.extra_phys_as[4], 0.20, 0.0001)
+    // Chaos Attunement -> all-damage gain_all_as_chaos_pct = 20.0 (NOT phys-only extra_phys_as[4])
+    let ca_id = get_support_by_name(db, "Chaos Attunement") ?? 65535u16
+    let ca = db.supports[ca_id.to_u64()]
+    let ca_mp = db.support_mech[ca_id.to_u64()]
+    assert approx_eq(ca.extra_phys_as[4], 0.0, 0.0001)
     assert approx_eq(ca.more_chaos_dmg, 1.0, 0.0001)
+    assert approx_eq(ca_mp.gain_all_as_chaos_pct, 20.0, 0.0001)
+    assert approx_eq(ca_mp.gain_extra_chaos, 0.0, 0.0001)
 
     // Sanity: default neutral values preserved on unrelated support (Abiding Hex)
     let ah = db.supports[(get_support_by_name(db, "Abiding Hex") ?? 65535u16).to_u64()]
@@ -1330,4 +1334,205 @@ test "W22A-03 Wind Blades support parses apply_x_wind_blade_stacks_on_hit" { pro
     let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
     assert ah_id != 65535u16
     assert db.support_mech[ah_id.to_u64()].wind_blade_stacks_on_hit == 0i32
+} }
+
+fn find_stat_delta(sup: sebbuild.poe_types.SupportEffect, id: u16) -> f64 {
+    for d in sup.stat_deltas {
+        if d.id == id {
+            return d.val
+        }
+    }
+    0.0
+}
+
+test "W26A-02 R22 Brutality, Attunements, Chaos Attunement, Open Wound, Swift Affliction, Shock, Ignite, Acute Affliction" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // 1. Brutality I / II: Gain 25%/30% of ALL Damage as Extra Phys + 50% less Elemental
+    let br1_id = get_support_by_name(db, "Brutality I") ?? 65535u16
+    let br2_id = get_support_by_name(db, "Brutality II") ?? 65535u16
+    assert br1_id != 65535u16
+    assert br2_id != 65535u16
+    let br1 = db.supports[br1_id.to_u64()]
+    let br2 = db.supports[br2_id.to_u64()]
+    let br1_mp = db.support_mech[br1_id.to_u64()]
+    let br2_mp = db.support_mech[br2_id.to_u64()]
+    assert approx_eq(br1_mp.gain_all_as_phys_pct, 25.0, 0.0001)
+    assert approx_eq(br2_mp.gain_all_as_phys_pct, 30.0, 0.0001)
+    assert approx_eq(br1.more_ele_dmg, 0.50, 0.0001)
+    assert approx_eq(br2.more_ele_dmg, 0.50, 0.0001)
+    assert approx_eq(find_stat_delta(br1, sebbuild.poe_types.STAT_EXTRA_PHYS), 25.0, 0.0001)
+    assert approx_eq(find_stat_delta(br2, sebbuild.poe_types.STAT_EXTRA_PHYS), 30.0, 0.0001)
+    assert br1.sim_modeled
+    assert br2.sim_modeled
+
+    // 2. Fire / Cold / Lightning Attunement: 25% all-dmg gain + 50% less non-matching ele
+    let fa_id = get_support_by_name(db, "Fire Attunement") ?? 65535u16
+    let coa_id = get_support_by_name(db, "Cold Attunement") ?? 65535u16
+    let la_id = get_support_by_name(db, "Lightning Attunement") ?? 65535u16
+    assert fa_id != 65535u16
+    assert coa_id != 65535u16
+    assert la_id != 65535u16
+    let fa_mp = db.support_mech[fa_id.to_u64()]
+    let coa_mp = db.support_mech[coa_id.to_u64()]
+    let la_mp = db.support_mech[la_id.to_u64()]
+    assert approx_eq(fa_mp.gain_all_as_fire_pct, 25.0, 0.0001)
+    assert approx_eq(fa_mp.more_non_fire_mult, 0.50, 0.0001)
+    assert approx_eq(fa_mp.more_non_cold_mult, 1.0, 0.0001)
+    assert approx_eq(fa_mp.more_non_light_mult, 1.0, 0.0001)
+    assert approx_eq(find_stat_delta(db.supports[fa_id.to_u64()], sebbuild.poe_types.STAT_EXTRA_FIRE), 25.0, 0.0001)
+    assert approx_eq(coa_mp.gain_all_as_cold_pct, 25.0, 0.0001)
+    assert approx_eq(coa_mp.more_non_cold_mult, 0.50, 0.0001)
+    assert approx_eq(coa_mp.more_non_fire_mult, 1.0, 0.0001)
+    assert approx_eq(coa_mp.more_non_light_mult, 1.0, 0.0001)
+    assert approx_eq(find_stat_delta(db.supports[coa_id.to_u64()], sebbuild.poe_types.STAT_EXTRA_COLD), 25.0, 0.0001)
+    assert approx_eq(la_mp.gain_all_as_light_pct, 25.0, 0.0001)
+    assert approx_eq(la_mp.more_non_light_mult, 0.50, 0.0001)
+    assert approx_eq(la_mp.more_non_fire_mult, 1.0, 0.0001)
+    assert approx_eq(la_mp.more_non_cold_mult, 1.0, 0.0001)
+    assert approx_eq(find_stat_delta(db.supports[la_id.to_u64()], sebbuild.poe_types.STAT_EXTRA_LIGHT), 25.0, 0.0001)
+
+    // 3. Chaos Attunement (20% all->chaos) & Extraction (35% all->chaos) vs Uul-Netol's Embrace (40% phys->chaos)
+    let ca_id = get_support_by_name(db, "Chaos Attunement") ?? 65535u16
+    let ex_id = get_support_by_name(db, "Extraction") ?? 65535u16
+    let un_id = get_support_by_name(db, "Uul-Netol's Embrace") ?? 65535u16
+    assert ca_id != 65535u16
+    assert ex_id != 65535u16
+    assert un_id != 65535u16
+    let ca = db.supports[ca_id.to_u64()]
+    let ca_mp = db.support_mech[ca_id.to_u64()]
+    assert approx_eq(ca_mp.gain_all_as_chaos_pct, 20.0, 0.0001)
+    assert approx_eq(ca_mp.gain_extra_chaos, 0.0, 0.0001)
+    assert approx_eq(ca.extra_phys_as[4], 0.0, 0.0001)
+    assert approx_eq(find_stat_delta(ca, sebbuild.poe_types.STAT_EXTRA_CHAOS), 20.0, 0.0001)
+    assert approx_eq(find_stat_delta(ca, sebbuild.poe_types.STAT_EXTRA_PHYS_CHAOS), 0.0, 0.0001)
+    let ex = db.supports[ex_id.to_u64()]
+    let ex_mp = db.support_mech[ex_id.to_u64()]
+    assert approx_eq(ex_mp.gain_all_as_chaos_pct, 35.0, 0.0001)
+    assert approx_eq(ex.extra_phys_as[4], 0.0, 0.0001)
+    assert approx_eq(find_stat_delta(ex, sebbuild.poe_types.STAT_EXTRA_CHAOS), 35.0, 0.0001)
+    let un = db.supports[un_id.to_u64()]
+    let un_mp = db.support_mech[un_id.to_u64()]
+    assert approx_eq(un_mp.gain_all_as_chaos_pct, 0.0, 0.0001)
+    assert approx_eq(un_mp.gain_extra_chaos, 0.40, 0.0001)
+    assert approx_eq(un.extra_phys_as[4], 0.40, 0.0001)
+    assert approx_eq(find_stat_delta(un, sebbuild.poe_types.STAT_EXTRA_PHYS_CHAOS), 40.0, 0.0001)
+    assert approx_eq(find_stat_delta(un, sebbuild.poe_types.STAT_EXTRA_CHAOS), 0.0, 0.0001)
+
+    // 4. Open Wound & Open Wound II
+    let ow1_id = get_support_by_name(db, "Open Wound") ?? 65535u16
+    let ow2_id = get_support_by_name(db, "Open Wound II") ?? 65535u16
+    assert ow1_id != 65535u16
+    assert ow2_id != 65535u16
+    let ow1_mp = db.support_mech[ow1_id.to_u64()]
+    let ow2_mp = db.support_mech[ow2_id.to_u64()]
+    assert approx_eq(ow1_mp.open_wound_phys_taken_pct, 15.0, 0.0001)
+    assert approx_eq(ow1_mp.bleed_dur_inc_pct, 0.0, 0.0001)
+    assert approx_eq(ow1_mp.bleed_duration_inc, 0.0, 0.0001)
+    assert approx_eq(ow2_mp.open_wound_phys_taken_pct, 15.0, 0.0001)
+    assert approx_eq(ow2_mp.bleed_dur_inc_pct, 15.0, 0.0001)
+    assert approx_eq(ow2_mp.bleed_duration_inc, 0.15, 0.0001)
+    assert approx_eq(find_stat_delta(db.supports[ow2_id.to_u64()], sebbuild.poe_types.STAT_BLEED_DURATION_INC), 15.0, 0.0001)
+    assert db.supports[ow1_id.to_u64()].sim_modeled
+    assert db.supports[ow2_id.to_u64()].sim_modeled
+
+    // 5. Swift Affliction I & II (damaging ailment mag + dur)
+    let sa1_id = get_support_by_name(db, "Swift Affliction I") ?? 65535u16
+    let sa2_id = get_support_by_name(db, "Swift Affliction II") ?? 65535u16
+    assert sa1_id != 65535u16
+    assert sa2_id != 65535u16
+    let sa1_mp = db.support_mech[sa1_id.to_u64()]
+    let sa2_mp = db.support_mech[sa2_id.to_u64()]
+    assert approx_eq(sa1_mp.more_damaging_ailment_mag_mult, 1.30, 0.0001)
+    assert approx_eq(sa1_mp.more_damaging_ailment_dur_mult, 0.80, 0.0001)
+    assert approx_eq(sa1_mp.more_dot_dmg, 1.30, 0.0001)
+    assert !sa1_mp.requires_non_ailment_dot
+    assert approx_eq(sa2_mp.more_damaging_ailment_mag_mult, 1.30, 0.0001)
+    assert approx_eq(sa2_mp.more_damaging_ailment_dur_mult, 0.90, 0.0001)
+    assert approx_eq(sa2_mp.more_dot_dmg, 1.30, 0.0001)
+    assert approx_eq(sa2_mp.more_ailment_mag, 1.30, 0.0001)
+    assert approx_eq(db.supports[sa2_id.to_u64()].more_duration, 0.90, 0.0001)
+    assert !sa2_mp.requires_non_ailment_dot
+
+    // 6. Shock, Lasting Shock, Amplification, Overamplification, Ignite I-III, Searing Flame I
+    let shk_id = get_support_by_name(db, "Shock") ?? 65535u16
+    let lshk_id = get_support_by_name(db, "Lasting Shock") ?? 65535u16
+    let amp_id = get_support_by_name(db, "Amplification") ?? 65535u16
+    let oamp_id = get_support_by_name(db, "Overamplification") ?? 65535u16
+    let ign1_id = get_support_by_name(db, "Ignite I") ?? 65535u16
+    let ign2_id = get_support_by_name(db, "Ignite II") ?? 65535u16
+    let ign3_id = get_support_by_name(db, "Ignite III") ?? 65535u16
+    let sf1_id = get_support_by_name(db, "Searing Flame I") ?? 65535u16
+    assert shk_id != 65535u16
+    assert lshk_id != 65535u16
+    assert amp_id != 65535u16
+    assert oamp_id != 65535u16
+    assert ign1_id != 65535u16
+    assert ign2_id != 65535u16
+    assert ign3_id != 65535u16
+    assert sf1_id != 65535u16
+    assert approx_eq(db.support_mech[shk_id.to_u64()].more_shock_chance, 1.0, 0.0001)
+    assert approx_eq(db.support_mech[shk_id.to_u64()].more_shock_chance_mult, 2.0, 0.0001)
+    assert approx_eq(db.support_mech[lshk_id.to_u64()].more_shock_chance_mult, 0.70, 0.0001)
+    assert approx_eq(db.support_mech[amp_id.to_u64()].inc_shock_mag, 0.30, 0.0001)
+    assert approx_eq(db.support_mech[amp_id.to_u64()].inc_shock_mag_pct, 30.0, 0.0001)
+    assert approx_eq(find_stat_delta(db.supports[amp_id.to_u64()], sebbuild.poe_types.STAT_SHOCK_MAG_INC), 30.0, 0.0001)
+    assert approx_eq(db.support_mech[oamp_id.to_u64()].inc_shock_mag_pct, 50.0, 0.0001)
+    assert approx_eq(db.support_mech[ign1_id.to_u64()].more_ignite_chance, 0.30, 0.0001)
+    assert approx_eq(db.support_mech[ign1_id.to_u64()].more_flammability_mag_mult, 1.30, 0.0001)
+    assert approx_eq(db.support_mech[ign1_id.to_u64()].ignite_faster_pct, 20.0, 0.0001)
+    assert approx_eq(db.support_mech[ign2_id.to_u64()].more_flammability_mag_mult, 1.40, 0.0001)
+    assert approx_eq(db.support_mech[ign3_id.to_u64()].more_flammability_mag_mult, 1.50, 0.0001)
+    assert approx_eq(db.support_mech[sf1_id.to_u64()].more_ignite_mag, 1.50, 0.0001)
+    assert approx_eq(db.supports[sf1_id.to_u64()].more_ignite_mag, 1.50, 0.0001)
+    assert approx_eq(db.supports[sf1_id.to_u64()].more_hit_damage, 0.90, 0.0001)
+
+    // 7. Acute Affliction & strictly non-ailment DoT supports (never add generic hit damage)
+    let aa_id = get_support_by_name(db, "Acute Affliction") ?? 65535u16
+    let acr_id = get_support_by_name(db, "Acrimony") ?? 65535u16
+    let der_id = get_support_by_name(db, "Derange") ?? 65535u16
+    let ia_id = get_support_by_name(db, "Intense Agony") ?? 65535u16
+    let da_id = get_support_by_name(db, "Drain Ailments") ?? 65535u16
+    assert aa_id != 65535u16
+    assert acr_id != 65535u16
+    assert der_id != 65535u16
+    assert ia_id != 65535u16
+    assert da_id != 65535u16
+    let aa = db.supports[aa_id.to_u64()]
+    let aa_mp = db.support_mech[aa_id.to_u64()]
+    assert aa_mp.requires_non_ailment_dot
+    assert approx_eq(aa_mp.non_ailment_dot_more_below_1s_mult, 1.50, 0.0001)
+    assert approx_eq(aa_mp.more_damaging_ailment_dur_mult, 0.70, 0.0001)
+    assert approx_eq(aa.more_duration, 0.70, 0.0001)
+    assert approx_eq(aa.more_damage, 1.0, 0.0001)
+    assert approx_eq(aa.more_hit_damage, 1.0, 0.0001)
+    assert approx_eq(aa_mp.more_dot_dmg, 1.0, 0.0001)
+    assert approx_eq(aa_mp.more_damaging_ailment_mag_mult, 1.0, 0.0001)
+    assert db.support_mech[acr_id.to_u64()].requires_non_ailment_dot
+    assert db.support_mech[der_id.to_u64()].requires_non_ailment_dot
+    assert db.support_mech[ia_id.to_u64()].requires_non_ailment_dot
+    assert db.support_mech[da_id.to_u64()].requires_non_ailment_dot
+
+    // Neutral defaults on unrelated support
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert ah_id != 65535u16
+    let ah_mp = db.support_mech[ah_id.to_u64()]
+    assert approx_eq(ah_mp.gain_all_as_phys_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.gain_all_as_fire_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.gain_all_as_cold_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.gain_all_as_light_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.gain_all_as_chaos_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.more_non_fire_mult, 1.0, 0.0001)
+    assert approx_eq(ah_mp.more_non_cold_mult, 1.0, 0.0001)
+    assert approx_eq(ah_mp.more_non_light_mult, 1.0, 0.0001)
+    assert approx_eq(ah_mp.open_wound_phys_taken_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.bleed_dur_inc_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.more_damaging_ailment_mag_mult, 1.0, 0.0001)
+    assert approx_eq(ah_mp.more_damaging_ailment_dur_mult, 1.0, 0.0001)
+    assert approx_eq(ah_mp.more_shock_chance_mult, 1.0, 0.0001)
+    assert approx_eq(ah_mp.inc_shock_mag_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.more_flammability_mag_mult, 1.0, 0.0001)
+    assert approx_eq(ah_mp.non_ailment_dot_more_below_1s_mult, 1.0, 0.0001)
+    assert !ah_mp.requires_non_ailment_dot
 } }

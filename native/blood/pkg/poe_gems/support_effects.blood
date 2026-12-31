@@ -75,6 +75,23 @@ pub struct SupportMechParams {
     pub inc_curse_effect: f64 = 0.0,
     pub pen_ele_res: f64 = 0.0,
     pub gain_extra_chaos: f64 = 0.0,
+    pub gain_all_as_phys_pct: f64 = 0.0,
+    pub gain_all_as_fire_pct: f64 = 0.0,
+    pub gain_all_as_cold_pct: f64 = 0.0,
+    pub gain_all_as_light_pct: f64 = 0.0,
+    pub gain_all_as_chaos_pct: f64 = 0.0,
+    pub more_non_fire_mult: f64 = 1.0,
+    pub more_non_cold_mult: f64 = 1.0,
+    pub more_non_light_mult: f64 = 1.0,
+    pub open_wound_phys_taken_pct: f64 = 0.0,
+    pub bleed_dur_inc_pct: f64 = 0.0,
+    pub more_damaging_ailment_mag_mult: f64 = 1.0,
+    pub more_damaging_ailment_dur_mult: f64 = 1.0,
+    pub more_shock_chance_mult: f64 = 1.0,
+    pub inc_shock_mag_pct: f64 = 0.0,
+    pub more_flammability_mag_mult: f64 = 1.0,
+    pub non_ailment_dot_more_below_1s_mult: f64 = 1.0,
+    pub requires_non_ailment_dot: bool = false,
     pub extra_projectiles: i32 = 0i32,
     pub extra_chains: i32 = 0i32,
     pub inc_proj_speed: f64 = 0.0,
@@ -491,13 +508,26 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             has_sim_typed = true
         } else if key == "support_acrimony_damage_over_time_+%_final"
             || key == "support_derange_damage_over_time_+%_final"
-            || key == "support_rapid_decay_damage_over_time_+%_final"
         {
+            mech.more_dot_dmg = mul_pct(mech.more_dot_dmg, val)
+            mech.requires_non_ailment_dot = true
+            has_sim_typed = true
+        } else if key == "support_rapid_decay_damage_over_time_+%_final" {
             mech.more_dot_dmg = mul_pct(mech.more_dot_dmg, val)
             has_sim_typed = true
         } else if key == "support_swift_affliction_damaging_ailment_effect_+%_final" {
             mech.more_ailment_mag = mul_pct(mech.more_ailment_mag, val)
+            mech.more_damaging_ailment_mag_mult = mul_pct(mech.more_damaging_ailment_mag_mult, val)
             has_sim_typed = true
+        } else if key == "support_swift_affliction_non_ailment_damage_over_time_+%_final_if_duration_below_1_second" {
+            // Acute Affliction (supports_1.0.1.json:345-408): non-ailment DoT only if duration < 1s.
+            mech.non_ailment_dot_more_below_1s_mult = mul_pct(mech.non_ailment_dot_more_below_1s_mult, val)
+            mech.requires_non_ailment_dot = true
+        } else if key == "skill_enemies_affected_by_non_ailment_damage_over_time_life_regeneration_rate_+%"
+            || key == "support_chaotic_assassination_damage_over_time_+%_final_against_full_life_enemies"
+            || key == "support_drained_ailment_damage_over_time_+%_final_if_ailment_consumed"
+        {
+            mech.requires_non_ailment_dot = true
         } else if key == "support_deadly_poison_poison_effect_+%_final" {
             mech.more_poison_mag = mul_pct(mech.more_poison_mag, val)
             has_sim_typed = true
@@ -508,6 +538,18 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             || key == "support_steel_infusion_elemental_damage_+%_final"
         {
             more_ele_dmg = mul_pct(more_ele_dmg, val)
+            has_sim_typed = true
+        } else if key == "support_cold_and_lightning_damage_+%_final" {
+            // Fire Attunement: 50% less Cold and Lightning Damage.
+            mech.more_non_fire_mult = mul_pct(mech.more_non_fire_mult, val)
+            has_sim_typed = true
+        } else if key == "support_fire_and_lightning_damage_+%_final" {
+            // Cold Attunement: 50% less Fire and Lightning Damage.
+            mech.more_non_cold_mult = mul_pct(mech.more_non_cold_mult, val)
+            has_sim_typed = true
+        } else if key == "support_cold_and_fire_damage_+%_final" {
+            // Lightning Attunement: 50% less Cold and Fire Damage.
+            mech.more_non_light_mult = mul_pct(mech.more_non_light_mult, val)
             has_sim_typed = true
         } else if key == "support_brutality_physical_damage_+%_final" {
             more_phys_dmg = mul_pct(more_phys_dmg, val)
@@ -535,6 +577,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             has_sim_typed = true
         } else if key == "shock_effect_+%" {
             mech.inc_shock_mag = mech.inc_shock_mag + val / 100.0
+            mech.inc_shock_mag_pct = mech.inc_shock_mag_pct + val
             has_sim_typed = true
         } else if key == "feeding_frenzy_minion_damage_+%_final"
             || key == "support_meat_shield_minion_damage_+%_final"
@@ -594,9 +637,12 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "support_chaotic_assassination_skill_effect_duration_+%_final"
             || key == "support_impending_doom_curse_duration_+%_final"
             || key == "support_reduced_duration_skill_effect_duration_+%_final"
-            || key == "support_swift_affliction_skill_effect_and_damaging_ailment_duration_+%_final"
         {
             more_duration = mul_pct(more_duration, val)
+            has_sim_typed = true
+        } else if key == "support_swift_affliction_skill_effect_and_damaging_ailment_duration_+%_final" {
+            more_duration = mul_pct(more_duration, val)
+            mech.more_damaging_ailment_dur_mult = mul_pct(mech.more_damaging_ailment_dur_mult, val)
             has_sim_typed = true
         } else if key == "base_cooldown_speed_+%"
             || key == "support_cooldown_reduction_cooldown_recovery_+%"
@@ -615,7 +661,29 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "base_penetrate_elemental_resistances_%" {
             mech.pen_ele_res = mech.pen_ele_res + val / 100.0
             has_sim_typed = true
+        } else if key == "non_skill_base_all_damage_%_to_gain_as_physical" {
+            // Brutality I/II: Gain 25%/30% of ALL Damage as Extra Physical Damage.
+            mech.gain_all_as_phys_pct = mech.gain_all_as_phys_pct + val
+            has_sim_typed = true
+        } else if key == "non_skill_base_all_damage_%_to_gain_as_fire" {
+            // Fire Attunement: Gain 25% of ALL Damage as Extra Fire Damage.
+            mech.gain_all_as_fire_pct = mech.gain_all_as_fire_pct + val
+            has_sim_typed = true
+        } else if key == "non_skill_base_all_damage_%_to_gain_as_cold" {
+            // Cold Attunement: Gain 25% of ALL Damage as Extra Cold Damage.
+            mech.gain_all_as_cold_pct = mech.gain_all_as_cold_pct + val
+            has_sim_typed = true
+        } else if key == "non_skill_base_all_damage_%_to_gain_as_lightning" {
+            // Lightning Attunement: Gain 25% of ALL Damage as Extra Lightning Damage.
+            mech.gain_all_as_light_pct = mech.gain_all_as_light_pct + val
+            has_sim_typed = true
         } else if key == "non_skill_base_all_damage_%_to_gain_as_chaos" {
+            // Chaos Attunement (20%) & Extraction (35%): ALL-damage gain as extra Chaos,
+            // NOT phys-only `extra_phys_as[4]` / `STAT_EXTRA_PHYS_CHAOS`.
+            mech.gain_all_as_chaos_pct = mech.gain_all_as_chaos_pct + val
+            has_sim_typed = true
+        } else if key == "non_skill_base_physical_damage_%_to_gain_as_chaos" {
+            // Uul-Netol's Embrace (40%): true physical-only gain as extra Chaos.
             mech.gain_extra_chaos = mech.gain_extra_chaos + val / 100.0
             has_sim_typed = true
         } else if key == "number_of_additional_projectiles" {
@@ -872,8 +940,13 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "support_fury_base_buff_duration" {
             mech.overpowering_fury_dur_s = round6(val / 1000.0)
         } else if key == "base_bleed_duration_+%" {
-            mech.bleed_duration_inc = val / 100.0
+            mech.bleed_dur_inc_pct = mech.bleed_dur_inc_pct + val
+            mech.bleed_duration_inc = mech.bleed_duration_inc + val / 100.0
             flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_physical_damage_taken_while_bleeding_+%" {
+            // Open Wound / Open Wound II: targets take 15% increased Physical Damage while Bleeding.
+            mech.open_wound_phys_taken_pct = mech.open_wound_phys_taken_pct + val
+            has_sim_typed = true
         } else if key == "support_break_%_armour_on_freeze_or_electrocute" {
             mech.break_armour_pct_on_freeze_or_electrocute = val
             flags = flags | SMFLAG_HAS_SIM_MP
@@ -921,10 +994,12 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.inc_attack_dmg_on_low_life = val / 100.0
         } else if key == "support_ignition_chance_to_ignite_+%_final" {
             mech.more_ignite_chance = val / 100.0
+            mech.more_flammability_mag_mult = mul_pct(mech.more_flammability_mag_mult, val)
         } else if key == "support_conduction_chance_to_shock_+%_final"
             || key == "support_lasting_shock_chance_to_shock_+%_final"
         {
             mech.more_shock_chance = val / 100.0
+            mech.more_shock_chance_mult = mul_pct(mech.more_shock_chance_mult, val)
         } else if key == "support_%_of_total_cast_time_as_base_skill_seal_gain_interval" && has_seal_repeats {
             mech.unleash_seal_interval_cast_mult = val / 100.0
         } else if key == "support_spell_rapid_fire_repeat_use_damage_+%_final" && has_seal_repeats {
@@ -1059,7 +1134,12 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     push_stat(mut deltas, sebbuild.poe_types.STAT_CDR_INC, mech.inc_cdr * 100.0)
     push_stat(mut deltas, sebbuild.poe_types.STAT_CURSE_MAG_INC, mech.inc_curse_effect * 100.0)
     push_stat(mut deltas, sebbuild.poe_types.STAT_PEN_ELE, mech.pen_ele_res * 100.0)
-    push_stat(mut deltas, sebbuild.poe_types.STAT_EXTRA_CHAOS, mech.gain_extra_chaos * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_EXTRA_PHYS, mech.gain_all_as_phys_pct)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_EXTRA_FIRE, mech.gain_all_as_fire_pct)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_EXTRA_COLD, mech.gain_all_as_cold_pct)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_EXTRA_LIGHT, mech.gain_all_as_light_pct)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_EXTRA_CHAOS, mech.gain_all_as_chaos_pct)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_EXTRA_PHYS_CHAOS, mech.gain_extra_chaos * 100.0)
     push_stat(mut deltas, sebbuild.poe_types.STAT_PROJ_SPEED_INC, mech.inc_proj_speed * 100.0)
     // NOTE: `mech.more_armour_break` is multiplicative "more" (e.g. Armour Demolisher 50% more),
     // NOT additive "increased" (`STAT_ARMOUR_BREAK_INC`), so keep it on `SupportMechanics.more_armour_break`
