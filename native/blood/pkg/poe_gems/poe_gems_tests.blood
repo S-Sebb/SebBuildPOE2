@@ -1217,3 +1217,93 @@ test "W18A-02 Heavy Swing phys-only + less AS, Charge Profusion I/II, Spell Echo
     assert approx_eq(ah_mp.extra_charge_chance_pct, 0.0, 0.0001)
     assert approx_eq(ah_mp.random_extra_charge_chance_pct, 0.0, 0.0001)
 } }
+
+test "W19A-02 active-gem provenance excludes obsolete Flammability and accepts Elemental Weakness" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Flammability was merged into Elemental Weakness in 0.3.0 (Elemental_Weakness.txt:455)
+    // and lacks Tier: / From /1 Uncut Skill Gem in Flammability.txt.
+    assert skill_is_obsolete_or_unused("Flammability")
+    assert skill_is_obsolete_or_unused("Hypothermia")
+    assert skill_is_obsolete_or_unused("Conductivity")
+    assert skill_is_obsolete_or_unused("Bolstered Bulwark")
+    assert !skill_is_uncut_gem(db, "Flammability")
+    assert !skill_has_positive_provenance(db, "Flammability")
+    assert !skill_is_obtainable_in_poe2_1_0(db, "Flammability")
+    assert !skill_is_obtainable_in_poe2_1_0(db, "Bolstered Bulwark")
+
+    let fl_id = get_skill_by_name(db, "Flammability") ?? 65535u16
+    assert fl_id != 65535u16
+    assert skill_min_obtainable_level(db.skills[fl_id.to_u64()]) == 999i32
+
+    // Elemental Weakness IS obtainable as a Tier 7 Uncut Skill Gem (min Lv 7).
+    assert !skill_is_obsolete_or_unused("Elemental Weakness")
+    assert skill_is_uncut_gem(db, "Elemental Weakness")
+    assert skill_has_positive_provenance(db, "Elemental Weakness")
+    assert skill_is_obtainable_in_poe2_1_0(db, "Elemental Weakness")
+    let ew_id = get_skill_by_name(db, "Elemental Weakness") ?? 65535u16
+    assert ew_id != 65535u16
+    assert db.skill_compat[ew_id.to_u64()].gem_tier == 7u8
+    assert skill_min_obtainable_level(db.skills[ew_id.to_u64()]) == 7i32
+} }
+
+test "W19A-02 inherent active-skill phys conversions and Rending Dash Lv17 row" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Charged Slash: Converts 75% of Physical damage to Lightning damage (Charged_Slash.txt:50-57)
+    let (cs_f, cs_c, cs_l, cs_ch) = skill_inherent_phys_conv(db, "Charged Slash")
+    assert approx_eq(cs_f, 0.0, 0.0001)
+    assert approx_eq(cs_c, 0.0, 0.0001)
+    assert approx_eq(cs_l, 0.75, 0.0001)
+    assert approx_eq(cs_ch, 0.0, 0.0001)
+
+    // Other Priority-1 primary-card conversions
+    let (bc_f, bc_c, bc_l, bc_ch) = skill_inherent_phys_conv(db, "Blade Conduit")
+    assert approx_eq(bc_f, 0.0, 0.0001)
+    assert approx_eq(bc_c, 0.0, 0.0001)
+    assert approx_eq(bc_l, 1.0, 0.0001)
+    assert approx_eq(bc_ch, 0.0, 0.0001)
+
+    let (fa_f, fa_c, fa_l, fa_ch) = skill_inherent_phys_conv(db, "Fangs of Agnar")
+    assert approx_eq(fa_f, 0.0, 0.0001)
+    assert approx_eq(fa_c, 0.70, 0.0001)
+    assert approx_eq(fa_l, 0.0, 0.0001)
+    assert approx_eq(fa_ch, 0.0, 0.0001)
+
+    let (hc_f, hc_c, hc_l, hc_ch) = skill_inherent_phys_conv(db, "Hand of Chayula")
+    assert approx_eq(hc_f, 0.0, 0.0001)
+    assert approx_eq(hc_c, 0.0, 0.0001)
+    assert approx_eq(hc_l, 0.0, 0.0001)
+    assert approx_eq(hc_ch, 0.73, 0.0001)
+
+    let (la_f, la_c, la_l, la_ch) = skill_inherent_phys_conv(db, "Lightning Arrow")
+    assert approx_eq(la_f, 0.0, 0.0001)
+    assert approx_eq(la_c, 0.0, 0.0001)
+    assert approx_eq(la_l, 0.80, 0.0001)
+    assert approx_eq(la_ch, 0.0, 0.0001)
+
+    let (ac_f, ac_c, ac_l, ac_ch) = skill_inherent_phys_conv(db, "Ancestral Cry")
+    assert approx_eq(ac_f, 1.0, 0.0001)
+    assert approx_eq(ac_c, 0.0, 0.0001)
+    assert approx_eq(ac_l, 0.0, 0.0001)
+    assert approx_eq(ac_ch, 0.0, 0.0001)
+
+    // Non-converting skill stays zero
+    let (rd_f, rd_c, rd_l, rd_ch) = skill_inherent_phys_conv(db, "Rending Dash")
+    assert approx_eq(rd_f, 0.0, 0.0001)
+    assert approx_eq(rd_c, 0.0, 0.0001)
+    assert approx_eq(rd_l, 0.0, 0.0001)
+    assert approx_eq(rd_ch, 0.0, 0.0001)
+
+    // Rending Dash exact Lv-17 row: 180% AD, 72 mana (Rending_Dash.txt)
+    let rd_id = get_skill_by_name(db, "Rending Dash") ?? 65535u16
+    assert rd_id != 65535u16
+    let .Some(lv17) = get_skill_level_row(db.skills[rd_id.to_u64()], 17i32) else {
+        assert false
+        return
+    }
+    assert approx_eq(lv17.attack_dmg_pct, 180.0, 0.0001)
+    assert approx_eq(lv17.mana_cost, 72.0, 0.0001)
+} }

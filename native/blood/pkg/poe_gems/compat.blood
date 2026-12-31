@@ -128,6 +128,13 @@ pub struct SkillCompatMeta {
     pub is_blasphemy_curse: bool,
     pub brittle_armour_sup_id: u16,
     pub remnant_potency_sup_id: u16,
+    pub is_uncut_gem: bool = false,
+    pub gem_tier: u8 = 0u8,
+    pub is_dnt_unused: bool = false,
+    pub phys_to_fire: f64 = 0.0,
+    pub phys_to_cold: f64 = 0.0,
+    pub phys_to_light: f64 = 0.0,
+    pub phys_to_chaos: f64 = 0.0,
 }
 
 pub struct CompatVerdict {

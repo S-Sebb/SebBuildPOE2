@@ -274,7 +274,76 @@ pub fn get_skill_level_row(skill: sebbuild.poe_types.SkillSpec, gem_lv: i32) -> 
 // Skill acquisition provenance & minimum obtainable level helpers (W16A-02)
 // Verified against Priority-1 data/poe2db_1.0/ and data/reference/tree-1.0.0.json.
 // ---------------------------------------------------------------------------
+// Known obsolete/merged PoE2 0.x active skill gems and [DNT-UNUSED] entries.
+// Verified against Priority-1 data/poe2db_1.0/Elemental_Weakness.txt:455
+// (0.3.0: Flammability, Conductivity and Hypothermia combined into Elemental Weakness)
+// and Flammability.txt (no Tier:, no From /1 Uncut Skill Gem).
+pub fn skill_is_obsolete_or_unused(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "flammability"
+            | "hypothermia"
+            | "conductivity"
+            | "frostbite"
+            | "bolstered bulwark" => true,
+        _ => false,
+    }
+}
+
+pub fn skill_is_uncut_gem(db: GemDB, name: str) -> bool {
+    if skill_is_obsolete_or_unused(name) {
+        return false
+    }
+    let .Some(id) = get_skill_by_name(db, name) else { return false }
+    let idx = id.to_u64()
+    if idx >= db.skill_compat.len() { return false }
+    let sc = db.skill_compat[idx]
+    sc.is_uncut_gem && !sc.is_dnt_unused
+}
+
+// Positive acquisition provenance check for PoE2 1.0+ active/spirit/meta skills.
+// Returns true only when the skill is NOT obsolete/unused AND has a verified
+// acquisition path: Uncut Gem, Ascendancy-granted, Item-granted, or Default weapon attack.
+pub fn skill_has_positive_provenance(db: GemDB, name: str) -> bool {
+    if skill_is_obsolete_or_unused(name) {
+        return false
+    }
+    let .Some(id) = get_skill_by_name(db, name) else { return false }
+    let idx = id.to_u64()
+    if idx >= db.skill_compat.len() { return false }
+    let sc = db.skill_compat[idx]
+    if sc.is_dnt_unused {
+        return false
+    }
+    if sc.is_uncut_gem {
+        return true
+    }
+    if skill_is_ascendancy_exclusive(name)
+        || skill_is_item_exclusive(name)
+        || skill_is_default_weapon_attack(name)
+        || sebbuild.poe_types.norm_key(name) == "flamewalker" {
+        return true
+    }
+    false
+}
+
+pub fn skill_is_obtainable_in_poe2_1_0(db: GemDB, name: str) -> bool {
+    skill_has_positive_provenance(db, name)
+}
+
+// Inherent active-skill Physical -> (Fire, Cold, Lightning, Chaos) conversion fractions in [0.0, 1.0].
+// Parsed directly from Priority-1 data/poe2db_1.0/*.txt primary cards (before Quality/secondary blocks).
+pub fn skill_inherent_phys_conv(db: GemDB, skill_name: str) -> (f64, f64, f64, f64) {
+    let .Some(id) = get_skill_by_name(db, skill_name) else { return (0.0, 0.0, 0.0, 0.0) }
+    let idx = id.to_u64()
+    if idx >= db.skill_compat.len() { return (0.0, 0.0, 0.0, 0.0) }
+    let sc = db.skill_compat[idx]
+    (sc.phys_to_fire, sc.phys_to_cold, sc.phys_to_light, sc.phys_to_chaos)
+}
+
 pub fn skill_min_obtainable_level(spec: sebbuild.poe_types.SkillSpec) -> i32 {
+    if skill_is_obsolete_or_unused(spec.name) {
+        return 999i32
+    }
     if spec.levels.len() == 0u64 {
         return 0i32
     }
@@ -1511,6 +1580,13 @@ struct ParsedSkillFile {
     pub spec: sebbuild.poe_types.SkillSpec,
     pub raw_skill_types: Vec<str>,
     pub raw_supported_by: Vec<str>,
+    pub is_uncut_gem: bool,
+    pub gem_tier: u8,
+    pub is_dnt_unused: bool,
+    pub phys_to_fire: f64,
+    pub phys_to_cold: f64,
+    pub phys_to_light: f64,
+    pub phys_to_chaos: f64,
 }
 
 fn build_synthetic_levels(min_lv: i32, ms: i32, md: i32, mi: i32, base_spirit: f64) -> Vec<sebbuild.poe_types.SkillLevelRow> {
@@ -1601,6 +1677,13 @@ fn make_supplemental_skill(
         spec: spec,
         raw_skill_types: raw_types,
         raw_supported_by: Vec.new<str>(),
+        is_uncut_gem: true,
+        gem_tier: min_lv.to_u8(),
+        is_dnt_unused: false,
+        phys_to_fire: 0.0,
+        phys_to_cold: 0.0,
+        phys_to_light: 0.0,
+        phys_to_chaos: 0.0,
     }
 }
 
@@ -1698,6 +1781,88 @@ fn has_cost_per_second(card_norm: str) -> bool {
         pos = after
     }
     false
+}
+
+fn parse_from_provenance(txt: str) -> (bool, bool) {
+    let idx_opt: Option<u64> = try { .Some(txt.find("From /")?) } catch { std.NotFound { .. } => .None }
+    let .Some(from_idx) = idx_opt else { return (false, false) }
+    let end = from_idx + 600u64
+    if end > txt.len() { end = txt.len() }
+    let safe_end = txt.floor_char_boundary(end)
+    let chunk = txt[from_idx..safe_end]
+    let stopped = chunk
+    let le_opt: Option<u64> = try { .Some(chunk.find("Level Effect")?) } catch { std.NotFound { .. } => .None }
+    if le_opt is .Some(le) {
+        stopped = chunk[0u64..le]
+    }
+    let vh_opt: Option<u64> = try { .Some(stopped.find("Version history")?) } catch { std.NotFound { .. } => .None }
+    if vh_opt is .Some(vh) {
+        stopped = stopped[0u64..vh]
+    }
+    let norm = sebbuild.poe_types.norm_key(stopped)
+    let is_uncut = std.text.contains(norm, "uncut skill gem")
+        || std.text.contains(norm, "uncut spirit gem")
+        || std.text.contains(norm, "uncut meta gem")
+    let is_dnt = std.text.contains(norm, "[dnt-unused]")
+    (is_uncut, is_dnt)
+}
+
+fn parse_gem_tier(txt: str) -> u8 {
+    match find_first_range(txt, "Tier:", 4000u64) {
+        .Some((v, _)) => if v >= 1.0 && v <= 255.0 { v.to_u8() } else { 0u8 },
+        .None => 0u8,
+    }
+}
+
+fn clamp01(v: f64) -> f64 {
+    if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v }
+}
+
+fn parse_inherent_phys_conv(primary_norm: str) -> (f64, f64, f64, f64) {
+    let fire = 0.0
+    let cold = 0.0
+    let light = 0.0
+    let chaos = 0.0
+    let prefix = "converts "
+    let mid = "of physical damage to "
+    let n = primary_norm.len()
+    let pos = 0u64
+    while pos < n {
+        let idx = try { primary_norm.find_from(prefix, pos)? } catch { std.NotFound { .. } => break }
+        let p = skip_ws(primary_norm, idx + prefix.len())
+        if scan_number(primary_norm, p) is .Some((pct, p2)) {
+            let p3 = skip_ws(primary_norm, p2)
+            if p3 < n && primary_norm.byte(p3) == 37u8 {
+                let p4 = skip_ws(primary_norm, p3 + 1u64)
+                if p4 + mid.len() <= n && primary_norm[p4..p4 + mid.len()] == mid {
+                    let p5 = skip_ws(primary_norm, p4 + mid.len())
+                    let frac = clamp01(pct / 100.0)
+                    if p5 + 4u64 <= n && primary_norm[p5..p5 + 4u64] == "fire" {
+                        fire = clamp01(fire + frac)
+                    } else if p5 + 4u64 <= n && primary_norm[p5..p5 + 4u64] == "cold" {
+                        cold = clamp01(cold + frac)
+                    } else if p5 + 9u64 <= n && primary_norm[p5..p5 + 9u64] == "lightning" {
+                        light = clamp01(light + frac)
+                    } else if p5 + 5u64 <= n && primary_norm[p5..p5 + 5u64] == "chaos" {
+                        chaos = clamp01(chaos + frac)
+                    }
+                    pos = p5
+                    continue
+                }
+            }
+            pos = p2
+        } else {
+            pos = idx + prefix.len()
+        }
+    }
+    let total = fire + cold + light + chaos
+    if total > 1.0 {
+        fire = fire / total
+        cold = cold / total
+        light = light / total
+        chaos = chaos / total
+    }
+    (fire, cold, light, chaos)
 }
 
 fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
@@ -1930,7 +2095,22 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
         chain_splash_mult: chain_splash_mult,
         base_pack_mult: base_pack_mult,
     }
-    .Some(ParsedSkillFile { spec: spec, raw_skill_types: raw_types, raw_supported_by: sb })
+    let (is_uncut_gem, is_dnt_unused) = parse_from_provenance(txt)
+    let gem_tier = parse_gem_tier(txt)
+    let (phys_to_fire, phys_to_cold, phys_to_light, phys_to_chaos) = parse_inherent_phys_conv(primary_norm)
+
+    .Some(ParsedSkillFile {
+        spec: spec,
+        raw_skill_types: raw_types,
+        raw_supported_by: sb,
+        is_uncut_gem: is_uncut_gem,
+        gem_tier: gem_tier,
+        is_dnt_unused: is_dnt_unused,
+        phys_to_fire: phys_to_fire,
+        phys_to_cold: phys_to_cold,
+        phys_to_light: phys_to_light,
+        phys_to_chaos: phys_to_chaos,
+    })
 }
 
 fn compile_rpn_tokens(raw: [str], mut reg: SkillTypeRegistry) -> Vec<u16> {
@@ -2153,6 +2333,13 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
             is_blasphemy_curse: is_blasphemy_socketable_curse(spec.name),
             brittle_armour_sup_id: brittle_id,
             remnant_potency_sup_id: remnant_id,
+            is_uncut_gem: ps.is_uncut_gem,
+            gem_tier: ps.gem_tier,
+            is_dnt_unused: ps.is_dnt_unused,
+            phys_to_fire: ps.phys_to_fire,
+            phys_to_cold: ps.phys_to_cold,
+            phys_to_light: ps.phys_to_light,
+            phys_to_chaos: ps.phys_to_chaos,
         }
         skill_by_norm.insert(sebbuild.poe_types.norm_key(spec.name), id)
         skills.push(spec)
