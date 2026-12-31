@@ -561,7 +561,9 @@ pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     if str_contains(low, "totem") {
         m = m | KW_TOTEM
     }
-    if (str_contains(low, "trap") || str_contains(low, "mine")) && !str_contains(low, "determine") {
+    if (str_contains(low, "trap") || str_contains(low, "mine") || str_contains_word_prefix(low, "hazard"))
+        && !str_contains(low, "determine")
+    {
         m = m | KW_TRAP_MINE
     }
     if str_contains(low, "grenade") {

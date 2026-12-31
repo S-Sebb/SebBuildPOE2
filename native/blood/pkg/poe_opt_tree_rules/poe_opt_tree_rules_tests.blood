@@ -188,25 +188,25 @@ test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live 
     assert bm_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, bm_idx.to_u64())
     assert eb_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, eb_idx.to_u64())
 
-    // Dagger attack build (no spells, no minion, no bow, no crossbow, no projectile; +6 quiver nodes under KW_QUIVER; +7 pierce nodes under KW_PROJECTILE)
+    // Dagger attack build (no spells, no minion, no bow, no crossbow, no projectile; +6 quiver nodes under KW_QUIVER; +7 pierce nodes under KW_PROJECTILE; +24 hazard nodes under KW_TRAP_MINE)
     let f_dagger = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_dagger, ["Dagger"], true, false, false)
     let dead_dagger = dead_archetype_node_ids_mask(kw_table, f_dagger)
     let dead_dagger_cnt = sebbuild.poe_types.BitSet88.count(dead_dagger)
-    assert dead_dagger_cnt == 679u64
+    assert dead_dagger_cnt == 703u64
 
-    // Bow + projectile + quiver build (575 dead nodes: +Hollow Palm, +3 spell-only keystones, +Giant's Blood)
+    // Bow + projectile + quiver build (599 dead nodes: +Hollow Palm, +3 spell-only keystones, +Giant's Blood, +24 hazard nodes)
     let f_bow = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_bow, ["Bow"], false, false, false)
     f_bow.has_projectile = true
     f_bow.has_quiver = true
     let dead_bow = dead_archetype_node_ids_mask(kw_table, f_bow)
-    assert sebbuild.poe_types.BitSet88.count(dead_bow) == 575u64
-    // Without equipped quiver, all 6 quiver nodes are dead (575 + 6 = 581).
+    assert sebbuild.poe_types.BitSet88.count(dead_bow) == 599u64
+    // Without equipped quiver, all 6 quiver nodes are dead (599 + 6 = 605).
     let f_bow_no_quiver = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_bow_no_quiver, ["Bow"], false, false, false)
     f_bow_no_quiver.has_projectile = true
-    assert sebbuild.poe_types.BitSet88.count(dead_archetype_node_ids_mask(kw_table, f_bow_no_quiver)) == 581u64
+    assert sebbuild.poe_types.BitSet88.count(dead_archetype_node_ids_mask(kw_table, f_bow_no_quiver)) == 605u64
 
     // Never marks ascendancy nodes, jewel sockets, generic attributes, or root as dead
     let dead_idxs = sebbuild.poe_types.BitSet88.to_indices(dead_dagger)
@@ -1486,5 +1486,180 @@ test "W25A-03: pierce, pin, poison, duelist shield/parry overrides, and fragment
     let dead_d_parry = dead_archetype_node_ids_mask(duelist_kw, f_d_parry)
     for nid in duelist_shield_branch {
         assert !mask_has_raw(duelist_bundle, dead_d_parry, nid)
+    }
+}
+
+priv fn bfs_path_to_raw(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    target_raw: i32,
+    avoid: sebbuild.poe_types.BitSet88,
+) -> Vec<i32> {
+    let csr = bundle.csr
+    let target_idx = match bundle.raw_id_to_idx.lookup(target_raw) {
+        .Some(v) => v,
+        .None => return Vec.new<i32>(),
+    }
+    let root_idx = csr.root_idx
+    if root_idx < 0i32 || root_idx >= csr.n || target_idx < 0i32 || target_idx >= csr.n {
+        return Vec.new<i32>()
+    }
+    let n_u = csr.n.to_u64()
+    let parent = Vec.filled<i32>(n_u, -1i32)
+    let vis = sebbuild.poe_types.BitSet88.empty()
+    sebbuild.poe_types.BitSet88.set(mut vis, root_idx.to_u64())
+    let q = Vec.new<i32>()
+    q.push(root_idx)
+    let head = 0u64
+    let found = false
+    while head < q.len() && !found {
+        let u = q[head]
+        head = head + 1u64
+        let u_u = u.to_u64()
+        if u_u + 1u64 >= csr.adj_off.len() { continue }
+        let b = csr.adj_off[u_u].to_u64()
+        let e = csr.adj_off[u_u + 1u64].to_u64()
+        for ei in b..e {
+            let nb = csr.adj_dst[ei]
+            if nb < 0i32 || is_foreign_class_start_idx(csr, nb) { continue }
+            let nb_u = nb.to_u64()
+            if sebbuild.poe_types.BitSet88.has(vis, nb_u) { continue }
+            if nb != target_idx && sebbuild.poe_types.BitSet88.has(avoid, nb_u) { continue }
+            sebbuild.poe_types.BitSet88.set(mut vis, nb_u)
+            parent[nb_u] = u
+            if nb == target_idx {
+                found = true
+                break
+            }
+            q.push(nb)
+        }
+    }
+    let path = Vec.new<i32>()
+    if !found {
+        return path
+    }
+    let cur = target_idx
+    while cur != root_idx && cur >= 0i32 {
+        path.push(cur)
+        cur = parent[cur.to_u64()]
+    }
+    path
+}
+
+test "W26A-04: hazard passives tagged dead under KW_TRAP_MINE and 5-node branch recursively peeled" {
+    // 1. Stat-line keyword masks for hazard and trap lines (plus non-prefix guard).
+    assert (compute_stat_line_keyword_mask("6% increased [Hazard] Area of Effect") & KW_TRAP_MINE) != 0u64
+    assert (compute_stat_line_keyword_mask("4% increased [Hazard] Area of Effect") & KW_TRAP_MINE) != 0u64
+    assert (compute_stat_line_keyword_mask("[Electrocute] you inflict with [Hazard|Hazards] can be [Consume|Consumed] an additional time") & KW_TRAP_MINE) != 0u64
+    assert (compute_stat_line_keyword_mask("[Hazard|Hazards] have 10% [Surpassing|Surpassing Chance] to [Rearm]") & KW_TRAP_MINE) != 0u64
+    assert (compute_stat_line_keyword_mask("6% increased [CooldownRecovery|Cooldown Recovery Rate] for throwing [Trap|Traps]") & KW_TRAP_MINE) != 0u64
+    assert (compute_stat_line_keyword_mask("Used to determine Hazard placement") & KW_TRAP_MINE) == 0u64
+    assert (compute_stat_line_keyword_mask("10% increased damage from haphazard hits") & KW_TRAP_MINE) == 0u64
+
+    // 2. Live tree verification on Monk bundle for R22 Chayula 1 #2 hazard branch.
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+    let monk_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", inv)
+    let monk_kw = build_node_keyword_table(raw, monk_bundle, "Monk")
+    let csr = monk_bundle.csr
+
+    let hazard_branch: [i32; 5] = [49652i32, 39167i32, 28637i32, 55114i32, 29474i32]
+    assert_raw_node_name(raw, 49652i32, "Hazard Area of Effect")
+    assert_raw_node_name(raw, 39167i32, "Hazard Area of Effect")
+    assert_raw_node_name(raw, 28637i32, "Hazard Area of Effect")
+    assert_raw_node_name(raw, 55114i32, "Specialty Sapper")
+    assert_raw_node_name(raw, 29474i32, "Hazard Area of Effect and Trap Cooldown Recovery Rate")
+
+    // Default flags (has_trap_mine == false) must flag all 5 hazard nodes as dead.
+    let f_no_trap = ArchetypeDeadFlags.empty()
+    assert !f_no_trap.has_trap_mine
+    let dead_no_trap = dead_archetype_node_ids_mask(monk_kw, f_no_trap)
+    for nid in hazard_branch {
+        assert mask_has_raw(monk_bundle, dead_no_trap, nid)
+    }
+
+    // With has_trap_mine == true, none of the 5 hazard nodes are dead.
+    let f_trap = ArchetypeDeadFlags.empty()
+    f_trap.has_trap_mine = true
+    let dead_trap = dead_archetype_node_ids_mask(monk_kw, f_trap)
+    for nid in hazard_branch {
+        assert !mask_has_raw(monk_bundle, dead_trap, nid)
+    }
+
+    // 3. Single-call recursive peeling of the 5-node terminal dead branch (49652 -> 39167 -> 28637 -> 55114 -> 29474).
+    let avoid_branch = sebbuild.poe_types.BitSet88.empty()
+    for nid in hazard_branch {
+        match monk_bundle.raw_id_to_idx.lookup(nid) {
+            .Some(idx) => sebbuild.poe_types.BitSet88.set(mut avoid_branch, idx.to_u64()),
+            .None => assert false,
+        }
+    }
+    // Anchor at 24958 (connected neighbor of 49652) avoiding the hazard branch itself.
+    let stem = bfs_path_to_raw(monk_bundle, 24958i32, avoid_branch)
+    assert stem.len() > 0u64
+
+    let dirty_sh = sebbuild.poe_types.BitSet88.empty()
+    for idx in stem.view_of() {
+        sebbuild.poe_types.BitSet88.set(mut dirty_sh, idx.to_u64())
+    }
+    let stem_cnt = sebbuild.poe_types.BitSet88.count(dirty_sh).to_i32()
+    let branch_forb = sebbuild.poe_types.BitSet88.empty()
+    for nid in hazard_branch {
+        match monk_bundle.raw_id_to_idx.lookup(nid) {
+            .Some(idx) => {
+                sebbuild.poe_types.BitSet88.set(mut dirty_sh, idx.to_u64())
+                sebbuild.poe_types.BitSet88.set(mut branch_forb, idx.to_u64())
+            }
+            .None => assert false,
+        }
+    }
+    assert sebbuild.poe_validators.is_connected_csr(csr, dirty_sh, csr.root_idx)
+
+    // 3a. enforce_clean_hygiene peels all 5 terminal dead nodes in one call when budget == stem_cnt.
+    let weights = uniform_weights(csr)
+    let empty = sebbuild.poe_types.BitSet88.empty()
+    let empty_ws: [sebbuild.poe_types.BitSet88; 0] = []
+    let peeled = enforce_clean_hygiene(
+        csr,
+        dirty_sh,
+        stem_cnt,
+        weights.view_of(),
+        empty,
+        branch_forb,
+        .None,
+        empty_ws,
+    )
+    assert sebbuild.poe_validators.is_connected_csr(csr, peeled, csr.root_idx)
+    for nid in hazard_branch {
+        assert !mask_has_raw(monk_bundle, peeled, nid)
+    }
+
+    // 3b. repair_tree_hygiene_if_needed with strip_dead=true strips all 5 hazard nodes in one call.
+    let ts_dirty = TreeSplitState {
+        shared: dirty_sh.clone(),
+        ws1: empty.clone(),
+        ws2: empty.clone(),
+        ws3: empty.clone(),
+        disconnected: empty.clone(),
+        has_ws3: false,
+    }
+    let rep = repair_tree_hygiene_if_needed(
+        csr,
+        ts_dirty,
+        stem_cnt + 5i32,
+        24i32,
+        weights.view_of(),
+        dead_no_trap,
+        empty,
+        empty,
+        -1i32,
+        empty,
+        false,
+        true,
+        .None,
+    )
+    assert rep.repaired
+    assert sebbuild.poe_validators.is_connected_csr(csr, rep.state.shared, csr.root_idx)
+    for nid in hazard_branch {
+        assert !mask_has_raw(monk_bundle, rep.state.shared, nid)
     }
 }
