@@ -336,7 +336,7 @@ pub fn extract_granted_skill_from_stat_line(line: str) -> Option<str> {
 // 3. Precomputed Per-Node Keyword Bitmasks (`dead_archetype_node_ids`)
 // ---------------------------------------------------------------------------
 
-// 28 distinct keyword bits fit cleanly in one `u32` per stat line.
+// 31 distinct keyword bits fit cleanly in one `u32` per stat line.
 pub const KW_PARRY: u32 = 1u32 << 0u32
 pub const KW_WARCRY: u32 = 1u32 << 1u32
 pub const KW_DUAL_WIELD: u32 = 1u32 << 2u32
@@ -365,8 +365,11 @@ pub const KW_MACE_SLAM: u32 = 1u32 << 24u32
 pub const KW_SPELL_DAMAGE: u32 = 1u32 << 25u32
 pub const KW_SHAPESHIFT: u32 = 1u32 << 26u32
 pub const KW_CAST_SPEED_ONLY: u32 = 1u32 << 27u32
+pub const KW_UNARMED: u32 = 1u32 << 28u32
+pub const KW_SPELL_ONLY: u32 = 1u32 << 29u32
+pub const KW_GIANTS_BLOOD: u32 = 1u32 << 30u32
 
-/// Precompute the exact 28-bit keyword mask for one stat line.
+/// Precompute the exact 31-bit keyword mask for one stat line.
 pub fn compute_stat_line_keyword_mask(line: str) -> u32 {
     let low = normalize_stat_line_for_keywords(line)
     let m = 0u32
@@ -413,7 +416,7 @@ pub fn compute_stat_line_keyword_mask(line: str) -> u32 {
     if str_contains(low, "projectile") {
         m = m | KW_PROJECTILE
     }
-    if str_contains(low, "with bows") {
+    if str_contains(low, "with bows") || str_contains(low, "wielding a bow") {
         m = m | KW_WITH_BOWS
     }
     if str_contains(low, "with maces") {
@@ -458,6 +461,24 @@ pub fn compute_stat_line_keyword_mask(line: str) -> u32 {
     }
     if str_contains(low, "cast speed") && !str_contains(low, "attack") {
         m = m | KW_CAST_SPEED_ONLY
+    }
+    if str_contains(low, "while unarmed")
+        || str_contains(low, "with empty hand slots")
+        || str_contains(low, "both of your hand slots are empty")
+        || str_contains(low, "empty hand slot")
+        || str_contains(low, "unarmed attack")
+    {
+        m = m | KW_UNARMED
+    }
+    if str_contains(low, "fire spells")
+        || str_contains(low, "storm and plant spells")
+        || str_contains(low, "invocation skills")
+        || str_contains(low, "invoked spells")
+    {
+        m = m | KW_SPELL_ONLY
+    }
+    if str_contains(low, "two handed axes, maces and swords in one hand") {
+        m = m | KW_GIANTS_BLOOD
     }
     m
 }
@@ -691,7 +712,24 @@ pub fn ArchetypeDeadFlags.to_dead_bits(f: ArchetypeDeadFlags) -> u32 {
     if !f.has_sword { d = d | KW_WITH_SWORDS }
     if !f.has_spell && !f.spell_to_atk { d = d | KW_SPELL_DAMAGE }
     if !f.has_shapeshift { d = d | KW_SHAPESHIFT }
-    if !f.has_spell { d = d | KW_CAST_SPEED_ONLY }
+    if !f.has_spell { d = d | KW_CAST_SPEED_ONLY | KW_SPELL_ONLY }
+    let is_armed = f.has_one_handed
+        || f.has_two_handed
+        || f.has_bow
+        || f.has_crossbow
+        || f.has_mace
+        || f.has_axe
+        || f.has_spear
+        || f.has_quarterstaff
+        || f.has_claw
+        || f.has_flail
+        || f.has_wand
+        || f.has_dagger
+        || f.has_sword
+    if is_armed { d = d | KW_UNARMED }
+    if !f.has_two_handed || !(f.has_axe || f.has_mace || f.has_sword) {
+        d = d | KW_GIANTS_BLOOD
+    }
     d
 }
 

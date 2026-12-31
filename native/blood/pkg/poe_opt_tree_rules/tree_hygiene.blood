@@ -567,6 +567,25 @@ pub fn enforce_clean_hygiene(
         }
     }
 
+    // Prune any removable forbidden non-required leaves (e.g. terminal dead keystones) even if
+    // primary repair was skipped or rejected due to extra WS sets.
+    if sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_with(cur, forb)) > 0u64 {
+        let keep_peeling = true
+        while keep_peeling {
+            keep_peeling = false
+            let rem_forb = sebbuild.poe_types.BitSet88.and_with(cur, forb)
+            let rf_idxs = sebbuild.poe_types.BitSet88.to_indices(rem_forb)
+            for u in rf_idxs.view_of() {
+                let trial = cur.clone()
+                sebbuild.poe_types.BitSet88.clear(mut trial, u.to_u64())
+                if sebbuild.poe_validators.is_connected_csr(csr, trial, csr.root_idx) {
+                    sebbuild.poe_types.BitSet88.clear(mut cur, u.to_u64())
+                    keep_peeling = true
+                }
+            }
+        }
+    }
+
     let bud_u = budget.to_u64()
     // Trim excess non-required removable leaves if input/repair exceeded budget.
     while sebbuild.poe_types.BitSet88.count(cur) > bud_u {

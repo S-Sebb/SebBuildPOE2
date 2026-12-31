@@ -193,14 +193,14 @@ test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live 
     apply_weapon_classes_to_flags(mut f_dagger, ["Dagger"], true, false, false)
     let dead_dagger = dead_archetype_node_ids_mask(kw_table, f_dagger)
     let dead_dagger_cnt = sebbuild.poe_types.BitSet88.count(dead_dagger)
-    assert dead_dagger_cnt == 661u64
+    assert dead_dagger_cnt == 666u64
 
-    // Bow + projectile build (570 dead nodes)
+    // Bow + projectile build (575 dead nodes: +Hollow Palm, +3 spell-only keystones, +Giant's Blood)
     let f_bow = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_bow, ["Bow"], false, false, false)
     f_bow.has_projectile = true
     let dead_bow = dead_archetype_node_ids_mask(kw_table, f_bow)
-    assert sebbuild.poe_types.BitSet88.count(dead_bow) == 570u64
+    assert sebbuild.poe_types.BitSet88.count(dead_bow) == 575u64
 
     // Never marks ascendancy nodes, jewel sockets, generic attributes, or root as dead
     let dead_idxs = sebbuild.poe_types.BitSet88.to_indices(dead_dagger)
@@ -590,4 +590,173 @@ test "Formative Years never grants multiple mutually exclusive skills and maps a
     let g_liw_empty = asc_node_granted_skills(raw, meta, [lessons_id], [])
     assert count_matching_skills(g_liw_empty.view_of(), liw_skills) == 1i32
     assert g_liw_empty.len() == 1u64
+}
+
+priv fn bfs_path_nodes(csr: sebbuild.poe_types.TreeGraphCSR, target_idx: i32) -> sebbuild.poe_types.BitSet88 {
+    let out = sebbuild.poe_types.BitSet88.empty()
+    let n_u = csr.n.to_u64()
+    if target_idx < 0i32 || target_idx >= csr.n || csr.root_idx < 0i32 || csr.root_idx >= csr.n {
+        return out
+    }
+    let parent = Vec.filled<i32>(n_u, -1i32)
+    let vis = sebbuild.poe_types.BitSet88.empty()
+    let root_u = csr.root_idx.to_u64()
+    sebbuild.poe_types.BitSet88.set(mut vis, root_u)
+    let q = Vec.new<i32>()
+    q.push(csr.root_idx)
+    let head = 0u64
+    let found = false
+    while head < q.len() && !found {
+        let u = q[head]
+        head = head + 1u64
+        let u_u = u.to_u64()
+        if u_u + 1u64 >= csr.adj_off.len() { continue }
+        let b = csr.adj_off[u_u].to_u64()
+        let e = csr.adj_off[u_u + 1u64].to_u64()
+        for ei in b..e {
+            let nb = csr.adj_dst[ei]
+            if nb < 0i32 { continue }
+            let nb_u = nb.to_u64()
+            if sebbuild.poe_types.BitSet88.has(vis, nb_u) { continue }
+            let f = csr.flags[nb_u]
+            if nb != target_idx && (f & (sebbuild.poe_types.NODE_FLAG_KEYSTONE | sebbuild.poe_types.NODE_FLAG_ASCENDANCY | sebbuild.poe_types.NODE_FLAG_SOCKET)) != 0u8 {
+                continue
+            }
+            parent[nb_u] = u
+            sebbuild.poe_types.BitSet88.set(mut vis, nb_u)
+            if nb == target_idx {
+                found = true
+                break
+            }
+            q.push(nb)
+        }
+    }
+    if found {
+        let cur = target_idx
+        while cur >= 0i32 && cur != csr.root_idx {
+            sebbuild.poe_types.BitSet88.set(mut out, cur.to_u64())
+            cur = parent[cur.to_u64()]
+        }
+    }
+    out
+}
+
+priv fn mask_has_raw(bundle: sebbuild.poe_tree_data.TreeGraphBundle, mask: sebbuild.poe_types.BitSet88, raw_id: i32) -> bool {
+    let idx = bundle.raw_id_to_idx.lookup(raw_id) ?? -1i32
+    idx >= 0i32 && sebbuild.poe_types.BitSet88.has(mask, idx.to_u64())
+}
+
+test "Hollow Palm Technique and equipment-contradictory keystones are dead and pruned cleanly" {
+    // 1. Keyword mask detection for unarmed, wielding a bow, and spell-only keystone text.
+    assert (compute_stat_line_keyword_mask("Gain bonus while unarmed") & KW_UNARMED) != 0u32
+    assert (compute_stat_line_keyword_mask("Attacks with empty hand slots deal more damage") & KW_UNARMED) != 0u32
+    assert (compute_stat_line_keyword_mask("[UnarmedAttack|Unarmed Attacks] deal 10% more damage") & KW_UNARMED) != 0u32
+    assert (compute_stat_line_keyword_mask("You can equip a [Wand] while wielding a [Bow]") & KW_WITH_BOWS) != 0u32
+    assert (compute_stat_line_keyword_mask("[Fire] [Spell|Spells] convert 100% of Fire to Chaos") & KW_SPELL_ONLY) != 0u32
+
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", inv)
+    let kw_table = build_node_keyword_table(raw, bundle, "Monk")
+    let csr = bundle.csr
+
+    // 2. Unarmed (empty weapon flags) keeps Hollow Palm Technique (64601) alive.
+    let f_unarmed = ArchetypeDeadFlags.empty()
+    let dead_unarmed = dead_archetype_node_ids_mask(kw_table, f_unarmed)
+    assert !mask_has_raw(bundle, dead_unarmed, 64601i32)
+
+    // 3. Every armed weapon class marks Hollow Palm Technique (64601) dead.
+    let armed_classes = [
+        "Sword", "Dagger", "Quarterstaff", "Bow", "Crossbow",
+        "Mace", "Axe", "Spear", "Claw", "Flail", "Wand", "Staff",
+    ]
+    for wc in armed_classes {
+        let f_w = ArchetypeDeadFlags.empty()
+        apply_weapon_classes_to_flags(mut f_w, [wc.clone()], false, false, false)
+        let dead_w = dead_archetype_node_ids_mask(kw_table, f_w)
+        assert mask_has_raw(bundle, dead_w, 64601i32)
+    }
+
+    // 4. Equipment-contradictory keystones on armed Sword / Dagger / Bow / Two Hand Sword builds.
+    let f_dagger = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_dagger, ["Dagger"], true, false, false)
+    let dead_dagger = dead_archetype_node_ids_mask(kw_table, f_dagger)
+    assert mask_has_raw(bundle, dead_dagger, 64601i32) // Hollow Palm Technique
+    assert mask_has_raw(bundle, dead_dagger, 55208i32) // Arcane Archery
+    assert mask_has_raw(bundle, dead_dagger, 42680i32) // Blackflame Covenant
+    assert mask_has_raw(bundle, dead_dagger, 49363i32) // Wildsurge Incantation
+    assert mask_has_raw(bundle, dead_dagger, 11230i32) // Ritual Cadence
+    assert mask_has_raw(bundle, dead_dagger, 32349i32) // Giant's Blood
+
+    let f_sword = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_sword, ["Sword"], true, false, false)
+    let dead_sword = dead_archetype_node_ids_mask(kw_table, f_sword)
+    assert mask_has_raw(bundle, dead_sword, 64601i32)
+    assert mask_has_raw(bundle, dead_sword, 55208i32)
+    assert mask_has_raw(bundle, dead_sword, 42680i32)
+    assert mask_has_raw(bundle, dead_sword, 49363i32)
+    assert mask_has_raw(bundle, dead_sword, 11230i32)
+    assert mask_has_raw(bundle, dead_sword, 32349i32)
+
+    let f_sword_spell = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_sword_spell, ["Sword"], false, false, false)
+    f_sword_spell.has_spell = true
+    let dead_sword_spell = dead_archetype_node_ids_mask(kw_table, f_sword_spell)
+    assert mask_has_raw(bundle, dead_sword_spell, 64601i32)
+    assert !mask_has_raw(bundle, dead_sword_spell, 42680i32)
+    assert !mask_has_raw(bundle, dead_sword_spell, 49363i32)
+    assert !mask_has_raw(bundle, dead_sword_spell, 11230i32)
+
+    let f_bow = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_bow, ["Bow"], false, false, false)
+    f_bow.has_projectile = true
+    let dead_bow = dead_archetype_node_ids_mask(kw_table, f_bow)
+    assert mask_has_raw(bundle, dead_bow, 64601i32)
+    assert !mask_has_raw(bundle, dead_bow, 55208i32) // Arcane Archery allowed for Bow
+    assert mask_has_raw(bundle, dead_bow, 32349i32)  // Giant's Blood dead for Bow
+
+    let f_2h_sword = ArchetypeDeadFlags.empty()
+    apply_weapon_classes_to_flags(mut f_2h_sword, ["Two Hand Sword"], false, false, false)
+    let dead_2h_sword = dead_archetype_node_ids_mask(kw_table, f_2h_sword)
+    assert mask_has_raw(bundle, dead_2h_sword, 64601i32)
+    assert !mask_has_raw(bundle, dead_2h_sword, 32349i32) // Giant's Blood allowed for Two Hand Sword
+
+    // 5. Duelist overridePairs nodes remain alive for a Duelist Sword build.
+    let duelist_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", inv)
+    let duelist_kw = build_node_keyword_table(raw, duelist_bundle, "Duelist")
+    let dead_duelist_sword = dead_archetype_node_ids_mask(duelist_kw, f_sword)
+    let duelist_ov_ids = [2455i32, 8092i32, 13081i32, 43578i32, 48588i32, 59028i32, 59915i32]
+    for ov_id in duelist_ov_ids {
+        assert !mask_has_raw(duelist_bundle, dead_duelist_sword, ov_id)
+    }
+
+    // 6. Terminal dead leaf Hollow Palm Technique (64601) is pruned by both enforce_clean_hygiene
+    //    and repair_tree_hygiene_if_needed for an armed Dagger build.
+    let hp_idx = bundle.raw_id_to_idx.lookup(64601i32) ?? -1i32
+    assert hp_idx >= 0i32
+    let sh_with_hp = bfs_path_nodes(csr, hp_idx)
+    assert sebbuild.poe_types.BitSet88.has(sh_with_hp, hp_idx.to_u64())
+    let bud = sebbuild.poe_types.BitSet88.count(sh_with_hp).to_i32()
+    let weights = uniform_weights(csr)
+    let empty = sebbuild.poe_types.BitSet88.empty()
+    let empty_ws: [sebbuild.poe_types.BitSet88; 0] = []
+
+    let cleaned = enforce_clean_hygiene(csr, sh_with_hp, bud, weights.view_of(), empty, dead_dagger, .None, empty_ws)
+    assert !sebbuild.poe_types.BitSet88.has(cleaned, hp_idx.to_u64())
+    assert sebbuild.poe_validators.is_connected_csr(csr, cleaned, csr.root_idx)
+
+    let ts_hp = TreeSplitState {
+        shared: sh_with_hp,
+        ws1: empty.clone(),
+        ws2: empty.clone(),
+        ws3: empty.clone(),
+        disconnected: empty.clone(),
+        has_ws3: false,
+    }
+    let rep_hp = repair_tree_hygiene_if_needed(
+        csr, ts_hp, bud, 24i32, weights.view_of(), dead_dagger, empty, empty, -1i32, empty, false, true, .None,
+    )
+    assert rep_hp.repaired
+    assert !sebbuild.poe_types.BitSet88.has(rep_hp.state.shared, hp_idx.to_u64())
+    assert is_tree_split_hygiene_valid(csr, rep_hp.state, bud, 24i32)
 }
