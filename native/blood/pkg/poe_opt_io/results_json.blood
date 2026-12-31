@@ -2432,7 +2432,10 @@ pub fn serialize_results_json(loaded: LoadedResults) -> str {
                         support_2swap_audit_complete: sr.support_2swap_audit_complete,
                         locked_node_count: 0i32,
                         ws3_node_count: sr.state.ws3_nodes.len().to_i32(),
-                        is_provably_local_optimum: false,
+                        is_provably_local_optimum: sr.passive_audit_complete
+                            && sr.support_audit_complete
+                            && sr.discrete_audit_complete
+                            && sr.support_2swap_audit_complete,
                         fast_mode: r.config.is_fast || ex.search_metadata.mode == "fast",
                     })
                 } else {

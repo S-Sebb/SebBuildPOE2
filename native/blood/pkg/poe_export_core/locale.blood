@@ -718,6 +718,12 @@ fn common_mod_template_zh_tw(en_key: str) -> Option<str> {
         "#% increased damage with daggers" => .Some("增加{0}%匕首傷害"),
         "culling strike against unique enemies" => .Some("撲殺傳奇敵人"),
         "purifies on killing blow" => .Some("致命一擊時淨化"),
+        "instant recovery" => .Some("立即回復"),
+        "ready stance has #% less movement speed penalty" => .Some("就緒架勢的移動速度懲罰減少 {0}%"),
+        "leech #% of physical attack damage as mana" => .Some("偷取 {0}% 物理攻擊傷害為魔力"),
+        "leech #% of physical attack damage as life" => .Some("偷取 {0}% 物理攻擊傷害為生命"),
+        "grants # rage on hit" => .Some("擊中時獲得 {0} 點盛怒"),
+        "gains # to # added chaos damage per rage" => .Some("每 1 盛怒獲得 {0} 至 {1} 附加混沌傷害"),
         _ => .None,
     }
 }

@@ -2871,14 +2871,29 @@ fn compute_single_ws_metrics(
     let inc_ele_res_pct: f64 = 0.0
     let body_ev: f64 = 0.0
     let helm_ar: f64 = 0.0
+    let has_manifold_master = for an in st.asc_nodes { if an == 50042i32 { break true } } else { false }
+    let has_giants_blood = for nid in ws_nodes { if nid == 32349i32 { break true } } else { false }
     for it in st.items {
         if !item_active_for_ws_with_mirror(it.slot, ws, has_explicit_w2, has_explicit_o2) { continue }
         flat_es = flat_es + it.local.es
         if it.slot == .Body { body_ev = body_ev + it.local.evasion }
         if it.slot == .Helmet { helm_ar = helm_ar + it.local.armour }
-        if it.req_str > req_s { req_s = it.req_str }
-        if it.req_dex > req_d { req_d = it.req_dex }
-        if it.req_int > req_i { req_i = it.req_int }
+        let is_weap_slot = it.slot == .Weapon1 || it.slot == .Weapon2
+            || ((it.slot == .Offhand1 || it.slot == .Offhand2) && it.local.aps > 0.0)
+        let w_mult: f64 = if is_weap_slot {
+            let m = 1.0
+            if has_giants_blood { m = m * 3.0 }
+            if has_manifold_master { m = m * 0.8 }
+            m
+        } else {
+            1.0
+        }
+        let eff_rs = if w_mult != 1.0 { sebbuild.poe_types.floor_f64(it.req_str.to_f64() * w_mult).to_i32() } else { it.req_str }
+        let eff_rd = if w_mult != 1.0 { sebbuild.poe_types.floor_f64(it.req_dex.to_f64() * w_mult).to_i32() } else { it.req_dex }
+        let eff_ri = if w_mult != 1.0 { sebbuild.poe_types.floor_f64(it.req_int.to_f64() * w_mult).to_i32() } else { it.req_int }
+        if eff_rs > req_s { req_s = eff_rs }
+        if eff_rd > req_d { req_d = eff_rd }
+        if eff_ri > req_i { req_i = eff_ri }
         for sd in it.global_stats {
             if sd.id == sebbuild.poe_types.STAT_STR { f_str = f_str + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_DEX { f_dex = f_dex + sd.val }
