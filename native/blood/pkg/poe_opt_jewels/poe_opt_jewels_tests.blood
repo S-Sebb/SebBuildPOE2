@@ -1245,3 +1245,19 @@ test "W11-10: clone_build_state preserves lucid_dreaming_color, threads_of_chaos
     assert cloned.threads_of_chaos_ele == "cold"
     assert cloned.assume_surrounded
 }
+
+test "W13-08: clone_build_state preserves asc_choices alongside lucid_dreaming_color, threads_of_chaos_ele, and assume_surrounded" {
+    let st = make_base_state(Vec.new<i32>(), .None)
+    st.lucid_dreaming_color = "purple"
+    st.threads_of_chaos_ele = "cold"
+    st.assume_surrounded = true
+    st.asc_choices = [(30726i32, 49529i32)]
+
+    let cloned = clone_build_state(st)
+    assert cloned.lucid_dreaming_color == "purple"
+    assert cloned.threads_of_chaos_ele == "cold"
+    assert cloned.assume_surrounded
+    assert cloned.asc_choices.len() == 1u64
+    assert cloned.asc_choices[0u64].0 == 30726i32
+    assert cloned.asc_choices[0u64].1 == 49529i32
+}
