@@ -3080,3 +3080,342 @@ test "W23B-04: restore_prev_skills_for_locked_dead_passives restores Infernal Cr
         assert count_locked_dead_passives(bundle, dead_after, out_st, prev_res.state) == 0u64
     }
 }
+
+test "W24C-02: free Manifold Master Weapon Masteries paid refill counters" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let base_sh: [i32; 3] = [101i32, 102i32, 103i32]
+        let st_with_mm = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 8i32, stage_name: "Mid",
+            char_lv: 80i32, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [101i32, 102i32, 103i32],
+            ws1_nodes: [13437i32],
+            ws2_nodes: [32805i32],
+            ws3_nodes: [13437i32],
+            asc_nodes: [50042i32],
+            disconnected_nodes: [],
+            travel_attrs: [],
+            items: [], skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+        }
+        // Raw counts include free Weapon Masteries (3 shared + 1 WM = 4).
+        assert passive_spent_count(st_with_mm) == 4u64
+        assert passive_min_allocated_count(st_with_mm) == 4u64
+        // Paid counts deduct 1 free Weapon Mastery per active WS when 50042 is allocated.
+        assert passive_spent_paid_count(world.raw_tree, st_with_mm) == base_sh.len()
+        assert passive_min_paid_count(world.raw_tree, st_with_mm) == base_sh.len()
+
+        // Without Manifold Master (50042), no free deduction applies.
+        let st_no_mm = clone_build_state(st_with_mm)
+        st_no_mm.asc_nodes = []
+        assert passive_spent_paid_count(world.raw_tree, st_no_mm) == 4u64
+        assert passive_min_paid_count(world.raw_tree, st_no_mm) == 4u64
+
+        // If asc_nodes already spends the free Weapon Mastery slot, WS slices get 0 extra deduction.
+        let st_asc_wm = clone_build_state(st_with_mm)
+        st_asc_wm.asc_nodes = [50042i32, 13437i32]
+        assert passive_spent_paid_count(world.raw_tree, st_asc_wm) == 4u64
+        assert passive_min_paid_count(world.raw_tree, st_asc_wm) == 4u64
+
+        // preserve_free_wm_ws_nodes retains non-CSR free Weapon Masteries after apply_tree_split_state.
+        let cleared = clone_build_state(st_with_mm)
+        cleared.ws1_nodes = []
+        cleared.ws2_nodes = []
+        cleared.ws3_nodes = []
+        let kept = preserve_free_wm_ws_nodes(world.raw_tree, st_with_mm, cleared)
+        assert kept.ws1_nodes.len() == 1u64 && kept.ws1_nodes[0u64] == 13437i32
+        assert kept.ws2_nodes.len() == 1u64 && kept.ws2_nodes[0u64] == 32805i32
+        assert kept.ws3_nodes.len() == 1u64 && kept.ws3_nodes[0u64] == 13437i32
+    }
+}
+
+test "W24C-02: WS3 item-granted and ordinary skill provenance masks" {
+    let base_st = sebbuild.poe_types.BuildState {
+        build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
+        char_lv: 90i32, class_name: "Duelist", ascendancy: "Master at Arms",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+        asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: [], jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+    }
+    // Without WS3, ordinary skill provenance mask is 3u8.
+    let (ok2, _gi2, _ga2, _gl2, m2) = skill_provenance_ok_for_state(base_st, "Engage")
+    assert ok2 && m2 == 3u8
+
+    // With WS3 active (Weapon3/Offhand3 or ws3_nodes), ordinary mask expands to 7u8.
+    let st_ws3 = clone_build_state(base_st)
+    st_ws3.ws3_nodes = [101i32]
+    let (ok3, _gi3, _ga3, _gl3, m3) = skill_provenance_ok_for_state(st_ws3, "Engage")
+    assert ok3 && m3 == 7u8
+
+    // Item-granted unique skill maps Weapon1/Offhand1->1, Weapon2/Offhand2->2, Weapon3/Offhand3->4.
+    let u_off2 = sebbuild.poe_types.LiteralItem {
+        slot: .Offhand2, name: "Belmund's Bane", base_name: "Stiletto",
+        rarity: .Unique, ilvl: 65i32, req_lv: 50i32,
+        req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+        unique_lines: ["Grants Skill: Level 10 Batwing Brume"],
+    }
+    let st_off2 = clone_build_state(st_ws3)
+    st_off2.items = [u_off2]
+    let (ok_o2, gi_o2, _ga_o2, _gl_o2, m_o2) = skill_provenance_ok_for_state(st_off2, "Batwing Brume")
+    assert ok_o2 && gi_o2 && m_o2 == 2u8
+
+    let u_w3 = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon3, name: "Belmund's Bane", base_name: "Stiletto",
+        rarity: .Unique, ilvl: 65i32, req_lv: 50i32,
+        req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+        unique_lines: ["Grants Skill: Level 10 Batwing Brume"],
+    }
+    let st_w3 = clone_build_state(st_ws3)
+    st_w3.items = [u_w3]
+    let (ok_w3, gi_w3, _ga_w3, _gl_w3, m_w3) = skill_provenance_ok_for_state(st_w3, "Batwing Brume")
+    assert ok_w3 && gi_w3 && m_w3 == 4u8
+
+    let u_off3 = sebbuild.poe_types.LiteralItem {
+        slot: .Offhand3, name: "Belmund's Bane", base_name: "Stiletto",
+        rarity: .Unique, ilvl: 65i32, req_lv: 50i32,
+        req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+        unique_lines: ["Grants Skill: Level 10 Batwing Brume"],
+    }
+    let st_off3 = clone_build_state(st_ws3)
+    st_off3.items = [u_off3]
+    let (ok_o3, gi_o3, _ga_o3, _gl_o3, m_o3) = skill_provenance_ok_for_state(st_off3, "Batwing Brume")
+    assert ok_o3 && gi_o3 && m_o3 == 4u8
+}
+
+test "W24C-02: asc_truncated does not skip Phase 7 primary skill replacement probes" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let late = match sebbuild.poe_specs.find_stage_by_num(spec, 9i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let asc_meta = sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
+        let (subs, asc_trunc) = build_asc_subtrees_with_status(world.raw_tree, asc_meta, spec, late, 8u64)
+        // build_asc_subtrees_with_status can be truncated by either the enumerator cap or max_per_asc.
+        assert asc_trunc && subs.len() >= 1u64 && subs.len() <= 8u64
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+        let ci_incompat = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx)
+        let ci_idx = match bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+            .Some(i) => i,
+            .None => -1i32,
+        }
+        let st0 = sebbuild.poe_types.BuildState {
+            build_id: "chayula_dagger", stage_num: 9i32, stage_name: "Late",
+            char_lv: late.char_lv, class_name: "Monk", ascendancy: "Acolyte of Chayula",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, rarity: .Rare, name: "Test Dagger", base_name: "Glass Shank",
+                ilvl: 75i32, req_lv: 50i32, req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+            }],
+            skills: [sebbuild.poe_types.EquippedSkill {
+                name: "Chaos Bolt", role: "both", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+            }],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Chaos Bolt", primary_clear_skill: "Chaos Bolt", asc_choices: [],
+        }
+        let res0 = eval_state(world, spec, late, st0)
+        let t0 = std.time.Timer.start()
+        let (_st1, _res1, complete, _ev1, checked, _imp) = run_discrete_polish_sweep(
+            world, asc_meta, bundle, kw_table, ci_incompat, ci_idx,
+            spec, late, .None, t0, 15000u64, st0, res0,
+        )
+        // Even with asc_truncated=true, Phase 7 must proceed into primary-skill probes (checked > subs.len()).
+        assert checked.to_u64() > subs.len()
+        // Combined truncation flag prevents falsely marking audit complete.
+        assert !complete
+    }
+}
+
+test "W24C-02: reconcile_travel_attrs_for_world_with_prev strictly enforces max_respec_from_prev" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let mid_base = match sebbuild.poe_specs.find_stage_by_num(spec, 8i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let mid = mid_base.clone()
+        mid.max_respec_from_prev = .Some(0i32)
+
+        let prev_st = sebbuild.poe_types.BuildState {
+            build_id: "chayula_dagger", stage_num: 7i32, stage_name: "Early",
+            char_lv: 70i32, class_name: "Monk", ascendancy: "Acolyte of Chayula",
+            shared_nodes: [61196i32], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [],
+            travel_attrs: [(61196i32, .Str)],
+            items: [],
+            skills: [
+                sebbuild.poe_types.EquippedSkill {
+                    name: "Chaos Bolt", role: "primary_boss", gem_lv: 18i32,
+                    enabled: true, weapon_sets_mask: 3u8, supports: [],
+                },
+            ],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Chaos Bolt", primary_clear_skill: "Chaos Bolt", asc_choices: [],
+        }
+        let prev_sim = eval_state(world, spec, mid, prev_st)
+        let prev_res = sebbuild.poe_types.UnifiedStageResult {
+            stage_num: 7i32, stage_name: "Early", tier: .Early,
+            state: prev_st.clone(), sim: prev_sim,
+            elapsed_s: 0.0, respec_from_prev: 0i32, passive_audit_complete: true,
+        }
+        // Flip helper restores previous attribute choice cleanly.
+        let flipped = clone_build_state(prev_st)
+        flipped.travel_attrs = [(61196i32, .Int)]
+        assert respec_exceeded_with_csr(.Some(prev_res.clone()), mid, flipped, bundle.csr)
+        let (rest, rest_chg) = restore_prev_travel_attrs_for_state(prev_st, flipped)
+        assert rest_chg
+        assert !respec_exceeded_with_csr(.Some(prev_res.clone()), mid, rest, bundle.csr)
+
+        // With missing travel_attrs (missing_any == true), reconcile must STILL preserve respec limit.
+        let missing_st = clone_build_state(prev_st)
+        missing_st.travel_attrs = []
+        let (rec_st, rec_chg) = reconcile_travel_attrs_for_world_with_prev(
+            world, bundle.csr, spec, mid, .Some(prev_res.clone()), missing_st,
+        )
+        assert rec_chg
+        assert !respec_exceeded_with_csr(.Some(prev_res), mid, rec_st, bundle.csr)
+        let kept_str = for p in rec_st.travel_attrs.view_of() {
+            if p.0 == 61196i32 { break p.1 == .Str }
+        } else {
+            false
+        }
+        assert kept_str
+    }
+}
+
+test "W24C-02: last-resort +5 Attribute frontier fallback fills remaining paid point" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let csr = bundle.csr
+        let root_raw = csr_raw_id_safe(csr, csr.root_idx)
+        // Find a direct generic attribute / +5 attr neighbor of class start root.
+        let attr_nb = -1i32
+        if csr.root_idx >= 0i32 && csr.root_idx.to_u64() < csr.n.to_u64() {
+            let ru = csr.root_idx.to_u64()
+            let ab = csr.adj_off[ru].to_u64()
+            let ae = csr.adj_off[ru + 1u64].to_u64()
+            for ei in ab..ae {
+                let nb = csr.adj_dst[ei]
+                if nb >= 0i32 && nb.to_u64() < csr.flags.len() {
+                    if (csr.flags[nb.to_u64()] & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8 {
+                        attr_nb = csr_raw_id_safe(csr, nb)
+                        break
+                    }
+                }
+            }
+        }
+        if attr_nb > 0i32 && root_raw > 0i32 {
+            let act1_base = match sebbuild.poe_specs.find_stage_by_num(spec, 1i32) {
+                .Some(s) => s,
+                .None => { assert false; return },
+            }
+            let stg = act1_base.clone()
+            stg.passive_budget = 1i32
+            stg.min_pob_ehp = 0.0
+            stg.min_fun_criteria = 0i32
+            stg.min_chaos_res_pct = -100.0
+            stg.min_item_rarity = 0.0
+            stg.max_respec_from_prev = .None
+            let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+            let ci_incompat = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx)
+            let ci_idx = match bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+                .Some(i) => i,
+                .None => -1i32,
+            }
+            let st0 = sebbuild.poe_types.BuildState {
+                build_id: "maa_sword", stage_num: 1i32, stage_name: "Act 1",
+                char_lv: stg.char_lv, class_name: "Duelist", ascendancy: "Master at Arms",
+                shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+                asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+                items: [], skills: [], jewels: [],
+                campaign_choices: sebbuild.poe_types.CampaignChoices {},
+                primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+            }
+            let r0 = eval_state(world, spec, stg, st0)
+            let (out_st, _out_r, chg, _ev) = run_final_passive_refill(
+                world, bundle, kw_table, ci_incompat, ci_idx, spec, stg, .None, st0, r0,
+            )
+            assert chg
+            assert passive_min_paid_count(world.raw_tree, out_st).to_i32() == 1i32
+        }
+    }
+}
+
+test "W24C-02: Charged Slash projectile gate and has_ancestral_boost dead-node flags" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+        let cs_eq = sebbuild.poe_types.EquippedSkill {
+            name: "Charged Slash", role: "primary_clear", enabled: true, weapon_sets_mask: 3u8, supports: [],
+        }
+        let st_no_rs = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 1i32, stage_name: "Act 1",
+            char_lv: 10i32, class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [], skills: [cs_eq], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Charged Slash", primary_clear_skill: "Charged Slash", asc_choices: [],
+        }
+        let f_no = build_dead_arch_flags_for_state(world, spec, st_no_rs)
+        assert !f_no.has_projectile
+        assert !f_no.has_ancestral_boost
+        // Channelled Heritage (5410) must be marked dead when no Ancestral Boost source is present.
+        let dead_no = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, f_no)
+        match bundle.raw_id_to_idx.lookup(5410i32) {
+            .Some(idx5410) => assert is_dead_idx(dead_no, idx5410),
+            .None => (),
+        }
+
+        // Enabling Gladiator's Prowess activates Ready Stance -> Charged Slash projectiles live.
+        let st_rs = clone_build_state(st_no_rs)
+        st_rs.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Gladiator's Prowess", role: "utility", enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        let f_rs = build_dead_arch_flags_for_state(world, spec, st_rs)
+        assert f_rs.has_projectile
+        assert !f_rs.has_ancestral_boost
+
+        // Allocating Ancestral Empowerment (3762) sets has_ancestral_boost=true and un-marks 5410.
+        let st_ab = clone_build_state(st_rs)
+        st_ab.shared_nodes = [3762i32]
+        let f_ab = build_dead_arch_flags_for_state(world, spec, st_ab)
+        assert f_ab.has_ancestral_boost
+        let dead_ab = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, f_ab)
+        match bundle.raw_id_to_idx.lookup(5410i32) {
+            .Some(idx5410) => assert !is_dead_idx(dead_ab, idx5410),
+            .None => (),
+        }
+    }
+}

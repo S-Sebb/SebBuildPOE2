@@ -447,6 +447,30 @@ pub fn min_attr_margin_for_state(
 /// Same as `reconcile_travel_attrs_for_world`, but respects `prev_opt`'s
 /// `max_respec_from_prev` budget before accepting flips on already-assigned travel nodes.
 /// Missing travel nodes are still populated so `travel_attrs` covers every allocated node.
+pub fn restore_prev_travel_attrs_for_state(
+    prev_state: sebbuild.poe_types.BuildState,
+    cand: sebbuild.poe_types.BuildState,
+) -> (sebbuild.poe_types.BuildState, bool) {
+    if prev_state.travel_attrs.is_empty() || cand.travel_attrs.is_empty() {
+        return (clone_build_state(cand), false)
+    }
+    let out = clone_build_state(cand)
+    let changed = false
+    for i in 0u64..out.travel_attrs.len() {
+        let (nid, cur_attr) = out.travel_attrs[i]
+        for pair in prev_state.travel_attrs.view_of() {
+            if pair.0 == nid {
+                if pair.1 != cur_attr {
+                    out.travel_attrs[i] = (nid, pair.1)
+                    changed = true
+                }
+                break
+            }
+        }
+    }
+    (out, changed)
+}
+
 pub fn reconcile_travel_attrs_for_world_with_prev(
     world: sebbuild.poe_sim.WorldContext,
     csr: sebbuild.poe_types.TreeGraphCSR,
@@ -463,8 +487,32 @@ pub fn reconcile_travel_attrs_for_world_with_prev(
     if tnodes.is_empty() {
         return (pruned, pruned_chg)
     }
+    let seeded = clone_build_state(pruned)
+    let seeded_chg = pruned_chg
+    let has_respec_limit = match (prev_opt, stage.max_respec_from_prev) {
+        (.Some(prev), .Some(_)) => {
+            for tn in tnodes.view_of() {
+                let in_cur = for pair in seeded.travel_attrs.view_of() {
+                    if pair.0 == tn.nid { break true }
+                } else {
+                    false
+                }
+                if !in_cur {
+                    for pair in prev.state.travel_attrs.view_of() {
+                        if pair.0 == tn.nid {
+                            seeded.travel_attrs.push((tn.nid, pair.1))
+                            seeded_chg = true
+                            break
+                        }
+                    }
+                }
+            }
+            true
+        },
+        _ => false,
+    }
     let missing_any = for tn in tnodes.view_of() {
-        let found = for pair in pruned.travel_attrs.view_of() {
+        let found = for pair in seeded.travel_attrs.view_of() {
             if pair.0 == tn.nid { break true }
         } else {
             false
@@ -473,20 +521,32 @@ pub fn reconcile_travel_attrs_for_world_with_prev(
     } else {
         false
     }
-    let ws_stats = resolve_active_ws_stats_for_state(world, spec, stage, pruned)
-    let cur_min_margin = compute_min_attr_margin_from_ws(world.gems, pruned, ws_stats.view_of())
+    let ws_stats = resolve_active_ws_stats_for_state(world, spec, stage, seeded)
+    let cur_min_margin = compute_min_attr_margin_from_ws(world.gems, seeded, ws_stats.view_of())
     let need_margin_repair = cur_min_margin <= 0i32
     if !missing_any && !need_margin_repair {
-        return (pruned, pruned_chg)
+        return (seeded, seeded_chg)
     }
-    let (rec_st, rec_chg) = reconcile_travel_attrs_for_world(world, csr, spec, stage, pruned)
-    if !missing_any && rec_chg && respec_exceeded_with_csr(prev_opt, stage, rec_st, csr) {
+    let (rec_st, rec_chg) = reconcile_travel_attrs_for_world(world, csr, spec, stage, seeded)
+    if has_respec_limit && respec_exceeded_with_csr(prev_opt, stage, rec_st, csr) {
+        match prev_opt {
+            .Some(prev) => {
+                let (restored, rest_chg) = restore_prev_travel_attrs_for_state(prev.state, rec_st)
+                if rest_chg && !respec_exceeded_with_csr(prev_opt, stage, restored, csr) {
+                    return (restored, true)
+                }
+            },
+            .None => (),
+        }
+        if !respec_exceeded_with_csr(prev_opt, stage, seeded, csr) {
+            return (seeded, seeded_chg)
+        }
         return (pruned, pruned_chg)
     }
     if rec_chg {
         (rec_st, true)
     } else {
-        (pruned, pruned_chg)
+        (seeded, seeded_chg)
     }
 }
 
@@ -1139,10 +1199,13 @@ priv fn skill_granting_unique_ws_info(
 ) -> (u8, i32) {
     let target_k = sebbuild.poe_types.norm_key(granting_unique)
     let fixed_lv = sebbuild.poe_gems.skill_item_granted_level(skill_name)
+    let has3 = stage_has_ws3(st)
+    let all_ws_mask: u8 = if has3 { 7u8 } else { 3u8 }
+    let max_ws_bits: u8 = if has3 { 3u8 } else { 2u8 }
     let mask: u8 = 0u8
     let best_lv: i32 = 0i32
-    for ws_bit_i in 0u8..2u8 {
-        let wb: u8 = if ws_bit_i == 0u8 { 1u8 } else { 2u8 }
+    for ws_bit_i in 0u8..max_ws_bits {
+        let wb: u8 = 1u8 << ws_bit_i
         let g_lv = sebbuild.poe_opt_skills_spirit.find_item_grant_for_skill(st, skill_name, wb)
         if g_lv > 0i32 {
             mask = mask | wb
@@ -1155,8 +1218,9 @@ priv fn skill_granting_unique_ws_info(
         if !nm_match && !base_match { continue }
         let smask: u8 = match it.slot {
             .Weapon1 | .Offhand1 => 1u8,
-            .Weapon2 | .Offhand3 => 2u8,
-            _ => 3u8,
+            .Weapon2 | .Offhand2 => 2u8,
+            .Weapon3 | .Offhand3 => if has3 { 4u8 } else { 0u8 },
+            _ => all_ws_mask,
         }
         mask = mask | smask
         if fixed_lv > best_lv { best_lv = fixed_lv }
@@ -1203,9 +1267,10 @@ pub fn filter_skills_provenance_and_levels(
     let boss_kept = false
     let clear_kept = false
 
+    let all_ws_mask: u8 = if stage_has_ws3(out) { 7u8 } else { 3u8 }
     for eq in out.skills.view_of() {
         let sk_k = sebbuild.poe_types.norm_key(eq.name)
-        let orig_mask: u8 = if eq.weapon_sets_mask == 0u8 { 3u8 } else { eq.weapon_sets_mask }
+        let orig_mask: u8 = if eq.weapon_sets_mask == 0u8 { all_ws_mask } else { eq.weapon_sets_mask }
         let g_uniq = sebbuild.poe_gems.skill_granting_unique_name(eq.name)
         if !g_uniq.is_empty() {
             let (g_mask, g_lv) = skill_granting_unique_ws_info(out, eq.name, g_uniq)
@@ -1354,6 +1419,7 @@ pub fn skill_provenance_ok_for_state(
     st: sebbuild.poe_types.BuildState,
     skill_name: str,
 ) -> (bool, bool, bool, i32, u8) {
+    let all_ws_mask: u8 = if stage_has_ws3(st) { 7u8 } else { 3u8 }
     let g_uniq = sebbuild.poe_gems.skill_granting_unique_name(skill_name)
     if !g_uniq.is_empty() {
         let (gm, glv) = skill_granting_unique_ws_info(st, skill_name, g_uniq)
@@ -1364,9 +1430,9 @@ pub fn skill_provenance_ok_for_state(
         let ok = asc_nid != 0i32
             && is_node_in_slice(st.asc_nodes.view_of(), asc_nid)
             && asc_variant_choice_ok_for_skill(st.asc_choices.view_of(), asc_nid, skill_name)
-        return (ok, false, true, 0i32, 3u8)
+        return (ok, false, true, 0i32, all_ws_mask)
     }
-    (true, false, false, 0i32, 3u8)
+    (true, false, false, 0i32, all_ws_mask)
 }
 
 priv fn find_compatible_weapon_skill(
@@ -1379,6 +1445,9 @@ priv fn find_compatible_weapon_skill(
     ws1_dw: bool,
     ws2_cls: [str],
     ws2_dw: bool,
+    ws3_cls: [str],
+    ws3_dw: bool,
+    has3: bool,
     want_list: [str],
 ) -> Option<sebbuild.poe_types.SkillSpec> {
     let legal = sebbuild.poe_catalog.legal_skills_for_spec(
@@ -1392,7 +1461,8 @@ priv fn find_compatible_weapon_skill(
         if !prov_ok { continue }
         let ok1 = (g_mask & 1u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws1_cls, ws1_dw)
         let ok2 = (g_mask & 2u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws2_cls, ws2_dw)
-        if !ok1 && !ok2 { continue }
+        let ok3 = has3 && (g_mask & 4u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws3_cls, ws3_dw)
+        if !ok1 && !ok2 && !ok3 { continue }
         if !g_item && !sk.levels.is_empty() {
             let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sk)
             let desired = if target_lv < min_lv { min_lv } else { target_lv }
@@ -1423,6 +1493,9 @@ priv fn add_or_enable_compat_skill(
     ws1_dw: bool,
     ws2_cls: [str],
     ws2_dw: bool,
+    ws3_cls: [str],
+    ws3_dw: bool,
+    has3: bool,
     sk: sebbuild.poe_types.SkillSpec,
     role: str,
 ) -> bool {
@@ -1432,7 +1505,10 @@ priv fn add_or_enable_compat_skill(
     }
     let ok1 = (g_mask & 1u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws1_cls, ws1_dw)
     let ok2 = (g_mask & 2u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws2_cls, ws2_dw)
-    let mask: u8 = (if ok1 { 1u8 } else { 0u8 }) | (if ok2 { 2u8 } else { 0u8 })
+    let ok3 = has3 && (g_mask & 4u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws3_cls, ws3_dw)
+    let mask: u8 = (if ok1 { 1u8 } else { 0u8 })
+        | (if ok2 { 2u8 } else { 0u8 })
+        | (if ok3 { 4u8 } else { 0u8 })
     if mask == 0u8 {
         return false
     }
@@ -1537,7 +1613,11 @@ pub fn revalidate_skills_for_equipped_weapons(
             },
             .None => (true, true, true),
         }
-        let orig_mask = if eq.weapon_sets_mask == 0u8 { 3u8 } else { eq.weapon_sets_mask }
+        let orig_mask = if eq.weapon_sets_mask == 0u8 {
+            if has3 { 7u8 } else { 3u8 }
+        } else {
+            eq.weapon_sets_mask
+        }
         let new_mask = (if ok1 && (orig_mask & 1u8) != 0u8 { 1u8 } else { 0u8 })
             | (if ok2 && (orig_mask & 2u8) != 0u8 { 2u8 } else { 0u8 })
             | (if ok3 && (orig_mask & 4u8) != 0u8 { 4u8 } else { 0u8 })
@@ -1565,16 +1645,16 @@ pub fn revalidate_skills_for_equipped_weapons(
 
     if !boss_ok {
         let rep_opt: Option<sebbuild.poe_types.SkillSpec> = match find_compatible_weapon_skill(
-            world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, stage.allowed_boss_skills.view_of(),
+            world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, stage.allowed_boss_skills.view_of(),
         ) {
             .Some(s) => .Some(s),
             .None => find_compatible_weapon_skill(
-                world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, [],
+                world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, [],
             ),
         }
         match rep_opt {
             .Some(rs) => {
-                if add_or_enable_compat_skill(mut kept_skills, out, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, rs, "primary_boss") {
+                if add_or_enable_compat_skill(mut kept_skills, out, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, rs, "primary_boss") {
                     out.primary_boss_skill = rs.name.clone()
                     boss_ok = true
                     if !clear_ok {
@@ -1588,16 +1668,16 @@ pub fn revalidate_skills_for_equipped_weapons(
     }
     if !clear_ok {
         let rep_opt: Option<sebbuild.poe_types.SkillSpec> = match find_compatible_weapon_skill(
-            world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, stage.allowed_clear_skills.view_of(),
+            world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, stage.allowed_clear_skills.view_of(),
         ) {
             .Some(s) => .Some(s),
             .None => find_compatible_weapon_skill(
-                world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, [],
+                world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, [],
             ),
         }
         match rep_opt {
             .Some(rs) => {
-                if add_or_enable_compat_skill(mut kept_skills, out, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, rs, "primary_clear") {
+                if add_or_enable_compat_skill(mut kept_skills, out, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, rs, "primary_clear") {
                     out.primary_clear_skill = rs.name.clone()
                 }
             },
@@ -1669,6 +1749,37 @@ priv fn line_inflicts_impale(low: str) -> bool {
         || sebbuild.poe_opt_tree_rules.str_contains(low, "buried blade")
 }
 
+priv fn is_ancestral_boost_support_key(supk: str) -> bool {
+    supk == "ahuana's aid"
+        || supk == "ancestral advantage"
+        || supk == "ancestral aid"
+        || supk == "ancestral call i"
+        || supk == "ancestral call ii"
+        || supk == "ancestral crescendo"
+        || supk == "ancestral inferno"
+        || supk == "fist of war i"
+        || supk == "fist of war ii"
+        || supk == "fist of war iii"
+        || supk == "ngamahu's fire"
+}
+
+priv fn is_ancestral_boost_unique_key(uk: str) -> bool {
+    uk == "riptide"
+        || uk == "ashcaller"
+        || uk == "ako's answer"
+        || uk == "surge of the tide"
+}
+
+priv fn line_grants_ancestral_boost(low: str) -> bool {
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be ancestrally boosted") {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "is ancestrally boosted")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "are ancestrally boosted")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "become ancestrally boosted")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "becomes ancestrally boosted")
+}
+
 pub fn build_dead_arch_flags_for_state(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -1678,6 +1789,16 @@ pub fn build_dead_arch_flags_for_state(
     flags.has_blind = false
     flags.has_ambush = false
     flags.has_impale = false
+    flags.has_ancestral_boost = false
+    let has_ready_stance_src = for eq_rs in state.skills.view_of() {
+        if !eq_rs.enabled { continue }
+        let rs_k = sebbuild.poe_types.norm_key(eq_rs.name)
+        if rs_k == "gladiator's prowess" || rs_k == "bloodied blade" || rs_k == "sand scour" {
+            break true
+        }
+    } else {
+        false
+    }
     let (ws1_cls, ws1_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
         world.catalog, state.items.view_of(), 1u8,
     )
@@ -1739,8 +1860,14 @@ pub fn build_dead_arch_flags_for_state(
         {
             flags.has_impale = true
         }
+        if eq_k == "ancestral cry" {
+            flags.has_ancestral_boost = true
+        }
         for sup_name in eq.supports.view_of() {
             let supk = sebbuild.poe_types.norm_key(sup_name)
+            if is_ancestral_boost_support_key(supk) {
+                flags.has_ancestral_boost = true
+            }
             if supk == "blade eruption" || supk == "impale"
                 || supk == "impaling blade i" || supk == "impaling blade ii" || supk == "impaling blade iii"
                 || supk == "excision" || supk == "crystalline shards"
@@ -1775,6 +1902,10 @@ pub fn build_dead_arch_flags_for_state(
                     let sdef = world.gems.skills[sid.to_u64()]
                     if sdef.is_warcry { flags.has_warcry = true }
                     if sdef.is_spell { flags.has_spell = true }
+                    // Priority-1 Charged_Slash.txt: Chaining Projectiles only fire from Ready Stance.
+                    if sdef.is_projectile && (eq_k != "charged slash" || has_ready_stance_src) {
+                        flags.has_projectile = true
+                    }
                     let nlow = sebbuild.poe_opt_tree_rules.to_ascii_lower(sdef.name)
                     if sebbuild.poe_opt_tree_rules.str_contains(nlow, "parry") { flags.has_parry = true }
                     if sebbuild.poe_opt_tree_rules.str_contains(nlow, "totem") { flags.has_totem = true }
@@ -1784,9 +1915,12 @@ pub fn build_dead_arch_flags_for_state(
             .None => (),
         }
     }
-    // Derive Blind/Ambush/Impale sources from equipped items (global_stats + unique_lines).
+    // Derive Blind/Ambush/Impale/Ancestral Boost sources from equipped items.
     // Self-protection like Hinekora's Sight ("Cannot be Blinded") does NOT set has_blind.
     for it in state.items.view_of() {
+        if is_ancestral_boost_unique_key(sebbuild.poe_types.norm_key(it.name)) {
+            flags.has_ancestral_boost = true
+        }
         for gd in it.global_stats.view_of() {
             if gd.id == sebbuild.poe_types.STAT_BLIND_CHANCE_ON_HIT && gd.val > 0.0 {
                 flags.has_blind = true
@@ -1800,10 +1934,26 @@ pub fn build_dead_arch_flags_for_state(
             if line_inflicts_blind(ulow) { flags.has_blind = true }
             if line_grants_stealth_or_ambush(ulow) { flags.has_ambush = true }
             if line_inflicts_impale(ulow) { flags.has_impale = true }
+            if line_grants_ancestral_boost(ulow) { flags.has_ancestral_boost = true }
         }
     }
-    // Derive Blind/Ambush/Impale sources from allocated ascendancy nodes.
+    // Datamined passive tree Ancestral Boost granters (tree-1.0.0.json):
+    // 3762 (Ancestral Empowerment), 4331 (Guided Hand), 3663 (Kaom's Blessing).
+    for nid in state.shared_nodes.view_of() {
+        if nid == 3762i32 || nid == 4331i32 || nid == 3663i32 { flags.has_ancestral_boost = true }
+    }
+    for nid in state.ws1_nodes.view_of() {
+        if nid == 3762i32 || nid == 4331i32 || nid == 3663i32 { flags.has_ancestral_boost = true }
+    }
+    for nid in state.ws2_nodes.view_of() {
+        if nid == 3762i32 || nid == 4331i32 || nid == 3663i32 { flags.has_ancestral_boost = true }
+    }
+    for nid in state.ws3_nodes.view_of() {
+        if nid == 3762i32 || nid == 4331i32 || nid == 3663i32 { flags.has_ancestral_boost = true }
+    }
+    // Derive Blind/Ambush/Impale/Ancestral Boost sources from allocated ascendancy nodes.
     for nid in state.asc_nodes.view_of() {
+        if nid == 3762i32 || nid == 4331i32 || nid == 3663i32 { flags.has_ancestral_boost = true }
         if world.raw_tree.id_to_raw_idx.lookup(nid) is .Some(ridx) {
             if ridx >= 0i32 && ridx.to_u64() < world.raw_tree.nodes.len() {
                 let rn = world.raw_tree.nodes[ridx.to_u64()]
@@ -1812,6 +1962,7 @@ pub fn build_dead_arch_flags_for_state(
                     if line_inflicts_blind(slow) { flags.has_blind = true }
                     if line_grants_stealth_or_ambush(slow) { flags.has_ambush = true }
                     if line_inflicts_impale(slow) { flags.has_impale = true }
+                    if line_grants_ancestral_boost(slow) { flags.has_ancestral_boost = true }
                 }
             }
         }
